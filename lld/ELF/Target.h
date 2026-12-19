@@ -89,11 +89,11 @@ public:
   virtual bool inBranchRange(RelType type, uint64_t src,
                              uint64_t dst) const;
 
-  // Function for scanning relocation. Typically overridden by targets that
-  // require special type or addend adjustment. `shard` selects the `relocsVec`
-  // shard that discovered dynamic relocations are appended to.
-  virtual void scanSection(InputSection &, unsigned shard);
-  void scanSectionImpl(InputSection &, ArrayRef<Rela>, unsigned shard);
+  // Scan the relocations of a section. `shard` selects the `relocsVec` shard
+  // that discovered dynamic relocations are appended to.
+  void scanSection(InputSection &, unsigned shard);
+  virtual void scanSectionImpl(InputSection &, ArrayRef<Elf_Rela>,
+                               unsigned shard) = 0;
 
   // Called after parallel relocation scanning is complete but before
   // postScanRelocations processes symbol flags. Targets may override this to
@@ -350,7 +350,8 @@ inline void write64(Ctx &ctx, void *p, uint64_t v) {
 
 // Read the relocation addend, including implicit (in-place) addends for REL
 // relocations.
-inline int64_t getAddend(Ctx &ctx, const InputSection &sec, const Rela &rel) {
+inline int64_t getAddend(Ctx &ctx, const InputSection &sec,
+                         const Elf_Rela &rel) {
   if (sec.implicitAddends)
     return ctx.target->getImplicitAddend(sec.content().data() + rel.r_offset,
                                          rel.getType(ctx.arg.isMips64EL));

@@ -31,6 +31,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x4_f32(<2 x float> %A, <2 x float> %B,
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x4_f32:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -42,6 +43,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x4_f32(<2 x float> %A, <2 x float> %B,
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x4_f32:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -101,6 +103,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x4_f32_non_splat(<2 x float> %A, <2 x 
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x4_f32_non_splat:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -117,6 +120,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x4_f32_non_splat(<2 x float> %A, <2 x 
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x4_f32_non_splat:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -191,6 +195,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x4_f32_non_inlineable(<2 x float> %A, 
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x4_f32_non_inlineable:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -208,6 +213,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x4_f32_non_inlineable(<2 x float> %A, 
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x4_f32_non_inlineable:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -263,6 +269,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x32_bf16(<16 x bfloat> %A, <16 x bfloa
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x32_bf16:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -274,6 +281,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x32_bf16(<16 x bfloat> %A, <16 x bfloa
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x32_bf16:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -333,6 +341,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x32_bf16_non_splat(<16 x bfloat> %A, <
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x32_bf16_non_splat:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -349,6 +358,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x32_bf16_non_splat(<16 x bfloat> %A, <
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x32_bf16_non_splat:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -423,6 +433,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x32_bf16_non_inlineable(<16 x bfloat> 
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x32_bf16_non_inlineable:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -440,6 +451,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x32_bf16_non_inlineable(<16 x bfloat> 
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x32_bf16_non_inlineable:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -481,6 +493,7 @@ define amdgpu_ps void @test_wmma_bf16_16x16x32_bf16(<16 x bfloat> %A, <16 x bflo
 ;
 ; GENERIC-LABEL: test_wmma_bf16_16x16x32_bf16:
 ; GENERIC:       ; %bb.0: ; %bb
+; GENERIC-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-NEXT:    v_nop
 ; GENERIC-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -526,6 +539,7 @@ define amdgpu_ps void @test_wmma_bf16_16x16x32_bf16_non_splat(<16 x bfloat> %A, 
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_bf16_16x16x32_bf16_non_splat:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -538,6 +552,7 @@ define amdgpu_ps void @test_wmma_bf16_16x16x32_bf16_non_splat(<16 x bfloat> %A, 
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_bf16_16x16x32_bf16_non_splat:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -591,6 +606,7 @@ define amdgpu_ps void @test_wmma_bf16_16x16x32_bf16_non_inlineable(<16 x bfloat>
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_bf16_16x16x32_bf16_non_inlineable:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -604,6 +620,7 @@ define amdgpu_ps void @test_wmma_bf16_16x16x32_bf16_non_inlineable(<16 x bfloat>
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_bf16_16x16x32_bf16_non_inlineable:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -636,6 +653,7 @@ define amdgpu_ps void @test_wmma_bf16f32_16x16x32_bf16(<16 x bfloat> %A, <16 x b
 ;
 ; GENERIC-LABEL: test_wmma_bf16f32_16x16x32_bf16:
 ; GENERIC:       ; %bb.0: ; %bb
+; GENERIC-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-NEXT:    v_nop
 ; GENERIC-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -689,6 +707,7 @@ define amdgpu_ps void @test_wmma_bf16f32_16x16x32_bf16_non_splat(<16 x bfloat> %
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_bf16f32_16x16x32_bf16_non_splat:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -703,6 +722,7 @@ define amdgpu_ps void @test_wmma_bf16f32_16x16x32_bf16_non_splat(<16 x bfloat> %
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_bf16f32_16x16x32_bf16_non_splat:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -771,6 +791,7 @@ define amdgpu_ps void @test_wmma_bf16f32_16x16x32_bf16_non_inlinable(<16 x bfloa
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_bf16f32_16x16x32_bf16_non_inlinable:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -786,6 +807,7 @@ define amdgpu_ps void @test_wmma_bf16f32_16x16x32_bf16_non_inlinable(<16 x bfloa
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_bf16f32_16x16x32_bf16_non_inlinable:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -839,6 +861,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x64_fp8_fp8(<8 x i32> %A, <8 x i32> %B
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x64_fp8_fp8:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -850,6 +873,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x64_fp8_fp8(<8 x i32> %A, <8 x i32> %B
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x64_fp8_fp8:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -909,6 +933,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x64_fp8_fp8_non_splat(<8 x i32> %A, <8
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x64_fp8_fp8_non_splat:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -925,6 +950,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x64_fp8_fp8_non_splat(<8 x i32> %A, <8
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x64_fp8_fp8_non_splat:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -999,6 +1025,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x64_fp8_fp8_non_inlineable(<8 x i32> %
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x64_fp8_fp8_non_inlineable:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -1016,6 +1043,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x64_fp8_fp8_non_inlineable(<8 x i32> %
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x64_fp8_fp8_non_inlineable:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -1071,6 +1099,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x64_fp8_bf8(<8 x i32> %A, <8 x i32> %B
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x64_fp8_bf8:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -1082,6 +1111,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x64_fp8_bf8(<8 x i32> %A, <8 x i32> %B
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x64_fp8_bf8:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -1141,6 +1171,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x64_fp8_bf8_non_splat(<8 x i32> %A, <8
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x64_fp8_bf8_non_splat:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -1157,6 +1188,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x64_fp8_bf8_non_splat(<8 x i32> %A, <8
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x64_fp8_bf8_non_splat:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -1231,6 +1263,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x64_fp8_bf8_non_inlineable(<8 x i32> %
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x64_fp8_bf8_non_inlineable:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -1248,6 +1281,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x64_fp8_bf8_non_inlineable(<8 x i32> %
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x64_fp8_bf8_non_inlineable:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -1303,6 +1337,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x64_bf8_fp8(<8 x i32> %A, <8 x i32> %B
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x64_bf8_fp8:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -1314,6 +1349,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x64_bf8_fp8(<8 x i32> %A, <8 x i32> %B
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x64_bf8_fp8:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -1373,6 +1409,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x64_bf8_fp8_non_splat(<8 x i32> %A, <8
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x64_bf8_fp8_non_splat:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -1389,6 +1426,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x64_bf8_fp8_non_splat(<8 x i32> %A, <8
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x64_bf8_fp8_non_splat:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -1463,6 +1501,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x64_bf8_fp8_non_inlineable(<8 x i32> %
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x64_bf8_fp8_non_inlineable:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -1480,6 +1519,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x64_bf8_fp8_non_inlineable(<8 x i32> %
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x64_bf8_fp8_non_inlineable:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -1535,6 +1575,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x64_bf8_bf8(<8 x i32> %A, <8 x i32> %B
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x64_bf8_bf8:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -1546,6 +1587,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x64_bf8_bf8(<8 x i32> %A, <8 x i32> %B
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x64_bf8_bf8:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -1605,6 +1647,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x64_bf8_bf8_non_splat(<8 x i32> %A, <8
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x64_bf8_bf8_non_splat:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -1621,6 +1664,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x64_bf8_bf8_non_splat(<8 x i32> %A, <8
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x64_bf8_bf8_non_splat:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -1695,6 +1739,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x64_bf8_bf8_non_inlineable(<8 x i32> %
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x64_bf8_bf8_non_inlineable:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -1712,6 +1757,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x64_bf8_bf8_non_inlineable(<8 x i32> %
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x64_bf8_bf8_non_inlineable:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -1753,6 +1799,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x64_fp8_fp8(<8 x i32> %A, <8 x i32> %B
 ;
 ; GENERIC-LABEL: test_wmma_f16_16x16x64_fp8_fp8:
 ; GENERIC:       ; %bb.0: ; %bb
+; GENERIC-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-NEXT:    v_nop
 ; GENERIC-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -1799,6 +1846,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x64_fp8_fp8_non_splat(<8 x i32> %A, <8
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f16_16x16x64_fp8_fp8_non_splat:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -1812,6 +1860,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x64_fp8_fp8_non_splat(<8 x i32> %A, <8
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f16_16x16x64_fp8_fp8_non_splat:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -1865,6 +1914,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x64_fp8_fp8_non_inlineable(<8 x i32> %
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f16_16x16x64_fp8_fp8_non_inlineable:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -1878,6 +1928,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x64_fp8_fp8_non_inlineable(<8 x i32> %
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f16_16x16x64_fp8_fp8_non_inlineable:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -1910,6 +1961,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x64_fp8_bf8(<8 x i32> %A, <8 x i32> %B
 ;
 ; GENERIC-LABEL: test_wmma_f16_16x16x64_fp8_bf8:
 ; GENERIC:       ; %bb.0: ; %bb
+; GENERIC-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-NEXT:    v_nop
 ; GENERIC-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -1956,6 +2008,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x64_fp8_bf8_non_splat(<8 x i32> %A, <8
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f16_16x16x64_fp8_bf8_non_splat:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -1969,6 +2022,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x64_fp8_bf8_non_splat(<8 x i32> %A, <8
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f16_16x16x64_fp8_bf8_non_splat:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -2022,6 +2076,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x64_fp8_bf8_non_inlineable(<8 x i32> %
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f16_16x16x64_fp8_bf8_non_inlineable:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -2035,6 +2090,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x64_fp8_bf8_non_inlineable(<8 x i32> %
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f16_16x16x64_fp8_bf8_non_inlineable:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -2067,6 +2123,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x64_bf8_fp8(<8 x i32> %A, <8 x i32> %B
 ;
 ; GENERIC-LABEL: test_wmma_f16_16x16x64_bf8_fp8:
 ; GENERIC:       ; %bb.0: ; %bb
+; GENERIC-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-NEXT:    v_nop
 ; GENERIC-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -2113,6 +2170,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x64_bf8_fp8_non_splat(<8 x i32> %A, <8
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f16_16x16x64_bf8_fp8_non_splat:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -2126,6 +2184,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x64_bf8_fp8_non_splat(<8 x i32> %A, <8
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f16_16x16x64_bf8_fp8_non_splat:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -2179,6 +2238,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x64_bf8_fp8_non_inlineable(<8 x i32> %
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f16_16x16x64_bf8_fp8_non_inlineable:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -2192,6 +2252,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x64_bf8_fp8_non_inlineable(<8 x i32> %
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f16_16x16x64_bf8_fp8_non_inlineable:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -2224,6 +2285,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x64_bf8_bf8(<8 x i32> %A, <8 x i32> %B
 ;
 ; GENERIC-LABEL: test_wmma_f16_16x16x64_bf8_bf8:
 ; GENERIC:       ; %bb.0: ; %bb
+; GENERIC-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-NEXT:    v_nop
 ; GENERIC-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -2270,6 +2332,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x64_bf8_bf8_non_splat(<8 x i32> %A, <8
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f16_16x16x64_bf8_bf8_non_splat:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -2283,6 +2346,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x64_bf8_bf8_non_splat(<8 x i32> %A, <8
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f16_16x16x64_bf8_bf8_non_splat:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -2336,6 +2400,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x64_bf8_bf8_non_inlineable(<8 x i32> %
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f16_16x16x64_bf8_bf8_non_inlineable:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -2349,6 +2414,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x64_bf8_bf8_non_inlineable(<8 x i32> %
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f16_16x16x64_bf8_bf8_non_inlineable:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -2395,6 +2461,7 @@ define amdgpu_ps void @test_wmma_i32_16x16x64_iu8(<8 x i32> %A, <8 x i32> %B, pt
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_i32_16x16x64_iu8:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -2406,6 +2473,7 @@ define amdgpu_ps void @test_wmma_i32_16x16x64_iu8(<8 x i32> %A, <8 x i32> %B, pt
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_i32_16x16x64_iu8:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -2465,6 +2533,7 @@ define amdgpu_ps void @test_wmma_i32_16x16x64_iu8_non_splat(<8 x i32> %A, <8 x i
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_i32_16x16x64_iu8_non_splat:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -2481,6 +2550,7 @@ define amdgpu_ps void @test_wmma_i32_16x16x64_iu8_non_splat(<8 x i32> %A, <8 x i
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_i32_16x16x64_iu8_non_splat:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -2555,6 +2625,7 @@ define amdgpu_ps void @test_wmma_i32_16x16x64_iu8_non_inlineable(<8 x i32> %A, <
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_i32_16x16x64_iu8_non_inlineable:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -2572,6 +2643,7 @@ define amdgpu_ps void @test_wmma_i32_16x16x64_iu8_non_inlineable(<8 x i32> %A, <
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_i32_16x16x64_iu8_non_inlineable:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -2627,6 +2699,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x32_f16(<16 x half> %A, <16 x half> %B
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x32_f16:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -2638,6 +2711,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x32_f16(<16 x half> %A, <16 x half> %B
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x32_f16:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -2697,6 +2771,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x32_f16_non_splat(<16 x half> %A, <16 
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x32_f16_non_splat:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -2713,6 +2788,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x32_f16_non_splat(<16 x half> %A, <16 
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x32_f16_non_splat:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -2787,6 +2863,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x32_f16_non_inlineable(<16 x half> %A,
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x32_f16_non_inlineable:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -2804,6 +2881,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x32_f16_non_inlineable(<16 x half> %A,
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x32_f16_non_inlineable:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -2845,6 +2923,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x32_f16(<16 x half> %A, <16 x half> %B
 ;
 ; GENERIC-LABEL: test_wmma_f16_16x16x32_f16:
 ; GENERIC:       ; %bb.0: ; %bb
+; GENERIC-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-NEXT:    v_nop
 ; GENERIC-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -2891,6 +2970,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x32_f16_non_splat(<16 x half> %A, <16 
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f16_16x16x32_f16_non_splat:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -2904,6 +2984,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x32_f16_non_splat(<16 x half> %A, <16 
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f16_16x16x32_f16_non_splat:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -2957,6 +3038,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x32_f16_non_inlineable(<16 x half> %A,
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f16_16x16x32_f16_non_inlineable:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -2970,6 +3052,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x32_f16_non_inlineable(<16 x half> %A,
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f16_16x16x32_f16_non_inlineable:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -3016,6 +3099,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_f8f6f4(<16 x i32> %A, <16 x i32> 
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x128_f8f6f4:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -3027,6 +3111,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_f8f6f4(<16 x i32> %A, <16 x i32> 
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x128_f8f6f4:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -3086,6 +3171,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_f8f6f4_non_splat(<16 x i32> %A, <
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x128_f8f6f4_non_splat:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -3102,6 +3188,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_f8f6f4_non_splat(<16 x i32> %A, <
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x128_f8f6f4_non_splat:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -3176,6 +3263,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_f8f6f4_non_inlineable(<16 x i32> 
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x128_f8f6f4_non_inlineable:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -3193,6 +3281,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_f8f6f4_non_inlineable(<16 x i32> 
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x128_f8f6f4_non_inlineable:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -3248,6 +3337,7 @@ define amdgpu_ps void @test_wmma_scale_f32_16x16x128_f8f6f4(<16 x i32> %A, <16 x
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_scale_f32_16x16x128_f8f6f4:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -3259,6 +3349,7 @@ define amdgpu_ps void @test_wmma_scale_f32_16x16x128_f8f6f4(<16 x i32> %A, <16 x
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_scale_f32_16x16x128_f8f6f4:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -3318,6 +3409,7 @@ define amdgpu_ps void @test_wmma_scale_f32_16x16x128_f8f6f4_non_splat(<16 x i32>
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_scale_f32_16x16x128_f8f6f4_non_splat:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -3334,6 +3426,7 @@ define amdgpu_ps void @test_wmma_scale_f32_16x16x128_f8f6f4_non_splat(<16 x i32>
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_scale_f32_16x16x128_f8f6f4_non_splat:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -3410,6 +3503,7 @@ define amdgpu_ps void @test_wmma_scale_f32_16x16x128_f8f6f4_non_inlineable(<16 x
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_scale_f32_16x16x128_f8f6f4_non_inlineable:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -3428,6 +3522,7 @@ define amdgpu_ps void @test_wmma_scale_f32_16x16x128_f8f6f4_non_inlineable(<16 x
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_scale_f32_16x16x128_f8f6f4_non_inlineable:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -3484,6 +3579,7 @@ define amdgpu_ps void @test_wmma_scale16_f32_16x16x128_f8f6f4(<16 x i32> %A, <16
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_scale16_f32_16x16x128_f8f6f4:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -3495,6 +3591,7 @@ define amdgpu_ps void @test_wmma_scale16_f32_16x16x128_f8f6f4(<16 x i32> %A, <16
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_scale16_f32_16x16x128_f8f6f4:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -3554,6 +3651,7 @@ define amdgpu_ps void @test_wmma_scale16_f32_16x16x128_f8f6f4_non_splat(<16 x i3
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_scale16_f32_16x16x128_f8f6f4_non_splat:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -3570,6 +3668,7 @@ define amdgpu_ps void @test_wmma_scale16_f32_16x16x128_f8f6f4_non_splat(<16 x i3
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_scale16_f32_16x16x128_f8f6f4_non_splat:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -3647,6 +3746,7 @@ define amdgpu_ps void @test_wmma_scale16_f32_16x16x128_f8f6f4_non_inlineable(<16
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_scale16_f32_16x16x128_f8f6f4_non_inlineable:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -3666,6 +3766,7 @@ define amdgpu_ps void @test_wmma_scale16_f32_16x16x128_f8f6f4_non_inlineable(<16
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_scale16_f32_16x16x128_f8f6f4_non_inlineable:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -3708,6 +3809,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x128_fp8_fp8(<16 x i32> %A, <16 x i32>
 ;
 ; GENERIC-LABEL: test_wmma_f16_16x16x128_fp8_fp8:
 ; GENERIC:       ; %bb.0: ; %bb
+; GENERIC-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-NEXT:    v_nop
 ; GENERIC-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -3754,6 +3856,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x128_fp8_fp8_non_splat(<16 x i32> %A, 
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f16_16x16x128_fp8_fp8_non_splat:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -3767,6 +3870,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x128_fp8_fp8_non_splat(<16 x i32> %A, 
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f16_16x16x128_fp8_fp8_non_splat:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -3820,6 +3924,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x128_fp8_fp8_non_inlineable(<16 x i32>
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f16_16x16x128_fp8_fp8_non_inlineable:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -3833,6 +3938,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x128_fp8_fp8_non_inlineable(<16 x i32>
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f16_16x16x128_fp8_fp8_non_inlineable:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -3865,6 +3971,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x128_fp8_bf8(<16 x i32> %A, <16 x i32>
 ;
 ; GENERIC-LABEL: test_wmma_f16_16x16x128_fp8_bf8:
 ; GENERIC:       ; %bb.0: ; %bb
+; GENERIC-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-NEXT:    v_nop
 ; GENERIC-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -3911,6 +4018,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x128_fp8_bf8_non_splat(<16 x i32> %A, 
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f16_16x16x128_fp8_bf8_non_splat:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -3924,6 +4032,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x128_fp8_bf8_non_splat(<16 x i32> %A, 
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f16_16x16x128_fp8_bf8_non_splat:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -3977,6 +4086,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x128_fp8_bf8_non_inlineable(<16 x i32>
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f16_16x16x128_fp8_bf8_non_inlineable:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -3990,6 +4100,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x128_fp8_bf8_non_inlineable(<16 x i32>
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f16_16x16x128_fp8_bf8_non_inlineable:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -4022,6 +4133,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x128_bf8_fp8(<16 x i32> %A, <16 x i32>
 ;
 ; GENERIC-LABEL: test_wmma_f16_16x16x128_bf8_fp8:
 ; GENERIC:       ; %bb.0: ; %bb
+; GENERIC-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-NEXT:    v_nop
 ; GENERIC-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -4068,6 +4180,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x128_bf8_fp8_non_splat(<16 x i32> %A, 
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f16_16x16x128_bf8_fp8_non_splat:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -4081,6 +4194,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x128_bf8_fp8_non_splat(<16 x i32> %A, 
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f16_16x16x128_bf8_fp8_non_splat:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -4134,6 +4248,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x128_bf8_fp8_non_inlineable(<16 x i32>
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f16_16x16x128_bf8_fp8_non_inlineable:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -4147,6 +4262,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x128_bf8_fp8_non_inlineable(<16 x i32>
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f16_16x16x128_bf8_fp8_non_inlineable:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -4179,6 +4295,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x128_bf8_bf8(<16 x i32> %A, <16 x i32>
 ;
 ; GENERIC-LABEL: test_wmma_f16_16x16x128_bf8_bf8:
 ; GENERIC:       ; %bb.0: ; %bb
+; GENERIC-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-NEXT:    v_nop
 ; GENERIC-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -4225,6 +4342,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x128_bf8_bf8_non_splat(<16 x i32> %A, 
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f16_16x16x128_bf8_bf8_non_splat:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -4238,6 +4356,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x128_bf8_bf8_non_splat(<16 x i32> %A, 
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f16_16x16x128_bf8_bf8_non_splat:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -4291,6 +4410,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x128_bf8_bf8_non_inlineable(<16 x i32>
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f16_16x16x128_bf8_bf8_non_inlineable:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -4304,6 +4424,7 @@ define amdgpu_ps void @test_wmma_f16_16x16x128_bf8_bf8_non_inlineable(<16 x i32>
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f16_16x16x128_bf8_bf8_non_inlineable:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -4350,6 +4471,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_fp8_fp8(<16 x i32> %A, <16 x i32>
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x128_fp8_fp8:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -4361,6 +4483,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_fp8_fp8(<16 x i32> %A, <16 x i32>
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x128_fp8_fp8:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -4420,6 +4543,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_fp8_fp8_non_splat(<16 x i32> %A, 
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x128_fp8_fp8_non_splat:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -4436,6 +4560,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_fp8_fp8_non_splat(<16 x i32> %A, 
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x128_fp8_fp8_non_splat:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -4510,6 +4635,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_fp8_fp8_non_inlineable(<16 x i32>
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x128_fp8_fp8_non_inlineable:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -4527,6 +4653,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_fp8_fp8_non_inlineable(<16 x i32>
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x128_fp8_fp8_non_inlineable:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -4582,6 +4709,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_fp8_bf8(<16 x i32> %A, <16 x i32>
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x128_fp8_bf8:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -4593,6 +4721,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_fp8_bf8(<16 x i32> %A, <16 x i32>
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x128_fp8_bf8:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -4652,6 +4781,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_fp8_bf8_non_splat(<16 x i32> %A, 
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x128_fp8_bf8_non_splat:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -4668,6 +4798,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_fp8_bf8_non_splat(<16 x i32> %A, 
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x128_fp8_bf8_non_splat:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -4742,6 +4873,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_fp8_bf8_non_inlineable(<16 x i32>
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x128_fp8_bf8_non_inlineable:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -4759,6 +4891,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_fp8_bf8_non_inlineable(<16 x i32>
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x128_fp8_bf8_non_inlineable:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -4814,6 +4947,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_bf8_fp8(<16 x i32> %A, <16 x i32>
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x128_bf8_fp8:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -4825,6 +4959,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_bf8_fp8(<16 x i32> %A, <16 x i32>
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x128_bf8_fp8:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -4884,6 +5019,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_bf8_fp8_non_splat(<16 x i32> %A, 
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x128_bf8_fp8_non_splat:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -4900,6 +5036,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_bf8_fp8_non_splat(<16 x i32> %A, 
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x128_bf8_fp8_non_splat:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -4974,6 +5111,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_bf8_fp8_non_inlineable(<16 x i32>
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x128_bf8_fp8_non_inlineable:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -4991,6 +5129,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_bf8_fp8_non_inlineable(<16 x i32>
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x128_bf8_fp8_non_inlineable:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -5046,6 +5185,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_bf8_bf8(<16 x i32> %A, <16 x i32>
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x128_bf8_bf8:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -5057,6 +5197,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_bf8_bf8(<16 x i32> %A, <16 x i32>
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x128_bf8_bf8:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -5116,6 +5257,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_bf8_bf8_non_splat(<16 x i32> %A, 
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x128_bf8_bf8_non_splat:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -5132,6 +5274,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_bf8_bf8_non_splat(<16 x i32> %A, 
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x128_bf8_bf8_non_splat:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -5206,6 +5349,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_bf8_bf8_non_inlineable(<16 x i32>
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_16x16x128_bf8_bf8_non_inlineable:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -5223,6 +5367,7 @@ define amdgpu_ps void @test_wmma_f32_16x16x128_bf8_bf8_non_inlineable(<16 x i32>
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_16x16x128_bf8_bf8_non_inlineable:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -5282,6 +5427,7 @@ define amdgpu_ps void @test_wmma_f32_32x16x128_f4(<16 x i32> %A, <8 x i32> %B, p
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_32x16x128_f4:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -5295,6 +5441,7 @@ define amdgpu_ps void @test_wmma_f32_32x16x128_f4(<16 x i32> %A, <8 x i32> %B, p
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_32x16x128_f4:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -5377,6 +5524,7 @@ define amdgpu_ps void @test_wmma_f32_32x16x128_f4_non_splat(<16 x i32> %A, <8 x 
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_32x16x128_f4_non_splat:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -5400,6 +5548,7 @@ define amdgpu_ps void @test_wmma_f32_32x16x128_f4_non_splat(<16 x i32> %A, <8 x 
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_32x16x128_f4_non_splat:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -5509,6 +5658,7 @@ define amdgpu_ps void @test_wmma_f32_32x16x128_f4_non_inlineable(<16 x i32> %A, 
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_f32_32x16x128_f4_non_inlineable:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -5533,6 +5683,7 @@ define amdgpu_ps void @test_wmma_f32_32x16x128_f4_non_inlineable(<16 x i32> %A, 
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_f32_32x16x128_f4_non_inlineable:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -5606,6 +5757,7 @@ define amdgpu_ps void @test_wmma_scale_f32_32x16x128_f4(<16 x i32> %A, <8 x i32>
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_scale_f32_32x16x128_f4:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -5619,6 +5771,7 @@ define amdgpu_ps void @test_wmma_scale_f32_32x16x128_f4(<16 x i32> %A, <8 x i32>
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_scale_f32_32x16x128_f4:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -5701,6 +5854,7 @@ define amdgpu_ps void @test_wmma_scale_f32_32x16x128_f4_non_splat(<16 x i32> %A,
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_scale_f32_32x16x128_f4_non_splat:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -5724,6 +5878,7 @@ define amdgpu_ps void @test_wmma_scale_f32_32x16x128_f4_non_splat(<16 x i32> %A,
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_scale_f32_32x16x128_f4_non_splat:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -5835,6 +5990,7 @@ define amdgpu_ps void @test_wmma_scale_f32_32x16x128_f4_non_inlineable(<16 x i32
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_scale_f32_32x16x128_f4_non_inlineable:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -5860,6 +6016,7 @@ define amdgpu_ps void @test_wmma_scale_f32_32x16x128_f4_non_inlineable(<16 x i32
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_scale_f32_32x16x128_f4_non_inlineable:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -5934,6 +6091,7 @@ define amdgpu_ps void @test_wmma_scale16_f32_32x16x128_f4(<16 x i32> %A, <8 x i3
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_scale16_f32_32x16x128_f4:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -5947,6 +6105,7 @@ define amdgpu_ps void @test_wmma_scale16_f32_32x16x128_f4(<16 x i32> %A, <8 x i3
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_scale16_f32_32x16x128_f4:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -6029,6 +6188,7 @@ define amdgpu_ps void @test_wmma_scale16_f32_32x16x128_f4_non_splat(<16 x i32> %
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_scale16_f32_32x16x128_f4_non_splat:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -6052,6 +6212,7 @@ define amdgpu_ps void @test_wmma_scale16_f32_32x16x128_f4_non_splat(<16 x i32> %
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_scale16_f32_32x16x128_f4_non_splat:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -6164,6 +6325,7 @@ define amdgpu_ps void @test_wmma_scale16_f32_32x16x128_f4_non_inlineable(<16 x i
 ;
 ; GENERIC-SDAG-LABEL: test_wmma_scale16_f32_32x16x128_f4_non_inlineable:
 ; GENERIC-SDAG:       ; %bb.0: ; %bb
+; GENERIC-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-SDAG-NEXT:    v_nop
 ; GENERIC-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
@@ -6190,6 +6352,7 @@ define amdgpu_ps void @test_wmma_scale16_f32_32x16x128_f4_non_inlineable(<16 x i
 ;
 ; GENERIC-GISEL-LABEL: test_wmma_scale16_f32_32x16x128_f4_non_inlineable:
 ; GENERIC-GISEL:       ; %bb.0: ; %bb
+; GENERIC-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GENERIC-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GENERIC-GISEL-NEXT:    v_nop
 ; GENERIC-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE

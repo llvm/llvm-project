@@ -83,6 +83,16 @@ def HasOSA2011 : Predicate<"Subtarget->isOSA2011()">,
 def HasCrypto : Predicate<"Subtarget->isCrypto()">,
                 AssemblerPredicate<(all_of FeatureCrypto)>;
 
+// HasIMA - This is true when the target processor has the integer multiply-add
+// instructions.
+def HasIMA : Predicate<"Subtarget->hasIMA()">,
+             AssemblerPredicate<(all_of FeatureIMA)>;
+
+// HasFJFMAU - This is true when the target processor has the Fujitsu unfused
+// multiply-add instructions.
+def HasFJFMAU : Predicate<"Subtarget->hasFJFMAU()">,
+                AssemblerPredicate<(all_of FeatureFJFMAU)>;
+
 // HasHardQuad - This is true when the target processor supports quad floating
 // point instructions.
 def HasHardQuad : Predicate<"Subtarget->hasHardQuad()">;
@@ -902,6 +912,13 @@ let Defs = [FSR] in {
 		   "ldx [$addr], %fsr", []>, Requires<[HasV9]>;
     def LDXFSRri : F3_2<3, 0b100001, (outs), (ins (MEMri $rs1, $simm13):$addr),
 		   "ldx [$addr], %fsr", []>, Requires<[HasV9]>;
+  }
+  // Load the entire %fsr.
+  let rd = 3, Predicates = [HasVIS3] in {
+    def LDXEFSRrr : F3_1<3, 0b100001, (outs), (ins (MEMrr $rs1, $rs2):$addr),
+                         "ldx [$addr], %efsr", []>;
+    def LDXEFSRri : F3_2<3, 0b100001, (outs), (ins (MEMri $rs1, $simm13):$addr),
+                         "ldx [$addr], %efsr", []>;
   }
 }
 

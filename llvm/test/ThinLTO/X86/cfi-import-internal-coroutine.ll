@@ -21,7 +21,7 @@
 ; RUN: llvm-dis %t.dir/out.2.3.import.bc -o - | FileCheck %s --check-prefix=IMPORT
 
 ; IMPORT: define available_externally hidden ptr @coro.llvm.{{[0-9]+}}()
-; IMPORT-NEXT: %id = call token @llvm.coro.id(i32 8, ptr null, ptr nonnull @coro.llvm.{{[0-9]+}}, ptr null)
+; IMPORT-NEXT: %id = call token @llvm.coro.id.p0(i32 8, ptr null, ptr nonnull @coro.llvm.{{[0-9]+}}, ptr null)
 
 ;--- a.ll
 source_filename = "a.ll"
