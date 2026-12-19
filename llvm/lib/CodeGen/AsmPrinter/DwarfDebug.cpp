@@ -3025,12 +3025,11 @@ void DwarfDebug::emitStringOffsetsTableHeader() {
 }
 
 template <typename AccelTableT>
-void DwarfDebug::emitAccel(AccelTableT &Accel, MCSection *Section,
-                           StringRef TableName) {
+void DwarfDebug::emitAccel(AccelTableT &Accel, MCSection *Section) {
   Asm->OutStreamer->switchSection(Section);
 
   // Emit the full data.
-  emitAppleAccelTable(Asm, Accel, TableName, Section->getBeginSymbol());
+  emitAppleAccelTable(Asm, Accel);
 }
 
 void DwarfDebug::emitAccelDebugNames() {
@@ -3043,28 +3042,24 @@ void DwarfDebug::emitAccelDebugNames() {
 
 // Emit visible names into a hashed accelerator table section.
 void DwarfDebug::emitAccelNames() {
-  emitAccel(AccelNames, Asm->getObjFileLowering().getDwarfAccelNamesSection(),
-            "Names");
+  emitAccel(AccelNames, Asm->getObjFileLowering().getDwarfAccelNamesSection());
 }
 
 // Emit objective C classes and categories into a hashed accelerator table
 // section.
 void DwarfDebug::emitAccelObjC() {
-  emitAccel(AccelObjC, Asm->getObjFileLowering().getDwarfAccelObjCSection(),
-            "ObjC");
+  emitAccel(AccelObjC, Asm->getObjFileLowering().getDwarfAccelObjCSection());
 }
 
 // Emit namespace dies into a hashed accelerator table.
 void DwarfDebug::emitAccelNamespaces() {
   emitAccel(AccelNamespace,
-            Asm->getObjFileLowering().getDwarfAccelNamespaceSection(),
-            "namespac");
+            Asm->getObjFileLowering().getDwarfAccelNamespaceSection());
 }
 
 // Emit type dies into a hashed accelerator table.
 void DwarfDebug::emitAccelTypes() {
-  emitAccel(AccelTypes, Asm->getObjFileLowering().getDwarfAccelTypesSection(),
-            "types");
+  emitAccel(AccelTypes, Asm->getObjFileLowering().getDwarfAccelTypesSection());
 }
 
 // Public name handling.

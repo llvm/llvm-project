@@ -22,6 +22,7 @@ class AsmPrinter;
 class MCContext;
 class Target;
 class TargetMachine;
+class raw_pwrite_stream;
 
 class MockMCStreamer : public MCStreamer {
 public:
@@ -61,17 +62,22 @@ class TestAsmPrinter {
   /// to create an instance.
   TestAsmPrinter();
 
-  /// Initialize an AsmPrinter instance with a mocked MCStreamer.
+  /// Initialize an AsmPrinter instance with a mocked MCStreamer, or with a
+  /// streamer writing an object file to \p ObjectOS if it is not null.
   llvm::Error init(const Target *TheTarget, StringRef TripleStr,
-                   uint16_t DwarfVersion, dwarf::DwarfFormat DwarfFormat);
+                   uint16_t DwarfVersion, dwarf::DwarfFormat DwarfFormat,
+                   raw_pwrite_stream *ObjectOS);
 
 public:
   /// Create an AsmPrinter and accompanied objects.
   /// Returns ErrorSuccess() with an empty value if the requested target is not
   /// supported so that the corresponding test can be gracefully skipped.
+  /// If \p ObjectOS is not null, the AsmPrinter writes an object file to it
+  /// instead of emitting into a mocked MCStreamer, and getMS() must not be
+  /// used. Call finish() on its OutStreamer to complete the file.
   static llvm::Expected<std::unique_ptr<TestAsmPrinter>>
   create(const std::string &TripleStr, uint16_t DwarfVersion,
-         dwarf::DwarfFormat DwarfFormat);
+         dwarf::DwarfFormat DwarfFormat, raw_pwrite_stream *ObjectOS = nullptr);
 
   ~TestAsmPrinter();
 
