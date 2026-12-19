@@ -18,10 +18,10 @@
 // A call with a "deopt" bundle becomes a statepoint, which records where its
 // deopt operands are in the frame. Effekt passes them in pairs: a constant
 // (kind | field offset << 2) and a value, or a slot (an alloca) that holds the
-// value at the field offset. The call sequence of such a call is followed by a
-// frame descriptor, right before the return address (see AArch64AsmPrinter):
-// what the runtime needs to share or erase the values of a frame when it
-// copies or erases a stack.
+// value at the field offset. The AsmPrinter writes a sharer and an eraser for
+// the frame the call returns to, and puts their offsets from the return address
+// right before it, as Effekt does with prefix data: the runtime calls them when
+// it copies or erases a stack.
 //
 // This pass runs after prologue and epilogue insertion. In an effektcc function
 // it
@@ -219,7 +219,8 @@ SmallVector<uint32_t, 8> llvm::effektFrameDescriptor(const MachineInstr &MI) {
 unsigned llvm::effektStatepointSize(const MachineInstr &MI) {
   StatepointOpers SOpers(&MI);
   uint64_t NumDeopt = MI.getOperand(SOpers.getNumDeoptArgsIdx()).getImm();
-  return 12 + 4 * (2 + NumDeopt / 2);
+  (void)NumDeopt;
+  return 12 + 16;
 }
 
 INITIALIZE_PASS(AArch64EffektFrames, DEBUG_TYPE,

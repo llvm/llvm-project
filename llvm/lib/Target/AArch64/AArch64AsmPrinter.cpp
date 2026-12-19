@@ -352,6 +352,13 @@ private:
   void PrintDebugValueComment(const MachineInstr *MI, raw_ostream &OS);
 
   void emitFunctionBodyEnd() override;
+  /// The sharer and eraser of each frame layout of the current function that
+  /// an effekt statepoint returns to, by layout: the entries of
+  /// effektFrameDescriptor, then the frame size.
+  std::map<std::vector<uint64_t>, std::pair<MCSymbol *, MCSymbol *>>
+      EffektFrameRoutines;
+  void emitEffektFrameRoutine(MCSymbol *Symbol, ArrayRef<uint64_t> Layout,
+                              bool Share);
   void emitGlobalAlias(const Module &M, const GlobalAlias &GA) override;
 
   MCSymbol *GetCPISymbol(unsigned CPID) const override;
@@ -1152,6 +1159,88 @@ void AArch64AsmPrinter::emitLOHs() {
 void AArch64AsmPrinter::emitFunctionBodyEnd() {
   if (!AArch64FI->getLOHRelated().empty())
     emitLOHs();
+  for (auto &[Layout, Routines] : EffektFrameRoutines) {
+    emitEffektFrameRoutine(Routines.first, Layout, /*Share=*/true);
+    emitEffektFrameRoutine(Routines.second, Layout, /*Share=*/false);
+  }
+  EffektFrameRoutines.clear();
+}
+
+// The sharer (or eraser) of a frame on Effekt's stack, with the C calling
+// convention: it receives the start of the frame, shares (or erases) the
+// values the layout lists, and returns the start of the next frame.
+void AArch64AsmPrinter::emitEffektFrameRoutine(MCSymbol *Symbol,
+                                               ArrayRef<uint64_t> Layout,
+                                               bool Share) {
+  ArrayRef<uint64_t> Entries = Layout.drop_back();
+  uint64_t Size = Layout.back();
+  OutStreamer->emitCodeAlignment(Align(4), getSubtargetInfo());
+  OutStreamer->emitLabel(Symbol);
+  bool Calls = !Entries.empty();
+  if (Calls) {
+    // stp x19, x30, [sp, #-16]!; mov x19, x0
+    EmitToStreamer(MCInstBuilder(AArch64::STPXpre)
+                       .addReg(AArch64::SP)
+                       .addReg(AArch64::X19)
+                       .addReg(AArch64::LR)
+                       .addReg(AArch64::SP)
+                       .addImm(-2));
+    EmitToStreamer(MCInstBuilder(AArch64::ORRXrs)
+                       .addReg(AArch64::X19)
+                       .addReg(AArch64::XZR)
+                       .addReg(AArch64::X0)
+                       .addImm(0));
+  }
+  for (uint64_t Entry : Entries) {
+    uint64_t Offset = Entry >> 2;
+    if (Offset % 8 != 0 || Offset / 8 >= 4096)
+      report_fatal_error("effektcc: a frame slot out of reach of ldr");
+    const char *Routine;
+    switch (Entry & 3) {
+    case 1:
+      Routine = Share ? "effekt_frame_share_object" : "effekt_frame_erase_object";
+      break;
+    case 2:
+      Routine = Share ? "effekt_frame_share_resumption"
+                      : "effekt_frame_erase_resumption";
+      break;
+    default:
+      Routine = Share ? "effekt_share" : "effekt_erase";
+      break;
+    }
+    // ldr x0, [x19, #offset]; bl routine
+    EmitToStreamer(MCInstBuilder(AArch64::LDRXui)
+                       .addReg(AArch64::X0)
+                       .addReg(AArch64::X19)
+                       .addImm(Offset / 8));
+    EmitToStreamer(MCInstBuilder(AArch64::BL)
+                       .addExpr(MCSymbolRefExpr::create(
+                           GetExternalSymbolSymbol(Routine), OutContext)));
+  }
+  // x0 = start + size
+  if (Size >= (uint64_t(1) << 24))
+    report_fatal_error("effektcc: a frame of 16 MiB or more");
+  unsigned Base = Calls ? AArch64::X19 : AArch64::X0;
+  EmitToStreamer(MCInstBuilder(AArch64::ADDXri)
+                     .addReg(AArch64::X0)
+                     .addReg(Base)
+                     .addImm(Size & 0xfff)
+                     .addImm(0));
+  if (Size >> 12)
+    EmitToStreamer(MCInstBuilder(AArch64::ADDXri)
+                       .addReg(AArch64::X0)
+                       .addReg(AArch64::X0)
+                       .addImm(Size >> 12)
+                       .addImm(12));
+  if (Calls)
+    // ldp x19, x30, [sp], #16
+    EmitToStreamer(MCInstBuilder(AArch64::LDPXpost)
+                       .addReg(AArch64::SP)
+                       .addReg(AArch64::X19)
+                       .addReg(AArch64::LR)
+                       .addReg(AArch64::SP)
+                       .addImm(2));
+  EmitToStreamer(MCInstBuilder(AArch64::RET).addReg(AArch64::LR));
 }
 
 /// GetCPISymbol - Return the symbol for the specified constant pool entry.
@@ -1851,13 +1940,28 @@ void AArch64AsmPrinter::LowerSTATEPOINT(MCStreamer &OutStreamer, StackMaps &SM,
       MCInstLowering.lowerOperand(Target, Dest);
       EmitToStreamer(OutStreamer, MCInstBuilder(AArch64::B).addOperand(Dest));
     }
-    // read backwards from the return address: the number of entries, the
-    // size of the frame, the entries
-    SmallVector<uint32_t, 8> Entries = effektFrameDescriptor(MI);
-    for (uint32_t Entry : Entries)
-      OutStreamer.emitIntValue(Entry, 4);
-    OutStreamer.emitIntValue(MI.getMF()->getFrameInfo().getStackSize(), 4);
-    OutStreamer.emitIntValue(Entries.size(), 4);
+    // Right before the return point, the offsets from it to the sharer and
+    // the eraser of the frame it returns to (as Effekt's prefix data). The
+    // frame is the caller's frame on Effekt's stack; a caller of another
+    // convention has its frame on the native stack.
+    std::vector<uint64_t> Layout;
+    for (uint32_t Entry : effektFrameDescriptor(MI))
+      if (Entry != 0)
+        Layout.push_back(Entry);
+    const MachineFunction &MF = *MI.getMF();
+    Layout.push_back(MF.getFunction().getCallingConv() == CallingConv::Effekt
+                         ? MF.getFrameInfo().getStackSize()
+                         : 0);
+    auto [It, Inserted] = EffektFrameRoutines.try_emplace(Layout);
+    if (Inserted)
+      It->second = {OutContext.createTempSymbol("effekt_sharer"),
+                    OutContext.createTempSymbol("effekt_eraser")};
+    for (MCSymbol *Routine : {It->second.first, It->second.second})
+      OutStreamer.emitValue(
+          MCBinaryExpr::createSub(MCSymbolRefExpr::create(Routine, OutContext),
+                                  MCSymbolRefExpr::create(Ret, OutContext),
+                                  OutContext),
+          8);
     OutStreamer.emitLabel(Ret);
     return;
   }
