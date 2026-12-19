@@ -104,8 +104,11 @@ static void removeDefsFromFunction(Oracle &O, MachineFunction &MF) {
           .addReg(RegPair.Reg, OpFlags, RegPair.SubReg);
       }
 
-      if (!HaveKeptDef)
+      if (!HaveKeptDef) {
+        if (MI.shouldUpdateAdditionalCallInfo())
+          MF.eraseAdditionalCallInfo(&MI);
         MI.eraseFromParent();
+      }
     }
   }
 }
