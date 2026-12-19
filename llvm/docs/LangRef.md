@@ -2803,6 +2803,10 @@ fn -> other_fn -> other_fn ; fn is norecurse
 :   This attribute indicates that implicit allocation token instrumentation
     is enabled for this function.
 
+`sanitize_borrow`
+:   This attribute indicates that BorrowSanitizer checks (dynamic detection of
+    aliasing violations) are enabled for this function.
+
 (attr_speculative_load_oracle)=
 
 `"oracle-function"`
