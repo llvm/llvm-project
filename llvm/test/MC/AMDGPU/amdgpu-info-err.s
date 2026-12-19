@@ -37,6 +37,24 @@
 	.amdgpu_typeid
 // CHECK: :[[@LINE-1]]:{{[0-9]+}}: error: expected type ID string for .amdgpu_typeid
 
+// The assembler records an actual ABI occupancy. Check the full value before
+// narrowing it to the 32-bit field in the object.
+.amdgpu_info f_negative
+	.amdgpu_occupancy -1
+// CHECK: :[[@LINE-1]]:{{[0-9]+}}: error: expected .amdgpu_occupancy in the range [1, 10]
+
+.amdgpu_info f_zero
+	.amdgpu_occupancy 0
+// CHECK: :[[@LINE-1]]:{{[0-9]+}}: error: expected .amdgpu_occupancy in the range [1, 10]
+
+.amdgpu_info f_too_many
+	.amdgpu_occupancy 11
+// CHECK: :[[@LINE-1]]:{{[0-9]+}}: error: expected .amdgpu_occupancy in the range [1, 10]
+
+.amdgpu_info f_truncated
+	.amdgpu_occupancy 4294967300
+// CHECK: :[[@LINE-1]]:{{[0-9]+}}: error: expected .amdgpu_occupancy in the range [1, 10]
+
 // Non-identifier token where a directive or .end_amdgpu_info is expected.
 .amdgpu_info f_bad_token
 	123

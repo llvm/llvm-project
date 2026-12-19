@@ -1610,6 +1610,14 @@ consumed by the AMDGPU backend during code generation.
 
     At link time, modules with conflicting settings (`0` vs `1`) produce an error.
     Modules with **any** (absent flag) are compatible with any setting.
+
+* - `amdgpu_abi_waves_per_eu`
+  - `i32`
+  - Error
+  - Overrides the default {ref}`amdgpu-abi-occupancy` for object linking.
+    The value is an unsigned number of waves per EU.
+    Zero or an absent flag selects the default.
+    The backend clamps values above the target maximum to that maximum.
 :::
 
 :::{note}
@@ -3816,8 +3824,8 @@ on the register budget. Callers and callees rely on this floor without seeing
 each other's register usage. It is not the occupancy the function achieves: a
 function may use fewer registers than the cap and therefore achieve a higher
 occupancy. For example, the ABI occupancy may be 4 even when the function
-achieves an occupancy of 10. `.amdgpu_occupancy` records this floor; see
-{ref}`amdgpu-assembler-directive-amdgpu-info`.
+achieves an occupancy of 10. The `.amdgpu_occupancy` directive in
+{ref}`amdgpu-assembler-directive-amdgpu-info` records this floor.
 
 A caller with ABI occupancy `N` can call a callee only when the callee's ABI
 occupancy is at least `N`. A lower ABI occupancy raises the callee's register
@@ -4605,7 +4613,7 @@ if needed.
     - u32 strtab offset; function type-ID
   * - 11
     - `INFO_OCCUPANCY`
-    - u32; ABI occupancy
+    - ABI occupancy in waves per EU (u32)
   :::
 
   :::{list-table} AMDGPU Info Function Flags (`INFO_FLAGS`)
@@ -18145,7 +18153,9 @@ The following sub-directives may appear inside the block:
 * - `.amdgpu_private_segment_size` *n*
   - Private segment size in bytes (u32)
 * - `.amdgpu_occupancy` *value*
-  - ABI occupancy (u32). See {ref}`amdgpu-abi-occupancy` for more details.
+  - {ref}`amdgpu-abi-occupancy` in waves per EU (u32).
+    The value must be between 1 and the target's maximum number of waves per EU, inclusive.
+    If the directive is absent, the assembler omits `INFO_OCCUPANCY`.
 * - `.amdgpu_use` *symbol*
   - Resource dependency (LDS or barrier)
 * - `.amdgpu_call` *symbol*

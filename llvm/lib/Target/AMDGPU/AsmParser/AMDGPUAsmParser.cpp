@@ -6967,8 +6967,15 @@ bool AMDGPUAsmParser::ParseDirectiveAMDGPUInfo() {
       HasScalarAttrs = true;
     } else if (Dir == "occupancy") {
       int64_t Val;
+      SMLoc ValueLoc = getLoc();
       if (getParser().parseAbsoluteExpression(Val))
         return true;
+      unsigned Min = AMDGPU::getMinWavesPerEU();
+      unsigned Max = AMDGPU::getMaxWavesPerEU(Gfx);
+      if (Val < Min || Val > Max) {
+        return Error(ValueLoc, "expected .amdgpu_occupancy in the range [" +
+                                   Twine(Min) + ", " + Twine(Max) + "]");
+      }
       FI.Occupancy = static_cast<uint32_t>(Val);
       HasScalarAttrs = true;
     } else if (Dir == "use") {
