@@ -4843,6 +4843,7 @@ def CIR_CallingConv : CIR_I32Enum<"CallingConv", "calling convention", [
   I32EnumCase<"SpirKernel", 76, "spir_kernel">,
   I32EnumCase<"AMDGPUKernel", 91, "amdgpu_kernel">,
   I32EnumCase<"AArch64VectorCall", 97, "aarch64_vector_pcs">,
+  I32EnumCase<"X86WinCall", 129, "x86_wincall">
 ]>;
 
 def CIR_CallingConvAttr : CIR_EnumAttr<CIR_CallingConv, "calling_conv">;

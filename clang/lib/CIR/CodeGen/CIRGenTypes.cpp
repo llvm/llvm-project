@@ -788,6 +788,8 @@ CIRGenTypes::clangCallConvToCIRCallConv(clang::CallingConv cc) {
     return cir::CallingConv::PreserveNone;
   case CC_DeviceKernel:
     return cgm.getTargetCIRGenInfo().getDeviceKernelCallingConv();
+  case CC_WinCall:
+    return cir::CallingConv::X86WinCall;
   case CC_AArch64VectorCall:
     return cir::CallingConv::AArch64VectorCall;
   default:
