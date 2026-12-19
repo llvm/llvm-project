@@ -111,6 +111,9 @@ class RuntimeDyldELF : public RuntimeDyldImpl {
   Align getStubAlignment() override {
     if (Arch == Triple::systemz || Arch == Triple::riscv64)
       return Align(8);
+    else if (Arch == Triple::aarch64 || Arch == Triple::aarch64_be ||
+             Arch == Triple::aarch64_32)
+      return Align(4);
     else
       return Align(1);
   }
