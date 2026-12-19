@@ -11,11 +11,27 @@
 #include "clang/ASTMatchers/ASTMatchFinder.h"
 #include "clang/ASTMatchers/ASTMatchers.h"
 #include "clang/Analysis/FlowSensitive/DataflowAnalysis.h"
+#include "clang/Analysis/FlowSensitive/DataflowAnalysisContext.h"
 #include "clang/Analysis/FlowSensitive/Models/UncheckedExpectedAccessModel.h"
 #include "clang/Basic/SourceLocation.h"
 #include "llvm/ADT/STLForwardCompat.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Support/Error.h"
+
+#include <optional>
+#include <utility>
+
+namespace clang::tidy {
+template <> struct OptionEnumMapping<dataflow::BoolModelKind> {
+  static llvm::ArrayRef<std::pair<dataflow::BoolModelKind, llvm::StringRef>>
+  getEnumMapping() {
+    static constexpr std::pair<dataflow::BoolModelKind, llvm::StringRef>
+        Mapping[] = {{dataflow::BoolModelKind::SAT, "SAT"},
+                     {dataflow::BoolModelKind::Simple, "Simple"}};
+    return {Mapping};
+  }
+};
+} // namespace clang::tidy
 
 namespace clang::tidy::bugprone {
 using ast_matchers::MatchFinder;
@@ -28,6 +44,18 @@ static constexpr StringRef FuncID = "fun";
 namespace {
 AST_MATCHER(Decl, isTemplated) { return Node.isTemplated(); }
 } // namespace
+
+UncheckedExpectedAccessCheck::UncheckedExpectedAccessCheck(
+    StringRef Name, ClangTidyContext *Context)
+    : ClangTidyCheck(Name, Context),
+      ModelOptions{Options.get("IgnoreValueCalls", false)},
+      BoolModel(Options.get("BoolSolverModel", dataflow::BoolModelKind::SAT)) {}
+
+void UncheckedExpectedAccessCheck::storeOptions(
+    ClangTidyOptions::OptionMap &Opts) {
+  Options.store(Opts, "IgnoreValueCalls", ModelOptions.IgnoreValueCalls);
+  Options.store(Opts, "BoolSolverModel", BoolModel);
+}
 
 void UncheckedExpectedAccessCheck::registerMatchers(MatchFinder *Finder) {
   using namespace ast_matchers;
@@ -57,7 +85,12 @@ void UncheckedExpectedAccessCheck::check(
   if (llvm::Expected<SmallVector<UncheckedExpectedAccessDiagnostic>> Diags =
           dataflow::diagnoseFunction<UncheckedExpectedAccessModel,
                                      UncheckedExpectedAccessDiagnostic>(
-              *FuncDecl, *Result.Context, Diagnoser))
+              *FuncDecl, *Result.Context, Diagnoser,
+              dataflow::kDefaultMaxSATIterations,
+              dataflow::kDefaultMaxBlockVisits,
+              {/*ContextSensitiveOpts=*/std::nullopt,
+               /*Logger=*/nullptr,
+               /*BoolModel=*/BoolModel}))
     for (const UncheckedExpectedAccessDiagnostic &Diag : *Diags)
       diag(Diag.Loc, "unchecked access to '%0' %select{value|error}1")
           << Diag.TypeName << llvm::to_underlying(Diag.Kind);

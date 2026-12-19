@@ -10,6 +10,7 @@
 #define LLVM_CLANG_TOOLS_EXTRA_CLANG_TIDY_BUGPRONE_UNCHECKEDEXPECTEDACCESSCHECK_H
 
 #include "../ClangTidyCheck.h"
+#include "clang/Analysis/FlowSensitive/DataflowAnalysisContext.h"
 #include "clang/Analysis/FlowSensitive/Models/UncheckedExpectedAccessModel.h"
 
 namespace clang::tidy::bugprone {
@@ -22,20 +23,19 @@ namespace clang::tidy::bugprone {
 /// https://clang.llvm.org/extra/clang-tidy/checks/bugprone/unchecked-expected-access.html
 class UncheckedExpectedAccessCheck : public ClangTidyCheck {
 public:
-  UncheckedExpectedAccessCheck(StringRef Name, ClangTidyContext *Context)
-      : ClangTidyCheck(Name, Context),
-        ModelOptions{Options.get("IgnoreValueCalls", false)} {}
+  UncheckedExpectedAccessCheck(StringRef Name, ClangTidyContext *Context);
   void registerMatchers(ast_matchers::MatchFinder *Finder) override;
   void check(const ast_matchers::MatchFinder::MatchResult &Result) override;
   bool isLanguageVersionSupported(const LangOptions &LangOpts) const override {
     return LangOpts.CPlusPlus11;
   }
-  void storeOptions(ClangTidyOptions::OptionMap &Opts) override {
-    Options.store(Opts, "IgnoreValueCalls", ModelOptions.IgnoreValueCalls);
-  }
+  void storeOptions(ClangTidyOptions::OptionMap &Opts) override;
 
 private:
   dataflow::UncheckedExpectedAccessModelOptions ModelOptions;
+  // Note: The Boolean model is an option for the framework, not the checker
+  // model, so we keep separate from ModelOptions.
+  dataflow::BoolModelKind BoolModel;
 };
 
 } // namespace clang::tidy::bugprone

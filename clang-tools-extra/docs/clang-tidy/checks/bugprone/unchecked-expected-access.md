@@ -82,3 +82,11 @@ If set to `true`, the check does not diagnose calls to `expected::value()`,
 which throws `bad_expected_access` when there is no value. Diagnostics for
 `operator*()`, `operator->()` and `error()` remain enabled. Default is `false`.
 ```
+
+```{option} BoolSolverModel
+Can be set to `SAT` or `Simple`. The `SAT` model uses a SAT solver to prove
+that an access is safe, so it can handle correlated branches, such as
+`if (b && !e) return; if (b) use(*e);`, and conditions that contain ORs. The
+`Simple` model only tracks known truth values. It is faster, but may have more
+false positives. Default is `SAT`.
+```
