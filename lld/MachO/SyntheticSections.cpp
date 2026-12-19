@@ -325,11 +325,9 @@ void macho::addNonLazyBindingEntries(const Symbol *sym,
     if (needsBinding(sym))
       in.extRelocs->addEntry(sym, isec, offset, target->unsignedRelocType,
                              /*pcrel=*/false, target->p2WordSize);
-    else if (isa<Defined>(sym))
+    else if (!cast<Defined>(sym)->isAbsolute())
       in.localRelocs->addEntry(sym, isec, offset, target->unsignedRelocType,
                                /*pcrel=*/false, target->p2WordSize);
-    else
-      llvm_unreachable("cannot bind to an undefined symbol");
     return;
   }
 
@@ -866,7 +864,7 @@ void RelocSection::finalizeContents() {
           dyn_cast<const InputSection *>(e.referent);
       if (!targetIsec)
         targetIsec = cast<Defined>(cast<const Symbol *>(e.referent))->isec();
-      symbolNum = targetIsec ? targetIsec->parent->index : R_ABS;
+      symbolNum = targetIsec->parent->index;
     }
 
     // Relocation addresses are relative to the first segment.

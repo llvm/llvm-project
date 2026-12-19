@@ -2,6 +2,7 @@
 # RUN: rm -rf %t; split-file %s %t
 # RUN: llvm-mc -filetype=obj -triple=x86_64-apple-macos11 %t/main.s -o %t/main.o
 # RUN: llvm-mc -filetype=obj -triple=x86_64-apple-macos11 %t/signed.s -o %t/signed.o
+# RUN: llvm-mc -filetype=obj -triple=x86_64-apple-macos11 %t/abs.s -o %t/abs.o
 # RUN: llvm-mc -filetype=obj -triple=x86_64-apple-macos11 %t/lib.s -o %t/lib.o
 # RUN: llvm-mc -filetype=obj -triple=x86_64-apple-macos11 %t/init.s -o %t/init.o
 # RUN: llvm-mc -filetype=obj -triple=x86_64-apple-macos11 %t/sections.s -o %t/sections.o
@@ -105,6 +106,20 @@
 # RUN:   FileCheck %s --check-prefix=SIGNED
 # SIGNED: error: {{.*}}signed.o:(symbol _f+0x3): SIGNED relocation to _ext cannot be bound in a kext; access it through the GOT instead
 
+## Like ld64, references to absolute symbols are not relocated, whatever their
+## width.
+# RUN: %no-lsystem-lld -kext -o %t/abs.kext %t/abs.o
+# RUN: llvm-objdump --macho -s --section=__DATA,__data --section=__DATA,__got \
+# RUN:   %t/abs.kext | FileCheck %s --check-prefix=ABS
+# RUN: llvm-objdump --macho --private-headers %t/abs.kext | \
+# RUN:   FileCheck %s --check-prefix=ABS-HDR
+# ABS:      Contents of (__DATA,__data) section
+# ABS-NEXT: {{^[0-9a-f]+}} 34 12 00 00 00 00 00 00 34 12 00 00
+# ABS:      Contents of (__DATA,__got) section
+# ABS-NEXT: {{^[0-9a-f]+}} 34 12 00 00 00 00 00 00
+# ABS-HDR:  nextrel 0
+# ABS-HDR:  nlocrel 0
+
 ## Like ld64, __DATA sections are laid out in input order, followed by the GOT,
 ## the zerofill sections, and __common.
 # RUN: %no-lsystem-lld -kext -o %t/sections.kext %t/sections.o
@@ -183,6 +198,15 @@ _private_weak_data:
 _f:
   leaq _ext(%rip), %rax
   retq
+
+#--- abs.s
+.globl _abs
+_abs = 0x1234
+
+.data
+.quad _abs
+.long _abs
+.long _abs@GOTPCREL
 
 #--- init.s
 .section __DATA,__mod_init_func,mod_init_funcs
