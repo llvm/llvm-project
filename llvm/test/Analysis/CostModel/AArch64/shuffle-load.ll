@@ -700,3 +700,46 @@ define void @vld4(ptr %p) {
   ret void
 }
 
+define void @vld3_vld4_narrow_and_poison(ptr %p, ptr %q, ptr %out) {
+; CHECK-LABEL: 'vld3_vld4_narrow_and_poison'
+; CHECK-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:2 Lat:5 SizeLat:2 for: %short3 = load <10 x i16>, ptr %p, align 2
+; CHECK-NEXT:  Cost Model: Found costs of 8 for: %short3_0 = shufflevector <10 x i16> %short3, <10 x i16> poison, <4 x i32> <i32 0, i32 3, i32 6, i32 9>
+; CHECK-NEXT:  Cost Model: Found costs of RThru:4 CodeSize:2 Lat:5 SizeLat:2 for: %short4 = load <13 x i16>, ptr %p, align 2
+; CHECK-NEXT:  Cost Model: Found costs of 8 for: %short4_0 = shufflevector <13 x i16> %short4, <13 x i16> poison, <4 x i32> <i32 0, i32 4, i32 8, i32 12>
+; CHECK-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:4 Lat:7 SizeLat:4 for: %v8i16 = load <24 x i16>, ptr %p, align 64
+; CHECK-NEXT:  Cost Model: Found costs of 1 for: %v8i16_poison = shufflevector <24 x i16> %v8i16, <24 x i16> poison, <8 x i32> <i32 0, i32 3, i32 6, i32 9, i32 12, i32 15, i32 18, i32 poison>
+; CHECK-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:4 Lat:7 SizeLat:4 for: %v7i16_load = load <24 x i16>, ptr %q, align 64
+; CHECK-NEXT:  Cost Model: Found costs of 9 for: %v7i16 = shufflevector <24 x i16> %v7i16_load, <24 x i16> poison, <7 x i32> <i32 0, i32 3, i32 6, i32 9, i32 12, i32 15, i32 18>
+; CHECK-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:4 Lat:7 SizeLat:4 for: %short_poison = load <21 x i16>, ptr %p, align 64
+; CHECK-NEXT:  Cost Model: Found costs of 9 for: %short_poison_0 = shufflevector <21 x i16> %short_poison, <21 x i16> poison, <8 x i32> <i32 0, i32 3, i32 6, i32 9, i32 12, i32 15, i32 18, i32 poison>
+; CHECK-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:2 Lat:5 SizeLat:2 for: %vol = load volatile <12 x i16>, ptr %p, align 2
+; CHECK-NEXT:  Cost Model: Found costs of 8 for: %vol_0 = shufflevector <12 x i16> %vol, <12 x i16> poison, <4 x i32> <i32 0, i32 3, i32 6, i32 9>
+; CHECK-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:2 Lat:5 SizeLat:2 for: %stored = load <12 x i16>, ptr %p, align 2
+; CHECK-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:2 Lat:1 SizeLat:2 for: store <12 x i16> %stored, ptr %out, align 2
+; CHECK-NEXT:  Cost Model: Found costs of 8 for: %stored_0 = shufflevector <12 x i16> %stored, <12 x i16> poison, <4 x i32> <i32 0, i32 3, i32 6, i32 9>
+; CHECK-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:4 Lat:7 SizeLat:4 for: %mixed = load <24 x i16>, ptr %p, align 64
+; CHECK-NEXT:  Cost Model: Found costs of 9 for: %mixed_8 = shufflevector <24 x i16> %mixed, <24 x i16> poison, <8 x i32> <i32 0, i32 3, i32 6, i32 9, i32 12, i32 15, i32 18, i32 poison>
+; CHECK-NEXT:  Cost Model: Found costs of 9 for: %mixed_7 = shufflevector <24 x i16> %mixed, <24 x i16> poison, <7 x i32> <i32 0, i32 3, i32 6, i32 9, i32 12, i32 15, i32 18>
+; CHECK-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret void
+;
+  %short3 = load <10 x i16>, ptr %p, align 2
+  %short3_0 = shufflevector <10 x i16> %short3, <10 x i16> poison, <4 x i32> <i32 0, i32 3, i32 6, i32 9>
+  %short4 = load <13 x i16>, ptr %p, align 2
+  %short4_0 = shufflevector <13 x i16> %short4, <13 x i16> poison, <4 x i32> <i32 0, i32 4, i32 8, i32 12>
+  %v8i16 = load <24 x i16>, ptr %p
+  %v8i16_poison = shufflevector <24 x i16> %v8i16, <24 x i16> poison, <8 x i32> <i32 0, i32 3, i32 6, i32 9, i32 12, i32 15, i32 18, i32 poison>
+  %v7i16_load = load <24 x i16>, ptr %q
+  %v7i16 = shufflevector <24 x i16> %v7i16_load, <24 x i16> poison, <7 x i32> <i32 0, i32 3, i32 6, i32 9, i32 12, i32 15, i32 18>
+  %short_poison = load <21 x i16>, ptr %p
+  %short_poison_0 = shufflevector <21 x i16> %short_poison, <21 x i16> poison, <8 x i32> <i32 0, i32 3, i32 6, i32 9, i32 12, i32 15, i32 18, i32 poison>
+  %vol = load volatile <12 x i16>, ptr %p, align 2
+  %vol_0 = shufflevector <12 x i16> %vol, <12 x i16> poison, <4 x i32> <i32 0, i32 3, i32 6, i32 9>
+  %stored = load <12 x i16>, ptr %p, align 2
+  store <12 x i16> %stored, ptr %out, align 2
+  %stored_0 = shufflevector <12 x i16> %stored, <12 x i16> poison, <4 x i32> <i32 0, i32 3, i32 6, i32 9>
+  %mixed = load <24 x i16>, ptr %p
+  %mixed_8 = shufflevector <24 x i16> %mixed, <24 x i16> poison, <8 x i32> <i32 0, i32 3, i32 6, i32 9, i32 12, i32 15, i32 18, i32 poison>
+  %mixed_7 = shufflevector <24 x i16> %mixed, <24 x i16> poison, <7 x i32> <i32 0, i32 3, i32 6, i32 9, i32 12, i32 15, i32 18>
+  ret void
+}
+

@@ -39,10 +39,7 @@ define void @test(ptr %top) {
 ; AARCH64-NEXT:  entry:
 ; AARCH64-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr [[TOP]], align 1
 ; AARCH64-NEXT:    [[TMP1:%.*]] = mul <4 x i8> [[TMP0]], zeroinitializer
-; AARCH64-NEXT:    [[TMP2:%.*]] = extractelement <4 x i8> [[TMP0]], i64 2
-; AARCH64-NEXT:    [[TMP3:%.*]] = zext i8 [[TMP2]] to i32
-; AARCH64-NEXT:    [[TMP4:%.*]] = trunc i32 [[TMP3]] to i8
-; AARCH64-NEXT:    [[TMP5:%.*]] = insertelement <4 x i8> <i8 0, i8 0, i8 0, i8 poison>, i8 [[TMP4]], i64 3
+; AARCH64-NEXT:    [[TMP5:%.*]] = shufflevector <4 x i8> [[TMP0]], <4 x i8> <i8 0, i8 0, i8 0, i8 poison>, <4 x i32> <i32 4, i32 5, i32 6, i32 2>
 ; AARCH64-NEXT:    [[TMP6:%.*]] = or <4 x i8> [[TMP1]], [[TMP5]]
 ; AARCH64-NEXT:    [[TMP7:%.*]] = or <4 x i8> [[TMP6]], zeroinitializer
 ; AARCH64-NEXT:    [[TMP8:%.*]] = lshr <4 x i8> [[TMP7]], splat (i8 2)
