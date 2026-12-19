@@ -3804,7 +3804,7 @@ void RewriteInstance::selectFunctionsToProcess() {
     std::vector<const BinaryFunction *> TopFunctions;
     for (auto &BFI : BC->getBinaryFunctions()) {
       const BinaryFunction &Function = BFI.second;
-      if (ProfileReader->mayHaveProfileData(Function))
+      if (ProfileReader && ProfileReader->mayHaveProfileData(Function))
         TopFunctions.push_back(&Function);
     }
     llvm::sort(
@@ -3812,12 +3812,17 @@ void RewriteInstance::selectFunctionsToProcess() {
           return A->getKnownExecutionCount() < B->getKnownExecutionCount();
         });
 
-    size_t Index = TopFunctions.size() * opts::LiteThresholdPct / 100;
-    if (Index)
-      --Index;
-    LiteThresholdExecCount = TopFunctions[Index]->getKnownExecutionCount();
-    BC->outs() << "BOLT-INFO: limiting processing to functions with at least "
-               << LiteThresholdExecCount << " invocations\n";
+    if (TopFunctions.empty()) {
+      BC->errs() << "BOLT-WARNING: ignoring -lite-threshold-pct: no profile "
+                    "data to rank\n";
+    } else {
+      size_t Index = TopFunctions.size() * opts::LiteThresholdPct / 100;
+      if (Index)
+        --Index;
+      LiteThresholdExecCount = TopFunctions[Index]->getKnownExecutionCount();
+      BC->outs() << "BOLT-INFO: limiting processing to functions with at least "
+                 << LiteThresholdExecCount << " invocations\n";
+    }
   }
   LiteThresholdExecCount = std::max(
       LiteThresholdExecCount, static_cast<uint64_t>(opts::LiteThresholdCount));
