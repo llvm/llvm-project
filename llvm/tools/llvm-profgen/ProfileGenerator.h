@@ -392,6 +392,10 @@ private:
 
   SampleContextTracker ContextTracker;
 
+  // The context and trie path last looked up by getOrCreateContextNode.
+  SampleContextFrameVector LastContextPath;
+  SmallVector<ContextTrieNode *, 16> LastContextNodes;
+
   bool IsProfileValidOnTrie = true;
 
 public:

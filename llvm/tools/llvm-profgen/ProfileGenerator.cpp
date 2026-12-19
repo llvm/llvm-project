@@ -965,8 +965,26 @@ CSProfileGenerator::getOrCreateFunctionSamples(ContextTrieNode *ContextNode,
 ContextTrieNode *
 CSProfileGenerator::getOrCreateContextNode(const SampleContextFrames Context,
                                            bool WasLeafInlined) {
+  // Consecutive contexts often share long prefixes, so resume the walk from
+  // the deepest node of the previous context's path that is shared with this
+  // one rather than from the root. A node only depends on the functions of
+  // its frames and the call sites of the frames above them.
+  size_t Common = 0;
+  while (Common < Context.size() && Common < LastContextPath.size() &&
+         Context[Common] == LastContextPath[Common])
+    ++Common;
+  LastContextPath.assign(Context.begin(), Context.end());
+  LastContextNodes.truncate(Common);
   ContextTrieNode *ContextNode =
-      ContextTracker.getOrCreateContextPath(Context, true);
+      Common ? LastContextNodes.back() : &getRootContext();
+  LineLocation CallSiteLoc =
+      Common ? Context[Common - 1].Location : LineLocation(0, 0);
+  for (const SampleContextFrame &Callsite : Context.drop_front(Common)) {
+    ContextNode =
+        ContextNode->getOrCreateChildContext(CallSiteLoc, Callsite.Func);
+    LastContextNodes.push_back(ContextNode);
+    CallSiteLoc = Callsite.Location;
+  }
   getOrCreateFunctionSamples(ContextNode, WasLeafInlined);
   return ContextNode;
 }
@@ -1047,6 +1065,8 @@ void CSProfileGenerator::generateLineNumBasedProfile() {
     // Fill in boundary sample counts as well as call site samples for calls
     populateBoundarySamplesForFunction(ContextNode, CI.second.BranchCounter);
   }
+  LastContextPath.clear();
+  LastContextNodes.clear();
   // Fill in call site value sample for inlined calls and also use context to
   // infer missing samples. Since we don't have call count for inlined
   // functions, we estimate it from inlinee's profile using the entry of the
@@ -1343,6 +1363,8 @@ void CSProfileGenerator::generateProbeBasedProfile() {
     // Fill in boundary samples for a call probe
     populateBoundarySamplesWithProbes(CI.second.BranchCounter, CtxKey);
   }
+  LastContextPath.clear();
+  LastContextNodes.clear();
 }
 
 void CSProfileGenerator::populateBodySamplesWithProbes(
