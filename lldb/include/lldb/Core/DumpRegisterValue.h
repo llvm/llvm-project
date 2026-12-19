@@ -33,15 +33,6 @@ void DumpRegisterValue(const RegisterValue &reg_val, Stream &s,
                        bool print_type = false,
                        lldb::TargetSP target_sp = nullptr);
 
-struct RegisterInfo;
-void DumpRegisterValue(const RegisterValue &reg_val, Stream &s,
-                       const RegisterInfo &reg_info, bool prefix_with_name,
-                       bool prefix_with_alt_name, lldb::Format format,
-                       uint32_t reg_name_right_align_at = 0,
-                       ExecutionContextScope *exe_scope = nullptr,
-                       bool print_type = false,
-                       lldb::TargetSP target_sp = nullptr);
-
 } // namespace lldb_private
 
 #endif // LLDB_CORE_DUMPREGISTERVALUE_H

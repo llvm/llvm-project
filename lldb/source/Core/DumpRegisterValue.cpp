@@ -7,7 +7,6 @@
 //===----------------------------------------------------------------------===//
 
 #include "lldb/Core/DumpRegisterValue.h"
-#include "lldb/Utility/RegisterInfo.h"
 #include "lldb/Core/DumpDataExtractor.h"
 #include "lldb/DataFormatters/DumpValueObjectOptions.h"
 #include "lldb/Utility/DataExtractor.h"
@@ -214,20 +213,4 @@ void lldb_private::DumpRegisterValue(const RegisterValue &reg_val, Stream &s,
     if (register_type_str.size())
       s.EOL();
   }
-}
-
-void lldb_private::DumpRegisterValue(const RegisterValue &reg_val, Stream &s,
-                                     const RegisterInfo &reg_info,
-                                     bool prefix_with_name,
-                                     bool prefix_with_alt_name, Format format,
-                                     uint32_t reg_name_right_align_at,
-                                     ExecutionContextScope *exe_scope,
-                                     bool print_type, TargetSP target_sp) {
-  RegisterDescriptor field(RegisterID::Invalid,
-                           reg_info.name ? reg_info.name : "",
-                           reg_info.alt_name, reg_info.byte_size,
-                           reg_info.encoding, reg_info.format);
-  field.type = reg_info.register_type;
-  DumpRegisterValue(reg_val, s, field, prefix_with_name, prefix_with_alt_name,
-                    format, reg_name_right_align_at, exe_scope, print_type, target_sp);
 }

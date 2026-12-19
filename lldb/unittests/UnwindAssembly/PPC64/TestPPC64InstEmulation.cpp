@@ -53,6 +53,25 @@ void TestPPC64InstEmulation::TearDownTestCase() {
   EmulateInstructionPPC64::Terminate();
 }
 
+TEST_F(TestPPC64InstEmulation, RegisterViewsFollowTargetByteOrder) {
+  EmulateInstructionPPC64 be(ArchSpec("powerpc64-linux-gnu"));
+  EmulateInstructionPPC64 le(ArchSpec("powerpc64le-linux-gnu"));
+  auto be_pc = be.GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC);
+  auto le_pc = le.GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC);
+  ASSERT_TRUE(be_pc);
+  ASSERT_TRUE(le_pc);
+  EXPECT_EQ(be_pc->id, le_pc->id);
+  EXPECT_EQ(be_pc->numbers[eRegisterKindLLDB], 37u);
+  EXPECT_EQ(le_pc->numbers[eRegisterKindLLDB], 32u);
+  for (auto *emulator : {&be, &le}) {
+    auto lr =
+        emulator->GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_RA);
+    ASSERT_TRUE(lr);
+    EXPECT_EQ(lr->name, "lr");
+    EXPECT_EQ(lr->numbers[eRegisterKindDWARF], dwarf_regs::lr);
+  }
+}
+
 TEST_F(TestPPC64InstEmulation, TestSimpleFunction) {
   ArchSpec arch("powerpc64le-linux-gnu");
   std::unique_ptr<UnwindAssemblyInstEmulation> engine(

@@ -9,11 +9,10 @@
 #include "EmulateInstructionRISCV.h"
 #include "RISCVCInstructions.h"
 #include "RISCVInstructions.h"
-#include "lldb/Register/RISCV/ID.h"
-#include "Register/Common/RegisterInfo_riscv32.h"
-#include "Register/Common/RegisterInfo_riscv64.h"
-#include "Register/RegisterInfoInterface.h"
 #include "lldb/Register/RISCV/DWARF.h"
+#include "lldb/Register/RISCV/ID.h"
+#include "lldb/Register/RISCV/Schema.h"
+#include "lldb/Register/RegisterSchema.h"
 
 #include "lldb/Core/Address.h"
 #include "lldb/Core/PluginManager.h"
@@ -29,12 +28,11 @@
 #include "llvm/Support/MathExtras.h"
 #include <optional>
 
+namespace dwarf_regs = lldb_private::registers::riscv::dwarf;
+namespace reg_ids = lldb_private::registers::riscv::id;
 using namespace llvm;
 using namespace lldb;
 using namespace lldb_private;
-
-namespace dwarf_regs = lldb_private::registers::riscv::dwarf;
-namespace reg_ids = lldb_private::registers::riscv::id;
 
 LLDB_PLUGIN_DEFINE_ADV(EmulateInstructionRISCV, InstructionRISCV)
 
@@ -120,7 +118,7 @@ static uint32_t FPREncodingToLLDB(uint32_t reg_encode) {
 }
 
 // Helper function to get register info from GPR encoding
-static std::optional<RegisterInfo>
+static std::optional<RegisterDescriptor>
 GPREncodingToRegisterInfo(EmulateInstructionRISCV &emulator,
                           uint32_t reg_encode) {
   uint32_t lldb_reg = GPREncodingToLLDB(reg_encode);
@@ -256,7 +254,7 @@ Load(EmulateInstructionRISCV &emulator, I inst, uint64_t (*extend)(E)) {
   EmulateInstructionRISCV::Context context;
 
   // Get register info for base register
-  std::optional<RegisterInfo> reg_info_rs1 =
+  std::optional<RegisterDescriptor> reg_info_rs1 =
       GPREncodingToRegisterInfo(emulator, inst.rs1.rs);
 
   if (!reg_info_rs1)
@@ -292,9 +290,9 @@ Store(EmulateInstructionRISCV &emulator, I inst) {
   EmulateInstructionRISCV::Context context;
 
   // Get register info for source and base registers.
-  std::optional<RegisterInfo> reg_info_rs1 =
+  std::optional<RegisterDescriptor> reg_info_rs1 =
       GPREncodingToRegisterInfo(emulator, inst.rs1.rs);
-  std::optional<RegisterInfo> reg_info_rs2 =
+  std::optional<RegisterDescriptor> reg_info_rs2 =
       GPREncodingToRegisterInfo(emulator, inst.rs2.rs);
 
   if (!reg_info_rs1 || !reg_info_rs2)
@@ -1815,7 +1813,7 @@ bool EmulateInstructionRISCV::SetAccruedExceptions(
   return WriteRegisterUnsigned(ctx, eRegisterKindLLDB, reg_ids::fpr_fcsr, fcsr);
 }
 
-std::optional<RegisterInfo>
+std::optional<RegisterDescriptor>
 EmulateInstructionRISCV::GetRegisterInfo(RegisterKind reg_kind,
                                          uint32_t reg_index) {
   if (reg_kind == eRegisterKindGeneric) {
@@ -1843,31 +1841,20 @@ EmulateInstructionRISCV::GetRegisterInfo(RegisterKind reg_kind,
     }
   }
 
-  std::unique_ptr<RegisterInfoInterface> reg_info;
-  switch (m_arch.GetTriple().getArch()) {
-  case llvm::Triple::riscv32:
-    reg_info = std::make_unique<RegisterInfo_riscv32>(
-        m_arch, RegisterInfo_riscv32::eRegsetMaskAll);
-    break;
-  case llvm::Triple::riscv64:
-    reg_info = std::make_unique<RegisterInfo_riscv64>(
-        m_arch, RegisterInfo_riscv64::eRegsetMaskAll);
-    break;
-  default:
-    assert(false && "unsupported triple");
-    return {};
+  auto &reg_info = m_register_info;
+  if (!reg_info) {
+    using namespace registers::riscv;
+    const auto arch = m_arch.GetTriple().getArch();
+    if (arch != llvm::Triple::riscv32 && arch != llvm::Triple::riscv64)
+      return {};
+    reg_info = llvm::cantFail(
+        CreateSchema({arch == llvm::Triple::riscv32 ? XLEN::RV32 : XLEN::RV64,
+                      eRegsetMaskAll}));
   }
 
-  const RegisterInfo *array = reg_info->GetRegisterInfo();
-  const uint32_t length = reg_info->GetRegisterCount();
-
-  if (reg_kind == eRegisterKindDWARF)
-    return FindRegisterInfo(llvm::ArrayRef(array, length), reg_kind, reg_index);
-
-  if (reg_index >= length || reg_kind != eRegisterKindLLDB)
-    return {};
-
-  return array[reg_index];
+  if (const auto *reg = reg_info->FindByNumber(reg_kind, reg_index))
+    return *reg;
+  return {};
 }
 
 bool EmulateInstructionRISCV::SetInstruction(const Opcode &opcode,
@@ -1908,16 +1895,14 @@ bool EmulateInstructionRISCV::SetInstruction(const Opcode &opcode,
 bool EmulateInstructionRISCV::CreateFunctionEntryUnwind(
     UnwindPlan &unwind_plan) {
   unwind_plan.Clear();
-  // eRegisterKindLLDB numbers index this emulator's table, not the thread's.
+  // Frame providers can use a different LLDB table order.
   unwind_plan.SetRegisterKind(eRegisterKindDWARF);
 
   UnwindPlan::Row row;
 
   row.GetCFAValue().SetIsRegisterPlusOffset(dwarf_regs::gpr_sp, 0);
-  row.SetRegisterLocationToSame(dwarf_regs::gpr_ra,
-                                /*must_replace=*/false);
-  row.SetRegisterLocationToSame(dwarf_regs::gpr_fp,
-                                /*must_replace=*/false);
+  row.SetRegisterLocationToSame(dwarf_regs::gpr_ra, /*must_replace=*/false);
+  row.SetRegisterLocationToSame(dwarf_regs::gpr_fp, /*must_replace=*/false);
 
   unwind_plan.AppendRow(std::move(row));
   unwind_plan.SetSourceName("EmulateInstructionRISCV");
