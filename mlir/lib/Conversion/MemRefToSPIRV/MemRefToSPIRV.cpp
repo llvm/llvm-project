@@ -1263,30 +1263,14 @@ LogicalResult ReinterpretCastPattern::matchAndRewrite(
       diag << "invalid dst type " << op.getType();
     });
 
-  OpFoldResult offset =
-      getMixedValues(adaptor.getStaticOffsets(), adaptor.getOffsets(), rewriter)
-          .front();
-  if (isZeroInteger(offset)) {
+  // A static offset is in the result layout and accesses already apply it.
+  if (adaptor.getOffsets().empty()) {
     rewriter.replaceOp(op, src);
     return success();
   }
 
-  Type intType = converter->convertType(rewriter.getIndexType());
-  if (!intType)
-    return rewriter.notifyMatchFailure(op, "failed to convert index type");
-
-  Location loc = op.getLoc();
-  auto offsetValue = [&]() -> Value {
-    if (auto val = dyn_cast<Value>(offset))
-      return val;
-
-    int64_t attrVal = cast<IntegerAttr>(cast<Attribute>(offset)).getInt();
-    Attribute attr = rewriter.getIntegerAttr(intType, attrVal);
-    return rewriter.createOrFold<spirv::ConstantOp>(loc, intType, attr);
-  }();
-
   rewriter.replaceOpWithNewOp<spirv::InBoundsPtrAccessChainOp>(
-      op, src, offsetValue, ValueRange());
+      op, src, adaptor.getOffsets().front(), ValueRange());
   return success();
 }
 
