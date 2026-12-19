@@ -24,6 +24,7 @@ class MCAsmBackend;
 class MCCodeEmitter;
 class MCContext;
 class MCInst;
+class MCInstrDesc;
 class MCInstrInfo;
 class MCInstPrinter;
 class MCRegisterInfo;
@@ -65,6 +66,18 @@ void initLLVMToCVRegMapping(MCRegisterInfo *MRI);
 bool isHForm(const MCInst &MI, const MCInstrInfo *MCII);
 bool isQForm(const MCInst &MI, const MCInstrInfo *MCII);
 bool isFpOrNEON(const MCInst &MI, const MCInstrInfo *MCII);
+
+/// Whether \p Opc is a multiply-accumulate whose accumulator, operand 3, the
+/// Cortex-A53 forwards from an earlier multiply or multiply-accumulate.
+bool isA53AccumulatingMAC(unsigned Opc);
+
+/// The issue slots the Cortex-A53 multiply-accumulate forwarding window counts
+/// for an instruction between the producer and the accumulating consumer: two
+/// for one that uses the multiplier, for a bitfield insert, for a pair or
+/// write-back load or store, for a 128-bit load or store and for a 128-bit
+/// SIMD operation, one otherwise. The forwarding is lost once
+/// two slots are counted.
+unsigned getA53MACForwardingSlots(const MCInstrDesc &Desc);
 } // namespace AArch64_MC
 
 namespace AArch64 {

@@ -15,17 +15,17 @@ define void @test(ptr %fde, i32 %fd, ptr %func, ptr %arg) uwtable {
 ; A53-NEXT:    .cfi_offset w19, -8
 ; A53-NEXT:    .cfi_offset w30, -16
 ; A53-NEXT:    .cfi_remember_state
-; A53-NEXT:    movi v0.2d, #0000000000000000
 ; A53-NEXT:    mov x8, x0
+; A53-NEXT:    movi v0.2d, #0000000000000000
 ; A53-NEXT:    mov x19, x8
 ; A53-NEXT:    mov w0, w1
-; A53-NEXT:    mov w9, #256 // =0x100
 ; A53-NEXT:    stp x2, x3, [x8, #32]
 ; A53-NEXT:    mov x2, x8
 ; A53-NEXT:    str q0, [x19, #16]!
+; A53-NEXT:    mov w9, #256 // =0x100
+; A53-NEXT:    str q0, [x8]
 ; A53-NEXT:    str w1, [x19]
 ; A53-NEXT:    mov w1, #4 // =0x4
-; A53-NEXT:    str q0, [x8]
 ; A53-NEXT:    strh w9, [x8, #24]
 ; A53-NEXT:    str wzr, [x8, #20]
 ; A53-NEXT:    bl fcntl
@@ -106,10 +106,10 @@ exit:
 define void @rotate16_in_place(ptr %p) {
 ; A53-LABEL: rotate16_in_place:
 ; A53:       // %bb.0:
-; A53-NEXT:    ldrb w8, [x0, #1]
-; A53-NEXT:    ldrb w9, [x0]
-; A53-NEXT:    strb w8, [x0]
-; A53-NEXT:    strb w9, [x0, #1]
+; A53-NEXT:    ldrb w8, [x0]
+; A53-NEXT:    ldrb w9, [x0, #1]
+; A53-NEXT:    strb w9, [x0]
+; A53-NEXT:    strb w8, [x0, #1]
 ; A53-NEXT:    ret
   %p1 = getelementptr i8, ptr %p, i64 1
   %i0 = load i8, ptr %p, align 1
@@ -124,10 +124,10 @@ define void @rotate16_in_place(ptr %p) {
 define void @rotate16(ptr %p, ptr %q) {
 ; A53-LABEL: rotate16:
 ; A53:       // %bb.0:
-; A53-NEXT:    ldrb w8, [x0, #1]
-; A53-NEXT:    ldrb w9, [x0]
-; A53-NEXT:    strb w8, [x1]
-; A53-NEXT:    strb w9, [x1, #1]
+; A53-NEXT:    ldrb w8, [x0]
+; A53-NEXT:    ldrb w9, [x0, #1]
+; A53-NEXT:    strb w9, [x1]
+; A53-NEXT:    strb w8, [x1, #1]
 ; A53-NEXT:    ret
   %p1 = getelementptr i8, ptr %p, i64 1
   %q1 = getelementptr i8, ptr %q, i64 1
@@ -175,8 +175,8 @@ define void @rotate32(ptr %p) {
 define void @rotate64_in_place(ptr %p) {
 ; A53-LABEL: rotate64_in_place:
 ; A53:       // %bb.0:
-; A53-NEXT:    ldp w9, w8, [x0]
-; A53-NEXT:    stp w8, w9, [x0]
+; A53-NEXT:    ldp w8, w9, [x0]
+; A53-NEXT:    stp w9, w8, [x0]
 ; A53-NEXT:    ret
   %p1 = getelementptr i32, ptr %p, i64 1
   %i0 = load i32, ptr %p, align 4
@@ -191,8 +191,8 @@ define void @rotate64_in_place(ptr %p) {
 define void @rotate64(ptr %p) {
 ; A53-LABEL: rotate64:
 ; A53:       // %bb.0:
-; A53-NEXT:    ldp w9, w8, [x0]
-; A53-NEXT:    stp w8, w9, [x0, #8]
+; A53-NEXT:    ldp w8, w9, [x0]
+; A53-NEXT:    stp w9, w8, [x0, #8]
 ; A53-NEXT:    ret
   %p1 = getelementptr i32, ptr %p, i64 1
   %p2 = getelementptr i32, ptr %p, i64 2
