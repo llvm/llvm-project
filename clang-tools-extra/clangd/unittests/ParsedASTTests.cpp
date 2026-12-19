@@ -791,6 +791,70 @@ TEST(ParsedASTTest, PreambleWithDifferentTarget) {
   EXPECT_EQ(AST->getASTContext().getTargetInfo().getTriple().getArchName(),
             llvm::StringRef(kPreambleTarget));
 }
+
+TEST(ParsedASTTest, PreambleWithDifferentLangStandard) {
+  // Instantiating true_type in a C++17 preamble records a CXXRecordDecl
+  // without C++20's constexpr-destructor literal-type flag. Reusing that
+  // preamble under C++20 causes static_assert(true_type{}, "") inside a
+  // noexcept(...) specification to fail constant evaluation, leaving
+  // EST_DependentNoexcept and hitting llvm_unreachable in
+  // Sema::ImplicitExceptionSpecification::CalledDecl.
+  auto TU = TestTU::withHeaderCode(R"cpp(
+    template <typename T, T V>
+    struct integral_constant {
+      static constexpr T value = V;
+      constexpr operator T() const noexcept { return value; }
+    };
+    using true_type = integral_constant<bool, true>;
+    inline auto force_true_type = sizeof(true_type);
+
+    template <typename T>
+    struct trait : true_type {
+      static_assert(true_type{}, "");
+    };
+
+    template <typename T>
+    struct impl {
+      impl() noexcept(trait<T>::value) {}
+    };
+
+    template <typename T>
+    struct base {
+      impl<T> m;
+    };
+
+    template <typename T>
+    struct vec : base<T> {
+      vec() = default;
+    };
+  )cpp");
+  TU.Code = "void bar() { vec<void *> q; }";
+  TU.ExtraArgs = {"-std=c++17", "-fdelayed-template-parsing"};
+  const auto Preamble = TU.preamble();
+  ASSERT_TRUE(Preamble);
+
+  // Switch standard to C++20 while reusing the stale C++17 preamble.
+  TU.ExtraArgs = {"-std=c++20", "-fdelayed-template-parsing"};
+
+  IgnoreDiagnostics Diags;
+  MockFS FS;
+  auto Inputs = TU.inputs(FS);
+  auto CI = buildCompilerInvocation(Inputs, Diags);
+  ASSERT_TRUE(CI) << "Failed to build compiler invocation";
+
+  auto AST = ParsedAST::build(testPath(TU.Filename), std::move(Inputs),
+                              std::move(CI), {}, Preamble);
+
+  ASSERT_TRUE(AST);
+  // Language options should be copied from the preamble, with main-file
+  // overrides (like DelayedTemplateParsing) re-applied afterward.
+  const auto &LO = AST->getASTContext().getLangOpts();
+  EXPECT_TRUE(LO.CPlusPlus17);
+  EXPECT_FALSE(LO.CPlusPlus20);
+  EXPECT_FALSE(LO.CPlusPlusModules);
+  EXPECT_FALSE(LO.Modules);
+  EXPECT_FALSE(LO.DelayedTemplateParsing);
+}
 } // namespace
 } // namespace clangd
 } // namespace clang
