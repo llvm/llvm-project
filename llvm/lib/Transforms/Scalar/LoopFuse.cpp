@@ -1180,8 +1180,10 @@ private:
     return true;
   }
 
-  using AffineLoadKey = std::tuple<const SCEV *, const SCEV *>;
+  using AffineLoadKey = SmallVector<const SCEV *>;
 
+  /// Build a canonical key for an affine load in \p FC.L, including loads
+  /// inside nested loops with \p FC.L-invariant inner strides and trip counts.
   std::optional<AffineLoadKey> getAffineLoadKey(const FusionCandidate &FC,
                                                 Instruction &I) {
     auto *Load = dyn_cast<LoadInst>(&I);
@@ -1190,10 +1192,29 @@ private:
 
     const auto *AR =
         dyn_cast<SCEVAddRecExpr>(SE.getSCEV(Load->getPointerOperand()));
-    if (!AR || AR->getLoop() != FC.L || !AR->isAffine())
+    if (!AR)
       return std::nullopt;
 
-    return AffineLoadKey{AR->getStart(), AR->getStepRecurrence(SE)};
+    AffineLoadKey Key;
+    while (AR && AR->getLoop() != FC.L) {
+      const Loop *InnerL = AR->getLoop();
+      if (!AR->isAffine() || !FC.L->contains(InnerL))
+        return std::nullopt;
+      const SCEV *Step = AR->getStepRecurrence(SE);
+      const SCEV *BTC = SE.getBackedgeTakenCount(InnerL);
+      if (isa<SCEVCouldNotCompute>(BTC) || !SE.isLoopInvariant(Step, FC.L) ||
+          !SE.isLoopInvariant(BTC, FC.L))
+        return std::nullopt;
+      Key.push_back(Step);
+      Key.push_back(BTC);
+      AR = dyn_cast<SCEVAddRecExpr>(AR->getStart());
+    }
+    if (!AR || !AR->isAffine())
+      return std::nullopt;
+
+    Key.push_back(AR->getStart());
+    Key.push_back(AR->getStepRecurrence(SE));
+    return Key;
   }
 
   /// Return true if \p A is known to execute before \p B in an iteration of
