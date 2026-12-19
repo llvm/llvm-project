@@ -6178,6 +6178,8 @@ AArch64:
   offsets). (However, LLVM currently does this for the `m` constraint as
   well.)
 - `r`: A 32 or 64-bit integer register (W* or X*).
+- `rZ`: Like r, but the zero register (`WZR` or `XZR`) is also allowed, so
+  that an immediate integer 0 does not have to be materialized in a register.
 - `S`: A symbol or label reference with a constant offset. The generic `s`
   is not supported.
 - `Uci`: Like r, but restricted to registers 8 to 11 inclusive.

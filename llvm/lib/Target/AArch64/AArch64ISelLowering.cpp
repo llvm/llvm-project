@@ -14613,6 +14613,8 @@ AArch64TargetLowering::getConstraintType(StringRef Constraint) const {
     return C_RegisterClass;
   else if (parseReducedGprConstraint(Constraint))
     return C_RegisterClass;
+  else if (Constraint == "rZ")
+    return C_RegisterClass;
   else if (parseConstraintCode(Constraint) != AArch64CC::Invalid)
     return C_Other;
   return TargetLowering::getConstraintType(Constraint);
@@ -14651,13 +14653,20 @@ AArch64TargetLowering::getSingleConstraintMatchWeight(
       weight = CW_Register;
     break;
   }
+  // Unlike 'r', "rZ" remains a valid alternative for non-integer operands,
+  // matching the weight of the separate constraint codes 'r' and 'Z'.
+  if (weight == CW_Invalid && StringRef(constraint) == "rZ")
+    weight = CW_Default;
   return weight;
 }
 
 std::pair<unsigned, const TargetRegisterClass *>
 AArch64TargetLowering::getRegForInlineAsmConstraint(
     const TargetRegisterInfo *TRI, StringRef Constraint, MVT VT) const {
-  if (Constraint.size() == 1) {
+  // "rZ" is 'r' with the zero register added to the register class, so that a
+  // constant zero operand can be coalesced into WZR/XZR.
+  const bool AllowZR = Constraint == "rZ";
+  if (Constraint.size() == 1 || AllowZR) {
     switch (Constraint[0]) {
     case 'r':
       if (VT.isScalableVector())
@@ -14669,8 +14678,10 @@ AArch64TargetLowering::getRegForInlineAsmConstraint(
       if (Subtarget->hasLS64() && VT.getSizeInBits() == 512)
         return std::make_pair(0U, &AArch64::GPR64x8ClassRegClass);
       if (VT.getFixedSizeInBits() == 64)
-        return std::make_pair(0U, &AArch64::GPR64commonRegClass);
-      return std::make_pair(0U, &AArch64::GPR32commonRegClass);
+        return std::make_pair(0U, AllowZR ? &AArch64::GPR64RegClass
+                                          : &AArch64::GPR64commonRegClass);
+      return std::make_pair(0U, AllowZR ? &AArch64::GPR32RegClass
+                                        : &AArch64::GPR32commonRegClass);
     case 'w': {
       if (!Subtarget->hasFPARMv8())
         break;

@@ -1768,6 +1768,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - `__ARM_SIZEOF_WCHAR_T` now matches the size of `wchar_t`. It was 4 on Arm and
   AArch64 Windows, where `wchar_t` is 2 bytes.
 
+- Added support for the `rZ` inline assembly constraint on AArch64. (#GH162567)
+
 #### Android Support
 
 - Enabled PAC and BTI by default for AArch64 Android targets.
