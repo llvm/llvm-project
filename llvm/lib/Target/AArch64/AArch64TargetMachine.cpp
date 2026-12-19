@@ -31,6 +31,7 @@
 #include "llvm/CodeGen/GlobalISel/LoadStoreOpt.h"
 #include "llvm/CodeGen/GlobalISel/Localizer.h"
 #include "llvm/CodeGen/GlobalISel/RegBankSelect.h"
+#include "llvm/CodeGen/GlobalISel/TypeBasedRegBankSelect.h"
 #include "llvm/CodeGen/MIRParser/MIParser.h"
 #include "llvm/CodeGen/MachineScheduler.h"
 #include "llvm/CodeGen/Passes.h"
@@ -58,6 +59,11 @@
 #include <memory>
 
 using namespace llvm;
+
+static cl::opt<bool> EnableTypeBasedRegBankSelect(
+    "aarch64-use-type-based-regbankselect",
+    cl::desc("Use the type-based RegBankSelect pass"), cl::init(false),
+    cl::Hidden);
 
 extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void
 LLVMInitializeAArch64Target() {
@@ -426,6 +432,8 @@ namespace {
 class AArch64PassConfig : public TargetPassConfig {
   const AArch64Options &CLOpts;
 
+  bool useTypeBasedRegBankSelect() const;
+
 public:
   AArch64PassConfig(AArch64TargetMachine &TM, PassManagerBase &PM)
       : TargetPassConfig(TM, PM), CLOpts(TM.getCLOpts()) {
@@ -647,13 +655,25 @@ void AArch64PassConfig::addPreRegBankSelect() {
   addPass(createAArch64PostLegalizerLowering());
 }
 
+bool AArch64PassConfig::useTypeBasedRegBankSelect() const {
+  if (EnableTypeBasedRegBankSelect.getNumOccurrences())
+    return EnableTypeBasedRegBankSelect;
+  return getAArch64TargetMachine().isGlobalISelOptNone();
+}
+
 bool AArch64PassConfig::addRegBankSelect() {
-  addPass(new RegBankSelectLegacy());
+  if (useTypeBasedRegBankSelect())
+    addPass(new TypeBasedRegBankSelectLegacy());
+  else
+    addPass(new RegBankSelectLegacy());
   return false;
 }
 
 bool AArch64PassConfig::addGlobalInstructionSelect() {
-  addPass(new InstructionSelectLegacy(getOptLevel()));
+  // Type-based RegBankSelect leaves the property clear on failure. Check it
+  // in the AArch64 selector's setup, after failed functions have been skipped.
+  addPass(new InstructionSelectLegacy(
+      getOptLevel(), /*RequireRegBankSelection=*/!useTypeBasedRegBankSelect()));
   if (!getAArch64TargetMachine().isGlobalISelOptNone())
     addPass(createAArch64PostSelectOptimize());
 

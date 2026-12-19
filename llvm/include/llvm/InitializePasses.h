@@ -272,6 +272,7 @@ LLVM_ABI void
 initializeRegAllocPriorityAdvisorAnalysisLegacyPass(PassRegistry &);
 LLVM_ABI void initializeRegAllocScoringLegacyPass(PassRegistry &);
 LLVM_ABI void initializeRegBankSelectLegacyPass(PassRegistry &);
+LLVM_ABI void initializeTypeBasedRegBankSelectLegacyPass(PassRegistry &);
 LLVM_ABI void initializeRegUsageInfoCollectorLegacyPass(PassRegistry &);
 LLVM_ABI void initializeRegUsageInfoPropagationLegacyPass(PassRegistry &);
 LLVM_ABI void initializeRegionInfoPassPass(PassRegistry &);
