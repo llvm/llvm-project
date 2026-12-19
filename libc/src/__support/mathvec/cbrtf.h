@@ -26,6 +26,10 @@ namespace mathvec {
 
 template <size_t N>
 LIBC_INLINE cpp::simd<float, N> cbrtf(cpp::simd<float, N> x) {
+  const auto bits = cpp::bit_cast<cpp::simd<uint32_t, N>>(x);
+  if (cpp::all_of((bits & 0x7fff'ffffU) == 0x7f80'0000U))
+    return x;
+
   return cpp::map(x, [](float a) { return math::cbrtf(a); });
 }
 
