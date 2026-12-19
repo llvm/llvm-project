@@ -16,6 +16,7 @@
 #include <utility>
 #include <type_traits>
 #include <cassert>
+#include <string>
 
 #include "any_helpers.h"
 #include "count_new.h"
@@ -84,6 +85,22 @@ void test_move() {
     assert(Type::count == 0);
 }
 
+// std::string is commonly trivially relocatable: exercise it.
+const std::string short_string = "abc";
+const std::string long_string(100, 'x');
+
+void test_move_string(const std::string& value) {
+  std::any a = value;
+
+  // Moving should not perform allocations since it must be noexcept.
+  DisableAllocationGuard g;
+  std::any a2 = std::move(a);
+  g.release();
+
+  assertContains<std::string>(a2, value);
+  LIBCPP_ASSERT(!a.has_value()); // Moves are always destructive.
+}
+
 int main(int, char**)
 {
     // noexcept test
@@ -93,6 +110,8 @@ int main(int, char**)
     test_move<large>();
     test_move_empty();
     test_move_does_not_throw();
+    test_move_string(short_string);
+    test_move_string(long_string);
 
-  return 0;
+    return 0;
 }
