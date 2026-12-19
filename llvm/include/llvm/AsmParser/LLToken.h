@@ -372,6 +372,7 @@ enum Kind {
   kw_cmpxchg,
   kw_atomicrmw,
   kw_getelementptr,
+  kw_ptradd,
 
   kw_extractelement,
   kw_insertelement,
