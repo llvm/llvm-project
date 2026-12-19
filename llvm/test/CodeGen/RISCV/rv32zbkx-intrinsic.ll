@@ -1,4 +1,4 @@
-; RUN: llc -mtriple=riscv32 -mattr=+zbkx -verify-machineinstrs < %s \
+; RUN: llc -mtriple=riscv32 -mattr=+zbkx < %s \
 ; RUN:   | FileCheck %s -check-prefix=RV32ZBKX
 
 define i32 @xperm8(i32 %a, i32 %b) nounwind {

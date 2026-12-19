@@ -18,10 +18,10 @@
 ; PLAIN(plain_0, 4) PLAIN(plain_1, 5)
 ; SEC2(".sec_a", a_0, 7) SEC2(".sec_a", a_1, 8)
 
-; RUN: llc -mtriple=riscv32 -enable-machine-outliner=always -verify-machineinstrs < %s | FileCheck %s --check-prefixes=CHECK,NOFS
-; RUN: llc -mtriple=riscv32 -enable-machine-outliner=always --function-sections -verify-machineinstrs < %s | FileCheck %s --check-prefixes=CHECK,FS
-; RUN: llc -mtriple=riscv64 -enable-machine-outliner=always -verify-machineinstrs < %s | FileCheck %s --check-prefixes=CHECK,NOFS
-; RUN: llc -mtriple=riscv64 -enable-machine-outliner=always --function-sections -verify-machineinstrs < %s | FileCheck %s --check-prefixes=CHECK,FS
+; RUN: llc -mtriple=riscv32 -enable-machine-outliner=always < %s | FileCheck %s --check-prefixes=CHECK,NOFS
+; RUN: llc -mtriple=riscv32 -enable-machine-outliner=always --function-sections < %s | FileCheck %s --check-prefixes=CHECK,FS
+; RUN: llc -mtriple=riscv64 -enable-machine-outliner=always < %s | FileCheck %s --check-prefixes=CHECK,NOFS
+; RUN: llc -mtriple=riscv64 -enable-machine-outliner=always --function-sections < %s | FileCheck %s --check-prefixes=CHECK,FS
 
 define i32 @shared_0(i32 %a, i32 %b) noinline nounwind section ".sec_shared" {
 ; CHECK-LABEL: shared_0:

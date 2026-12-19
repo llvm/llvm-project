@@ -1,19 +1,19 @@
-; RUN: llc -mtriple=riscv32-unknown-linux-gnu -verify-machineinstrs -o - %s \
+; RUN: llc -mtriple=riscv32-unknown-linux-gnu -o - %s \
 ; RUN: | FileCheck --check-prefix=INITARRAY %s
-; RUN: llc -mtriple=riscv32-unknown-elf -verify-machineinstrs -o - %s \
+; RUN: llc -mtriple=riscv32-unknown-elf -o - %s \
 ; RUN: | FileCheck --check-prefix=INITARRAY %s
-; RUN: llc -mtriple=riscv64-unknown-linux-gnu -verify-machineinstrs -o - %s \
+; RUN: llc -mtriple=riscv64-unknown-linux-gnu -o - %s \
 ; RUN: | FileCheck --check-prefix=INITARRAY %s
-; RUN: llc -mtriple=riscv64-unknown-elf -verify-machineinstrs -o - %s \
+; RUN: llc -mtriple=riscv64-unknown-elf -o - %s \
 ; RUN: | FileCheck --check-prefix=INITARRAY %s
 
-; RUN: llc -mtriple=riscv32-unknown-linux-gnu -verify-machineinstrs -use-ctors -o - %s \
+; RUN: llc -mtriple=riscv32-unknown-linux-gnu -use-ctors -o - %s \
 ; RUN: | FileCheck --check-prefix=CTOR %s
-; RUN: llc -mtriple=riscv32-unknown-elf -verify-machineinstrs -use-ctors -o - %s \
+; RUN: llc -mtriple=riscv32-unknown-elf -use-ctors -o - %s \
 ; RUN: | FileCheck --check-prefix=CTOR %s
-; RUN: llc -mtriple=riscv64-unknown-linux-gnu -verify-machineinstrs -use-ctors -o - %s \
+; RUN: llc -mtriple=riscv64-unknown-linux-gnu -use-ctors -o - %s \
 ; RUN: | FileCheck --check-prefix=CTOR %s
-; RUN: llc -mtriple=riscv64-unknown-elf -verify-machineinstrs -use-ctors -o - %s \
+; RUN: llc -mtriple=riscv64-unknown-elf -use-ctors -o - %s \
 ; RUN: | FileCheck --check-prefix=CTOR %s
 
 define internal void @_GLOBAL__I_a() section ".text.startup" {

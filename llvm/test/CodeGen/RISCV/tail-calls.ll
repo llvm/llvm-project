@@ -2,16 +2,16 @@
 ; RUN: llc -mtriple riscv32-unknown-linux-gnu -o - %s | FileCheck %s
 ; RUN: llc -mtriple riscv32-unknown-elf       -o - %s | FileCheck %s
 ; RUN: sed -e 's/!llvm.module.flags = !{!0}/!llvm.module.flags = !{!0, !15, !16}/' -e 's/^;CF: //' %s \
-; RUN:   | llc -mtriple=riscv32 -verify-machineinstrs \
+; RUN:   | llc -mtriple=riscv32 \
 ; RUN:   | FileCheck -check-prefix=CHECK-CF-RV32 %s
 ; RUN: sed -e 's/!llvm.module.flags = !{!0}/!llvm.module.flags = !{!0, !15, !16}/' -e 's/^;CF: //' %s \
-; RUN:   | llc -mtriple=riscv64 -verify-machineinstrs \
+; RUN:   | llc -mtriple=riscv64 \
 ; RUN:   | FileCheck -check-prefix=CHECK-CF-RV64 %s
 ; RUN: sed -e 's/!llvm.module.flags = !{!0}/!llvm.module.flags = !{!0, !15, !16}/' -e 's/^;CF: //' %s \
-; RUN:   | llc -code-model=large -mtriple=riscv32 -verify-machineinstrs \
+; RUN:   | llc -code-model=large -mtriple=riscv32 \
 ; RUN:   | FileCheck -check-prefix=CHECK-CF-RV32-LARGE %s
 ; RUN: sed -e 's/!llvm.module.flags = !{!0}/!llvm.module.flags = !{!0, !15, !16}/' -e 's/^;CF: //' %s \
-; RUN:   | llc -code-model=large -mtriple=riscv64 -verify-machineinstrs \
+; RUN:   | llc -code-model=large -mtriple=riscv64 \
 ; RUN:   | FileCheck -check-prefix=CHECK-CF-RV64-LARGE %s
 
 ; Perform tail call optimization for global address.

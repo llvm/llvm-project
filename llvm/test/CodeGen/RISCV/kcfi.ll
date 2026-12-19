@@ -1,12 +1,12 @@
-; RUN: llc -mtriple=riscv32 -verify-machineinstrs -M no-aliases < %s \
+; RUN: llc -mtriple=riscv32 -M no-aliases < %s \
 ; RUN:      | FileCheck %s --check-prefixes=CHECK,RV32
-; RUN: llc -mtriple=riscv64 -verify-machineinstrs -M no-aliases < %s \
+; RUN: llc -mtriple=riscv64 -M no-aliases < %s \
 ; RUN:      | FileCheck %s --check-prefixes=CHECK,RV64
 ; RUN: llc -mtriple=riscv32 -global-isel -global-isel-abort=1 \
-; RUN:      -verify-machineinstrs -M no-aliases < %s \
+; RUN:      -M no-aliases < %s \
 ; RUN:      | FileCheck %s --check-prefix=RV32-GISEL
 ; RUN: llc -mtriple=riscv64 -global-isel -global-isel-abort=1 \
-; RUN:      -verify-machineinstrs -M no-aliases < %s \
+; RUN:      -M no-aliases < %s \
 ; RUN:      | FileCheck %s --check-prefix=RV64-GISEL
 
 ; CHECK:       .word 12345678

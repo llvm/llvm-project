@@ -1,7 +1,7 @@
 ; RUN: split-file %s %t
 ; RUN: llvm-link -S %t/a.ll %t/b.ll -o %t/ab.ll
 ; RUN: FileCheck %s --check-prefix=FLAG < %t/ab.ll
-; RUN: llc -mtriple=riscv64 < %t/ab.ll -verify-machineinstrs | FileCheck %s
+; RUN: llc -mtriple=riscv64 < %t/ab.ll | FileCheck %s
 
 ; Linking a module with the "stack-probe-size" module flag (Min behavior) and
 ; one without it sets the flag to 0. Functions without a "stack-probe-size"

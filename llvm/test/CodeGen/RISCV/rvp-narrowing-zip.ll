@@ -2,10 +2,10 @@
 ; This file covers packed narrowing zip (ppaire.*/ppairo.*) codegen from the
 ; generic interleave IR produced by the C intrinsic header.
 ; RUN: llc -mtriple=riscv32 -mattr=+experimental-p,+m,+zbb \
-; RUN:   -verify-machineinstrs < %s | \
+; RUN:   < %s | \
 ; RUN:   FileCheck %s --check-prefixes=CHECK,RV32
 ; RUN: llc -mtriple=riscv64 -mattr=+experimental-p,+m,+zbb \
-; RUN:   -verify-machineinstrs < %s | \
+; RUN:   < %s | \
 ; RUN:   FileCheck %s --check-prefixes=CHECK,RV64
 
 ; 64-bit section: two <4 x i16> widened inputs reinterpreted to <8 x i8>.

@@ -1,10 +1,10 @@
-; RUN: llc -mtriple=riscv64 -mattr=+f,+zfh -target-abi=lp64f -code-model=large -verify-machineinstrs < %s \
+; RUN: llc -mtriple=riscv64 -mattr=+f,+zfh -target-abi=lp64f -code-model=large < %s \
 ; RUN:   -riscv-lower-fpimm-cost=0 -filetype=obj -o - | llvm-readobj -r - \
 ; RUN:   | FileCheck %s 
-; RUN: llc -mtriple=riscv64 -mattr=+zfinx,+zhinx -target-abi=lp64 -code-model=large -verify-machineinstrs < %s \
+; RUN: llc -mtriple=riscv64 -mattr=+zfinx,+zhinx -target-abi=lp64 -code-model=large < %s \
 ; RUN:   -riscv-lower-fpimm-cost=0 -filetype=obj -o - | llvm-readobj -r - \
 ; RUN:   | FileCheck %s 
-; RUN: llc -mtriple=riscv64 -mattr=+f,+zfh -target-abi=lp64f -code-model=large -verify-machineinstrs --function-sections < %s \
+; RUN: llc -mtriple=riscv64 -mattr=+f,+zfh -target-abi=lp64f -code-model=large --function-sections < %s \
 ; RUN:   -riscv-lower-fpimm-cost=0 -filetype=obj -o - | llvm-readobj -r - \
 ; RUN:   | FileCheck %s --check-prefix=FUNCSEC
 

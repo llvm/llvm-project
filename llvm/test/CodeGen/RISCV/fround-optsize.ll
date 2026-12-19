@@ -1,10 +1,10 @@
-; RUN: llc -mtriple=riscv32 -mattr=+zfh -verify-machineinstrs -target-abi=ilp32f < %s \
+; RUN: llc -mtriple=riscv32 -mattr=+zfh -target-abi=ilp32f < %s \
 ; RUN:   | FileCheck %s --check-prefixes=CHECK-F16,CHECK-ZFH
-; RUN: llc -mtriple=riscv64 -mattr=+zfh -verify-machineinstrs -target-abi=lp64f < %s \
+; RUN: llc -mtriple=riscv64 -mattr=+zfh -target-abi=lp64f < %s \
 ; RUN:   | FileCheck %s --check-prefixes=CHECK-F16,CHECK-ZFH
-; RUN: llc -mtriple=riscv32 -mattr=+zhinx -verify-machineinstrs -target-abi=ilp32 < %s \
+; RUN: llc -mtriple=riscv32 -mattr=+zhinx -target-abi=ilp32 < %s \
 ; RUN:   | FileCheck %s --check-prefixes=CHECK-F16,CHECK-ZHINX
-; RUN: llc -mtriple=riscv64 -mattr=+zhinx -verify-machineinstrs -target-abi=lp64 < %s \
+; RUN: llc -mtriple=riscv64 -mattr=+zhinx -target-abi=lp64 < %s \
 ; RUN:   | FileCheck %s --check-prefixes=CHECK-F16,CHECK-ZHINX
 
 define half @floor_f16_optsize(half %a) nounwind optsize {

@@ -1,17 +1,16 @@
 ; RUN: llc -mtriple=riscv64-- -debug-pass=Structure %s -o /dev/null 2>&1 \
-; RUN:   -verify-machineinstrs=0 -O0 -global-isel \
+; RUN:   -O0 -global-isel \
 ; RUN:   | FileCheck %s --check-prefixes=ENABLED,NOFALLBACK,ENABLED-O0
 
 ; RUN: llc -mtriple=riscv64-- -debug-pass=Structure %s -o /dev/null 2>&1 \
-; RUN:   -verify-machineinstrs=0 -global-isel \
+; RUN:   -global-isel \
 ; RUN:   | FileCheck %s --check-prefixes=ENABLED,NOFALLBACK,ENABLED-O1
 
 ; RUN: llc -mtriple=riscv64-- -debug-pass=Structure %s -o /dev/null 2>&1 \
-; RUN:   -verify-machineinstrs=0 -global-isel -global-isel-abort=2 \
+; RUN:   -global-isel -global-isel-abort=2 \
 ; RUN:   | FileCheck %s --check-prefixes=ENABLED,FALLBACK,ENABLED-O1
 
 ; RUN: llc -mtriple=riscv64-- -debug-pass=Structure %s -o /dev/null 2>&1 \
-; RUN:   -verify-machineinstrs=0 \
 ; RUN:   | FileCheck %s --check-prefixes=DISABLED
 
 ; ENABLED:       IRTranslator

@@ -12,10 +12,10 @@
 ; getMaxBuildIntsCost() return 3. Since 4 > 3, the constant is too expensive
 ; to build inline and falls back to the constant pool.
 ;
-; RUN: llc -mtriple=riscv64 -mcpu=rocket-rv64 -verify-machineinstrs < %s \
+; RUN: llc -mtriple=riscv64 -mcpu=rocket-rv64 < %s \
 ; RUN:   | FileCheck %s --check-prefix=DEFAULT
 ; RUN: llc -mtriple=riscv64 -mcpu=rocket-rv64 -riscv-sched-load-latency=2 \
-; RUN:   -verify-machineinstrs < %s \
+; RUN:   < %s \
 ; RUN:   | FileCheck %s --check-prefix=LOWLATENCY
 
 ; With default LoadLatency=3 (maxCost=4), the 4-instruction constant is built

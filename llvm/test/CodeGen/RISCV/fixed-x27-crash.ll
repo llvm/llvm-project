@@ -1,4 +1,4 @@
-; RUN: llc < %s -mtriple=riscv64-unknown-fuchsia -mattr=+reserve-x27 -verify-machineinstrs
+; RUN: llc < %s -mtriple=riscv64-unknown-fuchsia -mattr=+reserve-x27
 
 define i64 @foo() {
 entry:

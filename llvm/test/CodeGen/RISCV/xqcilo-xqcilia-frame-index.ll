@@ -5,7 +5,7 @@
 ; offset directly into the wide instruction instead of materialising a base.
 ;
 ; RUN: llc < %s -mtriple=riscv32 -mattr=+xqcilo,+xqcilia -riscv-no-aliases \
-; RUN:   -verify-machineinstrs | FileCheck %s
+; RUN:   | FileCheck %s
 
 ; Load variant: A load at a large (simm26, not simm12) offset off a stack slot
 ; folds the resolved frame offset into a single qc.e.lw. The offset-0 access

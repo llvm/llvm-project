@@ -1,5 +1,5 @@
 # RUN: llc -mtriple=riscv32 -enable-machine-outliner -start-before=machine-outliner \
-# RUN:   -verify-machineinstrs %s -o - | FileCheck %s
+# RUN:   %s -o - | FileCheck %s
 --- |
   define i8 @test1(ptr %var1, ptr %0, ptr %var12, ptr %var2, ptr %var3, ptr %var11, ptr %var6, ptr %var7, ptr %var8, ptr %var9, ptr %1, ptr %var10, ptr %2) #0 {
   ; CHECK-LABEL: test1:

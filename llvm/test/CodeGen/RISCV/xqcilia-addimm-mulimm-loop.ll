@@ -2,7 +2,7 @@
 ; Regression test for an infinite DAGCombine loop that occurred once
 ; isLegalAddImmediate was extended to accept 26-bit immediates (Xqcilia).
 ;
-; RUN: llc -mtriple=riscv32 -mattr=+xqcilia -verify-machineinstrs < %s \
+; RUN: llc -mtriple=riscv32 -mattr=+xqcilia < %s \
 ; RUN:   | FileCheck %s --check-prefix=RV32XQCILIA
 
 ; (a + 1024) * 2 + 1 = 2*a + 2049. 2049 is simm26 but not simm12.

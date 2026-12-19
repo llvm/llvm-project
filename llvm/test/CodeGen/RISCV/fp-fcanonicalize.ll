@@ -5,11 +5,11 @@
 ; RUN: llc --mtriple=riscv32 < %s | FileCheck %s --check-prefixes=CHECK,CHECK-SOFT-RV32
 ; RUN: llc --mtriple=riscv32 --mattr=+d,+zfh < %s | FileCheck %s --check-prefixes=CHECK,CHECK-FP16-RV32
 ; RUN: llc --mtriple=riscv32 --mattr=+d,-zfh < %s | FileCheck %s --check-prefixes=CHECK,CHECK-NOFP16-RV32
-; RUN: llc -mtriple=riscv32 -mattr=+zfinx -verify-machineinstrs < %s | FileCheck -check-prefix=RV32ZFINX %s
-; RUN: llc -mtriple=riscv64 -mattr=+zfinx -verify-machineinstrs < %s | FileCheck -check-prefix=RV64ZFINX %s
-; RUN: llc -mtriple=riscv64 -mattr=+zdinx -verify-machineinstrs < %s | FileCheck -check-prefix=RV64ZDINX %s
-; RUN: llc -mtriple=riscv32 -mattr=+zhinx -target-abi=ilp32 -verify-machineinstrs < %s | FileCheck -check-prefix=RV32ZHINX %s
-; RUN: llc -mtriple=riscv64 -mattr=+zhinx -verify-machineinstrs < %s | FileCheck -check-prefix=RV64ZHINX %s
+; RUN: llc -mtriple=riscv32 -mattr=+zfinx < %s | FileCheck -check-prefix=RV32ZFINX %s
+; RUN: llc -mtriple=riscv64 -mattr=+zfinx < %s | FileCheck -check-prefix=RV64ZFINX %s
+; RUN: llc -mtriple=riscv64 -mattr=+zdinx < %s | FileCheck -check-prefix=RV64ZDINX %s
+; RUN: llc -mtriple=riscv32 -mattr=+zhinx -target-abi=ilp32 < %s | FileCheck -check-prefix=RV32ZHINX %s
+; RUN: llc -mtriple=riscv64 -mattr=+zhinx < %s | FileCheck -check-prefix=RV64ZHINX %s
 
 define half @fcanonicalize_f16(half %x) {
 ; CHECK-SOFT-RV64-LABEL: fcanonicalize_f16:

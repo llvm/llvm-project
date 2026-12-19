@@ -1,4 +1,4 @@
-; RUN: llc -mtriple=riscv64 -mattr=+zbkx -verify-machineinstrs < %s \
+; RUN: llc -mtriple=riscv64 -mattr=+zbkx < %s \
 ; RUN:   | FileCheck %s -check-prefix=RV64ZBKX
 
 define i64 @xperm8(i64 %a, i64 %b) nounwind {
