@@ -20,11 +20,6 @@ constexpr uint32_t FPRSize = 33 * 8;
 constexpr uint32_t VMXSize = 528;
 constexpr uint32_t VSXSize = 32 * 8;
 
-struct CoreConfig {
-  lldb::ByteOrder order;
-  bool vsx = false;
-};
-llvm::Expected<RegisterLayout> CreateLayout(const CoreConfig &config);
 struct Config {
   lldb::ByteOrder order;
   VectorState vectors;

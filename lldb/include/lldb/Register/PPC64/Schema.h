@@ -15,7 +15,7 @@
 namespace lldb_private::registers::ppc64 {
 enum class Numbering { AIX, ELF };
 
-enum class VectorState { None, VMX, VSX };
+enum class VectorState { None, VMX, VSX, VSXWithoutVMX };
 /// Full preserves the native ISA catalog, including MSR and the LLDB
 /// numbering for each byte order. Compact ELF views omit MSR and
 /// select only the vector groups present in the saved state. PowerPC puts LR

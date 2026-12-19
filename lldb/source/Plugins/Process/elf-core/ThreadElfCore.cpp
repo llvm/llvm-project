@@ -19,6 +19,8 @@
 #include "lldb/Utility/Log.h"
 #include "lldb/Utility/ProcessInfo.h"
 
+#include "ELFCoreRegisterContext.h"
+#include "Plugins/Register/Core/ThreadRegisterContextCore.h"
 #include "ProcessElfCore.h"
 #include "RegisterContextELFCore_arm.h"
 #include "RegisterContextELFCore_arm64.h"
@@ -47,6 +49,8 @@
 #include "lldb/Register/X86_64/NetBSD.h"
 #include "lldb/Register/X86_64/OpenBSD.h"
 
+#include "llvm/ADT/SmallVector.h"
+
 #include <memory>
 
 using namespace lldb;
@@ -70,6 +74,40 @@ ThreadRegisterContextSP ThreadElfCore::GetRegisterContext() {
     m_reg_context_sp = CreateRegisterContextForFrame(nullptr);
   }
   return m_reg_context_sp;
+}
+
+static ThreadRegisterContextSP
+CreateFreeBSDPowerPC64Context(Thread &thread, const ArchSpec &arch,
+                              const DataExtractor &gp,
+                              llvm::ArrayRef<CoreNote> notes) {
+  using namespace registers::ppc64;
+  const auto &triple = arch.GetTriple();
+  auto fp = getRegset(notes, triple, FPR_Desc);
+  auto vmx = getRegset(notes, triple, PPC_VMX_Desc);
+  auto vsx = getRegset(notes, triple, PPC_VSX_Desc);
+  // FreeBSD saves VMX and the low VSX doublewords independently.
+  const bool has_vmx = vmx.GetByteSize() >= 528;
+  const bool has_vsx = vsx.GetByteSize() >= 256 && fp.GetByteSize() >= 256;
+  auto vectors =
+      has_vmx ? (has_vsx ? VectorState::VSX : VectorState::VMX)
+              : (has_vsx ? VectorState::VSXWithoutVMX : VectorState::None);
+  auto layout = registers::ppc64::freebsd::CreateLayout(
+      {arch.GetByteOrder(), vectors, Presentation::PowerPC});
+  if (!layout) {
+    LLDB_LOG_ERROR(GetLog(LLDBLog::Thread), layout.takeError(),
+                   "elf-core: {0}");
+    return nullptr;
+  }
+  llvm::SmallVector<ELFCoreRegisterContext::Buffer, 4> buffers{
+      {registers::ppc64::freebsd::buffer::GPR, gp},
+      {registers::ppc64::freebsd::buffer::FPR, fp}};
+  if (has_vmx)
+    buffers.push_back({registers::ppc64::freebsd::buffer::VMX, vmx});
+  if (has_vsx)
+    buffers.push_back({registers::ppc64::freebsd::buffer::VSX, vsx});
+  return std::make_shared<ThreadRegisterContextCore>(
+      thread,
+      std::make_unique<ELFCoreRegisterContext>(std::move(*layout), buffers));
 }
 
 ThreadRegisterContextSP
@@ -114,9 +152,9 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
         break;
       case llvm::Triple::ppc64:
       case llvm::Triple::ppc64le:
-        model = llvm::cantFail(registers::ppc64::freebsd::CreateLayout(
-            registers::ppc64::freebsd::CoreConfig{arch.GetByteOrder()}));
-        break;
+        m_thread_reg_ctx_sp = CreateFreeBSDPowerPC64Context(
+            *this, arch, m_gpregset_data, m_notes);
+        return m_thread_reg_ctx_sp;
       case llvm::Triple::x86:
         if (!set_layout(registers::x86_32::freebsd::CreateLayout(
                 {registers::x86::TagWordView::Abridged})))

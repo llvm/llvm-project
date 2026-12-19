@@ -143,8 +143,9 @@ TEST(RegisterLayout_ppcTest, FreeBSDVariantsShareSaveFormats) {
                       ? llvm::cantFail(registers::ppc32::freebsd::CreateLayout(
                             {arch.GetByteOrder(), test.slot_size}))
                       : llvm::cantFail(registers::ppc64::freebsd::CreateLayout(
-                            registers::ppc64::freebsd::CoreConfig{
-                                arch.GetByteOrder(), test.vsx}));
+                            {arch.GetByteOrder(),
+                             test.vsx ? registers::ppc64::VectorState::VSX
+                                      : registers::ppc64::VectorState::VMX}));
     EXPECT_EQ(layout.GetBufferSize(registers::ppc::buffer::GPR),
               37u * test.slot_size);
     EXPECT_EQ(layout.GetBufferSize(registers::ppc::buffer::FPR), 33u * 8);

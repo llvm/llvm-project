@@ -97,3 +97,15 @@ TEST(PPC64Test, FreeBSDRegisterSets) {
     EXPECT_EQ(vmx[512], 0u);
   }
 }
+
+TEST(PPC64Test, VSXCanBeSavedWithoutVMX) {
+  auto layout = cantFail(registers::ppc64::freebsd::CreateLayout(
+      {eByteOrderLittle, VectorState::VSXWithoutVMX, Presentation::PowerPC}));
+  EXPECT_FALSE(layout.GetSchema()->Find(id::VR(0)));
+  EXPECT_FALSE(layout.GetSchema()->Find(id::VS(32)));
+  uint8_t fp[264] = {}, extra[256] = {};
+  extra[31 * 8] = 0xab;
+  auto value = cantFail(
+      layout.Read(id::VS(31), {{buffer::FPR, fp}, {buffer::VSX, extra}}));
+  EXPECT_EQ(static_cast<const uint8_t *>(value.GetBytes())[0], 0xab);
+}

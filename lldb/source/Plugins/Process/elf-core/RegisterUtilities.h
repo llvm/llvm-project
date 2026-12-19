@@ -293,6 +293,7 @@ constexpr RegsetDesc PPC_VMX_Desc[] = {
 };
 
 constexpr RegsetDesc PPC_VSX_Desc[] = {
+    {llvm::Triple::FreeBSD, llvm::Triple::UnknownArch, llvm::ELF::NT_PPC_VSX},
     {llvm::Triple::Linux, llvm::Triple::UnknownArch, llvm::ELF::NT_PPC_VSX},
 };
 

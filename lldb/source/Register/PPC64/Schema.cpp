@@ -26,7 +26,8 @@ SelectELFRegisters(const RegisterSchema &catalog, const Config &config) {
   const bool powerpc = config.presentation == Presentation::PowerPC;
   const bool vmx =
       config.vectors == VectorState::VMX || config.vectors == VectorState::VSX;
-  const bool vsx = config.vectors == VectorState::VSX;
+  const bool vsx = config.vectors == VectorState::VSX ||
+                   config.vectors == VectorState::VSXWithoutVMX;
   auto group = [&](llvm::StringRef name) {
     groups.push_back(*catalog.FindGroup(name));
     groups.back().registers.clear();
