@@ -5,10 +5,17 @@ import os
 import platform
 import subprocess
 import tempfile
-from typing import BinaryIO, Protocol, TextIO
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from typing import IO, TYPE_CHECKING, BinaryIO, Protocol, TextIO
 
 import lit.util
-from lit.ShCommands import GlobItem
+from lit.ShCommands import Arg, Command, GlobItem
+
+if TYPE_CHECKING:
+    # What can be connected to a standard fd of a child process: a subprocess
+    # sentinel such as PIPE, an open file, or nothing.
+    StdStream = int | IO[str] | IO[bytes] | None
 
 kIsWindows = platform.system() == "Windows"
 
@@ -36,8 +43,14 @@ class ShellCommandResult:
     )
 
     def __init__(
-        self, command, stdout, stderr, exitCode, timeoutReached, outputFiles=[]
-    ):
+        self,
+        command: Command,
+        stdout: str,
+        stderr: str,
+        exitCode: int,
+        timeoutReached: bool,
+        outputFiles: Iterable[str] = [],
+    ) -> None:
         self.command = command
         self.stdout = stdout
         self.stderr = stderr
@@ -47,7 +60,7 @@ class ShellCommandResult:
 
 
 class InternalShellError(Exception):
-    def __init__(self, command, message):
+    def __init__(self, command: Command, message: str) -> None:
         self.command = command
         self.message = message
 
@@ -64,15 +77,22 @@ class ShellEnvironment:
     # https://github.com/llvm/llvm-project/issues/200531
     __slots__ = ("cwd", "env", "umask", "dirStack", "ulimit", "normalize_slashes")
 
-    def __init__(self, cwd, env, umask=-1, ulimit=None, normalize_slashes=False):
+    def __init__(
+        self,
+        cwd: str,
+        env: Mapping[str, str],
+        umask: int = -1,
+        ulimit: dict[str, int] | None = None,
+        normalize_slashes: bool = False,
+    ) -> None:
         self.cwd = cwd
         self.env = dict(env)
         self.umask = umask
-        self.dirStack = []
+        self.dirStack: list[str] = []
         self.ulimit = ulimit if ulimit else {}
         self.normalize_slashes = normalize_slashes
 
-    def change_dir(self, newdir):
+    def change_dir(self, newdir: str) -> None:
         if os.path.isabs(newdir):
             self.cwd = newdir
         else:
@@ -83,7 +103,7 @@ class ShellEnvironment:
 # Skips the command, and parses its arguments.
 # Modifies env accordingly.
 # Returns copy of args without the command or its arguments.
-def updateEnv(env, args):
+def updateEnv(env: ShellEnvironment, args: list[str]) -> list[str]:
     arg_idx_next = len(args)
     unset_next_env_var = False
     for arg_idx, arg in enumerate(args[1:]):
@@ -113,7 +133,27 @@ def updateEnv(env, args):
     return args[arg_idx_next:]
 
 
-def processRedirects(cmd, stdin_source, cmd_shenv, opened_files):
+# TODO(prasoon054): Use @dataclass(slots=True) once the minimum Python version
+# is bumped to 3.10. https://github.com/llvm/llvm-project/issues/200531
+@dataclass
+class FileRedirect:
+    """A redirect of a standard stream to or from a file.
+
+    fd is None until the file is opened. A redirect that is shared by stdout
+    and stderr is opened only once.
+    """
+
+    filename: Arg
+    mode: str
+    fd: IO[str] | None = None
+
+
+def processRedirects(
+    cmd: Command,
+    stdin_source: StdStream,
+    cmd_shenv: ShellEnvironment,
+    opened_files: list[tuple[Arg | None, str | None, IO[str], str | None]],
+) -> list[StdStream]:
     """Return the standard fds for cmd after applying redirects
 
     Returns the three standard file descriptors for the new child process.  Each
@@ -121,46 +161,45 @@ def processRedirects(cmd, stdin_source, cmd_shenv, opened_files):
     subprocess module.
     """
 
-    # Apply the redirections, we use (N,) as a sentinel to indicate stdin,
-    # stdout, stderr for N equal to 0, 1, or 2 respectively. Redirects to or
-    # from a file are represented with a list [file, mode, file-object]
-    # where file-object is initially None.
-    redirects = [(0,), (1,), (2,)]
+    # Apply the redirections. A plain int N stands for the default stream N
+    # (0 for stdin, 1 for stdout and 2 for stderr). A FileRedirect stands for a
+    # redirect to or from a file.
+    redirects: list[int | FileRedirect] = [0, 1, 2]
     for op, filename in cmd.redirects:
         if op == (">", 2):
-            redirects[2] = [filename, "w", None]
+            redirects[2] = FileRedirect(filename, "w")
         elif op == (">>", 2):
-            redirects[2] = [filename, "a", None]
+            redirects[2] = FileRedirect(filename, "a")
         elif op == (">&", 2) and filename in "012":
             redirects[2] = redirects[int(filename)]
         elif op == (">&",) or op == ("&>",):
-            redirects[1] = redirects[2] = [filename, "w", None]
+            redirects[1] = redirects[2] = FileRedirect(filename, "w")
         elif op == (">",):
-            redirects[1] = [filename, "w", None]
+            redirects[1] = FileRedirect(filename, "w")
         elif op == (">>",):
-            redirects[1] = [filename, "a", None]
+            redirects[1] = FileRedirect(filename, "a")
         elif op == ("<",):
-            redirects[0] = [filename, "r", None]
+            redirects[0] = FileRedirect(filename, "r")
         else:
             raise InternalShellError(
                 cmd, "Unsupported redirect: %r" % ((op, filename),)
             )
 
     # Open file descriptors in a second pass.
-    std_fds = [None, None, None]
+    std_fds: list[StdStream] = [None, None, None]
     for index, r in enumerate(redirects):
-        # Handle the sentinel values for defaults up front.
-        if isinstance(r, tuple):
-            if r == (0,):
+        # Handle the default streams up front.
+        if isinstance(r, int):
+            if r == 0:
                 fd = stdin_source
-            elif r == (1,):
+            elif r == 1:
                 if index == 0:
                     raise InternalShellError(cmd, "Unsupported redirect for stdin")
                 elif index == 1:
                     fd = subprocess.PIPE
                 else:
                     fd = subprocess.STDOUT
-            elif r == (2,):
+            elif r == 2:
                 if index != 2:
                     raise InternalShellError(cmd, "Unsupported redirect on stdout")
                 fd = subprocess.PIPE
@@ -169,41 +208,39 @@ def processRedirects(cmd, stdin_source, cmd_shenv, opened_files):
             std_fds[index] = fd
             continue
 
-        filename, mode, fd = r
-
         # Check if we already have an open fd. This can happen if stdout and
         # stderr go to the same place.
-        if fd is not None:
-            std_fds[index] = fd
+        if r.fd is not None:
+            std_fds[index] = r.fd
             continue
 
         redir_filename = None
-        name = expand_glob(filename, cmd_shenv.cwd)
-        if len(name) != 1:
+        names = expand_glob(r.filename, cmd_shenv.cwd)
+        if len(names) != 1:
             raise InternalShellError(
                 cmd, "Unsupported: glob in " "redirect expanded to multiple files"
             )
-        name = name[0]
+        name = names[0]
         if kAvoidDevNull and name == kDevNull:
-            fd = tempfile.TemporaryFile(mode=mode)
+            fd = tempfile.TemporaryFile(mode=r.mode)
         elif kIsWindows and name == "/dev/tty":
             # Simulate /dev/tty on Windows.
             # "CON" is a special filename for the console.
-            fd = open("CON", mode)
+            fd = open("CON", r.mode)
         else:
             # Make sure relative paths are relative to the cwd.
             redir_filename = os.path.join(cmd_shenv.cwd, name)
             redir_filename = lit.util.get_windows_extended_path(redir_filename)
-            fd = open(redir_filename, mode, encoding="utf-8")
+            fd = open(redir_filename, r.mode, encoding="utf-8")
         # Workaround a Win32 and/or subprocess bug when appending.
         #
         # FIXME: Actually, this is probably an instance of PR6753.
-        if mode == "a":
+        if r.mode == "a":
             fd.seek(0, 2)
-        # Mutate the underlying redirect list so that we can redirect stdout
-        # and stderr to the same place without opening the file twice.
-        r[2] = fd
-        opened_files.append((filename, mode, fd) + (redir_filename,))
+        # Store the file in the redirect so that we can redirect stdout and
+        # stderr to the same place without opening the file twice.
+        r.fd = fd
+        opened_files.append((r.filename, r.mode, fd, redir_filename))
         std_fds[index] = fd
 
     return std_fds
@@ -269,20 +306,20 @@ class ByteWriter(Protocol):
     def write(self, data: bytes) -> object: ...
 
 
-def expand_glob(arg, cwd):
+def expand_glob(arg: Arg, cwd: str) -> list[str]:
     if isinstance(arg, GlobItem):
         return sorted(arg.resolve(cwd))
     return [arg]
 
 
-def expand_glob_expressions(args, cwd):
+def expand_glob_expressions(args: list[Arg], cwd: str) -> list[Arg]:
     result = [args[0]]
     for arg in args[1:]:
         result.extend(expand_glob(arg, cwd))
     return result
 
 
-def quote_windows_command(seq):
+def quote_windows_command(seq: Iterable[str]) -> str:
     r"""
     Reimplement Python's private subprocess.list2cmdline for MSys compatibility
 
@@ -304,10 +341,10 @@ def quote_windows_command(seq):
     (e.g. "a\b\\c\\\\d" becomes "a\b\c\\d" where it should stay as it was,
     according to regular win32 command line parsing rules).
     """
-    result = []
+    result: list[str] = []
     needquote = False
     for arg in seq:
-        bs_buf = []
+        bs_buf: list[str] = []
 
         # Add a space to separate this argument from the others
         if result:
