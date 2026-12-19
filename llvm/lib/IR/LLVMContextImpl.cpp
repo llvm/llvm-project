@@ -96,6 +96,8 @@ LLVMContextImpl::~LLVMContextImpl() {
 
   for (auto *ConstantRangeListAttribute : ConstantRangeListAttributes)
     ConstantRangeListAttribute->~ConstantRangeListAttributeImpl();
+  for (auto *ConstantRangeMapAttribute : ConstantRangeMapAttributes)
+    ConstantRangeMapAttribute->~ConstantRangeMapAttributeImpl();
 #define HANDLE_MDNODE_LEAF_UNIQUABLE(CLASS)                                    \
   for (CLASS * I : CLASS##s)                                                   \
     delete I;
