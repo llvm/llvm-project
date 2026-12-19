@@ -1905,6 +1905,46 @@ TEST_F(StructuralEquivalenceCacheTest, VarDeclNoEq) {
   EXPECT_FALSE(Ctx.IsEquivalent(Var.first, Var.second));
 }
 
+TEST_F(StructuralEquivalenceCacheTest, VarDeclWithConstexprEq) {
+  auto TU = makeTuDecls(
+      R"(
+      constexpr int p = 1;
+      )",
+      R"(
+      constexpr int q = 1;
+      )",
+      Lang_CXX11);
+
+  StructuralEquivalenceContext Ctx(
+      get<0>(TU)->getASTContext().getLangOpts(), get<0>(TU)->getASTContext(),
+      get<1>(TU)->getASTContext(), NonEquivalentDecls,
+      StructuralEquivalenceKind::Default, /*StrictTypeSpelling=*/false,
+      /*Complain=*/false);
+
+  auto Var = findDeclPair<VarDecl>(TU, varDecl());
+  EXPECT_TRUE(Ctx.IsEquivalent(Var.first, Var.second));
+}
+
+TEST_F(StructuralEquivalenceCacheTest, VarDeclWithConstexprNoEq) {
+  auto TU = makeTuDecls(
+      R"(
+      constexpr int p = 1;
+      )",
+      R"(
+      constexpr int q = 2;
+      )",
+      Lang_CXX11);
+
+  StructuralEquivalenceContext Ctx(
+      get<0>(TU)->getASTContext().getLangOpts(), get<0>(TU)->getASTContext(),
+      get<1>(TU)->getASTContext(), NonEquivalentDecls,
+      StructuralEquivalenceKind::Default, /*StrictTypeSpelling=*/false,
+      /*Complain=*/false);
+
+  auto Var = findDeclPair<VarDecl>(TU, varDecl());
+  EXPECT_FALSE(Ctx.IsEquivalent(Var.first, Var.second));
+}
+
 TEST_F(StructuralEquivalenceCacheTest, VarDeclWithDifferentStorageClassNoEq) {
   auto TU = makeTuDecls(
       R"(
