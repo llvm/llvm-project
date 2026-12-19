@@ -240,8 +240,8 @@ std::unique_ptr<llvm::MCRegisterInfo> ABI::MakeMCRegisterInfo(const ArchSpec &ar
 }
 
 void RegInfoBasedABI::AugmentRegisterInfo(
-    std::vector<DynamicRegisterInfo::Register> &regs) {
-  for (DynamicRegisterInfo::Register &info : regs) {
+    std::vector<ParsedRegister> &regs) {
+  for (ParsedRegister &info : regs) {
     if (info.regnum_ehframe != LLDB_INVALID_REGNUM &&
         info.regnum_dwarf != LLDB_INVALID_REGNUM)
       continue;
@@ -260,8 +260,8 @@ void RegInfoBasedABI::AugmentRegisterInfo(
 }
 
 void MCBasedABI::AugmentRegisterInfo(
-    std::vector<DynamicRegisterInfo::Register> &regs) {
-  for (DynamicRegisterInfo::Register &info : regs) {
+    std::vector<ParsedRegister> &regs) {
+  for (ParsedRegister &info : regs) {
     uint32_t eh, dwarf;
     std::tie(eh, dwarf) = GetEHAndDWARFNums(info.name);
 

@@ -495,12 +495,12 @@ protected:
 
   bool GetGDBServerRegisterInfoXMLAndProcess(
       ArchSpec &arch_to_use, std::string xml_filename,
-      std::vector<DynamicRegisterInfo::Register> &registers,
+      std::vector<ParsedRegister> &registers,
       uint32_t &next_regnum);
 
-  // Convert DynamicRegisterInfo::Registers into RegisterInfos and add
+  // Convert ParsedRegisters into RegisterInfos and add
   // to the dynamic register list.
-  void AddRemoteRegisters(std::vector<DynamicRegisterInfo::Register> &registers,
+  void AddRemoteRegisters(std::vector<ParsedRegister> &registers,
                           const ArchSpec &arch_to_use);
   // Query remote GDBServer for register information
   llvm::Error GetGDBServerRegisterInfo(ArchSpec &arch);

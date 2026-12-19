@@ -60,8 +60,8 @@ protected:
     const DynamicRegisterInfo::Register &reg = m_regs[reg_num];
     std::string expected_reg_name{reg_name};
     EXPECT_EQ(reg.name, expected_reg_name);
-    EXPECT_EQ(reg.value_regs, value_regs);
-    EXPECT_EQ(reg.invalidate_regs, invalidate_regs);
+    EXPECT_EQ(reg.value_registers, value_regs);
+    EXPECT_EQ(reg.invalidate_registers, invalidate_regs);
   }
 
   void ExpectInDynInfo(uint32_t reg_num, const char *reg_name,

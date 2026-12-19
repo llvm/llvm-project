@@ -455,12 +455,12 @@ size_t DynamicRegisterInfo::SetRegisterInfo(
     assert(!reg.name.empty());
     assert(!reg.set_name.empty());
 
-    if (!reg.value_regs.empty())
-      m_value_regs_map[local_regnum] = std::move(reg.value_regs);
-    if (!reg.invalidate_regs.empty())
-      m_invalidate_regs_map[local_regnum] = std::move(reg.invalidate_regs);
+    if (!reg.value_registers.empty())
+      m_value_regs_map[local_regnum] = std::move(reg.value_registers);
+    if (!reg.invalidate_registers.empty())
+      m_invalidate_regs_map[local_regnum] = std::move(reg.invalidate_registers);
     if (reg.value_reg_offset != 0) {
-      assert(reg.value_regs.size() == 1);
+      assert(reg.value_registers.size() == 1);
       m_value_reg_offset_map[local_regnum] = reg.value_reg_offset;
     }
 
@@ -476,7 +476,7 @@ size_t DynamicRegisterInfo::SetRegisterInfo(
         // value_regs and invalidate_regs are filled by Finalize()
         nullptr,
         nullptr,
-        reg.register_type};
+        reg.type};
 
     m_regs.push_back(reg_info);
 

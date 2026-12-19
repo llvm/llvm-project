@@ -66,7 +66,7 @@ public:
   bool CallFrameAddressIsValid(addr_t) override { return false; }
   bool CodeAddressIsValid(addr_t) override { return false; }
   void
-  AugmentRegisterInfo(std::vector<DynamicRegisterInfo::Register> &) override {}
+  AugmentRegisterInfo(std::vector<ParsedRegister> &) override {}
 
 protected:
   ValueObjectSP GetReturnValueObjectImpl(Thread &,

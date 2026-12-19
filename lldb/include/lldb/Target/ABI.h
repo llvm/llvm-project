@@ -11,6 +11,7 @@
 
 #include "lldb/Core/PluginInterface.h"
 #include "lldb/Symbol/UnwindPlan.h"
+#include "lldb/Register/ParsedRegister.h"
 #include "lldb/Target/DynamicRegisterInfo.h"
 #include "lldb/Utility/Status.h"
 #include "lldb/lldb-forward.h"
@@ -144,7 +145,7 @@ public:
   llvm::MCRegisterInfo &GetMCRegisterInfo() { return *m_mc_register_info_up; }
 
   virtual void
-  AugmentRegisterInfo(std::vector<DynamicRegisterInfo::Register> &regs) = 0;
+  AugmentRegisterInfo(std::vector<ParsedRegister> &regs) = 0;
 
   virtual bool GetPointerReturnRegister(const char *&name) { return false; }
 
@@ -202,7 +203,7 @@ private:
 class RegInfoBasedABI : public ABI {
 public:
   void AugmentRegisterInfo(
-      std::vector<DynamicRegisterInfo::Register> &regs) override;
+      std::vector<ParsedRegister> &regs) override;
 
 protected:
   using ABI::ABI;
@@ -215,7 +216,7 @@ protected:
 class MCBasedABI : public ABI {
 public:
   void AugmentRegisterInfo(
-      std::vector<DynamicRegisterInfo::Register> &regs) override;
+      std::vector<ParsedRegister> &regs) override;
 
   /// If the register name is of the form "<from_prefix>[<number>]" then change
   /// the name to "<to_prefix>[<number>]". Otherwise, leave the name unchanged.

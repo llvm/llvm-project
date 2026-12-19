@@ -55,18 +55,18 @@ struct RegData {
 };
 
 static void
-addPartialRegisters(std::vector<DynamicRegisterInfo::Register> &regs,
+addPartialRegisters(std::vector<ParsedRegister> &regs,
                     llvm::ArrayRef<RegData *> subregs, uint32_t base_size,
                     lldb::Encoding encoding, lldb::Format format,
                     uint32_t subreg_size, uint32_t subreg_offset = 0) {
   for (const RegData *subreg : subregs) {
     assert(subreg);
     uint32_t base_index = *subreg->base_index;
-    DynamicRegisterInfo::Register &full_reg = regs[base_index];
+    ParsedRegister &full_reg = regs[base_index];
     if (full_reg.byte_size != base_size)
       continue;
 
-    lldb_private::DynamicRegisterInfo::Register new_reg{
+    lldb_private::ParsedRegister new_reg{
         subreg->subreg_name.str(),
         "",
         "supplementary registers",
@@ -87,7 +87,7 @@ addPartialRegisters(std::vector<DynamicRegisterInfo::Register> &regs,
 }
 
 static void
-addCombinedRegisters(std::vector<DynamicRegisterInfo::Register> &regs,
+addCombinedRegisters(std::vector<ParsedRegister> &regs,
                      llvm::ArrayRef<RegData *> subregs1,
                      llvm::ArrayRef<RegData *> subregs2, uint32_t base_size,
                      lldb::Encoding encoding, lldb::Format format) {
@@ -107,7 +107,7 @@ addCombinedRegisters(std::vector<DynamicRegisterInfo::Register> &regs,
         regs[base_index2].byte_size != base_size)
       continue;
 
-    lldb_private::DynamicRegisterInfo::Register new_reg{
+    lldb_private::ParsedRegister new_reg{
         regdata1->subreg_name.str(),
         "",
         "supplementary registers",
@@ -198,7 +198,7 @@ BaseRegToRegsMap makeBaseRegMap(bool is64bit) {
 }
 
 void ABIX86::AugmentRegisterInfo(
-    std::vector<DynamicRegisterInfo::Register> &regs) {
+    std::vector<ParsedRegister> &regs) {
   MCBasedABI::AugmentRegisterInfo(regs);
 
   ProcessSP process_sp = GetProcessSP();

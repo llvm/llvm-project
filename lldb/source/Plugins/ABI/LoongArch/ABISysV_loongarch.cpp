@@ -634,7 +634,7 @@ static uint32_t GetGenericNum(llvm::StringRef name) {
 }
 
 void ABISysV_loongarch::AugmentRegisterInfo(
-    std::vector<lldb_private::DynamicRegisterInfo::Register> &regs) {
+    std::vector<lldb_private::ParsedRegister> &regs) {
   lldb_private::RegInfoBasedABI::AugmentRegisterInfo(regs);
 
   static const llvm::StringMap<llvm::StringRef> isa_to_abi_alias_map = {

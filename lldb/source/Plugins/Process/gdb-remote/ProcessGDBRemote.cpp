@@ -522,7 +522,7 @@ void ProcessGDBRemote::BuildDynamicRegisterInfo(bool force) {
   LLDB_LOG(log, "Now trying to use qRegisterInfo instead.");
 
   char packet[128];
-  std::vector<DynamicRegisterInfo::Register> registers;
+  std::vector<ParsedRegister> registers;
   uint32_t reg_num = 0;
   for (StringExtractorGDBRemote::ResponseType response_type =
            StringExtractorGDBRemote::eResponse;
@@ -538,7 +538,7 @@ void ProcessGDBRemote::BuildDynamicRegisterInfo(bool force) {
       if (response_type == StringExtractorGDBRemote::eResponse) {
         llvm::StringRef name;
         llvm::StringRef value;
-        DynamicRegisterInfo::Register reg_info;
+        ParsedRegister reg_info;
         // A skipped register must not renumber the registers after it.
         reg_info.regnum_remote = reg_num;
 
@@ -611,9 +611,9 @@ void ProcessGDBRemote::BuildDynamicRegisterInfo(bool force) {
           } else if (name == "generic") {
             reg_info.regnum_generic = Args::StringToGenericRegister(value);
           } else if (name == "container-regs") {
-            SplitCommaSeparatedRegisterNumberString(value, reg_info.value_regs, 16);
+            SplitCommaSeparatedRegisterNumberString(value, reg_info.value_registers, 16);
           } else if (name == "invalidate-regs") {
-            SplitCommaSeparatedRegisterNumberString(value, reg_info.invalidate_regs, 16);
+            SplitCommaSeparatedRegisterNumberString(value, reg_info.invalidate_registers, 16);
           }
         }
 
@@ -5891,7 +5891,7 @@ static void ParseCompositeTypes(
 
 bool ParseRegisters(
     XMLNode feature_node, GdbServerTargetInfo &target_info,
-    std::vector<DynamicRegisterInfo::Register> &registers,
+    std::vector<ParsedRegister> &registers,
     std::vector<std::unique_ptr<RegisterType>> &owned_register_types,
     uint32_t &next_regnum) {
   if (!feature_node)
@@ -5933,7 +5933,7 @@ bool ParseRegisters(
        log](const XMLNode &reg_node) -> bool {
         std::string gdb_group;
         std::string gdb_type;
-        DynamicRegisterInfo::Register reg_info;
+        ParsedRegister reg_info;
         bool encoding_set = false;
         bool format_set = false;
 
@@ -5992,11 +5992,11 @@ bool ParseRegisters(
           } else if (name == "generic") {
             reg_info.regnum_generic = Args::StringToGenericRegister(value);
           } else if (name == "value_regnums") {
-            SplitCommaSeparatedRegisterNumberString(value, reg_info.value_regs,
+            SplitCommaSeparatedRegisterNumberString(value, reg_info.value_registers,
                                                     0);
           } else if (name == "invalidate_regnums") {
             SplitCommaSeparatedRegisterNumberString(
-                value, reg_info.invalidate_regs, 0);
+                value, reg_info.invalidate_registers, 0);
           } else {
             LLDB_LOGF(log,
                       "ProcessGDBRemote::ParseRegisters unhandled reg "
@@ -6041,7 +6041,7 @@ bool ParseRegisters(
                       reg_info.byte_size);
                 }
               } else {
-                reg_info.register_type = vector_type;
+                reg_info.type = vector_type;
                 if (!encoding_set) {
                   reg_info.encoding = eEncodingVector;
                   encoding_set = true;
@@ -6065,7 +6065,7 @@ bool ParseRegisters(
                          "{0} is incompatible with union type {1}",
                          reg_info.name, union_type->GetID());
               } else {
-                reg_info.register_type = union_type;
+                reg_info.type = union_type;
                 if (!encoding_set) {
                   reg_info.encoding = eEncodingUint;
                   encoding_set = true;
@@ -6078,7 +6078,7 @@ bool ParseRegisters(
             } else if (const auto *flags_type =
                            llvm::dyn_cast<RegisterTypeFlags>(it->second)) {
               if (reg_info.byte_size == flags_type->GetSize())
-                reg_info.register_type = flags_type;
+                reg_info.type = flags_type;
               else
                 LLDB_LOG(
                     log,
@@ -6163,7 +6163,7 @@ bool ParseRegisters(
 // to fetch and parse an xml file.
 bool ProcessGDBRemote::GetGDBServerRegisterInfoXMLAndProcess(
     ArchSpec &arch_to_use, std::string xml_filename,
-    std::vector<DynamicRegisterInfo::Register> &registers,
+    std::vector<ParsedRegister> &registers,
     uint32_t &next_regnum) {
   // request the target xml file
   llvm::Expected<std::string> raw = m_gdb_comm.ReadExtFeature("features", xml_filename);
@@ -6276,12 +6276,12 @@ bool ProcessGDBRemote::GetGDBServerRegisterInfoXMLAndProcess(
 }
 
 void ProcessGDBRemote::AddRemoteRegisters(
-    std::vector<DynamicRegisterInfo::Register> &registers,
+    std::vector<ParsedRegister> &registers,
     const ArchSpec &arch_to_use) {
   std::map<uint32_t, uint32_t> remote_to_local_map;
   uint32_t remote_regnum = 0;
   for (auto it : llvm::enumerate(registers)) {
-    DynamicRegisterInfo::Register &remote_reg_info = it.value();
+    ParsedRegister &remote_reg_info = it.value();
 
     // Assign successive remote regnums if missing.
     if (remote_reg_info.regnum_remote == LLDB_INVALID_REGNUM)
@@ -6293,17 +6293,17 @@ void ProcessGDBRemote::AddRemoteRegisters(
     remote_regnum = remote_reg_info.regnum_remote + 1;
   }
 
-  for (DynamicRegisterInfo::Register &remote_reg_info : registers) {
+  for (ParsedRegister &remote_reg_info : registers) {
     auto proc_to_lldb = [&remote_to_local_map](uint32_t process_regnum) {
       auto lldb_regit = remote_to_local_map.find(process_regnum);
       return lldb_regit != remote_to_local_map.end() ? lldb_regit->second
                                                      : LLDB_INVALID_REGNUM;
     };
 
-    llvm::transform(remote_reg_info.value_regs,
-                    remote_reg_info.value_regs.begin(), proc_to_lldb);
-    llvm::transform(remote_reg_info.invalidate_regs,
-                    remote_reg_info.invalidate_regs.begin(), proc_to_lldb);
+    llvm::transform(remote_reg_info.value_registers,
+                    remote_reg_info.value_registers.begin(), proc_to_lldb);
+    llvm::transform(remote_reg_info.invalidate_registers,
+                    remote_reg_info.invalidate_registers.begin(), proc_to_lldb);
   }
 
   // Don't use Process::GetABI, this code gets called from DidAttach, and
@@ -6325,7 +6325,7 @@ llvm::Error ProcessGDBRemote::GetGDBServerRegisterInfo(ArchSpec &arch_to_use) {
         llvm::inconvertibleErrorCode(),
         "the debug server does not support \"qXfer:features:read\"");
 
-  std::vector<DynamicRegisterInfo::Register> registers;
+  std::vector<ParsedRegister> registers;
   uint32_t next_regnum = 0;
   if (GetGDBServerRegisterInfoXMLAndProcess(arch_to_use, "target.xml",
                                             registers, next_regnum) &&

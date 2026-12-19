@@ -85,7 +85,7 @@ public:
 
 protected:
   void AugmentRegisterInfo(
-      std::vector<lldb_private::DynamicRegisterInfo::Register> &regs) override;
+      std::vector<lldb_private::ParsedRegister> &regs) override;
 
   bool RegisterIsCalleeSaved(const lldb_private::RegisterInfo *reg_info);
 

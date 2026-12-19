@@ -898,7 +898,7 @@ static uint32_t GetGenericNum(llvm::StringRef name) {
 }
 
 void ABISysV_riscv::AugmentRegisterInfo(
-    std::vector<lldb_private::DynamicRegisterInfo::Register> &regs) {
+    std::vector<lldb_private::ParsedRegister> &regs) {
   lldb_private::RegInfoBasedABI::AugmentRegisterInfo(regs);
 
   for (auto it : llvm::enumerate(regs)) {
