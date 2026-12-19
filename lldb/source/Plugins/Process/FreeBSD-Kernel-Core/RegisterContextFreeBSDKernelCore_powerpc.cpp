@@ -8,6 +8,7 @@
 
 #include "RegisterContextFreeBSDKernelCore_powerpc.h"
 #include "PowerPCPCB.h"
+#include "lldb/Register/PPC32/Schema.h"
 #include "lldb/Target/Process.h"
 #include "lldb/Target/Thread.h"
 #include "llvm/Support/Endian.h"
@@ -26,10 +27,14 @@ using namespace lldb_private;
 using namespace lldb_private::freebsd_kernel;
 
 static RegisterLayout CreateLayout(const ArchSpec &arch) {
-  auto schema = llvm::cantFail(registers::ppc64::CreateSchema(
-      {arch.GetByteOrder(), registers::ppc64::Numbering::ELF,
-       registers::ppc64::VectorState::None,
-       registers::ppc64::Presentation::PPC64}));
+  auto schema =
+      arch.GetMachine() == llvm::Triple::ppc
+          ? llvm::cantFail(registers::ppc32::CreateSchema(
+                registers::ppc32::Registers::GeneralPurpose))
+          : llvm::cantFail(registers::ppc64::CreateSchema(
+                {arch.GetByteOrder(), registers::ppc64::Numbering::ELF,
+                 registers::ppc64::VectorState::None,
+                 registers::ppc64::Presentation::PPC64}));
   return llvm::cantFail(CreatePowerPCPCBLayout(schema, arch.GetByteOrder()));
 }
 

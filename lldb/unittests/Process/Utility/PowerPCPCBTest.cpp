@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "Plugins/Process/FreeBSD-Kernel-Core/PowerPCPCB.h"
+#include "lldb/Register/PPC32/Schema.h"
 #include "llvm/Testing/Support/Error.h"
 #include "gtest/gtest.h"
 
@@ -49,4 +50,24 @@ TEST(FreeBSDPowerPCPCBTest, Kernel64) {
                                      {{PCB, ArrayRef(pcb).drop_back()}}),
                          Failed());
   }
+}
+
+TEST(FreeBSDPowerPCPCBTest, Kernel32) {
+  auto schema = cantFail(registers::ppc32::CreateSchema(
+      registers::ppc32::Registers::GeneralPurpose));
+  auto layout = cantFail(CreatePowerPCPCBLayout(schema, eByteOrderBig));
+  uint8_t pcb[96] = {};
+  for (unsigned i = 0; i < 24; ++i)
+    pcb[4 * i + 3] = i + 1;
+  auto read = [&](StringRef name) {
+    return layout.Read(schema->FindByName(name)->id, {{PCB, pcb}});
+  };
+  EXPECT_EQ(cantFail(read("r13")).GetAsUInt32(), 2u);
+  EXPECT_EQ(cantFail(read("r31")).GetAsUInt32(), 20u);
+  EXPECT_EQ(cantFail(read("cr")).GetAsUInt32(), 21u);
+  EXPECT_EQ(cantFail(read("sp")).GetAsUInt32(), 22u);
+  EXPECT_THAT_EXPECTED(read("r2"), Failed());
+  EXPECT_EQ(cantFail(read("lr")).GetAsUInt32(), 24u);
+  EXPECT_EQ(cantFail(read("pc")).GetAsUInt32(), 24u);
+  EXPECT_EQ(schema->FindByNumber(eRegisterKindDWARF, 65)->name, "lr");
 }
