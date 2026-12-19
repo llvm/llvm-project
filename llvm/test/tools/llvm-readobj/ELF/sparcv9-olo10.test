@@ -1,0 +1,165 @@
+## The type of a 64-bit SPARC relocation is in the low 8 bits of its r_info
+## type field. The upper 24 bits hold the signed second addend of an
+## R_SPARC_OLO10 relocation. Check that llvm-readobj and llvm-readelf print the
+## type name and the second addend.
+
+# RUN: yaml2obj --docnum=1 %s -o %t
+# RUN: llvm-readelf --relocations %t | FileCheck %s --check-prefix=GNU --match-full-lines
+# RUN: llvm-readobj --relocations %t | FileCheck %s --check-prefix=LLVM
+# RUN: llvm-readobj --relocations --expand-relocs %t | \
+# RUN:   FileCheck %s --check-prefix=LLVM-EXPANDED
+# RUN: llvm-readobj --relocations --elf-output-style=JSON --pretty-print %t | \
+# RUN:   FileCheck %s --check-prefix=JSON
+# RUN: llvm-readobj --relocations --expand-relocs --elf-output-style=JSON \
+# RUN:   --pretty-print %t | FileCheck %s --check-prefix=JSON
+
+# GNU:      0000000000000000  0000000100000009 R_SPARC_HI22           0000000000000000 sym + 0
+# GNU-NEXT: 0000000000000004  0000000100012321 R_SPARC_OLO10          0000000000000000 sym + 0 + 123
+# GNU-NEXT: 0000000000000008  00000001fffff821 R_SPARC_OLO10          0000000000000000 sym + 4 + fffffffffffffff8
+# GNU-NEXT: 000000000000000c  0000000100000021 R_SPARC_OLO10          0000000000000000 sym + 0 + 0
+
+# LLVM:      Section (2) .rela.text {
+# LLVM-NEXT:   0x0 R_SPARC_HI22 sym 0x0
+# LLVM-NEXT:   0x4 R_SPARC_OLO10 sym 0x0 + 0x123
+# LLVM-NEXT:   0x8 R_SPARC_OLO10 sym 0x4 + 0xFFFFFFFFFFFFFFF8
+# LLVM-NEXT:   0xC R_SPARC_OLO10 sym 0x0 + 0x0
+# LLVM-NEXT: }
+
+# LLVM-EXPANDED:      Relocation {
+# LLVM-EXPANDED-NEXT:   Offset: 0x0
+# LLVM-EXPANDED-NEXT:   Type: R_SPARC_HI22 (9)
+# LLVM-EXPANDED-NEXT:   Symbol: sym (1)
+# LLVM-EXPANDED-NEXT:   Addend: 0x0
+# LLVM-EXPANDED-NEXT: }
+# LLVM-EXPANDED-NEXT: Relocation {
+# LLVM-EXPANDED-NEXT:   Offset: 0x4
+# LLVM-EXPANDED-NEXT:   Type: R_SPARC_OLO10 (74529)
+# LLVM-EXPANDED-NEXT:   Symbol: sym (1)
+# LLVM-EXPANDED-NEXT:   Addend: 0x0
+# LLVM-EXPANDED-NEXT:   SecondAddend: 0x123
+# LLVM-EXPANDED-NEXT: }
+# LLVM-EXPANDED-NEXT: Relocation {
+# LLVM-EXPANDED-NEXT:   Offset: 0x8
+# LLVM-EXPANDED-NEXT:   Type: R_SPARC_OLO10 (4294965281)
+# LLVM-EXPANDED-NEXT:   Symbol: sym (1)
+# LLVM-EXPANDED-NEXT:   Addend: 0x4
+# LLVM-EXPANDED-NEXT:   SecondAddend: 0xFFFFFFFFFFFFFFF8
+# LLVM-EXPANDED-NEXT: }
+# LLVM-EXPANDED-NEXT: Relocation {
+# LLVM-EXPANDED-NEXT:   Offset: 0xC
+# LLVM-EXPANDED-NEXT:   Type: R_SPARC_OLO10 (33)
+# LLVM-EXPANDED-NEXT:   Symbol: sym (1)
+# LLVM-EXPANDED-NEXT:   Addend: 0x0
+# LLVM-EXPANDED-NEXT:   SecondAddend: 0x0
+# LLVM-EXPANDED-NEXT: }
+
+# JSON:      "Relocation": {
+# JSON-NEXT:   "Offset": 0,
+# JSON-NEXT:   "Type": {
+# JSON-NEXT:     "Name": "R_SPARC_HI22",
+# JSON-NEXT:     "Value": 9
+# JSON-NEXT:   },
+# JSON-NEXT:   "Symbol": {
+# JSON-NEXT:     "Name": "sym",
+# JSON-NEXT:     "Value": 1
+# JSON-NEXT:   },
+# JSON-NEXT:   "Addend": 0
+# JSON-NEXT: }
+# JSON:      "Relocation": {
+# JSON-NEXT:   "Offset": 4,
+# JSON-NEXT:   "Type": {
+# JSON-NEXT:     "Name": "R_SPARC_OLO10",
+# JSON-NEXT:     "Value": 74529
+# JSON-NEXT:   },
+# JSON-NEXT:   "Symbol": {
+# JSON-NEXT:     "Name": "sym",
+# JSON-NEXT:     "Value": 1
+# JSON-NEXT:   },
+# JSON-NEXT:   "Addend": 0,
+# JSON-NEXT:   "SecondAddend": 291
+# JSON-NEXT: }
+# JSON:      "Relocation": {
+# JSON-NEXT:   "Offset": 8,
+# JSON-NEXT:   "Type": {
+# JSON-NEXT:     "Name": "R_SPARC_OLO10",
+# JSON-NEXT:     "Value": 4294965281
+# JSON-NEXT:   },
+# JSON-NEXT:   "Symbol": {
+# JSON-NEXT:     "Name": "sym",
+# JSON-NEXT:     "Value": 1
+# JSON-NEXT:   },
+# JSON-NEXT:   "Addend": 4,
+# JSON-NEXT:   "SecondAddend": 18446744073709551608
+# JSON-NEXT: }
+# JSON:      "Relocation": {
+# JSON-NEXT:   "Offset": 12,
+# JSON-NEXT:   "Type": {
+# JSON-NEXT:     "Name": "R_SPARC_OLO10",
+# JSON-NEXT:     "Value": 33
+# JSON-NEXT:   },
+# JSON-NEXT:   "Symbol": {
+# JSON-NEXT:     "Name": "sym",
+# JSON-NEXT:     "Value": 1
+# JSON-NEXT:   },
+# JSON-NEXT:   "Addend": 0,
+# JSON-NEXT:   "SecondAddend": 0
+# JSON-NEXT: }
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2MSB
+  Type:    ET_REL
+  Machine: EM_SPARCV9
+Sections:
+  - Name: .text
+    Type: SHT_PROGBITS
+    Size: 16
+  - Name: .rela.text
+    Type: SHT_RELA
+    Info: .text
+    Relocations:
+      - Offset: 0
+        Type:   R_SPARC_HI22
+        Symbol: sym
+## R_SPARC_OLO10 with a second addend of 0x123.
+      - Offset: 4
+        Type:   0x00012321
+        Symbol: sym
+## R_SPARC_OLO10 with a second addend of -8.
+      - Offset: 8
+        Type:   0xfffff821
+        Symbol: sym
+        Addend: 4
+      - Offset: 12
+        Type:   R_SPARC_OLO10
+        Symbol: sym
+Symbols:
+  - Name:    sym
+    Binding: STB_GLOBAL
+
+## The type name in a warning about an unsupported relocation is taken from the
+## low 8 bits too.
+
+# RUN: yaml2obj --docnum=2 %s -o %t2
+# RUN: llvm-readelf --stack-sizes %t2 2>&1 | FileCheck %s -DFILE=%t2 --check-prefix=WARN
+# RUN: llvm-readobj --stack-sizes %t2 2>&1 | FileCheck %s -DFILE=%t2 --check-prefix=WARN
+
+# WARN: warning: '[[FILE]]': SHT_RELA section with index 2 contains an unsupported relocation with index 0: R_SPARC_OLO10
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2MSB
+  Type:    ET_REL
+  Machine: EM_SPARCV9
+Sections:
+  - Name: .stack_sizes
+    Type: SHT_PROGBITS
+    Content: "00"
+  - Name: .rela.stack_sizes
+    Type: SHT_RELA
+    Info: .stack_sizes
+    Relocations:
+      - Offset: 0
+        Type:   0x00012321
