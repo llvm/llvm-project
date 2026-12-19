@@ -1466,6 +1466,16 @@ static bool parseOpenMPArgs(CompilerInvocation &res, llvm::opt::ArgList &args,
   if (args.hasArg(clang::options::OPT_fopenmp_force_usm)) {
     res.getLangOpts().OpenMPForceUSM = 1;
   }
+  // -fopenmp-default-allocate={target,host}
+  if (const auto *arg =
+          args.getLastArg(clang::options::OPT_fopenmp_default_allocate_EQ)) {
+    llvm::StringRef val = arg->getValue();
+    if (val == "target")
+      res.getLoweringOpts().setOpenMPDefaultAllocateTarget(true);
+    else if (val != "host")
+      diags.Report(clang::diag::err_drv_invalid_value_with_suggestion)
+          << arg->getOption().getName() << val << "target host";
+  }
   if (args.hasArg(clang::options::OPT_fopenmp_is_target_device)) {
     res.getLangOpts().OpenMPIsTargetDevice = 1;
 

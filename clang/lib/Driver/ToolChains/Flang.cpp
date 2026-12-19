@@ -1500,6 +1500,14 @@ void Flang::ConstructJob(Compilation &C, const JobAction &JA,
 
       if (Args.hasArg(options::OPT_fopenmp_force_usm))
         CmdArgs.push_back("-fopenmp-force-usm");
+      // The value of -fopenmp-default-allocate= is validated by the frontend.
+      // Do not repeat the warning for device compilation jobs.
+      if (const Arg *A =
+              Args.getLastArg(options::OPT_fopenmp_default_allocate_EQ)) {
+        if (!JA.isDeviceOffloading(Action::OFK_OpenMP))
+          D.Diag(diag::warn_openmp_default_allocate_experimental);
+        A->render(Args, CmdArgs);
+      }
       Args.AddLastArg(CmdArgs, options::OPT_fopenmp_simd,
                       options::OPT_fno_openmp_simd);
 
