@@ -463,6 +463,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Updates Unicode Names data to Unicode 18.0 (from Unicode 18.0 Beta).
 
+- Precompiled headers and modules no longer list hidden friends of implicit
+  class template instantiations in their namespace's lookup table. These
+  friends are found through the class instead, which makes argument-dependent
+  lookup of commonly used names, such as `operator==` or `swap`, faster in
+  translation units that import large modules.
+
 - `clang-scan-deps` now reports the directories whose listing a module depends
   on, such as umbrella directories, via `directory-deps` in its
   `experimental-full` output. When the listing of one of these directories or
