@@ -592,7 +592,11 @@ bool Sema::CodeSynthesisContext::isInstantiationRecord() const {
   case TypeAliasTemplateInstantiation:
   case PartialOrderingTTP:
   case SYCLKernelLaunchLookup:
+  case SYCLReifyKernelParamsLookup:
   case SYCLKernelLaunchOverloadResolution:
+  case SYCLReifyKernelParamsOverloadResolution:
+  case SYCLKernelLaunchCallbackOverloadResolution:
+  case SYCLReifyKernelParamsCallbackOverloadResolution:
     return false;
 
   // This function should never be called when Kind's value is Memoization.
@@ -912,6 +916,55 @@ convertCallArgsValueCategoryAndTypeToString(Sema &S,
   }
   OS << ")";
   return Result;
+}
+
+static void
+emitSYCLRuntimeCallLookupDiag(Sema &S, const Sema::CodeSynthesisContext &CSC,
+                              Sema::InstantiationContextDiagFuncRef DiagFunc,
+                              const char *FunctionName) {
+  const auto *SKEPAttr = CSC.Entity->getAttr<SYCLKernelEntryPointAttr>();
+  assert(SKEPAttr && "Missing sycl_kernel_entry_point attribute");
+  assert(!SKEPAttr->isInvalidAttr() &&
+         "sycl_kernel_entry_point attribute is invalid");
+  DiagFunc(SKEPAttr->getLocation(), S.PDiag(diag::note_sycl_runtime_defect));
+  DiagFunc(SKEPAttr->getLocation(),
+           S.PDiag(diag::note_sycl_implicit_runtime_call_lookup_here)
+               << FunctionName
+               << S.SYCL().GetSYCLKernelInfoClassSpecializationType(
+                      SKEPAttr->getKernelName()));
+}
+
+static void emitSYCLRuntimeCallOverloadResolutionDiag(
+    Sema &S, const Sema::CodeSynthesisContext &CSC,
+    Sema::InstantiationContextDiagFuncRef DiagFunc, const char *FunctionName) {
+  const auto *SKEPAttr = CSC.Entity->getAttr<SYCLKernelEntryPointAttr>();
+  assert(SKEPAttr && "Missing sycl_kernel_entry_point attribute");
+  assert(!SKEPAttr->isInvalidAttr() &&
+         "sycl_kernel_entry_point attribute is invalid");
+  DiagFunc(SKEPAttr->getLocation(), S.PDiag(diag::note_sycl_runtime_defect));
+  DiagFunc(
+      SKEPAttr->getLocation(),
+      S.PDiag(diag::note_sycl_implicit_runtime_call_overload_resolution_here)
+          << FunctionName
+          << S.SYCL().GetSYCLKernelInfoClassSpecializationType(
+                 SKEPAttr->getKernelName())
+          << convertCallArgsValueCategoryAndTypeToString(
+                 S, llvm::ArrayRef(CSC.CallArgs, CSC.NumCallArgs)));
+}
+
+static void emitSYCLRuntimeCallbackOverloadResolutionDiag(
+    Sema &S, const Sema::CodeSynthesisContext &CSC,
+    Sema::InstantiationContextDiagFuncRef DiagFunc, const char *FunctionName) {
+  const auto *SKEPAttr = CSC.Entity->getAttr<SYCLKernelEntryPointAttr>();
+  assert(SKEPAttr && "Missing sycl_kernel_entry_point attribute");
+  assert(!SKEPAttr->isInvalidAttr() &&
+         "sycl_kernel_entry_point attribute is invalid");
+  DiagFunc(SKEPAttr->getLocation(), S.PDiag(diag::note_sycl_runtime_defect));
+  DiagFunc(SKEPAttr->getLocation(),
+           S.PDiag(diag::note_sycl_implicit_runtime_callback_call)
+               << FunctionName
+               << convertCallArgsValueCategoryAndTypeToString(
+                      S, llvm::ArrayRef(CSC.CallArgs, CSC.NumCallArgs)));
 }
 
 void Sema::PrintInstantiationStack(InstantiationContextDiagFuncRef DiagFunc) {
@@ -1278,38 +1331,34 @@ void Sema::PrintInstantiationStack(InstantiationContextDiagFuncRef DiagFunc) {
                                << /*isTemplateTemplateParam=*/true
                                << Active->InstantiationRange);
       break;
-    case CodeSynthesisContext::SYCLKernelLaunchLookup: {
-      const auto *SKEPAttr =
-          Active->Entity->getAttr<SYCLKernelEntryPointAttr>();
-      assert(SKEPAttr && "Missing sycl_kernel_entry_point attribute");
-      assert(!SKEPAttr->isInvalidAttr() &&
-             "sycl_kernel_entry_point attribute is invalid");
-      DiagFunc(SKEPAttr->getLocation(), PDiag(diag::note_sycl_runtime_defect));
-      DiagFunc(SKEPAttr->getLocation(),
-               PDiag(diag::note_sycl_kernel_launch_lookup_here)
-                   << SYCL().GetSYCLKernelInfoClassSpecializationType(
-                          SKEPAttr->getKernelName()));
+    case CodeSynthesisContext::SYCLKernelLaunchLookup:
+      emitSYCLRuntimeCallLookupDiag(*this, *Active, DiagFunc,
+                                    "sycl_kernel_launch");
       break;
-    }
-    case CodeSynthesisContext::SYCLKernelLaunchOverloadResolution: {
-      const auto *SKEPAttr =
-          Active->Entity->getAttr<SYCLKernelEntryPointAttr>();
-      assert(SKEPAttr && "Missing sycl_kernel_entry_point attribute");
-      assert(!SKEPAttr->isInvalidAttr() &&
-             "sycl_kernel_entry_point attribute is invalid");
-      DiagFunc(SKEPAttr->getLocation(), PDiag(diag::note_sycl_runtime_defect));
-      DiagFunc(SKEPAttr->getLocation(),
-               PDiag(diag::note_sycl_kernel_launch_overload_resolution_here)
-                   << SYCL().GetSYCLKernelInfoClassSpecializationType(
-                          SKEPAttr->getKernelName())
-                   << convertCallArgsValueCategoryAndTypeToString(
-                          *this, llvm::ArrayRef(Active->CallArgs,
-                                                Active->NumCallArgs)));
+    case CodeSynthesisContext::SYCLReifyKernelParamsLookup:
+      emitSYCLRuntimeCallLookupDiag(*this, *Active, DiagFunc,
+                                    "sycl_reify_kernel_parameters");
       break;
-    }
+    case CodeSynthesisContext::SYCLKernelLaunchOverloadResolution:
+      emitSYCLRuntimeCallOverloadResolutionDiag(*this, *Active, DiagFunc,
+                                                "sycl_kernel_launch");
+      break;
+    case CodeSynthesisContext::SYCLReifyKernelParamsOverloadResolution:
+      emitSYCLRuntimeCallOverloadResolutionDiag(*this, *Active, DiagFunc,
+                                                "sycl_reify_kernel_parameters");
+      break;
+    case CodeSynthesisContext::SYCLKernelLaunchCallbackOverloadResolution:
+      emitSYCLRuntimeCallbackOverloadResolutionDiag(*this, *Active, DiagFunc,
+                                                    "sycl_kernel_launch");
+      break;
+    case CodeSynthesisContext::SYCLReifyKernelParamsCallbackOverloadResolution:
+      emitSYCLRuntimeCallbackOverloadResolutionDiag(
+          *this, *Active, DiagFunc, "sycl_reify_kernel_parameters");
+      break;
     case CodeSynthesisContext::ExpansionStmtInstantiation:
       Diags.Report(Active->PointOfInstantiation,
                    diag::note_expansion_stmt_instantiation_here);
+      break;
     }
   }
 }
