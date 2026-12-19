@@ -313,6 +313,11 @@ relational comparisons and hashes will vary according to the exact signature
 value, which is likely to change between executions of a program. In some
 implementations, it may also vary based on the exact function pointer type.
 
+A constant whose value is an integer, or a pointer that doesn't point to any
+object or function, is not signed when converted to a function pointer type.
+Such a value is never a valid signed pointer, so authenticating it could only
+fail.
+
 #### Null pointers
 
 In principle, an implementation could derive the signed null pointer value

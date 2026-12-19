@@ -683,9 +683,20 @@ std::optional<CGPointerAuthInfo> CodeGenModule::getVTablePointerAuthInfo(
                            /* AuthenticatesNullValues */ false, Discriminator);
 }
 
+/// Return true if E is a constant whose value is an integer, or a pointer
+/// that doesn't point to any object or function.
+static bool isUnsignedConstant(const Expr *E, const ASTContext &Ctx) {
+  Expr::EvalResult Result;
+  if (!E->EvaluateAsRValue(Result, Ctx))
+    return false;
+  const APValue &V = Result.Val;
+  return V.isInt() || (V.isLValue() && !V.getLValueBase());
+}
+
 llvm::Value *CodeGenFunction::authPointerToPointerCast(llvm::Value *ResultPtr,
-                                                       QualType SourceType,
+                                                       const Expr *Src,
                                                        QualType DestType) {
+  QualType SourceType = Src->getType();
   CGPointerAuthInfo CurAuthInfo, NewAuthInfo;
   if (SourceType->isSignableType(getContext()))
     CurAuthInfo = getPointerAuthInfoForType(CGM, SourceType);
@@ -703,6 +714,10 @@ llvm::Value *CodeGenFunction::authPointerToPointerCast(llvm::Value *ResultPtr,
 
   if (!NewAuthInfo && SourceType->isFunctionPointerType())
     NewAuthInfo = CGM.getFunctionPointerAuthInfo(DestType);
+
+  // Unsigned constants require no resigning.
+  if (isUnsignedConstant(Src, getContext()))
+    return ResultPtr;
 
   return emitPointerAuthResign(ResultPtr, DestType, CurAuthInfo, NewAuthInfo,
                                /*IsKnownNonNull=*/false);
