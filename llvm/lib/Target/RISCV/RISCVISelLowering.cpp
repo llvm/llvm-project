@@ -18429,9 +18429,8 @@ void RISCVTargetLowering::ReplaceNodeResults(SDNode *N,
                                    DAG.getVTList(MVT::i32, MVT::i32), Op0);
       SDValue Lo = NewReg.getValue(0);
       SDValue Hi = NewReg.getValue(1);
-      // For big-endian, swap the order when building the i64 pair.
-      if (!Subtarget.isLittleEndian())
-        std::swap(Lo, Hi);
+      // SplitF64 produces significance-ordered halves regardless of
+      // endianness, matching BUILD_PAIR's operand order.
       SDValue RetReg = DAG.getNode(ISD::BUILD_PAIR, DL, MVT::i64, Lo, Hi);
       Results.push_back(RetReg);
     } else if (!VT.isVector() && Op0VT.isFixedLengthVector() &&
@@ -29421,6 +29420,49 @@ void RISCVTargetLowering::AdjustInstrPostInstrSelection(MachineInstr &MI,
       MachineOperand::CreateReg(RISCV::FRM, /*isDef*/ false, /*isImp*/ true));
 }
 
+static bool is2XLenScalarType(const Type *Ty, const DataLayout &DL,
+                              unsigned XLen) {
+  if (!Ty)
+    return false;
+
+  if (!Ty->isIntegerTy() && !Ty->isFloatingPointTy() && !Ty->isPointerTy())
+    return false;
+
+  return DL.getTypeAllocSize(const_cast<Type *>(Ty)) == (2 * XLen) / 8;
+}
+
+template <typename ArgT>
+static void setRetOrigTy(MutableArrayRef<ArgT> Args, const Type *RetTy) {
+  if (!RetTy)
+    return;
+
+  Type *NonConstRetTy = const_cast<Type *>(RetTy);
+  for (ArgT &Arg : Args)
+    if (!Arg.Flags.isSwiftError())
+      Arg.OrigTy = NonConstRetTy;
+}
+
+template <typename ArgT>
+static void mark2XLenScalarRetSplit(MutableArrayRef<ArgT> Args,
+                                    const Type *RetTy, const DataLayout &DL,
+                                    unsigned XLen) {
+  unsigned XLenInBytes = XLen / 8;
+  unsigned TwoXLenInBytes = (2 * XLen) / 8;
+
+  if (!is2XLenScalarType(RetTy, DL, XLen) || Args.size() < 2)
+    return;
+
+  if (Args[0].VT.getStoreSize() != XLenInBytes ||
+      Args[1].VT.getStoreSize() != XLenInBytes ||
+      Args[0].ArgVT.getStoreSize() != TwoXLenInBytes ||
+      Args[1].ArgVT.getStoreSize() != TwoXLenInBytes)
+    return;
+
+  Args[0].Flags.setSplit();
+  Args[1].Flags.setOrigAlign(Align(1));
+  Args[1].Flags.setSplitEnd();
+}
+
 // Convert Val to a ValVT. Should not be called for CCValAssign::Indirect
 // values.
 static SDValue convertLocVTToValVT(SelectionDAG &DAG, SDValue Val,
@@ -29564,11 +29606,6 @@ static SDValue unpackF64OnRV32DSoftABI(SelectionDAG &DAG, SDValue Chain,
     RegInfo.addLiveIn(HiVA.getLocReg(), HiVReg);
     Hi = DAG.getCopyFromReg(Chain, DL, HiVReg, MVT::i32);
   }
-
-  // For big-endian, swap the order of Lo and Hi when building the pair.
-  const RISCVSubtarget &Subtarget = DAG.getSubtarget<RISCVSubtarget>();
-  if (!Subtarget.isLittleEndian())
-    std::swap(Lo, Hi);
 
   return DAG.getNode(RISCVISD::BuildPairF64, DL, MVT::f64, Lo, Hi);
 }
@@ -29719,7 +29756,15 @@ SDValue RISCVTargetLowering::LowerFormalArguments(
   SmallVector<CCValAssign, 16> ArgLocs;
   CCState CCInfo(CallConv, IsVarArg, MF, ArgLocs, *DAG.getContext());
 
-  CCInfo.AnalyzeFormalArguments(Ins, CC_RISCV);
+  // ABI assignment needs the type of the whole IR parameter. After flattening
+  // an aggregate, a split scalar field looks like a standalone scalar.
+  // Record the parameter type in OrigTy so big-endian argument assignment
+  // can apply the aggregate's memory order to its fields.
+  SmallVector<ISD::InputArg, 16> CCIns(Ins.begin(), Ins.end());
+  for (ISD::InputArg &In : CCIns)
+    if (In.isOrigArg())
+      In.OrigTy = Func.getArg(In.getOrigArgIndex())->getType();
+  CCInfo.AnalyzeFormalArguments(CCIns, CC_RISCV);
 
   for (unsigned i = 0, e = ArgLocs.size(), InsIdx = 0; i != e; ++i, ++InsIdx) {
     CCValAssign &VA = ArgLocs[i];
@@ -29981,7 +30026,13 @@ SDValue RISCVTargetLowering::LowerCall(CallLoweringInfo &CLI,
     break;
   }
 
-  ArgCCInfo.AnalyzeCallOperands(Outs, CC_RISCV);
+  // Use the whole call argument's IR type for location assignment. A scalar
+  // field of a flattened aggregate still follows the aggregate's memory order.
+  SmallVector<ISD::OutputArg, 16> CCOuts(Outs.begin(), Outs.end());
+  for (ISD::OutputArg &Out : CCOuts)
+    if (Out.OrigArgIndex < CLI.getArgs().size())
+      Out.OrigTy = CLI.getArgs()[Out.OrigArgIndex].OrigTy;
+  ArgCCInfo.AnalyzeCallOperands(CCOuts, CC_RISCV);
 
   // Check if it's really possible to do a tail call.
   if (IsTailCall)
@@ -30042,7 +30093,9 @@ SDValue RISCVTargetLowering::LowerCall(CallLoweringInfo &CLI,
       SDValue Hi = SplitF64.getValue(1);
 
       // For big-endian, swap the order of Lo and Hi when passing.
-      if (!Subtarget.isLittleEndian())
+      // Anonymous variadic arguments use memory-layout ordering so that
+      // spilling argument registers preserves the va_arg stack layout.
+      if (!Subtarget.isLittleEndian() && Flags.isVarArg())
         std::swap(Lo, Hi);
 
       Register RegLo = VA.getLocReg();
@@ -30438,7 +30491,17 @@ SDValue RISCVTargetLowering::LowerCall(CallLoweringInfo &CLI,
   // Assign locations to each value returned by this call.
   SmallVector<CCValAssign, 16> RVLocs;
   CCState RetCCInfo(CallConv, IsVarArg, MF, RVLocs, *DAG.getContext());
-  RetCCInfo.AnalyzeFormalArguments(Ins, RetCC_RISCV);
+  SmallVector<ISD::InputArg, 4> RetIns(Ins.begin(), Ins.end());
+  // On big-endian targets, a split scalar result arrives high half first in
+  // the DAG, but the callee returns its low half in the lower-numbered GPR.
+  // Identify the scalar and its two pieces when assigning result registers.
+  if (!Subtarget.isLittleEndian()) {
+    auto Parts = MutableArrayRef(RetIns);
+    setRetOrigTy(Parts, CLI.OrigRetTy);
+    mark2XLenScalarRetSplit(Parts, CLI.OrigRetTy, DAG.getDataLayout(),
+                            Subtarget.getXLen());
+  }
+  RetCCInfo.AnalyzeFormalArguments(RetIns, RetCC_RISCV);
 
   // Copy all of the result registers out of their specified physreg.
   for (unsigned i = 0, e = RVLocs.size(); i != e; ++i) {
@@ -30457,11 +30520,8 @@ SDValue RISCVTargetLowering::LowerCall(CallLoweringInfo &CLI,
       Chain = RetValue2.getValue(1);
       Glue = RetValue2.getValue(2);
 
-      // For big-endian, swap the order when building the pair.
       SDValue Lo = RetValue;
       SDValue Hi = RetValue2;
-      if (!Subtarget.isLittleEndian())
-        std::swap(Lo, Hi);
 
       RetValue = DAG.getNode(RISCVISD::BuildPairF64, DL, MVT::f64, Lo, Hi);
     } else if (VA.getLocVT() == MVT::i32 &&
@@ -30489,7 +30549,16 @@ bool RISCVTargetLowering::CanLowerReturn(
     const Type *RetTy) const {
   SmallVector<CCValAssign, 16> RVLocs;
   CCState CCInfo(CallConv, IsVarArg, MF, RVLocs, Context);
-  return CCInfo.CheckReturn(Outs, RetCC_RISCV);
+  SmallVector<ISD::OutputArg, 4> RetOuts(Outs.begin(), Outs.end());
+  // Check register availability with the same original type and split flags
+  // that LowerReturn uses to assign a big-endian scalar result.
+  if (!Subtarget.isLittleEndian()) {
+    auto Parts = MutableArrayRef(RetOuts);
+    setRetOrigTy(Parts, RetTy);
+    mark2XLenScalarRetSplit(Parts, RetTy, MF.getDataLayout(),
+                            Subtarget.getXLen());
+  }
+  return CCInfo.CheckReturn(RetOuts, RetCC_RISCV);
 }
 
 SDValue
@@ -30506,8 +30575,18 @@ RISCVTargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
   // Info about the registers and stack slot.
   CCState CCInfo(CallConv, IsVarArg, DAG.getMachineFunction(), RVLocs,
                  *DAG.getContext());
+  SmallVector<ISD::OutputArg, 4> RetOuts(Outs.begin(), Outs.end());
+  // Mark both halves of a 2*XLEN scalar so return assignment puts the low
+  // half in the lower-numbered GPR. Aggregate results keep their memory order.
+  if (!Subtarget.isLittleEndian()) {
+    const Function &Func = DAG.getMachineFunction().getFunction();
+    auto Parts = MutableArrayRef(RetOuts);
+    setRetOrigTy(Parts, Func.getReturnType());
+    mark2XLenScalarRetSplit(Parts, Func.getReturnType(), DAG.getDataLayout(),
+                            Subtarget.getXLen());
+  }
 
-  CCInfo.AnalyzeCallOperands(Outs, RetCC_RISCV);
+  CCInfo.AnalyzeCallOperands(RetOuts, RetCC_RISCV);
 
   if (CallConv == CallingConv::GHC && !RVLocs.empty())
     reportFatalUsageError("GHC functions return void only");
@@ -30534,10 +30613,6 @@ RISCVTargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
                                      DAG.getVTList(MVT::i32, MVT::i32), Val);
       SDValue Lo = SplitF64.getValue(0);
       SDValue Hi = SplitF64.getValue(1);
-
-      // For big-endian, swap the order of Lo and Hi when returning.
-      if (!Subtarget.isLittleEndian())
-        std::swap(Lo, Hi);
 
       Register RegLo = VA.getLocReg();
       Register RegHi = RVLocs[++i].getLocReg();
