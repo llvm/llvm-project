@@ -285,14 +285,15 @@ void MipsPassConfig::addPreEmitPass() {
   // instructions which can be remapped to a 16 bit instruction.
   addPass(createMicroMipsSizeReduceLegacyPass());
 
-  // This pass inserts a nop instruction between two back-to-back multiplication
-  // instructions when the "mfix4300" flag is passed.
-  if (getMipsTargetMachine().getCLOpts().mfix4300)
-    addPass(createMipsMulMulBugFixLegacyPass());
-
   // The delay slot filler pass can potientially create forbidden slot hazards
   // for MIPSR6 and therefore it should go before MipsBranchExpansion pass.
   addPass(createMipsDelaySlotFillerLegacyPass());
+
+  // This pass inserts a nop instruction between two back-to-back multiplication
+  // instructions when the "mfix4300" flag is passed. It runs after the delay
+  // slot filler, which can move instructions next to a multiplication.
+  if (getMipsTargetMachine().getCLOpts().mfix4300)
+    addPass(createMipsMulMulBugFixLegacyPass());
 
   // This pass expands branches and takes care about the forbidden slot hazards.
   // Expanding branches may potentially create forbidden slot hazards for
