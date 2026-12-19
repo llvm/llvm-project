@@ -8,8 +8,6 @@
 
 // FILE_DEPENDENCIES: test.dat
 
-// UNSUPPORTED: no-localization, no-filesystem
-
 // XFAIL: using-built-library-before-llvm-23
 
 // <fstream>

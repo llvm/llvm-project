@@ -10,9 +10,6 @@
 // UNSUPPORTED: no-localization
 // UNSUPPORTED: GCC-ALWAYS_INLINE-FIXME
 
-// TODO PRINT Investigate see https://reviews.llvm.org/D156585
-// UNSUPPORTED: no-filesystem
-
 // XFAIL: availability-fp_to_chars-missing
 
 // Bionic aliases "en_US.UTF-8" to "C.UTF-8" without localized tables.

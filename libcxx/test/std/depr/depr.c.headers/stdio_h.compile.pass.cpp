@@ -8,6 +8,8 @@
 
 // test <stdio.h>
 
+// UNSUPPORTED: no-c-streams
+
 #include <stdio.h>
 #include <stdarg.h>
 

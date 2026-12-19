@@ -6,6 +6,8 @@
 //
 //===----------------------------------------------------------------------===//
 
+// UNSUPPORTED: no-c-streams
+
 #include <iostream>
 #include <cassert>
 

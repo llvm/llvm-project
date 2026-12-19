@@ -8,7 +8,7 @@
 //===----------------------------------------------------------------------===//
 
 export namespace std {
-#if _LIBCPP_HAS_LOCALIZATION
+#if _LIBCPP_HAS_LOCALIZATION && _LIBCPP_HAS_C_STREAMS
   using std::cerr;
   using std::cin;
   using std::clog;
@@ -20,5 +20,5 @@ export namespace std {
   using std::wclog;
   using std::wcout;
 #  endif
-#endif // _LIBCPP_HAS_LOCALIZATION
+#endif // _LIBCPP_HAS_LOCALIZATION && _LIBCPP_HAS_C_STREAMS
 } // namespace std

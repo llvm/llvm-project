@@ -18,8 +18,10 @@ _LIBCPP_BEGIN_NAMESPACE_STD
 _LIBCPP_BEGIN_EXPLICIT_ABI_ANNOTATIONS
 
 void __log_hardening_failure(const char* message) noexcept {
+#if _LIBCPP_HAS_C_STREAMS
   // Always log the message to `stderr` in case the platform-specific system calls fail.
   std::fputs(message, stderr);
+#endif
 
 #if defined(__BIONIC__)
   // Show error in logcat. The latter two arguments are ignored on Android.

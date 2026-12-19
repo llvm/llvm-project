@@ -300,7 +300,9 @@ public:
   typedef std::streampos streampos;
 #    endif
 
+#    if _LIBCPP_HAS_C_STREAMS
   class _LIBCPP_EXPORTED_FROM_ABI Init;
+#    endif
 
   // 27.5.2.2 fmtflags state:
   [[__nodiscard__]] _LIBCPP_HIDE_FROM_ABI fmtflags flags() const;
@@ -335,7 +337,9 @@ public:
   ios_base(const ios_base&)            = delete;
   ios_base& operator=(const ios_base&) = delete;
 
+#    if _LIBCPP_HAS_C_STREAMS
   static bool sync_with_stdio(bool __sync = true);
+#    endif
 
   [[__nodiscard__]] _LIBCPP_HIDE_FROM_ABI iostate rdstate() const;
   void clear(iostate __state = goodbit);
@@ -450,11 +454,13 @@ public:
 #    endif
 }
 
+#    if _LIBCPP_HAS_C_STREAMS
 class _LIBCPP_EXPORTED_FROM_ABI ios_base::Init {
 public:
   Init();
   ~Init();
 };
+#    endif
 
 // fmtflags
 

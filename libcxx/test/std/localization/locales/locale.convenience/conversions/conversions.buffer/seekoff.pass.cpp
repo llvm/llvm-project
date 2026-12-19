@@ -23,6 +23,7 @@
 
 // TODO: Avoid using <fstream> in this test.
 // XFAIL: no-filesystem
+// UNSUPPORTED: no-c-streams
 
 #include <locale>
 #include <codecvt>
