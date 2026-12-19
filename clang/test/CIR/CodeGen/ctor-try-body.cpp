@@ -93,7 +93,9 @@ Throws::Throws() try : Throws(1) {
 // CIR:         %[[EXCEPT:.*]] = cir.alloc.exception 4 -> !cir.ptr<!s32i>
 // CIR:         %[[FIVE:.*]] = cir.const #cir.int<5> : !s32i
 // CIR:         cir.store align(16) %[[FIVE]], %[[EXCEPT]] : !s32i, !cir.ptr<!s32i>
-// CIR:         cir.throw %[[EXCEPT]] : !cir.ptr<!s32i>, @_ZTIi
+// CIR:         %[[TYPE_INFO:.*]] = cir.const #cir.global_view<@_ZTIi> : !cir.ptr<!u8i>
+// CIR:         %[[DTOR:.*]] = cir.const #cir.ptr<null> : !cir.ptr<!void>
+// CIR:         cir.throw %[[EXCEPT]], %[[TYPE_INFO]], %[[DTOR]] : !cir.ptr<!s32i>, !cir.ptr<!u8i>, !cir.ptr<!void>
 // CIR:         cir.unreachable
 // CIR:       ^bb1:
 // CIR:         cir.yield

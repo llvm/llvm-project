@@ -1,0 +1,31 @@
+// RUN: cir-opt %s --cir-to-llvm | FileCheck %s
+
+!s32i = !cir.int<s, 32>
+!u8i = !cir.int<u, 8>
+!void = !cir.void
+
+module attributes {
+  cir.triple = "spirv64-intel",
+  dlti.dl_spec = #dlti.dl_spec<
+    "dlti.default_memory_space" = 7 : ui64,
+    "dlti.global_memory_space" = 3 : ui64,
+    "dlti.program_memory_space" = 9 : ui64>
+} {
+  cir.func @test_nonzero_address_spaces(
+      %exception: !cir.ptr<!s32i, target_address_space(7)>,
+      %type_info: !cir.ptr<!u8i, target_address_space(3)>,
+      %dtor: !cir.ptr<!void, target_address_space(9)>) {
+    cir.throw %exception, %type_info, %dtor :
+      !cir.ptr<!s32i, target_address_space(7)>,
+      !cir.ptr<!u8i, target_address_space(3)>,
+      !cir.ptr<!void, target_address_space(9)>
+    cir.unreachable
+  }
+}
+
+// CHECK: llvm.func @__cxa_throw(!llvm.ptr<7>, !llvm.ptr<3>, !llvm.ptr<9>)
+// CHECK-LABEL: llvm.func @test_nonzero_address_spaces(
+// CHECK-SAME: %[[EXCEPTION:.*]]: !llvm.ptr<7>,
+// CHECK-SAME: %[[TYPE_INFO:.*]]: !llvm.ptr<3>,
+// CHECK-SAME: %[[DTOR:.*]]: !llvm.ptr<9>)
+// CHECK: llvm.call @__cxa_throw(%[[EXCEPTION]], %[[TYPE_INFO]], %[[DTOR]]) : (!llvm.ptr<7>, !llvm.ptr<3>, !llvm.ptr<9>) -> ()
