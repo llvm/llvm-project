@@ -25,6 +25,9 @@
 
 #include "gtest/gtest.h"
 
+#include <mutex>
+#include <thread>
+
 using namespace lldb;
 using namespace lldb_private;
 
@@ -302,4 +305,85 @@ Symbols:
     module_list.PreloadSymbols(parallelize);
     EXPECT_EQ(count_loaded(), num_modules);
   }
+}
+
+// Verify that ModuleList releases m_modules_mutex before invoking Notifier
+// callbacks, so callbacks cannot deadlock with another thread trying to lock
+// the same ModuleList.
+TEST(ModuleListTest, NotifierCalledWithoutHoldingMutex) {
+  SubsystemRAII<FileSystem> subsystems;
+
+  class LockCheckingNotifier : public ModuleList::Notifier {
+  public:
+    const ModuleList *owner = nullptr;
+    size_t added_count = 0;
+    size_t removed_count = 0;
+    size_t batch_removed_count = 0;
+
+    void CheckUnlocked() {
+      ASSERT_NE(owner, nullptr);
+      bool locked_from_other_thread = false;
+      std::thread worker([&]() {
+        std::unique_lock<std::recursive_mutex> lock(owner->GetMutex(),
+                                                    std::try_to_lock);
+        locked_from_other_thread = lock.owns_lock();
+      });
+      worker.join();
+      EXPECT_TRUE(locked_from_other_thread)
+          << "ModuleList mutex was still held during Notifier callback";
+    }
+
+    void NotifyModuleAdded(const ModuleList &module_list,
+                           const ModuleSP &module_sp) override {
+      ++added_count;
+      CheckUnlocked();
+    }
+
+    void NotifyModuleRemoved(const ModuleList &module_list,
+                             const ModuleSP &module_sp) override {
+      ++removed_count;
+      CheckUnlocked();
+    }
+
+    void NotifyModuleUpdated(const ModuleList &module_list,
+                             const ModuleSP &old_module_sp,
+                             const ModuleSP &new_module_sp) override {
+      CheckUnlocked();
+    }
+
+    void NotifyWillClearList(const ModuleList &module_list) override {}
+
+    void NotifyModulesRemoved(ModuleList &module_list) override {
+      ++batch_removed_count;
+      CheckUnlocked();
+    }
+  };
+
+  LockCheckingNotifier notifier;
+  ModuleList list(&notifier);
+  notifier.owner = &list;
+
+  ModuleSpec spec_a;
+  spec_a.GetFileSpec() = FileSpec("/test/a.so");
+  spec_a.GetArchitecture() = ArchSpec("x86_64-pc-linux");
+  auto mod_a = std::make_shared<Module>(spec_a);
+
+  ModuleSpec spec_b;
+  spec_b.GetFileSpec() = FileSpec("/test/b.so");
+  spec_b.GetArchitecture() = ArchSpec("x86_64-pc-linux");
+  auto mod_b = std::make_shared<Module>(spec_b);
+
+  EXPECT_TRUE(list.AppendIfNeeded(mod_a));
+  EXPECT_EQ(notifier.added_count, 1U);
+
+  EXPECT_TRUE(list.AppendIfNeeded(mod_b));
+  EXPECT_EQ(notifier.added_count, 2U);
+
+  EXPECT_TRUE(list.Remove(mod_a));
+  EXPECT_EQ(notifier.removed_count, 1U);
+
+  ModuleList to_remove;
+  to_remove.Append(mod_b);
+  EXPECT_EQ(list.Remove(to_remove), 1U);
+  EXPECT_EQ(notifier.batch_removed_count, 1U);
 }
