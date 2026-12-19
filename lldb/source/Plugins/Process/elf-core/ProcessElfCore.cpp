@@ -325,6 +325,9 @@ void ProcessElfCore::UpdateBuildIdForNTFileEntries() {
 }
 
 void ProcessElfCore::FinalizeMemoryRegionInfos() {
+  if (m_nt_file_entries.empty() && m_core_tag_ranges.IsEmpty())
+    return;
+
   std::set<MemoryRegionInfo, std::less<>> finalized_regions;
   // Add NT_FILE paths as names to PT_LOAD regions with matching start
   // addresses, preserving the PT_LOAD ranges and permissions.
