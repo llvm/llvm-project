@@ -511,7 +511,7 @@ private:
   Register buildVectorSplat(Register ScalarReg, unsigned NumElts,
                             MachineInstr &I) const;
 
-  bool wrapIntoSpecConstantOp(MachineInstr &I,
+  bool wrapIntoSpecConstantOp(MachineInstr &I, SPIRVTypeInst ResType,
                               SmallVector<Register> &CompositeArgs) const;
 
   SPIRVTypeInst getUcharPtrType(MachineInstr &I,
@@ -524,6 +524,8 @@ private:
   Register bitcastConstPtrToI8(MachineInstr &I, Register Src) const;
   MachineInstrBuilder buildConstGenericPtr(MachineInstr &I, Register SrcPtr,
                                            SPIRVTypeInst SrcPtrTy) const;
+  Register buildConstCast(MachineInstr &I, Register Src,
+                          SPIRVTypeInst DstType) const;
   Register buildPointerToResource(SPIRVTypeInst ResType,
                                   SPIRV::StorageClass::StorageClass SC,
                                   uint32_t Set, uint32_t Binding,
@@ -3051,6 +3053,38 @@ SPIRVInstructionSelector::buildConstGenericPtr(MachineInstr &I, Register SrcPtr,
   return MIB;
 }
 
+// Cast constant Src to DstType with OpSpecConstantOp, reusing the cast cached
+// for Src.
+Register SPIRVInstructionSelector::buildConstCast(MachineInstr &I, Register Src,
+                                                  SPIRVTypeInst DstType) const {
+  MachineInstr *SrcDef = MRI->getVRegDef(Src);
+  Register Res = GR.find(SrcDef, I.getMF());
+  // A function pointer cast may be typed for another use.
+  if (Res.isValid() && GR.getSPIRVTypeForVReg(Res) == DstType)
+    return Res;
+  SPIRVTypeInst SrcType = GR.getSPIRVTypeForVReg(Src);
+  if (SrcType.isPointer() &&
+      GR.getPointerStorageClass(SrcType) ==
+          SPIRV::StorageClass::CodeSectionINTEL &&
+      DstType.isPointer() &&
+      GR.getPointerStorageClass(DstType) == SPIRV::StorageClass::Generic) {
+    MachineInstrBuilder GenericPtr = buildConstGenericPtr(I, Src, SrcType);
+    GenericPtr.constrainAllUses(TII, TRI, RBI);
+    Src = GenericPtr->getOperand(0).getReg();
+    if (GR.getSPIRVTypeForVReg(Src) == DstType) {
+      GR.add(SrcDef, GenericPtr);
+      return Src;
+    }
+  }
+  Res = createTempVReg(DstType);
+  MachineInstrBuilder MIB =
+      buildSpecConstantOp(I, Res, Src, GR.getSPIRVTypeID(DstType),
+                          static_cast<uint32_t>(SPIRV::Opcode::Bitcast));
+  GR.add(SrcDef, MIB);
+  MIB.constrainAllUses(TII, TRI, RBI);
+  return Res;
+}
+
 // In SPIR-V address space casting can only happen to and from the Generic
 // storage class. We can also only cast Workgroup, CrossWorkgroup, or Function
 // pointers to and from Generic pointers. As such, we can convert e.g. from
@@ -5343,7 +5377,8 @@ bool SPIRVInstructionSelector::selectGEP(Register ResVReg,
 
 // Maybe wrap a value into OpSpecConstantOp
 bool SPIRVInstructionSelector::wrapIntoSpecConstantOp(
-    MachineInstr &I, SmallVector<Register> &CompositeArgs) const {
+    MachineInstr &I, SPIRVTypeInst ResType,
+    SmallVector<Register> &CompositeArgs) const {
   unsigned Lim = I.getNumExplicitOperands();
   for (unsigned i = I.getNumExplicitDefs() + 1; i < Lim; ++i) {
     Register OpReg = I.getOperand(i).getReg();
@@ -5358,30 +5393,28 @@ bool SPIRVInstructionSelector::wrapIntoSpecConstantOp(
       CompositeArgs.push_back(OpReg);
       continue;
     }
-    MachineFunction *MF = I.getMF();
-    Register WrapReg = GR.find(OpDefine, MF);
-    if (WrapReg.isValid()) {
-      CompositeArgs.push_back(WrapReg);
-      continue;
-    }
     SPIRVTypeInst WrapType = OpType;
+    // A function pointer takes the type of the member it initializes.
     if (OpType->getOpcode() == SPIRV::OpTypePointer &&
         GR.getPointerStorageClass(OpType) ==
             SPIRV::StorageClass::CodeSectionINTEL) {
-      WrapType = GR.changePointerStorageClass(OpType,
-                                              SPIRV::StorageClass::Function, I);
+      const MachineInstr *MemberTypes = ResType;
+      unsigned MemberIdx = ResType->getOpcode() == SPIRV::OpTypeStruct
+                               ? i - I.getNumExplicitDefs()
+                               : 1;
+      // Members past the word count limit are in OpTypeStructContinuedINTEL.
+      while (MemberIdx >= MemberTypes->getNumOperands()) {
+        MemberIdx -= MemberTypes->getNumOperands();
+        MemberTypes = MemberTypes->getNextNode();
+      }
+      WrapType =
+          GR.getSPIRVTypeForVReg(MemberTypes->getOperand(MemberIdx).getReg());
+      if (WrapType == OpType) {
+        CompositeArgs.push_back(OpReg);
+        continue;
+      }
     }
-    WrapReg = createTempVReg(WrapType);
-    CompositeArgs.push_back(WrapReg);
-    // Decorate the wrapper register and generate a new instruction
-    auto MIB = BuildMI(*I.getParent(), I, I.getDebugLoc(),
-                       TII.get(SPIRV::OpSpecConstantOp))
-                   .addDef(WrapReg)
-                   .addUse(GR.getSPIRVTypeID(WrapType))
-                   .addImm(static_cast<uint32_t>(SPIRV::Opcode::Bitcast))
-                   .addUse(OpReg);
-    GR.add(OpDefine, MIB);
-    MIB.constrainAllUses(TII, TRI, RBI);
+    CompositeArgs.push_back(buildConstCast(I, OpReg, WrapType));
   }
   return true;
 }
@@ -5529,7 +5562,7 @@ bool SPIRVInstructionSelector::selectIntrinsic(Register ResVReg,
 
     // skip type MD node we already used when generated assign.type for this
     if (!IsNull) {
-      if (!wrapIntoSpecConstantOp(I, CompositeArgs))
+      if (!wrapIntoSpecConstantOp(I, ResType, CompositeArgs))
         return false;
       // All nulls of an address space share one constant, typed for one use.
       // A null element takes the element type of the array or vector instead.
@@ -7652,6 +7685,19 @@ bool SPIRVInstructionSelector::selectGlobalValue(
       addressSpaceToStorageClass(AddrSpace, STI);
   SPIRVTypeInst ResType =
       GR.getOrCreateSPIRVPointerType(GVType, I, StorageClass);
+  // A function pointer initializer takes the type of the variable it
+  // initializes.
+  SPIRVTypeInst InitType =
+      Init ? GR.getSPIRVTypeForVReg(Init->getOperand(0).getReg()) : nullptr;
+  if (InitType && InitType->getOpcode() == SPIRV::OpTypePointer &&
+      GR.getPointerStorageClass(InitType) ==
+          SPIRV::StorageClass::CodeSectionINTEL) {
+    SPIRVTypeInst DataType = GR.getOrCreateSPIRVType(
+        GVType, MIRBuilder, SPIRV::AccessQualifier::ReadWrite, false);
+    if (DataType != InitType)
+      Init = MRI->getVRegDef(
+          buildConstCast(I, Init->getOperand(0).getReg(), DataType));
+  }
   Register Reg = GR.buildGlobalVariable(
       ResVReg, ResType, GlobalIdent, GV, StorageClass, Init,
       GlobalVar->isConstant(), LnkType, MIRBuilder, true);
