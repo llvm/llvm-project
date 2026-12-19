@@ -758,10 +758,85 @@ class InstExecutor : public InstVisitor<InstExecutor, void>,
 
   /// Helper function to determine whether an inline asm is a no-op, which is
   /// used to implement black_box style optimization blockers.
-  bool isNoopInlineAsm(Value *V, Type *RetTy) {
-    if (auto *Asm = dyn_cast<InlineAsm>(V))
-      return Asm->getAsmString().empty() && RetTy->isVoidTy();
-    return false;
+  ///
+  /// An empty asm template cannot have any effect other than producing its
+  /// outputs. Such an asm is a no-op if every register output is tied to an
+  /// input operand, so that its value is simply the tied input, and every
+  /// indirect output points to memory that is never written. On success,
+  /// \p RetValArgIndices contains the call argument indices that provide the
+  /// call's return values, in output order.
+  ///
+  /// Note that LLVM uses a struct return type for multiple register outputs.
+  /// For example, Clang lowers `asm("" : "+r"(x), "+r"(y))` to a call
+  /// returning `{ i32, i32 }` with constraints "=r,=r,0,1".
+  bool isNoopInlineAsm(CallBase &CB,
+                       SmallVectorImpl<unsigned> &RetValArgIndices) {
+    auto *Asm = dyn_cast<InlineAsm>(CB.getCalledOperand());
+    if (!Asm || !Asm->getAsmString().empty())
+      return false;
+
+    InlineAsm::ConstraintInfoVector Constraints = Asm->ParseConstraints();
+
+    // Struct elements are ordered by the non-indirect output constraints.
+    unsigned NumResults = 0;
+    if (auto *STy = dyn_cast<StructType>(CB.getType()))
+      NumResults = STy->getNumElements();
+    else if (!CB.getType()->isVoidTy())
+      NumResults = 1;
+    RetValArgIndices.resize(NumResults);
+
+    // Inputs and indirect outputs correspond to call arguments, in order.
+    SmallVector<unsigned> ArgNoForConstraint(Constraints.size());
+    unsigned NextArgNo = 0;
+    for (auto [Idx, CI] : enumerate(Constraints)) {
+      ArgNoForConstraint[Idx] = NextArgNo;
+      NextArgNo += CI.hasArg();
+    }
+
+    unsigned ResultIdx = 0;
+    for (const InlineAsm::ConstraintInfo &CI : Constraints) {
+      if (CI.Type != InlineAsm::isOutput || CI.isIndirect)
+        continue;
+
+      // The value of a register output is only known if it is tied to an
+      // input operand.
+      if (!CI.hasMatchingInput())
+        return false;
+
+      unsigned ArgNo = ArgNoForConstraint[CI.MatchingInput];
+      Type *ResultTy = CB.getType();
+      if (auto *STy = dyn_cast<StructType>(ResultTy))
+        ResultTy = STy->getElementType(ResultIdx);
+      if (CB.getArgOperand(ArgNo)->getType() != ResultTy)
+        return false;
+
+      RetValArgIndices[ResultIdx++] = ArgNo;
+    }
+
+    return true;
+  }
+
+  /// Compute the result of a no-op inline asm from the values of its tied
+  /// input operands.
+  AnyValue getNoopInlineAsmResult(CallBase &CB,
+                                  ArrayRef<unsigned> RetValArgIndices) {
+    // TODO: Use the argument values after parameter attribute handling
+    // instead of re-evaluating the original operands with getValue().
+    if (CB.getType()->isVoidTy())
+      return AnyValue();
+
+    if (auto *STy = dyn_cast<StructType>(CB.getType())) {
+      std::vector<AnyValue> RetVals;
+      RetVals.reserve(RetValArgIndices.size());
+      for (unsigned ArgNo : RetValArgIndices)
+        RetVals.push_back(getValue(CB.getArgOperand(ArgNo)));
+      assert(RetVals.size() == STy->getNumElements() &&
+             "Mismatched number of return values.");
+      return AnyValue(std::move(RetVals));
+    }
+
+    assert(RetValArgIndices.size() == 1 && "Expected a single return value.");
+    return getValue(CB.getArgOperand(RetValArgIndices.front()));
   }
 
   DenormalMode getCurrentDenormalMode(Type *Ty) {
@@ -1166,13 +1241,23 @@ public:
   }
 
   void visitCallBrInst(CallBrInst &CI) {
-    if (isNoopInlineAsm(CI.getCalledOperand(), CI.getType())) {
-      jumpTo(CI, CI.getDefaultDest());
+    SmallVector<unsigned> RetValArgIndices;
+    if (!isNoopInlineAsm(CI, RetValArgIndices)) {
+      Handler.onUnrecognizedInstruction(CI);
+      setFailed();
       return;
     }
 
-    Handler.onUnrecognizedInstruction(CI);
-    setFailed();
+    if (!CI.getType()->isVoidTy()) {
+      setResult(CI, getNoopInlineAsmResult(CI, RetValArgIndices));
+      // jumpTo() processes the PHI nodes in the destination block, which may
+      // read the callbr result. setResult() does not store the result if an
+      // error occurred, so return early to avoid using a missing value.
+      if (hasProgramExited())
+        return;
+    }
+
+    jumpTo(CI, CI.getDefaultDest());
   }
 
   void visitIndirectBrInst(IndirectBrInst &IBI) {
@@ -1218,7 +1303,9 @@ public:
       // should be applied if available).
       AttributeSet AttrsAtCallSite = CB.getRetAttributes();
       AttributeSet AttrsAtCallee =
-          CurrentFrame->ResolvedCallee->getAttributes().getRetAttrs();
+          CurrentFrame->ResolvedCallee
+              ? CurrentFrame->ResolvedCallee->getAttributes().getRetAttrs()
+              : AttributeSet();
       if (auto *FPMO = dyn_cast<FPMathOperator>(&CB)) {
         if (FastMathFlags FMF = FPMO->getFastMathFlags(); FMF.any())
           RetVal = handleFMFFlags(std::move(RetVal), FMF, /*IsInput=*/false);
@@ -2682,9 +2769,11 @@ public:
 
     if (!Callee) {
       Value *CalledOperand = CB.getCalledOperand();
-      if (isNoopInlineAsm(CalledOperand, CB.getType())) {
+      SmallVector<unsigned> RetValArgIndices;
+      if (isNoopInlineAsm(CB, RetValArgIndices)) {
         CurrentFrame->ResolvedCallee = nullptr;
-        CurrentFrame->CalleeRetVal = AnyValue();
+        CurrentFrame->CalleeRetVal =
+            getNoopInlineAsmResult(CB, RetValArgIndices);
         returnFromCallee();
         return;
       }
