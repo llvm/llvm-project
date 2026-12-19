@@ -38,6 +38,26 @@ func.func @transfer_write_2d(%A : tensor<?x?xf32>, %vec : vector<2x3xf32>,
 
 // -----
 
+// CHECK-LABEL: func @transfer_write_2d_masked(
+//  CHECK-SAME:   %[[A:.*]]: tensor<?x?xf32>, %{{.*}}: vector<2x3xf32>, %{{.*}}: index, %{{.*}}: index, %[[MASK:.*]]: vector<2x3xi1>
+//       CHECK:   %[[MASK_MEM:.*]] = memref.alloca() : memref<vector<2x3xi1>>
+//       CHECK:   memref.store %[[MASK]], %[[MASK_MEM]][] : memref<vector<2x3xi1>>
+//       CHECK:   %[[MASK_CASTED:.*]] = vector.type_cast %[[MASK_MEM]] : memref<vector<2x3xi1>> to memref<2xvector<3xi1>>
+//       CHECK:   %[[RESULT:.*]] = scf.for {{.*}} iter_args(%[[STATE:.*]] = %[[A]]) -> (tensor<?x?xf32>) {
+//       CHECK:     %[[MASK_ROW:.*]] = memref.load %[[MASK_CASTED]][%{{.*}}] : memref<2xvector<3xi1>>
+//       CHECK:     %[[WRITE:.*]] = vector.mask %[[MASK_ROW]] { vector.transfer_write %{{.*}}, %[[STATE]][{{.*}}] {{.*}} : vector<3xf32>, tensor<?x?xf32> } : vector<3xi1> -> tensor<?x?xf32>
+//       CHECK:     scf.yield %[[WRITE]] : tensor<?x?xf32>
+//       CHECK:   return %[[RESULT]] : tensor<?x?xf32>
+func.func @transfer_write_2d_masked(%A : tensor<?x?xf32>, %vec : vector<2x3xf32>,
+                                    %base1 : index, %base2 : index,
+                                    %mask : vector<2x3xi1>) -> (tensor<?x?xf32>) {
+  %t = vector.mask %mask { vector.transfer_write %vec, %A[%base1, %base2] {in_bounds = [true, true]} :
+    vector<2x3xf32>, tensor<?x?xf32> } : vector<2x3xi1> -> tensor<?x?xf32>
+  return %t : tensor<?x?xf32>
+}
+
+// -----
+
 // CHECK-LABEL: func @scalable_transpose_store
 //  CHECK-SAME: %[[TENSOR:[a-z0-9]+]]: tensor<?x?xf32>
 //       CHECK: %[[RESULT:.*]] = scf.for {{.*}} iter_args(%[[ITER_ARG:.*]] = %[[TENSOR]]) -> (tensor<?x?xf32>)
