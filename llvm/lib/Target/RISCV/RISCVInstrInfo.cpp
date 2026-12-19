@@ -3966,7 +3966,7 @@ static bool cannotInsertTailCall(const MachineBasicBlock &MBB) {
   return false;
 }
 
-static Register findRegisterToSaveX5To(outliner::Candidate &C,
+static Register findRegisterToSaveX5To(const outliner::Candidate &C,
                                        const TargetRegisterInfo &TRI) {
   // Candidate registers for saving X5: t1-t6
   static const MCPhysReg TempRegs[] = {
@@ -3994,7 +3994,7 @@ static Register findRegisterToSaveX5To(outliner::Candidate &C,
   return Register();
 }
 
-bool RISCVInstrInfo::analyzeCandidate(outliner::Candidate &C) const {
+bool RISCVInstrInfo::analyzeCandidate(const outliner::Candidate &C) const {
   // If the expansion register for tail calls is live across the candidate
   // outlined call site, we cannot outline that candidate as the expansion
   // would clobber the register.
@@ -4045,7 +4045,7 @@ RISCVInstrInfo::getOutliningCandidateInfo(
     unsigned MinRepeats) const {
 
   // Analyze each candidate and erase the ones that are not viable.
-  llvm::erase_if(RepeatedSequenceLocs, [this](auto Candidate) {
+  llvm::erase_if(RepeatedSequenceLocs, [this](const auto Candidate) {
     return analyzeCandidate(Candidate);
   });
 
