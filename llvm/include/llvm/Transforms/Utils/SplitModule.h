@@ -29,6 +29,8 @@ class Module;
 /// RoundRobin: Use round-robin distribution of functions to modules instead
 /// of the default name-hash-based one.
 ///
+/// The original module is untouched.
+///
 /// FIXME: This function does not deal with the somewhat subtle symbol
 /// visibility issues around module splitting, including (but not limited to):
 ///
@@ -38,6 +40,19 @@ class Module;
 ///   each partition.
 LLVM_ABI void
 SplitModule(Module &M, unsigned N,
+            function_ref<void(std::unique_ptr<Module> MPart)> ModuleCallback,
+            bool PreserveLocals = false, bool RoundRobin = false);
+
+/// Splits the module M into N linkable partitions. The function ModuleCallback
+/// is called N times passing each individual partition as the MPart argument.
+/// PreserveLocals: Split without externalizing locals.
+/// RoundRobin: Use round-robin distribution of functions to modules instead
+/// of the default name-hash-based one.
+///
+/// The original module is consumed but no memory is shared between split
+/// modules.
+LLVM_ABI void
+SplitModule(std::unique_ptr<Module> M, unsigned N,
             function_ref<void(std::unique_ptr<Module> MPart)> ModuleCallback,
             bool PreserveLocals = false, bool RoundRobin = false);
 
