@@ -2879,7 +2879,10 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
   IFI.CalleeBodyMoved = MoveBody;
 
   { // Scope to destroy VMap after cloning.
-    ValueToValueMapTy VMap;
+    std::optional<ValueToValueMapTy> VMap;
+    if (!MoveBody)
+      VMap.emplace();
+
     SmallVector<Value *, 8> MovedArgValues;
     struct ByValInit {
       Value *Dst;
@@ -2928,7 +2931,7 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
       if (MoveBody)
         MovedArgValues.push_back(ActualArg);
       else
-        VMap[&*I] = ActualArg;
+        (*VMap)[&*I] = ActualArg;
     }
 
     // TODO: Remove this when users have been updated to the assume bundles.
@@ -2960,7 +2963,7 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
       // have no dead or constant instructions leftover after inlining occurs
       // (which can happen, e.g., because an argument was constant), but we'll
       // be happy with whatever the cloner can do.
-      CloneAndPruneFunctionInto(Caller, CalledFunc, VMap,
+      CloneAndPruneFunctionInto(Caller, CalledFunc, *VMap,
                                 /*ModuleLevelChanges=*/false, Returns, ".i",
                                 InlinedFunctionInfo);
     }
@@ -2979,13 +2982,12 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
     if (IFI.UpdateProfile) {
       if (UpdateCallerBFI && !MoveBody) {
         // Update the BFI of blocks cloned into the caller.
-        updateCallerBFI(OrigBB, VMap, IFI.CallerBFI, IFI.CalleeBFI,
+        updateCallerBFI(OrigBB, *VMap, IFI.CallerBFI, IFI.CalleeBFI,
                         CalledFunc->front());
       }
 
       if (auto Profile = CalledFunc->getEntryCount()) {
-        assert(!MoveBody && "updating the call profile requires a value map");
-        updateCallProfile(CalledFunc, VMap, *Profile, CB, IFI.PSI,
+        updateCallProfile(CalledFunc, *VMap, *Profile, CB, IFI.PSI,
                           IFI.CallerBFI);
       }
     }
@@ -3066,13 +3068,13 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
 
     if (!MoveBody) {
       // Add noalias metadata if necessary.
-      AddAliasScopeMetadata(CB, VMap, DL, CalleeAAR, InlinedFunctionInfo);
+      AddAliasScopeMetadata(CB, *VMap, DL, CalleeAAR, InlinedFunctionInfo);
 
       auto GetClonedCall = [&](const CallBase &OrigCall) -> CallBase * {
         // Check that the cloned call exists and is a call, otherwise we cannot
         // add the attributes on the cloned call. Simplification during
         // inlining could have transformed the cloned instruction.
-        CallBase *NewCall = dyn_cast_or_null<CallBase>(VMap.lookup(&OrigCall));
+        CallBase *NewCall = dyn_cast_or_null<CallBase>(VMap->lookup(&OrigCall));
         if (!NewCall)
           return nullptr;
 
@@ -3100,7 +3102,7 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
 
     // Propagate an allocation wrapper's !alloc_token if necessary.
     if (!MoveBody)
-      propagateAllocTokenMetadata(CalledFunc, CB, VMap, InlinedFunctionInfo);
+      propagateAllocTokenMetadata(CalledFunc, CB, *VMap, InlinedFunctionInfo);
 
     // Propagate implicit ref metadata.
     if (CalledFunc->hasMetadata(LLVMContext::MD_implicit_ref)) {
