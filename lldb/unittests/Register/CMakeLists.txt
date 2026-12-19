@@ -7,6 +7,7 @@ add_lldb_unittest(RegisterTests
   LegacyRegisterTableTest.cpp
   ParsedRegisterTest.cpp
   RISCV64Test.cpp
+  Schemas/RegisterSchema_arcTest.cpp
   Schemas/RegisterSchema_arm32Test.cpp
   Schemas/RegisterSchema_arm64Test.cpp
   Schemas/RegisterSchema_hexagonTest.cpp

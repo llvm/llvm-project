@@ -1,4 +1,5 @@
 add_lldb_library(lldbRegister NO_PLUGIN_DEPENDENCIES
+  ARC/Schema.cpp
   ARM32/Darwin.cpp
   ARM32/FreeBSD.cpp
   ARM32/Linux.cpp

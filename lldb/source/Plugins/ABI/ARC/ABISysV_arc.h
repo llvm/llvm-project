@@ -16,7 +16,7 @@
 #include "lldb/Target/ABI.h"
 #include "lldb/lldb-private.h"
 
-class ABISysV_arc : public lldb_private::RegInfoBasedABI {
+class ABISysV_arc : public lldb_private::ABI {
 public:
   ~ABISysV_arc() override = default;
 
@@ -53,7 +53,8 @@ public:
 
   lldb::UnwindPlanSP CreateDefaultUnwindPlan() override;
 
-  bool RegisterIsVolatile(const lldb_private::RegisterDescriptor *reg_info) override;
+  bool
+  RegisterIsVolatile(const lldb_private::RegisterDescriptor *reg_info) override;
 
   bool CallFrameAddressIsValid(lldb::addr_t cfa) override {
     // Stack call frame address must be 4 byte aligned.
@@ -65,8 +66,8 @@ public:
     return (pc & 1ull) == 0;
   }
 
-  const lldb_private::RegisterInfo *
-  GetRegisterInfoArray(uint32_t &count) override;
+  void
+  AugmentRegisterInfo(std::vector<lldb_private::ParsedRegister> &regs) override;
 
   //------------------------------------------------------------------
   // Static Functions
@@ -94,7 +95,7 @@ private:
 
   bool IsRegisterFileReduced(lldb_private::ThreadRegisterContext &reg_ctx) const;
 
-  using lldb_private::RegInfoBasedABI::RegInfoBasedABI; // Call CreateInstance instead.
+  using lldb_private::ABI::ABI; // Call CreateInstance instead.
 
   using RegisterFileFlag = std::optional<bool>;
   mutable RegisterFileFlag m_is_reg_file_reduced;
