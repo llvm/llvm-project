@@ -584,6 +584,12 @@ static void visitIVCast(CastInst *Cast, WideIVInfo &WI,
   bool IsSigned = Cast->getOpcode() == Instruction::SExt;
   if (!IsSigned && Cast->getOpcode() != Instruction::ZExt)
     return;
+  // A zext with the nneg flag can be treated as signed if the target does not
+  // wrap.
+  if (!IsSigned && Cast->hasNonNeg()) {
+    auto *AR = dyn_cast<SCEVAddRecExpr>(SE->getSCEV(WI.NarrowIV));
+    IsSigned = AR && AR->hasNoSignedWrap();
+  }
 
   Type *Ty = Cast->getType();
   uint64_t Width = SE->getTypeSizeInBits(Ty);
