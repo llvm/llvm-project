@@ -465,23 +465,32 @@ define { <2 x float>, <2 x float> } @test_sincos_v2f32(<2 x float> %a) #0 {
 ;
 ; SPARC64-LABEL: test_sincos_v2f32:
 ; SPARC64:       ! %bb.0:
-; SPARC64-NEXT:    save %sp, -192, %sp
-; SPARC64-NEXT:    st %f3, [%fp+2043] ! 4-byte Folded Spill
-; SPARC64-NEXT:    call sinf
-; SPARC64-NEXT:    st %f1, [%fp+2031]
-; SPARC64-NEXT:    st %f0, [%fp+2039] ! 4-byte Folded Spill
-; SPARC64-NEXT:    call sinf
-; SPARC64-NEXT:    ld [%fp+2043], %f1
-; SPARC64-NEXT:    st %f0, [%fp+2035] ! 4-byte Folded Spill
+; SPARC64-NEXT:    save %sp, -208, %sp
+; SPARC64-NEXT:    ! kill: def $f1 killed $f1 killed $d0
 ; SPARC64-NEXT:    call cosf
-; SPARC64-NEXT:    ld [%fp+2031], %f1
-; SPARC64-NEXT:    st %f0, [%fp+2031] ! 4-byte Folded Spill
+; SPARC64-NEXT:    std %f0, [%fp+2031]
+; SPARC64-NEXT:    fmovs %f0, %f1
+; SPARC64-NEXT:    std %f0, [%fp+2039] ! 8-byte Folded Spill
+; SPARC64-NEXT:    ldd [%fp+2031], %f0 ! 8-byte Folded Reload
+; SPARC64-NEXT:    fmovs %f0, %f1
 ; SPARC64-NEXT:    call cosf
-; SPARC64-NEXT:    ld [%fp+2043], %f1
-; SPARC64-NEXT:    fmovs %f0, %f3
-; SPARC64-NEXT:    ld [%fp+2039], %f0 ! 4-byte Folded Reload
-; SPARC64-NEXT:    ld [%fp+2035], %f1 ! 4-byte Folded Reload
-; SPARC64-NEXT:    ld [%fp+2031], %f2 ! 4-byte Folded Reload
+; SPARC64-NEXT:    nop
+; SPARC64-NEXT:    ldd [%fp+2039], %f2 ! 8-byte Folded Reload
+; SPARC64-NEXT:    fmovs %f0, %f2
+; SPARC64-NEXT:    std %f2, [%fp+2039] ! 8-byte Folded Spill
+; SPARC64-NEXT:    ! kill: def $f1 killed $f1 killed $d0
+; SPARC64-NEXT:    call sinf
+; SPARC64-NEXT:    ldd [%fp+2031], %f0
+; SPARC64-NEXT:    fmovs %f0, %f1
+; SPARC64-NEXT:    std %f0, [%fp+2023] ! 8-byte Folded Spill
+; SPARC64-NEXT:    ldd [%fp+2031], %f0 ! 8-byte Folded Reload
+; SPARC64-NEXT:    fmovs %f0, %f1
+; SPARC64-NEXT:    call sinf
+; SPARC64-NEXT:    nop
+; SPARC64-NEXT:    ldd [%fp+2023], %f2 ! 8-byte Folded Reload
+; SPARC64-NEXT:    fmovs %f0, %f2
+; SPARC64-NEXT:    fmovd %f2, %f0
+; SPARC64-NEXT:    ldd [%fp+2039], %f2 ! 8-byte Folded Reload
 ; SPARC64-NEXT:    ret
 ; SPARC64-NEXT:    restore
 ;
@@ -506,18 +515,21 @@ define { <2 x float>, <2 x float> } @test_sincos_v2f32(<2 x float> %a) #0 {
 ; GNU64-LABEL: test_sincos_v2f32:
 ; GNU64:       ! %bb.0:
 ; GNU64-NEXT:    save %sp, -208, %sp
-; GNU64-NEXT:    st %f3, [%fp+2027] ! 4-byte Folded Spill
+; GNU64-NEXT:    std %f0, [%fp+2023] ! 8-byte Folded Spill
 ; GNU64-NEXT:    add %fp, 2035, %o1
+; GNU64-NEXT:    ! kill: def $f1 killed $f1 killed $d0
 ; GNU64-NEXT:    call sincosf
 ; GNU64-NEXT:    add %fp, 2031, %o2
 ; GNU64-NEXT:    add %fp, 2043, %o1
 ; GNU64-NEXT:    add %fp, 2039, %o2
+; GNU64-NEXT:    ldd [%fp+2023], %f0 ! 8-byte Folded Reload
+; GNU64-NEXT:    fmovs %f0, %f1
 ; GNU64-NEXT:    call sincosf
-; GNU64-NEXT:    ld [%fp+2027], %f1
-; GNU64-NEXT:    ld [%fp+2035], %f0
-; GNU64-NEXT:    ld [%fp+2043], %f1
-; GNU64-NEXT:    ld [%fp+2031], %f2
-; GNU64-NEXT:    ld [%fp+2039], %f3
+; GNU64-NEXT:    nop
+; GNU64-NEXT:    ld [%fp+2031], %f3
+; GNU64-NEXT:    ld [%fp+2039], %f2
+; GNU64-NEXT:    ld [%fp+2035], %f1
+; GNU64-NEXT:    ld [%fp+2043], %f0
 ; GNU64-NEXT:    ret
 ; GNU64-NEXT:    restore
 ; CHECKR2-LABEL: test_sincos_v2f32:

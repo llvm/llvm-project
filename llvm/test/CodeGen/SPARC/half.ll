@@ -334,20 +334,24 @@ define <4 x float> @test_extend32_vec4(ptr %p) nounwind {
 ; SPARC64:       ! %bb.0:
 ; SPARC64-NEXT:    save %sp, -192, %sp
 ; SPARC64-NEXT:    call __extendhfsf2
-; SPARC64-NEXT:    lduh [%i0], %o0
-; SPARC64-NEXT:    st %f0, [%fp+2043] ! 4-byte Folded Spill
-; SPARC64-NEXT:    call __extendhfsf2
-; SPARC64-NEXT:    lduh [%i0+2], %o0
-; SPARC64-NEXT:    st %f0, [%fp+2039] ! 4-byte Folded Spill
+; SPARC64-NEXT:    lduh [%i0+6], %o0
+; SPARC64-NEXT:    fmovs %f0, %f1
+; SPARC64-NEXT:    std %f0, [%fp+2039] ! 8-byte Folded Spill
 ; SPARC64-NEXT:    call __extendhfsf2
 ; SPARC64-NEXT:    lduh [%i0+4], %o0
-; SPARC64-NEXT:    st %f0, [%fp+2035] ! 4-byte Folded Spill
+; SPARC64-NEXT:    ldd [%fp+2039], %f2 ! 8-byte Folded Reload
+; SPARC64-NEXT:    fmovs %f0, %f2
+; SPARC64-NEXT:    std %f2, [%fp+2039] ! 8-byte Folded Spill
 ; SPARC64-NEXT:    call __extendhfsf2
-; SPARC64-NEXT:    lduh [%i0+6], %o0
-; SPARC64-NEXT:    fmovs %f0, %f3
-; SPARC64-NEXT:    ld [%fp+2043], %f0 ! 4-byte Folded Reload
-; SPARC64-NEXT:    ld [%fp+2039], %f1 ! 4-byte Folded Reload
-; SPARC64-NEXT:    ld [%fp+2035], %f2 ! 4-byte Folded Reload
+; SPARC64-NEXT:    lduh [%i0+2], %o0
+; SPARC64-NEXT:    fmovs %f0, %f1
+; SPARC64-NEXT:    std %f0, [%fp+2031] ! 8-byte Folded Spill
+; SPARC64-NEXT:    call __extendhfsf2
+; SPARC64-NEXT:    lduh [%i0], %o0
+; SPARC64-NEXT:    ldd [%fp+2031], %f2 ! 8-byte Folded Reload
+; SPARC64-NEXT:    fmovs %f0, %f2
+; SPARC64-NEXT:    fmovd %f2, %f0
+; SPARC64-NEXT:    ldd [%fp+2039], %f2 ! 8-byte Folded Reload
 ; SPARC64-NEXT:    ret
 ; SPARC64-NEXT:    restore
   %a = load <4 x half>, ptr %p, align 8
@@ -441,24 +445,38 @@ define void @test_trunc32_vec4(<4 x float> %a, ptr %p) nounwind {
 ;
 ; SPARC64-LABEL: test_trunc32_vec4:
 ; SPARC64:       ! %bb.0:
-; SPARC64-NEXT:    save %sp, -192, %sp
-; SPARC64-NEXT:    st %f7, [%fp+2043] ! 4-byte Folded Spill
-; SPARC64-NEXT:    st %f5, [%fp+2039] ! 4-byte Folded Spill
-; SPARC64-NEXT:    call __truncsfhf2
-; SPARC64-NEXT:    st %f3, [%fp+2035]
-; SPARC64-NEXT:    mov %o0, %i0
-; SPARC64-NEXT:    call __truncsfhf2
-; SPARC64-NEXT:    ld [%fp+2035], %f1
-; SPARC64-NEXT:    mov %o0, %i1
+; SPARC64-NEXT:    save %sp, -224, %sp
+; SPARC64-NEXT:    std %f2, [%fp+2023]
+; SPARC64-NEXT:    std %f0, [%fp+2015]
+; SPARC64-NEXT:    ldx [%fp+2023], %i0
+; SPARC64-NEXT:    st %i0, [%fp+2035]
+; SPARC64-NEXT:    ldx [%fp+2015], %i1
+; SPARC64-NEXT:    st %i1, [%fp+2031]
+; SPARC64-NEXT:    srlx %i0, 32, %i0
+; SPARC64-NEXT:    st %i0, [%fp+2043]
+; SPARC64-NEXT:    srlx %i1, 32, %i0
+; SPARC64-NEXT:    st %i0, [%fp+2039]
+; SPARC64-NEXT:    ld [%fp+2035], %f0
+; SPARC64-NEXT:    st %f0, [%fp+2011] ! 4-byte Folded Spill
+; SPARC64-NEXT:    ld [%fp+2031], %f0
+; SPARC64-NEXT:    st %f0, [%fp+2007] ! 4-byte Folded Spill
+; SPARC64-NEXT:    ld [%fp+2043], %f0
+; SPARC64-NEXT:    st %f0, [%fp+2003] ! 4-byte Folded Spill
 ; SPARC64-NEXT:    call __truncsfhf2
 ; SPARC64-NEXT:    ld [%fp+2039], %f1
-; SPARC64-NEXT:    mov %o0, %i2
+; SPARC64-NEXT:    mov %o0, %i0
 ; SPARC64-NEXT:    call __truncsfhf2
-; SPARC64-NEXT:    ld [%fp+2043], %f1
-; SPARC64-NEXT:    sth %o0, [%i4+6]
-; SPARC64-NEXT:    sth %i2, [%i4+4]
-; SPARC64-NEXT:    sth %i1, [%i4+2]
-; SPARC64-NEXT:    sth %i0, [%i4]
+; SPARC64-NEXT:    ld [%fp+2003], %f1
+; SPARC64-NEXT:    mov %o0, %i1
+; SPARC64-NEXT:    call __truncsfhf2
+; SPARC64-NEXT:    ld [%fp+2007], %f1
+; SPARC64-NEXT:    mov %o0, %i3
+; SPARC64-NEXT:    call __truncsfhf2
+; SPARC64-NEXT:    ld [%fp+2011], %f1
+; SPARC64-NEXT:    sth %o0, [%i2+6]
+; SPARC64-NEXT:    sth %i3, [%i2+2]
+; SPARC64-NEXT:    sth %i1, [%i2+4]
+; SPARC64-NEXT:    sth %i0, [%i2]
 ; SPARC64-NEXT:    ret
 ; SPARC64-NEXT:    restore
   %v = fptrunc <4 x float> %a to <4 x half>

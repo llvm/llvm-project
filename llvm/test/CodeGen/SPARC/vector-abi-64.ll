@@ -5,6 +5,8 @@
 
 ;; On 64-bit SPARC a 16-byte integer vector is passed and returned like two
 ;; doubles, starting at an even argument slot, as GCC does.
+;; Floating-point vectors are passed and returned like integer vectors of the
+;; same size, and vectors of up to 32 bytes are returned like four doubles.
 
 define <4 x i32> @ret_v4i32(i32 %x, <4 x i32> %v) nounwind {
 ; HARD-LABEL: ret_v4i32:
@@ -149,4 +151,323 @@ define i32 @call_ret_v4i32() nounwind {
   %v = call <4 x i32> @get_v4i32()
   %e = extractelement <4 x i32> %v, i32 3
   ret i32 %e
+}
+
+define <4 x float> @ret_v4f32(i32 %x, <4 x float> %v) nounwind {
+; HARD-LABEL: ret_v4f32:
+; HARD:       ! %bb.0:
+; HARD-NEXT:    fmovd %f6, %f2
+; HARD-NEXT:    fmovd %f4, %f0
+; HARD-NEXT:    retl
+; HARD-NEXT:    nop
+;
+; SOFT-LABEL: ret_v4f32:
+; SOFT:       ! %bb.0:
+; SOFT-NEXT:    mov %o3, %o1
+; SOFT-NEXT:    retl
+; SOFT-NEXT:    mov %o2, %o0
+  ret <4 x float> %v
+}
+
+define <2 x double> @ret_v2f64(i32 %x, <2 x double> %v) nounwind {
+; HARD-LABEL: ret_v2f64:
+; HARD:       ! %bb.0:
+; HARD-NEXT:    fmovd %f6, %f2
+; HARD-NEXT:    fmovd %f4, %f0
+; HARD-NEXT:    retl
+; HARD-NEXT:    nop
+;
+; SOFT-LABEL: ret_v2f64:
+; SOFT:       ! %bb.0:
+; SOFT-NEXT:    mov %o3, %o1
+; SOFT-NEXT:    retl
+; SOFT-NEXT:    mov %o2, %o0
+  ret <2 x double> %v
+}
+
+define <2 x float> @ret_v2f32(i32 %x, <2 x float> %v) nounwind {
+; HARD-LABEL: ret_v2f32:
+; HARD:       ! %bb.0:
+; HARD-NEXT:    fmovd %f2, %f0
+; HARD-NEXT:    retl
+; HARD-NEXT:    nop
+;
+; SOFT-LABEL: ret_v2f32:
+; SOFT:       ! %bb.0:
+; SOFT-NEXT:    retl
+; SOFT-NEXT:    mov %o1, %o0
+  ret <2 x float> %v
+}
+
+define <1 x float> @ret_v1f32(i32 %x, <1 x float> %v) nounwind {
+; HARD-LABEL: ret_v1f32:
+; HARD:       ! %bb.0:
+; HARD-NEXT:    fmovs %f2, %f0
+; HARD-NEXT:    retl
+; HARD-NEXT:    nop
+;
+; SOFT-LABEL: ret_v1f32:
+; SOFT:       ! %bb.0:
+; SOFT-NEXT:    retl
+; SOFT-NEXT:    mov %o1, %o0
+  ret <1 x float> %v
+}
+
+;; A 4-byte floating-point vector goes in the left half of its FP register
+;; pair, but right-aligned in its stack slot like a float.
+define void @arg_v1f32(i32 %x, <1 x float> %v, ptr %p) nounwind {
+; HARD-LABEL: arg_v1f32:
+; HARD:       ! %bb.0:
+; HARD-NEXT:    retl
+; HARD-NEXT:    st %f2, [%o2]
+;
+; SOFT-LABEL: arg_v1f32:
+; SOFT:       ! %bb.0:
+; SOFT-NEXT:    retl
+; SOFT-NEXT:    st %o1, [%o2]
+  store <1 x float> %v, ptr %p
+  ret void
+}
+
+define void @stack_v1f32(double %a0, double %a1, double %a2, double %a3, double %a4, double %a5, double %a6, double %a7, double %a8, double %a9, double %a10, double %a11, double %a12, double %a13, double %a14, double %a15, <1 x float> %v, ptr %p) nounwind {
+; HARD-LABEL: stack_v1f32:
+; HARD:       ! %bb.0:
+; HARD-NEXT:    ld [%sp+2307], %f0
+; HARD-NEXT:    ldx [%sp+2311], %o0
+; HARD-NEXT:    retl
+; HARD-NEXT:    st %f0, [%o0]
+;
+; SOFT-LABEL: stack_v1f32:
+; SOFT:       ! %bb.0:
+; SOFT-NEXT:    ld [%sp+2307], %o0
+; SOFT-NEXT:    ldx [%sp+2311], %o1
+; SOFT-NEXT:    retl
+; SOFT-NEXT:    st %o0, [%o1]
+  store <1 x float> %v, ptr %p
+  ret void
+}
+
+declare void @take_v1f32(i32, <1 x float>)
+
+define void @call_v1f32(ptr %p) nounwind {
+; HARD-LABEL: call_v1f32:
+; HARD:       ! %bb.0:
+; HARD-NEXT:    save %sp, -176, %sp
+; HARD-NEXT:    ld [%i0], %f2
+; HARD-NEXT:    call take_v1f32
+; HARD-NEXT:    mov 1, %o0
+; HARD-NEXT:    ret
+; HARD-NEXT:    restore
+;
+; SOFT-LABEL: call_v1f32:
+; SOFT:       ! %bb.0:
+; SOFT-NEXT:    save %sp, -176, %sp
+; SOFT-NEXT:    ld [%i0], %o1
+; SOFT-NEXT:    call take_v1f32
+; SOFT-NEXT:    mov 1, %o0
+; SOFT-NEXT:    ret
+; SOFT-NEXT:    restore
+  %v = load <1 x float>, ptr %p
+  call void @take_v1f32(i32 1, <1 x float> %v)
+  ret void
+}
+
+declare void @take_v4f32(i32, <4 x float>)
+
+define void @call_v4f32(ptr %p) nounwind {
+; HARD-LABEL: call_v4f32:
+; HARD:       ! %bb.0:
+; HARD-NEXT:    save %sp, -176, %sp
+; HARD-NEXT:    ldd [%i0+8], %f6
+; HARD-NEXT:    ldd [%i0], %f4
+; HARD-NEXT:    call take_v4f32
+; HARD-NEXT:    mov 1, %o0
+; HARD-NEXT:    ret
+; HARD-NEXT:    restore
+;
+; SOFT-LABEL: call_v4f32:
+; SOFT:       ! %bb.0:
+; SOFT-NEXT:    save %sp, -176, %sp
+; SOFT-NEXT:    ldx [%i0+8], %o3
+; SOFT-NEXT:    ldx [%i0], %o2
+; SOFT-NEXT:    call take_v4f32
+; SOFT-NEXT:    mov 1, %o0
+; SOFT-NEXT:    ret
+; SOFT-NEXT:    restore
+  %v = load <4 x float>, ptr %p
+  call void @take_v4f32(i32 1, <4 x float> %v)
+  ret void
+}
+
+declare void @varargs(i32, ...)
+
+define void @call_varargs_v1f32(ptr %p) nounwind {
+; HARD-LABEL: call_varargs_v1f32:
+; HARD:       ! %bb.0:
+; HARD-NEXT:    save %sp, -176, %sp
+; HARD-NEXT:    ld [%i0], %o1
+; HARD-NEXT:    call varargs
+; HARD-NEXT:    mov 1, %o0
+; HARD-NEXT:    ret
+; HARD-NEXT:    restore
+;
+; SOFT-LABEL: call_varargs_v1f32:
+; SOFT:       ! %bb.0:
+; SOFT-NEXT:    save %sp, -176, %sp
+; SOFT-NEXT:    ld [%i0], %o1
+; SOFT-NEXT:    call varargs
+; SOFT-NEXT:    mov 1, %o0
+; SOFT-NEXT:    ret
+; SOFT-NEXT:    restore
+  %v = load <1 x float>, ptr %p
+  call void (i32, ...) @varargs(i32 1, <1 x float> %v)
+  ret void
+}
+
+define void @call_varargs_v2f32(ptr %p) nounwind {
+; HARD-LABEL: call_varargs_v2f32:
+; HARD:       ! %bb.0:
+; HARD-NEXT:    save %sp, -176, %sp
+; HARD-NEXT:    ldx [%i0], %o1
+; HARD-NEXT:    call varargs
+; HARD-NEXT:    mov 1, %o0
+; HARD-NEXT:    ret
+; HARD-NEXT:    restore
+;
+; SOFT-LABEL: call_varargs_v2f32:
+; SOFT:       ! %bb.0:
+; SOFT-NEXT:    save %sp, -176, %sp
+; SOFT-NEXT:    ldx [%i0], %o1
+; SOFT-NEXT:    call varargs
+; SOFT-NEXT:    mov 1, %o0
+; SOFT-NEXT:    ret
+; SOFT-NEXT:    restore
+  %v = load <2 x float>, ptr %p
+  call void (i32, ...) @varargs(i32 1, <2 x float> %v)
+  ret void
+}
+
+define <16 x i16> @ret_v16i16(ptr %p) nounwind {
+; HARD-LABEL: ret_v16i16:
+; HARD:       ! %bb.0:
+; HARD-NEXT:    ldd [%o0], %f0
+; HARD-NEXT:    ldd [%o0+8], %f2
+; HARD-NEXT:    ldd [%o0+16], %f4
+; HARD-NEXT:    retl
+; HARD-NEXT:    ldd [%o0+24], %f6
+;
+; SOFT-LABEL: ret_v16i16:
+; SOFT:       ! %bb.0:
+; SOFT-NEXT:    ldx [%o0], %o4
+; SOFT-NEXT:    ldx [%o0+8], %o1
+; SOFT-NEXT:    ldx [%o0+16], %o2
+; SOFT-NEXT:    ldx [%o0+24], %o3
+; SOFT-NEXT:    retl
+; SOFT-NEXT:    mov %o4, %o0
+  %v = load <16 x i16>, ptr %p
+  ret <16 x i16> %v
+}
+
+define <8 x float> @ret_v8f32(ptr %p) nounwind {
+; HARD-LABEL: ret_v8f32:
+; HARD:       ! %bb.0:
+; HARD-NEXT:    ldd [%o0], %f0
+; HARD-NEXT:    ldd [%o0+8], %f2
+; HARD-NEXT:    ldd [%o0+16], %f4
+; HARD-NEXT:    retl
+; HARD-NEXT:    ldd [%o0+24], %f6
+;
+; SOFT-LABEL: ret_v8f32:
+; SOFT:       ! %bb.0:
+; SOFT-NEXT:    ldx [%o0], %o4
+; SOFT-NEXT:    ldx [%o0+8], %o1
+; SOFT-NEXT:    ldx [%o0+16], %o2
+; SOFT-NEXT:    ldx [%o0+24], %o3
+; SOFT-NEXT:    retl
+; SOFT-NEXT:    mov %o4, %o0
+  %v = load <8 x float>, ptr %p
+  ret <8 x float> %v
+}
+
+define <4 x double> @ret_v4f64(ptr %p) nounwind {
+; HARD-LABEL: ret_v4f64:
+; HARD:       ! %bb.0:
+; HARD-NEXT:    ldd [%o0], %f0
+; HARD-NEXT:    ldd [%o0+8], %f2
+; HARD-NEXT:    ldd [%o0+16], %f4
+; HARD-NEXT:    retl
+; HARD-NEXT:    ldd [%o0+24], %f6
+;
+; SOFT-LABEL: ret_v4f64:
+; SOFT:       ! %bb.0:
+; SOFT-NEXT:    ldx [%o0], %o4
+; SOFT-NEXT:    ldx [%o0+8], %o1
+; SOFT-NEXT:    ldx [%o0+16], %o2
+; SOFT-NEXT:    ldx [%o0+24], %o3
+; SOFT-NEXT:    retl
+; SOFT-NEXT:    mov %o4, %o0
+  %v = load <4 x double>, ptr %p
+  ret <4 x double> %v
+}
+
+declare <16 x i16> @get_v16i16()
+
+define void @call_ret_v16i16(ptr %p) nounwind {
+; HARD-LABEL: call_ret_v16i16:
+; HARD:       ! %bb.0:
+; HARD-NEXT:    save %sp, -176, %sp
+; HARD-NEXT:    call get_v16i16
+; HARD-NEXT:    nop
+; HARD-NEXT:    std %f6, [%i0+24]
+; HARD-NEXT:    std %f4, [%i0+16]
+; HARD-NEXT:    std %f2, [%i0+8]
+; HARD-NEXT:    std %f0, [%i0]
+; HARD-NEXT:    ret
+; HARD-NEXT:    restore
+;
+; SOFT-LABEL: call_ret_v16i16:
+; SOFT:       ! %bb.0:
+; SOFT-NEXT:    save %sp, -176, %sp
+; SOFT-NEXT:    call get_v16i16
+; SOFT-NEXT:    nop
+; SOFT-NEXT:    stx %o3, [%i0+24]
+; SOFT-NEXT:    stx %o2, [%i0+16]
+; SOFT-NEXT:    stx %o1, [%i0+8]
+; SOFT-NEXT:    stx %o0, [%i0]
+; SOFT-NEXT:    ret
+; SOFT-NEXT:    restore
+  %v = call <16 x i16> @get_v16i16()
+  store <16 x i16> %v, ptr %p
+  ret void
+}
+
+declare <8 x float> @get_v8f32()
+
+define void @call_ret_v8f32(ptr %p) nounwind {
+; HARD-LABEL: call_ret_v8f32:
+; HARD:       ! %bb.0:
+; HARD-NEXT:    save %sp, -176, %sp
+; HARD-NEXT:    call get_v8f32
+; HARD-NEXT:    nop
+; HARD-NEXT:    std %f6, [%i0+24]
+; HARD-NEXT:    std %f4, [%i0+16]
+; HARD-NEXT:    std %f2, [%i0+8]
+; HARD-NEXT:    std %f0, [%i0]
+; HARD-NEXT:    ret
+; HARD-NEXT:    restore
+;
+; SOFT-LABEL: call_ret_v8f32:
+; SOFT:       ! %bb.0:
+; SOFT-NEXT:    save %sp, -176, %sp
+; SOFT-NEXT:    call get_v8f32
+; SOFT-NEXT:    nop
+; SOFT-NEXT:    stx %o3, [%i0+24]
+; SOFT-NEXT:    stx %o2, [%i0+16]
+; SOFT-NEXT:    stx %o1, [%i0+8]
+; SOFT-NEXT:    stx %o0, [%i0]
+; SOFT-NEXT:    ret
+; SOFT-NEXT:    restore
+  %v = call <8 x float> @get_v8f32()
+  store <8 x float> %v, ptr %p
+  ret void
 }
