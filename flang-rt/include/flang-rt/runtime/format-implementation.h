@@ -447,7 +447,7 @@ RT_API_ATTRS int FormatControl<CONTEXT>::CueUpNextDataEdit(
       }
     } else if (ch == 'H') {
       // 9HHOLLERITH
-      if (!repeat || *repeat < 1 || offset_ + *repeat > formatLength_) {
+      if (!repeat || *repeat < 1 || *repeat > formatLength_ - offset_) {
         ReportBadFormat(context, "Invalid width on Hollerith in FORMAT",
             maybeReversionPoint);
         return 0;
@@ -536,6 +536,11 @@ RT_API_ATTRS common::optional<DataEdit> FormatControl<CONTEXT>::GetNextDataEdit(
   // Handle repeated nonparenthesized edit descriptors
   edit.repeat = std::min(repeat, maxRepeat); // 0 if maxRepeat==0
   if (repeat > maxRepeat) {
+    if (height_ >= maxHeight_) {
+      ReportBadFormat(
+          context, "FORMAT stack overflow: too many nested parentheses", start);
+      return common::nullopt;
+    }
     stack_[height_].start = start; // after repeat count
     stack_[height_].remaining = repeat - edit.repeat;
     ++height_;

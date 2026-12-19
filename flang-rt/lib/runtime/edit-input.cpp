@@ -1224,6 +1224,8 @@ RT_API_ATTRS bool EditCharacterInput(IoStatementState &io, const DataEdit &edit,
       chunkBytes = MeasureUTF8Bytes(*input);
       if (skipping) {
         --skipChars;
+      } else if (chunkBytes > readyBytes) {
+        // error recovery: skip a truncated encoding
       } else if (auto ucs{DecodeUTF8(input)}) {
         if ((sizeof *x == 1 && *ucs > 0xff) ||
             (sizeof *x == 2 && *ucs > 0xffff)) {
@@ -1236,6 +1238,7 @@ RT_API_ATTRS bool EditCharacterInput(IoStatementState &io, const DataEdit &edit,
         // error recovery: skip bad encoding
         chunkBytes = 1;
       }
+      chunkBytes = std::min(chunkBytes, readyBytes);
     } else if (connection.internalIoCharKind > 1) {
       // Reading from non-default character internal unit
       chunkBytes = connection.internalIoCharKind;

@@ -672,4 +672,49 @@ TEST(NamelistTests, QuoteDelimitedCharacterArray) {
   EXPECT_EQ(*aDesc->OffsetElement<char>(0), 'Z');
 }
 
+// NAMELIST input names are read into fixed-size buffers; names too long for
+// them are errors, and reading them must stay within those buffers.
+TEST(NamelistTests, LongGroupName) {
+  OwningPtr<Descriptor> nDesc{
+      MakeArray<TypeCategory::Integer, static_cast<int>(sizeof(int))>(
+          std::vector<int>{}, std::vector<int>{-1})};
+  const NamelistGroup::Item items[]{{"n", *nDesc}};
+  const NamelistGroup group{"nl", 1, items};
+  for (std::size_t length : {201, 202, 300}) {
+    std::string input{'&' + std::string(length, 'g') + " n=1/"};
+    EXPECT_NE(InputNamelistWithIoStat({input}, group), IostatOk) << length;
+    EXPECT_EQ(*nDesc->ZeroBasedIndexedElement<int>(0), -1) << length;
+  }
+}
+
+TEST(NamelistTests, LongItemName) {
+  std::string longest(200, 'n');
+  OwningPtr<Descriptor> nDesc{
+      MakeArray<TypeCategory::Integer, static_cast<int>(sizeof(int))>(
+          std::vector<int>{}, std::vector<int>{-1})};
+  const NamelistGroup::Item items[]{{longest.c_str(), *nDesc}};
+  const NamelistGroup group{"nl", 1, items};
+  for (std::size_t length : {201, 202, 300}) {
+    std::string input{"&nl " + std::string(length, 'n') + "=1/"};
+    EXPECT_NE(InputNamelistWithIoStat({input}, group), IostatOk) << length;
+    EXPECT_EQ(*nDesc->ZeroBasedIndexedElement<int>(0), -1) << length;
+  }
+  // A 200-character name still fits.
+  EXPECT_EQ(
+      InputNamelistWithIoStat({"&nl " + longest + "=2/"}, group), IostatOk);
+  EXPECT_EQ(*nDesc->ZeroBasedIndexedElement<int>(0), 2);
+}
+
+TEST(NamelistTests, LongNameAfterArrayValue) {
+  OwningPtr<Descriptor> aDesc{
+      MakeArray<TypeCategory::Integer, static_cast<int>(sizeof(int))>(
+          std::vector<int>{2}, std::vector<int>{-1, -1})};
+  const NamelistGroup::Item items[]{{"a", *aDesc}};
+  const NamelistGroup group{"nl", 1, items};
+  std::string input{"&nl a=1 " + std::string(201, 'b') + "=2/"};
+  EXPECT_NE(InputNamelistWithIoStat({input}, group), IostatOk);
+  EXPECT_EQ(*aDesc->ZeroBasedIndexedElement<int>(0), 1);
+  EXPECT_EQ(*aDesc->ZeroBasedIndexedElement<int>(1), -1);
+}
+
 // TODO: Internal NAMELIST error tests
