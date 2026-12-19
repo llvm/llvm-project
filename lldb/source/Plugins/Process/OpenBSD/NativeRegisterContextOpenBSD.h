@@ -12,27 +12,32 @@
 #include "lldb/Host/common/NativeThreadProtocol.h"
 
 #include "Plugins/Process/OpenBSD/NativeProcessOpenBSD.h"
-#include "Plugins/Register/Native/NativeRegisterContextRegisterInfo.h"
+#include "lldb/Host/common/NativeRegisterContext.h"
 
-namespace lldb_private {
-namespace process_openbsd {
+namespace lldb_private::process_openbsd {
 
-class NativeRegisterContextOpenBSD : public NativeRegisterContextRegisterInfo {
+/// PT_GETREGS and PT_GETFPREGS use the same transport on each host.
+/// Only the two native structures are included in bulk saves.
+class NativeRegisterContextOpenBSD final : public NativeRegisterContext {
 public:
-  NativeRegisterContextOpenBSD(NativeThreadProtocol &native_thread,
-                               RegisterInfoInterface *reg_info_interface_p);
-
-  // This function is implemented in the NativeRegisterContextOpenBSD_*
-  // subclasses to create a new instance of the host specific
-  // NativeRegisterContextOpenBSD. The implementations can't collide as only one
-  // NativeRegisterContextOpenBSD_* variant should be compiled into the final
-  // executable.
+  NativeRegisterContextOpenBSD(NativeThreadProtocol &thread,
+                               const ArchSpec &arch, RegisterLayout layout,
+                               size_t gp_size, size_t fp_size);
   static std::unique_ptr<NativeRegisterContextOpenBSD>
   CreateHostNativeRegisterContextOpenBSD(const ArchSpec &target_arch,
                                          NativeThreadProtocol &native_thread);
+  llvm::Expected<RegisterValue> ReadRegister(RegisterID id) override;
+  llvm::Error WriteRegister(RegisterID id, const RegisterValue &value) override;
+  Status ReadAllRegisterValues(lldb::WritableDataBufferSP &data) override;
+  Status WriteAllRegisterValues(const lldb::DataBufferSP &data) override;
+
+private:
+  llvm::Error Transfer(RegisterBufferID buffer, bool write);
+  llvm::Expected<std::vector<MutableRegisterBuffer>>
+  Fetch(RegisterID id, RegisterLayout::Access access);
+  std::vector<uint8_t> m_gp, m_fp, m_xsave;
+  uint32_t m_ymm_offset = 0;
+  uint64_t m_pac[2]{};
 };
-
-} // namespace process_openbsd
-} // namespace lldb_private
-
-#endif // LLDB_SOURCE_PLUGINS_PROCESS_OPENBSD_NATIVEREGISTERCONTEXTOPENBSD_H
+} // namespace lldb_private::process_openbsd
+#endif
