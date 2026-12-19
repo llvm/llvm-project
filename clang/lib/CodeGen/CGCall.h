@@ -240,6 +240,7 @@ private:
   /// A data-flow flag to make sure getRValue and/or copyInto are not
   /// called twice for duplicated IR emission.
   mutable bool IsUsed;
+  const CXXConstructExpr *DeferredMoveExpr = nullptr;
 
 public:
   QualType Ty;
@@ -270,6 +271,12 @@ public:
   bool isAggregate() const { return HasLV || RV.isAggregate(); }
 
   void copyInto(CodeGenFunction &CGF, Address A) const;
+
+  bool isDeferredMove() const { return DeferredMoveExpr != nullptr; }
+  void setDeferredMoveExpr(const CXXConstructExpr *E) { DeferredMoveExpr = E; }
+  const CXXConstructExpr *getDeferredMoveExpr() const {
+    return DeferredMoveExpr;
+  }
 };
 
 /// CallArgList - Type for representing both the value and type of
