@@ -138,8 +138,10 @@ void InstCombiner::IRBuilderInstCombineInserter::InsertHelper(
     Instruction *I, const Twine &Name, BasicBlock::iterator InsertPt) const {
   IRBuilderDefaultInserter::InsertHelper(I, Name, InsertPt);
   IC.Worklist.add(I);
-  if (auto *Assume = dyn_cast<AssumeInst>(I))
+  if (auto *Assume = dyn_cast<AssumeInst>(I)) {
     IC.AC.registerAssumption(Assume);
+    IC.ChangedAssumes.push_back(Assume);
+  }
   if (IC.AnnotationMetadataSource)
     I->copyMetadata(*IC.AnnotationMetadataSource, LLVMContext::MD_annotation);
 }
@@ -5815,8 +5817,62 @@ void InstCombinerImpl::tryToSinkInstructionDbgVariableRecords(
   }
 }
 
+void InstCombiner::addChangedAssumesFor(const Instruction &I) {
+  for (AssumptionCache::ResultElem &Elem : AC.assumptionsFor(&I))
+    if (Elem.Assume)
+      ChangedAssumes.push_back(Elem.Assume);
+}
+
+void InstCombinerImpl::addUsersAffectedByAssume() {
+  SmallPtrSet<Value *, 16> Visited;
+  SmallVector<Value *, 16> Values;
+  SmallVector<DomTreeNode *, 8> Nodes;
+  for (Value *V : ChangedAssumes) {
+    if (!V || !Visited.insert(V).second)
+      continue;
+    auto *Assume = cast<AssumeInst>(V);
+    Worklist.add(Assume);
+    AC.updateAffectedValues(Assume, &Values);
+    Nodes.push_back(DT.getNode(Assume->getParent()));
+  }
+  ChangedAssumes.clear();
+  // Skip globals, because their users can be in other functions.
+  erase_if(Values, [&](Value *V) {
+    return !isa<Argument, Instruction>(V) || !Visited.insert(V).second;
+  });
+
+  // An assumption can hold only in the blocks that its block dominates.
+  SmallPtrSet<BasicBlock *, 16> Blocks;
+  while (!Nodes.empty()) {
+    DomTreeNode *Node = Nodes.pop_back_val();
+    if (Node && Blocks.insert(Node->getBlock()).second)
+      append_range(Nodes, Node->children());
+  }
+
+  // Analyses look through operands, so an instruction may simplify even if it
+  // uses an affected value only indirectly.
+  while (!Values.empty()) {
+    for (User *U : Values.pop_back_val()->users()) {
+      // Analyses use the incoming block as the context for a phi operand.
+      auto *I = cast<Instruction>(U);
+      if (isa<PHINode>(I) || Blocks.contains(I->getParent()))
+        Worklist.add(I);
+      if (Visited.insert(I).second)
+        Values.push_back(I);
+    }
+  }
+}
+
 bool InstCombinerImpl::run() {
-  while (!Worklist.isEmpty()) {
+  while (true) {
+    if (Worklist.isEmpty()) {
+      // Wait until now to revisit the users of affected values, so that many
+      // assumptions about one value cause only one revisit.
+      addUsersAffectedByAssume();
+      if (Worklist.isEmpty())
+        break;
+    }
+
     // Walk deferred instructions in reverse order, and push them to the
     // worklist, which means they'll end up popped from the worklist in-order.
     while (Instruction *I = Worklist.popDeferred()) {
@@ -5947,6 +6003,7 @@ bool InstCombinerImpl::run() {
 
     if (Instruction *Result = visit(*I)) {
       ++NumCombined;
+      addChangedAssumesFor(*I);
       // Should we replace the old instruction with a new one?
       if (Result != I) {
         LLVM_DEBUG(dbgs() << "IC: Old = " << *I << '\n'
@@ -5980,8 +6037,10 @@ bool InstCombinerImpl::run() {
         Result->insertInto(InstParent, InsertPos);
 
         // Register newly created assumptions.
-        if (auto *Assume = dyn_cast<AssumeInst>(Result))
+        if (auto *Assume = dyn_cast<AssumeInst>(Result)) {
           AC.registerAssumption(Assume);
+          ChangedAssumes.push_back(Assume);
+        }
 
         // Push the new instruction and any users onto the worklist.
         Worklist.pushUsersToWorkList(*Result);

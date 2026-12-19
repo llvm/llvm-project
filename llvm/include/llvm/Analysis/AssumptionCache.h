@@ -141,7 +141,11 @@ public:
 
   /// Update the cache of values being affected by this assumption (i.e.
   /// the values about which this assumption provides information).
-  LLVM_ABI void updateAffectedValues(AssumeInst *CI);
+  ///
+  /// If \p AffectedValues is not null, append these values to it.
+  LLVM_ABI void
+  updateAffectedValues(AssumeInst *CI,
+                       SmallVectorImpl<Value *> *AffectedValues = nullptr);
 
   /// Clear the cache of \@llvm.assume intrinsics for a function.
   ///

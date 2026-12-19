@@ -132,11 +132,15 @@ findAffectedValues(CallBase *CI, TargetTransformInfo *TTI,
   }
 }
 
-void AssumptionCache::updateAffectedValues(AssumeInst *CI) {
+void AssumptionCache::updateAffectedValues(
+    AssumeInst *CI, SmallVectorImpl<Value *> *AffectedValues) {
   SmallVector<AssumptionCache::ResultElem, 16> Affected;
   findAffectedValues(CI, TTI, Affected);
 
   for (auto &AV : Affected) {
+    if (AffectedValues)
+      AffectedValues->push_back(AV.Assume);
+
     auto &AVV = getOrInsertAffectedValues(AV.Assume);
 
     // Callers walk every entry cached for a value, including the ones left
