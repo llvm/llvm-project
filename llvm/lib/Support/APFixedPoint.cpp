@@ -249,10 +249,13 @@ APFixedPoint APFixedPoint::mul(const APFixedPoint &Other,
   APFixedPoint ConvertedOther = Other.convert(CommonFXSema);
   APSInt ThisVal = ConvertedThis.getValue();
   APSInt OtherVal = ConvertedOther.getValue();
-  bool Overflowed = false;
 
-  // Widen the LHS and RHS so we can perform a full multiplication.
-  unsigned Wide = CommonFXSema.getWidth() * 2;
+  // The exact raw product of two W-bit values needs 2W bits and has weight
+  // 2^(2 * Lsb). The result raw value is therefore Product * 2^Lsb: a left
+  // shift when Lsb > 0 and a right shift when Lsb < 0. Make the integer wide
+  // enough for the left shift so no high bits are lost.
+  int Lsb = CommonFXSema.getLsbWeight();
+  unsigned Wide = CommonFXSema.getWidth() * 2 + (Lsb > 0 ? Lsb : 0);
   if (CommonFXSema.isSigned()) {
     ThisVal = ThisVal.sext(Wide);
     OtherVal = OtherVal.sext(Wide);
@@ -260,44 +263,24 @@ APFixedPoint APFixedPoint::mul(const APFixedPoint &Other,
     ThisVal = ThisVal.zext(Wide);
     OtherVal = OtherVal.zext(Wide);
   }
+  APSInt Product = ThisVal * OtherVal;
+  if (Lsb > 0)
+    Product = Product << static_cast<unsigned>(Lsb);
+  else if (Lsb < 0)
+    Product = Product >> std::min(static_cast<unsigned>(-Lsb), Wide);
 
-  // Perform the full multiplication and downscale to get the same scale.
-  //
-  // Note that the right shifts here perform an implicit downwards rounding.
-  // This rounding could discard bits that would technically place the result
-  // outside the representable range. We interpret the spec as allowing us to
-  // perform the rounding step first, avoiding the overflow case that would
-  // arise.
-  APSInt Result;
-  if (CommonFXSema.isSigned())
-    Result = ThisVal.smul_ov(OtherVal, Overflowed)
-                 .relativeAShl(CommonFXSema.getLsbWeight());
-  else
-    Result = ThisVal.umul_ov(OtherVal, Overflowed)
-                 .relativeLShl(CommonFXSema.getLsbWeight());
-  assert(!Overflowed && "Full multiplication cannot overflow!");
-  Result.setIsSigned(CommonFXSema.isSigned());
-
-  // If our result lies outside of the representative range of the common
-  // semantic, we either have overflow or saturation.
-  APSInt Max = APFixedPoint::getMax(CommonFXSema).getValue()
-                                                 .extOrTrunc(Wide);
-  APSInt Min = APFixedPoint::getMin(CommonFXSema).getValue()
-                                                 .extOrTrunc(Wide);
-  if (CommonFXSema.isSaturated()) {
-    if (Result < Min)
-      Result = std::move(Min);
-    else if (Result > Max)
-      Result = std::move(Max);
-  } else {
-    Overflowed = Result < Min || Result > Max;
-  }
+  // Product now has weight 2^Lsb, the same as the result, so convert() only
+  // has to range-check and saturate.
+  FixedPointSemantics WideSema(Wide, FixedPointSemantics::Lsb{Lsb},
+                               CommonFXSema.isSigned(), /*IsSaturated=*/false,
+                               /*HasUnsignedPadding=*/false);
+  bool Overflowed = false;
+  APFixedPoint Result =
+      APFixedPoint(Product, WideSema).convert(CommonFXSema, &Overflowed);
 
   if (Overflow)
     *Overflow = Overflowed;
-
-  return APFixedPoint(Result.sextOrTrunc(CommonFXSema.getWidth()),
-                      CommonFXSema);
+  return Result;
 }
 
 APFixedPoint APFixedPoint::div(const APFixedPoint &Other,

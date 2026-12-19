@@ -1307,3 +1307,33 @@ TEST(FixedPoint, semanticsSerialization) {
 }
 
 } // namespace
+
+// Regression test for llvm/llvm-project#251945: multiplication in formats with
+// a positive LSB weight.
+TEST(FixedPoint, MulPositiveLsb) {
+  using namespace llvm;
+  for (bool Sat : {false, true}) {
+    FixedPointSemantics S(8, FixedPointSemantics::Lsb{12}, /*IsSigned=*/true,
+                          Sat, /*HasUnsignedPadding=*/false);
+    APFixedPoint A(100, S);
+    bool Ov = false;
+    APFixedPoint R = A.mul(A, &Ov);
+    if (!Sat) EXPECT_TRUE(Ov);
+    if (Sat)
+      EXPECT_EQ(R.getValue().getSExtValue(), 127);
+  }
+
+  // LSB weight larger than twice the width must not assert.
+  FixedPointSemantics Big(8, FixedPointSemantics::Lsb{20}, true, false, false);
+  bool Ov = false;
+  (void)APFixedPoint(1, Big).mul(APFixedPoint(1, Big), &Ov);
+  EXPECT_TRUE(Ov);
+
+  // In-range product with positive LSB: raw 2 is the value 8; 8 * 8 = 64,
+  // which is raw 16.
+  FixedPointSemantics Ok(8, FixedPointSemantics::Lsb{2}, true, false, false);
+  Ov = false;
+  APFixedPoint P = APFixedPoint(2, Ok).mul(APFixedPoint(2, Ok), &Ov);
+  EXPECT_FALSE(Ov);
+  EXPECT_EQ(P.getValue().getSExtValue(), 16);
+}
