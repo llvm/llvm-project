@@ -37,6 +37,7 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -388,6 +389,14 @@ public:
                                       TypeSize &MemBytes) const {
     MemBytes = TypeSize::getZero();
     return isStoreToStackSlot(MI, FrameIndex);
+  }
+
+  /// Recognize a direct store with a known byte offset within FrameIndex.
+  /// Targets that cannot report the offset leave the access unidentified.
+  virtual Register isStoreToStackSlot(const MachineInstr &MI, int &FrameIndex,
+                                      TypeSize &MemBytes,
+                                      StackOffset &Offset) const {
+    return Register();
   }
 
   /// Check for post-frame ptr elimination stack locations as well.
@@ -1242,6 +1251,30 @@ public:
                      "TargetInstrInfo::storeRegToStackSlot!");
   }
 
+  /// Spill the requested lanes. Targets without partial stores use the
+  /// ordinary full-width spill.
+  virtual void storeRegToStackSlot(MachineBasicBlock &MBB,
+                                   MachineBasicBlock::iterator MI,
+                                   Register SrcReg, bool isKill, int FrameIndex,
+                                   const TargetRegisterClass *RC, Register VReg,
+                                   MachineInstr::MIFlag Flags,
+                                   LaneBitmask Lanes) const {
+    storeRegToStackSlot(MBB, MI, SrcReg, isKill, FrameIndex, RC, VReg, Flags);
+  }
+
+  struct PartialSpillParts {
+    ArrayRef<int16_t> SubRegs; // Independently writable parts in memory order.
+    LaneBitmask StoreMask = LaneBitmask::getAll();
+  };
+
+  /// Round Lanes to native spill parts. An unsupported request uses a full
+  /// store. An empty part list identifies a class without partial stores.
+  virtual PartialSpillParts
+  getPartialSpillParts(const TargetRegisterClass *RC,
+                       LaneBitmask Lanes = LaneBitmask::getAll()) const {
+    return {};
+  }
+
   /// Load the specified register of the given register class from the specified
   /// stack frame index. The load instruction is to be added to the given
   /// machine basic block before the specified machine instruction. If \p
@@ -1304,10 +1337,13 @@ public:
   /// If a copy instruction being created during fold, return it by CopyMI.
   /// If VRM is passed, the assigned physregs can be inspected by target to
   /// decide on using an opcode (note that those assignments can still change).
-  MachineInstr *foldMemoryOperand(MachineInstr &MI, ArrayRef<unsigned> Ops,
-                                  int FI, MachineInstr *&CopyMI,
-                                  LiveIntervals *LIS = nullptr,
-                                  VirtRegMap *VRM = nullptr) const;
+  /// StoreMask gives the lanes to write after rounding to the target's spill
+  /// parts when a COPY definition folds to a store.
+  MachineInstr *
+  foldMemoryOperand(MachineInstr &MI, ArrayRef<unsigned> Ops, int FI,
+                    MachineInstr *&CopyMI, LiveIntervals *LIS = nullptr,
+                    VirtRegMap *VRM = nullptr,
+                    std::optional<LaneBitmask> StoreMask = std::nullopt) const;
 
   /// Same as the previous version except it allows folding of any load and
   /// store from / to any address, not just from a specific stack slot.

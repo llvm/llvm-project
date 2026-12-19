@@ -16,6 +16,7 @@
 #include "SplitKit.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SetVector.h"
@@ -69,6 +70,8 @@ STATISTIC(NumSpills,          "Number of spills inserted");
 STATISTIC(NumSpillsRemoved,   "Number of spills removed");
 STATISTIC(NumReloads,         "Number of reloads inserted");
 STATISTIC(NumReloadsRemoved,  "Number of reloads removed");
+STATISTIC(NumNativePartialStores,
+          "Number of native lane-masked partial spill stores emitted");
 STATISTIC(NumFolded,          "Number of folded stack accesses");
 STATISTIC(NumFoldedLoads,     "Number of folded loads");
 STATISTIC(NumRemats,          "Number of rematerialized defs for spilling");
@@ -79,6 +82,9 @@ static cl::opt<bool>
                             cl::desc("Restrict remat for statepoint operands"));
 
 namespace {
+// Slots with native partial spills are excluded from full-slot optimizations.
+using LaneAwareSlotSet = DenseSet<int>;
+
 class HoistSpillHelper : private LiveRangeEdit::Delegate {
   MachineFunction &MF;
   LiveIntervals &LIS;
@@ -98,12 +104,22 @@ class HoistSpillHelper : private LiveRangeEdit::Delegate {
   // spills can be moved.
   DenseMap<int, std::unique_ptr<LiveInterval>> StackSlotToOrigLI;
 
-  // Map from pair of (StackSlot and Original VNI) to a set of spills which
-  // have the same stackslot and have equal values defined by Original VNI.
-  // These spills are mergeable and are hoist candidates.
-  using MergeableSpillsMap =
-      MapVector<std::pair<int, VNInfo *>, SmallPtrSet<MachineInstr *, 16>>;
-  MergeableSpillsMap MergeableSpills;
+  // Half-open byte range relative to the start of the stack slot.
+  using SpillRange = std::pair<uint64_t, uint64_t>;
+
+  struct SpillGroup {
+    // Source subregister used to emit a store of this range. Zero for a
+    // full-slot spill.
+    unsigned Part;
+    SmallPtrSet<MachineInstr *, 16> Spills;
+
+    explicit SpillGroup(unsigned Part) : Part(Part) {}
+  };
+
+  // Group equal spills by stack slot, original value and written byte range.
+  using SpillGroups = MapVector<SpillRange, SpillGroup>;
+  MapVector<std::pair<int, VNInfo *>, SpillGroups> MergeableSpills;
+  DenseSet<int> UnmergeablePartialSlots;
 
   // Original values whose saves may have become dead by restore forwarding.
   SmallPtrSet<VNInfo *, 8> DeadSpillCandidates;
@@ -113,8 +129,11 @@ class HoistSpillHelper : private LiveRangeEdit::Delegate {
   /// sibling there and use it as the source of the new spill.
   DenseMap<Register, SmallSetVector<Register, 16>> Virt2SiblingsMap;
 
+  const LaneAwareSlotSet &LaneAwareSpillSlots;
+
   bool isSpillCandBB(LiveInterval &OrigLI, VNInfo &OrigVNI,
-                     MachineBasicBlock &BB, Register &LiveReg);
+                     MachineBasicBlock &BB, Register &LiveReg, SpillRange Range,
+                     unsigned Part);
 
   void rmRedundantSpills(
       SmallPtrSet<MachineInstr *, 16> &Spills,
@@ -131,21 +150,40 @@ class HoistSpillHelper : private LiveRangeEdit::Delegate {
   void runHoistSpills(LiveInterval &OrigLI, VNInfo &OrigVNI,
                       SmallPtrSet<MachineInstr *, 16> &Spills,
                       SmallVectorImpl<MachineInstr *> &SpillsToRm,
-                      DenseMap<MachineBasicBlock *, Register> &SpillsToIns);
+                      DenseMap<MachineBasicBlock *, Register> &SpillsToIns,
+                      SpillRange Range, unsigned Part);
+
+  SpillGroups groupSpillsByPart(int Slot, const SpillGroups &Groups) const;
+  void insertHoistedSpill(MachineBasicBlock &BB,
+                          MachineBasicBlock::iterator Insert, Register SrcReg,
+                          int Slot, std::optional<LaneBitmask> Lanes);
 
   bool isFullSlotStore(const MachineInstr &MI, int FI) const;
   SmallPtrSet<VNInfo *, 8> collectUsedSpillValues() const;
   void removeSlotsWithoutAccesses(const SmallSetVector<int, 8> &Slots);
 
 public:
+  struct SpillAccess {
+    SpillRange Range;
+    unsigned Part;
+    Register SrcReg;
+  };
+
   HoistSpillHelper(const Spiller::RequiredAnalyses &Analyses,
-                   MachineFunction &mf, VirtRegMap &vrm, LiveRegMatrix *matrix)
+                   MachineFunction &mf, VirtRegMap &vrm, LiveRegMatrix *matrix,
+                   const LaneAwareSlotSet &LaneAwareSpillSlots)
       : MF(mf), LIS(Analyses.LIS), LSS(Analyses.LSS), MDT(Analyses.MDT),
         VRM(vrm), MRI(mf.getRegInfo()), TII(*mf.getSubtarget().getInstrInfo()),
-        MBFI(Analyses.MBFI), Matrix(matrix), IPA(LIS, mf.getNumBlockIDs()) {}
+        MBFI(Analyses.MBFI), Matrix(matrix), IPA(LIS, mf.getNumBlockIDs()),
+        LaneAwareSpillSlots(LaneAwareSpillSlots) {}
 
+  std::optional<SpillAccess> getSpillAccess(const MachineInstr &Spill,
+                                            int StackSlot) const;
   void addToMergeableSpills(MachineInstr &Spill, int StackSlot,
                             Register Original);
+  unsigned
+  addToMergeableSpills(iterator_range<MachineBasicBlock::iterator> Spills,
+                       int StackSlot, Register Original, bool Exact);
   bool rmFromMergeableSpills(MachineInstr &Spill, int StackSlot);
   void addDeadSpillCandidate(const MachineInstr &Spill, int StackSlot);
   void hoistAllSpills();
@@ -198,6 +236,7 @@ class InlineSpiller : public Spiller {
   // Virtual registers whose saves were forwarded to restores, by stack slot.
   DenseMap<int, SmallVector<Register, 4>> ForwardedStoreRegs;
 
+  LaneAwareSlotSet LaneAwareSpillSlots;
   // Object records spills information and does the hoisting.
   HoistSpillHelper HSpiller;
 
@@ -212,8 +251,8 @@ public:
       : MF(MF), LIS(Analyses.LIS), LSS(Analyses.LSS), VRM(VRM),
         MRI(MF.getRegInfo()), TII(*MF.getSubtarget().getInstrInfo()),
         TRI(*MF.getSubtarget().getRegisterInfo()), Matrix(Matrix),
-        DebugVars(Analyses.DebugVars), HSpiller(Analyses, MF, VRM, Matrix),
-        VRAI(VRAI) {}
+        DebugVars(Analyses.DebugVars),
+        HSpiller(Analyses, MF, VRM, Matrix, LaneAwareSpillSlots), VRAI(VRAI) {}
 
   void spill(LiveRangeEdit &, AllocationOrder *Order = nullptr) override;
   ArrayRef<Register> getSpilledRegs() override { return RegsToSpill; }
@@ -228,7 +267,9 @@ private:
 
   bool isSibling(Register Reg);
   bool hoistSpillInsideBB(LiveInterval &SpillLI, MachineInstr &CopyMI);
-  void eliminateRedundantSpills(LiveInterval &LI, VNInfo *VNI);
+  void
+  eliminateRedundantSpills(LiveInterval &LI, VNInfo *VNI,
+                           LaneBitmask SpilledLanes = LaneBitmask::getAll());
   void eliminateRedundantRestores();
   bool tryForwardFromStoreToRestore(MachineInstr &Store, MachineInstr &Restore);
 
@@ -241,8 +282,8 @@ private:
   bool foldMemoryOperand(ArrayRef<std::pair<MachineInstr *, unsigned>>,
                          MachineInstr *LoadMI = nullptr);
   void insertReload(Register VReg, SlotIndex, MachineBasicBlock::iterator MI);
-  void insertSpill(Register VReg, MachineBasicBlock::iterator MI);
-
+  void insertSpill(Register VReg, MachineBasicBlock::iterator MI,
+                   LaneBitmask Requested);
   void spillAroundUses(Register Reg);
   void spillAll();
 };
@@ -384,8 +425,14 @@ bool InlineSpiller::isSnippet(const LiveInterval &SnipLI) {
     if (SnipLI.reg() == TII.isLoadFromStackSlot(MI, FI) && FI == StackSlot)
       continue;
 
-    // Allow stack slot stores.
-    if (SnipLI.reg() == TII.isStoreToStackSlot(MI, FI) && FI == StackSlot)
+    // Allow stack slot stores. Partial stores must cover the whole value to be
+    // treated as snippet uses.
+    TypeSize StoreBytes = TypeSize::getZero();
+    if (SnipLI.reg() == TII.isStoreToStackSlot(MI, FI, StoreBytes) &&
+        FI == StackSlot &&
+        (StoreBytes.isScalable() || StoreBytes.isZero() ||
+         StoreBytes.getFixedValue() ==
+             TRI.getSpillSize(*MRI.getRegClass(SnipLI.reg()))))
       continue;
 
     if (StatepointOpers::isFoldableReg(&MI, SnipLI.reg()))
@@ -434,6 +481,41 @@ bool InlineSpiller::isSibling(Register Reg) {
   return Reg.isVirtual() && VRM.getOriginal(Reg) == Original;
 }
 
+static void updateSpillSrcLiveness(
+    Register SrcReg, iterator_range<MachineBasicBlock::iterator> Spills,
+    LiveIntervals &LIS, VirtRegMap &VRM, LiveRegMatrix *Matrix, bool Shrink) {
+  SmallVector<unsigned, 4> SubRegs;
+  for (const MachineInstr &MI : Spills)
+    for (const MachineOperand &MO : MI.all_uses())
+      if (MO.getReg() == SrcReg && MO.getSubReg() && MO.readsReg())
+        SubRegs.push_back(MO.getSubReg());
+  if (SubRegs.empty())
+    return;
+
+  LiveInterval &LI = LIS.getInterval(SrcReg);
+  MCRegister PhysReg = Matrix ? VRM.getPhys(SrcReg) : MCRegister();
+  if (PhysReg)
+    Matrix->unassign(LI);
+
+  // Replacing a whole-register use with individual spill uses can introduce
+  // both the first subregister use and new subrange boundaries.
+  const auto &MRI = VRM.getMachineFunction().getRegInfo();
+  const auto &TRI = *MRI.getTargetRegisterInfo();
+  auto &Alloc = LIS.getVNInfoAllocator();
+  if (!LI.hasSubRanges())
+    LI.createSubRangeFrom(Alloc, MRI.getMaxLaneMaskForVReg(SrcReg), LI);
+  for (unsigned SubReg : SubRegs)
+    LI.refineSubRanges(
+        Alloc, TRI.getSubRegIndexLaneMask(SubReg),
+        [](LiveInterval::SubRange &) {}, *LIS.getSlotIndexes(), TRI);
+  LI.removeEmptySubRanges();
+  if (Shrink)
+    LIS.shrinkToUses(&LI);
+
+  if (PhysReg)
+    Matrix->assign(LI, PhysReg);
+}
+
 /// It is beneficial to spill to earlier place in the same BB in case
 /// as follows:
 /// There is an alternative def earlier in the same MBB.
@@ -463,10 +545,12 @@ bool InlineSpiller::hoistSpillInsideBB(LiveInterval &SpillLI,
 
   Register SrcReg = CopyMI.getOperand(1).getReg();
   LiveInterval &SrcLI = LIS.getInterval(SrcReg);
-  VNInfo *SrcVNI = SrcLI.getVNInfoAt(Idx);
   LiveQueryResult SrcQ = SrcLI.Query(Idx);
+  if (!SrcQ.isKill())
+    return false;
+  VNInfo *SrcVNI = SrcQ.valueIn();
   MachineBasicBlock *DefMBB = LIS.getMBBFromIndex(SrcVNI->def);
-  if (DefMBB != CopyMI.getParent() || !SrcQ.isKill())
+  if (DefMBB != CopyMI.getParent())
     return false;
 
   MachineBasicBlock *MBB = DefMBB;
@@ -478,6 +562,24 @@ bool InlineSpiller::hoistSpillInsideBB(LiveInterval &SpillLI,
     assert(DefMI && "Defining instruction disappeared");
     MII = DefMI;
     ++MII;
+  }
+
+  const bool LaneAware = LaneAwareSpillSlots.contains(StackSlot);
+  const TargetRegisterClass *RC = MRI.getRegClass(SrcReg);
+  LaneBitmask Requested = LaneBitmask::getAll();
+  LaneBitmask StoreMask = Requested;
+  bool ExactPartialSpill = false;
+  if (LaneAware) {
+    LaneBitmask DefMask =
+        AnalyzeVirtRegLanesInBundle(CopyMI, SpillLI.reg(), MRI, TRI).second;
+    Requested = DefMask & getLiveLaneMaskAt(SpillLI, Idx.getDeadSlot(), MRI) &
+                getLiveLaneMaskAt(SrcLI, Idx, MRI);
+    if (Requested.none())
+      return false;
+
+    auto Parts = TII.getPartialSpillParts(RC, Requested);
+    StoreMask = Parts.StoreMask;
+    ExactPartialSpill = !Parts.SubRegs.empty() && StoreMask == Requested;
   }
 
   // When the def is a PHI, the store may be inserted after the prologue
@@ -497,6 +599,11 @@ bool InlineSpiller::hoistSpillInsideBB(LiveInterval &SpillLI,
       return false;
   }
 
+  LLVM_DEBUG({
+    dbgs() << "Before hoistSpillInsideBB (COPY " << Idx << "):\n";
+    MBB->print(dbgs(), LIS.getSlotIndexes());
+  });
+
   // Conservatively extend the stack slot range to the range of the original
   // value. We may be able to do better with stack slot coloring by being more
   // careful here.
@@ -509,14 +616,18 @@ bool InlineSpiller::hoistSpillInsideBB(LiveInterval &SpillLI,
 
   // We are going to spill SrcVNI immediately after its def, so clear out
   // any later spills of the same value.
-  eliminateRedundantSpills(SrcLI, SrcVNI);
+  if (!LaneAware || ExactPartialSpill)
+    eliminateRedundantSpills(SrcLI, SrcVNI, StoreMask);
+  else
+    StackInt->MergeValueInAsValue(SrcLI, SrcVNI, StackInt->getValNumInfo(0));
 
   MachineInstrSpan MIS(MII, MBB);
   // Insert spill without kill flag immediately after def.
-  TII.storeRegToStackSlot(*MBB, MII, SrcReg, false, StackSlot,
-                          MRI.getRegClass(SrcReg), Register());
+  TII.storeRegToStackSlot(*MBB, MII, SrcReg, false, StackSlot, RC, Register(),
+                          MachineInstr::NoFlags, StoreMask);
   LIS.InsertMachineInstrRangeInMaps(MIS.begin(), MII);
-  for (const MachineInstr &MI : make_range(MIS.begin(), MII))
+  auto Spills = make_range(MIS.begin(), MII);
+  for (const MachineInstr &MI : Spills)
     getVDefInterval(MI, LIS);
   --MII; // Point to store instruction.
   LLVM_DEBUG(dbgs() << "\thoisted: " << SrcVNI->def << '\t' << *MII);
@@ -529,12 +640,17 @@ bool InlineSpiller::hoistSpillInsideBB(LiveInterval &SpillLI,
     SrcLI.extendInBlock(LIS.getMBBStartIdx(MBB), StoreUseIdx);
   }
 
-  // If there is only 1 store instruction is required for spill, add it
-  // to mergeable list. In X86 AMX, 2 instructions are required to store.
-  // We disable the merge for this case.
-  if (MIS.begin() == MII)
-    HSpiller.addToMergeableSpills(*MII, StackSlot, Original);
-  ++NumSpills;
+  if (LaneAware) {
+    // LiveRangeEdit will shrink the source after the dead COPY is removed.
+    updateSpillSrcLiveness(SrcReg, Spills, LIS, VRM, Matrix, /*Shrink=*/false);
+    NumSpills += HSpiller.addToMergeableSpills(Spills, StackSlot, Original,
+                                               ExactPartialSpill);
+  } else {
+    // Some targets emit multiple instructions for a full-slot spill.
+    if (MIS.begin() == MII)
+      HSpiller.addToMergeableSpills(*MII, StackSlot, Original);
+    ++NumSpills;
+  }
   return true;
 }
 
@@ -605,7 +721,9 @@ bool InlineSpiller::tryForwardFromStoreToRestore(MachineInstr &Store,
   if (!StoreOperand || StoreOperand->getSubReg() || StoreOperand->isUndef())
     return false;
 
-  if (StoreFI != LoadFI || !MF.getFrameInfo().isSpillSlotObjectIndex(LoadFI))
+  // A partial store and reload of equal width may have different offsets.
+  if (StoreFI != LoadFI || !MF.getFrameInfo().isSpillSlotObjectIndex(LoadFI) ||
+      LaneAwareSpillSlots.contains(StoreFI))
     return false;
 
   if (StoreSize.isZero() || StoreSize != LoadSize)
@@ -729,26 +847,30 @@ void InlineSpiller::eliminateRedundantRestores() {
 }
 
 /// eliminateRedundantSpills - SLI:VNI is known to be on the stack. Remove any
-/// redundant spills of this value in SLI.reg and sibling copies.
-void InlineSpiller::eliminateRedundantSpills(LiveInterval &SLI, VNInfo *VNI) {
+/// redundant spills of this value in SLI.reg and sibling copies. For a partial
+/// spill, track the known lanes through each copy and match the entire store.
+void InlineSpiller::eliminateRedundantSpills(LiveInterval &SLI, VNInfo *VNI,
+                                             LaneBitmask SpilledLanes) {
   assert(VNI && "Missing value");
-  SmallVector<std::pair<LiveInterval*, VNInfo*>, 8> WorkList;
-  WorkList.push_back(std::make_pair(&SLI, VNI));
+  const bool LaneAware = LaneAwareSpillSlots.contains(StackSlot);
+  if (LaneAware && SpilledLanes.none())
+    return;
+  SmallVector<std::tuple<LiveInterval *, VNInfo *, LaneBitmask>, 8> WorkList;
+  WorkList.emplace_back(&SLI, VNI, SpilledLanes);
   assert(StackInt && "No stack slot assigned yet.");
 
   do {
-    LiveInterval *LI;
-    std::tie(LI, VNI) = WorkList.pop_back_val();
+    auto [LI, Value, KnownLanes] = WorkList.pop_back_val();
     Register Reg = LI->reg();
-    LLVM_DEBUG(dbgs() << "Checking redundant spills for " << VNI->id << '@'
-                      << VNI->def << " in " << *LI << '\n');
+    LLVM_DEBUG(dbgs() << "Checking redundant spills for " << Value->id << '@'
+                      << Value->def << " in " << *LI << '\n');
 
     // Regs to spill are taken care of.
     if (isRegToSpill(Reg))
       continue;
 
     // Add all of VNI's live range to StackInt.
-    StackInt->MergeValueInAsValue(*LI, VNI, StackInt->getValNumInfo(0));
+    StackInt->MergeValueInAsValue(*LI, Value, StackInt->getValNumInfo(0));
     LLVM_DEBUG(dbgs() << "Merged to stack int: " << *StackInt << '\n');
 
     // Find all spills and copies of VNI.
@@ -757,33 +879,53 @@ void InlineSpiller::eliminateRedundantSpills(LiveInterval &SLI, VNInfo *VNI) {
       if (!MI.mayStore() && !TII.isCopyInstr(MI))
         continue;
       SlotIndex Idx = LIS.getInstructionIndex(MI);
-      if (LI->getVNInfoAt(Idx) != VNI)
+      if (LI->getVNInfoAt(Idx) != Value)
         continue;
 
       // Follow sibling copies down the dominator tree.
       if (Register DstReg = isCopyOfBundle(MI, Reg, TII)) {
         if (isSibling(DstReg)) {
+          LaneBitmask CopiedLanes = KnownLanes;
+          if (LaneAware) {
+            const MachineOperand &Src = *TII.isCopyInstr(MI)->Source;
+            if (Src.getReg() != Reg || !Src.readsReg())
+              continue;
+            CopiedLanes &= TRI.getSubRegIndexLaneMask(Src.getSubReg()) &
+                           getLiveLaneMaskAt(*LI, Idx, MRI);
+            if (CopiedLanes.none())
+              continue;
+          }
           LiveInterval &DstLI = LIS.getInterval(DstReg);
           VNInfo *DstVNI = DstLI.getVNInfoAt(Idx.getRegSlot());
           assert(DstVNI && "Missing defined value");
           assert(DstVNI->def == Idx.getRegSlot() && "Wrong copy def slot");
 
-          WorkList.push_back(std::make_pair(&DstLI, DstVNI));
+          WorkList.emplace_back(&DstLI, DstVNI, CopiedLanes);
         }
         continue;
       }
 
-      // Erase spills.
-      int FI;
-      if (Reg == TII.isStoreToStackSlot(MI, FI) && FI == StackSlot) {
-        LLVM_DEBUG(dbgs() << "Redundant spill " << Idx << '\t' << MI);
-        // eliminateDeadDefs won't normally remove stores, so switch opcode.
-        MI.setDesc(TII.get(TargetOpcode::KILL));
-        DeadDefs.push_back(&MI);
-        ++NumSpillsRemoved;
-        if (HSpiller.rmFromMergeableSpills(MI, StackSlot))
-          --NumSpills;
+      if (LaneAware) {
+        auto Access = HSpiller.getSpillAccess(MI, StackSlot);
+        if (!Access || Access->SrcReg != Reg)
+          continue;
+        LaneBitmask Written = TRI.getSubRegIndexLaneMask(Access->Part) &
+                              LSS.getIntervalRegClass(StackSlot)->getLaneMask();
+        if ((Written & KnownLanes) != Written)
+          continue;
+      } else {
+        int FI;
+        if (TII.isStoreToStackSlot(MI, FI) != Reg || FI != StackSlot)
+          continue;
       }
+
+      LLVM_DEBUG(dbgs() << "Redundant spill " << Idx << '\t' << MI);
+      // eliminateDeadDefs won't normally remove stores, so switch opcode.
+      if (HSpiller.rmFromMergeableSpills(MI, StackSlot))
+        --NumSpills;
+      MI.setDesc(TII.get(TargetOpcode::KILL));
+      DeadDefs.push_back(&MI);
+      ++NumSpillsRemoved;
     }
   } while (!WorkList.empty());
 }
@@ -1216,7 +1358,7 @@ foldMemoryOperand(ArrayRef<std::pair<MachineInstr *, unsigned>> Ops,
   if (Ops.back().first != MI || MI->isBundled())
     return false;
 
-  bool WasCopy = TII.isCopyInstr(*MI).has_value();
+  const auto Copy = TII.isCopyInstr(*MI);
   Register ImpReg;
 
   // TII::foldMemoryOperand will do what we need here for statepoint
@@ -1286,11 +1428,32 @@ foldMemoryOperand(ArrayRef<std::pair<MachineInstr *, unsigned>> Ops,
       MI->untieRegOperand(Idx);
     }
 
+  std::optional<LaneBitmask> StoreMask;
+  Register SpillSrc;
+  bool ExactPartialSpill = false;
+  if (Copy && FoldOps.size() == 1 && FoldOps.front() == 0 &&
+      LaneAwareSpillSlots.contains(StackSlot) &&
+      Copy->Source->getReg().isVirtual() && Copy->Source->readsReg()) {
+    Register SrcReg = Copy->Source->getReg();
+    const auto *RC = MRI.getRegClass(Copy->Destination->getReg());
+    SlotIndex CopyIdx = LIS.getInstructionIndex(*MI);
+    // The generic fold only accepts whole-register copies.
+    LaneBitmask Requested =
+        RC->getLaneMask() &
+        getLiveLaneMaskAt(LIS.getInterval(SrcReg), CopyIdx, MRI);
+    auto Parts = TII.getPartialSpillParts(RC, Requested);
+    if (!Parts.SubRegs.empty()) {
+      StoreMask = Parts.StoreMask;
+      SpillSrc = SrcReg;
+      ExactPartialSpill = Parts.StoreMask == Requested;
+    }
+  }
+
   MachineInstr *CopyMI = nullptr;
   MachineInstr *FoldMI =
-      LoadMI
-          ? TII.foldMemoryOperand(*MI, FoldOps, *LoadMI, CopyMI, &LIS, &VRM)
-          : TII.foldMemoryOperand(*MI, FoldOps, StackSlot, CopyMI, &LIS, &VRM);
+      LoadMI ? TII.foldMemoryOperand(*MI, FoldOps, *LoadMI, CopyMI, &LIS, &VRM)
+             : TII.foldMemoryOperand(*MI, FoldOps, StackSlot, CopyMI, &LIS,
+                                     &VRM, StoreMask);
   if (!FoldMI) {
     // Re-tie operands.
     for (auto Tied : TiedOps)
@@ -1422,25 +1585,38 @@ foldMemoryOperand(ArrayRef<std::pair<MachineInstr *, unsigned>> Ops,
         FoldMI->removeOperand(i - 1);
     }
 
+  if (StoreMask) {
+    auto Spills = make_range(MIS.begin(), MIS.end());
+    // Earlier stores in a folded COPY can precede the original slot def.
+    SlotIndex First = LIS.getInstructionIndex(*Spills.begin()).getRegSlot();
+    SlotIndex Last = FoldIdx.getRegSlot();
+    if (First < Last && StackInt->liveAt(Last))
+      StackInt->addSegment({First, Last, StackInt->getValNumInfo(0)});
+    updateSpillSrcLiveness(SpillSrc, Spills, LIS, VRM, Matrix, /*Shrink=*/true);
+  }
+
   LLVM_DEBUG(dumpMachineInstrRangeWithSlotIndex(MIS.begin(), MIS.end(), LIS,
                                                 "folded"));
 
-  if (!WasCopy)
+  if (!Copy)
     ++NumFolded;
   else if (Ops.front().second == 0) {
-    ++NumSpills;
-    // If there is only 1 store instruction is required for spill, add it
-    // to mergeable list. In X86 AMX, 2 instructions are required to store.
-    // We disable the merge for this case.
-    if (std::distance(MIS.begin(), MIS.end()) <= 1)
-      HSpiller.addToMergeableSpills(*FoldMI, StackSlot, Original);
+    if (LaneAwareSpillSlots.contains(StackSlot)) {
+      NumSpills +=
+          HSpiller.addToMergeableSpills(make_range(MIS.begin(), MIS.end()),
+                                        StackSlot, Original, ExactPartialSpill);
+    } else {
+      ++NumSpills;
+      // A folded spill can expand to multiple instructions (e.g. X86 AMX).
+      if (hasSingleElement(MIS))
+        HSpiller.addToMergeableSpills(*FoldMI, StackSlot, Original);
+    }
   } else
     ++NumReloads;
   return true;
 }
 
-void InlineSpiller::insertReload(Register NewVReg,
-                                 SlotIndex Idx,
+void InlineSpiller::insertReload(Register NewVReg, SlotIndex Idx,
                                  MachineBasicBlock::iterator MI) {
   MachineBasicBlock &MBB = *MI->getParent();
 
@@ -1469,22 +1645,35 @@ static bool isRealSpill(const MachineInstr &Def, Register Reg) {
   });
 }
 
-/// insertSpill - Insert a spill of NewVReg after MI.
 void InlineSpiller::insertSpill(Register NewVReg,
-                                MachineBasicBlock::iterator MI) {
+                                MachineBasicBlock::iterator MI,
+                                LaneBitmask Requested) {
   // Spill are not terminators, so inserting spills after terminators will
   // violate invariants in MachineVerifier.
   assert(!MI->isTerminator() && "Inserting a spill after a terminator");
   MachineBasicBlock &MBB = *MI->getParent();
 
-  MachineInstrSpan MIS(MI, &MBB);
   MachineBasicBlock::iterator SpillBefore = std::next(MI);
   bool IsRealSpill = isRealSpill(*MI, NewVReg);
-
-  if (IsRealSpill)
-    TII.storeRegToStackSlot(MBB, SpillBefore, NewVReg, false, StackSlot,
-                            MRI.getRegClass(NewVReg), Register());
-  else
+  const bool LaneAware = LaneAwareSpillSlots.contains(StackSlot);
+  bool ExactPartialSpill = false;
+  if (IsRealSpill) {
+    const auto *RC = MRI.getRegClass(NewVReg);
+    if (LaneAware) {
+      auto Parts = TII.getPartialSpillParts(RC, Requested);
+      TII.storeRegToStackSlot(MBB, SpillBefore, NewVReg, false, StackSlot, RC,
+                              Register(), MachineInstr::NoFlags,
+                              Parts.StoreMask);
+      if (!Parts.SubRegs.empty()) {
+        if (Parts.StoreMask != RC->getLaneMask())
+          ++NumNativePartialStores;
+        ExactPartialSpill = Parts.StoreMask == Requested;
+      }
+    } else {
+      TII.storeRegToStackSlot(MBB, SpillBefore, NewVReg, false, StackSlot, RC,
+                              Register());
+    }
+  } else
     // Don't spill undef value.
     // Anything works for undef, in particular keeping the memory
     // uninitialized is a viable option and it saves code size and
@@ -1492,19 +1681,20 @@ void InlineSpiller::insertSpill(Register NewVReg,
     BuildMI(MBB, SpillBefore, MI->getDebugLoc(), TII.get(TargetOpcode::KILL))
         .addReg(NewVReg);
 
-  MachineBasicBlock::iterator Spill = std::next(MI);
-  LIS.InsertMachineInstrRangeInMaps(Spill, MIS.end());
-  for (const MachineInstr &MI : make_range(Spill, MIS.end()))
+  auto Spills = make_range(std::next(MI), SpillBefore);
+  LIS.InsertMachineInstrRangeInMaps(Spills.begin(), Spills.end());
+  for (MachineInstr &MI : Spills)
     getVDefInterval(MI, LIS);
-
-  LLVM_DEBUG(
-      dumpMachineInstrRangeWithSlotIndex(Spill, MIS.end(), LIS, "spill"));
-  ++NumSpills;
-  // If there is only 1 store instruction is required for spill, add it
-  // to mergeable list. In X86 AMX, 2 instructions are required to store.
-  // We disable the merge for this case.
-  if (IsRealSpill && std::distance(Spill, MIS.end()) <= 1)
-    HSpiller.addToMergeableSpills(*Spill, StackSlot, Original);
+  LLVM_DEBUG(dumpMachineInstrRangeWithSlotIndex(Spills.begin(), Spills.end(),
+                                                LIS, "spill"));
+  if (LaneAware) {
+    NumSpills += HSpiller.addToMergeableSpills(Spills, StackSlot, Original,
+                                               ExactPartialSpill);
+  } else {
+    ++NumSpills;
+    if (IsRealSpill && hasSingleElement(Spills))
+      HSpiller.addToMergeableSpills(*Spills.begin(), StackSlot, Original);
+  }
 }
 
 /// spillAroundUses - insert spill code around each use of Reg.
@@ -1565,7 +1755,18 @@ void InlineSpiller::spillAroundUses(Register Reg) {
       } else {
         // This is a reload for a sib-reg copy. Drop spills downstream.
         LiveInterval &SibLI = LIS.getInterval(SibReg);
-        eliminateRedundantSpills(SibLI, SibLI.getVNInfoAt(Idx));
+        VNInfo *SibVNI = SibLI.getVNInfoAt(Idx);
+        if (!LaneAwareSpillSlots.contains(StackSlot)) {
+          eliminateRedundantSpills(SibLI, SibVNI);
+        } else {
+          const MachineOperand &Src = *TII.isCopyInstr(MI)->Source;
+          if (Src.readsReg()) {
+            LaneBitmask Live =
+                getLiveLaneMaskAt(OldLI, Idx.getBaseIndex(), MRI) &
+                TRI.getSubRegIndexLaneMask(Src.getSubReg());
+            eliminateRedundantSpills(SibLI, SibVNI, Live);
+          }
+        }
         // The COPY will fold to a reload below.
       }
     }
@@ -1581,20 +1782,27 @@ void InlineSpiller::spillAroundUses(Register Reg) {
     if (RI.Reads)
       insertReload(NewVReg, Idx, &MI);
 
-    // Rewrite instruction operands.
+    LaneBitmask LiveAfter = LaneBitmask::getAll();
+    if (RI.Writes && LaneAwareSpillSlots.contains(StackSlot))
+      LiveAfter = getLiveLaneMaskAt(OldLI, Idx.getDeadSlot(), MRI);
+
+    // Rewrite instruction operands and collect the lanes defined by the bundle.
+    LaneBitmask DefMask;
     bool hasLiveDef = false;
     for (const auto &OpPair : Ops) {
       MachineOperand &MO = OpPair.first->getOperand(OpPair.second);
       MO.setReg(NewVReg);
-      if (MO.isDef() && !MO.isDead())
-        hasLiveDef = true;
+      if (MO.isDef()) {
+        DefMask |= TRI.getSubRegIndexLaneMask(MO.getSubReg());
+        hasLiveDef |= !MO.isDead();
+      }
     }
     LLVM_DEBUG(dbgs() << "\trewrite: " << Idx << '\t' << MI << '\n');
 
     // FIXME: Use a second vreg if instruction has no tied ops.
-    if (RI.Writes)
-      if (hasLiveDef)
-        insertSpill(NewVReg, &MI);
+    LaneBitmask Requested = DefMask & LiveAfter;
+    if (hasLiveDef && Requested.any())
+      insertSpill(NewVReg, &MI, Requested);
   }
 }
 
@@ -1603,8 +1811,14 @@ void InlineSpiller::spillAll() {
   // Update LiveStacks now that we are committed to spilling.
   if (StackSlot == VirtRegMap::NO_STACK_SLOT) {
     StackSlot = VRM.assignVirt2StackSlot(Original);
-    StackInt = &LSS.getOrCreateInterval(StackSlot, MRI.getRegClass(Original));
+    const auto *RC = MRI.getRegClass(Original);
+    StackInt = &LSS.getOrCreateInterval(StackSlot, RC);
     StackInt->getNextValue(SlotIndex(), LSS.getVNInfoAllocator());
+    bool LaneAware = !TII.getPartialSpillParts(RC).SubRegs.empty();
+    if (LaneAware)
+      LaneAwareSpillSlots.insert(StackSlot);
+    LLVM_DEBUG(dbgs() << "Classified SS#" << StackSlot << " as "
+                      << (LaneAware ? "LaneAware" : "Plain") << '\n');
   } else
     StackInt = &LSS.getInterval(StackSlot);
 
@@ -1680,11 +1894,55 @@ void InlineSpiller::spill(LiveRangeEdit &edit, AllocationOrder *order) {
 void InlineSpiller::postOptimization() {
   eliminateRedundantRestores();
   HSpiller.hoistAllSpills();
+  LaneAwareSpillSlots.clear();
+}
+
+std::optional<HoistSpillHelper::SpillAccess>
+HoistSpillHelper::getSpillAccess(const MachineInstr &Spill,
+                                 int StackSlot) const {
+  if (!LaneAwareSpillSlots.contains(StackSlot)) {
+    uint64_t Size = MF.getFrameInfo().getObjectSize(StackSlot);
+    return SpillAccess{{0, Size}, 0, Register()};
+  }
+
+  int FI;
+  TypeSize MemBytes = TypeSize::getZero();
+  StackOffset Offset;
+  Register SrcReg = TII.isStoreToStackSlot(Spill, FI, MemBytes, Offset);
+  if (!SrcReg || FI != StackSlot)
+    return std::nullopt;
+
+  const auto &TRI = *MF.getSubtarget().getRegisterInfo();
+  const auto *RC = LSS.getIntervalRegClass(StackSlot);
+  for (const MachineOperand &Src : Spill.explicit_uses()) {
+    if (!Src.isReg() || Src.getReg() != SrcReg || !Src.readsReg())
+      continue;
+    unsigned Part = Src.getSubReg();
+    if (Part && !TRI.isSubRegValidForRegClass(RC, Part))
+      continue;
+    if (!Part && (!SrcReg.isVirtual() ||
+                  MRI.getRegClass(SrcReg)->getLaneMask() != RC->getLaneMask()))
+      continue;
+
+    // Only merge natural writes to the source register's corresponding range.
+    unsigned Size, Start;
+    if (TII.getStackSlotRange(RC, Part, Size, Start, MF) && Size &&
+        MemBytes == TypeSize::getFixed(Size) &&
+        Offset == StackOffset::getFixed(Start))
+      return SpillAccess{{Start, uint64_t(Start) + Size}, Part, SrcReg};
+  }
+  return std::nullopt;
 }
 
 /// When a spill is inserted, add the spill to MergeableSpills map.
 void HoistSpillHelper::addToMergeableSpills(MachineInstr &Spill, int StackSlot,
                                             Register Original) {
+  auto Access = getSpillAccess(Spill, StackSlot);
+  if (!Access) {
+    UnmergeablePartialSlots.insert(StackSlot);
+    return;
+  }
+
   BumpPtrAllocator &Allocator = LIS.getVNInfoAllocator();
   LiveInterval &OrigLI = LIS.getInterval(Original);
   // save a copy of LiveInterval in StackSlotToOrigLI because the original
@@ -1699,21 +1957,48 @@ void HoistSpillHelper::addToMergeableSpills(MachineInstr &Spill, int StackSlot,
 
   SlotIndex Idx = LIS.getInstructionIndex(Spill);
   VNInfo *OrigVNI = Place->second->getVNInfoAt(Idx.getRegSlot());
-  std::pair<int, VNInfo *> MIdx = std::make_pair(StackSlot, OrigVNI);
-  MergeableSpills[MIdx].insert(&Spill);
+  if (LaneAwareSpillSlots.contains(StackSlot) && !OrigVNI) {
+    UnmergeablePartialSlots.insert(StackSlot);
+    return;
+  }
+  auto &Groups = MergeableSpills[{StackSlot, OrigVNI}];
+  auto Group = Groups.try_emplace(Access->Range, Access->Part).first;
+  Group->second.Spills.insert(&Spill);
 }
 
-/// When a spill is removed, remove the spill from MergeableSpills map.
-/// Return true if the spill is removed successfully.
+/// Add a lane-aware spill's stores and return how many were emitted.
+unsigned HoistSpillHelper::addToMergeableSpills(
+    iterator_range<MachineBasicBlock::iterator> Spills, int StackSlot,
+    Register Original, bool Exact) {
+  unsigned NumStores = 0;
+  for (MachineInstr &Spill : Spills) {
+    if (!Spill.mayStore())
+      continue;
+    ++NumStores;
+    if (Exact)
+      addToMergeableSpills(Spill, StackSlot, Original);
+    else
+      UnmergeablePartialSlots.insert(StackSlot);
+  }
+  return NumStores;
+}
+
+/// Remove a spill from MergeableSpills and return whether it was recorded.
 bool HoistSpillHelper::rmFromMergeableSpills(MachineInstr &Spill,
                                              int StackSlot) {
   auto It = StackSlotToOrigLI.find(StackSlot);
   if (It == StackSlotToOrigLI.end())
     return false;
+  auto Access = getSpillAccess(Spill, StackSlot);
+  if (!Access)
+    return false;
   SlotIndex Idx = LIS.getInstructionIndex(Spill);
   VNInfo *OrigVNI = It->second->getVNInfoAt(Idx.getRegSlot());
-  std::pair<int, VNInfo *> MIdx = std::make_pair(StackSlot, OrigVNI);
-  return MergeableSpills[MIdx].erase(&Spill);
+  auto Groups = MergeableSpills.find({StackSlot, OrigVNI});
+  if (Groups == MergeableSpills.end())
+    return false;
+  auto Group = Groups->second.find(Access->Range);
+  return Group != Groups->second.end() && Group->second.Spills.erase(&Spill);
 }
 
 /// Record that the save \p Spill may be dead because a restore of the value it
@@ -1806,7 +2091,8 @@ SmallPtrSet<VNInfo *, 8> HoistSpillHelper::collectUsedSpillValues() const {
           continue;
         int FI = MO.getIndex();
         auto It = StackSlotToOrigLI.find(FI);
-        if (It == StackSlotToOrigLI.end() || isFullSlotStore(MI, FI))
+        if (It == StackSlotToOrigLI.end() || LaneAwareSpillSlots.contains(FI) ||
+            isFullSlotStore(MI, FI))
           continue;
         LiveInterval &OrigLI = *It->second;
         SlotIndex Idx = LIS.getInstructionIndex(MI).getRegSlot(true);
@@ -1840,7 +2126,8 @@ SmallPtrSet<VNInfo *, 8> HoistSpillHelper::collectUsedSpillValues() const {
 /// Check BB to see if it is a possible target BB to place a hoisted spill,
 /// i.e., there should be a living sibling of OrigReg at the insert point.
 bool HoistSpillHelper::isSpillCandBB(LiveInterval &OrigLI, VNInfo &OrigVNI,
-                                     MachineBasicBlock &BB, Register &LiveReg) {
+                                     MachineBasicBlock &BB, Register &LiveReg,
+                                     SpillRange Range, unsigned Part) {
   SlotIndex Idx = IPA.getLastInsertPoint(OrigLI, BB);
   // The original def could be after the last insert point in the root block,
   // we can't hoist to here.
@@ -1852,12 +2139,33 @@ bool HoistSpillHelper::isSpillCandBB(LiveInterval &OrigLI, VNInfo &OrigVNI,
   }
   Register OrigReg = OrigLI.reg();
   SmallSetVector<Register, 16> &Siblings = Virt2SiblingsMap[OrigReg];
+  if (Part && OrigLI.getVNInfoAt(Idx) != &OrigVNI)
+    return false;
   assert(OrigLI.getVNInfoAt(Idx) == &OrigVNI && "Unexpected VNI");
 
   for (const Register &SibReg : Siblings) {
+    if (Part && !LIS.hasInterval(SibReg))
+      continue;
     LiveInterval &LI = LIS.getInterval(SibReg);
     if (!LI.getVNInfoAt(Idx))
       continue;
+    if (Part) {
+      const auto &TRI = *MF.getSubtarget().getRegisterInfo();
+      const auto *RC = MRI.getRegClass(SibReg);
+      LaneBitmask Mask = TRI.getSubRegIndexLaneMask(Part);
+      unsigned Size, Start;
+      if (!TRI.isSubRegValidForRegClass(RC, Part) ||
+          !TII.getStackSlotRange(RC, Part, Size, Start, MF) ||
+          Range != SpillRange{Start, uint64_t(Start) + Size} ||
+          Mask == RC->getLaneMask() ||
+          (getLiveLaneMaskAt(LI, Idx, MRI) & Mask) != Mask)
+        continue;
+      auto Parts = TII.getPartialSpillParts(RC, Mask);
+      if (Parts.SubRegs.empty() || Parts.StoreMask != Mask)
+        continue;
+      LiveReg = SibReg;
+      return true;
+    }
     // All of the sub-ranges should be alive at the prospective slot index.
     // Otherwise, we might risk storing unrelated / compromised values from some
     // sub-registers to the spill slot.
@@ -1993,7 +2301,8 @@ void HoistSpillHelper::runHoistSpills(
     LiveInterval &OrigLI, VNInfo &OrigVNI,
     SmallPtrSet<MachineInstr *, 16> &Spills,
     SmallVectorImpl<MachineInstr *> &SpillsToRm,
-    DenseMap<MachineBasicBlock *, Register> &SpillsToIns) {
+    DenseMap<MachineBasicBlock *, Register> &SpillsToIns, SpillRange Range,
+    unsigned Part) {
   // Visit order of dominator tree nodes.
   SmallVector<MachineDomTreeNode *, 32> Orders;
   // SpillsToKeep contains all the nodes where spills are to be inserted
@@ -2064,7 +2373,7 @@ void HoistSpillHelper::runHoistSpills(
 
     // Check whether Block is a possible candidate to insert spill.
     Register LiveReg;
-    if (!isSpillCandBB(OrigLI, OrigVNI, *Block, LiveReg))
+    if (!isSpillCandBB(OrigLI, OrigVNI, *Block, LiveReg, Range, Part))
       continue;
 
     // If there are multiple spills that could be merged, bias a little
@@ -2108,6 +2417,72 @@ void HoistSpillHelper::runHoistSpills(
   }
 }
 
+HoistSpillHelper::SpillGroups
+HoistSpillHelper::groupSpillsByPart(int Slot, const SpillGroups &Groups) const {
+  // Single-word spills are already grouped by word.
+  if (none_of(Groups, [](const auto &Entry) {
+        const auto &[Range, Group] = Entry;
+        return !Group.Spills.empty() && Range.second - Range.first > 4;
+      }))
+    return {};
+
+  const auto *RC = LSS.getIntervalRegClass(Slot);
+  const auto &TRI = *MRI.getTargetRegisterInfo();
+  SmallVector<std::pair<SpillRange, unsigned>, 8> Parts;
+  for (unsigned Part : TII.getPartialSpillParts(RC).SubRegs) {
+    unsigned Size, Start;
+    if (!TII.getStackSlotRange(RC, Part, Size, Start, MF) || Size != 4)
+      return {};
+    Parts.emplace_back(SpillRange{Start, uint64_t(Start) + Size}, Part);
+  }
+
+  SpillGroups WordGroups;
+  for (const auto &[Range, Group] : Groups) {
+    if (Group.Spills.empty())
+      continue;
+    LaneBitmask Covered;
+    uint64_t End = Range.first;
+    for (const auto &[WordRange, Part] : Parts) {
+      if (WordRange.first < Range.first || WordRange.second > Range.second)
+        continue;
+      if (WordRange.first != End)
+        return {};
+      End = WordRange.second;
+      Covered |= TRI.getSubRegIndexLaneMask(Part);
+      auto Word = WordGroups.try_emplace(WordRange, Part).first;
+      Word->second.Spills.insert(Group.Spills.begin(), Group.Spills.end());
+    }
+    if (End != Range.second ||
+        Covered != (TRI.getSubRegIndexLaneMask(Group.Part) & RC->getLaneMask()))
+      return {};
+  }
+  return WordGroups;
+}
+
+void HoistSpillHelper::insertHoistedSpill(MachineBasicBlock &BB,
+                                          MachineBasicBlock::iterator Insert,
+                                          Register SrcReg, int Slot,
+                                          std::optional<LaneBitmask> Lanes) {
+  MachineInstrSpan MIS(Insert, &BB);
+  const auto *RC = MRI.getRegClass(SrcReg);
+  if (Lanes)
+    TII.storeRegToStackSlot(BB, Insert, SrcReg, false, Slot, RC, Register(),
+                            MachineInstr::NoFlags, *Lanes);
+  else
+    TII.storeRegToStackSlot(BB, Insert, SrcReg, false, Slot, RC, Register());
+  auto Spills = make_range(MIS.begin(), Insert);
+  LIS.InsertMachineInstrRangeInMaps(Spills.begin(), Spills.end());
+  for (const MachineInstr &MI : Spills)
+    getVDefInterval(MI, LIS);
+  if (Lanes) {
+    updateSpillSrcLiveness(SrcReg, Spills, LIS, VRM, Matrix, /*Shrink=*/false);
+    NumSpills += llvm::count_if(
+        Spills, [](const MachineInstr &MI) { return MI.mayStore(); });
+  } else {
+    ++NumSpills;
+  }
+}
+
 /// For spills with equal values, remove redundant spills and hoist those left
 /// to less hot spots.
 ///
@@ -2141,82 +2516,110 @@ void HoistSpillHelper::hoistAllSpills() {
 
   SmallSetVector<int, 8> SlotsWithRemovedSpills;
 
-  // Each entry in MergeableSpills contains a spill set with equal values.
-  for (auto &Ent : MergeableSpills) {
-    int Slot = Ent.first.first;
-    LiveInterval &OrigLI = *StackSlotToOrigLI[Slot];
-    VNInfo *OrigVNI = Ent.first.second;
-    SmallPtrSet<MachineInstr *, 16> &EqValSpills = Ent.second;
-    if (Ent.second.empty())
+  const auto &TRI = *MRI.getTargetRegisterInfo();
+  for (auto &[Key, RangeGroups] : MergeableSpills) {
+    auto [Slot, OrigVNI] = Key;
+    bool Partial = LaneAwareSpillSlots.contains(Slot);
+    if (Partial && UnmergeablePartialSlots.contains(Slot))
       continue;
 
-    LLVM_DEBUG({
-      dbgs() << "\nFor Slot" << Slot << " and VN" << OrigVNI->id << ":\n"
-             << "Equal spills in BB: ";
-      for (const auto spill : EqValSpills)
-        dbgs() << spill->getParent()->getNumber() << " ";
-      dbgs() << "\n";
-    });
+    SpillGroups WordGroups;
+    if (Partial)
+      WordGroups = groupSpillsByPart(Slot, RangeGroups);
+    // A whole-tuple save in a lane-aware slot must participate word by word.
+    if (Partial && WordGroups.empty() &&
+        any_of(RangeGroups, [](const auto &Entry) {
+          return !Entry.second.Part && !Entry.second.Spills.empty();
+        }))
+      continue;
+    auto &Groups = WordGroups.empty() ? RangeGroups : WordGroups;
 
-    // SpillsToRm is the spill set to be removed from EqValSpills.
-    SmallVector<MachineInstr *, 16> SpillsToRm;
-    // SpillsToIns is the spill set to be newly inserted after hoisting.
-    DenseMap<MachineBasicBlock *, Register> SpillsToIns;
+    // A wide spill can occur in several groups. Analyze all of them before
+    // changing instructions or live intervals, then combine their decisions.
+    MapVector<MachineInstr *, LaneBitmask> RemovedLanes;
+    MapVector<std::pair<MachineBasicBlock *, Register>, LaneBitmask> Insertions;
+    LiveInterval &OrigLI = *StackSlotToOrigLI[Slot];
+    for (auto &[Range, Group] : Groups) {
+      auto &[Part, EqValSpills] = Group;
+      if (EqValSpills.empty())
+        continue;
 
-    if (DeadSpillCandidates.contains(OrigVNI) &&
-        !UsedValues.contains(OrigVNI)) {
-      // Restore forwarding removed every read of this value.
-      LLVM_DEBUG(dbgs() << "Removing unread spills of VN" << OrigVNI->id
-                        << '\n');
-      SpillsToRm.append(EqValSpills.begin(), EqValSpills.end());
-      EqValSpills.clear();
-      NumSpillsRemoved += SpillsToRm.size();
-      SlotsWithRemovedSpills.insert(Slot);
-    } else {
-      runHoistSpills(OrigLI, *OrigVNI, EqValSpills, SpillsToRm, SpillsToIns);
-    }
+      LLVM_DEBUG({
+        dbgs() << "\nFor Slot" << Slot << " and VN" << OrigVNI->id << ":\n"
+               << "Equal spills in BB: ";
+        for (const auto Spill : EqValSpills)
+          dbgs() << Spill->getParent()->getNumber() << " ";
+        dbgs() << "\n";
+      });
 
-    LLVM_DEBUG({
-      dbgs() << "Finally inserted spills in BB: ";
-      for (const auto &Ispill : SpillsToIns)
-        dbgs() << Ispill.first->getNumber() << " ";
-      dbgs() << "\nFinally removed spills in BB: ";
-      for (const auto Rspill : SpillsToRm)
-        dbgs() << Rspill->getParent()->getNumber() << " ";
-      dbgs() << "\n";
-    });
-
-    // Stack live range update.
-    LiveInterval &StackIntvl = LSS.getInterval(Slot);
-    if (!SpillsToIns.empty() || !SpillsToRm.empty())
-      StackIntvl.MergeValueInAsValue(OrigLI, OrigVNI,
-                                     StackIntvl.getValNumInfo(0));
-
-    // Insert hoisted spills.
-    for (auto const &Insert : SpillsToIns) {
-      MachineBasicBlock *BB = Insert.first;
-      Register LiveReg = Insert.second;
-      MachineBasicBlock::iterator MII = IPA.getLastInsertPointIter(OrigLI, *BB);
-      MachineInstrSpan MIS(MII, BB);
-      TII.storeRegToStackSlot(*BB, MII, LiveReg, false, Slot,
-                              MRI.getRegClass(LiveReg), Register());
-      LIS.InsertMachineInstrRangeInMaps(MIS.begin(), MII);
-      for (const MachineInstr &MI : make_range(MIS.begin(), MII))
-        getVDefInterval(MI, LIS);
-      ++NumSpills;
-    }
-
-    // Remove redundant spills or change them to dead instructions.
-    NumSpills -= SpillsToRm.size();
-    for (auto *const RMEnt : SpillsToRm) {
-      RMEnt->setDesc(TII.get(TargetOpcode::KILL));
-      for (unsigned i = RMEnt->getNumOperands(); i; --i) {
-        MachineOperand &MO = RMEnt->getOperand(i - 1);
-        if (MO.isReg() && MO.isImplicit() && MO.isDef() && !MO.isDead())
-          RMEnt->removeOperand(i - 1);
+      SmallVector<MachineInstr *, 16> SpillsToRm;
+      DenseMap<MachineBasicBlock *, Register> SpillsToIns;
+      if (!Part && DeadSpillCandidates.contains(OrigVNI) &&
+          !UsedValues.contains(OrigVNI)) {
+        // Restore forwarding removed every read of this value.
+        LLVM_DEBUG(dbgs() << "Removing unread spills of VN" << OrigVNI->id
+                          << '\n');
+        SpillsToRm.append(EqValSpills.begin(), EqValSpills.end());
+        EqValSpills.clear();
+        NumSpillsRemoved += SpillsToRm.size();
+        SlotsWithRemovedSpills.insert(Slot);
+      } else {
+        runHoistSpills(OrigLI, *OrigVNI, EqValSpills, SpillsToRm, SpillsToIns,
+                       Range, Part);
       }
+
+      LLVM_DEBUG({
+        dbgs() << "Finally inserted spills in BB: ";
+        for (const auto &Ispill : SpillsToIns)
+          dbgs() << Ispill.first->getNumber() << " ";
+        dbgs() << "\nFinally removed spills in BB: ";
+        for (const auto Rspill : SpillsToRm)
+          dbgs() << Rspill->getParent()->getNumber() << " ";
+        dbgs() << "\n";
+      });
+
+      LaneBitmask Mask = TRI.getSubRegIndexLaneMask(Part);
+      for (MachineInstr *Spill : SpillsToRm)
+        RemovedLanes[Spill] |= Mask;
+      for (auto [BB, Reg] : SpillsToIns)
+        Insertions[{BB, Reg}] |= Mask;
     }
-    Edit.eliminateDeadDefs(SpillsToRm, {});
+
+    if (Insertions.empty() && RemovedLanes.empty())
+      continue;
+    LiveInterval &StackIntvl = LSS.getInterval(Slot);
+    StackIntvl.MergeValueInAsValue(OrigLI, OrigVNI,
+                                   StackIntvl.getValNumInfo(0));
+
+    for (const auto &[Location, Mask] : Insertions) {
+      auto [BB, Reg] = Location;
+      auto MII = IPA.getLastInsertPointIter(OrigLI, *BB);
+      insertHoistedSpill(*BB, MII, Reg, Slot,
+                         Partial ? std::optional(Mask) : std::nullopt);
+    }
+
+    SmallVector<MachineInstr *, 16> DeadSpills;
+    NumSpills -= RemovedLanes.size();
+    for (auto [Spill, Mask] : RemovedLanes) {
+      if (Partial) {
+        auto Access = getSpillAccess(*Spill, Slot);
+        assert(Access && "Lost the original spill access");
+        LaneBitmask Remaining = TRI.getSubRegIndexLaneMask(Access->Part) &
+                                LSS.getIntervalRegClass(Slot)->getLaneMask() &
+                                ~Mask;
+        if (Remaining.any())
+          insertHoistedSpill(*Spill->getParent(), Spill->getIterator(),
+                             Access->SrcReg, Slot, Remaining);
+      }
+      Spill->setDesc(TII.get(TargetOpcode::KILL));
+      for (unsigned i = Spill->getNumOperands(); i; --i) {
+        MachineOperand &MO = Spill->getOperand(i - 1);
+        if (MO.isReg() && MO.isImplicit() && MO.isDef() && !MO.isDead())
+          Spill->removeOperand(i - 1);
+      }
+      DeadSpills.push_back(Spill);
+    }
+    Edit.eliminateDeadDefs(DeadSpills, {});
   }
 
   if (!SlotsWithRemovedSpills.empty())
