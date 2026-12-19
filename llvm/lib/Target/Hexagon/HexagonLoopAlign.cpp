@@ -19,43 +19,11 @@
 
 using namespace llvm;
 
-static cl::opt<bool>
-    DisableLoopAlign("disable-hexagon-loop-align", cl::Hidden,
-                     cl::desc("Disable Hexagon loop alignment pass"));
-
-static cl::opt<uint32_t> HVXLoopAlignLimitUB(
-    "hexagon-hvx-loop-align-limit-ub", cl::Hidden, cl::init(16),
-    cl::desc("Set hexagon hvx loop upper bound align limit"));
-
-static cl::opt<uint32_t> TinyLoopAlignLimitUB(
-    "hexagon-tiny-loop-align-limit-ub", cl::Hidden, cl::init(16),
-    cl::desc("Set hexagon tiny-core loop upper bound align limit"));
-
-static cl::opt<uint32_t>
-    LoopAlignLimitUB("hexagon-loop-align-limit-ub", cl::Hidden, cl::init(8),
-                     cl::desc("Set hexagon loop upper bound align limit"));
-
-static cl::opt<uint32_t>
-    LoopAlignLimitLB("hexagon-loop-align-limit-lb", cl::Hidden, cl::init(4),
-                     cl::desc("Set hexagon loop lower bound align limit"));
-
-static cl::opt<uint32_t>
-    LoopBndlAlignLimit("hexagon-loop-bundle-align-limit", cl::Hidden,
-                       cl::init(4),
-                       cl::desc("Set hexagon loop align bundle limit"));
-
-static cl::opt<uint32_t> TinyLoopBndlAlignLimit(
-    "hexagon-tiny-loop-bundle-align-limit", cl::Hidden, cl::init(8),
-    cl::desc("Set hexagon tiny-core loop align bundle limit"));
-
-static cl::opt<uint32_t>
-    LoopEdgeThreshold("hexagon-loop-edge-threshold", cl::Hidden, cl::init(7500),
-                      cl::desc("Set hexagon loop align edge threshold"));
-
 namespace {
 
 class HexagonLoopAlign : public MachineFunctionPass {
   const HexagonSubtarget *HST = nullptr;
+  const HexagonOptions *CLOpts = nullptr;
   const TargetMachine *HTM = nullptr;
   const HexagonInstrInfo *HII = nullptr;
 
@@ -111,22 +79,22 @@ bool HexagonLoopAlign::shouldBalignLoop(MachineBasicBlock &BB,
   });
 
   unsigned LimitUB = 0;
-  unsigned LimitBndl = LoopBndlAlignLimit;
+  unsigned LimitBndl = CLOpts->loop_bundle_align_limit;
   // The conditions in the order of priority.
   if (HST->isTinyCore()) {
-    LimitUB = TinyLoopAlignLimitUB;
-    LimitBndl = TinyLoopBndlAlignLimit;
+    LimitUB = CLOpts->tiny_loop_align_limit_ub;
+    LimitBndl = CLOpts->tiny_loop_bundle_align_limit;
   } else if (isVec)
-    LimitUB = HVXLoopAlignLimitUB;
+    LimitUB = CLOpts->hvx_loop_align_limit_ub;
   else if (AboveThres)
-    LimitUB = LoopAlignLimitUB;
+    LimitUB = CLOpts->loop_align_limit_ub;
 
   // if the upper bound is not set to a value, implies we didn't meet
   // the criteria.
   if (LimitUB == 0)
     return false;
 
-  return InstCnt >= LoopAlignLimitLB && InstCnt <= LimitUB &&
+  return InstCnt >= CLOpts->loop_align_limit_lb && InstCnt <= LimitUB &&
          BndlCnt <= LimitBndl;
 }
 
@@ -154,7 +122,7 @@ bool HexagonLoopAlign::attemptToBalignSmallLoop(MachineFunction &MF,
     dbgs() << "\tedge with freq(" << EdgeFreq.getFrequency() << ")\n";
   });
 
-  bool AboveThres = EdgeFreq.getFrequency() > LoopEdgeThreshold;
+  bool AboveThres = EdgeFreq.getFrequency() > CLOpts->loop_edge_threshold;
   if (shouldBalignLoop(MBB, AboveThres)) {
     // We found a loop, change its alignment to be 32 (5).
     MBB.setAlignment(llvm::Align(1 << 5));
@@ -169,12 +137,13 @@ bool HexagonLoopAlign::attemptToBalignSmallLoop(MachineFunction &MF,
 bool HexagonLoopAlign::runOnMachineFunction(MachineFunction &MF) {
 
   HST = &MF.getSubtarget<HexagonSubtarget>();
+  CLOpts = &HST->getCLOpts();
   HII = HST->getInstrInfo();
   HTM = &MF.getTarget();
 
   if (skipFunction(MF.getFunction()))
     return false;
-  if (DisableLoopAlign)
+  if (!CLOpts->enable_loop_align)
     return false;
 
   // This optimization is performed at

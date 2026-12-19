@@ -45,13 +45,6 @@
 
 using namespace llvm;
 
-static cl::opt<int> MaxHSDR("max-hsdr", cl::Hidden, cl::init(-1),
-    cl::desc("Maximum number of split partitions"));
-static cl::opt<bool> MemRefsFixed("hsdr-no-mem", cl::Hidden, cl::init(true),
-    cl::desc("Do not split loads or stores"));
-  static cl::opt<bool> SplitAll("hsdr-split-all", cl::Hidden, cl::init(false),
-      cl::desc("Split all partitions"));
-
 namespace {
 
   class HexagonSplitDoubleRegs : public MachineFunctionPass {
@@ -77,6 +70,7 @@ namespace {
 
     const HexagonRegisterInfo *TRI = nullptr;
     const HexagonInstrInfo *TII = nullptr;
+    const HexagonOptions *CLOpts = nullptr;
     const MachineLoopInfo *MLI;
     MachineRegisterInfo *MRI;
 
@@ -155,7 +149,7 @@ bool HexagonSplitDoubleRegs::isVolatileInstr(const MachineInstr *MI) const {
 
 bool HexagonSplitDoubleRegs::isFixedInstr(const MachineInstr *MI) const {
   if (MI->mayLoadOrStore())
-    if (MemRefsFixed || isVolatileInstr(MI))
+    if (!CLOpts->enable_hsdr_mem || isVolatileInstr(MI))
       return true;
   if (MI->isDebugInstr())
     return false;
@@ -474,7 +468,7 @@ bool HexagonSplitDoubleRegs::isProfitable(const USet &Part, LoopRegMap &IRM)
     TotalP -= LoopPhiP;
 
   LLVM_DEBUG(dbgs() << "Partition profit: " << TotalP << '\n');
-  if (SplitAll)
+  if (CLOpts->hsdr_split_all)
     return true;
   return TotalP > 0;
 }
@@ -1197,6 +1191,7 @@ bool HexagonSplitDoubleRegs::runOnMachineFunction(MachineFunction &MF) {
   auto &ST = MF.getSubtarget<HexagonSubtarget>();
   TRI = ST.getRegisterInfo();
   TII = ST.getInstrInfo();
+  CLOpts = &ST.getCLOpts();
   MRI = &MF.getRegInfo();
   MLI = &getAnalysis<MachineLoopInfoWrapperPass>().getLI();
 
@@ -1216,7 +1211,7 @@ bool HexagonSplitDoubleRegs::runOnMachineFunction(MachineFunction &MF) {
   });
 
   bool Changed = false;
-  int Limit = MaxHSDR;
+  int Limit = CLOpts->max_hsdr;
 
   for (UUSetMap::iterator I = P2Rs.begin(), E = P2Rs.end(); I != E; ++I) {
     if (I->first == 0)

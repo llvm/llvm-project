@@ -81,13 +81,6 @@
 
 using namespace llvm;
 
-cl::opt<bool>
-    DisableQFOptimizer("disable-qfp-opt", cl::init(false),
-                       cl::desc("Disable optimization of Qfloat operations."));
-cl::opt<bool> DisableQFOptForMul(
-    "disable-qfp-opt-mul", cl::init(true),
-    cl::desc("Disable optimization of Qfloat operations for multiply."));
-
 namespace {
 const std::map<unsigned short, unsigned short> QFPInstMap{
     {Hexagon::V6_vadd_hf, Hexagon::V6_vadd_qf16_mix},
@@ -350,10 +343,10 @@ bool HexagonQFPOptimizer::runOnMachineFunction(MachineFunction &MF) {
 
   bool Changed = false;
 
-  if (DisableQFOptimizer)
+  HST = &MF.getSubtarget<HexagonSubtarget>();
+  if (!HST->getCLOpts().enable_qfp_opt)
     return Changed;
 
-  HST = &MF.getSubtarget<HexagonSubtarget>();
   if (!HST->useHVXV68Ops() || !HST->usePackets() ||
       skipFunction(MF.getFunction()))
     return false;
@@ -371,7 +364,7 @@ bool HexagonQFPOptimizer::runOnMachineFunction(MachineFunction &MF) {
       ++MII; // As MI might be removed.
       if (QFPInstMap.count(MI->getOpcode())) {
         auto OpC = MI->getOpcode();
-        if (DisableQFOptForMul && HII->isQFPMul(MI))
+        if (!HST->getCLOpts().enable_qfp_opt_mul && HII->isQFPMul(MI))
           continue;
         if (OpC != Hexagon::V6_vconv_sf_qf32 &&
             OpC != Hexagon::V6_vconv_hf_qf16) {

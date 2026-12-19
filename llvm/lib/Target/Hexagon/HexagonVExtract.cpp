@@ -27,10 +27,6 @@
 
 using namespace llvm;
 
-static cl::opt<unsigned> VExtractThreshold(
-    "hexagon-vextract-threshold", cl::Hidden, cl::init(1),
-    cl::desc("Threshold for triggering vextract replacement"));
-
 namespace {
   class HexagonVExtract : public MachineFunctionPass {
   public:
@@ -127,7 +123,7 @@ bool HexagonVExtract::runOnMachineFunction(MachineFunction &MF) {
 
   for (auto &P : VExtractMap) {
     unsigned VecR = P.first;
-    if (P.second.size() <= VExtractThreshold)
+    if (P.second.size() <= HST->getCLOpts().vextract_threshold)
       continue;
 
     const auto &VecRC = *MRI.getRegClass(VecR);
