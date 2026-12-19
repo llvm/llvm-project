@@ -3652,6 +3652,17 @@ InstructionCost RISCVTargetLowering::getVSlideVICost(MVT VT) const {
   return getLMULCost(VT) * 2;
 }
 
+/// Number of bits needed for the magnitude of the integer source of an
+/// int -> fp conversion. For signed values, drop the sign bit. This undercounts
+/// by one only for the minimum signed value of the range, which is a power of
+/// two and therefore exact in any format.
+static unsigned getIntToFPRequiredBits(SDValue Op, SelectionDAG &DAG) {
+  SDValue Src = Op.getOperand(0);
+  return Op.getOpcode() == ISD::SINT_TO_FP
+             ? DAG.ComputeMaxSignificantBits(Src) - 1
+             : DAG.computeKnownBits(Src).countMaxActiveBits();
+}
+
 /// Return true if Op, a non-strict [SU]INT_TO_FP to bf16, may round twice when
 /// done through f32, but converting its source to f64 is exact.
 static bool isIntToBF16ExactViaF64(SDValue Op, SelectionDAG &DAG) {
@@ -3661,14 +3672,18 @@ static bool isIntToBF16ExactViaF64(SDValue Op, SelectionDAG &DAG) {
   SDValue Src = Op.getOperand(0);
   if (Src.getScalarValueSizeInBits() <= F32Precision)
     return false;
-  // Number of bits needed for the magnitude. For signed values, drop the sign
-  // bit. This undercounts by one only for the minimum signed value of the
-  // range, which is a power of two and therefore exact in any format.
-  unsigned Bits = Op.getOpcode() == ISD::SINT_TO_FP
-                      ? DAG.ComputeMaxSignificantBits(Src) - 1
-                      : DAG.computeKnownBits(Src).countMaxActiveBits();
+  unsigned Bits = getIntToFPRequiredBits(Op, DAG);
   return Bits > F32Precision &&
          Bits <= APFloat::semanticsPrecision(APFloat::IEEEdouble());
+}
+
+/// Return true if the integer source of an int -> bf16 conversion may need more
+/// than f64's precision, so converting through f64 requires round-to-odd.
+static bool isIntToBF16NeedsRoundToOddViaF64(SDValue Op, SelectionDAG &DAG) {
+  if (Op.getValueType().getScalarType() != MVT::bf16)
+    return false;
+  return getIntToFPRequiredBits(Op, DAG) >
+         APFloat::semanticsPrecision(APFloat::IEEEdouble());
 }
 
 /// Lower scalar f64 -> bf16 as f64 -> f32 -> bf16, with the first step rounded
@@ -3776,6 +3791,106 @@ static SDValue lowerVectorIntToFPRoundToOdd(SDValue Op, SelectionDAG &DAG) {
   return DAG.getBitcast(NVT, Bits);
 }
 
+/// Lower a scalar integer -> f64 conversion with round-to-odd, for i64 sources
+/// that may be wider than f64 can represent exactly. The subsequent f64 -> bf16
+/// lowering narrows through f32 with round-to-odd, so a plain round-to-nearest
+/// int -> f64 step would round twice. RV64 only: on RV32 the i64 bit pattern is
+/// not a single legal register, so the caller falls back to f32. See
+/// lowerVectorIntToFPRoundToOdd for the vector analog.
+static SDValue lowerScalarIntToFPRoundToOdd(SDValue Op, SelectionDAG &DAG) {
+  SDLoc DL(Op);
+  // Freeze the source once so any undef bits resolve to a single value used by
+  // both the conversion below and the two correction comparisons, matching
+  // lowerVectorIntToFPRoundToOdd.
+  SDValue Src = DAG.getNode(ISD::FREEZE, DL, MVT::i64, Op.getOperand(0));
+  SDValue Narrow = DAG.getNode(Op.getOpcode(), DL, MVT::f64, Src);
+
+  // Convert back with round-to-zero, saturating so the rare out-of-range values
+  // stay well-defined; for an inexact conversion this recovers the exact
+  // integer value, which differs from the source exactly when the conversion
+  // was inexact.
+  unsigned BackOpcode = Op.getOpcode() == ISD::SINT_TO_FP ? ISD::FP_TO_SINT_SAT
+                                                          : ISD::FP_TO_UINT_SAT;
+  SDValue Trunc =
+      DAG.getNode(BackOpcode, DL, MVT::i64, Narrow, DAG.getValueType(MVT::i64));
+  SDValue Inexact = DAG.getSetCC(DL, MVT::i64, Trunc, Src, ISD::SETNE);
+
+  // The conversion rounded away from zero iff the magnitude of the rounded
+  // value exceeds the source's.
+  SDValue RoundedUp;
+  if (Op.getOpcode() == ISD::UINT_TO_FP) {
+    RoundedUp = DAG.getSetCC(DL, MVT::i64, Trunc, Src, ISD::SETUGT);
+  } else {
+    SDValue AbsTrunc = DAG.getNode(ISD::ABS, DL, MVT::i64, Trunc);
+    SDValue AbsSrc = DAG.getNode(ISD::ABS, DL, MVT::i64, Src);
+    RoundedUp = DAG.getSetCC(DL, MVT::i64, AbsTrunc, AbsSrc, ISD::SETUGT);
+  }
+
+  // Decrement the magnitude if it was rounded up, then make it odd if inexact.
+  // The setcc results are 0/1, so a plain sub/or of the mask is enough.
+  SDValue Bits = DAG.getBitcast(MVT::i64, Narrow);
+  Bits = DAG.getNode(ISD::SUB, DL, MVT::i64, Bits, RoundedUp);
+  Bits = DAG.getNode(ISD::OR, DL, MVT::i64, Bits, Inexact);
+  return DAG.getBitcast(MVT::f64, Bits);
+}
+
+/// Lower a scalar integer -> f32 conversion with round-to-odd. Used for bf16
+/// targets when D is not available (so f64 cannot be used): the following
+/// f32 -> bf16 narrowing would otherwise round a second time. The source is
+/// widened to XLenVT and the f32 bits are moved with FMV_X_ANYEXTW_RV64/
+/// FMV_W_X_RV64 on RV64, or a plain bitcast on RV32. See
+/// lowerVectorIntToFPRoundToOdd for the vector analog.
+static SDValue lowerScalarIntToF32RoundToOdd(SDValue Op, SelectionDAG &DAG,
+                                             const RISCVSubtarget &Subtarget) {
+  bool IsSigned = Op.getOpcode() == ISD::SINT_TO_FP;
+  SDValue Src = Op.getOperand(0);
+  MVT XLenVT = Subtarget.getXLenVT();
+  // An i64 source is not legal on RV32 and is legalized to a libcall before
+  // this custom lowering is reached.
+  assert(Src.getValueType() != MVT::i64 ||
+         Subtarget.is64Bit() && "unexpected i64 source on RV32");
+  SDLoc DL(Op);
+  if (Src.getValueType() != XLenVT)
+    Src = DAG.getNode(IsSigned ? ISD::SIGN_EXTEND : ISD::ZERO_EXTEND, DL,
+                      XLenVT, Src);
+  // Freeze the source once so any undef bits resolve to a single value used by
+  // both the conversion below and the two correction comparisons.
+  Src = DAG.getNode(ISD::FREEZE, DL, XLenVT, Src);
+
+  SDValue Narrow = DAG.getNode(Op.getOpcode(), DL, MVT::f32, Src);
+
+  // Convert back with round-to-zero, saturating so the rare out-of-range values
+  // stay well-defined; for an inexact conversion this recovers the exact
+  // integer value, which differs from the source exactly when the conversion
+  // was inexact.
+  unsigned BackOpcode = IsSigned ? ISD::FP_TO_SINT_SAT : ISD::FP_TO_UINT_SAT;
+  SDValue Trunc =
+      DAG.getNode(BackOpcode, DL, XLenVT, Narrow, DAG.getValueType(XLenVT));
+  SDValue Inexact = DAG.getSetCC(DL, XLenVT, Trunc, Src, ISD::SETNE);
+
+  // The conversion rounded away from zero iff the magnitude of the rounded
+  // value exceeds the source's.
+  SDValue RoundedUp;
+  if (!IsSigned) {
+    RoundedUp = DAG.getSetCC(DL, XLenVT, Trunc, Src, ISD::SETUGT);
+  } else {
+    SDValue AbsTrunc = DAG.getNode(ISD::ABS, DL, XLenVT, Trunc);
+    SDValue AbsSrc = DAG.getNode(ISD::ABS, DL, XLenVT, Src);
+    RoundedUp = DAG.getSetCC(DL, XLenVT, AbsTrunc, AbsSrc, ISD::SETUGT);
+  }
+
+  // Decrement the magnitude if it was rounded up, then make it odd if inexact.
+  // The setcc results are 0/1, so a plain sub/or of the mask is enough.
+  SDValue Bits = Subtarget.is64Bit() ? DAG.getNode(RISCVISD::FMV_X_ANYEXTW_RV64,
+                                                   DL, XLenVT, Narrow)
+                                     : DAG.getBitcast(XLenVT, Narrow);
+  Bits = DAG.getNode(ISD::SUB, DL, XLenVT, Bits, RoundedUp);
+  Bits = DAG.getNode(ISD::OR, DL, XLenVT, Bits, Inexact);
+  return Subtarget.is64Bit()
+             ? DAG.getNode(RISCVISD::FMV_W_X_RV64, DL, MVT::f32, Bits)
+             : DAG.getBitcast(MVT::f32, Bits);
+}
+
 static SDValue lowerINT_TO_FP(SDValue Op, SelectionDAG &DAG,
                               const RISCVSubtarget &Subtarget) {
   // f16 conversions are promoted to f32 when Zfh/Zhinx are not supported.
@@ -3797,6 +3912,26 @@ static SDValue lowerINT_TO_FP(SDValue Op, SelectionDAG &DAG,
     // Going through f64 relies on the custom lowering of f64 -> bf16.
     bool HasF64ToBF16 =
         DAG.getTargetLoweringInfo().isOperationCustom(ISD::FP_ROUND, MVT::bf16);
+    // Sources wider than f64's precision must be rounded to odd when converted
+    // to f64 so the following f64 -> bf16 narrowing (which goes through f32
+    // with round-to-odd) does not round twice. This needs a single-register i64
+    // bit pattern, so it is RV64 only.
+    if (HasF64ToBF16 && Subtarget.is64Bit() &&
+        isIntToBF16NeedsRoundToOddViaF64(Op, DAG)) {
+      SDValue RoundedOdd = lowerScalarIntToFPRoundToOdd(Op, DAG);
+      return DAG.getNode(ISD::FP_ROUND, DL, Op.getValueType(), RoundedOdd,
+                         DAG.getIntPtrConstant(0, DL, /*isTarget=*/true));
+    }
+    // Without D, a bf16 target can only narrow from f32. Sources wider than
+    // f32's precision must be rounded to odd on the int -> f32 step so the
+    // f32 -> bf16 narrowing does not round twice.
+    if (!HasF64ToBF16 && Op.getValueType() == MVT::bf16 &&
+        getIntToFPRequiredBits(Op, DAG) >
+            APFloat::semanticsPrecision(APFloat::IEEEsingle())) {
+      SDValue RoundedOdd = lowerScalarIntToF32RoundToOdd(Op, DAG, Subtarget);
+      return DAG.getNode(ISD::FP_ROUND, DL, Op.getValueType(), RoundedOdd,
+                         DAG.getIntPtrConstant(0, DL, /*isTarget=*/true));
+    }
     MVT InterimVT =
         HasF64ToBF16 && isIntToBF16ExactViaF64(Op, DAG) ? MVT::f64 : MVT::f32;
     return DAG.getNode(
