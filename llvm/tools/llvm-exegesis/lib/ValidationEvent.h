@@ -32,6 +32,7 @@ enum ValidationEvent {
   DataTLBStoreMiss,
   InstructionTLBLoadMiss,
   BranchPredictionMiss,
+  SMTContention,
   // Number of events.
   NumValidationEvents,
 };

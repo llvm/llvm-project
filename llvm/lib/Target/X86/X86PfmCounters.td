@@ -25,7 +25,8 @@ defvar DefaultIntelPfmValidationCounters = [
   PfmValidationCounter<DataTLBLoadMiss, "DTLB_LOAD_MISSES:MISS_CAUSES_A_WALK">,
   PfmValidationCounter<DataTLBStoreMiss, "DTLB_STORE_MISSES:MISS_CAUSES_A_WALK">,
   PfmValidationCounter<InstructionTLBLoadMiss, "ITLB_MISSES:MISS_CAUSES_A_WALK">,
-  PfmValidationCounter<BranchPredictionMiss, "BRANCH-MISSES">
+  PfmValidationCounter<BranchPredictionMiss, "BRANCH-MISSES">,
+  PfmValidationCounter<SMTContention, "CPU_CLK_UNHALTED:REF_XCLK - CPU_CLK_UNHALTED:ONE_THREAD_ACTIVE">
 ];
 
 def PentiumPfmCounters : ProcPfmCounters {
@@ -195,7 +196,8 @@ defvar IceLakePfmValidationCounters = [
   PfmValidationCounter<DataTLBLoadMiss, "DTLB_LOAD_MISSES:WALK_COMPLETED">,
   PfmValidationCounter<DataTLBStoreMiss, "DTLB_STORE_MISSES:WALK_COMPLETED">,
   PfmValidationCounter<InstructionTLBLoadMiss, "ITLB_MISSES:WALK_COMPLETED">,
-  PfmValidationCounter<BranchPredictionMiss, "BRANCH-MISSES">
+  PfmValidationCounter<BranchPredictionMiss, "BRANCH-MISSES">,
+  PfmValidationCounter<SMTContention, "CPU_CLK_UNHALTED:REF_XCLK - CPU_CLK_UNHALTED:ONE_THREAD_ACTIVE">
 ];
 
 def IceLakePfmCounters : ProcPfmCounters {
@@ -398,7 +400,9 @@ def ZnVer4PfmCounters : ProcPfmCounters {
     PfmIssueCounter<"Zn4Divider", "div_op_count">,
     PfmIssueCounter<"Zn4AGU", "ls_dispatch:ld_st_dispatch + ls_dispatch:ld_dispatch + ls_dispatch:store_dispatch">
   ];
-  let ValidationCounters = DefaultAMDPfmValidationCounters;
+  let ValidationCounters = !listconcat(
+      DefaultAMDPfmValidationCounters,
+      [PfmValidationCounter<SMTContention, "DISPATCH_STALLS_1:SMT_CONTENTION">]);
 }
 def : PfmCountersBinding<"znver4", ZnVer4PfmCounters>;
 def : PfmCountersBinding<"znver5", ZnVer4PfmCounters>;
