@@ -257,11 +257,18 @@ static bool markTails(Function &F, OptimizationRemarkEmitter *ORE) {
           continue;
 
       // Special-case operand bundles "clang.arc.attachedcall", "ptrauth", and
-      // "kcfi".
-      bool IsNoTail = CI->isNoTailCall() ||
-                      CI->hasOperandBundlesOtherThan(
-                          {LLVMContext::OB_clang_arc_attachedcall,
-                           LLVMContext::OB_ptrauth, LLVMContext::OB_kcfi});
+      // "kcfi". The "deopt" bundle of an effektcc call describes the frame it
+      // returns to, which a tail call does not have.
+      bool IsNoTail =
+          CI->isNoTailCall() ||
+          (CI->getCallingConv() == CallingConv::Effekt
+               ? CI->hasOperandBundlesOtherThan(
+                     {LLVMContext::OB_clang_arc_attachedcall,
+                      LLVMContext::OB_ptrauth, LLVMContext::OB_kcfi,
+                      LLVMContext::OB_deopt})
+               : CI->hasOperandBundlesOtherThan(
+                     {LLVMContext::OB_clang_arc_attachedcall,
+                      LLVMContext::OB_ptrauth, LLVMContext::OB_kcfi}));
 
       if (!IsNoTail && CI->doesNotAccessMemory()) {
         // A call to a readnone function whose arguments are all things computed

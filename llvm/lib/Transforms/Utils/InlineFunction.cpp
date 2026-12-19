@@ -3126,6 +3126,32 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
     }
   }
 
+  // An effektcc call records the frames it returns to (see
+  // AArch64EffektFrames.cpp): an inlined effektcc call that is no tail call,
+  // and has no deopt bundle, gets the one of the call site.
+  if (std::optional<OperandBundleUse> ParentDeopt =
+          CB.getOperandBundle(LLVMContext::OB_deopt)) {
+    SmallVector<CallBase *, 4> EffektCalls;
+    for (BasicBlock &NewBlock :
+         make_range(FirstNewBlock->getIterator(), Caller->end()))
+      for (Instruction &I : NewBlock)
+        if (auto *Call = dyn_cast<CallBase>(&I))
+          if (Call->getCallingConv() == CallingConv::Effekt &&
+              !Call->isMustTailCall() &&
+              !Call->getOperandBundle(LLVMContext::OB_deopt))
+            EffektCalls.push_back(Call);
+    for (CallBase *Call : EffektCalls) {
+      SmallVector<OperandBundleDef, 2> Bundles;
+      Call->getOperandBundlesAsDefs(Bundles);
+      Bundles.emplace_back("deopt",
+                           std::vector<Value *>(ParentDeopt->Inputs.begin(),
+                                                ParentDeopt->Inputs.end()));
+      CallBase *NewCall = CallBase::Create(Call, Bundles, Call->getIterator());
+      Call->replaceAllUsesWith(NewCall);
+      Call->eraseFromParent();
+    }
+  }
+
   // Leave lifetime markers for the static alloca's, scoping them to the
   // function we just inlined.
   // We need to insert lifetime intrinsics even at O0 to avoid invalid

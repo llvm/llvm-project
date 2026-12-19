@@ -1829,6 +1829,38 @@ void AArch64AsmPrinter::LowerPATCHPOINT(MCStreamer &OutStreamer, StackMaps &SM,
 void AArch64AsmPrinter::LowerSTATEPOINT(MCStreamer &OutStreamer, StackMaps &SM,
                                         const MachineInstr &MI) {
   StatepointOpers SOpers(&MI);
+  if (isEffektStatepoint(MI)) {
+    // adr x16, Lret; str x16, [x21, #-8]!; b target (or br xN);
+    // the frame descriptor; Lret:
+    MCSymbol *Ret = OutContext.createTempSymbol();
+    EmitToStreamer(OutStreamer,
+                   MCInstBuilder(AArch64::ADR)
+                       .addReg(AArch64::X16)
+                       .addExpr(MCSymbolRefExpr::create(Ret, OutContext)));
+    EmitToStreamer(OutStreamer, MCInstBuilder(AArch64::STRXpre)
+                                    .addReg(AArch64::X21)
+                                    .addReg(AArch64::X16)
+                                    .addReg(AArch64::X21)
+                                    .addImm(-8));
+    const MachineOperand &Target = SOpers.getCallTarget();
+    if (Target.isReg()) {
+      EmitToStreamer(OutStreamer,
+                     MCInstBuilder(AArch64::BR).addReg(Target.getReg()));
+    } else {
+      MCOperand Dest;
+      MCInstLowering.lowerOperand(Target, Dest);
+      EmitToStreamer(OutStreamer, MCInstBuilder(AArch64::B).addOperand(Dest));
+    }
+    // read backwards from the return address: the number of entries, the
+    // size of the frame, the entries
+    SmallVector<uint32_t, 8> Entries = effektFrameDescriptor(MI);
+    for (uint32_t Entry : Entries)
+      OutStreamer.emitIntValue(Entry, 4);
+    OutStreamer.emitIntValue(MI.getMF()->getFrameInfo().getStackSize(), 4);
+    OutStreamer.emitIntValue(Entries.size(), 4);
+    OutStreamer.emitLabel(Ret);
+    return;
+  }
   if (unsigned PatchBytes = SOpers.getNumPatchBytes()) {
     assert(PatchBytes % 4 == 0 && "Invalid number of NOP bytes requested!");
     for (unsigned i = 0; i < PatchBytes; i += 4)

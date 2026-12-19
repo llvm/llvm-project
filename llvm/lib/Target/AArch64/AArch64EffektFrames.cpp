@@ -15,6 +15,14 @@
 // address right below the caller's frame, which holds what the caller needs
 // after the call; the callee returns by popping it (EFFEKT_RET).
 //
+// A call with a "deopt" bundle becomes a statepoint, which records where its
+// deopt operands are in the frame. Effekt passes them in pairs: a constant
+// (kind | field offset << 2) and a value, or a slot (an alloca) that holds the
+// value at the field offset. The call sequence of such a call is followed by a
+// frame descriptor, right before the return address (see AArch64AsmPrinter):
+// what the runtime needs to share or erase the values of a frame when it
+// copies or erases a stack.
+//
 // This pass runs after prologue and epilogue insertion. In an effektcc function
 // it
 //  - replaces sp by x21 in every explicit operand,
@@ -37,6 +45,7 @@
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
+#include "llvm/CodeGen/StackMaps.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/IR/CallingConv.h"
 
@@ -155,6 +164,64 @@ void insertLimitCheck(MachineFunction &MF, MachineBasicBlock &MBB,
 
 } // namespace
 
+bool llvm::isEffektStatepoint(const MachineInstr &MI) {
+  return MI.getOpcode() == TargetOpcode::STATEPOINT &&
+         StatepointOpers(&MI).getCallingConv() == CallingConv::Effekt;
+}
+
+SmallVector<uint32_t, 8> llvm::effektFrameDescriptor(const MachineInstr &MI) {
+  StatepointOpers SOpers(&MI);
+  unsigned I = SOpers.getNumDeoptArgsIdx();
+  uint64_t NumDeopt = MI.getOperand(I).getImm();
+  ++I;
+  if (NumDeopt % 2 != 0)
+    report_fatal_error("effektcc: deopt operands come in pairs");
+
+  // the next location: a constant, or an offset in the frame, which is direct
+  // (a slot) or indirect (a spilled value)
+  auto Next = [&](bool &IsConstant) -> int64_t {
+    const MachineOperand &Kind = MI.getOperand(I);
+    if (!Kind.isImm())
+      report_fatal_error("effektcc: a value of a frame is not on the stack");
+    switch (Kind.getImm()) {
+    case StackMaps::ConstantOp:
+      IsConstant = true;
+      I += 2;
+      return MI.getOperand(I - 1).getImm();
+    case StackMaps::DirectMemRefOp:
+      IsConstant = false;
+      I += 3;
+      return MI.getOperand(I - 1).getImm();
+    case StackMaps::IndirectMemRefOp:
+      IsConstant = false;
+      I += 4;
+      return MI.getOperand(I - 1).getImm();
+    default:
+      report_fatal_error("effektcc: unexpected deopt operand");
+    }
+  };
+
+  SmallVector<uint32_t, 8> Entries;
+  for (uint64_t Pair = 0; Pair < NumDeopt / 2; ++Pair) {
+    bool IsConstant;
+    int64_t Kind = Next(IsConstant);
+    if (!IsConstant)
+      report_fatal_error("effektcc: the kind of a deopt operand is not a constant");
+    int64_t Offset = Next(IsConstant);
+    // a constant value is null: nothing to share or erase
+    Entries.push_back(IsConstant ? 0
+                                 : uint32_t(((Offset + (Kind >> 2)) << 2) |
+                                            (Kind & 3)));
+  }
+  return Entries;
+}
+
+unsigned llvm::effektStatepointSize(const MachineInstr &MI) {
+  StatepointOpers SOpers(&MI);
+  uint64_t NumDeopt = MI.getOperand(SOpers.getNumDeoptArgsIdx()).getImm();
+  return 12 + 4 * (2 + NumDeopt / 2);
+}
+
 INITIALIZE_PASS(AArch64EffektFrames, DEBUG_TYPE,
                 "AArch64 frames of effektcc functions on Effekt's stack", false,
                 false)
@@ -193,8 +260,13 @@ bool AArch64EffektFrames::runOnMachineFunction(MachineFunction &MF) {
   SmallVector<std::pair<MachineInstr *, uint64_t>, 4> Checks;
   bool HasCalls = false;
   for (MachineBasicBlock &MBB : MF)
-    for (MachineInstr &MI : MBB)
-      HasCalls |= MI.getOpcode() == AArch64::EFFEKT_CALL;
+    for (MachineInstr &MI : MBB) {
+      // a call between effektcc functions records the frame it returns to
+      if (MI.getOpcode() == AArch64::EFFEKT_CALL)
+        report_fatal_error("effektcc: a call without a frame descriptor in " +
+                           MF.getName());
+      HasCalls |= isEffektStatepoint(MI);
+    }
   uint64_t FrameSize = MFI.getStackSize();
   uint64_t ReturnAddress = HasCalls ? 8 : 0;
   if (FrameSize > 0)
@@ -204,7 +276,7 @@ bool AArch64EffektFrames::runOnMachineFunction(MachineFunction &MF) {
     MachineDominatorTree MDT(MF);
     for (MachineBasicBlock *MBB : ReversePostOrderTraversal<MachineFunction *>(&MF))
       for (MachineInstr &MI : *MBB)
-        if (MI.getOpcode() == AArch64::EFFEKT_CALL &&
+        if ((MI.getOpcode() == AArch64::EFFEKT_CALL || isEffektStatepoint(MI)) &&
             llvm::none_of(Checks, [&](auto &Check) {
               return MDT.dominates(Check.first, &MI);
             }))
