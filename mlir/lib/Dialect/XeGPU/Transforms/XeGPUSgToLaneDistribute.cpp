@@ -1834,6 +1834,78 @@ static FailureOr<Value> repackLaneData(ConversionPatternRewriter &rewriter,
   return result;
 }
 
+/// Redistribute compact MX scale A from two adjacent bytes per SIMD16 lane
+/// to four round-robin bytes per lane, replicated in both halves of SIMD16.
+static FailureOr<Value>
+redistributeCompactScaleA(ConversionPatternRewriter &rewriter, Location loc,
+                          Value src, VectorType srcTy) {
+  auto unpacked = repackLaneData(rewriter, loc, src, /*repackDim=*/1,
+                                 /*inputData=*/2, /*targetData=*/1);
+  if (failed(unpacked))
+    return failure();
+
+  Type elemTy = srcTy.getElementType();
+  int64_t numBytes = srcTy.getNumElements();
+  int64_t numWords = (numBytes + 3) / 4;
+  int64_t paddedSize = numWords * 4;
+  auto flatTy = VectorType::get({numBytes}, elemTy);
+  auto paddedTy = VectorType::get({paddedSize}, elemTy);
+  Value bytes = vector::ShapeCastOp::create(rewriter, loc, flatTy, *unpacked);
+  bool needsPadding = numBytes != paddedSize;
+  if (needsPadding) {
+    Value padding = arith::ConstantOp::create(rewriter, loc, paddedTy,
+                                              rewriter.getZeroAttr(paddedTy));
+    bytes = vector::InsertStridedSliceOp::create(rewriter, loc, bytes, padding,
+                                                 ArrayRef<int64_t>{0},
+                                                 ArrayRef<int64_t>{1});
+  }
+
+  // After unpacking, lane l has columns l and l+16 in each row. Both target
+  // replicas of lane r need those bytes from lanes r and r+8.
+  Type i32 = rewriter.getI32Type();
+  Value laneId = gpu::LaneIdOp::create(rewriter, loc, rewriter.getIndexType(),
+                                       /*upperBound=*/IntegerAttr());
+  Value lane = arith::IndexCastOp::create(rewriter, loc, i32, laneId);
+  Value half = arith::ConstantIntOp::create(rewriter, loc, i32, 8);
+  Value lowLane = arith::RemUIOp::create(rewriter, loc, lane, half);
+  Value highLane = arith::AddIOp::create(rewriter, loc, lowLane, half);
+  Value width = arith::ConstantIntOp::create(rewriter, loc, i32, 16);
+
+  auto bundleTy = VectorType::get({numWords}, i32);
+  Value bundle = vector::BitCastOp::create(rewriter, loc, bundleTy, bytes);
+  Value zero = arith::ConstantOp::create(rewriter, loc, bundleTy,
+                                         rewriter.getZeroAttr(bundleTy));
+  Value lowBundle = zero, highBundle = zero;
+  for (int64_t i = 0; i < numWords; ++i) {
+    Value word = vector::ExtractOp::create(rewriter, loc, bundle, i);
+    Value low = gpu::ShuffleOp::create(rewriter, loc, word, lowLane, width,
+                                       gpu::ShuffleMode::IDX)
+                    .getShuffleResult();
+    Value high = gpu::ShuffleOp::create(rewriter, loc, word, highLane, width,
+                                        gpu::ShuffleMode::IDX)
+                     .getShuffleResult();
+    lowBundle = vector::InsertOp::create(rewriter, loc, low, lowBundle, i);
+    highBundle = vector::InsertOp::create(rewriter, loc, high, highBundle, i);
+  }
+  auto toBytes = [&](Value words) -> Value {
+    Value flat = vector::BitCastOp::create(rewriter, loc, paddedTy, words);
+    if (needsPadding)
+      flat = vector::ExtractStridedSliceOp::create(
+          rewriter, loc, flat, ArrayRef<int64_t>{0},
+          ArrayRef<int64_t>{numBytes}, ArrayRef<int64_t>{1});
+    return flat;
+  };
+  SmallVector<int64_t> indices;
+  for (int64_t i = 0; i < numBytes; ++i) {
+    indices.push_back(i);
+    indices.push_back(numBytes + i);
+  }
+  Value scale = vector::ShuffleOp::create(rewriter, loc, toBytes(lowBundle),
+                                          toBytes(highBundle), indices);
+  auto resultTy = VectorType::get({srcTy.getDimSize(0), 4}, elemTy);
+  return Value(vector::ShapeCastOp::create(rewriter, loc, resultTy, scale));
+}
+
 /// Folds a subgroup-level ConvertLayout op with compatible lane layouts.
 struct SgToLaneConvertLayout
     : public OpConversionPattern<xegpu::ConvertLayoutOp> {
@@ -1893,6 +1965,32 @@ struct SgToLaneConvertLayout
             targetLaneLayout[0]);
         if (succeeded(res)) {
           rewriter.replaceOp(op, *res);
+          return success();
+        }
+      }
+    }
+
+    // Compact scale A combines a lane_data unpack and an inner-axis shrink.
+    // This case needs both halves of SIMD16 to hold the redistributed scales.
+    auto srcTy = dyn_cast<VectorType>(adaptor.getSource().getType());
+    if (resShape.size() == 2 && resShape.back() == 32 && srcTy &&
+        srcTy.getRank() == 2 && srcTy.getDimSize(1) == 2 &&
+        isa<Float8E8M0FNUType>(srcTy.getElementType()) &&
+        inputIdStrides.size() == 2 && targetIdStrides.size() == 2 &&
+        inputIdStrides[1] == 1 && targetIdStrides[1] == 1 &&
+        inputLayout.getEffectiveLaneLayoutAsInt() ==
+            ArrayRef<int64_t>({1, 16}) &&
+        inputLayout.getEffectiveLaneDataAsInt() == ArrayRef<int64_t>({1, 2}) &&
+        targetLayout.getEffectiveLaneLayoutAsInt() ==
+            ArrayRef<int64_t>({1, 8}) &&
+        targetLayout.getEffectiveLaneDataAsInt() == ArrayRef<int64_t>({1, 1})) {
+      const auto *arch =
+          xegpu::uArch::getUArch(xegpu::getChipStr(op).value_or(""));
+      if (arch && arch->getSubgroupSize() == 16) {
+        auto result = redistributeCompactScaleA(rewriter, op.getLoc(),
+                                                adaptor.getSource(), srcTy);
+        if (succeeded(result)) {
+          rewriter.replaceOp(op, *result);
           return success();
         }
       }
