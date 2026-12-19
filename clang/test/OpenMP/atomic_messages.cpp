@@ -994,39 +994,34 @@ int mixed() {
 
 void gh107979() {
   int x = 0, v = 0;
+  int a[2];
 #pragma omp atomic
-  // expected-error@+2 {{the statement for 'atomic' must be an expression statement of form '++x;', '--x;', 'x++;', 'x--;', 'x binop= expr;', 'x = x binop expr' or 'x = expr binop x', where x is an lvalue expression with scalar type}}
-  // expected-note@+1 {{expected a valid expression}}
   0--; // expected-error {{expression is not assignable}}
 #pragma omp atomic
-  // expected-error@+2 {{the statement for 'atomic' must be an expression statement of form '++x;', '--x;', 'x++;', 'x--;', 'x binop= expr;', 'x = x binop expr' or 'x = expr binop x', where x is an lvalue expression with scalar type}}
-  // expected-note@+1 {{expected a valid expression}}
   --0; // expected-error {{expression is not assignable}}
 #pragma omp atomic
-  // expected-error@+2 {{the statement for 'atomic' must be an expression statement of form '++x;', '--x;', 'x++;', 'x--;', 'x binop= expr;', 'x = x binop expr' or 'x = expr binop x', where x is an lvalue expression with scalar type}}
-  // expected-note@+1 {{expected a valid expression}}
   0++; // expected-error {{expression is not assignable}}
 #pragma omp atomic update
-  // expected-error@+2 {{the statement for 'atomic update' must be an expression statement of form '++x;', '--x;', 'x++;', 'x--;', 'x binop= expr;', 'x = x binop expr' or 'x = expr binop x', where x is an lvalue expression with scalar type}}
-  // expected-note@+1 {{expected a valid expression}}
   0 += 1; // expected-error {{expression is not assignable}}
 #pragma omp atomic capture
-  // expected-error@+2 {{the statement for 'atomic capture' must be an expression statement of form 'v = ++x;', 'v = --x;', 'v = x++;', 'v = x--;', 'v = x binop= expr;', 'v = x = x binop expr' or 'v = x = expr binop x', where x and v are both lvalue expressions with scalar type}}
-  // expected-note@+1 {{expected a valid expression}}
   v = 0--; // expected-error {{expression is not assignable}}
 #pragma omp atomic
-  // expected-error@+2 {{the statement for 'atomic' must be an expression statement of form '++x;', '--x;', 'x++;', 'x--;', 'x binop= expr;', 'x = x binop expr' or 'x = expr binop x', where x is an lvalue expression with scalar type}}
-  // expected-note@+1 {{expected a valid expression}}
   (void)(0--); // expected-error {{expression is not assignable}}
 #pragma omp atomic
-  // expected-error@+2 {{the statement for 'atomic' must be an expression statement of form '++x;', '--x;', 'x++;', 'x--;', 'x binop= expr;', 'x = x binop expr' or 'x = expr binop x', where x is an lvalue expression with scalar type}}
-  // expected-note@+1 {{expected a valid expression}}
   x ? 0-- : 1; // expected-error {{expression is not assignable}}
   const int c = 0; // expected-note {{variable 'c' declared const here}}
 #pragma omp atomic
-  // expected-error@+2 {{the statement for 'atomic' must be an expression statement of form '++x;', '--x;', 'x++;', 'x--;', 'x binop= expr;', 'x = x binop expr' or 'x = expr binop x', where x is an lvalue expression with scalar type}}
-  // expected-note@+1 {{expected a valid expression}}
   c += 1; // expected-error {{cannot assign to variable 'c' with const-qualified type 'const int'}}
+#pragma omp atomic
+  a++; // expected-error {{cannot increment value of type 'int[2]'}}
+#pragma omp atomic
+  x += (void)0; // expected-error {{invalid operands to binary expression ('int' and 'void')}}
+#pragma omp atomic
+  x += undeclared_a; // expected-error {{use of undeclared identifier 'undeclared_a'}}
+#pragma omp atomic
+  x = x + undeclared_b; // expected-error {{use of undeclared identifier 'undeclared_b'}}
+#pragma omp atomic capture
+  v = x += undeclared_c; // expected-error {{use of undeclared identifier 'undeclared_c'}}
 #pragma omp atomic read
   0--; // expected-error {{expression is not assignable}}
 #pragma omp atomic write
@@ -1067,14 +1062,22 @@ void gh107979() {
 #pragma omp atomic capture
   { w++; v = w; }
 #pragma omp atomic
+  // expected-error@+2 {{the statement for 'atomic' must be an expression statement of form '++x;', '--x;', 'x++;', 'x--;', 'x binop= expr;', 'x = x binop expr' or 'x = expr binop x', where x is an lvalue expression with scalar type}}
+  // expected-note@+1 {{expected built-in binary operator}}
+  x = w;
+#pragma omp atomic capture
+  // expected-error@+2 {{the statement for 'atomic capture' must be an expression statement of form 'v = ++x;', 'v = --x;', 'v = x++;', 'v = x--;', 'v = x binop= expr;', 'v = x = x binop expr' or 'v = x = expr binop x', where x and v are both lvalue expressions with scalar type}}
+  // expected-note@+1 {{expected built-in binary or unary operator}}
+  v = w;
+#pragma omp atomic
   x--;
 }
 
 template <class T> void gh107979_template(T x) {
 #pragma omp atomic
-  // expected-error@+2 {{the statement for 'atomic' must be an expression statement of form '++x;', '--x;', 'x++;', 'x--;', 'x binop= expr;', 'x = x binop expr' or 'x = expr binop x', where x is an lvalue expression with scalar type}}
-  // expected-note@+1 {{expected a valid expression}}
   0--; // expected-error {{expression is not assignable}}
+#pragma omp atomic
+  x = x + undeclared_t; // expected-error {{use of undeclared identifier 'undeclared_t'}}
 #pragma omp atomic
   x--;
 }
