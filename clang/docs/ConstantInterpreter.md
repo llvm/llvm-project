@@ -299,3 +299,109 @@ Here are a few hints when working on the bytecode interpreter:
 - Printing `APValue` instances also works via `APValue::dump()`.
 - If you want to see *everything* that's being evaluated, add debugging output to
   the `evaluate*` functions in `Context.cpp`.
+
+## Exceptions
+
+C++26 allows exceptions in constant evaluation. The bytecode interpreter supports them
+if the language mode is C++26 and `-fcxx-exceptions` is passed
+(`Context::ExceptionsEnabled`). Otherwise, a `throw` is invalid and a `try`
+statement only evaluates its try block.
+
+### Exception objects
+
+A throw-expression allocates a block for the exception object
+(`AllocException`), initializes it and registers it as a `ThrowValue` in
+`InterpState::ThrownValues` (via `SaveException`). Several exceptions can exist at
+once, e.g. one is handled while another propagates through a destructor, so
+each `ThrowValue` tracks its own state:
+
+- *in flight*: thrown and not caught yet,
+- *caught*: a handler matched it and is initializing its parameter,
+- *handled*: at least one handler of it is active (`Handlers`).
+
+`ThrownValues` is ordered by creation, except that a rethrown exception moves
+to the back. Operations use the newest exception in the state they need, e.g.
+`throw;` rethrows the newest handled one. The object is destroyed when its
+last handler exits, unless it is being rethrown.
+
+### Unwinding
+
+Unwinding is compiled into the bytecode; nothing walks frames at runtime. The
+compiler keeps a stack of `CleanupScope` entries (`CleanupScope.h`) describing
+what must happen when control leaves a region early. A `VariableScope` is such
+an entry and destroys its locals; other entries destroy partially constructed
+objects, free the storage of a `new` whose initializer threw, or destroy the
+exception object when a handler is left. A `TryBoundary` entry marks a try
+block and holds the label of its landing pad.
+
+Wherever an exception can arise, the compiler emits the cleanups of all
+entries up to the innermost `TryBoundary` (`emitUnwindScopes()`), followed by
+a dispatch (`emitDispatch()`): a jump to that try block's landing pad, or a
+`Resume` op if there is none in the function.
+
+```text
+         throw 1;
+         f();                    // f may throw
+              |
+    unwind: destructors of the scopes up to the try block
+              |
+     +--------+---------+
+     |                  |
+  in a try block     not in a try block
+     |                  |
+  Jmp LandingPad     Resume  -> return to the caller, which unwinds the same way
+```
+
+A call to a function that may throw is wrapped in `PushThrowTrap` and
+`PopThrowTrap`. The latter pushes whether a different exception is in flight
+than before the call; if so, the caller unwinds and dispatches as above.
+
+`Resume` leaves the function with the exception in flight. In the bottom
+frame, nothing can catch it anymore and it is diagnosed as uncaught.
+
+### Landing pads and handlers
+
+A try statement is compiled to the try block, followed by its landing pad and
+the handlers:
+
+```text
+       <try block>
+       Jmp End
+     LandingPad:
+       MatchException int          ; catch (int)
+       Jt Handler0
+       MatchException S            ; catch (S &)
+       Jt Handler1
+       <unwind to the enclosing try block>
+       <dispatch>                  ; no handler matched
+     Handler0:
+       <initialize the catch parameter>
+       BeginCatch
+       <handler body>
+       <destroy the exception object>
+       Jmp End
+     Handler1:
+       ...
+     End:
+```
+
+Since all potentially throwing calls are surrounded by `PushThrowTrap`
+and `PopThrowTrap`, the latter pushes a boolean value to the stack.
+If the value is true, a new exception was thrown somewhere in the called
+function. If that's the case, we jump to the landing pad (`LandingPad` above),
+which does the exception handler matching.
+
+`MatchException` checks whether the handler catches the exception in flight.
+If so, it marks the exception caught, determines the
+derived-to-base cast for the catch parameter and discards the values left on
+the stack. The handler becomes active once its parameter is initialized
+(`BeginCatch`); only then can `throw;` rethrow its exception.
+
+### Termination
+
+Code emitted for unwinding, and the initialization of a catch parameter, runs
+inside a `TerminateScope`. A function called there that throws, e.g. a
+destructor or the parameter's copy constructor, lets an exception escape while
+another one is in flight or before its handler is active, which calls
+`std::terminate()`. So the compiler emits `InvalidThrow` there instead of a
+dispatch, which fails the evaluation.
