@@ -335,6 +335,9 @@ Below are some guidelines about the format of the message itself:
   patch from someone else through review yourself), please use the [git tag
   'Co-authored-by:' to list the additional
   authors](https://github.blog/2018-01-29-commit-together-with-co-authors/).
+  Only people are listed as co-authors. Disclose tool assistance with an
+  `Assisted-by: LLM` trailer instead, as described in the
+  [AI Tool Use Policy](AIToolPolicy.md).
   See [Attribution of Changes](#attribution-of-changes) for more information
   including the method we used for attribution before the project migrated to
   git.
