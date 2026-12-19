@@ -68,6 +68,39 @@ class Math_FloatUnaryOp<string mnemonic, list<Trait> traits = []> :
                           attr-dict `:` type($result) }];
 }
 
+// Base class for floating point unary operations with an optional rounding mode.
+class Math_FloatUnaryOpWithRoundingMode<string mnemonic,
+                                        list<Trait> traits = []> :
+    Math_FloatUnaryOp<mnemonic,
+      traits # [DeclareOpInterfaceMethods<ArithRoundingModeInterface>]> {
+  let arguments = (ins FloatLike:$operand,
+      DefaultValuedAttr<Arith_FastMathAttr,
+                        "::mlir::arith::FastMathFlags::none">:$fastmath,
+      OptionalAttr<Arith_RoundingModeAttr>:$roundingmode);
+  let builders = [
+    OpBuilder<(ins "Value":$operand,
+      CArg<"::mlir::arith::FastMathFlags",
+           "::mlir::arith::FastMathFlags::none">:$fastmath), [{
+      build($_builder, $_state, operand, fastmath,
+            ::mlir::arith::RoundingModeAttr{});
+    }]>,
+    OpBuilder<(ins "Value":$operand,
+      "::mlir::arith::FastMathFlagsAttr":$fastmath), [{
+      build($_builder, $_state, operand, fastmath,
+            ::mlir::arith::RoundingModeAttr{});
+    }]>,
+    OpBuilder<(ins "Type":$type, "Value":$operand,
+      CArg<"::mlir::arith::FastMathFlags",
+           "::mlir::arith::FastMathFlags::none">:$fastmath), [{
+      build($_builder, $_state, type, operand, fastmath,
+            ::mlir::arith::RoundingModeAttr{});
+    }]>,
+  ];
+  let assemblyFormat = [{ $operand ($roundingmode^)?
+                          (`fastmath` `` $fastmath^)?
+                          attr-dict `:` type($result) }];
+}
+
 // Base class for binary math operations on integer types. Require two
 // operands and one result of the same type. This type can be an integer
 // type, vector or tensor thereof.
@@ -1047,19 +1080,25 @@ def Math_RsqrtOp : Math_FloatUnaryOp<"rsqrt"> {
 // SqrtOp
 //===----------------------------------------------------------------------===//
 
-def Math_SqrtOp : Math_FloatUnaryOp<"sqrt"> {
+def Math_SqrtOp : Math_FloatUnaryOpWithRoundingMode<"sqrt"> {
   let summary = "sqrt of the specified value";
   let description = [{
     The `sqrt` operation computes the square root. It takes one operand of
     floating point type (i.e., scalar, tensor or vector) and returns one result of
-    the same type. It has no standard attributes.
+    the same type. An optional rounding mode specifies how to round the result.
 
     Example:
 
     ```mlir
     // Scalar square root value.
     %a = math.sqrt %b : f64
+
+    // With an explicit IEEE-754 rounding mode.
+    %c = math.sqrt %b upward : f64
     ```
+
+    Lowering to LLVM produces `llvm.sqrt` when no rounding mode is set and
+    `llvm.experimental.constrained.sqrt` when a rounding mode is set.
   }];
   let hasFolder = 1;
 }

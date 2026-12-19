@@ -106,7 +106,14 @@ using RoundOpLowering =
 using SinOpLowering = ConvertFMFMathToLLVMPattern<math::SinOp, LLVM::SinOp>;
 using SinhOpLowering = ConvertFMFMathToLLVMPattern<math::SinhOp, LLVM::SinhOp>;
 using ASinOpLowering = ConvertFMFMathToLLVMPattern<math::AsinOp, LLVM::ASinOp>;
-using SqrtOpLowering = ConvertFMFMathToLLVMPattern<math::SqrtOp, LLVM::SqrtOp>;
+using SqrtOpLowering =
+    ConstrainedVectorConvertToLLVMPattern<math::SqrtOp, LLVM::SqrtOp,
+                                          /*HasRoundingMode=*/false,
+                                          ConvertFastMath,
+                                          /*FailOnUnsupportedFP=*/true>;
+using ConstrainedSqrtOpLowering = ConstrainedVectorConvertToLLVMPattern<
+    math::SqrtOp, LLVM::ConstrainedSqrtIntr, /*HasRoundingMode=*/true,
+    arith::AttrConverterConstrainedFPToLLVM, /*FailOnUnsupportedFP=*/true>;
 using FTruncOpLowering =
     ConvertFMFMathToLLVMPattern<math::TruncOp, LLVM::FTruncOp>;
 using TanOpLowering = ConvertFMFMathToLLVMPattern<math::TanOp, LLVM::TanOp>;
@@ -546,6 +553,7 @@ void mlir::populateMathToLLVMConversionPatterns(
     SinhOpLowering,
     ASinOpLowering,
     SqrtOpLowering,
+    ConstrainedSqrtOpLowering,
     FTruncOpLowering,
     TanOpLowering,
     TanhOpLowering,
