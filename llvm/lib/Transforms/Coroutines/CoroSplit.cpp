@@ -893,9 +893,9 @@ static void updateScopeLine(Instruction *ActiveSuspend,
     return;
 
   DebugLoc DL = getFirstNonZeroLocAfterSuspend(ActiveSuspend);
-  if (!DL || SPToUpdate.getFile() != DL->getFile())
+  if (!DL || SPToUpdate.getFile() != DL.getFile())
     DL = ActiveSuspend->getDebugLoc();
-  if (DL && SPToUpdate.getFile() == DL->getFile())
+  if (DL && SPToUpdate.getFile() == DL.getFile())
     SPToUpdate.setScopeLine(DL.getLine());
 }
 
@@ -1648,12 +1648,12 @@ private:
           // and the attached location match. This is not the case when the
           // suspend location has been inlined due to pointing to the original
           // scope.
-          DILocation *DILoc = SuspendLoc;
-          while (DILocation *InlinedAt = DILoc->getInlinedAt())
+          DebugLoc DILoc = SuspendLoc;
+          while (DebugLoc InlinedAt = DILoc.getInlinedAt())
             DILoc = InlinedAt;
 
           DILabel *ResumeLabel =
-              DBuilder.createLabel(DIS, LabelName, DILoc->getFile(),
+              DBuilder.createLabel(DIS, LabelName, DILoc.getFile(),
                                    SuspendLoc.getLine(), SuspendLoc.getCol(),
                                    /*IsArtificial=*/true,
                                    /*CoroSuspendIdx=*/SuspendIndex,
