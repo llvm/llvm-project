@@ -1767,6 +1767,9 @@ mlir::Value CIRGenFunction::emitCXXNewExpr(const CXXNewExpr *e) {
   else
     elementTy = convertTypeForMem(allocType);
 
+  cir::PointerType resultTy =
+      builder.getPointerTo(elementTy, allocation.getAddressSpace());
+
   // Lambda that emits the init sequence: cleanup setup, cookie init,
   // bitcast + initializer, and cleanup deactivation.
   //
@@ -1775,9 +1778,8 @@ mlir::Value CIRGenFunction::emitCXXNewExpr(const CXXNewExpr *e) {
   // temporaries created there get conditional cleanups, while the operator
   // delete cleanup (which is entered and left entirely inside the null-check
   // branch) stays on the cheaper unconditional path.
-  Address result = Address::invalid();
-  Address resultPtr = Address::invalid();
-  auto emitInit = [&](ConditionalEvaluation *conditional) {
+  auto emitInit = [&](ConditionalEvaluation *conditional) -> mlir::Value {
+    Address resultPtr = Address::invalid();
     EHScopeStack::stable_iterator operatorDeleteCleanup;
     mlir::Operation *cleanupDominator = nullptr;
     if (useNewDeleteCleanup) {
@@ -1788,22 +1790,22 @@ mlir::Value CIRGenFunction::emitCXXNewExpr(const CXXNewExpr *e) {
       cleanupDominator =
           cir::UnreachableOp::create(builder, getLoc(e->getSourceRange()))
               .getOperation();
-      resultPtr = createTempAlloca(builder.getPointerTo(elementTy),
-                                   allocation.getAlignment(),
+      resultPtr = createTempAlloca(resultTy, allocation.getAlignment(),
                                    getLoc(e->getSourceRange()), "__new_result");
     }
 
+    Address elements = allocation;
     if (allocSize != allocSizeWithoutCookie) {
       assert(e->isArray());
-      allocation = cgm.getCXXABI().initializeArrayCookie(
+      elements = cgm.getCXXABI().initializeArrayCookie(
           *this, allocation, numElements, e, allocType);
     }
 
-    result = builder.createElementBitCast(getLoc(e->getSourceRange()),
-                                          allocation, elementTy);
+    Address result = builder.createElementBitCast(getLoc(e->getSourceRange()),
+                                                  elements, elementTy);
 
     // Store the result pointer before initialization so that it is available
-    // to the cleanup if the initializer throws.
+    // after leaving the cleanup scope.
     if (resultPtr.isValid())
       builder.createStore(getLoc(e->getSourceRange()), result.getPointer(),
                           resultPtr);
@@ -1839,55 +1841,29 @@ mlir::Value CIRGenFunction::emitCXXNewExpr(const CXXNewExpr *e) {
           builder.createLoad(getLoc(e->getSourceRange()), resultPtr);
       result = result.withPointer(loadResult.getResult());
     }
+    return result.getPointer();
   };
 
-  cir::IfOp nullCheckOp;
-  if (nullCheck) {
-    // The initializer is only run if the allocation succeeds, so any
-    // temporaries created while emitting the initializer must be cleaned up
-    // conditionally (with an active flag) after the branch. The enclosing
-    // FullExprCleanupScope detects this via ConditionalEvaluationFinder and
-    // provides the cleanup region for the deferred destructors.
-    mlir::Value isNotNull = builder.createPtrIsNotNull(allocation.getPointer());
+  if (!nullCheck)
+    return emitInit(/*conditional=*/nullptr);
 
-    ConditionalEvaluation eval(*this, getLoc(e->getSourceRange()));
-    nullCheckOp =
-        cir::IfOp::create(builder, getLoc(e->getSourceRange()), isNotNull,
-                          /*withElseRegion=*/false,
-                          /*thenBuilder=*/
-                          [&](mlir::OpBuilder &, mlir::Location loc) {
-                            emitInit(&eval);
-                            builder.createYield(loc);
-                          });
-  } else {
-    emitInit(/*conditional=*/nullptr);
-  }
-
-  mlir::Value resultValue = result.getPointer();
-
-  if (nullCheck) {
-    mlir::Type resultTy = resultValue.getType();
-
-    // If we needed a NewDeleteCleanup, allocation may have been modified
-    // inside the cir.if (e.g. by cookie adjustment). Use the result stored
-    // in the alloca instead, since the alloca dominates this point.
-    mlir::Value trueVal;
-    if (useNewDeleteCleanup) {
-      trueVal = builder.createLoad(getLoc(e->getSourceRange()), resultPtr)
-                    .getResult();
-    } else {
-      trueVal = allocation.getPointer();
-    }
-    if (trueVal.getType() != resultTy)
-      trueVal = builder.createBitcast(trueVal, resultTy);
-    mlir::Value nullPtr =
-        builder.getNullPtr(resultTy, getLoc(e->getSourceRange())).getResult();
-    resultValue =
-        builder.createSelect(getLoc(e->getSourceRange()),
-                             nullCheckOp.getCondition(), trueVal, nullPtr);
-  }
-
-  return resultValue;
+  // The initializer and its cleanups are conditional on allocation success.
+  // The success arm yields the initialized pointer, which may have been
+  // adjusted for an array cookie inside that arm.
+  mlir::Value isNotNull = builder.createPtrIsNotNull(allocation.getPointer());
+  mlir::Location loc = getLoc(e->getSourceRange());
+  ConditionalEvaluation eval(*this, loc);
+  cir::TernaryOp result = cir::TernaryOp::create(
+      builder, loc, isNotNull,
+      /*trueBuilder=*/
+      [&](mlir::OpBuilder &, mlir::Location loc) {
+        builder.createYield(loc, emitInit(&eval));
+      },
+      /*falseBuilder=*/
+      [&](mlir::OpBuilder &, mlir::Location loc) {
+        builder.createYield(loc, builder.getNullPtr(resultTy, loc).getResult());
+      });
+  return result.getResult();
 }
 
 void CIRGenFunction::emitDeleteCall(const FunctionDecl *deleteFD,
