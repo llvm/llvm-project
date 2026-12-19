@@ -1865,7 +1865,7 @@ define void @merge_2i64_i64_01_invariant_first_load(ptr align 16 dereferenceable
 ; X86-SSE1-NEXT:    pushl %ebx
 ; X86-SSE1-NEXT:    pushl %edi
 ; X86-SSE1-NEXT:    pushl %esi
-; X86-SSE1-NEXT:    xorl %edx, %edx
+; X86-SSE1-NEXT:    xorl %eax, %eax
 ; X86-SSE1-NEXT:    movl {{[0-9]+}}(%esp), %esi
 ; X86-SSE1-NEXT:    movl {{[0-9]+}}(%esp), %edi
 ; X86-SSE1-NEXT:    movl 4(%edi), %ebp
@@ -1873,20 +1873,20 @@ define void @merge_2i64_i64_01_invariant_first_load(ptr align 16 dereferenceable
 ; X86-SSE1-NEXT:    .p2align 4
 ; X86-SSE1-NEXT:  .LBB35_1: # %loop
 ; X86-SSE1-NEXT:    # =>This Inner Loop Header: Depth=1
-; X86-SSE1-NEXT:    addl $1, %edx
+; X86-SSE1-NEXT:    addl $1, %eax
 ; X86-SSE1-NEXT:    adcl $0, %ebx
-; X86-SSE1-NEXT:    movl %edx, %eax
-; X86-SSE1-NEXT:    xorl {{[0-9]+}}(%esp), %eax
+; X86-SSE1-NEXT:    movl %eax, %edx
+; X86-SSE1-NEXT:    xorl {{[0-9]+}}(%esp), %edx
 ; X86-SSE1-NEXT:    movl %ebx, %ecx
 ; X86-SSE1-NEXT:    xorl {{[0-9]+}}(%esp), %ecx
-; X86-SSE1-NEXT:    orl %eax, %ecx
-; X86-SSE1-NEXT:    movl 8(%edi), %eax
-; X86-SSE1-NEXT:    movl 12(%edi), %ecx
-; X86-SSE1-NEXT:    movl %ecx, 12(%esi)
-; X86-SSE1-NEXT:    movl %eax, 8(%esi)
+; X86-SSE1-NEXT:    orl %edx, %ecx
+; X86-SSE1-NEXT:    movl 8(%edi), %ecx
+; X86-SSE1-NEXT:    movl 12(%edi), %edx
+; X86-SSE1-NEXT:    movl %edx, 12(%esi)
+; X86-SSE1-NEXT:    movl %ecx, 8(%esi)
 ; X86-SSE1-NEXT:    movl %ebp, 4(%esi)
-; X86-SSE1-NEXT:    movl (%edi), %eax
-; X86-SSE1-NEXT:    movl %eax, (%esi)
+; X86-SSE1-NEXT:    movl (%edi), %ecx
+; X86-SSE1-NEXT:    movl %ecx, (%esi)
 ; X86-SSE1-NEXT:    movl $0, 12(%edi)
 ; X86-SSE1-NEXT:    movl $9, 8(%edi)
 ; X86-SSE1-NEXT:    jne .LBB35_1
