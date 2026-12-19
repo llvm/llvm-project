@@ -346,8 +346,8 @@ defm : ValueField<"memory-check-merge-threshold", "unsigned", "100",
   "Maximum number of comparisons done when trying to merge runtime memory checks">;
 defm : ValueField<"stencil-merge-max-groups", "unsigned", "4096",
   "Skip stencil group merging when the number of runtime checking groups exceeds this limit, to bound compile time">;
-defm : EnumField<"stencil-runtime-check-merge", "StencilMergePolicy", "StencilMergePolicy::Off", "off,auto,force", ["StencilMergePolicy::Off", "StencilMergePolicy::Auto", "StencilMergePolicy::Force"],
-  "Control stencil-pattern merging of runtime memory checks">;
+defm : EnumField<"stencil-runtime-check-merge", "StencilMergePolicy", "StencilMergePolicy::Auto", "off,auto,force", ["StencilMergePolicy::Off", "StencilMergePolicy::Auto", "StencilMergePolicy::Force"],
+  "Control stencil-pattern merging of runtime memory checks (default: auto)">;
 // Enable store-to-load forwarding conflict detection. This option can be
 // disabled for correctness testing.
 defm : BoolField<"store-to-load-forwarding-conflict-detection", "true",
