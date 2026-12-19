@@ -12,10 +12,10 @@ target triple = "x86_64-unknown-linux-gnu"
 
 define void @PR28457(ptr noalias nocapture align 32 %q, ptr noalias nocapture readonly align 32 %p) {
 ; SSE-LABEL: @PR28457(
-; SSE-NEXT:    [[P2:%.*]] = getelementptr inbounds double, ptr [[P:%.*]], i64 2
-; SSE-NEXT:    [[P4:%.*]] = getelementptr inbounds double, ptr [[P]], i64 4
-; SSE-NEXT:    [[Q2:%.*]] = getelementptr inbounds double, ptr [[Q:%.*]], i64 2
-; SSE-NEXT:    [[Q4:%.*]] = getelementptr inbounds double, ptr [[Q]], i64 4
+; SSE-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 16
+; SSE-NEXT:    [[P4:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 32
+; SSE-NEXT:    [[Q2:%.*]] = getelementptr inbounds i8, ptr [[Q:%.*]], i64 16
+; SSE-NEXT:    [[Q4:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 32
 ; SSE-NEXT:    [[TMP2:%.*]] = load <2 x double>, ptr [[P]], align 8
 ; SSE-NEXT:    [[TMP3:%.*]] = fadd <2 x double> [[TMP2]], splat (double 1.000000e+00)
 ; SSE-NEXT:    store <2 x double> [[TMP3]], ptr [[Q]], align 8
@@ -28,8 +28,8 @@ define void @PR28457(ptr noalias nocapture align 32 %q, ptr noalias nocapture re
 ; SSE-NEXT:    ret void
 ;
 ; AVX-LABEL: @PR28457(
-; AVX-NEXT:    [[P4:%.*]] = getelementptr inbounds double, ptr [[P:%.*]], i64 4
-; AVX-NEXT:    [[Q4:%.*]] = getelementptr inbounds double, ptr [[Q:%.*]], i64 4
+; AVX-NEXT:    [[P4:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 32
+; AVX-NEXT:    [[Q4:%.*]] = getelementptr inbounds i8, ptr [[Q:%.*]], i64 32
 ; AVX-NEXT:    [[TMP2:%.*]] = load <4 x double>, ptr [[P]], align 8
 ; AVX-NEXT:    [[TMP3:%.*]] = fadd <4 x double> [[TMP2]], splat (double 1.000000e+00)
 ; AVX-NEXT:    store <4 x double> [[TMP3]], ptr [[Q]], align 8

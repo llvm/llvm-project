@@ -28,21 +28,21 @@ define double @fmin_double_4_nums_seq(ptr nocapture noundef readonly %x) {
 define double @fmin_double_16_nums_nonseq(ptr nocapture noundef readonly %x) {
 ; CHECK-LABEL: define double @fmin_double_16_nums_nonseq(
 ; CHECK-SAME: ptr noundef readonly captures(none) [[X:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds double, ptr [[X]], i64 2
-; CHECK-NEXT:    [[G2:%.*]] = getelementptr inbounds double, ptr [[X]], i64 4
-; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds double, ptr [[X]], i64 6
-; CHECK-NEXT:    [[G4:%.*]] = getelementptr inbounds double, ptr [[X]], i64 8
-; CHECK-NEXT:    [[G5:%.*]] = getelementptr inbounds double, ptr [[X]], i64 10
-; CHECK-NEXT:    [[G6:%.*]] = getelementptr inbounds double, ptr [[X]], i64 12
-; CHECK-NEXT:    [[G7:%.*]] = getelementptr inbounds double, ptr [[X]], i64 14
-; CHECK-NEXT:    [[G8:%.*]] = getelementptr inbounds double, ptr [[X]], i64 16
-; CHECK-NEXT:    [[G9:%.*]] = getelementptr inbounds double, ptr [[X]], i64 18
-; CHECK-NEXT:    [[G10:%.*]] = getelementptr inbounds double, ptr [[X]], i64 20
-; CHECK-NEXT:    [[G11:%.*]] = getelementptr inbounds double, ptr [[X]], i64 22
-; CHECK-NEXT:    [[G12:%.*]] = getelementptr inbounds double, ptr [[X]], i64 24
-; CHECK-NEXT:    [[G13:%.*]] = getelementptr inbounds double, ptr [[X]], i64 26
-; CHECK-NEXT:    [[G14:%.*]] = getelementptr inbounds double, ptr [[X]], i64 28
-; CHECK-NEXT:    [[G15:%.*]] = getelementptr inbounds double, ptr [[X]], i64 30
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; CHECK-NEXT:    [[G2:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 32
+; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 48
+; CHECK-NEXT:    [[G4:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 64
+; CHECK-NEXT:    [[G5:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 80
+; CHECK-NEXT:    [[G6:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 96
+; CHECK-NEXT:    [[G7:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 112
+; CHECK-NEXT:    [[G8:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 128
+; CHECK-NEXT:    [[G9:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 144
+; CHECK-NEXT:    [[G10:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 160
+; CHECK-NEXT:    [[G11:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 176
+; CHECK-NEXT:    [[G12:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 192
+; CHECK-NEXT:    [[G13:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 208
+; CHECK-NEXT:    [[G14:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 224
+; CHECK-NEXT:    [[G15:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 240
 ; CHECK-NEXT:    [[T0:%.*]] = load double, ptr [[X]], align 4
 ; CHECK-NEXT:    [[T1:%.*]] = load double, ptr [[G1]], align 4
 ; CHECK-NEXT:    [[T2:%.*]] = load double, ptr [[G2]], align 4
@@ -130,17 +130,17 @@ define double @fmin_double_16_nums_nonseq(ptr nocapture noundef readonly %x) {
 define float @fmin_float_12_nums_nonseq(ptr nocapture noundef readonly %x) {
 ; CHECK-LABEL: define float @fmin_float_12_nums_nonseq(
 ; CHECK-SAME: ptr noundef readonly captures(none) [[X:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds float, ptr [[X]], i64 2
-; CHECK-NEXT:    [[G2:%.*]] = getelementptr inbounds float, ptr [[X]], i64 4
-; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds float, ptr [[X]], i64 6
-; CHECK-NEXT:    [[G4:%.*]] = getelementptr inbounds float, ptr [[X]], i64 8
-; CHECK-NEXT:    [[G5:%.*]] = getelementptr inbounds float, ptr [[X]], i64 10
-; CHECK-NEXT:    [[G6:%.*]] = getelementptr inbounds float, ptr [[X]], i64 12
-; CHECK-NEXT:    [[G7:%.*]] = getelementptr inbounds float, ptr [[X]], i64 14
-; CHECK-NEXT:    [[G8:%.*]] = getelementptr inbounds float, ptr [[X]], i64 16
-; CHECK-NEXT:    [[G9:%.*]] = getelementptr inbounds float, ptr [[X]], i64 18
-; CHECK-NEXT:    [[G10:%.*]] = getelementptr inbounds float, ptr [[X]], i64 20
-; CHECK-NEXT:    [[G11:%.*]] = getelementptr inbounds float, ptr [[X]], i64 22
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 8
+; CHECK-NEXT:    [[G2:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 24
+; CHECK-NEXT:    [[G4:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 32
+; CHECK-NEXT:    [[G5:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 40
+; CHECK-NEXT:    [[G6:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 48
+; CHECK-NEXT:    [[G7:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 56
+; CHECK-NEXT:    [[G8:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 64
+; CHECK-NEXT:    [[G9:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 72
+; CHECK-NEXT:    [[G10:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 80
+; CHECK-NEXT:    [[G11:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 88
 ; CHECK-NEXT:    [[T0:%.*]] = load float, ptr [[X]], align 4
 ; CHECK-NEXT:    [[T1:%.*]] = load float, ptr [[G1]], align 4
 ; CHECK-NEXT:    [[T2:%.*]] = load float, ptr [[G2]], align 4
@@ -228,21 +228,21 @@ define double @fmax_double_4_nums_seq(ptr nocapture noundef readonly %x) {
 define double @fmax_double_16_nums_nonseq(ptr nocapture noundef readonly %x) {
 ; CHECK-LABEL: define double @fmax_double_16_nums_nonseq(
 ; CHECK-SAME: ptr noundef readonly captures(none) [[X:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds double, ptr [[X]], i64 2
-; CHECK-NEXT:    [[G2:%.*]] = getelementptr inbounds double, ptr [[X]], i64 4
-; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds double, ptr [[X]], i64 6
-; CHECK-NEXT:    [[G4:%.*]] = getelementptr inbounds double, ptr [[X]], i64 8
-; CHECK-NEXT:    [[G5:%.*]] = getelementptr inbounds double, ptr [[X]], i64 10
-; CHECK-NEXT:    [[G6:%.*]] = getelementptr inbounds double, ptr [[X]], i64 12
-; CHECK-NEXT:    [[G7:%.*]] = getelementptr inbounds double, ptr [[X]], i64 14
-; CHECK-NEXT:    [[G8:%.*]] = getelementptr inbounds double, ptr [[X]], i64 16
-; CHECK-NEXT:    [[G9:%.*]] = getelementptr inbounds double, ptr [[X]], i64 18
-; CHECK-NEXT:    [[G10:%.*]] = getelementptr inbounds double, ptr [[X]], i64 20
-; CHECK-NEXT:    [[G11:%.*]] = getelementptr inbounds double, ptr [[X]], i64 22
-; CHECK-NEXT:    [[G12:%.*]] = getelementptr inbounds double, ptr [[X]], i64 24
-; CHECK-NEXT:    [[G13:%.*]] = getelementptr inbounds double, ptr [[X]], i64 26
-; CHECK-NEXT:    [[G14:%.*]] = getelementptr inbounds double, ptr [[X]], i64 28
-; CHECK-NEXT:    [[G15:%.*]] = getelementptr inbounds double, ptr [[X]], i64 30
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; CHECK-NEXT:    [[G2:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 32
+; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 48
+; CHECK-NEXT:    [[G4:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 64
+; CHECK-NEXT:    [[G5:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 80
+; CHECK-NEXT:    [[G6:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 96
+; CHECK-NEXT:    [[G7:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 112
+; CHECK-NEXT:    [[G8:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 128
+; CHECK-NEXT:    [[G9:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 144
+; CHECK-NEXT:    [[G10:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 160
+; CHECK-NEXT:    [[G11:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 176
+; CHECK-NEXT:    [[G12:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 192
+; CHECK-NEXT:    [[G13:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 208
+; CHECK-NEXT:    [[G14:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 224
+; CHECK-NEXT:    [[G15:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 240
 ; CHECK-NEXT:    [[T0:%.*]] = load double, ptr [[X]], align 4
 ; CHECK-NEXT:    [[T1:%.*]] = load double, ptr [[G1]], align 4
 ; CHECK-NEXT:    [[T2:%.*]] = load double, ptr [[G2]], align 4
@@ -330,17 +330,17 @@ define double @fmax_double_16_nums_nonseq(ptr nocapture noundef readonly %x) {
 define float @fmax_float_12_nums_nonseq(ptr nocapture noundef readonly %x) {
 ; CHECK-LABEL: define float @fmax_float_12_nums_nonseq(
 ; CHECK-SAME: ptr noundef readonly captures(none) [[X:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds float, ptr [[X]], i64 2
-; CHECK-NEXT:    [[G2:%.*]] = getelementptr inbounds float, ptr [[X]], i64 4
-; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds float, ptr [[X]], i64 6
-; CHECK-NEXT:    [[G4:%.*]] = getelementptr inbounds float, ptr [[X]], i64 8
-; CHECK-NEXT:    [[G5:%.*]] = getelementptr inbounds float, ptr [[X]], i64 10
-; CHECK-NEXT:    [[G6:%.*]] = getelementptr inbounds float, ptr [[X]], i64 12
-; CHECK-NEXT:    [[G7:%.*]] = getelementptr inbounds float, ptr [[X]], i64 14
-; CHECK-NEXT:    [[G8:%.*]] = getelementptr inbounds float, ptr [[X]], i64 16
-; CHECK-NEXT:    [[G9:%.*]] = getelementptr inbounds float, ptr [[X]], i64 18
-; CHECK-NEXT:    [[G10:%.*]] = getelementptr inbounds float, ptr [[X]], i64 20
-; CHECK-NEXT:    [[G11:%.*]] = getelementptr inbounds float, ptr [[X]], i64 22
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 8
+; CHECK-NEXT:    [[G2:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 24
+; CHECK-NEXT:    [[G4:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 32
+; CHECK-NEXT:    [[G5:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 40
+; CHECK-NEXT:    [[G6:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 48
+; CHECK-NEXT:    [[G7:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 56
+; CHECK-NEXT:    [[G8:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 64
+; CHECK-NEXT:    [[G9:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 72
+; CHECK-NEXT:    [[G10:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 80
+; CHECK-NEXT:    [[G11:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 88
 ; CHECK-NEXT:    [[T0:%.*]] = load float, ptr [[X]], align 4
 ; CHECK-NEXT:    [[T1:%.*]] = load float, ptr [[G1]], align 4
 ; CHECK-NEXT:    [[T2:%.*]] = load float, ptr [[G2]], align 4

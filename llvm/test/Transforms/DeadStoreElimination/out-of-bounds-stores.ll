@@ -10,7 +10,7 @@ declare void @use_pointer(ptr)
 define i32 @test_out_of_bounds_store_local(i1 %c) {
 ; CHECK-LABEL: @test_out_of_bounds_store_local(
 ; CHECK-NEXT:    [[D:%.*]] = alloca [1 x i32], align 4
-; CHECK-NEXT:    [[ARRAYIDX_1:%.*]] = getelementptr inbounds [1 x i32], ptr [[D]], i64 0, i64 1
+; CHECK-NEXT:    [[ARRAYIDX_1:%.*]] = getelementptr inbounds i8, ptr [[D]], i64 4
 ; CHECK-NEXT:    store i32 20, ptr [[ARRAYIDX_1]], align 4
 ; CHECK-NEXT:    call void @use_pointer(ptr [[D]])
 ; CHECK-NEXT:    ret i32 0
@@ -31,9 +31,9 @@ define i32 @test_out_of_bounds_store_local_larger_object(i1 %c) {
 ; CHECK-LABEL: @test_out_of_bounds_store_local_larger_object(
 ; CHECK-NEXT:    [[D:%.*]] = alloca [2 x i32], align 4
 ; CHECK-NEXT:    store i32 10, ptr [[D]], align 4
-; CHECK-NEXT:    [[ARRAYIDX_1:%.*]] = getelementptr inbounds [2 x i32], ptr [[D]], i64 0, i64 1
+; CHECK-NEXT:    [[ARRAYIDX_1:%.*]] = getelementptr inbounds i8, ptr [[D]], i64 4
 ; CHECK-NEXT:    store i32 20, ptr [[ARRAYIDX_1]], align 4
-; CHECK-NEXT:    [[ARRAYIDX_2:%.*]] = getelementptr inbounds [2 x i32], ptr [[D]], i64 0, i64 2
+; CHECK-NEXT:    [[ARRAYIDX_2:%.*]] = getelementptr inbounds i8, ptr [[D]], i64 8
 ; CHECK-NEXT:    store i32 30, ptr [[ARRAYIDX_2]], align 4
 ; CHECK-NEXT:    call void @use_pointer(ptr [[D]])
 ; CHECK-NEXT:    ret i32 0

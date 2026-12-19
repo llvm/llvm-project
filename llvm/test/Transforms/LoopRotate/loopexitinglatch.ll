@@ -10,9 +10,9 @@ define void @list_add(ptr nocapture %list, ptr %data) {
 ; CHECK-LABEL: @list_add(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[LIST:%.*]], align 4
-; CHECK-NEXT:    [[VAL2:%.*]] = getelementptr inbounds [[STRUCT_LIST:%.*]], ptr [[TMP0]], i32 0, i32 1
+; CHECK-NEXT:    [[VAL2:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i32 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[VAL2]], align 4
-; CHECK-NEXT:    [[VAL1:%.*]] = getelementptr inbounds [[STRUCT_LIST]], ptr [[DATA:%.*]], i32 0, i32 1
+; CHECK-NEXT:    [[VAL1:%.*]] = getelementptr inbounds i8, ptr [[DATA:%.*]], i32 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = load i32, ptr [[VAL1]], align 4
 ; CHECK-NEXT:    [[CMP3:%.*]] = icmp slt i32 [[TMP1]], [[TMP2]]
 ; CHECK-NEXT:    br i1 [[CMP3]], label [[IF_THEN_LR_PH:%.*]], label [[IF_ELSE6:%.*]]
@@ -21,7 +21,7 @@ define void @list_add(ptr nocapture %list, ptr %data) {
 ; CHECK:       for.cond:
 ; CHECK-NEXT:    [[CURR_0:%.*]] = phi ptr [ [[TMP5:%.*]], [[IF_THEN]] ]
 ; CHECK-NEXT:    [[PREV_0:%.*]] = phi ptr [ [[CURR_04:%.*]], [[IF_THEN]] ]
-; CHECK-NEXT:    [[VAL:%.*]] = getelementptr inbounds [[STRUCT_LIST]], ptr [[CURR_0]], i32 0, i32 1
+; CHECK-NEXT:    [[VAL:%.*]] = getelementptr inbounds i8, ptr [[CURR_0]], i32 4
 ; CHECK-NEXT:    [[TMP3:%.*]] = load i32, ptr [[VAL]], align 4
 ; CHECK-NEXT:    [[TMP4:%.*]] = load i32, ptr [[VAL1]], align 4
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i32 [[TMP3]], [[TMP4]]

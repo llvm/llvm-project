@@ -3,9 +3,9 @@
 
 define void @test(ptr noalias %a, ptr %b) {
 ; CHECK-LABEL: @test(
-; CHECK-NEXT:    [[PA1:%.*]] = getelementptr inbounds i64, ptr [[A:%.*]], i32 64
+; CHECK-NEXT:    [[PA1:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i64 512
 ; CHECK-NEXT:    [[A1:%.*]] = load i64, ptr [[PA1]], align 8
-; CHECK-NEXT:    [[PB1:%.*]] = getelementptr inbounds i64, ptr [[B:%.*]], i32 64
+; CHECK-NEXT:    [[PB1:%.*]] = getelementptr inbounds i8, ptr [[B:%.*]], i64 512
 ; CHECK-NEXT:    [[B1:%.*]] = load i64, ptr [[PB1]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[A]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x i32>, ptr [[B]], align 4

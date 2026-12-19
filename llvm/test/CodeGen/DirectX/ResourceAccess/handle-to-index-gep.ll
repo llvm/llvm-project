@@ -1,4 +1,4 @@
-; RUN: opt -S -dxil-resource-type -dxil-resource-access -mtriple=dxil-pc-shadermodel6.3-library %s | FileCheck %s
+; RUN: opt -irparser-canonicalize-geps=false -S -dxil-resource-type -dxil-resource-access -mtriple=dxil-pc-shadermodel6.3-library %s | FileCheck %s
 
 %struct.S = type { i32, i32 }
 %__cblayout_CB = type <{ <3 x i32>, target("dx.Padding", 4) }>

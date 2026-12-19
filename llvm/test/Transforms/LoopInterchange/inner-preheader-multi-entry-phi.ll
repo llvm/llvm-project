@@ -25,7 +25,7 @@ define void @multi_entry_phi(ptr noalias %A, i1 %c) {
 ; CHECK:       [[INNER_SPLIT1]]:
 ; CHECK-NEXT:    [[IDX:%.*]] = mul i64 [[J]], 10
 ; CHECK-NEXT:    [[OFF:%.*]] = add i64 [[IDX]], [[I]]
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[OFF]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[OFF]]
 ; CHECK-NEXT:    store i32 0, ptr [[GEP]], align 4
 ; CHECK-NEXT:    [[J_INC:%.*]] = add i64 [[J]], 1
 ; CHECK-NEXT:    [[EC_J:%.*]] = icmp eq i64 [[J_INC]], 10

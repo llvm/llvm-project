@@ -29,7 +29,7 @@ define amdgpu_kernel void @multiple_backedges(i32 %arg, ptr %arg1) {
 ; OPT:       loop_exit:
 ; OPT-NEXT:    call void @llvm.amdgcn.end.cf.i64(i64 [[TMP7]])
 ; OPT-NEXT:    [[TMP12:%.*]] = zext i32 [[TMP]] to i64
-; OPT-NEXT:    [[TMP13:%.*]] = getelementptr inbounds i32, ptr [[ARG1:%.*]], i64 [[TMP12]]
+; OPT-NEXT:    [[TMP13:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARG1:%.*]], i64 [[TMP12]]
 ; OPT-NEXT:    [[TMP14:%.*]] = addrspacecast ptr [[TMP13]] to ptr addrspace(1)
 ; OPT-NEXT:    store i32 [[TMP5]], ptr addrspace(1) [[TMP14]], align 4
 ; OPT-NEXT:    ret void

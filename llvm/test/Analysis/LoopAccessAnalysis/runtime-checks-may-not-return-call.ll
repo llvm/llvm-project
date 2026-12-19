@@ -15,9 +15,9 @@ define void @stride1_may_not_return(ptr %a, ptr %b, i64 %n) {
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.b = getelementptr inbounds i32, ptr %b, i64 %iv
+; CHECK-NEXT:          %gep.b = getelementptr inbounds [4 x i8], ptr %b, i64 %iv
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %a High: ((4 * %n) + %a))
@@ -58,9 +58,9 @@ define void @stride1_will_return(ptr %a, ptr %b, i64 %n) {
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.b = getelementptr inbounds i32, ptr %b, i64 %iv
+; CHECK-NEXT:          %gep.b = getelementptr inbounds [4 x i8], ptr %b, i64 %iv
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %a High: ((4 * %n) + %a))
@@ -101,7 +101,7 @@ define void @invariant_load_may_not_return(ptr %a, ptr %b, i64 %n) {
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
 ; CHECK-NEXT:        ptr %b
 ; CHECK-NEXT:      Grouped accesses:
@@ -144,9 +144,9 @@ define void @stride1_may_not_return_deref(ptr dereferenceable(400) %a, ptr deref
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.b = getelementptr inbounds i32, ptr %b, i64 %iv
+; CHECK-NEXT:          %gep.b = getelementptr inbounds [4 x i8], ptr %b, i64 %iv
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %a High: (400 + %a)<nuw>)

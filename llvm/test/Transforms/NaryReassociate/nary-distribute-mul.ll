@@ -108,12 +108,12 @@ define void @tile_copy(ptr %dst, ptr %src, i32 %pitch, i32 %bid, i32 %ty, i32 %x
 ; CHECK-NEXT:    [[SRC_IDX:%.*]] = add nsw i32 [[X]], [[TY_OFF]]
 ; CHECK-NEXT:    [[SRC_IDX64:%.*]] = sext i32 [[SRC_IDX]] to i64
 ; CHECK-NEXT:    [[SRC_SUM:%.*]] = add nsw i64 [[TILE_OFF64]], [[SRC_IDX64]]
-; CHECK-NEXT:    [[SRC_PTR:%.*]] = getelementptr float, ptr [[SRC]], i64 [[SRC_SUM]]
+; CHECK-NEXT:    [[SRC_PTR:%.*]] = getelementptr [4 x i8], ptr [[SRC]], i64 [[SRC_SUM]]
 ; CHECK-NEXT:    [[V:%.*]] = load float, ptr [[SRC_PTR]], align 4
 ; CHECK-NEXT:    [[V2:%.*]] = fmul float [[V]], 2.000000e+00
 ; CHECK-NEXT:    [[DST_IDX:%.*]] = add i32 [[SRC_IDX]], [[TILE_OFF]]
 ; CHECK-NEXT:    [[DST_IDX64:%.*]] = sext i32 [[DST_IDX]] to i64
-; CHECK-NEXT:    [[DST_PTR:%.*]] = getelementptr float, ptr [[DST]], i64 [[DST_IDX64]]
+; CHECK-NEXT:    [[DST_PTR:%.*]] = getelementptr [4 x i8], ptr [[DST]], i64 [[DST_IDX64]]
 ; CHECK-NEXT:    store float [[V2]], ptr [[DST_PTR]], align 4
 ; CHECK-NEXT:    ret void
 ;

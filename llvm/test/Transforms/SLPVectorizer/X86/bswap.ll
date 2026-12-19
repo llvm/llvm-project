@@ -19,11 +19,11 @@ declare i16 @llvm.bswap.i16(i16)
 define void @bswap_2i64() #0 {
 ; SSE-LABEL: @bswap_2i64(
 ; SSE-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 8
-; SSE-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i32 0, i64 1), align 8
+; SSE-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
 ; SSE-NEXT:    [[BSWAP0:%.*]] = call i64 @llvm.bswap.i64(i64 [[LD0]])
 ; SSE-NEXT:    [[BSWAP1:%.*]] = call i64 @llvm.bswap.i64(i64 [[LD1]])
 ; SSE-NEXT:    store i64 [[BSWAP0]], ptr @dst64, align 8
-; SSE-NEXT:    store i64 [[BSWAP1]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i32 0, i64 1), align 8
+; SSE-NEXT:    store i64 [[BSWAP1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
 ; SSE-NEXT:    ret void
 ;
 ; AVX-LABEL: @bswap_2i64(
@@ -44,17 +44,17 @@ define void @bswap_2i64() #0 {
 define void @bswap_4i64() #0 {
 ; SSE-LABEL: @bswap_4i64(
 ; SSE-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 4
-; SSE-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i64 0, i64 1), align 4
-; SSE-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i64 0, i64 2), align 4
-; SSE-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i64 0, i64 3), align 4
+; SSE-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 4
+; SSE-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 4
+; SSE-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 24), align 4
 ; SSE-NEXT:    [[BSWAP0:%.*]] = call i64 @llvm.bswap.i64(i64 [[LD0]])
 ; SSE-NEXT:    [[BSWAP1:%.*]] = call i64 @llvm.bswap.i64(i64 [[LD1]])
 ; SSE-NEXT:    [[BSWAP2:%.*]] = call i64 @llvm.bswap.i64(i64 [[LD2]])
 ; SSE-NEXT:    [[BSWAP3:%.*]] = call i64 @llvm.bswap.i64(i64 [[LD3]])
 ; SSE-NEXT:    store i64 [[BSWAP0]], ptr @dst64, align 4
-; SSE-NEXT:    store i64 [[BSWAP1]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i64 0, i64 1), align 4
-; SSE-NEXT:    store i64 [[BSWAP2]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i64 0, i64 2), align 4
-; SSE-NEXT:    store i64 [[BSWAP3]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i64 0, i64 3), align 4
+; SSE-NEXT:    store i64 [[BSWAP1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 4
+; SSE-NEXT:    store i64 [[BSWAP2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 4
+; SSE-NEXT:    store i64 [[BSWAP3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 4
 ; SSE-NEXT:    ret void
 ;
 ; AVX-LABEL: @bswap_4i64(
@@ -105,9 +105,9 @@ define void @bswap_8i32() #0 {
 ; SSE-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr @src32, align 2
 ; SSE-NEXT:    [[TMP2:%.*]] = call <4 x i32> @llvm.bswap.v4i32(<4 x i32> [[TMP1]])
 ; SSE-NEXT:    store <4 x i32> [[TMP2]], ptr @dst32, align 2
-; SSE-NEXT:    [[TMP3:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 4), align 2
+; SSE-NEXT:    [[TMP3:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 2
 ; SSE-NEXT:    [[TMP4:%.*]] = call <4 x i32> @llvm.bswap.v4i32(<4 x i32> [[TMP3]])
-; SSE-NEXT:    store <4 x i32> [[TMP4]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 4), align 2
+; SSE-NEXT:    store <4 x i32> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 2
 ; SSE-NEXT:    ret void
 ;
 ; AVX-LABEL: @bswap_8i32(
@@ -182,9 +182,9 @@ define void @bswap_16i16() #0 {
 ; SSE-NEXT:    [[TMP1:%.*]] = load <8 x i16>, ptr @src16, align 2
 ; SSE-NEXT:    [[TMP2:%.*]] = call <8 x i16> @llvm.bswap.v8i16(<8 x i16> [[TMP1]])
 ; SSE-NEXT:    store <8 x i16> [[TMP2]], ptr @dst16, align 2
-; SSE-NEXT:    [[TMP3:%.*]] = load <8 x i16>, ptr getelementptr inbounds ([16 x i16], ptr @src16, i16 0, i64 8), align 2
+; SSE-NEXT:    [[TMP3:%.*]] = load <8 x i16>, ptr getelementptr inbounds (i8, ptr @src16, i64 16), align 2
 ; SSE-NEXT:    [[TMP4:%.*]] = call <8 x i16> @llvm.bswap.v8i16(<8 x i16> [[TMP3]])
-; SSE-NEXT:    store <8 x i16> [[TMP4]], ptr getelementptr inbounds ([16 x i16], ptr @dst16, i16 0, i64 8), align 2
+; SSE-NEXT:    store <8 x i16> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst16, i64 16), align 2
 ; SSE-NEXT:    ret void
 ;
 ; AVX-LABEL: @bswap_16i16(

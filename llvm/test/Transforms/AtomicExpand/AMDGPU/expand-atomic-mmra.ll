@@ -66,7 +66,7 @@ define i16 @test_atomicrmw_xchg_i16_global_agent(ptr addrspace(1) %ptr, i16 %val
 define i16 @test_cmpxchg_i16_global_agent_align4(ptr addrspace(1) %out, i16 %in, i16 %old) {
 ; GFX90A-LABEL: define i16 @test_cmpxchg_i16_global_agent_align4(
 ; GFX90A-SAME: ptr addrspace(1) [[OUT:%.*]], i16 [[IN:%.*]], i16 [[OLD:%.*]]) {
-; GFX90A-NEXT:    [[GEP:%.*]] = getelementptr i16, ptr addrspace(1) [[OUT]], i64 4
+; GFX90A-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr addrspace(1) [[OUT]], i64 8
 ; GFX90A-NEXT:    [[TMP1:%.*]] = zext i16 [[IN]] to i32
 ; GFX90A-NEXT:    [[TMP2:%.*]] = zext i16 [[OLD]] to i32
 ; GFX90A-NEXT:    [[TMP3:%.*]] = load i32, ptr addrspace(1) [[GEP]], align 4, !mmra [[META0]]
@@ -93,7 +93,7 @@ define i16 @test_cmpxchg_i16_global_agent_align4(ptr addrspace(1) %out, i16 %in,
 ;
 ; GFX1100-LABEL: define i16 @test_cmpxchg_i16_global_agent_align4(
 ; GFX1100-SAME: ptr addrspace(1) [[OUT:%.*]], i16 [[IN:%.*]], i16 [[OLD:%.*]]) {
-; GFX1100-NEXT:    [[GEP:%.*]] = getelementptr i16, ptr addrspace(1) [[OUT]], i64 4
+; GFX1100-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr addrspace(1) [[OUT]], i64 8
 ; GFX1100-NEXT:    [[TMP1:%.*]] = zext i16 [[IN]] to i32
 ; GFX1100-NEXT:    [[TMP2:%.*]] = zext i16 [[OLD]] to i32
 ; GFX1100-NEXT:    [[TMP3:%.*]] = load i32, ptr addrspace(1) [[GEP]], align 4, !mmra [[META0]]

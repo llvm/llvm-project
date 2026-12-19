@@ -32,7 +32,7 @@ define void @inner_reads_outer_store(ptr noalias %A, ptr noalias %B, i64 %N, i64
 ; CHECK-NEXT:    [[TMP6:%.*]] = extractelement <4 x i1> [[TMP5]], i64 0
 ; CHECK-NEXT:    br i1 [[TMP6]], label %[[OUTER_LATCH4]], label %[[INNER_BODY1]]
 ; CHECK:       [[OUTER_LATCH4]]:
-; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[INDEX]]
 ; CHECK-NEXT:    store <4 x float> [[TMP3]], ptr [[TMP7]], align 4
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; CHECK-NEXT:    [[VEC_IND_NEXT]] = add nuw nsw <4 x i64> [[VEC_IND]], splat (i64 4)
@@ -103,9 +103,9 @@ define void @two_distinct_stores(ptr noalias %A, ptr noalias %B, ptr noalias %C,
 ; CHECK-NEXT:    [[TMP6:%.*]] = extractelement <4 x i1> [[TMP5]], i64 0
 ; CHECK-NEXT:    br i1 [[TMP6]], label %[[OUTER_LATCH4]], label %[[INNER_BODY1]]
 ; CHECK:       [[OUTER_LATCH4]]:
-; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[INDEX]]
 ; CHECK-NEXT:    store <4 x float> [[TMP3]], ptr [[TMP7]], align 4
-; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[INDEX]]
 ; CHECK-NEXT:    store <4 x float> [[TMP3]], ptr [[TMP8]], align 4
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; CHECK-NEXT:    [[VEC_IND_NEXT]] = add nuw nsw <4 x i64> [[VEC_IND]], splat (i64 4)
@@ -237,7 +237,7 @@ define void @may_alias_load(ptr %A, ptr %B, i64 %N, i64 %M) {
 ; CHECK-NEXT:    [[INNER_IV:%.*]] = phi i64 [ 0, %[[OUTER_HEADER]] ], [ [[INNER_IV_NEXT:%.*]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[SUM:%.*]] = phi float [ 0.000000e+00, %[[OUTER_HEADER]] ], [ [[SUM_NEXT:%.*]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[IDX:%.*]] = add nsw i64 [[OUTER_IV_MUL_M]], [[INNER_IV]]
-; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[IDX]]
+; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IDX]]
 ; CHECK-NEXT:    [[A_VAL:%.*]] = load float, ptr [[A_PTR]], align 4
 ; CHECK-NEXT:    [[SUM_NEXT]] = fadd float [[SUM]], [[A_VAL]]
 ; CHECK-NEXT:    [[INNER_IV_NEXT]] = add nuw nsw i64 [[INNER_IV]], 1
@@ -245,7 +245,7 @@ define void @may_alias_load(ptr %A, ptr %B, i64 %N, i64 %M) {
 ; CHECK-NEXT:    br i1 [[INNER_IV_CMP]], label %[[OUTER_LATCH]], label %[[INNER_BODY]]
 ; CHECK:       [[OUTER_LATCH]]:
 ; CHECK-NEXT:    [[SUM_NEXT_LCSSA:%.*]] = phi float [ [[SUM_NEXT]], %[[INNER_BODY]] ]
-; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[OUTER_IV]]
+; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[OUTER_IV]]
 ; CHECK-NEXT:    store float [[SUM_NEXT_LCSSA]], ptr [[B_PTR]], align 4
 ; CHECK-NEXT:    [[OUTER_IV_NEXT]] = add nuw nsw i64 [[OUTER_IV]], 1
 ; CHECK-NEXT:    [[OUTER_IV_CMP:%.*]] = icmp eq i64 [[OUTER_IV_NEXT]], [[N]]
@@ -297,9 +297,9 @@ define void @may_alias_two_loads(ptr %A, ptr %B, ptr %C, i64 %N, i64 %M) {
 ; CHECK-NEXT:    [[INNER_IV:%.*]] = phi i64 [ 0, %[[OUTER_HEADER]] ], [ [[INNER_IV_NEXT:%.*]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[SUM:%.*]] = phi float [ 0.000000e+00, %[[OUTER_HEADER]] ], [ [[SUM_NEXT:%.*]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[IDX:%.*]] = add nsw i64 [[OUTER_IV_MUL_M]], [[INNER_IV]]
-; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[IDX]]
+; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IDX]]
 ; CHECK-NEXT:    [[A_VAL:%.*]] = load float, ptr [[A_PTR]], align 4
-; CHECK-NEXT:    [[C_PTR:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[IDX]]
+; CHECK-NEXT:    [[C_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[IDX]]
 ; CHECK-NEXT:    [[C_VAL:%.*]] = load float, ptr [[C_PTR]], align 4
 ; CHECK-NEXT:    [[ADD:%.*]] = fadd float [[A_VAL]], [[C_VAL]]
 ; CHECK-NEXT:    [[SUM_NEXT]] = fadd float [[SUM]], [[ADD]]
@@ -308,7 +308,7 @@ define void @may_alias_two_loads(ptr %A, ptr %B, ptr %C, i64 %N, i64 %M) {
 ; CHECK-NEXT:    br i1 [[INNER_IV_CMP]], label %[[OUTER_LATCH]], label %[[INNER_BODY]]
 ; CHECK:       [[OUTER_LATCH]]:
 ; CHECK-NEXT:    [[SUM_NEXT_LCSSA:%.*]] = phi float [ [[SUM_NEXT]], %[[INNER_BODY]] ]
-; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[OUTER_IV]]
+; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[OUTER_IV]]
 ; CHECK-NEXT:    store float [[SUM_NEXT_LCSSA]], ptr [[B_PTR]], align 4
 ; CHECK-NEXT:    [[OUTER_IV_NEXT]] = add nuw nsw i64 [[OUTER_IV]], 1
 ; CHECK-NEXT:    [[OUTER_IV_CMP:%.*]] = icmp eq i64 [[OUTER_IV_NEXT]], [[N]]
@@ -597,7 +597,7 @@ define void @may_alias_load_not_inbounds(ptr %A, ptr %B, i64 %N, i64 %M) {
 ; CHECK-NEXT:    [[INNER_IV:%.*]] = phi i64 [ 0, %[[OUTER_HEADER]] ], [ [[INNER_IV_NEXT:%.*]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[SUM:%.*]] = phi float [ 0.000000e+00, %[[OUTER_HEADER]] ], [ [[SUM_NEXT:%.*]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[IDX:%.*]] = add nsw i64 [[OUTER_IV_MUL_M]], [[INNER_IV]]
-; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr float, ptr [[A]], i64 [[IDX]]
+; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr [4 x i8], ptr [[A]], i64 [[IDX]]
 ; CHECK-NEXT:    [[A_VAL:%.*]] = load float, ptr [[A_PTR]], align 4
 ; CHECK-NEXT:    [[SUM_NEXT]] = fadd float [[SUM]], [[A_VAL]]
 ; CHECK-NEXT:    [[INNER_IV_NEXT]] = add nuw nsw i64 [[INNER_IV]], 1
@@ -605,7 +605,7 @@ define void @may_alias_load_not_inbounds(ptr %A, ptr %B, i64 %N, i64 %M) {
 ; CHECK-NEXT:    br i1 [[INNER_IV_CMP]], label %[[OUTER_LATCH]], label %[[INNER_BODY]]
 ; CHECK:       [[OUTER_LATCH]]:
 ; CHECK-NEXT:    [[SUM_NEXT_LCSSA:%.*]] = phi float [ [[SUM_NEXT]], %[[INNER_BODY]] ]
-; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[OUTER_IV]]
+; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[OUTER_IV]]
 ; CHECK-NEXT:    store float [[SUM_NEXT_LCSSA]], ptr [[B_PTR]], align 4
 ; CHECK-NEXT:    [[OUTER_IV_NEXT]] = add nuw nsw i64 [[OUTER_IV]], 1
 ; CHECK-NEXT:    [[OUTER_IV_CMP:%.*]] = icmp eq i64 [[OUTER_IV_NEXT]], [[N]]
@@ -657,7 +657,7 @@ define void @may_alias_different_address_spaces(ptr addrspace(1) %A, ptr %B, i64
 ; CHECK-NEXT:    [[INNER_IV:%.*]] = phi i64 [ 0, %[[OUTER_HEADER]] ], [ [[INNER_IV_NEXT:%.*]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[SUM:%.*]] = phi float [ 0.000000e+00, %[[OUTER_HEADER]] ], [ [[SUM_NEXT:%.*]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[IDX:%.*]] = add nsw i64 [[OUTER_IV_MUL_M]], [[INNER_IV]]
-; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[A]], i64 [[IDX]]
+; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[A]], i64 [[IDX]]
 ; CHECK-NEXT:    [[A_VAL:%.*]] = load float, ptr addrspace(1) [[A_PTR]], align 4
 ; CHECK-NEXT:    [[SUM_NEXT]] = fadd float [[SUM]], [[A_VAL]]
 ; CHECK-NEXT:    [[INNER_IV_NEXT]] = add nuw nsw i64 [[INNER_IV]], 1
@@ -665,7 +665,7 @@ define void @may_alias_different_address_spaces(ptr addrspace(1) %A, ptr %B, i64
 ; CHECK-NEXT:    br i1 [[INNER_IV_CMP]], label %[[OUTER_LATCH]], label %[[INNER_BODY]]
 ; CHECK:       [[OUTER_LATCH]]:
 ; CHECK-NEXT:    [[SUM_NEXT_LCSSA:%.*]] = phi float [ [[SUM_NEXT]], %[[INNER_BODY]] ]
-; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[OUTER_IV]]
+; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[OUTER_IV]]
 ; CHECK-NEXT:    store float [[SUM_NEXT_LCSSA]], ptr [[B_PTR]], align 4
 ; CHECK-NEXT:    [[OUTER_IV_NEXT]] = add nuw nsw i64 [[OUTER_IV]], 1
 ; CHECK-NEXT:    [[OUTER_IV_CMP:%.*]] = icmp eq i64 [[OUTER_IV_NEXT]], [[N]]
@@ -719,7 +719,7 @@ define void @may_alias_load_not_executed_every_iteration(ptr %A, ptr %B, i64 %N,
 ; CHECK-NEXT:    br i1 [[COND]], label %[[INNER_THEN:.*]], label %[[INNER_LATCH]]
 ; CHECK:       [[INNER_THEN]]:
 ; CHECK-NEXT:    [[IDX:%.*]] = add nsw i64 [[OUTER_IV_MUL_M]], [[INNER_IV]]
-; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[IDX]]
+; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IDX]]
 ; CHECK-NEXT:    [[A_VAL:%.*]] = load float, ptr [[A_PTR]], align 4
 ; CHECK-NEXT:    br label %[[INNER_LATCH]]
 ; CHECK:       [[INNER_LATCH]]:
@@ -730,7 +730,7 @@ define void @may_alias_load_not_executed_every_iteration(ptr %A, ptr %B, i64 %N,
 ; CHECK-NEXT:    br i1 [[INNER_IV_CMP]], label %[[OUTER_LATCH]], label %[[INNER_HEADER]]
 ; CHECK:       [[OUTER_LATCH]]:
 ; CHECK-NEXT:    [[SUM_NEXT_LCSSA:%.*]] = phi float [ [[SUM_NEXT]], %[[INNER_LATCH]] ]
-; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[OUTER_IV]]
+; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[OUTER_IV]]
 ; CHECK-NEXT:    store float [[SUM_NEXT_LCSSA]], ptr [[B_PTR]], align 4
 ; CHECK-NEXT:    [[OUTER_IV_NEXT]] = add nuw nsw i64 [[OUTER_IV]], 1
 ; CHECK-NEXT:    [[OUTER_IV_CMP:%.*]] = icmp eq i64 [[OUTER_IV_NEXT]], [[N]]
@@ -790,7 +790,7 @@ define void @store_outer_invariant(ptr noalias %A, ptr noalias %B, i64 %N, i64 %
 ; CHECK-NEXT:    [[INNER_IV:%.*]] = phi i64 [ 0, %[[OUTER_HEADER]] ], [ [[INNER_IV_NEXT:%.*]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[SUM:%.*]] = phi float [ 0.000000e+00, %[[OUTER_HEADER]] ], [ [[SUM_NEXT:%.*]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[IDX:%.*]] = add nsw i64 [[OUTER_IV_MUL_M]], [[INNER_IV]]
-; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[IDX]]
+; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IDX]]
 ; CHECK-NEXT:    [[A_VAL:%.*]] = load float, ptr [[A_PTR]], align 4
 ; CHECK-NEXT:    [[SUM_NEXT]] = fadd float [[SUM]], [[A_VAL]]
 ; CHECK-NEXT:    [[INNER_IV_NEXT]] = add nuw nsw i64 [[INNER_IV]], 1
@@ -849,7 +849,7 @@ define void @store_not_inbounds(ptr noalias %A, ptr noalias %B, i64 %N, i64 %M) 
 ; CHECK-NEXT:    [[INNER_IV:%.*]] = phi i64 [ 0, %[[OUTER_HEADER]] ], [ [[INNER_IV_NEXT:%.*]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[SUM:%.*]] = phi float [ 0.000000e+00, %[[OUTER_HEADER]] ], [ [[SUM_NEXT:%.*]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[IDX:%.*]] = add nsw i64 [[OUTER_IV_MUL_M]], [[INNER_IV]]
-; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[IDX]]
+; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IDX]]
 ; CHECK-NEXT:    [[A_VAL:%.*]] = load float, ptr [[A_PTR]], align 4
 ; CHECK-NEXT:    [[SUM_NEXT]] = fadd float [[SUM]], [[A_VAL]]
 ; CHECK-NEXT:    [[INNER_IV_NEXT]] = add nuw nsw i64 [[INNER_IV]], 1
@@ -857,7 +857,7 @@ define void @store_not_inbounds(ptr noalias %A, ptr noalias %B, i64 %N, i64 %M) 
 ; CHECK-NEXT:    br i1 [[INNER_IV_CMP]], label %[[OUTER_LATCH]], label %[[INNER_BODY]]
 ; CHECK:       [[OUTER_LATCH]]:
 ; CHECK-NEXT:    [[SUM_NEXT_LCSSA:%.*]] = phi float [ [[SUM_NEXT]], %[[INNER_BODY]] ]
-; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr float, ptr [[B]], i64 [[OUTER_IV]]
+; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr [4 x i8], ptr [[B]], i64 [[OUTER_IV]]
 ; CHECK-NEXT:    store float [[SUM_NEXT_LCSSA]], ptr [[B_PTR]], align 4
 ; CHECK-NEXT:    [[OUTER_IV_NEXT]] = add nuw nsw i64 [[OUTER_IV]], 1
 ; CHECK-NEXT:    [[OUTER_IV_CMP:%.*]] = icmp eq i64 [[OUTER_IV_NEXT]], [[N]]
@@ -910,7 +910,7 @@ define void @store_not_executed_every_iteration(ptr noalias %A, ptr noalias %B, 
 ; CHECK-NEXT:    [[INNER_IV:%.*]] = phi i64 [ 0, %[[OUTER_HEADER]] ], [ [[INNER_IV_NEXT:%.*]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[SUM:%.*]] = phi float [ 0.000000e+00, %[[OUTER_HEADER]] ], [ [[SUM_NEXT:%.*]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[IDX:%.*]] = add nsw i64 [[OUTER_IV_MUL_M]], [[INNER_IV]]
-; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[IDX]]
+; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IDX]]
 ; CHECK-NEXT:    [[A_VAL:%.*]] = load float, ptr [[A_PTR]], align 4
 ; CHECK-NEXT:    [[SUM_NEXT]] = fadd float [[SUM]], [[A_VAL]]
 ; CHECK-NEXT:    [[INNER_IV_NEXT]] = add nuw nsw i64 [[INNER_IV]], 1
@@ -921,7 +921,7 @@ define void @store_not_executed_every_iteration(ptr noalias %A, ptr noalias %B, 
 ; CHECK-NEXT:    br i1 [[COND]], label %[[OUTER_THEN:.*]], label %[[OUTER_LATCH]]
 ; CHECK:       [[OUTER_THEN]]:
 ; CHECK-NEXT:    [[OUTER_IV_MUL_2:%.*]] = mul nsw i64 [[OUTER_IV]], 2
-; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[OUTER_IV_MUL_2]]
+; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[OUTER_IV_MUL_2]]
 ; CHECK-NEXT:    store float [[SUM_NEXT_LCSSA]], ptr [[B_PTR]], align 4
 ; CHECK-NEXT:    br label %[[OUTER_LATCH]]
 ; CHECK:       [[OUTER_LATCH]]:
@@ -1102,7 +1102,7 @@ define void @store_wider_than_stride(ptr noalias %A, ptr noalias %B, i64 %N, i64
 ; CHECK-NEXT:    [[INNER_IV:%.*]] = phi i64 [ 0, %[[OUTER_HEADER]] ], [ [[INNER_IV_NEXT:%.*]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[SUM:%.*]] = phi float [ 0.000000e+00, %[[OUTER_HEADER]] ], [ [[SUM_NEXT:%.*]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[IDX:%.*]] = add nsw i64 [[OUTER_IV_MUL_M]], [[INNER_IV]]
-; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[IDX]]
+; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IDX]]
 ; CHECK-NEXT:    [[A_VAL:%.*]] = load float, ptr [[A_PTR]], align 4
 ; CHECK-NEXT:    [[SUM_NEXT]] = fadd float [[SUM]], [[A_VAL]]
 ; CHECK-NEXT:    [[INNER_IV_NEXT]] = add nuw nsw i64 [[INNER_IV]], 1
@@ -1110,7 +1110,7 @@ define void @store_wider_than_stride(ptr noalias %A, ptr noalias %B, i64 %N, i64
 ; CHECK-NEXT:    br i1 [[INNER_IV_CMP]], label %[[OUTER_LATCH]], label %[[INNER_BODY]]
 ; CHECK:       [[OUTER_LATCH]]:
 ; CHECK-NEXT:    [[SUM_NEXT_LCSSA:%.*]] = phi float [ [[SUM_NEXT]], %[[INNER_BODY]] ]
-; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[OUTER_IV]]
+; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[OUTER_IV]]
 ; CHECK-NEXT:    [[SUM_EXT:%.*]] = fpext float [[SUM_NEXT_LCSSA]] to double
 ; CHECK-NEXT:    store double [[SUM_EXT]], ptr [[B_PTR]], align 4
 ; CHECK-NEXT:    [[OUTER_IV_NEXT]] = add nuw nsw i64 [[OUTER_IV]], 1
@@ -1163,9 +1163,9 @@ define void @store_in_inner_loop(ptr noalias %A, ptr noalias %B, i64 %N, i64 %M)
 ; CHECK:       [[INNER_BODY]]:
 ; CHECK-NEXT:    [[INNER_IV:%.*]] = phi i64 [ 0, %[[OUTER_HEADER]] ], [ [[INNER_IV_NEXT:%.*]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[IDX:%.*]] = add nsw i64 [[OUTER_IV_MUL_M]], [[INNER_IV]]
-; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[IDX]]
+; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IDX]]
 ; CHECK-NEXT:    [[A_VAL:%.*]] = load float, ptr [[A_PTR]], align 4
-; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[IDX]]
+; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IDX]]
 ; CHECK-NEXT:    store float [[A_VAL]], ptr [[B_PTR]], align 4
 ; CHECK-NEXT:    [[INNER_IV_NEXT]] = add nuw nsw i64 [[INNER_IV]], 1
 ; CHECK-NEXT:    [[INNER_IV_CMP:%.*]] = icmp eq i64 [[INNER_IV_NEXT]], [[M]]
@@ -1218,7 +1218,7 @@ define void @col_major_m8(ptr noalias %A, i64 %N) {
 ; CHECK-NEXT:    [[INNER_IV:%.*]] = phi i64 [ 0, %[[OUTER_HEADER]] ], [ [[INNER_IV_NEXT:%.*]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[INNER_IV_MUL_8:%.*]] = mul nsw i64 [[INNER_IV]], 8
 ; CHECK-NEXT:    [[IDX:%.*]] = add nsw i64 [[OUTER_IV]], [[INNER_IV_MUL_8]]
-; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[IDX]]
+; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IDX]]
 ; CHECK-NEXT:    [[A_VAL:%.*]] = load float, ptr [[A_PTR]], align 4
 ; CHECK-NEXT:    [[OUTER_IV_FP:%.*]] = sitofp i64 [[OUTER_IV]] to float
 ; CHECK-NEXT:    [[SUB:%.*]] = fsub float [[OUTER_IV_FP]], [[A_VAL]]
@@ -1275,7 +1275,7 @@ define void @col_major_m2(ptr noalias %A, i64 %N) {
 ; CHECK-NEXT:    [[INNER_IV:%.*]] = phi i64 [ 0, %[[OUTER_HEADER]] ], [ [[INNER_IV_NEXT:%.*]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[INNER_IV_MUL_2:%.*]] = mul nsw i64 [[INNER_IV]], 2
 ; CHECK-NEXT:    [[IDX:%.*]] = add nsw i64 [[OUTER_IV]], [[INNER_IV_MUL_2]]
-; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[IDX]]
+; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IDX]]
 ; CHECK-NEXT:    [[A_VAL:%.*]] = load float, ptr [[A_PTR]], align 4
 ; CHECK-NEXT:    [[OUTER_IV_FP:%.*]] = sitofp i64 [[OUTER_IV]] to float
 ; CHECK-NEXT:    [[SUB:%.*]] = fsub float [[OUTER_IV_FP]], [[A_VAL]]
@@ -1332,7 +1332,7 @@ define void @col_major_m2_store_only(ptr noalias %A, i64 %N) {
 ; CHECK-NEXT:    [[INNER_IV:%.*]] = phi i64 [ 0, %[[OUTER_HEADER]] ], [ [[INNER_IV_NEXT:%.*]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[INNER_IV_MUL_2:%.*]] = mul nsw i64 [[INNER_IV]], 2
 ; CHECK-NEXT:    [[IDX:%.*]] = add nsw i64 [[OUTER_IV]], [[INNER_IV_MUL_2]]
-; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[IDX]]
+; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IDX]]
 ; CHECK-NEXT:    store i32 0, ptr [[A_PTR]], align 4
 ; CHECK-NEXT:    [[INNER_IV_NEXT]] = add nuw nsw i64 [[INNER_IV]], 1
 ; CHECK-NEXT:    [[INNER_IV_CMP:%.*]] = icmp eq i64 [[INNER_IV_NEXT]], 2
@@ -1383,7 +1383,7 @@ define void @row_major_m8(ptr noalias %A, i64 %N) {
 ; CHECK:       [[INNER_BODY]]:
 ; CHECK-NEXT:    [[INNER_IV:%.*]] = phi i64 [ 0, %[[OUTER_HEADER]] ], [ [[INNER_IV_NEXT:%.*]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[IDX:%.*]] = add nsw i64 [[OUTER_IV_MUL_8]], [[INNER_IV]]
-; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[IDX]]
+; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IDX]]
 ; CHECK-NEXT:    [[A_VAL:%.*]] = load float, ptr [[A_PTR]], align 4
 ; CHECK-NEXT:    [[OUTER_IV_FP:%.*]] = sitofp i64 [[OUTER_IV]] to float
 ; CHECK-NEXT:    [[SUB:%.*]] = fsub float [[OUTER_IV_FP]], [[A_VAL]]
@@ -1502,7 +1502,7 @@ define void @volatile_load(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:    br i1 [[INNER_IV_CMP]], label %[[OUTER_LATCH]], label %[[INNER_BODY]]
 ; CHECK:       [[OUTER_LATCH]]:
 ; CHECK-NEXT:    [[A_VAL_LCSSA:%.*]] = phi i32 [ [[A_VAL]], %[[INNER_BODY]] ]
-; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[OUTER_IV]]
+; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[OUTER_IV]]
 ; CHECK-NEXT:    store i32 [[A_VAL_LCSSA]], ptr [[B_PTR]], align 4
 ; CHECK-NEXT:    [[OUTER_IV_NEXT]] = add nuw nsw i64 [[OUTER_IV]], 1
 ; CHECK-NEXT:    [[OUTER_IV_CMP:%.*]] = icmp eq i64 [[OUTER_IV_NEXT]], 4
@@ -1552,7 +1552,7 @@ define void @volatile_store(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:    br i1 [[INNER_IV_CMP]], label %[[OUTER_LATCH]], label %[[INNER_BODY]]
 ; CHECK:       [[OUTER_LATCH]]:
 ; CHECK-NEXT:    [[A_VAL_LCSSA:%.*]] = phi i32 [ [[A_VAL]], %[[INNER_BODY]] ]
-; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[OUTER_IV]]
+; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[OUTER_IV]]
 ; CHECK-NEXT:    store volatile i32 [[A_VAL_LCSSA]], ptr [[B_PTR]], align 4
 ; CHECK-NEXT:    [[OUTER_IV_NEXT]] = add nuw nsw i64 [[OUTER_IV]], 1
 ; CHECK-NEXT:    [[OUTER_IV_CMP:%.*]] = icmp eq i64 [[OUTER_IV_NEXT]], 4
@@ -1602,7 +1602,7 @@ define void @atomic_load_unordered(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:    br i1 [[INNER_IV_CMP]], label %[[OUTER_LATCH]], label %[[INNER_BODY]]
 ; CHECK:       [[OUTER_LATCH]]:
 ; CHECK-NEXT:    [[A_VAL_LCSSA:%.*]] = phi i32 [ [[A_VAL]], %[[INNER_BODY]] ]
-; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[OUTER_IV]]
+; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[OUTER_IV]]
 ; CHECK-NEXT:    store i32 [[A_VAL_LCSSA]], ptr [[B_PTR]], align 4
 ; CHECK-NEXT:    [[OUTER_IV_NEXT]] = add nuw nsw i64 [[OUTER_IV]], 1
 ; CHECK-NEXT:    [[OUTER_IV_CMP:%.*]] = icmp eq i64 [[OUTER_IV_NEXT]], 4
@@ -1652,7 +1652,7 @@ define void @atomic_load_monotonic(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:    br i1 [[INNER_IV_CMP]], label %[[OUTER_LATCH]], label %[[INNER_BODY]]
 ; CHECK:       [[OUTER_LATCH]]:
 ; CHECK-NEXT:    [[A_VAL_LCSSA:%.*]] = phi i32 [ [[A_VAL]], %[[INNER_BODY]] ]
-; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[OUTER_IV]]
+; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[OUTER_IV]]
 ; CHECK-NEXT:    store i32 [[A_VAL_LCSSA]], ptr [[B_PTR]], align 4
 ; CHECK-NEXT:    [[OUTER_IV_NEXT]] = add nuw nsw i64 [[OUTER_IV]], 1
 ; CHECK-NEXT:    [[OUTER_IV_CMP:%.*]] = icmp eq i64 [[OUTER_IV_NEXT]], 4
@@ -1702,7 +1702,7 @@ define void @atomic_store_unordered(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:    br i1 [[INNER_IV_CMP]], label %[[OUTER_LATCH]], label %[[INNER_BODY]]
 ; CHECK:       [[OUTER_LATCH]]:
 ; CHECK-NEXT:    [[A_VAL_LCSSA:%.*]] = phi i32 [ [[A_VAL]], %[[INNER_BODY]] ]
-; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[OUTER_IV]]
+; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[OUTER_IV]]
 ; CHECK-NEXT:    store atomic i32 [[A_VAL_LCSSA]], ptr [[B_PTR]] unordered, align 4
 ; CHECK-NEXT:    [[OUTER_IV_NEXT]] = add nuw nsw i64 [[OUTER_IV]], 1
 ; CHECK-NEXT:    [[OUTER_IV_CMP:%.*]] = icmp eq i64 [[OUTER_IV_NEXT]], 4
@@ -1751,8 +1751,8 @@ define void @memcpy_in_nest(ptr noalias %A, ptr noalias %B, i64 %N, i64 %M) {
 ; CHECK-NEXT:    [[INNER_IV_CMP:%.*]] = icmp eq i64 [[INNER_IV_NEXT]], [[M]]
 ; CHECK-NEXT:    br i1 [[INNER_IV_CMP]], label %[[OUTER_LATCH]], label %[[INNER_BODY]]
 ; CHECK:       [[OUTER_LATCH]]:
-; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[OUTER_IV_MUL_M]]
-; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[OUTER_IV]]
+; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[OUTER_IV_MUL_M]]
+; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[OUTER_IV]]
 ; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[B_PTR]], ptr [[A_PTR]], i64 4, i1 false)
 ; CHECK-NEXT:    [[OUTER_IV_NEXT]] = add nuw nsw i64 [[OUTER_IV]], 1
 ; CHECK-NEXT:    [[OUTER_IV_CMP:%.*]] = icmp eq i64 [[OUTER_IV_NEXT]], [[N]]
@@ -1810,7 +1810,7 @@ define void @store_in_inner_loop_outer_addr(ptr noalias %A, ptr noalias %B, i64 
 ; CHECK-NEXT:    [[TMP2:%.*]] = add nsw <4 x i64> [[TMP1]], [[INNER_IV2]]
 ; CHECK-NEXT:    [[WIDE_GEP:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], <4 x i64> [[TMP2]]
 ; CHECK-NEXT:    [[WIDE_MASKED_GATHER:%.*]] = call <4 x float> @llvm.masked.gather.v4f32.v4p0(<4 x ptr> align 4 [[WIDE_GEP]], <4 x i1> splat (i1 true), <4 x float> poison)
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[INDEX]]
 ; CHECK-NEXT:    store <4 x float> [[WIDE_MASKED_GATHER]], ptr [[TMP3]], align 4
 ; CHECK-NEXT:    [[TMP4]] = add nuw nsw <4 x i64> [[INNER_IV2]], splat (i64 1)
 ; CHECK-NEXT:    [[TMP5:%.*]] = icmp eq <4 x i64> [[TMP4]], [[BROADCAST_SPLAT]]
@@ -1863,7 +1863,7 @@ define void @store_varies_only_in_enclosing_loop(ptr noalias %B, i64 %N, i64 %K,
 ; CHECK-NEXT:    br label %[[OUTERMOST_HEADER:.*]]
 ; CHECK:       [[OUTERMOST_HEADER]]:
 ; CHECK-NEXT:    [[OUTERMOST_IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[OUTERMOST_IV_NEXT:%.*]], %[[OUTERMOST_LATCH:.*]] ]
-; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds i64, ptr [[B]], i64 [[OUTERMOST_IV]]
+; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds [8 x i8], ptr [[B]], i64 [[OUTERMOST_IV]]
 ; CHECK-NEXT:    br label %[[OUTER_HEADER:.*]]
 ; CHECK:       [[OUTER_HEADER]]:
 ; CHECK-NEXT:    [[OUTER_IV:%.*]] = phi i64 [ 0, %[[OUTERMOST_HEADER]] ], [ [[OUTER_IV_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]
@@ -1933,7 +1933,7 @@ define void @store_negative_step_narrower_than_store(ptr noalias %A, ptr noalias
 ; CHECK-NEXT:    [[INNER_IV:%.*]] = phi i64 [ 0, %[[OUTER_HEADER]] ], [ [[INNER_IV_NEXT:%.*]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[SUM:%.*]] = phi i64 [ 0, %[[OUTER_HEADER]] ], [ [[SUM_NEXT:%.*]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[IDX:%.*]] = add nsw i64 [[OUTER_IV_MUL_M]], [[INNER_IV]]
-; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds i64, ptr [[A]], i64 [[IDX]]
+; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds [8 x i8], ptr [[A]], i64 [[IDX]]
 ; CHECK-NEXT:    [[A_VAL:%.*]] = load i64, ptr [[A_PTR]], align 8
 ; CHECK-NEXT:    [[SUM_NEXT]] = add i64 [[SUM]], [[A_VAL]]
 ; CHECK-NEXT:    [[INNER_IV_NEXT]] = add nuw nsw i64 [[INNER_IV]], 1
@@ -1942,7 +1942,7 @@ define void @store_negative_step_narrower_than_store(ptr noalias %A, ptr noalias
 ; CHECK:       [[OUTER_LATCH]]:
 ; CHECK-NEXT:    [[SUM_NEXT_LCSSA:%.*]] = phi i64 [ [[SUM_NEXT]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[NEG_OUTER_IV:%.*]] = sub nsw i64 0, [[OUTER_IV]]
-; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[NEG_OUTER_IV]]
+; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[NEG_OUTER_IV]]
 ; CHECK-NEXT:    store i64 [[SUM_NEXT_LCSSA]], ptr [[B_PTR]], align 4
 ; CHECK-NEXT:    [[OUTER_IV_NEXT]] = add nuw nsw i64 [[OUTER_IV]], 1
 ; CHECK-NEXT:    [[OUTER_IV_CMP:%.*]] = icmp eq i64 [[OUTER_IV_NEXT]], [[N]]

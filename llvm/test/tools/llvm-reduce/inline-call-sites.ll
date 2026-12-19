@@ -194,7 +194,7 @@ L2:                                               ; preds = %L1
 ; RESULT-NEXT: %i.i = phi i32 [ 0, %call ], [ %inc.i, %L1.i ]
 ; RESULT-NEXT: %inc.i = add i32 %i.i, 1
 ; RESULT-NEXT: %idxprom.i = zext i32 %i.i to i64
-; RESULT-NEXT: %arrayidx.i = getelementptr inbounds [3 x ptr], ptr @indirectbr.L, i64 0, i64 %idxprom.i
+; RESULT-NEXT: %arrayidx.i = getelementptr inbounds [8 x i8], ptr @indirectbr.L, i64 %idxprom.i
 ; RESULT-NEXT: %brtarget.i = load ptr, ptr %arrayidx.i, align 8
 ; RESULT-NEXT: indirectbr ptr %brtarget.i, [label %L1.i, label %callee_with_indirectbr.exit]
 

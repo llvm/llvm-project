@@ -23,7 +23,7 @@ define void @guard_skip_empty_block(ptr noalias %A, i64 %N) {
 ; CHECK-NEXT:    [[MUL:%.*]] = mul nsw i64 [[SUB]], [[ADD]]
 ; CHECK-NEXT:    [[REM:%.*]] = srem i64 [[MUL]], [[I_05]]
 ; CHECK-NEXT:    [[CONV:%.*]] = trunc i64 [[REM]] to i32
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_05]]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[I_05]]
 ; CHECK-NEXT:    store i32 [[CONV]], ptr [[ARRAYIDX]], align 4
 ; CHECK-NEXT:    [[INC]] = add nsw i64 [[I_05]], 1
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i64 [[INC]], [[N]]
@@ -32,7 +32,7 @@ define void @guard_skip_empty_block(ptr noalias %A, i64 %N) {
 ; CHECK-NEXT:    [[MUL9:%.*]] = mul nsw i64 [[SUB7]], [[ADD8]]
 ; CHECK-NEXT:    [[REM10:%.*]] = srem i64 [[MUL9]], [[I1_02]]
 ; CHECK-NEXT:    [[CONV11:%.*]] = trunc i64 [[REM10]] to i32
-; CHECK-NEXT:    [[ARRAYIDX12:%.*]] = getelementptr inbounds [1024 x i32], ptr @B, i64 0, i64 [[I1_02]]
+; CHECK-NEXT:    [[ARRAYIDX12:%.*]] = getelementptr inbounds [4 x i8], ptr @B, i64 [[I1_02]]
 ; CHECK-NEXT:    store i32 [[CONV11]], ptr [[ARRAYIDX12]], align 4
 ; CHECK-NEXT:    [[INC14]] = add nsw i64 [[I1_02]], 1
 ; CHECK-NEXT:    [[CMP3:%.*]] = icmp slt i64 [[INC14]], [[N]]
@@ -121,7 +121,7 @@ define void @guard_skip_empty_block_nested(ptr noalias %A, i64 %N, i64 %M) {
 ; CHECK-NEXT:    [[REM:%.*]] = srem i64 [[MUL]], [[I_05]]
 ; CHECK-NEXT:    [[CONV:%.*]] = trunc i64 [[REM]] to i32
 ; CHECK-NEXT:    [[IDX:%.*]] = add nsw i64 [[I_05]], [[J]]
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IDX]]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IDX]]
 ; CHECK-NEXT:    store i32 [[CONV]], ptr [[ARRAYIDX]], align 4
 ; CHECK-NEXT:    [[INC]] = add nsw i64 [[I_05]], 1
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i64 [[INC]], [[N]]
@@ -130,7 +130,7 @@ define void @guard_skip_empty_block_nested(ptr noalias %A, i64 %N, i64 %M) {
 ; CHECK-NEXT:    [[MUL9:%.*]] = mul nsw i64 [[SUB7]], [[ADD8]]
 ; CHECK-NEXT:    [[REM10:%.*]] = srem i64 [[MUL9]], [[I1_02]]
 ; CHECK-NEXT:    [[CONV11:%.*]] = trunc i64 [[REM10]] to i32
-; CHECK-NEXT:    [[ARRAYIDX12:%.*]] = getelementptr inbounds [1024 x i32], ptr @B, i64 0, i64 [[I1_02]]
+; CHECK-NEXT:    [[ARRAYIDX12:%.*]] = getelementptr inbounds [4 x i8], ptr @B, i64 [[I1_02]]
 ; CHECK-NEXT:    store i32 [[CONV11]], ptr [[ARRAYIDX12]], align 4
 ; CHECK-NEXT:    [[INC14]] = add nsw i64 [[I1_02]], 1
 ; CHECK-NEXT:    [[CMP3:%.*]] = icmp slt i64 [[INC14]], [[N]]
@@ -229,7 +229,7 @@ define i32 @guard_skip_empty_block_phi(ptr noalias %A, i64 %N, i64 %M) {
 ; CHECK:       [[BB5]]:
 ; CHECK-NEXT:    [[I_05:%.*]] = phi i64 [ [[INC:%.*]], %[[BB5]] ], [ 0, %[[BB3]] ]
 ; CHECK-NEXT:    [[CONV:%.*]] = trunc i64 [[I_05]] to i32
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_05]]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[I_05]]
 ; CHECK-NEXT:    store i32 [[CONV]], ptr [[ARRAYIDX]], align 4
 ; CHECK-NEXT:    [[INC]] = add nsw i64 [[I_05]], 1
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i64 [[INC]], [[N]]
@@ -245,7 +245,7 @@ define i32 @guard_skip_empty_block_phi(ptr noalias %A, i64 %N, i64 %M) {
 ; CHECK:       [[BB9]]:
 ; CHECK-NEXT:    [[I1_02:%.*]] = phi i64 [ [[INC14:%.*]], %[[BB9]] ], [ 0, %[[BB8]] ]
 ; CHECK-NEXT:    [[CONV11:%.*]] = trunc i64 [[I1_02]] to i32
-; CHECK-NEXT:    [[ARRAYIDX12:%.*]] = getelementptr inbounds [1024 x i32], ptr @B, i64 0, i64 [[I1_02]]
+; CHECK-NEXT:    [[ARRAYIDX12:%.*]] = getelementptr inbounds [4 x i8], ptr @B, i64 [[I1_02]]
 ; CHECK-NEXT:    store i32 [[CONV11]], ptr [[ARRAYIDX12]], align 4
 ; CHECK-NEXT:    [[INC14]] = add nsw i64 [[I1_02]], 1
 ; CHECK-NEXT:    [[CMP3:%.*]] = icmp slt i64 [[INC14]], [[M]]
@@ -317,7 +317,7 @@ define void @guard_skip_block_not_empty(ptr noalias %A, i64 %N) {
 ; CHECK:       [[BB5]]:
 ; CHECK-NEXT:    [[I_05:%.*]] = phi i64 [ [[INC:%.*]], %[[BB5]] ], [ 0, %[[BB3]] ]
 ; CHECK-NEXT:    [[CONV:%.*]] = trunc i64 [[I_05]] to i32
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_05]]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[I_05]]
 ; CHECK-NEXT:    store i32 [[CONV]], ptr [[ARRAYIDX]], align 4
 ; CHECK-NEXT:    [[INC]] = add nsw i64 [[I_05]], 1
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i64 [[INC]], [[N]]
@@ -332,7 +332,7 @@ define void @guard_skip_block_not_empty(ptr noalias %A, i64 %N) {
 ; CHECK:       [[BB9]]:
 ; CHECK-NEXT:    [[I1_02:%.*]] = phi i64 [ [[INC14:%.*]], %[[BB9]] ], [ 0, %[[BB8]] ]
 ; CHECK-NEXT:    [[CONV11:%.*]] = trunc i64 [[I1_02]] to i32
-; CHECK-NEXT:    [[ARRAYIDX12:%.*]] = getelementptr inbounds [1024 x i32], ptr @B, i64 0, i64 [[I1_02]]
+; CHECK-NEXT:    [[ARRAYIDX12:%.*]] = getelementptr inbounds [4 x i8], ptr @B, i64 [[I1_02]]
 ; CHECK-NEXT:    store i32 [[CONV11]], ptr [[ARRAYIDX12]], align 4
 ; CHECK-NEXT:    [[INC14]] = add nsw i64 [[I1_02]], 1
 ; CHECK-NEXT:    [[CMP3:%.*]] = icmp slt i64 [[INC14]], [[N]]

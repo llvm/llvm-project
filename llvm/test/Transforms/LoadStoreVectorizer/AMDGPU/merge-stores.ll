@@ -230,7 +230,7 @@ define amdgpu_kernel void @merge_global_store_2_constants_i64(ptr addrspace(1) %
 
 define amdgpu_kernel void @merge_global_store_4_constants_i64(ptr addrspace(1) %out) #0 {
 ; CHECK-LABEL: @merge_global_store_4_constants_i64(
-; CHECK-NEXT:    [[OUT_GEP_2:%.*]] = getelementptr i64, ptr addrspace(1) [[OUT:%.*]], i64 2
+; CHECK-NEXT:    [[OUT_GEP_2:%.*]] = getelementptr i8, ptr addrspace(1) [[OUT:%.*]], i64 16
 ; CHECK-NEXT:    store <2 x i64> <i64 456, i64 333>, ptr addrspace(1) [[OUT_GEP_2]], align 8
 ; CHECK-NEXT:    store <2 x i64> <i64 1234, i64 123>, ptr addrspace(1) [[OUT]], align 8
 ; CHECK-NEXT:    ret void
@@ -269,8 +269,8 @@ define amdgpu_kernel void @merge_global_store_2_adjacent_loads_i32(ptr addrspace
 
 define amdgpu_kernel void @merge_global_store_2_adjacent_loads_i32_nonzero_base(ptr addrspace(1) %out, ptr addrspace(1) %in) #0 {
 ; CHECK-LABEL: @merge_global_store_2_adjacent_loads_i32_nonzero_base(
-; CHECK-NEXT:    [[IN_GEP_0:%.*]] = getelementptr i32, ptr addrspace(1) [[IN:%.*]], i32 2
-; CHECK-NEXT:    [[OUT_GEP_0:%.*]] = getelementptr i32, ptr addrspace(1) [[OUT:%.*]], i32 2
+; CHECK-NEXT:    [[IN_GEP_0:%.*]] = getelementptr i8, ptr addrspace(1) [[IN:%.*]], i64 8
+; CHECK-NEXT:    [[OUT_GEP_0:%.*]] = getelementptr i8, ptr addrspace(1) [[OUT:%.*]], i64 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr addrspace(1) [[IN_GEP_0]], align 4
 ; CHECK-NEXT:    [[LO1:%.*]] = extractelement <2 x i32> [[TMP1]], i64 0
 ; CHECK-NEXT:    [[HI2:%.*]] = extractelement <2 x i32> [[TMP1]], i64 1
@@ -408,8 +408,8 @@ define amdgpu_kernel void @merge_global_store_4_adjacent_loads_f32(ptr addrspace
 
 define amdgpu_kernel void @merge_global_store_4_adjacent_loads_i32_nonzero_base(ptr addrspace(1) %out, ptr addrspace(1) %in) #0 {
 ; CHECK-LABEL: @merge_global_store_4_adjacent_loads_i32_nonzero_base(
-; CHECK-NEXT:    [[IN_GEP_0:%.*]] = getelementptr i32, ptr addrspace(1) [[IN:%.*]], i32 11
-; CHECK-NEXT:    [[OUT_GEP_0:%.*]] = getelementptr i32, ptr addrspace(1) [[OUT:%.*]], i32 7
+; CHECK-NEXT:    [[IN_GEP_0:%.*]] = getelementptr i8, ptr addrspace(1) [[IN:%.*]], i64 44
+; CHECK-NEXT:    [[OUT_GEP_0:%.*]] = getelementptr i8, ptr addrspace(1) [[OUT:%.*]], i64 28
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr addrspace(1) [[IN_GEP_0]], align 4
 ; CHECK-NEXT:    [[X1:%.*]] = extractelement <4 x i32> [[TMP1]], i64 0
 ; CHECK-NEXT:    [[Y2:%.*]] = extractelement <4 x i32> [[TMP1]], i64 1
@@ -642,7 +642,7 @@ define amdgpu_kernel void @merge_local_store_2_constants_i32(ptr addrspace(3) %o
 
 define amdgpu_kernel void @merge_local_store_2_constants_i32_align_2(ptr addrspace(3) %out) #0 {
 ; CHECK-LABEL: @merge_local_store_2_constants_i32_align_2(
-; CHECK-NEXT:    [[OUT_GEP_1:%.*]] = getelementptr i32, ptr addrspace(3) [[OUT:%.*]], i32 1
+; CHECK-NEXT:    [[OUT_GEP_1:%.*]] = getelementptr i8, ptr addrspace(3) [[OUT:%.*]], i32 4
 ; CHECK-NEXT:    store i32 123, ptr addrspace(3) [[OUT_GEP_1]], align 2
 ; CHECK-NEXT:    store i32 456, ptr addrspace(3) [[OUT]], align 2
 ; CHECK-NEXT:    ret void
@@ -656,7 +656,7 @@ define amdgpu_kernel void @merge_local_store_2_constants_i32_align_2(ptr addrspa
 
 define amdgpu_kernel void @merge_local_store_4_constants_i32(ptr addrspace(3) %out) #0 {
 ; CHECK-LABEL: @merge_local_store_4_constants_i32(
-; CHECK-NEXT:    [[OUT_GEP_2:%.*]] = getelementptr i32, ptr addrspace(3) [[OUT:%.*]], i32 2
+; CHECK-NEXT:    [[OUT_GEP_2:%.*]] = getelementptr i8, ptr addrspace(3) [[OUT:%.*]], i32 8
 ; CHECK-NEXT:    store <2 x i32> <i32 456, i32 333>, ptr addrspace(3) [[OUT_GEP_2]], align 4
 ; CHECK-NEXT:    store <2 x i32> <i32 1234, i32 123>, ptr addrspace(3) [[OUT]], align 4
 ; CHECK-NEXT:    ret void
@@ -675,7 +675,7 @@ define amdgpu_kernel void @merge_local_store_4_constants_i32(ptr addrspace(3) %o
 define amdgpu_kernel void @merge_global_store_5_constants_i32(ptr addrspace(1) %out) {
 ; CHECK-LABEL: @merge_global_store_5_constants_i32(
 ; CHECK-NEXT:    store <4 x i32> <i32 9, i32 12, i32 16, i32 -12>, ptr addrspace(1) [[OUT:%.*]], align 4
-; CHECK-NEXT:    [[IDX4:%.*]] = getelementptr inbounds i32, ptr addrspace(1) [[OUT]], i64 4
+; CHECK-NEXT:    [[IDX4:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[OUT]], i64 16
 ; CHECK-NEXT:    store i32 11, ptr addrspace(1) [[IDX4]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -694,7 +694,7 @@ define amdgpu_kernel void @merge_global_store_5_constants_i32(ptr addrspace(1) %
 define amdgpu_kernel void @merge_global_store_6_constants_i32(ptr addrspace(1) %out) {
 ; CHECK-LABEL: @merge_global_store_6_constants_i32(
 ; CHECK-NEXT:    store <4 x i32> <i32 13, i32 15, i32 62, i32 63>, ptr addrspace(1) [[OUT:%.*]], align 4
-; CHECK-NEXT:    [[IDX4:%.*]] = getelementptr inbounds i32, ptr addrspace(1) [[OUT]], i64 4
+; CHECK-NEXT:    [[IDX4:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[OUT]], i64 16
 ; CHECK-NEXT:    store <2 x i32> <i32 11, i32 123>, ptr addrspace(1) [[IDX4]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -715,7 +715,7 @@ define amdgpu_kernel void @merge_global_store_6_constants_i32(ptr addrspace(1) %
 define amdgpu_kernel void @merge_global_store_7_constants_i32(ptr addrspace(1) %out) {
 ; CHECK-LABEL: @merge_global_store_7_constants_i32(
 ; CHECK-NEXT:    store <4 x i32> <i32 34, i32 999, i32 65, i32 33>, ptr addrspace(1) [[OUT:%.*]], align 4
-; CHECK-NEXT:    [[IDX4:%.*]] = getelementptr inbounds i32, ptr addrspace(1) [[OUT]], i64 4
+; CHECK-NEXT:    [[IDX4:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[OUT]], i64 16
 ; CHECK-NEXT:    store <3 x i32> <i32 98, i32 91, i32 212>, ptr addrspace(1) [[IDX4]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -738,7 +738,7 @@ define amdgpu_kernel void @merge_global_store_7_constants_i32(ptr addrspace(1) %
 define amdgpu_kernel void @merge_global_store_8_constants_i32(ptr addrspace(1) %out) {
 ; CHECK-LABEL: @merge_global_store_8_constants_i32(
 ; CHECK-NEXT:    store <4 x i32> <i32 34, i32 999, i32 65, i32 33>, ptr addrspace(1) [[OUT:%.*]], align 4
-; CHECK-NEXT:    [[IDX4:%.*]] = getelementptr inbounds i32, ptr addrspace(1) [[OUT]], i64 4
+; CHECK-NEXT:    [[IDX4:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[OUT]], i64 16
 ; CHECK-NEXT:    store <4 x i32> <i32 98, i32 91, i32 212, i32 999>, ptr addrspace(1) [[IDX4]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -811,10 +811,10 @@ define amdgpu_kernel void @copy_v3f64_align4(ptr addrspace(1) noalias %out, ptr 
 ; Verify that we no longer hit asserts for this test case. No change expected.
 define amdgpu_kernel void @copy_vec_of_ptrs(ptr addrspace(1) %out,
 ; CHECK-LABEL: @copy_vec_of_ptrs(
-; CHECK-NEXT:    [[IN_GEP_1:%.*]] = getelementptr <2 x ptr>, ptr addrspace(1) [[IN:%.*]], i32 1
+; CHECK-NEXT:    [[IN_GEP_1:%.*]] = getelementptr i8, ptr addrspace(1) [[IN:%.*]], i64 16
 ; CHECK-NEXT:    [[VEC1:%.*]] = load <2 x ptr>, ptr addrspace(1) [[IN_GEP_1]], align 16
 ; CHECK-NEXT:    [[VEC2:%.*]] = load <2 x ptr>, ptr addrspace(1) [[IN]], align 4
-; CHECK-NEXT:    [[OUT_GEP_1:%.*]] = getelementptr <2 x ptr>, ptr addrspace(1) [[OUT:%.*]], i32 1
+; CHECK-NEXT:    [[OUT_GEP_1:%.*]] = getelementptr i8, ptr addrspace(1) [[OUT:%.*]], i64 16
 ; CHECK-NEXT:    store <2 x ptr> [[VEC1]], ptr addrspace(1) [[OUT_GEP_1]], align 16
 ; CHECK-NEXT:    store <2 x ptr> [[VEC2]], ptr addrspace(1) [[OUT]], align 4
 ; CHECK-NEXT:    ret void

@@ -16,7 +16,7 @@ define internal void @add(ptr %this, ptr sret(i32) %r) {
 ; CGSCC: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: readwrite)
 ; CGSCC-LABEL: define {{[^@]+}}@add
 ; CGSCC-SAME: (ptr noalias nofree noundef nonnull readonly align 8 captures(none) dereferenceable(8) [[THIS:%.*]], ptr noalias nofree noundef nonnull writeonly sret(i32) align 4 captures(none) dereferenceable(4) [[R:%.*]]) #[[ATTR0:[0-9]+]] {
-; CGSCC-NEXT:    [[BP:%.*]] = getelementptr { i32, i32 }, ptr [[THIS]], i32 0, i32 1
+; CGSCC-NEXT:    [[BP:%.*]] = getelementptr i8, ptr [[THIS]], i64 4
 ; CGSCC-NEXT:    [[A:%.*]] = load i32, ptr [[THIS]], align 8, !invariant.load [[META0:![0-9]+]]
 ; CGSCC-NEXT:    [[B:%.*]] = load i32, ptr [[BP]], align 4, !invariant.load [[META0]]
 ; CGSCC-NEXT:    [[AB:%.*]] = add i32 [[A]], [[B]]

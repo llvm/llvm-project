@@ -11,9 +11,9 @@ define zeroext i1 @opeq1(
 ; NOEXPANSION-NEXT:    [[CMP_I:%.*]] = icmp eq i32 [[TMP0]], [[TMP1]]
 ; NOEXPANSION-NEXT:    br i1 [[CMP_I]], label [[LAND_RHS_I:%.*]], label [[OPEQ1_EXIT:%.*]]
 ; NOEXPANSION:       land.rhs.i:
-; NOEXPANSION-NEXT:    [[SECOND_I:%.*]] = getelementptr inbounds %"struct.std::pair", ptr [[A]], i64 0, i32 1
+; NOEXPANSION-NEXT:    [[SECOND_I:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 4
 ; NOEXPANSION-NEXT:    [[TMP2:%.*]] = load i32, ptr [[SECOND_I]], align 4
-; NOEXPANSION-NEXT:    [[SECOND2_I:%.*]] = getelementptr inbounds %"struct.std::pair", ptr [[B]], i64 0, i32 1
+; NOEXPANSION-NEXT:    [[SECOND2_I:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 4
 ; NOEXPANSION-NEXT:    [[TMP3:%.*]] = load i32, ptr [[SECOND2_I]], align 4
 ; NOEXPANSION-NEXT:    [[CMP3_I:%.*]] = icmp eq i32 [[TMP2]], [[TMP3]]
 ; NOEXPANSION-NEXT:    br label [[OPEQ1_EXIT]]
@@ -46,9 +46,9 @@ opeq1.exit:
 define zeroext i1 @opeq1_inverse(
 ; NOEXPANSION-LABEL: @opeq1_inverse(
 ; NOEXPANSION-NEXT:  entry:
-; NOEXPANSION-NEXT:    [[FIRST_I:%.*]] = getelementptr inbounds %"struct.std::pair", ptr [[A:%.*]], i64 0, i32 1
+; NOEXPANSION-NEXT:    [[FIRST_I:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i64 4
 ; NOEXPANSION-NEXT:    [[TMP0:%.*]] = load i32, ptr [[FIRST_I]], align 4
-; NOEXPANSION-NEXT:    [[FIRST1_I:%.*]] = getelementptr inbounds %"struct.std::pair", ptr [[B:%.*]], i64 0, i32 1
+; NOEXPANSION-NEXT:    [[FIRST1_I:%.*]] = getelementptr inbounds i8, ptr [[B:%.*]], i64 4
 ; NOEXPANSION-NEXT:    [[TMP1:%.*]] = load i32, ptr [[FIRST1_I]], align 4
 ; NOEXPANSION-NEXT:    [[CMP_I:%.*]] = icmp eq i32 [[TMP0]], [[TMP1]]
 ; NOEXPANSION-NEXT:    br i1 [[CMP_I]], label [[LAND_RHS_I:%.*]], label [[OPEQ1_EXIT:%.*]]

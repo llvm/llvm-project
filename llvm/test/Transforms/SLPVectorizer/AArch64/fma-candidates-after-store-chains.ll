@@ -20,13 +20,13 @@ define double @test(ptr %a, ptr %h, ptr %out, ptr %q, i64 %n) {
 ; CHECK:       [[HEADER]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LATCH:.*]] ]
 ; CHECK-NEXT:    [[ACC:%.*]] = phi double [ 0.000000e+00, %[[ENTRY]] ], [ [[ACC_NEXT:%.*]], %[[LATCH]] ]
-; CHECK-NEXT:    [[PC:%.*]] = getelementptr double, ptr [[Q]], i64 [[I]]
+; CHECK-NEXT:    [[PC:%.*]] = getelementptr [8 x i8], ptr [[Q]], i64 [[I]]
 ; CHECK-NEXT:    [[C:%.*]] = load double, ptr [[PC]], align 8
 ; CHECK-NEXT:    [[CMP:%.*]] = fcmp fast une double [[C]], 0.000000e+00
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[BODY:.*]], label %[[LATCH]]
 ; CHECK:       [[BODY]]:
-; CHECK-NEXT:    [[PA0:%.*]] = getelementptr double, ptr [[A]], i64 [[I]]
-; CHECK-NEXT:    [[PA1:%.*]] = getelementptr double, ptr [[PA0]], i64 1
+; CHECK-NEXT:    [[PA0:%.*]] = getelementptr [8 x i8], ptr [[A]], i64 [[I]]
+; CHECK-NEXT:    [[PA1:%.*]] = getelementptr i8, ptr [[PA0]], i64 8
 ; CHECK-NEXT:    [[A0:%.*]] = load double, ptr [[PA0]], align 8
 ; CHECK-NEXT:    [[X:%.*]] = fsub fast double [[A0]], 1.000000e+00
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[PA1]], align 8

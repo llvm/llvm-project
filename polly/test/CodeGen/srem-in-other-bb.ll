@@ -11,7 +11,7 @@
 ;
 ; CHECK:      polly.stmt.bb3:
 ; CHECK:        %tmp.s2a.reload = load i64, ptr %tmp.s2a
-; CHECK:        %p_tmp3 = getelementptr inbounds float, ptr %A, i64 %tmp.s2a.reload
+; CHECK:        %p_tmp3 = getelementptr inbounds [4 x i8], ptr %A, i64 %tmp.s2a.reload
 
 define void @pos(ptr %A, i64 %n) {
 bb:

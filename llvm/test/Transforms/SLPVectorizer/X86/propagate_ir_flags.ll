@@ -577,7 +577,7 @@ define void @call_no_fast(ptr %x) {
 ; All lanes have 'nnan', so the vectorized select must keep it.
 define void @select_nnan(ptr %d, <4 x i1> %m, <4 x float> %x, <4 x float> %y) {
 ; CHECK-LABEL: @select_nnan(
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr float, ptr [[D:%.*]], i32 0
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[D:%.*]], i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = select <4 x i1> [[M:%.*]], <4 x float> [[X:%.*]], <4 x float> [[Y:%.*]]
 ; CHECK-NEXT:    store <4 x float> [[TMP1]], ptr [[P1]], align 4
 ; CHECK-NEXT:    ret void
@@ -612,7 +612,7 @@ define void @select_nnan(ptr %d, <4 x i1> %m, <4 x float> %x, <4 x float> %y) {
 ; One lane lacks 'nnan', so the vectorized select must NOT have it.
 define void @select_not_all_nnan(ptr %d, <4 x i1> %m, <4 x float> %x, <4 x float> %y) {
 ; CHECK-LABEL: @select_not_all_nnan(
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr float, ptr [[D:%.*]], i32 0
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[D:%.*]], i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = select <4 x i1> [[M:%.*]], <4 x float> [[X:%.*]], <4 x float> [[Y:%.*]]
 ; CHECK-NEXT:    store <4 x float> [[TMP1]], ptr [[P1]], align 4
 ; CHECK-NEXT:    ret void
@@ -678,8 +678,8 @@ define void @fptrunc_fast(ptr %x, ptr %y) {
 
 define void @fpext_only_nnan(ptr %x, ptr %y) {
 ; CHECK-LABEL: @fpext_only_nnan(
-; CHECK-NEXT:    [[IDX3:%.*]] = getelementptr inbounds float, ptr [[X:%.*]], i64 2
-; CHECK-NEXT:    [[OUT3:%.*]] = getelementptr inbounds double, ptr [[Y:%.*]], i64 2
+; CHECK-NEXT:    [[IDX3:%.*]] = getelementptr inbounds i8, ptr [[X:%.*]], i64 8
+; CHECK-NEXT:    [[OUT3:%.*]] = getelementptr inbounds i8, ptr [[Y:%.*]], i64 16
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x float>, ptr [[X]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = fpext nnan <2 x float> [[TMP1]] to <2 x double>
 ; CHECK-NEXT:    [[TMP3:%.*]] = load <2 x float>, ptr [[IDX3]], align 4

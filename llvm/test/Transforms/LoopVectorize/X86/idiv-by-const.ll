@@ -25,10 +25,10 @@ define void @udiv_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; SSE-NEXT:    br label %[[LOOP:.*]]
 ; SSE:       [[LOOP]]:
 ; SSE-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_N:%.*]], %[[LOOP]] ]
-; SSE-NEXT:    [[P:%.*]] = getelementptr i64, ptr [[I]], i64 [[IV]]
+; SSE-NEXT:    [[P:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[IV]]
 ; SSE-NEXT:    [[V:%.*]] = load i64, ptr [[P]], align 8
 ; SSE-NEXT:    [[D:%.*]] = udiv i64 [[V]], 1000000007
-; SSE-NEXT:    [[Q:%.*]] = getelementptr i64, ptr [[O]], i64 [[IV]]
+; SSE-NEXT:    [[Q:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[IV]]
 ; SSE-NEXT:    store i64 [[D]], ptr [[Q]], align 8
 ; SSE-NEXT:    [[IV_N]] = add i64 [[IV]], 1
 ; SSE-NEXT:    [[C:%.*]] = icmp eq i64 [[IV_N]], [[N]]
@@ -50,7 +50,7 @@ define void @udiv_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX2-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; AVX2:       [[VECTOR_BODY]]:
 ; AVX2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; AVX2-NEXT:    [[TMP0:%.*]] = getelementptr i64, ptr [[I]], i64 [[INDEX]]
+; AVX2-NEXT:    [[TMP0:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[INDEX]]
 ; AVX2-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 32
 ; AVX2-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 64
 ; AVX2-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 96
@@ -62,7 +62,7 @@ define void @udiv_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX2-NEXT:    [[TMP5:%.*]] = udiv <4 x i64> [[WIDE_LOAD2]], splat (i64 1000000007)
 ; AVX2-NEXT:    [[TMP6:%.*]] = udiv <4 x i64> [[WIDE_LOAD3]], splat (i64 1000000007)
 ; AVX2-NEXT:    [[TMP7:%.*]] = udiv <4 x i64> [[WIDE_LOAD4]], splat (i64 1000000007)
-; AVX2-NEXT:    [[TMP8:%.*]] = getelementptr i64, ptr [[O]], i64 [[INDEX]]
+; AVX2-NEXT:    [[TMP8:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[INDEX]]
 ; AVX2-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP8]], i64 32
 ; AVX2-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP8]], i64 64
 ; AVX2-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP8]], i64 96
@@ -86,10 +86,10 @@ define void @udiv_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX2-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
 ; AVX2:       [[VEC_EPILOG_VECTOR_BODY]]:
 ; AVX2-NEXT:    [[INDEX7:%.*]] = phi i64 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT9:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
-; AVX2-NEXT:    [[TMP13:%.*]] = getelementptr i64, ptr [[I]], i64 [[INDEX7]]
+; AVX2-NEXT:    [[TMP13:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[INDEX7]]
 ; AVX2-NEXT:    [[WIDE_LOAD8:%.*]] = load <4 x i64>, ptr [[TMP13]], align 8
 ; AVX2-NEXT:    [[TMP14:%.*]] = udiv <4 x i64> [[WIDE_LOAD8]], splat (i64 1000000007)
-; AVX2-NEXT:    [[TMP15:%.*]] = getelementptr i64, ptr [[O]], i64 [[INDEX7]]
+; AVX2-NEXT:    [[TMP15:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[INDEX7]]
 ; AVX2-NEXT:    store <4 x i64> [[TMP14]], ptr [[TMP15]], align 8
 ; AVX2-NEXT:    [[INDEX_NEXT9]] = add nuw i64 [[INDEX7]], 4
 ; AVX2-NEXT:    [[TMP16:%.*]] = icmp eq i64 [[INDEX_NEXT9]], [[N_VEC6]]
@@ -102,10 +102,10 @@ define void @udiv_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX2-NEXT:    br label %[[LOOP:.*]]
 ; AVX2:       [[LOOP]]:
 ; AVX2-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[VEC_EPILOG_SCALAR_PH]] ], [ [[IV_N:%.*]], %[[LOOP]] ]
-; AVX2-NEXT:    [[P:%.*]] = getelementptr i64, ptr [[I]], i64 [[IV]]
+; AVX2-NEXT:    [[P:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[IV]]
 ; AVX2-NEXT:    [[V:%.*]] = load i64, ptr [[P]], align 8
 ; AVX2-NEXT:    [[D:%.*]] = udiv i64 [[V]], 1000000007
-; AVX2-NEXT:    [[Q:%.*]] = getelementptr i64, ptr [[O]], i64 [[IV]]
+; AVX2-NEXT:    [[Q:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[IV]]
 ; AVX2-NEXT:    store i64 [[D]], ptr [[Q]], align 8
 ; AVX2-NEXT:    [[IV_N]] = add i64 [[IV]], 1
 ; AVX2-NEXT:    [[C:%.*]] = icmp eq i64 [[IV_N]], [[N]]
@@ -127,7 +127,7 @@ define void @udiv_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512F-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; AVX512F:       [[VECTOR_BODY]]:
 ; AVX512F-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; AVX512F-NEXT:    [[TMP0:%.*]] = getelementptr i64, ptr [[I]], i64 [[INDEX]]
+; AVX512F-NEXT:    [[TMP0:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[INDEX]]
 ; AVX512F-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 64
 ; AVX512F-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 128
 ; AVX512F-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 192
@@ -139,7 +139,7 @@ define void @udiv_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512F-NEXT:    [[TMP5:%.*]] = udiv <8 x i64> [[WIDE_LOAD2]], splat (i64 1000000007)
 ; AVX512F-NEXT:    [[TMP6:%.*]] = udiv <8 x i64> [[WIDE_LOAD3]], splat (i64 1000000007)
 ; AVX512F-NEXT:    [[TMP7:%.*]] = udiv <8 x i64> [[WIDE_LOAD4]], splat (i64 1000000007)
-; AVX512F-NEXT:    [[TMP8:%.*]] = getelementptr i64, ptr [[O]], i64 [[INDEX]]
+; AVX512F-NEXT:    [[TMP8:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[INDEX]]
 ; AVX512F-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP8]], i64 64
 ; AVX512F-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP8]], i64 128
 ; AVX512F-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP8]], i64 192
@@ -163,10 +163,10 @@ define void @udiv_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512F-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
 ; AVX512F:       [[VEC_EPILOG_VECTOR_BODY]]:
 ; AVX512F-NEXT:    [[INDEX7:%.*]] = phi i64 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT9:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
-; AVX512F-NEXT:    [[TMP13:%.*]] = getelementptr i64, ptr [[I]], i64 [[INDEX7]]
+; AVX512F-NEXT:    [[TMP13:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[INDEX7]]
 ; AVX512F-NEXT:    [[WIDE_LOAD8:%.*]] = load <8 x i64>, ptr [[TMP13]], align 8
 ; AVX512F-NEXT:    [[TMP14:%.*]] = udiv <8 x i64> [[WIDE_LOAD8]], splat (i64 1000000007)
-; AVX512F-NEXT:    [[TMP15:%.*]] = getelementptr i64, ptr [[O]], i64 [[INDEX7]]
+; AVX512F-NEXT:    [[TMP15:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[INDEX7]]
 ; AVX512F-NEXT:    store <8 x i64> [[TMP14]], ptr [[TMP15]], align 8
 ; AVX512F-NEXT:    [[INDEX_NEXT9]] = add nuw i64 [[INDEX7]], 8
 ; AVX512F-NEXT:    [[TMP16:%.*]] = icmp eq i64 [[INDEX_NEXT9]], [[N_VEC6]]
@@ -179,10 +179,10 @@ define void @udiv_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512F-NEXT:    br label %[[LOOP:.*]]
 ; AVX512F:       [[LOOP]]:
 ; AVX512F-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[VEC_EPILOG_SCALAR_PH]] ], [ [[IV_N:%.*]], %[[LOOP]] ]
-; AVX512F-NEXT:    [[P:%.*]] = getelementptr i64, ptr [[I]], i64 [[IV]]
+; AVX512F-NEXT:    [[P:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[IV]]
 ; AVX512F-NEXT:    [[V:%.*]] = load i64, ptr [[P]], align 8
 ; AVX512F-NEXT:    [[D:%.*]] = udiv i64 [[V]], 1000000007
-; AVX512F-NEXT:    [[Q:%.*]] = getelementptr i64, ptr [[O]], i64 [[IV]]
+; AVX512F-NEXT:    [[Q:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[IV]]
 ; AVX512F-NEXT:    store i64 [[D]], ptr [[Q]], align 8
 ; AVX512F-NEXT:    [[IV_N]] = add i64 [[IV]], 1
 ; AVX512F-NEXT:    [[C:%.*]] = icmp eq i64 [[IV_N]], [[N]]
@@ -204,7 +204,7 @@ define void @udiv_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512DQ-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; AVX512DQ:       [[VECTOR_BODY]]:
 ; AVX512DQ-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; AVX512DQ-NEXT:    [[TMP0:%.*]] = getelementptr i64, ptr [[I]], i64 [[INDEX]]
+; AVX512DQ-NEXT:    [[TMP0:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[INDEX]]
 ; AVX512DQ-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 64
 ; AVX512DQ-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 128
 ; AVX512DQ-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 192
@@ -216,7 +216,7 @@ define void @udiv_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512DQ-NEXT:    [[TMP5:%.*]] = udiv <8 x i64> [[WIDE_LOAD2]], splat (i64 1000000007)
 ; AVX512DQ-NEXT:    [[TMP6:%.*]] = udiv <8 x i64> [[WIDE_LOAD3]], splat (i64 1000000007)
 ; AVX512DQ-NEXT:    [[TMP7:%.*]] = udiv <8 x i64> [[WIDE_LOAD4]], splat (i64 1000000007)
-; AVX512DQ-NEXT:    [[TMP8:%.*]] = getelementptr i64, ptr [[O]], i64 [[INDEX]]
+; AVX512DQ-NEXT:    [[TMP8:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[INDEX]]
 ; AVX512DQ-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP8]], i64 64
 ; AVX512DQ-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP8]], i64 128
 ; AVX512DQ-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP8]], i64 192
@@ -240,10 +240,10 @@ define void @udiv_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512DQ-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
 ; AVX512DQ:       [[VEC_EPILOG_VECTOR_BODY]]:
 ; AVX512DQ-NEXT:    [[INDEX7:%.*]] = phi i64 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT9:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
-; AVX512DQ-NEXT:    [[TMP13:%.*]] = getelementptr i64, ptr [[I]], i64 [[INDEX7]]
+; AVX512DQ-NEXT:    [[TMP13:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[INDEX7]]
 ; AVX512DQ-NEXT:    [[WIDE_LOAD8:%.*]] = load <8 x i64>, ptr [[TMP13]], align 8
 ; AVX512DQ-NEXT:    [[TMP14:%.*]] = udiv <8 x i64> [[WIDE_LOAD8]], splat (i64 1000000007)
-; AVX512DQ-NEXT:    [[TMP15:%.*]] = getelementptr i64, ptr [[O]], i64 [[INDEX7]]
+; AVX512DQ-NEXT:    [[TMP15:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[INDEX7]]
 ; AVX512DQ-NEXT:    store <8 x i64> [[TMP14]], ptr [[TMP15]], align 8
 ; AVX512DQ-NEXT:    [[INDEX_NEXT9]] = add nuw i64 [[INDEX7]], 8
 ; AVX512DQ-NEXT:    [[TMP16:%.*]] = icmp eq i64 [[INDEX_NEXT9]], [[N_VEC6]]
@@ -256,10 +256,10 @@ define void @udiv_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512DQ-NEXT:    br label %[[LOOP:.*]]
 ; AVX512DQ:       [[LOOP]]:
 ; AVX512DQ-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[VEC_EPILOG_SCALAR_PH]] ], [ [[IV_N:%.*]], %[[LOOP]] ]
-; AVX512DQ-NEXT:    [[P:%.*]] = getelementptr i64, ptr [[I]], i64 [[IV]]
+; AVX512DQ-NEXT:    [[P:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[IV]]
 ; AVX512DQ-NEXT:    [[V:%.*]] = load i64, ptr [[P]], align 8
 ; AVX512DQ-NEXT:    [[D:%.*]] = udiv i64 [[V]], 1000000007
-; AVX512DQ-NEXT:    [[Q:%.*]] = getelementptr i64, ptr [[O]], i64 [[IV]]
+; AVX512DQ-NEXT:    [[Q:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[IV]]
 ; AVX512DQ-NEXT:    store i64 [[D]], ptr [[Q]], align 8
 ; AVX512DQ-NEXT:    [[IV_N]] = add i64 [[IV]], 1
 ; AVX512DQ-NEXT:    [[C:%.*]] = icmp eq i64 [[IV_N]], [[N]]
@@ -281,7 +281,7 @@ define void @udiv_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512DQ256-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; AVX512DQ256:       [[VECTOR_BODY]]:
 ; AVX512DQ256-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; AVX512DQ256-NEXT:    [[TMP0:%.*]] = getelementptr i64, ptr [[I]], i64 [[INDEX]]
+; AVX512DQ256-NEXT:    [[TMP0:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[INDEX]]
 ; AVX512DQ256-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 32
 ; AVX512DQ256-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 64
 ; AVX512DQ256-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 96
@@ -293,7 +293,7 @@ define void @udiv_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512DQ256-NEXT:    [[TMP5:%.*]] = udiv <4 x i64> [[WIDE_LOAD2]], splat (i64 1000000007)
 ; AVX512DQ256-NEXT:    [[TMP6:%.*]] = udiv <4 x i64> [[WIDE_LOAD3]], splat (i64 1000000007)
 ; AVX512DQ256-NEXT:    [[TMP7:%.*]] = udiv <4 x i64> [[WIDE_LOAD4]], splat (i64 1000000007)
-; AVX512DQ256-NEXT:    [[TMP8:%.*]] = getelementptr i64, ptr [[O]], i64 [[INDEX]]
+; AVX512DQ256-NEXT:    [[TMP8:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[INDEX]]
 ; AVX512DQ256-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP8]], i64 32
 ; AVX512DQ256-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP8]], i64 64
 ; AVX512DQ256-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP8]], i64 96
@@ -317,10 +317,10 @@ define void @udiv_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512DQ256-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
 ; AVX512DQ256:       [[VEC_EPILOG_VECTOR_BODY]]:
 ; AVX512DQ256-NEXT:    [[INDEX7:%.*]] = phi i64 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT9:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
-; AVX512DQ256-NEXT:    [[TMP13:%.*]] = getelementptr i64, ptr [[I]], i64 [[INDEX7]]
+; AVX512DQ256-NEXT:    [[TMP13:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[INDEX7]]
 ; AVX512DQ256-NEXT:    [[WIDE_LOAD8:%.*]] = load <4 x i64>, ptr [[TMP13]], align 8
 ; AVX512DQ256-NEXT:    [[TMP14:%.*]] = udiv <4 x i64> [[WIDE_LOAD8]], splat (i64 1000000007)
-; AVX512DQ256-NEXT:    [[TMP15:%.*]] = getelementptr i64, ptr [[O]], i64 [[INDEX7]]
+; AVX512DQ256-NEXT:    [[TMP15:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[INDEX7]]
 ; AVX512DQ256-NEXT:    store <4 x i64> [[TMP14]], ptr [[TMP15]], align 8
 ; AVX512DQ256-NEXT:    [[INDEX_NEXT9]] = add nuw i64 [[INDEX7]], 4
 ; AVX512DQ256-NEXT:    [[TMP16:%.*]] = icmp eq i64 [[INDEX_NEXT9]], [[N_VEC6]]
@@ -333,10 +333,10 @@ define void @udiv_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512DQ256-NEXT:    br label %[[LOOP:.*]]
 ; AVX512DQ256:       [[LOOP]]:
 ; AVX512DQ256-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[VEC_EPILOG_SCALAR_PH]] ], [ [[IV_N:%.*]], %[[LOOP]] ]
-; AVX512DQ256-NEXT:    [[P:%.*]] = getelementptr i64, ptr [[I]], i64 [[IV]]
+; AVX512DQ256-NEXT:    [[P:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[IV]]
 ; AVX512DQ256-NEXT:    [[V:%.*]] = load i64, ptr [[P]], align 8
 ; AVX512DQ256-NEXT:    [[D:%.*]] = udiv i64 [[V]], 1000000007
-; AVX512DQ256-NEXT:    [[Q:%.*]] = getelementptr i64, ptr [[O]], i64 [[IV]]
+; AVX512DQ256-NEXT:    [[Q:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[IV]]
 ; AVX512DQ256-NEXT:    store i64 [[D]], ptr [[Q]], align 8
 ; AVX512DQ256-NEXT:    [[IV_N]] = add i64 [[IV]], 1
 ; AVX512DQ256-NEXT:    [[C:%.*]] = icmp eq i64 [[IV_N]], [[N]]
@@ -369,10 +369,10 @@ define void @urem_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; SSE-NEXT:    br label %[[LOOP:.*]]
 ; SSE:       [[LOOP]]:
 ; SSE-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_N:%.*]], %[[LOOP]] ]
-; SSE-NEXT:    [[P:%.*]] = getelementptr i64, ptr [[I]], i64 [[IV]]
+; SSE-NEXT:    [[P:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[IV]]
 ; SSE-NEXT:    [[V:%.*]] = load i64, ptr [[P]], align 8
 ; SSE-NEXT:    [[D:%.*]] = urem i64 [[V]], 1000000007
-; SSE-NEXT:    [[Q:%.*]] = getelementptr i64, ptr [[O]], i64 [[IV]]
+; SSE-NEXT:    [[Q:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[IV]]
 ; SSE-NEXT:    store i64 [[D]], ptr [[Q]], align 8
 ; SSE-NEXT:    [[IV_N]] = add i64 [[IV]], 1
 ; SSE-NEXT:    [[C:%.*]] = icmp eq i64 [[IV_N]], [[N]]
@@ -391,10 +391,10 @@ define void @urem_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX2-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; AVX2:       [[VECTOR_BODY]]:
 ; AVX2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; AVX2-NEXT:    [[TMP0:%.*]] = getelementptr i64, ptr [[I]], i64 [[INDEX]]
+; AVX2-NEXT:    [[TMP0:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[INDEX]]
 ; AVX2-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i64>, ptr [[TMP0]], align 8
 ; AVX2-NEXT:    [[TMP1:%.*]] = urem <4 x i64> [[WIDE_LOAD]], splat (i64 1000000007)
-; AVX2-NEXT:    [[TMP2:%.*]] = getelementptr i64, ptr [[O]], i64 [[INDEX]]
+; AVX2-NEXT:    [[TMP2:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[INDEX]]
 ; AVX2-NEXT:    store <4 x i64> [[TMP1]], ptr [[TMP2]], align 8
 ; AVX2-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; AVX2-NEXT:    [[TMP3:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
@@ -407,10 +407,10 @@ define void @urem_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX2-NEXT:    br label %[[LOOP:.*]]
 ; AVX2:       [[LOOP]]:
 ; AVX2-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_N:%.*]], %[[LOOP]] ]
-; AVX2-NEXT:    [[P:%.*]] = getelementptr i64, ptr [[I]], i64 [[IV]]
+; AVX2-NEXT:    [[P:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[IV]]
 ; AVX2-NEXT:    [[V:%.*]] = load i64, ptr [[P]], align 8
 ; AVX2-NEXT:    [[D:%.*]] = urem i64 [[V]], 1000000007
-; AVX2-NEXT:    [[Q:%.*]] = getelementptr i64, ptr [[O]], i64 [[IV]]
+; AVX2-NEXT:    [[Q:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[IV]]
 ; AVX2-NEXT:    store i64 [[D]], ptr [[Q]], align 8
 ; AVX2-NEXT:    [[IV_N]] = add i64 [[IV]], 1
 ; AVX2-NEXT:    [[C:%.*]] = icmp eq i64 [[IV_N]], [[N]]
@@ -429,10 +429,10 @@ define void @urem_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512F-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; AVX512F:       [[VECTOR_BODY]]:
 ; AVX512F-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; AVX512F-NEXT:    [[TMP0:%.*]] = getelementptr i64, ptr [[I]], i64 [[INDEX]]
+; AVX512F-NEXT:    [[TMP0:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[INDEX]]
 ; AVX512F-NEXT:    [[WIDE_LOAD:%.*]] = load <8 x i64>, ptr [[TMP0]], align 8
 ; AVX512F-NEXT:    [[TMP1:%.*]] = urem <8 x i64> [[WIDE_LOAD]], splat (i64 1000000007)
-; AVX512F-NEXT:    [[TMP2:%.*]] = getelementptr i64, ptr [[O]], i64 [[INDEX]]
+; AVX512F-NEXT:    [[TMP2:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[INDEX]]
 ; AVX512F-NEXT:    store <8 x i64> [[TMP1]], ptr [[TMP2]], align 8
 ; AVX512F-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 8
 ; AVX512F-NEXT:    [[TMP3:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
@@ -445,10 +445,10 @@ define void @urem_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512F-NEXT:    br label %[[LOOP:.*]]
 ; AVX512F:       [[LOOP]]:
 ; AVX512F-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_N:%.*]], %[[LOOP]] ]
-; AVX512F-NEXT:    [[P:%.*]] = getelementptr i64, ptr [[I]], i64 [[IV]]
+; AVX512F-NEXT:    [[P:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[IV]]
 ; AVX512F-NEXT:    [[V:%.*]] = load i64, ptr [[P]], align 8
 ; AVX512F-NEXT:    [[D:%.*]] = urem i64 [[V]], 1000000007
-; AVX512F-NEXT:    [[Q:%.*]] = getelementptr i64, ptr [[O]], i64 [[IV]]
+; AVX512F-NEXT:    [[Q:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[IV]]
 ; AVX512F-NEXT:    store i64 [[D]], ptr [[Q]], align 8
 ; AVX512F-NEXT:    [[IV_N]] = add i64 [[IV]], 1
 ; AVX512F-NEXT:    [[C:%.*]] = icmp eq i64 [[IV_N]], [[N]]
@@ -467,10 +467,10 @@ define void @urem_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512DQ-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; AVX512DQ:       [[VECTOR_BODY]]:
 ; AVX512DQ-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; AVX512DQ-NEXT:    [[TMP0:%.*]] = getelementptr i64, ptr [[I]], i64 [[INDEX]]
+; AVX512DQ-NEXT:    [[TMP0:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[INDEX]]
 ; AVX512DQ-NEXT:    [[WIDE_LOAD:%.*]] = load <8 x i64>, ptr [[TMP0]], align 8
 ; AVX512DQ-NEXT:    [[TMP1:%.*]] = urem <8 x i64> [[WIDE_LOAD]], splat (i64 1000000007)
-; AVX512DQ-NEXT:    [[TMP2:%.*]] = getelementptr i64, ptr [[O]], i64 [[INDEX]]
+; AVX512DQ-NEXT:    [[TMP2:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[INDEX]]
 ; AVX512DQ-NEXT:    store <8 x i64> [[TMP1]], ptr [[TMP2]], align 8
 ; AVX512DQ-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 8
 ; AVX512DQ-NEXT:    [[TMP3:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
@@ -483,10 +483,10 @@ define void @urem_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512DQ-NEXT:    br label %[[LOOP:.*]]
 ; AVX512DQ:       [[LOOP]]:
 ; AVX512DQ-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_N:%.*]], %[[LOOP]] ]
-; AVX512DQ-NEXT:    [[P:%.*]] = getelementptr i64, ptr [[I]], i64 [[IV]]
+; AVX512DQ-NEXT:    [[P:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[IV]]
 ; AVX512DQ-NEXT:    [[V:%.*]] = load i64, ptr [[P]], align 8
 ; AVX512DQ-NEXT:    [[D:%.*]] = urem i64 [[V]], 1000000007
-; AVX512DQ-NEXT:    [[Q:%.*]] = getelementptr i64, ptr [[O]], i64 [[IV]]
+; AVX512DQ-NEXT:    [[Q:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[IV]]
 ; AVX512DQ-NEXT:    store i64 [[D]], ptr [[Q]], align 8
 ; AVX512DQ-NEXT:    [[IV_N]] = add i64 [[IV]], 1
 ; AVX512DQ-NEXT:    [[C:%.*]] = icmp eq i64 [[IV_N]], [[N]]
@@ -505,10 +505,10 @@ define void @urem_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512DQ256-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; AVX512DQ256:       [[VECTOR_BODY]]:
 ; AVX512DQ256-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; AVX512DQ256-NEXT:    [[TMP0:%.*]] = getelementptr i64, ptr [[I]], i64 [[INDEX]]
+; AVX512DQ256-NEXT:    [[TMP0:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[INDEX]]
 ; AVX512DQ256-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i64>, ptr [[TMP0]], align 8
 ; AVX512DQ256-NEXT:    [[TMP1:%.*]] = urem <4 x i64> [[WIDE_LOAD]], splat (i64 1000000007)
-; AVX512DQ256-NEXT:    [[TMP2:%.*]] = getelementptr i64, ptr [[O]], i64 [[INDEX]]
+; AVX512DQ256-NEXT:    [[TMP2:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[INDEX]]
 ; AVX512DQ256-NEXT:    store <4 x i64> [[TMP1]], ptr [[TMP2]], align 8
 ; AVX512DQ256-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; AVX512DQ256-NEXT:    [[TMP3:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
@@ -521,10 +521,10 @@ define void @urem_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512DQ256-NEXT:    br label %[[LOOP:.*]]
 ; AVX512DQ256:       [[LOOP]]:
 ; AVX512DQ256-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_N:%.*]], %[[LOOP]] ]
-; AVX512DQ256-NEXT:    [[P:%.*]] = getelementptr i64, ptr [[I]], i64 [[IV]]
+; AVX512DQ256-NEXT:    [[P:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[IV]]
 ; AVX512DQ256-NEXT:    [[V:%.*]] = load i64, ptr [[P]], align 8
 ; AVX512DQ256-NEXT:    [[D:%.*]] = urem i64 [[V]], 1000000007
-; AVX512DQ256-NEXT:    [[Q:%.*]] = getelementptr i64, ptr [[O]], i64 [[IV]]
+; AVX512DQ256-NEXT:    [[Q:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[IV]]
 ; AVX512DQ256-NEXT:    store i64 [[D]], ptr [[Q]], align 8
 ; AVX512DQ256-NEXT:    [[IV_N]] = add i64 [[IV]], 1
 ; AVX512DQ256-NEXT:    [[C:%.*]] = icmp eq i64 [[IV_N]], [[N]]
@@ -557,10 +557,10 @@ define void @sdiv_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; SSE-NEXT:    br label %[[LOOP:.*]]
 ; SSE:       [[LOOP]]:
 ; SSE-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_N:%.*]], %[[LOOP]] ]
-; SSE-NEXT:    [[P:%.*]] = getelementptr i64, ptr [[I]], i64 [[IV]]
+; SSE-NEXT:    [[P:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[IV]]
 ; SSE-NEXT:    [[V:%.*]] = load i64, ptr [[P]], align 8
 ; SSE-NEXT:    [[D:%.*]] = sdiv i64 [[V]], 1000000007
-; SSE-NEXT:    [[Q:%.*]] = getelementptr i64, ptr [[O]], i64 [[IV]]
+; SSE-NEXT:    [[Q:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[IV]]
 ; SSE-NEXT:    store i64 [[D]], ptr [[Q]], align 8
 ; SSE-NEXT:    [[IV_N]] = add i64 [[IV]], 1
 ; SSE-NEXT:    [[C:%.*]] = icmp eq i64 [[IV_N]], [[N]]
@@ -574,10 +574,10 @@ define void @sdiv_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX2-NEXT:    br label %[[LOOP:.*]]
 ; AVX2:       [[LOOP]]:
 ; AVX2-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_N:%.*]], %[[LOOP]] ]
-; AVX2-NEXT:    [[P:%.*]] = getelementptr i64, ptr [[I]], i64 [[IV]]
+; AVX2-NEXT:    [[P:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[IV]]
 ; AVX2-NEXT:    [[V:%.*]] = load i64, ptr [[P]], align 8
 ; AVX2-NEXT:    [[D:%.*]] = sdiv i64 [[V]], 1000000007
-; AVX2-NEXT:    [[Q:%.*]] = getelementptr i64, ptr [[O]], i64 [[IV]]
+; AVX2-NEXT:    [[Q:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[IV]]
 ; AVX2-NEXT:    store i64 [[D]], ptr [[Q]], align 8
 ; AVX2-NEXT:    [[IV_N]] = add i64 [[IV]], 1
 ; AVX2-NEXT:    [[C:%.*]] = icmp eq i64 [[IV_N]], [[N]]
@@ -591,10 +591,10 @@ define void @sdiv_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512F-NEXT:    br label %[[LOOP:.*]]
 ; AVX512F:       [[LOOP]]:
 ; AVX512F-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_N:%.*]], %[[LOOP]] ]
-; AVX512F-NEXT:    [[P:%.*]] = getelementptr i64, ptr [[I]], i64 [[IV]]
+; AVX512F-NEXT:    [[P:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[IV]]
 ; AVX512F-NEXT:    [[V:%.*]] = load i64, ptr [[P]], align 8
 ; AVX512F-NEXT:    [[D:%.*]] = sdiv i64 [[V]], 1000000007
-; AVX512F-NEXT:    [[Q:%.*]] = getelementptr i64, ptr [[O]], i64 [[IV]]
+; AVX512F-NEXT:    [[Q:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[IV]]
 ; AVX512F-NEXT:    store i64 [[D]], ptr [[Q]], align 8
 ; AVX512F-NEXT:    [[IV_N]] = add i64 [[IV]], 1
 ; AVX512F-NEXT:    [[C:%.*]] = icmp eq i64 [[IV_N]], [[N]]
@@ -616,7 +616,7 @@ define void @sdiv_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512DQ-NEXT:    br label %[[LOOP:.*]]
 ; AVX512DQ:       [[LOOP]]:
 ; AVX512DQ-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[LOOP]] ]
-; AVX512DQ-NEXT:    [[P:%.*]] = getelementptr i64, ptr [[I]], i64 [[IV]]
+; AVX512DQ-NEXT:    [[P:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[IV]]
 ; AVX512DQ-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[P]], i64 64
 ; AVX512DQ-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[P]], i64 128
 ; AVX512DQ-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[P]], i64 192
@@ -628,7 +628,7 @@ define void @sdiv_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512DQ-NEXT:    [[TMP5:%.*]] = sdiv <8 x i64> [[WIDE_LOAD2]], splat (i64 1000000007)
 ; AVX512DQ-NEXT:    [[TMP6:%.*]] = sdiv <8 x i64> [[WIDE_LOAD3]], splat (i64 1000000007)
 ; AVX512DQ-NEXT:    [[TMP7:%.*]] = sdiv <8 x i64> [[WIDE_LOAD4]], splat (i64 1000000007)
-; AVX512DQ-NEXT:    [[TMP8:%.*]] = getelementptr i64, ptr [[O]], i64 [[IV]]
+; AVX512DQ-NEXT:    [[TMP8:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[IV]]
 ; AVX512DQ-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP8]], i64 64
 ; AVX512DQ-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP8]], i64 128
 ; AVX512DQ-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP8]], i64 192
@@ -652,10 +652,10 @@ define void @sdiv_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512DQ-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
 ; AVX512DQ:       [[VEC_EPILOG_VECTOR_BODY]]:
 ; AVX512DQ-NEXT:    [[INDEX7:%.*]] = phi i64 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT9:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
-; AVX512DQ-NEXT:    [[TMP13:%.*]] = getelementptr i64, ptr [[I]], i64 [[INDEX7]]
+; AVX512DQ-NEXT:    [[TMP13:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[INDEX7]]
 ; AVX512DQ-NEXT:    [[WIDE_LOAD8:%.*]] = load <8 x i64>, ptr [[TMP13]], align 8
 ; AVX512DQ-NEXT:    [[TMP14:%.*]] = sdiv <8 x i64> [[WIDE_LOAD8]], splat (i64 1000000007)
-; AVX512DQ-NEXT:    [[TMP15:%.*]] = getelementptr i64, ptr [[O]], i64 [[INDEX7]]
+; AVX512DQ-NEXT:    [[TMP15:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[INDEX7]]
 ; AVX512DQ-NEXT:    store <8 x i64> [[TMP14]], ptr [[TMP15]], align 8
 ; AVX512DQ-NEXT:    [[INDEX_NEXT9]] = add nuw i64 [[INDEX7]], 8
 ; AVX512DQ-NEXT:    [[TMP16:%.*]] = icmp eq i64 [[INDEX_NEXT9]], [[N_VEC6]]
@@ -668,10 +668,10 @@ define void @sdiv_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512DQ-NEXT:    br label %[[LOOP1:.*]]
 ; AVX512DQ:       [[LOOP1]]:
 ; AVX512DQ-NEXT:    [[IV1:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[VEC_EPILOG_SCALAR_PH]] ], [ [[IV_N:%.*]], %[[LOOP1]] ]
-; AVX512DQ-NEXT:    [[P1:%.*]] = getelementptr i64, ptr [[I]], i64 [[IV1]]
+; AVX512DQ-NEXT:    [[P1:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[IV1]]
 ; AVX512DQ-NEXT:    [[V:%.*]] = load i64, ptr [[P1]], align 8
 ; AVX512DQ-NEXT:    [[D:%.*]] = sdiv i64 [[V]], 1000000007
-; AVX512DQ-NEXT:    [[Q:%.*]] = getelementptr i64, ptr [[O]], i64 [[IV1]]
+; AVX512DQ-NEXT:    [[Q:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[IV1]]
 ; AVX512DQ-NEXT:    store i64 [[D]], ptr [[Q]], align 8
 ; AVX512DQ-NEXT:    [[IV_N]] = add i64 [[IV1]], 1
 ; AVX512DQ-NEXT:    [[C:%.*]] = icmp eq i64 [[IV_N]], [[N]]
@@ -693,7 +693,7 @@ define void @sdiv_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512DQ256-NEXT:    br label %[[LOOP:.*]]
 ; AVX512DQ256:       [[LOOP]]:
 ; AVX512DQ256-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[LOOP]] ]
-; AVX512DQ256-NEXT:    [[P:%.*]] = getelementptr i64, ptr [[I]], i64 [[IV]]
+; AVX512DQ256-NEXT:    [[P:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[IV]]
 ; AVX512DQ256-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[P]], i64 32
 ; AVX512DQ256-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[P]], i64 64
 ; AVX512DQ256-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[P]], i64 96
@@ -705,7 +705,7 @@ define void @sdiv_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512DQ256-NEXT:    [[TMP5:%.*]] = sdiv <4 x i64> [[WIDE_LOAD2]], splat (i64 1000000007)
 ; AVX512DQ256-NEXT:    [[TMP6:%.*]] = sdiv <4 x i64> [[WIDE_LOAD3]], splat (i64 1000000007)
 ; AVX512DQ256-NEXT:    [[TMP7:%.*]] = sdiv <4 x i64> [[WIDE_LOAD4]], splat (i64 1000000007)
-; AVX512DQ256-NEXT:    [[TMP8:%.*]] = getelementptr i64, ptr [[O]], i64 [[IV]]
+; AVX512DQ256-NEXT:    [[TMP8:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[IV]]
 ; AVX512DQ256-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP8]], i64 32
 ; AVX512DQ256-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP8]], i64 64
 ; AVX512DQ256-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP8]], i64 96
@@ -729,10 +729,10 @@ define void @sdiv_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512DQ256-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
 ; AVX512DQ256:       [[VEC_EPILOG_VECTOR_BODY]]:
 ; AVX512DQ256-NEXT:    [[INDEX7:%.*]] = phi i64 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT9:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
-; AVX512DQ256-NEXT:    [[TMP13:%.*]] = getelementptr i64, ptr [[I]], i64 [[INDEX7]]
+; AVX512DQ256-NEXT:    [[TMP13:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[INDEX7]]
 ; AVX512DQ256-NEXT:    [[WIDE_LOAD8:%.*]] = load <4 x i64>, ptr [[TMP13]], align 8
 ; AVX512DQ256-NEXT:    [[TMP14:%.*]] = sdiv <4 x i64> [[WIDE_LOAD8]], splat (i64 1000000007)
-; AVX512DQ256-NEXT:    [[TMP15:%.*]] = getelementptr i64, ptr [[O]], i64 [[INDEX7]]
+; AVX512DQ256-NEXT:    [[TMP15:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[INDEX7]]
 ; AVX512DQ256-NEXT:    store <4 x i64> [[TMP14]], ptr [[TMP15]], align 8
 ; AVX512DQ256-NEXT:    [[INDEX_NEXT9]] = add nuw i64 [[INDEX7]], 4
 ; AVX512DQ256-NEXT:    [[TMP16:%.*]] = icmp eq i64 [[INDEX_NEXT9]], [[N_VEC6]]
@@ -745,10 +745,10 @@ define void @sdiv_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512DQ256-NEXT:    br label %[[LOOP1:.*]]
 ; AVX512DQ256:       [[LOOP1]]:
 ; AVX512DQ256-NEXT:    [[IV1:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[VEC_EPILOG_SCALAR_PH]] ], [ [[IV_N:%.*]], %[[LOOP1]] ]
-; AVX512DQ256-NEXT:    [[P1:%.*]] = getelementptr i64, ptr [[I]], i64 [[IV1]]
+; AVX512DQ256-NEXT:    [[P1:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[IV1]]
 ; AVX512DQ256-NEXT:    [[V:%.*]] = load i64, ptr [[P1]], align 8
 ; AVX512DQ256-NEXT:    [[D:%.*]] = sdiv i64 [[V]], 1000000007
-; AVX512DQ256-NEXT:    [[Q:%.*]] = getelementptr i64, ptr [[O]], i64 [[IV1]]
+; AVX512DQ256-NEXT:    [[Q:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[IV1]]
 ; AVX512DQ256-NEXT:    store i64 [[D]], ptr [[Q]], align 8
 ; AVX512DQ256-NEXT:    [[IV_N]] = add i64 [[IV1]], 1
 ; AVX512DQ256-NEXT:    [[C:%.*]] = icmp eq i64 [[IV_N]], [[N]]
@@ -781,10 +781,10 @@ define void @srem_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; SSE-NEXT:    br label %[[LOOP:.*]]
 ; SSE:       [[LOOP]]:
 ; SSE-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_N:%.*]], %[[LOOP]] ]
-; SSE-NEXT:    [[P:%.*]] = getelementptr i64, ptr [[I]], i64 [[IV]]
+; SSE-NEXT:    [[P:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[IV]]
 ; SSE-NEXT:    [[V:%.*]] = load i64, ptr [[P]], align 8
 ; SSE-NEXT:    [[D:%.*]] = srem i64 [[V]], 1000000007
-; SSE-NEXT:    [[Q:%.*]] = getelementptr i64, ptr [[O]], i64 [[IV]]
+; SSE-NEXT:    [[Q:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[IV]]
 ; SSE-NEXT:    store i64 [[D]], ptr [[Q]], align 8
 ; SSE-NEXT:    [[IV_N]] = add i64 [[IV]], 1
 ; SSE-NEXT:    [[C:%.*]] = icmp eq i64 [[IV_N]], [[N]]
@@ -798,10 +798,10 @@ define void @srem_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX2-NEXT:    br label %[[LOOP:.*]]
 ; AVX2:       [[LOOP]]:
 ; AVX2-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_N:%.*]], %[[LOOP]] ]
-; AVX2-NEXT:    [[P:%.*]] = getelementptr i64, ptr [[I]], i64 [[IV]]
+; AVX2-NEXT:    [[P:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[IV]]
 ; AVX2-NEXT:    [[V:%.*]] = load i64, ptr [[P]], align 8
 ; AVX2-NEXT:    [[D:%.*]] = srem i64 [[V]], 1000000007
-; AVX2-NEXT:    [[Q:%.*]] = getelementptr i64, ptr [[O]], i64 [[IV]]
+; AVX2-NEXT:    [[Q:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[IV]]
 ; AVX2-NEXT:    store i64 [[D]], ptr [[Q]], align 8
 ; AVX2-NEXT:    [[IV_N]] = add i64 [[IV]], 1
 ; AVX2-NEXT:    [[C:%.*]] = icmp eq i64 [[IV_N]], [[N]]
@@ -815,10 +815,10 @@ define void @srem_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512F-NEXT:    br label %[[LOOP:.*]]
 ; AVX512F:       [[LOOP]]:
 ; AVX512F-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_N:%.*]], %[[LOOP]] ]
-; AVX512F-NEXT:    [[P:%.*]] = getelementptr i64, ptr [[I]], i64 [[IV]]
+; AVX512F-NEXT:    [[P:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[IV]]
 ; AVX512F-NEXT:    [[V:%.*]] = load i64, ptr [[P]], align 8
 ; AVX512F-NEXT:    [[D:%.*]] = srem i64 [[V]], 1000000007
-; AVX512F-NEXT:    [[Q:%.*]] = getelementptr i64, ptr [[O]], i64 [[IV]]
+; AVX512F-NEXT:    [[Q:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[IV]]
 ; AVX512F-NEXT:    store i64 [[D]], ptr [[Q]], align 8
 ; AVX512F-NEXT:    [[IV_N]] = add i64 [[IV]], 1
 ; AVX512F-NEXT:    [[C:%.*]] = icmp eq i64 [[IV_N]], [[N]]
@@ -837,10 +837,10 @@ define void @srem_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512DQ-NEXT:    br label %[[LOOP:.*]]
 ; AVX512DQ:       [[LOOP]]:
 ; AVX512DQ-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[LOOP]] ]
-; AVX512DQ-NEXT:    [[P:%.*]] = getelementptr i64, ptr [[I]], i64 [[IV]]
+; AVX512DQ-NEXT:    [[P:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[IV]]
 ; AVX512DQ-NEXT:    [[WIDE_LOAD:%.*]] = load <8 x i64>, ptr [[P]], align 8
 ; AVX512DQ-NEXT:    [[TMP1:%.*]] = srem <8 x i64> [[WIDE_LOAD]], splat (i64 1000000007)
-; AVX512DQ-NEXT:    [[TMP2:%.*]] = getelementptr i64, ptr [[O]], i64 [[IV]]
+; AVX512DQ-NEXT:    [[TMP2:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[IV]]
 ; AVX512DQ-NEXT:    store <8 x i64> [[TMP1]], ptr [[TMP2]], align 8
 ; AVX512DQ-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[IV]], 8
 ; AVX512DQ-NEXT:    [[TMP3:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
@@ -853,10 +853,10 @@ define void @srem_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512DQ-NEXT:    br label %[[LOOP1:.*]]
 ; AVX512DQ:       [[LOOP1]]:
 ; AVX512DQ-NEXT:    [[IV1:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_N:%.*]], %[[LOOP1]] ]
-; AVX512DQ-NEXT:    [[P1:%.*]] = getelementptr i64, ptr [[I]], i64 [[IV1]]
+; AVX512DQ-NEXT:    [[P1:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[IV1]]
 ; AVX512DQ-NEXT:    [[V:%.*]] = load i64, ptr [[P1]], align 8
 ; AVX512DQ-NEXT:    [[D:%.*]] = srem i64 [[V]], 1000000007
-; AVX512DQ-NEXT:    [[Q:%.*]] = getelementptr i64, ptr [[O]], i64 [[IV1]]
+; AVX512DQ-NEXT:    [[Q:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[IV1]]
 ; AVX512DQ-NEXT:    store i64 [[D]], ptr [[Q]], align 8
 ; AVX512DQ-NEXT:    [[IV_N]] = add i64 [[IV1]], 1
 ; AVX512DQ-NEXT:    [[C:%.*]] = icmp eq i64 [[IV_N]], [[N]]
@@ -875,10 +875,10 @@ define void @srem_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512DQ256-NEXT:    br label %[[LOOP:.*]]
 ; AVX512DQ256:       [[LOOP]]:
 ; AVX512DQ256-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[LOOP]] ]
-; AVX512DQ256-NEXT:    [[P:%.*]] = getelementptr i64, ptr [[I]], i64 [[IV]]
+; AVX512DQ256-NEXT:    [[P:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[IV]]
 ; AVX512DQ256-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i64>, ptr [[P]], align 8
 ; AVX512DQ256-NEXT:    [[TMP1:%.*]] = srem <4 x i64> [[WIDE_LOAD]], splat (i64 1000000007)
-; AVX512DQ256-NEXT:    [[TMP2:%.*]] = getelementptr i64, ptr [[O]], i64 [[IV]]
+; AVX512DQ256-NEXT:    [[TMP2:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[IV]]
 ; AVX512DQ256-NEXT:    store <4 x i64> [[TMP1]], ptr [[TMP2]], align 8
 ; AVX512DQ256-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[IV]], 4
 ; AVX512DQ256-NEXT:    [[TMP3:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
@@ -891,10 +891,10 @@ define void @srem_by_const(ptr noalias %o, ptr noalias %i, i64 %n) {
 ; AVX512DQ256-NEXT:    br label %[[LOOP1:.*]]
 ; AVX512DQ256:       [[LOOP1]]:
 ; AVX512DQ256-NEXT:    [[IV1:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_N:%.*]], %[[LOOP1]] ]
-; AVX512DQ256-NEXT:    [[P1:%.*]] = getelementptr i64, ptr [[I]], i64 [[IV1]]
+; AVX512DQ256-NEXT:    [[P1:%.*]] = getelementptr [8 x i8], ptr [[I]], i64 [[IV1]]
 ; AVX512DQ256-NEXT:    [[V:%.*]] = load i64, ptr [[P1]], align 8
 ; AVX512DQ256-NEXT:    [[D:%.*]] = srem i64 [[V]], 1000000007
-; AVX512DQ256-NEXT:    [[Q:%.*]] = getelementptr i64, ptr [[O]], i64 [[IV1]]
+; AVX512DQ256-NEXT:    [[Q:%.*]] = getelementptr [8 x i8], ptr [[O]], i64 [[IV1]]
 ; AVX512DQ256-NEXT:    store i64 [[D]], ptr [[Q]], align 8
 ; AVX512DQ256-NEXT:    [[IV_N]] = add i64 [[IV1]], 1
 ; AVX512DQ256-NEXT:    [[C:%.*]] = icmp eq i64 [[IV_N]], [[N]]

@@ -6,8 +6,8 @@ target triple = "x86_64"
 define void @form_memcmp(ptr dereferenceable(16) %a, ptr dereferenceable(16) %b) {
 ; CHECK-LABEL: @form_memcmp(
 ; CHECK-NEXT:  bb0:
-; CHECK-NEXT:    [[PTR_A1:%.*]] = getelementptr inbounds [2 x i64], ptr [[A:%.*]], i64 0, i64 1
-; CHECK-NEXT:    [[PTR_B1:%.*]] = getelementptr inbounds [2 x i64], ptr [[B:%.*]], i64 0, i64 1
+; CHECK-NEXT:    [[PTR_A1:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i64 8
+; CHECK-NEXT:    [[PTR_B1:%.*]] = getelementptr inbounds i8, ptr [[B:%.*]], i64 8
 ; CHECK-NEXT:    br label %"bb1+bb2"
 ; CHECK:       "bb1+bb2":
 ; CHECK-NEXT:    [[MEMCMP:%.*]] = call i32 @memcmp(ptr [[A]], ptr [[B]], i64 16)
@@ -42,8 +42,8 @@ bb3:                                              ; preds = %bb2, %bb1
 define void @no_memcmp(ptr addrspace(11) dereferenceable(16) %a, ptr addrspace(11) dereferenceable(16) %b) {
 ; CHECK-LABEL: @no_memcmp(
 ; CHECK-NEXT:  bb0:
-; CHECK-NEXT:    [[PTR_A1:%.*]] = getelementptr inbounds [2 x i64], ptr addrspace(11) [[A:%.*]], i64 0, i64 1
-; CHECK-NEXT:    [[PTR_B1:%.*]] = getelementptr inbounds [2 x i64], ptr addrspace(11) [[B:%.*]], i64 0, i64 1
+; CHECK-NEXT:    [[PTR_A1:%.*]] = getelementptr inbounds i8, ptr addrspace(11) [[A:%.*]], i64 8
+; CHECK-NEXT:    [[PTR_B1:%.*]] = getelementptr inbounds i8, ptr addrspace(11) [[B:%.*]], i64 8
 ; CHECK-NEXT:    br label [[BB1:%.*]]
 ; CHECK:       bb1:
 ; CHECK-NEXT:    [[A0:%.*]] = load i64, ptr addrspace(11) [[A]], align 8

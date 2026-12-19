@@ -19,7 +19,7 @@ define void @test1(ptr readonly %p, ptr %sink) #0 {
 ; CHECK-SAME: ptr readonly [[P:%.*]], ptr [[SINK:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[I0:%.*]] = load i64, ptr [[P]], align 8
-; CHECK-NEXT:    [[TARGET_I0:%.*]] = getelementptr [4 x ptr], ptr @test1.targets, i64 0, i64 [[I0]]
+; CHECK-NEXT:    [[TARGET_I0:%.*]] = getelementptr [8 x i8], ptr @test1.targets, i64 [[I0]]
 ; CHECK-NEXT:    [[TARGET0:%.*]] = load ptr, ptr [[TARGET_I0]], align 8
 ; CHECK-NEXT:    [[TARGET0_SWITCH_CAST:%.*]] = ptrtoint ptr [[TARGET0]] to i64
 ; CHECK-NEXT:    br label %[[SWITCH_BB:.*]]
@@ -37,7 +37,7 @@ define void @test1(ptr readonly %p, ptr %sink) #0 {
 ; CHECK-NEXT:    br label %[[LATCH]]
 ; CHECK:       [[LATCH]]:
 ; CHECK-NEXT:    [[I_NEXT:%.*]] = load i64, ptr [[P]], align 8
-; CHECK-NEXT:    [[TARGET_I_NEXT:%.*]] = getelementptr [4 x ptr], ptr @test1.targets, i64 0, i64 [[I_NEXT]]
+; CHECK-NEXT:    [[TARGET_I_NEXT:%.*]] = getelementptr [8 x i8], ptr @test1.targets, i64 [[I_NEXT]]
 ; CHECK-NEXT:    [[TARGET_NEXT:%.*]] = load ptr, ptr [[TARGET_I_NEXT]], align 8
 ; CHECK-NEXT:    [[TARGET_NEXT_SWITCH_CAST:%.*]] = ptrtoint ptr [[TARGET_NEXT]] to i64
 ; CHECK-NEXT:    br label %[[SWITCH_BB]]

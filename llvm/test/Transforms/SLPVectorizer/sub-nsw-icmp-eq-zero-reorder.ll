@@ -8,7 +8,7 @@ define <4 x i1> @sub_nsw_icmp_eq_zero(i8 %a0, i8 %a1, i8 %a2, i8 %a3, ptr %pl) {
 ; CHECK-LABEL: define <4 x i1> @sub_nsw_icmp_eq_zero(
 ; CHECK-SAME: i8 [[A0:%.*]], i8 [[A1:%.*]], i8 [[A2:%.*]], i8 [[A3:%.*]], ptr [[PL:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[PL0:%.*]] = getelementptr i8, ptr [[PL]], i32 0
+; CHECK-NEXT:    [[PL0:%.*]] = getelementptr i8, ptr [[PL]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr [[PL0]], align 1
 ; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x i8> poison, i8 [[A0]], i64 0
 ; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i8> [[TMP1]], i8 [[A1]], i64 1

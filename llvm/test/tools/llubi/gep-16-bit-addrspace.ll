@@ -13,6 +13,6 @@ define void @main() {
 }
 ; CHECK: Entering function: main
 ; CHECK-NEXT:   %p = alloca i32, align 4 => ptr 0x8 [p]
-; CHECK-NEXT:   %a = getelementptr %s, ptr %p, i32 0, i32 1 => ptr 0x8 [p]
+; CHECK-NEXT:   %a = getelementptr i8, ptr %p, i16 0 => ptr 0x8 [p]
 ; CHECK-NEXT:   ret void
 ; CHECK-NEXT: Exiting function: main

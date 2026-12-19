@@ -15,7 +15,7 @@ declare i32 @declared_only_func1()
 define i32 @function_with_jump_table_with_a_declared_only_func(i64 %index) {
 ; CHECK-LABEL: define i32 @function_with_jump_table_with_a_declared_only_func(
 ; CHECK-SAME: i64 [[INDEX:%.*]]) {
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [2 x ptr], ptr @func_array0, i64 0, i64 [[INDEX]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr @func_array0, i64 [[INDEX]]
 ; CHECK-NEXT:    [[FUNC_PTR:%.*]] = load ptr, ptr [[GEP]], align 8
 ; CHECK-NEXT:    [[RESULT:%.*]] = call i32 [[FUNC_PTR]]()
 ; CHECK-NEXT:    ret i32 [[RESULT]]
@@ -31,7 +31,7 @@ declare i32 @__gxx_personality_v0(...)
 define i32 @function_with_jump_table_invoke(i64 %index) personality ptr @__gxx_personality_v0 {
 ; CHECK-LABEL: define i32 @function_with_jump_table_invoke(
 ; CHECK-SAME: i64 [[INDEX:%.*]]) personality ptr @__gxx_personality_v0 {
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [2 x ptr], ptr @func_array0, i64 0, i64 [[INDEX]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr @func_array0, i64 [[INDEX]]
 ; CHECK-NEXT:    [[FUNC_PTR:%.*]] = load ptr, ptr [[GEP]], align 8
 ; CHECK-NEXT:    [[RESULT:%.*]] = invoke i32 [[FUNC_PTR]]()
 ; CHECK-NEXT:            to label [[NORMAL:%.*]] unwind label [[EXCEPTIONAL:%.*]]
@@ -65,7 +65,7 @@ define i32 @func2(i32 %arg) {
 define i32 @function_with_jump_table_musttail_call(i64 %index) {
 ; CHECK-LABEL: define i32 @function_with_jump_table_musttail_call(
 ; CHECK-SAME: i64 [[INDEX:%.*]]) {
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [1 x ptr], ptr @func_array1, i64 0, i64 [[INDEX]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr @func_array1, i64 [[INDEX]]
 ; CHECK-NEXT:    [[FUNC_PTR:%.*]] = load ptr, ptr [[GEP]], align 8
 ; CHECK-NEXT:    [[RESULT:%.*]] = musttail call i32 [[FUNC_PTR]](i64 [[INDEX]])
 ; CHECK-NEXT:    ret i32 [[RESULT]]
@@ -79,7 +79,7 @@ define i32 @function_with_jump_table_musttail_call(i64 %index) {
 define i32 @function_with_jump_table_and_volatile_load(i64 %index) {
 ; CHECK-LABEL: define i32 @function_with_jump_table_and_volatile_load(
 ; CHECK-SAME: i64 [[INDEX:%.*]]) {
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [1 x ptr], ptr @func_array1, i64 0, i64 [[INDEX]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr @func_array1, i64 [[INDEX]]
 ; CHECK-NEXT:    [[FUNC_PTR:%.*]] = load volatile ptr, ptr [[GEP]], align 8
 ; CHECK-NEXT:    [[RESULT:%.*]] = call i32 [[FUNC_PTR]](i64 [[INDEX]])
 ; CHECK-NEXT:    ret i32 [[RESULT]]
@@ -93,7 +93,7 @@ define i32 @function_with_jump_table_and_volatile_load(i64 %index) {
 define i32 @function_with_jump_table_and_atomic_load(i64 %index) {
 ; CHECK-LABEL: define i32 @function_with_jump_table_and_atomic_load(
 ; CHECK-SAME: i64 [[INDEX:%.*]]) {
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [1 x ptr], ptr @func_array1, i64 0, i64 [[INDEX]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr @func_array1, i64 [[INDEX]]
 ; CHECK-NEXT:    [[FUNC_PTR:%.*]] = load atomic ptr, ptr [[GEP]] monotonic, align 8
 ; CHECK-NEXT:    [[RESULT:%.*]] = call i32 [[FUNC_PTR]](i64 [[INDEX]])
 ; CHECK-NEXT:    ret i32 [[RESULT]]
@@ -109,7 +109,7 @@ define i32 @function_with_jump_table_and_atomic_load(i64 %index) {
 define i32 @function_with_nonconstant_jump_table(i64 %index) {
 ; CHECK-LABEL: define i32 @function_with_nonconstant_jump_table(
 ; CHECK-SAME: i64 [[INDEX:%.*]]) {
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [1 x ptr], ptr @func_array2, i64 0, i64 [[INDEX]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr @func_array2, i64 [[INDEX]]
 ; CHECK-NEXT:    [[FUNC_PTR:%.*]] = load ptr, ptr [[GEP]], align 8
 ; CHECK-NEXT:    [[RESULT:%.*]] = call i32 [[FUNC_PTR]](i64 [[INDEX]])
 ; CHECK-NEXT:    ret i32 [[RESULT]]
@@ -125,7 +125,7 @@ define i32 @function_with_nonconstant_jump_table(i64 %index) {
 define i32 @function_with_constant_weak_jump_table(i64 %index) {
 ; CHECK-LABEL: define i32 @function_with_constant_weak_jump_table(
 ; CHECK-SAME: i64 [[INDEX:%.*]]) {
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [1 x ptr], ptr @func_array3, i64 0, i64 [[INDEX]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr @func_array3, i64 [[INDEX]]
 ; CHECK-NEXT:    [[FUNC_PTR:%.*]] = load ptr, ptr [[GEP]], align 8
 ; CHECK-NEXT:    [[RESULT:%.*]] = call i32 [[FUNC_PTR]](i64 [[INDEX]])
 ; CHECK-NEXT:    ret i32 [[RESULT]]

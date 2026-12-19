@@ -53,7 +53,7 @@ define void @phi_operands(ptr %p, ptr %q, i1 %c, <2 x i32> %y) {
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], i1 [[C:%.*]], <2 x i32> [[Y:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[X0:%.*]] = load <2 x i32>, ptr [[P]], align 4
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds <2 x i32>, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[X1:%.*]] = load <2 x i32>, ptr [[P1]], align 4
 ; CHECK-NEXT:    br label %[[BB:.*]]
 ; CHECK:       [[BB]]:
@@ -66,7 +66,7 @@ define void @phi_operands(ptr %p, ptr %q, i1 %c, <2 x i32> %y) {
 ; CHECK-NEXT:    [[R0:%.*]] = phi <2 x i32> [ [[A0]], %[[THEN]] ], [ zeroinitializer, %[[BB]] ]
 ; CHECK-NEXT:    [[R1:%.*]] = phi <2 x i32> [ [[A1]], %[[THEN]] ], [ zeroinitializer, %[[BB]] ]
 ; CHECK-NEXT:    store <2 x i32> [[R0]], ptr [[Q]], align 4
-; CHECK-NEXT:    [[Q1:%.*]] = getelementptr inbounds <2 x i32>, ptr [[Q]], i64 1
+; CHECK-NEXT:    [[Q1:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 8
 ; CHECK-NEXT:    store <2 x i32> [[R1]], ptr [[Q1]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -110,7 +110,7 @@ define void @shuffles(ptr %p, ptr %q, i1 %c) {
 ; CHECK-NEXT:    [[R0:%.*]] = phi <2 x i32> [ [[A0]], %[[THEN]] ], [ zeroinitializer, %[[BB]] ]
 ; CHECK-NEXT:    [[R1:%.*]] = phi <2 x i32> [ [[A1]], %[[THEN]] ], [ zeroinitializer, %[[BB]] ]
 ; CHECK-NEXT:    store <2 x i32> [[R0]], ptr [[Q]], align 4
-; CHECK-NEXT:    [[Q1:%.*]] = getelementptr inbounds <2 x i32>, ptr [[Q]], i64 1
+; CHECK-NEXT:    [[Q1:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 8
 ; CHECK-NEXT:    store <2 x i32> [[R1]], ptr [[Q1]], align 4
 ; CHECK-NEXT:    ret void
 ;

@@ -1,4 +1,4 @@
-; RUN: opt -S --dxil-prepare %s | FileCheck %s
+; RUN: opt -irparser-canonicalize-geps=false -S --dxil-prepare %s | FileCheck %s
 
 ; Test that global arrays do not get a bitcast instruction
 ; after the dxil-prepare pass.

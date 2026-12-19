@@ -31,7 +31,7 @@ define void @slsr_after_reassociate_geps(ptr %arr, i32 %i) {
 ; CHECK-LABEL: define void @slsr_after_reassociate_geps(
 ; CHECK-SAME: ptr [[ARR:%.*]], i32 [[I:%.*]]) {
 ; CHECK-NEXT:    [[TMP1:%.*]] = sext i32 [[I]] to i64
-; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr float, ptr [[ARR]], i64 [[TMP1]]
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr [4 x i8], ptr [[ARR]], i64 [[TMP1]]
 ; CHECK-NEXT:    [[P12:%.*]] = getelementptr i8, ptr [[TMP2]], i64 20
 ; CHECK-NEXT:    [[V1:%.*]] = load float, ptr [[P12]], align 4
 ; CHECK-NEXT:    call void @foo(float [[V1]])

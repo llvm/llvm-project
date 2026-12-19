@@ -26,7 +26,7 @@ define i1 @contains_either(ptr readonly %values, i64 %count, ptr %key0, ptr %key
 ; CHECK-NEXT:    [[VEC_PHI4:%.*]] = phi <vscale x 2 x i1> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP22:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-NEXT:    [[VEC_PHI5:%.*]] = phi <vscale x 2 x i1> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP23:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-NEXT:    [[VEC_PHI6:%.*]] = phi <vscale x 2 x i1> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP24:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr ptr, ptr [[VALUES]], i64 [[INDEX4]]
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr [8 x i8], ptr [[VALUES]], i64 [[INDEX4]]
 ; CHECK-NEXT:    [[TMP4:%.*]] = shl nuw nsw i64 [[TMP3]], 1
 ; CHECK-NEXT:    [[TMP5:%.*]] = mul nuw nsw i64 [[TMP3]], 3
 ; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr [8 x i8], ptr [[TMP2]], i64 [[TMP3]]
@@ -69,7 +69,7 @@ define i1 @contains_either(ptr readonly %values, i64 %count, ptr %key0, ptr %key
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[FOUND:%.*]] = phi i1 [ [[BC_MERGE_RDX]], %[[VEC_EPILOG_PH]] ], [ [[FOUND_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[ELEMENT_PTR:%.*]] = getelementptr ptr, ptr [[VALUES]], i64 [[INDEX]]
+; CHECK-NEXT:    [[ELEMENT_PTR:%.*]] = getelementptr [8 x i8], ptr [[VALUES]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[ELEMENT:%.*]] = load ptr, ptr [[ELEMENT_PTR]], align 8
 ; CHECK-NEXT:    [[MATCHES_KEY0:%.*]] = icmp eq ptr [[ELEMENT]], [[KEY0]]
 ; CHECK-NEXT:    [[MATCHES_KEY1:%.*]] = icmp eq ptr [[ELEMENT]], [[KEY1]]
@@ -117,26 +117,26 @@ define void @i1_load_store(ptr noalias %i1.in, ptr noalias %i1.out, ptr noalias 
 ; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[INDEX]], 1
 ; CHECK-NEXT:    [[TMP9:%.*]] = add i64 [[INDEX]], 2
 ; CHECK-NEXT:    [[TMP12:%.*]] = add i64 [[INDEX]], 3
-; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr i1, ptr [[I1_IN]], i64 [[INDEX]]
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr i1, ptr [[I1_IN]], i64 [[TMP1]]
-; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr i1, ptr [[I1_IN]], i64 [[TMP9]]
-; CHECK-NEXT:    [[TMP18:%.*]] = getelementptr i1, ptr [[I1_IN]], i64 [[TMP12]]
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[I1_IN]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[I1_IN]], i64 [[TMP1]]
+; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[I1_IN]], i64 [[TMP9]]
+; CHECK-NEXT:    [[TMP18:%.*]] = getelementptr i8, ptr [[I1_IN]], i64 [[TMP12]]
 ; CHECK-NEXT:    [[TMP4:%.*]] = load i1, ptr [[TMP2]], align 1
 ; CHECK-NEXT:    [[TMP5:%.*]] = load i1, ptr [[TMP3]], align 1
 ; CHECK-NEXT:    [[TMP10:%.*]] = load i1, ptr [[TMP13]], align 1
 ; CHECK-NEXT:    [[TMP11:%.*]] = load i1, ptr [[TMP18]], align 1
-; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr i1, ptr [[I1_OUT]], i64 [[INDEX]]
-; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr i1, ptr [[I1_OUT]], i64 [[TMP1]]
-; CHECK-NEXT:    [[TMP19:%.*]] = getelementptr i1, ptr [[I1_OUT]], i64 [[TMP9]]
-; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr i1, ptr [[I1_OUT]], i64 [[TMP12]]
+; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[I1_OUT]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[I1_OUT]], i64 [[TMP1]]
+; CHECK-NEXT:    [[TMP19:%.*]] = getelementptr i8, ptr [[I1_OUT]], i64 [[TMP9]]
+; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[I1_OUT]], i64 [[TMP12]]
 ; CHECK-NEXT:    store i1 [[TMP4]], ptr [[TMP6]], align 1
 ; CHECK-NEXT:    store i1 [[TMP5]], ptr [[TMP7]], align 1
 ; CHECK-NEXT:    store i1 [[TMP10]], ptr [[TMP19]], align 1
 ; CHECK-NEXT:    store i1 [[TMP11]], ptr [[TMP15]], align 1
-; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr i32, ptr [[I32_IN]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr [4 x i8], ptr [[I32_IN]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[TMP8]], align 4
 ; CHECK-NEXT:    [[TMP17:%.*]] = add <4 x i32> [[WIDE_LOAD]], splat (i32 1)
-; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr i32, ptr [[I32_OUT]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr [4 x i8], ptr [[I32_OUT]], i64 [[INDEX]]
 ; CHECK-NEXT:    store <4 x i32> [[TMP17]], ptr [[TMP14]], align 4
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; CHECK-NEXT:    [[TMP16:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
@@ -149,14 +149,14 @@ define void @i1_load_store(ptr noalias %i1.in, ptr noalias %i1.out, ptr noalias 
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[I1_IN_PTR:%.*]] = getelementptr i1, ptr [[I1_IN]], i64 [[IV]]
+; CHECK-NEXT:    [[I1_IN_PTR:%.*]] = getelementptr i8, ptr [[I1_IN]], i64 [[IV]]
 ; CHECK-NEXT:    [[I1_VALUE:%.*]] = load i1, ptr [[I1_IN_PTR]], align 1
-; CHECK-NEXT:    [[I1_OUT_PTR:%.*]] = getelementptr i1, ptr [[I1_OUT]], i64 [[IV]]
+; CHECK-NEXT:    [[I1_OUT_PTR:%.*]] = getelementptr i8, ptr [[I1_OUT]], i64 [[IV]]
 ; CHECK-NEXT:    store i1 [[I1_VALUE]], ptr [[I1_OUT_PTR]], align 1
-; CHECK-NEXT:    [[I32_IN_PTR:%.*]] = getelementptr i32, ptr [[I32_IN]], i64 [[IV]]
+; CHECK-NEXT:    [[I32_IN_PTR:%.*]] = getelementptr [4 x i8], ptr [[I32_IN]], i64 [[IV]]
 ; CHECK-NEXT:    [[I32_VALUE:%.*]] = load i32, ptr [[I32_IN_PTR]], align 4
 ; CHECK-NEXT:    [[I32_NEXT:%.*]] = add i32 [[I32_VALUE]], 1
-; CHECK-NEXT:    [[I32_OUT_PTR:%.*]] = getelementptr i32, ptr [[I32_OUT]], i64 [[IV]]
+; CHECK-NEXT:    [[I32_OUT_PTR:%.*]] = getelementptr [4 x i8], ptr [[I32_OUT]], i64 [[IV]]
 ; CHECK-NEXT:    store i32 [[I32_NEXT]], ptr [[I32_OUT_PTR]], align 4
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw i64 [[IV]], 1
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]

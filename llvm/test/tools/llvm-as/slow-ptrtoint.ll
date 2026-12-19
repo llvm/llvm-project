@@ -1,4 +1,4 @@
-; RUN: llvm-as %s -o - | llvm-dis -o - | FileCheck %s
+; RUN: llvm-as -irparser-canonicalize-geps=false %s -o - | llvm-dis -o - | FileCheck %s
 
 %0 = type { %1, %1, %1, %1, %1, %1, %1, %1 }
 %1 = type { %2, %2, %2, %2, %2, %2, %2, %2 }

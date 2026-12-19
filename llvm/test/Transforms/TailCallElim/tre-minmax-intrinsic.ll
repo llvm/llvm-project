@@ -19,7 +19,7 @@ define i32 @umin(ptr readonly %a) {
 ; CHECK-NEXT:    ret i32 [[ACCUMULATOR_RET_TR]]
 ; CHECK:       if.end:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[A_TR]], align 4
-; CHECK-NEXT:    [[NEXT:%.*]] = getelementptr inbounds [[STRUCT_LISTNODE:%.*]], ptr [[A_TR]], i64 0, i32 1
+; CHECK-NEXT:    [[NEXT:%.*]] = getelementptr inbounds i8, ptr [[A_TR]], i64 8
 ; CHECK-NEXT:    [[TMP1]] = load ptr, ptr [[NEXT]], align 8
 ; CHECK-NEXT:    [[DOTSROA_SPECULATED]] = tail call i32 @llvm.umin.i32(i32 [[TMP0]], i32 [[ACCUMULATOR_TR]])
 ; CHECK-NEXT:    br label [[TAILRECURSE]]
@@ -56,7 +56,7 @@ define i32 @umin2(ptr readonly %a) {
 ; CHECK-NEXT:    ret i32 [[ACCUMULATOR_RET_TR]]
 ; CHECK:       if.end:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[A_TR]], align 4
-; CHECK-NEXT:    [[NEXT:%.*]] = getelementptr inbounds [[STRUCT_LISTNODE:%.*]], ptr [[A_TR]], i64 0, i32 1
+; CHECK-NEXT:    [[NEXT:%.*]] = getelementptr inbounds i8, ptr [[A_TR]], i64 8
 ; CHECK-NEXT:    [[TMP1]] = load ptr, ptr [[NEXT]], align 8
 ; CHECK-NEXT:    [[DOTSROA_SPECULATED]] = tail call i32 @llvm.umin.i32(i32 [[ACCUMULATOR_TR]], i32 [[TMP0]])
 ; CHECK-NEXT:    br label [[TAILRECURSE]]
@@ -93,7 +93,7 @@ define i32 @umax(ptr readonly %a) {
 ; CHECK-NEXT:    ret i32 [[ACCUMULATOR_RET_TR]]
 ; CHECK:       if.end:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[A_TR]], align 4
-; CHECK-NEXT:    [[NEXT:%.*]] = getelementptr inbounds [[STRUCT_LISTNODE:%.*]], ptr [[A_TR]], i64 0, i32 1
+; CHECK-NEXT:    [[NEXT:%.*]] = getelementptr inbounds i8, ptr [[A_TR]], i64 8
 ; CHECK-NEXT:    [[TMP1]] = load ptr, ptr [[NEXT]], align 8
 ; CHECK-NEXT:    [[DOTSROA_SPECULATED]] = tail call i32 @llvm.umax.i32(i32 [[TMP0]], i32 [[ACCUMULATOR_TR]])
 ; CHECK-NEXT:    br label [[TAILRECURSE]]
@@ -130,7 +130,7 @@ define i32 @umax2(ptr readonly %a) {
 ; CHECK-NEXT:    ret i32 [[ACCUMULATOR_RET_TR]]
 ; CHECK:       if.end:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[A_TR]], align 4
-; CHECK-NEXT:    [[NEXT:%.*]] = getelementptr inbounds [[STRUCT_LISTNODE:%.*]], ptr [[A_TR]], i64 0, i32 1
+; CHECK-NEXT:    [[NEXT:%.*]] = getelementptr inbounds i8, ptr [[A_TR]], i64 8
 ; CHECK-NEXT:    [[TMP1]] = load ptr, ptr [[NEXT]], align 8
 ; CHECK-NEXT:    [[DOTSROA_SPECULATED]] = tail call i32 @llvm.umax.i32(i32 [[ACCUMULATOR_TR]], i32 [[TMP0]])
 ; CHECK-NEXT:    br label [[TAILRECURSE]]
@@ -167,7 +167,7 @@ define i32 @smin(ptr readonly %a) {
 ; CHECK-NEXT:    ret i32 [[ACCUMULATOR_RET_TR]]
 ; CHECK:       if.end:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[A_TR]], align 4
-; CHECK-NEXT:    [[NEXT:%.*]] = getelementptr inbounds [[STRUCT_LISTNODE:%.*]], ptr [[A_TR]], i64 0, i32 1
+; CHECK-NEXT:    [[NEXT:%.*]] = getelementptr inbounds i8, ptr [[A_TR]], i64 8
 ; CHECK-NEXT:    [[TMP1]] = load ptr, ptr [[NEXT]], align 8
 ; CHECK-NEXT:    [[DOTSROA_SPECULATED]] = tail call i32 @llvm.smin.i32(i32 [[TMP0]], i32 [[ACCUMULATOR_TR]])
 ; CHECK-NEXT:    br label [[TAILRECURSE]]
@@ -204,7 +204,7 @@ define i32 @smin2(ptr readonly %a) {
 ; CHECK-NEXT:    ret i32 [[ACCUMULATOR_RET_TR]]
 ; CHECK:       if.end:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[A_TR]], align 4
-; CHECK-NEXT:    [[NEXT:%.*]] = getelementptr inbounds [[STRUCT_LISTNODE:%.*]], ptr [[A_TR]], i64 0, i32 1
+; CHECK-NEXT:    [[NEXT:%.*]] = getelementptr inbounds i8, ptr [[A_TR]], i64 8
 ; CHECK-NEXT:    [[TMP1]] = load ptr, ptr [[NEXT]], align 8
 ; CHECK-NEXT:    [[DOTSROA_SPECULATED]] = tail call i32 @llvm.smin.i32(i32 [[ACCUMULATOR_TR]], i32 [[TMP0]])
 ; CHECK-NEXT:    br label [[TAILRECURSE]]
@@ -241,7 +241,7 @@ define i32 @smax(ptr readonly %a) {
 ; CHECK-NEXT:    ret i32 [[ACCUMULATOR_RET_TR]]
 ; CHECK:       if.end:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[A_TR]], align 4
-; CHECK-NEXT:    [[NEXT:%.*]] = getelementptr inbounds [[STRUCT_LISTNODE:%.*]], ptr [[A_TR]], i64 0, i32 1
+; CHECK-NEXT:    [[NEXT:%.*]] = getelementptr inbounds i8, ptr [[A_TR]], i64 8
 ; CHECK-NEXT:    [[TMP1]] = load ptr, ptr [[NEXT]], align 8
 ; CHECK-NEXT:    [[DOTSROA_SPECULATED]] = tail call i32 @llvm.smax.i32(i32 [[TMP0]], i32 [[ACCUMULATOR_TR]])
 ; CHECK-NEXT:    br label [[TAILRECURSE]]
@@ -278,7 +278,7 @@ define i32 @smax2(ptr readonly %a) {
 ; CHECK-NEXT:    ret i32 [[ACCUMULATOR_RET_TR]]
 ; CHECK:       if.end:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[A_TR]], align 4
-; CHECK-NEXT:    [[NEXT:%.*]] = getelementptr inbounds [[STRUCT_LISTNODE:%.*]], ptr [[A_TR]], i64 0, i32 1
+; CHECK-NEXT:    [[NEXT:%.*]] = getelementptr inbounds i8, ptr [[A_TR]], i64 8
 ; CHECK-NEXT:    [[TMP1]] = load ptr, ptr [[NEXT]], align 8
 ; CHECK-NEXT:    [[DOTSROA_SPECULATED]] = tail call i32 @llvm.smax.i32(i32 [[ACCUMULATOR_TR]], i32 [[TMP0]])
 ; CHECK-NEXT:    br label [[TAILRECURSE]]
@@ -323,7 +323,7 @@ define <4 x i32> @smax_vector(ptr readonly %a) {
 ; CHECK-NEXT:    ret <4 x i32> [[ACCUMULATOR_RET_TR]]
 ; CHECK:       if.end:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[A_TR]], align 16
-; CHECK-NEXT:    [[NEXT:%.*]] = getelementptr inbounds [[STRUCT_VECLISTNODE:%.*]], ptr [[A_TR]], i64 0, i32 1
+; CHECK-NEXT:    [[NEXT:%.*]] = getelementptr inbounds i8, ptr [[A_TR]], i64 16
 ; CHECK-NEXT:    [[TMP1]] = load ptr, ptr [[NEXT]], align 8
 ; CHECK-NEXT:    [[MAX]] = tail call <4 x i32> @llvm.smax.v4i32(<4 x i32> [[TMP0]], <4 x i32> [[ACCUMULATOR_TR]])
 ; CHECK-NEXT:    br label [[TAILRECURSE]]
@@ -360,7 +360,7 @@ define <4 x i32> @smin_vector(ptr readonly %a) {
 ; CHECK-NEXT:    ret <4 x i32> [[ACCUMULATOR_RET_TR]]
 ; CHECK:       if.end:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[A_TR]], align 16
-; CHECK-NEXT:    [[NEXT:%.*]] = getelementptr inbounds [[STRUCT_VECLISTNODE:%.*]], ptr [[A_TR]], i64 0, i32 1
+; CHECK-NEXT:    [[NEXT:%.*]] = getelementptr inbounds i8, ptr [[A_TR]], i64 16
 ; CHECK-NEXT:    [[TMP1]] = load ptr, ptr [[NEXT]], align 8
 ; CHECK-NEXT:    [[MIN]] = tail call <4 x i32> @llvm.smin.v4i32(<4 x i32> [[TMP0]], <4 x i32> [[ACCUMULATOR_TR]])
 ; CHECK-NEXT:    br label [[TAILRECURSE]]

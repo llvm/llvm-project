@@ -16,9 +16,9 @@ target triple = "x86_64-apple-macosx10.10.0"
 ; CHECK-NEXT: Run-time memory checks:
 ; CHECK-NEXT: 0:
 ; CHECK-NEXT: Comparing group
-; CHECK-NEXT:   %arrayidxA2 = getelementptr inbounds i16, ptr %a, i64 %idx
+; CHECK-NEXT:   %arrayidxA2 = getelementptr inbounds [2 x i8], ptr %a, i64 %idx
 ; CHECK-NEXT: Against group
-; CHECK-NEXT:   %arrayidxA = getelementptr inbounds i16, ptr %a, i64 %indvar
+; CHECK-NEXT:   %arrayidxA = getelementptr inbounds [2 x i8], ptr %a, i64 %indvar
 
 @B = common global ptr null, align 8
 @A = common global ptr null, align 8

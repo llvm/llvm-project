@@ -9,8 +9,8 @@
 define internal i32 @test(ptr %p) {
 ; CHECK-LABEL: define {{[^@]+}}@test
 ; CHECK-SAME: (ptr [[P:%.*]]) {
-; CHECK-NEXT:    [[A_GEP:%.*]] = getelementptr [[T:%.*]], ptr [[P]], i64 0, i32 3
-; CHECK-NEXT:    [[B_GEP:%.*]] = getelementptr [[T]], ptr [[P]], i64 0, i32 2
+; CHECK-NEXT:    [[A_GEP:%.*]] = getelementptr i8, ptr [[P]], i64 12
+; CHECK-NEXT:    [[B_GEP:%.*]] = getelementptr i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[A:%.*]] = load i32, ptr [[A_GEP]], align 4
 ; CHECK-NEXT:    [[B:%.*]] = load i32, ptr [[B_GEP]], align 4
 ; CHECK-NEXT:    [[V:%.*]] = add i32 [[A]], [[B]]
@@ -47,8 +47,8 @@ define i32 @foo(ptr %p, i32 %v) {
 define internal i32 @test2(ptr %p, i32 %p2) {
 ; CHECK-LABEL: define {{[^@]+}}@test2
 ; CHECK-SAME: (ptr [[P:%.*]], i32 [[P2:%.*]]) {
-; CHECK-NEXT:    [[A_GEP:%.*]] = getelementptr [[T:%.*]], ptr [[P]], i64 0, i32 3
-; CHECK-NEXT:    [[B_GEP:%.*]] = getelementptr [[T]], ptr [[P]], i64 0, i32 2
+; CHECK-NEXT:    [[A_GEP:%.*]] = getelementptr i8, ptr [[P]], i64 12
+; CHECK-NEXT:    [[B_GEP:%.*]] = getelementptr i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[A:%.*]] = load i32, ptr [[A_GEP]], align 4
 ; CHECK-NEXT:    [[B:%.*]] = load i32, ptr [[B_GEP]], align 4
 ; CHECK-NEXT:    [[V:%.*]] = add i32 [[A]], [[B]]

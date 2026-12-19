@@ -15,7 +15,7 @@ define void @address_index_external_use(ptr %y, i64 %iv, i64 %n, ptr %oc, ptr %o
 ; CHECK-NEXT:    [[TMP6:%.*]] = icmp samesign ult <4 x i64> [[TMP3]], [[TMP5]]
 ; CHECK-NEXT:    [[TMP7:%.*]] = zext <4 x i1> [[TMP6]] to <4 x i8>
 ; CHECK-NEXT:    store <4 x i8> [[TMP7]], ptr [[OC]], align 1
-; CHECK-NEXT:    [[PY0:%.*]] = getelementptr inbounds nuw float, ptr [[Y]], i64 [[IV]]
+; CHECK-NEXT:    [[PY0:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[Y]], i64 [[IV]]
 ; CHECK-NEXT:    [[TMP8:%.*]] = load <4 x float>, ptr [[PY0]], align 4
 ; CHECK-NEXT:    [[TMP9:%.*]] = fadd <4 x float> [[TMP8]], splat (float 1.000000e+00)
 ; CHECK-NEXT:    store <4 x float> [[TMP9]], ptr [[OY]], align 4

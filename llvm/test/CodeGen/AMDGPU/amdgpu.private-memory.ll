@@ -55,9 +55,9 @@
 ; HSAOPT: [[ADD_ZID:%[0-9]+]] = add i32 [[ADD_YZ_X_X_YZ_SIZE]], [[WORKITEM_ID_Z]]
 
 ; HSAOPT: [[LOCAL_GEP:%[0-9]+]] = getelementptr inbounds [20 x i8], ptr addrspace(3) @mova_same_clause.stack, i32 [[ADD_ZID]]
-; HSAOPT: %arrayidx1 = getelementptr inbounds [5 x i32], ptr addrspace(3) [[LOCAL_GEP]], i32 0, i32 {{%[0-9]+}}
-; HSAOPT: %arrayidx3 = getelementptr inbounds [5 x i32], ptr addrspace(3) [[LOCAL_GEP]], i32 0, i32 {{%[0-9]+}}
-; HSAOPT: %arrayidx12 = getelementptr inbounds [5 x i32], ptr addrspace(3) [[LOCAL_GEP]], i32 0, i32 1
+; HSAOPT: %arrayidx1 = getelementptr inbounds [4 x i8], ptr addrspace(3) [[LOCAL_GEP]], i32 {{%[0-9]+}}
+; HSAOPT: %arrayidx3 = getelementptr inbounds [4 x i8], ptr addrspace(3) [[LOCAL_GEP]], i32 {{%[0-9]+}}
+; HSAOPT: %arrayidx12 = getelementptr inbounds i8, ptr addrspace(3) [[LOCAL_GEP]], i32 4
 
 
 ; NOHSAOPT: call range(i32 0, 257) i32 @llvm.r600.read.local.size.y()

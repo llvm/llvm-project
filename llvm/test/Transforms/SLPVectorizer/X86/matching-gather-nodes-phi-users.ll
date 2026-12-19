@@ -50,7 +50,7 @@ define void @test(ptr %dst, float %a, float %b, float %c, float %d) {
 ; CHECK:       Exit:
 ; CHECK-NEXT:    [[TMP10:%.*]] = phi <4 x float> [ splat (float 5.000000e-01), [[ENTRY]] ], [ [[TMP7]], [[USERBLOCK1]] ]
 ; CHECK-NEXT:    [[IDX0:%.*]] = add i64 0, poison
-; CHECK-NEXT:    [[GEP0:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 [[IDX0]]
+; CHECK-NEXT:    [[GEP0:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[IDX0]]
 ; CHECK-NEXT:    store <4 x float> [[TMP10]], ptr [[GEP0]], align 4
 ; CHECK-NEXT:    ret void
 ;

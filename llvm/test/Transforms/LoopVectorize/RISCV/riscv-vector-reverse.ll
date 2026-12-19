@@ -5,13 +5,13 @@
 ;;  for (int i = N-1; i >= 0; --i)
 ;;    a[i] = b[i] + 1.0;
 
-; RUN: opt -passes=loop-vectorize -mtriple=riscv64 -mattr=+v -S < %s \
+; RUN: opt -irparser-canonicalize-geps=false -passes=loop-vectorize -mtriple=riscv64 -mattr=+v -S < %s \
 ; RUN: | FileCheck --check-prefix=RV64 %s
 
-; RUN: opt -passes=loop-vectorize -mtriple=riscv32 -mattr=+v -S < %s \
+; RUN: opt -irparser-canonicalize-geps=false -passes=loop-vectorize -mtriple=riscv32 -mattr=+v -S < %s \
 ; RUN: | FileCheck --check-prefix=RV32 %s
 
-; RUN: opt -passes=loop-vectorize -mtriple=riscv64 -mattr=+v \
+; RUN: opt -irparser-canonicalize-geps=false -passes=loop-vectorize -mtriple=riscv64 -mattr=+v \
 ; RUN: -force-vector-interleave=2 -S < %s \
 ; RUN: | FileCheck --check-prefix=RV64-UF2 %s
 

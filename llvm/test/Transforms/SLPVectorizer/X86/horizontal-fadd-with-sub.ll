@@ -825,8 +825,8 @@ define double @fsub_root_loop(ptr %x, ptr %y, i64 %n) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[T2:%.*]] = phi double [ 0.000000e+00, %[[ENTRY]] ], [ [[ACC_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[XP:%.*]] = getelementptr inbounds double, ptr [[X]], i64 [[I]]
-; CHECK-NEXT:    [[YP:%.*]] = getelementptr inbounds double, ptr [[Y]], i64 [[I]]
+; CHECK-NEXT:    [[XP:%.*]] = getelementptr inbounds [8 x i8], ptr [[X]], i64 [[I]]
+; CHECK-NEXT:    [[YP:%.*]] = getelementptr inbounds [8 x i8], ptr [[Y]], i64 [[I]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x double>, ptr [[XP]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x double>, ptr [[YP]], align 8
 ; CHECK-NEXT:    [[TMP2:%.*]] = fmul reassoc nsz contract <4 x double> [[TMP0]], [[TMP1]]

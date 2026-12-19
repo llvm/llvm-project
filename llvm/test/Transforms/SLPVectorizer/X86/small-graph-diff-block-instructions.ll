@@ -13,13 +13,13 @@ define i32 @test(i32 %arg, i32 %arg1) {
 ; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <2 x i64> [[TMP2]], <2 x i64> [[TMP3]], <2 x i32> <i32 0, i32 3>
 ; CHECK-NEXT:    br label %[[BB3:.*]]
 ; CHECK:       [[BB3]]:
-; CHECK-NEXT:    [[GETELEMENTPTR:%.*]] = getelementptr i64, ptr addrspace(1) null, i64 [[ZEXT]]
+; CHECK-NEXT:    [[GETELEMENTPTR:%.*]] = getelementptr [8 x i8], ptr addrspace(1) null, i64 [[ZEXT]]
 ; CHECK-NEXT:    [[ZEXT2:%.*]] = extractelement <2 x i64> [[TMP4]], i64 0
-; CHECK-NEXT:    [[GETELEMENTPTR4:%.*]] = getelementptr i64, ptr addrspace(1) null, i64 [[ZEXT2]]
+; CHECK-NEXT:    [[GETELEMENTPTR4:%.*]] = getelementptr [8 x i8], ptr addrspace(1) null, i64 [[ZEXT2]]
 ; CHECK-NEXT:    [[SEXT:%.*]] = extractelement <2 x i64> [[TMP4]], i64 1
-; CHECK-NEXT:    [[GETELEMENTPTR5:%.*]] = getelementptr i64, ptr addrspace(1) null, i64 [[SEXT]]
+; CHECK-NEXT:    [[GETELEMENTPTR5:%.*]] = getelementptr [8 x i8], ptr addrspace(1) null, i64 [[SEXT]]
 ; CHECK-NEXT:    [[ZEXT6:%.*]] = zext i32 0 to i64
-; CHECK-NEXT:    [[GETELEMENTPTR7:%.*]] = getelementptr i64, ptr addrspace(1) null, i64 [[ZEXT6]]
+; CHECK-NEXT:    [[GETELEMENTPTR7:%.*]] = getelementptr [8 x i8], ptr addrspace(1) null, i64 [[ZEXT6]]
 ; CHECK-NEXT:    ret i32 0
 ;
 bb:

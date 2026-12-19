@@ -64,7 +64,7 @@ declare ptr @llvm.ptrmask.p0.i64(ptr , i64)
 define i8 @inbounds_gep_load_i16_align1_ptrmasked(i64 %idx, i64 %mask){
 ; CHECK-LABEL: @inbounds_gep_load_i16_align1_ptrmasked(
 ; CHECK-NEXT:    [[TMP1:%.*]] = call ptr @llvm.ptrmask.p0.i64(ptr @constarray1, i64 [[MASK:%.*]])
-; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i16, ptr [[TMP1]], i64 [[IDX:%.*]]
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [2 x i8], ptr [[TMP1]], i64 [[IDX:%.*]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = load i8, ptr [[TMP2]], align 1
 ; CHECK-NEXT:    ret i8 [[TMP3]]
 ;
@@ -129,8 +129,8 @@ define i32 @gep_load_i32_align2_const_offset(i64 %idx){
 ; So the load operand can be a base pointer of constarray2.
 define i32 @gep_load_i32_align2_const_offset_wrap(i64 %idx){
 ; CHECK-LABEL: @gep_load_i32_align2_const_offset_wrap(
-; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr i16, ptr @constarray2, i64 -2
-; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr [3 x i16], ptr [[TMP1]], i64 [[IDX:%.*]]
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr @constarray2, i64 -4
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr [6 x i8], ptr [[TMP1]], i64 [[IDX:%.*]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = load i32, ptr [[TMP2]], align 2
 ; CHECK-NEXT:    ret i32 [[TMP3]]
 ;

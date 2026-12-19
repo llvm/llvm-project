@@ -61,7 +61,7 @@ if.end:
 define void @shared_gep(i1 %c, ptr %p, i32 %x, i32 %y) {
 ; CHECK-LABEL: @shared_gep(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i32, ptr [[P:%.*]], i32 1
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 4
 ; CHECK-NEXT:    br i1 [[C:%.*]], label [[IF_THEN:%.*]], label [[IF_ELSE:%.*]]
 ; CHECK:       if.then:
 ; CHECK-NEXT:    br label [[IF_END:%.*]]
@@ -98,7 +98,7 @@ define void @separate_geps(i1 %c, ptr %p, i32 %x, i32 %y) {
 ; CHECK-NEXT:    br label [[IF_END]]
 ; CHECK:       if.end:
 ; CHECK-NEXT:    [[Y_SINK:%.*]] = phi i32 [ [[X:%.*]], [[IF_THEN]] ], [ [[Y:%.*]], [[IF_ELSE]] ]
-; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr i32, ptr [[P:%.*]], i32 1
+; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 4
 ; CHECK-NEXT:    store i32 [[Y_SINK]], ptr [[TMP0]], align 4
 ; CHECK-NEXT:    ret void
 ;

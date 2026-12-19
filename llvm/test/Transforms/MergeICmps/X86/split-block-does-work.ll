@@ -61,30 +61,30 @@ opeq1.exit:
 define zeroext i1 @opeq1_discontiguous(
 ; X86-LABEL: @opeq1_discontiguous(
 ; X86-NEXT:  entry:
-; X86-NEXT:    [[FIRST_I:%.*]] = getelementptr inbounds [[S:%.*]], ptr [[A:%.*]], i64 0, i32 1
+; X86-NEXT:    [[FIRST_I:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i64 4
 ; X86-NEXT:    [[TMP0:%.*]] = load i32, ptr [[FIRST_I]], align 4
 ; X86-NEXT:    [[TMP1:%.*]] = load i32, ptr [[B:%.*]], align 4
 ; X86-NEXT:    call void (...) @foo() #[[ATTR2]]
 ; X86-NEXT:    [[CMP_I:%.*]] = icmp eq i32 [[TMP0]], [[TMP1]]
 ; X86-NEXT:    br i1 [[CMP_I]], label [[LAND_RHS_I:%.*]], label [[OPEQ1_EXIT:%.*]]
 ; X86:       land.rhs.i:
-; X86-NEXT:    [[SECOND_I:%.*]] = getelementptr inbounds [[S]], ptr [[A]], i64 0, i32 2
+; X86-NEXT:    [[SECOND_I:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 8
 ; X86-NEXT:    [[TMP2:%.*]] = load i32, ptr [[SECOND_I]], align 4
-; X86-NEXT:    [[SECOND2_I:%.*]] = getelementptr inbounds [[S]], ptr [[B]], i64 0, i32 1
+; X86-NEXT:    [[SECOND2_I:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 4
 ; X86-NEXT:    [[TMP3:%.*]] = load i32, ptr [[SECOND2_I]], align 4
 ; X86-NEXT:    [[CMP2_I:%.*]] = icmp eq i32 [[TMP2]], [[TMP3]]
 ; X86-NEXT:    br i1 [[CMP2_I]], label [[LAND_RHS_I_2:%.*]], label [[OPEQ1_EXIT]]
 ; X86:       land.rhs.i.2:
-; X86-NEXT:    [[THIRD_I:%.*]] = getelementptr inbounds [[S]], ptr [[A]], i64 0, i32 2
+; X86-NEXT:    [[THIRD_I:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 8
 ; X86-NEXT:    [[TMP4:%.*]] = load i32, ptr [[THIRD_I]], align 4
-; X86-NEXT:    [[THIRD2_I:%.*]] = getelementptr inbounds [[S]], ptr [[B]], i64 0, i32 3
+; X86-NEXT:    [[THIRD2_I:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 12
 ; X86-NEXT:    [[TMP5:%.*]] = load i32, ptr [[THIRD2_I]], align 4
 ; X86-NEXT:    [[CMP3_I:%.*]] = icmp eq i32 [[TMP4]], [[TMP5]]
 ; X86-NEXT:    br i1 [[CMP3_I]], label [[LAND_RHS_I_3:%.*]], label [[OPEQ1_EXIT]]
 ; X86:       land.rhs.i.3:
-; X86-NEXT:    [[FOURTH_I:%.*]] = getelementptr inbounds [[S]], ptr [[A]], i64 0, i32 1
+; X86-NEXT:    [[FOURTH_I:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 4
 ; X86-NEXT:    [[TMP6:%.*]] = load i32, ptr [[FOURTH_I]], align 4
-; X86-NEXT:    [[FOURTH2_I:%.*]] = getelementptr inbounds [[S]], ptr [[B]], i64 0, i32 3
+; X86-NEXT:    [[FOURTH2_I:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 12
 ; X86-NEXT:    [[TMP7:%.*]] = load i32, ptr [[FOURTH2_I]], align 4
 ; X86-NEXT:    [[CMP4_I:%.*]] = icmp eq i32 [[TMP6]], [[TMP7]]
 ; X86-NEXT:    br label [[OPEQ1_EXIT]]
@@ -193,8 +193,8 @@ define zeroext i1 @opeq1_call_after_loads(
 ; X86-NEXT:    [[CMP_I:%.*]] = icmp eq i32 [[TMP0]], [[TMP1]]
 ; X86-NEXT:    br i1 [[CMP_I]], label %"land.rhs.i+land.rhs.i.2+land.rhs.i.3", label [[OPEQ1_EXIT:%.*]]
 ; X86:       "land.rhs.i+land.rhs.i.2+land.rhs.i.3":
-; X86-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [[S]], ptr [[A]], i64 0, i32 1
-; X86-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [[S]], ptr [[B]], i64 0, i32 1
+; X86-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 4
+; X86-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 4
 ; X86-NEXT:    [[MEMCMP:%.*]] = call i32 @memcmp(ptr [[TMP2]], ptr [[TMP3]], i64 12)
 ; X86-NEXT:    [[TMP4:%.*]] = icmp eq i32 [[MEMCMP]], 0
 ; X86-NEXT:    br label [[OPEQ1_EXIT]]

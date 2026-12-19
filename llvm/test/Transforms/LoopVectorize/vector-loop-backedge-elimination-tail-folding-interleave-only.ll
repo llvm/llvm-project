@@ -19,18 +19,18 @@ define void @scalar_vf_single_iteration(ptr noalias %dst, ptr noalias %src) {
 ; CHECK:       [[PRED_STORE_CONTINUE5]]:
 ; CHECK-NEXT:    br label %[[PRED_STORE_IF6:.*]]
 ; CHECK:       [[PRED_STORE_IF6]]:
-; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds i64, ptr [[SRC]], i64 1
+; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC]], i64 1
 ; CHECK-NEXT:    [[TMP11:%.*]] = load i64, ptr [[TMP10]], align 8
-; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds i64, ptr [[DST]], i64 1
+; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST]], i64 1
 ; CHECK-NEXT:    [[TMP13:%.*]] = mul i64 [[TMP11]], 3
 ; CHECK-NEXT:    store i64 [[TMP13]], ptr [[TMP12]], align 8
 ; CHECK-NEXT:    br label %[[PRED_STORE_CONTINUE7:.*]]
 ; CHECK:       [[PRED_STORE_CONTINUE7]]:
 ; CHECK-NEXT:    br label %[[PRED_STORE_IF8:.*]]
 ; CHECK:       [[PRED_STORE_IF8]]:
-; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr inbounds i64, ptr [[SRC]], i64 2
+; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC]], i64 2
 ; CHECK-NEXT:    [[TMP16:%.*]] = load i64, ptr [[TMP15]], align 8
-; CHECK-NEXT:    [[TMP17:%.*]] = getelementptr inbounds i64, ptr [[DST]], i64 2
+; CHECK-NEXT:    [[TMP17:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST]], i64 2
 ; CHECK-NEXT:    [[TMP18:%.*]] = mul i64 [[TMP16]], 3
 ; CHECK-NEXT:    store i64 [[TMP18]], ptr [[TMP17]], align 8
 ; CHECK-NEXT:    br label %[[PRED_STORE_CONTINUE9:.*]]

@@ -1,4 +1,4 @@
-; RUN: opt -passes=bpf-preserve-static-offset -mtriple=bpf-pc-linux -S -o - %s | FileCheck %s
+; RUN: opt -irparser-canonicalize-geps=false -passes=bpf-preserve-static-offset -mtriple=bpf-pc-linux -S -o - %s | FileCheck %s
 ;
 ; Check handling of a load instruction for a field with non-standard
 ; alignment by bpf-preserve-static-offset.

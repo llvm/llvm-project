@@ -89,12 +89,12 @@ define float @cmp_uitofp_fmul_hetero_sinks(ptr %a, ptr %b, ptr %w, ptr %s) {
 ; CHECK-LABEL: define float @cmp_uitofp_fmul_hetero_sinks(
 ; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]], ptr [[W:%.*]], ptr [[S:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[PA2:%.*]] = getelementptr inbounds float, ptr [[A]], i64 2
-; CHECK-NEXT:    [[PB2:%.*]] = getelementptr inbounds float, ptr [[B]], i64 2
+; CHECK-NEXT:    [[PA2:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 8
+; CHECK-NEXT:    [[PB2:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 8
 ; CHECK-NEXT:    [[W0:%.*]] = load float, ptr [[W]], align 4
-; CHECK-NEXT:    [[PW1:%.*]] = getelementptr inbounds float, ptr [[W]], i64 1
+; CHECK-NEXT:    [[PW1:%.*]] = getelementptr inbounds i8, ptr [[W]], i64 4
 ; CHECK-NEXT:    [[W1:%.*]] = load float, ptr [[PW1]], align 4
-; CHECK-NEXT:    [[PW2:%.*]] = getelementptr inbounds float, ptr [[W]], i64 2
+; CHECK-NEXT:    [[PW2:%.*]] = getelementptr inbounds i8, ptr [[W]], i64 8
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x float>, ptr [[A]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x float>, ptr [[B]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = fcmp olt <2 x float> [[TMP0]], [[TMP1]]

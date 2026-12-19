@@ -22,7 +22,7 @@ define i64 @f_rettype() {
 define i32 @argcount(i64 %idx) {
 ; CHECK-LABEL: define i32 @argcount(
 ; CHECK-SAME: i64 [[IDX:%.*]]) {
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [1 x ptr], ptr @arr_argcount, i64 0, i64 [[IDX]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr @arr_argcount, i64 [[IDX]]
 ; CHECK-NEXT:    [[FP:%.*]] = load ptr, ptr [[GEP]], align 8
 ; CHECK-NEXT:    [[R:%.*]] = call i32 [[FP]]()
 ; CHECK-NEXT:    ret i32 [[R]]
@@ -36,7 +36,7 @@ define i32 @argcount(i64 %idx) {
 define i32 @rettype(i64 %idx) {
 ; CHECK-LABEL: define i32 @rettype(
 ; CHECK-SAME: i64 [[IDX:%.*]]) {
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [1 x ptr], ptr @arr_rettype, i64 0, i64 [[IDX]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr @arr_rettype, i64 [[IDX]]
 ; CHECK-NEXT:    [[FP:%.*]] = load ptr, ptr [[GEP]], align 8
 ; CHECK-NEXT:    [[R:%.*]] = call i32 [[FP]]()
 ; CHECK-NEXT:    ret i32 [[R]]

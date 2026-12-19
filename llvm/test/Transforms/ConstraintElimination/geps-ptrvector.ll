@@ -4,7 +4,7 @@
 ; Should not crash when GEP pointer operand is a vector.
 define <2 x i1> @test.vectorgep(<2 x ptr> %vec) {
 ; CHECK-LABEL: @test.vectorgep(
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i32, <2 x ptr> [[VEC:%.*]], i64 0
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, <2 x ptr> [[VEC:%.*]], <2 x i64> zeroinitializer
 ; CHECK-NEXT:    [[COND:%.*]] = icmp ule <2 x ptr> [[GEP]], splat (ptr null)
 ; CHECK-NEXT:    ret <2 x i1> [[COND]]
 ;
@@ -15,7 +15,7 @@ define <2 x i1> @test.vectorgep(<2 x ptr> %vec) {
 
 define <2 x i1> @test.vectorgep.ult.true(<2 x ptr> %vec) {
 ; CHECK-LABEL: @test.vectorgep.ult.true(
-; CHECK-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i32, <2 x ptr> [[VEC:%.*]], i64 1
+; CHECK-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i8, <2 x ptr> [[VEC:%.*]], i64 4
 ; CHECK-NEXT:    ret <2 x i1> splat (i1 true)
 ;
   %gep.1 = getelementptr inbounds i32, <2 x ptr> %vec, i64 1
@@ -25,7 +25,7 @@ define <2 x i1> @test.vectorgep.ult.true(<2 x ptr> %vec) {
 
 define <2 x i1> @test.vectorgep.ult.false(<2 x ptr> %vec) {
 ; CHECK-LABEL: @test.vectorgep.ult.false(
-; CHECK-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i32, <2 x ptr> [[VEC:%.*]], i64 1
+; CHECK-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i8, <2 x ptr> [[VEC:%.*]], i64 4
 ; CHECK-NEXT:    ret <2 x i1> zeroinitializer
 ;
   %gep.1 = getelementptr inbounds i32, <2 x ptr> %vec, i64 1
@@ -36,7 +36,7 @@ define <2 x i1> @test.vectorgep.ult.false(<2 x ptr> %vec) {
 
 define <vscale x 2 x i1> @test.scalable.vectorgep.ult.true(<vscale x 2 x ptr> %vec) {
 ; CHECK-LABEL: @test.scalable.vectorgep.ult.true(
-; CHECK-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i32, <vscale x 2 x ptr> [[VEC:%.*]], i64 1
+; CHECK-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i8, <vscale x 2 x ptr> [[VEC:%.*]], i64 4
 ; CHECK-NEXT:    ret <vscale x 2 x i1> splat (i1 true)
 ;
   %gep.1 = getelementptr inbounds i32, <vscale x 2 x ptr> %vec, i64 1
@@ -46,7 +46,7 @@ define <vscale x 2 x i1> @test.scalable.vectorgep.ult.true(<vscale x 2 x ptr> %v
 
 define <vscale x 2 x i1> @test.scalable.vectorgep.ult.false(<vscale x 2 x ptr> %vec) {
 ; CHECK-LABEL: @test.scalable.vectorgep.ult.false(
-; CHECK-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i32, <vscale x 2 x ptr> [[VEC:%.*]], i64 1
+; CHECK-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i8, <vscale x 2 x ptr> [[VEC:%.*]], i64 4
 ; CHECK-NEXT:    ret <vscale x 2 x i1> zeroinitializer
 ;
   %gep.1 = getelementptr inbounds i32, <vscale x 2 x ptr> %vec, i64 1

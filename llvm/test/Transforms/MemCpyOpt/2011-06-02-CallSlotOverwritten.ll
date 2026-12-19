@@ -18,7 +18,7 @@ define i32 @foo() nounwind {
 ; CHECK-NEXT:    [[Y:%.*]] = alloca [[STRUCT2:%.*]], align 8
 ; CHECK-NEXT:    call void @bar(ptr sret(%struct1) [[X]]) [[ATTR0:#.*]]
 ; CHECK-NEXT:    store i32 0, ptr [[Y]], align 8
-; CHECK-NEXT:    [[GEPN2:%.*]] = getelementptr inbounds [[STRUCT2]], ptr [[Y]], i32 0, i32 0, i32 1
+; CHECK-NEXT:    [[GEPN2:%.*]] = getelementptr inbounds i8, ptr [[Y]], i32 4
 ; CHECK-NEXT:    store i32 0, ptr [[GEPN2]], align 4
 ; CHECK-NEXT:    [[LOAD:%.*]] = load i64, ptr [[X]], align 8
 ; CHECK-NEXT:    store i64 [[LOAD]], ptr [[Y]], align 8

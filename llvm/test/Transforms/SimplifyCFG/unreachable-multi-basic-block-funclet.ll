@@ -205,7 +205,7 @@ define x86_thiscallcc ptr @baz(ptr %arg, ptr %arg1, ptr %arg2, i1 %arg3, ptr %ar
 ; CHECK-NEXT:    unreachable
 ; CHECK:       [[BB10]]:
 ; CHECK-NEXT:    [[CLEANUPPAD12:%.*]] = cleanuppad within none []
-; CHECK-NEXT:    [[GETELEMENTPTR13:%.*]] = getelementptr i8, ptr null, i32 -20
+; CHECK-NEXT:    [[GETELEMENTPTR13:%.*]] = getelementptr i8, ptr null, i64 -20
 ; CHECK-NEXT:    store i32 0, ptr null, align 4
 ; CHECK-NEXT:    ret ptr null
 ;

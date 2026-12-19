@@ -35,12 +35,12 @@ define void @enabled(ptr %a, ptr %b) {
 define void @disabled(ptr %a, ptr %b) !llvm.slp.disable !0 {
 ; CHECK-LABEL: define void @disabled(
 ; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]]) #[[ATTR0]] !llvm.slp.disable [[META0:![0-9]+]] {
-; CHECK-NEXT:    [[A1:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 1
-; CHECK-NEXT:    [[A2:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 2
-; CHECK-NEXT:    [[A3:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 3
-; CHECK-NEXT:    [[B1:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 1
-; CHECK-NEXT:    [[B2:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 2
-; CHECK-NEXT:    [[B3:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 3
+; CHECK-NEXT:    [[A1:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 4
+; CHECK-NEXT:    [[A2:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 8
+; CHECK-NEXT:    [[A3:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 12
+; CHECK-NEXT:    [[B1:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 4
+; CHECK-NEXT:    [[B2:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 8
+; CHECK-NEXT:    [[B3:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 12
 ; CHECK-NEXT:    [[X0:%.*]] = load i32, ptr [[A]], align 4
 ; CHECK-NEXT:    [[X1:%.*]] = load i32, ptr [[A1]], align 4
 ; CHECK-NEXT:    [[X2:%.*]] = load i32, ptr [[A2]], align 4

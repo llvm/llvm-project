@@ -13,9 +13,9 @@ define void @rt_check_addrspace_0_and_1(ptr %a, ptr addrspace(1) %b, i64 %n) {
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.b = getelementptr inbounds i32, ptr addrspace(1) %b, i64 %iv
+; CHECK-NEXT:          %gep.b = getelementptr inbounds [4 x i8], ptr addrspace(1) %b, i64 %iv
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %a High: ((4 * %n) + %a))
@@ -54,9 +54,9 @@ define void @rt_check_same_object_via_addrspacecast(ptr %a, i64 %n, i64 %off) {
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.b = getelementptr inbounds i32, ptr addrspace(1) %b, i64 %iv
+; CHECK-NEXT:          %gep.b = getelementptr inbounds [4 x i8], ptr addrspace(1) %b, i64 %iv
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %a High: ((4 * %n) + %a))

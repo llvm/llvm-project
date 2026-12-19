@@ -14,7 +14,7 @@ define void @fshl_operand_first_order_recurrence(ptr %dst, ptr noalias %src) {
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-NEXT:    [[VECTOR_RECUR:%.*]] = phi <2 x i64> [ <i64 poison, i64 0>, %[[VECTOR_PH]] ], [ [[WIDE_LOAD1:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i64, ptr [[SRC]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 16
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x i64>, ptr [[TMP0]], align 8
 ; CHECK-NEXT:    [[WIDE_LOAD1]] = load <2 x i64>, ptr [[TMP1]], align 8
@@ -22,7 +22,7 @@ define void @fshl_operand_first_order_recurrence(ptr %dst, ptr noalias %src) {
 ; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <2 x i64> [[WIDE_LOAD]], <2 x i64> [[WIDE_LOAD1]], <2 x i32> <i32 1, i32 2>
 ; CHECK-NEXT:    [[TMP4:%.*]] = call <2 x i64> @llvm.fshl.v2i64(<2 x i64> splat (i64 1), <2 x i64> [[TMP2]], <2 x i64> splat (i64 1))
 ; CHECK-NEXT:    [[TMP5:%.*]] = call <2 x i64> @llvm.fshl.v2i64(<2 x i64> splat (i64 1), <2 x i64> [[TMP3]], <2 x i64> splat (i64 1))
-; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i64, ptr [[DST]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr inbounds i8, ptr [[TMP6]], i64 16
 ; CHECK-NEXT:    store <2 x i64> [[TMP4]], ptr [[TMP6]], align 8
 ; CHECK-NEXT:    store <2 x i64> [[TMP5]], ptr [[TMP7]], align 8
@@ -37,10 +37,10 @@ define void @fshl_operand_first_order_recurrence(ptr %dst, ptr noalias %src) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 100, %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[RECUR:%.*]] = phi i64 [ [[VECTOR_RECUR_EXTRACT]], %[[SCALAR_PH]] ], [ [[L:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[GEP_SRC:%.*]] = getelementptr inbounds i64, ptr [[SRC]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_SRC:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC]], i64 [[IV]]
 ; CHECK-NEXT:    [[L]] = load i64, ptr [[GEP_SRC]], align 8
 ; CHECK-NEXT:    [[OR:%.*]] = tail call i64 @llvm.fshl.i64(i64 1, i64 [[RECUR]], i64 1)
-; CHECK-NEXT:    [[GEP_DST:%.*]] = getelementptr inbounds i64, ptr [[DST]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_DST:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST]], i64 [[IV]]
 ; CHECK-NEXT:    store i64 [[OR]], ptr [[GEP_DST]], align 8
 ; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
 ; CHECK-NEXT:    [[EXITCOND_NOT:%.*]] = icmp eq i64 [[IV]], 100
@@ -113,7 +113,7 @@ define void @call_scalarized(ptr noalias %src, ptr noalias %dst) {
 ; VPLAN-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_STORE_CONTINUE2:.*]] ]
 ; VPLAN-NEXT:    [[TMP0:%.*]] = sub i64 100, [[INDEX]]
 ; VPLAN-NEXT:    [[TMP1:%.*]] = add i64 [[TMP0]], -1
-; VPLAN-NEXT:    [[TMP2:%.*]] = getelementptr double, ptr [[SRC]], i64 [[TMP1]]
+; VPLAN-NEXT:    [[TMP2:%.*]] = getelementptr [8 x i8], ptr [[SRC]], i64 [[TMP1]]
 ; VPLAN-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP2]], i64 -8
 ; VPLAN-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x double>, ptr [[TMP3]], align 8
 ; VPLAN-NEXT:    [[REVERSE:%.*]] = shufflevector <2 x double> [[WIDE_LOAD]], <2 x double> poison, <2 x i32> <i32 1, i32 0>
@@ -124,7 +124,7 @@ define void @call_scalarized(ptr noalias %src, ptr noalias %dst) {
 ; VPLAN-NEXT:    [[TMP8:%.*]] = extractelement <2 x i1> [[TMP7]], i64 0
 ; VPLAN-NEXT:    br i1 [[TMP8]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
 ; VPLAN:       [[PRED_STORE_IF]]:
-; VPLAN-NEXT:    [[TMP9:%.*]] = getelementptr double, ptr [[DST]], i64 [[TMP1]]
+; VPLAN-NEXT:    [[TMP9:%.*]] = getelementptr [8 x i8], ptr [[DST]], i64 [[TMP1]]
 ; VPLAN-NEXT:    [[TMP10:%.*]] = extractelement <2 x double> [[REVERSE]], i64 0
 ; VPLAN-NEXT:    [[TMP11:%.*]] = call double @llvm.sqrt.f64(double [[TMP10]])
 ; VPLAN-NEXT:    store double [[TMP11]], ptr [[TMP9]], align 8
@@ -135,7 +135,7 @@ define void @call_scalarized(ptr noalias %src, ptr noalias %dst) {
 ; VPLAN:       [[PRED_STORE_IF1]]:
 ; VPLAN-NEXT:    [[TMP13:%.*]] = add i64 [[TMP0]], -1
 ; VPLAN-NEXT:    [[TMP14:%.*]] = add i64 [[TMP13]], -1
-; VPLAN-NEXT:    [[TMP15:%.*]] = getelementptr double, ptr [[DST]], i64 [[TMP14]]
+; VPLAN-NEXT:    [[TMP15:%.*]] = getelementptr [8 x i8], ptr [[DST]], i64 [[TMP14]]
 ; VPLAN-NEXT:    [[TMP16:%.*]] = extractelement <2 x double> [[REVERSE]], i64 1
 ; VPLAN-NEXT:    [[TMP17:%.*]] = call double @llvm.sqrt.f64(double [[TMP16]])
 ; VPLAN-NEXT:    store double [[TMP17]], ptr [[TMP15]], align 8
@@ -159,7 +159,7 @@ define void @call_scalarized(ptr noalias %src, ptr noalias %dst) {
 ; DEFAULT-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_STORE_CONTINUE8:.*]] ]
 ; DEFAULT-NEXT:    [[TMP0:%.*]] = sub i64 100, [[INDEX]]
 ; DEFAULT-NEXT:    [[TMP1:%.*]] = add i64 [[TMP0]], -1
-; DEFAULT-NEXT:    [[TMP2:%.*]] = getelementptr double, ptr [[SRC]], i64 [[TMP1]]
+; DEFAULT-NEXT:    [[TMP2:%.*]] = getelementptr [8 x i8], ptr [[SRC]], i64 [[TMP1]]
 ; DEFAULT-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP2]], i64 -8
 ; DEFAULT-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP2]], i64 -24
 ; DEFAULT-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x double>, ptr [[TMP3]], align 8
@@ -177,7 +177,7 @@ define void @call_scalarized(ptr noalias %src, ptr noalias %dst) {
 ; DEFAULT-NEXT:    [[TMP13:%.*]] = extractelement <2 x i1> [[TMP11]], i64 0
 ; DEFAULT-NEXT:    br i1 [[TMP13]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
 ; DEFAULT:       [[PRED_STORE_IF]]:
-; DEFAULT-NEXT:    [[TMP14:%.*]] = getelementptr double, ptr [[DST]], i64 [[TMP1]]
+; DEFAULT-NEXT:    [[TMP14:%.*]] = getelementptr [8 x i8], ptr [[DST]], i64 [[TMP1]]
 ; DEFAULT-NEXT:    [[TMP15:%.*]] = extractelement <2 x double> [[REVERSE]], i64 0
 ; DEFAULT-NEXT:    [[TMP16:%.*]] = call double @llvm.sqrt.f64(double [[TMP15]])
 ; DEFAULT-NEXT:    store double [[TMP16]], ptr [[TMP14]], align 8
@@ -188,7 +188,7 @@ define void @call_scalarized(ptr noalias %src, ptr noalias %dst) {
 ; DEFAULT:       [[PRED_STORE_IF3]]:
 ; DEFAULT-NEXT:    [[TMP18:%.*]] = add i64 [[TMP0]], -1
 ; DEFAULT-NEXT:    [[TMP19:%.*]] = add i64 [[TMP18]], -1
-; DEFAULT-NEXT:    [[TMP20:%.*]] = getelementptr double, ptr [[DST]], i64 [[TMP19]]
+; DEFAULT-NEXT:    [[TMP20:%.*]] = getelementptr [8 x i8], ptr [[DST]], i64 [[TMP19]]
 ; DEFAULT-NEXT:    [[TMP21:%.*]] = extractelement <2 x double> [[REVERSE]], i64 1
 ; DEFAULT-NEXT:    [[TMP22:%.*]] = call double @llvm.sqrt.f64(double [[TMP21]])
 ; DEFAULT-NEXT:    store double [[TMP22]], ptr [[TMP20]], align 8
@@ -199,7 +199,7 @@ define void @call_scalarized(ptr noalias %src, ptr noalias %dst) {
 ; DEFAULT:       [[PRED_STORE_IF5]]:
 ; DEFAULT-NEXT:    [[TMP24:%.*]] = add i64 [[TMP0]], -2
 ; DEFAULT-NEXT:    [[TMP25:%.*]] = add i64 [[TMP24]], -1
-; DEFAULT-NEXT:    [[TMP26:%.*]] = getelementptr double, ptr [[DST]], i64 [[TMP25]]
+; DEFAULT-NEXT:    [[TMP26:%.*]] = getelementptr [8 x i8], ptr [[DST]], i64 [[TMP25]]
 ; DEFAULT-NEXT:    [[TMP27:%.*]] = extractelement <2 x double> [[REVERSE2]], i64 0
 ; DEFAULT-NEXT:    [[TMP28:%.*]] = call double @llvm.sqrt.f64(double [[TMP27]])
 ; DEFAULT-NEXT:    store double [[TMP28]], ptr [[TMP26]], align 8
@@ -210,7 +210,7 @@ define void @call_scalarized(ptr noalias %src, ptr noalias %dst) {
 ; DEFAULT:       [[PRED_STORE_IF7]]:
 ; DEFAULT-NEXT:    [[TMP30:%.*]] = add i64 [[TMP0]], -3
 ; DEFAULT-NEXT:    [[TMP31:%.*]] = add i64 [[TMP30]], -1
-; DEFAULT-NEXT:    [[TMP32:%.*]] = getelementptr double, ptr [[DST]], i64 [[TMP31]]
+; DEFAULT-NEXT:    [[TMP32:%.*]] = getelementptr [8 x i8], ptr [[DST]], i64 [[TMP31]]
 ; DEFAULT-NEXT:    [[TMP33:%.*]] = extractelement <2 x double> [[REVERSE2]], i64 1
 ; DEFAULT-NEXT:    [[TMP34:%.*]] = call double @llvm.sqrt.f64(double [[TMP33]])
 ; DEFAULT-NEXT:    store double [[TMP34]], ptr [[TMP32]], align 8
@@ -267,7 +267,7 @@ define void @call_forced_scalar(ptr %src.1, ptr %src.2, ptr noalias %dst.1, ptr 
 ; CHECK-NEXT:    [[L_EXT:%.*]] = zext i8 [[TMP1]] to i32
 ; CHECK-NEXT:    [[MUL:%.*]] = mul i32 3, [[L_EXT]]
 ; CHECK-NEXT:    store i32 [[MUL]], ptr [[DST_1]], align 4
-; CHECK-NEXT:    [[GEP_DST_2:%.*]] = getelementptr i32, ptr [[DST_2]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_DST_2:%.*]] = getelementptr [4 x i8], ptr [[DST_2]], i64 [[IV]]
 ; CHECK-NEXT:    store i32 0, ptr [[GEP_DST_2]], align 4
 ; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
 ; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 0
@@ -318,7 +318,7 @@ define void @widen_intrinsics_with_mixed_return_types(ptr noalias %src, ptr noal
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i8, ptr [[TMP4]], i64 16
 ; CHECK-NEXT:    store <4 x i32> [[TMP3]], ptr [[TMP4]], align 4
 ; CHECK-NEXT:    store <4 x i32> [[TMP3]], ptr [[TMP5]], align 4
@@ -333,13 +333,13 @@ define void @widen_intrinsics_with_mixed_return_types(ptr noalias %src, ptr noal
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i64, ptr [[SRC]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC]], i64 [[IV]]
 ; CHECK-NEXT:    [[V:%.*]] = load i64, ptr [[GEP]], align 8
 ; CHECK-NEXT:    [[CLAMP:%.*]] = tail call i64 @llvm.smax.i64(i64 [[V]], i64 0)
 ; CHECK-NEXT:    [[LZ:%.*]] = tail call i32 @llvm.ctlz.i32(i32 [[Y]], i1 true)
 ; CHECK-NEXT:    [[XOR:%.*]] = xor i32 [[LZ]], 31
 ; CHECK-NEXT:    [[COND:%.*]] = tail call i32 @llvm.smin.i32(i32 [[XOR]], i32 [[X]])
-; CHECK-NEXT:    [[DST_GEP:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[IV]]
+; CHECK-NEXT:    [[DST_GEP:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[IV]]
 ; CHECK-NEXT:    store i32 [[COND]], ptr [[DST_GEP]], align 4
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]

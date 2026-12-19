@@ -11,9 +11,9 @@ target datalayout = "e-p:64:64:64-i1:8:8-i8:8:8-i16:16:16-i32:32:32-i64:64:64-f3
 define void @write24to28(ptr nocapture %p) nounwind uwtable ssp {
 ; CHECK-LABEL: @write24to28(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ARRAYIDX0:%.*]] = getelementptr inbounds i32, ptr [[P:%.*]], i64 1
+; CHECK-NEXT:    [[ARRAYIDX0:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 4
 ; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 4 [[ARRAYIDX0]], i8 0, i64 24, i1 false)
-; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 7
+; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 28
 ; CHECK-NEXT:    store i32 1, ptr [[ARRAYIDX1]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -28,9 +28,9 @@ entry:
 define void @write24to28_inline(ptr nocapture %p) nounwind uwtable ssp {
 ; CHECK-LABEL: @write24to28_inline(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ARRAYIDX0:%.*]] = getelementptr inbounds i32, ptr [[P:%.*]], i64 1
+; CHECK-NEXT:    [[ARRAYIDX0:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 4
 ; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 4 [[ARRAYIDX0]], i8 0, i64 24, i1 false)
-; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 7
+; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 28
 ; CHECK-NEXT:    store i32 1, ptr [[ARRAYIDX1]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -45,9 +45,9 @@ entry:
 define void @write24to28_atomic(ptr nocapture %p) nounwind uwtable ssp {
 ; CHECK-LABEL: @write24to28_atomic(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ARRAYIDX0:%.*]] = getelementptr inbounds i32, ptr [[P:%.*]], i64 1
+; CHECK-NEXT:    [[ARRAYIDX0:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 4
 ; CHECK-NEXT:    call void @llvm.memset.element.unordered.atomic.p0.i64(ptr align 4 [[ARRAYIDX0]], i8 0, i64 24, i32 4)
-; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 7
+; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 28
 ; CHECK-NEXT:    store atomic i32 1, ptr [[ARRAYIDX1]] unordered, align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -63,9 +63,9 @@ entry:
 define void @write24to28_atomic_weaker(ptr nocapture %p) nounwind uwtable ssp {
 ; CHECK-LABEL: @write24to28_atomic_weaker(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ARRAYIDX0:%.*]] = getelementptr inbounds i32, ptr [[P:%.*]], i64 1
+; CHECK-NEXT:    [[ARRAYIDX0:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 4
 ; CHECK-NEXT:    call void @llvm.memset.element.unordered.atomic.p0.i64(ptr align 4 [[ARRAYIDX0]], i8 0, i64 24, i32 4)
-; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 7
+; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 28
 ; CHECK-NEXT:    store i32 1, ptr [[ARRAYIDX1]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -81,7 +81,7 @@ define void @write28to32(ptr nocapture %p) nounwind uwtable ssp {
 ; CHECK-LABEL: @write28to32(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 4 [[P:%.*]], i8 0, i64 28, i1 false)
-; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 7
+; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 28
 ; CHECK-NEXT:    store i32 1, ptr [[ARRAYIDX1]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -96,7 +96,7 @@ define void @write28to32_inline(ptr nocapture %p) nounwind uwtable ssp {
 ; CHECK-LABEL: @write28to32_inline(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 4 [[P:%.*]], i8 0, i64 28, i1 false)
-; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 7
+; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 28
 ; CHECK-NEXT:    store i32 1, ptr [[ARRAYIDX1]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -111,7 +111,7 @@ define void @write28to32_atomic(ptr nocapture %p) nounwind uwtable ssp {
 ; CHECK-LABEL: @write28to32_atomic(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    call void @llvm.memset.element.unordered.atomic.p0.i64(ptr align 4 [[P:%.*]], i8 0, i64 28, i32 4)
-; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 7
+; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 28
 ; CHECK-NEXT:    store atomic i32 1, ptr [[ARRAYIDX1]] unordered, align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -126,7 +126,7 @@ define void @dontwrite28to32memset(ptr nocapture %p) nounwind uwtable ssp {
 ; CHECK-LABEL: @dontwrite28to32memset(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 16 [[P:%.*]], i8 0, i64 32, i1 false)
-; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 7
+; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 28
 ; CHECK-NEXT:    store i32 1, ptr [[ARRAYIDX1]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -141,7 +141,7 @@ define void @dontwrite28to32memset_inline(ptr nocapture %p) nounwind uwtable ssp
 ; CHECK-LABEL: @dontwrite28to32memset_inline(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 16 [[P:%.*]], i8 0, i64 32, i1 false)
-; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 7
+; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 28
 ; CHECK-NEXT:    store i32 1, ptr [[ARRAYIDX1]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -156,7 +156,7 @@ define void @dontwrite28to32memset_atomic(ptr nocapture %p) nounwind uwtable ssp
 ; CHECK-LABEL: @dontwrite28to32memset_atomic(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    call void @llvm.memset.element.unordered.atomic.p0.i64(ptr align 16 [[P:%.*]], i8 0, i64 32, i32 4)
-; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 7
+; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 28
 ; CHECK-NEXT:    store atomic i32 1, ptr [[ARRAYIDX1]] unordered, align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -171,7 +171,7 @@ define void @memcpy36to32(ptr nocapture %p) nounwind uwtable ssp {
 ; CHECK-LABEL: @memcpy36to32(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    tail call void @llvm.memcpy.p0.p0.i64(ptr align 16 [[P:%.*]], ptr align 16 @glob2, i64 32, i1 false)
-; CHECK-NEXT:    [[C:%.*]] = getelementptr inbounds [[STRUCT_VEC2PLUSI:%.*]], ptr [[P]], i64 0, i32 2
+; CHECK-NEXT:    [[C:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 32
 ; CHECK-NEXT:    store i32 1, ptr [[C]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -186,7 +186,7 @@ define void @memcpy36to32_inline(ptr nocapture %p) nounwind uwtable ssp {
 ; CHECK-LABEL: @memcpy36to32_inline(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    tail call void @llvm.memcpy.inline.p0.p0.i64(ptr align 16 [[P:%.*]], ptr align 16 @glob2, i64 32, i1 false)
-; CHECK-NEXT:    [[C:%.*]] = getelementptr inbounds [[STRUCT_VEC2PLUSI:%.*]], ptr [[P]], i64 0, i32 2
+; CHECK-NEXT:    [[C:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 32
 ; CHECK-NEXT:    store i32 1, ptr [[C]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -216,7 +216,7 @@ define void @memcpy36to32_atomic(ptr nocapture %p) nounwind uwtable ssp {
 ; CHECK-LABEL: @memcpy36to32_atomic(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    tail call void @llvm.memcpy.element.unordered.atomic.p0.p0.i64(ptr align 16 [[P:%.*]], ptr align 16 @glob2, i64 32, i32 4)
-; CHECK-NEXT:    [[C:%.*]] = getelementptr inbounds [[STRUCT_VEC2PLUSI:%.*]], ptr [[P]], i64 0, i32 2
+; CHECK-NEXT:    [[C:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 32
 ; CHECK-NEXT:    store atomic i32 1, ptr [[C]] unordered, align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -247,7 +247,7 @@ define void @memcpy36to32_atomic_weaker(ptr nocapture %p) nounwind uwtable ssp {
 ; CHECK-LABEL: @memcpy36to32_atomic_weaker(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    tail call void @llvm.memcpy.element.unordered.atomic.p0.p0.i64(ptr align 16 [[P:%.*]], ptr align 16 @glob2, i64 32, i32 4)
-; CHECK-NEXT:    [[C:%.*]] = getelementptr inbounds [[STRUCT_VEC2PLUSI:%.*]], ptr [[P]], i64 0, i32 2
+; CHECK-NEXT:    [[C:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 32
 ; CHECK-NEXT:    store i32 1, ptr [[C]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -277,7 +277,7 @@ define void @memcpy32to16(ptr nocapture %p) nounwind uwtable ssp {
 ; CHECK-LABEL: @memcpy32to16(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    tail call void @llvm.memcpy.p0.p0.i64(ptr align 16 [[P:%.*]], ptr align 16 @glob1, i64 16, i1 false)
-; CHECK-NEXT:    [[C:%.*]] = getelementptr inbounds [[STRUCT_VEC2:%.*]], ptr [[P]], i64 0, i32 1
+; CHECK-NEXT:    [[C:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 16
 ; CHECK-NEXT:    store <4 x i32> <i32 1, i32 2, i32 3, i32 4>, ptr [[C]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -292,7 +292,7 @@ define void @memcpy32to16_inline(ptr nocapture %p) nounwind uwtable ssp {
 ; CHECK-LABEL: @memcpy32to16_inline(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    tail call void @llvm.memcpy.inline.p0.p0.i64(ptr align 16 [[P:%.*]], ptr align 16 @glob1, i64 16, i1 false)
-; CHECK-NEXT:    [[C:%.*]] = getelementptr inbounds [[STRUCT_VEC2:%.*]], ptr [[P]], i64 0, i32 1
+; CHECK-NEXT:    [[C:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 16
 ; CHECK-NEXT:    store <4 x i32> <i32 1, i32 2, i32 3, i32 4>, ptr [[C]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -307,7 +307,7 @@ define void @memmove32to16(ptr %dst, ptr %src) {
 ; CHECK-LABEL: @memmove32to16(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    tail call void @llvm.memmove.p0.p0.i64(ptr align 1 [[DST:%.*]], ptr [[SRC:%.*]], i64 16, i1 false)
-; CHECK-NEXT:    [[C:%.*]] = getelementptr inbounds [[STRUCT_VEC2:%.*]], ptr [[DST]], i64 0, i32 1
+; CHECK-NEXT:    [[C:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 16
 ; CHECK-NEXT:    store <4 x i32> <i32 1, i32 2, i32 3, i32 4>, ptr [[C]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -322,7 +322,7 @@ define void @memcpy32to16_atomic(ptr nocapture %p) nounwind uwtable ssp {
 ; CHECK-LABEL: @memcpy32to16_atomic(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    tail call void @llvm.memcpy.element.unordered.atomic.p0.p0.i64(ptr align 16 [[P:%.*]], ptr align 16 @glob1, i64 16, i32 4)
-; CHECK-NEXT:    [[C:%.*]] = getelementptr inbounds [[STRUCT_VEC2:%.*]], ptr [[P]], i64 0, i32 1
+; CHECK-NEXT:    [[C:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 16
 ; CHECK-NEXT:    store <4 x i32> <i32 1, i32 2, i32 3, i32 4>, ptr [[C]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -337,7 +337,7 @@ define void @memmove32to16_atomic(ptr %dst, ptr %src) {
 ; CHECK-LABEL: @memmove32to16_atomic(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    tail call void @llvm.memmove.element.unordered.atomic.p0.p0.i64(ptr align 16 [[DST:%.*]], ptr align 16 [[SRC:%.*]], i64 16, i32 4)
-; CHECK-NEXT:    [[C:%.*]] = getelementptr inbounds [[STRUCT_VEC2:%.*]], ptr [[DST]], i64 0, i32 1
+; CHECK-NEXT:    [[C:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 16
 ; CHECK-NEXT:    store <4 x i32> <i32 1, i32 2, i32 3, i32 4>, ptr [[C]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -352,7 +352,7 @@ define void @dontwrite28to32memcpy(ptr nocapture %p) nounwind uwtable ssp {
 ; CHECK-LABEL: @dontwrite28to32memcpy(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    tail call void @llvm.memcpy.p0.p0.i64(ptr align 16 [[P:%.*]], ptr align 16 @glob1, i64 32, i1 false)
-; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds [[STRUCT_VEC2:%.*]], ptr [[P]], i64 0, i32 0, i64 7
+; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 28
 ; CHECK-NEXT:    store i32 1, ptr [[ARRAYIDX1]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -367,7 +367,7 @@ define void @dontwrite28to32memcpy_inline(ptr nocapture %p) nounwind uwtable ssp
 ; CHECK-LABEL: @dontwrite28to32memcpy_inline(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    tail call void @llvm.memcpy.inline.p0.p0.i64(ptr align 16 [[P:%.*]], ptr align 16 @glob1, i64 32, i1 false)
-; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds [[STRUCT_VEC2:%.*]], ptr [[P]], i64 0, i32 0, i64 7
+; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 28
 ; CHECK-NEXT:    store i32 1, ptr [[ARRAYIDX1]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -382,7 +382,7 @@ define void @dontwrite28to32memmove(ptr %dst, ptr %src) {
 ; CHECK-LABEL: @dontwrite28to32memmove(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    tail call void @llvm.memmove.p0.p0.i64(ptr align 16 [[DST:%.*]], ptr align 16 [[SRC:%.*]], i64 32, i1 false)
-; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds [[STRUCT_VEC2:%.*]], ptr [[DST]], i64 0, i32 0, i64 7
+; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 28
 ; CHECK-NEXT:    store i32 1, ptr [[ARRAYIDX1]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -397,7 +397,7 @@ define void @dontwrite28to32memcpy_atomic(ptr nocapture %p) nounwind uwtable ssp
 ; CHECK-LABEL: @dontwrite28to32memcpy_atomic(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    tail call void @llvm.memcpy.element.unordered.atomic.p0.p0.i64(ptr align 16 [[P:%.*]], ptr align 16 @glob1, i64 32, i32 4)
-; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds [[STRUCT_VEC2:%.*]], ptr [[P]], i64 0, i32 0, i64 7
+; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 28
 ; CHECK-NEXT:    store atomic i32 1, ptr [[ARRAYIDX1]] unordered, align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -412,7 +412,7 @@ define void @dontwrite28to32memmove_atomic(ptr %dst, ptr %src) {
 ; CHECK-LABEL: @dontwrite28to32memmove_atomic(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    tail call void @llvm.memmove.element.unordered.atomic.p0.p0.i64(ptr align 16 [[DST:%.*]], ptr align 16 [[SRC:%.*]], i64 32, i32 4)
-; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds [[STRUCT_VEC2:%.*]], ptr [[DST]], i64 0, i32 0, i64 7
+; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 28
 ; CHECK-NEXT:    store atomic i32 1, ptr [[ARRAYIDX1]] unordered, align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -430,9 +430,9 @@ define void @cpu_lwp_fork(ptr %md_regs, i64 %pcb_rsp0) nounwind uwtable noinline
 ; CHECK-LABEL: @cpu_lwp_fork(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP0:%.*]] = inttoptr i64 [[PCB_RSP0:%.*]] to ptr
-; CHECK-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds [[STRUCT_TRAPFRAME:%.*]], ptr [[TMP0]], i64 -1
+; CHECK-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 -24
 ; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[ADD_PTR]], ptr [[MD_REGS:%.*]], i64 24, i1 false)
-; CHECK-NEXT:    [[TF_TRAPNO:%.*]] = getelementptr inbounds [[STRUCT_TRAPFRAME]], ptr [[TMP0]], i64 -1, i32 1
+; CHECK-NEXT:    [[TF_TRAPNO:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 -16
 ; CHECK-NEXT:    store i64 3, ptr [[TF_TRAPNO]], align 8
 ; CHECK-NEXT:    ret void
 ;
@@ -449,9 +449,9 @@ define void @cpu_lwp_fork_inline(ptr %md_regs, i64 %pcb_rsp0) nounwind uwtable n
 ; CHECK-LABEL: @cpu_lwp_fork_inline(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP0:%.*]] = inttoptr i64 [[PCB_RSP0:%.*]] to ptr
-; CHECK-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds [[STRUCT_TRAPFRAME:%.*]], ptr [[TMP0]], i64 -1
+; CHECK-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 -24
 ; CHECK-NEXT:    call void @llvm.memcpy.inline.p0.p0.i64(ptr [[ADD_PTR]], ptr [[MD_REGS:%.*]], i64 24, i1 false)
-; CHECK-NEXT:    [[TF_TRAPNO:%.*]] = getelementptr inbounds [[STRUCT_TRAPFRAME]], ptr [[TMP0]], i64 -1, i32 1
+; CHECK-NEXT:    [[TF_TRAPNO:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 -16
 ; CHECK-NEXT:    store i64 3, ptr [[TF_TRAPNO]], align 8
 ; CHECK-NEXT:    ret void
 ;
@@ -468,8 +468,8 @@ define void @write16To23AndThen24To31(ptr nocapture %P, i64 %n64, i32 %n32, i16 
 ; CHECK-LABEL: @write16To23AndThen24To31(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    tail call void @llvm.memset.p0.i64(ptr align 8 [[P:%.*]], i8 0, i64 16, i1 false)
-; CHECK-NEXT:    [[BASE64_2:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 2
-; CHECK-NEXT:    [[BASE64_3:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 3
+; CHECK-NEXT:    [[BASE64_2:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 16
+; CHECK-NEXT:    [[BASE64_3:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 24
 ; CHECK-NEXT:    store i64 3, ptr [[BASE64_2]], align 8
 ; CHECK-NEXT:    store i64 3, ptr [[BASE64_3]], align 8
 ; CHECK-NEXT:    ret void
@@ -490,8 +490,8 @@ define void @write16To23AndThen24To31_inline(ptr nocapture %P, i64 %n64, i32 %n3
 ; CHECK-LABEL: @write16To23AndThen24To31_inline(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    tail call void @llvm.memset.inline.p0.i64(ptr align 8 [[P:%.*]], i8 0, i64 16, i1 false)
-; CHECK-NEXT:    [[BASE64_2:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 2
-; CHECK-NEXT:    [[BASE64_3:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 3
+; CHECK-NEXT:    [[BASE64_2:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 16
+; CHECK-NEXT:    [[BASE64_3:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 24
 ; CHECK-NEXT:    store i64 3, ptr [[BASE64_2]], align 8
 ; CHECK-NEXT:    store i64 3, ptr [[BASE64_3]], align 8
 ; CHECK-NEXT:    ret void
@@ -512,8 +512,8 @@ define void @write16To23AndThen24To31_atomic(ptr nocapture %P, i64 %n64, i32 %n3
 ; CHECK-LABEL: @write16To23AndThen24To31_atomic(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    tail call void @llvm.memset.element.unordered.atomic.p0.i64(ptr align 8 [[P:%.*]], i8 0, i64 16, i32 8)
-; CHECK-NEXT:    [[BASE64_2:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 2
-; CHECK-NEXT:    [[BASE64_3:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 3
+; CHECK-NEXT:    [[BASE64_2:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 16
+; CHECK-NEXT:    [[BASE64_3:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 24
 ; CHECK-NEXT:    store atomic i64 3, ptr [[BASE64_2]] unordered, align 8
 ; CHECK-NEXT:    store atomic i64 3, ptr [[BASE64_3]] unordered, align 8
 ; CHECK-NEXT:    ret void
@@ -534,8 +534,8 @@ define void @write16To23AndThen24To31_atomic_weaker1(ptr nocapture %P, i64 %n64,
 ; CHECK-LABEL: @write16To23AndThen24To31_atomic_weaker1(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    tail call void @llvm.memset.element.unordered.atomic.p0.i64(ptr align 8 [[P:%.*]], i8 0, i64 16, i32 8)
-; CHECK-NEXT:    [[BASE64_2:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 2
-; CHECK-NEXT:    [[BASE64_3:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 3
+; CHECK-NEXT:    [[BASE64_2:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 16
+; CHECK-NEXT:    [[BASE64_3:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 24
 ; CHECK-NEXT:    store i64 3, ptr [[BASE64_2]], align 8
 ; CHECK-NEXT:    store atomic i64 3, ptr [[BASE64_3]] unordered, align 8
 ; CHECK-NEXT:    ret void
@@ -556,8 +556,8 @@ define void @write16To23AndThen24To31_atomic_weaker2(ptr nocapture %P, i64 %n64,
 ; CHECK-LABEL: @write16To23AndThen24To31_atomic_weaker2(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    tail call void @llvm.memset.element.unordered.atomic.p0.i64(ptr align 8 [[P:%.*]], i8 0, i64 16, i32 8)
-; CHECK-NEXT:    [[BASE64_2:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 2
-; CHECK-NEXT:    [[BASE64_3:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 3
+; CHECK-NEXT:    [[BASE64_2:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 16
+; CHECK-NEXT:    [[BASE64_3:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 24
 ; CHECK-NEXT:    store atomic i64 3, ptr [[BASE64_2]] unordered, align 8
 ; CHECK-NEXT:    store i64 3, ptr [[BASE64_3]], align 8
 ; CHECK-NEXT:    ret void

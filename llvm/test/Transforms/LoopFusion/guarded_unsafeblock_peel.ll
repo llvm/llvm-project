@@ -18,7 +18,7 @@ define void @unsafe_exitblock(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:    br label %[[FOR_FIRST:.*]]
 ; CHECK:       [[FOR_FIRST]]:
 ; CHECK-NEXT:    [[I_04:%.*]] = phi i64 [ [[INC:%.*]], %[[FOR_FIRST]] ], [ 0, %[[FOR_FIRST_PREHEADER]] ]
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_04]]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[I_04]]
 ; CHECK-NEXT:    store i32 0, ptr [[ARRAYIDX]], align 4
 ; CHECK-NEXT:    [[INC]] = add nsw i64 [[I_04]], 1
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i64 [[INC]], 45
@@ -33,7 +33,7 @@ define void @unsafe_exitblock(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:    br label %[[FOR_SECOND:.*]]
 ; CHECK:       [[FOR_SECOND]]:
 ; CHECK-NEXT:    [[J_02:%.*]] = phi i64 [ [[INC6:%.*]], %[[FOR_SECOND]] ], [ 2, %[[FOR_SECOND_PREHEADER]] ]
-; CHECK-NEXT:    [[ARRAYIDX4:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J_02]]
+; CHECK-NEXT:    [[ARRAYIDX4:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[J_02]]
 ; CHECK-NEXT:    store i32 0, ptr [[ARRAYIDX4]], align 4
 ; CHECK-NEXT:    [[INC6]] = add nsw i64 [[J_02]], 1
 ; CHECK-NEXT:    [[CMP2:%.*]] = icmp slt i64 [[INC6]], 45

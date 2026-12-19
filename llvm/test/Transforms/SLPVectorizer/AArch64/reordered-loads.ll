@@ -7,7 +7,7 @@ define i32 @test(ptr %0, i64 %1) vscale_range(2,2) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br label %[[FOR_BODY48:.*]]
 ; CHECK:       [[FOR_BODY48]]:
-; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr float, ptr [[TMP0]], i64 [[TMP1]]
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr [4 x i8], ptr [[TMP0]], i64 [[TMP1]]
 ; CHECK-NEXT:    [[ARRAYIDX52:%.*]] = getelementptr i8, ptr [[TMP2]], i64 8
 ; CHECK-NEXT:    [[TMP3:%.*]] = load float, ptr [[ARRAYIDX52]], align 4
 ; CHECK-NEXT:    [[TMP4:%.*]] = load float, ptr [[TMP2]], align 4

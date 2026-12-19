@@ -1,5 +1,5 @@
-; RUN: opt < %s -passes='print<func-properties>' -disable-output 2>&1 | FileCheck %s
-; RUN: opt < %s -passes='print<func-properties>' -disable-output 2>&1 -enable-detailed-function-properties | FileCheck %s --check-prefix=DETAILED-PROPERTIES
+; RUN: opt -irparser-canonicalize-geps=false < %s -passes='print<func-properties>' -disable-output 2>&1 | FileCheck %s
+; RUN: opt -irparser-canonicalize-geps=false < %s -passes='print<func-properties>' -disable-output 2>&1 -enable-detailed-function-properties | FileCheck %s --check-prefix=DETAILED-PROPERTIES
 
 define i32 @main() {
 ; CHECK-DAG: Printing analysis results of CFA for function 'main':

@@ -116,10 +116,10 @@ define amdgpu_kernel void @unaligned_span_not_promoted(ptr addrspace(1) %out, i3
 ; CHECK-LABEL: define amdgpu_kernel void @unaligned_span_not_promoted(
 ; CHECK-SAME: ptr addrspace(1) [[OUT:%.*]], i32 [[I:%.*]], i32 [[V:%.*]]) {
 ; CHECK-NEXT:    [[A:%.*]] = alloca [8 x i32], align 16, addrspace(5)
-; CHECK-NEXT:    [[P:%.*]] = getelementptr [8 x i32], ptr addrspace(5) [[A]], i32 0, i32 [[I]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr [4 x i8], ptr addrspace(5) [[A]], i32 [[I]]
 ; CHECK-NEXT:    store i32 [[V]], ptr addrspace(5) [[P]], align 4
 ; CHECK-NEXT:    [[J:%.*]] = shl i32 [[I]], 1
-; CHECK-NEXT:    [[Q:%.*]] = getelementptr [8 x i32], ptr addrspace(5) [[A]], i32 0, i32 [[J]]
+; CHECK-NEXT:    [[Q:%.*]] = getelementptr [4 x i8], ptr addrspace(5) [[A]], i32 [[J]]
 ; CHECK-NEXT:    [[L:%.*]] = load i48, ptr addrspace(5) [[Q]], align 8
 ; CHECK-NEXT:    store i48 [[L]], ptr addrspace(1) [[OUT]], align 8
 ; CHECK-NEXT:    ret void
@@ -140,10 +140,10 @@ define amdgpu_kernel void @padded_access_not_promoted(ptr addrspace(1) %out, i32
 ; CHECK-LABEL: define amdgpu_kernel void @padded_access_not_promoted(
 ; CHECK-SAME: ptr addrspace(1) [[OUT:%.*]], i32 [[I:%.*]], i8 [[V:%.*]]) {
 ; CHECK-NEXT:    [[A:%.*]] = alloca [16 x i8], align 16, addrspace(5)
-; CHECK-NEXT:    [[P:%.*]] = getelementptr [16 x i8], ptr addrspace(5) [[A]], i32 0, i32 [[I]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr i8, ptr addrspace(5) [[A]], i32 [[I]]
 ; CHECK-NEXT:    store i8 [[V]], ptr addrspace(5) [[P]], align 1
 ; CHECK-NEXT:    [[J:%.*]] = mul i32 [[I]], 5
-; CHECK-NEXT:    [[Q:%.*]] = getelementptr [16 x i8], ptr addrspace(5) [[A]], i32 0, i32 [[J]]
+; CHECK-NEXT:    [[Q:%.*]] = getelementptr i8, ptr addrspace(5) [[A]], i32 [[J]]
 ; CHECK-NEXT:    [[L:%.*]] = load i33, ptr addrspace(5) [[Q]], align 1
 ; CHECK-NEXT:    store i33 [[L]], ptr addrspace(1) [[OUT]], align 8
 ; CHECK-NEXT:    ret void
@@ -190,10 +190,10 @@ define amdgpu_kernel void @same_size_element_not_castable(ptr addrspace(1) %out,
 ; CHECK-LABEL: define amdgpu_kernel void @same_size_element_not_castable(
 ; CHECK-SAME: ptr addrspace(1) [[OUT:%.*]], i32 [[I:%.*]], ptr [[V:%.*]]) {
 ; CHECK-NEXT:    [[A:%.*]] = alloca [8 x ptr], align 16, addrspace(5)
-; CHECK-NEXT:    [[P:%.*]] = getelementptr [8 x ptr], ptr addrspace(5) [[A]], i32 0, i32 [[I]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr [8 x i8], ptr addrspace(5) [[A]], i32 [[I]]
 ; CHECK-NEXT:    store ptr [[V]], ptr addrspace(5) [[P]], align 8
 ; CHECK-NEXT:    [[J:%.*]] = add i32 [[I]], 1
-; CHECK-NEXT:    [[Q:%.*]] = getelementptr [8 x ptr], ptr addrspace(5) [[A]], i32 0, i32 [[J]]
+; CHECK-NEXT:    [[Q:%.*]] = getelementptr [8 x i8], ptr addrspace(5) [[A]], i32 [[J]]
 ; CHECK-NEXT:    [[L:%.*]] = load double, ptr addrspace(5) [[Q]], align 8
 ; CHECK-NEXT:    store double [[L]], ptr addrspace(1) [[OUT]], align 8
 ; CHECK-NEXT:    ret void

@@ -9,7 +9,7 @@ target datalayout = "e-m:e-p:16:16"
 define i1 @cmp_gep_struct_offset_exceeds_index_width(ptr %p) {
 ; CHECK-LABEL: define i1 @cmp_gep_struct_offset_exceeds_index_width(
 ; CHECK-SAME: ptr [[P:%.*]]) {
-; CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds [[S:%.*]], ptr [[P]], i16 0, i32 1
+; CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds i8, ptr [[P]], i16 0
 ; CHECK-NEXT:    ret i1 false
 ;
   %a = getelementptr inbounds %s, ptr %p, i16 0, i32 1
@@ -20,7 +20,7 @@ define i1 @cmp_gep_struct_offset_exceeds_index_width(ptr %p) {
 define i1 @cmp_geps_struct_offset_exceeds_index_width(ptr %p) {
 ; CHECK-LABEL: define i1 @cmp_geps_struct_offset_exceeds_index_width(
 ; CHECK-SAME: ptr [[P:%.*]]) {
-; CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds [[S:%.*]], ptr [[P]], i16 0, i32 1
+; CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds i8, ptr [[P]], i16 0
 ; CHECK-NEXT:    [[B:%.*]] = getelementptr inbounds i8, ptr [[P]], i16 1
 ; CHECK-NEXT:    ret i1 true
 ;

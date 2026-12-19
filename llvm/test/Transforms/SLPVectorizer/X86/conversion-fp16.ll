@@ -6,9 +6,9 @@
 define void @fpext_v4xf16_v4xf32(ptr %s0, ptr %d0) {
 ; CHECK-LABEL: define void @fpext_v4xf16_v4xf32(
 ; CHECK-SAME: ptr [[S0:%.*]], ptr [[D0:%.*]]) #[[ATTR0:[0-9]+]] {
-; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds half, ptr [[S0]], i64 1
-; CHECK-NEXT:    [[S2:%.*]] = getelementptr inbounds half, ptr [[S0]], i64 2
-; CHECK-NEXT:    [[S3:%.*]] = getelementptr inbounds half, ptr [[S0]], i64 3
+; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 2
+; CHECK-NEXT:    [[S2:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 4
+; CHECK-NEXT:    [[S3:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 6
 ; CHECK-NEXT:    [[L0:%.*]] = load half, ptr [[S0]], align 2
 ; CHECK-NEXT:    [[L1:%.*]] = load half, ptr [[S1]], align 2
 ; CHECK-NEXT:    [[L2:%.*]] = load half, ptr [[S2]], align 2
@@ -17,9 +17,9 @@ define void @fpext_v4xf16_v4xf32(ptr %s0, ptr %d0) {
 ; CHECK-NEXT:    [[E1:%.*]] = fpext half [[L1]] to float
 ; CHECK-NEXT:    [[E2:%.*]] = fpext half [[L2]] to float
 ; CHECK-NEXT:    [[E3:%.*]] = fpext half [[L3]] to float
-; CHECK-NEXT:    [[D1:%.*]] = getelementptr inbounds float, ptr [[D0]], i64 1
-; CHECK-NEXT:    [[D2:%.*]] = getelementptr inbounds float, ptr [[D0]], i64 2
-; CHECK-NEXT:    [[D3:%.*]] = getelementptr inbounds float, ptr [[D0]], i64 3
+; CHECK-NEXT:    [[D1:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 4
+; CHECK-NEXT:    [[D2:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 8
+; CHECK-NEXT:    [[D3:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 12
 ; CHECK-NEXT:    store float [[E0]], ptr [[D0]], align 8
 ; CHECK-NEXT:    store float [[E1]], ptr [[D1]], align 8
 ; CHECK-NEXT:    store float [[E2]], ptr [[D2]], align 8
@@ -66,9 +66,9 @@ define void @fpext_v4xf16_v4xf32(ptr %s0, ptr %d0) {
 define void @fpext_v4xf16_v4xf64(ptr %s0, ptr %d0) {
 ; CHECK-LABEL: define void @fpext_v4xf16_v4xf64(
 ; CHECK-SAME: ptr [[S0:%.*]], ptr [[D0:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds half, ptr [[S0]], i64 1
-; CHECK-NEXT:    [[S2:%.*]] = getelementptr inbounds half, ptr [[S0]], i64 2
-; CHECK-NEXT:    [[S3:%.*]] = getelementptr inbounds half, ptr [[S0]], i64 3
+; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 2
+; CHECK-NEXT:    [[S2:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 4
+; CHECK-NEXT:    [[S3:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 6
 ; CHECK-NEXT:    [[L0:%.*]] = load half, ptr [[S0]], align 2
 ; CHECK-NEXT:    [[L1:%.*]] = load half, ptr [[S1]], align 2
 ; CHECK-NEXT:    [[L2:%.*]] = load half, ptr [[S2]], align 2
@@ -77,9 +77,9 @@ define void @fpext_v4xf16_v4xf64(ptr %s0, ptr %d0) {
 ; CHECK-NEXT:    [[E1:%.*]] = fpext half [[L1]] to double
 ; CHECK-NEXT:    [[E2:%.*]] = fpext half [[L2]] to double
 ; CHECK-NEXT:    [[E3:%.*]] = fpext half [[L3]] to double
-; CHECK-NEXT:    [[D1:%.*]] = getelementptr inbounds double, ptr [[D0]], i64 1
-; CHECK-NEXT:    [[D2:%.*]] = getelementptr inbounds double, ptr [[D0]], i64 2
-; CHECK-NEXT:    [[D3:%.*]] = getelementptr inbounds double, ptr [[D0]], i64 3
+; CHECK-NEXT:    [[D1:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 8
+; CHECK-NEXT:    [[D2:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 16
+; CHECK-NEXT:    [[D3:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 24
 ; CHECK-NEXT:    store double [[E0]], ptr [[D0]], align 8
 ; CHECK-NEXT:    store double [[E1]], ptr [[D1]], align 8
 ; CHECK-NEXT:    store double [[E2]], ptr [[D2]], align 8
@@ -126,21 +126,21 @@ define void @fpext_v4xf16_v4xf64(ptr %s0, ptr %d0) {
 define void @fpext_v16xf16_v16xf32(ptr %s0, ptr %d0) {
 ; CHECK-LABEL: define void @fpext_v16xf16_v16xf32(
 ; CHECK-SAME: ptr [[S0:%.*]], ptr [[D0:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds half, ptr [[S0]], i64 1
-; CHECK-NEXT:    [[S2:%.*]] = getelementptr inbounds half, ptr [[S0]], i64 2
-; CHECK-NEXT:    [[S3:%.*]] = getelementptr inbounds half, ptr [[S0]], i64 3
-; CHECK-NEXT:    [[S4:%.*]] = getelementptr inbounds half, ptr [[S0]], i64 4
-; CHECK-NEXT:    [[S5:%.*]] = getelementptr inbounds half, ptr [[S0]], i64 5
-; CHECK-NEXT:    [[S6:%.*]] = getelementptr inbounds half, ptr [[S0]], i64 6
-; CHECK-NEXT:    [[S7:%.*]] = getelementptr inbounds half, ptr [[S0]], i64 7
-; CHECK-NEXT:    [[S8:%.*]] = getelementptr inbounds half, ptr [[S0]], i64 8
-; CHECK-NEXT:    [[S9:%.*]] = getelementptr inbounds half, ptr [[S0]], i64 9
-; CHECK-NEXT:    [[S10:%.*]] = getelementptr inbounds half, ptr [[S0]], i64 10
-; CHECK-NEXT:    [[S11:%.*]] = getelementptr inbounds half, ptr [[S0]], i64 11
-; CHECK-NEXT:    [[S12:%.*]] = getelementptr inbounds half, ptr [[S0]], i64 12
-; CHECK-NEXT:    [[S13:%.*]] = getelementptr inbounds half, ptr [[S0]], i64 13
-; CHECK-NEXT:    [[S14:%.*]] = getelementptr inbounds half, ptr [[S0]], i64 14
-; CHECK-NEXT:    [[S15:%.*]] = getelementptr inbounds half, ptr [[S0]], i64 15
+; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 2
+; CHECK-NEXT:    [[S2:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 4
+; CHECK-NEXT:    [[S3:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 6
+; CHECK-NEXT:    [[S4:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 8
+; CHECK-NEXT:    [[S5:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 10
+; CHECK-NEXT:    [[S6:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 12
+; CHECK-NEXT:    [[S7:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 14
+; CHECK-NEXT:    [[S8:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 16
+; CHECK-NEXT:    [[S9:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 18
+; CHECK-NEXT:    [[S10:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 20
+; CHECK-NEXT:    [[S11:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 22
+; CHECK-NEXT:    [[S12:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 24
+; CHECK-NEXT:    [[S13:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 26
+; CHECK-NEXT:    [[S14:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 28
+; CHECK-NEXT:    [[S15:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 30
 ; CHECK-NEXT:    [[L0:%.*]] = load half, ptr [[S0]], align 2
 ; CHECK-NEXT:    [[L1:%.*]] = load half, ptr [[S1]], align 2
 ; CHECK-NEXT:    [[L2:%.*]] = load half, ptr [[S2]], align 2
@@ -173,21 +173,21 @@ define void @fpext_v16xf16_v16xf32(ptr %s0, ptr %d0) {
 ; CHECK-NEXT:    [[E13:%.*]] = fpext half [[L13]] to float
 ; CHECK-NEXT:    [[E14:%.*]] = fpext half [[L14]] to float
 ; CHECK-NEXT:    [[E15:%.*]] = fpext half [[L15]] to float
-; CHECK-NEXT:    [[D1:%.*]] = getelementptr inbounds float, ptr [[D0]], i64 1
-; CHECK-NEXT:    [[D2:%.*]] = getelementptr inbounds float, ptr [[D0]], i64 2
-; CHECK-NEXT:    [[D15:%.*]] = getelementptr inbounds float, ptr [[D0]], i64 3
-; CHECK-NEXT:    [[D4:%.*]] = getelementptr inbounds float, ptr [[D0]], i64 4
-; CHECK-NEXT:    [[D5:%.*]] = getelementptr inbounds float, ptr [[D0]], i64 5
-; CHECK-NEXT:    [[D6:%.*]] = getelementptr inbounds float, ptr [[D0]], i64 6
-; CHECK-NEXT:    [[D7:%.*]] = getelementptr inbounds float, ptr [[D0]], i64 7
-; CHECK-NEXT:    [[D8:%.*]] = getelementptr inbounds float, ptr [[D0]], i64 8
-; CHECK-NEXT:    [[D9:%.*]] = getelementptr inbounds float, ptr [[D0]], i64 9
-; CHECK-NEXT:    [[D10:%.*]] = getelementptr inbounds float, ptr [[D0]], i64 10
-; CHECK-NEXT:    [[D11:%.*]] = getelementptr inbounds float, ptr [[D0]], i64 11
-; CHECK-NEXT:    [[D12:%.*]] = getelementptr inbounds float, ptr [[D0]], i64 12
-; CHECK-NEXT:    [[D13:%.*]] = getelementptr inbounds float, ptr [[D0]], i64 13
-; CHECK-NEXT:    [[D14:%.*]] = getelementptr inbounds float, ptr [[D0]], i64 14
-; CHECK-NEXT:    [[D16:%.*]] = getelementptr inbounds float, ptr [[D0]], i64 15
+; CHECK-NEXT:    [[D1:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 4
+; CHECK-NEXT:    [[D2:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 8
+; CHECK-NEXT:    [[D15:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 12
+; CHECK-NEXT:    [[D4:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 16
+; CHECK-NEXT:    [[D5:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 20
+; CHECK-NEXT:    [[D6:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 24
+; CHECK-NEXT:    [[D7:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 28
+; CHECK-NEXT:    [[D8:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 32
+; CHECK-NEXT:    [[D9:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 36
+; CHECK-NEXT:    [[D10:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 40
+; CHECK-NEXT:    [[D11:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 44
+; CHECK-NEXT:    [[D12:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 48
+; CHECK-NEXT:    [[D13:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 52
+; CHECK-NEXT:    [[D14:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 56
+; CHECK-NEXT:    [[D16:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 60
 ; CHECK-NEXT:    store float [[E0]], ptr [[D0]], align 8
 ; CHECK-NEXT:    store float [[E1]], ptr [[D1]], align 8
 ; CHECK-NEXT:    store float [[E2]], ptr [[D2]], align 8
@@ -208,8 +208,8 @@ define void @fpext_v16xf16_v16xf32(ptr %s0, ptr %d0) {
 ;
 ; CHECK-F16C-LABEL: define void @fpext_v16xf16_v16xf32(
 ; CHECK-F16C-SAME: ptr [[S0:%.*]], ptr [[D0:%.*]]) #[[ATTR0]] {
-; CHECK-F16C-NEXT:    [[S8:%.*]] = getelementptr inbounds half, ptr [[S0]], i64 8
-; CHECK-F16C-NEXT:    [[D8:%.*]] = getelementptr inbounds float, ptr [[D0]], i64 8
+; CHECK-F16C-NEXT:    [[S8:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 16
+; CHECK-F16C-NEXT:    [[D8:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 32
 ; CHECK-F16C-NEXT:    [[TMP1:%.*]] = load <8 x half>, ptr [[S0]], align 2
 ; CHECK-F16C-NEXT:    [[TMP2:%.*]] = fpext <8 x half> [[TMP1]] to <8 x float>
 ; CHECK-F16C-NEXT:    [[TMP3:%.*]] = load <8 x half>, ptr [[S8]], align 2
@@ -311,9 +311,9 @@ define void @fpext_v16xf16_v16xf32(ptr %s0, ptr %d0) {
 define void @fpround_v4xf32_v4xf16(ptr %s0, ptr %d0) {
 ; CHECK-LABEL: define void @fpround_v4xf32_v4xf16(
 ; CHECK-SAME: ptr [[S0:%.*]], ptr [[D0:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds float, ptr [[S0]], i64 1
-; CHECK-NEXT:    [[S2:%.*]] = getelementptr inbounds float, ptr [[S0]], i64 2
-; CHECK-NEXT:    [[S3:%.*]] = getelementptr inbounds float, ptr [[S0]], i64 3
+; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 4
+; CHECK-NEXT:    [[S2:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 8
+; CHECK-NEXT:    [[S3:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 12
 ; CHECK-NEXT:    [[L0:%.*]] = load float, ptr [[S0]], align 4
 ; CHECK-NEXT:    [[L1:%.*]] = load float, ptr [[S1]], align 4
 ; CHECK-NEXT:    [[L2:%.*]] = load float, ptr [[S2]], align 4
@@ -322,9 +322,9 @@ define void @fpround_v4xf32_v4xf16(ptr %s0, ptr %d0) {
 ; CHECK-NEXT:    [[T1:%.*]] = fptrunc float [[L1]] to half
 ; CHECK-NEXT:    [[T2:%.*]] = fptrunc float [[L2]] to half
 ; CHECK-NEXT:    [[T3:%.*]] = fptrunc float [[L3]] to half
-; CHECK-NEXT:    [[D1:%.*]] = getelementptr inbounds half, ptr [[D0]], i64 1
-; CHECK-NEXT:    [[D2:%.*]] = getelementptr inbounds half, ptr [[D0]], i64 2
-; CHECK-NEXT:    [[D3:%.*]] = getelementptr inbounds half, ptr [[D0]], i64 3
+; CHECK-NEXT:    [[D1:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 2
+; CHECK-NEXT:    [[D2:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 4
+; CHECK-NEXT:    [[D3:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 6
 ; CHECK-NEXT:    store half [[T0]], ptr [[D0]], align 2
 ; CHECK-NEXT:    store half [[T1]], ptr [[D1]], align 2
 ; CHECK-NEXT:    store half [[T2]], ptr [[D2]], align 2
@@ -371,21 +371,21 @@ define void @fpround_v4xf32_v4xf16(ptr %s0, ptr %d0) {
 define void @fpround_v16xf32_v16xf16(ptr %s0, ptr %d0) {
 ; CHECK-LABEL: define void @fpround_v16xf32_v16xf16(
 ; CHECK-SAME: ptr [[S0:%.*]], ptr [[D0:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds float, ptr [[S0]], i64 1
-; CHECK-NEXT:    [[S2:%.*]] = getelementptr inbounds float, ptr [[S0]], i64 2
-; CHECK-NEXT:    [[S3:%.*]] = getelementptr inbounds float, ptr [[S0]], i64 3
-; CHECK-NEXT:    [[S4:%.*]] = getelementptr inbounds float, ptr [[S0]], i64 4
-; CHECK-NEXT:    [[S5:%.*]] = getelementptr inbounds float, ptr [[S0]], i64 5
-; CHECK-NEXT:    [[S6:%.*]] = getelementptr inbounds float, ptr [[S0]], i64 6
-; CHECK-NEXT:    [[S7:%.*]] = getelementptr inbounds float, ptr [[S0]], i64 7
-; CHECK-NEXT:    [[S8:%.*]] = getelementptr inbounds float, ptr [[S0]], i64 8
-; CHECK-NEXT:    [[S9:%.*]] = getelementptr inbounds float, ptr [[S0]], i64 9
-; CHECK-NEXT:    [[S10:%.*]] = getelementptr inbounds float, ptr [[S0]], i64 10
-; CHECK-NEXT:    [[S11:%.*]] = getelementptr inbounds float, ptr [[S0]], i64 11
-; CHECK-NEXT:    [[S12:%.*]] = getelementptr inbounds float, ptr [[S0]], i64 12
-; CHECK-NEXT:    [[S13:%.*]] = getelementptr inbounds float, ptr [[S0]], i64 13
-; CHECK-NEXT:    [[S14:%.*]] = getelementptr inbounds float, ptr [[S0]], i64 14
-; CHECK-NEXT:    [[S15:%.*]] = getelementptr inbounds float, ptr [[S0]], i64 15
+; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 4
+; CHECK-NEXT:    [[S2:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 8
+; CHECK-NEXT:    [[S3:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 12
+; CHECK-NEXT:    [[S4:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 16
+; CHECK-NEXT:    [[S5:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 20
+; CHECK-NEXT:    [[S6:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 24
+; CHECK-NEXT:    [[S7:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 28
+; CHECK-NEXT:    [[S8:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 32
+; CHECK-NEXT:    [[S9:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 36
+; CHECK-NEXT:    [[S10:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 40
+; CHECK-NEXT:    [[S11:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 44
+; CHECK-NEXT:    [[S12:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 48
+; CHECK-NEXT:    [[S13:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 52
+; CHECK-NEXT:    [[S14:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 56
+; CHECK-NEXT:    [[S15:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 60
 ; CHECK-NEXT:    [[L0:%.*]] = load float, ptr [[S0]], align 4
 ; CHECK-NEXT:    [[L1:%.*]] = load float, ptr [[S1]], align 4
 ; CHECK-NEXT:    [[L2:%.*]] = load float, ptr [[S2]], align 4
@@ -418,21 +418,21 @@ define void @fpround_v16xf32_v16xf16(ptr %s0, ptr %d0) {
 ; CHECK-NEXT:    [[T13:%.*]] = fptrunc float [[L13]] to half
 ; CHECK-NEXT:    [[T14:%.*]] = fptrunc float [[L14]] to half
 ; CHECK-NEXT:    [[T15:%.*]] = fptrunc float [[L15]] to half
-; CHECK-NEXT:    [[D1:%.*]] = getelementptr inbounds half, ptr [[D0]], i64 1
-; CHECK-NEXT:    [[D2:%.*]] = getelementptr inbounds half, ptr [[D0]], i64 2
-; CHECK-NEXT:    [[D3:%.*]] = getelementptr inbounds half, ptr [[D0]], i64 3
-; CHECK-NEXT:    [[D4:%.*]] = getelementptr inbounds half, ptr [[D0]], i64 4
-; CHECK-NEXT:    [[D5:%.*]] = getelementptr inbounds half, ptr [[D0]], i64 5
-; CHECK-NEXT:    [[D6:%.*]] = getelementptr inbounds half, ptr [[D0]], i64 6
-; CHECK-NEXT:    [[D7:%.*]] = getelementptr inbounds half, ptr [[D0]], i64 7
-; CHECK-NEXT:    [[D8:%.*]] = getelementptr inbounds half, ptr [[D0]], i64 8
-; CHECK-NEXT:    [[D9:%.*]] = getelementptr inbounds half, ptr [[D0]], i64 9
-; CHECK-NEXT:    [[D10:%.*]] = getelementptr inbounds half, ptr [[D0]], i64 10
-; CHECK-NEXT:    [[D11:%.*]] = getelementptr inbounds half, ptr [[D0]], i64 11
-; CHECK-NEXT:    [[D12:%.*]] = getelementptr inbounds half, ptr [[D0]], i64 12
-; CHECK-NEXT:    [[D13:%.*]] = getelementptr inbounds half, ptr [[D0]], i64 13
-; CHECK-NEXT:    [[D14:%.*]] = getelementptr inbounds half, ptr [[D0]], i64 14
-; CHECK-NEXT:    [[D15:%.*]] = getelementptr inbounds half, ptr [[D0]], i64 15
+; CHECK-NEXT:    [[D1:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 2
+; CHECK-NEXT:    [[D2:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 4
+; CHECK-NEXT:    [[D3:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 6
+; CHECK-NEXT:    [[D4:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 8
+; CHECK-NEXT:    [[D5:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 10
+; CHECK-NEXT:    [[D6:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 12
+; CHECK-NEXT:    [[D7:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 14
+; CHECK-NEXT:    [[D8:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 16
+; CHECK-NEXT:    [[D9:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 18
+; CHECK-NEXT:    [[D10:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 20
+; CHECK-NEXT:    [[D11:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 22
+; CHECK-NEXT:    [[D12:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 24
+; CHECK-NEXT:    [[D13:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 26
+; CHECK-NEXT:    [[D14:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 28
+; CHECK-NEXT:    [[D15:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 30
 ; CHECK-NEXT:    store half [[T0]], ptr [[D0]], align 2
 ; CHECK-NEXT:    store half [[T1]], ptr [[D1]], align 2
 ; CHECK-NEXT:    store half [[T2]], ptr [[D2]], align 2
@@ -553,12 +553,12 @@ define void @fpround_v16xf32_v16xf16(ptr %s0, ptr %d0) {
 define void @fpround_v2xf64_v2xf16(ptr %s0, ptr %d0) {
 ; CHECK-LABEL: define void @fpround_v2xf64_v2xf16(
 ; CHECK-SAME: ptr [[S0:%.*]], ptr [[D0:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds double, ptr [[S0]], i64 1
+; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds i8, ptr [[S0]], i64 8
 ; CHECK-NEXT:    [[L0:%.*]] = load double, ptr [[S0]], align 4
 ; CHECK-NEXT:    [[L1:%.*]] = load double, ptr [[S1]], align 4
 ; CHECK-NEXT:    [[T0:%.*]] = fptrunc double [[L0]] to half
 ; CHECK-NEXT:    [[T1:%.*]] = fptrunc double [[L1]] to half
-; CHECK-NEXT:    [[D1:%.*]] = getelementptr inbounds half, ptr [[D0]], i64 1
+; CHECK-NEXT:    [[D1:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 2
 ; CHECK-NEXT:    store half [[T0]], ptr [[D0]], align 2
 ; CHECK-NEXT:    store half [[T1]], ptr [[D1]], align 2
 ; CHECK-NEXT:    ret void
@@ -567,7 +567,7 @@ define void @fpround_v2xf64_v2xf16(ptr %s0, ptr %d0) {
 ; CHECK-F16C-SAME: ptr [[S0:%.*]], ptr [[D0:%.*]]) #[[ATTR0]] {
 ; CHECK-F16C-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr [[S0]], align 4
 ; CHECK-F16C-NEXT:    [[TMP2:%.*]] = fptrunc <2 x double> [[TMP1]] to <2 x half>
-; CHECK-F16C-NEXT:    [[D1:%.*]] = getelementptr inbounds half, ptr [[D0]], i64 1
+; CHECK-F16C-NEXT:    [[D1:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 2
 ; CHECK-F16C-NEXT:    [[T0:%.*]] = extractelement <2 x half> [[TMP2]], i64 0
 ; CHECK-F16C-NEXT:    store half [[T0]], ptr [[D0]], align 2
 ; CHECK-F16C-NEXT:    [[T1:%.*]] = extractelement <2 x half> [[TMP2]], i64 1
@@ -578,7 +578,7 @@ define void @fpround_v2xf64_v2xf16(ptr %s0, ptr %d0) {
 ; CHECK-AVX512-SAME: ptr [[S0:%.*]], ptr [[D0:%.*]]) #[[ATTR0]] {
 ; CHECK-AVX512-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr [[S0]], align 4
 ; CHECK-AVX512-NEXT:    [[TMP2:%.*]] = fptrunc <2 x double> [[TMP1]] to <2 x half>
-; CHECK-AVX512-NEXT:    [[D1:%.*]] = getelementptr inbounds half, ptr [[D0]], i64 1
+; CHECK-AVX512-NEXT:    [[D1:%.*]] = getelementptr inbounds i8, ptr [[D0]], i64 2
 ; CHECK-AVX512-NEXT:    [[T0:%.*]] = extractelement <2 x half> [[TMP2]], i64 0
 ; CHECK-AVX512-NEXT:    store half [[T0]], ptr [[D0]], align 2
 ; CHECK-AVX512-NEXT:    [[T1:%.*]] = extractelement <2 x half> [[TMP2]], i64 1

@@ -258,7 +258,7 @@ define void @urem_udiv_feeds_lane(ptr %a, ptr %b, ptr %r, ptr %q) {
 ; CHECK-LABEL: define void @urem_udiv_feeds_lane(
 ; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]], ptr [[R:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[PA1:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 1
+; CHECK-NEXT:    [[PA1:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 4
 ; CHECK-NEXT:    [[A1:%.*]] = load i32, ptr [[PA1]], align 4
 ; CHECK-NEXT:    [[TMP0:%.*]] = call <4 x i32> @llvm.masked.load.v4i32.p0(ptr align 4 [[A]], <4 x i1> <i1 true, i1 false, i1 true, i1 true>, <4 x i32> poison)
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[B]], align 4
@@ -308,13 +308,13 @@ define void @urem_udiv_copyable_lane(ptr %a, ptr %b, ptr %x, ptr %y, ptr %r) {
 ; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]], ptr [[X:%.*]], ptr [[Y:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[X0:%.*]] = load i32, ptr [[X]], align 4
-; CHECK-NEXT:    [[PX1:%.*]] = getelementptr inbounds i32, ptr [[X]], i64 1
-; CHECK-NEXT:    [[PX2:%.*]] = getelementptr inbounds i32, ptr [[X]], i64 2
+; CHECK-NEXT:    [[PX1:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 4
+; CHECK-NEXT:    [[PX2:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 8
 ; CHECK-NEXT:    [[Y0:%.*]] = load i32, ptr [[Y]], align 4
-; CHECK-NEXT:    [[PY1:%.*]] = getelementptr inbounds i32, ptr [[Y]], i64 1
+; CHECK-NEXT:    [[PY1:%.*]] = getelementptr inbounds i8, ptr [[Y]], i64 4
 ; CHECK-NEXT:    [[Y1:%.*]] = load i32, ptr [[PY1]], align 4
-; CHECK-NEXT:    [[PY2:%.*]] = getelementptr inbounds i32, ptr [[Y]], i64 2
-; CHECK-NEXT:    [[PR4:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 4
+; CHECK-NEXT:    [[PY2:%.*]] = getelementptr inbounds i8, ptr [[Y]], i64 8
+; CHECK-NEXT:    [[PR4:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 16
 ; CHECK-NEXT:    [[X1:%.*]] = load i32, ptr [[PX1]], align 4
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i32>, ptr [[PX2]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[PY2]], align 4
@@ -394,15 +394,15 @@ define void @urem_udiv_phi_operands(ptr %p, ptr %r, ptr %q, i1 %c) {
 ; CHECK-LABEL: define void @urem_udiv_phi_operands(
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[R:%.*]], ptr [[Q:%.*]], i1 [[C:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[PA0:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 0
-; CHECK-NEXT:    [[PB0:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 4
+; CHECK-NEXT:    [[PA0:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 0
+; CHECK-NEXT:    [[PB0:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 16
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[PA0]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[PB0]], align 4
 ; CHECK-NEXT:    br i1 [[C]], label %[[BB:.*]], label %[[BB]]
 ; CHECK:       [[BB]]:
 ; CHECK-NEXT:    [[TMP2:%.*]] = phi <4 x i32> [ [[TMP0]], %[[ENTRY]] ], [ [[TMP0]], %[[ENTRY]] ]
 ; CHECK-NEXT:    [[TMP3:%.*]] = phi <4 x i32> [ [[TMP1]], %[[ENTRY]] ], [ [[TMP1]], %[[ENTRY]] ]
-; CHECK-NEXT:    [[PR0:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 0
+; CHECK-NEXT:    [[PR0:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 0
 ; CHECK-NEXT:    [[TMP4:%.*]] = urem <4 x i32> [[TMP2]], [[TMP3]]
 ; CHECK-NEXT:    [[TMP5:%.*]] = udiv <4 x i32> [[TMP2]], [[TMP3]]
 ; CHECK-NEXT:    [[D0:%.*]] = extractelement <4 x i32> [[TMP5]], i64 0
@@ -460,7 +460,7 @@ define void @urem_udiv_arg_operands(i32 %a0, i32 %b0, i32 %a1, i32 %b1, i32 %a2,
 ; CHECK-LABEL: define void @urem_udiv_arg_operands(
 ; CHECK-SAME: i32 [[A0:%.*]], i32 [[B0:%.*]], i32 [[A1:%.*]], i32 [[B1:%.*]], i32 [[A2:%.*]], i32 [[B2:%.*]], i32 [[A3:%.*]], i32 [[B3:%.*]], ptr [[R:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[PR0:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 0
+; CHECK-NEXT:    [[PR0:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <4 x i32> poison, i32 [[A0]], i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x i32> [[TMP0]], i32 [[A1]], i64 1
 ; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> [[TMP1]], i32 [[A2]], i64 2
@@ -768,8 +768,8 @@ define void @urem_udiv_operand_other_user(ptr %x, ptr %y, ptr %r, ptr %q, ptr %o
 ; CHECK-LABEL: define void @urem_udiv_operand_other_user(
 ; CHECK-SAME: ptr [[X:%.*]], ptr [[Y:%.*]], ptr [[R:%.*]], ptr [[Q:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[PX1:%.*]] = getelementptr inbounds i32, ptr [[X]], i64 1
-; CHECK-NEXT:    [[PY1:%.*]] = getelementptr inbounds i32, ptr [[Y]], i64 1
+; CHECK-NEXT:    [[PX1:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 4
+; CHECK-NEXT:    [[PY1:%.*]] = getelementptr inbounds i8, ptr [[Y]], i64 4
 ; CHECK-NEXT:    [[X0:%.*]] = load i32, ptr [[X]], align 4
 ; CHECK-NEXT:    [[Y0:%.*]] = load i32, ptr [[Y]], align 4
 ; CHECK-NEXT:    call void @side()

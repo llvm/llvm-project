@@ -189,7 +189,7 @@ define void @test_exit_branch_cost(ptr %dst, ptr noalias %x.ptr, ptr noalias %y.
 ; COMMON-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; COMMON:       [[VECTOR_BODY]]:
 ; COMMON-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_STORE_CONTINUE17:.*]] ]
-; COMMON-NEXT:    [[TMP5:%.*]] = getelementptr i64, ptr [[X_PTR]], i64 [[INDEX]]
+; COMMON-NEXT:    [[TMP5:%.*]] = getelementptr [8 x i8], ptr [[X_PTR]], i64 [[INDEX]]
 ; COMMON-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x i64>, ptr [[TMP5]], align 8
 ; COMMON-NEXT:    [[TMP6:%.*]] = icmp eq <2 x i64> [[WIDE_LOAD]], zeroinitializer
 ; COMMON-NEXT:    [[TMP7:%.*]] = xor <2 x i1> [[TMP6]], splat (i1 true)
@@ -332,7 +332,7 @@ define void @invalid_legacy_cost(i64 %N, ptr %x) #0 {
 ; COST1-NEXT:    [[TMP7:%.*]] = alloca i8, i64 0, align 16
 ; COST1-NEXT:    [[TMP8:%.*]] = insertelement <2 x ptr> poison, ptr [[TMP6]], i64 0
 ; COST1-NEXT:    [[TMP9:%.*]] = insertelement <2 x ptr> [[TMP8]], ptr [[TMP7]], i64 1
-; COST1-NEXT:    [[TMP2:%.*]] = getelementptr ptr, ptr [[X]], i64 [[INDEX]]
+; COST1-NEXT:    [[TMP2:%.*]] = getelementptr [8 x i8], ptr [[X]], i64 [[INDEX]]
 ; COST1-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP2]], i64 16
 ; COST1-NEXT:    store <2 x ptr> [[TMP5]], ptr [[TMP2]], align 8
 ; COST1-NEXT:    store <2 x ptr> [[TMP9]], ptr [[TMP3]], align 8
@@ -360,7 +360,7 @@ define void @invalid_legacy_cost(i64 %N, ptr %x) #0 {
 ; COST10-NEXT:    [[TMP6:%.*]] = alloca i8, i64 0, align 16
 ; COST10-NEXT:    [[TMP4:%.*]] = insertelement <2 x ptr> poison, ptr [[TMP1]], i64 0
 ; COST10-NEXT:    [[TMP5:%.*]] = insertelement <2 x ptr> [[TMP4]], ptr [[TMP6]], i64 1
-; COST10-NEXT:    [[TMP2:%.*]] = getelementptr ptr, ptr [[X]], i64 [[INDEX]]
+; COST10-NEXT:    [[TMP2:%.*]] = getelementptr [8 x i8], ptr [[X]], i64 [[INDEX]]
 ; COST10-NEXT:    store <2 x ptr> [[TMP5]], ptr [[TMP2]], align 8
 ; COST10-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 2
 ; COST10-NEXT:    [[TMP3:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
@@ -630,7 +630,7 @@ define void @forced_scalar_instr(ptr %gep.dst) {
 ; COMMON-NEXT:    [[TMP2:%.*]] = extractelement <4 x i1> [[TMP1]], i64 0
 ; COMMON-NEXT:    br i1 [[TMP2]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
 ; COMMON:       [[PRED_STORE_IF]]:
-; COMMON-NEXT:    [[TMP5:%.*]] = getelementptr i32, ptr [[GEP_DST]], i64 [[INDEX]]
+; COMMON-NEXT:    [[TMP5:%.*]] = getelementptr [4 x i8], ptr [[GEP_DST]], i64 [[INDEX]]
 ; COMMON-NEXT:    [[TMP6:%.*]] = or i32 [[TMP0]], 1
 ; COMMON-NEXT:    store i32 [[TMP6]], ptr [[TMP5]], align 4
 ; COMMON-NEXT:    br label %[[PRED_STORE_CONTINUE]]
@@ -640,7 +640,7 @@ define void @forced_scalar_instr(ptr %gep.dst) {
 ; COMMON:       [[PRED_STORE_IF1]]:
 ; COMMON-NEXT:    [[TMP8:%.*]] = add i64 [[INDEX]], 1
 ; COMMON-NEXT:    [[TMP9:%.*]] = add i32 [[TMP0]], 1
-; COMMON-NEXT:    [[TMP10:%.*]] = getelementptr i32, ptr [[GEP_DST]], i64 [[TMP8]]
+; COMMON-NEXT:    [[TMP10:%.*]] = getelementptr [4 x i8], ptr [[GEP_DST]], i64 [[TMP8]]
 ; COMMON-NEXT:    [[TMP11:%.*]] = or i32 [[TMP9]], 1
 ; COMMON-NEXT:    store i32 [[TMP11]], ptr [[TMP10]], align 4
 ; COMMON-NEXT:    br label %[[PRED_STORE_CONTINUE2]]
@@ -650,7 +650,7 @@ define void @forced_scalar_instr(ptr %gep.dst) {
 ; COMMON:       [[PRED_STORE_IF3]]:
 ; COMMON-NEXT:    [[TMP13:%.*]] = add i64 [[INDEX]], 2
 ; COMMON-NEXT:    [[TMP14:%.*]] = add i32 [[TMP0]], 2
-; COMMON-NEXT:    [[TMP15:%.*]] = getelementptr i32, ptr [[GEP_DST]], i64 [[TMP13]]
+; COMMON-NEXT:    [[TMP15:%.*]] = getelementptr [4 x i8], ptr [[GEP_DST]], i64 [[TMP13]]
 ; COMMON-NEXT:    [[TMP16:%.*]] = or i32 [[TMP14]], 1
 ; COMMON-NEXT:    store i32 [[TMP16]], ptr [[TMP15]], align 4
 ; COMMON-NEXT:    br label %[[PRED_STORE_CONTINUE4]]
@@ -660,7 +660,7 @@ define void @forced_scalar_instr(ptr %gep.dst) {
 ; COMMON:       [[PRED_STORE_IF5]]:
 ; COMMON-NEXT:    [[TMP18:%.*]] = add i64 [[INDEX]], 3
 ; COMMON-NEXT:    [[TMP19:%.*]] = add i32 [[TMP0]], 3
-; COMMON-NEXT:    [[TMP20:%.*]] = getelementptr i32, ptr [[GEP_DST]], i64 [[TMP18]]
+; COMMON-NEXT:    [[TMP20:%.*]] = getelementptr [4 x i8], ptr [[GEP_DST]], i64 [[TMP18]]
 ; COMMON-NEXT:    [[TMP21:%.*]] = or i32 [[TMP19]], 1
 ; COMMON-NEXT:    store i32 [[TMP21]], ptr [[TMP20]], align 4
 ; COMMON-NEXT:    br label %[[PRED_STORE_CONTINUE6]]

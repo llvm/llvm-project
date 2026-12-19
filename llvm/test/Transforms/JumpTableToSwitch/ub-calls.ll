@@ -30,7 +30,7 @@ define i32 @g0() addrspace(1) {
 define i32 @test_holes(i64 %i) {
 ; CHECK-LABEL: define i32 @test_holes(
 ; CHECK-SAME: i64 [[I:%.*]]) {
-; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [4 x ptr], ptr @table1, i64 0, i64 [[I]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [8 x i8], ptr @table1, i64 [[I]]
 ; CHECK-NEXT:    [[F:%.*]] = load ptr, ptr [[P]], align 8
 ; CHECK-NEXT:    switch i64 [[I]], label %[[DEFAULT_SWITCH_CASE_UNREACHABLE:.*]] [
 ; CHECK-NEXT:      i64 1, label %[[CALL_1:.*]]
@@ -57,7 +57,7 @@ define i32 @test_holes(i64 %i) {
 define i32 @test_all_ubs(i64 %i) {
 ; CHECK-LABEL: define i32 @test_all_ubs(
 ; CHECK-SAME: i64 [[I:%.*]]) {
-; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [3 x ptr], ptr @table2, i64 0, i64 [[I]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [8 x i8], ptr @table2, i64 [[I]]
 ; CHECK-NEXT:    [[F:%.*]] = load ptr, ptr [[P]], align 8
 ; CHECK-NEXT:    [[R:%.*]] = call i32 [[F]]()
 ; CHECK-NEXT:    ret i32 [[R]]
@@ -71,7 +71,7 @@ define i32 @test_all_ubs(i64 %i) {
 define i32 @test_valid_null(i64 %i) null_pointer_is_valid {
 ; CHECK-LABEL: define i32 @test_valid_null(
 ; CHECK-SAME: i64 [[I:%.*]]) #[[ATTR0:[0-9]+]] {
-; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [3 x ptr], ptr @table3, i64 0, i64 [[I]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [8 x i8], ptr @table3, i64 [[I]]
 ; CHECK-NEXT:    [[F:%.*]] = load ptr, ptr [[P]], align 8
 ; CHECK-NEXT:    [[R:%.*]] = call i32 [[F]]()
 ; CHECK-NEXT:    ret i32 [[R]]
@@ -86,7 +86,7 @@ define i32 @test_valid_null(i64 %i) null_pointer_is_valid {
 define i32 @test_valid_null_addrspace(i64 %i) {
 ; CHECK-LABEL: define i32 @test_valid_null_addrspace(
 ; CHECK-SAME: i64 [[I:%.*]]) {
-; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [3 x ptr addrspace(1)], ptr @table4, i64 0, i64 [[I]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [8 x i8], ptr @table4, i64 [[I]]
 ; CHECK-NEXT:    [[F:%.*]] = load ptr addrspace(1), ptr [[P]], align 8
 ; CHECK-NEXT:    [[R:%.*]] = call addrspace(1) i32 [[F]]()
 ; CHECK-NEXT:    ret i32 [[R]]

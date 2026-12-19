@@ -84,7 +84,7 @@ define internal void @internal_load_propagation(ptr byval(%struct.S) %s) {
 ; CHECK-LABEL: define internal void @internal_load_propagation(
 ; CHECK-SAME: ptr byval([[STRUCT_S:%.*]]) align 4 alignstack(16) [[S:%.*]]) {
 ; CHECK-NEXT:    [[V1:%.*]] = load i32, ptr [[S]], align 16
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [[STRUCT_S]], ptr [[S]], i64 0, i32 1
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr [[S]], i64 4
 ; CHECK-NEXT:    [[V2:%.*]] = load i32, ptr [[GEP]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -99,7 +99,7 @@ define void @extern_load_propagation(ptr byval(%struct.S) %s) {
 ; CHECK-LABEL: define void @extern_load_propagation(
 ; CHECK-SAME: ptr byval([[STRUCT_S:%.*]]) align 4 [[S:%.*]]) {
 ; CHECK-NEXT:    [[V1:%.*]] = load i32, ptr [[S]], align 4
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [[STRUCT_S]], ptr [[S]], i64 0, i32 1
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr [[S]], i64 4
 ; CHECK-NEXT:    [[V2:%.*]] = load i32, ptr [[GEP]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -114,7 +114,7 @@ define ptx_kernel void @kernel_load_propagation(ptr byval(%struct.S) align 1 %s)
 ; CHECK-LABEL: define ptx_kernel void @kernel_load_propagation(
 ; CHECK-SAME: ptr byval([[STRUCT_S:%.*]]) align 4 [[S:%.*]]) {
 ; CHECK-NEXT:    [[V1:%.*]] = load i32, ptr [[S]], align 4
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [[STRUCT_S]], ptr [[S]], i64 0, i32 1
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr [[S]], i64 4
 ; CHECK-NEXT:    [[V2:%.*]] = load i32, ptr [[GEP]], align 4
 ; CHECK-NEXT:    ret void
 ;

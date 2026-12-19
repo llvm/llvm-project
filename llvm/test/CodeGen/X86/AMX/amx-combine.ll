@@ -107,7 +107,7 @@ define void @test_tile_dpbssd(ptr byval(%struct.__tile1024i_str) align 64 %a, pt
 ; CHECK-NEXT:    [[A_TILE_PTR:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 64
 ; CHECK-NEXT:    [[TMP3:%.*]] = sext i16 [[A_COL]] to i64
 ; CHECK-NEXT:    [[TMP4:%.*]] = call x86_amx @llvm.x86.tileloadd64.internal(i16 [[A_ROW]], i16 [[A_COL]], ptr [[A_TILE_PTR]], i64 [[TMP3]])
-; CHECK-NEXT:    [[C_TILE_PTR:%.*]] = getelementptr inbounds [[STRUCT___TILE1024I_STR:%.*]], ptr [[C:%.*]], i64 0, i32 3
+; CHECK-NEXT:    [[C_TILE_PTR:%.*]] = getelementptr inbounds i8, ptr [[C:%.*]], i64 64
 ; CHECK-NEXT:    [[TMP5:%.*]] = sext i16 [[B_ROW]] to i64
 ; CHECK-NEXT:    [[TMP6:%.*]] = call x86_amx @llvm.x86.tileloadd64.internal(i16 [[A_ROW]], i16 [[B_ROW]], ptr [[C_TILE_PTR]], i64 [[TMP5]])
 ; CHECK-NEXT:    [[TMP1:%.*]] = sext i16 [[B_ROW]] to i64

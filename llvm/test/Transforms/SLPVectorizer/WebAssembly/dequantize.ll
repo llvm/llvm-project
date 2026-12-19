@@ -7,7 +7,7 @@ define void @dequantize_row_iq4_nl(ptr %arg, ptr noalias %arg1, i64 %arg2) {
 ; CHECK-LABEL: define void @dequantize_row_iq4_nl(
 ; CHECK-SAME: ptr [[ARG:%.*]], ptr noalias [[ARG1:%.*]], i64 [[ARG2:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[BB:.*:]]
-; CHECK-NEXT:    [[I:%.*]] = getelementptr [18 x i8], ptr [[ARG]], i32 0
+; CHECK-NEXT:    [[I:%.*]] = getelementptr i8, ptr [[ARG]], i32 0
 ; CHECK-NEXT:    [[I3:%.*]] = load i16, ptr [[I]], align 2
 ; CHECK-NEXT:    [[I4:%.*]] = zext i16 [[I3]] to i32
 ; CHECK-NEXT:    [[I5:%.*]] = shl i32 [[I4]], 17
@@ -163,7 +163,7 @@ define void @dequantize_row_mxfp4(ptr %arg, ptr noalias %arg1, i64 %arg2) {
 ; CHECK-LABEL: define void @dequantize_row_mxfp4(
 ; CHECK-SAME: ptr [[ARG:%.*]], ptr noalias [[ARG1:%.*]], i64 [[ARG2:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[BB:.*:]]
-; CHECK-NEXT:    [[I:%.*]] = getelementptr [17 x i8], ptr [[ARG]], i32 0
+; CHECK-NEXT:    [[I:%.*]] = getelementptr i8, ptr [[ARG]], i32 0
 ; CHECK-NEXT:    [[I3:%.*]] = load i8, ptr [[I]], align 1
 ; CHECK-NEXT:    [[I4:%.*]] = zext i8 [[I3]] to i32
 ; CHECK-NEXT:    [[I5:%.*]] = shl i32 [[I4]], 23
@@ -302,7 +302,7 @@ define void @dequantize_row_q4_K(ptr noalias %arg, ptr %arg1, i64 %arg2) {
 ; CHECK-LABEL: define void @dequantize_row_q4_K(
 ; CHECK-SAME: ptr noalias [[ARG:%.*]], ptr [[ARG1:%.*]], i64 [[ARG2:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[BB:.*:]]
-; CHECK-NEXT:    [[I:%.*]] = getelementptr [144 x i8], ptr [[ARG]], i32 0
+; CHECK-NEXT:    [[I:%.*]] = getelementptr i8, ptr [[ARG]], i32 0
 ; CHECK-NEXT:    [[I3:%.*]] = getelementptr i8, ptr [[I]], i32 16
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr [[I3]], align 1
 ; CHECK-NEXT:    [[TMP1:%.*]] = and <4 x i8> [[TMP0]], splat (i8 15)

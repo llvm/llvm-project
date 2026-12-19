@@ -403,7 +403,7 @@ declare void @llvm.memcpy.p0.p0.i64(ptr noalias nocapture writeonly, ptr noalias
 define linkonce_odr dereferenceable(1) ptr @spam(ptr %arg, i32 %arg1) align 2 {
 ; CHECK-LABEL: @spam(
 ; CHECK-NEXT:  bb:
-; CHECK-NEXT:    [[TMP:%.*]] = getelementptr inbounds nuw [[STRUCT_BAZ_1:%.*]], ptr [[ARG:%.*]], i32 0, i32 3
+; CHECK-NEXT:    [[TMP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARG:%.*]], i64 16
 ; CHECK-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[TMP]], align 8
 ; CHECK-NEXT:    [[TMP3:%.*]] = sext i32 [[ARG1:%.*]] to i64
 ; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[TMP2]], i64 [[TMP3]]
@@ -424,7 +424,7 @@ define ptr @wobble(ptr %arg, i32 %arg1) align 2 {
 ; CHECK-NEXT:    [[TMP2:%.*]] = xor i32 [[TMP]], [[ARG1]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = and i32 [[TMP2]], 65535
 ; CHECK-NEXT:    [[TMP4:%.*]] = mul i32 [[ARG1]], 8
-; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw [[STRUCT_BLAM_2:%.*]], ptr [[ARG:%.*]], i32 0, i32 1
+; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[ARG:%.*]], i64 24
 ; CHECK-NEXT:    [[TMP6:%.*]] = load i32, ptr [[TMP5]], align 8
 ; CHECK-NEXT:    [[TMP7:%.*]] = and i32 [[TMP4]], [[TMP6]]
 ; CHECK-NEXT:    br label [[BB8:%.*]]

@@ -10,7 +10,7 @@ define protected amdgpu_kernel void @constant_load(i64 %i) sanitize_address {
 ; CHECK-LABEL: define protected amdgpu_kernel void @constant_load(
 ; CHECK-SAME: i64 [[I:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds [2 x i32], ptr addrspace(4) @x, i64 0, i64 [[I]]
+; CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(4) @x, i64 [[I]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = ptrtoint ptr addrspace(4) [[A]] to i64
 ; CHECK-NEXT:    [[TMP1:%.*]] = lshr i64 [[TMP0]], 3
 ; CHECK-NEXT:    [[TMP2:%.*]] = add i64 [[TMP1]], 2147450880
@@ -40,7 +40,7 @@ define protected amdgpu_kernel void @constant_load(i64 %i) sanitize_address {
 ; RECOV-LABEL: define protected amdgpu_kernel void @constant_load(
 ; RECOV-SAME: i64 [[I:%.*]]) #[[ATTR0:[0-9]+]] {
 ; RECOV-NEXT:  entry:
-; RECOV-NEXT:    [[A:%.*]] = getelementptr inbounds [2 x i32], ptr addrspace(4) @x, i64 0, i64 [[I]]
+; RECOV-NEXT:    [[A:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(4) @x, i64 [[I]]
 ; RECOV-NEXT:    [[TMP0:%.*]] = ptrtoint ptr addrspace(4) [[A]] to i64
 ; RECOV-NEXT:    [[TMP1:%.*]] = lshr i64 [[TMP0]], 3
 ; RECOV-NEXT:    [[TMP2:%.*]] = add i64 [[TMP1]], 2147450880
@@ -70,7 +70,7 @@ define protected amdgpu_kernel void @constant_load_8(i64 %i) sanitize_address {
 ; CHECK-LABEL: define protected amdgpu_kernel void @constant_load_8(
 ; CHECK-SAME: i64 [[I:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds [2 x i64], ptr addrspace(4) @x8, i64 0, i64 [[I]]
+; CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds [8 x i8], ptr addrspace(4) @x8, i64 [[I]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = ptrtoint ptr addrspace(4) [[A]] to i64
 ; CHECK-NEXT:    [[TMP1:%.*]] = lshr i64 [[TMP0]], 3
 ; CHECK-NEXT:    [[TMP2:%.*]] = add i64 [[TMP1]], 2147450880
@@ -95,7 +95,7 @@ define protected amdgpu_kernel void @constant_load_8(i64 %i) sanitize_address {
 ; RECOV-LABEL: define protected amdgpu_kernel void @constant_load_8(
 ; RECOV-SAME: i64 [[I:%.*]]) #[[ATTR0]] {
 ; RECOV-NEXT:  entry:
-; RECOV-NEXT:    [[A:%.*]] = getelementptr inbounds [2 x i64], ptr addrspace(4) @x8, i64 0, i64 [[I]]
+; RECOV-NEXT:    [[A:%.*]] = getelementptr inbounds [8 x i8], ptr addrspace(4) @x8, i64 [[I]]
 ; RECOV-NEXT:    [[TMP0:%.*]] = ptrtoint ptr addrspace(4) [[A]] to i64
 ; RECOV-NEXT:    [[TMP1:%.*]] = lshr i64 [[TMP0]], 3
 ; RECOV-NEXT:    [[TMP2:%.*]] = add i64 [[TMP1]], 2147450880

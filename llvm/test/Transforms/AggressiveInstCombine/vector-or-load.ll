@@ -6,7 +6,7 @@
 ; using scalar types but whose logic does not apply to fixed length vectors.
 define <8 x i16> @or-load-fixed-length-vector(ptr %p1) {
 ; CHECK-LABEL: @or-load-fixed-length-vector(
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P1:%.*]], i32 1
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P1:%.*]], i64 1
 ; CHECK-NEXT:    [[L1:%.*]] = load <8 x i8>, ptr [[P1]], align 1
 ; CHECK-NEXT:    [[L2:%.*]] = load <8 x i8>, ptr [[P2]], align 1
 ; CHECK-NEXT:    [[E1:%.*]] = zext <8 x i8> [[L1]] to <8 x i16>
@@ -30,7 +30,7 @@ define <8 x i16> @or-load-fixed-length-vector(ptr %p1) {
 ; using scalar types but whose logic does not apply to scalable length vectors.
 define <vscale x 8 x i16> @or-load-scalable-vector(ptr %p1) {
 ; CHECK-LABEL: @or-load-scalable-vector(
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P1:%.*]], i32 1
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P1:%.*]], i64 1
 ; CHECK-NEXT:    [[L1:%.*]] = load <vscale x 8 x i8>, ptr [[P1]], align 1
 ; CHECK-NEXT:    [[L2:%.*]] = load <vscale x 8 x i8>, ptr [[P2]], align 1
 ; CHECK-NEXT:    [[E1:%.*]] = zext <vscale x 8 x i8> [[L1]] to <vscale x 8 x i16>

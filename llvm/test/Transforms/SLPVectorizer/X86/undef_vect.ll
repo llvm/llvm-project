@@ -6,7 +6,7 @@
 define void @_Z2azv(ptr %p) local_unnamed_addr {
 ; CHECK-LABEL: @_Z2azv(
 ; CHECK-NEXT:  for.body.lr.ph:
-; CHECK-NEXT:    [[DOTSROA_CAST_4:%.*]] = getelementptr inbounds %"struct.std::h.0.4.8.12.16.20.24.28.248.0.1.2.3.76", ptr [[P:%.*]], i64 4, i32 0
+; CHECK-NEXT:    [[DOTSROA_CAST_4:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 32
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i32>, ptr [[DOTSROA_CAST_4]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = call i32 @llvm.vector.reduce.smax.v8i32(<8 x i32> [[TMP0]])
 ; CHECK-NEXT:    [[OP_RDX1:%.*]] = call i32 @llvm.smax.i32(i32 0, i32 [[TMP2]])

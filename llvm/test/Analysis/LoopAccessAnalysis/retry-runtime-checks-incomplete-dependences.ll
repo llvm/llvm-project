@@ -12,10 +12,10 @@ define void @independent_pair_with_unknown_deps(ptr %a, i64 %offset, i64 %n) {
 ; DEFAULT-NEXT:      Run-time memory checks:
 ; DEFAULT-NEXT:      Check 0:
 ; DEFAULT-NEXT:        Comparing group GRP0:
-; DEFAULT-NEXT:          %gep.a.0 = getelementptr inbounds i32, ptr %a, i64 %iv.2
-; DEFAULT-NEXT:          %gep.a.1 = getelementptr inbounds i32, ptr %gep.a.0, i64 1
+; DEFAULT-NEXT:          %gep.a.0 = getelementptr inbounds [4 x i8], ptr %a, i64 %iv.2
+; DEFAULT-NEXT:          %gep.a.1 = getelementptr inbounds i8, ptr %gep.a.0, i64 4
 ; DEFAULT-NEXT:        Against group GRP1:
-; DEFAULT-NEXT:          %gep.a.off = getelementptr inbounds i32, ptr %a, i64 %iv.2.off
+; DEFAULT-NEXT:          %gep.a.off = getelementptr inbounds [4 x i8], ptr %a, i64 %iv.2.off
 ; DEFAULT-NEXT:      Grouped accesses:
 ; DEFAULT-NEXT:        Group GRP0:
 ; DEFAULT-NEXT:          (Low: %a High: ((8 * %n) + %a))
@@ -37,19 +37,19 @@ define void @independent_pair_with_unknown_deps(ptr %a, i64 %offset, i64 %n) {
 ; INCOMPLETE-NEXT:      Run-time memory checks:
 ; INCOMPLETE-NEXT:      Check 0:
 ; INCOMPLETE-NEXT:        Comparing group GRP0:
-; INCOMPLETE-NEXT:          %gep.a.0 = getelementptr inbounds i32, ptr %a, i64 %iv.2
+; INCOMPLETE-NEXT:          %gep.a.0 = getelementptr inbounds [4 x i8], ptr %a, i64 %iv.2
 ; INCOMPLETE-NEXT:        Against group GRP1:
-; INCOMPLETE-NEXT:          %gep.a.1 = getelementptr inbounds i32, ptr %gep.a.0, i64 1
+; INCOMPLETE-NEXT:          %gep.a.1 = getelementptr inbounds i8, ptr %gep.a.0, i64 4
 ; INCOMPLETE-NEXT:      Check 1:
 ; INCOMPLETE-NEXT:        Comparing group GRP0:
-; INCOMPLETE-NEXT:          %gep.a.0 = getelementptr inbounds i32, ptr %a, i64 %iv.2
+; INCOMPLETE-NEXT:          %gep.a.0 = getelementptr inbounds [4 x i8], ptr %a, i64 %iv.2
 ; INCOMPLETE-NEXT:        Against group GRP2:
-; INCOMPLETE-NEXT:          %gep.a.off = getelementptr inbounds i32, ptr %a, i64 %iv.2.off
+; INCOMPLETE-NEXT:          %gep.a.off = getelementptr inbounds [4 x i8], ptr %a, i64 %iv.2.off
 ; INCOMPLETE-NEXT:      Check 2:
 ; INCOMPLETE-NEXT:        Comparing group GRP1:
-; INCOMPLETE-NEXT:          %gep.a.1 = getelementptr inbounds i32, ptr %gep.a.0, i64 1
+; INCOMPLETE-NEXT:          %gep.a.1 = getelementptr inbounds i8, ptr %gep.a.0, i64 4
 ; INCOMPLETE-NEXT:        Against group GRP2:
-; INCOMPLETE-NEXT:          %gep.a.off = getelementptr inbounds i32, ptr %a, i64 %iv.2.off
+; INCOMPLETE-NEXT:          %gep.a.off = getelementptr inbounds [4 x i8], ptr %a, i64 %iv.2.off
 ; INCOMPLETE-NEXT:      Grouped accesses:
 ; INCOMPLETE-NEXT:        Group GRP0:
 ; INCOMPLETE-NEXT:          (Low: %a High: (-4 + (8 * %n) + %a))
@@ -99,42 +99,42 @@ define void @forked_store_with_unknown_deps(ptr %a, ptr %b, ptr %c, ptr %x, i64 
 ; DEFAULT-NEXT:        Comparing group GRP0:
 ; DEFAULT-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
 ; DEFAULT-NEXT:        Against group GRP2:
-; DEFAULT-NEXT:          %gep.x = getelementptr inbounds i32, ptr %x, i64 %iv
+; DEFAULT-NEXT:          %gep.x = getelementptr inbounds [4 x i8], ptr %x, i64 %iv
 ; DEFAULT-NEXT:      Check 1:
 ; DEFAULT-NEXT:        Comparing group GRP0:
 ; DEFAULT-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
 ; DEFAULT-NEXT:        Against group GRP3:
-; DEFAULT-NEXT:          %gep.c = getelementptr inbounds i32, ptr %c, i64 %iv
+; DEFAULT-NEXT:          %gep.c = getelementptr inbounds [4 x i8], ptr %c, i64 %iv
 ; DEFAULT-NEXT:      Check 2:
 ; DEFAULT-NEXT:        Comparing group GRP0:
 ; DEFAULT-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
 ; DEFAULT-NEXT:        Against group GRP4:
-; DEFAULT-NEXT:          %gep.x.off = getelementptr inbounds i32, ptr %x, i64 %iv.off
+; DEFAULT-NEXT:          %gep.x.off = getelementptr inbounds [4 x i8], ptr %x, i64 %iv.off
 ; DEFAULT-NEXT:      Check 3:
 ; DEFAULT-NEXT:        Comparing group GRP1:
 ; DEFAULT-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
 ; DEFAULT-NEXT:        Against group GRP2:
-; DEFAULT-NEXT:          %gep.x = getelementptr inbounds i32, ptr %x, i64 %iv
+; DEFAULT-NEXT:          %gep.x = getelementptr inbounds [4 x i8], ptr %x, i64 %iv
 ; DEFAULT-NEXT:      Check 4:
 ; DEFAULT-NEXT:        Comparing group GRP1:
 ; DEFAULT-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
 ; DEFAULT-NEXT:        Against group GRP3:
-; DEFAULT-NEXT:          %gep.c = getelementptr inbounds i32, ptr %c, i64 %iv
+; DEFAULT-NEXT:          %gep.c = getelementptr inbounds [4 x i8], ptr %c, i64 %iv
 ; DEFAULT-NEXT:      Check 5:
 ; DEFAULT-NEXT:        Comparing group GRP1:
 ; DEFAULT-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
 ; DEFAULT-NEXT:        Against group GRP4:
-; DEFAULT-NEXT:          %gep.x.off = getelementptr inbounds i32, ptr %x, i64 %iv.off
+; DEFAULT-NEXT:          %gep.x.off = getelementptr inbounds [4 x i8], ptr %x, i64 %iv.off
 ; DEFAULT-NEXT:      Check 6:
 ; DEFAULT-NEXT:        Comparing group GRP2:
-; DEFAULT-NEXT:          %gep.x = getelementptr inbounds i32, ptr %x, i64 %iv
+; DEFAULT-NEXT:          %gep.x = getelementptr inbounds [4 x i8], ptr %x, i64 %iv
 ; DEFAULT-NEXT:        Against group GRP3:
-; DEFAULT-NEXT:          %gep.c = getelementptr inbounds i32, ptr %c, i64 %iv
+; DEFAULT-NEXT:          %gep.c = getelementptr inbounds [4 x i8], ptr %c, i64 %iv
 ; DEFAULT-NEXT:      Check 7:
 ; DEFAULT-NEXT:        Comparing group GRP2:
-; DEFAULT-NEXT:          %gep.x = getelementptr inbounds i32, ptr %x, i64 %iv
+; DEFAULT-NEXT:          %gep.x = getelementptr inbounds [4 x i8], ptr %x, i64 %iv
 ; DEFAULT-NEXT:        Against group GRP4:
-; DEFAULT-NEXT:          %gep.x.off = getelementptr inbounds i32, ptr %x, i64 %iv.off
+; DEFAULT-NEXT:          %gep.x.off = getelementptr inbounds [4 x i8], ptr %x, i64 %iv.off
 ; DEFAULT-NEXT:      Grouped accesses:
 ; DEFAULT-NEXT:        Group GRP0:
 ; DEFAULT-NEXT:          (Low: %a High: ((4 * %n) + %a))
@@ -166,42 +166,42 @@ define void @forked_store_with_unknown_deps(ptr %a, ptr %b, ptr %c, ptr %x, i64 
 ; INCOMPLETE-NEXT:        Comparing group GRP0:
 ; INCOMPLETE-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
 ; INCOMPLETE-NEXT:        Against group GRP2:
-; INCOMPLETE-NEXT:          %gep.x = getelementptr inbounds i32, ptr %x, i64 %iv
+; INCOMPLETE-NEXT:          %gep.x = getelementptr inbounds [4 x i8], ptr %x, i64 %iv
 ; INCOMPLETE-NEXT:      Check 1:
 ; INCOMPLETE-NEXT:        Comparing group GRP0:
 ; INCOMPLETE-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
 ; INCOMPLETE-NEXT:        Against group GRP3:
-; INCOMPLETE-NEXT:          %gep.c = getelementptr inbounds i32, ptr %c, i64 %iv
+; INCOMPLETE-NEXT:          %gep.c = getelementptr inbounds [4 x i8], ptr %c, i64 %iv
 ; INCOMPLETE-NEXT:      Check 2:
 ; INCOMPLETE-NEXT:        Comparing group GRP0:
 ; INCOMPLETE-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
 ; INCOMPLETE-NEXT:        Against group GRP4:
-; INCOMPLETE-NEXT:          %gep.x.off = getelementptr inbounds i32, ptr %x, i64 %iv.off
+; INCOMPLETE-NEXT:          %gep.x.off = getelementptr inbounds [4 x i8], ptr %x, i64 %iv.off
 ; INCOMPLETE-NEXT:      Check 3:
 ; INCOMPLETE-NEXT:        Comparing group GRP1:
 ; INCOMPLETE-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
 ; INCOMPLETE-NEXT:        Against group GRP2:
-; INCOMPLETE-NEXT:          %gep.x = getelementptr inbounds i32, ptr %x, i64 %iv
+; INCOMPLETE-NEXT:          %gep.x = getelementptr inbounds [4 x i8], ptr %x, i64 %iv
 ; INCOMPLETE-NEXT:      Check 4:
 ; INCOMPLETE-NEXT:        Comparing group GRP1:
 ; INCOMPLETE-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
 ; INCOMPLETE-NEXT:        Against group GRP3:
-; INCOMPLETE-NEXT:          %gep.c = getelementptr inbounds i32, ptr %c, i64 %iv
+; INCOMPLETE-NEXT:          %gep.c = getelementptr inbounds [4 x i8], ptr %c, i64 %iv
 ; INCOMPLETE-NEXT:      Check 5:
 ; INCOMPLETE-NEXT:        Comparing group GRP1:
 ; INCOMPLETE-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
 ; INCOMPLETE-NEXT:        Against group GRP4:
-; INCOMPLETE-NEXT:          %gep.x.off = getelementptr inbounds i32, ptr %x, i64 %iv.off
+; INCOMPLETE-NEXT:          %gep.x.off = getelementptr inbounds [4 x i8], ptr %x, i64 %iv.off
 ; INCOMPLETE-NEXT:      Check 6:
 ; INCOMPLETE-NEXT:        Comparing group GRP2:
-; INCOMPLETE-NEXT:          %gep.x = getelementptr inbounds i32, ptr %x, i64 %iv
+; INCOMPLETE-NEXT:          %gep.x = getelementptr inbounds [4 x i8], ptr %x, i64 %iv
 ; INCOMPLETE-NEXT:        Against group GRP3:
-; INCOMPLETE-NEXT:          %gep.c = getelementptr inbounds i32, ptr %c, i64 %iv
+; INCOMPLETE-NEXT:          %gep.c = getelementptr inbounds [4 x i8], ptr %c, i64 %iv
 ; INCOMPLETE-NEXT:      Check 7:
 ; INCOMPLETE-NEXT:        Comparing group GRP2:
-; INCOMPLETE-NEXT:          %gep.x = getelementptr inbounds i32, ptr %x, i64 %iv
+; INCOMPLETE-NEXT:          %gep.x = getelementptr inbounds [4 x i8], ptr %x, i64 %iv
 ; INCOMPLETE-NEXT:        Against group GRP4:
-; INCOMPLETE-NEXT:          %gep.x.off = getelementptr inbounds i32, ptr %x, i64 %iv.off
+; INCOMPLETE-NEXT:          %gep.x.off = getelementptr inbounds [4 x i8], ptr %x, i64 %iv.off
 ; INCOMPLETE-NEXT:      Grouped accesses:
 ; INCOMPLETE-NEXT:        Group GRP0:
 ; INCOMPLETE-NEXT:          (Low: %a High: ((4 * %n) + %a))

@@ -9,7 +9,7 @@
 
 define void @evl_too_large() {
 ; EVL: Entering function: evl_too_large
-; EVL-NEXT:   %ptrs = getelementptr i32, ptr @a, <4 x i64> <i64 0, i64 1, i64 2, i64 3> => { ptr 0x8 [@a], ptr 0xC [@a + 4], ptr 0x10 [@a + 8], ptr 0x14 [@a + 12] }
+; EVL-NEXT:   %ptrs = getelementptr [4 x i8], ptr @a, <4 x i64> <i64 0, i64 1, i64 2, i64 3> => { ptr 0x8 [@a], ptr 0xC [@a + 4], ptr 0x10 [@a + 8], ptr 0x14 [@a + 12] }
 ; EVL-NEXT: Stacktrace:
 ; EVL-NEXT: #0   call void @llvm.vp.scatter.v4i32.v4p0(<4 x i32> zeroinitializer, <4 x ptr> align 4 %ptrs, <4 x i1> splat (i1 true), i32 5) at @evl_too_large <stdin>:{{[0-9]+}}
 ; EVL-NEXT: Immediate UB detected: llvm.vp.scatter with explicit vector length 5 greater than the number of elements 4.
@@ -21,7 +21,7 @@ define void @evl_too_large() {
 
 define void @poison_evl() {
 ; POISON-EVL: Entering function: poison_evl
-; POISON-EVL-NEXT:   %ptrs = getelementptr i32, ptr @a, <4 x i64> <i64 0, i64 1, i64 2, i64 3> => { ptr 0x8 [@a], ptr 0xC [@a + 4], ptr 0x10 [@a + 8], ptr 0x14 [@a + 12] }
+; POISON-EVL-NEXT:   %ptrs = getelementptr [4 x i8], ptr @a, <4 x i64> <i64 0, i64 1, i64 2, i64 3> => { ptr 0x8 [@a], ptr 0xC [@a + 4], ptr 0x10 [@a + 8], ptr 0x14 [@a + 12] }
 ; POISON-EVL-NEXT: Stacktrace:
 ; POISON-EVL-NEXT: #0   call void @llvm.vp.scatter.v4i32.v4p0(<4 x i32> zeroinitializer, <4 x ptr> align 4 %ptrs, <4 x i1> splat (i1 true), i32 poison) at @poison_evl <stdin>:{{[0-9]+}}
 ; POISON-EVL-NEXT: Immediate UB detected: llvm.vp.scatter with poison explicit vector length.
@@ -33,7 +33,7 @@ define void @poison_evl() {
 
 define void @poison_mask_lane() {
 ; POISON-MASK-LANE: Entering function: poison_mask_lane
-; POISON-MASK-LANE-NEXT:   %ptrs = getelementptr i32, ptr @a, <4 x i64> <i64 0, i64 1, i64 2, i64 3> => { ptr 0x8 [@a], ptr 0xC [@a + 4], ptr 0x10 [@a + 8], ptr 0x14 [@a + 12] }
+; POISON-MASK-LANE-NEXT:   %ptrs = getelementptr [4 x i8], ptr @a, <4 x i64> <i64 0, i64 1, i64 2, i64 3> => { ptr 0x8 [@a], ptr 0xC [@a + 4], ptr 0x10 [@a + 8], ptr 0x14 [@a + 12] }
 ; POISON-MASK-LANE-NEXT: Stacktrace:
 ; POISON-MASK-LANE-NEXT: #0   call void @llvm.vp.scatter.v4i32.v4p0(<4 x i32> zeroinitializer, <4 x ptr> align 4 %ptrs, <4 x i1> <i1 true, i1 poison, i1 false, i1 false>, i32 2) at @poison_mask_lane <stdin>:{{[0-9]+}}
 ; POISON-MASK-LANE-NEXT: Immediate UB detected: Poison mask lane in llvm.vp.scatter.
@@ -45,7 +45,7 @@ define void @poison_mask_lane() {
 
 define void @constant_mem() {
 ; CONSTANT-MEM: Entering function: constant_mem
-; CONSTANT-MEM-NEXT:   %ptrs = getelementptr i32, ptr @c, <4 x i64> <i64 0, i64 1, i64 2, i64 3> => { ptr 0x1C [@c], ptr 0x20 [@c + 4], ptr 0x24 [@c + 8], ptr 0x28 [@c + 12] }
+; CONSTANT-MEM-NEXT:   %ptrs = getelementptr [4 x i8], ptr @c, <4 x i64> <i64 0, i64 1, i64 2, i64 3> => { ptr 0x1C [@c], ptr 0x20 [@c + 4], ptr 0x24 [@c + 8], ptr 0x28 [@c + 12] }
 ; CONSTANT-MEM-NEXT: Stacktrace:
 ; CONSTANT-MEM-NEXT: #0   call void @llvm.vp.scatter.v4i32.v4p0(<4 x i32> zeroinitializer, <4 x ptr> align 4 %ptrs, <4 x i1> splat (i1 true), i32 1) at @constant_mem <stdin>:{{[0-9]+}}
 ; CONSTANT-MEM-NEXT: Immediate UB detected: Try to write to a constant memory object: ptr 0x1C [@c].

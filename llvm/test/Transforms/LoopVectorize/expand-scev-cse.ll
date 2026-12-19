@@ -119,7 +119,7 @@ define void @sibling_loops_recompute_min_iters_check(ptr %dst, i64 %n) {
 ; CHECK:       [[VECTOR_BODY5]]:
 ; CHECK-NEXT:    [[INDEX6:%.*]] = phi i64 [ 0, %[[VECTOR_PH3]] ], [ [[INDEX_NEXT7:%.*]], %[[VECTOR_BODY5]] ]
 ; CHECK-NEXT:    [[TMP5:%.*]] = add nuw i64 [[IV_OUTER]], [[INDEX6]]
-; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr float, ptr [[DST]], i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr [4 x i8], ptr [[DST]], i64 [[TMP5]]
 ; CHECK-NEXT:    store <4 x float> splat (float 1.000000e+00), ptr [[TMP6]], align 4
 ; CHECK-NEXT:    [[INDEX_NEXT7]] = add nuw i64 [[INDEX6]], 4
 ; CHECK-NEXT:    [[TMP7:%.*]] = icmp eq i64 [[INDEX_NEXT7]], [[N_VEC4]]
@@ -132,7 +132,7 @@ define void @sibling_loops_recompute_min_iters_check(ptr %dst, i64 %n) {
 ; CHECK-NEXT:    br label %[[INNER0:.*]]
 ; CHECK:       [[INNER0]]:
 ; CHECK-NEXT:    [[IV0:%.*]] = phi i64 [ [[IV0_NEXT:%.*]], %[[INNER0]] ], [ [[BC_RESUME_VAL10]], %[[SCALAR_PH1]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr float, ptr [[DST]], i64 [[IV0]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [4 x i8], ptr [[DST]], i64 [[IV0]]
 ; CHECK-NEXT:    store float 1.000000e+00, ptr [[P0]], align 4
 ; CHECK-NEXT:    [[IV0_NEXT]] = add nuw nsw i64 [[IV0]], 1
 ; CHECK-NEXT:    [[CMP0:%.*]] = icmp slt i64 [[IV0_NEXT]], [[N]]
@@ -151,7 +151,7 @@ define void @sibling_loops_recompute_min_iters_check(ptr %dst, i64 %n) {
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-NEXT:    [[TMP10:%.*]] = add nuw i64 [[IV_OUTER]], [[INDEX]]
-; CHECK-NEXT:    [[TMP11:%.*]] = getelementptr float, ptr [[DST]], i64 [[TMP10]]
+; CHECK-NEXT:    [[TMP11:%.*]] = getelementptr [4 x i8], ptr [[DST]], i64 [[TMP10]]
 ; CHECK-NEXT:    store <4 x float> splat (float 2.000000e+00), ptr [[TMP11]], align 4
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; CHECK-NEXT:    [[TMP12:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
@@ -164,7 +164,7 @@ define void @sibling_loops_recompute_min_iters_check(ptr %dst, i64 %n) {
 ; CHECK-NEXT:    br label %[[INNER1:.*]]
 ; CHECK:       [[INNER1]]:
 ; CHECK-NEXT:    [[IV1:%.*]] = phi i64 [ [[IV1_NEXT:%.*]], %[[INNER1]] ], [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr float, ptr [[DST]], i64 [[IV1]]
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr [4 x i8], ptr [[DST]], i64 [[IV1]]
 ; CHECK-NEXT:    store float 2.000000e+00, ptr [[P1]], align 4
 ; CHECK-NEXT:    [[IV1_NEXT]] = add nuw nsw i64 [[IV1]], 1
 ; CHECK-NEXT:    [[CMP1:%.*]] = icmp slt i64 [[IV1_NEXT]], [[N]]

@@ -32,12 +32,12 @@ define void @main() {
 ; CHECK: Entering function: main
 ; CHECK-NEXT:   %load = call <4 x i32> @llvm.masked.load.v4i32.p0(ptr align 4 @a, <4 x i1> <i1 true, i1 false, i1 true, i1 false>, <4 x i32> <i32 -1, i32 -2, i32 -3, i32 poison>) => { i32 0, i32 -2, i32 2, poison }
 ; CHECK-NEXT:   %load_all = call <4 x i32> @llvm.masked.load.v4i32.p0(ptr align 4 @a, <4 x i1> splat (i1 true), <4 x i32> poison) => { i32 0, i32 1, i32 2, i32 3 }
-; CHECK-NEXT:   %tail = getelementptr i32, ptr @a, i64 2 => ptr 0x10 [@a + 8]
+; CHECK-NEXT:   %tail = getelementptr i8, ptr @a, i64 8 => ptr 0x10 [@a + 8]
 ; CHECK-NEXT:   %load_tail = call <4 x i32> @llvm.masked.load.v4i32.p0(ptr align 4 %tail, <4 x i1> <i1 true, i1 true, i1 false, i1 false>, <4 x i32> splat (i32 -1)) => { i32 2, i32 3, i32 -1, i32 -1 }
 ; CHECK-NEXT:   %load_none = call <4 x i32> @llvm.masked.load.v4i32.p0(ptr align 4 poison, <4 x i1> zeroinitializer, <4 x i32> splat (i32 -1)) => { i32 -1, i32 -1, i32 -1, i32 -1 }
-; CHECK-NEXT:   %misaligned = getelementptr i32, ptr @a, i64 1 => ptr 0xC [@a + 4]
+; CHECK-NEXT:   %misaligned = getelementptr i8, ptr @a, i64 4 => ptr 0xC [@a + 4]
 ; CHECK-NEXT:   %load_none_misaligned = call <4 x i32> @llvm.masked.load.v4i32.p0(ptr align 8 %misaligned, <4 x i1> zeroinitializer, <4 x i32> splat (i32 -1)) => { i32 -1, i32 -1, i32 -1, i32 -1 }
-; CHECK-NEXT:   %rev = getelementptr i32, ptr @a, i64 -3 => ptr 0xFFFFFFFFFFFFFFFC [@a + -12]
+; CHECK-NEXT:   %rev = getelementptr i8, ptr @a, i64 -12 => ptr 0xFFFFFFFFFFFFFFFC [@a + -12]
 ; CHECK-NEXT:   %load_rev = call <4 x i32> @llvm.masked.load.v4i32.p0(ptr align 4 %rev, <4 x i1> <i1 false, i1 false, i1 false, i1 true>, <4 x i32> splat (i32 -1)) => { i32 -1, i32 -1, i32 -1, i32 0 }
 ; CHECK-NEXT:   %load_ptr = call <2 x ptr> @llvm.masked.load.v2p0.p0(ptr align 8 @b, <2 x i1> <i1 true, i1 false>, <2 x ptr> splat (ptr null)) => { ptr 0x8 [@a], ptr 0x0 [nullary] }
 ; CHECK-NEXT:   %ptr = extractelement <2 x ptr> %load_ptr, i64 0 => ptr 0x8 [@a]

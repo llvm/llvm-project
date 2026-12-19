@@ -5,10 +5,10 @@
 define i16 @test() {
 ; X86-LABEL: @test(
 ; X86-NEXT:  entry:
-; X86-NEXT:    [[A:%.*]] = getelementptr [1000 x i64], ptr null, i64 0, i64 5
-; X86-NEXT:    [[A1:%.*]] = getelementptr [1000 x i64], ptr null, i64 0, i64 6
-; X86-NEXT:    [[A2:%.*]] = getelementptr [1000 x i64], ptr null, i64 0, i64 7
-; X86-NEXT:    [[A3:%.*]] = getelementptr [1000 x i64], ptr null, i64 0, i64 8
+; X86-NEXT:    [[A:%.*]] = getelementptr i8, ptr null, i64 40
+; X86-NEXT:    [[A1:%.*]] = getelementptr i8, ptr null, i64 48
+; X86-NEXT:    [[A2:%.*]] = getelementptr i8, ptr null, i64 56
+; X86-NEXT:    [[A3:%.*]] = getelementptr i8, ptr null, i64 64
 ; X86-NEXT:    br label [[WHILE:%.*]]
 ; X86:       while:
 ; X86-NEXT:    [[PH:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[OP_RDX1:%.*]], [[WHILE]] ]
@@ -35,10 +35,10 @@ define i16 @test() {
 ;
 ; AARCH64-LABEL: @test(
 ; AARCH64-NEXT:  entry:
-; AARCH64-NEXT:    [[A:%.*]] = getelementptr [1000 x i64], ptr null, i64 0, i64 5
-; AARCH64-NEXT:    [[A1:%.*]] = getelementptr [1000 x i64], ptr null, i64 0, i64 6
-; AARCH64-NEXT:    [[A2:%.*]] = getelementptr [1000 x i64], ptr null, i64 0, i64 7
-; AARCH64-NEXT:    [[A3:%.*]] = getelementptr [1000 x i64], ptr null, i64 0, i64 8
+; AARCH64-NEXT:    [[A:%.*]] = getelementptr i8, ptr null, i64 40
+; AARCH64-NEXT:    [[A1:%.*]] = getelementptr i8, ptr null, i64 48
+; AARCH64-NEXT:    [[A2:%.*]] = getelementptr i8, ptr null, i64 56
+; AARCH64-NEXT:    [[A3:%.*]] = getelementptr i8, ptr null, i64 64
 ; AARCH64-NEXT:    br label [[WHILE:%.*]]
 ; AARCH64:       while:
 ; AARCH64-NEXT:    [[PH:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[OP_RDX5:%.*]], [[WHILE]] ]

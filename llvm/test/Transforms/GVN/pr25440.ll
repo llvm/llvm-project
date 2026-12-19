@@ -30,7 +30,7 @@ define fastcc void @foo(ptr nocapture readonly %x) {
 ; CHECK:       [[IF_THEN_26]]:
 ; CHECK-NEXT:    br i1 undef, label %[[COND_END:.*]], label %[[COND_FALSE:.*]]
 ; CHECK:       [[COND_FALSE]]:
-; CHECK-NEXT:    [[MODE:%.*]] = getelementptr inbounds [[STRUCT_A:%.*]], ptr [[X_TR]], i32 0, i32 1
+; CHECK-NEXT:    [[MODE:%.*]] = getelementptr inbounds i8, ptr [[X_TR]], i32 2
 ; CHECK-NEXT:    [[BF_LOAD:%.*]] = load i16, ptr [[MODE]], align 2
 ; CHECK-NEXT:    [[BF_SHL:%.*]] = shl i16 [[BF_LOAD]], 8
 ; CHECK-NEXT:    br label %[[COND_END]]
@@ -39,7 +39,7 @@ define fastcc void @foo(ptr nocapture readonly %x) {
 ; CHECK:       [[IF_THEN_44]]:
 ; CHECK-NEXT:    unreachable
 ; CHECK:       [[IF_END_50]]:
-; CHECK-NEXT:    [[ARRAYIDX52:%.*]] = getelementptr inbounds [0 x i32], ptr @length, i32 0, i32 [[CONV]]
+; CHECK-NEXT:    [[ARRAYIDX52:%.*]] = getelementptr inbounds [4 x i8], ptr @length, i32 [[CONV]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[ARRAYIDX52]], align 4
 ; CHECK-NEXT:    br i1 undef, label %[[FOR_BODY_57:.*]], label %[[CLEANUP]]
 ; CHECK:       [[FOR_BODY_57]]:

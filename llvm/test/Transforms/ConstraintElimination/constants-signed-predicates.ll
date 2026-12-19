@@ -49,9 +49,9 @@ entry:
 define i1 @test_slt_gep_1(ptr %base) {
 ; CHECK-LABEL: @test_slt_gep_1(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i8, ptr [[BASE:%.*]], i8 1
+; CHECK-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i8, ptr [[BASE:%.*]], i64 1
 ; CHECK-NEXT:    [[T_0:%.*]] = icmp slt ptr [[BASE]], [[GEP_1]]
-; CHECK-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds i8, ptr [[BASE]], i8 0
+; CHECK-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds i8, ptr [[BASE]], i64 0
 ; CHECK-NEXT:    [[RES_1:%.*]] = xor i1 [[T_0]], false
 ; CHECK-NEXT:    [[C_1:%.*]] = icmp slt ptr [[GEP_1]], [[BASE]]
 ; CHECK-NEXT:    [[RES_2:%.*]] = xor i1 [[RES_1]], [[C_1]]
@@ -70,7 +70,7 @@ entry:
 
 define i1 @test_slt_gep_2(ptr %base) {
 ; CHECK-LABEL: @test_slt_gep_2(
-; CHECK-NEXT:    [[GEP_SUB_1:%.*]] = getelementptr inbounds i8, ptr [[BASE:%.*]], i8 -1
+; CHECK-NEXT:    [[GEP_SUB_1:%.*]] = getelementptr inbounds i8, ptr [[BASE:%.*]], i64 -1
 ; CHECK-NEXT:    [[C_1:%.*]] = icmp slt ptr [[BASE]], [[GEP_SUB_1]]
 ; CHECK-NEXT:    ret i1 [[C_1]]
 ;
@@ -81,7 +81,7 @@ define i1 @test_slt_gep_2(ptr %base) {
 
 define i1 @test_slt_gep_3(ptr %base) {
 ; CHECK-LABEL: @test_slt_gep_3(
-; CHECK-NEXT:    [[GEP_1_NOINBOUNDS:%.*]] = getelementptr i8, ptr [[BASE:%.*]], i8 1
+; CHECK-NEXT:    [[GEP_1_NOINBOUNDS:%.*]] = getelementptr i8, ptr [[BASE:%.*]], i64 1
 ; CHECK-NEXT:    [[C_1:%.*]] = icmp slt ptr [[BASE]], [[GEP_1_NOINBOUNDS]]
 ; CHECK-NEXT:    ret i1 [[C_1]]
 ;

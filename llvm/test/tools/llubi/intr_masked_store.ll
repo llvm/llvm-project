@@ -61,7 +61,7 @@ define void @main() {
 ; CHECK-NEXT:   call void @llvm.masked.store.nxv1p0.p0(<vscale x 1 x ptr> shufflevector (<vscale x 1 x ptr> insertelement (<vscale x 1 x ptr> poison, ptr @d, i64 0), <vscale x 1 x ptr> poison, <vscale x 1 x i32> zeroinitializer), ptr align 8 @b, <vscale x 1 x i1> %first_mask)
 ; CHECK-NEXT:   %ptr_scalable = load ptr, ptr @b, align 8 => ptr 0x48 [@d]
 ; CHECK-NEXT:   %deref_scalable = load i32, ptr %ptr_scalable, align 4 => i32 7
-; CHECK-NEXT:   %ptr_untouched = getelementptr ptr, ptr @b, i64 1 => ptr 0x28 [@b + 8]
+; CHECK-NEXT:   %ptr_untouched = getelementptr i8, ptr @b, i64 8 => ptr 0x28 [@b + 8]
 ; CHECK-NEXT:   %untouched = load ptr, ptr %ptr_untouched, align 8 => ptr 0x0 [nullary]
 ; CHECK-NEXT:   ret void
 ; CHECK-NEXT: Exiting function: main

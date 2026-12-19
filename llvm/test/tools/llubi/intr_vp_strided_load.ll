@@ -43,7 +43,7 @@ define void @main() {
 ; CHECK-NEXT:   %load_all = call <4 x i32> @llvm.experimental.vp.strided.load.v4i32.p0.i64(ptr @a, i64 8, <4 x i1> splat (i1 true), i32 4) => { i32 0, i32 2, i32 4, i32 6 }
 ; CHECK-NEXT:   %load_evl = call <4 x i32> @llvm.experimental.vp.strided.load.v4i32.p0.i64(ptr @a, i64 8, <4 x i1> splat (i1 true), i32 2) => { i32 0, i32 2, poison, poison }
 ; CHECK-NEXT:   %load_mask = call <4 x i32> @llvm.experimental.vp.strided.load.v4i32.p0.i64(ptr @a, i64 8, <4 x i1> <i1 true, i1 false, i1 true, i1 true>, i32 3) => { i32 0, poison, i32 4, poison }
-; CHECK-NEXT:   %end = getelementptr i32, ptr @a, i64 7 => ptr 0x2C [@a + 28]
+; CHECK-NEXT:   %end = getelementptr i8, ptr @a, i64 28 => ptr 0x2C [@a + 28]
 ; CHECK-NEXT:   %load_reverse = call <4 x i32> @llvm.experimental.vp.strided.load.v4i32.p0.i64(ptr %end, i64 -4, <4 x i1> splat (i1 true), i32 4) => { i32 7, i32 6, i32 5, i32 4 }
 ; CHECK-NEXT:   %load_reverse_i32 = call <4 x i32> @llvm.experimental.vp.strided.load.v4i32.p0.i32(ptr %end, i32 -8, <4 x i1> splat (i1 true), i32 4) => { i32 7, i32 5, i32 3, i32 1 }
 ; CHECK-NEXT:   %load_splat = call <4 x i32> @llvm.experimental.vp.strided.load.v4i32.p0.i64(ptr %end, i64 0, <4 x i1> splat (i1 true), i32 4) => { i32 7, i32 7, i32 7, i32 7 }

@@ -24,7 +24,7 @@ define void @main() {
   ret void
 }
 ; CHECK: Entering function: main
-; CHECK-NEXT:   %ptrs = getelementptr i32, ptr @a, <4 x i64> <i64 3, i64 0, i64 2, i64 1> => { ptr 0x14 [@a + 12], ptr 0x8 [@a], ptr 0x10 [@a + 8], ptr 0xC [@a + 4] }
+; CHECK-NEXT:   %ptrs = getelementptr [4 x i8], ptr @a, <4 x i64> <i64 3, i64 0, i64 2, i64 1> => { ptr 0x14 [@a + 12], ptr 0x8 [@a], ptr 0x10 [@a + 8], ptr 0xC [@a + 4] }
 ; CHECK-NEXT:   %gather_all = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> align 4 %ptrs, <4 x i1> splat (i1 true), i32 4) => { i32 3, i32 0, i32 2, i32 1 }
 ; CHECK-NEXT:   %gather_evl = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> align 4 %ptrs, <4 x i1> splat (i1 true), i32 2) => { i32 3, i32 0, poison, poison }
 ; CHECK-NEXT:   %gather_mask = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> align 4 %ptrs, <4 x i1> <i1 true, i1 false, i1 true, i1 true>, i32 3) => { i32 3, poison, i32 2, poison }
@@ -33,7 +33,7 @@ define void @main() {
 ; CHECK-NEXT:   %ptrs_misaligned = getelementptr i8, ptr @a, <2 x i64> <i64 2, i64 5> => { ptr 0xA [@a + 2], ptr 0xD [@a + 5] }
 ; CHECK-NEXT:   %gather_misaligned = call <2 x i32> @llvm.vp.gather.v2i32.v2p0(<2 x ptr> %ptrs_misaligned, <2 x i1> splat (i1 true), i32 2) => { i32 65536, i32 33554432 }
 ; CHECK-NEXT:   %step = call <vscale x 2 x i64> @llvm.stepvector.nxv2i64() => { i64 0, i64 1, i64 2, i64 3 }
-; CHECK-NEXT:   %ptrs_scalable = getelementptr i32, ptr @a, <vscale x 2 x i64> %step => { ptr 0x8 [@a], ptr 0xC [@a + 4], ptr 0x10 [@a + 8], ptr 0x14 [@a + 12] }
+; CHECK-NEXT:   %ptrs_scalable = getelementptr [4 x i8], ptr @a, <vscale x 2 x i64> %step => { ptr 0x8 [@a], ptr 0xC [@a + 4], ptr 0x10 [@a + 8], ptr 0x14 [@a + 12] }
 ; CHECK-NEXT:   %gather_scalable = call <vscale x 2 x i32> @llvm.vp.gather.nxv2i32.nxv2p0(<vscale x 2 x ptr> align 4 %ptrs_scalable, <vscale x 2 x i1> splat (i1 true), i32 3) => { i32 0, i32 1, i32 2, poison }
 ; CHECK-NEXT:   ret void
 ; CHECK-NEXT: Exiting function: main

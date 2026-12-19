@@ -173,7 +173,7 @@ define dso_local i32 @i32_loop_add_i16(ptr nocapture readonly %arg) {
 ; CHECK-NEXT:    [[I6:%.*]] = phi i32 [ [[I12:%.*]], [[BB4]] ], [ [[I1]], [[BB]] ]
 ; CHECK-NEXT:    [[I7]] = add i32 [[I5]], 1
 ; CHECK-NEXT:    [[I8:%.*]] = zext i32 [[I7]] to i64
-; CHECK-NEXT:    [[I9:%.*]] = getelementptr inbounds i16, ptr [[ARG]], i64 [[I8]]
+; CHECK-NEXT:    [[I9:%.*]] = getelementptr inbounds [2 x i8], ptr [[ARG]], i64 [[I8]]
 ; CHECK-NEXT:    [[I10:%.*]] = load i16, ptr [[I9]], align 2
 ; CHECK-NEXT:    [[I11:%.*]] = zext i16 [[I10]] to i32
 ; CHECK-NEXT:    [[I12]] = sub nsw i32 [[I6]], [[I11]]
@@ -224,7 +224,7 @@ define dso_local i32 @i16_loop_add_i16(ptr nocapture readonly %arg) {
 ; CHECK-NEXT:    [[I6:%.*]] = phi i16 [ [[I11:%.*]], [[BB4]] ], [ [[I]], [[BB]] ]
 ; CHECK-NEXT:    [[I7]] = add i32 [[I5]], 1
 ; CHECK-NEXT:    [[I8:%.*]] = zext i32 [[I7]] to i64
-; CHECK-NEXT:    [[I9:%.*]] = getelementptr inbounds i16, ptr [[ARG]], i64 [[I8]]
+; CHECK-NEXT:    [[I9:%.*]] = getelementptr inbounds [2 x i8], ptr [[ARG]], i64 [[I8]]
 ; CHECK-NEXT:    [[I10:%.*]] = load i16, ptr [[I9]], align 2
 ; CHECK-NEXT:    [[I11]] = sub i16 [[I6]], [[I10]]
 ; CHECK-NEXT:    [[I12:%.*]] = icmp ne i16 [[I10]], 0
@@ -275,7 +275,7 @@ define dso_local i32 @i16_loop_sub_i16(ptr nocapture readonly %arg) {
 ; CHECK-NEXT:    [[I6:%.*]] = phi i16 [ [[I11:%.*]], [[BB4]] ], [ [[I]], [[BB]] ]
 ; CHECK-NEXT:    [[I7]] = add i32 [[I5]], 1
 ; CHECK-NEXT:    [[I8:%.*]] = zext i32 [[I7]] to i64
-; CHECK-NEXT:    [[I9:%.*]] = getelementptr inbounds i16, ptr [[ARG]], i64 [[I8]]
+; CHECK-NEXT:    [[I9:%.*]] = getelementptr inbounds [2 x i8], ptr [[ARG]], i64 [[I8]]
 ; CHECK-NEXT:    [[I10:%.*]] = load i16, ptr [[I9]], align 2
 ; CHECK-NEXT:    [[I11]] = sub i16 [[I6]], [[I10]]
 ; CHECK-NEXT:    [[I12:%.*]] = icmp ne i16 [[I10]], 0
@@ -327,7 +327,7 @@ define dso_local i32 @i32_loop_sub_i16(ptr nocapture readonly %arg) {
 ; CHECK-NEXT:    [[I6:%.*]] = phi i32 [ [[I12:%.*]], [[BB4]] ], [ [[I1]], [[BB]] ]
 ; CHECK-NEXT:    [[I7]] = add i32 [[I5]], 1
 ; CHECK-NEXT:    [[I8:%.*]] = zext i32 [[I7]] to i64
-; CHECK-NEXT:    [[I9:%.*]] = getelementptr inbounds i16, ptr [[ARG]], i64 [[I8]]
+; CHECK-NEXT:    [[I9:%.*]] = getelementptr inbounds [2 x i8], ptr [[ARG]], i64 [[I8]]
 ; CHECK-NEXT:    [[I10:%.*]] = load i16, ptr [[I9]], align 2
 ; CHECK-NEXT:    [[I11:%.*]] = zext i16 [[I10]] to i32
 ; CHECK-NEXT:    [[I12]] = sub nsw i32 [[I6]], [[I11]]

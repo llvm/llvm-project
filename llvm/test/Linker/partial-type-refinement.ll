@@ -1,7 +1,7 @@
 ; RUN: llvm-link %s %p/partial-type-refinement-link.ll -S | FileCheck %s
 ; PR4954
 
-; CHECK: load ptr, ptr getelementptr inbounds (%"RegisterP<LowerArrayLength>", ptr @_ZN3mvmL1XE, i64 0, i32 0, i32 6, i32 0, i32 0, i32 0), align 16
+; CHECK: load ptr, ptr getelementptr inbounds (i8, ptr @_ZN3mvmL1XE, i64 8), align 16
 
 %AnalysisResolver = type { i8, ptr }
 %"DenseMap<P*,AU*>" = type { i64, ptr, i64, i64 }

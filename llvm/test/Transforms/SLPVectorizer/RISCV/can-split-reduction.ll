@@ -5,7 +5,7 @@ define i8 @test(ptr %pp,
 ; CHECK-LABEL: define i8 @test(
 ; CHECK-SAME: ptr [[PP:%.*]], i1 [[ARG0:%.*]], i1 [[ARG1:%.*]], i1 [[ARG2:%.*]], i1 [[ARG3:%.*]], i1 [[ARG4:%.*]], i1 [[ARG5:%.*]], i1 [[ARG6:%.*]], i1 [[ARG7:%.*]], i1 [[ARG8:%.*]], i1 [[ARG9:%.*]], i1 [[ARG10:%.*]], i1 [[ARG11:%.*]], i1 [[ARG12:%.*]], i1 [[ARG13:%.*]], i1 [[ARG14:%.*]], i1 [[ARG15:%.*]], i256 [[ARG16:%.*]], i256 [[ARG17:%.*]], i256 [[ARG18:%.*]], i256 [[ARG19:%.*]], i256 [[ARG20:%.*]], i256 [[ARG21:%.*]], i256 [[ARG22:%.*]], i256 [[ARG23:%.*]], i256 [[ARG24:%.*]], i256 [[ARG25:%.*]], i256 [[ARG26:%.*]], i256 [[ARG27:%.*]], i256 [[ARG28:%.*]], i256 [[ARG29:%.*]], i256 [[ARG30:%.*]], i256 [[ARG31:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[GEP0:%.*]] = getelementptr inbounds i32, ptr [[PP]], i64 0
+; CHECK-NEXT:    [[GEP0:%.*]] = getelementptr inbounds i8, ptr [[PP]], i32 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <4 x i32> poison, i32 0, i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <4 x i32> [[TMP0]], <4 x i32> poison, <4 x i32> zeroinitializer
 ; CHECK-NEXT:    store <4 x i32> [[TMP1]], ptr [[GEP0]], align 4

@@ -6,7 +6,7 @@ define i32 @main(ptr %a) {
 ; CHECK-SAME: (ptr [[A:%.*]]) local_unnamed_addr {
 ; CHECK-NEXT:    [[ARGMEM:%.*]] = alloca inalloca <{ ptr, i32 }>, align 4
 ; CHECK-NEXT:    store ptr [[A]], ptr [[ARGMEM]], align 8
-; CHECK-NEXT:    [[G0:%.*]] = getelementptr inbounds <{ ptr, i32 }>, ptr [[ARGMEM]], i32 0, i32 1
+; CHECK-NEXT:    [[G0:%.*]] = getelementptr inbounds i8, ptr [[ARGMEM]], i64 8
 ; CHECK-NEXT:    store i32 5, ptr [[G0]], align 4
 ; CHECK-NEXT:    [[CALL3:%.*]] = call i32 (ptr, ...) @i(ptr inalloca(ptr) [[ARGMEM]])
 ; CHECK-NEXT:    ret i32 [[CALL3]]

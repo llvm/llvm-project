@@ -1,4 +1,4 @@
-; RUN: opt -passes=bpf-preserve-static-offset -mtriple=bpf-pc-linux -S -o - %s | FileCheck %s
+; RUN: opt -irparser-canonicalize-geps=false -passes=bpf-preserve-static-offset -mtriple=bpf-pc-linux -S -o - %s | FileCheck %s
 ;
 ; Check handling of a volatile load instruction by bpf-preserve-static-offset.
 ;

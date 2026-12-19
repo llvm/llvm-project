@@ -15,18 +15,18 @@ define i32 @foo(i32 %x, i32 %z) !dbg !6 {
 ; CHECK-NEXT:    br i1 [[TOBOOL]], label %[[ENTRY_END_CRIT_EDGE:.*]], label %[[THEN:.*]], !dbg [[DBG8]]
 ; CHECK:       [[ENTRY_END_CRIT_EDGE]]:
 ; CHECK-NEXT:    [[J_PHI_TRANS_INSERT:%.*]] = sext i32 [[X]] to i64
-; CHECK-NEXT:    [[Q_PHI_TRANS_INSERT:%.*]] = getelementptr [100 x i32], ptr @G, i64 0, i64 [[J_PHI_TRANS_INSERT]]
+; CHECK-NEXT:    [[Q_PHI_TRANS_INSERT:%.*]] = getelementptr [4 x i8], ptr @G, i64 [[J_PHI_TRANS_INSERT]]
 ; CHECK-NEXT:    [[N_PRE:%.*]] = load i32, ptr [[Q_PHI_TRANS_INSERT]], align 4, !dbg [[DBG9:![0-9]+]]
 ; CHECK-NEXT:    br label %[[END:.*]], !dbg [[DBG8]]
 ; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    [[I:%.*]] = sext i32 [[X]] to i64, !dbg [[DBG10:![0-9]+]]
-; CHECK-NEXT:    [[P:%.*]] = getelementptr [100 x i32], ptr @G, i64 0, i64 [[I]], !dbg [[DBG10]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr [4 x i8], ptr @G, i64 [[I]], !dbg [[DBG10]]
 ; CHECK-NEXT:    store i32 [[Z]], ptr [[P]], align 4, !dbg [[DBG10]]
 ; CHECK-NEXT:    br label %[[END]], !dbg [[DBG10]]
 ; CHECK:       [[END]]:
 ; CHECK-NEXT:    [[J_PRE_PHI:%.*]] = phi i64 [ [[J_PHI_TRANS_INSERT]], %[[ENTRY_END_CRIT_EDGE]] ], [ [[I]], %[[THEN]] ], !dbg [[DBG11:![0-9]+]]
 ; CHECK-NEXT:    [[N:%.*]] = phi i32 [ [[N_PRE]], %[[ENTRY_END_CRIT_EDGE]] ], [ [[Z]], %[[THEN]] ], !dbg [[DBG9]]
-; CHECK-NEXT:    [[Q:%.*]] = getelementptr [100 x i32], ptr @G, i64 0, i64 [[J_PRE_PHI]], !dbg [[DBG12:![0-9]+]]
+; CHECK-NEXT:    [[Q:%.*]] = getelementptr [4 x i8], ptr @G, i64 [[J_PRE_PHI]], !dbg [[DBG12:![0-9]+]]
 ; CHECK-NEXT:    ret i32 [[N]], !dbg [[DBG9]]
 ;
 entry:

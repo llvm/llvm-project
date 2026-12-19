@@ -65,19 +65,19 @@ define double @no_reassoc(ptr %p) {
 ; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[L0:%.*]] = load double, ptr [[P]], align 8
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr double, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[L1:%.*]] = load double, ptr [[P1]], align 8
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr double, ptr [[P]], i64 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 16
 ; CHECK-NEXT:    [[L2:%.*]] = load double, ptr [[P2]], align 8
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr double, ptr [[P]], i64 3
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 24
 ; CHECK-NEXT:    [[L3:%.*]] = load double, ptr [[P3]], align 8
-; CHECK-NEXT:    [[P4:%.*]] = getelementptr double, ptr [[P]], i64 4
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr i8, ptr [[P]], i64 32
 ; CHECK-NEXT:    [[L4:%.*]] = load double, ptr [[P4]], align 8
-; CHECK-NEXT:    [[P5:%.*]] = getelementptr double, ptr [[P]], i64 5
+; CHECK-NEXT:    [[P5:%.*]] = getelementptr i8, ptr [[P]], i64 40
 ; CHECK-NEXT:    [[L5:%.*]] = load double, ptr [[P5]], align 8
-; CHECK-NEXT:    [[P6:%.*]] = getelementptr double, ptr [[P]], i64 6
+; CHECK-NEXT:    [[P6:%.*]] = getelementptr i8, ptr [[P]], i64 48
 ; CHECK-NEXT:    [[L6:%.*]] = load double, ptr [[P6]], align 8
-; CHECK-NEXT:    [[P7:%.*]] = getelementptr double, ptr [[P]], i64 7
+; CHECK-NEXT:    [[P7:%.*]] = getelementptr i8, ptr [[P]], i64 56
 ; CHECK-NEXT:    [[L7:%.*]] = load double, ptr [[P7]], align 8
 ; CHECK-NEXT:    [[C1:%.*]] = fadd double [[L0]], [[L1]]
 ; CHECK-NEXT:    [[C2:%.*]] = fadd double [[C1]], [[L2]]

@@ -1,4 +1,4 @@
-; RUN: not llvm-as < %s 2>&1 | FileCheck %s
+; RUN: not llvm-as -irparser-canonicalize-geps=false < %s 2>&1 | FileCheck %s
 
 ; This testcase is invalid because we are indexing into a vector
 ; with non-byte-addressable element type (i1).

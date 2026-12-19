@@ -22,12 +22,12 @@ define void @conditional_store_load_same_invariant_via_phi(ptr %p0, ptr %p1, ptr
 ; CHECK-NEXT:        Comparing group GRP0:
 ; CHECK-NEXT:        ptr %p2
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep0 = getelementptr i32, ptr %p0, i64 %iv
+; CHECK-NEXT:          %gep0 = getelementptr [4 x i8], ptr %p0, i64 %iv
 ; CHECK-NEXT:      Check 1:
 ; CHECK-NEXT:        Comparing group GRP0:
 ; CHECK-NEXT:        ptr %p2
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %gep1 = getelementptr i32, ptr %phip, i64 %iv
+; CHECK-NEXT:          %gep1 = getelementptr [4 x i8], ptr %phip, i64 %iv
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %p2 High: (4 + %p2))
@@ -52,12 +52,12 @@ define void @conditional_store_load_same_invariant_via_phi(ptr %p0, ptr %p1, ptr
 ; MAXDEP1-NEXT:        Comparing group GRP0:
 ; MAXDEP1-NEXT:        ptr %p2
 ; MAXDEP1-NEXT:        Against group GRP1:
-; MAXDEP1-NEXT:          %gep0 = getelementptr i32, ptr %p0, i64 %iv
+; MAXDEP1-NEXT:          %gep0 = getelementptr [4 x i8], ptr %p0, i64 %iv
 ; MAXDEP1-NEXT:      Check 1:
 ; MAXDEP1-NEXT:        Comparing group GRP0:
 ; MAXDEP1-NEXT:        ptr %p2
 ; MAXDEP1-NEXT:        Against group GRP2:
-; MAXDEP1-NEXT:          %gep1 = getelementptr i32, ptr %phip, i64 %iv
+; MAXDEP1-NEXT:          %gep1 = getelementptr [4 x i8], ptr %phip, i64 %iv
 ; MAXDEP1-NEXT:      Grouped accesses:
 ; MAXDEP1-NEXT:        Group GRP0:
 ; MAXDEP1-NEXT:          (Low: %p2 High: (4 + %p2))
@@ -120,16 +120,16 @@ define void @store_load_same_invariant_via_different_geps(ptr %p0, ptr %p1, ptr 
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.ld = getelementptr i32, ptr %base, i64 1
-; CHECK-NEXT:          %gep.st = getelementptr i32, ptr %base, i64 1
+; CHECK-NEXT:          %gep.ld = getelementptr i8, ptr %base, i64 4
+; CHECK-NEXT:          %gep.st = getelementptr i8, ptr %base, i64 4
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep0 = getelementptr i32, ptr %p0, i64 %iv
+; CHECK-NEXT:          %gep0 = getelementptr [4 x i8], ptr %p0, i64 %iv
 ; CHECK-NEXT:      Check 1:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.ld = getelementptr i32, ptr %base, i64 1
-; CHECK-NEXT:          %gep.st = getelementptr i32, ptr %base, i64 1
+; CHECK-NEXT:          %gep.ld = getelementptr i8, ptr %base, i64 4
+; CHECK-NEXT:          %gep.st = getelementptr i8, ptr %base, i64 4
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %gep1 = getelementptr i32, ptr %phip, i64 %iv
+; CHECK-NEXT:          %gep1 = getelementptr [4 x i8], ptr %phip, i64 %iv
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: (4 + %base) High: (8 + %base))
@@ -153,16 +153,16 @@ define void @store_load_same_invariant_via_different_geps(ptr %p0, ptr %p1, ptr 
 ; MAXDEP1-NEXT:      Run-time memory checks:
 ; MAXDEP1-NEXT:      Check 0:
 ; MAXDEP1-NEXT:        Comparing group GRP0:
-; MAXDEP1-NEXT:          %gep.ld = getelementptr i32, ptr %base, i64 1
-; MAXDEP1-NEXT:          %gep.st = getelementptr i32, ptr %base, i64 1
+; MAXDEP1-NEXT:          %gep.ld = getelementptr i8, ptr %base, i64 4
+; MAXDEP1-NEXT:          %gep.st = getelementptr i8, ptr %base, i64 4
 ; MAXDEP1-NEXT:        Against group GRP1:
-; MAXDEP1-NEXT:          %gep0 = getelementptr i32, ptr %p0, i64 %iv
+; MAXDEP1-NEXT:          %gep0 = getelementptr [4 x i8], ptr %p0, i64 %iv
 ; MAXDEP1-NEXT:      Check 1:
 ; MAXDEP1-NEXT:        Comparing group GRP0:
-; MAXDEP1-NEXT:          %gep.ld = getelementptr i32, ptr %base, i64 1
-; MAXDEP1-NEXT:          %gep.st = getelementptr i32, ptr %base, i64 1
+; MAXDEP1-NEXT:          %gep.ld = getelementptr i8, ptr %base, i64 4
+; MAXDEP1-NEXT:          %gep.st = getelementptr i8, ptr %base, i64 4
 ; MAXDEP1-NEXT:        Against group GRP2:
-; MAXDEP1-NEXT:          %gep1 = getelementptr i32, ptr %phip, i64 %iv
+; MAXDEP1-NEXT:          %gep1 = getelementptr [4 x i8], ptr %phip, i64 %iv
 ; MAXDEP1-NEXT:      Grouped accesses:
 ; MAXDEP1-NEXT:        Group GRP0:
 ; MAXDEP1-NEXT:          (Low: (4 + %base) High: (8 + %base))
@@ -222,12 +222,12 @@ define void @phi_with_loads_from_same_addr(ptr %p0, ptr %p1, ptr %x, i64 %n, i1 
 ; CHECK-NEXT:        Comparing group GRP0:
 ; CHECK-NEXT:          %ld1 = load ptr, ptr %x, align 8
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep0 = getelementptr i32, ptr %p0, i64 %iv
+; CHECK-NEXT:          %gep0 = getelementptr [4 x i8], ptr %p0, i64 %iv
 ; CHECK-NEXT:      Check 1:
 ; CHECK-NEXT:        Comparing group GRP0:
 ; CHECK-NEXT:          %ld1 = load ptr, ptr %x, align 8
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %gep1 = getelementptr i32, ptr %phip, i64 %iv
+; CHECK-NEXT:          %gep1 = getelementptr [4 x i8], ptr %phip, i64 %iv
 ; CHECK-NEXT:      Check 2:
 ; CHECK-NEXT:        Comparing group GRP0:
 ; CHECK-NEXT:          %ld1 = load ptr, ptr %x, align 8
@@ -235,7 +235,7 @@ define void @phi_with_loads_from_same_addr(ptr %p0, ptr %p1, ptr %x, i64 %n, i1 
 ; CHECK-NEXT:          %ld2 = load ptr, ptr %x, align 8
 ; CHECK-NEXT:      Check 3:
 ; CHECK-NEXT:        Comparing group GRP2:
-; CHECK-NEXT:          %gep1 = getelementptr i32, ptr %phip, i64 %iv
+; CHECK-NEXT:          %gep1 = getelementptr [4 x i8], ptr %phip, i64 %iv
 ; CHECK-NEXT:        Against group GRP3:
 ; CHECK-NEXT:          %ld2 = load ptr, ptr %x, align 8
 ; CHECK-NEXT:      Grouped accesses:
@@ -265,12 +265,12 @@ define void @phi_with_loads_from_same_addr(ptr %p0, ptr %p1, ptr %x, i64 %n, i1 
 ; MAXDEP1-NEXT:        Comparing group GRP0:
 ; MAXDEP1-NEXT:          %ld1 = load ptr, ptr %x, align 8
 ; MAXDEP1-NEXT:        Against group GRP1:
-; MAXDEP1-NEXT:          %gep0 = getelementptr i32, ptr %p0, i64 %iv
+; MAXDEP1-NEXT:          %gep0 = getelementptr [4 x i8], ptr %p0, i64 %iv
 ; MAXDEP1-NEXT:      Check 1:
 ; MAXDEP1-NEXT:        Comparing group GRP0:
 ; MAXDEP1-NEXT:          %ld1 = load ptr, ptr %x, align 8
 ; MAXDEP1-NEXT:        Against group GRP2:
-; MAXDEP1-NEXT:          %gep1 = getelementptr i32, ptr %phip, i64 %iv
+; MAXDEP1-NEXT:          %gep1 = getelementptr [4 x i8], ptr %phip, i64 %iv
 ; MAXDEP1-NEXT:      Check 2:
 ; MAXDEP1-NEXT:        Comparing group GRP0:
 ; MAXDEP1-NEXT:          %ld1 = load ptr, ptr %x, align 8
@@ -278,7 +278,7 @@ define void @phi_with_loads_from_same_addr(ptr %p0, ptr %p1, ptr %x, i64 %n, i1 
 ; MAXDEP1-NEXT:          %ld2 = load ptr, ptr %x, align 8
 ; MAXDEP1-NEXT:      Check 3:
 ; MAXDEP1-NEXT:        Comparing group GRP2:
-; MAXDEP1-NEXT:          %gep1 = getelementptr i32, ptr %phip, i64 %iv
+; MAXDEP1-NEXT:          %gep1 = getelementptr [4 x i8], ptr %phip, i64 %iv
 ; MAXDEP1-NEXT:        Against group GRP3:
 ; MAXDEP1-NEXT:          %ld2 = load ptr, ptr %x, align 8
 ; MAXDEP1-NEXT:      Grouped accesses:
@@ -342,29 +342,29 @@ define void @gep_from_loads_same_addr(ptr %p0, ptr %p1, ptr %x, i64 %n) {
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.st = getelementptr i32, ptr %ld1, i64 1
+; CHECK-NEXT:          %gep.st = getelementptr i8, ptr %ld1, i64 4
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep1 = getelementptr i32, ptr %p1, i64 %iv
+; CHECK-NEXT:          %gep1 = getelementptr [4 x i8], ptr %p1, i64 %iv
 ; CHECK-NEXT:      Check 1:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.st = getelementptr i32, ptr %ld1, i64 1
+; CHECK-NEXT:          %gep.st = getelementptr i8, ptr %ld1, i64 4
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %gep0 = getelementptr i32, ptr %p0, i64 %iv
+; CHECK-NEXT:          %gep0 = getelementptr [4 x i8], ptr %p0, i64 %iv
 ; CHECK-NEXT:      Check 2:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.st = getelementptr i32, ptr %ld1, i64 1
+; CHECK-NEXT:          %gep.st = getelementptr i8, ptr %ld1, i64 4
 ; CHECK-NEXT:        Against group GRP3:
-; CHECK-NEXT:          %gep.ld = getelementptr i32, ptr %ld2, i64 1
+; CHECK-NEXT:          %gep.ld = getelementptr i8, ptr %ld2, i64 4
 ; CHECK-NEXT:      Check 3:
 ; CHECK-NEXT:        Comparing group GRP1:
-; CHECK-NEXT:          %gep1 = getelementptr i32, ptr %p1, i64 %iv
+; CHECK-NEXT:          %gep1 = getelementptr [4 x i8], ptr %p1, i64 %iv
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %gep0 = getelementptr i32, ptr %p0, i64 %iv
+; CHECK-NEXT:          %gep0 = getelementptr [4 x i8], ptr %p0, i64 %iv
 ; CHECK-NEXT:      Check 4:
 ; CHECK-NEXT:        Comparing group GRP1:
-; CHECK-NEXT:          %gep1 = getelementptr i32, ptr %p1, i64 %iv
+; CHECK-NEXT:          %gep1 = getelementptr [4 x i8], ptr %p1, i64 %iv
 ; CHECK-NEXT:        Against group GRP3:
-; CHECK-NEXT:          %gep.ld = getelementptr i32, ptr %ld2, i64 1
+; CHECK-NEXT:          %gep.ld = getelementptr i8, ptr %ld2, i64 4
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: (4 + %ld1) High: (8 + %ld1))
@@ -391,29 +391,29 @@ define void @gep_from_loads_same_addr(ptr %p0, ptr %p1, ptr %x, i64 %n) {
 ; MAXDEP1-NEXT:      Run-time memory checks:
 ; MAXDEP1-NEXT:      Check 0:
 ; MAXDEP1-NEXT:        Comparing group GRP0:
-; MAXDEP1-NEXT:          %gep.st = getelementptr i32, ptr %ld1, i64 1
+; MAXDEP1-NEXT:          %gep.st = getelementptr i8, ptr %ld1, i64 4
 ; MAXDEP1-NEXT:        Against group GRP1:
-; MAXDEP1-NEXT:          %gep1 = getelementptr i32, ptr %p1, i64 %iv
+; MAXDEP1-NEXT:          %gep1 = getelementptr [4 x i8], ptr %p1, i64 %iv
 ; MAXDEP1-NEXT:      Check 1:
 ; MAXDEP1-NEXT:        Comparing group GRP0:
-; MAXDEP1-NEXT:          %gep.st = getelementptr i32, ptr %ld1, i64 1
+; MAXDEP1-NEXT:          %gep.st = getelementptr i8, ptr %ld1, i64 4
 ; MAXDEP1-NEXT:        Against group GRP2:
-; MAXDEP1-NEXT:          %gep0 = getelementptr i32, ptr %p0, i64 %iv
+; MAXDEP1-NEXT:          %gep0 = getelementptr [4 x i8], ptr %p0, i64 %iv
 ; MAXDEP1-NEXT:      Check 2:
 ; MAXDEP1-NEXT:        Comparing group GRP0:
-; MAXDEP1-NEXT:          %gep.st = getelementptr i32, ptr %ld1, i64 1
+; MAXDEP1-NEXT:          %gep.st = getelementptr i8, ptr %ld1, i64 4
 ; MAXDEP1-NEXT:        Against group GRP3:
-; MAXDEP1-NEXT:          %gep.ld = getelementptr i32, ptr %ld2, i64 1
+; MAXDEP1-NEXT:          %gep.ld = getelementptr i8, ptr %ld2, i64 4
 ; MAXDEP1-NEXT:      Check 3:
 ; MAXDEP1-NEXT:        Comparing group GRP1:
-; MAXDEP1-NEXT:          %gep1 = getelementptr i32, ptr %p1, i64 %iv
+; MAXDEP1-NEXT:          %gep1 = getelementptr [4 x i8], ptr %p1, i64 %iv
 ; MAXDEP1-NEXT:        Against group GRP2:
-; MAXDEP1-NEXT:          %gep0 = getelementptr i32, ptr %p0, i64 %iv
+; MAXDEP1-NEXT:          %gep0 = getelementptr [4 x i8], ptr %p0, i64 %iv
 ; MAXDEP1-NEXT:      Check 4:
 ; MAXDEP1-NEXT:        Comparing group GRP1:
-; MAXDEP1-NEXT:          %gep1 = getelementptr i32, ptr %p1, i64 %iv
+; MAXDEP1-NEXT:          %gep1 = getelementptr [4 x i8], ptr %p1, i64 %iv
 ; MAXDEP1-NEXT:        Against group GRP3:
-; MAXDEP1-NEXT:          %gep.ld = getelementptr i32, ptr %ld2, i64 1
+; MAXDEP1-NEXT:          %gep.ld = getelementptr i8, ptr %ld2, i64 4
 ; MAXDEP1-NEXT:      Grouped accesses:
 ; MAXDEP1-NEXT:        Group GRP0:
 ; MAXDEP1-NEXT:          (Low: (4 + %ld1) High: (8 + %ld1))
@@ -465,7 +465,7 @@ define void @invariant_and_strided(ptr %p0, ptr %p1, i64 %n) {
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep = getelementptr i32, ptr %p0, i64 %iv
+; CHECK-NEXT:          %gep = getelementptr [4 x i8], ptr %p0, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
 ; CHECK-NEXT:        ptr %p1
 ; CHECK-NEXT:      Grouped accesses:
@@ -488,7 +488,7 @@ define void @invariant_and_strided(ptr %p0, ptr %p1, i64 %n) {
 ; MAXDEP1-NEXT:      Run-time memory checks:
 ; MAXDEP1-NEXT:      Check 0:
 ; MAXDEP1-NEXT:        Comparing group GRP0:
-; MAXDEP1-NEXT:          %gep = getelementptr i32, ptr %p0, i64 %iv
+; MAXDEP1-NEXT:          %gep = getelementptr [4 x i8], ptr %p0, i64 %iv
 ; MAXDEP1-NEXT:        Against group GRP1:
 ; MAXDEP1-NEXT:        ptr %p1
 ; MAXDEP1-NEXT:      Grouped accesses:

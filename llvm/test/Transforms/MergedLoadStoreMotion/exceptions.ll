@@ -20,7 +20,7 @@ if.then:                                          ; preds = %entry
   store i32 %0, ptr @r, align 4
   br label %if.end
 ; CHECK:       call void @may_exit()
-; CHECK-NEXT:  %[[gep:.*]] = getelementptr inbounds i32, ptr %p, i64 1
+; CHECK-NEXT:  %[[gep:.*]] = getelementptr inbounds i8, ptr %p, i64 4
 ; CHECK-NEXT:  %[[load:.*]] = load i32, ptr %[[gep]], align 4
 ; CHECK-NEXT:  store i32 %[[load]], ptr @r, align 4
 
@@ -43,7 +43,7 @@ if.then:                                          ; preds = %entry
   %arrayidx = getelementptr inbounds i32, ptr %p, i64 1
   store i32 1, ptr %arrayidx, align 4
   call void @may_throw()
-; CHECK:       %[[gep:.*]] = getelementptr inbounds i32, ptr %p, i64 1
+; CHECK:       %[[gep:.*]] = getelementptr inbounds i8, ptr %p, i64 4
 ; CHECK-NEXT:  store i32 1, ptr %[[gep]], align 4
 ; CHECK-NEXT:  call void @may_throw()
   br label %if.end

@@ -75,9 +75,9 @@ define i32 @main() nounwind  {
 ; CHECK-SAME: () #[[ATTR0]] {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[S:%.*]] = alloca [[STRUCT_SS:%.*]], align 32
-; CHECK-NEXT:    [[TEMP1:%.*]] = getelementptr [[STRUCT_SS]], ptr [[S]], i32 0, i32 0
+; CHECK-NEXT:    [[TEMP1:%.*]] = getelementptr i8, ptr [[S]], i64 0
 ; CHECK-NEXT:    store i32 1, ptr [[TEMP1]], align 4
-; CHECK-NEXT:    [[TEMP4:%.*]] = getelementptr [[STRUCT_SS]], ptr [[S]], i32 0, i32 1
+; CHECK-NEXT:    [[TEMP4:%.*]] = getelementptr i8, ptr [[S]], i64 4
 ; CHECK-NEXT:    store i64 2, ptr [[TEMP4]], align 8
 ; CHECK-NEXT:    call void @f(ptr byval(ptr) align 4 [[S]]) #[[ATTR0]]
 ; CHECK-NEXT:    call void @g(ptr byval(ptr) align 4 [[S]]) #[[ATTR0]]

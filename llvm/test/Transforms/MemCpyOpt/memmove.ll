@@ -12,7 +12,7 @@ declare void @llvm.memmove.p0.p0.i64(ptr nocapture, ptr nocapture, i64, i1) noun
 define ptr @test1(ptr nocapture %src) nounwind {
 ; CHECK-LABEL: @test1(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[MUL:%.*]] = mul nuw i64 ptrtoint (ptr getelementptr (i8, ptr null, i32 1) to i64), 13
+; CHECK-NEXT:    [[MUL:%.*]] = mul nuw i64 ptrtoint (ptr getelementptr (i8, ptr null, i64 1) to i64), 13
 ; CHECK-NEXT:    [[TRUNC:%.*]] = trunc i64 [[MUL]] to i32
 ; CHECK-NEXT:    [[MALLOCCALL:%.*]] = tail call ptr @malloc(i32 [[TRUNC]])
 ; CHECK-NEXT:    tail call void @llvm.memcpy.p0.p0.i64(ptr [[MALLOCCALL]], ptr [[SRC:%.*]], i64 13, i1 false)

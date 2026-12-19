@@ -8,8 +8,8 @@
 define void @extract_and_load_lane(ptr addrspace(1) noalias %a, float %x, ptr addrspace(1) noalias %out) {
 ; CHECK-LABEL: define void @extract_and_load_lane(
 ; CHECK-SAME: ptr addrspace(1) noalias [[A:%.*]], float [[X:%.*]], ptr addrspace(1) noalias [[OUT:%.*]]) {
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr float, ptr addrspace(1) [[A]], i64 2
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr float, ptr addrspace(1) [[OUT]], i64 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr addrspace(1) [[A]], i64 8
+; CHECK-NEXT:    [[O2:%.*]] = getelementptr i8, ptr addrspace(1) [[OUT]], i64 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x float>, ptr addrspace(1) [[A]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x float> poison, float [[X]], i64 1
 ; CHECK-NEXT:    [[TMP3:%.*]] = load <2 x float>, ptr addrspace(1) [[P2]], align 4

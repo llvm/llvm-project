@@ -22,7 +22,7 @@ define i32 @func1() {
 define i32 @function_with_jump_table(i64 %index) {
 ; CHECK-LABEL: define i32 @function_with_jump_table(
 ; CHECK-SAME: i64 [[INDEX:%.*]]) {
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [2 x ptr], ptr @func_array, i64 0, i64 [[INDEX]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr @func_array, i64 [[INDEX]]
 ; CHECK-NEXT:    [[FUNC_PTR:%.*]] = load ptr, ptr [[GEP]], align 8
 ; CHECK-NEXT:    switch i64 [[INDEX]], label [[DEFAULT_SWITCH_CASE_UNREACHABLE:%.*]] [
 ; CHECK-NEXT:      i64 0, label [[CALL_0:%.*]]

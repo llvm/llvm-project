@@ -96,21 +96,21 @@ define <2 x ptr addrspace(7)> @gep_vector() {
 
 define ptr @gep_of_p7() {
 ; CHECK-LABEL: define ptr @gep_of_p7() {
-; CHECK-NEXT:    ret ptr getelementptr inbounds (ptr addrspace(7), ptr @flat, i64 2)
+; CHECK-NEXT:    ret ptr getelementptr inbounds (i8, ptr @flat, i64 64)
 ;
   ret ptr getelementptr inbounds (ptr addrspace(7), ptr @flat, i64 2)
 }
 
 define ptr @gep_of_p7_vector() {
 ; CHECK-LABEL: define ptr @gep_of_p7_vector() {
-; CHECK-NEXT:    ret ptr getelementptr (<2 x ptr addrspace(7)>, ptr @flat, i64 2)
+; CHECK-NEXT:    ret ptr getelementptr (i8, ptr @flat, i64 128)
 ;
   ret ptr getelementptr (<2 x ptr addrspace(7)>, ptr @flat, i64 2)
 }
 
 define ptr @gep_of_p7_struct() {
 ; CHECK-LABEL: define ptr @gep_of_p7_struct() {
-; CHECK-NEXT:    ret ptr getelementptr ({ ptr addrspace(7), i32 }, ptr @flat, i64 2)
+; CHECK-NEXT:    ret ptr getelementptr (i8, ptr @flat, i64 128)
 ;
   ret ptr getelementptr ({ptr addrspace(7), i32}, ptr @flat, i64 2)
 }

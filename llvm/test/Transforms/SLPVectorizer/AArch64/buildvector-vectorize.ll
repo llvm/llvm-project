@@ -4,7 +4,7 @@
 define void @test(ptr %p) {
 ; CHECK-LABEL: @test(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[INC:%.*]] = getelementptr inbounds i16, ptr [[P:%.*]], i64 1
+; CHECK-NEXT:    [[INC:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 2
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i16, ptr [[INC]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i16, ptr [[P]], align 2
 ; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <8 x i16> zeroinitializer, i16 [[TMP0]], i32 5

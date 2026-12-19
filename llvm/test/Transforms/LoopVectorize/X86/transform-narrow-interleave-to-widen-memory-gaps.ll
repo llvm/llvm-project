@@ -41,15 +41,15 @@ define void @load_store_interleave_group_with_gaps(ptr noalias %data, i64 nounde
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[MUL_4:%.*]] = shl nsw i64 [[IV]], 2
-; CHECK-NEXT:    [[DATA_0:%.*]] = getelementptr inbounds i64, ptr [[DATA]], i64 [[MUL_4]]
+; CHECK-NEXT:    [[DATA_0:%.*]] = getelementptr inbounds [8 x i8], ptr [[DATA]], i64 [[MUL_4]]
 ; CHECK-NEXT:    [[L_0:%.*]] = load i64, ptr [[DATA_0]], align 8
 ; CHECK-NEXT:    store i64 [[L_0]], ptr [[DATA_0]], align 8
 ; CHECK-NEXT:    [[ADD_1:%.*]] = or disjoint i64 [[MUL_4]], 1
-; CHECK-NEXT:    [[DATA_1:%.*]] = getelementptr inbounds i64, ptr [[DATA]], i64 [[ADD_1]]
+; CHECK-NEXT:    [[DATA_1:%.*]] = getelementptr inbounds [8 x i8], ptr [[DATA]], i64 [[ADD_1]]
 ; CHECK-NEXT:    [[L_1:%.*]] = load i64, ptr [[DATA_1]], align 8
 ; CHECK-NEXT:    store i64 [[L_1]], ptr [[DATA_1]], align 8
 ; CHECK-NEXT:    [[ADD_3:%.*]] = or disjoint i64 [[MUL_4]], 3
-; CHECK-NEXT:    [[DATA_3:%.*]] = getelementptr inbounds i64, ptr [[DATA]], i64 [[ADD_3]]
+; CHECK-NEXT:    [[DATA_3:%.*]] = getelementptr inbounds [8 x i8], ptr [[DATA]], i64 [[ADD_3]]
 ; CHECK-NEXT:    [[L_3:%.*]] = load i64, ptr [[DATA_3]], align 8
 ; CHECK-NEXT:    store i64 [[L_3]], ptr [[DATA_3]], align 8
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1

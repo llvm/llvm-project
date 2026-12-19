@@ -10,14 +10,14 @@ define void @zero_distance_clobber(ptr noalias %A, ptr noalias %Out, i64 %N) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[I]]
 ; CHECK-NEXT:    store i8 7, ptr [[P]], align 1
 ; CHECK-NEXT:    [[X:%.*]] = load i32, ptr [[P]], align 4
 ; CHECK-NEXT:    [[Z:%.*]] = add i32 [[X]], 1
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
-; CHECK-NEXT:    [[P_NEXT:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_NEXT]]
+; CHECK-NEXT:    [[P_NEXT:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[I_NEXT]]
 ; CHECK-NEXT:    store i32 [[Z]], ptr [[P_NEXT]], align 4
-; CHECK-NEXT:    [[RESULT:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 [[I]]
+; CHECK-NEXT:    [[RESULT:%.*]] = getelementptr inbounds [4 x i8], ptr [[OUT]], i64 [[I]]
 ; CHECK-NEXT:    store i32 [[Z]], ptr [[RESULT]], align 4
 ; CHECK-NEXT:    [[C:%.*]] = icmp ult i64 [[I_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
@@ -52,14 +52,14 @@ define void @nonzero_distance_clobber(ptr noalias %A, ptr noalias %Out,
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[I]]
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
-; CHECK-NEXT:    [[P_NEXT:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_NEXT]]
+; CHECK-NEXT:    [[P_NEXT:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[I_NEXT]]
 ; CHECK-NEXT:    store i32 42, ptr [[P_NEXT]], align 4
 ; CHECK-NEXT:    store i8 7, ptr [[P_NEXT]], align 1
 ; CHECK-NEXT:    [[X:%.*]] = load i32, ptr [[P]], align 4
 ; CHECK-NEXT:    [[Z:%.*]] = add i32 [[X]], 1
-; CHECK-NEXT:    [[RESULT:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 [[I]]
+; CHECK-NEXT:    [[RESULT:%.*]] = getelementptr inbounds [4 x i8], ptr [[OUT]], i64 [[I]]
 ; CHECK-NEXT:    store i32 [[Z]], ptr [[RESULT]], align 4
 ; CHECK-NEXT:    [[C:%.*]] = icmp ult i64 [[I_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
@@ -95,14 +95,14 @@ define void @overwritten_clobber(ptr noalias %A, ptr noalias %Out, i64 %N) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[I]]
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
-; CHECK-NEXT:    [[P_NEXT:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_NEXT]]
+; CHECK-NEXT:    [[P_NEXT:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[I_NEXT]]
 ; CHECK-NEXT:    store i8 7, ptr [[P_NEXT]], align 1
 ; CHECK-NEXT:    store i32 42, ptr [[P_NEXT]], align 4
 ; CHECK-NEXT:    [[X:%.*]] = load i32, ptr [[P]], align 4
 ; CHECK-NEXT:    [[Z:%.*]] = add i32 [[X]], 1
-; CHECK-NEXT:    [[RESULT:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 [[I]]
+; CHECK-NEXT:    [[RESULT:%.*]] = getelementptr inbounds [4 x i8], ptr [[OUT]], i64 [[I]]
 ; CHECK-NEXT:    store i32 [[Z]], ptr [[RESULT]], align 4
 ; CHECK-NEXT:    [[C:%.*]] = icmp ult i64 [[I_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]

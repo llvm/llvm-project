@@ -6,7 +6,7 @@ define void @uitofp_nxv8i16_to_nxv8f64_deinterleave_fma_with_reverse_double(ptr 
 ; CHECK-LABEL: define void @uitofp_nxv8i16_to_nxv8f64_deinterleave_fma_with_reverse_double(
 ; CHECK-SAME: ptr [[SRC:%.*]], ptr [[SRC2:%.*]], ptr [[DST:%.*]], <vscale x 8 x i1> [[MASK:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[COMMON_BASE:%.*]] = getelementptr double, ptr [[SRC2]], i64 1
+; CHECK-NEXT:    [[COMMON_BASE:%.*]] = getelementptr i8, ptr [[SRC2]], i64 8
 ; CHECK-NEXT:    [[TMP30:%.*]] = call i64 @llvm.vscale.i64()
 ; CHECK-NEXT:    [[TMP31:%.*]] = mul nuw i64 [[TMP30]], 8
 ; CHECK-NEXT:    [[TMP39:%.*]] = or i64 [[TMP31]], -65536
@@ -31,9 +31,9 @@ define void @uitofp_nxv8i16_to_nxv8f64_deinterleave_fma_with_reverse_double(ptr 
 ; CHECK-NEXT:    [[ACC_R_F64:%.*]] = phi <vscale x 2 x double> [ zeroinitializer, %[[ENTRY]] ], [ [[FADD_R_F64:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[ACC_A_F64:%.*]] = phi <vscale x 2 x double> [ zeroinitializer, %[[ENTRY]] ], [ [[FADD_A_F64:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[NEGATED:%.*]] = mul i64 [[IV]], -1
-; CHECK-NEXT:    [[COMMON_TERM_PTR:%.*]] = getelementptr inbounds nuw double, ptr [[COMMON_BASE]], i64 [[NEGATED]]
+; CHECK-NEXT:    [[COMMON_TERM_PTR:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[COMMON_BASE]], i64 [[NEGATED]]
 ; CHECK-NEXT:    [[COMMON_TERM:%.*]] = load <vscale x 2 x double>, ptr [[COMMON_TERM_PTR]], align 8
-; CHECK-NEXT:    [[SRC_GEP:%.*]] = getelementptr inbounds nuw [4 x i16], ptr [[SRC]], i64 [[IV]]
+; CHECK-NEXT:    [[SRC_GEP:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[SRC]], i64 [[IV]]
 ; CHECK-NEXT:    [[BGRA:%.*]] = call <vscale x 8 x i16> @llvm.masked.load.nxv8i16.p0(ptr [[SRC_GEP]], <vscale x 8 x i1> [[MASK]], <vscale x 8 x i16> zeroinitializer)
 ; CHECK-NEXT:    [[TMP46:%.*]] = call <vscale x 2 x i64> @llvm.stepvector.nxv2i64()
 ; CHECK-NEXT:    [[TMP47:%.*]] = mul nuw <vscale x 2 x i64> [[TMP46]], splat (i64 4)
@@ -80,13 +80,13 @@ define void @uitofp_nxv8i16_to_nxv8f64_deinterleave_fma_with_reverse_double(ptr 
 ; CHECK-NEXT:    [[B_ACC:%.*]] = call fast double @llvm.vector.reduce.fadd.nxv2f64(double 0.000000e+00, <vscale x 2 x double> [[FADD_B_F64]])
 ; CHECK-NEXT:    store double [[B_ACC]], ptr [[DST]], align 8
 ; CHECK-NEXT:    [[G_ACC:%.*]] = call fast double @llvm.vector.reduce.fadd.nxv2f64(double 0.000000e+00, <vscale x 2 x double> [[FADD_G_F64]])
-; CHECK-NEXT:    [[G_F64_GEP:%.*]] = getelementptr double, ptr [[DST]], i64 1
+; CHECK-NEXT:    [[G_F64_GEP:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; CHECK-NEXT:    store double [[G_ACC]], ptr [[G_F64_GEP]], align 8
 ; CHECK-NEXT:    [[R_ACC:%.*]] = call fast double @llvm.vector.reduce.fadd.nxv2f64(double 0.000000e+00, <vscale x 2 x double> [[FADD_R_F64]])
-; CHECK-NEXT:    [[R_F64_GEP:%.*]] = getelementptr double, ptr [[DST]], i64 2
+; CHECK-NEXT:    [[R_F64_GEP:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; CHECK-NEXT:    store double [[R_ACC]], ptr [[R_F64_GEP]], align 8
 ; CHECK-NEXT:    [[A_ACC:%.*]] = call fast double @llvm.vector.reduce.fadd.nxv2f64(double 0.000000e+00, <vscale x 2 x double> [[FADD_A_F64]])
-; CHECK-NEXT:    [[A_F64_GEP:%.*]] = getelementptr double, ptr [[DST]], i64 3
+; CHECK-NEXT:    [[A_F64_GEP:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; CHECK-NEXT:    store double [[A_ACC]], ptr [[A_F64_GEP]], align 8
 ; CHECK-NEXT:    ret void
 ;
@@ -167,7 +167,7 @@ define void @uitofp_nxv8i16_to_nxv8f64_deinterleave_fma_with_reverse_partial_cov
 ; CHECK-LABEL: define void @uitofp_nxv8i16_to_nxv8f64_deinterleave_fma_with_reverse_partial_coverage(
 ; CHECK-SAME: ptr [[SRC:%.*]], ptr [[SRC2:%.*]], ptr [[DST:%.*]], <vscale x 8 x i1> [[MASK:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[COMMON_BASE:%.*]] = getelementptr double, ptr [[SRC2]], i64 1
+; CHECK-NEXT:    [[COMMON_BASE:%.*]] = getelementptr i8, ptr [[SRC2]], i64 8
 ; CHECK-NEXT:    [[TMP32:%.*]] = call i64 @llvm.vscale.i64()
 ; CHECK-NEXT:    [[TMP33:%.*]] = mul nuw i64 [[TMP32]], 8
 ; CHECK-NEXT:    [[TMP34:%.*]] = or i64 [[TMP33]], -65536
@@ -188,9 +188,9 @@ define void @uitofp_nxv8i16_to_nxv8f64_deinterleave_fma_with_reverse_partial_cov
 ; CHECK-NEXT:    [[ACC_R_F64:%.*]] = phi <vscale x 2 x double> [ zeroinitializer, %[[ENTRY]] ], [ [[FADD_R_F64:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[ACC_A_F64:%.*]] = phi <vscale x 2 x double> [ zeroinitializer, %[[ENTRY]] ], [ [[FADD_A_F64:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[NEGATED:%.*]] = mul i64 [[IV]], -1
-; CHECK-NEXT:    [[COMMON_TERM_PTR:%.*]] = getelementptr inbounds nuw double, ptr [[COMMON_BASE]], i64 [[NEGATED]]
+; CHECK-NEXT:    [[COMMON_TERM_PTR:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[COMMON_BASE]], i64 [[NEGATED]]
 ; CHECK-NEXT:    [[COMMON_TERM:%.*]] = load <vscale x 2 x double>, ptr [[COMMON_TERM_PTR]], align 8
-; CHECK-NEXT:    [[SRC_GEP:%.*]] = getelementptr inbounds nuw [4 x i16], ptr [[SRC]], i64 [[IV]]
+; CHECK-NEXT:    [[SRC_GEP:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[SRC]], i64 [[IV]]
 ; CHECK-NEXT:    [[BGRA:%.*]] = call <vscale x 8 x i16> @llvm.masked.load.nxv8i16.p0(ptr [[SRC_GEP]], <vscale x 8 x i1> [[MASK]], <vscale x 8 x i16> zeroinitializer)
 ; CHECK-NEXT:    [[TMP41:%.*]] = call <vscale x 2 x i64> @llvm.stepvector.nxv2i64()
 ; CHECK-NEXT:    [[TMP42:%.*]] = mul nuw <vscale x 2 x i64> [[TMP41]], splat (i64 4)
@@ -237,13 +237,13 @@ define void @uitofp_nxv8i16_to_nxv8f64_deinterleave_fma_with_reverse_partial_cov
 ; CHECK-NEXT:    [[B_ACC:%.*]] = call fast double @llvm.vector.reduce.fadd.nxv2f64(double 0.000000e+00, <vscale x 2 x double> [[FADD_B_F64]])
 ; CHECK-NEXT:    store double [[B_ACC]], ptr [[DST]], align 8
 ; CHECK-NEXT:    [[G_ACC:%.*]] = call fast double @llvm.vector.reduce.fadd.nxv2f64(double 0.000000e+00, <vscale x 2 x double> [[FADD_G_F64]])
-; CHECK-NEXT:    [[G_F64_GEP:%.*]] = getelementptr double, ptr [[DST]], i64 1
+; CHECK-NEXT:    [[G_F64_GEP:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; CHECK-NEXT:    store double [[G_ACC]], ptr [[G_F64_GEP]], align 8
 ; CHECK-NEXT:    [[R_ACC:%.*]] = call fast double @llvm.vector.reduce.fadd.nxv2f64(double 0.000000e+00, <vscale x 2 x double> [[FADD_R_F64]])
-; CHECK-NEXT:    [[R_F64_GEP:%.*]] = getelementptr double, ptr [[DST]], i64 2
+; CHECK-NEXT:    [[R_F64_GEP:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; CHECK-NEXT:    store double [[R_ACC]], ptr [[R_F64_GEP]], align 8
 ; CHECK-NEXT:    [[A_ACC:%.*]] = call fast double @llvm.vector.reduce.fadd.nxv2f64(double 0.000000e+00, <vscale x 2 x double> [[FADD_A_F64]])
-; CHECK-NEXT:    [[A_F64_GEP:%.*]] = getelementptr double, ptr [[DST]], i64 3
+; CHECK-NEXT:    [[A_F64_GEP:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; CHECK-NEXT:    store double [[A_ACC]], ptr [[A_F64_GEP]], align 8
 ; CHECK-NEXT:    ret void
 ;
@@ -324,7 +324,7 @@ define void @uitofp_nxv8i16_to_nxv8f64_deinterleave_fma_with_reverse_double_extr
 ; CHECK-LABEL: define void @uitofp_nxv8i16_to_nxv8f64_deinterleave_fma_with_reverse_double_extra_use(
 ; CHECK-SAME: ptr [[SRC:%.*]], ptr [[SRC2:%.*]], ptr [[DST:%.*]], ptr [[DST2:%.*]], <vscale x 8 x i1> [[MASK:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[COMMON_BASE:%.*]] = getelementptr double, ptr [[SRC2]], i64 1
+; CHECK-NEXT:    [[COMMON_BASE:%.*]] = getelementptr i8, ptr [[SRC2]], i64 8
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
@@ -333,12 +333,12 @@ define void @uitofp_nxv8i16_to_nxv8f64_deinterleave_fma_with_reverse_double_extr
 ; CHECK-NEXT:    [[ACC_R_F64:%.*]] = phi <vscale x 2 x double> [ zeroinitializer, %[[ENTRY]] ], [ [[FADD_R_F64:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[ACC_A_F64:%.*]] = phi <vscale x 2 x double> [ zeroinitializer, %[[ENTRY]] ], [ [[FADD_A_F64:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[NEGATED:%.*]] = mul i64 [[IV]], -1
-; CHECK-NEXT:    [[COMMON_TERM_PTR:%.*]] = getelementptr inbounds nuw double, ptr [[COMMON_BASE]], i64 [[NEGATED]]
+; CHECK-NEXT:    [[COMMON_TERM_PTR:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[COMMON_BASE]], i64 [[NEGATED]]
 ; CHECK-NEXT:    [[COMMON_TERM:%.*]] = load <vscale x 2 x double>, ptr [[COMMON_TERM_PTR]], align 8
 ; CHECK-NEXT:    [[REVERSED:%.*]] = call <vscale x 2 x double> @llvm.vector.reverse.nxv2f64(<vscale x 2 x double> [[COMMON_TERM]])
-; CHECK-NEXT:    [[DST2_PTR:%.*]] = getelementptr inbounds nuw double, ptr [[DST2]], i64 [[IV]]
+; CHECK-NEXT:    [[DST2_PTR:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[DST2]], i64 [[IV]]
 ; CHECK-NEXT:    store <vscale x 2 x double> [[REVERSED]], ptr [[DST2]], align 8
-; CHECK-NEXT:    [[SRC_GEP:%.*]] = getelementptr inbounds nuw [4 x i16], ptr [[SRC]], i64 [[IV]]
+; CHECK-NEXT:    [[SRC_GEP:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[SRC]], i64 [[IV]]
 ; CHECK-NEXT:    [[BGRA:%.*]] = call <vscale x 8 x i16> @llvm.masked.load.nxv8i16.p0(ptr [[SRC_GEP]], <vscale x 8 x i1> [[MASK]], <vscale x 8 x i16> zeroinitializer)
 ; CHECK-NEXT:    [[TMP0:%.*]] = call <vscale x 2 x i64> @llvm.stepvector.nxv2i64()
 ; CHECK-NEXT:    [[TMP1:%.*]] = mul nuw <vscale x 2 x i64> [[TMP0]], splat (i64 4)
@@ -385,13 +385,13 @@ define void @uitofp_nxv8i16_to_nxv8f64_deinterleave_fma_with_reverse_double_extr
 ; CHECK-NEXT:    [[B_ACC:%.*]] = call fast double @llvm.vector.reduce.fadd.nxv2f64(double 0.000000e+00, <vscale x 2 x double> [[FADD_B_F64]])
 ; CHECK-NEXT:    store double [[B_ACC]], ptr [[DST]], align 8
 ; CHECK-NEXT:    [[G_ACC:%.*]] = call fast double @llvm.vector.reduce.fadd.nxv2f64(double 0.000000e+00, <vscale x 2 x double> [[FADD_G_F64]])
-; CHECK-NEXT:    [[G_F64_GEP:%.*]] = getelementptr double, ptr [[DST]], i64 1
+; CHECK-NEXT:    [[G_F64_GEP:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; CHECK-NEXT:    store double [[G_ACC]], ptr [[G_F64_GEP]], align 8
 ; CHECK-NEXT:    [[R_ACC:%.*]] = call fast double @llvm.vector.reduce.fadd.nxv2f64(double 0.000000e+00, <vscale x 2 x double> [[FADD_R_F64]])
-; CHECK-NEXT:    [[R_F64_GEP:%.*]] = getelementptr double, ptr [[DST]], i64 2
+; CHECK-NEXT:    [[R_F64_GEP:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; CHECK-NEXT:    store double [[R_ACC]], ptr [[R_F64_GEP]], align 8
 ; CHECK-NEXT:    [[A_ACC:%.*]] = call fast double @llvm.vector.reduce.fadd.nxv2f64(double 0.000000e+00, <vscale x 2 x double> [[FADD_A_F64]])
-; CHECK-NEXT:    [[A_F64_GEP:%.*]] = getelementptr double, ptr [[DST]], i64 3
+; CHECK-NEXT:    [[A_F64_GEP:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; CHECK-NEXT:    store double [[A_ACC]], ptr [[A_F64_GEP]], align 8
 ; CHECK-NEXT:    ret void
 ;

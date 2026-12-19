@@ -27,9 +27,9 @@ define void @clmul_loop(ptr %a, ptr %b, ptr %c, i64 %n){
 ; WITH-PCLMUL-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; WITH-PCLMUL:       [[VECTOR_BODY]]:
 ; WITH-PCLMUL-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; WITH-PCLMUL-NEXT:    [[TMP4:%.*]] = getelementptr i64, ptr [[A]], i64 [[INDEX]]
-; WITH-PCLMUL-NEXT:    [[TMP5:%.*]] = getelementptr i64, ptr [[B]], i64 [[INDEX]]
-; WITH-PCLMUL-NEXT:    [[TMP6:%.*]] = getelementptr i64, ptr [[C]], i64 [[INDEX]]
+; WITH-PCLMUL-NEXT:    [[TMP4:%.*]] = getelementptr [8 x i8], ptr [[A]], i64 [[INDEX]]
+; WITH-PCLMUL-NEXT:    [[TMP5:%.*]] = getelementptr [8 x i8], ptr [[B]], i64 [[INDEX]]
+; WITH-PCLMUL-NEXT:    [[TMP6:%.*]] = getelementptr [8 x i8], ptr [[C]], i64 [[INDEX]]
 ; WITH-PCLMUL-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP4]], i64 16
 ; WITH-PCLMUL-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x i64>, ptr [[TMP4]], align 8
 ; WITH-PCLMUL-NEXT:    [[WIDE_LOAD5:%.*]] = load <2 x i64>, ptr [[TMP7]], align 8
@@ -52,9 +52,9 @@ define void @clmul_loop(ptr %a, ptr %b, ptr %c, i64 %n){
 ; WITH-PCLMUL-NEXT:    br label %[[FOR_BODY:.*]]
 ; WITH-PCLMUL:       [[FOR_BODY]]:
 ; WITH-PCLMUL-NEXT:    [[I:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[I_NEXT:%.*]], %[[FOR_BODY]] ]
-; WITH-PCLMUL-NEXT:    [[PA:%.*]] = getelementptr i64, ptr [[A]], i64 [[I]]
-; WITH-PCLMUL-NEXT:    [[PB:%.*]] = getelementptr i64, ptr [[B]], i64 [[I]]
-; WITH-PCLMUL-NEXT:    [[PC:%.*]] = getelementptr i64, ptr [[C]], i64 [[I]]
+; WITH-PCLMUL-NEXT:    [[PA:%.*]] = getelementptr [8 x i8], ptr [[A]], i64 [[I]]
+; WITH-PCLMUL-NEXT:    [[PB:%.*]] = getelementptr [8 x i8], ptr [[B]], i64 [[I]]
+; WITH-PCLMUL-NEXT:    [[PC:%.*]] = getelementptr [8 x i8], ptr [[C]], i64 [[I]]
 ; WITH-PCLMUL-NEXT:    [[VA:%.*]] = load i64, ptr [[PA]], align 8
 ; WITH-PCLMUL-NEXT:    [[VB:%.*]] = load i64, ptr [[PB]], align 8
 ; WITH-PCLMUL-NEXT:    [[R:%.*]] = call i64 @llvm.clmul.i64(i64 [[VA]], i64 [[VB]])
@@ -71,9 +71,9 @@ define void @clmul_loop(ptr %a, ptr %b, ptr %c, i64 %n){
 ; WITH-NO-PCLMUL-NEXT:    br label %[[FOR_BODY:.*]]
 ; WITH-NO-PCLMUL:       [[FOR_BODY]]:
 ; WITH-NO-PCLMUL-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[FOR_BODY]] ]
-; WITH-NO-PCLMUL-NEXT:    [[PA:%.*]] = getelementptr i64, ptr [[A]], i64 [[I]]
-; WITH-NO-PCLMUL-NEXT:    [[PB:%.*]] = getelementptr i64, ptr [[B]], i64 [[I]]
-; WITH-NO-PCLMUL-NEXT:    [[PC:%.*]] = getelementptr i64, ptr [[C]], i64 [[I]]
+; WITH-NO-PCLMUL-NEXT:    [[PA:%.*]] = getelementptr [8 x i8], ptr [[A]], i64 [[I]]
+; WITH-NO-PCLMUL-NEXT:    [[PB:%.*]] = getelementptr [8 x i8], ptr [[B]], i64 [[I]]
+; WITH-NO-PCLMUL-NEXT:    [[PC:%.*]] = getelementptr [8 x i8], ptr [[C]], i64 [[I]]
 ; WITH-NO-PCLMUL-NEXT:    [[VA:%.*]] = load i64, ptr [[PA]], align 8
 ; WITH-NO-PCLMUL-NEXT:    [[VB:%.*]] = load i64, ptr [[PB]], align 8
 ; WITH-NO-PCLMUL-NEXT:    [[R:%.*]] = call i64 @llvm.clmul.i64(i64 [[VA]], i64 [[VB]])

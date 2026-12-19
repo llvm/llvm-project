@@ -26,7 +26,7 @@ define void @test(i64 noundef %i) {
 ; CHECK:       if.end:
 ; CHECK-NEXT:    [[A_0:%.*]] = phi ptr addrspace(1)
 ; CHECK-NEXT:    [[A_01:%.*]] = addrspacecast ptr addrspace(1) [[A_0]] to ptr
-; CHECK-NEXT:    [[ARRAYIDX2:%.*]] = getelementptr inbounds i32, ptr [[A_01]], i64 5
+; CHECK-NEXT:    [[ARRAYIDX2:%.*]] = getelementptr inbounds i8, ptr [[A_01]], i64 20
 ; CHECK-NEXT:    store i32 7, ptr [[ARRAYIDX2]], align 4
 ; CHECK-NEXT:    ret void
 ;

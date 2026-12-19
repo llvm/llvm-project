@@ -35,9 +35,9 @@ define void @copy_nested(ptr noalias %dst, ptr noalias %src, i64 %n, i64 %m) {
 ; CHECK:       [[INNER]]:
 ; CHECK-NEXT:    [[C:%.*]] = phi i64 [ 0, %[[OUTER]] ], [ [[C_NEXT:%.*]], %[[INNER]] ]
 ; CHECK-NEXT:    [[IDX:%.*]] = add nuw i64 [[BASE]], [[C]]
-; CHECK-NEXT:    [[S:%.*]] = getelementptr inbounds nuw i16, ptr [[SRC]], i64 [[IDX]]
+; CHECK-NEXT:    [[S:%.*]] = getelementptr inbounds nuw [2 x i8], ptr [[SRC]], i64 [[IDX]]
 ; CHECK-NEXT:    [[V:%.*]] = load i16, ptr [[S]], align 2
-; CHECK-NEXT:    [[D:%.*]] = getelementptr inbounds nuw i16, ptr [[DST]], i64 [[IDX]]
+; CHECK-NEXT:    [[D:%.*]] = getelementptr inbounds nuw [2 x i8], ptr [[DST]], i64 [[IDX]]
 ; CHECK-NEXT:    [[C_NEXT]] = add nuw i64 [[C]], 1
 ; CHECK-NEXT:    [[C_DONE:%.*]] = icmp eq i64 [[C_NEXT]], [[M]]
 ; CHECK-NEXT:    br i1 [[C_DONE]], label %[[OUTER_LATCH]], label %[[INNER]]

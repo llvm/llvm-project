@@ -93,9 +93,9 @@ define void @store_two_fields_different_orders() {
 ; CHECK-NEXT:    [[TMP11:%.*]] = extractelement <4 x i1> [[TMP7]], i64 2
 ; CHECK-NEXT:    store <4 x i32> [[TMP6]], ptr @r, align 4
 ; CHECK-NEXT:    store i1 [[TMP8]], ptr @flags, align 1
-; CHECK-NEXT:    store i1 [[TMP9]], ptr getelementptr inbounds ([4 x i1], ptr @flags, i64 0, i64 1), align 1
-; CHECK-NEXT:    store i1 [[TMP10]], ptr getelementptr inbounds ([4 x i1], ptr @flags, i64 0, i64 2), align 1
-; CHECK-NEXT:    store i1 [[TMP11]], ptr getelementptr inbounds ([4 x i1], ptr @flags, i64 0, i64 3), align 1
+; CHECK-NEXT:    store i1 [[TMP9]], ptr getelementptr inbounds (i8, ptr @flags, i64 1), align 1
+; CHECK-NEXT:    store i1 [[TMP10]], ptr getelementptr inbounds (i8, ptr @flags, i64 2), align 1
+; CHECK-NEXT:    store i1 [[TMP11]], ptr getelementptr inbounds (i8, ptr @flags, i64 3), align 1
 ; CHECK-NEXT:    ret void
 ;
   %a0 = load i32, ptr @a, align 4
@@ -133,21 +133,21 @@ define void @non_extractvalue_user_keeps_scalar() {
 ; CHECK-LABEL: define void @non_extractvalue_user_keeps_scalar(
 ; CHECK-SAME: ) #[[ATTR1]] {
 ; CHECK-NEXT:    [[A0:%.*]] = load i32, ptr @a, align 4
-; CHECK-NEXT:    [[A3:%.*]] = load i32, ptr getelementptr inbounds ([4 x i32], ptr @a, i64 0, i64 3), align 4
+; CHECK-NEXT:    [[A3:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @a, i64 12), align 4
 ; CHECK-NEXT:    [[B0:%.*]] = load i32, ptr @b, align 4
-; CHECK-NEXT:    [[B3:%.*]] = load i32, ptr getelementptr inbounds ([4 x i32], ptr @b, i64 0, i64 3), align 4
+; CHECK-NEXT:    [[B3:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @b, i64 12), align 4
 ; CHECK-NEXT:    [[X0:%.*]] = call { i32, i1 } @llvm.sadd.with.overflow.i32(i32 [[A0]], i32 [[B0]])
 ; CHECK-NEXT:    [[X3:%.*]] = call { i32, i1 } @llvm.sadd.with.overflow.i32(i32 [[A3]], i32 [[B3]])
 ; CHECK-NEXT:    [[S0:%.*]] = extractvalue { i32, i1 } [[X0]], 0
 ; CHECK-NEXT:    [[S3:%.*]] = extractvalue { i32, i1 } [[X3]], 0
-; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr getelementptr inbounds ([4 x i32], ptr @a, i64 0, i64 1), align 4
-; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x i32>, ptr getelementptr inbounds ([4 x i32], ptr @b, i64 0, i64 1), align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr getelementptr inbounds (i8, ptr @a, i64 4), align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x i32>, ptr getelementptr inbounds (i8, ptr @b, i64 4), align 4
 ; CHECK-NEXT:    [[TMP3:%.*]] = call { <2 x i32>, <2 x i1> } @llvm.sadd.with.overflow.v2i32(<2 x i32> [[TMP1]], <2 x i32> [[TMP2]])
 ; CHECK-NEXT:    call void @use_struct({ i32, i1 } [[X0]])
 ; CHECK-NEXT:    [[TMP4:%.*]] = extractvalue { <2 x i32>, <2 x i1> } [[TMP3]], 0
 ; CHECK-NEXT:    store i32 [[S0]], ptr @r, align 4
-; CHECK-NEXT:    store <2 x i32> [[TMP4]], ptr getelementptr inbounds ([4 x i32], ptr @r, i64 0, i64 1), align 4
-; CHECK-NEXT:    store i32 [[S3]], ptr getelementptr inbounds ([4 x i32], ptr @r, i64 0, i64 3), align 4
+; CHECK-NEXT:    store <2 x i32> [[TMP4]], ptr getelementptr inbounds (i8, ptr @r, i64 4), align 4
+; CHECK-NEXT:    store i32 [[S3]], ptr getelementptr inbounds (i8, ptr @r, i64 12), align 4
 ; CHECK-NEXT:    ret void
 ;
   %a0 = load i32, ptr @a, align 4

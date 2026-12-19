@@ -91,7 +91,7 @@ define void @interleave_load_factor_2_member_1_first(ptr noalias %src, ptr noali
 ; CHECK:  Cost of 0 for VF 4: CLONE ir<%gep.src.1> = getelementptr inbounds ir<%src>, ir<%idx.1>
 ; CHECK:  Cost of 0 for VF 4: CLONE ir<%gep.dst> = getelementptr inbounds ir<%dst>, vp<[[VP4]]>
 ; CHECK:  Cost for VF 4: 9 (Estimated cost per lane: 2.25)
-; CHECK:  Cost of 0 for VF 8: forced scalar %gep.src.1 = getelementptr inbounds i32, ptr %src, i64 %idx.1
+; CHECK:  Cost of 0 for VF 8: forced scalar %gep.src.1 = getelementptr inbounds [4 x i8], ptr %src, i64 %idx.1
 ; CHECK:  Cost of 8 for VF 8: forced scalar %idx.1 = or disjoint i64 %iv.shl, 1
 ; CHECK:  Cost of 8 for VF 8: forced scalar %iv.shl = shl nuw nsw i64 %iv, 1
 ; CHECK:  Cost of 0 for VF 8: CLONE ir<%gep.dst> = getelementptr inbounds ir<%dst>, vp<[[VP4]]>
@@ -133,7 +133,7 @@ define void @interleave_load_factor_2_dead_member_0(ptr noalias %src, ptr noalia
 ; CHECK:  Cost of 0 for VF 4: CLONE ir<%gep.src.1> = getelementptr inbounds ir<%src>, ir<%idx.1>
 ; CHECK:  Cost of 0 for VF 4: CLONE ir<%gep.dst> = getelementptr inbounds ir<%dst>, vp<[[VP4]]>
 ; CHECK:  Cost for VF 4: 9 (Estimated cost per lane: 2.25)
-; CHECK:  Cost of 0 for VF 8: forced scalar %gep.src.1 = getelementptr inbounds i32, ptr %src, i64 %idx.1
+; CHECK:  Cost of 0 for VF 8: forced scalar %gep.src.1 = getelementptr inbounds [4 x i8], ptr %src, i64 %idx.1
 ; CHECK:  Cost of 8 for VF 8: forced scalar %idx.1 = or disjoint i64 %iv.shl, 1
 ; CHECK:  Cost of 8 for VF 8: forced scalar %iv.shl = shl nuw nsw i64 %iv, 1
 ; CHECK:  Cost of 0 for VF 8: CLONE ir<%gep.dst> = getelementptr inbounds ir<%dst>, vp<[[VP4]]>
@@ -179,7 +179,7 @@ define void @interleave_load_factor_2_invariant_offset(ptr noalias %src, ptr noa
 ; CHECK:  Cost of 1 for VF 4: CLONE ir<%off> = and ir<%n>, ir<7>
 ; CHECK:  Cost of 1 for VF 4: CLONE ir<%off.shl> = shl ir<%off>, ir<1>
 ; CHECK:  Cost for VF 4: 9 (Estimated cost per lane: 2.25)
-; CHECK:  Cost of 0 for VF 8: forced scalar %gep.src.0 = getelementptr i32, ptr %src, i64 %idx.0
+; CHECK:  Cost of 0 for VF 8: forced scalar %gep.src.0 = getelementptr [4 x i8], ptr %src, i64 %idx.0
 ; CHECK:  Cost of 8 for VF 8: forced scalar %idx.0 = add nuw nsw i64 %iv.shl, %off.shl
 ; CHECK:  Cost of 8 for VF 8: forced scalar %iv.shl = shl nuw nsw i64 %iv, 1
 ; CHECK:  Cost of 0 for VF 8: CLONE ir<%gep.dst> = getelementptr ir<%dst>, vp<[[VP4]]>

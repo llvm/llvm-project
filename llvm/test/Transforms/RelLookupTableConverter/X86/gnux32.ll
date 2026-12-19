@@ -13,7 +13,7 @@ target triple = "x86_64-unknown-linux-gnux32"
 
 define ptr @test(i32 %cond) {
 ; CHECK-LABEL: @test(
-; CHECK-NEXT:    [[SWITCH_GEP:%.*]] = getelementptr inbounds [3 x ptr], ptr @table, i32 0, i32 [[COND:%.*]]
+; CHECK-NEXT:    [[SWITCH_GEP:%.*]] = getelementptr inbounds [4 x i8], ptr @table, i32 [[COND:%.*]]
 ; CHECK-NEXT:    [[SWITCH_LOAD:%.*]] = load ptr, ptr [[SWITCH_GEP]], align 8
 ; CHECK-NEXT:    ret ptr [[SWITCH_LOAD]]
 ;

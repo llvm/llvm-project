@@ -18,10 +18,10 @@ define void @compress_store(ptr writeonly noalias %dst, ptr readonly %src, i32 %
 ; CHECK-V4:       [[FOR_BODY]]:
 ; CHECK-V4-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[FOR_BODY]] ]
 ; CHECK-V4-NEXT:    [[IDX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[CONDITIONAL_STEP:%.*]], %[[FOR_BODY]] ]
-; CHECK-V4-NEXT:    [[SRC_PTR:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[IV]]
+; CHECK-V4-NEXT:    [[SRC_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[IV]]
 ; CHECK-V4-NEXT:    [[WIDE_LOAD:%.*]] = load <8 x i32>, ptr [[SRC_PTR]], align 4
 ; CHECK-V4-NEXT:    [[TMP2:%.*]] = icmp slt <8 x i32> [[WIDE_LOAD]], [[BROADCAST_SPLAT]]
-; CHECK-V4-NEXT:    [[DST_PTR:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[IDX]]
+; CHECK-V4-NEXT:    [[DST_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[IDX]]
 ; CHECK-V4-NEXT:    call void @llvm.masked.compressstore.v8i32.p0(<8 x i32> [[WIDE_LOAD]], ptr align 4 [[DST_PTR]], <8 x i1> [[TMP2]])
 ; CHECK-V4-NEXT:    [[TMP4:%.*]] = zext <8 x i1> [[TMP2]] to <8 x i64>
 ; CHECK-V4-NEXT:    [[TMP5:%.*]] = call i64 @llvm.vector.reduce.add.v8i64(<8 x i64> [[TMP4]])
@@ -48,10 +48,10 @@ define void @compress_store(ptr writeonly noalias %dst, ptr readonly %src, i32 %
 ; CHECK-ICELAKE:       [[FOR_BODY]]:
 ; CHECK-ICELAKE-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[FOR_BODY]] ]
 ; CHECK-ICELAKE-NEXT:    [[IDX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[CONDITIONAL_STEP:%.*]], %[[FOR_BODY]] ]
-; CHECK-ICELAKE-NEXT:    [[SRC_PTR:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[IV]]
+; CHECK-ICELAKE-NEXT:    [[SRC_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[IV]]
 ; CHECK-ICELAKE-NEXT:    [[WIDE_LOAD:%.*]] = load <8 x i32>, ptr [[SRC_PTR]], align 4
 ; CHECK-ICELAKE-NEXT:    [[TMP2:%.*]] = icmp slt <8 x i32> [[WIDE_LOAD]], [[BROADCAST_SPLAT]]
-; CHECK-ICELAKE-NEXT:    [[DST_PTR:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[IDX]]
+; CHECK-ICELAKE-NEXT:    [[DST_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[IDX]]
 ; CHECK-ICELAKE-NEXT:    call void @llvm.masked.compressstore.v8i32.p0(<8 x i32> [[WIDE_LOAD]], ptr align 4 [[DST_PTR]], <8 x i1> [[TMP2]])
 ; CHECK-ICELAKE-NEXT:    [[TMP4:%.*]] = zext <8 x i1> [[TMP2]] to <8 x i64>
 ; CHECK-ICELAKE-NEXT:    [[TMP5:%.*]] = call i64 @llvm.vector.reduce.add.v8i64(<8 x i64> [[TMP4]])
@@ -78,10 +78,10 @@ define void @compress_store(ptr writeonly noalias %dst, ptr readonly %src, i32 %
 ; CHECK-ZNVER4:       [[VECTOR_BODY]]:
 ; CHECK-ZNVER4-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-ZNVER4-NEXT:    [[CONDITIONAL_IV:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[CONDITIONAL_STEP:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-ZNVER4-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[INDEX]]
+; CHECK-ZNVER4-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[INDEX]]
 ; CHECK-ZNVER4-NEXT:    [[WIDE_LOAD:%.*]] = load <16 x i32>, ptr [[TMP1]], align 4
 ; CHECK-ZNVER4-NEXT:    [[TMP2:%.*]] = icmp slt <16 x i32> [[WIDE_LOAD]], [[BROADCAST_SPLAT]]
-; CHECK-ZNVER4-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[CONDITIONAL_IV]]
+; CHECK-ZNVER4-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[CONDITIONAL_IV]]
 ; CHECK-ZNVER4-NEXT:    call void @llvm.masked.compressstore.v16i32.p0(<16 x i32> [[WIDE_LOAD]], ptr align 4 [[TMP3]], <16 x i1> [[TMP2]])
 ; CHECK-ZNVER4-NEXT:    [[TMP4:%.*]] = zext <16 x i1> [[TMP2]] to <16 x i64>
 ; CHECK-ZNVER4-NEXT:    [[TMP5:%.*]] = call i64 @llvm.vector.reduce.add.v16i64(<16 x i64> [[TMP4]])
@@ -136,10 +136,10 @@ define void @expand_load(ptr noalias %dst, ptr readonly %src, i32 %c, i64 %n) {
 ; CHECK-V4:       [[VECTOR_BODY]]:
 ; CHECK-V4-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-V4-NEXT:    [[CONDITIONAL_IV:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[CONDITIONAL_STEP:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-V4-NEXT:    [[TMP1:%.*]] = getelementptr i32, ptr [[DST]], i64 [[INDEX]]
+; CHECK-V4-NEXT:    [[TMP1:%.*]] = getelementptr [4 x i8], ptr [[DST]], i64 [[INDEX]]
 ; CHECK-V4-NEXT:    [[WIDE_LOAD:%.*]] = load <8 x i32>, ptr [[TMP1]], align 4
 ; CHECK-V4-NEXT:    [[TMP2:%.*]] = icmp slt <8 x i32> [[WIDE_LOAD]], [[BROADCAST_SPLAT]]
-; CHECK-V4-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[CONDITIONAL_IV]]
+; CHECK-V4-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[CONDITIONAL_IV]]
 ; CHECK-V4-NEXT:    [[TMP4:%.*]] = call <8 x i32> @llvm.masked.expandload.v8i32.p0(ptr align 4 [[TMP3]], <8 x i1> [[TMP2]], <8 x i32> poison)
 ; CHECK-V4-NEXT:    call void @llvm.masked.store.v8i32.p0(<8 x i32> [[TMP4]], ptr align 4 [[TMP1]], <8 x i1> [[TMP2]])
 ; CHECK-V4-NEXT:    [[TMP5:%.*]] = zext <8 x i1> [[TMP2]] to <8 x i64>
@@ -167,10 +167,10 @@ define void @expand_load(ptr noalias %dst, ptr readonly %src, i32 %c, i64 %n) {
 ; CHECK-ICELAKE:       [[VECTOR_BODY]]:
 ; CHECK-ICELAKE-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-ICELAKE-NEXT:    [[CONDITIONAL_IV:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[CONDITIONAL_STEP:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-ICELAKE-NEXT:    [[TMP1:%.*]] = getelementptr i32, ptr [[DST]], i64 [[INDEX]]
+; CHECK-ICELAKE-NEXT:    [[TMP1:%.*]] = getelementptr [4 x i8], ptr [[DST]], i64 [[INDEX]]
 ; CHECK-ICELAKE-NEXT:    [[WIDE_LOAD:%.*]] = load <8 x i32>, ptr [[TMP1]], align 4
 ; CHECK-ICELAKE-NEXT:    [[TMP2:%.*]] = icmp slt <8 x i32> [[WIDE_LOAD]], [[BROADCAST_SPLAT]]
-; CHECK-ICELAKE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[CONDITIONAL_IV]]
+; CHECK-ICELAKE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[CONDITIONAL_IV]]
 ; CHECK-ICELAKE-NEXT:    [[TMP4:%.*]] = call <8 x i32> @llvm.masked.expandload.v8i32.p0(ptr align 4 [[TMP3]], <8 x i1> [[TMP2]], <8 x i32> poison)
 ; CHECK-ICELAKE-NEXT:    call void @llvm.masked.store.v8i32.p0(<8 x i32> [[TMP4]], ptr align 4 [[TMP1]], <8 x i1> [[TMP2]])
 ; CHECK-ICELAKE-NEXT:    [[TMP5:%.*]] = zext <8 x i1> [[TMP2]] to <8 x i64>
@@ -201,10 +201,10 @@ define void @expand_load(ptr noalias %dst, ptr readonly %src, i32 %c, i64 %n) {
 ; CHECK-ZNVER4:       [[VECTOR_BODY]]:
 ; CHECK-ZNVER4-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-ZNVER4-NEXT:    [[CONDITIONAL_IV:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[CONDITIONAL_STEP:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-ZNVER4-NEXT:    [[TMP1:%.*]] = getelementptr i32, ptr [[DST]], i64 [[INDEX]]
+; CHECK-ZNVER4-NEXT:    [[TMP1:%.*]] = getelementptr [4 x i8], ptr [[DST]], i64 [[INDEX]]
 ; CHECK-ZNVER4-NEXT:    [[WIDE_LOAD:%.*]] = load <16 x i32>, ptr [[TMP1]], align 4
 ; CHECK-ZNVER4-NEXT:    [[TMP2:%.*]] = icmp slt <16 x i32> [[WIDE_LOAD]], [[BROADCAST_SPLAT]]
-; CHECK-ZNVER4-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[CONDITIONAL_IV]]
+; CHECK-ZNVER4-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[CONDITIONAL_IV]]
 ; CHECK-ZNVER4-NEXT:    [[TMP4:%.*]] = call <16 x i32> @llvm.masked.expandload.v16i32.p0(ptr align 4 [[TMP3]], <16 x i1> [[TMP2]], <16 x i32> poison)
 ; CHECK-ZNVER4-NEXT:    call void @llvm.masked.store.v16i32.p0(<16 x i32> [[TMP4]], ptr align 4 [[TMP1]], <16 x i1> [[TMP2]])
 ; CHECK-ZNVER4-NEXT:    [[TMP5:%.*]] = zext <16 x i1> [[TMP2]] to <16 x i64>
@@ -230,10 +230,10 @@ define void @expand_load(ptr noalias %dst, ptr readonly %src, i32 %c, i64 %n) {
 ; CHECK-ZNVER4:       [[VEC_EPILOG_VECTOR_BODY]]:
 ; CHECK-ZNVER4-NEXT:    [[INDEX5:%.*]] = phi i64 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT9:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-ZNVER4-NEXT:    [[CONDITIONAL_IV6:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[CONDITIONAL_STEP8:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
-; CHECK-ZNVER4-NEXT:    [[TMP9:%.*]] = getelementptr i32, ptr [[DST]], i64 [[INDEX5]]
+; CHECK-ZNVER4-NEXT:    [[TMP9:%.*]] = getelementptr [4 x i8], ptr [[DST]], i64 [[INDEX5]]
 ; CHECK-ZNVER4-NEXT:    [[WIDE_LOAD7:%.*]] = load <4 x i32>, ptr [[TMP9]], align 4
 ; CHECK-ZNVER4-NEXT:    [[TMP10:%.*]] = icmp slt <4 x i32> [[WIDE_LOAD7]], [[BROADCAST_SPLAT4]]
-; CHECK-ZNVER4-NEXT:    [[TMP11:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[CONDITIONAL_IV6]]
+; CHECK-ZNVER4-NEXT:    [[TMP11:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[CONDITIONAL_IV6]]
 ; CHECK-ZNVER4-NEXT:    [[TMP12:%.*]] = call <4 x i32> @llvm.masked.expandload.v4i32.p0(ptr align 4 [[TMP11]], <4 x i1> [[TMP10]], <4 x i32> poison)
 ; CHECK-ZNVER4-NEXT:    call void @llvm.masked.store.v4i32.p0(<4 x i32> [[TMP12]], ptr align 4 [[TMP9]], <4 x i1> [[TMP10]])
 ; CHECK-ZNVER4-NEXT:    [[TMP13:%.*]] = zext <4 x i1> [[TMP10]] to <4 x i64>

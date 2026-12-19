@@ -29,10 +29,10 @@ define i32 @test(ptr noundef %a, i32 noundef %n) {
 ; CHECK-NEXT:    br i1 [[TMP7]], label [[BODY]], label [[BAD:%.*]]
 ; CHECK:       body:
 ; CHECK-NEXT:    [[IX:%.*]] = zext nneg i32 [[TMP8]] to i64
-; CHECK-NEXT:    [[IP:%.*]] = getelementptr inbounds i32, ptr [[A:%.*]], i64 [[IX]]
+; CHECK-NEXT:    [[IP:%.*]] = getelementptr inbounds [4 x i8], ptr [[A:%.*]], i64 [[IX]]
 ; CHECK-NEXT:    [[U:%.*]] = load i32, ptr [[IP]], align 4
 ; CHECK-NEXT:    [[JX:%.*]] = zext nneg i32 [[TMP9]] to i64
-; CHECK-NEXT:    [[JP:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[JX]]
+; CHECK-NEXT:    [[JP:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[JX]]
 ; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[JP]], align 4
 ; CHECK-NEXT:    [[D0:%.*]] = sub i32 [[U]], [[V]]
 ; CHECK-NEXT:    [[R0:%.*]] = add nsw i32 [[D0]], 2147483647
@@ -42,10 +42,10 @@ define i32 @test(ptr noundef %a, i32 noundef %n) {
 ; CHECK-NEXT:    [[XF:%.*]] = sitofp i32 [[X]] to double
 ; CHECK-NEXT:    [[SX:%.*]] = fmul nnan double [[XF]], f0x3E00000000200000
 ; CHECK-NEXT:    [[I1X:%.*]] = zext nneg i32 [[TMP10]] to i64
-; CHECK-NEXT:    [[I1P:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I1X]]
+; CHECK-NEXT:    [[I1P:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[I1X]]
 ; CHECK-NEXT:    [[U1:%.*]] = load i32, ptr [[I1P]], align 4
 ; CHECK-NEXT:    [[J1X:%.*]] = zext nneg i32 [[TMP11]] to i64
-; CHECK-NEXT:    [[J1P:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J1X]]
+; CHECK-NEXT:    [[J1P:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J1X]]
 ; CHECK-NEXT:    [[V1:%.*]] = load i32, ptr [[J1P]], align 4
 ; CHECK-NEXT:    [[D1:%.*]] = sub i32 [[U1]], [[V1]]
 ; CHECK-NEXT:    [[R1:%.*]] = add nsw i32 [[D1]], 2147483647

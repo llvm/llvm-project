@@ -5,10 +5,10 @@
 define void @sincos_part_overlap(ptr noalias %x, ptr noalias %s, ptr noalias %c) {
 ; CHECK-LABEL: define void @sincos_part_overlap(
 ; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[S:%.*]], ptr noalias [[C:%.*]]) #[[ATTR0:[0-9]+]] {
-; CHECK-NEXT:    [[X2P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 2
-; CHECK-NEXT:    [[X3P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 3
-; CHECK-NEXT:    [[S2:%.*]] = getelementptr inbounds float, ptr [[S]], i64 2
-; CHECK-NEXT:    [[S3:%.*]] = getelementptr inbounds float, ptr [[S]], i64 3
+; CHECK-NEXT:    [[X2P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 8
+; CHECK-NEXT:    [[X3P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 12
+; CHECK-NEXT:    [[S2:%.*]] = getelementptr inbounds i8, ptr [[S]], i64 8
+; CHECK-NEXT:    [[S3:%.*]] = getelementptr inbounds i8, ptr [[S]], i64 12
 ; CHECK-NEXT:    [[X2:%.*]] = load float, ptr [[X2P]], align 4
 ; CHECK-NEXT:    [[X3:%.*]] = load float, ptr [[X3P]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x float>, ptr [[X]], align 4
@@ -39,12 +39,12 @@ define void @sincos_part_overlap(ptr noalias %x, ptr noalias %s, ptr noalias %c)
 define void @sincos_all_overlap(ptr noalias %x, ptr noalias %s) {
 ; CHECK-LABEL: define void @sincos_all_overlap(
 ; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[S:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 1
-; CHECK-NEXT:    [[X2P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 2
-; CHECK-NEXT:    [[X3P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 3
-; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds float, ptr [[S]], i64 1
-; CHECK-NEXT:    [[S2:%.*]] = getelementptr inbounds float, ptr [[S]], i64 2
-; CHECK-NEXT:    [[S3:%.*]] = getelementptr inbounds float, ptr [[S]], i64 3
+; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 4
+; CHECK-NEXT:    [[X2P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 8
+; CHECK-NEXT:    [[X3P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 12
+; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds i8, ptr [[S]], i64 4
+; CHECK-NEXT:    [[S2:%.*]] = getelementptr inbounds i8, ptr [[S]], i64 8
+; CHECK-NEXT:    [[S3:%.*]] = getelementptr inbounds i8, ptr [[S]], i64 12
 ; CHECK-NEXT:    [[X0:%.*]] = load float, ptr [[X]], align 4
 ; CHECK-NEXT:    [[X1:%.*]] = load float, ptr [[X1P]], align 4
 ; CHECK-NEXT:    [[X2:%.*]] = load float, ptr [[X2P]], align 4

@@ -14,10 +14,10 @@ define i1 @inbounds_poison_is_ub_in_use_block_1(ptr %src, i32 %n, i32 %idx) {
 ; CHECK-LABEL: @inbounds_poison_is_ub_in_use_block_1(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[N_EXT:%.*]] = zext i32 [[N:%.*]] to i64
-; CHECK-NEXT:    [[UPPER:%.*]] = getelementptr inbounds i32, ptr [[SRC:%.*]], i64 [[N_EXT]]
+; CHECK-NEXT:    [[UPPER:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC:%.*]], i64 [[N_EXT]]
 ; CHECK-NEXT:    [[CMP_IDX:%.*]] = icmp ult i32 [[IDX:%.*]], [[N]]
 ; CHECK-NEXT:    [[IDX_EXT:%.*]] = zext i32 [[IDX]] to i64
-; CHECK-NEXT:    [[SRC_IDX:%.*]] = getelementptr i32, ptr [[SRC]], i64 [[IDX_EXT]]
+; CHECK-NEXT:    [[SRC_IDX:%.*]] = getelementptr [4 x i8], ptr [[SRC]], i64 [[IDX_EXT]]
 ; CHECK-NEXT:    br i1 [[CMP_IDX]], label [[THEN:%.*]], label [[ELSE:%.*]]
 ; CHECK:       then:
 ; CHECK-NEXT:    call void @noundef(ptr [[UPPER]])
@@ -49,10 +49,10 @@ define i1 @inbounds_poison_is_ub_in_use_block_2(ptr %src, i32 %n, i32 %idx, i1 %
 ; CHECK-LABEL: @inbounds_poison_is_ub_in_use_block_2(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[N_EXT:%.*]] = zext i32 [[N:%.*]] to i64
-; CHECK-NEXT:    [[UPPER:%.*]] = getelementptr inbounds i32, ptr [[SRC:%.*]], i64 [[N_EXT]]
+; CHECK-NEXT:    [[UPPER:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC:%.*]], i64 [[N_EXT]]
 ; CHECK-NEXT:    [[CMP_IDX:%.*]] = icmp ult i32 [[IDX:%.*]], [[N]]
 ; CHECK-NEXT:    [[IDX_EXT:%.*]] = zext i32 [[IDX]] to i64
-; CHECK-NEXT:    [[SRC_IDX:%.*]] = getelementptr i32, ptr [[SRC]], i64 [[IDX_EXT]]
+; CHECK-NEXT:    [[SRC_IDX:%.*]] = getelementptr [4 x i8], ptr [[SRC]], i64 [[IDX_EXT]]
 ; CHECK-NEXT:    br i1 [[CMP_IDX]], label [[THEN:%.*]], label [[ELSE:%.*]]
 ; CHECK:       then:
 ; CHECK-NEXT:    [[CMP_UPPER_1:%.*]] = icmp ule ptr [[SRC_IDX]], [[UPPER]]
@@ -88,10 +88,10 @@ define i1 @inbounds_poison_is_ub_in_use_block_by_assume(ptr %src, i32 %n, i32 %i
 ; CHECK-LABEL: @inbounds_poison_is_ub_in_use_block_by_assume(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[N_EXT:%.*]] = zext i32 [[N:%.*]] to i64
-; CHECK-NEXT:    [[UPPER:%.*]] = getelementptr inbounds i32, ptr [[SRC:%.*]], i64 [[N_EXT]]
+; CHECK-NEXT:    [[UPPER:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC:%.*]], i64 [[N_EXT]]
 ; CHECK-NEXT:    [[CMP_IDX:%.*]] = icmp ult i32 [[IDX:%.*]], [[N]]
 ; CHECK-NEXT:    [[IDX_EXT:%.*]] = zext i32 [[IDX]] to i64
-; CHECK-NEXT:    [[SRC_IDX:%.*]] = getelementptr i32, ptr [[SRC]], i64 [[IDX_EXT]]
+; CHECK-NEXT:    [[SRC_IDX:%.*]] = getelementptr [4 x i8], ptr [[SRC]], i64 [[IDX_EXT]]
 ; CHECK-NEXT:    br i1 [[CMP_IDX]], label [[THEN:%.*]], label [[ELSE:%.*]]
 ; CHECK:       then:
 ; CHECK-NEXT:    [[CMP_NE:%.*]] = icmp ule ptr null, [[UPPER]]
@@ -128,13 +128,13 @@ define i1 @inbounds_poison_is_ub_in_in_multiple_use_blocks_1(ptr %src, i32 %n, i
 ; CHECK-LABEL: @inbounds_poison_is_ub_in_in_multiple_use_blocks_1(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[N_EXT:%.*]] = zext i32 [[N:%.*]] to i64
-; CHECK-NEXT:    [[UPPER:%.*]] = getelementptr inbounds i32, ptr [[SRC:%.*]], i64 [[N_EXT]]
+; CHECK-NEXT:    [[UPPER:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC:%.*]], i64 [[N_EXT]]
 ; CHECK-NEXT:    br i1 [[C:%.*]], label [[CHECK_BB:%.*]], label [[EXIT:%.*]]
 ; CHECK:       check.bb:
 ; CHECK-NEXT:    call void @noundef(ptr [[UPPER]])
 ; CHECK-NEXT:    [[CMP_IDX:%.*]] = icmp ult i32 [[IDX:%.*]], [[N]]
 ; CHECK-NEXT:    [[IDX_EXT:%.*]] = zext i32 [[IDX]] to i64
-; CHECK-NEXT:    [[SRC_IDX:%.*]] = getelementptr i32, ptr [[SRC]], i64 [[IDX_EXT]]
+; CHECK-NEXT:    [[SRC_IDX:%.*]] = getelementptr [4 x i8], ptr [[SRC]], i64 [[IDX_EXT]]
 ; CHECK-NEXT:    br i1 [[CMP_IDX]], label [[THEN:%.*]], label [[ELSE:%.*]]
 ; CHECK:       then:
 ; CHECK-NEXT:    call void @noundef(ptr [[UPPER]])
@@ -175,10 +175,10 @@ define i1 @may_exit_before_ub_is_caused(ptr %src, i32 %n, i32 %idx) {
 ; CHECK-LABEL: @may_exit_before_ub_is_caused(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[N_EXT:%.*]] = zext i32 [[N:%.*]] to i64
-; CHECK-NEXT:    [[UPPER:%.*]] = getelementptr inbounds i32, ptr [[SRC:%.*]], i64 [[N_EXT]]
+; CHECK-NEXT:    [[UPPER:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC:%.*]], i64 [[N_EXT]]
 ; CHECK-NEXT:    [[CMP_IDX:%.*]] = icmp ult i32 [[IDX:%.*]], [[N]]
 ; CHECK-NEXT:    [[IDX_EXT:%.*]] = zext i32 [[IDX]] to i64
-; CHECK-NEXT:    [[SRC_IDX:%.*]] = getelementptr i32, ptr [[SRC]], i64 [[IDX_EXT]]
+; CHECK-NEXT:    [[SRC_IDX:%.*]] = getelementptr [4 x i8], ptr [[SRC]], i64 [[IDX_EXT]]
 ; CHECK-NEXT:    br i1 [[CMP_IDX]], label [[THEN:%.*]], label [[ELSE:%.*]]
 ; CHECK:       then:
 ; CHECK-NEXT:    [[CMP_UPPER_1:%.*]] = icmp ule ptr [[SRC_IDX]], [[UPPER]]
@@ -212,10 +212,10 @@ define i1 @only_UB_in_false_block(ptr %src, i32 %n, i32 %idx) {
 ; CHECK-LABEL: @only_UB_in_false_block(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[N_EXT:%.*]] = zext i32 [[N:%.*]] to i64
-; CHECK-NEXT:    [[UPPER:%.*]] = getelementptr inbounds i32, ptr [[SRC:%.*]], i64 [[N_EXT]]
+; CHECK-NEXT:    [[UPPER:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC:%.*]], i64 [[N_EXT]]
 ; CHECK-NEXT:    [[CMP_IDX:%.*]] = icmp ult i32 [[IDX:%.*]], [[N]]
 ; CHECK-NEXT:    [[IDX_EXT:%.*]] = zext i32 [[IDX]] to i64
-; CHECK-NEXT:    [[SRC_IDX:%.*]] = getelementptr i32, ptr [[SRC]], i64 [[IDX_EXT]]
+; CHECK-NEXT:    [[SRC_IDX:%.*]] = getelementptr [4 x i8], ptr [[SRC]], i64 [[IDX_EXT]]
 ; CHECK-NEXT:    br i1 [[CMP_IDX]], label [[THEN:%.*]], label [[ELSE:%.*]]
 ; CHECK:       then:
 ; CHECK-NEXT:    [[CMP_UPPER_1:%.*]] = icmp ule ptr [[SRC_IDX]], [[UPPER]]
@@ -247,10 +247,10 @@ define i1 @only_ub_by_assume_in_false_block(ptr %src, i32 %n, i32 %idx) {
 ; CHECK-LABEL: @only_ub_by_assume_in_false_block(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[N_EXT:%.*]] = zext i32 [[N:%.*]] to i64
-; CHECK-NEXT:    [[UPPER:%.*]] = getelementptr inbounds i32, ptr [[SRC:%.*]], i64 [[N_EXT]]
+; CHECK-NEXT:    [[UPPER:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC:%.*]], i64 [[N_EXT]]
 ; CHECK-NEXT:    [[CMP_IDX:%.*]] = icmp ult i32 [[IDX:%.*]], [[N]]
 ; CHECK-NEXT:    [[IDX_EXT:%.*]] = zext i32 [[IDX]] to i64
-; CHECK-NEXT:    [[SRC_IDX:%.*]] = getelementptr i32, ptr [[SRC]], i64 [[IDX_EXT]]
+; CHECK-NEXT:    [[SRC_IDX:%.*]] = getelementptr [4 x i8], ptr [[SRC]], i64 [[IDX_EXT]]
 ; CHECK-NEXT:    br i1 [[CMP_IDX]], label [[THEN:%.*]], label [[ELSE:%.*]]
 ; CHECK:       then:
 ; CHECK-NEXT:    [[CMP_UPPER_1:%.*]] = icmp ule ptr [[SRC_IDX]], [[UPPER]]

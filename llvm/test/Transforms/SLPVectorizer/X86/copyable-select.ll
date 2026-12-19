@@ -4,7 +4,7 @@
 define void @true_arm_clamp(ptr %p, ptr %c, ptr %q) {
 ; CHECK-LABEL: @true_arm_clamp(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[C2:%.*]] = getelementptr i32, ptr [[C:%.*]], i64 2
+; CHECK-NEXT:    [[C2:%.*]] = getelementptr i8, ptr [[C:%.*]], i64 8
 ; CHECK-NEXT:    [[X2:%.*]] = load i32, ptr [[C2]], align 4
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[P:%.*]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[C]], align 4
@@ -48,7 +48,7 @@ entry:
 define void @false_arm_clamp(ptr %p, ptr %c, ptr %q) {
 ; CHECK-LABEL: @false_arm_clamp(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[C2:%.*]] = getelementptr i32, ptr [[C:%.*]], i64 2
+; CHECK-NEXT:    [[C2:%.*]] = getelementptr i8, ptr [[C:%.*]], i64 8
 ; CHECK-NEXT:    [[X2:%.*]] = load i32, ptr [[C2]], align 4
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[P:%.*]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[C]], align 4
@@ -92,11 +92,11 @@ entry:
 define void @both_arms_smin_smax(ptr %p, ptr %r, ptr %c, ptr %q, i32 %v) {
 ; CHECK-LABEL: @both_arms_smin_smax(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr i32, ptr [[P:%.*]], i64 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 8
 ; CHECK-NEXT:    [[A2:%.*]] = load i32, ptr [[P2]], align 4
-; CHECK-NEXT:    [[R2:%.*]] = getelementptr i32, ptr [[R:%.*]], i64 2
+; CHECK-NEXT:    [[R2:%.*]] = getelementptr i8, ptr [[R:%.*]], i64 8
 ; CHECK-NEXT:    [[B2:%.*]] = load i32, ptr [[R2]], align 4
-; CHECK-NEXT:    [[C2:%.*]] = getelementptr i32, ptr [[C:%.*]], i64 2
+; CHECK-NEXT:    [[C2:%.*]] = getelementptr i8, ptr [[C:%.*]], i64 8
 ; CHECK-NEXT:    [[X2:%.*]] = load i32, ptr [[C2]], align 4
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i32>, ptr [[P]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[R]], align 4
@@ -161,9 +161,9 @@ entry:
 define void @one_arm_load_other_sdiv(ptr %p, ptr %r, ptr %c, ptr %q) {
 ; CHECK-LABEL: @one_arm_load_other_sdiv(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[R2:%.*]] = getelementptr i32, ptr [[R:%.*]], i64 2
+; CHECK-NEXT:    [[R2:%.*]] = getelementptr i8, ptr [[R:%.*]], i64 8
 ; CHECK-NEXT:    [[B2:%.*]] = load i32, ptr [[R2]], align 4
-; CHECK-NEXT:    [[C2:%.*]] = getelementptr i32, ptr [[C:%.*]], i64 2
+; CHECK-NEXT:    [[C2:%.*]] = getelementptr i8, ptr [[C:%.*]], i64 8
 ; CHECK-NEXT:    [[X2:%.*]] = load i32, ptr [[C2]], align 4
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[P:%.*]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[R]], align 4
@@ -255,9 +255,9 @@ define void @half_copyable_no_vec(i32 %x0, i32 %x2, ptr %p1, ptr %p3, ptr %q, i1
 ; CHECK-NEXT:    [[L3:%.*]] = load i32, ptr [[P3:%.*]], align 4
 ; CHECK-NEXT:    [[S0:%.*]] = select i1 [[C0:%.*]], i32 [[X0:%.*]], i32 0
 ; CHECK-NEXT:    [[S2:%.*]] = select i1 [[C2:%.*]], i32 [[X2:%.*]], i32 0
-; CHECK-NEXT:    [[H1:%.*]] = getelementptr i32, ptr [[Q:%.*]], i64 1
-; CHECK-NEXT:    [[H2:%.*]] = getelementptr i32, ptr [[Q]], i64 2
-; CHECK-NEXT:    [[H3:%.*]] = getelementptr i32, ptr [[Q]], i64 3
+; CHECK-NEXT:    [[H1:%.*]] = getelementptr i8, ptr [[Q:%.*]], i64 4
+; CHECK-NEXT:    [[H2:%.*]] = getelementptr i8, ptr [[Q]], i64 8
+; CHECK-NEXT:    [[H3:%.*]] = getelementptr i8, ptr [[Q]], i64 12
 ; CHECK-NEXT:    store i32 [[S0]], ptr [[Q]], align 4
 ; CHECK-NEXT:    store i32 [[L1]], ptr [[H1]], align 4
 ; CHECK-NEXT:    store i32 [[S2]], ptr [[H2]], align 4
@@ -322,7 +322,7 @@ entry:
 define void @fp_select_denormal_fmf(ptr %p, ptr %c, ptr %q) #0 {
 ; CHECK-LABEL: @fp_select_denormal_fmf(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[C2:%.*]] = getelementptr i32, ptr [[C:%.*]], i64 2
+; CHECK-NEXT:    [[C2:%.*]] = getelementptr i8, ptr [[C:%.*]], i64 8
 ; CHECK-NEXT:    [[X2:%.*]] = load i32, ptr [[C2]], align 4
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x float>, ptr [[P:%.*]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[C]], align 4
@@ -481,7 +481,7 @@ entry:
 define void @minbw_select_copyable(ptr %p, ptr %c, ptr %q) {
 ; CHECK-LABEL: @minbw_select_copyable(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[C2:%.*]] = getelementptr i32, ptr [[C:%.*]], i64 2
+; CHECK-NEXT:    [[C2:%.*]] = getelementptr i8, ptr [[C:%.*]], i64 8
 ; CHECK-NEXT:    [[X2:%.*]] = load i32, ptr [[C2]], align 4
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr [[P:%.*]], align 1
 ; CHECK-NEXT:    [[TMP1:%.*]] = zext <4 x i8> [[TMP0]] to <4 x i16>
@@ -536,7 +536,7 @@ entry:
 define void @narrow_select_zext_wrapper(ptr %p, ptr %q, <4 x i1> %mask, i1 %flag, i16 %w) {
 ; CHECK-LABEL: @narrow_select_zext_wrapper(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[G2:%.*]] = getelementptr i32, ptr [[P:%.*]], i64 2
+; CHECK-NEXT:    [[G2:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 8
 ; CHECK-NEXT:    [[A2:%.*]] = load i32, ptr [[G2]], align 4
 ; CHECK-NEXT:    [[NARROW:%.*]] = select i1 [[FLAG:%.*]], i16 [[W:%.*]], i16 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i32>, ptr [[P]], align 4
@@ -586,7 +586,7 @@ entry:
 define void @trunc_copyable_cost(ptr %p, ptr %q, i64 %a3, i1 %c0, i1 %c1, i1 %c2) {
 ; CHECK-LABEL: @trunc_copyable_cost(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[G2:%.*]] = getelementptr i64, ptr [[P:%.*]], i64 2
+; CHECK-NEXT:    [[G2:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 16
 ; CHECK-NEXT:    [[L2:%.*]] = load i64, ptr [[G2]], align 8
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i64>, ptr [[P]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = trunc i64 [[A3:%.*]] to i32

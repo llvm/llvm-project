@@ -11,7 +11,7 @@ define void @sink_store(ptr nocapture %r, i32 %index) {
 ; CHECK-LABEL: define void @sink_store
 ; CHECK-SAME: (ptr captures(none) [[R:%.*]], i32 [[INDEX:%.*]]) {
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[NODE_0_IN16:%.*]] = getelementptr inbounds [[STRUCT_NODE:%.*]], ptr [[R]], i64 0, i32 2
+; CHECK-NEXT:    [[NODE_0_IN16:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 16
 ; CHECK-NEXT:    [[NODE_017:%.*]] = load ptr, ptr [[NODE_0_IN16]], align 8
 ; CHECK-NEXT:    [[INDEX_ADDR:%.*]] = alloca i32, align 4
 ; CHECK-NEXT:    store i32 [[INDEX]], ptr [[INDEX_ADDR]], align 4
@@ -24,12 +24,12 @@ define void @sink_store(ptr nocapture %r, i32 %index) {
 ; CHECK:       if.else:
 ; CHECK-NEXT:    [[TMP2:%.*]] = load i32, ptr [[INDEX_ADDR]], align 4
 ; CHECK-NEXT:    [[ADD:%.*]] = add nsw i32 [[TMP2]], 1
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds [[STRUCT_NODE]], ptr [[NODE_017]], i32 5, i32 6
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i8, ptr [[NODE_017]], i64 280
 ; CHECK-NEXT:    store i32 [[ADD]], ptr [[P3]], align 4
 ; CHECK-NEXT:    br label [[IF_END]]
 ; CHECK:       if.end:
 ; CHECK-NEXT:    [[ADD_SINK:%.*]] = phi i32 [ [[TMP1]], [[IF_THEN]] ], [ [[ADD]], [[IF_ELSE]] ]
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [[STRUCT_NODE]], ptr [[NODE_017]], i32 0, i32 6
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[NODE_017]], i64 40
 ; CHECK-NEXT:    store i32 [[ADD_SINK]], ptr [[TMP3]], align 4
 ; CHECK-NEXT:    ret void
 ;

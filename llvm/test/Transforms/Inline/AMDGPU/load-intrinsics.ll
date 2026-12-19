@@ -10,7 +10,7 @@ define void @caller(ptr addrspace(3) %addr_f, ptr addrspace(1) %use_f) {
 ; OPT-NEXT:  [[ENTRY:.*:]]
 ; OPT-NEXT:    call void @llvm.experimental.noalias.scope.decl(metadata [[META0:![0-9]+]])
 ; OPT-NEXT:    call void @llvm.experimental.noalias.scope.decl(metadata [[META3:![0-9]+]])
-; OPT-NEXT:    [[GEP_I:%.*]] = getelementptr i64, ptr addrspace(3) [[ADDR_F]], i32 4
+; OPT-NEXT:    [[GEP_I:%.*]] = getelementptr i8, ptr addrspace(3) [[ADDR_F]], i32 32
 ; OPT-NEXT:    [[VAL_I:%.*]] = call <2 x i32> @llvm.amdgcn.ds.read.tr4.b64.v2i32(ptr addrspace(3) [[GEP_I]]), !alias.scope [[META0]]
 ; OPT-NEXT:    store <2 x i32> [[VAL_I]], ptr addrspace(1) [[USE_F]], align 8, !alias.scope [[META3]]
 ; OPT-NEXT:    ret void
@@ -24,7 +24,7 @@ define void @callee(ptr addrspace(3) noalias %addr, ptr addrspace(1) noalias %us
 ; OPT-LABEL: define void @callee(
 ; OPT-SAME: ptr addrspace(3) noalias [[ADDR:%.*]], ptr addrspace(1) noalias [[USE:%.*]]) {
 ; OPT-NEXT:  [[ENTRY:.*:]]
-; OPT-NEXT:    [[GEP:%.*]] = getelementptr i64, ptr addrspace(3) [[ADDR]], i32 4
+; OPT-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr addrspace(3) [[ADDR]], i32 32
 ; OPT-NEXT:    [[VAL:%.*]] = call <2 x i32> @llvm.amdgcn.ds.read.tr4.b64.v2i32(ptr addrspace(3) [[GEP]])
 ; OPT-NEXT:    store <2 x i32> [[VAL]], ptr addrspace(1) [[USE]], align 8
 ; OPT-NEXT:    ret void

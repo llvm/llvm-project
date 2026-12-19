@@ -113,7 +113,7 @@ define <2 x ptr> @zero_index(ptr %p) {
 define <2 x ptr> @unsized(ptr %p) {
 ; CHECK-LABEL: define <2 x ptr> @unsized(
 ; CHECK-SAME: ptr [[P:%.*]]) {
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr {}, ptr [[P]], <2 x i64> undef
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [0 x i8], ptr [[P]], <2 x i64> undef
 ; CHECK-NEXT:    ret <2 x ptr> [[GEP]]
 ;
   %gep = getelementptr {}, ptr %p, <2 x i64> undef

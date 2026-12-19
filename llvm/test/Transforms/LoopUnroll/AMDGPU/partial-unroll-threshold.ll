@@ -12,20 +12,20 @@ define void @partial_unroll_threshold(ptr addrspace(1) %a, ptr addrspace(1) %b) 
 ; CHECK-NEXT:    br label %[[PARTIAL_BODY:.*]]
 ; CHECK:       [[PARTIAL_BODY]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, %[[ENTRY]] ], [ [[IV_NEXT_1:%.*]], %[[PARTIAL_BODY_1:.*]] ]
-; CHECK-NEXT:    [[SRC:%.*]] = getelementptr inbounds i32, ptr addrspace(1) [[B]], i64 [[IV]]
+; CHECK-NEXT:    [[SRC:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[B]], i64 [[IV]]
 ; CHECK-NEXT:    [[VALUE:%.*]] = load i32, ptr addrspace(1) [[SRC]], align 4
 ; CHECK-NEXT:    [[INDEX:%.*]] = sext i32 [[VALUE]] to i64
-; CHECK-NEXT:    [[DST:%.*]] = getelementptr inbounds i32, ptr addrspace(1) [[A]], i64 [[INDEX]]
+; CHECK-NEXT:    [[DST:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[A]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[STORED:%.*]] = trunc i64 [[IV]] to i32
 ; CHECK-NEXT:    store i32 [[STORED]], ptr addrspace(1) [[DST]], align 4
 ; CHECK-NEXT:    [[IV_NEXT:%.*]] = add nuw nsw i64 [[IV]], 1
 ; CHECK-NEXT:    [[EXITCOND:%.*]] = icmp eq i64 [[IV_NEXT]], 20
 ; CHECK-NEXT:    br i1 [[EXITCOND]], label %[[EXIT:.*]], label %[[PARTIAL_BODY_1]]
 ; CHECK:       [[PARTIAL_BODY_1]]:
-; CHECK-NEXT:    [[SRC_1:%.*]] = getelementptr inbounds i32, ptr addrspace(1) [[B]], i64 [[IV_NEXT]]
+; CHECK-NEXT:    [[SRC_1:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[B]], i64 [[IV_NEXT]]
 ; CHECK-NEXT:    [[VALUE_1:%.*]] = load i32, ptr addrspace(1) [[SRC_1]], align 4
 ; CHECK-NEXT:    [[INDEX_1:%.*]] = sext i32 [[VALUE_1]] to i64
-; CHECK-NEXT:    [[DST_1:%.*]] = getelementptr inbounds i32, ptr addrspace(1) [[A]], i64 [[INDEX_1]]
+; CHECK-NEXT:    [[DST_1:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[A]], i64 [[INDEX_1]]
 ; CHECK-NEXT:    [[STORED_1:%.*]] = trunc i64 [[IV_NEXT]] to i32
 ; CHECK-NEXT:    store i32 [[STORED_1]], ptr addrspace(1) [[DST_1]], align 4
 ; CHECK-NEXT:    [[IV_NEXT_1]] = add nuw nsw i64 [[IV]], 2
@@ -59,10 +59,10 @@ define void @zero_partial_unroll_threshold(ptr addrspace(1) %a, ptr addrspace(1)
 ; CHECK-NEXT:    br label %[[PARTIAL_BODY:.*]]
 ; CHECK:       [[PARTIAL_BODY]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[PARTIAL_BODY]] ]
-; CHECK-NEXT:    [[SRC:%.*]] = getelementptr inbounds i32, ptr addrspace(1) [[B]], i64 [[IV]]
+; CHECK-NEXT:    [[SRC:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[B]], i64 [[IV]]
 ; CHECK-NEXT:    [[VALUE:%.*]] = load i32, ptr addrspace(1) [[SRC]], align 4
 ; CHECK-NEXT:    [[INDEX:%.*]] = sext i32 [[VALUE]] to i64
-; CHECK-NEXT:    [[DST:%.*]] = getelementptr inbounds i32, ptr addrspace(1) [[A]], i64 [[INDEX]]
+; CHECK-NEXT:    [[DST:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[A]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[STORED:%.*]] = trunc i64 [[IV]] to i32
 ; CHECK-NEXT:    store i32 [[STORED]], ptr addrspace(1) [[DST]], align 4
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1

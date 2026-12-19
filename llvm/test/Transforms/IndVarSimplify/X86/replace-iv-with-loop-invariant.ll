@@ -103,7 +103,7 @@ define void @test4(ptr %arg, ptr %loop.invariant, i64 %N) {
 ; CHECK:       bb2:
 ; CHECK-NEXT:    [[TMP:%.*]] = phi ptr [ [[ARG:%.*]], [[BB:%.*]] ], [ [[TMP7:%.*]], [[BB2]] ]
 ; CHECK-NEXT:    [[MUL:%.*]] = mul nsw i64 [[N]], 64
-; CHECK-NEXT:    [[PTR:%.*]] = getelementptr inbounds i32, ptr [[LOOP_INVARIANT]], i64 [[MUL]]
+; CHECK-NEXT:    [[PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[LOOP_INVARIANT]], i64 [[MUL]]
 ; CHECK-NEXT:    [[TMP4:%.*]] = call ptr @wobble(ptr nonnull [[TMP]], ptr [[PTR]])
 ; CHECK-NEXT:    [[TMP5:%.*]] = load i32, ptr [[UGLYGEP]], align 4
 ; CHECK-NEXT:    [[TMP7]] = load ptr, ptr undef, align 8

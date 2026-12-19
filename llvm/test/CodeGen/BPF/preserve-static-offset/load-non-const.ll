@@ -39,8 +39,8 @@ entry:
 }
 
 ; CHECK:      define dso_local void @bar(ptr noundef %[[p:.*]], i64 noundef %[[i:.*]])
-; CHECK:        %[[a:.*]] = getelementptr inbounds %struct.foo, ptr %[[p]], i32 0, i32 0, !dbg
-; CHECK-NEXT:   %[[arrayidx:.*]] = getelementptr inbounds [7 x i32], ptr %[[a]], i64 0, i64 %[[i]], !dbg
+; CHECK:        %[[a:.*]] = getelementptr inbounds i8, ptr %[[p]], i64 0, !dbg
+; CHECK-NEXT:   %[[arrayidx:.*]] = getelementptr inbounds [4 x i8], ptr %[[a]], i64 %[[i]], !dbg
 ; CHECK-NEXT:   %[[v5:.*]] = load i32, ptr %[[arrayidx]], align 4, !dbg {{.*}}, !tbaa
 ; CHECK-NEXT:   call void @consume(i32 noundef %[[v5]]), !dbg
 

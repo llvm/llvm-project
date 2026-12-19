@@ -19,7 +19,7 @@ define i32 @sum(ptr %arr, i32 %n) nounwind {
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[INDVARS_IV:%.*]] = phi i64 [ [[INDVARS_IV_NEXT:%.*]], [[LOOP]] ], [ 0, [[PH]] ]
 ; CHECK-NEXT:    [[S_01:%.*]] = phi i32 [ 0, [[PH]] ], [ [[SINC:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[ADR:%.*]] = getelementptr inbounds i32, ptr [[ARR:%.*]], i64 [[INDVARS_IV]]
+; CHECK-NEXT:    [[ADR:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARR:%.*]], i64 [[INDVARS_IV]]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i32, ptr [[ADR]], align 4
 ; CHECK-NEXT:    [[SINC]] = add nsw i32 [[S_01]], [[VAL]]
 ; CHECK-NEXT:    [[INDVARS_IV_NEXT]] = add nuw nsw i64 [[INDVARS_IV]], 1
@@ -73,7 +73,7 @@ define i64 @suml(ptr %arr, i32 %n) nounwind {
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[INDVARS_IV:%.*]] = phi i64 [ [[INDVARS_IV_NEXT:%.*]], [[LOOP]] ], [ 0, [[PH]] ]
 ; CHECK-NEXT:    [[S_01:%.*]] = phi i64 [ 0, [[PH]] ], [ [[SINC:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[ADR:%.*]] = getelementptr inbounds i32, ptr [[ARR:%.*]], i64 [[INDVARS_IV]]
+; CHECK-NEXT:    [[ADR:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARR:%.*]], i64 [[INDVARS_IV]]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i32, ptr [[ADR]], align 4
 ; CHECK-NEXT:    [[VALL:%.*]] = sext i32 [[VAL]] to i64
 ; CHECK-NEXT:    [[SINC]] = add nsw i64 [[S_01]], [[VALL]]
@@ -128,9 +128,9 @@ define void @outofbounds(ptr %first, ptr %last, i32 %idx) nounwind {
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[PTRIV:%.*]] = phi ptr [ [[FIRST]], [[PH]] ], [ [[PTRPOST:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[OFS:%.*]] = sext i32 [[IDX:%.*]] to i64
-; CHECK-NEXT:    [[ADR:%.*]] = getelementptr inbounds i32, ptr [[PTRIV]], i64 [[OFS]]
+; CHECK-NEXT:    [[ADR:%.*]] = getelementptr inbounds [4 x i8], ptr [[PTRIV]], i64 [[OFS]]
 ; CHECK-NEXT:    store i32 3, ptr [[ADR]], align 4
-; CHECK-NEXT:    [[PTRPOST]] = getelementptr inbounds i32, ptr [[PTRIV]], i32 1
+; CHECK-NEXT:    [[PTRPOST]] = getelementptr inbounds i8, ptr [[PTRIV]], i64 4
 ; CHECK-NEXT:    [[COND:%.*]] = icmp ne ptr [[PTRPOST]], [[LAST]]
 ; CHECK-NEXT:    br i1 [[COND]], label [[LOOP]], label [[EXIT:%.*]]
 ; CHECK:       exit:
@@ -172,7 +172,7 @@ define void @bitcastiv(i32 %start, i32 %limit, i32 %step, ptr %base)
 ; CHECK-NEXT:    [[P:%.*]] = phi ptr [ [[BASE:%.*]], [[ENTRY]] ], [ [[PINC:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    store i32 3, ptr [[P]], align 4
 ; CHECK-NEXT:    store i32 4, ptr [[P]], align 4
-; CHECK-NEXT:    [[PINC]] = getelementptr [[STRUCTI:%.*]], ptr [[P]], i32 1
+; CHECK-NEXT:    [[PINC]] = getelementptr i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[NEXT]] = add i32 [[IV]], 1
 ; CHECK-NEXT:    [[COND:%.*]] = icmp ne i32 [[NEXT]], [[LIMIT:%.*]]
 ; CHECK-NEXT:    br i1 [[COND]], label [[LOOP]], label [[EXIT:%.*]]
@@ -208,7 +208,7 @@ define void @maxvisitor(i32 %limit, ptr %base) nounwind {
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[INDVARS_IV:%.*]] = phi i64 [ [[INDVARS_IV_NEXT:%.*]], [[LOOP_INC:%.*]] ], [ 0, [[ENTRY:%.*]] ]
 ; CHECK-NEXT:    [[MAX:%.*]] = phi i32 [ 0, [[ENTRY]] ], [ [[MAX_NEXT:%.*]], [[LOOP_INC]] ]
-; CHECK-NEXT:    [[ADR:%.*]] = getelementptr inbounds i32, ptr [[BASE:%.*]], i64 [[INDVARS_IV]]
+; CHECK-NEXT:    [[ADR:%.*]] = getelementptr inbounds [4 x i8], ptr [[BASE:%.*]], i64 [[INDVARS_IV]]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i32, ptr [[ADR]], align 4
 ; CHECK-NEXT:    [[CMP19:%.*]] = icmp sgt i32 [[VAL]], [[MAX]]
 ; CHECK-NEXT:    br i1 [[CMP19]], label [[IF_THEN:%.*]], label [[IF_ELSE:%.*]]
@@ -299,7 +299,7 @@ define i64 @cloneOr(i32 %limit, ptr %base) nounwind {
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[INDVARS_IV:%.*]] = phi i64 [ [[INDVARS_IV_NEXT:%.*]], [[LOOP]] ], [ 0, [[ENTRY:%.*]] ]
-; CHECK-NEXT:    [[ADR:%.*]] = getelementptr i64, ptr [[BASE:%.*]], i64 [[INDVARS_IV]]
+; CHECK-NEXT:    [[ADR:%.*]] = getelementptr [8 x i8], ptr [[BASE:%.*]], i64 [[INDVARS_IV]]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i64, ptr [[ADR]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = or disjoint i64 [[INDVARS_IV]], 1
 ; CHECK-NEXT:    [[INDVARS_IV_NEXT]] = add nuw nsw i64 [[INDVARS_IV]], 2

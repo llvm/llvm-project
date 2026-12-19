@@ -10,7 +10,7 @@ define i32 @load_used_as_address_via_blends(ptr %a, ptr %pp, ptr noalias %dst, i
 ; CHECK:       [[LOOP_HEADER]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
 ; CHECK-NEXT:    [[RED:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[RED_NEXT:%.*]], %[[LOOP_LATCH]] ]
-; CHECK-NEXT:    [[GEP_PP:%.*]] = getelementptr inbounds ptr, ptr [[PP]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_PP:%.*]] = getelementptr inbounds [8 x i8], ptr [[PP]], i64 [[IV]]
 ; CHECK-NEXT:    [[L_PTR:%.*]] = load ptr, ptr [[GEP_PP]], align 8
 ; CHECK-NEXT:    [[GEP_L_PTR:%.*]] = getelementptr i8, ptr [[L_PTR]], i64 64
 ; CHECK-NEXT:    [[AND:%.*]] = and i64 [[IV]], 3
@@ -29,7 +29,7 @@ define i32 @load_used_as_address_via_blends(ptr %a, ptr %pp, ptr noalias %dst, i
 ; CHECK:       [[LOOP_LATCH]]:
 ; CHECK-NEXT:    [[PTR_1:%.*]] = phi ptr [ [[PTR_0]], %[[THEN_1]] ], [ [[A]], %[[MERGE_0]] ]
 ; CHECK-NEXT:    [[L:%.*]] = load i32, ptr [[PTR_1]], align 4
-; CHECK-NEXT:    [[GEP_DST:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_DST:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[IV]]
 ; CHECK-NEXT:    [[L_DST:%.*]] = load i32, ptr [[GEP_DST]], align 4
 ; CHECK-NEXT:    [[MUL_0:%.*]] = mul i32 [[L_DST]], 7
 ; CHECK-NEXT:    [[XOR_0:%.*]] = xor i32 [[MUL_0]], [[L_DST]]

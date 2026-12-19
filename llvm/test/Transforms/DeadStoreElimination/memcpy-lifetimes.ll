@@ -18,13 +18,13 @@ define ptr @alloc_tree() {
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[FVAL]])
 ; CHECK-NEXT:    [[CALL:%.*]] = tail call dereferenceable_or_null(192) ptr @malloc(i64 192)
 ; CHECK-NEXT:    [[CALL3:%.*]] = tail call ptr @alloc(ptr [[CALL]])
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x ptr], ptr [[FVAL]], i64 0, i64 3
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[FVAL]], i64 24
 ; CHECK-NEXT:    store ptr [[CALL3]], ptr [[ARRAYIDX]], align 8
 ; CHECK-NEXT:    [[CALL3_1:%.*]] = tail call ptr @alloc(ptr [[CALL]])
-; CHECK-NEXT:    [[ARRAYIDX_1:%.*]] = getelementptr inbounds [4 x ptr], ptr [[FVAL]], i64 0, i64 2
+; CHECK-NEXT:    [[ARRAYIDX_1:%.*]] = getelementptr inbounds i8, ptr [[FVAL]], i64 16
 ; CHECK-NEXT:    store ptr [[CALL3_1]], ptr [[ARRAYIDX_1]], align 16
 ; CHECK-NEXT:    [[CALL3_2:%.*]] = tail call ptr @alloc(ptr [[CALL]])
-; CHECK-NEXT:    [[ARRAYIDX_2:%.*]] = getelementptr inbounds [4 x ptr], ptr [[FVAL]], i64 0, i64 1
+; CHECK-NEXT:    [[ARRAYIDX_2:%.*]] = getelementptr inbounds i8, ptr [[FVAL]], i64 8
 ; CHECK-NEXT:    store ptr [[CALL3_2]], ptr [[ARRAYIDX_2]], align 8
 ; CHECK-NEXT:    [[CALL3_3:%.*]] = tail call ptr @alloc(ptr [[CALL]])
 ; CHECK-NEXT:    store ptr [[CALL3_3]], ptr [[FVAL]], align 16

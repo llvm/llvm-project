@@ -22,7 +22,7 @@ define i32 @large_func() {
 define i32 @function_with_jump_table_with_large_func(i64 %index) {
 ; CHECK-LABEL: define i32 @function_with_jump_table_with_large_func(
 ; CHECK-SAME: i64 [[INDEX:%.*]]) {
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [2 x ptr], ptr @func_array0, i64 0, i64 [[INDEX]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr @func_array0, i64 [[INDEX]]
 ; CHECK-NEXT:    [[FUNC_PTR:%.*]] = load ptr, ptr [[GEP]], align 8
 ; CHECK-NEXT:    [[RESULT:%.*]] = call i32 [[FUNC_PTR]]()
 ; CHECK-NEXT:    ret i32 [[RESULT]]

@@ -9,7 +9,7 @@
 define void @load3to4(ptr %p) {
 ; CHECK-LABEL: define void @load3to4(
 ; CHECK-SAME: ptr [[P:%.*]]) {
-; CHECK-NEXT:    [[P_0:%.*]] = getelementptr i32, ptr [[P]], i32 0
+; CHECK-NEXT:    [[P_0:%.*]] = getelementptr i8, ptr [[P]], i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = call <4 x i32> @llvm.masked.load.v4i32.p0(ptr align 16 [[P_0]], <4 x i1> <i1 true, i1 true, i1 true, i1 false>, <4 x i32> poison)
 ; CHECK-NEXT:    [[V01:%.*]] = extractelement <4 x i32> [[TMP1]], i64 0
 ; CHECK-NEXT:    [[V12:%.*]] = extractelement <4 x i32> [[TMP1]], i64 1
@@ -31,7 +31,7 @@ define void @load3to4(ptr %p) {
 define void @load5to8(ptr %p) {
 ; CHECK-LABEL: define void @load5to8(
 ; CHECK-SAME: ptr [[P:%.*]]) {
-; CHECK-NEXT:    [[P_0:%.*]] = getelementptr i16, ptr [[P]], i32 0
+; CHECK-NEXT:    [[P_0:%.*]] = getelementptr i8, ptr [[P]], i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = call <8 x i16> @llvm.masked.load.v8i16.p0(ptr align 16 [[P_0]], <8 x i1> <i1 true, i1 true, i1 true, i1 true, i1 true, i1 false, i1 false, i1 false>, <8 x i16> poison)
 ; CHECK-NEXT:    [[V05:%.*]] = extractelement <8 x i16> [[TMP1]], i64 0
 ; CHECK-NEXT:    [[V16:%.*]] = extractelement <8 x i16> [[TMP1]], i64 1
@@ -61,7 +61,7 @@ define void @load5to8(ptr %p) {
 define void @load6to8(ptr %p) {
 ; CHECK-LABEL: define void @load6to8(
 ; CHECK-SAME: ptr [[P:%.*]]) {
-; CHECK-NEXT:    [[P_0:%.*]] = getelementptr i16, ptr [[P]], i32 0
+; CHECK-NEXT:    [[P_0:%.*]] = getelementptr i8, ptr [[P]], i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = call <8 x i16> @llvm.masked.load.v8i16.p0(ptr align 16 [[P_0]], <8 x i1> <i1 true, i1 true, i1 true, i1 true, i1 true, i1 true, i1 false, i1 false>, <8 x i16> poison)
 ; CHECK-NEXT:    [[V03:%.*]] = extractelement <8 x i16> [[TMP1]], i64 0
 ; CHECK-NEXT:    [[V14:%.*]] = extractelement <8 x i16> [[TMP1]], i64 1
@@ -93,8 +93,8 @@ define void @load6to8(ptr %p) {
 define void @load3to4_unaligned(ptr %p) {
 ; CHECK-LABEL: define void @load3to4_unaligned(
 ; CHECK-SAME: ptr [[P:%.*]]) {
-; CHECK-NEXT:    [[P_0:%.*]] = getelementptr i32, ptr [[P]], i32 0
-; CHECK-NEXT:    [[P_2:%.*]] = getelementptr i32, ptr [[P]], i32 2
+; CHECK-NEXT:    [[P_0:%.*]] = getelementptr i8, ptr [[P]], i64 0
+; CHECK-NEXT:    [[P_2:%.*]] = getelementptr i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[P_0]], align 8
 ; CHECK-NEXT:    [[V01:%.*]] = extractelement <2 x i32> [[TMP1]], i64 0
 ; CHECK-NEXT:    [[V12:%.*]] = extractelement <2 x i32> [[TMP1]], i64 1

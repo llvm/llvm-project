@@ -26,11 +26,11 @@ define void @store_ptr_needs_wrap_predicate(ptr addrspace(1) noalias %A, ptr add
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, %[[LOOP_PH_LVER_ORIG]] ], [ [[IV_NEXT_LVER_ORIG:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[IV_PREV:%.*]] = add nsw i64 [[IV]], -1
-; CHECK-NEXT:    [[GEP_A_PREV:%.*]] = getelementptr inbounds double, ptr addrspace(1) [[A]], i64 [[IV_PREV]]
+; CHECK-NEXT:    [[GEP_A_PREV:%.*]] = getelementptr inbounds [8 x i8], ptr addrspace(1) [[A]], i64 [[IV_PREV]]
 ; CHECK-NEXT:    [[A_PREV:%.*]] = load double, ptr addrspace(1) [[GEP_A_PREV]], align 8
-; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds double, ptr addrspace(1) [[B]], i64 [[IV_PREV]]
+; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [8 x i8], ptr addrspace(1) [[B]], i64 [[IV_PREV]]
 ; CHECK-NEXT:    [[B_LVER_ORIG:%.*]] = load double, ptr addrspace(1) [[GEP_B]], align 8
-; CHECK-NEXT:    [[GEP_A_LVER_ORIG:%.*]] = getelementptr double, ptr addrspace(1) [[A]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_A_LVER_ORIG:%.*]] = getelementptr [8 x i8], ptr addrspace(1) [[A]], i64 [[IV]]
 ; CHECK-NEXT:    [[A_LVER_ORIG:%.*]] = load double, ptr addrspace(1) [[GEP_A_LVER_ORIG]], align 8
 ; CHECK-NEXT:    [[MUL_LVER_ORIG:%.*]] = fmul double [[B_LVER_ORIG]], [[A_PREV]]
 ; CHECK-NEXT:    [[SUB_LVER_ORIG:%.*]] = fsub double [[A_LVER_ORIG]], [[MUL_LVER_ORIG]]
@@ -45,11 +45,11 @@ define void @store_ptr_needs_wrap_predicate(ptr addrspace(1) noalias %A, ptr add
 ; CHECK-NEXT:    [[STORE_FORWARDED:%.*]] = phi double [ [[LOAD_INITIAL]], %[[LOOP_PH]] ], [ [[SUB:%.*]], %[[LOOP1]] ]
 ; CHECK-NEXT:    [[IV1:%.*]] = phi i64 [ 1, %[[LOOP_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP1]] ]
 ; CHECK-NEXT:    [[IV_PREV1:%.*]] = add nsw i64 [[IV1]], -1
-; CHECK-NEXT:    [[GEP_A_PREV1:%.*]] = getelementptr inbounds double, ptr addrspace(1) [[A]], i64 [[IV_PREV1]]
+; CHECK-NEXT:    [[GEP_A_PREV1:%.*]] = getelementptr inbounds [8 x i8], ptr addrspace(1) [[A]], i64 [[IV_PREV1]]
 ; CHECK-NEXT:    [[A_PREV1:%.*]] = load double, ptr addrspace(1) [[GEP_A_PREV1]], align 8
-; CHECK-NEXT:    [[GEP_B1:%.*]] = getelementptr inbounds double, ptr addrspace(1) [[B]], i64 [[IV_PREV1]]
+; CHECK-NEXT:    [[GEP_B1:%.*]] = getelementptr inbounds [8 x i8], ptr addrspace(1) [[B]], i64 [[IV_PREV1]]
 ; CHECK-NEXT:    [[B:%.*]] = load double, ptr addrspace(1) [[GEP_B1]], align 8
-; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr double, ptr addrspace(1) [[A]], i64 [[IV1]]
+; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr [8 x i8], ptr addrspace(1) [[A]], i64 [[IV1]]
 ; CHECK-NEXT:    [[A:%.*]] = load double, ptr addrspace(1) [[GEP_A]], align 8
 ; CHECK-NEXT:    [[MUL:%.*]] = fmul double [[B]], [[STORE_FORWARDED]]
 ; CHECK-NEXT:    [[SUB]] = fsub double [[A]], [[MUL]]
@@ -104,11 +104,11 @@ define void @load_ptr_needs_wrap_predicate(ptr addrspace(1) noalias %A, ptr addr
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, %[[LOOP_PH_LVER_ORIG]] ], [ [[IV_NEXT_LVER_ORIG:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[IV_PREV:%.*]] = add nsw i64 [[IV]], -1
-; CHECK-NEXT:    [[GEP_A_PREV:%.*]] = getelementptr double, ptr addrspace(1) [[A]], i64 [[IV_PREV]]
+; CHECK-NEXT:    [[GEP_A_PREV:%.*]] = getelementptr [8 x i8], ptr addrspace(1) [[A]], i64 [[IV_PREV]]
 ; CHECK-NEXT:    [[A_PREV:%.*]] = load double, ptr addrspace(1) [[GEP_A_PREV]], align 8
-; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds double, ptr addrspace(1) [[B]], i64 [[IV_PREV]]
+; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [8 x i8], ptr addrspace(1) [[B]], i64 [[IV_PREV]]
 ; CHECK-NEXT:    [[B_LVER_ORIG:%.*]] = load double, ptr addrspace(1) [[GEP_B]], align 8
-; CHECK-NEXT:    [[GEP_A_LVER_ORIG:%.*]] = getelementptr inbounds double, ptr addrspace(1) [[A]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_A_LVER_ORIG:%.*]] = getelementptr inbounds [8 x i8], ptr addrspace(1) [[A]], i64 [[IV]]
 ; CHECK-NEXT:    [[A_LVER_ORIG:%.*]] = load double, ptr addrspace(1) [[GEP_A_LVER_ORIG]], align 8
 ; CHECK-NEXT:    [[MUL_LVER_ORIG:%.*]] = fmul double [[B_LVER_ORIG]], [[A_PREV]]
 ; CHECK-NEXT:    [[SUB_LVER_ORIG:%.*]] = fsub double [[A_LVER_ORIG]], [[MUL_LVER_ORIG]]
@@ -123,11 +123,11 @@ define void @load_ptr_needs_wrap_predicate(ptr addrspace(1) noalias %A, ptr addr
 ; CHECK-NEXT:    [[STORE_FORWARDED:%.*]] = phi double [ [[LOAD_INITIAL]], %[[LOOP_PH]] ], [ [[SUB:%.*]], %[[LOOP1]] ]
 ; CHECK-NEXT:    [[IV1:%.*]] = phi i64 [ 1, %[[LOOP_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP1]] ]
 ; CHECK-NEXT:    [[IV_PREV1:%.*]] = add nsw i64 [[IV1]], -1
-; CHECK-NEXT:    [[GEP_A_PREV1:%.*]] = getelementptr double, ptr addrspace(1) [[A]], i64 [[IV_PREV1]]
+; CHECK-NEXT:    [[GEP_A_PREV1:%.*]] = getelementptr [8 x i8], ptr addrspace(1) [[A]], i64 [[IV_PREV1]]
 ; CHECK-NEXT:    [[A_PREV1:%.*]] = load double, ptr addrspace(1) [[GEP_A_PREV1]], align 8
-; CHECK-NEXT:    [[GEP_B1:%.*]] = getelementptr inbounds double, ptr addrspace(1) [[B]], i64 [[IV_PREV1]]
+; CHECK-NEXT:    [[GEP_B1:%.*]] = getelementptr inbounds [8 x i8], ptr addrspace(1) [[B]], i64 [[IV_PREV1]]
 ; CHECK-NEXT:    [[B:%.*]] = load double, ptr addrspace(1) [[GEP_B1]], align 8
-; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds double, ptr addrspace(1) [[A]], i64 [[IV1]]
+; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [8 x i8], ptr addrspace(1) [[A]], i64 [[IV1]]
 ; CHECK-NEXT:    [[A:%.*]] = load double, ptr addrspace(1) [[GEP_A]], align 8
 ; CHECK-NEXT:    [[MUL:%.*]] = fmul double [[B]], [[STORE_FORWARDED]]
 ; CHECK-NEXT:    [[SUB]] = fsub double [[A]], [[MUL]]

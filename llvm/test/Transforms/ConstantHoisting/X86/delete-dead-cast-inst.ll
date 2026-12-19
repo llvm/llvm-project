@@ -10,9 +10,9 @@ define i32 @test1() nounwind {
 ; CHECK:        %const = bitcast i32 12345678 to i32
 ; CHECK-NOT:    %base = inttoptr i32 12345678 to ptr
 ; CHECK-NEXT:   %1 = inttoptr i32 %const to ptr
-; CHECK-NEXT:   %addr1 = getelementptr %T, ptr %1, i32 0, i32 1
-; CHECK-NEXT:   %addr2 = getelementptr %T, ptr %1, i32 0, i32 2
-; CHECK-NEXT:   %addr3 = getelementptr %T, ptr %1, i32 0, i32 3
+; CHECK-NEXT:   %addr1 = getelementptr i8, ptr %1, i64 4
+; CHECK-NEXT:   %addr2 = getelementptr i8, ptr %1, i64 8
+; CHECK-NEXT:   %addr3 = getelementptr i8, ptr %1, i64 12
   %base = inttoptr i32 12345678 to ptr
   %addr1 = getelementptr %T, ptr %base, i32 0, i32 1
   %addr2 = getelementptr %T, ptr %base, i32 0, i32 2

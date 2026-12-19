@@ -32,7 +32,7 @@ define ptr @test_xor_overflow(ptr %p, i32 range(i32 0, -2147483648) %a) {
 ; CHECK-LABEL: define ptr @test_xor_overflow(
 ; CHECK-SAME: ptr [[P:%.*]], i32 range(i32 0, -2147483648) [[A:%.*]]) {
 ; CHECK-NEXT:    [[XOR:%.*]] = xor i32 [[A]], -1
-; CHECK-NEXT:    [[UGLYGEP:%.*]] = getelementptr inbounds i32, ptr [[P]], i32 [[XOR]]
+; CHECK-NEXT:    [[UGLYGEP:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i32 [[XOR]]
 ; CHECK-NEXT:    ret ptr [[UGLYGEP]]
 ;
   %xor = xor i32 %a, -1

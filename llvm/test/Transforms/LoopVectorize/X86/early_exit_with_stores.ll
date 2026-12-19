@@ -13,7 +13,7 @@ define void @interleaved_stores_after_early_exit(ptr noalias %dst, ptr align 2 d
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[LOOP_HEADER]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_STORE_CONTINUE_INTERIM:.*]] ]
-; CHECK-NEXT:    [[GEP_SRC:%.*]] = getelementptr i16, ptr [[SRC]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_SRC:%.*]] = getelementptr [2 x i8], ptr [[SRC]], i64 [[IV]]
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i16>, ptr [[GEP_SRC]], align 2
 ; CHECK-NEXT:    [[TMP1:%.*]] = icmp sgt <4 x i16> [[WIDE_LOAD]], splat (i16 500)
 ; CHECK-NEXT:    [[TMP2:%.*]] = freeze <4 x i1> [[TMP1]]
@@ -22,10 +22,10 @@ define void @interleaved_stores_after_early_exit(ptr noalias %dst, ptr align 2 d
 ; CHECK-NEXT:    br i1 [[TMP4]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
 ; CHECK:       [[PRED_STORE_IF]]:
 ; CHECK-NEXT:    [[TMP5:%.*]] = shl i64 [[IV]], 1
-; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr i16, ptr [[DST]], i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[TMP5]]
 ; CHECK-NEXT:    store i16 1, ptr [[TMP6]], align 2
 ; CHECK-NEXT:    [[TMP7:%.*]] = or disjoint i64 [[TMP5]], 1
-; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr i16, ptr [[DST]], i64 [[TMP7]]
+; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[TMP7]]
 ; CHECK-NEXT:    store i16 2, ptr [[TMP8]], align 2
 ; CHECK-NEXT:    br label %[[PRED_STORE_CONTINUE]]
 ; CHECK:       [[PRED_STORE_CONTINUE]]:
@@ -34,10 +34,10 @@ define void @interleaved_stores_after_early_exit(ptr noalias %dst, ptr align 2 d
 ; CHECK:       [[PRED_STORE_IF1]]:
 ; CHECK-NEXT:    [[TMP10:%.*]] = add i64 [[IV]], 1
 ; CHECK-NEXT:    [[TMP11:%.*]] = shl i64 [[TMP10]], 1
-; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr i16, ptr [[DST]], i64 [[TMP11]]
+; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[TMP11]]
 ; CHECK-NEXT:    store i16 1, ptr [[TMP12]], align 2
 ; CHECK-NEXT:    [[TMP13:%.*]] = or disjoint i64 [[TMP11]], 1
-; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr i16, ptr [[DST]], i64 [[TMP13]]
+; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[TMP13]]
 ; CHECK-NEXT:    store i16 2, ptr [[TMP14]], align 2
 ; CHECK-NEXT:    br label %[[PRED_STORE_CONTINUE2]]
 ; CHECK:       [[PRED_STORE_CONTINUE2]]:
@@ -46,10 +46,10 @@ define void @interleaved_stores_after_early_exit(ptr noalias %dst, ptr align 2 d
 ; CHECK:       [[PRED_STORE_IF3]]:
 ; CHECK-NEXT:    [[TMP16:%.*]] = add i64 [[IV]], 2
 ; CHECK-NEXT:    [[TMP17:%.*]] = shl i64 [[TMP16]], 1
-; CHECK-NEXT:    [[TMP18:%.*]] = getelementptr i16, ptr [[DST]], i64 [[TMP17]]
+; CHECK-NEXT:    [[TMP18:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[TMP17]]
 ; CHECK-NEXT:    store i16 1, ptr [[TMP18]], align 2
 ; CHECK-NEXT:    [[TMP19:%.*]] = or disjoint i64 [[TMP17]], 1
-; CHECK-NEXT:    [[TMP20:%.*]] = getelementptr i16, ptr [[DST]], i64 [[TMP19]]
+; CHECK-NEXT:    [[TMP20:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[TMP19]]
 ; CHECK-NEXT:    store i16 2, ptr [[TMP20]], align 2
 ; CHECK-NEXT:    br label %[[PRED_STORE_CONTINUE4]]
 ; CHECK:       [[PRED_STORE_CONTINUE4]]:
@@ -58,10 +58,10 @@ define void @interleaved_stores_after_early_exit(ptr noalias %dst, ptr align 2 d
 ; CHECK:       [[PRED_STORE_IF5]]:
 ; CHECK-NEXT:    [[TMP22:%.*]] = add i64 [[IV]], 3
 ; CHECK-NEXT:    [[TMP23:%.*]] = shl i64 [[TMP22]], 1
-; CHECK-NEXT:    [[TMP24:%.*]] = getelementptr i16, ptr [[DST]], i64 [[TMP23]]
+; CHECK-NEXT:    [[TMP24:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[TMP23]]
 ; CHECK-NEXT:    store i16 1, ptr [[TMP24]], align 2
 ; CHECK-NEXT:    [[TMP25:%.*]] = or disjoint i64 [[TMP23]], 1
-; CHECK-NEXT:    [[TMP26:%.*]] = getelementptr i16, ptr [[DST]], i64 [[TMP25]]
+; CHECK-NEXT:    [[TMP26:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[TMP25]]
 ; CHECK-NEXT:    store i16 2, ptr [[TMP26]], align 2
 ; CHECK-NEXT:    br label %[[PRED_STORE_CONTINUE6]]
 ; CHECK:       [[PRED_STORE_CONTINUE6]]:
@@ -114,7 +114,7 @@ define void @interleaved_stores_before_early_exit(ptr noalias %dst, ptr align 2 
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[LOOP_HEADER]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_STORE_CONTINUE_INTERIM:.*]] ]
-; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr i16, ptr [[SRC]], i64 [[IV]]
+; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr [2 x i8], ptr [[SRC]], i64 [[IV]]
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i16>, ptr [[TMP0]], align 2
 ; CHECK-NEXT:    [[TMP1:%.*]] = icmp sgt <4 x i16> [[WIDE_LOAD]], splat (i16 500)
 ; CHECK-NEXT:    [[TMP2:%.*]] = freeze <4 x i1> [[TMP1]]
@@ -123,10 +123,10 @@ define void @interleaved_stores_before_early_exit(ptr noalias %dst, ptr align 2 
 ; CHECK-NEXT:    br i1 [[TMP4]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
 ; CHECK:       [[PRED_STORE_IF]]:
 ; CHECK-NEXT:    [[OFF_0:%.*]] = shl i64 [[IV]], 1
-; CHECK-NEXT:    [[GEP_DST_0:%.*]] = getelementptr i16, ptr [[DST]], i64 [[OFF_0]]
+; CHECK-NEXT:    [[GEP_DST_0:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[OFF_0]]
 ; CHECK-NEXT:    store i16 1, ptr [[GEP_DST_0]], align 2
 ; CHECK-NEXT:    [[OFF_1:%.*]] = or disjoint i64 [[OFF_0]], 1
-; CHECK-NEXT:    [[GEP_DST_1:%.*]] = getelementptr i16, ptr [[DST]], i64 [[OFF_1]]
+; CHECK-NEXT:    [[GEP_DST_1:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[OFF_1]]
 ; CHECK-NEXT:    store i16 2, ptr [[GEP_DST_1]], align 2
 ; CHECK-NEXT:    br label %[[PRED_STORE_CONTINUE]]
 ; CHECK:       [[PRED_STORE_CONTINUE]]:
@@ -135,10 +135,10 @@ define void @interleaved_stores_before_early_exit(ptr noalias %dst, ptr align 2 
 ; CHECK:       [[PRED_STORE_IF1]]:
 ; CHECK-NEXT:    [[TMP10:%.*]] = add i64 [[IV]], 1
 ; CHECK-NEXT:    [[TMP11:%.*]] = shl i64 [[TMP10]], 1
-; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr i16, ptr [[DST]], i64 [[TMP11]]
+; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[TMP11]]
 ; CHECK-NEXT:    store i16 1, ptr [[TMP12]], align 2
 ; CHECK-NEXT:    [[TMP13:%.*]] = or disjoint i64 [[TMP11]], 1
-; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr i16, ptr [[DST]], i64 [[TMP13]]
+; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[TMP13]]
 ; CHECK-NEXT:    store i16 2, ptr [[TMP14]], align 2
 ; CHECK-NEXT:    br label %[[PRED_STORE_CONTINUE2]]
 ; CHECK:       [[PRED_STORE_CONTINUE2]]:
@@ -147,10 +147,10 @@ define void @interleaved_stores_before_early_exit(ptr noalias %dst, ptr align 2 
 ; CHECK:       [[PRED_STORE_IF3]]:
 ; CHECK-NEXT:    [[TMP16:%.*]] = add i64 [[IV]], 2
 ; CHECK-NEXT:    [[TMP17:%.*]] = shl i64 [[TMP16]], 1
-; CHECK-NEXT:    [[TMP18:%.*]] = getelementptr i16, ptr [[DST]], i64 [[TMP17]]
+; CHECK-NEXT:    [[TMP18:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[TMP17]]
 ; CHECK-NEXT:    store i16 1, ptr [[TMP18]], align 2
 ; CHECK-NEXT:    [[TMP19:%.*]] = or disjoint i64 [[TMP17]], 1
-; CHECK-NEXT:    [[TMP20:%.*]] = getelementptr i16, ptr [[DST]], i64 [[TMP19]]
+; CHECK-NEXT:    [[TMP20:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[TMP19]]
 ; CHECK-NEXT:    store i16 2, ptr [[TMP20]], align 2
 ; CHECK-NEXT:    br label %[[PRED_STORE_CONTINUE4]]
 ; CHECK:       [[PRED_STORE_CONTINUE4]]:
@@ -159,10 +159,10 @@ define void @interleaved_stores_before_early_exit(ptr noalias %dst, ptr align 2 
 ; CHECK:       [[PRED_STORE_IF5]]:
 ; CHECK-NEXT:    [[TMP22:%.*]] = add i64 [[IV]], 3
 ; CHECK-NEXT:    [[TMP23:%.*]] = shl i64 [[TMP22]], 1
-; CHECK-NEXT:    [[TMP24:%.*]] = getelementptr i16, ptr [[DST]], i64 [[TMP23]]
+; CHECK-NEXT:    [[TMP24:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[TMP23]]
 ; CHECK-NEXT:    store i16 1, ptr [[TMP24]], align 2
 ; CHECK-NEXT:    [[TMP25:%.*]] = or disjoint i64 [[TMP23]], 1
-; CHECK-NEXT:    [[TMP26:%.*]] = getelementptr i16, ptr [[DST]], i64 [[TMP25]]
+; CHECK-NEXT:    [[TMP26:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[TMP25]]
 ; CHECK-NEXT:    store i16 2, ptr [[TMP26]], align 2
 ; CHECK-NEXT:    br label %[[PRED_STORE_CONTINUE6]]
 ; CHECK:       [[PRED_STORE_CONTINUE6]]:

@@ -11,9 +11,9 @@ define void @expensive_double_store(ptr noalias %dst, ptr noalias %src, i64 %cou
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load double, ptr [[SRC:%.*]], align 8
 ; CHECK-NEXT:    store double [[TMP0]], ptr [[DST:%.*]], align 8
-; CHECK-NEXT:    [[ARRAYIDX2:%.*]] = getelementptr inbounds double, ptr [[SRC]], i64 1
+; CHECK-NEXT:    [[ARRAYIDX2:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i32 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = load double, ptr [[ARRAYIDX2]], align 8
-; CHECK-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds double, ptr [[DST]], i64 1
+; CHECK-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds i8, ptr [[DST]], i32 8
 ; CHECK-NEXT:    store double [[TMP1]], ptr [[ARRAYIDX3]], align 8
 ; CHECK-NEXT:    ret void
 ;

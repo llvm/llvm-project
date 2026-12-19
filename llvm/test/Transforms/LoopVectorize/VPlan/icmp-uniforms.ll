@@ -62,7 +62,7 @@ define i32 @more_than_one_use(ptr %a, i64 %n) {
 ; CHECK-NEXT:    IR   %i.next = add nuw nsw i64 %i, 1
 ; CHECK-NEXT:    IR   %cond = icmp slt i64 %i.next, %n
 ; CHECK-NEXT:    IR   %tmp0 = select i1 %cond, i64 %i.next, i64 0
-; CHECK-NEXT:    IR   %tmp1 = getelementptr inbounds i32, ptr %a, i64 %tmp0
+; CHECK-NEXT:    IR   %tmp1 = getelementptr inbounds [4 x i8], ptr %a, i64 %tmp0
 ; CHECK-NEXT:    IR   %tmp2 = load i32, ptr %tmp1, align 8
 ; CHECK-NEXT:    IR   %tmp3 = add i32 %r, %tmp2
 ; CHECK-NEXT:  No successors
@@ -151,7 +151,7 @@ define void @test(ptr %ptr) {
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ] (extra operand: ir<0> from scalar.ph)
 ; CHECK-NEXT:    IR   %cond0 = icmp ult i64 %iv, 13
 ; CHECK-NEXT:    IR   %s = select i1 %cond0, i32 10, i32 20
-; CHECK-NEXT:    IR   %gep = getelementptr inbounds i32, ptr %ptr, i64 %iv
+; CHECK-NEXT:    IR   %gep = getelementptr inbounds [4 x i8], ptr %ptr, i64 %iv
 ; CHECK-NEXT:    IR   store i32 %s, ptr %gep, align 4
 ; CHECK-NEXT:    IR   %iv.next = add nuw nsw i64 %iv, 1
 ; CHECK-NEXT:    IR   %exitcond = icmp eq i64 %iv.next, 14

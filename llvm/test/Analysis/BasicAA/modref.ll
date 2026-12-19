@@ -41,7 +41,7 @@ define i8 @test1() {
 
 define i8 @test2(ptr %P) {
 ; CHECK-LABEL: @test2(
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 127
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 127
 ; CHECK-NEXT:    store i8 1, ptr [[P2]], align 1
 ; CHECK-NEXT:    call void @llvm.memset.p0.i8(ptr [[P]], i8 2, i8 127, i1 false)
 ; CHECK-NEXT:    ret i8 1
@@ -70,7 +70,7 @@ define i8 @test2a(ptr %P) {
 define void @test3(i8 %X) {
 ; CHECK-LABEL: @test3(
 ; CHECK-NEXT:    [[P:%.*]] = alloca i64, align 8
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 2
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr [[P]])
 ; CHECK-NEXT:    store i8 2, ptr [[P2]], align 1
 ; CHECK-NEXT:    call void @external(ptr [[P]])
@@ -152,7 +152,7 @@ define i32 @test7() nounwind uwtable ssp {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[X:%.*]] = alloca i32, align 4
 ; CHECK-NEXT:    store i32 0, ptr [[X]], align 4
-; CHECK-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds i32, ptr [[X]], i64 1
+; CHECK-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 4
 ; CHECK-NEXT:    call void @test7decl(ptr [[ADD_PTR]])
 ; CHECK-NEXT:    [[TMP:%.*]] = load i32, ptr [[X]], align 4
 ; CHECK-NEXT:    ret i32 [[TMP]]

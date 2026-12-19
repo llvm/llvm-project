@@ -20,7 +20,7 @@ define i32 @f1() {
 define i32 @test_no_flags(i64 %i) {
 ; CHECK-LABEL: define i32 @test_no_flags(
 ; CHECK-SAME: i64 [[I:%.*]]) {
-; CHECK-NEXT:    [[P:%.*]] = getelementptr [2 x ptr], ptr @table, i64 0, i64 [[I]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr [8 x i8], ptr @table, i64 [[I]]
 ; CHECK-NEXT:    [[F:%.*]] = load ptr, ptr [[P]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = and i64 [[I]], 2305843009213693951
 ; CHECK-NEXT:    switch i64 [[TMP1]], label %[[DEFAULT_SWITCH_CASE_UNREACHABLE:.*]] [
@@ -48,7 +48,7 @@ define i32 @test_no_flags(i64 %i) {
 define i32 @test_nusw(i64 %i) {
 ; CHECK-LABEL: define i32 @test_nusw(
 ; CHECK-SAME: i64 [[I:%.*]]) {
-; CHECK-NEXT:    [[P:%.*]] = getelementptr nusw [2 x ptr], ptr @table, i64 0, i64 [[I]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr nusw [8 x i8], ptr @table, i64 [[I]]
 ; CHECK-NEXT:    [[F:%.*]] = load ptr, ptr [[P]], align 8
 ; CHECK-NEXT:    switch i64 [[I]], label %[[DEFAULT_SWITCH_CASE_UNREACHABLE:.*]] [
 ; CHECK-NEXT:      i64 0, label %[[CALL_0:.*]]
@@ -75,7 +75,7 @@ define i32 @test_nusw(i64 %i) {
 define i32 @test_nuw(i64 %i) {
 ; CHECK-LABEL: define i32 @test_nuw(
 ; CHECK-SAME: i64 [[I:%.*]]) {
-; CHECK-NEXT:    [[P:%.*]] = getelementptr nuw [2 x ptr], ptr @table, i64 0, i64 [[I]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr nuw [8 x i8], ptr @table, i64 [[I]]
 ; CHECK-NEXT:    [[F:%.*]] = load ptr, ptr [[P]], align 8
 ; CHECK-NEXT:    switch i64 [[I]], label %[[DEFAULT_SWITCH_CASE_UNREACHABLE:.*]] [
 ; CHECK-NEXT:      i64 0, label %[[CALL_0:.*]]
@@ -102,7 +102,7 @@ define i32 @test_nuw(i64 %i) {
 define i32 @test_inbounds(i64 %i) {
 ; CHECK-LABEL: define i32 @test_inbounds(
 ; CHECK-SAME: i64 [[I:%.*]]) {
-; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [2 x ptr], ptr @table, i64 0, i64 [[I]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [8 x i8], ptr @table, i64 [[I]]
 ; CHECK-NEXT:    [[F:%.*]] = load ptr, ptr [[P]], align 8
 ; CHECK-NEXT:    switch i64 [[I]], label %[[DEFAULT_SWITCH_CASE_UNREACHABLE:.*]] [
 ; CHECK-NEXT:      i64 0, label %[[CALL_0:.*]]

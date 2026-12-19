@@ -17,7 +17,7 @@ define void @test() {
 ; CHECK-NEXT:    [[TMP12:%.*]] = add nsw <2 x i32> [[TMP11]], zeroinitializer
 ; CHECK-NEXT:    [[TMP13:%.*]] = add nsw <2 x i32> [[TMP12]], [[TMP7]]
 ; CHECK-NEXT:    [[TMP14:%.*]] = sub nsw <2 x i32> [[TMP7]], [[TMP12]]
-; CHECK-NEXT:    [[TMP29:%.*]] = getelementptr inbounds [4 x [4 x i32]], ptr undef, i64 0, i64 1, i64 0
+; CHECK-NEXT:    [[TMP29:%.*]] = getelementptr inbounds i8, ptr undef, i64 16
 ; CHECK-NEXT:    [[TMP16:%.*]] = shufflevector <2 x i32> [[TMP13]], <2 x i32> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP17:%.*]] = shufflevector <4 x i32> <i32 poison, i32 poison, i32 0, i32 0>, <4 x i32> [[TMP16]], <4 x i32> <i32 4, i32 poison, i32 2, i32 3>
 ; CHECK-NEXT:    [[TMP18:%.*]] = shufflevector <2 x i32> [[TMP14]], <2 x i32> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>

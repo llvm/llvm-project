@@ -8,9 +8,9 @@ declare double @llvm.maximumnum.f64(double, double)
 define float @reduction_v4f32_maximumnum(ptr %p) {
 ; CHECK-LABEL: define float @reduction_v4f32_maximumnum
 ; CHECK-SAME: (ptr [[P:%.*]]) {
-; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds float, ptr [[P]], i64 1
-; CHECK-NEXT:    [[G2:%.*]] = getelementptr inbounds float, ptr [[P]], i64 2
-; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds float, ptr [[P]], i64 3
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
+; CHECK-NEXT:    [[G2:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
+; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 12
 ; CHECK-NEXT:    [[T0:%.*]] = load float, ptr [[P]], align 4
 ; CHECK-NEXT:    [[T1:%.*]] = load float, ptr [[G1]], align 4
 ; CHECK-NEXT:    [[T2:%.*]] = load float, ptr [[G2]], align 4
@@ -36,9 +36,9 @@ define float @reduction_v4f32_maximumnum(ptr %p) {
 define float @reduction_v4f64_minimumnum(ptr %p) {
 ; CHECK-LABEL: define float @reduction_v4f64_minimumnum
 ; CHECK-SAME: (ptr [[P:%.*]]) {
-; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds float, ptr [[P]], i64 1
-; CHECK-NEXT:    [[G2:%.*]] = getelementptr inbounds float, ptr [[P]], i64 2
-; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds float, ptr [[P]], i64 3
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
+; CHECK-NEXT:    [[G2:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
+; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 12
 ; CHECK-NEXT:    [[T0:%.*]] = load float, ptr [[P]], align 4
 ; CHECK-NEXT:    [[T1:%.*]] = load float, ptr [[G1]], align 4
 ; CHECK-NEXT:    [[T2:%.*]] = load float, ptr [[G2]], align 4
@@ -96,9 +96,9 @@ define float @reduction_v4f32_minimumnum_identical(ptr %p) {
 define float @reduction_v4f32_minimumnum_mixed_duplicates(ptr %p) {
 ; CHECK-LABEL: define float @reduction_v4f32_minimumnum_mixed_duplicates
 ; CHECK-SAME: (ptr [[P:%.*]]) {
-; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds float, ptr [[P]], i64 1
-; CHECK-NEXT:    [[G2:%.*]] = getelementptr inbounds float, ptr [[P]], i64 2
-; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds float, ptr [[P]], i64 3
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
+; CHECK-NEXT:    [[G2:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
+; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 12
 ; CHECK-NEXT:    [[T0:%.*]] = load float, ptr [[P]], align 4
 ; CHECK-NEXT:    [[T1:%.*]] = load float, ptr [[G1]], align 4
 ; CHECK-NEXT:    [[T2:%.*]] = load float, ptr [[G2]], align 4
@@ -130,9 +130,9 @@ define float @reduction_v4f32_minimumnum_mixed_duplicates(ptr %p) {
 define float @reduction_v4f32_maximumnum_mixed_duplicates(ptr %p) {
 ; CHECK-LABEL: define float @reduction_v4f32_maximumnum_mixed_duplicates
 ; CHECK-SAME: (ptr [[P:%.*]]) {
-; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds float, ptr [[P]], i64 1
-; CHECK-NEXT:    [[G2:%.*]] = getelementptr inbounds float, ptr [[P]], i64 2
-; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds float, ptr [[P]], i64 3
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
+; CHECK-NEXT:    [[G2:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
+; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 12
 ; CHECK-NEXT:    [[T0:%.*]] = load float, ptr [[P]], align 4
 ; CHECK-NEXT:    [[T1:%.*]] = load float, ptr [[G1]], align 4
 ; CHECK-NEXT:    [[T2:%.*]] = load float, ptr [[G2]], align 4
@@ -164,10 +164,10 @@ define float @reduction_v4f32_maximumnum_mixed_duplicates(ptr %p) {
 define float @reduction_v4f32_minimumnum_scalar_leftover(ptr %p) {
 ; CHECK-LABEL: define float @reduction_v4f32_minimumnum_scalar_leftover
 ; CHECK-SAME: (ptr [[P:%.*]]) {
-; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds float, ptr [[P]], i64 1
-; CHECK-NEXT:    [[G2:%.*]] = getelementptr inbounds float, ptr [[P]], i64 2
-; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds float, ptr [[P]], i64 3
-; CHECK-NEXT:    [[G4:%.*]] = getelementptr inbounds float, ptr [[P]], i64 4
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
+; CHECK-NEXT:    [[G2:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
+; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 12
+; CHECK-NEXT:    [[G4:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 16
 ; CHECK-NEXT:    [[T0:%.*]] = load float, ptr [[P]], align 4
 ; CHECK-NEXT:    [[T1:%.*]] = load float, ptr [[G1]], align 4
 ; CHECK-NEXT:    [[T2:%.*]] = load float, ptr [[G2]], align 4
@@ -201,10 +201,10 @@ define float @reduction_v4f32_minimumnum_scalar_leftover(ptr %p) {
 define float @reduction_v4f32_maximumnum_scalar_leftover(ptr %p) {
 ; CHECK-LABEL: define float @reduction_v4f32_maximumnum_scalar_leftover
 ; CHECK-SAME: (ptr [[P:%.*]]) {
-; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds float, ptr [[P]], i64 1
-; CHECK-NEXT:    [[G2:%.*]] = getelementptr inbounds float, ptr [[P]], i64 2
-; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds float, ptr [[P]], i64 3
-; CHECK-NEXT:    [[G4:%.*]] = getelementptr inbounds float, ptr [[P]], i64 4
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
+; CHECK-NEXT:    [[G2:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
+; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 12
+; CHECK-NEXT:    [[G4:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 16
 ; CHECK-NEXT:    [[T0:%.*]] = load float, ptr [[P]], align 4
 ; CHECK-NEXT:    [[T1:%.*]] = load float, ptr [[G1]], align 4
 ; CHECK-NEXT:    [[T2:%.*]] = load float, ptr [[G2]], align 4
@@ -242,13 +242,13 @@ define double @loop_acc_dmax(ptr %p, i64 %n) {
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[ACC:%.*]] = phi double [ 0.000000e+00, [[ENTRY]] ], [ [[M3:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr double, ptr [[P]], i64 [[IV]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[IV]]
 ; CHECK-NEXT:    [[L0:%.*]] = load double, ptr [[P0]], align 8
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr double, ptr [[P0]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P0]], i64 8
 ; CHECK-NEXT:    [[L1:%.*]] = load double, ptr [[P1]], align 8
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr double, ptr [[P0]], i64 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P0]], i64 16
 ; CHECK-NEXT:    [[L2:%.*]] = load double, ptr [[P2]], align 8
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr double, ptr [[P0]], i64 3
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P0]], i64 24
 ; CHECK-NEXT:    [[L3:%.*]] = load double, ptr [[P3]], align 8
 ; CHECK-NEXT:    [[C0:%.*]] = call double @llvm.maximumnum.f64(double [[L0]], double [[ACC]])
 ; CHECK-NEXT:    [[C1:%.*]] = call double @llvm.maximumnum.f64(double [[L1]], double [[C0]])
@@ -296,13 +296,13 @@ define float @loop_acc_fmax(ptr %p, i64 %n) {
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[ACC:%.*]] = phi float [ 0.000000e+00, [[ENTRY]] ], [ [[M3:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr float, ptr [[P]], i64 [[IV]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [4 x i8], ptr [[P]], i64 [[IV]]
 ; CHECK-NEXT:    [[L0:%.*]] = load float, ptr [[P0]], align 4
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr float, ptr [[P0]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P0]], i64 4
 ; CHECK-NEXT:    [[L1:%.*]] = load float, ptr [[P1]], align 4
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr float, ptr [[P0]], i64 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P0]], i64 8
 ; CHECK-NEXT:    [[L2:%.*]] = load float, ptr [[P2]], align 4
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr float, ptr [[P0]], i64 3
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P0]], i64 12
 ; CHECK-NEXT:    [[L3:%.*]] = load float, ptr [[P3]], align 4
 ; CHECK-NEXT:    [[C0:%.*]] = call float @llvm.maximumnum.f32(float [[L0]], float [[ACC]])
 ; CHECK-NEXT:    [[C1:%.*]] = call float @llvm.maximumnum.f32(float [[L1]], float [[C0]])
@@ -350,13 +350,13 @@ define float @loop_acc_maximumnum_f32(ptr %p) {
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[ACC:%.*]] = phi float [ 0.000000e+00, [[ENTRY]] ], [ [[M3:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr float, ptr [[P]], i64 [[IV]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [4 x i8], ptr [[P]], i64 [[IV]]
 ; CHECK-NEXT:    [[L0:%.*]] = load float, ptr [[P0]], align 4
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr float, ptr [[P0]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P0]], i64 4
 ; CHECK-NEXT:    [[L1:%.*]] = load float, ptr [[P1]], align 4
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr float, ptr [[P0]], i64 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P0]], i64 8
 ; CHECK-NEXT:    [[L2:%.*]] = load float, ptr [[P2]], align 4
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr float, ptr [[P0]], i64 3
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P0]], i64 12
 ; CHECK-NEXT:    [[L3:%.*]] = load float, ptr [[P3]], align 4
 ; CHECK-NEXT:    [[C0:%.*]] = call float @llvm.maximumnum.f32(float [[L0]], float [[ACC]])
 ; CHECK-NEXT:    [[C1:%.*]] = call float @llvm.maximumnum.f32(float [[L1]], float [[C0]])
@@ -404,13 +404,13 @@ define float @loop_acc_minimumnum_f32(ptr %p) {
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[ACC:%.*]] = phi float [ 0.000000e+00, [[ENTRY]] ], [ [[M3:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr float, ptr [[P]], i64 [[IV]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [4 x i8], ptr [[P]], i64 [[IV]]
 ; CHECK-NEXT:    [[L0:%.*]] = load float, ptr [[P0]], align 4
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr float, ptr [[P0]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P0]], i64 4
 ; CHECK-NEXT:    [[L1:%.*]] = load float, ptr [[P1]], align 4
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr float, ptr [[P0]], i64 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P0]], i64 8
 ; CHECK-NEXT:    [[L2:%.*]] = load float, ptr [[P2]], align 4
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr float, ptr [[P0]], i64 3
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P0]], i64 12
 ; CHECK-NEXT:    [[L3:%.*]] = load float, ptr [[P3]], align 4
 ; CHECK-NEXT:    [[C0:%.*]] = call float @llvm.minimumnum.f32(float [[L0]], float [[ACC]])
 ; CHECK-NEXT:    [[C1:%.*]] = call float @llvm.minimumnum.f32(float [[L1]], float [[C0]])

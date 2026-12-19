@@ -18,7 +18,7 @@ define void @_Z1gb(i1 zeroext %p) {
 ; CHECK-NEXT:    [[CALL:%.*]] = tail call noalias ptr @_Znwm(i64 8)
 ; CHECK-NEXT:    tail call void @_ZN1AC1Ev(ptr [[CALL]])
 ; CHECK-NEXT:    [[VTABLE:%.*]] = load ptr, ptr [[CALL]], align 8
-; CHECK-NEXT:    [[CMP_VTABLES:%.*]] = icmp eq ptr [[VTABLE]], getelementptr inbounds ([4 x ptr], ptr @_ZTV1A, i64 0, i64 2)
+; CHECK-NEXT:    [[CMP_VTABLES:%.*]] = icmp eq ptr [[VTABLE]], getelementptr inbounds (i8, ptr @_ZTV1A, i64 16)
 ; CHECK-NEXT:    tail call void @llvm.assume(i1 [[CMP_VTABLES]])
 ; CHECK-NEXT:    br i1 [[P]], label %[[IF_THEN:.*]], label %[[IF_ELSE:.*]]
 ; CHECK:       [[IF_THEN]]:
@@ -65,7 +65,7 @@ define void @invariantGroupHandling(i1 zeroext %p) {
 ; CHECK-NEXT:    [[CALL:%.*]] = tail call noalias ptr @_Znwm(i64 8)
 ; CHECK-NEXT:    tail call void @_ZN1AC1Ev(ptr [[CALL]])
 ; CHECK-NEXT:    [[VTABLE:%.*]] = load ptr, ptr [[CALL]], align 8, !invariant.group [[META0:![0-9]+]]
-; CHECK-NEXT:    [[CMP_VTABLES:%.*]] = icmp eq ptr [[VTABLE]], getelementptr inbounds ([4 x ptr], ptr @_ZTV1A, i64 0, i64 2)
+; CHECK-NEXT:    [[CMP_VTABLES:%.*]] = icmp eq ptr [[VTABLE]], getelementptr inbounds (i8, ptr @_ZTV1A, i64 16)
 ; CHECK-NEXT:    tail call void @llvm.assume(i1 [[CMP_VTABLES]])
 ; CHECK-NEXT:    br i1 [[P]], label %[[IF_THEN:.*]], label %[[IF_ELSE:.*]]
 ; CHECK:       [[IF_THEN]]:
@@ -127,7 +127,7 @@ define i32 @main() {
 ; CHECK-NEXT:    [[CALL:%.*]] = tail call noalias ptr @_Znwm(i64 8)
 ; CHECK-NEXT:    tail call void @_ZN1AC1Ev(ptr [[CALL]])
 ; CHECK-NEXT:    [[VTABLE:%.*]] = load ptr, ptr [[CALL]], align 8
-; CHECK-NEXT:    [[CMP_VTABLES:%.*]] = icmp eq ptr [[VTABLE]], getelementptr inbounds ([4 x ptr], ptr @_ZTV1A, i64 0, i64 2)
+; CHECK-NEXT:    [[CMP_VTABLES:%.*]] = icmp eq ptr [[VTABLE]], getelementptr inbounds (i8, ptr @_ZTV1A, i64 16)
 ; CHECK-NEXT:    tail call void @llvm.assume(i1 [[CMP_VTABLES]])
 ; CHECK-NEXT:    [[CALL2:%.*]] = tail call i32 @_ZN1A3fooEv(ptr [[CALL]])
 ; CHECK-NEXT:    ret i32 0

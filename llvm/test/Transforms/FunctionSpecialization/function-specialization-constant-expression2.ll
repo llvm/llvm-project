@@ -22,7 +22,7 @@ bb:
 define internal i16 @snork() {
 ; CHECK-LABEL: @snork(
 ; CHECK-NEXT:  bb4:
-; CHECK-NEXT:    [[TMP:%.*]] = call i16 @wobble.972(ptr byval([[STRUCT_QUUX:%.*]]) align 1 undef, i16 undef, ptr byval([[STRUCT_SPAM:%.*]]) align 1 getelementptr inbounds ([4 x %struct.pluto], ptr @global.5, i32 0, i32 3, i32 0), ptr byval([[STRUCT_QUUX]]) align 1 @global.12)
+; CHECK-NEXT:    [[TMP:%.*]] = call i16 @wobble.972(ptr byval([[STRUCT_QUUX:%.*]]) align 1 undef, i16 undef, ptr byval([[STRUCT_SPAM:%.*]]) align 1 getelementptr inbounds (i8, ptr @global.5, i64 6), ptr byval([[STRUCT_QUUX]]) align 1 @global.12)
 ; CHECK-NEXT:    unreachable
 ;
 bb4:

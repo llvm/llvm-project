@@ -4,15 +4,15 @@
 define dso_local void @test1(ptr nocapture %aa, ptr nocapture %bb) local_unnamed_addr {
 ; CHECK-LABEL: @test1(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[IDX:%.*]] = getelementptr inbounds i32, ptr [[BB:%.*]], i64 1
-; CHECK-NEXT:    [[IDX2:%.*]] = getelementptr inbounds i32, ptr [[AA:%.*]], i64 1
+; CHECK-NEXT:    [[IDX:%.*]] = getelementptr inbounds i8, ptr [[BB:%.*]], i64 4
+; CHECK-NEXT:    [[IDX2:%.*]] = getelementptr inbounds i8, ptr [[AA:%.*]], i64 4
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[IDX2]], align 4
 ; CHECK-NEXT:    store i32 [[TMP0]], ptr [[IDX]], align 4
 ; CHECK-NEXT:    br label [[FOR_BODY:%.*]]
 ; CHECK:       for.body:
 ; CHECK-NEXT:    [[TMP1:%.*]] = phi i32 [ [[TMP0]], [[ENTRY:%.*]] ], [ [[DOTPRE:%.*]], [[FOR_BODY_FOR_BODY_CRIT_EDGE:%.*]] ]
 ; CHECK-NEXT:    [[INDVARS_IV:%.*]] = phi i64 [ 0, [[ENTRY]] ], [ [[INDVARS_IV_NEXT:%.*]], [[FOR_BODY_FOR_BODY_CRIT_EDGE]] ]
-; CHECK-NEXT:    [[IDX4:%.*]] = getelementptr inbounds i32, ptr [[AA]], i64 [[INDVARS_IV]]
+; CHECK-NEXT:    [[IDX4:%.*]] = getelementptr inbounds [4 x i8], ptr [[AA]], i64 [[INDVARS_IV]]
 ; CHECK-NEXT:    [[TMP2:%.*]] = load i32, ptr [[IDX4]], align 4, !llvm.access.group [[ACC_GRP0:![0-9]+]]
 ; CHECK-NEXT:    [[MUL:%.*]] = mul nsw i32 [[TMP1]], [[TMP2]]
 ; CHECK-NEXT:    store i32 [[MUL]], ptr [[IDX4]], align 4, !llvm.access.group [[ACC_GRP0]]
@@ -55,11 +55,11 @@ define dso_local void @test2(ptr nocapture %aa, ptr nocapture %bb) local_unnamed
 ; CHECK-NEXT:    br label [[FOR_BODY:%.*]]
 ; CHECK:       for.body:
 ; CHECK-NEXT:    [[INDVARS_IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[INDVARS_IV_NEXT:%.*]], [[FOR_END:%.*]] ]
-; CHECK-NEXT:    [[IDX:%.*]] = getelementptr inbounds i32, ptr [[BB:%.*]], i64 1
-; CHECK-NEXT:    [[IDX2:%.*]] = getelementptr inbounds i32, ptr [[AA:%.*]], i64 1
+; CHECK-NEXT:    [[IDX:%.*]] = getelementptr inbounds i8, ptr [[BB:%.*]], i64 4
+; CHECK-NEXT:    [[IDX2:%.*]] = getelementptr inbounds i8, ptr [[AA:%.*]], i64 4
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[IDX2]], align 4
 ; CHECK-NEXT:    store i32 [[TMP0]], ptr [[IDX]], align 4
-; CHECK-NEXT:    [[IDX4_PHI_TRANS_INSERT:%.*]] = getelementptr inbounds i32, ptr [[AA]], i64 [[INDVARS_IV]]
+; CHECK-NEXT:    [[IDX4_PHI_TRANS_INSERT:%.*]] = getelementptr inbounds [4 x i8], ptr [[AA]], i64 [[INDVARS_IV]]
 ; CHECK-NEXT:    [[DOTPRE:%.*]] = load i32, ptr [[IDX4_PHI_TRANS_INSERT]], align 4
 ; CHECK-NEXT:    br label [[FOR_BODY2:%.*]]
 ; CHECK:       for.body2:

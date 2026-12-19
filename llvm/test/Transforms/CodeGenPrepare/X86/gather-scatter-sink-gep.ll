@@ -18,7 +18,7 @@ define void @hoisted_gep(ptr %p, ptr %q, i64 %n) {
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[V:%.*]] = getelementptr [12 x i8], ptr [[P]], <8 x i64> <i64 0, i64 1, i64 2, i64 3, i64 4, i64 5, i64 6, i64 7>
 ; CHECK-NEXT:    [[G:%.*]] = call <8 x float> @llvm.masked.gather.v8f32.v8p0(<8 x ptr> align 4 [[V]], <8 x i1> splat (i1 true), <8 x float> poison)
-; CHECK-NEXT:    [[QI:%.*]] = getelementptr <8 x float>, ptr [[Q]], i64 [[I]]
+; CHECK-NEXT:    [[QI:%.*]] = getelementptr [32 x i8], ptr [[Q]], i64 [[I]]
 ; CHECK-NEXT:    store <8 x float> [[G]], ptr [[QI]], align 32
 ; CHECK-NEXT:    [[I_NEXT]] = add i64 [[I]], 1
 ; CHECK-NEXT:    [[C:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]
@@ -55,7 +55,7 @@ define void @hoisted_nested_gep(ptr %p, ptr %q, i64 %n) {
 ; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[F:%.*]] = getelementptr [12 x i8], ptr [[TMP0]], <8 x i64> <i64 0, i64 1, i64 2, i64 3, i64 4, i64 5, i64 6, i64 7>
 ; CHECK-NEXT:    [[G:%.*]] = call <8 x float> @llvm.masked.gather.v8f32.v8p0(<8 x ptr> align 4 [[F]], <8 x i1> splat (i1 true), <8 x float> poison)
-; CHECK-NEXT:    [[QI:%.*]] = getelementptr <8 x float>, ptr [[Q]], i64 [[I]]
+; CHECK-NEXT:    [[QI:%.*]] = getelementptr [32 x i8], ptr [[Q]], i64 [[I]]
 ; CHECK-NEXT:    store <8 x float> [[G]], ptr [[QI]], align 32
 ; CHECK-NEXT:    [[I_NEXT]] = add i64 [[I]], 1
 ; CHECK-NEXT:    [[C:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]
@@ -88,7 +88,7 @@ define void @hoisted_nested_gep_scatter(ptr %p, ptr %q, i64 %n) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[QI:%.*]] = getelementptr <8 x float>, ptr [[Q]], i64 [[I]]
+; CHECK-NEXT:    [[QI:%.*]] = getelementptr [32 x i8], ptr [[Q]], i64 [[I]]
 ; CHECK-NEXT:    [[X:%.*]] = load <8 x float>, ptr [[QI]], align 32
 ; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[F:%.*]] = getelementptr [12 x i8], ptr [[TMP0]], <8 x i64> <i64 0, i64 1, i64 2, i64 3, i64 4, i64 5, i64 6, i64 7>
@@ -179,7 +179,7 @@ define void @hoisted_index(ptr %p, <8 x i32> %idx, ptr %q, i64 %n) {
 ; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[F:%.*]] = getelementptr [12 x i8], ptr [[TMP0]], <8 x i64> [[EXT]]
 ; CHECK-NEXT:    [[G:%.*]] = call <8 x float> @llvm.masked.gather.v8f32.v8p0(<8 x ptr> align 4 [[F]], <8 x i1> splat (i1 true), <8 x float> poison)
-; CHECK-NEXT:    [[QI:%.*]] = getelementptr <8 x float>, ptr [[Q]], i64 [[I]]
+; CHECK-NEXT:    [[QI:%.*]] = getelementptr [32 x i8], ptr [[Q]], i64 [[I]]
 ; CHECK-NEXT:    store <8 x float> [[G]], ptr [[QI]], align 32
 ; CHECK-NEXT:    [[I_NEXT]] = add i64 [[I]], 1
 ; CHECK-NEXT:    [[C:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]
@@ -216,7 +216,7 @@ define void @hoisted_splat_base(ptr %p, <4 x i64> %idx, ptr %q, i64 %n) {
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[V:%.*]] = getelementptr [4 x i8], ptr [[P]], <4 x i64> [[IDX]]
 ; CHECK-NEXT:    [[G:%.*]] = call <4 x i32> @llvm.masked.gather.v4i32.v4p0(<4 x ptr> align 4 [[V]], <4 x i1> splat (i1 true), <4 x i32> poison)
-; CHECK-NEXT:    [[QI:%.*]] = getelementptr <4 x i32>, ptr [[Q]], i64 [[I]]
+; CHECK-NEXT:    [[QI:%.*]] = getelementptr [16 x i8], ptr [[Q]], i64 [[I]]
 ; CHECK-NEXT:    store <4 x i32> [[G]], ptr [[QI]], align 16
 ; CHECK-NEXT:    [[I_NEXT]] = add i64 [[I]], 1
 ; CHECK-NEXT:    [[C:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]
@@ -255,7 +255,7 @@ define void @hoisted_row_gep(ptr %p, ptr %idxp, i64 %n) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[IP:%.*]] = getelementptr <4 x i32>, ptr [[IDXP]], i64 [[I]]
+; CHECK-NEXT:    [[IP:%.*]] = getelementptr [16 x i8], ptr [[IDXP]], i64 [[I]]
 ; CHECK-NEXT:    [[IDX:%.*]] = load <4 x i32>, ptr [[IP]], align 16
 ; CHECK-NEXT:    [[X:%.*]] = zext nneg <4 x i32> [[IDX]] to <4 x i64>
 ; CHECK-NEXT:    [[E:%.*]] = getelementptr [4 x i8], <4 x ptr> [[ROW]], <4 x i64> [[X]]
@@ -374,7 +374,7 @@ define void @non_uniform_root(<8 x ptr> %ptrs, ptr %q, i64 %n) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[G:%.*]] = call <8 x float> @llvm.masked.gather.v8f32.v8p0(<8 x ptr> align 4 [[F]], <8 x i1> splat (i1 true), <8 x float> poison)
-; CHECK-NEXT:    [[QI:%.*]] = getelementptr <8 x float>, ptr [[Q]], i64 [[I]]
+; CHECK-NEXT:    [[QI:%.*]] = getelementptr [32 x i8], ptr [[Q]], i64 [[I]]
 ; CHECK-NEXT:    store <8 x float> [[G]], ptr [[QI]], align 32
 ; CHECK-NEXT:    [[I_NEXT]] = add i64 [[I]], 1
 ; CHECK-NEXT:    [[C:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]

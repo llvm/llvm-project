@@ -13,13 +13,13 @@ define i32 @count_smaller(ptr addrspace(3) %tab, i32 %key) {
 ; CHECK-LABEL: define i32 @count_smaller(
 ; CHECK-SAME: ptr addrspace(3) [[TAB:%.*]], i32 [[KEY:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i32, ptr addrspace(3) [[TAB]], i32 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i32, ptr addrspace(3) [[TAB]], i32 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i32, ptr addrspace(3) [[TAB]], i32 3
-; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds i32, ptr addrspace(3) [[TAB]], i32 4
-; CHECK-NEXT:    [[P5:%.*]] = getelementptr inbounds i32, ptr addrspace(3) [[TAB]], i32 5
-; CHECK-NEXT:    [[P6:%.*]] = getelementptr inbounds i32, ptr addrspace(3) [[TAB]], i32 6
-; CHECK-NEXT:    [[P7:%.*]] = getelementptr inbounds i32, ptr addrspace(3) [[TAB]], i32 7
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[TAB]], i32 4
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[TAB]], i32 8
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[TAB]], i32 12
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[TAB]], i32 16
+; CHECK-NEXT:    [[P5:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[TAB]], i32 20
+; CHECK-NEXT:    [[P6:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[TAB]], i32 24
+; CHECK-NEXT:    [[P7:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[TAB]], i32 28
 ; CHECK-NEXT:    [[V0:%.*]] = load i32, ptr addrspace(3) [[TAB]], align 4
 ; CHECK-NEXT:    [[V1:%.*]] = load i32, ptr addrspace(3) [[P1]], align 4
 ; CHECK-NEXT:    [[V2:%.*]] = load i32, ptr addrspace(3) [[P2]], align 4
@@ -112,13 +112,13 @@ define i1 @all_smaller(ptr addrspace(3) %tab, i32 %key) {
 ; CHECK-LABEL: define i1 @all_smaller(
 ; CHECK-SAME: ptr addrspace(3) [[TAB:%.*]], i32 [[KEY:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i32, ptr addrspace(3) [[TAB]], i32 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i32, ptr addrspace(3) [[TAB]], i32 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i32, ptr addrspace(3) [[TAB]], i32 3
-; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds i32, ptr addrspace(3) [[TAB]], i32 4
-; CHECK-NEXT:    [[P5:%.*]] = getelementptr inbounds i32, ptr addrspace(3) [[TAB]], i32 5
-; CHECK-NEXT:    [[P6:%.*]] = getelementptr inbounds i32, ptr addrspace(3) [[TAB]], i32 6
-; CHECK-NEXT:    [[P7:%.*]] = getelementptr inbounds i32, ptr addrspace(3) [[TAB]], i32 7
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[TAB]], i32 4
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[TAB]], i32 8
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[TAB]], i32 12
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[TAB]], i32 16
+; CHECK-NEXT:    [[P5:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[TAB]], i32 20
+; CHECK-NEXT:    [[P6:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[TAB]], i32 24
+; CHECK-NEXT:    [[P7:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[TAB]], i32 28
 ; CHECK-NEXT:    [[V0:%.*]] = load i32, ptr addrspace(3) [[TAB]], align 4
 ; CHECK-NEXT:    [[V1:%.*]] = load i32, ptr addrspace(3) [[P1]], align 4
 ; CHECK-NEXT:    [[V2:%.*]] = load i32, ptr addrspace(3) [[P2]], align 4

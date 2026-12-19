@@ -11,7 +11,7 @@
 
 define void @out_of_bounds() {
 ; OOB: Entering function: out_of_bounds
-; OOB-NEXT:   %tail = getelementptr i32, ptr @a, i64 2 => ptr 0x10 [@a + 8]
+; OOB-NEXT:   %tail = getelementptr i8, ptr @a, i64 8 => ptr 0x10 [@a + 8]
 ; OOB-NEXT: Stacktrace:
 ; OOB-NEXT: #0   call void @llvm.masked.compressstore.v4i32.p0(<4 x i32> zeroinitializer, ptr align 4 %tail, <4 x i1> <i1 true, i1 true, i1 false, i1 true>) at @out_of_bounds <stdin>:{{[0-9]+}}
 ; OOB-NEXT: Immediate UB detected: Memory access is out of bounds. Accessed size: 4, Address: 0x18, Object base: 0x8, Object size: 16.
@@ -64,7 +64,7 @@ define void @poison_pointer() {
 ; The align attribute turns the misaligned pointer into poison.
 define void @misaligned() {
 ; MISALIGNED: Entering function: misaligned
-; MISALIGNED-NEXT:   %p = getelementptr i32, ptr @a, i64 1 => ptr 0xC [@a + 4]
+; MISALIGNED-NEXT:   %p = getelementptr i8, ptr @a, i64 4 => ptr 0xC [@a + 4]
 ; MISALIGNED-NEXT: Stacktrace:
 ; MISALIGNED-NEXT: #0   call void @llvm.masked.compressstore.v2i32.p0(<2 x i32> zeroinitializer, ptr align 8 %p, <2 x i1> <i1 true, i1 false>) at @misaligned <stdin>:{{[0-9]+}}
 ; MISALIGNED-NEXT: Immediate UB detected: Invalid memory access with a poison pointer.

@@ -1,4 +1,4 @@
-; RUN: llc -mtriple=riscv64 -mattr=+v -O0 -global-isel -global-isel-abort=2 %s -o - 2>&1 | FileCheck %s
+; RUN: llc -irparser-canonicalize-geps=false -mtriple=riscv64 -mattr=+v -O0 -global-isel -global-isel-abort=2 %s -o - 2>&1 | FileCheck %s
 
 ; Scalable GEP strides are non-canonical. IRTranslator fails translation and
 ; GISel falls back to SelectionDAG.

@@ -5,7 +5,7 @@
 define void @foo(<4 x float> %vec, float %val, ptr %ptr) {
 ; X86-LABEL: define void @foo
 ; X86-SAME: (<4 x float> [[VEC:%.*]], float [[VAL:%.*]], ptr [[PTR:%.*]]) {
-; X86-NEXT:    [[GEP0:%.*]] = getelementptr inbounds float, ptr [[PTR]], i64 0
+; X86-NEXT:    [[GEP0:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 0
 ; X86-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr [[GEP0]], align 8
 ; X86-NEXT:    [[TMP2:%.*]] = shufflevector <4 x float> [[VEC]], <4 x float> poison, <4 x i32> <i32 3, i32 3, i32 poison, i32 poison>
 ; X86-NEXT:    [[TMP3:%.*]] = insertelement <4 x float> poison, float [[VAL]], i64 0
@@ -18,7 +18,7 @@ define void @foo(<4 x float> %vec, float %val, ptr %ptr) {
 ;
 ; AARCH64-LABEL: define void @foo
 ; AARCH64-SAME: (<4 x float> [[VEC:%.*]], float [[VAL:%.*]], ptr [[PTR:%.*]]) {
-; AARCH64-NEXT:    [[GEP0:%.*]] = getelementptr inbounds float, ptr [[PTR]], i64 0
+; AARCH64-NEXT:    [[GEP0:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 0
 ; AARCH64-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr [[GEP0]], align 8
 ; AARCH64-NEXT:    [[TMP2:%.*]] = shufflevector <4 x float> [[VEC]], <4 x float> poison, <2 x i32> <i32 3, i32 poison>
 ; AARCH64-NEXT:    [[TMP3:%.*]] = insertelement <2 x float> [[TMP2]], float [[VAL]], i64 1

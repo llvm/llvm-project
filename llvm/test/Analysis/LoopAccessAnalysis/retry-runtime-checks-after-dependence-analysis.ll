@@ -13,19 +13,19 @@ define void @dependency_check_and_runtime_checks_needed_gepb_is_inbounds_iv2_ste
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a.iv = getelementptr inbounds float, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a.iv = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.b = getelementptr inbounds float, ptr %b, i64 %iv2
+; CHECK-NEXT:          %gep.b = getelementptr inbounds [4 x i8], ptr %b, i64 %iv2
 ; CHECK-NEXT:      Check 1:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a.iv = getelementptr inbounds float, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a.iv = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %gep.a.iv.off = getelementptr inbounds float, ptr %a, i64 %iv.offset
+; CHECK-NEXT:          %gep.a.iv.off = getelementptr inbounds [4 x i8], ptr %a, i64 %iv.offset
 ; CHECK-NEXT:      Check 2:
 ; CHECK-NEXT:        Comparing group GRP1:
-; CHECK-NEXT:          %gep.b = getelementptr inbounds float, ptr %b, i64 %iv2
+; CHECK-NEXT:          %gep.b = getelementptr inbounds [4 x i8], ptr %b, i64 %iv2
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %gep.a.iv.off = getelementptr inbounds float, ptr %a, i64 %iv.offset
+; CHECK-NEXT:          %gep.a.iv.off = getelementptr inbounds [4 x i8], ptr %a, i64 %iv.offset
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %a High: ((4 * %n) + %a))
@@ -78,19 +78,19 @@ define void @dependency_check_and_runtime_checks_needed_gepb_not_inbounds_iv2_st
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a.iv = getelementptr inbounds float, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a.iv = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
 ; CHECK-NEXT:          %gep.b = getelementptr i8, ptr %b, i64 %iv2
 ; CHECK-NEXT:      Check 1:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a.iv = getelementptr inbounds float, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a.iv = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %gep.a.iv.off = getelementptr inbounds float, ptr %a, i64 %iv.offset
+; CHECK-NEXT:          %gep.a.iv.off = getelementptr inbounds [4 x i8], ptr %a, i64 %iv.offset
 ; CHECK-NEXT:      Check 2:
 ; CHECK-NEXT:        Comparing group GRP1:
 ; CHECK-NEXT:          %gep.b = getelementptr i8, ptr %b, i64 %iv2
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %gep.a.iv.off = getelementptr inbounds float, ptr %a, i64 %iv.offset
+; CHECK-NEXT:          %gep.a.iv.off = getelementptr inbounds [4 x i8], ptr %a, i64 %iv.offset
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %a High: ((4 * %n) + %a))
@@ -144,19 +144,19 @@ define void @dependency_check_and_runtime_checks_needed_gepb_is_inbounds_iv2_ste
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a.iv = getelementptr inbounds float, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a.iv = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
 ; CHECK-NEXT:          %gep.b = getelementptr inbounds i8, ptr %b, i64 %iv2
 ; CHECK-NEXT:      Check 1:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a.iv = getelementptr inbounds float, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a.iv = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %gep.a.iv.off = getelementptr inbounds float, ptr %a, i64 %iv.offset
+; CHECK-NEXT:          %gep.a.iv.off = getelementptr inbounds [4 x i8], ptr %a, i64 %iv.offset
 ; CHECK-NEXT:      Check 2:
 ; CHECK-NEXT:        Comparing group GRP1:
 ; CHECK-NEXT:          %gep.b = getelementptr inbounds i8, ptr %b, i64 %iv2
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %gep.a.iv.off = getelementptr inbounds float, ptr %a, i64 %iv.offset
+; CHECK-NEXT:          %gep.a.iv.off = getelementptr inbounds [4 x i8], ptr %a, i64 %iv.offset
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %a High: ((4 * %n) + %a))
@@ -214,19 +214,19 @@ define void @dependency_check_and_runtime_checks_needed_gepb_not_inbounds_iv2_st
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a.iv = getelementptr inbounds float, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a.iv = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
 ; CHECK-NEXT:          %gep.b = getelementptr inbounds i8, ptr %b, i64 %iv2
 ; CHECK-NEXT:      Check 1:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a.iv = getelementptr inbounds float, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a.iv = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %gep.a.iv.off = getelementptr inbounds float, ptr %a, i64 %iv.offset
+; CHECK-NEXT:          %gep.a.iv.off = getelementptr inbounds [4 x i8], ptr %a, i64 %iv.offset
 ; CHECK-NEXT:      Check 2:
 ; CHECK-NEXT:        Comparing group GRP1:
 ; CHECK-NEXT:          %gep.b = getelementptr inbounds i8, ptr %b, i64 %iv2
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %gep.a.iv.off = getelementptr inbounds float, ptr %a, i64 %iv.offset
+; CHECK-NEXT:          %gep.a.iv.off = getelementptr inbounds [4 x i8], ptr %a, i64 %iv.offset
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %a High: ((4 * %n) + %a))
@@ -283,19 +283,19 @@ define void @dependency_check_and_runtime_checks_needed_gepb_may_wrap(ptr %a, pt
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a.iv = getelementptr inbounds float, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a.iv = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.b = getelementptr float, ptr %b, i64 %iv2
+; CHECK-NEXT:          %gep.b = getelementptr [4 x i8], ptr %b, i64 %iv2
 ; CHECK-NEXT:      Check 1:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a.iv = getelementptr inbounds float, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a.iv = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %gep.a.iv.off = getelementptr inbounds float, ptr %a, i64 %iv.offset
+; CHECK-NEXT:          %gep.a.iv.off = getelementptr inbounds [4 x i8], ptr %a, i64 %iv.offset
 ; CHECK-NEXT:      Check 2:
 ; CHECK-NEXT:        Comparing group GRP1:
-; CHECK-NEXT:          %gep.b = getelementptr float, ptr %b, i64 %iv2
+; CHECK-NEXT:          %gep.b = getelementptr [4 x i8], ptr %b, i64 %iv2
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %gep.a.iv.off = getelementptr inbounds float, ptr %a, i64 %iv.offset
+; CHECK-NEXT:          %gep.a.iv.off = getelementptr inbounds [4 x i8], ptr %a, i64 %iv.offset
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %a High: ((4 * %n) + %a))
@@ -345,7 +345,7 @@ define void @retry_after_dep_check_with_unknown_offset(ptr %A, i32 %offset) {
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %A.100.iv = getelementptr { float, float }, ptr %A.100, i64 %iv
+; CHECK-NEXT:          %A.100.iv = getelementptr [8 x i8], ptr %A.100, i64 %iv
 ; CHECK-NEXT:        Against group GRP2:
 ; CHECK-NEXT:        ptr %A
 ; CHECK-NEXT:      Check 1:
@@ -405,19 +405,19 @@ define void @unknown_dep_load_and_store_via_non_header_phis(ptr %a, ptr %b, i64 
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.b = getelementptr inbounds float, ptr %b, i64 %iv
+; CHECK-NEXT:          %gep.b = getelementptr inbounds [4 x i8], ptr %b, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.a = getelementptr inbounds float, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:      Check 1:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.b = getelementptr inbounds float, ptr %b, i64 %iv
+; CHECK-NEXT:          %gep.b = getelementptr inbounds [4 x i8], ptr %b, i64 %iv
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %gep.a.offset = getelementptr inbounds float, ptr %a, i64 %iv.offset
+; CHECK-NEXT:          %gep.a.offset = getelementptr inbounds [4 x i8], ptr %a, i64 %iv.offset
 ; CHECK-NEXT:      Check 2:
 ; CHECK-NEXT:        Comparing group GRP1:
-; CHECK-NEXT:          %gep.a = getelementptr inbounds float, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %gep.a.offset = getelementptr inbounds float, ptr %a, i64 %iv.offset
+; CHECK-NEXT:          %gep.a.offset = getelementptr inbounds [4 x i8], ptr %a, i64 %iv.offset
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %b High: ((4 * %n) + %b))
@@ -469,14 +469,14 @@ define void @unknown_dep_load_via_non_header_phi(ptr %a, ptr %b, i64 %offset, i6
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a = getelementptr inbounds float, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.b = getelementptr inbounds float, ptr %b, i64 %iv
+; CHECK-NEXT:          %gep.b = getelementptr inbounds [4 x i8], ptr %b, i64 %iv
 ; CHECK-NEXT:      Check 1:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a = getelementptr inbounds float, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %gep.a.offset = getelementptr inbounds float, ptr %a, i64 %iv.offset
+; CHECK-NEXT:          %gep.a.offset = getelementptr inbounds [4 x i8], ptr %a, i64 %iv.offset
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %a High: ((4 * %n) + %a))
@@ -530,10 +530,10 @@ define void @independent_interleaved_stores(ptr %a, i64 %offset, i64 %n) {
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a.0 = getelementptr inbounds i32, ptr %a, i64 %iv.2
-; CHECK-NEXT:          %gep.a.1 = getelementptr inbounds i32, ptr %gep.a.0, i64 1
+; CHECK-NEXT:          %gep.a.0 = getelementptr inbounds [4 x i8], ptr %a, i64 %iv.2
+; CHECK-NEXT:          %gep.a.1 = getelementptr inbounds i8, ptr %gep.a.0, i64 4
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.a.off = getelementptr inbounds i32, ptr %a, i64 %iv.2.off
+; CHECK-NEXT:          %gep.a.off = getelementptr inbounds [4 x i8], ptr %a, i64 %iv.2.off
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %a High: ((8 * %n) + %a))
@@ -583,14 +583,14 @@ define void @backward_vectorizable_dep_and_unknown_deps(ptr %a, i64 %offset, i64
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a.4 = getelementptr inbounds i32, ptr %gep.a, i64 4
+; CHECK-NEXT:          %gep.a.4 = getelementptr inbounds i8, ptr %gep.a, i64 16
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.a.off = getelementptr inbounds i32, ptr %a, i64 %iv.off
+; CHECK-NEXT:          %gep.a.off = getelementptr inbounds [4 x i8], ptr %a, i64 %iv.off
 ; CHECK-NEXT:      Check 1:
 ; CHECK-NEXT:        Comparing group GRP1:
-; CHECK-NEXT:          %gep.a.off = getelementptr inbounds i32, ptr %a, i64 %iv.off
+; CHECK-NEXT:          %gep.a.off = getelementptr inbounds [4 x i8], ptr %a, i64 %iv.off
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: (16 + %a)<nuw> High: (16 + (4 * %n) + %a))
@@ -642,18 +642,18 @@ define void @unknown_dep_with_one_of_stores_within_step(ptr %a, i64 %offset, i64
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a.off = getelementptr inbounds i64, ptr %a.off, i64 %iv
+; CHECK-NEXT:          %gep.a.off = getelementptr inbounds [8 x i8], ptr %a.off, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.a = getelementptr inbounds i64, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a = getelementptr inbounds [8 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:          %gep.a.4 = getelementptr inbounds i8, ptr %gep.a, i64 4
 ; CHECK-NEXT:      Check 1:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a.off = getelementptr inbounds i64, ptr %a.off, i64 %iv
+; CHECK-NEXT:          %gep.a.off = getelementptr inbounds [8 x i8], ptr %a.off, i64 %iv
 ; CHECK-NEXT:        Against group GRP2:
 ; CHECK-NEXT:          %gep.a.10 = getelementptr inbounds i8, ptr %gep.a, i64 10
 ; CHECK-NEXT:      Check 2:
 ; CHECK-NEXT:        Comparing group GRP1:
-; CHECK-NEXT:          %gep.a = getelementptr inbounds i64, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a = getelementptr inbounds [8 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:          %gep.a.4 = getelementptr inbounds i8, ptr %gep.a, i64 4
 ; CHECK-NEXT:        Against group GRP2:
 ; CHECK-NEXT:          %gep.a.10 = getelementptr inbounds i8, ptr %gep.a, i64 10
@@ -710,19 +710,19 @@ define void @written_ptr_with_unknown_dep_only_for_load(ptr %a, i64 %offset, i64
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a.m4 = getelementptr inbounds i64, ptr %a.m4, i64 %iv
+; CHECK-NEXT:          %gep.a.m4 = getelementptr inbounds [8 x i8], ptr %a.m4, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.a = getelementptr inbounds i64, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a = getelementptr inbounds [8 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:      Check 1:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a.m4 = getelementptr inbounds i64, ptr %a.m4, i64 %iv
+; CHECK-NEXT:          %gep.a.m4 = getelementptr inbounds [8 x i8], ptr %a.m4, i64 %iv
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %gep.a.off = getelementptr inbounds i64, ptr %a.off, i64 %iv
+; CHECK-NEXT:          %gep.a.off = getelementptr inbounds [8 x i8], ptr %a.off, i64 %iv
 ; CHECK-NEXT:      Check 2:
 ; CHECK-NEXT:        Comparing group GRP1:
-; CHECK-NEXT:          %gep.a = getelementptr inbounds i64, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a = getelementptr inbounds [8 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %gep.a.off = getelementptr inbounds i64, ptr %a.off, i64 %iv
+; CHECK-NEXT:          %gep.a.off = getelementptr inbounds [8 x i8], ptr %a.off, i64 %iv
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: (-4 + %a) High: (-8 + (8 * %n) + %a))
@@ -775,37 +775,37 @@ define void @interleaved_stores_with_unknown_deps_to_two_objects(ptr %a, ptr %b,
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a.0 = getelementptr inbounds i32, ptr %a, i64 %iv.2
-; CHECK-NEXT:          %gep.a.1 = getelementptr inbounds i32, ptr %gep.a.0, i64 1
+; CHECK-NEXT:          %gep.a.0 = getelementptr inbounds [4 x i8], ptr %a, i64 %iv.2
+; CHECK-NEXT:          %gep.a.1 = getelementptr inbounds i8, ptr %gep.a.0, i64 4
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.b.0 = getelementptr inbounds i32, ptr %b, i64 %iv.2
+; CHECK-NEXT:          %gep.b.0 = getelementptr inbounds [4 x i8], ptr %b, i64 %iv.2
 ; CHECK-NEXT:      Check 1:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a.0 = getelementptr inbounds i32, ptr %a, i64 %iv.2
-; CHECK-NEXT:          %gep.a.1 = getelementptr inbounds i32, ptr %gep.a.0, i64 1
+; CHECK-NEXT:          %gep.a.0 = getelementptr inbounds [4 x i8], ptr %a, i64 %iv.2
+; CHECK-NEXT:          %gep.a.1 = getelementptr inbounds i8, ptr %gep.a.0, i64 4
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %gep.b.off = getelementptr inbounds i32, ptr %b, i64 %iv.2.off.b
+; CHECK-NEXT:          %gep.b.off = getelementptr inbounds [4 x i8], ptr %b, i64 %iv.2.off.b
 ; CHECK-NEXT:      Check 2:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a.0 = getelementptr inbounds i32, ptr %a, i64 %iv.2
-; CHECK-NEXT:          %gep.a.1 = getelementptr inbounds i32, ptr %gep.a.0, i64 1
+; CHECK-NEXT:          %gep.a.0 = getelementptr inbounds [4 x i8], ptr %a, i64 %iv.2
+; CHECK-NEXT:          %gep.a.1 = getelementptr inbounds i8, ptr %gep.a.0, i64 4
 ; CHECK-NEXT:        Against group GRP3:
-; CHECK-NEXT:          %gep.a.off = getelementptr inbounds i32, ptr %a, i64 %iv.2.off.a
+; CHECK-NEXT:          %gep.a.off = getelementptr inbounds [4 x i8], ptr %a, i64 %iv.2.off.a
 ; CHECK-NEXT:      Check 3:
 ; CHECK-NEXT:        Comparing group GRP1:
-; CHECK-NEXT:          %gep.b.0 = getelementptr inbounds i32, ptr %b, i64 %iv.2
+; CHECK-NEXT:          %gep.b.0 = getelementptr inbounds [4 x i8], ptr %b, i64 %iv.2
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %gep.b.off = getelementptr inbounds i32, ptr %b, i64 %iv.2.off.b
+; CHECK-NEXT:          %gep.b.off = getelementptr inbounds [4 x i8], ptr %b, i64 %iv.2.off.b
 ; CHECK-NEXT:      Check 4:
 ; CHECK-NEXT:        Comparing group GRP1:
-; CHECK-NEXT:          %gep.b.0 = getelementptr inbounds i32, ptr %b, i64 %iv.2
+; CHECK-NEXT:          %gep.b.0 = getelementptr inbounds [4 x i8], ptr %b, i64 %iv.2
 ; CHECK-NEXT:        Against group GRP3:
-; CHECK-NEXT:          %gep.a.off = getelementptr inbounds i32, ptr %a, i64 %iv.2.off.a
+; CHECK-NEXT:          %gep.a.off = getelementptr inbounds [4 x i8], ptr %a, i64 %iv.2.off.a
 ; CHECK-NEXT:      Check 5:
 ; CHECK-NEXT:        Comparing group GRP2:
-; CHECK-NEXT:          %gep.b.off = getelementptr inbounds i32, ptr %b, i64 %iv.2.off.b
+; CHECK-NEXT:          %gep.b.off = getelementptr inbounds [4 x i8], ptr %b, i64 %iv.2.off.b
 ; CHECK-NEXT:        Against group GRP3:
-; CHECK-NEXT:          %gep.a.off = getelementptr inbounds i32, ptr %a, i64 %iv.2.off.a
+; CHECK-NEXT:          %gep.a.off = getelementptr inbounds [4 x i8], ptr %a, i64 %iv.2.off.a
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %a High: ((8 * %n) + %a))
@@ -874,14 +874,14 @@ define void @interleaved_stores_to_two_rows(ptr %img, i64 %stride, ptr %src, i64
 ; CHECK-NEXT:          %a1 = getelementptr inbounds i8, ptr %a0, i64 1
 ; CHECK-NEXT:          %a2 = getelementptr inbounds i8, ptr %a0, i64 2
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %s.p = getelementptr inbounds float, ptr %src, i64 %x
+; CHECK-NEXT:          %s.p = getelementptr inbounds [4 x i8], ptr %src, i64 %x
 ; CHECK-NEXT:      Check 2:
 ; CHECK-NEXT:        Comparing group GRP1:
 ; CHECK-NEXT:          %b0 = getelementptr inbounds i8, ptr %row1, i64 %off
 ; CHECK-NEXT:          %b1 = getelementptr inbounds i8, ptr %b0, i64 1
 ; CHECK-NEXT:          %b2 = getelementptr inbounds i8, ptr %b0, i64 2
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %s.p = getelementptr inbounds float, ptr %src, i64 %x
+; CHECK-NEXT:          %s.p = getelementptr inbounds [4 x i8], ptr %src, i64 %x
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %img High: ((3 * %n) + %img))

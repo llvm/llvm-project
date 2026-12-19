@@ -40,7 +40,7 @@ define i32 @func1() !guid !1 {
 define i32 @function_with_jump_table(i64 %index) {
 ; CHECK-LABEL: define i32 @function_with_jump_table(
 ; CHECK-SAME: i64 [[INDEX:%.*]]) {
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [2 x ptr], ptr @func_array, i64 0, i64 [[INDEX]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr @func_array, i64 [[INDEX]]
 ; CHECK-NEXT:    [[FUNC_PTR:%.*]] = load ptr, ptr [[GEP]], align 8
 ; CHECK-NEXT:    switch i64 [[INDEX]], label [[DEFAULT_SWITCH_CASE_UNREACHABLE:%.*]] [
 ; CHECK-NEXT:      i64 0, label [[CALL_0:%.*]]
@@ -60,7 +60,7 @@ define i32 @function_with_jump_table(i64 %index) {
 ;
 ; THRESHOLD-0-LABEL: define i32 @function_with_jump_table(
 ; THRESHOLD-0-SAME: i64 [[INDEX:%.*]]) {
-; THRESHOLD-0-NEXT:    [[GEP:%.*]] = getelementptr inbounds [2 x ptr], ptr @func_array, i64 0, i64 [[INDEX]]
+; THRESHOLD-0-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr @func_array, i64 [[INDEX]]
 ; THRESHOLD-0-NEXT:    [[FUNC_PTR:%.*]] = load ptr, ptr [[GEP]], align 8
 ; THRESHOLD-0-NEXT:    [[RESULT:%.*]] = call i32 [[FUNC_PTR]](), !prof [[PROF2:![0-9]+]]
 ; THRESHOLD-0-NEXT:    ret i32 [[RESULT]]
@@ -74,7 +74,7 @@ define i32 @function_with_jump_table(i64 %index) {
 define i32 @basic_block_splitted_twice(i64 %index) {
 ; CHECK-LABEL: define i32 @basic_block_splitted_twice(
 ; CHECK-SAME: i64 [[INDEX:%.*]]) {
-; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds [2 x ptr], ptr @func_array, i64 0, i64 [[INDEX]]
+; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds [8 x i8], ptr @func_array, i64 [[INDEX]]
 ; CHECK-NEXT:    [[FUNC_PTR1:%.*]] = load ptr, ptr [[GEP1]], align 8
 ; CHECK-NEXT:    switch i64 [[INDEX]], label [[DEFAULT_SWITCH_CASE_UNREACHABLE:%.*]] [
 ; CHECK-NEXT:      i64 0, label [[CALL_0:%.*]]
@@ -90,7 +90,7 @@ define i32 @basic_block_splitted_twice(i64 %index) {
 ; CHECK-NEXT:    br label [[DOTTAIL]]
 ; CHECK:       .tail:
 ; CHECK-NEXT:    [[TMP3:%.*]] = phi i32 [ [[TMP1]], [[CALL_0]] ], [ [[TMP2]], [[CALL_1]] ]
-; CHECK-NEXT:    [[GEP2:%.*]] = getelementptr inbounds [2 x ptr], ptr @func_array, i64 0, i64 [[INDEX]]
+; CHECK-NEXT:    [[GEP2:%.*]] = getelementptr inbounds [8 x i8], ptr @func_array, i64 [[INDEX]]
 ; CHECK-NEXT:    [[FUNC_PTR2:%.*]] = load ptr, ptr [[GEP2]], align 8
 ; CHECK-NEXT:    switch i64 [[INDEX]], label [[DEFAULT_SWITCH_CASE_UNREACHABLE1:%.*]] [
 ; CHECK-NEXT:      i64 0, label [[CALL_02:%.*]]
@@ -111,10 +111,10 @@ define i32 @basic_block_splitted_twice(i64 %index) {
 ;
 ; THRESHOLD-0-LABEL: define i32 @basic_block_splitted_twice(
 ; THRESHOLD-0-SAME: i64 [[INDEX:%.*]]) {
-; THRESHOLD-0-NEXT:    [[GEP1:%.*]] = getelementptr inbounds [2 x ptr], ptr @func_array, i64 0, i64 [[INDEX]]
+; THRESHOLD-0-NEXT:    [[GEP1:%.*]] = getelementptr inbounds [8 x i8], ptr @func_array, i64 [[INDEX]]
 ; THRESHOLD-0-NEXT:    [[FUNC_PTR1:%.*]] = load ptr, ptr [[GEP1]], align 8
 ; THRESHOLD-0-NEXT:    [[RESULT1:%.*]] = call i32 [[FUNC_PTR1]]()
-; THRESHOLD-0-NEXT:    [[GEP2:%.*]] = getelementptr inbounds [2 x ptr], ptr @func_array, i64 0, i64 [[INDEX]]
+; THRESHOLD-0-NEXT:    [[GEP2:%.*]] = getelementptr inbounds [8 x i8], ptr @func_array, i64 [[INDEX]]
 ; THRESHOLD-0-NEXT:    [[FUNC_PTR2:%.*]] = load ptr, ptr [[GEP2]], align 8
 ; THRESHOLD-0-NEXT:    [[RESULT2:%.*]] = call i32 [[FUNC_PTR2]]()
 ; THRESHOLD-0-NEXT:    [[RESULT:%.*]] = add i32 [[RESULT1]], [[RESULT2]]
@@ -155,7 +155,7 @@ define void @void_func1() {
 define void @void_function_with_jump_table(i64 %index) {
 ; CHECK-LABEL: define void @void_function_with_jump_table(
 ; CHECK-SAME: i64 [[INDEX:%.*]]) {
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [2 x ptr], ptr @void_func_array, i64 0, i64 [[INDEX]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr @void_func_array, i64 [[INDEX]]
 ; CHECK-NEXT:    [[FUNC_PTR:%.*]] = load ptr, ptr [[GEP]], align 8
 ; CHECK-NEXT:    switch i64 [[INDEX]], label [[DEFAULT_SWITCH_CASE_UNREACHABLE:%.*]] [
 ; CHECK-NEXT:      i64 0, label [[CALL_0:%.*]]
@@ -174,7 +174,7 @@ define void @void_function_with_jump_table(i64 %index) {
 ;
 ; THRESHOLD-0-LABEL: define void @void_function_with_jump_table(
 ; THRESHOLD-0-SAME: i64 [[INDEX:%.*]]) {
-; THRESHOLD-0-NEXT:    [[GEP:%.*]] = getelementptr inbounds [2 x ptr], ptr @void_func_array, i64 0, i64 [[INDEX]]
+; THRESHOLD-0-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr @void_func_array, i64 [[INDEX]]
 ; THRESHOLD-0-NEXT:    [[FUNC_PTR:%.*]] = load ptr, ptr [[GEP]], align 8
 ; THRESHOLD-0-NEXT:    call void [[FUNC_PTR]]()
 ; THRESHOLD-0-NEXT:    ret void
@@ -188,7 +188,7 @@ define void @void_function_with_jump_table(i64 %index) {
 define void @void_function_with_jump_table_and_call_site_attr(i64 %index) {
 ; CHECK-LABEL: define void @void_function_with_jump_table_and_call_site_attr(
 ; CHECK-SAME: i64 [[INDEX:%.*]]) {
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [2 x ptr], ptr @void_func_array, i64 0, i64 [[INDEX]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr @void_func_array, i64 [[INDEX]]
 ; CHECK-NEXT:    [[FUNC_PTR:%.*]] = load ptr, ptr [[GEP]], align 8
 ; CHECK-NEXT:    switch i64 [[INDEX]], label [[DEFAULT_SWITCH_CASE_UNREACHABLE:%.*]] [
 ; CHECK-NEXT:      i64 0, label [[CALL_0:%.*]]
@@ -207,7 +207,7 @@ define void @void_function_with_jump_table_and_call_site_attr(i64 %index) {
 ;
 ; THRESHOLD-0-LABEL: define void @void_function_with_jump_table_and_call_site_attr(
 ; THRESHOLD-0-SAME: i64 [[INDEX:%.*]]) {
-; THRESHOLD-0-NEXT:    [[GEP:%.*]] = getelementptr inbounds [2 x ptr], ptr @void_func_array, i64 0, i64 [[INDEX]]
+; THRESHOLD-0-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr @void_func_array, i64 [[INDEX]]
 ; THRESHOLD-0-NEXT:    [[FUNC_PTR:%.*]] = load ptr, ptr [[GEP]], align 8
 ; THRESHOLD-0-NEXT:    call void [[FUNC_PTR]]() #[[ATTR0:[0-9]+]]
 ; THRESHOLD-0-NEXT:    ret void
@@ -244,7 +244,7 @@ define i32 @func1_addrspace_42() addrspace(42) {
 define i32 @function_with_jump_table_addrspace_42(i64 %index) addrspace(42) {
 ; CHECK-LABEL: define i32 @function_with_jump_table_addrspace_42(
 ; CHECK-SAME: i64 [[INDEX:%.*]]) addrspace(42) {
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [2 x ptr addrspace(42)], ptr addrspace(42) @func_array_addrspace_42, i64 0, i64 [[INDEX]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr addrspace(42) @func_array_addrspace_42, i64 [[INDEX]]
 ; CHECK-NEXT:    [[FUNC_PTR:%.*]] = load ptr addrspace(42), ptr addrspace(42) [[GEP]], align 8
 ; CHECK-NEXT:    switch i64 [[INDEX]], label [[DEFAULT_SWITCH_CASE_UNREACHABLE:%.*]] [
 ; CHECK-NEXT:      i64 0, label [[CALL_0:%.*]]
@@ -264,7 +264,7 @@ define i32 @function_with_jump_table_addrspace_42(i64 %index) addrspace(42) {
 ;
 ; THRESHOLD-0-LABEL: define i32 @function_with_jump_table_addrspace_42(
 ; THRESHOLD-0-SAME: i64 [[INDEX:%.*]]) addrspace(42) {
-; THRESHOLD-0-NEXT:    [[GEP:%.*]] = getelementptr inbounds [2 x ptr addrspace(42)], ptr addrspace(42) @func_array_addrspace_42, i64 0, i64 [[INDEX]]
+; THRESHOLD-0-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr addrspace(42) @func_array_addrspace_42, i64 [[INDEX]]
 ; THRESHOLD-0-NEXT:    [[FUNC_PTR:%.*]] = load ptr addrspace(42), ptr addrspace(42) [[GEP]], align 8
 ; THRESHOLD-0-NEXT:    [[RESULT:%.*]] = call addrspace(42) i32 [[FUNC_PTR]]()
 ; THRESHOLD-0-NEXT:    ret i32 [[RESULT]]

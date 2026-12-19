@@ -16,8 +16,8 @@ define void @select_of_phi(ptr addrspace(1) %base_obj_x, ptr addrspace(1) %base_
 ; CHECK-NEXT:    [[CURRENT_Y:%.*]] = phi ptr addrspace(1) [ [[BASE_OBJ_Y]], [[ENTRY]] ], [ [[NEXT_Y_RELOCATED_CASTED:%.*]], [[MERGE]] ]
 ; CHECK-NEXT:    [[CURRENT:%.*]] = phi ptr addrspace(1) [ null, [[ENTRY]] ], [ [[NEXT_RELOCATED_CASTED:%.*]], [[MERGE]] ]
 ; CHECK-NEXT:    [[CONDITION:%.*]] = call i1 @runtime_value()
-; CHECK-NEXT:    [[NEXT_X:%.*]] = getelementptr i64, ptr addrspace(1) [[CURRENT_X]], i32 1
-; CHECK-NEXT:    [[NEXT_Y:%.*]] = getelementptr i64, ptr addrspace(1) [[CURRENT_Y]], i32 1
+; CHECK-NEXT:    [[NEXT_X:%.*]] = getelementptr i8, ptr addrspace(1) [[CURRENT_X]], i64 8
+; CHECK-NEXT:    [[NEXT_Y:%.*]] = getelementptr i8, ptr addrspace(1) [[CURRENT_Y]], i64 8
 ; CHECK-NEXT:    br i1 [[CONDITION]], label [[TRUE:%.*]], label [[FALSE:%.*]]
 ; CHECK:       true:
 ; CHECK-NEXT:    br label [[MERGE]]

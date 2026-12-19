@@ -22,7 +22,7 @@ define void @replicate_sdiv_conditional(ptr noalias %a, ptr noalias %b, ptr noal
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i32, ptr [[C]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[TMP19:%.*]] = shl nuw nsw i64 [[TMP3]], 1
 ; CHECK-NEXT:    [[TMP23:%.*]] = mul nuw nsw i64 [[TMP3]], 3
 ; CHECK-NEXT:    [[TMP27:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP4]], i64 [[TMP3]]
@@ -36,7 +36,7 @@ define void @replicate_sdiv_conditional(ptr noalias %a, ptr noalias %b, ptr noal
 ; CHECK-NEXT:    [[TMP39:%.*]] = icmp slt <vscale x 4 x i32> [[WIDE_LOAD1]], zeroinitializer
 ; CHECK-NEXT:    [[TMP43:%.*]] = icmp slt <vscale x 4 x i32> [[WIDE_LOAD2]], zeroinitializer
 ; CHECK-NEXT:    [[TMP47:%.*]] = icmp slt <vscale x 4 x i32> [[WIDE_LOAD3]], zeroinitializer
-; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr i32, ptr [[B]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr [4 x i8], ptr [[B]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[TMP16:%.*]] = getelementptr [4 x i8], ptr [[TMP6]], i64 [[TMP3]]
 ; CHECK-NEXT:    [[TMP17:%.*]] = getelementptr [4 x i8], ptr [[TMP6]], i64 [[TMP19]]
 ; CHECK-NEXT:    [[TMP18:%.*]] = getelementptr [4 x i8], ptr [[TMP6]], i64 [[TMP23]]
@@ -72,7 +72,7 @@ define void @replicate_sdiv_conditional(ptr noalias %a, ptr noalias %b, ptr noal
 ; CHECK-NEXT:    [[PREDPHI7:%.*]] = select <vscale x 4 x i1> [[TMP39]], <vscale x 4 x i32> [[TMP40]], <vscale x 4 x i32> [[WIDE_LOAD1]]
 ; CHECK-NEXT:    [[PREDPHI8:%.*]] = select <vscale x 4 x i1> [[TMP43]], <vscale x 4 x i32> [[TMP41]], <vscale x 4 x i32> [[WIDE_LOAD2]]
 ; CHECK-NEXT:    [[PREDPHI9:%.*]] = select <vscale x 4 x i1> [[TMP47]], <vscale x 4 x i32> [[TMP42]], <vscale x 4 x i32> [[WIDE_LOAD3]]
-; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[TMP44:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP14]], i64 [[TMP3]]
 ; CHECK-NEXT:    [[TMP45:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP14]], i64 [[TMP19]]
 ; CHECK-NEXT:    [[TMP46:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP14]], i64 [[TMP23]]
@@ -132,12 +132,12 @@ define void @replicate_store_conditional_streaming(ptr noalias %dst, ptr noalias
 ; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
 ; CHECK:       [[LOOP_HEADER]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
-; CHECK-NEXT:    [[GEP_SRC:%.*]] = getelementptr i64, ptr [[SRC]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_SRC:%.*]] = getelementptr [8 x i8], ptr [[SRC]], i64 [[IV]]
 ; CHECK-NEXT:    [[L:%.*]] = load i64, ptr [[GEP_SRC]], align 8
 ; CHECK-NEXT:    [[C:%.*]] = icmp ult i64 [[L]], 100
 ; CHECK-NEXT:    br i1 [[C]], label %[[IF_THEN:.*]], label %[[LOOP_LATCH]]
 ; CHECK:       [[IF_THEN]]:
-; CHECK-NEXT:    [[GEP_DST:%.*]] = getelementptr i64, ptr [[DST]], i64 [[L]]
+; CHECK-NEXT:    [[GEP_DST:%.*]] = getelementptr [8 x i8], ptr [[DST]], i64 [[L]]
 ; CHECK-NEXT:    store i64 [[IV]], ptr [[GEP_DST]], align 8
 ; CHECK-NEXT:    br label %[[LOOP_LATCH]]
 ; CHECK:       [[LOOP_LATCH]]:

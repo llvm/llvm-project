@@ -10,8 +10,8 @@ define void @fusion(ptr noalias nocapture align 256 dereferenceable(19267584) %a
 ; VECTOR-NEXT:    [[TMP2:%.*]] = or i32 [[TMP1]], [[ARG3:%.*]]
 ; VECTOR-NEXT:    [[TMP3:%.*]] = shl nuw nsw i32 [[TMP2]], 2
 ; VECTOR-NEXT:    [[TMP4:%.*]] = zext i32 [[TMP3]] to i64
-; VECTOR-NEXT:    [[TMP5:%.*]] = getelementptr inbounds half, ptr [[ARG1:%.*]], i64 [[TMP4]]
-; VECTOR-NEXT:    [[TMP6:%.*]] = getelementptr inbounds half, ptr [[ARG:%.*]], i64 [[TMP4]]
+; VECTOR-NEXT:    [[TMP5:%.*]] = getelementptr inbounds [2 x i8], ptr [[ARG1:%.*]], i64 [[TMP4]]
+; VECTOR-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [2 x i8], ptr [[ARG:%.*]], i64 [[TMP4]]
 ; VECTOR-NEXT:    [[TMP7:%.*]] = load <2 x half>, ptr [[TMP5]], align 8
 ; VECTOR-NEXT:    [[TMP8:%.*]] = fmul fast <2 x half> [[TMP7]], splat (half 6.000000e+01)
 ; VECTOR-NEXT:    [[TMP9:%.*]] = fadd fast <2 x half> [[TMP8]], splat (half 1.270000e+02)
@@ -24,17 +24,17 @@ define void @fusion(ptr noalias nocapture align 256 dereferenceable(19267584) %a
 ; NOVECTOR-NEXT:    [[TMP3:%.*]] = shl nuw nsw i32 [[TMP2]], 2
 ; NOVECTOR-NEXT:    [[TMP4:%.*]] = zext i32 [[TMP3]] to i64
 ; NOVECTOR-NEXT:    [[TMP10:%.*]] = or disjoint i64 [[TMP4]], 1
-; NOVECTOR-NEXT:    [[TMP5:%.*]] = getelementptr inbounds half, ptr [[ARG1:%.*]], i64 [[TMP4]]
+; NOVECTOR-NEXT:    [[TMP5:%.*]] = getelementptr inbounds [2 x i8], ptr [[ARG1:%.*]], i64 [[TMP4]]
 ; NOVECTOR-NEXT:    [[TMP7:%.*]] = load half, ptr [[TMP5]], align 8
 ; NOVECTOR-NEXT:    [[TMP8:%.*]] = fmul fast half [[TMP7]], 6.000000e+01
 ; NOVECTOR-NEXT:    [[TMP9:%.*]] = fadd fast half [[TMP8]], 1.270000e+02
-; NOVECTOR-NEXT:    [[TMP6:%.*]] = getelementptr inbounds half, ptr [[ARG:%.*]], i64 [[TMP4]]
+; NOVECTOR-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [2 x i8], ptr [[ARG:%.*]], i64 [[TMP4]]
 ; NOVECTOR-NEXT:    store half [[TMP9]], ptr [[TMP6]], align 8
-; NOVECTOR-NEXT:    [[TMP11:%.*]] = getelementptr inbounds half, ptr [[ARG1]], i64 [[TMP10]]
+; NOVECTOR-NEXT:    [[TMP11:%.*]] = getelementptr inbounds [2 x i8], ptr [[ARG1]], i64 [[TMP10]]
 ; NOVECTOR-NEXT:    [[TMP12:%.*]] = load half, ptr [[TMP11]], align 2
 ; NOVECTOR-NEXT:    [[TMP18:%.*]] = fmul fast half [[TMP12]], 6.000000e+01
 ; NOVECTOR-NEXT:    [[TMP19:%.*]] = fadd fast half [[TMP18]], 1.270000e+02
-; NOVECTOR-NEXT:    [[TMP15:%.*]] = getelementptr inbounds half, ptr [[ARG]], i64 [[TMP10]]
+; NOVECTOR-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [2 x i8], ptr [[ARG]], i64 [[TMP10]]
 ; NOVECTOR-NEXT:    store half [[TMP19]], ptr [[TMP15]], align 2
 ; NOVECTOR-NEXT:    ret void
 ;
@@ -70,7 +70,7 @@ define ptx_kernel void @add_f16(ptr addrspace(1) %0, { half, half } %1, { half, 
 ; VECTOR-NEXT:    [[TMP14:%.*]] = shl i32 [[TMP13]], 1
 ; VECTOR-NEXT:    [[TMP15:%.*]] = and i32 [[TMP14]], 62
 ; VECTOR-NEXT:    [[TMP16:%.*]] = zext nneg i32 [[TMP15]] to i64
-; VECTOR-NEXT:    [[TMP17:%.*]] = getelementptr half, ptr addrspace(1) [[TMP0:%.*]], i64 [[TMP16]]
+; VECTOR-NEXT:    [[TMP17:%.*]] = getelementptr [2 x i8], ptr addrspace(1) [[TMP0:%.*]], i64 [[TMP16]]
 ; VECTOR-NEXT:    [[TMP18:%.*]] = insertelement <2 x half> poison, half [[TMP8]], i64 0
 ; VECTOR-NEXT:    [[TMP12:%.*]] = insertelement <2 x half> [[TMP18]], half [[TMP9]], i64 1
 ; VECTOR-NEXT:    store <2 x half> [[TMP12]], ptr addrspace(1) [[TMP17]], align 4
@@ -87,7 +87,7 @@ define ptx_kernel void @add_f16(ptr addrspace(1) %0, { half, half } %1, { half, 
 ; NOVECTOR-NEXT:    [[TMP14:%.*]] = shl i32 [[TMP13]], 1
 ; NOVECTOR-NEXT:    [[TMP15:%.*]] = and i32 [[TMP14]], 62
 ; NOVECTOR-NEXT:    [[TMP16:%.*]] = zext nneg i32 [[TMP15]] to i64
-; NOVECTOR-NEXT:    [[TMP17:%.*]] = getelementptr half, ptr addrspace(1) [[TMP0:%.*]], i64 [[TMP16]]
+; NOVECTOR-NEXT:    [[TMP17:%.*]] = getelementptr [2 x i8], ptr addrspace(1) [[TMP0:%.*]], i64 [[TMP16]]
 ; NOVECTOR-NEXT:    [[TMP19:%.*]] = insertelement <2 x half> poison, half [[TMP8]], i64 0
 ; NOVECTOR-NEXT:    [[TMP12:%.*]] = insertelement <2 x half> [[TMP19]], half [[TMP9]], i64 1
 ; NOVECTOR-NEXT:    store <2 x half> [[TMP12]], ptr addrspace(1) [[TMP17]], align 4

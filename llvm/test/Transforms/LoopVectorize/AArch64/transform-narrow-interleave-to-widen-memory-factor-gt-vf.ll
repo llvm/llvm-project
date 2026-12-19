@@ -22,14 +22,14 @@ define void @load_store_factor5_saxpy(ptr noalias %A, ptr noalias %B, float %alp
 ; CHECK-NEXT:    [[TMP4:%.*]] = mul nuw nsw i64 [[TMP0]], 5
 ; CHECK-NEXT:    [[TMP5:%.*]] = mul nuw nsw i64 [[TMP1]], 5
 ; CHECK-NEXT:    [[TMP7:%.*]] = mul nuw nsw i64 [[TMP3]], 5
-; CHECK-NEXT:    [[TMP16:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP6]]
-; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP4]]
-; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP5]]
-; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP7]]
-; CHECK-NEXT:    [[TMP20:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP6]]
-; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP4]]
-; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP5]]
-; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP7]]
+; CHECK-NEXT:    [[TMP16:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP6]]
+; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP4]]
+; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP7]]
+; CHECK-NEXT:    [[TMP20:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP6]]
+; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP4]]
+; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP7]]
 ; CHECK-NEXT:    [[TMP15:%.*]] = load float, ptr [[TMP20]], align 4
 ; CHECK-NEXT:    [[TMP173:%.*]] = load float, ptr [[TMP12]], align 4
 ; CHECK-NEXT:    [[TMP17:%.*]] = load float, ptr [[TMP13]], align 4
@@ -60,14 +60,14 @@ define void @load_store_factor5_saxpy(ptr noalias %A, ptr noalias %B, float %alp
 ; CHECK-NEXT:    [[TMP38:%.*]] = add nuw nsw i64 [[TMP4]], 1
 ; CHECK-NEXT:    [[TMP39:%.*]] = add nuw nsw i64 [[TMP5]], 1
 ; CHECK-NEXT:    [[TMP40:%.*]] = add nuw nsw i64 [[TMP7]], 1
-; CHECK-NEXT:    [[TMP41:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP37]]
-; CHECK-NEXT:    [[TMP42:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP38]]
-; CHECK-NEXT:    [[TMP43:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP39]]
-; CHECK-NEXT:    [[TMP44:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP40]]
-; CHECK-NEXT:    [[TMP45:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP37]]
-; CHECK-NEXT:    [[TMP46:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP38]]
-; CHECK-NEXT:    [[TMP47:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP39]]
-; CHECK-NEXT:    [[TMP48:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP40]]
+; CHECK-NEXT:    [[TMP41:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP37]]
+; CHECK-NEXT:    [[TMP42:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP38]]
+; CHECK-NEXT:    [[TMP43:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP39]]
+; CHECK-NEXT:    [[TMP44:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP40]]
+; CHECK-NEXT:    [[TMP45:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP37]]
+; CHECK-NEXT:    [[TMP46:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP38]]
+; CHECK-NEXT:    [[TMP47:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP39]]
+; CHECK-NEXT:    [[TMP48:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP40]]
 ; CHECK-NEXT:    [[TMP49:%.*]] = load float, ptr [[TMP45]], align 4
 ; CHECK-NEXT:    [[TMP50:%.*]] = load float, ptr [[TMP46]], align 4
 ; CHECK-NEXT:    [[TMP51:%.*]] = load float, ptr [[TMP47]], align 4
@@ -98,14 +98,14 @@ define void @load_store_factor5_saxpy(ptr noalias %A, ptr noalias %B, float %alp
 ; CHECK-NEXT:    [[TMP72:%.*]] = add nuw nsw i64 [[TMP4]], 2
 ; CHECK-NEXT:    [[TMP73:%.*]] = add nuw nsw i64 [[TMP5]], 2
 ; CHECK-NEXT:    [[TMP74:%.*]] = add nuw nsw i64 [[TMP7]], 2
-; CHECK-NEXT:    [[TMP75:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP71]]
-; CHECK-NEXT:    [[TMP76:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP72]]
-; CHECK-NEXT:    [[TMP77:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP73]]
-; CHECK-NEXT:    [[TMP78:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP74]]
-; CHECK-NEXT:    [[TMP79:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP71]]
-; CHECK-NEXT:    [[TMP80:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP72]]
-; CHECK-NEXT:    [[TMP81:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP73]]
-; CHECK-NEXT:    [[TMP82:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP74]]
+; CHECK-NEXT:    [[TMP75:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP71]]
+; CHECK-NEXT:    [[TMP76:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP72]]
+; CHECK-NEXT:    [[TMP77:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP73]]
+; CHECK-NEXT:    [[TMP78:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP74]]
+; CHECK-NEXT:    [[TMP79:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP71]]
+; CHECK-NEXT:    [[TMP80:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP72]]
+; CHECK-NEXT:    [[TMP81:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP73]]
+; CHECK-NEXT:    [[TMP82:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP74]]
 ; CHECK-NEXT:    [[TMP83:%.*]] = load float, ptr [[TMP79]], align 4
 ; CHECK-NEXT:    [[TMP84:%.*]] = load float, ptr [[TMP80]], align 4
 ; CHECK-NEXT:    [[TMP85:%.*]] = load float, ptr [[TMP81]], align 4
@@ -136,14 +136,14 @@ define void @load_store_factor5_saxpy(ptr noalias %A, ptr noalias %B, float %alp
 ; CHECK-NEXT:    [[TMP106:%.*]] = add nuw nsw i64 [[TMP4]], 3
 ; CHECK-NEXT:    [[TMP107:%.*]] = add nuw nsw i64 [[TMP5]], 3
 ; CHECK-NEXT:    [[TMP108:%.*]] = add nuw nsw i64 [[TMP7]], 3
-; CHECK-NEXT:    [[TMP109:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP105]]
-; CHECK-NEXT:    [[TMP110:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP106]]
-; CHECK-NEXT:    [[TMP111:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP107]]
-; CHECK-NEXT:    [[TMP112:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP108]]
-; CHECK-NEXT:    [[TMP113:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP105]]
-; CHECK-NEXT:    [[TMP114:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP106]]
-; CHECK-NEXT:    [[TMP115:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP107]]
-; CHECK-NEXT:    [[TMP116:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP108]]
+; CHECK-NEXT:    [[TMP109:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP105]]
+; CHECK-NEXT:    [[TMP110:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP106]]
+; CHECK-NEXT:    [[TMP111:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP107]]
+; CHECK-NEXT:    [[TMP112:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP108]]
+; CHECK-NEXT:    [[TMP113:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP105]]
+; CHECK-NEXT:    [[TMP114:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP106]]
+; CHECK-NEXT:    [[TMP115:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP107]]
+; CHECK-NEXT:    [[TMP116:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP108]]
 ; CHECK-NEXT:    [[TMP117:%.*]] = load float, ptr [[TMP113]], align 4
 ; CHECK-NEXT:    [[TMP118:%.*]] = load float, ptr [[TMP114]], align 4
 ; CHECK-NEXT:    [[TMP119:%.*]] = load float, ptr [[TMP115]], align 4
@@ -174,14 +174,14 @@ define void @load_store_factor5_saxpy(ptr noalias %A, ptr noalias %B, float %alp
 ; CHECK-NEXT:    [[TMP140:%.*]] = add nuw nsw i64 [[TMP4]], 4
 ; CHECK-NEXT:    [[TMP141:%.*]] = add nuw nsw i64 [[TMP5]], 4
 ; CHECK-NEXT:    [[TMP142:%.*]] = add nuw nsw i64 [[TMP7]], 4
-; CHECK-NEXT:    [[TMP143:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP139]]
-; CHECK-NEXT:    [[TMP144:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP140]]
-; CHECK-NEXT:    [[TMP145:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP141]]
-; CHECK-NEXT:    [[TMP146:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP142]]
-; CHECK-NEXT:    [[TMP147:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP139]]
-; CHECK-NEXT:    [[TMP148:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP140]]
-; CHECK-NEXT:    [[TMP149:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP141]]
-; CHECK-NEXT:    [[TMP150:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP142]]
+; CHECK-NEXT:    [[TMP143:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP139]]
+; CHECK-NEXT:    [[TMP144:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP140]]
+; CHECK-NEXT:    [[TMP145:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP141]]
+; CHECK-NEXT:    [[TMP146:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP142]]
+; CHECK-NEXT:    [[TMP147:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP139]]
+; CHECK-NEXT:    [[TMP148:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP140]]
+; CHECK-NEXT:    [[TMP149:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP141]]
+; CHECK-NEXT:    [[TMP150:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP142]]
 ; CHECK-NEXT:    [[TMP151:%.*]] = load float, ptr [[TMP147]], align 4
 ; CHECK-NEXT:    [[TMP152:%.*]] = load float, ptr [[TMP148]], align 4
 ; CHECK-NEXT:    [[TMP153:%.*]] = load float, ptr [[TMP149]], align 4
@@ -286,14 +286,14 @@ define void @load_store_factor5_cast(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:    [[TMP4:%.*]] = mul nuw nsw i64 [[TMP0]], 5
 ; CHECK-NEXT:    [[TMP5:%.*]] = mul nuw nsw i64 [[TMP1]], 5
 ; CHECK-NEXT:    [[TMP6:%.*]] = mul nuw nsw i64 [[TMP2]], 5
-; CHECK-NEXT:    [[A_0:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[OFFSET]]
-; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP4]]
-; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP5]]
-; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP6]]
-; CHECK-NEXT:    [[B_0:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[OFFSET]]
-; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[TMP4]]
-; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[TMP5]]
-; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[TMP6]]
+; CHECK-NEXT:    [[A_0:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[OFFSET]]
+; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP4]]
+; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP6]]
+; CHECK-NEXT:    [[B_0:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[OFFSET]]
+; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP4]]
+; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP6]]
 ; CHECK-NEXT:    [[LB_0:%.*]] = load i32, ptr [[B_0]], align 4
 ; CHECK-NEXT:    [[TMP16:%.*]] = load i32, ptr [[TMP12]], align 4
 ; CHECK-NEXT:    [[TMP17:%.*]] = load i32, ptr [[TMP13]], align 4
@@ -315,14 +315,14 @@ define void @load_store_factor5_cast(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:    [[TMP29:%.*]] = add nuw nsw i64 [[TMP4]], 1
 ; CHECK-NEXT:    [[TMP30:%.*]] = add nuw nsw i64 [[TMP5]], 1
 ; CHECK-NEXT:    [[TMP31:%.*]] = add nuw nsw i64 [[TMP6]], 1
-; CHECK-NEXT:    [[A_1:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[O_1]]
-; CHECK-NEXT:    [[TMP33:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP29]]
-; CHECK-NEXT:    [[TMP34:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP30]]
-; CHECK-NEXT:    [[TMP35:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP31]]
-; CHECK-NEXT:    [[B_1:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[O_1]]
-; CHECK-NEXT:    [[TMP37:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[TMP29]]
-; CHECK-NEXT:    [[TMP38:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[TMP30]]
-; CHECK-NEXT:    [[TMP39:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[TMP31]]
+; CHECK-NEXT:    [[A_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[O_1]]
+; CHECK-NEXT:    [[TMP33:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP29]]
+; CHECK-NEXT:    [[TMP34:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP30]]
+; CHECK-NEXT:    [[TMP35:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP31]]
+; CHECK-NEXT:    [[B_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[O_1]]
+; CHECK-NEXT:    [[TMP37:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP29]]
+; CHECK-NEXT:    [[TMP38:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP30]]
+; CHECK-NEXT:    [[TMP39:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP31]]
 ; CHECK-NEXT:    [[LB_1:%.*]] = load i32, ptr [[B_1]], align 4
 ; CHECK-NEXT:    [[TMP41:%.*]] = load i32, ptr [[TMP37]], align 4
 ; CHECK-NEXT:    [[TMP42:%.*]] = load i32, ptr [[TMP38]], align 4
@@ -344,14 +344,14 @@ define void @load_store_factor5_cast(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:    [[TMP54:%.*]] = add nuw nsw i64 [[TMP4]], 2
 ; CHECK-NEXT:    [[TMP55:%.*]] = add nuw nsw i64 [[TMP5]], 2
 ; CHECK-NEXT:    [[TMP56:%.*]] = add nuw nsw i64 [[TMP6]], 2
-; CHECK-NEXT:    [[A_2:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[O_2]]
-; CHECK-NEXT:    [[TMP58:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP54]]
-; CHECK-NEXT:    [[TMP59:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP55]]
-; CHECK-NEXT:    [[TMP60:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP56]]
-; CHECK-NEXT:    [[B_2:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[O_2]]
-; CHECK-NEXT:    [[TMP62:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[TMP54]]
-; CHECK-NEXT:    [[TMP63:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[TMP55]]
-; CHECK-NEXT:    [[TMP64:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[TMP56]]
+; CHECK-NEXT:    [[A_2:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[O_2]]
+; CHECK-NEXT:    [[TMP58:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP54]]
+; CHECK-NEXT:    [[TMP59:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP55]]
+; CHECK-NEXT:    [[TMP60:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP56]]
+; CHECK-NEXT:    [[B_2:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[O_2]]
+; CHECK-NEXT:    [[TMP62:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP54]]
+; CHECK-NEXT:    [[TMP63:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP55]]
+; CHECK-NEXT:    [[TMP64:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP56]]
 ; CHECK-NEXT:    [[LB_2:%.*]] = load i32, ptr [[B_2]], align 4
 ; CHECK-NEXT:    [[TMP66:%.*]] = load i32, ptr [[TMP62]], align 4
 ; CHECK-NEXT:    [[TMP67:%.*]] = load i32, ptr [[TMP63]], align 4
@@ -373,14 +373,14 @@ define void @load_store_factor5_cast(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:    [[TMP79:%.*]] = add nuw nsw i64 [[TMP4]], 3
 ; CHECK-NEXT:    [[TMP80:%.*]] = add nuw nsw i64 [[TMP5]], 3
 ; CHECK-NEXT:    [[TMP81:%.*]] = add nuw nsw i64 [[TMP6]], 3
-; CHECK-NEXT:    [[A_3:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[O_3]]
-; CHECK-NEXT:    [[TMP83:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP79]]
-; CHECK-NEXT:    [[TMP84:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP80]]
-; CHECK-NEXT:    [[TMP85:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP81]]
-; CHECK-NEXT:    [[B_3:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[O_3]]
-; CHECK-NEXT:    [[TMP87:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[TMP79]]
-; CHECK-NEXT:    [[TMP88:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[TMP80]]
-; CHECK-NEXT:    [[TMP89:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[TMP81]]
+; CHECK-NEXT:    [[A_3:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[O_3]]
+; CHECK-NEXT:    [[TMP83:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP79]]
+; CHECK-NEXT:    [[TMP84:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP80]]
+; CHECK-NEXT:    [[TMP85:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP81]]
+; CHECK-NEXT:    [[B_3:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[O_3]]
+; CHECK-NEXT:    [[TMP87:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP79]]
+; CHECK-NEXT:    [[TMP88:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP80]]
+; CHECK-NEXT:    [[TMP89:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP81]]
 ; CHECK-NEXT:    [[LB_3:%.*]] = load i32, ptr [[B_3]], align 4
 ; CHECK-NEXT:    [[TMP91:%.*]] = load i32, ptr [[TMP87]], align 4
 ; CHECK-NEXT:    [[TMP92:%.*]] = load i32, ptr [[TMP88]], align 4
@@ -402,14 +402,14 @@ define void @load_store_factor5_cast(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:    [[TMP104:%.*]] = add nuw nsw i64 [[TMP4]], 4
 ; CHECK-NEXT:    [[TMP105:%.*]] = add nuw nsw i64 [[TMP5]], 4
 ; CHECK-NEXT:    [[TMP106:%.*]] = add nuw nsw i64 [[TMP6]], 4
-; CHECK-NEXT:    [[A_4:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[O_4]]
-; CHECK-NEXT:    [[TMP108:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP104]]
-; CHECK-NEXT:    [[TMP109:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP105]]
-; CHECK-NEXT:    [[TMP110:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP106]]
-; CHECK-NEXT:    [[B_4:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[O_4]]
-; CHECK-NEXT:    [[TMP112:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[TMP104]]
-; CHECK-NEXT:    [[TMP113:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[TMP105]]
-; CHECK-NEXT:    [[TMP114:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[TMP106]]
+; CHECK-NEXT:    [[A_4:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[O_4]]
+; CHECK-NEXT:    [[TMP108:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP104]]
+; CHECK-NEXT:    [[TMP109:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP105]]
+; CHECK-NEXT:    [[TMP110:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP106]]
+; CHECK-NEXT:    [[B_4:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[O_4]]
+; CHECK-NEXT:    [[TMP112:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP104]]
+; CHECK-NEXT:    [[TMP113:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP105]]
+; CHECK-NEXT:    [[TMP114:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP106]]
 ; CHECK-NEXT:    [[LB_4:%.*]] = load i32, ptr [[B_4]], align 4
 ; CHECK-NEXT:    [[TMP116:%.*]] = load i32, ptr [[TMP112]], align 4
 ; CHECK-NEXT:    [[TMP117:%.*]] = load i32, ptr [[TMP113]], align 4
@@ -500,14 +500,14 @@ define void @load_store_factor5_runtime_tc(ptr noalias %A, ptr noalias %B, float
 ; CHECK-NEXT:    [[TMP5:%.*]] = mul nuw nsw i64 [[TMP1]], 5
 ; CHECK-NEXT:    [[TMP6:%.*]] = mul nuw nsw i64 [[TMP2]], 5
 ; CHECK-NEXT:    [[TMP8:%.*]] = mul nuw nsw i64 [[TMP4]], 5
-; CHECK-NEXT:    [[TMP11:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP7]]
-; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP5]]
-; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP6]]
-; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP8]]
-; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP7]]
-; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP5]]
-; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP6]]
-; CHECK-NEXT:    [[TMP174:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP8]]
+; CHECK-NEXT:    [[TMP11:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP7]]
+; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP6]]
+; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP8]]
+; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP7]]
+; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP6]]
+; CHECK-NEXT:    [[TMP174:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP8]]
 ; CHECK-NEXT:    [[TMP16:%.*]] = load float, ptr [[TMP15]], align 4
 ; CHECK-NEXT:    [[TMP17:%.*]] = load float, ptr [[TMP13]], align 4
 ; CHECK-NEXT:    [[TMP18:%.*]] = load float, ptr [[TMP14]], align 4
@@ -538,14 +538,14 @@ define void @load_store_factor5_runtime_tc(ptr noalias %A, ptr noalias %B, float
 ; CHECK-NEXT:    [[TMP39:%.*]] = add nuw nsw i64 [[TMP5]], 1
 ; CHECK-NEXT:    [[TMP40:%.*]] = add nuw nsw i64 [[TMP6]], 1
 ; CHECK-NEXT:    [[TMP41:%.*]] = add nuw nsw i64 [[TMP8]], 1
-; CHECK-NEXT:    [[TMP42:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP38]]
-; CHECK-NEXT:    [[TMP43:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP39]]
-; CHECK-NEXT:    [[TMP44:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP40]]
-; CHECK-NEXT:    [[TMP45:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP41]]
-; CHECK-NEXT:    [[TMP46:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP38]]
-; CHECK-NEXT:    [[TMP47:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP39]]
-; CHECK-NEXT:    [[TMP48:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP40]]
-; CHECK-NEXT:    [[TMP49:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP41]]
+; CHECK-NEXT:    [[TMP42:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP38]]
+; CHECK-NEXT:    [[TMP43:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP39]]
+; CHECK-NEXT:    [[TMP44:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP40]]
+; CHECK-NEXT:    [[TMP45:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP41]]
+; CHECK-NEXT:    [[TMP46:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP38]]
+; CHECK-NEXT:    [[TMP47:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP39]]
+; CHECK-NEXT:    [[TMP48:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP40]]
+; CHECK-NEXT:    [[TMP49:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP41]]
 ; CHECK-NEXT:    [[TMP50:%.*]] = load float, ptr [[TMP46]], align 4
 ; CHECK-NEXT:    [[TMP51:%.*]] = load float, ptr [[TMP47]], align 4
 ; CHECK-NEXT:    [[TMP52:%.*]] = load float, ptr [[TMP48]], align 4
@@ -576,14 +576,14 @@ define void @load_store_factor5_runtime_tc(ptr noalias %A, ptr noalias %B, float
 ; CHECK-NEXT:    [[TMP73:%.*]] = add nuw nsw i64 [[TMP5]], 2
 ; CHECK-NEXT:    [[TMP74:%.*]] = add nuw nsw i64 [[TMP6]], 2
 ; CHECK-NEXT:    [[TMP75:%.*]] = add nuw nsw i64 [[TMP8]], 2
-; CHECK-NEXT:    [[TMP76:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP72]]
-; CHECK-NEXT:    [[TMP77:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP73]]
-; CHECK-NEXT:    [[TMP78:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP74]]
-; CHECK-NEXT:    [[TMP79:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP75]]
-; CHECK-NEXT:    [[TMP80:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP72]]
-; CHECK-NEXT:    [[TMP81:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP73]]
-; CHECK-NEXT:    [[TMP82:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP74]]
-; CHECK-NEXT:    [[TMP83:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP75]]
+; CHECK-NEXT:    [[TMP76:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP72]]
+; CHECK-NEXT:    [[TMP77:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP73]]
+; CHECK-NEXT:    [[TMP78:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP74]]
+; CHECK-NEXT:    [[TMP79:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP75]]
+; CHECK-NEXT:    [[TMP80:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP72]]
+; CHECK-NEXT:    [[TMP81:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP73]]
+; CHECK-NEXT:    [[TMP82:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP74]]
+; CHECK-NEXT:    [[TMP83:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP75]]
 ; CHECK-NEXT:    [[TMP84:%.*]] = load float, ptr [[TMP80]], align 4
 ; CHECK-NEXT:    [[TMP85:%.*]] = load float, ptr [[TMP81]], align 4
 ; CHECK-NEXT:    [[TMP86:%.*]] = load float, ptr [[TMP82]], align 4
@@ -614,14 +614,14 @@ define void @load_store_factor5_runtime_tc(ptr noalias %A, ptr noalias %B, float
 ; CHECK-NEXT:    [[TMP107:%.*]] = add nuw nsw i64 [[TMP5]], 3
 ; CHECK-NEXT:    [[TMP108:%.*]] = add nuw nsw i64 [[TMP6]], 3
 ; CHECK-NEXT:    [[TMP109:%.*]] = add nuw nsw i64 [[TMP8]], 3
-; CHECK-NEXT:    [[TMP110:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP106]]
-; CHECK-NEXT:    [[TMP111:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP107]]
-; CHECK-NEXT:    [[TMP112:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP108]]
-; CHECK-NEXT:    [[TMP113:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP109]]
-; CHECK-NEXT:    [[TMP114:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP106]]
-; CHECK-NEXT:    [[TMP115:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP107]]
-; CHECK-NEXT:    [[TMP116:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP108]]
-; CHECK-NEXT:    [[TMP117:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP109]]
+; CHECK-NEXT:    [[TMP110:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP106]]
+; CHECK-NEXT:    [[TMP111:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP107]]
+; CHECK-NEXT:    [[TMP112:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP108]]
+; CHECK-NEXT:    [[TMP113:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP109]]
+; CHECK-NEXT:    [[TMP114:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP106]]
+; CHECK-NEXT:    [[TMP115:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP107]]
+; CHECK-NEXT:    [[TMP116:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP108]]
+; CHECK-NEXT:    [[TMP117:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP109]]
 ; CHECK-NEXT:    [[TMP118:%.*]] = load float, ptr [[TMP114]], align 4
 ; CHECK-NEXT:    [[TMP119:%.*]] = load float, ptr [[TMP115]], align 4
 ; CHECK-NEXT:    [[TMP120:%.*]] = load float, ptr [[TMP116]], align 4
@@ -652,14 +652,14 @@ define void @load_store_factor5_runtime_tc(ptr noalias %A, ptr noalias %B, float
 ; CHECK-NEXT:    [[TMP141:%.*]] = add nuw nsw i64 [[TMP5]], 4
 ; CHECK-NEXT:    [[TMP142:%.*]] = add nuw nsw i64 [[TMP6]], 4
 ; CHECK-NEXT:    [[TMP143:%.*]] = add nuw nsw i64 [[TMP8]], 4
-; CHECK-NEXT:    [[TMP144:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP140]]
-; CHECK-NEXT:    [[TMP145:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP141]]
-; CHECK-NEXT:    [[TMP146:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP142]]
-; CHECK-NEXT:    [[TMP147:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP143]]
-; CHECK-NEXT:    [[TMP148:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP140]]
-; CHECK-NEXT:    [[TMP149:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP141]]
-; CHECK-NEXT:    [[TMP150:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP142]]
-; CHECK-NEXT:    [[TMP151:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP143]]
+; CHECK-NEXT:    [[TMP144:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP140]]
+; CHECK-NEXT:    [[TMP145:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP141]]
+; CHECK-NEXT:    [[TMP146:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP142]]
+; CHECK-NEXT:    [[TMP147:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP143]]
+; CHECK-NEXT:    [[TMP148:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP140]]
+; CHECK-NEXT:    [[TMP149:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP141]]
+; CHECK-NEXT:    [[TMP150:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP142]]
+; CHECK-NEXT:    [[TMP151:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP143]]
 ; CHECK-NEXT:    [[TMP152:%.*]] = load float, ptr [[TMP148]], align 4
 ; CHECK-NEXT:    [[TMP153:%.*]] = load float, ptr [[TMP149]], align 4
 ; CHECK-NEXT:    [[TMP154:%.*]] = load float, ptr [[TMP150]], align 4
@@ -765,16 +765,16 @@ define void @store_factor5_from_load_factor4(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:    [[TMP5:%.*]] = mul nuw nsw i64 [[TMP4]], 5
 ; CHECK-NEXT:    [[TMP6:%.*]] = mul nuw nsw i64 [[TMP8]], 5
 ; CHECK-NEXT:    [[TMP7:%.*]] = mul nuw nsw i64 [[TMP61]], 5
-; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP0]]
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP0]]
 ; CHECK-NEXT:    [[WIDE_VEC:%.*]] = load <16 x float>, ptr [[TMP2]], align 4
 ; CHECK-NEXT:    [[STRIDED_VEC:%.*]] = shufflevector <16 x float> [[WIDE_VEC]], <16 x float> poison, <4 x i32> <i32 0, i32 4, i32 8, i32 12>
 ; CHECK-NEXT:    [[STRIDED_VEC1:%.*]] = shufflevector <16 x float> [[WIDE_VEC]], <16 x float> poison, <4 x i32> <i32 1, i32 5, i32 9, i32 13>
 ; CHECK-NEXT:    [[STRIDED_VEC2:%.*]] = shufflevector <16 x float> [[WIDE_VEC]], <16 x float> poison, <4 x i32> <i32 2, i32 6, i32 10, i32 14>
 ; CHECK-NEXT:    [[STRIDED_VEC3:%.*]] = shufflevector <16 x float> [[WIDE_VEC]], <16 x float> poison, <4 x i32> <i32 3, i32 7, i32 11, i32 15>
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP1]]
-; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP5]]
-; CHECK-NEXT:    [[TMP11:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP6]]
-; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP7]]
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP1]]
+; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP11:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP6]]
+; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP7]]
 ; CHECK-NEXT:    [[TMP13:%.*]] = extractelement <4 x float> [[STRIDED_VEC]], i64 0
 ; CHECK-NEXT:    store float [[TMP13]], ptr [[TMP3]], align 4
 ; CHECK-NEXT:    [[TMP14:%.*]] = extractelement <4 x float> [[STRIDED_VEC]], i64 1
@@ -787,10 +787,10 @@ define void @store_factor5_from_load_factor4(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:    [[TMP18:%.*]] = add nuw nsw i64 [[TMP5]], 1
 ; CHECK-NEXT:    [[TMP19:%.*]] = add nuw nsw i64 [[TMP6]], 1
 ; CHECK-NEXT:    [[TMP20:%.*]] = add nuw nsw i64 [[TMP7]], 1
-; CHECK-NEXT:    [[TMP21:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP17]]
-; CHECK-NEXT:    [[TMP22:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP18]]
-; CHECK-NEXT:    [[TMP23:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP19]]
-; CHECK-NEXT:    [[TMP24:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP20]]
+; CHECK-NEXT:    [[TMP21:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP17]]
+; CHECK-NEXT:    [[TMP22:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP18]]
+; CHECK-NEXT:    [[TMP23:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP19]]
+; CHECK-NEXT:    [[TMP24:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP20]]
 ; CHECK-NEXT:    [[TMP25:%.*]] = extractelement <4 x float> [[STRIDED_VEC1]], i64 0
 ; CHECK-NEXT:    store float [[TMP25]], ptr [[TMP21]], align 4
 ; CHECK-NEXT:    [[TMP26:%.*]] = extractelement <4 x float> [[STRIDED_VEC1]], i64 1
@@ -803,10 +803,10 @@ define void @store_factor5_from_load_factor4(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:    [[TMP30:%.*]] = add nuw nsw i64 [[TMP5]], 2
 ; CHECK-NEXT:    [[TMP31:%.*]] = add nuw nsw i64 [[TMP6]], 2
 ; CHECK-NEXT:    [[TMP32:%.*]] = add nuw nsw i64 [[TMP7]], 2
-; CHECK-NEXT:    [[TMP33:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP29]]
-; CHECK-NEXT:    [[TMP34:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP30]]
-; CHECK-NEXT:    [[TMP35:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP31]]
-; CHECK-NEXT:    [[TMP36:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP32]]
+; CHECK-NEXT:    [[TMP33:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP29]]
+; CHECK-NEXT:    [[TMP34:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP30]]
+; CHECK-NEXT:    [[TMP35:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP31]]
+; CHECK-NEXT:    [[TMP36:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP32]]
 ; CHECK-NEXT:    [[TMP37:%.*]] = extractelement <4 x float> [[STRIDED_VEC2]], i64 0
 ; CHECK-NEXT:    store float [[TMP37]], ptr [[TMP33]], align 4
 ; CHECK-NEXT:    [[TMP38:%.*]] = extractelement <4 x float> [[STRIDED_VEC2]], i64 1
@@ -819,10 +819,10 @@ define void @store_factor5_from_load_factor4(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:    [[TMP42:%.*]] = add nuw nsw i64 [[TMP5]], 3
 ; CHECK-NEXT:    [[TMP43:%.*]] = add nuw nsw i64 [[TMP6]], 3
 ; CHECK-NEXT:    [[TMP44:%.*]] = add nuw nsw i64 [[TMP7]], 3
-; CHECK-NEXT:    [[TMP45:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP41]]
-; CHECK-NEXT:    [[TMP46:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP42]]
-; CHECK-NEXT:    [[TMP47:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP43]]
-; CHECK-NEXT:    [[TMP48:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP44]]
+; CHECK-NEXT:    [[TMP45:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP41]]
+; CHECK-NEXT:    [[TMP46:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP42]]
+; CHECK-NEXT:    [[TMP47:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP43]]
+; CHECK-NEXT:    [[TMP48:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP44]]
 ; CHECK-NEXT:    [[TMP49:%.*]] = extractelement <4 x float> [[STRIDED_VEC3]], i64 0
 ; CHECK-NEXT:    store float [[TMP49]], ptr [[TMP45]], align 4
 ; CHECK-NEXT:    [[TMP50:%.*]] = extractelement <4 x float> [[STRIDED_VEC3]], i64 1
@@ -835,10 +835,10 @@ define void @store_factor5_from_load_factor4(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:    [[TMP54:%.*]] = add nuw nsw i64 [[TMP5]], 4
 ; CHECK-NEXT:    [[TMP55:%.*]] = add nuw nsw i64 [[TMP6]], 4
 ; CHECK-NEXT:    [[TMP56:%.*]] = add nuw nsw i64 [[TMP7]], 4
-; CHECK-NEXT:    [[TMP57:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP53]]
-; CHECK-NEXT:    [[TMP58:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP54]]
-; CHECK-NEXT:    [[TMP59:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP55]]
-; CHECK-NEXT:    [[TMP60:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP56]]
+; CHECK-NEXT:    [[TMP57:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP53]]
+; CHECK-NEXT:    [[TMP58:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP54]]
+; CHECK-NEXT:    [[TMP59:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP55]]
+; CHECK-NEXT:    [[TMP60:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP56]]
 ; CHECK-NEXT:    store float [[TMP13]], ptr [[TMP57]], align 4
 ; CHECK-NEXT:    store float [[TMP14]], ptr [[TMP58]], align 4
 ; CHECK-NEXT:    store float [[TMP15]], ptr [[TMP59]], align 4
@@ -910,14 +910,14 @@ define void @load_store_factor5_saxpy_cast_chain(ptr noalias %A, ptr noalias %B,
 ; CHECK-NEXT:    [[TMP4:%.*]] = mul nuw nsw i64 [[TMP3]], 5
 ; CHECK-NEXT:    [[TMP5:%.*]] = mul nuw nsw i64 [[TMP7]], 5
 ; CHECK-NEXT:    [[TMP6:%.*]] = mul nuw nsw i64 [[TMP11]], 5
-; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP0]]
-; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP4]]
-; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP5]]
-; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP6]]
-; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP0]]
-; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP4]]
-; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP5]]
-; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP6]]
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP0]]
+; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP4]]
+; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP6]]
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP0]]
+; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP4]]
+; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP6]]
 ; CHECK-NEXT:    [[TMP183:%.*]] = load float, ptr [[TMP2]], align 4
 ; CHECK-NEXT:    [[TMP16:%.*]] = load float, ptr [[TMP12]], align 4
 ; CHECK-NEXT:    [[TMP17:%.*]] = load float, ptr [[TMP13]], align 4
@@ -950,14 +950,14 @@ define void @load_store_factor5_saxpy_cast_chain(ptr noalias %A, ptr noalias %B,
 ; CHECK-NEXT:    [[TMP40:%.*]] = add nuw nsw i64 [[TMP4]], 1
 ; CHECK-NEXT:    [[TMP41:%.*]] = add nuw nsw i64 [[TMP5]], 1
 ; CHECK-NEXT:    [[TMP42:%.*]] = add nuw nsw i64 [[TMP6]], 1
-; CHECK-NEXT:    [[TMP43:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP39]]
-; CHECK-NEXT:    [[TMP44:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP40]]
-; CHECK-NEXT:    [[TMP45:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP41]]
-; CHECK-NEXT:    [[TMP46:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP42]]
-; CHECK-NEXT:    [[TMP47:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP39]]
-; CHECK-NEXT:    [[TMP48:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP40]]
-; CHECK-NEXT:    [[TMP49:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP41]]
-; CHECK-NEXT:    [[TMP50:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP42]]
+; CHECK-NEXT:    [[TMP43:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP39]]
+; CHECK-NEXT:    [[TMP44:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP40]]
+; CHECK-NEXT:    [[TMP45:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP41]]
+; CHECK-NEXT:    [[TMP46:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP42]]
+; CHECK-NEXT:    [[TMP47:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP39]]
+; CHECK-NEXT:    [[TMP48:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP40]]
+; CHECK-NEXT:    [[TMP49:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP41]]
+; CHECK-NEXT:    [[TMP50:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP42]]
 ; CHECK-NEXT:    [[TMP51:%.*]] = load float, ptr [[TMP47]], align 4
 ; CHECK-NEXT:    [[TMP52:%.*]] = load float, ptr [[TMP48]], align 4
 ; CHECK-NEXT:    [[TMP53:%.*]] = load float, ptr [[TMP49]], align 4
@@ -990,14 +990,14 @@ define void @load_store_factor5_saxpy_cast_chain(ptr noalias %A, ptr noalias %B,
 ; CHECK-NEXT:    [[TMP76:%.*]] = add nuw nsw i64 [[TMP4]], 2
 ; CHECK-NEXT:    [[TMP77:%.*]] = add nuw nsw i64 [[TMP5]], 2
 ; CHECK-NEXT:    [[TMP78:%.*]] = add nuw nsw i64 [[TMP6]], 2
-; CHECK-NEXT:    [[TMP79:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP75]]
-; CHECK-NEXT:    [[TMP80:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP76]]
-; CHECK-NEXT:    [[TMP81:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP77]]
-; CHECK-NEXT:    [[TMP82:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP78]]
-; CHECK-NEXT:    [[TMP83:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP75]]
-; CHECK-NEXT:    [[TMP84:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP76]]
-; CHECK-NEXT:    [[TMP85:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP77]]
-; CHECK-NEXT:    [[TMP86:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP78]]
+; CHECK-NEXT:    [[TMP79:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP75]]
+; CHECK-NEXT:    [[TMP80:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP76]]
+; CHECK-NEXT:    [[TMP81:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP77]]
+; CHECK-NEXT:    [[TMP82:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP78]]
+; CHECK-NEXT:    [[TMP83:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP75]]
+; CHECK-NEXT:    [[TMP84:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP76]]
+; CHECK-NEXT:    [[TMP85:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP77]]
+; CHECK-NEXT:    [[TMP86:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP78]]
 ; CHECK-NEXT:    [[TMP87:%.*]] = load float, ptr [[TMP83]], align 4
 ; CHECK-NEXT:    [[TMP88:%.*]] = load float, ptr [[TMP84]], align 4
 ; CHECK-NEXT:    [[TMP89:%.*]] = load float, ptr [[TMP85]], align 4
@@ -1030,14 +1030,14 @@ define void @load_store_factor5_saxpy_cast_chain(ptr noalias %A, ptr noalias %B,
 ; CHECK-NEXT:    [[TMP112:%.*]] = add nuw nsw i64 [[TMP4]], 3
 ; CHECK-NEXT:    [[TMP113:%.*]] = add nuw nsw i64 [[TMP5]], 3
 ; CHECK-NEXT:    [[TMP114:%.*]] = add nuw nsw i64 [[TMP6]], 3
-; CHECK-NEXT:    [[TMP115:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP111]]
-; CHECK-NEXT:    [[TMP116:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP112]]
-; CHECK-NEXT:    [[TMP117:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP113]]
-; CHECK-NEXT:    [[TMP118:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP114]]
-; CHECK-NEXT:    [[TMP119:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP111]]
-; CHECK-NEXT:    [[TMP120:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP112]]
-; CHECK-NEXT:    [[TMP121:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP113]]
-; CHECK-NEXT:    [[TMP122:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP114]]
+; CHECK-NEXT:    [[TMP115:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP111]]
+; CHECK-NEXT:    [[TMP116:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP112]]
+; CHECK-NEXT:    [[TMP117:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP113]]
+; CHECK-NEXT:    [[TMP118:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP114]]
+; CHECK-NEXT:    [[TMP119:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP111]]
+; CHECK-NEXT:    [[TMP120:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP112]]
+; CHECK-NEXT:    [[TMP121:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP113]]
+; CHECK-NEXT:    [[TMP122:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP114]]
 ; CHECK-NEXT:    [[TMP123:%.*]] = load float, ptr [[TMP119]], align 4
 ; CHECK-NEXT:    [[TMP124:%.*]] = load float, ptr [[TMP120]], align 4
 ; CHECK-NEXT:    [[TMP125:%.*]] = load float, ptr [[TMP121]], align 4
@@ -1070,14 +1070,14 @@ define void @load_store_factor5_saxpy_cast_chain(ptr noalias %A, ptr noalias %B,
 ; CHECK-NEXT:    [[TMP148:%.*]] = add nuw nsw i64 [[TMP4]], 4
 ; CHECK-NEXT:    [[TMP149:%.*]] = add nuw nsw i64 [[TMP5]], 4
 ; CHECK-NEXT:    [[TMP150:%.*]] = add nuw nsw i64 [[TMP6]], 4
-; CHECK-NEXT:    [[TMP151:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP147]]
-; CHECK-NEXT:    [[TMP152:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP148]]
-; CHECK-NEXT:    [[TMP153:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP149]]
-; CHECK-NEXT:    [[TMP154:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP150]]
-; CHECK-NEXT:    [[TMP155:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP147]]
-; CHECK-NEXT:    [[TMP156:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP148]]
-; CHECK-NEXT:    [[TMP157:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP149]]
-; CHECK-NEXT:    [[TMP158:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP150]]
+; CHECK-NEXT:    [[TMP151:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP147]]
+; CHECK-NEXT:    [[TMP152:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP148]]
+; CHECK-NEXT:    [[TMP153:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP149]]
+; CHECK-NEXT:    [[TMP154:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP150]]
+; CHECK-NEXT:    [[TMP155:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP147]]
+; CHECK-NEXT:    [[TMP156:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP148]]
+; CHECK-NEXT:    [[TMP157:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP149]]
+; CHECK-NEXT:    [[TMP158:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP150]]
 ; CHECK-NEXT:    [[TMP159:%.*]] = load float, ptr [[TMP155]], align 4
 ; CHECK-NEXT:    [[TMP160:%.*]] = load float, ptr [[TMP156]], align 4
 ; CHECK-NEXT:    [[TMP161:%.*]] = load float, ptr [[TMP157]], align 4
@@ -1194,14 +1194,14 @@ define void @load_store_factor5_select(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:    [[TMP4:%.*]] = mul nuw nsw i64 [[TMP3]], 5
 ; CHECK-NEXT:    [[TMP11:%.*]] = mul nuw nsw i64 [[TMP1]], 5
 ; CHECK-NEXT:    [[TMP33:%.*]] = mul nuw nsw i64 [[TMP7]], 5
-; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP6]]
-; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP4]]
-; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP11]]
-; CHECK-NEXT:    [[TMP37:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP33]]
-; CHECK-NEXT:    [[B_0:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP6]]
-; CHECK-NEXT:    [[TMP41:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP4]]
-; CHECK-NEXT:    [[TMP45:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP11]]
-; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP33]]
+; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP6]]
+; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP4]]
+; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP11]]
+; CHECK-NEXT:    [[TMP37:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP33]]
+; CHECK-NEXT:    [[B_0:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP6]]
+; CHECK-NEXT:    [[TMP41:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP4]]
+; CHECK-NEXT:    [[TMP45:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP11]]
+; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP33]]
 ; CHECK-NEXT:    [[LB_0:%.*]] = load float, ptr [[B_0]], align 4
 ; CHECK-NEXT:    [[TMP16:%.*]] = load float, ptr [[TMP41]], align 4
 ; CHECK-NEXT:    [[TMP17:%.*]] = load float, ptr [[TMP45]], align 4
@@ -1232,14 +1232,14 @@ define void @load_store_factor5_select(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:    [[TMP38:%.*]] = add nuw nsw i64 [[TMP4]], 1
 ; CHECK-NEXT:    [[TMP39:%.*]] = add nuw nsw i64 [[TMP11]], 1
 ; CHECK-NEXT:    [[TMP40:%.*]] = add nuw nsw i64 [[TMP33]], 1
-; CHECK-NEXT:    [[A_1:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP0]]
-; CHECK-NEXT:    [[TMP42:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP38]]
-; CHECK-NEXT:    [[TMP43:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP39]]
-; CHECK-NEXT:    [[TMP44:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP40]]
-; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP0]]
-; CHECK-NEXT:    [[TMP46:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP38]]
-; CHECK-NEXT:    [[TMP47:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP39]]
-; CHECK-NEXT:    [[TMP48:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP40]]
+; CHECK-NEXT:    [[A_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP0]]
+; CHECK-NEXT:    [[TMP42:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP38]]
+; CHECK-NEXT:    [[TMP43:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP39]]
+; CHECK-NEXT:    [[TMP44:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP40]]
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP0]]
+; CHECK-NEXT:    [[TMP46:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP38]]
+; CHECK-NEXT:    [[TMP47:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP39]]
+; CHECK-NEXT:    [[TMP48:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP40]]
 ; CHECK-NEXT:    [[LB_1:%.*]] = load float, ptr [[TMP2]], align 4
 ; CHECK-NEXT:    [[TMP50:%.*]] = load float, ptr [[TMP46]], align 4
 ; CHECK-NEXT:    [[TMP51:%.*]] = load float, ptr [[TMP47]], align 4
@@ -1270,14 +1270,14 @@ define void @load_store_factor5_select(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:    [[TMP72:%.*]] = add nuw nsw i64 [[TMP4]], 2
 ; CHECK-NEXT:    [[TMP73:%.*]] = add nuw nsw i64 [[TMP11]], 2
 ; CHECK-NEXT:    [[TMP74:%.*]] = add nuw nsw i64 [[TMP33]], 2
-; CHECK-NEXT:    [[A_2:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP19]]
-; CHECK-NEXT:    [[TMP76:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP72]]
-; CHECK-NEXT:    [[TMP77:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP73]]
-; CHECK-NEXT:    [[TMP78:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP74]]
-; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP19]]
-; CHECK-NEXT:    [[TMP80:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP72]]
-; CHECK-NEXT:    [[TMP81:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP73]]
-; CHECK-NEXT:    [[TMP82:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP74]]
+; CHECK-NEXT:    [[A_2:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP19]]
+; CHECK-NEXT:    [[TMP76:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP72]]
+; CHECK-NEXT:    [[TMP77:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP73]]
+; CHECK-NEXT:    [[TMP78:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP74]]
+; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP19]]
+; CHECK-NEXT:    [[TMP80:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP72]]
+; CHECK-NEXT:    [[TMP81:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP73]]
+; CHECK-NEXT:    [[TMP82:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP74]]
 ; CHECK-NEXT:    [[LB_2:%.*]] = load float, ptr [[TMP12]], align 4
 ; CHECK-NEXT:    [[TMP84:%.*]] = load float, ptr [[TMP80]], align 4
 ; CHECK-NEXT:    [[TMP85:%.*]] = load float, ptr [[TMP81]], align 4
@@ -1308,14 +1308,14 @@ define void @load_store_factor5_select(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:    [[TMP106:%.*]] = add nuw nsw i64 [[TMP4]], 3
 ; CHECK-NEXT:    [[TMP107:%.*]] = add nuw nsw i64 [[TMP11]], 3
 ; CHECK-NEXT:    [[TMP108:%.*]] = add nuw nsw i64 [[TMP33]], 3
-; CHECK-NEXT:    [[A_3:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP23]]
-; CHECK-NEXT:    [[TMP110:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP106]]
-; CHECK-NEXT:    [[TMP111:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP107]]
-; CHECK-NEXT:    [[TMP112:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP108]]
-; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP23]]
-; CHECK-NEXT:    [[TMP114:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP106]]
-; CHECK-NEXT:    [[TMP115:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP107]]
-; CHECK-NEXT:    [[TMP116:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP108]]
+; CHECK-NEXT:    [[A_3:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP23]]
+; CHECK-NEXT:    [[TMP110:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP106]]
+; CHECK-NEXT:    [[TMP111:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP107]]
+; CHECK-NEXT:    [[TMP112:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP108]]
+; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP23]]
+; CHECK-NEXT:    [[TMP114:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP106]]
+; CHECK-NEXT:    [[TMP115:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP107]]
+; CHECK-NEXT:    [[TMP116:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP108]]
 ; CHECK-NEXT:    [[LB_3:%.*]] = load float, ptr [[TMP13]], align 4
 ; CHECK-NEXT:    [[TMP118:%.*]] = load float, ptr [[TMP114]], align 4
 ; CHECK-NEXT:    [[TMP119:%.*]] = load float, ptr [[TMP115]], align 4
@@ -1346,14 +1346,14 @@ define void @load_store_factor5_select(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:    [[TMP140:%.*]] = add nuw nsw i64 [[TMP4]], 4
 ; CHECK-NEXT:    [[TMP141:%.*]] = add nuw nsw i64 [[TMP11]], 4
 ; CHECK-NEXT:    [[TMP142:%.*]] = add nuw nsw i64 [[TMP33]], 4
-; CHECK-NEXT:    [[A_4:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[O_4]]
-; CHECK-NEXT:    [[TMP144:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP140]]
-; CHECK-NEXT:    [[TMP145:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP141]]
-; CHECK-NEXT:    [[TMP146:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP142]]
-; CHECK-NEXT:    [[B_4:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[O_4]]
-; CHECK-NEXT:    [[TMP148:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP140]]
-; CHECK-NEXT:    [[TMP149:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP141]]
-; CHECK-NEXT:    [[TMP150:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP142]]
+; CHECK-NEXT:    [[A_4:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[O_4]]
+; CHECK-NEXT:    [[TMP144:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP140]]
+; CHECK-NEXT:    [[TMP145:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP141]]
+; CHECK-NEXT:    [[TMP146:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP142]]
+; CHECK-NEXT:    [[B_4:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[O_4]]
+; CHECK-NEXT:    [[TMP148:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP140]]
+; CHECK-NEXT:    [[TMP149:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP141]]
+; CHECK-NEXT:    [[TMP150:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP142]]
 ; CHECK-NEXT:    [[LB_4:%.*]] = load float, ptr [[B_4]], align 4
 ; CHECK-NEXT:    [[TMP152:%.*]] = load float, ptr [[TMP148]], align 4
 ; CHECK-NEXT:    [[TMP153:%.*]] = load float, ptr [[TMP149]], align 4
@@ -1469,14 +1469,14 @@ define void @load_store_factor5_distinct_invariants(ptr noalias %A, ptr noalias 
 ; CHECK-NEXT:    [[TMP4:%.*]] = mul nuw nsw i64 [[TMP0]], 5
 ; CHECK-NEXT:    [[TMP5:%.*]] = mul nuw nsw i64 [[TMP1]], 5
 ; CHECK-NEXT:    [[TMP6:%.*]] = mul nuw nsw i64 [[TMP2]], 5
-; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP11]]
-; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP4]]
-; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP5]]
-; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP6]]
-; CHECK-NEXT:    [[TMP19:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP11]]
-; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP4]]
-; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP5]]
-; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP6]]
+; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP11]]
+; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP4]]
+; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP6]]
+; CHECK-NEXT:    [[TMP19:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP11]]
+; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP4]]
+; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP6]]
 ; CHECK-NEXT:    [[TMP128:%.*]] = load float, ptr [[TMP15]], align 4
 ; CHECK-NEXT:    [[TMP16:%.*]] = load float, ptr [[TMP8]], align 4
 ; CHECK-NEXT:    [[TMP17:%.*]] = load float, ptr [[TMP9]], align 4
@@ -1498,14 +1498,14 @@ define void @load_store_factor5_distinct_invariants(ptr noalias %A, ptr noalias 
 ; CHECK-NEXT:    [[TMP29:%.*]] = add nuw nsw i64 [[TMP4]], 1
 ; CHECK-NEXT:    [[TMP30:%.*]] = add nuw nsw i64 [[TMP5]], 1
 ; CHECK-NEXT:    [[TMP31:%.*]] = add nuw nsw i64 [[TMP6]], 1
-; CHECK-NEXT:    [[TMP32:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP28]]
-; CHECK-NEXT:    [[TMP33:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP29]]
-; CHECK-NEXT:    [[TMP34:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP30]]
-; CHECK-NEXT:    [[TMP35:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP31]]
-; CHECK-NEXT:    [[TMP36:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP28]]
-; CHECK-NEXT:    [[TMP37:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP29]]
-; CHECK-NEXT:    [[TMP38:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP30]]
-; CHECK-NEXT:    [[TMP39:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP31]]
+; CHECK-NEXT:    [[TMP32:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP28]]
+; CHECK-NEXT:    [[TMP33:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP29]]
+; CHECK-NEXT:    [[TMP34:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP30]]
+; CHECK-NEXT:    [[TMP35:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP31]]
+; CHECK-NEXT:    [[TMP36:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP28]]
+; CHECK-NEXT:    [[TMP37:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP29]]
+; CHECK-NEXT:    [[TMP38:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP30]]
+; CHECK-NEXT:    [[TMP39:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP31]]
 ; CHECK-NEXT:    [[TMP40:%.*]] = load float, ptr [[TMP32]], align 4
 ; CHECK-NEXT:    [[TMP41:%.*]] = load float, ptr [[TMP33]], align 4
 ; CHECK-NEXT:    [[TMP42:%.*]] = load float, ptr [[TMP34]], align 4
@@ -1527,14 +1527,14 @@ define void @load_store_factor5_distinct_invariants(ptr noalias %A, ptr noalias 
 ; CHECK-NEXT:    [[TMP54:%.*]] = add nuw nsw i64 [[TMP4]], 2
 ; CHECK-NEXT:    [[TMP55:%.*]] = add nuw nsw i64 [[TMP5]], 2
 ; CHECK-NEXT:    [[TMP56:%.*]] = add nuw nsw i64 [[TMP6]], 2
-; CHECK-NEXT:    [[TMP57:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP53]]
-; CHECK-NEXT:    [[TMP58:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP54]]
-; CHECK-NEXT:    [[TMP59:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP55]]
-; CHECK-NEXT:    [[TMP60:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP56]]
-; CHECK-NEXT:    [[TMP61:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP53]]
-; CHECK-NEXT:    [[TMP62:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP54]]
-; CHECK-NEXT:    [[TMP63:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP55]]
-; CHECK-NEXT:    [[TMP64:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP56]]
+; CHECK-NEXT:    [[TMP57:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP53]]
+; CHECK-NEXT:    [[TMP58:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP54]]
+; CHECK-NEXT:    [[TMP59:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP55]]
+; CHECK-NEXT:    [[TMP60:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP56]]
+; CHECK-NEXT:    [[TMP61:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP53]]
+; CHECK-NEXT:    [[TMP62:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP54]]
+; CHECK-NEXT:    [[TMP63:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP55]]
+; CHECK-NEXT:    [[TMP64:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP56]]
 ; CHECK-NEXT:    [[TMP65:%.*]] = load float, ptr [[TMP57]], align 4
 ; CHECK-NEXT:    [[TMP66:%.*]] = load float, ptr [[TMP58]], align 4
 ; CHECK-NEXT:    [[TMP67:%.*]] = load float, ptr [[TMP59]], align 4
@@ -1556,14 +1556,14 @@ define void @load_store_factor5_distinct_invariants(ptr noalias %A, ptr noalias 
 ; CHECK-NEXT:    [[TMP79:%.*]] = add nuw nsw i64 [[TMP4]], 3
 ; CHECK-NEXT:    [[TMP80:%.*]] = add nuw nsw i64 [[TMP5]], 3
 ; CHECK-NEXT:    [[TMP81:%.*]] = add nuw nsw i64 [[TMP6]], 3
-; CHECK-NEXT:    [[TMP82:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP78]]
-; CHECK-NEXT:    [[TMP83:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP79]]
-; CHECK-NEXT:    [[TMP84:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP80]]
-; CHECK-NEXT:    [[TMP85:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP81]]
-; CHECK-NEXT:    [[TMP86:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP78]]
-; CHECK-NEXT:    [[TMP87:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP79]]
-; CHECK-NEXT:    [[TMP88:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP80]]
-; CHECK-NEXT:    [[TMP89:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP81]]
+; CHECK-NEXT:    [[TMP82:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP78]]
+; CHECK-NEXT:    [[TMP83:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP79]]
+; CHECK-NEXT:    [[TMP84:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP80]]
+; CHECK-NEXT:    [[TMP85:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP81]]
+; CHECK-NEXT:    [[TMP86:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP78]]
+; CHECK-NEXT:    [[TMP87:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP79]]
+; CHECK-NEXT:    [[TMP88:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP80]]
+; CHECK-NEXT:    [[TMP89:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP81]]
 ; CHECK-NEXT:    [[TMP90:%.*]] = load float, ptr [[TMP82]], align 4
 ; CHECK-NEXT:    [[TMP91:%.*]] = load float, ptr [[TMP83]], align 4
 ; CHECK-NEXT:    [[TMP92:%.*]] = load float, ptr [[TMP84]], align 4
@@ -1585,14 +1585,14 @@ define void @load_store_factor5_distinct_invariants(ptr noalias %A, ptr noalias 
 ; CHECK-NEXT:    [[TMP104:%.*]] = add nuw nsw i64 [[TMP4]], 4
 ; CHECK-NEXT:    [[TMP105:%.*]] = add nuw nsw i64 [[TMP5]], 4
 ; CHECK-NEXT:    [[TMP106:%.*]] = add nuw nsw i64 [[TMP6]], 4
-; CHECK-NEXT:    [[TMP107:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP103]]
-; CHECK-NEXT:    [[TMP108:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP104]]
-; CHECK-NEXT:    [[TMP109:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP105]]
-; CHECK-NEXT:    [[TMP110:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP106]]
-; CHECK-NEXT:    [[TMP111:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP103]]
-; CHECK-NEXT:    [[TMP112:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP104]]
-; CHECK-NEXT:    [[TMP113:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP105]]
-; CHECK-NEXT:    [[TMP114:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP106]]
+; CHECK-NEXT:    [[TMP107:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP103]]
+; CHECK-NEXT:    [[TMP108:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP104]]
+; CHECK-NEXT:    [[TMP109:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP105]]
+; CHECK-NEXT:    [[TMP110:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP106]]
+; CHECK-NEXT:    [[TMP111:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP103]]
+; CHECK-NEXT:    [[TMP112:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP104]]
+; CHECK-NEXT:    [[TMP113:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP105]]
+; CHECK-NEXT:    [[TMP114:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP106]]
 ; CHECK-NEXT:    [[TMP115:%.*]] = load float, ptr [[TMP107]], align 4
 ; CHECK-NEXT:    [[TMP116:%.*]] = load float, ptr [[TMP108]], align 4
 ; CHECK-NEXT:    [[TMP117:%.*]] = load float, ptr [[TMP109]], align 4
@@ -1680,10 +1680,10 @@ define void @two_store_groups_shared_tree(ptr noalias %A, ptr noalias %B, ptr no
 ; CHECK-NEXT:    [[TMP11:%.*]] = mul nuw nsw i64 [[TMP0]], 5
 ; CHECK-NEXT:    [[TMP24:%.*]] = mul nuw nsw i64 [[TMP1]], 5
 ; CHECK-NEXT:    [[TMP28:%.*]] = mul nuw nsw i64 [[TMP7]], 5
-; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP6]]
-; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP11]]
-; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP24]]
-; CHECK-NEXT:    [[TMP32:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP28]]
+; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP6]]
+; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP11]]
+; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP24]]
+; CHECK-NEXT:    [[TMP32:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP28]]
 ; CHECK-NEXT:    [[LB_0:%.*]] = load float, ptr [[TMP10]], align 4
 ; CHECK-NEXT:    [[TMP12:%.*]] = load float, ptr [[TMP8]], align 4
 ; CHECK-NEXT:    [[TMP13:%.*]] = load float, ptr [[TMP9]], align 4
@@ -1693,10 +1693,10 @@ define void @two_store_groups_shared_tree(ptr noalias %A, ptr noalias %B, ptr no
 ; CHECK-NEXT:    [[TMP17:%.*]] = insertelement <4 x float> [[TMP16]], float [[TMP13]], i64 2
 ; CHECK-NEXT:    [[TMP36:%.*]] = insertelement <4 x float> [[TMP17]], float [[TMP14]], i64 3
 ; CHECK-NEXT:    [[TMP40:%.*]] = fmul fast <4 x float> [[TMP36]], [[BROADCAST_SPLAT]]
-; CHECK-NEXT:    [[TMP18:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP6]]
-; CHECK-NEXT:    [[TMP49:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP11]]
-; CHECK-NEXT:    [[TMP22:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP24]]
-; CHECK-NEXT:    [[TMP53:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP28]]
+; CHECK-NEXT:    [[TMP18:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP6]]
+; CHECK-NEXT:    [[TMP49:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP11]]
+; CHECK-NEXT:    [[TMP22:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP24]]
+; CHECK-NEXT:    [[TMP53:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP28]]
 ; CHECK-NEXT:    [[M_0:%.*]] = extractelement <4 x float> [[TMP40]], i64 0
 ; CHECK-NEXT:    store float [[M_0]], ptr [[TMP18]], align 4
 ; CHECK-NEXT:    [[TMP25:%.*]] = extractelement <4 x float> [[TMP40]], i64 1
@@ -1705,10 +1705,10 @@ define void @two_store_groups_shared_tree(ptr noalias %A, ptr noalias %B, ptr no
 ; CHECK-NEXT:    store float [[TMP26]], ptr [[TMP22]], align 4
 ; CHECK-NEXT:    [[TMP27:%.*]] = extractelement <4 x float> [[TMP40]], i64 3
 ; CHECK-NEXT:    store float [[TMP27]], ptr [[TMP53]], align 4
-; CHECK-NEXT:    [[C_0:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP6]]
-; CHECK-NEXT:    [[TMP29:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP11]]
-; CHECK-NEXT:    [[TMP30:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP24]]
-; CHECK-NEXT:    [[TMP31:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP28]]
+; CHECK-NEXT:    [[C_0:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP6]]
+; CHECK-NEXT:    [[TMP29:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP11]]
+; CHECK-NEXT:    [[TMP30:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP24]]
+; CHECK-NEXT:    [[TMP31:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP28]]
 ; CHECK-NEXT:    store float [[M_0]], ptr [[C_0]], align 4
 ; CHECK-NEXT:    store float [[TMP25]], ptr [[TMP29]], align 4
 ; CHECK-NEXT:    store float [[TMP26]], ptr [[TMP30]], align 4
@@ -1717,10 +1717,10 @@ define void @two_store_groups_shared_tree(ptr noalias %A, ptr noalias %B, ptr no
 ; CHECK-NEXT:    [[TMP33:%.*]] = add nuw nsw i64 [[TMP11]], 1
 ; CHECK-NEXT:    [[TMP34:%.*]] = add nuw nsw i64 [[TMP24]], 1
 ; CHECK-NEXT:    [[TMP35:%.*]] = add nuw nsw i64 [[TMP28]], 1
-; CHECK-NEXT:    [[B_1:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP3]]
-; CHECK-NEXT:    [[TMP37:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP33]]
-; CHECK-NEXT:    [[TMP38:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP34]]
-; CHECK-NEXT:    [[TMP39:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP35]]
+; CHECK-NEXT:    [[B_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP3]]
+; CHECK-NEXT:    [[TMP37:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP33]]
+; CHECK-NEXT:    [[TMP38:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP34]]
+; CHECK-NEXT:    [[TMP39:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP35]]
 ; CHECK-NEXT:    [[LB_1:%.*]] = load float, ptr [[B_1]], align 4
 ; CHECK-NEXT:    [[TMP41:%.*]] = load float, ptr [[TMP37]], align 4
 ; CHECK-NEXT:    [[TMP42:%.*]] = load float, ptr [[TMP38]], align 4
@@ -1730,10 +1730,10 @@ define void @two_store_groups_shared_tree(ptr noalias %A, ptr noalias %B, ptr no
 ; CHECK-NEXT:    [[TMP46:%.*]] = insertelement <4 x float> [[TMP45]], float [[TMP42]], i64 2
 ; CHECK-NEXT:    [[TMP47:%.*]] = insertelement <4 x float> [[TMP46]], float [[TMP43]], i64 3
 ; CHECK-NEXT:    [[TMP48:%.*]] = fmul fast <4 x float> [[TMP47]], [[BROADCAST_SPLAT]]
-; CHECK-NEXT:    [[A_1:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP3]]
-; CHECK-NEXT:    [[TMP50:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP33]]
-; CHECK-NEXT:    [[TMP51:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP34]]
-; CHECK-NEXT:    [[TMP52:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP35]]
+; CHECK-NEXT:    [[A_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP3]]
+; CHECK-NEXT:    [[TMP50:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP33]]
+; CHECK-NEXT:    [[TMP51:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP34]]
+; CHECK-NEXT:    [[TMP52:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP35]]
 ; CHECK-NEXT:    [[M_1:%.*]] = extractelement <4 x float> [[TMP48]], i64 0
 ; CHECK-NEXT:    store float [[M_1]], ptr [[A_1]], align 4
 ; CHECK-NEXT:    [[TMP54:%.*]] = extractelement <4 x float> [[TMP48]], i64 1
@@ -1742,10 +1742,10 @@ define void @two_store_groups_shared_tree(ptr noalias %A, ptr noalias %B, ptr no
 ; CHECK-NEXT:    store float [[TMP55]], ptr [[TMP51]], align 4
 ; CHECK-NEXT:    [[TMP56:%.*]] = extractelement <4 x float> [[TMP48]], i64 3
 ; CHECK-NEXT:    store float [[TMP56]], ptr [[TMP52]], align 4
-; CHECK-NEXT:    [[TMP19:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP3]]
-; CHECK-NEXT:    [[TMP58:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP33]]
-; CHECK-NEXT:    [[TMP59:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP34]]
-; CHECK-NEXT:    [[TMP60:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP35]]
+; CHECK-NEXT:    [[TMP19:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP3]]
+; CHECK-NEXT:    [[TMP58:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP33]]
+; CHECK-NEXT:    [[TMP59:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP34]]
+; CHECK-NEXT:    [[TMP60:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP35]]
 ; CHECK-NEXT:    store float [[M_1]], ptr [[TMP19]], align 4
 ; CHECK-NEXT:    store float [[TMP54]], ptr [[TMP58]], align 4
 ; CHECK-NEXT:    store float [[TMP55]], ptr [[TMP59]], align 4
@@ -1754,10 +1754,10 @@ define void @two_store_groups_shared_tree(ptr noalias %A, ptr noalias %B, ptr no
 ; CHECK-NEXT:    [[TMP62:%.*]] = add nuw nsw i64 [[TMP11]], 2
 ; CHECK-NEXT:    [[TMP63:%.*]] = add nuw nsw i64 [[TMP24]], 2
 ; CHECK-NEXT:    [[TMP64:%.*]] = add nuw nsw i64 [[TMP28]], 2
-; CHECK-NEXT:    [[B_2:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP4]]
-; CHECK-NEXT:    [[TMP66:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP62]]
-; CHECK-NEXT:    [[TMP67:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP63]]
-; CHECK-NEXT:    [[TMP68:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP64]]
+; CHECK-NEXT:    [[B_2:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP4]]
+; CHECK-NEXT:    [[TMP66:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP62]]
+; CHECK-NEXT:    [[TMP67:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP63]]
+; CHECK-NEXT:    [[TMP68:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP64]]
 ; CHECK-NEXT:    [[LB_2:%.*]] = load float, ptr [[B_2]], align 4
 ; CHECK-NEXT:    [[TMP70:%.*]] = load float, ptr [[TMP66]], align 4
 ; CHECK-NEXT:    [[TMP71:%.*]] = load float, ptr [[TMP67]], align 4
@@ -1767,10 +1767,10 @@ define void @two_store_groups_shared_tree(ptr noalias %A, ptr noalias %B, ptr no
 ; CHECK-NEXT:    [[TMP75:%.*]] = insertelement <4 x float> [[TMP74]], float [[TMP71]], i64 2
 ; CHECK-NEXT:    [[TMP76:%.*]] = insertelement <4 x float> [[TMP75]], float [[TMP72]], i64 3
 ; CHECK-NEXT:    [[TMP77:%.*]] = fmul fast <4 x float> [[TMP76]], [[BROADCAST_SPLAT]]
-; CHECK-NEXT:    [[A_2:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP4]]
-; CHECK-NEXT:    [[TMP79:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP62]]
-; CHECK-NEXT:    [[TMP80:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP63]]
-; CHECK-NEXT:    [[TMP81:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP64]]
+; CHECK-NEXT:    [[A_2:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP4]]
+; CHECK-NEXT:    [[TMP79:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP62]]
+; CHECK-NEXT:    [[TMP80:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP63]]
+; CHECK-NEXT:    [[TMP81:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP64]]
 ; CHECK-NEXT:    [[M_2:%.*]] = extractelement <4 x float> [[TMP77]], i64 0
 ; CHECK-NEXT:    store float [[M_2]], ptr [[A_2]], align 4
 ; CHECK-NEXT:    [[TMP83:%.*]] = extractelement <4 x float> [[TMP77]], i64 1
@@ -1779,10 +1779,10 @@ define void @two_store_groups_shared_tree(ptr noalias %A, ptr noalias %B, ptr no
 ; CHECK-NEXT:    store float [[TMP84]], ptr [[TMP80]], align 4
 ; CHECK-NEXT:    [[TMP85:%.*]] = extractelement <4 x float> [[TMP77]], i64 3
 ; CHECK-NEXT:    store float [[TMP85]], ptr [[TMP81]], align 4
-; CHECK-NEXT:    [[TMP20:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP4]]
-; CHECK-NEXT:    [[TMP87:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP62]]
-; CHECK-NEXT:    [[TMP88:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP63]]
-; CHECK-NEXT:    [[TMP89:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP64]]
+; CHECK-NEXT:    [[TMP20:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP4]]
+; CHECK-NEXT:    [[TMP87:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP62]]
+; CHECK-NEXT:    [[TMP88:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP63]]
+; CHECK-NEXT:    [[TMP89:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP64]]
 ; CHECK-NEXT:    store float [[M_2]], ptr [[TMP20]], align 4
 ; CHECK-NEXT:    store float [[TMP83]], ptr [[TMP87]], align 4
 ; CHECK-NEXT:    store float [[TMP84]], ptr [[TMP88]], align 4
@@ -1791,10 +1791,10 @@ define void @two_store_groups_shared_tree(ptr noalias %A, ptr noalias %B, ptr no
 ; CHECK-NEXT:    [[TMP91:%.*]] = add nuw nsw i64 [[TMP11]], 3
 ; CHECK-NEXT:    [[TMP92:%.*]] = add nuw nsw i64 [[TMP24]], 3
 ; CHECK-NEXT:    [[TMP93:%.*]] = add nuw nsw i64 [[TMP28]], 3
-; CHECK-NEXT:    [[B_3:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP5]]
-; CHECK-NEXT:    [[TMP95:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP91]]
-; CHECK-NEXT:    [[TMP96:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP92]]
-; CHECK-NEXT:    [[TMP97:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP93]]
+; CHECK-NEXT:    [[B_3:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP95:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP91]]
+; CHECK-NEXT:    [[TMP96:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP92]]
+; CHECK-NEXT:    [[TMP97:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP93]]
 ; CHECK-NEXT:    [[LB_3:%.*]] = load float, ptr [[B_3]], align 4
 ; CHECK-NEXT:    [[TMP99:%.*]] = load float, ptr [[TMP95]], align 4
 ; CHECK-NEXT:    [[TMP100:%.*]] = load float, ptr [[TMP96]], align 4
@@ -1804,10 +1804,10 @@ define void @two_store_groups_shared_tree(ptr noalias %A, ptr noalias %B, ptr no
 ; CHECK-NEXT:    [[TMP104:%.*]] = insertelement <4 x float> [[TMP103]], float [[TMP100]], i64 2
 ; CHECK-NEXT:    [[TMP105:%.*]] = insertelement <4 x float> [[TMP104]], float [[TMP101]], i64 3
 ; CHECK-NEXT:    [[TMP106:%.*]] = fmul fast <4 x float> [[TMP105]], [[BROADCAST_SPLAT]]
-; CHECK-NEXT:    [[A_3:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP5]]
-; CHECK-NEXT:    [[TMP108:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP91]]
-; CHECK-NEXT:    [[TMP109:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP92]]
-; CHECK-NEXT:    [[TMP110:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP93]]
+; CHECK-NEXT:    [[A_3:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP108:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP91]]
+; CHECK-NEXT:    [[TMP109:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP92]]
+; CHECK-NEXT:    [[TMP110:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP93]]
 ; CHECK-NEXT:    [[M_3:%.*]] = extractelement <4 x float> [[TMP106]], i64 0
 ; CHECK-NEXT:    store float [[M_3]], ptr [[A_3]], align 4
 ; CHECK-NEXT:    [[TMP112:%.*]] = extractelement <4 x float> [[TMP106]], i64 1
@@ -1816,10 +1816,10 @@ define void @two_store_groups_shared_tree(ptr noalias %A, ptr noalias %B, ptr no
 ; CHECK-NEXT:    store float [[TMP113]], ptr [[TMP109]], align 4
 ; CHECK-NEXT:    [[TMP114:%.*]] = extractelement <4 x float> [[TMP106]], i64 3
 ; CHECK-NEXT:    store float [[TMP114]], ptr [[TMP110]], align 4
-; CHECK-NEXT:    [[TMP21:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP5]]
-; CHECK-NEXT:    [[TMP116:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP91]]
-; CHECK-NEXT:    [[TMP117:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP92]]
-; CHECK-NEXT:    [[TMP118:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP93]]
+; CHECK-NEXT:    [[TMP21:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP116:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP91]]
+; CHECK-NEXT:    [[TMP117:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP92]]
+; CHECK-NEXT:    [[TMP118:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP93]]
 ; CHECK-NEXT:    store float [[M_3]], ptr [[TMP21]], align 4
 ; CHECK-NEXT:    store float [[TMP112]], ptr [[TMP116]], align 4
 ; CHECK-NEXT:    store float [[TMP113]], ptr [[TMP117]], align 4
@@ -1828,10 +1828,10 @@ define void @two_store_groups_shared_tree(ptr noalias %A, ptr noalias %B, ptr no
 ; CHECK-NEXT:    [[TMP120:%.*]] = add nuw nsw i64 [[TMP11]], 4
 ; CHECK-NEXT:    [[TMP121:%.*]] = add nuw nsw i64 [[TMP24]], 4
 ; CHECK-NEXT:    [[TMP122:%.*]] = add nuw nsw i64 [[TMP28]], 4
-; CHECK-NEXT:    [[B_4:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[O_4]]
-; CHECK-NEXT:    [[TMP124:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP120]]
-; CHECK-NEXT:    [[TMP125:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP121]]
-; CHECK-NEXT:    [[TMP126:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP122]]
+; CHECK-NEXT:    [[B_4:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[O_4]]
+; CHECK-NEXT:    [[TMP124:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP120]]
+; CHECK-NEXT:    [[TMP125:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP121]]
+; CHECK-NEXT:    [[TMP126:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP122]]
 ; CHECK-NEXT:    [[LB_4:%.*]] = load float, ptr [[B_4]], align 4
 ; CHECK-NEXT:    [[TMP128:%.*]] = load float, ptr [[TMP124]], align 4
 ; CHECK-NEXT:    [[TMP129:%.*]] = load float, ptr [[TMP125]], align 4
@@ -1841,10 +1841,10 @@ define void @two_store_groups_shared_tree(ptr noalias %A, ptr noalias %B, ptr no
 ; CHECK-NEXT:    [[TMP133:%.*]] = insertelement <4 x float> [[TMP132]], float [[TMP129]], i64 2
 ; CHECK-NEXT:    [[TMP134:%.*]] = insertelement <4 x float> [[TMP133]], float [[TMP130]], i64 3
 ; CHECK-NEXT:    [[TMP135:%.*]] = fmul fast <4 x float> [[TMP134]], [[BROADCAST_SPLAT]]
-; CHECK-NEXT:    [[A_4:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[O_4]]
-; CHECK-NEXT:    [[TMP137:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP120]]
-; CHECK-NEXT:    [[TMP138:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP121]]
-; CHECK-NEXT:    [[TMP139:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP122]]
+; CHECK-NEXT:    [[A_4:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[O_4]]
+; CHECK-NEXT:    [[TMP137:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP120]]
+; CHECK-NEXT:    [[TMP138:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP121]]
+; CHECK-NEXT:    [[TMP139:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP122]]
 ; CHECK-NEXT:    [[M_4:%.*]] = extractelement <4 x float> [[TMP135]], i64 0
 ; CHECK-NEXT:    store float [[M_4]], ptr [[A_4]], align 4
 ; CHECK-NEXT:    [[TMP141:%.*]] = extractelement <4 x float> [[TMP135]], i64 1
@@ -1853,10 +1853,10 @@ define void @two_store_groups_shared_tree(ptr noalias %A, ptr noalias %B, ptr no
 ; CHECK-NEXT:    store float [[TMP142]], ptr [[TMP138]], align 4
 ; CHECK-NEXT:    [[TMP143:%.*]] = extractelement <4 x float> [[TMP135]], i64 3
 ; CHECK-NEXT:    store float [[TMP143]], ptr [[TMP139]], align 4
-; CHECK-NEXT:    [[C_4:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[O_4]]
-; CHECK-NEXT:    [[TMP145:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP120]]
-; CHECK-NEXT:    [[TMP146:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP121]]
-; CHECK-NEXT:    [[TMP147:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP122]]
+; CHECK-NEXT:    [[C_4:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[O_4]]
+; CHECK-NEXT:    [[TMP145:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP120]]
+; CHECK-NEXT:    [[TMP146:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP121]]
+; CHECK-NEXT:    [[TMP147:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP122]]
 ; CHECK-NEXT:    store float [[M_4]], ptr [[C_4]], align 4
 ; CHECK-NEXT:    store float [[TMP141]], ptr [[TMP145]], align 4
 ; CHECK-NEXT:    store float [[TMP142]], ptr [[TMP146]], align 4
@@ -1945,10 +1945,10 @@ define void @store_groups_with_different_factors(ptr noalias %A, ptr noalias %B,
 ; CHECK-NEXT:    [[TMP8:%.*]] = mul nuw nsw i64 [[TMP3]], 6
 ; CHECK-NEXT:    [[TMP9:%.*]] = mul nuw nsw i64 [[TMP7]], 6
 ; CHECK-NEXT:    [[TMP10:%.*]] = mul nuw nsw i64 [[TMP11]], 6
-; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP1]]
-; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP8]]
-; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP9]]
-; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP10]]
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP1]]
+; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP8]]
+; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP9]]
+; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP10]]
 ; CHECK-NEXT:    [[TMP15:%.*]] = load float, ptr [[TMP2]], align 4
 ; CHECK-NEXT:    [[TMP16:%.*]] = load float, ptr [[TMP12]], align 4
 ; CHECK-NEXT:    [[TMP17:%.*]] = load float, ptr [[TMP13]], align 4
@@ -1958,10 +1958,10 @@ define void @store_groups_with_different_factors(ptr noalias %A, ptr noalias %B,
 ; CHECK-NEXT:    [[TMP21:%.*]] = insertelement <4 x float> [[TMP20]], float [[TMP17]], i64 2
 ; CHECK-NEXT:    [[TMP22:%.*]] = insertelement <4 x float> [[TMP21]], float [[TMP18]], i64 3
 ; CHECK-NEXT:    [[TMP23:%.*]] = fmul fast <4 x float> [[TMP22]], [[BROADCAST_SPLAT]]
-; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP1]]
-; CHECK-NEXT:    [[TMP25:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP8]]
-; CHECK-NEXT:    [[TMP26:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP9]]
-; CHECK-NEXT:    [[TMP27:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP10]]
+; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP1]]
+; CHECK-NEXT:    [[TMP25:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP8]]
+; CHECK-NEXT:    [[TMP26:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP9]]
+; CHECK-NEXT:    [[TMP27:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP10]]
 ; CHECK-NEXT:    [[TMP28:%.*]] = extractelement <4 x float> [[TMP23]], i64 0
 ; CHECK-NEXT:    store float [[TMP28]], ptr [[TMP4]], align 4
 ; CHECK-NEXT:    [[TMP29:%.*]] = extractelement <4 x float> [[TMP23]], i64 1
@@ -1970,10 +1970,10 @@ define void @store_groups_with_different_factors(ptr noalias %A, ptr noalias %B,
 ; CHECK-NEXT:    store float [[TMP30]], ptr [[TMP26]], align 4
 ; CHECK-NEXT:    [[TMP31:%.*]] = extractelement <4 x float> [[TMP23]], i64 3
 ; CHECK-NEXT:    store float [[TMP31]], ptr [[TMP27]], align 4
-; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP0]]
-; CHECK-NEXT:    [[TMP33:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP24]]
-; CHECK-NEXT:    [[TMP34:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP32]]
-; CHECK-NEXT:    [[TMP35:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP6]]
+; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP0]]
+; CHECK-NEXT:    [[TMP33:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP24]]
+; CHECK-NEXT:    [[TMP34:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP32]]
+; CHECK-NEXT:    [[TMP35:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP6]]
 ; CHECK-NEXT:    store float [[TMP28]], ptr [[TMP5]], align 4
 ; CHECK-NEXT:    store float [[TMP29]], ptr [[TMP33]], align 4
 ; CHECK-NEXT:    store float [[TMP30]], ptr [[TMP34]], align 4
@@ -1986,10 +1986,10 @@ define void @store_groups_with_different_factors(ptr noalias %A, ptr noalias %B,
 ; CHECK-NEXT:    [[TMP41:%.*]] = add nuw nsw i64 [[TMP8]], 1
 ; CHECK-NEXT:    [[TMP42:%.*]] = add nuw nsw i64 [[TMP9]], 1
 ; CHECK-NEXT:    [[TMP43:%.*]] = add nuw nsw i64 [[TMP10]], 1
-; CHECK-NEXT:    [[TMP44:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP40]]
-; CHECK-NEXT:    [[TMP45:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP41]]
-; CHECK-NEXT:    [[TMP46:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP42]]
-; CHECK-NEXT:    [[TMP47:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP43]]
+; CHECK-NEXT:    [[TMP44:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP40]]
+; CHECK-NEXT:    [[TMP45:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP41]]
+; CHECK-NEXT:    [[TMP46:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP42]]
+; CHECK-NEXT:    [[TMP47:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP43]]
 ; CHECK-NEXT:    [[TMP48:%.*]] = load float, ptr [[TMP44]], align 4
 ; CHECK-NEXT:    [[TMP49:%.*]] = load float, ptr [[TMP45]], align 4
 ; CHECK-NEXT:    [[TMP50:%.*]] = load float, ptr [[TMP46]], align 4
@@ -1999,10 +1999,10 @@ define void @store_groups_with_different_factors(ptr noalias %A, ptr noalias %B,
 ; CHECK-NEXT:    [[TMP54:%.*]] = insertelement <4 x float> [[TMP53]], float [[TMP50]], i64 2
 ; CHECK-NEXT:    [[TMP55:%.*]] = insertelement <4 x float> [[TMP54]], float [[TMP51]], i64 3
 ; CHECK-NEXT:    [[TMP56:%.*]] = fmul fast <4 x float> [[TMP55]], [[BROADCAST_SPLAT]]
-; CHECK-NEXT:    [[TMP57:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP40]]
-; CHECK-NEXT:    [[TMP58:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP41]]
-; CHECK-NEXT:    [[TMP59:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP42]]
-; CHECK-NEXT:    [[TMP60:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP43]]
+; CHECK-NEXT:    [[TMP57:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP40]]
+; CHECK-NEXT:    [[TMP58:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP41]]
+; CHECK-NEXT:    [[TMP59:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP42]]
+; CHECK-NEXT:    [[TMP60:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP43]]
 ; CHECK-NEXT:    [[TMP61:%.*]] = extractelement <4 x float> [[TMP56]], i64 0
 ; CHECK-NEXT:    store float [[TMP61]], ptr [[TMP57]], align 4
 ; CHECK-NEXT:    [[TMP62:%.*]] = extractelement <4 x float> [[TMP56]], i64 1
@@ -2011,10 +2011,10 @@ define void @store_groups_with_different_factors(ptr noalias %A, ptr noalias %B,
 ; CHECK-NEXT:    store float [[TMP63]], ptr [[TMP59]], align 4
 ; CHECK-NEXT:    [[TMP64:%.*]] = extractelement <4 x float> [[TMP56]], i64 3
 ; CHECK-NEXT:    store float [[TMP64]], ptr [[TMP60]], align 4
-; CHECK-NEXT:    [[TMP65:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP36]]
-; CHECK-NEXT:    [[TMP66:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP37]]
-; CHECK-NEXT:    [[TMP67:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP38]]
-; CHECK-NEXT:    [[TMP68:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP39]]
+; CHECK-NEXT:    [[TMP65:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP36]]
+; CHECK-NEXT:    [[TMP66:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP37]]
+; CHECK-NEXT:    [[TMP67:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP38]]
+; CHECK-NEXT:    [[TMP68:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP39]]
 ; CHECK-NEXT:    store float [[TMP61]], ptr [[TMP65]], align 4
 ; CHECK-NEXT:    store float [[TMP62]], ptr [[TMP66]], align 4
 ; CHECK-NEXT:    store float [[TMP63]], ptr [[TMP67]], align 4
@@ -2027,10 +2027,10 @@ define void @store_groups_with_different_factors(ptr noalias %A, ptr noalias %B,
 ; CHECK-NEXT:    [[TMP74:%.*]] = add nuw nsw i64 [[TMP8]], 2
 ; CHECK-NEXT:    [[TMP75:%.*]] = add nuw nsw i64 [[TMP9]], 2
 ; CHECK-NEXT:    [[TMP76:%.*]] = add nuw nsw i64 [[TMP10]], 2
-; CHECK-NEXT:    [[TMP77:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP73]]
-; CHECK-NEXT:    [[TMP78:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP74]]
-; CHECK-NEXT:    [[TMP79:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP75]]
-; CHECK-NEXT:    [[TMP80:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP76]]
+; CHECK-NEXT:    [[TMP77:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP73]]
+; CHECK-NEXT:    [[TMP78:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP74]]
+; CHECK-NEXT:    [[TMP79:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP75]]
+; CHECK-NEXT:    [[TMP80:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP76]]
 ; CHECK-NEXT:    [[TMP81:%.*]] = load float, ptr [[TMP77]], align 4
 ; CHECK-NEXT:    [[TMP82:%.*]] = load float, ptr [[TMP78]], align 4
 ; CHECK-NEXT:    [[TMP83:%.*]] = load float, ptr [[TMP79]], align 4
@@ -2040,10 +2040,10 @@ define void @store_groups_with_different_factors(ptr noalias %A, ptr noalias %B,
 ; CHECK-NEXT:    [[TMP87:%.*]] = insertelement <4 x float> [[TMP86]], float [[TMP83]], i64 2
 ; CHECK-NEXT:    [[TMP88:%.*]] = insertelement <4 x float> [[TMP87]], float [[TMP84]], i64 3
 ; CHECK-NEXT:    [[TMP89:%.*]] = fmul fast <4 x float> [[TMP88]], [[BROADCAST_SPLAT]]
-; CHECK-NEXT:    [[TMP90:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP73]]
-; CHECK-NEXT:    [[TMP91:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP74]]
-; CHECK-NEXT:    [[TMP92:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP75]]
-; CHECK-NEXT:    [[TMP93:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP76]]
+; CHECK-NEXT:    [[TMP90:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP73]]
+; CHECK-NEXT:    [[TMP91:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP74]]
+; CHECK-NEXT:    [[TMP92:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP75]]
+; CHECK-NEXT:    [[TMP93:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP76]]
 ; CHECK-NEXT:    [[TMP94:%.*]] = extractelement <4 x float> [[TMP89]], i64 0
 ; CHECK-NEXT:    store float [[TMP94]], ptr [[TMP90]], align 4
 ; CHECK-NEXT:    [[TMP95:%.*]] = extractelement <4 x float> [[TMP89]], i64 1
@@ -2052,10 +2052,10 @@ define void @store_groups_with_different_factors(ptr noalias %A, ptr noalias %B,
 ; CHECK-NEXT:    store float [[TMP96]], ptr [[TMP92]], align 4
 ; CHECK-NEXT:    [[TMP97:%.*]] = extractelement <4 x float> [[TMP89]], i64 3
 ; CHECK-NEXT:    store float [[TMP97]], ptr [[TMP93]], align 4
-; CHECK-NEXT:    [[TMP98:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP69]]
-; CHECK-NEXT:    [[TMP99:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP70]]
-; CHECK-NEXT:    [[TMP100:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP71]]
-; CHECK-NEXT:    [[TMP101:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP72]]
+; CHECK-NEXT:    [[TMP98:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP69]]
+; CHECK-NEXT:    [[TMP99:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP70]]
+; CHECK-NEXT:    [[TMP100:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP71]]
+; CHECK-NEXT:    [[TMP101:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP72]]
 ; CHECK-NEXT:    store float [[TMP94]], ptr [[TMP98]], align 4
 ; CHECK-NEXT:    store float [[TMP95]], ptr [[TMP99]], align 4
 ; CHECK-NEXT:    store float [[TMP96]], ptr [[TMP100]], align 4
@@ -2068,10 +2068,10 @@ define void @store_groups_with_different_factors(ptr noalias %A, ptr noalias %B,
 ; CHECK-NEXT:    [[TMP107:%.*]] = add nuw nsw i64 [[TMP8]], 3
 ; CHECK-NEXT:    [[TMP108:%.*]] = add nuw nsw i64 [[TMP9]], 3
 ; CHECK-NEXT:    [[TMP109:%.*]] = add nuw nsw i64 [[TMP10]], 3
-; CHECK-NEXT:    [[TMP110:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP106]]
-; CHECK-NEXT:    [[TMP111:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP107]]
-; CHECK-NEXT:    [[TMP112:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP108]]
-; CHECK-NEXT:    [[TMP113:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP109]]
+; CHECK-NEXT:    [[TMP110:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP106]]
+; CHECK-NEXT:    [[TMP111:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP107]]
+; CHECK-NEXT:    [[TMP112:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP108]]
+; CHECK-NEXT:    [[TMP113:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP109]]
 ; CHECK-NEXT:    [[TMP114:%.*]] = load float, ptr [[TMP110]], align 4
 ; CHECK-NEXT:    [[TMP115:%.*]] = load float, ptr [[TMP111]], align 4
 ; CHECK-NEXT:    [[TMP116:%.*]] = load float, ptr [[TMP112]], align 4
@@ -2081,10 +2081,10 @@ define void @store_groups_with_different_factors(ptr noalias %A, ptr noalias %B,
 ; CHECK-NEXT:    [[TMP120:%.*]] = insertelement <4 x float> [[TMP119]], float [[TMP116]], i64 2
 ; CHECK-NEXT:    [[TMP121:%.*]] = insertelement <4 x float> [[TMP120]], float [[TMP117]], i64 3
 ; CHECK-NEXT:    [[TMP122:%.*]] = fmul fast <4 x float> [[TMP121]], [[BROADCAST_SPLAT]]
-; CHECK-NEXT:    [[TMP123:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP106]]
-; CHECK-NEXT:    [[TMP124:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP107]]
-; CHECK-NEXT:    [[TMP125:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP108]]
-; CHECK-NEXT:    [[TMP126:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP109]]
+; CHECK-NEXT:    [[TMP123:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP106]]
+; CHECK-NEXT:    [[TMP124:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP107]]
+; CHECK-NEXT:    [[TMP125:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP108]]
+; CHECK-NEXT:    [[TMP126:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP109]]
 ; CHECK-NEXT:    [[TMP127:%.*]] = extractelement <4 x float> [[TMP122]], i64 0
 ; CHECK-NEXT:    store float [[TMP127]], ptr [[TMP123]], align 4
 ; CHECK-NEXT:    [[TMP128:%.*]] = extractelement <4 x float> [[TMP122]], i64 1
@@ -2093,10 +2093,10 @@ define void @store_groups_with_different_factors(ptr noalias %A, ptr noalias %B,
 ; CHECK-NEXT:    store float [[TMP129]], ptr [[TMP125]], align 4
 ; CHECK-NEXT:    [[TMP130:%.*]] = extractelement <4 x float> [[TMP122]], i64 3
 ; CHECK-NEXT:    store float [[TMP130]], ptr [[TMP126]], align 4
-; CHECK-NEXT:    [[TMP131:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP102]]
-; CHECK-NEXT:    [[TMP132:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP103]]
-; CHECK-NEXT:    [[TMP133:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP104]]
-; CHECK-NEXT:    [[TMP134:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP105]]
+; CHECK-NEXT:    [[TMP131:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP102]]
+; CHECK-NEXT:    [[TMP132:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP103]]
+; CHECK-NEXT:    [[TMP133:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP104]]
+; CHECK-NEXT:    [[TMP134:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP105]]
 ; CHECK-NEXT:    store float [[TMP127]], ptr [[TMP131]], align 4
 ; CHECK-NEXT:    store float [[TMP128]], ptr [[TMP132]], align 4
 ; CHECK-NEXT:    store float [[TMP129]], ptr [[TMP133]], align 4
@@ -2109,10 +2109,10 @@ define void @store_groups_with_different_factors(ptr noalias %A, ptr noalias %B,
 ; CHECK-NEXT:    [[TMP140:%.*]] = add nuw nsw i64 [[TMP8]], 4
 ; CHECK-NEXT:    [[TMP141:%.*]] = add nuw nsw i64 [[TMP9]], 4
 ; CHECK-NEXT:    [[TMP142:%.*]] = add nuw nsw i64 [[TMP10]], 4
-; CHECK-NEXT:    [[TMP143:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP139]]
-; CHECK-NEXT:    [[TMP144:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP140]]
-; CHECK-NEXT:    [[TMP145:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP141]]
-; CHECK-NEXT:    [[TMP146:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP142]]
+; CHECK-NEXT:    [[TMP143:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP139]]
+; CHECK-NEXT:    [[TMP144:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP140]]
+; CHECK-NEXT:    [[TMP145:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP141]]
+; CHECK-NEXT:    [[TMP146:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP142]]
 ; CHECK-NEXT:    [[TMP147:%.*]] = load float, ptr [[TMP143]], align 4
 ; CHECK-NEXT:    [[TMP148:%.*]] = load float, ptr [[TMP144]], align 4
 ; CHECK-NEXT:    [[TMP149:%.*]] = load float, ptr [[TMP145]], align 4
@@ -2122,10 +2122,10 @@ define void @store_groups_with_different_factors(ptr noalias %A, ptr noalias %B,
 ; CHECK-NEXT:    [[TMP153:%.*]] = insertelement <4 x float> [[TMP152]], float [[TMP149]], i64 2
 ; CHECK-NEXT:    [[TMP154:%.*]] = insertelement <4 x float> [[TMP153]], float [[TMP150]], i64 3
 ; CHECK-NEXT:    [[TMP155:%.*]] = fmul fast <4 x float> [[TMP154]], [[BROADCAST_SPLAT]]
-; CHECK-NEXT:    [[TMP156:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP139]]
-; CHECK-NEXT:    [[TMP157:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP140]]
-; CHECK-NEXT:    [[TMP158:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP141]]
-; CHECK-NEXT:    [[TMP159:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP142]]
+; CHECK-NEXT:    [[TMP156:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP139]]
+; CHECK-NEXT:    [[TMP157:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP140]]
+; CHECK-NEXT:    [[TMP158:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP141]]
+; CHECK-NEXT:    [[TMP159:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP142]]
 ; CHECK-NEXT:    [[TMP160:%.*]] = extractelement <4 x float> [[TMP155]], i64 0
 ; CHECK-NEXT:    store float [[TMP160]], ptr [[TMP156]], align 4
 ; CHECK-NEXT:    [[TMP161:%.*]] = extractelement <4 x float> [[TMP155]], i64 1
@@ -2134,10 +2134,10 @@ define void @store_groups_with_different_factors(ptr noalias %A, ptr noalias %B,
 ; CHECK-NEXT:    store float [[TMP162]], ptr [[TMP158]], align 4
 ; CHECK-NEXT:    [[TMP163:%.*]] = extractelement <4 x float> [[TMP155]], i64 3
 ; CHECK-NEXT:    store float [[TMP163]], ptr [[TMP159]], align 4
-; CHECK-NEXT:    [[TMP164:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP135]]
-; CHECK-NEXT:    [[TMP165:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP136]]
-; CHECK-NEXT:    [[TMP166:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP137]]
-; CHECK-NEXT:    [[TMP167:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP138]]
+; CHECK-NEXT:    [[TMP164:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP135]]
+; CHECK-NEXT:    [[TMP165:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP136]]
+; CHECK-NEXT:    [[TMP166:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP137]]
+; CHECK-NEXT:    [[TMP167:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP138]]
 ; CHECK-NEXT:    store float [[TMP160]], ptr [[TMP164]], align 4
 ; CHECK-NEXT:    store float [[TMP161]], ptr [[TMP165]], align 4
 ; CHECK-NEXT:    store float [[TMP162]], ptr [[TMP166]], align 4
@@ -2146,10 +2146,10 @@ define void @store_groups_with_different_factors(ptr noalias %A, ptr noalias %B,
 ; CHECK-NEXT:    [[TMP169:%.*]] = add nuw nsw i64 [[TMP8]], 5
 ; CHECK-NEXT:    [[TMP170:%.*]] = add nuw nsw i64 [[TMP9]], 5
 ; CHECK-NEXT:    [[TMP171:%.*]] = add nuw nsw i64 [[TMP10]], 5
-; CHECK-NEXT:    [[TMP172:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP168]]
-; CHECK-NEXT:    [[TMP173:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP169]]
-; CHECK-NEXT:    [[TMP174:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP170]]
-; CHECK-NEXT:    [[TMP175:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP171]]
+; CHECK-NEXT:    [[TMP172:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP168]]
+; CHECK-NEXT:    [[TMP173:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP169]]
+; CHECK-NEXT:    [[TMP174:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP170]]
+; CHECK-NEXT:    [[TMP175:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP171]]
 ; CHECK-NEXT:    [[TMP176:%.*]] = load float, ptr [[TMP172]], align 4
 ; CHECK-NEXT:    [[TMP177:%.*]] = load float, ptr [[TMP173]], align 4
 ; CHECK-NEXT:    [[TMP178:%.*]] = load float, ptr [[TMP174]], align 4
@@ -2159,10 +2159,10 @@ define void @store_groups_with_different_factors(ptr noalias %A, ptr noalias %B,
 ; CHECK-NEXT:    [[TMP182:%.*]] = insertelement <4 x float> [[TMP181]], float [[TMP178]], i64 2
 ; CHECK-NEXT:    [[TMP183:%.*]] = insertelement <4 x float> [[TMP182]], float [[TMP179]], i64 3
 ; CHECK-NEXT:    [[TMP184:%.*]] = fmul fast <4 x float> [[TMP183]], [[BROADCAST_SPLAT]]
-; CHECK-NEXT:    [[TMP185:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP168]]
-; CHECK-NEXT:    [[TMP186:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP169]]
-; CHECK-NEXT:    [[TMP187:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP170]]
-; CHECK-NEXT:    [[TMP188:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[TMP171]]
+; CHECK-NEXT:    [[TMP185:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP168]]
+; CHECK-NEXT:    [[TMP186:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP169]]
+; CHECK-NEXT:    [[TMP187:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP170]]
+; CHECK-NEXT:    [[TMP188:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[TMP171]]
 ; CHECK-NEXT:    [[TMP189:%.*]] = extractelement <4 x float> [[TMP184]], i64 0
 ; CHECK-NEXT:    store float [[TMP189]], ptr [[TMP185]], align 4
 ; CHECK-NEXT:    [[TMP190:%.*]] = extractelement <4 x float> [[TMP184]], i64 1
@@ -2255,34 +2255,34 @@ define void @load_store_factor5_uniform_select(ptr noalias %A, ptr noalias %B, i
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[TMP2:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-NEXT:    [[TMP6:%.*]] = mul nuw nsw i64 [[TMP2]], 5
-; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP6]]
+; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP6]]
 ; CHECK-NEXT:    [[LB_0:%.*]] = load float, ptr [[TMP10]], align 4
 ; CHECK-NEXT:    [[S_0:%.*]] = select i1 [[C]], float [[LB_0]], float 0.000000e+00
-; CHECK-NEXT:    [[A_0:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP6]]
+; CHECK-NEXT:    [[A_0:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP6]]
 ; CHECK-NEXT:    store float [[S_0]], ptr [[A_0]], align 4
 ; CHECK-NEXT:    [[TMP3:%.*]] = add nuw nsw i64 [[TMP6]], 1
-; CHECK-NEXT:    [[B_1:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP3]]
+; CHECK-NEXT:    [[B_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP3]]
 ; CHECK-NEXT:    [[LB_1:%.*]] = load float, ptr [[B_1]], align 4
 ; CHECK-NEXT:    [[S_1:%.*]] = select i1 [[C]], float [[LB_1]], float 0.000000e+00
-; CHECK-NEXT:    [[TMP16:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP3]]
+; CHECK-NEXT:    [[TMP16:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP3]]
 ; CHECK-NEXT:    store float [[S_1]], ptr [[TMP16]], align 4
 ; CHECK-NEXT:    [[TMP4:%.*]] = add nuw nsw i64 [[TMP6]], 2
-; CHECK-NEXT:    [[B_2:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP4]]
+; CHECK-NEXT:    [[B_2:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP4]]
 ; CHECK-NEXT:    [[LB_2:%.*]] = load float, ptr [[B_2]], align 4
 ; CHECK-NEXT:    [[S_2:%.*]] = select i1 [[C]], float [[LB_2]], float 0.000000e+00
-; CHECK-NEXT:    [[TMP17:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP4]]
+; CHECK-NEXT:    [[TMP17:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP4]]
 ; CHECK-NEXT:    store float [[S_2]], ptr [[TMP17]], align 4
 ; CHECK-NEXT:    [[TMP5:%.*]] = add nuw nsw i64 [[TMP6]], 3
-; CHECK-NEXT:    [[B_3:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP5]]
+; CHECK-NEXT:    [[B_3:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP5]]
 ; CHECK-NEXT:    [[LB_3:%.*]] = load float, ptr [[B_3]], align 4
 ; CHECK-NEXT:    [[S_3:%.*]] = select i1 [[C]], float [[LB_3]], float 0.000000e+00
-; CHECK-NEXT:    [[TMP18:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP18:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP5]]
 ; CHECK-NEXT:    store float [[S_3]], ptr [[TMP18]], align 4
 ; CHECK-NEXT:    [[O_4:%.*]] = add nuw nsw i64 [[TMP6]], 4
-; CHECK-NEXT:    [[B_4:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[O_4]]
+; CHECK-NEXT:    [[B_4:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[O_4]]
 ; CHECK-NEXT:    [[LB_4:%.*]] = load float, ptr [[B_4]], align 4
 ; CHECK-NEXT:    [[S_4:%.*]] = select i1 [[C]], float [[LB_4]], float 0.000000e+00
-; CHECK-NEXT:    [[A_4:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[O_4]]
+; CHECK-NEXT:    [[A_4:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[O_4]]
 ; CHECK-NEXT:    store float [[S_4]], ptr [[A_4]], align 4
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw nsw i64 [[TMP2]], 1
 ; CHECK-NEXT:    [[TMP20:%.*]] = icmp eq i64 [[INDEX_NEXT]], 1000

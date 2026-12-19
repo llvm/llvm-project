@@ -1,5 +1,5 @@
 
-; RUN: opt -S -dxil-flatten-arrays  %s | FileCheck %s
+; RUN: opt -irparser-canonicalize-geps=false -S -dxil-flatten-arrays  %s | FileCheck %s
 
 ; CHECK-LABEL: alloca_2d_test
 define void @alloca_2d_test ()  {

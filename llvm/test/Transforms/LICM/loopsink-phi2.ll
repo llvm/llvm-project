@@ -23,13 +23,13 @@ define internal void @wibble() !prof !0 {
 ; CHECK:       bb4:
 ; CHECK-NEXT:    br i1 false, label [[BB3]], label [[BB6:%.*]]
 ; CHECK:       bb5:
-; CHECK-NEXT:    [[GETELEMENTPTR:%.*]] = getelementptr [[STRUCT_BLAM:%.*]], ptr null, i64 0, i32 1
+; CHECK-NEXT:    [[GETELEMENTPTR:%.*]] = getelementptr i8, ptr null, i64 16
 ; CHECK-NEXT:    br i1 false, label [[BB6]], label [[BB7:%.*]]
 ; CHECK:       bb6:
 ; CHECK-NEXT:    br label [[BB7]]
 ; CHECK:       bb7:
 ; CHECK-NEXT:    [[PHI:%.*]] = phi ptr [ null, [[BB6]] ], [ [[GETELEMENTPTR]], [[BB5]] ]
-; CHECK-NEXT:    [[GETELEMENTPTR1:%.*]] = getelementptr [[STRUCT_BLAM]], ptr null, i64 0, i32 1
+; CHECK-NEXT:    [[GETELEMENTPTR1:%.*]] = getelementptr i8, ptr null, i64 16
 ; CHECK-NEXT:    store ptr [[GETELEMENTPTR1]], ptr null, align 8
 ; CHECK-NEXT:    br label [[BB1]]
 ;

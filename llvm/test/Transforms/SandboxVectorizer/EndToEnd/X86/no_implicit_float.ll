@@ -5,8 +5,8 @@
 define void @no_implicit_float(ptr %ptr) noimplicitfloat {
 ; CHECK-LABEL: define void @no_implicit_float(
 ; CHECK-SAME: ptr [[PTR:%.*]]) #[[ATTR0:[0-9]+]] {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr double, ptr [[PTR]], i32 0
-; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr double, ptr [[PTR]], i32 1
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 8
 ; CHECK-NEXT:    [[LD0:%.*]] = load double, ptr [[PTR0]], align 8
 ; CHECK-NEXT:    [[LD1:%.*]] = load double, ptr [[PTR1]], align 8
 ; CHECK-NEXT:    store double [[LD0]], ptr [[PTR0]], align 8

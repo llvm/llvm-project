@@ -77,7 +77,7 @@ define zeroext i1 @just_one_past_the_end_alloca() {
 ; CHECK-LABEL: @just_one_past_the_end_alloca(
 ; CHECK-NEXT:    [[M:%.*]] = alloca i32, align 4
 ; CHECK-NEXT:    [[N:%.*]] = alloca i32, align 4
-; CHECK-NEXT:    [[X:%.*]] = getelementptr i32, ptr [[M]], i32 1
+; CHECK-NEXT:    [[X:%.*]] = getelementptr i8, ptr [[M]], i32 4
 ; CHECK-NEXT:    [[T:%.*]] = icmp eq ptr [[X]], [[N]]
 ; CHECK-NEXT:    ret i1 [[T]]
 ;

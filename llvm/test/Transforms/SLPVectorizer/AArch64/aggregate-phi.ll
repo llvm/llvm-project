@@ -15,7 +15,7 @@ define void @array_phi_loop(ptr %in, ptr %out, i64 %n, <4 x float> %ref) {
 ; CHECK-NEXT:    [[E1:%.*]] = extractvalue [4 x float] [[ACC]], 1
 ; CHECK-NEXT:    [[E2:%.*]] = extractvalue [4 x float] [[ACC]], 2
 ; CHECK-NEXT:    [[E3:%.*]] = extractvalue [4 x float] [[ACC]], 3
-; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds nuw float, ptr [[IN:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    [[V:%.*]] = load float, ptr [[P]], align 4
 ; CHECK-NEXT:    [[TMP6:%.*]] = insertelement <4 x float> poison, float [[E0]], i64 0
 ; CHECK-NEXT:    [[TMP7:%.*]] = insertelement <4 x float> [[TMP6]], float [[E1]], i64 1
@@ -43,9 +43,9 @@ define void @array_phi_loop(ptr %in, ptr %out, i64 %n, <4 x float> %ref) {
 ; CHECK-NEXT:    [[X1:%.*]] = extractvalue [4 x float] [[LCSSA]], 1
 ; CHECK-NEXT:    [[X2:%.*]] = extractvalue [4 x float] [[LCSSA]], 2
 ; CHECK-NEXT:    [[X3:%.*]] = extractvalue [4 x float] [[LCSSA]], 3
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw float, ptr [[OUT:%.*]], i64 1
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 2
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 3
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT:%.*]], i64 4
+; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 8
+; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 12
 ; CHECK-NEXT:    store float [[X0]], ptr [[OUT]], align 16
 ; CHECK-NEXT:    store float [[X1]], ptr [[O1]], align 4
 ; CHECK-NEXT:    store float [[X2]], ptr [[O2]], align 8
@@ -117,10 +117,10 @@ define void @struct_array_phi_loop(ptr %out, i64 %n) {
 ; CHECK-NEXT:    [[B1:%.*]] = extractvalue [4 x float] [[ARR]], 1
 ; CHECK-NEXT:    [[B2:%.*]] = extractvalue [4 x float] [[ARR]], 2
 ; CHECK-NEXT:    [[B3:%.*]] = extractvalue [4 x float] [[ARR]], 3
-; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw float, ptr [[OUT:%.*]], i64 [[IV]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 3
+; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 4
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 8
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 12
 ; CHECK-NEXT:    store float [[B0]], ptr [[BASE]], align 16
 ; CHECK-NEXT:    store float [[B1]], ptr [[P1]], align 4
 ; CHECK-NEXT:    store float [[B2]], ptr [[P2]], align 8
@@ -196,9 +196,9 @@ define void @array_phi_diamond(i1 %cond, ptr %in, ptr %out) {
 ; CHECK-NEXT:    [[E1:%.*]] = extractvalue [4 x float] [[RES]], 1
 ; CHECK-NEXT:    [[E2:%.*]] = extractvalue [4 x float] [[RES]], 2
 ; CHECK-NEXT:    [[E3:%.*]] = extractvalue [4 x float] [[RES]], 3
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw float, ptr [[OUT:%.*]], i64 1
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 2
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 3
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT:%.*]], i64 4
+; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 8
+; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 12
 ; CHECK-NEXT:    store float [[E0]], ptr [[OUT]], align 16
 ; CHECK-NEXT:    store float [[E1]], ptr [[O1]], align 4
 ; CHECK-NEXT:    store float [[E2]], ptr [[O2]], align 8
@@ -253,10 +253,10 @@ define void @array_phi_i32_mixed_nsw(ptr %in, ptr %out, i64 %n) {
 ; CHECK-NEXT:    [[E1:%.*]] = extractvalue [4 x i32] [[ACC]], 1
 ; CHECK-NEXT:    [[E2:%.*]] = extractvalue [4 x i32] [[ACC]], 2
 ; CHECK-NEXT:    [[E3:%.*]] = extractvalue [4 x i32] [[ACC]], 3
-; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw i32, ptr [[IN:%.*]], i64 [[IV]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw i32, ptr [[BASE]], i64 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw i32, ptr [[BASE]], i64 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw i32, ptr [[BASE]], i64 3
+; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 4
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 8
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 12
 ; CHECK-NEXT:    [[L0:%.*]] = load i32, ptr [[BASE]], align 16
 ; CHECK-NEXT:    [[L1:%.*]] = load i32, ptr [[P1]], align 4
 ; CHECK-NEXT:    [[L2:%.*]] = load i32, ptr [[P2]], align 8
@@ -278,9 +278,9 @@ define void @array_phi_i32_mixed_nsw(ptr %in, ptr %out, i64 %n) {
 ; CHECK-NEXT:    [[X1:%.*]] = extractvalue [4 x i32] [[LCSSA]], 1
 ; CHECK-NEXT:    [[X2:%.*]] = extractvalue [4 x i32] [[LCSSA]], 2
 ; CHECK-NEXT:    [[X3:%.*]] = extractvalue [4 x i32] [[LCSSA]], 3
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT:%.*]], i64 1
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 2
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 3
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT:%.*]], i64 4
+; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 8
+; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 12
 ; CHECK-NEXT:    store i32 [[X0]], ptr [[OUT]], align 16
 ; CHECK-NEXT:    store i32 [[X1]], ptr [[O1]], align 4
 ; CHECK-NEXT:    store i32 [[X2]], ptr [[O2]], align 8
@@ -344,10 +344,10 @@ define void @array_phi_escaping_insert(ptr %in, ptr %out, ptr %esc, i64 %n) {
 ; CHECK-NEXT:    [[E1:%.*]] = extractvalue [4 x float] [[ACC]], 1
 ; CHECK-NEXT:    [[E2:%.*]] = extractvalue [4 x float] [[ACC]], 2
 ; CHECK-NEXT:    [[E3:%.*]] = extractvalue [4 x float] [[ACC]], 3
-; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw float, ptr [[IN:%.*]], i64 [[IV]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 3
+; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 4
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 8
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 12
 ; CHECK-NEXT:    [[L0:%.*]] = load float, ptr [[BASE]], align 16
 ; CHECK-NEXT:    [[L1:%.*]] = load float, ptr [[P1]], align 4
 ; CHECK-NEXT:    [[L2:%.*]] = load float, ptr [[P2]], align 8
@@ -370,9 +370,9 @@ define void @array_phi_escaping_insert(ptr %in, ptr %out, ptr %esc, i64 %n) {
 ; CHECK-NEXT:    [[X1:%.*]] = extractvalue [4 x float] [[LCSSA]], 1
 ; CHECK-NEXT:    [[X2:%.*]] = extractvalue [4 x float] [[LCSSA]], 2
 ; CHECK-NEXT:    [[X3:%.*]] = extractvalue [4 x float] [[LCSSA]], 3
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw float, ptr [[OUT:%.*]], i64 1
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 2
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 3
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT:%.*]], i64 4
+; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 8
+; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 12
 ; CHECK-NEXT:    store float [[X0]], ptr [[OUT]], align 16
 ; CHECK-NEXT:    store float [[X1]], ptr [[O1]], align 4
 ; CHECK-NEXT:    store float [[X2]], ptr [[O2]], align 8
@@ -437,10 +437,10 @@ define [4 x float] @array_phi_external_ret(ptr %in, i64 %n) {
 ; CHECK-NEXT:    [[E1:%.*]] = extractvalue [4 x float] [[ACC]], 1
 ; CHECK-NEXT:    [[E2:%.*]] = extractvalue [4 x float] [[ACC]], 2
 ; CHECK-NEXT:    [[E3:%.*]] = extractvalue [4 x float] [[ACC]], 3
-; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw float, ptr [[IN:%.*]], i64 [[IV]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 3
+; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 4
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 8
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 12
 ; CHECK-NEXT:    [[L0:%.*]] = load float, ptr [[BASE]], align 16
 ; CHECK-NEXT:    [[L1:%.*]] = load float, ptr [[P1]], align 4
 ; CHECK-NEXT:    [[L2:%.*]] = load float, ptr [[P2]], align 8
@@ -506,10 +506,10 @@ define void @array_phi_unreachable_pred(ptr %in, ptr %out, i64 %n) {
 ; CHECK-NEXT:    [[E1:%.*]] = extractvalue [4 x float] [[ACC]], 1
 ; CHECK-NEXT:    [[E2:%.*]] = extractvalue [4 x float] [[ACC]], 2
 ; CHECK-NEXT:    [[E3:%.*]] = extractvalue [4 x float] [[ACC]], 3
-; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw float, ptr [[IN:%.*]], i64 [[IV]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 3
+; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 4
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 8
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 12
 ; CHECK-NEXT:    [[L0:%.*]] = load float, ptr [[BASE]], align 16
 ; CHECK-NEXT:    [[L1:%.*]] = load float, ptr [[P1]], align 4
 ; CHECK-NEXT:    [[L2:%.*]] = load float, ptr [[P2]], align 8
@@ -531,9 +531,9 @@ define void @array_phi_unreachable_pred(ptr %in, ptr %out, i64 %n) {
 ; CHECK-NEXT:    [[X1:%.*]] = extractvalue [4 x float] [[LCSSA]], 1
 ; CHECK-NEXT:    [[X2:%.*]] = extractvalue [4 x float] [[LCSSA]], 2
 ; CHECK-NEXT:    [[X3:%.*]] = extractvalue [4 x float] [[LCSSA]], 3
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw float, ptr [[OUT:%.*]], i64 1
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 2
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 3
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT:%.*]], i64 4
+; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 8
+; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 12
 ; CHECK-NEXT:    store float [[X0]], ptr [[OUT]], align 16
 ; CHECK-NEXT:    store float [[X1]], ptr [[O1]], align 4
 ; CHECK-NEXT:    store float [[X2]], ptr [[O2]], align 8
@@ -614,9 +614,9 @@ define void @array_phi_switch_dup_pred(i32 %k, ptr %in, ptr %out) {
 ; CHECK-NEXT:    [[E1:%.*]] = extractvalue [4 x float] [[RES]], 1
 ; CHECK-NEXT:    [[E2:%.*]] = extractvalue [4 x float] [[RES]], 2
 ; CHECK-NEXT:    [[E3:%.*]] = extractvalue [4 x float] [[RES]], 3
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw float, ptr [[OUT:%.*]], i64 1
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 2
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 3
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT:%.*]], i64 4
+; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 8
+; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 12
 ; CHECK-NEXT:    store float [[E0]], ptr [[OUT]], align 16
 ; CHECK-NEXT:    store float [[E1]], ptr [[O1]], align 4
 ; CHECK-NEXT:    store float [[E2]], ptr [[O2]], align 8
@@ -674,10 +674,10 @@ define void @array_phi_chained_lcssa_of_phi(ptr %in, ptr %out, i64 %n) {
 ; CHECK-NEXT:    [[E1:%.*]] = extractvalue [4 x float] [[ACC]], 1
 ; CHECK-NEXT:    [[E2:%.*]] = extractvalue [4 x float] [[ACC]], 2
 ; CHECK-NEXT:    [[E3:%.*]] = extractvalue [4 x float] [[ACC]], 3
-; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw float, ptr [[IN:%.*]], i64 [[IV]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 3
+; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 4
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 8
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 12
 ; CHECK-NEXT:    [[L0:%.*]] = load float, ptr [[BASE]], align 16
 ; CHECK-NEXT:    [[L1:%.*]] = load float, ptr [[P1]], align 4
 ; CHECK-NEXT:    [[L2:%.*]] = load float, ptr [[P2]], align 8
@@ -699,9 +699,9 @@ define void @array_phi_chained_lcssa_of_phi(ptr %in, ptr %out, i64 %n) {
 ; CHECK-NEXT:    [[X1:%.*]] = extractvalue [4 x float] [[LCSSA]], 1
 ; CHECK-NEXT:    [[X2:%.*]] = extractvalue [4 x float] [[LCSSA]], 2
 ; CHECK-NEXT:    [[X3:%.*]] = extractvalue [4 x float] [[LCSSA]], 3
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw float, ptr [[OUT:%.*]], i64 1
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 2
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 3
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT:%.*]], i64 4
+; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 8
+; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 12
 ; CHECK-NEXT:    store float [[X0]], ptr [[OUT]], align 16
 ; CHECK-NEXT:    store float [[X1]], ptr [[O1]], align 4
 ; CHECK-NEXT:    store float [[X2]], ptr [[O2]], align 8
@@ -765,10 +765,10 @@ define void @array_phi_opaque_arg([4 x float] %init, ptr %in, ptr %out, i64 %n) 
 ; CHECK-NEXT:    [[TMP2:%.*]] = extractvalue [4 x float] [[INIT]], 1
 ; CHECK-NEXT:    [[TMP4:%.*]] = extractvalue [4 x float] [[INIT]], 2
 ; CHECK-NEXT:    [[TMP6:%.*]] = extractvalue [4 x float] [[INIT]], 3
-; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw float, ptr [[IN:%.*]], i64 [[IV]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 3
+; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 4
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 8
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 12
 ; CHECK-NEXT:    [[L0:%.*]] = load float, ptr [[BASE]], align 16
 ; CHECK-NEXT:    [[L1:%.*]] = load float, ptr [[P1]], align 4
 ; CHECK-NEXT:    [[L2:%.*]] = load float, ptr [[P2]], align 8
@@ -785,9 +785,9 @@ define void @array_phi_opaque_arg([4 x float] %init, ptr %in, ptr %out, i64 %n) 
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV_NEXT]], [[N:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP]], label [[EXIT:%.*]]
 ; CHECK:       exit:
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw float, ptr [[OUT:%.*]], i64 1
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 2
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 3
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT:%.*]], i64 4
+; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 8
+; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 12
 ; CHECK-NEXT:    store float [[A0]], ptr [[OUT]], align 16
 ; CHECK-NEXT:    store float [[A1]], ptr [[O1]], align 4
 ; CHECK-NEXT:    store float [[A2]], ptr [[O2]], align 8
@@ -847,10 +847,10 @@ define void @array_phi_opaque_mixed([4 x float] %init, float %x, ptr %in, ptr %o
 ; CHECK-NEXT:    [[E1:%.*]] = extractvalue [4 x float] [[ACC]], 1
 ; CHECK-NEXT:    [[E2:%.*]] = extractvalue [4 x float] [[ACC]], 2
 ; CHECK-NEXT:    [[E3:%.*]] = extractvalue [4 x float] [[ACC]], 3
-; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw float, ptr [[IN:%.*]], i64 [[IV]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 3
+; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 4
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 8
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 12
 ; CHECK-NEXT:    [[L0:%.*]] = load float, ptr [[BASE]], align 16
 ; CHECK-NEXT:    [[L1:%.*]] = load float, ptr [[P1]], align 4
 ; CHECK-NEXT:    [[L2:%.*]] = load float, ptr [[P2]], align 8
@@ -867,9 +867,9 @@ define void @array_phi_opaque_mixed([4 x float] %init, float %x, ptr %in, ptr %o
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV_NEXT]], [[N:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP]], label [[EXIT:%.*]]
 ; CHECK:       exit:
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw float, ptr [[OUT:%.*]], i64 1
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 2
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 3
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT:%.*]], i64 4
+; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 8
+; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 12
 ; CHECK-NEXT:    store float [[A0]], ptr [[OUT]], align 16
 ; CHECK-NEXT:    store float [[A1]], ptr [[O1]], align 4
 ; CHECK-NEXT:    store float [[A2]], ptr [[O2]], align 8
@@ -932,9 +932,9 @@ define void @array_phi_all_opaque(i1 %cond, [4 x float] %a, [4 x float] %b, ptr 
 ; CHECK-NEXT:    [[E1:%.*]] = extractvalue [4 x float] [[P]], 1
 ; CHECK-NEXT:    [[E2:%.*]] = extractvalue [4 x float] [[P]], 2
 ; CHECK-NEXT:    [[E3:%.*]] = extractvalue [4 x float] [[P]], 3
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw float, ptr [[OUT:%.*]], i64 1
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 2
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 3
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT:%.*]], i64 4
+; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 8
+; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 12
 ; CHECK-NEXT:    store float [[E0]], ptr [[OUT]], align 16
 ; CHECK-NEXT:    store float [[E1]], ptr [[O1]], align 4
 ; CHECK-NEXT:    store float [[E2]], ptr [[O2]], align 8
@@ -977,10 +977,10 @@ define void @array_phi_opaque_i32_trunc([4 x i32] %init, ptr %in, ptr %out, i64 
 ; CHECK-NEXT:    [[TMP2:%.*]] = extractvalue [4 x i32] [[INIT]], 1
 ; CHECK-NEXT:    [[TMP4:%.*]] = extractvalue [4 x i32] [[INIT]], 2
 ; CHECK-NEXT:    [[TMP6:%.*]] = extractvalue [4 x i32] [[INIT]], 3
-; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw i32, ptr [[IN:%.*]], i64 [[IV]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw i32, ptr [[BASE]], i64 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw i32, ptr [[BASE]], i64 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw i32, ptr [[BASE]], i64 3
+; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 4
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 8
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 12
 ; CHECK-NEXT:    [[L0:%.*]] = load i32, ptr [[BASE]], align 16
 ; CHECK-NEXT:    [[L1:%.*]] = load i32, ptr [[P1]], align 4
 ; CHECK-NEXT:    [[L2:%.*]] = load i32, ptr [[P2]], align 8
@@ -1134,10 +1134,10 @@ define void @array_phi_shared_preheader_gather_vec(float %x0, float %x1, float %
 ; CHECK-NEXT:    [[M1:%.*]] = fmul float [[B1]], 2.000000e+00
 ; CHECK-NEXT:    [[M2:%.*]] = fmul float [[B2]], 2.000000e+00
 ; CHECK-NEXT:    [[M3:%.*]] = fmul float [[B3]], 2.000000e+00
-; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds float, ptr [[OUT:%.*]], i64 [[IV]]
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds float, ptr [[BASE]], i64 1
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds float, ptr [[BASE]], i64 2
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds float, ptr [[BASE]], i64 3
+; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds [4 x i8], ptr [[OUT:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds i8, ptr [[BASE]], i64 4
+; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds i8, ptr [[BASE]], i64 8
+; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds i8, ptr [[BASE]], i64 12
 ; CHECK-NEXT:    store float [[S0]], ptr [[BASE]], align 4
 ; CHECK-NEXT:    store float [[S1]], ptr [[O1]], align 4
 ; CHECK-NEXT:    store float [[S2]], ptr [[O2]], align 4
@@ -1222,9 +1222,9 @@ define void @array_phi_copyable_latch(ptr %in, ptr %out, i64 %n) {
 ; CHECK-NEXT:    [[E1:%.*]] = extractvalue [4 x i32] [[ACC]], 1
 ; CHECK-NEXT:    [[E2:%.*]] = extractvalue [4 x i32] [[ACC]], 2
 ; CHECK-NEXT:    [[E3:%.*]] = extractvalue [4 x i32] [[ACC]], 3
-; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds i32, ptr [[IN:%.*]], i64 [[IV]]
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i32, ptr [[BASE]], i64 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i32, ptr [[BASE]], i64 3
+; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds [4 x i8], ptr [[IN:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr [[BASE]], i64 8
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i8, ptr [[BASE]], i64 12
 ; CHECK-NEXT:    [[L0:%.*]] = load i32, ptr [[BASE]], align 4
 ; CHECK-NEXT:    [[L2:%.*]] = load i32, ptr [[P2]], align 4
 ; CHECK-NEXT:    [[L3:%.*]] = load i32, ptr [[P3]], align 4
@@ -1239,9 +1239,9 @@ define void @array_phi_copyable_latch(ptr %in, ptr %out, i64 %n) {
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV_NEXT]], [[N:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP]], label [[EXIT:%.*]]
 ; CHECK:       exit:
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds i32, ptr [[OUT:%.*]], i64 1
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 2
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 3
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds i8, ptr [[OUT:%.*]], i64 4
+; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 8
+; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 12
 ; CHECK-NEXT:    store i32 [[A0]], ptr [[OUT]], align 4
 ; CHECK-NEXT:    store i32 [[E1]], ptr [[O1]], align 4
 ; CHECK-NEXT:    store i32 [[A2]], ptr [[O2]], align 4

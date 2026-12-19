@@ -20,15 +20,15 @@ define void @invariant_entry_over_call(ptr %out, ptr %in, ptr %sink, double %a, 
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INC:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds double, ptr [[IN]], i64 [[I]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds [8 x i8], ptr [[IN]], i64 [[I]]
 ; CHECK-NEXT:    [[V0:%.*]] = load double, ptr [[P0]], align 8
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds double, ptr [[P0]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P0]], i64 8
 ; CHECK-NEXT:    [[V1:%.*]] = load double, ptr [[P1]], align 8
 ; CHECK-NEXT:    [[M0:%.*]] = fmul double [[V0]], [[SQ0]]
 ; CHECK-NEXT:    [[M1:%.*]] = fmul double [[V1]], [[SQ1]]
-; CHECK-NEXT:    [[O0:%.*]] = getelementptr inbounds double, ptr [[OUT]], i64 [[I]]
+; CHECK-NEXT:    [[O0:%.*]] = getelementptr inbounds [8 x i8], ptr [[OUT]], i64 [[I]]
 ; CHECK-NEXT:    store double [[M0]], ptr [[O0]], align 8
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds double, ptr [[O0]], i64 1
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds i8, ptr [[O0]], i64 8
 ; CHECK-NEXT:    store double [[M1]], ptr [[O1]], align 8
 ; CHECK-NEXT:    call void @g()
 ; CHECK-NEXT:    [[INC]] = add nuw nsw i64 [[I]], 2

@@ -31,7 +31,7 @@ define void @reduced(ptr %0, ptr %1, i64 %iv, ptr %2, i64 %iv76, i64 %iv93) {
 ; CHECK-NEXT:    [[IV761:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT77:%.*]], %[[LOOP_1]] ]
 ; CHECK-NEXT:    [[IV4:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP_1]] ]
 ; CHECK-NEXT:    [[IV_NEXT77]] = add i64 [[IV761]], 1
-; CHECK-NEXT:    [[ARRAYIDX_I_I50:%.*]] = getelementptr i32, ptr [[TMP0]], i64 [[IV76]]
+; CHECK-NEXT:    [[ARRAYIDX_I_I50:%.*]] = getelementptr [4 x i8], ptr [[TMP0]], i64 [[IV76]]
 ; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV4]], 1
 ; CHECK-NEXT:    [[EXITCOND_NOT:%.*]] = icmp eq i64 [[IV4]], [[IV]]
 ; CHECK-NEXT:    br i1 [[EXITCOND_NOT]], label %[[LOOP_2_PREHEADER]], label %[[LOOP_1]], !llvm.loop [[LOOP3:![0-9]+]]
@@ -67,7 +67,7 @@ define void @reduced(ptr %0, ptr %1, i64 %iv, ptr %2, i64 %iv76, i64 %iv93) {
 ; CHECK-NEXT:    br label %[[LOOP_2:.*]]
 ; CHECK:       [[LOOP_3_LR_PH]]:
 ; CHECK-NEXT:    [[IDXPROM_I_I61:%.*]] = and i64 [[IV761_LCSSA]], 1
-; CHECK-NEXT:    [[ARRAYIDX_I_I62:%.*]] = getelementptr i32, ptr [[TMP0]], i64 [[IDXPROM_I_I61]]
+; CHECK-NEXT:    [[ARRAYIDX_I_I62:%.*]] = getelementptr [4 x i8], ptr [[TMP0]], i64 [[IDXPROM_I_I61]]
 ; CHECK-NEXT:    [[MIN_ITERS_CHECK20:%.*]] = icmp ult i64 [[TMP3]], 4
 ; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK20]], label %[[SCALAR_PH18:.*]], label %[[VECTOR_MEMCHECK20:.*]]
 ; CHECK:       [[VECTOR_MEMCHECK20]]:
@@ -98,7 +98,7 @@ define void @reduced(ptr %0, ptr %1, i64 %iv, ptr %2, i64 %iv76, i64 %iv93) {
 ; CHECK:       [[LOOP_2]]:
 ; CHECK-NEXT:    [[IV846:%.*]] = phi i64 [ [[IV_NEXT85:%.*]], %[[LOOP_2]] ], [ [[BC_RESUME_VAL12]], %[[SCALAR_PH3]] ]
 ; CHECK-NEXT:    [[IV_NEXT87:%.*]] = add i64 0, 0
-; CHECK-NEXT:    [[ARRAYIDX_I_I56:%.*]] = getelementptr i32, ptr [[TMP0]], i64 [[IV761_LCSSA]]
+; CHECK-NEXT:    [[ARRAYIDX_I_I56:%.*]] = getelementptr [4 x i8], ptr [[TMP0]], i64 [[IV761_LCSSA]]
 ; CHECK-NEXT:    [[TMP14:%.*]] = load i32, ptr [[ARRAYIDX_I_I56]], align 4
 ; CHECK-NEXT:    store i32 0, ptr [[TMP1]], align 4
 ; CHECK-NEXT:    [[IV_NEXT85]] = add i64 [[IV846]], 1
@@ -107,7 +107,7 @@ define void @reduced(ptr %0, ptr %1, i64 %iv, ptr %2, i64 %iv76, i64 %iv93) {
 ; CHECK:       [[LOOP_3]]:
 ; CHECK-NEXT:    [[IV932:%.*]] = phi i64 [ [[BC_RESUME_VAL31]], %[[SCALAR_PH18]] ], [ [[IV_NEXT94:%.*]], %[[LOOP_3]] ]
 ; CHECK-NEXT:    [[TMP15:%.*]] = load i32, ptr [[ARRAYIDX_I_I62]], align 4
-; CHECK-NEXT:    [[ARRAYIDX_I_I653:%.*]] = getelementptr i32, ptr [[TMP2]], i64 [[IV93]]
+; CHECK-NEXT:    [[ARRAYIDX_I_I653:%.*]] = getelementptr [4 x i8], ptr [[TMP2]], i64 [[IV93]]
 ; CHECK-NEXT:    store i32 0, ptr [[TMP1]], align 4
 ; CHECK-NEXT:    [[IV_NEXT94]] = add i64 [[IV932]], 1
 ; CHECK-NEXT:    [[EXITCOND97_NOT:%.*]] = icmp eq i64 [[IV932]], [[IV]]

@@ -15,7 +15,7 @@ define void @ArrayTestFullyOverlapping(i64 %0) {
 ;
 ; CHECK-LABEL: @ArrayTestFullyOverlapping(
 ; CHECK-NEXT:    [[TMP2:%.*]] = add i64 [[TMP0:%.*]], -8
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [0 x i8], ptr @BUFFER, i64 0, i64 [[TMP2]]
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr @BUFFER, i64 [[TMP2]]
 ; CHECK-NEXT:    store i64 0, ptr [[TMP3]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -32,7 +32,7 @@ define void @VectorTestFullyOverlapping(ptr %arg, i32 %i) {
 ; CHECK-LABEL: @VectorTestFullyOverlapping(
 ; CHECK-NEXT:  bb:
 ; CHECK-NEXT:    [[I2:%.*]] = zext i32 [[I:%.*]] to i64
-; CHECK-NEXT:    [[I3:%.*]] = getelementptr inbounds float, ptr [[ARG:%.*]], i64 [[I2]]
+; CHECK-NEXT:    [[I3:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARG:%.*]], i64 [[I2]]
 ; CHECK-NEXT:    store <2 x float> zeroinitializer, ptr [[I3]], align 16
 ; CHECK-NEXT:    ret void
 ;
@@ -51,10 +51,10 @@ define void @ScalableVectorTestFullyOverlapping(ptr %arg, i32 %i) vscale_range(1
 ; CHECK-LABEL: @ScalableVectorTestFullyOverlapping(
 ; CHECK-NEXT:    [[I_1:%.*]] = add nuw nsw i32 [[I:%.*]], 1
 ; CHECK-NEXT:    [[EXT_I_1:%.*]] = zext i32 [[I_1]] to i64
-; CHECK-NEXT:    [[GEP_ARG_I_1:%.*]] = getelementptr inbounds float, ptr [[ARG:%.*]], i64 [[EXT_I_1]]
+; CHECK-NEXT:    [[GEP_ARG_I_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARG:%.*]], i64 [[EXT_I_1]]
 ; CHECK-NEXT:    store float 0.000000e+00, ptr [[GEP_ARG_I_1]], align 4
 ; CHECK-NEXT:    [[EXT_I:%.*]] = zext i32 [[I]] to i64
-; CHECK-NEXT:    [[GEP_ARG_I:%.*]] = getelementptr inbounds float, ptr [[ARG]], i64 [[EXT_I]]
+; CHECK-NEXT:    [[GEP_ARG_I:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARG]], i64 [[EXT_I]]
 ; CHECK-NEXT:    store <vscale x 2 x float> zeroinitializer, ptr [[GEP_ARG_I]], align 8
 ; CHECK-NEXT:    ret void
 ;
@@ -72,10 +72,10 @@ define void @ScalableVectorTestFullyOverlapping2(ptr %arg, i32 %i) {
 ; CHECK-LABEL: @ScalableVectorTestFullyOverlapping2(
 ; CHECK-NEXT:    [[I_1:%.*]] = add nuw nsw i32 [[I:%.*]], 1
 ; CHECK-NEXT:    [[EXT_I_1:%.*]] = zext i32 [[I_1]] to i64
-; CHECK-NEXT:    [[GEP_ARG_I_1:%.*]] = getelementptr inbounds float, ptr [[ARG:%.*]], i64 [[EXT_I_1]]
+; CHECK-NEXT:    [[GEP_ARG_I_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARG:%.*]], i64 [[EXT_I_1]]
 ; CHECK-NEXT:    store <vscale x 2 x float> zeroinitializer, ptr [[GEP_ARG_I_1]], align 8
 ; CHECK-NEXT:    [[EXT_I:%.*]] = zext i32 [[I]] to i64
-; CHECK-NEXT:    [[GEP_ARG_I:%.*]] = getelementptr inbounds float, ptr [[ARG]], i64 [[EXT_I]]
+; CHECK-NEXT:    [[GEP_ARG_I:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARG]], i64 [[EXT_I]]
 ; CHECK-NEXT:    store <vscale x 4 x float> zeroinitializer, ptr [[GEP_ARG_I]], align 16
 ; CHECK-NEXT:    ret void
 ;
@@ -93,10 +93,10 @@ define void @ScalableVectorTestNonOverlapping(ptr %arg, i32 %i) vscale_range(1, 
 ; CHECK-LABEL: @ScalableVectorTestNonOverlapping(
 ; CHECK-NEXT:    [[I_10:%.*]] = add nuw nsw i32 [[I:%.*]], 10
 ; CHECK-NEXT:    [[EXT_I_10:%.*]] = zext i32 [[I_10]] to i64
-; CHECK-NEXT:    [[GEP_ARG_I_10:%.*]] = getelementptr inbounds float, ptr [[ARG:%.*]], i64 [[EXT_I_10]]
+; CHECK-NEXT:    [[GEP_ARG_I_10:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARG:%.*]], i64 [[EXT_I_10]]
 ; CHECK-NEXT:    store float 0.000000e+00, ptr [[GEP_ARG_I_10]], align 4
 ; CHECK-NEXT:    [[EXT_I:%.*]] = zext i32 [[I]] to i64
-; CHECK-NEXT:    [[GEP_ARG_I:%.*]] = getelementptr inbounds float, ptr [[ARG]], i64 [[EXT_I]]
+; CHECK-NEXT:    [[GEP_ARG_I:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARG]], i64 [[EXT_I]]
 ; CHECK-NEXT:    store <vscale x 2 x float> zeroinitializer, ptr [[GEP_ARG_I]], align 8
 ; CHECK-NEXT:    ret void
 ;
@@ -114,10 +114,10 @@ define void @ScalableVectorTestNonOverlapping2(ptr %arg, i32 %i) vscale_range(1,
 ; CHECK-LABEL: @ScalableVectorTestNonOverlapping2(
 ; CHECK-NEXT:    [[I_10:%.*]] = add nuw nsw i32 [[I:%.*]], 10
 ; CHECK-NEXT:    [[EXT_I_10:%.*]] = zext i32 [[I_10]] to i64
-; CHECK-NEXT:    [[GEP_ARG_I_10:%.*]] = getelementptr inbounds float, ptr [[ARG:%.*]], i64 [[EXT_I_10]]
+; CHECK-NEXT:    [[GEP_ARG_I_10:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARG:%.*]], i64 [[EXT_I_10]]
 ; CHECK-NEXT:    store <vscale x 2 x float> zeroinitializer, ptr [[GEP_ARG_I_10]], align 8
 ; CHECK-NEXT:    [[EXT_I:%.*]] = zext i32 [[I]] to i64
-; CHECK-NEXT:    [[GEP_ARG_I:%.*]] = getelementptr inbounds float, ptr [[ARG]], i64 [[EXT_I]]
+; CHECK-NEXT:    [[GEP_ARG_I:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARG]], i64 [[EXT_I]]
 ; CHECK-NEXT:    store <vscale x 4 x float> zeroinitializer, ptr [[GEP_ARG_I]], align 16
 ; CHECK-NEXT:    ret void
 ;
@@ -138,9 +138,9 @@ define void @ArrayTestPartiallyOverlapping(i64 %0) {
 ;
 ; CHECK-LABEL: @ArrayTestPartiallyOverlapping(
 ; CHECK-NEXT:    [[TMP2:%.*]] = add i64 [[TMP0:%.*]], 10
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [0 x i8], ptr @BUFFER, i64 0, i64 [[TMP2]]
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr @BUFFER, i64 [[TMP2]]
 ; CHECK-NEXT:    [[TMP4:%.*]] = add i64 [[TMP0]], 15
-; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds [0 x i8], ptr @BUFFER, i64 0, i64 [[TMP4]]
+; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i8, ptr @BUFFER, i64 [[TMP4]]
 ; CHECK-NEXT:    store i32 1, ptr [[TMP5]], align 4
 ; CHECK-NEXT:    store i64 0, ptr [[TMP3]], align 4
 ; CHECK-NEXT:    ret void
@@ -162,11 +162,11 @@ define void @VectorTestPartiallyOverlapping(ptr %arg, i32 %i) {
 ; CHECK-LABEL: @VectorTestPartiallyOverlapping(
 ; CHECK-NEXT:  bb:
 ; CHECK-NEXT:    [[I2:%.*]] = zext i32 [[I:%.*]] to i64
-; CHECK-NEXT:    [[I3:%.*]] = getelementptr inbounds float, ptr [[ARG:%.*]], i64 [[I2]]
+; CHECK-NEXT:    [[I3:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARG:%.*]], i64 [[I2]]
 ; CHECK-NEXT:    store <2 x float> splat (float 1.000000e+00), ptr [[I3]], align 16
 ; CHECK-NEXT:    [[I5:%.*]] = add nuw nsw i32 [[I]], 1
 ; CHECK-NEXT:    [[I6:%.*]] = zext i32 [[I5]] to i64
-; CHECK-NEXT:    [[I7:%.*]] = getelementptr inbounds float, ptr [[ARG]], i64 [[I6]]
+; CHECK-NEXT:    [[I7:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARG]], i64 [[I6]]
 ; CHECK-NEXT:    store <2 x float> zeroinitializer, ptr [[I7]], align 16
 ; CHECK-NEXT:    ret void
 ;
@@ -188,11 +188,11 @@ define void @ScalableVectorTestPartiallyOverlapping(ptr %arg, i32 %i) {
 ;
 ; CHECK-LABEL: @ScalableVectorTestPartiallyOverlapping(
 ; CHECK-NEXT:    [[EXT_I:%.*]] = zext i32 [[I:%.*]] to i64
-; CHECK-NEXT:    [[GEP_ARG_I:%.*]] = getelementptr inbounds float, ptr [[ARG:%.*]], i64 [[EXT_I]]
+; CHECK-NEXT:    [[GEP_ARG_I:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARG:%.*]], i64 [[EXT_I]]
 ; CHECK-NEXT:    store <vscale x 2 x float> zeroinitializer, ptr [[GEP_ARG_I]], align 8
 ; CHECK-NEXT:    [[I_1:%.*]] = add nuw nsw i32 [[I]], 1
 ; CHECK-NEXT:    [[EXT_I_1:%.*]] = zext i32 [[I_1]] to i64
-; CHECK-NEXT:    [[GEP_ARG_I_1:%.*]] = getelementptr inbounds float, ptr [[ARG]], i64 [[EXT_I_1]]
+; CHECK-NEXT:    [[GEP_ARG_I_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARG]], i64 [[EXT_I_1]]
 ; CHECK-NEXT:    store <vscale x 2 x float> zeroinitializer, ptr [[GEP_ARG_I_1]], align 8
 ; CHECK-NEXT:    ret void
 ;

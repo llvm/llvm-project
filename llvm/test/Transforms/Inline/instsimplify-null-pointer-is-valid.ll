@@ -14,7 +14,7 @@ define internal i1 @f(ptr %p) null_pointer_is_valid {
 define i1 @g(ptr %p) null_pointer_is_valid {
 ; CHECK-LABEL: define i1 @g
 ; CHECK-SAME: (ptr [[P:%.*]]) #[[ATTR0:[0-9]+]] {
-; CHECK-NEXT:    [[G_I:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 -1
+; CHECK-NEXT:    [[G_I:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 -1
 ; CHECK-NEXT:    [[R_I:%.*]] = icmp eq ptr [[G_I]], null
 ; CHECK-NEXT:    ret i1 [[R_I]]
 ;
@@ -31,7 +31,7 @@ define internal i1 @f2(ptr %p) {
 define i1 @g2(ptr %p) null_pointer_is_valid {
 ; CHECK-LABEL: define i1 @g2
 ; CHECK-SAME: (ptr [[P:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[G_I:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 -1
+; CHECK-NEXT:    [[G_I:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 -1
 ; CHECK-NEXT:    [[R_I:%.*]] = icmp eq ptr [[G_I]], null
 ; CHECK-NEXT:    ret i1 [[R_I]]
 ;

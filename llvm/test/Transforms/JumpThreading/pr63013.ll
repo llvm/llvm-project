@@ -17,7 +17,7 @@ define void @test(i16 %arg) {
 ; CHECK-NEXT:    [[I:%.*]] = icmp eq i16 [[LOAD_PR]], 0
 ; CHECK-NEXT:    br i1 [[I]], label [[BB10:%.*]], label [[BB8]]
 ; CHECK:       bb10:
-; CHECK-NEXT:    [[I1:%.*]] = getelementptr { i128, i8 }, ptr null, i64 0, i32 1
+; CHECK-NEXT:    [[I1:%.*]] = getelementptr i8, ptr null, i64 16
 ; CHECK-NEXT:    store i8 0, ptr [[I1]], align 8
 ; CHECK-NEXT:    [[I2:%.*]] = load i128, ptr null, align 8
 ; CHECK-NEXT:    [[I3:%.*]] = icmp eq i128 [[I2]], 0

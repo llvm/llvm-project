@@ -19,7 +19,7 @@ declare void @fn_readnone() #5
 define void @load_fn(ptr %p) #0 {
 ; CHECK-LABEL: define void @load_fn(
 ; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR0:[0-9]+]] {
-; CHECK-NEXT:    [[P_1:%.*]] = getelementptr i32, ptr [[P]], i32 1
+; CHECK-NEXT:    [[P_1:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[V0:%.*]] = load i32, ptr [[P]], align 8
 ; CHECK-NEXT:    call void @fn()
 ; CHECK-NEXT:    [[V1:%.*]] = load i32, ptr [[P_1]], align 4
@@ -36,7 +36,7 @@ define void @load_fn(ptr %p) #0 {
 define void @load_fn_nounwind(ptr %p) #0 {
 ; CHECK-LABEL: define void @load_fn_nounwind(
 ; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[P_1:%.*]] = getelementptr i32, ptr [[P]], i32 1
+; CHECK-NEXT:    [[P_1:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[V0:%.*]] = load i32, ptr [[P]], align 8
 ; CHECK-NEXT:    call void @fn_nounwind() #[[ATTR0]]
 ; CHECK-NEXT:    [[V1:%.*]] = load i32, ptr [[P_1]], align 4
@@ -53,7 +53,7 @@ define void @load_fn_nounwind(ptr %p) #0 {
 define void @load_fn_nounwind_writeonly(ptr %p) #0 {
 ; CHECK-LABEL: define void @load_fn_nounwind_writeonly(
 ; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[P_1:%.*]] = getelementptr i32, ptr [[P]], i32 1
+; CHECK-NEXT:    [[P_1:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[V0:%.*]] = load i32, ptr [[P]], align 8
 ; CHECK-NEXT:    call void @fn_nounwind_writeonly() #[[ATTR1:[0-9]+]]
 ; CHECK-NEXT:    [[V1:%.*]] = load i32, ptr [[P_1]], align 4
@@ -87,7 +87,7 @@ define void @load_fn_nounwind_readonly(ptr %p) #0 {
 define void @load_fn_readonly(ptr %p) #0 {
 ; CHECK-LABEL: define void @load_fn_readonly(
 ; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[P_1:%.*]] = getelementptr i32, ptr [[P]], i32 1
+; CHECK-NEXT:    [[P_1:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[V0:%.*]] = load i32, ptr [[P]], align 8
 ; CHECK-NEXT:    call void @fn_readonly() #[[ATTR4:[0-9]+]]
 ; CHECK-NEXT:    [[V1:%.*]] = load i32, ptr [[P_1]], align 4
@@ -104,7 +104,7 @@ define void @load_fn_readonly(ptr %p) #0 {
 define void @load_fn_writeonly(ptr %p) #0 {
 ; CHECK-LABEL: define void @load_fn_writeonly(
 ; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[P_1:%.*]] = getelementptr i32, ptr [[P]], i32 1
+; CHECK-NEXT:    [[P_1:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[V0:%.*]] = load i32, ptr [[P]], align 8
 ; CHECK-NEXT:    call void @fn_writeonly() #[[ATTR3:[0-9]+]]
 ; CHECK-NEXT:    [[V1:%.*]] = load i32, ptr [[P_1]], align 4
@@ -142,7 +142,7 @@ define void @load_fn_readnone(ptr %p) #0 {
 define void @store_fn(ptr %p) #0 {
 ; CHECK-LABEL: define void @store_fn(
 ; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[P_1:%.*]] = getelementptr i32, ptr [[P]], i32 1
+; CHECK-NEXT:    [[P_1:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    store i32 0, ptr [[P]], align 4
 ; CHECK-NEXT:    call void @fn()
 ; CHECK-NEXT:    store i32 0, ptr [[P_1]], align 4
@@ -159,7 +159,7 @@ define void @store_fn(ptr %p) #0 {
 define void @store_fn_nounwind(ptr %p) #0 {
 ; CHECK-LABEL: define void @store_fn_nounwind(
 ; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[P_1:%.*]] = getelementptr i32, ptr [[P]], i32 1
+; CHECK-NEXT:    [[P_1:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    store i32 0, ptr [[P]], align 4
 ; CHECK-NEXT:    call void @fn_nounwind() #[[ATTR0]]
 ; CHECK-NEXT:    store i32 0, ptr [[P_1]], align 4
@@ -176,7 +176,7 @@ define void @store_fn_nounwind(ptr %p) #0 {
 define void @store_fn_nounwind_writeonly(ptr %p) #0 {
 ; CHECK-LABEL: define void @store_fn_nounwind_writeonly(
 ; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[P_1:%.*]] = getelementptr i32, ptr [[P]], i32 1
+; CHECK-NEXT:    [[P_1:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    store i32 0, ptr [[P]], align 4
 ; CHECK-NEXT:    call void @fn_nounwind_writeonly() #[[ATTR1]]
 ; CHECK-NEXT:    store i32 0, ptr [[P_1]], align 4
@@ -193,7 +193,7 @@ define void @store_fn_nounwind_writeonly(ptr %p) #0 {
 define void @store_fn_nounwind_readonly(ptr %p) #0 {
 ; CHECK-LABEL: define void @store_fn_nounwind_readonly(
 ; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[P_1:%.*]] = getelementptr i32, ptr [[P]], i32 1
+; CHECK-NEXT:    [[P_1:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    store i32 0, ptr [[P]], align 4
 ; CHECK-NEXT:    call void @fn_nounwind_readonly() #[[ATTR2]]
 ; CHECK-NEXT:    store i32 0, ptr [[P_1]], align 4
@@ -210,7 +210,7 @@ define void @store_fn_nounwind_readonly(ptr %p) #0 {
 define void @store_fn_readonly(ptr %p) #0 {
 ; CHECK-LABEL: define void @store_fn_readonly(
 ; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[P_1:%.*]] = getelementptr i32, ptr [[P]], i32 1
+; CHECK-NEXT:    [[P_1:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    store i32 0, ptr [[P]], align 4
 ; CHECK-NEXT:    call void @fn_readonly() #[[ATTR4]]
 ; CHECK-NEXT:    store i32 0, ptr [[P_1]], align 4
@@ -227,7 +227,7 @@ define void @store_fn_readonly(ptr %p) #0 {
 define void @store_fn_writeonly(ptr %p) #0 {
 ; CHECK-LABEL: define void @store_fn_writeonly(
 ; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[P_1:%.*]] = getelementptr i32, ptr [[P]], i32 1
+; CHECK-NEXT:    [[P_1:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    store i32 0, ptr [[P]], align 4
 ; CHECK-NEXT:    call void @fn_writeonly() #[[ATTR3]]
 ; CHECK-NEXT:    store i32 0, ptr [[P_1]], align 4

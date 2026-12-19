@@ -12,17 +12,17 @@ define void @test2(ptr %arg, ptr %out)  {
 ; CHECK-NEXT:    br label [[FOR_LATCH:%.*]]
 ; CHECK:       for.latch:
 ; CHECK-NEXT:    store volatile i64 0, ptr [[OUT:%.*]], align 4
-; CHECK-NEXT:    [[PTR_1:%.*]] = getelementptr inbounds i32, ptr [[ARG]], i64 1
+; CHECK-NEXT:    [[PTR_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARG]], i64 1
 ; CHECK-NEXT:    store i32 0, ptr [[PTR_1]], align 4
 ; CHECK-NEXT:    br label [[FOR_LATCH_1:%.*]]
 ; CHECK:       for.latch.1:
 ; CHECK-NEXT:    store volatile i64 1, ptr [[OUT]], align 4
-; CHECK-NEXT:    [[PTR_2:%.*]] = getelementptr inbounds i32, ptr [[ARG]], i64 2
+; CHECK-NEXT:    [[PTR_2:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARG]], i64 2
 ; CHECK-NEXT:    store i32 0, ptr [[PTR_2]], align 4
 ; CHECK-NEXT:    br label [[FOR_LATCH_2:%.*]]
 ; CHECK:       for.latch.2:
 ; CHECK-NEXT:    store volatile i64 2, ptr [[OUT]], align 4
-; CHECK-NEXT:    [[PTR_3:%.*]] = getelementptr inbounds i32, ptr [[ARG]], i64 3
+; CHECK-NEXT:    [[PTR_3:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARG]], i64 3
 ; CHECK-NEXT:    store i32 0, ptr [[PTR_3]], align 4
 ; CHECK-NEXT:    br i1 true, label [[IF_END_LOOPEXIT:%.*]], label [[FOR_LATCH_3:%.*]]
 ; CHECK:       for.latch.3:
@@ -59,7 +59,7 @@ define double @test_with_lcssa(double %arg1, ptr %arg2) {
 ; CHECK-NEXT:    [[RES:%.*]] = fsub double [[ARG1:%.*]], 3.000000e+00
 ; CHECK-NEXT:    br label [[LOOP_LATCH:%.*]]
 ; CHECK:       loop.latch:
-; CHECK-NEXT:    [[PTR:%.*]] = getelementptr inbounds double, ptr [[ARG2:%.*]], i64 1
+; CHECK-NEXT:    [[PTR:%.*]] = getelementptr inbounds [8 x i8], ptr [[ARG2:%.*]], i64 1
 ; CHECK-NEXT:    [[LV:%.*]] = load double, ptr [[PTR]], align 8
 ; CHECK-NEXT:    [[RES_1:%.*]] = fsub double [[LV]], [[RES]]
 ; CHECK-NEXT:    br i1 true, label [[LOOP_EXIT:%.*]], label [[LOOP_LATCH_1:%.*]]
@@ -103,7 +103,7 @@ define void @test_with_nested_loop(ptr %arg)  {
 ; CHECK-NEXT:    br label [[INNER_BODY:%.*]]
 ; CHECK:       inner.body:
 ; CHECK-NEXT:    [[J_IV:%.*]] = phi i64 [ [[J_IV_NEXT:%.*]], [[INNER_BODY]] ], [ 0, [[INNER_BODY_PREHEADER]] ]
-; CHECK-NEXT:    [[PTR:%.*]] = getelementptr inbounds i32, ptr [[ARG:%.*]], i64 [[J_IV]]
+; CHECK-NEXT:    [[PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARG:%.*]], i64 [[J_IV]]
 ; CHECK-NEXT:    store i32 0, ptr [[PTR]], align 4
 ; CHECK-NEXT:    [[J_IV_NEXT]] = add nuw nsw i64 [[J_IV]], 1
 ; CHECK-NEXT:    [[INNER_COND:%.*]] = icmp eq i64 [[J_IV_NEXT]], 40000
@@ -115,7 +115,7 @@ define void @test_with_nested_loop(ptr %arg)  {
 ; CHECK:       inner.body.1:
 ; CHECK-NEXT:    [[J_IV_1:%.*]] = phi i64 [ [[J_IV_NEXT_1:%.*]], [[INNER_BODY_1]] ], [ 0, [[INNER_BODY_PREHEADER_1]] ]
 ; CHECK-NEXT:    [[IDX_1:%.*]] = add i64 1, [[J_IV_1]]
-; CHECK-NEXT:    [[PTR_1:%.*]] = getelementptr inbounds i32, ptr [[ARG]], i64 [[IDX_1]]
+; CHECK-NEXT:    [[PTR_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARG]], i64 [[IDX_1]]
 ; CHECK-NEXT:    store i32 0, ptr [[PTR_1]], align 4
 ; CHECK-NEXT:    [[J_IV_NEXT_1]] = add nuw nsw i64 [[J_IV_1]], 1
 ; CHECK-NEXT:    [[INNER_COND_1:%.*]] = icmp eq i64 [[J_IV_NEXT_1]], 40000
@@ -127,7 +127,7 @@ define void @test_with_nested_loop(ptr %arg)  {
 ; CHECK:       inner.body.2:
 ; CHECK-NEXT:    [[J_IV_2:%.*]] = phi i64 [ [[J_IV_NEXT_2:%.*]], [[INNER_BODY_2]] ], [ 0, [[INNER_BODY_PREHEADER_2]] ]
 ; CHECK-NEXT:    [[IDX_2:%.*]] = add i64 2, [[J_IV_2]]
-; CHECK-NEXT:    [[PTR_2:%.*]] = getelementptr inbounds i32, ptr [[ARG]], i64 [[IDX_2]]
+; CHECK-NEXT:    [[PTR_2:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARG]], i64 [[IDX_2]]
 ; CHECK-NEXT:    store i32 0, ptr [[PTR_2]], align 4
 ; CHECK-NEXT:    [[J_IV_NEXT_2]] = add nuw nsw i64 [[J_IV_2]], 1
 ; CHECK-NEXT:    [[INNER_COND_2:%.*]] = icmp eq i64 [[J_IV_NEXT_2]], 40000
@@ -176,10 +176,10 @@ define void @test_with_nested_loop_unroll_inner(ptr %arg)  {
 ; CHECK:       inner.body.preheader:
 ; CHECK-NEXT:    br label [[INNER_BODY]]
 ; CHECK:       inner.body:
-; CHECK-NEXT:    [[PTR:%.*]] = getelementptr inbounds i32, ptr [[ARG:%.*]], i64 [[OUTER_IV]]
+; CHECK-NEXT:    [[PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARG:%.*]], i64 [[OUTER_IV]]
 ; CHECK-NEXT:    store i32 0, ptr [[PTR]], align 4
 ; CHECK-NEXT:    [[IDX_1:%.*]] = add i64 [[OUTER_IV]], 1
-; CHECK-NEXT:    [[PTR_1:%.*]] = getelementptr inbounds i32, ptr [[ARG]], i64 [[IDX_1]]
+; CHECK-NEXT:    [[PTR_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARG]], i64 [[IDX_1]]
 ; CHECK-NEXT:    store i32 0, ptr [[PTR_1]], align 4
 ; CHECK-NEXT:    br label [[OUTER_HEADER]]
 ; CHECK:       exit:

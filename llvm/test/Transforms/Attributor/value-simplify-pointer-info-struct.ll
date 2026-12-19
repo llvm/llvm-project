@@ -38,8 +38,8 @@ define i32 @testOneFieldGlobalS(i32 %cmpx) {
 ; CHECK-LABEL: define {{[^@]+}}@testOneFieldGlobalS
 ; CHECK-SAME: (i32 [[CMPX:%.*]]) #[[ATTR1:[0-9]+]] {
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[RMW:%.*]] = atomicrmw add ptr getelementptr inbounds ([[STRUCT_S:%.*]], ptr @GlobalS, i32 0, i32 3), i32 1 monotonic, align 4
-; CHECK-NEXT:    [[CXI:%.*]] = cmpxchg ptr getelementptr inbounds ([[STRUCT_S]], ptr @GlobalS, i32 0, i32 3), i32 [[CMPX]], i32 7 acq_rel monotonic, align 4
+; CHECK-NEXT:    [[RMW:%.*]] = atomicrmw add ptr getelementptr inbounds (i8, ptr @GlobalS, i64 24), i32 1 monotonic, align 4
+; CHECK-NEXT:    [[CXI:%.*]] = cmpxchg ptr getelementptr inbounds (i8, ptr @GlobalS, i64 24), i32 [[CMPX]], i32 7 acq_rel monotonic, align 4
 ; CHECK-NEXT:    br label [[IF_END:%.*]]
 ; CHECK:       if.then:
 ; CHECK-NEXT:    unreachable
@@ -159,7 +159,7 @@ define i32 @testOneFieldGlobalS_byte_offset_wrong() {
 ; CHECK-NEXT:    [[ADD:%.*]] = add nsw i32 0, 1
 ; CHECK-NEXT:    br label [[IF_END:%.*]]
 ; CHECK:       if.end:
-; CHECK-NEXT:    [[I1:%.*]] = load double, ptr getelementptr (double, ptr @GlobalS, i32 3), align 8
+; CHECK-NEXT:    [[I1:%.*]] = load double, ptr getelementptr (i8, ptr @GlobalS, i64 24), align 8
 ; CHECK-NEXT:    [[CMP1:%.*]] = fcmp oeq double [[I1]], 3.140000e+00
 ; CHECK-NEXT:    br i1 [[CMP1]], label [[IF_THEN2:%.*]], label [[IF_END4:%.*]]
 ; CHECK:       if.then2:

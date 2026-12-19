@@ -14,15 +14,15 @@ define void @phi_insertion(i1 %c, ptr %ptr.start, ptr %ptr.end, i64 %offset) {
 ; CHECK:       loop.1.preheader:
 ; CHECK-NEXT:    br label [[LOOP_1:%.*]]
 ; CHECK:       loop.1:
-; CHECK-NEXT:    [[PTR_1:%.*]] = getelementptr inbounds i32, ptr [[IV_0]], i64 0
+; CHECK-NEXT:    [[PTR_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[IV_0]], i64 0
 ; CHECK-NEXT:    [[LV:%.*]] = load i32, ptr [[PTR_1]], align 8
-; CHECK-NEXT:    [[PTR_2:%.*]] = getelementptr inbounds i32, ptr [[IV_0]], i64 0
+; CHECK-NEXT:    [[PTR_2:%.*]] = getelementptr inbounds [4 x i8], ptr [[IV_0]], i64 0
 ; CHECK-NEXT:    store i32 [[LV]], ptr [[PTR_2]], align 8
 ; CHECK-NEXT:    [[IV_1_NEXT:%.*]] = add nuw nsw i64 0, 1
 ; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_1_NEXT]], 100
 ; CHECK-NEXT:    br i1 [[EC]], label [[LOOP_0_LATCH]], label [[LOOP_1]]
 ; CHECK:       loop.0.latch:
-; CHECK-NEXT:    [[IV_0_NEXT]] = getelementptr inbounds i32, ptr [[IV_0]], i64 [[OFFSET:%.*]]
+; CHECK-NEXT:    [[IV_0_NEXT]] = getelementptr inbounds [4 x i8], ptr [[IV_0]], i64 [[OFFSET:%.*]]
 ; CHECK-NEXT:    br label [[LOOP_0]]
 ; CHECK:       exit.loopexit:
 ; CHECK-NEXT:    br label [[EXIT]]

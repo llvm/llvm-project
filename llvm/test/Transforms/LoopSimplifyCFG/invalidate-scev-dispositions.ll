@@ -41,7 +41,7 @@ define void @test_remove_instrs_in_exit_block() {
 ; IVUSERS-NEXT:    br label [[INNER:%.*]]
 ; IVUSERS:       inner:
 ; IVUSERS-NEXT:    [[IV:%.*]] = phi i16 [ 0, [[OUTER_HEADER_SPLIT]] ], [ [[IV_NEXT:%.*]], [[INNER]] ]
-; IVUSERS-NEXT:    [[GEP:%.*]] = getelementptr inbounds [10 x i64], ptr [[A]], i32 0, i16 [[IV]]
+; IVUSERS-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr [[A]], i16 [[IV]]
 ; IVUSERS-NEXT:    store i64 0, ptr [[GEP]], align 4
 ; IVUSERS-NEXT:    [[L:%.*]] = call i16 @get()
 ; IVUSERS-NEXT:    [[IV_NEXT]] = add nsw i16 [[IV]], 1
@@ -66,7 +66,7 @@ define void @test_remove_instrs_in_exit_block() {
 ; INDVARS-NEXT:    br label [[INNER:%.*]]
 ; INDVARS:       inner:
 ; INDVARS-NEXT:    [[IV:%.*]] = phi i16 [ 0, [[OUTER_HEADER_SPLIT]] ], [ [[IV_NEXT:%.*]], [[INNER]] ]
-; INDVARS-NEXT:    [[GEP:%.*]] = getelementptr inbounds [10 x i64], ptr [[A]], i32 0, i16 [[IV]]
+; INDVARS-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr [[A]], i16 [[IV]]
 ; INDVARS-NEXT:    store i64 0, ptr [[GEP]], align 4
 ; INDVARS-NEXT:    [[L:%.*]] = call i16 @get()
 ; INDVARS-NEXT:    [[IV_NEXT]] = add nuw nsw i16 [[IV]], 1

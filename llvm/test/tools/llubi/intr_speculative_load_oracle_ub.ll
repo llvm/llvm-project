@@ -23,8 +23,8 @@ define internal i64 @oracle_noundef_arg(i64 noundef %n) memory(none) nounwind no
 
 define void @oracle_out_of_bounds() {
 ; ORACLE-OOB: Entering function: oracle_out_of_bounds
-; ORACLE-OOB-NEXT:   %p = getelementptr i32, ptr @a, i64 4 => ptr 0x20 [@a + 16]
-; ORACLE-OOB-NEXT:   %end = getelementptr i32, ptr @a, i64 6 => ptr 0x28 [@a + 24]
+; ORACLE-OOB-NEXT:   %p = getelementptr i8, ptr @a, i64 16 => ptr 0x20 [@a + 16]
+; ORACLE-OOB-NEXT:   %end = getelementptr i8, ptr @a, i64 24 => ptr 0x28 [@a + 24]
 ; ORACLE-OOB-NEXT: Entering function: oracle_off_by_one
 ; ORACLE-OOB-NEXT:   ptr %p = ptr 0x20 [@a + 16]
 ; ORACLE-OOB-NEXT:   ptr %end = ptr 0x28 [@a + 24]

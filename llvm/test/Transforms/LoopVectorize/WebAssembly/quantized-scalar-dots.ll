@@ -319,7 +319,7 @@ define hidden i32 @min_loop(ptr noundef readonly captures(none) %arg, ptr nounde
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i8>, ptr [[TMP0]], align 1, !tbaa [[CHAR_TBAA2]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = lshr <4 x i8> [[WIDE_LOAD]], splat (i8 4)
 ; CHECK-NEXT:    [[TMP2:%.*]] = zext nneg <4 x i8> [[TMP1]] to <4 x i32>
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i16, ptr [[ARG1]], i32 [[INDEX]]
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [2 x i8], ptr [[ARG1]], i32 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x i16>, ptr [[TMP3]], align 2, !tbaa [[SHORT_TBAA11:![0-9]+]]
 ; CHECK-NEXT:    [[TMP4:%.*]] = sext <4 x i16> [[WIDE_LOAD1]] to <4 x i32>
 ; CHECK-NEXT:    [[TMP5:%.*]] = mul nsw <4 x i32> [[TMP2]], [[TMP4]]

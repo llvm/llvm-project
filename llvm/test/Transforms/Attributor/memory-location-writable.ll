@@ -14,7 +14,7 @@ define i1 @store_to_alloca_load_unknown_offset(ptr writable %p, i64 %m) {
 ; CHECK-SAME: ptr nofree [[P:%.*]], i64 [[M:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:    [[A:%.*]] = alloca [4 x ptr], align 8
 ; CHECK-NEXT:    store ptr [[P]], ptr [[A]], align 8
-; CHECK-NEXT:    [[H:%.*]] = getelementptr ptr, ptr [[A]], i64 [[M]]
+; CHECK-NEXT:    [[H:%.*]] = getelementptr [8 x i8], ptr [[A]], i64 [[M]]
 ; CHECK-NEXT:    [[L:%.*]] = load ptr, ptr [[H]], align 8
 ; CHECK-NEXT:    [[C:%.*]] = icmp eq ptr [[L]], null
 ; CHECK-NEXT:    ret i1 [[C]]

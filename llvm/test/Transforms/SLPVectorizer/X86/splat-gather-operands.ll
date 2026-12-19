@@ -20,7 +20,7 @@ define i32 @test(ptr noalias %pix1, i32 %i_pix1, ptr noalias %pix2, i32 %i_pix2,
 ; CHECK-NEXT:    [[GEP015:%.*]] = getelementptr inbounds i8, ptr [[PIX1]], i64 [[I2]]
 ; CHECK-NEXT:    [[I3:%.*]] = add i64 [[I1]], 4
 ; CHECK-NEXT:    [[GEP017:%.*]] = getelementptr inbounds i8, ptr [[PIX2]], i64 [[I3]]
-; CHECK-NEXT:    [[GEP043:%.*]] = getelementptr inbounds [16 x [8 x i32]], ptr [[R:%.*]], i64 0, i64 [[I1_I64_0]], i64 0
+; CHECK-NEXT:    [[GEP043:%.*]] = getelementptr inbounds [32 x i8], ptr [[R:%.*]], i64 [[I1_I64_0]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr [[GEP]], align 1
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr [[GEP013]], align 1
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i8>, ptr [[GEP015]], align 1
@@ -182,8 +182,8 @@ afterloop.1247:
 define void @splat_with_gathered_loads(ptr %p, ptr %q, ptr %r) {
 ; CHECK-LABEL: @splat_with_gathered_loads(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[G0:%.*]] = getelementptr i32, ptr [[P:%.*]], i64 0
-; CHECK-NEXT:    [[S0:%.*]] = getelementptr i32, ptr [[R:%.*]], i64 0
+; CHECK-NEXT:    [[G0:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 0
+; CHECK-NEXT:    [[S0:%.*]] = getelementptr i8, ptr [[R:%.*]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = call <4 x i32> @llvm.masked.load.v4i32.p0(ptr align 4 [[G0]], <4 x i1> <i1 true, i1 false, i1 false, i1 true>, <4 x i32> poison)
 ; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <4 x i32> [[TMP0]], <4 x i32> poison, <2 x i32> <i32 0, i32 3>
 ; CHECK-NEXT:    [[TMP2:%.*]] = add <2 x i32> [[TMP1]], <i32 1, i32 2>

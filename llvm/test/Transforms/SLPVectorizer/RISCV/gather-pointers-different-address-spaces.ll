@@ -11,22 +11,22 @@ define void @addrspacecast_base_lane(ptr %b, ptr %q, i64 %i, i64 %j, i64 %n) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[G1:%.*]] = getelementptr i32, ptr [[B]], i64 [[IV]]
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr [4 x i8], ptr [[B]], i64 [[IV]]
 ; CHECK-NEXT:    [[I1:%.*]] = add i64 [[IV]], [[I]]
-; CHECK-NEXT:    [[G2:%.*]] = getelementptr i32, ptr [[B]], i64 [[I1]]
+; CHECK-NEXT:    [[G2:%.*]] = getelementptr [4 x i8], ptr [[B]], i64 [[I1]]
 ; CHECK-NEXT:    [[I2:%.*]] = add i64 [[IV]], [[J]]
-; CHECK-NEXT:    [[G3:%.*]] = getelementptr i32, ptr [[B]], i64 [[I2]]
+; CHECK-NEXT:    [[G3:%.*]] = getelementptr [4 x i8], ptr [[B]], i64 [[I2]]
 ; CHECK-NEXT:    [[L0:%.*]] = load i32, ptr addrspace(1) [[A]], align 4
 ; CHECK-NEXT:    [[L1:%.*]] = load i32, ptr [[G1]], align 4
 ; CHECK-NEXT:    [[L2:%.*]] = load i32, ptr [[G2]], align 4
 ; CHECK-NEXT:    [[L3:%.*]] = load i32, ptr [[G3]], align 4
-; CHECK-NEXT:    [[QQ:%.*]] = getelementptr i32, ptr [[Q]], i64 [[IV]]
+; CHECK-NEXT:    [[QQ:%.*]] = getelementptr [4 x i8], ptr [[Q]], i64 [[IV]]
 ; CHECK-NEXT:    store i32 [[L0]], ptr [[QQ]], align 4
-; CHECK-NEXT:    [[S1:%.*]] = getelementptr i32, ptr [[QQ]], i64 1
+; CHECK-NEXT:    [[S1:%.*]] = getelementptr i8, ptr [[QQ]], i64 4
 ; CHECK-NEXT:    store i32 [[L1]], ptr [[S1]], align 4
-; CHECK-NEXT:    [[S2:%.*]] = getelementptr i32, ptr [[QQ]], i64 2
+; CHECK-NEXT:    [[S2:%.*]] = getelementptr i8, ptr [[QQ]], i64 8
 ; CHECK-NEXT:    store i32 [[L2]], ptr [[S2]], align 4
-; CHECK-NEXT:    [[S3:%.*]] = getelementptr i32, ptr [[QQ]], i64 3
+; CHECK-NEXT:    [[S3:%.*]] = getelementptr i8, ptr [[QQ]], i64 12
 ; CHECK-NEXT:    store i32 [[L3]], ptr [[S3]], align 4
 ; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 4
 ; CHECK-NEXT:    [[C:%.*]] = icmp ult i64 [[IV_NEXT]], [[N]]

@@ -11,9 +11,9 @@
 define void @merge_products_of_sums(ptr %A, ptr %Out) {
 ; CHECK-LABEL: @merge_products_of_sums(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr float, ptr [[A:%.*]], i64 2
-; CHECK-NEXT:    [[P4:%.*]] = getelementptr float, ptr [[A]], i64 4
-; CHECK-NEXT:    [[P6:%.*]] = getelementptr float, ptr [[A]], i64 6
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[A:%.*]], i64 8
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr i8, ptr [[A]], i64 16
+; CHECK-NEXT:    [[P6:%.*]] = getelementptr i8, ptr [[A]], i64 24
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x float>, ptr [[A]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x float>, ptr [[P2]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x float>, ptr [[P4]], align 4
@@ -129,7 +129,7 @@ entry:
 define void @no_merge_overlapping_operands(ptr %A, ptr %Out) {
 ; CHECK-LABEL: @no_merge_overlapping_operands(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr float, ptr [[A:%.*]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[A:%.*]], i64 4
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x float>, ptr [[P1]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = call <6 x float> @llvm.masked.load.v6f32.p0(ptr align 4 [[A]], <6 x i1> <i1 true, i1 false, i1 false, i1 true, i1 true, i1 true>, <6 x float> poison)
 ; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <6 x float> [[TMP1]], <6 x float> poison, <4 x i32> <i32 0, i32 3, i32 4, i32 5>
@@ -180,9 +180,9 @@ entry:
 define void @merge_fmf_uniform(ptr %A, ptr %Out) {
 ; CHECK-LABEL: @merge_fmf_uniform(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr float, ptr [[A:%.*]], i64 2
-; CHECK-NEXT:    [[P4:%.*]] = getelementptr float, ptr [[A]], i64 4
-; CHECK-NEXT:    [[P6:%.*]] = getelementptr float, ptr [[A]], i64 6
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[A:%.*]], i64 8
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr i8, ptr [[A]], i64 16
+; CHECK-NEXT:    [[P6:%.*]] = getelementptr i8, ptr [[A]], i64 24
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x float>, ptr [[A]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x float>, ptr [[P2]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x float>, ptr [[P4]], align 4
@@ -238,9 +238,9 @@ entry:
 define void @merge_fmf_mixed(ptr %A, ptr %Out) {
 ; CHECK-LABEL: @merge_fmf_mixed(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr float, ptr [[A:%.*]], i64 2
-; CHECK-NEXT:    [[P4:%.*]] = getelementptr float, ptr [[A]], i64 4
-; CHECK-NEXT:    [[P6:%.*]] = getelementptr float, ptr [[A]], i64 6
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[A:%.*]], i64 8
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr i8, ptr [[A]], i64 16
+; CHECK-NEXT:    [[P6:%.*]] = getelementptr i8, ptr [[A]], i64 24
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x float>, ptr [[A]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x float>, ptr [[P2]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x float>, ptr [[P4]], align 4
@@ -295,9 +295,9 @@ entry:
 define void @merge_int_wrap_uniform(ptr %A, ptr %Out) {
 ; CHECK-LABEL: @merge_int_wrap_uniform(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr i32, ptr [[A:%.*]], i64 2
-; CHECK-NEXT:    [[P4:%.*]] = getelementptr i32, ptr [[A]], i64 4
-; CHECK-NEXT:    [[P6:%.*]] = getelementptr i32, ptr [[A]], i64 6
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[A:%.*]], i64 8
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr i8, ptr [[A]], i64 16
+; CHECK-NEXT:    [[P6:%.*]] = getelementptr i8, ptr [[A]], i64 24
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i32>, ptr [[A]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[P2]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x i32>, ptr [[P4]], align 4
@@ -352,9 +352,9 @@ entry:
 define void @merge_int_wrap_mixed(ptr %A, ptr %Out) {
 ; CHECK-LABEL: @merge_int_wrap_mixed(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr i32, ptr [[A:%.*]], i64 2
-; CHECK-NEXT:    [[P4:%.*]] = getelementptr i32, ptr [[A]], i64 4
-; CHECK-NEXT:    [[P6:%.*]] = getelementptr i32, ptr [[A]], i64 6
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[A:%.*]], i64 8
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr i8, ptr [[A]], i64 16
+; CHECK-NEXT:    [[P6:%.*]] = getelementptr i8, ptr [[A]], i64 24
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i32>, ptr [[A]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[P2]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x i32>, ptr [[P4]], align 4
@@ -409,9 +409,9 @@ entry:
 define void @merge_exact_shift(ptr %A, ptr %Out) {
 ; CHECK-LABEL: @merge_exact_shift(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr i32, ptr [[A:%.*]], i64 2
-; CHECK-NEXT:    [[P4:%.*]] = getelementptr i32, ptr [[A]], i64 4
-; CHECK-NEXT:    [[P6:%.*]] = getelementptr i32, ptr [[A]], i64 6
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[A:%.*]], i64 8
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr i8, ptr [[A]], i64 16
+; CHECK-NEXT:    [[P6:%.*]] = getelementptr i8, ptr [[A]], i64 24
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i32>, ptr [[A]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[P2]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x i32>, ptr [[P4]], align 4
@@ -467,9 +467,9 @@ entry:
 define void @merge_fmf_mixed_user(ptr %A, ptr %Out) {
 ; CHECK-LABEL: @merge_fmf_mixed_user(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr float, ptr [[A:%.*]], i64 2
-; CHECK-NEXT:    [[P4:%.*]] = getelementptr float, ptr [[A]], i64 4
-; CHECK-NEXT:    [[P6:%.*]] = getelementptr float, ptr [[A]], i64 6
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[A:%.*]], i64 8
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr i8, ptr [[A]], i64 16
+; CHECK-NEXT:    [[P6:%.*]] = getelementptr i8, ptr [[A]], i64 24
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x float>, ptr [[A]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x float>, ptr [[P2]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x float>, ptr [[P4]], align 4
@@ -525,9 +525,9 @@ entry:
 define void @merge_int_wrap_mixed_user(ptr %A, ptr %Out) {
 ; CHECK-LABEL: @merge_int_wrap_mixed_user(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr i32, ptr [[A:%.*]], i64 2
-; CHECK-NEXT:    [[P4:%.*]] = getelementptr i32, ptr [[A]], i64 4
-; CHECK-NEXT:    [[P6:%.*]] = getelementptr i32, ptr [[A]], i64 6
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[A:%.*]], i64 8
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr i8, ptr [[A]], i64 16
+; CHECK-NEXT:    [[P6:%.*]] = getelementptr i8, ptr [[A]], i64 24
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i32>, ptr [[A]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[P2]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x i32>, ptr [[P4]], align 4
@@ -680,8 +680,8 @@ entry:
 define void @merge_select_pool(ptr %A, ptr %B, ptr %Out) {
 ; CHECK-LABEL: @merge_select_pool(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[PA2:%.*]] = getelementptr i32, ptr [[A:%.*]], i64 2
-; CHECK-NEXT:    [[PB2:%.*]] = getelementptr i32, ptr [[B:%.*]], i64 2
+; CHECK-NEXT:    [[PA2:%.*]] = getelementptr i8, ptr [[A:%.*]], i64 8
+; CHECK-NEXT:    [[PB2:%.*]] = getelementptr i8, ptr [[B:%.*]], i64 8
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i32>, ptr [[A]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[PA2]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x i32>, ptr [[B]], align 4
@@ -740,8 +740,8 @@ entry:
 define void @merge_cmp_pool(ptr %A, ptr %B, ptr %Out) {
 ; CHECK-LABEL: @merge_cmp_pool(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[PA2:%.*]] = getelementptr i32, ptr [[A:%.*]], i64 2
-; CHECK-NEXT:    [[PB2:%.*]] = getelementptr i32, ptr [[B:%.*]], i64 2
+; CHECK-NEXT:    [[PA2:%.*]] = getelementptr i8, ptr [[A:%.*]], i64 8
+; CHECK-NEXT:    [[PB2:%.*]] = getelementptr i8, ptr [[B:%.*]], i64 8
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i32>, ptr [[A]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[PA2]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x i32>, ptr [[B]], align 4
@@ -803,7 +803,7 @@ entry:
 define void @merge_call_pool(ptr %A, ptr %Out) {
 ; CHECK-LABEL: @merge_call_pool(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr float, ptr [[A:%.*]], i64 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[A:%.*]], i64 8
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x float>, ptr [[A]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x float>, ptr [[P2]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = call <2 x float> @llvm.sqrt.v2f32(<2 x float> [[TMP0]])
@@ -847,7 +847,7 @@ entry:
 define void @merge_sitofp_pool(ptr %A, ptr %Out) {
 ; CHECK-LABEL: @merge_sitofp_pool(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr i32, ptr [[A:%.*]], i64 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[A:%.*]], i64 8
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i32>, ptr [[A]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <2 x i32> [[TMP0]], <2 x i32> poison, <4 x i32> <i32 0, i32 1, i32 0, i32 1>
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x i32>, ptr [[P2]], align 4
@@ -954,7 +954,7 @@ entry:
 define void @no_merge_freeze_pool(ptr %A, ptr %Out) {
 ; CHECK-LABEL: @no_merge_freeze_pool(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr float, ptr [[A:%.*]], i64 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[A:%.*]], i64 8
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x float>, ptr [[A]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x float>, ptr [[P2]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = freeze <2 x float> [[TMP0]]
@@ -1001,11 +1001,11 @@ define void @no_merge_strided_pool(ptr %A, ptr %Out) {
 ; CHECK-LABEL: @no_merge_strided_pool(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[A0:%.*]] = load float, ptr [[A:%.*]], align 4
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr float, ptr [[A]], i64 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[A]], i64 8
 ; CHECK-NEXT:    [[A2:%.*]] = load float, ptr [[P2]], align 4
-; CHECK-NEXT:    [[P4:%.*]] = getelementptr float, ptr [[A]], i64 4
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr i8, ptr [[A]], i64 16
 ; CHECK-NEXT:    [[A4:%.*]] = load float, ptr [[P4]], align 4
-; CHECK-NEXT:    [[P6:%.*]] = getelementptr float, ptr [[A]], i64 6
+; CHECK-NEXT:    [[P6:%.*]] = getelementptr i8, ptr [[A]], i64 24
 ; CHECK-NEXT:    [[A6:%.*]] = load float, ptr [[P6]], align 4
 ; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <4 x float> poison, float [[A0]], i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x float> [[TMP0]], float [[A2]], i64 1

@@ -10,9 +10,9 @@ define void @addend_copyable(ptr %dst, ptr %srcA, ptr %srcB, ptr %srcC) {
 ; FMA-LABEL: define void @addend_copyable(
 ; FMA-SAME: ptr [[DST:%.*]], ptr [[SRCA:%.*]], ptr [[SRCB:%.*]], ptr [[SRCC:%.*]]) #[[ATTR1:[0-9]+]] {
 ; FMA-NEXT:  [[ENTRY:.*:]]
-; FMA-NEXT:    [[GEPA2:%.*]] = getelementptr double, ptr [[SRCA]], i64 2
+; FMA-NEXT:    [[GEPA2:%.*]] = getelementptr i8, ptr [[SRCA]], i64 16
 ; FMA-NEXT:    [[A2:%.*]] = load double, ptr [[GEPA2]], align 8
-; FMA-NEXT:    [[GEPB2:%.*]] = getelementptr double, ptr [[SRCB]], i64 2
+; FMA-NEXT:    [[GEPB2:%.*]] = getelementptr i8, ptr [[SRCB]], i64 16
 ; FMA-NEXT:    [[B2:%.*]] = load double, ptr [[GEPB2]], align 8
 ; FMA-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[SRCA]], align 8
 ; FMA-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr [[SRCB]], align 8
@@ -32,31 +32,31 @@ define void @addend_copyable(ptr %dst, ptr %srcA, ptr %srcB, ptr %srcC) {
 ; NO-FMA-SAME: ptr [[DST:%.*]], ptr [[SRCA:%.*]], ptr [[SRCB:%.*]], ptr [[SRCC:%.*]]) {
 ; NO-FMA-NEXT:  [[ENTRY:.*:]]
 ; NO-FMA-NEXT:    [[A0:%.*]] = load double, ptr [[SRCA]], align 8
-; NO-FMA-NEXT:    [[GEPA1:%.*]] = getelementptr double, ptr [[SRCA]], i64 1
+; NO-FMA-NEXT:    [[GEPA1:%.*]] = getelementptr i8, ptr [[SRCA]], i64 8
 ; NO-FMA-NEXT:    [[A1:%.*]] = load double, ptr [[GEPA1]], align 8
-; NO-FMA-NEXT:    [[GEPA2:%.*]] = getelementptr double, ptr [[SRCA]], i64 2
+; NO-FMA-NEXT:    [[GEPA2:%.*]] = getelementptr i8, ptr [[SRCA]], i64 16
 ; NO-FMA-NEXT:    [[A2:%.*]] = load double, ptr [[GEPA2]], align 8
 ; NO-FMA-NEXT:    [[B0:%.*]] = load double, ptr [[SRCB]], align 8
-; NO-FMA-NEXT:    [[GEPB1:%.*]] = getelementptr double, ptr [[SRCB]], i64 1
+; NO-FMA-NEXT:    [[GEPB1:%.*]] = getelementptr i8, ptr [[SRCB]], i64 8
 ; NO-FMA-NEXT:    [[B1:%.*]] = load double, ptr [[GEPB1]], align 8
-; NO-FMA-NEXT:    [[GEPB2:%.*]] = getelementptr double, ptr [[SRCB]], i64 2
+; NO-FMA-NEXT:    [[GEPB2:%.*]] = getelementptr i8, ptr [[SRCB]], i64 16
 ; NO-FMA-NEXT:    [[B2:%.*]] = load double, ptr [[GEPB2]], align 8
 ; NO-FMA-NEXT:    [[C0:%.*]] = load double, ptr [[SRCC]], align 8
-; NO-FMA-NEXT:    [[GEPC1:%.*]] = getelementptr double, ptr [[SRCC]], i64 1
+; NO-FMA-NEXT:    [[GEPC1:%.*]] = getelementptr i8, ptr [[SRCC]], i64 8
 ; NO-FMA-NEXT:    [[C1:%.*]] = load double, ptr [[GEPC1]], align 8
-; NO-FMA-NEXT:    [[GEPC2:%.*]] = getelementptr double, ptr [[SRCC]], i64 2
+; NO-FMA-NEXT:    [[GEPC2:%.*]] = getelementptr i8, ptr [[SRCC]], i64 16
 ; NO-FMA-NEXT:    [[C2:%.*]] = load double, ptr [[GEPC2]], align 8
-; NO-FMA-NEXT:    [[GEPC3:%.*]] = getelementptr double, ptr [[SRCC]], i64 3
+; NO-FMA-NEXT:    [[GEPC3:%.*]] = getelementptr i8, ptr [[SRCC]], i64 24
 ; NO-FMA-NEXT:    [[X:%.*]] = load double, ptr [[GEPC3]], align 8
 ; NO-FMA-NEXT:    [[FMA0:%.*]] = call double @llvm.fma.f64(double [[A0]], double [[B0]], double [[C0]])
 ; NO-FMA-NEXT:    [[FMA1:%.*]] = call double @llvm.fma.f64(double [[A1]], double [[B1]], double [[C1]])
 ; NO-FMA-NEXT:    [[FMA2:%.*]] = call double @llvm.fma.f64(double [[A2]], double [[B2]], double [[C2]])
 ; NO-FMA-NEXT:    store double [[FMA0]], ptr [[DST]], align 8
-; NO-FMA-NEXT:    [[D1:%.*]] = getelementptr double, ptr [[DST]], i64 1
+; NO-FMA-NEXT:    [[D1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; NO-FMA-NEXT:    store double [[FMA1]], ptr [[D1]], align 8
-; NO-FMA-NEXT:    [[D2:%.*]] = getelementptr double, ptr [[DST]], i64 2
+; NO-FMA-NEXT:    [[D2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; NO-FMA-NEXT:    store double [[FMA2]], ptr [[D2]], align 8
-; NO-FMA-NEXT:    [[D3:%.*]] = getelementptr double, ptr [[DST]], i64 3
+; NO-FMA-NEXT:    [[D3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; NO-FMA-NEXT:    store double [[X]], ptr [[D3]], align 8
 ; NO-FMA-NEXT:    ret void
 ;
@@ -111,19 +111,19 @@ define void @addend_two_copyables(ptr %dst, ptr %srcA, ptr %srcB, ptr %srcC) {
 ; NO-FMA-SAME: ptr [[DST:%.*]], ptr [[SRCA:%.*]], ptr [[SRCB:%.*]], ptr [[SRCC:%.*]]) {
 ; NO-FMA-NEXT:  [[ENTRY:.*:]]
 ; NO-FMA-NEXT:    [[A0:%.*]] = load double, ptr [[SRCA]], align 8
-; NO-FMA-NEXT:    [[GEPA1:%.*]] = getelementptr double, ptr [[SRCA]], i64 1
+; NO-FMA-NEXT:    [[GEPA1:%.*]] = getelementptr i8, ptr [[SRCA]], i64 8
 ; NO-FMA-NEXT:    [[A1:%.*]] = load double, ptr [[GEPA1]], align 8
 ; NO-FMA-NEXT:    [[B0:%.*]] = load double, ptr [[SRCB]], align 8
-; NO-FMA-NEXT:    [[GEPB1:%.*]] = getelementptr double, ptr [[SRCB]], i64 1
+; NO-FMA-NEXT:    [[GEPB1:%.*]] = getelementptr i8, ptr [[SRCB]], i64 8
 ; NO-FMA-NEXT:    [[B1:%.*]] = load double, ptr [[GEPB1]], align 8
 ; NO-FMA-NEXT:    [[C0:%.*]] = load double, ptr [[SRCC]], align 8
-; NO-FMA-NEXT:    [[GEPC1:%.*]] = getelementptr double, ptr [[SRCC]], i64 1
+; NO-FMA-NEXT:    [[GEPC1:%.*]] = getelementptr i8, ptr [[SRCC]], i64 8
 ; NO-FMA-NEXT:    [[C1:%.*]] = load double, ptr [[GEPC1]], align 8
-; NO-FMA-NEXT:    [[GEPC2:%.*]] = getelementptr double, ptr [[SRCC]], i64 2
+; NO-FMA-NEXT:    [[GEPC2:%.*]] = getelementptr i8, ptr [[SRCC]], i64 16
 ; NO-FMA-NEXT:    [[FMA0:%.*]] = call double @llvm.fma.f64(double [[A0]], double [[B0]], double [[C0]])
 ; NO-FMA-NEXT:    [[FMA1:%.*]] = call double @llvm.fma.f64(double [[A1]], double [[B1]], double [[C1]])
-; NO-FMA-NEXT:    [[D1:%.*]] = getelementptr double, ptr [[DST]], i64 1
-; NO-FMA-NEXT:    [[D2:%.*]] = getelementptr double, ptr [[DST]], i64 2
+; NO-FMA-NEXT:    [[D1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
+; NO-FMA-NEXT:    [[D2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; NO-FMA-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[GEPC2]], align 8
 ; NO-FMA-NEXT:    store double [[FMA0]], ptr [[DST]], align 8
 ; NO-FMA-NEXT:    store double [[FMA1]], ptr [[D1]], align 8
@@ -175,16 +175,16 @@ define void @mul_copyables(ptr %dst, ptr %srcA, ptr %srcB, double %c0, double %c
 ; NO-FMA-SAME: ptr [[DST:%.*]], ptr [[SRCA:%.*]], ptr [[SRCB:%.*]], double [[C0:%.*]], double [[C1:%.*]]) {
 ; NO-FMA-NEXT:  [[ENTRY:.*:]]
 ; NO-FMA-NEXT:    [[A0:%.*]] = load double, ptr [[SRCA]], align 8
-; NO-FMA-NEXT:    [[GEPA1:%.*]] = getelementptr double, ptr [[SRCA]], i64 1
+; NO-FMA-NEXT:    [[GEPA1:%.*]] = getelementptr i8, ptr [[SRCA]], i64 8
 ; NO-FMA-NEXT:    [[A1:%.*]] = load double, ptr [[GEPA1]], align 8
-; NO-FMA-NEXT:    [[GEPA2:%.*]] = getelementptr double, ptr [[SRCA]], i64 2
+; NO-FMA-NEXT:    [[GEPA2:%.*]] = getelementptr i8, ptr [[SRCA]], i64 16
 ; NO-FMA-NEXT:    [[B0:%.*]] = load double, ptr [[SRCB]], align 8
-; NO-FMA-NEXT:    [[GEPB1:%.*]] = getelementptr double, ptr [[SRCB]], i64 1
+; NO-FMA-NEXT:    [[GEPB1:%.*]] = getelementptr i8, ptr [[SRCB]], i64 8
 ; NO-FMA-NEXT:    [[B1:%.*]] = load double, ptr [[GEPB1]], align 8
 ; NO-FMA-NEXT:    [[FMA0:%.*]] = call double @llvm.fma.f64(double [[A0]], double [[B0]], double [[C0]])
 ; NO-FMA-NEXT:    [[FMA1:%.*]] = call double @llvm.fma.f64(double [[A1]], double [[B1]], double [[C1]])
-; NO-FMA-NEXT:    [[D1:%.*]] = getelementptr double, ptr [[DST]], i64 1
-; NO-FMA-NEXT:    [[D2:%.*]] = getelementptr double, ptr [[DST]], i64 2
+; NO-FMA-NEXT:    [[D1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
+; NO-FMA-NEXT:    [[D2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; NO-FMA-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[GEPA2]], align 8
 ; NO-FMA-NEXT:    store double [[FMA0]], ptr [[DST]], align 8
 ; NO-FMA-NEXT:    store double [[FMA1]], ptr [[D1]], align 8
@@ -219,13 +219,13 @@ define void @two_lanes(ptr %dst, ptr %src, double %x) {
 ; FMA-SAME: ptr [[DST:%.*]], ptr [[SRC:%.*]], double [[X:%.*]]) #[[ATTR1]] {
 ; FMA-NEXT:  [[ENTRY:.*:]]
 ; FMA-NEXT:    [[A0:%.*]] = load double, ptr [[SRC]], align 8
-; FMA-NEXT:    [[GEP1:%.*]] = getelementptr double, ptr [[SRC]], i64 1
+; FMA-NEXT:    [[GEP1:%.*]] = getelementptr i8, ptr [[SRC]], i64 8
 ; FMA-NEXT:    [[B0:%.*]] = load double, ptr [[GEP1]], align 8
-; FMA-NEXT:    [[GEP2:%.*]] = getelementptr double, ptr [[SRC]], i64 2
+; FMA-NEXT:    [[GEP2:%.*]] = getelementptr i8, ptr [[SRC]], i64 16
 ; FMA-NEXT:    [[C0:%.*]] = load double, ptr [[GEP2]], align 8
 ; FMA-NEXT:    [[FMA0:%.*]] = call double @llvm.fma.f64(double [[A0]], double [[B0]], double [[C0]])
 ; FMA-NEXT:    store double [[FMA0]], ptr [[DST]], align 8
-; FMA-NEXT:    [[D1:%.*]] = getelementptr double, ptr [[DST]], i64 1
+; FMA-NEXT:    [[D1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; FMA-NEXT:    store double [[X]], ptr [[D1]], align 8
 ; FMA-NEXT:    ret void
 ;
@@ -233,13 +233,13 @@ define void @two_lanes(ptr %dst, ptr %src, double %x) {
 ; NO-FMA-SAME: ptr [[DST:%.*]], ptr [[SRC:%.*]], double [[X:%.*]]) {
 ; NO-FMA-NEXT:  [[ENTRY:.*:]]
 ; NO-FMA-NEXT:    [[A0:%.*]] = load double, ptr [[SRC]], align 8
-; NO-FMA-NEXT:    [[GEP1:%.*]] = getelementptr double, ptr [[SRC]], i64 1
+; NO-FMA-NEXT:    [[GEP1:%.*]] = getelementptr i8, ptr [[SRC]], i64 8
 ; NO-FMA-NEXT:    [[B0:%.*]] = load double, ptr [[GEP1]], align 8
-; NO-FMA-NEXT:    [[GEP2:%.*]] = getelementptr double, ptr [[SRC]], i64 2
+; NO-FMA-NEXT:    [[GEP2:%.*]] = getelementptr i8, ptr [[SRC]], i64 16
 ; NO-FMA-NEXT:    [[C0:%.*]] = load double, ptr [[GEP2]], align 8
 ; NO-FMA-NEXT:    [[FMA0:%.*]] = call double @llvm.fma.f64(double [[A0]], double [[B0]], double [[C0]])
 ; NO-FMA-NEXT:    store double [[FMA0]], ptr [[DST]], align 8
-; NO-FMA-NEXT:    [[D1:%.*]] = getelementptr double, ptr [[DST]], i64 1
+; NO-FMA-NEXT:    [[D1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; NO-FMA-NEXT:    store double [[X]], ptr [[D1]], align 8
 ; NO-FMA-NEXT:    ret void
 ;
@@ -260,11 +260,11 @@ define void @call_copyable(ptr %dst, ptr %srcA, ptr %srcB, ptr %srcC, double %p)
 ; FMA-LABEL: define void @call_copyable(
 ; FMA-SAME: ptr [[DST:%.*]], ptr [[SRCA:%.*]], ptr [[SRCB:%.*]], ptr [[SRCC:%.*]], double [[P:%.*]]) #[[ATTR1]] {
 ; FMA-NEXT:  [[ENTRY:.*:]]
-; FMA-NEXT:    [[GEPA2:%.*]] = getelementptr double, ptr [[SRCA]], i64 2
+; FMA-NEXT:    [[GEPA2:%.*]] = getelementptr i8, ptr [[SRCA]], i64 16
 ; FMA-NEXT:    [[A2:%.*]] = load double, ptr [[GEPA2]], align 8
-; FMA-NEXT:    [[GEPB2:%.*]] = getelementptr double, ptr [[SRCB]], i64 2
+; FMA-NEXT:    [[GEPB2:%.*]] = getelementptr i8, ptr [[SRCB]], i64 16
 ; FMA-NEXT:    [[B2:%.*]] = load double, ptr [[GEPB2]], align 8
-; FMA-NEXT:    [[GEPC2:%.*]] = getelementptr double, ptr [[SRCC]], i64 2
+; FMA-NEXT:    [[GEPC2:%.*]] = getelementptr i8, ptr [[SRCC]], i64 16
 ; FMA-NEXT:    [[C2:%.*]] = load double, ptr [[GEPC2]], align 8
 ; FMA-NEXT:    [[FMA2:%.*]] = call double @llvm.fma.f64(double [[A2]], double [[B2]], double [[C2]])
 ; FMA-NEXT:    [[SQ:%.*]] = call double @llvm.sqrt.f64(double [[P]])
@@ -273,9 +273,9 @@ define void @call_copyable(ptr %dst, ptr %srcA, ptr %srcB, ptr %srcC, double %p)
 ; FMA-NEXT:    [[TMP2:%.*]] = load <2 x double>, ptr [[SRCC]], align 8
 ; FMA-NEXT:    [[TMP3:%.*]] = call <2 x double> @llvm.fma.v2f64(<2 x double> [[TMP0]], <2 x double> [[TMP1]], <2 x double> [[TMP2]])
 ; FMA-NEXT:    store <2 x double> [[TMP3]], ptr [[DST]], align 8
-; FMA-NEXT:    [[D2:%.*]] = getelementptr double, ptr [[DST]], i64 2
+; FMA-NEXT:    [[D2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; FMA-NEXT:    store double [[FMA2]], ptr [[D2]], align 8
-; FMA-NEXT:    [[D3:%.*]] = getelementptr double, ptr [[DST]], i64 3
+; FMA-NEXT:    [[D3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; FMA-NEXT:    store double [[SQ]], ptr [[D3]], align 8
 ; FMA-NEXT:    ret void
 ;
@@ -283,30 +283,30 @@ define void @call_copyable(ptr %dst, ptr %srcA, ptr %srcB, ptr %srcC, double %p)
 ; NO-FMA-SAME: ptr [[DST:%.*]], ptr [[SRCA:%.*]], ptr [[SRCB:%.*]], ptr [[SRCC:%.*]], double [[P:%.*]]) {
 ; NO-FMA-NEXT:  [[ENTRY:.*:]]
 ; NO-FMA-NEXT:    [[A0:%.*]] = load double, ptr [[SRCA]], align 8
-; NO-FMA-NEXT:    [[GEPA1:%.*]] = getelementptr double, ptr [[SRCA]], i64 1
+; NO-FMA-NEXT:    [[GEPA1:%.*]] = getelementptr i8, ptr [[SRCA]], i64 8
 ; NO-FMA-NEXT:    [[A1:%.*]] = load double, ptr [[GEPA1]], align 8
-; NO-FMA-NEXT:    [[GEPA2:%.*]] = getelementptr double, ptr [[SRCA]], i64 2
+; NO-FMA-NEXT:    [[GEPA2:%.*]] = getelementptr i8, ptr [[SRCA]], i64 16
 ; NO-FMA-NEXT:    [[A2:%.*]] = load double, ptr [[GEPA2]], align 8
 ; NO-FMA-NEXT:    [[B0:%.*]] = load double, ptr [[SRCB]], align 8
-; NO-FMA-NEXT:    [[GEPB1:%.*]] = getelementptr double, ptr [[SRCB]], i64 1
+; NO-FMA-NEXT:    [[GEPB1:%.*]] = getelementptr i8, ptr [[SRCB]], i64 8
 ; NO-FMA-NEXT:    [[B1:%.*]] = load double, ptr [[GEPB1]], align 8
-; NO-FMA-NEXT:    [[GEPB2:%.*]] = getelementptr double, ptr [[SRCB]], i64 2
+; NO-FMA-NEXT:    [[GEPB2:%.*]] = getelementptr i8, ptr [[SRCB]], i64 16
 ; NO-FMA-NEXT:    [[B2:%.*]] = load double, ptr [[GEPB2]], align 8
 ; NO-FMA-NEXT:    [[C0:%.*]] = load double, ptr [[SRCC]], align 8
-; NO-FMA-NEXT:    [[GEPC1:%.*]] = getelementptr double, ptr [[SRCC]], i64 1
+; NO-FMA-NEXT:    [[GEPC1:%.*]] = getelementptr i8, ptr [[SRCC]], i64 8
 ; NO-FMA-NEXT:    [[C1:%.*]] = load double, ptr [[GEPC1]], align 8
-; NO-FMA-NEXT:    [[GEPC2:%.*]] = getelementptr double, ptr [[SRCC]], i64 2
+; NO-FMA-NEXT:    [[GEPC2:%.*]] = getelementptr i8, ptr [[SRCC]], i64 16
 ; NO-FMA-NEXT:    [[C2:%.*]] = load double, ptr [[GEPC2]], align 8
 ; NO-FMA-NEXT:    [[FMA0:%.*]] = call double @llvm.fma.f64(double [[A0]], double [[B0]], double [[C0]])
 ; NO-FMA-NEXT:    [[FMA1:%.*]] = call double @llvm.fma.f64(double [[A1]], double [[B1]], double [[C1]])
 ; NO-FMA-NEXT:    [[FMA2:%.*]] = call double @llvm.fma.f64(double [[A2]], double [[B2]], double [[C2]])
 ; NO-FMA-NEXT:    [[SQ:%.*]] = call double @llvm.sqrt.f64(double [[P]])
 ; NO-FMA-NEXT:    store double [[FMA0]], ptr [[DST]], align 8
-; NO-FMA-NEXT:    [[D1:%.*]] = getelementptr double, ptr [[DST]], i64 1
+; NO-FMA-NEXT:    [[D1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; NO-FMA-NEXT:    store double [[FMA1]], ptr [[D1]], align 8
-; NO-FMA-NEXT:    [[D2:%.*]] = getelementptr double, ptr [[DST]], i64 2
+; NO-FMA-NEXT:    [[D2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; NO-FMA-NEXT:    store double [[FMA2]], ptr [[D2]], align 8
-; NO-FMA-NEXT:    [[D3:%.*]] = getelementptr double, ptr [[DST]], i64 3
+; NO-FMA-NEXT:    [[D3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; NO-FMA-NEXT:    store double [[SQ]], ptr [[D3]], align 8
 ; NO-FMA-NEXT:    ret void
 ;
@@ -344,9 +344,9 @@ define void @fast_math_flags(ptr %dst, ptr %srcA, ptr %srcB, ptr %srcC) {
 ; FMA-LABEL: define void @fast_math_flags(
 ; FMA-SAME: ptr [[DST:%.*]], ptr [[SRCA:%.*]], ptr [[SRCB:%.*]], ptr [[SRCC:%.*]]) #[[ATTR1]] {
 ; FMA-NEXT:  [[ENTRY:.*:]]
-; FMA-NEXT:    [[GEPA2:%.*]] = getelementptr double, ptr [[SRCA]], i64 2
+; FMA-NEXT:    [[GEPA2:%.*]] = getelementptr i8, ptr [[SRCA]], i64 16
 ; FMA-NEXT:    [[A2:%.*]] = load double, ptr [[GEPA2]], align 8
-; FMA-NEXT:    [[GEPB2:%.*]] = getelementptr double, ptr [[SRCB]], i64 2
+; FMA-NEXT:    [[GEPB2:%.*]] = getelementptr i8, ptr [[SRCB]], i64 16
 ; FMA-NEXT:    [[B2:%.*]] = load double, ptr [[GEPB2]], align 8
 ; FMA-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[SRCA]], align 8
 ; FMA-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr [[SRCB]], align 8
@@ -366,31 +366,31 @@ define void @fast_math_flags(ptr %dst, ptr %srcA, ptr %srcB, ptr %srcC) {
 ; NO-FMA-SAME: ptr [[DST:%.*]], ptr [[SRCA:%.*]], ptr [[SRCB:%.*]], ptr [[SRCC:%.*]]) {
 ; NO-FMA-NEXT:  [[ENTRY:.*:]]
 ; NO-FMA-NEXT:    [[A0:%.*]] = load double, ptr [[SRCA]], align 8
-; NO-FMA-NEXT:    [[GEPA1:%.*]] = getelementptr double, ptr [[SRCA]], i64 1
+; NO-FMA-NEXT:    [[GEPA1:%.*]] = getelementptr i8, ptr [[SRCA]], i64 8
 ; NO-FMA-NEXT:    [[A1:%.*]] = load double, ptr [[GEPA1]], align 8
-; NO-FMA-NEXT:    [[GEPA2:%.*]] = getelementptr double, ptr [[SRCA]], i64 2
+; NO-FMA-NEXT:    [[GEPA2:%.*]] = getelementptr i8, ptr [[SRCA]], i64 16
 ; NO-FMA-NEXT:    [[A2:%.*]] = load double, ptr [[GEPA2]], align 8
 ; NO-FMA-NEXT:    [[B0:%.*]] = load double, ptr [[SRCB]], align 8
-; NO-FMA-NEXT:    [[GEPB1:%.*]] = getelementptr double, ptr [[SRCB]], i64 1
+; NO-FMA-NEXT:    [[GEPB1:%.*]] = getelementptr i8, ptr [[SRCB]], i64 8
 ; NO-FMA-NEXT:    [[B1:%.*]] = load double, ptr [[GEPB1]], align 8
-; NO-FMA-NEXT:    [[GEPB2:%.*]] = getelementptr double, ptr [[SRCB]], i64 2
+; NO-FMA-NEXT:    [[GEPB2:%.*]] = getelementptr i8, ptr [[SRCB]], i64 16
 ; NO-FMA-NEXT:    [[B2:%.*]] = load double, ptr [[GEPB2]], align 8
 ; NO-FMA-NEXT:    [[C0:%.*]] = load double, ptr [[SRCC]], align 8
-; NO-FMA-NEXT:    [[GEPC1:%.*]] = getelementptr double, ptr [[SRCC]], i64 1
+; NO-FMA-NEXT:    [[GEPC1:%.*]] = getelementptr i8, ptr [[SRCC]], i64 8
 ; NO-FMA-NEXT:    [[C1:%.*]] = load double, ptr [[GEPC1]], align 8
-; NO-FMA-NEXT:    [[GEPC2:%.*]] = getelementptr double, ptr [[SRCC]], i64 2
+; NO-FMA-NEXT:    [[GEPC2:%.*]] = getelementptr i8, ptr [[SRCC]], i64 16
 ; NO-FMA-NEXT:    [[C2:%.*]] = load double, ptr [[GEPC2]], align 8
-; NO-FMA-NEXT:    [[GEPC3:%.*]] = getelementptr double, ptr [[SRCC]], i64 3
+; NO-FMA-NEXT:    [[GEPC3:%.*]] = getelementptr i8, ptr [[SRCC]], i64 24
 ; NO-FMA-NEXT:    [[X:%.*]] = load double, ptr [[GEPC3]], align 8
 ; NO-FMA-NEXT:    [[FMA0:%.*]] = call fast double @llvm.fma.f64(double [[A0]], double [[B0]], double [[C0]])
 ; NO-FMA-NEXT:    [[FMA1:%.*]] = call fast double @llvm.fma.f64(double [[A1]], double [[B1]], double [[C1]])
 ; NO-FMA-NEXT:    [[FMA2:%.*]] = call fast double @llvm.fma.f64(double [[A2]], double [[B2]], double [[C2]])
 ; NO-FMA-NEXT:    store double [[FMA0]], ptr [[DST]], align 8
-; NO-FMA-NEXT:    [[D1:%.*]] = getelementptr double, ptr [[DST]], i64 1
+; NO-FMA-NEXT:    [[D1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; NO-FMA-NEXT:    store double [[FMA1]], ptr [[D1]], align 8
-; NO-FMA-NEXT:    [[D2:%.*]] = getelementptr double, ptr [[DST]], i64 2
+; NO-FMA-NEXT:    [[D2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; NO-FMA-NEXT:    store double [[FMA2]], ptr [[D2]], align 8
-; NO-FMA-NEXT:    [[D3:%.*]] = getelementptr double, ptr [[DST]], i64 3
+; NO-FMA-NEXT:    [[D3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; NO-FMA-NEXT:    store double [[X]], ptr [[D3]], align 8
 ; NO-FMA-NEXT:    ret void
 ;
@@ -429,12 +429,12 @@ define void @fmul_tie(ptr %dst, ptr %srcA, ptr %srcB, ptr %srcC) {
 ; FMA-LABEL: define void @fmul_tie(
 ; FMA-SAME: ptr [[DST:%.*]], ptr [[SRCA:%.*]], ptr [[SRCB:%.*]], ptr [[SRCC:%.*]]) #[[ATTR1]] {
 ; FMA-NEXT:  [[ENTRY:.*:]]
-; FMA-NEXT:    [[GEPA4:%.*]] = getelementptr float, ptr [[SRCA]], i64 4
-; FMA-NEXT:    [[GEPB4:%.*]] = getelementptr float, ptr [[SRCB]], i64 4
+; FMA-NEXT:    [[GEPA4:%.*]] = getelementptr i8, ptr [[SRCA]], i64 16
+; FMA-NEXT:    [[GEPB4:%.*]] = getelementptr i8, ptr [[SRCB]], i64 16
 ; FMA-NEXT:    [[TMP0:%.*]] = load <4 x float>, ptr [[GEPA4]], align 4
 ; FMA-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr [[GEPB4]], align 4
 ; FMA-NEXT:    [[TMP2:%.*]] = fmul <4 x float> [[TMP0]], [[TMP1]]
-; FMA-NEXT:    [[D4:%.*]] = getelementptr float, ptr [[DST]], i64 4
+; FMA-NEXT:    [[D4:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; FMA-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr [[SRCA]], align 4
 ; FMA-NEXT:    [[TMP4:%.*]] = load <4 x float>, ptr [[SRCB]], align 4
 ; FMA-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr [[SRCC]], align 4
@@ -447,27 +447,27 @@ define void @fmul_tie(ptr %dst, ptr %srcA, ptr %srcB, ptr %srcC) {
 ; NO-FMA-SAME: ptr [[DST:%.*]], ptr [[SRCA:%.*]], ptr [[SRCB:%.*]], ptr [[SRCC:%.*]]) {
 ; NO-FMA-NEXT:  [[ENTRY:.*:]]
 ; NO-FMA-NEXT:    [[A0:%.*]] = load float, ptr [[SRCA]], align 4
-; NO-FMA-NEXT:    [[GEPA1:%.*]] = getelementptr float, ptr [[SRCA]], i64 1
+; NO-FMA-NEXT:    [[GEPA1:%.*]] = getelementptr i8, ptr [[SRCA]], i64 4
 ; NO-FMA-NEXT:    [[A1:%.*]] = load float, ptr [[GEPA1]], align 4
-; NO-FMA-NEXT:    [[GEPA2:%.*]] = getelementptr float, ptr [[SRCA]], i64 2
+; NO-FMA-NEXT:    [[GEPA2:%.*]] = getelementptr i8, ptr [[SRCA]], i64 8
 ; NO-FMA-NEXT:    [[A2:%.*]] = load float, ptr [[GEPA2]], align 4
-; NO-FMA-NEXT:    [[GEPA3:%.*]] = getelementptr float, ptr [[SRCA]], i64 3
+; NO-FMA-NEXT:    [[GEPA3:%.*]] = getelementptr i8, ptr [[SRCA]], i64 12
 ; NO-FMA-NEXT:    [[A3:%.*]] = load float, ptr [[GEPA3]], align 4
-; NO-FMA-NEXT:    [[GEPA4:%.*]] = getelementptr float, ptr [[SRCA]], i64 4
+; NO-FMA-NEXT:    [[GEPA4:%.*]] = getelementptr i8, ptr [[SRCA]], i64 16
 ; NO-FMA-NEXT:    [[B0:%.*]] = load float, ptr [[SRCB]], align 4
-; NO-FMA-NEXT:    [[GEPB1:%.*]] = getelementptr float, ptr [[SRCB]], i64 1
+; NO-FMA-NEXT:    [[GEPB1:%.*]] = getelementptr i8, ptr [[SRCB]], i64 4
 ; NO-FMA-NEXT:    [[B1:%.*]] = load float, ptr [[GEPB1]], align 4
-; NO-FMA-NEXT:    [[GEPB2:%.*]] = getelementptr float, ptr [[SRCB]], i64 2
+; NO-FMA-NEXT:    [[GEPB2:%.*]] = getelementptr i8, ptr [[SRCB]], i64 8
 ; NO-FMA-NEXT:    [[B2:%.*]] = load float, ptr [[GEPB2]], align 4
-; NO-FMA-NEXT:    [[GEPB3:%.*]] = getelementptr float, ptr [[SRCB]], i64 3
+; NO-FMA-NEXT:    [[GEPB3:%.*]] = getelementptr i8, ptr [[SRCB]], i64 12
 ; NO-FMA-NEXT:    [[B3:%.*]] = load float, ptr [[GEPB3]], align 4
-; NO-FMA-NEXT:    [[GEPB4:%.*]] = getelementptr float, ptr [[SRCB]], i64 4
+; NO-FMA-NEXT:    [[GEPB4:%.*]] = getelementptr i8, ptr [[SRCB]], i64 16
 ; NO-FMA-NEXT:    [[C0:%.*]] = load float, ptr [[SRCC]], align 4
-; NO-FMA-NEXT:    [[GEPC1:%.*]] = getelementptr float, ptr [[SRCC]], i64 1
+; NO-FMA-NEXT:    [[GEPC1:%.*]] = getelementptr i8, ptr [[SRCC]], i64 4
 ; NO-FMA-NEXT:    [[C1:%.*]] = load float, ptr [[GEPC1]], align 4
-; NO-FMA-NEXT:    [[GEPC2:%.*]] = getelementptr float, ptr [[SRCC]], i64 2
+; NO-FMA-NEXT:    [[GEPC2:%.*]] = getelementptr i8, ptr [[SRCC]], i64 8
 ; NO-FMA-NEXT:    [[C2:%.*]] = load float, ptr [[GEPC2]], align 4
-; NO-FMA-NEXT:    [[GEPC3:%.*]] = getelementptr float, ptr [[SRCC]], i64 3
+; NO-FMA-NEXT:    [[GEPC3:%.*]] = getelementptr i8, ptr [[SRCC]], i64 12
 ; NO-FMA-NEXT:    [[C3:%.*]] = load float, ptr [[GEPC3]], align 4
 ; NO-FMA-NEXT:    [[FMA0:%.*]] = call float @llvm.fma.f32(float [[A0]], float [[B0]], float [[C0]])
 ; NO-FMA-NEXT:    [[FMA1:%.*]] = call float @llvm.fma.f32(float [[A1]], float [[B1]], float [[C1]])
@@ -477,13 +477,13 @@ define void @fmul_tie(ptr %dst, ptr %srcA, ptr %srcB, ptr %srcC) {
 ; NO-FMA-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr [[GEPB4]], align 4
 ; NO-FMA-NEXT:    [[TMP2:%.*]] = fmul <4 x float> [[TMP0]], [[TMP1]]
 ; NO-FMA-NEXT:    store <4 x float> [[TMP2]], ptr [[DST]], align 4
-; NO-FMA-NEXT:    [[D4:%.*]] = getelementptr float, ptr [[DST]], i64 4
+; NO-FMA-NEXT:    [[D4:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; NO-FMA-NEXT:    store float [[FMA0]], ptr [[D4]], align 4
-; NO-FMA-NEXT:    [[D5:%.*]] = getelementptr float, ptr [[DST]], i64 5
+; NO-FMA-NEXT:    [[D5:%.*]] = getelementptr i8, ptr [[DST]], i64 20
 ; NO-FMA-NEXT:    store float [[FMA1]], ptr [[D5]], align 4
-; NO-FMA-NEXT:    [[D6:%.*]] = getelementptr float, ptr [[DST]], i64 6
+; NO-FMA-NEXT:    [[D6:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; NO-FMA-NEXT:    store float [[FMA2]], ptr [[D6]], align 4
-; NO-FMA-NEXT:    [[D7:%.*]] = getelementptr float, ptr [[DST]], i64 7
+; NO-FMA-NEXT:    [[D7:%.*]] = getelementptr i8, ptr [[DST]], i64 28
 ; NO-FMA-NEXT:    store float [[FMA3]], ptr [[D7]], align 4
 ; NO-FMA-NEXT:    ret void
 ;

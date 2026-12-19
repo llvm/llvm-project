@@ -7,9 +7,9 @@
 define void @sincos_parts(ptr noalias %x, ptr noalias %s, ptr noalias %c) {
 ; CHECK-LABEL: define void @sincos_parts(
 ; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[S:%.*]], ptr noalias [[C:%.*]]) #[[ATTR0:[0-9]+]] {
-; CHECK-NEXT:    [[X2P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 2
-; CHECK-NEXT:    [[S2:%.*]] = getelementptr inbounds float, ptr [[S]], i64 2
-; CHECK-NEXT:    [[C2:%.*]] = getelementptr inbounds float, ptr [[C]], i64 2
+; CHECK-NEXT:    [[X2P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 8
+; CHECK-NEXT:    [[S2:%.*]] = getelementptr inbounds i8, ptr [[S]], i64 8
+; CHECK-NEXT:    [[C2:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x float>, ptr [[X]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x float>, ptr [[X2P]], align 4
 ; CHECK-NEXT:    call void @vsincosf2(<2 x float> [[TMP1]], ptr [[S]], ptr [[C]])
@@ -39,8 +39,8 @@ define void @sincos_parts(ptr noalias %x, ptr noalias %s, ptr noalias %c) {
 define void @modf_parts(ptr noalias %x, ptr noalias %ip, ptr noalias %r) {
 ; CHECK-LABEL: define void @modf_parts(
 ; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[IP:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[X4P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 4
-; CHECK-NEXT:    [[IP4:%.*]] = getelementptr inbounds float, ptr [[IP]], i64 4
+; CHECK-NEXT:    [[X4P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; CHECK-NEXT:    [[IP4:%.*]] = getelementptr inbounds i8, ptr [[IP]], i64 16
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr [[X]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x float>, ptr [[X4P]], align 4
 ; CHECK-NEXT:    [[TMP3:%.*]] = call <4 x float> @vmodff4(<4 x float> [[TMP1]], ptr [[IP]])
@@ -247,15 +247,15 @@ define void @modf_aligned(ptr noalias %x, ptr noalias align 16 %ip, ptr noalias 
 define void @modf_unaligned(ptr noalias %x, ptr noalias %ip, ptr noalias %r) {
 ; CHECK-LABEL: define void @modf_unaligned(
 ; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[IP:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 1
-; CHECK-NEXT:    [[X2P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 2
-; CHECK-NEXT:    [[X3P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 3
-; CHECK-NEXT:    [[IP1:%.*]] = getelementptr inbounds float, ptr [[IP]], i64 1
-; CHECK-NEXT:    [[IP2:%.*]] = getelementptr inbounds float, ptr [[IP]], i64 2
-; CHECK-NEXT:    [[IP3:%.*]] = getelementptr inbounds float, ptr [[IP]], i64 3
-; CHECK-NEXT:    [[R1:%.*]] = getelementptr inbounds float, ptr [[R]], i64 1
-; CHECK-NEXT:    [[R2:%.*]] = getelementptr inbounds float, ptr [[R]], i64 2
-; CHECK-NEXT:    [[R3:%.*]] = getelementptr inbounds float, ptr [[R]], i64 3
+; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 4
+; CHECK-NEXT:    [[X2P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 8
+; CHECK-NEXT:    [[X3P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 12
+; CHECK-NEXT:    [[IP1:%.*]] = getelementptr inbounds i8, ptr [[IP]], i64 4
+; CHECK-NEXT:    [[IP2:%.*]] = getelementptr inbounds i8, ptr [[IP]], i64 8
+; CHECK-NEXT:    [[IP3:%.*]] = getelementptr inbounds i8, ptr [[IP]], i64 12
+; CHECK-NEXT:    [[R1:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 4
+; CHECK-NEXT:    [[R2:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 8
+; CHECK-NEXT:    [[R3:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 12
 ; CHECK-NEXT:    [[X0:%.*]] = load float, ptr [[X]], align 4
 ; CHECK-NEXT:    [[X1:%.*]] = load float, ptr [[X1P]], align 4
 ; CHECK-NEXT:    [[X2:%.*]] = load float, ptr [[X2P]], align 4
@@ -298,9 +298,9 @@ define void @modf_unaligned(ptr noalias %x, ptr noalias %ip, ptr noalias %r) {
 define void @ldexp_intrinsic_linear(ptr noalias %x, ptr noalias %r, i32 %b) {
 ; CHECK-LABEL: define void @ldexp_intrinsic_linear(
 ; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]], i32 [[B:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 1
-; CHECK-NEXT:    [[X2P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 2
-; CHECK-NEXT:    [[X3P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 3
+; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 4
+; CHECK-NEXT:    [[X2P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 8
+; CHECK-NEXT:    [[X3P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 12
 ; CHECK-NEXT:    [[X0:%.*]] = load float, ptr [[X]], align 4
 ; CHECK-NEXT:    [[X1:%.*]] = load float, ptr [[X1P]], align 4
 ; CHECK-NEXT:    [[X2:%.*]] = load float, ptr [[X2P]], align 4
@@ -313,9 +313,9 @@ define void @ldexp_intrinsic_linear(ptr noalias %x, ptr noalias %r, i32 %b) {
 ; CHECK-NEXT:    [[V1:%.*]] = call float @llvm.ldexp.f32.i32(float [[X1]], i32 [[I1]]) #[[ATTR5]]
 ; CHECK-NEXT:    [[V2:%.*]] = call float @llvm.ldexp.f32.i32(float [[X2]], i32 [[I2]]) #[[ATTR5]]
 ; CHECK-NEXT:    [[V3:%.*]] = call float @llvm.ldexp.f32.i32(float [[X3]], i32 [[I3]]) #[[ATTR5]]
-; CHECK-NEXT:    [[R1:%.*]] = getelementptr inbounds float, ptr [[R]], i64 1
-; CHECK-NEXT:    [[R2:%.*]] = getelementptr inbounds float, ptr [[R]], i64 2
-; CHECK-NEXT:    [[R3:%.*]] = getelementptr inbounds float, ptr [[R]], i64 3
+; CHECK-NEXT:    [[R1:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 4
+; CHECK-NEXT:    [[R2:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 8
+; CHECK-NEXT:    [[R3:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 12
 ; CHECK-NEXT:    store float [[V0]], ptr [[R]], align 4
 ; CHECK-NEXT:    store float [[V1]], ptr [[R1]], align 4
 ; CHECK-NEXT:    store float [[V2]], ptr [[R2]], align 4
@@ -351,15 +351,15 @@ define void @ldexp_intrinsic_linear(ptr noalias %x, ptr noalias %r, i32 %b) {
 define void @sincos_decl_mismatch(ptr noalias %x, ptr noalias %s, ptr noalias %c) {
 ; CHECK-LABEL: define void @sincos_decl_mismatch(
 ; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[S:%.*]], ptr noalias [[C:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 1
-; CHECK-NEXT:    [[X2P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 2
-; CHECK-NEXT:    [[X3P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 3
-; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds float, ptr [[S]], i64 1
-; CHECK-NEXT:    [[S2:%.*]] = getelementptr inbounds float, ptr [[S]], i64 2
-; CHECK-NEXT:    [[S3:%.*]] = getelementptr inbounds float, ptr [[S]], i64 3
-; CHECK-NEXT:    [[C1:%.*]] = getelementptr inbounds float, ptr [[C]], i64 1
-; CHECK-NEXT:    [[C2:%.*]] = getelementptr inbounds float, ptr [[C]], i64 2
-; CHECK-NEXT:    [[C3:%.*]] = getelementptr inbounds float, ptr [[C]], i64 3
+; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 4
+; CHECK-NEXT:    [[X2P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 8
+; CHECK-NEXT:    [[X3P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 12
+; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds i8, ptr [[S]], i64 4
+; CHECK-NEXT:    [[S2:%.*]] = getelementptr inbounds i8, ptr [[S]], i64 8
+; CHECK-NEXT:    [[S3:%.*]] = getelementptr inbounds i8, ptr [[S]], i64 12
+; CHECK-NEXT:    [[C1:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 4
+; CHECK-NEXT:    [[C2:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 8
+; CHECK-NEXT:    [[C3:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 12
 ; CHECK-NEXT:    [[X0:%.*]] = load float, ptr [[X]], align 4
 ; CHECK-NEXT:    [[X1:%.*]] = load float, ptr [[X1P]], align 4
 ; CHECK-NEXT:    [[X2:%.*]] = load float, ptr [[X2P]], align 4
@@ -394,14 +394,14 @@ define void @sincos_decl_mismatch(ptr noalias %x, ptr noalias %s, ptr noalias %c
 define void @named_struct_ret(ptr noalias %x, ptr noalias %r) {
 ; CHECK-LABEL: define void @named_struct_ret(
 ; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 1
+; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 4
 ; CHECK-NEXT:    [[X0:%.*]] = load float, ptr [[X]], align 4
 ; CHECK-NEXT:    [[X1:%.*]] = load float, ptr [[X1P]], align 4
 ; CHECK-NEXT:    [[P0:%.*]] = call [[STRUCT_PAIR:%.*]] @[[FOO_PAIR:[a-zA-Z0-9_$\"\\.-]*[a-zA-Z_$\"\\.-][a-zA-Z0-9_$\"\\.-]*]](float [[X0]]) #[[ATTR7:[0-9]+]]
 ; CHECK-NEXT:    [[P1:%.*]] = call [[STRUCT_PAIR]] @[[FOO_PAIR]](float [[X1]]) #[[ATTR7]]
 ; CHECK-NEXT:    [[E0:%.*]] = extractvalue [[STRUCT_PAIR]] [[P0]], 0
 ; CHECK-NEXT:    [[E1:%.*]] = extractvalue [[STRUCT_PAIR]] [[P1]], 0
-; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds float, ptr [[R]], i64 1
+; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 4
 ; CHECK-NEXT:    store float [[E0]], ptr [[R]], align 4
 ; CHECK-NEXT:    store float [[E1]], ptr [[R1P]], align 4
 ; CHECK-NEXT:    ret void
@@ -425,7 +425,7 @@ define void @array_param(ptr noalias %r, [2 x float] %a, [2 x float] %b) {
 ; CHECK-SAME: ptr noalias [[R:%.*]], [2 x float] [[A:%.*]], [2 x float] [[B:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[V0:%.*]] = call float @foo_hfa([2 x float] [[A]]) #[[ATTR8:[0-9]+]]
 ; CHECK-NEXT:    [[V1:%.*]] = call float @foo_hfa([2 x float] [[B]]) #[[ATTR8]]
-; CHECK-NEXT:    [[R1:%.*]] = getelementptr inbounds float, ptr [[R]], i64 1
+; CHECK-NEXT:    [[R1:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 4
 ; CHECK-NEXT:    store float [[V0]], ptr [[R]], align 4
 ; CHECK-NEXT:    store float [[V1]], ptr [[R1]], align 4
 ; CHECK-NEXT:    ret void
@@ -442,8 +442,8 @@ define void @array_param(ptr noalias %r, [2 x float] %a, [2 x float] %b) {
 define void @struct_ret_parts(ptr noalias %x, ptr noalias %r, ptr noalias %q) {
 ; CHECK-LABEL: define void @struct_ret_parts(
 ; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]], ptr noalias [[Q:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[X2P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 2
-; CHECK-NEXT:    [[R2P:%.*]] = getelementptr inbounds float, ptr [[R]], i64 2
+; CHECK-NEXT:    [[X2P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 8
+; CHECK-NEXT:    [[R2P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x float>, ptr [[X]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = call { <2 x float>, <2 x float> } @vfoo_lpair2(<2 x float> [[TMP1]])
 ; CHECK-NEXT:    [[TMP3:%.*]] = extractvalue { <2 x float>, <2 x float> } [[TMP2]], 0
@@ -531,12 +531,12 @@ define float @lin_reordered(ptr noalias %x, i64 %k) {
 define void @vararg_vfabi(ptr noalias %x, ptr noalias %r) {
 ; CHECK-LABEL: define void @vararg_vfabi(
 ; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 1
+; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 4
 ; CHECK-NEXT:    [[X0:%.*]] = load float, ptr [[X]], align 4
 ; CHECK-NEXT:    [[X1:%.*]] = load float, ptr [[X1P]], align 4
 ; CHECK-NEXT:    [[V0:%.*]] = call float (float, ...) @vafn(float [[X0]], i32 1) #[[ATTR9:[0-9]+]]
 ; CHECK-NEXT:    [[V1:%.*]] = call float (float, ...) @vafn(float [[X1]], i32 2) #[[ATTR9]]
-; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds float, ptr [[R]], i64 1
+; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 4
 ; CHECK-NEXT:    store float [[V0]], ptr [[R]], align 4
 ; CHECK-NEXT:    store float [[V1]], ptr [[R1P]], align 4
 ; CHECK-NEXT:    ret void
@@ -556,10 +556,10 @@ define void @vararg_vfabi(ptr noalias %x, ptr noalias %r) {
 define <3 x i256> @minbw_smax3_padded(ptr noalias %a, ptr noalias %b) {
 ; CHECK-LABEL: define <3 x i256> @minbw_smax3_padded(
 ; CHECK-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[A1P:%.*]] = getelementptr inbounds i256, ptr [[A]], i64 1
-; CHECK-NEXT:    [[A2P:%.*]] = getelementptr inbounds i256, ptr [[A]], i64 2
-; CHECK-NEXT:    [[B1P:%.*]] = getelementptr inbounds i256, ptr [[B]], i64 1
-; CHECK-NEXT:    [[B2P:%.*]] = getelementptr inbounds i256, ptr [[B]], i64 2
+; CHECK-NEXT:    [[A1P:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 32
+; CHECK-NEXT:    [[A2P:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 64
+; CHECK-NEXT:    [[B1P:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 32
+; CHECK-NEXT:    [[B2P:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 64
 ; CHECK-NEXT:    [[A0:%.*]] = load i256, ptr [[A]], align 16
 ; CHECK-NEXT:    [[A1:%.*]] = load i256, ptr [[A1P]], align 16
 ; CHECK-NEXT:    [[A2:%.*]] = load i256, ptr [[A2P]], align 16
@@ -607,10 +607,10 @@ define <3 x i256> @minbw_smax3_padded(ptr noalias %a, ptr noalias %b) {
 define void @sincos_vec_lin_overlap(ptr noalias %x, ptr noalias %s) {
 ; CHECK-LABEL: define void @sincos_vec_lin_overlap(
 ; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[S:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 1
+; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 4
 ; CHECK-NEXT:    [[X0:%.*]] = load float, ptr [[X]], align 4
 ; CHECK-NEXT:    [[X1:%.*]] = load float, ptr [[X1P]], align 4
-; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds float, ptr [[S]], i64 1
+; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds i8, ptr [[S]], i64 4
 ; CHECK-NEXT:    call void @sincosf(float [[X0]], ptr [[S]], ptr [[S]]) #[[ATTR10:[0-9]+]]
 ; CHECK-NEXT:    call void @sincosf(float [[X1]], ptr [[S1]], ptr [[S1]]) #[[ATTR10]]
 ; CHECK-NEXT:    ret void
@@ -629,10 +629,10 @@ define <8 x float> @sese_lpad_call_part_split(ptr noalias %x) personality ptr @_
 ; CHECK-LABEL: define <8 x float> @sese_lpad_call_part_split(
 ; CHECK-SAME: ptr noalias [[X:%.*]]) #[[ATTR0]] personality ptr @__gxx_personality_v0 {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[X4P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 4
-; CHECK-NEXT:    [[X5P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 5
-; CHECK-NEXT:    [[X6P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 6
-; CHECK-NEXT:    [[X7P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 7
+; CHECK-NEXT:    [[X4P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; CHECK-NEXT:    [[X5P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 20
+; CHECK-NEXT:    [[X6P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 24
+; CHECK-NEXT:    [[X7P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 28
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x float>, ptr [[X]], align 4
 ; CHECK-NEXT:    [[X4:%.*]] = load float, ptr [[X4P]], align 4
 ; CHECK-NEXT:    [[X5:%.*]] = load float, ptr [[X5P]], align 4
@@ -770,8 +770,8 @@ define void @fp80_arg_split(x86_fp80 %a0, x86_fp80 %a1, x86_fp80 %a2, x86_fp80 %
 define void @sincos_musttail(float %x, ptr noalias %s, ptr noalias %c) {
 ; CHECK-LABEL: define void @sincos_musttail(
 ; CHECK-SAME: float [[X:%.*]], ptr noalias [[S:%.*]], ptr noalias [[C:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds float, ptr [[S]], i64 1
-; CHECK-NEXT:    [[C1:%.*]] = getelementptr inbounds float, ptr [[C]], i64 1
+; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds i8, ptr [[S]], i64 4
+; CHECK-NEXT:    [[C1:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 4
 ; CHECK-NEXT:    call void @sincosf(float [[X]], ptr [[S]], ptr [[C]]) #[[ATTR14:[0-9]+]]
 ; CHECK-NEXT:    musttail call void @sincosf(float [[X]], ptr [[S1]], ptr [[C1]]) #[[ATTR14]]
 ; CHECK-NEXT:    ret void

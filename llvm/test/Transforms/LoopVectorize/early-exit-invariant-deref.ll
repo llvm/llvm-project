@@ -18,7 +18,7 @@ define i64 @invariant_deref(ptr align 4 dereferenceable(4) %p, ptr align 4 deref
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY_INTERIM:.*]] ]
-; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i32, ptr [[P2]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[P2]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[TMP1]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq <4 x i32> [[BROADCAST_SPLAT]], [[WIDE_LOAD]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = freeze <4 x i1> [[TMP2]]
@@ -66,14 +66,14 @@ define i64 @invariant_offset(ptr align 4 dereferenceable(16) %p, ptr align 4 der
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br label %[[VECTOR_PH:.*]]
 ; CHECK:       [[VECTOR_PH]]:
-; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i32, ptr [[P]], i64 3
+; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 12
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[TMP0]], align 4
 ; CHECK-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i32> poison, i32 [[TMP1]], i64 0
 ; CHECK-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x i32> [[BROADCAST_SPLATINSERT]], <4 x i32> poison, <4 x i32> zeroinitializer
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY_INTERIM:.*]] ]
-; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i32, ptr [[P2]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[P2]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[TMP2]], align 4
 ; CHECK-NEXT:    [[TMP3:%.*]] = icmp eq <4 x i32> [[BROADCAST_SPLAT]], [[WIDE_LOAD]]
 ; CHECK-NEXT:    [[TMP4:%.*]] = freeze <4 x i1> [[TMP3]]
@@ -126,7 +126,7 @@ define i64 @invariant_not_deref(ptr align 4 %p, ptr align 4 dereferenceable(256)
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LATCH:.*]] ]
 ; CHECK-NEXT:    [[LD:%.*]] = load i32, ptr [[P]], align 4
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds nuw i32, ptr [[P2]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[P2]], i64 [[IV]]
 ; CHECK-NEXT:    [[LIMIT:%.*]] = load i32, ptr [[GEP]], align 4
 ; CHECK-NEXT:    [[EARLY:%.*]] = icmp eq i32 [[LD]], [[LIMIT]]
 ; CHECK-NEXT:    br i1 [[EARLY]], label %[[EXIT:.*]], label %[[LATCH]]
@@ -169,9 +169,9 @@ define i64 @invariant_past_end(ptr align 4 dereferenceable(16) %p, ptr align 4 d
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LATCH:.*]] ]
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds nuw i32, ptr [[P]], i64 4
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 16
 ; CHECK-NEXT:    [[LD:%.*]] = load i32, ptr [[GEP]], align 4
-; CHECK-NEXT:    [[P2_GEP:%.*]] = getelementptr inbounds nuw i32, ptr [[P2]], i64 [[IV]]
+; CHECK-NEXT:    [[P2_GEP:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[P2]], i64 [[IV]]
 ; CHECK-NEXT:    [[LIMIT:%.*]] = load i32, ptr [[P2_GEP]], align 4
 ; CHECK-NEXT:    [[EARLY:%.*]] = icmp eq i32 [[LD]], [[LIMIT]]
 ; CHECK-NEXT:    br i1 [[EARLY]], label %[[EXIT:.*]], label %[[LATCH]]
@@ -217,7 +217,7 @@ define i64 @invariant_misaligned(ptr align 4 dereferenceable(16) %p, ptr align 4
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LATCH:.*]] ]
 ; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 1
 ; CHECK-NEXT:    [[LD:%.*]] = load i32, ptr [[GEP]], align 4
-; CHECK-NEXT:    [[P2_GEP:%.*]] = getelementptr inbounds nuw i32, ptr [[P2]], i64 [[IV]]
+; CHECK-NEXT:    [[P2_GEP:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[P2]], i64 [[IV]]
 ; CHECK-NEXT:    [[LIMIT:%.*]] = load i32, ptr [[P2_GEP]], align 4
 ; CHECK-NEXT:    [[EARLY:%.*]] = icmp eq i32 [[LD]], [[LIMIT]]
 ; CHECK-NEXT:    br i1 [[EARLY]], label %[[EXIT:.*]], label %[[LATCH]]
@@ -265,9 +265,9 @@ define i64 @invariant_in_inner_loop(ptr align 4 dereferenceable(4) %p, ptr align
 ; CHECK-NEXT:    br label %[[INNER:.*]]
 ; CHECK:       [[INNER]]:
 ; CHECK-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[OUTER]] ], [ [[J_NEXT:%.*]], %[[INNER_LATCH:.*]] ]
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds nuw i32, ptr [[P]], i64 [[I]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[P]], i64 [[I]]
 ; CHECK-NEXT:    [[LD:%.*]] = load i32, ptr [[GEP]], align 4
-; CHECK-NEXT:    [[P2_GEP:%.*]] = getelementptr inbounds nuw i32, ptr [[P2]], i64 [[J]]
+; CHECK-NEXT:    [[P2_GEP:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[P2]], i64 [[J]]
 ; CHECK-NEXT:    [[LIMIT:%.*]] = load i32, ptr [[P2_GEP]], align 4
 ; CHECK-NEXT:    [[EARLY:%.*]] = icmp eq i32 [[LD]], [[LIMIT]]
 ; CHECK-NEXT:    br i1 [[EARLY]], label %[[EXIT_LOOPEXIT:.*]], label %[[INNER_LATCH]]

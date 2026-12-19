@@ -17,8 +17,8 @@
 define float @two_accumulators_f32(ptr addrspace(1) noalias %a, ptr addrspace(1) noalias %b) {
 ; CHECK-LABEL: define float @two_accumulators_f32(
 ; CHECK-SAME: ptr addrspace(1) noalias [[A:%.*]], ptr addrspace(1) noalias [[B:%.*]]) {
-; CHECK-NEXT:    [[PA0:%.*]] = getelementptr float, ptr addrspace(1) [[A]], i64 0
-; CHECK-NEXT:    [[PB0:%.*]] = getelementptr float, ptr addrspace(1) [[B]], i64 0
+; CHECK-NEXT:    [[PA0:%.*]] = getelementptr i8, ptr addrspace(1) [[A]], i64 0
+; CHECK-NEXT:    [[PB0:%.*]] = getelementptr i8, ptr addrspace(1) [[B]], i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <8 x float>, ptr addrspace(1) [[PA0]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <8 x float>, ptr addrspace(1) [[PB0]], align 4
 ; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <8 x float> [[TMP1]], <8 x float> poison, <2 x i32> <i32 0, i32 4>

@@ -11,31 +11,31 @@ define void @and_store_8(ptr %p, ptr %q, ptr %out) {
 ; CHECK-NEXT:    [[TMP3:%.*]] = extractelement <8 x i8> [[TMP2]], i64 0
 ; CHECK-NEXT:    [[TMP4:%.*]] = trunc i8 [[TMP3]] to i1
 ; CHECK-NEXT:    store i1 [[TMP4]], ptr [[OUT]], align 1
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw i1, ptr [[OUT]], i64 1
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 1
 ; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <8 x i8> [[TMP2]], i64 1
 ; CHECK-NEXT:    [[TMP6:%.*]] = trunc i8 [[TMP5]] to i1
 ; CHECK-NEXT:    store i1 [[TMP6]], ptr [[O1]], align 1
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw i1, ptr [[OUT]], i64 2
+; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 2
 ; CHECK-NEXT:    [[TMP7:%.*]] = extractelement <8 x i8> [[TMP2]], i64 2
 ; CHECK-NEXT:    [[TMP8:%.*]] = trunc i8 [[TMP7]] to i1
 ; CHECK-NEXT:    store i1 [[TMP8]], ptr [[O2]], align 1
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw i1, ptr [[OUT]], i64 3
+; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 3
 ; CHECK-NEXT:    [[TMP9:%.*]] = extractelement <8 x i8> [[TMP2]], i64 3
 ; CHECK-NEXT:    [[TMP10:%.*]] = trunc i8 [[TMP9]] to i1
 ; CHECK-NEXT:    store i1 [[TMP10]], ptr [[O3]], align 1
-; CHECK-NEXT:    [[O4:%.*]] = getelementptr inbounds nuw i1, ptr [[OUT]], i64 4
+; CHECK-NEXT:    [[O4:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 4
 ; CHECK-NEXT:    [[TMP11:%.*]] = extractelement <8 x i8> [[TMP2]], i64 4
 ; CHECK-NEXT:    [[TMP12:%.*]] = trunc i8 [[TMP11]] to i1
 ; CHECK-NEXT:    store i1 [[TMP12]], ptr [[O4]], align 1
-; CHECK-NEXT:    [[O5:%.*]] = getelementptr inbounds nuw i1, ptr [[OUT]], i64 5
+; CHECK-NEXT:    [[O5:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 5
 ; CHECK-NEXT:    [[TMP13:%.*]] = extractelement <8 x i8> [[TMP2]], i64 5
 ; CHECK-NEXT:    [[TMP14:%.*]] = trunc i8 [[TMP13]] to i1
 ; CHECK-NEXT:    store i1 [[TMP14]], ptr [[O5]], align 1
-; CHECK-NEXT:    [[O6:%.*]] = getelementptr inbounds nuw i1, ptr [[OUT]], i64 6
+; CHECK-NEXT:    [[O6:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 6
 ; CHECK-NEXT:    [[TMP15:%.*]] = extractelement <8 x i8> [[TMP2]], i64 6
 ; CHECK-NEXT:    [[TMP16:%.*]] = trunc i8 [[TMP15]] to i1
 ; CHECK-NEXT:    store i1 [[TMP16]], ptr [[O6]], align 1
-; CHECK-NEXT:    [[O7:%.*]] = getelementptr inbounds nuw i1, ptr [[OUT]], i64 7
+; CHECK-NEXT:    [[O7:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 7
 ; CHECK-NEXT:    [[TMP17:%.*]] = extractelement <8 x i8> [[TMP2]], i64 7
 ; CHECK-NEXT:    [[TMP18:%.*]] = trunc i8 [[TMP17]] to i1
 ; CHECK-NEXT:    store i1 [[TMP18]], ptr [[O7]], align 1
@@ -465,19 +465,19 @@ define <8 x i1> @and_select_val(ptr %p, ptr %q, ptr %c) {
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[C:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[C0:%.*]] = load i1, ptr [[C]], align 1
-; CHECK-NEXT:    [[C1P:%.*]] = getelementptr inbounds nuw i1, ptr [[C]], i64 1
+; CHECK-NEXT:    [[C1P:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 1
 ; CHECK-NEXT:    [[C1:%.*]] = load i1, ptr [[C1P]], align 1
-; CHECK-NEXT:    [[C2P:%.*]] = getelementptr inbounds nuw i1, ptr [[C]], i64 2
+; CHECK-NEXT:    [[C2P:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 2
 ; CHECK-NEXT:    [[C2:%.*]] = load i1, ptr [[C2P]], align 1
-; CHECK-NEXT:    [[C3P:%.*]] = getelementptr inbounds nuw i1, ptr [[C]], i64 3
+; CHECK-NEXT:    [[C3P:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 3
 ; CHECK-NEXT:    [[C3:%.*]] = load i1, ptr [[C3P]], align 1
-; CHECK-NEXT:    [[C4P:%.*]] = getelementptr inbounds nuw i1, ptr [[C]], i64 4
+; CHECK-NEXT:    [[C4P:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 4
 ; CHECK-NEXT:    [[C4:%.*]] = load i1, ptr [[C4P]], align 1
-; CHECK-NEXT:    [[C5P:%.*]] = getelementptr inbounds nuw i1, ptr [[C]], i64 5
+; CHECK-NEXT:    [[C5P:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 5
 ; CHECK-NEXT:    [[C5:%.*]] = load i1, ptr [[C5P]], align 1
-; CHECK-NEXT:    [[C6P:%.*]] = getelementptr inbounds nuw i1, ptr [[C]], i64 6
+; CHECK-NEXT:    [[C6P:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 6
 ; CHECK-NEXT:    [[C6:%.*]] = load i1, ptr [[C6P]], align 1
-; CHECK-NEXT:    [[C7P:%.*]] = getelementptr inbounds nuw i1, ptr [[C]], i64 7
+; CHECK-NEXT:    [[C7P:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 7
 ; CHECK-NEXT:    [[C7:%.*]] = load i1, ptr [[C7P]], align 1
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i8>, ptr [[P]], align 1
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <8 x i8>, ptr [[Q]], align 1

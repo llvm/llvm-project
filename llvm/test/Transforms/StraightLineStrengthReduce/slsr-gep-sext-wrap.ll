@@ -14,11 +14,11 @@ define void @slsr_gep_xor_signmask_no_rewrite(ptr %p, i32 %n, float %r) {
 ; CHECK-LABEL: define void @slsr_gep_xor_signmask_no_rewrite(
 ; CHECK-SAME: ptr [[P:%.*]], i32 [[N:%.*]], float [[R:%.*]]) {
 ; CHECK-NEXT:    [[I1:%.*]] = sext i32 [[N]] to i64
-; CHECK-NEXT:    [[G1:%.*]] = getelementptr float, ptr [[P]], i64 [[I1]]
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr [4 x i8], ptr [[P]], i64 [[I1]]
 ; CHECK-NEXT:    store float [[R]], ptr [[G1]], align 4
 ; CHECK-NEXT:    [[X:%.*]] = xor i32 [[N]], -2147483648
 ; CHECK-NEXT:    [[I2:%.*]] = sext i32 [[X]] to i64
-; CHECK-NEXT:    [[G2:%.*]] = getelementptr float, ptr [[P]], i64 [[I2]]
+; CHECK-NEXT:    [[G2:%.*]] = getelementptr [4 x i8], ptr [[P]], i64 [[I2]]
 ; CHECK-NEXT:    store float [[R]], ptr [[G2]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -40,11 +40,11 @@ define void @slsr_gep_add_no_rewrite(ptr %p, i32 %m, i32 %n, float %r) {
 ; CHECK-LABEL: define void @slsr_gep_add_no_rewrite(
 ; CHECK-SAME: ptr [[P:%.*]], i32 [[M:%.*]], i32 [[N:%.*]], float [[R:%.*]]) {
 ; CHECK-NEXT:    [[I1:%.*]] = sext i32 [[N]] to i64
-; CHECK-NEXT:    [[G1:%.*]] = getelementptr float, ptr [[P]], i64 [[I1]]
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr [4 x i8], ptr [[P]], i64 [[I1]]
 ; CHECK-NEXT:    store float [[R]], ptr [[G1]], align 4
 ; CHECK-NEXT:    [[X:%.*]] = add i32 [[M]], [[N]]
 ; CHECK-NEXT:    [[I2:%.*]] = sext i32 [[X]] to i64
-; CHECK-NEXT:    [[G2:%.*]] = getelementptr float, ptr [[P]], i64 [[I2]]
+; CHECK-NEXT:    [[G2:%.*]] = getelementptr [4 x i8], ptr [[P]], i64 [[I2]]
 ; CHECK-NEXT:    store float [[R]], ptr [[G2]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -65,7 +65,7 @@ define void @slsr_gep_nsw_still_rewrites(ptr %p, i32 %n, float %r) {
 ; CHECK-LABEL: define void @slsr_gep_nsw_still_rewrites(
 ; CHECK-SAME: ptr [[P:%.*]], i32 [[N:%.*]], float [[R:%.*]]) {
 ; CHECK-NEXT:    [[I1:%.*]] = sext i32 [[N]] to i64
-; CHECK-NEXT:    [[G1:%.*]] = getelementptr float, ptr [[P]], i64 [[I1]]
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr [4 x i8], ptr [[P]], i64 [[I1]]
 ; CHECK-NEXT:    store float [[R]], ptr [[G1]], align 4
 ; CHECK-NEXT:    [[G2:%.*]] = getelementptr i8, ptr [[G1]], i64 64
 ; CHECK-NEXT:    store float [[R]], ptr [[G2]], align 4
@@ -92,10 +92,10 @@ define void @slsr_gep_xor_signmask_as_basis(ptr %p, i32 %n, float %r) {
 ; CHECK-SAME: ptr [[P:%.*]], i32 [[N:%.*]], float [[R:%.*]]) {
 ; CHECK-NEXT:    [[X:%.*]] = xor i32 [[N]], -2147483648
 ; CHECK-NEXT:    [[I1:%.*]] = sext i32 [[X]] to i64
-; CHECK-NEXT:    [[G1:%.*]] = getelementptr float, ptr [[P]], i64 [[I1]]
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr [4 x i8], ptr [[P]], i64 [[I1]]
 ; CHECK-NEXT:    store float [[R]], ptr [[G1]], align 4
 ; CHECK-NEXT:    [[I2:%.*]] = sext i32 [[N]] to i64
-; CHECK-NEXT:    [[G2:%.*]] = getelementptr float, ptr [[P]], i64 [[I2]]
+; CHECK-NEXT:    [[G2:%.*]] = getelementptr [4 x i8], ptr [[P]], i64 [[I2]]
 ; CHECK-NEXT:    store float [[R]], ptr [[G2]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -119,10 +119,10 @@ define void @slsr_gep_add_const_as_basis(ptr %p, i32 %n, float %r) {
 ; CHECK-SAME: ptr [[P:%.*]], i32 [[N:%.*]], float [[R:%.*]]) {
 ; CHECK-NEXT:    [[X:%.*]] = add i32 [[N]], 100
 ; CHECK-NEXT:    [[I1:%.*]] = sext i32 [[X]] to i64
-; CHECK-NEXT:    [[G1:%.*]] = getelementptr float, ptr [[P]], i64 [[I1]]
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr [4 x i8], ptr [[P]], i64 [[I1]]
 ; CHECK-NEXT:    store float [[R]], ptr [[G1]], align 4
 ; CHECK-NEXT:    [[I2:%.*]] = sext i32 [[N]] to i64
-; CHECK-NEXT:    [[G2:%.*]] = getelementptr float, ptr [[P]], i64 [[I2]]
+; CHECK-NEXT:    [[G2:%.*]] = getelementptr [4 x i8], ptr [[P]], i64 [[I2]]
 ; CHECK-NEXT:    store float [[R]], ptr [[G2]], align 4
 ; CHECK-NEXT:    ret void
 ;

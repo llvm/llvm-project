@@ -24,7 +24,7 @@ define dso_local noundef zeroext i1 @bar(i64 noundef %arg, ptr noundef writeonly
 ; CHECK-NEXT:    tail call void @llvm.ubsantrap(i8 18)
 ; CHECK-NEXT:    unreachable
 ; CHECK:       [[BB8]]:
-; CHECK-NEXT:    [[GETELEMENTPTR:%.*]] = getelementptr inbounds nuw [4338 x i32], ptr @global, i64 0, i64 [[LSHR]]
+; CHECK-NEXT:    [[GETELEMENTPTR:%.*]] = getelementptr inbounds nuw [4 x i8], ptr @global, i64 [[LSHR]]
 ; CHECK-NEXT:    [[LOAD:%.*]] = load i32, ptr [[GETELEMENTPTR]], align 4
 ; CHECK-NEXT:    [[SEXT:%.*]] = sext i32 [[LOAD]] to i64
 ; CHECK-NEXT:    store i64 [[SEXT]], ptr [[ARG1]], align 8
@@ -51,7 +51,7 @@ define dso_local noundef zeroext i1 @bar(i64 noundef %arg, ptr noundef writeonly
 ; LVI-PRED-RANGES-NEXT:    tail call void @llvm.ubsantrap(i8 18)
 ; LVI-PRED-RANGES-NEXT:    unreachable
 ; LVI-PRED-RANGES:       [[BB8]]:
-; LVI-PRED-RANGES-NEXT:    [[GETELEMENTPTR:%.*]] = getelementptr inbounds nuw [4338 x i32], ptr @global, i64 0, i64 [[LSHR]]
+; LVI-PRED-RANGES-NEXT:    [[GETELEMENTPTR:%.*]] = getelementptr inbounds nuw [4 x i8], ptr @global, i64 [[LSHR]]
 ; LVI-PRED-RANGES-NEXT:    [[LOAD:%.*]] = load i32, ptr [[GETELEMENTPTR]], align 4
 ; LVI-PRED-RANGES-NEXT:    [[SEXT:%.*]] = sext i32 [[LOAD]] to i64
 ; LVI-PRED-RANGES-NEXT:    store i64 [[SEXT]], ptr [[ARG1]], align 8

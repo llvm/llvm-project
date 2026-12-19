@@ -6,7 +6,7 @@ define void @foo(ptr %c, ptr %d) {
 ; X86-LABEL: @foo(
 ; X86-NEXT:  entry:
 ; X86-NEXT:    [[ARRAYIDX4:%.*]] = getelementptr inbounds i8, ptr [[C:%.*]], i64 1
-; X86-NEXT:    [[ADD_PTR53:%.*]] = getelementptr inbounds float, ptr [[D:%.*]], i64 -4
+; X86-NEXT:    [[ADD_PTR53:%.*]] = getelementptr inbounds i8, ptr [[D:%.*]], i64 -16
 ; X86-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr [[ARRAYIDX4]], align 1
 ; X86-NEXT:    [[TMP1:%.*]] = zext <4 x i8> [[TMP0]] to <4 x i32>
 ; X86-NEXT:    [[TMP2:%.*]] = shl nuw nsw <4 x i32> [[TMP1]], <i32 2, i32 2, i32 2, i32 3>
@@ -22,7 +22,7 @@ define void @foo(ptr %c, ptr %d) {
 ; AARCH64-LABEL: @foo(
 ; AARCH64-NEXT:  entry:
 ; AARCH64-NEXT:    [[ARRAYIDX4:%.*]] = getelementptr inbounds i8, ptr [[C:%.*]], i64 1
-; AARCH64-NEXT:    [[ADD_PTR53:%.*]] = getelementptr inbounds float, ptr [[D:%.*]], i64 -4
+; AARCH64-NEXT:    [[ADD_PTR53:%.*]] = getelementptr inbounds i8, ptr [[D:%.*]], i64 -16
 ; AARCH64-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr [[ARRAYIDX4]], align 1
 ; AARCH64-NEXT:    [[TMP1:%.*]] = zext <4 x i8> [[TMP0]] to <4 x i32>
 ; AARCH64-NEXT:    [[TMP2:%.*]] = shl nuw nsw <4 x i32> [[TMP1]], <i32 2, i32 2, i32 2, i32 3>

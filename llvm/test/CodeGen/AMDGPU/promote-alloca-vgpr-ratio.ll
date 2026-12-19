@@ -14,11 +14,11 @@ define amdgpu_kernel void @i32_24_elements(ptr %out) #0 {
 ; DEFAULT-NEXT:    [[SEL2:%.*]] = select i1 [[C2]], i32 0, i32 [[SEL1]]
 ; DEFAULT-NEXT:    [[ALLOCA:%.*]] = alloca [24 x i32], align 16, addrspace(5)
 ; DEFAULT-NEXT:    call void @llvm.memset.p5.i32(ptr addrspace(5) [[ALLOCA]], i8 0, i32 96, i1 false)
-; DEFAULT-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds [24 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 0
-; DEFAULT-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds [24 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 20
+; DEFAULT-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[ALLOCA]], i32 0
+; DEFAULT-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[ALLOCA]], i32 80
 ; DEFAULT-NEXT:    store i32 42, ptr addrspace(5) [[GEP_0]], align 4
 ; DEFAULT-NEXT:    store i32 43, ptr addrspace(5) [[GEP_1]], align 4
-; DEFAULT-NEXT:    [[GEP:%.*]] = getelementptr inbounds [24 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[SEL2]]
+; DEFAULT-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(5) [[ALLOCA]], i32 [[SEL2]]
 ; DEFAULT-NEXT:    [[LOAD:%.*]] = load i32, ptr addrspace(5) [[GEP]], align 4
 ; DEFAULT-NEXT:    store i32 [[LOAD]], ptr [[OUT]], align 4
 ; DEFAULT-NEXT:    ret void
@@ -46,11 +46,11 @@ define amdgpu_kernel void @i32_24_elements(ptr %out) #0 {
 ; RATIO8-NEXT:    [[SEL2:%.*]] = select i1 [[C2]], i32 0, i32 [[SEL1]]
 ; RATIO8-NEXT:    [[ALLOCA:%.*]] = alloca [24 x i32], align 16, addrspace(5)
 ; RATIO8-NEXT:    call void @llvm.memset.p5.i32(ptr addrspace(5) [[ALLOCA]], i8 0, i32 96, i1 false)
-; RATIO8-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds [24 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 0
-; RATIO8-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds [24 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 20
+; RATIO8-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[ALLOCA]], i32 0
+; RATIO8-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[ALLOCA]], i32 80
 ; RATIO8-NEXT:    store i32 42, ptr addrspace(5) [[GEP_0]], align 4
 ; RATIO8-NEXT:    store i32 43, ptr addrspace(5) [[GEP_1]], align 4
-; RATIO8-NEXT:    [[GEP:%.*]] = getelementptr inbounds [24 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[SEL2]]
+; RATIO8-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(5) [[ALLOCA]], i32 [[SEL2]]
 ; RATIO8-NEXT:    [[LOAD:%.*]] = load i32, ptr addrspace(5) [[GEP]], align 4
 ; RATIO8-NEXT:    store i32 [[LOAD]], ptr [[OUT]], align 4
 ; RATIO8-NEXT:    ret void
@@ -110,11 +110,11 @@ define amdgpu_kernel void @i32_24_elements_attrib(ptr %out) #1 {
 ; RATIO8-NEXT:    [[SEL2:%.*]] = select i1 [[C2]], i32 0, i32 [[SEL1]]
 ; RATIO8-NEXT:    [[ALLOCA:%.*]] = alloca [24 x i32], align 16, addrspace(5)
 ; RATIO8-NEXT:    call void @llvm.memset.p5.i32(ptr addrspace(5) [[ALLOCA]], i8 0, i32 96, i1 false)
-; RATIO8-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds [24 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 0
-; RATIO8-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds [24 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 20
+; RATIO8-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[ALLOCA]], i32 0
+; RATIO8-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[ALLOCA]], i32 80
 ; RATIO8-NEXT:    store i32 42, ptr addrspace(5) [[GEP_0]], align 4
 ; RATIO8-NEXT:    store i32 43, ptr addrspace(5) [[GEP_1]], align 4
-; RATIO8-NEXT:    [[GEP:%.*]] = getelementptr inbounds [24 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[SEL2]]
+; RATIO8-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(5) [[ALLOCA]], i32 [[SEL2]]
 ; RATIO8-NEXT:    [[LOAD:%.*]] = load i32, ptr addrspace(5) [[GEP]], align 4
 ; RATIO8-NEXT:    store i32 [[LOAD]], ptr [[OUT]], align 4
 ; RATIO8-NEXT:    ret void
@@ -174,11 +174,11 @@ define amdgpu_kernel void @i32_16_elements(ptr %out) #0 {
 ; RATIO8-NEXT:    [[SEL2:%.*]] = select i1 [[C2]], i32 0, i32 [[SEL1]]
 ; RATIO8-NEXT:    [[ALLOCA:%.*]] = alloca [16 x i32], align 16, addrspace(5)
 ; RATIO8-NEXT:    call void @llvm.memset.p5.i32(ptr addrspace(5) [[ALLOCA]], i8 0, i32 64, i1 false)
-; RATIO8-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 0
-; RATIO8-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 15
+; RATIO8-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[ALLOCA]], i32 0
+; RATIO8-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[ALLOCA]], i32 60
 ; RATIO8-NEXT:    store i32 42, ptr addrspace(5) [[GEP_0]], align 4
 ; RATIO8-NEXT:    store i32 43, ptr addrspace(5) [[GEP_1]], align 4
-; RATIO8-NEXT:    [[GEP:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[SEL2]]
+; RATIO8-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(5) [[ALLOCA]], i32 [[SEL2]]
 ; RATIO8-NEXT:    [[LOAD:%.*]] = load i32, ptr addrspace(5) [[GEP]], align 4
 ; RATIO8-NEXT:    store i32 [[LOAD]], ptr [[OUT]], align 4
 ; RATIO8-NEXT:    ret void
@@ -212,11 +212,11 @@ define amdgpu_kernel void @i32_16_elements_attrib(ptr %out) #2 {
 ; DEFAULT-NEXT:    [[SEL2:%.*]] = select i1 [[C2]], i32 0, i32 [[SEL1]]
 ; DEFAULT-NEXT:    [[ALLOCA:%.*]] = alloca [16 x i32], align 16, addrspace(5)
 ; DEFAULT-NEXT:    call void @llvm.memset.p5.i32(ptr addrspace(5) [[ALLOCA]], i8 0, i32 64, i1 false)
-; DEFAULT-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 0
-; DEFAULT-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 15
+; DEFAULT-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[ALLOCA]], i32 0
+; DEFAULT-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[ALLOCA]], i32 60
 ; DEFAULT-NEXT:    store i32 42, ptr addrspace(5) [[GEP_0]], align 4
 ; DEFAULT-NEXT:    store i32 43, ptr addrspace(5) [[GEP_1]], align 4
-; DEFAULT-NEXT:    [[GEP:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[SEL2]]
+; DEFAULT-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(5) [[ALLOCA]], i32 [[SEL2]]
 ; DEFAULT-NEXT:    [[LOAD:%.*]] = load i32, ptr addrspace(5) [[GEP]], align 4
 ; DEFAULT-NEXT:    store i32 [[LOAD]], ptr [[OUT]], align 4
 ; DEFAULT-NEXT:    ret void
@@ -244,11 +244,11 @@ define amdgpu_kernel void @i32_16_elements_attrib(ptr %out) #2 {
 ; RATIO8-NEXT:    [[SEL2:%.*]] = select i1 [[C2]], i32 0, i32 [[SEL1]]
 ; RATIO8-NEXT:    [[ALLOCA:%.*]] = alloca [16 x i32], align 16, addrspace(5)
 ; RATIO8-NEXT:    call void @llvm.memset.p5.i32(ptr addrspace(5) [[ALLOCA]], i8 0, i32 64, i1 false)
-; RATIO8-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 0
-; RATIO8-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 15
+; RATIO8-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[ALLOCA]], i32 0
+; RATIO8-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[ALLOCA]], i32 60
 ; RATIO8-NEXT:    store i32 42, ptr addrspace(5) [[GEP_0]], align 4
 ; RATIO8-NEXT:    store i32 43, ptr addrspace(5) [[GEP_1]], align 4
-; RATIO8-NEXT:    [[GEP:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[SEL2]]
+; RATIO8-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(5) [[ALLOCA]], i32 [[SEL2]]
 ; RATIO8-NEXT:    [[LOAD:%.*]] = load i32, ptr addrspace(5) [[GEP]], align 4
 ; RATIO8-NEXT:    store i32 [[LOAD]], ptr [[OUT]], align 4
 ; RATIO8-NEXT:    ret void
@@ -282,11 +282,11 @@ define amdgpu_cs void @i32_16_elements_dvgpr(ptr %out) #3 {
 ; BASE-NEXT:    [[SEL2:%.*]] = select i1 [[C2]], i32 0, i32 [[SEL1]]
 ; BASE-NEXT:    [[ALLOCA:%.*]] = alloca [16 x i32], align 16, addrspace(5)
 ; BASE-NEXT:    call void @llvm.memset.p5.i32(ptr addrspace(5) [[ALLOCA]], i8 0, i32 64, i1 false)
-; BASE-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 0
-; BASE-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 15
+; BASE-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[ALLOCA]], i32 0
+; BASE-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[ALLOCA]], i32 60
 ; BASE-NEXT:    store i32 42, ptr addrspace(5) [[GEP_0]], align 4
 ; BASE-NEXT:    store i32 43, ptr addrspace(5) [[GEP_1]], align 4
-; BASE-NEXT:    [[GEP:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[SEL2]]
+; BASE-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(5) [[ALLOCA]], i32 [[SEL2]]
 ; BASE-NEXT:    [[LOAD:%.*]] = load i32, ptr addrspace(5) [[GEP]], align 4
 ; BASE-NEXT:    store i32 [[LOAD]], ptr [[OUT]], align 4
 ; BASE-NEXT:    ret void
@@ -346,11 +346,11 @@ define amdgpu_cs void @i32_4_elements_dvgpr(ptr %out) #3 {
 ; RATIO8-NEXT:    [[SEL2:%.*]] = select i1 [[C2]], i32 0, i32 [[SEL1]]
 ; RATIO8-NEXT:    [[ALLOCA:%.*]] = alloca [4 x i32], align 16, addrspace(5)
 ; RATIO8-NEXT:    call void @llvm.memset.p5.i32(ptr addrspace(5) [[ALLOCA]], i8 0, i32 16, i1 false)
-; RATIO8-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds [4 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 0
-; RATIO8-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds [4 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 3
+; RATIO8-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[ALLOCA]], i32 0
+; RATIO8-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[ALLOCA]], i32 12
 ; RATIO8-NEXT:    store i32 42, ptr addrspace(5) [[GEP_0]], align 4
 ; RATIO8-NEXT:    store i32 43, ptr addrspace(5) [[GEP_1]], align 4
-; RATIO8-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[SEL2]]
+; RATIO8-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(5) [[ALLOCA]], i32 [[SEL2]]
 ; RATIO8-NEXT:    [[LOAD:%.*]] = load i32, ptr addrspace(5) [[GEP]], align 4
 ; RATIO8-NEXT:    store i32 [[LOAD]], ptr [[OUT]], align 4
 ; RATIO8-NEXT:    ret void

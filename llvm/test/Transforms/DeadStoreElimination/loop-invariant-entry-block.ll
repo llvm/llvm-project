@@ -13,7 +13,7 @@ define void @MissedDSEOpportunity(i64 %idx, ptr noalias %cc) {
 ;
 ; CHECK-LABEL: @MissedDSEOpportunity(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [0 x i8], ptr @BUFFER, i64 0, i64 [[IDX:%.*]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr @BUFFER, i64 [[IDX:%.*]]
 ; CHECK-NEXT:    [[CC0:%.*]] = load volatile i1, ptr [[CC:%.*]], align 1
 ; CHECK-NEXT:    br i1 [[CC0]], label [[HEAD:%.*]], label [[EXIT:%.*]]
 ; CHECK:       head:

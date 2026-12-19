@@ -30,9 +30,9 @@ define void @foo8(ptr nocapture writeonly %da) {
 ; CHECK-LABEL: @foo8(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    store i8 0, ptr [[DA:%.*]], align 8
-; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[DA]], i8 1
+; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[DA]], i64 1
 ; CHECK-NEXT:    store i8 0, ptr [[ARRAYIDX1]], align 8
-; CHECK-NEXT:    [[ARRAYIDX2:%.*]] = getelementptr inbounds i8, ptr [[DA]], i8 2
+; CHECK-NEXT:    [[ARRAYIDX2:%.*]] = getelementptr inbounds i8, ptr [[DA]], i64 2
 ; CHECK-NEXT:    ret void
 ;
 entry:

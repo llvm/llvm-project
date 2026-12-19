@@ -39,12 +39,12 @@ define dso_local i32 @phi_different_offsets(ptr nocapture %val, ptr nocapture %v
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br i1 [[CMP]], label [[THEN:%.*]], label [[ELSE:%.*]]
 ; CHECK:       then:
-; CHECK-NEXT:    [[FIELD2:%.*]] = getelementptr i32, ptr @globalBytes, i32 2
+; CHECK-NEXT:    [[FIELD2:%.*]] = getelementptr i8, ptr @globalBytes, i64 8
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[VAL]], align 4
 ; CHECK-NEXT:    store i32 [[TMP0]], ptr [[FIELD2]], align 8
 ; CHECK-NEXT:    br label [[END:%.*]]
 ; CHECK:       else:
-; CHECK-NEXT:    [[FIELD8:%.*]] = getelementptr i32, ptr @globalBytes, i32 8
+; CHECK-NEXT:    [[FIELD8:%.*]] = getelementptr i8, ptr @globalBytes, i64 32
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[VAL2]], align 4
 ; CHECK-NEXT:    store i32 [[TMP1]], ptr [[FIELD8]], align 16
 ; CHECK-NEXT:    br label [[END]]

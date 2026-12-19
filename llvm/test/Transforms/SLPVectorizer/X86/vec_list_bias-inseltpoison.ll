@@ -10,17 +10,17 @@
 define void @test(ptr nocapture %t2) {
 ; CHECK-LABEL: @test(
 ; CHECK-NEXT:    [[T3:%.*]] = load i32, ptr [[T2:%.*]], align 4
-; CHECK-NEXT:    [[T4:%.*]] = getelementptr inbounds i32, ptr [[T2]], i64 7
+; CHECK-NEXT:    [[T4:%.*]] = getelementptr inbounds i8, ptr [[T2]], i64 28
 ; CHECK-NEXT:    [[T5:%.*]] = load i32, ptr [[T4]], align 4
-; CHECK-NEXT:    [[T8:%.*]] = getelementptr inbounds i32, ptr [[T2]], i64 1
-; CHECK-NEXT:    [[T10:%.*]] = getelementptr inbounds i32, ptr [[T2]], i64 6
+; CHECK-NEXT:    [[T8:%.*]] = getelementptr inbounds i8, ptr [[T2]], i64 4
+; CHECK-NEXT:    [[T10:%.*]] = getelementptr inbounds i8, ptr [[T2]], i64 24
 ; CHECK-NEXT:    [[T11:%.*]] = load i32, ptr [[T10]], align 4
-; CHECK-NEXT:    [[T14:%.*]] = getelementptr inbounds i32, ptr [[T2]], i64 2
-; CHECK-NEXT:    [[T16:%.*]] = getelementptr inbounds i32, ptr [[T2]], i64 5
+; CHECK-NEXT:    [[T14:%.*]] = getelementptr inbounds i8, ptr [[T2]], i64 8
+; CHECK-NEXT:    [[T16:%.*]] = getelementptr inbounds i8, ptr [[T2]], i64 20
 ; CHECK-NEXT:    [[T17:%.*]] = load i32, ptr [[T16]], align 4
-; CHECK-NEXT:    [[T20:%.*]] = getelementptr inbounds i32, ptr [[T2]], i64 3
+; CHECK-NEXT:    [[T20:%.*]] = getelementptr inbounds i8, ptr [[T2]], i64 12
 ; CHECK-NEXT:    [[T21:%.*]] = load i32, ptr [[T20]], align 4
-; CHECK-NEXT:    [[T22:%.*]] = getelementptr inbounds i32, ptr [[T2]], i64 4
+; CHECK-NEXT:    [[T22:%.*]] = getelementptr inbounds i8, ptr [[T2]], i64 16
 ; CHECK-NEXT:    [[T23:%.*]] = load i32, ptr [[T22]], align 4
 ; CHECK-NEXT:    [[T24:%.*]] = add nsw i32 [[T23]], [[T21]]
 ; CHECK-NEXT:    [[T25:%.*]] = sub nsw i32 [[T21]], [[T23]]

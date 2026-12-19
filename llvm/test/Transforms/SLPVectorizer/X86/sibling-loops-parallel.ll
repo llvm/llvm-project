@@ -12,7 +12,7 @@ define void @poison_lane_root(ptr %dst, ptr %src, i64 %n, i64 %m, i32 %sel) {
 ; CHECK-NEXT:    ]
 ; CHECK:       [[LOOP_A]]:
 ; CHECK-NEXT:    [[JA:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[JA_NEXT:%.*]], %[[LOOP_A]] ]
-; CHECK-NEXT:    [[PA0:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[JA]]
+; CHECK-NEXT:    [[PA0:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[JA]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[PA0]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = add <4 x i32> [[TMP0]], <i32 1, i32 2, i32 3, i32 4>
 ; CHECK-NEXT:    [[JA_NEXT]] = add i64 [[JA]], 1
@@ -20,7 +20,7 @@ define void @poison_lane_root(ptr %dst, ptr %src, i64 %n, i64 %m, i32 %sel) {
 ; CHECK-NEXT:    br i1 [[CA]], label %[[LOOP_A]], label %[[MERGE:.*]]
 ; CHECK:       [[LOOP_B]]:
 ; CHECK-NEXT:    [[JB:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[JB_NEXT:%.*]], %[[LOOP_B]] ]
-; CHECK-NEXT:    [[PB0:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[JB]]
+; CHECK-NEXT:    [[PB0:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[JB]]
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[PB0]], align 4
 ; CHECK-NEXT:    [[TMP3:%.*]] = add <4 x i32> [[TMP2]], <i32 5, i32 6, i32 7, i32 8>
 ; CHECK-NEXT:    [[JB_NEXT]] = add i64 [[JB]], 1
@@ -28,9 +28,9 @@ define void @poison_lane_root(ptr %dst, ptr %src, i64 %n, i64 %m, i32 %sel) {
 ; CHECK-NEXT:    br i1 [[CB]], label %[[LOOP_B]], label %[[MERGE]]
 ; CHECK:       [[LOOP_C]]:
 ; CHECK-NEXT:    [[JC:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[JC_NEXT:%.*]], %[[LOOP_C]] ]
-; CHECK-NEXT:    [[PC0:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[JC]]
-; CHECK-NEXT:    [[PC1:%.*]] = getelementptr inbounds i32, ptr [[PC0]], i64 1
-; CHECK-NEXT:    [[PC2:%.*]] = getelementptr inbounds i32, ptr [[PC0]], i64 2
+; CHECK-NEXT:    [[PC0:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[JC]]
+; CHECK-NEXT:    [[PC1:%.*]] = getelementptr inbounds i8, ptr [[PC0]], i64 4
+; CHECK-NEXT:    [[PC2:%.*]] = getelementptr inbounds i8, ptr [[PC0]], i64 8
 ; CHECK-NEXT:    [[LC1:%.*]] = load i32, ptr [[PC1]], align 4
 ; CHECK-NEXT:    [[MC1:%.*]] = mul i32 [[LC1]], 17
 ; CHECK-NEXT:    [[XC1:%.*]] = xor i32 [[MC1]], 31
@@ -47,7 +47,7 @@ define void @poison_lane_root(ptr %dst, ptr %src, i64 %n, i64 %m, i32 %sel) {
 ; CHECK-NEXT:    br i1 [[CC]], label %[[LOOP_C]], label %[[MERGE]]
 ; CHECK:       [[MERGE]]:
 ; CHECK-NEXT:    [[TMP11:%.*]] = phi <4 x i32> [ [[TMP1]], %[[LOOP_A]] ], [ [[TMP3]], %[[LOOP_B]] ], [ [[TMP10]], %[[LOOP_C]] ]
-; CHECK-NEXT:    [[G0:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 0
+; CHECK-NEXT:    [[G0:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 0
 ; CHECK-NEXT:    store <4 x i32> [[TMP11]], ptr [[G0]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -161,11 +161,11 @@ define void @multiblock_sibling_root(ptr noalias %dst, ptr noalias %src, ptr noa
 ; CHECK:       [[LOOP_C_HDR]]:
 ; CHECK-NEXT:    [[JC:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[JC_NEXT:%.*]], %[[LOOP_C_LATCH:.*]] ]
 ; CHECK-NEXT:    [[TMP0:%.*]] = phi <4 x double> [ zeroinitializer, %[[ENTRY]] ], [ [[TMP4:%.*]], %[[LOOP_C_LATCH]] ]
-; CHECK-NEXT:    [[OC0:%.*]] = getelementptr inbounds double, ptr [[OUTC]], i64 [[JC]]
+; CHECK-NEXT:    [[OC0:%.*]] = getelementptr inbounds [8 x i8], ptr [[OUTC]], i64 [[JC]]
 ; CHECK-NEXT:    store <4 x double> [[TMP0]], ptr [[OC0]], align 8
 ; CHECK-NEXT:    br label %[[LOOP_C_LATCH]]
 ; CHECK:       [[LOOP_C_LATCH]]:
-; CHECK-NEXT:    [[PC0:%.*]] = getelementptr inbounds double, ptr [[SRC]], i64 [[JC]]
+; CHECK-NEXT:    [[PC0:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC]], i64 [[JC]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x double>, ptr [[PC0]], align 8
 ; CHECK-NEXT:    [[TMP2:%.*]] = fmul <4 x double> [[TMP1]], <double 1.700000e+01, double 1.900000e+01, double 2.300000e+01, double 2.900000e+01>
 ; CHECK-NEXT:    [[TMP3:%.*]] = fadd <4 x double> [[TMP2]], <double 3.100000e+01, double 3.700000e+01, double 4.100000e+01, double 4.300000e+01>
@@ -178,8 +178,8 @@ define void @multiblock_sibling_root(ptr noalias %dst, ptr noalias %src, ptr noa
 ; CHECK:       [[MERGE]]:
 ; CHECK-NEXT:    [[P0:%.*]] = phi double [ [[VA0]], %[[LOOP_A]] ], [ [[VB0]], %[[LOOP_B]] ], [ [[TMP5]], %[[LOOP_C_LATCH]] ]
 ; CHECK-NEXT:    [[P1:%.*]] = phi double [ [[VA1]], %[[LOOP_A]] ], [ [[VB1]], %[[LOOP_B]] ], [ [[TMP6]], %[[LOOP_C_LATCH]] ]
-; CHECK-NEXT:    [[G0:%.*]] = getelementptr inbounds double, ptr [[DST]], i64 0
-; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds double, ptr [[DST]], i64 1
+; CHECK-NEXT:    [[G0:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 0
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 8
 ; CHECK-NEXT:    store double [[P0]], ptr [[G0]], align 8
 ; CHECK-NEXT:    store double [[P1]], ptr [[G1]], align 8
 ; CHECK-NEXT:    ret void

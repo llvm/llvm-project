@@ -8,14 +8,14 @@
 define void @unsupported_alignment(ptr %ptr0, i32 %offset) {
 ; BNDL-LABEL: define void @unsupported_alignment(
 ; BNDL-SAME: ptr [[PTR0:%.*]], i32 [[OFFSET:%.*]]) #[[ATTR0:[0-9]+]] {
-; BNDL-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR0]], i32 1
+; BNDL-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR0]], i64 1
 ; BNDL-NEXT:    store i8 0, ptr [[PTR0]], align 1, !sandboxvec [[META0:![0-9]+]]
 ; BNDL-NEXT:    store i8 1, ptr [[PTR1]], align 1, !sandboxvec [[META0]]
 ; BNDL-NEXT:    ret void
 ;
 ; LSV-LABEL: define void @unsupported_alignment(
 ; LSV-SAME: ptr [[PTR0:%.*]], i32 [[OFFSET:%.*]]) #[[ATTR0:[0-9]+]] {
-; LSV-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR0]], i32 1
+; LSV-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR0]], i64 1
 ; LSV-NEXT:    store i8 0, ptr [[PTR0]], align 1, !sandboxvec [[META0:![0-9]+]]
 ; LSV-NEXT:    store i8 1, ptr [[PTR1]], align 1, !sandboxvec [[META0]]
 ; LSV-NEXT:    ret void

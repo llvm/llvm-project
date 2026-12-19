@@ -77,8 +77,8 @@ define void @sibling_root_loops_mismatched_tripcount(ptr %dst, i64 %n, i64 %m, i
 ; CHECK:       [[MERGE]]:
 ; CHECK-NEXT:    [[TMP12:%.*]] = phi <2 x i64> [ [[TMP2]], %[[LOOP_A]] ], [ [[TMP6]], %[[LOOP_B]] ], [ [[TMP10]], %[[LOOP_C]] ]
 ; CHECK-NEXT:    [[TMP13:%.*]] = phi <2 x i64> [ [[TMP3]], %[[LOOP_A]] ], [ [[TMP7]], %[[LOOP_B]] ], [ [[TMP11]], %[[LOOP_C]] ]
-; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds i64, ptr [[DST]], i64 0
-; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds i64, ptr [[DST]], i64 2
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 0
+; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 16
 ; CHECK-NEXT:    store <2 x i64> [[TMP12]], ptr [[G1]], align 8
 ; CHECK-NEXT:    store <2 x i64> [[TMP13]], ptr [[G3]], align 8
 ; CHECK-NEXT:    ret void
@@ -198,8 +198,8 @@ define void @sibling_inner_loops_mismatched_tripcount(ptr %dst, i64 %n, i64 %m, 
 ; CHECK-NEXT:    [[P4:%.*]] = phi i64 [ [[VA4]], %[[INNER_A]] ], [ [[VB4]], %[[INNER_B]] ], [ [[VC4]], %[[INNER_C]] ]
 ; CHECK-NEXT:    [[BASE:%.*]] = mul i64 [[I]], 4
 ; CHECK-NEXT:    [[OFF3:%.*]] = add i64 [[BASE]], 2
-; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds i64, ptr [[DST]], i64 [[BASE]]
-; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds i64, ptr [[DST]], i64 [[OFF3]]
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST]], i64 [[BASE]]
+; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST]], i64 [[OFF3]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <2 x i64> poison, i64 [[P1]], i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x i64> [[TMP0]], i64 [[P2]], i64 1
 ; CHECK-NEXT:    store <2 x i64> [[TMP1]], ptr [[G1]], align 8
@@ -345,8 +345,8 @@ define void @sibling_inner_loops_matching_tripcount(ptr %dst, i64 %n, i32 %sel) 
 ; CHECK-NEXT:    [[P4:%.*]] = phi i64 [ [[VA4]], %[[INNER_A]] ], [ [[VB4]], %[[INNER_B]] ], [ [[VC4]], %[[INNER_C]] ]
 ; CHECK-NEXT:    [[BASE:%.*]] = mul i64 [[I]], 4
 ; CHECK-NEXT:    [[OFF3:%.*]] = add i64 [[BASE]], 2
-; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds i64, ptr [[DST]], i64 [[BASE]]
-; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds i64, ptr [[DST]], i64 [[OFF3]]
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST]], i64 [[BASE]]
+; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST]], i64 [[OFF3]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <2 x i64> poison, i64 [[P1]], i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x i64> [[TMP0]], i64 [[P2]], i64 1
 ; CHECK-NEXT:    store <2 x i64> [[TMP1]], ptr [[G1]], align 8

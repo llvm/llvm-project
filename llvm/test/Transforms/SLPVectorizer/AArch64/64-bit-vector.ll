@@ -13,12 +13,12 @@ define void @f(ptr %r, ptr %w) {
 ; CHECK-NEXT:    ret void
 ;
 ; NO_SLP-LABEL: @f(
-; NO_SLP-NEXT:    [[R1:%.*]] = getelementptr inbounds float, ptr [[R:%.*]], i64 1
+; NO_SLP-NEXT:    [[R1:%.*]] = getelementptr inbounds i8, ptr [[R:%.*]], i64 4
 ; NO_SLP-NEXT:    [[F0:%.*]] = load float, ptr [[R]], align 4
 ; NO_SLP-NEXT:    [[F1:%.*]] = load float, ptr [[R1]], align 4
 ; NO_SLP-NEXT:    [[ADD0:%.*]] = fadd float [[F0]], [[F0]]
 ; NO_SLP-NEXT:    [[ADD1:%.*]] = fadd float [[F1]], [[F1]]
-; NO_SLP-NEXT:    [[W1:%.*]] = getelementptr inbounds float, ptr [[W:%.*]], i64 1
+; NO_SLP-NEXT:    [[W1:%.*]] = getelementptr inbounds i8, ptr [[W:%.*]], i64 4
 ; NO_SLP-NEXT:    store float [[ADD0]], ptr [[W]], align 4
 ; NO_SLP-NEXT:    store float [[ADD1]], ptr [[W1]], align 4
 ; NO_SLP-NEXT:    ret void

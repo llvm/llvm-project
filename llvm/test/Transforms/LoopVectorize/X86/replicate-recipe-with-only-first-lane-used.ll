@@ -38,7 +38,7 @@ define void @replicate_udiv_with_only_first_lane_used(i32 %x, ptr %dst, i64 %d) 
 ; CHECK-NEXT:    br label %[[LOOP_LATCH]]
 ; CHECK:       [[LOOP_LATCH]]:
 ; CHECK-NEXT:    [[RETVAL_0_I:%.*]] = phi i64 [ [[DIV_I]], %[[ELSE]] ], [ 0, %[[LOOP_HEADER]] ]
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i16, ptr [[DST]], i64 [[RETVAL_0_I]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[RETVAL_0_I]]
 ; CHECK-NEXT:    store i16 0, ptr [[GEP]], align 2
 ; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV_NEXT]], 101
@@ -59,7 +59,7 @@ define void @replicate_udiv_with_only_first_lane_used(i32 %x, ptr %dst, i64 %d) 
 ; DEFAULT-NEXT:    br label %[[LOOP_LATCH]]
 ; DEFAULT:       [[LOOP_LATCH]]:
 ; DEFAULT-NEXT:    [[RETVAL_0_I:%.*]] = phi i64 [ [[DIV_I]], %[[ELSE]] ], [ 0, %[[LOOP_HEADER]] ]
-; DEFAULT-NEXT:    [[GEP:%.*]] = getelementptr i16, ptr [[DST]], i64 [[RETVAL_0_I]]
+; DEFAULT-NEXT:    [[GEP:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[RETVAL_0_I]]
 ; DEFAULT-NEXT:    store i16 0, ptr [[GEP]], align 2
 ; DEFAULT-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
 ; DEFAULT-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV_NEXT]], 101
@@ -141,8 +141,8 @@ define void @replicate_udiv_with_only_first_lane_used2(i32 %x, ptr %dst, i64 %d)
 ; CHECK:       [[PRED_UDIV_CONTINUE14]]:
 ; CHECK-NEXT:    [[TMP45:%.*]] = select i1 [[C]], i64 0, i64 [[TMP3]]
 ; CHECK-NEXT:    [[TMP47:%.*]] = select i1 [[C]], i64 0, i64 [[TMP15]]
-; CHECK-NEXT:    [[TMP46:%.*]] = getelementptr i16, ptr [[DST]], i64 [[TMP45]]
-; CHECK-NEXT:    [[TMP48:%.*]] = getelementptr i16, ptr [[DST]], i64 [[TMP47]]
+; CHECK-NEXT:    [[TMP46:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[TMP45]]
+; CHECK-NEXT:    [[TMP48:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[TMP47]]
 ; CHECK-NEXT:    store i16 0, ptr [[TMP46]], align 2
 ; CHECK-NEXT:    store i16 0, ptr [[TMP48]], align 2
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 8
@@ -160,7 +160,7 @@ define void @replicate_udiv_with_only_first_lane_used2(i32 %x, ptr %dst, i64 %d)
 ; CHECK-NEXT:    br label %[[LOOP_LATCH]]
 ; CHECK:       [[LOOP_LATCH]]:
 ; CHECK-NEXT:    [[RETVAL_0_I:%.*]] = phi i64 [ [[DIV_I]], %[[ELSE]] ], [ 0, %[[LOOP_HEADER]] ]
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i16, ptr [[DST]], i64 [[RETVAL_0_I]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[RETVAL_0_I]]
 ; CHECK-NEXT:    store i16 0, ptr [[GEP]], align 2
 ; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV_NEXT]], 101
@@ -213,7 +213,7 @@ define void @replicate_udiv_with_only_first_lane_used2(i32 %x, ptr %dst, i64 %d)
 ; DEFAULT-NEXT:    br label %[[PRED_UDIV_CONTINUE14]]
 ; DEFAULT:       [[PRED_UDIV_CONTINUE14]]:
 ; DEFAULT-NEXT:    [[RETVAL_0_I:%.*]] = select i1 [[C]], i64 0, i64 [[TMP2]]
-; DEFAULT-NEXT:    [[GEP:%.*]] = getelementptr i16, ptr [[DST]], i64 [[RETVAL_0_I]]
+; DEFAULT-NEXT:    [[GEP:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[RETVAL_0_I]]
 ; DEFAULT-NEXT:    store i16 0, ptr [[GEP]], align 2
 ; DEFAULT-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 8
 ; DEFAULT-NEXT:    [[TMP4:%.*]] = icmp eq i64 [[INDEX_NEXT]], 96
@@ -230,7 +230,7 @@ define void @replicate_udiv_with_only_first_lane_used2(i32 %x, ptr %dst, i64 %d)
 ; DEFAULT-NEXT:    br label %[[LOOP_LATCH1]]
 ; DEFAULT:       [[LOOP_LATCH1]]:
 ; DEFAULT-NEXT:    [[RETVAL_0_I1:%.*]] = phi i64 [ [[DIV_I1]], %[[ELSE1]] ], [ 0, %[[LOOP_HEADER1]] ]
-; DEFAULT-NEXT:    [[GEP1:%.*]] = getelementptr i16, ptr [[DST]], i64 [[RETVAL_0_I1]]
+; DEFAULT-NEXT:    [[GEP1:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[RETVAL_0_I1]]
 ; DEFAULT-NEXT:    store i16 0, ptr [[GEP1]], align 2
 ; DEFAULT-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
 ; DEFAULT-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV_NEXT]], 101
@@ -282,10 +282,10 @@ define float @uniform_load_replicating_select(ptr %A, ptr %B, i64 %1) {
 ; CHECK-NEXT:    [[TMP3:%.*]] = add i64 [[INDEX]], 5
 ; CHECK-NEXT:    [[TMP4:%.*]] = add i64 [[INDEX]], 6
 ; CHECK-NEXT:    [[TMP5:%.*]] = add i64 [[INDEX]], 7
-; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP2]]
-; CHECK-NEXT:    [[TMP16:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP3]]
-; CHECK-NEXT:    [[TMP17:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP4]]
-; CHECK-NEXT:    [[TMP18:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP2]]
+; CHECK-NEXT:    [[TMP16:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP3]]
+; CHECK-NEXT:    [[TMP17:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP4]]
+; CHECK-NEXT:    [[TMP18:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP5]]
 ; CHECK-NEXT:    [[TMP19:%.*]] = select i1 [[TMP10]], ptr [[A]], ptr [[TMP15]]
 ; CHECK-NEXT:    [[TMP20:%.*]] = select i1 [[TMP10]], ptr [[A]], ptr [[TMP16]]
 ; CHECK-NEXT:    [[TMP21:%.*]] = select i1 [[TMP10]], ptr [[A]], ptr [[TMP17]]
@@ -314,7 +314,7 @@ define float @uniform_load_replicating_select(ptr %A, ptr %B, i64 %1) {
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[IV_NEXT:%.*]], %[[LOOP]] ], [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ]
 ; CHECK-NEXT:    [[L:%.*]] = load float, ptr [[A]], align 4
 ; CHECK-NEXT:    [[C:%.*]] = fcmp ogt float [[L]], 0.000000e+00
-; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IV]]
 ; CHECK-NEXT:    [[SEL_PTR:%.*]] = select i1 [[C]], ptr [[A]], ptr [[GEP_B]]
 ; CHECK-NEXT:    [[BASE:%.*]] = select i1 [[C]], float 1.000000e+01, float 1.000000e+00
 ; CHECK-NEXT:    [[L_2:%.*]] = load float, ptr [[SEL_PTR]], align 4
@@ -335,7 +335,7 @@ define float @uniform_load_replicating_select(ptr %A, ptr %B, i64 %1) {
 ; DEFAULT-NEXT:    [[IV:%.*]] = phi i64 [ [[IV_NEXT:%.*]], %[[LOOP]] ], [ 0, %[[ENTRY]] ]
 ; DEFAULT-NEXT:    [[L:%.*]] = load float, ptr [[A]], align 4
 ; DEFAULT-NEXT:    [[C:%.*]] = fcmp ogt float [[L]], 0.000000e+00
-; DEFAULT-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[IV]]
+; DEFAULT-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IV]]
 ; DEFAULT-NEXT:    [[SEL_PTR:%.*]] = select i1 [[C]], ptr [[A]], ptr [[GEP_B]]
 ; DEFAULT-NEXT:    [[BASE:%.*]] = select i1 [[C]], float 1.000000e+01, float 1.000000e+00
 ; DEFAULT-NEXT:    [[L_2:%.*]] = load float, ptr [[SEL_PTR]], align 4
@@ -480,7 +480,7 @@ define void @uniform_replicate_used_in_replicate_region(i64 %x, ptr noalias %src
 ; CHECK-NEXT:    [[PREDPHI:%.*]] = select i1 [[TMP59]], <4 x i32> [[TMP56]], <4 x i32> zeroinitializer
 ; CHECK-NEXT:    [[TMP60:%.*]] = extractelement <4 x i1> [[TMP1]], i64 0
 ; CHECK-NEXT:    [[PREDPHI17:%.*]] = select i1 [[TMP60]], <4 x i32> [[TMP58]], <4 x i32> zeroinitializer
-; CHECK-NEXT:    [[TMP61:%.*]] = getelementptr i32, ptr [[DST]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP61:%.*]] = getelementptr [4 x i8], ptr [[DST]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[TMP62:%.*]] = getelementptr i8, ptr [[TMP61]], i64 16
 ; CHECK-NEXT:    store <4 x i32> [[PREDPHI]], ptr [[TMP61]], align 4
 ; CHECK-NEXT:    store <4 x i32> [[PREDPHI17]], ptr [[TMP62]], align 4
@@ -506,7 +506,7 @@ define void @uniform_replicate_used_in_replicate_region(i64 %x, ptr noalias %src
 ; CHECK-NEXT:    br label %[[LOOP_LATCH]]
 ; CHECK:       [[LOOP_LATCH]]:
 ; CHECK-NEXT:    [[P:%.*]] = phi i32 [ [[SEL]], %[[THEN]] ], [ 0, %[[LOOP_HEADER]] ]
-; CHECK-NEXT:    [[GEP_DST:%.*]] = getelementptr i32, ptr [[DST]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_DST:%.*]] = getelementptr [4 x i8], ptr [[DST]], i64 [[IV]]
 ; CHECK-NEXT:    store i32 [[P]], ptr [[GEP_DST]], align 4
 ; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
 ; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 100
@@ -533,7 +533,7 @@ define void @uniform_replicate_used_in_replicate_region(i64 %x, ptr noalias %src
 ; DEFAULT-NEXT:    br label %[[LOOP_LATCH]]
 ; DEFAULT:       [[LOOP_LATCH]]:
 ; DEFAULT-NEXT:    [[P:%.*]] = phi i32 [ [[SEL]], %[[THEN]] ], [ 0, %[[LOOP_HEADER]] ]
-; DEFAULT-NEXT:    [[GEP_DST:%.*]] = getelementptr i32, ptr [[DST]], i64 [[IV]]
+; DEFAULT-NEXT:    [[GEP_DST:%.*]] = getelementptr [4 x i8], ptr [[DST]], i64 [[IV]]
 ; DEFAULT-NEXT:    store i32 [[P]], ptr [[GEP_DST]], align 4
 ; DEFAULT-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
 ; DEFAULT-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 100

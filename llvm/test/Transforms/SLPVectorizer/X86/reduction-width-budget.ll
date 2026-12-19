@@ -8,7 +8,7 @@ define i1 @test(ptr %o, ptr %a, i64 %n) {
 ; VEC-SAME: ptr [[O:%.*]], ptr [[A:%.*]], i64 [[N:%.*]]) {
 ; VEC-NEXT:  [[ENTRY:.*:]]
 ; VEC-NEXT:    [[O0:%.*]] = load ptr, ptr [[O]], align 8
-; VEC-NEXT:    [[O1_P:%.*]] = getelementptr inbounds ptr, ptr [[O]], i64 1
+; VEC-NEXT:    [[O1_P:%.*]] = getelementptr inbounds i8, ptr [[O]], i64 8
 ; VEC-NEXT:    [[O1:%.*]] = load ptr, ptr [[O1_P]], align 8
 ; VEC-NEXT:    [[SIZE:%.*]] = shl i64 [[N]], 3
 ; VEC-NEXT:    [[O0_END:%.*]] = getelementptr i8, ptr [[O0]], i64 [[SIZE]]
@@ -56,22 +56,22 @@ define i1 @test(ptr %o, ptr %a, i64 %n) {
 ; BUDGET-SAME: ptr [[O:%.*]], ptr [[A:%.*]], i64 [[N:%.*]]) {
 ; BUDGET-NEXT:  [[ENTRY:.*:]]
 ; BUDGET-NEXT:    [[A0:%.*]] = load ptr, ptr [[A]], align 8
-; BUDGET-NEXT:    [[A1_P:%.*]] = getelementptr inbounds ptr, ptr [[A]], i64 1
+; BUDGET-NEXT:    [[A1_P:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 8
 ; BUDGET-NEXT:    [[A1:%.*]] = load ptr, ptr [[A1_P]], align 8
-; BUDGET-NEXT:    [[A2_P:%.*]] = getelementptr inbounds ptr, ptr [[A]], i64 2
+; BUDGET-NEXT:    [[A2_P:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 16
 ; BUDGET-NEXT:    [[A2:%.*]] = load ptr, ptr [[A2_P]], align 8
-; BUDGET-NEXT:    [[A3_P:%.*]] = getelementptr inbounds ptr, ptr [[A]], i64 3
+; BUDGET-NEXT:    [[A3_P:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 24
 ; BUDGET-NEXT:    [[A3:%.*]] = load ptr, ptr [[A3_P]], align 8
-; BUDGET-NEXT:    [[A4_P:%.*]] = getelementptr inbounds ptr, ptr [[A]], i64 4
+; BUDGET-NEXT:    [[A4_P:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 32
 ; BUDGET-NEXT:    [[A4:%.*]] = load ptr, ptr [[A4_P]], align 8
-; BUDGET-NEXT:    [[A5_P:%.*]] = getelementptr inbounds ptr, ptr [[A]], i64 5
+; BUDGET-NEXT:    [[A5_P:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 40
 ; BUDGET-NEXT:    [[A5:%.*]] = load ptr, ptr [[A5_P]], align 8
-; BUDGET-NEXT:    [[A6_P:%.*]] = getelementptr inbounds ptr, ptr [[A]], i64 6
+; BUDGET-NEXT:    [[A6_P:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 48
 ; BUDGET-NEXT:    [[A6:%.*]] = load ptr, ptr [[A6_P]], align 8
-; BUDGET-NEXT:    [[A7_P:%.*]] = getelementptr inbounds ptr, ptr [[A]], i64 7
+; BUDGET-NEXT:    [[A7_P:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 56
 ; BUDGET-NEXT:    [[A7:%.*]] = load ptr, ptr [[A7_P]], align 8
 ; BUDGET-NEXT:    [[O0:%.*]] = load ptr, ptr [[O]], align 8
-; BUDGET-NEXT:    [[O1_P:%.*]] = getelementptr inbounds ptr, ptr [[O]], i64 1
+; BUDGET-NEXT:    [[O1_P:%.*]] = getelementptr inbounds i8, ptr [[O]], i64 8
 ; BUDGET-NEXT:    [[O1:%.*]] = load ptr, ptr [[O1_P]], align 8
 ; BUDGET-NEXT:    [[SIZE:%.*]] = shl i64 [[N]], 3
 ; BUDGET-NEXT:    [[O0_END:%.*]] = getelementptr i8, ptr [[O0]], i64 [[SIZE]]

@@ -28,18 +28,18 @@ define void @test(i64 %n, ptr noalias %src0, ptr noalias %src1, ptr noalias %src
 ; IF-EVL-NEXT:    [[EVL_BASED_IV:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_EVL_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; IF-EVL-NEXT:    [[AVL:%.*]] = phi i64 [ [[N]], %[[VECTOR_PH]] ], [ [[AVL_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; IF-EVL-NEXT:    [[TMP7:%.*]] = call i32 @llvm.experimental.get.vector.length.i64(i64 [[AVL]], i32 4, i1 true)
-; IF-EVL-NEXT:    [[TMP10:%.*]] = getelementptr i32, ptr [[SRC0]], i64 [[EVL_BASED_IV]]
+; IF-EVL-NEXT:    [[TMP10:%.*]] = getelementptr [4 x i8], ptr [[SRC0]], i64 [[EVL_BASED_IV]]
 ; IF-EVL-NEXT:    [[VP_OP_LOAD:%.*]] = call <vscale x 4 x i32> @llvm.vp.load.nxv4i32.p0(ptr align 4 [[TMP10]], <vscale x 4 x i1> [[BROADCAST_SPLAT]], i32 [[TMP7]])
 ; IF-EVL-NEXT:    [[PREDPHI:%.*]] = select <vscale x 4 x i1> [[TMP3]], <vscale x 4 x i32> zeroinitializer, <vscale x 4 x i32> [[VP_OP_LOAD]]
-; IF-EVL-NEXT:    [[TMP11:%.*]] = getelementptr i32, ptr [[SRC1]], i64 [[EVL_BASED_IV]]
+; IF-EVL-NEXT:    [[TMP11:%.*]] = getelementptr [4 x i8], ptr [[SRC1]], i64 [[EVL_BASED_IV]]
 ; IF-EVL-NEXT:    [[VP_OP_LOAD7:%.*]] = call <vscale x 4 x i32> @llvm.vp.load.nxv4i32.p0(ptr align 4 [[TMP11]], <vscale x 4 x i1> [[TMP4]], i32 [[TMP7]])
 ; IF-EVL-NEXT:    [[TMP12:%.*]] = add <vscale x 4 x i32> [[VP_OP_LOAD7]], [[PREDPHI]]
 ; IF-EVL-NEXT:    [[PREDPHI8:%.*]] = call <vscale x 4 x i32> @llvm.vp.merge.nxv4i32(<vscale x 4 x i1> [[TMP4]], <vscale x 4 x i32> [[TMP12]], <vscale x 4 x i32> zeroinitializer, i32 [[TMP7]])
-; IF-EVL-NEXT:    [[TMP18:%.*]] = getelementptr i32, ptr [[SRC2]], i64 [[EVL_BASED_IV]]
+; IF-EVL-NEXT:    [[TMP18:%.*]] = getelementptr [4 x i8], ptr [[SRC2]], i64 [[EVL_BASED_IV]]
 ; IF-EVL-NEXT:    [[WIDE_MASKED_LOAD:%.*]] = call <vscale x 4 x i32> @llvm.vp.load.nxv4i32.p0(ptr align 4 [[TMP18]], <vscale x 4 x i1> [[BROADCAST_SPLAT4]], i32 [[TMP7]])
 ; IF-EVL-NEXT:    [[TMP19:%.*]] = add <vscale x 4 x i32> [[WIDE_MASKED_LOAD]], [[PREDPHI8]]
 ; IF-EVL-NEXT:    [[PREDPHI9:%.*]] = select i1 [[C3]], <vscale x 4 x i32> [[TMP19]], <vscale x 4 x i32> [[PREDPHI8]]
-; IF-EVL-NEXT:    [[TMP20:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[EVL_BASED_IV]]
+; IF-EVL-NEXT:    [[TMP20:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[EVL_BASED_IV]]
 ; IF-EVL-NEXT:    call void @llvm.vp.store.nxv4i32.p0(<vscale x 4 x i32> [[PREDPHI9]], ptr align 4 [[TMP20]], <vscale x 4 x i1> splat (i1 true), i32 [[TMP7]])
 ; IF-EVL-NEXT:    [[TMP21:%.*]] = zext i32 [[TMP7]] to i64
 ; IF-EVL-NEXT:    [[INDEX_EVL_NEXT]] = add i64 [[TMP21]], [[EVL_BASED_IV]]
@@ -76,18 +76,18 @@ define void @test(i64 %n, ptr noalias %src0, ptr noalias %src1, ptr noalias %src
 ; NO-VP-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; NO-VP:       [[VECTOR_BODY]]:
 ; NO-VP-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; NO-VP-NEXT:    [[TMP13:%.*]] = getelementptr i32, ptr [[SRC0]], i64 [[INDEX]]
+; NO-VP-NEXT:    [[TMP13:%.*]] = getelementptr [4 x i8], ptr [[SRC0]], i64 [[INDEX]]
 ; NO-VP-NEXT:    [[WIDE_MASKED_LOAD:%.*]] = call <vscale x 4 x i32> @llvm.masked.load.nxv4i32.p0(ptr align 4 [[TMP13]], <vscale x 4 x i1> [[BROADCAST_SPLAT2]], <vscale x 4 x i32> poison)
 ; NO-VP-NEXT:    [[PREDPHI:%.*]] = select <vscale x 4 x i1> [[TMP10]], <vscale x 4 x i32> zeroinitializer, <vscale x 4 x i32> [[WIDE_MASKED_LOAD]]
-; NO-VP-NEXT:    [[TMP14:%.*]] = getelementptr i32, ptr [[SRC1]], i64 [[INDEX]]
+; NO-VP-NEXT:    [[TMP14:%.*]] = getelementptr [4 x i8], ptr [[SRC1]], i64 [[INDEX]]
 ; NO-VP-NEXT:    [[WIDE_MASKED_LOAD5:%.*]] = call <vscale x 4 x i32> @llvm.masked.load.nxv4i32.p0(ptr align 4 [[TMP14]], <vscale x 4 x i1> [[TMP8]], <vscale x 4 x i32> poison)
 ; NO-VP-NEXT:    [[TMP15:%.*]] = add <vscale x 4 x i32> [[WIDE_MASKED_LOAD5]], [[PREDPHI]]
 ; NO-VP-NEXT:    [[PREDPHI6:%.*]] = select <vscale x 4 x i1> [[TMP8]], <vscale x 4 x i32> [[TMP15]], <vscale x 4 x i32> zeroinitializer
-; NO-VP-NEXT:    [[TMP16:%.*]] = getelementptr i32, ptr [[SRC2]], i64 [[INDEX]]
+; NO-VP-NEXT:    [[TMP16:%.*]] = getelementptr [4 x i8], ptr [[SRC2]], i64 [[INDEX]]
 ; NO-VP-NEXT:    [[WIDE_MASKED_LOAD7:%.*]] = call <vscale x 4 x i32> @llvm.masked.load.nxv4i32.p0(ptr align 4 [[TMP16]], <vscale x 4 x i1> [[TMP12]], <vscale x 4 x i32> poison)
 ; NO-VP-NEXT:    [[TMP17:%.*]] = add <vscale x 4 x i32> [[WIDE_MASKED_LOAD7]], [[PREDPHI6]]
 ; NO-VP-NEXT:    [[PREDPHI8:%.*]] = select i1 [[C3]], <vscale x 4 x i32> [[TMP17]], <vscale x 4 x i32> [[PREDPHI6]]
-; NO-VP-NEXT:    [[TMP18:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[INDEX]]
+; NO-VP-NEXT:    [[TMP18:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[INDEX]]
 ; NO-VP-NEXT:    store <vscale x 4 x i32> [[PREDPHI8]], ptr [[TMP18]], align 4
 ; NO-VP-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], [[TMP1]]
 ; NO-VP-NEXT:    [[TMP19:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
@@ -106,12 +106,12 @@ define void @test(i64 %n, ptr noalias %src0, ptr noalias %src1, ptr noalias %src
 ; NO-VP-NEXT:    [[COND1:%.*]] = or i1 [[C1]], [[NOT_C2]]
 ; NO-VP-NEXT:    br i1 [[COND1]], label %[[LOAD_V1:.*]], label %[[LOAD_V2_CHECK:.*]]
 ; NO-VP:       [[LOAD_V0]]:
-; NO-VP-NEXT:    [[GEP0:%.*]] = getelementptr inbounds i32, ptr [[SRC0]], i64 [[IV]]
+; NO-VP-NEXT:    [[GEP0:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC0]], i64 [[IV]]
 ; NO-VP-NEXT:    [[V0:%.*]] = load i32, ptr [[GEP0]], align 4
 ; NO-VP-NEXT:    br label %[[LOAD_V1]]
 ; NO-VP:       [[LOAD_V1]]:
 ; NO-VP-NEXT:    [[VAL0:%.*]] = phi i32 [ [[V0]], %[[LOAD_V0]] ], [ 0, %[[CHECK_COND1]] ]
-; NO-VP-NEXT:    [[GEP1:%.*]] = getelementptr inbounds i32, ptr [[SRC1]], i64 [[IV]]
+; NO-VP-NEXT:    [[GEP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC1]], i64 [[IV]]
 ; NO-VP-NEXT:    [[V1:%.*]] = load i32, ptr [[GEP1]], align 4
 ; NO-VP-NEXT:    [[VAL1:%.*]] = add i32 [[V1]], [[VAL0]]
 ; NO-VP-NEXT:    br label %[[LOAD_V2_CHECK]]
@@ -119,13 +119,13 @@ define void @test(i64 %n, ptr noalias %src0, ptr noalias %src1, ptr noalias %src
 ; NO-VP-NEXT:    [[VAL2:%.*]] = phi i32 [ [[VAL1]], %[[LOAD_V1]] ], [ 0, %[[CHECK_COND1]] ]
 ; NO-VP-NEXT:    br i1 [[C3]], label %[[LOAD_V2:.*]], label %[[LATCH]]
 ; NO-VP:       [[LOAD_V2]]:
-; NO-VP-NEXT:    [[GEP2:%.*]] = getelementptr inbounds i32, ptr [[SRC2]], i64 [[IV]]
+; NO-VP-NEXT:    [[GEP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC2]], i64 [[IV]]
 ; NO-VP-NEXT:    [[V2:%.*]] = load i32, ptr [[GEP2]], align 4
 ; NO-VP-NEXT:    [[VAL3:%.*]] = add i32 [[V2]], [[VAL2]]
 ; NO-VP-NEXT:    br label %[[LATCH]]
 ; NO-VP:       [[LATCH]]:
 ; NO-VP-NEXT:    [[RESULT:%.*]] = phi i32 [ [[VAL3]], %[[LOAD_V2]] ], [ [[VAL2]], %[[LOAD_V2_CHECK]] ]
-; NO-VP-NEXT:    [[OUT:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[IV]]
+; NO-VP-NEXT:    [[OUT:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[IV]]
 ; NO-VP-NEXT:    store i32 [[RESULT]], ptr [[OUT]], align 4
 ; NO-VP-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
 ; NO-VP-NEXT:    [[EXITCOND:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
@@ -197,10 +197,10 @@ define void @nested_mask_two_reductions(ptr %p, ptr %q, i64 %n, ptr %out) {
 ; IF-EVL-NEXT:    [[TMP2:%.*]] = zext i32 [[TMP1]] to i64
 ; IF-EVL-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <vscale x 2 x i64> poison, i64 [[TMP2]], i64 0
 ; IF-EVL-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <vscale x 2 x i64> [[BROADCAST_SPLATINSERT]], <vscale x 2 x i64> poison, <vscale x 2 x i32> zeroinitializer
-; IF-EVL-NEXT:    [[TMP3:%.*]] = getelementptr i32, ptr [[P]], i64 [[INDEX]]
+; IF-EVL-NEXT:    [[TMP3:%.*]] = getelementptr [4 x i8], ptr [[P]], i64 [[INDEX]]
 ; IF-EVL-NEXT:    [[VP_OP_LOAD:%.*]] = call <vscale x 2 x i32> @llvm.vp.load.nxv2i32.p0(ptr align 4 [[TMP3]], <vscale x 2 x i1> splat (i1 true), i32 [[TMP1]])
 ; IF-EVL-NEXT:    [[TMP4:%.*]] = icmp ne <vscale x 2 x i32> [[VP_OP_LOAD]], zeroinitializer
-; IF-EVL-NEXT:    [[TMP5:%.*]] = getelementptr i32, ptr [[Q]], i64 [[INDEX]]
+; IF-EVL-NEXT:    [[TMP5:%.*]] = getelementptr [4 x i8], ptr [[Q]], i64 [[INDEX]]
 ; IF-EVL-NEXT:    [[VP_OP_LOAD2:%.*]] = call <vscale x 2 x i32> @llvm.vp.load.nxv2i32.p0(ptr align 4 [[TMP5]], <vscale x 2 x i1> [[TMP4]], i32 [[TMP1]])
 ; IF-EVL-NEXT:    [[TMP6:%.*]] = icmp sgt <vscale x 2 x i32> [[VP_OP_LOAD2]], zeroinitializer
 ; IF-EVL-NEXT:    [[TMP7:%.*]] = select <vscale x 2 x i1> [[TMP4]], <vscale x 2 x i1> [[TMP6]], <vscale x 2 x i1> zeroinitializer
@@ -220,7 +220,7 @@ define void @nested_mask_two_reductions(ptr %p, ptr %q, i64 %n, ptr %out) {
 ; IF-EVL-NEXT:    br label %[[EXIT:.*]]
 ; IF-EVL:       [[EXIT]]:
 ; IF-EVL-NEXT:    store i64 [[TMP15]], ptr [[OUT]], align 8
-; IF-EVL-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[OUT]], i64 1
+; IF-EVL-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[OUT]], i64 8
 ; IF-EVL-NEXT:    store i64 [[TMP16]], ptr [[O1]], align 8
 ; IF-EVL-NEXT:    ret void
 ;
@@ -244,10 +244,10 @@ define void @nested_mask_two_reductions(ptr %p, ptr %q, i64 %n, ptr %out) {
 ; NO-VP-NEXT:    [[VEC_IND:%.*]] = phi <vscale x 2 x i64> [ [[TMP4]], %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; NO-VP-NEXT:    [[VEC_PHI:%.*]] = phi <vscale x 2 x i64> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[PREDPHI:%.*]], %[[VECTOR_BODY]] ]
 ; NO-VP-NEXT:    [[VEC_PHI1:%.*]] = phi <vscale x 2 x i64> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[PREDPHI2:%.*]], %[[VECTOR_BODY]] ]
-; NO-VP-NEXT:    [[TMP5:%.*]] = getelementptr i32, ptr [[P]], i64 [[INDEX]]
+; NO-VP-NEXT:    [[TMP5:%.*]] = getelementptr [4 x i8], ptr [[P]], i64 [[INDEX]]
 ; NO-VP-NEXT:    [[WIDE_LOAD:%.*]] = load <vscale x 2 x i32>, ptr [[TMP5]], align 4
 ; NO-VP-NEXT:    [[TMP6:%.*]] = icmp ne <vscale x 2 x i32> [[WIDE_LOAD]], zeroinitializer
-; NO-VP-NEXT:    [[TMP7:%.*]] = getelementptr i32, ptr [[Q]], i64 [[INDEX]]
+; NO-VP-NEXT:    [[TMP7:%.*]] = getelementptr [4 x i8], ptr [[Q]], i64 [[INDEX]]
 ; NO-VP-NEXT:    [[WIDE_MASKED_LOAD:%.*]] = call <vscale x 2 x i32> @llvm.masked.load.nxv2i32.p0(ptr align 4 [[TMP7]], <vscale x 2 x i1> [[TMP6]], <vscale x 2 x i32> poison)
 ; NO-VP-NEXT:    [[TMP8:%.*]] = icmp sgt <vscale x 2 x i32> [[WIDE_MASKED_LOAD]], zeroinitializer
 ; NO-VP-NEXT:    [[TMP9:%.*]] = select <vscale x 2 x i1> [[TMP6]], <vscale x 2 x i1> [[TMP8]], <vscale x 2 x i1> zeroinitializer
@@ -274,12 +274,12 @@ define void @nested_mask_two_reductions(ptr %p, ptr %q, i64 %n, ptr %out) {
 ; NO-VP-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LATCH:.*]] ]
 ; NO-VP-NEXT:    [[A:%.*]] = phi i64 [ [[BC_MERGE_RDX]], %[[SCALAR_PH]] ], [ [[A_NEXT:%.*]], %[[LATCH]] ]
 ; NO-VP-NEXT:    [[A2:%.*]] = phi i64 [ [[BC_MERGE_RDX3]], %[[SCALAR_PH]] ], [ [[A2_NEXT:%.*]], %[[LATCH]] ]
-; NO-VP-NEXT:    [[GP:%.*]] = getelementptr i32, ptr [[P]], i64 [[IV]]
+; NO-VP-NEXT:    [[GP:%.*]] = getelementptr [4 x i8], ptr [[P]], i64 [[IV]]
 ; NO-VP-NEXT:    [[VP:%.*]] = load i32, ptr [[GP]], align 4
 ; NO-VP-NEXT:    [[C0:%.*]] = icmp ne i32 [[VP]], 0
 ; NO-VP-NEXT:    br i1 [[C0]], label %[[IF_OUTER:.*]], label %[[LATCH]]
 ; NO-VP:       [[IF_OUTER]]:
-; NO-VP-NEXT:    [[GQ:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 [[IV]]
+; NO-VP-NEXT:    [[GQ:%.*]] = getelementptr inbounds [4 x i8], ptr [[Q]], i64 [[IV]]
 ; NO-VP-NEXT:    [[VQ:%.*]] = load i32, ptr [[GQ]], align 4
 ; NO-VP-NEXT:    [[C1:%.*]] = icmp sgt i32 [[VQ]], 0
 ; NO-VP-NEXT:    br i1 [[C1]], label %[[IF_INNER:.*]], label %[[LATCH]]
@@ -298,7 +298,7 @@ define void @nested_mask_two_reductions(ptr %p, ptr %q, i64 %n, ptr %out) {
 ; NO-VP-NEXT:    [[A_NEXT_LCSSA:%.*]] = phi i64 [ [[A_NEXT]], %[[LATCH]] ], [ [[TMP14]], %[[MIDDLE_BLOCK]] ]
 ; NO-VP-NEXT:    [[A2_NEXT_LCSSA:%.*]] = phi i64 [ [[A2_NEXT]], %[[LATCH]] ], [ [[TMP15]], %[[MIDDLE_BLOCK]] ]
 ; NO-VP-NEXT:    store i64 [[A_NEXT_LCSSA]], ptr [[OUT]], align 8
-; NO-VP-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[OUT]], i64 1
+; NO-VP-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[OUT]], i64 8
 ; NO-VP-NEXT:    store i64 [[A2_NEXT_LCSSA]], ptr [[O1]], align 8
 ; NO-VP-NEXT:    ret void
 ;
@@ -351,17 +351,17 @@ define void @remove_common_blend_mask(ptr noalias %dst, ptr noalias %src, ptr no
 ; IF-EVL-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[CURRENT_ITERATION_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; IF-EVL-NEXT:    [[AVL:%.*]] = phi i64 [ [[N]], %[[VECTOR_PH]] ], [ [[AVL_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; IF-EVL-NEXT:    [[TMP0:%.*]] = call i32 @llvm.experimental.get.vector.length.i64(i64 [[AVL]], i32 4, i1 true)
-; IF-EVL-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[INDEX]]
+; IF-EVL-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[INDEX]]
 ; IF-EVL-NEXT:    [[VP_OP_LOAD:%.*]] = call <vscale x 4 x i32> @llvm.vp.load.nxv4i32.p0(ptr align 4 [[TMP1]], <vscale x 4 x i1> splat (i1 true), i32 [[TMP0]])
 ; IF-EVL-NEXT:    [[TMP2:%.*]] = icmp uge <vscale x 4 x i32> [[VP_OP_LOAD]], splat (i32 10)
 ; IF-EVL-NEXT:    [[TMP4:%.*]] = icmp uge <vscale x 4 x i32> [[VP_OP_LOAD]], splat (i32 20)
 ; IF-EVL-NEXT:    [[TMP5:%.*]] = select <vscale x 4 x i1> [[TMP2]], <vscale x 4 x i1> [[TMP4]], <vscale x 4 x i1> zeroinitializer
-; IF-EVL-NEXT:    [[TMP6:%.*]] = getelementptr i32, ptr [[B]], i64 [[INDEX]]
+; IF-EVL-NEXT:    [[TMP6:%.*]] = getelementptr [4 x i8], ptr [[B]], i64 [[INDEX]]
 ; IF-EVL-NEXT:    [[VP_OP_LOAD1:%.*]] = call <vscale x 4 x i32> @llvm.vp.load.nxv4i32.p0(ptr align 4 [[TMP6]], <vscale x 4 x i1> [[TMP5]], i32 [[TMP0]])
 ; IF-EVL-NEXT:    [[TMP8:%.*]] = add <vscale x 4 x i32> [[VP_OP_LOAD]], splat (i32 1)
 ; IF-EVL-NEXT:    [[PREDPHI:%.*]] = select <vscale x 4 x i1> [[TMP5]], <vscale x 4 x i32> [[VP_OP_LOAD1]], <vscale x 4 x i32> [[TMP8]]
 ; IF-EVL-NEXT:    [[PREDPHI2:%.*]] = select <vscale x 4 x i1> [[TMP2]], <vscale x 4 x i32> [[PREDPHI]], <vscale x 4 x i32> [[VP_OP_LOAD]]
-; IF-EVL-NEXT:    [[TMP9:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[INDEX]]
+; IF-EVL-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[INDEX]]
 ; IF-EVL-NEXT:    call void @llvm.vp.store.nxv4i32.p0(<vscale x 4 x i32> [[PREDPHI2]], ptr align 4 [[TMP9]], <vscale x 4 x i1> splat (i1 true), i32 [[TMP0]])
 ; IF-EVL-NEXT:    [[TMP10:%.*]] = zext i32 [[TMP0]] to i64
 ; IF-EVL-NEXT:    [[CURRENT_ITERATION_NEXT]] = add i64 [[TMP10]], [[INDEX]]
@@ -387,17 +387,17 @@ define void @remove_common_blend_mask(ptr noalias %dst, ptr noalias %src, ptr no
 ; NO-VP-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; NO-VP:       [[VECTOR_BODY]]:
 ; NO-VP-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; NO-VP-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[INDEX]]
+; NO-VP-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[INDEX]]
 ; NO-VP-NEXT:    [[WIDE_LOAD:%.*]] = load <vscale x 4 x i32>, ptr [[TMP3]], align 4
 ; NO-VP-NEXT:    [[TMP4:%.*]] = icmp uge <vscale x 4 x i32> [[WIDE_LOAD]], splat (i32 10)
 ; NO-VP-NEXT:    [[TMP5:%.*]] = icmp uge <vscale x 4 x i32> [[WIDE_LOAD]], splat (i32 20)
 ; NO-VP-NEXT:    [[TMP6:%.*]] = select <vscale x 4 x i1> [[TMP4]], <vscale x 4 x i1> [[TMP5]], <vscale x 4 x i1> zeroinitializer
-; NO-VP-NEXT:    [[TMP7:%.*]] = getelementptr i32, ptr [[B]], i64 [[INDEX]]
+; NO-VP-NEXT:    [[TMP7:%.*]] = getelementptr [4 x i8], ptr [[B]], i64 [[INDEX]]
 ; NO-VP-NEXT:    [[WIDE_MASKED_LOAD:%.*]] = call <vscale x 4 x i32> @llvm.masked.load.nxv4i32.p0(ptr align 4 [[TMP7]], <vscale x 4 x i1> [[TMP6]], <vscale x 4 x i32> poison)
 ; NO-VP-NEXT:    [[TMP8:%.*]] = add <vscale x 4 x i32> [[WIDE_LOAD]], splat (i32 1)
 ; NO-VP-NEXT:    [[PREDPHI:%.*]] = select <vscale x 4 x i1> [[TMP6]], <vscale x 4 x i32> [[WIDE_MASKED_LOAD]], <vscale x 4 x i32> [[TMP8]]
 ; NO-VP-NEXT:    [[PREDPHI1:%.*]] = select <vscale x 4 x i1> [[TMP4]], <vscale x 4 x i32> [[PREDPHI]], <vscale x 4 x i32> [[WIDE_LOAD]]
-; NO-VP-NEXT:    [[TMP9:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[INDEX]]
+; NO-VP-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[INDEX]]
 ; NO-VP-NEXT:    store <vscale x 4 x i32> [[PREDPHI1]], ptr [[TMP9]], align 4
 ; NO-VP-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], [[TMP1]]
 ; NO-VP-NEXT:    [[TMP10:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
@@ -410,7 +410,7 @@ define void @remove_common_blend_mask(ptr noalias %dst, ptr noalias %src, ptr no
 ; NO-VP-NEXT:    br label %[[LOOP:.*]]
 ; NO-VP:       [[LOOP]]:
 ; NO-VP-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LATCH:.*]] ]
-; NO-VP-NEXT:    [[GEP_SRC:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[IV]]
+; NO-VP-NEXT:    [[GEP_SRC:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[IV]]
 ; NO-VP-NEXT:    [[X:%.*]] = load i32, ptr [[GEP_SRC]], align 4
 ; NO-VP-NEXT:    [[C0:%.*]] = icmp ult i32 [[X]], 10
 ; NO-VP-NEXT:    br i1 [[C0]], label %[[LATCH]], label %[[ELSE:.*]]
@@ -421,12 +421,12 @@ define void @remove_common_blend_mask(ptr noalias %dst, ptr noalias %src, ptr no
 ; NO-VP-NEXT:    [[ADD:%.*]] = add i32 [[X]], 1
 ; NO-VP-NEXT:    br label %[[LATCH]]
 ; NO-VP:       [[ELSE_1]]:
-; NO-VP-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IV]]
+; NO-VP-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IV]]
 ; NO-VP-NEXT:    [[Y:%.*]] = load i32, ptr [[GEP_B]], align 4
 ; NO-VP-NEXT:    br label %[[LATCH]]
 ; NO-VP:       [[LATCH]]:
 ; NO-VP-NEXT:    [[RES:%.*]] = phi i32 [ [[X]], %[[LOOP]] ], [ [[ADD]], %[[THEN_1]] ], [ [[Y]], %[[ELSE_1]] ]
-; NO-VP-NEXT:    [[GEP_DST:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[IV]]
+; NO-VP-NEXT:    [[GEP_DST:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[IV]]
 ; NO-VP-NEXT:    store i32 [[RES]], ptr [[GEP_DST]], align 4
 ; NO-VP-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
 ; NO-VP-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]

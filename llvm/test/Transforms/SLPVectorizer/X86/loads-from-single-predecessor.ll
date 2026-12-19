@@ -163,11 +163,11 @@ define void @clobber_in_successor(ptr noalias %dst, ptr %src, ptr %p, i1 %c) {
 ; CHECK-NEXT:    br i1 [[C]], label %[[BB:.*]], label %[[EXIT:.*]]
 ; CHECK:       [[BB]]:
 ; CHECK-NEXT:    store i32 0, ptr [[P]], align 4
-; CHECK-NEXT:    [[SRC1:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 1
-; CHECK-NEXT:    [[SRC3:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 3
+; CHECK-NEXT:    [[SRC1:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 4
+; CHECK-NEXT:    [[SRC3:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 12
 ; CHECK-NEXT:    [[L3:%.*]] = load i32, ptr [[SRC3]], align 4
-; CHECK-NEXT:    [[DST1:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 1
-; CHECK-NEXT:    [[DST3:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 3
+; CHECK-NEXT:    [[DST1:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 4
+; CHECK-NEXT:    [[DST3:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 12
 ; CHECK-NEXT:    store i32 [[L0]], ptr [[DST]], align 4
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i32>, ptr [[SRC1]], align 4
 ; CHECK-NEXT:    store <2 x i32> [[TMP0]], ptr [[DST1]], align 4
@@ -210,11 +210,11 @@ define void @clobber_in_predecessor(ptr noalias %dst, ptr %src, ptr %p, i1 %c) {
 ; CHECK-NEXT:    store i32 0, ptr [[P]], align 4
 ; CHECK-NEXT:    br i1 [[C]], label %[[BB:.*]], label %[[EXIT:.*]]
 ; CHECK:       [[BB]]:
-; CHECK-NEXT:    [[SRC1:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 1
-; CHECK-NEXT:    [[SRC3:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 3
+; CHECK-NEXT:    [[SRC1:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 4
+; CHECK-NEXT:    [[SRC3:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 12
 ; CHECK-NEXT:    [[L3:%.*]] = load i32, ptr [[SRC3]], align 4
-; CHECK-NEXT:    [[DST1:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 1
-; CHECK-NEXT:    [[DST3:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 3
+; CHECK-NEXT:    [[DST1:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 4
+; CHECK-NEXT:    [[DST3:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 12
 ; CHECK-NEXT:    store i32 [[L0]], ptr [[DST]], align 4
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i32>, ptr [[SRC1]], align 4
 ; CHECK-NEXT:    store <2 x i32> [[TMP0]], ptr [[DST1]], align 4
@@ -258,11 +258,11 @@ define void @not_single_predecessor(ptr noalias %dst, ptr noalias %src, i1 %c, i
 ; CHECK:       [[MID]]:
 ; CHECK-NEXT:    br i1 [[C2]], label %[[BB]], label %[[EXIT:.*]]
 ; CHECK:       [[BB]]:
-; CHECK-NEXT:    [[SRC1:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 1
-; CHECK-NEXT:    [[SRC3:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 3
+; CHECK-NEXT:    [[SRC1:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 4
+; CHECK-NEXT:    [[SRC3:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 12
 ; CHECK-NEXT:    [[L3:%.*]] = load i32, ptr [[SRC3]], align 4
-; CHECK-NEXT:    [[DST1:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 1
-; CHECK-NEXT:    [[DST3:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 3
+; CHECK-NEXT:    [[DST1:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 4
+; CHECK-NEXT:    [[DST3:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 12
 ; CHECK-NEXT:    store i32 [[L0]], ptr [[DST]], align 4
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i32>, ptr [[SRC1]], align 4
 ; CHECK-NEXT:    store <2 x i32> [[TMP0]], ptr [[DST1]], align 4
@@ -435,8 +435,8 @@ define void @gathered_loads_clobber(ptr noalias %dst, ptr %src, ptr %p, i1 %c) {
 ; CHECK-NEXT:    br i1 [[C]], label %[[BB:.*]], label %[[EXIT:.*]]
 ; CHECK:       [[BB]]:
 ; CHECK-NEXT:    store i32 0, ptr [[P]], align 4
-; CHECK-NEXT:    [[SRC1:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 1
-; CHECK-NEXT:    [[SRC5:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 5
+; CHECK-NEXT:    [[SRC1:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 4
+; CHECK-NEXT:    [[SRC5:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 20
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[SRC1]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <3 x i32>, ptr [[SRC5]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <3 x i32> [[TMP1]], <3 x i32> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 poison>

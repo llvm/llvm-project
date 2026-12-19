@@ -30,8 +30,8 @@ define void @static_alloca(ptr %dst, ptr %src, i1 %c) {
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x double>, ptr [[SRC]], align 8
 ; CHECK-NEXT:    [[TMP3:%.*]] = fdiv <4 x double> [[TMP2]], splat (double 3.000000e+00)
 ; CHECK-NEXT:    store <4 x double> [[TMP3]], ptr [[DST]], align 8
-; CHECK-NEXT:    [[S4:%.*]] = getelementptr inbounds double, ptr [[SRC]], i64 4
-; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds double, ptr [[DST]], i64 4
+; CHECK-NEXT:    [[S4:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 32
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 32
 ; CHECK-NEXT:    [[TMP4:%.*]] = load <4 x double>, ptr [[S4]], align 8
 ; CHECK-NEXT:    [[TMP5:%.*]] = fdiv <4 x double> [[TMP4]], splat (double 3.000000e+00)
 ; CHECK-NEXT:    store <4 x double> [[TMP5]], ptr [[P4]], align 8
@@ -41,40 +41,40 @@ define void @static_alloca(ptr %dst, ptr %src, i1 %c) {
 ; CHECK-NEXT:    [[X0_SCALAR:%.*]] = load double, ptr [[SRC]], align 8
 ; CHECK-NEXT:    [[D0_SCALAR:%.*]] = fdiv double [[X0_SCALAR]], 3.000000e+00
 ; CHECK-NEXT:    store double [[D0_SCALAR]], ptr [[DST]], align 8
-; CHECK-NEXT:    [[S1_SCALAR:%.*]] = getelementptr inbounds double, ptr [[SRC]], i64 1
+; CHECK-NEXT:    [[S1_SCALAR:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 8
 ; CHECK-NEXT:    [[X1_SCALAR:%.*]] = load double, ptr [[S1_SCALAR]], align 8
 ; CHECK-NEXT:    [[D1_SCALAR:%.*]] = fdiv double [[X1_SCALAR]], 3.000000e+00
-; CHECK-NEXT:    [[P1_SCALAR:%.*]] = getelementptr inbounds double, ptr [[DST]], i64 1
+; CHECK-NEXT:    [[P1_SCALAR:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 8
 ; CHECK-NEXT:    store double [[D1_SCALAR]], ptr [[P1_SCALAR]], align 8
-; CHECK-NEXT:    [[S2_SCALAR:%.*]] = getelementptr inbounds double, ptr [[SRC]], i64 2
+; CHECK-NEXT:    [[S2_SCALAR:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 16
 ; CHECK-NEXT:    [[X2_SCALAR:%.*]] = load double, ptr [[S2_SCALAR]], align 8
 ; CHECK-NEXT:    [[D2_SCALAR:%.*]] = fdiv double [[X2_SCALAR]], 3.000000e+00
-; CHECK-NEXT:    [[P2_SCALAR:%.*]] = getelementptr inbounds double, ptr [[DST]], i64 2
+; CHECK-NEXT:    [[P2_SCALAR:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 16
 ; CHECK-NEXT:    store double [[D2_SCALAR]], ptr [[P2_SCALAR]], align 8
-; CHECK-NEXT:    [[S3_SCALAR:%.*]] = getelementptr inbounds double, ptr [[SRC]], i64 3
+; CHECK-NEXT:    [[S3_SCALAR:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 24
 ; CHECK-NEXT:    [[X3_SCALAR:%.*]] = load double, ptr [[S3_SCALAR]], align 8
 ; CHECK-NEXT:    [[D3_SCALAR:%.*]] = fdiv double [[X3_SCALAR]], 3.000000e+00
-; CHECK-NEXT:    [[P3_SCALAR:%.*]] = getelementptr inbounds double, ptr [[DST]], i64 3
+; CHECK-NEXT:    [[P3_SCALAR:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 24
 ; CHECK-NEXT:    store double [[D3_SCALAR]], ptr [[P3_SCALAR]], align 8
-; CHECK-NEXT:    [[S4_SCALAR:%.*]] = getelementptr inbounds double, ptr [[SRC]], i64 4
+; CHECK-NEXT:    [[S4_SCALAR:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 32
 ; CHECK-NEXT:    [[X4_SCALAR:%.*]] = load double, ptr [[S4_SCALAR]], align 8
 ; CHECK-NEXT:    [[D4_SCALAR:%.*]] = fdiv double [[X4_SCALAR]], 3.000000e+00
-; CHECK-NEXT:    [[P4_SCALAR:%.*]] = getelementptr inbounds double, ptr [[DST]], i64 4
+; CHECK-NEXT:    [[P4_SCALAR:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 32
 ; CHECK-NEXT:    store double [[D4_SCALAR]], ptr [[P4_SCALAR]], align 8
-; CHECK-NEXT:    [[S5_SCALAR:%.*]] = getelementptr inbounds double, ptr [[SRC]], i64 5
+; CHECK-NEXT:    [[S5_SCALAR:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 40
 ; CHECK-NEXT:    [[X5_SCALAR:%.*]] = load double, ptr [[S5_SCALAR]], align 8
 ; CHECK-NEXT:    [[D5_SCALAR:%.*]] = fdiv double [[X5_SCALAR]], 3.000000e+00
-; CHECK-NEXT:    [[P5_SCALAR:%.*]] = getelementptr inbounds double, ptr [[DST]], i64 5
+; CHECK-NEXT:    [[P5_SCALAR:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 40
 ; CHECK-NEXT:    store double [[D5_SCALAR]], ptr [[P5_SCALAR]], align 8
-; CHECK-NEXT:    [[S6_SCALAR:%.*]] = getelementptr inbounds double, ptr [[SRC]], i64 6
+; CHECK-NEXT:    [[S6_SCALAR:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 48
 ; CHECK-NEXT:    [[X6_SCALAR:%.*]] = load double, ptr [[S6_SCALAR]], align 8
 ; CHECK-NEXT:    [[D6_SCALAR:%.*]] = fdiv double [[X6_SCALAR]], 3.000000e+00
-; CHECK-NEXT:    [[P6_SCALAR:%.*]] = getelementptr inbounds double, ptr [[DST]], i64 6
+; CHECK-NEXT:    [[P6_SCALAR:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 48
 ; CHECK-NEXT:    store double [[D6_SCALAR]], ptr [[P6_SCALAR]], align 8
-; CHECK-NEXT:    [[S7_SCALAR:%.*]] = getelementptr inbounds double, ptr [[SRC]], i64 7
+; CHECK-NEXT:    [[S7_SCALAR:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 56
 ; CHECK-NEXT:    [[X7_SCALAR:%.*]] = load double, ptr [[S7_SCALAR]], align 8
 ; CHECK-NEXT:    [[D7_SCALAR:%.*]] = fdiv double [[X7_SCALAR]], 3.000000e+00
-; CHECK-NEXT:    [[P7_SCALAR:%.*]] = getelementptr inbounds double, ptr [[DST]], i64 7
+; CHECK-NEXT:    [[P7_SCALAR:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 56
 ; CHECK-NEXT:    store double [[D7_SCALAR]], ptr [[P7_SCALAR]], align 8
 ; CHECK-NEXT:    br label %[[ENTRY_RTCONT]]
 ; CHECK:       [[ENTRY_RTCONT]]:
@@ -141,40 +141,40 @@ define void @dynamic_alloca(ptr %dst, ptr %src, ptr %z, i1 %c) {
 ; CHECK-NEXT:    [[X0:%.*]] = load double, ptr [[SRC]], align 8
 ; CHECK-NEXT:    [[D0:%.*]] = fdiv double [[X0]], 3.000000e+00
 ; CHECK-NEXT:    store double [[D0]], ptr [[DST]], align 8
-; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds double, ptr [[SRC]], i64 1
+; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 8
 ; CHECK-NEXT:    [[X1:%.*]] = load double, ptr [[S1]], align 8
 ; CHECK-NEXT:    [[D1:%.*]] = fdiv double [[X1]], 3.000000e+00
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds double, ptr [[DST]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 8
 ; CHECK-NEXT:    store double [[D1]], ptr [[P1]], align 8
-; CHECK-NEXT:    [[S2:%.*]] = getelementptr inbounds double, ptr [[SRC]], i64 2
+; CHECK-NEXT:    [[S2:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 16
 ; CHECK-NEXT:    [[X2:%.*]] = load double, ptr [[S2]], align 8
 ; CHECK-NEXT:    [[D2:%.*]] = fdiv double [[X2]], 3.000000e+00
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds double, ptr [[DST]], i64 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 16
 ; CHECK-NEXT:    store double [[D2]], ptr [[P2]], align 8
-; CHECK-NEXT:    [[S3:%.*]] = getelementptr inbounds double, ptr [[SRC]], i64 3
+; CHECK-NEXT:    [[S3:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 24
 ; CHECK-NEXT:    [[X3:%.*]] = load double, ptr [[S3]], align 8
 ; CHECK-NEXT:    [[D3:%.*]] = fdiv double [[X3]], 3.000000e+00
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds double, ptr [[DST]], i64 3
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 24
 ; CHECK-NEXT:    store double [[D3]], ptr [[P3]], align 8
-; CHECK-NEXT:    [[S4:%.*]] = getelementptr inbounds double, ptr [[SRC]], i64 4
+; CHECK-NEXT:    [[S4:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 32
 ; CHECK-NEXT:    [[X4:%.*]] = load double, ptr [[S4]], align 8
 ; CHECK-NEXT:    [[D4:%.*]] = fdiv double [[X4]], 3.000000e+00
-; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds double, ptr [[DST]], i64 4
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 32
 ; CHECK-NEXT:    store double [[D4]], ptr [[P4]], align 8
-; CHECK-NEXT:    [[S5:%.*]] = getelementptr inbounds double, ptr [[SRC]], i64 5
+; CHECK-NEXT:    [[S5:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 40
 ; CHECK-NEXT:    [[X5:%.*]] = load double, ptr [[S5]], align 8
 ; CHECK-NEXT:    [[D5:%.*]] = fdiv double [[X5]], 3.000000e+00
-; CHECK-NEXT:    [[P5:%.*]] = getelementptr inbounds double, ptr [[DST]], i64 5
+; CHECK-NEXT:    [[P5:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 40
 ; CHECK-NEXT:    store double [[D5]], ptr [[P5]], align 8
-; CHECK-NEXT:    [[S6:%.*]] = getelementptr inbounds double, ptr [[SRC]], i64 6
+; CHECK-NEXT:    [[S6:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 48
 ; CHECK-NEXT:    [[X6:%.*]] = load double, ptr [[S6]], align 8
 ; CHECK-NEXT:    [[D6:%.*]] = fdiv double [[X6]], 3.000000e+00
-; CHECK-NEXT:    [[P6:%.*]] = getelementptr inbounds double, ptr [[DST]], i64 6
+; CHECK-NEXT:    [[P6:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 48
 ; CHECK-NEXT:    store double [[D6]], ptr [[P6]], align 8
-; CHECK-NEXT:    [[S7:%.*]] = getelementptr inbounds double, ptr [[SRC]], i64 7
+; CHECK-NEXT:    [[S7:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 56
 ; CHECK-NEXT:    [[X7:%.*]] = load double, ptr [[S7]], align 8
 ; CHECK-NEXT:    [[D7:%.*]] = fdiv double [[X7]], 3.000000e+00
-; CHECK-NEXT:    [[P7:%.*]] = getelementptr inbounds double, ptr [[DST]], i64 7
+; CHECK-NEXT:    [[P7:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 56
 ; CHECK-NEXT:    store double [[D7]], ptr [[P7]], align 8
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[ELSE:.*]]
 ; CHECK:       [[THEN]]:

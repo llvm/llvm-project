@@ -11,8 +11,8 @@ define internal i32 @test(ptr %p) {
 ; CHECK: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: read)
 ; CHECK-LABEL: define {{[^@]+}}@test
 ; CHECK-SAME: (ptr nofree readonly captures(none) [[P:%.*]]) #[[ATTR0:[0-9]+]] {
-; CHECK-NEXT:    [[A_GEP:%.*]] = getelementptr [[T:%.*]], ptr [[P]], i64 0, i32 3
-; CHECK-NEXT:    [[B_GEP:%.*]] = getelementptr [[T]], ptr [[P]], i64 0, i32 2
+; CHECK-NEXT:    [[A_GEP:%.*]] = getelementptr i8, ptr [[P]], i64 12
+; CHECK-NEXT:    [[B_GEP:%.*]] = getelementptr i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[A:%.*]] = load i32, ptr [[A_GEP]], align 4, !invariant.load [[META0:![0-9]+]]
 ; CHECK-NEXT:    [[B:%.*]] = load i32, ptr [[B_GEP]], align 4, !invariant.load [[META0]]
 ; CHECK-NEXT:    [[V:%.*]] = add i32 [[A]], [[B]]
@@ -63,8 +63,8 @@ define internal i32 @test2(ptr %p, i32 %p2) {
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn memory(argmem: read)
 ; CGSCC-LABEL: define {{[^@]+}}@test2
 ; CGSCC-SAME: (ptr nofree readonly captures(none) [[P:%.*]], i32 [[P2:%.*]]) #[[ATTR1]] {
-; CGSCC-NEXT:    [[A_GEP:%.*]] = getelementptr [[T:%.*]], ptr [[P]], i64 0, i32 3
-; CGSCC-NEXT:    [[B_GEP:%.*]] = getelementptr [[T]], ptr [[P]], i64 0, i32 2
+; CGSCC-NEXT:    [[A_GEP:%.*]] = getelementptr i8, ptr [[P]], i64 12
+; CGSCC-NEXT:    [[B_GEP:%.*]] = getelementptr i8, ptr [[P]], i64 8
 ; CGSCC-NEXT:    [[A:%.*]] = load i32, ptr [[A_GEP]], align 4, !invariant.load [[META0]]
 ; CGSCC-NEXT:    [[B:%.*]] = load i32, ptr [[B_GEP]], align 4, !invariant.load [[META0]]
 ; CGSCC-NEXT:    [[V:%.*]] = add i32 [[A]], [[B]]
@@ -122,8 +122,8 @@ define internal i32 @test2b(ptr %p, i32 %p2) {
 ; TUNIT: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: readwrite)
 ; TUNIT-LABEL: define {{[^@]+}}@test2b
 ; TUNIT-SAME: (ptr nofree readonly captures(none) [[P:%.*]], i32 [[P2:%.*]]) #[[ATTR3:[0-9]+]] {
-; TUNIT-NEXT:    [[A_GEP:%.*]] = getelementptr [[T:%.*]], ptr [[P]], i64 0, i32 3
-; TUNIT-NEXT:    [[B_GEP:%.*]] = getelementptr [[T]], ptr [[P]], i64 0, i32 2
+; TUNIT-NEXT:    [[A_GEP:%.*]] = getelementptr i8, ptr [[P]], i64 12
+; TUNIT-NEXT:    [[B_GEP:%.*]] = getelementptr i8, ptr [[P]], i64 8
 ; TUNIT-NEXT:    [[A:%.*]] = load i32, ptr [[A_GEP]], align 4, !invariant.load [[META0]]
 ; TUNIT-NEXT:    [[B:%.*]] = load i32, ptr [[B_GEP]], align 4, !invariant.load [[META0]]
 ; TUNIT-NEXT:    [[V:%.*]] = add i32 [[A]], [[B]]
@@ -133,8 +133,8 @@ define internal i32 @test2b(ptr %p, i32 %p2) {
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn memory(argmem: readwrite)
 ; CGSCC-LABEL: define {{[^@]+}}@test2b
 ; CGSCC-SAME: (ptr nofree readonly captures(none) [[P:%.*]], i32 [[P2:%.*]]) #[[ATTR4:[0-9]+]] {
-; CGSCC-NEXT:    [[A_GEP:%.*]] = getelementptr [[T:%.*]], ptr [[P]], i64 0, i32 3
-; CGSCC-NEXT:    [[B_GEP:%.*]] = getelementptr [[T]], ptr [[P]], i64 0, i32 2
+; CGSCC-NEXT:    [[A_GEP:%.*]] = getelementptr i8, ptr [[P]], i64 12
+; CGSCC-NEXT:    [[B_GEP:%.*]] = getelementptr i8, ptr [[P]], i64 8
 ; CGSCC-NEXT:    [[A:%.*]] = load i32, ptr [[A_GEP]], align 4, !invariant.load [[META0]]
 ; CGSCC-NEXT:    [[B:%.*]] = load i32, ptr [[B_GEP]], align 4, !invariant.load [[META0]]
 ; CGSCC-NEXT:    [[V:%.*]] = add i32 [[A]], [[B]]

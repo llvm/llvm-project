@@ -22,10 +22,10 @@ define void @non_pow2_size(i177 %X) {
 define void @load_vector_i4(i4 %X) {
 ; CHECK-LABEL: define void @load_vector_i4
 ; CHECK-SAME: (i4 [[X:%.*]]) {
-; CHECK-NEXT:    [[PTR_0:%.*]] = getelementptr [16 x <2 x i4>], ptr @vector_i4, i64 0, i64 1
-; CHECK-NEXT:    [[PTR_1:%.*]] = getelementptr [16 x <2 x i4>], ptr @vector_i4, i64 0, i64 2
-; CHECK-NEXT:    [[PTR_2:%.*]] = getelementptr [16 x <2 x i4>], ptr @vector_i4, i64 0, i64 4
-; CHECK-NEXT:    [[PTR_3:%.*]] = getelementptr [16 x <2 x i4>], ptr @vector_i4, i64 0, i64 8
+; CHECK-NEXT:    [[PTR_0:%.*]] = getelementptr i8, ptr @vector_i4, i64 1
+; CHECK-NEXT:    [[PTR_1:%.*]] = getelementptr i8, ptr @vector_i4, i64 2
+; CHECK-NEXT:    [[PTR_2:%.*]] = getelementptr i8, ptr @vector_i4, i64 4
+; CHECK-NEXT:    [[PTR_3:%.*]] = getelementptr i8, ptr @vector_i4, i64 8
 ; CHECK-NEXT:    [[RES_0:%.*]] = load i4, ptr [[PTR_0]], align 1
 ; CHECK-NEXT:    [[RES_1:%.*]] = load i4, ptr [[PTR_1]], align 2
 ; CHECK-NEXT:    [[RES_2:%.*]] = load i4, ptr [[PTR_2]], align 4

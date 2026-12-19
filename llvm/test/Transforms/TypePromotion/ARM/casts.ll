@@ -106,11 +106,11 @@ exit:
 define i32 @icmp_sext_zext_store_i8_i16() {
 ; CHECK-LABEL: @icmp_sext_zext_store_i8_i16(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[TMP0:%.*]] = load i8, ptr getelementptr inbounds ([16 x i8], ptr @d_uch, i32 0, i32 2), align 1
+; CHECK-NEXT:    [[TMP0:%.*]] = load i8, ptr getelementptr inbounds (i8, ptr @d_uch, i32 2), align 1
 ; CHECK-NEXT:    [[CONV:%.*]] = zext i8 [[TMP0]] to i16
 ; CHECK-NEXT:    store i16 [[CONV]], ptr @sh1, align 2
 ; CHECK-NEXT:    [[CONV1:%.*]] = zext i8 [[TMP0]] to i32
-; CHECK-NEXT:    [[TMP1:%.*]] = load i16, ptr getelementptr inbounds ([16 x i16], ptr @d_sh, i32 0, i32 2), align 2
+; CHECK-NEXT:    [[TMP1:%.*]] = load i16, ptr getelementptr inbounds (i8, ptr @d_sh, i32 4), align 2
 ; CHECK-NEXT:    [[CONV2:%.*]] = sext i16 [[TMP1]] to i32
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[CONV1]], [[CONV2]]
 ; CHECK-NEXT:    [[CONV3:%.*]] = zext i1 [[CMP]] to i32
@@ -332,7 +332,7 @@ define ptr @two_stage_zext_trunc_mix(ptr %this, i32 %__pos1, i32 %__n1, ptr %__s
 ; CHECK-NEXT:    [[TMP1:%.*]] = zext i8 [[TMP0]] to i32
 ; CHECK-NEXT:    [[TMP2:%.*]] = and i32 [[TMP1]], 1
 ; CHECK-NEXT:    [[TOBOOL_I_I_I_I:%.*]] = icmp eq i32 [[TMP2]], 0
-; CHECK-NEXT:    [[__SIZE__I5_I_I:%.*]] = getelementptr inbounds ptr, ptr [[__STR]], i32 [[__N1:%.*]]
+; CHECK-NEXT:    [[__SIZE__I5_I_I:%.*]] = getelementptr inbounds [4 x i8], ptr [[__STR]], i32 [[__N1:%.*]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = load i32, ptr [[__SIZE__I5_I_I]], align 4
 ; CHECK-NEXT:    [[TMP4:%.*]] = lshr i32 [[TMP1]], 1
 ; CHECK-NEXT:    [[COND_I_I:%.*]] = select i1 [[TOBOOL_I_I_I_I]], i32 [[TMP4]], i32 [[TMP3]]

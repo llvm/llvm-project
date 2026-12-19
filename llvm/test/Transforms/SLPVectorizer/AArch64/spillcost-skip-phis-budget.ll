@@ -9,7 +9,7 @@ define void @skip_phis(ptr %src, ptr %a, ptr %b, i1 %cond) {
 ; CHECK-LABEL: define void @skip_phis(
 ; CHECK-SAME: ptr [[SRC:%.*]], ptr [[A:%.*]], ptr [[B:%.*]], i1 [[COND:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[SRC1:%.*]] = getelementptr double, ptr [[SRC]], i64 1
+; CHECK-NEXT:    [[SRC1:%.*]] = getelementptr i8, ptr [[SRC]], i64 8
 ; CHECK-NEXT:    [[V0:%.*]] = load double, ptr [[SRC]], align 8
 ; CHECK-NEXT:    [[V1:%.*]] = load double, ptr [[SRC1]], align 8
 ; CHECK-NEXT:    br i1 [[COND]], label %[[SIDE:.*]], label %[[MID:.*]]
@@ -20,8 +20,8 @@ define void @skip_phis(ptr %src, ptr %a, ptr %b, i1 %cond) {
 ; CHECK-NEXT:    [[IDX:%.*]] = phi i64 [ 1, %[[ENTRY]] ], [ 2, %[[SIDE]] ]
 ; CHECK-NEXT:    br label %[[USE:.*]]
 ; CHECK:       [[USE]]:
-; CHECK-NEXT:    [[DST0:%.*]] = getelementptr double, ptr [[DST]], i64 [[IDX]]
-; CHECK-NEXT:    [[DST1:%.*]] = getelementptr double, ptr [[DST0]], i64 1
+; CHECK-NEXT:    [[DST0:%.*]] = getelementptr [8 x i8], ptr [[DST]], i64 [[IDX]]
+; CHECK-NEXT:    [[DST1:%.*]] = getelementptr i8, ptr [[DST0]], i64 8
 ; CHECK-NEXT:    store double [[V0]], ptr [[DST0]], align 8
 ; CHECK-NEXT:    store double [[V1]], ptr [[DST1]], align 8
 ; CHECK-NEXT:    ret void

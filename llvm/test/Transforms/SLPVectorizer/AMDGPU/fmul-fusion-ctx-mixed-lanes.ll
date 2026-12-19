@@ -11,16 +11,16 @@ define double @mixed_lanes(ptr noalias %e, ptr %a, ptr %b) {
 ; CHECK-SAME: ptr noalias [[E:%.*]], ptr [[A:%.*]], ptr [[B:%.*]]) {
 ; CHECK-NEXT:    [[A0:%.*]] = load double, ptr [[A]], align 8
 ; CHECK-NEXT:    [[B0:%.*]] = load double, ptr [[B]], align 8
-; CHECK-NEXT:    [[AP1:%.*]] = getelementptr inbounds double, ptr [[A]], i64 1
-; CHECK-NEXT:    [[BP1:%.*]] = getelementptr inbounds double, ptr [[B]], i64 1
+; CHECK-NEXT:    [[AP1:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 8
+; CHECK-NEXT:    [[BP1:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 8
 ; CHECK-NEXT:    [[A1:%.*]] = load double, ptr [[AP1]], align 8
 ; CHECK-NEXT:    [[B1:%.*]] = load double, ptr [[BP1]], align 8
-; CHECK-NEXT:    [[AP2:%.*]] = getelementptr inbounds double, ptr [[A]], i64 2
-; CHECK-NEXT:    [[BP2:%.*]] = getelementptr inbounds double, ptr [[B]], i64 2
+; CHECK-NEXT:    [[AP2:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 16
+; CHECK-NEXT:    [[BP2:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 16
 ; CHECK-NEXT:    [[A2:%.*]] = load double, ptr [[AP2]], align 8
 ; CHECK-NEXT:    [[B2:%.*]] = load double, ptr [[BP2]], align 8
-; CHECK-NEXT:    [[AP3:%.*]] = getelementptr inbounds double, ptr [[A]], i64 3
-; CHECK-NEXT:    [[BP3:%.*]] = getelementptr inbounds double, ptr [[B]], i64 3
+; CHECK-NEXT:    [[AP3:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 24
+; CHECK-NEXT:    [[BP3:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 24
 ; CHECK-NEXT:    [[A3:%.*]] = load double, ptr [[AP3]], align 8
 ; CHECK-NEXT:    [[B3:%.*]] = load double, ptr [[BP3]], align 8
 ; CHECK-NEXT:    [[M0:%.*]] = fmul reassoc contract double [[A0]], [[B0]]
@@ -28,9 +28,9 @@ define double @mixed_lanes(ptr noalias %e, ptr %a, ptr %b) {
 ; CHECK-NEXT:    [[M2:%.*]] = fmul reassoc contract double [[A2]], [[B2]]
 ; CHECK-NEXT:    [[M3:%.*]] = fmul reassoc contract double [[A3]], [[B3]]
 ; CHECK-NEXT:    store double [[M1]], ptr [[E]], align 8
-; CHECK-NEXT:    [[E2:%.*]] = getelementptr inbounds double, ptr [[E]], i64 1
+; CHECK-NEXT:    [[E2:%.*]] = getelementptr inbounds i8, ptr [[E]], i64 8
 ; CHECK-NEXT:    store double [[M2]], ptr [[E2]], align 8
-; CHECK-NEXT:    [[E3:%.*]] = getelementptr inbounds double, ptr [[E]], i64 2
+; CHECK-NEXT:    [[E3:%.*]] = getelementptr inbounds i8, ptr [[E]], i64 16
 ; CHECK-NEXT:    store double [[M3]], ptr [[E3]], align 8
 ; CHECK-NEXT:    [[S1:%.*]] = fadd reassoc contract double [[M0]], [[M1]]
 ; CHECK-NEXT:    [[S2:%.*]] = fadd reassoc contract double [[S1]], [[M2]]

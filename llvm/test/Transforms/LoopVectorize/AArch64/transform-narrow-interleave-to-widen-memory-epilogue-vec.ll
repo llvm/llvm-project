@@ -19,10 +19,10 @@ define void @no_epilogue_when_narrowed_covers_all(ptr %p) vscale_range(1,16) {
 ; CHECK-NEXT:    [[TMP0:%.*]] = add i64 [[OFFSET_IDX]], 2
 ; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[OFFSET_IDX]], 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = add i64 [[OFFSET_IDX]], 6
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 [[OFFSET_IDX]]
-; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 [[TMP0]]
-; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 [[TMP1]]
-; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 [[TMP2]]
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [8 x i8], ptr [[P]], i64 [[OFFSET_IDX]]
+; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds [8 x i8], ptr [[P]], i64 [[TMP0]]
+; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds [8 x i8], ptr [[P]], i64 [[TMP1]]
+; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [8 x i8], ptr [[P]], i64 [[TMP2]]
 ; CHECK-NEXT:    store <2 x i64> splat (i64 1), ptr [[TMP3]], align 8
 ; CHECK-NEXT:    store <2 x i64> splat (i64 1), ptr [[TMP4]], align 8
 ; CHECK-NEXT:    store <2 x i64> splat (i64 1), ptr [[TMP5]], align 8
@@ -75,10 +75,10 @@ define void @no_epilogue_when_narrowed_scalable_tuned_vscale_covers_all(ptr %p) 
 ; CHECK-NEXT:    [[TMP9:%.*]] = mul i64 [[TMP0]], 3
 ; CHECK-NEXT:    [[TMP10:%.*]] = mul i64 [[TMP9]], 2
 ; CHECK-NEXT:    [[TMP11:%.*]] = add i64 [[TMP3]], [[TMP10]]
-; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 [[TMP3]]
-; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 [[TMP5]]
-; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 [[TMP8]]
-; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 [[TMP11]]
+; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds [8 x i8], ptr [[P]], i64 [[TMP3]]
+; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr inbounds [8 x i8], ptr [[P]], i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds [8 x i8], ptr [[P]], i64 [[TMP8]]
+; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [8 x i8], ptr [[P]], i64 [[TMP11]]
 ; CHECK-NEXT:    store <vscale x 2 x i64> splat (i64 1), ptr [[TMP12]], align 8
 ; CHECK-NEXT:    store <vscale x 2 x i64> splat (i64 1), ptr [[TMP13]], align 8
 ; CHECK-NEXT:    store <vscale x 2 x i64> splat (i64 1), ptr [[TMP14]], align 8
@@ -93,8 +93,8 @@ define void @no_epilogue_when_narrowed_scalable_tuned_vscale_covers_all(ptr %p) 
 ; CHECK-NEXT:    br label %[[LOOP1:.*]]
 ; CHECK:       [[LOOP1]]:
 ; CHECK-NEXT:    [[IV1:%.*]] = phi i64 [ [[TMP2]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP1]] ]
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 [[IV1]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i64, ptr [[P2]], i64 1
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds [8 x i8], ptr [[P]], i64 [[IV1]]
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P2]], i64 8
 ; CHECK-NEXT:    store i64 1, ptr [[P2]], align 8
 ; CHECK-NEXT:    store i64 1, ptr [[P1]], align 8
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV1]], 2
@@ -142,7 +142,7 @@ define void @epilogue_vf_4_cheaper_than_narrowed_vf_2(ptr noalias %data, ptr noa
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-NEXT:    [[TMP3:%.*]] = mul i64 [[TMP2]], 1
 ; CHECK-NEXT:    [[TMP4:%.*]] = add i64 [[INDEX]], [[TMP3]]
-; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i32, ptr [[FACTOR]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds [4 x i8], ptr [[FACTOR]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP5]], i64 [[TMP2]]
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <vscale x 4 x i32>, ptr [[TMP5]], align 4
 ; CHECK-NEXT:    [[WIDE_LOAD2:%.*]] = load <vscale x 4 x i32>, ptr [[TMP6]], align 4
@@ -150,8 +150,8 @@ define void @epilogue_vf_4_cheaper_than_narrowed_vf_2(ptr noalias %data, ptr noa
 ; CHECK-NEXT:    [[TMP8:%.*]] = zext <vscale x 4 x i32> [[WIDE_LOAD2]] to <vscale x 4 x i64>
 ; CHECK-NEXT:    [[TMP9:%.*]] = shl nsw i64 [[INDEX]], 1
 ; CHECK-NEXT:    [[TMP10:%.*]] = shl nsw i64 [[TMP4]], 1
-; CHECK-NEXT:    [[TMP11:%.*]] = getelementptr inbounds i64, ptr [[DATA]], i64 [[TMP9]]
-; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds i64, ptr [[DATA]], i64 [[TMP10]]
+; CHECK-NEXT:    [[TMP11:%.*]] = getelementptr inbounds [8 x i8], ptr [[DATA]], i64 [[TMP9]]
+; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds [8 x i8], ptr [[DATA]], i64 [[TMP10]]
 ; CHECK-NEXT:    [[WIDE_VEC:%.*]] = load <vscale x 8 x i64>, ptr [[TMP11]], align 8
 ; CHECK-NEXT:    [[STRIDED_VEC:%.*]] = call { <vscale x 4 x i64>, <vscale x 4 x i64> } @llvm.vector.deinterleave2.nxv8i64(<vscale x 8 x i64> [[WIDE_VEC]])
 ; CHECK-NEXT:    [[TMP13:%.*]] = extractvalue { <vscale x 4 x i64>, <vscale x 4 x i64> } [[STRIDED_VEC]], 0
@@ -184,11 +184,11 @@ define void @epilogue_vf_4_cheaper_than_narrowed_vf_2(ptr noalias %data, ptr noa
 ; CHECK-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
 ; CHECK:       [[VEC_EPILOG_VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX6:%.*]] = phi i64 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT13:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
-; CHECK-NEXT:    [[TMP22:%.*]] = getelementptr inbounds i32, ptr [[FACTOR]], i64 [[INDEX6]]
+; CHECK-NEXT:    [[TMP22:%.*]] = getelementptr inbounds [4 x i8], ptr [[FACTOR]], i64 [[INDEX6]]
 ; CHECK-NEXT:    [[WIDE_LOAD8:%.*]] = load <4 x i32>, ptr [[TMP22]], align 4
 ; CHECK-NEXT:    [[TMP24:%.*]] = zext <4 x i32> [[WIDE_LOAD8]] to <4 x i64>
 ; CHECK-NEXT:    [[TMP25:%.*]] = shl nsw i64 [[INDEX6]], 1
-; CHECK-NEXT:    [[TMP26:%.*]] = getelementptr inbounds i64, ptr [[DATA]], i64 [[TMP25]]
+; CHECK-NEXT:    [[TMP26:%.*]] = getelementptr inbounds [8 x i8], ptr [[DATA]], i64 [[TMP25]]
 ; CHECK-NEXT:    [[WIDE_VEC9:%.*]] = load <8 x i64>, ptr [[TMP26]], align 8
 ; CHECK-NEXT:    [[STRIDED_VEC10:%.*]] = shufflevector <8 x i64> [[WIDE_VEC9]], <8 x i64> poison, <4 x i32> <i32 0, i32 2, i32 4, i32 6>
 ; CHECK-NEXT:    [[STRIDED_VEC11:%.*]] = shufflevector <8 x i64> [[WIDE_VEC9]], <8 x i64> poison, <4 x i32> <i32 1, i32 3, i32 5, i32 7>
@@ -208,15 +208,15 @@ define void @epilogue_vf_4_cheaper_than_narrowed_vf_2(ptr noalias %data, ptr noa
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[VEC_EPILOG_SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[GEP_FACTOR:%.*]] = getelementptr inbounds i32, ptr [[FACTOR]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_FACTOR:%.*]] = getelementptr inbounds [4 x i8], ptr [[FACTOR]], i64 [[IV]]
 ; CHECK-NEXT:    [[L_FACTOR:%.*]] = load i32, ptr [[GEP_FACTOR]], align 4
 ; CHECK-NEXT:    [[EXT:%.*]] = zext i32 [[L_FACTOR]] to i64
 ; CHECK-NEXT:    [[IDX:%.*]] = shl nsw i64 [[IV]], 1
-; CHECK-NEXT:    [[DATA_0:%.*]] = getelementptr inbounds i64, ptr [[DATA]], i64 [[IDX]]
+; CHECK-NEXT:    [[DATA_0:%.*]] = getelementptr inbounds [8 x i8], ptr [[DATA]], i64 [[IDX]]
 ; CHECK-NEXT:    [[L_0:%.*]] = load i64, ptr [[DATA_0]], align 8
 ; CHECK-NEXT:    [[MUL_0:%.*]] = mul i64 [[L_0]], [[EXT]]
 ; CHECK-NEXT:    store i64 [[MUL_0]], ptr [[DATA_0]], align 8
-; CHECK-NEXT:    [[DATA_1:%.*]] = getelementptr inbounds i64, ptr [[DATA_0]], i64 1
+; CHECK-NEXT:    [[DATA_1:%.*]] = getelementptr inbounds i8, ptr [[DATA_0]], i64 8
 ; CHECK-NEXT:    [[L_1:%.*]] = load i64, ptr [[DATA_1]], align 8
 ; CHECK-NEXT:    [[MUL_1:%.*]] = mul i64 [[L_1]], [[EXT]]
 ; CHECK-NEXT:    store i64 [[MUL_1]], ptr [[DATA_1]], align 8

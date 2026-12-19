@@ -40,7 +40,7 @@ define i16 @pos_i16(i16 %x, i64 %i) {
 
 define i128 @neg_i128(i128 %x, i64 %i) {
 ; CHECK-LABEL: @neg_i128(
-; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [4 x i128], ptr @masks128, i64 0, i64 [[I:%.*]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [16 x i8], ptr @masks128, i64 [[I:%.*]]
 ; CHECK-NEXT:    [[M:%.*]] = load i128, ptr [[P]], align 16
 ; CHECK-NEXT:    [[AND:%.*]] = and i128 [[M]], [[X:%.*]]
 ; CHECK-NEXT:    ret i128 [[AND]]

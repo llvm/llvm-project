@@ -16,11 +16,11 @@ define i32 @inner_cfg(ptr %a, ptr %b, i64 %n, i1 %c) {
 ; CHECK-NEXT:    br label %[[LOOP_LVER_ORIG:.*]]
 ; CHECK:       [[LOOP_LVER_ORIG]]:
 ; CHECK-NEXT:    [[IV_LVER_ORIG:%.*]] = phi i64 [ 0, %[[LOOP_PH_LVER_ORIG]] ], [ [[IV_NEXT_LVER_ORIG:%.*]], %[[LATCH_LVER_ORIG:.*]] ]
-; CHECK-NEXT:    [[GEP_A_LVER_ORIG:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IV_LVER_ORIG]]
+; CHECK-NEXT:    [[GEP_A_LVER_ORIG:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IV_LVER_ORIG]]
 ; CHECK-NEXT:    [[L_LVER_ORIG:%.*]] = load i32, ptr [[GEP_A_LVER_ORIG]], align 4
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN_LVER_ORIG:.*]], label %[[LATCH_LVER_ORIG]]
 ; CHECK:       [[THEN_LVER_ORIG]]:
-; CHECK-NEXT:    [[GEP_B_LVER_ORIG:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IV_LVER_ORIG]]
+; CHECK-NEXT:    [[GEP_B_LVER_ORIG:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IV_LVER_ORIG]]
 ; CHECK-NEXT:    store i32 [[L_LVER_ORIG]], ptr [[GEP_B_LVER_ORIG]], align 4
 ; CHECK-NEXT:    br label %[[LATCH_LVER_ORIG]]
 ; CHECK:       [[LATCH_LVER_ORIG]]:
@@ -31,11 +31,11 @@ define i32 @inner_cfg(ptr %a, ptr %b, i64 %n, i1 %c) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[LOOP_PH]] ], [ [[IV_NEXT:%.*]], %[[LATCH:.*]] ]
-; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IV]]
 ; CHECK-NEXT:    [[L:%.*]] = load i32, ptr [[GEP_A]], align 4, !alias.scope [[META5:![0-9]+]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[LATCH]]
 ; CHECK:       [[THEN]]:
-; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IV]]
 ; CHECK-NEXT:    store i32 [[L]], ptr [[GEP_B]], align 4, !alias.scope [[META8:![0-9]+]], !noalias [[META5]]
 ; CHECK-NEXT:    br label %[[LATCH]]
 ; CHECK:       [[LATCH]]:
@@ -95,9 +95,9 @@ define void @nested(ptr %a, ptr %b, i64 %n) {
 ; CHECK-NEXT:    br label %[[INNER_LVER_ORIG:.*]]
 ; CHECK:       [[INNER_LVER_ORIG]]:
 ; CHECK-NEXT:    [[IV_LVER_ORIG:%.*]] = phi i64 [ 0, %[[INNER_PH_LVER_ORIG]] ], [ [[IV_NEXT_LVER_ORIG:%.*]], %[[INNER_LVER_ORIG]] ]
-; CHECK-NEXT:    [[GEP_A_LVER_ORIG:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IV_LVER_ORIG]]
+; CHECK-NEXT:    [[GEP_A_LVER_ORIG:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IV_LVER_ORIG]]
 ; CHECK-NEXT:    [[L_LVER_ORIG:%.*]] = load i32, ptr [[GEP_A_LVER_ORIG]], align 4
-; CHECK-NEXT:    [[GEP_B_LVER_ORIG:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IV_LVER_ORIG]]
+; CHECK-NEXT:    [[GEP_B_LVER_ORIG:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IV_LVER_ORIG]]
 ; CHECK-NEXT:    store i32 [[L_LVER_ORIG]], ptr [[GEP_B_LVER_ORIG]], align 4
 ; CHECK-NEXT:    [[IV_NEXT_LVER_ORIG]] = add nuw nsw i64 [[IV_LVER_ORIG]], 1
 ; CHECK-NEXT:    [[EC_LVER_ORIG:%.*]] = icmp eq i64 [[IV_NEXT_LVER_ORIG]], [[N]]
@@ -106,9 +106,9 @@ define void @nested(ptr %a, ptr %b, i64 %n) {
 ; CHECK-NEXT:    br label %[[INNER:.*]]
 ; CHECK:       [[INNER]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[INNER_PH]] ], [ [[IV_NEXT:%.*]], %[[INNER]] ]
-; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IV]]
 ; CHECK-NEXT:    [[L:%.*]] = load i32, ptr [[GEP_A]], align 4, !alias.scope [[META10:![0-9]+]]
-; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IV]]
 ; CHECK-NEXT:    store i32 [[L]], ptr [[GEP_B]], align 4, !alias.scope [[META13:![0-9]+]], !noalias [[META10]]
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
 ; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]

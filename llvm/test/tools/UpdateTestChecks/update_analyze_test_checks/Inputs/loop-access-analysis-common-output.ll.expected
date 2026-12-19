@@ -48,15 +48,15 @@ define void @laa_divergent_output(ptr %Base, ptr %Dest, ptr %Preds, i64 %extra_o
 ; FULLDEPTH-NEXT:      Run-time memory checks:
 ; FULLDEPTH-NEXT:      Check 0:
 ; FULLDEPTH-NEXT:        Comparing group GRP0:
-; FULLDEPTH-NEXT:          %arrayidx5 = getelementptr inbounds float, ptr %Dest, i64 %indvars.iv
+; FULLDEPTH-NEXT:          %arrayidx5 = getelementptr inbounds [4 x i8], ptr %Dest, i64 %indvars.iv
 ; FULLDEPTH-NEXT:        Against group GRP1:
-; FULLDEPTH-NEXT:          %arrayidx = getelementptr inbounds i32, ptr %Preds, i64 %indvars.iv
+; FULLDEPTH-NEXT:          %arrayidx = getelementptr inbounds [4 x i8], ptr %Preds, i64 %indvars.iv
 ; FULLDEPTH-NEXT:      Check 1:
 ; FULLDEPTH-NEXT:        Comparing group GRP0:
-; FULLDEPTH-NEXT:          %arrayidx5 = getelementptr inbounds float, ptr %Dest, i64 %indvars.iv
+; FULLDEPTH-NEXT:          %arrayidx5 = getelementptr inbounds [4 x i8], ptr %Dest, i64 %indvars.iv
 ; FULLDEPTH-NEXT:        Against group GRP2:
-; FULLDEPTH-NEXT:          %arrayidx3 = getelementptr inbounds float, ptr %Base, i64 %offset
-; FULLDEPTH-NEXT:          %arrayidx3 = getelementptr inbounds float, ptr %Base, i64 %offset
+; FULLDEPTH-NEXT:          %arrayidx3 = getelementptr inbounds [4 x i8], ptr %Base, i64 %offset
+; FULLDEPTH-NEXT:          %arrayidx3 = getelementptr inbounds [4 x i8], ptr %Base, i64 %offset
 ; FULLDEPTH-NEXT:      Grouped accesses:
 ; FULLDEPTH-NEXT:        Group GRP0:
 ; FULLDEPTH-NEXT:          (Low: %Dest High: (400 + %Dest))

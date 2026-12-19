@@ -6,7 +6,7 @@
 define void @misaligned_access_i1(ptr addrspace(3) %in) #0 {
 ; CHECK-LABEL: define void @misaligned_access_i1(
 ; CHECK-SAME: ptr addrspace(3) [[IN:%.*]]) {
-; CHECK-NEXT:    [[IN_GEP_1:%.*]] = getelementptr i1, ptr addrspace(3) [[IN]], i32 1
+; CHECK-NEXT:    [[IN_GEP_1:%.*]] = getelementptr i8, ptr addrspace(3) [[IN]], i32 1
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <16 x i1>, ptr addrspace(3) [[IN_GEP_1]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <8 x i1>, ptr addrspace(3) [[IN]], align 1
 ; CHECK-NEXT:    ret void

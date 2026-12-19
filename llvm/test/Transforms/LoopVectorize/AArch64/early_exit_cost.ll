@@ -75,7 +75,7 @@ define i64 @early_exit_mixed_width_no_dereferencable(ptr %A, ptr %B) {
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
 ; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 [[IV]]
 ; CHECK-NEXT:    [[LD1:%.*]] = load i8, ptr [[GEP_A]], align 1
-; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IV]]
 ; CHECK-NEXT:    [[LD2:%.*]] = load i32, ptr [[GEP_B]], align 4
 ; CHECK-NEXT:    [[LD2_TRUNC:%.*]] = trunc i32 [[LD2]] to i8
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i8 [[LD1]], [[LD2_TRUNC]]
@@ -96,7 +96,7 @@ define i64 @early_exit_mixed_width_no_dereferencable(ptr %A, ptr %B) {
 ; MAX-BW-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
 ; MAX-BW-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 [[IV]]
 ; MAX-BW-NEXT:    [[LD1:%.*]] = load i8, ptr [[GEP_A]], align 1
-; MAX-BW-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IV]]
+; MAX-BW-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IV]]
 ; MAX-BW-NEXT:    [[LD2:%.*]] = load i32, ptr [[GEP_B]], align 4
 ; MAX-BW-NEXT:    [[LD2_TRUNC:%.*]] = trunc i32 [[LD2]] to i8
 ; MAX-BW-NEXT:    [[CMP:%.*]] = icmp eq i8 [[LD1]], [[LD2_TRUNC]]

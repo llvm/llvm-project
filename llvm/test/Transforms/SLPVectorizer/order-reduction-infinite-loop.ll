@@ -12,7 +12,7 @@ define void @pr_slp_ordered_reduction_hang(ptr %inp, ptr %out, i32 %itr) {
 ; CHECK-LABEL: @pr_slp_ordered_reduction_hang(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[VAL1:%.*]] = load float, ptr [[INP:%.*]], align 4
-; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds float, ptr [[INP]], i64 1
+; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[INP]], i64 4
 ; CHECK-NEXT:    [[VAL2:%.*]] = load float, ptr [[ARRAYIDX1]], align 4
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[ITR:%.*]], 0
 ; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP:%.*]], label [[EXIT:%.*]]

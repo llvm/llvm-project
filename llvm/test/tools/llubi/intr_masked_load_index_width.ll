@@ -12,7 +12,7 @@ define void @main() {
   ret void
 }
 ; CHECK: Entering function: main
-; CHECK-NEXT:   %rev = getelementptr i32, ptr @a, i32 -3 => ptr 0xFFFFFFFC [@a + 4294967284]
+; CHECK-NEXT:   %rev = getelementptr i8, ptr @a, i32 -12 => ptr 0xFFFFFFFC [@a + 4294967284]
 ; CHECK-NEXT:   %load_rev = call <4 x i32> @llvm.masked.load.v4i32.p0(ptr align 4 %rev, <4 x i1> <i1 false, i1 false, i1 false, i1 true>, <4 x i32> splat (i32 -1)) => { i32 -1, i32 -1, i32 -1, i32 0 }
 ; CHECK-NEXT:   ret void
 ; CHECK-NEXT: Exiting function: main

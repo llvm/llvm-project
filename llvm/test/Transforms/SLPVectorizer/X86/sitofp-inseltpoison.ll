@@ -27,29 +27,29 @@ target datalayout = "e-m:e-i64:64-f80:128-n8:16:32:64-S128"
 define void @sitofp_2i64_2f64() #0 {
 ; SSE-LABEL: @sitofp_2i64_2f64(
 ; SSE-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 64
-; SSE-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 1), align 8
+; SSE-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
 ; SSE-NEXT:    [[CVT0:%.*]] = sitofp i64 [[LD0]] to double
 ; SSE-NEXT:    [[CVT1:%.*]] = sitofp i64 [[LD1]] to double
 ; SSE-NEXT:    store double [[CVT0]], ptr @dst64, align 64
-; SSE-NEXT:    store double [[CVT1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 8
+; SSE-NEXT:    store double [[CVT1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
 ; SSE-NEXT:    ret void
 ;
 ; AVX128-LABEL: @sitofp_2i64_2f64(
 ; AVX128-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 64
-; AVX128-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 1), align 8
+; AVX128-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
 ; AVX128-NEXT:    [[CVT0:%.*]] = sitofp i64 [[LD0]] to double
 ; AVX128-NEXT:    [[CVT1:%.*]] = sitofp i64 [[LD1]] to double
 ; AVX128-NEXT:    store double [[CVT0]], ptr @dst64, align 64
-; AVX128-NEXT:    store double [[CVT1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 8
+; AVX128-NEXT:    store double [[CVT1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256NODQ-LABEL: @sitofp_2i64_2f64(
 ; AVX256NODQ-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 64
-; AVX256NODQ-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 1), align 8
+; AVX256NODQ-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
 ; AVX256NODQ-NEXT:    [[CVT0:%.*]] = sitofp i64 [[LD0]] to double
 ; AVX256NODQ-NEXT:    [[CVT1:%.*]] = sitofp i64 [[LD1]] to double
 ; AVX256NODQ-NEXT:    store double [[CVT0]], ptr @dst64, align 64
-; AVX256NODQ-NEXT:    store double [[CVT1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 8
+; AVX256NODQ-NEXT:    store double [[CVT1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
 ; AVX256NODQ-NEXT:    ret void
 ;
 ; AVX256DQ-LABEL: @sitofp_2i64_2f64(
@@ -76,47 +76,47 @@ define void @sitofp_2i64_2f64() #0 {
 define void @sitofp_4i64_4f64() #0 {
 ; SSE-LABEL: @sitofp_4i64_4f64(
 ; SSE-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 64
-; SSE-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 1), align 8
-; SSE-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 2), align 16
-; SSE-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 3), align 8
+; SSE-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
+; SSE-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 16
+; SSE-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 24), align 8
 ; SSE-NEXT:    [[CVT0:%.*]] = sitofp i64 [[LD0]] to double
 ; SSE-NEXT:    [[CVT1:%.*]] = sitofp i64 [[LD1]] to double
 ; SSE-NEXT:    [[CVT2:%.*]] = sitofp i64 [[LD2]] to double
 ; SSE-NEXT:    [[CVT3:%.*]] = sitofp i64 [[LD3]] to double
 ; SSE-NEXT:    store double [[CVT0]], ptr @dst64, align 64
-; SSE-NEXT:    store double [[CVT1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 8
-; SSE-NEXT:    store double [[CVT2]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 16
-; SSE-NEXT:    store double [[CVT3]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 3), align 8
+; SSE-NEXT:    store double [[CVT1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
+; SSE-NEXT:    store double [[CVT2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 16
+; SSE-NEXT:    store double [[CVT3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 8
 ; SSE-NEXT:    ret void
 ;
 ; AVX128-LABEL: @sitofp_4i64_4f64(
 ; AVX128-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 64
-; AVX128-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 1), align 8
-; AVX128-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 2), align 16
-; AVX128-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 3), align 8
+; AVX128-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
+; AVX128-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 16
+; AVX128-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 24), align 8
 ; AVX128-NEXT:    [[CVT0:%.*]] = sitofp i64 [[LD0]] to double
 ; AVX128-NEXT:    [[CVT1:%.*]] = sitofp i64 [[LD1]] to double
 ; AVX128-NEXT:    [[CVT2:%.*]] = sitofp i64 [[LD2]] to double
 ; AVX128-NEXT:    [[CVT3:%.*]] = sitofp i64 [[LD3]] to double
 ; AVX128-NEXT:    store double [[CVT0]], ptr @dst64, align 64
-; AVX128-NEXT:    store double [[CVT1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 8
-; AVX128-NEXT:    store double [[CVT2]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 16
-; AVX128-NEXT:    store double [[CVT3]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 3), align 8
+; AVX128-NEXT:    store double [[CVT1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
+; AVX128-NEXT:    store double [[CVT2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 16
+; AVX128-NEXT:    store double [[CVT3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 8
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256NODQ-LABEL: @sitofp_4i64_4f64(
 ; AVX256NODQ-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 64
-; AVX256NODQ-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 1), align 8
-; AVX256NODQ-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 2), align 16
-; AVX256NODQ-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 3), align 8
+; AVX256NODQ-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
+; AVX256NODQ-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 16
+; AVX256NODQ-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 24), align 8
 ; AVX256NODQ-NEXT:    [[CVT0:%.*]] = sitofp i64 [[LD0]] to double
 ; AVX256NODQ-NEXT:    [[CVT1:%.*]] = sitofp i64 [[LD1]] to double
 ; AVX256NODQ-NEXT:    [[CVT2:%.*]] = sitofp i64 [[LD2]] to double
 ; AVX256NODQ-NEXT:    [[CVT3:%.*]] = sitofp i64 [[LD3]] to double
 ; AVX256NODQ-NEXT:    store double [[CVT0]], ptr @dst64, align 64
-; AVX256NODQ-NEXT:    store double [[CVT1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 8
-; AVX256NODQ-NEXT:    store double [[CVT2]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 16
-; AVX256NODQ-NEXT:    store double [[CVT3]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 3), align 8
+; AVX256NODQ-NEXT:    store double [[CVT1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
+; AVX256NODQ-NEXT:    store double [[CVT2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 16
+; AVX256NODQ-NEXT:    store double [[CVT3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 8
 ; AVX256NODQ-NEXT:    ret void
 ;
 ; AVX256DQ-LABEL: @sitofp_4i64_4f64(
@@ -149,13 +149,13 @@ define void @sitofp_4i64_4f64() #0 {
 define void @sitofp_8i64_8f64() #0 {
 ; SSE-LABEL: @sitofp_8i64_8f64(
 ; SSE-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 64
-; SSE-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 1), align 8
-; SSE-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 2), align 16
-; SSE-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 3), align 8
-; SSE-NEXT:    [[LD4:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 4), align 32
-; SSE-NEXT:    [[LD5:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 5), align 8
-; SSE-NEXT:    [[LD6:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 6), align 16
-; SSE-NEXT:    [[LD7:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 7), align 8
+; SSE-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
+; SSE-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 16
+; SSE-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 24), align 8
+; SSE-NEXT:    [[LD4:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 32
+; SSE-NEXT:    [[LD5:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 40), align 8
+; SSE-NEXT:    [[LD6:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 48), align 16
+; SSE-NEXT:    [[LD7:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 56), align 8
 ; SSE-NEXT:    [[CVT0:%.*]] = sitofp i64 [[LD0]] to double
 ; SSE-NEXT:    [[CVT1:%.*]] = sitofp i64 [[LD1]] to double
 ; SSE-NEXT:    [[CVT2:%.*]] = sitofp i64 [[LD2]] to double
@@ -165,24 +165,24 @@ define void @sitofp_8i64_8f64() #0 {
 ; SSE-NEXT:    [[CVT6:%.*]] = sitofp i64 [[LD6]] to double
 ; SSE-NEXT:    [[CVT7:%.*]] = sitofp i64 [[LD7]] to double
 ; SSE-NEXT:    store double [[CVT0]], ptr @dst64, align 64
-; SSE-NEXT:    store double [[CVT1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 8
-; SSE-NEXT:    store double [[CVT2]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 16
-; SSE-NEXT:    store double [[CVT3]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 3), align 8
-; SSE-NEXT:    store double [[CVT4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 32
-; SSE-NEXT:    store double [[CVT5]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 5), align 8
-; SSE-NEXT:    store double [[CVT6]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 6), align 16
-; SSE-NEXT:    store double [[CVT7]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 7), align 8
+; SSE-NEXT:    store double [[CVT1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
+; SSE-NEXT:    store double [[CVT2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 16
+; SSE-NEXT:    store double [[CVT3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 8
+; SSE-NEXT:    store double [[CVT4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 32
+; SSE-NEXT:    store double [[CVT5]], ptr getelementptr inbounds (i8, ptr @dst64, i64 40), align 8
+; SSE-NEXT:    store double [[CVT6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 16
+; SSE-NEXT:    store double [[CVT7]], ptr getelementptr inbounds (i8, ptr @dst64, i64 56), align 8
 ; SSE-NEXT:    ret void
 ;
 ; AVX128-LABEL: @sitofp_8i64_8f64(
 ; AVX128-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 64
-; AVX128-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 1), align 8
-; AVX128-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 2), align 16
-; AVX128-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 3), align 8
-; AVX128-NEXT:    [[LD4:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 4), align 32
-; AVX128-NEXT:    [[LD5:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 5), align 8
-; AVX128-NEXT:    [[LD6:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 6), align 16
-; AVX128-NEXT:    [[LD7:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 7), align 8
+; AVX128-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
+; AVX128-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 16
+; AVX128-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 24), align 8
+; AVX128-NEXT:    [[LD4:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 32
+; AVX128-NEXT:    [[LD5:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 40), align 8
+; AVX128-NEXT:    [[LD6:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 48), align 16
+; AVX128-NEXT:    [[LD7:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 56), align 8
 ; AVX128-NEXT:    [[CVT0:%.*]] = sitofp i64 [[LD0]] to double
 ; AVX128-NEXT:    [[CVT1:%.*]] = sitofp i64 [[LD1]] to double
 ; AVX128-NEXT:    [[CVT2:%.*]] = sitofp i64 [[LD2]] to double
@@ -192,24 +192,24 @@ define void @sitofp_8i64_8f64() #0 {
 ; AVX128-NEXT:    [[CVT6:%.*]] = sitofp i64 [[LD6]] to double
 ; AVX128-NEXT:    [[CVT7:%.*]] = sitofp i64 [[LD7]] to double
 ; AVX128-NEXT:    store double [[CVT0]], ptr @dst64, align 64
-; AVX128-NEXT:    store double [[CVT1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 8
-; AVX128-NEXT:    store double [[CVT2]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 16
-; AVX128-NEXT:    store double [[CVT3]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 3), align 8
-; AVX128-NEXT:    store double [[CVT4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 32
-; AVX128-NEXT:    store double [[CVT5]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 5), align 8
-; AVX128-NEXT:    store double [[CVT6]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 6), align 16
-; AVX128-NEXT:    store double [[CVT7]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 7), align 8
+; AVX128-NEXT:    store double [[CVT1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
+; AVX128-NEXT:    store double [[CVT2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 16
+; AVX128-NEXT:    store double [[CVT3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 8
+; AVX128-NEXT:    store double [[CVT4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 32
+; AVX128-NEXT:    store double [[CVT5]], ptr getelementptr inbounds (i8, ptr @dst64, i64 40), align 8
+; AVX128-NEXT:    store double [[CVT6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 16
+; AVX128-NEXT:    store double [[CVT7]], ptr getelementptr inbounds (i8, ptr @dst64, i64 56), align 8
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256NODQ-LABEL: @sitofp_8i64_8f64(
 ; AVX256NODQ-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 64
-; AVX256NODQ-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 1), align 8
-; AVX256NODQ-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 2), align 16
-; AVX256NODQ-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 3), align 8
-; AVX256NODQ-NEXT:    [[LD4:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 4), align 32
-; AVX256NODQ-NEXT:    [[LD5:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 5), align 8
-; AVX256NODQ-NEXT:    [[LD6:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 6), align 16
-; AVX256NODQ-NEXT:    [[LD7:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 7), align 8
+; AVX256NODQ-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
+; AVX256NODQ-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 16
+; AVX256NODQ-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 24), align 8
+; AVX256NODQ-NEXT:    [[LD4:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 32
+; AVX256NODQ-NEXT:    [[LD5:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 40), align 8
+; AVX256NODQ-NEXT:    [[LD6:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 48), align 16
+; AVX256NODQ-NEXT:    [[LD7:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 56), align 8
 ; AVX256NODQ-NEXT:    [[CVT0:%.*]] = sitofp i64 [[LD0]] to double
 ; AVX256NODQ-NEXT:    [[CVT1:%.*]] = sitofp i64 [[LD1]] to double
 ; AVX256NODQ-NEXT:    [[CVT2:%.*]] = sitofp i64 [[LD2]] to double
@@ -219,22 +219,22 @@ define void @sitofp_8i64_8f64() #0 {
 ; AVX256NODQ-NEXT:    [[CVT6:%.*]] = sitofp i64 [[LD6]] to double
 ; AVX256NODQ-NEXT:    [[CVT7:%.*]] = sitofp i64 [[LD7]] to double
 ; AVX256NODQ-NEXT:    store double [[CVT0]], ptr @dst64, align 64
-; AVX256NODQ-NEXT:    store double [[CVT1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 8
-; AVX256NODQ-NEXT:    store double [[CVT2]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 16
-; AVX256NODQ-NEXT:    store double [[CVT3]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 3), align 8
-; AVX256NODQ-NEXT:    store double [[CVT4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 32
-; AVX256NODQ-NEXT:    store double [[CVT5]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 5), align 8
-; AVX256NODQ-NEXT:    store double [[CVT6]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 6), align 16
-; AVX256NODQ-NEXT:    store double [[CVT7]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 7), align 8
+; AVX256NODQ-NEXT:    store double [[CVT1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
+; AVX256NODQ-NEXT:    store double [[CVT2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 16
+; AVX256NODQ-NEXT:    store double [[CVT3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 8
+; AVX256NODQ-NEXT:    store double [[CVT4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 32
+; AVX256NODQ-NEXT:    store double [[CVT5]], ptr getelementptr inbounds (i8, ptr @dst64, i64 40), align 8
+; AVX256NODQ-NEXT:    store double [[CVT6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 16
+; AVX256NODQ-NEXT:    store double [[CVT7]], ptr getelementptr inbounds (i8, ptr @dst64, i64 56), align 8
 ; AVX256NODQ-NEXT:    ret void
 ;
 ; AVX256DQ-LABEL: @sitofp_8i64_8f64(
 ; AVX256DQ-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr @src64, align 64
 ; AVX256DQ-NEXT:    [[TMP2:%.*]] = sitofp <4 x i64> [[TMP1]] to <4 x double>
 ; AVX256DQ-NEXT:    store <4 x double> [[TMP2]], ptr @dst64, align 64
-; AVX256DQ-NEXT:    [[TMP3:%.*]] = load <4 x i64>, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 4), align 32
+; AVX256DQ-NEXT:    [[TMP3:%.*]] = load <4 x i64>, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 32
 ; AVX256DQ-NEXT:    [[TMP4:%.*]] = sitofp <4 x i64> [[TMP3]] to <4 x double>
-; AVX256DQ-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 32
+; AVX256DQ-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 32
 ; AVX256DQ-NEXT:    ret void
 ;
 ; AVX512-LABEL: @sitofp_8i64_8f64(
@@ -291,18 +291,18 @@ define void @sitofp_4i32_4f64() #0 {
 ; SSE-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr @src32, align 64
 ; SSE-NEXT:    [[TMP2:%.*]] = sitofp <2 x i32> [[TMP1]] to <2 x double>
 ; SSE-NEXT:    store <2 x double> [[TMP2]], ptr @dst64, align 64
-; SSE-NEXT:    [[TMP3:%.*]] = load <2 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @src32, i32 0, i64 2), align 8
+; SSE-NEXT:    [[TMP3:%.*]] = load <2 x i32>, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 8
 ; SSE-NEXT:    [[TMP4:%.*]] = sitofp <2 x i32> [[TMP3]] to <2 x double>
-; SSE-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 16
+; SSE-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 16
 ; SSE-NEXT:    ret void
 ;
 ; AVX128-LABEL: @sitofp_4i32_4f64(
 ; AVX128-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr @src32, align 64
 ; AVX128-NEXT:    [[TMP2:%.*]] = sitofp <2 x i32> [[TMP1]] to <2 x double>
 ; AVX128-NEXT:    store <2 x double> [[TMP2]], ptr @dst64, align 64
-; AVX128-NEXT:    [[TMP3:%.*]] = load <2 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @src32, i32 0, i64 2), align 8
+; AVX128-NEXT:    [[TMP3:%.*]] = load <2 x i32>, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 8
 ; AVX128-NEXT:    [[TMP4:%.*]] = sitofp <2 x i32> [[TMP3]] to <2 x double>
-; AVX128-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 16
+; AVX128-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 16
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256NODQ-LABEL: @sitofp_4i32_4f64(
@@ -343,48 +343,48 @@ define void @sitofp_8i32_8f64() #0 {
 ; SSE-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr @src32, align 64
 ; SSE-NEXT:    [[TMP2:%.*]] = sitofp <2 x i32> [[TMP1]] to <2 x double>
 ; SSE-NEXT:    store <2 x double> [[TMP2]], ptr @dst64, align 64
-; SSE-NEXT:    [[TMP3:%.*]] = load <2 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @src32, i32 0, i64 2), align 8
+; SSE-NEXT:    [[TMP3:%.*]] = load <2 x i32>, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 8
 ; SSE-NEXT:    [[TMP4:%.*]] = sitofp <2 x i32> [[TMP3]] to <2 x double>
-; SSE-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 16
-; SSE-NEXT:    [[TMP5:%.*]] = load <2 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @src32, i32 0, i64 4), align 16
+; SSE-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 16
+; SSE-NEXT:    [[TMP5:%.*]] = load <2 x i32>, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 16
 ; SSE-NEXT:    [[TMP6:%.*]] = sitofp <2 x i32> [[TMP5]] to <2 x double>
-; SSE-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 32
-; SSE-NEXT:    [[TMP7:%.*]] = load <2 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @src32, i32 0, i64 6), align 8
+; SSE-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 32
+; SSE-NEXT:    [[TMP7:%.*]] = load <2 x i32>, ptr getelementptr inbounds (i8, ptr @src32, i64 24), align 8
 ; SSE-NEXT:    [[TMP8:%.*]] = sitofp <2 x i32> [[TMP7]] to <2 x double>
-; SSE-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 6), align 16
+; SSE-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 16
 ; SSE-NEXT:    ret void
 ;
 ; AVX128-LABEL: @sitofp_8i32_8f64(
 ; AVX128-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr @src32, align 64
 ; AVX128-NEXT:    [[TMP2:%.*]] = sitofp <2 x i32> [[TMP1]] to <2 x double>
 ; AVX128-NEXT:    store <2 x double> [[TMP2]], ptr @dst64, align 64
-; AVX128-NEXT:    [[TMP3:%.*]] = load <2 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @src32, i32 0, i64 2), align 8
+; AVX128-NEXT:    [[TMP3:%.*]] = load <2 x i32>, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 8
 ; AVX128-NEXT:    [[TMP4:%.*]] = sitofp <2 x i32> [[TMP3]] to <2 x double>
-; AVX128-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 16
-; AVX128-NEXT:    [[TMP5:%.*]] = load <2 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @src32, i32 0, i64 4), align 16
+; AVX128-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 16
+; AVX128-NEXT:    [[TMP5:%.*]] = load <2 x i32>, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 16
 ; AVX128-NEXT:    [[TMP6:%.*]] = sitofp <2 x i32> [[TMP5]] to <2 x double>
-; AVX128-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 32
-; AVX128-NEXT:    [[TMP7:%.*]] = load <2 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @src32, i32 0, i64 6), align 8
+; AVX128-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 32
+; AVX128-NEXT:    [[TMP7:%.*]] = load <2 x i32>, ptr getelementptr inbounds (i8, ptr @src32, i64 24), align 8
 ; AVX128-NEXT:    [[TMP8:%.*]] = sitofp <2 x i32> [[TMP7]] to <2 x double>
-; AVX128-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 6), align 16
+; AVX128-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 16
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256NODQ-LABEL: @sitofp_8i32_8f64(
 ; AVX256NODQ-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr @src32, align 64
 ; AVX256NODQ-NEXT:    [[TMP2:%.*]] = sitofp <4 x i32> [[TMP1]] to <4 x double>
 ; AVX256NODQ-NEXT:    store <4 x double> [[TMP2]], ptr @dst64, align 64
-; AVX256NODQ-NEXT:    [[TMP3:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @src32, i32 0, i64 4), align 16
+; AVX256NODQ-NEXT:    [[TMP3:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 16
 ; AVX256NODQ-NEXT:    [[TMP4:%.*]] = sitofp <4 x i32> [[TMP3]] to <4 x double>
-; AVX256NODQ-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 32
+; AVX256NODQ-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 32
 ; AVX256NODQ-NEXT:    ret void
 ;
 ; AVX256DQ-LABEL: @sitofp_8i32_8f64(
 ; AVX256DQ-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr @src32, align 64
 ; AVX256DQ-NEXT:    [[TMP2:%.*]] = sitofp <4 x i32> [[TMP1]] to <4 x double>
 ; AVX256DQ-NEXT:    store <4 x double> [[TMP2]], ptr @dst64, align 64
-; AVX256DQ-NEXT:    [[TMP3:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @src32, i32 0, i64 4), align 16
+; AVX256DQ-NEXT:    [[TMP3:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 16
 ; AVX256DQ-NEXT:    [[TMP4:%.*]] = sitofp <4 x i32> [[TMP3]] to <4 x double>
-; AVX256DQ-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 32
+; AVX256DQ-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 32
 ; AVX256DQ-NEXT:    ret void
 ;
 ; AVX512-LABEL: @sitofp_8i32_8f64(
@@ -441,18 +441,18 @@ define void @sitofp_4i16_4f64() #0 {
 ; SSE-NEXT:    [[TMP1:%.*]] = load <2 x i16>, ptr @src16, align 64
 ; SSE-NEXT:    [[TMP2:%.*]] = sitofp <2 x i16> [[TMP1]] to <2 x double>
 ; SSE-NEXT:    store <2 x double> [[TMP2]], ptr @dst64, align 64
-; SSE-NEXT:    [[TMP3:%.*]] = load <2 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @src16, i32 0, i64 2), align 4
+; SSE-NEXT:    [[TMP3:%.*]] = load <2 x i16>, ptr getelementptr inbounds (i8, ptr @src16, i64 4), align 4
 ; SSE-NEXT:    [[TMP4:%.*]] = sitofp <2 x i16> [[TMP3]] to <2 x double>
-; SSE-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 16
+; SSE-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 16
 ; SSE-NEXT:    ret void
 ;
 ; AVX128-LABEL: @sitofp_4i16_4f64(
 ; AVX128-NEXT:    [[TMP1:%.*]] = load <2 x i16>, ptr @src16, align 64
 ; AVX128-NEXT:    [[TMP2:%.*]] = sitofp <2 x i16> [[TMP1]] to <2 x double>
 ; AVX128-NEXT:    store <2 x double> [[TMP2]], ptr @dst64, align 64
-; AVX128-NEXT:    [[TMP3:%.*]] = load <2 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @src16, i32 0, i64 2), align 4
+; AVX128-NEXT:    [[TMP3:%.*]] = load <2 x i16>, ptr getelementptr inbounds (i8, ptr @src16, i64 4), align 4
 ; AVX128-NEXT:    [[TMP4:%.*]] = sitofp <2 x i16> [[TMP3]] to <2 x double>
-; AVX128-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 16
+; AVX128-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 16
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256NODQ-LABEL: @sitofp_4i16_4f64(
@@ -493,48 +493,48 @@ define void @sitofp_8i16_8f64() #0 {
 ; SSE-NEXT:    [[TMP1:%.*]] = load <2 x i16>, ptr @src16, align 64
 ; SSE-NEXT:    [[TMP2:%.*]] = sitofp <2 x i16> [[TMP1]] to <2 x double>
 ; SSE-NEXT:    store <2 x double> [[TMP2]], ptr @dst64, align 64
-; SSE-NEXT:    [[TMP3:%.*]] = load <2 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @src16, i32 0, i64 2), align 4
+; SSE-NEXT:    [[TMP3:%.*]] = load <2 x i16>, ptr getelementptr inbounds (i8, ptr @src16, i64 4), align 4
 ; SSE-NEXT:    [[TMP4:%.*]] = sitofp <2 x i16> [[TMP3]] to <2 x double>
-; SSE-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 16
-; SSE-NEXT:    [[TMP5:%.*]] = load <2 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @src16, i32 0, i64 4), align 8
+; SSE-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 16
+; SSE-NEXT:    [[TMP5:%.*]] = load <2 x i16>, ptr getelementptr inbounds (i8, ptr @src16, i64 8), align 8
 ; SSE-NEXT:    [[TMP6:%.*]] = sitofp <2 x i16> [[TMP5]] to <2 x double>
-; SSE-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 32
-; SSE-NEXT:    [[TMP7:%.*]] = load <2 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @src16, i32 0, i64 6), align 4
+; SSE-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 32
+; SSE-NEXT:    [[TMP7:%.*]] = load <2 x i16>, ptr getelementptr inbounds (i8, ptr @src16, i64 12), align 4
 ; SSE-NEXT:    [[TMP8:%.*]] = sitofp <2 x i16> [[TMP7]] to <2 x double>
-; SSE-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 6), align 16
+; SSE-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 16
 ; SSE-NEXT:    ret void
 ;
 ; AVX128-LABEL: @sitofp_8i16_8f64(
 ; AVX128-NEXT:    [[TMP1:%.*]] = load <2 x i16>, ptr @src16, align 64
 ; AVX128-NEXT:    [[TMP2:%.*]] = sitofp <2 x i16> [[TMP1]] to <2 x double>
 ; AVX128-NEXT:    store <2 x double> [[TMP2]], ptr @dst64, align 64
-; AVX128-NEXT:    [[TMP3:%.*]] = load <2 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @src16, i32 0, i64 2), align 4
+; AVX128-NEXT:    [[TMP3:%.*]] = load <2 x i16>, ptr getelementptr inbounds (i8, ptr @src16, i64 4), align 4
 ; AVX128-NEXT:    [[TMP4:%.*]] = sitofp <2 x i16> [[TMP3]] to <2 x double>
-; AVX128-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 16
-; AVX128-NEXT:    [[TMP5:%.*]] = load <2 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @src16, i32 0, i64 4), align 8
+; AVX128-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 16
+; AVX128-NEXT:    [[TMP5:%.*]] = load <2 x i16>, ptr getelementptr inbounds (i8, ptr @src16, i64 8), align 8
 ; AVX128-NEXT:    [[TMP6:%.*]] = sitofp <2 x i16> [[TMP5]] to <2 x double>
-; AVX128-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 32
-; AVX128-NEXT:    [[TMP7:%.*]] = load <2 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @src16, i32 0, i64 6), align 4
+; AVX128-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 32
+; AVX128-NEXT:    [[TMP7:%.*]] = load <2 x i16>, ptr getelementptr inbounds (i8, ptr @src16, i64 12), align 4
 ; AVX128-NEXT:    [[TMP8:%.*]] = sitofp <2 x i16> [[TMP7]] to <2 x double>
-; AVX128-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 6), align 16
+; AVX128-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 16
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256NODQ-LABEL: @sitofp_8i16_8f64(
 ; AVX256NODQ-NEXT:    [[TMP1:%.*]] = load <4 x i16>, ptr @src16, align 64
 ; AVX256NODQ-NEXT:    [[TMP2:%.*]] = sitofp <4 x i16> [[TMP1]] to <4 x double>
 ; AVX256NODQ-NEXT:    store <4 x double> [[TMP2]], ptr @dst64, align 64
-; AVX256NODQ-NEXT:    [[TMP3:%.*]] = load <4 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @src16, i32 0, i64 4), align 8
+; AVX256NODQ-NEXT:    [[TMP3:%.*]] = load <4 x i16>, ptr getelementptr inbounds (i8, ptr @src16, i64 8), align 8
 ; AVX256NODQ-NEXT:    [[TMP4:%.*]] = sitofp <4 x i16> [[TMP3]] to <4 x double>
-; AVX256NODQ-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 32
+; AVX256NODQ-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 32
 ; AVX256NODQ-NEXT:    ret void
 ;
 ; AVX256DQ-LABEL: @sitofp_8i16_8f64(
 ; AVX256DQ-NEXT:    [[TMP1:%.*]] = load <4 x i16>, ptr @src16, align 64
 ; AVX256DQ-NEXT:    [[TMP2:%.*]] = sitofp <4 x i16> [[TMP1]] to <4 x double>
 ; AVX256DQ-NEXT:    store <4 x double> [[TMP2]], ptr @dst64, align 64
-; AVX256DQ-NEXT:    [[TMP3:%.*]] = load <4 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @src16, i32 0, i64 4), align 8
+; AVX256DQ-NEXT:    [[TMP3:%.*]] = load <4 x i16>, ptr getelementptr inbounds (i8, ptr @src16, i64 8), align 8
 ; AVX256DQ-NEXT:    [[TMP4:%.*]] = sitofp <4 x i16> [[TMP3]] to <4 x double>
-; AVX256DQ-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 32
+; AVX256DQ-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 32
 ; AVX256DQ-NEXT:    ret void
 ;
 ; AVX512-LABEL: @sitofp_8i16_8f64(
@@ -591,18 +591,18 @@ define void @sitofp_4i8_4f64() #0 {
 ; SSE-NEXT:    [[TMP1:%.*]] = load <2 x i8>, ptr @src8, align 64
 ; SSE-NEXT:    [[TMP2:%.*]] = sitofp <2 x i8> [[TMP1]] to <2 x double>
 ; SSE-NEXT:    store <2 x double> [[TMP2]], ptr @dst64, align 64
-; SSE-NEXT:    [[TMP3:%.*]] = load <2 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @src8, i32 0, i64 2), align 2
+; SSE-NEXT:    [[TMP3:%.*]] = load <2 x i8>, ptr getelementptr inbounds (i8, ptr @src8, i64 2), align 2
 ; SSE-NEXT:    [[TMP4:%.*]] = sitofp <2 x i8> [[TMP3]] to <2 x double>
-; SSE-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 16
+; SSE-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 16
 ; SSE-NEXT:    ret void
 ;
 ; AVX128-LABEL: @sitofp_4i8_4f64(
 ; AVX128-NEXT:    [[TMP1:%.*]] = load <2 x i8>, ptr @src8, align 64
 ; AVX128-NEXT:    [[TMP2:%.*]] = sitofp <2 x i8> [[TMP1]] to <2 x double>
 ; AVX128-NEXT:    store <2 x double> [[TMP2]], ptr @dst64, align 64
-; AVX128-NEXT:    [[TMP3:%.*]] = load <2 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @src8, i32 0, i64 2), align 2
+; AVX128-NEXT:    [[TMP3:%.*]] = load <2 x i8>, ptr getelementptr inbounds (i8, ptr @src8, i64 2), align 2
 ; AVX128-NEXT:    [[TMP4:%.*]] = sitofp <2 x i8> [[TMP3]] to <2 x double>
-; AVX128-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 16
+; AVX128-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 16
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256NODQ-LABEL: @sitofp_4i8_4f64(
@@ -643,48 +643,48 @@ define void @sitofp_8i8_8f64() #0 {
 ; SSE-NEXT:    [[TMP1:%.*]] = load <2 x i8>, ptr @src8, align 64
 ; SSE-NEXT:    [[TMP2:%.*]] = sitofp <2 x i8> [[TMP1]] to <2 x double>
 ; SSE-NEXT:    store <2 x double> [[TMP2]], ptr @dst64, align 64
-; SSE-NEXT:    [[TMP3:%.*]] = load <2 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @src8, i32 0, i64 2), align 2
+; SSE-NEXT:    [[TMP3:%.*]] = load <2 x i8>, ptr getelementptr inbounds (i8, ptr @src8, i64 2), align 2
 ; SSE-NEXT:    [[TMP4:%.*]] = sitofp <2 x i8> [[TMP3]] to <2 x double>
-; SSE-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 16
-; SSE-NEXT:    [[TMP5:%.*]] = load <2 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @src8, i32 0, i64 4), align 4
+; SSE-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 16
+; SSE-NEXT:    [[TMP5:%.*]] = load <2 x i8>, ptr getelementptr inbounds (i8, ptr @src8, i64 4), align 4
 ; SSE-NEXT:    [[TMP6:%.*]] = sitofp <2 x i8> [[TMP5]] to <2 x double>
-; SSE-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 32
-; SSE-NEXT:    [[TMP7:%.*]] = load <2 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @src8, i32 0, i64 6), align 2
+; SSE-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 32
+; SSE-NEXT:    [[TMP7:%.*]] = load <2 x i8>, ptr getelementptr inbounds (i8, ptr @src8, i64 6), align 2
 ; SSE-NEXT:    [[TMP8:%.*]] = sitofp <2 x i8> [[TMP7]] to <2 x double>
-; SSE-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 6), align 16
+; SSE-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 16
 ; SSE-NEXT:    ret void
 ;
 ; AVX128-LABEL: @sitofp_8i8_8f64(
 ; AVX128-NEXT:    [[TMP1:%.*]] = load <2 x i8>, ptr @src8, align 64
 ; AVX128-NEXT:    [[TMP2:%.*]] = sitofp <2 x i8> [[TMP1]] to <2 x double>
 ; AVX128-NEXT:    store <2 x double> [[TMP2]], ptr @dst64, align 64
-; AVX128-NEXT:    [[TMP3:%.*]] = load <2 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @src8, i32 0, i64 2), align 2
+; AVX128-NEXT:    [[TMP3:%.*]] = load <2 x i8>, ptr getelementptr inbounds (i8, ptr @src8, i64 2), align 2
 ; AVX128-NEXT:    [[TMP4:%.*]] = sitofp <2 x i8> [[TMP3]] to <2 x double>
-; AVX128-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 16
-; AVX128-NEXT:    [[TMP5:%.*]] = load <2 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @src8, i32 0, i64 4), align 4
+; AVX128-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 16
+; AVX128-NEXT:    [[TMP5:%.*]] = load <2 x i8>, ptr getelementptr inbounds (i8, ptr @src8, i64 4), align 4
 ; AVX128-NEXT:    [[TMP6:%.*]] = sitofp <2 x i8> [[TMP5]] to <2 x double>
-; AVX128-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 32
-; AVX128-NEXT:    [[TMP7:%.*]] = load <2 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @src8, i32 0, i64 6), align 2
+; AVX128-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 32
+; AVX128-NEXT:    [[TMP7:%.*]] = load <2 x i8>, ptr getelementptr inbounds (i8, ptr @src8, i64 6), align 2
 ; AVX128-NEXT:    [[TMP8:%.*]] = sitofp <2 x i8> [[TMP7]] to <2 x double>
-; AVX128-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 6), align 16
+; AVX128-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 16
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256NODQ-LABEL: @sitofp_8i8_8f64(
 ; AVX256NODQ-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr @src8, align 64
 ; AVX256NODQ-NEXT:    [[TMP2:%.*]] = sitofp <4 x i8> [[TMP1]] to <4 x double>
 ; AVX256NODQ-NEXT:    store <4 x double> [[TMP2]], ptr @dst64, align 64
-; AVX256NODQ-NEXT:    [[TMP3:%.*]] = load <4 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @src8, i32 0, i64 4), align 4
+; AVX256NODQ-NEXT:    [[TMP3:%.*]] = load <4 x i8>, ptr getelementptr inbounds (i8, ptr @src8, i64 4), align 4
 ; AVX256NODQ-NEXT:    [[TMP4:%.*]] = sitofp <4 x i8> [[TMP3]] to <4 x double>
-; AVX256NODQ-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 32
+; AVX256NODQ-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 32
 ; AVX256NODQ-NEXT:    ret void
 ;
 ; AVX256DQ-LABEL: @sitofp_8i8_8f64(
 ; AVX256DQ-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr @src8, align 64
 ; AVX256DQ-NEXT:    [[TMP2:%.*]] = sitofp <4 x i8> [[TMP1]] to <4 x double>
 ; AVX256DQ-NEXT:    store <4 x double> [[TMP2]], ptr @dst64, align 64
-; AVX256DQ-NEXT:    [[TMP3:%.*]] = load <4 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @src8, i32 0, i64 4), align 4
+; AVX256DQ-NEXT:    [[TMP3:%.*]] = load <4 x i8>, ptr getelementptr inbounds (i8, ptr @src8, i64 4), align 4
 ; AVX256DQ-NEXT:    [[TMP4:%.*]] = sitofp <4 x i8> [[TMP3]] to <4 x double>
-; AVX256DQ-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 32
+; AVX256DQ-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 32
 ; AVX256DQ-NEXT:    ret void
 ;
 ; AVX512-LABEL: @sitofp_8i8_8f64(
@@ -727,29 +727,29 @@ define void @sitofp_8i8_8f64() #0 {
 define void @sitofp_2i64_2f32() #0 {
 ; SSE-LABEL: @sitofp_2i64_2f32(
 ; SSE-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 64
-; SSE-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 1), align 8
+; SSE-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
 ; SSE-NEXT:    [[CVT0:%.*]] = sitofp i64 [[LD0]] to float
 ; SSE-NEXT:    [[CVT1:%.*]] = sitofp i64 [[LD1]] to float
 ; SSE-NEXT:    store float [[CVT0]], ptr @dst32, align 64
-; SSE-NEXT:    store float [[CVT1]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 1), align 4
+; SSE-NEXT:    store float [[CVT1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 4
 ; SSE-NEXT:    ret void
 ;
 ; AVX128-LABEL: @sitofp_2i64_2f32(
 ; AVX128-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 64
-; AVX128-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 1), align 8
+; AVX128-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
 ; AVX128-NEXT:    [[CVT0:%.*]] = sitofp i64 [[LD0]] to float
 ; AVX128-NEXT:    [[CVT1:%.*]] = sitofp i64 [[LD1]] to float
 ; AVX128-NEXT:    store float [[CVT0]], ptr @dst32, align 64
-; AVX128-NEXT:    store float [[CVT1]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 1), align 4
+; AVX128-NEXT:    store float [[CVT1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 4
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256NODQ-LABEL: @sitofp_2i64_2f32(
 ; AVX256NODQ-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 64
-; AVX256NODQ-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 1), align 8
+; AVX256NODQ-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
 ; AVX256NODQ-NEXT:    [[CVT0:%.*]] = sitofp i64 [[LD0]] to float
 ; AVX256NODQ-NEXT:    [[CVT1:%.*]] = sitofp i64 [[LD1]] to float
 ; AVX256NODQ-NEXT:    store float [[CVT0]], ptr @dst32, align 64
-; AVX256NODQ-NEXT:    store float [[CVT1]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 1), align 4
+; AVX256NODQ-NEXT:    store float [[CVT1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 4
 ; AVX256NODQ-NEXT:    ret void
 ;
 ; AVX256DQ-LABEL: @sitofp_2i64_2f32(
@@ -800,18 +800,18 @@ define void @sitofp_8i64_8f32() #0 {
 ; SSE-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr @src64, align 64
 ; SSE-NEXT:    [[TMP2:%.*]] = sitofp <4 x i64> [[TMP1]] to <4 x float>
 ; SSE-NEXT:    store <4 x float> [[TMP2]], ptr @dst32, align 64
-; SSE-NEXT:    [[TMP3:%.*]] = load <4 x i64>, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 4), align 32
+; SSE-NEXT:    [[TMP3:%.*]] = load <4 x i64>, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 32
 ; SSE-NEXT:    [[TMP4:%.*]] = sitofp <4 x i64> [[TMP3]] to <4 x float>
-; SSE-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 16
+; SSE-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 16
 ; SSE-NEXT:    ret void
 ;
 ; AVX128-LABEL: @sitofp_8i64_8f32(
 ; AVX128-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr @src64, align 64
 ; AVX128-NEXT:    [[TMP2:%.*]] = sitofp <4 x i64> [[TMP1]] to <4 x float>
 ; AVX128-NEXT:    store <4 x float> [[TMP2]], ptr @dst32, align 64
-; AVX128-NEXT:    [[TMP3:%.*]] = load <4 x i64>, ptr getelementptr inbounds ([8 x i64], ptr @src64, i32 0, i64 4), align 32
+; AVX128-NEXT:    [[TMP3:%.*]] = load <4 x i64>, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 32
 ; AVX128-NEXT:    [[TMP4:%.*]] = sitofp <4 x i64> [[TMP3]] to <4 x float>
-; AVX128-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 16
+; AVX128-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 16
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256NODQ-LABEL: @sitofp_8i64_8f32(
@@ -886,18 +886,18 @@ define void @sitofp_8i32_8f32() #0 {
 ; SSE-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr @src32, align 64
 ; SSE-NEXT:    [[TMP2:%.*]] = sitofp <4 x i32> [[TMP1]] to <4 x float>
 ; SSE-NEXT:    store <4 x float> [[TMP2]], ptr @dst32, align 64
-; SSE-NEXT:    [[TMP3:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @src32, i32 0, i64 4), align 16
+; SSE-NEXT:    [[TMP3:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 16
 ; SSE-NEXT:    [[TMP4:%.*]] = sitofp <4 x i32> [[TMP3]] to <4 x float>
-; SSE-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 16
+; SSE-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 16
 ; SSE-NEXT:    ret void
 ;
 ; AVX128-LABEL: @sitofp_8i32_8f32(
 ; AVX128-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr @src32, align 64
 ; AVX128-NEXT:    [[TMP2:%.*]] = sitofp <4 x i32> [[TMP1]] to <4 x float>
 ; AVX128-NEXT:    store <4 x float> [[TMP2]], ptr @dst32, align 64
-; AVX128-NEXT:    [[TMP3:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @src32, i32 0, i64 4), align 16
+; AVX128-NEXT:    [[TMP3:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 16
 ; AVX128-NEXT:    [[TMP4:%.*]] = sitofp <4 x i32> [[TMP3]] to <4 x float>
-; AVX128-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 16
+; AVX128-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 16
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256NODQ-LABEL: @sitofp_8i32_8f32(
@@ -950,48 +950,48 @@ define void @sitofp_16i32_16f32() #0 {
 ; SSE-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr @src32, align 64
 ; SSE-NEXT:    [[TMP2:%.*]] = sitofp <4 x i32> [[TMP1]] to <4 x float>
 ; SSE-NEXT:    store <4 x float> [[TMP2]], ptr @dst32, align 64
-; SSE-NEXT:    [[TMP3:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @src32, i32 0, i64 4), align 16
+; SSE-NEXT:    [[TMP3:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 16
 ; SSE-NEXT:    [[TMP4:%.*]] = sitofp <4 x i32> [[TMP3]] to <4 x float>
-; SSE-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 16
-; SSE-NEXT:    [[TMP5:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @src32, i32 0, i64 8), align 32
+; SSE-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 16
+; SSE-NEXT:    [[TMP5:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @src32, i64 32), align 32
 ; SSE-NEXT:    [[TMP6:%.*]] = sitofp <4 x i32> [[TMP5]] to <4 x float>
-; SSE-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 32
-; SSE-NEXT:    [[TMP7:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @src32, i32 0, i64 12), align 16
+; SSE-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 32
+; SSE-NEXT:    [[TMP7:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @src32, i64 48), align 16
 ; SSE-NEXT:    [[TMP8:%.*]] = sitofp <4 x i32> [[TMP7]] to <4 x float>
-; SSE-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 12), align 16
+; SSE-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst32, i64 48), align 16
 ; SSE-NEXT:    ret void
 ;
 ; AVX128-LABEL: @sitofp_16i32_16f32(
 ; AVX128-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr @src32, align 64
 ; AVX128-NEXT:    [[TMP2:%.*]] = sitofp <4 x i32> [[TMP1]] to <4 x float>
 ; AVX128-NEXT:    store <4 x float> [[TMP2]], ptr @dst32, align 64
-; AVX128-NEXT:    [[TMP3:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @src32, i32 0, i64 4), align 16
+; AVX128-NEXT:    [[TMP3:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 16
 ; AVX128-NEXT:    [[TMP4:%.*]] = sitofp <4 x i32> [[TMP3]] to <4 x float>
-; AVX128-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 16
-; AVX128-NEXT:    [[TMP5:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @src32, i32 0, i64 8), align 32
+; AVX128-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 16
+; AVX128-NEXT:    [[TMP5:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @src32, i64 32), align 32
 ; AVX128-NEXT:    [[TMP6:%.*]] = sitofp <4 x i32> [[TMP5]] to <4 x float>
-; AVX128-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 32
-; AVX128-NEXT:    [[TMP7:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @src32, i32 0, i64 12), align 16
+; AVX128-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 32
+; AVX128-NEXT:    [[TMP7:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @src32, i64 48), align 16
 ; AVX128-NEXT:    [[TMP8:%.*]] = sitofp <4 x i32> [[TMP7]] to <4 x float>
-; AVX128-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 12), align 16
+; AVX128-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst32, i64 48), align 16
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256NODQ-LABEL: @sitofp_16i32_16f32(
 ; AVX256NODQ-NEXT:    [[TMP1:%.*]] = load <8 x i32>, ptr @src32, align 64
 ; AVX256NODQ-NEXT:    [[TMP2:%.*]] = sitofp <8 x i32> [[TMP1]] to <8 x float>
 ; AVX256NODQ-NEXT:    store <8 x float> [[TMP2]], ptr @dst32, align 64
-; AVX256NODQ-NEXT:    [[TMP3:%.*]] = load <8 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @src32, i32 0, i64 8), align 32
+; AVX256NODQ-NEXT:    [[TMP3:%.*]] = load <8 x i32>, ptr getelementptr inbounds (i8, ptr @src32, i64 32), align 32
 ; AVX256NODQ-NEXT:    [[TMP4:%.*]] = sitofp <8 x i32> [[TMP3]] to <8 x float>
-; AVX256NODQ-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 32
+; AVX256NODQ-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 32
 ; AVX256NODQ-NEXT:    ret void
 ;
 ; AVX256DQ-LABEL: @sitofp_16i32_16f32(
 ; AVX256DQ-NEXT:    [[TMP1:%.*]] = load <8 x i32>, ptr @src32, align 64
 ; AVX256DQ-NEXT:    [[TMP2:%.*]] = sitofp <8 x i32> [[TMP1]] to <8 x float>
 ; AVX256DQ-NEXT:    store <8 x float> [[TMP2]], ptr @dst32, align 64
-; AVX256DQ-NEXT:    [[TMP3:%.*]] = load <8 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @src32, i32 0, i64 8), align 32
+; AVX256DQ-NEXT:    [[TMP3:%.*]] = load <8 x i32>, ptr getelementptr inbounds (i8, ptr @src32, i64 32), align 32
 ; AVX256DQ-NEXT:    [[TMP4:%.*]] = sitofp <8 x i32> [[TMP3]] to <8 x float>
-; AVX256DQ-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 32
+; AVX256DQ-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 32
 ; AVX256DQ-NEXT:    ret void
 ;
 ; AVX512-LABEL: @sitofp_16i32_16f32(
@@ -1078,18 +1078,18 @@ define void @sitofp_8i16_8f32() #0 {
 ; SSE-NEXT:    [[TMP1:%.*]] = load <4 x i16>, ptr @src16, align 64
 ; SSE-NEXT:    [[TMP2:%.*]] = sitofp <4 x i16> [[TMP1]] to <4 x float>
 ; SSE-NEXT:    store <4 x float> [[TMP2]], ptr @dst32, align 64
-; SSE-NEXT:    [[TMP3:%.*]] = load <4 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @src16, i32 0, i64 4), align 8
+; SSE-NEXT:    [[TMP3:%.*]] = load <4 x i16>, ptr getelementptr inbounds (i8, ptr @src16, i64 8), align 8
 ; SSE-NEXT:    [[TMP4:%.*]] = sitofp <4 x i16> [[TMP3]] to <4 x float>
-; SSE-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 16
+; SSE-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 16
 ; SSE-NEXT:    ret void
 ;
 ; AVX128-LABEL: @sitofp_8i16_8f32(
 ; AVX128-NEXT:    [[TMP1:%.*]] = load <4 x i16>, ptr @src16, align 64
 ; AVX128-NEXT:    [[TMP2:%.*]] = sitofp <4 x i16> [[TMP1]] to <4 x float>
 ; AVX128-NEXT:    store <4 x float> [[TMP2]], ptr @dst32, align 64
-; AVX128-NEXT:    [[TMP3:%.*]] = load <4 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @src16, i32 0, i64 4), align 8
+; AVX128-NEXT:    [[TMP3:%.*]] = load <4 x i16>, ptr getelementptr inbounds (i8, ptr @src16, i64 8), align 8
 ; AVX128-NEXT:    [[TMP4:%.*]] = sitofp <4 x i16> [[TMP3]] to <4 x float>
-; AVX128-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 16
+; AVX128-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 16
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256NODQ-LABEL: @sitofp_8i16_8f32(
@@ -1142,48 +1142,48 @@ define void @sitofp_16i16_16f32() #0 {
 ; SSE-NEXT:    [[TMP1:%.*]] = load <4 x i16>, ptr @src16, align 64
 ; SSE-NEXT:    [[TMP2:%.*]] = sitofp <4 x i16> [[TMP1]] to <4 x float>
 ; SSE-NEXT:    store <4 x float> [[TMP2]], ptr @dst32, align 64
-; SSE-NEXT:    [[TMP3:%.*]] = load <4 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @src16, i32 0, i64 4), align 8
+; SSE-NEXT:    [[TMP3:%.*]] = load <4 x i16>, ptr getelementptr inbounds (i8, ptr @src16, i64 8), align 8
 ; SSE-NEXT:    [[TMP4:%.*]] = sitofp <4 x i16> [[TMP3]] to <4 x float>
-; SSE-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 16
-; SSE-NEXT:    [[TMP5:%.*]] = load <4 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @src16, i32 0, i64 8), align 16
+; SSE-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 16
+; SSE-NEXT:    [[TMP5:%.*]] = load <4 x i16>, ptr getelementptr inbounds (i8, ptr @src16, i64 16), align 16
 ; SSE-NEXT:    [[TMP6:%.*]] = sitofp <4 x i16> [[TMP5]] to <4 x float>
-; SSE-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 32
-; SSE-NEXT:    [[TMP7:%.*]] = load <4 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @src16, i32 0, i64 12), align 8
+; SSE-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 32
+; SSE-NEXT:    [[TMP7:%.*]] = load <4 x i16>, ptr getelementptr inbounds (i8, ptr @src16, i64 24), align 8
 ; SSE-NEXT:    [[TMP8:%.*]] = sitofp <4 x i16> [[TMP7]] to <4 x float>
-; SSE-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 12), align 16
+; SSE-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst32, i64 48), align 16
 ; SSE-NEXT:    ret void
 ;
 ; AVX128-LABEL: @sitofp_16i16_16f32(
 ; AVX128-NEXT:    [[TMP1:%.*]] = load <4 x i16>, ptr @src16, align 64
 ; AVX128-NEXT:    [[TMP2:%.*]] = sitofp <4 x i16> [[TMP1]] to <4 x float>
 ; AVX128-NEXT:    store <4 x float> [[TMP2]], ptr @dst32, align 64
-; AVX128-NEXT:    [[TMP3:%.*]] = load <4 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @src16, i32 0, i64 4), align 8
+; AVX128-NEXT:    [[TMP3:%.*]] = load <4 x i16>, ptr getelementptr inbounds (i8, ptr @src16, i64 8), align 8
 ; AVX128-NEXT:    [[TMP4:%.*]] = sitofp <4 x i16> [[TMP3]] to <4 x float>
-; AVX128-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 16
-; AVX128-NEXT:    [[TMP5:%.*]] = load <4 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @src16, i32 0, i64 8), align 16
+; AVX128-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 16
+; AVX128-NEXT:    [[TMP5:%.*]] = load <4 x i16>, ptr getelementptr inbounds (i8, ptr @src16, i64 16), align 16
 ; AVX128-NEXT:    [[TMP6:%.*]] = sitofp <4 x i16> [[TMP5]] to <4 x float>
-; AVX128-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 32
-; AVX128-NEXT:    [[TMP7:%.*]] = load <4 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @src16, i32 0, i64 12), align 8
+; AVX128-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 32
+; AVX128-NEXT:    [[TMP7:%.*]] = load <4 x i16>, ptr getelementptr inbounds (i8, ptr @src16, i64 24), align 8
 ; AVX128-NEXT:    [[TMP8:%.*]] = sitofp <4 x i16> [[TMP7]] to <4 x float>
-; AVX128-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 12), align 16
+; AVX128-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst32, i64 48), align 16
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256NODQ-LABEL: @sitofp_16i16_16f32(
 ; AVX256NODQ-NEXT:    [[TMP1:%.*]] = load <8 x i16>, ptr @src16, align 64
 ; AVX256NODQ-NEXT:    [[TMP2:%.*]] = sitofp <8 x i16> [[TMP1]] to <8 x float>
 ; AVX256NODQ-NEXT:    store <8 x float> [[TMP2]], ptr @dst32, align 64
-; AVX256NODQ-NEXT:    [[TMP3:%.*]] = load <8 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @src16, i32 0, i64 8), align 16
+; AVX256NODQ-NEXT:    [[TMP3:%.*]] = load <8 x i16>, ptr getelementptr inbounds (i8, ptr @src16, i64 16), align 16
 ; AVX256NODQ-NEXT:    [[TMP4:%.*]] = sitofp <8 x i16> [[TMP3]] to <8 x float>
-; AVX256NODQ-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 32
+; AVX256NODQ-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 32
 ; AVX256NODQ-NEXT:    ret void
 ;
 ; AVX256DQ-LABEL: @sitofp_16i16_16f32(
 ; AVX256DQ-NEXT:    [[TMP1:%.*]] = load <8 x i16>, ptr @src16, align 64
 ; AVX256DQ-NEXT:    [[TMP2:%.*]] = sitofp <8 x i16> [[TMP1]] to <8 x float>
 ; AVX256DQ-NEXT:    store <8 x float> [[TMP2]], ptr @dst32, align 64
-; AVX256DQ-NEXT:    [[TMP3:%.*]] = load <8 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @src16, i32 0, i64 8), align 16
+; AVX256DQ-NEXT:    [[TMP3:%.*]] = load <8 x i16>, ptr getelementptr inbounds (i8, ptr @src16, i64 16), align 16
 ; AVX256DQ-NEXT:    [[TMP4:%.*]] = sitofp <8 x i16> [[TMP3]] to <8 x float>
-; AVX256DQ-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 32
+; AVX256DQ-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 32
 ; AVX256DQ-NEXT:    ret void
 ;
 ; AVX512-LABEL: @sitofp_16i16_16f32(
@@ -1270,18 +1270,18 @@ define void @sitofp_8i8_8f32() #0 {
 ; SSE-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr @src8, align 64
 ; SSE-NEXT:    [[TMP2:%.*]] = sitofp <4 x i8> [[TMP1]] to <4 x float>
 ; SSE-NEXT:    store <4 x float> [[TMP2]], ptr @dst32, align 64
-; SSE-NEXT:    [[TMP3:%.*]] = load <4 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @src8, i32 0, i64 4), align 4
+; SSE-NEXT:    [[TMP3:%.*]] = load <4 x i8>, ptr getelementptr inbounds (i8, ptr @src8, i64 4), align 4
 ; SSE-NEXT:    [[TMP4:%.*]] = sitofp <4 x i8> [[TMP3]] to <4 x float>
-; SSE-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 16
+; SSE-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 16
 ; SSE-NEXT:    ret void
 ;
 ; AVX128-LABEL: @sitofp_8i8_8f32(
 ; AVX128-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr @src8, align 64
 ; AVX128-NEXT:    [[TMP2:%.*]] = sitofp <4 x i8> [[TMP1]] to <4 x float>
 ; AVX128-NEXT:    store <4 x float> [[TMP2]], ptr @dst32, align 64
-; AVX128-NEXT:    [[TMP3:%.*]] = load <4 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @src8, i32 0, i64 4), align 4
+; AVX128-NEXT:    [[TMP3:%.*]] = load <4 x i8>, ptr getelementptr inbounds (i8, ptr @src8, i64 4), align 4
 ; AVX128-NEXT:    [[TMP4:%.*]] = sitofp <4 x i8> [[TMP3]] to <4 x float>
-; AVX128-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 16
+; AVX128-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 16
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256NODQ-LABEL: @sitofp_8i8_8f32(
@@ -1334,48 +1334,48 @@ define void @sitofp_16i8_16f32() #0 {
 ; SSE-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr @src8, align 64
 ; SSE-NEXT:    [[TMP2:%.*]] = sitofp <4 x i8> [[TMP1]] to <4 x float>
 ; SSE-NEXT:    store <4 x float> [[TMP2]], ptr @dst32, align 64
-; SSE-NEXT:    [[TMP3:%.*]] = load <4 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @src8, i32 0, i64 4), align 4
+; SSE-NEXT:    [[TMP3:%.*]] = load <4 x i8>, ptr getelementptr inbounds (i8, ptr @src8, i64 4), align 4
 ; SSE-NEXT:    [[TMP4:%.*]] = sitofp <4 x i8> [[TMP3]] to <4 x float>
-; SSE-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 16
-; SSE-NEXT:    [[TMP5:%.*]] = load <4 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @src8, i32 0, i64 8), align 8
+; SSE-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 16
+; SSE-NEXT:    [[TMP5:%.*]] = load <4 x i8>, ptr getelementptr inbounds (i8, ptr @src8, i64 8), align 8
 ; SSE-NEXT:    [[TMP6:%.*]] = sitofp <4 x i8> [[TMP5]] to <4 x float>
-; SSE-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 32
-; SSE-NEXT:    [[TMP7:%.*]] = load <4 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @src8, i32 0, i64 12), align 4
+; SSE-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 32
+; SSE-NEXT:    [[TMP7:%.*]] = load <4 x i8>, ptr getelementptr inbounds (i8, ptr @src8, i64 12), align 4
 ; SSE-NEXT:    [[TMP8:%.*]] = sitofp <4 x i8> [[TMP7]] to <4 x float>
-; SSE-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 12), align 16
+; SSE-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst32, i64 48), align 16
 ; SSE-NEXT:    ret void
 ;
 ; AVX128-LABEL: @sitofp_16i8_16f32(
 ; AVX128-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr @src8, align 64
 ; AVX128-NEXT:    [[TMP2:%.*]] = sitofp <4 x i8> [[TMP1]] to <4 x float>
 ; AVX128-NEXT:    store <4 x float> [[TMP2]], ptr @dst32, align 64
-; AVX128-NEXT:    [[TMP3:%.*]] = load <4 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @src8, i32 0, i64 4), align 4
+; AVX128-NEXT:    [[TMP3:%.*]] = load <4 x i8>, ptr getelementptr inbounds (i8, ptr @src8, i64 4), align 4
 ; AVX128-NEXT:    [[TMP4:%.*]] = sitofp <4 x i8> [[TMP3]] to <4 x float>
-; AVX128-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 16
-; AVX128-NEXT:    [[TMP5:%.*]] = load <4 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @src8, i32 0, i64 8), align 8
+; AVX128-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 16
+; AVX128-NEXT:    [[TMP5:%.*]] = load <4 x i8>, ptr getelementptr inbounds (i8, ptr @src8, i64 8), align 8
 ; AVX128-NEXT:    [[TMP6:%.*]] = sitofp <4 x i8> [[TMP5]] to <4 x float>
-; AVX128-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 32
-; AVX128-NEXT:    [[TMP7:%.*]] = load <4 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @src8, i32 0, i64 12), align 4
+; AVX128-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 32
+; AVX128-NEXT:    [[TMP7:%.*]] = load <4 x i8>, ptr getelementptr inbounds (i8, ptr @src8, i64 12), align 4
 ; AVX128-NEXT:    [[TMP8:%.*]] = sitofp <4 x i8> [[TMP7]] to <4 x float>
-; AVX128-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 12), align 16
+; AVX128-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst32, i64 48), align 16
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256NODQ-LABEL: @sitofp_16i8_16f32(
 ; AVX256NODQ-NEXT:    [[TMP1:%.*]] = load <8 x i8>, ptr @src8, align 64
 ; AVX256NODQ-NEXT:    [[TMP2:%.*]] = sitofp <8 x i8> [[TMP1]] to <8 x float>
 ; AVX256NODQ-NEXT:    store <8 x float> [[TMP2]], ptr @dst32, align 64
-; AVX256NODQ-NEXT:    [[TMP3:%.*]] = load <8 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @src8, i32 0, i64 8), align 8
+; AVX256NODQ-NEXT:    [[TMP3:%.*]] = load <8 x i8>, ptr getelementptr inbounds (i8, ptr @src8, i64 8), align 8
 ; AVX256NODQ-NEXT:    [[TMP4:%.*]] = sitofp <8 x i8> [[TMP3]] to <8 x float>
-; AVX256NODQ-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 32
+; AVX256NODQ-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 32
 ; AVX256NODQ-NEXT:    ret void
 ;
 ; AVX256DQ-LABEL: @sitofp_16i8_16f32(
 ; AVX256DQ-NEXT:    [[TMP1:%.*]] = load <8 x i8>, ptr @src8, align 64
 ; AVX256DQ-NEXT:    [[TMP2:%.*]] = sitofp <8 x i8> [[TMP1]] to <8 x float>
 ; AVX256DQ-NEXT:    store <8 x float> [[TMP2]], ptr @dst32, align 64
-; AVX256DQ-NEXT:    [[TMP3:%.*]] = load <8 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @src8, i32 0, i64 8), align 8
+; AVX256DQ-NEXT:    [[TMP3:%.*]] = load <8 x i8>, ptr getelementptr inbounds (i8, ptr @src8, i64 8), align 8
 ; AVX256DQ-NEXT:    [[TMP4:%.*]] = sitofp <8 x i8> [[TMP3]] to <8 x float>
-; AVX256DQ-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 32
+; AVX256DQ-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 32
 ; AVX256DQ-NEXT:    ret void
 ;
 ; AVX512-LABEL: @sitofp_16i8_16f32(

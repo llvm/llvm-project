@@ -10,8 +10,8 @@ define float @div4_afn_sum(ptr addrspace(1) noalias readonly align 4 %a, ptr add
 ; GFX90A-LABEL: define float @div4_afn_sum(
 ; GFX90A-SAME: ptr addrspace(1) noalias readonly align 4 [[A:%.*]], ptr addrspace(1) noalias readonly align 4 [[B:%.*]], float [[K:%.*]], float [[ACC:%.*]]) {
 ; GFX90A-NEXT:  [[ENTRY:.*:]]
-; GFX90A-NEXT:    [[PA0:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[A]], i64 0
-; GFX90A-NEXT:    [[PB0:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[B]], i64 0
+; GFX90A-NEXT:    [[PA0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[A]], i64 0
+; GFX90A-NEXT:    [[PB0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[B]], i64 0
 ; GFX90A-NEXT:    [[TMP0:%.*]] = load <4 x float>, ptr addrspace(1) [[PA0]], align 4
 ; GFX90A-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr addrspace(1) [[PB0]], align 4
 ; GFX90A-NEXT:    [[TMP2:%.*]] = insertelement <4 x float> poison, float [[K]], i64 0
@@ -25,8 +25,8 @@ define float @div4_afn_sum(ptr addrspace(1) noalias readonly align 4 %a, ptr add
 ; GFX1030-LABEL: define float @div4_afn_sum(
 ; GFX1030-SAME: ptr addrspace(1) noalias readonly align 4 [[A:%.*]], ptr addrspace(1) noalias readonly align 4 [[B:%.*]], float [[K:%.*]], float [[ACC:%.*]]) {
 ; GFX1030-NEXT:  [[ENTRY:.*:]]
-; GFX1030-NEXT:    [[PA0:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[A]], i64 0
-; GFX1030-NEXT:    [[PB0:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[B]], i64 0
+; GFX1030-NEXT:    [[PA0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[A]], i64 0
+; GFX1030-NEXT:    [[PB0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[B]], i64 0
 ; GFX1030-NEXT:    [[TMP0:%.*]] = load <4 x float>, ptr addrspace(1) [[PA0]], align 4
 ; GFX1030-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr addrspace(1) [[PB0]], align 4
 ; GFX1030-NEXT:    [[TMP2:%.*]] = insertelement <4 x float> poison, float [[K]], i64 0

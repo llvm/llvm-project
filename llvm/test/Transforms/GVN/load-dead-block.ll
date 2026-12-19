@@ -11,7 +11,7 @@ define i64 @test(ptr noalias %p, ptr noalias %q) {
 ; CHECK-NEXT:    br label [[MERGE]]
 ; CHECK:       merge:
 ; CHECK-NEXT:    store i64 1, ptr [[Q]], align 4
-; CHECK-NEXT:    [[Q3:%.*]] = getelementptr i64, ptr [[Q]], i64 1
+; CHECK-NEXT:    [[Q3:%.*]] = getelementptr [8 x i8], ptr [[Q]], i64 1
 ; CHECK-NEXT:    store i64 2, ptr [[Q3]], align 4
 ; CHECK-NEXT:    ret i64 1
 ;

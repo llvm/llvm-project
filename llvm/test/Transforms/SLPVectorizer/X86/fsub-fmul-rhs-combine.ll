@@ -51,10 +51,10 @@ define double @fsub_fmul_rhs_gathered_c(ptr %a, ptr %b, double %c0, double %c1) 
 ; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]], double [[C0:%.*]], double [[C1:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[A0:%.*]] = load double, ptr [[A]], align 8
-; CHECK-NEXT:    [[A1P:%.*]] = getelementptr inbounds double, ptr [[A]], i64 1
+; CHECK-NEXT:    [[A1P:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 8
 ; CHECK-NEXT:    [[A1:%.*]] = load double, ptr [[A1P]], align 8
 ; CHECK-NEXT:    [[B0:%.*]] = load double, ptr [[B]], align 8
-; CHECK-NEXT:    [[B1P:%.*]] = getelementptr inbounds double, ptr [[B]], i64 1
+; CHECK-NEXT:    [[B1P:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 8
 ; CHECK-NEXT:    [[B1:%.*]] = load double, ptr [[B1P]], align 8
 ; CHECK-NEXT:    [[M0:%.*]] = fmul contract double [[A0]], [[B0]]
 ; CHECK-NEXT:    [[M1:%.*]] = fmul contract double [[A1]], [[B1]]

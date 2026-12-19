@@ -10,10 +10,10 @@ define void @fn1(i64 %a, ptr %b) {
 ; CHECK:       [[FOR_BODY]]:
 ; CHECK-NEXT:    [[ADD75_EPIL:%.*]] = phi i64 [ [[ADD7_EPIL:%.*]], %[[FOR_BODY]] ], [ [[A]], %[[ENTRY]] ]
 ; CHECK-NEXT:    [[ADD1_EPIL:%.*]] = add nsw i64 [[ADD75_EPIL]], 268435457
-; CHECK-NEXT:    [[ARRAYIDX_EPIL:%.*]] = getelementptr inbounds i64, ptr [[B]], i64 [[ADD1_EPIL]]
+; CHECK-NEXT:    [[ARRAYIDX_EPIL:%.*]] = getelementptr inbounds [8 x i8], ptr [[B]], i64 [[ADD1_EPIL]]
 ; CHECK-NEXT:    [[LOAD:%.*]] = load i64, ptr [[ARRAYIDX_EPIL]], align 8
 ; CHECK-NEXT:    [[ADD5_EPIL:%.*]] = add nsw i64 [[ADD75_EPIL]], 805306369
-; CHECK-NEXT:    [[ARRAYIDX6_EPIL:%.*]] = getelementptr inbounds i64, ptr [[B]], i64 [[ADD5_EPIL]]
+; CHECK-NEXT:    [[ARRAYIDX6_EPIL:%.*]] = getelementptr inbounds [8 x i8], ptr [[B]], i64 [[ADD5_EPIL]]
 ; CHECK-NEXT:    store i64 [[LOAD]], ptr [[ARRAYIDX6_EPIL]], align 8
 ; CHECK-NEXT:    [[ADD7_EPIL]] = add nsw i64 [[ADD75_EPIL]], 2
 ; CHECK-NEXT:    [[EPIL_ITER_CMP:%.*]] = icmp eq i64 [[ADD7_EPIL]], 0

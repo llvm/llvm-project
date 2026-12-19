@@ -15,13 +15,13 @@ define void @explicit_on(ptr noalias %a, ptr noalias %b, ptr noalias %c, ptr noa
 ; CHECK-NEXT:    br label %[[FOR_BODY_LDIST1:.*]]
 ; CHECK:       [[FOR_BODY_LDIST1]]:
 ; CHECK-NEXT:    [[IND_LDIST1:%.*]] = phi i64 [ 0, %[[ENTRY_SPLIT_LDIST1]] ], [ [[ADD_LDIST1:%.*]], %[[FOR_BODY_LDIST1]] ]
-; CHECK-NEXT:    [[ARRAYIDXA_LDIST1:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IND_LDIST1]]
+; CHECK-NEXT:    [[ARRAYIDXA_LDIST1:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IND_LDIST1]]
 ; CHECK-NEXT:    [[LOADA_LDIST1:%.*]] = load i32, ptr [[ARRAYIDXA_LDIST1]], align 4
-; CHECK-NEXT:    [[ARRAYIDXB_LDIST1:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IND_LDIST1]]
+; CHECK-NEXT:    [[ARRAYIDXB_LDIST1:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IND_LDIST1]]
 ; CHECK-NEXT:    [[LOADB_LDIST1:%.*]] = load i32, ptr [[ARRAYIDXB_LDIST1]], align 4
 ; CHECK-NEXT:    [[MULA_LDIST1:%.*]] = mul i32 [[LOADB_LDIST1]], [[LOADA_LDIST1]]
 ; CHECK-NEXT:    [[ADD_LDIST1]] = add nuw nsw i64 [[IND_LDIST1]], 1
-; CHECK-NEXT:    [[ARRAYIDXA_PLUS_4_LDIST1:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[ADD_LDIST1]]
+; CHECK-NEXT:    [[ARRAYIDXA_PLUS_4_LDIST1:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[ADD_LDIST1]]
 ; CHECK-NEXT:    store i32 [[MULA_LDIST1]], ptr [[ARRAYIDXA_PLUS_4_LDIST1]], align 4
 ; CHECK-NEXT:    [[EXITCOND_LDIST1:%.*]] = icmp eq i64 [[ADD_LDIST1]], 20
 ; CHECK-NEXT:    br i1 [[EXITCOND_LDIST1]], label %[[ENTRY_SPLIT:.*]], label %[[FOR_BODY_LDIST1]], !llvm.loop [[LOOP0:![0-9]+]]
@@ -30,12 +30,12 @@ define void @explicit_on(ptr noalias %a, ptr noalias %b, ptr noalias %c, ptr noa
 ; CHECK:       [[FOR_BODY]]:
 ; CHECK-NEXT:    [[IND:%.*]] = phi i64 [ 0, %[[ENTRY_SPLIT]] ], [ [[ADD:%.*]], %[[FOR_BODY]] ]
 ; CHECK-NEXT:    [[ADD]] = add nuw nsw i64 [[IND]], 1
-; CHECK-NEXT:    [[ARRAYIDXD:%.*]] = getelementptr inbounds i32, ptr [[D]], i64 [[IND]]
+; CHECK-NEXT:    [[ARRAYIDXD:%.*]] = getelementptr inbounds [4 x i8], ptr [[D]], i64 [[IND]]
 ; CHECK-NEXT:    [[LOADD:%.*]] = load i32, ptr [[ARRAYIDXD]], align 4
-; CHECK-NEXT:    [[ARRAYIDXE:%.*]] = getelementptr inbounds i32, ptr [[E]], i64 [[IND]]
+; CHECK-NEXT:    [[ARRAYIDXE:%.*]] = getelementptr inbounds [4 x i8], ptr [[E]], i64 [[IND]]
 ; CHECK-NEXT:    [[LOADE:%.*]] = load i32, ptr [[ARRAYIDXE]], align 4
 ; CHECK-NEXT:    [[MULC:%.*]] = mul i32 [[LOADD]], [[LOADE]]
-; CHECK-NEXT:    [[ARRAYIDXC:%.*]] = getelementptr inbounds i32, ptr [[C]], i64 [[IND]]
+; CHECK-NEXT:    [[ARRAYIDXC:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[IND]]
 ; CHECK-NEXT:    store i32 [[MULC]], ptr [[ARRAYIDXC]], align 4
 ; CHECK-NEXT:    [[EXITCOND:%.*]] = icmp eq i64 [[ADD]], 20
 ; CHECK-NEXT:    br i1 [[EXITCOND]], label %[[FOR_END:.*]], label %[[FOR_BODY]], !llvm.loop [[LOOP0]]
@@ -85,20 +85,20 @@ define void @explicit_off(ptr noalias %a,
 ; CHECK-NEXT:    br label %[[FOR_BODY:.*]]
 ; CHECK:       [[FOR_BODY]]:
 ; CHECK-NEXT:    [[IND:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[ADD:%.*]], %[[FOR_BODY]] ]
-; CHECK-NEXT:    [[ARRAYIDXA:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IND]]
+; CHECK-NEXT:    [[ARRAYIDXA:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IND]]
 ; CHECK-NEXT:    [[LOADA:%.*]] = load i32, ptr [[ARRAYIDXA]], align 4
-; CHECK-NEXT:    [[ARRAYIDXB:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IND]]
+; CHECK-NEXT:    [[ARRAYIDXB:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IND]]
 ; CHECK-NEXT:    [[LOADB:%.*]] = load i32, ptr [[ARRAYIDXB]], align 4
 ; CHECK-NEXT:    [[MULA:%.*]] = mul i32 [[LOADB]], [[LOADA]]
 ; CHECK-NEXT:    [[ADD]] = add nuw nsw i64 [[IND]], 1
-; CHECK-NEXT:    [[ARRAYIDXA_PLUS_4:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[ADD]]
+; CHECK-NEXT:    [[ARRAYIDXA_PLUS_4:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[ADD]]
 ; CHECK-NEXT:    store i32 [[MULA]], ptr [[ARRAYIDXA_PLUS_4]], align 4
-; CHECK-NEXT:    [[ARRAYIDXD:%.*]] = getelementptr inbounds i32, ptr [[D]], i64 [[IND]]
+; CHECK-NEXT:    [[ARRAYIDXD:%.*]] = getelementptr inbounds [4 x i8], ptr [[D]], i64 [[IND]]
 ; CHECK-NEXT:    [[LOADD:%.*]] = load i32, ptr [[ARRAYIDXD]], align 4
-; CHECK-NEXT:    [[ARRAYIDXE:%.*]] = getelementptr inbounds i32, ptr [[E]], i64 [[IND]]
+; CHECK-NEXT:    [[ARRAYIDXE:%.*]] = getelementptr inbounds [4 x i8], ptr [[E]], i64 [[IND]]
 ; CHECK-NEXT:    [[LOADE:%.*]] = load i32, ptr [[ARRAYIDXE]], align 4
 ; CHECK-NEXT:    [[MULC:%.*]] = mul i32 [[LOADD]], [[LOADE]]
-; CHECK-NEXT:    [[ARRAYIDXC:%.*]] = getelementptr inbounds i32, ptr [[C]], i64 [[IND]]
+; CHECK-NEXT:    [[ARRAYIDXC:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[IND]]
 ; CHECK-NEXT:    store i32 [[MULC]], ptr [[ARRAYIDXC]], align 4
 ; CHECK-NEXT:    [[EXITCOND:%.*]] = icmp eq i64 [[ADD]], 20
 ; CHECK-NEXT:    br i1 [[EXITCOND]], label %[[FOR_END:.*]], label %[[FOR_BODY]], !llvm.loop [[LOOP2:![0-9]+]]
@@ -152,20 +152,20 @@ define void @default_distribute(ptr noalias %a, ptr noalias %b, ptr noalias %c, 
 ; DEFAULT_OFF-NEXT:    br label %[[FOR_BODY:.*]]
 ; DEFAULT_OFF:       [[FOR_BODY]]:
 ; DEFAULT_OFF-NEXT:    [[IND:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[ADD:%.*]], %[[FOR_BODY]] ]
-; DEFAULT_OFF-NEXT:    [[ARRAYIDXA:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IND]]
+; DEFAULT_OFF-NEXT:    [[ARRAYIDXA:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IND]]
 ; DEFAULT_OFF-NEXT:    [[LOADA:%.*]] = load i32, ptr [[ARRAYIDXA]], align 4
-; DEFAULT_OFF-NEXT:    [[ARRAYIDXB:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IND]]
+; DEFAULT_OFF-NEXT:    [[ARRAYIDXB:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IND]]
 ; DEFAULT_OFF-NEXT:    [[LOADB:%.*]] = load i32, ptr [[ARRAYIDXB]], align 4
 ; DEFAULT_OFF-NEXT:    [[MULA:%.*]] = mul i32 [[LOADB]], [[LOADA]]
 ; DEFAULT_OFF-NEXT:    [[ADD]] = add nuw nsw i64 [[IND]], 1
-; DEFAULT_OFF-NEXT:    [[ARRAYIDXA_PLUS_4:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[ADD]]
+; DEFAULT_OFF-NEXT:    [[ARRAYIDXA_PLUS_4:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[ADD]]
 ; DEFAULT_OFF-NEXT:    store i32 [[MULA]], ptr [[ARRAYIDXA_PLUS_4]], align 4
-; DEFAULT_OFF-NEXT:    [[ARRAYIDXD:%.*]] = getelementptr inbounds i32, ptr [[D]], i64 [[IND]]
+; DEFAULT_OFF-NEXT:    [[ARRAYIDXD:%.*]] = getelementptr inbounds [4 x i8], ptr [[D]], i64 [[IND]]
 ; DEFAULT_OFF-NEXT:    [[LOADD:%.*]] = load i32, ptr [[ARRAYIDXD]], align 4
-; DEFAULT_OFF-NEXT:    [[ARRAYIDXE:%.*]] = getelementptr inbounds i32, ptr [[E]], i64 [[IND]]
+; DEFAULT_OFF-NEXT:    [[ARRAYIDXE:%.*]] = getelementptr inbounds [4 x i8], ptr [[E]], i64 [[IND]]
 ; DEFAULT_OFF-NEXT:    [[LOADE:%.*]] = load i32, ptr [[ARRAYIDXE]], align 4
 ; DEFAULT_OFF-NEXT:    [[MULC:%.*]] = mul i32 [[LOADD]], [[LOADE]]
-; DEFAULT_OFF-NEXT:    [[ARRAYIDXC:%.*]] = getelementptr inbounds i32, ptr [[C]], i64 [[IND]]
+; DEFAULT_OFF-NEXT:    [[ARRAYIDXC:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[IND]]
 ; DEFAULT_OFF-NEXT:    store i32 [[MULC]], ptr [[ARRAYIDXC]], align 4
 ; DEFAULT_OFF-NEXT:    [[EXITCOND:%.*]] = icmp eq i64 [[ADD]], 20
 ; DEFAULT_OFF-NEXT:    br i1 [[EXITCOND]], label %[[FOR_END:.*]], label %[[FOR_BODY]]
@@ -180,13 +180,13 @@ define void @default_distribute(ptr noalias %a, ptr noalias %b, ptr noalias %c, 
 ; DEFAULT_ON-NEXT:    br label %[[FOR_BODY_LDIST1:.*]]
 ; DEFAULT_ON:       [[FOR_BODY_LDIST1]]:
 ; DEFAULT_ON-NEXT:    [[IND_LDIST1:%.*]] = phi i64 [ 0, %[[ENTRY_SPLIT_LDIST1]] ], [ [[ADD_LDIST1:%.*]], %[[FOR_BODY_LDIST1]] ]
-; DEFAULT_ON-NEXT:    [[ARRAYIDXA_LDIST1:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IND_LDIST1]]
+; DEFAULT_ON-NEXT:    [[ARRAYIDXA_LDIST1:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IND_LDIST1]]
 ; DEFAULT_ON-NEXT:    [[LOADA_LDIST1:%.*]] = load i32, ptr [[ARRAYIDXA_LDIST1]], align 4
-; DEFAULT_ON-NEXT:    [[ARRAYIDXB_LDIST1:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IND_LDIST1]]
+; DEFAULT_ON-NEXT:    [[ARRAYIDXB_LDIST1:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IND_LDIST1]]
 ; DEFAULT_ON-NEXT:    [[LOADB_LDIST1:%.*]] = load i32, ptr [[ARRAYIDXB_LDIST1]], align 4
 ; DEFAULT_ON-NEXT:    [[MULA_LDIST1:%.*]] = mul i32 [[LOADB_LDIST1]], [[LOADA_LDIST1]]
 ; DEFAULT_ON-NEXT:    [[ADD_LDIST1]] = add nuw nsw i64 [[IND_LDIST1]], 1
-; DEFAULT_ON-NEXT:    [[ARRAYIDXA_PLUS_4_LDIST1:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[ADD_LDIST1]]
+; DEFAULT_ON-NEXT:    [[ARRAYIDXA_PLUS_4_LDIST1:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[ADD_LDIST1]]
 ; DEFAULT_ON-NEXT:    store i32 [[MULA_LDIST1]], ptr [[ARRAYIDXA_PLUS_4_LDIST1]], align 4
 ; DEFAULT_ON-NEXT:    [[EXITCOND_LDIST1:%.*]] = icmp eq i64 [[ADD_LDIST1]], 20
 ; DEFAULT_ON-NEXT:    br i1 [[EXITCOND_LDIST1]], label %[[ENTRY_SPLIT:.*]], label %[[FOR_BODY_LDIST1]]
@@ -195,12 +195,12 @@ define void @default_distribute(ptr noalias %a, ptr noalias %b, ptr noalias %c, 
 ; DEFAULT_ON:       [[FOR_BODY]]:
 ; DEFAULT_ON-NEXT:    [[IND:%.*]] = phi i64 [ 0, %[[ENTRY_SPLIT]] ], [ [[ADD:%.*]], %[[FOR_BODY]] ]
 ; DEFAULT_ON-NEXT:    [[ADD]] = add nuw nsw i64 [[IND]], 1
-; DEFAULT_ON-NEXT:    [[ARRAYIDXD:%.*]] = getelementptr inbounds i32, ptr [[D]], i64 [[IND]]
+; DEFAULT_ON-NEXT:    [[ARRAYIDXD:%.*]] = getelementptr inbounds [4 x i8], ptr [[D]], i64 [[IND]]
 ; DEFAULT_ON-NEXT:    [[LOADD:%.*]] = load i32, ptr [[ARRAYIDXD]], align 4
-; DEFAULT_ON-NEXT:    [[ARRAYIDXE:%.*]] = getelementptr inbounds i32, ptr [[E]], i64 [[IND]]
+; DEFAULT_ON-NEXT:    [[ARRAYIDXE:%.*]] = getelementptr inbounds [4 x i8], ptr [[E]], i64 [[IND]]
 ; DEFAULT_ON-NEXT:    [[LOADE:%.*]] = load i32, ptr [[ARRAYIDXE]], align 4
 ; DEFAULT_ON-NEXT:    [[MULC:%.*]] = mul i32 [[LOADD]], [[LOADE]]
-; DEFAULT_ON-NEXT:    [[ARRAYIDXC:%.*]] = getelementptr inbounds i32, ptr [[C]], i64 [[IND]]
+; DEFAULT_ON-NEXT:    [[ARRAYIDXC:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[IND]]
 ; DEFAULT_ON-NEXT:    store i32 [[MULC]], ptr [[ARRAYIDXC]], align 4
 ; DEFAULT_ON-NEXT:    [[EXITCOND:%.*]] = icmp eq i64 [[ADD]], 20
 ; DEFAULT_ON-NEXT:    br i1 [[EXITCOND]], label %[[FOR_END:.*]], label %[[FOR_BODY]]

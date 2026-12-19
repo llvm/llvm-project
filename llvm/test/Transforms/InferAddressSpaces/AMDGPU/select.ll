@@ -96,7 +96,7 @@ define amdgpu_kernel void @store_select_group_flat_poison_swap(i1 %c, ptr addrsp
 
 ; CHECK-LABEL: @store_select_gep_group_flat_null(
 ; CHECK: %select = select i1 %c, ptr addrspace(3) %group.ptr.0, ptr addrspace(3) addrspacecast (ptr null to ptr addrspace(3))
-; CHECK: %gep = getelementptr i32, ptr addrspace(3) %select, i64 16
+; CHECK: %gep = getelementptr i8, ptr addrspace(3) %select, i64 64
 ; CHECK: store i32 -1, ptr addrspace(3) %gep
 define amdgpu_kernel void @store_select_gep_group_flat_null(i1 %c, ptr addrspace(3) %group.ptr.0) #0 {
   %cast0 = addrspacecast ptr addrspace(3) %group.ptr.0 to ptr

@@ -9,13 +9,13 @@ define void @n() local_unnamed_addr #0 {
 ; CHECK-LABEL: @n(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr @k, align 16
-; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([8 x [4 x i32]], ptr @k, i64 0, i64 1, i64 0), align 16
-; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([8 x [4 x i32]], ptr @k, i64 0, i64 2, i64 0), align 16
-; CHECK-NEXT:    [[TMP3:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([8 x [4 x i32]], ptr @k, i64 0, i64 3, i64 0), align 16
-; CHECK-NEXT:    [[TMP4:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([8 x [4 x i32]], ptr @k, i64 0, i64 4, i64 0), align 16
-; CHECK-NEXT:    [[TMP5:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([8 x [4 x i32]], ptr @k, i64 0, i64 5, i64 0), align 16
-; CHECK-NEXT:    [[TMP6:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([8 x [4 x i32]], ptr @k, i64 0, i64 6, i64 0), align 16
-; CHECK-NEXT:    [[TMP7:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([8 x [4 x i32]], ptr @k, i64 0, i64 7, i64 0), align 16
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @k, i64 16), align 16
+; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @k, i64 32), align 16
+; CHECK-NEXT:    [[TMP3:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @k, i64 48), align 16
+; CHECK-NEXT:    [[TMP4:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @k, i64 64), align 16
+; CHECK-NEXT:    [[TMP5:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @k, i64 80), align 16
+; CHECK-NEXT:    [[TMP6:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @k, i64 96), align 16
+; CHECK-NEXT:    [[TMP7:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @k, i64 112), align 16
 ; CHECK-NEXT:    br label [[FOR_COND:%.*]]
 ; CHECK:       for.cond:
 ; CHECK-NEXT:    [[INDVARS_IV:%.*]] = phi i64 [ [[INDVARS_IV_NEXT:%.*]], [[FOR_COND]] ], [ 0, [[ENTRY:%.*]] ]

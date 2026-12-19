@@ -1,6 +1,6 @@
 ; DEFINE: %{common} = -plugin-arg=Polly,-polly-target-throughput-vector-fma=1 -plugin-arg=Polly,-polly-target-latency-vector-fma=8 -plugin-arg=Polly,-polly-target-1st-cache-level-associativity=8 -plugin-arg=Polly,-polly-target-2nd-cache-level-associativity=8 -plugin-arg=Polly,-polly-target-vector-register-bitwidth=256
-; RUN: opt %loadNPMPolly %{common} -plugin-arg=Polly,-polly-target-1st-cache-level-size=64    -plugin-arg=Polly,-polly-target-2nd-cache-level-size=262144 '-passes=polly-custom<opt-isl;ast>' -plugin-arg=Polly,-polly-print-ast -disable-output < %s | FileCheck %s
-; RUN: opt %loadNPMPolly %{common} -plugin-arg=Polly,-polly-target-1st-cache-level-size=32768 -plugin-arg=Polly,-polly-target-2nd-cache-level-size=64     '-passes=polly-custom<opt-isl;ast>' -plugin-arg=Polly,-polly-print-ast -disable-output < %s | FileCheck %s
+; RUN: opt -irparser-canonicalize-geps=false %loadNPMPolly %{common} -plugin-arg=Polly,-polly-target-1st-cache-level-size=64    -plugin-arg=Polly,-polly-target-2nd-cache-level-size=262144 '-passes=polly-custom<opt-isl;ast>' -plugin-arg=Polly,-polly-print-ast -disable-output < %s | FileCheck %s
+; RUN: opt -irparser-canonicalize-geps=false %loadNPMPolly %{common} -plugin-arg=Polly,-polly-target-1st-cache-level-size=32768 -plugin-arg=Polly,-polly-target-2nd-cache-level-size=64     '-passes=polly-custom<opt-isl;ast>' -plugin-arg=Polly,-polly-print-ast -disable-output < %s | FileCheck %s
 ;
 ; The first run produces Kc=0 and the second Mc=0. In both cases the fallback
 ; schedule applies register tiling without cache tiling or packing.

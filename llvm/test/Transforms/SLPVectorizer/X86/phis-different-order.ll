@@ -18,7 +18,7 @@ define ptr @test()  {
 ; CHECK-NEXT:    br label [[BB2]]
 ; CHECK:       bb2:
 ; CHECK-NEXT:    [[TMP1:%.*]] = phi <2 x i64> [ poison, [[BB1:%.*]] ], [ [[TMP0]], [[BB]] ], [ [[TMP0]], [[FOR_INC]] ], [ zeroinitializer, [[FOR_BODY]] ]
-; CHECK-NEXT:    store <2 x i64> [[TMP1]], ptr getelementptr inbounds ([7 x i64], ptr null, i32 0, i32 2), align 8
+; CHECK-NEXT:    store <2 x i64> [[TMP1]], ptr getelementptr inbounds (i8, ptr null, i32 16), align 8
 ; CHECK-NEXT:    ret ptr null
 ;
 entry:

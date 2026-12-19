@@ -32,7 +32,7 @@ define void @simple_memset(i32 %val, ptr %ptr, i64 %n) #0 {
 ; CHECK-NOTF-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK-NOTF:       [[VECTOR_BODY]]:
 ; CHECK-NOTF-NEXT:    [[INDEX1:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT2:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NOTF-NEXT:    [[TMP3:%.*]] = getelementptr i32, ptr [[PTR]], i64 [[INDEX1]]
+; CHECK-NOTF-NEXT:    [[TMP3:%.*]] = getelementptr [4 x i8], ptr [[PTR]], i64 [[INDEX1]]
 ; CHECK-NOTF-NEXT:    store <vscale x 4 x i32> [[BROADCAST_SPLAT]], ptr [[TMP3]], align 4
 ; CHECK-NOTF-NEXT:    [[INDEX_NEXT2]] = add nuw i64 [[INDEX1]], [[TMP2]]
 ; CHECK-NOTF-NEXT:    [[TMP4:%.*]] = icmp eq i64 [[INDEX_NEXT2]], [[N_VEC]]
@@ -58,7 +58,7 @@ define void @simple_memset(i32 %val, ptr %ptr, i64 %n) #0 {
 ; CHECK-TF:       [[VECTOR_BODY]]:
 ; CHECK-TF-NEXT:    [[INDEX1:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT2:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <vscale x 4 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VECTOR_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-TF-NEXT:    [[TMP3:%.*]] = getelementptr i32, ptr [[PTR]], i64 [[INDEX1]]
+; CHECK-TF-NEXT:    [[TMP3:%.*]] = getelementptr [4 x i8], ptr [[PTR]], i64 [[INDEX1]]
 ; CHECK-TF-NEXT:    call void @llvm.masked.store.nxv4i32.p0(<vscale x 4 x i32> [[BROADCAST_SPLAT]], ptr align 4 [[TMP3]], <vscale x 4 x i1> [[ACTIVE_LANE_MASK]])
 ; CHECK-TF-NEXT:    [[ACTIVE_LANE_MASK_NEXT]] = call <vscale x 4 x i1> @llvm.get.active.lane.mask.nxv4i1.i64(i64 [[INDEX1]], i64 [[TRIP_COUNT_MINUS_VF]])
 ; CHECK-TF-NEXT:    [[TMP4:%.*]] = extractelement <vscale x 4 x i1> [[ACTIVE_LANE_MASK_NEXT]], i64 0
@@ -86,7 +86,7 @@ define void @simple_memset(i32 %val, ptr %ptr, i64 %n) #0 {
 ; CHECK-TF-SIMPLE:       [[VECTOR_BODY]]:
 ; CHECK-TF-SIMPLE-NEXT:    [[INDEX1:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT2:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-SIMPLE-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <vscale x 4 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VECTOR_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-TF-SIMPLE-NEXT:    [[TMP3:%.*]] = getelementptr i32, ptr [[PTR]], i64 [[INDEX1]]
+; CHECK-TF-SIMPLE-NEXT:    [[TMP3:%.*]] = getelementptr [4 x i8], ptr [[PTR]], i64 [[INDEX1]]
 ; CHECK-TF-SIMPLE-NEXT:    call void @llvm.masked.store.nxv4i32.p0(<vscale x 4 x i32> [[BROADCAST_SPLAT]], ptr align 4 [[TMP3]], <vscale x 4 x i1> [[ACTIVE_LANE_MASK]])
 ; CHECK-TF-SIMPLE-NEXT:    [[ACTIVE_LANE_MASK_NEXT]] = call <vscale x 4 x i1> @llvm.get.active.lane.mask.nxv4i1.i64(i64 [[INDEX1]], i64 [[TRIP_COUNT_MINUS_VF]])
 ; CHECK-TF-SIMPLE-NEXT:    [[TMP4:%.*]] = extractelement <vscale x 4 x i1> [[ACTIVE_LANE_MASK_NEXT]], i64 0
@@ -114,7 +114,7 @@ define void @simple_memset(i32 %val, ptr %ptr, i64 %n) #0 {
 ; CHECK-TF-DEFAULT:       [[VECTOR_BODY]]:
 ; CHECK-TF-DEFAULT-NEXT:    [[INDEX1:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT2:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-DEFAULT-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <vscale x 4 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VECTOR_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-TF-DEFAULT-NEXT:    [[TMP3:%.*]] = getelementptr i32, ptr [[PTR]], i64 [[INDEX1]]
+; CHECK-TF-DEFAULT-NEXT:    [[TMP3:%.*]] = getelementptr [4 x i8], ptr [[PTR]], i64 [[INDEX1]]
 ; CHECK-TF-DEFAULT-NEXT:    call void @llvm.masked.store.nxv4i32.p0(<vscale x 4 x i32> [[BROADCAST_SPLAT]], ptr align 4 [[TMP3]], <vscale x 4 x i1> [[ACTIVE_LANE_MASK]])
 ; CHECK-TF-DEFAULT-NEXT:    [[ACTIVE_LANE_MASK_NEXT]] = call <vscale x 4 x i1> @llvm.get.active.lane.mask.nxv4i1.i64(i64 [[INDEX1]], i64 [[TRIP_COUNT_MINUS_VF]])
 ; CHECK-TF-DEFAULT-NEXT:    [[TMP4:%.*]] = extractelement <vscale x 4 x i1> [[ACTIVE_LANE_MASK_NEXT]], i64 0
@@ -142,7 +142,7 @@ define void @simple_memset(i32 %val, ptr %ptr, i64 %n) #0 {
 ; CHECK-TF-NORED:       [[VECTOR_BODY]]:
 ; CHECK-TF-NORED-NEXT:    [[INDEX1:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT2:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-NORED-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <vscale x 4 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VECTOR_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-TF-NORED-NEXT:    [[TMP3:%.*]] = getelementptr i32, ptr [[PTR]], i64 [[INDEX1]]
+; CHECK-TF-NORED-NEXT:    [[TMP3:%.*]] = getelementptr [4 x i8], ptr [[PTR]], i64 [[INDEX1]]
 ; CHECK-TF-NORED-NEXT:    call void @llvm.masked.store.nxv4i32.p0(<vscale x 4 x i32> [[BROADCAST_SPLAT]], ptr align 4 [[TMP3]], <vscale x 4 x i1> [[ACTIVE_LANE_MASK]])
 ; CHECK-TF-NORED-NEXT:    [[ACTIVE_LANE_MASK_NEXT]] = call <vscale x 4 x i1> @llvm.get.active.lane.mask.nxv4i1.i64(i64 [[INDEX1]], i64 [[TRIP_COUNT_MINUS_VF]])
 ; CHECK-TF-NORED-NEXT:    [[TMP4:%.*]] = extractelement <vscale x 4 x i1> [[ACTIVE_LANE_MASK_NEXT]], i64 0
@@ -170,7 +170,7 @@ define void @simple_memset(i32 %val, ptr %ptr, i64 %n) #0 {
 ; CHECK-TF-NOREC:       [[VECTOR_BODY]]:
 ; CHECK-TF-NOREC-NEXT:    [[INDEX1:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT2:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-NOREC-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <vscale x 4 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VECTOR_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-TF-NOREC-NEXT:    [[TMP3:%.*]] = getelementptr i32, ptr [[PTR]], i64 [[INDEX1]]
+; CHECK-TF-NOREC-NEXT:    [[TMP3:%.*]] = getelementptr [4 x i8], ptr [[PTR]], i64 [[INDEX1]]
 ; CHECK-TF-NOREC-NEXT:    call void @llvm.masked.store.nxv4i32.p0(<vscale x 4 x i32> [[BROADCAST_SPLAT]], ptr align 4 [[TMP3]], <vscale x 4 x i1> [[ACTIVE_LANE_MASK]])
 ; CHECK-TF-NOREC-NEXT:    [[ACTIVE_LANE_MASK_NEXT]] = call <vscale x 4 x i1> @llvm.get.active.lane.mask.nxv4i1.i64(i64 [[INDEX1]], i64 [[TRIP_COUNT_MINUS_VF]])
 ; CHECK-TF-NOREC-NEXT:    [[TMP4:%.*]] = extractelement <vscale x 4 x i1> [[ACTIVE_LANE_MASK_NEXT]], i64 0
@@ -198,7 +198,7 @@ define void @simple_memset(i32 %val, ptr %ptr, i64 %n) #0 {
 ; CHECK-TF-NOREV:       [[VECTOR_BODY]]:
 ; CHECK-TF-NOREV-NEXT:    [[INDEX1:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT2:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-NOREV-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <vscale x 4 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VECTOR_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-TF-NOREV-NEXT:    [[TMP3:%.*]] = getelementptr i32, ptr [[PTR]], i64 [[INDEX1]]
+; CHECK-TF-NOREV-NEXT:    [[TMP3:%.*]] = getelementptr [4 x i8], ptr [[PTR]], i64 [[INDEX1]]
 ; CHECK-TF-NOREV-NEXT:    call void @llvm.masked.store.nxv4i32.p0(<vscale x 4 x i32> [[BROADCAST_SPLAT]], ptr align 4 [[TMP3]], <vscale x 4 x i1> [[ACTIVE_LANE_MASK]])
 ; CHECK-TF-NOREV-NEXT:    [[ACTIVE_LANE_MASK_NEXT]] = call <vscale x 4 x i1> @llvm.get.active.lane.mask.nxv4i1.i64(i64 [[INDEX1]], i64 [[TRIP_COUNT_MINUS_VF]])
 ; CHECK-TF-NOREV-NEXT:    [[TMP4:%.*]] = extractelement <vscale x 4 x i1> [[ACTIVE_LANE_MASK_NEXT]], i64 0
@@ -226,7 +226,7 @@ define void @simple_memset(i32 %val, ptr %ptr, i64 %n) #0 {
 ; CHECK-TF-ONLYRED-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK-TF-ONLYRED:       [[VECTOR_BODY]]:
 ; CHECK-TF-ONLYRED-NEXT:    [[INDEX1:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT2:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-TF-ONLYRED-NEXT:    [[TMP3:%.*]] = getelementptr i32, ptr [[PTR]], i64 [[INDEX1]]
+; CHECK-TF-ONLYRED-NEXT:    [[TMP3:%.*]] = getelementptr [4 x i8], ptr [[PTR]], i64 [[INDEX1]]
 ; CHECK-TF-ONLYRED-NEXT:    store <vscale x 4 x i32> [[BROADCAST_SPLAT]], ptr [[TMP3]], align 4
 ; CHECK-TF-ONLYRED-NEXT:    [[INDEX_NEXT2]] = add nuw i64 [[INDEX1]], [[TMP2]]
 ; CHECK-TF-ONLYRED-NEXT:    [[TMP4:%.*]] = icmp eq i64 [[INDEX_NEXT2]], [[N_VEC]]
@@ -252,7 +252,7 @@ define void @simple_memset(i32 %val, ptr %ptr, i64 %n) #0 {
 ; CHECK-NEOVERSE-V1:       [[VECTOR_BODY]]:
 ; CHECK-NEOVERSE-V1-NEXT:    [[INDEX1:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT2:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-NEOVERSE-V1-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <vscale x 4 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VECTOR_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEOVERSE-V1-NEXT:    [[TMP3:%.*]] = getelementptr i32, ptr [[PTR]], i64 [[INDEX1]]
+; CHECK-NEOVERSE-V1-NEXT:    [[TMP3:%.*]] = getelementptr [4 x i8], ptr [[PTR]], i64 [[INDEX1]]
 ; CHECK-NEOVERSE-V1-NEXT:    call void @llvm.masked.store.nxv4i32.p0(<vscale x 4 x i32> [[BROADCAST_SPLAT]], ptr align 4 [[TMP3]], <vscale x 4 x i1> [[ACTIVE_LANE_MASK]])
 ; CHECK-NEOVERSE-V1-NEXT:    [[ACTIVE_LANE_MASK_NEXT]] = call <vscale x 4 x i1> @llvm.get.active.lane.mask.nxv4i1.i64(i64 [[INDEX1]], i64 [[TRIP_COUNT_MINUS_VF]])
 ; CHECK-NEOVERSE-V1-NEXT:    [[TMP4:%.*]] = extractelement <vscale x 4 x i1> [[ACTIVE_LANE_MASK_NEXT]], i64 0
@@ -294,7 +294,7 @@ define float @fadd_red_fast(ptr noalias nocapture readonly %a, i64 %n) #0 {
 ; CHECK-NOTF:       [[VECTOR_BODY]]:
 ; CHECK-NOTF-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-NOTF-NEXT:    [[VEC_PHI:%.*]] = phi <vscale x 4 x float> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP3:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NOTF-NEXT:    [[TMP2:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[INDEX]]
+; CHECK-NOTF-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[INDEX]]
 ; CHECK-NOTF-NEXT:    [[WIDE_LOAD:%.*]] = load <vscale x 4 x float>, ptr [[TMP2]], align 4
 ; CHECK-NOTF-NEXT:    [[TMP3]] = fadd fast <vscale x 4 x float> [[WIDE_LOAD]], [[VEC_PHI]]
 ; CHECK-NOTF-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], [[TMP1]]
@@ -320,7 +320,7 @@ define float @fadd_red_fast(ptr noalias nocapture readonly %a, i64 %n) #0 {
 ; CHECK-TF-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <vscale x 4 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VECTOR_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-NEXT:    [[VEC_PHI:%.*]] = phi <vscale x 4 x float> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP4:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-TF-NEXT:    [[TMP2:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[INDEX]]
+; CHECK-TF-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[INDEX]]
 ; CHECK-TF-NEXT:    [[WIDE_MASKED_LOAD:%.*]] = call <vscale x 4 x float> @llvm.masked.load.nxv4f32.p0(ptr align 4 [[TMP2]], <vscale x 4 x i1> [[ACTIVE_LANE_MASK]], <vscale x 4 x float> poison)
 ; CHECK-TF-NEXT:    [[TMP3:%.*]] = fadd fast <vscale x 4 x float> [[WIDE_MASKED_LOAD]], [[VEC_PHI]]
 ; CHECK-TF-NEXT:    [[TMP4]] = select fast <vscale x 4 x i1> [[ACTIVE_LANE_MASK]], <vscale x 4 x float> [[TMP3]], <vscale x 4 x float> [[VEC_PHI]]
@@ -349,7 +349,7 @@ define float @fadd_red_fast(ptr noalias nocapture readonly %a, i64 %n) #0 {
 ; CHECK-TF-SIMPLE-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-SIMPLE-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <vscale x 4 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VECTOR_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-SIMPLE-NEXT:    [[VEC_PHI:%.*]] = phi <vscale x 4 x float> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP4:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-TF-SIMPLE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[INDEX]]
+; CHECK-TF-SIMPLE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[INDEX]]
 ; CHECK-TF-SIMPLE-NEXT:    [[WIDE_MASKED_LOAD:%.*]] = call <vscale x 4 x float> @llvm.masked.load.nxv4f32.p0(ptr align 4 [[TMP2]], <vscale x 4 x i1> [[ACTIVE_LANE_MASK]], <vscale x 4 x float> poison)
 ; CHECK-TF-SIMPLE-NEXT:    [[TMP3:%.*]] = fadd fast <vscale x 4 x float> [[WIDE_MASKED_LOAD]], [[VEC_PHI]]
 ; CHECK-TF-SIMPLE-NEXT:    [[TMP4]] = select fast <vscale x 4 x i1> [[ACTIVE_LANE_MASK]], <vscale x 4 x float> [[TMP3]], <vscale x 4 x float> [[VEC_PHI]]
@@ -378,7 +378,7 @@ define float @fadd_red_fast(ptr noalias nocapture readonly %a, i64 %n) #0 {
 ; CHECK-TF-DEFAULT-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-DEFAULT-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <vscale x 4 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VECTOR_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-DEFAULT-NEXT:    [[VEC_PHI:%.*]] = phi <vscale x 4 x float> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP4:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-TF-DEFAULT-NEXT:    [[TMP2:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[INDEX]]
+; CHECK-TF-DEFAULT-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[INDEX]]
 ; CHECK-TF-DEFAULT-NEXT:    [[WIDE_MASKED_LOAD:%.*]] = call <vscale x 4 x float> @llvm.masked.load.nxv4f32.p0(ptr align 4 [[TMP2]], <vscale x 4 x i1> [[ACTIVE_LANE_MASK]], <vscale x 4 x float> poison)
 ; CHECK-TF-DEFAULT-NEXT:    [[TMP3:%.*]] = fadd fast <vscale x 4 x float> [[WIDE_MASKED_LOAD]], [[VEC_PHI]]
 ; CHECK-TF-DEFAULT-NEXT:    [[TMP4]] = select fast <vscale x 4 x i1> [[ACTIVE_LANE_MASK]], <vscale x 4 x float> [[TMP3]], <vscale x 4 x float> [[VEC_PHI]]
@@ -407,7 +407,7 @@ define float @fadd_red_fast(ptr noalias nocapture readonly %a, i64 %n) #0 {
 ; CHECK-TF-NORED:       [[VECTOR_BODY]]:
 ; CHECK-TF-NORED-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-NORED-NEXT:    [[VEC_PHI:%.*]] = phi <vscale x 4 x float> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP3:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-TF-NORED-NEXT:    [[TMP2:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[INDEX]]
+; CHECK-TF-NORED-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[INDEX]]
 ; CHECK-TF-NORED-NEXT:    [[WIDE_LOAD:%.*]] = load <vscale x 4 x float>, ptr [[TMP2]], align 4
 ; CHECK-TF-NORED-NEXT:    [[TMP3]] = fadd fast <vscale x 4 x float> [[WIDE_LOAD]], [[VEC_PHI]]
 ; CHECK-TF-NORED-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], [[TMP1]]
@@ -433,7 +433,7 @@ define float @fadd_red_fast(ptr noalias nocapture readonly %a, i64 %n) #0 {
 ; CHECK-TF-NOREC-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-NOREC-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <vscale x 4 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VECTOR_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-NOREC-NEXT:    [[VEC_PHI:%.*]] = phi <vscale x 4 x float> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP4:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-TF-NOREC-NEXT:    [[TMP2:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[INDEX]]
+; CHECK-TF-NOREC-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[INDEX]]
 ; CHECK-TF-NOREC-NEXT:    [[WIDE_MASKED_LOAD:%.*]] = call <vscale x 4 x float> @llvm.masked.load.nxv4f32.p0(ptr align 4 [[TMP2]], <vscale x 4 x i1> [[ACTIVE_LANE_MASK]], <vscale x 4 x float> poison)
 ; CHECK-TF-NOREC-NEXT:    [[TMP3:%.*]] = fadd fast <vscale x 4 x float> [[WIDE_MASKED_LOAD]], [[VEC_PHI]]
 ; CHECK-TF-NOREC-NEXT:    [[TMP4]] = select fast <vscale x 4 x i1> [[ACTIVE_LANE_MASK]], <vscale x 4 x float> [[TMP3]], <vscale x 4 x float> [[VEC_PHI]]
@@ -462,7 +462,7 @@ define float @fadd_red_fast(ptr noalias nocapture readonly %a, i64 %n) #0 {
 ; CHECK-TF-NOREV-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-NOREV-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <vscale x 4 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VECTOR_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-NOREV-NEXT:    [[VEC_PHI:%.*]] = phi <vscale x 4 x float> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP4:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-TF-NOREV-NEXT:    [[TMP2:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[INDEX]]
+; CHECK-TF-NOREV-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[INDEX]]
 ; CHECK-TF-NOREV-NEXT:    [[WIDE_MASKED_LOAD:%.*]] = call <vscale x 4 x float> @llvm.masked.load.nxv4f32.p0(ptr align 4 [[TMP2]], <vscale x 4 x i1> [[ACTIVE_LANE_MASK]], <vscale x 4 x float> poison)
 ; CHECK-TF-NOREV-NEXT:    [[TMP3:%.*]] = fadd fast <vscale x 4 x float> [[WIDE_MASKED_LOAD]], [[VEC_PHI]]
 ; CHECK-TF-NOREV-NEXT:    [[TMP4]] = select fast <vscale x 4 x i1> [[ACTIVE_LANE_MASK]], <vscale x 4 x float> [[TMP3]], <vscale x 4 x float> [[VEC_PHI]]
@@ -491,7 +491,7 @@ define float @fadd_red_fast(ptr noalias nocapture readonly %a, i64 %n) #0 {
 ; CHECK-TF-ONLYRED-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-ONLYRED-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <vscale x 4 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VECTOR_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-ONLYRED-NEXT:    [[VEC_PHI:%.*]] = phi <vscale x 4 x float> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP4:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-TF-ONLYRED-NEXT:    [[TMP2:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[INDEX]]
+; CHECK-TF-ONLYRED-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[INDEX]]
 ; CHECK-TF-ONLYRED-NEXT:    [[WIDE_MASKED_LOAD:%.*]] = call <vscale x 4 x float> @llvm.masked.load.nxv4f32.p0(ptr align 4 [[TMP2]], <vscale x 4 x i1> [[ACTIVE_LANE_MASK]], <vscale x 4 x float> poison)
 ; CHECK-TF-ONLYRED-NEXT:    [[TMP3:%.*]] = fadd fast <vscale x 4 x float> [[WIDE_MASKED_LOAD]], [[VEC_PHI]]
 ; CHECK-TF-ONLYRED-NEXT:    [[TMP4]] = select fast <vscale x 4 x i1> [[ACTIVE_LANE_MASK]], <vscale x 4 x float> [[TMP3]], <vscale x 4 x float> [[VEC_PHI]]
@@ -520,7 +520,7 @@ define float @fadd_red_fast(ptr noalias nocapture readonly %a, i64 %n) #0 {
 ; CHECK-NEOVERSE-V1:       [[VECTOR_BODY]]:
 ; CHECK-NEOVERSE-V1-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-NEOVERSE-V1-NEXT:    [[VEC_PHI:%.*]] = phi <vscale x 4 x float> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP3:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEOVERSE-V1-NEXT:    [[TMP2:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[INDEX]]
+; CHECK-NEOVERSE-V1-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[INDEX]]
 ; CHECK-NEOVERSE-V1-NEXT:    [[WIDE_LOAD:%.*]] = load <vscale x 4 x float>, ptr [[TMP2]], align 4
 ; CHECK-NEOVERSE-V1-NEXT:    [[TMP3]] = fadd fast <vscale x 4 x float> [[WIDE_LOAD]], [[VEC_PHI]]
 ; CHECK-NEOVERSE-V1-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], [[TMP1]]
@@ -570,11 +570,11 @@ define void @add_recur(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-NOTF-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-NOTF-NEXT:    [[VECTOR_RECUR:%.*]] = phi <vscale x 4 x i32> [ [[VECTOR_RECUR_INIT]], %[[VECTOR_PH]] ], [ [[WIDE_LOAD:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-NOTF-NEXT:    [[TMP5:%.*]] = add nuw nsw i64 [[INDEX]], 1
-; CHECK-NOTF-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[TMP5]]
+; CHECK-NOTF-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP5]]
 ; CHECK-NOTF-NEXT:    [[WIDE_LOAD]] = load <vscale x 4 x i32>, ptr [[TMP6]], align 4
 ; CHECK-NOTF-NEXT:    [[TMP7:%.*]] = call <vscale x 4 x i32> @llvm.vector.splice.right.nxv4i32(<vscale x 4 x i32> [[VECTOR_RECUR]], <vscale x 4 x i32> [[WIDE_LOAD]], i32 1)
 ; CHECK-NOTF-NEXT:    [[TMP8:%.*]] = add nsw <vscale x 4 x i32> [[WIDE_LOAD]], [[TMP7]]
-; CHECK-NOTF-NEXT:    [[TMP9:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[INDEX]]
+; CHECK-NOTF-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[INDEX]]
 ; CHECK-NOTF-NEXT:    store <vscale x 4 x i32> [[TMP8]], ptr [[TMP9]], align 4
 ; CHECK-NOTF-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], [[TMP1]]
 ; CHECK-NOTF-NEXT:    [[TMP10:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
@@ -608,11 +608,11 @@ define void @add_recur(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-TF-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <vscale x 4 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VECTOR_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-NEXT:    [[VECTOR_RECUR:%.*]] = phi <vscale x 4 x i32> [ [[VECTOR_RECUR_INIT]], %[[VECTOR_PH]] ], [ [[WIDE_MASKED_LOAD:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-NEXT:    [[TMP5:%.*]] = add nuw nsw i64 [[INDEX]], 1
-; CHECK-TF-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[TMP5]]
+; CHECK-TF-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP5]]
 ; CHECK-TF-NEXT:    [[WIDE_MASKED_LOAD]] = call <vscale x 4 x i32> @llvm.masked.load.nxv4i32.p0(ptr align 4 [[TMP6]], <vscale x 4 x i1> [[ACTIVE_LANE_MASK]], <vscale x 4 x i32> poison)
 ; CHECK-TF-NEXT:    [[TMP7:%.*]] = call <vscale x 4 x i32> @llvm.vector.splice.right.nxv4i32(<vscale x 4 x i32> [[VECTOR_RECUR]], <vscale x 4 x i32> [[WIDE_MASKED_LOAD]], i32 1)
 ; CHECK-TF-NEXT:    [[TMP8:%.*]] = add nsw <vscale x 4 x i32> [[WIDE_MASKED_LOAD]], [[TMP7]]
-; CHECK-TF-NEXT:    [[TMP9:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[INDEX]]
+; CHECK-TF-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[INDEX]]
 ; CHECK-TF-NEXT:    call void @llvm.masked.store.nxv4i32.p0(<vscale x 4 x i32> [[TMP8]], ptr align 4 [[TMP9]], <vscale x 4 x i1> [[ACTIVE_LANE_MASK]])
 ; CHECK-TF-NEXT:    [[ACTIVE_LANE_MASK_NEXT]] = call <vscale x 4 x i1> @llvm.get.active.lane.mask.nxv4i1.i64(i64 [[INDEX]], i64 [[TRIP_COUNT_MINUS_VF]])
 ; CHECK-TF-NEXT:    [[TMP10:%.*]] = extractelement <vscale x 4 x i1> [[ACTIVE_LANE_MASK_NEXT]], i64 0
@@ -644,11 +644,11 @@ define void @add_recur(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-TF-SIMPLE-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <vscale x 4 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VECTOR_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-SIMPLE-NEXT:    [[VECTOR_RECUR:%.*]] = phi <vscale x 4 x i32> [ [[VECTOR_RECUR_INIT]], %[[VECTOR_PH]] ], [ [[WIDE_MASKED_LOAD:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-SIMPLE-NEXT:    [[TMP5:%.*]] = add nuw nsw i64 [[INDEX]], 1
-; CHECK-TF-SIMPLE-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[TMP5]]
+; CHECK-TF-SIMPLE-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP5]]
 ; CHECK-TF-SIMPLE-NEXT:    [[WIDE_MASKED_LOAD]] = call <vscale x 4 x i32> @llvm.masked.load.nxv4i32.p0(ptr align 4 [[TMP6]], <vscale x 4 x i1> [[ACTIVE_LANE_MASK]], <vscale x 4 x i32> poison)
 ; CHECK-TF-SIMPLE-NEXT:    [[TMP7:%.*]] = call <vscale x 4 x i32> @llvm.vector.splice.right.nxv4i32(<vscale x 4 x i32> [[VECTOR_RECUR]], <vscale x 4 x i32> [[WIDE_MASKED_LOAD]], i32 1)
 ; CHECK-TF-SIMPLE-NEXT:    [[TMP8:%.*]] = add nsw <vscale x 4 x i32> [[WIDE_MASKED_LOAD]], [[TMP7]]
-; CHECK-TF-SIMPLE-NEXT:    [[TMP9:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[INDEX]]
+; CHECK-TF-SIMPLE-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[INDEX]]
 ; CHECK-TF-SIMPLE-NEXT:    call void @llvm.masked.store.nxv4i32.p0(<vscale x 4 x i32> [[TMP8]], ptr align 4 [[TMP9]], <vscale x 4 x i1> [[ACTIVE_LANE_MASK]])
 ; CHECK-TF-SIMPLE-NEXT:    [[ACTIVE_LANE_MASK_NEXT]] = call <vscale x 4 x i1> @llvm.get.active.lane.mask.nxv4i1.i64(i64 [[INDEX]], i64 [[TRIP_COUNT_MINUS_VF]])
 ; CHECK-TF-SIMPLE-NEXT:    [[TMP10:%.*]] = extractelement <vscale x 4 x i1> [[ACTIVE_LANE_MASK_NEXT]], i64 0
@@ -680,11 +680,11 @@ define void @add_recur(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-TF-DEFAULT-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <vscale x 4 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VECTOR_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-DEFAULT-NEXT:    [[VECTOR_RECUR:%.*]] = phi <vscale x 4 x i32> [ [[VECTOR_RECUR_INIT]], %[[VECTOR_PH]] ], [ [[WIDE_MASKED_LOAD:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-DEFAULT-NEXT:    [[TMP5:%.*]] = add nuw nsw i64 [[INDEX]], 1
-; CHECK-TF-DEFAULT-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[TMP5]]
+; CHECK-TF-DEFAULT-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP5]]
 ; CHECK-TF-DEFAULT-NEXT:    [[WIDE_MASKED_LOAD]] = call <vscale x 4 x i32> @llvm.masked.load.nxv4i32.p0(ptr align 4 [[TMP6]], <vscale x 4 x i1> [[ACTIVE_LANE_MASK]], <vscale x 4 x i32> poison)
 ; CHECK-TF-DEFAULT-NEXT:    [[TMP7:%.*]] = call <vscale x 4 x i32> @llvm.vector.splice.right.nxv4i32(<vscale x 4 x i32> [[VECTOR_RECUR]], <vscale x 4 x i32> [[WIDE_MASKED_LOAD]], i32 1)
 ; CHECK-TF-DEFAULT-NEXT:    [[TMP8:%.*]] = add nsw <vscale x 4 x i32> [[WIDE_MASKED_LOAD]], [[TMP7]]
-; CHECK-TF-DEFAULT-NEXT:    [[TMP9:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[INDEX]]
+; CHECK-TF-DEFAULT-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[INDEX]]
 ; CHECK-TF-DEFAULT-NEXT:    call void @llvm.masked.store.nxv4i32.p0(<vscale x 4 x i32> [[TMP8]], ptr align 4 [[TMP9]], <vscale x 4 x i1> [[ACTIVE_LANE_MASK]])
 ; CHECK-TF-DEFAULT-NEXT:    [[ACTIVE_LANE_MASK_NEXT]] = call <vscale x 4 x i1> @llvm.get.active.lane.mask.nxv4i1.i64(i64 [[INDEX]], i64 [[TRIP_COUNT_MINUS_VF]])
 ; CHECK-TF-DEFAULT-NEXT:    [[TMP10:%.*]] = extractelement <vscale x 4 x i1> [[ACTIVE_LANE_MASK_NEXT]], i64 0
@@ -716,11 +716,11 @@ define void @add_recur(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-TF-NORED-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <vscale x 4 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VECTOR_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-NORED-NEXT:    [[VECTOR_RECUR:%.*]] = phi <vscale x 4 x i32> [ [[VECTOR_RECUR_INIT]], %[[VECTOR_PH]] ], [ [[WIDE_MASKED_LOAD:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-NORED-NEXT:    [[TMP5:%.*]] = add nuw nsw i64 [[INDEX]], 1
-; CHECK-TF-NORED-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[TMP5]]
+; CHECK-TF-NORED-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP5]]
 ; CHECK-TF-NORED-NEXT:    [[WIDE_MASKED_LOAD]] = call <vscale x 4 x i32> @llvm.masked.load.nxv4i32.p0(ptr align 4 [[TMP6]], <vscale x 4 x i1> [[ACTIVE_LANE_MASK]], <vscale x 4 x i32> poison)
 ; CHECK-TF-NORED-NEXT:    [[TMP7:%.*]] = call <vscale x 4 x i32> @llvm.vector.splice.right.nxv4i32(<vscale x 4 x i32> [[VECTOR_RECUR]], <vscale x 4 x i32> [[WIDE_MASKED_LOAD]], i32 1)
 ; CHECK-TF-NORED-NEXT:    [[TMP8:%.*]] = add nsw <vscale x 4 x i32> [[WIDE_MASKED_LOAD]], [[TMP7]]
-; CHECK-TF-NORED-NEXT:    [[TMP9:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[INDEX]]
+; CHECK-TF-NORED-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[INDEX]]
 ; CHECK-TF-NORED-NEXT:    call void @llvm.masked.store.nxv4i32.p0(<vscale x 4 x i32> [[TMP8]], ptr align 4 [[TMP9]], <vscale x 4 x i1> [[ACTIVE_LANE_MASK]])
 ; CHECK-TF-NORED-NEXT:    [[ACTIVE_LANE_MASK_NEXT]] = call <vscale x 4 x i1> @llvm.get.active.lane.mask.nxv4i1.i64(i64 [[INDEX]], i64 [[TRIP_COUNT_MINUS_VF]])
 ; CHECK-TF-NORED-NEXT:    [[TMP10:%.*]] = extractelement <vscale x 4 x i1> [[ACTIVE_LANE_MASK_NEXT]], i64 0
@@ -752,11 +752,11 @@ define void @add_recur(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-TF-NOREC-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-NOREC-NEXT:    [[VECTOR_RECUR:%.*]] = phi <vscale x 4 x i32> [ [[VECTOR_RECUR_INIT]], %[[VECTOR_PH]] ], [ [[WIDE_LOAD:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-NOREC-NEXT:    [[TMP5:%.*]] = add nuw nsw i64 [[INDEX]], 1
-; CHECK-TF-NOREC-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[TMP5]]
+; CHECK-TF-NOREC-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP5]]
 ; CHECK-TF-NOREC-NEXT:    [[WIDE_LOAD]] = load <vscale x 4 x i32>, ptr [[TMP6]], align 4
 ; CHECK-TF-NOREC-NEXT:    [[TMP7:%.*]] = call <vscale x 4 x i32> @llvm.vector.splice.right.nxv4i32(<vscale x 4 x i32> [[VECTOR_RECUR]], <vscale x 4 x i32> [[WIDE_LOAD]], i32 1)
 ; CHECK-TF-NOREC-NEXT:    [[TMP8:%.*]] = add nsw <vscale x 4 x i32> [[WIDE_LOAD]], [[TMP7]]
-; CHECK-TF-NOREC-NEXT:    [[TMP9:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[INDEX]]
+; CHECK-TF-NOREC-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[INDEX]]
 ; CHECK-TF-NOREC-NEXT:    store <vscale x 4 x i32> [[TMP8]], ptr [[TMP9]], align 4
 ; CHECK-TF-NOREC-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], [[TMP1]]
 ; CHECK-TF-NOREC-NEXT:    [[TMP10:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
@@ -790,11 +790,11 @@ define void @add_recur(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-TF-NOREV-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <vscale x 4 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VECTOR_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-NOREV-NEXT:    [[VECTOR_RECUR:%.*]] = phi <vscale x 4 x i32> [ [[VECTOR_RECUR_INIT]], %[[VECTOR_PH]] ], [ [[WIDE_MASKED_LOAD:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-NOREV-NEXT:    [[TMP5:%.*]] = add nuw nsw i64 [[INDEX]], 1
-; CHECK-TF-NOREV-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[TMP5]]
+; CHECK-TF-NOREV-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP5]]
 ; CHECK-TF-NOREV-NEXT:    [[WIDE_MASKED_LOAD]] = call <vscale x 4 x i32> @llvm.masked.load.nxv4i32.p0(ptr align 4 [[TMP6]], <vscale x 4 x i1> [[ACTIVE_LANE_MASK]], <vscale x 4 x i32> poison)
 ; CHECK-TF-NOREV-NEXT:    [[TMP7:%.*]] = call <vscale x 4 x i32> @llvm.vector.splice.right.nxv4i32(<vscale x 4 x i32> [[VECTOR_RECUR]], <vscale x 4 x i32> [[WIDE_MASKED_LOAD]], i32 1)
 ; CHECK-TF-NOREV-NEXT:    [[TMP8:%.*]] = add nsw <vscale x 4 x i32> [[WIDE_MASKED_LOAD]], [[TMP7]]
-; CHECK-TF-NOREV-NEXT:    [[TMP9:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[INDEX]]
+; CHECK-TF-NOREV-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[INDEX]]
 ; CHECK-TF-NOREV-NEXT:    call void @llvm.masked.store.nxv4i32.p0(<vscale x 4 x i32> [[TMP8]], ptr align 4 [[TMP9]], <vscale x 4 x i1> [[ACTIVE_LANE_MASK]])
 ; CHECK-TF-NOREV-NEXT:    [[ACTIVE_LANE_MASK_NEXT]] = call <vscale x 4 x i1> @llvm.get.active.lane.mask.nxv4i1.i64(i64 [[INDEX]], i64 [[TRIP_COUNT_MINUS_VF]])
 ; CHECK-TF-NOREV-NEXT:    [[TMP10:%.*]] = extractelement <vscale x 4 x i1> [[ACTIVE_LANE_MASK_NEXT]], i64 0
@@ -826,11 +826,11 @@ define void @add_recur(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-TF-ONLYRED-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-ONLYRED-NEXT:    [[VECTOR_RECUR:%.*]] = phi <vscale x 4 x i32> [ [[VECTOR_RECUR_INIT]], %[[VECTOR_PH]] ], [ [[WIDE_LOAD:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-TF-ONLYRED-NEXT:    [[TMP5:%.*]] = add nuw nsw i64 [[INDEX]], 1
-; CHECK-TF-ONLYRED-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[TMP5]]
+; CHECK-TF-ONLYRED-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP5]]
 ; CHECK-TF-ONLYRED-NEXT:    [[WIDE_LOAD]] = load <vscale x 4 x i32>, ptr [[TMP6]], align 4
 ; CHECK-TF-ONLYRED-NEXT:    [[TMP7:%.*]] = call <vscale x 4 x i32> @llvm.vector.splice.right.nxv4i32(<vscale x 4 x i32> [[VECTOR_RECUR]], <vscale x 4 x i32> [[WIDE_LOAD]], i32 1)
 ; CHECK-TF-ONLYRED-NEXT:    [[TMP8:%.*]] = add nsw <vscale x 4 x i32> [[WIDE_LOAD]], [[TMP7]]
-; CHECK-TF-ONLYRED-NEXT:    [[TMP9:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[INDEX]]
+; CHECK-TF-ONLYRED-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[INDEX]]
 ; CHECK-TF-ONLYRED-NEXT:    store <vscale x 4 x i32> [[TMP8]], ptr [[TMP9]], align 4
 ; CHECK-TF-ONLYRED-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], [[TMP1]]
 ; CHECK-TF-ONLYRED-NEXT:    [[TMP10:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
@@ -864,11 +864,11 @@ define void @add_recur(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-NEOVERSE-V1-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-NEOVERSE-V1-NEXT:    [[VECTOR_RECUR:%.*]] = phi <vscale x 4 x i32> [ [[VECTOR_RECUR_INIT]], %[[VECTOR_PH]] ], [ [[WIDE_LOAD:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-NEOVERSE-V1-NEXT:    [[TMP5:%.*]] = add nuw nsw i64 [[INDEX]], 1
-; CHECK-NEOVERSE-V1-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[TMP5]]
+; CHECK-NEOVERSE-V1-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP5]]
 ; CHECK-NEOVERSE-V1-NEXT:    [[WIDE_LOAD]] = load <vscale x 4 x i32>, ptr [[TMP6]], align 4
 ; CHECK-NEOVERSE-V1-NEXT:    [[TMP7:%.*]] = call <vscale x 4 x i32> @llvm.vector.splice.right.nxv4i32(<vscale x 4 x i32> [[VECTOR_RECUR]], <vscale x 4 x i32> [[WIDE_LOAD]], i32 1)
 ; CHECK-NEOVERSE-V1-NEXT:    [[TMP8:%.*]] = add nsw <vscale x 4 x i32> [[WIDE_LOAD]], [[TMP7]]
-; CHECK-NEOVERSE-V1-NEXT:    [[TMP9:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[INDEX]]
+; CHECK-NEOVERSE-V1-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[INDEX]]
 ; CHECK-NEOVERSE-V1-NEXT:    store <vscale x 4 x i32> [[TMP8]], ptr [[TMP9]], align 4
 ; CHECK-NEOVERSE-V1-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], [[TMP1]]
 ; CHECK-NEOVERSE-V1-NEXT:    [[TMP10:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
@@ -921,8 +921,8 @@ define void @interleave(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-NOTF-NEXT:    [[TMP4:%.*]] = add i64 [[INDEX]], [[TMP3]]
 ; CHECK-NOTF-NEXT:    [[TMP5:%.*]] = shl nuw nsw i64 [[INDEX]], 1
 ; CHECK-NOTF-NEXT:    [[TMP6:%.*]] = shl nuw nsw i64 [[TMP4]], 1
-; CHECK-NOTF-NEXT:    [[TMP7:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 [[TMP5]]
-; CHECK-NOTF-NEXT:    [[TMP8:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 [[TMP6]]
+; CHECK-NOTF-NEXT:    [[TMP7:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP5]]
+; CHECK-NOTF-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP6]]
 ; CHECK-NOTF-NEXT:    [[WIDE_VEC:%.*]] = load <vscale x 8 x float>, ptr [[TMP7]], align 4
 ; CHECK-NOTF-NEXT:    [[STRIDED_VEC:%.*]] = call { <vscale x 4 x float>, <vscale x 4 x float> } @llvm.vector.deinterleave2.nxv8f32(<vscale x 8 x float> [[WIDE_VEC]])
 ; CHECK-NOTF-NEXT:    [[TMP9:%.*]] = extractvalue { <vscale x 4 x float>, <vscale x 4 x float> } [[STRIDED_VEC]], 0
@@ -933,8 +933,8 @@ define void @interleave(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-NOTF-NEXT:    [[TMP12:%.*]] = extractvalue { <vscale x 4 x float>, <vscale x 4 x float> } [[STRIDED_VEC2]], 1
 ; CHECK-NOTF-NEXT:    [[TMP13:%.*]] = shl nuw nsw i64 [[INDEX]], 2
 ; CHECK-NOTF-NEXT:    [[TMP14:%.*]] = shl nuw nsw i64 [[TMP4]], 2
-; CHECK-NOTF-NEXT:    [[TMP15:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 [[TMP13]]
-; CHECK-NOTF-NEXT:    [[TMP16:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 [[TMP14]]
+; CHECK-NOTF-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[TMP13]]
+; CHECK-NOTF-NEXT:    [[TMP16:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[TMP14]]
 ; CHECK-NOTF-NEXT:    [[INTERLEAVED_VEC:%.*]] = call <vscale x 16 x float> @llvm.vector.interleave4.nxv16f32(<vscale x 4 x float> [[TMP9]], <vscale x 4 x float> [[TMP10]], <vscale x 4 x float> splat (float 3.000000e+00), <vscale x 4 x float> splat (float 4.000000e+00))
 ; CHECK-NOTF-NEXT:    store <vscale x 16 x float> [[INTERLEAVED_VEC]], ptr [[TMP15]], align 4
 ; CHECK-NOTF-NEXT:    [[INTERLEAVED_VEC3:%.*]] = call <vscale x 16 x float> @llvm.vector.interleave4.nxv16f32(<vscale x 4 x float> [[TMP11]], <vscale x 4 x float> [[TMP12]], <vscale x 4 x float> splat (float 3.000000e+00), <vscale x 4 x float> splat (float 4.000000e+00))
@@ -965,8 +965,8 @@ define void @interleave(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-TF-NEXT:    [[TMP4:%.*]] = add i64 [[INDEX]], [[TMP3]]
 ; CHECK-TF-NEXT:    [[TMP5:%.*]] = shl nuw nsw i64 [[INDEX]], 1
 ; CHECK-TF-NEXT:    [[TMP6:%.*]] = shl nuw nsw i64 [[TMP4]], 1
-; CHECK-TF-NEXT:    [[TMP7:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 [[TMP5]]
-; CHECK-TF-NEXT:    [[TMP8:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 [[TMP6]]
+; CHECK-TF-NEXT:    [[TMP7:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP5]]
+; CHECK-TF-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP6]]
 ; CHECK-TF-NEXT:    [[WIDE_VEC:%.*]] = load <vscale x 8 x float>, ptr [[TMP7]], align 4
 ; CHECK-TF-NEXT:    [[STRIDED_VEC:%.*]] = call { <vscale x 4 x float>, <vscale x 4 x float> } @llvm.vector.deinterleave2.nxv8f32(<vscale x 8 x float> [[WIDE_VEC]])
 ; CHECK-TF-NEXT:    [[TMP9:%.*]] = extractvalue { <vscale x 4 x float>, <vscale x 4 x float> } [[STRIDED_VEC]], 0
@@ -977,8 +977,8 @@ define void @interleave(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-TF-NEXT:    [[TMP12:%.*]] = extractvalue { <vscale x 4 x float>, <vscale x 4 x float> } [[STRIDED_VEC2]], 1
 ; CHECK-TF-NEXT:    [[TMP13:%.*]] = shl nuw nsw i64 [[INDEX]], 2
 ; CHECK-TF-NEXT:    [[TMP14:%.*]] = shl nuw nsw i64 [[TMP4]], 2
-; CHECK-TF-NEXT:    [[TMP15:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 [[TMP13]]
-; CHECK-TF-NEXT:    [[TMP16:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 [[TMP14]]
+; CHECK-TF-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[TMP13]]
+; CHECK-TF-NEXT:    [[TMP16:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[TMP14]]
 ; CHECK-TF-NEXT:    [[INTERLEAVED_VEC:%.*]] = call <vscale x 16 x float> @llvm.vector.interleave4.nxv16f32(<vscale x 4 x float> [[TMP9]], <vscale x 4 x float> [[TMP10]], <vscale x 4 x float> splat (float 3.000000e+00), <vscale x 4 x float> splat (float 4.000000e+00))
 ; CHECK-TF-NEXT:    store <vscale x 16 x float> [[INTERLEAVED_VEC]], ptr [[TMP15]], align 4
 ; CHECK-TF-NEXT:    [[INTERLEAVED_VEC3:%.*]] = call <vscale x 16 x float> @llvm.vector.interleave4.nxv16f32(<vscale x 4 x float> [[TMP11]], <vscale x 4 x float> [[TMP12]], <vscale x 4 x float> splat (float 3.000000e+00), <vscale x 4 x float> splat (float 4.000000e+00))
@@ -1009,8 +1009,8 @@ define void @interleave(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-TF-SIMPLE-NEXT:    [[TMP4:%.*]] = add i64 [[INDEX]], [[TMP3]]
 ; CHECK-TF-SIMPLE-NEXT:    [[TMP5:%.*]] = shl nuw nsw i64 [[INDEX]], 1
 ; CHECK-TF-SIMPLE-NEXT:    [[TMP6:%.*]] = shl nuw nsw i64 [[TMP4]], 1
-; CHECK-TF-SIMPLE-NEXT:    [[TMP7:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 [[TMP5]]
-; CHECK-TF-SIMPLE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 [[TMP6]]
+; CHECK-TF-SIMPLE-NEXT:    [[TMP7:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP5]]
+; CHECK-TF-SIMPLE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP6]]
 ; CHECK-TF-SIMPLE-NEXT:    [[WIDE_VEC:%.*]] = load <vscale x 8 x float>, ptr [[TMP7]], align 4
 ; CHECK-TF-SIMPLE-NEXT:    [[STRIDED_VEC:%.*]] = call { <vscale x 4 x float>, <vscale x 4 x float> } @llvm.vector.deinterleave2.nxv8f32(<vscale x 8 x float> [[WIDE_VEC]])
 ; CHECK-TF-SIMPLE-NEXT:    [[TMP9:%.*]] = extractvalue { <vscale x 4 x float>, <vscale x 4 x float> } [[STRIDED_VEC]], 0
@@ -1021,8 +1021,8 @@ define void @interleave(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-TF-SIMPLE-NEXT:    [[TMP12:%.*]] = extractvalue { <vscale x 4 x float>, <vscale x 4 x float> } [[STRIDED_VEC2]], 1
 ; CHECK-TF-SIMPLE-NEXT:    [[TMP13:%.*]] = shl nuw nsw i64 [[INDEX]], 2
 ; CHECK-TF-SIMPLE-NEXT:    [[TMP14:%.*]] = shl nuw nsw i64 [[TMP4]], 2
-; CHECK-TF-SIMPLE-NEXT:    [[TMP15:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 [[TMP13]]
-; CHECK-TF-SIMPLE-NEXT:    [[TMP16:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 [[TMP14]]
+; CHECK-TF-SIMPLE-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[TMP13]]
+; CHECK-TF-SIMPLE-NEXT:    [[TMP16:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[TMP14]]
 ; CHECK-TF-SIMPLE-NEXT:    [[INTERLEAVED_VEC:%.*]] = call <vscale x 16 x float> @llvm.vector.interleave4.nxv16f32(<vscale x 4 x float> [[TMP9]], <vscale x 4 x float> [[TMP10]], <vscale x 4 x float> splat (float 3.000000e+00), <vscale x 4 x float> splat (float 4.000000e+00))
 ; CHECK-TF-SIMPLE-NEXT:    store <vscale x 16 x float> [[INTERLEAVED_VEC]], ptr [[TMP15]], align 4
 ; CHECK-TF-SIMPLE-NEXT:    [[INTERLEAVED_VEC3:%.*]] = call <vscale x 16 x float> @llvm.vector.interleave4.nxv16f32(<vscale x 4 x float> [[TMP11]], <vscale x 4 x float> [[TMP12]], <vscale x 4 x float> splat (float 3.000000e+00), <vscale x 4 x float> splat (float 4.000000e+00))
@@ -1056,8 +1056,8 @@ define void @interleave(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-TF-DEFAULT-NEXT:    [[TMP4:%.*]] = add i64 [[INDEX]], [[TMP3]]
 ; CHECK-TF-DEFAULT-NEXT:    [[TMP5:%.*]] = shl nuw nsw i64 [[INDEX]], 1
 ; CHECK-TF-DEFAULT-NEXT:    [[TMP6:%.*]] = shl nuw nsw i64 [[TMP4]], 1
-; CHECK-TF-DEFAULT-NEXT:    [[TMP7:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 [[TMP5]]
-; CHECK-TF-DEFAULT-NEXT:    [[TMP8:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 [[TMP6]]
+; CHECK-TF-DEFAULT-NEXT:    [[TMP7:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP5]]
+; CHECK-TF-DEFAULT-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP6]]
 ; CHECK-TF-DEFAULT-NEXT:    [[WIDE_VEC:%.*]] = load <vscale x 8 x float>, ptr [[TMP7]], align 4
 ; CHECK-TF-DEFAULT-NEXT:    [[STRIDED_VEC:%.*]] = call { <vscale x 4 x float>, <vscale x 4 x float> } @llvm.vector.deinterleave2.nxv8f32(<vscale x 8 x float> [[WIDE_VEC]])
 ; CHECK-TF-DEFAULT-NEXT:    [[TMP9:%.*]] = extractvalue { <vscale x 4 x float>, <vscale x 4 x float> } [[STRIDED_VEC]], 0
@@ -1068,8 +1068,8 @@ define void @interleave(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-TF-DEFAULT-NEXT:    [[TMP12:%.*]] = extractvalue { <vscale x 4 x float>, <vscale x 4 x float> } [[STRIDED_VEC3]], 1
 ; CHECK-TF-DEFAULT-NEXT:    [[TMP13:%.*]] = shl nuw nsw i64 [[INDEX]], 2
 ; CHECK-TF-DEFAULT-NEXT:    [[TMP14:%.*]] = shl nuw nsw i64 [[TMP4]], 2
-; CHECK-TF-DEFAULT-NEXT:    [[TMP15:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 [[TMP13]]
-; CHECK-TF-DEFAULT-NEXT:    [[TMP16:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 [[TMP14]]
+; CHECK-TF-DEFAULT-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[TMP13]]
+; CHECK-TF-DEFAULT-NEXT:    [[TMP16:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[TMP14]]
 ; CHECK-TF-DEFAULT-NEXT:    [[INTERLEAVED_VEC:%.*]] = call <vscale x 16 x float> @llvm.vector.interleave4.nxv16f32(<vscale x 4 x float> [[TMP9]], <vscale x 4 x float> [[TMP10]], <vscale x 4 x float> splat (float 3.000000e+00), <vscale x 4 x float> splat (float 4.000000e+00))
 ; CHECK-TF-DEFAULT-NEXT:    store <vscale x 16 x float> [[INTERLEAVED_VEC]], ptr [[TMP15]], align 4
 ; CHECK-TF-DEFAULT-NEXT:    [[INTERLEAVED_VEC4:%.*]] = call <vscale x 16 x float> @llvm.vector.interleave4.nxv16f32(<vscale x 4 x float> [[TMP11]], <vscale x 4 x float> [[TMP12]], <vscale x 4 x float> splat (float 3.000000e+00), <vscale x 4 x float> splat (float 4.000000e+00))
@@ -1091,12 +1091,12 @@ define void @interleave(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-TF-DEFAULT:       [[VEC_EPILOG_VECTOR_BODY]]:
 ; CHECK-TF-DEFAULT-NEXT:    [[INDEX6:%.*]] = phi i64 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT11:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-TF-DEFAULT-NEXT:    [[TMP19:%.*]] = shl nuw nsw i64 [[INDEX6]], 1
-; CHECK-TF-DEFAULT-NEXT:    [[TMP20:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 [[TMP19]]
+; CHECK-TF-DEFAULT-NEXT:    [[TMP20:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP19]]
 ; CHECK-TF-DEFAULT-NEXT:    [[WIDE_VEC7:%.*]] = load <8 x float>, ptr [[TMP20]], align 4
 ; CHECK-TF-DEFAULT-NEXT:    [[STRIDED_VEC8:%.*]] = shufflevector <8 x float> [[WIDE_VEC7]], <8 x float> poison, <4 x i32> <i32 0, i32 2, i32 4, i32 6>
 ; CHECK-TF-DEFAULT-NEXT:    [[STRIDED_VEC9:%.*]] = shufflevector <8 x float> [[WIDE_VEC7]], <8 x float> poison, <4 x i32> <i32 1, i32 3, i32 5, i32 7>
 ; CHECK-TF-DEFAULT-NEXT:    [[TMP21:%.*]] = shl nuw nsw i64 [[INDEX6]], 2
-; CHECK-TF-DEFAULT-NEXT:    [[TMP22:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 [[TMP21]]
+; CHECK-TF-DEFAULT-NEXT:    [[TMP22:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[TMP21]]
 ; CHECK-TF-DEFAULT-NEXT:    [[TMP23:%.*]] = shufflevector <4 x float> [[STRIDED_VEC8]], <4 x float> [[STRIDED_VEC9]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
 ; CHECK-TF-DEFAULT-NEXT:    [[TMP24:%.*]] = shufflevector <8 x float> [[TMP23]], <8 x float> <float 3.000000e+00, float 3.000000e+00, float 3.000000e+00, float 3.000000e+00, float 4.000000e+00, float 4.000000e+00, float 4.000000e+00, float 4.000000e+00>, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
 ; CHECK-TF-DEFAULT-NEXT:    [[INTERLEAVED_VEC10:%.*]] = shufflevector <16 x float> [[TMP24]], <16 x float> poison, <16 x i32> <i32 0, i32 4, i32 8, i32 12, i32 1, i32 5, i32 9, i32 13, i32 2, i32 6, i32 10, i32 14, i32 3, i32 7, i32 11, i32 15>
@@ -1127,8 +1127,8 @@ define void @interleave(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-TF-NORED-NEXT:    [[TMP4:%.*]] = add i64 [[INDEX]], [[TMP3]]
 ; CHECK-TF-NORED-NEXT:    [[TMP5:%.*]] = shl nuw nsw i64 [[INDEX]], 1
 ; CHECK-TF-NORED-NEXT:    [[TMP6:%.*]] = shl nuw nsw i64 [[TMP4]], 1
-; CHECK-TF-NORED-NEXT:    [[TMP7:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 [[TMP5]]
-; CHECK-TF-NORED-NEXT:    [[TMP8:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 [[TMP6]]
+; CHECK-TF-NORED-NEXT:    [[TMP7:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP5]]
+; CHECK-TF-NORED-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP6]]
 ; CHECK-TF-NORED-NEXT:    [[WIDE_VEC:%.*]] = load <vscale x 8 x float>, ptr [[TMP7]], align 4
 ; CHECK-TF-NORED-NEXT:    [[STRIDED_VEC:%.*]] = call { <vscale x 4 x float>, <vscale x 4 x float> } @llvm.vector.deinterleave2.nxv8f32(<vscale x 8 x float> [[WIDE_VEC]])
 ; CHECK-TF-NORED-NEXT:    [[TMP9:%.*]] = extractvalue { <vscale x 4 x float>, <vscale x 4 x float> } [[STRIDED_VEC]], 0
@@ -1139,8 +1139,8 @@ define void @interleave(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-TF-NORED-NEXT:    [[TMP12:%.*]] = extractvalue { <vscale x 4 x float>, <vscale x 4 x float> } [[STRIDED_VEC2]], 1
 ; CHECK-TF-NORED-NEXT:    [[TMP13:%.*]] = shl nuw nsw i64 [[INDEX]], 2
 ; CHECK-TF-NORED-NEXT:    [[TMP14:%.*]] = shl nuw nsw i64 [[TMP4]], 2
-; CHECK-TF-NORED-NEXT:    [[TMP15:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 [[TMP13]]
-; CHECK-TF-NORED-NEXT:    [[TMP16:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 [[TMP14]]
+; CHECK-TF-NORED-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[TMP13]]
+; CHECK-TF-NORED-NEXT:    [[TMP16:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[TMP14]]
 ; CHECK-TF-NORED-NEXT:    [[INTERLEAVED_VEC:%.*]] = call <vscale x 16 x float> @llvm.vector.interleave4.nxv16f32(<vscale x 4 x float> [[TMP9]], <vscale x 4 x float> [[TMP10]], <vscale x 4 x float> splat (float 3.000000e+00), <vscale x 4 x float> splat (float 4.000000e+00))
 ; CHECK-TF-NORED-NEXT:    store <vscale x 16 x float> [[INTERLEAVED_VEC]], ptr [[TMP15]], align 4
 ; CHECK-TF-NORED-NEXT:    [[INTERLEAVED_VEC3:%.*]] = call <vscale x 16 x float> @llvm.vector.interleave4.nxv16f32(<vscale x 4 x float> [[TMP11]], <vscale x 4 x float> [[TMP12]], <vscale x 4 x float> splat (float 3.000000e+00), <vscale x 4 x float> splat (float 4.000000e+00))
@@ -1171,8 +1171,8 @@ define void @interleave(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-TF-NOREC-NEXT:    [[TMP4:%.*]] = add i64 [[INDEX]], [[TMP3]]
 ; CHECK-TF-NOREC-NEXT:    [[TMP5:%.*]] = shl nuw nsw i64 [[INDEX]], 1
 ; CHECK-TF-NOREC-NEXT:    [[TMP6:%.*]] = shl nuw nsw i64 [[TMP4]], 1
-; CHECK-TF-NOREC-NEXT:    [[TMP7:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 [[TMP5]]
-; CHECK-TF-NOREC-NEXT:    [[TMP8:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 [[TMP6]]
+; CHECK-TF-NOREC-NEXT:    [[TMP7:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP5]]
+; CHECK-TF-NOREC-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP6]]
 ; CHECK-TF-NOREC-NEXT:    [[WIDE_VEC:%.*]] = load <vscale x 8 x float>, ptr [[TMP7]], align 4
 ; CHECK-TF-NOREC-NEXT:    [[STRIDED_VEC:%.*]] = call { <vscale x 4 x float>, <vscale x 4 x float> } @llvm.vector.deinterleave2.nxv8f32(<vscale x 8 x float> [[WIDE_VEC]])
 ; CHECK-TF-NOREC-NEXT:    [[TMP9:%.*]] = extractvalue { <vscale x 4 x float>, <vscale x 4 x float> } [[STRIDED_VEC]], 0
@@ -1183,8 +1183,8 @@ define void @interleave(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-TF-NOREC-NEXT:    [[TMP12:%.*]] = extractvalue { <vscale x 4 x float>, <vscale x 4 x float> } [[STRIDED_VEC2]], 1
 ; CHECK-TF-NOREC-NEXT:    [[TMP13:%.*]] = shl nuw nsw i64 [[INDEX]], 2
 ; CHECK-TF-NOREC-NEXT:    [[TMP14:%.*]] = shl nuw nsw i64 [[TMP4]], 2
-; CHECK-TF-NOREC-NEXT:    [[TMP15:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 [[TMP13]]
-; CHECK-TF-NOREC-NEXT:    [[TMP16:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 [[TMP14]]
+; CHECK-TF-NOREC-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[TMP13]]
+; CHECK-TF-NOREC-NEXT:    [[TMP16:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[TMP14]]
 ; CHECK-TF-NOREC-NEXT:    [[INTERLEAVED_VEC:%.*]] = call <vscale x 16 x float> @llvm.vector.interleave4.nxv16f32(<vscale x 4 x float> [[TMP9]], <vscale x 4 x float> [[TMP10]], <vscale x 4 x float> splat (float 3.000000e+00), <vscale x 4 x float> splat (float 4.000000e+00))
 ; CHECK-TF-NOREC-NEXT:    store <vscale x 16 x float> [[INTERLEAVED_VEC]], ptr [[TMP15]], align 4
 ; CHECK-TF-NOREC-NEXT:    [[INTERLEAVED_VEC3:%.*]] = call <vscale x 16 x float> @llvm.vector.interleave4.nxv16f32(<vscale x 4 x float> [[TMP11]], <vscale x 4 x float> [[TMP12]], <vscale x 4 x float> splat (float 3.000000e+00), <vscale x 4 x float> splat (float 4.000000e+00))
@@ -1215,8 +1215,8 @@ define void @interleave(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-TF-NOREV-NEXT:    [[TMP4:%.*]] = add i64 [[INDEX]], [[TMP3]]
 ; CHECK-TF-NOREV-NEXT:    [[TMP5:%.*]] = shl nuw nsw i64 [[INDEX]], 1
 ; CHECK-TF-NOREV-NEXT:    [[TMP6:%.*]] = shl nuw nsw i64 [[TMP4]], 1
-; CHECK-TF-NOREV-NEXT:    [[TMP7:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 [[TMP5]]
-; CHECK-TF-NOREV-NEXT:    [[TMP8:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 [[TMP6]]
+; CHECK-TF-NOREV-NEXT:    [[TMP7:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP5]]
+; CHECK-TF-NOREV-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP6]]
 ; CHECK-TF-NOREV-NEXT:    [[WIDE_VEC:%.*]] = load <vscale x 8 x float>, ptr [[TMP7]], align 4
 ; CHECK-TF-NOREV-NEXT:    [[STRIDED_VEC:%.*]] = call { <vscale x 4 x float>, <vscale x 4 x float> } @llvm.vector.deinterleave2.nxv8f32(<vscale x 8 x float> [[WIDE_VEC]])
 ; CHECK-TF-NOREV-NEXT:    [[TMP9:%.*]] = extractvalue { <vscale x 4 x float>, <vscale x 4 x float> } [[STRIDED_VEC]], 0
@@ -1227,8 +1227,8 @@ define void @interleave(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-TF-NOREV-NEXT:    [[TMP12:%.*]] = extractvalue { <vscale x 4 x float>, <vscale x 4 x float> } [[STRIDED_VEC2]], 1
 ; CHECK-TF-NOREV-NEXT:    [[TMP13:%.*]] = shl nuw nsw i64 [[INDEX]], 2
 ; CHECK-TF-NOREV-NEXT:    [[TMP14:%.*]] = shl nuw nsw i64 [[TMP4]], 2
-; CHECK-TF-NOREV-NEXT:    [[TMP15:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 [[TMP13]]
-; CHECK-TF-NOREV-NEXT:    [[TMP16:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 [[TMP14]]
+; CHECK-TF-NOREV-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[TMP13]]
+; CHECK-TF-NOREV-NEXT:    [[TMP16:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[TMP14]]
 ; CHECK-TF-NOREV-NEXT:    [[INTERLEAVED_VEC:%.*]] = call <vscale x 16 x float> @llvm.vector.interleave4.nxv16f32(<vscale x 4 x float> [[TMP9]], <vscale x 4 x float> [[TMP10]], <vscale x 4 x float> splat (float 3.000000e+00), <vscale x 4 x float> splat (float 4.000000e+00))
 ; CHECK-TF-NOREV-NEXT:    store <vscale x 16 x float> [[INTERLEAVED_VEC]], ptr [[TMP15]], align 4
 ; CHECK-TF-NOREV-NEXT:    [[INTERLEAVED_VEC3:%.*]] = call <vscale x 16 x float> @llvm.vector.interleave4.nxv16f32(<vscale x 4 x float> [[TMP11]], <vscale x 4 x float> [[TMP12]], <vscale x 4 x float> splat (float 3.000000e+00), <vscale x 4 x float> splat (float 4.000000e+00))
@@ -1259,8 +1259,8 @@ define void @interleave(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-TF-ONLYRED-NEXT:    [[TMP4:%.*]] = add i64 [[INDEX]], [[TMP3]]
 ; CHECK-TF-ONLYRED-NEXT:    [[TMP5:%.*]] = shl nuw nsw i64 [[INDEX]], 1
 ; CHECK-TF-ONLYRED-NEXT:    [[TMP6:%.*]] = shl nuw nsw i64 [[TMP4]], 1
-; CHECK-TF-ONLYRED-NEXT:    [[TMP7:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 [[TMP5]]
-; CHECK-TF-ONLYRED-NEXT:    [[TMP8:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 [[TMP6]]
+; CHECK-TF-ONLYRED-NEXT:    [[TMP7:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP5]]
+; CHECK-TF-ONLYRED-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP6]]
 ; CHECK-TF-ONLYRED-NEXT:    [[WIDE_VEC:%.*]] = load <vscale x 8 x float>, ptr [[TMP7]], align 4
 ; CHECK-TF-ONLYRED-NEXT:    [[STRIDED_VEC:%.*]] = call { <vscale x 4 x float>, <vscale x 4 x float> } @llvm.vector.deinterleave2.nxv8f32(<vscale x 8 x float> [[WIDE_VEC]])
 ; CHECK-TF-ONLYRED-NEXT:    [[TMP9:%.*]] = extractvalue { <vscale x 4 x float>, <vscale x 4 x float> } [[STRIDED_VEC]], 0
@@ -1271,8 +1271,8 @@ define void @interleave(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-TF-ONLYRED-NEXT:    [[TMP12:%.*]] = extractvalue { <vscale x 4 x float>, <vscale x 4 x float> } [[STRIDED_VEC2]], 1
 ; CHECK-TF-ONLYRED-NEXT:    [[TMP13:%.*]] = shl nuw nsw i64 [[INDEX]], 2
 ; CHECK-TF-ONLYRED-NEXT:    [[TMP14:%.*]] = shl nuw nsw i64 [[TMP4]], 2
-; CHECK-TF-ONLYRED-NEXT:    [[TMP15:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 [[TMP13]]
-; CHECK-TF-ONLYRED-NEXT:    [[TMP16:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 [[TMP14]]
+; CHECK-TF-ONLYRED-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[TMP13]]
+; CHECK-TF-ONLYRED-NEXT:    [[TMP16:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[TMP14]]
 ; CHECK-TF-ONLYRED-NEXT:    [[INTERLEAVED_VEC:%.*]] = call <vscale x 16 x float> @llvm.vector.interleave4.nxv16f32(<vscale x 4 x float> [[TMP9]], <vscale x 4 x float> [[TMP10]], <vscale x 4 x float> splat (float 3.000000e+00), <vscale x 4 x float> splat (float 4.000000e+00))
 ; CHECK-TF-ONLYRED-NEXT:    store <vscale x 16 x float> [[INTERLEAVED_VEC]], ptr [[TMP15]], align 4
 ; CHECK-TF-ONLYRED-NEXT:    [[INTERLEAVED_VEC3:%.*]] = call <vscale x 16 x float> @llvm.vector.interleave4.nxv16f32(<vscale x 4 x float> [[TMP11]], <vscale x 4 x float> [[TMP12]], <vscale x 4 x float> splat (float 3.000000e+00), <vscale x 4 x float> splat (float 4.000000e+00))
@@ -1306,8 +1306,8 @@ define void @interleave(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-NEOVERSE-V1-NEXT:    [[TMP4:%.*]] = add i64 [[INDEX]], [[TMP3]]
 ; CHECK-NEOVERSE-V1-NEXT:    [[TMP5:%.*]] = shl nuw nsw i64 [[INDEX]], 1
 ; CHECK-NEOVERSE-V1-NEXT:    [[TMP6:%.*]] = shl nuw nsw i64 [[TMP4]], 1
-; CHECK-NEOVERSE-V1-NEXT:    [[TMP7:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 [[TMP5]]
-; CHECK-NEOVERSE-V1-NEXT:    [[TMP8:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 [[TMP6]]
+; CHECK-NEOVERSE-V1-NEXT:    [[TMP7:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP5]]
+; CHECK-NEOVERSE-V1-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP6]]
 ; CHECK-NEOVERSE-V1-NEXT:    [[WIDE_VEC:%.*]] = load <vscale x 8 x float>, ptr [[TMP7]], align 4
 ; CHECK-NEOVERSE-V1-NEXT:    [[STRIDED_VEC:%.*]] = call { <vscale x 4 x float>, <vscale x 4 x float> } @llvm.vector.deinterleave2.nxv8f32(<vscale x 8 x float> [[WIDE_VEC]])
 ; CHECK-NEOVERSE-V1-NEXT:    [[TMP9:%.*]] = extractvalue { <vscale x 4 x float>, <vscale x 4 x float> } [[STRIDED_VEC]], 0
@@ -1318,8 +1318,8 @@ define void @interleave(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-NEOVERSE-V1-NEXT:    [[TMP12:%.*]] = extractvalue { <vscale x 4 x float>, <vscale x 4 x float> } [[STRIDED_VEC3]], 1
 ; CHECK-NEOVERSE-V1-NEXT:    [[TMP13:%.*]] = shl nuw nsw i64 [[INDEX]], 2
 ; CHECK-NEOVERSE-V1-NEXT:    [[TMP14:%.*]] = shl nuw nsw i64 [[TMP4]], 2
-; CHECK-NEOVERSE-V1-NEXT:    [[TMP15:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 [[TMP13]]
-; CHECK-NEOVERSE-V1-NEXT:    [[TMP16:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 [[TMP14]]
+; CHECK-NEOVERSE-V1-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[TMP13]]
+; CHECK-NEOVERSE-V1-NEXT:    [[TMP16:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[TMP14]]
 ; CHECK-NEOVERSE-V1-NEXT:    [[INTERLEAVED_VEC:%.*]] = call <vscale x 16 x float> @llvm.vector.interleave4.nxv16f32(<vscale x 4 x float> [[TMP9]], <vscale x 4 x float> [[TMP10]], <vscale x 4 x float> splat (float 3.000000e+00), <vscale x 4 x float> splat (float 4.000000e+00))
 ; CHECK-NEOVERSE-V1-NEXT:    store <vscale x 16 x float> [[INTERLEAVED_VEC]], ptr [[TMP15]], align 4
 ; CHECK-NEOVERSE-V1-NEXT:    [[INTERLEAVED_VEC4:%.*]] = call <vscale x 16 x float> @llvm.vector.interleave4.nxv16f32(<vscale x 4 x float> [[TMP11]], <vscale x 4 x float> [[TMP12]], <vscale x 4 x float> splat (float 3.000000e+00), <vscale x 4 x float> splat (float 4.000000e+00))
@@ -1341,12 +1341,12 @@ define void @interleave(ptr noalias %dst, ptr noalias %src, i64 %n) #0 {
 ; CHECK-NEOVERSE-V1:       [[VEC_EPILOG_VECTOR_BODY]]:
 ; CHECK-NEOVERSE-V1-NEXT:    [[INDEX6:%.*]] = phi i64 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT11:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-NEOVERSE-V1-NEXT:    [[TMP19:%.*]] = shl nuw nsw i64 [[INDEX6]], 1
-; CHECK-NEOVERSE-V1-NEXT:    [[TMP20:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 [[TMP19]]
+; CHECK-NEOVERSE-V1-NEXT:    [[TMP20:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP19]]
 ; CHECK-NEOVERSE-V1-NEXT:    [[WIDE_VEC7:%.*]] = load <8 x float>, ptr [[TMP20]], align 4
 ; CHECK-NEOVERSE-V1-NEXT:    [[STRIDED_VEC8:%.*]] = shufflevector <8 x float> [[WIDE_VEC7]], <8 x float> poison, <4 x i32> <i32 0, i32 2, i32 4, i32 6>
 ; CHECK-NEOVERSE-V1-NEXT:    [[STRIDED_VEC9:%.*]] = shufflevector <8 x float> [[WIDE_VEC7]], <8 x float> poison, <4 x i32> <i32 1, i32 3, i32 5, i32 7>
 ; CHECK-NEOVERSE-V1-NEXT:    [[TMP21:%.*]] = shl nuw nsw i64 [[INDEX6]], 2
-; CHECK-NEOVERSE-V1-NEXT:    [[TMP22:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 [[TMP21]]
+; CHECK-NEOVERSE-V1-NEXT:    [[TMP22:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[TMP21]]
 ; CHECK-NEOVERSE-V1-NEXT:    [[TMP23:%.*]] = shufflevector <4 x float> [[STRIDED_VEC8]], <4 x float> [[STRIDED_VEC9]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
 ; CHECK-NEOVERSE-V1-NEXT:    [[TMP24:%.*]] = shufflevector <8 x float> [[TMP23]], <8 x float> <float 3.000000e+00, float 3.000000e+00, float 3.000000e+00, float 3.000000e+00, float 4.000000e+00, float 4.000000e+00, float 4.000000e+00, float 4.000000e+00>, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
 ; CHECK-NEOVERSE-V1-NEXT:    [[INTERLEAVED_VEC10:%.*]] = shufflevector <16 x float> [[TMP24]], <16 x float> poison, <16 x i32> <i32 0, i32 4, i32 8, i32 12, i32 1, i32 5, i32 9, i32 13, i32 2, i32 6, i32 10, i32 14, i32 3, i32 7, i32 11, i32 15>
@@ -1410,7 +1410,7 @@ define void @reverse(ptr noalias %dst, ptr noalias %src) #0 {
 ; CHECK-NOTF-NEXT:    [[TMP3:%.*]] = sub i64 1024, [[INDEX]]
 ; CHECK-NOTF-NEXT:    [[TMP4:%.*]] = shl i64 [[INDEX]], 3
 ; CHECK-NOTF-NEXT:    [[NEXT_GEP:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP4]]
-; CHECK-NOTF-NEXT:    [[TMP5:%.*]] = getelementptr inbounds double, ptr [[SRC]], i64 [[TMP3]]
+; CHECK-NOTF-NEXT:    [[TMP5:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC]], i64 [[TMP3]]
 ; CHECK-NOTF-NEXT:    [[TMP6:%.*]] = sub nuw nsw i64 [[TMP1]], 1
 ; CHECK-NOTF-NEXT:    [[TMP7:%.*]] = sub i64 0, [[TMP6]]
 ; CHECK-NOTF-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP5]], i64 [[TMP7]]
@@ -1447,7 +1447,7 @@ define void @reverse(ptr noalias %dst, ptr noalias %src) #0 {
 ; CHECK-TF-NEXT:    [[TMP2:%.*]] = sub i64 1024, [[INDEX]]
 ; CHECK-TF-NEXT:    [[TMP3:%.*]] = shl i64 [[INDEX]], 3
 ; CHECK-TF-NEXT:    [[NEXT_GEP:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP3]]
-; CHECK-TF-NEXT:    [[TMP4:%.*]] = getelementptr inbounds double, ptr [[SRC]], i64 [[TMP2]]
+; CHECK-TF-NEXT:    [[TMP4:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC]], i64 [[TMP2]]
 ; CHECK-TF-NEXT:    [[TMP5:%.*]] = sub nuw nsw i64 [[TMP1]], 1
 ; CHECK-TF-NEXT:    [[TMP6:%.*]] = sub i64 0, [[TMP5]]
 ; CHECK-TF-NEXT:    [[TMP7:%.*]] = getelementptr [8 x i8], ptr [[TMP4]], i64 [[TMP6]]
@@ -1480,7 +1480,7 @@ define void @reverse(ptr noalias %dst, ptr noalias %src) #0 {
 ; CHECK-TF-SIMPLE-NEXT:    [[TMP2:%.*]] = sub i64 1024, [[INDEX]]
 ; CHECK-TF-SIMPLE-NEXT:    [[TMP3:%.*]] = shl i64 [[INDEX]], 3
 ; CHECK-TF-SIMPLE-NEXT:    [[NEXT_GEP:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP3]]
-; CHECK-TF-SIMPLE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds double, ptr [[SRC]], i64 [[TMP2]]
+; CHECK-TF-SIMPLE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC]], i64 [[TMP2]]
 ; CHECK-TF-SIMPLE-NEXT:    [[TMP5:%.*]] = sub nuw nsw i64 [[TMP1]], 1
 ; CHECK-TF-SIMPLE-NEXT:    [[TMP6:%.*]] = sub i64 0, [[TMP5]]
 ; CHECK-TF-SIMPLE-NEXT:    [[TMP7:%.*]] = getelementptr [8 x i8], ptr [[TMP4]], i64 [[TMP6]]
@@ -1513,7 +1513,7 @@ define void @reverse(ptr noalias %dst, ptr noalias %src) #0 {
 ; CHECK-TF-DEFAULT-NEXT:    [[TMP2:%.*]] = sub i64 1024, [[INDEX]]
 ; CHECK-TF-DEFAULT-NEXT:    [[TMP3:%.*]] = shl i64 [[INDEX]], 3
 ; CHECK-TF-DEFAULT-NEXT:    [[NEXT_GEP:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP3]]
-; CHECK-TF-DEFAULT-NEXT:    [[TMP4:%.*]] = getelementptr inbounds double, ptr [[SRC]], i64 [[TMP2]]
+; CHECK-TF-DEFAULT-NEXT:    [[TMP4:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC]], i64 [[TMP2]]
 ; CHECK-TF-DEFAULT-NEXT:    [[TMP5:%.*]] = sub nuw nsw i64 [[TMP1]], 1
 ; CHECK-TF-DEFAULT-NEXT:    [[TMP6:%.*]] = sub i64 0, [[TMP5]]
 ; CHECK-TF-DEFAULT-NEXT:    [[TMP7:%.*]] = getelementptr [8 x i8], ptr [[TMP4]], i64 [[TMP6]]
@@ -1546,7 +1546,7 @@ define void @reverse(ptr noalias %dst, ptr noalias %src) #0 {
 ; CHECK-TF-NORED-NEXT:    [[TMP2:%.*]] = sub i64 1024, [[INDEX]]
 ; CHECK-TF-NORED-NEXT:    [[TMP3:%.*]] = shl i64 [[INDEX]], 3
 ; CHECK-TF-NORED-NEXT:    [[NEXT_GEP:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP3]]
-; CHECK-TF-NORED-NEXT:    [[TMP4:%.*]] = getelementptr inbounds double, ptr [[SRC]], i64 [[TMP2]]
+; CHECK-TF-NORED-NEXT:    [[TMP4:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC]], i64 [[TMP2]]
 ; CHECK-TF-NORED-NEXT:    [[TMP5:%.*]] = sub nuw nsw i64 [[TMP1]], 1
 ; CHECK-TF-NORED-NEXT:    [[TMP6:%.*]] = sub i64 0, [[TMP5]]
 ; CHECK-TF-NORED-NEXT:    [[TMP7:%.*]] = getelementptr [8 x i8], ptr [[TMP4]], i64 [[TMP6]]
@@ -1579,7 +1579,7 @@ define void @reverse(ptr noalias %dst, ptr noalias %src) #0 {
 ; CHECK-TF-NOREC-NEXT:    [[TMP2:%.*]] = sub i64 1024, [[INDEX]]
 ; CHECK-TF-NOREC-NEXT:    [[TMP3:%.*]] = shl i64 [[INDEX]], 3
 ; CHECK-TF-NOREC-NEXT:    [[NEXT_GEP:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP3]]
-; CHECK-TF-NOREC-NEXT:    [[TMP4:%.*]] = getelementptr inbounds double, ptr [[SRC]], i64 [[TMP2]]
+; CHECK-TF-NOREC-NEXT:    [[TMP4:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC]], i64 [[TMP2]]
 ; CHECK-TF-NOREC-NEXT:    [[TMP5:%.*]] = sub nuw nsw i64 [[TMP1]], 1
 ; CHECK-TF-NOREC-NEXT:    [[TMP6:%.*]] = sub i64 0, [[TMP5]]
 ; CHECK-TF-NOREC-NEXT:    [[TMP7:%.*]] = getelementptr [8 x i8], ptr [[TMP4]], i64 [[TMP6]]
@@ -1617,7 +1617,7 @@ define void @reverse(ptr noalias %dst, ptr noalias %src) #0 {
 ; CHECK-TF-NOREV-NEXT:    [[TMP3:%.*]] = sub i64 1024, [[INDEX]]
 ; CHECK-TF-NOREV-NEXT:    [[TMP4:%.*]] = shl i64 [[INDEX]], 3
 ; CHECK-TF-NOREV-NEXT:    [[NEXT_GEP:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP4]]
-; CHECK-TF-NOREV-NEXT:    [[TMP5:%.*]] = getelementptr inbounds double, ptr [[SRC]], i64 [[TMP3]]
+; CHECK-TF-NOREV-NEXT:    [[TMP5:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC]], i64 [[TMP3]]
 ; CHECK-TF-NOREV-NEXT:    [[TMP6:%.*]] = sub nuw nsw i64 [[TMP1]], 1
 ; CHECK-TF-NOREV-NEXT:    [[TMP7:%.*]] = sub i64 0, [[TMP6]]
 ; CHECK-TF-NOREV-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP5]], i64 [[TMP7]]
@@ -1659,7 +1659,7 @@ define void @reverse(ptr noalias %dst, ptr noalias %src) #0 {
 ; CHECK-TF-ONLYRED-NEXT:    [[TMP3:%.*]] = sub i64 1024, [[INDEX]]
 ; CHECK-TF-ONLYRED-NEXT:    [[TMP4:%.*]] = shl i64 [[INDEX]], 3
 ; CHECK-TF-ONLYRED-NEXT:    [[NEXT_GEP:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP4]]
-; CHECK-TF-ONLYRED-NEXT:    [[TMP5:%.*]] = getelementptr inbounds double, ptr [[SRC]], i64 [[TMP3]]
+; CHECK-TF-ONLYRED-NEXT:    [[TMP5:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC]], i64 [[TMP3]]
 ; CHECK-TF-ONLYRED-NEXT:    [[TMP6:%.*]] = sub nuw nsw i64 [[TMP1]], 1
 ; CHECK-TF-ONLYRED-NEXT:    [[TMP7:%.*]] = sub i64 0, [[TMP6]]
 ; CHECK-TF-ONLYRED-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP5]], i64 [[TMP7]]
@@ -1701,7 +1701,7 @@ define void @reverse(ptr noalias %dst, ptr noalias %src) #0 {
 ; CHECK-NEOVERSE-V1-NEXT:    [[TMP3:%.*]] = sub i64 1024, [[INDEX]]
 ; CHECK-NEOVERSE-V1-NEXT:    [[TMP4:%.*]] = shl i64 [[INDEX]], 3
 ; CHECK-NEOVERSE-V1-NEXT:    [[NEXT_GEP:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP4]]
-; CHECK-NEOVERSE-V1-NEXT:    [[TMP5:%.*]] = getelementptr inbounds double, ptr [[SRC]], i64 [[TMP3]]
+; CHECK-NEOVERSE-V1-NEXT:    [[TMP5:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC]], i64 [[TMP3]]
 ; CHECK-NEOVERSE-V1-NEXT:    [[TMP6:%.*]] = sub nuw nsw i64 [[TMP1]], 1
 ; CHECK-NEOVERSE-V1-NEXT:    [[TMP7:%.*]] = sub i64 0, [[TMP6]]
 ; CHECK-NEOVERSE-V1-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP5]], i64 [[TMP7]]

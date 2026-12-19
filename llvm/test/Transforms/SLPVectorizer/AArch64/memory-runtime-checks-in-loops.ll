@@ -8,33 +8,33 @@ define void @loop1(ptr %A, ptr %B, i64 %N) {
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[B_GEP_0:%.*]] = getelementptr inbounds i32, ptr [[B:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[B_GEP_0:%.*]] = getelementptr inbounds [4 x i8], ptr [[B:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    [[B_0:%.*]] = load i32, ptr [[B_GEP_0]], align 4
-; CHECK-NEXT:    [[A_GEP_0:%.*]] = getelementptr inbounds i32, ptr [[A:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[A_GEP_0:%.*]] = getelementptr inbounds [4 x i8], ptr [[A:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    [[A_0:%.*]] = load i32, ptr [[A_GEP_0]], align 4
 ; CHECK-NEXT:    [[ADD_0:%.*]] = add i32 [[A_0]], 20
 ; CHECK-NEXT:    [[XOR_0:%.*]] = xor i32 [[ADD_0]], [[B_0]]
 ; CHECK-NEXT:    store i32 [[XOR_0]], ptr [[A_GEP_0]], align 4
 ; CHECK-NEXT:    [[IV_1:%.*]] = or i64 [[IV]], 1
-; CHECK-NEXT:    [[B_GEP_1:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IV_1]]
+; CHECK-NEXT:    [[B_GEP_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IV_1]]
 ; CHECK-NEXT:    [[B_1:%.*]] = load i32, ptr [[B_GEP_1]], align 4
-; CHECK-NEXT:    [[A_GEP_1:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IV_1]]
+; CHECK-NEXT:    [[A_GEP_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IV_1]]
 ; CHECK-NEXT:    [[A_1:%.*]] = load i32, ptr [[A_GEP_1]], align 4
 ; CHECK-NEXT:    [[ADD_1:%.*]] = add i32 [[A_1]], 20
 ; CHECK-NEXT:    [[XOR_1:%.*]] = xor i32 [[ADD_1]], [[B_1]]
 ; CHECK-NEXT:    store i32 [[XOR_1]], ptr [[A_GEP_1]], align 4
 ; CHECK-NEXT:    [[IV_2:%.*]] = or i64 [[IV]], 2
-; CHECK-NEXT:    [[B_GEP_2:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IV_2]]
+; CHECK-NEXT:    [[B_GEP_2:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IV_2]]
 ; CHECK-NEXT:    [[B_2:%.*]] = load i32, ptr [[B_GEP_2]], align 4
-; CHECK-NEXT:    [[A_GEP_2:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IV_2]]
+; CHECK-NEXT:    [[A_GEP_2:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IV_2]]
 ; CHECK-NEXT:    [[A_2:%.*]] = load i32, ptr [[A_GEP_2]], align 4
 ; CHECK-NEXT:    [[ADD_2:%.*]] = add i32 [[A_2]], 20
 ; CHECK-NEXT:    [[XOR_2:%.*]] = xor i32 [[ADD_2]], [[B_2]]
 ; CHECK-NEXT:    store i32 [[XOR_2]], ptr [[A_GEP_2]], align 4
 ; CHECK-NEXT:    [[IV_3:%.*]] = or i64 [[IV]], 3
-; CHECK-NEXT:    [[B_GEP_3:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IV_3]]
+; CHECK-NEXT:    [[B_GEP_3:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IV_3]]
 ; CHECK-NEXT:    [[B_3:%.*]] = load i32, ptr [[B_GEP_3]], align 4
-; CHECK-NEXT:    [[A_GEP_3:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IV_3]]
+; CHECK-NEXT:    [[A_GEP_3:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IV_3]]
 ; CHECK-NEXT:    [[A_3:%.*]] = load i32, ptr [[A_GEP_3]], align 4
 ; CHECK-NEXT:    [[ADD_3:%.*]] = add i32 [[A_3]], 20
 ; CHECK-NEXT:    [[XOR_3:%.*]] = xor i32 [[ADD_3]], [[B_3]]
@@ -101,29 +101,29 @@ define void @loop_iv_update_at_start(ptr %src, ptr %dst) #0 {
 ; CHECK-NEXT:    [[ADD_0:%.*]] = fadd float [[SRC_0]], 1.000000e+00
 ; CHECK-NEXT:    [[MUL_0:%.*]] = fmul float [[ADD_0]], [[SRC_0]]
 ; CHECK-NEXT:    store float [[MUL_0]], ptr [[DST:%.*]], align 8
-; CHECK-NEXT:    [[SRC_GEP_1:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 1
+; CHECK-NEXT:    [[SRC_GEP_1:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 4
 ; CHECK-NEXT:    [[SRC_1:%.*]] = load float, ptr [[SRC_GEP_1]], align 8
 ; CHECK-NEXT:    [[ADD_1:%.*]] = fadd float [[SRC_1]], 1.000000e+00
 ; CHECK-NEXT:    [[MUL_1:%.*]] = fmul float [[ADD_1]], [[SRC_1]]
-; CHECK-NEXT:    [[DST_GEP_1:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 1
+; CHECK-NEXT:    [[DST_GEP_1:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 4
 ; CHECK-NEXT:    store float [[MUL_1]], ptr [[DST_GEP_1]], align 8
-; CHECK-NEXT:    [[SRC_GEP_2:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 2
+; CHECK-NEXT:    [[SRC_GEP_2:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 8
 ; CHECK-NEXT:    [[SRC_2:%.*]] = load float, ptr [[SRC_GEP_2]], align 8
 ; CHECK-NEXT:    [[ADD_2:%.*]] = fadd float [[SRC_2]], 1.000000e+00
 ; CHECK-NEXT:    [[MUL_2:%.*]] = fmul float [[ADD_2]], [[SRC_2]]
-; CHECK-NEXT:    [[DST_GEP_2:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 2
+; CHECK-NEXT:    [[DST_GEP_2:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 8
 ; CHECK-NEXT:    store float [[MUL_2]], ptr [[DST_GEP_2]], align 8
-; CHECK-NEXT:    [[SRC_GEP_3:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 3
+; CHECK-NEXT:    [[SRC_GEP_3:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 12
 ; CHECK-NEXT:    [[SRC_3:%.*]] = load float, ptr [[SRC_GEP_3]], align 8
 ; CHECK-NEXT:    [[ADD_3:%.*]] = fadd float [[SRC_3]], 1.000000e+00
 ; CHECK-NEXT:    [[MUL_3:%.*]] = fmul float [[ADD_3]], [[SRC_3]]
-; CHECK-NEXT:    [[DST_GEP_3:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 3
+; CHECK-NEXT:    [[DST_GEP_3:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 12
 ; CHECK-NEXT:    store float [[MUL_3]], ptr [[DST_GEP_3]], align 8
-; CHECK-NEXT:    [[SRC_GEP_4:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 4
+; CHECK-NEXT:    [[SRC_GEP_4:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 16
 ; CHECK-NEXT:    [[SRC_4:%.*]] = load float, ptr [[SRC_GEP_4]], align 8
 ; CHECK-NEXT:    [[ADD_4:%.*]] = fadd float [[SRC_4]], 1.000000e+00
 ; CHECK-NEXT:    [[MUL_4:%.*]] = fmul float [[ADD_4]], [[SRC_4]]
-; CHECK-NEXT:    [[DST_GEP_4:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 4
+; CHECK-NEXT:    [[DST_GEP_4:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 16
 ; CHECK-NEXT:    store float [[MUL_4]], ptr [[DST_GEP_4]], align 8
 ; CHECK-NEXT:    br i1 [[COND]], label [[LOOP]], label [[EXIT:%.*]]
 ; CHECK:       exit:
@@ -180,33 +180,33 @@ define i32 @value_used_in_phi(ptr %A, ptr %B, i64 %N) {
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[P:%.*]] = phi i32 [ 0, [[ENTRY]] ], [ [[A_3:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[B_GEP_0:%.*]] = getelementptr inbounds i32, ptr [[B:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[B_GEP_0:%.*]] = getelementptr inbounds [4 x i8], ptr [[B:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    [[B_0:%.*]] = load i32, ptr [[B_GEP_0]], align 4
-; CHECK-NEXT:    [[A_GEP_0:%.*]] = getelementptr inbounds i32, ptr [[A:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[A_GEP_0:%.*]] = getelementptr inbounds [4 x i8], ptr [[A:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    [[A_0:%.*]] = load i32, ptr [[A_GEP_0]], align 4
 ; CHECK-NEXT:    [[ADD_0:%.*]] = add i32 [[A_0]], 20
 ; CHECK-NEXT:    [[XOR_0:%.*]] = xor i32 [[ADD_0]], [[B_0]]
 ; CHECK-NEXT:    store i32 [[XOR_0]], ptr [[A_GEP_0]], align 4
 ; CHECK-NEXT:    [[IV_1:%.*]] = or i64 [[IV]], 1
-; CHECK-NEXT:    [[B_GEP_1:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IV_1]]
+; CHECK-NEXT:    [[B_GEP_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IV_1]]
 ; CHECK-NEXT:    [[B_1:%.*]] = load i32, ptr [[B_GEP_1]], align 4
-; CHECK-NEXT:    [[A_GEP_1:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IV_1]]
+; CHECK-NEXT:    [[A_GEP_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IV_1]]
 ; CHECK-NEXT:    [[A_1:%.*]] = load i32, ptr [[A_GEP_1]], align 4
 ; CHECK-NEXT:    [[ADD_1:%.*]] = add i32 [[A_1]], 20
 ; CHECK-NEXT:    [[XOR_1:%.*]] = xor i32 [[ADD_1]], [[B_1]]
 ; CHECK-NEXT:    store i32 [[XOR_1]], ptr [[A_GEP_1]], align 4
 ; CHECK-NEXT:    [[IV_2:%.*]] = or i64 [[IV]], 2
-; CHECK-NEXT:    [[B_GEP_2:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IV_2]]
+; CHECK-NEXT:    [[B_GEP_2:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IV_2]]
 ; CHECK-NEXT:    [[B_2:%.*]] = load i32, ptr [[B_GEP_2]], align 4
-; CHECK-NEXT:    [[A_GEP_2:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IV_2]]
+; CHECK-NEXT:    [[A_GEP_2:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IV_2]]
 ; CHECK-NEXT:    [[A_2:%.*]] = load i32, ptr [[A_GEP_2]], align 4
 ; CHECK-NEXT:    [[ADD_2:%.*]] = add i32 [[A_2]], 20
 ; CHECK-NEXT:    [[XOR_2:%.*]] = xor i32 [[ADD_2]], [[B_2]]
 ; CHECK-NEXT:    store i32 [[XOR_2]], ptr [[A_GEP_2]], align 4
 ; CHECK-NEXT:    [[IV_3:%.*]] = or i64 [[IV]], 3
-; CHECK-NEXT:    [[B_GEP_3:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IV_3]]
+; CHECK-NEXT:    [[B_GEP_3:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IV_3]]
 ; CHECK-NEXT:    [[B_3:%.*]] = load i32, ptr [[B_GEP_3]], align 4
-; CHECK-NEXT:    [[A_GEP_3:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IV_3]]
+; CHECK-NEXT:    [[A_GEP_3:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IV_3]]
 ; CHECK-NEXT:    [[A_3]] = load i32, ptr [[A_GEP_3]], align 4
 ; CHECK-NEXT:    [[ADD_3:%.*]] = add i32 [[A_3]], 20
 ; CHECK-NEXT:    [[XOR_3:%.*]] = xor i32 [[ADD_3]], [[B_3]]

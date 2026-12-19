@@ -10,9 +10,9 @@
 
 define void @stores_to_memset(ptr %p) {
 ; CHECK-LABEL: @stores_to_memset(
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr i32, ptr [[P:%.*]], i64 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr i32, ptr [[P]], i64 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr i32, ptr [[P]], i64 3
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 4
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 8
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 12
 ; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 4 [[P]], i8 0, i64 16, i1 false)
 ; CHECK-NEXT:    ret void
 ;

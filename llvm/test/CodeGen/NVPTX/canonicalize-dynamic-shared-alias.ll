@@ -20,8 +20,8 @@ target triple = "nvptx64-nvidia-cuda"
 define i32 @overlap(i32 %v) {
 ; CHECK-LABEL: define i32 @overlap(
 ; CHECK-SAME: i32 [[V:%.*]]) {
-; CHECK-NEXT:    [[OLD:%.*]] = load i32, ptr addrspace(3) getelementptr (i8, ptr addrspace(3) @a, i32 4), align 4
-; CHECK-NEXT:    store i32 [[V]], ptr addrspace(3) getelementptr (i8, ptr addrspace(3) @a, i32 4), align 4
+; CHECK-NEXT:    [[OLD:%.*]] = load i32, ptr addrspace(3) getelementptr (i8, ptr addrspace(3) @a, i64 4), align 4
+; CHECK-NEXT:    store i32 [[V]], ptr addrspace(3) getelementptr (i8, ptr addrspace(3) @a, i64 4), align 4
 ; CHECK-NEXT:    [[R:%.*]] = sub i32 [[V]], [[OLD]]
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
@@ -36,13 +36,13 @@ define i32 @overlap(i32 %v) {
 define i32 @disjoint_offsets(i32 %v) {
 ; GVN-LABEL: define i32 @disjoint_offsets(
 ; GVN-SAME: i32 [[V:%.*]]) {
-; GVN-NEXT:    store i32 [[V]], ptr addrspace(3) getelementptr (i8, ptr addrspace(3) @a, i32 4), align 4
+; GVN-NEXT:    store i32 [[V]], ptr addrspace(3) getelementptr (i8, ptr addrspace(3) @a, i64 4), align 4
 ; GVN-NEXT:    ret i32 0
 ;
 ; CSE-LABEL: define i32 @disjoint_offsets(
 ; CSE-SAME: i32 [[V:%.*]]) {
 ; CSE-NEXT:    [[OLD:%.*]] = load i32, ptr addrspace(3) @a, align 4
-; CSE-NEXT:    store i32 [[V]], ptr addrspace(3) getelementptr (i8, ptr addrspace(3) @a, i32 4), align 4
+; CSE-NEXT:    store i32 [[V]], ptr addrspace(3) getelementptr (i8, ptr addrspace(3) @a, i64 4), align 4
 ; CSE-NEXT:    ret i32 0
 ;
   %old = load i32, ptr addrspace(3) @a

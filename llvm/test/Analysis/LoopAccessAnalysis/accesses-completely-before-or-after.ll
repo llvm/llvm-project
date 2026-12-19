@@ -40,9 +40,9 @@ define i32 @may_overlap_true_dep_different_size(ptr %d) {
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.128.iv = getelementptr i64, ptr %gep.128, i64 %iv
+; CHECK-NEXT:          %gep.128.iv = getelementptr [8 x i8], ptr %gep.128, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.iv = getelementptr i32, ptr %d, i64 %iv
+; CHECK-NEXT:          %gep.iv = getelementptr [4 x i8], ptr %d, i64 %iv
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: (127 + %d) High: (383 + %d))
@@ -114,7 +114,7 @@ define void @may_overlap_stores_with_different_sizes(ptr %dst) {
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.iv = getelementptr i16, ptr %dst, i64 %iv
+; CHECK-NEXT:          %gep.iv = getelementptr [2 x i8], ptr %dst, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
 ; CHECK-NEXT:          %gep.dst.128.iv = getelementptr i8, ptr %gep.dst.128, i64 %iv
 ; CHECK-NEXT:      Grouped accesses:

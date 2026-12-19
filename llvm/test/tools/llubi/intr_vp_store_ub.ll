@@ -50,7 +50,7 @@ define void @constant_mem() {
 ; The pointer violates its align attribute, so it is poison.
 define void @misaligned() {
 ; MISALIGNED: Entering function: misaligned
-; MISALIGNED-NEXT:   %p = getelementptr i32, ptr @a, i64 1 => ptr 0x14 [@a + 4]
+; MISALIGNED-NEXT:   %p = getelementptr i8, ptr @a, i64 4 => ptr 0x14 [@a + 4]
 ; MISALIGNED-NEXT: Stacktrace:
 ; MISALIGNED-NEXT: #0   call void @llvm.vp.store.v2i32.p0(<2 x i32> zeroinitializer, ptr align 8 %p, <2 x i1> splat (i1 true), i32 1) at @misaligned <stdin>:{{[0-9]+}}
 ; MISALIGNED-NEXT: Immediate UB detected: Invalid memory access with a poison pointer.

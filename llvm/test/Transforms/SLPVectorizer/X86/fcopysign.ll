@@ -53,10 +53,10 @@ define void @fcopysign_4f64() #0 {
 ; SSE-NEXT:    [[TMP2:%.*]] = load <2 x double>, ptr @srcB64, align 8
 ; SSE-NEXT:    [[TMP3:%.*]] = call <2 x double> @llvm.copysign.v2f64(<2 x double> [[TMP1]], <2 x double> [[TMP2]])
 ; SSE-NEXT:    store <2 x double> [[TMP3]], ptr @dst64, align 8
-; SSE-NEXT:    [[TMP4:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 2), align 8
-; SSE-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 2), align 8
+; SSE-NEXT:    [[TMP4:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcA64, i64 16), align 8
+; SSE-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcB64, i64 16), align 8
 ; SSE-NEXT:    [[TMP6:%.*]] = call <2 x double> @llvm.copysign.v2f64(<2 x double> [[TMP4]], <2 x double> [[TMP5]])
-; SSE-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 8
+; SSE-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
 ; SSE-NEXT:    ret void
 ;
 ; AVX128-LABEL: @fcopysign_4f64(
@@ -64,10 +64,10 @@ define void @fcopysign_4f64() #0 {
 ; AVX128-NEXT:    [[TMP2:%.*]] = load <2 x double>, ptr @srcB64, align 8
 ; AVX128-NEXT:    [[TMP3:%.*]] = call <2 x double> @llvm.copysign.v2f64(<2 x double> [[TMP1]], <2 x double> [[TMP2]])
 ; AVX128-NEXT:    store <2 x double> [[TMP3]], ptr @dst64, align 8
-; AVX128-NEXT:    [[TMP4:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 2), align 8
-; AVX128-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 2), align 8
+; AVX128-NEXT:    [[TMP4:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcA64, i64 16), align 8
+; AVX128-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcB64, i64 16), align 8
 ; AVX128-NEXT:    [[TMP6:%.*]] = call <2 x double> @llvm.copysign.v2f64(<2 x double> [[TMP4]], <2 x double> [[TMP5]])
-; AVX128-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 8
+; AVX128-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256-LABEL: @fcopysign_4f64(
@@ -109,18 +109,18 @@ define void @fcopysign_8f64() #0 {
 ; SSE-NEXT:    [[TMP2:%.*]] = load <2 x double>, ptr @srcB64, align 4
 ; SSE-NEXT:    [[TMP3:%.*]] = call <2 x double> @llvm.copysign.v2f64(<2 x double> [[TMP1]], <2 x double> [[TMP2]])
 ; SSE-NEXT:    store <2 x double> [[TMP3]], ptr @dst64, align 4
-; SSE-NEXT:    [[TMP4:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 2), align 4
-; SSE-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 2), align 4
+; SSE-NEXT:    [[TMP4:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcA64, i64 16), align 4
+; SSE-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcB64, i64 16), align 4
 ; SSE-NEXT:    [[TMP6:%.*]] = call <2 x double> @llvm.copysign.v2f64(<2 x double> [[TMP4]], <2 x double> [[TMP5]])
-; SSE-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 4
-; SSE-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 4), align 4
-; SSE-NEXT:    [[TMP8:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 4), align 4
+; SSE-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 4
+; SSE-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcA64, i64 32), align 4
+; SSE-NEXT:    [[TMP8:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcB64, i64 32), align 4
 ; SSE-NEXT:    [[TMP9:%.*]] = call <2 x double> @llvm.copysign.v2f64(<2 x double> [[TMP7]], <2 x double> [[TMP8]])
-; SSE-NEXT:    store <2 x double> [[TMP9]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 4
-; SSE-NEXT:    [[TMP10:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 6), align 4
-; SSE-NEXT:    [[TMP11:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 6), align 4
+; SSE-NEXT:    store <2 x double> [[TMP9]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 4
+; SSE-NEXT:    [[TMP10:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcA64, i64 48), align 4
+; SSE-NEXT:    [[TMP11:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcB64, i64 48), align 4
 ; SSE-NEXT:    [[TMP12:%.*]] = call <2 x double> @llvm.copysign.v2f64(<2 x double> [[TMP10]], <2 x double> [[TMP11]])
-; SSE-NEXT:    store <2 x double> [[TMP12]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 6), align 4
+; SSE-NEXT:    store <2 x double> [[TMP12]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 4
 ; SSE-NEXT:    ret void
 ;
 ; AVX128-LABEL: @fcopysign_8f64(
@@ -128,18 +128,18 @@ define void @fcopysign_8f64() #0 {
 ; AVX128-NEXT:    [[TMP2:%.*]] = load <2 x double>, ptr @srcB64, align 4
 ; AVX128-NEXT:    [[TMP3:%.*]] = call <2 x double> @llvm.copysign.v2f64(<2 x double> [[TMP1]], <2 x double> [[TMP2]])
 ; AVX128-NEXT:    store <2 x double> [[TMP3]], ptr @dst64, align 4
-; AVX128-NEXT:    [[TMP4:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 2), align 4
-; AVX128-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 2), align 4
+; AVX128-NEXT:    [[TMP4:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcA64, i64 16), align 4
+; AVX128-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcB64, i64 16), align 4
 ; AVX128-NEXT:    [[TMP6:%.*]] = call <2 x double> @llvm.copysign.v2f64(<2 x double> [[TMP4]], <2 x double> [[TMP5]])
-; AVX128-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 4
-; AVX128-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 4), align 4
-; AVX128-NEXT:    [[TMP8:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 4), align 4
+; AVX128-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 4
+; AVX128-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcA64, i64 32), align 4
+; AVX128-NEXT:    [[TMP8:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcB64, i64 32), align 4
 ; AVX128-NEXT:    [[TMP9:%.*]] = call <2 x double> @llvm.copysign.v2f64(<2 x double> [[TMP7]], <2 x double> [[TMP8]])
-; AVX128-NEXT:    store <2 x double> [[TMP9]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 4
-; AVX128-NEXT:    [[TMP10:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 6), align 4
-; AVX128-NEXT:    [[TMP11:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 6), align 4
+; AVX128-NEXT:    store <2 x double> [[TMP9]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 4
+; AVX128-NEXT:    [[TMP10:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcA64, i64 48), align 4
+; AVX128-NEXT:    [[TMP11:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcB64, i64 48), align 4
 ; AVX128-NEXT:    [[TMP12:%.*]] = call <2 x double> @llvm.copysign.v2f64(<2 x double> [[TMP10]], <2 x double> [[TMP11]])
-; AVX128-NEXT:    store <2 x double> [[TMP12]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 6), align 4
+; AVX128-NEXT:    store <2 x double> [[TMP12]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 4
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256-LABEL: @fcopysign_8f64(
@@ -147,10 +147,10 @@ define void @fcopysign_8f64() #0 {
 ; AVX256-NEXT:    [[TMP2:%.*]] = load <4 x double>, ptr @srcB64, align 4
 ; AVX256-NEXT:    [[TMP3:%.*]] = call <4 x double> @llvm.copysign.v4f64(<4 x double> [[TMP1]], <4 x double> [[TMP2]])
 ; AVX256-NEXT:    store <4 x double> [[TMP3]], ptr @dst64, align 4
-; AVX256-NEXT:    [[TMP4:%.*]] = load <4 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 4), align 4
-; AVX256-NEXT:    [[TMP5:%.*]] = load <4 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 4), align 4
+; AVX256-NEXT:    [[TMP4:%.*]] = load <4 x double>, ptr getelementptr inbounds (i8, ptr @srcA64, i64 32), align 4
+; AVX256-NEXT:    [[TMP5:%.*]] = load <4 x double>, ptr getelementptr inbounds (i8, ptr @srcB64, i64 32), align 4
 ; AVX256-NEXT:    [[TMP6:%.*]] = call <4 x double> @llvm.copysign.v4f64(<4 x double> [[TMP4]], <4 x double> [[TMP5]])
-; AVX256-NEXT:    store <4 x double> [[TMP6]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 4
+; AVX256-NEXT:    store <4 x double> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 4
 ; AVX256-NEXT:    ret void
 ;
 ; AVX512-LABEL: @fcopysign_8f64(
@@ -228,10 +228,10 @@ define void @fcopysign_8f32() #0 {
 ; SSE-NEXT:    [[TMP2:%.*]] = load <4 x float>, ptr @srcB32, align 4
 ; SSE-NEXT:    [[TMP3:%.*]] = call <4 x float> @llvm.copysign.v4f32(<4 x float> [[TMP1]], <4 x float> [[TMP2]])
 ; SSE-NEXT:    store <4 x float> [[TMP3]], ptr @dst32, align 4
-; SSE-NEXT:    [[TMP4:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 4), align 4
-; SSE-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 4), align 4
+; SSE-NEXT:    [[TMP4:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcA32, i64 16), align 4
+; SSE-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcB32, i64 16), align 4
 ; SSE-NEXT:    [[TMP6:%.*]] = call <4 x float> @llvm.copysign.v4f32(<4 x float> [[TMP4]], <4 x float> [[TMP5]])
-; SSE-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
+; SSE-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
 ; SSE-NEXT:    ret void
 ;
 ; AVX128-LABEL: @fcopysign_8f32(
@@ -239,10 +239,10 @@ define void @fcopysign_8f32() #0 {
 ; AVX128-NEXT:    [[TMP2:%.*]] = load <4 x float>, ptr @srcB32, align 4
 ; AVX128-NEXT:    [[TMP3:%.*]] = call <4 x float> @llvm.copysign.v4f32(<4 x float> [[TMP1]], <4 x float> [[TMP2]])
 ; AVX128-NEXT:    store <4 x float> [[TMP3]], ptr @dst32, align 4
-; AVX128-NEXT:    [[TMP4:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 4), align 4
-; AVX128-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 4), align 4
+; AVX128-NEXT:    [[TMP4:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcA32, i64 16), align 4
+; AVX128-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcB32, i64 16), align 4
 ; AVX128-NEXT:    [[TMP6:%.*]] = call <4 x float> @llvm.copysign.v4f32(<4 x float> [[TMP4]], <4 x float> [[TMP5]])
-; AVX128-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
+; AVX128-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256-LABEL: @fcopysign_8f32(
@@ -300,18 +300,18 @@ define void @fcopysign_16f32() #0 {
 ; SSE-NEXT:    [[TMP2:%.*]] = load <4 x float>, ptr @srcB32, align 4
 ; SSE-NEXT:    [[TMP3:%.*]] = call <4 x float> @llvm.copysign.v4f32(<4 x float> [[TMP1]], <4 x float> [[TMP2]])
 ; SSE-NEXT:    store <4 x float> [[TMP3]], ptr @dst32, align 4
-; SSE-NEXT:    [[TMP4:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 4), align 4
-; SSE-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 4), align 4
+; SSE-NEXT:    [[TMP4:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcA32, i64 16), align 4
+; SSE-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcB32, i64 16), align 4
 ; SSE-NEXT:    [[TMP6:%.*]] = call <4 x float> @llvm.copysign.v4f32(<4 x float> [[TMP4]], <4 x float> [[TMP5]])
-; SSE-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
-; SSE-NEXT:    [[TMP7:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 8), align 4
-; SSE-NEXT:    [[TMP8:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 8), align 4
+; SSE-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
+; SSE-NEXT:    [[TMP7:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcA32, i64 32), align 4
+; SSE-NEXT:    [[TMP8:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcB32, i64 32), align 4
 ; SSE-NEXT:    [[TMP9:%.*]] = call <4 x float> @llvm.copysign.v4f32(<4 x float> [[TMP7]], <4 x float> [[TMP8]])
-; SSE-NEXT:    store <4 x float> [[TMP9]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 4
-; SSE-NEXT:    [[TMP10:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 12), align 4
-; SSE-NEXT:    [[TMP11:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 12), align 4
+; SSE-NEXT:    store <4 x float> [[TMP9]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 4
+; SSE-NEXT:    [[TMP10:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcA32, i64 48), align 4
+; SSE-NEXT:    [[TMP11:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcB32, i64 48), align 4
 ; SSE-NEXT:    [[TMP12:%.*]] = call <4 x float> @llvm.copysign.v4f32(<4 x float> [[TMP10]], <4 x float> [[TMP11]])
-; SSE-NEXT:    store <4 x float> [[TMP12]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 12), align 4
+; SSE-NEXT:    store <4 x float> [[TMP12]], ptr getelementptr inbounds (i8, ptr @dst32, i64 48), align 4
 ; SSE-NEXT:    ret void
 ;
 ; AVX128-LABEL: @fcopysign_16f32(
@@ -319,18 +319,18 @@ define void @fcopysign_16f32() #0 {
 ; AVX128-NEXT:    [[TMP2:%.*]] = load <4 x float>, ptr @srcB32, align 4
 ; AVX128-NEXT:    [[TMP3:%.*]] = call <4 x float> @llvm.copysign.v4f32(<4 x float> [[TMP1]], <4 x float> [[TMP2]])
 ; AVX128-NEXT:    store <4 x float> [[TMP3]], ptr @dst32, align 4
-; AVX128-NEXT:    [[TMP4:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 4), align 4
-; AVX128-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 4), align 4
+; AVX128-NEXT:    [[TMP4:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcA32, i64 16), align 4
+; AVX128-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcB32, i64 16), align 4
 ; AVX128-NEXT:    [[TMP6:%.*]] = call <4 x float> @llvm.copysign.v4f32(<4 x float> [[TMP4]], <4 x float> [[TMP5]])
-; AVX128-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
-; AVX128-NEXT:    [[TMP7:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 8), align 4
-; AVX128-NEXT:    [[TMP8:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 8), align 4
+; AVX128-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
+; AVX128-NEXT:    [[TMP7:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcA32, i64 32), align 4
+; AVX128-NEXT:    [[TMP8:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcB32, i64 32), align 4
 ; AVX128-NEXT:    [[TMP9:%.*]] = call <4 x float> @llvm.copysign.v4f32(<4 x float> [[TMP7]], <4 x float> [[TMP8]])
-; AVX128-NEXT:    store <4 x float> [[TMP9]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 4
-; AVX128-NEXT:    [[TMP10:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 12), align 4
-; AVX128-NEXT:    [[TMP11:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 12), align 4
+; AVX128-NEXT:    store <4 x float> [[TMP9]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 4
+; AVX128-NEXT:    [[TMP10:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcA32, i64 48), align 4
+; AVX128-NEXT:    [[TMP11:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcB32, i64 48), align 4
 ; AVX128-NEXT:    [[TMP12:%.*]] = call <4 x float> @llvm.copysign.v4f32(<4 x float> [[TMP10]], <4 x float> [[TMP11]])
-; AVX128-NEXT:    store <4 x float> [[TMP12]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 12), align 4
+; AVX128-NEXT:    store <4 x float> [[TMP12]], ptr getelementptr inbounds (i8, ptr @dst32, i64 48), align 4
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256-LABEL: @fcopysign_16f32(
@@ -338,10 +338,10 @@ define void @fcopysign_16f32() #0 {
 ; AVX256-NEXT:    [[TMP2:%.*]] = load <8 x float>, ptr @srcB32, align 4
 ; AVX256-NEXT:    [[TMP3:%.*]] = call <8 x float> @llvm.copysign.v8f32(<8 x float> [[TMP1]], <8 x float> [[TMP2]])
 ; AVX256-NEXT:    store <8 x float> [[TMP3]], ptr @dst32, align 4
-; AVX256-NEXT:    [[TMP4:%.*]] = load <8 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 8), align 4
-; AVX256-NEXT:    [[TMP5:%.*]] = load <8 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 8), align 4
+; AVX256-NEXT:    [[TMP4:%.*]] = load <8 x float>, ptr getelementptr inbounds (i8, ptr @srcA32, i64 32), align 4
+; AVX256-NEXT:    [[TMP5:%.*]] = load <8 x float>, ptr getelementptr inbounds (i8, ptr @srcB32, i64 32), align 4
 ; AVX256-NEXT:    [[TMP6:%.*]] = call <8 x float> @llvm.copysign.v8f32(<8 x float> [[TMP4]], <8 x float> [[TMP5]])
-; AVX256-NEXT:    store <8 x float> [[TMP6]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 4
+; AVX256-NEXT:    store <8 x float> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 4
 ; AVX256-NEXT:    ret void
 ;
 ; AVX512-LABEL: @fcopysign_16f32(

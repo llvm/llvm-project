@@ -17,7 +17,7 @@ define void @ptr_iv_incremented_in_inner(ptr noalias %dst, i64 %n) {
 ; CHECK-NEXT:    [[INNER_IV:%.*]] = phi i64 [ 0, %[[OUTER_HEADER]] ], [ [[INNER_IV_NEXT:%.*]], %[[INNER]] ]
 ; CHECK-NEXT:    [[INNER_PTR:%.*]] = phi ptr [ [[OUTER_PTR]], %[[OUTER_HEADER]] ], [ [[INNER_PTR_NEXT:%.*]], %[[INNER]] ]
 ; CHECK-NEXT:    store i64 [[OUTER_IV]], ptr [[INNER_PTR]], align 8
-; CHECK-NEXT:    [[INNER_PTR_NEXT]] = getelementptr inbounds i64, ptr [[INNER_PTR]], i64 1
+; CHECK-NEXT:    [[INNER_PTR_NEXT]] = getelementptr inbounds i8, ptr [[INNER_PTR]], i64 8
 ; CHECK-NEXT:    [[INNER_IV_NEXT]] = add nuw nsw i64 [[INNER_IV]], 1
 ; CHECK-NEXT:    [[INNER_EC:%.*]] = icmp eq i64 [[INNER_IV_NEXT]], 8
 ; CHECK-NEXT:    br i1 [[INNER_EC]], label %[[OUTER_LATCH]], label %[[INNER]]
@@ -73,7 +73,7 @@ define void @fp_iv(ptr noalias %dst, i64 %n) {
 ; CHECK-NEXT:    [[INNER_EC:%.*]] = icmp eq i64 [[INNER_IV_NEXT]], 8
 ; CHECK-NEXT:    br i1 [[INNER_EC]], label %[[OUTER_LATCH]], label %[[INNER]]
 ; CHECK:       [[OUTER_LATCH]]:
-; CHECK-NEXT:    [[GEP_DST:%.*]] = getelementptr inbounds float, ptr [[DST]], i64 [[OUTER_IV]]
+; CHECK-NEXT:    [[GEP_DST:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[OUTER_IV]]
 ; CHECK-NEXT:    store float [[FP_IV]], ptr [[GEP_DST]], align 4
 ; CHECK-NEXT:    [[FP_IV_NEXT]] = fadd float [[FP_IV]], 1.000000e+00
 ; CHECK-NEXT:    [[OUTER_IV_NEXT]] = add nuw nsw i64 [[OUTER_IV]], 1
@@ -261,7 +261,7 @@ define ptr @ptr_iv_used_in_inner_and_live_out(ptr noalias %dst, ptr noalias %src
 ; CHECK-NEXT:    [[TMP6:%.*]] = extractelement <4 x i1> [[TMP5]], i64 0
 ; CHECK-NEXT:    br i1 [[TMP6]], label %[[OUTER_LATCH4]], label %[[INNER1]]
 ; CHECK:       [[OUTER_LATCH4]]:
-; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr inbounds i64, ptr [[DST]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST]], i64 [[INDEX]]
 ; CHECK-NEXT:    store <4 x i64> [[TMP3]], ptr [[TMP7]], align 8
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; CHECK-NEXT:    [[PTR_IND]] = getelementptr i8, ptr [[POINTER_PHI]], i64 256

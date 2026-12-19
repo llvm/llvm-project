@@ -173,7 +173,7 @@ define ptr addrspace(3) @shared_gep(i32 %i) {
 ; CHECK:       [[SW_DEFAULT]]:
 ; CHECK-NEXT:    br label %[[RETURN]]
 ; CHECK:       [[RETURN]]:
-; CHECK-NEXT:    [[R:%.*]] = phi ptr addrspace(3) [ null, %[[SW_DEFAULT]] ], [ getelementptr inbounds ([16 x i8], ptr addrspace(3) @buf1, i64 0, i64 8), %[[SW_BB1]] ], [ getelementptr inbounds ([16 x i8], ptr addrspace(3) @buf2, i64 0, i64 12), %[[SW_BB2]] ], [ @buf3, %[[SW_BB3]] ], [ getelementptr inbounds ([16 x i8], ptr addrspace(3) @buf0, i64 0, i64 4), %[[ENTRY]] ]
+; CHECK-NEXT:    [[R:%.*]] = phi ptr addrspace(3) [ null, %[[SW_DEFAULT]] ], [ getelementptr inbounds (i8, ptr addrspace(3) @buf1, i64 8), %[[SW_BB1]] ], [ getelementptr inbounds (i8, ptr addrspace(3) @buf2, i64 12), %[[SW_BB2]] ], [ @buf3, %[[SW_BB3]] ], [ getelementptr inbounds (i8, ptr addrspace(3) @buf0, i64 4), %[[ENTRY]] ]
 ; CHECK-NEXT:    ret ptr addrspace(3) [[R]]
 ;
 entry:

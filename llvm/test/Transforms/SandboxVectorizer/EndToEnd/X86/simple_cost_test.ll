@@ -5,15 +5,15 @@
 define void @simple_cost_test(ptr %ptr) {
 ; THRESHOLD_0-LABEL: define void @simple_cost_test(
 ; THRESHOLD_0-SAME: ptr [[PTR:%.*]]) #[[ATTR0:[0-9]+]] {
-; THRESHOLD_0-NEXT:    [[PTR0:%.*]] = getelementptr double, ptr [[PTR]], i32 0
+; THRESHOLD_0-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; THRESHOLD_0-NEXT:    [[VECL:%.*]] = load <2 x double>, ptr [[PTR0]], align 8, !sandboxvec [[META0:![0-9]+]]
 ; THRESHOLD_0-NEXT:    store <2 x double> [[VECL]], ptr [[PTR0]], align 8, !sandboxvec [[META0]]
 ; THRESHOLD_0-NEXT:    ret void
 ;
 ; THRESHOLD_99-LABEL: define void @simple_cost_test(
 ; THRESHOLD_99-SAME: ptr [[PTR:%.*]]) #[[ATTR0:[0-9]+]] {
-; THRESHOLD_99-NEXT:    [[PTR0:%.*]] = getelementptr double, ptr [[PTR]], i32 0
-; THRESHOLD_99-NEXT:    [[PTR1:%.*]] = getelementptr double, ptr [[PTR]], i32 1, !sandboxvec [[META0:![0-9]+]]
+; THRESHOLD_99-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; THRESHOLD_99-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 8, !sandboxvec [[META0:![0-9]+]]
 ; THRESHOLD_99-NEXT:    [[LD0:%.*]] = load double, ptr [[PTR0]], align 8, !sandboxvec [[META0]]
 ; THRESHOLD_99-NEXT:    [[LD1:%.*]] = load double, ptr [[PTR1]], align 8, !sandboxvec [[META0]]
 ; THRESHOLD_99-NEXT:    store double [[LD0]], ptr [[PTR0]], align 8, !sandboxvec [[META0]]
@@ -32,8 +32,8 @@ define void @simple_cost_test(ptr %ptr) {
 define void @pack_cost_test_(ptr %ptr) {
 ; THRESHOLD_0-LABEL: define void @pack_cost_test_(
 ; THRESHOLD_0-SAME: ptr [[PTR:%.*]]) #[[ATTR0]] {
-; THRESHOLD_0-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
-; THRESHOLD_0-NEXT:    [[PTR1:%.*]] = getelementptr float, ptr [[PTR]], i32 1
+; THRESHOLD_0-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; THRESHOLD_0-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 4
 ; THRESHOLD_0-NEXT:    [[LD0:%.*]] = load float, ptr [[PTR0]], align 4
 ; THRESHOLD_0-NEXT:    [[LD1:%.*]] = load float, ptr [[PTR1]], align 4
 ; THRESHOLD_0-NEXT:    [[PACK4:%.*]] = insertelement <4 x float> poison, float [[LD0]], i32 0, !sandboxvec [[META1:![0-9]+]]
@@ -50,10 +50,10 @@ define void @pack_cost_test_(ptr %ptr) {
 ;
 ; THRESHOLD_99-LABEL: define void @pack_cost_test_(
 ; THRESHOLD_99-SAME: ptr [[PTR:%.*]]) #[[ATTR0]] {
-; THRESHOLD_99-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
-; THRESHOLD_99-NEXT:    [[PTR1:%.*]] = getelementptr float, ptr [[PTR]], i32 1
-; THRESHOLD_99-NEXT:    [[PTR2:%.*]] = getelementptr float, ptr [[PTR]], i32 2, !sandboxvec [[META1:![0-9]+]]
-; THRESHOLD_99-NEXT:    [[PTR3:%.*]] = getelementptr float, ptr [[PTR]], i32 3, !sandboxvec [[META1]]
+; THRESHOLD_99-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; THRESHOLD_99-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 4
+; THRESHOLD_99-NEXT:    [[PTR2:%.*]] = getelementptr i8, ptr [[PTR]], i64 8, !sandboxvec [[META1:![0-9]+]]
+; THRESHOLD_99-NEXT:    [[PTR3:%.*]] = getelementptr i8, ptr [[PTR]], i64 12, !sandboxvec [[META1]]
 ; THRESHOLD_99-NEXT:    [[LD0:%.*]] = load float, ptr [[PTR0]], align 4
 ; THRESHOLD_99-NEXT:    [[LD1:%.*]] = load float, ptr [[PTR1]], align 4
 ; THRESHOLD_99-NEXT:    [[MUL0:%.*]] = fmul float [[LD0]], [[LD0]], !sandboxvec [[META1]]

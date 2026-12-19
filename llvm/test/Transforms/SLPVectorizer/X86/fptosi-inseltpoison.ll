@@ -26,13 +26,13 @@ target datalayout = "e-m:e-i64:64-f80:128-n8:16:32:64-S128"
 define void @fptosi_8f64_8i64() #0 {
 ; SSE-LABEL: @fptosi_8f64_8i64(
 ; SSE-NEXT:    [[A0:%.*]] = load double, ptr @src64, align 8
-; SSE-NEXT:    [[A1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 1), align 8
-; SSE-NEXT:    [[A2:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 2), align 8
-; SSE-NEXT:    [[A3:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 3), align 8
-; SSE-NEXT:    [[A4:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 4), align 8
-; SSE-NEXT:    [[A5:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 5), align 8
-; SSE-NEXT:    [[A6:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 6), align 8
-; SSE-NEXT:    [[A7:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 7), align 8
+; SSE-NEXT:    [[A1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
+; SSE-NEXT:    [[A2:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 8
+; SSE-NEXT:    [[A3:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 24), align 8
+; SSE-NEXT:    [[A4:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 8
+; SSE-NEXT:    [[A5:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 40), align 8
+; SSE-NEXT:    [[A6:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 48), align 8
+; SSE-NEXT:    [[A7:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 56), align 8
 ; SSE-NEXT:    [[CVT0:%.*]] = fptosi double [[A0]] to i64
 ; SSE-NEXT:    [[CVT1:%.*]] = fptosi double [[A1]] to i64
 ; SSE-NEXT:    [[CVT2:%.*]] = fptosi double [[A2]] to i64
@@ -42,24 +42,24 @@ define void @fptosi_8f64_8i64() #0 {
 ; SSE-NEXT:    [[CVT6:%.*]] = fptosi double [[A6]] to i64
 ; SSE-NEXT:    [[CVT7:%.*]] = fptosi double [[A7]] to i64
 ; SSE-NEXT:    store i64 [[CVT0]], ptr @dst64, align 8
-; SSE-NEXT:    store i64 [[CVT1]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 1), align 8
-; SSE-NEXT:    store i64 [[CVT2]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 2), align 8
-; SSE-NEXT:    store i64 [[CVT3]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 3), align 8
-; SSE-NEXT:    store i64 [[CVT4]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 4), align 8
-; SSE-NEXT:    store i64 [[CVT5]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 5), align 8
-; SSE-NEXT:    store i64 [[CVT6]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 6), align 8
-; SSE-NEXT:    store i64 [[CVT7]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 7), align 8
+; SSE-NEXT:    store i64 [[CVT1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
+; SSE-NEXT:    store i64 [[CVT2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
+; SSE-NEXT:    store i64 [[CVT3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 8
+; SSE-NEXT:    store i64 [[CVT4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 8
+; SSE-NEXT:    store i64 [[CVT5]], ptr getelementptr inbounds (i8, ptr @dst64, i64 40), align 8
+; SSE-NEXT:    store i64 [[CVT6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 8
+; SSE-NEXT:    store i64 [[CVT7]], ptr getelementptr inbounds (i8, ptr @dst64, i64 56), align 8
 ; SSE-NEXT:    ret void
 ;
 ; AVX128-LABEL: @fptosi_8f64_8i64(
 ; AVX128-NEXT:    [[A0:%.*]] = load double, ptr @src64, align 8
-; AVX128-NEXT:    [[A1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 1), align 8
-; AVX128-NEXT:    [[A2:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 2), align 8
-; AVX128-NEXT:    [[A3:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 3), align 8
-; AVX128-NEXT:    [[A4:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 4), align 8
-; AVX128-NEXT:    [[A5:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 5), align 8
-; AVX128-NEXT:    [[A6:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 6), align 8
-; AVX128-NEXT:    [[A7:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 7), align 8
+; AVX128-NEXT:    [[A1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
+; AVX128-NEXT:    [[A2:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 8
+; AVX128-NEXT:    [[A3:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 24), align 8
+; AVX128-NEXT:    [[A4:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 8
+; AVX128-NEXT:    [[A5:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 40), align 8
+; AVX128-NEXT:    [[A6:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 48), align 8
+; AVX128-NEXT:    [[A7:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 56), align 8
 ; AVX128-NEXT:    [[CVT0:%.*]] = fptosi double [[A0]] to i64
 ; AVX128-NEXT:    [[CVT1:%.*]] = fptosi double [[A1]] to i64
 ; AVX128-NEXT:    [[CVT2:%.*]] = fptosi double [[A2]] to i64
@@ -69,24 +69,24 @@ define void @fptosi_8f64_8i64() #0 {
 ; AVX128-NEXT:    [[CVT6:%.*]] = fptosi double [[A6]] to i64
 ; AVX128-NEXT:    [[CVT7:%.*]] = fptosi double [[A7]] to i64
 ; AVX128-NEXT:    store i64 [[CVT0]], ptr @dst64, align 8
-; AVX128-NEXT:    store i64 [[CVT1]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 1), align 8
-; AVX128-NEXT:    store i64 [[CVT2]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 2), align 8
-; AVX128-NEXT:    store i64 [[CVT3]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 3), align 8
-; AVX128-NEXT:    store i64 [[CVT4]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 4), align 8
-; AVX128-NEXT:    store i64 [[CVT5]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 5), align 8
-; AVX128-NEXT:    store i64 [[CVT6]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 6), align 8
-; AVX128-NEXT:    store i64 [[CVT7]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 7), align 8
+; AVX128-NEXT:    store i64 [[CVT1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
+; AVX128-NEXT:    store i64 [[CVT2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
+; AVX128-NEXT:    store i64 [[CVT3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 8
+; AVX128-NEXT:    store i64 [[CVT4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 8
+; AVX128-NEXT:    store i64 [[CVT5]], ptr getelementptr inbounds (i8, ptr @dst64, i64 40), align 8
+; AVX128-NEXT:    store i64 [[CVT6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 8
+; AVX128-NEXT:    store i64 [[CVT7]], ptr getelementptr inbounds (i8, ptr @dst64, i64 56), align 8
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256NODQ-LABEL: @fptosi_8f64_8i64(
 ; AVX256NODQ-NEXT:    [[A0:%.*]] = load double, ptr @src64, align 8
-; AVX256NODQ-NEXT:    [[A1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 1), align 8
-; AVX256NODQ-NEXT:    [[A2:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 2), align 8
-; AVX256NODQ-NEXT:    [[A3:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 3), align 8
-; AVX256NODQ-NEXT:    [[A4:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 4), align 8
-; AVX256NODQ-NEXT:    [[A5:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 5), align 8
-; AVX256NODQ-NEXT:    [[A6:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 6), align 8
-; AVX256NODQ-NEXT:    [[A7:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 7), align 8
+; AVX256NODQ-NEXT:    [[A1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
+; AVX256NODQ-NEXT:    [[A2:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 8
+; AVX256NODQ-NEXT:    [[A3:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 24), align 8
+; AVX256NODQ-NEXT:    [[A4:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 8
+; AVX256NODQ-NEXT:    [[A5:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 40), align 8
+; AVX256NODQ-NEXT:    [[A6:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 48), align 8
+; AVX256NODQ-NEXT:    [[A7:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 56), align 8
 ; AVX256NODQ-NEXT:    [[CVT0:%.*]] = fptosi double [[A0]] to i64
 ; AVX256NODQ-NEXT:    [[CVT1:%.*]] = fptosi double [[A1]] to i64
 ; AVX256NODQ-NEXT:    [[CVT2:%.*]] = fptosi double [[A2]] to i64
@@ -96,22 +96,22 @@ define void @fptosi_8f64_8i64() #0 {
 ; AVX256NODQ-NEXT:    [[CVT6:%.*]] = fptosi double [[A6]] to i64
 ; AVX256NODQ-NEXT:    [[CVT7:%.*]] = fptosi double [[A7]] to i64
 ; AVX256NODQ-NEXT:    store i64 [[CVT0]], ptr @dst64, align 8
-; AVX256NODQ-NEXT:    store i64 [[CVT1]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 1), align 8
-; AVX256NODQ-NEXT:    store i64 [[CVT2]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 2), align 8
-; AVX256NODQ-NEXT:    store i64 [[CVT3]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 3), align 8
-; AVX256NODQ-NEXT:    store i64 [[CVT4]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 4), align 8
-; AVX256NODQ-NEXT:    store i64 [[CVT5]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 5), align 8
-; AVX256NODQ-NEXT:    store i64 [[CVT6]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 6), align 8
-; AVX256NODQ-NEXT:    store i64 [[CVT7]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 7), align 8
+; AVX256NODQ-NEXT:    store i64 [[CVT1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
+; AVX256NODQ-NEXT:    store i64 [[CVT2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
+; AVX256NODQ-NEXT:    store i64 [[CVT3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 8
+; AVX256NODQ-NEXT:    store i64 [[CVT4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 8
+; AVX256NODQ-NEXT:    store i64 [[CVT5]], ptr getelementptr inbounds (i8, ptr @dst64, i64 40), align 8
+; AVX256NODQ-NEXT:    store i64 [[CVT6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 8
+; AVX256NODQ-NEXT:    store i64 [[CVT7]], ptr getelementptr inbounds (i8, ptr @dst64, i64 56), align 8
 ; AVX256NODQ-NEXT:    ret void
 ;
 ; AVX256DQ-LABEL: @fptosi_8f64_8i64(
 ; AVX256DQ-NEXT:    [[TMP1:%.*]] = load <4 x double>, ptr @src64, align 8
 ; AVX256DQ-NEXT:    [[TMP2:%.*]] = fptosi <4 x double> [[TMP1]] to <4 x i64>
 ; AVX256DQ-NEXT:    store <4 x i64> [[TMP2]], ptr @dst64, align 8
-; AVX256DQ-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 4), align 8
+; AVX256DQ-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 8
 ; AVX256DQ-NEXT:    [[TMP4:%.*]] = fptosi <4 x double> [[TMP3]] to <4 x i64>
-; AVX256DQ-NEXT:    store <4 x i64> [[TMP4]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 4), align 8
+; AVX256DQ-NEXT:    store <4 x i64> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 8
 ; AVX256DQ-NEXT:    ret void
 ;
 ; AVX512-LABEL: @fptosi_8f64_8i64(
@@ -152,18 +152,18 @@ define void @fptosi_8f64_8i32() #0 {
 ; SSE-NEXT:    [[TMP1:%.*]] = load <4 x double>, ptr @src64, align 8
 ; SSE-NEXT:    [[TMP2:%.*]] = fptosi <4 x double> [[TMP1]] to <4 x i32>
 ; SSE-NEXT:    store <4 x i32> [[TMP2]], ptr @dst32, align 4
-; SSE-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 4), align 8
+; SSE-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 8
 ; SSE-NEXT:    [[TMP4:%.*]] = fptosi <4 x double> [[TMP3]] to <4 x i32>
-; SSE-NEXT:    store <4 x i32> [[TMP4]], ptr getelementptr inbounds ([16 x i32], ptr @dst32, i32 0, i64 4), align 4
+; SSE-NEXT:    store <4 x i32> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
 ; SSE-NEXT:    ret void
 ;
 ; AVX128-LABEL: @fptosi_8f64_8i32(
 ; AVX128-NEXT:    [[TMP1:%.*]] = load <4 x double>, ptr @src64, align 8
 ; AVX128-NEXT:    [[TMP2:%.*]] = fptosi <4 x double> [[TMP1]] to <4 x i32>
 ; AVX128-NEXT:    store <4 x i32> [[TMP2]], ptr @dst32, align 4
-; AVX128-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 4), align 8
+; AVX128-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 8
 ; AVX128-NEXT:    [[TMP4:%.*]] = fptosi <4 x double> [[TMP3]] to <4 x i32>
-; AVX128-NEXT:    store <4 x i32> [[TMP4]], ptr getelementptr inbounds ([16 x i32], ptr @dst32, i32 0, i64 4), align 4
+; AVX128-NEXT:    store <4 x i32> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256NODQ-LABEL: @fptosi_8f64_8i32(
@@ -286,13 +286,13 @@ define void @fptosi_8f64_8i8() #0 {
 define void @fptosi_8f32_8i64() #0 {
 ; SSE-LABEL: @fptosi_8f32_8i64(
 ; SSE-NEXT:    [[A0:%.*]] = load float, ptr @src32, align 4
-; SSE-NEXT:    [[A1:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 1), align 4
-; SSE-NEXT:    [[A2:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 2), align 4
-; SSE-NEXT:    [[A3:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 3), align 4
-; SSE-NEXT:    [[A4:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 4), align 4
-; SSE-NEXT:    [[A5:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 5), align 4
-; SSE-NEXT:    [[A6:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 6), align 4
-; SSE-NEXT:    [[A7:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 7), align 4
+; SSE-NEXT:    [[A1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 4), align 4
+; SSE-NEXT:    [[A2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 4
+; SSE-NEXT:    [[A3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 12), align 4
+; SSE-NEXT:    [[A4:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 4
+; SSE-NEXT:    [[A5:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 20), align 4
+; SSE-NEXT:    [[A6:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 24), align 4
+; SSE-NEXT:    [[A7:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 28), align 4
 ; SSE-NEXT:    [[CVT0:%.*]] = fptosi float [[A0]] to i64
 ; SSE-NEXT:    [[CVT1:%.*]] = fptosi float [[A1]] to i64
 ; SSE-NEXT:    [[CVT2:%.*]] = fptosi float [[A2]] to i64
@@ -302,24 +302,24 @@ define void @fptosi_8f32_8i64() #0 {
 ; SSE-NEXT:    [[CVT6:%.*]] = fptosi float [[A6]] to i64
 ; SSE-NEXT:    [[CVT7:%.*]] = fptosi float [[A7]] to i64
 ; SSE-NEXT:    store i64 [[CVT0]], ptr @dst64, align 8
-; SSE-NEXT:    store i64 [[CVT1]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 1), align 8
-; SSE-NEXT:    store i64 [[CVT2]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 2), align 8
-; SSE-NEXT:    store i64 [[CVT3]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 3), align 8
-; SSE-NEXT:    store i64 [[CVT4]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 4), align 8
-; SSE-NEXT:    store i64 [[CVT5]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 5), align 8
-; SSE-NEXT:    store i64 [[CVT6]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 6), align 8
-; SSE-NEXT:    store i64 [[CVT7]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 7), align 8
+; SSE-NEXT:    store i64 [[CVT1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
+; SSE-NEXT:    store i64 [[CVT2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
+; SSE-NEXT:    store i64 [[CVT3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 8
+; SSE-NEXT:    store i64 [[CVT4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 8
+; SSE-NEXT:    store i64 [[CVT5]], ptr getelementptr inbounds (i8, ptr @dst64, i64 40), align 8
+; SSE-NEXT:    store i64 [[CVT6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 8
+; SSE-NEXT:    store i64 [[CVT7]], ptr getelementptr inbounds (i8, ptr @dst64, i64 56), align 8
 ; SSE-NEXT:    ret void
 ;
 ; AVX128-LABEL: @fptosi_8f32_8i64(
 ; AVX128-NEXT:    [[A0:%.*]] = load float, ptr @src32, align 4
-; AVX128-NEXT:    [[A1:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 1), align 4
-; AVX128-NEXT:    [[A2:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 2), align 4
-; AVX128-NEXT:    [[A3:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 3), align 4
-; AVX128-NEXT:    [[A4:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 4), align 4
-; AVX128-NEXT:    [[A5:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 5), align 4
-; AVX128-NEXT:    [[A6:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 6), align 4
-; AVX128-NEXT:    [[A7:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 7), align 4
+; AVX128-NEXT:    [[A1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 4), align 4
+; AVX128-NEXT:    [[A2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 4
+; AVX128-NEXT:    [[A3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 12), align 4
+; AVX128-NEXT:    [[A4:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 4
+; AVX128-NEXT:    [[A5:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 20), align 4
+; AVX128-NEXT:    [[A6:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 24), align 4
+; AVX128-NEXT:    [[A7:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 28), align 4
 ; AVX128-NEXT:    [[CVT0:%.*]] = fptosi float [[A0]] to i64
 ; AVX128-NEXT:    [[CVT1:%.*]] = fptosi float [[A1]] to i64
 ; AVX128-NEXT:    [[CVT2:%.*]] = fptosi float [[A2]] to i64
@@ -329,24 +329,24 @@ define void @fptosi_8f32_8i64() #0 {
 ; AVX128-NEXT:    [[CVT6:%.*]] = fptosi float [[A6]] to i64
 ; AVX128-NEXT:    [[CVT7:%.*]] = fptosi float [[A7]] to i64
 ; AVX128-NEXT:    store i64 [[CVT0]], ptr @dst64, align 8
-; AVX128-NEXT:    store i64 [[CVT1]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 1), align 8
-; AVX128-NEXT:    store i64 [[CVT2]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 2), align 8
-; AVX128-NEXT:    store i64 [[CVT3]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 3), align 8
-; AVX128-NEXT:    store i64 [[CVT4]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 4), align 8
-; AVX128-NEXT:    store i64 [[CVT5]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 5), align 8
-; AVX128-NEXT:    store i64 [[CVT6]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 6), align 8
-; AVX128-NEXT:    store i64 [[CVT7]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 7), align 8
+; AVX128-NEXT:    store i64 [[CVT1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
+; AVX128-NEXT:    store i64 [[CVT2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
+; AVX128-NEXT:    store i64 [[CVT3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 8
+; AVX128-NEXT:    store i64 [[CVT4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 8
+; AVX128-NEXT:    store i64 [[CVT5]], ptr getelementptr inbounds (i8, ptr @dst64, i64 40), align 8
+; AVX128-NEXT:    store i64 [[CVT6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 8
+; AVX128-NEXT:    store i64 [[CVT7]], ptr getelementptr inbounds (i8, ptr @dst64, i64 56), align 8
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256NODQ-LABEL: @fptosi_8f32_8i64(
 ; AVX256NODQ-NEXT:    [[A0:%.*]] = load float, ptr @src32, align 4
-; AVX256NODQ-NEXT:    [[A1:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 1), align 4
-; AVX256NODQ-NEXT:    [[A2:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 2), align 4
-; AVX256NODQ-NEXT:    [[A3:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 3), align 4
-; AVX256NODQ-NEXT:    [[A4:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 4), align 4
-; AVX256NODQ-NEXT:    [[A5:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 5), align 4
-; AVX256NODQ-NEXT:    [[A6:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 6), align 4
-; AVX256NODQ-NEXT:    [[A7:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 7), align 4
+; AVX256NODQ-NEXT:    [[A1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 4), align 4
+; AVX256NODQ-NEXT:    [[A2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 4
+; AVX256NODQ-NEXT:    [[A3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 12), align 4
+; AVX256NODQ-NEXT:    [[A4:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 4
+; AVX256NODQ-NEXT:    [[A5:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 20), align 4
+; AVX256NODQ-NEXT:    [[A6:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 24), align 4
+; AVX256NODQ-NEXT:    [[A7:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 28), align 4
 ; AVX256NODQ-NEXT:    [[CVT0:%.*]] = fptosi float [[A0]] to i64
 ; AVX256NODQ-NEXT:    [[CVT1:%.*]] = fptosi float [[A1]] to i64
 ; AVX256NODQ-NEXT:    [[CVT2:%.*]] = fptosi float [[A2]] to i64
@@ -356,22 +356,22 @@ define void @fptosi_8f32_8i64() #0 {
 ; AVX256NODQ-NEXT:    [[CVT6:%.*]] = fptosi float [[A6]] to i64
 ; AVX256NODQ-NEXT:    [[CVT7:%.*]] = fptosi float [[A7]] to i64
 ; AVX256NODQ-NEXT:    store i64 [[CVT0]], ptr @dst64, align 8
-; AVX256NODQ-NEXT:    store i64 [[CVT1]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 1), align 8
-; AVX256NODQ-NEXT:    store i64 [[CVT2]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 2), align 8
-; AVX256NODQ-NEXT:    store i64 [[CVT3]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 3), align 8
-; AVX256NODQ-NEXT:    store i64 [[CVT4]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 4), align 8
-; AVX256NODQ-NEXT:    store i64 [[CVT5]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 5), align 8
-; AVX256NODQ-NEXT:    store i64 [[CVT6]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 6), align 8
-; AVX256NODQ-NEXT:    store i64 [[CVT7]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 7), align 8
+; AVX256NODQ-NEXT:    store i64 [[CVT1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
+; AVX256NODQ-NEXT:    store i64 [[CVT2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
+; AVX256NODQ-NEXT:    store i64 [[CVT3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 8
+; AVX256NODQ-NEXT:    store i64 [[CVT4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 8
+; AVX256NODQ-NEXT:    store i64 [[CVT5]], ptr getelementptr inbounds (i8, ptr @dst64, i64 40), align 8
+; AVX256NODQ-NEXT:    store i64 [[CVT6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 8
+; AVX256NODQ-NEXT:    store i64 [[CVT7]], ptr getelementptr inbounds (i8, ptr @dst64, i64 56), align 8
 ; AVX256NODQ-NEXT:    ret void
 ;
 ; AVX256DQ-LABEL: @fptosi_8f32_8i64(
 ; AVX256DQ-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr @src32, align 4
 ; AVX256DQ-NEXT:    [[TMP2:%.*]] = fptosi <4 x float> [[TMP1]] to <4 x i64>
 ; AVX256DQ-NEXT:    store <4 x i64> [[TMP2]], ptr @dst64, align 8
-; AVX256DQ-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 4), align 4
+; AVX256DQ-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 4
 ; AVX256DQ-NEXT:    [[TMP4:%.*]] = fptosi <4 x float> [[TMP3]] to <4 x i64>
-; AVX256DQ-NEXT:    store <4 x i64> [[TMP4]], ptr getelementptr inbounds ([8 x i64], ptr @dst64, i32 0, i64 4), align 8
+; AVX256DQ-NEXT:    store <4 x i64> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 8
 ; AVX256DQ-NEXT:    ret void
 ;
 ; AVX512-LABEL: @fptosi_8f32_8i64(
@@ -412,18 +412,18 @@ define void @fptosi_8f32_8i32() #0 {
 ; SSE-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr @src32, align 4
 ; SSE-NEXT:    [[TMP2:%.*]] = fptosi <4 x float> [[TMP1]] to <4 x i32>
 ; SSE-NEXT:    store <4 x i32> [[TMP2]], ptr @dst32, align 4
-; SSE-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 4), align 4
+; SSE-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 4
 ; SSE-NEXT:    [[TMP4:%.*]] = fptosi <4 x float> [[TMP3]] to <4 x i32>
-; SSE-NEXT:    store <4 x i32> [[TMP4]], ptr getelementptr inbounds ([16 x i32], ptr @dst32, i32 0, i64 4), align 4
+; SSE-NEXT:    store <4 x i32> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
 ; SSE-NEXT:    ret void
 ;
 ; AVX128-LABEL: @fptosi_8f32_8i32(
 ; AVX128-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr @src32, align 4
 ; AVX128-NEXT:    [[TMP2:%.*]] = fptosi <4 x float> [[TMP1]] to <4 x i32>
 ; AVX128-NEXT:    store <4 x i32> [[TMP2]], ptr @dst32, align 4
-; AVX128-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 4), align 4
+; AVX128-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 4
 ; AVX128-NEXT:    [[TMP4:%.*]] = fptosi <4 x float> [[TMP3]] to <4 x i32>
-; AVX128-NEXT:    store <4 x i32> [[TMP4]], ptr getelementptr inbounds ([16 x i32], ptr @dst32, i32 0, i64 4), align 4
+; AVX128-NEXT:    store <4 x i32> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256NODQ-LABEL: @fptosi_8f32_8i32(

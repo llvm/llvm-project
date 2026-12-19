@@ -5,7 +5,7 @@
 define void @seed_bundle_cross_erasure(ptr %ptr) {
 ; CHECK-LABEL: define void @seed_bundle_cross_erasure(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr inbounds i32, ptr [[PTR]], i64 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECL:%.*]] = load <2 x i32>, ptr [[PTR0]], align 4, !sandboxvec [[META0:![0-9]+]]
 ; CHECK-NEXT:    store <2 x i32> [[VECL]], ptr [[PTR0]], align 4, !sandboxvec [[META0]]
 ; CHECK-NEXT:    ret void

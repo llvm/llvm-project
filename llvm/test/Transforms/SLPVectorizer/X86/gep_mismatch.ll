@@ -14,8 +14,8 @@ define void @foo() {
 ; CHECK-NEXT:    [[LS1_PH:%.*]] = phi ptr [ [[_TMP1:%.*]], [[BB1]] ], [ undef, [[ENTRY:%.*]] ]
 ; CHECK-NEXT:    [[LS2_PH:%.*]] = phi ptr [ [[_TMP2:%.*]], [[BB1]] ], [ undef, [[ENTRY]] ]
 ; CHECK-NEXT:    store float undef, ptr [[LS1_PH]], align 4
-; CHECK-NEXT:    [[_TMP1]] = getelementptr float, ptr [[LS1_PH]], i32 1
-; CHECK-NEXT:    [[_TMP2]] = getelementptr float, ptr [[LS2_PH]], i64 4
+; CHECK-NEXT:    [[_TMP1]] = getelementptr i8, ptr [[LS1_PH]], i64 4
+; CHECK-NEXT:    [[_TMP2]] = getelementptr i8, ptr [[LS2_PH]], i64 16
 ; CHECK-NEXT:    br i1 false, label [[BB1]], label [[BB2:%.*]]
 ; CHECK:       bb2:
 ; CHECK-NEXT:    ret void

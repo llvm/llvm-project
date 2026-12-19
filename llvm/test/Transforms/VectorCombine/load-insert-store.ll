@@ -888,12 +888,12 @@ define i32 @insert_store_maximum_scan_instrs(i32 %arg, ptr %arg1, ptr %arg2, i8 
 ; CHECK-NEXT:    [[I10:%.*]] = lshr i32 [[I6]], 11
 ; CHECK-NEXT:    [[I11:%.*]] = and i32 [[I10]], 32767
 ; CHECK-NEXT:    [[I12:%.*]] = zext i8 [[I9]] to i64
-; CHECK-NEXT:    [[I13:%.*]] = getelementptr inbounds i16, ptr [[ARG1:%.*]], i64 [[I12]]
+; CHECK-NEXT:    [[I13:%.*]] = getelementptr inbounds [2 x i8], ptr [[ARG1:%.*]], i64 [[I12]]
 ; CHECK-NEXT:    [[I14:%.*]] = load i16, ptr [[I13]], align 2
 ; CHECK-NEXT:    [[I15:%.*]] = zext i16 [[I14]] to i32
 ; CHECK-NEXT:    [[I16:%.*]] = add nuw nsw i8 [[I9]], 1
 ; CHECK-NEXT:    [[I17:%.*]] = zext i8 [[I16]] to i64
-; CHECK-NEXT:    [[I18:%.*]] = getelementptr inbounds i16, ptr [[ARG1]], i64 [[I17]]
+; CHECK-NEXT:    [[I18:%.*]] = getelementptr inbounds [2 x i8], ptr [[ARG1]], i64 [[I17]]
 ; CHECK-NEXT:    [[I19:%.*]] = load i16, ptr [[I18]], align 2
 ; CHECK-NEXT:    [[I20:%.*]] = zext i16 [[I19]] to i32
 ; CHECK-NEXT:    [[I21:%.*]] = sub nsw i32 [[I20]], [[I15]]

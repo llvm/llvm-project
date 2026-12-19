@@ -30,9 +30,9 @@ define i32 @test1() nounwind  {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[S1:%.*]] = alloca [[STRUCT_SS:%.*]], align 8
 ; CHECK-NEXT:    [[S:%.*]] = alloca [[STRUCT_SS]], align 8
-; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr [[STRUCT_SS]], ptr [[S]], i32 0, i32 0
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[S]], i32 0
 ; CHECK-NEXT:    store i32 1, ptr [[TMP1]], align 8
-; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr [[STRUCT_SS]], ptr [[S]], i32 0, i32 1
+; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[S]], i32 4
 ; CHECK-NEXT:    store i64 2, ptr [[TMP4]], align 4
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[S1]])
 ; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[S1]], ptr [[S]], i64 12, i1 false)
@@ -68,9 +68,9 @@ define i32 @test2() nounwind  {
 ; CHECK-SAME: ) #[[ATTR0]] {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[S:%.*]] = alloca [[STRUCT_SS:%.*]], align 8
-; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr [[STRUCT_SS]], ptr [[S]], i32 0, i32 0
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[S]], i32 0
 ; CHECK-NEXT:    store i32 1, ptr [[TMP1]], align 8
-; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr [[STRUCT_SS]], ptr [[S]], i32 0, i32 1
+; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[S]], i32 4
 ; CHECK-NEXT:    store i64 2, ptr [[TMP4]], align 4
 ; CHECK-NEXT:    [[TMP1_I:%.*]] = load i32, ptr [[S]], align 4
 ; CHECK-NEXT:    [[TMP2_I:%.*]] = add i32 [[TMP1_I]], 1
@@ -220,11 +220,11 @@ define i8 @byval_fp80_alloc_size() {
 ; CHECK-LABEL: define i8 @byval_fp80_alloc_size() {
 ; CHECK-NEXT:    [[P1:%.*]] = alloca x86_fp80, align 16
 ; CHECK-NEXT:    [[P:%.*]] = alloca [16 x i8], align 16
-; CHECK-NEXT:    [[Q:%.*]] = getelementptr i8, ptr [[P]], i64 10
+; CHECK-NEXT:    [[Q:%.*]] = getelementptr i8, ptr [[P]], i32 10
 ; CHECK-NEXT:    store i8 -86, ptr [[Q]], align 1
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[P1]])
 ; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 16 [[P1]], ptr [[P]], i64 16, i1 false)
-; CHECK-NEXT:    [[Q_I:%.*]] = getelementptr i8, ptr [[P1]], i64 10
+; CHECK-NEXT:    [[Q_I:%.*]] = getelementptr i8, ptr [[P1]], i32 10
 ; CHECK-NEXT:    [[V_I:%.*]] = load i8, ptr [[Q_I]], align 1
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr [[P1]])
 ; CHECK-NEXT:    ret i8 [[V_I]]
@@ -246,11 +246,11 @@ define i8 @byval_i24_alloc_size() {
 ; CHECK-LABEL: define i8 @byval_i24_alloc_size() {
 ; CHECK-NEXT:    [[P1:%.*]] = alloca i24, align 4
 ; CHECK-NEXT:    [[P:%.*]] = alloca [4 x i8], align 4
-; CHECK-NEXT:    [[Q:%.*]] = getelementptr i8, ptr [[P]], i64 3
+; CHECK-NEXT:    [[Q:%.*]] = getelementptr i8, ptr [[P]], i32 3
 ; CHECK-NEXT:    store i8 -86, ptr [[Q]], align 1
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[P1]])
 ; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[P1]], ptr [[P]], i64 4, i1 false)
-; CHECK-NEXT:    [[Q_I:%.*]] = getelementptr i8, ptr [[P1]], i64 3
+; CHECK-NEXT:    [[Q_I:%.*]] = getelementptr i8, ptr [[P1]], i32 3
 ; CHECK-NEXT:    [[V_I:%.*]] = load i8, ptr [[Q_I]], align 1
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr [[P1]])
 ; CHECK-NEXT:    ret i8 [[V_I]]

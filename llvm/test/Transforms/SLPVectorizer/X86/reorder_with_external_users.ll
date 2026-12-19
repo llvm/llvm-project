@@ -16,7 +16,7 @@ define void @rotate_with_external_users(ptr %A, ptr %ptr) {
 ; CHECK-NEXT:    [[ADD2:%.*]] = fadd double [[LD]], 2.200000e+00
 ; CHECK-NEXT:    [[TMP4:%.*]] = fmul double [[ADD1]], 1.100000e+00
 ; CHECK-NEXT:    [[TMP7:%.*]] = fmul double [[ADD2]], 2.200000e+00
-; CHECK-NEXT:    [[PTRA2:%.*]] = getelementptr inbounds double, ptr [[A:%.*]], i64 1
+; CHECK-NEXT:    [[PTRA2:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i64 8
 ; CHECK-NEXT:    store double [[TMP7]], ptr [[A]], align 8
 ; CHECK-NEXT:    store double [[TMP4]], ptr [[PTRA2]], align 8
 ; CHECK-NEXT:    br label [[BB2:%.*]]
@@ -58,7 +58,7 @@ define void @non_consecutive_external_users(ptr %A, ptr %ptr) {
 ; CHECK-NEXT:    [[TMP1:%.*]] = fadd <4 x double> [[SHUFFLE]], <double 1.100000e+00, double 2.200000e+00, double 3.300000e+00, double 4.400000e+00>
 ; CHECK-NEXT:    [[TMP2:%.*]] = fadd <4 x double> [[TMP1]], <double 1.100000e+00, double 2.200000e+00, double 3.300000e+00, double 4.400000e+00>
 ; CHECK-NEXT:    [[TMP3:%.*]] = fmul <4 x double> [[TMP2]], <double 1.100000e+00, double 2.200000e+00, double 3.300000e+00, double 4.400000e+00>
-; CHECK-NEXT:    [[PTRA4:%.*]] = getelementptr inbounds double, ptr [[A:%.*]], i64 3
+; CHECK-NEXT:    [[PTRA4:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i64 24
 ; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <4 x double> [[TMP3]], i64 3
 ; CHECK-NEXT:    store double [[TMP4]], ptr [[A]], align 8
 ; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <4 x double> [[TMP3]], i64 2

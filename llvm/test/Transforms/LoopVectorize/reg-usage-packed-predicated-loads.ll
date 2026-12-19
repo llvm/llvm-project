@@ -28,10 +28,10 @@ define i32 @packed_loads_only_used_after_loop(ptr noalias %a, ptr noalias %b, i6
 ; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <2 x i1> [[TMP1]], i64 0
 ; CHECK-NEXT:    br i1 [[TMP5]], label %[[PRED_LOAD_IF:.*]], label %[[PRED_LOAD_CONTINUE:.*]]
 ; CHECK:       [[PRED_LOAD_IF]]:
-; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[TMP7:%.*]] = load i32, ptr [[TMP6]], align 4
 ; CHECK-NEXT:    [[TMP8:%.*]] = insertelement <2 x i32> poison, i32 [[TMP7]], i64 0
-; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[TMP10:%.*]] = load i32, ptr [[TMP9]], align 4
 ; CHECK-NEXT:    [[TMP11:%.*]] = insertelement <2 x i32> poison, i32 [[TMP10]], i64 0
 ; CHECK-NEXT:    br label %[[PRED_LOAD_CONTINUE]]
@@ -42,10 +42,10 @@ define i32 @packed_loads_only_used_after_loop(ptr noalias %a, ptr noalias %b, i6
 ; CHECK-NEXT:    br i1 [[TMP14]], label %[[PRED_LOAD_IF1:.*]], label %[[PRED_LOAD_CONTINUE2:.*]]
 ; CHECK:       [[PRED_LOAD_IF1]]:
 ; CHECK-NEXT:    [[TMP15:%.*]] = add i64 [[INDEX]], 1
-; CHECK-NEXT:    [[TMP16:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[TMP15]]
+; CHECK-NEXT:    [[TMP16:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP15]]
 ; CHECK-NEXT:    [[TMP17:%.*]] = load i32, ptr [[TMP16]], align 4
 ; CHECK-NEXT:    [[TMP18:%.*]] = insertelement <2 x i32> [[TMP12]], i32 [[TMP17]], i64 1
-; CHECK-NEXT:    [[TMP19:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[TMP15]]
+; CHECK-NEXT:    [[TMP19:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP15]]
 ; CHECK-NEXT:    [[TMP20:%.*]] = load i32, ptr [[TMP19]], align 4
 ; CHECK-NEXT:    [[TMP21:%.*]] = insertelement <2 x i32> [[TMP13]], i32 [[TMP20]], i64 1
 ; CHECK-NEXT:    br label %[[PRED_LOAD_CONTINUE2]]
@@ -56,10 +56,10 @@ define i32 @packed_loads_only_used_after_loop(ptr noalias %a, ptr noalias %b, i6
 ; CHECK-NEXT:    br i1 [[TMP24]], label %[[PRED_LOAD_IF3:.*]], label %[[PRED_LOAD_CONTINUE4:.*]]
 ; CHECK:       [[PRED_LOAD_IF3]]:
 ; CHECK-NEXT:    [[TMP25:%.*]] = add i64 [[INDEX]], 2
-; CHECK-NEXT:    [[TMP26:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[TMP25]]
+; CHECK-NEXT:    [[TMP26:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP25]]
 ; CHECK-NEXT:    [[TMP27:%.*]] = load i32, ptr [[TMP26]], align 4
 ; CHECK-NEXT:    [[TMP28:%.*]] = insertelement <2 x i32> poison, i32 [[TMP27]], i64 0
-; CHECK-NEXT:    [[TMP29:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[TMP25]]
+; CHECK-NEXT:    [[TMP29:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP25]]
 ; CHECK-NEXT:    [[TMP30:%.*]] = load i32, ptr [[TMP29]], align 4
 ; CHECK-NEXT:    [[TMP31:%.*]] = insertelement <2 x i32> poison, i32 [[TMP30]], i64 0
 ; CHECK-NEXT:    br label %[[PRED_LOAD_CONTINUE4]]
@@ -70,10 +70,10 @@ define i32 @packed_loads_only_used_after_loop(ptr noalias %a, ptr noalias %b, i6
 ; CHECK-NEXT:    br i1 [[TMP34]], label %[[PRED_LOAD_IF5:.*]], label %[[PRED_LOAD_CONTINUE6:.*]]
 ; CHECK:       [[PRED_LOAD_IF5]]:
 ; CHECK-NEXT:    [[TMP35:%.*]] = add i64 [[INDEX]], 3
-; CHECK-NEXT:    [[TMP36:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[TMP35]]
+; CHECK-NEXT:    [[TMP36:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP35]]
 ; CHECK-NEXT:    [[TMP37:%.*]] = load i32, ptr [[TMP36]], align 4
 ; CHECK-NEXT:    [[TMP38:%.*]] = insertelement <2 x i32> [[TMP32]], i32 [[TMP37]], i64 1
-; CHECK-NEXT:    [[TMP39:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[TMP35]]
+; CHECK-NEXT:    [[TMP39:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP35]]
 ; CHECK-NEXT:    [[TMP40:%.*]] = load i32, ptr [[TMP39]], align 4
 ; CHECK-NEXT:    [[TMP41:%.*]] = insertelement <2 x i32> [[TMP33]], i32 [[TMP40]], i64 1
 ; CHECK-NEXT:    br label %[[PRED_LOAD_CONTINUE6]]
@@ -84,10 +84,10 @@ define i32 @packed_loads_only_used_after_loop(ptr noalias %a, ptr noalias %b, i6
 ; CHECK-NEXT:    br i1 [[TMP44]], label %[[PRED_LOAD_IF7:.*]], label %[[PRED_LOAD_CONTINUE8:.*]]
 ; CHECK:       [[PRED_LOAD_IF7]]:
 ; CHECK-NEXT:    [[TMP45:%.*]] = add i64 [[INDEX]], 4
-; CHECK-NEXT:    [[TMP46:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[TMP45]]
+; CHECK-NEXT:    [[TMP46:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP45]]
 ; CHECK-NEXT:    [[TMP47:%.*]] = load i32, ptr [[TMP46]], align 4
 ; CHECK-NEXT:    [[TMP48:%.*]] = insertelement <2 x i32> poison, i32 [[TMP47]], i64 0
-; CHECK-NEXT:    [[TMP49:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[TMP45]]
+; CHECK-NEXT:    [[TMP49:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP45]]
 ; CHECK-NEXT:    [[TMP50:%.*]] = load i32, ptr [[TMP49]], align 4
 ; CHECK-NEXT:    [[TMP51:%.*]] = insertelement <2 x i32> poison, i32 [[TMP50]], i64 0
 ; CHECK-NEXT:    br label %[[PRED_LOAD_CONTINUE8]]
@@ -98,10 +98,10 @@ define i32 @packed_loads_only_used_after_loop(ptr noalias %a, ptr noalias %b, i6
 ; CHECK-NEXT:    br i1 [[TMP54]], label %[[PRED_LOAD_IF9:.*]], label %[[PRED_LOAD_CONTINUE10:.*]]
 ; CHECK:       [[PRED_LOAD_IF9]]:
 ; CHECK-NEXT:    [[TMP55:%.*]] = add i64 [[INDEX]], 5
-; CHECK-NEXT:    [[TMP56:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[TMP55]]
+; CHECK-NEXT:    [[TMP56:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP55]]
 ; CHECK-NEXT:    [[TMP57:%.*]] = load i32, ptr [[TMP56]], align 4
 ; CHECK-NEXT:    [[TMP58:%.*]] = insertelement <2 x i32> [[TMP52]], i32 [[TMP57]], i64 1
-; CHECK-NEXT:    [[TMP59:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[TMP55]]
+; CHECK-NEXT:    [[TMP59:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP55]]
 ; CHECK-NEXT:    [[TMP60:%.*]] = load i32, ptr [[TMP59]], align 4
 ; CHECK-NEXT:    [[TMP61:%.*]] = insertelement <2 x i32> [[TMP53]], i32 [[TMP60]], i64 1
 ; CHECK-NEXT:    br label %[[PRED_LOAD_CONTINUE10]]
@@ -112,10 +112,10 @@ define i32 @packed_loads_only_used_after_loop(ptr noalias %a, ptr noalias %b, i6
 ; CHECK-NEXT:    br i1 [[TMP64]], label %[[PRED_LOAD_IF11:.*]], label %[[PRED_LOAD_CONTINUE12:.*]]
 ; CHECK:       [[PRED_LOAD_IF11]]:
 ; CHECK-NEXT:    [[TMP65:%.*]] = add i64 [[INDEX]], 6
-; CHECK-NEXT:    [[TMP66:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[TMP65]]
+; CHECK-NEXT:    [[TMP66:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP65]]
 ; CHECK-NEXT:    [[TMP67:%.*]] = load i32, ptr [[TMP66]], align 4
 ; CHECK-NEXT:    [[TMP68:%.*]] = insertelement <2 x i32> poison, i32 [[TMP67]], i64 0
-; CHECK-NEXT:    [[TMP69:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[TMP65]]
+; CHECK-NEXT:    [[TMP69:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP65]]
 ; CHECK-NEXT:    [[TMP70:%.*]] = load i32, ptr [[TMP69]], align 4
 ; CHECK-NEXT:    [[TMP71:%.*]] = insertelement <2 x i32> poison, i32 [[TMP70]], i64 0
 ; CHECK-NEXT:    br label %[[PRED_LOAD_CONTINUE12]]
@@ -126,10 +126,10 @@ define i32 @packed_loads_only_used_after_loop(ptr noalias %a, ptr noalias %b, i6
 ; CHECK-NEXT:    br i1 [[TMP74]], label %[[PRED_LOAD_IF13:.*]], label %[[PRED_LOAD_CONTINUE14]]
 ; CHECK:       [[PRED_LOAD_IF13]]:
 ; CHECK-NEXT:    [[TMP75:%.*]] = add i64 [[INDEX]], 7
-; CHECK-NEXT:    [[TMP76:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[TMP75]]
+; CHECK-NEXT:    [[TMP76:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP75]]
 ; CHECK-NEXT:    [[TMP77:%.*]] = load i32, ptr [[TMP76]], align 4
 ; CHECK-NEXT:    [[TMP78:%.*]] = insertelement <2 x i32> [[TMP72]], i32 [[TMP77]], i64 1
-; CHECK-NEXT:    [[TMP79:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[TMP75]]
+; CHECK-NEXT:    [[TMP79:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[TMP75]]
 ; CHECK-NEXT:    [[TMP80:%.*]] = load i32, ptr [[TMP79]], align 4
 ; CHECK-NEXT:    [[TMP81:%.*]] = insertelement <2 x i32> [[TMP73]], i32 [[TMP80]], i64 1
 ; CHECK-NEXT:    br label %[[PRED_LOAD_CONTINUE14]]

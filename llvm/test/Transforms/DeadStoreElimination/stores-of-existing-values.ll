@@ -658,7 +658,7 @@ exit:
 
 define void @scalable_scalable_redundant_store(ptr %ptr) {
 ; CHECK-LABEL: @scalable_scalable_redundant_store(
-; CHECK-NEXT:    [[GEP_PTR_2:%.*]] = getelementptr i64, ptr [[PTR:%.*]], i64 2
+; CHECK-NEXT:    [[GEP_PTR_2:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i64 16
 ; CHECK-NEXT:    store <vscale x 2 x i64> zeroinitializer, ptr [[GEP_PTR_2]], align 16
 ; CHECK-NEXT:    store <vscale x 4 x i64> zeroinitializer, ptr [[PTR]], align 32
 ; CHECK-NEXT:    ret void
@@ -671,7 +671,7 @@ define void @scalable_scalable_redundant_store(ptr %ptr) {
 
 define void @scalable_scalable_neg(ptr %ptr) {
 ; CHECK-LABEL: @scalable_scalable_neg(
-; CHECK-NEXT:    [[GEP_PTR_8:%.*]] = getelementptr i64, ptr [[PTR:%.*]], i64 8
+; CHECK-NEXT:    [[GEP_PTR_8:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i64 64
 ; CHECK-NEXT:    store <vscale x 4 x i64> zeroinitializer, ptr [[GEP_PTR_8]], align 32
 ; CHECK-NEXT:    store <vscale x 2 x i64> zeroinitializer, ptr [[PTR]], align 16
 ; CHECK-NEXT:    ret void
@@ -684,7 +684,7 @@ define void @scalable_scalable_neg(ptr %ptr) {
 
 define void @scalable_scalable_nonconst_offset_neg(ptr %ptr, i64 %i) {
 ; CHECK-LABEL: @scalable_scalable_nonconst_offset_neg(
-; CHECK-NEXT:    [[GEP_PTR_I:%.*]] = getelementptr i64, ptr [[PTR:%.*]], i64 [[I:%.*]]
+; CHECK-NEXT:    [[GEP_PTR_I:%.*]] = getelementptr [8 x i8], ptr [[PTR:%.*]], i64 [[I:%.*]]
 ; CHECK-NEXT:    store <vscale x 2 x i64> zeroinitializer, ptr [[GEP_PTR_I]], align 16
 ; CHECK-NEXT:    store <vscale x 4 x i64> zeroinitializer, ptr [[PTR]], align 32
 ; CHECK-NEXT:    ret void
@@ -697,7 +697,7 @@ define void @scalable_scalable_nonconst_offset_neg(ptr %ptr, i64 %i) {
 
 define void @scalable_fixed_redundant_store(ptr %ptr) vscale_range(1, 2) {
 ; CHECK-LABEL: @scalable_fixed_redundant_store(
-; CHECK-NEXT:    [[GEP_PTR_2:%.*]] = getelementptr i64, ptr [[PTR:%.*]], i64 2
+; CHECK-NEXT:    [[GEP_PTR_2:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i64 16
 ; CHECK-NEXT:    store <2 x i64> zeroinitializer, ptr [[GEP_PTR_2]], align 16
 ; CHECK-NEXT:    store <vscale x 4 x i64> zeroinitializer, ptr [[PTR]], align 32
 ; CHECK-NEXT:    ret void
@@ -710,7 +710,7 @@ define void @scalable_fixed_redundant_store(ptr %ptr) vscale_range(1, 2) {
 
 define void @scalable_fixed_neg(ptr %ptr) vscale_range(1, 2) {
 ; CHECK-LABEL: @scalable_fixed_neg(
-; CHECK-NEXT:    [[GEP_PTR_16:%.*]] = getelementptr i64, ptr [[PTR:%.*]], i64 16
+; CHECK-NEXT:    [[GEP_PTR_16:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i64 128
 ; CHECK-NEXT:    store <2 x i64> zeroinitializer, ptr [[GEP_PTR_16]], align 16
 ; CHECK-NEXT:    store <vscale x 4 x i64> zeroinitializer, ptr [[PTR]], align 32
 ; CHECK-NEXT:    ret void
@@ -723,7 +723,7 @@ define void @scalable_fixed_neg(ptr %ptr) vscale_range(1, 2) {
 
 define void @fixed_scalable_redundant_store(ptr %ptr) vscale_range(1, 2) {
 ; CHECK-LABEL: @fixed_scalable_redundant_store(
-; CHECK-NEXT:    [[GEP_PTR_2:%.*]] = getelementptr i64, ptr [[PTR:%.*]], i64 2
+; CHECK-NEXT:    [[GEP_PTR_2:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i64 16
 ; CHECK-NEXT:    store <vscale x 2 x i64> zeroinitializer, ptr [[GEP_PTR_2]], align 16
 ; CHECK-NEXT:    store <8 x i64> zeroinitializer, ptr [[PTR]], align 64
 ; CHECK-NEXT:    ret void
@@ -736,7 +736,7 @@ define void @fixed_scalable_redundant_store(ptr %ptr) vscale_range(1, 2) {
 
 define void @fixed_scalable_neg(ptr %ptr) vscale_range(1, 2) {
 ; CHECK-LABEL: @fixed_scalable_neg(
-; CHECK-NEXT:    [[GEP_PTR_2:%.*]] = getelementptr i64, ptr [[PTR:%.*]], i64 2
+; CHECK-NEXT:    [[GEP_PTR_2:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i64 16
 ; CHECK-NEXT:    store <vscale x 2 x i64> zeroinitializer, ptr [[GEP_PTR_2]], align 16
 ; CHECK-NEXT:    store <4 x i64> zeroinitializer, ptr [[PTR]], align 32
 ; CHECK-NEXT:    ret void

@@ -14,7 +14,7 @@ define dso_local void @test() {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[PART:%.*]] = alloca [[CMPLX:%.*]], align 8
 ; CHECK-NEXT:    [[DUMMY:%.*]] = sext i16 0 to i64
-; CHECK-NEXT:    [[T:%.*]] = getelementptr [[CMPLX]], ptr [[PART]], i64 [[DUMMY]]
+; CHECK-NEXT:    [[T:%.*]] = getelementptr [8 x i8], ptr [[PART]], i64 [[DUMMY]]
 ; CHECK-NEXT:    [[X371:%.*]] = load i32, ptr [[T]], align 8, !llvm.access.group [[ACC_GRP0:![0-9]+]]
 ; CHECK-NEXT:    [[T_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[T]], i64 4
 ; CHECK-NEXT:    [[X372:%.*]] = load i32, ptr [[T_SROA_IDX]], align 4, !llvm.access.group [[ACC_GRP0]]

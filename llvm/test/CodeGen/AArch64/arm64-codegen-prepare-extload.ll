@@ -539,7 +539,7 @@ define i32 @promotionOfArgEndsUpInValue(ptr %addr) {
 ; OPT-NEXT:  [[ENTRY:.*:]]
 ; OPT-NEXT:    [[VAL:%.*]] = load i16, ptr [[ADDR]], align 2
 ; OPT-NEXT:    [[PROMOTED:%.*]] = sext i16 [[VAL]] to i32
-; OPT-NEXT:    [[CMP:%.*]] = icmp ne ptr getelementptr inbounds ([2 x i32], ptr @c, i64 0, i64 1), @a
+; OPT-NEXT:    [[CMP:%.*]] = icmp ne ptr getelementptr inbounds (i8, ptr @c, i64 4), @a
 ; OPT-NEXT:    [[PROMOTED2:%.*]] = zext i1 [[CMP]] to i32
 ; OPT-NEXT:    [[ADD:%.*]] = add nuw nsw i32 [[PROMOTED]], [[PROMOTED2]]
 ; OPT-NEXT:    ret i32 [[ADD]]
@@ -548,7 +548,7 @@ define i32 @promotionOfArgEndsUpInValue(ptr %addr) {
 ; DISABLE-SAME: ptr [[ADDR:%.*]]) {
 ; DISABLE-NEXT:  [[ENTRY:.*:]]
 ; DISABLE-NEXT:    [[VAL:%.*]] = load i16, ptr [[ADDR]], align 2
-; DISABLE-NEXT:    [[CMP:%.*]] = icmp ne ptr getelementptr inbounds ([2 x i32], ptr @c, i64 0, i64 1), @a
+; DISABLE-NEXT:    [[CMP:%.*]] = icmp ne ptr getelementptr inbounds (i8, ptr @c, i64 4), @a
 ; DISABLE-NEXT:    [[EXT:%.*]] = zext i1 [[CMP]] to i16
 ; DISABLE-NEXT:    [[ADD:%.*]] = add nuw nsw i16 [[VAL]], [[EXT]]
 ; DISABLE-NEXT:    [[CONV3:%.*]] = sext i16 [[ADD]] to i32
@@ -612,7 +612,7 @@ define void @doNotPromoteFreeSExtFromAddrMode(ptr %p, i32 %b, ptr %addr) {
 ; NONSTRESS-NEXT:    [[ZEXTT:%.*]] = zext i8 [[T]] to i32
 ; NONSTRESS-NEXT:    [[ADD:%.*]] = add nsw i32 [[ZEXTT]], [[B]]
 ; NONSTRESS-NEXT:    [[IDX64:%.*]] = sext i32 [[ADD]] to i64
-; NONSTRESS-NEXT:    [[STADDR:%.*]] = getelementptr inbounds i32, ptr [[ADDR]], i64 [[IDX64]]
+; NONSTRESS-NEXT:    [[STADDR:%.*]] = getelementptr inbounds [4 x i8], ptr [[ADDR]], i64 [[IDX64]]
 ; NONSTRESS-NEXT:    store i32 [[ADD]], ptr [[STADDR]], align 4
 ; NONSTRESS-NEXT:    ret void
 ;
@@ -624,7 +624,7 @@ define void @doNotPromoteFreeSExtFromAddrMode(ptr %p, i32 %b, ptr %addr) {
 ; STRESS-NEXT:    [[PROMOTED2:%.*]] = sext i32 [[B]] to i64
 ; STRESS-NEXT:    [[ADD:%.*]] = add nsw i64 [[PROMOTED3]], [[PROMOTED2]]
 ; STRESS-NEXT:    [[PROMOTED:%.*]] = trunc i64 [[ADD]] to i32
-; STRESS-NEXT:    [[STADDR:%.*]] = getelementptr inbounds i32, ptr [[ADDR]], i64 [[ADD]]
+; STRESS-NEXT:    [[STADDR:%.*]] = getelementptr inbounds [4 x i8], ptr [[ADDR]], i64 [[ADD]]
 ; STRESS-NEXT:    store i32 [[PROMOTED]], ptr [[STADDR]], align 4
 ; STRESS-NEXT:    ret void
 ;
@@ -635,7 +635,7 @@ define void @doNotPromoteFreeSExtFromAddrMode(ptr %p, i32 %b, ptr %addr) {
 ; DISABLE-NEXT:    [[ZEXTT:%.*]] = zext i8 [[T]] to i32
 ; DISABLE-NEXT:    [[ADD:%.*]] = add nsw i32 [[ZEXTT]], [[B]]
 ; DISABLE-NEXT:    [[IDX64:%.*]] = sext i32 [[ADD]] to i64
-; DISABLE-NEXT:    [[STADDR:%.*]] = getelementptr inbounds i32, ptr [[ADDR]], i64 [[IDX64]]
+; DISABLE-NEXT:    [[STADDR:%.*]] = getelementptr inbounds [4 x i8], ptr [[ADDR]], i64 [[IDX64]]
 ; DISABLE-NEXT:    store i32 [[ADD]], ptr [[STADDR]], align 4
 ; DISABLE-NEXT:    ret void
 ;
@@ -661,7 +661,7 @@ define void @doNotPromoteFreeSExtFromAddrMode64(ptr %p, i32 %b, ptr %addr, i64 %
 ; NONSTRESS-NEXT:    [[ZEXTT:%.*]] = zext i8 [[T]] to i32
 ; NONSTRESS-NEXT:    [[ADD:%.*]] = add nsw i32 [[ZEXTT]], [[B]]
 ; NONSTRESS-NEXT:    [[IDX64:%.*]] = sext i32 [[ADD]] to i64
-; NONSTRESS-NEXT:    [[STADDR:%.*]] = getelementptr inbounds i64, ptr [[ADDR]], i64 [[IDX64]]
+; NONSTRESS-NEXT:    [[STADDR:%.*]] = getelementptr inbounds [8 x i8], ptr [[ADDR]], i64 [[IDX64]]
 ; NONSTRESS-NEXT:    store i64 [[STUFF]], ptr [[STADDR]], align 8
 ; NONSTRESS-NEXT:    ret void
 ;
@@ -672,7 +672,7 @@ define void @doNotPromoteFreeSExtFromAddrMode64(ptr %p, i32 %b, ptr %addr, i64 %
 ; STRESS-NEXT:    [[PROMOTED2:%.*]] = zext i8 [[T]] to i64
 ; STRESS-NEXT:    [[PROMOTED1:%.*]] = sext i32 [[B]] to i64
 ; STRESS-NEXT:    [[ADD:%.*]] = add nsw i64 [[PROMOTED2]], [[PROMOTED1]]
-; STRESS-NEXT:    [[STADDR:%.*]] = getelementptr inbounds i64, ptr [[ADDR]], i64 [[ADD]]
+; STRESS-NEXT:    [[STADDR:%.*]] = getelementptr inbounds [8 x i8], ptr [[ADDR]], i64 [[ADD]]
 ; STRESS-NEXT:    store i64 [[STUFF]], ptr [[STADDR]], align 8
 ; STRESS-NEXT:    ret void
 ;
@@ -683,7 +683,7 @@ define void @doNotPromoteFreeSExtFromAddrMode64(ptr %p, i32 %b, ptr %addr, i64 %
 ; DISABLE-NEXT:    [[ZEXTT:%.*]] = zext i8 [[T]] to i32
 ; DISABLE-NEXT:    [[ADD:%.*]] = add nsw i32 [[ZEXTT]], [[B]]
 ; DISABLE-NEXT:    [[IDX64:%.*]] = sext i32 [[ADD]] to i64
-; DISABLE-NEXT:    [[STADDR:%.*]] = getelementptr inbounds i64, ptr [[ADDR]], i64 [[IDX64]]
+; DISABLE-NEXT:    [[STADDR:%.*]] = getelementptr inbounds [8 x i8], ptr [[ADDR]], i64 [[IDX64]]
 ; DISABLE-NEXT:    store i64 [[STUFF]], ptr [[STADDR]], align 8
 ; DISABLE-NEXT:    ret void
 ;
@@ -709,7 +709,7 @@ define void @doNotPromoteFreeSExtFromAddrMode128(ptr %p, i32 %b, ptr %addr, i128
 ; NONSTRESS-NEXT:    [[ZEXTT:%.*]] = zext i8 [[T]] to i32
 ; NONSTRESS-NEXT:    [[ADD:%.*]] = add nsw i32 [[ZEXTT]], [[B]]
 ; NONSTRESS-NEXT:    [[IDX64:%.*]] = sext i32 [[ADD]] to i64
-; NONSTRESS-NEXT:    [[STADDR:%.*]] = getelementptr inbounds i128, ptr [[ADDR]], i64 [[IDX64]]
+; NONSTRESS-NEXT:    [[STADDR:%.*]] = getelementptr inbounds [16 x i8], ptr [[ADDR]], i64 [[IDX64]]
 ; NONSTRESS-NEXT:    store i128 [[STUFF]], ptr [[STADDR]], align 16
 ; NONSTRESS-NEXT:    ret void
 ;
@@ -720,7 +720,7 @@ define void @doNotPromoteFreeSExtFromAddrMode128(ptr %p, i32 %b, ptr %addr, i128
 ; STRESS-NEXT:    [[PROMOTED2:%.*]] = zext i8 [[T]] to i64
 ; STRESS-NEXT:    [[PROMOTED1:%.*]] = sext i32 [[B]] to i64
 ; STRESS-NEXT:    [[ADD:%.*]] = add nsw i64 [[PROMOTED2]], [[PROMOTED1]]
-; STRESS-NEXT:    [[STADDR:%.*]] = getelementptr inbounds i128, ptr [[ADDR]], i64 [[ADD]]
+; STRESS-NEXT:    [[STADDR:%.*]] = getelementptr inbounds [16 x i8], ptr [[ADDR]], i64 [[ADD]]
 ; STRESS-NEXT:    store i128 [[STUFF]], ptr [[STADDR]], align 16
 ; STRESS-NEXT:    ret void
 ;
@@ -731,7 +731,7 @@ define void @doNotPromoteFreeSExtFromAddrMode128(ptr %p, i32 %b, ptr %addr, i128
 ; DISABLE-NEXT:    [[ZEXTT:%.*]] = zext i8 [[T]] to i32
 ; DISABLE-NEXT:    [[ADD:%.*]] = add nsw i32 [[ZEXTT]], [[B]]
 ; DISABLE-NEXT:    [[IDX64:%.*]] = sext i32 [[ADD]] to i64
-; DISABLE-NEXT:    [[STADDR:%.*]] = getelementptr inbounds i128, ptr [[ADDR]], i64 [[IDX64]]
+; DISABLE-NEXT:    [[STADDR:%.*]] = getelementptr inbounds [16 x i8], ptr [[ADDR]], i64 [[IDX64]]
 ; DISABLE-NEXT:    store i128 [[STUFF]], ptr [[STADDR]], align 16
 ; DISABLE-NEXT:    ret void
 ;
@@ -758,7 +758,7 @@ define void @promoteSExtFromAddrMode256(ptr %p, i32 %b, ptr %addr, i256 %stuff) 
 ; OPT-NEXT:    [[PROMOTED2:%.*]] = zext i8 [[T]] to i64
 ; OPT-NEXT:    [[PROMOTED1:%.*]] = sext i32 [[B]] to i64
 ; OPT-NEXT:    [[ADD:%.*]] = add nsw i64 [[PROMOTED2]], [[PROMOTED1]]
-; OPT-NEXT:    [[STADDR:%.*]] = getelementptr inbounds i256, ptr [[ADDR]], i64 [[ADD]]
+; OPT-NEXT:    [[STADDR:%.*]] = getelementptr inbounds [32 x i8], ptr [[ADDR]], i64 [[ADD]]
 ; OPT-NEXT:    store i256 [[STUFF]], ptr [[STADDR]], align 16
 ; OPT-NEXT:    ret void
 ;
@@ -769,7 +769,7 @@ define void @promoteSExtFromAddrMode256(ptr %p, i32 %b, ptr %addr, i256 %stuff) 
 ; DISABLE-NEXT:    [[ZEXTT:%.*]] = zext i8 [[T]] to i32
 ; DISABLE-NEXT:    [[ADD:%.*]] = add nsw i32 [[ZEXTT]], [[B]]
 ; DISABLE-NEXT:    [[IDX64:%.*]] = sext i32 [[ADD]] to i64
-; DISABLE-NEXT:    [[STADDR:%.*]] = getelementptr inbounds i256, ptr [[ADDR]], i64 [[IDX64]]
+; DISABLE-NEXT:    [[STADDR:%.*]] = getelementptr inbounds [32 x i8], ptr [[ADDR]], i64 [[IDX64]]
 ; DISABLE-NEXT:    store i256 [[STUFF]], ptr [[STADDR]], align 16
 ; DISABLE-NEXT:    ret void
 ;
@@ -801,7 +801,7 @@ define void @doNotPromoteFreeZExtFromAddrMode(ptr %p, i32 %b, ptr %addr) {
 ; NONSTRESS-NEXT:    [[ZEXTT:%.*]] = zext i8 [[T]] to i32
 ; NONSTRESS-NEXT:    [[ADD:%.*]] = add nuw i32 [[ZEXTT]], [[B]]
 ; NONSTRESS-NEXT:    [[IDX64:%.*]] = zext i32 [[ADD]] to i64
-; NONSTRESS-NEXT:    [[STADDR:%.*]] = getelementptr inbounds i32, ptr [[ADDR]], i64 [[IDX64]]
+; NONSTRESS-NEXT:    [[STADDR:%.*]] = getelementptr inbounds [4 x i8], ptr [[ADDR]], i64 [[IDX64]]
 ; NONSTRESS-NEXT:    store i32 [[ADD]], ptr [[STADDR]], align 4
 ; NONSTRESS-NEXT:    ret void
 ;
@@ -813,7 +813,7 @@ define void @doNotPromoteFreeZExtFromAddrMode(ptr %p, i32 %b, ptr %addr) {
 ; STRESS-NEXT:    [[PROMOTED2:%.*]] = zext i32 [[B]] to i64
 ; STRESS-NEXT:    [[ADD:%.*]] = add nuw i64 [[PROMOTED3]], [[PROMOTED2]]
 ; STRESS-NEXT:    [[PROMOTED:%.*]] = trunc i64 [[ADD]] to i32
-; STRESS-NEXT:    [[STADDR:%.*]] = getelementptr inbounds i32, ptr [[ADDR]], i64 [[ADD]]
+; STRESS-NEXT:    [[STADDR:%.*]] = getelementptr inbounds [4 x i8], ptr [[ADDR]], i64 [[ADD]]
 ; STRESS-NEXT:    store i32 [[PROMOTED]], ptr [[STADDR]], align 4
 ; STRESS-NEXT:    ret void
 ;
@@ -824,7 +824,7 @@ define void @doNotPromoteFreeZExtFromAddrMode(ptr %p, i32 %b, ptr %addr) {
 ; DISABLE-NEXT:    [[ZEXTT:%.*]] = zext i8 [[T]] to i32
 ; DISABLE-NEXT:    [[ADD:%.*]] = add nuw i32 [[ZEXTT]], [[B]]
 ; DISABLE-NEXT:    [[IDX64:%.*]] = zext i32 [[ADD]] to i64
-; DISABLE-NEXT:    [[STADDR:%.*]] = getelementptr inbounds i32, ptr [[ADDR]], i64 [[IDX64]]
+; DISABLE-NEXT:    [[STADDR:%.*]] = getelementptr inbounds [4 x i8], ptr [[ADDR]], i64 [[IDX64]]
 ; DISABLE-NEXT:    store i32 [[ADD]], ptr [[STADDR]], align 4
 ; DISABLE-NEXT:    ret void
 ;
@@ -934,7 +934,7 @@ define i64 @doNotPromoteBecauseOfPairedLoad(ptr %p, i32 %cst) {
 ; OPT-LABEL: define i64 @doNotPromoteBecauseOfPairedLoad(
 ; OPT-SAME: ptr [[P:%.*]], i32 [[CST:%.*]]) {
 ; OPT-NEXT:    [[LD0:%.*]] = load i32, ptr [[P]], align 4
-; OPT-NEXT:    [[IDXLD1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 1
+; OPT-NEXT:    [[IDXLD1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; OPT-NEXT:    [[LD1:%.*]] = load i32, ptr [[IDXLD1]], align 4
 ; OPT-NEXT:    [[PROMOTED:%.*]] = sext i32 [[LD1]] to i64
 ; OPT-NEXT:    [[PROMOTED1:%.*]] = sext i32 [[CST]] to i64
@@ -946,7 +946,7 @@ define i64 @doNotPromoteBecauseOfPairedLoad(ptr %p, i32 %cst) {
 ; DISABLE-LABEL: define i64 @doNotPromoteBecauseOfPairedLoad(
 ; DISABLE-SAME: ptr [[P:%.*]], i32 [[CST:%.*]]) {
 ; DISABLE-NEXT:    [[LD0:%.*]] = load i32, ptr [[P]], align 4
-; DISABLE-NEXT:    [[IDXLD1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 1
+; DISABLE-NEXT:    [[IDXLD1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; DISABLE-NEXT:    [[LD1:%.*]] = load i32, ptr [[IDXLD1]], align 4
 ; DISABLE-NEXT:    [[RES:%.*]] = add nsw i32 [[LD1]], [[CST]]
 ; DISABLE-NEXT:    [[SEXTRES:%.*]] = sext i32 [[RES]] to i64

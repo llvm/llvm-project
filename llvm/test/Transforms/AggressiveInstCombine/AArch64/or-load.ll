@@ -9,7 +9,7 @@ define i16 @loadCombine_2consecutive(ptr %p) {
 ; LE-NEXT:    ret i16 [[L1]]
 ;
 ; BE-LABEL: @loadCombine_2consecutive(
-; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
+; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
 ; BE-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
 ; BE-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
 ; BE-NEXT:    [[E1:%.*]] = zext i8 [[L1]] to i16
@@ -30,7 +30,7 @@ define i16 @loadCombine_2consecutive(ptr %p) {
 
 define i16 @loadCombine_2consecutive_BE(ptr %p) {
 ; LE-LABEL: @loadCombine_2consecutive_BE(
-; LE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
+; LE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
 ; LE-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
 ; LE-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
 ; LE-NEXT:    [[E1:%.*]] = zext i8 [[L1]] to i16
@@ -59,9 +59,9 @@ define i32 @loadCombine_4consecutive(ptr %p) {
 ; LE-NEXT:    ret i32 [[L1]]
 ;
 ; BE-LABEL: @loadCombine_4consecutive(
-; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
-; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 2
-; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
+; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 2
+; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; BE-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
 ; BE-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
 ; BE-NEXT:    [[L3:%.*]] = load i8, ptr [[P2]], align 1
@@ -103,9 +103,9 @@ define i32 @loadCombine_4consecutive(ptr %p) {
 
 define i32 @loadCombine_4consecutive_BE(ptr %p) {
 ; LE-LABEL: @loadCombine_4consecutive_BE(
-; LE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
-; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 2
-; LE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; LE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
+; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 2
+; LE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; LE-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
 ; LE-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
 ; LE-NEXT:    [[L3:%.*]] = load i8, ptr [[P2]], align 1
@@ -156,9 +156,9 @@ define i32 @loadCombine_4consecutive_alias(ptr %p) {
 ; LE-NEXT:    ret i32 [[L1]]
 ;
 ; BE-LABEL: @loadCombine_4consecutive_alias(
-; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
-; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 2
-; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
+; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 2
+; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; BE-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
 ; BE-NEXT:    store i8 10, ptr [[P]], align 1
 ; BE-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
@@ -202,9 +202,9 @@ define i32 @loadCombine_4consecutive_alias(ptr %p) {
 
 define i32 @loadCombine_4consecutive_alias_BE(ptr %p) {
 ; LE-LABEL: @loadCombine_4consecutive_alias_BE(
-; LE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
-; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 2
-; LE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; LE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
+; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 2
+; LE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; LE-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
 ; LE-NEXT:    store i8 10, ptr [[P]], align 1
 ; LE-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
@@ -253,8 +253,8 @@ define i32 @loadCombine_4consecutive_alias_BE(ptr %p) {
 
 define i32 @loadCombine_4consecutive_alias2(ptr %p, ptr %pstr) {
 ; LE-LABEL: @loadCombine_4consecutive_alias2(
-; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 2
-; LE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 2
+; LE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; LE-NEXT:    [[L1:%.*]] = load i16, ptr [[P]], align 1
 ; LE-NEXT:    [[TMP1:%.*]] = zext i16 [[L1]] to i32
 ; LE-NEXT:    [[L3:%.*]] = load i8, ptr [[P2]], align 1
@@ -269,9 +269,9 @@ define i32 @loadCombine_4consecutive_alias2(ptr %p, ptr %pstr) {
 ; LE-NEXT:    ret i32 [[O3]]
 ;
 ; BE-LABEL: @loadCombine_4consecutive_alias2(
-; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
-; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 2
-; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
+; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 2
+; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; BE-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
 ; BE-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
 ; BE-NEXT:    [[L3:%.*]] = load i8, ptr [[P2]], align 1
@@ -315,9 +315,9 @@ define i32 @loadCombine_4consecutive_alias2(ptr %p, ptr %pstr) {
 
 define i32 @loadCombine_4consecutive_alias2_BE(ptr %p, ptr %pstr) {
 ; LE-LABEL: @loadCombine_4consecutive_alias2_BE(
-; LE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
-; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 2
-; LE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; LE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
+; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 2
+; LE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; LE-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
 ; LE-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
 ; LE-NEXT:    [[L3:%.*]] = load i8, ptr [[P2]], align 1
@@ -336,8 +336,8 @@ define i32 @loadCombine_4consecutive_alias2_BE(ptr %p, ptr %pstr) {
 ; LE-NEXT:    ret i32 [[O3]]
 ;
 ; BE-LABEL: @loadCombine_4consecutive_alias2_BE(
-; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 2
-; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 2
+; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; BE-NEXT:    [[L1:%.*]] = load i16, ptr [[P]], align 1
 ; BE-NEXT:    [[TMP1:%.*]] = zext i16 [[L1]] to i32
 ; BE-NEXT:    [[TMP2:%.*]] = shl i32 [[TMP1]], 16
@@ -377,8 +377,8 @@ define i32 @loadCombine_4consecutive_alias2_BE(ptr %p, ptr %pstr) {
 
 define i32 @loadCombine_4consecutive_alias3(ptr %p) {
 ; LE-LABEL: @loadCombine_4consecutive_alias3(
-; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 2
-; LE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 2
+; LE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; LE-NEXT:    [[L1:%.*]] = load i16, ptr [[P]], align 1
 ; LE-NEXT:    [[TMP1:%.*]] = zext i16 [[L1]] to i32
 ; LE-NEXT:    [[L3:%.*]] = load i8, ptr [[P2]], align 1
@@ -394,9 +394,9 @@ define i32 @loadCombine_4consecutive_alias3(ptr %p) {
 ; LE-NEXT:    ret i32 [[O3]]
 ;
 ; BE-LABEL: @loadCombine_4consecutive_alias3(
-; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
-; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 2
-; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
+; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 2
+; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; BE-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
 ; BE-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
 ; BE-NEXT:    [[L3:%.*]] = load i8, ptr [[P2]], align 1
@@ -442,9 +442,9 @@ define i32 @loadCombine_4consecutive_alias3(ptr %p) {
 
 define i32 @loadCombine_4consecutive_alias3_BE(ptr %p) {
 ; LE-LABEL: @loadCombine_4consecutive_alias3_BE(
-; LE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
-; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 2
-; LE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; LE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
+; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 2
+; LE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; LE-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
 ; LE-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
 ; LE-NEXT:    [[L3:%.*]] = load i8, ptr [[P2]], align 1
@@ -464,8 +464,8 @@ define i32 @loadCombine_4consecutive_alias3_BE(ptr %p) {
 ; LE-NEXT:    ret i32 [[O3]]
 ;
 ; BE-LABEL: @loadCombine_4consecutive_alias3_BE(
-; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 2
-; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 2
+; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; BE-NEXT:    [[L1:%.*]] = load i16, ptr [[P]], align 1
 ; BE-NEXT:    [[TMP1:%.*]] = zext i16 [[L1]] to i32
 ; BE-NEXT:    [[TMP2:%.*]] = shl i32 [[TMP1]], 16
@@ -507,12 +507,12 @@ define i32 @loadCombine_4consecutive_alias3_BE(ptr %p) {
 
 define i32 @loadCombine_4consecutive_with_alias4(ptr %p, ptr %ps) {
 ; ALL-LABEL: @loadCombine_4consecutive_with_alias4(
-; ALL-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
-; ALL-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 2
-; ALL-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
-; ALL-NEXT:    [[PS1:%.*]] = getelementptr i8, ptr [[PS:%.*]], i32 1
-; ALL-NEXT:    [[PS2:%.*]] = getelementptr i8, ptr [[PS]], i32 2
-; ALL-NEXT:    [[PS3:%.*]] = getelementptr i8, ptr [[PS]], i32 3
+; ALL-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
+; ALL-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 2
+; ALL-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
+; ALL-NEXT:    [[PS1:%.*]] = getelementptr i8, ptr [[PS:%.*]], i64 1
+; ALL-NEXT:    [[PS2:%.*]] = getelementptr i8, ptr [[PS]], i64 2
+; ALL-NEXT:    [[PS3:%.*]] = getelementptr i8, ptr [[PS]], i64 3
 ; ALL-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
 ; ALL-NEXT:    store i8 10, ptr [[PS]], align 1
 ; ALL-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
@@ -568,9 +568,9 @@ declare void @use2(i32)
 
 define i32 @loadCombine_4consecutive_hasOneUse1(ptr %p) {
 ; ALL-LABEL: @loadCombine_4consecutive_hasOneUse1(
-; ALL-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
-; ALL-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 2
-; ALL-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; ALL-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
+; ALL-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 2
+; ALL-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; ALL-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
 ; ALL-NEXT:    call void @use(i8 [[L1]])
 ; ALL-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
@@ -620,9 +620,9 @@ define i32 @loadCombine_4consecutive_hasOneUse1(ptr %p) {
 
 define i32 @loadCombine_4consecutive_hasOneUse2(ptr %p) {
 ; ALL-LABEL: @loadCombine_4consecutive_hasOneUse2(
-; ALL-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
-; ALL-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 2
-; ALL-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; ALL-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
+; ALL-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 2
+; ALL-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; ALL-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
 ; ALL-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
 ; ALL-NEXT:    [[L3:%.*]] = load i8, ptr [[P2]], align 1
@@ -672,9 +672,9 @@ define i32 @loadCombine_4consecutive_hasOneUse2(ptr %p) {
 
 define i32 @loadCombine_4consecutive_hasOneUse3(ptr %p) {
 ; ALL-LABEL: @loadCombine_4consecutive_hasOneUse3(
-; ALL-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
-; ALL-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 2
-; ALL-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; ALL-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
+; ALL-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 2
+; ALL-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; ALL-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
 ; ALL-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
 ; ALL-NEXT:    [[L3:%.*]] = load i8, ptr [[P2]], align 1
@@ -722,8 +722,8 @@ define i32 @loadCombine_4consecutive_hasOneUse3(ptr %p) {
 
 define i32 @loadCombine_4consecutive_hasOneUse4(ptr %p) {
 ; LE-LABEL: @loadCombine_4consecutive_hasOneUse4(
-; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 2
-; LE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 2
+; LE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; LE-NEXT:    [[L1:%.*]] = load i16, ptr [[P]], align 1
 ; LE-NEXT:    [[TMP1:%.*]] = zext i16 [[L1]] to i32
 ; LE-NEXT:    [[L3:%.*]] = load i8, ptr [[P2]], align 1
@@ -739,9 +739,9 @@ define i32 @loadCombine_4consecutive_hasOneUse4(ptr %p) {
 ; LE-NEXT:    ret i32 [[O3]]
 ;
 ; BE-LABEL: @loadCombine_4consecutive_hasOneUse4(
-; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
-; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 2
-; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
+; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 2
+; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; BE-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
 ; BE-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
 ; BE-NEXT:    [[L3:%.*]] = load i8, ptr [[P2]], align 1
@@ -841,7 +841,7 @@ define i32 @fold_i32_multiple_uses(ptr %input, ptr %output) {
 
 define i32 @loadCombine_parLoad1(ptr %p) {
 ; LE-LABEL: @loadCombine_parLoad1(
-; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 2
+; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 2
 ; LE-NEXT:    [[L1:%.*]] = load i16, ptr [[P]], align 1
 ; LE-NEXT:    [[TMP1:%.*]] = zext i16 [[L1]] to i32
 ; LE-NEXT:    [[L3:%.*]] = load i8, ptr [[P2]], align 1
@@ -851,8 +851,8 @@ define i32 @loadCombine_parLoad1(ptr %p) {
 ; LE-NEXT:    ret i32 [[O2]]
 ;
 ; BE-LABEL: @loadCombine_parLoad1(
-; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
-; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 2
+; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
+; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 2
 ; BE-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
 ; BE-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
 ; BE-NEXT:    [[L3:%.*]] = load i8, ptr [[P2]], align 1
@@ -885,8 +885,8 @@ define i32 @loadCombine_parLoad1(ptr %p) {
 
 define i128 @loadCombine_i128(ptr %p) {
 ; LE-LABEL: @loadCombine_i128(
-; LE-NEXT:    [[P2:%.*]] = getelementptr i32, ptr [[P:%.*]], i32 2
-; LE-NEXT:    [[P3:%.*]] = getelementptr i32, ptr [[P]], i32 3
+; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 8
+; LE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 12
 ; LE-NEXT:    [[L1:%.*]] = load i64, ptr [[P]], align 4
 ; LE-NEXT:    [[TMP1:%.*]] = zext i64 [[L1]] to i128
 ; LE-NEXT:    [[L3:%.*]] = load i32, ptr [[P2]], align 4
@@ -900,9 +900,9 @@ define i128 @loadCombine_i128(ptr %p) {
 ; LE-NEXT:    ret i128 [[O3]]
 ;
 ; BE-LABEL: @loadCombine_i128(
-; BE-NEXT:    [[P1:%.*]] = getelementptr i32, ptr [[P:%.*]], i32 1
-; BE-NEXT:    [[P2:%.*]] = getelementptr i32, ptr [[P]], i32 2
-; BE-NEXT:    [[P3:%.*]] = getelementptr i32, ptr [[P]], i32 3
+; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 4
+; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 8
+; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 12
 ; BE-NEXT:    [[L1:%.*]] = load i32, ptr [[P]], align 4
 ; BE-NEXT:    [[L2:%.*]] = load i32, ptr [[P1]], align 4
 ; BE-NEXT:    [[L3:%.*]] = load i32, ptr [[P2]], align 4
@@ -944,9 +944,9 @@ define i128 @loadCombine_i128(ptr %p) {
 
 define i128 @loadCombine_i128_BE(ptr %p) {
 ; LE-LABEL: @loadCombine_i128_BE(
-; LE-NEXT:    [[P1:%.*]] = getelementptr i32, ptr [[P:%.*]], i32 1
-; LE-NEXT:    [[P2:%.*]] = getelementptr i32, ptr [[P]], i32 2
-; LE-NEXT:    [[P3:%.*]] = getelementptr i32, ptr [[P]], i32 3
+; LE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 4
+; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 8
+; LE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 12
 ; LE-NEXT:    [[L1:%.*]] = load i32, ptr [[P]], align 4
 ; LE-NEXT:    [[L2:%.*]] = load i32, ptr [[P1]], align 4
 ; LE-NEXT:    [[L3:%.*]] = load i32, ptr [[P2]], align 4
@@ -964,8 +964,8 @@ define i128 @loadCombine_i128_BE(ptr %p) {
 ; LE-NEXT:    ret i128 [[O3]]
 ;
 ; BE-LABEL: @loadCombine_i128_BE(
-; BE-NEXT:    [[P2:%.*]] = getelementptr i32, ptr [[P:%.*]], i32 2
-; BE-NEXT:    [[P3:%.*]] = getelementptr i32, ptr [[P]], i32 3
+; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 8
+; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 12
 ; BE-NEXT:    [[L1:%.*]] = load i64, ptr [[P]], align 4
 ; BE-NEXT:    [[TMP1:%.*]] = zext i64 [[L1]] to i128
 ; BE-NEXT:    [[TMP2:%.*]] = shl i128 [[TMP1]], 64
@@ -1007,9 +1007,9 @@ define i64 @loadCombine_i64(ptr %p) {
 ; LE-NEXT:    ret i64 [[L1]]
 ;
 ; BE-LABEL: @loadCombine_i64(
-; BE-NEXT:    [[P1:%.*]] = getelementptr i16, ptr [[P:%.*]], i32 1
-; BE-NEXT:    [[P2:%.*]] = getelementptr i16, ptr [[P]], i32 2
-; BE-NEXT:    [[P3:%.*]] = getelementptr i16, ptr [[P]], i32 3
+; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 2
+; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 4
+; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 6
 ; BE-NEXT:    [[L1:%.*]] = load i16, ptr [[P]], align 2
 ; BE-NEXT:    [[L2:%.*]] = load i16, ptr [[P1]], align 2
 ; BE-NEXT:    [[L3:%.*]] = load i16, ptr [[P2]], align 2
@@ -1051,9 +1051,9 @@ define i64 @loadCombine_i64(ptr %p) {
 
 define i64 @loadCombine_i64_BE(ptr %p) {
 ; LE-LABEL: @loadCombine_i64_BE(
-; LE-NEXT:    [[P1:%.*]] = getelementptr i16, ptr [[P:%.*]], i32 1
-; LE-NEXT:    [[P2:%.*]] = getelementptr i16, ptr [[P]], i32 2
-; LE-NEXT:    [[P3:%.*]] = getelementptr i16, ptr [[P]], i32 3
+; LE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 2
+; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 4
+; LE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 6
 ; LE-NEXT:    [[L1:%.*]] = load i16, ptr [[P]], align 2
 ; LE-NEXT:    [[L2:%.*]] = load i16, ptr [[P1]], align 2
 ; LE-NEXT:    [[L3:%.*]] = load i16, ptr [[P2]], align 2
@@ -1099,7 +1099,7 @@ define i64 @loadCombine_i64_BE(ptr %p) {
 
 define i16 @loadCombine_2consecutive_atomic(ptr %p) {
 ; ALL-LABEL: @loadCombine_2consecutive_atomic(
-; ALL-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
+; ALL-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
 ; ALL-NEXT:    [[L1:%.*]] = load atomic i8, ptr [[P]] monotonic, align 1
 ; ALL-NEXT:    [[L2:%.*]] = load atomic i8, ptr [[P1]] monotonic, align 1
 ; ALL-NEXT:    [[E1:%.*]] = zext i8 [[L1]] to i16
@@ -1120,7 +1120,7 @@ define i16 @loadCombine_2consecutive_atomic(ptr %p) {
 
 define i16 @loadCombine_2consecutive_volatile(ptr %p) {
 ; ALL-LABEL: @loadCombine_2consecutive_volatile(
-; ALL-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
+; ALL-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
 ; ALL-NEXT:    [[L1:%.*]] = load volatile i8, ptr [[P]], align 1
 ; ALL-NEXT:    [[L2:%.*]] = load volatile i8, ptr [[P1]], align 1
 ; ALL-NEXT:    [[E1:%.*]] = zext i8 [[L1]] to i16
@@ -1141,7 +1141,7 @@ define i16 @loadCombine_2consecutive_volatile(ptr %p) {
 
 define i16 @loadCombine_2consecutive_separateBB(ptr %p) {
 ; ALL-LABEL: @loadCombine_2consecutive_separateBB(
-; ALL-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
+; ALL-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
 ; ALL-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
 ; ALL-NEXT:    br label [[BB2:%.*]]
 ; ALL:       bb2:
@@ -1167,7 +1167,7 @@ bb2:
 
 define i16 @loadCombine_2consecutive_separateptr(ptr %p, ptr %p2) {
 ; ALL-LABEL: @loadCombine_2consecutive_separateptr(
-; ALL-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P2:%.*]], i32 1
+; ALL-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P2:%.*]], i64 1
 ; ALL-NEXT:    [[L1:%.*]] = load i8, ptr [[P:%.*]], align 1
 ; ALL-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
 ; ALL-NEXT:    [[E1:%.*]] = zext i8 [[L1]] to i16
@@ -1281,9 +1281,9 @@ define i32 @loadCombine_4consecutive_metadata(ptr %p, ptr %pstr) {
 ; LE-NEXT:    ret i32 [[L1]]
 ;
 ; BE-LABEL: @loadCombine_4consecutive_metadata(
-; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
-; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 2
-; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
+; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 2
+; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; BE-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1, !alias.scope [[META0:![0-9]+]]
 ; BE-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1, !alias.scope [[META0]]
 ; BE-NEXT:    [[L3:%.*]] = load i8, ptr [[P2]], align 1, !alias.scope [[META0]]
@@ -1335,9 +1335,9 @@ define i32 @loadCombine_4consecutive_metadata(ptr %p, ptr %pstr) {
 
 define i16 @loadCombine_4consecutive_4bit(ptr %p) {
 ; ALL-LABEL: @loadCombine_4consecutive_4bit(
-; ALL-NEXT:    [[P1:%.*]] = getelementptr i4, ptr [[P:%.*]], i32 1
-; ALL-NEXT:    [[P2:%.*]] = getelementptr i4, ptr [[P]], i32 2
-; ALL-NEXT:    [[P3:%.*]] = getelementptr i4, ptr [[P]], i32 3
+; ALL-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
+; ALL-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 2
+; ALL-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; ALL-NEXT:    [[L1:%.*]] = load i4, ptr [[P]], align 1
 ; ALL-NEXT:    [[L2:%.*]] = load i4, ptr [[P1]], align 1
 ; ALL-NEXT:    [[L3:%.*]] = load i4, ptr [[P2]], align 1
@@ -1380,9 +1380,9 @@ define i32 @loadCombine_4consecutive_rev(ptr %p) {
 ; LE-NEXT:    ret i32 [[L1]]
 ;
 ; BE-LABEL: @loadCombine_4consecutive_rev(
-; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
-; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 2
-; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
+; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 2
+; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; BE-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
 ; BE-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
 ; BE-NEXT:    [[L3:%.*]] = load i8, ptr [[P2]], align 1
@@ -1428,13 +1428,13 @@ define i64 @loadCombine_8consecutive_rev(ptr %p) {
 ; LE-NEXT:    ret i64 [[L1]]
 ;
 ; BE-LABEL: @loadCombine_8consecutive_rev(
-; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
-; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 2
-; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
-; BE-NEXT:    [[P4:%.*]] = getelementptr i8, ptr [[P]], i32 4
-; BE-NEXT:    [[P5:%.*]] = getelementptr i8, ptr [[P]], i32 5
-; BE-NEXT:    [[P6:%.*]] = getelementptr i8, ptr [[P]], i32 6
-; BE-NEXT:    [[P7:%.*]] = getelementptr i8, ptr [[P]], i32 7
+; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
+; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 2
+; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
+; BE-NEXT:    [[P4:%.*]] = getelementptr i8, ptr [[P]], i64 4
+; BE-NEXT:    [[P5:%.*]] = getelementptr i8, ptr [[P]], i64 5
+; BE-NEXT:    [[P6:%.*]] = getelementptr i8, ptr [[P]], i64 6
+; BE-NEXT:    [[P7:%.*]] = getelementptr i8, ptr [[P]], i64 7
 ; BE-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
 ; BE-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
 ; BE-NEXT:    [[L3:%.*]] = load i8, ptr [[P2]], align 1
@@ -1512,13 +1512,13 @@ define i64 @loadCombine_8consecutive_rev(ptr %p) {
 
 define i64 @loadCombine_8consecutive_rev_BE(ptr %p) {
 ; LE-LABEL: @loadCombine_8consecutive_rev_BE(
-; LE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
-; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 2
-; LE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
-; LE-NEXT:    [[P4:%.*]] = getelementptr i8, ptr [[P]], i32 4
-; LE-NEXT:    [[P5:%.*]] = getelementptr i8, ptr [[P]], i32 5
-; LE-NEXT:    [[P6:%.*]] = getelementptr i8, ptr [[P]], i32 6
-; LE-NEXT:    [[P7:%.*]] = getelementptr i8, ptr [[P]], i32 7
+; LE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
+; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 2
+; LE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
+; LE-NEXT:    [[P4:%.*]] = getelementptr i8, ptr [[P]], i64 4
+; LE-NEXT:    [[P5:%.*]] = getelementptr i8, ptr [[P]], i64 5
+; LE-NEXT:    [[P6:%.*]] = getelementptr i8, ptr [[P]], i64 6
+; LE-NEXT:    [[P7:%.*]] = getelementptr i8, ptr [[P]], i64 7
 ; LE-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
 ; LE-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
 ; LE-NEXT:    [[L3:%.*]] = load i8, ptr [[P2]], align 1
@@ -1689,8 +1689,8 @@ define i32 @loadCombine_4consecutive_mixsize1(ptr %p) {
 ; LE-NEXT:    ret i32 [[L1]]
 ;
 ; BE-LABEL: @loadCombine_4consecutive_mixsize1(
-; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 2
-; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 2
+; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; BE-NEXT:    [[L1:%.*]] = load i16, ptr [[P]], align 2
 ; BE-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
 ; BE-NEXT:    [[L3:%.*]] = load i8, ptr [[P2]], align 1
@@ -1723,8 +1723,8 @@ define i32 @loadCombine_4consecutive_mixsize1(ptr %p) {
 
 define i32 @loadCombine_4consecutive_mixsize1_BE(ptr %p) {
 ; LE-LABEL: @loadCombine_4consecutive_mixsize1_BE(
-; LE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 2
-; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; LE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 2
+; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; LE-NEXT:    [[L1:%.*]] = load i16, ptr [[P]], align 2
 ; LE-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
 ; LE-NEXT:    [[L3:%.*]] = load i8, ptr [[P2]], align 1
@@ -1765,8 +1765,8 @@ define i32 @loadCombine_4consecutive_rev_mixsize1(ptr %p) {
 ; LE-NEXT:    ret i32 [[L1]]
 ;
 ; BE-LABEL: @loadCombine_4consecutive_rev_mixsize1(
-; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 2
-; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 2
+; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; BE-NEXT:    [[L1:%.*]] = load i16, ptr [[P]], align 2
 ; BE-NEXT:    [[L2:%.*]] = load i8, ptr [[P2]], align 1
 ; BE-NEXT:    [[L3:%.*]] = load i8, ptr [[P3]], align 1
@@ -1799,8 +1799,8 @@ define i32 @loadCombine_4consecutive_rev_mixsize1(ptr %p) {
 
 define i32 @loadCombine_4consecutive_rev_mixsize1_BE(ptr %p) {
 ; LE-LABEL: @loadCombine_4consecutive_rev_mixsize1_BE(
-; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 2
-; LE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 2
+; LE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; LE-NEXT:    [[L1:%.*]] = load i16, ptr [[P]], align 2
 ; LE-NEXT:    [[L2:%.*]] = load i8, ptr [[P2]], align 1
 ; LE-NEXT:    [[L3:%.*]] = load i8, ptr [[P3]], align 1
@@ -1841,8 +1841,8 @@ define i32 @loadCombine_4consecutive_mixsize2(ptr %p) {
 ; LE-NEXT:    ret i32 [[L1]]
 ;
 ; BE-LABEL: @loadCombine_4consecutive_mixsize2(
-; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
-; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 2
+; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
+; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 2
 ; BE-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
 ; BE-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
 ; BE-NEXT:    [[L3:%.*]] = load i16, ptr [[P2]], align 2
@@ -1879,8 +1879,8 @@ define i32 @loadCombine_4consecutive_mixsize3(ptr %p) {
 ; LE-NEXT:    ret i32 [[L1]]
 ;
 ; BE-LABEL: @loadCombine_4consecutive_mixsize3(
-; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
-; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
+; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; BE-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
 ; BE-NEXT:    [[L2:%.*]] = load i16, ptr [[P1]], align 2
 ; BE-NEXT:    [[L3:%.*]] = load i8, ptr [[P2]], align 1
@@ -1913,8 +1913,8 @@ define i32 @loadCombine_4consecutive_mixsize3(ptr %p) {
 
 define i16 @loadCombine_mixsize_4bit(ptr %p) {
 ; ALL-LABEL: @loadCombine_mixsize_4bit(
-; ALL-NEXT:    [[P1:%.*]] = getelementptr i4, ptr [[P:%.*]], i32 2
-; ALL-NEXT:    [[P2:%.*]] = getelementptr i4, ptr [[P]], i32 3
+; ALL-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 2
+; ALL-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; ALL-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
 ; ALL-NEXT:    [[L2:%.*]] = load i4, ptr [[P1]], align 1
 ; ALL-NEXT:    [[L3:%.*]] = load i4, ptr [[P2]], align 1
@@ -1947,7 +1947,7 @@ define i16 @loadCombine_mixsize_4bit(ptr %p) {
 
 define i32 @loadCombine_2consecutive_mixsize_not_equal_store_size(ptr %p) {
 ; ALL-LABEL: @loadCombine_2consecutive_mixsize_not_equal_store_size(
-; ALL-NEXT:    [[P1:%.*]] = getelementptr i4, ptr [[P:%.*]], i32 1
+; ALL-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
 ; ALL-NEXT:    [[L1:%.*]] = load i4, ptr [[P]], align 1
 ; ALL-NEXT:    [[L2:%.*]] = load i28, ptr [[P1]], align 4
 ; ALL-NEXT:    [[E1:%.*]] = zext i4 [[L1]] to i32
@@ -1968,7 +1968,7 @@ define i32 @loadCombine_2consecutive_mixsize_not_equal_store_size(ptr %p) {
 
 define i32 @loadCombine_2consecutive_mixsize_not_equal_store_size2(ptr %p) {
 ; ALL-LABEL: @loadCombine_2consecutive_mixsize_not_equal_store_size2(
-; ALL-NEXT:    [[P1:%.*]] = getelementptr i28, ptr [[P:%.*]], i32 1
+; ALL-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 4
 ; ALL-NEXT:    [[L1:%.*]] = load i28, ptr [[P]], align 4
 ; ALL-NEXT:    [[L2:%.*]] = load i4, ptr [[P1]], align 1
 ; ALL-NEXT:    [[E1:%.*]] = zext i28 [[L1]] to i32
@@ -1989,7 +1989,7 @@ define i32 @loadCombine_2consecutive_mixsize_not_equal_store_size2(ptr %p) {
 
 define i32 @loadCombine_2consecutive_mixsize_not_equal_store_size3(ptr %p) {
 ; ALL-LABEL: @loadCombine_2consecutive_mixsize_not_equal_store_size3(
-; ALL-NEXT:    [[P1:%.*]] = getelementptr i23, ptr [[P:%.*]], i32 1
+; ALL-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 4
 ; ALL-NEXT:    [[L1:%.*]] = load i23, ptr [[P]], align 4
 ; ALL-NEXT:    [[L2:%.*]] = load i9, ptr [[P1]], align 2
 ; ALL-NEXT:    [[E1:%.*]] = zext i23 [[L1]] to i32
@@ -2010,7 +2010,7 @@ define i32 @loadCombine_2consecutive_mixsize_not_equal_store_size3(ptr %p) {
 
 define i32 @loadCombine_2consecutive_mixsize_not_equal_store_size4(ptr %p) {
 ; ALL-LABEL: @loadCombine_2consecutive_mixsize_not_equal_store_size4(
-; ALL-NEXT:    [[P1:%.*]] = getelementptr i9, ptr [[P:%.*]], i32 1
+; ALL-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 2
 ; ALL-NEXT:    [[L1:%.*]] = load i9, ptr [[P]], align 2
 ; ALL-NEXT:    [[L2:%.*]] = load i23, ptr [[P1]], align 4
 ; ALL-NEXT:    [[E1:%.*]] = zext i9 [[L1]] to i32
@@ -2035,7 +2035,7 @@ define i32 @loadCombine_2consecutive_mixsize_not_power_of_two(ptr %p) {
 ; LE-NEXT:    ret i32 [[L1]]
 ;
 ; BE-LABEL: @loadCombine_2consecutive_mixsize_not_power_of_two(
-; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
+; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
 ; BE-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
 ; BE-NEXT:    [[L2:%.*]] = load i24, ptr [[P1]], align 4
 ; BE-NEXT:    [[E1:%.*]] = zext i8 [[L1]] to i32
@@ -2060,7 +2060,7 @@ define i32 @loadCombine_2consecutive_mixsize_not_power_of_two2(ptr %p) {
 ; LE-NEXT:    ret i32 [[L1]]
 ;
 ; BE-LABEL: @loadCombine_2consecutive_mixsize_not_power_of_two2(
-; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 3
+; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 3
 ; BE-NEXT:    [[L1:%.*]] = load i24, ptr [[P]], align 4
 ; BE-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
 ; BE-NEXT:    [[E1:%.*]] = zext i24 [[L1]] to i32
@@ -2081,7 +2081,7 @@ define i32 @loadCombine_2consecutive_mixsize_not_power_of_two2(ptr %p) {
 
 define i32 @loadCombine_2consecutive_sum_size_not_legal(ptr %p) {
 ; ALL-LABEL: @loadCombine_2consecutive_sum_size_not_legal(
-; ALL-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 2
+; ALL-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 2
 ; ALL-NEXT:    [[L1:%.*]] = load i16, ptr [[P]], align 2
 ; ALL-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
 ; ALL-NEXT:    [[E1:%.*]] = zext i16 [[L1]] to i32
@@ -2102,7 +2102,7 @@ define i32 @loadCombine_2consecutive_sum_size_not_legal(ptr %p) {
 
 define i32 @loadCombine_2consecutive_sum_size_not_legal2(ptr %p) {
 ; ALL-LABEL: @loadCombine_2consecutive_sum_size_not_legal2(
-; ALL-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
+; ALL-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
 ; ALL-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
 ; ALL-NEXT:    [[L2:%.*]] = load i16, ptr [[P1]], align 2
 ; ALL-NEXT:    [[E1:%.*]] = zext i8 [[L1]] to i32
@@ -2175,9 +2175,9 @@ define i32 @loadCombine_4consecutive_lower_index_comes_before(ptr %p) {
 ; LE-NEXT:    ret i32 [[L1]]
 ;
 ; BE-LABEL: @loadCombine_4consecutive_lower_index_comes_before(
-; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
-; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 2
-; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
+; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 2
+; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; BE-NEXT:    [[L4:%.*]] = load i8, ptr [[P3]], align 1
 ; BE-NEXT:    [[L3:%.*]] = load i8, ptr [[P2]], align 1
 ; BE-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
@@ -2219,13 +2219,13 @@ define i32 @loadCombine_4consecutive_lower_index_comes_before(ptr %p) {
 
 define i16 @loadCombine_2consecutive_badinsert(ptr %p) {
 ; LE-LABEL: @loadCombine_2consecutive_badinsert(
-; LE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
+; LE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
 ; LE-NEXT:    [[L1:%.*]] = load i16, ptr [[P]], align 1
 ; LE-NEXT:    store i8 0, ptr [[P1]], align 1
 ; LE-NEXT:    ret i16 [[L1]]
 ;
 ; BE-LABEL: @loadCombine_2consecutive_badinsert(
-; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
+; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
 ; BE-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
 ; BE-NEXT:    store i8 0, ptr [[P1]], align 1
 ; BE-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
@@ -2248,15 +2248,15 @@ define i16 @loadCombine_2consecutive_badinsert(ptr %p) {
 
 define i32 @loadCombine_4consecutive_badinsert(ptr %p) {
 ; LE-LABEL: @loadCombine_4consecutive_badinsert(
-; LE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
+; LE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
 ; LE-NEXT:    [[L1:%.*]] = load i32, ptr [[P]], align 1
 ; LE-NEXT:    store i8 0, ptr [[P1]], align 1
 ; LE-NEXT:    ret i32 [[L1]]
 ;
 ; BE-LABEL: @loadCombine_4consecutive_badinsert(
-; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
-; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 2
-; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
+; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 2
+; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; BE-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
 ; BE-NEXT:    [[L3:%.*]] = load i8, ptr [[P2]], align 1
 ; BE-NEXT:    store i8 0, ptr [[P1]], align 1
@@ -2300,8 +2300,8 @@ define i32 @loadCombine_4consecutive_badinsert(ptr %p) {
 
 define i32 @loadCombine_4consecutive_badinsert2(ptr %p) {
 ; LE-LABEL: @loadCombine_4consecutive_badinsert2(
-; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 2
-; LE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 2
+; LE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; LE-NEXT:    [[L1:%.*]] = load i16, ptr [[P]], align 1
 ; LE-NEXT:    [[TMP1:%.*]] = zext i16 [[L1]] to i32
 ; LE-NEXT:    store i8 0, ptr [[P3]], align 1
@@ -2316,9 +2316,9 @@ define i32 @loadCombine_4consecutive_badinsert2(ptr %p) {
 ; LE-NEXT:    ret i32 [[O3]]
 ;
 ; BE-LABEL: @loadCombine_4consecutive_badinsert2(
-; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
-; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 2
-; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
+; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 2
+; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; BE-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
 ; BE-NEXT:    store i8 0, ptr [[P3]], align 1
 ; BE-NEXT:    [[L3:%.*]] = load i8, ptr [[P2]], align 1
@@ -2367,19 +2367,19 @@ define i32 @loadCombine_4consecutive_badinsert3(ptr %p) {
 ; LE-NEXT:    ret i32 [[L1]]
 ;
 ; BE-LABEL: @loadCombine_4consecutive_badinsert3(
-; BE-NEXT:    [[P4:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 4
+; BE-NEXT:    [[P4:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 4
 ; BE-NEXT:    [[L4:%.*]] = load i8, ptr [[P4]], align 1
 ; BE-NEXT:    [[E4:%.*]] = zext i8 [[L4]] to i32
 ; BE-NEXT:    [[S4:%.*]] = shl i32 [[E4]], 24
-; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; BE-NEXT:    [[L3:%.*]] = load i8, ptr [[P3]], align 1
 ; BE-NEXT:    [[E3:%.*]] = zext i8 [[L3]] to i32
 ; BE-NEXT:    [[S3:%.*]] = shl i32 [[E3]], 16
-; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 2
+; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 2
 ; BE-NEXT:    [[L2:%.*]] = load i8, ptr [[P2]], align 1
 ; BE-NEXT:    [[E2:%.*]] = zext i8 [[L2]] to i32
 ; BE-NEXT:    [[S2:%.*]] = shl i32 [[E2]], 8
-; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P]], i32 1
+; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P]], i64 1
 ; BE-NEXT:    [[L1:%.*]] = load i8, ptr [[P1]], align 1
 ; BE-NEXT:    [[E1:%.*]] = zext i8 [[L1]] to i32
 ; BE-NEXT:    [[O1:%.*]] = or i32 [[E1]], [[S2]]
@@ -2489,8 +2489,8 @@ end:
 
 define i32 @loadCombine_4consecutive_badinsert5(ptr %p) {
 ; LE-LABEL: @loadCombine_4consecutive_badinsert5(
-; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 2
-; LE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 2
+; LE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; LE-NEXT:    [[L4:%.*]] = load i8, ptr [[P3]], align 1
 ; LE-NEXT:    store i8 0, ptr [[P2]], align 1
 ; LE-NEXT:    [[L1:%.*]] = load i16, ptr [[P]], align 1
@@ -2505,9 +2505,9 @@ define i32 @loadCombine_4consecutive_badinsert5(ptr %p) {
 ; LE-NEXT:    ret i32 [[O3]]
 ;
 ; BE-LABEL: @loadCombine_4consecutive_badinsert5(
-; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
-; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 2
-; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
+; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 2
+; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; BE-NEXT:    [[L4:%.*]] = load i8, ptr [[P3]], align 1
 ; BE-NEXT:    store i8 0, ptr [[P2]], align 1
 ; BE-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
@@ -2551,9 +2551,9 @@ define i32 @loadCombine_4consecutive_badinsert5(ptr %p) {
 
 define i32 @loadCombine_4consecutive_badinsert6(ptr %p) {
 ; LE-LABEL: @loadCombine_4consecutive_badinsert6(
-; LE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
-; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 2
-; LE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; LE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
+; LE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 2
+; LE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; LE-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
 ; LE-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
 ; LE-NEXT:    store i8 0, ptr [[P3]], align 1
@@ -2568,9 +2568,9 @@ define i32 @loadCombine_4consecutive_badinsert6(ptr %p) {
 ; LE-NEXT:    ret i32 [[O3]]
 ;
 ; BE-LABEL: @loadCombine_4consecutive_badinsert6(
-; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
-; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 2
-; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
+; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 2
+; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; BE-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
 ; BE-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
 ; BE-NEXT:    store i8 0, ptr [[P3]], align 1
@@ -2698,9 +2698,9 @@ define i1 @loadCombine_4consecutive_rev_icmp0(ptr %p) {
 ; LE-NEXT:    ret i1 [[C]]
 ;
 ; BE-LABEL: @loadCombine_4consecutive_rev_icmp0(
-; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 1
-; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i32 2
-; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; BE-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 1
+; BE-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 2
+; BE-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; BE-NEXT:    [[L1:%.*]] = load i8, ptr [[P]], align 1
 ; BE-NEXT:    [[L2:%.*]] = load i8, ptr [[P1]], align 1
 ; BE-NEXT:    [[L3:%.*]] = load i8, ptr [[P2]], align 1

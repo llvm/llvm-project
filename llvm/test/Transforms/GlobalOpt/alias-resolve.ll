@@ -17,7 +17,7 @@
 
 @bar4 = private unnamed_addr constant [2 x ptr] zeroinitializer
 @foo4 = weak_odr unnamed_addr alias ptr, getelementptr inbounds ([2 x ptr], ptr @bar4, i32 0, i32 1)
-; CHECK: @foo4 = weak_odr unnamed_addr alias ptr, getelementptr inbounds ([2 x ptr], ptr @bar4, i32 0, i32 1)
+; CHECK: @foo4 = weak_odr unnamed_addr alias ptr, getelementptr inbounds (i8, ptr @bar4, i64 8)
 
 @priva  = private alias void (), ptr @bar5
 ; CHECK: @priva = private alias void (), ptr @bar5

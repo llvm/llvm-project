@@ -27,7 +27,7 @@ target triple = "nvptx64-nvidia-cuda"
 define void @uses() {
 ; CHECK-LABEL: define void @uses() {
 ; CHECK-NEXT:    call void @consume(ptr addrspace(3) @a)
-; CHECK-NEXT:    call void @consume(ptr addrspace(3) getelementptr (i8, ptr addrspace(3) @a, i32 12))
+; CHECK-NEXT:    call void @consume(ptr addrspace(3) getelementptr (i8, ptr addrspace(3) @a, i64 12))
 ; CHECK-NEXT:    call void @consume(ptr addrspace(3) @a)
 ; CHECK-NEXT:    call void @consume(ptr addrspace(3) @sized)
 ; CHECK-NEXT:    call void @consume(ptr addrspace(3) @definition)

@@ -1,12 +1,12 @@
-; RUN: llc -O0 -verify-machineinstrs -mtriple=spirv32-unknown-unknown %s -o - | FileCheck %s --check-prefixes=CHECK,TYPED,OPENCL,PHYSICAL --implicit-check-not=VariableLengthArrayINTEL --implicit-check-not=SPV_INTEL_variable_length_array
-; RUN: llc -O0 -verify-machineinstrs -mtriple=spirv64-unknown-unknown %s -o - | FileCheck %s --check-prefixes=CHECK,TYPED,OPENCL,PHYSICAL --implicit-check-not=VariableLengthArrayINTEL --implicit-check-not=SPV_INTEL_variable_length_array
-; RUN: llc -O0 -verify-machineinstrs -mtriple=spirv64-unknown-unknown -spirv-ext=+SPV_INTEL_variable_length_array %s -o - | FileCheck %s --check-prefixes=CHECK,TYPED,OPENCL,PHYSICAL --implicit-check-not=VariableLengthArrayINTEL --implicit-check-not=SPV_INTEL_variable_length_array
-; RUN: llc -O0 -verify-machineinstrs -mtriple=spirv64-unknown-unknown -spirv-ext=+SPV_KHR_untyped_pointers %s -o - | FileCheck %s --check-prefixes=CHECK,UNTYPED,OPENCL --implicit-check-not=VariableLengthArrayINTEL --implicit-check-not=SPV_INTEL_variable_length_array
-; RUN: llc -O0 -verify-machineinstrs -mtriple=spirv-unknown-vulkan1.3-compute %s -o - | FileCheck %s --check-prefixes=CHECK,TYPED,SHADER --implicit-check-not=VariableLengthArrayINTEL --implicit-check-not=SPV_INTEL_variable_length_array
-; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv32-unknown-unknown %s -filetype=obj -o - | spirv-val %}
-; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown %s -filetype=obj -o - | spirv-val %}
-; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown -spirv-ext=+SPV_KHR_untyped_pointers %s -filetype=obj -o - | spirv-val %}
-; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv-unknown-vulkan1.3-compute %s -filetype=obj -o - | spirv-val %}
+; RUN: llc -irparser-canonicalize-geps=false -O0 -verify-machineinstrs -mtriple=spirv32-unknown-unknown %s -o - | FileCheck %s --check-prefixes=CHECK,TYPED,OPENCL,PHYSICAL --implicit-check-not=VariableLengthArrayINTEL --implicit-check-not=SPV_INTEL_variable_length_array
+; RUN: llc -irparser-canonicalize-geps=false -O0 -verify-machineinstrs -mtriple=spirv64-unknown-unknown %s -o - | FileCheck %s --check-prefixes=CHECK,TYPED,OPENCL,PHYSICAL --implicit-check-not=VariableLengthArrayINTEL --implicit-check-not=SPV_INTEL_variable_length_array
+; RUN: llc -irparser-canonicalize-geps=false -O0 -verify-machineinstrs -mtriple=spirv64-unknown-unknown -spirv-ext=+SPV_INTEL_variable_length_array %s -o - | FileCheck %s --check-prefixes=CHECK,TYPED,OPENCL,PHYSICAL --implicit-check-not=VariableLengthArrayINTEL --implicit-check-not=SPV_INTEL_variable_length_array
+; RUN: llc -irparser-canonicalize-geps=false -O0 -verify-machineinstrs -mtriple=spirv64-unknown-unknown -spirv-ext=+SPV_KHR_untyped_pointers %s -o - | FileCheck %s --check-prefixes=CHECK,UNTYPED,OPENCL --implicit-check-not=VariableLengthArrayINTEL --implicit-check-not=SPV_INTEL_variable_length_array
+; RUN: llc -irparser-canonicalize-geps=false -O0 -verify-machineinstrs -mtriple=spirv-unknown-vulkan1.3-compute %s -o - | FileCheck %s --check-prefixes=CHECK,TYPED,SHADER --implicit-check-not=VariableLengthArrayINTEL --implicit-check-not=SPV_INTEL_variable_length_array
+; RUN: %if spirv-tools %{ llc -irparser-canonicalize-geps=false -O0 -mtriple=spirv32-unknown-unknown %s -filetype=obj -o - | spirv-val %}
+; RUN: %if spirv-tools %{ llc -irparser-canonicalize-geps=false -O0 -mtriple=spirv64-unknown-unknown %s -filetype=obj -o - | spirv-val %}
+; RUN: %if spirv-tools %{ llc -irparser-canonicalize-geps=false -O0 -mtriple=spirv64-unknown-unknown -spirv-ext=+SPV_KHR_untyped_pointers %s -filetype=obj -o - | spirv-val %}
+; RUN: %if spirv-tools %{ llc -irparser-canonicalize-geps=false -O0 -mtriple=spirv-unknown-vulkan1.3-compute %s -filetype=obj -o - | spirv-val %}
 
 ; Function-storage allocas with constant element counts use array variables,
 ; even when the VLA extension is enabled.

@@ -26,7 +26,7 @@ define i32 @test(ptr %X) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[S:%.*]] = alloca [[STRUCT_SS:%.*]], align 8
 ; CHECK-NEXT:    store i32 1, ptr [[S]], align 8
-; CHECK-NEXT:    [[TEMP4:%.*]] = getelementptr [[STRUCT_SS]], ptr [[S]], i32 0, i32 1
+; CHECK-NEXT:    [[TEMP4:%.*]] = getelementptr i8, ptr [[S]], i64 4
 ; CHECK-NEXT:    store i64 2, ptr [[TEMP4]], align 4
 ; CHECK-NEXT:    [[S_0_VAL:%.*]] = load i32, ptr [[S]], align 4
 ; CHECK-NEXT:    [[X_VAL:%.*]] = load i32, ptr [[X]], align 4

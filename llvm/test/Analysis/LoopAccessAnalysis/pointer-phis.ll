@@ -97,19 +97,19 @@ define i32 @store_with_pointer_phi_runtime_checks(ptr %A, ptr %B, ptr %C) {
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.1 = getelementptr inbounds double, ptr %B, i64 %iv
+; CHECK-NEXT:          %gep.1 = getelementptr inbounds [8 x i8], ptr %B, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.2 = getelementptr inbounds double, ptr %C, i64 %iv
+; CHECK-NEXT:          %gep.2 = getelementptr inbounds [8 x i8], ptr %C, i64 %iv
 ; CHECK-NEXT:      Check 1:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.1 = getelementptr inbounds double, ptr %B, i64 %iv
+; CHECK-NEXT:          %gep.1 = getelementptr inbounds [8 x i8], ptr %B, i64 %iv
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %arrayidx = getelementptr inbounds double, ptr %A, i64 %iv
+; CHECK-NEXT:          %arrayidx = getelementptr inbounds [8 x i8], ptr %A, i64 %iv
 ; CHECK-NEXT:      Check 2:
 ; CHECK-NEXT:        Comparing group GRP1:
-; CHECK-NEXT:          %gep.2 = getelementptr inbounds double, ptr %C, i64 %iv
+; CHECK-NEXT:          %gep.2 = getelementptr inbounds [8 x i8], ptr %C, i64 %iv
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %arrayidx = getelementptr inbounds double, ptr %A, i64 %iv
+; CHECK-NEXT:          %arrayidx = getelementptr inbounds [8 x i8], ptr %A, i64 %iv
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %B High: (256000 + %B))
@@ -268,13 +268,13 @@ define i32 @store_with_pointer_phi_incoming_phi(ptr %A, ptr %B, ptr %C, i1 %c.0,
 ; CHECK-NEXT:        Comparing group GRP0:
 ; CHECK-NEXT:        ptr %C
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %arrayidx = getelementptr inbounds double, ptr %A, i64 %iv
+; CHECK-NEXT:          %arrayidx = getelementptr inbounds [8 x i8], ptr %A, i64 %iv
 ; CHECK-NEXT:        ptr %A
 ; CHECK-NEXT:      Check 2:
 ; CHECK-NEXT:        Comparing group GRP1:
 ; CHECK-NEXT:        ptr %B
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %arrayidx = getelementptr inbounds double, ptr %A, i64 %iv
+; CHECK-NEXT:          %arrayidx = getelementptr inbounds [8 x i8], ptr %A, i64 %iv
 ; CHECK-NEXT:        ptr %A
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
@@ -351,13 +351,13 @@ define i32 @store_with_pointer_phi_incoming_phi_irreducible_cycle(ptr %A, ptr %B
 ; CHECK-NEXT:        Comparing group GRP0:
 ; CHECK-NEXT:        ptr %C
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %arrayidx = getelementptr inbounds double, ptr %A, i64 %iv
+; CHECK-NEXT:          %arrayidx = getelementptr inbounds [8 x i8], ptr %A, i64 %iv
 ; CHECK-NEXT:        ptr %A
 ; CHECK-NEXT:      Check 2:
 ; CHECK-NEXT:        Comparing group GRP1:
 ; CHECK-NEXT:        ptr %B
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %arrayidx = getelementptr inbounds double, ptr %A, i64 %iv
+; CHECK-NEXT:          %arrayidx = getelementptr inbounds [8 x i8], ptr %A, i64 %iv
 ; CHECK-NEXT:        ptr %A
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:

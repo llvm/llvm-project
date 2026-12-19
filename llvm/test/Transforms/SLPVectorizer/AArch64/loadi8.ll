@@ -95,7 +95,7 @@ define void @f_alias(ptr nocapture %dst, ptr nocapture readonly %src, ptr nocapt
 ; CHECK-NEXT:    br i1 [[RT_GUARD]], label [[ENTRY_RTSCALAR:%.*]], label [[ENTRY_RTVEC:%.*]]
 ; CHECK:       entry.rtvec:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[W:%.*]], align 16
-; CHECK-NEXT:    [[OFFSET:%.*]] = getelementptr inbounds [[STRUCT_WEIGHT_T:%.*]], ptr [[W]], i64 0, i32 1
+; CHECK-NEXT:    [[OFFSET:%.*]] = getelementptr inbounds i8, ptr [[W]], i64 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[OFFSET]], align 4
 ; CHECK-NEXT:    [[TMP21:%.*]] = load <4 x i8>, ptr [[SRC]], align 1
 ; CHECK-NEXT:    [[TMP22:%.*]] = zext <4 x i8> [[TMP21]] to <4 x i32>
@@ -114,7 +114,7 @@ define void @f_alias(ptr nocapture %dst, ptr nocapture readonly %src, ptr nocapt
 ; CHECK-NEXT:    br label [[ENTRY_RTCONT:%.*]]
 ; CHECK:       entry.rtscalar:
 ; CHECK-NEXT:    [[TMP17:%.*]] = load i32, ptr [[W]], align 16
-; CHECK-NEXT:    [[OFFSET_SCALAR:%.*]] = getelementptr inbounds [[STRUCT_WEIGHT_T]], ptr [[W]], i64 0, i32 1
+; CHECK-NEXT:    [[OFFSET_SCALAR:%.*]] = getelementptr inbounds i8, ptr [[W]], i64 4
 ; CHECK-NEXT:    [[TMP18:%.*]] = load i32, ptr [[OFFSET_SCALAR]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = load i8, ptr [[SRC]], align 1
 ; CHECK-NEXT:    [[CONV:%.*]] = zext i8 [[TMP2]] to i32

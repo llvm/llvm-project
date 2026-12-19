@@ -9,12 +9,12 @@ define void @many_ld2(ptr %ptr) {
 ; CHECK-LABEL: define void @many_ld2(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[GEP0:%.*]] = getelementptr inbounds <4 x float>, ptr [[PTR]], i64 0
-; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds <4 x float>, ptr [[PTR]], i64 1
-; CHECK-NEXT:    [[GEP2:%.*]] = getelementptr inbounds <4 x float>, ptr [[PTR]], i64 2
-; CHECK-NEXT:    [[GEP3:%.*]] = getelementptr inbounds <4 x float>, ptr [[PTR]], i64 3
-; CHECK-NEXT:    [[GEP4:%.*]] = getelementptr inbounds <4 x float>, ptr [[PTR]], i64 4
-; CHECK-NEXT:    [[GEP5:%.*]] = getelementptr inbounds <4 x float>, ptr [[PTR]], i64 5
+; CHECK-NEXT:    [[GEP0:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 0
+; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 16
+; CHECK-NEXT:    [[GEP2:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 32
+; CHECK-NEXT:    [[GEP3:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 48
+; CHECK-NEXT:    [[GEP4:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 64
+; CHECK-NEXT:    [[GEP5:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 80
 ; CHECK-NEXT:    [[INTERLEAVED_WIDE_LOAD:%.*]] = load <8 x float>, ptr [[GEP0]], align 16
 ; CHECK-NEXT:    [[A0:%.*]] = load <4 x float>, ptr [[GEP0]], align 16
 ; CHECK-NEXT:    [[A1:%.*]] = load <4 x float>, ptr [[GEP1]], align 16

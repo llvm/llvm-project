@@ -297,7 +297,7 @@ define dso_local void @NestedFor64(ptr %ar, i64 %n, i64 %m, i64 %o) #0 {
 ; CHECK-NEXT:    [[MUL_US:%.*]] = mul i64 [[CONV7_US]], [[M]]
 ; CHECK-NEXT:    [[MUL8_US:%.*]] = mul i64 [[MUL_US]], [[O]]
 ; CHECK-NEXT:    [[IDX_EXT_US:%.*]] = trunc i64 [[MUL8_US]] to i32
-; CHECK-NEXT:    [[UGLYGEP:%.*]] = getelementptr i32, ptr [[AR:%.*]], i32 [[IDX_EXT_US]]
+; CHECK-NEXT:    [[UGLYGEP:%.*]] = getelementptr [4 x i8], ptr [[AR:%.*]], i32 [[IDX_EXT_US]]
 ; CHECK-NEXT:    call void @llvm.memset.p0.i32(ptr align 4 [[UGLYGEP]], i8 0, i32 [[TMP6]], i1 false)
 ; CHECK-NEXT:    [[INC16_US]] = add nuw nsw i32 [[I_04_US]], 1
 ; CHECK-NEXT:    [[CONV_US:%.*]] = sext i32 [[INC16_US]] to i64

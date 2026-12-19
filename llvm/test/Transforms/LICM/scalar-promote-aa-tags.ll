@@ -15,7 +15,7 @@ define i32 @promotable.store_dominates_exit_block(i64 %idx, i1 %c, i1 %c2) {
 ; CHECK-NEXT:    [[TMP0:%.*]] = phi i32 [ [[PTR_PROMOTED]], %[[ENTRY]] ], [ [[TMP1:%.*]], %[[LATCH:.*]] ]
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[IDX]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LATCH]] ]
 ; CHECK-NEXT:    [[V_INC:%.*]] = add i32 [[TMP0]], 1
-; CHECK-NEXT:    [[FPTR:%.*]] = getelementptr float, ptr [[PTR]], i64 [[IV]]
+; CHECK-NEXT:    [[FPTR:%.*]] = getelementptr [4 x i8], ptr [[PTR]], i64 [[IV]]
 ; CHECK-NEXT:    store float 0.000000e+00, ptr [[FPTR]], align 4, !tbaa [[FLOAT_TBAA4:![0-9]+]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[IF:.*]], label %[[LATCH]]
 ; CHECK:       [[IF]]:
@@ -64,7 +64,7 @@ define i32 @not_promotable.store_does_not_dominate_exit_block(i64 %idx, i1 %c, i
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[IDX]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LATCH:.*]] ]
-; CHECK-NEXT:    [[FPTR:%.*]] = getelementptr float, ptr [[PTR]], i64 [[IV]]
+; CHECK-NEXT:    [[FPTR:%.*]] = getelementptr [4 x i8], ptr [[PTR]], i64 [[IV]]
 ; CHECK-NEXT:    store float 0.000000e+00, ptr [[FPTR]], align 4, !tbaa [[FLOAT_TBAA4]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[IF:.*]], label %[[LATCH]]
 ; CHECK:       [[IF]]:
@@ -112,7 +112,7 @@ define i32 @not_promotable.store_dominates_only_one_exit_block(i64 %idx, i1 %c, 
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[IDX]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LATCH:.*]] ]
-; CHECK-NEXT:    [[FPTR:%.*]] = getelementptr float, ptr [[PTR]], i64 [[IV]]
+; CHECK-NEXT:    [[FPTR:%.*]] = getelementptr [4 x i8], ptr [[PTR]], i64 [[IV]]
 ; CHECK-NEXT:    store float 0.000000e+00, ptr [[FPTR]], align 4, !tbaa [[FLOAT_TBAA4]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[BODY:.*]], label %[[EARLY_EXIT:.*]]
 ; CHECK:       [[BODY]]:
@@ -165,7 +165,7 @@ define i32 @promotable.stores_jointly_dominate_exit_blocks(i64 %idx, i1 %c, i1 %
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[IDX]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LATCH:.*]] ]
-; CHECK-NEXT:    [[FPTR:%.*]] = getelementptr float, ptr [[PTR]], i64 [[IV]]
+; CHECK-NEXT:    [[FPTR:%.*]] = getelementptr [4 x i8], ptr [[PTR]], i64 [[IV]]
 ; CHECK-NEXT:    store float 0.000000e+00, ptr [[FPTR]], align 4, !tbaa [[FLOAT_TBAA4]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[IF:.*]], label %[[ELSE:.*]]
 ; CHECK:       [[IF]]:
@@ -216,7 +216,7 @@ define i32 @not_promotable.dominating_stores_with_different_tags(i64 %idx, i1 %c
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[IDX]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LATCH:.*]] ]
-; CHECK-NEXT:    [[FPTR:%.*]] = getelementptr float, ptr [[PTR]], i64 [[IV]]
+; CHECK-NEXT:    [[FPTR:%.*]] = getelementptr [4 x i8], ptr [[PTR]], i64 [[IV]]
 ; CHECK-NEXT:    store float 0.000000e+00, ptr [[FPTR]], align 4, !tbaa [[FLOAT_TBAA4]]
 ; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[PTR]], align 4, !tbaa [[INT_TBAA0]]
 ; CHECK-NEXT:    [[V_INC:%.*]] = add i32 [[V]], 1
@@ -266,7 +266,7 @@ define i32 @promotable.dominating_store_with_unwind(i64 %idx, i1 %c, i1 %c2) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[IDX]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LATCH:.*]] ]
-; CHECK-NEXT:    [[FPTR:%.*]] = getelementptr float, ptr [[PTR]], i64 [[IV]]
+; CHECK-NEXT:    [[FPTR:%.*]] = getelementptr [4 x i8], ptr [[PTR]], i64 [[IV]]
 ; CHECK-NEXT:    store float 0.000000e+00, ptr [[FPTR]], align 4, !tbaa [[FLOAT_TBAA4]]
 ; CHECK-NEXT:    [[T:%.*]] = call i32 @opaque(i32 1)
 ; CHECK-NEXT:    br i1 [[C]], label %[[IF:.*]], label %[[LATCH]]
@@ -317,7 +317,7 @@ define i32 @promotable.noalias_store_dominates_exit_block(i64 %idx, i1 %c, i1 %c
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[TMP0:%.*]] = phi i32 [ [[PTR_PROMOTED]], %[[ENTRY]] ], [ [[TMP1:%.*]], %[[LATCH:.*]] ]
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[IDX]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LATCH]] ]
-; CHECK-NEXT:    [[FPTR:%.*]] = getelementptr i32, ptr [[PTR]], i64 [[IV]]
+; CHECK-NEXT:    [[FPTR:%.*]] = getelementptr [4 x i8], ptr [[PTR]], i64 [[IV]]
 ; CHECK-NEXT:    store i32 42, ptr [[FPTR]], align 4, !alias.scope [[META8]]
 ; CHECK-NEXT:    [[V_INC:%.*]] = add i32 [[TMP0]], 1
 ; CHECK-NEXT:    br i1 [[C]], label %[[IF:.*]], label %[[LATCH]]
@@ -368,7 +368,7 @@ define i32 @promotable.store_dominates_exit_block_non_thread_local_ptr(ptr %ptr,
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[TMP0:%.*]] = phi i32 [ [[PTR_PROMOTED]], %[[ENTRY]] ], [ [[TMP1:%.*]], %[[LATCH:.*]] ]
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[IDX]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LATCH]] ]
-; CHECK-NEXT:    [[FPTR:%.*]] = getelementptr float, ptr [[PTR]], i64 [[IV]]
+; CHECK-NEXT:    [[FPTR:%.*]] = getelementptr [4 x i8], ptr [[PTR]], i64 [[IV]]
 ; CHECK-NEXT:    store float 0.000000e+00, ptr [[FPTR]], align 4, !tbaa [[FLOAT_TBAA4]]
 ; CHECK-NEXT:    [[V_INC:%.*]] = add i32 [[TMP0]], 1
 ; CHECK-NEXT:    br i1 [[C]], label %[[IF:.*]], label %[[LATCH]]
@@ -418,7 +418,7 @@ define i32 @not_promotable.per_iteration_noalias_scope(i64 %idx, i1 %c, i1 %c2) 
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[IDX]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LATCH:.*]] ]
 ; CHECK-NEXT:    call void @llvm.experimental.noalias.scope.decl(metadata [[META8]])
-; CHECK-NEXT:    [[FPTR:%.*]] = getelementptr i32, ptr [[PTR]], i64 [[IV]]
+; CHECK-NEXT:    [[FPTR:%.*]] = getelementptr [4 x i8], ptr [[PTR]], i64 [[IV]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[IF:.*]], label %[[ELSE:.*]]
 ; CHECK:       [[IF]]:
 ; CHECK-NEXT:    store i32 42, ptr [[FPTR]], align 4, !alias.scope [[META8]]
@@ -475,7 +475,7 @@ define i32 @promotable.noalias_scope_outside_loop(i64 %idx, i1 %c, i1 %c2) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[V_INC2:%.*]] = phi i32 [ [[PTR_PROMOTED]], %[[ENTRY]] ], [ [[V_INC1:%.*]], %[[LATCH:.*]] ]
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[IDX]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LATCH]] ]
-; CHECK-NEXT:    [[FPTR:%.*]] = getelementptr i32, ptr [[PTR]], i64 [[IV]]
+; CHECK-NEXT:    [[FPTR:%.*]] = getelementptr [4 x i8], ptr [[PTR]], i64 [[IV]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[IF:.*]], label %[[ELSE:.*]]
 ; CHECK:       [[IF]]:
 ; CHECK-NEXT:    store i32 42, ptr [[FPTR]], align 4, !alias.scope [[META8]]
@@ -531,7 +531,7 @@ define i32 @not_promotable.per_iteration_alias_scope(i64 %idx, i1 %c, i1 %c2) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[IDX]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LATCH:.*]] ]
 ; CHECK-NEXT:    call void @llvm.experimental.noalias.scope.decl(metadata [[META8]])
-; CHECK-NEXT:    [[FPTR:%.*]] = getelementptr i32, ptr [[PTR]], i64 [[IV]]
+; CHECK-NEXT:    [[FPTR:%.*]] = getelementptr [4 x i8], ptr [[PTR]], i64 [[IV]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[IF:.*]], label %[[ELSE:.*]]
 ; CHECK:       [[IF]]:
 ; CHECK-NEXT:    store i32 42, ptr [[FPTR]], align 4, !noalias [[META8]]
@@ -586,7 +586,7 @@ define i32 @promotable.per_iteration_noalias_scope_with_tbaa(i64 %idx, i1 %c, i1
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[IDX]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LATCH:.*]] ]
 ; CHECK-NEXT:    call void @llvm.experimental.noalias.scope.decl(metadata [[META8]])
-; CHECK-NEXT:    [[FPTR:%.*]] = getelementptr float, ptr [[PTR]], i64 [[IV]]
+; CHECK-NEXT:    [[FPTR:%.*]] = getelementptr [4 x i8], ptr [[PTR]], i64 [[IV]]
 ; CHECK-NEXT:    store float 0.000000e+00, ptr [[FPTR]], align 4, !tbaa [[FLOAT_TBAA4]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[PTR]], align 4, !tbaa [[INT_TBAA0]]
 ; CHECK-NEXT:    [[V_INC:%.*]] = add i32 [[TMP0]], 1

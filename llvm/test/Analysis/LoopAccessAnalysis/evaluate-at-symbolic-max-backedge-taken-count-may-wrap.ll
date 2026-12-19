@@ -11,7 +11,7 @@ define void @runtime_checks_with_symbolic_max_btc_neg_1(ptr %P, ptr %S, i32 %x, 
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.iv = getelementptr inbounds i32, ptr %P, i32 %iv
+; CHECK-NEXT:          %gep.iv = getelementptr inbounds [4 x i8], ptr %P, i32 %iv
 ; CHECK-NEXT:        Against group GRP1:
 ; CHECK-NEXT:        ptr %S
 ; CHECK-NEXT:      Grouped accesses:
@@ -51,7 +51,7 @@ define void @runtime_check_with_symbolic_max_btc_neg_2(ptr %P, ptr %S, i32 %x, i
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.iv = getelementptr inbounds i32, ptr %P, i32 %iv
+; CHECK-NEXT:          %gep.iv = getelementptr inbounds [4 x i8], ptr %P, i32 %iv
 ; CHECK-NEXT:        Against group GRP1:
 ; CHECK-NEXT:        ptr %S
 ; CHECK-NEXT:      Grouped accesses:
@@ -145,7 +145,7 @@ define void @runtime_check_with_symbolic_max_wraps_to_positive_offset(ptr %P, pt
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.iv = getelementptr inbounds i16, ptr %P, i32 %iv
+; CHECK-NEXT:          %gep.iv = getelementptr inbounds [2 x i8], ptr %P, i32 %iv
 ; CHECK-NEXT:        Against group GRP1:
 ; CHECK-NEXT:        ptr %S
 ; CHECK-NEXT:      Grouped accesses:

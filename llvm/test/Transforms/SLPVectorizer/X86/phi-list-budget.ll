@@ -9,13 +9,13 @@ define void @test(ptr %a, ptr %b, ptr %q0, ptr %q1, ptr %q2, ptr %r0, ptr %r1, p
 ; VEC-NEXT:    br i1 [[C]], label %[[PRE1:.*]], label %[[PRE2:.*]]
 ; VEC:       [[PRE1]]:
 ; VEC-NEXT:    [[B0:%.*]] = load double, ptr [[B]], align 8
-; VEC-NEXT:    [[A1P:%.*]] = getelementptr inbounds double, ptr [[A]], i64 1
+; VEC-NEXT:    [[A1P:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 8
 ; VEC-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[A1P]], align 8
 ; VEC-NEXT:    br label %[[JOIN:.*]]
 ; VEC:       [[PRE2]]:
-; VEC-NEXT:    [[B4P:%.*]] = getelementptr inbounds double, ptr [[B]], i64 4
+; VEC-NEXT:    [[B4P:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 32
 ; VEC-NEXT:    [[B4:%.*]] = load double, ptr [[B4P]], align 8
-; VEC-NEXT:    [[A5P:%.*]] = getelementptr inbounds double, ptr [[A]], i64 5
+; VEC-NEXT:    [[A5P:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 40
 ; VEC-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr [[A5P]], align 8
 ; VEC-NEXT:    [[F0:%.*]] = fadd double [[B4]], 1.000000e+00
 ; VEC-NEXT:    [[TMP2:%.*]] = fadd <2 x double> [[TMP1]], splat (double 1.000000e+00)
@@ -39,17 +39,17 @@ define void @test(ptr %a, ptr %b, ptr %q0, ptr %q1, ptr %q2, ptr %r0, ptr %r1, p
 ; BUDGET-NEXT:    br i1 [[C]], label %[[PRE1:.*]], label %[[PRE2:.*]]
 ; BUDGET:       [[PRE1]]:
 ; BUDGET-NEXT:    [[B0:%.*]] = load double, ptr [[B]], align 8
-; BUDGET-NEXT:    [[A1P:%.*]] = getelementptr inbounds double, ptr [[A]], i64 1
+; BUDGET-NEXT:    [[A1P:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 8
 ; BUDGET-NEXT:    [[A1:%.*]] = load double, ptr [[A1P]], align 8
-; BUDGET-NEXT:    [[A2P:%.*]] = getelementptr inbounds double, ptr [[A]], i64 2
+; BUDGET-NEXT:    [[A2P:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 16
 ; BUDGET-NEXT:    [[A2:%.*]] = load double, ptr [[A2P]], align 8
 ; BUDGET-NEXT:    br label %[[JOIN:.*]]
 ; BUDGET:       [[PRE2]]:
-; BUDGET-NEXT:    [[B4P:%.*]] = getelementptr inbounds double, ptr [[B]], i64 4
+; BUDGET-NEXT:    [[B4P:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 32
 ; BUDGET-NEXT:    [[B4:%.*]] = load double, ptr [[B4P]], align 8
-; BUDGET-NEXT:    [[A5P:%.*]] = getelementptr inbounds double, ptr [[A]], i64 5
+; BUDGET-NEXT:    [[A5P:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 40
 ; BUDGET-NEXT:    [[A5:%.*]] = load double, ptr [[A5P]], align 8
-; BUDGET-NEXT:    [[A6P:%.*]] = getelementptr inbounds double, ptr [[A]], i64 6
+; BUDGET-NEXT:    [[A6P:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 48
 ; BUDGET-NEXT:    [[A6:%.*]] = load double, ptr [[A6P]], align 8
 ; BUDGET-NEXT:    [[F0:%.*]] = fadd double [[B4]], 1.000000e+00
 ; BUDGET-NEXT:    [[F1:%.*]] = fadd double [[A5]], 1.000000e+00

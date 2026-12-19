@@ -13,7 +13,7 @@ define void @d_print_mod_list(ptr %dpi, ptr %mods, i32 %suffix) nounwind {
 ; CHECK-LABEL: define void @d_print_mod_list(
 ; CHECK-SAME: ptr [[DPI:%.*]], ptr [[MODS:%.*]], i32 [[SUFFIX:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr [[STRUCT_D_PRINT_INFO:%.*]], ptr [[DPI]], i32 0, i32 1
+; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[DPI]], i32 4
 ; CHECK-NEXT:    br i1 false, label [[RETURN:%.*]], label [[BB:%.*]]
 ; CHECK:       bb:
 ; CHECK-NEXT:    br label [[BB21:%.*]]

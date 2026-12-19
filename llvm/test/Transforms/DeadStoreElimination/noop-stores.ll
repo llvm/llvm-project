@@ -38,7 +38,7 @@ define void @test_store_volatile(ptr %Q) {
 ; PR2599 - load -> store to same address.
 define void @test12(ptr %x) nounwind  {
 ; CHECK-LABEL: @test12(
-; CHECK-NEXT:    [[TEMP7:%.*]] = getelementptr { i32, i32 }, ptr [[X:%.*]], i32 0, i32 1
+; CHECK-NEXT:    [[TEMP7:%.*]] = getelementptr i8, ptr [[X:%.*]], i64 4
 ; CHECK-NEXT:    [[TEMP8:%.*]] = load i32, ptr [[TEMP7]], align 4
 ; CHECK-NEXT:    [[TEMP17:%.*]] = sub i32 0, [[TEMP8]]
 ; CHECK-NEXT:    store i32 [[TEMP17]], ptr [[TEMP7]], align 4

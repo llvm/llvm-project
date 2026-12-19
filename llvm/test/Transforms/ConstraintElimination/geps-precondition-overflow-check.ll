@@ -7,11 +7,11 @@
 define i1 @overflow_check_1(ptr %dst) {
 ; CHECK-LABEL: @overflow_check_1(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[DST_5:%.*]] = getelementptr i32, ptr [[DST:%.*]], i64 5
+; CHECK-NEXT:    [[DST_5:%.*]] = getelementptr i8, ptr [[DST:%.*]], i64 20
 ; CHECK-NEXT:    [[DST_5_UGE:%.*]] = icmp uge ptr [[DST_5]], [[DST]]
 ; CHECK-NEXT:    br i1 [[DST_5_UGE]], label [[THEN:%.*]], label [[ELSE:%.*]]
 ; CHECK:       then:
-; CHECK-NEXT:    [[DST_4:%.*]] = getelementptr i32, ptr [[DST]], i64 4
+; CHECK-NEXT:    [[DST_4:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; CHECK-NEXT:    [[TRUE_DST_4_UGE:%.*]] = icmp uge ptr [[DST_4]], [[DST]]
 ; CHECK-NEXT:    ret i1 [[TRUE_DST_4_UGE]]
 ; CHECK:       else:
@@ -34,11 +34,11 @@ else:
 define i1 @overflow_check_2_and(ptr %dst) {
 ; CHECK-LABEL: @overflow_check_2_and(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[DST_5:%.*]] = getelementptr i32, ptr [[DST:%.*]], i64 5
+; CHECK-NEXT:    [[DST_5:%.*]] = getelementptr i8, ptr [[DST:%.*]], i64 20
 ; CHECK-NEXT:    [[DST_5_UGE:%.*]] = icmp uge ptr [[DST_5]], [[DST]]
 ; CHECK-NEXT:    br i1 [[DST_5_UGE]], label [[THEN:%.*]], label [[ELSE:%.*]]
 ; CHECK:       then:
-; CHECK-NEXT:    [[DST_4:%.*]] = getelementptr i32, ptr [[DST]], i64 4
+; CHECK-NEXT:    [[DST_4:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; CHECK-NEXT:    [[TRUE_DST_4_UGE:%.*]] = icmp uge ptr [[DST_4]], [[DST]]
 ; CHECK-NEXT:    ret i1 [[TRUE_DST_4_UGE]]
 ; CHECK:       else:
@@ -62,15 +62,15 @@ else:
 define i1 @overflow_check_3_and(ptr %dst) {
 ; CHECK-LABEL: @overflow_check_3_and(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[DST_5:%.*]] = getelementptr i32, ptr [[DST:%.*]], i64 5
+; CHECK-NEXT:    [[DST_5:%.*]] = getelementptr i8, ptr [[DST:%.*]], i64 20
 ; CHECK-NEXT:    [[DST_5_UGE:%.*]] = icmp uge ptr [[DST_5]], [[DST]]
 ; CHECK-NEXT:    br i1 [[DST_5_UGE]], label [[THEN:%.*]], label [[ELSE:%.*]]
 ; CHECK:       then:
-; CHECK-NEXT:    [[DST_4:%.*]] = getelementptr i32, ptr [[DST]], i64 4
+; CHECK-NEXT:    [[DST_4:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; CHECK-NEXT:    [[DST_4_UGE:%.*]] = icmp uge ptr [[DST_4]], [[DST]]
 ; CHECK-NEXT:    ret i1 [[DST_4_UGE]]
 ; CHECK:       else:
-; CHECK-NEXT:    [[ELSE_DST_4:%.*]] = getelementptr i32, ptr [[DST]], i64 4
+; CHECK-NEXT:    [[ELSE_DST_4:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; CHECK-NEXT:    [[ELSE_DST_4_UGE:%.*]] = icmp uge ptr [[ELSE_DST_4]], [[DST]]
 ; CHECK-NEXT:    ret i1 [[ELSE_DST_4_UGE]]
 ;
@@ -94,23 +94,23 @@ else:
 define i1 @overflow_check_4_and(ptr %dst) {
 ; CHECK-LABEL: @overflow_check_4_and(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[DST_5:%.*]] = getelementptr i32, ptr [[DST:%.*]], i64 5
+; CHECK-NEXT:    [[DST_5:%.*]] = getelementptr i8, ptr [[DST:%.*]], i64 20
 ; CHECK-NEXT:    [[DST_5_UGE:%.*]] = icmp uge ptr [[DST_5]], [[DST]]
 ; CHECK-NEXT:    br i1 [[DST_5_UGE]], label [[THEN:%.*]], label [[ELSE:%.*]]
 ; CHECK:       then:
-; CHECK-NEXT:    [[DST_4:%.*]] = getelementptr i32, ptr [[DST]], i64 4
+; CHECK-NEXT:    [[DST_4:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; CHECK-NEXT:    [[TRUE_DST_4_UGE:%.*]] = icmp uge ptr [[DST_4]], [[DST]]
-; CHECK-NEXT:    [[DST_5_2:%.*]] = getelementptr i32, ptr [[DST]], i64 5
+; CHECK-NEXT:    [[DST_5_2:%.*]] = getelementptr i8, ptr [[DST]], i64 20
 ; CHECK-NEXT:    [[TRUE_DST_5_UGE:%.*]] = icmp uge ptr [[DST_5_2]], [[DST]]
 ; CHECK-NEXT:    [[RES_0:%.*]] = xor i1 [[TRUE_DST_4_UGE]], [[TRUE_DST_5_UGE]]
-; CHECK-NEXT:    [[DST_6:%.*]] = getelementptr i32, ptr [[DST]], i64 6
+; CHECK-NEXT:    [[DST_6:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; CHECK-NEXT:    [[C_DST_6_UGE:%.*]] = icmp uge ptr [[DST_6]], [[DST]]
 ; CHECK-NEXT:    [[RES_1:%.*]] = xor i1 [[RES_0]], [[C_DST_6_UGE]]
 ; CHECK-NEXT:    ret i1 [[RES_1]]
 ; CHECK:       else:
-; CHECK-NEXT:    [[ELSE_DST_4:%.*]] = getelementptr i32, ptr [[DST]], i64 4
+; CHECK-NEXT:    [[ELSE_DST_4:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; CHECK-NEXT:    [[ELSE_DST_4_UGE:%.*]] = icmp uge ptr [[ELSE_DST_4]], [[DST]]
-; CHECK-NEXT:    [[ELSE_DST_6:%.*]] = getelementptr i32, ptr [[DST]], i64 6
+; CHECK-NEXT:    [[ELSE_DST_6:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; CHECK-NEXT:    [[ELSE_DST_6_UGE:%.*]] = icmp uge ptr [[ELSE_DST_6]], [[DST]]
 ; CHECK-NEXT:    [[ELSE_RES_0:%.*]] = xor i1 [[ELSE_DST_4_UGE]], [[ELSE_DST_6_UGE]]
 ; CHECK-NEXT:    ret i1 [[ELSE_RES_0]]
@@ -147,11 +147,11 @@ else:
 define i1 @overflow_check_3_or(ptr %dst) {
 ; CHECK-LABEL: @overflow_check_3_or(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[DST_5:%.*]] = getelementptr i32, ptr [[DST:%.*]], i64 5
+; CHECK-NEXT:    [[DST_5:%.*]] = getelementptr i8, ptr [[DST:%.*]], i64 20
 ; CHECK-NEXT:    [[DST_5_UGE:%.*]] = icmp uge ptr [[DST_5]], [[DST]]
 ; CHECK-NEXT:    br i1 [[DST_5_UGE]], label [[THEN:%.*]], label [[ELSE:%.*]]
 ; CHECK:       then:
-; CHECK-NEXT:    [[DST_4:%.*]] = getelementptr i32, ptr [[DST]], i64 4
+; CHECK-NEXT:    [[DST_4:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; CHECK-NEXT:    [[TRUE_DST_4_UGE:%.*]] = icmp uge ptr [[DST_4]], [[DST]]
 ; CHECK-NEXT:    ret i1 [[TRUE_DST_4_UGE]]
 ; CHECK:       else:
@@ -176,14 +176,14 @@ define i1 @upper_and_lower_checks_1(ptr %dst, i32 %n) {
 ; CHECK-LABEL: @upper_and_lower_checks_1(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[N_EXT:%.*]] = zext i32 [[N:%.*]] to i64
-; CHECK-NEXT:    [[UPPER:%.*]] = getelementptr inbounds i32, ptr [[DST:%.*]], i64 [[N_EXT]]
-; CHECK-NEXT:    [[DST_5:%.*]] = getelementptr i32, ptr [[DST]], i64 5
+; CHECK-NEXT:    [[UPPER:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST:%.*]], i64 [[N_EXT]]
+; CHECK-NEXT:    [[DST_5:%.*]] = getelementptr i8, ptr [[DST]], i64 20
 ; CHECK-NEXT:    [[DST_5_ULT:%.*]] = icmp ult ptr [[DST_5]], [[UPPER]]
 ; CHECK-NEXT:    [[DST_5_UGE:%.*]] = icmp uge ptr [[DST_5]], [[DST]]
 ; CHECK-NEXT:    [[AND_1:%.*]] = and i1 [[DST_5_ULT]], [[DST_5_UGE]]
 ; CHECK-NEXT:    br i1 [[AND_1]], label [[THEN:%.*]], label [[ELSE:%.*]]
 ; CHECK:       then:
-; CHECK-NEXT:    [[DST_4:%.*]] = getelementptr i32, ptr [[DST]], i64 4
+; CHECK-NEXT:    [[DST_4:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; CHECK-NEXT:    [[TRUE_DST_4_ULT:%.*]] = icmp ult ptr [[DST_4]], [[UPPER]]
 ; CHECK-NEXT:    [[TRUE_DST_4_UGE:%.*]] = icmp uge ptr [[DST_4]], [[DST]]
 ; CHECK-NEXT:    [[AND:%.*]] = and i1 [[TRUE_DST_4_ULT]], [[TRUE_DST_4_UGE]]
@@ -215,14 +215,14 @@ define i1 @upper_and_lower_checks_2_dst6(ptr %dst, i32 %n) {
 ; CHECK-LABEL: @upper_and_lower_checks_2_dst6(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[N_EXT:%.*]] = zext i32 [[N:%.*]] to i64
-; CHECK-NEXT:    [[UPPER:%.*]] = getelementptr inbounds i32, ptr [[DST:%.*]], i64 [[N_EXT]]
-; CHECK-NEXT:    [[DST_5:%.*]] = getelementptr i32, ptr [[DST]], i64 5
+; CHECK-NEXT:    [[UPPER:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST:%.*]], i64 [[N_EXT]]
+; CHECK-NEXT:    [[DST_5:%.*]] = getelementptr i8, ptr [[DST]], i64 20
 ; CHECK-NEXT:    [[DST_5_ULT:%.*]] = icmp ult ptr [[DST_5]], [[UPPER]]
 ; CHECK-NEXT:    [[DST_5_UGE:%.*]] = icmp uge ptr [[DST_5]], [[DST]]
 ; CHECK-NEXT:    [[AND:%.*]] = and i1 [[DST_5_ULT]], [[DST_5_UGE]]
 ; CHECK-NEXT:    br i1 [[AND]], label [[THEN:%.*]], label [[ELSE:%.*]]
 ; CHECK:       then:
-; CHECK-NEXT:    [[DST_6:%.*]] = getelementptr i32, ptr [[DST]], i64 6
+; CHECK-NEXT:    [[DST_6:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; CHECK-NEXT:    [[C_DST_6_ULT:%.*]] = icmp ult ptr [[DST_6]], [[UPPER]]
 ; CHECK-NEXT:    [[TRUE_DST_6_UGE:%.*]] = icmp uge ptr [[DST_6]], [[DST]]
 ; CHECK-NEXT:    [[RES:%.*]] = and i1 [[C_DST_6_ULT]], [[TRUE_DST_6_UGE]]
@@ -254,14 +254,14 @@ define i1 @upper_and_lower_checks_2_dst7(ptr %dst, i32 %n) {
 ; CHECK-LABEL: @upper_and_lower_checks_2_dst7(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[N_EXT:%.*]] = zext i32 [[N:%.*]] to i64
-; CHECK-NEXT:    [[UPPER:%.*]] = getelementptr inbounds i32, ptr [[DST:%.*]], i64 [[N_EXT]]
-; CHECK-NEXT:    [[DST_5:%.*]] = getelementptr i32, ptr [[DST]], i64 5
+; CHECK-NEXT:    [[UPPER:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST:%.*]], i64 [[N_EXT]]
+; CHECK-NEXT:    [[DST_5:%.*]] = getelementptr i8, ptr [[DST]], i64 20
 ; CHECK-NEXT:    [[DST_5_ULT:%.*]] = icmp ult ptr [[DST_5]], [[UPPER]]
 ; CHECK-NEXT:    [[DST_5_UGE:%.*]] = icmp uge ptr [[DST_5]], [[DST]]
 ; CHECK-NEXT:    [[OR_COND:%.*]] = and i1 [[DST_5_ULT]], [[DST_5_UGE]]
 ; CHECK-NEXT:    br i1 [[OR_COND]], label [[THEN:%.*]], label [[ELSE:%.*]]
 ; CHECK:       then:
-; CHECK-NEXT:    [[DST_7:%.*]] = getelementptr i32, ptr [[DST]], i64 7
+; CHECK-NEXT:    [[DST_7:%.*]] = getelementptr i8, ptr [[DST]], i64 28
 ; CHECK-NEXT:    [[C_DST_7_ULT:%.*]] = icmp ult ptr [[DST_7]], [[UPPER]]
 ; CHECK-NEXT:    [[C_DST_7_UGE:%.*]] = icmp uge ptr [[DST_7]], [[DST]]
 ; CHECK-NEXT:    [[RES:%.*]] = and i1 [[C_DST_7_ULT]], [[C_DST_7_UGE]]
@@ -293,15 +293,15 @@ define i1 @upper_and_lower_checks_lt(ptr %dst, i32 %n) {
 ; CHECK-LABEL: @upper_and_lower_checks_lt(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[N_EXT:%.*]] = zext i32 [[N:%.*]] to i64
-; CHECK-NEXT:    [[DST_5:%.*]] = getelementptr i32, ptr [[DST:%.*]], i64 [[N_EXT]]
+; CHECK-NEXT:    [[DST_5:%.*]] = getelementptr [4 x i8], ptr [[DST:%.*]], i64 [[N_EXT]]
 ; CHECK-NEXT:    [[DST_5_UGE:%.*]] = icmp uge ptr [[DST_5]], [[DST]]
 ; CHECK-NEXT:    [[N_EXT_UGE:%.*]] = icmp uge i64 [[N_EXT]], 3
 ; CHECK-NEXT:    [[OR_COND:%.*]] = and i1 [[DST_5_UGE]], [[N_EXT_UGE]]
 ; CHECK-NEXT:    br i1 [[OR_COND]], label [[THEN:%.*]], label [[ELSE:%.*]]
 ; CHECK:       then:
-; CHECK-NEXT:    [[DST_3:%.*]] = getelementptr i32, ptr [[DST]], i64 3
+; CHECK-NEXT:    [[DST_3:%.*]] = getelementptr i8, ptr [[DST]], i64 12
 ; CHECK-NEXT:    [[TRUE_DST_3_UGE:%.*]] = icmp uge ptr [[DST_3]], [[DST]]
-; CHECK-NEXT:    [[DST_4:%.*]] = getelementptr i32, ptr [[DST]], i64 4
+; CHECK-NEXT:    [[DST_4:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; CHECK-NEXT:    [[C_DST_4_UGE:%.*]] = icmp uge ptr [[DST_4]], [[DST]]
 ; CHECK-NEXT:    [[RES_0:%.*]] = xor i1 [[TRUE_DST_3_UGE]], [[C_DST_4_UGE]]
 ; CHECK-NEXT:    ret i1 [[RES_0]]

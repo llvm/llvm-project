@@ -4,8 +4,8 @@
 define i32 @exchange_1(ptr %a, ptr %b, i32 %acc) {
 ; CHECK-LABEL: @exchange_1(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i16, ptr [[A:%.*]], i32 1
-; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i16, ptr [[B:%.*]], i32 1
+; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i8, ptr [[A:%.*]], i32 2
+; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i8, ptr [[B:%.*]], i32 2
 ; CHECK-NEXT:    [[LD_A_0:%.*]] = load i16, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP2:%.*]] = trunc i32 [[TMP1]] to i16
@@ -54,8 +54,8 @@ entry:
 define i32 @exchange_2(ptr %a, ptr %b, i32 %acc) {
 ; CHECK-LABEL: @exchange_2(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i16, ptr [[A:%.*]], i32 1
-; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i16, ptr [[B:%.*]], i32 1
+; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i8, ptr [[A:%.*]], i32 2
+; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i8, ptr [[B:%.*]], i32 2
 ; CHECK-NEXT:    [[LD_A_0:%.*]] = load i16, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP2:%.*]] = trunc i32 [[TMP1]] to i16
@@ -104,8 +104,8 @@ entry:
 define i32 @exchange_3(ptr %a, ptr %b, i32 %acc) {
 ; CHECK-LABEL: @exchange_3(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i16, ptr [[A:%.*]], i32 1
-; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i16, ptr [[B:%.*]], i32 1
+; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i8, ptr [[A:%.*]], i32 2
+; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i8, ptr [[B:%.*]], i32 2
 ; CHECK-NEXT:    [[LD_A_0:%.*]] = load i16, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP2:%.*]] = trunc i32 [[TMP1]] to i16
@@ -154,8 +154,8 @@ entry:
 define i32 @exchange_4(ptr %a, ptr %b, i32 %acc) {
 ; CHECK-LABEL: @exchange_4(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i16, ptr [[A:%.*]], i32 1
-; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i16, ptr [[B:%.*]], i32 1
+; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i8, ptr [[A:%.*]], i32 2
+; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i8, ptr [[B:%.*]], i32 2
 ; CHECK-NEXT:    [[LD_A_0:%.*]] = load i16, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP2:%.*]] = trunc i32 [[TMP1]] to i16
@@ -204,8 +204,8 @@ entry:
 define i32 @exchange_multi_use_1(ptr %a, ptr %b, i32 %acc) {
 ; CHECK-LABEL: @exchange_multi_use_1(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i16, ptr [[A:%.*]], i32 1
-; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i16, ptr [[B:%.*]], i32 1
+; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i8, ptr [[A:%.*]], i32 2
+; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i8, ptr [[B:%.*]], i32 2
 ; CHECK-NEXT:    [[LD_A_0:%.*]] = load i16, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP2:%.*]] = trunc i32 [[TMP1]] to i16
@@ -230,8 +230,8 @@ define i32 @exchange_multi_use_1(ptr %a, ptr %b, i32 %acc) {
 ; CHECK-NEXT:    [[MUL_0:%.*]] = mul i32 [[TMP3]], [[TMP14]]
 ; CHECK-NEXT:    [[MUL_1:%.*]] = mul i32 [[TMP6]], [[TMP11]]
 ; CHECK-NEXT:    [[ADD:%.*]] = add i32 [[MUL_0]], [[MUL_1]]
-; CHECK-NEXT:    [[ADDR_A_2:%.*]] = getelementptr i16, ptr [[A]], i32 2
-; CHECK-NEXT:    [[ADDR_A_3:%.*]] = getelementptr i16, ptr [[A]], i32 3
+; CHECK-NEXT:    [[ADDR_A_2:%.*]] = getelementptr i8, ptr [[A]], i32 4
+; CHECK-NEXT:    [[ADDR_A_3:%.*]] = getelementptr i8, ptr [[A]], i32 6
 ; CHECK-NEXT:    [[LD_A_2:%.*]] = load i16, ptr [[ADDR_A_2]], align 2
 ; CHECK-NEXT:    [[TMP16:%.*]] = load i32, ptr [[ADDR_A_2]], align 2
 ; CHECK-NEXT:    [[TMP17:%.*]] = trunc i32 [[TMP16]] to i16
@@ -281,8 +281,8 @@ entry:
 define i64 @exchange_multi_use_64_1(ptr %a, ptr %b, i64 %acc) {
 ; CHECK-LABEL: @exchange_multi_use_64_1(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i16, ptr [[A:%.*]], i32 1
-; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i16, ptr [[B:%.*]], i32 1
+; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i8, ptr [[A:%.*]], i32 2
+; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i8, ptr [[B:%.*]], i32 2
 ; CHECK-NEXT:    [[LD_A_0:%.*]] = load i16, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP2:%.*]] = trunc i32 [[TMP1]] to i16
@@ -307,8 +307,8 @@ define i64 @exchange_multi_use_64_1(ptr %a, ptr %b, i64 %acc) {
 ; CHECK-NEXT:    [[MUL_0:%.*]] = mul i32 [[TMP3]], [[TMP14]]
 ; CHECK-NEXT:    [[MUL_1:%.*]] = mul i32 [[TMP6]], [[TMP11]]
 ; CHECK-NEXT:    [[ADD:%.*]] = add i32 [[MUL_0]], [[MUL_1]]
-; CHECK-NEXT:    [[ADDR_A_2:%.*]] = getelementptr i16, ptr [[A]], i32 2
-; CHECK-NEXT:    [[ADDR_A_3:%.*]] = getelementptr i16, ptr [[A]], i32 3
+; CHECK-NEXT:    [[ADDR_A_2:%.*]] = getelementptr i8, ptr [[A]], i32 4
+; CHECK-NEXT:    [[ADDR_A_3:%.*]] = getelementptr i8, ptr [[A]], i32 6
 ; CHECK-NEXT:    [[LD_A_2:%.*]] = load i16, ptr [[ADDR_A_2]], align 2
 ; CHECK-NEXT:    [[TMP16:%.*]] = load i32, ptr [[ADDR_A_2]], align 2
 ; CHECK-NEXT:    [[TMP17:%.*]] = trunc i32 [[TMP16]] to i16
@@ -360,8 +360,8 @@ entry:
 define i64 @exchange_multi_use_64_2(ptr %a, ptr %b, i64 %acc) {
 ; CHECK-LABEL: @exchange_multi_use_64_2(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i16, ptr [[A:%.*]], i32 1
-; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i16, ptr [[B:%.*]], i32 1
+; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i8, ptr [[A:%.*]], i32 2
+; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i8, ptr [[B:%.*]], i32 2
 ; CHECK-NEXT:    [[LD_A_0:%.*]] = load i16, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP2:%.*]] = trunc i32 [[TMP1]] to i16
@@ -387,8 +387,8 @@ define i64 @exchange_multi_use_64_2(ptr %a, ptr %b, i64 %acc) {
 ; CHECK-NEXT:    [[MUL_1:%.*]] = mul i32 [[TMP6]], [[TMP11]]
 ; CHECK-NEXT:    [[ADD:%.*]] = add i32 [[MUL_0]], [[MUL_1]]
 ; CHECK-NEXT:    [[SEXT_ADD:%.*]] = sext i32 [[ADD]] to i64
-; CHECK-NEXT:    [[ADDR_A_2:%.*]] = getelementptr i16, ptr [[A]], i32 2
-; CHECK-NEXT:    [[ADDR_A_3:%.*]] = getelementptr i16, ptr [[A]], i32 3
+; CHECK-NEXT:    [[ADDR_A_2:%.*]] = getelementptr i8, ptr [[A]], i32 4
+; CHECK-NEXT:    [[ADDR_A_3:%.*]] = getelementptr i8, ptr [[A]], i32 6
 ; CHECK-NEXT:    [[LD_A_2:%.*]] = load i16, ptr [[ADDR_A_2]], align 2
 ; CHECK-NEXT:    [[TMP16:%.*]] = load i32, ptr [[ADDR_A_2]], align 2
 ; CHECK-NEXT:    [[TMP17:%.*]] = trunc i32 [[TMP16]] to i16
@@ -441,8 +441,8 @@ entry:
 define i32 @exchange_multi_use_2(ptr %a, ptr %b, i32 %acc) {
 ; CHECK-LABEL: @exchange_multi_use_2(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i16, ptr [[A:%.*]], i32 1
-; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i16, ptr [[B:%.*]], i32 1
+; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i8, ptr [[A:%.*]], i32 2
+; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i8, ptr [[B:%.*]], i32 2
 ; CHECK-NEXT:    [[LD_A_0:%.*]] = load i16, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP2:%.*]] = trunc i32 [[TMP1]] to i16
@@ -467,8 +467,8 @@ define i32 @exchange_multi_use_2(ptr %a, ptr %b, i32 %acc) {
 ; CHECK-NEXT:    [[MUL_0:%.*]] = mul i32 [[TMP3]], [[TMP11]]
 ; CHECK-NEXT:    [[MUL_1:%.*]] = mul i32 [[TMP6]], [[TMP14]]
 ; CHECK-NEXT:    [[ADD:%.*]] = add i32 [[MUL_0]], [[MUL_1]]
-; CHECK-NEXT:    [[ADDR_A_2:%.*]] = getelementptr i16, ptr [[A]], i32 2
-; CHECK-NEXT:    [[ADDR_A_3:%.*]] = getelementptr i16, ptr [[A]], i32 3
+; CHECK-NEXT:    [[ADDR_A_2:%.*]] = getelementptr i8, ptr [[A]], i32 4
+; CHECK-NEXT:    [[ADDR_A_3:%.*]] = getelementptr i8, ptr [[A]], i32 6
 ; CHECK-NEXT:    [[LD_A_2:%.*]] = load i16, ptr [[ADDR_A_2]], align 2
 ; CHECK-NEXT:    [[TMP16:%.*]] = load i32, ptr [[ADDR_A_2]], align 2
 ; CHECK-NEXT:    [[TMP17:%.*]] = trunc i32 [[TMP16]] to i16
@@ -519,8 +519,8 @@ entry:
 define i32 @exchange_multi_use_3(ptr %a, ptr %b, i32 %acc) {
 ; CHECK-LABEL: @exchange_multi_use_3(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i16, ptr [[A:%.*]], i32 1
-; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i16, ptr [[B:%.*]], i32 1
+; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i8, ptr [[A:%.*]], i32 2
+; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i8, ptr [[B:%.*]], i32 2
 ; CHECK-NEXT:    [[LD_A_0:%.*]] = load i16, ptr [[A]], align 2
 ; CHECK-NEXT:    [[SEXT_A_0:%.*]] = sext i16 [[LD_A_0]] to i32
 ; CHECK-NEXT:    [[LD_B_0:%.*]] = load i16, ptr [[B]], align 2
@@ -535,8 +535,8 @@ define i32 @exchange_multi_use_3(ptr %a, ptr %b, i32 %acc) {
 ; CHECK-NEXT:    [[SEXT_A_1:%.*]] = sext i16 [[LD_A_1]] to i32
 ; CHECK-NEXT:    [[SEXT_B_1:%.*]] = sext i16 [[LD_B_1]] to i32
 ; CHECK-NEXT:    [[SEXT_B_0:%.*]] = sext i16 [[LD_B_0]] to i32
-; CHECK-NEXT:    [[ADDR_A_2:%.*]] = getelementptr i16, ptr [[A]], i32 2
-; CHECK-NEXT:    [[ADDR_A_3:%.*]] = getelementptr i16, ptr [[A]], i32 3
+; CHECK-NEXT:    [[ADDR_A_2:%.*]] = getelementptr i8, ptr [[A]], i32 4
+; CHECK-NEXT:    [[ADDR_A_3:%.*]] = getelementptr i8, ptr [[A]], i32 6
 ; CHECK-NEXT:    [[LD_A_2:%.*]] = load i16, ptr [[ADDR_A_2]], align 2
 ; CHECK-NEXT:    [[TMP8:%.*]] = load i32, ptr [[ADDR_A_2]], align 2
 ; CHECK-NEXT:    [[TMP9:%.*]] = trunc i32 [[TMP8]] to i16
@@ -590,8 +590,8 @@ entry:
 define i64 @exchange_multi_use_64_3(ptr %a, ptr %b, i64 %acc) {
 ; CHECK-LABEL: @exchange_multi_use_64_3(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i16, ptr [[A:%.*]], i32 1
-; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i16, ptr [[B:%.*]], i32 1
+; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i8, ptr [[A:%.*]], i32 2
+; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i8, ptr [[B:%.*]], i32 2
 ; CHECK-NEXT:    [[LD_A_0:%.*]] = load i16, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP2:%.*]] = trunc i32 [[TMP1]] to i16
@@ -612,8 +612,8 @@ define i64 @exchange_multi_use_64_3(ptr %a, ptr %b, i64 %acc) {
 ; CHECK-NEXT:    [[SEXT_A_1:%.*]] = sext i16 [[LD_A_1]] to i32
 ; CHECK-NEXT:    [[SEXT_B_1:%.*]] = sext i16 [[LD_B_1]] to i32
 ; CHECK-NEXT:    [[SEXT_B_0:%.*]] = sext i16 [[LD_B_0]] to i32
-; CHECK-NEXT:    [[ADDR_A_2:%.*]] = getelementptr i16, ptr [[A]], i32 2
-; CHECK-NEXT:    [[ADDR_A_3:%.*]] = getelementptr i16, ptr [[A]], i32 3
+; CHECK-NEXT:    [[ADDR_A_2:%.*]] = getelementptr i8, ptr [[A]], i32 4
+; CHECK-NEXT:    [[ADDR_A_3:%.*]] = getelementptr i8, ptr [[A]], i32 6
 ; CHECK-NEXT:    [[LD_A_2:%.*]] = load i16, ptr [[ADDR_A_2]], align 2
 ; CHECK-NEXT:    [[TMP15:%.*]] = load i32, ptr [[ADDR_A_2]], align 2
 ; CHECK-NEXT:    [[TMP16:%.*]] = trunc i32 [[TMP15]] to i16
@@ -672,8 +672,8 @@ entry:
 define i32 @exchange_multi_use_4(ptr %a, ptr %b, i32 %acc) {
 ; CHECK-LABEL: @exchange_multi_use_4(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i16, ptr [[A:%.*]], i32 1
-; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i16, ptr [[B:%.*]], i32 1
+; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i8, ptr [[A:%.*]], i32 2
+; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i8, ptr [[B:%.*]], i32 2
 ; CHECK-NEXT:    [[LD_A_0:%.*]] = load i16, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP2:%.*]] = trunc i32 [[TMP1]] to i16
@@ -695,8 +695,8 @@ define i32 @exchange_multi_use_4(ptr %a, ptr %b, i32 %acc) {
 ; CHECK-NEXT:    [[SEXT_A_1:%.*]] = sext i16 [[LD_A_1]] to i32
 ; CHECK-NEXT:    [[SEXT_B_1:%.*]] = sext i16 [[LD_B_1]] to i32
 ; CHECK-NEXT:    [[SEXT_B_0:%.*]] = sext i16 [[LD_B_0]] to i32
-; CHECK-NEXT:    [[ADDR_A_2:%.*]] = getelementptr i16, ptr [[A]], i32 2
-; CHECK-NEXT:    [[ADDR_A_3:%.*]] = getelementptr i16, ptr [[A]], i32 3
+; CHECK-NEXT:    [[ADDR_A_2:%.*]] = getelementptr i8, ptr [[A]], i32 4
+; CHECK-NEXT:    [[ADDR_A_3:%.*]] = getelementptr i8, ptr [[A]], i32 6
 ; CHECK-NEXT:    [[LD_A_2:%.*]] = load i16, ptr [[ADDR_A_2]], align 2
 ; CHECK-NEXT:    [[LD_A_3:%.*]] = load i16, ptr [[ADDR_A_3]], align 2
 ; CHECK-NEXT:    [[SEXT_A_2:%.*]] = sext i16 [[LD_A_2]] to i32
@@ -742,8 +742,8 @@ entry:
 define i32 @exchange_swap(ptr %a, ptr %b, i32 %acc) {
 ; CHECK-LABEL: @exchange_swap(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i16, ptr [[A:%.*]], i32 1
-; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i16, ptr [[B:%.*]], i32 1
+; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i8, ptr [[A:%.*]], i32 2
+; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i8, ptr [[B:%.*]], i32 2
 ; CHECK-NEXT:    [[LD_A_0:%.*]] = load i16, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP2:%.*]] = trunc i32 [[TMP1]] to i16
@@ -792,8 +792,8 @@ entry:
 define i32 @exchange_swap_2(ptr %a, ptr %b, i32 %acc) {
 ; CHECK-LABEL: @exchange_swap_2(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i16, ptr [[A:%.*]], i32 1
-; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i16, ptr [[B:%.*]], i32 1
+; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i8, ptr [[A:%.*]], i32 2
+; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i8, ptr [[B:%.*]], i32 2
 ; CHECK-NEXT:    [[LD_A_0:%.*]] = load i16, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP2:%.*]] = trunc i32 [[TMP1]] to i16
@@ -842,8 +842,8 @@ entry:
 define i32 @exchange_swap_3(ptr %a, ptr %b, i32 %acc) {
 ; CHECK-LABEL: @exchange_swap_3(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i16, ptr [[A:%.*]], i32 1
-; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i16, ptr [[B:%.*]], i32 1
+; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i8, ptr [[A:%.*]], i32 2
+; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i8, ptr [[B:%.*]], i32 2
 ; CHECK-NEXT:    [[LD_A_0:%.*]] = load i16, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP2:%.*]] = trunc i32 [[TMP1]] to i16

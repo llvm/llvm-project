@@ -859,7 +859,7 @@ body:             |
     ; CHECK-NEXT: G_STORE [[C1]](i32), [[PTR_ADD]](p0) :: (store (i32) into %ir.2)
     ; CHECK-NEXT: [[C2:%[0-9]+]]:_(i64) = G_CONSTANT i64 4
     ; CHECK-NEXT: [[PTR_ADD1:%[0-9]+]]:_(p0) = nuw G_PTR_ADD [[GV]], [[C2]](i64)
-    ; CHECK-NEXT: G_STORE [[C1]](i32), [[PTR_ADD1]](p0) :: (store (i32) into `ptr getelementptr inbounds ([10 x i32], ptr @G, i64 0, i64 1)`)
+    ; CHECK-NEXT: G_STORE [[C1]](i32), [[PTR_ADD1]](p0) :: (store (i32) into `ptr getelementptr inbounds (i8, ptr @G, i64 4)`)
     ; CHECK-NEXT: RET_ReallyLR
     %0:_(i64) = COPY $x0
     %9:_(i64) = G_CONSTANT i64 2

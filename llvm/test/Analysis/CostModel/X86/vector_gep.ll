@@ -1,4 +1,4 @@
-; RUN: opt < %s  -passes="print<cost-model>" -disable-output -mtriple=x86_64-linux-unknown-unknown -mattr=+avx512f 2>&1 | FileCheck %s
+; RUN: opt -irparser-canonicalize-geps=false < %s  -passes="print<cost-model>" -disable-output -mtriple=x86_64-linux-unknown-unknown -mattr=+avx512f 2>&1 | FileCheck %s
 
 %struct.S = type { [1000 x i32] }
 

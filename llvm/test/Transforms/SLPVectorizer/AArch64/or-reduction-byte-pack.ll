@@ -883,8 +883,8 @@ define i64 @pack_alt_src(ptr %p, ptr %q) {
 ; BE-NEXT:    [[TMP6:%.*]] = and <4 x i16> [[TMP5]], splat (i16 255)
 ; BE-NEXT:    [[TMP7:%.*]] = zext nneg <4 x i16> [[TMP6]] to <4 x i64>
 ; BE-NEXT:    [[TMP8:%.*]] = shl nuw <4 x i64> [[TMP7]], <i64 0, i64 8, i64 16, i64 24>
-; BE-NEXT:    [[PA4:%.*]] = getelementptr inbounds nuw i16, ptr [[P]], i64 4
-; BE-NEXT:    [[PB4:%.*]] = getelementptr inbounds nuw i16, ptr [[Q]], i64 4
+; BE-NEXT:    [[PA4:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 8
+; BE-NEXT:    [[PB4:%.*]] = getelementptr inbounds nuw i8, ptr [[Q]], i64 8
 ; BE-NEXT:    [[TMP9:%.*]] = load <4 x i16>, ptr [[PA4]], align 2
 ; BE-NEXT:    [[TMP10:%.*]] = load <4 x i16>, ptr [[PB4]], align 2
 ; BE-NEXT:    [[TMP11:%.*]] = add <4 x i16> [[TMP9]], [[TMP10]]

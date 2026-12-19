@@ -261,13 +261,13 @@ define i32 @no_call(ptr %A) {
 ; DEFAULT-NEXT:    br label [[LOOP:%.*]]
 ; DEFAULT:       loop:
 ; DEFAULT-NEXT:    [[V:%.*]] = load i32, ptr [[A:%.*]], align 4
-; DEFAULT-NEXT:    [[ARRAYIDX_1:%.*]] = getelementptr inbounds i32, ptr [[A]], i32 1
+; DEFAULT-NEXT:    [[ARRAYIDX_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 1
 ; DEFAULT-NEXT:    [[V_1:%.*]] = load i32, ptr [[ARRAYIDX_1]], align 4
 ; DEFAULT-NEXT:    [[ADD_1:%.*]] = add i32 [[V]], [[V_1]]
-; DEFAULT-NEXT:    [[ARRAYIDX_2:%.*]] = getelementptr inbounds i32, ptr [[A]], i32 2
+; DEFAULT-NEXT:    [[ARRAYIDX_2:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 2
 ; DEFAULT-NEXT:    [[V_2:%.*]] = load i32, ptr [[ARRAYIDX_2]], align 4
 ; DEFAULT-NEXT:    [[ADD_2:%.*]] = add i32 [[ADD_1]], [[V_2]]
-; DEFAULT-NEXT:    [[ARRAYIDX_3:%.*]] = getelementptr inbounds i32, ptr [[A]], i32 3
+; DEFAULT-NEXT:    [[ARRAYIDX_3:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 3
 ; DEFAULT-NEXT:    [[V_3:%.*]] = load i32, ptr [[ARRAYIDX_3]], align 4
 ; DEFAULT-NEXT:    [[ADD_3:%.*]] = add i32 [[ADD_2]], [[V_3]]
 ; DEFAULT-NEXT:    ret i32 [[ADD_3]]
@@ -277,13 +277,13 @@ define i32 @no_call(ptr %A) {
 ; LTO-NEXT:    br label [[LOOP:%.*]]
 ; LTO:       loop:
 ; LTO-NEXT:    [[V:%.*]] = load i32, ptr [[A:%.*]], align 4
-; LTO-NEXT:    [[ARRAYIDX_1:%.*]] = getelementptr inbounds i32, ptr [[A]], i32 1
+; LTO-NEXT:    [[ARRAYIDX_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 1
 ; LTO-NEXT:    [[V_1:%.*]] = load i32, ptr [[ARRAYIDX_1]], align 4
 ; LTO-NEXT:    [[ADD_1:%.*]] = add i32 [[V]], [[V_1]]
-; LTO-NEXT:    [[ARRAYIDX_2:%.*]] = getelementptr inbounds i32, ptr [[A]], i32 2
+; LTO-NEXT:    [[ARRAYIDX_2:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 2
 ; LTO-NEXT:    [[V_2:%.*]] = load i32, ptr [[ARRAYIDX_2]], align 4
 ; LTO-NEXT:    [[ADD_2:%.*]] = add i32 [[ADD_1]], [[V_2]]
-; LTO-NEXT:    [[ARRAYIDX_3:%.*]] = getelementptr inbounds i32, ptr [[A]], i32 3
+; LTO-NEXT:    [[ARRAYIDX_3:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 3
 ; LTO-NEXT:    [[V_3:%.*]] = load i32, ptr [[ARRAYIDX_3]], align 4
 ; LTO-NEXT:    [[ADD_3:%.*]] = add i32 [[ADD_2]], [[V_3]]
 ; LTO-NEXT:    ret i32 [[ADD_3]]

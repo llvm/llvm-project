@@ -16,7 +16,7 @@ define void @test(i64 %i) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[IDX_0:%.*]] = add i64 [[I]], 6
-; CHECK-NEXT:    [[GEP_0:%.*]] = getelementptr double, ptr @src, i64 [[IDX_0]]
+; CHECK-NEXT:    [[GEP_0:%.*]] = getelementptr [8 x i8], ptr @src, i64 [[IDX_0]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <3 x double>, ptr [[GEP_0]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <3 x double> [[TMP0]], <3 x double> poison, <4 x i32> <i32 0, i32 2, i32 1, i32 1>
 ; CHECK-NEXT:    [[TMP2:%.*]] = fsub <4 x double> zeroinitializer, [[TMP1]]

@@ -1,4 +1,4 @@
-; RUN: opt -O2 -mtriple=bpf-pc-linux -S -o - %s | FileCheck %s
+; RUN: opt -irparser-canonicalize-geps=false -O2 -mtriple=bpf-pc-linux -S -o - %s | FileCheck %s
 ;
 ; Check that bpf-preserve-static-offset folds chain of GEP instructions.
 ;

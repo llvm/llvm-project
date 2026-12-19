@@ -6,8 +6,8 @@ define void @call_operands_wider_than_reg(ptr %p, ptr %q) {
 ; CHECK-LABEL: define void @call_operands_wider_than_reg(
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[P_0:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 0
-; CHECK-NEXT:    [[Q_0:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 0
+; CHECK-NEXT:    [[P_0:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 0
+; CHECK-NEXT:    [[Q_0:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i32>, ptr [[P_0]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <8 x i32>, ptr [[Q_0]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = add <8 x i32> [[TMP0]], [[TMP1]]
@@ -85,22 +85,22 @@ define void @many_call_operands_limited_to_reg_vf(ptr %p, ptr %q) {
 ; CHECK-LABEL: define void @many_call_operands_limited_to_reg_vf(
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[P_0:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 0
-; CHECK-NEXT:    [[P_4:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 4
-; CHECK-NEXT:    [[P_8:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 8
-; CHECK-NEXT:    [[P_12:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 12
-; CHECK-NEXT:    [[P_16:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 16
-; CHECK-NEXT:    [[P_20:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 20
-; CHECK-NEXT:    [[P_24:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 24
-; CHECK-NEXT:    [[P_28:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 28
-; CHECK-NEXT:    [[Q_0:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 0
-; CHECK-NEXT:    [[Q_4:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 4
-; CHECK-NEXT:    [[Q_8:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 8
-; CHECK-NEXT:    [[Q_12:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 12
-; CHECK-NEXT:    [[Q_16:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 16
-; CHECK-NEXT:    [[Q_20:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 20
-; CHECK-NEXT:    [[Q_24:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 24
-; CHECK-NEXT:    [[Q_28:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 28
+; CHECK-NEXT:    [[P_0:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 0
+; CHECK-NEXT:    [[P_4:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 16
+; CHECK-NEXT:    [[P_8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 32
+; CHECK-NEXT:    [[P_12:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 48
+; CHECK-NEXT:    [[P_16:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 64
+; CHECK-NEXT:    [[P_20:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 80
+; CHECK-NEXT:    [[P_24:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 96
+; CHECK-NEXT:    [[P_28:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 112
+; CHECK-NEXT:    [[Q_0:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 0
+; CHECK-NEXT:    [[Q_4:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 16
+; CHECK-NEXT:    [[Q_8:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 32
+; CHECK-NEXT:    [[Q_12:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 48
+; CHECK-NEXT:    [[Q_16:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 64
+; CHECK-NEXT:    [[Q_20:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 80
+; CHECK-NEXT:    [[Q_24:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 96
+; CHECK-NEXT:    [[Q_28:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 112
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[P_0]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q_0]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = add <4 x i32> [[TMP0]], [[TMP1]]

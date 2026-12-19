@@ -28,7 +28,7 @@ define i32 @jt_target_1() {
 define i32 @caller(i64 %idx) {
 ; CHECK-LABEL: define i32 @caller(
 ; CHECK-SAME: i64 [[IDX:%.*]]) {
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [2 x ptr], ptr @jt, i64 0, i64 [[IDX]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr @jt, i64 [[IDX]]
 ; CHECK-NEXT:    [[FPTR:%.*]] = load ptr, ptr [[GEP]], align 8
 ; CHECK-NEXT:    switch i64 [[IDX]], label %[[DEFAULT_SWITCH_CASE_UNREACHABLE:.*]] [
 ; CHECK-NEXT:      i64 0, label %[[CALL0:.*]]
@@ -55,7 +55,7 @@ define i32 @caller(i64 %idx) {
 define i32 @caller_only_zero_guids(i64 %idx) {
 ; CHECK-LABEL: define i32 @caller_only_zero_guids(
 ; CHECK-SAME: i64 [[IDX:%.*]]) {
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [2 x ptr], ptr @jt, i64 0, i64 [[IDX]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr @jt, i64 [[IDX]]
 ; CHECK-NEXT:    [[FPTR:%.*]] = load ptr, ptr [[GEP]], align 8
 ; CHECK-NEXT:    switch i64 [[IDX]], label %[[DEFAULT_SWITCH_CASE_UNREACHABLE:.*]] [
 ; CHECK-NEXT:      i64 0, label %[[CALL_0:.*]]

@@ -5,15 +5,15 @@
 define void @store_load(ptr %ptr) {
 ; CHECK-LABEL: define void @store_load(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECL:%.*]] = load <2 x float>, ptr [[PTR0]], align 4, !sandboxvec [[META0:![0-9]+]]
 ; CHECK-NEXT:    store <2 x float> [[VECL]], ptr [[PTR0]], align 4, !sandboxvec [[META0]]
 ; CHECK-NEXT:    ret void
 ;
 ; REVERT-LABEL: define void @store_load(
 ; REVERT-SAME: ptr [[PTR:%.*]]) {
-; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
-; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr float, ptr [[PTR]], i32 1, !sandboxvec [[META0:![0-9]+]]
+; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 4, !sandboxvec [[META0:![0-9]+]]
 ; REVERT-NEXT:    [[LD0:%.*]] = load float, ptr [[PTR0]], align 4, !sandboxvec [[META0]]
 ; REVERT-NEXT:    [[LD1:%.*]] = load float, ptr [[PTR1]], align 4, !sandboxvec [[META0]]
 ; REVERT-NEXT:    store float [[LD0]], ptr [[PTR0]], align 4, !sandboxvec [[META0]]
@@ -33,8 +33,8 @@ define void @store_load(ptr %ptr) {
 define void @store_fpext_load(ptr %ptr) {
 ; CHECK-LABEL: define void @store_fpext_load(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
-; CHECK-NEXT:    [[PTRD0:%.*]] = getelementptr double, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; CHECK-NEXT:    [[PTRD0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECL:%.*]] = load <2 x float>, ptr [[PTR0]], align 4, !sandboxvec [[META1:![0-9]+]]
 ; CHECK-NEXT:    [[VCAST:%.*]] = fpext <2 x float> [[VECL]] to <2 x double>, !sandboxvec [[META1]]
 ; CHECK-NEXT:    store <2 x double> [[VCAST]], ptr [[PTRD0]], align 8, !sandboxvec [[META1]]
@@ -42,10 +42,10 @@ define void @store_fpext_load(ptr %ptr) {
 ;
 ; REVERT-LABEL: define void @store_fpext_load(
 ; REVERT-SAME: ptr [[PTR:%.*]]) {
-; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
-; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr float, ptr [[PTR]], i32 1, !sandboxvec [[META1:![0-9]+]]
-; REVERT-NEXT:    [[PTRD0:%.*]] = getelementptr double, ptr [[PTR]], i32 0
-; REVERT-NEXT:    [[PTRD1:%.*]] = getelementptr double, ptr [[PTR]], i32 1, !sandboxvec [[META1]]
+; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 4, !sandboxvec [[META1:![0-9]+]]
+; REVERT-NEXT:    [[PTRD0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; REVERT-NEXT:    [[PTRD1:%.*]] = getelementptr i8, ptr [[PTR]], i64 8, !sandboxvec [[META1]]
 ; REVERT-NEXT:    [[LD0:%.*]] = load float, ptr [[PTR0]], align 4, !sandboxvec [[META1]]
 ; REVERT-NEXT:    [[LD1:%.*]] = load float, ptr [[PTR1]], align 4, !sandboxvec [[META1]]
 ; REVERT-NEXT:    [[FPEXT0:%.*]] = fpext float [[LD0]] to double, !sandboxvec [[META1]]
@@ -70,8 +70,8 @@ define void @store_fpext_load(ptr %ptr) {
 define void @store_fcmp_zext_load(ptr %ptr) {
 ; CHECK-LABEL: define void @store_fcmp_zext_load(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
-; CHECK-NEXT:    [[PTRB0:%.*]] = getelementptr i32, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; CHECK-NEXT:    [[PTRB0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECL1:%.*]] = load <2 x float>, ptr [[PTR0]], align 4, !sandboxvec [[META2:![0-9]+]]
 ; CHECK-NEXT:    [[VECL:%.*]] = load <2 x float>, ptr [[PTR0]], align 4, !sandboxvec [[META2]]
 ; CHECK-NEXT:    [[VCMP:%.*]] = fcmp ogt <2 x float> [[VECL]], [[VECL1]], !sandboxvec [[META2]]
@@ -81,10 +81,10 @@ define void @store_fcmp_zext_load(ptr %ptr) {
 ;
 ; REVERT-LABEL: define void @store_fcmp_zext_load(
 ; REVERT-SAME: ptr [[PTR:%.*]]) {
-; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
-; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr float, ptr [[PTR]], i32 1, !sandboxvec [[META2:![0-9]+]]
-; REVERT-NEXT:    [[PTRB0:%.*]] = getelementptr i32, ptr [[PTR]], i32 0
-; REVERT-NEXT:    [[PTRB1:%.*]] = getelementptr i32, ptr [[PTR]], i32 1, !sandboxvec [[META2]]
+; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 4, !sandboxvec [[META2:![0-9]+]]
+; REVERT-NEXT:    [[PTRB0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; REVERT-NEXT:    [[PTRB1:%.*]] = getelementptr i8, ptr [[PTR]], i64 4, !sandboxvec [[META2]]
 ; REVERT-NEXT:    [[LDB0:%.*]] = load float, ptr [[PTR0]], align 4, !sandboxvec [[META2]]
 ; REVERT-NEXT:    [[LDB1:%.*]] = load float, ptr [[PTR1]], align 4, !sandboxvec [[META2]]
 ; REVERT-NEXT:    [[LDA0:%.*]] = load float, ptr [[PTR0]], align 4, !sandboxvec [[META2]]
@@ -117,7 +117,7 @@ define void @store_fcmp_zext_load(ptr %ptr) {
 define void @store_fadd_load(ptr %ptr) {
 ; CHECK-LABEL: define void @store_fadd_load(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECL1:%.*]] = load <2 x float>, ptr [[PTR0]], align 4, !sandboxvec [[META3:![0-9]+]]
 ; CHECK-NEXT:    [[VECL:%.*]] = load <2 x float>, ptr [[PTR0]], align 4, !sandboxvec [[META3]]
 ; CHECK-NEXT:    [[VEC:%.*]] = fadd <2 x float> [[VECL]], [[VECL1]], !sandboxvec [[META3]]
@@ -126,8 +126,8 @@ define void @store_fadd_load(ptr %ptr) {
 ;
 ; REVERT-LABEL: define void @store_fadd_load(
 ; REVERT-SAME: ptr [[PTR:%.*]]) {
-; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
-; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr float, ptr [[PTR]], i32 1, !sandboxvec [[META3:![0-9]+]]
+; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 4, !sandboxvec [[META3:![0-9]+]]
 ; REVERT-NEXT:    [[LDA0:%.*]] = load float, ptr [[PTR0]], align 4, !sandboxvec [[META3]]
 ; REVERT-NEXT:    [[LDA1:%.*]] = load float, ptr [[PTR1]], align 4, !sandboxvec [[META3]]
 ; REVERT-NEXT:    [[LDB0:%.*]] = load float, ptr [[PTR0]], align 4, !sandboxvec [[META3]]
@@ -154,7 +154,7 @@ define void @store_fadd_load(ptr %ptr) {
 define void @store_fneg_load(ptr %ptr) {
 ; CHECK-LABEL: define void @store_fneg_load(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECL:%.*]] = load <2 x float>, ptr [[PTR0]], align 4, !sandboxvec [[META4:![0-9]+]]
 ; CHECK-NEXT:    [[VEC:%.*]] = fneg <2 x float> [[VECL]], !sandboxvec [[META4]]
 ; CHECK-NEXT:    store <2 x float> [[VEC]], ptr [[PTR0]], align 4, !sandboxvec [[META4]]
@@ -162,8 +162,8 @@ define void @store_fneg_load(ptr %ptr) {
 ;
 ; REVERT-LABEL: define void @store_fneg_load(
 ; REVERT-SAME: ptr [[PTR:%.*]]) {
-; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
-; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr float, ptr [[PTR]], i32 1, !sandboxvec [[META4:![0-9]+]]
+; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 4, !sandboxvec [[META4:![0-9]+]]
 ; REVERT-NEXT:    [[LD0:%.*]] = load float, ptr [[PTR0]], align 4, !sandboxvec [[META4]]
 ; REVERT-NEXT:    [[LD1:%.*]] = load float, ptr [[PTR1]], align 4, !sandboxvec [[META4]]
 ; REVERT-NEXT:    [[FNEG0:%.*]] = fneg float [[LD0]], !sandboxvec [[META4]]
@@ -186,7 +186,7 @@ define void @store_fneg_load(ptr %ptr) {
 define float @scalars_with_external_uses_not_dead(ptr %ptr) {
 ; CHECK-LABEL: define float @scalars_with_external_uses_not_dead(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECL:%.*]] = load <2 x float>, ptr [[PTR0]], align 4, !sandboxvec [[META5:![0-9]+]]
 ; CHECK-NEXT:    [[LD0:%.*]] = extractelement <2 x float> [[VECL]], i32 0, !sandboxvec [[META5]]
 ; CHECK-NEXT:    [[LD1:%.*]] = extractelement <2 x float> [[VECL]], i32 1, !sandboxvec [[META5]]
@@ -196,8 +196,8 @@ define float @scalars_with_external_uses_not_dead(ptr %ptr) {
 ;
 ; REVERT-LABEL: define float @scalars_with_external_uses_not_dead(
 ; REVERT-SAME: ptr [[PTR:%.*]]) {
-; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
-; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr float, ptr [[PTR]], i32 1, !sandboxvec [[META5:![0-9]+]]
+; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 4, !sandboxvec [[META5:![0-9]+]]
 ; REVERT-NEXT:    [[LD0:%.*]] = load float, ptr [[PTR0]], align 4, !sandboxvec [[META5]]
 ; REVERT-NEXT:    [[LD1:%.*]] = load float, ptr [[PTR1]], align 4, !sandboxvec [[META5]]
 ; REVERT-NEXT:    store float [[LD0]], ptr [[PTR0]], align 4, !sandboxvec [[META5]]
@@ -218,7 +218,7 @@ define float @scalars_with_external_uses_not_dead(ptr %ptr) {
 define void @pack_scalars(ptr %ptr, ptr %ptr2) {
 ; CHECK-LABEL: define void @pack_scalars(
 ; CHECK-SAME: ptr [[PTR:%.*]], ptr [[PTR2:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[LD0:%.*]] = load float, ptr [[PTR0]], align 4
 ; CHECK-NEXT:    [[LD1:%.*]] = load float, ptr [[PTR2]], align 4
 ; CHECK-NEXT:    [[PACK:%.*]] = insertelement <2 x float> poison, float [[LD0]], i32 0, !sandboxvec [[META6:![0-9]+]]
@@ -228,8 +228,8 @@ define void @pack_scalars(ptr %ptr, ptr %ptr2) {
 ;
 ; REVERT-LABEL: define void @pack_scalars(
 ; REVERT-SAME: ptr [[PTR:%.*]], ptr [[PTR2:%.*]]) {
-; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
-; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr float, ptr [[PTR]], i32 1, !sandboxvec [[META6:![0-9]+]]
+; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 4, !sandboxvec [[META6:![0-9]+]]
 ; REVERT-NEXT:    [[LD0:%.*]] = load float, ptr [[PTR0]], align 4
 ; REVERT-NEXT:    [[LD1:%.*]] = load float, ptr [[PTR2]], align 4
 ; REVERT-NEXT:    store float [[LD0]], ptr [[PTR0]], align 4, !sandboxvec [[META6]]
@@ -249,8 +249,8 @@ declare void @foo()
 define void @cant_vectorize_seeds(ptr %ptr) {
 ; CHECK-LABEL: define void @cant_vectorize_seeds(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
-; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr float, ptr [[PTR]], i32 1
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 4
 ; CHECK-NEXT:    [[LD0:%.*]] = load float, ptr [[PTR0]], align 4
 ; CHECK-NEXT:    [[LD1:%.*]] = load float, ptr [[PTR1]], align 4
 ; CHECK-NEXT:    store float [[LD0]], ptr [[PTR0]], align 4, !sandboxvec [[META7:![0-9]+]]
@@ -260,8 +260,8 @@ define void @cant_vectorize_seeds(ptr %ptr) {
 ;
 ; REVERT-LABEL: define void @cant_vectorize_seeds(
 ; REVERT-SAME: ptr [[PTR:%.*]]) {
-; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
-; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr float, ptr [[PTR]], i32 1
+; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 4
 ; REVERT-NEXT:    [[LD0:%.*]] = load float, ptr [[PTR0]], align 4
 ; REVERT-NEXT:    [[LD1:%.*]] = load float, ptr [[PTR1]], align 4
 ; REVERT-NEXT:    store float [[LD0]], ptr [[PTR0]], align 4, !sandboxvec [[META7:![0-9]+]]
@@ -282,7 +282,7 @@ define void @cant_vectorize_seeds(ptr %ptr) {
 define void @pack_vectors(ptr %ptr, ptr %ptr2) {
 ; CHECK-LABEL: define void @pack_vectors(
 ; CHECK-SAME: ptr [[PTR:%.*]], ptr [[PTR2:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr <2 x float>, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[LD0:%.*]] = load <2 x float>, ptr [[PTR0]], align 8
 ; CHECK-NEXT:    [[LD1:%.*]] = load float, ptr [[PTR2]], align 4
 ; CHECK-NEXT:    [[VPACK:%.*]] = extractelement <2 x float> [[LD0]], i32 0, !sandboxvec [[META8:![0-9]+]]
@@ -295,8 +295,8 @@ define void @pack_vectors(ptr %ptr, ptr %ptr2) {
 ;
 ; REVERT-LABEL: define void @pack_vectors(
 ; REVERT-SAME: ptr [[PTR:%.*]], ptr [[PTR2:%.*]]) {
-; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr <2 x float>, ptr [[PTR]], i32 0
-; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr float, ptr [[PTR]], i32 2, !sandboxvec [[META8:![0-9]+]]
+; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 8, !sandboxvec [[META8:![0-9]+]]
 ; REVERT-NEXT:    [[LD0:%.*]] = load <2 x float>, ptr [[PTR0]], align 8
 ; REVERT-NEXT:    [[LD1:%.*]] = load float, ptr [[PTR2]], align 4
 ; REVERT-NEXT:    store <2 x float> [[LD0]], ptr [[PTR0]], align 8, !sandboxvec [[META8]]
@@ -315,7 +315,7 @@ define void @pack_vectors(ptr %ptr, ptr %ptr2) {
 define void @diamond(ptr %ptr) {
 ; CHECK-LABEL: define void @diamond(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECL:%.*]] = load <2 x float>, ptr [[PTR0]], align 4, !sandboxvec [[META9:![0-9]+]]
 ; CHECK-NEXT:    [[VEC:%.*]] = fsub <2 x float> [[VECL]], [[VECL]], !sandboxvec [[META9]]
 ; CHECK-NEXT:    store <2 x float> [[VEC]], ptr [[PTR0]], align 4, !sandboxvec [[META9]]
@@ -323,8 +323,8 @@ define void @diamond(ptr %ptr) {
 ;
 ; REVERT-LABEL: define void @diamond(
 ; REVERT-SAME: ptr [[PTR:%.*]]) {
-; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
-; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr float, ptr [[PTR]], i32 1, !sandboxvec [[META9:![0-9]+]]
+; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 4, !sandboxvec [[META9:![0-9]+]]
 ; REVERT-NEXT:    [[LD0:%.*]] = load float, ptr [[PTR0]], align 4, !sandboxvec [[META9]]
 ; REVERT-NEXT:    [[LD1:%.*]] = load float, ptr [[PTR1]], align 4, !sandboxvec [[META9]]
 ; REVERT-NEXT:    [[SUB0:%.*]] = fsub float [[LD0]], [[LD0]], !sandboxvec [[META9]]
@@ -347,7 +347,7 @@ define void @diamond(ptr %ptr) {
 define void @diamondWithShuffle(ptr %ptr) {
 ; CHECK-LABEL: define void @diamondWithShuffle(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECL:%.*]] = load <2 x float>, ptr [[PTR0]], align 4, !sandboxvec [[META10:![0-9]+]]
 ; CHECK-NEXT:    [[VSHUF:%.*]] = shufflevector <2 x float> [[VECL]], <2 x float> [[VECL]], <2 x i32> <i32 1, i32 0>, !sandboxvec [[META10]]
 ; CHECK-NEXT:    [[VEC:%.*]] = fsub <2 x float> [[VECL]], [[VSHUF]], !sandboxvec [[META10]]
@@ -356,8 +356,8 @@ define void @diamondWithShuffle(ptr %ptr) {
 ;
 ; REVERT-LABEL: define void @diamondWithShuffle(
 ; REVERT-SAME: ptr [[PTR:%.*]]) {
-; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
-; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr float, ptr [[PTR]], i32 1, !sandboxvec [[META10:![0-9]+]]
+; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 4, !sandboxvec [[META10:![0-9]+]]
 ; REVERT-NEXT:    [[LD0:%.*]] = load float, ptr [[PTR0]], align 4, !sandboxvec [[META10]]
 ; REVERT-NEXT:    [[LD1:%.*]] = load float, ptr [[PTR1]], align 4, !sandboxvec [[META10]]
 ; REVERT-NEXT:    [[SUB0:%.*]] = fsub float [[LD0]], [[LD1]], !sandboxvec [[META10]]
@@ -381,7 +381,7 @@ define void @diamondWithShuffle(ptr %ptr) {
 define void @diamondWithShuffleFromVec(ptr %ptr) {
 ; CHECK-LABEL: define void @diamondWithShuffleFromVec(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr <2 x float>, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECL:%.*]] = load <4 x float>, ptr [[PTR0]], align 8, !sandboxvec [[META11:![0-9]+]]
 ; CHECK-NEXT:    [[VSHUF:%.*]] = shufflevector <4 x float> [[VECL]], <4 x float> [[VECL]], <4 x i32> <i32 2, i32 3, i32 0, i32 1>, !sandboxvec [[META11]]
 ; CHECK-NEXT:    [[VEC:%.*]] = fsub <4 x float> [[VECL]], [[VSHUF]], !sandboxvec [[META11]]
@@ -390,8 +390,8 @@ define void @diamondWithShuffleFromVec(ptr %ptr) {
 ;
 ; REVERT-LABEL: define void @diamondWithShuffleFromVec(
 ; REVERT-SAME: ptr [[PTR:%.*]]) {
-; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr <2 x float>, ptr [[PTR]], i32 0
-; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr <2 x float>, ptr [[PTR]], i32 1, !sandboxvec [[META11:![0-9]+]]
+; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 8, !sandboxvec [[META11:![0-9]+]]
 ; REVERT-NEXT:    [[LD0:%.*]] = load <2 x float>, ptr [[PTR0]], align 8, !sandboxvec [[META11]]
 ; REVERT-NEXT:    [[LD1:%.*]] = load <2 x float>, ptr [[PTR1]], align 8, !sandboxvec [[META11]]
 ; REVERT-NEXT:    [[SUB0:%.*]] = fsub <2 x float> [[LD0]], [[LD1]], !sandboxvec [[META11]]
@@ -414,7 +414,7 @@ define void @diamondWithShuffleFromVec(ptr %ptr) {
 define void @diamondMultiInput(ptr %ptr, ptr %ptrX) {
 ; CHECK-LABEL: define void @diamondMultiInput(
 ; CHECK-SAME: ptr [[PTR:%.*]], ptr [[PTRX:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[LDX:%.*]] = load float, ptr [[PTRX]], align 4
 ; CHECK-NEXT:    [[VECL:%.*]] = load <2 x float>, ptr [[PTR0]], align 4, !sandboxvec [[META12:![0-9]+]]
 ; CHECK-NEXT:    [[VINS:%.*]] = insertelement <2 x float> poison, float [[LDX]], i32 0, !sandboxvec [[META12]]
@@ -426,8 +426,8 @@ define void @diamondMultiInput(ptr %ptr, ptr %ptrX) {
 ;
 ; REVERT-LABEL: define void @diamondMultiInput(
 ; REVERT-SAME: ptr [[PTR:%.*]], ptr [[PTRX:%.*]]) {
-; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
-; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr float, ptr [[PTR]], i32 1, !sandboxvec [[META12:![0-9]+]]
+; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 4, !sandboxvec [[META12:![0-9]+]]
 ; REVERT-NEXT:    [[LD0:%.*]] = load float, ptr [[PTR0]], align 4, !sandboxvec [[META12]]
 ; REVERT-NEXT:    [[LD1:%.*]] = load float, ptr [[PTR1]], align 4, !sandboxvec [[META12]]
 ; REVERT-NEXT:    [[LDX:%.*]] = load float, ptr [[PTRX]], align 4
@@ -455,7 +455,7 @@ define void @diamondMultiInput(ptr %ptr, ptr %ptrX) {
 define void @diamondMultiInputVector(ptr %ptr, ptr %ptrX) {
 ; CHECK-LABEL: define void @diamondMultiInputVector(
 ; CHECK-SAME: ptr [[PTR:%.*]], ptr [[PTRX:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr <2 x float>, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[LDX:%.*]] = load <2 x float>, ptr [[PTRX]], align 8
 ; CHECK-NEXT:    [[VECL:%.*]] = load <4 x float>, ptr [[PTR0]], align 8, !sandboxvec [[META13:![0-9]+]]
 ; CHECK-NEXT:    [[VEXT:%.*]] = extractelement <2 x float> [[LDX]], i32 0, !sandboxvec [[META13]]
@@ -472,8 +472,8 @@ define void @diamondMultiInputVector(ptr %ptr, ptr %ptrX) {
 ;
 ; REVERT-LABEL: define void @diamondMultiInputVector(
 ; REVERT-SAME: ptr [[PTR:%.*]], ptr [[PTRX:%.*]]) {
-; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr <2 x float>, ptr [[PTR]], i32 0
-; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr <2 x float>, ptr [[PTR]], i32 1, !sandboxvec [[META13:![0-9]+]]
+; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 8, !sandboxvec [[META13:![0-9]+]]
 ; REVERT-NEXT:    [[LD0:%.*]] = load <2 x float>, ptr [[PTR0]], align 8, !sandboxvec [[META13]]
 ; REVERT-NEXT:    [[LD1:%.*]] = load <2 x float>, ptr [[PTR1]], align 8, !sandboxvec [[META13]]
 ; REVERT-NEXT:    [[LDX:%.*]] = load <2 x float>, ptr [[PTRX]], align 8
@@ -500,18 +500,18 @@ define void @diamondMultiInputVector(ptr %ptr, ptr %ptrX) {
 define void @diamondWithConstantVector(ptr %ptr) {
 ; CHECK-LABEL: define void @diamondWithConstantVector(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[GEPA0:%.*]] = getelementptr i32, ptr [[PTR]], i64 0
-; CHECK-NEXT:    [[GEPB0:%.*]] = getelementptr i32, ptr [[PTR]], i64 10
+; CHECK-NEXT:    [[GEPA0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; CHECK-NEXT:    [[GEPB0:%.*]] = getelementptr i8, ptr [[PTR]], i64 40
 ; CHECK-NEXT:    store <2 x i32> zeroinitializer, ptr [[GEPA0]], align 4, !sandboxvec [[META14:![0-9]+]]
 ; CHECK-NEXT:    store <2 x i32> zeroinitializer, ptr [[GEPB0]], align 4, !sandboxvec [[META15:![0-9]+]]
 ; CHECK-NEXT:    ret void
 ;
 ; REVERT-LABEL: define void @diamondWithConstantVector(
 ; REVERT-SAME: ptr [[PTR:%.*]]) {
-; REVERT-NEXT:    [[GEPA0:%.*]] = getelementptr i32, ptr [[PTR]], i64 0
-; REVERT-NEXT:    [[GEPA1:%.*]] = getelementptr i32, ptr [[PTR]], i64 1, !sandboxvec [[META14:![0-9]+]]
-; REVERT-NEXT:    [[GEPB0:%.*]] = getelementptr i32, ptr [[PTR]], i64 10
-; REVERT-NEXT:    [[GEPB1:%.*]] = getelementptr i32, ptr [[PTR]], i64 11, !sandboxvec [[META15:![0-9]+]]
+; REVERT-NEXT:    [[GEPA0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; REVERT-NEXT:    [[GEPA1:%.*]] = getelementptr i8, ptr [[PTR]], i64 4, !sandboxvec [[META14:![0-9]+]]
+; REVERT-NEXT:    [[GEPB0:%.*]] = getelementptr i8, ptr [[PTR]], i64 40
+; REVERT-NEXT:    [[GEPB1:%.*]] = getelementptr i8, ptr [[PTR]], i64 44, !sandboxvec [[META15:![0-9]+]]
 ; REVERT-NEXT:    [[ZEXT0:%.*]] = zext i16 0 to i32, !sandboxvec [[META14]]
 ; REVERT-NEXT:    [[ZEXT1:%.*]] = zext i16 0 to i32, !sandboxvec [[META14]]
 ; REVERT-NEXT:    store i32 [[ZEXT0]], ptr [[GEPA0]], align 4, !sandboxvec [[META14]]
@@ -556,7 +556,7 @@ define void @vecInstrsPlacement(ptr %ptr0) {
 ;
 ; REVERT-LABEL: define void @vecInstrsPlacement(
 ; REVERT-SAME: ptr [[PTR0:%.*]]) {
-; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr inbounds double, ptr [[PTR0]], i64 1, !sandboxvec [[META16:![0-9]+]]
+; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr inbounds i8, ptr [[PTR0]], i64 8, !sandboxvec [[META16:![0-9]+]]
 ; REVERT-NEXT:    [[LDA_0:%.*]] = load double, ptr [[PTR0]], align 8, !sandboxvec [[META16]]
 ; REVERT-NEXT:    [[LDA_1:%.*]] = load double, ptr [[PTR1]], align 8, !sandboxvec [[META16]]
 ; REVERT-NEXT:    [[LDB_0:%.*]] = load double, ptr [[PTR0]], align 8, !sandboxvec [[META16]]
@@ -639,7 +639,7 @@ define void @instrsInMultipleBundles(ptr noalias %ptr) {
 define void @vectorize_constants(ptr %ptr) {
 ; CHECK-LABEL: define void @vectorize_constants(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECL:%.*]] = load <2 x i8>, ptr [[PTR0]], align 1, !sandboxvec [[META18:![0-9]+]]
 ; CHECK-NEXT:    [[VEC:%.*]] = add <2 x i8> [[VECL]], <i8 0, i8 1>, !sandboxvec [[META18]]
 ; CHECK-NEXT:    store <2 x i8> [[VEC]], ptr [[PTR0]], align 1, !sandboxvec [[META18]]
@@ -647,8 +647,8 @@ define void @vectorize_constants(ptr %ptr) {
 ;
 ; REVERT-LABEL: define void @vectorize_constants(
 ; REVERT-SAME: ptr [[PTR:%.*]]) {
-; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i32 0
-; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i32 1, !sandboxvec [[META18:![0-9]+]]
+; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 1, !sandboxvec [[META18:![0-9]+]]
 ; REVERT-NEXT:    [[LD0:%.*]] = load i8, ptr [[PTR0]], align 1, !sandboxvec [[META18]]
 ; REVERT-NEXT:    [[LD1:%.*]] = load i8, ptr [[PTR1]], align 1, !sandboxvec [[META18]]
 ; REVERT-NEXT:    [[ADD0:%.*]] = add i8 [[LD0]], 0, !sandboxvec [[META18]]
@@ -671,7 +671,7 @@ define void @vectorize_constants(ptr %ptr) {
 define void @vectorize_constant_vectors(ptr %ptr) {
 ; CHECK-LABEL: define void @vectorize_constant_vectors(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr <2 x i8>, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECL:%.*]] = load <4 x i8>, ptr [[PTR0]], align 2, !sandboxvec [[META19:![0-9]+]]
 ; CHECK-NEXT:    [[VEC:%.*]] = sub <4 x i8> [[VECL]], <i8 0, i8 0, i8 1, i8 1>, !sandboxvec [[META19]]
 ; CHECK-NEXT:    store <4 x i8> [[VEC]], ptr [[PTR0]], align 2, !sandboxvec [[META19]]
@@ -679,8 +679,8 @@ define void @vectorize_constant_vectors(ptr %ptr) {
 ;
 ; REVERT-LABEL: define void @vectorize_constant_vectors(
 ; REVERT-SAME: ptr [[PTR:%.*]]) {
-; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr <2 x i8>, ptr [[PTR]], i32 0
-; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr <2 x i8>, ptr [[PTR]], i32 1, !sandboxvec [[META19:![0-9]+]]
+; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 2, !sandboxvec [[META19:![0-9]+]]
 ; REVERT-NEXT:    [[LD0:%.*]] = load <2 x i8>, ptr [[PTR0]], align 2, !sandboxvec [[META19]]
 ; REVERT-NEXT:    [[LD1:%.*]] = load <2 x i8>, ptr [[PTR1]], align 2, !sandboxvec [[META19]]
 ; REVERT-NEXT:    [[SUB0:%.*]] = sub <2 x i8> [[LD0]], zeroinitializer, !sandboxvec [[META19]]
@@ -704,7 +704,7 @@ define void @vectorize_constant_vectors(ptr %ptr) {
 define void @diff_types(ptr %ptr, ptr %ptrX, ptr %ptrY) {
 ; CHECK-LABEL: define void @diff_types(
 ; CHECK-SAME: ptr [[PTR:%.*]], ptr [[PTRX:%.*]], ptr [[PTRY:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[LDX:%.*]] = load i16, ptr [[PTRX]], align 2
 ; CHECK-NEXT:    [[LDY:%.*]] = load i8, ptr [[PTRY]], align 1
 ; CHECK-NEXT:    [[CMP0:%.*]] = icmp eq i16 [[LDX]], 0
@@ -717,8 +717,8 @@ define void @diff_types(ptr %ptr, ptr %ptrX, ptr %ptrY) {
 ;
 ; REVERT-LABEL: define void @diff_types(
 ; REVERT-SAME: ptr [[PTR:%.*]], ptr [[PTRX:%.*]], ptr [[PTRY:%.*]]) {
-; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
-; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr float, ptr [[PTR]], i32 1, !sandboxvec [[META20:![0-9]+]]
+; REVERT-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 4, !sandboxvec [[META20:![0-9]+]]
 ; REVERT-NEXT:    [[LDX:%.*]] = load i16, ptr [[PTRX]], align 2
 ; REVERT-NEXT:    [[LDY:%.*]] = load i8, ptr [[PTRY]], align 1
 ; REVERT-NEXT:    [[CMP0:%.*]] = icmp eq i16 [[LDX]], 0
@@ -776,7 +776,7 @@ define void @vectorize_ptrtoaddr(ptr %gep0, ptr %ptr0, ptr %ptr1) {
 ; use-before-def between the pack and the unpack.
 define void @pack_placement_after_vectorized() {
 ; CHECK-LABEL: define void @pack_placement_after_vectorized() {
-; CHECK-NEXT:    [[GEP0:%.*]] = getelementptr i32, ptr null, i64 0
+; CHECK-NEXT:    [[GEP0:%.*]] = getelementptr i8, ptr null, i64 0
 ; CHECK-NEXT:    [[LD0:%.*]] = load i32, ptr [[GEP0]], align 4
 ; CHECK-NEXT:    [[VECL:%.*]] = load <2 x i32>, ptr [[GEP0]], align 4, !sandboxvec [[META22:![0-9]+]]
 ; CHECK-NEXT:    [[PACK:%.*]] = insertelement <2 x i32> <i32 42, i32 poison>, i32 [[LD0]], i32 1, !sandboxvec [[META22]]
@@ -785,8 +785,8 @@ define void @pack_placement_after_vectorized() {
 ; CHECK-NEXT:    ret void
 ;
 ; REVERT-LABEL: define void @pack_placement_after_vectorized() {
-; REVERT-NEXT:    [[GEP0:%.*]] = getelementptr i32, ptr null, i64 0
-; REVERT-NEXT:    [[GEP1:%.*]] = getelementptr i32, ptr null, i64 1, !sandboxvec [[META22:![0-9]+]]
+; REVERT-NEXT:    [[GEP0:%.*]] = getelementptr i8, ptr null, i64 0
+; REVERT-NEXT:    [[GEP1:%.*]] = getelementptr i8, ptr null, i64 4, !sandboxvec [[META22:![0-9]+]]
 ; REVERT-NEXT:    [[LD0:%.*]] = load i32, ptr [[GEP0]], align 4
 ; REVERT-NEXT:    [[LD1:%.*]] = load i32, ptr [[GEP1]], align 4, !sandboxvec [[META22]]
 ; REVERT-NEXT:    [[S0:%.*]] = sub i32 [[LD0]], 42, !sandboxvec [[META22]]
@@ -810,7 +810,7 @@ define void @pack_placement_after_vectorized() {
 ; pack gets emitted.
 define void @pack_placement_after_to_be_vectorized() {
 ; CHECK-LABEL: define void @pack_placement_after_to_be_vectorized() {
-; CHECK-NEXT:    [[GEP0:%.*]] = getelementptr i32, ptr null, i64 0
+; CHECK-NEXT:    [[GEP0:%.*]] = getelementptr i8, ptr null, i64 0
 ; CHECK-NEXT:    [[VECL:%.*]] = load <2 x i32>, ptr [[GEP0]], align 4, !sandboxvec [[META23:![0-9]+]]
 ; CHECK-NEXT:    [[UNPACK:%.*]] = extractelement <2 x i32> [[VECL]], i32 0, !sandboxvec [[META23]]
 ; CHECK-NEXT:    [[PACK:%.*]] = insertelement <2 x i32> <i32 42, i32 poison>, i32 [[UNPACK]], i32 1, !sandboxvec [[META23]]
@@ -819,8 +819,8 @@ define void @pack_placement_after_to_be_vectorized() {
 ; CHECK-NEXT:    ret void
 ;
 ; REVERT-LABEL: define void @pack_placement_after_to_be_vectorized() {
-; REVERT-NEXT:    [[GEP0:%.*]] = getelementptr i32, ptr null, i64 0
-; REVERT-NEXT:    [[GEP1:%.*]] = getelementptr i32, ptr null, i64 1, !sandboxvec [[META23:![0-9]+]]
+; REVERT-NEXT:    [[GEP0:%.*]] = getelementptr i8, ptr null, i64 0
+; REVERT-NEXT:    [[GEP1:%.*]] = getelementptr i8, ptr null, i64 4, !sandboxvec [[META23:![0-9]+]]
 ; REVERT-NEXT:    [[LD0:%.*]] = load i32, ptr [[GEP0]], align 4, !sandboxvec [[META23]]
 ; REVERT-NEXT:    [[LD1:%.*]] = load i32, ptr [[GEP1]], align 4, !sandboxvec [[META23]]
 ; REVERT-NEXT:    [[S0:%.*]] = sub i32 42, [[LD0]], !sandboxvec [[META23]]

@@ -40,7 +40,7 @@ define dso_local void @test0(ptr %p) {
 ; CHECK-NEXT:    br i1 [[CMP]], label [[FOR_BODY:%.*]], label [[FOR_END:%.*]]
 ; CHECK:       for.body:
 ; CHECK-NEXT:    [[IDXPROM:%.*]] = sext i32 [[I_0]] to i64
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds ptr, ptr [[TMP0]], i64 [[IDXPROM]]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP0]], i64 [[IDXPROM]]
 ; CHECK-NEXT:    store ptr [[P:%.*]], ptr [[ARRAYIDX]], align 8
 ; CHECK-NEXT:    br label [[FOR_INC]]
 ; CHECK:       for.inc:
@@ -88,7 +88,7 @@ define dso_local void @test1(ptr %p) {
 ; CHECK:       for.body:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr @obj1, align 8
 ; CHECK-NEXT:    [[IDXPROM:%.*]] = sext i32 [[I_0]] to i64
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds ptr, ptr [[TMP0]], i64 [[IDXPROM]]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP0]], i64 [[IDXPROM]]
 ; CHECK-NEXT:    store ptr [[P:%.*]], ptr [[ARRAYIDX]], align 8
 ; CHECK-NEXT:    br label [[FOR_INC]]
 ; CHECK:       for.inc:
@@ -136,7 +136,7 @@ define dso_local void @test2(ptr %p) {
 ; CHECK:       for.body:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr @obj2, align 8
 ; CHECK-NEXT:    [[IDXPROM:%.*]] = sext i32 [[I_0]] to i64
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds ptr, ptr [[TMP0]], i64 [[IDXPROM]]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP0]], i64 [[IDXPROM]]
 ; CHECK-NEXT:    store ptr [[P:%.*]], ptr [[ARRAYIDX]], align 8
 ; CHECK-NEXT:    br label [[FOR_INC]]
 ; CHECK:       for.inc:
@@ -185,7 +185,7 @@ define dso_local void @test3(ptr %p) {
 ; CHECK:       for.body:
 ; CHECK-NEXT:    call void @unknown_call()
 ; CHECK-NEXT:    [[IDXPROM:%.*]] = sext i32 [[I_0]] to i64
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds ptr, ptr [[TMP0]], i64 [[IDXPROM]]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP0]], i64 [[IDXPROM]]
 ; CHECK-NEXT:    store ptr [[P:%.*]], ptr [[ARRAYIDX]], align 8
 ; CHECK-NEXT:    br label [[FOR_INC]]
 ; CHECK:       for.inc:
@@ -235,7 +235,7 @@ define dso_local void @test4(ptr %p) {
 ; CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr @obj4, align 8
 ; CHECK-NEXT:    call void @unknown_call()
 ; CHECK-NEXT:    [[IDXPROM:%.*]] = sext i32 [[I_0]] to i64
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds ptr, ptr [[TMP0]], i64 [[IDXPROM]]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP0]], i64 [[IDXPROM]]
 ; CHECK-NEXT:    store ptr [[P:%.*]], ptr [[ARRAYIDX]], align 8
 ; CHECK-NEXT:    br label [[FOR_INC]]
 ; CHECK:       for.inc:
@@ -285,7 +285,7 @@ define dso_local void @test5(ptr %p) {
 ; CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr @obj5, align 8
 ; CHECK-NEXT:    call void @unknown_call()
 ; CHECK-NEXT:    [[IDXPROM:%.*]] = sext i32 [[I_0]] to i64
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds ptr, ptr [[TMP0]], i64 [[IDXPROM]]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP0]], i64 [[IDXPROM]]
 ; CHECK-NEXT:    store ptr [[P:%.*]], ptr [[ARRAYIDX]], align 8
 ; CHECK-NEXT:    br label [[FOR_INC]]
 ; CHECK:       for.inc:

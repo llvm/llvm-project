@@ -42,9 +42,9 @@ define void @convolve(ptr %k, ptr %pix, i64 %width, i64 %n, double %bias, ptr %o
 ; CHECK-NEXT:    [[TAP_DONE:%.*]] = icmp eq i64 [[U_NEXT]], [[WIDTH]]
 ; CHECK-NEXT:    br i1 [[TAP_DONE]], label %[[PIXEL_END]], label %[[TAP]]
 ; CHECK:       [[PIXEL_END]]:
-; CHECK-NEXT:    [[O:%.*]] = getelementptr inbounds [2 x double], ptr [[OUT]], i64 [[X]]
+; CHECK-NEXT:    [[O:%.*]] = getelementptr inbounds [16 x i8], ptr [[OUT]], i64 [[X]]
 ; CHECK-NEXT:    store <2 x double> [[TMP8]], ptr [[O]], align 8
-; CHECK-NEXT:    [[GS:%.*]] = getelementptr inbounds double, ptr [[GSUM]], i64 [[X]]
+; CHECK-NEXT:    [[GS:%.*]] = getelementptr inbounds [8 x i8], ptr [[GSUM]], i64 [[X]]
 ; CHECK-NEXT:    store double [[GAMMA_NEXT]], ptr [[GS]], align 8
 ; CHECK-NEXT:    [[X_NEXT]] = add nuw nsw i64 [[X]], 1
 ; CHECK-NEXT:    [[PIXEL_DONE:%.*]] = icmp eq i64 [[X_NEXT]], [[N]]

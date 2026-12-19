@@ -8,8 +8,8 @@
 define void @stop_bndl(ptr %ptr) {
 ; STOP0-LABEL: define void @stop_bndl(
 ; STOP0-SAME: ptr [[PTR:%.*]]) {
-; STOP0-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
-; STOP0-NEXT:    [[PTR1:%.*]] = getelementptr float, ptr [[PTR]], i32 1
+; STOP0-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; STOP0-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 4
 ; STOP0-NEXT:    [[LD0:%.*]] = load float, ptr [[PTR0]], align 4
 ; STOP0-NEXT:    [[LD1:%.*]] = load float, ptr [[PTR1]], align 4
 ; STOP0-NEXT:    [[ADD0:%.*]] = fadd float [[LD0]], 0.000000e+00
@@ -20,8 +20,8 @@ define void @stop_bndl(ptr %ptr) {
 ;
 ; STOP1-LABEL: define void @stop_bndl(
 ; STOP1-SAME: ptr [[PTR:%.*]]) {
-; STOP1-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
-; STOP1-NEXT:    [[PTR1:%.*]] = getelementptr float, ptr [[PTR]], i32 1
+; STOP1-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; STOP1-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 4
 ; STOP1-NEXT:    [[LD0:%.*]] = load float, ptr [[PTR0]], align 4
 ; STOP1-NEXT:    [[LD1:%.*]] = load float, ptr [[PTR1]], align 4
 ; STOP1-NEXT:    [[ADD0:%.*]] = fadd float [[LD0]], 0.000000e+00
@@ -33,8 +33,8 @@ define void @stop_bndl(ptr %ptr) {
 ;
 ; STOP2-LABEL: define void @stop_bndl(
 ; STOP2-SAME: ptr [[PTR:%.*]]) {
-; STOP2-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
-; STOP2-NEXT:    [[PTR1:%.*]] = getelementptr float, ptr [[PTR]], i32 1
+; STOP2-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; STOP2-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 4
 ; STOP2-NEXT:    [[LD0:%.*]] = load float, ptr [[PTR0]], align 4
 ; STOP2-NEXT:    [[LD1:%.*]] = load float, ptr [[PTR1]], align 4
 ; STOP2-NEXT:    [[PACK:%.*]] = insertelement <2 x float> poison, float [[LD0]], i32 0, !sandboxvec [[META0:![0-9]+]]
@@ -45,7 +45,7 @@ define void @stop_bndl(ptr %ptr) {
 ;
 ; STOP3-LABEL: define void @stop_bndl(
 ; STOP3-SAME: ptr [[PTR:%.*]]) {
-; STOP3-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
+; STOP3-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; STOP3-NEXT:    [[VECL:%.*]] = load <2 x float>, ptr [[PTR0]], align 4, !sandboxvec [[META0:![0-9]+]]
 ; STOP3-NEXT:    [[VEC:%.*]] = fadd <2 x float> [[VECL]], zeroinitializer, !sandboxvec [[META0]]
 ; STOP3-NEXT:    store <2 x float> [[VEC]], ptr [[PTR0]], align 4, !sandboxvec [[META0]]
@@ -53,7 +53,7 @@ define void @stop_bndl(ptr %ptr) {
 ;
 ; NOSTOP-LABEL: define void @stop_bndl(
 ; NOSTOP-SAME: ptr [[PTR:%.*]]) {
-; NOSTOP-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
+; NOSTOP-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; NOSTOP-NEXT:    [[VECL:%.*]] = load <2 x float>, ptr [[PTR0]], align 4, !sandboxvec [[META0:![0-9]+]]
 ; NOSTOP-NEXT:    [[VEC:%.*]] = fadd <2 x float> [[VECL]], zeroinitializer, !sandboxvec [[META0]]
 ; NOSTOP-NEXT:    store <2 x float> [[VEC]], ptr [[PTR0]], align 4, !sandboxvec [[META0]]

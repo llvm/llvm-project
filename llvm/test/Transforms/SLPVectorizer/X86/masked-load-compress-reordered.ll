@@ -9,17 +9,17 @@ define void @test() {
 ; CHECK-LABEL: define void @test(
 ; CHECK-SAME: ) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i64, ptr getelementptr inbounds nuw (i8, ptr @foo_ptr, i64 64), align 8
-; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr i64, ptr @foo_int, i64 [[TMP1]]
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr [8 x i8], ptr @foo_int, i64 [[TMP1]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = load i64, ptr getelementptr inbounds nuw (i8, ptr @foo_ptr, i64 80), align 8
-; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr i64, ptr @foo_int, i64 [[TMP3]]
+; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr [8 x i8], ptr @foo_int, i64 [[TMP3]]
 ; CHECK-NEXT:    [[TMP5:%.*]] = load i64, ptr getelementptr inbounds nuw (i8, ptr @foo_ptr, i64 192), align 8
-; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr double, ptr @mbc_dbl, i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr [8 x i8], ptr @mbc_dbl, i64 [[TMP5]]
 ; CHECK-NEXT:    [[TMP7:%.*]] = load i64, ptr getelementptr inbounds nuw (i8, ptr @foo_ptr, i64 128), align 8
-; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr double, ptr @mbc_dbl, i64 [[TMP7]]
+; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr [8 x i8], ptr @mbc_dbl, i64 [[TMP7]]
 ; CHECK-NEXT:    [[TMP9:%.*]] = load i64, ptr getelementptr inbounds nuw (i8, ptr @foo_ptr, i64 144), align 8
-; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr double, ptr @mbc_dbl, i64 [[TMP9]]
+; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr [8 x i8], ptr @mbc_dbl, i64 [[TMP9]]
 ; CHECK-NEXT:    [[TMP11:%.*]] = load i64, ptr getelementptr inbounds nuw (i8, ptr @foo_ptr, i64 208), align 8
-; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr double, ptr @mbc_dbl, i64 [[TMP11]]
+; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr [8 x i8], ptr @mbc_dbl, i64 [[TMP11]]
 ; CHECK-NEXT:    ret void
 ;
   %165 = load i64, ptr getelementptr inbounds nuw (i8, ptr @foo_ptr, i64 64), align 8

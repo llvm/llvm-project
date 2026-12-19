@@ -79,9 +79,9 @@ define void @pack_i16(i1 %read_data, ptr %src, ptr %dst) {
 ; CHECK-NEXT:    br i1 [[READ_DATA]], label %[[READ:.*]], label %[[MERGE:.*]]
 ; CHECK:       [[READ]]:
 ; CHECK-NEXT:    [[X0:%.*]] = load i16, ptr [[SRC]], align 2
-; CHECK-NEXT:    [[SRC1:%.*]] = getelementptr inbounds i16, ptr [[SRC]], i64 1
+; CHECK-NEXT:    [[SRC1:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 2
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i16>, ptr [[SRC1]], align 2
-; CHECK-NEXT:    [[SRC3:%.*]] = getelementptr inbounds i16, ptr [[SRC]], i64 3
+; CHECK-NEXT:    [[SRC3:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 6
 ; CHECK-NEXT:    [[X3:%.*]] = load i16, ptr [[SRC3]], align 2
 ; CHECK-NEXT:    br label %[[MERGE]]
 ; CHECK:       [[MERGE]]:

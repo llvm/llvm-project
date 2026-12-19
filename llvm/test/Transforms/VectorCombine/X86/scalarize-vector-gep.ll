@@ -10,7 +10,7 @@ declare void @use(ptr)
 
 define void @both_operands_need_extraction.2elts(<2 x ptr> %baseptrs, <2 x i64> %indices) {
 ; CHECK-LABEL: @both_operands_need_extraction.2elts(
-; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds i64, <2 x ptr> [[BASEPTRS:%.*]], <2 x i64> [[INDICES:%.*]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds [8 x i8], <2 x ptr> [[BASEPTRS:%.*]], <2 x i64> [[INDICES:%.*]]
 ; CHECK-NEXT:    [[PTR_0:%.*]] = extractelement <2 x ptr> [[PTRS]], i64 0
 ; CHECK-NEXT:    call void @use(ptr [[PTR_0]])
 ; CHECK-NEXT:    [[PTR_1:%.*]] = extractelement <2 x ptr> [[PTRS]], i64 1
@@ -30,7 +30,7 @@ define void @both_operands_need_extraction.2elts(<2 x ptr> %baseptrs, <2 x i64> 
 
 define void @both_operands_need_extraction.3elts(<3 x ptr> %baseptrs, <3 x i64> %indices) {
 ; CHECK-LABEL: @both_operands_need_extraction.3elts(
-; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds i64, <3 x ptr> [[BASEPTRS:%.*]], <3 x i64> [[INDICES:%.*]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds [8 x i8], <3 x ptr> [[BASEPTRS:%.*]], <3 x i64> [[INDICES:%.*]]
 ; CHECK-NEXT:    [[PTR_0:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 0
 ; CHECK-NEXT:    call void @use(ptr [[PTR_0]])
 ; CHECK-NEXT:    [[PTR_1:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 1
@@ -55,7 +55,7 @@ define void @both_operands_need_extraction.3elts(<3 x ptr> %baseptrs, <3 x i64> 
 
 define void @both_operands_need_extraction.4elts(<4 x ptr> %baseptrs, <4 x i64> %indices) {
 ; CHECK-LABEL: @both_operands_need_extraction.4elts(
-; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds i64, <4 x ptr> [[BASEPTRS:%.*]], <4 x i64> [[INDICES:%.*]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds [8 x i8], <4 x ptr> [[BASEPTRS:%.*]], <4 x i64> [[INDICES:%.*]]
 ; CHECK-NEXT:    [[PTR_0:%.*]] = extractelement <4 x ptr> [[PTRS]], i64 0
 ; CHECK-NEXT:    call void @use(ptr [[PTR_0]])
 ; CHECK-NEXT:    [[PTR_1:%.*]] = extractelement <4 x ptr> [[PTRS]], i64 1
@@ -87,7 +87,7 @@ define void @both_operands_need_extraction.4elts(<4 x ptr> %baseptrs, <4 x i64> 
 
 define void @indices_need_extraction.2elts(ptr %baseptr, <2 x i64> %indices) {
 ; CHECK-LABEL: @indices_need_extraction.2elts(
-; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds i64, ptr [[BASEPTR:%.*]], <2 x i64> [[INDICES:%.*]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds [8 x i8], ptr [[BASEPTR:%.*]], <2 x i64> [[INDICES:%.*]]
 ; CHECK-NEXT:    [[PTR_0:%.*]] = extractelement <2 x ptr> [[PTRS]], i64 0
 ; CHECK-NEXT:    call void @use(ptr [[PTR_0]])
 ; CHECK-NEXT:    [[PTR_1:%.*]] = extractelement <2 x ptr> [[PTRS]], i64 1
@@ -107,7 +107,7 @@ define void @indices_need_extraction.2elts(ptr %baseptr, <2 x i64> %indices) {
 
 define void @indices_need_extraction.3elts(ptr %baseptr, <3 x i64> %indices) {
 ; CHECK-LABEL: @indices_need_extraction.3elts(
-; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds i64, ptr [[BASEPTR:%.*]], <3 x i64> [[INDICES:%.*]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds [8 x i8], ptr [[BASEPTR:%.*]], <3 x i64> [[INDICES:%.*]]
 ; CHECK-NEXT:    [[PTR_0:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 0
 ; CHECK-NEXT:    call void @use(ptr [[PTR_0]])
 ; CHECK-NEXT:    [[PTR_1:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 1
@@ -132,7 +132,7 @@ define void @indices_need_extraction.3elts(ptr %baseptr, <3 x i64> %indices) {
 
 define void @indices_need_extraction.4elts(ptr %baseptr, <4 x i64> %indices) {
 ; CHECK-LABEL: @indices_need_extraction.4elts(
-; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds i64, ptr [[BASEPTR:%.*]], <4 x i64> [[INDICES:%.*]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds [8 x i8], ptr [[BASEPTR:%.*]], <4 x i64> [[INDICES:%.*]]
 ; CHECK-NEXT:    [[PTR_0:%.*]] = extractelement <4 x ptr> [[PTRS]], i64 0
 ; CHECK-NEXT:    call void @use(ptr [[PTR_0]])
 ; CHECK-NEXT:    [[PTR_1:%.*]] = extractelement <4 x ptr> [[PTRS]], i64 1
@@ -164,7 +164,7 @@ define void @indices_need_extraction.4elts(ptr %baseptr, <4 x i64> %indices) {
 
 define void @baseptrs_need_extraction.2elts(<2 x ptr> %baseptrs, i64 %indice) {
 ; CHECK-LABEL: @baseptrs_need_extraction.2elts(
-; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds i64, <2 x ptr> [[BASEPTRS:%.*]], i64 [[INDICE:%.*]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds [8 x i8], <2 x ptr> [[BASEPTRS:%.*]], i64 [[INDICE:%.*]]
 ; CHECK-NEXT:    [[PTR_0:%.*]] = extractelement <2 x ptr> [[PTRS]], i64 0
 ; CHECK-NEXT:    call void @use(ptr [[PTR_0]])
 ; CHECK-NEXT:    [[PTR_1:%.*]] = extractelement <2 x ptr> [[PTRS]], i64 1
@@ -184,7 +184,7 @@ define void @baseptrs_need_extraction.2elts(<2 x ptr> %baseptrs, i64 %indice) {
 
 define void @baseptrs_need_extraction.3elts(<3 x ptr> %baseptrs, i64 %indice) {
 ; CHECK-LABEL: @baseptrs_need_extraction.3elts(
-; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds i64, <3 x ptr> [[BASEPTRS:%.*]], i64 [[INDICE:%.*]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds [8 x i8], <3 x ptr> [[BASEPTRS:%.*]], i64 [[INDICE:%.*]]
 ; CHECK-NEXT:    [[PTR_0:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 0
 ; CHECK-NEXT:    call void @use(ptr [[PTR_0]])
 ; CHECK-NEXT:    [[PTR_1:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 1
@@ -209,7 +209,7 @@ define void @baseptrs_need_extraction.3elts(<3 x ptr> %baseptrs, i64 %indice) {
 
 define void @baseptrs_need_extraction.4elts(<4 x ptr> %baseptrs, i64 %indice) {
 ; CHECK-LABEL: @baseptrs_need_extraction.4elts(
-; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds i64, <4 x ptr> [[BASEPTRS:%.*]], i64 [[INDICE:%.*]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds [8 x i8], <4 x ptr> [[BASEPTRS:%.*]], i64 [[INDICE:%.*]]
 ; CHECK-NEXT:    [[PTR_0:%.*]] = extractelement <4 x ptr> [[PTRS]], i64 0
 ; CHECK-NEXT:    call void @use(ptr [[PTR_0]])
 ; CHECK-NEXT:    [[PTR_1:%.*]] = extractelement <4 x ptr> [[PTRS]], i64 1
@@ -242,7 +242,7 @@ define void @baseptrs_need_extraction.4elts(<4 x ptr> %baseptrs, i64 %indice) {
 define void @first_baseptr_is_known.2elts(<2 x ptr> %baseptrs, ptr %second_baseptr, <2 x i64> %indices) {
 ; CHECK-LABEL: @first_baseptr_is_known.2elts(
 ; CHECK-NEXT:    [[BASEPTRS_NEW:%.*]] = insertelement <2 x ptr> [[BASEPTRS:%.*]], ptr [[SECOND_BASEPTR:%.*]], i64 0
-; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds i64, <2 x ptr> [[BASEPTRS_NEW]], <2 x i64> [[INDICES:%.*]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds [8 x i8], <2 x ptr> [[BASEPTRS_NEW]], <2 x i64> [[INDICES:%.*]]
 ; CHECK-NEXT:    [[PTR_0:%.*]] = extractelement <2 x ptr> [[PTRS]], i64 0
 ; CHECK-NEXT:    call void @use(ptr [[PTR_0]])
 ; CHECK-NEXT:    [[PTR_1:%.*]] = extractelement <2 x ptr> [[PTRS]], i64 1
@@ -264,7 +264,7 @@ define void @first_baseptr_is_known.2elts(<2 x ptr> %baseptrs, ptr %second_basep
 define void @first_indice_is_known.2elts(<2 x ptr> %baseptrs, <2 x i64> %indices, i64 %second_indice) {
 ; CHECK-LABEL: @first_indice_is_known.2elts(
 ; CHECK-NEXT:    [[INDICES_NEW:%.*]] = insertelement <2 x i64> [[INDICES:%.*]], i64 [[SECOND_INDICE:%.*]], i64 0
-; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds i64, <2 x ptr> [[BASEPTRS:%.*]], <2 x i64> [[INDICES_NEW]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds [8 x i8], <2 x ptr> [[BASEPTRS:%.*]], <2 x i64> [[INDICES_NEW]]
 ; CHECK-NEXT:    [[PTR_0:%.*]] = extractelement <2 x ptr> [[PTRS]], i64 0
 ; CHECK-NEXT:    call void @use(ptr [[PTR_0]])
 ; CHECK-NEXT:    [[PTR_1:%.*]] = extractelement <2 x ptr> [[PTRS]], i64 1
@@ -287,7 +287,7 @@ define void @first_indice_and_baseptr_are_known.2elts(<2 x ptr> %baseptrs, ptr %
 ; CHECK-LABEL: @first_indice_and_baseptr_are_known.2elts(
 ; CHECK-NEXT:    [[BASEPTRS_NEW:%.*]] = insertelement <2 x ptr> [[BASEPTRS:%.*]], ptr [[SECOND_BASEPTR:%.*]], i64 0
 ; CHECK-NEXT:    [[INDICES_NEW:%.*]] = insertelement <2 x i64> [[INDICES:%.*]], i64 [[SECOND_INDICE:%.*]], i64 0
-; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds i64, <2 x ptr> [[BASEPTRS_NEW]], <2 x i64> [[INDICES_NEW]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds [8 x i8], <2 x ptr> [[BASEPTRS_NEW]], <2 x i64> [[INDICES_NEW]]
 ; CHECK-NEXT:    [[PTR_0:%.*]] = extractelement <2 x ptr> [[PTRS]], i64 0
 ; CHECK-NEXT:    call void @use(ptr [[PTR_0]])
 ; CHECK-NEXT:    [[PTR_1:%.*]] = extractelement <2 x ptr> [[PTRS]], i64 1
@@ -312,7 +312,7 @@ define void @first_indice_and_baseptr_are_known.2elts(<2 x ptr> %baseptrs, ptr %
 define void @first_baseptr_is_known.3elts(<3 x ptr> %baseptrs, ptr %second_baseptr, <3 x i64> %indices) {
 ; CHECK-LABEL: @first_baseptr_is_known.3elts(
 ; CHECK-NEXT:    [[BASEPTRS_NEW:%.*]] = insertelement <3 x ptr> [[BASEPTRS:%.*]], ptr [[SECOND_BASEPTR:%.*]], i64 0
-; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds i64, <3 x ptr> [[BASEPTRS_NEW]], <3 x i64> [[INDICES:%.*]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds [8 x i8], <3 x ptr> [[BASEPTRS_NEW]], <3 x i64> [[INDICES:%.*]]
 ; CHECK-NEXT:    [[PTR_0:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 0
 ; CHECK-NEXT:    call void @use(ptr [[PTR_0]])
 ; CHECK-NEXT:    [[PTR_1:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 1
@@ -339,7 +339,7 @@ define void @first_baseptr_is_known.3elts(<3 x ptr> %baseptrs, ptr %second_basep
 define void @first_indice_is_known.3elts(<3 x ptr> %baseptrs, <3 x i64> %indices, i64 %second_indice) {
 ; CHECK-LABEL: @first_indice_is_known.3elts(
 ; CHECK-NEXT:    [[INDICES_NEW:%.*]] = insertelement <3 x i64> [[INDICES:%.*]], i64 [[SECOND_INDICE:%.*]], i64 0
-; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds i64, <3 x ptr> [[BASEPTRS:%.*]], <3 x i64> [[INDICES_NEW]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds [8 x i8], <3 x ptr> [[BASEPTRS:%.*]], <3 x i64> [[INDICES_NEW]]
 ; CHECK-NEXT:    [[PTR_0:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 0
 ; CHECK-NEXT:    call void @use(ptr [[PTR_0]])
 ; CHECK-NEXT:    [[PTR_1:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 1
@@ -367,7 +367,7 @@ define void @first_indice_and_baseptr_are_known.3elts(<3 x ptr> %baseptrs, ptr %
 ; CHECK-LABEL: @first_indice_and_baseptr_are_known.3elts(
 ; CHECK-NEXT:    [[BASEPTRS_NEW:%.*]] = insertelement <3 x ptr> [[BASEPTRS:%.*]], ptr [[SECOND_BASEPTR:%.*]], i64 0
 ; CHECK-NEXT:    [[INDICES_NEW:%.*]] = insertelement <3 x i64> [[INDICES:%.*]], i64 [[SECOND_INDICE:%.*]], i64 0
-; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds i64, <3 x ptr> [[BASEPTRS_NEW]], <3 x i64> [[INDICES_NEW]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds [8 x i8], <3 x ptr> [[BASEPTRS_NEW]], <3 x i64> [[INDICES_NEW]]
 ; CHECK-NEXT:    [[PTR_0:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 0
 ; CHECK-NEXT:    call void @use(ptr [[PTR_0]])
 ; CHECK-NEXT:    [[PTR_1:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 1
@@ -398,7 +398,7 @@ define void @first_two_baseptrs_is_known.3elts(<3 x ptr> %baseptrs, ptr %second_
 ; CHECK-LABEL: @first_two_baseptrs_is_known.3elts(
 ; CHECK-NEXT:    [[BASEPTRS_NEW_TMP:%.*]] = insertelement <3 x ptr> [[BASEPTRS:%.*]], ptr [[SECOND_BASEPTR:%.*]], i64 0
 ; CHECK-NEXT:    [[BASEPTRS_NEW:%.*]] = insertelement <3 x ptr> [[BASEPTRS_NEW_TMP]], ptr [[THIRD_BASEPTR:%.*]], i64 1
-; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds i64, <3 x ptr> [[BASEPTRS_NEW]], <3 x i64> [[INDICES:%.*]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds [8 x i8], <3 x ptr> [[BASEPTRS_NEW]], <3 x i64> [[INDICES:%.*]]
 ; CHECK-NEXT:    [[PTR_0:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 0
 ; CHECK-NEXT:    call void @use(ptr [[PTR_0]])
 ; CHECK-NEXT:    [[PTR_1:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 1
@@ -427,7 +427,7 @@ define void @first_two_indices_is_known.3elts(<3 x ptr> %baseptrs, <3 x i64> %in
 ; CHECK-LABEL: @first_two_indices_is_known.3elts(
 ; CHECK-NEXT:    [[INDICES_NEW_TMP:%.*]] = insertelement <3 x i64> [[INDICES:%.*]], i64 [[SECOND_INDICE:%.*]], i64 0
 ; CHECK-NEXT:    [[INDICES_NEW:%.*]] = insertelement <3 x i64> [[INDICES_NEW_TMP]], i64 [[THIRD_INDICE:%.*]], i64 1
-; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds i64, <3 x ptr> [[BASEPTRS:%.*]], <3 x i64> [[INDICES_NEW]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds [8 x i8], <3 x ptr> [[BASEPTRS:%.*]], <3 x i64> [[INDICES_NEW]]
 ; CHECK-NEXT:    [[PTR_0:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 0
 ; CHECK-NEXT:    call void @use(ptr [[PTR_0]])
 ; CHECK-NEXT:    [[PTR_1:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 1
@@ -458,7 +458,7 @@ define void @first_two_indices_and_first_two_baseptrs_are_known.3elts(<3 x ptr> 
 ; CHECK-NEXT:    [[BASEPTRS_NEW:%.*]] = insertelement <3 x ptr> [[BASEPTRS_NEW_TMP]], ptr [[THIRD_BASEPTR:%.*]], i64 1
 ; CHECK-NEXT:    [[INDICES_NEW_TMP:%.*]] = insertelement <3 x i64> [[INDICES:%.*]], i64 [[SECOND_INDICE:%.*]], i64 0
 ; CHECK-NEXT:    [[INDICES_NEW:%.*]] = insertelement <3 x i64> [[INDICES_NEW_TMP]], i64 [[THIRD_INDICE:%.*]], i64 1
-; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds i64, <3 x ptr> [[BASEPTRS_NEW]], <3 x i64> [[INDICES_NEW]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds [8 x i8], <3 x ptr> [[BASEPTRS_NEW]], <3 x i64> [[INDICES_NEW]]
 ; CHECK-NEXT:    [[PTR_0:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 0
 ; CHECK-NEXT:    call void @use(ptr [[PTR_0]])
 ; CHECK-NEXT:    [[PTR_1:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 1
@@ -491,7 +491,7 @@ define void @first_two_baseptrs_is_knownequal.3elts(<3 x ptr> %baseptrs, ptr %se
 ; CHECK-LABEL: @first_two_baseptrs_is_knownequal.3elts(
 ; CHECK-NEXT:    [[BASEPTRS_NEW_TMP:%.*]] = insertelement <3 x ptr> [[BASEPTRS:%.*]], ptr [[SECOND_BASEPTR:%.*]], i64 0
 ; CHECK-NEXT:    [[BASEPTRS_NEW:%.*]] = insertelement <3 x ptr> [[BASEPTRS_NEW_TMP]], ptr [[SECOND_BASEPTR]], i64 1
-; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds i64, <3 x ptr> [[BASEPTRS_NEW]], <3 x i64> [[INDICES:%.*]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds [8 x i8], <3 x ptr> [[BASEPTRS_NEW]], <3 x i64> [[INDICES:%.*]]
 ; CHECK-NEXT:    [[PTR_0:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 0
 ; CHECK-NEXT:    call void @use(ptr [[PTR_0]])
 ; CHECK-NEXT:    [[PTR_1:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 1
@@ -520,7 +520,7 @@ define void @first_two_indices_is_knownequal.3elts(<3 x ptr> %baseptrs, <3 x i64
 ; CHECK-LABEL: @first_two_indices_is_knownequal.3elts(
 ; CHECK-NEXT:    [[INDICES_NEW_TMP:%.*]] = insertelement <3 x i64> [[INDICES:%.*]], i64 [[SECOND_INDICE:%.*]], i64 0
 ; CHECK-NEXT:    [[INDICES_NEW:%.*]] = insertelement <3 x i64> [[INDICES_NEW_TMP]], i64 [[SECOND_INDICE]], i64 1
-; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds i64, <3 x ptr> [[BASEPTRS:%.*]], <3 x i64> [[INDICES_NEW]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds [8 x i8], <3 x ptr> [[BASEPTRS:%.*]], <3 x i64> [[INDICES_NEW]]
 ; CHECK-NEXT:    [[PTR_0:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 0
 ; CHECK-NEXT:    call void @use(ptr [[PTR_0]])
 ; CHECK-NEXT:    [[PTR_1:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 1
@@ -551,7 +551,7 @@ define void @first_two_indices_and_first_two_baseptrs_are_knownequal.3elts(<3 x 
 ; CHECK-NEXT:    [[BASEPTRS_NEW:%.*]] = insertelement <3 x ptr> [[BASEPTRS_NEW_TMP]], ptr [[SECOND_BASEPTR]], i64 1
 ; CHECK-NEXT:    [[INDICES_NEW_TMP:%.*]] = insertelement <3 x i64> [[INDICES:%.*]], i64 [[SECOND_INDICE:%.*]], i64 0
 ; CHECK-NEXT:    [[INDICES_NEW:%.*]] = insertelement <3 x i64> [[INDICES_NEW_TMP]], i64 [[SECOND_INDICE]], i64 1
-; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds i64, <3 x ptr> [[BASEPTRS_NEW]], <3 x i64> [[INDICES_NEW]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds [8 x i8], <3 x ptr> [[BASEPTRS_NEW]], <3 x i64> [[INDICES_NEW]]
 ; CHECK-NEXT:    [[PTR_0:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 0
 ; CHECK-NEXT:    call void @use(ptr [[PTR_0]])
 ; CHECK-NEXT:    [[PTR_1:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 1
@@ -583,7 +583,7 @@ define void @first_two_indices_and_first_two_baseptrs_are_knownequal.3elts(<3 x 
 define void @first_baseptr_is_known.4elts(<4 x ptr> %baseptrs, ptr %second_baseptr, <4 x i64> %indices) {
 ; CHECK-LABEL: @first_baseptr_is_known.4elts(
 ; CHECK-NEXT:    [[BASEPTRS_NEW:%.*]] = insertelement <4 x ptr> [[BASEPTRS:%.*]], ptr [[SECOND_BASEPTR:%.*]], i64 0
-; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds i64, <4 x ptr> [[BASEPTRS_NEW]], <4 x i64> [[INDICES:%.*]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds [8 x i8], <4 x ptr> [[BASEPTRS_NEW]], <4 x i64> [[INDICES:%.*]]
 ; CHECK-NEXT:    [[PTR_0:%.*]] = extractelement <4 x ptr> [[PTRS]], i64 0
 ; CHECK-NEXT:    call void @use(ptr [[PTR_0]])
 ; CHECK-NEXT:    [[PTR_1:%.*]] = extractelement <4 x ptr> [[PTRS]], i64 1
@@ -615,7 +615,7 @@ define void @first_baseptr_is_known.4elts(<4 x ptr> %baseptrs, ptr %second_basep
 define void @first_indice_is_known.4elts(<4 x ptr> %baseptrs, <4 x i64> %indices, i64 %second_indice) {
 ; CHECK-LABEL: @first_indice_is_known.4elts(
 ; CHECK-NEXT:    [[INDICES_NEW:%.*]] = insertelement <4 x i64> [[INDICES:%.*]], i64 [[SECOND_INDICE:%.*]], i64 0
-; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds i64, <4 x ptr> [[BASEPTRS:%.*]], <4 x i64> [[INDICES_NEW]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds [8 x i8], <4 x ptr> [[BASEPTRS:%.*]], <4 x i64> [[INDICES_NEW]]
 ; CHECK-NEXT:    [[PTR_0:%.*]] = extractelement <4 x ptr> [[PTRS]], i64 0
 ; CHECK-NEXT:    call void @use(ptr [[PTR_0]])
 ; CHECK-NEXT:    [[PTR_1:%.*]] = extractelement <4 x ptr> [[PTRS]], i64 1
@@ -648,7 +648,7 @@ define void @first_indice_and_first_baseptr_are_known.4elts(<4 x ptr> %baseptrs,
 ; CHECK-LABEL: @first_indice_and_first_baseptr_are_known.4elts(
 ; CHECK-NEXT:    [[BASEPTRS_NEW:%.*]] = insertelement <4 x ptr> [[BASEPTRS:%.*]], ptr [[SECOND_BASEPTR:%.*]], i64 0
 ; CHECK-NEXT:    [[INDICES_NEW:%.*]] = insertelement <4 x i64> [[INDICES:%.*]], i64 [[SECOND_INDICE:%.*]], i64 0
-; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds i64, <4 x ptr> [[BASEPTRS_NEW]], <4 x i64> [[INDICES_NEW]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds [8 x i8], <4 x ptr> [[BASEPTRS_NEW]], <4 x i64> [[INDICES_NEW]]
 ; CHECK-NEXT:    [[PTR_0:%.*]] = extractelement <4 x ptr> [[PTRS]], i64 0
 ; CHECK-NEXT:    call void @use(ptr [[PTR_0]])
 ; CHECK-NEXT:    [[PTR_1:%.*]] = extractelement <4 x ptr> [[PTRS]], i64 1
@@ -684,7 +684,7 @@ define void @first_two_baseptrs_is_knownequal.4elts(<3 x ptr> %baseptrs, ptr %se
 ; CHECK-LABEL: @first_two_baseptrs_is_knownequal.4elts(
 ; CHECK-NEXT:    [[BASEPTRS_NEW_TMP:%.*]] = insertelement <3 x ptr> [[BASEPTRS:%.*]], ptr [[SECOND_BASEPTR:%.*]], i64 0
 ; CHECK-NEXT:    [[BASEPTRS_NEW:%.*]] = insertelement <3 x ptr> [[BASEPTRS_NEW_TMP]], ptr [[SECOND_BASEPTR]], i64 1
-; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds i64, <3 x ptr> [[BASEPTRS_NEW]], <3 x i64> [[INDICES:%.*]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds [8 x i8], <3 x ptr> [[BASEPTRS_NEW]], <3 x i64> [[INDICES:%.*]]
 ; CHECK-NEXT:    [[PTR_0:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 0
 ; CHECK-NEXT:    call void @use(ptr [[PTR_0]])
 ; CHECK-NEXT:    [[PTR_1:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 1
@@ -713,7 +713,7 @@ define void @first_two_indices_is_knownequal.4elts(<3 x ptr> %baseptrs, <3 x i64
 ; CHECK-LABEL: @first_two_indices_is_knownequal.4elts(
 ; CHECK-NEXT:    [[INDICES_NEW_TMP:%.*]] = insertelement <3 x i64> [[INDICES:%.*]], i64 [[SECOND_INDICE:%.*]], i64 0
 ; CHECK-NEXT:    [[INDICES_NEW:%.*]] = insertelement <3 x i64> [[INDICES_NEW_TMP]], i64 [[SECOND_INDICE]], i64 1
-; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds i64, <3 x ptr> [[BASEPTRS:%.*]], <3 x i64> [[INDICES_NEW]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds [8 x i8], <3 x ptr> [[BASEPTRS:%.*]], <3 x i64> [[INDICES_NEW]]
 ; CHECK-NEXT:    [[PTR_0:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 0
 ; CHECK-NEXT:    call void @use(ptr [[PTR_0]])
 ; CHECK-NEXT:    [[PTR_1:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 1
@@ -744,7 +744,7 @@ define void @first_two_indices_and_first_two_baseptrs_are_knownequal.4elts(<3 x 
 ; CHECK-NEXT:    [[BASEPTRS_NEW:%.*]] = insertelement <3 x ptr> [[BASEPTRS_NEW_TMP]], ptr [[SECOND_BASEPTR]], i64 1
 ; CHECK-NEXT:    [[INDICES_NEW_TMP:%.*]] = insertelement <3 x i64> [[INDICES:%.*]], i64 [[SECOND_INDICE:%.*]], i64 0
 ; CHECK-NEXT:    [[INDICES_NEW:%.*]] = insertelement <3 x i64> [[INDICES_NEW_TMP]], i64 [[SECOND_INDICE]], i64 1
-; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds i64, <3 x ptr> [[BASEPTRS_NEW]], <3 x i64> [[INDICES_NEW]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds [8 x i8], <3 x ptr> [[BASEPTRS_NEW]], <3 x i64> [[INDICES_NEW]]
 ; CHECK-NEXT:    [[PTR_0:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 0
 ; CHECK-NEXT:    call void @use(ptr [[PTR_0]])
 ; CHECK-NEXT:    [[PTR_1:%.*]] = extractelement <3 x ptr> [[PTRS]], i64 1
@@ -777,7 +777,7 @@ define <2 x ptr> @first_indice_and_baseptr_need_extraction.2elts.extrause(<2 x p
 ; CHECK-LABEL: @first_indice_and_baseptr_need_extraction.2elts.extrause(
 ; CHECK-NEXT:    [[BASEPTRS_NEW:%.*]] = insertelement <2 x ptr> [[BASEPTRS:%.*]], ptr [[SECOND_BASEPTR:%.*]], i64 0
 ; CHECK-NEXT:    [[INDICES_NEW:%.*]] = insertelement <2 x i64> [[INDICES:%.*]], i64 [[SECOND_INDICE:%.*]], i64 0
-; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds i64, <2 x ptr> [[BASEPTRS_NEW]], <2 x i64> [[INDICES_NEW]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds [8 x i8], <2 x ptr> [[BASEPTRS_NEW]], <2 x i64> [[INDICES_NEW]]
 ; CHECK-NEXT:    [[PTR_0:%.*]] = extractelement <2 x ptr> [[PTRS]], i64 0
 ; CHECK-NEXT:    call void @use(ptr [[PTR_0]])
 ; CHECK-NEXT:    [[PTR_1:%.*]] = extractelement <2 x ptr> [[PTRS]], i64 1
@@ -801,7 +801,7 @@ define ptr @first_indice_and_baseptr_need_extraction.2elts.variable_extraction(<
 ; CHECK-LABEL: @first_indice_and_baseptr_need_extraction.2elts.variable_extraction(
 ; CHECK-NEXT:    [[BASEPTRS_NEW:%.*]] = insertelement <2 x ptr> [[BASEPTRS:%.*]], ptr [[SECOND_BASEPTR:%.*]], i64 0
 ; CHECK-NEXT:    [[INDICES_NEW:%.*]] = insertelement <2 x i64> [[INDICES:%.*]], i64 [[SECOND_INDICE:%.*]], i64 0
-; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds i64, <2 x ptr> [[BASEPTRS_NEW]], <2 x i64> [[INDICES_NEW]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr inbounds [8 x i8], <2 x ptr> [[BASEPTRS_NEW]], <2 x i64> [[INDICES_NEW]]
 ; CHECK-NEXT:    [[PTR_0:%.*]] = extractelement <2 x ptr> [[PTRS]], i64 0
 ; CHECK-NEXT:    call void @use(ptr [[PTR_0]])
 ; CHECK-NEXT:    [[PTR_1:%.*]] = extractelement <2 x ptr> [[PTRS]], i64 1

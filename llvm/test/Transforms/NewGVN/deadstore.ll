@@ -8,7 +8,7 @@
 define void @test12(ptr %x) nounwind  {
 ; CHECK-LABEL: @test12(
 ; CHECK-NEXT:    [[TMP5:%.*]] = load i32, ptr [[X:%.*]], align 4
-; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr { i32, i32 }, ptr [[X]], i32 0, i32 1
+; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[X]], i64 4
 ; CHECK-NEXT:    [[TMP8:%.*]] = load i32, ptr [[TMP7]], align 4
 ; CHECK-NEXT:    [[TMP17:%.*]] = sub i32 0, [[TMP8]]
 ; CHECK-NEXT:    store i32 [[TMP17]], ptr [[TMP7]], align 4

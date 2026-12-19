@@ -18,7 +18,7 @@ define void @foo() vscale_range(1,16) {
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[OUTER_LOOP_LATCH4:.*]] ]
-; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [1024 x float], ptr @A, i64 0, i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr @A, i64 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <vscale x 4 x float>, ptr [[TMP2]], align 4
 ; CHECK-NEXT:    br label %[[INNER_LOOP1:.*]]
 ; CHECK:       [[INNER_LOOP1]]:
@@ -43,13 +43,13 @@ define void @foo() vscale_range(1,16) {
 ; CHECK-NEXT:    br label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ [[N_VEC]], %[[SCALAR_PH]] ], [ [[I_NEXT:%.*]], %[[OUTER_LOOP_LATCH:.*]] ]
-; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds [1024 x float], ptr @A, i64 0, i64 [[I]]
+; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds [4 x i8], ptr @A, i64 [[I]]
 ; CHECK-NEXT:    [[X_START:%.*]] = load float, ptr [[ARRAYIDX1]], align 4
 ; CHECK-NEXT:    br label %[[INNER_LOOP:.*]]
 ; CHECK:       [[INNER_LOOP]]:
 ; CHECK-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[EXIT]] ], [ [[J_NEXT:%.*]], %[[INNER_LOOP]] ]
 ; CHECK-NEXT:    [[X:%.*]] = phi float [ [[X_START]], %[[EXIT]] ], [ [[X_NEXT:%.*]], %[[INNER_LOOP]] ]
-; CHECK-NEXT:    [[ARRAYIDX2:%.*]] = getelementptr inbounds [512 x float], ptr @B, i64 0, i64 [[J]]
+; CHECK-NEXT:    [[ARRAYIDX2:%.*]] = getelementptr inbounds [4 x i8], ptr @B, i64 [[J]]
 ; CHECK-NEXT:    [[B:%.*]] = load float, ptr [[ARRAYIDX2]], align 4
 ; CHECK-NEXT:    [[X_NEXT]] = fmul float [[X]], [[B]]
 ; CHECK-NEXT:    [[J_NEXT]] = add nuw nsw i64 [[J]], 1
@@ -145,7 +145,7 @@ define void @col_major_m8(ptr noalias %A, i64 %N) vscale_range(1,16) {
 ; CHECK-NEXT:    [[INNER_IV:%.*]] = phi i64 [ 0, %[[OUTER_HEADER]] ], [ [[INNER_IV_NEXT:%.*]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[INNER_IV_MUL_8:%.*]] = mul nsw i64 [[INNER_IV]], 8
 ; CHECK-NEXT:    [[IDX:%.*]] = add nsw i64 [[OUTER_IV]], [[INNER_IV_MUL_8]]
-; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[IDX]]
+; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IDX]]
 ; CHECK-NEXT:    [[A_VAL:%.*]] = load float, ptr [[A_PTR]], align 4
 ; CHECK-NEXT:    [[OUTER_IV_FP:%.*]] = sitofp i64 [[OUTER_IV]] to float
 ; CHECK-NEXT:    [[SUB:%.*]] = fsub float [[OUTER_IV_FP]], [[A_VAL]]

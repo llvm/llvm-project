@@ -19,7 +19,7 @@ entry:
 
 ; CHECK-LABEL: define{{.*}} @derived_nonzero
 ; CHECK-NOT: @llvm.hexagon.LX.
-; CHECK: %pair = getelementptr <1024 x i32>, ptr %pairs, i32 1
+; CHECK: %pair = getelementptr i8, ptr %pairs, i32 4096
 ; CHECK-NOT: @llvm.hexagon.LX.
 ; CHECK: store <1024 x i32> %value, ptr %pair, align 2048
 ; CHECK-NOT: @llvm.hexagon.LX.

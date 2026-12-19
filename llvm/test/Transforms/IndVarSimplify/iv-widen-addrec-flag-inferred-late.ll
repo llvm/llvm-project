@@ -11,7 +11,7 @@ define i32 @f(ptr %a, i32 %k) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[INDVARS_IV:%.*]] = phi i64 [ [[INDVARS_IV_NEXT:%.*]], %[[CHECK:.*]] ], [ 0, %[[ENTRY]] ]
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i32, ptr [[A]], i64 [[INDVARS_IV]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [4 x i8], ptr [[A]], i64 [[INDVARS_IV]]
 ; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[GEP]], align 4
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp ne i32 [[V]], 0
 ; CHECK-NEXT:    [[LT:%.*]] = icmp samesign ult i64 [[INDVARS_IV]], [[TMP0]]
@@ -56,7 +56,7 @@ define i32 @f_sext(ptr %a, i32 %k) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IDX:%.*]] = phi i64 [ [[INDVARS_IV_NEXT:%.*]], %[[CHECK:.*]] ], [ 0, %[[ENTRY]] ]
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i32, ptr [[A]], i64 [[IDX]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [4 x i8], ptr [[A]], i64 [[IDX]]
 ; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[GEP]], align 4
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp ne i32 [[V]], 0
 ; CHECK-NEXT:    [[LT:%.*]] = icmp slt i64 [[IDX]], [[TMP0]]

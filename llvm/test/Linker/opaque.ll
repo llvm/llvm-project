@@ -1,4 +1,4 @@
-; RUN: llvm-link %p/opaque.ll %p/Inputs/opaque.ll -S -o - | FileCheck %s
+; RUN: llvm-link -irparser-canonicalize-geps=false %p/opaque.ll %p/Inputs/opaque.ll -S -o - | FileCheck %s
 
 ; CHECK-DAG: %A =   type opaque
 ; CHECK-DAG: %A.0 = type {}

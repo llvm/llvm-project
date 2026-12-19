@@ -49,7 +49,7 @@ define void @sub_const_lhs_cmp_zero(ptr %p, ptr %in) {
 define i1 @add_lane_swapped_abs(ptr %p, ptr %in, ptr %q) {
 ; CHECK-LABEL: define i1 @add_lane_swapped_abs(
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[IN:%.*]], ptr [[Q:%.*]]) {
-; CHECK-NEXT:    [[GQ3:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 3
+; CHECK-NEXT:    [[GQ3:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 12
 ; CHECK-NEXT:    [[Q3:%.*]] = load i32, ptr [[GQ3]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[IN]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x i32>, ptr [[Q]], align 4
@@ -134,9 +134,9 @@ define void @non_negated_lanes_keep_nsw(ptr %p, ptr %in) {
 define void @sub_const_lhs_constexpr_cmp_zero(ptr %p, ptr %in) {
 ; CHECK-LABEL: define void @sub_const_lhs_constexpr_cmp_zero(
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[IN:%.*]]) {
-; CHECK-NEXT:    [[G1I:%.*]] = getelementptr inbounds i32, ptr [[IN]], i64 1
+; CHECK-NEXT:    [[G1I:%.*]] = getelementptr inbounds i8, ptr [[IN]], i64 4
 ; CHECK-NEXT:    [[X1:%.*]] = load i32, ptr [[G1I]], align 4
-; CHECK-NEXT:    [[G2I:%.*]] = getelementptr inbounds i32, ptr [[IN]], i64 2
+; CHECK-NEXT:    [[G2I:%.*]] = getelementptr inbounds i8, ptr [[IN]], i64 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[G2I]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> <i32 ptrtoint (ptr @g to i32), i32 poison, i32 poison, i32 poison>, i32 [[X1]], i64 1
 ; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <2 x i32> [[TMP1]], <2 x i32> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>

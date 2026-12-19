@@ -6,10 +6,10 @@
 define void @test_commutative(ptr %arr1, ptr %arr2, i32 %a0, i32 %a1, i32 %a2, i32 %a3) {
 ; CHECK-LABEL: @test_commutative(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[GEP2_1:%.*]] = getelementptr i32, ptr [[ARR2:%.*]], i32 1
-; CHECK-NEXT:    [[GEP2_2:%.*]] = getelementptr i32, ptr [[ARR2]], i32 2
-; CHECK-NEXT:    [[GEP2_3:%.*]] = getelementptr i32, ptr [[ARR2]], i32 3
-; CHECK-NEXT:    [[ARR1:%.*]] = getelementptr i32, ptr [[ARR2]], i32 4
+; CHECK-NEXT:    [[GEP2_1:%.*]] = getelementptr i8, ptr [[ARR2:%.*]], i64 4
+; CHECK-NEXT:    [[GEP2_2:%.*]] = getelementptr i8, ptr [[ARR2]], i64 8
+; CHECK-NEXT:    [[GEP2_3:%.*]] = getelementptr i8, ptr [[ARR2]], i64 12
+; CHECK-NEXT:    [[ARR1:%.*]] = getelementptr i8, ptr [[ARR2]], i64 16
 ; CHECK-NEXT:    [[T0:%.*]] = load i32, ptr [[ARR2]], align 4
 ; CHECK-NEXT:    [[T1:%.*]] = load i32, ptr [[GEP2_1]], align 4
 ; CHECK-NEXT:    [[T2:%.*]] = load i32, ptr [[GEP2_2]], align 4
@@ -382,11 +382,11 @@ entry:
 define void @test_sub_zero_copyable_not_swapped(ptr %z) {
 ; CHECK-LABEL: @test_sub_zero_copyable_not_swapped(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[GEP_SRC_FAR0:%.*]] = getelementptr inbounds i32, ptr [[Z:%.*]], i64 0
-; CHECK-NEXT:    [[GEP_SRC_NEAR0:%.*]] = getelementptr inbounds i32, ptr [[Z]], i64 1
-; CHECK-NEXT:    [[GEP_SRC_FAR1:%.*]] = getelementptr inbounds i32, ptr [[Z]], i64 2
-; CHECK-NEXT:    [[GEP_SRC_NEAR1:%.*]] = getelementptr inbounds i32, ptr [[Z]], i64 3
-; CHECK-NEXT:    [[GEP_DST0:%.*]] = getelementptr inbounds i32, ptr [[Z]], i64 64
+; CHECK-NEXT:    [[GEP_SRC_FAR0:%.*]] = getelementptr inbounds i8, ptr [[Z:%.*]], i64 0
+; CHECK-NEXT:    [[GEP_SRC_NEAR0:%.*]] = getelementptr inbounds i8, ptr [[Z]], i64 4
+; CHECK-NEXT:    [[GEP_SRC_FAR1:%.*]] = getelementptr inbounds i8, ptr [[Z]], i64 8
+; CHECK-NEXT:    [[GEP_SRC_NEAR1:%.*]] = getelementptr inbounds i8, ptr [[Z]], i64 12
+; CHECK-NEXT:    [[GEP_DST0:%.*]] = getelementptr inbounds i8, ptr [[Z]], i64 256
 ; CHECK-NEXT:    [[V0:%.*]] = load i32, ptr [[GEP_SRC_FAR0]], align 4
 ; CHECK-NEXT:    [[V1:%.*]] = load i32, ptr [[GEP_SRC_NEAR0]], align 4
 ; CHECK-NEXT:    [[V2:%.*]] = load i32, ptr [[GEP_SRC_FAR1]], align 4

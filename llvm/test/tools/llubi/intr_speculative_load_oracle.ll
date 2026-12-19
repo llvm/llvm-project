@@ -28,8 +28,8 @@ define internal i64 @oracle_const(i64 %n) memory(none) nounwind nosync willretur
 
 define void @oracle_load() {
 ; ORACLE: Entering function: oracle_load
-; ORACLE-NEXT:   %p = getelementptr i32, ptr @a, i64 4 => ptr 0x20 [@a + 16]
-; ORACLE-NEXT:   %end = getelementptr i32, ptr @a, i64 6 => ptr 0x28 [@a + 24]
+; ORACLE-NEXT:   %p = getelementptr i8, ptr @a, i64 16 => ptr 0x20 [@a + 16]
+; ORACLE-NEXT:   %end = getelementptr i8, ptr @a, i64 24 => ptr 0x28 [@a + 24]
 ; ORACLE-NEXT: Entering function: oracle
 ; ORACLE-NEXT:   ptr %p = ptr 0x20 [@a + 16]
 ; ORACLE-NEXT:   ptr %end = ptr 0x28 [@a + 24]

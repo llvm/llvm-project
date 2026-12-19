@@ -42,7 +42,7 @@ define i32 @vec_write_2() {
 ; CHECK-NEXT:    [[A:%.*]] = alloca <2 x i32>, align 8
 ; CHECK-NEXT:    store <2 x i32> <i32 3, i32 5>, ptr [[A]], align 8
 ; CHECK-NEXT:    [[L1:%.*]] = load i32, ptr [[A]], align 8
-; CHECK-NEXT:    [[G:%.*]] = getelementptr i32, ptr [[A]], i64 1
+; CHECK-NEXT:    [[G:%.*]] = getelementptr i8, ptr [[A]], i64 4
 ; CHECK-NEXT:    [[L2:%.*]] = load i32, ptr [[G]], align 4
 ; CHECK-NEXT:    [[ADD:%.*]] = add i32 [[L1]], [[L2]]
 ; CHECK-NEXT:    ret i32 [[ADD]]
@@ -61,9 +61,9 @@ define i32 @vec_write_3() {
 ; CHECK-SAME: () #[[ATTR0]] {
 ; CHECK-NEXT:    [[A:%.*]] = alloca <4 x i32>, align 16
 ; CHECK-NEXT:    store <2 x i32> splat (i32 3), ptr [[A]], align 16
-; CHECK-NEXT:    [[G:%.*]] = getelementptr i32, ptr [[A]], i64 1
+; CHECK-NEXT:    [[G:%.*]] = getelementptr i8, ptr [[A]], i64 4
 ; CHECK-NEXT:    store <2 x i32> splat (i32 5), ptr [[G]], align 8
-; CHECK-NEXT:    [[J:%.*]] = getelementptr i32, ptr [[G]], i64 1
+; CHECK-NEXT:    [[J:%.*]] = getelementptr i8, ptr [[G]], i64 4
 ; CHECK-NEXT:    [[L2B:%.*]] = load i32, ptr [[G]], align 8
 ; CHECK-NEXT:    [[ADD:%.*]] = add i32 3, [[L2B]]
 ; CHECK-NEXT:    ret i32 [[ADD]]

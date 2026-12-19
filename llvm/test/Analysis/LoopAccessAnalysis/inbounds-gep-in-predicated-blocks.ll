@@ -187,7 +187,7 @@ define i32 @test_nusw_gep_with_load_user_outside_loop(ptr %A) {
 ; CHECK-NEXT:      {true,+,true}<%loop.header> Added Flags: <nusw>
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Expressions re-written:
-; CHECK-NEXT:      [PSE] %gep = getelementptr nusw i32, ptr %A, i64 %and:
+; CHECK-NEXT:      [PSE] %gep = getelementptr nusw [4 x i8], ptr %A, i64 %and:
 ; CHECK-NEXT:        ((4 * (zext i1 {true,+,true}<%loop.header> to i64))<nuw><nsw> + %A)
 ; CHECK-NEXT:        --> {(4 + %A),+,-4}<nw><%loop.header>
 ;
@@ -228,7 +228,7 @@ define void @test_header_existing(ptr %src, ptr %dst, i64 %start) {
 ; CHECK-NEXT:        Comparing group GRP0:
 ; CHECK-NEXT:        ptr %dst
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.src = getelementptr nusw { i8, i8, i32 }, ptr %src, i64 %iv.next
+; CHECK-NEXT:          %gep.src = getelementptr nusw [8 x i8], ptr %src, i64 %iv.next
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %dst High: (1 + %dst))

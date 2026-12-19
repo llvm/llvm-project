@@ -16,7 +16,7 @@ define ptx_kernel void @byval_param_check(ptr byval({ i32, i32 }) align 4 "nvvm.
 ; CHECK-NEXT:    store i32 [[Z_GC]], ptr [[OUT]], align 4
 ; CHECK-NEXT:    [[IS_PLAIN:%.*]] = call i1 @llvm.nvvm.isspacep.param(ptr [[PLAIN]])
 ; CHECK-NEXT:    [[Z_PLAIN:%.*]] = zext i1 [[IS_PLAIN]] to i32
-; CHECK-NEXT:    [[OUT1:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 1
+; CHECK-NEXT:    [[OUT1:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 4
 ; CHECK-NEXT:    store i32 [[Z_PLAIN]], ptr [[OUT1]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -48,7 +48,7 @@ define ptx_kernel void @byval_param_check_read(ptr byval({ i32, i32 }) align 4 "
 ; CHECK-NEXT:    [[Z_PLAIN:%.*]] = zext i1 [[IS_PLAIN]] to i32
 ; CHECK-NEXT:    [[V_PLAIN:%.*]] = load i32, ptr [[PLAIN]], align 4
 ; CHECK-NEXT:    [[R_PLAIN:%.*]] = add i32 [[Z_PLAIN]], [[V_PLAIN]]
-; CHECK-NEXT:    [[OUT1:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 1
+; CHECK-NEXT:    [[OUT1:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 4
 ; CHECK-NEXT:    store i32 [[R_PLAIN]], ptr [[OUT1]], align 4
 ; CHECK-NEXT:    ret void
 ;

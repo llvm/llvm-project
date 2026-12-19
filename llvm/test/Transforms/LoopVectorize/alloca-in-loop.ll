@@ -42,7 +42,7 @@ define void @alloca_address_stored(ptr noalias %dst, i64 %n) {
 ; VF4IC2-NEXT:    [[TMP22:%.*]] = insertelement <4 x ptr> [[TMP21]], ptr [[TMP18]], i64 1
 ; VF4IC2-NEXT:    [[TMP23:%.*]] = insertelement <4 x ptr> [[TMP22]], ptr [[TMP19]], i64 2
 ; VF4IC2-NEXT:    [[TMP24:%.*]] = insertelement <4 x ptr> [[TMP23]], ptr [[TMP20]], i64 3
-; VF4IC2-NEXT:    [[TMP10:%.*]] = getelementptr inbounds ptr, ptr [[DST]], i64 [[INDEX]]
+; VF4IC2-NEXT:    [[TMP10:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST]], i64 [[INDEX]]
 ; VF4IC2-NEXT:    [[TMP11:%.*]] = getelementptr inbounds i8, ptr [[TMP10]], i64 32
 ; VF4IC2-NEXT:    store <4 x ptr> [[BROADCAST_SPLAT]], ptr [[TMP10]], align 8
 ; VF4IC2-NEXT:    store <4 x ptr> [[TMP24]], ptr [[TMP11]], align 8
@@ -78,8 +78,8 @@ define void @alloca_address_stored(ptr noalias %dst, i64 %n) {
 ; VF1IC2-NEXT:    [[TMP3:%.*]] = add i32 [[TMP2]], 1
 ; VF1IC2-NEXT:    [[TMP4:%.*]] = alloca [8 x i8], align 16
 ; VF1IC2-NEXT:    [[TMP8:%.*]] = alloca [8 x i8], align 16
-; VF1IC2-NEXT:    [[TMP5:%.*]] = getelementptr inbounds ptr, ptr [[DST]], i64 [[INDEX]]
-; VF1IC2-NEXT:    [[TMP6:%.*]] = getelementptr inbounds ptr, ptr [[DST]], i64 [[TMP1]]
+; VF1IC2-NEXT:    [[TMP5:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST]], i64 [[INDEX]]
+; VF1IC2-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST]], i64 [[TMP1]]
 ; VF1IC2-NEXT:    store ptr [[TMP4]], ptr [[TMP5]], align 8
 ; VF1IC2-NEXT:    store ptr [[TMP8]], ptr [[TMP6]], align 8
 ; VF1IC2-NEXT:    store i32 [[TMP2]], ptr [[TMP4]], align 4
@@ -156,11 +156,11 @@ define void @two_allocas_different_types(ptr noalias %dst.a, ptr noalias %dst.b,
 ; VF4IC2-NEXT:    [[TMP30:%.*]] = insertelement <4 x ptr> [[TMP29]], ptr [[TMP26]], i64 1
 ; VF4IC2-NEXT:    [[TMP31:%.*]] = insertelement <4 x ptr> [[TMP30]], ptr [[TMP27]], i64 2
 ; VF4IC2-NEXT:    [[TMP32:%.*]] = insertelement <4 x ptr> [[TMP31]], ptr [[TMP28]], i64 3
-; VF4IC2-NEXT:    [[TMP2:%.*]] = getelementptr inbounds ptr, ptr [[DST_A]], i64 [[INDEX]]
+; VF4IC2-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST_A]], i64 [[INDEX]]
 ; VF4IC2-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[TMP2]], i64 32
 ; VF4IC2-NEXT:    store <4 x ptr> [[BROADCAST_SPLAT]], ptr [[TMP2]], align 8
 ; VF4IC2-NEXT:    store <4 x ptr> [[TMP16]], ptr [[TMP3]], align 8
-; VF4IC2-NEXT:    [[TMP4:%.*]] = getelementptr inbounds ptr, ptr [[DST_B]], i64 [[INDEX]]
+; VF4IC2-NEXT:    [[TMP4:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST_B]], i64 [[INDEX]]
 ; VF4IC2-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i8, ptr [[TMP4]], i64 32
 ; VF4IC2-NEXT:    store <4 x ptr> [[TMP24]], ptr [[TMP4]], align 8
 ; VF4IC2-NEXT:    store <4 x ptr> [[TMP32]], ptr [[TMP5]], align 8
@@ -188,12 +188,12 @@ define void @two_allocas_different_types(ptr noalias %dst.a, ptr noalias %dst.b,
 ; VF1IC2-NEXT:    [[TMP8:%.*]] = alloca i32, align 4
 ; VF1IC2-NEXT:    [[TMP9:%.*]] = alloca i64, align 4
 ; VF1IC2-NEXT:    [[TMP10:%.*]] = alloca i64, align 4
-; VF1IC2-NEXT:    [[TMP3:%.*]] = getelementptr inbounds ptr, ptr [[DST_A]], i64 [[INDEX]]
-; VF1IC2-NEXT:    [[TMP4:%.*]] = getelementptr inbounds ptr, ptr [[DST_A]], i64 [[TMP1]]
+; VF1IC2-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST_A]], i64 [[INDEX]]
+; VF1IC2-NEXT:    [[TMP4:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST_A]], i64 [[TMP1]]
 ; VF1IC2-NEXT:    store ptr [[TMP2]], ptr [[TMP3]], align 8
 ; VF1IC2-NEXT:    store ptr [[TMP8]], ptr [[TMP4]], align 8
-; VF1IC2-NEXT:    [[TMP5:%.*]] = getelementptr inbounds ptr, ptr [[DST_B]], i64 [[INDEX]]
-; VF1IC2-NEXT:    [[TMP6:%.*]] = getelementptr inbounds ptr, ptr [[DST_B]], i64 [[TMP1]]
+; VF1IC2-NEXT:    [[TMP5:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST_B]], i64 [[INDEX]]
+; VF1IC2-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST_B]], i64 [[TMP1]]
 ; VF1IC2-NEXT:    store ptr [[TMP9]], ptr [[TMP5]], align 8
 ; VF1IC2-NEXT:    store ptr [[TMP10]], ptr [[TMP6]], align 8
 ; VF1IC2-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 2

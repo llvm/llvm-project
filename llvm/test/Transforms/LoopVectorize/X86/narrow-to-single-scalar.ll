@@ -17,7 +17,7 @@ define void @narrow_store_user_mask_operand(i32 %x) {
 ; CHECK-NEXT:    br i1 [[X_POS]], label %[[LOOP_BODY:.*]], label %[[LOOP_TAIL]]
 ; CHECK:       [[LOOP_BODY]]:
 ; CHECK-NEXT:    [[LD_P:%.*]] = load double, ptr @p, align 8
-; CHECK-NEXT:    [[GEP_Q_IV:%.*]] = getelementptr double, ptr @q, i64 [[IV]]
+; CHECK-NEXT:    [[GEP_Q_IV:%.*]] = getelementptr [8 x i8], ptr @q, i64 [[IV]]
 ; CHECK-NEXT:    [[GEP_Q_IV_8:%.*]] = getelementptr i8, ptr [[GEP_Q_IV]], i64 -8
 ; CHECK-NEXT:    store double [[LD_P]], ptr [[GEP_Q_IV_8]], align 8
 ; CHECK-NEXT:    br label %[[LOOP_TAIL]]

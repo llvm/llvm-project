@@ -195,7 +195,7 @@ define void @test6(ptr %a, ptr %b, ptr %c) {
 ; previously exist.
 define void @test7(ptr %a, ptr %b, ptr %c) {
 ; CHECK-LABEL: @test7(
-; CHECK-NEXT:    [[A2:%.*]] = getelementptr i64, ptr [[A:%.*]], i32 1
+; CHECK-NEXT:    [[A2:%.*]] = getelementptr i8, ptr [[A:%.*]], i64 8
 ; CHECK-NEXT:    [[V1:%.*]] = load i64, ptr [[A]], align 8
 ; CHECK-NEXT:    store i64 0, ptr [[A]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i64 @may_inf_loop_ro()
@@ -228,7 +228,7 @@ define void @test7(ptr %a, ptr %b, ptr %c) {
 ; Same as test7, but with a throwing call
 define void @test8(ptr %a, ptr %b, ptr %c) {
 ; CHECK-LABEL: @test8(
-; CHECK-NEXT:    [[A2:%.*]] = getelementptr i64, ptr [[A:%.*]], i32 1
+; CHECK-NEXT:    [[A2:%.*]] = getelementptr i8, ptr [[A:%.*]], i64 8
 ; CHECK-NEXT:    [[V1:%.*]] = load i64, ptr [[A]], align 8
 ; CHECK-NEXT:    store i64 0, ptr [[A]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i64 @may_throw() #[[ATTR4:[0-9]+]]
@@ -261,7 +261,7 @@ define void @test8(ptr %a, ptr %b, ptr %c) {
 ; Same as test8, but with a readwrite maythrow call
 define void @test9(ptr %a, ptr %b, ptr %c) {
 ; CHECK-LABEL: @test9(
-; CHECK-NEXT:    [[A2:%.*]] = getelementptr i64, ptr [[A:%.*]], i32 1
+; CHECK-NEXT:    [[A2:%.*]] = getelementptr i8, ptr [[A:%.*]], i64 8
 ; CHECK-NEXT:    [[V1:%.*]] = load i64, ptr [[A]], align 8
 ; CHECK-NEXT:    store i64 0, ptr [[A]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i64 @may_throw()
@@ -295,7 +295,7 @@ define void @test9(ptr %a, ptr %b, ptr %c) {
 define void @test10(ptr %a, ptr %b, ptr %c) {
 ; CHECK-LABEL: @test10(
 ; CHECK-NEXT:    [[V1:%.*]] = load i64, ptr [[A:%.*]], align 8
-; CHECK-NEXT:    [[A2:%.*]] = getelementptr i64, ptr [[A]], i32 1
+; CHECK-NEXT:    [[A2:%.*]] = getelementptr i8, ptr [[A]], i64 8
 ; CHECK-NEXT:    [[V2:%.*]] = load i64, ptr [[A2]], align 8
 ; CHECK-NEXT:    [[U1:%.*]] = udiv i64 200, [[V1]]
 ; CHECK-NEXT:    store i64 [[U1]], ptr [[A]], align 8

@@ -11,7 +11,7 @@ define i1 @gep_constexpr_index_lt_upper(i32 noundef %i) {
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[I:%.*]], 3
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[CMP]])
 ; CHECK-NEXT:    [[IDXPROM:%.*]] = zext i32 [[I]] to i64
-; CHECK-NEXT:    [[UPPER:%.*]] = getelementptr inbounds i16, ptr @arr1, i64 [[IDXPROM]]
+; CHECK-NEXT:    [[UPPER:%.*]] = getelementptr inbounds [2 x i8], ptr @arr1, i64 [[IDXPROM]]
 ; CHECK-NEXT:    ret i1 true
 ;
 entry:
@@ -29,8 +29,8 @@ define i1 @gep_constexpr_index_may_be_gt_upper(i32 noundef %i) {
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[I:%.*]], 3
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[CMP]])
 ; CHECK-NEXT:    [[IDXPROM:%.*]] = zext i32 [[I]] to i64
-; CHECK-NEXT:    [[UPPER:%.*]] = getelementptr inbounds i16, ptr @arr1, i64 [[IDXPROM]]
-; CHECK-NEXT:    [[C_1:%.*]] = icmp ult ptr [[UPPER]], getelementptr inbounds ([3 x i16], ptr @arr1, i64 0, i64 2)
+; CHECK-NEXT:    [[UPPER:%.*]] = getelementptr inbounds [2 x i8], ptr @arr1, i64 [[IDXPROM]]
+; CHECK-NEXT:    [[C_1:%.*]] = icmp ult ptr [[UPPER]], getelementptr inbounds (i8, ptr @arr1, i64 4)
 ; CHECK-NEXT:    ret i1 [[C_1]]
 ;
 entry:

@@ -389,7 +389,7 @@ define i32 @PR18753(ptr %a, ptr %b, ptr %c, ptr %d) {
 ; CHECK-NEXT:    br label [[L1_HEADER:%.*]]
 ; CHECK:       l1.header:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[IV_NEXT:%.*]], [[L1_LATCH:%.*]] ], [ 0, [[ENTRY:%.*]] ]
-; CHECK-NEXT:    [[ARRAYIDX_I:%.*]] = getelementptr inbounds [1 x i32], ptr @c, i64 0, i64 [[IV]]
+; CHECK-NEXT:    [[ARRAYIDX_I:%.*]] = getelementptr inbounds [4 x i8], ptr @c, i64 [[IV]]
 ; CHECK-NEXT:    br label [[L2_HEADER:%.*]]
 ; CHECK:       l2.header:
 ; CHECK-NEXT:    [[X0:%.*]] = load i1, ptr [[C:%.*]], align 4

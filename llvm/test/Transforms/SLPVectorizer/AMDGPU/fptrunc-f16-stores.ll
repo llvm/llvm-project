@@ -21,8 +21,8 @@ define void @fptrunc_stores(ptr addrspace(1) %in, ptr addrspace(1) %out) {
 ;
 ; GFX11-LABEL: define void @fptrunc_stores(
 ; GFX11-SAME: ptr addrspace(1) [[IN:%.*]], ptr addrspace(1) [[OUT:%.*]]) {
-; GFX11-NEXT:    [[P2:%.*]] = getelementptr float, ptr addrspace(1) [[IN]], i32 2
-; GFX11-NEXT:    [[Q2:%.*]] = getelementptr half, ptr addrspace(1) [[OUT]], i32 2
+; GFX11-NEXT:    [[P2:%.*]] = getelementptr i8, ptr addrspace(1) [[IN]], i64 8
+; GFX11-NEXT:    [[Q2:%.*]] = getelementptr i8, ptr addrspace(1) [[OUT]], i64 4
 ; GFX11-NEXT:    [[TMP1:%.*]] = load <2 x float>, ptr addrspace(1) [[IN]], align 16
 ; GFX11-NEXT:    [[TMP2:%.*]] = fptrunc <2 x float> [[TMP1]] to <2 x half>
 ; GFX11-NEXT:    [[TMP3:%.*]] = load <2 x float>, ptr addrspace(1) [[P2]], align 8

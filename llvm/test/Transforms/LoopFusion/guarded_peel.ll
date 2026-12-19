@@ -24,7 +24,7 @@ define void @main(ptr noalias %A) {
 ; CHECK-NEXT:    [[MUL_PEEL5:%.*]] = mul nsw i64 [[SUB_PEEL3]], [[ADD_PEEL4]]
 ; CHECK-NEXT:    [[REM_PEEL6:%.*]] = srem i64 [[MUL_PEEL5]], [[INC_PEEL]]
 ; CHECK-NEXT:    [[CONV_PEEL7:%.*]] = trunc i64 [[REM_PEEL6]] to i32
-; CHECK-NEXT:    [[ARRAYIDX_PEEL8:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[INC_PEEL]]
+; CHECK-NEXT:    [[ARRAYIDX_PEEL8:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[INC_PEEL]]
 ; CHECK-NEXT:    store i32 [[CONV_PEEL7]], ptr [[ARRAYIDX_PEEL8]], align 4
 ; CHECK-NEXT:    [[INC_PEEL9]] = add nsw i64 [[INC_PEEL]], 1
 ; CHECK-NEXT:    [[CMP_PEEL10:%.*]] = icmp slt i64 [[INC_PEEL9]], 45
@@ -43,7 +43,7 @@ define void @main(ptr noalias %A) {
 ; CHECK-NEXT:    [[MUL9:%.*]] = mul nsw i64 [[SUB7]], [[ADD8]]
 ; CHECK-NEXT:    [[REM10:%.*]] = srem i64 [[MUL9]], [[I1_02]]
 ; CHECK-NEXT:    [[CONV11:%.*]] = trunc i64 [[REM10]] to i32
-; CHECK-NEXT:    [[ARRAYIDX12:%.*]] = getelementptr inbounds [1024 x i32], ptr @B, i64 0, i64 [[I1_02]]
+; CHECK-NEXT:    [[ARRAYIDX12:%.*]] = getelementptr inbounds [4 x i8], ptr @B, i64 [[I1_02]]
 ; CHECK-NEXT:    store i32 [[CONV11]], ptr [[ARRAYIDX12]], align 4
 ; CHECK-NEXT:    [[INC14]] = add nsw i64 [[I1_02]], 1
 ; CHECK-NEXT:    [[CMP3:%.*]] = icmp slt i64 [[INC14]], 45

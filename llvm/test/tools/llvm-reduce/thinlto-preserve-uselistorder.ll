@@ -1,6 +1,6 @@
-; RUN: opt --preserve-bc-uselistorder --thinlto-bc --thinlto-split-lto-unit %s -o %t.0
+; RUN: opt -irparser-canonicalize-geps=false --preserve-bc-uselistorder --thinlto-bc --thinlto-split-lto-unit %s -o %t.0
 
-; RUN: llvm-reduce -j=2 --delta-passes=instructions %t.0 -o %t.1 \
+; RUN: llvm-reduce -irparser-canonicalize-geps=false -j=2 --delta-passes=instructions %t.0 -o %t.1 \
 ; RUN:     --test %python --test-arg %p/Inputs/llvm-dis-and-filecheck.py --test-arg llvm-dis --test-arg FileCheck --test-arg --check-prefix=INTERESTING --test-arg %s
 ; RUN: llvm-dis --preserve-ll-uselistorder %t.1 -o %t.2
 ; RUN: FileCheck --check-prefixes=RESULT,RESULT-PARALLEL %s < %t.2
@@ -9,7 +9,7 @@
 ; preserve uselistorder. Consequently it is incapable of reducing
 ; anything a case that depends on uselistorder.
 
-; RUN: llvm-reduce -j=1 --delta-passes=instructions %t.0 -o %t.3 \
+; RUN: llvm-reduce -irparser-canonicalize-geps=false -j=1 --delta-passes=instructions %t.0 -o %t.3 \
 ; RUN:     --test %python --test-arg %p/Inputs/llvm-dis-and-filecheck.py --test-arg llvm-dis --test-arg FileCheck --test-arg --check-prefix=INTERESTING --test-arg %s
 ; RUN: llvm-dis --preserve-ll-uselistorder %t.3 -o %t.4
 ; RUN: FileCheck --check-prefixes=RESULT,RESULT-SINGLE %s < %t.4

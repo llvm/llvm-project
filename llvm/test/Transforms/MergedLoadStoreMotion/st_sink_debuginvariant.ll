@@ -9,7 +9,7 @@
 ; CHECK-LABEL: return:
 ; CHECK-NEXT:    %.sink = phi i16 [ 5, %if.end ], [ 6, %if.then ]
 ; CHECK-NEXT:    store i16 %.sink, ptr %agg.result
-; CHECK-NEXT:    %0 = getelementptr inbounds %struct.S0, ptr %agg.result, i16 0, i32 1
+; CHECK-NEXT:    %0 = getelementptr inbounds i8, ptr %agg.result, i64 2
 ; CHECK-NEXT:    store i16 0, ptr %0
 ; CHECK-NEXT:    ret void
 

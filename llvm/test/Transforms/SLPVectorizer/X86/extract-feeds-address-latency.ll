@@ -9,8 +9,8 @@
 define void @circular_index_update(ptr noalias %state, ptr noalias %seed, i32 %size) {
 ; AVX2-LABEL: @circular_index_update(
 ; AVX2-NEXT:  entry:
-; AVX2-NEXT:    [[I_PTR:%.*]] = getelementptr inbounds i32, ptr [[STATE:%.*]], i64 0
-; AVX2-NEXT:    [[J_PTR:%.*]] = getelementptr inbounds i32, ptr [[STATE]], i64 1
+; AVX2-NEXT:    [[I_PTR:%.*]] = getelementptr inbounds i8, ptr [[STATE:%.*]], i64 0
+; AVX2-NEXT:    [[J_PTR:%.*]] = getelementptr inbounds i8, ptr [[STATE]], i64 4
 ; AVX2-NEXT:    [[I:%.*]] = load i32, ptr [[I_PTR]], align 4
 ; AVX2-NEXT:    [[J:%.*]] = load i32, ptr [[J_PTR]], align 4
 ; AVX2-NEXT:    [[SIZE_MINUS_1:%.*]] = add i32 [[SIZE:%.*]], -1
@@ -18,14 +18,14 @@ define void @circular_index_update(ptr noalias %state, ptr noalias %seed, i32 %s
 ; AVX2-NEXT:    [[I_MINUS_1:%.*]] = add i32 [[I]], -1
 ; AVX2-NEXT:    [[I_NEXT:%.*]] = select i1 [[I_IS_ZERO]], i32 [[SIZE_MINUS_1]], i32 [[I_MINUS_1]]
 ; AVX2-NEXT:    [[I_NEXT_Z:%.*]] = zext i32 [[I_NEXT]] to i64
-; AVX2-NEXT:    [[SEED_I_PTR:%.*]] = getelementptr inbounds i32, ptr [[SEED:%.*]], i64 [[I_NEXT_Z]]
+; AVX2-NEXT:    [[SEED_I_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[SEED:%.*]], i64 [[I_NEXT_Z]]
 ; AVX2-NEXT:    [[SEED_I:%.*]] = load i32, ptr [[SEED_I_PTR]], align 4
 ; AVX2-NEXT:    store i32 [[I_NEXT]], ptr [[I_PTR]], align 4
 ; AVX2-NEXT:    [[J_IS_ZERO:%.*]] = icmp eq i32 [[J]], 0
 ; AVX2-NEXT:    [[J_MINUS_1:%.*]] = add i32 [[J]], -1
 ; AVX2-NEXT:    [[J_NEXT:%.*]] = select i1 [[J_IS_ZERO]], i32 [[SIZE_MINUS_1]], i32 [[J_MINUS_1]]
 ; AVX2-NEXT:    [[J_NEXT_Z:%.*]] = zext i32 [[J_NEXT]] to i64
-; AVX2-NEXT:    [[SEED_J_PTR:%.*]] = getelementptr inbounds i32, ptr [[SEED]], i64 [[J_NEXT_Z]]
+; AVX2-NEXT:    [[SEED_J_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[SEED]], i64 [[J_NEXT_Z]]
 ; AVX2-NEXT:    [[SEED_J:%.*]] = load i32, ptr [[SEED_J_PTR]], align 4
 ; AVX2-NEXT:    store i32 [[J_NEXT]], ptr [[J_PTR]], align 4
 ; AVX2-NEXT:    [[DIFF:%.*]] = sub i32 [[SEED_I]], [[SEED_J]]
@@ -34,8 +34,8 @@ define void @circular_index_update(ptr noalias %state, ptr noalias %seed, i32 %s
 ;
 ; AVX512-LABEL: @circular_index_update(
 ; AVX512-NEXT:  entry:
-; AVX512-NEXT:    [[I_PTR:%.*]] = getelementptr inbounds i32, ptr [[STATE:%.*]], i64 0
-; AVX512-NEXT:    [[J_PTR:%.*]] = getelementptr inbounds i32, ptr [[STATE]], i64 1
+; AVX512-NEXT:    [[I_PTR:%.*]] = getelementptr inbounds i8, ptr [[STATE:%.*]], i64 0
+; AVX512-NEXT:    [[J_PTR:%.*]] = getelementptr inbounds i8, ptr [[STATE]], i64 4
 ; AVX512-NEXT:    [[I1:%.*]] = load i32, ptr [[I_PTR]], align 4
 ; AVX512-NEXT:    [[J:%.*]] = load i32, ptr [[J_PTR]], align 4
 ; AVX512-NEXT:    [[I_MINUS_1:%.*]] = add i32 [[I:%.*]], -1
@@ -43,14 +43,14 @@ define void @circular_index_update(ptr noalias %state, ptr noalias %seed, i32 %s
 ; AVX512-NEXT:    [[I_MINUS_2:%.*]] = add i32 [[I1]], -1
 ; AVX512-NEXT:    [[I_NEXT:%.*]] = select i1 [[I_IS_ZERO]], i32 [[I_MINUS_1]], i32 [[I_MINUS_2]]
 ; AVX512-NEXT:    [[I_NEXT_Z:%.*]] = zext i32 [[I_NEXT]] to i64
-; AVX512-NEXT:    [[SEED_I_PTR:%.*]] = getelementptr inbounds i32, ptr [[SEED:%.*]], i64 [[I_NEXT_Z]]
+; AVX512-NEXT:    [[SEED_I_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[SEED:%.*]], i64 [[I_NEXT_Z]]
 ; AVX512-NEXT:    [[SEED_I:%.*]] = load i32, ptr [[SEED_I_PTR]], align 4
 ; AVX512-NEXT:    store i32 [[I_NEXT]], ptr [[I_PTR]], align 4
 ; AVX512-NEXT:    [[J_IS_ZERO:%.*]] = icmp eq i32 [[J]], 0
 ; AVX512-NEXT:    [[J_MINUS_1:%.*]] = add i32 [[J]], -1
 ; AVX512-NEXT:    [[J_NEXT:%.*]] = select i1 [[J_IS_ZERO]], i32 [[I_MINUS_1]], i32 [[J_MINUS_1]]
 ; AVX512-NEXT:    [[J_NEXT_Z:%.*]] = zext i32 [[J_NEXT]] to i64
-; AVX512-NEXT:    [[SEED_J_PTR:%.*]] = getelementptr inbounds i32, ptr [[SEED]], i64 [[J_NEXT_Z]]
+; AVX512-NEXT:    [[SEED_J_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[SEED]], i64 [[J_NEXT_Z]]
 ; AVX512-NEXT:    [[SEED_J:%.*]] = load i32, ptr [[SEED_J_PTR]], align 4
 ; AVX512-NEXT:    store i32 [[J_NEXT]], ptr [[J_PTR]], align 4
 ; AVX512-NEXT:    [[DIFF:%.*]] = sub i32 [[SEED_I]], [[SEED_J]]

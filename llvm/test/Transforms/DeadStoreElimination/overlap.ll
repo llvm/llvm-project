@@ -8,7 +8,7 @@ define void @test1() {
 ; CHECK-LABEL: @test1(
 ; CHECK-NEXT:    [[A:%.*]] = alloca i64, align 8
 ; CHECK-NEXT:    call void @use(ptr [[A]])
-; CHECK-NEXT:    [[PTR2:%.*]] = getelementptr i8, ptr [[A]], i32 1
+; CHECK-NEXT:    [[PTR2:%.*]] = getelementptr i8, ptr [[A]], i64 1
 ; CHECK-NEXT:    store i8 10, ptr [[A]], align 1
 ; CHECK-NEXT:    store i8 20, ptr [[PTR2]], align 1
 ; CHECK-NEXT:    [[LV:%.*]] = load i64, ptr [[A]], align 4
@@ -33,7 +33,7 @@ define void @test2(i1 %arg) {
 ; CHECK-LABEL: @test2(
 ; CHECK-NEXT:    [[A:%.*]] = alloca i64, align 8
 ; CHECK-NEXT:    call void @use(ptr [[A]])
-; CHECK-NEXT:    [[PTR2:%.*]] = getelementptr i8, ptr [[A]], i32 1
+; CHECK-NEXT:    [[PTR2:%.*]] = getelementptr i8, ptr [[A]], i64 1
 ; CHECK-NEXT:    store i8 10, ptr [[A]], align 1
 ; CHECK-NEXT:    store i8 20, ptr [[PTR2]], align 1
 ; CHECK-NEXT:    br i1 %arg, label [[BB1:%.*]], label [[END:%.*]]
@@ -67,7 +67,7 @@ end:
 define void @test3(i1 %c) {
 ; CHECK-LABEL: @test3(
 ; CHECK-NEXT:    [[A:%.*]] = alloca [2 x i8], align 1
-; CHECK-NEXT:    [[A1:%.*]] = getelementptr [2 x i8], ptr [[A]], i32 0, i32 1
+; CHECK-NEXT:    [[A1:%.*]] = getelementptr i8, ptr [[A]], i64 1
 ; CHECK-NEXT:    br i1 [[C:%.*]], label [[IF:%.*]], label [[ELSE:%.*]]
 ; CHECK:       if:
 ; CHECK-NEXT:    store [2 x i8] zeroinitializer, ptr [[A]], align 1
@@ -95,7 +95,7 @@ else:
 define void @test4(i1 %c) {
 ; CHECK-LABEL: @test4(
 ; CHECK-NEXT:    [[A:%.*]] = alloca [2 x i8], align 1
-; CHECK-NEXT:    [[A1:%.*]] = getelementptr [2 x i8], ptr [[A]], i32 0, i32 1
+; CHECK-NEXT:    [[A1:%.*]] = getelementptr i8, ptr [[A]], i64 1
 ; CHECK-NEXT:    store i8 1, ptr [[A1]], align 1
 ; CHECK-NEXT:    br i1 [[C:%.*]], label [[IF:%.*]], label [[ELSE:%.*]]
 ; CHECK:       if:

@@ -67,7 +67,7 @@ define ptr @scaled_index_wrap(ptr %p, i64 %x) {
 ; CHECK-LABEL: define ptr @scaled_index_wrap(
 ; CHECK-SAME: ptr [[P:%.*]], i64 [[X:%.*]]) {
 ; CHECK-NEXT:    [[A:%.*]] = and i64 [[X]], 9223372036854775807
-; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i16, ptr [[P]], i64 [[A]]
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [2 x i8], ptr [[P]], i64 [[A]]
 ; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i64 4
 ; CHECK-NEXT:    ret ptr [[GEP1]]
 ;
@@ -82,7 +82,7 @@ define ptr @scaled_offset_wrap(ptr %p, i64 %x) {
 ; CHECK-LABEL: define ptr @scaled_offset_wrap(
 ; CHECK-SAME: ptr [[P:%.*]], i64 [[X:%.*]]) {
 ; CHECK-NEXT:    [[A:%.*]] = and i64 [[X]], 9223372036854775807
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i32, ptr [[P]], i64 [[A]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [4 x i8], ptr [[P]], i64 [[A]]
 ; CHECK-NEXT:    ret ptr [[GEP]]
 ;
   %a = and i64 %x, 9223372036854775807

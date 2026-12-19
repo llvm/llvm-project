@@ -16,8 +16,8 @@ define i32 @zext_byte_offset_wraps_to_zero(ptr %base, i32 %x, i32 %y) {
 ; CHECK-NEXT:    [[NEXT:%.*]] = add nuw i8 [[IDX]], 64
 ; CHECK-NEXT:    [[EXT0:%.*]] = zext i8 [[IDX]] to i64
 ; CHECK-NEXT:    [[EXT1:%.*]] = zext i8 [[NEXT]] to i64
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr i32, ptr [[BASE]], i64 [[EXT0]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr i32, ptr [[BASE]], i64 [[EXT1]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[EXT0]]
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[EXT1]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[P0]], align 4
 ; CHECK-NEXT:    [[V1:%.*]] = load i32, ptr [[P1]], align 4
 ; CHECK-NEXT:    [[RESULT:%.*]] = add i32 [[TMP1]], [[V1]]
@@ -48,8 +48,8 @@ define i32 @zext_byte_offset_wraps_to_adjacent(ptr %base, i32 %x, i32 %y) {
 ; CHECK-NEXT:    [[NEXT:%.*]] = add nuw i8 [[IDX]], 65
 ; CHECK-NEXT:    [[EXT1:%.*]] = zext i8 [[IDX]] to i64
 ; CHECK-NEXT:    [[EXT2:%.*]] = zext i8 [[NEXT]] to i64
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr i32, ptr [[BASE]], i64 [[EXT1]]
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr i32, ptr [[BASE]], i64 [[EXT2]]
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[EXT1]]
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[EXT2]]
 ; CHECK-NEXT:    [[V0:%.*]] = load i32, ptr [[P1]], align 8
 ; CHECK-NEXT:    [[V1:%.*]] = load i32, ptr [[P2]], align 4
 ; CHECK-NEXT:    [[RESULT:%.*]] = add i32 [[V0]], [[V1]]
@@ -77,7 +77,7 @@ define i32 @zext_byte_offset_fits(ptr %base, i32 %x, i32 %y) {
 ; CHECK-NEXT:    [[SUM:%.*]] = add i32 [[MUL]], [[X]]
 ; CHECK-NEXT:    [[IDX:%.*]] = trunc i32 [[SUM]] to i8
 ; CHECK-NEXT:    [[EXT1:%.*]] = zext i8 [[IDX]] to i64
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr i32, ptr [[BASE]], i64 [[EXT1]]
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[EXT1]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[P1]], align 8
 ; CHECK-NEXT:    [[V0:%.*]] = extractelement <2 x i32> [[TMP1]], i64 0
 ; CHECK-NEXT:    [[V1:%.*]] = extractelement <2 x i32> [[TMP1]], i64 1
@@ -110,7 +110,7 @@ define i32 @zext_byte_offset_cancellation(ptr %base, i32 %x, i32 %y) {
 ; CHECK-NEXT:    [[SUM:%.*]] = add i32 [[MUL]], [[X]]
 ; CHECK-NEXT:    [[IDX:%.*]] = trunc i32 [[SUM]] to i8
 ; CHECK-NEXT:    [[EXT1:%.*]] = zext i8 [[IDX]] to i64
-; CHECK-NEXT:    [[P1_BASE:%.*]] = getelementptr i32, ptr [[BASE]], i64 [[EXT1]]
+; CHECK-NEXT:    [[P1_BASE:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[EXT1]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[P1_BASE]], align 8
 ; CHECK-NEXT:    [[V0:%.*]] = extractelement <2 x i32> [[TMP1]], i64 0
 ; CHECK-NEXT:    [[V1:%.*]] = extractelement <2 x i32> [[TMP1]], i64 1
@@ -143,8 +143,8 @@ define i32 @sext_byte_offset_wraps_to_zero(ptr %base, i32 %x, i32 %y) {
 ; CHECK-NEXT:    [[NEXT:%.*]] = add nsw i8 [[IDX]], -64
 ; CHECK-NEXT:    [[EXT0:%.*]] = sext i8 [[IDX]] to i64
 ; CHECK-NEXT:    [[EXT1:%.*]] = sext i8 [[NEXT]] to i64
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr i32, ptr [[BASE]], i64 [[EXT0]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr i32, ptr [[BASE]], i64 [[EXT1]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[EXT0]]
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[EXT1]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[P0]], align 4
 ; CHECK-NEXT:    [[V1:%.*]] = load i32, ptr [[P1]], align 4
 ; CHECK-NEXT:    [[RESULT:%.*]] = add i32 [[TMP1]], [[V1]]
@@ -173,7 +173,7 @@ define i32 @sext_byte_offset_fits(ptr %base, i32 %x, i32 %y) {
 ; CHECK-NEXT:    [[IDX:%.*]] = trunc i32 [[SUM]] to i8
 ; CHECK-NEXT:    [[NEXT:%.*]] = add nsw i8 [[IDX]], -1
 ; CHECK-NEXT:    [[EXT1:%.*]] = sext i8 [[NEXT]] to i64
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr i32, ptr [[BASE]], i64 [[EXT1]]
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[EXT1]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[P1]], align 8
 ; CHECK-NEXT:    [[V1:%.*]] = extractelement <2 x i32> [[TMP1]], i64 0
 ; CHECK-NEXT:    [[V0:%.*]] = extractelement <2 x i32> [[TMP1]], i64 1

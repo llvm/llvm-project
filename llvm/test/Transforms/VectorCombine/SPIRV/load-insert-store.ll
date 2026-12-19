@@ -818,12 +818,12 @@ define i32 @insert_store_maximum_scan_instrs(i32 %arg, ptr %arg1, ptr %arg2, i8 
 ; SPIRV-NEXT:    [[I10:%.*]] = lshr i32 [[I6]], 11
 ; SPIRV-NEXT:    [[I11:%.*]] = and i32 [[I10]], 32767
 ; SPIRV-NEXT:    [[I12:%.*]] = zext i8 [[I9]] to i64
-; SPIRV-NEXT:    [[I13:%.*]] = getelementptr inbounds i16, ptr [[ARG1]], i64 [[I12]]
+; SPIRV-NEXT:    [[I13:%.*]] = getelementptr inbounds [2 x i8], ptr [[ARG1]], i64 [[I12]]
 ; SPIRV-NEXT:    [[I14:%.*]] = load i16, ptr [[I13]], align 2
 ; SPIRV-NEXT:    [[I15:%.*]] = zext i16 [[I14]] to i32
 ; SPIRV-NEXT:    [[I16:%.*]] = add nuw nsw i8 [[I9]], 1
 ; SPIRV-NEXT:    [[I17:%.*]] = zext i8 [[I16]] to i64
-; SPIRV-NEXT:    [[I18:%.*]] = getelementptr inbounds i16, ptr [[ARG1]], i64 [[I17]]
+; SPIRV-NEXT:    [[I18:%.*]] = getelementptr inbounds [2 x i8], ptr [[ARG1]], i64 [[I17]]
 ; SPIRV-NEXT:    [[I19:%.*]] = load i16, ptr [[I18]], align 2
 ; SPIRV-NEXT:    [[I20:%.*]] = zext i16 [[I19]] to i32
 ; SPIRV-NEXT:    [[I21:%.*]] = sub nsw i32 [[I20]], [[I15]]

@@ -14,8 +14,8 @@ define void @tc5_dont_vectorize(ptr noalias %a, ptr noalias %b) #0 {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IV]]
-; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IV]]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i32, ptr [[GEP_A]], align 4
 ; CHECK-NEXT:    [[ADD:%.*]] = add nsw i32 [[VAL]], 1
 ; CHECK-NEXT:    store i32 [[ADD]], ptr [[GEP_B]], align 4
@@ -66,12 +66,12 @@ define i32 @tc5_vectorize(ptr noalias %a, ptr noalias %b, ptr noalias %c, ptr no
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 4, %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IV]]
-; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IV]]
-; CHECK-NEXT:    [[GEP_C:%.*]] = getelementptr inbounds i32, ptr [[C]], i64 [[IV]]
-; CHECK-NEXT:    [[GEP_D:%.*]] = getelementptr inbounds i32, ptr [[D]], i64 [[IV]]
-; CHECK-NEXT:    [[GEP_E:%.*]] = getelementptr inbounds i32, ptr [[E]], i64 [[IV]]
-; CHECK-NEXT:    [[GEP_RES:%.*]] = getelementptr inbounds i32, ptr [[RES]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_C:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_D:%.*]] = getelementptr inbounds [4 x i8], ptr [[D]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_E:%.*]] = getelementptr inbounds [4 x i8], ptr [[E]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_RES:%.*]] = getelementptr inbounds [4 x i8], ptr [[RES]], i64 [[IV]]
 ; CHECK-NEXT:    [[VAL_A:%.*]] = load i32, ptr [[GEP_A]], align 4
 ; CHECK-NEXT:    [[VAL_C:%.*]] = load i32, ptr [[GEP_C]], align 4
 ; CHECK-NEXT:    [[VAL_B:%.*]] = load i32, ptr [[GEP_B]], align 4

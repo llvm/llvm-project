@@ -5,8 +5,8 @@ define float @reduce_ordered_fadd_inorder(ptr %a, ptr %b) {
 ; CHECK-LABEL: define float @reduce_ordered_fadd_inorder(
 ; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[A0:%.*]] = getelementptr inbounds float, ptr [[A]], i64 0
-; CHECK-NEXT:    [[B0:%.*]] = getelementptr inbounds float, ptr [[B]], i64 0
+; CHECK-NEXT:    [[A0:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 0
+; CHECK-NEXT:    [[B0:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <8 x float>, ptr [[A0]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <8 x float>, ptr [[B0]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = fmul <8 x float> [[TMP0]], [[TMP1]]
@@ -68,8 +68,8 @@ define float @reduce_ordered_fadd_reversed(ptr %a, ptr %b) {
 ; CHECK-LABEL: define float @reduce_ordered_fadd_reversed(
 ; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[A0:%.*]] = getelementptr inbounds float, ptr [[A]], i64 0
-; CHECK-NEXT:    [[B0:%.*]] = getelementptr inbounds float, ptr [[B]], i64 0
+; CHECK-NEXT:    [[A0:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 0
+; CHECK-NEXT:    [[B0:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <8 x float>, ptr [[A0]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <8 x float>, ptr [[B0]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = fmul <8 x float> [[TMP0]], [[TMP1]]
@@ -132,7 +132,7 @@ define float @reduce_unordered_fadd_reassoc_no_nsz(ptr %p) {
 ; CHECK-LABEL: define float @reduce_unordered_fadd_reassoc_no_nsz(
 ; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds float, ptr [[P]], i64 0
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <8 x float>, ptr [[P0]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = call reassoc float @llvm.vector.reduce.fadd.v8f32(float -0.000000e+00, <8 x float> [[TMP0]])
 ; CHECK-NEXT:    ret float [[TMP1]]

@@ -20,10 +20,10 @@ define void @replicating_load_used_as_store_addr(ptr noalias %A) {
 ; CHECK-NEXT:    [[TMP8:%.*]] = add i32 [[TMP7]], 1
 ; CHECK-NEXT:    [[TMP17:%.*]] = add i32 [[TMP7]], 2
 ; CHECK-NEXT:    [[TMP18:%.*]] = add i32 [[TMP7]], 3
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr ptr, ptr [[A]], i64 [[INDEX]]
-; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr ptr, ptr [[A]], i64 [[TMP0]]
-; CHECK-NEXT:    [[TMP19:%.*]] = getelementptr ptr, ptr [[A]], i64 [[TMP11]]
-; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr ptr, ptr [[A]], i64 [[TMP12]]
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr [8 x i8], ptr [[A]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr [8 x i8], ptr [[A]], i64 [[TMP0]]
+; CHECK-NEXT:    [[TMP19:%.*]] = getelementptr [8 x i8], ptr [[A]], i64 [[TMP11]]
+; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr [8 x i8], ptr [[A]], i64 [[TMP12]]
 ; CHECK-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[TMP3]], align 8
 ; CHECK-NEXT:    [[TMP6:%.*]] = load ptr, ptr [[TMP4]], align 8
 ; CHECK-NEXT:    [[TMP13:%.*]] = load ptr, ptr [[TMP19]], align 8
@@ -67,7 +67,7 @@ define void @replicating_load_used_as_store_addr_2(ptr noalias %invar.dst, ptr n
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[INVAR_SRC]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = sext i32 [[TMP0]] to i64
-; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr i128, ptr [[SRC]], i64 [[TMP1]]
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr [16 x i8], ptr [[SRC]], i64 [[TMP1]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = load i32, ptr [[TMP2]], align 4
 ; CHECK-NEXT:    [[TMP4:%.*]] = add i32 [[TMP3]], 123
 ; CHECK-NEXT:    store i32 [[TMP4]], ptr [[INVAR_DST]], align 8
@@ -183,10 +183,10 @@ define void @uniform_gep_for_replicating_gep(ptr %dst) {
 ; CHECK-NEXT:    [[TMP15:%.*]] = zext i32 [[TMP9]] to i64
 ; CHECK-NEXT:    [[TMP17:%.*]] = zext i32 [[TMP20]] to i64
 ; CHECK-NEXT:    [[TMP27:%.*]] = zext i32 [[TMP10]] to i64
-; CHECK-NEXT:    [[TMP18:%.*]] = getelementptr i64, ptr [[DST]], i64 [[TMP14]]
-; CHECK-NEXT:    [[TMP19:%.*]] = getelementptr i64, ptr [[DST]], i64 [[TMP15]]
-; CHECK-NEXT:    [[TMP21:%.*]] = getelementptr i64, ptr [[DST]], i64 [[TMP17]]
-; CHECK-NEXT:    [[TMP28:%.*]] = getelementptr i64, ptr [[DST]], i64 [[TMP27]]
+; CHECK-NEXT:    [[TMP18:%.*]] = getelementptr [8 x i8], ptr [[DST]], i64 [[TMP14]]
+; CHECK-NEXT:    [[TMP19:%.*]] = getelementptr [8 x i8], ptr [[DST]], i64 [[TMP15]]
+; CHECK-NEXT:    [[TMP21:%.*]] = getelementptr [8 x i8], ptr [[DST]], i64 [[TMP17]]
+; CHECK-NEXT:    [[TMP28:%.*]] = getelementptr [8 x i8], ptr [[DST]], i64 [[TMP27]]
 ; CHECK-NEXT:    [[TMP22:%.*]] = extractelement <2 x i8> [[TMP11]], i64 1
 ; CHECK-NEXT:    [[TMP12:%.*]] = extractelement <2 x i8> [[TMP6]], i64 1
 ; CHECK-NEXT:    [[TMP25:%.*]] = extractelement <2 x i8> [[TMP13]], i64 1
@@ -238,20 +238,20 @@ define void @test_load_gep_widen_induction(ptr noalias %dst, ptr noalias %dst2) 
 ; CHECK-NEXT:    [[TMP4:%.*]] = add i64 [[INDEX]], 5
 ; CHECK-NEXT:    [[TMP5:%.*]] = add i64 [[INDEX]], 6
 ; CHECK-NEXT:    [[TMP6:%.*]] = add i64 [[INDEX]], 7
-; CHECK-NEXT:    [[TMP39:%.*]] = getelementptr i128, ptr [[DST]], i64 [[INDEX]]
-; CHECK-NEXT:    [[TMP40:%.*]] = getelementptr i128, ptr [[DST]], i64 [[TMP19]]
+; CHECK-NEXT:    [[TMP39:%.*]] = getelementptr [16 x i8], ptr [[DST]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP40:%.*]] = getelementptr [16 x i8], ptr [[DST]], i64 [[TMP19]]
 ; CHECK-NEXT:    [[TMP9:%.*]] = insertelement <2 x ptr> poison, ptr [[TMP39]], i64 0
 ; CHECK-NEXT:    [[TMP10:%.*]] = insertelement <2 x ptr> [[TMP9]], ptr [[TMP40]], i64 1
-; CHECK-NEXT:    [[TMP41:%.*]] = getelementptr i128, ptr [[DST]], i64 [[TMP20]]
-; CHECK-NEXT:    [[TMP42:%.*]] = getelementptr i128, ptr [[DST]], i64 [[TMP21]]
+; CHECK-NEXT:    [[TMP41:%.*]] = getelementptr [16 x i8], ptr [[DST]], i64 [[TMP20]]
+; CHECK-NEXT:    [[TMP42:%.*]] = getelementptr [16 x i8], ptr [[DST]], i64 [[TMP21]]
 ; CHECK-NEXT:    [[TMP13:%.*]] = insertelement <2 x ptr> poison, ptr [[TMP41]], i64 0
 ; CHECK-NEXT:    [[TMP14:%.*]] = insertelement <2 x ptr> [[TMP13]], ptr [[TMP42]], i64 1
-; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr i128, ptr [[DST]], i64 [[TMP3]]
-; CHECK-NEXT:    [[TMP16:%.*]] = getelementptr i128, ptr [[DST]], i64 [[TMP4]]
+; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr [16 x i8], ptr [[DST]], i64 [[TMP3]]
+; CHECK-NEXT:    [[TMP16:%.*]] = getelementptr [16 x i8], ptr [[DST]], i64 [[TMP4]]
 ; CHECK-NEXT:    [[TMP17:%.*]] = insertelement <2 x ptr> poison, ptr [[TMP15]], i64 0
 ; CHECK-NEXT:    [[TMP18:%.*]] = insertelement <2 x ptr> [[TMP17]], ptr [[TMP16]], i64 1
-; CHECK-NEXT:    [[TMP23:%.*]] = getelementptr i128, ptr [[DST]], i64 [[TMP5]]
-; CHECK-NEXT:    [[TMP28:%.*]] = getelementptr i128, ptr [[DST]], i64 [[TMP6]]
+; CHECK-NEXT:    [[TMP23:%.*]] = getelementptr [16 x i8], ptr [[DST]], i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP28:%.*]] = getelementptr [16 x i8], ptr [[DST]], i64 [[TMP6]]
 ; CHECK-NEXT:    [[TMP29:%.*]] = insertelement <2 x ptr> poison, ptr [[TMP23]], i64 0
 ; CHECK-NEXT:    [[TMP22:%.*]] = insertelement <2 x ptr> [[TMP29]], ptr [[TMP28]], i64 1
 ; CHECK-NEXT:    store ptr null, ptr [[TMP39]], align 8
@@ -262,7 +262,7 @@ define void @test_load_gep_widen_induction(ptr noalias %dst, ptr noalias %dst2) 
 ; CHECK-NEXT:    store ptr null, ptr [[TMP16]], align 8
 ; CHECK-NEXT:    store ptr null, ptr [[TMP23]], align 8
 ; CHECK-NEXT:    store ptr null, ptr [[TMP28]], align 8
-; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr ptr, ptr [[DST2]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr [8 x i8], ptr [[DST2]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[TMP24:%.*]] = getelementptr i8, ptr [[TMP12]], i64 16
 ; CHECK-NEXT:    [[TMP25:%.*]] = getelementptr i8, ptr [[TMP12]], i64 32
 ; CHECK-NEXT:    [[TMP26:%.*]] = getelementptr i8, ptr [[TMP12]], i64 48
@@ -399,14 +399,14 @@ define void @scalar_store_cost_after_discarding_interleave_group(ptr %dst, i32 %
 ; CHECK-NEXT:    [[TMP22:%.*]] = load i32, ptr [[TEMP1]], align 4
 ; CHECK-NEXT:    [[BROADCAST_SPLATINSERT1:%.*]] = insertelement <8 x i32> poison, i32 [[TMP22]], i64 0
 ; CHECK-NEXT:    [[BROADCAST_SPLAT2:%.*]] = shufflevector <8 x i32> [[BROADCAST_SPLATINSERT1]], <8 x i32> poison, <8 x i32> zeroinitializer
-; CHECK-NEXT:    [[TMP30:%.*]] = getelementptr i16, ptr [[DST]], i64 [[TMP21]]
-; CHECK-NEXT:    [[TMP24:%.*]] = getelementptr i16, ptr [[DST]], i64 [[TMP15]]
-; CHECK-NEXT:    [[TMP25:%.*]] = getelementptr i16, ptr [[DST]], i64 [[TMP16]]
-; CHECK-NEXT:    [[TMP26:%.*]] = getelementptr i16, ptr [[DST]], i64 [[TMP17]]
-; CHECK-NEXT:    [[TMP27:%.*]] = getelementptr i16, ptr [[DST]], i64 [[TMP18]]
-; CHECK-NEXT:    [[TMP28:%.*]] = getelementptr i16, ptr [[DST]], i64 [[TMP19]]
-; CHECK-NEXT:    [[TMP29:%.*]] = getelementptr i16, ptr [[DST]], i64 [[TMP20]]
-; CHECK-NEXT:    [[TMP31:%.*]] = getelementptr i16, ptr [[DST]], i64 [[TMP23]]
+; CHECK-NEXT:    [[TMP30:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[TMP21]]
+; CHECK-NEXT:    [[TMP24:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[TMP15]]
+; CHECK-NEXT:    [[TMP25:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[TMP16]]
+; CHECK-NEXT:    [[TMP26:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[TMP17]]
+; CHECK-NEXT:    [[TMP27:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[TMP18]]
+; CHECK-NEXT:    [[TMP28:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[TMP19]]
+; CHECK-NEXT:    [[TMP29:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[TMP20]]
+; CHECK-NEXT:    [[TMP31:%.*]] = getelementptr [2 x i8], ptr [[DST]], i64 [[TMP23]]
 ; CHECK-NEXT:    store i16 0, ptr [[TMP30]], align 2
 ; CHECK-NEXT:    store i16 0, ptr [[TMP24]], align 2
 ; CHECK-NEXT:    store i16 0, ptr [[TMP25]], align 2
@@ -700,10 +700,10 @@ define void @cost_scalar_load_of_address(ptr noalias %src, ptr %dst) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[GEP_SRC:%.*]] = getelementptr i32, ptr [[SRC]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_SRC:%.*]] = getelementptr [4 x i8], ptr [[SRC]], i64 [[IV]]
 ; CHECK-NEXT:    [[L:%.*]] = load i32, ptr [[GEP_SRC]], align 4
 ; CHECK-NEXT:    [[L_EXT:%.*]] = sext i32 [[L]] to i64
-; CHECK-NEXT:    [[GEP_DST:%.*]] = getelementptr i32, ptr [[DST]], i64 [[L_EXT]]
+; CHECK-NEXT:    [[GEP_DST:%.*]] = getelementptr [4 x i8], ptr [[DST]], i64 [[L_EXT]]
 ; CHECK-NEXT:    store i32 0, ptr [[GEP_DST]], align 4
 ; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
 ; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV]], 8
@@ -751,7 +751,7 @@ define double @test_scalarization_cost_for_load_of_address(ptr %src.0, ptr %src.
 ; CHECK-NEXT:    [[TMP7:%.*]] = fadd <2 x double> [[TMP6]], [[TMP5]]
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x double>, ptr [[SRC_1]], align 8
 ; CHECK-NEXT:    [[TMP9:%.*]] = fmul <2 x double> [[TMP7]], [[WIDE_LOAD]]
-; CHECK-NEXT:    [[TMP11:%.*]] = getelementptr [[T_2:%.*]], ptr [[SRC_2]], i64 1
+; CHECK-NEXT:    [[TMP11:%.*]] = getelementptr [512 x i8], ptr [[SRC_2]], i64 1
 ; CHECK-NEXT:    [[GEP_72:%.*]] = getelementptr i8, ptr [[SRC_2]], i64 72
 ; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP11]], i64 72
 ; CHECK-NEXT:    [[L_P_2:%.*]] = load ptr, ptr [[GEP_72]], align 8

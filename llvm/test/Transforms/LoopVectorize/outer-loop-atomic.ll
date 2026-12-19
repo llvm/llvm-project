@@ -14,7 +14,7 @@ define void @unsafe_atomicrmw(ptr noalias %A, ptr %ctr, i64 %N, i64 %M) {
 ; CHECK-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[OUTER_HEADER]] ], [ [[J_NEXT:%.*]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[I_MUL_M:%.*]] = mul nsw i64 [[I]], [[M]]
 ; CHECK-NEXT:    [[IDX:%.*]] = add nsw i64 [[I_MUL_M]], [[J]]
-; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IDX]]
+; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IDX]]
 ; CHECK-NEXT:    [[V:%.*]] = trunc i64 [[I]] to i32
 ; CHECK-NEXT:    store i32 [[V]], ptr [[A_PTR]], align 4
 ; CHECK-NEXT:    [[J_NEXT]] = add nuw nsw i64 [[J]], 1
@@ -68,7 +68,7 @@ define void @unsafe_cmpxchg(ptr noalias %A, ptr %ctr, i64 %N, i64 %M) {
 ; CHECK-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[OUTER_HEADER]] ], [ [[J_NEXT:%.*]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[I_MUL_M:%.*]] = mul nsw i64 [[I]], [[M]]
 ; CHECK-NEXT:    [[IDX:%.*]] = add nsw i64 [[I_MUL_M]], [[J]]
-; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IDX]]
+; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IDX]]
 ; CHECK-NEXT:    [[V:%.*]] = trunc i64 [[I]] to i32
 ; CHECK-NEXT:    store i32 [[V]], ptr [[A_PTR]], align 4
 ; CHECK-NEXT:    [[J_NEXT]] = add nuw nsw i64 [[J]], 1
@@ -122,7 +122,7 @@ define void @unsafe_fence(ptr noalias %A, i64 %N, i64 %M) {
 ; CHECK-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[OUTER_HEADER]] ], [ [[J_NEXT:%.*]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[I_MUL_M:%.*]] = mul nsw i64 [[I]], [[M]]
 ; CHECK-NEXT:    [[IDX:%.*]] = add nsw i64 [[I_MUL_M]], [[J]]
-; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IDX]]
+; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IDX]]
 ; CHECK-NEXT:    [[V:%.*]] = trunc i64 [[I]] to i32
 ; CHECK-NEXT:    store i32 [[V]], ptr [[A_PTR]], align 4
 ; CHECK-NEXT:    [[J_NEXT]] = add nuw nsw i64 [[J]], 1

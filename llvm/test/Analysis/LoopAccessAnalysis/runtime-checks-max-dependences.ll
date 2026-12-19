@@ -16,7 +16,7 @@ define void @dependences_with_strides(ptr %dst, i64 %stride) {
 ; DEFAULT-NEXT:        Comparing group GRP0:
 ; DEFAULT-NEXT:          %ptr.iv = phi ptr [ %dst, %entry ], [ %ptr.iv.next, %loop ]
 ; DEFAULT-NEXT:        Against group GRP1:
-; DEFAULT-NEXT:          %gep.stride = getelementptr i16, ptr %ptr.iv, i64 %stride
+; DEFAULT-NEXT:          %gep.stride = getelementptr [2 x i8], ptr %ptr.iv, i64 %stride
 ; DEFAULT-NEXT:      Check 1:
 ; DEFAULT-NEXT:        Comparing group GRP0:
 ; DEFAULT-NEXT:          %ptr.iv = phi ptr [ %dst, %entry ], [ %ptr.iv.next, %loop ]
@@ -24,7 +24,7 @@ define void @dependences_with_strides(ptr %dst, i64 %stride) {
 ; DEFAULT-NEXT:        ptr %dst
 ; DEFAULT-NEXT:      Check 2:
 ; DEFAULT-NEXT:        Comparing group GRP1:
-; DEFAULT-NEXT:          %gep.stride = getelementptr i16, ptr %ptr.iv, i64 %stride
+; DEFAULT-NEXT:          %gep.stride = getelementptr [2 x i8], ptr %ptr.iv, i64 %stride
 ; DEFAULT-NEXT:        Against group GRP2:
 ; DEFAULT-NEXT:        ptr %dst
 ; DEFAULT-NEXT:      Grouped accesses:
@@ -52,7 +52,7 @@ define void @dependences_with_strides(ptr %dst, i64 %stride) {
 ; MAXDEP5-NEXT:        Comparing group GRP0:
 ; MAXDEP5-NEXT:          %ptr.iv = phi ptr [ %dst, %entry ], [ %ptr.iv.next, %loop ]
 ; MAXDEP5-NEXT:        Against group GRP1:
-; MAXDEP5-NEXT:          %gep.stride = getelementptr i16, ptr %ptr.iv, i64 %stride
+; MAXDEP5-NEXT:          %gep.stride = getelementptr [2 x i8], ptr %ptr.iv, i64 %stride
 ; MAXDEP5-NEXT:      Check 1:
 ; MAXDEP5-NEXT:        Comparing group GRP0:
 ; MAXDEP5-NEXT:          %ptr.iv = phi ptr [ %dst, %entry ], [ %ptr.iv.next, %loop ]
@@ -60,7 +60,7 @@ define void @dependences_with_strides(ptr %dst, i64 %stride) {
 ; MAXDEP5-NEXT:        ptr %dst
 ; MAXDEP5-NEXT:      Check 2:
 ; MAXDEP5-NEXT:        Comparing group GRP1:
-; MAXDEP5-NEXT:          %gep.stride = getelementptr i16, ptr %ptr.iv, i64 %stride
+; MAXDEP5-NEXT:          %gep.stride = getelementptr [2 x i8], ptr %ptr.iv, i64 %stride
 ; MAXDEP5-NEXT:        Against group GRP2:
 ; MAXDEP5-NEXT:        ptr %dst
 ; MAXDEP5-NEXT:      Grouped accesses:

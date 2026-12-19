@@ -29,13 +29,13 @@
 
 ; CHECK: Node Address:[[N4]]:single-instruction
 ; CHECK-NEXT: Instructions:
-; CHECK-NEXT:    %arrayidx1 = getelementptr inbounds float, ptr %a, i64 %i.02
+; CHECK-NEXT:    %arrayidx1 = getelementptr inbounds [4 x i8], ptr %a, i64 %i.02
 ; CHECK-NEXT: Edges:
 ; CHECK-NEXT:  [def-use] to [[N6:0x[0-9a-f]*]]
 
 ; CHECK: Node Address:[[N3]]:multi-instruction
 ; CHECK-NEXT: Instructions:
-; CHECK-NEXT:    %arrayidx = getelementptr inbounds float, ptr %b, i64 %i.02
+; CHECK-NEXT:    %arrayidx = getelementptr inbounds [4 x i8], ptr %b, i64 %i.02
 ; CHECK-NEXT:    %0 = load float, ptr %arrayidx, align 4
 ; CHECK-NEXT: Edges:
 ; CHECK-NEXT:  [def-use] to [[N7:0x[0-9a-f]*]]
@@ -116,13 +116,13 @@ for.end:                                          ; preds = %test1.for.body, %en
 
 ; CHECK: Node Address:[[N5]]:single-instruction
 ; CHECK-NEXT: Instructions:
-; CHECK-NEXT:    %arrayidx2 = getelementptr inbounds float, ptr %a, i64 %i.02
+; CHECK-NEXT:    %arrayidx2 = getelementptr inbounds [4 x i8], ptr %a, i64 %i.02
 ; CHECK-NEXT: Edges:
 ; CHECK-NEXT:  [def-use] to [[N7:0x[0-9a-f]*]]
 
 ; CHECK: Node Address:[[N4]]:multi-instruction
 ; CHECK-NEXT: Instructions:
-; CHECK-NEXT:    %arrayidx1 = getelementptr inbounds float, ptr %a, i64 %i.02
+; CHECK-NEXT:    %arrayidx1 = getelementptr inbounds [4 x i8], ptr %a, i64 %i.02
 ; CHECK-NEXT:    %1 = load float, ptr %arrayidx1, align 4
 ; CHECK-NEXT: Edges:
 ; CHECK-NEXT:  [def-use] to [[N8:0x[0-9a-f]*]]
@@ -130,7 +130,7 @@ for.end:                                          ; preds = %test1.for.body, %en
 
 ; CHECK: Node Address:[[N3]]:multi-instruction
 ; CHECK-NEXT: Instructions:
-; CHECK-NEXT:    %arrayidx = getelementptr inbounds float, ptr %b, i64 %i.02
+; CHECK-NEXT:    %arrayidx = getelementptr inbounds [4 x i8], ptr %b, i64 %i.02
 ; CHECK-NEXT:    %0 = load float, ptr %arrayidx, align 4
 ; CHECK-NEXT: Edges:
 ; CHECK-NEXT:  [def-use] to [[N8]]

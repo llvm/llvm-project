@@ -18,7 +18,7 @@ define void @phi_incoming_header(ptr %src, ptr noalias %dst, i64 %n, i1 %take_lo
 ; CHECK-NEXT:    br label %[[USE]]
 ; CHECK:       [[USE]]:
 ; CHECK-NEXT:    [[TMP1:%.*]] = phi <2 x double> [ [[TMP0]], %[[HEADER]] ], [ <double 1.000000e+00, double 2.000000e+00>, %[[SIDE]] ]
-; CHECK-NEXT:    [[DST0:%.*]] = getelementptr double, ptr [[DST]], i64 [[I]]
+; CHECK-NEXT:    [[DST0:%.*]] = getelementptr [8 x i8], ptr [[DST]], i64 [[I]]
 ; CHECK-NEXT:    store <2 x double> [[TMP1]], ptr [[DST0]], align 8
 ; CHECK-NEXT:    br label %[[LATCH]]
 ; CHECK:       [[LATCH]]:

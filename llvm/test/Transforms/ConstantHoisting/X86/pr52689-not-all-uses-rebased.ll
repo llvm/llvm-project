@@ -11,13 +11,13 @@ define internal ptr @func_29(i1 %p1, i1 %p2, ptr %p3) {
 ; CHECK-LABEL: define internal ptr @func_29(
 ; CHECK-SAME: i1 [[P1:%.*]], i1 [[P2:%.*]], ptr [[P3:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[CONST:%.*]] = bitcast ptr getelementptr inbounds ([5 x i32], ptr @g_77, i32 0, i32 1) to ptr
+; CHECK-NEXT:    [[CONST:%.*]] = bitcast ptr getelementptr inbounds (i8, ptr @g_77, i64 4) to ptr
 ; CHECK-NEXT:    br i1 [[P1]], label %[[CRIT_EDGE:.*]], label %[[IF_ELSE3089:.*]]
 ; CHECK:       [[CRIT_EDGE]]:
 ; CHECK-NEXT:    br label %[[FOR_COND1063:.*]]
 ; CHECK:       [[FOR_COND1063]]:
-; CHECK-NEXT:    [[L_323_SROA_0_0:%.*]] = phi ptr [ getelementptr inbounds ([5 x i32], ptr @g_77, i32 0, i32 3), %[[CLEANUP1660:.*]] ], [ null, %[[CRIT_EDGE]] ]
-; CHECK-NEXT:    [[L_323_SROA_2_0:%.*]] = phi ptr [ getelementptr inbounds ([5 x i32], ptr @g_77, i32 0, i32 3), %[[CLEANUP1660]] ], [ null, %[[CRIT_EDGE]] ]
+; CHECK-NEXT:    [[L_323_SROA_0_0:%.*]] = phi ptr [ getelementptr inbounds (i8, ptr @g_77, i64 12), %[[CLEANUP1660:.*]] ], [ null, %[[CRIT_EDGE]] ]
+; CHECK-NEXT:    [[L_323_SROA_2_0:%.*]] = phi ptr [ getelementptr inbounds (i8, ptr @g_77, i64 12), %[[CLEANUP1660]] ], [ null, %[[CRIT_EDGE]] ]
 ; CHECK-NEXT:    br i1 [[P2]], label %[[CLEANUP1660_THREAD:.*]], label %[[CLEANUP1674:.*]]
 ; CHECK:       [[CLEANUP1660_THREAD]]:
 ; CHECK-NEXT:    br label %[[CLEANUP1674]]

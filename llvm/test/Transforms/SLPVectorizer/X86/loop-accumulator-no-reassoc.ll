@@ -8,7 +8,7 @@ define float @two_value_no_reassoc(ptr %p, float %init) {
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[ACC:%.*]] = phi float [ [[INIT:%.*]], [[ENTRY]] ], [ [[SUM:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr <2 x float>, ptr [[P:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [8 x i8], ptr [[P:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    [[V:%.*]] = load <2 x float>, ptr [[P0]], align 4
 ; CHECK-NEXT:    [[M:%.*]] = extractelement <2 x float> [[V]], i64 1
 ; CHECK-NEXT:    [[SUM]] = fadd float [[ACC]], [[M]]
@@ -45,7 +45,7 @@ define float @two_value_reassoc(ptr %p, float %init) {
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[ACC:%.*]] = phi float [ [[INIT:%.*]], [[ENTRY]] ], [ [[SUM:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr <2 x float>, ptr [[P:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [8 x i8], ptr [[P:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    [[V:%.*]] = load <2 x float>, ptr [[P0]], align 4
 ; CHECK-NEXT:    [[M:%.*]] = extractelement <2 x float> [[V]], i64 1
 ; CHECK-NEXT:    [[SUM]] = fadd reassoc float [[ACC]], [[M]]

@@ -18,7 +18,7 @@ define i32 @addrspacecast_insert_pos_assert() {
 ; CHECK-NEXT:    [[TMP2:%.*]] = addrspacecast ptr addrspace(1) [[TMP1]] to ptr
 ; CHECK-NEXT:    [[LOAD1:%.*]] = load i32, ptr addrspace(5) [[ALLOCA]], align 4
 ; CHECK-NEXT:    [[SEXT:%.*]] = sext i32 [[LOAD1]] to i64
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i32, ptr [[TMP2]], i64 [[SEXT]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP2]], i64 [[SEXT]]
 ; CHECK-NEXT:    [[CALL:%.*]] = call i32 @func(ptr [[GEP]])
 ; CHECK-NEXT:    ret i32 [[CALL]]
 ;
@@ -71,7 +71,7 @@ define void @bitcast_insert_pos_assert_2() {
 ; CHECK-NEXT:    [[PTI0:%.*]] = ptrtoint ptr [[ASC0]] to i64
 ; CHECK-NEXT:    [[ITP0:%.*]] = inttoptr i64 [[PTI0]] to ptr
 ; CHECK-NEXT:    [[TMP1:%.*]] = addrspacecast ptr addrspace(5) [[ALLOCA0]] to ptr
-; CHECK-NEXT:    [[GEP0:%.*]] = getelementptr i64, ptr [[TMP1]], i64 1
+; CHECK-NEXT:    [[GEP0:%.*]] = getelementptr i8, ptr [[TMP1]], i64 8
 ; CHECK-NEXT:    ret void
 ;
   %alloca0 = alloca %struct.s1, align 16, addrspace(5)

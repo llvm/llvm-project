@@ -18,7 +18,7 @@ define void @test(ptr %arr, ptr %out) {
 ; CHECK:       [[FIRST_HEADER]]:
 ; CHECK-NEXT:    [[I_FIRST:%.*]] = phi i64 [ 0, %[[OUTER_HEADER]] ], [ [[I_FIRST_NEXT:%.*]], %[[FIRST_HEADER]] ]
 ; CHECK-NEXT:    [[TMP1:%.*]] = phi <2 x double> [ [[TMP0]], %[[OUTER_HEADER]] ], [ [[TMP5:%.*]], %[[FIRST_HEADER]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds nuw double, ptr [[ARR]], i64 [[I_FIRST]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[ARR]], i64 [[I_FIRST]]
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x double>, ptr [[P0]], align 8
 ; CHECK-NEXT:    [[TMP3:%.*]] = fadd <2 x double> [[TMP2]], splat (double 2.500000e-01)
 ; CHECK-NEXT:    [[TMP4:%.*]] = fadd <2 x double> [[TMP3]], splat (double 5.000000e-01)
@@ -29,7 +29,7 @@ define void @test(ptr %arr, ptr %out) {
 ; CHECK:       [[SECOND_HEADER]]:
 ; CHECK-NEXT:    [[I_SECOND:%.*]] = phi i64 [ [[I_SECOND_NEXT:%.*]], %[[SECOND_HEADER]] ], [ 0, %[[FIRST_HEADER]] ]
 ; CHECK-NEXT:    [[TMP6:%.*]] = phi <2 x double> [ [[TMP10:%.*]], %[[SECOND_HEADER]] ], [ [[TMP5]], %[[FIRST_HEADER]] ]
-; CHECK-NEXT:    [[Q0:%.*]] = getelementptr inbounds nuw double, ptr [[ARR]], i64 [[I_SECOND]]
+; CHECK-NEXT:    [[Q0:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[ARR]], i64 [[I_SECOND]]
 ; CHECK-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr [[Q0]], align 8
 ; CHECK-NEXT:    [[TMP8:%.*]] = fadd <2 x double> [[TMP7]], splat (double 1.000000e+00)
 ; CHECK-NEXT:    [[TMP9:%.*]] = fadd <2 x double> [[TMP8]], [[TMP8]]

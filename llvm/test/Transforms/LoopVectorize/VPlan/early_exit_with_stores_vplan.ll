@@ -60,11 +60,11 @@ define void @loop_contains_store_condition_load_has_single_user(ptr dereferencea
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<for.body>:
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %entry ], [ %iv.next, %for.inc ] (extra operand: vp<%bc.resume.val> from scalar.ph)
-; CHECK-NEXT:    IR   %st.addr = getelementptr inbounds nuw i16, ptr %array, i64 %iv
+; CHECK-NEXT:    IR   %st.addr = getelementptr inbounds nuw [2 x i8], ptr %array, i64 %iv
 ; CHECK-NEXT:    IR   %data = load i16, ptr %st.addr, align 2
 ; CHECK-NEXT:    IR   %inc = add nsw i16 %data, 1
 ; CHECK-NEXT:    IR   store i16 %inc, ptr %st.addr, align 2
-; CHECK-NEXT:    IR   %ee.addr = getelementptr inbounds nuw i16, ptr %pred, i64 %iv
+; CHECK-NEXT:    IR   %ee.addr = getelementptr inbounds nuw [2 x i8], ptr %pred, i64 %iv
 ; CHECK-NEXT:    IR   %ee.val = load i16, ptr %ee.addr, align 2
 ; CHECK-NEXT:    IR   %ee.cond = icmp sgt i16 %ee.val, 500
 ; CHECK-NEXT:  No successors
@@ -150,7 +150,7 @@ define void @loop_contains_store_after_uncountable_exit(ptr dereferenceable(40) 
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<for.body>:
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %entry ], [ %iv.next, %for.inc ] (extra operand: vp<%bc.resume.val> from scalar.ph)
-; CHECK-NEXT:    IR   %ee.addr = getelementptr inbounds nuw i16, ptr %pred, i64 %iv
+; CHECK-NEXT:    IR   %ee.addr = getelementptr inbounds nuw [2 x i8], ptr %pred, i64 %iv
 ; CHECK-NEXT:    IR   %ee.val = load i16, ptr %ee.addr, align 2
 ; CHECK-NEXT:    IR   %ee.cond = icmp sgt i16 %ee.val, 500
 ; CHECK-NEXT:  No successors
@@ -239,11 +239,11 @@ define i16 @uncountable_exit_with_live_out(ptr dereferenceable(40) noalias %arra
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<for.body>:
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %entry ], [ %iv.next, %for.inc ] (extra operand: vp<%bc.resume.val> from scalar.ph)
-; CHECK-NEXT:    IR   %st.addr = getelementptr inbounds nuw i16, ptr %array, i64 %iv
+; CHECK-NEXT:    IR   %st.addr = getelementptr inbounds nuw [2 x i8], ptr %array, i64 %iv
 ; CHECK-NEXT:    IR   %data = load i16, ptr %st.addr, align 2
 ; CHECK-NEXT:    IR   %inc = add nsw i16 %data, 1
 ; CHECK-NEXT:    IR   store i16 %inc, ptr %st.addr, align 2
-; CHECK-NEXT:    IR   %ee.addr = getelementptr inbounds nuw i16, ptr %pred, i64 %iv
+; CHECK-NEXT:    IR   %ee.addr = getelementptr inbounds nuw [2 x i8], ptr %pred, i64 %iv
 ; CHECK-NEXT:    IR   %ee.val = load i16, ptr %ee.addr, align 2
 ; CHECK-NEXT:    IR   %ee.cond = icmp sgt i16 %ee.val, 500
 ; CHECK-NEXT:  No successors

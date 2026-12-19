@@ -21,7 +21,7 @@ define void @store_then_load_next(ptr noalias nocapture %A, i64 %n, float %w0) {
 ; CHECK-NEXT:    br label %[[LOOP1:.*]]
 ; CHECK:       [[LOOP1]]:
 ; CHECK-NEXT:    [[I1:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I1_NEXT:%.*]], %[[LOOP1_LATCH:.*]] ]
-; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[I1]]
+; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[I1]]
 ; CHECK-NEXT:    store float [[W0]], ptr [[GEP1]], align 4
 ; CHECK-NEXT:    br label %[[LOOP1_LATCH]]
 ; CHECK:       [[LOOP1_LATCH]]:
@@ -33,9 +33,9 @@ define void @store_then_load_next(ptr noalias nocapture %A, i64 %n, float %w0) {
 ; CHECK:       [[LOOP2]]:
 ; CHECK-NEXT:    [[I2:%.*]] = phi i64 [ 0, %[[LOOP2_PREHEADER]] ], [ [[I2_NEXT:%.*]], %[[LOOP2_LATCH:.*]] ]
 ; CHECK-NEXT:    [[NEXT:%.*]] = add nuw nsw i64 [[I2]], 1
-; CHECK-NEXT:    [[GEP2:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[NEXT]]
+; CHECK-NEXT:    [[GEP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[NEXT]]
 ; CHECK-NEXT:    [[V:%.*]] = load float, ptr [[GEP2]], align 4
-; CHECK-NEXT:    [[GEP3:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[I2]]
+; CHECK-NEXT:    [[GEP3:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[I2]]
 ; CHECK-NEXT:    store float [[V]], ptr [[GEP3]], align 4
 ; CHECK-NEXT:    br label %[[LOOP2_LATCH]]
 ; CHECK:       [[LOOP2_LATCH]]:
@@ -97,10 +97,10 @@ define void @cross_pointer_may_alias(ptr nocapture %hist, ptr nocapture readonly
 ; CHECK-NEXT:    br label %[[LOOP1:.*]]
 ; CHECK:       [[LOOP1]]:
 ; CHECK-NEXT:    [[I1:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I1_NEXT:%.*]], %[[LOOP1_LATCH:.*]] ]
-; CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds float, ptr [[INPUT]], i64 [[I1]]
+; CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds [4 x i8], ptr [[INPUT]], i64 [[I1]]
 ; CHECK-NEXT:    [[V0:%.*]] = load float, ptr [[A]], align 4
 ; CHECK-NEXT:    [[P:%.*]] = fmul float [[W0]], [[V0]]
-; CHECK-NEXT:    [[H1:%.*]] = getelementptr inbounds float, ptr [[HIST]], i64 [[I1]]
+; CHECK-NEXT:    [[H1:%.*]] = getelementptr inbounds [4 x i8], ptr [[HIST]], i64 [[I1]]
 ; CHECK-NEXT:    store float [[P]], ptr [[H1]], align 4
 ; CHECK-NEXT:    br label %[[LOOP1_LATCH]]
 ; CHECK:       [[LOOP1_LATCH]]:
@@ -111,9 +111,9 @@ define void @cross_pointer_may_alias(ptr nocapture %hist, ptr nocapture readonly
 ; CHECK-NEXT:    br label %[[LOOP2:.*]]
 ; CHECK:       [[LOOP2]]:
 ; CHECK-NEXT:    [[I2:%.*]] = phi i64 [ 0, %[[LOOP2_PREHEADER]] ], [ [[I2_NEXT:%.*]], %[[LOOP2_LATCH:.*]] ]
-; CHECK-NEXT:    [[B:%.*]] = getelementptr inbounds float, ptr [[INPUT]], i64 [[I2]]
+; CHECK-NEXT:    [[B:%.*]] = getelementptr inbounds [4 x i8], ptr [[INPUT]], i64 [[I2]]
 ; CHECK-NEXT:    [[V1:%.*]] = load float, ptr [[B]], align 4
-; CHECK-NEXT:    [[H2:%.*]] = getelementptr inbounds float, ptr [[HIST]], i64 [[I2]]
+; CHECK-NEXT:    [[H2:%.*]] = getelementptr inbounds [4 x i8], ptr [[HIST]], i64 [[I2]]
 ; CHECK-NEXT:    [[OLD:%.*]] = load float, ptr [[H2]], align 4
 ; CHECK-NEXT:    [[P1:%.*]] = fmul float [[W1]], [[V1]]
 ; CHECK-NEXT:    [[SUM:%.*]] = fadd float [[OLD]], [[P1]]

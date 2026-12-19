@@ -6,7 +6,7 @@
 define i64 @foo(ptr nocapture readonly %this) {
 ; CHECK-LABEL: @foo(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[END_I:%.*]] = getelementptr inbounds [[STRUCT_A:%.*]], ptr [[THIS:%.*]], i64 0, i32 1
+; CHECK-NEXT:    [[END_I:%.*]] = getelementptr inbounds i8, ptr [[THIS:%.*]], i64 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i64, ptr [[END_I]], align 8
 ; CHECK-NEXT:    [[TMP3:%.*]] = load i64, ptr [[THIS]], align 8
 ; CHECK-NEXT:    [[SUB_PTR_SUB_I:%.*]] = sub i64 [[TMP1]], [[TMP3]]

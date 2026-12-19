@@ -70,16 +70,16 @@ define void @no_nonpow2_vector(ptr nocapture align 16 %rd0) {
 ; CHECK-NEXT:    [[P1:%.*]] = fcmp ogt <3 x half> [[LOAD13]], zeroinitializer
 ; CHECK-NEXT:    [[S1:%.*]] = select <3 x i1> [[P1]], <3 x half> [[LOAD13]], <3 x half> zeroinitializer
 ; CHECK-NEXT:    store <3 x half> [[S1]], ptr [[RD0]], align 16
-; CHECK-NEXT:    [[IN2:%.*]] = getelementptr half, ptr [[RD0]], i64 3
+; CHECK-NEXT:    [[IN2:%.*]] = getelementptr i8, ptr [[RD0]], i64 6
 ; CHECK-NEXT:    [[P2:%.*]] = fcmp ogt <3 x half> [[LOAD24]], zeroinitializer
 ; CHECK-NEXT:    [[S2:%.*]] = select <3 x i1> [[P2]], <3 x half> [[LOAD24]], <3 x half> zeroinitializer
 ; CHECK-NEXT:    store <3 x half> [[S2]], ptr [[IN2]], align 4
-; CHECK-NEXT:    [[IN3:%.*]] = getelementptr half, ptr [[RD0]], i64 6
+; CHECK-NEXT:    [[IN3:%.*]] = getelementptr i8, ptr [[RD0]], i64 12
 ; CHECK-NEXT:    [[LOAD3:%.*]] = load <3 x half>, ptr [[IN3]], align 4
 ; CHECK-NEXT:    [[P3:%.*]] = fcmp ogt <3 x half> [[LOAD3]], zeroinitializer
 ; CHECK-NEXT:    [[S3:%.*]] = select <3 x i1> [[P3]], <3 x half> [[LOAD3]], <3 x half> zeroinitializer
 ; CHECK-NEXT:    store <3 x half> [[S3]], ptr [[IN3]], align 4
-; CHECK-NEXT:    [[IN4:%.*]] = getelementptr half, ptr [[RD0]], i64 9
+; CHECK-NEXT:    [[IN4:%.*]] = getelementptr i8, ptr [[RD0]], i64 18
 ; CHECK-NEXT:    [[LOAD4:%.*]] = load <3 x half>, ptr [[IN4]], align 4
 ; CHECK-NEXT:    [[P4:%.*]] = fcmp ogt <3 x half> [[LOAD4]], zeroinitializer
 ; CHECK-NEXT:    [[S4:%.*]] = select <3 x i1> [[P4]], <3 x half> [[LOAD4]], <3 x half> zeroinitializer
@@ -115,17 +115,17 @@ define void @no_pointer_vector(ptr nocapture align 16 %rd0) {
 ; CHECK-NEXT:    [[P1:%.*]] = icmp ne <2 x ptr> [[LOAD1]], splat (ptr null)
 ; CHECK-NEXT:    [[S1:%.*]] = select <2 x i1> [[P1]], <2 x ptr> [[LOAD1]], <2 x ptr> splat (ptr null)
 ; CHECK-NEXT:    store <2 x ptr> [[S1]], ptr [[RD0]], align 16
-; CHECK-NEXT:    [[IN2:%.*]] = getelementptr ptr, ptr [[RD0]], i64 2
+; CHECK-NEXT:    [[IN2:%.*]] = getelementptr i8, ptr [[RD0]], i64 16
 ; CHECK-NEXT:    [[LOAD2:%.*]] = load <2 x ptr>, ptr [[IN2]], align 4
 ; CHECK-NEXT:    [[P2:%.*]] = icmp ne <2 x ptr> [[LOAD2]], splat (ptr null)
 ; CHECK-NEXT:    [[S2:%.*]] = select <2 x i1> [[P2]], <2 x ptr> [[LOAD2]], <2 x ptr> splat (ptr null)
 ; CHECK-NEXT:    store <2 x ptr> [[S2]], ptr [[IN2]], align 4
-; CHECK-NEXT:    [[IN3:%.*]] = getelementptr ptr, ptr [[RD0]], i64 4
+; CHECK-NEXT:    [[IN3:%.*]] = getelementptr i8, ptr [[RD0]], i64 32
 ; CHECK-NEXT:    [[LOAD3:%.*]] = load <2 x ptr>, ptr [[IN3]], align 4
 ; CHECK-NEXT:    [[P3:%.*]] = icmp ne <2 x ptr> [[LOAD3]], splat (ptr null)
 ; CHECK-NEXT:    [[S3:%.*]] = select <2 x i1> [[P3]], <2 x ptr> [[LOAD3]], <2 x ptr> splat (ptr null)
 ; CHECK-NEXT:    store <2 x ptr> [[S3]], ptr [[IN3]], align 4
-; CHECK-NEXT:    [[IN4:%.*]] = getelementptr ptr, ptr [[RD0]], i64 6
+; CHECK-NEXT:    [[IN4:%.*]] = getelementptr i8, ptr [[RD0]], i64 48
 ; CHECK-NEXT:    [[LOAD4:%.*]] = load <2 x ptr>, ptr [[IN4]], align 4
 ; CHECK-NEXT:    [[P4:%.*]] = icmp ne <2 x ptr> [[LOAD4]], splat (ptr null)
 ; CHECK-NEXT:    [[S4:%.*]] = select <2 x i1> [[P4]], <2 x ptr> [[LOAD4]], <2 x ptr> splat (ptr null)

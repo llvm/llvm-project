@@ -12,9 +12,9 @@ define void @wrap_check_iv.3_implies_iv.2(i32 noundef %N, ptr %dst, ptr %src) {
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.iv.3 = getelementptr inbounds i32, ptr %dst, i64 %ext.iv.3
+; CHECK-NEXT:          %gep.iv.3 = getelementptr inbounds [4 x i8], ptr %dst, i64 %ext.iv.3
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.iv.2 = getelementptr inbounds i32, ptr %src, i64 %ext.iv.2
+; CHECK-NEXT:          %gep.iv.2 = getelementptr inbounds [4 x i8], ptr %src, i64 %ext.iv.2
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %dst High: (4 + (12 * (zext i32 (-1 + %N) to i64))<nuw><nsw> + %dst))
@@ -28,10 +28,10 @@ define void @wrap_check_iv.3_implies_iv.2(i32 noundef %N, ptr %dst, ptr %src) {
 ; CHECK-NEXT:      {0,+,3}<%loop> Added Flags: <nssw>
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Expressions re-written:
-; CHECK-NEXT:      [PSE] %gep.iv.2 = getelementptr inbounds i32, ptr %src, i64 %ext.iv.2:
+; CHECK-NEXT:      [PSE] %gep.iv.2 = getelementptr inbounds [4 x i8], ptr %src, i64 %ext.iv.2:
 ; CHECK-NEXT:        ((4 * (sext i32 {0,+,2}<%loop> to i64))<nsw> + %src)
 ; CHECK-NEXT:        --> {%src,+,8}<nw><%loop>
-; CHECK-NEXT:      [PSE] %gep.iv.3 = getelementptr inbounds i32, ptr %dst, i64 %ext.iv.3:
+; CHECK-NEXT:      [PSE] %gep.iv.3 = getelementptr inbounds [4 x i8], ptr %dst, i64 %ext.iv.3:
 ; CHECK-NEXT:        ((4 * (sext i32 {0,+,3}<%loop> to i64))<nsw> + %dst)
 ; CHECK-NEXT:        --> {%dst,+,12}<nw><%loop>
 ;
@@ -67,9 +67,9 @@ define void @wrap_check_iv.3_implies_iv.2_different_start(i32 noundef %N, ptr %d
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.iv.3 = getelementptr inbounds i32, ptr %dst, i64 %ext.iv.3
+; CHECK-NEXT:          %gep.iv.3 = getelementptr inbounds [4 x i8], ptr %dst, i64 %ext.iv.3
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.iv.2 = getelementptr inbounds i32, ptr %src, i64 %ext.iv.2
+; CHECK-NEXT:          %gep.iv.2 = getelementptr inbounds [4 x i8], ptr %src, i64 %ext.iv.2
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: (12 + %dst) High: (16 + (8 * (zext i32 (-1 + %N) to i64))<nuw><nsw> + %dst))
@@ -83,10 +83,10 @@ define void @wrap_check_iv.3_implies_iv.2_different_start(i32 noundef %N, ptr %d
 ; CHECK-NEXT:      {2,+,2}<%loop> Added Flags: <nssw>
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Expressions re-written:
-; CHECK-NEXT:      [PSE] %gep.iv.2 = getelementptr inbounds i32, ptr %src, i64 %ext.iv.2:
+; CHECK-NEXT:      [PSE] %gep.iv.2 = getelementptr inbounds [4 x i8], ptr %src, i64 %ext.iv.2:
 ; CHECK-NEXT:        ((4 * (sext i32 {0,+,2}<%loop> to i64))<nsw> + %src)
 ; CHECK-NEXT:        --> {%src,+,8}<nw><%loop>
-; CHECK-NEXT:      [PSE] %gep.iv.3 = getelementptr inbounds i32, ptr %dst, i64 %ext.iv.3:
+; CHECK-NEXT:      [PSE] %gep.iv.3 = getelementptr inbounds [4 x i8], ptr %dst, i64 %ext.iv.3:
 ; CHECK-NEXT:        (4 + (4 * (sext i32 {2,+,2}<%loop> to i64))<nsw> + %dst)
 ; CHECK-NEXT:        --> {(12 + %dst),+,8}<nw><%loop>
 ;
@@ -122,9 +122,9 @@ define void @wrap_check_iv.3_implies_iv.2_predicates_added_in_different_order(i3
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.iv.2 = getelementptr inbounds i32, ptr %dst, i64 %ext.iv.2
+; CHECK-NEXT:          %gep.iv.2 = getelementptr inbounds [4 x i8], ptr %dst, i64 %ext.iv.2
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.iv.3 = getelementptr inbounds i32, ptr %src, i64 %ext.iv.3
+; CHECK-NEXT:          %gep.iv.3 = getelementptr inbounds [4 x i8], ptr %src, i64 %ext.iv.3
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %dst High: (4 + (8 * (zext i32 (-1 + %N) to i64))<nuw><nsw> + %dst))
@@ -138,10 +138,10 @@ define void @wrap_check_iv.3_implies_iv.2_predicates_added_in_different_order(i3
 ; CHECK-NEXT:      {0,+,3}<%loop> Added Flags: <nssw>
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Expressions re-written:
-; CHECK-NEXT:      [PSE] %gep.iv.3 = getelementptr inbounds i32, ptr %src, i64 %ext.iv.3:
+; CHECK-NEXT:      [PSE] %gep.iv.3 = getelementptr inbounds [4 x i8], ptr %src, i64 %ext.iv.3:
 ; CHECK-NEXT:        ((4 * (sext i32 {0,+,3}<%loop> to i64))<nsw> + %src)
 ; CHECK-NEXT:        --> {%src,+,12}<nw><%loop>
-; CHECK-NEXT:      [PSE] %gep.iv.2 = getelementptr inbounds i32, ptr %dst, i64 %ext.iv.2:
+; CHECK-NEXT:      [PSE] %gep.iv.2 = getelementptr inbounds [4 x i8], ptr %dst, i64 %ext.iv.2:
 ; CHECK-NEXT:        ((4 * (sext i32 {0,+,2}<%loop> to i64))<nsw> + %dst)
 ; CHECK-NEXT:        --> {%dst,+,8}<nw><%loop>
 ;
@@ -176,9 +176,9 @@ define void @wrap_check_iv.3_does_not_implies_iv.2_due_to_start(i32 noundef %N, 
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.iv.3 = getelementptr inbounds i32, ptr %dst, i64 %ext.iv.3
+; CHECK-NEXT:          %gep.iv.3 = getelementptr inbounds [4 x i8], ptr %dst, i64 %ext.iv.3
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.iv.2 = getelementptr inbounds i32, ptr %src, i64 %ext.iv.2
+; CHECK-NEXT:          %gep.iv.2 = getelementptr inbounds [4 x i8], ptr %src, i64 %ext.iv.2
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %dst High: (4 + (12 * (zext i32 (-1 + %N) to i64))<nuw><nsw> + %dst))
@@ -193,10 +193,10 @@ define void @wrap_check_iv.3_does_not_implies_iv.2_due_to_start(i32 noundef %N, 
 ; CHECK-NEXT:      {10,+,2}<%loop> Added Flags: <nssw>
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Expressions re-written:
-; CHECK-NEXT:      [PSE] %gep.iv.2 = getelementptr inbounds i32, ptr %src, i64 %ext.iv.2:
+; CHECK-NEXT:      [PSE] %gep.iv.2 = getelementptr inbounds [4 x i8], ptr %src, i64 %ext.iv.2:
 ; CHECK-NEXT:        ((4 * (sext i32 {10,+,2}<%loop> to i64))<nsw> + %src)
 ; CHECK-NEXT:        --> {(40 + %src),+,8}<nw><%loop>
-; CHECK-NEXT:      [PSE] %gep.iv.3 = getelementptr inbounds i32, ptr %dst, i64 %ext.iv.3:
+; CHECK-NEXT:      [PSE] %gep.iv.3 = getelementptr inbounds [4 x i8], ptr %dst, i64 %ext.iv.3:
 ; CHECK-NEXT:        ((4 * (sext i32 {0,+,3}<%loop> to i64))<nsw> + %dst)
 ; CHECK-NEXT:        --> {%dst,+,12}<nw><%loop>
 ;
@@ -231,9 +231,9 @@ define void @wrap_check_iv.3_does_not_imply_iv.2_due_to_start_negative(i32 nound
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.iv.3 = getelementptr inbounds i32, ptr %dst, i64 %ext.iv.3
+; CHECK-NEXT:          %gep.iv.3 = getelementptr inbounds [4 x i8], ptr %dst, i64 %ext.iv.3
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.iv.2 = getelementptr inbounds i32, ptr %src, i64 %ext.iv.2
+; CHECK-NEXT:          %gep.iv.2 = getelementptr inbounds [4 x i8], ptr %src, i64 %ext.iv.2
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: (-4 + %dst) High: ((12 * (zext i32 (-1 + %N) to i64))<nuw><nsw> + %dst))
@@ -248,10 +248,10 @@ define void @wrap_check_iv.3_does_not_imply_iv.2_due_to_start_negative(i32 nound
 ; CHECK-NEXT:      {0,+,2}<%loop> Added Flags: <nssw>
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Expressions re-written:
-; CHECK-NEXT:      [PSE] %gep.iv.2 = getelementptr inbounds i32, ptr %src, i64 %ext.iv.2:
+; CHECK-NEXT:      [PSE] %gep.iv.2 = getelementptr inbounds [4 x i8], ptr %src, i64 %ext.iv.2:
 ; CHECK-NEXT:        ((4 * (sext i32 {0,+,2}<%loop> to i64))<nsw> + %src)
 ; CHECK-NEXT:        --> {%src,+,8}<nw><%loop>
-; CHECK-NEXT:      [PSE] %gep.iv.3 = getelementptr inbounds i32, ptr %dst, i64 %ext.iv.3:
+; CHECK-NEXT:      [PSE] %gep.iv.3 = getelementptr inbounds [4 x i8], ptr %dst, i64 %ext.iv.3:
 ; CHECK-NEXT:        ((4 * (sext i32 {-1,+,3}<%loop> to i64))<nsw> + %dst)
 ; CHECK-NEXT:        --> {(-4 + %dst),+,12}<nw><%loop>
 ;
@@ -286,9 +286,9 @@ define void @wrap_check_iv.3_does_not_imply_iv.2_due_to_negative_step(i32 nounde
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.iv.3 = getelementptr inbounds i32, ptr %dst, i64 %ext.iv.3
+; CHECK-NEXT:          %gep.iv.3 = getelementptr inbounds [4 x i8], ptr %dst, i64 %ext.iv.3
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.iv.2 = getelementptr inbounds i32, ptr %src, i64 %ext.iv.2
+; CHECK-NEXT:          %gep.iv.2 = getelementptr inbounds [4 x i8], ptr %src, i64 %ext.iv.2
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: ((-4 * (zext i32 (-1 + %N) to i64))<nsw> + %dst) High: (4 + %dst))
@@ -303,10 +303,10 @@ define void @wrap_check_iv.3_does_not_imply_iv.2_due_to_negative_step(i32 nounde
 ; CHECK-NEXT:      {0,+,2}<%loop> Added Flags: <nssw>
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Expressions re-written:
-; CHECK-NEXT:      [PSE] %gep.iv.2 = getelementptr inbounds i32, ptr %src, i64 %ext.iv.2:
+; CHECK-NEXT:      [PSE] %gep.iv.2 = getelementptr inbounds [4 x i8], ptr %src, i64 %ext.iv.2:
 ; CHECK-NEXT:        ((4 * (sext i32 {0,+,2}<%loop> to i64))<nsw> + %src)
 ; CHECK-NEXT:        --> {%src,+,8}<nw><%loop>
-; CHECK-NEXT:      [PSE] %gep.iv.3 = getelementptr inbounds i32, ptr %dst, i64 %ext.iv.3:
+; CHECK-NEXT:      [PSE] %gep.iv.3 = getelementptr inbounds [4 x i8], ptr %dst, i64 %ext.iv.3:
 ; CHECK-NEXT:        ((4 * (sext i32 {0,+,-1}<%loop> to i64))<nsw> + %dst)
 ; CHECK-NEXT:        --> {%dst,+,-4}<nw><%loop>
 ;
@@ -343,9 +343,9 @@ define void @wider_i32_nssw_does_not_imply_narrower_i8_nssw(ptr %dst, ptr %src, 
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %ext.iv.1
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds [4 x i8], ptr %dst, i64 %ext.iv.1
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.src = getelementptr inbounds i32, ptr %src, i64 %ext.iv.2
+; CHECK-NEXT:          %gep.src = getelementptr inbounds [4 x i8], ptr %src, i64 %ext.iv.2
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %dst High: (4 + (8 * ((zext i32 (-2 + %N) to i64) /u 2))<nuw><nsw> + %dst))
@@ -361,10 +361,10 @@ define void @wider_i32_nssw_does_not_imply_narrower_i8_nssw(ptr %dst, ptr %src, 
 ; CHECK-NEXT:      {0,+,1}<%loop> Added Flags: <nssw>
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Expressions re-written:
-; CHECK-NEXT:      [PSE] %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %ext.iv.1:
+; CHECK-NEXT:      [PSE] %gep.dst = getelementptr inbounds [4 x i8], ptr %dst, i64 %ext.iv.1:
 ; CHECK-NEXT:        ((4 * (sext i32 {0,+,2}<%loop> to i64))<nsw> + %dst)
 ; CHECK-NEXT:        --> {%dst,+,8}<%loop>
-; CHECK-NEXT:      [PSE] %gep.src = getelementptr inbounds i32, ptr %src, i64 %ext.iv.2:
+; CHECK-NEXT:      [PSE] %gep.src = getelementptr inbounds [4 x i8], ptr %src, i64 %ext.iv.2:
 ; CHECK-NEXT:        ((4 * (sext i8 {0,+,1}<%loop> to i64))<nsw> + %src)
 ; CHECK-NEXT:        --> {%src,+,4}<%loop>
 ;
@@ -398,9 +398,9 @@ define void @narrower_i8_nssw_implies_wider_i32_nssw(ptr %dst, ptr %src, i32 %N)
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %ext.iv.1
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds [4 x i8], ptr %dst, i64 %ext.iv.1
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.src = getelementptr inbounds i32, ptr %src, i64 %ext.iv.2
+; CHECK-NEXT:          %gep.src = getelementptr inbounds [4 x i8], ptr %src, i64 %ext.iv.2
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %dst High: (4 + (4 * (zext i32 (-1 + %N) to i64))<nuw><nsw> + %dst))
@@ -414,10 +414,10 @@ define void @narrower_i8_nssw_implies_wider_i32_nssw(ptr %dst, ptr %src, i32 %N)
 ; CHECK-NEXT:      {0,+,2}<%loop> Added Flags: <nssw>
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Expressions re-written:
-; CHECK-NEXT:      [PSE] %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %ext.iv.1:
+; CHECK-NEXT:      [PSE] %gep.dst = getelementptr inbounds [4 x i8], ptr %dst, i64 %ext.iv.1:
 ; CHECK-NEXT:        ((4 * (sext i32 {0,+,1}<nuw><%loop> to i64))<nsw> + %dst)
 ; CHECK-NEXT:        --> {%dst,+,4}<nw><%loop>
-; CHECK-NEXT:      [PSE] %gep.src = getelementptr inbounds i32, ptr %src, i64 %ext.iv.2:
+; CHECK-NEXT:      [PSE] %gep.src = getelementptr inbounds [4 x i8], ptr %src, i64 %ext.iv.2:
 ; CHECK-NEXT:        ((4 * (sext i8 {0,+,2}<%loop> to i64))<nsw> + %src)
 ; CHECK-NEXT:        --> {%src,+,8}<nw><%loop>
 ;

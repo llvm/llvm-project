@@ -9,7 +9,7 @@
 define void @foo(ptr %ptr) {
 ; CHECK-LABEL: define void @foo(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[GEP0:%.*]] = getelementptr i64, ptr [[PTR]], i64 0
+; CHECK-NEXT:    [[GEP0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECL:%.*]] = load <2 x i64>, ptr [[GEP0]], align 4, !sandboxvec [[META0:![0-9]+]]
 ; CHECK-NEXT:    [[UNPACK:%.*]] = extractelement <2 x i64> [[VECL]], i32 0, !sandboxvec [[META0]]
 ; CHECK-NEXT:    [[SUB:%.*]] = sub i64 [[UNPACK]], 0

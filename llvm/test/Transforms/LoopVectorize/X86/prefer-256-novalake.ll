@@ -19,9 +19,9 @@ define void @add_i32(ptr noalias %a, ptr noalias %b, ptr noalias %c, i64 %n) {
 ; YMM-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; YMM:       [[VECTOR_BODY]]:
 ; YMM-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; YMM-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[INDEX]]
-; YMM-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[INDEX]]
-; YMM-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i32, ptr [[C]], i64 [[INDEX]]
+; YMM-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[INDEX]]
+; YMM-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[INDEX]]
+; YMM-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[INDEX]]
 ; YMM-NEXT:    [[WIDE_LOAD:%.*]] = load <8 x i32>, ptr [[TMP1]], align 4
 ; YMM-NEXT:    [[WIDE_LOAD1:%.*]] = load <8 x i32>, ptr [[TMP2]], align 4
 ; YMM-NEXT:    [[TMP4:%.*]] = add <8 x i32> [[WIDE_LOAD]], [[WIDE_LOAD1]]
@@ -37,9 +37,9 @@ define void @add_i32(ptr noalias %a, ptr noalias %b, ptr noalias %c, i64 %n) {
 ; YMM-NEXT:    br label %[[LOOP:.*]]
 ; YMM:       [[LOOP]]:
 ; YMM-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; YMM-NEXT:    [[PA:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IV]]
-; YMM-NEXT:    [[PB:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IV]]
-; YMM-NEXT:    [[PC:%.*]] = getelementptr inbounds i32, ptr [[C]], i64 [[IV]]
+; YMM-NEXT:    [[PA:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IV]]
+; YMM-NEXT:    [[PB:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IV]]
+; YMM-NEXT:    [[PC:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[IV]]
 ; YMM-NEXT:    [[X:%.*]] = load i32, ptr [[PA]], align 4
 ; YMM-NEXT:    [[Y:%.*]] = load i32, ptr [[PB]], align 4
 ; YMM-NEXT:    [[Z:%.*]] = add i32 [[X]], [[Y]]
@@ -64,9 +64,9 @@ define void @add_i32(ptr noalias %a, ptr noalias %b, ptr noalias %c, i64 %n) {
 ; ZMM-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; ZMM:       [[VECTOR_BODY]]:
 ; ZMM-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; ZMM-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[INDEX]]
-; ZMM-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[INDEX]]
-; ZMM-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i32, ptr [[C]], i64 [[INDEX]]
+; ZMM-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[INDEX]]
+; ZMM-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[INDEX]]
+; ZMM-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[INDEX]]
 ; ZMM-NEXT:    [[WIDE_LOAD:%.*]] = load <16 x i32>, ptr [[TMP1]], align 4
 ; ZMM-NEXT:    [[WIDE_LOAD2:%.*]] = load <16 x i32>, ptr [[TMP2]], align 4
 ; ZMM-NEXT:    [[TMP4:%.*]] = add <16 x i32> [[WIDE_LOAD]], [[WIDE_LOAD2]]
@@ -87,9 +87,9 @@ define void @add_i32(ptr noalias %a, ptr noalias %b, ptr noalias %c, i64 %n) {
 ; ZMM-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
 ; ZMM:       [[VEC_EPILOG_VECTOR_BODY]]:
 ; ZMM-NEXT:    [[INDEX4:%.*]] = phi i64 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT7:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
-; ZMM-NEXT:    [[TMP7:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[INDEX4]]
-; ZMM-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[INDEX4]]
-; ZMM-NEXT:    [[TMP9:%.*]] = getelementptr inbounds i32, ptr [[C]], i64 [[INDEX4]]
+; ZMM-NEXT:    [[TMP7:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[INDEX4]]
+; ZMM-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[INDEX4]]
+; ZMM-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[INDEX4]]
 ; ZMM-NEXT:    [[WIDE_LOAD5:%.*]] = load <4 x i32>, ptr [[TMP7]], align 4
 ; ZMM-NEXT:    [[WIDE_LOAD6:%.*]] = load <4 x i32>, ptr [[TMP8]], align 4
 ; ZMM-NEXT:    [[TMP10:%.*]] = add <4 x i32> [[WIDE_LOAD5]], [[WIDE_LOAD6]]
@@ -105,9 +105,9 @@ define void @add_i32(ptr noalias %a, ptr noalias %b, ptr noalias %c, i64 %n) {
 ; ZMM-NEXT:    br label %[[LOOP:.*]]
 ; ZMM:       [[LOOP]]:
 ; ZMM-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[VEC_EPILOG_SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; ZMM-NEXT:    [[PA:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IV]]
-; ZMM-NEXT:    [[PB:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IV]]
-; ZMM-NEXT:    [[PC:%.*]] = getelementptr inbounds i32, ptr [[C]], i64 [[IV]]
+; ZMM-NEXT:    [[PA:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IV]]
+; ZMM-NEXT:    [[PB:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IV]]
+; ZMM-NEXT:    [[PC:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[IV]]
 ; ZMM-NEXT:    [[X:%.*]] = load i32, ptr [[PA]], align 4
 ; ZMM-NEXT:    [[Y:%.*]] = load i32, ptr [[PB]], align 4
 ; ZMM-NEXT:    [[Z:%.*]] = add i32 [[X]], [[Y]]
@@ -150,9 +150,9 @@ define void @fadd_f64(ptr noalias %a, ptr noalias %b, ptr noalias %c, i64 %n) {
 ; YMM-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; YMM:       [[VECTOR_BODY]]:
 ; YMM-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; YMM-NEXT:    [[TMP1:%.*]] = getelementptr inbounds double, ptr [[A]], i64 [[INDEX]]
-; YMM-NEXT:    [[TMP2:%.*]] = getelementptr inbounds double, ptr [[B]], i64 [[INDEX]]
-; YMM-NEXT:    [[TMP3:%.*]] = getelementptr inbounds double, ptr [[C]], i64 [[INDEX]]
+; YMM-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [8 x i8], ptr [[A]], i64 [[INDEX]]
+; YMM-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [8 x i8], ptr [[B]], i64 [[INDEX]]
+; YMM-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [8 x i8], ptr [[C]], i64 [[INDEX]]
 ; YMM-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x double>, ptr [[TMP1]], align 8
 ; YMM-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x double>, ptr [[TMP2]], align 8
 ; YMM-NEXT:    [[TMP4:%.*]] = fadd <4 x double> [[WIDE_LOAD]], [[WIDE_LOAD1]]
@@ -168,9 +168,9 @@ define void @fadd_f64(ptr noalias %a, ptr noalias %b, ptr noalias %c, i64 %n) {
 ; YMM-NEXT:    br label %[[LOOP:.*]]
 ; YMM:       [[LOOP]]:
 ; YMM-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; YMM-NEXT:    [[PA:%.*]] = getelementptr inbounds double, ptr [[A]], i64 [[IV]]
-; YMM-NEXT:    [[PB:%.*]] = getelementptr inbounds double, ptr [[B]], i64 [[IV]]
-; YMM-NEXT:    [[PC:%.*]] = getelementptr inbounds double, ptr [[C]], i64 [[IV]]
+; YMM-NEXT:    [[PA:%.*]] = getelementptr inbounds [8 x i8], ptr [[A]], i64 [[IV]]
+; YMM-NEXT:    [[PB:%.*]] = getelementptr inbounds [8 x i8], ptr [[B]], i64 [[IV]]
+; YMM-NEXT:    [[PC:%.*]] = getelementptr inbounds [8 x i8], ptr [[C]], i64 [[IV]]
 ; YMM-NEXT:    [[X:%.*]] = load double, ptr [[PA]], align 8
 ; YMM-NEXT:    [[Y:%.*]] = load double, ptr [[PB]], align 8
 ; YMM-NEXT:    [[Z:%.*]] = fadd double [[X]], [[Y]]
@@ -192,9 +192,9 @@ define void @fadd_f64(ptr noalias %a, ptr noalias %b, ptr noalias %c, i64 %n) {
 ; ZMM-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; ZMM:       [[VECTOR_BODY]]:
 ; ZMM-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; ZMM-NEXT:    [[TMP1:%.*]] = getelementptr inbounds double, ptr [[A]], i64 [[INDEX]]
-; ZMM-NEXT:    [[TMP2:%.*]] = getelementptr inbounds double, ptr [[B]], i64 [[INDEX]]
-; ZMM-NEXT:    [[TMP3:%.*]] = getelementptr inbounds double, ptr [[C]], i64 [[INDEX]]
+; ZMM-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [8 x i8], ptr [[A]], i64 [[INDEX]]
+; ZMM-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [8 x i8], ptr [[B]], i64 [[INDEX]]
+; ZMM-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [8 x i8], ptr [[C]], i64 [[INDEX]]
 ; ZMM-NEXT:    [[WIDE_LOAD:%.*]] = load <8 x double>, ptr [[TMP1]], align 8
 ; ZMM-NEXT:    [[WIDE_LOAD1:%.*]] = load <8 x double>, ptr [[TMP2]], align 8
 ; ZMM-NEXT:    [[TMP4:%.*]] = fadd <8 x double> [[WIDE_LOAD]], [[WIDE_LOAD1]]
@@ -210,9 +210,9 @@ define void @fadd_f64(ptr noalias %a, ptr noalias %b, ptr noalias %c, i64 %n) {
 ; ZMM-NEXT:    br label %[[LOOP:.*]]
 ; ZMM:       [[LOOP]]:
 ; ZMM-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; ZMM-NEXT:    [[PA:%.*]] = getelementptr inbounds double, ptr [[A]], i64 [[IV]]
-; ZMM-NEXT:    [[PB:%.*]] = getelementptr inbounds double, ptr [[B]], i64 [[IV]]
-; ZMM-NEXT:    [[PC:%.*]] = getelementptr inbounds double, ptr [[C]], i64 [[IV]]
+; ZMM-NEXT:    [[PA:%.*]] = getelementptr inbounds [8 x i8], ptr [[A]], i64 [[IV]]
+; ZMM-NEXT:    [[PB:%.*]] = getelementptr inbounds [8 x i8], ptr [[B]], i64 [[IV]]
+; ZMM-NEXT:    [[PC:%.*]] = getelementptr inbounds [8 x i8], ptr [[C]], i64 [[IV]]
 ; ZMM-NEXT:    [[X:%.*]] = load double, ptr [[PA]], align 8
 ; ZMM-NEXT:    [[Y:%.*]] = load double, ptr [[PB]], align 8
 ; ZMM-NEXT:    [[Z:%.*]] = fadd double [[X]], [[Y]]

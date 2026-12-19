@@ -71,11 +71,11 @@ define void @test2(i1 %c, ptr %ptr, i64 %N) {
 ; CHECK-NEXT:    br i1 [[CMP1]], label [[LATCH]], label [[LOR_RHS:%.*]]
 ; CHECK:       lor.rhs:
 ; CHECK-NEXT:    [[IV_ADD_1:%.*]] = add i64 [[IV]], 1
-; CHECK-NEXT:    [[IDX_1:%.*]] = getelementptr inbounds i16, ptr [[PTR:%.*]], i64 [[IV_ADD_1]]
+; CHECK-NEXT:    [[IDX_1:%.*]] = getelementptr inbounds [2 x i8], ptr [[PTR:%.*]], i64 [[IV_ADD_1]]
 ; CHECK-NEXT:    call void @use.i16(ptr [[IDX_1]])
 ; CHECK-NEXT:    ret void
 ; CHECK:       if.else:
-; CHECK-NEXT:    [[IDX_2:%.*]] = getelementptr inbounds i16, ptr [[PTR]], i64 [[PHIOFOPS]]
+; CHECK-NEXT:    [[IDX_2:%.*]] = getelementptr inbounds [2 x i8], ptr [[PTR]], i64 [[PHIOFOPS]]
 ; CHECK-NEXT:    call void @use.i16(ptr [[IDX_2]])
 ; CHECK-NEXT:    br label [[LATCH]]
 ; CHECK:       latch:

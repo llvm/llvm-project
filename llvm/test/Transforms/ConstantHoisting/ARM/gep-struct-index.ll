@@ -1,4 +1,4 @@
-; RUN: opt -passes=consthoist -S < %s | FileCheck %s
+; RUN: opt -irparser-canonicalize-geps=false -passes=consthoist -S < %s | FileCheck %s
 target triple = "thumbv6m-none-eabi"
 
 %T = type { i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32,

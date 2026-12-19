@@ -10,10 +10,10 @@ define ptr addrspace(1) @test(ptr addrspace(1) %base_obj_x, ptr addrspace(1) %ba
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br i1 [[RUNTIME_CONDITION:%.*]], label [[HERE:%.*]], label [[THERE:%.*]]
 ; CHECK:       here:
-; CHECK-NEXT:    [[X:%.*]] = getelementptr i64, ptr addrspace(1) [[BASE_OBJ_X:%.*]], i32 1
+; CHECK-NEXT:    [[X:%.*]] = getelementptr i8, ptr addrspace(1) [[BASE_OBJ_X:%.*]], i64 8
 ; CHECK-NEXT:    br label [[MERGE:%.*]]
 ; CHECK:       there:
-; CHECK-NEXT:    [[Y:%.*]] = getelementptr i64, ptr addrspace(1) [[BASE_OBJ_Y:%.*]], i32 1
+; CHECK-NEXT:    [[Y:%.*]] = getelementptr i8, ptr addrspace(1) [[BASE_OBJ_Y:%.*]], i64 8
 ; CHECK-NEXT:    br label [[MERGE]]
 ; CHECK:       merge:
 ; CHECK-NEXT:    [[MERGED_VALUE_BASE:%.*]] = phi ptr addrspace(1) [ [[BASE_OBJ_X]], [[HERE]] ], [ [[BASE_OBJ_Y]], [[THERE]] ], !is_base_value !0

@@ -13,7 +13,7 @@ define internal i32 @callee(i1 %C, ptr %A) {
 ; CHECK:       T:
 ; CHECK-NEXT:    ret i32 [[A_0]]
 ; CHECK:       F:
-; CHECK-NEXT:    [[A_2:%.*]] = getelementptr i32, ptr [[A]], i32 2
+; CHECK-NEXT:    [[A_2:%.*]] = getelementptr i8, ptr [[A]], i64 8
 ; CHECK-NEXT:    [[R:%.*]] = load i32, ptr [[A_2]], align 4
 ; CHECK-NEXT:    ret i32 [[R]]
 ;

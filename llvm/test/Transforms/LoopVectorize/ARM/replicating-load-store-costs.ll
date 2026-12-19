@@ -35,7 +35,7 @@ define void @replicating_load_used_by_other_load(i32 %arg, ptr %a, ptr noalias %
 ; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr [[A]], i32 [[XOR_7]]
 ; CHECK-NEXT:    [[LD:%.*]] = load i8, ptr [[GEP]], align 1
 ; CHECK-NEXT:    [[ZEXT:%.*]] = zext i8 [[LD]] to i32
-; CHECK-NEXT:    [[GEP_2:%.*]] = getelementptr i32, ptr [[DST]], i32 [[ZEXT]]
+; CHECK-NEXT:    [[GEP_2:%.*]] = getelementptr [4 x i8], ptr [[DST]], i32 [[ZEXT]]
 ; CHECK-NEXT:    store i32 0, ptr [[GEP_2]], align 4
 ; CHECK-NEXT:    [[IV_NEXT]] = add i32 [[IV]], 1
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[IV_NEXT]], 100

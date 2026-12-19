@@ -12,25 +12,25 @@
 define amdgpu_kernel void @load_fed_gather(ptr addrspace(1) %out, ptr addrspace(1) %in) {
 ; NOPACKED-LABEL: define amdgpu_kernel void @load_fed_gather(
 ; NOPACKED-SAME: ptr addrspace(1) [[OUT:%.*]], ptr addrspace(1) [[IN:%.*]]) #[[ATTR0:[0-9]+]] {
-; NOPACKED-NEXT:    [[Q0:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[IN]], i64 0
-; NOPACKED-NEXT:    [[Q1:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[IN]], i64 17
+; NOPACKED-NEXT:    [[Q0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[IN]], i64 0
+; NOPACKED-NEXT:    [[Q1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[IN]], i64 68
 ; NOPACKED-NEXT:    [[L0:%.*]] = load float, ptr addrspace(1) [[Q0]], align 4
 ; NOPACKED-NEXT:    [[L1:%.*]] = load float, ptr addrspace(1) [[Q1]], align 4
 ; NOPACKED-NEXT:    [[R0:%.*]] = fadd float [[L0]], 1.000000e+00
 ; NOPACKED-NEXT:    [[R1:%.*]] = fadd float [[L1]], 2.000000e+00
-; NOPACKED-NEXT:    [[P0:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 0
-; NOPACKED-NEXT:    [[P1:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 1
+; NOPACKED-NEXT:    [[P0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[OUT]], i64 0
+; NOPACKED-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[OUT]], i64 4
 ; NOPACKED-NEXT:    store float [[R0]], ptr addrspace(1) [[P0]], align 8
 ; NOPACKED-NEXT:    store float [[R1]], ptr addrspace(1) [[P1]], align 4
 ; NOPACKED-NEXT:    ret void
 ;
 ; GFX90A-LABEL: define amdgpu_kernel void @load_fed_gather(
 ; GFX90A-SAME: ptr addrspace(1) [[OUT:%.*]], ptr addrspace(1) [[IN:%.*]]) #[[ATTR0:[0-9]+]] {
-; GFX90A-NEXT:    [[Q0:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[IN]], i64 0
-; GFX90A-NEXT:    [[Q1:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[IN]], i64 17
+; GFX90A-NEXT:    [[Q0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[IN]], i64 0
+; GFX90A-NEXT:    [[Q1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[IN]], i64 68
 ; GFX90A-NEXT:    [[L0:%.*]] = load float, ptr addrspace(1) [[Q0]], align 4
 ; GFX90A-NEXT:    [[L1:%.*]] = load float, ptr addrspace(1) [[Q1]], align 4
-; GFX90A-NEXT:    [[P0:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 0
+; GFX90A-NEXT:    [[P0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[OUT]], i64 0
 ; GFX90A-NEXT:    [[TMP1:%.*]] = insertelement <2 x float> poison, float [[L0]], i64 0
 ; GFX90A-NEXT:    [[TMP2:%.*]] = insertelement <2 x float> [[TMP1]], float [[L1]], i64 1
 ; GFX90A-NEXT:    [[TMP3:%.*]] = fadd <2 x float> [[TMP2]], <float 1.000000e+00, float 2.000000e+00>
@@ -39,11 +39,11 @@ define amdgpu_kernel void @load_fed_gather(ptr addrspace(1) %out, ptr addrspace(
 ;
 ; GFX1250-LABEL: define amdgpu_kernel void @load_fed_gather(
 ; GFX1250-SAME: ptr addrspace(1) [[OUT:%.*]], ptr addrspace(1) [[IN:%.*]]) #[[ATTR0:[0-9]+]] {
-; GFX1250-NEXT:    [[Q0:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[IN]], i64 0
-; GFX1250-NEXT:    [[Q1:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[IN]], i64 17
+; GFX1250-NEXT:    [[Q0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[IN]], i64 0
+; GFX1250-NEXT:    [[Q1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[IN]], i64 68
 ; GFX1250-NEXT:    [[L0:%.*]] = load float, ptr addrspace(1) [[Q0]], align 4
 ; GFX1250-NEXT:    [[L1:%.*]] = load float, ptr addrspace(1) [[Q1]], align 4
-; GFX1250-NEXT:    [[P0:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 0
+; GFX1250-NEXT:    [[P0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[OUT]], i64 0
 ; GFX1250-NEXT:    [[TMP1:%.*]] = insertelement <2 x float> poison, float [[L0]], i64 0
 ; GFX1250-NEXT:    [[TMP2:%.*]] = insertelement <2 x float> [[TMP1]], float [[L1]], i64 1
 ; GFX1250-NEXT:    [[TMP3:%.*]] = fadd <2 x float> [[TMP2]], <float 1.000000e+00, float 2.000000e+00>
@@ -84,8 +84,8 @@ define amdgpu_kernel void @compute_fed_gather(ptr addrspace(1) %out, float %a, f
 ; NOPACKED-NEXT:    [[L1:%.*]] = call float @llvm.amdgcn.rcp.f32(float [[B]])
 ; NOPACKED-NEXT:    [[R0:%.*]] = fadd float [[L0]], 1.000000e+00
 ; NOPACKED-NEXT:    [[R1:%.*]] = fadd float [[L1]], 2.000000e+00
-; NOPACKED-NEXT:    [[P0:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 0
-; NOPACKED-NEXT:    [[P1:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 1
+; NOPACKED-NEXT:    [[P0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[OUT]], i64 0
+; NOPACKED-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[OUT]], i64 4
 ; NOPACKED-NEXT:    store float [[R0]], ptr addrspace(1) [[P0]], align 8
 ; NOPACKED-NEXT:    store float [[R1]], ptr addrspace(1) [[P1]], align 4
 ; NOPACKED-NEXT:    ret void
@@ -96,8 +96,8 @@ define amdgpu_kernel void @compute_fed_gather(ptr addrspace(1) %out, float %a, f
 ; GFX90A-NEXT:    [[L1:%.*]] = call float @llvm.amdgcn.rcp.f32(float [[B]])
 ; GFX90A-NEXT:    [[R0:%.*]] = fadd float [[L0]], 1.000000e+00
 ; GFX90A-NEXT:    [[R1:%.*]] = fadd float [[L1]], 2.000000e+00
-; GFX90A-NEXT:    [[P0:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 0
-; GFX90A-NEXT:    [[P1:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 1
+; GFX90A-NEXT:    [[P0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[OUT]], i64 0
+; GFX90A-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[OUT]], i64 4
 ; GFX90A-NEXT:    store float [[R0]], ptr addrspace(1) [[P0]], align 8
 ; GFX90A-NEXT:    store float [[R1]], ptr addrspace(1) [[P1]], align 4
 ; GFX90A-NEXT:    ret void
@@ -108,8 +108,8 @@ define amdgpu_kernel void @compute_fed_gather(ptr addrspace(1) %out, float %a, f
 ; GFX1250-NEXT:    [[L1:%.*]] = call float @llvm.amdgcn.rcp.f32(float [[B]])
 ; GFX1250-NEXT:    [[R0:%.*]] = fadd float [[L0]], 1.000000e+00
 ; GFX1250-NEXT:    [[R1:%.*]] = fadd float [[L1]], 2.000000e+00
-; GFX1250-NEXT:    [[P0:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 0
-; GFX1250-NEXT:    [[P1:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 1
+; GFX1250-NEXT:    [[P0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[OUT]], i64 0
+; GFX1250-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[OUT]], i64 4
 ; GFX1250-NEXT:    store float [[R0]], ptr addrspace(1) [[P0]], align 8
 ; GFX1250-NEXT:    store float [[R1]], ptr addrspace(1) [[P1]], align 4
 ; GFX1250-NEXT:    ret void

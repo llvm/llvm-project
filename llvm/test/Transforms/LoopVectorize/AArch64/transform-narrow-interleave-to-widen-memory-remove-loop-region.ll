@@ -15,7 +15,7 @@ define void @load_store_interleave_group_tc_2(ptr noalias %data) {
 ; VF2:       [[VECTOR_BODY]]:
 ; VF2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; VF2-NEXT:    [[TMP0:%.*]] = shl nsw i64 [[INDEX]], 1
-; VF2-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i64, ptr [[DATA]], i64 [[TMP0]]
+; VF2-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [8 x i8], ptr [[DATA]], i64 [[TMP0]]
 ; VF2-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x i64>, ptr [[TMP1]], align 8
 ; VF2-NEXT:    store <2 x i64> [[WIDE_LOAD]], ptr [[TMP1]], align 8
 ; VF2-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 1
@@ -37,7 +37,7 @@ define void @load_store_interleave_group_tc_2(ptr noalias %data) {
 ; VF4:       [[PRED_STORE_IF]]:
 ; VF4-NEXT:    [[TMP0:%.*]] = load i64, ptr [[DATA]], align 8
 ; VF4-NEXT:    store i64 [[TMP0]], ptr [[DATA]], align 8
-; VF4-NEXT:    [[TMP7:%.*]] = getelementptr inbounds i64, ptr [[DATA]], i64 1
+; VF4-NEXT:    [[TMP7:%.*]] = getelementptr inbounds [8 x i8], ptr [[DATA]], i64 1
 ; VF4-NEXT:    [[TMP8:%.*]] = load i64, ptr [[TMP7]], align 8
 ; VF4-NEXT:    store i64 [[TMP8]], ptr [[TMP7]], align 8
 ; VF4-NEXT:    br label %[[PRED_STORE_CONTINUE]]
@@ -45,11 +45,11 @@ define void @load_store_interleave_group_tc_2(ptr noalias %data) {
 ; VF4-NEXT:    br i1 true, label %[[PRED_STORE_IF1:.*]], label %[[PRED_STORE_CONTINUE2:.*]]
 ; VF4:       [[PRED_STORE_IF1]]:
 ; VF4-NEXT:    [[TMP11:%.*]] = shl nsw i64 1, 1
-; VF4-NEXT:    [[TMP12:%.*]] = getelementptr inbounds i64, ptr [[DATA]], i64 [[TMP11]]
+; VF4-NEXT:    [[TMP12:%.*]] = getelementptr inbounds [8 x i8], ptr [[DATA]], i64 [[TMP11]]
 ; VF4-NEXT:    [[TMP13:%.*]] = load i64, ptr [[TMP12]], align 8
 ; VF4-NEXT:    store i64 [[TMP13]], ptr [[TMP12]], align 8
 ; VF4-NEXT:    [[TMP14:%.*]] = or disjoint i64 [[TMP11]], 1
-; VF4-NEXT:    [[TMP15:%.*]] = getelementptr inbounds i64, ptr [[DATA]], i64 [[TMP14]]
+; VF4-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [8 x i8], ptr [[DATA]], i64 [[TMP14]]
 ; VF4-NEXT:    [[TMP16:%.*]] = load i64, ptr [[TMP15]], align 8
 ; VF4-NEXT:    store i64 [[TMP16]], ptr [[TMP15]], align 8
 ; VF4-NEXT:    br label %[[PRED_STORE_CONTINUE2]]
@@ -57,11 +57,11 @@ define void @load_store_interleave_group_tc_2(ptr noalias %data) {
 ; VF4-NEXT:    br i1 false, label %[[PRED_STORE_IF3:.*]], label %[[PRED_STORE_CONTINUE4:.*]]
 ; VF4:       [[PRED_STORE_IF3]]:
 ; VF4-NEXT:    [[TMP19:%.*]] = shl nsw i64 2, 1
-; VF4-NEXT:    [[TMP20:%.*]] = getelementptr inbounds i64, ptr [[DATA]], i64 [[TMP19]]
+; VF4-NEXT:    [[TMP20:%.*]] = getelementptr inbounds [8 x i8], ptr [[DATA]], i64 [[TMP19]]
 ; VF4-NEXT:    [[TMP21:%.*]] = load i64, ptr [[TMP20]], align 8
 ; VF4-NEXT:    store i64 [[TMP21]], ptr [[TMP20]], align 8
 ; VF4-NEXT:    [[TMP22:%.*]] = or disjoint i64 [[TMP19]], 1
-; VF4-NEXT:    [[TMP23:%.*]] = getelementptr inbounds i64, ptr [[DATA]], i64 [[TMP22]]
+; VF4-NEXT:    [[TMP23:%.*]] = getelementptr inbounds [8 x i8], ptr [[DATA]], i64 [[TMP22]]
 ; VF4-NEXT:    [[TMP24:%.*]] = load i64, ptr [[TMP23]], align 8
 ; VF4-NEXT:    store i64 [[TMP24]], ptr [[TMP23]], align 8
 ; VF4-NEXT:    br label %[[PRED_STORE_CONTINUE4]]
@@ -69,11 +69,11 @@ define void @load_store_interleave_group_tc_2(ptr noalias %data) {
 ; VF4-NEXT:    br i1 false, label %[[PRED_STORE_IF5:.*]], label %[[PRED_STORE_CONTINUE6:.*]]
 ; VF4:       [[PRED_STORE_IF5]]:
 ; VF4-NEXT:    [[TMP27:%.*]] = shl nsw i64 3, 1
-; VF4-NEXT:    [[DATA_0:%.*]] = getelementptr inbounds i64, ptr [[DATA]], i64 [[TMP27]]
+; VF4-NEXT:    [[DATA_0:%.*]] = getelementptr inbounds [8 x i8], ptr [[DATA]], i64 [[TMP27]]
 ; VF4-NEXT:    [[L_0:%.*]] = load i64, ptr [[DATA_0]], align 8
 ; VF4-NEXT:    store i64 [[L_0]], ptr [[DATA_0]], align 8
 ; VF4-NEXT:    [[ADD_1:%.*]] = or disjoint i64 [[TMP27]], 1
-; VF4-NEXT:    [[DATA_1:%.*]] = getelementptr inbounds i64, ptr [[DATA]], i64 [[ADD_1]]
+; VF4-NEXT:    [[DATA_1:%.*]] = getelementptr inbounds [8 x i8], ptr [[DATA]], i64 [[ADD_1]]
 ; VF4-NEXT:    [[L_1:%.*]] = load i64, ptr [[DATA_1]], align 8
 ; VF4-NEXT:    store i64 [[L_1]], ptr [[DATA_1]], align 8
 ; VF4-NEXT:    br label %[[PRED_STORE_CONTINUE6]]
@@ -186,8 +186,8 @@ define void @test_complex_add_float_tc_4(ptr %res, ptr noalias %A, ptr noalias %
 ; VF2-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; VF2:       [[VECTOR_BODY]]:
 ; VF2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; VF2-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[A]], i64 [[INDEX]]
-; VF2-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[B]], i64 [[INDEX]]
+; VF2-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[A]], i64 [[INDEX]]
+; VF2-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[B]], i64 [[INDEX]]
 ; VF2-NEXT:    [[WIDE_VEC:%.*]] = load <4 x float>, ptr [[TMP1]], align 4
 ; VF2-NEXT:    [[STRIDED_VEC:%.*]] = shufflevector <4 x float> [[WIDE_VEC]], <4 x float> poison, <2 x i32> <i32 0, i32 2>
 ; VF2-NEXT:    [[STRIDED_VEC1:%.*]] = shufflevector <4 x float> [[WIDE_VEC]], <4 x float> poison, <2 x i32> <i32 1, i32 3>
@@ -196,7 +196,7 @@ define void @test_complex_add_float_tc_4(ptr %res, ptr noalias %A, ptr noalias %
 ; VF2-NEXT:    [[STRIDED_VEC4:%.*]] = shufflevector <4 x float> [[WIDE_VEC2]], <4 x float> poison, <2 x i32> <i32 1, i32 3>
 ; VF2-NEXT:    [[TMP3:%.*]] = fadd <2 x float> [[STRIDED_VEC]], [[STRIDED_VEC3]]
 ; VF2-NEXT:    [[TMP4:%.*]] = fadd <2 x float> [[STRIDED_VEC1]], [[STRIDED_VEC4]]
-; VF2-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[RES]], i64 [[INDEX]]
+; VF2-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[RES]], i64 [[INDEX]]
 ; VF2-NEXT:    [[TMP6:%.*]] = shufflevector <2 x float> [[TMP3]], <2 x float> [[TMP4]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
 ; VF2-NEXT:    [[INTERLEAVED_VEC:%.*]] = shufflevector <4 x float> [[TMP6]], <4 x float> poison, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
 ; VF2-NEXT:    store <4 x float> [[INTERLEAVED_VEC]], ptr [[TMP5]], align 4

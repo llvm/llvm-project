@@ -6,13 +6,13 @@ define i32 @test(i32 %a, i32 %b, i32 %c) optsize {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[REF_TMP:%.*]] = alloca [3 x i32], align 4
 ; CHECK-NEXT:    store i32 [[A:%.*]], ptr [[REF_TMP]], align 4
-; CHECK-NEXT:    [[ARRAYINIT_ELEMENT:%.*]] = getelementptr inbounds [3 x i32], ptr [[REF_TMP]], i64 0, i64 1
+; CHECK-NEXT:    [[ARRAYINIT_ELEMENT:%.*]] = getelementptr inbounds i8, ptr [[REF_TMP]], i64 4
 ; CHECK-NEXT:    store i32 [[B:%.*]], ptr [[ARRAYINIT_ELEMENT]], align 4
-; CHECK-NEXT:    [[ARRAYINIT_ELEMENT1:%.*]] = getelementptr inbounds [3 x i32], ptr [[REF_TMP]], i64 0, i64 2
+; CHECK-NEXT:    [[ARRAYINIT_ELEMENT1:%.*]] = getelementptr inbounds i8, ptr [[REF_TMP]], i64 8
 ; CHECK-NEXT:    store i32 [[C:%.*]], ptr [[ARRAYINIT_ELEMENT1]], align 4
 ; CHECK-NEXT:    [[CMP_I_I_I3:%.*]] = icmp slt i32 [[A]], [[B]]
 ; CHECK-NEXT:    [[SPEC_SELECT_I_I4:%.*]] = select i1 [[CMP_I_I_I3]], ptr [[ARRAYINIT_ELEMENT]], ptr [[REF_TMP]]
-; CHECK-NEXT:    [[INCDEC_PTR_I_I5:%.*]] = getelementptr inbounds [3 x i32], ptr [[REF_TMP]], i64 0, i64 2
+; CHECK-NEXT:    [[INCDEC_PTR_I_I5:%.*]] = getelementptr inbounds i8, ptr [[REF_TMP]], i64 8
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[DOTPRE:%.*]] = load i32, ptr [[SPEC_SELECT_I_I4]], align 4

@@ -59,7 +59,7 @@ define i32 @ashr_exact_keep(i32 %a, i32 %b) {
 
 ; CHECK-LABEL: @getelementptr_inbounds_nuw_drop_both(
 ; INTERESTING: getelementptr
-; RESULT: getelementptr i32, ptr %a, i64 %b
+; RESULT: getelementptr [4 x i8], ptr %a, i64 %b
 define ptr @getelementptr_inbounds_nuw_drop_both(ptr %a, i64 %b) {
   %op = getelementptr inbounds nuw i32, ptr %a, i64 %b
   ret ptr %op
@@ -67,7 +67,7 @@ define ptr @getelementptr_inbounds_nuw_drop_both(ptr %a, i64 %b) {
 
 ; CHECK-LABEL: @getelementptr_inbounds_keep_only_inbounds(
 ; INTERESTING: inbounds
-; RESULT: getelementptr inbounds i32, ptr %a, i64 %b
+; RESULT: getelementptr inbounds [4 x i8], ptr %a, i64 %b
 define ptr @getelementptr_inbounds_keep_only_inbounds(ptr %a, i64 %b) {
   %op = getelementptr inbounds nuw i32, ptr %a, i64 %b
   ret ptr %op
@@ -75,7 +75,7 @@ define ptr @getelementptr_inbounds_keep_only_inbounds(ptr %a, i64 %b) {
 
 ; CHECK-LABEL: @getelementptr_inbounds_relax_to_nusw(
 ; INTERESTING: getelementptr {{inbounds|nusw}}
-; RESULT: getelementptr nusw i32, ptr %a, i64 %b
+; RESULT: getelementptr nusw [4 x i8], ptr %a, i64 %b
 define ptr @getelementptr_inbounds_relax_to_nusw(ptr %a, i64 %b) {
   %op = getelementptr inbounds i32, ptr %a, i64 %b
   ret ptr %op

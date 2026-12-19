@@ -7,12 +7,12 @@ define amdgpu_kernel void @exp2_combine(ptr addrspace(1) %arg) {
 ; GFX9-SAME: ptr addrspace(1) [[ARG:%.*]]) {
 ; GFX9-NEXT:    [[TID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GFX9-NEXT:    [[IDX:%.*]] = zext i32 [[TID]] to i64
-; GFX9-NEXT:    [[PTR0:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[ARG]], i64 [[IDX]]
+; GFX9-NEXT:    [[PTR0:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[ARG]], i64 [[IDX]]
 ; GFX9-NEXT:    [[VAL0:%.*]] = load float, ptr addrspace(1) [[PTR0]], align 4
 ; GFX9-NEXT:    [[EXP0:%.*]] = call float @llvm.exp2.f32(float [[VAL0]])
 ; GFX9-NEXT:    store float [[EXP0]], ptr addrspace(1) [[PTR0]], align 4
 ; GFX9-NEXT:    [[IDX1:%.*]] = add nuw nsw i64 [[IDX]], 1
-; GFX9-NEXT:    [[PTR1:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[ARG]], i64 [[IDX1]]
+; GFX9-NEXT:    [[PTR1:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[ARG]], i64 [[IDX1]]
 ; GFX9-NEXT:    [[VAL1:%.*]] = load float, ptr addrspace(1) [[PTR1]], align 4
 ; GFX9-NEXT:    [[EXP1:%.*]] = call float @llvm.exp2.f32(float [[VAL1]])
 ; GFX9-NEXT:    store float [[EXP1]], ptr addrspace(1) [[PTR1]], align 4
@@ -22,7 +22,7 @@ define amdgpu_kernel void @exp2_combine(ptr addrspace(1) %arg) {
 ; GFX1250-SAME: ptr addrspace(1) [[ARG:%.*]]) {
 ; GFX1250-NEXT:    [[TID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GFX1250-NEXT:    [[IDX:%.*]] = zext i32 [[TID]] to i64
-; GFX1250-NEXT:    [[PTR0:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[ARG]], i64 [[IDX]]
+; GFX1250-NEXT:    [[PTR0:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[ARG]], i64 [[IDX]]
 ; GFX1250-NEXT:    [[TMP1:%.*]] = load <2 x float>, ptr addrspace(1) [[PTR0]], align 4
 ; GFX1250-NEXT:    [[TMP2:%.*]] = call <2 x float> @llvm.exp2.v2f32(<2 x float> [[TMP1]])
 ; GFX1250-NEXT:    store <2 x float> [[TMP2]], ptr addrspace(1) [[PTR0]], align 4
@@ -47,12 +47,12 @@ define amdgpu_kernel void @exp_afn_combine(ptr addrspace(1) %arg) {
 ; GFX9-SAME: ptr addrspace(1) [[ARG:%.*]]) {
 ; GFX9-NEXT:    [[TID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GFX9-NEXT:    [[IDX:%.*]] = zext i32 [[TID]] to i64
-; GFX9-NEXT:    [[PTR0:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[ARG]], i64 [[IDX]]
+; GFX9-NEXT:    [[PTR0:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[ARG]], i64 [[IDX]]
 ; GFX9-NEXT:    [[VAL0:%.*]] = load float, ptr addrspace(1) [[PTR0]], align 4
 ; GFX9-NEXT:    [[EXP0:%.*]] = call afn float @llvm.exp.f32(float [[VAL0]])
 ; GFX9-NEXT:    store float [[EXP0]], ptr addrspace(1) [[PTR0]], align 4
 ; GFX9-NEXT:    [[IDX1:%.*]] = add nuw nsw i64 [[IDX]], 1
-; GFX9-NEXT:    [[PTR1:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[ARG]], i64 [[IDX1]]
+; GFX9-NEXT:    [[PTR1:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[ARG]], i64 [[IDX1]]
 ; GFX9-NEXT:    [[VAL1:%.*]] = load float, ptr addrspace(1) [[PTR1]], align 4
 ; GFX9-NEXT:    [[EXP1:%.*]] = call afn float @llvm.exp.f32(float [[VAL1]])
 ; GFX9-NEXT:    store float [[EXP1]], ptr addrspace(1) [[PTR1]], align 4
@@ -62,7 +62,7 @@ define amdgpu_kernel void @exp_afn_combine(ptr addrspace(1) %arg) {
 ; GFX1250-SAME: ptr addrspace(1) [[ARG:%.*]]) {
 ; GFX1250-NEXT:    [[TID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GFX1250-NEXT:    [[IDX:%.*]] = zext i32 [[TID]] to i64
-; GFX1250-NEXT:    [[PTR0:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[ARG]], i64 [[IDX]]
+; GFX1250-NEXT:    [[PTR0:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[ARG]], i64 [[IDX]]
 ; GFX1250-NEXT:    [[TMP1:%.*]] = load <2 x float>, ptr addrspace(1) [[PTR0]], align 4
 ; GFX1250-NEXT:    [[TMP2:%.*]] = call afn <2 x float> @llvm.exp.v2f32(<2 x float> [[TMP1]])
 ; GFX1250-NEXT:    store <2 x float> [[TMP2]], ptr addrspace(1) [[PTR0]], align 4

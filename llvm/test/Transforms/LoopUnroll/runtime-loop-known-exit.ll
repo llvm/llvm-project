@@ -69,13 +69,13 @@ define void @latch_exit_count_umin_seq_with_urem(ptr %a, i64 %n, i64 %m, i64 %y,
 ; CHECK-NEXT:    [[C_0:%.*]] = icmp eq i64 [[IV]], [[N:%.*]]
 ; CHECK-NEXT:    br i1 [[C_0]], label [[EXIT_EPILOG_LCSSA_LOOPEXIT:%.*]], label [[LOOP_LATCH:%.*]]
 ; CHECK:       loop.latch:
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i64, ptr [[A:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [8 x i8], ptr [[A:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    store i64 [[IV]], ptr [[GEP]], align 4
 ; CHECK-NEXT:    [[IV_NEXT:%.*]] = add nuw nsw i64 [[IV]], 1
 ; CHECK-NEXT:    [[C_0_1:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[C_0_1]], label [[EXIT_EPILOG_LCSSA_LOOPEXIT]], label [[LOOP_LATCH_1]]
 ; CHECK:       loop.latch.1:
-; CHECK-NEXT:    [[GEP_1:%.*]] = getelementptr i64, ptr [[A]], i64 [[IV_NEXT]]
+; CHECK-NEXT:    [[GEP_1:%.*]] = getelementptr [8 x i8], ptr [[A]], i64 [[IV_NEXT]]
 ; CHECK-NEXT:    store i64 [[IV_NEXT]], ptr [[GEP_1]], align 4
 ; CHECK-NEXT:    [[IV_NEXT_1]] = add nuw i64 [[IV]], 2
 ; CHECK-NEXT:    [[NITER_NEXT_1]] = add i64 [[NITER]], 2
@@ -94,7 +94,7 @@ define void @latch_exit_count_umin_seq_with_urem(ptr %a, i64 %n, i64 %m, i64 %y,
 ; CHECK-NEXT:    [[C_0_EPIL:%.*]] = icmp eq i64 [[IV_EPIL_INIT]], [[N]]
 ; CHECK-NEXT:    br i1 [[C_0_EPIL]], label [[EXIT_EPILOG_LCSSA:%.*]], label [[LOOP_LATCH_EPIL:%.*]]
 ; CHECK:       loop.latch.epil:
-; CHECK-NEXT:    [[GEP_EPIL:%.*]] = getelementptr i64, ptr [[A]], i64 [[IV_EPIL_INIT]]
+; CHECK-NEXT:    [[GEP_EPIL:%.*]] = getelementptr [8 x i8], ptr [[A]], i64 [[IV_EPIL_INIT]]
 ; CHECK-NEXT:    store i64 [[IV_EPIL_INIT]], ptr [[GEP_EPIL]], align 4
 ; CHECK-NEXT:    br label [[EXIT_EPILOG_LCSSA]]
 ; CHECK:       exit.epilog-lcssa.loopexit:

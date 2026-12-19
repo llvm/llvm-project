@@ -33,7 +33,7 @@ define  <4 x i8> @test(<4 x i8> %v, ptr %x) {
 define  <2 x i8> @test2(<2 x i8> %t6, ptr %t1) {
 ; CHECK-LABEL: @test2(
 ; CHECK-NEXT:    [[T3:%.*]] = load i32, ptr [[T1:%.*]], align 4
-; CHECK-NEXT:    [[T4:%.*]] = getelementptr inbounds i32, ptr [[T1]], i64 1
+; CHECK-NEXT:    [[T4:%.*]] = getelementptr inbounds i8, ptr [[T1]], i64 4
 ; CHECK-NEXT:    [[T5:%.*]] = load i32, ptr [[T4]], align 4
 ; CHECK-NEXT:    [[T7:%.*]] = trunc i32 [[T3]] to i8
 ; CHECK-NEXT:    [[T8:%.*]] = insertelement <2 x i8> [[T6:%.*]], i8 [[T7]], i64 0
@@ -64,7 +64,7 @@ define  <2 x i8> @test2(<2 x i8> %t6, ptr %t1) {
 define  <2 x i8> @test_reorder(<2 x i8> %t6, ptr %t1) {
 ; CHECK-LABEL: @test_reorder(
 ; CHECK-NEXT:    [[T3:%.*]] = load i32, ptr [[T1:%.*]], align 4
-; CHECK-NEXT:    [[T4:%.*]] = getelementptr inbounds i32, ptr [[T1]], i64 1
+; CHECK-NEXT:    [[T4:%.*]] = getelementptr inbounds i8, ptr [[T1]], i64 4
 ; CHECK-NEXT:    [[T5:%.*]] = load i32, ptr [[T4]], align 4
 ; CHECK-NEXT:    [[T7:%.*]] = trunc i32 [[T3]] to i8
 ; CHECK-NEXT:    [[T8:%.*]] = insertelement <2 x i8> [[T6:%.*]], i8 [[T7]], i64 1
@@ -95,7 +95,7 @@ define  <2 x i8> @test_reorder(<2 x i8> %t6, ptr %t1) {
 define  <4 x i8> @test_subvector(<4 x i8> %t6, ptr %t1) {
 ; CHECK-LABEL: @test_subvector(
 ; CHECK-NEXT:    [[T3:%.*]] = load i32, ptr [[T1:%.*]], align 4
-; CHECK-NEXT:    [[T4:%.*]] = getelementptr inbounds i32, ptr [[T1]], i64 1
+; CHECK-NEXT:    [[T4:%.*]] = getelementptr inbounds i8, ptr [[T1]], i64 4
 ; CHECK-NEXT:    [[T5:%.*]] = load i32, ptr [[T4]], align 4
 ; CHECK-NEXT:    [[T7:%.*]] = trunc i32 [[T3]] to i8
 ; CHECK-NEXT:    [[T8:%.*]] = insertelement <4 x i8> [[T6:%.*]], i8 [[T7]], i64 0
@@ -127,7 +127,7 @@ define  <4 x i8> @test_subvector(<4 x i8> %t6, ptr %t1) {
 define  <4 x i8> @test_subvector_reorder(<4 x i8> %t6, ptr %t1) {
 ; CHECK-LABEL: @test_subvector_reorder(
 ; CHECK-NEXT:    [[T3:%.*]] = load i32, ptr [[T1:%.*]], align 4
-; CHECK-NEXT:    [[T4:%.*]] = getelementptr inbounds i32, ptr [[T1]], i64 1
+; CHECK-NEXT:    [[T4:%.*]] = getelementptr inbounds i8, ptr [[T1]], i64 4
 ; CHECK-NEXT:    [[T5:%.*]] = load i32, ptr [[T4]], align 4
 ; CHECK-NEXT:    [[T7:%.*]] = trunc i32 [[T3]] to i8
 ; CHECK-NEXT:    [[T8:%.*]] = insertelement <4 x i8> [[T6:%.*]], i8 [[T7]], i64 3

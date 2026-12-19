@@ -753,8 +753,8 @@ entry:
 define { i64, i64 } @shared_field(ptr %x, ptr %y) {
 ; CHECK-LABEL: @shared_field(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[X1_P:%.*]] = getelementptr inbounds i32, ptr [[X:%.*]], i64 1
-; CHECK-NEXT:    [[Y1_P:%.*]] = getelementptr inbounds i32, ptr [[Y:%.*]], i64 1
+; CHECK-NEXT:    [[X1_P:%.*]] = getelementptr inbounds i8, ptr [[X:%.*]], i64 4
+; CHECK-NEXT:    [[Y1_P:%.*]] = getelementptr inbounds i8, ptr [[Y:%.*]], i64 4
 ; CHECK-NEXT:    [[X0:%.*]] = load i32, ptr [[X]], align 4
 ; CHECK-NEXT:    [[X1:%.*]] = load i32, ptr [[X1_P]], align 4
 ; CHECK-NEXT:    [[Y0:%.*]] = load i32, ptr [[Y]], align 4
@@ -793,9 +793,9 @@ entry:
 define { i64, i64 } @loads(ptr %x) {
 ; CHECK-LABEL: @loads(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[X1_P:%.*]] = getelementptr inbounds i32, ptr [[X:%.*]], i64 1
-; CHECK-NEXT:    [[X2_P:%.*]] = getelementptr inbounds i32, ptr [[X]], i64 2
-; CHECK-NEXT:    [[X3_P:%.*]] = getelementptr inbounds i32, ptr [[X]], i64 3
+; CHECK-NEXT:    [[X1_P:%.*]] = getelementptr inbounds i8, ptr [[X:%.*]], i64 4
+; CHECK-NEXT:    [[X2_P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 8
+; CHECK-NEXT:    [[X3_P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 12
 ; CHECK-NEXT:    [[X0:%.*]] = load i32, ptr [[X]], align 4
 ; CHECK-NEXT:    [[X1:%.*]] = load i32, ptr [[X1_P]], align 4
 ; CHECK-NEXT:    [[X2:%.*]] = load i32, ptr [[X2_P]], align 4

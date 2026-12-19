@@ -5,7 +5,7 @@ define void @test(ptr %dest) {
 ; CHECK-LABEL: define void @test(
 ; CHECK-SAME: ptr [[DEST:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[INC3:%.*]] = getelementptr inbounds i32, ptr [[DEST]], i64 3
+; CHECK-NEXT:    [[INC3:%.*]] = getelementptr inbounds i8, ptr [[DEST]], i64 12
 ; CHECK-NEXT:    store <4 x i32> splat (i32 1), ptr [[DEST]], align 4
 ; CHECK-NEXT:    store i32 2, ptr [[DEST]], align 2
 ; CHECK-NEXT:    store i32 1, ptr [[INC3]], align 2

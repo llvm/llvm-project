@@ -13,7 +13,7 @@ define void @non_const_distance(i64 %start, ptr %A, i1 %c) {
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[START]], [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[PTR_IV:%.*]] = phi ptr [ [[A]], [[ENTRY]] ], [ [[PTR_IV_NEXT:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[ADD_PTR:%.*]] = getelementptr i32, ptr [[PTR_IV]], i64 [[SEL_NOT]]
+; CHECK-NEXT:    [[ADD_PTR:%.*]] = getelementptr [4 x i8], ptr [[PTR_IV]], i64 [[SEL_NOT]]
 ; CHECK-NEXT:    [[L:%.*]] = load i32, ptr [[ADD_PTR]], align 4
 ; CHECK-NEXT:    store i32 [[L]], ptr [[PTR_IV]], align 4
 ; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1

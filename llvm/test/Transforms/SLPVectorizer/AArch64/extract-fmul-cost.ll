@@ -6,9 +6,9 @@ define double @lane1_times_lane2(ptr %a, ptr %b, ptr %out) {
 ; CHECK-LABEL: define double @lane1_times_lane2(
 ; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]], ptr [[OUT:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[A0P:%.*]] = getelementptr double, ptr [[A]], i64 0
-; CHECK-NEXT:    [[B0P:%.*]] = getelementptr double, ptr [[B]], i64 0
-; CHECK-NEXT:    [[O0:%.*]] = getelementptr double, ptr [[OUT]], i64 0
+; CHECK-NEXT:    [[A0P:%.*]] = getelementptr i8, ptr [[A]], i64 0
+; CHECK-NEXT:    [[B0P:%.*]] = getelementptr i8, ptr [[B]], i64 0
+; CHECK-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[OUT]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x double>, ptr [[A0P]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x double>, ptr [[B0P]], align 8
 ; CHECK-NEXT:    [[TMP2:%.*]] = fadd <4 x double> [[TMP0]], [[TMP1]]

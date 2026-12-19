@@ -15,7 +15,7 @@ define i32 @foo(ptr nocapture readonly %i) {
 ; CHECK-SAME: (ptr readonly captures(none) [[I:%.*]]) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[AGG_TMP:%.*]] = alloca [[CLASS_BAR:%.*]], align 8
-; CHECK-NEXT:    [[X:%.*]] = getelementptr inbounds [[CLASS_BAR]], ptr [[AGG_TMP]], i64 0, i32 1
+; CHECK-NEXT:    [[X:%.*]] = getelementptr inbounds i8, ptr [[AGG_TMP]], i64 8
 ; CHECK-NEXT:    [[Y:%.*]] = load ptr, ptr [[X]], align 8
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[I]], align 4
 ; CHECK-NEXT:    [[DOTOFF:%.*]] = add i32 [[TMP0]], -1
@@ -67,7 +67,7 @@ define i32 @foo1(ptr nocapture readonly %i) {
 ; CHECK-SAME: (ptr readonly captures(none) [[I:%.*]]) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[AGG_TMP:%.*]] = alloca [[CLASS_BAR:%.*]], align 8
-; CHECK-NEXT:    [[X:%.*]] = getelementptr inbounds [[CLASS_BAR]], ptr [[AGG_TMP]], i64 0, i32 1
+; CHECK-NEXT:    [[X:%.*]] = getelementptr inbounds i8, ptr [[AGG_TMP]], i64 8
 ; CHECK-NEXT:    [[Y:%.*]] = load ptr, ptr [[X]], align 8
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[I]], align 4
 ; CHECK-NEXT:    [[DOTOFF:%.*]] = add i32 [[TMP0]], -1
@@ -121,7 +121,7 @@ define i32 @test13(ptr %P, ptr %Ptr, ptr nocapture readonly %i) {
 ; CHECK-SAME: (ptr [[P:%.*]], ptr [[PTR:%.*]], ptr readonly captures(none) [[I:%.*]]) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[AGG_TMP:%.*]] = alloca [[CLASS_BAR:%.*]], align 8
-; CHECK-NEXT:    [[X:%.*]] = getelementptr inbounds [[CLASS_BAR]], ptr [[AGG_TMP]], i64 0, i32 1
+; CHECK-NEXT:    [[X:%.*]] = getelementptr inbounds i8, ptr [[AGG_TMP]], i64 8
 ; CHECK-NEXT:    [[Y:%.*]] = load ptr, ptr [[X]], align 8
 ; CHECK-NEXT:    [[B2:%.*]] = bitcast ptr [[Y]] to ptr
 ; CHECK-NEXT:    indirectbr ptr [[PTR]], [label [[BRBLOCK:%.*]], label %B2]
@@ -168,7 +168,7 @@ define i32 @test14(ptr %P, ptr %Ptr, ptr nocapture readonly %i) {
 ; CHECK-SAME: (ptr [[P:%.*]], ptr [[PTR:%.*]], ptr readonly captures(none) [[I:%.*]]) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[AGG_TMP:%.*]] = alloca [[CLASS_BAR:%.*]], align 8
-; CHECK-NEXT:    [[X:%.*]] = getelementptr inbounds [[CLASS_BAR]], ptr [[AGG_TMP]], i64 0, i32 1
+; CHECK-NEXT:    [[X:%.*]] = getelementptr inbounds i8, ptr [[AGG_TMP]], i64 8
 ; CHECK-NEXT:    [[Y:%.*]] = load ptr, ptr [[X]], align 8
 ; CHECK-NEXT:    indirectbr ptr [[PTR]], [label [[BRBLOCK:%.*]], label [[B2:%.*]], label %T]
 ; CHECK:       B2:
@@ -220,7 +220,7 @@ define i32 @test16(ptr %P, ptr %Ptr, ptr nocapture readonly %i) {
 ; CHECK-SAME: (ptr [[P:%.*]], ptr [[PTR:%.*]], ptr readonly captures(none) [[I:%.*]]) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[AGG_TMP:%.*]] = alloca [[CLASS_BAR:%.*]], align 8
-; CHECK-NEXT:    [[X:%.*]] = getelementptr inbounds [[CLASS_BAR]], ptr [[AGG_TMP]], i64 0, i32 1
+; CHECK-NEXT:    [[X:%.*]] = getelementptr inbounds i8, ptr [[AGG_TMP]], i64 8
 ; CHECK-NEXT:    [[Y:%.*]] = load ptr, ptr [[X]], align 8
 ; CHECK-NEXT:    indirectbr ptr [[PTR]], [label [[BRBLOCK:%.*]], label %B2]
 ; CHECK:       B2:

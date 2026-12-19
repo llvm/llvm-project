@@ -24,7 +24,7 @@ entry:
           to label %invoke.cont unwind label %catch1
 
 ; CHECK: invoke.cont:
-; CHECK-NEXT: %y = getelementptr i32, ptr %addr, i32 2
+; CHECK-NEXT: %y = getelementptr i8, ptr %addr, i64 8
 invoke.cont:
   %y = getelementptr i32, ptr %addr, i32 2
   invoke void @f()

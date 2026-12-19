@@ -159,7 +159,7 @@ define i1 @test_isspacep_shared_shared_cluster(ptr addrspace(7) %addr) {
 ; CHECK-LABEL: define i1 @test_isspacep_shared_shared_cluster(
 ; CHECK-SAME: ptr addrspace(7) [[ADDR:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[ADDR2:%.*]] = getelementptr i8, ptr addrspace(7) [[ADDR]], i32 10
+; CHECK-NEXT:    [[ADDR2:%.*]] = getelementptr i8, ptr addrspace(7) [[ADDR]], i64 10
 ; CHECK-NEXT:    [[ADDR1:%.*]] = addrspacecast ptr addrspace(7) [[ADDR2]] to ptr
 ; CHECK-NEXT:    [[VAL:%.*]] = call i1 @llvm.nvvm.isspacep.shared(ptr [[ADDR1]])
 ; CHECK-NEXT:    ret i1 [[VAL]]

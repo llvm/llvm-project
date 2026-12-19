@@ -9,24 +9,24 @@ define void @test(ptr %u, ptr %b, ptr %c, ptr %bu, double %b0, double %b4, doubl
 ; CHECK-LABEL: define void @test(
 ; CHECK-SAME: ptr [[U:%.*]], ptr [[B:%.*]], ptr [[C:%.*]], ptr [[BU:%.*]], double [[B0:%.*]], double [[B4:%.*]], double [[B8:%.*]], i64 [[N:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[X1_P:%.*]] = getelementptr inbounds double, ptr [[B]], i64 1
+; CHECK-NEXT:    [[X1_P:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 8
 ; CHECK-NEXT:    [[X1:%.*]] = load double, ptr [[X1_P]], align 8
-; CHECK-NEXT:    [[X2_P:%.*]] = getelementptr inbounds double, ptr [[B]], i64 2
-; CHECK-NEXT:    [[X5_P:%.*]] = getelementptr inbounds double, ptr [[B]], i64 5
+; CHECK-NEXT:    [[X2_P:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 16
+; CHECK-NEXT:    [[X5_P:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 40
 ; CHECK-NEXT:    [[X5:%.*]] = load double, ptr [[X5_P]], align 8
-; CHECK-NEXT:    [[X6_P:%.*]] = getelementptr inbounds double, ptr [[B]], i64 6
-; CHECK-NEXT:    [[X9_P:%.*]] = getelementptr inbounds double, ptr [[B]], i64 9
+; CHECK-NEXT:    [[X6_P:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 48
+; CHECK-NEXT:    [[X9_P:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 72
 ; CHECK-NEXT:    [[X9:%.*]] = load double, ptr [[X9_P]], align 8
-; CHECK-NEXT:    [[X10_P:%.*]] = getelementptr inbounds double, ptr [[B]], i64 10
-; CHECK-NEXT:    [[Y1_P:%.*]] = getelementptr inbounds double, ptr [[C]], i64 1
+; CHECK-NEXT:    [[X10_P:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 80
+; CHECK-NEXT:    [[Y1_P:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 8
 ; CHECK-NEXT:    [[Y1:%.*]] = load double, ptr [[Y1_P]], align 8
-; CHECK-NEXT:    [[Y2_P:%.*]] = getelementptr inbounds double, ptr [[C]], i64 2
-; CHECK-NEXT:    [[Y5_P:%.*]] = getelementptr inbounds double, ptr [[C]], i64 5
+; CHECK-NEXT:    [[Y2_P:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 16
+; CHECK-NEXT:    [[Y5_P:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 40
 ; CHECK-NEXT:    [[Y5:%.*]] = load double, ptr [[Y5_P]], align 8
-; CHECK-NEXT:    [[Y6_P:%.*]] = getelementptr inbounds double, ptr [[C]], i64 6
-; CHECK-NEXT:    [[Y9_P:%.*]] = getelementptr inbounds double, ptr [[C]], i64 9
+; CHECK-NEXT:    [[Y6_P:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 48
+; CHECK-NEXT:    [[Y9_P:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 72
 ; CHECK-NEXT:    [[Y9:%.*]] = load double, ptr [[Y9_P]], align 8
-; CHECK-NEXT:    [[Y10_P:%.*]] = getelementptr inbounds double, ptr [[C]], i64 10
+; CHECK-NEXT:    [[Y10_P:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 80
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[X2_P]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr [[X6_P]], align 8
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x double>, ptr [[X10_P]], align 8
@@ -45,8 +45,8 @@ define void @test(ptr %u, ptr %b, ptr %c, ptr %bu, double %b0, double %b4, doubl
 ; CHECK-NEXT:    [[TMP9:%.*]] = phi <2 x double> [ [[TMP2]], %[[ENTRY]] ], [ [[TMP5]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[TMP10:%.*]] = phi <2 x double> [ [[TMP1]], %[[ENTRY]] ], [ [[TMP4]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[TMP11:%.*]] = phi <2 x double> [ [[TMP0]], %[[ENTRY]] ], [ [[TMP3]], %[[LOOP]] ]
-; CHECK-NEXT:    [[U_ROW:%.*]] = getelementptr inbounds [3 x double], ptr [[U]], i64 [[IV]]
-; CHECK-NEXT:    [[BU_ROW:%.*]] = getelementptr inbounds [4 x double], ptr [[BU]], i64 [[IV]]
+; CHECK-NEXT:    [[U_ROW:%.*]] = getelementptr inbounds [24 x i8], ptr [[U]], i64 [[IV]]
+; CHECK-NEXT:    [[BU_ROW:%.*]] = getelementptr inbounds [32 x i8], ptr [[BU]], i64 [[IV]]
 ; CHECK-NEXT:    [[TMP12:%.*]] = load <3 x double>, ptr [[U_ROW]], align 8
 ; CHECK-NEXT:    [[TMP13:%.*]] = insertelement <4 x double> [[TMP8]], double [[P1]], i64 1
 ; CHECK-NEXT:    [[TMP14:%.*]] = shufflevector <2 x double> [[TMP11]], <2 x double> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>

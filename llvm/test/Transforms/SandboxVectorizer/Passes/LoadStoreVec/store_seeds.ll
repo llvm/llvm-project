@@ -5,7 +5,7 @@
 define void @load_store_vec_basic(ptr %ptr) {
 ; CHECK-LABEL: define void @load_store_vec_basic(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECIINITL:%.*]] = load <4 x i8>, ptr [[PTR0]], align 1, !sandboxvec [[META0:![0-9]+]]
 ; CHECK-NEXT:    store <4 x i8> [[VECIINITL]], ptr [[PTR0]], align 1, !sandboxvec [[META0]]
 ; CHECK-NEXT:    ret void
@@ -25,7 +25,7 @@ define void @load_store_vec_basic(ptr %ptr) {
 define void @load_store_vec_non_pow2(ptr %ptr) {
 ; CHECK-LABEL: define void @load_store_vec_non_pow2(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECIINITL:%.*]] = load <3 x i8>, ptr [[PTR0]], align 1, !sandboxvec [[META1:![0-9]+]]
 ; CHECK-NEXT:    store <3 x i8> [[VECIINITL]], ptr [[PTR0]], align 1, !sandboxvec [[META1]]
 ; CHECK-NEXT:    ret void
@@ -42,7 +42,7 @@ define void @load_store_vec_non_pow2(ptr %ptr) {
 define void @load_store_vec_vectorize_vectors(ptr %ptr) {
 ; CHECK-LABEL: define void @load_store_vec_vectorize_vectors(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECIINITL:%.*]] = load <4 x i8>, ptr [[PTR0]], align 2, !sandboxvec [[META2:![0-9]+]]
 ; CHECK-NEXT:    store <4 x i8> [[VECIINITL]], ptr [[PTR0]], align 2, !sandboxvec [[META2]]
 ; CHECK-NEXT:    ret void
@@ -59,7 +59,7 @@ define void @load_store_vec_vectorize_vectors(ptr %ptr) {
 define void @load_store_vec_vectorize_vectors_diff_types(ptr %ptr) {
 ; CHECK-LABEL: define void @load_store_vec_vectorize_vectors_diff_types(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECIINITL:%.*]] = load <8 x i8>, ptr [[PTR0]], align 2, !sandboxvec [[META3:![0-9]+]]
 ; CHECK-NEXT:    store <8 x i8> [[VECIINITL]], ptr [[PTR0]], align 2, !sandboxvec [[META3]]
 ; CHECK-NEXT:    ret void
@@ -80,8 +80,8 @@ define void @load_store_vec_vectorize_vectors_diff_types(ptr %ptr) {
 define void @load_store_vec_gap(ptr %ptr) {
 ; CHECK-LABEL: define void @load_store_vec_gap(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i32 0
-; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i32 2
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 2
 ; CHECK-NEXT:    [[LD0:%.*]] = load i8, ptr [[PTR0]], align 1
 ; CHECK-NEXT:    [[LD1:%.*]] = load i16, ptr [[PTR1]], align 2
 ; CHECK-NEXT:    store i8 [[LD0]], ptr [[PTR0]], align 1, !sandboxvec [[META4:![0-9]+]]
@@ -100,8 +100,8 @@ define void @load_store_vec_gap(ptr %ptr) {
 define void @load_store_vec_loads_not_consecutive(ptr %ptr) {
 ; CHECK-LABEL: define void @load_store_vec_loads_not_consecutive(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i32 0
-; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i32 2
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 2
 ; CHECK-NEXT:    [[LD0:%.*]] = load i8, ptr [[PTR1]], align 1
 ; CHECK-NEXT:    [[LD1:%.*]] = load i16, ptr [[PTR0]], align 2
 ; CHECK-NEXT:    store i8 [[LD0]], ptr [[PTR0]], align 1, !sandboxvec [[META5:![0-9]+]]
@@ -121,7 +121,7 @@ define void @load_store_vec_loads_not_consecutive(ptr %ptr) {
 define void @load_store_vec_same_types(ptr %ptr) {
 ; CHECK-LABEL: define void @load_store_vec_same_types(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECIINITL:%.*]] = load <2 x i8>, ptr [[PTR0]], align 1, !sandboxvec [[META6:![0-9]+]]
 ; CHECK-NEXT:    store <2 x i8> [[VECIINITL]], ptr [[PTR0]], align 1, !sandboxvec [[META6]]
 ; CHECK-NEXT:    ret void
@@ -139,7 +139,7 @@ define void @load_store_vec_same_types(ptr %ptr) {
 define void @load_store_vec_mixed_int_float(ptr %ptr) {
 ; CHECK-LABEL: define void @load_store_vec_mixed_int_float(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i32, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECIINITL:%.*]] = load <2 x i32>, ptr [[PTR0]], align 4, !sandboxvec [[META7:![0-9]+]]
 ; CHECK-NEXT:    store <2 x i32> [[VECIINITL]], ptr [[PTR0]], align 4, !sandboxvec [[META7]]
 ; CHECK-NEXT:    ret void
@@ -156,7 +156,7 @@ define void @load_store_vec_mixed_int_float(ptr %ptr) {
 define void @load_store_vec_mixed_int_float_vectors(ptr %ptr) {
 ; CHECK-LABEL: define void @load_store_vec_mixed_int_float_vectors(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i32, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECIINITL:%.*]] = load <3 x i32>, ptr [[PTR0]], align 4, !sandboxvec [[META8:![0-9]+]]
 ; CHECK-NEXT:    store <3 x i32> [[VECIINITL]], ptr [[PTR0]], align 4, !sandboxvec [[META8]]
 ; CHECK-NEXT:    ret void
@@ -175,8 +175,8 @@ define ptr @load_store_vec_dont_cross_bbs(ptr %ptr) {
 ; CHECK-LABEL: define ptr @load_store_vec_dont_cross_bbs(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i32 0
-; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i32 1
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 1
 ; CHECK-NEXT:    [[LD0:%.*]] = load i8, ptr [[PTR0]], align 1
 ; CHECK-NEXT:    [[LD1:%.*]] = load i8, ptr [[PTR1]], align 1
 ; CHECK-NEXT:    br label %[[BB:.*]]
@@ -203,8 +203,8 @@ bb:
 define void @load_store_vec_cleanup_geps(ptr %ptrA, ptr %ptrB) {
 ; CHECK-LABEL: define void @load_store_vec_cleanup_geps(
 ; CHECK-SAME: ptr [[PTRA:%.*]], ptr [[PTRB:%.*]]) {
-; CHECK-NEXT:    [[PTRA0:%.*]] = getelementptr i8, ptr [[PTRA]], i32 0
-; CHECK-NEXT:    [[PTRB0:%.*]] = getelementptr i8, ptr [[PTRB]], i32 0
+; CHECK-NEXT:    [[PTRA0:%.*]] = getelementptr i8, ptr [[PTRA]], i64 0
+; CHECK-NEXT:    [[PTRB0:%.*]] = getelementptr i8, ptr [[PTRB]], i64 0
 ; CHECK-NEXT:    [[VECIINITL:%.*]] = load <2 x i8>, ptr [[PTRA0]], align 1, !sandboxvec [[META10:![0-9]+]]
 ; CHECK-NEXT:    store <2 x i8> [[VECIINITL]], ptr [[PTRB0]], align 1, !sandboxvec [[META10]]
 ; CHECK-NEXT:    ret void
@@ -224,8 +224,8 @@ define void @load_store_vec_cleanup_geps(ptr %ptrA, ptr %ptrB) {
 define ptr @load_store_vec_cleanup_gep_with_external_use(ptr %ptr) {
 ; CHECK-LABEL: define ptr @load_store_vec_cleanup_gep_with_external_use(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i32 0
-; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i32 1
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 1
 ; CHECK-NEXT:    [[VECIINITL:%.*]] = load <2 x i8>, ptr [[PTR0]], align 1, !sandboxvec [[META11:![0-9]+]]
 ; CHECK-NEXT:    store <2 x i8> [[VECIINITL]], ptr [[PTR0]], align 1, !sandboxvec [[META11]]
 ; CHECK-NEXT:    ret ptr [[PTR1]]
@@ -271,7 +271,7 @@ define void @load_store_vec_schedule_stores_and_loads(ptr noalias %ptrA, ptr noa
 define void @load_store_vec_external_uses(ptr %ptr) {
 ; CHECK-LABEL: define void @load_store_vec_external_uses(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECIINITL:%.*]] = load <4 x i8>, ptr [[PTR0]], align 1, !sandboxvec [[META13:![0-9]+]]
 ; CHECK-NEXT:    [[LD1:%.*]] = extractelement <4 x i8> [[VECIINITL]], i32 1, !sandboxvec [[META13]]
 ; CHECK-NEXT:    store <4 x i8> [[VECIINITL]], ptr [[PTR0]], align 1, !sandboxvec [[META13]]
@@ -296,7 +296,7 @@ define void @load_store_vec_external_uses(ptr %ptr) {
 define void @load_store_vec_constants(ptr %ptr) {
 ; CHECK-LABEL: define void @load_store_vec_constants(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    store <4 x i8> <i8 42, i8 43, i8 0, i8 44>, ptr [[PTR0]], align 1, !sandboxvec [[META14:![0-9]+]]
 ; CHECK-NEXT:    ret void
 ;
@@ -313,7 +313,7 @@ define void @load_store_vec_constants(ptr %ptr) {
 define void @load_store_vec_constants_CDS(ptr %ptr) {
 ; CHECK-LABEL: define void @load_store_vec_constants_CDS(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    store <4 x i8> <i8 0, i8 1, i8 2, i8 3>, ptr [[PTR0]], align 1, !sandboxvec [[META15:![0-9]+]]
 ; CHECK-NEXT:    ret void
 ;
@@ -330,7 +330,7 @@ define void @load_store_vec_constants_CDS(ptr %ptr) {
 define void @load_store_vec_constants_CDS_float(ptr %ptr) {
 ; CHECK-LABEL: define void @load_store_vec_constants_CDS_float(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    store <8 x float> <float 1.000000e+00, float 0.000000e+00, float 0.000000e+00, float 0.000000e+00, float 0.000000e+00, float 0.000000e+00, float 0.000000e+00, float 0.000000e+00>, ptr [[PTR0]], align 4, !sandboxvec [[META16:![0-9]+]]
 ; CHECK-NEXT:    ret void
 ;
@@ -347,7 +347,7 @@ define void @load_store_vec_constants_CDS_float(ptr %ptr) {
 define void @load_store_vec_constants_CI_vector(ptr %ptr) {
 ; CHECK-LABEL: define void @load_store_vec_constants_CI_vector(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    store <8 x i8> <i8 0, i8 1, i8 1, i8 2, i8 2, i8 2, i8 2, i8 2>, ptr [[PTR0]], align 1, !sandboxvec [[META17:![0-9]+]]
 ; CHECK-NEXT:    ret void
 ;
@@ -364,7 +364,7 @@ define void @load_store_vec_constants_CI_vector(ptr %ptr) {
 define void @load_store_vec_constants_CFP_vector(ptr %ptr) {
 ; CHECK-LABEL: define void @load_store_vec_constants_CFP_vector(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    store <8 x float> <float 1.000000e+00, float 2.000000e+00, float 2.000000e+00, float 3.000000e+00, float 3.000000e+00, float 3.000000e+00, float 3.000000e+00, float 3.000000e+00>, ptr [[PTR0]], align 4, !sandboxvec [[META18:![0-9]+]]
 ; CHECK-NEXT:    ret void
 ;

@@ -6,7 +6,7 @@ define void @blam(ptr %arg, double %load2, i1 %fcmp3) {
 ; X86-LABEL: define void @blam
 ; X86-SAME: (ptr [[ARG:%.*]], double [[LOAD2:%.*]], i1 [[FCMP3:%.*]]) {
 ; X86-NEXT:  bb:
-; X86-NEXT:    [[GETELEMENTPTR13:%.*]] = getelementptr double, ptr [[ARG]], i64 3
+; X86-NEXT:    [[GETELEMENTPTR13:%.*]] = getelementptr i8, ptr [[ARG]], i64 24
 ; X86-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[ARG]], align 8
 ; X86-NEXT:    [[TMP1:%.*]] = insertelement <2 x i1> poison, i1 [[FCMP3]], i64 0
 ; X86-NEXT:    [[TMP2:%.*]] = shufflevector <2 x i1> [[TMP1]], <2 x i1> poison, <2 x i32> zeroinitializer
@@ -34,7 +34,7 @@ define void @blam(ptr %arg, double %load2, i1 %fcmp3) {
 ; AARCH64-LABEL: define void @blam
 ; AARCH64-SAME: (ptr [[ARG:%.*]], double [[LOAD2:%.*]], i1 [[FCMP3:%.*]]) {
 ; AARCH64-NEXT:  bb:
-; AARCH64-NEXT:    [[GETELEMENTPTR13:%.*]] = getelementptr double, ptr [[ARG]], i64 3
+; AARCH64-NEXT:    [[GETELEMENTPTR13:%.*]] = getelementptr i8, ptr [[ARG]], i64 24
 ; AARCH64-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[ARG]], align 8
 ; AARCH64-NEXT:    [[TMP1:%.*]] = insertelement <2 x i1> poison, i1 [[FCMP3]], i64 0
 ; AARCH64-NEXT:    [[TMP2:%.*]] = shufflevector <2 x i1> [[TMP1]], <2 x i1> poison, <2 x i32> zeroinitializer

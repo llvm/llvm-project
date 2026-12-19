@@ -12,7 +12,7 @@ define void @fadd_combine_v2f16(ptr addrspace(1) %arg) {
 ; GCN-NEXT:  [[BB:.*:]]
 ; GCN-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GCN-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GCN-NEXT:    [[TMP0:%.*]] = load <2 x half>, ptr addrspace(1) [[ITMP2]], align 2
 ; GCN-NEXT:    [[TMP1:%.*]] = fadd <2 x half> [[TMP0]], splat (half 1.000000e+00)
 ; GCN-NEXT:    store <2 x half> [[TMP1]], ptr addrspace(1) [[ITMP2]], align 2
@@ -40,7 +40,7 @@ define void @fsub_combine_v2f16(ptr addrspace(1) %arg) {
 ; GCN-NEXT:  [[BB:.*:]]
 ; GCN-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GCN-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GCN-NEXT:    [[TMP0:%.*]] = load <2 x half>, ptr addrspace(1) [[ITMP2]], align 2
 ; GCN-NEXT:    [[TMP1:%.*]] = fsub <2 x half> [[TMP0]], splat (half 1.000000e+00)
 ; GCN-NEXT:    store <2 x half> [[TMP1]], ptr addrspace(1) [[ITMP2]], align 2
@@ -68,7 +68,7 @@ define void @fmul_combine_v2f16(ptr addrspace(1) %arg) {
 ; GCN-NEXT:  [[BB:.*:]]
 ; GCN-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GCN-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GCN-NEXT:    [[TMP0:%.*]] = load <2 x half>, ptr addrspace(1) [[ITMP2]], align 2
 ; GCN-NEXT:    [[TMP1:%.*]] = fmul <2 x half> [[TMP0]], splat (half 1.000000e+00)
 ; GCN-NEXT:    store <2 x half> [[TMP1]], ptr addrspace(1) [[ITMP2]], align 2
@@ -95,7 +95,7 @@ define void @fdiv_combine_v2f16(ptr addrspace(1) %arg) {
 ; GCN-NEXT:  [[BB:.*:]]
 ; GCN-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GCN-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GCN-NEXT:    [[TMP0:%.*]] = load <2 x half>, ptr addrspace(1) [[ITMP2]], align 2
 ; GCN-NEXT:    [[TMP1:%.*]] = fdiv <2 x half> [[TMP0]], splat (half 1.000000e+00)
 ; GCN-NEXT:    store <2 x half> [[TMP1]], ptr addrspace(1) [[ITMP2]], align 2
@@ -122,7 +122,7 @@ define void @frem_combine_v2f16(ptr addrspace(1) %arg) {
 ; GCN-NEXT:  [[BB:.*:]]
 ; GCN-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GCN-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GCN-NEXT:    [[TMP0:%.*]] = load <2 x half>, ptr addrspace(1) [[ITMP2]], align 2
 ; GCN-NEXT:    [[TMP1:%.*]] = frem <2 x half> [[TMP0]], splat (half 1.000000e+00)
 ; GCN-NEXT:    store <2 x half> [[TMP1]], ptr addrspace(1) [[ITMP2]], align 2
@@ -150,7 +150,7 @@ define amdgpu_kernel void @fma_combine_v2f16(ptr addrspace(1) %arg) {
 ; GCN-NEXT:  [[BB:.*:]]
 ; GCN-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GCN-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GCN-NEXT:    [[TMP0:%.*]] = load <2 x half>, ptr addrspace(1) [[ITMP2]], align 2
 ; GCN-NEXT:    [[TMP1:%.*]] = call <2 x half> @llvm.fma.v2f16(<2 x half> [[TMP0]], <2 x half> splat (half 1.000000e+00), <2 x half> splat (half 1.000000e+00))
 ; GCN-NEXT:    store <2 x half> [[TMP1]], ptr addrspace(1) [[ITMP2]], align 2
@@ -178,7 +178,7 @@ define amdgpu_kernel void @fmuladd_combine_v2f16(ptr addrspace(1) %arg) {
 ; GCN-NEXT:  [[BB:.*:]]
 ; GCN-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GCN-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GCN-NEXT:    [[TMP0:%.*]] = load <2 x half>, ptr addrspace(1) [[ITMP2]], align 2
 ; GCN-NEXT:    [[TMP1:%.*]] = call <2 x half> @llvm.fmuladd.v2f16(<2 x half> [[TMP0]], <2 x half> splat (half 1.000000e+00), <2 x half> splat (half 1.000000e+00))
 ; GCN-NEXT:    store <2 x half> [[TMP1]], ptr addrspace(1) [[ITMP2]], align 2
@@ -206,12 +206,12 @@ define void @minnum_combine_v2f16(ptr addrspace(1) %arg) {
 ; GFX8-NEXT:  [[BB:.*:]]
 ; GFX8-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GFX8-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GFX8-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GFX8-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GFX8-NEXT:    [[ITMP3:%.*]] = load half, ptr addrspace(1) [[ITMP2]], align 2
 ; GFX8-NEXT:    [[ITMP4:%.*]] = call half @llvm.minnum.f16(half [[ITMP3]], half 1.000000e+00)
 ; GFX8-NEXT:    store half [[ITMP4]], ptr addrspace(1) [[ITMP2]], align 2
 ; GFX8-NEXT:    [[ITMP5:%.*]] = add nuw nsw i64 [[ITMP1]], 1
-; GFX8-NEXT:    [[ITMP6:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP5]]
+; GFX8-NEXT:    [[ITMP6:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP5]]
 ; GFX8-NEXT:    [[ITMP7:%.*]] = load half, ptr addrspace(1) [[ITMP6]], align 2
 ; GFX8-NEXT:    [[ITMP8:%.*]] = call half @llvm.minnum.f16(half [[ITMP7]], half 1.000000e+00)
 ; GFX8-NEXT:    store half [[ITMP8]], ptr addrspace(1) [[ITMP6]], align 2
@@ -222,7 +222,7 @@ define void @minnum_combine_v2f16(ptr addrspace(1) %arg) {
 ; GFX9-NEXT:  [[BB:.*:]]
 ; GFX9-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GFX9-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GFX9-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GFX9-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GFX9-NEXT:    [[TMP0:%.*]] = load <2 x half>, ptr addrspace(1) [[ITMP2]], align 2
 ; GFX9-NEXT:    [[TMP1:%.*]] = call <2 x half> @llvm.minnum.v2f16(<2 x half> [[TMP0]], <2 x half> splat (half 1.000000e+00))
 ; GFX9-NEXT:    store <2 x half> [[TMP1]], ptr addrspace(1) [[ITMP2]], align 2
@@ -233,7 +233,7 @@ define void @minnum_combine_v2f16(ptr addrspace(1) %arg) {
 ; GFX90A-NEXT:  [[BB:.*:]]
 ; GFX90A-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GFX90A-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GFX90A-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GFX90A-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GFX90A-NEXT:    [[TMP0:%.*]] = load <2 x half>, ptr addrspace(1) [[ITMP2]], align 2
 ; GFX90A-NEXT:    [[TMP1:%.*]] = call <2 x half> @llvm.minnum.v2f16(<2 x half> [[TMP0]], <2 x half> splat (half 1.000000e+00))
 ; GFX90A-NEXT:    store <2 x half> [[TMP1]], ptr addrspace(1) [[ITMP2]], align 2
@@ -261,12 +261,12 @@ define void @maxnum_combine_v2f16(ptr addrspace(1) %arg) {
 ; GFX8-NEXT:  [[BB:.*:]]
 ; GFX8-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GFX8-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GFX8-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GFX8-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GFX8-NEXT:    [[ITMP3:%.*]] = load half, ptr addrspace(1) [[ITMP2]], align 2
 ; GFX8-NEXT:    [[ITMP4:%.*]] = call half @llvm.maxnum.f16(half [[ITMP3]], half 1.000000e+00)
 ; GFX8-NEXT:    store half [[ITMP4]], ptr addrspace(1) [[ITMP2]], align 2
 ; GFX8-NEXT:    [[ITMP5:%.*]] = add nuw nsw i64 [[ITMP1]], 1
-; GFX8-NEXT:    [[ITMP6:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP5]]
+; GFX8-NEXT:    [[ITMP6:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP5]]
 ; GFX8-NEXT:    [[ITMP7:%.*]] = load half, ptr addrspace(1) [[ITMP6]], align 2
 ; GFX8-NEXT:    [[ITMP8:%.*]] = call half @llvm.maxnum.f16(half [[ITMP7]], half 1.000000e+00)
 ; GFX8-NEXT:    store half [[ITMP8]], ptr addrspace(1) [[ITMP6]], align 2
@@ -277,7 +277,7 @@ define void @maxnum_combine_v2f16(ptr addrspace(1) %arg) {
 ; GFX9-NEXT:  [[BB:.*:]]
 ; GFX9-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GFX9-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GFX9-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GFX9-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GFX9-NEXT:    [[TMP0:%.*]] = load <2 x half>, ptr addrspace(1) [[ITMP2]], align 2
 ; GFX9-NEXT:    [[TMP1:%.*]] = call <2 x half> @llvm.maxnum.v2f16(<2 x half> [[TMP0]], <2 x half> splat (half 1.000000e+00))
 ; GFX9-NEXT:    store <2 x half> [[TMP1]], ptr addrspace(1) [[ITMP2]], align 2
@@ -288,7 +288,7 @@ define void @maxnum_combine_v2f16(ptr addrspace(1) %arg) {
 ; GFX90A-NEXT:  [[BB:.*:]]
 ; GFX90A-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GFX90A-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GFX90A-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GFX90A-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GFX90A-NEXT:    [[TMP0:%.*]] = load <2 x half>, ptr addrspace(1) [[ITMP2]], align 2
 ; GFX90A-NEXT:    [[TMP1:%.*]] = call <2 x half> @llvm.maxnum.v2f16(<2 x half> [[TMP0]], <2 x half> splat (half 1.000000e+00))
 ; GFX90A-NEXT:    store <2 x half> [[TMP1]], ptr addrspace(1) [[ITMP2]], align 2
@@ -316,12 +316,12 @@ define void @minimum_combine_v2f16(ptr addrspace(1) %arg) {
 ; GCN-NEXT:  [[BB:.*:]]
 ; GCN-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GCN-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GCN-NEXT:    [[ITMP3:%.*]] = load half, ptr addrspace(1) [[ITMP2]], align 2
 ; GCN-NEXT:    [[ITMP4:%.*]] = call half @llvm.minimum.f16(half [[ITMP3]], half 1.000000e+00)
 ; GCN-NEXT:    store half [[ITMP4]], ptr addrspace(1) [[ITMP2]], align 2
 ; GCN-NEXT:    [[ITMP5:%.*]] = add nuw nsw i64 [[ITMP1]], 1
-; GCN-NEXT:    [[ITMP6:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP5]]
+; GCN-NEXT:    [[ITMP6:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP5]]
 ; GCN-NEXT:    [[ITMP7:%.*]] = load half, ptr addrspace(1) [[ITMP6]], align 2
 ; GCN-NEXT:    [[ITMP8:%.*]] = call half @llvm.minimum.f16(half [[ITMP7]], half 1.000000e+00)
 ; GCN-NEXT:    store half [[ITMP8]], ptr addrspace(1) [[ITMP6]], align 2
@@ -348,12 +348,12 @@ define void @maximum_combine_v2f16(ptr addrspace(1) %arg) {
 ; GCN-NEXT:  [[BB:.*:]]
 ; GCN-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GCN-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GCN-NEXT:    [[ITMP3:%.*]] = load half, ptr addrspace(1) [[ITMP2]], align 2
 ; GCN-NEXT:    [[ITMP4:%.*]] = call half @llvm.maximum.f16(half [[ITMP3]], half 1.000000e+00)
 ; GCN-NEXT:    store half [[ITMP4]], ptr addrspace(1) [[ITMP2]], align 2
 ; GCN-NEXT:    [[ITMP5:%.*]] = add nuw nsw i64 [[ITMP1]], 1
-; GCN-NEXT:    [[ITMP6:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP5]]
+; GCN-NEXT:    [[ITMP6:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP5]]
 ; GCN-NEXT:    [[ITMP7:%.*]] = load half, ptr addrspace(1) [[ITMP6]], align 2
 ; GCN-NEXT:    [[ITMP8:%.*]] = call half @llvm.maximum.f16(half [[ITMP7]], half 1.000000e+00)
 ; GCN-NEXT:    store half [[ITMP8]], ptr addrspace(1) [[ITMP6]], align 2
@@ -380,7 +380,7 @@ define void @canonicalize_combine_v2f16(ptr addrspace(1) %arg) {
 ; GCN-NEXT:  [[BB:.*:]]
 ; GCN-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GCN-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GCN-NEXT:    [[TMP0:%.*]] = load <2 x half>, ptr addrspace(1) [[ITMP2]], align 2
 ; GCN-NEXT:    [[TMP1:%.*]] = call <2 x half> @llvm.canonicalize.v2f16(<2 x half> [[TMP0]])
 ; GCN-NEXT:    store <2 x half> [[TMP1]], ptr addrspace(1) [[ITMP2]], align 2
@@ -407,7 +407,7 @@ define void @fabs_combine_v2f16(ptr addrspace(1) %arg) {
 ; GCN-NEXT:  [[BB:.*:]]
 ; GCN-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GCN-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GCN-NEXT:    [[TMP0:%.*]] = load <2 x half>, ptr addrspace(1) [[ITMP2]], align 2
 ; GCN-NEXT:    [[TMP1:%.*]] = call <2 x half> @llvm.fabs.v2f16(<2 x half> [[TMP0]])
 ; GCN-NEXT:    store <2 x half> [[TMP1]], ptr addrspace(1) [[ITMP2]], align 2
@@ -434,7 +434,7 @@ define void @fneg_combine_v2f16(ptr addrspace(1) %arg) {
 ; GCN-NEXT:  [[BB:.*:]]
 ; GCN-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GCN-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GCN-NEXT:    [[TMP0:%.*]] = load <2 x half>, ptr addrspace(1) [[ITMP2]], align 2
 ; GCN-NEXT:    [[TMP1:%.*]] = fneg <2 x half> [[TMP0]]
 ; GCN-NEXT:    store <2 x half> [[TMP1]], ptr addrspace(1) [[ITMP2]], align 2
@@ -461,7 +461,7 @@ define void @copysign_combine_v2f16(ptr addrspace(1) %arg, half %sign) {
 ; GCN-NEXT:  [[BB:.*:]]
 ; GCN-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GCN-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GCN-NEXT:    [[TMP0:%.*]] = load <2 x half>, ptr addrspace(1) [[ITMP2]], align 2
 ; GCN-NEXT:    [[TMP1:%.*]] = insertelement <2 x half> poison, half [[SIGN]], i64 0
 ; GCN-NEXT:    [[TMP2:%.*]] = shufflevector <2 x half> [[TMP1]], <2 x half> poison, <2 x i32> zeroinitializer
@@ -492,14 +492,14 @@ define void @copysign_combine_v4f16(ptr addrspace(1) %arg, half %sign) {
 ; GFX8-NEXT:  [[BB:.*:]]
 ; GFX8-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GFX8-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GFX8-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GFX8-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GFX8-NEXT:    [[TMP0:%.*]] = load <2 x half>, ptr addrspace(1) [[ITMP2]], align 2
 ; GFX8-NEXT:    [[TMP1:%.*]] = insertelement <2 x half> poison, half [[SIGN]], i64 0
 ; GFX8-NEXT:    [[TMP2:%.*]] = shufflevector <2 x half> [[TMP1]], <2 x half> poison, <2 x i32> zeroinitializer
 ; GFX8-NEXT:    [[TMP3:%.*]] = call <2 x half> @llvm.copysign.v2f16(<2 x half> [[TMP0]], <2 x half> [[TMP2]])
 ; GFX8-NEXT:    store <2 x half> [[TMP3]], ptr addrspace(1) [[ITMP2]], align 2
 ; GFX8-NEXT:    [[ITMP9:%.*]] = add nuw nsw i64 [[ITMP1]], 2
-; GFX8-NEXT:    [[ITMP10:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP9]]
+; GFX8-NEXT:    [[ITMP10:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP9]]
 ; GFX8-NEXT:    [[TMP4:%.*]] = load <2 x half>, ptr addrspace(1) [[ITMP10]], align 2
 ; GFX8-NEXT:    [[TMP5:%.*]] = call <2 x half> @llvm.copysign.v2f16(<2 x half> [[TMP4]], <2 x half> [[TMP2]])
 ; GFX8-NEXT:    store <2 x half> [[TMP5]], ptr addrspace(1) [[ITMP10]], align 2
@@ -510,14 +510,14 @@ define void @copysign_combine_v4f16(ptr addrspace(1) %arg, half %sign) {
 ; GFX9-NEXT:  [[BB:.*:]]
 ; GFX9-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GFX9-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GFX9-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GFX9-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GFX9-NEXT:    [[TMP0:%.*]] = load <2 x half>, ptr addrspace(1) [[ITMP2]], align 2
 ; GFX9-NEXT:    [[TMP1:%.*]] = insertelement <2 x half> poison, half [[SIGN]], i64 0
 ; GFX9-NEXT:    [[TMP2:%.*]] = shufflevector <2 x half> [[TMP1]], <2 x half> poison, <2 x i32> zeroinitializer
 ; GFX9-NEXT:    [[TMP3:%.*]] = call <2 x half> @llvm.copysign.v2f16(<2 x half> [[TMP0]], <2 x half> [[TMP2]])
 ; GFX9-NEXT:    store <2 x half> [[TMP3]], ptr addrspace(1) [[ITMP2]], align 2
 ; GFX9-NEXT:    [[ITMP9:%.*]] = add nuw nsw i64 [[ITMP1]], 2
-; GFX9-NEXT:    [[ITMP10:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP9]]
+; GFX9-NEXT:    [[ITMP10:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP9]]
 ; GFX9-NEXT:    [[TMP4:%.*]] = load <2 x half>, ptr addrspace(1) [[ITMP10]], align 2
 ; GFX9-NEXT:    [[TMP5:%.*]] = call <2 x half> @llvm.copysign.v2f16(<2 x half> [[TMP4]], <2 x half> [[TMP2]])
 ; GFX9-NEXT:    store <2 x half> [[TMP5]], ptr addrspace(1) [[ITMP10]], align 2
@@ -528,7 +528,7 @@ define void @copysign_combine_v4f16(ptr addrspace(1) %arg, half %sign) {
 ; GFX90A-NEXT:  [[BB:.*:]]
 ; GFX90A-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GFX90A-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GFX90A-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GFX90A-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GFX90A-NEXT:    [[TMP0:%.*]] = load <4 x half>, ptr addrspace(1) [[ITMP2]], align 2
 ; GFX90A-NEXT:    [[TMP1:%.*]] = insertelement <4 x half> poison, half [[SIGN]], i64 0
 ; GFX90A-NEXT:    [[TMP2:%.*]] = shufflevector <4 x half> [[TMP1]], <4 x half> poison, <4 x i32> zeroinitializer
@@ -572,12 +572,12 @@ define void @canonicalize_combine_v4f16(ptr addrspace(1) %arg) {
 ; GFX8-NEXT:  [[BB:.*:]]
 ; GFX8-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GFX8-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GFX8-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GFX8-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GFX8-NEXT:    [[TMP0:%.*]] = load <2 x half>, ptr addrspace(1) [[ITMP2]], align 2
 ; GFX8-NEXT:    [[TMP1:%.*]] = call <2 x half> @llvm.canonicalize.v2f16(<2 x half> [[TMP0]])
 ; GFX8-NEXT:    store <2 x half> [[TMP1]], ptr addrspace(1) [[ITMP2]], align 2
 ; GFX8-NEXT:    [[ITMP9:%.*]] = add nuw nsw i64 [[ITMP1]], 2
-; GFX8-NEXT:    [[ITMP10:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP9]]
+; GFX8-NEXT:    [[ITMP10:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP9]]
 ; GFX8-NEXT:    [[TMP2:%.*]] = load <2 x half>, ptr addrspace(1) [[ITMP10]], align 2
 ; GFX8-NEXT:    [[TMP3:%.*]] = call <2 x half> @llvm.canonicalize.v2f16(<2 x half> [[TMP2]])
 ; GFX8-NEXT:    store <2 x half> [[TMP3]], ptr addrspace(1) [[ITMP10]], align 2
@@ -588,12 +588,12 @@ define void @canonicalize_combine_v4f16(ptr addrspace(1) %arg) {
 ; GFX9-NEXT:  [[BB:.*:]]
 ; GFX9-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GFX9-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GFX9-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GFX9-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GFX9-NEXT:    [[TMP0:%.*]] = load <2 x half>, ptr addrspace(1) [[ITMP2]], align 2
 ; GFX9-NEXT:    [[TMP1:%.*]] = call <2 x half> @llvm.canonicalize.v2f16(<2 x half> [[TMP0]])
 ; GFX9-NEXT:    store <2 x half> [[TMP1]], ptr addrspace(1) [[ITMP2]], align 2
 ; GFX9-NEXT:    [[ITMP9:%.*]] = add nuw nsw i64 [[ITMP1]], 2
-; GFX9-NEXT:    [[ITMP10:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP9]]
+; GFX9-NEXT:    [[ITMP10:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP9]]
 ; GFX9-NEXT:    [[TMP2:%.*]] = load <2 x half>, ptr addrspace(1) [[ITMP10]], align 2
 ; GFX9-NEXT:    [[TMP3:%.*]] = call <2 x half> @llvm.canonicalize.v2f16(<2 x half> [[TMP2]])
 ; GFX9-NEXT:    store <2 x half> [[TMP3]], ptr addrspace(1) [[ITMP10]], align 2
@@ -604,7 +604,7 @@ define void @canonicalize_combine_v4f16(ptr addrspace(1) %arg) {
 ; GFX90A-NEXT:  [[BB:.*:]]
 ; GFX90A-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GFX90A-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GFX90A-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GFX90A-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GFX90A-NEXT:    [[TMP0:%.*]] = load <4 x half>, ptr addrspace(1) [[ITMP2]], align 2
 ; GFX90A-NEXT:    [[TMP1:%.*]] = call <4 x half> @llvm.canonicalize.v4f16(<4 x half> [[TMP0]])
 ; GFX90A-NEXT:    store <4 x half> [[TMP1]], ptr addrspace(1) [[ITMP2]], align 2
@@ -647,19 +647,19 @@ define void @canonicalize_combine_v4f16_noncontiguous(ptr addrspace(1) %arg) {
 ; GFX8-NEXT:  [[BB:.*:]]
 ; GFX8-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GFX8-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GFX8-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GFX8-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GFX8-NEXT:    [[ITMP5:%.*]] = add nuw nsw i64 [[ITMP1]], 1
-; GFX8-NEXT:    [[ITMP6:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP5]]
+; GFX8-NEXT:    [[ITMP6:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP5]]
 ; GFX8-NEXT:    [[TMP0:%.*]] = load <2 x half>, ptr addrspace(1) [[ITMP2]], align 2
 ; GFX8-NEXT:    [[TMP1:%.*]] = call <2 x half> @llvm.canonicalize.v2f16(<2 x half> [[TMP0]])
 ; GFX8-NEXT:    store <2 x half> [[TMP1]], ptr addrspace(1) [[ITMP2]], align 2
 ; GFX8-NEXT:    [[ITMP9:%.*]] = add nuw nsw i64 [[ITMP1]], 2
-; GFX8-NEXT:    [[ITMP10:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP9]]
+; GFX8-NEXT:    [[ITMP10:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP9]]
 ; GFX8-NEXT:    [[ITMP11:%.*]] = load half, ptr addrspace(1) [[ITMP6]], align 2
 ; GFX8-NEXT:    [[ITMP12:%.*]] = call half @llvm.canonicalize.f16(half [[ITMP11]])
 ; GFX8-NEXT:    store half [[ITMP12]], ptr addrspace(1) [[ITMP10]], align 2
 ; GFX8-NEXT:    [[ITMP13:%.*]] = add nuw nsw i64 [[ITMP1]], 3
-; GFX8-NEXT:    [[ITMP14:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP13]]
+; GFX8-NEXT:    [[ITMP14:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP13]]
 ; GFX8-NEXT:    [[ITMP15:%.*]] = load half, ptr addrspace(1) [[ITMP14]], align 2
 ; GFX8-NEXT:    [[ITMP16:%.*]] = call half @llvm.canonicalize.f16(half [[ITMP15]])
 ; GFX8-NEXT:    store half [[ITMP16]], ptr addrspace(1) [[ITMP14]], align 2
@@ -670,17 +670,17 @@ define void @canonicalize_combine_v4f16_noncontiguous(ptr addrspace(1) %arg) {
 ; GFX9-NEXT:  [[BB:.*:]]
 ; GFX9-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GFX9-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GFX9-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GFX9-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GFX9-NEXT:    [[ITMP5:%.*]] = add nuw nsw i64 [[ITMP1]], 1
-; GFX9-NEXT:    [[ITMP6:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP5]]
+; GFX9-NEXT:    [[ITMP6:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP5]]
 ; GFX9-NEXT:    [[TMP0:%.*]] = load <2 x half>, ptr addrspace(1) [[ITMP2]], align 2
 ; GFX9-NEXT:    [[TMP1:%.*]] = call <2 x half> @llvm.canonicalize.v2f16(<2 x half> [[TMP0]])
 ; GFX9-NEXT:    store <2 x half> [[TMP1]], ptr addrspace(1) [[ITMP2]], align 2
 ; GFX9-NEXT:    [[ITMP9:%.*]] = add nuw nsw i64 [[ITMP1]], 2
-; GFX9-NEXT:    [[ITMP10:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP9]]
+; GFX9-NEXT:    [[ITMP10:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP9]]
 ; GFX9-NEXT:    [[ITMP11:%.*]] = load half, ptr addrspace(1) [[ITMP6]], align 2
 ; GFX9-NEXT:    [[ITMP13:%.*]] = add nuw nsw i64 [[ITMP1]], 3
-; GFX9-NEXT:    [[ITMP14:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP13]]
+; GFX9-NEXT:    [[ITMP14:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP13]]
 ; GFX9-NEXT:    [[ITMP15:%.*]] = load half, ptr addrspace(1) [[ITMP14]], align 2
 ; GFX9-NEXT:    [[TMP2:%.*]] = insertelement <2 x half> poison, half [[ITMP11]], i64 0
 ; GFX9-NEXT:    [[TMP3:%.*]] = insertelement <2 x half> [[TMP2]], half [[ITMP15]], i64 1
@@ -693,17 +693,17 @@ define void @canonicalize_combine_v4f16_noncontiguous(ptr addrspace(1) %arg) {
 ; GFX90A-NEXT:  [[BB:.*:]]
 ; GFX90A-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GFX90A-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GFX90A-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GFX90A-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GFX90A-NEXT:    [[ITMP5:%.*]] = add nuw nsw i64 [[ITMP1]], 1
-; GFX90A-NEXT:    [[ITMP6:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP5]]
+; GFX90A-NEXT:    [[ITMP6:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP5]]
 ; GFX90A-NEXT:    [[TMP0:%.*]] = load <2 x half>, ptr addrspace(1) [[ITMP2]], align 2
 ; GFX90A-NEXT:    [[TMP1:%.*]] = call <2 x half> @llvm.canonicalize.v2f16(<2 x half> [[TMP0]])
 ; GFX90A-NEXT:    store <2 x half> [[TMP1]], ptr addrspace(1) [[ITMP2]], align 2
 ; GFX90A-NEXT:    [[ITMP9:%.*]] = add nuw nsw i64 [[ITMP1]], 2
-; GFX90A-NEXT:    [[ITMP10:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP9]]
+; GFX90A-NEXT:    [[ITMP10:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP9]]
 ; GFX90A-NEXT:    [[ITMP11:%.*]] = load half, ptr addrspace(1) [[ITMP6]], align 2
 ; GFX90A-NEXT:    [[ITMP13:%.*]] = add nuw nsw i64 [[ITMP1]], 3
-; GFX90A-NEXT:    [[ITMP14:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP13]]
+; GFX90A-NEXT:    [[ITMP14:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP13]]
 ; GFX90A-NEXT:    [[ITMP15:%.*]] = load half, ptr addrspace(1) [[ITMP14]], align 2
 ; GFX90A-NEXT:    [[TMP2:%.*]] = insertelement <2 x half> poison, half [[ITMP11]], i64 0
 ; GFX90A-NEXT:    [[TMP3:%.*]] = insertelement <2 x half> [[TMP2]], half [[ITMP15]], i64 1
@@ -747,7 +747,7 @@ define void @minimumnum_combine_v2f16(ptr addrspace(1) %arg) {
 ; GCN-NEXT:  [[BB:.*:]]
 ; GCN-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GCN-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GCN-NEXT:    [[TMP0:%.*]] = load <2 x half>, ptr addrspace(1) [[ITMP2]], align 2
 ; GCN-NEXT:    [[TMP1:%.*]] = call <2 x half> @llvm.minimumnum.v2f16(<2 x half> [[TMP0]], <2 x half> splat (half 1.000000e+00))
 ; GCN-NEXT:    store <2 x half> [[TMP1]], ptr addrspace(1) [[ITMP2]], align 2
@@ -775,7 +775,7 @@ define void @maximumnum_combine_v2f16(ptr addrspace(1) %arg) {
 ; GCN-NEXT:  [[BB:.*:]]
 ; GCN-NEXT:    [[TMP:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; GCN-NEXT:    [[ITMP1:%.*]] = zext i32 [[TMP]] to i64
-; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds half, ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
+; GCN-NEXT:    [[ITMP2:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ITMP1]]
 ; GCN-NEXT:    [[TMP0:%.*]] = load <2 x half>, ptr addrspace(1) [[ITMP2]], align 2
 ; GCN-NEXT:    [[TMP1:%.*]] = call <2 x half> @llvm.maximumnum.v2f16(<2 x half> [[TMP0]], <2 x half> splat (half 1.000000e+00))
 ; GCN-NEXT:    store <2 x half> [[TMP1]], ptr addrspace(1) [[ITMP2]], align 2

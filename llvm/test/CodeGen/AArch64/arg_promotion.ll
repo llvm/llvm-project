@@ -132,9 +132,9 @@ define internal fastcc void @callee_struct8xi32(ptr noalias %src, ptr noalias %d
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i32>, ptr [[SRC:%.*]], align 16
 ; CHECK-NEXT:    store <8 x i32> [[TMP0]], ptr [[DST:%.*]], align 16
-; CHECK-NEXT:    [[SRC2:%.*]] = getelementptr inbounds [[STRUCT_8XI32:%.*]], ptr [[SRC]], i64 0, i32 1
+; CHECK-NEXT:    [[SRC2:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 32
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <8 x i32>, ptr [[SRC2]], align 16
-; CHECK-NEXT:    [[DST2:%.*]] = getelementptr inbounds [[STRUCT_8XI32]], ptr [[DST]], i64 0, i32 1
+; CHECK-NEXT:    [[DST2:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 32
 ; CHECK-NEXT:    store <8 x i32> [[TMP1]], ptr [[DST2]], align 16
 ; CHECK-NEXT:    ret void
 ;
@@ -171,7 +171,7 @@ define internal fastcc void @callee_struct4xi32(ptr noalias %src, ptr noalias %d
 ; CHECK-LABEL: define internal fastcc void @callee_struct4xi32(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    store <4 x i32> [[SRC_0_VAL:%.*]], ptr [[DST:%.*]], align 16
-; CHECK-NEXT:    [[DST2:%.*]] = getelementptr inbounds [[STRUCT_4XI32:%.*]], ptr [[DST]], i64 0, i32 1
+; CHECK-NEXT:    [[DST2:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 16
 ; CHECK-NEXT:    store <4 x i32> [[SRC_16_VAL:%.*]], ptr [[DST2]], align 16
 ; CHECK-NEXT:    ret void
 ;

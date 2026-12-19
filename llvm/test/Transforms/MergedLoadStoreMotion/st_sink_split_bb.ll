@@ -24,16 +24,16 @@ define dso_local void @st_sink_split_bb(ptr nocapture %arg, ptr nocapture %arg1,
 ; CHECK-NO-NEXT:    br i1 [[ARG3:%.*]], label [[BB6:%.*]], label [[BB7:%.*]]
 ; CHECK-NO:       bb6:
 ; CHECK-NO-NEXT:    store i32 2, ptr [[ARG]], align 4
-; CHECK-NO-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i32, ptr [[ARG1:%.*]], i64 1
+; CHECK-NO-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[ARG1:%.*]], i64 4
 ; CHECK-NO-NEXT:    store i32 3, ptr [[TMP1]], align 4
-; CHECK-NO-NEXT:    [[TMP:%.*]] = getelementptr inbounds i32, ptr [[ARG1]], i64 2
+; CHECK-NO-NEXT:    [[TMP:%.*]] = getelementptr inbounds i8, ptr [[ARG1]], i64 8
 ; CHECK-NO-NEXT:    store i32 3, ptr [[TMP]], align 4
 ; CHECK-NO-NEXT:    br label [[BB9]]
 ; CHECK-NO:       bb7:
 ; CHECK-NO-NEXT:    store i32 3, ptr [[ARG]], align 4
-; CHECK-NO-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i32, ptr [[ARG1]], i64 1
+; CHECK-NO-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[ARG1]], i64 4
 ; CHECK-NO-NEXT:    store i32 3, ptr [[TMP2]], align 4
-; CHECK-NO-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i32, ptr [[ARG1]], i64 2
+; CHECK-NO-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[ARG1]], i64 8
 ; CHECK-NO-NEXT:    store i32 3, ptr [[TMP8]], align 4
 ; CHECK-NO-NEXT:    br label [[BB9]]
 ; CHECK-NO:       bb9:
@@ -54,9 +54,9 @@ define dso_local void @st_sink_split_bb(ptr nocapture %arg, ptr nocapture %arg1,
 ; CHECK-YES:       bb9.sink.split:
 ; CHECK-YES-NEXT:    [[DOTSINK:%.*]] = phi i32 [ 2, [[BB6]] ], [ 3, [[BB7]] ]
 ; CHECK-YES-NEXT:    store i32 [[DOTSINK]], ptr [[ARG]], align 4
-; CHECK-YES-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i32, ptr [[ARG1:%.*]], i64 1
+; CHECK-YES-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i8, ptr [[ARG1:%.*]], i64 4
 ; CHECK-YES-NEXT:    store i32 3, ptr [[TMP0]], align 4
-; CHECK-YES-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i32, ptr [[ARG1]], i64 2
+; CHECK-YES-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[ARG1]], i64 8
 ; CHECK-YES-NEXT:    store i32 3, ptr [[TMP1]], align 4
 ; CHECK-YES-NEXT:    br label [[BB9]]
 ; CHECK-YES:       bb9:

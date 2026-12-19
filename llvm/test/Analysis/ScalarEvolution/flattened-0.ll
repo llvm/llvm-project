@@ -1,4 +1,4 @@
-; RUN: opt < %s "-passes=print<scalar-evolution>" -disable-output 2>&1 | FileCheck %s
+; RUN: opt -irparser-canonicalize-geps=false < %s "-passes=print<scalar-evolution>" -disable-output 2>&1 | FileCheck %s
 
 define void @foo(ptr %a) {
 ; CHECK-LABEL: @foo

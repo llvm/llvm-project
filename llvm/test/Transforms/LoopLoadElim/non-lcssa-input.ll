@@ -9,7 +9,7 @@ define void @non_lcssa_exit_use(ptr nocapture %a, i64 %n) {
 ; CHECK-LABEL: define void @non_lcssa_exit_use(
 ; CHECK-SAME: ptr captures(none) [[A:%.*]], i64 [[N:%.*]]) {
 ; CHECK-NEXT:  [[FOR_BODY_LVER_CHECK:.*:]]
-; CHECK-NEXT:    [[G:%.*]] = getelementptr i32, ptr [[A]], i64 -1
+; CHECK-NEXT:    [[G:%.*]] = getelementptr i8, ptr [[A]], i64 -4
 ; CHECK-NEXT:    [[TMP0:%.*]] = sext i64 [[N]] to i128
 ; CHECK-NEXT:    [[TMP1:%.*]] = add nsw i128 [[TMP0]], 1
 ; CHECK-NEXT:    [[SMAX:%.*]] = call i128 @llvm.smax.i128(i128 [[TMP1]], i128 1)
@@ -24,10 +24,10 @@ define void @non_lcssa_exit_use(ptr nocapture %a, i64 %n) {
 ; CHECK-NEXT:    br label %[[FOR_BODY_LVER_ORIG:.*]]
 ; CHECK:       [[FOR_BODY_LVER_ORIG]]:
 ; CHECK-NEXT:    [[IV_LVER_ORIG:%.*]] = phi i64 [ [[IV_NEXT_LVER_ORIG:%.*]], %[[FOR_BODY_LVER_ORIG]] ], [ 0, %[[FOR_BODY_PH_LVER_ORIG]] ]
-; CHECK-NEXT:    [[ARRAYIDX_LVER_ORIG:%.*]] = getelementptr inbounds i32, ptr [[G]], i64 [[IV_LVER_ORIG]]
+; CHECK-NEXT:    [[ARRAYIDX_LVER_ORIG:%.*]] = getelementptr inbounds [4 x i8], ptr [[G]], i64 [[IV_LVER_ORIG]]
 ; CHECK-NEXT:    [[LOAD_LVER_ORIG:%.*]] = load i32, ptr [[ARRAYIDX_LVER_ORIG]], align 4
 ; CHECK-NEXT:    [[MUL_LVER_ORIG:%.*]] = mul i32 [[LOAD_LVER_ORIG]], 3
-; CHECK-NEXT:    [[ARRAYIDX2_LVER_ORIG:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IV_LVER_ORIG]]
+; CHECK-NEXT:    [[ARRAYIDX2_LVER_ORIG:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IV_LVER_ORIG]]
 ; CHECK-NEXT:    store i32 [[MUL_LVER_ORIG]], ptr [[ARRAYIDX2_LVER_ORIG]], align 4
 ; CHECK-NEXT:    [[IV_NEXT_LVER_ORIG]] = add i64 [[IV_LVER_ORIG]], 1
 ; CHECK-NEXT:    [[C_LVER_ORIG:%.*]] = icmp sgt i64 [[IV_NEXT_LVER_ORIG]], [[N]]
@@ -38,10 +38,10 @@ define void @non_lcssa_exit_use(ptr nocapture %a, i64 %n) {
 ; CHECK:       [[FOR_BODY]]:
 ; CHECK-NEXT:    [[STORE_FORWARDED:%.*]] = phi i32 [ [[LOAD_INITIAL]], %[[FOR_BODY_PH]] ], [ [[MUL:%.*]], %[[FOR_BODY]] ]
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[IV_NEXT:%.*]], %[[FOR_BODY]] ], [ 0, %[[FOR_BODY_PH]] ]
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[G]], i64 [[IV]]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[G]], i64 [[IV]]
 ; CHECK-NEXT:    [[LOAD:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
 ; CHECK-NEXT:    [[MUL]] = mul i32 [[STORE_FORWARDED]], 3
-; CHECK-NEXT:    [[ARRAYIDX2:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IV]]
+; CHECK-NEXT:    [[ARRAYIDX2:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IV]]
 ; CHECK-NEXT:    store i32 [[MUL]], ptr [[ARRAYIDX2]], align 4
 ; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
 ; CHECK-NEXT:    [[C:%.*]] = icmp sgt i64 [[IV_NEXT]], [[N]]
@@ -96,7 +96,7 @@ define void @nested(ptr %a, i64 %n) {
 ; CHECK-LABEL: define void @nested(
 ; CHECK-SAME: ptr [[A:%.*]], i64 [[N:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[G:%.*]] = getelementptr i32, ptr [[A]], i64 -1
+; CHECK-NEXT:    [[G:%.*]] = getelementptr i8, ptr [[A]], i64 -4
 ; CHECK-NEXT:    [[TMP0:%.*]] = sext i64 [[N]] to i128
 ; CHECK-NEXT:    [[TMP1:%.*]] = add nsw i128 [[TMP0]], 1
 ; CHECK-NEXT:    [[SMAX:%.*]] = call i128 @llvm.smax.i128(i128 [[TMP1]], i128 1)
@@ -114,10 +114,10 @@ define void @nested(ptr %a, i64 %n) {
 ; CHECK-NEXT:    br label %[[FOR_BODY_LVER_ORIG:.*]]
 ; CHECK:       [[FOR_BODY_LVER_ORIG]]:
 ; CHECK-NEXT:    [[IV_LVER_ORIG:%.*]] = phi i64 [ 0, %[[FOR_BODY_PH_LVER_ORIG]] ], [ [[IV_NEXT_LVER_ORIG:%.*]], %[[FOR_BODY_LVER_ORIG]] ]
-; CHECK-NEXT:    [[ARRAYIDX_LVER_ORIG:%.*]] = getelementptr inbounds i32, ptr [[G]], i64 [[IV_LVER_ORIG]]
+; CHECK-NEXT:    [[ARRAYIDX_LVER_ORIG:%.*]] = getelementptr inbounds [4 x i8], ptr [[G]], i64 [[IV_LVER_ORIG]]
 ; CHECK-NEXT:    [[LOAD_LVER_ORIG:%.*]] = load i32, ptr [[ARRAYIDX_LVER_ORIG]], align 4
 ; CHECK-NEXT:    [[MUL_LVER_ORIG:%.*]] = mul i32 [[LOAD_LVER_ORIG]], 3
-; CHECK-NEXT:    [[ARRAYIDX2_LVER_ORIG:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IV_LVER_ORIG]]
+; CHECK-NEXT:    [[ARRAYIDX2_LVER_ORIG:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IV_LVER_ORIG]]
 ; CHECK-NEXT:    store i32 [[MUL_LVER_ORIG]], ptr [[ARRAYIDX2_LVER_ORIG]], align 4
 ; CHECK-NEXT:    [[IV_NEXT_LVER_ORIG]] = add i64 [[IV_LVER_ORIG]], 1
 ; CHECK-NEXT:    [[C_LVER_ORIG:%.*]] = icmp sgt i64 [[IV_NEXT_LVER_ORIG]], [[N]]
@@ -128,10 +128,10 @@ define void @nested(ptr %a, i64 %n) {
 ; CHECK:       [[FOR_BODY]]:
 ; CHECK-NEXT:    [[STORE_FORWARDED:%.*]] = phi i32 [ [[LOAD_INITIAL]], %[[FOR_BODY_PH]] ], [ [[MUL:%.*]], %[[FOR_BODY]] ]
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[FOR_BODY_PH]] ], [ [[IV_NEXT:%.*]], %[[FOR_BODY]] ]
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[G]], i64 [[IV]]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[G]], i64 [[IV]]
 ; CHECK-NEXT:    [[LOAD:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
 ; CHECK-NEXT:    [[MUL]] = mul i32 [[STORE_FORWARDED]], 3
-; CHECK-NEXT:    [[ARRAYIDX2:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IV]]
+; CHECK-NEXT:    [[ARRAYIDX2:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IV]]
 ; CHECK-NEXT:    store i32 [[MUL]], ptr [[ARRAYIDX2]], align 4
 ; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
 ; CHECK-NEXT:    [[C:%.*]] = icmp sgt i64 [[IV_NEXT]], [[N]]

@@ -15,13 +15,13 @@
 define void @rint_v8f32_v8f32() {
 ; SCALAR-LABEL: @rint_v8f32_v8f32(
 ; SCALAR-NEXT:    [[A0:%.*]] = load float, ptr @f32, align 8
-; SCALAR-NEXT:    [[A1:%.*]] = load float, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 1), align 8
-; SCALAR-NEXT:    [[A2:%.*]] = load float, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 2), align 8
-; SCALAR-NEXT:    [[A3:%.*]] = load float, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 3), align 8
-; SCALAR-NEXT:    [[A4:%.*]] = load float, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 4), align 8
-; SCALAR-NEXT:    [[A5:%.*]] = load float, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 5), align 8
-; SCALAR-NEXT:    [[A6:%.*]] = load float, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 6), align 8
-; SCALAR-NEXT:    [[A7:%.*]] = load float, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 7), align 8
+; SCALAR-NEXT:    [[A1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @f32, i64 4), align 8
+; SCALAR-NEXT:    [[A2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @f32, i64 8), align 8
+; SCALAR-NEXT:    [[A3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @f32, i64 12), align 8
+; SCALAR-NEXT:    [[A4:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @f32, i64 16), align 8
+; SCALAR-NEXT:    [[A5:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @f32, i64 20), align 8
+; SCALAR-NEXT:    [[A6:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @f32, i64 24), align 8
+; SCALAR-NEXT:    [[A7:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @f32, i64 28), align 8
 ; SCALAR-NEXT:    [[R0:%.*]] = call float @llvm.rint.f32(float [[A0]])
 ; SCALAR-NEXT:    [[R1:%.*]] = call float @llvm.rint.f32(float [[A1]])
 ; SCALAR-NEXT:    [[R2:%.*]] = call float @llvm.rint.f32(float [[A2]])
@@ -31,22 +31,22 @@ define void @rint_v8f32_v8f32() {
 ; SCALAR-NEXT:    [[R6:%.*]] = call float @llvm.rint.f32(float [[A6]])
 ; SCALAR-NEXT:    [[R7:%.*]] = call float @llvm.rint.f32(float [[A7]])
 ; SCALAR-NEXT:    store float [[R0]], ptr @f32, align 8
-; SCALAR-NEXT:    store float [[R1]], ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 1), align 8
-; SCALAR-NEXT:    store float [[R2]], ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 2), align 8
-; SCALAR-NEXT:    store float [[R3]], ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 3), align 8
-; SCALAR-NEXT:    store float [[R4]], ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 4), align 8
-; SCALAR-NEXT:    store float [[R5]], ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 5), align 8
-; SCALAR-NEXT:    store float [[R6]], ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 6), align 8
-; SCALAR-NEXT:    store float [[R7]], ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 7), align 8
+; SCALAR-NEXT:    store float [[R1]], ptr getelementptr inbounds (i8, ptr @f32, i64 4), align 8
+; SCALAR-NEXT:    store float [[R2]], ptr getelementptr inbounds (i8, ptr @f32, i64 8), align 8
+; SCALAR-NEXT:    store float [[R3]], ptr getelementptr inbounds (i8, ptr @f32, i64 12), align 8
+; SCALAR-NEXT:    store float [[R4]], ptr getelementptr inbounds (i8, ptr @f32, i64 16), align 8
+; SCALAR-NEXT:    store float [[R5]], ptr getelementptr inbounds (i8, ptr @f32, i64 20), align 8
+; SCALAR-NEXT:    store float [[R6]], ptr getelementptr inbounds (i8, ptr @f32, i64 24), align 8
+; SCALAR-NEXT:    store float [[R7]], ptr getelementptr inbounds (i8, ptr @f32, i64 28), align 8
 ; SCALAR-NEXT:    ret void
 ;
 ; VEC128-LABEL: @rint_v8f32_v8f32(
 ; VEC128-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr @f32, align 8
 ; VEC128-NEXT:    [[TMP2:%.*]] = call <4 x float> @llvm.rint.v4f32(<4 x float> [[TMP1]])
 ; VEC128-NEXT:    store <4 x float> [[TMP2]], ptr @f32, align 8
-; VEC128-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 4), align 8
+; VEC128-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @f32, i64 16), align 8
 ; VEC128-NEXT:    [[TMP4:%.*]] = call <4 x float> @llvm.rint.v4f32(<4 x float> [[TMP3]])
-; VEC128-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 4), align 8
+; VEC128-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @f32, i64 16), align 8
 ; VEC128-NEXT:    ret void
 ;
 ; VEC256-LABEL: @rint_v8f32_v8f32(
@@ -91,13 +91,13 @@ define void @rint_v8f32_v8f32() {
 define void @rint_v8f64_v8f64() {
 ; SCALAR-LABEL: @rint_v8f64_v8f64(
 ; SCALAR-NEXT:    [[A0:%.*]] = load double, ptr @f64, align 8
-; SCALAR-NEXT:    [[A1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 1), align 8
-; SCALAR-NEXT:    [[A2:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 2), align 8
-; SCALAR-NEXT:    [[A3:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 3), align 8
-; SCALAR-NEXT:    [[A4:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 4), align 8
-; SCALAR-NEXT:    [[A5:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 5), align 8
-; SCALAR-NEXT:    [[A6:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 6), align 8
-; SCALAR-NEXT:    [[A7:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 7), align 8
+; SCALAR-NEXT:    [[A1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @f64, i64 8), align 8
+; SCALAR-NEXT:    [[A2:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @f64, i64 16), align 8
+; SCALAR-NEXT:    [[A3:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @f64, i64 24), align 8
+; SCALAR-NEXT:    [[A4:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @f64, i64 32), align 8
+; SCALAR-NEXT:    [[A5:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @f64, i64 40), align 8
+; SCALAR-NEXT:    [[A6:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @f64, i64 48), align 8
+; SCALAR-NEXT:    [[A7:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @f64, i64 56), align 8
 ; SCALAR-NEXT:    [[R0:%.*]] = call double @llvm.rint.f64(double [[A0]])
 ; SCALAR-NEXT:    [[R1:%.*]] = call double @llvm.rint.f64(double [[A1]])
 ; SCALAR-NEXT:    [[R2:%.*]] = call double @llvm.rint.f64(double [[A2]])
@@ -107,37 +107,37 @@ define void @rint_v8f64_v8f64() {
 ; SCALAR-NEXT:    [[R6:%.*]] = call double @llvm.rint.f64(double [[A6]])
 ; SCALAR-NEXT:    [[R7:%.*]] = call double @llvm.rint.f64(double [[A7]])
 ; SCALAR-NEXT:    store double [[R0]], ptr @f64, align 8
-; SCALAR-NEXT:    store double [[R1]], ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 1), align 8
-; SCALAR-NEXT:    store double [[R2]], ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 2), align 8
-; SCALAR-NEXT:    store double [[R3]], ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 3), align 8
-; SCALAR-NEXT:    store double [[R4]], ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 4), align 8
-; SCALAR-NEXT:    store double [[R5]], ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 5), align 8
-; SCALAR-NEXT:    store double [[R6]], ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 6), align 8
-; SCALAR-NEXT:    store double [[R7]], ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 7), align 8
+; SCALAR-NEXT:    store double [[R1]], ptr getelementptr inbounds (i8, ptr @f64, i64 8), align 8
+; SCALAR-NEXT:    store double [[R2]], ptr getelementptr inbounds (i8, ptr @f64, i64 16), align 8
+; SCALAR-NEXT:    store double [[R3]], ptr getelementptr inbounds (i8, ptr @f64, i64 24), align 8
+; SCALAR-NEXT:    store double [[R4]], ptr getelementptr inbounds (i8, ptr @f64, i64 32), align 8
+; SCALAR-NEXT:    store double [[R5]], ptr getelementptr inbounds (i8, ptr @f64, i64 40), align 8
+; SCALAR-NEXT:    store double [[R6]], ptr getelementptr inbounds (i8, ptr @f64, i64 48), align 8
+; SCALAR-NEXT:    store double [[R7]], ptr getelementptr inbounds (i8, ptr @f64, i64 56), align 8
 ; SCALAR-NEXT:    ret void
 ;
 ; VEC128-LABEL: @rint_v8f64_v8f64(
 ; VEC128-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr @f64, align 8
 ; VEC128-NEXT:    [[TMP2:%.*]] = call <2 x double> @llvm.rint.v2f64(<2 x double> [[TMP1]])
 ; VEC128-NEXT:    store <2 x double> [[TMP2]], ptr @f64, align 8
-; VEC128-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 2), align 8
+; VEC128-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @f64, i64 16), align 8
 ; VEC128-NEXT:    [[TMP4:%.*]] = call <2 x double> @llvm.rint.v2f64(<2 x double> [[TMP3]])
-; VEC128-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 2), align 8
-; VEC128-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 4), align 8
+; VEC128-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @f64, i64 16), align 8
+; VEC128-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @f64, i64 32), align 8
 ; VEC128-NEXT:    [[TMP6:%.*]] = call <2 x double> @llvm.rint.v2f64(<2 x double> [[TMP5]])
-; VEC128-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 4), align 8
-; VEC128-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 6), align 8
+; VEC128-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds (i8, ptr @f64, i64 32), align 8
+; VEC128-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @f64, i64 48), align 8
 ; VEC128-NEXT:    [[TMP8:%.*]] = call <2 x double> @llvm.rint.v2f64(<2 x double> [[TMP7]])
-; VEC128-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 6), align 8
+; VEC128-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds (i8, ptr @f64, i64 48), align 8
 ; VEC128-NEXT:    ret void
 ;
 ; VEC256-LABEL: @rint_v8f64_v8f64(
 ; VEC256-NEXT:    [[TMP1:%.*]] = load <4 x double>, ptr @f64, align 8
 ; VEC256-NEXT:    [[TMP2:%.*]] = call <4 x double> @llvm.rint.v4f64(<4 x double> [[TMP1]])
 ; VEC256-NEXT:    store <4 x double> [[TMP2]], ptr @f64, align 8
-; VEC256-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 4), align 8
+; VEC256-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds (i8, ptr @f64, i64 32), align 8
 ; VEC256-NEXT:    [[TMP4:%.*]] = call <4 x double> @llvm.rint.v4f64(<4 x double> [[TMP3]])
-; VEC256-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 4), align 8
+; VEC256-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @f64, i64 32), align 8
 ; VEC256-NEXT:    ret void
 ;
 ; VEC512-LABEL: @rint_v8f64_v8f64(
@@ -178,18 +178,18 @@ define void @lrint_v8f32_v8i32() {
 ; SCALAR-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr @f32, align 8
 ; SCALAR-NEXT:    [[TMP2:%.*]] = call <4 x i32> @llvm.lrint.v4i32.v4f32(<4 x float> [[TMP1]])
 ; SCALAR-NEXT:    store <4 x i32> [[TMP2]], ptr @r32, align 8
-; SCALAR-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 4), align 8
+; SCALAR-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @f32, i64 16), align 8
 ; SCALAR-NEXT:    [[TMP4:%.*]] = call <4 x i32> @llvm.lrint.v4i32.v4f32(<4 x float> [[TMP3]])
-; SCALAR-NEXT:    store <4 x i32> [[TMP4]], ptr getelementptr inbounds ([8 x i32], ptr @r32, i32 0, i32 4), align 8
+; SCALAR-NEXT:    store <4 x i32> [[TMP4]], ptr getelementptr inbounds (i8, ptr @r32, i64 16), align 8
 ; SCALAR-NEXT:    ret void
 ;
 ; VEC128-LABEL: @lrint_v8f32_v8i32(
 ; VEC128-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr @f32, align 8
 ; VEC128-NEXT:    [[TMP2:%.*]] = call <4 x i32> @llvm.lrint.v4i32.v4f32(<4 x float> [[TMP1]])
 ; VEC128-NEXT:    store <4 x i32> [[TMP2]], ptr @r32, align 8
-; VEC128-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 4), align 8
+; VEC128-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @f32, i64 16), align 8
 ; VEC128-NEXT:    [[TMP4:%.*]] = call <4 x i32> @llvm.lrint.v4i32.v4f32(<4 x float> [[TMP3]])
-; VEC128-NEXT:    store <4 x i32> [[TMP4]], ptr getelementptr inbounds ([8 x i32], ptr @r32, i32 0, i32 4), align 8
+; VEC128-NEXT:    store <4 x i32> [[TMP4]], ptr getelementptr inbounds (i8, ptr @r32, i64 16), align 8
 ; VEC128-NEXT:    ret void
 ;
 ; VEC256-LABEL: @lrint_v8f32_v8i32(
@@ -236,18 +236,18 @@ define void @lrint_v8f64_v8i32() {
 ; SCALAR-NEXT:    [[TMP1:%.*]] = load <4 x double>, ptr @f64, align 8
 ; SCALAR-NEXT:    [[TMP2:%.*]] = call <4 x i32> @llvm.lrint.v4i32.v4f64(<4 x double> [[TMP1]])
 ; SCALAR-NEXT:    store <4 x i32> [[TMP2]], ptr @r32, align 8
-; SCALAR-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 4), align 8
+; SCALAR-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds (i8, ptr @f64, i64 32), align 8
 ; SCALAR-NEXT:    [[TMP4:%.*]] = call <4 x i32> @llvm.lrint.v4i32.v4f64(<4 x double> [[TMP3]])
-; SCALAR-NEXT:    store <4 x i32> [[TMP4]], ptr getelementptr inbounds ([8 x i32], ptr @r32, i32 0, i32 4), align 8
+; SCALAR-NEXT:    store <4 x i32> [[TMP4]], ptr getelementptr inbounds (i8, ptr @r32, i64 16), align 8
 ; SCALAR-NEXT:    ret void
 ;
 ; VEC128-LABEL: @lrint_v8f64_v8i32(
 ; VEC128-NEXT:    [[TMP1:%.*]] = load <4 x double>, ptr @f64, align 8
 ; VEC128-NEXT:    [[TMP2:%.*]] = call <4 x i32> @llvm.lrint.v4i32.v4f64(<4 x double> [[TMP1]])
 ; VEC128-NEXT:    store <4 x i32> [[TMP2]], ptr @r32, align 8
-; VEC128-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 4), align 8
+; VEC128-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds (i8, ptr @f64, i64 32), align 8
 ; VEC128-NEXT:    [[TMP4:%.*]] = call <4 x i32> @llvm.lrint.v4i32.v4f64(<4 x double> [[TMP3]])
-; VEC128-NEXT:    store <4 x i32> [[TMP4]], ptr getelementptr inbounds ([8 x i32], ptr @r32, i32 0, i32 4), align 8
+; VEC128-NEXT:    store <4 x i32> [[TMP4]], ptr getelementptr inbounds (i8, ptr @r32, i64 16), align 8
 ; VEC128-NEXT:    ret void
 ;
 ; VEC256-LABEL: @lrint_v8f64_v8i32(
@@ -292,13 +292,13 @@ define void @lrint_v8f64_v8i32() {
 define void @llrint_v8f32_v8i64() {
 ; SCALAR-LABEL: @llrint_v8f32_v8i64(
 ; SCALAR-NEXT:    [[A0:%.*]] = load float, ptr @f32, align 8
-; SCALAR-NEXT:    [[A1:%.*]] = load float, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 1), align 8
-; SCALAR-NEXT:    [[A2:%.*]] = load float, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 2), align 8
-; SCALAR-NEXT:    [[A3:%.*]] = load float, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 3), align 8
-; SCALAR-NEXT:    [[A4:%.*]] = load float, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 4), align 8
-; SCALAR-NEXT:    [[A5:%.*]] = load float, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 5), align 8
-; SCALAR-NEXT:    [[A6:%.*]] = load float, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 6), align 8
-; SCALAR-NEXT:    [[A7:%.*]] = load float, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 7), align 8
+; SCALAR-NEXT:    [[A1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @f32, i64 4), align 8
+; SCALAR-NEXT:    [[A2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @f32, i64 8), align 8
+; SCALAR-NEXT:    [[A3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @f32, i64 12), align 8
+; SCALAR-NEXT:    [[A4:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @f32, i64 16), align 8
+; SCALAR-NEXT:    [[A5:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @f32, i64 20), align 8
+; SCALAR-NEXT:    [[A6:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @f32, i64 24), align 8
+; SCALAR-NEXT:    [[A7:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @f32, i64 28), align 8
 ; SCALAR-NEXT:    [[R0:%.*]] = call i64 @llvm.llrint.i64.f32(float [[A0]])
 ; SCALAR-NEXT:    [[R1:%.*]] = call i64 @llvm.llrint.i64.f32(float [[A1]])
 ; SCALAR-NEXT:    [[R2:%.*]] = call i64 @llvm.llrint.i64.f32(float [[A2]])
@@ -308,24 +308,24 @@ define void @llrint_v8f32_v8i64() {
 ; SCALAR-NEXT:    [[R6:%.*]] = call i64 @llvm.llrint.i64.f32(float [[A6]])
 ; SCALAR-NEXT:    [[R7:%.*]] = call i64 @llvm.llrint.i64.f32(float [[A7]])
 ; SCALAR-NEXT:    store i64 [[R0]], ptr @r64, align 8
-; SCALAR-NEXT:    store i64 [[R1]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 1), align 8
-; SCALAR-NEXT:    store i64 [[R2]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 2), align 8
-; SCALAR-NEXT:    store i64 [[R3]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 3), align 8
-; SCALAR-NEXT:    store i64 [[R4]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 4), align 8
-; SCALAR-NEXT:    store i64 [[R5]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 5), align 8
-; SCALAR-NEXT:    store i64 [[R6]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 6), align 8
-; SCALAR-NEXT:    store i64 [[R7]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 7), align 8
+; SCALAR-NEXT:    store i64 [[R1]], ptr getelementptr inbounds (i8, ptr @r64, i64 8), align 8
+; SCALAR-NEXT:    store i64 [[R2]], ptr getelementptr inbounds (i8, ptr @r64, i64 16), align 8
+; SCALAR-NEXT:    store i64 [[R3]], ptr getelementptr inbounds (i8, ptr @r64, i64 24), align 8
+; SCALAR-NEXT:    store i64 [[R4]], ptr getelementptr inbounds (i8, ptr @r64, i64 32), align 8
+; SCALAR-NEXT:    store i64 [[R5]], ptr getelementptr inbounds (i8, ptr @r64, i64 40), align 8
+; SCALAR-NEXT:    store i64 [[R6]], ptr getelementptr inbounds (i8, ptr @r64, i64 48), align 8
+; SCALAR-NEXT:    store i64 [[R7]], ptr getelementptr inbounds (i8, ptr @r64, i64 56), align 8
 ; SCALAR-NEXT:    ret void
 ;
 ; VEC128-LABEL: @llrint_v8f32_v8i64(
 ; VEC128-NEXT:    [[A0:%.*]] = load float, ptr @f32, align 8
-; VEC128-NEXT:    [[A1:%.*]] = load float, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 1), align 8
-; VEC128-NEXT:    [[A2:%.*]] = load float, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 2), align 8
-; VEC128-NEXT:    [[A3:%.*]] = load float, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 3), align 8
-; VEC128-NEXT:    [[A4:%.*]] = load float, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 4), align 8
-; VEC128-NEXT:    [[A5:%.*]] = load float, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 5), align 8
-; VEC128-NEXT:    [[A6:%.*]] = load float, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 6), align 8
-; VEC128-NEXT:    [[A7:%.*]] = load float, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 7), align 8
+; VEC128-NEXT:    [[A1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @f32, i64 4), align 8
+; VEC128-NEXT:    [[A2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @f32, i64 8), align 8
+; VEC128-NEXT:    [[A3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @f32, i64 12), align 8
+; VEC128-NEXT:    [[A4:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @f32, i64 16), align 8
+; VEC128-NEXT:    [[A5:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @f32, i64 20), align 8
+; VEC128-NEXT:    [[A6:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @f32, i64 24), align 8
+; VEC128-NEXT:    [[A7:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @f32, i64 28), align 8
 ; VEC128-NEXT:    [[R0:%.*]] = call i64 @llvm.llrint.i64.f32(float [[A0]])
 ; VEC128-NEXT:    [[R1:%.*]] = call i64 @llvm.llrint.i64.f32(float [[A1]])
 ; VEC128-NEXT:    [[R2:%.*]] = call i64 @llvm.llrint.i64.f32(float [[A2]])
@@ -335,24 +335,24 @@ define void @llrint_v8f32_v8i64() {
 ; VEC128-NEXT:    [[R6:%.*]] = call i64 @llvm.llrint.i64.f32(float [[A6]])
 ; VEC128-NEXT:    [[R7:%.*]] = call i64 @llvm.llrint.i64.f32(float [[A7]])
 ; VEC128-NEXT:    store i64 [[R0]], ptr @r64, align 8
-; VEC128-NEXT:    store i64 [[R1]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 1), align 8
-; VEC128-NEXT:    store i64 [[R2]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 2), align 8
-; VEC128-NEXT:    store i64 [[R3]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 3), align 8
-; VEC128-NEXT:    store i64 [[R4]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 4), align 8
-; VEC128-NEXT:    store i64 [[R5]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 5), align 8
-; VEC128-NEXT:    store i64 [[R6]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 6), align 8
-; VEC128-NEXT:    store i64 [[R7]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 7), align 8
+; VEC128-NEXT:    store i64 [[R1]], ptr getelementptr inbounds (i8, ptr @r64, i64 8), align 8
+; VEC128-NEXT:    store i64 [[R2]], ptr getelementptr inbounds (i8, ptr @r64, i64 16), align 8
+; VEC128-NEXT:    store i64 [[R3]], ptr getelementptr inbounds (i8, ptr @r64, i64 24), align 8
+; VEC128-NEXT:    store i64 [[R4]], ptr getelementptr inbounds (i8, ptr @r64, i64 32), align 8
+; VEC128-NEXT:    store i64 [[R5]], ptr getelementptr inbounds (i8, ptr @r64, i64 40), align 8
+; VEC128-NEXT:    store i64 [[R6]], ptr getelementptr inbounds (i8, ptr @r64, i64 48), align 8
+; VEC128-NEXT:    store i64 [[R7]], ptr getelementptr inbounds (i8, ptr @r64, i64 56), align 8
 ; VEC128-NEXT:    ret void
 ;
 ; VEC256-AVX2-LABEL: @llrint_v8f32_v8i64(
 ; VEC256-AVX2-NEXT:    [[A0:%.*]] = load float, ptr @f32, align 8
-; VEC256-AVX2-NEXT:    [[A1:%.*]] = load float, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 1), align 8
-; VEC256-AVX2-NEXT:    [[A2:%.*]] = load float, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 2), align 8
-; VEC256-AVX2-NEXT:    [[A3:%.*]] = load float, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 3), align 8
-; VEC256-AVX2-NEXT:    [[A4:%.*]] = load float, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 4), align 8
-; VEC256-AVX2-NEXT:    [[A5:%.*]] = load float, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 5), align 8
-; VEC256-AVX2-NEXT:    [[A6:%.*]] = load float, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 6), align 8
-; VEC256-AVX2-NEXT:    [[A7:%.*]] = load float, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 7), align 8
+; VEC256-AVX2-NEXT:    [[A1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @f32, i64 4), align 8
+; VEC256-AVX2-NEXT:    [[A2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @f32, i64 8), align 8
+; VEC256-AVX2-NEXT:    [[A3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @f32, i64 12), align 8
+; VEC256-AVX2-NEXT:    [[A4:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @f32, i64 16), align 8
+; VEC256-AVX2-NEXT:    [[A5:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @f32, i64 20), align 8
+; VEC256-AVX2-NEXT:    [[A6:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @f32, i64 24), align 8
+; VEC256-AVX2-NEXT:    [[A7:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @f32, i64 28), align 8
 ; VEC256-AVX2-NEXT:    [[R0:%.*]] = call i64 @llvm.llrint.i64.f32(float [[A0]])
 ; VEC256-AVX2-NEXT:    [[R1:%.*]] = call i64 @llvm.llrint.i64.f32(float [[A1]])
 ; VEC256-AVX2-NEXT:    [[R2:%.*]] = call i64 @llvm.llrint.i64.f32(float [[A2]])
@@ -362,22 +362,22 @@ define void @llrint_v8f32_v8i64() {
 ; VEC256-AVX2-NEXT:    [[R6:%.*]] = call i64 @llvm.llrint.i64.f32(float [[A6]])
 ; VEC256-AVX2-NEXT:    [[R7:%.*]] = call i64 @llvm.llrint.i64.f32(float [[A7]])
 ; VEC256-AVX2-NEXT:    store i64 [[R0]], ptr @r64, align 8
-; VEC256-AVX2-NEXT:    store i64 [[R1]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 1), align 8
-; VEC256-AVX2-NEXT:    store i64 [[R2]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 2), align 8
-; VEC256-AVX2-NEXT:    store i64 [[R3]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 3), align 8
-; VEC256-AVX2-NEXT:    store i64 [[R4]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 4), align 8
-; VEC256-AVX2-NEXT:    store i64 [[R5]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 5), align 8
-; VEC256-AVX2-NEXT:    store i64 [[R6]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 6), align 8
-; VEC256-AVX2-NEXT:    store i64 [[R7]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 7), align 8
+; VEC256-AVX2-NEXT:    store i64 [[R1]], ptr getelementptr inbounds (i8, ptr @r64, i64 8), align 8
+; VEC256-AVX2-NEXT:    store i64 [[R2]], ptr getelementptr inbounds (i8, ptr @r64, i64 16), align 8
+; VEC256-AVX2-NEXT:    store i64 [[R3]], ptr getelementptr inbounds (i8, ptr @r64, i64 24), align 8
+; VEC256-AVX2-NEXT:    store i64 [[R4]], ptr getelementptr inbounds (i8, ptr @r64, i64 32), align 8
+; VEC256-AVX2-NEXT:    store i64 [[R5]], ptr getelementptr inbounds (i8, ptr @r64, i64 40), align 8
+; VEC256-AVX2-NEXT:    store i64 [[R6]], ptr getelementptr inbounds (i8, ptr @r64, i64 48), align 8
+; VEC256-AVX2-NEXT:    store i64 [[R7]], ptr getelementptr inbounds (i8, ptr @r64, i64 56), align 8
 ; VEC256-AVX2-NEXT:    ret void
 ;
 ; VEC256-AVX512-LABEL: @llrint_v8f32_v8i64(
 ; VEC256-AVX512-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr @f32, align 8
 ; VEC256-AVX512-NEXT:    [[TMP2:%.*]] = call <4 x i64> @llvm.llrint.v4i64.v4f32(<4 x float> [[TMP1]])
 ; VEC256-AVX512-NEXT:    store <4 x i64> [[TMP2]], ptr @r64, align 8
-; VEC256-AVX512-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds ([8 x float], ptr @f32, i32 0, i32 4), align 8
+; VEC256-AVX512-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @f32, i64 16), align 8
 ; VEC256-AVX512-NEXT:    [[TMP4:%.*]] = call <4 x i64> @llvm.llrint.v4i64.v4f32(<4 x float> [[TMP3]])
-; VEC256-AVX512-NEXT:    store <4 x i64> [[TMP4]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 4), align 8
+; VEC256-AVX512-NEXT:    store <4 x i64> [[TMP4]], ptr getelementptr inbounds (i8, ptr @r64, i64 32), align 8
 ; VEC256-AVX512-NEXT:    ret void
 ;
 ; VEC512-LABEL: @llrint_v8f32_v8i64(
@@ -416,13 +416,13 @@ define void @llrint_v8f32_v8i64() {
 define void @llrint_v8f64_v8i64() {
 ; SCALAR-LABEL: @llrint_v8f64_v8i64(
 ; SCALAR-NEXT:    [[A0:%.*]] = load double, ptr @f64, align 8
-; SCALAR-NEXT:    [[A1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 1), align 8
-; SCALAR-NEXT:    [[A2:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 2), align 8
-; SCALAR-NEXT:    [[A3:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 3), align 8
-; SCALAR-NEXT:    [[A4:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 4), align 8
-; SCALAR-NEXT:    [[A5:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 5), align 8
-; SCALAR-NEXT:    [[A6:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 6), align 8
-; SCALAR-NEXT:    [[A7:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 7), align 8
+; SCALAR-NEXT:    [[A1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @f64, i64 8), align 8
+; SCALAR-NEXT:    [[A2:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @f64, i64 16), align 8
+; SCALAR-NEXT:    [[A3:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @f64, i64 24), align 8
+; SCALAR-NEXT:    [[A4:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @f64, i64 32), align 8
+; SCALAR-NEXT:    [[A5:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @f64, i64 40), align 8
+; SCALAR-NEXT:    [[A6:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @f64, i64 48), align 8
+; SCALAR-NEXT:    [[A7:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @f64, i64 56), align 8
 ; SCALAR-NEXT:    [[R0:%.*]] = call i64 @llvm.llrint.i64.f64(double [[A0]])
 ; SCALAR-NEXT:    [[R1:%.*]] = call i64 @llvm.llrint.i64.f64(double [[A1]])
 ; SCALAR-NEXT:    [[R2:%.*]] = call i64 @llvm.llrint.i64.f64(double [[A2]])
@@ -432,24 +432,24 @@ define void @llrint_v8f64_v8i64() {
 ; SCALAR-NEXT:    [[R6:%.*]] = call i64 @llvm.llrint.i64.f64(double [[A6]])
 ; SCALAR-NEXT:    [[R7:%.*]] = call i64 @llvm.llrint.i64.f64(double [[A7]])
 ; SCALAR-NEXT:    store i64 [[R0]], ptr @r64, align 8
-; SCALAR-NEXT:    store i64 [[R1]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 1), align 8
-; SCALAR-NEXT:    store i64 [[R2]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 2), align 8
-; SCALAR-NEXT:    store i64 [[R3]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 3), align 8
-; SCALAR-NEXT:    store i64 [[R4]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 4), align 8
-; SCALAR-NEXT:    store i64 [[R5]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 5), align 8
-; SCALAR-NEXT:    store i64 [[R6]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 6), align 8
-; SCALAR-NEXT:    store i64 [[R7]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 7), align 8
+; SCALAR-NEXT:    store i64 [[R1]], ptr getelementptr inbounds (i8, ptr @r64, i64 8), align 8
+; SCALAR-NEXT:    store i64 [[R2]], ptr getelementptr inbounds (i8, ptr @r64, i64 16), align 8
+; SCALAR-NEXT:    store i64 [[R3]], ptr getelementptr inbounds (i8, ptr @r64, i64 24), align 8
+; SCALAR-NEXT:    store i64 [[R4]], ptr getelementptr inbounds (i8, ptr @r64, i64 32), align 8
+; SCALAR-NEXT:    store i64 [[R5]], ptr getelementptr inbounds (i8, ptr @r64, i64 40), align 8
+; SCALAR-NEXT:    store i64 [[R6]], ptr getelementptr inbounds (i8, ptr @r64, i64 48), align 8
+; SCALAR-NEXT:    store i64 [[R7]], ptr getelementptr inbounds (i8, ptr @r64, i64 56), align 8
 ; SCALAR-NEXT:    ret void
 ;
 ; VEC128-LABEL: @llrint_v8f64_v8i64(
 ; VEC128-NEXT:    [[A0:%.*]] = load double, ptr @f64, align 8
-; VEC128-NEXT:    [[A1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 1), align 8
-; VEC128-NEXT:    [[A2:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 2), align 8
-; VEC128-NEXT:    [[A3:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 3), align 8
-; VEC128-NEXT:    [[A4:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 4), align 8
-; VEC128-NEXT:    [[A5:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 5), align 8
-; VEC128-NEXT:    [[A6:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 6), align 8
-; VEC128-NEXT:    [[A7:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 7), align 8
+; VEC128-NEXT:    [[A1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @f64, i64 8), align 8
+; VEC128-NEXT:    [[A2:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @f64, i64 16), align 8
+; VEC128-NEXT:    [[A3:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @f64, i64 24), align 8
+; VEC128-NEXT:    [[A4:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @f64, i64 32), align 8
+; VEC128-NEXT:    [[A5:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @f64, i64 40), align 8
+; VEC128-NEXT:    [[A6:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @f64, i64 48), align 8
+; VEC128-NEXT:    [[A7:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @f64, i64 56), align 8
 ; VEC128-NEXT:    [[R0:%.*]] = call i64 @llvm.llrint.i64.f64(double [[A0]])
 ; VEC128-NEXT:    [[R1:%.*]] = call i64 @llvm.llrint.i64.f64(double [[A1]])
 ; VEC128-NEXT:    [[R2:%.*]] = call i64 @llvm.llrint.i64.f64(double [[A2]])
@@ -459,24 +459,24 @@ define void @llrint_v8f64_v8i64() {
 ; VEC128-NEXT:    [[R6:%.*]] = call i64 @llvm.llrint.i64.f64(double [[A6]])
 ; VEC128-NEXT:    [[R7:%.*]] = call i64 @llvm.llrint.i64.f64(double [[A7]])
 ; VEC128-NEXT:    store i64 [[R0]], ptr @r64, align 8
-; VEC128-NEXT:    store i64 [[R1]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 1), align 8
-; VEC128-NEXT:    store i64 [[R2]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 2), align 8
-; VEC128-NEXT:    store i64 [[R3]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 3), align 8
-; VEC128-NEXT:    store i64 [[R4]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 4), align 8
-; VEC128-NEXT:    store i64 [[R5]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 5), align 8
-; VEC128-NEXT:    store i64 [[R6]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 6), align 8
-; VEC128-NEXT:    store i64 [[R7]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 7), align 8
+; VEC128-NEXT:    store i64 [[R1]], ptr getelementptr inbounds (i8, ptr @r64, i64 8), align 8
+; VEC128-NEXT:    store i64 [[R2]], ptr getelementptr inbounds (i8, ptr @r64, i64 16), align 8
+; VEC128-NEXT:    store i64 [[R3]], ptr getelementptr inbounds (i8, ptr @r64, i64 24), align 8
+; VEC128-NEXT:    store i64 [[R4]], ptr getelementptr inbounds (i8, ptr @r64, i64 32), align 8
+; VEC128-NEXT:    store i64 [[R5]], ptr getelementptr inbounds (i8, ptr @r64, i64 40), align 8
+; VEC128-NEXT:    store i64 [[R6]], ptr getelementptr inbounds (i8, ptr @r64, i64 48), align 8
+; VEC128-NEXT:    store i64 [[R7]], ptr getelementptr inbounds (i8, ptr @r64, i64 56), align 8
 ; VEC128-NEXT:    ret void
 ;
 ; VEC256-AVX2-LABEL: @llrint_v8f64_v8i64(
 ; VEC256-AVX2-NEXT:    [[A0:%.*]] = load double, ptr @f64, align 8
-; VEC256-AVX2-NEXT:    [[A1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 1), align 8
-; VEC256-AVX2-NEXT:    [[A2:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 2), align 8
-; VEC256-AVX2-NEXT:    [[A3:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 3), align 8
-; VEC256-AVX2-NEXT:    [[A4:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 4), align 8
-; VEC256-AVX2-NEXT:    [[A5:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 5), align 8
-; VEC256-AVX2-NEXT:    [[A6:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 6), align 8
-; VEC256-AVX2-NEXT:    [[A7:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 7), align 8
+; VEC256-AVX2-NEXT:    [[A1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @f64, i64 8), align 8
+; VEC256-AVX2-NEXT:    [[A2:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @f64, i64 16), align 8
+; VEC256-AVX2-NEXT:    [[A3:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @f64, i64 24), align 8
+; VEC256-AVX2-NEXT:    [[A4:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @f64, i64 32), align 8
+; VEC256-AVX2-NEXT:    [[A5:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @f64, i64 40), align 8
+; VEC256-AVX2-NEXT:    [[A6:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @f64, i64 48), align 8
+; VEC256-AVX2-NEXT:    [[A7:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @f64, i64 56), align 8
 ; VEC256-AVX2-NEXT:    [[R0:%.*]] = call i64 @llvm.llrint.i64.f64(double [[A0]])
 ; VEC256-AVX2-NEXT:    [[R1:%.*]] = call i64 @llvm.llrint.i64.f64(double [[A1]])
 ; VEC256-AVX2-NEXT:    [[R2:%.*]] = call i64 @llvm.llrint.i64.f64(double [[A2]])
@@ -486,22 +486,22 @@ define void @llrint_v8f64_v8i64() {
 ; VEC256-AVX2-NEXT:    [[R6:%.*]] = call i64 @llvm.llrint.i64.f64(double [[A6]])
 ; VEC256-AVX2-NEXT:    [[R7:%.*]] = call i64 @llvm.llrint.i64.f64(double [[A7]])
 ; VEC256-AVX2-NEXT:    store i64 [[R0]], ptr @r64, align 8
-; VEC256-AVX2-NEXT:    store i64 [[R1]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 1), align 8
-; VEC256-AVX2-NEXT:    store i64 [[R2]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 2), align 8
-; VEC256-AVX2-NEXT:    store i64 [[R3]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 3), align 8
-; VEC256-AVX2-NEXT:    store i64 [[R4]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 4), align 8
-; VEC256-AVX2-NEXT:    store i64 [[R5]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 5), align 8
-; VEC256-AVX2-NEXT:    store i64 [[R6]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 6), align 8
-; VEC256-AVX2-NEXT:    store i64 [[R7]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 7), align 8
+; VEC256-AVX2-NEXT:    store i64 [[R1]], ptr getelementptr inbounds (i8, ptr @r64, i64 8), align 8
+; VEC256-AVX2-NEXT:    store i64 [[R2]], ptr getelementptr inbounds (i8, ptr @r64, i64 16), align 8
+; VEC256-AVX2-NEXT:    store i64 [[R3]], ptr getelementptr inbounds (i8, ptr @r64, i64 24), align 8
+; VEC256-AVX2-NEXT:    store i64 [[R4]], ptr getelementptr inbounds (i8, ptr @r64, i64 32), align 8
+; VEC256-AVX2-NEXT:    store i64 [[R5]], ptr getelementptr inbounds (i8, ptr @r64, i64 40), align 8
+; VEC256-AVX2-NEXT:    store i64 [[R6]], ptr getelementptr inbounds (i8, ptr @r64, i64 48), align 8
+; VEC256-AVX2-NEXT:    store i64 [[R7]], ptr getelementptr inbounds (i8, ptr @r64, i64 56), align 8
 ; VEC256-AVX2-NEXT:    ret void
 ;
 ; VEC256-AVX512-LABEL: @llrint_v8f64_v8i64(
 ; VEC256-AVX512-NEXT:    [[TMP1:%.*]] = load <4 x double>, ptr @f64, align 8
 ; VEC256-AVX512-NEXT:    [[TMP2:%.*]] = call <4 x i64> @llvm.llrint.v4i64.v4f64(<4 x double> [[TMP1]])
 ; VEC256-AVX512-NEXT:    store <4 x i64> [[TMP2]], ptr @r64, align 8
-; VEC256-AVX512-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds ([8 x double], ptr @f64, i32 0, i32 4), align 8
+; VEC256-AVX512-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds (i8, ptr @f64, i64 32), align 8
 ; VEC256-AVX512-NEXT:    [[TMP4:%.*]] = call <4 x i64> @llvm.llrint.v4i64.v4f64(<4 x double> [[TMP3]])
-; VEC256-AVX512-NEXT:    store <4 x i64> [[TMP4]], ptr getelementptr inbounds ([8 x i64], ptr @r64, i32 0, i32 4), align 8
+; VEC256-AVX512-NEXT:    store <4 x i64> [[TMP4]], ptr getelementptr inbounds (i8, ptr @r64, i64 32), align 8
 ; VEC256-AVX512-NEXT:    ret void
 ;
 ; VEC512-LABEL: @llrint_v8f64_v8i64(

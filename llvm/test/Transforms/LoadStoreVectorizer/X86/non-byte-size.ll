@@ -8,10 +8,10 @@
 ; But we verify that we no longer crash when compiling this.
 define void @test1(ptr %out, ptr %in) {
 ; CHECK-LABEL: @test1(
-; CHECK-NEXT:    [[IN2:%.*]] = getelementptr [[REC:%.*]], ptr [[IN:%.*]], i16 0, i32 1
+; CHECK-NEXT:    [[IN2:%.*]] = getelementptr i8, ptr [[IN:%.*]], i64 4
 ; CHECK-NEXT:    [[VAL1:%.*]] = load i32, ptr [[IN]], align 8
 ; CHECK-NEXT:    [[VAL2:%.*]] = load i28, ptr [[IN2]], align 4
-; CHECK-NEXT:    [[OUT2:%.*]] = getelementptr [[REC]], ptr [[OUT:%.*]], i16 0, i32 1
+; CHECK-NEXT:    [[OUT2:%.*]] = getelementptr i8, ptr [[OUT:%.*]], i64 4
 ; CHECK-NEXT:    store i32 [[VAL1]], ptr [[OUT]], align 8
 ; CHECK-NEXT:    store i28 [[VAL2]], ptr [[OUT2]], align 4
 ; CHECK-NEXT:    ret void

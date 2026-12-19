@@ -20,7 +20,7 @@ define void @bar(ptr noundef nonnull align 4 dereferenceable(4) %__i, i32 nounde
 ; CHECK-NEXT:    br label [[IF_END6:%.*]]
 ; CHECK:       if.else:
 ; CHECK-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[__I]], align 4
-; CHECK-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds %"struct.std::pair", ptr [[TMP1]], i32 [[__N]]
+; CHECK-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP1]], i32 [[__N]]
 ; CHECK-NEXT:    br label [[IF_END6]]
 ; CHECK:       if.end6:
 ; CHECK-NEXT:    [[INCDEC_PTR_SINK:%.*]] = phi ptr [ [[INCDEC_PTR4]], [[IF_THEN]] ], [ [[ADD_PTR]], [[IF_ELSE]] ]

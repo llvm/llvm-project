@@ -20,7 +20,7 @@ define void @test(ptr %p, float %f) {
 ; CHECK-NEXT:    [[TMP10:%.*]] = shufflevector <8 x float> [[TMP6]], <8 x float> [[TMP9]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 8, i32 9, i32 10, i32 11>
 ; CHECK-NEXT:    [[TMP11:%.*]] = fsub <8 x float> [[TMP10]], <float 1.000000e+00, float 3.000000e+00, float 5.000000e+00, float 7.000000e+00, float 2.000000e+00, float 4.000000e+00, float 6.000000e+00, float 8.000000e+00>
 ; CHECK-NEXT:    [[TMP12:%.*]] = fsub <8 x float> [[TMP8]], <float 1.000000e+02, float 1.020000e+02, float 1.040000e+02, float 1.060000e+02, float 1.010000e+02, float 1.030000e+02, float 1.050000e+02, float 1.070000e+02>
-; CHECK-NEXT:    [[G0:%.*]] = getelementptr inbounds float, ptr [[P]], i64 0
+; CHECK-NEXT:    [[G0:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 0
 ; CHECK-NEXT:    [[TMP13:%.*]] = fdiv <8 x float> [[TMP11]], [[TMP12]]
 ; CHECK-NEXT:    [[TMP14:%.*]] = shufflevector <8 x float> [[TMP13]], <8 x float> poison, <8 x i32> <i32 0, i32 4, i32 1, i32 5, i32 2, i32 6, i32 3, i32 7>
 ; CHECK-NEXT:    store <8 x float> [[TMP14]], ptr [[G0]], align 4

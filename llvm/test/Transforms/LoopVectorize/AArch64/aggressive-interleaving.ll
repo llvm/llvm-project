@@ -18,12 +18,12 @@ define void @test_interleave_reduction(ptr %arg, ptr %arg1) {
 ; A320-NEXT:    [[TPM26:%.*]] = add i64 0, 1
 ; A320-NEXT:    [[TPM10:%.*]] = alloca i32, align 8
 ; A320-NEXT:    [[TPM102:%.*]] = ptrtoaddr ptr [[TPM10]] to i64
-; A320-NEXT:    [[TPM27:%.*]] = getelementptr inbounds i32, ptr [[TPM10]], i64 [[TPM26]]
-; A320-NEXT:    [[TPM28:%.*]] = getelementptr inbounds ptr, ptr [[TPM15]], i64 0
+; A320-NEXT:    [[TPM27:%.*]] = getelementptr inbounds [4 x i8], ptr [[TPM10]], i64 [[TPM26]]
+; A320-NEXT:    [[TPM28:%.*]] = getelementptr inbounds i8, ptr [[TPM15]], i64 0
 ; A320-NEXT:    [[TPM29:%.*]] = load ptr, ptr [[TPM28]], align 8
 ; A320-NEXT:    [[TMP0:%.*]] = ptrtoaddr ptr [[TPM29]] to i64
 ; A320-NEXT:    [[TPM17:%.*]] = alloca double, align 8
-; A320-NEXT:    [[TPM32:%.*]] = getelementptr inbounds double, ptr [[TPM17]], i64 [[TPM26]]
+; A320-NEXT:    [[TPM32:%.*]] = getelementptr inbounds [8 x i8], ptr [[TPM17]], i64 [[TPM26]]
 ; A320-NEXT:    [[TMP8:%.*]] = add i64 [[TMP0]], -8
 ; A320-NEXT:    [[TMP6:%.*]] = sub i64 [[TMP8]], [[TPM102]]
 ; A320-NEXT:    [[TMP2:%.*]] = lshr i64 [[TMP6]], 2
@@ -56,8 +56,8 @@ define void @test_interleave_reduction(ptr %arg, ptr %arg1) {
 ; A320-NEXT:    [[TMP13:%.*]] = load i32, ptr [[NEXT_GEP6]], align 4
 ; A320-NEXT:    [[TMP14:%.*]] = zext i32 [[TMP12]] to i64
 ; A320-NEXT:    [[TMP15:%.*]] = zext i32 [[TMP13]] to i64
-; A320-NEXT:    [[TMP16:%.*]] = getelementptr inbounds double, ptr [[TPM19]], i64 [[TMP14]]
-; A320-NEXT:    [[TMP17:%.*]] = getelementptr inbounds double, ptr [[TPM19]], i64 [[TMP15]]
+; A320-NEXT:    [[TMP16:%.*]] = getelementptr inbounds [8 x i8], ptr [[TPM19]], i64 [[TMP14]]
+; A320-NEXT:    [[TMP17:%.*]] = getelementptr inbounds [8 x i8], ptr [[TPM19]], i64 [[TMP15]]
 ; A320-NEXT:    [[TMP18:%.*]] = load double, ptr [[TMP16]], align 8
 ; A320-NEXT:    [[TMP19:%.*]] = load double, ptr [[TMP17]], align 8
 ; A320-NEXT:    [[TMP20:%.*]] = fmul fast double [[TMP18]], [[TMP10]]
@@ -83,17 +83,17 @@ define void @test_interleave_reduction(ptr %arg, ptr %arg1) {
 ; A320-NEXT:    [[TPM44:%.*]] = load double, ptr [[PHI_PTR_F64]], align 8
 ; A320-NEXT:    [[TPM45:%.*]] = load i32, ptr [[PHI_PTR_I32]], align 4
 ; A320-NEXT:    [[TPM46:%.*]] = zext i32 [[TPM45]] to i64
-; A320-NEXT:    [[TPM47:%.*]] = getelementptr inbounds double, ptr [[TPM19]], i64 [[TPM46]]
+; A320-NEXT:    [[TPM47:%.*]] = getelementptr inbounds [8 x i8], ptr [[TPM19]], i64 [[TPM46]]
 ; A320-NEXT:    [[TPM48:%.*]] = load double, ptr [[TPM47]], align 8
 ; A320-NEXT:    [[TPM49:%.*]] = fmul fast double [[TPM48]], [[TPM44]]
 ; A320-NEXT:    [[TPM50]] = fadd fast double [[TPM49]], [[PHI_ACC]]
-; A320-NEXT:    [[NEXT_I32]] = getelementptr inbounds i32, ptr [[PHI_PTR_I32]], i64 1
-; A320-NEXT:    [[NEXT_F64]] = getelementptr inbounds double, ptr [[PHI_PTR_F64]], i64 1
+; A320-NEXT:    [[NEXT_I32]] = getelementptr inbounds i8, ptr [[PHI_PTR_I32]], i64 4
+; A320-NEXT:    [[NEXT_F64]] = getelementptr inbounds i8, ptr [[PHI_PTR_F64]], i64 8
 ; A320-NEXT:    [[DONE:%.*]] = icmp eq ptr [[NEXT_I32]], [[TPM29]]
 ; A320-NEXT:    br i1 [[DONE]], label %[[EXIT_INNER]], label %[[INNER]], !llvm.loop [[LOOP3:![0-9]+]]
 ; A320:       [[EXIT_INNER]]:
 ; A320-NEXT:    [[TPM50_LCSSA:%.*]] = phi double [ [[TPM50]], %[[INNER]] ], [ [[BIN_RDX]], %[[MIDDLE_BLOCK]] ]
-; A320-NEXT:    [[TPM35:%.*]] = getelementptr inbounds double, ptr [[TPM19]], i64 0
+; A320-NEXT:    [[TPM35:%.*]] = getelementptr inbounds i8, ptr [[TPM19]], i64 0
 ; A320-NEXT:    [[TPM37:%.*]] = fsub fast double 0.000000e+00, [[TPM50_LCSSA]]
 ; A320-NEXT:    store double [[TPM37]], ptr [[TPM35]], align 8
 ; A320-NEXT:    br label %[[OUTER]]
@@ -163,7 +163,7 @@ define double @sum_reduction(ptr nocapture readonly %a, i64 %n) {
 ; A320-NEXT:    [[VEC_PHI1:%.*]] = phi <2 x double> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP4:%.*]], %[[VECTOR_BODY]] ]
 ; A320-NEXT:    [[VEC_PHI2:%.*]] = phi <2 x double> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP10:%.*]], %[[VECTOR_BODY]] ]
 ; A320-NEXT:    [[VEC_PHI3:%.*]] = phi <2 x double> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP7:%.*]], %[[VECTOR_BODY]] ]
-; A320-NEXT:    [[TMP3:%.*]] = getelementptr inbounds double, ptr [[A]], i64 [[TMP1]]
+; A320-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [8 x i8], ptr [[A]], i64 [[TMP1]]
 ; A320-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i8, ptr [[TMP3]], i64 16
 ; A320-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i8, ptr [[TMP3]], i64 32
 ; A320-NEXT:    [[TMP11:%.*]] = getelementptr inbounds i8, ptr [[TMP3]], i64 48
@@ -192,7 +192,7 @@ define double @sum_reduction(ptr nocapture readonly %a, i64 %n) {
 ; A320:       [[LOOP]]:
 ; A320-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; A320-NEXT:    [[SUM:%.*]] = phi double [ [[BC_MERGE_RDX]], %[[SCALAR_PH]] ], [ [[SUM_NEXT:%.*]], %[[LOOP]] ]
-; A320-NEXT:    [[GEP:%.*]] = getelementptr inbounds double, ptr [[A]], i64 [[IV]]
+; A320-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr [[A]], i64 [[IV]]
 ; A320-NEXT:    [[VAL:%.*]] = load double, ptr [[GEP]], align 8
 ; A320-NEXT:    [[SUM_NEXT]] = fadd fast double [[SUM]], [[VAL]]
 ; A320-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
@@ -254,8 +254,8 @@ define double @dot_product(ptr nocapture readonly %a, ptr nocapture readonly %b,
 ; A320-NEXT:    [[VEC_PHI1:%.*]] = phi <2 x double> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP7:%.*]], %[[VECTOR_BODY]] ]
 ; A320-NEXT:    [[VEC_PHI2:%.*]] = phi <2 x double> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP16:%.*]], %[[VECTOR_BODY]] ]
 ; A320-NEXT:    [[VEC_PHI3:%.*]] = phi <2 x double> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP15:%.*]], %[[VECTOR_BODY]] ]
-; A320-NEXT:    [[TMP3:%.*]] = getelementptr inbounds double, ptr [[A]], i64 [[TMP1]]
-; A320-NEXT:    [[TMP5:%.*]] = getelementptr inbounds double, ptr [[B]], i64 [[TMP1]]
+; A320-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [8 x i8], ptr [[A]], i64 [[TMP1]]
+; A320-NEXT:    [[TMP5:%.*]] = getelementptr inbounds [8 x i8], ptr [[B]], i64 [[TMP1]]
 ; A320-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[TMP3]], i64 16
 ; A320-NEXT:    [[TMP9:%.*]] = getelementptr inbounds i8, ptr [[TMP3]], i64 32
 ; A320-NEXT:    [[TMP12:%.*]] = getelementptr inbounds i8, ptr [[TMP3]], i64 48
@@ -295,8 +295,8 @@ define double @dot_product(ptr nocapture readonly %a, ptr nocapture readonly %b,
 ; A320:       [[LOOP]]:
 ; A320-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; A320-NEXT:    [[ACC:%.*]] = phi double [ [[BC_MERGE_RDX]], %[[SCALAR_PH]] ], [ [[ACC_NEXT:%.*]], %[[LOOP]] ]
-; A320-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds double, ptr [[A]], i64 [[IV]]
-; A320-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds double, ptr [[B]], i64 [[IV]]
+; A320-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [8 x i8], ptr [[A]], i64 [[IV]]
+; A320-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [8 x i8], ptr [[B]], i64 [[IV]]
 ; A320-NEXT:    [[VA:%.*]] = load double, ptr [[GEP_A]], align 8
 ; A320-NEXT:    [[VB:%.*]] = load double, ptr [[GEP_B]], align 8
 ; A320-NEXT:    [[PROD:%.*]] = fmul fast double [[VA]], [[VB]]

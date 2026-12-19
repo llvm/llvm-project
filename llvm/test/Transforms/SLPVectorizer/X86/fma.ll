@@ -31,15 +31,15 @@ declare double @llvm.fma.f64(double, double, double)
 define void @fma_2f64() #0 {
 ; NO-FMA-LABEL: @fma_2f64(
 ; NO-FMA-NEXT:    [[A0:%.*]] = load double, ptr @srcA64, align 8
-; NO-FMA-NEXT:    [[A1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 1), align 8
+; NO-FMA-NEXT:    [[A1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcA64, i64 8), align 8
 ; NO-FMA-NEXT:    [[B0:%.*]] = load double, ptr @srcB64, align 8
-; NO-FMA-NEXT:    [[B1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 1), align 8
+; NO-FMA-NEXT:    [[B1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcB64, i64 8), align 8
 ; NO-FMA-NEXT:    [[C0:%.*]] = load double, ptr @srcC64, align 8
-; NO-FMA-NEXT:    [[C1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 1), align 8
+; NO-FMA-NEXT:    [[C1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcC64, i64 8), align 8
 ; NO-FMA-NEXT:    [[FMA0:%.*]] = call double @llvm.fma.f64(double [[A0]], double [[B0]], double [[C0]])
 ; NO-FMA-NEXT:    [[FMA1:%.*]] = call double @llvm.fma.f64(double [[A1]], double [[B1]], double [[C1]])
 ; NO-FMA-NEXT:    store double [[FMA0]], ptr @dst64, align 8
-; NO-FMA-NEXT:    store double [[FMA1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 8
+; NO-FMA-NEXT:    store double [[FMA1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
 ; NO-FMA-NEXT:    ret void
 ;
 ; FMA-LABEL: @fma_2f64(
@@ -66,25 +66,25 @@ define void @fma_2f64() #0 {
 define void @fma_4f64() #0 {
 ; NO-FMA-LABEL: @fma_4f64(
 ; NO-FMA-NEXT:    [[A0:%.*]] = load double, ptr @srcA64, align 8
-; NO-FMA-NEXT:    [[A1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 1), align 8
-; NO-FMA-NEXT:    [[A2:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 2), align 8
-; NO-FMA-NEXT:    [[A3:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 3), align 8
+; NO-FMA-NEXT:    [[A1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcA64, i64 8), align 8
+; NO-FMA-NEXT:    [[A2:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcA64, i64 16), align 8
+; NO-FMA-NEXT:    [[A3:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcA64, i64 24), align 8
 ; NO-FMA-NEXT:    [[B0:%.*]] = load double, ptr @srcB64, align 8
-; NO-FMA-NEXT:    [[B1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 1), align 8
-; NO-FMA-NEXT:    [[B2:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 2), align 8
-; NO-FMA-NEXT:    [[B3:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 3), align 8
+; NO-FMA-NEXT:    [[B1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcB64, i64 8), align 8
+; NO-FMA-NEXT:    [[B2:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcB64, i64 16), align 8
+; NO-FMA-NEXT:    [[B3:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcB64, i64 24), align 8
 ; NO-FMA-NEXT:    [[C0:%.*]] = load double, ptr @srcC64, align 8
-; NO-FMA-NEXT:    [[C1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 1), align 8
-; NO-FMA-NEXT:    [[C2:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 2), align 8
-; NO-FMA-NEXT:    [[C3:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 3), align 8
+; NO-FMA-NEXT:    [[C1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcC64, i64 8), align 8
+; NO-FMA-NEXT:    [[C2:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcC64, i64 16), align 8
+; NO-FMA-NEXT:    [[C3:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcC64, i64 24), align 8
 ; NO-FMA-NEXT:    [[FMA0:%.*]] = call double @llvm.fma.f64(double [[A0]], double [[B0]], double [[C0]])
 ; NO-FMA-NEXT:    [[FMA1:%.*]] = call double @llvm.fma.f64(double [[A1]], double [[B1]], double [[C1]])
 ; NO-FMA-NEXT:    [[FMA2:%.*]] = call double @llvm.fma.f64(double [[A2]], double [[B2]], double [[C2]])
 ; NO-FMA-NEXT:    [[FMA3:%.*]] = call double @llvm.fma.f64(double [[A3]], double [[B3]], double [[C3]])
 ; NO-FMA-NEXT:    store double [[FMA0]], ptr @dst64, align 8
-; NO-FMA-NEXT:    store double [[FMA1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 8
-; NO-FMA-NEXT:    store double [[FMA2]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 8
-; NO-FMA-NEXT:    store double [[FMA3]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 3), align 8
+; NO-FMA-NEXT:    store double [[FMA1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
+; NO-FMA-NEXT:    store double [[FMA2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
+; NO-FMA-NEXT:    store double [[FMA3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 8
 ; NO-FMA-NEXT:    ret void
 ;
 ; FMA128-LABEL: @fma_4f64(
@@ -93,11 +93,11 @@ define void @fma_4f64() #0 {
 ; FMA128-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr @srcC64, align 8
 ; FMA128-NEXT:    [[TMP4:%.*]] = call <2 x double> @llvm.fma.v2f64(<2 x double> [[TMP1]], <2 x double> [[TMP2]], <2 x double> [[TMP3]])
 ; FMA128-NEXT:    store <2 x double> [[TMP4]], ptr @dst64, align 8
-; FMA128-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 2), align 8
-; FMA128-NEXT:    [[TMP6:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 2), align 8
-; FMA128-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 2), align 8
+; FMA128-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcA64, i64 16), align 8
+; FMA128-NEXT:    [[TMP6:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcB64, i64 16), align 8
+; FMA128-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcC64, i64 16), align 8
 ; FMA128-NEXT:    [[TMP8:%.*]] = call <2 x double> @llvm.fma.v2f64(<2 x double> [[TMP5]], <2 x double> [[TMP6]], <2 x double> [[TMP7]])
-; FMA128-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 8
+; FMA128-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
 ; FMA128-NEXT:    ret void
 ;
 ; FMA256-LABEL: @fma_4f64(
@@ -142,29 +142,29 @@ define void @fma_4f64() #0 {
 define void @fma_8f64() #0 {
 ; NO-FMA-LABEL: @fma_8f64(
 ; NO-FMA-NEXT:    [[A0:%.*]] = load double, ptr @srcA64, align 4
-; NO-FMA-NEXT:    [[A1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 1), align 4
-; NO-FMA-NEXT:    [[A2:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 2), align 4
-; NO-FMA-NEXT:    [[A3:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 3), align 4
-; NO-FMA-NEXT:    [[A4:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 4), align 4
-; NO-FMA-NEXT:    [[A5:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 5), align 4
-; NO-FMA-NEXT:    [[A6:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 6), align 4
-; NO-FMA-NEXT:    [[A7:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 7), align 4
+; NO-FMA-NEXT:    [[A1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcA64, i64 8), align 4
+; NO-FMA-NEXT:    [[A2:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcA64, i64 16), align 4
+; NO-FMA-NEXT:    [[A3:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcA64, i64 24), align 4
+; NO-FMA-NEXT:    [[A4:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcA64, i64 32), align 4
+; NO-FMA-NEXT:    [[A5:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcA64, i64 40), align 4
+; NO-FMA-NEXT:    [[A6:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcA64, i64 48), align 4
+; NO-FMA-NEXT:    [[A7:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcA64, i64 56), align 4
 ; NO-FMA-NEXT:    [[B0:%.*]] = load double, ptr @srcB64, align 4
-; NO-FMA-NEXT:    [[B1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 1), align 4
-; NO-FMA-NEXT:    [[B2:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 2), align 4
-; NO-FMA-NEXT:    [[B3:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 3), align 4
-; NO-FMA-NEXT:    [[B4:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 4), align 4
-; NO-FMA-NEXT:    [[B5:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 5), align 4
-; NO-FMA-NEXT:    [[B6:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 6), align 4
-; NO-FMA-NEXT:    [[B7:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 7), align 4
+; NO-FMA-NEXT:    [[B1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcB64, i64 8), align 4
+; NO-FMA-NEXT:    [[B2:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcB64, i64 16), align 4
+; NO-FMA-NEXT:    [[B3:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcB64, i64 24), align 4
+; NO-FMA-NEXT:    [[B4:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcB64, i64 32), align 4
+; NO-FMA-NEXT:    [[B5:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcB64, i64 40), align 4
+; NO-FMA-NEXT:    [[B6:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcB64, i64 48), align 4
+; NO-FMA-NEXT:    [[B7:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcB64, i64 56), align 4
 ; NO-FMA-NEXT:    [[C0:%.*]] = load double, ptr @srcC64, align 4
-; NO-FMA-NEXT:    [[C1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 1), align 4
-; NO-FMA-NEXT:    [[C2:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 2), align 4
-; NO-FMA-NEXT:    [[C3:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 3), align 4
-; NO-FMA-NEXT:    [[C4:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 4), align 4
-; NO-FMA-NEXT:    [[C5:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 5), align 4
-; NO-FMA-NEXT:    [[C6:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 6), align 4
-; NO-FMA-NEXT:    [[C7:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 7), align 4
+; NO-FMA-NEXT:    [[C1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcC64, i64 8), align 4
+; NO-FMA-NEXT:    [[C2:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcC64, i64 16), align 4
+; NO-FMA-NEXT:    [[C3:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcC64, i64 24), align 4
+; NO-FMA-NEXT:    [[C4:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcC64, i64 32), align 4
+; NO-FMA-NEXT:    [[C5:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcC64, i64 40), align 4
+; NO-FMA-NEXT:    [[C6:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcC64, i64 48), align 4
+; NO-FMA-NEXT:    [[C7:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcC64, i64 56), align 4
 ; NO-FMA-NEXT:    [[FMA0:%.*]] = call double @llvm.fma.f64(double [[A0]], double [[B0]], double [[C0]])
 ; NO-FMA-NEXT:    [[FMA1:%.*]] = call double @llvm.fma.f64(double [[A1]], double [[B1]], double [[C1]])
 ; NO-FMA-NEXT:    [[FMA2:%.*]] = call double @llvm.fma.f64(double [[A2]], double [[B2]], double [[C2]])
@@ -174,13 +174,13 @@ define void @fma_8f64() #0 {
 ; NO-FMA-NEXT:    [[FMA6:%.*]] = call double @llvm.fma.f64(double [[A6]], double [[B6]], double [[C6]])
 ; NO-FMA-NEXT:    [[FMA7:%.*]] = call double @llvm.fma.f64(double [[A7]], double [[B7]], double [[C7]])
 ; NO-FMA-NEXT:    store double [[FMA0]], ptr @dst64, align 4
-; NO-FMA-NEXT:    store double [[FMA1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 4
-; NO-FMA-NEXT:    store double [[FMA2]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 4
-; NO-FMA-NEXT:    store double [[FMA3]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 3), align 4
-; NO-FMA-NEXT:    store double [[FMA4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 4
-; NO-FMA-NEXT:    store double [[FMA5]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 5), align 4
-; NO-FMA-NEXT:    store double [[FMA6]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 6), align 4
-; NO-FMA-NEXT:    store double [[FMA7]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 7), align 4
+; NO-FMA-NEXT:    store double [[FMA1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 4
+; NO-FMA-NEXT:    store double [[FMA2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 4
+; NO-FMA-NEXT:    store double [[FMA3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 4
+; NO-FMA-NEXT:    store double [[FMA4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 4
+; NO-FMA-NEXT:    store double [[FMA5]], ptr getelementptr inbounds (i8, ptr @dst64, i64 40), align 4
+; NO-FMA-NEXT:    store double [[FMA6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 4
+; NO-FMA-NEXT:    store double [[FMA7]], ptr getelementptr inbounds (i8, ptr @dst64, i64 56), align 4
 ; NO-FMA-NEXT:    ret void
 ;
 ; FMA128-LABEL: @fma_8f64(
@@ -189,21 +189,21 @@ define void @fma_8f64() #0 {
 ; FMA128-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr @srcC64, align 4
 ; FMA128-NEXT:    [[TMP4:%.*]] = call <2 x double> @llvm.fma.v2f64(<2 x double> [[TMP1]], <2 x double> [[TMP2]], <2 x double> [[TMP3]])
 ; FMA128-NEXT:    store <2 x double> [[TMP4]], ptr @dst64, align 4
-; FMA128-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 2), align 4
-; FMA128-NEXT:    [[TMP6:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 2), align 4
-; FMA128-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 2), align 4
+; FMA128-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcA64, i64 16), align 4
+; FMA128-NEXT:    [[TMP6:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcB64, i64 16), align 4
+; FMA128-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcC64, i64 16), align 4
 ; FMA128-NEXT:    [[TMP8:%.*]] = call <2 x double> @llvm.fma.v2f64(<2 x double> [[TMP5]], <2 x double> [[TMP6]], <2 x double> [[TMP7]])
-; FMA128-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 4
-; FMA128-NEXT:    [[TMP9:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 4), align 4
-; FMA128-NEXT:    [[TMP10:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 4), align 4
-; FMA128-NEXT:    [[TMP11:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 4), align 4
+; FMA128-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 4
+; FMA128-NEXT:    [[TMP9:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcA64, i64 32), align 4
+; FMA128-NEXT:    [[TMP10:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcB64, i64 32), align 4
+; FMA128-NEXT:    [[TMP11:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcC64, i64 32), align 4
 ; FMA128-NEXT:    [[TMP12:%.*]] = call <2 x double> @llvm.fma.v2f64(<2 x double> [[TMP9]], <2 x double> [[TMP10]], <2 x double> [[TMP11]])
-; FMA128-NEXT:    store <2 x double> [[TMP12]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 4
-; FMA128-NEXT:    [[TMP13:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 6), align 4
-; FMA128-NEXT:    [[TMP14:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 6), align 4
-; FMA128-NEXT:    [[TMP15:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 6), align 4
+; FMA128-NEXT:    store <2 x double> [[TMP12]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 4
+; FMA128-NEXT:    [[TMP13:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcA64, i64 48), align 4
+; FMA128-NEXT:    [[TMP14:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcB64, i64 48), align 4
+; FMA128-NEXT:    [[TMP15:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcC64, i64 48), align 4
 ; FMA128-NEXT:    [[TMP16:%.*]] = call <2 x double> @llvm.fma.v2f64(<2 x double> [[TMP13]], <2 x double> [[TMP14]], <2 x double> [[TMP15]])
-; FMA128-NEXT:    store <2 x double> [[TMP16]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 6), align 4
+; FMA128-NEXT:    store <2 x double> [[TMP16]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 4
 ; FMA128-NEXT:    ret void
 ;
 ; FMA256-LABEL: @fma_8f64(
@@ -212,11 +212,11 @@ define void @fma_8f64() #0 {
 ; FMA256-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr @srcC64, align 4
 ; FMA256-NEXT:    [[TMP4:%.*]] = call <4 x double> @llvm.fma.v4f64(<4 x double> [[TMP1]], <4 x double> [[TMP2]], <4 x double> [[TMP3]])
 ; FMA256-NEXT:    store <4 x double> [[TMP4]], ptr @dst64, align 4
-; FMA256-NEXT:    [[TMP5:%.*]] = load <4 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 4), align 4
-; FMA256-NEXT:    [[TMP6:%.*]] = load <4 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 4), align 4
-; FMA256-NEXT:    [[TMP7:%.*]] = load <4 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 4), align 4
+; FMA256-NEXT:    [[TMP5:%.*]] = load <4 x double>, ptr getelementptr inbounds (i8, ptr @srcA64, i64 32), align 4
+; FMA256-NEXT:    [[TMP6:%.*]] = load <4 x double>, ptr getelementptr inbounds (i8, ptr @srcB64, i64 32), align 4
+; FMA256-NEXT:    [[TMP7:%.*]] = load <4 x double>, ptr getelementptr inbounds (i8, ptr @srcC64, i64 32), align 4
 ; FMA256-NEXT:    [[TMP8:%.*]] = call <4 x double> @llvm.fma.v4f64(<4 x double> [[TMP5]], <4 x double> [[TMP6]], <4 x double> [[TMP7]])
-; FMA256-NEXT:    store <4 x double> [[TMP8]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 4
+; FMA256-NEXT:    store <4 x double> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 4
 ; FMA256-NEXT:    ret void
 ;
 ; FMA512-LABEL: @fma_8f64(
@@ -273,25 +273,25 @@ define void @fma_8f64() #0 {
 define void @fma_4f32() #0 {
 ; NO-FMA-LABEL: @fma_4f32(
 ; NO-FMA-NEXT:    [[A0:%.*]] = load float, ptr @srcA32, align 4
-; NO-FMA-NEXT:    [[A1:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 1), align 4
-; NO-FMA-NEXT:    [[A2:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 2), align 4
-; NO-FMA-NEXT:    [[A3:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 3), align 4
+; NO-FMA-NEXT:    [[A1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcA32, i64 4), align 4
+; NO-FMA-NEXT:    [[A2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcA32, i64 8), align 4
+; NO-FMA-NEXT:    [[A3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcA32, i64 12), align 4
 ; NO-FMA-NEXT:    [[B0:%.*]] = load float, ptr @srcB32, align 4
-; NO-FMA-NEXT:    [[B1:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 1), align 4
-; NO-FMA-NEXT:    [[B2:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 2), align 4
-; NO-FMA-NEXT:    [[B3:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 3), align 4
+; NO-FMA-NEXT:    [[B1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcB32, i64 4), align 4
+; NO-FMA-NEXT:    [[B2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcB32, i64 8), align 4
+; NO-FMA-NEXT:    [[B3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcB32, i64 12), align 4
 ; NO-FMA-NEXT:    [[C0:%.*]] = load float, ptr @srcC32, align 4
-; NO-FMA-NEXT:    [[C1:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 1), align 4
-; NO-FMA-NEXT:    [[C2:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 2), align 4
-; NO-FMA-NEXT:    [[C3:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 3), align 4
+; NO-FMA-NEXT:    [[C1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcC32, i64 4), align 4
+; NO-FMA-NEXT:    [[C2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcC32, i64 8), align 4
+; NO-FMA-NEXT:    [[C3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcC32, i64 12), align 4
 ; NO-FMA-NEXT:    [[FMA0:%.*]] = call float @llvm.fma.f32(float [[A0]], float [[B0]], float [[C0]])
 ; NO-FMA-NEXT:    [[FMA1:%.*]] = call float @llvm.fma.f32(float [[A1]], float [[B1]], float [[C1]])
 ; NO-FMA-NEXT:    [[FMA2:%.*]] = call float @llvm.fma.f32(float [[A2]], float [[B2]], float [[C2]])
 ; NO-FMA-NEXT:    [[FMA3:%.*]] = call float @llvm.fma.f32(float [[A3]], float [[B3]], float [[C3]])
 ; NO-FMA-NEXT:    store float [[FMA0]], ptr @dst32, align 4
-; NO-FMA-NEXT:    store float [[FMA1]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 1), align 4
-; NO-FMA-NEXT:    store float [[FMA2]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 2), align 4
-; NO-FMA-NEXT:    store float [[FMA3]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 3), align 4
+; NO-FMA-NEXT:    store float [[FMA1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 4
+; NO-FMA-NEXT:    store float [[FMA2]], ptr getelementptr inbounds (i8, ptr @dst32, i64 8), align 4
+; NO-FMA-NEXT:    store float [[FMA3]], ptr getelementptr inbounds (i8, ptr @dst32, i64 12), align 4
 ; NO-FMA-NEXT:    ret void
 ;
 ; FMA-LABEL: @fma_4f32(
@@ -328,29 +328,29 @@ define void @fma_4f32() #0 {
 define void @fma_8f32() #0 {
 ; NO-FMA-LABEL: @fma_8f32(
 ; NO-FMA-NEXT:    [[A0:%.*]] = load float, ptr @srcA32, align 4
-; NO-FMA-NEXT:    [[A1:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 1), align 4
-; NO-FMA-NEXT:    [[A2:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 2), align 4
-; NO-FMA-NEXT:    [[A3:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 3), align 4
-; NO-FMA-NEXT:    [[A4:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 4), align 4
-; NO-FMA-NEXT:    [[A5:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 5), align 4
-; NO-FMA-NEXT:    [[A6:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 6), align 4
-; NO-FMA-NEXT:    [[A7:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 7), align 4
+; NO-FMA-NEXT:    [[A1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcA32, i64 4), align 4
+; NO-FMA-NEXT:    [[A2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcA32, i64 8), align 4
+; NO-FMA-NEXT:    [[A3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcA32, i64 12), align 4
+; NO-FMA-NEXT:    [[A4:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcA32, i64 16), align 4
+; NO-FMA-NEXT:    [[A5:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcA32, i64 20), align 4
+; NO-FMA-NEXT:    [[A6:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcA32, i64 24), align 4
+; NO-FMA-NEXT:    [[A7:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcA32, i64 28), align 4
 ; NO-FMA-NEXT:    [[B0:%.*]] = load float, ptr @srcB32, align 4
-; NO-FMA-NEXT:    [[B1:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 1), align 4
-; NO-FMA-NEXT:    [[B2:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 2), align 4
-; NO-FMA-NEXT:    [[B3:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 3), align 4
-; NO-FMA-NEXT:    [[B4:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 4), align 4
-; NO-FMA-NEXT:    [[B5:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 5), align 4
-; NO-FMA-NEXT:    [[B6:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 6), align 4
-; NO-FMA-NEXT:    [[B7:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 7), align 4
+; NO-FMA-NEXT:    [[B1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcB32, i64 4), align 4
+; NO-FMA-NEXT:    [[B2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcB32, i64 8), align 4
+; NO-FMA-NEXT:    [[B3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcB32, i64 12), align 4
+; NO-FMA-NEXT:    [[B4:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcB32, i64 16), align 4
+; NO-FMA-NEXT:    [[B5:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcB32, i64 20), align 4
+; NO-FMA-NEXT:    [[B6:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcB32, i64 24), align 4
+; NO-FMA-NEXT:    [[B7:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcB32, i64 28), align 4
 ; NO-FMA-NEXT:    [[C0:%.*]] = load float, ptr @srcC32, align 4
-; NO-FMA-NEXT:    [[C1:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 1), align 4
-; NO-FMA-NEXT:    [[C2:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 2), align 4
-; NO-FMA-NEXT:    [[C3:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 3), align 4
-; NO-FMA-NEXT:    [[C4:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 4), align 4
-; NO-FMA-NEXT:    [[C5:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 5), align 4
-; NO-FMA-NEXT:    [[C6:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 6), align 4
-; NO-FMA-NEXT:    [[C7:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 7), align 4
+; NO-FMA-NEXT:    [[C1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcC32, i64 4), align 4
+; NO-FMA-NEXT:    [[C2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcC32, i64 8), align 4
+; NO-FMA-NEXT:    [[C3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcC32, i64 12), align 4
+; NO-FMA-NEXT:    [[C4:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcC32, i64 16), align 4
+; NO-FMA-NEXT:    [[C5:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcC32, i64 20), align 4
+; NO-FMA-NEXT:    [[C6:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcC32, i64 24), align 4
+; NO-FMA-NEXT:    [[C7:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcC32, i64 28), align 4
 ; NO-FMA-NEXT:    [[FMA0:%.*]] = call float @llvm.fma.f32(float [[A0]], float [[B0]], float [[C0]])
 ; NO-FMA-NEXT:    [[FMA1:%.*]] = call float @llvm.fma.f32(float [[A1]], float [[B1]], float [[C1]])
 ; NO-FMA-NEXT:    [[FMA2:%.*]] = call float @llvm.fma.f32(float [[A2]], float [[B2]], float [[C2]])
@@ -360,13 +360,13 @@ define void @fma_8f32() #0 {
 ; NO-FMA-NEXT:    [[FMA6:%.*]] = call float @llvm.fma.f32(float [[A6]], float [[B6]], float [[C6]])
 ; NO-FMA-NEXT:    [[FMA7:%.*]] = call float @llvm.fma.f32(float [[A7]], float [[B7]], float [[C7]])
 ; NO-FMA-NEXT:    store float [[FMA0]], ptr @dst32, align 4
-; NO-FMA-NEXT:    store float [[FMA1]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 1), align 4
-; NO-FMA-NEXT:    store float [[FMA2]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 2), align 4
-; NO-FMA-NEXT:    store float [[FMA3]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 3), align 4
-; NO-FMA-NEXT:    store float [[FMA4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
-; NO-FMA-NEXT:    store float [[FMA5]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 5), align 4
-; NO-FMA-NEXT:    store float [[FMA6]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 6), align 4
-; NO-FMA-NEXT:    store float [[FMA7]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 7), align 4
+; NO-FMA-NEXT:    store float [[FMA1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 4
+; NO-FMA-NEXT:    store float [[FMA2]], ptr getelementptr inbounds (i8, ptr @dst32, i64 8), align 4
+; NO-FMA-NEXT:    store float [[FMA3]], ptr getelementptr inbounds (i8, ptr @dst32, i64 12), align 4
+; NO-FMA-NEXT:    store float [[FMA4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
+; NO-FMA-NEXT:    store float [[FMA5]], ptr getelementptr inbounds (i8, ptr @dst32, i64 20), align 4
+; NO-FMA-NEXT:    store float [[FMA6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 24), align 4
+; NO-FMA-NEXT:    store float [[FMA7]], ptr getelementptr inbounds (i8, ptr @dst32, i64 28), align 4
 ; NO-FMA-NEXT:    ret void
 ;
 ; FMA128-LABEL: @fma_8f32(
@@ -375,11 +375,11 @@ define void @fma_8f32() #0 {
 ; FMA128-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr @srcC32, align 4
 ; FMA128-NEXT:    [[TMP4:%.*]] = call <4 x float> @llvm.fma.v4f32(<4 x float> [[TMP1]], <4 x float> [[TMP2]], <4 x float> [[TMP3]])
 ; FMA128-NEXT:    store <4 x float> [[TMP4]], ptr @dst32, align 4
-; FMA128-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 4), align 4
-; FMA128-NEXT:    [[TMP6:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 4), align 4
-; FMA128-NEXT:    [[TMP7:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 4), align 4
+; FMA128-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcA32, i64 16), align 4
+; FMA128-NEXT:    [[TMP6:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcB32, i64 16), align 4
+; FMA128-NEXT:    [[TMP7:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcC32, i64 16), align 4
 ; FMA128-NEXT:    [[TMP8:%.*]] = call <4 x float> @llvm.fma.v4f32(<4 x float> [[TMP5]], <4 x float> [[TMP6]], <4 x float> [[TMP7]])
-; FMA128-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
+; FMA128-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
 ; FMA128-NEXT:    ret void
 ;
 ; FMA256-LABEL: @fma_8f32(
@@ -444,53 +444,53 @@ define void @fma_8f32() #0 {
 define void @fma_16f32() #0 {
 ; NO-FMA-LABEL: @fma_16f32(
 ; NO-FMA-NEXT:    [[A0:%.*]] = load float, ptr @srcA32, align 4
-; NO-FMA-NEXT:    [[A1:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 1), align 4
-; NO-FMA-NEXT:    [[A2:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 2), align 4
-; NO-FMA-NEXT:    [[A3:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 3), align 4
-; NO-FMA-NEXT:    [[A4:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 4), align 4
-; NO-FMA-NEXT:    [[A5:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 5), align 4
-; NO-FMA-NEXT:    [[A6:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 6), align 4
-; NO-FMA-NEXT:    [[A7:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 7), align 4
-; NO-FMA-NEXT:    [[A8:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 8), align 4
-; NO-FMA-NEXT:    [[A9:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 9), align 4
-; NO-FMA-NEXT:    [[A10:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 10), align 4
-; NO-FMA-NEXT:    [[A11:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 11), align 4
-; NO-FMA-NEXT:    [[A12:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 12), align 4
-; NO-FMA-NEXT:    [[A13:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 13), align 4
-; NO-FMA-NEXT:    [[A14:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 14), align 4
-; NO-FMA-NEXT:    [[A15:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 15), align 4
+; NO-FMA-NEXT:    [[A1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcA32, i64 4), align 4
+; NO-FMA-NEXT:    [[A2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcA32, i64 8), align 4
+; NO-FMA-NEXT:    [[A3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcA32, i64 12), align 4
+; NO-FMA-NEXT:    [[A4:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcA32, i64 16), align 4
+; NO-FMA-NEXT:    [[A5:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcA32, i64 20), align 4
+; NO-FMA-NEXT:    [[A6:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcA32, i64 24), align 4
+; NO-FMA-NEXT:    [[A7:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcA32, i64 28), align 4
+; NO-FMA-NEXT:    [[A8:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcA32, i64 32), align 4
+; NO-FMA-NEXT:    [[A9:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcA32, i64 36), align 4
+; NO-FMA-NEXT:    [[A10:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcA32, i64 40), align 4
+; NO-FMA-NEXT:    [[A11:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcA32, i64 44), align 4
+; NO-FMA-NEXT:    [[A12:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcA32, i64 48), align 4
+; NO-FMA-NEXT:    [[A13:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcA32, i64 52), align 4
+; NO-FMA-NEXT:    [[A14:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcA32, i64 56), align 4
+; NO-FMA-NEXT:    [[A15:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcA32, i64 60), align 4
 ; NO-FMA-NEXT:    [[B0:%.*]] = load float, ptr @srcB32, align 4
-; NO-FMA-NEXT:    [[B1:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 1), align 4
-; NO-FMA-NEXT:    [[B2:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 2), align 4
-; NO-FMA-NEXT:    [[B3:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 3), align 4
-; NO-FMA-NEXT:    [[B4:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 4), align 4
-; NO-FMA-NEXT:    [[B5:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 5), align 4
-; NO-FMA-NEXT:    [[B6:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 6), align 4
-; NO-FMA-NEXT:    [[B7:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 7), align 4
-; NO-FMA-NEXT:    [[B8:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 8), align 4
-; NO-FMA-NEXT:    [[B9:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 9), align 4
-; NO-FMA-NEXT:    [[B10:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 10), align 4
-; NO-FMA-NEXT:    [[B11:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 11), align 4
-; NO-FMA-NEXT:    [[B12:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 12), align 4
-; NO-FMA-NEXT:    [[B13:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 13), align 4
-; NO-FMA-NEXT:    [[B14:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 14), align 4
-; NO-FMA-NEXT:    [[B15:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 15), align 4
+; NO-FMA-NEXT:    [[B1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcB32, i64 4), align 4
+; NO-FMA-NEXT:    [[B2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcB32, i64 8), align 4
+; NO-FMA-NEXT:    [[B3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcB32, i64 12), align 4
+; NO-FMA-NEXT:    [[B4:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcB32, i64 16), align 4
+; NO-FMA-NEXT:    [[B5:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcB32, i64 20), align 4
+; NO-FMA-NEXT:    [[B6:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcB32, i64 24), align 4
+; NO-FMA-NEXT:    [[B7:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcB32, i64 28), align 4
+; NO-FMA-NEXT:    [[B8:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcB32, i64 32), align 4
+; NO-FMA-NEXT:    [[B9:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcB32, i64 36), align 4
+; NO-FMA-NEXT:    [[B10:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcB32, i64 40), align 4
+; NO-FMA-NEXT:    [[B11:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcB32, i64 44), align 4
+; NO-FMA-NEXT:    [[B12:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcB32, i64 48), align 4
+; NO-FMA-NEXT:    [[B13:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcB32, i64 52), align 4
+; NO-FMA-NEXT:    [[B14:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcB32, i64 56), align 4
+; NO-FMA-NEXT:    [[B15:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcB32, i64 60), align 4
 ; NO-FMA-NEXT:    [[C0:%.*]] = load float, ptr @srcC32, align 4
-; NO-FMA-NEXT:    [[C1:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 1), align 4
-; NO-FMA-NEXT:    [[C2:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 2), align 4
-; NO-FMA-NEXT:    [[C3:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 3), align 4
-; NO-FMA-NEXT:    [[C4:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 4), align 4
-; NO-FMA-NEXT:    [[C5:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 5), align 4
-; NO-FMA-NEXT:    [[C6:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 6), align 4
-; NO-FMA-NEXT:    [[C7:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 7), align 4
-; NO-FMA-NEXT:    [[C8:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 8), align 4
-; NO-FMA-NEXT:    [[C9:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 9), align 4
-; NO-FMA-NEXT:    [[C10:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 10), align 4
-; NO-FMA-NEXT:    [[C11:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 11), align 4
-; NO-FMA-NEXT:    [[C12:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 12), align 4
-; NO-FMA-NEXT:    [[C13:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 13), align 4
-; NO-FMA-NEXT:    [[C14:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 14), align 4
-; NO-FMA-NEXT:    [[C15:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 15), align 4
+; NO-FMA-NEXT:    [[C1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcC32, i64 4), align 4
+; NO-FMA-NEXT:    [[C2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcC32, i64 8), align 4
+; NO-FMA-NEXT:    [[C3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcC32, i64 12), align 4
+; NO-FMA-NEXT:    [[C4:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcC32, i64 16), align 4
+; NO-FMA-NEXT:    [[C5:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcC32, i64 20), align 4
+; NO-FMA-NEXT:    [[C6:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcC32, i64 24), align 4
+; NO-FMA-NEXT:    [[C7:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcC32, i64 28), align 4
+; NO-FMA-NEXT:    [[C8:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcC32, i64 32), align 4
+; NO-FMA-NEXT:    [[C9:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcC32, i64 36), align 4
+; NO-FMA-NEXT:    [[C10:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcC32, i64 40), align 4
+; NO-FMA-NEXT:    [[C11:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcC32, i64 44), align 4
+; NO-FMA-NEXT:    [[C12:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcC32, i64 48), align 4
+; NO-FMA-NEXT:    [[C13:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcC32, i64 52), align 4
+; NO-FMA-NEXT:    [[C14:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcC32, i64 56), align 4
+; NO-FMA-NEXT:    [[C15:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @srcC32, i64 60), align 4
 ; NO-FMA-NEXT:    [[FMA0:%.*]] = call float @llvm.fma.f32(float [[A0]], float [[B0]], float [[C0]])
 ; NO-FMA-NEXT:    [[FMA1:%.*]] = call float @llvm.fma.f32(float [[A1]], float [[B1]], float [[C1]])
 ; NO-FMA-NEXT:    [[FMA2:%.*]] = call float @llvm.fma.f32(float [[A2]], float [[B2]], float [[C2]])
@@ -508,21 +508,21 @@ define void @fma_16f32() #0 {
 ; NO-FMA-NEXT:    [[FMA14:%.*]] = call float @llvm.fma.f32(float [[A14]], float [[B14]], float [[C14]])
 ; NO-FMA-NEXT:    [[FMA15:%.*]] = call float @llvm.fma.f32(float [[A15]], float [[B15]], float [[C15]])
 ; NO-FMA-NEXT:    store float [[FMA0]], ptr @dst32, align 4
-; NO-FMA-NEXT:    store float [[FMA1]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 1), align 4
-; NO-FMA-NEXT:    store float [[FMA2]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 2), align 4
-; NO-FMA-NEXT:    store float [[FMA3]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 3), align 4
-; NO-FMA-NEXT:    store float [[FMA4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
-; NO-FMA-NEXT:    store float [[FMA5]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 5), align 4
-; NO-FMA-NEXT:    store float [[FMA6]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 6), align 4
-; NO-FMA-NEXT:    store float [[FMA7]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 7), align 4
-; NO-FMA-NEXT:    store float [[FMA8]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 4
-; NO-FMA-NEXT:    store float [[FMA9]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 9), align 4
-; NO-FMA-NEXT:    store float [[FMA10]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 10), align 4
-; NO-FMA-NEXT:    store float [[FMA11]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 11), align 4
-; NO-FMA-NEXT:    store float [[FMA12]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 12), align 4
-; NO-FMA-NEXT:    store float [[FMA13]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 13), align 4
-; NO-FMA-NEXT:    store float [[FMA14]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 14), align 4
-; NO-FMA-NEXT:    store float [[FMA15]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 15), align 4
+; NO-FMA-NEXT:    store float [[FMA1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 4
+; NO-FMA-NEXT:    store float [[FMA2]], ptr getelementptr inbounds (i8, ptr @dst32, i64 8), align 4
+; NO-FMA-NEXT:    store float [[FMA3]], ptr getelementptr inbounds (i8, ptr @dst32, i64 12), align 4
+; NO-FMA-NEXT:    store float [[FMA4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
+; NO-FMA-NEXT:    store float [[FMA5]], ptr getelementptr inbounds (i8, ptr @dst32, i64 20), align 4
+; NO-FMA-NEXT:    store float [[FMA6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 24), align 4
+; NO-FMA-NEXT:    store float [[FMA7]], ptr getelementptr inbounds (i8, ptr @dst32, i64 28), align 4
+; NO-FMA-NEXT:    store float [[FMA8]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 4
+; NO-FMA-NEXT:    store float [[FMA9]], ptr getelementptr inbounds (i8, ptr @dst32, i64 36), align 4
+; NO-FMA-NEXT:    store float [[FMA10]], ptr getelementptr inbounds (i8, ptr @dst32, i64 40), align 4
+; NO-FMA-NEXT:    store float [[FMA11]], ptr getelementptr inbounds (i8, ptr @dst32, i64 44), align 4
+; NO-FMA-NEXT:    store float [[FMA12]], ptr getelementptr inbounds (i8, ptr @dst32, i64 48), align 4
+; NO-FMA-NEXT:    store float [[FMA13]], ptr getelementptr inbounds (i8, ptr @dst32, i64 52), align 4
+; NO-FMA-NEXT:    store float [[FMA14]], ptr getelementptr inbounds (i8, ptr @dst32, i64 56), align 4
+; NO-FMA-NEXT:    store float [[FMA15]], ptr getelementptr inbounds (i8, ptr @dst32, i64 60), align 4
 ; NO-FMA-NEXT:    ret void
 ;
 ; FMA128-LABEL: @fma_16f32(
@@ -531,21 +531,21 @@ define void @fma_16f32() #0 {
 ; FMA128-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr @srcC32, align 4
 ; FMA128-NEXT:    [[TMP4:%.*]] = call <4 x float> @llvm.fma.v4f32(<4 x float> [[TMP1]], <4 x float> [[TMP2]], <4 x float> [[TMP3]])
 ; FMA128-NEXT:    store <4 x float> [[TMP4]], ptr @dst32, align 4
-; FMA128-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 4), align 4
-; FMA128-NEXT:    [[TMP6:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 4), align 4
-; FMA128-NEXT:    [[TMP7:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 4), align 4
+; FMA128-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcA32, i64 16), align 4
+; FMA128-NEXT:    [[TMP6:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcB32, i64 16), align 4
+; FMA128-NEXT:    [[TMP7:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcC32, i64 16), align 4
 ; FMA128-NEXT:    [[TMP8:%.*]] = call <4 x float> @llvm.fma.v4f32(<4 x float> [[TMP5]], <4 x float> [[TMP6]], <4 x float> [[TMP7]])
-; FMA128-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
-; FMA128-NEXT:    [[TMP9:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 8), align 4
-; FMA128-NEXT:    [[TMP10:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 8), align 4
-; FMA128-NEXT:    [[TMP11:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 8), align 4
+; FMA128-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
+; FMA128-NEXT:    [[TMP9:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcA32, i64 32), align 4
+; FMA128-NEXT:    [[TMP10:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcB32, i64 32), align 4
+; FMA128-NEXT:    [[TMP11:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcC32, i64 32), align 4
 ; FMA128-NEXT:    [[TMP12:%.*]] = call <4 x float> @llvm.fma.v4f32(<4 x float> [[TMP9]], <4 x float> [[TMP10]], <4 x float> [[TMP11]])
-; FMA128-NEXT:    store <4 x float> [[TMP12]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 4
-; FMA128-NEXT:    [[TMP13:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 12), align 4
-; FMA128-NEXT:    [[TMP14:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 12), align 4
-; FMA128-NEXT:    [[TMP15:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 12), align 4
+; FMA128-NEXT:    store <4 x float> [[TMP12]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 4
+; FMA128-NEXT:    [[TMP13:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcA32, i64 48), align 4
+; FMA128-NEXT:    [[TMP14:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcB32, i64 48), align 4
+; FMA128-NEXT:    [[TMP15:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcC32, i64 48), align 4
 ; FMA128-NEXT:    [[TMP16:%.*]] = call <4 x float> @llvm.fma.v4f32(<4 x float> [[TMP13]], <4 x float> [[TMP14]], <4 x float> [[TMP15]])
-; FMA128-NEXT:    store <4 x float> [[TMP16]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 12), align 4
+; FMA128-NEXT:    store <4 x float> [[TMP16]], ptr getelementptr inbounds (i8, ptr @dst32, i64 48), align 4
 ; FMA128-NEXT:    ret void
 ;
 ; FMA256-LABEL: @fma_16f32(
@@ -554,11 +554,11 @@ define void @fma_16f32() #0 {
 ; FMA256-NEXT:    [[TMP3:%.*]] = load <8 x float>, ptr @srcC32, align 4
 ; FMA256-NEXT:    [[TMP4:%.*]] = call <8 x float> @llvm.fma.v8f32(<8 x float> [[TMP1]], <8 x float> [[TMP2]], <8 x float> [[TMP3]])
 ; FMA256-NEXT:    store <8 x float> [[TMP4]], ptr @dst32, align 4
-; FMA256-NEXT:    [[TMP5:%.*]] = load <8 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 8), align 4
-; FMA256-NEXT:    [[TMP6:%.*]] = load <8 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 8), align 4
-; FMA256-NEXT:    [[TMP7:%.*]] = load <8 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 8), align 4
+; FMA256-NEXT:    [[TMP5:%.*]] = load <8 x float>, ptr getelementptr inbounds (i8, ptr @srcA32, i64 32), align 4
+; FMA256-NEXT:    [[TMP6:%.*]] = load <8 x float>, ptr getelementptr inbounds (i8, ptr @srcB32, i64 32), align 4
+; FMA256-NEXT:    [[TMP7:%.*]] = load <8 x float>, ptr getelementptr inbounds (i8, ptr @srcC32, i64 32), align 4
 ; FMA256-NEXT:    [[TMP8:%.*]] = call <8 x float> @llvm.fma.v8f32(<8 x float> [[TMP5]], <8 x float> [[TMP6]], <8 x float> [[TMP7]])
-; FMA256-NEXT:    store <8 x float> [[TMP8]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 4
+; FMA256-NEXT:    store <8 x float> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 4
 ; FMA256-NEXT:    ret void
 ;
 ; FMA512-LABEL: @fma_16f32(

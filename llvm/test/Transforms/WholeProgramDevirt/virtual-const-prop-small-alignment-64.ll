@@ -202,7 +202,7 @@ define i32 @call3(ptr %obj) {
   %fptr = load ptr, ptr %fptrptr
   %result = call i32 %fptr(ptr %obj)
   ret i32 %result
-  ; CHECK: [[FPTRPTR:%.*]] = getelementptr [3 x ptr], ptr %vtable, i32 0, i32 2
+  ; CHECK: [[FPTRPTR:%.*]] = getelementptr i8, ptr %vtable, i64 16
   ; CHECK: [[FPTR:%.*]] = load ptr, ptr [[FPTRPTR]], align 8
   ; CHECK: [[RES:%.*]] = call i32 [[FPTR]](ptr %obj)
   ; CHECK: ret i32 [[RES]]

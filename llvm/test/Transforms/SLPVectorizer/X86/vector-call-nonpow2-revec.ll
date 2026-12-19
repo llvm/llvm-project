@@ -15,10 +15,10 @@ define void @sin3(ptr noalias %x, ptr noalias %r) {
 ;
 ; DEFAULT-LABEL: define void @sin3(
 ; DEFAULT-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0:[0-9]+]] {
-; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 1
-; DEFAULT-NEXT:    [[X2P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 2
-; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds float, ptr [[R]], i64 1
-; DEFAULT-NEXT:    [[R2P:%.*]] = getelementptr inbounds float, ptr [[R]], i64 2
+; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 4
+; DEFAULT-NEXT:    [[X2P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 8
+; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 4
+; DEFAULT-NEXT:    [[R2P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 8
 ; DEFAULT-NEXT:    [[X0:%.*]] = load float, ptr [[X]], align 4
 ; DEFAULT-NEXT:    [[X1:%.*]] = load float, ptr [[X1P]], align 4
 ; DEFAULT-NEXT:    [[X2:%.*]] = load float, ptr [[X2P]], align 4
@@ -58,12 +58,12 @@ define void @sin7(ptr noalias %x, ptr noalias %r) {
 ;
 ; DEFAULT-LABEL: define void @sin7(
 ; DEFAULT-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; DEFAULT-NEXT:    [[X4P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 4
-; DEFAULT-NEXT:    [[X5P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 5
-; DEFAULT-NEXT:    [[X6P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 6
-; DEFAULT-NEXT:    [[R4P:%.*]] = getelementptr inbounds float, ptr [[R]], i64 4
-; DEFAULT-NEXT:    [[R5P:%.*]] = getelementptr inbounds float, ptr [[R]], i64 5
-; DEFAULT-NEXT:    [[R6P:%.*]] = getelementptr inbounds float, ptr [[R]], i64 6
+; DEFAULT-NEXT:    [[X4P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; DEFAULT-NEXT:    [[X5P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 20
+; DEFAULT-NEXT:    [[X6P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 24
+; DEFAULT-NEXT:    [[R4P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 16
+; DEFAULT-NEXT:    [[R5P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 20
+; DEFAULT-NEXT:    [[R6P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 24
 ; DEFAULT-NEXT:    [[X4:%.*]] = load float, ptr [[X4P]], align 4
 ; DEFAULT-NEXT:    [[X5:%.*]] = load float, ptr [[X5P]], align 4
 ; DEFAULT-NEXT:    [[X6:%.*]] = load float, ptr [[X6P]], align 4
@@ -125,8 +125,8 @@ define void @revec_sinf(ptr noalias %x, ptr noalias %r) {
 ;
 ; DEFAULT-LABEL: define void @revec_sinf(
 ; DEFAULT-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
-; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
+; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 16
 ; DEFAULT-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
 ; DEFAULT-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
 ; DEFAULT-NEXT:    [[VA:%.*]] = call <4 x float> @amd_vrs4_sinf(<4 x float> [[A]])
@@ -155,9 +155,9 @@ define void @revec_sincosf(ptr noalias %x, ptr noalias %s, ptr noalias %c) {
 ;
 ; DEFAULT-LABEL: define void @revec_sincosf(
 ; DEFAULT-SAME: ptr noalias [[X:%.*]], ptr noalias [[S:%.*]], ptr noalias [[C:%.*]]) #[[ATTR0]] {
-; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
-; DEFAULT-NEXT:    [[S1:%.*]] = getelementptr inbounds <4 x float>, ptr [[S]], i64 1
-; DEFAULT-NEXT:    [[C1:%.*]] = getelementptr inbounds <4 x float>, ptr [[C]], i64 1
+; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; DEFAULT-NEXT:    [[S1:%.*]] = getelementptr inbounds i8, ptr [[S]], i64 16
+; DEFAULT-NEXT:    [[C1:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 16
 ; DEFAULT-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
 ; DEFAULT-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
 ; DEFAULT-NEXT:    call void @amd_vrs4_sincosf(<4 x float> [[A]], ptr [[S]], ptr [[C]])
@@ -178,9 +178,9 @@ define void @revec_sincosf(ptr noalias %x, ptr noalias %s, ptr noalias %c) {
 define void @revec_sincosf_gap(ptr noalias %x, ptr noalias %s, ptr noalias %c) {
 ; CHECK-LABEL: define void @revec_sincosf_gap(
 ; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[S:%.*]], ptr noalias [[C:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
-; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds <4 x float>, ptr [[S]], i64 2
-; CHECK-NEXT:    [[C1:%.*]] = getelementptr inbounds <4 x float>, ptr [[C]], i64 2
+; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds i8, ptr [[S]], i64 32
+; CHECK-NEXT:    [[C1:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 32
 ; CHECK-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
 ; CHECK-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
 ; CHECK-NEXT:    call void @amd_vrs4_sincosf(<4 x float> [[A]], ptr [[S]], ptr [[C]])
@@ -189,9 +189,9 @@ define void @revec_sincosf_gap(ptr noalias %x, ptr noalias %s, ptr noalias %c) {
 ;
 ; DEFAULT-LABEL: define void @revec_sincosf_gap(
 ; DEFAULT-SAME: ptr noalias [[X:%.*]], ptr noalias [[S:%.*]], ptr noalias [[C:%.*]]) #[[ATTR0]] {
-; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
-; DEFAULT-NEXT:    [[S1:%.*]] = getelementptr inbounds <4 x float>, ptr [[S]], i64 2
-; DEFAULT-NEXT:    [[C1:%.*]] = getelementptr inbounds <4 x float>, ptr [[C]], i64 2
+; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; DEFAULT-NEXT:    [[S1:%.*]] = getelementptr inbounds i8, ptr [[S]], i64 32
+; DEFAULT-NEXT:    [[C1:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 32
 ; DEFAULT-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
 ; DEFAULT-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
 ; DEFAULT-NEXT:    call void @amd_vrs4_sincosf(<4 x float> [[A]], ptr [[S]], ptr [[C]])
@@ -212,8 +212,8 @@ define void @revec_sincosf_gap(ptr noalias %x, ptr noalias %s, ptr noalias %c) {
 define void @revec_cosf_decl_mismatch(ptr noalias %x, ptr noalias %r) {
 ; CHECK-LABEL: define void @revec_cosf_decl_mismatch(
 ; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
-; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
+; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 16
 ; CHECK-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
 ; CHECK-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
 ; CHECK-NEXT:    [[VA:%.*]] = call <4 x float> @amd_vrs4_cosf(<4 x float> [[A]])
@@ -224,8 +224,8 @@ define void @revec_cosf_decl_mismatch(ptr noalias %x, ptr noalias %r) {
 ;
 ; DEFAULT-LABEL: define void @revec_cosf_decl_mismatch(
 ; DEFAULT-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
-; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
+; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 16
 ; DEFAULT-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
 ; DEFAULT-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
 ; DEFAULT-NEXT:    [[VA:%.*]] = call <4 x float> @amd_vrs4_cosf(<4 x float> [[A]])
@@ -250,7 +250,7 @@ define void @revec_cosf_decl_mismatch(ptr noalias %x, ptr noalias %r) {
 define void @revec_expf_proto_mismatch(ptr noalias %x, ptr noalias %r) {
 ; CHECK-LABEL: define void @revec_expf_proto_mismatch(
 ; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x half>, ptr [[R]], i64 1
+; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <8 x half>, ptr [[X]], align 8
 ; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <8 x half> [[TMP1]], <8 x half> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
 ; CHECK-NEXT:    [[VA:%.*]] = call <4 x half> @amd_vrs4_expf(<4 x half> [[TMP2]])
@@ -262,8 +262,8 @@ define void @revec_expf_proto_mismatch(ptr noalias %x, ptr noalias %r) {
 ;
 ; DEFAULT-LABEL: define void @revec_expf_proto_mismatch(
 ; DEFAULT-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x half>, ptr [[X]], i64 1
-; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x half>, ptr [[R]], i64 1
+; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 8
+; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 8
 ; DEFAULT-NEXT:    [[A:%.*]] = load <4 x half>, ptr [[X]], align 8
 ; DEFAULT-NEXT:    [[B:%.*]] = load <4 x half>, ptr [[X1P]], align 8
 ; DEFAULT-NEXT:    [[VA:%.*]] = call <4 x half> @amd_vrs4_expf(<4 x half> [[A]])
@@ -295,8 +295,8 @@ define void @void_pure3(ptr noalias %x) {
 ;
 ; DEFAULT-LABEL: define void @void_pure3(
 ; DEFAULT-SAME: ptr noalias [[X:%.*]]) #[[ATTR0]] {
-; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 1
-; DEFAULT-NEXT:    [[X2P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 2
+; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 4
+; DEFAULT-NEXT:    [[X2P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 8
 ; DEFAULT-NEXT:    [[X0:%.*]] = load float, ptr [[X]], align 4
 ; DEFAULT-NEXT:    [[X1:%.*]] = load float, ptr [[X1P]], align 4
 ; DEFAULT-NEXT:    [[X2:%.*]] = load float, ptr [[X2P]], align 4
@@ -320,9 +320,9 @@ define void @void_pure3(ptr noalias %x) {
 define void @void_pure_nobuiltin(ptr noalias %x) {
 ; CHECK-LABEL: define void @void_pure_nobuiltin(
 ; CHECK-SAME: ptr noalias [[X:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 1
-; CHECK-NEXT:    [[X2P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 2
-; CHECK-NEXT:    [[X3P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 3
+; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 4
+; CHECK-NEXT:    [[X2P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 8
+; CHECK-NEXT:    [[X3P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 12
 ; CHECK-NEXT:    [[X0:%.*]] = load float, ptr [[X]], align 4
 ; CHECK-NEXT:    [[X1:%.*]] = load float, ptr [[X1P]], align 4
 ; CHECK-NEXT:    [[X2:%.*]] = load float, ptr [[X2P]], align 4
@@ -335,9 +335,9 @@ define void @void_pure_nobuiltin(ptr noalias %x) {
 ;
 ; DEFAULT-LABEL: define void @void_pure_nobuiltin(
 ; DEFAULT-SAME: ptr noalias [[X:%.*]]) #[[ATTR0]] {
-; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 1
-; DEFAULT-NEXT:    [[X2P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 2
-; DEFAULT-NEXT:    [[X3P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 3
+; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 4
+; DEFAULT-NEXT:    [[X2P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 8
+; DEFAULT-NEXT:    [[X3P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 12
 ; DEFAULT-NEXT:    [[X0:%.*]] = load float, ptr [[X]], align 4
 ; DEFAULT-NEXT:    [[X1:%.*]] = load float, ptr [[X1P]], align 4
 ; DEFAULT-NEXT:    [[X2:%.*]] = load float, ptr [[X2P]], align 4
@@ -366,8 +366,8 @@ define void @void_pure_nobuiltin(ptr noalias %x) {
 define void @revec_sinf_nobuiltin(ptr noalias %x, ptr noalias %r) {
 ; CHECK-LABEL: define void @revec_sinf_nobuiltin(
 ; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
-; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
+; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 16
 ; CHECK-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
 ; CHECK-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
 ; CHECK-NEXT:    [[VA:%.*]] = call <4 x float> @amd_vrs4_sinf(<4 x float> [[A]])
@@ -378,8 +378,8 @@ define void @revec_sinf_nobuiltin(ptr noalias %x, ptr noalias %r) {
 ;
 ; DEFAULT-LABEL: define void @revec_sinf_nobuiltin(
 ; DEFAULT-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
-; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
+; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 16
 ; DEFAULT-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
 ; DEFAULT-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
 ; DEFAULT-NEXT:    [[VA:%.*]] = call <4 x float> @amd_vrs4_sinf(<4 x float> [[A]])
@@ -403,9 +403,9 @@ define void @revec_sinf_nobuiltin(ptr noalias %x, ptr noalias %r) {
 define void @revec_powf_proto_mismatch(ptr noalias %a, ptr noalias %b, ptr noalias %r) {
 ; CHECK-LABEL: define void @revec_powf_proto_mismatch(
 ; CHECK-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[A1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[A]], i64 1
-; CHECK-NEXT:    [[B1P:%.*]] = getelementptr inbounds float, ptr [[B]], i64 1
-; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
+; CHECK-NEXT:    [[A1P:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 16
+; CHECK-NEXT:    [[B1P:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 4
+; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 16
 ; CHECK-NEXT:    [[A0:%.*]] = load <4 x float>, ptr [[A]], align 16
 ; CHECK-NEXT:    [[A1:%.*]] = load <4 x float>, ptr [[A1P]], align 16
 ; CHECK-NEXT:    [[B0:%.*]] = load float, ptr [[B]], align 4
@@ -418,9 +418,9 @@ define void @revec_powf_proto_mismatch(ptr noalias %a, ptr noalias %b, ptr noali
 ;
 ; DEFAULT-LABEL: define void @revec_powf_proto_mismatch(
 ; DEFAULT-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; DEFAULT-NEXT:    [[A1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[A]], i64 1
-; DEFAULT-NEXT:    [[B1P:%.*]] = getelementptr inbounds float, ptr [[B]], i64 1
-; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
+; DEFAULT-NEXT:    [[A1P:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 16
+; DEFAULT-NEXT:    [[B1P:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 4
+; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 16
 ; DEFAULT-NEXT:    [[A0:%.*]] = load <4 x float>, ptr [[A]], align 16
 ; DEFAULT-NEXT:    [[A1:%.*]] = load <4 x float>, ptr [[A1P]], align 16
 ; DEFAULT-NEXT:    [[B0:%.*]] = load float, ptr [[B]], align 4
@@ -457,8 +457,8 @@ define void @revec_tanf_definition(ptr noalias %x, ptr noalias %r) {
 ;
 ; DEFAULT-LABEL: define void @revec_tanf_definition(
 ; DEFAULT-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
-; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
+; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 16
 ; DEFAULT-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
 ; DEFAULT-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
 ; DEFAULT-NEXT:    [[VA:%.*]] = call <4 x float> @amd_vrs4_tanf(<4 x float> [[A]])
@@ -482,8 +482,8 @@ define void @revec_tanf_definition(ptr noalias %x, ptr noalias %r) {
 define void @revec_logf_name_taken(ptr noalias %x, ptr noalias %r) {
 ; CHECK-LABEL: define void @revec_logf_name_taken(
 ; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
-; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
+; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 16
 ; CHECK-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
 ; CHECK-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
 ; CHECK-NEXT:    [[VA:%.*]] = call <4 x float> @amd_vrs4_logf(<4 x float> [[A]])
@@ -494,8 +494,8 @@ define void @revec_logf_name_taken(ptr noalias %x, ptr noalias %r) {
 ;
 ; DEFAULT-LABEL: define void @revec_logf_name_taken(
 ; DEFAULT-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
-; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
+; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 16
 ; DEFAULT-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
 ; DEFAULT-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
 ; DEFAULT-NEXT:    [[VA:%.*]] = call <4 x float> @amd_vrs4_logf(<4 x float> [[A]])
@@ -519,8 +519,8 @@ define void @revec_logf_name_taken(ptr noalias %x, ptr noalias %r) {
 define void @revec_user_variant(ptr noalias %x, ptr noalias %r) {
 ; CHECK-LABEL: define void @revec_user_variant(
 ; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
-; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
+; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 16
 ; CHECK-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
 ; CHECK-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
 ; CHECK-NEXT:    [[VA:%.*]] = call <4 x float> @vfoo(<4 x float> [[A]]) #[[ATTR12:[0-9]+]]
@@ -531,8 +531,8 @@ define void @revec_user_variant(ptr noalias %x, ptr noalias %r) {
 ;
 ; DEFAULT-LABEL: define void @revec_user_variant(
 ; DEFAULT-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
-; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
+; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 16
 ; DEFAULT-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
 ; DEFAULT-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
 ; DEFAULT-NEXT:    [[VA:%.*]] = call <4 x float> @vfoo(<4 x float> [[A]]) #[[ATTR11:[0-9]+]]
@@ -556,8 +556,8 @@ define void @revec_user_variant(ptr noalias %x, ptr noalias %r) {
 define void @revec_exp2f_local_wide(ptr noalias %x, ptr noalias %r) {
 ; CHECK-LABEL: define void @revec_exp2f_local_wide(
 ; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
-; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
+; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 16
 ; CHECK-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
 ; CHECK-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
 ; CHECK-NEXT:    [[VA:%.*]] = call <4 x float> @amd_vrs4_exp2f(<4 x float> [[A]])
@@ -568,8 +568,8 @@ define void @revec_exp2f_local_wide(ptr noalias %x, ptr noalias %r) {
 ;
 ; DEFAULT-LABEL: define void @revec_exp2f_local_wide(
 ; DEFAULT-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
-; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
+; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 16
 ; DEFAULT-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
 ; DEFAULT-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
 ; DEFAULT-NEXT:    [[VA:%.*]] = call <4 x float> @amd_vrs4_exp2f(<4 x float> [[A]])
@@ -619,8 +619,8 @@ define available_externally <4 x float> @amd_vrs4_tanf(<4 x float> %x) #1 sectio
 define <3 x float> @pad3_mixed_mem(ptr noalias %x) {
 ; CHECK-LABEL: define <3 x float> @pad3_mixed_mem(
 ; CHECK-SAME: ptr noalias [[X:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 1
-; CHECK-NEXT:    [[X2P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 2
+; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 4
+; CHECK-NEXT:    [[X2P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 8
 ; CHECK-NEXT:    [[X0:%.*]] = load float, ptr [[X]], align 4
 ; CHECK-NEXT:    [[X1:%.*]] = load float, ptr [[X1P]], align 4
 ; CHECK-NEXT:    [[X2:%.*]] = load float, ptr [[X2P]], align 4
@@ -634,8 +634,8 @@ define <3 x float> @pad3_mixed_mem(ptr noalias %x) {
 ;
 ; DEFAULT-LABEL: define <3 x float> @pad3_mixed_mem(
 ; DEFAULT-SAME: ptr noalias [[X:%.*]]) #[[ATTR0]] {
-; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 1
-; DEFAULT-NEXT:    [[X2P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 2
+; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 4
+; DEFAULT-NEXT:    [[X2P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 8
 ; DEFAULT-NEXT:    [[X0:%.*]] = load float, ptr [[X]], align 4
 ; DEFAULT-NEXT:    [[X1:%.*]] = load float, ptr [[X1P]], align 4
 ; DEFAULT-NEXT:    [[X2:%.*]] = load float, ptr [[X2P]], align 4
@@ -665,8 +665,8 @@ define <3 x float> @pad3_mixed_mem(ptr noalias %x) {
 define <3 x float> @pad3_powi(ptr noalias %x, i32 %n) {
 ; CHECK-LABEL: define <3 x float> @pad3_powi(
 ; CHECK-SAME: ptr noalias [[X:%.*]], i32 [[N:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 1
-; CHECK-NEXT:    [[X2P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 2
+; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 4
+; CHECK-NEXT:    [[X2P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 8
 ; CHECK-NEXT:    [[X0:%.*]] = load float, ptr [[X]], align 4
 ; CHECK-NEXT:    [[X1:%.*]] = load float, ptr [[X1P]], align 4
 ; CHECK-NEXT:    [[X2:%.*]] = load float, ptr [[X2P]], align 4
@@ -680,8 +680,8 @@ define <3 x float> @pad3_powi(ptr noalias %x, i32 %n) {
 ;
 ; DEFAULT-LABEL: define <3 x float> @pad3_powi(
 ; DEFAULT-SAME: ptr noalias [[X:%.*]], i32 [[N:%.*]]) #[[ATTR0]] {
-; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 1
-; DEFAULT-NEXT:    [[X2P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 2
+; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 4
+; DEFAULT-NEXT:    [[X2P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 8
 ; DEFAULT-NEXT:    [[X0:%.*]] = load float, ptr [[X]], align 4
 ; DEFAULT-NEXT:    [[X1:%.*]] = load float, ptr [[X1P]], align 4
 ; DEFAULT-NEXT:    [[X2:%.*]] = load float, ptr [[X2P]], align 4
@@ -711,8 +711,8 @@ define <3 x float> @pad3_powi(ptr noalias %x, i32 %n) {
 define void @revec_erfcf_i32(ptr noalias %x, ptr noalias %r) {
 ; CHECK-LABEL: define void @revec_erfcf_i32(
 ; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x i32>, ptr [[X]], i64 1
-; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x i32>, ptr [[R]], i64 1
+; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 16
 ; CHECK-NEXT:    [[A:%.*]] = load <4 x i32>, ptr [[X]], align 16
 ; CHECK-NEXT:    [[B:%.*]] = load <4 x i32>, ptr [[X1P]], align 16
 ; CHECK-NEXT:    [[VA:%.*]] = call <4 x i32> @amd_vrs4_erfcf(<4 x i32> [[A]])
@@ -723,8 +723,8 @@ define void @revec_erfcf_i32(ptr noalias %x, ptr noalias %r) {
 ;
 ; DEFAULT-LABEL: define void @revec_erfcf_i32(
 ; DEFAULT-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x i32>, ptr [[X]], i64 1
-; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x i32>, ptr [[R]], i64 1
+; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 16
 ; DEFAULT-NEXT:    [[A:%.*]] = load <4 x i32>, ptr [[X]], align 16
 ; DEFAULT-NEXT:    [[B:%.*]] = load <4 x i32>, ptr [[X1P]], align 16
 ; DEFAULT-NEXT:    [[VA:%.*]] = call <4 x i32> @amd_vrs4_erfcf(<4 x i32> [[A]])
@@ -748,8 +748,8 @@ define void @revec_erfcf_i32(ptr noalias %x, ptr noalias %r) {
 define void @revec_fastcc(ptr noalias %x, ptr noalias %r) {
 ; CHECK-LABEL: define void @revec_fastcc(
 ; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
-; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
+; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 16
 ; CHECK-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
 ; CHECK-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
 ; CHECK-NEXT:    [[VA:%.*]] = call fastcc <4 x float> @amd_vrs4_log2f(<4 x float> [[A]])
@@ -760,8 +760,8 @@ define void @revec_fastcc(ptr noalias %x, ptr noalias %r) {
 ;
 ; DEFAULT-LABEL: define void @revec_fastcc(
 ; DEFAULT-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
-; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
+; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 16
 ; DEFAULT-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
 ; DEFAULT-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
 ; DEFAULT-NEXT:    [[VA:%.*]] = call fastcc <4 x float> @amd_vrs4_log2f(<4 x float> [[A]])
@@ -785,8 +785,8 @@ define void @revec_fastcc(ptr noalias %x, ptr noalias %r) {
 define void @revec_wide_fastcc(ptr noalias %x, ptr noalias %r) {
 ; CHECK-LABEL: define void @revec_wide_fastcc(
 ; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
-; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
+; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 16
 ; CHECK-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
 ; CHECK-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
 ; CHECK-NEXT:    [[VA:%.*]] = call <4 x float> @amd_vrs4_log10f(<4 x float> [[A]])
@@ -797,8 +797,8 @@ define void @revec_wide_fastcc(ptr noalias %x, ptr noalias %r) {
 ;
 ; DEFAULT-LABEL: define void @revec_wide_fastcc(
 ; DEFAULT-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
-; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
+; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 16
 ; DEFAULT-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
 ; DEFAULT-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
 ; DEFAULT-NEXT:    [[VA:%.*]] = call <4 x float> @amd_vrs4_log10f(<4 x float> [[A]])
@@ -822,8 +822,8 @@ define void @revec_wide_fastcc(ptr noalias %x, ptr noalias %r) {
 define void @revec_no_builtin_sinf(ptr noalias %x, ptr noalias %r) #8 {
 ; CHECK-LABEL: define void @revec_no_builtin_sinf(
 ; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR2:[0-9]+]] {
-; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
-; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
+; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 16
 ; CHECK-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
 ; CHECK-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
 ; CHECK-NEXT:    [[VA:%.*]] = call <4 x float> @amd_vrs4_sinf(<4 x float> [[A]])
@@ -834,8 +834,8 @@ define void @revec_no_builtin_sinf(ptr noalias %x, ptr noalias %r) #8 {
 ;
 ; DEFAULT-LABEL: define void @revec_no_builtin_sinf(
 ; DEFAULT-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR2:[0-9]+]] {
-; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
-; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
+; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 16
 ; DEFAULT-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
 ; DEFAULT-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
 ; DEFAULT-NEXT:    [[VA:%.*]] = call <4 x float> @amd_vrs4_sinf(<4 x float> [[A]])
@@ -867,8 +867,8 @@ define void @revec_exp10f(ptr noalias %x, ptr noalias %r) {
 ;
 ; DEFAULT-LABEL: define void @revec_exp10f(
 ; DEFAULT-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
-; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
+; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 16
 ; DEFAULT-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
 ; DEFAULT-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
 ; DEFAULT-NEXT:    [[VA:%.*]] = call <4 x float> @amd_vrs4_exp10f(<4 x float> [[A]])
@@ -893,8 +893,8 @@ define void @revec_exp10f(ptr noalias %x, ptr noalias %r) {
 define void @revec_no_builtin_exp10f(ptr noalias %x, ptr noalias %r) #9 {
 ; CHECK-LABEL: define void @revec_no_builtin_exp10f(
 ; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR3:[0-9]+]] {
-; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
-; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
+; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 16
 ; CHECK-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
 ; CHECK-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
 ; CHECK-NEXT:    [[VA:%.*]] = call <4 x float> @amd_vrs4_exp10f(<4 x float> [[A]])
@@ -905,8 +905,8 @@ define void @revec_no_builtin_exp10f(ptr noalias %x, ptr noalias %r) #9 {
 ;
 ; DEFAULT-LABEL: define void @revec_no_builtin_exp10f(
 ; DEFAULT-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR3:[0-9]+]] {
-; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
-; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
+; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 16
 ; DEFAULT-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
 ; DEFAULT-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
 ; DEFAULT-NEXT:    [[VA:%.*]] = call <4 x float> @amd_vrs4_exp10f(<4 x float> [[A]])
@@ -937,8 +937,8 @@ define void @revec_tanhf_def_attrs(ptr noalias %x, ptr noalias %r) {
 ;
 ; DEFAULT-LABEL: define void @revec_tanhf_def_attrs(
 ; DEFAULT-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
-; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
+; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
+; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds i8, ptr [[R]], i64 16
 ; DEFAULT-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
 ; DEFAULT-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
 ; DEFAULT-NEXT:    [[VA:%.*]] = call <4 x float> @amd_vrs4_tanhf(<4 x float> [[A]])
@@ -974,8 +974,8 @@ define available_externally <4 x float> @amd_vrs4_tanhf(<4 x float> returned %x)
 define <3 x float> @pad3_convergent(ptr noalias %x) {
 ; CHECK-LABEL: define <3 x float> @pad3_convergent(
 ; CHECK-SAME: ptr noalias [[X:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 1
-; CHECK-NEXT:    [[X2P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 2
+; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 4
+; CHECK-NEXT:    [[X2P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 8
 ; CHECK-NEXT:    [[X0:%.*]] = load float, ptr [[X]], align 4
 ; CHECK-NEXT:    [[X1:%.*]] = load float, ptr [[X1P]], align 4
 ; CHECK-NEXT:    [[X2:%.*]] = load float, ptr [[X2P]], align 4
@@ -989,8 +989,8 @@ define <3 x float> @pad3_convergent(ptr noalias %x) {
 ;
 ; DEFAULT-LABEL: define <3 x float> @pad3_convergent(
 ; DEFAULT-SAME: ptr noalias [[X:%.*]]) #[[ATTR0]] {
-; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 1
-; DEFAULT-NEXT:    [[X2P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 2
+; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 4
+; DEFAULT-NEXT:    [[X2P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 8
 ; DEFAULT-NEXT:    [[X0:%.*]] = load float, ptr [[X]], align 4
 ; DEFAULT-NEXT:    [[X1:%.*]] = load float, ptr [[X1P]], align 4
 ; DEFAULT-NEXT:    [[X2:%.*]] = load float, ptr [[X2P]], align 4

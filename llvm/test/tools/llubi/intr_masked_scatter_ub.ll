@@ -10,7 +10,7 @@
 
 define void @out_of_bounds() {
 ; OOB: Entering function: out_of_bounds
-; OOB-NEXT:   %ptrs = getelementptr i32, ptr @a, <4 x i64> <i64 0, i64 1, i64 4, i64 5> => { ptr 0x8 [@a], ptr 0xC [@a + 4], ptr 0x18 [@a + 16], ptr 0x1C [@a + 20] }
+; OOB-NEXT:   %ptrs = getelementptr [4 x i8], ptr @a, <4 x i64> <i64 0, i64 1, i64 4, i64 5> => { ptr 0x8 [@a], ptr 0xC [@a + 4], ptr 0x18 [@a + 16], ptr 0x1C [@a + 20] }
 ; OOB-NEXT: Stacktrace:
 ; OOB-NEXT: #0   call void @llvm.masked.scatter.v4i32.v4p0(<4 x i32> zeroinitializer, <4 x ptr> align 4 %ptrs, <4 x i1> <i1 true, i1 false, i1 true, i1 false>) at @out_of_bounds <stdin>:{{[0-9]+}}
 ; OOB-NEXT: Immediate UB detected: Memory access is out of bounds. Accessed size: 4, Address: 0x18, Object base: 0x8, Object size: 16.

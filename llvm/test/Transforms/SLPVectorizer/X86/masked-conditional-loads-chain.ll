@@ -334,56 +334,56 @@ define void @variable_index(ptr noalias readonly %in, ptr noalias readonly %sel,
 ; CHECK-SAME: ptr noalias readonly [[IN:%.*]], ptr noalias readonly [[SEL:%.*]], ptr noalias writeonly [[OUT:%.*]], i64 [[J:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[I_0:%.*]] = shl nuw nsw i64 [[J]], 2
-; CHECK-NEXT:    [[SEL_0:%.*]] = getelementptr inbounds nuw i32, ptr [[SEL]], i64 [[I_0]]
+; CHECK-NEXT:    [[SEL_0:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[SEL]], i64 [[I_0]]
 ; CHECK-NEXT:    [[S_0:%.*]] = load i32, ptr [[SEL_0]], align 4
 ; CHECK-NEXT:    [[C_0:%.*]] = icmp eq i32 [[S_0]], 0
 ; CHECK-NEXT:    br i1 [[C_0]], label %[[THEN_0:.*]], label %[[MERGE_0:.*]]
 ; CHECK:       [[THEN_0]]:
-; CHECK-NEXT:    [[IN_0:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[I_0]]
+; CHECK-NEXT:    [[IN_0:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], i64 [[I_0]]
 ; CHECK-NEXT:    [[L_0:%.*]] = load i32, ptr [[IN_0]], align 4
 ; CHECK-NEXT:    br label %[[MERGE_0]]
 ; CHECK:       [[MERGE_0]]:
 ; CHECK-NEXT:    [[V_0:%.*]] = phi i32 [ [[L_0]], %[[THEN_0]] ], [ [[S_0]], %[[ENTRY]] ]
-; CHECK-NEXT:    [[OUT_0:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[I_0]]
+; CHECK-NEXT:    [[OUT_0:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], i64 [[I_0]]
 ; CHECK-NEXT:    store i32 [[V_0]], ptr [[OUT_0]], align 4
 ; CHECK-NEXT:    [[I_1:%.*]] = or disjoint i64 [[I_0]], 1
-; CHECK-NEXT:    [[SEL_1:%.*]] = getelementptr inbounds nuw i32, ptr [[SEL]], i64 [[I_1]]
+; CHECK-NEXT:    [[SEL_1:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[SEL]], i64 [[I_1]]
 ; CHECK-NEXT:    [[S_1:%.*]] = load i32, ptr [[SEL_1]], align 4
 ; CHECK-NEXT:    [[C_1:%.*]] = icmp eq i32 [[S_1]], 0
 ; CHECK-NEXT:    br i1 [[C_1]], label %[[THEN_1:.*]], label %[[MERGE_1:.*]]
 ; CHECK:       [[THEN_1]]:
-; CHECK-NEXT:    [[IN_1:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[I_1]]
+; CHECK-NEXT:    [[IN_1:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], i64 [[I_1]]
 ; CHECK-NEXT:    [[L_1:%.*]] = load i32, ptr [[IN_1]], align 4
 ; CHECK-NEXT:    br label %[[MERGE_1]]
 ; CHECK:       [[MERGE_1]]:
 ; CHECK-NEXT:    [[V_1:%.*]] = phi i32 [ [[L_1]], %[[THEN_1]] ], [ [[S_1]], %[[MERGE_0]] ]
-; CHECK-NEXT:    [[OUT_1:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[I_1]]
+; CHECK-NEXT:    [[OUT_1:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], i64 [[I_1]]
 ; CHECK-NEXT:    store i32 [[V_1]], ptr [[OUT_1]], align 4
 ; CHECK-NEXT:    [[I_2:%.*]] = or disjoint i64 [[I_0]], 2
-; CHECK-NEXT:    [[SEL_2:%.*]] = getelementptr inbounds nuw i32, ptr [[SEL]], i64 [[I_2]]
+; CHECK-NEXT:    [[SEL_2:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[SEL]], i64 [[I_2]]
 ; CHECK-NEXT:    [[S_2:%.*]] = load i32, ptr [[SEL_2]], align 4
 ; CHECK-NEXT:    [[C_2:%.*]] = icmp eq i32 [[S_2]], 0
 ; CHECK-NEXT:    br i1 [[C_2]], label %[[THEN_2:.*]], label %[[MERGE_2:.*]]
 ; CHECK:       [[THEN_2]]:
-; CHECK-NEXT:    [[IN_2:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[I_2]]
+; CHECK-NEXT:    [[IN_2:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], i64 [[I_2]]
 ; CHECK-NEXT:    [[L_2:%.*]] = load i32, ptr [[IN_2]], align 4
 ; CHECK-NEXT:    br label %[[MERGE_2]]
 ; CHECK:       [[MERGE_2]]:
 ; CHECK-NEXT:    [[V_2:%.*]] = phi i32 [ [[L_2]], %[[THEN_2]] ], [ [[S_2]], %[[MERGE_1]] ]
-; CHECK-NEXT:    [[OUT_2:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[I_2]]
+; CHECK-NEXT:    [[OUT_2:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], i64 [[I_2]]
 ; CHECK-NEXT:    store i32 [[V_2]], ptr [[OUT_2]], align 4
 ; CHECK-NEXT:    [[I_3:%.*]] = or disjoint i64 [[I_0]], 3
-; CHECK-NEXT:    [[SEL_3:%.*]] = getelementptr inbounds nuw i32, ptr [[SEL]], i64 [[I_3]]
+; CHECK-NEXT:    [[SEL_3:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[SEL]], i64 [[I_3]]
 ; CHECK-NEXT:    [[S_3:%.*]] = load i32, ptr [[SEL_3]], align 4
 ; CHECK-NEXT:    [[C_3:%.*]] = icmp eq i32 [[S_3]], 0
 ; CHECK-NEXT:    br i1 [[C_3]], label %[[THEN_3:.*]], label %[[MERGE_3:.*]]
 ; CHECK:       [[THEN_3]]:
-; CHECK-NEXT:    [[IN_3:%.*]] = getelementptr inbounds nuw i32, ptr [[IN]], i64 [[I_3]]
+; CHECK-NEXT:    [[IN_3:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[IN]], i64 [[I_3]]
 ; CHECK-NEXT:    [[L_3:%.*]] = load i32, ptr [[IN_3]], align 4
 ; CHECK-NEXT:    br label %[[MERGE_3]]
 ; CHECK:       [[MERGE_3]]:
 ; CHECK-NEXT:    [[V_3:%.*]] = phi i32 [ [[L_3]], %[[THEN_3]] ], [ [[S_3]], %[[MERGE_2]] ]
-; CHECK-NEXT:    [[OUT_3:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 [[I_3]]
+; CHECK-NEXT:    [[OUT_3:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUT]], i64 [[I_3]]
 ; CHECK-NEXT:    store i32 [[V_3]], ptr [[OUT_3]], align 4
 ; CHECK-NEXT:    ret void
 ;

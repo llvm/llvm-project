@@ -146,7 +146,7 @@ define void @test6_memcpy(ptr %src, ptr %dest) nounwind {
 ; When forwarding to memcpy(arg+1, arg+1), we don't need to create this memcpy.
 define void @test6_memcpy_forward_back(ptr %arg) nounwind {
 ; CHECK-LABEL: @test6_memcpy_forward_back(
-; CHECK-NEXT:    [[DEST:%.*]] = getelementptr inbounds i8, ptr [[ARG:%.*]], i64 1
+; CHECK-NEXT:    [[DEST:%.*]] = getelementptr inbounds i8, ptr [[ARG:%.*]], i32 1
 ; CHECK-NEXT:    ret void
 ;
   %tmp = alloca [16 x i8], align 1
@@ -161,8 +161,8 @@ define void @test6_memcpy_forward_back(ptr %arg) nounwind {
 define void @test6_memcpy_forward_not_back(ptr %arg) nounwind {
 ; CHECK-LABEL: @test6_memcpy_forward_not_back(
 ; CHECK-NEXT:    [[TMP:%.*]] = alloca [16 x i8], align 1
-; CHECK-NEXT:    [[SRC:%.*]] = getelementptr inbounds i8, ptr [[ARG:%.*]], i64 1
-; CHECK-NEXT:    [[DEST:%.*]] = getelementptr inbounds i8, ptr [[ARG]], i64 2
+; CHECK-NEXT:    [[SRC:%.*]] = getelementptr inbounds i8, ptr [[ARG:%.*]], i32 1
+; CHECK-NEXT:    [[DEST:%.*]] = getelementptr inbounds i8, ptr [[ARG]], i32 2
 ; CHECK-NEXT:    call void @llvm.memcpy.inline.p0.p0.i32(ptr align 1 [[TMP]], ptr align 1 [[SRC]], i32 16, i1 false)
 ; CHECK-NEXT:    call void @llvm.memcpy.inline.p0.p0.i32(ptr align 1 [[DEST]], ptr align 1 [[TMP]], i32 16, i1 false)
 ; CHECK-NEXT:    ret void
@@ -282,7 +282,7 @@ define i32 @test5(i32 %x) nounwind ssp {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[Y:%.*]] = alloca [[STRUCT_S:%.*]], align 16
 ; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 16 [[Y]], ptr align 16 @sS, i64 32, i1 false)
-; CHECK-NEXT:    [[A:%.*]] = getelementptr [[STRUCT_S]], ptr [[Y]], i64 0, i32 1, i64 0
+; CHECK-NEXT:    [[A:%.*]] = getelementptr i8, ptr [[Y]], i32 16
 ; CHECK-NEXT:    store i8 4, ptr [[A]], align 1
 ; CHECK-NEXT:    call void @test5a(ptr byval([[STRUCT_S]]) align 16 [[Y]])
 ; CHECK-NEXT:    ret i32 0
@@ -1017,7 +1017,7 @@ define void @test(ptr noalias writable dereferenceable(4) %p) {
 define void @prevent_memsetting_a_undef_store(ptr %result) {
 ; CHECK-LABEL: @prevent_memsetting_a_undef_store(
 ; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr [[RESULT:%.*]], i8 undef, i64 4000, i1 false)
-; CHECK-NEXT:    [[RESULT_4000:%.*]] = getelementptr inbounds nuw i8, ptr [[RESULT]], i64 4000
+; CHECK-NEXT:    [[RESULT_4000:%.*]] = getelementptr inbounds nuw i8, ptr [[RESULT]], i32 4000
 ; CHECK-NEXT:    store i64 0, ptr [[RESULT_4000]], align 8
 ; CHECK-NEXT:    ret void
 ;

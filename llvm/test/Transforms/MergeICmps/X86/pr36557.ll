@@ -24,9 +24,9 @@ define linkonce_odr dso_local zeroext i1 @_ZN1D7compareI1BS1_EEbRKT_RKT0_PKcS9_S
 ; X86-NEXT:    [[CMP_ENTRY:%.*]] = icmp eq i32 [[TMP4]], [[TMP5]]
 ; X86-NEXT:    br i1 [[CMP_ENTRY]], label [[BB1:%.*]], label [[BB2:%.*]]
 ; X86:       bb1:
-; X86-NEXT:    [[M_I:%.*]] = getelementptr inbounds [[CLASS_B:%.*]], ptr [[P2]], i64 0, i32 1
+; X86-NEXT:    [[M_I:%.*]] = getelementptr inbounds i8, ptr [[P2]], i64 4
 ; X86-NEXT:    [[TMP6:%.*]] = load i32, ptr [[M_I]], align 4
-; X86-NEXT:    [[M3_I:%.*]] = getelementptr inbounds [[CLASS_B]], ptr [[P1]], i64 0, i32 1
+; X86-NEXT:    [[M3_I:%.*]] = getelementptr inbounds i8, ptr [[P1]], i64 4
 ; X86-NEXT:    [[TMP7:%.*]] = load i32, ptr [[M3_I]], align 4
 ; X86-NEXT:    [[CMP1:%.*]] = icmp eq i32 [[TMP6]], [[TMP7]]
 ; X86-NEXT:    br label [[BB2]]
@@ -38,9 +38,9 @@ define linkonce_odr dso_local zeroext i1 @_ZN1D7compareI1BS1_EEbRKT_RKT0_PKcS9_S
 ; X86:       bb3:
 ; X86-NEXT:    br i1 [[CMP_ENTRY]], label [[BB4:%.*]], label [[BB5:%.*]]
 ; X86:       bb4:
-; X86-NEXT:    [[M_I_I:%.*]] = getelementptr inbounds [[CLASS_B]], ptr [[P2]], i64 0, i32 1
+; X86-NEXT:    [[M_I_I:%.*]] = getelementptr inbounds i8, ptr [[P2]], i64 4
 ; X86-NEXT:    [[TMP10:%.*]] = load i32, ptr [[M_I_I]], align 4
-; X86-NEXT:    [[M3_I_I:%.*]] = getelementptr inbounds [[CLASS_B]], ptr [[P1]], i64 0, i32 1
+; X86-NEXT:    [[M3_I_I:%.*]] = getelementptr inbounds i8, ptr [[P1]], i64 4
 ; X86-NEXT:    [[TMP11:%.*]] = load i32, ptr [[M3_I_I]], align 4
 ; X86-NEXT:    [[CMP4:%.*]] = icmp eq i32 [[TMP10]], [[TMP11]]
 ; X86-NEXT:    br label [[BB5]]

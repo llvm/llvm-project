@@ -4,7 +4,7 @@
 define void @test(ptr %g, ptr %o) {
 ; CHECK-LABEL: define void @test(
 ; CHECK-SAME: ptr [[G:%.*]], ptr [[O:%.*]]) {
-; CHECK-NEXT:    [[PG4:%.*]] = getelementptr i32, ptr [[G]], i64 4
+; CHECK-NEXT:    [[PG4:%.*]] = getelementptr i8, ptr [[G]], i64 16
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x i32>, ptr [[PG4]], align 4
 ; CHECK-NEXT:    [[TMP11:%.*]] = add nsw <2 x i32> [[TMP2]], splat (i32 10)
 ; CHECK-NEXT:    [[TMP3:%.*]] = freeze <2 x i32> [[TMP11]]

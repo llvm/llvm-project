@@ -21,7 +21,7 @@ define i32 @log2_32(i32 %v) {
 ; CHECK-NEXT:    [[MUL:%.*]] = mul i32 [[OR8]], 130329821
 ; CHECK-NEXT:    [[SHR9:%.*]] = lshr i32 [[MUL]], 27
 ; CHECK-NEXT:    [[IDXPROM:%.*]] = zext nneg i32 [[SHR9]] to i64
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [32 x i8], ptr @log2.table, i64 0, i64 [[IDXPROM]]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr @log2.table, i64 [[IDXPROM]]
 ; CHECK-NEXT:    [[TMP4:%.*]] = load i8, ptr [[ARRAYIDX]], align 1
 ; CHECK-NEXT:    [[CONV:%.*]] = zext i8 [[TMP4]] to i32
 ; CHECK-NEXT:    ret i32 [[CONV]]
@@ -66,7 +66,7 @@ define i32 @log2_32_2(i32 %v) {
 ; CHECK-NEXT:    [[MUL:%.*]] = mul i32 [[OR8]], 130329821
 ; CHECK-NEXT:    [[SHR9:%.*]] = lshr i32 [[MUL]], 27
 ; CHECK-NEXT:    [[IDXPROM:%.*]] = zext nneg i32 [[SHR9]] to i64
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [32 x i8], ptr @log2_2.table, i64 0, i64 [[IDXPROM]]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr @log2_2.table, i64 [[IDXPROM]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i8, ptr [[ARRAYIDX]], align 1
 ; CHECK-NEXT:    [[CONV:%.*]] = zext i8 [[TMP0]] to i32
 ; CHECK-NEXT:    ret i32 [[CONV]]
@@ -107,7 +107,7 @@ define i32 @log2_32_3(i32 %v) {
 ; CHECK-NEXT:    [[MUL:%.*]] = mul i32 [[OR8]], 130329822
 ; CHECK-NEXT:    [[SHR9:%.*]] = lshr i32 [[MUL]], 27
 ; CHECK-NEXT:    [[IDXPROM:%.*]] = zext nneg i32 [[SHR9]] to i64
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [32 x i8], ptr @log2_2.table, i64 0, i64 [[IDXPROM]]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr @log2_2.table, i64 [[IDXPROM]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i8, ptr [[ARRAYIDX]], align 1
 ; CHECK-NEXT:    [[CONV:%.*]] = zext i8 [[TMP0]] to i32
 ; CHECK-NEXT:    ret i32 [[CONV]]
@@ -148,7 +148,7 @@ define i32 @log2_32_4(i32 %v) {
 ; CHECK-NEXT:    [[MUL:%.*]] = mul i32 [[OR8]], 130329821
 ; CHECK-NEXT:    [[SHR9:%.*]] = lshr i32 [[MUL]], 26
 ; CHECK-NEXT:    [[IDXPROM:%.*]] = zext nneg i32 [[SHR9]] to i64
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [32 x i8], ptr @log2_2.table, i64 0, i64 [[IDXPROM]]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr @log2_2.table, i64 [[IDXPROM]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i8, ptr [[ARRAYIDX]], align 1
 ; CHECK-NEXT:    [[CONV:%.*]] = zext i8 [[TMP0]] to i32
 ; CHECK-NEXT:    ret i32 [[CONV]]
@@ -192,7 +192,7 @@ define i32 @log2_32_5(i32 %v) {
 ; CHECK-NEXT:    [[MUL:%.*]] = mul i32 [[OR8]], 130329821
 ; CHECK-NEXT:    [[SHR9:%.*]] = lshr i32 [[MUL]], 26
 ; CHECK-NEXT:    [[IDXPROM:%.*]] = zext nneg i32 [[SHR9]] to i64
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [32 x i8], ptr @table, i64 0, i64 [[IDXPROM]]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr @table, i64 [[IDXPROM]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i8, ptr [[ARRAYIDX]], align 1
 ; CHECK-NEXT:    [[CONV:%.*]] = zext i8 [[TMP0]] to i32
 ; CHECK-NEXT:    ret i32 [[CONV]]
@@ -238,7 +238,7 @@ define i32 @log2_32_6(i32 %v) {
 ; CHECK-NEXT:    [[MUL:%.*]] = mul i32 [[OR8]], 130329821
 ; CHECK-NEXT:    [[SHR9:%.*]] = lshr i32 [[MUL]], 27
 ; CHECK-NEXT:    [[IDXPROM:%.*]] = zext nneg i32 [[SHR9]] to i64
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [32 x i8], ptr @log2_3.table, i64 0, i64 [[IDXPROM]]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr @log2_3.table, i64 [[IDXPROM]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i8, ptr [[ARRAYIDX]], align 1
 ; CHECK-NEXT:    [[CONV:%.*]] = zext i8 [[TMP0]] to i32
 ; CHECK-NEXT:    ret i32 [[CONV]]

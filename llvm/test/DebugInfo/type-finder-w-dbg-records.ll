@@ -1,4 +1,4 @@
-; RUN: opt --passes=verify %s -o - -S | FileCheck %s
+; RUN: opt -irparser-canonicalize-geps=false --passes=verify %s -o - -S | FileCheck %s
 
 ;; Test that the type definitions are discovered when serialising to LLVM-IR,
 ;; even if they're only present inside a DbgRecord, and thus not normally

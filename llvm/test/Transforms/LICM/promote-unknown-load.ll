@@ -14,7 +14,7 @@ define i32 @test(ptr %ary, i64 %len) {
 ; CHECK-NEXT:    [[ACCUM:%.*]] = phi i32 [ 0, [[ENTRY]] ], [ [[ACCUM_NEXT:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[POS_NEXT]] = add i64 [[POS_NEXT1]], 1
 ; CHECK-NEXT:    store i64 [[POS_NEXT]], ptr [[POS_PTR]], align 4
-; CHECK-NEXT:    [[VAL_PTR:%.*]] = getelementptr i32, ptr [[ARY]], i64 [[POS_NEXT1]]
+; CHECK-NEXT:    [[VAL_PTR:%.*]] = getelementptr [4 x i8], ptr [[ARY]], i64 [[POS_NEXT1]]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i32, ptr [[VAL_PTR]], align 4
 ; CHECK-NEXT:    [[ACCUM_NEXT]] = add i32 [[ACCUM]], [[VAL]]
 ; CHECK-NEXT:    [[EXIT_COND:%.*]] = icmp ult i64 [[POS_NEXT1]], [[LEN:%.*]]

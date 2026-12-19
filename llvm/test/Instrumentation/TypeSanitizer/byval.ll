@@ -124,7 +124,7 @@ entry:
 ; CHECK-INLINE-NEXT:    [[TMP3:%.*]] = add i64 [[TMP2]], [[SHADOW_BASE]]
 ; CHECK-INLINE-NEXT:    [[TMP4:%.*]] = inttoptr i64 [[TMP3]] to ptr
 ; CHECK-INLINE-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[TMP4]], i8 0, i64 128, i1 false)
-; CHECK-INLINE-NEXT:    [[NAME:%.*]] = getelementptr inbounds [[STRUCT:%.*]], ptr [[V]], i64 0, i32 1
+; CHECK-INLINE-NEXT:    [[NAME:%.*]] = getelementptr inbounds i8, ptr [[V]], i64 8
 ; CHECK-INLINE-NEXT:    [[APP_PTR_INT:%.*]] = ptrtoint ptr [[NAME]] to i64
 ; CHECK-INLINE-NEXT:    [[APP_PTR_MASKED:%.*]] = and i64 [[APP_PTR_INT]], [[APP_MEM_MASK]]
 ; CHECK-INLINE-NEXT:    [[APP_PTR_SHIFTED:%.*]] = shl i64 [[APP_PTR_MASKED]], 3
@@ -180,7 +180,7 @@ entry:
 ; CHECK-OUTLINE-NEXT:    [[APP_MEM_MASK:%.*]] = load i64, ptr @__tysan_app_memory_mask, align 8
 ; CHECK-OUTLINE-NEXT:    [[SHADOW_BASE:%.*]] = load i64, ptr @__tysan_shadow_memory_address, align 8
 ; CHECK-OUTLINE-NEXT:    call void @__tysan_instrument_mem_inst(ptr [[V:%.*]], ptr null, i64 16, i1 false)
-; CHECK-OUTLINE-NEXT:    [[NAME:%.*]] = getelementptr inbounds [[STRUCT:%.*]], ptr [[V]], i64 0, i32 1
+; CHECK-OUTLINE-NEXT:    [[NAME:%.*]] = getelementptr inbounds i8, ptr [[V]], i64 8
 ; CHECK-OUTLINE-NEXT:    call void @__tysan_instrument_with_shadow_update(ptr [[NAME]], ptr null, i1 false, i64 8, i32 1)
 ; CHECK-OUTLINE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[NAME]], align 8
 ; CHECK-OUTLINE-NEXT:    ret ptr [[TMP0]]

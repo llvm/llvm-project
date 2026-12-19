@@ -4,7 +4,7 @@
 ; a memory operation are inferred.
 
 ; CHECK-LABEL: @addrspacecast_gep_addrspacecast(
-; CHECK: %gep0 = getelementptr i32, ptr addrspace(3) %ptr, i64 9
+; CHECK: %gep0 = getelementptr i8, ptr addrspace(3) %ptr, i64 36
 ; CHECK-NEXT: store i32 8, ptr addrspace(3) %gep0, align 8
 ; CHECK-NEXT: ret void
 define void @addrspacecast_gep_addrspacecast(ptr addrspace(3) %ptr) {
@@ -16,7 +16,7 @@ define void @addrspacecast_gep_addrspacecast(ptr addrspace(3) %ptr) {
 }
 
 ; CHECK-LABEL: @addrspacecast_different_pointee_type(
-; CHECK: [[GEP:%.*]] = getelementptr i32, ptr addrspace(3) %ptr, i64 9
+; CHECK: [[GEP:%.*]] = getelementptr i8, ptr addrspace(3) %ptr, i64 36
 ; CHECK-NEXT: store i8 8, ptr addrspace(3) [[GEP]], align 8
 ; CHECK-NEXT: ret void
 define void @addrspacecast_different_pointee_type(ptr addrspace(3) %ptr) {
@@ -28,7 +28,7 @@ define void @addrspacecast_different_pointee_type(ptr addrspace(3) %ptr) {
 }
 
 ; CHECK-LABEL: @addrspacecast_to_memory(
-; CHECK: %gep0 = getelementptr i32, ptr addrspace(3) %ptr, i64 9
+; CHECK: %gep0 = getelementptr i8, ptr addrspace(3) %ptr, i64 36
 ; CHECK-NEXT: store volatile ptr addrspace(3) %gep0, ptr addrspace(1) poison
 ; CHECK-NEXT: ret void
 define void @addrspacecast_to_memory(ptr addrspace(3) %ptr) {
@@ -42,7 +42,7 @@ define void @addrspacecast_to_memory(ptr addrspace(3) %ptr) {
 ; CHECK-LABEL: @multiuse_addrspacecast_gep_addrspacecast(
 ; CHECK: %asc0 = addrspacecast ptr addrspace(3) %ptr to ptr
 ; CHECK-NEXT: store volatile ptr %asc0, ptr addrspace(1) poison
-; CHECK-NEXT: %gep0 = getelementptr i32, ptr addrspace(3) %ptr, i64 9
+; CHECK-NEXT: %gep0 = getelementptr i8, ptr addrspace(3) %ptr, i64 36
 ; CHECK-NEXT: store i32 8, ptr addrspace(3) %gep0, align 8
 ; CHECK-NEXT: ret void
 define void @multiuse_addrspacecast_gep_addrspacecast(ptr addrspace(3) %ptr) {

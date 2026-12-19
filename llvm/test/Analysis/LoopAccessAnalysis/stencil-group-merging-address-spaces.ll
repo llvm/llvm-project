@@ -17,16 +17,16 @@ define void @stencil_merged_group_addrspace_0_and_1(ptr %a, ptr addrspace(1) %b,
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.b.cast.plus.s = getelementptr inbounds i32, ptr %gep.b.cast, i64 %s
+; CHECK-NEXT:          %gep.b.cast.plus.s = getelementptr inbounds [4 x i8], ptr %gep.b.cast, i64 %s
 ; CHECK-NEXT:      Check 1:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %gep.b.plus.s = getelementptr inbounds i32, ptr addrspace(1) %gep.b, i64 %s
-; CHECK-NEXT:          %gep.b = getelementptr inbounds i32, ptr addrspace(1) %b, i64 %iv
-; CHECK-NEXT:          %gep.b.minus.s = getelementptr inbounds i32, ptr addrspace(1) %gep.b, i64 %neg.s
+; CHECK-NEXT:          %gep.b.plus.s = getelementptr inbounds [4 x i8], ptr addrspace(1) %gep.b, i64 %s
+; CHECK-NEXT:          %gep.b = getelementptr inbounds [4 x i8], ptr addrspace(1) %b, i64 %iv
+; CHECK-NEXT:          %gep.b.minus.s = getelementptr inbounds [4 x i8], ptr addrspace(1) %gep.b, i64 %neg.s
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %a High: ((4 * %n) + %a))
@@ -128,19 +128,19 @@ define void @stencil_members_noop_addrspace_casts(ptr %a, ptr %b, i64 %s, i64 %n
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.b = getelementptr inbounds i32, ptr %b, i64 %iv
+; CHECK-NEXT:          %gep.b = getelementptr inbounds [4 x i8], ptr %b, i64 %iv
 ; CHECK-NEXT:      Check 1:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %gep.b.minus.s = getelementptr inbounds i32, ptr %gep.b, i64 %neg.s
+; CHECK-NEXT:          %gep.b.minus.s = getelementptr inbounds [4 x i8], ptr %gep.b, i64 %neg.s
 ; CHECK-NEXT:      Check 2:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP3:
-; CHECK-NEXT:          %gep.b.as1.plus.s = getelementptr inbounds i32, ptr addrspace(1) %gep.b.as1, i64 %s
+; CHECK-NEXT:          %gep.b.as1.plus.s = getelementptr inbounds [4 x i8], ptr addrspace(1) %gep.b.as1, i64 %s
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %a High: ((4 * %n) + %a))

@@ -33,7 +33,7 @@ define void @main() {
 ; CHECK-NEXT:   %load_mask = call <4 x i32> @llvm.vp.load.v4i32.p0(ptr align 4 @a, <4 x i1> <i1 true, i1 false, i1 true, i1 true>, i32 3) => { i32 0, poison, i32 2, poison }
 ; CHECK-NEXT:   %load_none = call <4 x i32> @llvm.vp.load.v4i32.p0(ptr align 4 poison, <4 x i1> splat (i1 true), i32 0) => { poison, poison, poison, poison }
 ; CHECK-NEXT:   %load_poison_tail = call <4 x i32> @llvm.vp.load.v4i32.p0(ptr align 4 @a, <4 x i1> <i1 true, i1 true, i1 poison, i1 poison>, i32 2) => { i32 0, i32 1, poison, poison }
-; CHECK-NEXT:   %tail = getelementptr i32, ptr @a, i64 2 => ptr 0x18 [@a + 8]
+; CHECK-NEXT:   %tail = getelementptr i8, ptr @a, i64 8 => ptr 0x18 [@a + 8]
 ; CHECK-NEXT:   %load_tail = call <4 x i32> @llvm.vp.load.v4i32.p0(ptr align 4 %tail, <4 x i1> splat (i1 true), i32 2) => { i32 2, i32 3, poison, poison }
 ; CHECK-NEXT:   %misaligned = getelementptr i8, ptr @a, i64 2 => ptr 0x12 [@a + 2]
 ; CHECK-NEXT:   %load_misaligned = call <2 x i32> @llvm.vp.load.v2i32.p0(ptr %misaligned, <2 x i1> splat (i1 true), i32 2) => { i32 65536, i32 131072 }

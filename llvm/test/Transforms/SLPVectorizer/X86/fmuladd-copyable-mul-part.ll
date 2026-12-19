@@ -61,7 +61,7 @@ define void @test_mul_copyable(ptr %dst, ptr %srcB, float %p, float %q, float %r
 ; DISABLED-NEXT:    [[TMP19:%.*]] = load <2 x float>, ptr [[SRCB]], align 4
 ; DISABLED-NEXT:    [[TMP20:%.*]] = call <2 x float> @llvm.fmuladd.v2f32(<2 x float> [[TMP4]], <2 x float> [[TMP19]], <2 x float> [[TMP18]])
 ; DISABLED-NEXT:    store <2 x float> [[TMP20]], ptr [[DST]], align 4
-; DISABLED-NEXT:    [[D2:%.*]] = getelementptr float, ptr [[DST]], i32 2
+; DISABLED-NEXT:    [[D2:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; DISABLED-NEXT:    store <2 x float> [[TMP11]], ptr [[D2]], align 4
 ; DISABLED-NEXT:    ret void
 ;
@@ -135,9 +135,9 @@ define void @test_mul_copyable_args(ptr %dst, ptr %srcB, float %p, float %q, flo
 ; DISABLED-NEXT:    [[TMP12:%.*]] = load <2 x float>, ptr [[SRCB]], align 4
 ; DISABLED-NEXT:    [[TMP13:%.*]] = call <2 x float> @llvm.fmuladd.v2f32(<2 x float> [[TMP4]], <2 x float> [[TMP12]], <2 x float> [[TMP11]])
 ; DISABLED-NEXT:    store <2 x float> [[TMP13]], ptr [[DST]], align 4
-; DISABLED-NEXT:    [[D2:%.*]] = getelementptr float, ptr [[DST]], i32 2
+; DISABLED-NEXT:    [[D2:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; DISABLED-NEXT:    store float [[X]], ptr [[D2]], align 4
-; DISABLED-NEXT:    [[D3:%.*]] = getelementptr float, ptr [[DST]], i32 3
+; DISABLED-NEXT:    [[D3:%.*]] = getelementptr i8, ptr [[DST]], i64 12
 ; DISABLED-NEXT:    store float [[Y]], ptr [[D3]], align 4
 ; DISABLED-NEXT:    ret void
 ;

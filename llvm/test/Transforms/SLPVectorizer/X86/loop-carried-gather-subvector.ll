@@ -870,7 +870,7 @@ define <2 x i64> @same_scalar_two_dynamic_inserts(ptr %out, ptr %in, <2 x i64> %
 ; CHECK-LABEL: define <2 x i64> @same_scalar_two_dynamic_inserts(
 ; CHECK-SAME: ptr [[OUT:%.*]], ptr [[IN:%.*]], <2 x i64> [[BASE:%.*]], i32 [[I:%.*]], i32 [[J:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr i64, ptr [[IN]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[IN]], i64 8
 ; CHECK-NEXT:    [[X1:%.*]] = load i64, ptr [[P1]], align 8
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i64>, ptr [[IN]], align 8
 ; CHECK-NEXT:    store <2 x i64> [[TMP0]], ptr [[OUT]], align 8

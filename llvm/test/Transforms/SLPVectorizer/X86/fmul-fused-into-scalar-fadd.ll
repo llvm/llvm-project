@@ -90,10 +90,10 @@ define double @fmul_lhs_of_scalar_fadd_same_block(ptr %p, ptr %q, double %x, dou
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], double [[X:%.*]], double [[Y:%.*]], i1 [[C:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[A0:%.*]] = load double, ptr [[P]], align 8
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds double, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[A1:%.*]] = load double, ptr [[P1]], align 8
 ; CHECK-NEXT:    [[B0:%.*]] = load double, ptr [[Q]], align 8
-; CHECK-NEXT:    [[Q1:%.*]] = getelementptr inbounds double, ptr [[Q]], i64 1
+; CHECK-NEXT:    [[Q1:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 8
 ; CHECK-NEXT:    [[B1:%.*]] = load double, ptr [[Q1]], align 8
 ; CHECK-NEXT:    [[M0:%.*]] = fmul contract double [[A0]], [[B0]]
 ; CHECK-NEXT:    [[M1:%.*]] = fmul contract double [[A1]], [[B1]]
@@ -124,10 +124,10 @@ define double @fmul_rhs_of_scalar_fadd_same_block(ptr %p, ptr %q, double %x, dou
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], double [[X:%.*]], double [[Y:%.*]], i1 [[C:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[A0:%.*]] = load double, ptr [[P]], align 8
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds double, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[A1:%.*]] = load double, ptr [[P1]], align 8
 ; CHECK-NEXT:    [[B0:%.*]] = load double, ptr [[Q]], align 8
-; CHECK-NEXT:    [[Q1:%.*]] = getelementptr inbounds double, ptr [[Q]], i64 1
+; CHECK-NEXT:    [[Q1:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 8
 ; CHECK-NEXT:    [[B1:%.*]] = load double, ptr [[Q1]], align 8
 ; CHECK-NEXT:    [[M0:%.*]] = fmul contract double [[A0]], [[B0]]
 ; CHECK-NEXT:    [[M1:%.*]] = fmul contract double [[A1]], [[B1]]

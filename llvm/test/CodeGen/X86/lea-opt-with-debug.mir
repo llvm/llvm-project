@@ -1,4 +1,4 @@
-# RUN: llc -mtriple=x86_64-unknown-unknown -start-after=peephole-opt -stop-before=detect-dead-lanes -o - %s | FileCheck %s
+# RUN: llc -irparser-canonicalize-geps=false -mtriple=x86_64-unknown-unknown -start-after=peephole-opt -stop-before=detect-dead-lanes -o - %s | FileCheck %s
 
 # Test that the optimize LEA pass can remove a redundant LEA even when it is
 # also used by a DBG_VALUE. Check that the uses of the replaced LEA are updated

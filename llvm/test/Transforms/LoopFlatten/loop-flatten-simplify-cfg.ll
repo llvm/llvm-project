@@ -17,7 +17,7 @@ define void @test(i64 %N, ptr %A, i64 %val) {
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ [[INC6:%.*]], [[FOR_COND_PREHEADER]] ], [ 0, [[FOR_COND_PREHEADER_PREHEADER]] ]
 ; CHECK-NEXT:    [[MUL:%.*]] = mul i64 [[I]], [[N]]
 ; CHECK-NEXT:    [[ADD:%.*]] = add i64 0, [[MUL]]
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[A:%.*]], i64 [[I]]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[A:%.*]], i64 [[I]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i64, ptr [[ARRAYIDX]], align 4
 ; CHECK-NEXT:    [[ADD4:%.*]] = add nsw i64 [[TMP0]], [[VAL:%.*]]
 ; CHECK-NEXT:    store i64 [[ADD4]], ptr [[ARRAYIDX]], align 4

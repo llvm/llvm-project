@@ -371,9 +371,9 @@ define internal ptr @f1(ptr %arg) {
 ; FNATTRS-NEXT:    [[TMP3:%.*]] = icmp eq i32 [[TMP2]], 0
 ; FNATTRS-NEXT:    br i1 [[TMP3]], label [[BB6:%.*]], label [[BB4:%.*]]
 ; FNATTRS:       bb4:
-; FNATTRS-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i32, ptr [[ARG]], i64 1
+; FNATTRS-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i8, ptr [[ARG]], i64 4
 ; FNATTRS-NEXT:    [[TMP5B:%.*]] = tail call ptr @f3(ptr [[TMP5]])
-; FNATTRS-NEXT:    [[TMP5C:%.*]] = getelementptr inbounds i32, ptr [[TMP5B]], i64 -1
+; FNATTRS-NEXT:    [[TMP5C:%.*]] = getelementptr inbounds i8, ptr [[TMP5B]], i64 -4
 ; FNATTRS-NEXT:    br label [[BB9]]
 ; FNATTRS:       bb6:
 ; FNATTRS-NEXT:    [[TMP7:%.*]] = tail call ptr @f2(ptr [[ARG]])
@@ -392,9 +392,9 @@ define internal ptr @f1(ptr %arg) {
 ; ATTRIBUTOR-NEXT:    [[TMP3:%.*]] = icmp eq i32 [[TMP2]], 0
 ; ATTRIBUTOR-NEXT:    br i1 [[TMP3]], label [[BB6:%.*]], label [[BB4:%.*]]
 ; ATTRIBUTOR:       bb4:
-; ATTRIBUTOR-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i32, ptr [[ARG]], i64 1
+; ATTRIBUTOR-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i8, ptr [[ARG]], i64 4
 ; ATTRIBUTOR-NEXT:    [[TMP5B:%.*]] = tail call ptr @f3(ptr nofree nonnull readonly [[TMP5]]) #[[ATTR14:[0-9]+]]
-; ATTRIBUTOR-NEXT:    [[TMP5C:%.*]] = getelementptr inbounds i32, ptr [[TMP5B]], i64 -1
+; ATTRIBUTOR-NEXT:    [[TMP5C:%.*]] = getelementptr inbounds i8, ptr [[TMP5B]], i64 -4
 ; ATTRIBUTOR-NEXT:    br label [[BB9]]
 ; ATTRIBUTOR:       bb6:
 ; ATTRIBUTOR-NEXT:    [[TMP7:%.*]] = tail call ptr @f2(ptr nofree nonnull readonly [[ARG]]) #[[ATTR14]]
@@ -946,12 +946,12 @@ exc:
 define ptr @gep1(ptr %p) {
 ; FNATTRS-LABEL: define nonnull ptr @gep1(
 ; FNATTRS-SAME: ptr nofree readnone captures(ret: address, provenance) [[P:%.*]]) #[[ATTR0]] {
-; FNATTRS-NEXT:    [[Q:%.*]] = getelementptr inbounds i32, ptr [[P]], i32 1
+; FNATTRS-NEXT:    [[Q:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; FNATTRS-NEXT:    ret ptr [[Q]]
 ;
 ; ATTRIBUTOR-LABEL: define nonnull ptr @gep1(
 ; ATTRIBUTOR-SAME: ptr nofree readnone [[P:%.*]]) #[[ATTR0]] {
-; ATTRIBUTOR-NEXT:    [[Q:%.*]] = getelementptr inbounds i32, ptr [[P]], i32 1
+; ATTRIBUTOR-NEXT:    [[Q:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; ATTRIBUTOR-NEXT:    ret ptr [[Q]]
 ;
   %q = getelementptr inbounds i32, ptr %p, i32 1
@@ -962,12 +962,12 @@ define ptr @gep1_no_null_opt(ptr %p) #0 {
 ; Should't be able to derive nonnull based on gep.
 ; FNATTRS-LABEL: define ptr @gep1_no_null_opt(
 ; FNATTRS-SAME: ptr nofree readnone captures(ret: address, provenance) [[P:%.*]]) #[[ATTR8:[0-9]+]] {
-; FNATTRS-NEXT:    [[Q:%.*]] = getelementptr inbounds i32, ptr [[P]], i32 1
+; FNATTRS-NEXT:    [[Q:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; FNATTRS-NEXT:    ret ptr [[Q]]
 ;
 ; ATTRIBUTOR-LABEL: define ptr @gep1_no_null_opt(
 ; ATTRIBUTOR-SAME: ptr nofree readnone [[P:%.*]]) #[[ATTR8:[0-9]+]] {
-; ATTRIBUTOR-NEXT:    [[Q:%.*]] = getelementptr inbounds i32, ptr [[P]], i32 1
+; ATTRIBUTOR-NEXT:    [[Q:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; ATTRIBUTOR-NEXT:    ret ptr [[Q]]
 ;
   %q = getelementptr inbounds i32, ptr %p, i32 1
@@ -977,12 +977,12 @@ define ptr @gep1_no_null_opt(ptr %p) #0 {
 define ptr addrspace(3) @gep2(ptr addrspace(3) %p) {
 ; FNATTRS-LABEL: define ptr addrspace(3) @gep2(
 ; FNATTRS-SAME: ptr addrspace(3) nofree readnone captures(ret: address, provenance) [[P:%.*]]) #[[ATTR0]] {
-; FNATTRS-NEXT:    [[Q:%.*]] = getelementptr inbounds i32, ptr addrspace(3) [[P]], i32 1
+; FNATTRS-NEXT:    [[Q:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[P]], i64 4
 ; FNATTRS-NEXT:    ret ptr addrspace(3) [[Q]]
 ;
 ; ATTRIBUTOR-LABEL: define ptr addrspace(3) @gep2(
 ; ATTRIBUTOR-SAME: ptr addrspace(3) nofree readnone [[P:%.*]]) #[[ATTR0]] {
-; ATTRIBUTOR-NEXT:    [[Q:%.*]] = getelementptr inbounds i32, ptr addrspace(3) [[P]], i32 1
+; ATTRIBUTOR-NEXT:    [[Q:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[P]], i64 4
 ; ATTRIBUTOR-NEXT:    ret ptr addrspace(3) [[Q]]
 ;
   %q = getelementptr inbounds i32, ptr addrspace(3) %p, i32 1
@@ -1313,7 +1313,7 @@ define void @PR43833(ptr %0, i32 %1) {
 ; COMMON-NEXT:    br i1 [[TMP3]], label [[TMP4:%.*]], label [[TMP7:%.*]]
 ; COMMON:       4:
 ; COMMON-NEXT:    [[TMP5:%.*]] = zext i32 [[TMP1]] to i64
-; COMMON-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i32, ptr [[TMP0]], i64 [[TMP5]]
+; COMMON-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP0]], i64 [[TMP5]]
 ; COMMON-NEXT:    br label [[TMP8:%.*]]
 ; COMMON:       7:
 ; COMMON-NEXT:    ret void
@@ -1351,7 +1351,7 @@ define void @PR43833_simple(ptr %0, i32 %1) {
 ; COMMON-NEXT:    br i1 [[TMP3]], label [[TMP4:%.*]], label [[TMP7:%.*]]
 ; COMMON:       4:
 ; COMMON-NEXT:    [[TMP5:%.*]] = zext i32 [[TMP1]] to i64
-; COMMON-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i32, ptr [[TMP0]], i64 [[TMP5]]
+; COMMON-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP0]], i64 [[TMP5]]
 ; COMMON-NEXT:    br label [[TMP8:%.*]]
 ; COMMON:       7:
 ; COMMON-NEXT:    ret void

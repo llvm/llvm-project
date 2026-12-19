@@ -63,7 +63,7 @@ define i32 @foo(i1 %t3) {
 ; CHECK-NEXT:    br label [[BB7]]
 ; CHECK:       bb7:
 ; CHECK-NEXT:    [[T9:%.*]] = load i32, ptr [[T]], align 4
-; CHECK-NEXT:    [[T10:%.*]] = getelementptr [[STRUCT_S]], ptr [[T]], i32 0, i32 1
+; CHECK-NEXT:    [[T10:%.*]] = getelementptr i8, ptr [[T]], i64 4
 ; CHECK-NEXT:    [[T11:%.*]] = load i32, ptr [[T10]], align 4
 ; CHECK-NEXT:    [[T12:%.*]] = add i32 [[T9]], [[T11]]
 ; CHECK-NEXT:    ret i32 [[T12]]
@@ -114,7 +114,7 @@ define i32 @baz(i1 %t5) personality ptr @__gxx_personality_v0 {
 ; CHECK-NEXT:    br label [[BB23]]
 ; CHECK:       bb23:
 ; CHECK-NEXT:    [[T18:%.*]] = load i32, ptr [[T]], align 4
-; CHECK-NEXT:    [[T19:%.*]] = getelementptr inbounds [[STRUCT_S]], ptr [[T]], i32 0, i32 1
+; CHECK-NEXT:    [[T19:%.*]] = getelementptr inbounds i8, ptr [[T]], i64 4
 ; CHECK-NEXT:    [[T20:%.*]] = load i32, ptr [[T19]], align 4
 ; CHECK-NEXT:    [[T21:%.*]] = add nsw i32 [[T18]], [[T20]]
 ; CHECK-NEXT:    ret i32 [[T21]]

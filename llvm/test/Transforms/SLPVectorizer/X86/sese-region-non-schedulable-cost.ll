@@ -34,11 +34,11 @@ define i32 @hot_extracts(ptr %in0, ptr %in1, ptr %in2, ptr %in3, ptr %out, i1 %c
 ; CHECK-NEXT:    br i1 [[C_COLD]], label %[[COLD_USE:.*]], label %[[HOT_RET:.*]], !prof [[PROF1:![0-9]+]]
 ; CHECK:       [[COLD_USE]]:
 ; CHECK-NEXT:    store i32 [[A0]], ptr [[OUT]], align 4
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 1
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 4
 ; CHECK-NEXT:    store i32 [[A1]], ptr [[O1]], align 4
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 2
+; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 8
 ; CHECK-NEXT:    store i32 [[A2]], ptr [[O2]], align 4
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 3
+; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 12
 ; CHECK-NEXT:    store i32 [[A3]], ptr [[O3]], align 4
 ; CHECK-NEXT:    ret i32 [[S2]]
 ; CHECK:       [[HOT_RET]]:
@@ -277,11 +277,11 @@ define i32 @hot_extracts_loads(ptr %in, ptr %out, i1 %c_hot, i1 %c_cold) {
 ; CHECK-SAME: ptr [[IN:%.*]], ptr [[OUT:%.*]], i1 [[C_HOT:%.*]], i1 [[C_COLD:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[PRED:.*:]]
 ; CHECK-NEXT:    [[L0:%.*]] = load i32, ptr [[IN]], align 4
-; CHECK-NEXT:    [[I1:%.*]] = getelementptr inbounds i32, ptr [[IN]], i64 1
+; CHECK-NEXT:    [[I1:%.*]] = getelementptr inbounds i8, ptr [[IN]], i64 4
 ; CHECK-NEXT:    [[L1:%.*]] = load i32, ptr [[I1]], align 4
-; CHECK-NEXT:    [[I2:%.*]] = getelementptr inbounds i32, ptr [[IN]], i64 2
+; CHECK-NEXT:    [[I2:%.*]] = getelementptr inbounds i8, ptr [[IN]], i64 8
 ; CHECK-NEXT:    [[L2:%.*]] = load i32, ptr [[I2]], align 4
-; CHECK-NEXT:    [[I3:%.*]] = getelementptr inbounds i32, ptr [[IN]], i64 3
+; CHECK-NEXT:    [[I3:%.*]] = getelementptr inbounds i8, ptr [[IN]], i64 12
 ; CHECK-NEXT:    [[L3:%.*]] = load i32, ptr [[I3]], align 4
 ; CHECK-NEXT:    br label %[[BB:.*]]
 ; CHECK:       [[BB]]:
@@ -546,9 +546,9 @@ define void @hot_operand_savings(ptr %q, i32 %x0, i32 %x1, i32 %x2, i32 %x3,
 ; CHECK-NEXT:    br i1 [[C_COLD]], label %[[COLD_USE:.*]], label %[[HOT_RET:.*]], !prof [[PROF1]]
 ; CHECK:       [[COLD_USE]]:
 ; CHECK-NEXT:    store i32 [[A0]], ptr [[Q]], align 4
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 1
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 4
 ; CHECK-NEXT:    store <2 x i32> [[TMP10]], ptr [[O1]], align 4
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 3
+; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 12
 ; CHECK-NEXT:    store i32 [[A3]], ptr [[O3]], align 4
 ; CHECK-NEXT:    ret void
 ; CHECK:       [[HOT_RET]]:
@@ -644,11 +644,11 @@ define i32 @likely_rounding(ptr %q,
 ; CHECK-NEXT:    [[M3:%.*]] = mul i32 [[A3]], [[C3]]
 ; CHECK-NEXT:    [[EXT:%.*]] = add i32 [[TMP11]], [[TMP12]]
 ; CHECK-NEXT:    store i32 [[M0]], ptr [[Q]], align 4
-; CHECK-NEXT:    [[Q1:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 1
+; CHECK-NEXT:    [[Q1:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 4
 ; CHECK-NEXT:    store i32 [[M1]], ptr [[Q1]], align 4
-; CHECK-NEXT:    [[Q2:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 2
+; CHECK-NEXT:    [[Q2:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 8
 ; CHECK-NEXT:    store i32 [[M2]], ptr [[Q2]], align 4
-; CHECK-NEXT:    [[Q3:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 3
+; CHECK-NEXT:    [[Q3:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 12
 ; CHECK-NEXT:    store i32 [[M3]], ptr [[Q3]], align 4
 ; CHECK-NEXT:    ret i32 [[EXT]]
 ; CHECK:       [[OUT]]:
@@ -697,11 +697,11 @@ define i32 @cold_extracts(ptr %in, ptr %out, i1 %c_hot, i1 %c_cold) {
 ; CHECK-SAME: ptr [[IN:%.*]], ptr [[OUT:%.*]], i1 [[C_HOT:%.*]], i1 [[C_COLD:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[PRED:.*:]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = load i32, ptr [[IN]], align 4
-; CHECK-NEXT:    [[I1:%.*]] = getelementptr inbounds i32, ptr [[IN]], i64 1
+; CHECK-NEXT:    [[I1:%.*]] = getelementptr inbounds i8, ptr [[IN]], i64 4
 ; CHECK-NEXT:    [[TMP5:%.*]] = load i32, ptr [[I1]], align 4
-; CHECK-NEXT:    [[I2:%.*]] = getelementptr inbounds i32, ptr [[IN]], i64 2
+; CHECK-NEXT:    [[I2:%.*]] = getelementptr inbounds i8, ptr [[IN]], i64 8
 ; CHECK-NEXT:    [[TMP7:%.*]] = load i32, ptr [[I2]], align 4
-; CHECK-NEXT:    [[I3:%.*]] = getelementptr inbounds i32, ptr [[IN]], i64 3
+; CHECK-NEXT:    [[I3:%.*]] = getelementptr inbounds i8, ptr [[IN]], i64 12
 ; CHECK-NEXT:    [[TMP9:%.*]] = load i32, ptr [[I3]], align 4
 ; CHECK-NEXT:    br label %[[BB:.*]]
 ; CHECK:       [[BB]]:
@@ -721,11 +721,11 @@ define i32 @cold_extracts(ptr %in, ptr %out, i1 %c_hot, i1 %c_cold) {
 ; CHECK-NEXT:    [[H5:%.*]] = add i32 [[H4]], [[TMP8]]
 ; CHECK-NEXT:    [[H6:%.*]] = xor i32 [[H5]], [[TMP9]]
 ; CHECK-NEXT:    store i32 [[TMP2]], ptr [[OUT]], align 4
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 1
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 4
 ; CHECK-NEXT:    store i32 [[TMP4]], ptr [[O1]], align 4
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 2
+; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 8
 ; CHECK-NEXT:    store i32 [[TMP6]], ptr [[O2]], align 4
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 3
+; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 12
 ; CHECK-NEXT:    store i32 [[TMP8]], ptr [[O3]], align 4
 ; CHECK-NEXT:    ret i32 [[H6]]
 ; CHECK:       [[HOT_RET]]:
@@ -878,7 +878,7 @@ define void @cross_loop_user(ptr noalias %in, ptr noalias %out, i1 %c, i64 %n) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LATCH:.*]] ]
-; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds i32, ptr [[IN]], i64 [[IV]]
+; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds [4 x i8], ptr [[IN]], i64 [[IV]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[BASE]], align 4
 ; CHECK-NEXT:    br label %[[MID:.*]]
 ; CHECK:       [[MID]]:
@@ -948,7 +948,7 @@ define void @repeated_lanes(ptr noalias %in, ptr noalias %out, i1 %c) {
 ; CHECK-SAME: ptr noalias [[IN:%.*]], ptr noalias [[OUT:%.*]], i1 [[C:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[PRED:.*:]]
 ; CHECK-NEXT:    [[L0:%.*]] = load i32, ptr [[IN]], align 4
-; CHECK-NEXT:    [[I1:%.*]] = getelementptr inbounds i32, ptr [[IN]], i64 1
+; CHECK-NEXT:    [[I1:%.*]] = getelementptr inbounds i8, ptr [[IN]], i64 4
 ; CHECK-NEXT:    [[L1:%.*]] = load i32, ptr [[I1]], align 4
 ; CHECK-NEXT:    br label %[[BB:.*]]
 ; CHECK:       [[BB]]:
@@ -959,11 +959,11 @@ define void @repeated_lanes(ptr noalias %in, ptr noalias %out, i1 %c) {
 ; CHECK-NEXT:    br label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    store i32 [[A0]], ptr [[OUT]], align 4
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 1
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 4
 ; CHECK-NEXT:    store i32 [[A0]], ptr [[O1]], align 4
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 2
+; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 8
 ; CHECK-NEXT:    store i32 [[A0]], ptr [[O2]], align 4
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 3
+; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 12
 ; CHECK-NEXT:    store i32 [[A1]], ptr [[O3]], align 4
 ; CHECK-NEXT:    ret void
 ; CHECK:       [[RET]]:
@@ -1000,9 +1000,9 @@ define void @out_of_loop_region(ptr %p, ptr %q, i1 %c, i64 %n) {
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], i1 [[C:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[X0:%.*]] = load i32, ptr [[P]], align 4
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i32>, ptr [[P1]], align 4
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 3
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 12
 ; CHECK-NEXT:    [[X3:%.*]] = load i32, ptr [[P3]], align 4
 ; CHECK-NEXT:    br label %[[BB:.*]]
 ; CHECK:       [[BB]]:
@@ -1015,11 +1015,11 @@ define void @out_of_loop_region(ptr %p, ptr %q, i1 %c, i64 %n) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[LIKELY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    call void @foo()
-; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds [4 x i32], ptr [[Q]], i64 [[IV]]
+; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds [16 x i8], ptr [[Q]], i64 [[IV]]
 ; CHECK-NEXT:    store i32 [[M0]], ptr [[BASE]], align 4
-; CHECK-NEXT:    [[Q1:%.*]] = getelementptr inbounds i32, ptr [[BASE]], i64 1
+; CHECK-NEXT:    [[Q1:%.*]] = getelementptr inbounds i8, ptr [[BASE]], i64 4
 ; CHECK-NEXT:    store <2 x i32> [[TMP1]], ptr [[Q1]], align 4
-; CHECK-NEXT:    [[Q3:%.*]] = getelementptr inbounds i32, ptr [[BASE]], i64 3
+; CHECK-NEXT:    [[Q3:%.*]] = getelementptr inbounds i8, ptr [[BASE]], i64 12
 ; CHECK-NEXT:    store i32 [[M3]], ptr [[Q3]], align 4
 ; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
@@ -1069,9 +1069,9 @@ define void @in_loop_region(ptr %p, ptr %q, i1 %c, i64 %n) {
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], i1 [[C:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[X0:%.*]] = load i32, ptr [[P]], align 4
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i32>, ptr [[P1]], align 4
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 3
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 12
 ; CHECK-NEXT:    [[X3:%.*]] = load i32, ptr [[P3]], align 4
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
@@ -1084,11 +1084,11 @@ define void @in_loop_region(ptr %p, ptr %q, i1 %c, i64 %n) {
 ; CHECK-NEXT:    br label %[[USE:.*]]
 ; CHECK:       [[USE]]:
 ; CHECK-NEXT:    call void @foo()
-; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds [4 x i32], ptr [[Q]], i64 [[IV]]
+; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds [16 x i8], ptr [[Q]], i64 [[IV]]
 ; CHECK-NEXT:    store i32 [[M0]], ptr [[BASE]], align 4
-; CHECK-NEXT:    [[Q1:%.*]] = getelementptr inbounds i32, ptr [[BASE]], i64 1
+; CHECK-NEXT:    [[Q1:%.*]] = getelementptr inbounds i8, ptr [[BASE]], i64 4
 ; CHECK-NEXT:    store <2 x i32> [[TMP1]], ptr [[Q1]], align 4
-; CHECK-NEXT:    [[Q3:%.*]] = getelementptr inbounds i32, ptr [[BASE]], i64 3
+; CHECK-NEXT:    [[Q3:%.*]] = getelementptr inbounds i8, ptr [[BASE]], i64 12
 ; CHECK-NEXT:    store i32 [[M3]], ptr [[Q3]], align 4
 ; CHECK-NEXT:    br label %[[LATCH]]
 ; CHECK:       [[LATCH]]:
@@ -1142,9 +1142,9 @@ define i32 @unreachable_user(ptr %in, ptr %out, i1 %c_hot, i1 %c_cold) {
 ; CHECK-SAME: ptr [[IN:%.*]], ptr [[OUT:%.*]], i1 [[C_HOT:%.*]], i1 [[C_COLD:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[PRED:.*:]]
 ; CHECK-NEXT:    [[L0:%.*]] = load i32, ptr [[IN]], align 4
-; CHECK-NEXT:    [[I1:%.*]] = getelementptr inbounds i32, ptr [[IN]], i64 1
+; CHECK-NEXT:    [[I1:%.*]] = getelementptr inbounds i8, ptr [[IN]], i64 4
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i32>, ptr [[I1]], align 4
-; CHECK-NEXT:    [[I3:%.*]] = getelementptr inbounds i32, ptr [[IN]], i64 3
+; CHECK-NEXT:    [[I3:%.*]] = getelementptr inbounds i8, ptr [[IN]], i64 12
 ; CHECK-NEXT:    [[L3:%.*]] = load i32, ptr [[I3]], align 4
 ; CHECK-NEXT:    br label %[[BB:.*]]
 ; CHECK:       [[BB]]:
@@ -1162,9 +1162,9 @@ define i32 @unreachable_user(ptr %in, ptr %out, i1 %c_hot, i1 %c_cold) {
 ; CHECK-NEXT:    [[H2:%.*]] = xor i32 [[H1]], [[TMP4]]
 ; CHECK-NEXT:    [[H3:%.*]] = sub i32 [[H2]], [[TMP5]]
 ; CHECK-NEXT:    store i32 [[TMP2]], ptr [[OUT]], align 4
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 1
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 4
 ; CHECK-NEXT:    store <2 x i32> [[TMP1]], ptr [[O1]], align 4
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 3
+; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 12
 ; CHECK-NEXT:    store i32 [[TMP5]], ptr [[O3]], align 4
 ; CHECK-NEXT:    ret i32 [[H3]]
 ; CHECK:       [[DEAD:.*:]]
@@ -1228,18 +1228,18 @@ define i32 @hot_assumes(ptr %inA, ptr %inB, ptr %out, i1 %c_hot, i1 %c_cold) {
 ; CHECK-SAME: ptr [[INA:%.*]], ptr [[INB:%.*]], ptr [[OUT:%.*]], i1 [[C_HOT:%.*]], i1 [[C_COLD:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[PRED:.*:]]
 ; CHECK-NEXT:    [[TMP4:%.*]] = load i32, ptr [[INA]], align 4
-; CHECK-NEXT:    [[A1P:%.*]] = getelementptr inbounds i32, ptr [[INA]], i64 1
+; CHECK-NEXT:    [[A1P:%.*]] = getelementptr inbounds i8, ptr [[INA]], i64 4
 ; CHECK-NEXT:    [[TMP5:%.*]] = load i32, ptr [[A1P]], align 4
-; CHECK-NEXT:    [[A2P:%.*]] = getelementptr inbounds i32, ptr [[INA]], i64 2
+; CHECK-NEXT:    [[A2P:%.*]] = getelementptr inbounds i8, ptr [[INA]], i64 8
 ; CHECK-NEXT:    [[TMP6:%.*]] = load i32, ptr [[A2P]], align 4
-; CHECK-NEXT:    [[A3P:%.*]] = getelementptr inbounds i32, ptr [[INA]], i64 3
+; CHECK-NEXT:    [[A3P:%.*]] = getelementptr inbounds i8, ptr [[INA]], i64 12
 ; CHECK-NEXT:    [[TMP7:%.*]] = load i32, ptr [[A3P]], align 4
 ; CHECK-NEXT:    [[TMP8:%.*]] = load i32, ptr [[INB]], align 4
-; CHECK-NEXT:    [[B1P:%.*]] = getelementptr inbounds i32, ptr [[INB]], i64 1
+; CHECK-NEXT:    [[B1P:%.*]] = getelementptr inbounds i8, ptr [[INB]], i64 4
 ; CHECK-NEXT:    [[TMP9:%.*]] = load i32, ptr [[B1P]], align 4
-; CHECK-NEXT:    [[B2P:%.*]] = getelementptr inbounds i32, ptr [[INB]], i64 2
+; CHECK-NEXT:    [[B2P:%.*]] = getelementptr inbounds i8, ptr [[INB]], i64 8
 ; CHECK-NEXT:    [[TMP10:%.*]] = load i32, ptr [[B2P]], align 4
-; CHECK-NEXT:    [[B3P:%.*]] = getelementptr inbounds i32, ptr [[INB]], i64 3
+; CHECK-NEXT:    [[B3P:%.*]] = getelementptr inbounds i8, ptr [[INB]], i64 12
 ; CHECK-NEXT:    [[TMP11:%.*]] = load i32, ptr [[B3P]], align 4
 ; CHECK-NEXT:    [[TMP12:%.*]] = mul i32 [[TMP4]], [[TMP8]]
 ; CHECK-NEXT:    [[TMP13:%.*]] = mul i32 [[TMP5]], [[TMP9]]
@@ -1307,11 +1307,11 @@ define i32 @hot_assumes(ptr %inA, ptr %inB, ptr %out, i1 %c_hot, i1 %c_cold) {
 ; CHECK-NEXT:    [[H13:%.*]] = add i32 [[H12]], [[TMP15]]
 ; CHECK-NEXT:    [[H14:%.*]] = xor i32 [[H13]], [[TMP19]]
 ; CHECK-NEXT:    store i32 [[R0]], ptr [[OUT]], align 4
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 1
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 4
 ; CHECK-NEXT:    store i32 [[R1]], ptr [[O1]], align 4
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 2
+; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 8
 ; CHECK-NEXT:    store i32 [[R2]], ptr [[O2]], align 4
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 3
+; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 12
 ; CHECK-NEXT:    store i32 [[R3]], ptr [[O3]], align 4
 ; CHECK-NEXT:    ret i32 [[H14]]
 ; CHECK:       [[HOT_RET]]:
@@ -1424,9 +1424,9 @@ define void @hot_operand_trim(ptr %in, ptr %in0, ptr %in1, ptr %in2, ptr %in3,
 ; CHECK-LABEL: define void @hot_operand_trim(
 ; CHECK-SAME: ptr [[IN:%.*]], ptr [[IN0:%.*]], ptr [[IN1:%.*]], ptr [[IN2:%.*]], ptr [[IN3:%.*]], ptr [[HOT_OUT:%.*]], ptr [[OUT:%.*]], i32 [[K:%.*]], i1 [[C_COLD:%.*]], i1 [[C_THEN:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[PRED:.*:]]
-; CHECK-NEXT:    [[I2:%.*]] = getelementptr inbounds i32, ptr [[IN]], i64 2
+; CHECK-NEXT:    [[I2:%.*]] = getelementptr inbounds i8, ptr [[IN]], i64 8
 ; CHECK-NEXT:    [[L2:%.*]] = load i32, ptr [[I2]], align 4
-; CHECK-NEXT:    [[I3:%.*]] = getelementptr inbounds i32, ptr [[IN]], i64 3
+; CHECK-NEXT:    [[I3:%.*]] = getelementptr inbounds i8, ptr [[IN]], i64 12
 ; CHECK-NEXT:    [[L3:%.*]] = load i32, ptr [[I3]], align 4
 ; CHECK-NEXT:    [[B2:%.*]] = add i32 [[L2]], 17
 ; CHECK-NEXT:    [[B3:%.*]] = add i32 [[L3]], 19
@@ -1453,9 +1453,9 @@ define void @hot_operand_trim(ptr %in, ptr %in0, ptr %in1, ptr %in2, ptr %in3,
 ; CHECK-NEXT:    br label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    store <2 x i32> [[TMP4]], ptr [[OUT]], align 4
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 2
+; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 8
 ; CHECK-NEXT:    store i32 [[A2]], ptr [[O2]], align 4
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 3
+; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 12
 ; CHECK-NEXT:    store i32 [[A3]], ptr [[O3]], align 4
 ; CHECK-NEXT:    ret void
 ; CHECK:       [[RET]]:
@@ -1525,13 +1525,13 @@ define i32 @large_trip_count_extracts(ptr noalias %in, ptr noalias %out, i1 %c_h
 ; CHECK-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[OUTER]] ], [ [[J_NEXT:%.*]], %[[INNER_LATCH:.*]] ]
 ; CHECK-NEXT:    [[ACC:%.*]] = phi i32 [ [[ACC_O]], %[[OUTER]] ], [ [[ACC_NEXT:%.*]], %[[INNER_LATCH]] ]
 ; CHECK-NEXT:    [[IDX:%.*]] = add i64 [[I]], [[J]]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds i32, ptr [[IN]], i64 [[IDX]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds [4 x i8], ptr [[IN]], i64 [[IDX]]
 ; CHECK-NEXT:    [[L0:%.*]] = load i32, ptr [[P0]], align 4
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i32, ptr [[P0]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P0]], i64 4
 ; CHECK-NEXT:    [[L1:%.*]] = load i32, ptr [[P1]], align 4
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i32, ptr [[P0]], i64 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr [[P0]], i64 8
 ; CHECK-NEXT:    [[L2:%.*]] = load i32, ptr [[P2]], align 4
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i32, ptr [[P0]], i64 3
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i8, ptr [[P0]], i64 12
 ; CHECK-NEXT:    [[L3:%.*]] = load i32, ptr [[P3]], align 4
 ; CHECK-NEXT:    br label %[[BB:.*]]
 ; CHECK:       [[BB]]:
@@ -1559,13 +1559,13 @@ define i32 @large_trip_count_extracts(ptr noalias %in, ptr noalias %out, i1 %c_h
 ; CHECK-NEXT:    [[H9:%.*]] = mul i32 [[H8]], [[B1]]
 ; CHECK-NEXT:    [[H10:%.*]] = xor i32 [[H9]], [[B2]]
 ; CHECK-NEXT:    [[H11:%.*]] = sub i32 [[H10]], [[B3]]
-; CHECK-NEXT:    [[Q0:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 [[IDX]]
+; CHECK-NEXT:    [[Q0:%.*]] = getelementptr inbounds [4 x i8], ptr [[OUT]], i64 [[IDX]]
 ; CHECK-NEXT:    store i32 [[B0]], ptr [[Q0]], align 4
-; CHECK-NEXT:    [[Q1:%.*]] = getelementptr inbounds i32, ptr [[Q0]], i64 1
+; CHECK-NEXT:    [[Q1:%.*]] = getelementptr inbounds i8, ptr [[Q0]], i64 4
 ; CHECK-NEXT:    store i32 [[B1]], ptr [[Q1]], align 4
-; CHECK-NEXT:    [[Q2:%.*]] = getelementptr inbounds i32, ptr [[Q0]], i64 2
+; CHECK-NEXT:    [[Q2:%.*]] = getelementptr inbounds i8, ptr [[Q0]], i64 8
 ; CHECK-NEXT:    store i32 [[B2]], ptr [[Q2]], align 4
-; CHECK-NEXT:    [[Q3:%.*]] = getelementptr inbounds i32, ptr [[Q0]], i64 3
+; CHECK-NEXT:    [[Q3:%.*]] = getelementptr inbounds i8, ptr [[Q0]], i64 12
 ; CHECK-NEXT:    store i32 [[B3]], ptr [[Q3]], align 4
 ; CHECK-NEXT:    br label %[[INNER_LATCH]]
 ; CHECK:       [[INNER_LATCH]]:
@@ -1663,12 +1663,12 @@ define void @assume_only_users(ptr %inA, ptr %inB, ptr %out, i1 %c_hot, i1 %c_co
 ; CHECK-SAME: ptr [[INA:%.*]], ptr [[INB:%.*]], ptr [[OUT:%.*]], i1 [[C_HOT:%.*]], i1 [[C_COLD:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[PRED:.*:]]
 ; CHECK-NEXT:    [[L0:%.*]] = load i32, ptr [[INA]], align 4
-; CHECK-NEXT:    [[A1P:%.*]] = getelementptr inbounds i32, ptr [[INA]], i64 1
-; CHECK-NEXT:    [[A3P:%.*]] = getelementptr inbounds i32, ptr [[INA]], i64 3
+; CHECK-NEXT:    [[A1P:%.*]] = getelementptr inbounds i8, ptr [[INA]], i64 4
+; CHECK-NEXT:    [[A3P:%.*]] = getelementptr inbounds i8, ptr [[INA]], i64 12
 ; CHECK-NEXT:    [[L3:%.*]] = load i32, ptr [[A3P]], align 4
 ; CHECK-NEXT:    [[M0:%.*]] = load i32, ptr [[INB]], align 4
-; CHECK-NEXT:    [[B1P:%.*]] = getelementptr inbounds i32, ptr [[INB]], i64 1
-; CHECK-NEXT:    [[B3P:%.*]] = getelementptr inbounds i32, ptr [[INB]], i64 3
+; CHECK-NEXT:    [[B1P:%.*]] = getelementptr inbounds i8, ptr [[INB]], i64 4
+; CHECK-NEXT:    [[B3P:%.*]] = getelementptr inbounds i8, ptr [[INB]], i64 12
 ; CHECK-NEXT:    [[M3:%.*]] = load i32, ptr [[B3P]], align 4
 ; CHECK-NEXT:    [[P0:%.*]] = mul i32 [[L0]], [[M0]]
 ; CHECK-NEXT:    [[P3:%.*]] = mul i32 [[L3]], [[M3]]
@@ -1728,9 +1728,9 @@ define void @assume_only_users(ptr %inA, ptr %inB, ptr %out, i1 %c_hot, i1 %c_co
 ; CHECK-NEXT:    br i1 [[C_COLD]], label %[[COLD_USE:.*]], label %[[HOT_RET:.*]], !prof [[PROF1]]
 ; CHECK:       [[COLD_USE]]:
 ; CHECK-NEXT:    store i32 [[R0]], ptr [[OUT]], align 4
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 1
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 4
 ; CHECK-NEXT:    store <2 x i32> [[TMP12]], ptr [[O1]], align 4
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 3
+; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 12
 ; CHECK-NEXT:    store i32 [[R3]], ptr [[O3]], align 4
 ; CHECK-NEXT:    ret void
 ; CHECK:       [[HOT_RET]]:
@@ -1982,11 +1982,11 @@ define void @cold_extracts_gather(<4 x i32> %v0, <4 x i32> %v1,
 ; CHECK-NEXT:    br label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    store i32 [[A0]], ptr [[OUT]], align 4
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 1
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 4
 ; CHECK-NEXT:    store i32 [[A1]], ptr [[O1]], align 4
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 2
+; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 8
 ; CHECK-NEXT:    store i32 [[A2]], ptr [[O2]], align 4
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 3
+; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 12
 ; CHECK-NEXT:    store i32 [[A3]], ptr [[O3]], align 4
 ; CHECK-NEXT:    ret void
 ; CHECK:       [[RET]]:

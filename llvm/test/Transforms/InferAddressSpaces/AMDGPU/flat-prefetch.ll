@@ -27,7 +27,7 @@ define void @flat_prefetch_local(ptr addrspace(3) %l) {
 define void @flat_prefetch_global_gep(ptr addrspace(1) %g, i64 %i) {
 ; CHECK-LABEL: define void @flat_prefetch_global_gep(
 ; CHECK-SAME: ptr addrspace(1) [[G:%.*]], i64 [[I:%.*]]) {
-; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[G]], i64 [[I]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[G]], i64 [[I]]
 ; CHECK-NEXT:    call void @llvm.amdgcn.global.prefetch(ptr addrspace(1) [[P]], i32 8)
 ; CHECK-NEXT:    ret void
 ;

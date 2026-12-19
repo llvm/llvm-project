@@ -5,7 +5,7 @@
 define <4 x double> @test(ptr %p2, double %i1754, double %i1781, double %i1778) {
 ; X86-LABEL: @test(
 ; X86-NEXT:  entry:
-; X86-NEXT:    [[I1771:%.*]] = getelementptr inbounds double, ptr [[P2:%.*]], i64 54
+; X86-NEXT:    [[I1771:%.*]] = getelementptr inbounds i8, ptr [[P2:%.*]], i64 432
 ; X86-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr [[I1771]], align 8
 ; X86-NEXT:    [[TMP4:%.*]] = shufflevector <2 x double> [[TMP3]], <2 x double> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 0>
 ; X86-NEXT:    [[TMP12:%.*]] = insertelement <4 x double> [[TMP4]], double [[I1754:%.*]], i64 0
@@ -22,7 +22,7 @@ define <4 x double> @test(ptr %p2, double %i1754, double %i1781, double %i1778) 
 ;
 ; AARCH86-LABEL: @test(
 ; AARCH86-NEXT:  entry:
-; AARCH86-NEXT:    [[I1771:%.*]] = getelementptr inbounds double, ptr [[P2:%.*]], i64 54
+; AARCH86-NEXT:    [[I1771:%.*]] = getelementptr inbounds i8, ptr [[P2:%.*]], i64 432
 ; AARCH86-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr [[I1771]], align 8
 ; AARCH86-NEXT:    [[TMP4:%.*]] = shufflevector <2 x double> [[TMP3]], <2 x double> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 0>
 ; AARCH86-NEXT:    [[TMP11:%.*]] = insertelement <4 x double> [[TMP4]], double [[I1754:%.*]], i64 0

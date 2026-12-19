@@ -114,8 +114,8 @@ for.end:
 ; VF8-NEXT:  [[OFFSET_IDX:%.+]] = mul i64 [[INDEX]], %step
 ; VF8-NEXT:  [[MUL1:%.+]] = mul i64 1, %step
 ; VF8-NEXT:  [[ADD1:%.+]] = add i64 [[OFFSET_IDX]], [[MUL1]]
-; VF8:       getelementptr inbounds i32, ptr %in, i64 [[OFFSET_IDX]]
-; VF8:       getelementptr inbounds i32, ptr %in, i64 [[ADD1]]
+; VF8:       getelementptr inbounds [4 x i8], ptr %in, i64 [[OFFSET_IDX]]
+; VF8:       getelementptr inbounds [4 x i8], ptr %in, i64 [[ADD1]]
 ; VF8: middle.block:
 
 ; VF1-LABEL: @doit2

@@ -17,7 +17,7 @@ define void @vlx4_i64_pn_load_store_with_debug_info(ptr %x, i64 %n) #0 !dbg !3 {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[BASE:%.*]] = phi i64 [ 0, %[[PREHEADER]] ], [ [[NEXT_BASE:%.*]], %[[LOOP]] ], !dbg [[DBG10:![0-9]+]]
 ; CHECK-NEXT:    [[UPDATE_MASK_PN:%.*]] = phi target("aarch64.svcount") [ [[PN_MASK]], %[[PREHEADER]] ], [ [[PN_MASK1:%.*]], %[[LOOP]] ], !dbg [[DBG10]]
-; CHECK-NEXT:    [[PTR:%.*]] = getelementptr i64, ptr [[X]], i64 [[BASE]], !dbg [[DBG11:![0-9]+]]
+; CHECK-NEXT:    [[PTR:%.*]] = getelementptr [8 x i8], ptr [[X]], i64 [[BASE]], !dbg [[DBG11:![0-9]+]]
 ; CHECK-NEXT:    [[PN_LD1:%.*]] = call { <vscale x 2 x i64>, <vscale x 2 x i64>, <vscale x 2 x i64>, <vscale x 2 x i64> } @llvm.aarch64.sve.ld1.pn.x4.nxv2i64.p0(target("aarch64.svcount") [[UPDATE_MASK_PN]], ptr align 8 [[PTR]]), !dbg [[DBG12:![0-9]+]]
 ; CHECK-NEXT:    [[PN_DATA5:%.*]] = extractvalue { <vscale x 2 x i64>, <vscale x 2 x i64>, <vscale x 2 x i64>, <vscale x 2 x i64> } [[PN_LD1]], 0, !dbg [[DBG12]]
 ; CHECK-NEXT:    [[PN_VEC:%.*]] = call <vscale x 8 x i64> @llvm.vector.insert.nxv8i64.nxv2i64(<vscale x 8 x i64> poison, <vscale x 2 x i64> [[PN_DATA5]], i64 0), !dbg [[DBG12]]
@@ -87,7 +87,7 @@ define void @vlx2_i16_pn_load_store_metadata(ptr addrspace(1) noalias %src, ptr 
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[BASE:%.*]] = phi i64 [ 0, %[[PREHEADER]] ], [ [[NEXT_BASE:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[UPDATE_MASK_PN:%.*]] = phi target("aarch64.svcount") [ [[PN_MASK]], %[[PREHEADER]] ], [ [[PN_MASK1:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[SRC_PTR:%.*]] = getelementptr i16, ptr addrspace(1) [[SRC]], i64 [[BASE]]
+; CHECK-NEXT:    [[SRC_PTR:%.*]] = getelementptr [2 x i8], ptr addrspace(1) [[SRC]], i64 [[BASE]]
 ; CHECK-NEXT:    [[PN_LD1:%.*]] = call { <vscale x 8 x i16>, <vscale x 8 x i16> } @llvm.aarch64.sve.ld1.pn.x2.nxv8i16.p1(target("aarch64.svcount") [[UPDATE_MASK_PN]], ptr addrspace(1) align 2 [[SRC_PTR]])
 ; CHECK-NEXT:    [[PN_DATA5:%.*]] = extractvalue { <vscale x 8 x i16>, <vscale x 8 x i16> } [[PN_LD1]], 0
 ; CHECK-NEXT:    [[PN_VEC:%.*]] = call <vscale x 16 x i16> @llvm.vector.insert.nxv16i16.nxv8i16(<vscale x 16 x i16> poison, <vscale x 8 x i16> [[PN_DATA5]], i64 0)
@@ -95,11 +95,11 @@ define void @vlx2_i16_pn_load_store_metadata(ptr addrspace(1) noalias %src, ptr 
 ; CHECK-NEXT:    [[PN_VEC7:%.*]] = call <vscale x 16 x i16> @llvm.vector.insert.nxv16i16.nxv8i16(<vscale x 16 x i16> [[PN_VEC]], <vscale x 8 x i16> [[PN_DATA6]], i64 8)
 ; CHECK-NEXT:    [[SQUARED:%.*]] = mul <vscale x 16 x i16> [[PN_VEC7]], [[PN_VEC7]]
 ; CHECK-NEXT:    [[REVERSED:%.*]] = call <vscale x 16 x i16> @llvm.vector.reverse.nxv16i16(<vscale x 16 x i16> [[PN_VEC7]])
-; CHECK-NEXT:    [[SQUARE_PTR:%.*]] = getelementptr i16, ptr addrspace(1) [[SQUARE_DST]], i64 [[BASE]]
+; CHECK-NEXT:    [[SQUARE_PTR:%.*]] = getelementptr [2 x i8], ptr addrspace(1) [[SQUARE_DST]], i64 [[BASE]]
 ; CHECK-NEXT:    [[PN_DATA:%.*]] = call <vscale x 8 x i16> @llvm.vector.extract.nxv8i16.nxv16i16(<vscale x 16 x i16> [[SQUARED]], i64 0)
 ; CHECK-NEXT:    [[PN_DATA2:%.*]] = call <vscale x 8 x i16> @llvm.vector.extract.nxv8i16.nxv16i16(<vscale x 16 x i16> [[SQUARED]], i64 8)
 ; CHECK-NEXT:    call void @llvm.aarch64.sve.st1.pn.x2.nxv8i16.p1(<vscale x 8 x i16> [[PN_DATA]], <vscale x 8 x i16> [[PN_DATA2]], target("aarch64.svcount") [[UPDATE_MASK_PN]], ptr addrspace(1) align 2 [[SQUARE_PTR]]), !alias.scope [[META17:![0-9]+]], !noalias [[META20:![0-9]+]]
-; CHECK-NEXT:    [[REVERSE_PTR:%.*]] = getelementptr i16, ptr addrspace(1) [[REVERSE_DST]], i64 [[BASE]]
+; CHECK-NEXT:    [[REVERSE_PTR:%.*]] = getelementptr [2 x i8], ptr addrspace(1) [[REVERSE_DST]], i64 [[BASE]]
 ; CHECK-NEXT:    [[PN_DATA3:%.*]] = call <vscale x 8 x i16> @llvm.vector.extract.nxv8i16.nxv16i16(<vscale x 16 x i16> [[REVERSED]], i64 0)
 ; CHECK-NEXT:    [[PN_DATA4:%.*]] = call <vscale x 8 x i16> @llvm.vector.extract.nxv8i16.nxv16i16(<vscale x 16 x i16> [[REVERSED]], i64 8)
 ; CHECK-NEXT:    call void @llvm.aarch64.sve.st1.pn.x2.nxv8i16.p1(<vscale x 8 x i16> [[PN_DATA3]], <vscale x 8 x i16> [[PN_DATA4]], target("aarch64.svcount") [[UPDATE_MASK_PN]], ptr addrspace(1) align 2 [[REVERSE_PTR]]), !alias.scope [[META20]], !noalias [[META17]]

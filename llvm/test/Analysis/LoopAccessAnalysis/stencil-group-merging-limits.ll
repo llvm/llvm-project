@@ -17,7 +17,7 @@ define void @stencil_merge_limits(ptr %a, ptr %out, i64 %n, i64 %cdj) {
 ; MERGE-NEXT:      Run-time memory checks:
 ; MERGE-NEXT:      Check 0:
 ; MERGE-NEXT:        Comparing group GRP0:
-; MERGE-NEXT:          %outp = getelementptr inbounds double, ptr %out, i64 %iv
+; MERGE-NEXT:          %outp = getelementptr inbounds [8 x i8], ptr %out, i64 %iv
 ; MERGE-NEXT:        Against group GRP1:
 ; MERGE-NEXT:          %p5 = getelementptr inbounds i8, ptr %base, i64 %pos3cdj
 ; MERGE-NEXT:          %p4 = getelementptr inbounds i8, ptr %base, i64 %pos2cdj
@@ -52,32 +52,32 @@ define void @stencil_merge_limits(ptr %a, ptr %out, i64 %n, i64 %cdj) {
 ; NOMERGE-NEXT:      Run-time memory checks:
 ; NOMERGE-NEXT:      Check 0:
 ; NOMERGE-NEXT:        Comparing group GRP0:
-; NOMERGE-NEXT:          %outp = getelementptr inbounds double, ptr %out, i64 %iv
+; NOMERGE-NEXT:          %outp = getelementptr inbounds [8 x i8], ptr %out, i64 %iv
 ; NOMERGE-NEXT:        Against group GRP1:
 ; NOMERGE-NEXT:          %p5 = getelementptr inbounds i8, ptr %base, i64 %pos3cdj
 ; NOMERGE-NEXT:      Check 1:
 ; NOMERGE-NEXT:        Comparing group GRP0:
-; NOMERGE-NEXT:          %outp = getelementptr inbounds double, ptr %out, i64 %iv
+; NOMERGE-NEXT:          %outp = getelementptr inbounds [8 x i8], ptr %out, i64 %iv
 ; NOMERGE-NEXT:        Against group GRP2:
 ; NOMERGE-NEXT:          %p4 = getelementptr inbounds i8, ptr %base, i64 %pos2cdj
 ; NOMERGE-NEXT:      Check 2:
 ; NOMERGE-NEXT:        Comparing group GRP0:
-; NOMERGE-NEXT:          %outp = getelementptr inbounds double, ptr %out, i64 %iv
+; NOMERGE-NEXT:          %outp = getelementptr inbounds [8 x i8], ptr %out, i64 %iv
 ; NOMERGE-NEXT:        Against group GRP3:
 ; NOMERGE-NEXT:          %p3 = getelementptr inbounds i8, ptr %base, i64 %cdj
 ; NOMERGE-NEXT:      Check 3:
 ; NOMERGE-NEXT:        Comparing group GRP0:
-; NOMERGE-NEXT:          %outp = getelementptr inbounds double, ptr %out, i64 %iv
+; NOMERGE-NEXT:          %outp = getelementptr inbounds [8 x i8], ptr %out, i64 %iv
 ; NOMERGE-NEXT:        Against group GRP4:
 ; NOMERGE-NEXT:          %p2 = getelementptr inbounds i8, ptr %base, i64 %negcdj
 ; NOMERGE-NEXT:      Check 4:
 ; NOMERGE-NEXT:        Comparing group GRP0:
-; NOMERGE-NEXT:          %outp = getelementptr inbounds double, ptr %out, i64 %iv
+; NOMERGE-NEXT:          %outp = getelementptr inbounds [8 x i8], ptr %out, i64 %iv
 ; NOMERGE-NEXT:        Against group GRP5:
 ; NOMERGE-NEXT:          %p1 = getelementptr inbounds i8, ptr %base, i64 %neg2cdj
 ; NOMERGE-NEXT:      Check 5:
 ; NOMERGE-NEXT:        Comparing group GRP0:
-; NOMERGE-NEXT:          %outp = getelementptr inbounds double, ptr %out, i64 %iv
+; NOMERGE-NEXT:          %outp = getelementptr inbounds [8 x i8], ptr %out, i64 %iv
 ; NOMERGE-NEXT:        Against group GRP6:
 ; NOMERGE-NEXT:          %p0 = getelementptr inbounds i8, ptr %base, i64 %neg3cdj
 ; NOMERGE-NEXT:      Grouped accesses:

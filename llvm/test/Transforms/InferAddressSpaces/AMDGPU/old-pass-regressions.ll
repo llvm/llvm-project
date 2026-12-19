@@ -8,7 +8,7 @@
 ; Should generate flat load
 
 ; CHECK-LABEL: @generic_address_bitcast_const(
-; CHECK: %vecload1 = load <2 x double>, ptr addrspace(1) getelementptr ([100 x double], ptr addrspace(1) @data, i64 0, i64 4), align 8
+; CHECK: %vecload1 = load <2 x double>, ptr addrspace(1) getelementptr (i8, ptr addrspace(1) @data, i64 32), align 8
 define amdgpu_kernel void @generic_address_bitcast_const(i64 %arg0, ptr addrspace(1) nocapture %results) #0 {
 entry:
   %tmp1 = call i32 @llvm.amdgcn.workitem.id.x()
@@ -36,7 +36,7 @@ declare i32 @_Z9get_fencePv(ptr)
 ; This is a compile time assert bug, but we still want to check optimization
 ; is performed to generate ld_global.
 ; CHECK-LABEL: @generic_address_pipe_bug9673(
-; CHECK: %add.ptr = getelementptr inbounds i32, ptr addrspace(3) %in_pipe, i32 2
+; CHECK: %add.ptr = getelementptr inbounds i8, ptr addrspace(3) %in_pipe, i32 8
 ; CHECK: %tmp2 = load i32, ptr addrspace(3) %add.ptr, align 4
 define amdgpu_kernel void @generic_address_pipe_bug9673(ptr addrspace(3) nocapture %in_pipe, ptr addrspace(1) nocapture %dst) #0 {
 entry:

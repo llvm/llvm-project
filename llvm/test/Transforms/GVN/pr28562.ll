@@ -4,7 +4,7 @@
 define ptr @test1(ptr %a) {
 ; CHECK-LABEL: define ptr @test1(
 ; CHECK-SAME: ptr [[A:%.*]]) {
-; CHECK-NEXT:    [[X1:%.*]] = getelementptr i32, ptr [[A]], i32 10
+; CHECK-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[A]], i64 40
 ; CHECK-NEXT:    ret ptr [[X1]]
 ;
   %x1 = getelementptr inbounds i32, ptr %a, i32 10

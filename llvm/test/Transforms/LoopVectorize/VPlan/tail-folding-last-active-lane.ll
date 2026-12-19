@@ -55,7 +55,7 @@ define i32 @live_out_masked_memops(ptr noalias %p, i64 %n) {
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<loop>:
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ] (extra operand: ir<0> from scalar.ph)
-; CHECK-NEXT:    IR   %gep = getelementptr inbounds i32, ptr %p, i64 %iv
+; CHECK-NEXT:    IR   %gep = getelementptr inbounds [4 x i8], ptr %p, i64 %iv
 ; CHECK-NEXT:    IR   %x = load i32, ptr %gep, align 4
 ; CHECK-NEXT:    IR   %y = add i32 %x, 1
 ; CHECK-NEXT:    IR   store i32 %y, ptr %gep, align 4
@@ -114,7 +114,7 @@ define i32 @live_out_masked_memops(ptr noalias %p, i64 %n) {
 ; ALM-EMPTY:
 ; ALM-NEXT:  ir-bb<loop>:
 ; ALM-NEXT:    IR   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ] (extra operand: ir<0> from scalar.ph)
-; ALM-NEXT:    IR   %gep = getelementptr inbounds i32, ptr %p, i64 %iv
+; ALM-NEXT:    IR   %gep = getelementptr inbounds [4 x i8], ptr %p, i64 %iv
 ; ALM-NEXT:    IR   %x = load i32, ptr %gep, align 4
 ; ALM-NEXT:    IR   %y = add i32 %x, 1
 ; ALM-NEXT:    IR   store i32 %y, ptr %gep, align 4
@@ -304,10 +304,10 @@ define i32 @first_order_recurrence(ptr noalias %a, ptr noalias %b, i64 %n) {
 ; CHECK-NEXT:  ir-bb<loop>:
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ] (extra operand: ir<0> from scalar.ph)
 ; CHECK-NEXT:    IR   %prev = phi i32 [ 0, %entry ], [ %x, %loop ] (extra operand: ir<0> from scalar.ph)
-; CHECK-NEXT:    IR   %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv
+; CHECK-NEXT:    IR   %gep.a = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:    IR   %x = load i32, ptr %gep.a, align 4
 ; CHECK-NEXT:    IR   %s = add i32 %x, %prev
-; CHECK-NEXT:    IR   %gep.b = getelementptr inbounds i32, ptr %b, i64 %iv
+; CHECK-NEXT:    IR   %gep.b = getelementptr inbounds [4 x i8], ptr %b, i64 %iv
 ; CHECK-NEXT:    IR   store i32 %s, ptr %gep.b, align 4
 ; CHECK-NEXT:    IR   %iv.next = add nuw nsw i64 %iv, 1
 ; CHECK-NEXT:    IR   %ec = icmp eq i64 %iv.next, %n
@@ -369,10 +369,10 @@ define i32 @first_order_recurrence(ptr noalias %a, ptr noalias %b, i64 %n) {
 ; ALM-NEXT:  ir-bb<loop>:
 ; ALM-NEXT:    IR   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ] (extra operand: ir<0> from scalar.ph)
 ; ALM-NEXT:    IR   %prev = phi i32 [ 0, %entry ], [ %x, %loop ] (extra operand: ir<0> from scalar.ph)
-; ALM-NEXT:    IR   %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv
+; ALM-NEXT:    IR   %gep.a = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; ALM-NEXT:    IR   %x = load i32, ptr %gep.a, align 4
 ; ALM-NEXT:    IR   %s = add i32 %x, %prev
-; ALM-NEXT:    IR   %gep.b = getelementptr inbounds i32, ptr %b, i64 %iv
+; ALM-NEXT:    IR   %gep.b = getelementptr inbounds [4 x i8], ptr %b, i64 %iv
 ; ALM-NEXT:    IR   store i32 %s, ptr %gep.b, align 4
 ; ALM-NEXT:    IR   %iv.next = add nuw nsw i64 %iv, 1
 ; ALM-NEXT:    IR   %ec = icmp eq i64 %iv.next, %n

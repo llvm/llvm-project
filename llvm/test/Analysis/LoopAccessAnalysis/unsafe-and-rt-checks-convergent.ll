@@ -19,16 +19,16 @@ define void @rtchecks_needed(ptr %a, ptr %b, ptr %c) {
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %arrayidxA = getelementptr inbounds i16, ptr %a, i64 %storemerge3
-; CHECK-NEXT:          %arrayidxA_plus_2 = getelementptr inbounds i16, ptr %a, i64 %add
+; CHECK-NEXT:          %arrayidxA = getelementptr inbounds [2 x i8], ptr %a, i64 %storemerge3
+; CHECK-NEXT:          %arrayidxA_plus_2 = getelementptr inbounds [2 x i8], ptr %a, i64 %add
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %arrayidxB = getelementptr inbounds i16, ptr %b, i64 %storemerge3
+; CHECK-NEXT:          %arrayidxB = getelementptr inbounds [2 x i8], ptr %b, i64 %storemerge3
 ; CHECK-NEXT:      Check 1:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %arrayidxA = getelementptr inbounds i16, ptr %a, i64 %storemerge3
-; CHECK-NEXT:          %arrayidxA_plus_2 = getelementptr inbounds i16, ptr %a, i64 %add
+; CHECK-NEXT:          %arrayidxA = getelementptr inbounds [2 x i8], ptr %a, i64 %storemerge3
+; CHECK-NEXT:          %arrayidxA_plus_2 = getelementptr inbounds [2 x i8], ptr %a, i64 %add
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %arrayidxC = getelementptr inbounds i16, ptr %c, i64 %storemerge3
+; CHECK-NEXT:          %arrayidxC = getelementptr inbounds [2 x i8], ptr %c, i64 %storemerge3
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %a High: (42 + %a))

@@ -1,4 +1,4 @@
-; RUN: opt < %s -passes=globalopt -S | FileCheck %s
+; RUN: opt -irparser-canonicalize-geps=false < %s -passes=globalopt -S | FileCheck %s
 
 ; globalopt should not sra the global, because it can't see the index.
 

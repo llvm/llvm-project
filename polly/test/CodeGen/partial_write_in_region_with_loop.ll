@@ -19,7 +19,7 @@
 ; CHECK-NEXT:  br i1 %p_tmp4, label %polly.stmt.bb5, label %polly.stmt.bb11.exit
 
 ; CHECK:polly.stmt.bb5:
-; CHECK-NEXT:  %p_tmp6 = getelementptr inbounds float, ptr %B, i64 42
+; CHECK-NEXT:  %p_tmp6 = getelementptr inbounds i8, ptr %B, i64 168
 ; CHECK-NEXT:  %tmp7_p_scalar_ = load float, ptr %p_tmp6
 ; CHECK-NEXT:  %p_tmp8 = fadd float %tmp7_p_scalar_, 1.000000e+00
 ; CHECK-NEXT:  %16 = icmp sle i64 %polly.indvar, 9

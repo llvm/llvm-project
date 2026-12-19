@@ -10,7 +10,7 @@ define void @test(ptr %r, ptr %s) {
 ; CHECK-NEXT:    store <2 x i24> [[U]], ptr [[R]], align 1
 ; CHECK-NEXT:    [[TMP3:%.*]] = extractelement <2 x i24> [[TMP1]], i64 0
 ; CHECK-NEXT:    store i24 [[TMP3]], ptr [[S]], align 1
-; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds i24, ptr [[S]], i64 1
+; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds i8, ptr [[S]], i64 4
 ; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <2 x i24> [[TMP1]], i64 1
 ; CHECK-NEXT:    store i24 [[TMP4]], ptr [[S1]], align 1
 ; CHECK-NEXT:    ret void

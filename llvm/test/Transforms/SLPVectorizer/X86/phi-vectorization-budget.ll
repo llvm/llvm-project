@@ -8,7 +8,7 @@ define void @phi_bundle(ptr %A, i32 %k) {
 ; VEC-NEXT:    [[TOBOOL:%.*]] = icmp eq i32 [[K:%.*]], 0
 ; VEC-NEXT:    br i1 [[TOBOOL]], label [[IF_ELSE:%.*]], label [[IF_END:%.*]]
 ; VEC:       if.else:
-; VEC-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds double, ptr [[A:%.*]], i64 10
+; VEC-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i64 80
 ; VEC-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[ARRAYIDX]], align 8
 ; VEC-NEXT:    br label [[IF_END]]
 ; VEC:       if.end:
@@ -21,16 +21,16 @@ define void @phi_bundle(ptr %A, i32 %k) {
 ; BUDGET-NEXT:    [[TOBOOL:%.*]] = icmp eq i32 [[K:%.*]], 0
 ; BUDGET-NEXT:    br i1 [[TOBOOL]], label [[IF_ELSE:%.*]], label [[IF_END:%.*]]
 ; BUDGET:       if.else:
-; BUDGET-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds double, ptr [[A:%.*]], i64 10
+; BUDGET-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i64 80
 ; BUDGET-NEXT:    [[TMP0:%.*]] = load double, ptr [[ARRAYIDX]], align 8
-; BUDGET-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds double, ptr [[A]], i64 11
+; BUDGET-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 88
 ; BUDGET-NEXT:    [[TMP1:%.*]] = load double, ptr [[ARRAYIDX1]], align 8
 ; BUDGET-NEXT:    br label [[IF_END]]
 ; BUDGET:       if.end:
 ; BUDGET-NEXT:    [[A0_0:%.*]] = phi double [ [[TMP0]], [[IF_ELSE]] ], [ 3.000000e+00, [[ENTRY:%.*]] ]
 ; BUDGET-NEXT:    [[A1_0:%.*]] = phi double [ [[TMP1]], [[IF_ELSE]] ], [ 5.000000e+00, [[ENTRY]] ]
 ; BUDGET-NEXT:    store double [[A0_0]], ptr [[A]], align 8
-; BUDGET-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds double, ptr [[A]], i64 1
+; BUDGET-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 8
 ; BUDGET-NEXT:    store double [[A1_0]], ptr [[ARRAYIDX3]], align 8
 ; BUDGET-NEXT:    ret void
 ;

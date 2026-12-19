@@ -174,7 +174,7 @@ define void @phi_ptr_addressspace_ptrtoint_fail(ptr addrspace(1) %arg) {
 ; CHECK:       [[LOOP_1]]:
 ; CHECK-NEXT:    [[IV_1:%.*]] = phi i64 [ 0, %[[BB]] ], [ [[ADD5:%.*]], %[[LOOP_1]] ]
 ; CHECK-NEXT:    [[ADD5]] = add i64 [[IV_1]], 1
-; CHECK-NEXT:    [[GETELEMENTPTR:%.*]] = getelementptr i16, ptr addrspace(1) [[ARG]], i64 [[ADD5]]
+; CHECK-NEXT:    [[GETELEMENTPTR:%.*]] = getelementptr [2 x i8], ptr addrspace(1) [[ARG]], i64 [[ADD5]]
 ; CHECK-NEXT:    br i1 false, label %[[LOOP_1]], label %[[LOOP_2_PH:.*]]
 ; CHECK:       [[LOOP_2_PH]]:
 ; CHECK-NEXT:    [[IV_1_LCSSA1:%.*]] = phi i64 [ [[IV_1]], %[[LOOP_1]] ]
@@ -186,7 +186,7 @@ define void @phi_ptr_addressspace_ptrtoint_fail(ptr addrspace(1) %arg) {
 ; CHECK-NEXT:    br label %[[LOOP_2_HEADER:.*]]
 ; CHECK:       [[LOOP_2_HEADER]]:
 ; CHECK-NEXT:    [[IV_2:%.*]] = phi i64 [ [[IV_1_LCSSA]], %[[LOOP_2_PH]] ], [ [[IV_2_NEXT:%.*]], %[[LOOP_2_LATCH:.*]] ]
-; CHECK-NEXT:    [[GREP_ARG:%.*]] = getelementptr i32, ptr addrspace(1) [[ARG]], i64 [[IV_2]]
+; CHECK-NEXT:    [[GREP_ARG:%.*]] = getelementptr [4 x i8], ptr addrspace(1) [[ARG]], i64 [[IV_2]]
 ; CHECK-NEXT:    [[EC:%.*]] = icmp ult i64 [[IV_2]], 1
 ; CHECK-NEXT:    br i1 [[EC]], label %[[LOOP_2_LATCH]], label %[[EXIT:.*]]
 ; CHECK:       [[LOOP_2_LATCH]]:

@@ -12,7 +12,7 @@ define i64 @test(ptr %p) {
 ; CHECK-SAME: ptr [[P:%.*]]) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[A:%.*]] = alloca [2 x ptr], align 8
-; CHECK-NEXT:    [[A2:%.*]] = getelementptr ptr, ptr [[A]], i64 1
+; CHECK-NEXT:    [[A2:%.*]] = getelementptr i8, ptr [[A]], i64 8
 ; CHECK-NEXT:    call void @capture(ptr [[A]])
 ; CHECK-NEXT:    br i1 false, label [[IF:%.*]], label [[ENTRY_EXIT_CRIT_EDGE:%.*]]
 ; CHECK:       entry.exit_crit_edge:

@@ -4,8 +4,8 @@
 define <16 x double> @test(ptr %x, double %v, double %a) {
 ; CHECK-LABEL: define <16 x double> @test(
 ; CHECK-SAME: ptr [[X:%.*]], double [[V:%.*]], double [[A:%.*]]) {
-; CHECK-NEXT:    [[GEP6:%.*]] = getelementptr inbounds double, ptr [[X]], i64 8
-; CHECK-NEXT:    [[GEP8:%.*]] = getelementptr inbounds double, ptr [[X]], i64 9
+; CHECK-NEXT:    [[GEP6:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 64
+; CHECK-NEXT:    [[GEP8:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 72
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <6 x double>, ptr [[X]], align 4
 ; CHECK-NEXT:    [[TMP6:%.*]] = load <2 x double>, ptr [[GEP6]], align 4
 ; CHECK-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr [[GEP8]], align 4

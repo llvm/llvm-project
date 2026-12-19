@@ -22,7 +22,7 @@ define internal fastcc void @foo(ptr %kg) {
 ; CHECK-NEXT:      i32 0, label %[[SUBD_TRIANGLE_PATCH_EXIT_I_I35:.*]]
 ; CHECK-NEXT:    ]
 ; CHECK:       [[SUBD_TRIANGLE_PATCH_EXIT_I_I35]]:
-; CHECK-NEXT:    [[ARRAYIDX_I27_I:%.*]] = getelementptr float, ptr [[KG]], i64 [[IDXPROM_I]]
+; CHECK-NEXT:    [[ARRAYIDX_I27_I:%.*]] = getelementptr [4 x i8], ptr [[KG]], i64 [[IDXPROM_I]]
 ; CHECK-NEXT:    [[TMP5:%.*]] = addrspacecast ptr [[ARRAYIDX_I27_I]] to ptr addrspace(5)
 ; CHECK-NEXT:    store float 0.000000e+00, ptr addrspace(5) [[TMP5]], align 4, !noalias.addrspace [[META0]]
 ; CHECK-NEXT:    br label %[[WHILE_COND]]
@@ -33,7 +33,7 @@ define internal fastcc void @foo(ptr %kg) {
 ; CHECK-NEXT:    [[TMP2:%.*]] = addrspacecast ptr [[NUM_CLOSURE_I26_I]] to ptr addrspace(5)
 ; CHECK-NEXT:    [[LOAD:%.*]] = load i32, ptr addrspace(5) [[TMP2]], align 4, !noalias.addrspace [[META0]]
 ; CHECK-NEXT:    [[IDXPROM_I27_I:%.*]] = sext i32 [[LOAD]] to i64
-; CHECK-NEXT:    [[ARRAYIDX_I28_I:%.*]] = getelementptr [64 x [[STRUCT_SHADERCLOSURE:%.*]]], ptr [[CLOSURE_I25_I]], i64 0, i64 [[IDXPROM_I27_I]]
+; CHECK-NEXT:    [[ARRAYIDX_I28_I:%.*]] = getelementptr [96 x i8], ptr [[CLOSURE_I25_I]], i64 [[IDXPROM_I27_I]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = addrspacecast ptr [[ARRAYIDX_I28_I]] to ptr addrspace(5)
 ; CHECK-NEXT:    store <4 x float> [[SHFL]], ptr addrspace(5) [[TMP3]], align 16, !noalias.addrspace [[META0]]
 ; CHECK-NEXT:    [[INC_I30_I:%.*]] = or i32 [[LOAD]], 1

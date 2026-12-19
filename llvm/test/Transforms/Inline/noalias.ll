@@ -23,10 +23,10 @@ entry:
 ; CHECK: entry:
 ; CHECK:   call void @llvm.experimental.noalias.scope.decl
 ; CHECK:   [[TMP0:%.+]] = load float, ptr %c, align 4, !noalias !0
-; CHECK:   %arrayidx.i = getelementptr inbounds float, ptr %a, i64 5
+; CHECK:   %arrayidx.i = getelementptr inbounds i8, ptr %a, i64 20
 ; CHECK:   store float [[TMP0]], ptr %arrayidx.i, align 4, !alias.scope !0
 ; CHECK:   [[TMP1:%.+]] = load float, ptr %c, align 4
-; CHECK:   %arrayidx = getelementptr inbounds float, ptr %a, i64 7
+; CHECK:   %arrayidx = getelementptr inbounds i8, ptr %a, i64 28
 ; CHECK:   store float [[TMP1]], ptr %arrayidx, align 4
 ; CHECK:   ret void
 ; CHECK: }
@@ -55,12 +55,12 @@ entry:
 ; CHECK:   call void @llvm.experimental.noalias.scope.decl(metadata !3)
 ; CHECK:   call void @llvm.experimental.noalias.scope.decl(metadata !6)
 ; CHECK:   [[TMP0:%.+]] = load float, ptr %c, align 4, !noalias !8
-; CHECK:   %arrayidx.i = getelementptr inbounds float, ptr %a, i64 5
+; CHECK:   %arrayidx.i = getelementptr inbounds i8, ptr %a, i64 20
 ; CHECK:   store float [[TMP0]], ptr %arrayidx.i, align 4, !alias.scope !3
-; CHECK:   %arrayidx1.i = getelementptr inbounds float, ptr %b, i64 8
+; CHECK:   %arrayidx1.i = getelementptr inbounds i8, ptr %b, i64 32
 ; CHECK:   store float [[TMP0]], ptr %arrayidx1.i, align 4, !alias.scope !6
 ; CHECK:   [[TMP1:%.+]] = load float, ptr %c, align 4
-; CHECK:   %arrayidx = getelementptr inbounds float, ptr %a, i64 7
+; CHECK:   %arrayidx = getelementptr inbounds i8, ptr %a, i64 28
 ; CHECK:   store float [[TMP1]], ptr %arrayidx, align 4
 ; CHECK:   ret void
 ; CHECK: }

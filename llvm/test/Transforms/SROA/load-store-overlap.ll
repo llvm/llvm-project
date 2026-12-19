@@ -240,8 +240,8 @@ define void @move_down_small_overlap(i8 %arg, ptr %dest) {
 define void @move_up_equal_overlap_nooverlap(i16 %arg, ptr %dest) {
 ; CHECK-LABEL: define void @move_up_equal_overlap_nooverlap(
 ; CHECK-SAME: i16 [[ARG:%.*]], ptr [[DEST:%.*]]) {
-; CHECK-NEXT:    [[DEST_1:%.*]] = getelementptr inbounds nuw i16, ptr [[DEST]], i64 1
-; CHECK-NEXT:    [[DEST_2:%.*]] = getelementptr inbounds nuw i16, ptr [[DEST]], i64 2
+; CHECK-NEXT:    [[DEST_1:%.*]] = getelementptr inbounds nuw i8, ptr [[DEST]], i64 2
+; CHECK-NEXT:    [[DEST_2:%.*]] = getelementptr inbounds nuw i8, ptr [[DEST]], i64 4
 ; CHECK-NEXT:    store i16 [[ARG]], ptr [[DEST]], align 1
 ; CHECK-NEXT:    store i16 0, ptr [[DEST_1]], align 1
 ; CHECK-NEXT:    store i16 1, ptr [[DEST_2]], align 1
@@ -270,8 +270,8 @@ define void @move_up_equal_overlap_nooverlap(i16 %arg, ptr %dest) {
 define void @move_down_equal_overlap_nooverlap(i16 %arg, ptr %dest) {
 ; CHECK-LABEL: define void @move_down_equal_overlap_nooverlap(
 ; CHECK-SAME: i16 [[ARG:%.*]], ptr [[DEST:%.*]]) {
-; CHECK-NEXT:    [[DEST_1:%.*]] = getelementptr inbounds nuw i16, ptr [[DEST]], i64 1
-; CHECK-NEXT:    [[DEST_2:%.*]] = getelementptr inbounds nuw i16, ptr [[DEST]], i64 2
+; CHECK-NEXT:    [[DEST_1:%.*]] = getelementptr inbounds nuw i8, ptr [[DEST]], i64 2
+; CHECK-NEXT:    [[DEST_2:%.*]] = getelementptr inbounds nuw i8, ptr [[DEST]], i64 4
 ; CHECK-NEXT:    store i16 1, ptr [[DEST]], align 1
 ; CHECK-NEXT:    store i16 2, ptr [[DEST_1]], align 1
 ; CHECK-NEXT:    store i16 [[ARG]], ptr [[DEST_2]], align 1

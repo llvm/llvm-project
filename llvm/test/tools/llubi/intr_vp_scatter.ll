@@ -29,18 +29,18 @@ define void @main() {
   ret void
 }
 ; CHECK: Entering function: main
-; CHECK-NEXT:   %ptrs = getelementptr i32, ptr @a, <4 x i64> <i64 3, i64 0, i64 2, i64 1> => { ptr 0x14 [@a + 12], ptr 0x8 [@a], ptr 0x10 [@a + 8], ptr 0xC [@a + 4] }
+; CHECK-NEXT:   %ptrs = getelementptr [4 x i8], ptr @a, <4 x i64> <i64 3, i64 0, i64 2, i64 1> => { ptr 0x14 [@a + 12], ptr 0x8 [@a], ptr 0x10 [@a + 8], ptr 0xC [@a + 4] }
 ; CHECK-NEXT:   call void @llvm.vp.scatter.v4i32.v4p0(<4 x i32> <i32 10, i32 11, i32 12, i32 13>, <4 x ptr> align 4 %ptrs, <4 x i1> <i1 true, i1 false, i1 true, i1 true>, i32 3)
 ; CHECK-NEXT:   %after_partial = load <4 x i32>, ptr @a, align 4 => { i32 0, i32 1, i32 12, i32 10 }
 ; CHECK-NEXT:   call void @llvm.vp.scatter.v4i32.v4p0(<4 x i32> splat (i32 20), <4 x ptr> align 4 %ptrs, <4 x i1> <i1 true, i1 poison, i1 poison, i1 poison>, i32 1)
 ; CHECK-NEXT:   %after_poison_tail = load <4 x i32>, ptr @a, align 4 => { i32 0, i32 1, i32 12, i32 20 }
-; CHECK-NEXT:   %ptrs_c = getelementptr i32, ptr @c, <4 x i64> <i64 0, i64 1, i64 2, i64 3> => { ptr 0x1C [@c], ptr 0x20 [@c + 4], ptr 0x24 [@c + 8], ptr 0x28 [@c + 12] }
+; CHECK-NEXT:   %ptrs_c = getelementptr [4 x i8], ptr @c, <4 x i64> <i64 0, i64 1, i64 2, i64 3> => { ptr 0x1C [@c], ptr 0x20 [@c + 4], ptr 0x24 [@c + 8], ptr 0x28 [@c + 12] }
 ; CHECK-NEXT:   call void @llvm.vp.scatter.v4i32.v4p0(<4 x i32> poison, <4 x ptr> align 4 %ptrs_c, <4 x i1> splat (i1 true), i32 0)
 ; CHECK-NEXT:   %ptrs_misaligned = getelementptr i8, ptr @a, <2 x i64> <i64 1, i64 6> => { ptr 0x9 [@a + 1], ptr 0xE [@a + 6] }
 ; CHECK-NEXT:   call void @llvm.vp.scatter.v2i16.v2p0(<2 x i16> splat (i16 -1), <2 x ptr> %ptrs_misaligned, <2 x i1> splat (i1 true), i32 2)
 ; CHECK-NEXT:   %after_misaligned = load <4 x i32>, ptr @a, align 4 => { i32 16776960, i32 -65535, i32 12, i32 20 }
 ; CHECK-NEXT:   %step = call <vscale x 2 x i64> @llvm.stepvector.nxv2i64() => { i64 0, i64 1, i64 2, i64 3 }
-; CHECK-NEXT:   %ptrs_scalable = getelementptr i32, ptr @a, <vscale x 2 x i64> %step => { ptr 0x8 [@a], ptr 0xC [@a + 4], ptr 0x10 [@a + 8], ptr 0x14 [@a + 12] }
+; CHECK-NEXT:   %ptrs_scalable = getelementptr [4 x i8], ptr @a, <vscale x 2 x i64> %step => { ptr 0x8 [@a], ptr 0xC [@a + 4], ptr 0x10 [@a + 8], ptr 0x14 [@a + 12] }
 ; CHECK-NEXT:   call void @llvm.vp.scatter.nxv2i32.nxv2p0(<vscale x 2 x i32> splat (i32 30), <vscale x 2 x ptr> align 4 %ptrs_scalable, <vscale x 2 x i1> splat (i1 true), i32 3)
 ; CHECK-NEXT:   %after_scalable = load <4 x i32>, ptr @a, align 4 => { i32 30, i32 30, i32 30, i32 20 }
 ; CHECK-NEXT:   ret void

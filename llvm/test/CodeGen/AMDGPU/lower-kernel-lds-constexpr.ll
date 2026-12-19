@@ -65,10 +65,10 @@ define amdgpu_kernel void @k2(i64 %x) {
 ; Use constant twice from the same kernel but a different other constant.
 define amdgpu_kernel void @k3(i64 %x) {
 ; CHECK-LABEL: @k3(
-; CHECK-NEXT:    %1 = getelementptr inbounds [32 x i8], ptr addrspace(3) @llvm.amdgcn.kernel.k3.lds, i32 0, i32 16
+; CHECK-NEXT:    %1 = getelementptr inbounds i8, ptr addrspace(3) @llvm.amdgcn.kernel.k3.lds, i32 16
 ; CHECK-NEXT:    %ptr1 = addrspacecast ptr addrspace(3) %1 to ptr
 ; CHECK-NEXT:    store i64 1, ptr %ptr1, align 16
-; CHECK-NEXT:    %2 = getelementptr inbounds [32 x i8], ptr addrspace(3) @llvm.amdgcn.kernel.k3.lds, i32 0, i32 24
+; CHECK-NEXT:    %2 = getelementptr inbounds i8, ptr addrspace(3) @llvm.amdgcn.kernel.k3.lds, i32 24
 ; CHECK-NEXT:    %ptr2 = addrspacecast ptr addrspace(3) %2 to ptr
 ; CHECK-NEXT:    store i64 2, ptr %ptr2, align 8
 ; CHECK-NEXT:    ret void
@@ -113,9 +113,9 @@ define amdgpu_kernel void @k5() {
 ; expression operands of store should be replaced by equivalent instruction sequences.
 define amdgpu_kernel void @k6() {
 ; CHECK-LABEL: @k6(
-; CHECK-NEXT:    %1 = getelementptr inbounds [4 x i32], ptr addrspace(3) @llvm.amdgcn.kernel.k6.lds, i32 0, i32 2
+; CHECK-NEXT:    %1 = getelementptr inbounds i8, ptr addrspace(3) @llvm.amdgcn.kernel.k6.lds, i32 8
 ; CHECK-NEXT:    %2 = ptrtoint ptr addrspace(3) %1 to i32
-; CHECK-NEXT:    %3 = getelementptr inbounds [4 x i32], ptr addrspace(3) @llvm.amdgcn.kernel.k6.lds, i32 0, i32 2
+; CHECK-NEXT:    %3 = getelementptr inbounds i8, ptr addrspace(3) @llvm.amdgcn.kernel.k6.lds, i32 8
 ; CHECK-NEXT:    store i32 %2, ptr addrspace(3) %3, align 8
 ; CHECK-NEXT:    ret void
 ;

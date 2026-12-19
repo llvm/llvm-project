@@ -18,23 +18,23 @@ define fastcc i1 @test(ptr byval(%type) %a, ptr byval(%type) %b, i1 %cond) {
 ; CHECK-NEXT:    [[CMP_I:%.*]] = icmp eq i64 [[VALUE403]], [[VALUE404]]
 ; CHECK-NEXT:    br i1 [[CMP_I]], label %[[LAND_LHS_TRUE_I:.*]], label %[[TEST_EXIT:.*]]
 ; CHECK:       [[LAND_LHS_TRUE_I]]:
-; CHECK-NEXT:    [[B_I:%.*]] = getelementptr [[TYPE]], ptr [[A]], i64 0, i32 0
+; CHECK-NEXT:    [[B_I:%.*]] = getelementptr i8, ptr [[A]], i64 0
 ; CHECK-NEXT:    [[VALUE405:%.*]] = load i64, ptr [[B_I]], align 8
-; CHECK-NEXT:    [[B3_I:%.*]] = getelementptr [[TYPE]], ptr [[B]], i64 0, i32 0
+; CHECK-NEXT:    [[B3_I:%.*]] = getelementptr i8, ptr [[B]], i64 0
 ; CHECK-NEXT:    [[VALUE406:%.*]] = load i64, ptr [[B3_I]], align 8
 ; CHECK-NEXT:    [[CMP4_I:%.*]] = icmp eq i64 [[VALUE405]], [[VALUE406]]
 ; CHECK-NEXT:    br i1 [[CMP4_I]], label %[[LAND_LHS_TRUE5_I:.*]], label %[[TEST_EXIT]]
 ; CHECK:       [[LAND_LHS_TRUE5_I]]:
-; CHECK-NEXT:    [[C_I:%.*]] = getelementptr [[TYPE]], ptr [[A]], i64 0, i32 2
+; CHECK-NEXT:    [[C_I:%.*]] = getelementptr i8, ptr [[A]], i64 16
 ; CHECK-NEXT:    [[VALUE407:%.*]] = load i64, ptr [[C_I]], align 8
-; CHECK-NEXT:    [[C6_I:%.*]] = getelementptr [[TYPE]], ptr [[B]], i64 0, i32 2
+; CHECK-NEXT:    [[C6_I:%.*]] = getelementptr i8, ptr [[B]], i64 16
 ; CHECK-NEXT:    [[VALUE408:%.*]] = load i64, ptr [[C6_I]], align 8
 ; CHECK-NEXT:    [[CMP7_I:%.*]] = icmp eq i64 [[VALUE407]], [[VALUE408]]
 ; CHECK-NEXT:    br i1 [[CMP7_I]], label %[[LAND_RHS_I:.*]], label %[[TEST_EXIT]]
 ; CHECK:       [[LAND_RHS_I]]:
-; CHECK-NEXT:    [[D_I:%.*]] = getelementptr [[TYPE]], ptr [[A]], i64 0, i32 3
+; CHECK-NEXT:    [[D_I:%.*]] = getelementptr i8, ptr [[A]], i64 24
 ; CHECK-NEXT:    [[VALUE409:%.*]] = load i64, ptr [[D_I]], align 8
-; CHECK-NEXT:    [[D8_I:%.*]] = getelementptr [[TYPE]], ptr [[B]], i64 0, i32 3
+; CHECK-NEXT:    [[D8_I:%.*]] = getelementptr i8, ptr [[B]], i64 24
 ; CHECK-NEXT:    [[VALUE410:%.*]] = load i64, ptr [[D8_I]], align 8
 ; CHECK-NEXT:    [[CMP9_I:%.*]] = icmp eq i64 [[VALUE409]], [[VALUE410]]
 ; CHECK-NEXT:    br label %[[TEST_EXIT]]

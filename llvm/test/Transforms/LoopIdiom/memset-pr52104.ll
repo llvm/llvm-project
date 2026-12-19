@@ -17,7 +17,7 @@ define void @f(ptr nocapture nonnull align 4 dereferenceable(20) %0, i32 %1) loc
 ; CHECK-NEXT:    [[TMP11:%.*]] = phi i32 [ [[TMP15:%.*]], [[TMP10]] ], [ [[TMP1]], [[TMP2:%.*]] ]
 ; CHECK-NEXT:    [[TMP12:%.*]] = and i32 [[TMP11]], 3
 ; CHECK-NEXT:    [[TMP13:%.*]] = zext i32 [[TMP12]] to i64
-; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds i32, ptr [[TMP0]], i64 [[TMP13]]
+; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP0]], i64 [[TMP13]]
 ; CHECK-NEXT:    [[TMP15]] = add nsw i32 [[TMP11]], 1
 ; CHECK-NEXT:    [[TMP16:%.*]] = and i32 [[TMP15]], 3
 ; CHECK-NEXT:    [[TMP17:%.*]] = icmp eq i32 [[TMP16]], 0

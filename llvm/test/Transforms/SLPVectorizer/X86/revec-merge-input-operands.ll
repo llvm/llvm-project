@@ -7,7 +7,7 @@
 define void @merge_revec(ptr %A, ptr %Out) {
 ; CHECK-LABEL: @merge_revec(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr <2 x float>, ptr [[A:%.*]], i64 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[A:%.*]], i64 16
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x float>, ptr [[A]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <4 x float> [[TMP0]], <4 x float> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 0, i32 1, i32 2, i32 3>
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x float>, ptr [[P2]], align 8

@@ -53,7 +53,7 @@ define void @capture_in_loop_load_before_loop(ptr %slot, i64 %n) {
 ; CHECK-NEXT:        Comparing group GRP0:
 ; CHECK-NEXT:        ptr %slot
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.q = getelementptr inbounds i32, ptr %q, i64 %iv.1
+; CHECK-NEXT:          %gep.q = getelementptr inbounds [4 x i8], ptr %q, i64 %iv.1
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %slot High: (8 + %slot))
@@ -134,9 +134,9 @@ define void @capture_reaches_load_via_outer_backedge(ptr %slot, i64 %n, i64 %m) 
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.q = getelementptr inbounds i32, ptr %q, i64 %iv.1
+; CHECK-NEXT:          %gep.q = getelementptr inbounds [4 x i8], ptr %q, i64 %iv.1
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %a High: ((4 * %n) + %a))
@@ -199,9 +199,9 @@ define void @capture_before_loop(ptr %slot, i64 %n) {
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.q = getelementptr inbounds i32, ptr %q, i64 %iv.1
+; CHECK-NEXT:          %gep.q = getelementptr inbounds [4 x i8], ptr %q, i64 %iv.1
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %a High: ((4 * %n) + %a))
@@ -245,9 +245,9 @@ define void @capture_via_call_before_loop(i64 %n) {
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.q = getelementptr inbounds i32, ptr %q, i64 %iv.1
+; CHECK-NEXT:          %gep.q = getelementptr inbounds [4 x i8], ptr %q, i64 %iv.1
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %a High: ((4 * %n) + %a))
@@ -291,9 +291,9 @@ define void @capture_by_escape_source_call(i64 %n) {
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv
+; CHECK-NEXT:          %gep.a = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.q = getelementptr inbounds i32, ptr %q, i64 %iv.1
+; CHECK-NEXT:          %gep.q = getelementptr inbounds [4 x i8], ptr %q, i64 %iv.1
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %a High: ((4 * %n) + %a))

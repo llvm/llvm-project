@@ -144,17 +144,17 @@ define void @not_dereferenceable(ptr %p, i32 noundef %x) {
 ; CHECK-SAME: ptr [[P:%.*]], i32 noundef [[X:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    store i32 0, ptr @out, align 16
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[L1:%.*]] = load i32, ptr [[P1]], align 4
 ; CHECK-NEXT:    [[A1:%.*]] = add i32 [[L1]], [[X]]
 ; CHECK-NEXT:    [[M1:%.*]] = mul i32 [[A1]], 5
 ; CHECK-NEXT:    store i32 [[M1]], ptr getelementptr inbounds nuw (i8, ptr @out, i64 4), align 4
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[L2:%.*]] = load i32, ptr [[P2]], align 4
 ; CHECK-NEXT:    [[A2:%.*]] = add i32 [[L2]], [[X]]
 ; CHECK-NEXT:    [[M2:%.*]] = mul i32 [[A2]], 7
 ; CHECK-NEXT:    store i32 [[M2]], ptr getelementptr inbounds nuw (i8, ptr @out, i64 8), align 4
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 3
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 12
 ; CHECK-NEXT:    [[L3:%.*]] = load i32, ptr [[P3]], align 4
 ; CHECK-NEXT:    [[A3:%.*]] = add i32 [[L3]], [[X]]
 ; CHECK-NEXT:    [[M3:%.*]] = mul i32 [[A3]], 9
@@ -191,12 +191,12 @@ define void @before_object(ptr dereferenceable(12) align 4 %p, i32 noundef %x) {
 ; CHECK-NEXT:    [[A1:%.*]] = add i32 [[L1]], [[X]]
 ; CHECK-NEXT:    [[M1:%.*]] = mul i32 [[A1]], 5
 ; CHECK-NEXT:    store i32 [[M1]], ptr getelementptr inbounds nuw (i8, ptr @out, i64 4), align 4
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[L2:%.*]] = load i32, ptr [[P2]], align 4
 ; CHECK-NEXT:    [[A2:%.*]] = add i32 [[L2]], [[X]]
 ; CHECK-NEXT:    [[M2:%.*]] = mul i32 [[A2]], 7
 ; CHECK-NEXT:    store i32 [[M2]], ptr getelementptr inbounds nuw (i8, ptr @out, i64 8), align 4
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 2
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[L3:%.*]] = load i32, ptr [[P3]], align 4
 ; CHECK-NEXT:    [[A3:%.*]] = add i32 [[L3]], [[X]]
 ; CHECK-NEXT:    [[M3:%.*]] = mul i32 [[A3]], 9
@@ -231,12 +231,12 @@ define void @after_object(ptr dereferenceable(12) align 4 %p, i32 noundef %x) {
 ; CHECK-NEXT:    [[A0:%.*]] = add i32 [[L0]], [[X]]
 ; CHECK-NEXT:    [[M0:%.*]] = mul i32 [[A0]], 3
 ; CHECK-NEXT:    store i32 [[M0]], ptr @out, align 16
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[L1:%.*]] = load i32, ptr [[P1]], align 4
 ; CHECK-NEXT:    [[A1:%.*]] = add i32 [[L1]], [[X]]
 ; CHECK-NEXT:    [[M1:%.*]] = mul i32 [[A1]], 5
 ; CHECK-NEXT:    store i32 [[M1]], ptr getelementptr inbounds nuw (i8, ptr @out, i64 4), align 4
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[L2:%.*]] = load i32, ptr [[P2]], align 4
 ; CHECK-NEXT:    [[A2:%.*]] = add i32 [[L2]], [[X]]
 ; CHECK-NEXT:    [[M2:%.*]] = mul i32 [[A2]], 7
@@ -269,17 +269,17 @@ define void @sanitized(ptr dereferenceable(16) align 16 %p, i32 noundef %x) sani
 ; CHECK-SAME: ptr align 16 dereferenceable(16) [[P:%.*]], i32 noundef [[X:%.*]]) #[[ATTR1:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    store i32 0, ptr @out, align 16
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[L1:%.*]] = load i32, ptr [[P1]], align 4
 ; CHECK-NEXT:    [[A1:%.*]] = add i32 [[L1]], [[X]]
 ; CHECK-NEXT:    [[M1:%.*]] = mul i32 [[A1]], 5
 ; CHECK-NEXT:    store i32 [[M1]], ptr getelementptr inbounds nuw (i8, ptr @out, i64 4), align 4
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[L2:%.*]] = load i32, ptr [[P2]], align 4
 ; CHECK-NEXT:    [[A2:%.*]] = add i32 [[L2]], [[X]]
 ; CHECK-NEXT:    [[M2:%.*]] = mul i32 [[A2]], 7
 ; CHECK-NEXT:    store i32 [[M2]], ptr getelementptr inbounds nuw (i8, ptr @out, i64 8), align 4
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 3
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 12
 ; CHECK-NEXT:    [[L3:%.*]] = load i32, ptr [[P3]], align 4
 ; CHECK-NEXT:    [[A3:%.*]] = add i32 [[L3]], [[X]]
 ; CHECK-NEXT:    [[M3:%.*]] = mul i32 [[A3]], 9

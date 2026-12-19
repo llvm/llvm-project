@@ -15,15 +15,15 @@ declare double @llvm.fmuladd.f64(double, double, double)
 define void @fma_fmuladd_2f64() {
 ; NO-FMA-LABEL: @fma_fmuladd_2f64(
 ; NO-FMA-NEXT:    [[A0:%.*]] = load double, ptr @srcA64, align 8
-; NO-FMA-NEXT:    [[A1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 1), align 8
+; NO-FMA-NEXT:    [[A1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcA64, i64 8), align 8
 ; NO-FMA-NEXT:    [[B0:%.*]] = load double, ptr @srcB64, align 8
-; NO-FMA-NEXT:    [[B1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 1), align 8
+; NO-FMA-NEXT:    [[B1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcB64, i64 8), align 8
 ; NO-FMA-NEXT:    [[C0:%.*]] = load double, ptr @srcC64, align 8
-; NO-FMA-NEXT:    [[C1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 1), align 8
+; NO-FMA-NEXT:    [[C1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcC64, i64 8), align 8
 ; NO-FMA-NEXT:    [[FMA0:%.*]] = call double @llvm.fma.f64(double [[A0]], double [[B0]], double [[C0]])
 ; NO-FMA-NEXT:    [[FMA1:%.*]] = call double @llvm.fmuladd.f64(double [[A1]], double [[B1]], double [[C1]])
 ; NO-FMA-NEXT:    store double [[FMA0]], ptr @dst64, align 8
-; NO-FMA-NEXT:    store double [[FMA1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 8
+; NO-FMA-NEXT:    store double [[FMA1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
 ; NO-FMA-NEXT:    ret void
 ;
 ; FMA-LABEL: @fma_fmuladd_2f64(
@@ -52,15 +52,15 @@ define void @fma_fmuladd_2f64() {
 define void @fmuladd_fma_2f64() {
 ; NO-FMA-LABEL: @fmuladd_fma_2f64(
 ; NO-FMA-NEXT:    [[A0:%.*]] = load double, ptr @srcA64, align 8
-; NO-FMA-NEXT:    [[A1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 1), align 8
+; NO-FMA-NEXT:    [[A1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcA64, i64 8), align 8
 ; NO-FMA-NEXT:    [[B0:%.*]] = load double, ptr @srcB64, align 8
-; NO-FMA-NEXT:    [[B1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 1), align 8
+; NO-FMA-NEXT:    [[B1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcB64, i64 8), align 8
 ; NO-FMA-NEXT:    [[C0:%.*]] = load double, ptr @srcC64, align 8
-; NO-FMA-NEXT:    [[C1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 1), align 8
+; NO-FMA-NEXT:    [[C1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcC64, i64 8), align 8
 ; NO-FMA-NEXT:    [[FMA0:%.*]] = call double @llvm.fmuladd.f64(double [[A0]], double [[B0]], double [[C0]])
 ; NO-FMA-NEXT:    [[FMA1:%.*]] = call double @llvm.fma.f64(double [[A1]], double [[B1]], double [[C1]])
 ; NO-FMA-NEXT:    store double [[FMA0]], ptr @dst64, align 8
-; NO-FMA-NEXT:    store double [[FMA1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 8
+; NO-FMA-NEXT:    store double [[FMA1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
 ; NO-FMA-NEXT:    ret void
 ;
 ; FMA-LABEL: @fmuladd_fma_2f64(
@@ -120,27 +120,27 @@ define void @fmuladd_2f64() {
 define void @fmuladd_fma_copyable_4f64() {
 ; NO-FMA-LABEL: @fmuladd_fma_copyable_4f64(
 ; NO-FMA-NEXT:    [[A0:%.*]] = load double, ptr @srcA64, align 8
-; NO-FMA-NEXT:    [[A1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 1), align 8
-; NO-FMA-NEXT:    [[A3:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 3), align 8
+; NO-FMA-NEXT:    [[A1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcA64, i64 8), align 8
+; NO-FMA-NEXT:    [[A3:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcA64, i64 24), align 8
 ; NO-FMA-NEXT:    [[B0:%.*]] = load double, ptr @srcB64, align 8
-; NO-FMA-NEXT:    [[B1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 1), align 8
-; NO-FMA-NEXT:    [[B3:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 3), align 8
+; NO-FMA-NEXT:    [[B1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcB64, i64 8), align 8
+; NO-FMA-NEXT:    [[B3:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcB64, i64 24), align 8
 ; NO-FMA-NEXT:    [[C0:%.*]] = load double, ptr @srcC64, align 8
-; NO-FMA-NEXT:    [[C1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 1), align 8
-; NO-FMA-NEXT:    [[C2:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 2), align 8
-; NO-FMA-NEXT:    [[C3:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 3), align 8
+; NO-FMA-NEXT:    [[C1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcC64, i64 8), align 8
+; NO-FMA-NEXT:    [[C2:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcC64, i64 16), align 8
+; NO-FMA-NEXT:    [[C3:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcC64, i64 24), align 8
 ; NO-FMA-NEXT:    [[FMA0:%.*]] = call double @llvm.fmuladd.f64(double [[A0]], double [[B0]], double [[C0]])
 ; NO-FMA-NEXT:    [[FMA1:%.*]] = call double @llvm.fma.f64(double [[A1]], double [[B1]], double [[C1]])
 ; NO-FMA-NEXT:    [[FMA3:%.*]] = call double @llvm.fmuladd.f64(double [[A3]], double [[B3]], double [[C3]])
 ; NO-FMA-NEXT:    store double [[FMA0]], ptr @dst64, align 8
-; NO-FMA-NEXT:    store double [[FMA1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 8
-; NO-FMA-NEXT:    store double [[C2]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 8
-; NO-FMA-NEXT:    store double [[FMA3]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 3), align 8
+; NO-FMA-NEXT:    store double [[FMA1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
+; NO-FMA-NEXT:    store double [[C2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
+; NO-FMA-NEXT:    store double [[FMA3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 8
 ; NO-FMA-NEXT:    ret void
 ;
 ; FMA-LABEL: @fmuladd_fma_copyable_4f64(
-; FMA-NEXT:    [[A3:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 3), align 8
-; FMA-NEXT:    [[B3:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 3), align 8
+; FMA-NEXT:    [[A3:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcA64, i64 24), align 8
+; FMA-NEXT:    [[B3:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @srcB64, i64 24), align 8
 ; FMA-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr @srcA64, align 8
 ; FMA-NEXT:    [[TMP2:%.*]] = load <2 x double>, ptr @srcB64, align 8
 ; FMA-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr @srcC64, align 8

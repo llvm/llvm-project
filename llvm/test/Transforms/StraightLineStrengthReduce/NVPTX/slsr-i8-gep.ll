@@ -181,7 +181,7 @@ define void @slsr_i8_index_delta(ptr %in, ptr %out, i64 %add) {
 ; PTX-NEXT:    ret;
 ; CHECK-LABEL: define void @slsr_i8_index_delta(
 ; CHECK-SAME: ptr [[IN:%.*]], ptr [[OUT:%.*]], i64 [[ADD:%.*]]) {
-; CHECK-NEXT:    [[GETELEM0_0:%.*]] = getelementptr inbounds double, ptr [[IN]], i64 [[ADD]]
+; CHECK-NEXT:    [[GETELEM0_0:%.*]] = getelementptr inbounds [8 x i8], ptr [[IN]], i64 [[ADD]]
 ; CHECK-NEXT:    [[GETELEM0_1:%.*]] = getelementptr inbounds i8, ptr [[GETELEM0_0]], i64 32
 ; CHECK-NEXT:    [[LOAD0:%.*]] = load i8, ptr [[GETELEM0_1]], align 1
 ; CHECK-NEXT:    [[GETELEM1_0:%.*]] = getelementptr inbounds i8, ptr [[IN]], i64 [[ADD]]

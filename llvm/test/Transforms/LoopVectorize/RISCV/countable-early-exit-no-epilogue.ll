@@ -13,7 +13,7 @@ define i32 @countable_early_exit(ptr noalias %b) {
 ; NO-EPILOGUE-NEXT:    [[C:%.*]] = icmp eq i64 [[IV]], 3
 ; NO-EPILOGUE-NEXT:    br i1 [[C]], label %[[EXIT1:.*]], label %[[LATCH]]
 ; NO-EPILOGUE:       [[LATCH]]:
-; NO-EPILOGUE-NEXT:    [[GEP:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IV]]
+; NO-EPILOGUE-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IV]]
 ; NO-EPILOGUE-NEXT:    store i32 1, ptr [[GEP]], align 4
 ; NO-EPILOGUE-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
 ; NO-EPILOGUE-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 100
@@ -31,7 +31,7 @@ define i32 @countable_early_exit(ptr noalias %b) {
 ; EPILOGUE-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; EPILOGUE:       [[VECTOR_BODY]]:
 ; EPILOGUE-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; EPILOGUE-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[INDEX]]
+; EPILOGUE-NEXT:    [[TMP0:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[INDEX]]
 ; EPILOGUE-NEXT:    store <2 x i32> splat (i32 1), ptr [[TMP0]], align 4
 ; EPILOGUE-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 2
 ; EPILOGUE-NEXT:    [[TMP1:%.*]] = icmp eq i64 [[INDEX_NEXT]], 2
@@ -45,7 +45,7 @@ define i32 @countable_early_exit(ptr noalias %b) {
 ; EPILOGUE-NEXT:    [[C:%.*]] = icmp eq i64 [[IV]], 3
 ; EPILOGUE-NEXT:    br i1 [[C]], label %[[EXIT1:.*]], label %[[LATCH]]
 ; EPILOGUE:       [[LATCH]]:
-; EPILOGUE-NEXT:    [[GEP:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IV]]
+; EPILOGUE-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IV]]
 ; EPILOGUE-NEXT:    store i32 1, ptr [[GEP]], align 4
 ; EPILOGUE-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
 ; EPILOGUE-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 100
@@ -98,7 +98,7 @@ define i32 @countable_early_exit_tc_vf_plus_one(ptr noalias %b) {
 ; NO-EPILOGUE-NEXT:    [[C:%.*]] = icmp eq i64 [[IV]], 4
 ; NO-EPILOGUE-NEXT:    br i1 [[C]], label %[[EXIT1:.*]], label %[[LATCH]]
 ; NO-EPILOGUE:       [[LATCH]]:
-; NO-EPILOGUE-NEXT:    [[GEP:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IV]]
+; NO-EPILOGUE-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IV]]
 ; NO-EPILOGUE-NEXT:    store i32 1, ptr [[GEP]], align 4
 ; NO-EPILOGUE-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
 ; NO-EPILOGUE-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 100
@@ -116,7 +116,7 @@ define i32 @countable_early_exit_tc_vf_plus_one(ptr noalias %b) {
 ; EPILOGUE-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; EPILOGUE:       [[VECTOR_BODY]]:
 ; EPILOGUE-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; EPILOGUE-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[INDEX]]
+; EPILOGUE-NEXT:    [[TMP0:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[INDEX]]
 ; EPILOGUE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 8
 ; EPILOGUE-NEXT:    store <2 x i32> splat (i32 1), ptr [[TMP0]], align 4
 ; EPILOGUE-NEXT:    store <2 x i32> splat (i32 1), ptr [[TMP1]], align 4
@@ -132,7 +132,7 @@ define i32 @countable_early_exit_tc_vf_plus_one(ptr noalias %b) {
 ; EPILOGUE-NEXT:    [[C:%.*]] = icmp eq i64 [[IV]], 4
 ; EPILOGUE-NEXT:    br i1 [[C]], label %[[EXIT1:.*]], label %[[LATCH]]
 ; EPILOGUE:       [[LATCH]]:
-; EPILOGUE-NEXT:    [[GEP:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IV]]
+; EPILOGUE-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IV]]
 ; EPILOGUE-NEXT:    store i32 1, ptr [[GEP]], align 4
 ; EPILOGUE-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
 ; EPILOGUE-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 100

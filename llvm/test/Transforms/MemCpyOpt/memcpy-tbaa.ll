@@ -4,9 +4,9 @@
 define void @test() local_unnamed_addr {
 ; CHECK-LABEL: define void @test() local_unnamed_addr {
 ; CHECK-NEXT:    [[TEST_ARRAY_B:%.*]] = alloca [31 x float], align 4
-; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr float, ptr [[TEST_ARRAY_B]], i64 1
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TEST_ARRAY_B]], i64 4
 ; CHECK-NEXT:    store float f0x335528C4, ptr [[TMP1]], align 4
-; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr float, ptr [[TEST_ARRAY_B]], i64 1
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TEST_ARRAY_B]], i64 4
 ; CHECK-NEXT:    [[TMP3:%.*]] = load float, ptr [[TMP2]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -28,13 +28,13 @@ define dso_local float @f() {
 ; CHECK-LABEL: define dso_local float @f() {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[TEST1:%.*]] = alloca [[STRUCT_OUTER:%.*]], align 8
-; CHECK-NEXT:    [[F:%.*]] = getelementptr inbounds nuw [[STRUCT_OUTER]], ptr [[TEST1]], i32 0, i32 0
+; CHECK-NEXT:    [[F:%.*]] = getelementptr inbounds nuw i8, ptr [[TEST1]], i64 0
 ; CHECK-NEXT:    store float 0.000000e+00, ptr [[F]], align 8
-; CHECK-NEXT:    [[F1:%.*]] = getelementptr inbounds nuw [[STRUCT_OUTER]], ptr [[TEST1]], i32 0, i32 0
+; CHECK-NEXT:    [[F1:%.*]] = getelementptr inbounds nuw i8, ptr [[TEST1]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load float, ptr [[F1]], align 8
 ; CHECK-NEXT:    [[ADD:%.*]] = fadd float [[TMP0]], 2.000000e+00
 ; CHECK-NEXT:    store float [[ADD]], ptr [[F1]], align 8
-; CHECK-NEXT:    [[F2:%.*]] = getelementptr inbounds nuw [[STRUCT_OUTER]], ptr [[TEST1]], i32 0, i32 0
+; CHECK-NEXT:    [[F2:%.*]] = getelementptr inbounds nuw i8, ptr [[TEST1]], i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = load float, ptr [[F2]], align 8
 ; CHECK-NEXT:    ret float [[TMP1]]
 ;

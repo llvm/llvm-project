@@ -14,9 +14,9 @@ define void @phi_with_poison() {
 ; CHECK-NEXT:    br label %[[BB6_LVER_ORIG:.*]]
 ; CHECK:       [[BB6_LVER_ORIG]]:
 ; CHECK-NEXT:    [[_TMP1423_LVER_ORIG:%.*]] = phi i64 [ poison, %[[BB6_PH_LVER_ORIG]] ], [ [[_TMP142_LVER_ORIG:%.*]], %[[BB6_LVER_ORIG]] ]
-; CHECK-NEXT:    [[_TMP123_LVER_ORIG:%.*]] = getelementptr [2 x [3 x [5 x i16]]], ptr @x, i16 0, i64 poison
-; CHECK-NEXT:    [[_TMP126_LVER_ORIG:%.*]] = getelementptr [3 x [5 x i16]], ptr [[_TMP123_LVER_ORIG]], i16 0, i64 [[_TMP1423_LVER_ORIG]]
-; CHECK-NEXT:    [[_TMP129_LVER_ORIG:%.*]] = getelementptr [5 x i16], ptr [[_TMP126_LVER_ORIG]], i16 0, i64 poison
+; CHECK-NEXT:    [[_TMP123_LVER_ORIG:%.*]] = getelementptr [30 x i8], ptr @x, i64 poison
+; CHECK-NEXT:    [[_TMP126_LVER_ORIG:%.*]] = getelementptr [10 x i8], ptr [[_TMP123_LVER_ORIG]], i64 [[_TMP1423_LVER_ORIG]]
+; CHECK-NEXT:    [[_TMP129_LVER_ORIG:%.*]] = getelementptr [2 x i8], ptr [[_TMP126_LVER_ORIG]], i64 poison
 ; CHECK-NEXT:    [[_TMP130_LVER_ORIG:%.*]] = load i16, ptr [[_TMP129_LVER_ORIG]], align 2
 ; CHECK-NEXT:    store i16 poison, ptr @x, align 2
 ; CHECK-NEXT:    [[_TMP142_LVER_ORIG]] = add i64 [[_TMP1423_LVER_ORIG]], 1
@@ -25,9 +25,9 @@ define void @phi_with_poison() {
 ; CHECK-NEXT:    br label %[[BB6:.*]]
 ; CHECK:       [[BB6]]:
 ; CHECK-NEXT:    [[_TMP1423:%.*]] = phi i64 [ poison, %[[BB6_PH]] ], [ [[_TMP142:%.*]], %[[BB6]] ]
-; CHECK-NEXT:    [[_TMP123:%.*]] = getelementptr [2 x [3 x [5 x i16]]], ptr @x, i16 0, i64 poison
-; CHECK-NEXT:    [[_TMP126:%.*]] = getelementptr [3 x [5 x i16]], ptr [[_TMP123]], i16 0, i64 [[_TMP1423]]
-; CHECK-NEXT:    [[_TMP129:%.*]] = getelementptr [5 x i16], ptr [[_TMP126]], i16 0, i64 poison
+; CHECK-NEXT:    [[_TMP123:%.*]] = getelementptr [30 x i8], ptr @x, i64 poison
+; CHECK-NEXT:    [[_TMP126:%.*]] = getelementptr [10 x i8], ptr [[_TMP123]], i64 [[_TMP1423]]
+; CHECK-NEXT:    [[_TMP129:%.*]] = getelementptr [2 x i8], ptr [[_TMP126]], i64 poison
 ; CHECK-NEXT:    [[_TMP130:%.*]] = load i16, ptr [[_TMP129]], align 2, !alias.scope [[META0:![0-9]+]]
 ; CHECK-NEXT:    store i16 poison, ptr @x, align 2, !alias.scope [[META3:![0-9]+]]
 ; CHECK-NEXT:    [[_TMP142]] = add i64 [[_TMP1423]], 1
@@ -78,9 +78,9 @@ define void @phi_with_non_loop_defined_value() {
 ; CHECK-NEXT:    br label %[[BB6_LVER_ORIG:.*]]
 ; CHECK:       [[BB6_LVER_ORIG]]:
 ; CHECK-NEXT:    [[_TMP1423_LVER_ORIG:%.*]] = phi i64 [ poison, %[[BB6_PH_LVER_ORIG]] ], [ [[_TMP142_LVER_ORIG:%.*]], %[[BB6_LVER_ORIG]] ]
-; CHECK-NEXT:    [[_TMP123_LVER_ORIG:%.*]] = getelementptr [2 x [3 x [5 x i16]]], ptr @x, i16 0, i64 poison
-; CHECK-NEXT:    [[_TMP126_LVER_ORIG:%.*]] = getelementptr [3 x [5 x i16]], ptr [[_TMP123_LVER_ORIG]], i16 0, i64 [[_TMP1423_LVER_ORIG]]
-; CHECK-NEXT:    [[_TMP129_LVER_ORIG:%.*]] = getelementptr [5 x i16], ptr [[_TMP126_LVER_ORIG]], i16 0, i64 poison
+; CHECK-NEXT:    [[_TMP123_LVER_ORIG:%.*]] = getelementptr [30 x i8], ptr @x, i64 poison
+; CHECK-NEXT:    [[_TMP126_LVER_ORIG:%.*]] = getelementptr [10 x i8], ptr [[_TMP123_LVER_ORIG]], i64 [[_TMP1423_LVER_ORIG]]
+; CHECK-NEXT:    [[_TMP129_LVER_ORIG:%.*]] = getelementptr [2 x i8], ptr [[_TMP126_LVER_ORIG]], i64 poison
 ; CHECK-NEXT:    [[_TMP130_LVER_ORIG:%.*]] = load i16, ptr [[_TMP129_LVER_ORIG]], align 2
 ; CHECK-NEXT:    store i16 poison, ptr @x, align 2
 ; CHECK-NEXT:    [[_TMP142_LVER_ORIG]] = add i64 [[_TMP1423_LVER_ORIG]], 1
@@ -89,9 +89,9 @@ define void @phi_with_non_loop_defined_value() {
 ; CHECK-NEXT:    br label %[[BB6:.*]]
 ; CHECK:       [[BB6]]:
 ; CHECK-NEXT:    [[_TMP1423:%.*]] = phi i64 [ poison, %[[BB6_PH]] ], [ [[_TMP142:%.*]], %[[BB6]] ]
-; CHECK-NEXT:    [[_TMP123:%.*]] = getelementptr [2 x [3 x [5 x i16]]], ptr @x, i16 0, i64 poison
-; CHECK-NEXT:    [[_TMP126:%.*]] = getelementptr [3 x [5 x i16]], ptr [[_TMP123]], i16 0, i64 [[_TMP1423]]
-; CHECK-NEXT:    [[_TMP129:%.*]] = getelementptr [5 x i16], ptr [[_TMP126]], i16 0, i64 poison
+; CHECK-NEXT:    [[_TMP123:%.*]] = getelementptr [30 x i8], ptr @x, i64 poison
+; CHECK-NEXT:    [[_TMP126:%.*]] = getelementptr [10 x i8], ptr [[_TMP123]], i64 [[_TMP1423]]
+; CHECK-NEXT:    [[_TMP129:%.*]] = getelementptr [2 x i8], ptr [[_TMP126]], i64 poison
 ; CHECK-NEXT:    [[_TMP130:%.*]] = load i16, ptr [[_TMP129]], align 2, !alias.scope [[META5:![0-9]+]]
 ; CHECK-NEXT:    store i16 poison, ptr @x, align 2, !alias.scope [[META8:![0-9]+]]
 ; CHECK-NEXT:    [[_TMP142]] = add i64 [[_TMP1423]], 1

@@ -6,7 +6,7 @@
 ; PR13968
 define void @qux_no_null_opt() nounwind #0 {
 ; CHECK-LABEL: @qux_no_null_opt(
-; CHECK: getelementptr ptr, ptr @a, i32 1
+; CHECK: getelementptr i8, ptr @a, i64 8
 ; CHECK: store ptr inttoptr (i64 1 to ptr), ptr @a
   %g = getelementptr ptr, ptr @a, i32 1
   %cmp = icmp ne ptr null, @a

@@ -28,7 +28,7 @@ define amdgpu_kernel void @kernel(ptr addrspace(1) %out, i32 %idx) {
 ; CHECK-NEXT:    [[TMP13:%.*]] = add i32 [[TMP11]], [[TMP12]]
 ; CHECK-NEXT:    [[TMP14:%.*]] = add i32 [[TMP13]], [[TMP9]]
 ; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [16 x i8], ptr addrspace(3) @kernel.stack, i32 [[TMP14]]
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i32], ptr addrspace(3) [[TMP15]], i32 0, i32 [[IDX]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) [[TMP15]], i32 [[IDX]]
 ; CHECK-NEXT:    store i32 1, ptr addrspace(3) [[GEP]], align 4
 ; CHECK-NEXT:    [[VAL:%.*]] = load i32, ptr addrspace(3) [[TMP15]], align 4
 ; CHECK-NEXT:    store i32 [[VAL]], ptr addrspace(1) [[OUT]], align 4
@@ -60,7 +60,7 @@ define internal amdgpu_kernel void @local_kernel(ptr addrspace(1) %out, i32 %idx
 ; CHECK-NEXT:    [[TMP13:%.*]] = add i32 [[TMP11]], [[TMP12]]
 ; CHECK-NEXT:    [[TMP14:%.*]] = add i32 [[TMP13]], [[TMP9]]
 ; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [16 x i8], ptr addrspace(3) @local_kernel.stack.7d4564bfe1a635042e74192dc17ce2a4, i32 [[TMP14]]
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i32], ptr addrspace(3) [[TMP15]], i32 0, i32 [[IDX]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) [[TMP15]], i32 [[IDX]]
 ; CHECK-NEXT:    store i32 1, ptr addrspace(3) [[GEP]], align 4
 ; CHECK-NEXT:    [[VAL:%.*]] = load i32, ptr addrspace(3) [[TMP15]], align 4
 ; CHECK-NEXT:    store i32 [[VAL]], ptr addrspace(1) [[OUT]], align 4

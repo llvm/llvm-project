@@ -9,7 +9,7 @@ define i1 @test(ptr %p1, ptr %p2, ptr %p3, i1 %c) #0 {
 ; CHECK-LABEL: @test(
 ; CHECK-NEXT:    [[L0:%.*]] = icmp ult ptr [[P2:%.*]], [[P1:%.*]]
 ; CHECK-NEXT:    [[UMIN:%.*]] = select i1 [[L0]], ptr [[P2]], ptr [[P1]]
-; CHECK-NEXT:    [[SCEVGEP31:%.*]] = getelementptr float, ptr [[P1]], i32 1
+; CHECK-NEXT:    [[SCEVGEP31:%.*]] = getelementptr i8, ptr [[P1]], i32 4
 ; CHECK-NEXT:    [[L1:%.*]] = icmp ult ptr [[SCEVGEP31]], [[P2]]
 ; CHECK-NEXT:    [[UMIN33:%.*]] = select i1 [[L1]], ptr [[SCEVGEP31]], ptr [[P2]]
 ; CHECK-NEXT:    [[BOUND0:%.*]] = icmp ugt ptr [[P3:%.*]], [[UMIN]]

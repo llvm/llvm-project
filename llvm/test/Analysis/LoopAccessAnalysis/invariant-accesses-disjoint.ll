@@ -17,7 +17,7 @@ define void @disjoint(ptr %s, ptr %p, i64 %n) {
 ; CHECK-NEXT:          %b = getelementptr i8, ptr %s, i64 32
 ; CHECK-NEXT:          %a = getelementptr i8, ptr %s, i64 8
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %q = getelementptr inbounds i64, ptr %p, i64 %i
+; CHECK-NEXT:          %q = getelementptr inbounds [8 x i8], ptr %p, i64 %i
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: (8 + %s) High: (40 + %s))

@@ -68,7 +68,7 @@ define i32 @simple_csa_int_select(i64 %N, ptr %data, i32 %a) {
 ; CHECK-NEXT:  ir-bb<loop>:
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ] (extra operand: vp<%bc.resume.val> from scalar.ph)
 ; CHECK-NEXT:    IR   %data.phi = phi i32 [ -1, %entry ], [ %select.data, %loop ] (extra operand: vp<%bc.merge.rdx> from scalar.ph)
-; CHECK-NEXT:    IR   %ld.addr = getelementptr inbounds i32, ptr %data, i64 %iv
+; CHECK-NEXT:    IR   %ld.addr = getelementptr inbounds [4 x i8], ptr %data, i64 %iv
 ; CHECK-NEXT:    IR   %ld = load i32, ptr %ld.addr, align 4
 ; CHECK-NEXT:    IR   %select.cmp = icmp slt i32 %a, %ld
 ; CHECK-NEXT:    IR   %select.data = select i1 %select.cmp, i32 %ld, i32 %data.phi
@@ -130,7 +130,7 @@ define i32 @simple_csa_int_select(i64 %N, ptr %data, i32 %a) {
 ; CHECK-TF-NEXT:  ir-bb<loop>:
 ; CHECK-TF-NEXT:    IR   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ] (extra operand: ir<0> from scalar.ph)
 ; CHECK-TF-NEXT:    IR   %data.phi = phi i32 [ -1, %entry ], [ %select.data, %loop ] (extra operand: ir<-1> from scalar.ph)
-; CHECK-TF-NEXT:    IR   %ld.addr = getelementptr inbounds i32, ptr %data, i64 %iv
+; CHECK-TF-NEXT:    IR   %ld.addr = getelementptr inbounds [4 x i8], ptr %data, i64 %iv
 ; CHECK-TF-NEXT:    IR   %ld = load i32, ptr %ld.addr, align 4
 ; CHECK-TF-NEXT:    IR   %select.cmp = icmp slt i32 %a, %ld
 ; CHECK-TF-NEXT:    IR   %select.data = select i1 %select.cmp, i32 %ld, i32 %data.phi
@@ -238,7 +238,7 @@ define i32 @simple_csa_int_load(ptr noalias %a, ptr noalias %b, i32 %default_val
 ; CHECK-NEXT:  ir-bb<loop>:
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %entry ], [ %iv.next, %latch ] (extra operand: vp<%bc.resume.val> from scalar.ph)
 ; CHECK-NEXT:    IR   %data.phi = phi i32 [ %default_val, %entry ], [ %select.data, %latch ] (extra operand: vp<%bc.merge.rdx> from scalar.ph)
-; CHECK-NEXT:    IR   %a.addr = getelementptr inbounds nuw i32, ptr %a, i64 %iv
+; CHECK-NEXT:    IR   %a.addr = getelementptr inbounds nuw [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:    IR   %ld.a = load i32, ptr %a.addr, align 4
 ; CHECK-NEXT:    IR   %if.cond = icmp sgt i32 %ld.a, %threshold
 ; CHECK-NEXT:  No successors
@@ -300,7 +300,7 @@ define i32 @simple_csa_int_load(ptr noalias %a, ptr noalias %b, i32 %default_val
 ; CHECK-TF-NEXT:  ir-bb<loop>:
 ; CHECK-TF-NEXT:    IR   %iv = phi i64 [ 0, %entry ], [ %iv.next, %latch ] (extra operand: ir<0> from scalar.ph)
 ; CHECK-TF-NEXT:    IR   %data.phi = phi i32 [ %default_val, %entry ], [ %select.data, %latch ] (extra operand: ir<%default_val> from scalar.ph)
-; CHECK-TF-NEXT:    IR   %a.addr = getelementptr inbounds nuw i32, ptr %a, i64 %iv
+; CHECK-TF-NEXT:    IR   %a.addr = getelementptr inbounds nuw [4 x i8], ptr %a, i64 %iv
 ; CHECK-TF-NEXT:    IR   %ld.a = load i32, ptr %a.addr, align 4
 ; CHECK-TF-NEXT:    IR   %if.cond = icmp sgt i32 %ld.a, %threshold
 ; CHECK-TF-NEXT:  No successors

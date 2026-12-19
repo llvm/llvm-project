@@ -28,7 +28,7 @@
 
 ; IR-LABEL: define spir_func i32 @load(
 ; IR: %[[PTR:.*]] = load ptr addrspace(3), ptr addrspace(3) @__spirv_dynamic_local_memory
-; IR: getelementptr i32, ptr addrspace(3) %[[PTR]], i64 %i
+; IR: getelementptr [4 x i8], ptr addrspace(3) %[[PTR]], i64 %i
 define spir_func i32 @load(i64 %i) addrspace(9) {
   %p = getelementptr i32, ptr addrspace(3) @buf, i64 %i
   %v = load i32, ptr addrspace(3) %p
@@ -118,7 +118,7 @@ entry:
 ; IR-NEXT: %{{.*}} = call{{( addrspace\(9\))?}} i64 @llvm.spv.thread.id.in.group.i64(i32 0)
 ; IR: call{{( addrspace\(9\))?}} void @llvm.spv.group.memory.barrier.with.group.sync()
 ; IR-NEXT: %[[ALLOCA_LOCAL_PTR:.*]] = load ptr addrspace(3), ptr addrspace(3) @__spirv_dynamic_local_memory
-; IR-NEXT: %p0 = getelementptr i32, ptr addrspace(3) %[[ALLOCA_LOCAL_PTR]], i64 0
+; IR-NEXT: %p0 = getelementptr i8, ptr addrspace(3) %[[ALLOCA_LOCAL_PTR]], i64 0
 define spir_kernel void @use_kernel_alloca(ptr addrspace(1) noundef %out) addrspace(9) #0 !kernel_arg_addr_space !0 {
 entry:
   %a = alloca i32
@@ -140,10 +140,10 @@ entry:
 ; IR: [[READY]]:
 ; IR-NEXT: call{{( addrspace\(9\))?}} void @llvm.spv.group.memory.barrier.with.group.sync()
 ; IR-NEXT: %[[LOCAL_PTR:.*]] = load ptr addrspace(3), ptr addrspace(3) @__spirv_dynamic_local_memory
-; IR-NEXT: %p0 = getelementptr i32, ptr addrspace(3) %[[LOCAL_PTR]], i64 0
+; IR-NEXT: %p0 = getelementptr i8, ptr addrspace(3) %[[LOCAL_PTR]], i64 0
 ; IR-NEXT: %v0 = load i32, ptr addrspace(3) %p0
 ; IR-NEXT: store i32 %v0, ptr addrspace(1) %out
-; IR-NEXT: %p1 = getelementptr i32, ptr addrspace(3) %[[LOCAL_PTR]], i64 1
+; IR-NEXT: %p1 = getelementptr i8, ptr addrspace(3) %[[LOCAL_PTR]], i64 4
 ; IR-NEXT: %v1 = load i32, ptr addrspace(3) %p1
 ; IR-NEXT: store i32 %v1, ptr addrspace(1) %out
 ; IR-NEXT: ret void

@@ -30,7 +30,7 @@ define i32 @single_guard(ptr %array, i32 %length, i32 %n) {
 ; CHECK:       [[GUARDED]]:
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[WITHIN_BOUNDS]])
 ; CHECK-NEXT:    [[I_I64:%.*]] = zext i32 [[I]] to i64
-; CHECK-NEXT:    [[ARRAY_I_PTR:%.*]] = getelementptr inbounds i32, ptr [[ARRAY]], i64 [[I_I64]]
+; CHECK-NEXT:    [[ARRAY_I_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARRAY]], i64 [[I_I64]]
 ; CHECK-NEXT:    [[ARRAY_I:%.*]] = load i32, ptr [[ARRAY_I_PTR]], align 4
 ; CHECK-NEXT:    [[LOOP_ACC_NEXT]] = add i32 [[LOOP_ACC]], [[ARRAY_I]]
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw i32 [[I]], 1
@@ -116,9 +116,9 @@ define i32 @two_guards(ptr %array.a, i32 %length.a, ptr %array.b, i32 %length.b,
 ; CHECK:       [[GUARDED_B]]:
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[WITHIN_BOUNDS_B]])
 ; CHECK-NEXT:    [[I_I64:%.*]] = zext i32 [[I]] to i64
-; CHECK-NEXT:    [[ARRAY_A_I_PTR:%.*]] = getelementptr inbounds i32, ptr [[ARRAY_A]], i64 [[I_I64]]
+; CHECK-NEXT:    [[ARRAY_A_I_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARRAY_A]], i64 [[I_I64]]
 ; CHECK-NEXT:    [[ARRAY_A_I:%.*]] = load i32, ptr [[ARRAY_A_I_PTR]], align 4
-; CHECK-NEXT:    [[ARRAY_B_I_PTR:%.*]] = getelementptr inbounds i32, ptr [[ARRAY_B]], i64 [[I_I64]]
+; CHECK-NEXT:    [[ARRAY_B_I_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARRAY_B]], i64 [[I_I64]]
 ; CHECK-NEXT:    [[ARRAY_B_I:%.*]] = load i32, ptr [[ARRAY_B_I_PTR]], align 4
 ; CHECK-NEXT:    [[SUM:%.*]] = add i32 [[ARRAY_A_I]], [[ARRAY_B_I]]
 ; CHECK-NEXT:    [[LOOP_ACC_NEXT]] = add i32 [[LOOP_ACC]], [[SUM]]
@@ -201,7 +201,7 @@ define i32 @frequent_early_exit(ptr %array, i32 %length, i32 %n, i32 %key) {
 ; CHECK-NEXT:    ret i32 [[DEOPTCALL]]
 ; CHECK:       [[GUARDED]]:
 ; CHECK-NEXT:    [[I_I64:%.*]] = zext i32 [[I]] to i64
-; CHECK-NEXT:    [[ARRAY_I_PTR:%.*]] = getelementptr inbounds i32, ptr [[ARRAY]], i64 [[I_I64]]
+; CHECK-NEXT:    [[ARRAY_I_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARRAY]], i64 [[I_I64]]
 ; CHECK-NEXT:    [[ARRAY_I:%.*]] = load i32, ptr [[ARRAY_I_PTR]], align 4
 ; CHECK-NEXT:    [[FOUND:%.*]] = icmp eq i32 [[ARRAY_I]], [[KEY]]
 ; CHECK-NEXT:    br i1 [[FOUND]], label %[[EARLY_EXIT:.*]], label %[[LATCH]], !prof [[PROF2:![0-9]+]]
@@ -304,9 +304,9 @@ define i32 @widenable_branch_above_loop(ptr %array.a, i32 %length.a, ptr %array.
 ; CHECK-NEXT:    ret i32 [[DEOPTCALL_B]]
 ; CHECK:       [[IN_BOUNDS_B]]:
 ; CHECK-NEXT:    [[I_I64:%.*]] = zext i32 [[I]] to i64
-; CHECK-NEXT:    [[ARRAY_A_I_PTR:%.*]] = getelementptr inbounds i32, ptr [[ARRAY_A]], i64 [[I_I64]]
+; CHECK-NEXT:    [[ARRAY_A_I_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARRAY_A]], i64 [[I_I64]]
 ; CHECK-NEXT:    [[ARRAY_A_I:%.*]] = load i32, ptr [[ARRAY_A_I_PTR]], align 4
-; CHECK-NEXT:    [[ARRAY_B_I_PTR:%.*]] = getelementptr inbounds i32, ptr [[ARRAY_B]], i64 [[I_I64]]
+; CHECK-NEXT:    [[ARRAY_B_I_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARRAY_B]], i64 [[I_I64]]
 ; CHECK-NEXT:    [[ARRAY_B_I:%.*]] = load i32, ptr [[ARRAY_B_I_PTR]], align 4
 ; CHECK-NEXT:    [[SUM:%.*]] = add i32 [[ARRAY_A_I]], [[ARRAY_B_I]]
 ; CHECK-NEXT:    [[LOOP_ACC_NEXT]] = add i32 [[LOOP_ACC]], [[SUM]]
@@ -400,9 +400,9 @@ define i32 @guard_intrinsic_and_widenable_guard(ptr %array.a, i32 %length.a, ptr
 ; CHECK:       [[GUARDED_B]]:
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[WITHIN_BOUNDS_B]])
 ; CHECK-NEXT:    [[I_I64:%.*]] = zext i32 [[I]] to i64
-; CHECK-NEXT:    [[ARRAY_A_I_PTR:%.*]] = getelementptr inbounds i32, ptr [[ARRAY_A]], i64 [[I_I64]]
+; CHECK-NEXT:    [[ARRAY_A_I_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARRAY_A]], i64 [[I_I64]]
 ; CHECK-NEXT:    [[ARRAY_A_I:%.*]] = load i32, ptr [[ARRAY_A_I_PTR]], align 4
-; CHECK-NEXT:    [[ARRAY_B_I_PTR:%.*]] = getelementptr inbounds i32, ptr [[ARRAY_B]], i64 [[I_I64]]
+; CHECK-NEXT:    [[ARRAY_B_I_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARRAY_B]], i64 [[I_I64]]
 ; CHECK-NEXT:    [[ARRAY_B_I:%.*]] = load i32, ptr [[ARRAY_B_I_PTR]], align 4
 ; CHECK-NEXT:    [[SUM:%.*]] = add i32 [[ARRAY_A_I]], [[ARRAY_B_I]]
 ; CHECK-NEXT:    [[LOOP_ACC_NEXT]] = add i32 [[LOOP_ACC]], [[SUM]]
@@ -482,7 +482,7 @@ define i32 @early_exit_to_deopt_through_block(ptr %array, i32 %length, i32 %n, i
 ; CHECK:       [[GUARDED]]:
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[WITHIN_BOUNDS]])
 ; CHECK-NEXT:    [[I_I64:%.*]] = zext i32 [[I]] to i64
-; CHECK-NEXT:    [[ARRAY_I_PTR:%.*]] = getelementptr inbounds i32, ptr [[ARRAY]], i64 [[I_I64]]
+; CHECK-NEXT:    [[ARRAY_I_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARRAY]], i64 [[I_I64]]
 ; CHECK-NEXT:    [[ARRAY_I:%.*]] = load i32, ptr [[ARRAY_I_PTR]], align 4
 ; CHECK-NEXT:    [[FOUND:%.*]] = icmp eq i32 [[ARRAY_I]], [[KEY]]
 ; CHECK-NEXT:    br i1 [[FOUND]], label %[[EARLY_EXIT:.*]], label %[[LATCH]], !prof [[PROF2]]
@@ -575,7 +575,7 @@ define i32 @frequent_deopt_exit(ptr %array, i32 %length, i32 %n, i32 %key) {
 ; CHECK:       [[GUARDED]]:
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[WITHIN_BOUNDS]])
 ; CHECK-NEXT:    [[I_I64:%.*]] = zext i32 [[I]] to i64
-; CHECK-NEXT:    [[ARRAY_I_PTR:%.*]] = getelementptr inbounds i32, ptr [[ARRAY]], i64 [[I_I64]]
+; CHECK-NEXT:    [[ARRAY_I_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARRAY]], i64 [[I_I64]]
 ; CHECK-NEXT:    [[ARRAY_I:%.*]] = load i32, ptr [[ARRAY_I_PTR]], align 4
 ; CHECK-NEXT:    [[FOUND:%.*]] = icmp eq i32 [[ARRAY_I]], [[KEY]]
 ; CHECK-NEXT:    br i1 [[FOUND]], label %[[DEOPT_FOUND:.*]], label %[[LATCH]], !prof [[PROF2]]
@@ -661,7 +661,7 @@ define i32 @frequent_unreachable_exit(ptr %array, i32 %length, i32 %n, i32 %key)
 ; CHECK:       [[GUARDED]]:
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[WITHIN_BOUNDS]])
 ; CHECK-NEXT:    [[I_I64:%.*]] = zext i32 [[I]] to i64
-; CHECK-NEXT:    [[ARRAY_I_PTR:%.*]] = getelementptr inbounds i32, ptr [[ARRAY]], i64 [[I_I64]]
+; CHECK-NEXT:    [[ARRAY_I_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARRAY]], i64 [[I_I64]]
 ; CHECK-NEXT:    [[ARRAY_I:%.*]] = load i32, ptr [[ARRAY_I_PTR]], align 4
 ; CHECK-NEXT:    [[FOUND:%.*]] = icmp eq i32 [[ARRAY_I]], [[KEY]]
 ; CHECK-NEXT:    br i1 [[FOUND]], label %[[UNREACHED:.*]], label %[[LATCH]], !prof [[PROF2]]

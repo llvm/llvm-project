@@ -11,7 +11,7 @@ target triple = "aarch64"
 define void @PR50256(ptr %a, ptr %b, i32 %n) {
 ; CHECK-LABEL: @PR50256(
 ; CHECK-NEXT:    [[ARRAYIDX_8:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i64 8
-; CHECK-NEXT:    [[ARRAYIDX3_8:%.*]] = getelementptr inbounds i16, ptr [[B:%.*]], i64 8
+; CHECK-NEXT:    [[ARRAYIDX3_8:%.*]] = getelementptr inbounds i8, ptr [[B:%.*]], i64 16
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <8 x i8>, ptr [[A]], align 1
 ; CHECK-NEXT:    [[TMP3:%.*]] = zext <8 x i8> [[TMP2]] to <8 x i16>
 ; CHECK-NEXT:    [[TMP4:%.*]] = shl nuw <8 x i16> [[TMP3]], splat (i16 8)

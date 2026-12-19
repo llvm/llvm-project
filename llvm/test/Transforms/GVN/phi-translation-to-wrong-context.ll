@@ -14,7 +14,7 @@ define i32 @test(i64 %i, i1 %c1, i1 %c2) {
 ; CHECK-NEXT:    br i1 [[C2:%.*]], label [[IF2:%.*]], label [[ELSE2:%.*]]
 ; CHECK:       if2:
 ; CHECK-NEXT:    store i32 1, ptr [[PTR]], align 4
-; CHECK-NEXT:    [[GEP_J_PHI_TRANS_INSERT:%.*]] = getelementptr inbounds i32, ptr [[PTR]], i64 [[I:%.*]]
+; CHECK-NEXT:    [[GEP_J_PHI_TRANS_INSERT:%.*]] = getelementptr inbounds [4 x i8], ptr [[PTR]], i64 [[I:%.*]]
 ; CHECK-NEXT:    [[V_PRE:%.*]] = load i32, ptr [[GEP_J_PHI_TRANS_INSERT]], align 4
 ; CHECK-NEXT:    br label [[JOIN:%.*]]
 ; CHECK:       else2:
@@ -23,12 +23,12 @@ define i32 @test(i64 %i, i1 %c1, i1 %c2) {
 ; CHECK:       join:
 ; CHECK-NEXT:    [[V:%.*]] = phi i32 [ [[V_PRE]], [[IF2]] ], [ 2, [[ELSE2]] ]
 ; CHECK-NEXT:    [[J:%.*]] = phi i64 [ [[I]], [[IF2]] ], [ 0, [[ELSE2]] ]
-; CHECK-NEXT:    [[GEP_J:%.*]] = getelementptr inbounds i32, ptr [[PTR]], i64 [[J]]
+; CHECK-NEXT:    [[GEP_J:%.*]] = getelementptr inbounds [4 x i8], ptr [[PTR]], i64 [[J]]
 ; CHECK-NEXT:    ret i32 [[V]]
 ; CHECK:       else:
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ne i64 [[I]], 0
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[CMP]])
-; CHECK-NEXT:    [[GEP_I:%.*]] = getelementptr inbounds i32, ptr [[PTR]], i64 [[I]]
+; CHECK-NEXT:    [[GEP_I:%.*]] = getelementptr inbounds [4 x i8], ptr [[PTR]], i64 [[I]]
 ; CHECK-NEXT:    ret i32 0
 ;
 entry:

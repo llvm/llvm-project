@@ -1,4 +1,4 @@
-; RUN: opt -S < %s | opt -S | FileCheck %s
+; RUN: opt -irparser-canonicalize-geps=false -S < %s | opt -irparser-canonicalize-geps=false -S | FileCheck %s
 
 ; CHECK-DAG: %T1 = type { i8 }
 ; CHECK-DAG: %T2 = type { i8 }
