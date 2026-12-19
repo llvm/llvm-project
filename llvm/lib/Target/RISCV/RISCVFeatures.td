@@ -1197,6 +1197,22 @@ def FeatureStdExtSsstateen
     : RISCVExtension<1, 0,
                      "Supervisor-mode view of the state-enable extension">;
 
+def FeatureStdExtSmwid
+    : RISCVExperimentalExtension<0, 1, "Machine-level World Identifier">;
+def FeatureStdExtSmlwid
+    : RISCVExperimentalExtension<0, 1, "Lower-privilege World Identifier">;
+def FeatureStdExtSmlwidlist
+    : RISCVExperimentalExtension<0, 1,
+                                 "Machine-level WID list for lower privilege modes",
+                                 [FeatureStdExtSmwid, FeatureStdExtSmlwid]>;
+def FeatureStdExtSmwiddeleg
+    : RISCVExperimentalExtension<0, 1,
+                                 "World Identifier Delegation to Supervisor Level",
+                                 [FeatureStdExtSmlwid]>;
+def FeatureStdExtSswid
+    : RISCVExperimentalExtension<0, 1, "Supervisor-level World Identifier",
+                                 [FeatureStdExtSmwiddeleg]>;
+
 def FeatureStdExtSsstrict
     : RISCVExtension<1, 0,
                      "No non-conforming extensions are present">;

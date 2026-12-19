@@ -570,3 +570,21 @@ csrrs t2, 0x14F, zero
 csrrs t1, sctrdepth, zero
 # uimm12
 csrrs t2, 0x15F, zero
+
+##################################
+# Supervisor Worlds Registers
+##################################
+
+# slwid
+# name
+# CHECK-INST: csrrs t1, slwid, zero
+# CHECK-ENC: encoding: [0x73,0x23,0x00,0x19]
+# CHECK-INST-ALIAS: csrr t1, slwid
+# uimm12
+# CHECK-INST: csrrs t2, slwid, zero
+# CHECK-ENC: encoding: [0xf3,0x23,0x00,0x19]
+# CHECK-INST-ALIAS: csrr t2, slwid
+# name
+csrrs t1, slwid, zero
+# uimm12
+csrrs t2, 0x190, zero
