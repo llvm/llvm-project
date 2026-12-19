@@ -2071,8 +2071,8 @@ bool FormatEntity::Formatter::Format(const Entry &entry, Stream &s,
       RegisterContextSP reg_ctx =
           m_exe_ctx->GetFramePtr()->GetRegisterContextSP();
       if (reg_ctx) {
-        addr_t pc_loadaddr = reg_ctx->GetPC();
-        if (pc_loadaddr != LLDB_INVALID_ADDRESS) {
+        const ProcessAddress pc_loadaddr = reg_ctx->GetPCProcessAddress();
+        if (pc_loadaddr.GetValue() != LLDB_INVALID_ADDRESS) {
           Address pc;
           pc.SetLoadAddress(pc_loadaddr, m_exe_ctx->GetTargetPtr());
           if (pc == *m_addr) {

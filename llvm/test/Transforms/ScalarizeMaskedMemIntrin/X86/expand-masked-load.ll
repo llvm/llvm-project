@@ -143,7 +143,7 @@ define <2 x i24> @scalarize_v2i24(ptr %p, <2 x i1> %mask, <2 x i24> %passthru) {
 ; CHECK-NEXT:    [[TMP7:%.*]] = icmp ne i2 [[TMP6]], 0
 ; CHECK-NEXT:    br i1 [[TMP7]], label [[COND_LOAD1:%.*]], label [[ELSE2:%.*]]
 ; CHECK:       cond.load1:
-; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
+; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 3
 ; CHECK-NEXT:    [[TMP9:%.*]] = load i24, ptr [[TMP8]], align 1
 ; CHECK-NEXT:    [[TMP10:%.*]] = insertelement <2 x i24> [[RES_PHI_ELSE]], i24 [[TMP9]], i64 1
 ; CHECK-NEXT:    br label [[ELSE2]]
@@ -173,7 +173,7 @@ define <2 x i48> @scalarize_v2i48(ptr %p, <2 x i1> %mask, <2 x i48> %passthru) {
 ; CHECK-NEXT:    [[TMP7:%.*]] = icmp ne i2 [[TMP6]], 0
 ; CHECK-NEXT:    br i1 [[TMP7]], label [[COND_LOAD1:%.*]], label [[ELSE2:%.*]]
 ; CHECK:       cond.load1:
-; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
+; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 6
 ; CHECK-NEXT:    [[TMP9:%.*]] = load i48, ptr [[TMP8]], align 2
 ; CHECK-NEXT:    [[TMP10:%.*]] = insertelement <2 x i48> [[RES_PHI_ELSE]], i48 [[TMP9]], i64 1
 ; CHECK-NEXT:    br label [[ELSE2]]
@@ -183,4 +183,15 @@ define <2 x i48> @scalarize_v2i48(ptr %p, <2 x i1> %mask, <2 x i48> %passthru) {
 ;
   %ret = call <2 x i48> @llvm.masked.load.v2i48.p0(ptr %p, i32 16, <2 x i1> %mask, <2 x i48> %passthru)
   ret <2 x i48> %ret
+}
+
+define <2 x i24> @scalarize_v2i24_const_mask(ptr %p, <2 x i24> %passthru) {
+; CHECK-LABEL: @scalarize_v2i24_const_mask(
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 3
+; CHECK-NEXT:    [[TMP2:%.*]] = load i24, ptr [[TMP1]], align 1
+; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <2 x i24> [[PASSTHRU:%.*]], i24 [[TMP2]], i64 1
+; CHECK-NEXT:    ret <2 x i24> [[TMP3]]
+;
+  %ret = call <2 x i24> @llvm.masked.load.v2i24.p0(ptr align 8 %p, <2 x i1> <i1 false, i1 true>, <2 x i24> %passthru)
+  ret <2 x i24> %ret
 }

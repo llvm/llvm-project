@@ -3869,11 +3869,20 @@ StmtResult SemaOpenMP::ActOnOpenMPAssumeDirective(ArrayRef<OMPClause *> Clauses,
 
 StmtResult SemaOpenMP::ActOnOpenMPMetaDirective(
     SourceLocation StartLoc, SourceLocation EndLoc,
-    ArrayRef<OMPTraitInfo *> TraitInfos, ArrayRef<Stmt *> Variants) {
+    ArrayRef<OMPTraitInfo *> TraitInfos, ArrayRef<Stmt *> Variants,
+    Stmt *SharedStmt) {
   // Without an 'otherwise' clause, the last variant is the implicit one.
   bool HasImplicitOtherwise = Variants.size() == TraitInfos.size() + 1;
   assert((HasImplicitOtherwise || Variants.size() == TraitInfos.size()) &&
          "Expected one variant per metadirective clause");
+  [[maybe_unused]] auto TakesStmt = [](const Stmt *V) {
+    const auto *D = dyn_cast<OMPExecutableDirective>(V);
+    return D && !D->isStandaloneDirective();
+  };
+  assert((SharedStmt ? !llvm::all_of(Variants, TakesStmt)
+                     : llvm::all_of(Variants, TakesStmt) ||
+                           llvm::none_of(Variants, TakesStmt)) &&
+         "Expected a shared statement only for variants that do not take one");
   SmallVector<OMPTraitInfo *, 4> AllTraitInfos(TraitInfos);
   if (HasImplicitOtherwise)
     AllTraitInfos.push_back(&getASTContext().getNewOMPTraitInfo());
@@ -3894,9 +3903,9 @@ StmtResult SemaOpenMP::ActOnOpenMPMetaDirective(
     }
     Conditions.push_back(Cond);
   }
-  return OMPMetaDirective::Create(getASTContext(), StartLoc, EndLoc, Variants,
-                                  Conditions, AllTraitInfos,
-                                  HasImplicitOtherwise);
+  return OMPMetaDirective::Create(
+      getASTContext(), StartLoc, EndLoc, Variants, Conditions, AllTraitInfos,
+      HasImplicitOtherwise, getConstructTraits(), SharedStmt);
 }
 
 OMPRequiresDecl *
@@ -7312,6 +7321,7 @@ StmtResult SemaOpenMP::ActOnOpenMPExecutableDirective(
       case OMPC_grainsize:
       case OMPC_num_tasks:
       case OMPC_final:
+      case OMPC_nogroup:
       case OMPC_priority:
       case OMPC_novariants:
       case OMPC_nocontext:
@@ -7360,7 +7370,6 @@ StmtResult SemaOpenMP::ActOnOpenMPExecutableDirective(
       case OMPC_threads:
       case OMPC_simd:
       case OMPC_map:
-      case OMPC_nogroup:
       case OMPC_defaultmap:
       case OMPC_to:
       case OMPC_from:
@@ -12846,8 +12855,6 @@ class OpenMPAtomicUpdateChecker {
   };
   /// Reference to Sema.
   Sema &SemaRef;
-  /// A location for note diagnostics (when error is found).
-  SourceLocation NoteLoc;
   /// 'x' lvalue part of the source atomic expression.
   Expr *X;
   /// 'expr' rvalue part of the source atomic expression.
@@ -18759,6 +18766,9 @@ OMPClause *SemaOpenMP::ActOnOpenMPSingleExprClause(OpenMPClauseKind Kind,
   case OMPC_nowait:
     Res = ActOnOpenMPNowaitClause(StartLoc, EndLoc, LParenLoc, Expr);
     break;
+  case OMPC_nogroup:
+    Res = ActOnOpenMPNogroupClause(StartLoc, EndLoc, LParenLoc, Expr);
+    break;
   case OMPC_priority:
     Res = ActOnOpenMPPriorityClause(Expr, StartLoc, LParenLoc, EndLoc);
     break;
@@ -18842,7 +18852,6 @@ OMPClause *SemaOpenMP::ActOnOpenMPSingleExprClause(OpenMPClauseKind Kind,
   case OMPC_threads:
   case OMPC_simd:
   case OMPC_map:
-  case OMPC_nogroup:
   case OMPC_dist_schedule:
   case OMPC_defaultmap:
   case OMPC_unknown:
@@ -19348,9 +19357,11 @@ ExprResult SemaOpenMP::VerifyPositiveIntegerConstantInClause(
 
 void SemaOpenMP::setOpenMPDeviceNum(int Num) { DeviceNum = Num; }
 
-void SemaOpenMP::setOpenMPDeviceNumID(StringRef ID) { DeviceNumID = ID; }
-
 int SemaOpenMP::getOpenMPDeviceNum() const { return DeviceNum; }
+
+ArrayRef<llvm::omp::TraitProperty> SemaOpenMP::getConstructTraits() {
+  return DSAStack->getConstructTraits();
+}
 
 void SemaOpenMP::ActOnOpenMPDeviceNum(Expr *DeviceNumExpr) {
   llvm::APSInt Result;
@@ -19367,13 +19378,7 @@ void SemaOpenMP::ActOnOpenMPDeviceNum(Expr *DeviceNumExpr) {
            diag::err_omp_negative_expression_in_clause)
           << "device_num" << 0 << DeviceNumExpr->getSourceRange();
     }
-  } else if (auto *DeclRef = dyn_cast<DeclRefExpr>(DeviceNumExpr)) {
-    // Check if the expression is an identifier
-    IdentifierInfo *IdInfo = DeclRef->getDecl()->getIdentifier();
-    if (IdInfo) {
-      setOpenMPDeviceNumID(IdInfo->getName());
-    }
-  } else {
+  } else if (!isa<DeclRefExpr>(DeviceNumExpr)) {
     Diag(DeviceNumExpr->getExprLoc(), diag::err_expected_expression);
   }
 }
@@ -20605,7 +20610,9 @@ OMPClause *SemaOpenMP::ActOnOpenMPClause(OpenMPClauseKind Kind,
     Res = ActOnOpenMPSIMDClause(StartLoc, EndLoc);
     break;
   case OMPC_nogroup:
-    Res = ActOnOpenMPNogroupClause(StartLoc, EndLoc);
+    Res = ActOnOpenMPNogroupClause(StartLoc, EndLoc,
+                                   /*LParenLoc=*/SourceLocation(),
+                                   /*Condition=*/nullptr);
     break;
   case OMPC_unified_address:
     Res = ActOnOpenMPUnifiedAddressClause(StartLoc, EndLoc);
@@ -20825,8 +20832,40 @@ OMPClause *SemaOpenMP::ActOnOpenMPSIMDClause(SourceLocation StartLoc,
 }
 
 OMPClause *SemaOpenMP::ActOnOpenMPNogroupClause(SourceLocation StartLoc,
-                                                SourceLocation EndLoc) {
-  return new (getASTContext()) OMPNogroupClause(StartLoc, EndLoc);
+                                                SourceLocation EndLoc,
+                                                SourceLocation LParenLoc,
+                                                Expr *Condition) {
+  Expr *ValExpr = Condition;
+  Stmt *HelperValStmt = nullptr;
+  OpenMPDirectiveKind CaptureRegion = OMPD_unknown;
+  if (Condition) {
+    if (!Condition->isValueDependent() && !Condition->isTypeDependent() &&
+        !Condition->isInstantiationDependent() &&
+        !Condition->containsUnexpandedParameterPack()) {
+      ExprResult Val = SemaRef.CheckBooleanCondition(StartLoc, Condition);
+      if (Val.isInvalid())
+        return nullptr;
+
+      ValExpr = SemaRef.MakeFullExpr(Val.get()).get();
+      if (!ValExpr)
+        return nullptr;
+
+      OpenMPDirectiveKind DKind = DSAStack->getCurrentDirective();
+      CaptureRegion = getOpenMPCaptureRegionForClause(
+          DKind, OMPC_nogroup, getLangOpts().getOpenMPVersion());
+      if (CaptureRegion != OMPD_unknown &&
+          !SemaRef.CurContext->isDependentContext()) {
+        llvm::MapVector<const Expr *, DeclRefExpr *> Captures;
+        ExprResult Cap = tryBuildCapture(SemaRef, ValExpr, Captures);
+        if (Cap.isInvalid())
+          return nullptr;
+        ValExpr = Cap.get();
+        HelperValStmt = buildPreInits(getASTContext(), Captures);
+      }
+    }
+  }
+  return new (getASTContext()) OMPNogroupClause(
+      ValExpr, HelperValStmt, CaptureRegion, StartLoc, LParenLoc, EndLoc);
 }
 
 OMPClause *SemaOpenMP::ActOnOpenMPUnifiedAddressClause(SourceLocation StartLoc,

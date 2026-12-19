@@ -1678,6 +1678,7 @@ cc_library(
         "//llvm:Option",
         "//llvm:Support",
         "//llvm:TargetParser",
+        "//llvm:config",
     ],
 )
 
@@ -2045,7 +2046,8 @@ builtin_headers = glob(
     "lib/Headers/cuda_wrappers/algorithm",
     "lib/Headers/cuda_wrappers/complex",
     "lib/Headers/cuda_wrappers/new",
-    "lib/Headers/meta",
+    "lib/Headers/cxx/meta",
+    "lib/Headers/cxx/module.modulemap",
     "lib/Headers/module.modulemap",
     "lib/Headers/openmp_wrappers/cmath",
     "lib/Headers/openmp_wrappers/complex",
@@ -2930,6 +2932,15 @@ cc_binary(
     ],
 )
 
+gentbl_cc_library(
+    name = "repl_opts_gen",
+    strip_include_prefix = "tools/clang-repl",
+    tbl_outs = {"tools/clang-repl/Opts.inc": ["-gen-opt-parser-defs"]},
+    tblgen = "//llvm:llvm-tblgen",
+    td_file = "tools/clang-repl/Opts.td",
+    deps = ["//llvm:OptParserTdFiles"],
+)
+
 cc_binary(
     name = "clang-repl",
     srcs = glob(["tools/clang-repl/*.cpp"]),
@@ -2941,6 +2952,7 @@ cc_binary(
         ":frontend",
         ":interpreter",
         ":lex",
+        ":repl_opts_gen",
         ":sema",
         ":tooling",
         "//llvm:Core",

@@ -238,9 +238,14 @@ GCNSchedStrategy::getGCNTrackerPressure(bool AtTop, SUnit *SU,
   MachineInstr *MI = SU->getInstr();
   if (AtTop)
     return DownwardTracker.bumpDownwardPressure(MI, SRI);
+  GCNRegPressure NewPressure = UpwardTracker.bumpUpwardPressure(*MI);
+#ifdef EXPENSIVE_CHECKS
   GCNUpwardRPTracker TempUpwardTracker(UpwardTracker);
   TempUpwardTracker.recede(*MI);
-  return TempUpwardTracker.getPressure();
+  assert(NewPressure == TempUpwardTracker.getPressure() &&
+         "bumpUpwardPressure disagrees with recede");
+#endif
+  return NewPressure;
 }
 
 void GCNSchedStrategy::initCandidate(SchedCandidate &Cand, SUnit *SU,
@@ -1391,9 +1396,8 @@ bool PreRARematStage::initGCNSchedStage() {
     return false;
 
   // Set up "spilling targets" for all regions.
-  const Function &F = MF.getFunction();
-  unsigned MaxSGPRs = ST.getMaxNumSGPRs(F);
-  unsigned MaxVGPRs = ST.getMaxNumVGPRs(F);
+  unsigned MaxSGPRs = ST.getMaxNumSGPRs(MF);
+  unsigned MaxVGPRs = ST.getMaxNumVGPRs(MF);
 
   const unsigned VGPRBlockSize = MFI.getDynamicVGPRBlockSize();
   bool HasVectorRegisterExcess = false;
@@ -2243,9 +2247,10 @@ void GCNPostScheduleDAGMILive::schedule() {
   ScheduleDAGMI::schedule();
 }
 
-void GCNPostScheduleDAGMILive::finalizeSchedule() {
-  if (HasIGLPInstrs)
+void GCNPostScheduleDAGMILive::exitRegion() {
+  if (HasIGLPInstrs) {
     SavedMutations.swap(Mutations);
-
-  ScheduleDAGMI::finalizeSchedule();
+    HasIGLPInstrs = false;
+  }
+  ScheduleDAGMI::exitRegion();
 }

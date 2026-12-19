@@ -1693,6 +1693,8 @@ LogicalResult ModuleImport::convertAlias(llvm::GlobalAlias *alias) {
   if (alias->hasAtLeastLocalUnnamedAddr())
     aliasOp.setUnnamedAddr(convertUnnamedAddrFromLLVM(alias->getUnnamedAddr()));
   aliasOp.setVisibility_(convertVisibilityFromLLVM(alias->getVisibility()));
+  aliasOp.setDllStorageClass(
+      convertDLLStorageClassFromLLVM(alias->getDLLStorageClass()));
 
   return success();
 }
@@ -1844,6 +1846,8 @@ LogicalResult ModuleImport::convertGlobal(llvm::GlobalVariable *globalVar) {
     globalOp.setPartition(globalVar->getPartition());
   globalOp.setVisibility_(
       convertVisibilityFromLLVM(globalVar->getVisibility()));
+  globalOp.setDllStorageClass(
+      convertDLLStorageClassFromLLVM(globalVar->getDLLStorageClass()));
 
   if (globalVar->hasComdat())
     globalOp.setComdatAttr(comdatMapping.lookup(globalVar->getComdat()));
@@ -3339,18 +3343,10 @@ ModuleImport::convertArgOrResultAttrSet(llvm::AttributeSet llvmAttrSet) {
     if (!llvmAttr.isValid())
       continue;
 
-    // TODO: Import captures(none) as a nocapture unit attribute until the
-    // LLVM dialect switches to the captures representation.
-    if (llvmAttr.hasKindAsEnum() &&
-        llvmAttr.getKindAsEnum() == llvm::Attribute::Captures) {
-      if (llvm::capturesNothing(llvmAttr.getCaptureInfo()))
-        paramAttrs.push_back(
-            builder.getNamedAttr(mlirName, builder.getUnitAttr()));
-      continue;
-    }
-
     Attribute mlirAttr;
-    if (llvmAttr.isTypeAttribute())
+    if (llvmKind == llvm::Attribute::Captures)
+      mlirAttr = builder.getAttr<LLVM::CapturesAttr>(llvmAttr.getCaptureInfo());
+    else if (llvmAttr.isTypeAttribute())
       mlirAttr = TypeAttr::get(convertType(llvmAttr.getValueAsType()));
     else if (llvmAttr.isIntAttribute())
       mlirAttr = builder.getI64IntegerAttr(llvmAttr.getValueAsInt());
@@ -3547,6 +3543,8 @@ LogicalResult ModuleImport::processFunction(llvm::Function *func) {
     funcOp.setPartition(func->getPartition());
 
   funcOp.setVisibility_(convertVisibilityFromLLVM(func->getVisibility()));
+  funcOp.setDllStorageClass(
+      convertDLLStorageClassFromLLVM(func->getDLLStorageClass()));
 
   if (func->hasComdat())
     funcOp.setComdatAttr(comdatMapping.lookup(func->getComdat()));

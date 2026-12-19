@@ -1037,7 +1037,7 @@ define <8 x i16> @test_nontemporal_vp_load_v8i16_P1(ptr %p, i32 zeroext %vl) {
 ; CHECK-RV32VC-NEXT:    c.ntl.p1
 ; CHECK-RV32VC-NEXT:    vle16.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <8 x i16> @llvm.vp.load.v8i16.p0(ptr %p, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !1
+  %x = call <8 x i16> @llvm.vp.load.v8i16.p0(ptr align 2 %p, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !1
   ret <8 x i16> %x
 }
 
@@ -1070,7 +1070,7 @@ define <8 x i16> @test_nontemporal_vp_load_v8i16_PALL(ptr %p, i32 zeroext %vl) {
 ; CHECK-RV32VC-NEXT:    c.ntl.pall
 ; CHECK-RV32VC-NEXT:    vle16.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <8 x i16> @llvm.vp.load.v8i16.p0(ptr %p, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !2
+  %x = call <8 x i16> @llvm.vp.load.v8i16.p0(ptr align 2 %p, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !2
   ret <8 x i16> %x
 }
 
@@ -1103,7 +1103,7 @@ define <8 x i16> @test_nontemporal_vp_load_v8i16_S1(ptr %p, i32 zeroext %vl) {
 ; CHECK-RV32VC-NEXT:    c.ntl.s1
 ; CHECK-RV32VC-NEXT:    vle16.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <8 x i16> @llvm.vp.load.v8i16.p0(ptr %p, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !3
+  %x = call <8 x i16> @llvm.vp.load.v8i16.p0(ptr align 2 %p, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !3
   ret <8 x i16> %x
 }
 
@@ -1136,7 +1136,7 @@ define <8 x i16> @test_nontemporal_vp_load_v8i16_ALL(ptr %p, i32 zeroext %vl) {
 ; CHECK-RV32VC-NEXT:    c.ntl.all
 ; CHECK-RV32VC-NEXT:    vle16.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <8 x i16> @llvm.vp.load.v8i16.p0(ptr %p, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !4
+  %x = call <8 x i16> @llvm.vp.load.v8i16.p0(ptr align 2 %p, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !4
   ret <8 x i16> %x
 }
 
@@ -1168,7 +1168,7 @@ define <8 x i16> @test_nontemporal_vp_load_v8i16_DEFAULT(ptr %p, i32 zeroext %vl
 ; CHECK-RV32VC-NEXT:    c.ntl.all
 ; CHECK-RV32VC-NEXT:    vle16.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <8 x i16> @llvm.vp.load.v8i16.p0(ptr %p, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0
+  %x = call <8 x i16> @llvm.vp.load.v8i16.p0(ptr align 2 %p, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0
   ret <8 x i16> %x
 }
 
@@ -1201,7 +1201,7 @@ define void @test_nontemporal_vp_store_v8i16_P1(<8 x i16> %val, ptr %p, i32 zero
 ; CHECK-RV32VC-NEXT:    c.ntl.p1
 ; CHECK-RV32VC-NEXT:    vse16.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.store.v8i16.p0(<8 x i16> %val, ptr %p, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !1
+  call void @llvm.vp.store.v8i16.p0(<8 x i16> %val, ptr align 2 %p, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !1
   ret void
 }
 
@@ -1234,7 +1234,7 @@ define void @test_nontemporal_vp_store_v8i16_PALL(<8 x i16> %val, ptr %p, i32 ze
 ; CHECK-RV32VC-NEXT:    c.ntl.pall
 ; CHECK-RV32VC-NEXT:    vse16.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.store.v8i16.p0(<8 x i16> %val, ptr %p, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !2
+  call void @llvm.vp.store.v8i16.p0(<8 x i16> %val, ptr align 2 %p, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !2
   ret void
 }
 
@@ -1267,7 +1267,7 @@ define void @test_nontemporal_vp_store_v8i16_S1(<8 x i16> %val, ptr %p, i32 zero
 ; CHECK-RV32VC-NEXT:    c.ntl.s1
 ; CHECK-RV32VC-NEXT:    vse16.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.store.v8i16.p0(<8 x i16> %val, ptr %p, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !3
+  call void @llvm.vp.store.v8i16.p0(<8 x i16> %val, ptr align 2 %p, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !3
   ret void
 }
 
@@ -1300,7 +1300,7 @@ define void @test_nontemporal_vp_store_v8i16_ALL(<8 x i16> %val, ptr %p, i32 zer
 ; CHECK-RV32VC-NEXT:    c.ntl.all
 ; CHECK-RV32VC-NEXT:    vse16.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.store.v8i16.p0(<8 x i16> %val, ptr %p, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !4
+  call void @llvm.vp.store.v8i16.p0(<8 x i16> %val, ptr align 2 %p, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !4
   ret void
 }
 
@@ -1332,7 +1332,7 @@ define void @test_nontemporal_vp_store_v8i16_DEFAULT(<8 x i16> %val, ptr %p, i32
 ; CHECK-RV32VC-NEXT:    c.ntl.all
 ; CHECK-RV32VC-NEXT:    vse16.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.store.v8i16.p0(<8 x i16> %val, ptr %p, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0
+  call void @llvm.vp.store.v8i16.p0(<8 x i16> %val, ptr align 2 %p, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0
   ret void
 }
 
@@ -1369,7 +1369,7 @@ define <8 x i16> @test_nontemporal_vp_gather_v8i16_P1(<8 x ptr> %ptrs, i32 zeroe
 ; CHECK-RV32VC-NEXT:    vluxei32.v v10, (zero), v8
 ; CHECK-RV32VC-NEXT:    vmv.v.v v8, v10
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <8 x i16> @llvm.vp.gather.v8i16.v8p0(<8 x ptr> %ptrs, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !1
+  %x = call <8 x i16> @llvm.vp.gather.v8i16.v8p0(<8 x ptr> align 2 %ptrs, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !1
   ret <8 x i16> %x
 }
 
@@ -1406,7 +1406,7 @@ define <8 x i16> @test_nontemporal_vp_gather_v8i16_PALL(<8 x ptr> %ptrs, i32 zer
 ; CHECK-RV32VC-NEXT:    vluxei32.v v10, (zero), v8
 ; CHECK-RV32VC-NEXT:    vmv.v.v v8, v10
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <8 x i16> @llvm.vp.gather.v8i16.v8p0(<8 x ptr> %ptrs, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !2
+  %x = call <8 x i16> @llvm.vp.gather.v8i16.v8p0(<8 x ptr> align 2 %ptrs, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !2
   ret <8 x i16> %x
 }
 
@@ -1443,7 +1443,7 @@ define <8 x i16> @test_nontemporal_vp_gather_v8i16_S1(<8 x ptr> %ptrs, i32 zeroe
 ; CHECK-RV32VC-NEXT:    vluxei32.v v10, (zero), v8
 ; CHECK-RV32VC-NEXT:    vmv.v.v v8, v10
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <8 x i16> @llvm.vp.gather.v8i16.v8p0(<8 x ptr> %ptrs, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !3
+  %x = call <8 x i16> @llvm.vp.gather.v8i16.v8p0(<8 x ptr> align 2 %ptrs, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !3
   ret <8 x i16> %x
 }
 
@@ -1480,7 +1480,7 @@ define <8 x i16> @test_nontemporal_vp_gather_v8i16_ALL(<8 x ptr> %ptrs, i32 zero
 ; CHECK-RV32VC-NEXT:    vluxei32.v v10, (zero), v8
 ; CHECK-RV32VC-NEXT:    vmv.v.v v8, v10
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <8 x i16> @llvm.vp.gather.v8i16.v8p0(<8 x ptr> %ptrs, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !4
+  %x = call <8 x i16> @llvm.vp.gather.v8i16.v8p0(<8 x ptr> align 2 %ptrs, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !4
   ret <8 x i16> %x
 }
 
@@ -1516,7 +1516,7 @@ define <8 x i16> @test_nontemporal_vp_gather_v8i16_DEFAULT(<8 x ptr> %ptrs, i32 
 ; CHECK-RV32VC-NEXT:    vluxei32.v v10, (zero), v8
 ; CHECK-RV32VC-NEXT:    vmv.v.v v8, v10
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <8 x i16> @llvm.vp.gather.v8i16.v8p0(<8 x ptr> %ptrs, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0
+  %x = call <8 x i16> @llvm.vp.gather.v8i16.v8p0(<8 x ptr> align 2 %ptrs, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0
   ret <8 x i16> %x
 }
 
@@ -1549,7 +1549,7 @@ define void @test_nontemporal_vp_scatter_v8i16_P1(<8 x i16> %val, <8 x ptr> %ptr
 ; CHECK-RV32VC-NEXT:    c.ntl.p1
 ; CHECK-RV32VC-NEXT:    vsoxei32.v v8, (zero), v10
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.scatter.v8i16.v8p0(<8 x i16> %val, <8 x ptr> %ptrs, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !1
+  call void @llvm.vp.scatter.v8i16.v8p0(<8 x i16> %val, <8 x ptr> align 2 %ptrs, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !1
   ret void
 }
 
@@ -1582,7 +1582,7 @@ define void @test_nontemporal_vp_scatter_v8i16_PALL(<8 x i16> %val, <8 x ptr> %p
 ; CHECK-RV32VC-NEXT:    c.ntl.pall
 ; CHECK-RV32VC-NEXT:    vsoxei32.v v8, (zero), v10
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.scatter.v8i16.v8p0(<8 x i16> %val, <8 x ptr> %ptrs, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !2
+  call void @llvm.vp.scatter.v8i16.v8p0(<8 x i16> %val, <8 x ptr> align 2 %ptrs, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !2
   ret void
 }
 
@@ -1615,7 +1615,7 @@ define void @test_nontemporal_vp_scatter_v8i16_S1(<8 x i16> %val, <8 x ptr> %ptr
 ; CHECK-RV32VC-NEXT:    c.ntl.s1
 ; CHECK-RV32VC-NEXT:    vsoxei32.v v8, (zero), v10
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.scatter.v8i16.v8p0(<8 x i16> %val, <8 x ptr> %ptrs, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !3
+  call void @llvm.vp.scatter.v8i16.v8p0(<8 x i16> %val, <8 x ptr> align 2 %ptrs, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !3
   ret void
 }
 
@@ -1648,7 +1648,7 @@ define void @test_nontemporal_vp_scatter_v8i16_ALL(<8 x i16> %val, <8 x ptr> %pt
 ; CHECK-RV32VC-NEXT:    c.ntl.all
 ; CHECK-RV32VC-NEXT:    vsoxei32.v v8, (zero), v10
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.scatter.v8i16.v8p0(<8 x i16> %val, <8 x ptr> %ptrs, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !4
+  call void @llvm.vp.scatter.v8i16.v8p0(<8 x i16> %val, <8 x ptr> align 2 %ptrs, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !4
   ret void
 }
 
@@ -1680,7 +1680,7 @@ define void @test_nontemporal_vp_scatter_v8i16_DEFAULT(<8 x i16> %val, <8 x ptr>
 ; CHECK-RV32VC-NEXT:    c.ntl.all
 ; CHECK-RV32VC-NEXT:    vsoxei32.v v8, (zero), v10
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.scatter.v8i16.v8p0(<8 x i16> %val, <8 x ptr> %ptrs, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0
+  call void @llvm.vp.scatter.v8i16.v8p0(<8 x i16> %val, <8 x ptr> align 2 %ptrs, <8 x i1> splat(i1 true), i32 %vl), !nontemporal !0
   ret void
 }
 
@@ -2041,7 +2041,7 @@ define <4 x i32> @test_nontemporal_vp_load_v4i32_P1(ptr %p, i32 zeroext %vl) {
 ; CHECK-RV32VC-NEXT:    c.ntl.p1
 ; CHECK-RV32VC-NEXT:    vle32.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <4 x i32> @llvm.vp.load.v4i32.p0(ptr %p, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !1
+  %x = call <4 x i32> @llvm.vp.load.v4i32.p0(ptr align 4 %p, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !1
   ret <4 x i32> %x
 }
 
@@ -2074,7 +2074,7 @@ define <4 x i32> @test_nontemporal_vp_load_v4i32_PALL(ptr %p, i32 zeroext %vl) {
 ; CHECK-RV32VC-NEXT:    c.ntl.pall
 ; CHECK-RV32VC-NEXT:    vle32.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <4 x i32> @llvm.vp.load.v4i32.p0(ptr %p, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !2
+  %x = call <4 x i32> @llvm.vp.load.v4i32.p0(ptr align 4 %p, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !2
   ret <4 x i32> %x
 }
 
@@ -2107,7 +2107,7 @@ define <4 x i32> @test_nontemporal_vp_load_v4i32_S1(ptr %p, i32 zeroext %vl) {
 ; CHECK-RV32VC-NEXT:    c.ntl.s1
 ; CHECK-RV32VC-NEXT:    vle32.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <4 x i32> @llvm.vp.load.v4i32.p0(ptr %p, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !3
+  %x = call <4 x i32> @llvm.vp.load.v4i32.p0(ptr align 4 %p, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !3
   ret <4 x i32> %x
 }
 
@@ -2140,7 +2140,7 @@ define <4 x i32> @test_nontemporal_vp_load_v4i32_ALL(ptr %p, i32 zeroext %vl) {
 ; CHECK-RV32VC-NEXT:    c.ntl.all
 ; CHECK-RV32VC-NEXT:    vle32.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <4 x i32> @llvm.vp.load.v4i32.p0(ptr %p, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !4
+  %x = call <4 x i32> @llvm.vp.load.v4i32.p0(ptr align 4 %p, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !4
   ret <4 x i32> %x
 }
 
@@ -2172,7 +2172,7 @@ define <4 x i32> @test_nontemporal_vp_load_v4i32_DEFAULT(ptr %p, i32 zeroext %vl
 ; CHECK-RV32VC-NEXT:    c.ntl.all
 ; CHECK-RV32VC-NEXT:    vle32.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <4 x i32> @llvm.vp.load.v4i32.p0(ptr %p, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0
+  %x = call <4 x i32> @llvm.vp.load.v4i32.p0(ptr align 4 %p, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0
   ret <4 x i32> %x
 }
 
@@ -2205,7 +2205,7 @@ define void @test_nontemporal_vp_store_v4i32_P1(<4 x i32> %val, ptr %p, i32 zero
 ; CHECK-RV32VC-NEXT:    c.ntl.p1
 ; CHECK-RV32VC-NEXT:    vse32.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.store.v4i32.p0(<4 x i32> %val, ptr %p, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !1
+  call void @llvm.vp.store.v4i32.p0(<4 x i32> %val, ptr align 4 %p, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !1
   ret void
 }
 
@@ -2238,7 +2238,7 @@ define void @test_nontemporal_vp_store_v4i32_PALL(<4 x i32> %val, ptr %p, i32 ze
 ; CHECK-RV32VC-NEXT:    c.ntl.pall
 ; CHECK-RV32VC-NEXT:    vse32.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.store.v4i32.p0(<4 x i32> %val, ptr %p, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !2
+  call void @llvm.vp.store.v4i32.p0(<4 x i32> %val, ptr align 4 %p, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !2
   ret void
 }
 
@@ -2271,7 +2271,7 @@ define void @test_nontemporal_vp_store_v4i32_S1(<4 x i32> %val, ptr %p, i32 zero
 ; CHECK-RV32VC-NEXT:    c.ntl.s1
 ; CHECK-RV32VC-NEXT:    vse32.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.store.v4i32.p0(<4 x i32> %val, ptr %p, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !3
+  call void @llvm.vp.store.v4i32.p0(<4 x i32> %val, ptr align 4 %p, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !3
   ret void
 }
 
@@ -2304,7 +2304,7 @@ define void @test_nontemporal_vp_store_v4i32_ALL(<4 x i32> %val, ptr %p, i32 zer
 ; CHECK-RV32VC-NEXT:    c.ntl.all
 ; CHECK-RV32VC-NEXT:    vse32.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.store.v4i32.p0(<4 x i32> %val, ptr %p, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !4
+  call void @llvm.vp.store.v4i32.p0(<4 x i32> %val, ptr align 4 %p, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !4
   ret void
 }
 
@@ -2336,7 +2336,7 @@ define void @test_nontemporal_vp_store_v4i32_DEFAULT(<4 x i32> %val, ptr %p, i32
 ; CHECK-RV32VC-NEXT:    c.ntl.all
 ; CHECK-RV32VC-NEXT:    vse32.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.store.v4i32.p0(<4 x i32> %val, ptr %p, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0
+  call void @llvm.vp.store.v4i32.p0(<4 x i32> %val, ptr align 4 %p, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0
   ret void
 }
 
@@ -2371,7 +2371,7 @@ define <4 x i32> @test_nontemporal_vp_gather_v4i32_P1(<4 x ptr> %ptrs, i32 zeroe
 ; CHECK-RV32VC-NEXT:    c.ntl.p1
 ; CHECK-RV32VC-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> %ptrs, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !1
+  %x = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> align 4 %ptrs, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !1
   ret <4 x i32> %x
 }
 
@@ -2406,7 +2406,7 @@ define <4 x i32> @test_nontemporal_vp_gather_v4i32_PALL(<4 x ptr> %ptrs, i32 zer
 ; CHECK-RV32VC-NEXT:    c.ntl.pall
 ; CHECK-RV32VC-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> %ptrs, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !2
+  %x = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> align 4 %ptrs, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !2
   ret <4 x i32> %x
 }
 
@@ -2441,7 +2441,7 @@ define <4 x i32> @test_nontemporal_vp_gather_v4i32_S1(<4 x ptr> %ptrs, i32 zeroe
 ; CHECK-RV32VC-NEXT:    c.ntl.s1
 ; CHECK-RV32VC-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> %ptrs, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !3
+  %x = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> align 4 %ptrs, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !3
   ret <4 x i32> %x
 }
 
@@ -2476,7 +2476,7 @@ define <4 x i32> @test_nontemporal_vp_gather_v4i32_ALL(<4 x ptr> %ptrs, i32 zero
 ; CHECK-RV32VC-NEXT:    c.ntl.all
 ; CHECK-RV32VC-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> %ptrs, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !4
+  %x = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> align 4 %ptrs, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !4
   ret <4 x i32> %x
 }
 
@@ -2510,7 +2510,7 @@ define <4 x i32> @test_nontemporal_vp_gather_v4i32_DEFAULT(<4 x ptr> %ptrs, i32 
 ; CHECK-RV32VC-NEXT:    c.ntl.all
 ; CHECK-RV32VC-NEXT:    vluxei32.v v8, (zero), v8
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> %ptrs, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0
+  %x = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> align 4 %ptrs, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0
   ret <4 x i32> %x
 }
 
@@ -2543,7 +2543,7 @@ define void @test_nontemporal_vp_scatter_v4i32_P1(<4 x i32> %val, <4 x ptr> %ptr
 ; CHECK-RV32VC-NEXT:    c.ntl.p1
 ; CHECK-RV32VC-NEXT:    vsoxei32.v v8, (zero), v9
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.scatter.v4i32.v4p0(<4 x i32> %val, <4 x ptr> %ptrs, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !1
+  call void @llvm.vp.scatter.v4i32.v4p0(<4 x i32> %val, <4 x ptr> align 4 %ptrs, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !1
   ret void
 }
 
@@ -2576,7 +2576,7 @@ define void @test_nontemporal_vp_scatter_v4i32_PALL(<4 x i32> %val, <4 x ptr> %p
 ; CHECK-RV32VC-NEXT:    c.ntl.pall
 ; CHECK-RV32VC-NEXT:    vsoxei32.v v8, (zero), v9
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.scatter.v4i32.v4p0(<4 x i32> %val, <4 x ptr> %ptrs, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !2
+  call void @llvm.vp.scatter.v4i32.v4p0(<4 x i32> %val, <4 x ptr> align 4 %ptrs, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !2
   ret void
 }
 
@@ -2609,7 +2609,7 @@ define void @test_nontemporal_vp_scatter_v4i32_S1(<4 x i32> %val, <4 x ptr> %ptr
 ; CHECK-RV32VC-NEXT:    c.ntl.s1
 ; CHECK-RV32VC-NEXT:    vsoxei32.v v8, (zero), v9
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.scatter.v4i32.v4p0(<4 x i32> %val, <4 x ptr> %ptrs, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !3
+  call void @llvm.vp.scatter.v4i32.v4p0(<4 x i32> %val, <4 x ptr> align 4 %ptrs, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !3
   ret void
 }
 
@@ -2642,7 +2642,7 @@ define void @test_nontemporal_vp_scatter_v4i32_ALL(<4 x i32> %val, <4 x ptr> %pt
 ; CHECK-RV32VC-NEXT:    c.ntl.all
 ; CHECK-RV32VC-NEXT:    vsoxei32.v v8, (zero), v9
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.scatter.v4i32.v4p0(<4 x i32> %val, <4 x ptr> %ptrs, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !4
+  call void @llvm.vp.scatter.v4i32.v4p0(<4 x i32> %val, <4 x ptr> align 4 %ptrs, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !4
   ret void
 }
 
@@ -2674,7 +2674,7 @@ define void @test_nontemporal_vp_scatter_v4i32_DEFAULT(<4 x i32> %val, <4 x ptr>
 ; CHECK-RV32VC-NEXT:    c.ntl.all
 ; CHECK-RV32VC-NEXT:    vsoxei32.v v8, (zero), v9
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.scatter.v4i32.v4p0(<4 x i32> %val, <4 x ptr> %ptrs, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0
+  call void @llvm.vp.scatter.v4i32.v4p0(<4 x i32> %val, <4 x ptr> align 4 %ptrs, <4 x i1> splat(i1 true), i32 %vl), !nontemporal !0
   ret void
 }
 
@@ -3035,7 +3035,7 @@ define <2 x i64> @test_nontemporal_vp_load_v2i64_P1(ptr %p, i32 zeroext %vl) {
 ; CHECK-RV32VC-NEXT:    c.ntl.p1
 ; CHECK-RV32VC-NEXT:    vle64.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <2 x i64> @llvm.vp.load.v2i64.p0(ptr %p, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !1
+  %x = call <2 x i64> @llvm.vp.load.v2i64.p0(ptr align 8 %p, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !1
   ret <2 x i64> %x
 }
 
@@ -3068,7 +3068,7 @@ define <2 x i64> @test_nontemporal_vp_load_v2i64_PALL(ptr %p, i32 zeroext %vl) {
 ; CHECK-RV32VC-NEXT:    c.ntl.pall
 ; CHECK-RV32VC-NEXT:    vle64.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <2 x i64> @llvm.vp.load.v2i64.p0(ptr %p, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !2
+  %x = call <2 x i64> @llvm.vp.load.v2i64.p0(ptr align 8 %p, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !2
   ret <2 x i64> %x
 }
 
@@ -3101,7 +3101,7 @@ define <2 x i64> @test_nontemporal_vp_load_v2i64_S1(ptr %p, i32 zeroext %vl) {
 ; CHECK-RV32VC-NEXT:    c.ntl.s1
 ; CHECK-RV32VC-NEXT:    vle64.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <2 x i64> @llvm.vp.load.v2i64.p0(ptr %p, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !3
+  %x = call <2 x i64> @llvm.vp.load.v2i64.p0(ptr align 8 %p, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !3
   ret <2 x i64> %x
 }
 
@@ -3134,7 +3134,7 @@ define <2 x i64> @test_nontemporal_vp_load_v2i64_ALL(ptr %p, i32 zeroext %vl) {
 ; CHECK-RV32VC-NEXT:    c.ntl.all
 ; CHECK-RV32VC-NEXT:    vle64.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <2 x i64> @llvm.vp.load.v2i64.p0(ptr %p, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !4
+  %x = call <2 x i64> @llvm.vp.load.v2i64.p0(ptr align 8 %p, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !4
   ret <2 x i64> %x
 }
 
@@ -3166,7 +3166,7 @@ define <2 x i64> @test_nontemporal_vp_load_v2i64_DEFAULT(ptr %p, i32 zeroext %vl
 ; CHECK-RV32VC-NEXT:    c.ntl.all
 ; CHECK-RV32VC-NEXT:    vle64.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <2 x i64> @llvm.vp.load.v2i64.p0(ptr %p, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0
+  %x = call <2 x i64> @llvm.vp.load.v2i64.p0(ptr align 8 %p, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0
   ret <2 x i64> %x
 }
 
@@ -3199,7 +3199,7 @@ define void @test_nontemporal_vp_store_v2i64_P1(<2 x i64> %val, ptr %p, i32 zero
 ; CHECK-RV32VC-NEXT:    c.ntl.p1
 ; CHECK-RV32VC-NEXT:    vse64.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.store.v2i64.p0(<2 x i64> %val, ptr %p, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !1
+  call void @llvm.vp.store.v2i64.p0(<2 x i64> %val, ptr align 8 %p, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !1
   ret void
 }
 
@@ -3232,7 +3232,7 @@ define void @test_nontemporal_vp_store_v2i64_PALL(<2 x i64> %val, ptr %p, i32 ze
 ; CHECK-RV32VC-NEXT:    c.ntl.pall
 ; CHECK-RV32VC-NEXT:    vse64.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.store.v2i64.p0(<2 x i64> %val, ptr %p, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !2
+  call void @llvm.vp.store.v2i64.p0(<2 x i64> %val, ptr align 8 %p, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !2
   ret void
 }
 
@@ -3265,7 +3265,7 @@ define void @test_nontemporal_vp_store_v2i64_S1(<2 x i64> %val, ptr %p, i32 zero
 ; CHECK-RV32VC-NEXT:    c.ntl.s1
 ; CHECK-RV32VC-NEXT:    vse64.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.store.v2i64.p0(<2 x i64> %val, ptr %p, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !3
+  call void @llvm.vp.store.v2i64.p0(<2 x i64> %val, ptr align 8 %p, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !3
   ret void
 }
 
@@ -3298,7 +3298,7 @@ define void @test_nontemporal_vp_store_v2i64_ALL(<2 x i64> %val, ptr %p, i32 zer
 ; CHECK-RV32VC-NEXT:    c.ntl.all
 ; CHECK-RV32VC-NEXT:    vse64.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.store.v2i64.p0(<2 x i64> %val, ptr %p, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !4
+  call void @llvm.vp.store.v2i64.p0(<2 x i64> %val, ptr align 8 %p, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !4
   ret void
 }
 
@@ -3330,7 +3330,7 @@ define void @test_nontemporal_vp_store_v2i64_DEFAULT(<2 x i64> %val, ptr %p, i32
 ; CHECK-RV32VC-NEXT:    c.ntl.all
 ; CHECK-RV32VC-NEXT:    vse64.v v8, (a0)
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.store.v2i64.p0(<2 x i64> %val, ptr %p, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0
+  call void @llvm.vp.store.v2i64.p0(<2 x i64> %val, ptr align 8 %p, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0
   ret void
 }
 
@@ -3365,7 +3365,7 @@ define <2 x i64> @test_nontemporal_vp_gather_v2i64_P1(<2 x ptr> %ptrs, i32 zeroe
 ; CHECK-RV32VC-NEXT:    vluxei32.v v9, (zero), v8
 ; CHECK-RV32VC-NEXT:    vmv.v.v v8, v9
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <2 x i64> @llvm.vp.gather.v2i64.v2p0(<2 x ptr> %ptrs, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !1
+  %x = call <2 x i64> @llvm.vp.gather.v2i64.v2p0(<2 x ptr> align 8 %ptrs, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !1
   ret <2 x i64> %x
 }
 
@@ -3400,7 +3400,7 @@ define <2 x i64> @test_nontemporal_vp_gather_v2i64_PALL(<2 x ptr> %ptrs, i32 zer
 ; CHECK-RV32VC-NEXT:    vluxei32.v v9, (zero), v8
 ; CHECK-RV32VC-NEXT:    vmv.v.v v8, v9
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <2 x i64> @llvm.vp.gather.v2i64.v2p0(<2 x ptr> %ptrs, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !2
+  %x = call <2 x i64> @llvm.vp.gather.v2i64.v2p0(<2 x ptr> align 8 %ptrs, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !2
   ret <2 x i64> %x
 }
 
@@ -3435,7 +3435,7 @@ define <2 x i64> @test_nontemporal_vp_gather_v2i64_S1(<2 x ptr> %ptrs, i32 zeroe
 ; CHECK-RV32VC-NEXT:    vluxei32.v v9, (zero), v8
 ; CHECK-RV32VC-NEXT:    vmv.v.v v8, v9
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <2 x i64> @llvm.vp.gather.v2i64.v2p0(<2 x ptr> %ptrs, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !3
+  %x = call <2 x i64> @llvm.vp.gather.v2i64.v2p0(<2 x ptr> align 8 %ptrs, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !3
   ret <2 x i64> %x
 }
 
@@ -3470,7 +3470,7 @@ define <2 x i64> @test_nontemporal_vp_gather_v2i64_ALL(<2 x ptr> %ptrs, i32 zero
 ; CHECK-RV32VC-NEXT:    vluxei32.v v9, (zero), v8
 ; CHECK-RV32VC-NEXT:    vmv.v.v v8, v9
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <2 x i64> @llvm.vp.gather.v2i64.v2p0(<2 x ptr> %ptrs, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !4
+  %x = call <2 x i64> @llvm.vp.gather.v2i64.v2p0(<2 x ptr> align 8 %ptrs, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !4
   ret <2 x i64> %x
 }
 
@@ -3504,7 +3504,7 @@ define <2 x i64> @test_nontemporal_vp_gather_v2i64_DEFAULT(<2 x ptr> %ptrs, i32 
 ; CHECK-RV32VC-NEXT:    vluxei32.v v9, (zero), v8
 ; CHECK-RV32VC-NEXT:    vmv.v.v v8, v9
 ; CHECK-RV32VC-NEXT:    ret
-  %x = call <2 x i64> @llvm.vp.gather.v2i64.v2p0(<2 x ptr> %ptrs, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0
+  %x = call <2 x i64> @llvm.vp.gather.v2i64.v2p0(<2 x ptr> align 8 %ptrs, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0
   ret <2 x i64> %x
 }
 
@@ -3537,7 +3537,7 @@ define void @test_nontemporal_vp_scatter_v2i64_P1(<2 x i64> %val, <2 x ptr> %ptr
 ; CHECK-RV32VC-NEXT:    c.ntl.p1
 ; CHECK-RV32VC-NEXT:    vsoxei32.v v8, (zero), v9
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.scatter.v2i64.v2p0(<2 x i64> %val, <2 x ptr> %ptrs, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !1
+  call void @llvm.vp.scatter.v2i64.v2p0(<2 x i64> %val, <2 x ptr> align 8 %ptrs, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !1
   ret void
 }
 
@@ -3570,7 +3570,7 @@ define void @test_nontemporal_vp_scatter_v2i64_PALL(<2 x i64> %val, <2 x ptr> %p
 ; CHECK-RV32VC-NEXT:    c.ntl.pall
 ; CHECK-RV32VC-NEXT:    vsoxei32.v v8, (zero), v9
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.scatter.v2i64.v2p0(<2 x i64> %val, <2 x ptr> %ptrs, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !2
+  call void @llvm.vp.scatter.v2i64.v2p0(<2 x i64> %val, <2 x ptr> align 8 %ptrs, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !2
   ret void
 }
 
@@ -3603,7 +3603,7 @@ define void @test_nontemporal_vp_scatter_v2i64_S1(<2 x i64> %val, <2 x ptr> %ptr
 ; CHECK-RV32VC-NEXT:    c.ntl.s1
 ; CHECK-RV32VC-NEXT:    vsoxei32.v v8, (zero), v9
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.scatter.v2i64.v2p0(<2 x i64> %val, <2 x ptr> %ptrs, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !3
+  call void @llvm.vp.scatter.v2i64.v2p0(<2 x i64> %val, <2 x ptr> align 8 %ptrs, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !3
   ret void
 }
 
@@ -3636,7 +3636,7 @@ define void @test_nontemporal_vp_scatter_v2i64_ALL(<2 x i64> %val, <2 x ptr> %pt
 ; CHECK-RV32VC-NEXT:    c.ntl.all
 ; CHECK-RV32VC-NEXT:    vsoxei32.v v8, (zero), v9
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.scatter.v2i64.v2p0(<2 x i64> %val, <2 x ptr> %ptrs, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !4
+  call void @llvm.vp.scatter.v2i64.v2p0(<2 x i64> %val, <2 x ptr> align 8 %ptrs, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0, !riscv-nontemporal-domain !4
   ret void
 }
 
@@ -3668,7 +3668,7 @@ define void @test_nontemporal_vp_scatter_v2i64_DEFAULT(<2 x i64> %val, <2 x ptr>
 ; CHECK-RV32VC-NEXT:    c.ntl.all
 ; CHECK-RV32VC-NEXT:    vsoxei32.v v8, (zero), v9
 ; CHECK-RV32VC-NEXT:    ret
-  call void @llvm.vp.scatter.v2i64.v2p0(<2 x i64> %val, <2 x ptr> %ptrs, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0
+  call void @llvm.vp.scatter.v2i64.v2p0(<2 x i64> %val, <2 x ptr> align 8 %ptrs, <2 x i1> splat(i1 true), i32 %vl), !nontemporal !0
   ret void
 }
 
