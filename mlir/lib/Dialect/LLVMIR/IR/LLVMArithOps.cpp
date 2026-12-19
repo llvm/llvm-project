@@ -151,6 +151,20 @@ OpFoldResult LLVM::OrOp::fold(FoldAdaptor adaptor) {
 }
 
 //===----------------------------------------------------------------------===//
+// XOrOp
+//===----------------------------------------------------------------------===//
+
+OpFoldResult LLVM::XOrOp::fold(FoldAdaptor adaptor) {
+  if (isa_and_nonnull<PoisonAttr>(adaptor.getLhs()))
+    return getLhs();
+  if (isa_and_nonnull<PoisonAttr>(adaptor.getRhs()))
+    return getRhs();
+  if (getLhs() == getRhs())
+    return Builder(getContext()).getZeroAttr(getType());
+  return {};
+}
+
+//===----------------------------------------------------------------------===//
 // UDivOp
 //===----------------------------------------------------------------------===//
 Speculation::Speculatability UDivOp::getSpeculatability() {
