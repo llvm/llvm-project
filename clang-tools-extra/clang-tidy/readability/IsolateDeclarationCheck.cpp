@@ -24,10 +24,22 @@ AST_MATCHER(DeclStmt, onlyDeclaresVariables) {
 } // namespace
 
 void IsolateDeclarationCheck::registerMatchers(MatchFinder *Finder) {
-  Finder->addMatcher(declStmt(onlyDeclaresVariables(), unless(isSingleDecl()),
-                              hasParent(compoundStmt()))
-                         .bind("decl_stmt"),
-                     this);
+  Finder->addMatcher(
+      declStmt(
+          onlyDeclaresVariables(), unless(isSingleDecl()),
+          hasParent(compoundStmt()),
+          optionally(has(varDecl(hasTypeLoc((anyOf(
+              hasDescendant(declRefExpr(to(varDecl().bind(
+                  "ref_decl")))), /// to match where refer to a variable
+              loc(typedefType(hasDeclaration(typedefNameDecl().bind(
+                  "ref_using")))), // to match using and typedef at top
+                                   // level
+              hasDescendant(typedefType(hasDeclaration(typedefNameDecl().bind(
+                  "ref_using") // to match using and typedef nested
+
+                                                       ))))))))))
+          .bind("decl_stmt"),
+      this);
 }
 
 static SourceLocation findStartOfIndirection(SourceLocation Start,
@@ -46,6 +58,30 @@ static SourceLocation findStartOfIndirection(SourceLocation Start,
       return {};
   }
   return Start;
+}
+
+// to check whether reference declaration used in DeclType is coinciding with
+static bool isVarRefCoincide(const VarDecl *RefVarDecl,
+                             const DeclStmt *WholeDecl) {
+  if (!RefVarDecl)
+    return false;
+  return llvm::any_of(WholeDecl->decls(), [RefVarDecl](Decl *D) {
+    if (const auto *VarD = dyn_cast<VarDecl>(D))
+      return RefVarDecl->getNameAsString() == VarD->getNameAsString();
+    return false;
+  });
+}
+
+// to check whether reference using/typedef used in DeclType is coinciding with
+static bool isTypeAliasRefCoincide(const TypedefNameDecl *RefTypeDecl,
+                                   const DeclStmt *WholeDecl) {
+  if (!RefTypeDecl)
+    return false;
+  return llvm::any_of(WholeDecl->decls(), [RefTypeDecl](Decl *D) {
+    if (const auto *VarD = dyn_cast<VarDecl>(D))
+      return RefTypeDecl->getNameAsString() == VarD->getNameAsString();
+    return false;
+  });
 }
 
 static bool isMacroID(SourceRange R) {
@@ -245,11 +281,18 @@ createIsolatedDecls(llvm::ArrayRef<StringRef> Snippets) {
 
 void IsolateDeclarationCheck::check(const MatchFinder::MatchResult &Result) {
   const auto *WholeDecl = Result.Nodes.getNodeAs<DeclStmt>("decl_stmt");
+  const auto *RefVarDecl = Result.Nodes.getNodeAs<VarDecl>("ref_decl");
+  const auto *RefTypeAliasDecl =
+      Result.Nodes.getNodeAs<TypedefNameDecl>("ref_using");
 
   const auto Diag =
       diag(WholeDecl->getBeginLoc(),
            "multiple declarations in a single statement reduces readability");
 
+  // if we have coincide naming with typealias
+  if (isVarRefCoincide(RefVarDecl, WholeDecl) ||
+      isTypeAliasRefCoincide(RefTypeAliasDecl, WholeDecl))
+    return;
   std::optional<std::vector<SourceRange>> PotentialRanges =
       declRanges(WholeDecl, *Result.SourceManager, getLangOpts());
   if (!PotentialRanges)
