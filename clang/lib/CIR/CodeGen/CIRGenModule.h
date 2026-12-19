@@ -41,6 +41,7 @@
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/StringSet.h"
 #include "llvm/Support/Alignment.h"
 #include "llvm/TargetParser/Triple.h"
 
@@ -672,6 +673,9 @@ public:
   /// yet.
   std::map<llvm::StringRef, clang::GlobalDecl> deferredDecls;
 
+  /// Names of resolvers referenced by indirect functions.
+  llvm::StringSet<> referencedIFuncResolvers;
+
   // This is a list of deferred decls which we have seen that *are* actually
   // referenced. These get code generated when the module is done.
   std::vector<clang::GlobalDecl> deferredDeclsToEmit;
@@ -771,6 +775,9 @@ public:
 
   /// Emit a definition for an `__attribute__((alias))` declaration.
   void emitAliasDefinition(GlobalDecl gd);
+
+  /// Emit a definition for an `__attribute__((ifunc))` declaration.
+  void emitIFuncDefinition(GlobalDecl gd);
 
   mlir::Type convertType(clang::QualType type);
 

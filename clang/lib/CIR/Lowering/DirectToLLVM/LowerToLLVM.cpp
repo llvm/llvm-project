@@ -2713,7 +2713,7 @@ static mlir::LogicalResult rewriteCallOrInvoke(
       llvmFnTy = converter->convertType<mlir::LLVM::LLVMFunctionType>(
           fn.getFunctionType());
       assert(llvmFnTy && "Failed to convert function type");
-    } else if (auto alias = mlir::cast<mlir::LLVM::AliasOp>(callee)) {
+    } else if (auto alias = mlir::dyn_cast<mlir::LLVM::AliasOp>(callee)) {
       // If the callee was an alias. In that case,
       // we need to prepend the address of the alias to the operands. The
       // way aliases work in the LLVM dialect is a little counter-intuitive.
@@ -2736,8 +2736,9 @@ static mlir::LogicalResult rewriteCallOrInvoke(
       // Clear the callee attribute because we're calling an alias.
       calleeAttr = {};
       llvmFnTy = mlir::cast<mlir::LLVM::LLVMFunctionType>(alias.getType());
+    } else if (auto ifunc = mlir::dyn_cast<mlir::LLVM::IFuncOp>(callee)) {
+      llvmFnTy = mlir::cast<mlir::LLVM::LLVMFunctionType>(ifunc.getIFuncType());
     } else {
-      // Was this an ifunc?
       return op->emitError("Unexpected callee type!");
     }
   } else { // indirect call
@@ -3419,6 +3420,42 @@ mlir::LogicalResult CIRToLLVMFuncOpLowering::matchAndRewriteAlias(
   return mlir::success();
 }
 
+mlir::LogicalResult CIRToLLVMFuncOpLowering::matchAndRewriteIFunc(
+    cir::FuncOp op, llvm::StringRef resolver, mlir::Type ty,
+    mlir::ConversionPatternRewriter &rewriter) const {
+  mlir::Location loc = op.getLoc();
+
+  cir::CIRDataLayout cirDataLayout(op->getParentOfType<mlir::ModuleOp>());
+  unsigned addressSpace = cirDataLayout.getProgramAddressSpace();
+
+  mlir::Type resolverTy =
+      mlir::LLVM::LLVMPointerType::get(op.getContext(), addressSpace);
+
+  // Build the cached symbol table before creating the replacement.
+  mlir::Operation *symTabOp = mlir::SymbolTable::getNearestSymbolTable(op);
+  symbolTables.getSymbolTable(symTabOp);
+
+  auto ifuncOp = mlir::LLVM::IFuncOp::create(
+      rewriter, loc, op.getName(), ty, resolver, resolverTy,
+      convertLinkage(op.getLinkage()),
+      lowerCIRVisibilityToLLVMVisibility(op.getGlobalVisibility()));
+
+  ifuncOp.setDsoLocal(op.getDsoLocal());
+  ifuncOp.setAddressSpace(addressSpace);
+
+  if (op.getUnnamedAddr())
+    ifuncOp.setUnnamedAddr(mlir::LLVM::UnnamedAddr::Global);
+
+  if (mlir::StringAttr visibility = op.getSymVisibilityAttr())
+    ifuncOp.setSymVisibilityAttr(visibility);
+
+  symbolTables.getSymbolTable(symTabOp).remove(op);
+  rewriter.replaceOp(op, ifuncOp);
+  symbolTables.getSymbolTable(symTabOp).insert(ifuncOp);
+
+  return mlir::success();
+}
+
 mlir::LogicalResult CIRToLLVMFuncOpLowering::matchAndRewrite(
     cir::FuncOp op, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
@@ -3448,6 +3485,10 @@ mlir::LogicalResult CIRToLLVMFuncOpLowering::matchAndRewrite(
   // If this is an alias, it needs to be lowered to llvm::AliasOp.
   if (std::optional<llvm::StringRef> aliasee = op.getAliasee())
     return matchAndRewriteAlias(op, *aliasee, llvmFnTy, adaptor, rewriter);
+
+  // Indirect functions are lowered to LLVM::IFuncOp.
+  if (std::optional<llvm::StringRef> resolver = op.getResolver())
+    return matchAndRewriteIFunc(op, *resolver, llvmFnTy, rewriter);
 
   // LLVMFuncOp expects a single FileLine Location instead of a fused
   // location.

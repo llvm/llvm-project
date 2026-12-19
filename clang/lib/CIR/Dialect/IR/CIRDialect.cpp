@@ -3578,6 +3578,20 @@ ParseResult cir::FuncOp::parse(OpAsmParser &parser, OperationState &state) {
     hasAlias = true;
   }
 
+  bool hasIFunc = false;
+  mlir::StringAttr resolverNameAttr = getResolverAttrName(state.name);
+  if (parser.parseOptionalKeyword("ifunc").succeeded()) {
+    if (parser.parseLParen().failed())
+      return failure();
+    mlir::StringAttr resolverAttr;
+    if (parser.parseSymbolName(resolverAttr).failed())
+      return failure();
+    state.addAttribute(resolverNameAttr, FlatSymbolRefAttr::get(resolverAttr));
+    if (parser.parseRParen().failed())
+      return failure();
+    hasIFunc = true;
+  }
+
   mlir::StringAttr personalityNameAttr = getPersonalityAttrName(state.name);
   if (parser.parseOptionalKeyword("personality").succeeded()) {
     if (parser.parseLParen().failed())
@@ -3701,6 +3715,8 @@ ParseResult cir::FuncOp::parse(OpAsmParser &parser, OperationState &state) {
   if (parseResult.has_value()) {
     if (hasAlias)
       return parser.emitError(loc, "function alias shall not have a body");
+    if (hasIFunc)
+      return parser.emitError(loc, "indirect function shall not have a body");
     if (failed(*parseResult))
       return failure();
     // Function body was parsed, make sure its not empty.
@@ -3711,18 +3727,15 @@ ParseResult cir::FuncOp::parse(OpAsmParser &parser, OperationState &state) {
   return success();
 }
 
-// This function corresponds to `llvm::GlobalValue::isDeclaration` and should
-// have a similar implementation. We don't currently ifuncs or materializable
-// functions, but those should be handled here as they are implemented.
+// This function corresponds to llvm::GlobalValue::isDeclaration
+// and should have a similar implementation. Materializable functions
+// should be handled here when they are implemented.
 bool cir::FuncOp::isDeclaration() {
-  assert(!cir::MissingFeatures::supportIFuncAttr());
+  // Aliases and indirect functions are always definitions.
+  if (getAliasee() || getResolver())
+    return false;
 
-  std::optional<StringRef> aliasee = getAliasee();
-  if (!aliasee)
-    return getFunctionBody().empty();
-
-  // Aliases are always definitions.
-  return false;
+  return getFunctionBody().empty();
 }
 
 bool cir::FuncOp::isCXXSpecialMemberFunction() {
@@ -3779,9 +3792,10 @@ bool cir::FuncOp::isCxxTrivialMemberFunction() {
 }
 
 mlir::Region *cir::FuncOp::getCallableRegion() {
-  // Declarations and aliases have no body to analyze or inline. Returning the
-  // empty region would make interprocedural analyses (e.g. SCCP) treat calls
-  // to them as having no returns, leaving their results uninitialized.
+  // Declarations, aliases and indirect functions have no body to analyze or
+  // inline. Returning the empty region would make interprocedural analyses
+  // (e.g. SCCP) treat calls to them as having no returns, leaving their
+  // results uninitialized.
   if (getBody().empty())
     return nullptr;
   return &getBody();
@@ -3841,6 +3855,12 @@ void cir::FuncOp::print(OpAsmPrinter &p) {
     p << ")";
   }
 
+  if (std::optional<StringRef> resolverName = getResolver()) {
+    p << " ifunc(";
+    p.printSymbolName(*resolverName);
+    p << ")";
+  }
+
   if (getCallingConv() != cir::CallingConv::C) {
     p << " cc(";
     p << stringifyCallingConv(getCallingConv());
@@ -3896,6 +3916,8 @@ void cir::FuncOp::print(OpAsmPrinter &p) {
 }
 
 mlir::LogicalResult cir::FuncOp::verify() {
+  if (getResolver() && !getFunctionBody().empty())
+    return emitOpError("indirect function shall not have a body");
 
   if (failed(verifyResultExtensionAttrs(getOperation(),
                                         getFunctionType().getReturnType(),

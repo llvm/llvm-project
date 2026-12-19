@@ -252,6 +252,12 @@ let cppNamespace = "::cir" in {
         return !$_op.isDeclaration();
       }]
       >,
+      InterfaceMethod<"Return whether this global is an indirect function.",
+      "bool", "isIFunc", (ins), [{}],
+      /*defaultImplementation=*/[{
+        return $_op->hasAttr("resolver");
+      }]
+      >,
       // TODO(cir): Make GlobalAlias a separate op.
       InterfaceMethod<"",
       "void", "setAliasee", (ins "::std::optional<::llvm::StringRef>":$val), [{}],

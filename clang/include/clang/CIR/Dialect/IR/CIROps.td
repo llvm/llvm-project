@@ -4852,6 +4852,7 @@ def CIR_FuncOp : CIR_Op<"func", [
   FunctionOpInterface,
   DeclareOpInterfaceMethods<CIRGlobalValueInterface>,
   HasAtMostOneOfAttrs<["global_ctor_priority", "global_dtor_priority"]>,
+  HasAtMostOneOfAttrs<["aliasee", "resolver"]>,
   IsolatedFromAbove
 ]> {
   let summary = "Declare or define a function";
@@ -4910,11 +4911,20 @@ def CIR_FuncOp : CIR_Op<"func", [
     used later byt he linker to split some global variables into separate
     outputs.
 
+    An indirect function references a resolver through the `resolver`
+    attribute. The resolver returns a pointer to the implementation selected
+    at runtime. Indirect functions have no function body but are considered
+    definitions. The `resolver` and `aliasee` attributes are mutually
+    exclusive.
+
     Example:
 
     ```
     // External function definitions.
     cir.func @abort()
+
+    // Indirect function.
+    cir.func @calculate() -> !s32i ifunc(@resolver)
 
     // A function with internal linkage.
     cir.func internal @count(%x: i64) -> (i64)
@@ -4972,6 +4982,7 @@ def CIR_FuncOp : CIR_Op<"func", [
     OptionalAttr<DictArrayAttr>:$arg_attrs,
     OptionalAttr<DictArrayAttr>:$res_attrs,
     OptionalAttr<FlatSymbolRefAttr>:$aliasee,
+    OptionalAttr<FlatSymbolRefAttr>:$resolver,
     OptionalAttr<CIR_MemoryEffectsAttr>:$memory_effects,
     OptionalAttr<FlatSymbolRefAttr>:$personality,
     CIR_OptionalPriorityAttr:$global_ctor_priority,
@@ -5064,6 +5075,11 @@ def CIR_FuncOp : CIR_Op<"func", [
     mlir::LogicalResult
     matchAndRewriteAlias(cir::FuncOp op, llvm::StringRef aliasee, mlir::Type ty,
                          OpAdaptor adaptor,
+                         mlir::ConversionPatternRewriter &rewriter) const;
+
+    mlir::LogicalResult
+    matchAndRewriteIFunc(cir::FuncOp op, llvm::StringRef resolver,
+                         mlir::Type ty,
                          mlir::ConversionPatternRewriter &rewriter) const;
 
     mutable mlir::LLVM::ComdatOp comdatOp = nullptr;
