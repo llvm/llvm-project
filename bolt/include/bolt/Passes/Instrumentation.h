@@ -99,7 +99,7 @@ private:
                                 BinaryBasicBlock::iterator &Iter,
                                 BinaryFunction &FromFunction, uint32_t From);
 
-  void createAuxiliaryFunctions(BinaryContext &BC);
+  Error createAuxiliaryFunctions(BinaryContext &BC);
 
   uint32_t getFDSize() const;
 
