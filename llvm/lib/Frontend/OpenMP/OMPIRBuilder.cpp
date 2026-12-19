@@ -1458,7 +1458,8 @@ OpenMPIRBuilder::createBarrier(const LocationDescription &Loc, Directive Kind,
       Args);
 
   if (UseCancelBarrier && CheckCancelFlag)
-    if (Error Err = emitCancelationCheckImpl(Result, OMPD_parallel))
+    if (Error Err = emitCancelationCheckImpl(Result, OMPD_parallel,
+                                             /*FromCancelBarrier=*/true))
       return Err;
 
   return Builder.saveIP();
@@ -1653,7 +1654,8 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::emitKernelLaunch(
 }
 
 Error OpenMPIRBuilder::emitCancelationCheckImpl(
-    Value *CancelFlag, omp::Directive CanceledDirective) {
+    Value *CancelFlag, omp::Directive CanceledDirective,
+    bool FromCancelBarrier) {
   assert(isLastFinalizationInfoCancellable(CanceledDirective) &&
          "Unexpected cancellation!");
 
@@ -1686,6 +1688,8 @@ Error OpenMPIRBuilder::emitCancelationCheckImpl(
     return FiniBBOrErr.takeError();
   Builder.SetInsertPoint(CancellationBlock);
   Builder.CreateBr(*FiniBBOrErr);
+  if (FromCancelBarrier)
+    FinalizationStack.back().CancelBarrierBlocks.push_back(CancellationBlock);
 
   // The continuation block is where code generation continues.
   Builder.SetInsertPoint(NonCancellationBlock->begin());
@@ -2078,7 +2082,12 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createParallel(
       PRegBodyBB->splitBasicBlock(UI, "omp.par.pre_finalize");
   BasicBlock *PRegExitBB = PRegPreFiniBB->splitBasicBlock(UI, "omp.par.exit");
 
-  auto FiniCBWrapper = [&](InsertPointTy IP) {
+  // A cancellable parallel region is left through a cancel barrier after the
+  // finalization code, so that the threads that cancelled meet the threads
+  // that did not. It is created together with the finalization block.
+  BasicBlock *ExitBarrierBB = nullptr;
+
+  auto FiniCBWrapper = [&](InsertPointTy IP) -> Error {
     // Hide "open-ended" blocks from the given FiniCB by setting the right jump
     // target to the region exit block.
     if (IP == IP.getNodeParent()->end()) {
@@ -2090,6 +2099,23 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createParallel(
     assert(IP.getNodeParent()->getTerminator()->getNumSuccessors() == 1 &&
            IP.getNodeParent()->getTerminator()->getSuccessor(0) == PRegExitBB &&
            "Unexpected insertion point for finalization call!");
+    if (IsCancellable) {
+      IRBuilder<>::InsertPointGuard IPG(Builder);
+      BasicBlock *FiniBB = IP.getNodeParent();
+      ExitBarrierBB =
+          BasicBlock::Create(Builder.getContext(), "omp.par.exit.barrier",
+                             FiniBB->getParent(), FiniBB->getNextNode());
+      Builder.SetInsertPoint(ExitBarrierBB);
+      Instruction *ExitBr = Builder.CreateBr(PRegExitBB);
+      InsertPointOrErrorTy AfterIP = createBarrier(
+          LocationDescription(InsertPointTy(ExitBr->getIterator()),
+                              Builder.getCurrentDebugLocation()),
+          OMPD_unknown, /*ForceSimpleCall=*/false,
+          /*CheckCancelFlag=*/false);
+      if (!AfterIP)
+        return AfterIP.takeError();
+      FiniBB->getTerminator()->setSuccessor(0, ExitBarrierBB);
+    }
     return FiniCB(IP);
   };
 
@@ -2333,6 +2359,35 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createParallel(
     // There's currently a branch to omp.par.exit. Delete it. We will get there
     // via the fini block
     Builder.GetInsertBlock()->getTerminator()->eraseFromParent();
+  }
+
+  if (ExitBarrierBB) {
+    if (FiniInfo.CancelBarrierBlocks.empty()) {
+      MergeBlockIntoPredecessor(ExitBarrierBB);
+    } else {
+      // A thread that saw the cancellation in a cancel barrier has already met
+      // all other threads in it, including those waiting in the exit barrier.
+      // It must run the finalization code but not wait in the exit barrier,
+      // which no other thread would reach.
+      BasicBlock *FiniBB = *FiniBBOrErr;
+      PHINode *SkipExitBarrier =
+          PHINode::Create(Builder.getInt1Ty(), pred_size(FiniBB),
+                          "omp.par.skip.exit.barrier", FiniBB->begin());
+      for (BasicBlock *Pred : predecessors(FiniBB))
+        SkipExitBarrier->addIncoming(
+            Builder.getInt1(is_contained(FiniInfo.CancelBarrierBlocks, Pred)),
+            Pred);
+      // The branches into the exit barrier are created by FiniCB, not here, so
+      // they need not be unconditional. Make the choice in a block of our own
+      // in front of the exit barrier.
+      BasicBlock *ExitCheckBB = ExitBarrierBB->splitBasicBlockBefore(
+          ExitBarrierBB->begin(), "omp.par.exit.check");
+      Instruction *Br = ExitCheckBB->getTerminator();
+      CondBrInst *SkipBr = CondBrInst::Create(SkipExitBarrier, PRegExitBB,
+                                              ExitBarrierBB, Br->getIterator());
+      SkipBr->setDebugLoc(Br->getDebugLoc());
+      Br->eraseFromParent();
+    }
   }
 
   // Register the outlined info.

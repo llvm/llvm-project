@@ -30,24 +30,31 @@ llvm.func @test() {
 // CHECK:         br i1 %[[VAL_14]], label %[[VAL_15:.*]], label %[[VAL_16:.*]]
 // CHECK:       omp.par.region1.cncl:                             ; preds = %[[VAL_11]]
 // CHECK:         br label %[[FINI:.*]]
-// CHECK:       .fini:
-// CHECK:         %[[TID:.*]] = call i32 @__kmpc_global_thread_num(ptr @1)
-// CHECK:         %[[CNCL_BARRIER:.*]] = call i32 @__kmpc_cancel_barrier(ptr @2, i32 %[[TID]])
-// CHECK:         br label %[[EXIT_STUB:.*]]
+// A thread that sees the cancellation in the barrier has already met the
+// cancelling thread there, so it must not wait in the exit barrier again.
+// CHECK:       [[FINI]]:
+// CHECK-NEXT:    %[[SKIP:.*]] = phi i1 [ false, %[[PRE_FINI:[^ ,]+]] ], [ true, %[[BARRIER_CNCL:[^ ,]+]] ], [ false, %[[VAL_16]] ]
+// CHECK-NEXT:    br label %[[EXIT_CHECK:[^ ,]+]]
+// CHECK:       [[EXIT_CHECK]]:
+// CHECK-NEXT:    br i1 %[[SKIP]], label %[[EXIT_STUB:[^ ,]+]], label %[[EXIT_BARRIER:[^ ,]+]]
+// CHECK:       [[EXIT_BARRIER]]:
+// CHECK-NEXT:    %[[TID:.*]] = call i32 @__kmpc_global_thread_num(ptr @1)
+// CHECK-NEXT:    %[[CNCL_BARRIER:.*]] = call i32 @__kmpc_cancel_barrier(ptr @2, i32 %[[TID]])
+// CHECK-NEXT:    br label %[[EXIT_STUB]]
 // CHECK:       omp.par.region1.split:                            ; preds = %[[VAL_11]]
 // CHECK:         %[[VAL_20:.*]] = call i32 @__kmpc_global_thread_num(ptr @1)
 // CHECK:         %[[VAL_21:.*]] = call i32 @__kmpc_cancel_barrier(ptr @3, i32 %[[VAL_20]])
 // CHECK:         %[[VAL_22:.*]] = icmp eq i32 %[[VAL_21]], 0
-// CHECK:         br i1 %[[VAL_22]], label %[[VAL_23:.*]], label %[[VAL_24:.*]]
-// CHECK:       omp.par.region1.split.cncl:                       ; preds = %[[VAL_15]]
+// CHECK:         br i1 %[[VAL_22]], label %[[VAL_23:.*]], label %[[BARRIER_CNCL]]
+// CHECK:       [[BARRIER_CNCL]]:                       ; preds = %[[VAL_15]]
 // CHECK:         br label %[[FINI]]
 // CHECK:       omp.par.region1.split.cont:                       ; preds = %[[VAL_15]]
 // CHECK:         br label %[[VAL_25:.*]]
 // CHECK:       omp.region.cont:                                  ; preds = %[[VAL_23]]
 // CHECK:         br label %[[VAL_26:.*]]
-// CHECK:       omp.par.pre_finalize:                             ; preds = %[[VAL_25]]
+// CHECK:       [[PRE_FINI]]:                             ; preds = %[[VAL_25]]
 // CHECK:         br label %[[FINI]]
-// CHECK:       omp.par.exit.exitStub:
+// CHECK:       [[EXIT_STUB]]:
 // CHECK:         ret void
 
 llvm.func @after_empty_sections()
