@@ -3,10 +3,10 @@
 
 target triple = "x86_64-unknown-linux-gnu"
 
-; Interleave groups after the early exit need masking, which X86 lacks. Guard
-; the interleave group with a "no lane early exits" condition rather than
-; predicating it under an early-exit mask; on an early exit, the remaining
-; iterations run in the scalar loop.
+; Interleaved stores after the early exit need masking, which X86 lacks. Skip
+; them if any lane exits and resume the scalar loop at the first lane of that
+; vector iteration. TODO: The interleave group is still invalidated, as the
+; cost model treats the skipped stores as predicated.
 define void @interleaved_stores_after_early_exit(ptr noalias %dst, ptr align 2 dereferenceable(40) %src) {
 ; CHECK-LABEL: define void @interleaved_stores_after_early_exit(
 ; CHECK-SAME: ptr noalias [[DST:%.*]], ptr align 2 dereferenceable(40) [[SRC:%.*]]) {
@@ -89,9 +89,7 @@ exit:
   ret void
 }
 
-; Interleave groups before the early exit are also handled by effectively
-; sinking them after the "no lane early exits" condition in the vector loop,
-; keeping the original scalar loop for the tail.
+; Interleaved stores before the early exit are sunk into the same skipped block.
 define void @interleaved_stores_before_early_exit(ptr noalias %dst, ptr align 2 dereferenceable(40) %src) {
 ; CHECK-LABEL: define void @interleaved_stores_before_early_exit(
 ; CHECK-SAME: ptr noalias [[DST:%.*]], ptr align 2 dereferenceable(40) [[SRC:%.*]]) {

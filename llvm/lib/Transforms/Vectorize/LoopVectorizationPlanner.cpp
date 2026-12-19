@@ -122,10 +122,14 @@ bool VFSelectionContext::canMaskAccess(const VPInstruction &MemI) const {
   Type *ScalarTy = vputils::getLoadStoreValueType(&MemI);
   std::optional<int64_t> Stride =
       vputils::getConstantStride(Addr, ScalarTy, PSE, TheLoop);
-  return (Stride == 1 || Stride == -1) &&
-         isLegalMaskedLoadOrStore(
-             IsLoad, ScalarTy, getLoadStoreAlignment(MemI.getUnderlyingInstr()),
-             Addr->getScalarType()->getPointerAddressSpace());
+  Align Alignment = getLoadStoreAlignment(MemI.getUnderlyingInstr());
+  bool IsConsecutive = Stride == 1 || Stride == -1;
+  return (IsConsecutive &&
+          isLegalMaskedLoadOrStore(
+              IsLoad, ScalarTy, Alignment,
+              Addr->getScalarType()->getPointerAddressSpace())) ||
+         isLegalGatherOrScatter(IsLoad, ScalarTy, Alignment,
+                                ElementCount::getFixed(1));
 }
 
 bool VFSelectionContext::supportsScalableVectors() const {
