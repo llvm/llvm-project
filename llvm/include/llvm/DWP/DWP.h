@@ -126,11 +126,21 @@ public:
   /// Zero-copy: stores a reference to the input data without copying.
   /// Flushes any pending inline data first to preserve output order.
   void emitBytes(StringRef Data) {
-    if (!Data.empty()) {
-      auto &SD = Sections[CurrentSection];
-      SD.flushBuffer();
-      SD.Chunks.push_back(Data);
+    if (Data.empty())
+      return;
+    auto &SD = Sections[CurrentSection];
+    // Extend the previous chunk if Data directly follows it in the same input,
+    // as consecutive strings and units often do.
+    if (SD.Buffer.empty() && !SD.Chunks.empty() &&
+        SD.Chunks.back().end() == Data.begin() &&
+        (SD.OwnedBuffers.empty() ||
+         SD.Chunks.back().data() != SD.OwnedBuffers.back().data())) {
+      StringRef &Last = SD.Chunks.back();
+      Last = StringRef(Last.data(), Last.size() + Data.size());
+      return;
     }
+    SD.flushBuffer();
+    SD.Chunks.push_back(Data);
   }
 
   void emitIntValue(uint64_t Value, unsigned Size) {
@@ -153,30 +163,6 @@ public:
   Error write(raw_pwrite_stream &OS) {
     return IsWASM ? writeWASM(OS) : writeELF(OS);
   }
-};
-
-class DWPStringPool {
-  DWPWriter &Out;
-  DenseMap<StringRef, uint64_t> Pool;
-  uint64_t Offset = 0;
-
-public:
-  DWPStringPool(DWPWriter &Out) : Out(Out) {}
-
-  uint64_t getOffset(const char *Str, unsigned Length) {
-    assert(strlen(Str) + 1 == Length && "Ensure length hint is correct");
-
-    StringRef Key(Str, Length);
-    auto Pair = Pool.insert(std::make_pair(Key, Offset));
-    if (Pair.second) {
-      Out.emitBytes(Key);
-      Offset += Length;
-    }
-
-    return Pair.first->second;
-  }
-
-  void clear() { Pool = DenseMap<StringRef, uint64_t>(); }
 };
 
 struct UnitIndexEntry {
@@ -224,6 +210,9 @@ struct CompileUnitIdentifiers {
   const char *DWOName = "";
 };
 
+/// Merge \p Inputs into \p Out and, if \p OS is non-null, write the result.
+/// Inputs are loaded and their string tables merged in parallel according to
+/// llvm::parallel::strategy; the output does not depend on the thread count.
 LLVM_ABI Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
                      OnCuIndexOverflow OverflowOptValue,
                      Dwarf64StrOffsetsPromotion StrOffsetsOptValue,

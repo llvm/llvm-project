@@ -36,3 +36,8 @@ def prioritizeDiscardPath : Joined<["-", "--"], "prioritize-discard-path=">,
   HelpText<"In soft-stop mode, prefer discarding DWO files whose real paths start "
            "with the given prefix when CU index overflow occurs.">,
   MetaVarName<"<path>">;
+
+def threads_EQ : Joined<["-", "--"], "threads=">,
+  HelpText<"Number of threads to use. '1' disables multi-threading. By default "
+           "up to 16 threads are used.">,
+  MetaVarName<"<N>">;
