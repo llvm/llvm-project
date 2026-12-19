@@ -3241,6 +3241,8 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
            DirectConversionPattern<spirv::CLMadOp, LLVM::FMulAddOp>,
            DirectConversionPattern<spirv::CLFMaxOp, LLVM::MaxNumOp>,
            DirectConversionPattern<spirv::CLFMinOp, LLVM::MinNumOp>,
+           DirectConversionPattern<spirv::CLFMaxCommonOp, LLVM::MaxNumOp>,
+           DirectConversionPattern<spirv::CLFMinCommonOp, LLVM::MinNumOp>,
            DirectConversionPattern<spirv::CLLdexpOp, LLVM::LoadExpOp>,
            DirectConversionPattern<spirv::CLLogOp, LLVM::LogOp>,
            DirectConversionPattern<spirv::CLLog2Op, LLVM::Log2Op>,

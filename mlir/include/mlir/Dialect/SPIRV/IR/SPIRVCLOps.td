@@ -569,6 +569,30 @@ def SPIRV_CLFMaxOp : SPIRV_CLBinaryArithmeticOp<"fmax", 27, SPIRV_Float> {
 
 // -----
 
+def SPIRV_CLFMaxCommonOp : SPIRV_CLBinaryArithmeticOp<"fmax_common", 97, SPIRV_Float> {
+  let summary = "Return maximum of two finite floating-point operands";
+
+  let description = [{
+    Returns y if x < y, otherwise it returns x. If x or y are infinite or NaN,
+    the resulting values are poison.
+
+    Result Type, x and y must be floating-point or vector(2,3,4,8,16) of
+    floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.fmax_common %0, %1 : f32
+    %3 = spirv.CL.fmax_common %0, %1 : vector<3xf16>
+    ```
+  }];
+}
+
+// -----
+
 def SPIRV_CLFMinOp : SPIRV_CLBinaryArithmeticOp<"fmin", 28, SPIRV_Float> {
   let summary = "Return minimum of two floating-point operands";
 
@@ -585,6 +609,30 @@ def SPIRV_CLFMinOp : SPIRV_CLBinaryArithmeticOp<"fmin", 28, SPIRV_Float> {
     ```mlir
     %2 = spirv.CL.fmin %0, %1 : f32
     %3 = spirv.CL.fmin %0, %1 : vector<3xf16>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLFMinCommonOp : SPIRV_CLBinaryArithmeticOp<"fmin_common", 98, SPIRV_Float> {
+  let summary = "Return minimum of two finite floating-point operands";
+
+  let description = [{
+    Returns y if y < x, otherwise it returns x. If x or y are infinite or NaN,
+    the resulting values are poison.
+
+    Result Type, x and y must be floating-point or vector(2,3,4,8,16) of
+    floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.fmin_common %0, %1 : f32
+    %3 = spirv.CL.fmin_common %0, %1 : vector<3xf16>
     ```
   }];
 }
