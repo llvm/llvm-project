@@ -9,18 +9,82 @@
 %struct.S16 = type { i16, i16 }
 %struct.S32 = type { i32, i32 }
 
+; A wrapping negation of INT_MIN must still be negative when shifted.
+define i16 @neg_shift_i16(i16 %x, i16 %k) {
+; CHECK-LABEL: neg_shift_i16(
+; CHECK:       {
+; CHECK-NEXT:    .reg .b16 %rs<4>;
+; CHECK-NEXT:    .reg .b32 %r<5>;
+; CHECK-EMPTY:
+; CHECK-NEXT:  // %bb.0:
+; CHECK-NEXT:    ld.param.b16 %rs1, [neg_shift_i16_param_0];
+; CHECK-NEXT:    cvt.s32.s16 %r1, %rs1;
+; CHECK-NEXT:    neg.s32 %r2, %r1;
+; CHECK-NEXT:    cvt.u16.u32 %rs2, %r2;
+; CHECK-NEXT:    ld.param.b16 %r3, [neg_shift_i16_param_1];
+; CHECK-NEXT:    shr.s16 %rs3, %rs2, %r3;
+; CHECK-NEXT:    cvt.u32.u16 %r4, %rs3;
+; CHECK-NEXT:    st.param.b32 [func_retval0], %r4;
+; CHECK-NEXT:    ret;
+  %neg = sub i16 0, %x
+  %r = ashr i16 %neg, %k
+  ret i16 %r
+}
+
+define i16 @neg_nsw_i16(i16 %x, i16 %k) {
+; CHECK-LABEL: neg_nsw_i16(
+; CHECK:       {
+; CHECK-NEXT:    .reg .b16 %rs<4>;
+; CHECK-NEXT:    .reg .b32 %r<3>;
+; CHECK-EMPTY:
+; CHECK-NEXT:  // %bb.0:
+; CHECK-NEXT:    ld.param.b16 %rs1, [neg_nsw_i16_param_0];
+; CHECK-NEXT:    neg.s16 %rs2, %rs1;
+; CHECK-NEXT:    ld.param.b16 %r1, [neg_nsw_i16_param_1];
+; CHECK-NEXT:    shr.s16 %rs3, %rs2, %r1;
+; CHECK-NEXT:    cvt.u32.u16 %r2, %rs3;
+; CHECK-NEXT:    st.param.b32 [func_retval0], %r2;
+; CHECK-NEXT:    ret;
+  %neg = sub nsw i16 0, %x
+  %r = ashr i16 %neg, %k
+  ret i16 %r
+}
+
+define i16 @neg_bounded_i16(i16 %x, i16 %k) {
+; CHECK-LABEL: neg_bounded_i16(
+; CHECK:       {
+; CHECK-NEXT:    .reg .b16 %rs<5>;
+; CHECK-NEXT:    .reg .b32 %r<3>;
+; CHECK-EMPTY:
+; CHECK-NEXT:  // %bb.0:
+; CHECK-NEXT:    ld.param.b16 %rs1, [neg_bounded_i16_param_0];
+; CHECK-NEXT:    shr.s16 %rs2, %rs1, 1;
+; CHECK-NEXT:    ld.param.b16 %r1, [neg_bounded_i16_param_1];
+; CHECK-NEXT:    neg.s16 %rs3, %rs2;
+; CHECK-NEXT:    shr.s16 %rs4, %rs3, %r1;
+; CHECK-NEXT:    cvt.u32.u16 %r2, %rs4;
+; CHECK-NEXT:    st.param.b32 [func_retval0], %r2;
+; CHECK-NEXT:    ret;
+  %s = ashr i16 %x, 1
+  %neg = sub i16 0, %s
+  %r = ashr i16 %neg, %k
+  ret i16 %r
+}
+
 define i16 @abs_i16(i16 %a) {
 ; CHECK-LABEL: abs_i16(
 ; CHECK:       {
 ; CHECK-NEXT:    .reg .b16 %rs<4>;
-; CHECK-NEXT:    .reg .b32 %r<2>;
+; CHECK-NEXT:    .reg .b32 %r<4>;
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  // %bb.0:
 ; CHECK-NEXT:    ld.param.b16 %rs1, [abs_i16_param_0];
-; CHECK-NEXT:    neg.s16 %rs2, %rs1;
+; CHECK-NEXT:    cvt.s32.s16 %r1, %rs1;
+; CHECK-NEXT:    neg.s32 %r2, %r1;
+; CHECK-NEXT:    cvt.u16.u32 %rs2, %r2;
 ; CHECK-NEXT:    max.s16 %rs3, %rs1, %rs2;
-; CHECK-NEXT:    cvt.u32.u16 %r1, %rs3;
-; CHECK-NEXT:    st.param.b32 [func_retval0], %r1;
+; CHECK-NEXT:    cvt.u32.u16 %r3, %rs3;
+; CHECK-NEXT:    st.param.b32 [func_retval0], %r3;
 ; CHECK-NEXT:    ret;
   %neg = sub i16 0, %a
   %abs.cond = icmp sge i16 %a, 0

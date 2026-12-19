@@ -1,0 +1,55 @@
+# RUN: llc -mtriple=x86_64-- -mattr=+avx512f -run-pass=liveintervals,two-address-instruction -verify-machineinstrs -o - %s | FileCheck %s
+
+# The shared inputs stay live across the FMAs, making it profitable to
+# unfold loads and commute. An EVEX writemask can suppress memory accesses,
+# including the scalar broadcast when all lanes are masked off (LangRef,
+# llvm.masked.load). An ordinary full-width load or scalar broadcast folded
+# into a masked FMA can still be unfolded.
+
+---
+name: masked_fma
+tracksRegLiveness: true
+body: |
+  ; CHECK-LABEL: name: masked_fma
+  ; CHECK: [[BASE:%[0-9]+]]:gr64 = COPY $rdi
+  ; CHECK: [[MASK:%[0-9]+]]:vk16wm = COPY $k1
+  ; CHECK-NOT: = {{.*}} :: (load
+  ; CHECK: VFMADD231PSZmkz {{%[0-9]+}}, [[MASK]], {{%[0-9]+}}, [[BASE]], 1, $noreg, 0, $noreg
+  ; CHECK-NOT: = {{.*}} :: (load
+  ; CHECK: VFMADD231PSZmbkz {{%[0-9]+}}, [[MASK]], {{%[0-9]+}}, [[BASE]], 1, $noreg, 64, $noreg
+  ; CHECK: VMOVUPSZrm [[BASE]], 1, $noreg, 128, $noreg
+  ; CHECK: VBROADCASTSSZrm [[BASE]], 1, $noreg, 192, $noreg
+  ; CHECK: VFMADD231PSZmkz {{.*}} [[BASE]], 1, $noreg, 256, $noreg
+  ; CHECK: VFMADD231PSZmkz {{.*}} [[BASE]], 1, $noreg, 320, $noreg
+  ; CHECK: VFMADD231PSZmkz {{.*}} [[BASE]], 1, $noreg, 384, $noreg
+  ; CHECK: VMOVUPSZrm [[BASE]], 1, $noreg, 448, $noreg
+  ; CHECK: VBROADCASTSSZrm [[BASE]], 1, $noreg, 512, $noreg
+  bb.0:
+    liveins: $rdi, $k1, $zmm0, $zmm1
+
+    %0:gr64 = COPY $rdi
+    %1:vk16wm = COPY $k1
+    %2:vr512 = COPY $zmm0
+    %3:vr512 = COPY $zmm1
+    %4:vr512 = VFMADD231PSZmkz %2, %1, %3, %0, 1, $noreg, 0, $noreg, implicit $mxcsr :: (load unknown-size, align 4)
+    %5:vr512 = VFMADD231PSZmbkz %2, %1, %3, %0, 1, $noreg, 64, $noreg, implicit $mxcsr :: (load unknown-size, align 4)
+    %6:vr512 = VFMADD231PSZm %2, %3, %0, 1, $noreg, 128, $noreg, implicit $mxcsr :: (load (s512), align 4)
+    %7:vr512 = VFMADD231PSZmb %2, %3, %0, 1, $noreg, 192, $noreg, implicit $mxcsr :: (load (s32))
+    %8:vr512 = VFMADD231PSZmkz %2, %1, %3, %0, 1, $noreg, 256, $noreg, implicit $mxcsr
+    %9:vr512 = VFMADD231PSZmkz %2, %1, %3, %0, 1, $noreg, 320, $noreg, implicit $mxcsr :: (load (s32))
+    %10:vr512 = VFMADD231PSZmkz %2, %1, %3, %0, 1, $noreg, 384, $noreg, implicit $mxcsr :: (load (s512), align 4), (load unknown-size, align 4)
+    %11:vr512 = VFMADD231PSZmkz %2, %1, %3, %0, 1, $noreg, 448, $noreg, implicit $mxcsr :: (load (s512), align 4)
+    %12:vr512 = VFMADD231PSZmbkz %2, %1, %3, %0, 1, $noreg, 512, $noreg, implicit $mxcsr :: (load (s32))
+    %13:vr512 = VFMADD231PSZm %2, %3, %0, 1, $noreg, 576, $noreg, implicit $mxcsr :: (load (s512), align 4)
+    $zmm0 = COPY %4
+    $zmm1 = COPY %5
+    $zmm2 = COPY %6
+    $zmm3 = COPY %7
+    $zmm4 = COPY %8
+    $zmm5 = COPY %9
+    $zmm6 = COPY %10
+    $zmm7 = COPY %11
+    $zmm8 = COPY %12
+    $zmm9 = COPY %13
+    RET 0, implicit $zmm0, implicit $zmm1, implicit $zmm2, implicit $zmm3, implicit $zmm4, implicit $zmm5, implicit $zmm6, implicit $zmm7, implicit $zmm8, implicit $zmm9
+...

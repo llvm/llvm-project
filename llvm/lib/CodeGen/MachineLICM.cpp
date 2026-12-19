@@ -1409,13 +1409,11 @@ MachineInstr *MachineLICMImpl::ExtractHoistableLoad(MachineInstr *MI,
   Register Reg = MRI->createVirtualRegister(RC);
 
   SmallVector<MachineInstr *, 2> NewMIs;
-  bool Success = TII->unfoldMemoryOperand(MF, *MI, Reg,
-                                          /*UnfoldLoad=*/true,
-                                          /*UnfoldStore=*/false, NewMIs);
-  (void)Success;
-  assert(Success &&
-         "unfoldMemoryOperand failed when getOpcodeAfterMemoryUnfold "
-         "succeeded!");
+  // The opcode may have a register form even when this particular memory
+  // access cannot be unfolded.
+  if (!TII->unfoldMemoryOperand(MF, *MI, Reg, /*UnfoldLoad=*/true,
+                                /*UnfoldStore=*/false, NewMIs))
+    return nullptr;
   assert(NewMIs.size() == 2 &&
          "Unfolded a load into multiple instructions!");
   MachineBasicBlock *MBB = MI->getParent();
