@@ -24,7 +24,7 @@
 # RUN: yaml2obj < %s -D MACHINE=EM_RH32 | llvm-readelf -h - | FileCheck %s -DMACHINE="TRW RH-32"
 # RUN: yaml2obj < %s -D MACHINE=EM_RCE | llvm-readelf -h - | FileCheck %s -DMACHINE="Motorola RCE"
 # RUN: yaml2obj < %s -D MACHINE=EM_ARM | llvm-readelf -h - | FileCheck %s -DMACHINE="ARM"
-# RUN: yaml2obj < %s -D MACHINE=EM_ALPHA | llvm-readelf -h - | FileCheck %s -DMACHINE="EM_ALPHA"
+# RUN: yaml2obj < %s -D MACHINE=EM_OLD_ALPHA | llvm-readelf -h - | FileCheck %s -DMACHINE="Digital Alpha (old)"
 # RUN: yaml2obj < %s -D MACHINE=EM_SH | llvm-readelf -h - | FileCheck %s -DMACHINE="Hitachi SH"
 # RUN: yaml2obj < %s -D MACHINE=EM_SPARCV9 | llvm-readelf -h - | FileCheck %s -DMACHINE="Sparc v9"
 # RUN: yaml2obj < %s -D MACHINE=EM_TRICORE | llvm-readelf -h - | FileCheck %s -DMACHINE="Siemens Tricore"
@@ -211,6 +211,7 @@
 # RUN: yaml2obj < %s -D MACHINE=EM_PPU | llvm-readelf -h - | FileCheck %s -DMACHINE="T-Head PPU"
 # RUN: yaml2obj < %s -D MACHINE=EM_LST | llvm-readelf -h - | FileCheck %s -DMACHINE="Lisuan Technology LST"
 # RUN: yaml2obj < %s -D MACHINE=EM_CHILI | llvm-readelf -h - | FileCheck %s -DMACHINE="OpenAI Chili architecture"
+# RUN: yaml2obj < %s -D MACHINE=EM_ALPHA | llvm-readelf -h - | FileCheck %s -DMACHINE="Alpha"
 
 # CHECK: Machine: [[MACHINE]]
 

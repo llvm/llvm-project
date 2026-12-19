@@ -40,7 +40,7 @@ ELF_MACHINE(EM_FR20,           37, "fr20", "Fujitsu FR20")
 ELF_MACHINE(EM_RH32,           38, "rh32", "TRW RH-32")
 ELF_MACHINE(EM_RCE,            39, "rce", "Motorola RCE")
 ELF_MACHINE(EM_ARM,            40, "arm", "ARM")
-ELF_MACHINE(EM_ALPHA,          41, "alpha", "EM_ALPHA") // DEC Alpha
+ELF_MACHINE(EM_OLD_ALPHA,      41, "old_alpha", "Digital Alpha (old)") // DEC Alpha
 ELF_MACHINE(EM_SH,             42, "sh", "Hitachi SH")
 ELF_MACHINE(EM_SPARCV9,        43, "sparcv9", "Sparc v9")
 ELF_MACHINE(EM_TRICORE,        44, "tricore", "Siemens Tricore")
@@ -229,5 +229,12 @@ ELF_MACHINE(EM_AIECTRLCODE,   269, "aiectrlcode", "AMD/Xilinx AIEngine ctrlcode"
 ELF_MACHINE(EM_PPU,           270, "ppu", "T-Head PPU")
 ELF_MACHINE(EM_LST,           271, "lst", "Lisuan Technology LST")
 ELF_MACHINE(EM_CHILI,         272, "chili", "OpenAI Chili architecture")
+
+// Not in the gABI list. There is no Alpha ELF psABI. binutils picked 0x9026
+// "in the absence of an ABI" (include/elf/common.h), and glibc (elf.h) and
+// Linux (include/uapi/linux/elf-em.h) use the same value for EM_ALPHA. This
+// is the value Alpha objects use. binutils calls the gABI number 41
+// EM_OLD_ALPHA.
+ELF_MACHINE(EM_ALPHA,      0x9026, "alpha", "Alpha")
 #undef ELF_MACHINE
 #endif
