@@ -2202,6 +2202,9 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   `do_not_synchronize` argument of the OpenMP 6.0 `nogroup` clause. Code
   generation does not support the argument yet and reports an error.
 
+- Fixed a crash when an OpenMP directive or captured statement appears inside a
+  requires-expression. (#GH210018)
+
 ### SYCL Support
 
 - On a `spirv32-unknown-unknown` or `spirv64-unknown-unknown` offload target,

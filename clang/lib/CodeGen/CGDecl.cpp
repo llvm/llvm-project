@@ -249,15 +249,26 @@ void CodeGenFunction::EmitVarDecl(const VarDecl &D) {
 }
 
 static std::string getStaticDeclName(CodeGenModule &CGM, const VarDecl &D) {
+  const DeclContext *DC = D.getDeclContext();
+  if (const auto *CD = dyn_cast<CapturedDecl>(DC)) {
+    const DeclContext *ParentDC = CD->getParent();
+    while (ParentDC &&
+           (!ParentDC->isFunctionOrMethod() || isa<CapturedDecl>(ParentDC)))
+      ParentDC = ParentDC->getParent();
+    if (!ParentDC) {
+      assert(!D.isExternallyVisible() && "name shouldn't matter");
+      return "__captured_stmt." + D.getNameAsString();
+    }
+    DC = cast_or_null<DeclContext>(CD->getNonClosureContext());
+    if (!DC)
+      DC = ParentDC;
+  }
   if (CGM.getLangOpts().CPlusPlus)
     return CGM.getMangledName(&D).str();
 
   // If this isn't C++, we don't need a mangled name, just a pretty one.
   assert(!D.isExternallyVisible() && "name shouldn't matter");
   std::string ContextName;
-  const DeclContext *DC = D.getDeclContext();
-  if (auto *CD = dyn_cast<CapturedDecl>(DC))
-    DC = cast<DeclContext>(CD->getNonClosureContext());
   if (const auto *FD = dyn_cast<FunctionDecl>(DC))
     ContextName = std::string(CGM.getMangledName(FD));
   else if (const auto *BD = dyn_cast<BlockDecl>(DC))

@@ -1,4 +1,5 @@
 // RUN: %clang_cc1 -fsyntax-only -verify -std=c++11 %s -fblocks
+// RUN: %clang_cc1 -fsyntax-only -verify -std=c++2c %s -fblocks
 
 void test_nest_lambda() {
   int x;
@@ -171,3 +172,62 @@ void test_capture_with_attributes() {
   {
   }
 }
+
+#if __cplusplus > 202302L
+void test_capture_in_expansion_statement(int n) {
+  template for (auto x : {1, 2}) {
+    #pragma clang __debug captured
+    {
+      n += x;
+    }
+    template for (auto y : {3, 4}) {
+      #pragma clang __debug captured
+      {
+        n += x + y;
+      }
+    }
+  }
+}
+
+template <typename T>
+void test_capture_in_dependent_expansion_statement(T &t) {
+  template for (auto x : t) {
+    #pragma clang __debug captured
+    {
+      x += 1;
+    }
+  }
+}
+
+struct Pair { int a; long b; };
+void test_dependent_expansion_statement() {
+  Pair p{1, 2};
+  test_capture_in_dependent_expansion_statement(p);
+}
+
+void test_capture_in_requires_expression() {
+  bool b = requires {
+    ({
+      int n = 0;
+      #pragma clang __debug captured
+      {
+        n += 1;
+      }
+      n;
+    });
+  };
+  (void)b;
+}
+
+void test_capture_enclosing_in_requires_expression(int n) {
+  static_assert(requires {
+    ({
+      #pragma clang __debug captured
+      {
+        n += 1;
+      }
+      7;
+    });
+  });
+}
+#endif

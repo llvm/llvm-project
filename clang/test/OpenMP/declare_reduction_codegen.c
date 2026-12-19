@@ -19,6 +19,12 @@
 
 // CHECK-DAG: [[SSS_INIT:@.+]] = private constant %struct.SSS zeroinitializer
 // CHECK-DAG: [[INT_INIT:@.+]] = private constant i32 0
+// CHECK-DAG: @__captured_stmt.s = internal global i32 0,
+// CHECK-DAG: @s = {{.*}}global i32 42,
+// CHECK-DAG: @reduction_in_function.s = internal global i32 0,
+// CHECK-LOAD-DAG: @__captured_stmt.s = internal global i32 0,
+// CHECK-LOAD-DAG: @s = {{.*}}global i32 42,
+// CHECK-LOAD-DAG: @reduction_in_function.s = internal global i32 0,
 
 #pragma omp declare reduction(+ : int, char : omp_out *= omp_in)
 // CHECK: define internal {{.*}}void @{{[^(]+}}(ptr noalias noundef %0, ptr noalias noundef %1)
@@ -110,6 +116,21 @@ void init(struct SSS *priv, struct SSS orig);
 // CHECK-LOAD-NEXT: ret void
 // CHECK-LOAD-NEXT: }
 
+#pragma omp declare reduction(cap : int : omp_out += ({ _Pragma("clang __debug captured") { static int s = 0; s++; } omp_in; }))
+int s = 42;
+// CHECK: define internal {{.*}}void @{{[^(]+}}(ptr noalias noundef %0, ptr noalias noundef %1)
+// CHECK: call void @__captured_stmt(
+// CHECK: define internal {{.*}}void @__captured_stmt(
+// CHECK: store i32 {{.*}}, ptr @__captured_stmt.s,
+// CHECK-NEXT: ret void
+// CHECK-NEXT: }
+// CHECK-LOAD: define internal {{.*}}void @{{[^(]+}}(ptr noalias noundef %0, ptr noalias noundef %1)
+// CHECK-LOAD: call void @__captured_stmt(
+// CHECK-LOAD: define internal {{.*}}void @__captured_stmt(
+// CHECK-LOAD: store i32 {{.*}}, ptr @__captured_stmt.s,
+// CHECK-LOAD-NEXT: ret void
+// CHECK-LOAD-NEXT: }
+
 // CHECK-LABEL: @main
 // CHECK-LOAD-LABEL: @main
 int main(void) {
@@ -150,6 +171,24 @@ int main(void) {
     // CHECK-LOAD-NEXT: }
   }
   return 0;
+}
+
+// CHECK-LABEL: @reduction_in_function(
+// CHECK-LOAD-LABEL: @reduction_in_function(
+void reduction_in_function(void) {
+#pragma omp declare reduction(cap : int : omp_out += ({ _Pragma("clang __debug captured") { static int s = 0; s++; } omp_in; }))
+  // CHECK: define internal {{.*}}void @{{[^(]+}}(ptr noalias noundef %0, ptr noalias noundef %1)
+  // CHECK: call void @__captured_stmt
+  // CHECK: define internal {{.*}}void @__captured_stmt
+  // CHECK: store i32 {{.*}}, ptr @reduction_in_function.s,
+  // CHECK-NEXT: ret void
+  // CHECK-NEXT: }
+  // CHECK-LOAD: define internal {{.*}}void @{{[^(]+}}(ptr noalias noundef %0, ptr noalias noundef %1)
+  // CHECK-LOAD: call void @__captured_stmt
+  // CHECK-LOAD: define internal {{.*}}void @__captured_stmt
+  // CHECK-LOAD: store i32 {{.*}}, ptr @reduction_in_function.s,
+  // CHECK-LOAD-NEXT: ret void
+  // CHECK-LOAD-NEXT: }
 }
 
 // CHECK-LABEL: bar
