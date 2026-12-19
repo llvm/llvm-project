@@ -7480,10 +7480,13 @@ static SelectPatternResult matchClamp(CmpInst::Predicate Pred,
 
 /// If the input value is the result of a 'not' op, constant integer, or vector
 /// splat of a constant integer, return the bitwise-not source value.
+/// The 'not' must not have poison lanes: the min/max formed from the select
+/// uses both arms in every lane, so a poison lane would leak into lanes where
+/// the select picked the other arm.
 /// TODO: This could be extended to handle non-splat vector integer constants.
 static Value *getNotValue(Value *V) {
   Value *NotV;
-  if (match(V, m_Not(m_Value(NotV))))
+  if (match(V, m_NotForbidPoison(m_Value(NotV))))
     return NotV;
 
   const APInt *C;
