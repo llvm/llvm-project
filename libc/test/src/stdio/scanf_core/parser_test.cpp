@@ -93,6 +93,90 @@ TEST(LlvmLibcScanfParserTest, EvalSimple) {
   ASSERT_SFORMAT_EQ(expected2, format_arr[2]);
 }
 
+TEST(LlvmLibcScanfParserTest, LiteralPercentDoesNotConsumeArg) {
+  LIBC_NAMESPACE::scanf_core::FormatSection format_arr[10];
+  const char *str = "%% %d";
+  int arg1 = 12345;
+  evaluate(format_arr, str, &arg1);
+
+  EXPECT_TRUE(format_arr[0].has_conv);
+  EXPECT_EQ(format_arr[0].raw_string, string_view("%%"));
+  EXPECT_EQ(format_arr[0].conv_name, '%');
+  EXPECT_EQ(format_arr[0].output_ptr, nullptr);
+
+  EXPECT_FALSE(format_arr[1].has_conv);
+
+  LIBC_NAMESPACE::scanf_core::FormatSection expected;
+  expected.has_conv = true;
+  expected.raw_string = {str + 3, 2};
+  expected.conv_name = 'd';
+  expected.output_ptr = &arg1;
+  ASSERT_SFORMAT_EQ(expected, format_arr[2]);
+}
+
+TEST(LlvmLibcScanfParserTest, ConsecutiveLiteralPercents) {
+  LIBC_NAMESPACE::scanf_core::FormatSection format_arr[10];
+  const char *str = "%%%%%d%s";
+  int arg1 = 0;
+  char arg2[8] = {};
+  evaluate(format_arr, str, &arg1, arg2);
+
+  EXPECT_TRUE(format_arr[0].has_conv);
+  EXPECT_EQ(format_arr[0].conv_name, '%');
+  EXPECT_EQ(format_arr[0].output_ptr, nullptr);
+
+  EXPECT_TRUE(format_arr[1].has_conv);
+  EXPECT_EQ(format_arr[1].conv_name, '%');
+  EXPECT_EQ(format_arr[1].output_ptr, nullptr);
+
+  LIBC_NAMESPACE::scanf_core::FormatSection expected_d;
+  expected_d.has_conv = true;
+  expected_d.raw_string = {str + 4, 2};
+  expected_d.conv_name = 'd';
+  expected_d.output_ptr = &arg1;
+  ASSERT_SFORMAT_EQ(expected_d, format_arr[2]);
+
+  LIBC_NAMESPACE::scanf_core::FormatSection expected_s;
+  expected_s.has_conv = true;
+  expected_s.raw_string = {str + 6, 2};
+  expected_s.conv_name = 's';
+  expected_s.output_ptr = arg2;
+  ASSERT_SFORMAT_EQ(expected_s, format_arr[3]);
+}
+
+TEST(LlvmLibcScanfParserTest, InvalidSpecifiersDoNotConsumeArg) {
+  {
+    LIBC_NAMESPACE::scanf_core::FormatSection format_arr[4];
+    const char *str = "%";
+    evaluate(format_arr, str);
+    EXPECT_FALSE(format_arr[0].has_conv);
+    EXPECT_EQ(format_arr[0].output_ptr, nullptr);
+  }
+  {
+    LIBC_NAMESPACE::scanf_core::FormatSection format_arr[4];
+    const char *str = "%[abc";
+    evaluate(format_arr, str);
+    EXPECT_FALSE(format_arr[0].has_conv);
+    EXPECT_EQ(format_arr[0].output_ptr, nullptr);
+  }
+  {
+    LIBC_NAMESPACE::scanf_core::FormatSection format_arr[6];
+    const char *str = "%q %d";
+    int arg1 = 0;
+    evaluate(format_arr, str, &arg1);
+    EXPECT_FALSE(format_arr[0].has_conv);
+    EXPECT_EQ(format_arr[0].output_ptr, nullptr);
+    EXPECT_EQ(format_arr[0].raw_string, string_view("%q"));
+
+    LIBC_NAMESPACE::scanf_core::FormatSection expected;
+    expected.has_conv = true;
+    expected.raw_string = {str + 3, 2};
+    expected.conv_name = 'd';
+    expected.output_ptr = &arg1;
+    ASSERT_SFORMAT_EQ(expected, format_arr[2]);
+  }
+}
+
 TEST(LlvmLibcScanfParserTest, EvalOneArg) {
   LIBC_NAMESPACE::scanf_core::FormatSection format_arr[10];
   const char *str = "%d";
