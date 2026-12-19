@@ -32,6 +32,7 @@ static_library("Register") {
     "NetBSD/RegisterInfoNetBSD_x86_64.cpp",
     "OpenBSD/RegisterInfoOpenBSD_i386.cpp",
     "OpenBSD/RegisterInfoOpenBSD_x86_64.cpp",
+    "RegisterContext.cpp",
     "RegisterLayout.cpp",
     "RegisterSchema.cpp",
     "RegisterType.cpp",
