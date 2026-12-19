@@ -181,9 +181,11 @@ public:
   virtual bool shouldDelete(Instruction *I) const { return true; }
 
   /// Return the value to use for the point in the code that the alloca is
-  /// positioned. This will only be used if an Alloca is included in Insts,
-  /// otherwise the value of a uninitialized load will be assumed to be poison.
-  virtual Value *getValueToUseForAlloca(Instruction *AI) const {
+  /// positioned. This will only be used if an instruction that defines the
+  /// value of the alloca (such as an Alloca instruction or lifetime intrinsic)
+  /// is included in Insts, otherwise the value of a uninitialized load will be
+  /// assumed to be poison.
+  virtual Value *getValueToUseForAlloca(Instruction *I) const {
     return nullptr;
   }
 };
