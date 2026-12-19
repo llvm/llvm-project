@@ -144,4 +144,29 @@ TEST(IListIteratorBitsTest, GetParent) {
   EXPECT_EQ(&P, L.rend().getNodeParent());
 }
 
+TEST(IListIteratorBitsTest, IteratorSize) {
+  static_assert(
+      sizeof(simple_ilist<Node, ilist_iterator_bits<true>>::iterator) ==
+          2 * sizeof(void *),
+      "ilist_iterator_w_bits should not have empty-base bloat");
+  static_assert(
+      sizeof(simple_ilist<Node, ilist_iterator_bits<true>>::const_iterator) ==
+          2 * sizeof(void *),
+      "const ilist_iterator_w_bits should not have empty-base bloat");
+  static_assert(
+      sizeof(simple_ilist<Node, ilist_iterator_bits<true>>::reverse_iterator) ==
+          2 * sizeof(void *),
+      "reverse ilist_iterator_w_bits should not have empty-base bloat");
+  static_assert(
+      sizeof(simple_ilist<Node,
+                          ilist_iterator_bits<true>>::const_reverse_iterator) ==
+          2 * sizeof(void *),
+      "const reverse ilist_iterator_w_bits should not have empty-base bloat");
+  static_assert(sizeof(simple_ilist<ParentNode, ilist_iterator_bits<true>,
+                                    ilist_parent<Parent>>::iterator) ==
+                    2 * sizeof(void *),
+                "ilist_iterator_w_bits with parent access should not have "
+                "empty-base bloat");
+}
+
 } // end namespace
