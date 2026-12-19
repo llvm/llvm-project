@@ -1198,11 +1198,15 @@ static mlir::Value emitCommonNeonBuiltinExpr(
                         /*funcResTy=*/v2f32, loc);
   }
   case NEON::BI__builtin_neon_vext_v:
-  case NEON::BI__builtin_neon_vextq_v:
-    cgf.cgm.errorNYI(expr->getSourceRange(),
-                     std::string("unimplemented AArch64 builtin call: ") +
-                         ctx.BuiltinInfo.getName(builtinID));
-    return mlir::Value{};
+  case NEON::BI__builtin_neon_vextq_v: {
+    int64_t cv = getIntValueFromConstOp(ops[2]);
+    llvm::SmallVector<int64_t, 16> indices;
+    for (unsigned i = 0, e = vTy.getFixedSize(); i != e; ++i)
+      indices.push_back(i + cv);
+    ops[0] = cgf.getBuilder().createBitcast(ops[0], ty);
+    ops[1] = cgf.getBuilder().createBitcast(ops[1], ty);
+    return cgf.getBuilder().createVecShuffle(loc, ops[0], ops[1], indices);
+  }
   case NEON::BI__builtin_neon_vfma_v:
   case NEON::BI__builtin_neon_vfmaq_v: {
     // NEON intrinsic: vfma(q)(accumulator, multiplicand1, multiplicand2)
