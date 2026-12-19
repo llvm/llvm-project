@@ -1,0 +1,102 @@
+# Check that relocations that do not fit in the debug subsection or symbol
+# record they apply to do not write past the end of it.
+
+# A SECREL relocation that straddles the end of a symbol record.
+# RUN: yaml2obj --docnum=1 %s -o %t1.obj
+# RUN: lld-link %t1.obj -debug -nodefaultlib -entry:main -out:%t1.exe -pdb:%t1.pdb
+# RUN: llvm-pdbutil dump -globals %t1.pdb | FileCheck %s --check-prefix=GLOBALS
+# RUN: lld-link %t1.obj -debug:noghash -nodefaultlib -entry:main -out:%t1.exe -pdb:%t1.pdb
+# RUN: llvm-pdbutil dump -globals %t1.pdb | FileCheck %s --check-prefix=GLOBALS
+
+# An ADDR64 relocation on the 4-byte RvaStart field of a frame data subsection.
+# RUN: yaml2obj --docnum=2 %s -o %t2.obj
+# RUN: lld-link %t2.obj -debug -nodefaultlib -entry:main -out:%t2.exe -pdb:%t2.pdb
+# RUN: llvm-pdbutil dump -fpo %t2.pdb | FileCheck %s --check-prefix=FPO
+
+# A relocation at offset 0xFFFFFFFF, past the end of the section.
+# RUN: yaml2obj --docnum=3 %s -o %t3.obj
+# RUN: lld-link %t3.obj -debug -nodefaultlib -entry:main -out:%t3.exe -pdb:%t3.pdb
+# RUN: llvm-pdbutil dump -globals %t3.pdb | FileCheck %s --check-prefix=GLOBALS
+
+# GLOBALS: S_GDATA32 [size = 16] `x`
+# GLOBALS-NEXT: type = 0x0074 (int), addr = 0000:0000
+
+# FPO: 40001000 |    1 |      0 |      0 |     0 |      0 |          0 |   false |     false | false | a
+
+--- !COFF
+header:
+  Machine:         IMAGE_FILE_MACHINE_AMD64
+  Characteristics: [  ]
+sections:
+  - Name:            .text
+    Characteristics: [ IMAGE_SCN_CNT_CODE, IMAGE_SCN_MEM_EXECUTE, IMAGE_SCN_MEM_READ ]
+    Alignment:       16
+    SectionData:     C3
+  - Name:            '.debug$S'
+    Characteristics: [ IMAGE_SCN_CNT_INITIALIZED_DATA, IMAGE_SCN_MEM_DISCARDABLE, IMAGE_SCN_MEM_READ ]
+    Alignment:       4
+    SectionData:     04000000F1000000100000000E000D11740000000000000000007800
+    Relocations:
+      - VirtualAddress:  26
+        SymbolName:      main
+        Type:            IMAGE_REL_AMD64_SECREL
+symbols:
+  - Name:            main
+    Value:           0
+    SectionNumber:   1
+    SimpleType:      IMAGE_SYM_TYPE_NULL
+    ComplexType:     IMAGE_SYM_DTYPE_FUNCTION
+    StorageClass:    IMAGE_SYM_CLASS_EXTERNAL
+...
+
+--- !COFF
+header:
+  Machine:         IMAGE_FILE_MACHINE_AMD64
+  Characteristics: [  ]
+sections:
+  - Name:            .text
+    Characteristics: [ IMAGE_SCN_CNT_CODE, IMAGE_SCN_MEM_EXECUTE, IMAGE_SCN_MEM_READ ]
+    Alignment:       16
+    SectionData:     C3
+  - Name:            '.debug$S'
+    Characteristics: [ IMAGE_SCN_CNT_INITIALIZED_DATA, IMAGE_SCN_MEM_DISCARDABLE, IMAGE_SCN_MEM_READ ]
+    Alignment:       4
+    SectionData:     04000000F500000024000000000000000000000001000000000000000000000000000000010000000000000000000000F30000000400000000610000
+    Relocations:
+      - VirtualAddress:  12
+        SymbolName:      main
+        Type:            IMAGE_REL_AMD64_ADDR64
+symbols:
+  - Name:            main
+    Value:           0
+    SectionNumber:   1
+    SimpleType:      IMAGE_SYM_TYPE_NULL
+    ComplexType:     IMAGE_SYM_DTYPE_FUNCTION
+    StorageClass:    IMAGE_SYM_CLASS_EXTERNAL
+...
+
+--- !COFF
+header:
+  Machine:         IMAGE_FILE_MACHINE_AMD64
+  Characteristics: [  ]
+sections:
+  - Name:            .text
+    Characteristics: [ IMAGE_SCN_CNT_CODE, IMAGE_SCN_MEM_EXECUTE, IMAGE_SCN_MEM_READ ]
+    Alignment:       16
+    SectionData:     C3
+  - Name:            '.debug$S'
+    Characteristics: [ IMAGE_SCN_CNT_INITIALIZED_DATA, IMAGE_SCN_MEM_DISCARDABLE, IMAGE_SCN_MEM_READ ]
+    Alignment:       4
+    SectionData:     04000000F1000000100000000E000D11740000000000000000007800
+    Relocations:
+      - VirtualAddress:  4294967295
+        SymbolName:      main
+        Type:            IMAGE_REL_AMD64_SECREL
+symbols:
+  - Name:            main
+    Value:           0
+    SectionNumber:   1
+    SimpleType:      IMAGE_SYM_TYPE_NULL
+    ComplexType:     IMAGE_SYM_DTYPE_FUNCTION
+    StorageClass:    IMAGE_SYM_CLASS_EXTERNAL
+...
