@@ -187,6 +187,17 @@ TEST(IntegerRelationTest, symbolicLexmax) {
   EXPECT_TRUE(lexmax2.lexopt.isEqual(expectedLexmax2));
   EXPECT_TRUE(lexmax3.unboundedDomain.isIntegerEmpty());
   EXPECT_TRUE(lexmax3.lexopt.isEqual(expectedLexmax3));
+
+  // The lexmax is a division of the symbols.
+  SymbolicLexOpt lexmax4 =
+      parseRelationFromSet("(a, x)[N] : (a >= 0, x >= 0, N - 2 * x >= 0)", 1)
+          .findSymbolicIntegerLexMax();
+
+  PWMAFunction expectedLexmax4 =
+      parsePWMAF({{"(a)[N] : (a >= 0, N >= 0)", "(a)[N] -> (N floordiv 2)"}});
+
+  EXPECT_TRUE(lexmax4.unboundedDomain.isIntegerEmpty());
+  EXPECT_TRUE(lexmax4.lexopt.isEqual(expectedLexmax4));
 }
 
 TEST(IntegerRelationTest, swapVar) {
