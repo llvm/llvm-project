@@ -52,9 +52,11 @@ add_lldb_library(lldbRegister NO_PLUGIN_DEPENDENCIES
   X86/XState.cpp
   X86_32/FreeBSD.cpp
   X86_32/Linux.cpp
+  X86_32/NetBSD.cpp
   X86_32/Schema.cpp
   X86_64/FreeBSD.cpp
   X86_64/Linux.cpp
+  X86_64/NetBSD.cpp
   X86_64/Schema.cpp
 
   LINK_COMPONENTS

@@ -10,9 +10,12 @@
 #include "lldb/Register/X86/XState.h"
 #include "lldb/Register/X86_32/FreeBSD.h"
 #include "lldb/Register/X86_32/ID.h"
+#include "lldb/Register/X86_32/Linux.h"
+#include "lldb/Register/X86_32/NetBSD.h"
 #include "lldb/Register/X86_64/FreeBSD.h"
 #include "lldb/Register/X86_64/ID.h"
 #include "lldb/Register/X86_64/Linux.h"
+#include "lldb/Register/X86_64/NetBSD.h"
 #include "lldb/Register/X86_64/Schema.h"
 #include "llvm/Testing/Support/Error.h"
 #include "gtest/gtest.h"
@@ -87,4 +90,81 @@ TEST(RegisterLayout_x86Test, Compat32LayoutOwnsRegisterNames) {
                 .byte_offset,
             14 * 8u);
   EXPECT_EQ(layout.GetSchema()->Find("eax")->byte_size, 4u);
+}
+
+TEST(RegisterLayout_x86Test, PerOSLayoutsDescribeTheSameHardwareFormats) {
+  using Factory = RegisterLayout (*)();
+  const struct {
+    Factory make;
+    bool target64;
+    bool segment_bases;
+  } cases[] = {
+      {[]() {
+         return llvm::cantFail(registers::x86_32::freebsd::CreateLayout());
+       },
+       false, false},
+      {[]() {
+         return llvm::cantFail(registers::x86_32::linux_::CreateLayout());
+       },
+       false, false},
+      {[]() {
+         return llvm::cantFail(registers::x86_32::netbsd::CreateLayout());
+       },
+       false, false},
+      {[]() {
+         return llvm::cantFail(registers::x86_32::freebsd::CreateLayout(
+             {registers::x86::TagWordView::Full,
+              registers::x86::GPRMode::Compat64}));
+       },
+       false, false},
+      {[]() {
+         return llvm::cantFail(registers::x86_32::linux_::CreateLayout(
+             {registers::x86::TagWordView::Full,
+              registers::x86::GPRMode::Compat64}));
+       },
+       false, false},
+      {[]() {
+         return llvm::cantFail(registers::x86_32::netbsd::CreateLayout(
+             {registers::x86::TagWordView::Full,
+              registers::x86::GPRMode::Compat64}));
+       },
+       false, false},
+      {[]() {
+         return llvm::cantFail(registers::x86_64::freebsd::CreateLayout());
+       },
+       true, false},
+      {[]() {
+         return llvm::cantFail(registers::x86_64::linux_::CreateLayout());
+       },
+       true, true},
+      {[]() {
+         return llvm::cantFail(registers::x86_64::netbsd::CreateLayout());
+       },
+       true, false},
+  };
+
+  for (const auto &test : cases) {
+    auto layout = test.make();
+    const auto &description = *layout.GetSchema();
+    auto location = [&](const char *name) {
+      const auto *reg = description.Find(name);
+      return reg ? layout.Find(reg->id) : nullptr;
+    };
+
+    ASSERT_NE(location("fctrl"), nullptr);
+    EXPECT_EQ(location("fctrl")->GetMappings().front().byte_offset,
+              offsetof(FXSAVE, fctrl));
+    ASSERT_NE(location("ftag"), nullptr);
+    EXPECT_EQ(location("ftag")->GetConversion(),
+              &registers::x86::GetX87TagConversion());
+    ASSERT_NE(location("ymm0"), nullptr);
+    ASSERT_EQ(location("ymm0")->GetMappings().size(), 2u);
+    EXPECT_EQ(location("ymm0")->GetMappings()[0].buffer,
+              registers::x86::buffer::FPR);
+    EXPECT_EQ(location("ymm0")->GetMappings()[1].buffer,
+              registers::x86::buffer::YMMHigh);
+    EXPECT_EQ(location("ymm0")->GetMappings()[1].value_offset, 16u);
+    EXPECT_EQ(description.Find("xmm15") != nullptr, test.target64);
+    EXPECT_EQ(description.Find("fs_base") != nullptr, test.segment_bases);
+  }
 }
