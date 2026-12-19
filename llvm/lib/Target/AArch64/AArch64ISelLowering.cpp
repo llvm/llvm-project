@@ -13180,6 +13180,25 @@ static SDValue emitVectorComparison(SDValue LHS, SDValue RHS,
   assert(VT.getSizeInBits() == LHS.getValueType().getSizeInBits() &&
          "function only supposed to emit natural comparisons");
 
+  // cmp (fabs x), C --> facge/facgt x, C if C > +0.0 or a positive NaN.
+  auto emitFPCmp = [&](unsigned Opc, SDValue A, SDValue B) -> SDValue {
+    using namespace llvm::SDPatternMatch;
+    bool AAbs = sd_match(A, m_FAbs(m_Value()));
+    bool BAbs = sd_match(B, m_FAbs(m_Value()));
+    if (AAbs == BAbs || !(AAbs ? A : B).hasOneUse())
+      return DAG.getNode(Opc, DL, VT, A, B);
+
+    SDValue Other = AAbs ? B : A;
+    ConstantFPSDNode *C = isConstOrConstSplatFP(Other, /*AllowUndefs=*/true);
+    if ((C && C->isZero()) || !DAG.cannotBeOrderedNegativeFP(Other))
+      return DAG.getNode(Opc, DL, VT, A, B);
+
+    unsigned AbsOpc =
+        Opc == AArch64ISD::FCMGE ? AArch64ISD::FACGE : AArch64ISD::FACGT;
+    return DAG.getNode(AbsOpc, DL, VT, AAbs ? A.getOperand(0) : A,
+                       BAbs ? B.getOperand(0) : B);
+  };
+
   switch (CC) {
   default:
     return SDValue();
@@ -13200,23 +13219,23 @@ static SDValue emitVectorComparison(SDValue LHS, SDValue RHS,
   case AArch64CC::EQ:
     return DAG.getNode(AArch64ISD::FCMEQ, DL, VT, LHS, RHS);
   case AArch64CC::GE:
-    return DAG.getNode(AArch64ISD::FCMGE, DL, VT, LHS, RHS);
+    return emitFPCmp(AArch64ISD::FCMGE, LHS, RHS);
   case AArch64CC::GT:
-    return DAG.getNode(AArch64ISD::FCMGT, DL, VT, LHS, RHS);
+    return emitFPCmp(AArch64ISD::FCMGT, LHS, RHS);
   case AArch64CC::LE:
     if (!NoNans)
       return SDValue();
     // If we ignore NaNs then we can use to the LS implementation.
     [[fallthrough]];
   case AArch64CC::LS:
-    return DAG.getNode(AArch64ISD::FCMGE, DL, VT, RHS, LHS);
+    return emitFPCmp(AArch64ISD::FCMGE, RHS, LHS);
   case AArch64CC::LT:
     if (!NoNans)
       return SDValue();
     // If we ignore NaNs then we can use to the MI implementation.
     [[fallthrough]];
   case AArch64CC::MI:
-    return DAG.getNode(AArch64ISD::FCMGT, DL, VT, RHS, LHS);
+    return emitFPCmp(AArch64ISD::FCMGT, RHS, LHS);
   }
 }
 
