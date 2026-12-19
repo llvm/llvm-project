@@ -2196,18 +2196,6 @@ define void @store_v13i32_divergent(ptr addrspace(13) %p, <13 x i32> %v) {
 ; GFX942-SDAG-LABEL: store_v13i32_divergent:
 ; GFX942-SDAG:       ; %bb.0:
 ; GFX942-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX942-SDAG-NEXT:    v_mov_b32_e32 v17, v12
-; GFX942-SDAG-NEXT:    v_mov_b32_e32 v16, v11
-; GFX942-SDAG-NEXT:    v_mov_b32_e32 v15, v10
-; GFX942-SDAG-NEXT:    v_mov_b32_e32 v14, v9
-; GFX942-SDAG-NEXT:    v_mov_b32_e32 v9, v8
-; GFX942-SDAG-NEXT:    v_mov_b32_e32 v8, v7
-; GFX942-SDAG-NEXT:    v_mov_b32_e32 v7, v6
-; GFX942-SDAG-NEXT:    v_mov_b32_e32 v6, v5
-; GFX942-SDAG-NEXT:    v_mov_b32_e32 v5, v4
-; GFX942-SDAG-NEXT:    v_mov_b32_e32 v4, v3
-; GFX942-SDAG-NEXT:    v_mov_b32_e32 v3, v2
-; GFX942-SDAG-NEXT:    v_mov_b32_e32 v2, v1
 ; GFX942-SDAG-NEXT:    v_lshrrev_b32_e32 v0, 2, v0
 ; GFX942-SDAG-NEXT:    s_mov_b64 s[0:1], exec
 ; GFX942-SDAG-NEXT:  .LBB16_1: ; =>This Inner Loop Header: Depth=1
@@ -2230,12 +2218,12 @@ define void @store_v13i32_divergent(ptr addrspace(13) %p, <13 x i32> %v) {
 ; GFX942-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc, s2, v0
 ; GFX942-SDAG-NEXT:    s_and_saveexec_b64 vcc, vcc
 ; GFX942-SDAG-NEXT:    s_set_gpr_idx_on s2, gpr_idx(DST)
-; GFX942-SDAG-NEXT:    v_mov_b32_e32 v8, v14
-; GFX942-SDAG-NEXT:    v_mov_b32_e32 v9, v15
-; GFX942-SDAG-NEXT:    v_mov_b32_e32 v10, v16
-; GFX942-SDAG-NEXT:    v_mov_b32_e32 v11, v17
+; GFX942-SDAG-NEXT:    v_mov_b32_e32 v8, v9
+; GFX942-SDAG-NEXT:    v_mov_b32_e32 v9, v10
+; GFX942-SDAG-NEXT:    v_mov_b32_e32 v10, v11
+; GFX942-SDAG-NEXT:    v_mov_b32_e32 v11, v12
 ; GFX942-SDAG-NEXT:    s_set_gpr_idx_off
-; GFX942-SDAG-NEXT:    ; implicit-def: $vgpr14_vgpr15_vgpr16_vgpr17
+; GFX942-SDAG-NEXT:    ; implicit-def: $vgpr9_vgpr10_vgpr11_vgpr12
 ; GFX942-SDAG-NEXT:    s_xor_b64 exec, exec, vcc
 ; GFX942-SDAG-NEXT:    s_cbranch_execnz .LBB16_3
 ; GFX942-SDAG-NEXT:  ; %bb.4:
@@ -2247,17 +2235,17 @@ define void @store_v13i32_divergent(ptr addrspace(13) %p, <13 x i32> %v) {
 ; GFX942-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc, s2, v0
 ; GFX942-SDAG-NEXT:    s_and_saveexec_b64 vcc, vcc
 ; GFX942-SDAG-NEXT:    s_set_gpr_idx_on s2, gpr_idx(DST)
-; GFX942-SDAG-NEXT:    v_mov_b32_e32 v0, v2
-; GFX942-SDAG-NEXT:    v_mov_b32_e32 v1, v3
-; GFX942-SDAG-NEXT:    v_mov_b32_e32 v2, v4
-; GFX942-SDAG-NEXT:    v_mov_b32_e32 v3, v5
-; GFX942-SDAG-NEXT:    v_mov_b32_e32 v4, v6
-; GFX942-SDAG-NEXT:    v_mov_b32_e32 v5, v7
-; GFX942-SDAG-NEXT:    v_mov_b32_e32 v6, v8
-; GFX942-SDAG-NEXT:    v_mov_b32_e32 v7, v9
+; GFX942-SDAG-NEXT:    v_mov_b32_e32 v0, v1
+; GFX942-SDAG-NEXT:    v_mov_b32_e32 v1, v2
+; GFX942-SDAG-NEXT:    v_mov_b32_e32 v2, v3
+; GFX942-SDAG-NEXT:    v_mov_b32_e32 v3, v4
+; GFX942-SDAG-NEXT:    v_mov_b32_e32 v4, v5
+; GFX942-SDAG-NEXT:    v_mov_b32_e32 v5, v6
+; GFX942-SDAG-NEXT:    v_mov_b32_e32 v6, v7
+; GFX942-SDAG-NEXT:    v_mov_b32_e32 v7, v8
 ; GFX942-SDAG-NEXT:    s_set_gpr_idx_off
 ; GFX942-SDAG-NEXT:    ; implicit-def: $vgpr0
-; GFX942-SDAG-NEXT:    ; implicit-def: $vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9
+; GFX942-SDAG-NEXT:    ; implicit-def: $vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8
 ; GFX942-SDAG-NEXT:    s_xor_b64 exec, exec, vcc
 ; GFX942-SDAG-NEXT:    s_cbranch_execnz .LBB16_5
 ; GFX942-SDAG-NEXT:  ; %bb.6:
@@ -2267,41 +2255,29 @@ define void @store_v13i32_divergent(ptr addrspace(13) %p, <13 x i32> %v) {
 ; GFX942-GISEL-LABEL: store_v13i32_divergent:
 ; GFX942-GISEL:       ; %bb.0:
 ; GFX942-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX942-GISEL-NEXT:    v_mov_b32_e32 v14, v1
-; GFX942-GISEL-NEXT:    v_mov_b32_e32 v15, v2
-; GFX942-GISEL-NEXT:    v_mov_b32_e32 v16, v3
-; GFX942-GISEL-NEXT:    v_mov_b32_e32 v17, v4
-; GFX942-GISEL-NEXT:    v_mov_b32_e32 v18, v5
-; GFX942-GISEL-NEXT:    v_mov_b32_e32 v19, v6
-; GFX942-GISEL-NEXT:    v_mov_b32_e32 v20, v7
-; GFX942-GISEL-NEXT:    v_mov_b32_e32 v21, v8
-; GFX942-GISEL-NEXT:    v_mov_b32_e32 v22, v9
-; GFX942-GISEL-NEXT:    v_mov_b32_e32 v23, v10
-; GFX942-GISEL-NEXT:    v_mov_b32_e32 v24, v11
-; GFX942-GISEL-NEXT:    v_mov_b32_e32 v25, v12
-; GFX942-GISEL-NEXT:    v_lshrrev_b32_e32 v1, 2, v0
+; GFX942-GISEL-NEXT:    v_lshrrev_b32_e32 v14, 2, v0
 ; GFX942-GISEL-NEXT:    s_mov_b64 s[0:1], exec
 ; GFX942-GISEL-NEXT:  .LBB16_1: ; =>This Inner Loop Header: Depth=1
-; GFX942-GISEL-NEXT:    v_readfirstlane_b32 s4, v1
+; GFX942-GISEL-NEXT:    v_readfirstlane_b32 s4, v14
 ; GFX942-GISEL-NEXT:    s_nop 1
-; GFX942-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc, s4, v1
+; GFX942-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc, s4, v14
 ; GFX942-GISEL-NEXT:    s_and_saveexec_b64 s[2:3], vcc
 ; GFX942-GISEL-NEXT:    s_set_gpr_idx_on s4, gpr_idx(DST)
-; GFX942-GISEL-NEXT:    v_mov_b32_e32 v0, v14
-; GFX942-GISEL-NEXT:    v_mov_b32_e32 v1, v15
-; GFX942-GISEL-NEXT:    v_mov_b32_e32 v2, v16
-; GFX942-GISEL-NEXT:    v_mov_b32_e32 v3, v17
-; GFX942-GISEL-NEXT:    v_mov_b32_e32 v4, v18
-; GFX942-GISEL-NEXT:    v_mov_b32_e32 v5, v19
-; GFX942-GISEL-NEXT:    v_mov_b32_e32 v6, v20
-; GFX942-GISEL-NEXT:    v_mov_b32_e32 v7, v21
-; GFX942-GISEL-NEXT:    v_mov_b32_e32 v8, v22
-; GFX942-GISEL-NEXT:    v_mov_b32_e32 v9, v23
-; GFX942-GISEL-NEXT:    v_mov_b32_e32 v10, v24
-; GFX942-GISEL-NEXT:    v_mov_b32_e32 v11, v25
+; GFX942-GISEL-NEXT:    v_mov_b32_e32 v0, v1
+; GFX942-GISEL-NEXT:    v_mov_b32_e32 v1, v2
+; GFX942-GISEL-NEXT:    v_mov_b32_e32 v2, v3
+; GFX942-GISEL-NEXT:    v_mov_b32_e32 v3, v4
+; GFX942-GISEL-NEXT:    v_mov_b32_e32 v4, v5
+; GFX942-GISEL-NEXT:    v_mov_b32_e32 v5, v6
+; GFX942-GISEL-NEXT:    v_mov_b32_e32 v6, v7
+; GFX942-GISEL-NEXT:    v_mov_b32_e32 v7, v8
+; GFX942-GISEL-NEXT:    v_mov_b32_e32 v8, v9
+; GFX942-GISEL-NEXT:    v_mov_b32_e32 v9, v10
+; GFX942-GISEL-NEXT:    v_mov_b32_e32 v10, v11
+; GFX942-GISEL-NEXT:    v_mov_b32_e32 v11, v12
 ; GFX942-GISEL-NEXT:    s_set_gpr_idx_off
-; GFX942-GISEL-NEXT:    ; implicit-def: $vgpr1
-; GFX942-GISEL-NEXT:    ; implicit-def: $vgpr14_vgpr15_vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23_vgpr24_vgpr25
+; GFX942-GISEL-NEXT:    ; implicit-def: $vgpr14
+; GFX942-GISEL-NEXT:    ; implicit-def: $vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12
 ; GFX942-GISEL-NEXT:    s_xor_b64 exec, exec, s[2:3]
 ; GFX942-GISEL-NEXT:    s_cbranch_execnz .LBB16_1
 ; GFX942-GISEL-NEXT:  ; %bb.2:

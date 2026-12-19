@@ -589,9 +589,8 @@ define amdgpu_kernel void @test_rewrite_mfma_direct_copy_from_agpr_class(ptr add
 ; CHECK-NEXT:    v_accvgpr_write_b32 a32, v0
 ; CHECK-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x0
 ; CHECK-NEXT:    v_mfma_f32_32x32x1_2b_f32 v[0:31], a34, a33, v[32:63]
-; CHECK-NEXT:    v_mov_b32_e32 v34, 0x41800000
 ; CHECK-NEXT:    s_nop 15
-; CHECK-NEXT:    s_nop 0
+; CHECK-NEXT:    s_nop 1
 ; CHECK-NEXT:    v_mov_b64_e32 v[32:33], v[30:31]
 ; CHECK-NEXT:    v_mov_b64_e32 v[30:31], v[28:29]
 ; CHECK-NEXT:    v_mov_b64_e32 v[28:29], v[26:27]
@@ -609,20 +608,64 @@ define amdgpu_kernel void @test_rewrite_mfma_direct_copy_from_agpr_class(ptr add
 ; CHECK-NEXT:    v_mov_b64_e32 v[4:5], v[2:3]
 ; CHECK-NEXT:    v_mov_b64_e32 v[2:3], v[0:1]
 ; CHECK-NEXT:    v_mov_b32_e32 v1, 0x41000000
+; CHECK-NEXT:    v_mov_b64_e32 v[34:35], v[6:7]
+; CHECK-NEXT:    v_mov_b32_e32 v34, 0x41800000
 ; CHECK-NEXT:    v_accvgpr_read_b32 v0, a32
-; CHECK-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
+; CHECK-NEXT:    v_mov_b64_e32 v[44:45], v[16:17]
 ; CHECK-NEXT:    v_mfma_f32_32x32x1_2b_f32 a[0:31], v1, v34, a[0:31]
+; CHECK-NEXT:    v_mov_b64_e32 v[42:43], v[14:15]
+; CHECK-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
+; CHECK-NEXT:    v_mov_b64_e32 v[44:45], v[20:21]
+; CHECK-NEXT:    v_mov_b64_e32 v[42:43], v[18:19]
 ; CHECK-NEXT:    v_lshlrev_b32_e32 v0, 7, v0
+; CHECK-NEXT:    v_mov_b64_e32 v[52:53], v[24:25]
+; CHECK-NEXT:    v_mov_b64_e32 v[50:51], v[22:23]
+; CHECK-NEXT:    v_mov_b64_e32 v[48:49], v[20:21]
+; CHECK-NEXT:    v_mov_b64_e32 v[46:47], v[18:19]
+; CHECK-NEXT:    v_mov_b64_e32 v[40:41], v[12:13]
+; CHECK-NEXT:    v_mov_b64_e32 v[38:39], v[10:11]
+; CHECK-NEXT:    v_mov_b64_e32 v[44:45], v[24:25]
+; CHECK-NEXT:    v_mov_b64_e32 v[42:43], v[22:23]
+; CHECK-NEXT:    v_mov_b64_e32 v[60:61], v[32:33]
+; CHECK-NEXT:    v_mov_b64_e32 v[58:59], v[30:31]
+; CHECK-NEXT:    v_mov_b64_e32 v[56:57], v[28:29]
+; CHECK-NEXT:    v_mov_b64_e32 v[54:55], v[26:27]
+; CHECK-NEXT:    v_mov_b64_e32 v[36:37], v[8:9]
+; CHECK-NEXT:    v_mov_b64_e32 v[32:33], v[4:5]
+; CHECK-NEXT:    v_mov_b64_e32 v[30:31], v[2:3]
+; CHECK-NEXT:    v_mov_b64_e32 v[52:53], v[28:29]
+; CHECK-NEXT:    v_mov_b64_e32 v[50:51], v[26:27]
+; CHECK-NEXT:    v_mov_b64_e32 v[48:49], v[24:25]
+; CHECK-NEXT:    v_mov_b64_e32 v[46:47], v[22:23]
+; CHECK-NEXT:    v_mov_b64_e32 v[40:41], v[20:21]
+; CHECK-NEXT:    v_mov_b64_e32 v[38:39], v[18:19]
 ; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
-; CHECK-NEXT:    global_store_dwordx4 v0, v[30:33], s[0:1] offset:112
-; CHECK-NEXT:    global_store_dwordx4 v0, v[26:29], s[0:1] offset:96
-; CHECK-NEXT:    global_store_dwordx4 v0, v[22:25], s[0:1] offset:80
+; CHECK-NEXT:    global_store_dwordx4 v0, v[42:45], s[0:1] offset:80
 ; CHECK-NEXT:    global_store_dwordx4 v0, v[18:21], s[0:1] offset:64
-; CHECK-NEXT:    global_store_dwordx4 v0, v[14:17], s[0:1] offset:48
-; CHECK-NEXT:    global_store_dwordx4 v0, v[10:13], s[0:1] offset:32
-; CHECK-NEXT:    global_store_dwordx4 v0, v[6:9], s[0:1] offset:16
+; CHECK-NEXT:    v_mov_b64_e32 v[28:29], v[16:17]
+; CHECK-NEXT:    v_mov_b64_e32 v[26:27], v[14:15]
+; CHECK-NEXT:    v_mov_b64_e32 v[24:25], v[12:13]
+; CHECK-NEXT:    v_mov_b64_e32 v[22:23], v[10:11]
+; CHECK-NEXT:    v_mov_b64_e32 v[20:21], v[8:9]
+; CHECK-NEXT:    v_mov_b64_e32 v[18:19], v[6:7]
+; CHECK-NEXT:    v_mov_b64_e32 v[16:17], v[4:5]
+; CHECK-NEXT:    v_mov_b64_e32 v[14:15], v[2:3]
+; CHECK-NEXT:    v_mov_b64_e32 v[20:21], v[12:13]
+; CHECK-NEXT:    v_mov_b64_e32 v[18:19], v[10:11]
+; CHECK-NEXT:    v_mov_b64_e32 v[16:17], v[8:9]
+; CHECK-NEXT:    v_mov_b64_e32 v[14:15], v[6:7]
+; CHECK-NEXT:    v_mov_b64_e32 v[12:13], v[4:5]
+; CHECK-NEXT:    v_mov_b64_e32 v[10:11], v[2:3]
+; CHECK-NEXT:    v_mov_b64_e32 v[12:13], v[8:9]
+; CHECK-NEXT:    v_mov_b64_e32 v[10:11], v[6:7]
+; CHECK-NEXT:    global_store_dwordx4 v0, v[58:61], s[0:1] offset:112
+; CHECK-NEXT:    global_store_dwordx4 v0, v[50:53], s[0:1] offset:96
+; CHECK-NEXT:    global_store_dwordx4 v0, v[26:29], s[0:1] offset:48
+; CHECK-NEXT:    global_store_dwordx4 v0, v[18:21], s[0:1] offset:32
+; CHECK-NEXT:    v_mov_b64_e32 v[8:9], v[4:5]
+; CHECK-NEXT:    v_mov_b64_e32 v[6:7], v[2:3]
+; CHECK-NEXT:    global_store_dwordx4 v0, v[10:13], s[0:1] offset:16
 ; CHECK-NEXT:    global_store_dwordx4 v0, v[2:5], s[0:1]
-; CHECK-NEXT:    s_nop 7
 ; CHECK-NEXT:    global_store_dwordx4 v0, a[24:27], s[2:3] offset:96
 ; CHECK-NEXT:    global_store_dwordx4 v0, a[28:31], s[2:3] offset:112
 ; CHECK-NEXT:    global_store_dwordx4 v0, a[16:19], s[2:3] offset:64

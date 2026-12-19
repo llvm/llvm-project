@@ -12,9 +12,12 @@
 ; CHECK:      DBG_VALUE $agpr0_agpr1_agpr2_agpr3, $noreg, ![[V0]], !DIExpression()
 ; CHECK:      DBG_VALUE $vgpr0_vgpr1, $noreg, ![[V1:[0-9]+]], !DIExpression()
 ; CHECK-NEXT: SI_SPILL_AV64_SAVE
+; CHECK-NEXT: DBG_VALUE $agpr0_agpr1_agpr2_agpr3, $noreg, ![[V0]], !DIExpression()
 ; CHECK-NEXT: DBG_VALUE %stack.0, 0, ![[V1]], !DIExpression()
 ; CHECK-NEXT: GLOBAL_STORE_DWORDX4
-; CHECK:      DBG_VALUE $vgpr0_vgpr1_vgpr2_vgpr3, $noreg, ![[MAI:[0-9]+]], !DIExpression()
+; CHECK:      V_MFMA_I32_4X4X4I8
+; CHECK-NEXT: DBG_VALUE %stack.0, 0, ![[V1]], !DIExpression()
+; CHECK-NEXT: DBG_VALUE $vgpr0_vgpr1_vgpr2_vgpr3, $noreg, ![[MAI:[0-9]+]], !DIExpression()
 ; CHECK-NEXT: SI_SPILL_AV64_RESTORE
 ; CHECK-NEXT: DBG_VALUE $agpr0_agpr1, $noreg, ![[V1]], !DIExpression()
 

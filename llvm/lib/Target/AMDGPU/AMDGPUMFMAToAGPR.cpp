@@ -67,9 +67,11 @@ bool AMDGPU::MFMAToAGPR::canRecolorToAGPR(
     return false;
 
   // Start from the widest class the subtarget allows and let the operands
-  // narrow it. Staying at OldRC means nothing admitted an AGPR.
+  // narrow it. Reg can be recolored only if the result still has AGPRs; it
+  // need not narrow back to OldRC to exclude them (e.g. an unaligned VGPR
+  // class).
   const TargetRegisterClass *NewRC = TRI.getLargestLegalSuperClass(OldRC, MF);
-  if (!NewRC || OldRC == NewRC)
+  if (!NewRC || !TRI.hasAGPRs(NewRC))
     return false;
 
   // Accumulate constraints from all defs and uses.
@@ -83,7 +85,7 @@ bool AMDGPU::MFMAToAGPR::canRecolorToAGPR(
       const MCInstrDesc &AGPRDesc =
           TII.get(AMDGPU::getAGPRFormOp(MI->getOpcode()));
       NewRC = constrainByDesc(NewRC, AGPRDesc, MO, TII, TRI);
-      if (!NewRC || NewRC == OldRC) {
+      if (!NewRC || !TRI.hasAGPRs(NewRC)) {
         LLVM_DEBUG(dbgs() << "User of " << printReg(Reg, &TRI)
                           << " has no AGPR form accepting it: " << *MI);
         return false;
@@ -122,7 +124,7 @@ bool AMDGPU::MFMAToAGPR::canRecolorToAGPR(
 
     NewRC =
         MI->getRegClassConstraintEffect(MO.getOperandNo(), NewRC, &TII, &TRI);
-    if (!NewRC || NewRC == OldRC) {
+    if (!NewRC || !TRI.hasAGPRs(NewRC)) {
       LLVM_DEBUG(dbgs() << "User of " << printReg(Reg, &TRI)
                         << " cannot be reassigned to "
                         << (NewRC ? TRI.getRegClassName(NewRC) : "NULL") << ": "
