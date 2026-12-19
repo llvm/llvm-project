@@ -24,6 +24,7 @@
 #include "llvm/IR/PatternMatch.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Pass.h"
+#include "llvm/Support/KnownBits.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include <optional>
 
@@ -482,6 +483,9 @@ RISCVGatherScatterLoweringImpl::determineBaseAndStride(Instruction *Ptr,
   if (!matchStridedRecurrence(VecIndex, L, Stride, BasePhi, Inc, Builder))
     return std::make_pair(nullptr, nullptr);
 
+  // The new scalar phi may end up dead if the caller decides not to use it.
+  MaybeDeadPHIs.push_back(BasePhi);
+
   assert(BasePhi->getNumIncomingValues() == 2 && "Expected 2 operand phi.");
   unsigned IncrementingBlock = BasePhi->getOperand(0) == Inc ? 0 : 1;
   assert(BasePhi->getIncomingValue(IncrementingBlock) == Inc &&
@@ -575,6 +579,45 @@ bool RISCVGatherScatterLoweringImpl::tryCreateStridedLoadStore(
   if (!BasePtr)
     return false;
   assert(Stride != nullptr);
+
+  // RVV strided stores don't guarantee that elements are written in order. A
+  // scatter must write elements in order if they overlap, so we need to prove
+  // the byte stride's magnitude is at least the element size so no two
+  // elements overlap. Loads have no observable ordering.
+  if (StoreVal) {
+    uint64_t EltSize = DL->getTypeStoreSize(DataType->getElementType());
+    bool NoOverlap = false;
+    const APInt *StrideC;
+    if (match(Stride, m_APInt(StrideC))) {
+      NoOverlap = StrideC->abs().uge(EltSize);
+    } else {
+      KnownBits Known = computeKnownBits(Stride, *DL);
+      // A non-negative stride must be at least EltSize. A negative stride must
+      // be at most -EltSize.
+      NoOverlap = (Known.isNonNegative() && Known.getMinValue().uge(EltSize)) ||
+                  (Known.isNegative() &&
+                   Known.getSignedMaxValue().sle(-int64_t(EltSize)));
+    }
+    if (!NoOverlap) {
+      // Clean up the scalar address and stride we speculatively created. They
+      // may be shared with other cache entries (e.g. a GEP with a vector base
+      // pointer caches its base GEP's result), so drop any entry referencing a
+      // value that is about to be deleted so the cache never hands out dangling
+      // pointers.
+      auto DropCacheEntries = [&](Value *V) {
+        StridedAddrs.remove_if([&](auto &KV) {
+          return KV.second.first == V || KV.second.second == V;
+        });
+      };
+      if (BasePtr->use_empty() || Stride->use_empty()) {
+        RecursivelyDeleteTriviallyDeadInstructions(BasePtr, nullptr, nullptr,
+                                                   DropCacheEntries);
+        RecursivelyDeleteTriviallyDeadInstructions(Stride, nullptr, nullptr,
+                                                   DropCacheEntries);
+      }
+      return false;
+    }
+  }
 
   Builder.SetInsertPoint(II);
 

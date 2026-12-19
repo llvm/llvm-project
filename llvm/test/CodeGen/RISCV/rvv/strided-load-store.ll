@@ -402,7 +402,7 @@ for.cond.cleanup:                                 ; preds = %vector.body
 
 define <vscale x 1 x i64> @gather_loopless(ptr %p, i64 %stride) {
 ; CHECK-LABEL: @gather_loopless(
-; CHECK-NEXT:    [[TMP1:%.*]] = mul i64 [[STRIDE:%.*]], 4
+; CHECK-NEXT:    [[TMP1:%.*]] = mul i64 [[STRIDE:%.*]], 8
 ; CHECK-NEXT:    [[TMP2:%.*]] = call i32 @llvm.vscale.i32()
 ; CHECK-NEXT:    [[TMP3:%.*]] = call <vscale x 1 x i64> @llvm.experimental.vp.strided.load.nxv1i64.p0.i64(ptr align 8 [[P:%.*]], i64 [[TMP1]], <vscale x 1 x i1> splat (i1 true), i32 [[TMP2]])
 ; CHECK-NEXT:    ret <vscale x 1 x i64> [[TMP3]]
@@ -411,7 +411,7 @@ define <vscale x 1 x i64> @gather_loopless(ptr %p, i64 %stride) {
   %splat.insert = insertelement <vscale x 1 x i64> poison, i64 %stride, i64 0
   %splat = shufflevector <vscale x 1 x i64> %splat.insert, <vscale x 1 x i64> poison, <vscale x 1 x i32> zeroinitializer
   %offsets = mul <vscale x 1 x i64> %step, %splat
-  %ptrs = getelementptr i32, ptr %p, <vscale x 1 x i64> %offsets
+  %ptrs = getelementptr i64, ptr %p, <vscale x 1 x i64> %offsets
   %x = call <vscale x 1 x i64> @llvm.masked.gather.nxv1i64.nxv1p0(
   <vscale x 1 x ptr> align 8 %ptrs,
   <vscale x 1 x i1> splat (i1 1),
@@ -547,16 +547,19 @@ define <vscale x 1 x i64> @straightline_offset_shl_nonc(ptr %p, i64 %shift) {
 
 define void @scatter_loopless(<vscale x 1 x i64> %x, ptr %p, i64 %stride) {
 ; CHECK-LABEL: @scatter_loopless(
-; CHECK-NEXT:    [[TMP1:%.*]] = mul i64 [[STRIDE:%.*]], 4
-; CHECK-NEXT:    [[TMP2:%.*]] = call i32 @llvm.vscale.i32()
-; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.nxv1i64.p0.i64(<vscale x 1 x i64> [[X:%.*]], ptr align 8 [[P:%.*]], i64 [[TMP1]], <vscale x 1 x i1> splat (i1 true), i32 [[TMP2]])
+; CHECK-NEXT:    [[STEP:%.*]] = call <vscale x 1 x i64> @llvm.stepvector.nxv1i64()
+; CHECK-NEXT:    [[SPLAT_INSERT:%.*]] = insertelement <vscale x 1 x i64> poison, i64 [[STRIDE:%.*]], i64 0
+; CHECK-NEXT:    [[SPLAT:%.*]] = shufflevector <vscale x 1 x i64> [[SPLAT_INSERT]], <vscale x 1 x i64> poison, <vscale x 1 x i32> zeroinitializer
+; CHECK-NEXT:    [[OFFSETS:%.*]] = mul <vscale x 1 x i64> [[STEP]], [[SPLAT]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr i64, ptr [[P:%.*]], <vscale x 1 x i64> [[OFFSETS]]
+; CHECK-NEXT:    call void @llvm.masked.scatter.nxv1i64.nxv1p0(<vscale x 1 x i64> [[X:%.*]], <vscale x 1 x ptr> align 8 [[PTRS]], <vscale x 1 x i1> splat (i1 true))
 ; CHECK-NEXT:    ret void
 ;
   %step = call <vscale x 1 x i64> @llvm.stepvector.nxv1i64()
   %splat.insert = insertelement <vscale x 1 x i64> poison, i64 %stride, i64 0
   %splat = shufflevector <vscale x 1 x i64> %splat.insert, <vscale x 1 x i64> poison, <vscale x 1 x i32> zeroinitializer
   %offsets = mul <vscale x 1 x i64> %step, %splat
-  %ptrs = getelementptr i32, ptr %p, <vscale x 1 x i64> %offsets
+  %ptrs = getelementptr i64, ptr %p, <vscale x 1 x i64> %offsets
   call void @llvm.masked.scatter.nxv1i64.nxv1p0(
   <vscale x 1 x i64> %x,
   <vscale x 1 x ptr> align 8 %ptrs,
@@ -595,20 +598,14 @@ define <vscale x 1 x i64> @gather_loopless_underaligned(ptr %p, i64 %stride) {
 ; The strided store must not assume more alignment on its base pointer than the
 ; scatter had on each lane.
 define void @scatter_loopless_underaligned(<vscale x 1 x i64> %x, ptr %p, i64 %stride) {
-; ALIGNED-LABEL: @scatter_loopless_underaligned(
-; ALIGNED-NEXT:    [[STEP:%.*]] = call <vscale x 1 x i64> @llvm.stepvector.nxv1i64()
-; ALIGNED-NEXT:    [[SPLAT_INSERT:%.*]] = insertelement <vscale x 1 x i64> poison, i64 [[STRIDE:%.*]], i64 0
-; ALIGNED-NEXT:    [[SPLAT:%.*]] = shufflevector <vscale x 1 x i64> [[SPLAT_INSERT]], <vscale x 1 x i64> poison, <vscale x 1 x i32> zeroinitializer
-; ALIGNED-NEXT:    [[OFFSETS:%.*]] = mul <vscale x 1 x i64> [[STEP]], [[SPLAT]]
-; ALIGNED-NEXT:    [[PTRS:%.*]] = getelementptr i32, ptr [[P:%.*]], <vscale x 1 x i64> [[OFFSETS]]
-; ALIGNED-NEXT:    call void @llvm.masked.scatter.nxv1i64.nxv1p0(<vscale x 1 x i64> [[X:%.*]], <vscale x 1 x ptr> align 1 [[PTRS]], <vscale x 1 x i1> splat (i1 true))
-; ALIGNED-NEXT:    ret void
-;
-; UNALIGNED-LABEL: @scatter_loopless_underaligned(
-; UNALIGNED-NEXT:    [[TMP1:%.*]] = mul i64 [[STRIDE:%.*]], 4
-; UNALIGNED-NEXT:    [[TMP2:%.*]] = call i32 @llvm.vscale.i32()
-; UNALIGNED-NEXT:    call void @llvm.experimental.vp.strided.store.nxv1i64.p0.i64(<vscale x 1 x i64> [[X:%.*]], ptr align 1 [[P:%.*]], i64 [[TMP1]], <vscale x 1 x i1> splat (i1 true), i32 [[TMP2]])
-; UNALIGNED-NEXT:    ret void
+; CHECK-LABEL: @scatter_loopless_underaligned(
+; CHECK-NEXT:    [[STEP:%.*]] = call <vscale x 1 x i64> @llvm.stepvector.nxv1i64()
+; CHECK-NEXT:    [[SPLAT_INSERT:%.*]] = insertelement <vscale x 1 x i64> poison, i64 [[STRIDE:%.*]], i64 0
+; CHECK-NEXT:    [[SPLAT:%.*]] = shufflevector <vscale x 1 x i64> [[SPLAT_INSERT]], <vscale x 1 x i64> poison, <vscale x 1 x i32> zeroinitializer
+; CHECK-NEXT:    [[OFFSETS:%.*]] = mul <vscale x 1 x i64> [[STEP]], [[SPLAT]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr i32, ptr [[P:%.*]], <vscale x 1 x i64> [[OFFSETS]]
+; CHECK-NEXT:    call void @llvm.masked.scatter.nxv1i64.nxv1p0(<vscale x 1 x i64> [[X:%.*]], <vscale x 1 x ptr> align 1 [[PTRS]], <vscale x 1 x i1> splat (i1 true))
+; CHECK-NEXT:    ret void
 ;
   %step = call <vscale x 1 x i64> @llvm.stepvector.nxv1i64()
   %splat.insert = insertelement <vscale x 1 x i64> poison, i64 %stride, i64 0
@@ -898,5 +895,123 @@ vector.body:                                      ; preds = %vector.body, %vecto
   br i1 %3, label %for.cond.cleanup, label %vector.body
 
 for.cond.cleanup:                                 ; preds = %vector.body
+  ret void
+}
+
+; The stride isn't constant, but known bits prove it's at least 8, the size of
+; the i64 element, so the scatter can be converted.
+define void @scatter_known_nonoverlap(<vscale x 1 x i64> %x, ptr %p, i64 %s) {
+; CHECK-LABEL: @scatter_known_nonoverlap(
+; CHECK-NEXT:    [[A:%.*]] = and i64 [[S:%.*]], 255
+; CHECK-NEXT:    [[STRIDE:%.*]] = or i64 [[A]], 8
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.vscale.i32()
+; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.nxv1i64.p0.i64(<vscale x 1 x i64> [[X:%.*]], ptr align 8 [[P:%.*]], i64 [[STRIDE]], <vscale x 1 x i1> splat (i1 true), i32 [[TMP1]])
+; CHECK-NEXT:    ret void
+;
+  %a = and i64 %s, 255
+  %stride = or i64 %a, 8
+  %step = call <vscale x 1 x i64> @llvm.stepvector.nxv1i64()
+  %splat.insert = insertelement <vscale x 1 x i64> poison, i64 %stride, i64 0
+  %splat = shufflevector <vscale x 1 x i64> %splat.insert, <vscale x 1 x i64> poison, <vscale x 1 x i32> zeroinitializer
+  %offsets = mul <vscale x 1 x i64> %step, %splat
+  %ptrs = getelementptr i8, ptr %p, <vscale x 1 x i64> %offsets
+  call void @llvm.masked.scatter.nxv1i64.nxv1p0(<vscale x 1 x i64> %x, <vscale x 1 x ptr> align 8 %ptrs, <vscale x 1 x i1> splat (i1 true))
+  ret void
+}
+
+; Known bits only prove the stride is at least 4, which is smaller than the i64
+; element, so the elements may overlap and the scatter must be kept.
+define void @scatter_known_maybe_overlap(<vscale x 1 x i64> %x, ptr %p, i64 %s) {
+; CHECK-LABEL: @scatter_known_maybe_overlap(
+; CHECK-NEXT:    [[A:%.*]] = and i64 [[S:%.*]], 255
+; CHECK-NEXT:    [[STRIDE:%.*]] = or i64 [[A]], 4
+; CHECK-NEXT:    [[STEP:%.*]] = call <vscale x 1 x i64> @llvm.stepvector.nxv1i64()
+; CHECK-NEXT:    [[SPLAT_INSERT:%.*]] = insertelement <vscale x 1 x i64> poison, i64 [[STRIDE]], i64 0
+; CHECK-NEXT:    [[SPLAT:%.*]] = shufflevector <vscale x 1 x i64> [[SPLAT_INSERT]], <vscale x 1 x i64> poison, <vscale x 1 x i32> zeroinitializer
+; CHECK-NEXT:    [[OFFSETS:%.*]] = mul <vscale x 1 x i64> [[STEP]], [[SPLAT]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr i8, ptr [[P:%.*]], <vscale x 1 x i64> [[OFFSETS]]
+; CHECK-NEXT:    call void @llvm.masked.scatter.nxv1i64.nxv1p0(<vscale x 1 x i64> [[X:%.*]], <vscale x 1 x ptr> align 8 [[PTRS]], <vscale x 1 x i1> splat (i1 true))
+; CHECK-NEXT:    ret void
+;
+  %a = and i64 %s, 255
+  %stride = or i64 %a, 4
+  %step = call <vscale x 1 x i64> @llvm.stepvector.nxv1i64()
+  %splat.insert = insertelement <vscale x 1 x i64> poison, i64 %stride, i64 0
+  %splat = shufflevector <vscale x 1 x i64> %splat.insert, <vscale x 1 x i64> poison, <vscale x 1 x i32> zeroinitializer
+  %offsets = mul <vscale x 1 x i64> %step, %splat
+  %ptrs = getelementptr i8, ptr %p, <vscale x 1 x i64> %offsets
+  call void @llvm.masked.scatter.nxv1i64.nxv1p0(<vscale x 1 x i64> %x, <vscale x 1 x ptr> align 8 %ptrs, <vscale x 1 x i1> splat (i1 true))
+  ret void
+}
+
+; The scatter is rejected, but its inner GEP's cached stride is still needed by
+; the gather. Make sure the cleanup doesn't leave a dangling cache entry.
+define <vscale x 1 x i64> @scatter_rejected_shared_inner_gep(ptr %p, <vscale x 1 x i64> %x, i64 %s) {
+; CHECK-LABEL: @scatter_rejected_shared_inner_gep(
+; CHECK-NEXT:    [[STEP:%.*]] = call <vscale x 1 x i64> @llvm.stepvector.nxv1i64()
+; CHECK-NEXT:    [[SPLAT_INSERT:%.*]] = insertelement <vscale x 1 x i64> poison, i64 [[S:%.*]], i64 0
+; CHECK-NEXT:    [[SPLAT:%.*]] = shufflevector <vscale x 1 x i64> [[SPLAT_INSERT]], <vscale x 1 x i64> poison, <vscale x 1 x i32> zeroinitializer
+; CHECK-NEXT:    [[OFFSETS:%.*]] = mul <vscale x 1 x i64> [[STEP]], [[SPLAT]]
+; CHECK-NEXT:    [[TMP1:%.*]] = mul i64 [[S]], 8
+; CHECK-NEXT:    [[INNER:%.*]] = getelementptr i64, ptr [[P:%.*]], <vscale x 1 x i64> [[OFFSETS]]
+; CHECK-NEXT:    [[OUTER:%.*]] = getelementptr i8, <vscale x 1 x ptr> [[INNER]], i64 8
+; CHECK-NEXT:    call void @llvm.masked.scatter.nxv1i64.nxv1p0(<vscale x 1 x i64> [[X:%.*]], <vscale x 1 x ptr> align 8 [[OUTER]], <vscale x 1 x i1> splat (i1 true))
+; CHECK-NEXT:    [[TMP2:%.*]] = call i32 @llvm.vscale.i32()
+; CHECK-NEXT:    [[V:%.*]] = call <vscale x 1 x i64> @llvm.experimental.vp.strided.load.nxv1i64.p0.i64(ptr align 8 [[P]], i64 [[TMP1]], <vscale x 1 x i1> splat (i1 true), i32 [[TMP2]])
+; CHECK-NEXT:    ret <vscale x 1 x i64> [[V]]
+;
+  %step = call <vscale x 1 x i64> @llvm.stepvector.nxv1i64()
+  %splat.insert = insertelement <vscale x 1 x i64> poison, i64 %s, i64 0
+  %splat = shufflevector <vscale x 1 x i64> %splat.insert, <vscale x 1 x i64> poison, <vscale x 1 x i32> zeroinitializer
+  %offsets = mul <vscale x 1 x i64> %step, %splat
+  %inner = getelementptr i64, ptr %p, <vscale x 1 x i64> %offsets
+  %outer = getelementptr i8, <vscale x 1 x ptr> %inner, i64 8
+  call void @llvm.masked.scatter.nxv1i64.nxv1p0(<vscale x 1 x i64> %x, <vscale x 1 x ptr> align 8 %outer, <vscale x 1 x i1> splat (i1 true))
+  %v = call <vscale x 1 x i64> @llvm.masked.gather.nxv1i64.nxv1p0(<vscale x 1 x ptr> align 8 %inner, <vscale x 1 x i1> splat (i1 true), <vscale x 1 x i64> poison)
+  ret <vscale x 1 x i64> %v
+}
+
+; Known bits prove the stride is negative and at most -8, so its magnitude is at
+; least the size of the i64 element.
+define void @scatter_known_negative_nonoverlap(<vscale x 1 x i64> %x, ptr %p, i64 %s) {
+; CHECK-LABEL: @scatter_known_negative_nonoverlap(
+; CHECK-NEXT:    [[A:%.*]] = or i64 [[S:%.*]], -9223372036854775808
+; CHECK-NEXT:    [[STRIDE:%.*]] = and i64 [[A]], -8
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.vscale.i32()
+; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.nxv1i64.p0.i64(<vscale x 1 x i64> [[X:%.*]], ptr align 8 [[P:%.*]], i64 [[STRIDE]], <vscale x 1 x i1> splat (i1 true), i32 [[TMP1]])
+; CHECK-NEXT:    ret void
+;
+  %a = or i64 %s, -9223372036854775808
+  %stride = and i64 %a, -8
+  %step = call <vscale x 1 x i64> @llvm.stepvector.nxv1i64()
+  %splat.insert = insertelement <vscale x 1 x i64> poison, i64 %stride, i64 0
+  %splat = shufflevector <vscale x 1 x i64> %splat.insert, <vscale x 1 x i64> poison, <vscale x 1 x i32> zeroinitializer
+  %offsets = mul <vscale x 1 x i64> %step, %splat
+  %ptrs = getelementptr i8, ptr %p, <vscale x 1 x i64> %offsets
+  call void @llvm.masked.scatter.nxv1i64.nxv1p0(<vscale x 1 x i64> %x, <vscale x 1 x ptr> align 8 %ptrs, <vscale x 1 x i1> splat (i1 true))
+  ret void
+}
+
+; The stride may be -4, which overlaps the i64 element, so keep the scatter.
+define void @scatter_known_negative_maybe_overlap(<vscale x 1 x i64> %x, ptr %p, i64 %s) {
+; CHECK-LABEL: @scatter_known_negative_maybe_overlap(
+; CHECK-NEXT:    [[A:%.*]] = or i64 [[S:%.*]], -9223372036854775808
+; CHECK-NEXT:    [[STRIDE:%.*]] = and i64 [[A]], -4
+; CHECK-NEXT:    [[STEP:%.*]] = call <vscale x 1 x i64> @llvm.stepvector.nxv1i64()
+; CHECK-NEXT:    [[SPLAT_INSERT:%.*]] = insertelement <vscale x 1 x i64> poison, i64 [[STRIDE]], i64 0
+; CHECK-NEXT:    [[SPLAT:%.*]] = shufflevector <vscale x 1 x i64> [[SPLAT_INSERT]], <vscale x 1 x i64> poison, <vscale x 1 x i32> zeroinitializer
+; CHECK-NEXT:    [[OFFSETS:%.*]] = mul <vscale x 1 x i64> [[STEP]], [[SPLAT]]
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr i8, ptr [[P:%.*]], <vscale x 1 x i64> [[OFFSETS]]
+; CHECK-NEXT:    call void @llvm.masked.scatter.nxv1i64.nxv1p0(<vscale x 1 x i64> [[X:%.*]], <vscale x 1 x ptr> align 8 [[PTRS]], <vscale x 1 x i1> splat (i1 true))
+; CHECK-NEXT:    ret void
+;
+  %a = or i64 %s, -9223372036854775808
+  %stride = and i64 %a, -4
+  %step = call <vscale x 1 x i64> @llvm.stepvector.nxv1i64()
+  %splat.insert = insertelement <vscale x 1 x i64> poison, i64 %stride, i64 0
+  %splat = shufflevector <vscale x 1 x i64> %splat.insert, <vscale x 1 x i64> poison, <vscale x 1 x i32> zeroinitializer
+  %offsets = mul <vscale x 1 x i64> %step, %splat
+  %ptrs = getelementptr i8, ptr %p, <vscale x 1 x i64> %offsets
+  call void @llvm.masked.scatter.nxv1i64.nxv1p0(<vscale x 1 x i64> %x, <vscale x 1 x ptr> align 8 %ptrs, <vscale x 1 x i1> splat (i1 true))
   ret void
 }
