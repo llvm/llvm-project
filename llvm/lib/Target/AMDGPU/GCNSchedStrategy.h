@@ -629,6 +629,8 @@ private:
 
   bool HasIGLPInstrs = false;
 
+  void dropMovedLastUseHints();
+
 public:
   void schedule() override;
 
