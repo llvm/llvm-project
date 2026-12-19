@@ -1969,6 +1969,25 @@ ValueLatticeElement LazyValueInfoImpl::getValueAtUse(const Use &U,
 void LazyValueInfoImpl::threadEdge(BasicBlock *PredBB, BasicBlock *OldSucc,
                                    BasicBlock *NewSucc) {
   TheCache.threadEdgeImpl(OldSucc, NewSucc);
+
+  // Removing the edge can also narrow results that are not overdefined, in
+  // OldSucc and in blocks reached from it without going through NewSucc.
+  // Drop the whole entry of the first few such blocks so they are recomputed
+  // on demand. The walk is capped to bound compile time on long block chains.
+  constexpr unsigned MaxBlocksToErase = 8;
+  SmallVector<BasicBlock *, 16> Worklist{OldSucc};
+  SmallPtrSet<BasicBlock *, 32> Seen{OldSucc};
+  unsigned NumErased = 0;
+  while (!Worklist.empty() && NumErased < MaxBlocksToErase) {
+    BasicBlock *BB = Worklist.pop_back_val();
+    if (BB == NewSucc)
+      continue;
+    TheCache.eraseBlock(BB);
+    ++NumErased;
+    for (BasicBlock *Succ : successors(BB))
+      if (Seen.insert(Succ).second)
+        Worklist.push_back(Succ);
+  }
 }
 
 //===----------------------------------------------------------------------===//
