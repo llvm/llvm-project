@@ -792,3 +792,79 @@ TEST(IntegerRelationTest, isFullDim) {
   rel = parseRelationFromSet("(x): (-1 >= 0)", 1);
   EXPECT_FALSE(rel.isFullDim());
 }
+
+TEST(IntegerRelationTest, projectOutAllByGaussianElimination) {
+  // Both projected variables are eliminated by equalities.
+  IntegerPolyhedron poly = parseIntegerPolyhedron(
+      "(x, y, z) : (x - y == 0, y - z - 1 == 0, z >= 0, -z + 5 >= 0)");
+  poly.projectOut(0, 2);
+  EXPECT_EQ(poly.getNumVars(), 1u);
+  EXPECT_TRUE(
+      poly.isEqual(parseIntegerPolyhedron("(z) : (z >= 0, -z + 5 >= 0)")));
+}
+
+TEST(IntegerRelationTest, projectOutExplosion) {
+  // Build a 6-variable system in [-4, 4]^6 with cyclic 3-variable coupling
+  // inequalities around the ring of variables. Each variable appears with both
+  // positive and negative coefficients in multiple constraints, so full
+  // Fourier-Motzkin elimination of the first 5 variables exceeds the constraint
+  // explosion limit and converts the remaining variables to locals instead.
+  constexpr unsigned kNumVars = 6;
+  constexpr int64_t kBound = 4;
+  IntegerPolyhedron poly(PresburgerSpace::getSetSpace(kNumVars));
+  for (unsigned v = 0; v < kNumVars; ++v) {
+    poly.addBound(BoundType::LB, v, -kBound);
+    poly.addBound(BoundType::UB, v, kBound);
+  }
+  const int64_t patterns[4][3] = {
+      {2, 1, -1},
+      {-2, 1, 1},
+      {1, -2, 1},
+      {-1, -1, 2},
+  };
+  for (unsigned i = 0; i < kNumVars; ++i) {
+    for (const auto &coeffs : patterns) {
+      SmallVector<int64_t, kNumVars + 1> row(kNumVars + 1, 0);
+      row[i] = coeffs[0];
+      row[(i + 1) % kNumVars] = coeffs[1];
+      row[(i + 2) % kNumVars] = coeffs[2];
+      row.back() = kBound;
+      poly.addInequality(row);
+    }
+  }
+
+  IntegerPolyhedron projected = poly;
+  projected.projectOut(0, kNumVars - 1);
+  EXPECT_EQ(projected.getNumDimVars(), 1u);
+  EXPECT_GT(projected.getNumLocalVars(), 0u);
+  EXPECT_LT(projected.getNumConstraints(), 1000u);
+
+  // Every point in the exact integer projection of `poly` onto the last
+  // variable must remain in `projected`.
+  for (int64_t x = -kBound; x <= kBound; ++x) {
+    IntegerPolyhedron slice = poly;
+    slice.addBound(BoundType::EQ, kNumVars - 1, x);
+    if (!slice.isIntegerEmpty())
+      EXPECT_TRUE(projected.containsPointNoLocal({x}).has_value())
+          << "x = " << x;
+  }
+}
+
+TEST(IntegerRelationTest, isFullDimOfEmptySet) {
+  IntegerPolyhedron empty =
+      parseIntegerPolyhedron("(x, y) : (x - 1 >= 0, -x >= 0, y >= 0)");
+  EXPECT_FALSE(empty.isFullDim());
+  const IntegerPolyhedron full =
+      parseIntegerPolyhedron("(x, y) : (x >= 0, -x + 1 >= 0, y >= 0)");
+  EXPECT_TRUE(full.isFullDim());
+}
+
+TEST(IntegerRelationTest, getConstantBoundThroughOtherVars) {
+  // x <= 10 - y and x <= y + 3, so 2x <= 13 and x <= 6; 2y <= 13 gives
+  // y <= 6.
+  IntegerPolyhedron poly = parseIntegerPolyhedron(
+      "(x, y) : (-x - y + 10 >= 0, y - x + 3 >= 0, -2 * y + 13 >= 0, x >= 0)");
+  EXPECT_EQ(poly.getConstantBound(BoundType::UB, 0), DynamicAPInt(6));
+  EXPECT_EQ(poly.getConstantBound(BoundType::LB, 0), DynamicAPInt(0));
+  EXPECT_EQ(poly.getConstantBound(BoundType::UB, 1), DynamicAPInt(6));
+}
