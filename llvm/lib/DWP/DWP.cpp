@@ -381,16 +381,56 @@ buildDuplicateError(const std::pair<uint64_t, UnitIndexEntry> &PrevE,
       " and " + buildDWODescription(ID.Name, DWPName, ID.DWOName));
 }
 
+namespace {
+/// Maps the offsets of the strings in an input .debug_str.dwo to their offsets
+/// in the output.
+class StrOffsetRemapping {
+  // The input offsets, in increasing order, and the corresponding output
+  // offsets.
+  SmallVector<uint64_t, 0> OldOffsets;
+  SmallVector<uint64_t, 0> NewOffsets;
+  // The index after the last string looked up.
+  size_t Next = 0;
+
+public:
+  void reserve(size_t N) {
+    OldOffsets.reserve(N);
+    NewOffsets.reserve(N);
+  }
+
+  void add(uint64_t OldOffset, uint64_t NewOffset) {
+    assert((OldOffsets.empty() || OldOffsets.back() < OldOffset) &&
+           "strings must be added in order");
+    OldOffsets.push_back(OldOffset);
+    NewOffsets.push_back(NewOffset);
+  }
+
+  /// Return the output offset of the string at \p OldOffset, or 0 if no
+  /// string starts there.
+  uint64_t lookup(uint64_t OldOffset) {
+    // The string offsets usually refer to the strings in order, so try the
+    // string after the previous one before searching.
+    if (Next < OldOffsets.size() && OldOffsets[Next] == OldOffset)
+      return NewOffsets[Next++];
+    auto It = llvm::lower_bound(OldOffsets, OldOffset);
+    if (It == OldOffsets.end() || *It != OldOffset)
+      return 0;
+    Next = It - OldOffsets.begin() + 1;
+    return NewOffsets[Next - 1];
+  }
+};
+} // namespace
+
 // Create a mask so we don't trigger a emitIntValue() assert below if the
 // NewOffset is over 4GB.
 static void writeNewOffsetsTo(DWPWriter &Out, DataExtractor &Data,
-                              DenseMap<uint64_t, uint64_t> &OffsetRemapping,
+                              StrOffsetRemapping &OffsetRemapping,
                               uint64_t &Offset, const uint64_t Size,
                               uint32_t OldOffsetSize, uint32_t NewOffsetSize) {
   const uint64_t NewOffsetMask = NewOffsetSize == 8 ? UINT64_MAX : UINT32_MAX;
   while (Offset < Size) {
     const uint64_t OldOffset = Data.getUnsigned(&Offset, OldOffsetSize);
-    const uint64_t NewOffset = OffsetRemapping[OldOffset];
+    const uint64_t NewOffset = OffsetRemapping.lookup(OldOffset);
     // Truncate the string offset like the old llvm-dwp would have if we aren't
     // promoting the .debug_str_offsets to DWARF64.
     Out.emitIntValue(NewOffset & NewOffsetMask, NewOffsetSize);
@@ -480,8 +520,8 @@ writeStringsAndOffsets(DWPWriter &Out, DWPStringPool &Strings,
     return;
   }
 
-  DenseMap<uint64_t, uint64_t> OffsetRemapping;
-  // Pre-reserve based on estimated string count to avoid rehashing.
+  StrOffsetRemapping OffsetRemapping;
+  // Pre-reserve based on estimated string count to avoid reallocation.
   OffsetRemapping.reserve(CurStrSection.size() / 20);
 
   DataExtractor Data(CurStrSection, IsLittleEndian);
@@ -498,7 +538,7 @@ writeStringsAndOffsets(DWPWriter &Out, DWPStringPool &Strings,
   Out.switchSection(DS_Str);
   while (const char *S = Data.getCStr(&LocalOffset)) {
     uint64_t NewOffset = Strings.getOffset(S, LocalOffset - PrevOffset);
-    OffsetRemapping[PrevOffset] = NewOffset;
+    OffsetRemapping.add(PrevOffset, NewOffset);
     // Only promote the .debug_str_offsets to DWARF64 if our setting allows it.
     if (StrOffsetsOptValue != Dwarf64StrOffsetsPromotion::Disabled &&
         NewOffset > UINT32_MAX) {
