@@ -6743,7 +6743,7 @@ struct SCEVDbgValueBuilder {
   /// returns true if an expression was created.
   bool createIterCountExpr(const SCEV *S,
                            const SCEVDbgValueBuilder &IterationCount,
-                           ScalarEvolution &SE) {
+                           ScalarEvolution &SE, const Loop *IVLoop) {
     // SCEVs for SSA values are most frquently of the form
     // {start,+,stride}, but sometimes they are ({start,+,stride} + %a + ..).
     // This is because %a is a PHI node that is not the IV. However, these
@@ -6756,7 +6756,8 @@ struct SCEVDbgValueBuilder {
                       << '\n');
 
     const auto *Rec = cast<SCEVAddRecExpr>(S);
-    if (!Rec->isAffine())
+    // The iteration count only applies to recurrences in the IV's loop.
+    if (!Rec->isAffine() || Rec->getLoop() != IVLoop)
       return false;
 
     if (S->getExpressionSize() > MaxSCEVSalvageExpressionSize)
@@ -6978,7 +6979,7 @@ static void restorePreTransformState(DVIRecoveryRec &DVIRec) {
   LLVM_DEBUG(dbgs() << "scev-salvage: pre-LSR: " << *DbgVal << '\n');
 }
 
-static bool SalvageDVI(llvm::Loop *L, ScalarEvolution &SE,
+static bool SalvageDVI(const llvm::Loop *L, ScalarEvolution &SE,
                        llvm::PHINode *LSRInductionVar, DVIRecoveryRec &DVIRec,
                        const SCEV *SCEVInductionVar,
                        SCEVDbgValueBuilder IterCountExpr) {
@@ -7037,7 +7038,7 @@ static bool SalvageDVI(llvm::Loop *L, ScalarEvolution &SE,
       else
         return false;
     } else if (!SalvageExpr->createIterCountExpr(DVIRec.SCEVs[i], IterCountExpr,
-                                                 SE))
+                                                 SE, L))
       return false;
   }
 
@@ -7086,7 +7087,7 @@ static bool SalvageDVI(llvm::Loop *L, ScalarEvolution &SE,
 /// Obtain an expression for the iteration count, then attempt to salvage the
 /// dbg.value intrinsics.
 static void DbgRewriteSalvageableDVIs(
-    llvm::Loop *L, ScalarEvolution &SE, llvm::PHINode *LSRInductionVar,
+    ScalarEvolution &SE, llvm::PHINode *LSRInductionVar,
     SmallVector<std::unique_ptr<DVIRecoveryRec>, 2> &DVIToUpdate) {
   if (DVIToUpdate.empty())
     return;
@@ -7114,8 +7115,8 @@ static void DbgRewriteSalvageableDVIs(
                       << '\n');
 
     for (auto &DVIRec : DVIToUpdate) {
-      SalvageDVI(L, SE, LSRInductionVar, *DVIRec, SCEVInductionVar,
-                 IterCountExpr);
+      SalvageDVI(IVAddRec->getLoop(), SE, LSRInductionVar, *DVIRec,
+                 SCEVInductionVar, IterCountExpr);
     }
   }
 }
@@ -7293,7 +7294,7 @@ static bool ReduceLoopStrength(Loop *L, IVUsers &IU, ScalarEvolution &SE,
   // TODO: Allow for multiple IV references for nested AddRecSCEVs
   for (const auto &L : LI) {
     if (llvm::PHINode *IV = GetInductionVariable(*L, SE, Reducer))
-      DbgRewriteSalvageableDVIs(L, SE, IV, SalvageableDVIRecords);
+      DbgRewriteSalvageableDVIs(SE, IV, SalvageableDVIRecords);
     else {
       LLVM_DEBUG(dbgs() << "scev-salvage: SCEV salvaging not possible. An IV "
                            "could not be identified.\n");
