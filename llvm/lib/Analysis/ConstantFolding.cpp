@@ -1745,6 +1745,10 @@ Constant *llvm::ConstantFoldCastOperand(unsigned Opcode, Constant *C,
   case Instruction::AddrSpaceCast:
     break;
   case Instruction::BitCast:
+    // x86_amx values can't be constants, so a bitcast to x86_amx can't be
+    // folded, not even into a constant expression.
+    if (DestTy->isX86_AMXTy())
+      return nullptr;
     return FoldBitCast(C, DestTy, DL);
   }
 
