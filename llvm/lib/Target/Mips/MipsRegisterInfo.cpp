@@ -343,6 +343,6 @@ bool MipsRegisterInfo::canRealignStack(const MachineFunction &MF) const {
     return true;
 
   // We have to reserve the base pointer register in the presence of variable
-  // sized objects.
+  // sized objects or when the call frame is too large to reserve.
   return MF.getRegInfo().canReserveReg(BP);
 }
