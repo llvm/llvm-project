@@ -372,15 +372,20 @@ static Instruction *convertNvvmIntrinsicToLlvm(InstCombiner &IC,
 // Returns whether a pointer in AS is in the given specific address space, or
 // nullopt when this cannot be determined at compile time.
 static std::optional<bool> isInAddressSpace(unsigned AS, unsigned SpecificAS) {
-  if (AS == NVPTXAS::ADDRESS_SPACE_GENERIC ||
-      AS == NVPTXAS::ADDRESS_SPACE_ENTRY_PARAM)
+  if (AS == NVPTXAS::ADDRESS_SPACE_GENERIC)
     return std::nullopt; // Got to check at run-time.
   if (AS == NVPTXAS::ADDRESS_SPACE_SHARED_CLUSTER &&
       SpecificAS == NVPTXAS::ADDRESS_SPACE_SHARED)
     return std::nullopt;
+  // The entry parameter window is contained within the global window in PTX.
+  if (AS == NVPTXAS::ADDRESS_SPACE_GLOBAL &&
+      SpecificAS == NVPTXAS::ADDRESS_SPACE_ENTRY_PARAM)
+    return std::nullopt;
   return AS == SpecificAS ||
          (AS == NVPTXAS::ADDRESS_SPACE_SHARED &&
-          SpecificAS == NVPTXAS::ADDRESS_SPACE_SHARED_CLUSTER);
+          SpecificAS == NVPTXAS::ADDRESS_SPACE_SHARED_CLUSTER) ||
+         (AS == NVPTXAS::ADDRESS_SPACE_ENTRY_PARAM &&
+          SpecificAS == NVPTXAS::ADDRESS_SPACE_GLOBAL);
 }
 
 // Returns true/false when we know the answer, nullopt otherwise.
@@ -390,6 +395,8 @@ static std::optional<bool> evaluateIsSpace(Intrinsic::ID IID, unsigned AS) {
     return isInAddressSpace(AS, NVPTXAS::ADDRESS_SPACE_GLOBAL);
   case Intrinsic::nvvm_isspacep_local:
     return isInAddressSpace(AS, NVPTXAS::ADDRESS_SPACE_LOCAL);
+  case Intrinsic::nvvm_isspacep_param:
+    return isInAddressSpace(AS, NVPTXAS::ADDRESS_SPACE_ENTRY_PARAM);
   case Intrinsic::nvvm_isspacep_shared:
     return isInAddressSpace(AS, NVPTXAS::ADDRESS_SPACE_SHARED);
   case Intrinsic::nvvm_isspacep_shared_cluster:
@@ -413,6 +420,7 @@ handleSpaceCheckIntrinsics(InstCombiner &IC, IntrinsicInst &II) {
   switch (auto IID = II.getIntrinsicID()) {
   case Intrinsic::nvvm_isspacep_global:
   case Intrinsic::nvvm_isspacep_local:
+  case Intrinsic::nvvm_isspacep_param:
   case Intrinsic::nvvm_isspacep_shared:
   case Intrinsic::nvvm_isspacep_shared_cluster:
   case Intrinsic::nvvm_isspacep_const: {
@@ -636,6 +644,7 @@ bool NVPTXTTIImpl::collectFlatAddressOperands(SmallVectorImpl<int> &OpIndexes,
   case Intrinsic::nvvm_isspacep_const:
   case Intrinsic::nvvm_isspacep_global:
   case Intrinsic::nvvm_isspacep_local:
+  case Intrinsic::nvvm_isspacep_param:
   case Intrinsic::nvvm_isspacep_shared:
   case Intrinsic::nvvm_isspacep_shared_cluster: {
     OpIndexes.push_back(0);
@@ -685,6 +694,7 @@ Value *NVPTXTTIImpl::rewriteIntrinsicWithAddressSpace(IntrinsicInst *II,
   case Intrinsic::nvvm_isspacep_const:
   case Intrinsic::nvvm_isspacep_global:
   case Intrinsic::nvvm_isspacep_local:
+  case Intrinsic::nvvm_isspacep_param:
   case Intrinsic::nvvm_isspacep_shared:
   case Intrinsic::nvvm_isspacep_shared_cluster: {
     const unsigned NewAS = NewV->getType()->getPointerAddressSpace();

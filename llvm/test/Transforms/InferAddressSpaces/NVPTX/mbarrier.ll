@@ -226,8 +226,7 @@ define i64 @cluster_arrive(ptr addrspace(7) %bar, i32 %count, i64 %state) {
 define void @param_init(ptr addrspace(101) %bar, i32 %count, i64 %state) {
 ; CHECK-LABEL: define void @param_init(
 ; CHECK-SAME: ptr addrspace(101) [[BAR:%.*]], i32 [[COUNT:%.*]], i64 [[STATE:%.*]]) {
-; CHECK-NEXT:    [[GENERIC:%.*]] = addrspacecast ptr addrspace(101) [[BAR]] to ptr
-; CHECK-NEXT:    call void @llvm.nvvm.mbarrier.init.p0(ptr [[GENERIC]], i32 [[COUNT]], /* layout=v0 */ i32 0)
+; CHECK-NEXT:    call void @llvm.trap()
 ; CHECK-NEXT:    ret void
 ;
   %generic = addrspacecast ptr addrspace(101) %bar to ptr
@@ -238,8 +237,7 @@ define void @param_init(ptr addrspace(101) %bar, i32 %count, i64 %state) {
 define void @param_inval(ptr addrspace(101) %bar, i32 %count, i64 %state) {
 ; CHECK-LABEL: define void @param_inval(
 ; CHECK-SAME: ptr addrspace(101) [[BAR:%.*]], i32 [[COUNT:%.*]], i64 [[STATE:%.*]]) {
-; CHECK-NEXT:    [[GENERIC:%.*]] = addrspacecast ptr addrspace(101) [[BAR]] to ptr
-; CHECK-NEXT:    call void @llvm.nvvm.mbarrier.inval(ptr [[GENERIC]])
+; CHECK-NEXT:    call void @llvm.trap()
 ; CHECK-NEXT:    ret void
 ;
   %generic = addrspacecast ptr addrspace(101) %bar to ptr
@@ -250,9 +248,8 @@ define void @param_inval(ptr addrspace(101) %bar, i32 %count, i64 %state) {
 define i1 @param_check_layout(ptr addrspace(101) %bar, i32 %count, i64 %state) {
 ; CHECK-LABEL: define i1 @param_check_layout(
 ; CHECK-SAME: ptr addrspace(101) [[BAR:%.*]], i32 [[COUNT:%.*]], i64 [[STATE:%.*]]) {
-; CHECK-NEXT:    [[GENERIC:%.*]] = addrspacecast ptr addrspace(101) [[BAR]] to ptr
-; CHECK-NEXT:    [[RESULT:%.*]] = call i1 @llvm.nvvm.mbarrier.check_layout.p0(ptr [[GENERIC]], /* layout=v1 */ i32 1)
-; CHECK-NEXT:    ret i1 [[RESULT]]
+; CHECK-NEXT:    call void @llvm.trap()
+; CHECK-NEXT:    ret i1 poison
 ;
   %generic = addrspacecast ptr addrspace(101) %bar to ptr
   %result = call i1 @llvm.nvvm.mbarrier.check_layout.p0(ptr %generic, i32 1)
@@ -262,9 +259,8 @@ define i1 @param_check_layout(ptr addrspace(101) %bar, i32 %count, i64 %state) {
 define i64 @param_arrive(ptr addrspace(101) %bar, i32 %count, i64 %state) {
 ; CHECK-LABEL: define i64 @param_arrive(
 ; CHECK-SAME: ptr addrspace(101) [[BAR:%.*]], i32 [[COUNT:%.*]], i64 [[STATE:%.*]]) {
-; CHECK-NEXT:    [[GENERIC:%.*]] = addrspacecast ptr addrspace(101) [[BAR]] to ptr
-; CHECK-NEXT:    [[RESULT:%.*]] = call i64 @llvm.nvvm.mbarrier.arrive(ptr [[GENERIC]])
-; CHECK-NEXT:    ret i64 [[RESULT]]
+; CHECK-NEXT:    call void @llvm.trap()
+; CHECK-NEXT:    ret i64 poison
 ;
   %generic = addrspacecast ptr addrspace(101) %bar to ptr
   %result = call i64 @llvm.nvvm.mbarrier.arrive(ptr %generic)
@@ -275,7 +271,7 @@ define i64 @param_arrive(ptr addrspace(101) %bar, i32 %count, i64 %state) {
 define void @call_properties(ptr addrspace(3) %bar, i32 %count) {
 ; CHECK-LABEL: define void @call_properties(
 ; CHECK-SAME: ptr addrspace(3) [[BAR:%.*]], i32 [[COUNT:%.*]]) {
-; CHECK-NEXT:    call void @llvm.nvvm.mbarrier.init.p3(ptr addrspace(3) nonnull align 8 [[BAR]], i32 [[COUNT]], /* layout=v0 */ i32 0) #[[ATTR5:[0-9]+]] [ "test"(i32 42) ]
+; CHECK-NEXT:    call void @llvm.nvvm.mbarrier.init.p3(ptr addrspace(3) nonnull align 8 [[BAR]], i32 [[COUNT]], /* layout=v0 */ i32 0) #[[ATTR6:[0-9]+]] [ "test"(i32 42) ]
 ; CHECK-NEXT:    ret void
 ;
   %generic = addrspacecast ptr addrspace(3) %bar to ptr

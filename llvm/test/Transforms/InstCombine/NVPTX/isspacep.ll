@@ -17,11 +17,13 @@ target triple = "nvptx64-nvidia-cuda"
 @c1 = dso_local addrspace(1) externally_initialized global i8 0, align 1
 @c2 = dso_local addrspace(1) externally_initialized global i8 0, align 1
 @l = dso_local addrspace(1) externally_initialized global i8 0, align 1
+@p = dso_local addrspace(1) externally_initialized global i8 0, align 1
 
 declare i1 @llvm.nvvm.isspacep.global(ptr nocapture)
 declare i1 @llvm.nvvm.isspacep.shared(ptr nocapture)
 declare i1 @llvm.nvvm.isspacep.const(ptr nocapture)
 declare i1 @llvm.nvvm.isspacep.local(ptr nocapture)
+declare i1 @llvm.nvvm.isspacep.param(ptr)
 
 define dso_local void @check_global(ptr nocapture noundef readnone %out, ptr nocapture noundef readnone %genp,
 ; CHECK-LABEL: define dso_local void @check_global(
@@ -269,6 +271,111 @@ entry:
   ; We can only use an ASC instruction.
   %lp_asc = addrspacecast ptr addrspace(5) %lp to ptr
   %isl = call i1 @llvm.nvvm.isspacep.local(ptr nonnull %lp_asc)
+  %isl8 = zext i1 %isl to i8
+  store i8 %isl8, ptr addrspacecast (ptr addrspace(1) @l to ptr), align 1
+
+  ret void
+}
+
+define dso_local void @check_param(ptr nocapture noundef readnone %out, ptr nocapture noundef readnone %genp,
+; CHECK-LABEL: define dso_local void @check_param(
+; CHECK-SAME: ptr noundef readnone captures(none) [[OUT:%.*]], ptr noundef readnone captures(none) [[GENP:%.*]], ptr addrspace(1) [[GP:%.*]], ptr addrspace(3) [[SP:%.*]], ptr addrspace(4) [[CP:%.*]], ptr addrspace(5) [[LP:%.*]], ptr addrspace(101) [[PP:%.*]]) local_unnamed_addr {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[GEN0:%.*]] = tail call i1 @llvm.nvvm.isspacep.param(ptr [[GENP]])
+; CHECK-NEXT:    [[STOREDV:%.*]] = zext i1 [[GEN0]] to i8
+; CHECK-NEXT:    store i8 [[STOREDV]], ptr addrspacecast (ptr addrspace(1) @gen to ptr), align 1
+; CHECK-NEXT:    [[ISG1:%.*]] = tail call i1 @llvm.nvvm.isspacep.param(ptr addrspacecast (ptr addrspace(1) @global_data to ptr))
+; CHECK-NEXT:    [[ISG18:%.*]] = zext i1 [[ISG1]] to i8
+; CHECK-NEXT:    store i8 [[ISG18]], ptr addrspacecast (ptr addrspace(1) @g1 to ptr), align 1
+; CHECK-NEXT:    [[GP_ASC:%.*]] = addrspacecast ptr addrspace(1) [[GP]] to ptr
+; CHECK-NEXT:    [[ISG2:%.*]] = tail call i1 @llvm.nvvm.isspacep.param(ptr [[GP_ASC]])
+; CHECK-NEXT:    [[ISG28:%.*]] = zext i1 [[ISG2]] to i8
+; CHECK-NEXT:    store i8 [[ISG28]], ptr addrspacecast (ptr addrspace(1) @g2 to ptr), align 1
+; CHECK-NEXT:    store i8 0, ptr addrspacecast (ptr addrspace(1) @s1 to ptr), align 1
+; CHECK-NEXT:    store i8 0, ptr addrspacecast (ptr addrspace(1) @s2 to ptr), align 1
+; CHECK-NEXT:    store i8 0, ptr addrspacecast (ptr addrspace(1) @c1 to ptr), align 1
+; CHECK-NEXT:    store i8 0, ptr addrspacecast (ptr addrspace(1) @c2 to ptr), align 1
+; CHECK-NEXT:    store i8 0, ptr addrspacecast (ptr addrspace(1) @l to ptr), align 1
+; CHECK-NEXT:    store i8 1, ptr addrspacecast (ptr addrspace(1) @p to ptr), align 1
+; CHECK-NEXT:    ret void
+;
+  ptr addrspace(1) %gp,
+  ptr addrspace(3) %sp,
+  ptr addrspace(4) %cp,
+  ptr addrspace(5) %lp,
+  ptr addrspace(101) %pp) local_unnamed_addr {
+entry:
+  ; No constant folding for generic or global pointers.
+  %gen0 = tail call i1 @llvm.nvvm.isspacep.param(ptr %genp)
+  %storedv = zext i1 %gen0 to i8
+  store i8 %storedv, ptr addrspacecast (ptr addrspace(1) @gen to ptr), align 1
+
+  %isg1 = tail call i1 @llvm.nvvm.isspacep.param(ptr addrspacecast (ptr addrspace(1) @global_data to ptr))
+  %isg18 = zext i1 %isg1 to i8
+  store i8 %isg18, ptr addrspacecast (ptr addrspace(1) @g1 to ptr), align 1
+
+  %gp_asc = addrspacecast ptr addrspace(1) %gp to ptr
+  %isg2 = tail call i1 @llvm.nvvm.isspacep.param(ptr %gp_asc)
+  %isg28 = zext i1 %isg2 to i8
+  store i8 %isg28, ptr addrspacecast (ptr addrspace(1) @g2 to ptr), align 1
+
+  %iss1 = tail call i1 @llvm.nvvm.isspacep.param(ptr addrspacecast (ptr addrspace(3) @shared_data to ptr))
+  %iss18 = zext i1 %iss1 to i8
+  store i8 %iss18, ptr addrspacecast (ptr addrspace(1) @s1 to ptr), align 1
+
+  %sp_asc = addrspacecast ptr addrspace(3) %sp to ptr
+  %iss2 = tail call i1 @llvm.nvvm.isspacep.param(ptr %sp_asc)
+  %iss28 = zext i1 %iss2 to i8
+  store i8 %iss28, ptr addrspacecast (ptr addrspace(1) @s2 to ptr), align 1
+
+  %isc1 = tail call i1 @llvm.nvvm.isspacep.param(ptr addrspacecast (ptr addrspace(4) @const_data to ptr))
+  %isc18 = zext i1 %isc1 to i8
+  store i8 %isc18, ptr addrspacecast (ptr addrspace(1) @c1 to ptr), align 1
+
+  %cp_asc = addrspacecast ptr addrspace(4) %cp to ptr
+  %isc2 = tail call i1 @llvm.nvvm.isspacep.param(ptr %cp_asc)
+  %isc28 = zext i1 %isc2 to i8
+  store i8 %isc28, ptr addrspacecast (ptr addrspace(1) @c2 to ptr), align 1
+
+  %lp_asc = addrspacecast ptr addrspace(5) %lp to ptr
+  %isl = call i1 @llvm.nvvm.isspacep.param(ptr nonnull %lp_asc)
+  %isl8 = zext i1 %isl to i8
+  store i8 %isl8, ptr addrspacecast (ptr addrspace(1) @l to ptr), align 1
+
+  %pp_asc = addrspacecast ptr addrspace(101) %pp to ptr
+  %isp = call i1 @llvm.nvvm.isspacep.param(ptr nonnull %pp_asc)
+  %isp8 = zext i1 %isp to i8
+  store i8 %isp8, ptr addrspacecast (ptr addrspace(1) @p to ptr), align 1
+
+  ret void
+}
+
+define dso_local void @check_entry_param_queries(ptr addrspace(101) %pp) local_unnamed_addr {
+; CHECK-LABEL: define dso_local void @check_entry_param_queries(
+; CHECK-SAME: ptr addrspace(101) [[PP:%.*]]) local_unnamed_addr {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    store i8 1, ptr addrspacecast (ptr addrspace(1) @g1 to ptr), align 1
+; CHECK-NEXT:    store i8 0, ptr addrspacecast (ptr addrspace(1) @s1 to ptr), align 1
+; CHECK-NEXT:    store i8 0, ptr addrspacecast (ptr addrspace(1) @c1 to ptr), align 1
+; CHECK-NEXT:    store i8 0, ptr addrspacecast (ptr addrspace(1) @l to ptr), align 1
+; CHECK-NEXT:    ret void
+;
+entry:
+  %pp_asc = addrspacecast ptr addrspace(101) %pp to ptr
+
+  %isg = tail call i1 @llvm.nvvm.isspacep.global(ptr %pp_asc)
+  %isg8 = zext i1 %isg to i8
+  store i8 %isg8, ptr addrspacecast (ptr addrspace(1) @g1 to ptr), align 1
+
+  %iss = tail call i1 @llvm.nvvm.isspacep.shared(ptr %pp_asc)
+  %iss8 = zext i1 %iss to i8
+  store i8 %iss8, ptr addrspacecast (ptr addrspace(1) @s1 to ptr), align 1
+
+  %isc = tail call i1 @llvm.nvvm.isspacep.const(ptr %pp_asc)
+  %isc8 = zext i1 %isc to i8
+  store i8 %isc8, ptr addrspacecast (ptr addrspace(1) @c1 to ptr), align 1
+
+  %isl = tail call i1 @llvm.nvvm.isspacep.local(ptr %pp_asc)
   %isl8 = zext i1 %isl to i8
   store i8 %isl8, ptr addrspacecast (ptr addrspace(1) @l to ptr), align 1
 

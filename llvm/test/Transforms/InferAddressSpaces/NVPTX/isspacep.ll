@@ -7,6 +7,7 @@ target triple = "nvptx64-nvidia-cuda"
 declare i1 @llvm.nvvm.isspacep.const(ptr) readnone noinline
 declare i1 @llvm.nvvm.isspacep.global(ptr) readnone noinline
 declare i1 @llvm.nvvm.isspacep.local(ptr) readnone noinline
+declare i1 @llvm.nvvm.isspacep.param(ptr) readnone noinline
 declare i1 @llvm.nvvm.isspacep.shared(ptr) readnone noinline
 declare i1 @llvm.nvvm.isspacep.cluster.shared(ptr) readnone noinline
 
@@ -168,5 +169,153 @@ entry:
   %addr0 = addrspacecast ptr addrspace(7) %addr to ptr
   %addr1 = getelementptr i8, ptr %addr0, i32 10
   %val = call i1 @llvm.nvvm.isspacep.shared(ptr %addr1)
+  ret i1 %val
+}
+
+define i1 @test_isspacep_param_true(ptr addrspace(101) %addr) {
+; CHECK-LABEL: define i1 @test_isspacep_param_true(
+; CHECK-SAME: ptr addrspace(101) [[ADDR:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %addr0 = addrspacecast ptr addrspace(101) %addr to ptr
+  %addr1 = getelementptr i8, ptr %addr0, i32 10
+  %val = call i1 @llvm.nvvm.isspacep.param(ptr %addr1)
+  ret i1 %val
+}
+
+define i1 @test_isspacep_param_false_const(ptr addrspace(4) %addr) {
+; CHECK-LABEL: define i1 @test_isspacep_param_false_const(
+; CHECK-SAME: ptr addrspace(4) [[ADDR:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  %addr0 = addrspacecast ptr addrspace(4) %addr to ptr
+  %addr1 = getelementptr i8, ptr %addr0, i32 10
+  %val = call i1 @llvm.nvvm.isspacep.param(ptr %addr1)
+  ret i1 %val
+}
+
+define i1 @test_isspacep_param_false_local(ptr addrspace(5) %addr) {
+; CHECK-LABEL: define i1 @test_isspacep_param_false_local(
+; CHECK-SAME: ptr addrspace(5) [[ADDR:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  %addr0 = addrspacecast ptr addrspace(5) %addr to ptr
+  %addr1 = getelementptr i8, ptr %addr0, i32 10
+  %val = call i1 @llvm.nvvm.isspacep.param(ptr %addr1)
+  ret i1 %val
+}
+
+define i1 @test_isspacep_param_false_shared(ptr addrspace(3) %addr) {
+; CHECK-LABEL: define i1 @test_isspacep_param_false_shared(
+; CHECK-SAME: ptr addrspace(3) [[ADDR:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  %addr0 = addrspacecast ptr addrspace(3) %addr to ptr
+  %addr1 = getelementptr i8, ptr %addr0, i32 10
+  %val = call i1 @llvm.nvvm.isspacep.param(ptr %addr1)
+  ret i1 %val
+}
+
+define i1 @test_isspacep_param_false_shared_cluster(ptr addrspace(7) %addr) {
+; CHECK-LABEL: define i1 @test_isspacep_param_false_shared_cluster(
+; CHECK-SAME: ptr addrspace(7) [[ADDR:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  %addr0 = addrspacecast ptr addrspace(7) %addr to ptr
+  %addr1 = getelementptr i8, ptr %addr0, i32 10
+  %val = call i1 @llvm.nvvm.isspacep.param(ptr %addr1)
+  ret i1 %val
+}
+
+; global cannot be evaluated to param at compile time since param is within global
+define i1 @test_isspacep_param_global(ptr addrspace(1) %addr) {
+; CHECK-LABEL: define i1 @test_isspacep_param_global(
+; CHECK-SAME: ptr addrspace(1) [[ADDR:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[ADDR1:%.*]] = getelementptr i8, ptr addrspace(1) [[ADDR]], i32 10
+; CHECK-NEXT:    [[TMP0:%.*]] = addrspacecast ptr addrspace(1) [[ADDR1]] to ptr
+; CHECK-NEXT:    [[VAL:%.*]] = call i1 @llvm.nvvm.isspacep.param(ptr [[TMP0]])
+; CHECK-NEXT:    ret i1 [[VAL]]
+;
+entry:
+  %addr0 = addrspacecast ptr addrspace(1) %addr to ptr
+  %addr1 = getelementptr i8, ptr %addr0, i32 10
+  %val = call i1 @llvm.nvvm.isspacep.param(ptr %addr1)
+  ret i1 %val
+}
+
+; isspacep.global returns true for entry param
+define i1 @test_isspacep_global_param(ptr addrspace(101) %addr) {
+; CHECK-LABEL: define i1 @test_isspacep_global_param(
+; CHECK-SAME: ptr addrspace(101) [[ADDR:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %addr0 = addrspacecast ptr addrspace(101) %addr to ptr
+  %addr1 = getelementptr i8, ptr %addr0, i32 10
+  %val = call i1 @llvm.nvvm.isspacep.global(ptr %addr1)
+  ret i1 %val
+}
+
+define i1 @test_isspacep_const_param(ptr addrspace(101) %addr) {
+; CHECK-LABEL: define i1 @test_isspacep_const_param(
+; CHECK-SAME: ptr addrspace(101) [[ADDR:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  %addr0 = addrspacecast ptr addrspace(101) %addr to ptr
+  %addr1 = getelementptr i8, ptr %addr0, i32 10
+  %val = call i1 @llvm.nvvm.isspacep.const(ptr %addr1)
+  ret i1 %val
+}
+
+define i1 @test_isspacep_local_param(ptr addrspace(101) %addr) {
+; CHECK-LABEL: define i1 @test_isspacep_local_param(
+; CHECK-SAME: ptr addrspace(101) [[ADDR:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  %addr0 = addrspacecast ptr addrspace(101) %addr to ptr
+  %addr1 = getelementptr i8, ptr %addr0, i32 10
+  %val = call i1 @llvm.nvvm.isspacep.local(ptr %addr1)
+  ret i1 %val
+}
+
+define i1 @test_isspacep_shared_param(ptr addrspace(101) %addr) {
+; CHECK-LABEL: define i1 @test_isspacep_shared_param(
+; CHECK-SAME: ptr addrspace(101) [[ADDR:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  %addr0 = addrspacecast ptr addrspace(101) %addr to ptr
+  %addr1 = getelementptr i8, ptr %addr0, i32 10
+  %val = call i1 @llvm.nvvm.isspacep.shared(ptr %addr1)
+  ret i1 %val
+}
+
+define i1 @test_isspacep_cluster_shared_param(ptr addrspace(101) %addr) {
+; CHECK-LABEL: define i1 @test_isspacep_cluster_shared_param(
+; CHECK-SAME: ptr addrspace(101) [[ADDR:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  %addr0 = addrspacecast ptr addrspace(101) %addr to ptr
+  %addr1 = getelementptr i8, ptr %addr0, i32 10
+  %val = call i1 @llvm.nvvm.isspacep.shared.cluster(ptr %addr1)
   ret i1 %val
 }
