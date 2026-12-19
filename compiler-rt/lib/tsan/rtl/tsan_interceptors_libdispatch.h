@@ -15,8 +15,8 @@
 
 #include "tsan_defs.h"
 
-// Not from tsan_dispatch_defs.h, which conflicts with the SDK's dispatch
-// headers in tsan_interceptors_mac.cpp.
+// Declared here because tsan_dispatch_defs.h conflicts with the SDK dispatch
+// headers that tsan_interceptors_mac.cpp includes.
 typedef struct dispatch_queue_s* dispatch_queue_t;
 typedef void (*dispatch_function_t)(void*);
 

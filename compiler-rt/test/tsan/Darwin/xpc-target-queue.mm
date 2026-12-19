@@ -1,3 +1,13 @@
+// Check that an XPC event handler is ordered with synchronous blocks.
+// The blocks run on the connection's queue, or a serial queue in the chain.
+// - A block submitted before the message happens-before the handler.
+// - The handler happens-before a block submitted after the message.
+// - Queues tested:
+//   - serial
+//   - workloop
+//   - concurrent, targeting a serial queue
+//   - concurrent, with barrier blocks
+
 // RUN: %clangxx_tsan %s -o %t
 // RUN: %run %t 2>&1 | FileCheck %s --implicit-check-not='ThreadSanitizer'
 
@@ -25,7 +35,7 @@ static void check_ordering(
         __atomic_store_n(&ran, 1, __ATOMIC_RELAXED);
       }
     });
-    // Set after the handler, so the queue must be looked up when it runs.
+    // Set after the handler, so TSan must look up the queue at run time.
     xpc_connection_set_target_queue(peer, handler_q);
     xpc_connection_activate(peer);
   });
