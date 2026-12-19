@@ -12,16 +12,20 @@
 #include "Plugins/SymbolFile/Symtab/SymbolFileSymtab.h"
 #include "TestingSupport/SubsystemRAII.h"
 #include "TestingSupport/TestUtilities.h"
+#include "lldb/Core/ModuleList.h"
 #include "lldb/Core/PluginManager.h"
 #include "lldb/Core/Section.h"
 #include "lldb/Host/FileSystem.h"
 #include "lldb/Host/HostInfo.h"
 #include "lldb/Target/Language.h"
 #include "lldb/Utility/ConstString.h"
+#include "llvm/ADT/SmallString.h"
+#include "llvm/Support/FileSystem.h"
 #include "gtest/gtest.h"
 #include <condition_variable>
 #include <mutex>
 #include <optional>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -357,4 +361,76 @@ Sections:
     ASSERT_NE(sections, nullptr);
     EXPECT_TRUE(sections->FindSectionByName(text_name));
   }
+}
+
+namespace {
+/// Restores the index cache path that the tests below change, and removes the
+/// directories from MakeDirectory().
+class IndexCachePathRestorer {
+public:
+  IndexCachePathRestorer()
+      : m_properties(ModuleList::GetGlobalModuleListProperties()),
+        m_path(m_properties.GetLLDBIndexCachePath()) {}
+
+  ~IndexCachePathRestorer() {
+    m_properties.SetLLDBIndexCachePath(m_path);
+    for (const std::string &dir : m_dirs)
+      llvm::sys::fs::remove_directories(dir);
+  }
+
+  FileSpec MakeDirectory() {
+    llvm::SmallString<128> dir;
+    EXPECT_FALSE(llvm::sys::fs::createUniqueDirectory("lldb-index-cache", dir));
+    m_dirs.push_back(std::string(dir));
+    return FileSpec(dir);
+  }
+
+  ModuleListProperties &m_properties;
+
+private:
+  FileSpec m_path;
+  std::vector<std::string> m_dirs;
+};
+} // namespace
+
+// Creating an index cache prunes its directory, so each path's cache is kept
+// and reused if the path setting goes back to it. The memory module symbol
+// table type is enabled by default.
+TEST(ModuleTest, IndexCacheIsReusedForAPath) {
+  SubsystemRAII<FileSystem, HostInfo> subsystems;
+  IndexCachePathRestorer settings;
+  const FileSpec path_a = settings.MakeDirectory();
+  const FileSpec path_b = settings.MakeDirectory();
+  constexpr Module::LLDBIndexType type =
+      Module::LLDBIndexType::eLLDBIndexTypeMemoryModuleSymtab;
+
+  settings.m_properties.SetLLDBIndexCachePath(path_a);
+  DataFileCache *cache_a = Module::GetIndexCache(type);
+  ASSERT_NE(cache_a, nullptr);
+  EXPECT_EQ(Module::GetIndexCache(type), cache_a);
+
+  settings.m_properties.SetLLDBIndexCachePath(path_b);
+  DataFileCache *cache_b = Module::GetIndexCache(type);
+  ASSERT_NE(cache_b, nullptr);
+  EXPECT_NE(cache_b, cache_a);
+
+  settings.m_properties.SetLLDBIndexCachePath(path_a);
+  EXPECT_EQ(Module::GetIndexCache(type), cache_a);
+}
+
+// Without a path, llvm::localCache() would write the cache files to the
+// current working directory, so an empty path disables the index cache.
+TEST(ModuleTest, EmptyIndexCachePathDisablesIndexCache) {
+  SubsystemRAII<FileSystem, HostInfo> subsystems;
+  IndexCachePathRestorer settings;
+  constexpr Module::LLDBIndexType type =
+      Module::LLDBIndexType::eLLDBIndexTypeMemoryModuleSymtab;
+
+  settings.m_properties.SetLLDBIndexCachePath(FileSpec());
+  ASSERT_FALSE(settings.m_properties.GetLLDBIndexCachePath());
+  EXPECT_EQ(Module::GetIndexCache(type), nullptr);
+
+  // The cache type is still enabled, it is only the path that disables it.
+  settings.m_properties.SetLLDBIndexCachePath(settings.MakeDirectory());
+  EXPECT_NE(Module::GetIndexCache(type), nullptr);
 }
