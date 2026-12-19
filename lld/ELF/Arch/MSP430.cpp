@@ -28,8 +28,6 @@ using namespace llvm::ELF;
 using namespace lld;
 using namespace lld::elf;
 
-using Elf_Rela = ELF64LE::Rela;
-
 namespace {
 class MSP430 final : public TargetInfo {
 public:
