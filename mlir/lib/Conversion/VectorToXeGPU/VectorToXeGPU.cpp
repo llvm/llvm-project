@@ -40,23 +40,16 @@
 using namespace mlir;
 
 namespace {
-// Return true if value represents a zero constant.
+// Return true if value represents a zero constant, scalar or splat.
 static bool isZeroConstant(Value val) {
-  auto constant = val.getDefiningOp<arith::ConstantOp>();
-  if (!constant)
-    return false;
-
-  return TypeSwitch<Attribute, bool>(constant.getValue())
-      .Case([](FloatAttr floatAttr) { return floatAttr.getValue().isZero(); })
-      .Case([](IntegerAttr intAttr) { return intAttr.getValue().isZero(); })
-      .Default(false);
+  return matchPattern(val, m_Zero()) || matchPattern(val, m_AnyZeroFloat());
 }
 
-// Return true if the transfer padding value is compatible with the implicit
-// padding of an nd block load. LoadNdOp fills out-of-bounds elements with zero,
-// so a zero constant matches its semantics exactly. A poison padding means the
-// out-of-bounds elements are "don't care", so any implicit padding (including
-// zero) is also acceptable.
+// Return true if the value a transfer fills elements with, its padding or a
+// passthru, is compatible with the implicit padding of an nd block load.
+// LoadNdOp fills out-of-bounds elements with zero, so a zero constant matches
+// its semantics exactly. A poison padding means the out-of-bounds elements are
+// "don't care", so any implicit padding (including zero) is also acceptable.
 static bool isZeroOrPoisonPadding(Value val) {
   return isZeroConstant(val) || val.getDefiningOp<ub::PoisonOp>();
 }
@@ -317,24 +310,39 @@ static bool isMaskImpliedByBlockBoundaryCheck(VectorTransferOpInterface xferOp,
 // Succeeds if the boundary check of an nd block access can stand in for the
 // mask of `xferMask`: the boundary check masks the same elements (see
 // isMaskImpliedByBlockBoundaryCheck), and they get the same value. A masked
-// read's masked elements take its padding, or the passthru of the `vector.mask`
-// op, while an nd load fills them with zero, so the padding must be zero or
-// poison and there must be no passthru.
+// read's masked elements take the passthru of the `vector.mask` op, or the
+// read's padding without one, while an nd load fills them with zero, so that
+// value must be zero or poison.
 static LogicalResult
 isMaskReplaceableByBlockBoundaryCheck(PatternRewriter &rewriter,
                                       VectorTransferOpInterface xferOp,
                                       TransferMask &xferMask) {
-  if (xferMask.maskingOp.hasPassthru())
-    return rewriter.notifyMatchFailure(
-        xferOp, "vector.mask with a passthru is not supported");
-  if (auto readOp = dyn_cast<vector::TransferReadOp>(xferOp.getOperation()))
-    if (!isZeroOrPoisonPadding(readOp.getPadding()))
+  if (auto readOp = dyn_cast<vector::TransferReadOp>(xferOp.getOperation())) {
+    Value fill = xferMask.maskingOp.hasPassthru()
+                     ? xferMask.maskingOp.getPassthru()
+                     : readOp.getPadding();
+    if (!isZeroOrPoisonPadding(fill))
       return rewriter.notifyMatchFailure(
-          xferOp, "Masked read needs a zero or poison padding");
+          xferOp, "Masked read needs a zero or poison fill value");
+  }
   if (!isMaskImpliedByBlockBoundaryCheck(xferOp, xferMask))
     return rewriter.notifyMatchFailure(
         xferOp, "The boundary check does not imply the mask");
   return success();
+}
+
+// Returns the passthru of `xferMask` rebuilt at `type`, for a rewrite that
+// moves the mask to a read of another type, or null if there is none. The
+// caller has checked it is zero or poison (see
+// isMaskReplaceableByBlockBoundaryCheck), so it is a splat of that.
+static Value getPassthruOfType(PatternRewriter &rewriter, Location loc,
+                               TransferMask &xferMask, VectorType type) {
+  if (!xferMask.maskingOp || !xferMask.maskingOp.hasPassthru())
+    return Value();
+  if (xferMask.maskingOp.getPassthru().getDefiningOp<ub::PoisonOp>())
+    return ub::PoisonOp::create(rewriter, loc, type);
+  return arith::ConstantOp::create(rewriter, loc, type,
+                                   rewriter.getZeroAttr(type));
 }
 
 // Returns the memref strides in vector-dimension order: the stride at vector
@@ -900,7 +908,10 @@ static LogicalResult lowerToUnitDimRead(vector::TransferReadOp readOp,
     Value blockMask = vector::CreateMaskOp::create(
         rewriter, loc, VectorType::get({1, numElems}, rewriter.getI1Type()),
         {arith::ConstantIndexOp::create(rewriter, loc, 1), numEnabledValue});
-    block = vector::maskOperation(rewriter, block, blockMask);
+    block = vector::maskOperation(
+        rewriter, block, blockMask,
+        getPassthruOfType(rewriter, loc, xferMask,
+                          cast<VectorType>(block->getResult(0).getType())));
   }
 
   rewriter.replaceOpWithNewOp<vector::ShapeCastOp>(opToReplace, vecTy,
@@ -981,7 +992,9 @@ static LogicalResult lowerBroadcastRead(vector::TransferReadOp readOp,
       rewriter, loc, readTy, readOp.getBase(), readOp.getIndices(),
       AffineMapAttr::get(readMap), readOp.getPadding(), /*mask=*/Value(),
       rewriter.getBoolArrayAttr(readInBounds));
-  readOrMask = vector::maskOperation(rewriter, readOrMask, mask);
+  readOrMask =
+      vector::maskOperation(rewriter, readOrMask, mask,
+                            getPassthruOfType(rewriter, loc, xferMask, readTy));
   Value read = readOrMask->getResult(0);
 
   // Grow the transfer back to the requested rank, one unit dimension per
@@ -1117,9 +1130,6 @@ struct LegalizeColumnMajorTransferRead
     Value mask = xferMask.mask;
     FailureOr<SmallVector<OpFoldResult>> enabledSizes;
     if (mask) {
-      if (xferMask.maskingOp.hasPassthru())
-        return rewriter.notifyMatchFailure(
-            readOp, "vector.mask with a passthru is not supported");
       enabledSizes = getMaskDimSizes(mask);
       if (failed(enabledSizes))
         return rewriter.notifyMatchFailure(readOp, "Unrecognized mask");
@@ -1165,7 +1175,9 @@ struct LegalizeColumnMajorTransferRead
           rewriter, loc,
           vector::inferTransferOpMaskType(readOp.getVectorType(), permMap),
           sizes);
-      readOrMask = vector::maskOperation(rewriter, newRead, viewMask);
+      // The read keeps its result type, so it keeps the passthru as is.
+      readOrMask = vector::maskOperation(rewriter, newRead, viewMask,
+                                         xferMask.maskingOp.getPassthru());
     }
     rewriter.replaceOp(opToReplace, readOrMask->getResult(0));
     return success();
@@ -1175,16 +1187,16 @@ struct LegalizeColumnMajorTransferRead
 // Returns true if the target's 2D block load can fetch the `tileShape` tile of
 // a non-SLM transfer_read: a scalar int/float element type, a tile shape the
 // block load can access, a boundary check that covers every dim the read may
-// go out of bounds along, and, if `needsBoundaryCheck` (the read may go out of
-// bounds), a padding that matches load_nd's zero fill.
+// go out of bounds along, and, if it may go out of bounds, a padding that
+// matches load_nd's zero fill. A mask is checked separately (see
+// isMaskReplaceableByBlockBoundaryCheck).
 static bool is2DBlockLoadable(vector::TransferReadOp readOp,
                               ArrayRef<int64_t> tileShape,
-                              bool needsBoundaryCheck,
                               bool hasTranspose = false) {
   auto readMemTy = cast<MemRefType>(readOp.getShapedType());
   if (!readMemTy.getElementType().isIntOrFloat())
     return false;
-  if (needsBoundaryCheck && !isZeroOrPoisonPadding(readOp.getPadding()))
+  if (readOp.hasOutOfBoundsDim() && !isZeroOrPoisonPadding(readOp.getPadding()))
     return false;
   AffineMap map = readOp.getPermutationMap();
   for (unsigned v : llvm::seq<unsigned>(readOp.getVectorType().getRank()))
@@ -1230,9 +1242,7 @@ struct PromoteTransferReadToUnitDim
     if (xferMask.maskingOp && failed(isMaskReplaceableByBlockBoundaryCheck(
                                   rewriter, readOp, xferMask)))
       return failure();
-    bool needsBoundaryCheck = readOp.hasOutOfBoundsDim() || xferMask.maskingOp;
-    if (!is2DBlockLoadable(readOp, {1, vecTy.getDimSize(0)},
-                           needsBoundaryCheck))
+    if (!is2DBlockLoadable(readOp, {1, vecTy.getDimSize(0)}))
       return rewriter.notifyMatchFailure(
           readOp, "<1xN> tile is not accessible by a 2D block load");
 
@@ -1349,7 +1359,7 @@ struct TransferReadLowering : public OpRewritePattern<vector::TransferReadOp> {
     bool canLowerToLoadNd =
         loadedVecTy.getRank() > 1 &&
         (readMap.isMinorIdentity() || isTransposeLoad) &&
-        is2DBlockLoadable(readOp, descShape, needsBoundaryCheck,
+        is2DBlockLoadable(readOp, descShape,
                           /*hasTranspose=*/needsTransposedBlockLoad);
 
     if (canLowerToLoadNd) {
