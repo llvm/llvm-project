@@ -99,6 +99,7 @@ class CompilerInvocation : public CompilerInvocationBase {
   bool debugModuleDir = false;
   bool hermeticModuleFileOutput = false;
   bool runtimeTypeInfo = true;
+  bool buildingIntrinsicModules = false;
 
   // Executable name
   const char *argv0;
@@ -188,6 +189,11 @@ public:
   bool &getRuntimeTypeInfo() { return runtimeTypeInfo; }
   const bool &getRuntimeTypeInfo() const { return runtimeTypeInfo; }
 
+  bool &getBuildingIntrinsicModules() { return buildingIntrinsicModules; }
+  const bool &getBuildingIntrinsicModules() const {
+    return buildingIntrinsicModules;
+  }
+
   size_t &getMaxErrors() { return maxErrors; }
   const size_t &getMaxErrors() const { return maxErrors; }
 
@@ -240,6 +246,9 @@ public:
   void setDebugModuleDir(bool flag) { debugModuleDir = flag; }
   void setHermeticModuleFileOutput(bool flag) {
     hermeticModuleFileOutput = flag;
+  }
+  void setBuildingIntrinsicModules(bool flag) {
+    buildingIntrinsicModules = flag;
   }
   void setRuntimeTypeInfo(bool flag) { runtimeTypeInfo = flag; }
 

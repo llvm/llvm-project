@@ -7712,13 +7712,9 @@ private:
       // __numeric_storage_size() expression which is loaded into the user
       // program. For the iso_fortran_env object file, omit the symbol as it
       // is never used.
-      if (var.hasSymbol()) {
-        const Fortran::semantics::Symbol &sym = var.getSymbol();
-        const Fortran::semantics::Scope &owner = sym.owner();
-        if (sym.name() == "numeric_storage_size" && owner.IsModule() &&
-            DEREF(owner.symbol()).name() == "iso_fortran_env")
-          continue;
-      }
+      if (bridge.getSemanticsContext().buildingIntrinsicModules() &&
+          var.hasSymbol() && var.getSymbol().name() == "numeric_storage_size")
+        continue;
       Fortran::lower::defineModuleVariable(*this, var);
     }
     for (auto &eval : mod.evaluationList)

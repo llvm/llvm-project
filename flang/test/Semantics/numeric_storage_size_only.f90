@@ -12,6 +12,10 @@
 ! RUN: %flang_fc1 -fsyntax-only -fdefault-integer-8 -module-dir %t/reexport %t/reexport/test.f90 2>&1 | FileCheck --check-prefix=ONE --implicit-check-not=NUMERIC_STORAGE_SIZE %s
 ! RUN: %flang_fc1 -fsyntax-only -fdefault-integer-8 -module-dir %t/separate %t/separate/a.f90 2>&1 | FileCheck --allow-empty --implicit-check-not=NUMERIC_STORAGE_SIZE %s
 ! RUN: %flang_fc1 -fsyntax-only -fdefault-integer-8 -I %t/separate -module-dir %t/separate %t/separate/b.f90 2>&1 | FileCheck --check-prefix=ONE --implicit-check-not=NUMERIC_STORAGE_SIZE %s
+! RUN: not %flang_fc1 -fsyntax-only -module-dir %t/building %t/building/nss_mod.f90 2>&1 | FileCheck --check-prefix=NOT-BUILDING %s
+! RUN: not %flang_fc1 -fsyntax-only -module-dir %t/building %t/building/iso_fortran_env.f90 2>&1 | FileCheck --check-prefix=NOT-BUILDING %s
+! RUN: %flang_fc1 -fsyntax-only -fbuilding-intrinsic-modules -module-dir %t/building %t/building/nss_mod.f90
+! RUN: FileCheck --check-prefix=MODFILE %s < %t/building/nss_mod.mod
 
 ! ONE: warning: NUMERIC_STORAGE_SIZE from ISO_FORTRAN_ENV is not well-defined because compiler options make default INTEGER(KIND=8) and REAL(KIND=4) have different storage sizes (8 and 4 bytes, respectively) [-Wfolding-value-checks]
 ! ONE: USE-associated here
@@ -19,6 +23,12 @@
 ! OPERANDS: test.f90:7:17: warning: NUMERIC_STORAGE_SIZE from ISO_FORTRAN_ENV is not well-defined
 ! OPERANDS: test.f90:8:19: warning: NUMERIC_STORAGE_SIZE from ISO_FORTRAN_ENV is not well-defined
 ! REJECTED: error: Reference to 'numeric_storage_size' is ambiguous
+
+! Without -fbuilding-intrinsic-modules, NUMERIC_STORAGE_SIZE cannot be defined
+! in any module, including one named ISO_FORTRAN_ENV. With it, its value is
+! written unfolded into the module file.
+! NOT-BUILDING: error: Value of named constant 'numeric_storage_size' (__builtin_numeric_storage_size()) cannot be computed as a constant value
+! MODFILE: integer(4),parameter::numeric_storage_size=__builtin_numeric_storage_size()
 
 !--- only-input/test.f90
 subroutine only_input_unit
@@ -133,3 +143,15 @@ contains
     integer, parameter :: nss = numeric_storage_size
   end subroutine
 end submodule
+
+!--- building/nss_mod.f90
+module nss_mod
+  intrinsic :: __builtin_numeric_storage_size
+  integer, parameter :: numeric_storage_size = __builtin_numeric_storage_size()
+end module
+
+!--- building/iso_fortran_env.f90
+module iso_fortran_env
+  intrinsic :: __builtin_numeric_storage_size
+  integer, parameter :: numeric_storage_size = __builtin_numeric_storage_size()
+end module
