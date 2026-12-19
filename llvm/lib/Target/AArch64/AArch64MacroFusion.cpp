@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "AArch64MacroFusion.h"
+#include "AArch64MachineFunctionInfo.h"
 #include "AArch64Subtarget.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/CodeGen/MacroFusion.h"
@@ -572,12 +573,21 @@ static bool isFusableAppleSMEComputeOp(const MachineInstr &MI,
   const bool ReadOrWriteZA = MI.readsRegister(AArch64::ZA, TRI) ||
                              MI.definesRegister(AArch64::ZA, TRI);
 
-  // (read/write ZA or read/write Z)
-  const TargetRegisterClass *ZClasses[] = {
+  // Z registers imply streaming mode, but FPR operands do not. Allow them only
+  // if the function is streaming and has no streaming mode changes.
+  SmallVector<const TargetRegisterClass *, 9> VClasses = {
       &AArch64::ZPRRegClass, &AArch64::ZPR2RegClass, &AArch64::ZPR3RegClass,
       &AArch64::ZPR4RegClass};
-  if (!ReadOrWriteZA && !definesRegInClass(MI, ZClasses) &&
-      !readsRegInClass(MI, ZClasses))
+  const MachineFunction &MF = *MI.getMF();
+  if (MF.getSubtarget<AArch64Subtarget>().isStreaming() &&
+      !MF.getInfo<AArch64FunctionInfo>()->hasStreamingModeChanges())
+    VClasses.append({&AArch64::FPR8RegClass, &AArch64::FPR16RegClass,
+                     &AArch64::FPR32RegClass, &AArch64::FPR64RegClass,
+                     &AArch64::FPR128RegClass});
+
+  // (read/write ZA or read/write Z/Q/D/S/H/B)
+  if (!ReadOrWriteZA && !definesRegInClass(MI, VClasses) &&
+      !readsRegInClass(MI, VClasses))
     return false;
 
   // (NOT load/store)
