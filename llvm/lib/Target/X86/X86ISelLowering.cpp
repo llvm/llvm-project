@@ -32664,6 +32664,52 @@ static SDValue LowerFunnelShift(SDValue Op, const X86Subtarget &Subtarget,
     }
 
     bool IsCst = ISD::isBuildVectorOfConstantSDNodes(Amt);
+        // Variable-amount vXi8 funnel shifts: lower via PSHUFB + GF2P8MULB.
+    // fshl(x,y,a) = (x << (a % 8)) | (y >> (8 - a % 8))
+    // fshr(x,y,a) = (x << (8 - a % 8)) | (y >> (a % 8))
+    //
+    // Both halves share a single mask (AND for one side, ANDNP for the other),
+    // and the complementary shift uses an inverse LUT indexed by AmtMod so no
+    // (8 - AmtMod) subtraction is emitted.
+    int SplatIdx = -1;
+    bool IsSplat = (bool)DAG.getSplatSourceVector(Amt, SplatIdx);
+    if (!IsCstSplat && !IsCst && !IsSplat && EltSizeInBits == 8 &&
+        Subtarget.hasGFNI() &&
+        ((VT == MVT::v16i8 && Subtarget.hasSSSE3()) ||
+         (VT == MVT::v32i8 && Subtarget.hasInt256()) ||
+         (VT == MVT::v64i8 && Subtarget.useBWIRegs()))) {
+
+      SDValue AmtMod =
+          DAG.getNode(ISD::AND, DL, VT, Amt, DAG.getConstant(7, DL, VT));
+
+      auto ShiftLUT = [&](uint64_t Table) {
+        MVT CVT = MVT::getVectorVT(MVT::i64, VT.getSizeInBits() / 64);
+        SDValue LUT = DAG.getBitcast(VT, DAG.getConstant(Table, DL, CVT));
+        return DAG.getNode(X86ISD::PSHUFB, DL, VT, LUT, AmtMod);
+      };
+
+      SDValue Mask, IdxX, IdxY, XMasked, YMasked;
+      if (IsFSHR) {
+        Mask    = ShiftLUT(0x80C0E0F0F8FCFEFFULL);   // 0xFF << a
+        IdxY    = ShiftLUT(0x831D3A74E8CB8D01ULL);   // 2^(-a)     — y-side
+        IdxX    = ShiftLUT(0x020408102040801BULL);   // 2^(8-a)    — x-side
+        YMasked = DAG.getNode(ISD::AND,     DL, VT, Op1, Mask);
+        XMasked = DAG.getNode(X86ISD::ANDNP, DL, VT, Mask, Op0);
+      } else {
+        Mask    = ShiftLUT(0x0103070F1F3F7FFFULL);   // 0xFF >> a
+        IdxX    = ShiftLUT(0x8040201008040201ULL);   // 2^a        — x-side
+        IdxY    = ShiftLUT(0x8DCBE8743A1D83CCULL);   // 2^(a-8)    — y-side
+        XMasked = DAG.getNode(ISD::AND,     DL, VT, Op0, Mask);
+        YMasked = DAG.getNode(X86ISD::ANDNP, DL, VT, Mask, Op1);
+      }
+
+      SDValue ShX = DAG.getNode(X86ISD::GF2P8MULB, DL, VT, XMasked, IdxX);
+      SDValue ShY = DAG.getNode(X86ISD::GF2P8MULB, DL, VT, YMasked, IdxY);
+
+      SDNodeFlags Flags;
+      Flags.setDisjoint(true);
+      return DAG.getNode(ISD::OR, DL, VT, ShX, ShY, Flags);
+    }
 
     // Constant vXi16 funnel shifts can be efficiently handled by default.
     if (IsCst && EltSizeInBits == 16)
