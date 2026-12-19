@@ -260,25 +260,16 @@ static LogicalResult verifyMemoryAccessAttribute(MemoryOpTy memoryOp,
 // spirv.AccessChainOp
 //===----------------------------------------------------------------------===//
 
-static Type getElementPtrType(Type type, ValueRange indices, Location baseLoc) {
-  auto ptrType = dyn_cast<spirv::PointerType>(type);
-  if (!ptrType) {
-    emitError(baseLoc, "'spirv.AccessChain' op expected a pointer "
-                       "to composite type, but provided ")
-        << type;
-    return nullptr;
-  }
-
-  auto resultType = ptrType.getPointeeType();
-  auto resultStorageClass = ptrType.getStorageClass();
+/// Returns null after emitting an error.
+static Type
+getIndexedType(Type resultType, ValueRange indices,
+               function_ref<InFlightDiagnostic(StringRef)> emitErrorFn) {
   int32_t index = 0;
 
   for (auto indexSSA : indices) {
     auto cType = dyn_cast<spirv::CompositeType>(resultType);
     if (!cType) {
-      emitError(
-          baseLoc,
-          "'spirv.AccessChain' op cannot extract from non-composite type ")
+      emitErrorFn("cannot extract from non-composite type ")
           << resultType << " with index " << index;
       return nullptr;
     }
@@ -286,31 +277,43 @@ static Type getElementPtrType(Type type, ValueRange indices, Location baseLoc) {
     if (isa<spirv::StructType>(resultType)) {
       Operation *op = indexSSA.getDefiningOp();
       if (!op) {
-        emitError(baseLoc, "'spirv.AccessChain' op index must be an "
-                           "integer spirv.Constant to access "
-                           "element of spirv.struct");
+        emitErrorFn("index must be an integer spirv.Constant to access "
+                    "element of spirv.struct");
         return nullptr;
       }
 
       // TODO: this should be relaxed to allow
       // integer literals of other bitwidths.
       if (failed(spirv::extractValueFromConstOp(op, index))) {
-        emitError(
-            baseLoc,
-            "'spirv.AccessChain' index must be an integer spirv.Constant to "
-            "access element of spirv.struct, but provided ")
+        emitErrorFn("index must be an integer spirv.Constant to access "
+                    "element of spirv.struct, but provided ")
             << op->getName();
         return nullptr;
       }
       if (index < 0 || static_cast<uint64_t>(index) >= cType.getNumElements()) {
-        emitError(baseLoc, "'spirv.AccessChain' op index ")
-            << index << " out of bounds for " << resultType;
+        emitErrorFn("index ") << index << " out of bounds for " << resultType;
         return nullptr;
       }
     }
     resultType = cType.getElementType(index);
   }
-  return spirv::PointerType::get(resultType, resultStorageClass);
+  return resultType;
+}
+
+static Type getElementPtrType(Type type, ValueRange indices, Location baseLoc) {
+  auto errorFn = [&](StringRef err) -> InFlightDiagnostic {
+    return emitError(baseLoc, "'spirv.AccessChain' op ") << err;
+  };
+  auto ptrType = dyn_cast<spirv::PointerType>(type);
+  if (!ptrType) {
+    errorFn("expected a pointer to composite type, but provided ") << type;
+    return nullptr;
+  }
+
+  Type resultType = getIndexedType(ptrType.getPointeeType(), indices, errorFn);
+  if (!resultType)
+    return nullptr;
+  return spirv::PointerType::get(resultType, ptrType.getStorageClass());
 }
 
 void AccessChainOp::build(OpBuilder &builder, OperationState &state,
@@ -358,6 +361,60 @@ void InBoundsAccessChainOp::build(OpBuilder &builder, OperationState &state,
 
 LogicalResult InBoundsAccessChainOp::verify() {
   return verifyAccessChain(*this, getIndices());
+}
+
+//===----------------------------------------------------------------------===//
+// spirv.KHR.Untyped*AccessChainOp
+//===----------------------------------------------------------------------===//
+
+template <typename Op>
+static LogicalResult verifyUntypedAccessChain(Op op,
+                                              bool allowPointerBaseType) {
+  Type baseType = op.getBaseType();
+  if (isa<NoneType>(baseType))
+    return op.emitOpError("base type cannot be void");
+  if (!allowPointerBaseType &&
+      isa<spirv::PointerType, spirv::UntypedPointerType>(baseType))
+    return op.emitOpError("base type must not be a pointer type");
+
+  Type basePtrType = op.getBasePtr().getType();
+  spirv::StorageClass baseStorageClass =
+      isa<spirv::UntypedPointerType>(basePtrType)
+          ? cast<spirv::UntypedPointerType>(basePtrType).getStorageClass()
+          : cast<spirv::PointerType>(basePtrType).getStorageClass();
+  spirv::StorageClass resultStorageClass =
+      cast<spirv::UntypedPointerType>(op.getType()).getStorageClass();
+  if (resultStorageClass != baseStorageClass)
+    return op.emitOpError("result storage class '")
+           << spirv::stringifyStorageClass(resultStorageClass)
+           << "' must match base storage class '"
+           << spirv::stringifyStorageClass(baseStorageClass) << "'";
+
+  if (resultStorageClass != spirv::StorageClass::Function &&
+      resultStorageClass != spirv::StorageClass::Private &&
+      containsMicroscalingType(baseType, /*subByteOnly=*/true))
+    return op.emitOpError(
+        "FP4 and FP6 types require Function or Private storage");
+
+  return failure(!getIndexedType(baseType, op.getIndices(), [&](StringRef err) {
+    return op.emitOpError(err);
+  }));
+}
+
+LogicalResult KHRUntypedAccessChainOp::verify() {
+  return verifyUntypedAccessChain(*this, /*allowPointerBaseType=*/false);
+}
+
+LogicalResult KHRUntypedInBoundsAccessChainOp::verify() {
+  return verifyUntypedAccessChain(*this, /*allowPointerBaseType=*/false);
+}
+
+LogicalResult KHRUntypedPtrAccessChainOp::verify() {
+  return verifyUntypedAccessChain(*this, /*allowPointerBaseType=*/true);
+}
+
+LogicalResult KHRUntypedInBoundsPtrAccessChainOp::verify() {
+  return verifyUntypedAccessChain(*this, /*allowPointerBaseType=*/true);
 }
 
 //===----------------------------------------------------------------------===//
