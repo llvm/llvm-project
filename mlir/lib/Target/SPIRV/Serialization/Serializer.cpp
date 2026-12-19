@@ -20,6 +20,7 @@
 #include "mlir/Target/SPIRV/SPIRVBinaryUtils.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/Sequence.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/ADT/bit.h"
@@ -1756,6 +1757,22 @@ LogicalResult Serializer::processOperation(Operation *opInst) {
           [&](Operation *op) { return dispatchToAutogenSerialization(op); });
 }
 
+/// Returns true if `op` is a spirv.Variable initializer or nested in one.
+static bool isVariableInitializer(spirv::CompositeConstructOp op) {
+  SmallVector<Operation *> worklist = {op};
+  SmallPtrSet<Operation *, 8> visited;
+  while (!worklist.empty()) {
+    Operation *current = worklist.pop_back_val();
+    for (Operation *user : current->getUsers()) {
+      if (isa<spirv::VariableOp>(user))
+        return true;
+      if (isa<spirv::CompositeConstructOp>(user) && visited.insert(user).second)
+        worklist.push_back(user);
+    }
+  }
+  return false;
+}
+
 LogicalResult
 Serializer::processCompositeConstructOp(spirv::CompositeConstructOp op) {
   Location loc = op.getLoc();
@@ -1764,26 +1781,39 @@ Serializer::processCompositeConstructOp(spirv::CompositeConstructOp op) {
   if (failed(processType(loc, op.getType(), resultTypeID)))
     return failure();
 
-  uint32_t resultID = getNextID();
-  valueIDMap[op.getResult()] = resultID;
-
   SmallVector<uint32_t, 8> operands;
   operands.reserve(2 + op.getConstituents().size());
   operands.push_back(resultTypeID);
-  operands.push_back(resultID);
+  operands.push_back(0);
   for (Value constituent : op.getConstituents()) {
     uint32_t id = getValueID(constituent);
     assert(id && "use before def!");
     operands.push_back(id);
   }
 
-  if (failed(emitDebugLine(functionBody, loc)))
-    return failure();
+  DictionaryAttr attrs = op->getDiscardableAttrDictionary();
+  // OpVariable initializers must be constant instructions.
+  if (isVariableInitializer(op)) {
+    uint32_t &id = constCompositeIDMap[{operands, attrs}];
+    // The first composite with this <id> already emitted the decorations.
+    if (id) {
+      valueIDMap[op.getResult()] = id;
+      return success();
+    }
+    id = operands[1] = getNextID();
+    encodeInstructionWithContinuationInto(
+        typesGlobalValues, spirv::Opcode::OpConstantComposite, operands);
+  } else {
+    operands[1] = getNextID();
+    if (failed(emitDebugLine(functionBody, loc)))
+      return failure();
+    encodeInstructionWithContinuationInto(
+        functionBody, spirv::Opcode::OpCompositeConstruct, operands);
+  }
+  uint32_t resultID = operands[1];
+  valueIDMap[op.getResult()] = resultID;
 
-  encodeInstructionWithContinuationInto(
-      functionBody, spirv::Opcode::OpCompositeConstruct, operands);
-
-  for (auto attr : op->getDiscardableAttrDictionary().getValue()) {
+  for (auto attr : attrs.getValue()) {
     if (failed(processDecoration(loc, resultID, attr)))
       return failure();
   }
