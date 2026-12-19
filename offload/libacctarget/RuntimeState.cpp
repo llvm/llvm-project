@@ -13,6 +13,7 @@
 #include "RuntimeState.h"
 #include "Debug.h"
 #include "DeviceManager.h"
+#include "QueueManager.h"
 
 #include <cassert>
 #include <mutex>
@@ -50,6 +51,9 @@ static void initLocked(bool InitAllDevices) {
 
     DM = new DeviceManagerTy();
     DM->init();
+
+    QM = new QueueManagerTy();
+    QM->init();
   }
   if (InitAllDevices) {
     PM->initializeAllDevices();
@@ -63,6 +67,10 @@ static void deinitLocked() {
 
   if (--InitRefCount == 0) {
     ODBG(ADT_Init) << "Deinit OpenACC runtime";
+    QM->deinit();
+    delete QM;
+    QM = nullptr;
+
     DM->deinit();
     delete DM;
     DM = nullptr;
