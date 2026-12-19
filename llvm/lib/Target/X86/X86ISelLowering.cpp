@@ -40436,6 +40436,13 @@ void X86TargetLowering::computeKnownBitsForTargetNode(const SDValue Op,
   Known.resetAll();
   switch (Opc) {
   default: break;
+  case X86ISD::SHR1:
+    if (Op.getResNo() == 0) {
+      Known = DAG.computeKnownBits(Op.getOperand(0), DemandedElts, Depth + 1);
+      Known >>= 1;
+      Known.Zero.setHighBits(1);
+    }
+    break;
   case X86ISD::MUL_IMM: {
     KnownBits Known2;
     Known = DAG.computeKnownBits(Op.getOperand(1), DemandedElts, Depth + 1);
@@ -58260,6 +58267,30 @@ static SDValue combineXorSubCTLZ(SDNode *N, const SDLoc &DL, SelectionDAG &DAG,
   return Op;
 }
 
+// A reflected CRC step computes (X >> 1) ^ (-(X & 1) & K). SHR already
+// places the low bit in CF, so use it to select the polynomial directly.
+static SDValue combineShiftedBitMask(SDNode *N, SelectionDAG &DAG,
+                                     const X86Subtarget &Subtarget) {
+  using namespace SDPatternMatch;
+  EVT VT = N->getValueType(0);
+  if ((VT != MVT::i32 && VT != MVT::i64) || !Subtarget.canUseCMOV())
+    return SDValue();
+
+  SDValue X, K;
+  auto Shift = m_OneUse(m_Srl(m_Value(X), m_One()));
+  auto Bit = m_OneUse(m_And(m_Deferred(X), m_One()));
+  auto Mask = m_OneUse(m_And(m_OneUse(m_Neg(Bit)), m_Value(K)));
+  if (!sd_match(N, m_Xor(Shift, Mask)))
+    return SDValue();
+
+  SDLoc DL(N);
+  SDValue Shr = DAG.getNode(X86ISD::SHR1, DL, DAG.getVTList(VT, MVT::i32), X);
+  SDValue CC = DAG.getTargetConstant(X86::COND_B, DL, MVT::i8);
+  SDValue Poly = DAG.getNode(X86ISD::CMOV, DL, VT, DAG.getConstant(0, DL, VT),
+                             K, CC, Shr.getValue(1));
+  return DAG.getNode(ISD::XOR, DL, VT, Shr, Poly);
+}
+
 static SDValue combineXor(SDNode *N, SelectionDAG &DAG,
                           TargetLowering::DAGCombinerInfo &DCI,
                           const X86Subtarget &Subtarget) {
@@ -58300,6 +58331,9 @@ static SDValue combineXor(SDNode *N, SelectionDAG &DAG,
 
   if (DCI.isBeforeLegalizeOps())
     return SDValue();
+
+  if (SDValue R = combineShiftedBitMask(N, DAG, Subtarget))
+    return R;
 
   if (SDValue SetCC = foldXor1SetCC(N, DL, DAG))
     return SetCC;
