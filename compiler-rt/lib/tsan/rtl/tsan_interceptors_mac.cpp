@@ -24,6 +24,7 @@
 #  include "interception/interception.h"
 #  include "sanitizer_common/sanitizer_addrhashmap.h"
 #  include "tsan_interceptors.h"
+#  include "tsan_interceptors_libdispatch.h"
 #  include "tsan_interface.h"
 #  include "tsan_interface_ann.h"
 
@@ -445,21 +446,32 @@ TSAN_INTERCEPTOR(void, os_unfair_recursive_lock_unlock,
 
 #  if defined(__has_include) && __has_include(<xpc/xpc.h>)
 
+#    pragma clang diagnostic push  // dispatch_get_current_queue deprecation
+#    pragma clang diagnostic ignored "-Wdeprecated-declarations"
 TSAN_INTERCEPTOR(void, xpc_connection_set_event_handler,
                  xpc_connection_t connection, xpc_handler_t handler) {
   SCOPED_TSAN_INTERCEPTOR(xpc_connection_set_event_handler, connection,
                           handler);
+  __block block_context_t new_context = {
+      nullptr, nullptr, &invoke_block, false, false, false, 0};
   xpc_handler_t new_handler = Block_copy(^(xpc_object_t object) {
     {
       SCOPED_INTERCEPTOR_RAW(xpc_connection_set_event_handler);
       Acquire(thr, pc, (uptr)connection);
     }
-    handler(object);
+    // Not always the target queue itself (see xpc/connection.h), but a queue
+    // whose target chain includes it, which dispatch_callback_wrap walks.
+    new_context.queue = dispatch_get_current_queue();
+    new_context.orig_context = ^(void) {
+      handler(object);
+    };
+    dispatch_callback_wrap(&new_context);
   });
   Release(thr, pc, (uptr)connection);
   REAL(xpc_connection_set_event_handler)(connection, new_handler);
   Block_release(new_handler);
 }
+#    pragma clang diagnostic pop  // dispatch_get_current_queue deprecation
 
 TSAN_INTERCEPTOR(void, xpc_connection_send_barrier, xpc_connection_t connection,
                  dispatch_block_t barrier) {
