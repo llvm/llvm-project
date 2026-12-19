@@ -1,0 +1,109 @@
+# REQUIRES: system-linux
+
+# Expanding the PLT call moves the start of the lexical block by four bytes.
+# The scope must start at the czero that replaces the original branch.
+
+# RUN: split-file %s %t.dir
+# RUN: llvm-mc -triple=riscv64 -mattr=+zicond -filetype=obj %t.dir/main.s -o %t.o
+# RUN: link_fdata %t.dir/main.s %t.o %t.fdata --nmtool=llvm-nm
+# RUN: llvm-objcopy -N branch -N clear -N join %t.o
+# RUN: llvm-mc -triple=riscv64 -filetype=obj %t.dir/lib.s -o %t.lib.o
+# RUN: ld.lld -shared -soname libext.so %t.lib.o -o %t.so
+# RUN: ld.lld --no-pie --no-relax --emit-relocs -z now \
+# RUN:   -dynamic-linker /lib/ld.so.1 %t.o %t.so -o %t.exe
+# RUN: llvm-bolt %t.exe --data=%t.fdata --lite=0 --verify-cfg --plt=all \
+# RUN:   --riscv-zicond-conversion --update-debug-sections -o %t.bolt
+# RUN: llvm-objdump -d --section=.text --no-show-raw-insn --mattr=+zicond \
+# RUN:   %t.bolt > %t.out
+# RUN: llvm-dwarfdump --debug-info %t.bolt >> %t.out
+# RUN: FileCheck %s < %t.out
+
+# CHECK-LABEL: <foo>:
+# CHECK: auipc t3,
+# CHECK-NEXT: {{.*}}ld t3,
+# CHECK: jalr t3
+# CHECK: [[SCOPE:[0-9a-f]+]]:{{.*}}czero.eqz a1, a1, a0
+# CHECK: DW_TAG_lexical_block
+# CHECK-NEXT: DW_AT_low_pc {{.*}}0x{{0*}}[[SCOPE]])
+
+#--- lib.s
+.text
+.globl external
+.type external, @function
+external:
+  ret
+.size external, .-external
+
+#--- main.s
+.attribute arch, "rv64i2p1_zicond1p0"
+.option norelax
+.text
+.file 1 "case.c"
+.globl foo
+.type foo, @function
+foo:
+.Lbegin:
+  .loc 1 1 0
+  addi sp, sp, -16
+  sd ra, 8(sp)
+  call external
+branch:
+.Lscope:
+  .loc 1 2 0
+  bnez a0, join
+clear:
+  li a1, 0
+join:
+  .loc 1 3 0
+  mv a0, a1
+  ld ra, 8(sp)
+  addi sp, sp, 16
+  ret
+.Lend:
+.size foo, .-foo
+# FDATA: 0 [unknown] 0 1 foo 0 0 100
+# FDATA: 1 foo #branch# 1 foo #join# 20 50
+# FDATA: 1 foo #branch# 1 foo #clear# 0 50
+
+.globl _start
+.type _start, @function
+_start:
+  call foo
+  li a7, 93
+  ecall
+.size _start, .-_start
+
+.section .debug_abbrev,"",@progbits
+  .byte 1, 0x11, 1       # DW_TAG_compile_unit, children
+  .byte 3, 8             # DW_AT_name, DW_FORM_string
+  .byte 0x10, 0x17       # DW_AT_stmt_list, DW_FORM_sec_offset
+  .byte 0x11, 1, 0x12, 6 # low_pc (addr), high_pc (data4)
+  .byte 0, 0
+  .byte 2, 0x2e, 1       # DW_TAG_subprogram, children
+  .byte 3, 8
+  .byte 0x11, 1, 0x12, 6
+  .byte 0, 0
+  .byte 3, 0x0b, 0       # DW_TAG_lexical_block, no children
+  .byte 0x11, 1, 0x12, 6
+  .byte 0, 0, 0
+
+.section .debug_info,"",@progbits
+  .long .Lcu_end-.Lcu
+.Lcu:
+  .short 4
+  .long 0
+  .byte 8
+  .byte 1
+  .asciz "case.c"
+  .long 0
+  .quad .Lbegin
+  .long .Lend-.Lbegin
+  .byte 2
+  .asciz "foo"
+  .quad .Lbegin
+  .long .Lend-.Lbegin
+  .byte 3
+  .quad .Lscope
+  .long .Lend-.Lscope
+  .byte 0, 0
+.Lcu_end:
