@@ -522,11 +522,7 @@ lldb::ProcessSP PlatformRemoteGDBServer::Attach(
           if (process_sp) {
             error = process_sp->ConnectRemote(connect_url.c_str());
             if (error.Success()) {
-              ListenerSP listener_sp = attach_info.GetHijackListener();
-              if (listener_sp)
-                process_sp->HijackProcessEvents(listener_sp);
-              process_sp->SetShadowListener(attach_info.GetShadowListener());
-              error = process_sp->Attach(attach_info);
+              error = process_sp->AttachAndWaitForProcessToStop(attach_info);
             }
 
             if (error.Fail() && debugserver_pid != LLDB_INVALID_PROCESS_ID) {

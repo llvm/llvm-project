@@ -410,9 +410,7 @@ lldb::ProcessSP PlatformPOSIX::Attach(ProcessAttachInfo &attach_info,
               Listener::MakeListener("lldb.PlatformPOSIX.attach.hijack");
           attach_info.SetHijackListener(listener_sp);
         }
-        process_sp->HijackProcessEvents(listener_sp);
-        process_sp->SetShadowListener(attach_info.GetShadowListener());
-        error = process_sp->Attach(attach_info);
+        error = process_sp->AttachAndWaitForProcessToStop(attach_info);
       }
     }
   } else {

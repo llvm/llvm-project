@@ -55,5 +55,6 @@ class TestPlatformAttach(GDBRemoteTestBase):
         self.assertSuccess(error)
         self.assertEqual(process.GetProcessID(), 95117)
         self.assertEqual(process.GetPluginName(), "wasm")
+        self.assertTrue(process.GetState() == lldb.eStateStopped)
 
         platform.DisconnectRemote()
