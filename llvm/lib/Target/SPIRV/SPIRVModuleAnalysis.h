@@ -22,10 +22,15 @@
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/IR/PassManager.h"
+#include "llvm/MC/MCInst.h"
 
 namespace llvm {
 class SPIRVSubtarget;
 class MachineFunction;
+
+using InstrSignature = SmallVector<size_t>;
+using InstrTraces = std::set<InstrSignature>;
+using InstrGRegsMap = std::map<SmallVector<size_t>, MCRegister>;
 
 namespace SPIRV {
 // The enum contains logical module sections for the instruction collection.
@@ -163,6 +168,11 @@ struct ModuleAnalysisInfo {
   // function. The aliases are used to substitute local registers during
   // code emission.
   RegisterAliasMapTy RegisterAliasTable;
+  // The global ID register of each type and constant that the module
+  // declares, by the signature of its declaration. Module analysis fills it,
+  // and whoever declares a type afterwards adds to it, so that a type is
+  // never declared twice.
+  InstrGRegsMap TypeConstDecls;
   // The counter holds the maximum ID we have in the module.
   unsigned MaxID;
   // The array contains lists of MIs for each module section.
@@ -221,6 +231,14 @@ struct ModuleAnalysisInfo {
       return false;
     return RI->second.find(Reg) != RI->second.end();
   }
+  // Returns the ID register of the type that \p Opcode declares with
+  // \p Operands, which are the ones after the result ID. The register is
+  // invalid if the module does not declare it.
+  MCRegister findType(unsigned Opcode, ArrayRef<MCOperand> Operands) const;
+  // Same, but a type that the module does not declare gets a new ID register,
+  // is recorded, and its declaration is emitted via \p EmitInst.
+  MCRegister findOrEmitType(unsigned Opcode, ArrayRef<MCOperand> Operands,
+                            function_ref<void(MCInst &)> EmitInst);
   unsigned getNextID() { return MaxID++; }
   MCRegister getNextIDRegister() {
     return MCRegister::index2TargetVirtReg(getNextID());
@@ -252,9 +270,6 @@ struct ModuleAnalysisInfo {
 };
 } // namespace SPIRV
 
-using InstrSignature = SmallVector<size_t>;
-using InstrTraces = std::set<InstrSignature>;
-using InstrGRegsMap = std::map<SmallVector<size_t>, MCRegister>;
 using MachineFunctionGetter = function_ref<MachineFunction *(const Function &)>;
 
 class SPIRVModuleAnalysisImpl {

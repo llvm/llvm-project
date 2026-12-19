@@ -14,17 +14,17 @@
 
 ; AMD triple: everything is on by default.
 ; RUN: llc -O0 -mtriple=spirv64-amd-amdhsa %s -o - | FileCheck %s --check-prefixes=CHECK,CHECK-LB-ON,CHECK-FWD-ON,CHECK-DECL-ON
-; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-amd-amdhsa %s -o - -filetype=obj | not spirv-val 2>&1 | FileCheck %s --check-prefix=CHECK-VAL-VOID %}
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-amd-amdhsa %s -o - -filetype=obj | not spirv-val 2>&1 | FileCheck %s --check-prefix=CHECK-VAL-DECL-ON %}
 ; AMD triple: every option explicitly turned off.
 ; RUN: llc -O0 -mtriple=spirv64-amd-amdhsa --spirv-debug-lexical-block-discriminator-scope=false --spirv-debug-scope-forward-refs=false --spirv-debug-declare-untyped-variable=false %s -o - | FileCheck %s --check-prefixes=CHECK,CHECK-LB-OFF,CHECK-FWD-OFF --implicit-check-not=OpExtInstWithForwardRefsKHR --implicit-check-not=DebugDeclare
-; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-amd-amdhsa --spirv-debug-lexical-block-discriminator-scope=false --spirv-debug-scope-forward-refs=false --spirv-debug-declare-untyped-variable=false %s -o - -filetype=obj | not spirv-val 2>&1 | FileCheck %s --check-prefix=CHECK-VAL-VOID %}
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-amd-amdhsa --spirv-debug-lexical-block-discriminator-scope=false --spirv-debug-scope-forward-refs=false --spirv-debug-declare-untyped-variable=false %s -o - -filetype=obj | spirv-val %}
 ; AMD triple: turning off one option leaves the other two on.
 ; RUN: llc -O0 -mtriple=spirv64-amd-amdhsa --spirv-debug-lexical-block-discriminator-scope=false %s -o - | FileCheck %s --check-prefixes=CHECK,CHECK-LB-OFF,CHECK-FWD-ON,CHECK-DECL-ON
-; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-amd-amdhsa --spirv-debug-lexical-block-discriminator-scope=false %s -o - -filetype=obj | not spirv-val 2>&1 | FileCheck %s --check-prefix=CHECK-VAL-VOID %}
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-amd-amdhsa --spirv-debug-lexical-block-discriminator-scope=false %s -o - -filetype=obj | not spirv-val 2>&1 | FileCheck %s --check-prefix=CHECK-VAL-DECL-ON %}
 ; RUN: llc -O0 -mtriple=spirv64-amd-amdhsa --spirv-debug-scope-forward-refs=false %s -o - | FileCheck %s --check-prefixes=CHECK,CHECK-LB-ON,CHECK-FWD-OFF,CHECK-DECL-ON --implicit-check-not=OpExtInstWithForwardRefsKHR
-; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-amd-amdhsa --spirv-debug-scope-forward-refs=false %s -o - -filetype=obj | not spirv-val 2>&1 | FileCheck %s --check-prefix=CHECK-VAL-VOID %}
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-amd-amdhsa --spirv-debug-scope-forward-refs=false %s -o - -filetype=obj | not spirv-val 2>&1 | FileCheck %s --check-prefix=CHECK-VAL-DECL-ON %}
 ; RUN: llc -O0 -mtriple=spirv64-amd-amdhsa --spirv-debug-declare-untyped-variable=false %s -o - | FileCheck %s --check-prefixes=CHECK,CHECK-LB-ON,CHECK-FWD-ON --implicit-check-not=DebugDeclare
-; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-amd-amdhsa --spirv-debug-declare-untyped-variable=false %s -o - -filetype=obj | not spirv-val 2>&1 | FileCheck %s --check-prefix=CHECK-VAL-VOID %}
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-amd-amdhsa --spirv-debug-declare-untyped-variable=false %s -o - -filetype=obj | not spirv-val 2>&1 | FileCheck %s --check-prefix=CHECK-VAL-LB-ON %}
 
 ; CHECK-FWD-ON:       OpExtension "SPV_KHR_relaxed_extended_instruction"
 ; CHECK-DAG:    %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
@@ -48,7 +48,6 @@
 ; CHECK-DECL-ON: OpExtInst %[[#VOID]] %[[#EXT]] DebugDeclare %[[#LV]] %[[#VAR]]
 ; CHECK-VAL-LB-ON: error: {{.*}}NonSemantic.Shader.DebugInfo.100 DebugScope: expected operand Scope must be a result id of a lexical scope
 ; CHECK-VAL-DECL-ON: error: {{.*}}NonSemantic.Shader.DebugInfo.100 DebugDeclare: expected operand Variable must be a result id of OpVariable or OpFunctionParameter
-; CHECK-VAL-VOID: error: {{.*}}Duplicate non-aggregate type declarations are not allowed. Opcode: TypeVoid
 
 ; CHECK-LB-OFF-NOT: DebugScope %[[#DISC]]
 ; CHECK-LB-OFF:     OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#LB]]
