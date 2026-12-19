@@ -74,11 +74,9 @@ void two_paths(bool c) {
 }
 
 // When the address of a member escapes, the whole object escapes, not only the
-// member: code given `&s.b` can get back to `s.a` with offsetof. The escape is
-// reported on the first cir.get_member on `s`, which CIRGen gives the location
-// of the member.
+// member: code given `&s.b` can get back to `s.a` with offsetof.
 struct S {
-  int a; // expected-remark {{the address of s escapes}}
+  int a;
   int b;
 };
 
@@ -93,7 +91,7 @@ void naughty(int *p) {
 int trusting() {
   S s;
   s.a = 0;
-  naughty(&s.b);
+  naughty(&s.b); // expected-remark {{the address of s escapes}}
   *escaped = 1; // expected-remark {{points to [unknown]}}
   return s.a;
 }
@@ -109,4 +107,20 @@ bool null_check_and_compare(int *q) {
     **pp = 1; // expected-remark {{points to [a]}}
   // expected-remark @+1 {{points to [a]}}
   return p == q; // expected-remark {{points to [unknown]}}
+}
+
+// Objects are whole: the members of `pair` and the elements of `arr` aren't
+// told apart.
+struct Pair {
+  int *first, *second;
+};
+
+void members_and_elements(int i) {
+  int a, b;
+  Pair pair;
+  pair.first = &a;
+  pair.second = &b;
+  *pair.first = 1; // expected-remark {{points to [a, b]}}
+  int *arr[2] = {&a, &b};
+  *arr[i] = 2; // expected-remark {{points to [a, b]}}
 }
