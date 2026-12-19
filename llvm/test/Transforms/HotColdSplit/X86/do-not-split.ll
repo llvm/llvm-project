@@ -134,6 +134,22 @@ if.end:                                           ; preds = %entry
   ret void
 }
 
+; CHECK-LABEL: @sanitize_region_encoded_address
+; CHECK-NOT: sanitize_region_encoded_address.cold.1
+define void @sanitize_region_encoded_address(i1 %arg) sanitize_region_encoded_address {
+entry:
+  br i1 %arg, label %if.then, label %if.end
+
+if.then:                                          ; preds = %entry
+  call void @sink()
+  call void @sink()
+  call void @sink()
+  ret void
+
+if.end:                                           ; preds = %entry
+  ret void
+}
+
 ; CHECK-LABEL: @sanitize_hwaddress
 ; CHECK-NOT: sanitize_hwaddress.cold.1
 define void @sanitize_hwaddress(i1 %arg) sanitize_hwaddress {
