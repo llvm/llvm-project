@@ -25,7 +25,14 @@ namespace ehframe_regs = lldb_private::registers::ppc32::ehframe;
 
 } // namespace
 
-llvm::Expected<RegisterSchema::SP> registers::ppc32::CreateSchema() {
+llvm::Expected<RegisterSchema::SP>
+registers::ppc32::CreateSchema(Registers registers) {
+  if (registers == Registers::GeneralPurpose) {
+    auto group =
+        MakeRegisterGroup("General Purpose Registers", "gpr", GPRRegisters);
+    auto regs = SelectRegisterDefinitions(GetDefinitions(), {group});
+    return RegisterSchema::Create(std::move(regs), {std::move(group)});
+  }
   static const auto schema = llvm::cantFail(ppc::BuildSchema(
       GetDefinitions(), GPRRegisters, FPRRegisters, VMXRegisters));
   return schema;

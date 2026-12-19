@@ -13,7 +13,7 @@
 #include "lldb/lldb-forward.h"
 #include "lldb/lldb-private.h"
 
-class ABISysV_ppc64 : public lldb_private::RegInfoBasedABI {
+class ABISysV_ppc64 : public lldb_private::ABI {
 public:
   ~ABISysV_ppc64() override = default;
 
@@ -39,7 +39,8 @@ public:
 
   lldb::UnwindPlanSP CreateDefaultUnwindPlan() override;
 
-  bool RegisterIsVolatile(const lldb_private::RegisterDescriptor *reg_info) override;
+  bool
+  RegisterIsVolatile(const lldb_private::RegisterDescriptor *reg_info) override;
 
   // The SysV ppc64 ABI requires that stack frames be 16 byte aligned.
   // When there is a trap handler on the stack, e.g. _sigtramp in userland
@@ -67,8 +68,8 @@ public:
     return true;
   }
 
-  const lldb_private::RegisterInfo *
-  GetRegisterInfoArray(uint32_t &count) override;
+  void
+  AugmentRegisterInfo(std::vector<lldb_private::ParsedRegister> &regs) override;
 
   // Static Functions
 
@@ -94,7 +95,8 @@ protected:
   bool RegisterIsCalleeSaved(const lldb_private::RegisterDescriptor *reg_info);
 
 private:
-  using lldb_private::RegInfoBasedABI::RegInfoBasedABI; // Call CreateInstance instead.
+  using lldb_private::ABI::ABI; // Call CreateInstance
+                                // instead.
 
   lldb::ByteOrder GetByteOrder() const;
 };

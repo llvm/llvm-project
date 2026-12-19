@@ -14,16 +14,18 @@
 #include "lldb/Core/Module.h"
 #include "lldb/Core/PluginManager.h"
 #include "lldb/Core/Value.h"
+#include "lldb/Register/PPC32/DWARF.h"
+#include "lldb/Register/PPC32/Schema.h"
+#include "lldb/Register/RegisterValue.h"
 #include "lldb/Symbol/UnwindPlan.h"
 #include "lldb/Target/Process.h"
-#include "lldb/Target/ThreadRegisterContext.h"
 #include "lldb/Target/StackFrame.h"
 #include "lldb/Target/Target.h"
 #include "lldb/Target/Thread.h"
+#include "lldb/Target/ThreadRegisterContext.h"
 #include "lldb/Utility/DataExtractor.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
-#include "lldb/Register/RegisterValue.h"
 #include "lldb/Utility/Status.h"
 #include "lldb/ValueObject/ValueObjectConstResult.h"
 #include "lldb/ValueObject/ValueObjectMemory.h"
@@ -35,182 +37,12 @@ using namespace lldb_private;
 
 LLDB_PLUGIN_DEFINE(ABISysV_ppc)
 
-enum dwarf_regnums {
-  dwarf_r0 = 0,
-  dwarf_r1,
-  dwarf_r2,
-  dwarf_r3,
-  dwarf_r4,
-  dwarf_r5,
-  dwarf_r6,
-  dwarf_r7,
-  dwarf_r8,
-  dwarf_r9,
-  dwarf_r10,
-  dwarf_r11,
-  dwarf_r12,
-  dwarf_r13,
-  dwarf_r14,
-  dwarf_r15,
-  dwarf_r16,
-  dwarf_r17,
-  dwarf_r18,
-  dwarf_r19,
-  dwarf_r20,
-  dwarf_r21,
-  dwarf_r22,
-  dwarf_r23,
-  dwarf_r24,
-  dwarf_r25,
-  dwarf_r26,
-  dwarf_r27,
-  dwarf_r28,
-  dwarf_r29,
-  dwarf_r30,
-  dwarf_r31,
-  dwarf_f0,
-  dwarf_f1,
-  dwarf_f2,
-  dwarf_f3,
-  dwarf_f4,
-  dwarf_f5,
-  dwarf_f6,
-  dwarf_f7,
-  dwarf_f8,
-  dwarf_f9,
-  dwarf_f10,
-  dwarf_f11,
-  dwarf_f12,
-  dwarf_f13,
-  dwarf_f14,
-  dwarf_f15,
-  dwarf_f16,
-  dwarf_f17,
-  dwarf_f18,
-  dwarf_f19,
-  dwarf_f20,
-  dwarf_f21,
-  dwarf_f22,
-  dwarf_f23,
-  dwarf_f24,
-  dwarf_f25,
-  dwarf_f26,
-  dwarf_f27,
-  dwarf_f28,
-  dwarf_f29,
-  dwarf_f30,
-  dwarf_f31,
-  dwarf_cr,
-  dwarf_fpscr,
-  dwarf_xer = 101,
-  dwarf_lr = 108,
-  dwarf_ctr,
-  dwarf_pc,
-  dwarf_cfa,
-};
+namespace dwarf = lldb_private::registers::ppc32::dwarf;
 
-// Note that the size and offset will be updated by platform-specific classes.
-#define DEFINE_GPR(reg, alt, kind1, kind2, kind3, kind4)                       \
-  {                                                                            \
-    #reg, alt, 8, 0, eEncodingUint, eFormatHex, {kind1, kind2, kind3, kind4 }, \
-                                                 nullptr, nullptr, nullptr,    \
-  }
-
-static const RegisterInfo g_register_infos[] = {
-    // General purpose registers.             eh_frame,                 DWARF,
-    // Generic,    Process Plugin
-    DEFINE_GPR(r0, nullptr, dwarf_r0, dwarf_r0, LLDB_INVALID_REGNUM,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r1, nullptr, dwarf_r1, dwarf_r1, LLDB_REGNUM_GENERIC_SP,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r2, nullptr, dwarf_r2, dwarf_r2, LLDB_INVALID_REGNUM,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r3, nullptr, dwarf_r3, dwarf_r3, LLDB_REGNUM_GENERIC_ARG1,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r4, nullptr, dwarf_r4, dwarf_r4, LLDB_REGNUM_GENERIC_ARG2,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r5, nullptr, dwarf_r5, dwarf_r5, LLDB_REGNUM_GENERIC_ARG3,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r6, nullptr, dwarf_r6, dwarf_r6, LLDB_REGNUM_GENERIC_ARG4,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r7, nullptr, dwarf_r7, dwarf_r7, LLDB_REGNUM_GENERIC_ARG5,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r8, nullptr, dwarf_r8, dwarf_r8, LLDB_REGNUM_GENERIC_ARG6,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r9, nullptr, dwarf_r9, dwarf_r9, LLDB_REGNUM_GENERIC_ARG7,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r10, nullptr, dwarf_r10, dwarf_r10, LLDB_REGNUM_GENERIC_ARG8,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r11, nullptr, dwarf_r11, dwarf_r11, LLDB_INVALID_REGNUM,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r12, nullptr, dwarf_r12, dwarf_r12, LLDB_INVALID_REGNUM,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r13, nullptr, dwarf_r13, dwarf_r13, LLDB_INVALID_REGNUM,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r14, nullptr, dwarf_r14, dwarf_r14, LLDB_INVALID_REGNUM,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r15, nullptr, dwarf_r15, dwarf_r15, LLDB_INVALID_REGNUM,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r16, nullptr, dwarf_r16, dwarf_r16, LLDB_INVALID_REGNUM,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r17, nullptr, dwarf_r17, dwarf_r17, LLDB_INVALID_REGNUM,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r18, nullptr, dwarf_r18, dwarf_r18, LLDB_INVALID_REGNUM,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r19, nullptr, dwarf_r19, dwarf_r19, LLDB_INVALID_REGNUM,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r20, nullptr, dwarf_r20, dwarf_r20, LLDB_INVALID_REGNUM,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r21, nullptr, dwarf_r21, dwarf_r21, LLDB_INVALID_REGNUM,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r22, nullptr, dwarf_r22, dwarf_r22, LLDB_INVALID_REGNUM,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r23, nullptr, dwarf_r23, dwarf_r23, LLDB_INVALID_REGNUM,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r24, nullptr, dwarf_r24, dwarf_r24, LLDB_INVALID_REGNUM,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r25, nullptr, dwarf_r25, dwarf_r25, LLDB_INVALID_REGNUM,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r26, nullptr, dwarf_r26, dwarf_r26, LLDB_INVALID_REGNUM,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r27, nullptr, dwarf_r27, dwarf_r27, LLDB_INVALID_REGNUM,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r28, nullptr, dwarf_r28, dwarf_r28, LLDB_INVALID_REGNUM,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r29, nullptr, dwarf_r29, dwarf_r29, LLDB_INVALID_REGNUM,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r30, nullptr, dwarf_r30, dwarf_r30, LLDB_INVALID_REGNUM,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(r31, nullptr, dwarf_r31, dwarf_r31, LLDB_INVALID_REGNUM,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(lr, nullptr, dwarf_lr, dwarf_lr, LLDB_REGNUM_GENERIC_RA,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(cr, nullptr, dwarf_cr, dwarf_cr, LLDB_REGNUM_GENERIC_FLAGS,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(xer, nullptr, dwarf_xer, dwarf_xer, LLDB_INVALID_REGNUM,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(ctr, nullptr, dwarf_ctr, dwarf_ctr, LLDB_INVALID_REGNUM,
-               LLDB_INVALID_REGNUM),
-    DEFINE_GPR(pc, nullptr, dwarf_pc, dwarf_pc, LLDB_REGNUM_GENERIC_PC,
-               LLDB_INVALID_REGNUM),
-    {nullptr,
-     nullptr,
-     8,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {dwarf_cfa, dwarf_cfa, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-     }};
-
-static const uint32_t k_num_register_infos = std::size(g_register_infos);
-
-const lldb_private::RegisterInfo *
-ABISysV_ppc::GetRegisterInfoArray(uint32_t &count) {
-  count = k_num_register_infos;
-  return g_register_infos;
+void ABISysV_ppc::AugmentRegisterInfo(std::vector<ParsedRegister> &regs) {
+  static const auto schema = llvm::cantFail(registers::ppc32::CreateSchema(
+      registers::ppc32::Registers::GeneralPurpose));
+  AugmentRegisterInfoFromSchema(regs, *schema);
 }
 
 size_t ABISysV_ppc::GetRedZoneSize() const { return 224; }
@@ -250,17 +82,18 @@ bool ABISysV_ppc::PrepareTrivialCall(Thread &thread, addr_t sp,
   if (!reg_ctx)
     return false;
 
-  const RegisterInfo *reg_info = nullptr;
+  const RegisterDescriptor *reg_info = nullptr;
 
   if (args.size() > 8) // TODO handle more than 8 arguments
     return false;
 
   for (size_t i = 0; i < args.size(); ++i) {
-    reg_info = reg_ctx->GetRegisterInfo(eRegisterKindGeneric,
-                                        LLDB_REGNUM_GENERIC_ARG1 + i);
+    reg_info = reg_ctx->GetSchemaOrEmpty()->FindByNumber(
+        eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1 + i);
     LLDB_LOGF(log, "About to write arg%" PRIu64 " (0x%" PRIx64 ") into %s",
-              static_cast<uint64_t>(i + 1), args[i], reg_info->name);
-    if (!reg_ctx->WriteRegisterFromUnsigned(reg_info, args[i]))
+              static_cast<uint64_t>(i + 1), args[i], reg_info->name.c_str());
+    if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+            (reg_info ? reg_info->id : RegisterID::Invalid), args[i])))
       return false;
   }
 
@@ -274,10 +107,12 @@ bool ABISysV_ppc::PrepareTrivialCall(Thread &thread, addr_t sp,
   sp -= 8;
 
   Status error;
-  const RegisterInfo *pc_reg_info =
-      reg_ctx->GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC);
-  const RegisterInfo *sp_reg_info =
-      reg_ctx->GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_SP);
+  const RegisterDescriptor *pc_reg_info =
+      reg_ctx->GetSchemaOrEmpty()->FindByNumber(eRegisterKindGeneric,
+                                                LLDB_REGNUM_GENERIC_PC);
+  const RegisterDescriptor *sp_reg_info =
+      reg_ctx->GetSchemaOrEmpty()->FindByNumber(eRegisterKindGeneric,
+                                                LLDB_REGNUM_GENERIC_SP);
   ProcessSP process_sp(thread.GetProcess());
 
   RegisterValue reg_value;
@@ -295,14 +130,16 @@ bool ABISysV_ppc::PrepareTrivialCall(Thread &thread, addr_t sp,
 
   LLDB_LOGF(log, "Writing SP: 0x%" PRIx64, (uint64_t)sp);
 
-  if (!reg_ctx->WriteRegisterFromUnsigned(sp_reg_info, sp))
+  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+          (sp_reg_info ? sp_reg_info->id : RegisterID::Invalid), sp)))
     return false;
 
   // %pc is set to the address of the called function.
 
   LLDB_LOGF(log, "Writing IP: 0x%" PRIx64, (uint64_t)func_addr);
 
-  if (!reg_ctx->WriteRegisterFromUnsigned(pc_reg_info, func_addr))
+  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+          (pc_reg_info ? pc_reg_info->id : RegisterID::Invalid), func_addr)))
     return false;
 
   return true;
@@ -310,14 +147,14 @@ bool ABISysV_ppc::PrepareTrivialCall(Thread &thread, addr_t sp,
 
 static bool ReadIntegerArgument(Scalar &scalar, unsigned int bit_width,
                                 bool is_signed, Thread &thread,
-                                uint32_t *argument_register_ids,
+                                RegisterID *argument_register_ids,
                                 unsigned int &current_argument_register,
                                 addr_t &current_stack_argument) {
   if (bit_width > 64)
     return false; // Scalar can't hold large integer arguments
 
   if (current_argument_register < 6) {
-    scalar = thread.GetRegisterContext()->ReadRegisterAsUnsigned(
+    scalar = thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(
         argument_register_ids[current_argument_register], 0);
     current_argument_register++;
     if (is_signed)
@@ -356,32 +193,40 @@ bool ABISysV_ppc::GetArgumentValues(Thread &thread, ValueList &values) const {
 
   addr_t current_stack_argument = sp + 48; // jump over return address
 
-  uint32_t argument_register_ids[8];
+  RegisterID argument_register_ids[8];
 
   argument_register_ids[0] =
-      reg_ctx->GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1)
-          ->kinds[eRegisterKindLLDB];
+      reg_ctx->GetSchemaOrEmpty()
+          ->FindByNumber(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1)
+          ->id;
   argument_register_ids[1] =
-      reg_ctx->GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG2)
-          ->kinds[eRegisterKindLLDB];
+      reg_ctx->GetSchemaOrEmpty()
+          ->FindByNumber(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG2)
+          ->id;
   argument_register_ids[2] =
-      reg_ctx->GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG3)
-          ->kinds[eRegisterKindLLDB];
+      reg_ctx->GetSchemaOrEmpty()
+          ->FindByNumber(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG3)
+          ->id;
   argument_register_ids[3] =
-      reg_ctx->GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG4)
-          ->kinds[eRegisterKindLLDB];
+      reg_ctx->GetSchemaOrEmpty()
+          ->FindByNumber(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG4)
+          ->id;
   argument_register_ids[4] =
-      reg_ctx->GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG5)
-          ->kinds[eRegisterKindLLDB];
+      reg_ctx->GetSchemaOrEmpty()
+          ->FindByNumber(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG5)
+          ->id;
   argument_register_ids[5] =
-      reg_ctx->GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG6)
-          ->kinds[eRegisterKindLLDB];
+      reg_ctx->GetSchemaOrEmpty()
+          ->FindByNumber(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG6)
+          ->id;
   argument_register_ids[6] =
-      reg_ctx->GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG7)
-          ->kinds[eRegisterKindLLDB];
+      reg_ctx->GetSchemaOrEmpty()
+          ->FindByNumber(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG7)
+          ->id;
   argument_register_ids[7] =
-      reg_ctx->GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG8)
-          ->kinds[eRegisterKindLLDB];
+      reg_ctx->GetSchemaOrEmpty()
+          ->FindByNumber(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG8)
+          ->id;
 
   unsigned int current_argument_register = 0;
 
@@ -431,7 +276,8 @@ Status ABISysV_ppc::SetReturnValueObject(lldb::StackFrameSP &frame_sp,
   bool set_it_simple = false;
   if (compiler_type.IsIntegerOrEnumerationType(is_signed) ||
       compiler_type.IsPointerType()) {
-    const RegisterInfo *reg_info = reg_ctx->GetRegisterInfoByName("r3", 0);
+    const RegisterDescriptor *reg_info =
+        reg_ctx->GetSchemaOrEmpty()->FindByName("r3", 0);
 
     DataExtractor data;
     Status data_error;
@@ -444,7 +290,9 @@ Status ABISysV_ppc::SetReturnValueObject(lldb::StackFrameSP &frame_sp,
     if (num_bytes <= 8) {
       uint64_t raw_value = data.GetMaxU64(&offset, num_bytes);
 
-      if (reg_ctx->WriteRegisterFromUnsigned(reg_info, raw_value))
+      if (!llvm::errorToBool(
+              reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+                  (reg_info ? reg_info->id : RegisterID::Invalid), raw_value)))
         set_it_simple = true;
     } else {
       error = Status::FromErrorString(
@@ -520,8 +368,9 @@ ValueObjectSP ABISysV_ppc::GetReturnValueObjectSimple(
           llvm::expectedToOptional(return_compiler_type.GetByteSize(&thread));
       if (!byte_size)
         return return_valobj_sp;
-      uint64_t raw_value = thread.GetRegisterContext()->ReadRegisterAsUnsigned(
-          reg_ctx->GetRegisterInfoByName("r3", 0), 0);
+      uint64_t raw_value =
+          thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(
+              (reg_ctx->GetSchemaOrEmpty()->FindByName("r3", 0))->id, 0);
       const bool is_signed = (type_flags & eTypeIsSigned) != 0;
       switch (*byte_size) {
       default:
@@ -566,9 +415,14 @@ ValueObjectSP ABISysV_ppc::GetReturnValueObjectSimple(
         std::optional<uint64_t> byte_size =
             llvm::expectedToOptional(return_compiler_type.GetByteSize(&thread));
         if (byte_size && *byte_size <= sizeof(long double)) {
-          const RegisterInfo *f1_info = reg_ctx->GetRegisterInfoByName("f1", 0);
+          const RegisterDescriptor *f1_info =
+              reg_ctx->GetSchemaOrEmpty()->FindByName("f1", 0);
           RegisterValue f1_value;
-          if (reg_ctx->ReadRegister(f1_info, f1_value)) {
+          if (!llvm::errorToBool(
+                  reg_ctx
+                      ->ReadRegister(
+                          (f1_info ? f1_info->id : RegisterID::Invalid))
+                      .moveInto(f1_value))) {
             DataExtractor data;
             if (f1_value.GetData(data)) {
               lldb::offset_t offset = 0;
@@ -589,10 +443,9 @@ ValueObjectSP ABISysV_ppc::GetReturnValueObjectSimple(
       return_valobj_sp = ValueObjectConstResult::Create(
           thread.GetStackFrameAtIndex(0).get(), value, "");
   } else if (type_flags & eTypeIsPointer) {
-    unsigned r3_id =
-        reg_ctx->GetRegisterInfoByName("r3", 0)->kinds[eRegisterKindLLDB];
+    RegisterID r3_id = reg_ctx->GetSchemaOrEmpty()->FindByName("r3", 0)->id;
     value.GetScalar() =
-        (uint64_t)thread.GetRegisterContext()->ReadRegisterAsUnsigned(r3_id, 0);
+        (uint64_t)thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(r3_id, 0);
     value.SetValueType(Value::ValueType::Scalar);
     return_valobj_sp = ValueObjectConstResult::Create(
         thread.GetStackFrameAtIndex(0).get(), value, "");
@@ -600,7 +453,8 @@ ValueObjectSP ABISysV_ppc::GetReturnValueObjectSimple(
     std::optional<uint64_t> byte_size =
         llvm::expectedToOptional(return_compiler_type.GetByteSize(&thread));
     if (byte_size && *byte_size > 0) {
-      const RegisterInfo *altivec_reg = reg_ctx->GetRegisterInfoByName("v2", 0);
+      const RegisterDescriptor *altivec_reg =
+          reg_ctx->GetSchemaOrEmpty()->FindByName("v2", 0);
       if (altivec_reg) {
         if (*byte_size <= altivec_reg->byte_size) {
           ProcessSP process_sp(thread.GetProcess());
@@ -609,10 +463,14 @@ ValueObjectSP ABISysV_ppc::GetReturnValueObjectSimple(
                 new DataBufferHeap(*byte_size, 0));
             const ByteOrder byte_order = process_sp->GetByteOrder();
             RegisterValue reg_value;
-            if (reg_ctx->ReadRegister(altivec_reg, reg_value)) {
+            if (!llvm::errorToBool(
+                    reg_ctx
+                        ->ReadRegister((altivec_reg ? altivec_reg->id
+                                                    : RegisterID::Invalid))
+                        .moveInto(reg_value))) {
               Status error;
               if (reg_value.GetAsMemoryData(
-                      *altivec_reg, heap_data_up->GetBytes(),
+                      altivec_reg->byte_size, heap_data_up->GetBytes(),
                       heap_data_up->GetByteSize(), byte_order, error)) {
                 DataExtractor data(DataBufferSP(heap_data_up.release()),
                                    byte_order,
@@ -661,13 +519,20 @@ ValueObjectSP ABISysV_ppc::GetReturnValueObjectImpl(
       DataExtractor return_ext(data_sp, target_byte_order,
                                target->GetArchitecture().GetAddressByteSize());
 
-      const RegisterInfo *r3_info = reg_ctx_sp->GetRegisterInfoByName("r3", 0);
-      const RegisterInfo *rdx_info =
-          reg_ctx_sp->GetRegisterInfoByName("rdx", 0);
+      const RegisterDescriptor *r3_info =
+          reg_ctx_sp->GetSchemaOrEmpty()->FindByName("r3", 0);
+      const RegisterDescriptor *rdx_info =
+          reg_ctx_sp->GetSchemaOrEmpty()->FindByName("rdx", 0);
 
       RegisterValue r3_value, rdx_value;
-      reg_ctx_sp->ReadRegister(r3_info, r3_value);
-      reg_ctx_sp->ReadRegister(rdx_info, rdx_value);
+      llvm::consumeError(
+          reg_ctx_sp
+              ->ReadRegister((r3_info ? r3_info->id : RegisterID::Invalid))
+              .moveInto(r3_value));
+      llvm::consumeError(
+          reg_ctx_sp
+              ->ReadRegister((rdx_info ? rdx_info->id : RegisterID::Invalid))
+              .moveInto(rdx_value));
 
       DataExtractor r3_data, rdx_data;
 
@@ -836,10 +701,10 @@ ValueObjectSP ABISysV_ppc::GetReturnValueObjectImpl(
     // only return the memory return value if we know it is valid.
 
     if (is_memory) {
-      unsigned r3_id =
-          reg_ctx_sp->GetRegisterInfoByName("r3", 0)->kinds[eRegisterKindLLDB];
+      RegisterID r3_id =
+          reg_ctx_sp->GetSchemaOrEmpty()->FindByName("r3", 0)->id;
       lldb::addr_t storage_addr =
-          (uint64_t)thread.GetRegisterContext()->ReadRegisterAsUnsigned(r3_id,
+          (uint64_t)thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(r3_id,
                                                                         0);
       return_valobj_sp = ValueObjectMemory::Create(
           &thread, "", Address(storage_addr), return_compiler_type);
@@ -850,9 +715,9 @@ ValueObjectSP ABISysV_ppc::GetReturnValueObjectImpl(
 }
 
 UnwindPlanSP ABISysV_ppc::CreateFunctionEntryUnwindPlan() {
-  uint32_t lr_reg_num = dwarf_lr;
-  uint32_t sp_reg_num = dwarf_r1;
-  uint32_t pc_reg_num = dwarf_pc;
+  uint32_t lr_reg_num = dwarf::lr;
+  uint32_t sp_reg_num = dwarf::r1;
+  uint32_t pc_reg_num = dwarf::pc;
 
   UnwindPlan::Row row;
 
@@ -871,8 +736,8 @@ UnwindPlanSP ABISysV_ppc::CreateFunctionEntryUnwindPlan() {
 
 UnwindPlanSP ABISysV_ppc::CreateDefaultUnwindPlan() {
 
-  uint32_t sp_reg_num = dwarf_r1;
-  uint32_t pc_reg_num = dwarf_lr;
+  uint32_t sp_reg_num = dwarf::r1;
+  uint32_t pc_reg_num = dwarf::lr;
 
   UnwindPlan::Row row;
 
@@ -889,7 +754,7 @@ UnwindPlanSP ABISysV_ppc::CreateDefaultUnwindPlan() {
   plan_sp->SetSourcedFromCompiler(eLazyBoolNo);
   plan_sp->SetUnwindPlanValidAtAllInstructions(eLazyBoolNo);
   plan_sp->SetUnwindPlanForSignalTrap(eLazyBoolNo);
-  plan_sp->SetReturnAddressRegister(dwarf_lr);
+  plan_sp->SetReturnAddressRegister(dwarf::lr);
   return plan_sp;
 }
 

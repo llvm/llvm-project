@@ -12,7 +12,9 @@
 #include "lldb/Register/RegisterSchema.h"
 
 namespace lldb_private::registers::ppc32 {
-llvm::Expected<RegisterSchema::SP> CreateSchema();
+enum class Registers { All, GeneralPurpose };
+llvm::Expected<RegisterSchema::SP>
+CreateSchema(Registers registers = Registers::All);
 } // namespace lldb_private::registers::ppc32
 
 #endif

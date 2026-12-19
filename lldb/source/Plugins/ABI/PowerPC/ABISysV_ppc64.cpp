@@ -7,7 +7,8 @@
 //===----------------------------------------------------------------------===//
 
 #include "ABISysV_ppc64.h"
-#include "lldb/Register/PPC64/EHFrame.h"
+#include "lldb/Register/RegisterSchema.h"
+#include "lldb/Utility/ArchSpec.h"
 
 #include "lldb/Register/PPC64/ID.h"
 #include "lldb/lldb-defines.h"
@@ -46,28 +47,21 @@
 
 using namespace lldb_private;
 
-#define DECLARE_REGISTER_INFOS_PPC64_STRUCT
-#include "Register/Arch/RegisterInfos_ppc64.h"
-#undef DECLARE_REGISTER_INFOS_PPC64_STRUCT
-
-#define DECLARE_REGISTER_INFOS_PPC64LE_STRUCT
-#include "Register/Arch/RegisterInfos_ppc64le.h"
-#undef DECLARE_REGISTER_INFOS_PPC64LE_STRUCT
+#include "lldb/Register/PPC64/Schema.h"
 #include <optional>
 
 using namespace lldb;
 
 LLDB_PLUGIN_DEFINE(ABISysV_ppc64)
 
-const lldb_private::RegisterInfo *
-ABISysV_ppc64::GetRegisterInfoArray(uint32_t &count) {
-  if (GetByteOrder() == lldb::eByteOrderLittle) {
-    count = std::size(g_register_infos_ppc64le);
-    return g_register_infos_ppc64le;
-  } else {
-    count = std::size(g_register_infos_ppc64);
-    return g_register_infos_ppc64;
-  }
+void ABISysV_ppc64::AugmentRegisterInfo(std::vector<ParsedRegister> &regs) {
+  static const auto big = llvm::cantFail(registers::ppc64::CreateSchema(
+      {lldb::eByteOrderBig, registers::ppc64::Numbering::AIX}));
+  static const auto little =
+      llvm::cantFail(registers::ppc64::CreateSchema({lldb::eByteOrderLittle}));
+  const auto &description =
+      GetByteOrder() == lldb::eByteOrderLittle ? little : big;
+  AugmentRegisterInfoFromSchema(regs, *description);
 }
 
 size_t ABISysV_ppc64::GetRedZoneSize() const { return 224; }
@@ -111,17 +105,18 @@ bool ABISysV_ppc64::PrepareTrivialCall(Thread &thread, addr_t sp,
   if (!reg_ctx)
     return false;
 
-  const RegisterInfo *reg_info = nullptr;
+  const RegisterDescriptor *reg_info = nullptr;
 
   if (args.size() > 8) // TODO handle more than 8 arguments
     return false;
 
   for (size_t i = 0; i < args.size(); ++i) {
-    reg_info = reg_ctx->GetRegisterInfo(eRegisterKindGeneric,
-                                        LLDB_REGNUM_GENERIC_ARG1 + i);
+    reg_info = reg_ctx->GetSchemaOrEmpty()->FindByNumber(
+        eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1 + i);
     LLDB_LOGF(log, "About to write arg%" PRIu64 " (0x%" PRIx64 ") into %s",
-              static_cast<uint64_t>(i + 1), args[i], reg_info->name);
-    if (!reg_ctx->WriteRegisterFromUnsigned(reg_info, args[i]))
+              static_cast<uint64_t>(i + 1), args[i], reg_info->name.c_str());
+    if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+            (reg_info ? reg_info->id : RegisterID::Invalid), args[i])))
       return false;
   }
 
@@ -136,15 +131,20 @@ bool ABISysV_ppc64::PrepareTrivialCall(Thread &thread, addr_t sp,
 
   Status error;
   uint64_t reg_value;
-  const RegisterInfo *pc_reg_info =
-      reg_ctx->GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC);
-  const RegisterInfo *sp_reg_info =
-      reg_ctx->GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_SP);
+  const RegisterDescriptor *pc_reg_info =
+      reg_ctx->GetSchemaOrEmpty()->FindByNumber(eRegisterKindGeneric,
+                                                LLDB_REGNUM_GENERIC_PC);
+  const RegisterDescriptor *sp_reg_info =
+      reg_ctx->GetSchemaOrEmpty()->FindByNumber(eRegisterKindGeneric,
+                                                LLDB_REGNUM_GENERIC_SP);
   ProcessSP process_sp(thread.GetProcess());
-  const RegisterInfo *lr_reg_info =
-      reg_ctx->GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_RA);
-  const RegisterInfo *r2_reg_info = reg_ctx->GetRegisterInfoAtIndex(2);
-  const RegisterInfo *r12_reg_info = reg_ctx->GetRegisterInfoAtIndex(12);
+  const RegisterDescriptor *lr_reg_info =
+      reg_ctx->GetSchemaOrEmpty()->FindByNumber(eRegisterKindGeneric,
+                                                LLDB_REGNUM_GENERIC_RA);
+  const RegisterDescriptor *r2_reg_info =
+      reg_ctx->GetSchemaOrEmpty()->FindByNumber(eRegisterKindDWARF, 2);
+  const RegisterDescriptor *r12_reg_info =
+      reg_ctx->GetSchemaOrEmpty()->FindByNumber(eRegisterKindDWARF, 12);
 
   // Save return address onto the stack.
   LLDB_LOGF(log,
@@ -156,16 +156,19 @@ bool ABISysV_ppc64::PrepareTrivialCall(Thread &thread, addr_t sp,
 
   // Write the return address to link register.
   LLDB_LOGF(log, "Writing LR: 0x%" PRIx64, (uint64_t)return_addr);
-  if (!reg_ctx->WriteRegisterFromUnsigned(lr_reg_info, return_addr))
+  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+          (lr_reg_info ? lr_reg_info->id : RegisterID::Invalid), return_addr)))
     return false;
 
   // Write target address to %r12 register.
   LLDB_LOGF(log, "Writing R12: 0x%" PRIx64, (uint64_t)func_addr);
-  if (!reg_ctx->WriteRegisterFromUnsigned(r12_reg_info, func_addr))
+  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+          (r12_reg_info ? r12_reg_info->id : RegisterID::Invalid), func_addr)))
     return false;
 
   // Read TOC pointer value.
-  reg_value = reg_ctx->ReadRegisterAsUnsigned(r2_reg_info, 0);
+  reg_value = reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+      (r2_reg_info ? r2_reg_info->id : RegisterID::Invalid), 0);
 
   // Write TOC pointer onto the stack.
   uint64_t stack_offset;
@@ -181,7 +184,8 @@ bool ABISysV_ppc64::PrepareTrivialCall(Thread &thread, addr_t sp,
     return false;
 
   // Read the current SP value.
-  reg_value = reg_ctx->ReadRegisterAsUnsigned(sp_reg_info, 0);
+  reg_value = reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+      (sp_reg_info ? sp_reg_info->id : RegisterID::Invalid), 0);
 
   // Save current SP onto the stack.
   LLDB_LOGF(log, "Writing SP at SP(0x%" PRIx64 ")+0: 0x%" PRIx64, (uint64_t)sp,
@@ -192,14 +196,16 @@ bool ABISysV_ppc64::PrepareTrivialCall(Thread &thread, addr_t sp,
   // %r1 is set to the actual stack value.
   LLDB_LOGF(log, "Writing SP: 0x%" PRIx64, (uint64_t)sp);
 
-  if (!reg_ctx->WriteRegisterFromUnsigned(sp_reg_info, sp))
+  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+          (sp_reg_info ? sp_reg_info->id : RegisterID::Invalid), sp)))
     return false;
 
   // %pc is set to the address of the called function.
 
   LLDB_LOGF(log, "Writing IP: 0x%" PRIx64, (uint64_t)func_addr);
 
-  if (!reg_ctx->WriteRegisterFromUnsigned(pc_reg_info, func_addr))
+  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+          (pc_reg_info ? pc_reg_info->id : RegisterID::Invalid), func_addr)))
     return false;
 
   return true;
@@ -207,15 +213,16 @@ bool ABISysV_ppc64::PrepareTrivialCall(Thread &thread, addr_t sp,
 
 static bool ReadIntegerArgument(Scalar &scalar, unsigned int bit_width,
                                 bool is_signed, Thread &thread,
-                                uint32_t *argument_register_ids,
+                                RegisterID *argument_register_ids,
                                 unsigned int &current_argument_register,
                                 addr_t &current_stack_argument) {
   if (bit_width > 64)
     return false; // Scalar can't hold large integer arguments
 
   if (current_argument_register < 6) {
-    scalar = thread.GetRegisterContext()->ReadRegisterAsUnsigned(
-        argument_register_ids[current_argument_register], 0);
+    scalar =
+        thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(
+            argument_register_ids[current_argument_register], 0);
     current_argument_register++;
     if (is_signed)
       scalar.SignExtend(bit_width);
@@ -259,14 +266,13 @@ bool ABISysV_ppc64::GetArgumentValues(Thread &thread, ValueList &values) const {
 
   // jump over return address.
   addr_t current_stack_argument = sp + stack_offset;
-  uint32_t argument_register_ids[8];
+  RegisterID argument_register_ids[8];
 
   for (size_t i = 0; i < 8; ++i) {
     argument_register_ids[i] =
-        reg_ctx
-            ->GetRegisterInfo(eRegisterKindGeneric,
-                              LLDB_REGNUM_GENERIC_ARG1 + i)
-            ->kinds[eRegisterKindLLDB];
+        reg_ctx->GetSchemaOrEmpty()
+            ->FindByNumber(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1 + i)
+            ->id;
   }
 
   unsigned int current_argument_register = 0;
@@ -323,7 +329,8 @@ Status ABISysV_ppc64::SetReturnValueObject(lldb::StackFrameSP &frame_sp,
   bool set_it_simple = false;
   if (compiler_type.IsIntegerOrEnumerationType(is_signed) ||
       compiler_type.IsPointerType()) {
-    const RegisterInfo *reg_info = reg_ctx->GetRegisterInfoByName("r3", 0);
+    const RegisterDescriptor *reg_info =
+        reg_ctx->GetSchemaOrEmpty()->FindByName("r3", 0);
 
     DataExtractor data;
     Status data_error;
@@ -338,7 +345,9 @@ Status ABISysV_ppc64::SetReturnValueObject(lldb::StackFrameSP &frame_sp,
     if (num_bytes <= 8) {
       uint64_t raw_value = data.GetMaxU64(&offset, num_bytes);
 
-      if (reg_ctx->WriteRegisterFromUnsigned(reg_info, raw_value))
+      if (!llvm::errorToBool(
+              reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+                  (reg_info ? reg_info->id : RegisterID::Invalid), raw_value)))
         set_it_simple = true;
     } else {
       error = Status::FromErrorString(
@@ -412,8 +421,8 @@ class ReturnValueExtractor {
     // main constructor
     //
     // offs - field offset in struct
-    Register(Type ty, uint32_t index, uint32_t offs, ThreadRegisterContext *reg_ctx,
-             ByteOrder byte_order)
+    Register(Type ty, uint32_t index, uint32_t offs,
+             ThreadRegisterContext *reg_ctx, ByteOrder byte_order)
         : m_index(index), m_offs(offs % sizeof(uint64_t)),
           m_avail(sizeof(uint64_t) - m_offs), m_type(ty), m_reg_ctx(reg_ctx),
           m_byte_order(byte_order) {}
@@ -424,7 +433,8 @@ class ReturnValueExtractor {
         : Register(ty, index, 0, reg_ctx, byte_order) {}
 
     // GPR, calculate index from offs
-    Register(uint32_t offs, ThreadRegisterContext *reg_ctx, ByteOrder byte_order)
+    Register(uint32_t offs, ThreadRegisterContext *reg_ctx,
+             ByteOrder byte_order)
         : Register(GPR, offs / sizeof(uint64_t), offs, reg_ctx, byte_order) {}
 
     uint32_t Index() const { return m_index; }
@@ -453,22 +463,26 @@ class ReturnValueExtractor {
 
     // get raw register data
     bool GetRawData(uint64_t &raw_data) {
-      const RegisterInfo *reg_info =
-          m_reg_ctx->GetRegisterInfoByName(GetName());
+      const RegisterDescriptor *reg_info =
+          m_reg_ctx->GetSchemaOrEmpty()->FindByName(GetName());
       if (!reg_info) {
-        LLDB_LOG(m_log, LOG_PREFIX "Failed to get RegisterInfo");
+        LLDB_LOG(m_log, LOG_PREFIX "Failed to get RegisterDescriptor");
         return false;
       }
 
       RegisterValue reg_val;
-      if (!m_reg_ctx->ReadRegister(reg_info, reg_val)) {
+      if (llvm::errorToBool(m_reg_ctx
+                                ->ReadRegister((reg_info ? reg_info->id
+                                                         : RegisterID::Invalid))
+                                .moveInto(reg_val))) {
         LLDB_LOG(m_log, LOG_PREFIX "ReadRegister() failed");
         return false;
       }
 
       Status error;
-      uint32_t rc = reg_val.GetAsMemoryData(
-          *reg_info, &raw_data, sizeof(raw_data), m_byte_order, error);
+      uint32_t rc =
+          reg_val.GetAsMemoryData(reg_info->byte_size, &raw_data,
+                                  sizeof(raw_data), m_byte_order, error);
       if (rc != sizeof(raw_data)) {
         LLDB_LOG(m_log, LOG_PREFIX "GetAsMemoryData() failed");
         return false;
@@ -692,10 +706,10 @@ private:
     const uint32_t MAX_VRS = 2;
 
     // get first V register used to return values
-    const RegisterInfo *vr[MAX_VRS];
-    vr[0] = m_reg_ctx->GetRegisterInfoByName("vr2");
+    const RegisterDescriptor *vr[MAX_VRS];
+    vr[0] = m_reg_ctx->GetSchemaOrEmpty()->FindByName("vr2");
     if (!vr[0]) {
-      LLDB_LOG(m_log, LOG_PREFIX "Failed to get vr2 RegisterInfo");
+      LLDB_LOG(m_log, LOG_PREFIX "Failed to get vr2 RegisterDescriptor");
       return ValueObjectSP();
     }
 
@@ -711,9 +725,9 @@ private:
     // load vr3, if needed
     if (m_byte_size > vr_size) {
       vrs++;
-      vr[1] = m_reg_ctx->GetRegisterInfoByName("vr3");
+      vr[1] = m_reg_ctx->GetSchemaOrEmpty()->FindByName("vr3");
       if (!vr[1]) {
-        LLDB_LOG(m_log, LOG_PREFIX "Failed to get vr3 RegisterInfo");
+        LLDB_LOG(m_log, LOG_PREFIX "Failed to get vr3 RegisterDescriptor");
         return ValueObjectSP();
       }
     }
@@ -727,12 +741,15 @@ private:
         new DataBufferHeap(vrs * vr_size, 0));
 
     for (uint32_t i = 0; i < vrs; i++) {
-      if (!m_reg_ctx->ReadRegister(vr[i], vr_val[i])) {
+      if (llvm::errorToBool(
+              m_reg_ctx->ReadRegister((vr[i] ? vr[i]->id : RegisterID::Invalid))
+                  .moveInto(vr_val[i]))) {
         LLDB_LOG(m_log, LOG_PREFIX "Failed to read vector register contents");
         return ValueObjectSP();
       }
-      if (!vr_val[i].GetAsMemoryData(*vr[i], vr_data->GetBytes() + i * vr_size,
-                                     vr_size, m_byte_order, error)) {
+      if (!vr_val[i].GetAsMemoryData(vr[i]->byte_size,
+                                     vr_data->GetBytes() + i * vr_size, vr_size,
+                                     m_byte_order, error)) {
         LLDB_LOG(m_log, LOG_PREFIX "Failed to extract vector register bytes");
         return ValueObjectSP();
       }
