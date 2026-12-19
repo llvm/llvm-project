@@ -402,20 +402,20 @@
 .attribute arch, "rv32i_smpmpmt0p6"
 # CHECK: attribute      5, "rv32i2p1_smpmpmt0p6"
 
-.attribute arch, "rv32i_smwid0p1"
-# CHECK: attribute      5, "rv32i2p1_smwid0p1"
+.attribute arch, "rv32i_smwid0p9"
+# CHECK: attribute      5, "rv32i2p1_smwid0p9"
 
-.attribute arch, "rv32i_smlwid0p1"
-# CHECK: attribute      5, "rv32i2p1_smlwid0p1"
+.attribute arch, "rv32i_smlwid0p9"
+# CHECK: attribute      5, "rv32i2p1_smlwid0p9"
 
-.attribute arch, "rv32i_smlwidlist0p1"
-# CHECK: attribute      5, "rv32i2p1_smlwid0p1_smlwidlist0p1_smwid0p1"
+.attribute arch, "rv32i_smlwidlist0p9"
+# CHECK: attribute      5, "rv32i2p1_smlwid0p9_smlwidlist0p9_smwid0p9"
 
-.attribute arch, "rv32i_smwiddeleg0p1"
-# CHECK: attribute      5, "rv32i2p1_smlwid0p1_smwiddeleg0p1"
+.attribute arch, "rv32i_smwiddeleg0p9"
+# CHECK: attribute      5, "rv32i2p1_smlwid0p9_smwiddeleg0p9"
 
-.attribute arch, "rv32i_sswid0p1"
-# CHECK: attribute      5, "rv32i2p1_smlwid0p1_smwiddeleg0p1_sswid0p1"
+.attribute arch, "rv32i_sswid0p9"
+# CHECK: attribute      5, "rv32i2p1_smlwid0p9_smwiddeleg0p9_sswid0p9"
 
 .attribute arch, "rv32i_smrnmi1p0"
 # CHECK: attribute      5, "rv32i2p1_smrnmi1p0"
