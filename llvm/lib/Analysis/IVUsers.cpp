@@ -154,7 +154,7 @@ bool IVUsers::AddUsersIfInteresting(Instruction *I) {
   // Also avoid creating IVs of non-native types. For example, we don't want a
   // 64-bit IV in 32-bit code just because the loop has one 64-bit cast.
   uint64_t Width = SE->getTypeSizeInBits(I->getType());
-  if (Width > 64 || !DL.isLegalInteger(Width))
+  if (Width > MaxLSRIntWidth || !DL.isLegalInteger(Width))
     return false;
 
   // Don't attempt to promote ephemeral values to indvars. They will be removed

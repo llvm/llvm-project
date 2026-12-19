@@ -733,17 +733,17 @@ define void @affine_phis_constant_offset(ptr addrspace(1) %out, i32 %n) {
 ; GCN-NEXT:  [[ENTRY:.*]]:
 ; GCN-NEXT:    br label %[[LOOP:.*]]
 ; GCN:       [[LOOP]]:
-; GCN-NEXT:    [[TMP0:%.*]] = phi <2 x i32> [ <i32 0, i32 1>, %[[ENTRY]] ], [ [[TMP4:%.*]], %[[LOOP]] ]
-; GCN-NEXT:    [[TMP1:%.*]] = sitofp <2 x i32> [[TMP0]] to <2 x float>
-; GCN-NEXT:    [[F0:%.*]] = extractelement <2 x float> [[TMP1]], i64 0
+; GCN-NEXT:    [[I0:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[N0:%.*]], %[[LOOP]] ]
+; GCN-NEXT:    [[I1:%.*]] = phi i32 [ 1, %[[ENTRY]] ], [ [[N1:%.*]], %[[LOOP]] ]
+; GCN-NEXT:    [[F0:%.*]] = sitofp i32 [[I0]] to float
+; GCN-NEXT:    [[F1:%.*]] = sitofp i32 [[I1]] to float
 ; GCN-NEXT:    [[E0:%.*]] = call float @llvm.amdgcn.exp2.f32(float [[F0]])
-; GCN-NEXT:    [[F1:%.*]] = extractelement <2 x float> [[TMP1]], i64 1
 ; GCN-NEXT:    [[E1:%.*]] = call float @llvm.amdgcn.exp2.f32(float [[F1]])
 ; GCN-NEXT:    [[P1:%.*]] = getelementptr float, ptr addrspace(1) [[OUT]], i32 1
 ; GCN-NEXT:    store float [[E0]], ptr addrspace(1) [[OUT]], align 4
 ; GCN-NEXT:    store float [[E1]], ptr addrspace(1) [[P1]], align 4
-; GCN-NEXT:    [[TMP4]] = add <2 x i32> [[TMP0]], splat (i32 64)
-; GCN-NEXT:    [[N0:%.*]] = extractelement <2 x i32> [[TMP4]], i64 0
+; GCN-NEXT:    [[N0]] = add i32 [[I0]], 64
+; GCN-NEXT:    [[N1]] = add i32 [[I1]], 64
 ; GCN-NEXT:    [[C:%.*]] = icmp slt i32 [[N0]], [[N]]
 ; GCN-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
 ; GCN:       [[EXIT]]:

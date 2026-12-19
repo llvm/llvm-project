@@ -2282,12 +2282,15 @@ public:
 
   /// Check if \p V is a peeled reassociated scalar still owned by a live
   /// (non-deleted, non-gathered) tree entry.
-  bool isReassocScalarVectorized(const Value *V) const {
+  bool isReassocScalarVectorized(const Value *V,
+                                 const TreeEntry *IgnoredTE = nullptr,
+                                 ArrayRef<unsigned> ErasedNodes = {}) const {
     auto It = Shared.ReassocScalarToTreeEntries.find(V);
     return It != Shared.ReassocScalarToTreeEntries.end() &&
            any_of(It->second, [&](const TreeEntry *E) {
-             return !Shared.DeletedNodes.contains(E) &&
-                    !Shared.TransformedToGatherNodes.contains(E);
+             return E != IgnoredTE && !Shared.DeletedNodes.contains(E) &&
+                    !Shared.TransformedToGatherNodes.contains(E) &&
+                    !is_contained(ErasedNodes, E->Idx);
            });
   }
 
@@ -2318,13 +2321,15 @@ public:
   }
 
   /// Check if the value is vectorized in the tree.
-  bool isVectorized(const Value *V) const {
+  bool isVectorized(const Value *V, const TreeEntry *IgnoredTE = nullptr,
+                    ArrayRef<unsigned> ErasedNodes = {}) const {
     assert(V && "V cannot be nullptr.");
-    if (isReassocScalarVectorized(V))
+    if (isReassocScalarVectorized(V, IgnoredTE, ErasedNodes))
       return true;
     return any_of(getTreeEntries(V), [&](const TreeEntry *E) {
-      return !Shared.DeletedNodes.contains(E) &&
-             !Shared.TransformedToGatherNodes.contains(E);
+      return E != IgnoredTE && !Shared.DeletedNodes.contains(E) &&
+             !Shared.TransformedToGatherNodes.contains(E) &&
+             !is_contained(ErasedNodes, E->Idx);
     });
   }
 
@@ -2497,6 +2502,16 @@ private:
   InstructionCost getEntryCost(const TreeEntry *E,
                                ArrayRef<Value *> VectorizedVals,
                                SmallPtrSetImpl<Value *> &CheckedExtracts);
+
+  /// \returns the per-iteration LSR benefit that is lost if \p TE is a node of
+  /// loop header PHIs that are affine recurrences differing only by constants,
+  /// and either the PHIs or their backedge values are vectorized. Both hide
+  /// the recurrences from SCEV, so LSR can no longer rewrite them in terms of
+  /// a single induction variable. When \p AsGather is true, \p TE is evaluated
+  /// as a gather and \p TE and entries in \p ErasedNodes are treated as no
+  /// longer vectorized.
+  InstructionCost getLostLSRBenefit(const TreeEntry &TE, bool AsGather = false,
+                                    ArrayRef<unsigned> ErasedNodes = {}) const;
 
   /// Checks if \p I is not deleted, not part of the tree and not used by the
   /// ignored users of the tree. A copyable lane is also the operand of its
@@ -17805,6 +17820,57 @@ BoUpSLP::getGatherNodeCost(const TreeEntry *E, Type *ScalarTy,
 }
 
 InstructionCost
+BoUpSLP::getLostLSRBenefit(const TreeEntry &TE, bool AsGather,
+                           ArrayRef<unsigned> ErasedNodes) const {
+  if (!TE.hasState() || TE.getOpcode() != Instruction::PHI ||
+      TE.getMainOp()->getNumOperands() > MaxPHINumOperands)
+    return InstructionCost::getInvalid();
+  const Loop *L = LI->getLoopFor(TE.getMainOp()->getParent());
+  BasicBlock *Latch = L ? L->getLoopLatch() : nullptr;
+  if (!Latch || !L->isInnermost() ||
+      L->getHeader() != TE.getMainOp()->getParent())
+    return InstructionCost::getInvalid();
+  SmallVector<int64_t> Offsets =
+      getConstantOffsetAffinePHIOffsets(TE.Scalars, *L, *SE);
+  if (Offsets.empty())
+    return InstructionCost::getInvalid();
+  // A PHI node turned into a gather still loses the benefit, if its backedge
+  // values are vectorized and become extracts. If the PHIs are vectorized in
+  // another node, the benefit is accounted there.
+  if (AsGather || TE.isGather() ||
+      Shared.TransformedToGatherNodes.contains(&TE)) {
+    const TreeEntry *IgnoredTE = AsGather ? &TE : nullptr;
+    auto IsVectorized = [&](Value *V) {
+      return isa<Instruction>(V) && isVectorized(V, IgnoredTE, ErasedNodes);
+    };
+    if (!AsGather) {
+      auto IsEarlierLiveGather = [&](const TreeEntry *E) {
+        return E->Idx < TE.Idx && !Shared.DeletedNodes.contains(E) &&
+               (E->isGather() || Shared.TransformedToGatherNodes.contains(E)) &&
+               E->hasState() && E->getOpcode() == Instruction::PHI &&
+               E->isSame(TE.Scalars);
+      };
+      if (auto It = Shared.ValueToGatherNodes.find(TE.getMainOp());
+          It != Shared.ValueToGatherNodes.end() &&
+          any_of(It->second, IsEarlierLiveGather))
+        return InstructionCost::getInvalid();
+      if (any_of(getTreeEntries(TE.getMainOp()), IsEarlierLiveGather))
+        return InstructionCost::getInvalid();
+    }
+    if (any_of(make_isa_range<Instruction>(TE.Scalars), IsVectorized) ||
+        none_of(make_isa_range<PHINode>(TE.Scalars), [&](PHINode *PN) {
+          return IsVectorized(PN->getIncomingValueForBlock(Latch));
+        }))
+      return InstructionCost::getInvalid();
+  }
+  InstructionCost Benefit = TTI->getConstantOffsetIVsLSRBenefit(
+      TE.getMainOp()->getType(), Offsets, CostKind);
+  LLVM_DEBUG(dbgs() << "SLP: Lost LSR benefit " << Benefit << " for bundle "
+                    << shortBundleName(TE.Scalars, TE.Idx) << ".\n");
+  return Benefit;
+}
+
+InstructionCost
 BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
                       SmallPtrSetImpl<Value *> &CheckedExtracts) {
   ArrayRef<Value *> VL = E->Scalars;
@@ -17844,9 +17910,14 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
       return InstructionCost::getInvalid();
     // The fmuls of the node turned into a gather stay scalar and lose the
     // fusion with their vectorized fadd/fsub users.
-    return SpillsReloads +
-           getGatherNodeCost(E, ScalarTy, VectorizedVals, CheckedExtracts) +
-           getUnfusedFMulsPenalty(*E);
+    InstructionCost Cost =
+        SpillsReloads +
+        getGatherNodeCost(E, ScalarTy, VectorizedVals, CheckedExtracts) +
+        getUnfusedFMulsPenalty(*E);
+    if (InstructionCost LSRBenefit = getLostLSRBenefit(*E);
+        LSRBenefit.isValid())
+      Cost += LSRBenefit;
+    return Cost;
   }
   if (E->State == TreeEntry::SplitVectorize) {
     assert(E->CombinedEntriesWithIndices.size() == 2 &&
@@ -18132,7 +18203,11 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
                                           OpTE->Scalars.size());
     }
 
-    return CommonCost - ScalarCost + SpillsReloads;
+    InstructionCost Cost = CommonCost - ScalarCost + SpillsReloads;
+    if (InstructionCost LSRBenefit = getLostLSRBenefit(*E);
+        LSRBenefit.isValid())
+      Cost += LSRBenefit;
+    return Cost;
   }
   case Instruction::ExtractValue:
   case Instruction::ExtractElement: {
@@ -21391,6 +21466,10 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     // The fmuls, priced as fused into their vectorized fadd/fsub users, stay
     // scalar and unfused in the gathered form.
     GatherCost += getUnfusedFMulsPenalty(*TE);
+    if (InstructionCost LSRBenefit =
+            getLostLSRBenefit(*TE, /*AsGather=*/true, Nodes);
+        LSRBenefit.isValid())
+      GatherCost += LSRBenefit;
     GatherCost *= Scale;
     // Erase subtree if it is non-profitable.
     // Skip, if the struct call in the subtree is still reused by the
