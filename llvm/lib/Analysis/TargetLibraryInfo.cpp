@@ -17,6 +17,8 @@
 #include "llvm/IR/Module.h"
 #include "llvm/IR/RuntimeLibcalls.h"
 #include "llvm/IR/SystemLibraries.h"
+#include "llvm/IR/VFABIDemangler.h"
+#include "llvm/IR/VectorTypeUtils.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/TargetParser/Triple.h"
 using namespace llvm;
@@ -1303,11 +1305,16 @@ static bool compareByScalarFnName(const VecDesc &LHS, const VecDesc &RHS) {
 }
 
 static bool compareByVectorFnName(const VecDesc &LHS, const VecDesc &RHS) {
-  return LHS.getVectorFnName() < RHS.getVectorFnName();
+  return std::pair(LHS.getVectorFnName(), LHS.getScalarFnName()) <
+         std::pair(RHS.getVectorFnName(), RHS.getScalarFnName());
 }
 
 static bool compareWithScalarFnName(const VecDesc &LHS, StringRef S) {
   return LHS.getScalarFnName() < S;
+}
+
+static bool compareWithVectorFnName(const VecDesc &LHS, StringRef S) {
+  return LHS.getVectorFnName() < S;
 }
 
 void TargetLibraryInfoImpl::addVectorizableFunctions(
@@ -1528,6 +1535,70 @@ TargetLibraryInfoImpl::getVectorMappingInfo(StringRef F, const ElementCount &VF,
     ++I;
   }
   return nullptr;
+}
+
+const VecDesc *
+TargetLibraryInfo::getScalarizedMappingInfo(const CallBase &CB) const {
+  const std::vector<VecDesc> &ScalarDescs = Impl->ScalarDescs;
+  if (ScalarDescs.empty())
+    return nullptr;
+  FunctionType *FTy = CB.getFunctionType();
+  if (FTy->isVarArg() || FTy->getNumParams() == 0)
+    return nullptr;
+  auto *VecTy = dyn_cast<FixedVectorType>(FTy->getParamType(0));
+  if (!VecTy)
+    return nullptr;
+  const Function *Callee = CB.getCalledFunction();
+  if (!Callee || Callee->isIntrinsic() || Callee->hasLocalLinkage() ||
+      CB.isNoBuiltin() || CB.getCallingConv() != Callee->getCallingConv())
+    return nullptr;
+  StringRef F = sanitizeFunctionName(Callee->getName());
+  if (F.empty())
+    return nullptr;
+  std::vector<VecDesc>::const_iterator I =
+      llvm::lower_bound(ScalarDescs, F, compareWithVectorFnName);
+  if (I == ScalarDescs.end() || I->getVectorFnName() != F)
+    return nullptr;
+  // The result is void, the vector or the structure of vectors, the remaining
+  // arguments are the vectors or the scalars.
+  Type *RetTy = FTy->getReturnType();
+  bool ValidReturnTy = RetTy->isVoidTy() ||
+                       (isVectorizedTy(RetTy) &&
+                        getVectorizedTypeVF(RetTy) == VecTy->getElementCount());
+  bool ValidParamTys = all_of(drop_begin(FTy->params()), [](Type *Ty) {
+    return isa<FixedVectorType>(Ty) || VectorType::isValidElementType(Ty);
+  });
+  if (!ValidReturnTy || !ValidParamTys)
+    return nullptr;
+  // The scalarized call must match the prototypes of all the library functions,
+  // mapped to the vector function. Only they validate the types of the call.
+  // None of them may be disabled for the caller and one must be available.
+  FunctionType *ScalarFTy = nullptr;
+  const VecDesc *VD = nullptr;
+  for (; I != ScalarDescs.end() && I->getVectorFnName() == F; ++I) {
+    if (I->isMasked() ||
+        I->getVectorizationFactor() != VecTy->getElementCount() ||
+        I->getCallingConv().value_or(CallingConv::C) != CB.getCallingConv())
+      return nullptr;
+    LibFunc LF = getLibFunc(I->getScalarFnName());
+    if (LF == NotLibFunc)
+      continue;
+    if (!ScalarFTy)
+      ScalarFTy = toScalarizedFunctionTy(FTy);
+    if (OverrideAsUnavailable[LF] ||
+        !isValidProtoForLibFunc(*ScalarFTy, LF, *Callee->getParent()))
+      return nullptr;
+    if (has(LF))
+      VD = &*I;
+  }
+  if (!VD)
+    return nullptr;
+  // The call must match the prototype of the vector function.
+  std::optional<VFInfo> Info = VFABI::tryDemangleForVFABI(
+      VD->getVectorFunctionABIVariantString(), ScalarFTy);
+  if (!Info || VFABI::createFunctionType(*Info, ScalarFTy) != FTy)
+    return nullptr;
+  return VD;
 }
 
 TargetLibraryInfo TargetLibraryAnalysis::run(const Function &F,
