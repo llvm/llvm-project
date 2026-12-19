@@ -16,7 +16,7 @@
 #include <iterator>
 
 #include "lldb/Utility/DataBufferHeap.h"
-#include "lldb/Utility/RegisterValue.h"
+#include "lldb/Register/RegisterValue.h"
 #include "lldb/Utility/Status.h"
 
 #include "Register/OpenBSD/RegisterInfoOpenBSD_i386.h"

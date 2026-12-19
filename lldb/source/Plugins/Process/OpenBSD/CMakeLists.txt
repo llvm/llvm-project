@@ -14,6 +14,7 @@ add_lldb_library(lldbPluginProcessOpenBSD
     Support
   LINK_LIBS
     lldbHost
+    lldbRegister
     lldbSymbol
     lldbTarget
     lldbUtility

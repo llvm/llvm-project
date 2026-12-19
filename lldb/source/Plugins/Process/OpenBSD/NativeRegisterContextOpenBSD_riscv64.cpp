@@ -11,7 +11,7 @@
 #include "NativeRegisterContextOpenBSD_riscv64.h"
 
 #include "lldb/Utility/DataBufferHeap.h"
-#include "lldb/Utility/RegisterValue.h"
+#include "lldb/Register/RegisterValue.h"
 #include "lldb/Utility/Status.h"
 #include "llvm/Support/ErrorHandling.h"
 
