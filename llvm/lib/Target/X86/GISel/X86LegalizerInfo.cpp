@@ -46,13 +46,13 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
   bool HasAVX512 = Subtarget.hasAVX512();
   bool HasDQI = Subtarget.hasAVX512() && Subtarget.hasDQI();
   bool HasBWI = Subtarget.hasAVX512() && Subtarget.hasBWI();
+  bool HasCDI = Subtarget.hasCDI();
   bool UseX87 = !Subtarget.useSoftFloat() && Subtarget.hasX87();
   bool HasPOPCNT = Subtarget.hasPOPCNT();
   bool HasLZCNT = Subtarget.hasLZCNT();
   bool HasBMI = Subtarget.hasBMI();
   bool HasVPOPCNTDQ = Subtarget.hasVPOPCNTDQ();
   bool HasBITALG = Subtarget.hasBITALG();
-  bool HasCDI = Subtarget.hasCDI();
 
   const LLT p0 = LLT::pointer(0, Subtarget.isTarget64BitLP64() ? 64 : 32);
   const LLT s1 = LLT::scalar(1);
