@@ -57,6 +57,20 @@ struct CastOpInterface
   }
 };
 
+struct TransposeOpInterface
+    : public ValueBoundsOpInterface::ExternalModel<TransposeOpInterface,
+                                                   TransposeOp> {
+  void populateBoundsForShapedValueDim(Operation *op, Value value, int64_t dim,
+                                       ValueBoundsConstraintSet &cstr) const {
+    auto transposeOp = cast<TransposeOp>(op);
+    assert(value == transposeOp.getResult() && "invalid value");
+
+    // Result dim `dim` is the source dim the permutation puts there.
+    unsigned srcDim = transposeOp.getPermutation().getDimPosition(dim);
+    cstr.bound(value)[dim] == cstr.getExpr(transposeOp.getIn(), srcDim);
+  }
+};
+
 struct DimOpInterface
     : public ValueBoundsOpInterface::ExternalModel<DimOpInterface, DimOp> {
   void populateBoundsForIndexValue(Operation *op, Value value,
@@ -212,6 +226,7 @@ void mlir::memref::registerValueBoundsOpInterfaceExternalModels(
     memref::GetGlobalOp::attachInterface<memref::GetGlobalOpInterface>(*ctx);
     memref::RankOp::attachInterface<memref::RankOpInterface>(*ctx);
     memref::SubViewOp::attachInterface<memref::SubViewOpInterface>(*ctx);
+    memref::TransposeOp::attachInterface<memref::TransposeOpInterface>(*ctx);
     memref::AssumeAlignmentOp::attachInterface<
         memref::AssumeAlignmentOpInterface>(*ctx);
     memref::ExtractStridedMetadataOp::attachInterface<
