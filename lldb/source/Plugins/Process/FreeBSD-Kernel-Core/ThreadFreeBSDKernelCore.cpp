@@ -16,12 +16,11 @@
 #include "RegisterContextFreeBSDKernelCore_arm.h"
 #include "RegisterContextFreeBSDKernelCore_arm64.h"
 #include "RegisterContextFreeBSDKernelCore_i386.h"
-#include "RegisterContextFreeBSDKernelCore_ppc64le.h"
+#include "RegisterContextFreeBSDKernelCore_powerpc.h"
 #include "RegisterContextFreeBSDKernelCore_riscv64.h"
 #include "RegisterContextFreeBSDKernelCore_x86_64.h"
 #include "lldb/Register/ARM32/Schema.h"
 #include "lldb/Register/ARM64/Schema.h"
-#include "lldb/Register/PPC64/Schema.h"
 #include "lldb/Register/RISCV/Schema.h"
 #include "lldb/Register/X86_32/FreeBSD.h"
 #include "lldb/Register/X86_64/FreeBSD.h"
@@ -32,9 +31,10 @@ using namespace lldb_private;
 ThreadFreeBSDKernelCore::ThreadFreeBSDKernelCore(Process &process,
                                                  lldb::tid_t tid,
                                                  lldb::addr_t pcb_addr,
-                                                 std::string thread_name)
+                                                 std::string thread_name,
+                                                 addr_t kernel_thread_addr)
     : Thread(process, tid), m_thread_name(std::move(thread_name)),
-      m_pcb_addr(pcb_addr) {}
+      m_pcb_addr(pcb_addr), m_kernel_thread_addr(kernel_thread_addr) {}
 
 ThreadFreeBSDKernelCore::~ThreadFreeBSDKernelCore() {}
 
@@ -84,15 +84,11 @@ ThreadFreeBSDKernelCore::CreateRegisterContextForFrame(StackFrame *frame) {
               *this, std::move(layout), m_pcb_addr);
       break;
     }
+    case llvm::Triple::ppc64:
     case llvm::Triple::ppc64le: {
-      RegisterLayoutBuilder layout_builder(
-          llvm::cantFail(
-              registers::ppc64::CreateSchema({lldb::eByteOrderLittle})),
-          arch.GetByteOrder());
-      auto layout = llvm::cantFail(std::move(layout_builder).Build());
       m_thread_reg_ctx_sp =
-          std::make_shared<RegisterContextFreeBSDKernelCore_ppc64le>(
-              *this, std::move(layout), m_pcb_addr);
+          std::make_shared<RegisterContextFreeBSDKernelCore_powerpc>(
+              *this, arch, m_pcb_addr, m_kernel_thread_addr);
       break;
     }
     case llvm::Triple::riscv64: {
