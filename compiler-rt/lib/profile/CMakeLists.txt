@@ -96,6 +96,7 @@ if (NOT COMPILER_RT_PROFILE_BAREMETAL)
 endif()
 
 set(PROFILE_HEADERS
+  gcov.h
   InstrProfiling.h
   InstrProfilingInternal.h
   InstrProfilingPort.h
