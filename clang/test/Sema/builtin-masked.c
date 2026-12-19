@@ -4,6 +4,26 @@ typedef int v8i __attribute__((ext_vector_type(8)));
 typedef _Bool v8b __attribute__((ext_vector_type(8)));
 typedef _Bool v2b __attribute__((ext_vector_type(2)));
 typedef float v8f __attribute__((ext_vector_type(8)));
+typedef unsigned int v8u __attribute__((ext_vector_type(8)));
+
+void test_masked_div(v8b mask, v2b short_mask, v8i a, v8i b, v8u u) {
+  (void)__builtin_masked_div(mask, a, b);
+  (void)__builtin_masked_div(mask, u, u);
+
+  (void)__builtin_masked_div(mask, a); // expected-error {{too few arguments to function call, expected 3, have 2}}
+  (void)__builtin_masked_div(a, a, b); // expected-error {{1st argument must be a vector of boolean types}}
+  (void)__builtin_masked_div(mask, 1, b); // expected-error {{2nd argument must be a vector of integer types}}
+  (void)__builtin_masked_div(short_mask, a, b); // expected-error {{all arguments to '__builtin_masked_div' must have the same number of elements}}
+  (void)__builtin_masked_div(mask, a, u); // expected-error {{must have the same vector type}}
+}
+
+void test_masked_rem(v8b mask, v8i a, v8i b, v8u u, v8f f) {
+  (void)__builtin_masked_rem(mask, a, b);
+  (void)__builtin_masked_rem(mask, u, u);
+
+  (void)__builtin_masked_rem(mask, a, b, b); // expected-error {{too many arguments to function call, expected 3, have 4}}
+  (void)__builtin_masked_rem(mask, a, f); // expected-error {{3rd argument must be a vector of integer types}}
+}
 
 void test_masked_load(int *pf, v8b mask, v2b mask2, v2b thru) {
   (void)__builtin_masked_load(mask); // expected-error {{too few arguments to function call, expected 2, have 1}}
