@@ -7,6 +7,10 @@
 //===----------------------------------------------------------------------===//
 
 // clang-format off
+#include "lldb/Register/UnixBuffers.h"
+#include "lldb/Register/RegisterLayout.h"
+#include "lldb/Utility/ArchSpec.h"
+#include "lldb/Register/ARM64/FreeBSD.h"
 #include <sys/types.h>
 #include <machine/reg.h>
 #if defined(__arm__)
@@ -14,32 +18,49 @@
 #endif
 // clang-format on
 
+#include "lldb/Register/X86/XState.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 
-#include "Register/Common/RegisterInfo_arm.h"
-#include "Register/Common/RegisterInfo_arm64.h"
-#include "Register/FreeBSD/RegisterInfoFreeBSD_i386.h"
-#include "Register/FreeBSD/RegisterInfoFreeBSD_powerpc.h"
-#include "Register/FreeBSD/RegisterInfoFreeBSD_x86_64.h"
+#include "lldb/Register/ARM32/FreeBSD.h"
 #include "lldb/Register/ARM32/ID.h"
 #include "lldb/Register/ARM64/ID.h"
+#include "lldb/Register/ARM64/Schema.h"
+#include "lldb/Register/PPC32/FreeBSD.h"
 #include "lldb/Register/PPC32/ID.h"
+#include "lldb/Register/X86_32/FreeBSD.h"
 #include "lldb/Register/X86_32/ID.h"
+#include "lldb/Register/X86_64/FreeBSD.h"
 #include "lldb/Register/X86_64/ID.h"
 
 using namespace lldb;
 using namespace lldb_private;
 
-std::pair<size_t, size_t> GetRegParams(RegisterInfoInterface &ctx,
-                                       uint32_t reg) {
-  const RegisterInfo &info = ctx.GetRegisterInfo()[reg];
-  return {info.byte_offset, info.byte_size};
+std::pair<size_t, size_t> GetRegParams(RegisterLayout &ctx, uint32_t reg) {
+  const RegisterDescriptor &info = ctx.GetSchema()->GetRegisters()[reg];
+  const auto *descriptor = ctx.GetSchema()->Find(info.name);
+  const auto *location = ctx.Find(descriptor->id);
+  EXPECT_NE(location, nullptr);
+  if (location && location->GetConversion())
+    return {location->GetRequiredRanges().front().byte_offset,
+            descriptor->byte_size};
+
+  if (!location || location->GetMappings().size() != 1)
+    return {size_t(-1), 0};
+  const auto &mapping = location->GetMappings().front();
+  const auto *group = ctx.GetSchema()->FindGroupForRegister(info.id);
+  if (group && llvm::StringRef(group->short_name) == "gpr")
+    EXPECT_EQ(mapping.buffer, registers::unix_buffers::GPR);
+  if (group && llvm::StringRef(group->short_name) == "fpu")
+    EXPECT_EQ(mapping.buffer, registers::unix_buffers::FPR);
+  if (group && llvm::StringRef(group->short_name) == "dbr")
+    EXPECT_EQ(mapping.buffer, registers::x86::buffer::Debug);
+  return {mapping.byte_offset, mapping.byte_size};
 }
 
 #define EXPECT_OFF(regname, offset, size)                                      \
   EXPECT_THAT(GetRegParams(reg_ctx, lldb_##regname),                           \
-              ::testing::Pair(offset + base_offset, size))
+              ::testing::Pair(offset, size))
 
 #if defined(__x86_64__)
 
@@ -51,9 +72,8 @@ std::pair<size_t, size_t> GetRegParams(RegisterInfoInterface &ctx,
   EXPECT_OFF(registers::x86_64::id::dr##num, offsetof(dbreg, dr[num]),         \
              sizeof(dbreg::dr[num]))
 
-TEST(RegisterInfoFreeBSDTest, x86_64) {
-  ArchSpec arch{"x86_64-unknown-freebsd"};
-  RegisterInfoFreeBSD_x86_64 reg_ctx{arch};
+TEST(RegisterLayoutFreeBSDNativeTest, X86_64) {
+  auto reg_ctx = llvm::cantFail(registers::x86_64::freebsd::CreateLayout());
 
   EXPECT_GPR_X86_64(r15);
   EXPECT_GPR_X86_64(r14);
@@ -80,15 +100,9 @@ TEST(RegisterInfoFreeBSDTest, x86_64) {
   EXPECT_GPR_X86_64(rsp);
   EXPECT_GPR_X86_64(ss);
 
-  // fctrl is the first FPR field, it is used to determine offset of the whole
-  // FPR struct
-  size_t base_offset =
-      reg_ctx.GetRegisterInfo()[registers::x86_64::id::fctrl].byte_offset;
-
   // assert against FXSAVE struct
   EXPECT_OFF(fctrl_x86_64, 0x00, 2);
   EXPECT_OFF(fstat_x86_64, 0x02, 2);
-  // TODO: This is a known bug, abridged ftag should is 8 bits in length.
   EXPECT_OFF(ftag_x86_64, 0x04, 2);
   EXPECT_OFF(fop_x86_64, 0x06, 2);
   // NB: Technically fiseg/foseg are 16-bit long and the higher 16 bits
@@ -136,8 +150,6 @@ TEST(RegisterInfoFreeBSDTest, x86_64) {
   EXPECT_OFF(xmm14_x86_64, 0x180, 16);
   EXPECT_OFF(xmm15_x86_64, 0x190, 16);
 
-  base_offset =
-      reg_ctx.GetRegisterInfo()[registers::x86_64::id::dr0].byte_offset;
   EXPECT_DBR_X86_64(0);
   EXPECT_DBR_X86_64(1);
   EXPECT_DBR_X86_64(2);
@@ -161,9 +173,8 @@ TEST(RegisterInfoFreeBSDTest, x86_64) {
              offsetof(native_i386_dbregs, dr[num]),                            \
              sizeof(native_i386_dbregs::dr[num]))
 
-TEST(RegisterInfoFreeBSDTest, i386) {
-  ArchSpec arch{"i686-unknown-freebsd"};
-  RegisterInfoFreeBSD_i386 reg_ctx{arch};
+TEST(RegisterLayoutFreeBSDNativeTest, X86_32) {
+  auto reg_ctx = llvm::cantFail(registers::x86_32::freebsd::CreateLayout());
 
 #if defined(__i386__)
   using native_i386_regs = ::reg;
@@ -190,15 +201,9 @@ TEST(RegisterInfoFreeBSDTest, i386) {
   EXPECT_GPR_I386(ss);
   EXPECT_GPR_I386(gs);
 
-  // fctrl is the first FPR field, it is used to determine offset of the whole
-  // FPR struct
-  size_t base_offset =
-      reg_ctx.GetRegisterInfo()[registers::x86_32::id::fctrl].byte_offset;
-
   // assert against FXSAVE struct
   EXPECT_OFF(fctrl_i386, 0x00, 2);
   EXPECT_OFF(fstat_i386, 0x02, 2);
-  // TODO: This is a known bug, abridged ftag should is 8 bits in length.
   EXPECT_OFF(ftag_i386, 0x04, 2);
   EXPECT_OFF(fop_i386, 0x06, 2);
   // NB: Technically fiseg/foseg are 16-bit long and the higher 16 bits
@@ -234,8 +239,6 @@ TEST(RegisterInfoFreeBSDTest, i386) {
   EXPECT_OFF(xmm6_i386, 0x100, 16);
   EXPECT_OFF(xmm7_i386, 0x110, 16);
 
-  base_offset =
-      reg_ctx.GetRegisterInfo()[registers::x86_32::id::dr0].byte_offset;
   EXPECT_DBR_I386(0);
   EXPECT_DBR_I386(1);
   EXPECT_DBR_I386(2);
@@ -255,12 +258,13 @@ TEST(RegisterInfoFreeBSDTest, i386) {
               ::testing::Pair(offsetof(reg, fbsd_reg), sizeof(reg::fbsd_reg)))
 #define EXPECT_FPU_ARM(lldb_reg, fbsd_reg)                                     \
   EXPECT_THAT(GetRegParams(reg_ctx, registers::arm32::id::fpu_##lldb_reg),     \
-              ::testing::Pair(offsetof(vfp_state, fbsd_reg) + base_offset,     \
+              ::testing::Pair(offsetof(vfp_state, fbsd_reg),                   \
                               sizeof(vfp_state::fbsd_reg)))
 
-TEST(RegisterInfoFreeBSDTest, arm) {
+TEST(RegisterLayoutFreeBSDNativeTest, ARM32) {
   ArchSpec arch{"arm-unknown-freebsd"};
-  RegisterInfo_arm reg_ctx{arch};
+  auto reg_ctx = llvm::cantFail(
+      registers::arm32::freebsd::CreateLayout({arch.GetByteOrder()}));
 
   EXPECT_GPR_ARM(r0, r[0]);
   EXPECT_GPR_ARM(r1, r[1]);
@@ -279,9 +283,6 @@ TEST(RegisterInfoFreeBSDTest, arm) {
   EXPECT_GPR_ARM(lr, r_lr);
   EXPECT_GPR_ARM(pc, r_pc);
   EXPECT_GPR_ARM(cpsr, r_cpsr);
-
-  size_t base_offset =
-      reg_ctx.GetRegisterInfo()[registers::arm32::id::fpu_d0].byte_offset;
 
   EXPECT_FPU_ARM(d0, reg[0]);
   EXPECT_FPU_ARM(d1, reg[1]);
@@ -326,14 +327,15 @@ TEST(RegisterInfoFreeBSDTest, arm) {
   EXPECT_THAT(GetRegParams(reg_ctx, registers::arm64::id::gpr_##lldb_reg),     \
               ::testing::Pair(offsetof(reg, fbsd_reg), sizeof(reg::fbsd_reg)))
 #define EXPECT_FPU_ARM64(lldb_reg, fbsd_reg)                                   \
-  EXPECT_THAT(GetRegParams(reg_ctx, registers::arm64::id::fpu_##lldb_reg),     \
-              ::testing::Pair(offsetof(fpreg, fbsd_reg) + base_offset,         \
-                              sizeof(fpreg::fbsd_reg)))
+  EXPECT_THAT(                                                                 \
+      GetRegParams(reg_ctx, registers::arm64::id::fpu_##lldb_reg),             \
+      ::testing::Pair(offsetof(fpreg, fbsd_reg), sizeof(fpreg::fbsd_reg)))
 
-TEST(RegisterInfoFreeBSDTest, arm64) {
-  Flags opt_regsets = RegisterInfo_arm64::eRegsetMaskDefault;
+TEST(RegisterLayoutFreeBSDNativeTest, ARM64) {
+  Flags opt_regsets = registers::arm64::eRegsetMaskDefault;
   ArchSpec arch{"aarch64-unknown-freebsd"};
-  RegisterInfo_arm64 reg_ctx{arch, opt_regsets};
+  auto reg_ctx = llvm::cantFail(
+      registers::arm64::freebsd::CreateLayout({arch.GetByteOrder()}));
 
   EXPECT_GPR_ARM64(x0, x[0]);
   EXPECT_GPR_ARM64(x1, x[1]);
@@ -369,9 +371,6 @@ TEST(RegisterInfoFreeBSDTest, arm64) {
   EXPECT_GPR_ARM64(sp, sp);
   EXPECT_GPR_ARM64(pc, elr);
   EXPECT_GPR_ARM64(cpsr, spsr);
-
-  size_t base_offset =
-      reg_ctx.GetRegisterInfo()[registers::arm64::id::fpu_v0].byte_offset;
 
   EXPECT_FPU_ARM64(v0, fp_q[0]);
   EXPECT_FPU_ARM64(v1, fp_q[1]);
@@ -417,13 +416,14 @@ TEST(RegisterInfoFreeBSDTest, arm64) {
   EXPECT_THAT(GetRegParams(reg_ctx, registers::ppc32::id::gpr_##lldb_reg),     \
               ::testing::Pair(offsetof(reg, fbsd_reg), sizeof(reg::fbsd_reg)))
 #define EXPECT_FPU_PPC(lldb_reg, fbsd_reg)                                     \
-  EXPECT_THAT(GetRegParams(reg_ctx, registers::ppc32::id::fpr_##lldb_reg),     \
-              ::testing::Pair(offsetof(fpreg, fbsd_reg) + base_offset,         \
-                              sizeof(fpreg::fbsd_reg)))
+  EXPECT_THAT(                                                                 \
+      GetRegParams(reg_ctx, registers::ppc32::id::fpr_##lldb_reg),             \
+      ::testing::Pair(offsetof(fpreg, fbsd_reg), sizeof(fpreg::fbsd_reg)))
 
-TEST(RegisterInfoFreeBSDTest, powerpc32) {
+TEST(RegisterLayoutFreeBSDNativeTest, PPC32BE) {
   ArchSpec arch{"powerpc-unknown-freebsd"};
-  RegisterInfoFreeBSD_powerpc32 reg_ctx{arch};
+  auto reg_ctx = llvm::cantFail(
+      registers::ppc32::freebsd::CreateLayout({arch.GetByteOrder()}));
 
   EXPECT_GPR_PPC(r0, fixreg[0]);
   EXPECT_GPR_PPC(r1, fixreg[1]);
@@ -462,9 +462,6 @@ TEST(RegisterInfoFreeBSDTest, powerpc32) {
   EXPECT_GPR_PPC(xer, xer);
   EXPECT_GPR_PPC(ctr, ctr);
   EXPECT_GPR_PPC(pc, pc);
-
-  size_t base_offset =
-      reg_ctx.GetRegisterInfo()[registers::ppc32::id::fpr_f0].byte_offset;
 
   EXPECT_FPU_PPC(f0, fpreg[0]);
   EXPECT_FPU_PPC(f1, fpreg[1]);

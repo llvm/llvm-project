@@ -9,42 +9,59 @@
 #if defined(__x86_64__)
 
 // clang-format off
+#include "lldb/Register/RegisterLayout.h"
 #include <sys/types.h>
 #include <amd64/reg.h>
 // clang-format on
 
+#include "lldb/Register/X86/XState.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 
+#include "lldb/Register/X86_32/NetBSD.h"
 #include "lldb/Register/X86_64/ID.h"
-#include "Register/NetBSD/RegisterInfoNetBSD_i386.h"
-#include "Register/NetBSD/RegisterInfoNetBSD_x86_64.h"
+#include "lldb/Register/X86_64/NetBSD.h"
 
 namespace reg_ids = lldb_private::registers::x86_64::id;
 using namespace lldb;
 using namespace lldb_private;
 
-static std::pair<size_t, size_t> GetRegParams(RegisterInfoInterface &ctx,
+static std::pair<size_t, size_t> GetRegParams(RegisterLayout &ctx,
                                               uint32_t reg) {
-  const RegisterInfo &info = ctx.GetRegisterInfo()[reg];
-  return {info.byte_offset, info.byte_size};
+  const RegisterDescriptor &info = ctx.GetSchema()->GetRegisters()[reg];
+  const auto *descriptor = ctx.GetSchema()->Find(info.name);
+  const auto *location = ctx.Find(descriptor->id);
+  EXPECT_NE(location, nullptr);
+  if (location && location->GetConversion())
+    return {location->GetRequiredRanges().front().byte_offset,
+            descriptor->byte_size};
+
+  if (!location || location->GetMappings().size() != 1)
+    return {size_t(-1), 0};
+  const auto &mapping = location->GetMappings().front();
+  const auto *group = ctx.GetSchema()->FindGroupForRegister(info.id);
+  if (group && llvm::StringRef(group->short_name) == "gpr")
+    EXPECT_EQ(mapping.buffer, registers::x86::buffer::GPR);
+  if (group && llvm::StringRef(group->short_name) == "fpu")
+    EXPECT_EQ(mapping.buffer, registers::x86::buffer::FPR);
+  if (group && llvm::StringRef(group->short_name) == "dbr")
+    EXPECT_EQ(mapping.buffer, registers::x86::buffer::Debug);
+  return {mapping.byte_offset, mapping.byte_size};
 }
 
 #define EXPECT_OFF(regname, offset, size)                                      \
   EXPECT_THAT(GetRegParams(reg_ctx, lldb_##regname),                           \
-              ::testing::Pair(offset + base_offset, size))
+              ::testing::Pair(offset, size))
 
 #define EXPECT_GPR_X86_64(regname, regconst)                                   \
-  EXPECT_THAT(                                                                 \
-      GetRegParams(reg_ctx, reg_ids::regname),                          \
-      ::testing::Pair(offsetof(reg, regs[regconst]),                           \
-                      sizeof(reg::regs[regconst])))
+  EXPECT_THAT(GetRegParams(reg_ctx, reg_ids::regname),                         \
+              ::testing::Pair(offsetof(reg, regs[regconst]),                   \
+                              sizeof(reg::regs[regconst])))
 #define EXPECT_DBR_X86_64(num)                                                 \
   EXPECT_OFF(reg_ids::dr##num, offsetof(dbreg, dr[num]), sizeof(dbreg::dr[num]))
 
-TEST(RegisterInfoNetBSDTest, x86_64) {
-  ArchSpec arch{"x86_64-unknown-netbsd"};
-  RegisterInfoNetBSD_x86_64 reg_ctx{arch};
+TEST(RegisterLayoutNetBSD_x86_64Test, NativeRegisterOffsets) {
+  auto reg_ctx = llvm::cantFail(registers::x86_64::netbsd::CreateLayout());
 
   EXPECT_GPR_X86_64(rdi, _REG_RDI);
   EXPECT_GPR_X86_64(rsi, _REG_RSI);
@@ -71,14 +88,9 @@ TEST(RegisterInfoNetBSDTest, x86_64) {
   EXPECT_GPR_X86_64(rsp, _REG_RSP);
   EXPECT_GPR_X86_64(ss, _REG_SS);
 
-  // fctrl is the first FPR field, it is used to determine offset of the whole
-  // FPR struct
-  size_t base_offset = reg_ctx.GetRegisterInfo()[reg_ids::fctrl].byte_offset;
-
   // assert against FXSAVE struct
   EXPECT_OFF(fctrl_x86_64, 0x00, 2);
   EXPECT_OFF(fstat_x86_64, 0x02, 2);
-  // TODO: This is a known bug, abridged ftag should is 8 bits in length.
   EXPECT_OFF(ftag_x86_64, 0x04, 2);
   EXPECT_OFF(fop_x86_64, 0x06, 2);
   // NB: Technically fiseg/foseg are 16-bit long and the higher 16 bits
@@ -126,7 +138,6 @@ TEST(RegisterInfoNetBSDTest, x86_64) {
   EXPECT_OFF(xmm14_x86_64, 0x180, 16);
   EXPECT_OFF(xmm15_x86_64, 0x190, 16);
 
-  base_offset = reg_ctx.GetRegisterInfo()[reg_ids::dr0].byte_offset;
   EXPECT_DBR_X86_64(0);
   EXPECT_DBR_X86_64(1);
   EXPECT_DBR_X86_64(2);
