@@ -115,18 +115,19 @@ define dso_local double @P10_Spill_CR_EQ(ptr %arg) local_unnamed_addr #0 {
 ; CHECK-NEXT:    crandc 4*cr5+lt, 4*cr5+lt, 4*cr7+eq
 ; CHECK-NEXT:    isel r3, r3, r5, 4*cr5+gt
 ; CHECK-NEXT:    crnor 4*cr5+gt, 4*cr6+lt, 4*cr5+gt
-; CHECK-NEXT:    crnor 4*cr6+lt, 4*cr6+un, 4*cr6+gt
-; CHECK-NEXT:    crnor 4*cr5+lt, 4*cr5+un, 4*cr5+lt
+; CHECK-NEXT:    cror 4*cr6+lt, 4*cr6+un, 4*cr6+gt
+; CHECK-NEXT:    cror 4*cr5+lt, 4*cr5+un, 4*cr5+lt
+; CHECK-NEXT:    li r5, 0
+; CHECK-NEXT:    isel r4, r4, r5, 4*cr5+lt
 ; CHECK-NEXT:    isel r3, 0, r3, 4*cr5+gt
-; CHECK-NEXT:    isel r4, 0, r4, 4*cr5+lt
-; CHECK-NEXT:    isel r5, 0, r6, 4*cr6+lt
-; CHECK-NEXT:    lwz r6, -4(r1)
+; CHECK-NEXT:    isel r6, r6, r5, 4*cr6+lt
+; CHECK-NEXT:    lwz r5, -4(r1)
 ; CHECK-NEXT:    isel r3, 0, r3, 4*cr1+eq
 ; CHECK-NEXT:    isel r4, 0, r4, 4*cr5+eq
 ; CHECK-NEXT:    lwz r12, 8(r1)
-; CHECK-NEXT:    mtocrf 128, r6
+; CHECK-NEXT:    mtocrf 128, r5
 ; CHECK-NEXT:    mtcrf 56, r12
-; CHECK-NEXT:    iseleq r5, 0, r5
+; CHECK-NEXT:    iseleq r5, 0, r6
 ; CHECK-NEXT:    add r3, r5, r3
 ; CHECK-NEXT:    add r3, r4, r3
 ; CHECK-NEXT:    mtfprd f0, r3
