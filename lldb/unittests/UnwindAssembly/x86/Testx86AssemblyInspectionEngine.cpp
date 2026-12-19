@@ -215,6 +215,268 @@ TEST_F(Testx86AssemblyInspectionEngine, TestSimple64bitFrameFunction) {
   EXPECT_EQ(-8, regloc.GetOffset());
 }
 
+TEST_F(Testx86AssemblyInspectionEngine, TestRetguard64bitFrameFunction) {
+  std::unique_ptr<x86AssemblyInspectionEngine> engine = Getx86_64Inspector();
+
+  // 'int main() { }' compiled for x86_64-unknown-openbsd6.4 with
+  // -fret-protector. The RetGuard cookie is mixed with the return address in
+  // %r11, which is saved on the stack and checked before returning.
+  uint8_t data[] = {
+      0x4c, 0x8b, 0x1d, 0xf1, 0x0c, 0x00,
+      0x00,                   // offset 0  -- movq 3313(%rip), %r11
+      0x4c, 0x33, 0x1c, 0x24, // offset 7  -- xorq (%rsp), %r11
+      0x55,                   // offset 11 -- pushq %rbp
+      0x48, 0x89, 0xe5,       // offset 12 -- movq %rsp, %rbp
+      0x41, 0x53,             // offset 15 -- pushq %r11
+      0x31, 0xc0,             // offset 17 -- xorl %eax, %eax
+      0x41, 0x5b,             // offset 19 -- popq %r11
+      0x5d,                   // offset 21 -- popq %rbp
+      0x4c, 0x33, 0x1c, 0x24, // offset 22 -- xorq (%rsp), %r11
+      0x4c, 0x3b, 0x1d, 0xd7, 0x0c, 0x00,
+      0x00,                               // offset 26 -- cmpq 3287(%rip), %r11
+      0x0f, 0x84, 0x02, 0x00, 0x00, 0x00, // offset 33 -- je 41
+      0xcc,                               // offset 39 -- int3
+      0xcc,                               // offset 40 -- int3
+      0xc3                                // offset 41 -- retq
+  };
+
+  AddressRange sample_range(0x1000, sizeof(data));
+
+  UnwindPlan unwind_plan(eRegisterKindLLDB);
+  EXPECT_TRUE(engine->GetNonCallSiteUnwindPlanFromAssembly(
+      data, sizeof(data), sample_range, unwind_plan));
+
+  // Expect four unwind rows:
+  // 0:  CFA=rsp +8 => rsp=CFA+0 rip=[CFA-8]
+  // 12: CFA=rsp+16 => rbp=[CFA-16] rsp=CFA+0 rip=[CFA-8]
+  // 15: CFA=rbp+16 => rbp=[CFA-16] rsp=CFA+0 rip=[CFA-8]
+  // 22: CFA=rsp +8 => rsp=CFA+0 rip=[CFA-8]
+
+  EXPECT_TRUE(unwind_plan.GetInitialCFARegister() == k_rsp);
+  EXPECT_TRUE(unwind_plan.GetUnwindPlanValidAtAllInstructions() ==
+              eLazyBoolYes);
+  EXPECT_TRUE(unwind_plan.GetSourcedFromCompiler() == eLazyBoolNo);
+
+  UnwindPlan::Row::AbstractRegisterLocation regloc;
+
+  // 0: CFA=rsp +8 => rsp=CFA+0 rip=[CFA-8]
+  // The RetGuard instructions at the start do not change it.
+  for (int offset : {0, 7, 11}) {
+    const UnwindPlan::Row *row = unwind_plan.GetRowForFunctionOffset(offset);
+    EXPECT_EQ(0, row->GetOffset());
+  }
+  const UnwindPlan::Row *row = unwind_plan.GetRowForFunctionOffset(0);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == k_rsp);
+  EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
+  EXPECT_EQ(8, row->GetCFAValue().GetOffset());
+
+  EXPECT_TRUE(row->GetRegisterInfo(k_rip, regloc));
+  EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
+  EXPECT_EQ(-8, regloc.GetOffset());
+
+  // 12: CFA=rsp+16 => rbp=[CFA-16] rsp=CFA+0 rip=[CFA-8]
+  row = unwind_plan.GetRowForFunctionOffset(12);
+  EXPECT_EQ(12, row->GetOffset());
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == k_rsp);
+  EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
+  EXPECT_EQ(16, row->GetCFAValue().GetOffset());
+
+  EXPECT_TRUE(row->GetRegisterInfo(k_rbp, regloc));
+  EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
+  EXPECT_EQ(-16, regloc.GetOffset());
+
+  EXPECT_TRUE(row->GetRegisterInfo(k_rip, regloc));
+  EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
+  EXPECT_EQ(-8, regloc.GetOffset());
+
+  // 15: CFA=rbp+16 => rbp=[CFA-16] rsp=CFA+0 rip=[CFA-8]
+  // Saving and restoring %r11 does not change it.
+  for (int offset : {15, 17, 19, 21}) {
+    row = unwind_plan.GetRowForFunctionOffset(offset);
+    EXPECT_EQ(15, row->GetOffset());
+  }
+  row = unwind_plan.GetRowForFunctionOffset(15);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == k_rbp);
+  EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
+  EXPECT_EQ(16, row->GetCFAValue().GetOffset());
+
+  EXPECT_TRUE(row->GetRegisterInfo(k_rbp, regloc));
+  EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
+  EXPECT_EQ(-16, regloc.GetOffset());
+
+  EXPECT_TRUE(row->GetRegisterInfo(k_rip, regloc));
+  EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
+  EXPECT_EQ(-8, regloc.GetOffset());
+
+  EXPECT_FALSE(row->GetRegisterInfo(k_r11, regloc));
+
+  // 22: CFA=rsp +8 => rsp=CFA+0 rip=[CFA-8]
+  // The RetGuard check before the return does not change it.
+  for (int offset : {22, 26, 33, 39, 40, 41}) {
+    row = unwind_plan.GetRowForFunctionOffset(offset);
+    EXPECT_EQ(22, row->GetOffset());
+  }
+  row = unwind_plan.GetRowForFunctionOffset(22);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == k_rsp);
+  EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
+  EXPECT_EQ(8, row->GetCFAValue().GetOffset());
+
+  EXPECT_FALSE(row->GetRegisterInfo(k_rbp, regloc));
+
+  EXPECT_TRUE(row->GetRegisterInfo(k_rip, regloc));
+  EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
+  EXPECT_EQ(-8, regloc.GetOffset());
+}
+
+TEST_F(Testx86AssemblyInspectionEngine, TestRetguardEndbr64bitFrameFunction) {
+  std::unique_ptr<x86AssemblyInspectionEngine> engine = Getx86_64Inspector();
+
+  // 'int f(int x) { g(x); return x + 1; }' compiled for
+  // x86_64-unknown-openbsd8.0 with -O2, where endbr64 and RetGuard are the
+  // default.
+  uint8_t data[] = {
+      0xf3, 0x0f, 0x1e, 0xfa, // offset 0  -- endbr64
+      0x4c, 0x8b, 0x1d, 0x7d, 0x11,
+      0x00, 0x00,                   // offset 4  -- movq 4477(%rip), %r11
+      0x4c, 0x33, 0x1c, 0x24,       // offset 11 -- xorq (%rsp), %r11
+      0x55,                         // offset 15 -- pushq %rbp
+      0x48, 0x89, 0xe5,             // offset 16 -- movq %rsp, %rbp
+      0x41, 0x53,                   // offset 19 -- pushq %r11
+      0x41, 0x56,                   // offset 21 -- pushq %r14
+      0x41, 0x89, 0xfe,             // offset 23 -- movl %edi, %r14d
+      0xe8, 0x21, 0x00, 0x00, 0x00, // offset 26 -- callq g
+      0x41, 0xff, 0xc6,             // offset 31 -- incl %r14d
+      0x44, 0x89, 0xf0,             // offset 34 -- movl %r14d, %eax
+      0x41, 0x5e,                   // offset 37 -- popq %r14
+      0x41, 0x5b,                   // offset 39 -- popq %r11
+      0x5d,                         // offset 41 -- popq %rbp
+      0x4c, 0x33, 0x1c, 0x24,       // offset 42 -- xorq (%rsp), %r11
+      0x4c, 0x3b, 0x1d, 0x53, 0x11,
+      0x00, 0x00, // offset 46 -- cmpq 4435(%rip), %r11
+      0x74, 0x08, // offset 53 -- je 63
+      0xcc,       // offset 55 -- int3
+      0xcc,       // offset 56 -- int3
+      0xcc,       // offset 57 -- int3
+      0xcc,       // offset 58 -- int3
+      0xcc,       // offset 59 -- int3
+      0xcc,       // offset 60 -- int3
+      0xcc,       // offset 61 -- int3
+      0xcc,       // offset 62 -- int3
+      0xc3        // offset 63 -- retq
+  };
+
+  AddressRange sample_range(0x1000, sizeof(data));
+
+  UnwindPlan unwind_plan(eRegisterKindLLDB);
+  EXPECT_TRUE(engine->GetNonCallSiteUnwindPlanFromAssembly(
+      data, sizeof(data), sample_range, unwind_plan));
+
+  // Expect six unwind rows:
+  // 0:  CFA=rsp +8 => rsp=CFA+0 rip=[CFA-8]
+  // 16: CFA=rsp+16 => rbp=[CFA-16] rsp=CFA+0 rip=[CFA-8]
+  // 19: CFA=rbp+16 => rbp=[CFA-16] rsp=CFA+0 rip=[CFA-8]
+  // 23: CFA=rbp+16 => rbp=[CFA-16] rsp=CFA+0 rip=[CFA-8] r14=[CFA-32]
+  // 39: CFA=rbp+16 => rbp=[CFA-16] rsp=CFA+0 rip=[CFA-8]
+  // 42: CFA=rsp +8 => rsp=CFA+0 rip=[CFA-8]
+
+  EXPECT_TRUE(unwind_plan.GetInitialCFARegister() == k_rsp);
+  EXPECT_TRUE(unwind_plan.GetUnwindPlanValidAtAllInstructions() ==
+              eLazyBoolYes);
+  EXPECT_TRUE(unwind_plan.GetSourcedFromCompiler() == eLazyBoolNo);
+
+  UnwindPlan::Row::AbstractRegisterLocation regloc;
+
+  // 0: CFA=rsp +8 => rsp=CFA+0 rip=[CFA-8]
+  // endbr64 and the RetGuard instructions at the start do not change it.
+  for (int offset : {0, 4, 11, 15}) {
+    const UnwindPlan::Row *row = unwind_plan.GetRowForFunctionOffset(offset);
+    EXPECT_EQ(0, row->GetOffset());
+  }
+  const UnwindPlan::Row *row = unwind_plan.GetRowForFunctionOffset(0);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == k_rsp);
+  EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
+  EXPECT_EQ(8, row->GetCFAValue().GetOffset());
+
+  EXPECT_TRUE(row->GetRegisterInfo(k_rip, regloc));
+  EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
+  EXPECT_EQ(-8, regloc.GetOffset());
+
+  // 16: CFA=rsp+16 => rbp=[CFA-16] rsp=CFA+0 rip=[CFA-8]
+  row = unwind_plan.GetRowForFunctionOffset(16);
+  EXPECT_EQ(16, row->GetOffset());
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == k_rsp);
+  EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
+  EXPECT_EQ(16, row->GetCFAValue().GetOffset());
+
+  EXPECT_TRUE(row->GetRegisterInfo(k_rbp, regloc));
+  EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
+  EXPECT_EQ(-16, regloc.GetOffset());
+
+  // 19: CFA=rbp+16 => rbp=[CFA-16] rsp=CFA+0 rip=[CFA-8]
+  // Saving %r11 does not change it.
+  for (int offset : {19, 21}) {
+    row = unwind_plan.GetRowForFunctionOffset(offset);
+    EXPECT_EQ(19, row->GetOffset());
+  }
+  row = unwind_plan.GetRowForFunctionOffset(19);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == k_rbp);
+  EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
+  EXPECT_EQ(16, row->GetCFAValue().GetOffset());
+
+  EXPECT_TRUE(row->GetRegisterInfo(k_rbp, regloc));
+  EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
+  EXPECT_EQ(-16, regloc.GetOffset());
+
+  EXPECT_FALSE(row->GetRegisterInfo(k_r11, regloc));
+
+  // 23: CFA=rbp+16 => rbp=[CFA-16] rsp=CFA+0 rip=[CFA-8] r14=[CFA-32]
+  // %r14 is saved below the saved %r11.
+  for (int offset : {23, 26, 31, 34, 37}) {
+    row = unwind_plan.GetRowForFunctionOffset(offset);
+    EXPECT_EQ(23, row->GetOffset());
+  }
+  row = unwind_plan.GetRowForFunctionOffset(23);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == k_rbp);
+  EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
+  EXPECT_EQ(16, row->GetCFAValue().GetOffset());
+
+  EXPECT_TRUE(row->GetRegisterInfo(k_r14, regloc));
+  EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
+  EXPECT_EQ(-32, regloc.GetOffset());
+
+  EXPECT_FALSE(row->GetRegisterInfo(k_r11, regloc));
+
+  // 39: CFA=rbp+16 => rbp=[CFA-16] rsp=CFA+0 rip=[CFA-8]
+  // Restoring %r11 does not change it.
+  for (int offset : {39, 41}) {
+    row = unwind_plan.GetRowForFunctionOffset(offset);
+    EXPECT_EQ(39, row->GetOffset());
+  }
+  row = unwind_plan.GetRowForFunctionOffset(39);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == k_rbp);
+  EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
+  EXPECT_EQ(16, row->GetCFAValue().GetOffset());
+
+  EXPECT_FALSE(row->GetRegisterInfo(k_r14, regloc));
+
+  // 42: CFA=rsp +8 => rsp=CFA+0 rip=[CFA-8]
+  // The RetGuard check before the return does not change it.
+  for (int offset : {42, 46, 53, 55, 62, 63}) {
+    row = unwind_plan.GetRowForFunctionOffset(offset);
+    EXPECT_EQ(42, row->GetOffset());
+  }
+  row = unwind_plan.GetRowForFunctionOffset(42);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == k_rsp);
+  EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
+  EXPECT_EQ(8, row->GetCFAValue().GetOffset());
+
+  EXPECT_FALSE(row->GetRegisterInfo(k_rbp, regloc));
+
+  EXPECT_TRUE(row->GetRegisterInfo(k_rip, regloc));
+  EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
+  EXPECT_EQ(-8, regloc.GetOffset());
+}
+
 TEST_F(Testx86AssemblyInspectionEngine, TestSimple32bitFrameFunction) {
   std::unique_ptr<x86AssemblyInspectionEngine> engine = Geti386Inspector();
 
