@@ -2682,13 +2682,14 @@ defm atomic_ignore_denormal_mode : BoolFOption<"atomic-ignore-denormal-mode",
   NegFlag<SetFalse, [], [ClangOption, FlangOption], "Disallow">,
   BothFlags<[], [ClangOption, FlangOption], " atomic operations to ignore denormal mode">>;
 
-defm memory_profile : OptInCC1FFlag<"memory-profile", "Enable", "Disable", " heap memory profiling">;
+defm memory_profile : OptInCC1FFlag<"memory-profile", "Enable", "Disable"," heap memory profiling", 
+  [ClangOption, FlangOption, FC1Option]>;
 def fmemory_profile_EQ : Joined<["-"], "fmemory-profile=">,
-    Group<f_Group>, Visibility<[ClangOption, CC1Option]>,
+    Group<f_Group>, Visibility<[ClangOption, CC1Option, FlangOption, FC1Option]>,
     MetaVarName<"<directory>">,
     HelpText<"Enable heap memory profiling and dump results into <directory>">;
 def fmemory_profile_use_EQ : Joined<["-"], "fmemory-profile-use=">,
-    Group<f_Group>, Visibility<[ClangOption, CC1Option, CLOption]>,
+    Group<f_Group>, Visibility<[ClangOption, CC1Option, CLOption, FlangOption, FC1Option]>,
     MetaVarName<"<pathname>">,
     HelpText<"Use memory profile for profile-guided memory optimization (MemPGO)">,
     MarshallingInfoString<CodeGenOpts<"MemoryProfileUsePath">>;

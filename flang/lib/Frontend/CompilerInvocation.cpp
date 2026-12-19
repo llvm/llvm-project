@@ -570,6 +570,18 @@ static void parseCodeGenArgs(Fortran::frontend::CodeGenOptions &opts,
     opts.PseudoProbeForProfiling = 1;
   }
 
+  const char *memProfileBasename = "memprof.profraw";
+  if (args.hasArg(clang::options::OPT_fmemory_profile_EQ)) {
+    llvm::SmallString<128> path(
+        args.getLastArgValue(clang::options::OPT_fmemory_profile_EQ));
+    llvm::sys::path::append(path, memProfileBasename);
+    opts.MemoryProfileOutput = std::string(path);
+  } else if (args.hasArg(clang::options::OPT_fmemory_profile))
+    opts.MemoryProfileOutput = memProfileBasename;
+
+  opts.MemoryProfileUsePath = std::string(
+      args.getLastArgValue(clang::options::OPT_fmemory_profile_use_EQ));
+
   // -mcmodel option.
   if (const llvm::opt::Arg *a =
           args.getLastArg(clang::options::OPT_mcmodel_EQ)) {

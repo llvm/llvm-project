@@ -165,6 +165,9 @@ public:
   /// -fprofile-generate, and -fcs-profile-generate.
   std::string InstrProfileOutput;
 
+  /// Name of the profile file to use as output for -fmemory-profile.
+  std::string MemoryProfileOutput;
+
   /// Name of the profile file to use as input for -fmemory-profile-use.
   std::string MemoryProfileUsePath;
 

@@ -48,6 +48,7 @@ add_flang_library(flangFrontend
   BitReader
   BitWriter
   Extensions
+  Instrumentation
   IRPrinter
   IRReader
   IPO

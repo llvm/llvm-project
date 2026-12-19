@@ -1328,6 +1328,8 @@ static void addPGOAndCoverageFlags(const ToolChain &TC, const JobAction &JA,
       PGOGenerateArg->render(Args, CmdArgs);
   }
 
+  renderMemProfileArgs(D, Args, CmdArgs);
+
   addSplitMachineFunctionsArgs(TC.getDriver(), Args, CmdArgs, TC.getTriple());
   Args.addAllArgs(CmdArgs, {options::OPT_fprofile_use_EQ});
 }

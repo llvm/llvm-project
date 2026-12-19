@@ -74,6 +74,7 @@
 #include "llvm/TargetParser/RISCVTargetParser.h"
 #include "llvm/Transforms/IPO/Internalize.h"
 #include "llvm/Transforms/IPO/ThinLTOBitcodeWriter.h"
+#include "llvm/Transforms/Instrumentation/MemProfInstrumentation.h"
 #include "llvm/Transforms/Utils/ModuleUtils.h"
 #include <memory>
 #include <system_error>
@@ -1024,6 +1025,11 @@ void CodeGenAction::runOptimizationPipeline(llvm::raw_pwrite_stream &os) {
         opts.MemoryProfileUsePath, llvm::PGOOptions::SampleUse,
         llvm::PGOOptions::NoCSAction, llvm::PGOOptions::ColdFuncOpt::Default,
         opts.DebugInfoForProfiling, opts.PseudoProbeForProfiling);
+  } else if (!opts.MemoryProfileUsePath.empty()) {
+    pgoOpt = llvm::PGOOptions(
+        "", "", "", opts.MemoryProfileUsePath, llvm::PGOOptions::NoAction,
+        llvm::PGOOptions::NoCSAction, llvm::PGOOptions::ColdFuncOpt::Default,
+        opts.DebugInfoForProfiling);
   } else if (opts.PseudoProbeForProfiling) {
     pgoOpt = llvm::PGOOptions(
         /*ProfileFile=*/"", /*CSProfileGenFile=*/"",
@@ -1082,6 +1088,19 @@ void CodeGenAction::runOptimizationPipeline(llvm::raw_pwrite_stream &os) {
   pb.registerFunctionAnalyses(fam);
   pb.registerLoopAnalyses(lam);
   pb.crossRegisterProxies(lam, fam, cgam, mam);
+
+  if (!opts.MemoryProfileOutput.empty()) {
+    llvmModule->addModuleFlag(llvm::Module::Error, "MemProfProfileFilename",
+                              llvm::MDString::get(llvmModule->getContext(),
+                                                  opts.MemoryProfileOutput));
+    pb.registerOptimizerLastEPCallback([](llvm::ModulePassManager &mpm,
+                                          llvm::OptimizationLevel,
+                                          llvm::ThinOrFullLTOPhase) {
+      mpm.addPass(
+          llvm::createModuleToFunctionPassAdaptor(llvm::MemProfilerPass()));
+      mpm.addPass(llvm::ModuleMemProfilerPass());
+    });
+  }
 
   // Create the pass manager.
   llvm::ModulePassManager mpm;
