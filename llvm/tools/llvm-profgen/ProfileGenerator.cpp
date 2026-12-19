@@ -1343,6 +1343,8 @@ void CSProfileGenerator::generateProbeBasedProfile() {
     // Fill in boundary samples for a call probe
     populateBoundarySamplesWithProbes(CI.second.BranchCounter, CtxKey);
   }
+  LeafProbeContextNodes.shrink_and_clear();
+  LeafProbeContextNodesKey = nullptr;
 }
 
 void CSProfileGenerator::populateBodySamplesWithProbes(
@@ -1434,7 +1436,24 @@ void CSProfileGenerator::populateBoundarySamplesWithProbes(
 
 ContextTrieNode *CSProfileGenerator::getContextNodeForLeafProbe(
     const AddrBasedCtxKey *CtxKey, const MCDecodedPseudoProbe *LeafProbe) {
+  if (CtxKey != LeafProbeContextNodesKey) {
+    LeafProbeContextNodes.clear();
+    LeafProbeContextNodesKey = CtxKey;
+  }
+  const BinaryFunction *LeafFunc = nullptr;
+  if (InferMissingFrames && !CtxKey->Context.empty())
+    if (const FuncRange *FRange =
+            Binary->findFuncRange(LeafProbe->getAddress()))
+      LeafFunc = FRange->Func;
+  auto [It, Inserted] = LeafProbeContextNodes.try_emplace(
+      {LeafProbe->getInlineTreeNode(), LeafFunc});
+  if (Inserted)
+    It->second = computeContextNodeForLeafProbe(CtxKey, LeafProbe);
+  return It->second;
+}
 
+ContextTrieNode *CSProfileGenerator::computeContextNodeForLeafProbe(
+    const AddrBasedCtxKey *CtxKey, const MCDecodedPseudoProbe *LeafProbe) {
   const SmallVectorImpl<uint64_t> *PContext = &CtxKey->Context;
   SmallVector<uint64_t, 16> NewContext;
 
