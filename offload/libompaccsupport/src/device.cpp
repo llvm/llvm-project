@@ -25,6 +25,7 @@
 #include "rtl.h"
 
 #include "Shared/EnvironmentVar.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/Frontend/OpenMP/OMPConstants.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/MathExtras.h"
@@ -790,6 +791,199 @@ int32_t DeviceTy::dataExchange(void *SrcPtr, DeviceTy &DstDev, void *DstPtr,
     return OFFLOAD_FAIL;
   }
   return OFFLOAD_SUCCESS;
+}
+
+// Byte offset of the first element of the region of \p Rect inside a buffer
+// with the given per-dimension sizes.
+static size_t rectStartOffset(const MemcpyRectTy &Rect, const size_t *Offsets,
+                              const size_t *Dimensions) {
+  size_t Offset = 0;
+  size_t Stride = Rect.ElementSize;
+  for (int I = Rect.NumDims - 1; I >= 0; --I) {
+    Offset += Offsets[I] * Stride;
+    Stride *= Dimensions[I];
+  }
+  return Offset;
+}
+
+// Call \p CopyRow for each contiguous row of \p Rect. \p Dst and \p Src point
+// to the first element of the region. All volumes must be nonzero.
+static llvm::Error forEachMemcpyRectRow(
+    char *Dst, const char *Src, const MemcpyRectTy &Rect,
+    llvm::function_ref<llvm::Error(void *, const void *, size_t)> CopyRow) {
+  const int NumDims = Rect.NumDims;
+  llvm::SmallVector<size_t, 4> DstStride(NumDims), SrcStride(NumDims);
+  DstStride[NumDims - 1] = SrcStride[NumDims - 1] = Rect.ElementSize;
+  for (int I = NumDims - 2; I >= 0; --I) {
+    DstStride[I] = DstStride[I + 1] * Rect.DstDimensions[I + 1];
+    SrcStride[I] = SrcStride[I + 1] * Rect.SrcDimensions[I + 1];
+  }
+  size_t RowLength = Rect.Volume[NumDims - 1] * Rect.ElementSize;
+
+  // Index of the current row in the outer dimensions.
+  llvm::SmallVector<size_t, 4> Idx(NumDims, 0);
+  int D = 0;
+  while (D >= 0) {
+    char *DstAddr = Dst;
+    const char *SrcAddr = Src;
+    for (int I = 0; I < NumDims - 1; ++I) {
+      DstAddr += Idx[I] * DstStride[I];
+      SrcAddr += Idx[I] * SrcStride[I];
+    }
+    if (llvm::Error Err = CopyRow(DstAddr, SrcAddr, RowLength))
+      return Err;
+
+    // Advance to the next row; D becomes negative after the last one.
+    for (D = NumDims - 2; D >= 0; --D) {
+      if (++Idx[D] < Rect.Volume[D])
+        break;
+      Idx[D] = 0;
+    }
+  }
+  return llvm::Error::success();
+}
+
+// Describe \p Rect as a 3D copy, padding leading dimensions. Returns false if
+// the values do not fit what liboffload takes.
+static bool makeMemcpy3DArgs(const MemcpyRectTy &Rect,
+                             ol_memcpy3d_layout_t &DstLayout,
+                             ol_memcpy3d_layout_t &SrcLayout,
+                             ol_dimensions_t &Size) {
+  size_t Vol[3] = {1, 1, 1}, DstOff[3] = {0, 0, 0}, SrcOff[3] = {0, 0, 0};
+  size_t DstDim[3] = {1, 1, 1}, SrcDim[3] = {1, 1, 1};
+  for (int I = 0; I < Rect.NumDims; ++I) {
+    int J = 3 - Rect.NumDims + I;
+    Vol[J] = Rect.Volume[I];
+    DstOff[J] = Rect.DstOffsets[I];
+    SrcOff[J] = Rect.SrcOffsets[I];
+    DstDim[J] = Rect.DstDimensions[I];
+    SrcDim[J] = Rect.SrcDimensions[I];
+  }
+
+  // Offsets and extents must fit in 32 bits; pitches must not overflow.
+  constexpr size_t Max = std::numeric_limits<uint32_t>::max();
+  bool InRange = true;
+  auto Mul = [&](size_t A, size_t B) {
+    size_t R;
+    InRange &= !__builtin_mul_overflow(A, B, &R);
+    return R;
+  };
+  size_t ES = Rect.ElementSize;
+  size_t DstPitch = Mul(DstDim[2], ES);
+  size_t SrcPitch = Mul(SrcDim[2], ES);
+  size_t DstSlicePitch = Mul(DstDim[1], DstPitch);
+  size_t SrcSlicePitch = Mul(SrcDim[1], SrcPitch);
+  size_t Width = Mul(Vol[2], ES);
+  size_t DstX = Mul(DstOff[2], ES);
+  size_t SrcX = Mul(SrcOff[2], ES);
+  for (size_t V : {Width, Vol[1], Vol[0], DstX, DstOff[1], DstOff[0], SrcX,
+                   SrcOff[1], SrcOff[0]})
+    InRange &= V <= Max;
+  if (!InRange)
+    return false;
+
+  DstLayout = {{static_cast<uint32_t>(DstX), static_cast<uint32_t>(DstOff[1]),
+                static_cast<uint32_t>(DstOff[0])},
+               DstPitch,
+               DstSlicePitch};
+  SrcLayout = {{static_cast<uint32_t>(SrcX), static_cast<uint32_t>(SrcOff[1]),
+                static_cast<uint32_t>(SrcOff[0])},
+               SrcPitch,
+               SrcSlicePitch};
+  Size = {static_cast<uint32_t>(Width), static_cast<uint32_t>(Vol[1]),
+          static_cast<uint32_t>(Vol[0])};
+  return true;
+}
+
+llvm::Error DeviceTy::memcpyRect(void *Dst, DeviceTy *DstDev, const void *Src,
+                                 DeviceTy *SrcDev, const MemcpyRectTy &Rect) {
+  size_t Bytes = Rect.ElementSize;
+  for (int I = 0; I < Rect.NumDims; ++I)
+    Bytes *= Rect.Volume[I];
+  if (!Bytes)
+    return llvm::Error::success();
+
+  char *DstStart = static_cast<char *>(Dst) +
+                   rectStartOffset(Rect, Rect.DstOffsets, Rect.DstDimensions);
+  const char *SrcStart =
+      static_cast<const char *>(Src) +
+      rectStartOffset(Rect, Rect.SrcOffsets, Rect.SrcDimensions);
+
+  if (!DstDev && !SrcDev)
+    return forEachMemcpyRectRow(
+        DstStart, SrcStart, Rect,
+        [](void *DstAddr, const void *SrcAddr, size_t Length) {
+          memcpy(DstAddr, SrcAddr, Length);
+          return llvm::Error::success();
+        });
+
+  // The device performing the copy: the destination for host-to-device, the
+  // source otherwise.
+  DeviceTy &Dev = SrcDev ? *SrcDev : *DstDev;
+  if ((!DstDev || !SrcDev) && (getInfoLevel() & OMP_INFOTYPE_DATA_TRANSFER)) {
+    bool H2D = !SrcDev;
+    char *Tgt = H2D ? DstStart : const_cast<char *>(SrcStart);
+    char *Hst = H2D ? const_cast<char *>(SrcStart) : DstStart;
+    Dev.MappingInfo.printCopyInfo(Tgt, Hst, static_cast<int64_t>(Bytes), H2D,
+                                  /*Entry=*/nullptr, /*HDTTMapPtr=*/nullptr);
+  }
+
+  OMPT_IF_BUILT(
+      InterfaceRAII TargetDataRectRAII(
+          RegionInterface.getCallbacks<ompt_target_data_transfer_rect>(),
+          SrcDev ? SrcDev->DeviceID : omp_initial_device,
+          const_cast<char *>(SrcStart),
+          DstDev ? DstDev->DeviceID : omp_initial_device, DstStart, Bytes,
+          /*CodePtr=*/OMPT_GET_RETURN_ADDRESS);)
+
+  ol_device_handle_t DstHandle = DstDev ? DstDev->DeviceHandle : nullptr;
+  ol_device_handle_t SrcHandle = SrcDev ? SrcDev->DeviceHandle : nullptr;
+
+  // Fast path: a single 3D copy. liboffload falls back to other strategies
+  // when the backend lacks 2D/3D copies or the devices cannot exchange data.
+  ol_memcpy3d_layout_t DstLayout, SrcLayout;
+  ol_dimensions_t Size;
+  if (Rect.NumDims >= 2 && Rect.NumDims <= 3 &&
+      makeMemcpy3DArgs(Rect, DstLayout, SrcLayout, Size)) {
+    auto Res = olMemcpy3D(/*Queue=*/nullptr, Dst, DstHandle, &DstLayout, Src,
+                          SrcHandle, &SrcLayout, Size);
+    if (!Res)
+      return llvm::Error::success();
+    // liboffload rejects a pitch smaller than the copied extent; the row-by-row
+    // path does not.
+    if (Res->Code != OL_ERRC_INVALID_SIZE)
+      return createError(ErrorCode::BackendFailure,
+                         "failure in rectangular memcpy: %s", Res->Details);
+  }
+
+  ODBG(ODT_Mapping) << "Rectangular memcpy of " << Bytes << " bytes on device "
+                    << Dev.DeviceID << " is done row by row (" << Rect.NumDims
+                    << " dimensions)";
+  // Enqueue all rows and synchronize once. Rows are copied with olMemcpy, so
+  // that they are not reported to tools.
+  AsyncInfoTy AsyncInfo(Dev);
+  ol_queue_handle_t Queue = AsyncInfo.getQueue();
+  if (!Queue)
+    return createError(ErrorCode::BackendFailure,
+                       "no queue available for rectangular memcpy");
+  if (llvm::Error Err = forEachMemcpyRectRow(
+          DstStart, SrcStart, Rect,
+          [&](void *DstAddr, const void *SrcAddr,
+              size_t Length) -> llvm::Error {
+            if (auto Res = olMemcpy(Queue, DstAddr, DstHandle, SrcAddr,
+                                    SrcHandle, Length))
+              return createError(
+                  ErrorCode::BackendFailure,
+                  "failure in rectangular memcpy row copy: dst=%p "
+                  "src=%p size=%zu: %s",
+                  DstAddr, SrcAddr, Length, Res->Details);
+            return llvm::Error::success();
+          }))
+    return Err;
+  if (AsyncInfo.synchronize() != OFFLOAD_SUCCESS)
+    return createError(ErrorCode::BackendFailure,
+                       "failure to synchronize rectangular memcpy");
+  return llvm::Error::success();
 }
 
 llvm::Expected<void *> DeviceTy::registerMemory(void *HstPtr, int64_t Size,

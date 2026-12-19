@@ -123,6 +123,17 @@ struct RecordReplayTy;
 } // namespace llvm::omp::target::rr
 using RecordReplayTy = llvm::omp::target::rr::RecordReplayTy;
 
+/// A rectangular copy; per-dimension arrays are ordered slowest-varying first.
+struct MemcpyRectTy {
+  size_t ElementSize;
+  int NumDims;
+  const size_t *Volume;
+  const size_t *DstOffsets;
+  const size_t *SrcOffsets;
+  const size_t *DstDimensions;
+  const size_t *SrcDimensions;
+};
+
 struct DeviceTy {
   int32_t DeviceID;
   ol_platform_handle_t Platform;
@@ -262,6 +273,12 @@ struct DeviceTy {
   // Copy data from current device to destination device directly
   int32_t dataExchange(void *SrcPtr, DeviceTy &DstDev, void *DstPtr,
                        int64_t Size, AsyncInfoTy &AsyncInfo);
+
+  /// Synchronously copy the region \p Rect from \p Src to \p Dst. A null
+  /// \p SrcDev or \p DstDev means host memory. The copy is reported to tools as
+  /// a single data operation.
+  static llvm::Error memcpyRect(void *Dst, DeviceTy *DstDev, const void *Src,
+                                DeviceTy *SrcDev, const MemcpyRectTy &Rect);
 
   /// Register (and, if \p LockMemory, page-lock) the host buffer \p HstPtr
   /// with \p Size bytes, returning the device-accessible pointer.
