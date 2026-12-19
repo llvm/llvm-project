@@ -792,6 +792,63 @@ define void @void_part_trimmed(i64 %a0, i64 %a1, i64 %b0, i64 %b1, i64 %c0, i64 
   ret void
 }
 
+; Calls with unsupported x86_fp80 arguments are gathered directly instead of
+; being split into two gathers.
+define void @fp80_arg_split(x86_fp80 %a0, x86_fp80 %a1, x86_fp80 %a2, x86_fp80 %a3, ptr noalias %r) {
+; CHECK-LABEL: define void @fp80_arg_split(
+; CHECK-SAME: x86_fp80 [[A0:%.*]], x86_fp80 [[A1:%.*]], x86_fp80 [[A2:%.*]], x86_fp80 [[A3:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[V0:%.*]] = call float @foo_arg_fp80(x86_fp80 [[A0]]) #[[ATTR15:[0-9]+]]
+; CHECK-NEXT:    [[V1:%.*]] = call float @foo_arg_fp80(x86_fp80 [[A1]]) #[[ATTR15]]
+; CHECK-NEXT:    [[V2:%.*]] = call float @foo_arg_fp80(x86_fp80 [[A2]]) #[[ATTR15]]
+; CHECK-NEXT:    [[V3:%.*]] = call float @foo_arg_fp80(x86_fp80 [[A3]]) #[[ATTR15]]
+; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x float> poison, float [[V0]], i64 0
+; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x float> [[TMP1]], float [[V1]], i64 1
+; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x float> [[TMP2]], float [[V2]], i64 2
+; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x float> [[TMP3]], float [[V3]], i64 3
+; CHECK-NEXT:    [[TMP5:%.*]] = fadd <4 x float> [[TMP4]], <float 1.000000e+00, float 2.000000e+00, float 3.000000e+00, float 4.000000e+00>
+; CHECK-NEXT:    [[TMP6:%.*]] = fmul <4 x float> [[TMP5]], [[TMP5]]
+; CHECK-NEXT:    store <4 x float> [[TMP6]], ptr [[R]], align 4
+; CHECK-NEXT:    ret void
+;
+  %v0 = call float @foo_arg_fp80(x86_fp80 %a0) #16
+  %v1 = call float @foo_arg_fp80(x86_fp80 %a1) #16
+  %v2 = call float @foo_arg_fp80(x86_fp80 %a2) #16
+  %v3 = call float @foo_arg_fp80(x86_fp80 %a3) #16
+  %f0 = fadd float %v0, 1.0
+  %f1 = fadd float %v1, 2.0
+  %f2 = fadd float %v2, 3.0
+  %f3 = fadd float %v3, 4.0
+  %g0 = fmul float %f0, %f0
+  %g1 = fmul float %f1, %f1
+  %g2 = fmul float %f2, %f2
+  %g3 = fmul float %f3, %f3
+  %r1 = getelementptr inbounds float, ptr %r, i64 1
+  %r2 = getelementptr inbounds float, ptr %r, i64 2
+  %r3 = getelementptr inbounds float, ptr %r, i64 3
+  store float %g0, ptr %r, align 4
+  store float %g1, ptr %r1, align 4
+  store float %g2, ptr %r2, align 4
+  store float %g3, ptr %r3, align 4
+  ret void
+}
+
+; A musttail call must not be vectorized into a non-musttail vector call.
+define void @sincos_musttail(float %x, ptr noalias %s, ptr noalias %c) {
+; CHECK-LABEL: define void @sincos_musttail(
+; CHECK-SAME: float [[X:%.*]], ptr noalias [[S:%.*]], ptr noalias [[C:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds float, ptr [[S]], i64 1
+; CHECK-NEXT:    [[C1:%.*]] = getelementptr inbounds float, ptr [[C]], i64 1
+; CHECK-NEXT:    call void @sincosf(float [[X]], ptr [[S]], ptr [[C]]) #[[ATTR4]]
+; CHECK-NEXT:    musttail call void @sincosf(float [[X]], ptr [[S1]], ptr [[C1]]) #[[ATTR4]]
+; CHECK-NEXT:    ret void
+;
+  %s1 = getelementptr inbounds float, ptr %s, i64 1
+  %c1 = getelementptr inbounds float, ptr %c, i64 1
+  call void @sincosf(float %x, ptr %s, ptr %c) #0
+  musttail call void @sincosf(float %x, ptr %s1, ptr %c1) #0
+  ret void
+}
+
 declare void @sincosf(float, ptr, ptr)
 declare float @modff(float, ptr)
 declare <4 x float> @vldexpf4(<4 x float>, i32)
@@ -819,6 +876,8 @@ declare float @foo_sese(float) #14
 declare <4 x float> @vfoo_sese4(<4 x float>) #14
 declare void @foo_i64(i64, i64, i64, i64, i64, i64)
 declare void @vfoo_i64_2(<2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>)
+declare float @foo_arg_fp80(x86_fp80)
+declare <2 x float> @vfoo_arg_fp80_2(<2 x x86_fp80>)
 
 attributes #0 = { nocallback nofree nosync nounwind willreturn memory(argmem: write) "vector-function-abi-variant"="_ZGV_LLVM_N2vl4l4_sincosf(vsincosf2)" }
 attributes #1 = { nocallback nofree nosync nounwind willreturn memory(argmem: write) "vector-function-abi-variant"="_ZGV_LLVM_N4vl4_modff(vmodff4)" }
@@ -836,3 +895,4 @@ attributes #12 = { nocallback nofree nosync nounwind willreturn memory(argmem: w
 attributes #13 = { nounwind willreturn memory(none) "vector-function-abi-variant"="_ZGV_LLVM_N4v_foo_sese(vfoo_sese4)" }
 attributes #14 = { speculatable nounwind willreturn memory(none) }
 attributes #15 = { nounwind willreturn memory(none) "vector-function-abi-variant"="_ZGV_LLVM_N2vvvvvv_foo_i64(vfoo_i64_2)" }
+attributes #16 = { nounwind willreturn memory(none) "vector-function-abi-variant"="_ZGV_LLVM_N2v_foo_arg_fp80(vfoo_arg_fp80_2)" }

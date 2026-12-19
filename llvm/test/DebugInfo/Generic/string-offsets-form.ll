@@ -1,4 +1,4 @@
-; XFAIL: target={{.*}}-aix{{.*}}
+; XFAIL: target={{.*}}-aix{{.*}}, padded-dwarf-in-goff
 ; RUN: %llc_dwarf -filetype=obj < %s | llvm-dwarfdump -all -show-form -v - \
 ; RUN:   | FileCheck %s
 ;

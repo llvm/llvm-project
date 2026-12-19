@@ -14,7 +14,8 @@
 #include "mlir/Target/LLVM/XeVM/Target.h"
 #include "mlir/Dialect/GPU/IR/CompilationInterfaces.h"
 #include "mlir/Dialect/GPU/IR/GPUDialect.h"
-#include "mlir/Dialect/LLVMIR/XeVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
+#include "mlir/Dialect/LLVMIR/XeVMAttributes.h"
 #include "mlir/IR/BuiltinAttributeInterfaces.h"
 #include "mlir/IR/BuiltinDialect.h"
 #include "mlir/IR/BuiltinTypes.h"
@@ -25,6 +26,7 @@
 #include "mlir/Target/LLVMIR/Dialect/XeVM/XeVMToLLVMIRTranslation.h"
 #include "mlir/Target/LLVMIR/Export.h"
 #include "llvm/ADT/ScopeExit.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/Bitcode/BitcodeWriter.h"
 #include "llvm/Config/Targets.h"
 #include "llvm/IR/LegacyPassManager.h"
@@ -528,15 +530,21 @@ void SPIRVSerializer::init() {
 // https://github.com/intel/intel-graphics-compiler/blob/master/
 //   documentation/igc/supported-spirv-extensions.md
 // for details.
-static const std::vector<std::string> getDefaultSPIRVExtensions() {
-  return {
+static std::vector<std::string> getDefaultSPIRVExtensions(StringRef chip) {
+  std::vector<std::string> extensions = {
       "SPV_KHR_bfloat16",
       "SPV_EXT_relaxed_printf_string_address_space",
       "SPV_INTEL_cache_controls",
       "SPV_INTEL_variable_length_array",
       "SPV_EXT_bfloat16_arithmetic",
       "SPV_INTEL_subgroups",
+      "SPV_EXT_shader_atomic_float_add",
+      "SPV_EXT_shader_atomic_float_min_max",
   };
+  // 16-bit floating-point atomic add is supported on Xe3P (CRI) only.
+  if (chip.equals_insensitive("cri"))
+    extensions.push_back("SPV_EXT_shader_atomic_float16_add");
+  return extensions;
 }
 
 namespace llvm {
@@ -580,9 +588,9 @@ SPIRVSerializer::moduleToObject(llvm::Module &llvmModule) {
   Opts.push_back(std::to_string(optLevel));
 
   // Translate the LLVM module to SPIR-V binary using LLVM's SPIR-V Backend API.
-  bool success =
-      SPIRVTranslateModule(&llvmModule, serializedSPIRVBinary, ErrMsg,
-                           getDefaultSPIRVExtensions(), Opts);
+  bool success = SPIRVTranslateModule(
+      &llvmModule, serializedSPIRVBinary, ErrMsg,
+      getDefaultSPIRVExtensions(getTarget().getChip()), Opts);
 
   if (!success)
     return getGPUModuleOp().emitError()
@@ -622,13 +630,12 @@ SPIRVSerializer::moduleToObject(llvm::Module &llvmModule) {
 
 std::optional<SmallVector<char, 0>> SPIRVSerializer::run() {
   // Translate the module to LLVM IR.
-  llvm::LLVMContext llvmContext;
+  llvm::LLVMContext llvmContext(libraryOptions);
   std::unique_ptr<llvm::Module> llvmModule = translateToLLVMIR(llvmContext);
   if (!llvmModule) {
     getOperation().emitError() << "Failed creating the llvm::Module.";
     return std::nullopt;
   }
-  setDataLayoutAndTriple(*llvmModule);
 
   if (initialLlvmIRCallback)
     initialLlvmIRCallback(*llvmModule);
@@ -713,9 +720,18 @@ XeVMTargetAttrImpl::createObject(Attribute attribute, Operation *module,
   gpu::CompilationTarget format = options.getCompilationTarget();
   auto xeTarget = cast<XeVMTargetAttr>(attribute);
   SmallVector<NamedAttribute, 2> properties;
-  if (format == gpu::CompilationTarget::Assembly)
+  if (format == gpu::CompilationTarget::Assembly) {
     properties.push_back(
         builder.getNamedAttr("O", builder.getI32IntegerAttr(xeTarget.getO())));
+    // The runtime compiles the SPIR-V at load time. Keep the command line
+    // options, so it uses the same options as `ocloc` gets for a binary.
+    std::pair<llvm::BumpPtrAllocator, SmallVector<const char *>> cmdOpts =
+        options.tokenizeCmdOptions();
+    if (!cmdOpts.second.empty())
+      properties.push_back(builder.getNamedAttr(
+          gpu::kJitOptionsName,
+          builder.getStringAttr(llvm::join(cmdOpts.second, " "))));
+  }
 
   DictionaryAttr objectProps;
   if (!properties.empty())

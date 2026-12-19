@@ -180,10 +180,9 @@ static void collectCastInstrs(Loop *TheLoop, Instruction *Exit,
     }
     // Add all operands to the work list if they are loop-varying values that
     // we haven't yet visited.
-    for (Value *O : cast<User>(Val)->operands())
-      if (auto *I = dyn_cast<Instruction>(O))
-        if (TheLoop->contains(I) && !Visited.count(I))
-          Worklist.push_back(I);
+    for (auto *I : make_isa_range<Instruction>(cast<User>(Val)->operands()))
+      if (TheLoop->contains(I) && !Visited.count(I))
+        Worklist.push_back(I);
   }
 }
 
@@ -367,7 +366,8 @@ static RecurrenceDescriptor getMinMaxRecurrence(PHINode *Phi, Loop *TheLoop,
     return RecurrenceDescriptor(
         Phi->getIncomingValueForBlock(TheLoop->getLoopPreheader()),
         /*Exit=*/nullptr, /*Store=*/nullptr, RK, FastMathFlags(),
-        /*ExactFP=*/nullptr, Phi->getType(), /*IsMultiUse=*/true);
+        /*ExactFP=*/nullptr, Phi->getType(),
+        /*PhiHasUsesOutsideReductionChain=*/true);
   }
 
   // Validate chain entries and collect stores from chain entries and
@@ -857,10 +857,10 @@ bool RecurrenceDescriptor::AddReductionVar(
   // is saved as part of the RecurrenceDescriptor.
 
   // Save the description of this reduction variable.
-  RedDes =
-      RecurrenceDescriptor(RdxStart, ExitInstruction, IntermediateStore, Kind,
-                           FMF, ExactFPMathInst, RecurrenceType, IsSigned,
-                           IsOrdered, CastInsts, MinWidthCastToRecurrenceType);
+  RedDes = RecurrenceDescriptor(
+      RdxStart, ExitInstruction, IntermediateStore, Kind, FMF, ExactFPMathInst,
+      RecurrenceType, /*PhiHasUsesOutsideReductionChain=*/false, IsSigned,
+      IsOrdered, &CastInsts, MinWidthCastToRecurrenceType);
   return true;
 }
 

@@ -549,6 +549,8 @@ static constexpr FeatureBitset XSfVectorGroup = {
     RISCV::FeatureVendorXSfvfexpa,       RISCV::FeatureVendorXSfvfexpa64e,
     RISCV::FeatureVendorXSfvfbfexp16e,   RISCV::FeatureVendorXSfvfexp16e,
     RISCV::FeatureVendorXSfvfexp32e};
+static constexpr FeatureBitset XSfvfofp4minGroup = {
+    RISCV::FeatureVendorXSfvfofp4min};
 static constexpr FeatureBitset XSfSystemGroup = {
     RISCV::FeatureVendorXSiFivecdiscarddlone,
     RISCV::FeatureVendorXSiFivecflushdlone,
@@ -586,6 +588,7 @@ static constexpr DecoderListEntry DecoderList32[]{
     {DecoderTableXqci32, XqciFeatureGroup, "Qualcomm uC Extensions"},
     {DecoderTableXTHead32, XTHeadGroup, "T-Head extensions"},
     {DecoderTableXSfvector32, XSfVectorGroup, "SiFive vector extensions"},
+    {DecoderTableXSfvfofp4min32, XSfvfofp4minGroup, "SiFive XSfofp4min"},
     {DecoderTableXSfsystem32, XSfSystemGroup, "SiFive system extensions"},
     {DecoderTableXSfcease32, {RISCV::FeatureVendorXSfcease}, "SiFive sf.cease"},
     {DecoderTableXMIPS32, XMIPSGroup, "Mips extensions"},

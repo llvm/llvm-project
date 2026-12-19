@@ -114,6 +114,12 @@ unsigned SparcELFObjectWriter::getRelocType(const MCFixup &Fixup,
     break;
   }
 
+  // R_SPARC_OLO10 holds its secondary addend in the upper 24 bits of the
+  // relocation type.
+  if (Kind == ELF::R_SPARC_OLO10)
+    return ELF::R_SPARC_OLO10 |
+           (uint32_t(Sparc::getOLO10Addend(Fixup.getValue())) << 8);
+
   // Extract the relocation type from the fixup kind, after applying STT_TLS as
   // needed.
   if (mc::isRelocation(Fixup.getKind()))

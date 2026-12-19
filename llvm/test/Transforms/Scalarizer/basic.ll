@@ -579,18 +579,18 @@ define void @f13(ptr %dest, <4 x ptr> %ptr, <4 x i32> %i,
 ; CHECK-NEXT:    [[VAL_I0:%.*]] = getelementptr inbounds [4 x i8], ptr [[PTR_I0]], i64 [[TMP1]]
 ; CHECK-NEXT:    [[PTR_I1:%.*]] = extractelement <4 x ptr> [[PTR]], i64 1
 ; CHECK-NEXT:    [[I_I1:%.*]] = extractelement <4 x i32> [[I]], i64 1
-; CHECK-NEXT:    [[VAL_I4:%.*]] = getelementptr inbounds i8, ptr [[PTR_I1]], i64 16
 ; CHECK-NEXT:    [[TMP2:%.*]] = sext i32 [[I_I1]] to i64
+; CHECK-NEXT:    [[VAL_I4:%.*]] = getelementptr inbounds i8, ptr [[PTR_I1]], i64 16
 ; CHECK-NEXT:    [[VAL_I1:%.*]] = getelementptr inbounds [4 x i8], ptr [[VAL_I4]], i64 [[TMP2]]
 ; CHECK-NEXT:    [[PTR_I2:%.*]] = extractelement <4 x ptr> [[PTR]], i64 2
 ; CHECK-NEXT:    [[I_I2:%.*]] = extractelement <4 x i32> [[I]], i64 2
-; CHECK-NEXT:    [[VAL_I5:%.*]] = getelementptr inbounds i8, ptr [[PTR_I2]], i64 32
 ; CHECK-NEXT:    [[TMP3:%.*]] = sext i32 [[I_I2]] to i64
+; CHECK-NEXT:    [[VAL_I5:%.*]] = getelementptr inbounds i8, ptr [[PTR_I2]], i64 32
 ; CHECK-NEXT:    [[VAL_I2:%.*]] = getelementptr inbounds [4 x i8], ptr [[VAL_I5]], i64 [[TMP3]]
 ; CHECK-NEXT:    [[PTR_I3:%.*]] = extractelement <4 x ptr> [[PTR]], i64 3
 ; CHECK-NEXT:    [[I_I3:%.*]] = extractelement <4 x i32> [[I]], i64 3
-; CHECK-NEXT:    [[VAL_I6:%.*]] = getelementptr inbounds i8, ptr [[PTR_I3]], i64 48
 ; CHECK-NEXT:    [[TMP4:%.*]] = sext i32 [[I_I3]] to i64
+; CHECK-NEXT:    [[VAL_I6:%.*]] = getelementptr inbounds i8, ptr [[PTR_I3]], i64 48
 ; CHECK-NEXT:    [[VAL_I3:%.*]] = getelementptr inbounds [4 x i8], ptr [[VAL_I6]], i64 [[TMP4]]
 ; CHECK-NEXT:    store ptr [[VAL_I0]], ptr [[DEST]], align 32
 ; CHECK-NEXT:    store ptr [[VAL_I1]], ptr [[DEST_I1]], align 8
