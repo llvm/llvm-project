@@ -107,9 +107,8 @@ define i32 @fptoui_f32(float %x) #0 {
 ; CHECK-R6-NEXT:    mfc1 $1, $f1
 ; CHECK-R6-NEXT:    lui $2, 32768
 ; CHECK-R6-NEXT:    seleqz $1, $2, $1
-; CHECK-R6-NEXT:    mtc1 $zero, $f2
-; CHECK-R6-NEXT:    sel.s $f1, $f0, $f2
-; CHECK-R6-NEXT:    sub.s $f0, $f12, $f1
+; CHECK-R6-NEXT:    seleqz.s $f0, $f0, $f1
+; CHECK-R6-NEXT:    sub.s $f0, $f12, $f0
 ; CHECK-R6-NEXT:    trunc.w.s $f0, $f0
 ; CHECK-R6-NEXT:    mfc1 $2, $f0
 ; CHECK-R6-NEXT:    jr $ra
@@ -572,11 +571,9 @@ define i32 @fptoui_f64(double %x) #0 {
 ; CHECK-R6-NEXT:    mthc1 $1, $f0
 ; CHECK-R6-NEXT:    cmp.slt.d $f1, $f12, $f0
 ; CHECK-R6-NEXT:    mfc1 $1, $f1
-; CHECK-R6-NEXT:    mtc1 $zero, $f2
-; CHECK-R6-NEXT:    mthc1 $zero, $f2
-; CHECK-R6-NEXT:    sel.d $f1, $f0, $f2
+; CHECK-R6-NEXT:    seleqz.d $f0, $f0, $f1
 ; CHECK-R6-NEXT:    lui $2, 32768
-; CHECK-R6-NEXT:    sub.d $f0, $f12, $f1
+; CHECK-R6-NEXT:    sub.d $f0, $f12, $f0
 ; CHECK-R6-NEXT:    trunc.w.d $f0, $f0
 ; CHECK-R6-NEXT:    mfc1 $3, $f0
 ; CHECK-R6-NEXT:    seleqz $1, $2, $1

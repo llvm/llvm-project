@@ -364,6 +364,10 @@ static void printFirstOfEach(MlirContext ctx, MlirOperation operation) {
   // CHECK: Block parent region eq: 1
   fprintf(stderr, "Block parent region eq: %d\n",
           mlirRegionEqual(mlirBlockGetParentRegion(block), region));
+  // CHECK: Region parent operation eq: 1
+  fprintf(stderr, "Region parent operation eq: %d\n",
+          mlirOperationEqual(mlirRegionGetParentOperation(region),
+                             parentOperation));
 
   // In the module we created, the first operation of the first function is
   // an "memref.dim", which has an attribute and a single result that we can
@@ -538,6 +542,7 @@ static void buildWithInsertionsAndPrint(MlirContext ctx) {
   mlirContextSetAllowUnregisteredDialects(ctx, true);
 
   MlirRegion owningRegion = mlirRegionCreate();
+  assert(mlirOperationIsNull(mlirRegionGetParentOperation(owningRegion)));
   MlirBlock nullBlock = mlirRegionGetFirstBlock(owningRegion);
   MlirOperationState state = mlirOperationStateGet(
       mlirStringRefCreateFromCString("insertion.order.test"), loc);

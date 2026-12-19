@@ -64,8 +64,8 @@ class TestGdbRemote_qMemoryRegion(gdbremote_testcase.GdbRemoteTestCaseBase):
         # Ensure we have a program counter register.
         self.assertIn("pc", generic_regs)
 
-        # Ensure we have a frame pointer register. PPC64's FP is the same as SP
-        if self.getArchitecture() not in ["powerpc64", "powerpc64le"]:
+        # Ensure we have a frame pointer register. PowerPC's FP is the same as SP
+        if self.getArchitecture() not in ["powerpc", "powerpc64", "powerpc64le"]:
             self.assertIn("fp", generic_regs)
 
         # Ensure we have a stack pointer register.

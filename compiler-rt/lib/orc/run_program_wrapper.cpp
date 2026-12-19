@@ -49,8 +49,3 @@ __orc_rt_run_program_wrapper(const char *ArgData, size_t ArgSize) {
              })
           .release();
 }
-
-ORC_RT_INTERFACE orc_rt_WrapperFunctionResult
-orc_rt_ci_sps_run_program(const char *ArgData, size_t ArgSize) {
-  return __orc_rt_run_program_wrapper(ArgData, ArgSize);
-}

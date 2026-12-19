@@ -2103,7 +2103,7 @@ def CIR_GotoOp : CIR_Op<"goto", [Terminator]> {
       cir.unreachable
   ```
   }];
-  let arguments = (ins StrAttr:$label);
+  let arguments = (ins CIR_LabelAttr:$label);
   let assemblyFormat = [{ $label attr-dict }];
 
   let hasLLVMLowering = false;
@@ -2148,7 +2148,7 @@ def CIR_LabelOp : CIR_Op<"label", [AlwaysSpeculatable]> {
   let description = [{
     An identifier which may be referred by cir.goto operation
   }];
-  let arguments = (ins StrAttr:$label);
+  let arguments = (ins CIR_LabelAttr:$label);
   let assemblyFormat = [{ $label attr-dict }];
   let hasVerifier = 1;
 
@@ -3736,6 +3736,7 @@ def CIR_TLSModelAttr: CIR_EnumAttr<CIR_TLSModel, "tls_model"> {
 def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
   SymbolName, SymbolVisibility,
   DeclareOpInterfaceMethods<CIRGlobalValueInterface>,
+  DeclareOpInterfaceMethods<SymbolUserOpInterface>,
   NoRegionArguments
 ]> {
   let summary = "Declare or define a global variable";
@@ -3811,7 +3812,8 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
                        UnitAttr:$strictfp,
                        OptionalAttr<I32Attr>:$init_priority,
                        OptionalAttr<CIR_SanitizerMetadataAttr>:$sanitizer_metadata,
-                       OptionalAttr<StrAttr>:$partition
+                       OptionalAttr<StrAttr>:$partition,
+                       OptionalAttr<CIR_VCallVisibilityAttr>:$vcall_visibility
                        );
 
   let regions = (region MaxSizedRegion<1>:$ctorRegion,
@@ -3841,6 +3843,7 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
     (`strictfp` $strictfp^)?
     (`init_priority` `(` $init_priority^ `)`)?
     (`type_metadata` `(` $type_metadata^ `)`)?
+    (`vcall_visibility` `` $vcall_visibility^)?
     (`sanitizer_metadata` `` $sanitizer_metadata^)?
     (`partition` `(` $partition^ `)`)?
     attr-dict
@@ -4656,6 +4659,76 @@ def CIR_InsertMemberOp : CIR_Op<"insert_member", [
 }
 
 //===----------------------------------------------------------------------===//
+// TupleExtractOp
+//===----------------------------------------------------------------------===//
+
+def CIR_TupleExtractOp : CIR_Op<"tuple.extract", [
+  Pure,
+  TypesMatchWith<"type of 'result' matches vector type of 'tuple'",
+                 "tuple", "result",
+                 "mlir::cast<cir::SveTupleType>($_self).getVectorType()">
+]> {
+  let summary = "Extract a vector from an SVE tuple value";
+  let description = [{
+    The `cir.tuple.extract` operation returns the vector at position `index`
+    of an SVE tuple value. The index must be less than the number of vectors
+    in the tuple.
+
+    Example:
+
+    ```
+    !tuple = !cir.sve_tuple<!cir.vector<[4] x !s32i, sve_data> x 2>
+    %1 = cir.tuple.extract %0[1] : !tuple
+    ```
+  }];
+
+  let arguments = (ins CIR_AnySveTupleType:$tuple, I64Attr:$index);
+  let results = (outs CIR_AnyVectorType:$result);
+
+  let assemblyFormat = [{
+    $tuple `[` $index `]` attr-dict `:` qualified(type($tuple))
+  }];
+
+  let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
+// TupleInsertOp
+//===----------------------------------------------------------------------===//
+
+def CIR_TupleInsertOp : CIR_Op<"tuple.insert", [
+  Pure,
+  AllTypesMatch<["tuple", "result"]>,
+  TypesMatchWith<"type of 'value' matches vector type of 'tuple'",
+                 "tuple", "value",
+                 "mlir::cast<cir::SveTupleType>($_self).getVectorType()">
+]> {
+  let summary = "Replace a vector in an SVE tuple value";
+  let description = [{
+    The `cir.tuple.insert` operation returns a copy of an SVE tuple value with
+    the vector at position `index` replaced by `value`. The index must be less
+    than the number of vectors in the tuple.
+
+    Example:
+
+    ```
+    !tuple = !cir.sve_tuple<!cir.vector<[4] x !s32i, sve_data> x 2>
+    %2 = cir.tuple.insert %0[1], %1 : !tuple
+    ```
+  }];
+
+  let arguments = (ins CIR_AnySveTupleType:$tuple, I64Attr:$index,
+                       CIR_AnyVectorType:$value);
+  let results = (outs CIR_AnySveTupleType:$result);
+
+  let assemblyFormat = [{
+    $tuple `[` $index `]` `,` $value attr-dict `:` qualified(type($tuple))
+  }];
+
+  let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
 // GetElementOp
 //===----------------------------------------------------------------------===//
 
@@ -5148,6 +5221,58 @@ def CIR_LLVMIntrinsicCallOp : CIR_Op<"call_llvm_intrinsic"> {
 }
 
 //===----------------------------------------------------------------------===//
+// NewArrayOp
+//===----------------------------------------------------------------------===//
+
+def CIR_NewArrayOp : CIR_Op<"new_array", [
+  DeclareOpInterfaceMethods<SymbolUserOpInterface>
+]> {
+  let summary = "Allocate memory for an array";
+  let description = [{
+    The `cir.new_array` operation allocates memory for an array. This represents
+    a `new T[n]` expression.
+
+    The `callee` attribute specifies the operator `new` function to call. The
+    `args` are passed onto this function to perform the allocation.
+
+    The result of this operation is a pointer to the allocation.
+
+    The other attributes of this are passed directly onto the call to the
+    callee function.
+
+    Example:
+
+    ```
+    %0 = cir.new_array @_Znam(%size) : (!u64i) -> !cir.ptr<!void>
+    ```
+  }];
+
+  let arguments = (ins
+    FlatSymbolRefAttr:$callee,
+    Variadic<CIR_AnyType>:$args,
+    UnitAttr:$nothrow,
+    UnitAttr:$nounwind,
+    UnitAttr:$willreturn,
+    OptionalAttr<CIR_InlineKindAttr>:$inline_kind,
+    OptionalAttr<CIR_MemoryEffectsAttr>:$memory_effects,
+    OptionalAttr<DictArrayAttr>:$arg_attrs,
+    OptionalAttr<DictArrayAttr>:$res_attrs,
+    DefaultValuedAttr<CIR_CallingConvAttr, "cir::CallingConv::C">
+      :$calling_conv
+  );
+
+  let results = (outs CIR_PointerType:$allocation);
+
+  let assemblyFormat = [{
+    $callee `(` $args `)` `:` functional-type($args, $allocation)
+    prop-dict attr-dict
+  }];
+
+  let hasLLVMLowering = false;
+  let hasCXXABILowering = true;
+}
+
+//===----------------------------------------------------------------------===//
 // DeleteArrayOp
 //===----------------------------------------------------------------------===//
 
@@ -5167,10 +5292,10 @@ def CIR_DeleteArrayOp : CIR_Op<"delete_array"> {
     The `dtor_may_throw` unit property, when present, indicates that the
     element destructor may throw exceptions.
 
-    The `element_align` attribute gives the element type's preferred
-    alignment in bytes, which should be the same value the corresponding `new[]`
-    uses to size its array cookie. It is required when the operation has
-    an `element_dtor` or the `delete_params` takes an allocation size.
+    The `element_align` attribute gives the element type's alignment in bytes,
+    as the C++ ABI uses it to size the array cookie. It must be the same value
+    the corresponding `new[]` used. It is required when the operation has an
+    `element_dtor` or the `delete_params` takes an allocation size.
   }];
 
   let arguments = (ins

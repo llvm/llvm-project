@@ -283,7 +283,7 @@ func.func @test_dyanmic_dims(%arg0: tensor<1x8x16xi8>) {
 // -----
 
 func.func @test_dyanmic_dims(%arg0: tensor<1x8x16xi8>) {
-  // expected-error@+1 {{'tosa.argmin' op illegal: requires specification version compatible with 1.1.draft (got 1.0)}}
+  // expected-error@+1 {{'tosa.argmin' op illegal: requires specification version compatible with 1.1.draft (got 1.0) and requires any of [argmin] profiles/extensions to be specified in the target environment}}
   %1 = tosa.argmin %arg0 axis(1) : (tensor<1x8x16xi8>) -> tensor<1x16xi32>
   return
 }

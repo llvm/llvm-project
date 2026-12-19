@@ -69,7 +69,7 @@ void @llvm.amdgcn.{raw|struct}[.ptr].buffer.load[.async].lds(
     i32 immarg %size,           ; data byte size (immediate): 1/2/4 (12/16 for gfx950)
     [i32 %vindex,]              ; buffer index (per-lane, struct variants only)
     i32 %voffset,               ; offset (per-lane, included in bounds checking)
-    i32 %soffset,               ; offset (wave-uniform, excluded from bounds checking)
+    i32 %soffset,               ; wave-uniform offset (see bounds checking below)
     i32 immarg %offset,         ; offset (immediate, included in bounds checking)
     i32 immarg %cpol)           ; cache policy (immediate)
 ```
@@ -84,6 +84,23 @@ The intrinsics differ in two orthogonal ways:
   indexed buffer addressing.
 - **ptr** vs non-ptr: The `ptr` variants use `ptr addrspace(8)` for the
   buffer resource descriptor; the non-ptr variants use `<4 x i32>`.
+
+(amdgpu-gfx9-raw-buffer-bounds)=
+
+##### Raw Buffer Bounds Checking
+
+On GFX9, in raw mode with indexing, thread-ID addition, and swizzling disabled, the address is out of bounds if:
+
+```text
+zext(voffset) + immoffset >= usub_sat(num_records, soffset)
+```
+
+Here `voffset`, `immoffset`, and `soffset` are the instruction operands, and `num_records` is the buffer resource's size in bytes.
+`voffset` is zero when `offen` is disabled.
+All operands are unsigned: the addition retains its carry in a 33-bit result, and the comparison is unsigned.
+`usub_sat` is 32-bit unsigned subtraction clamped at zero, so `soffset >= num_records` makes every address out of bounds.
+Thus `soffset` participates in this check by reducing the remaining buffer extent.
+Handling of partially out-of-bounds accesses also depends on the instruction.
 
 ### GFX1250
 
