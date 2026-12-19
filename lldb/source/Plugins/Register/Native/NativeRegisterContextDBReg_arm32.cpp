@@ -1,4 +1,4 @@
-//===-- NativeRegisterContextDBReg_arm.cpp --------------------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -6,15 +6,16 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "NativeRegisterContextDBReg_arm.h"
+#include "NativeRegisterContextDBReg_arm32.h"
 
+#include "lldb/Register/RegisterValue.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
-#include "lldb/Register/RegisterValue.h"
 
 using namespace lldb_private;
 
-uint32_t NativeRegisterContextDBReg_arm::GetWatchpointSize(uint32_t wp_index) {
+uint32_t
+NativeRegisterContextDBReg_arm32::GetWatchpointSize(uint32_t wp_index) {
   Log *log = GetLog(LLDBLog::Watchpoints);
   LLDB_LOG(log, "wp_index: {0}", wp_index);
 
@@ -33,7 +34,7 @@ uint32_t NativeRegisterContextDBReg_arm::GetWatchpointSize(uint32_t wp_index) {
 }
 
 std::optional<NativeRegisterContextDBReg::WatchpointDetails>
-NativeRegisterContextDBReg_arm::AdjustWatchpoint(
+NativeRegisterContextDBReg_arm32::AdjustWatchpoint(
     const WatchpointDetails &details) {
   auto [size, addr] = details;
 
@@ -59,7 +60,7 @@ NativeRegisterContextDBReg_arm::AdjustWatchpoint(
 }
 
 NativeRegisterContextDBReg::BreakpointDetails
-NativeRegisterContextDBReg_arm::AdjustBreakpoint(
+NativeRegisterContextDBReg_arm32::AdjustBreakpoint(
     const BreakpointDetails &details) {
   BreakpointDetails bd = details;
   // Use size to get a hint of arm vs thumb modes.
@@ -79,7 +80,7 @@ NativeRegisterContextDBReg_arm::AdjustBreakpoint(
   return bd;
 }
 
-uint32_t NativeRegisterContextDBReg_arm::MakeBreakControlValue(size_t size) {
+uint32_t NativeRegisterContextDBReg_arm32::MakeBreakControlValue(size_t size) {
   switch (size) {
   case 2:
     return (0x3 << 5) | 7;
@@ -92,8 +93,8 @@ uint32_t NativeRegisterContextDBReg_arm::MakeBreakControlValue(size_t size) {
 }
 
 uint32_t
-NativeRegisterContextDBReg_arm::MakeWatchControlValue(size_t size,
-                                                      uint32_t watch_flags) {
+NativeRegisterContextDBReg_arm32::MakeWatchControlValue(size_t size,
+                                                        uint32_t watch_flags) {
   // We can only watch up to four bytes that follow a 4 byte aligned address
   // per watchpoint register pair, so make sure we can properly encode this.
   // We assume that the address was 4 byte aligned by AdjustWatchpoint.
