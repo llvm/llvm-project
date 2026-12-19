@@ -303,9 +303,9 @@ static bool foldVGPRCopyIntoRegSequence(MachineInstr &MI,
   if (tryChangeVGPRtoSGPRinCopy(CopyUse, TRI, TII))
     return true;
 
-  // TODO: Could have multiple extracts?
-  unsigned SubReg = CopyUse.getOperand(1).getSubReg();
-  if (SubReg != AMDGPU::NoSubRegister)
+  // The fold reuses the REG_SEQUENCE indices unchanged, so it cannot
+  // account for a subregister on either side of the copy.
+  if (!CopyUse.isFullCopy())
     return false;
 
   MRI.setRegClass(DstReg, DstRC);
