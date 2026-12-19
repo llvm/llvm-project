@@ -160,6 +160,9 @@ public:
   /// (not an MDNode, or MDNode::isResolved() returns true).
   Metadata *mapMetadata(const Metadata *MD);
 
+  /// Maps a DebugLoc, similar to mapMetadata.
+  DebugLoc mapDebugLoc(DebugLoc MD);
+
   void scheduleMapGlobalInitializer(GlobalVariable &GV, Constant &Init,
                                     unsigned MCID);
   void scheduleMapAppendingVariable(GlobalVariable &GV, GlobalVariable *OldGV,
@@ -547,8 +550,8 @@ Value *Mapper::mapValue(const Value *V) {
 
 void Mapper::remapDbgRecord(DbgRecord &DR) {
   // Remap DILocations.
-  auto *MappedDILoc = mapMetadata(DR.getDebugLoc());
-  DR.setDebugLoc(DebugLoc(cast<DILocation>(MappedDILoc)));
+  auto MappedDILoc = mapDebugLoc(DR.getDebugLoc());
+  DR.setDebugLoc(MappedDILoc);
 
   if (DbgLabelRecord *DLR = dyn_cast<DbgLabelRecord>(&DR)) {
     // Remap labels.
@@ -923,6 +926,11 @@ Metadata *Mapper::mapMetadata(const Metadata *MD) {
     return *NewMD;
 
   return MDNodeMapper(*this).map(*cast<MDNode>(MD));
+}
+
+DebugLoc Mapper::mapDebugLoc(DebugLoc DL) {
+  return DebugLoc::getFromMDNode(
+      cast_if_present<DILocation>(mapMetadata(DL.getAsMDNode())));
 }
 
 void Mapper::flush() {
