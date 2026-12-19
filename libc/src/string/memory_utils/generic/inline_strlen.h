@@ -14,6 +14,7 @@
 #include "src/__support/common.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/optimization.h"
+#include "src/string/memory_utils/utils.h"
 
 namespace LIBC_NAMESPACE_DECL {
 namespace clang_vector {
@@ -29,13 +30,14 @@ shift_mask(cpp::simd_mask<char> mask, size_t shift) {
 LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE size_t string_length(const char *src) {
   constexpr cpp::simd<char> null_byte = cpp::splat('\0');
 
-  size_t alignment = alignof(cpp::simd<char>);
-  const cpp::simd<char> *aligned = reinterpret_cast<const cpp::simd<char> *>(
-      __builtin_align_down(src, alignment));
+  // The first load must stay in the aligned block of the vector size. The
+  // alignment of the vector type can be smaller than its size.
+  size_t offset = distance_to_align_down<sizeof(cpp::simd<char>)>(src);
+  const cpp::simd<char> *aligned =
+      reinterpret_cast<const cpp::simd<char> *>(src - offset);
 
   cpp::simd<char> chars = cpp::load<cpp::simd<char>>(aligned, /*aligned=*/true);
   cpp::simd_mask<char> mask = chars == null_byte;
-  size_t offset = src - reinterpret_cast<const char *>(aligned);
   if (cpp::any_of(shift_mask<char>(mask, offset)))
     return cpp::find_first_set(shift_mask<char>(mask, offset));
 
