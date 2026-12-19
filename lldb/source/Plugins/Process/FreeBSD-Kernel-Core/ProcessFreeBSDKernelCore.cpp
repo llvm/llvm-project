@@ -190,17 +190,19 @@ lldb::ProcessSP ProcessFreeBSDKernelCore::CreateInstance(
     lldb::TargetSP target_sp, ListenerSP listener_sp,
     const FileSpec *crash_file, bool can_connect) {
   ModuleSP executable = target_sp->GetExecutableModule();
-  if (crash_file && !can_connect && executable) {
-    char errbuf[_POSIX2_LINE_MAX];
-    kvm_t *kvm = OpenKVM(executable, *crash_file, O_RDONLY, errbuf);
-    if (kvm) {
-      kvm_close(kvm);
-      return std::make_shared<ProcessFreeBSDKernelCore>(target_sp, listener_sp,
-                                                        *crash_file);
-    }
+  if (!crash_file || can_connect || !executable)
+    return nullptr;
+
+  char errbuf[_POSIX2_LINE_MAX];
+  kvm_t *kvm = OpenKVM(executable, *crash_file, O_RDONLY, errbuf);
+  if (!kvm) {
     LLDB_LOGF(GetLog(LLDBLog::Process), "FreeBSD-Kernel-Core: %s", errbuf);
+    return nullptr;
   }
-  return nullptr;
+
+  kvm_close(kvm);
+  return std::make_shared<ProcessFreeBSDKernelCore>(target_sp, listener_sp,
+                                                    *crash_file);
 }
 
 void ProcessFreeBSDKernelCore::Initialize() {
@@ -612,7 +614,7 @@ ProcessFreeBSDKernelCore::DoReadMemory(const ProcessAddress &process_addr,
 
 lldb::addr_t ProcessFreeBSDKernelCore::FindSymbol(const char *name) {
   ModuleSP mod_sp = GetTarget().GetExecutableModule();
-  const Symbol *sym = mod_sp->FindFirstSymbolWithNameAndType(ConstString(name));
+  const Symbol *sym = mod_sp->FindFirstSymbolWithNameAndType(name);
   return sym ? sym->GetLoadAddress(&GetTarget()) : LLDB_INVALID_ADDRESS;
 }
 
@@ -622,7 +624,7 @@ int ProcessFreeBSDKernelCore::ResolveKVMSymbol(const char *name,
     return 1;
 
   const Symbol *symbol =
-      g_kvm_kernel_module->FindFirstSymbolWithNameAndType(ConstString(name));
+      g_kvm_kernel_module->FindFirstSymbolWithNameAndType(name);
   if (!symbol)
     return 1;
 

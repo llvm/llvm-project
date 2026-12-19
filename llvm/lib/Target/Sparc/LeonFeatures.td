@@ -40,27 +40,17 @@ def InsertNOPLoad: SubtargetFeature<
   "insertnopload",
   "InsertNOPLoad",
   "true",
-  "LEON3 erratum fix: Insert a NOP instruction after every single-cycle load instruction when the next instruction is another load/store instruction"
->;
-
-def DetectRoundChange : SubtargetFeature<
-  "detectroundchange",
-  "DetectRoundChange",
-  "true",
-  "LEON3 erratum detection: Detects any rounding mode change "
-  "request: use only the round-to-nearest rounding mode"
->;
-
-def FixAllFDIVSQRT : SubtargetFeature<
-  "fixallfdivsqrt",
-  "FixAllFDIVSQRT",
-  "true",
-  "LEON erratum fix: Fix FDIVS/FDIVD/FSQRTS/FSQRTD instructions with NOPs and floating-point store"
+  "LEON erratum fix: Insert a NOP instruction after every load instruction"
 >;
 
 def LeonCycleCounter
   : SubtargetFeature<"leoncyclecounter", "HasLeonCycleCounter", "true",
                      "Use the Leon cycle counter register">;
+
+def LeonStbarOptions
+  : SubtargetFeature<"leonstbar", "HasLeonStbarOptions", "true",
+                     "Enable the LEON5 STBAR barrier and write-combining "
+                     "options">;
 
 def FixTN0009 : SubtargetFeature<
   "fix-tn0009",
@@ -95,4 +85,13 @@ def FixTN0013 : SubtargetFeature<
   "FixTN0013",
   "true",
   "Enable workaround for errata described in GRLIB-TN-0013"
+>;
+
+// The estimate behind this follows the LEON5 pairing rules and scheduling
+// model, so it is only valid for LEON5.
+def TuneLeon5LoopAlign : SubtargetFeature<
+  "leon5-loop-align",
+  "UseLeon5LoopAlign",
+  "true",
+  "Align loops so that their instructions pair best on LEON5"
 >;

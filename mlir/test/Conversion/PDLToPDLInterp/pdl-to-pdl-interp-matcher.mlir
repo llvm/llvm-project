@@ -130,6 +130,33 @@ module @constraint_with_result_multiple {
 
 // -----
 
+// CHECK-LABEL: module @constraint_with_result_in_sibling_branches
+module @constraint_with_result_in_sibling_branches {
+  // Check that when the same constraint is generated in sibling branches of the
+  // matcher tree, each branch uses the result of its own apply_constraint.
+
+  // CHECK: func @matcher(%[[ROOT:.*]]: !pdl.operation)
+  // CHECK: pdl_interp.switch_operation_name of %[[ROOT]] to ["test.a", "test.b"](^[[A:.*]], ^[[B:.*]]) -> ^{{.*}}
+  // CHECK: ^[[A]]:
+  // CHECK: %[[ATTR_A:.*]] = pdl_interp.apply_constraint "get_attr"(%[[ROOT]]
+  // CHECK: pdl_interp.record_match @rewriters::@rewrite_a(%[[ROOT]], %[[ATTR_A]] : !pdl.operation, !pdl.attribute)
+  // CHECK: ^[[B]]:
+  // CHECK: %[[ATTR_B:.*]] = pdl_interp.apply_constraint "get_attr"(%[[ROOT]]
+  // CHECK: pdl_interp.record_match @rewriters::@rewrite_b(%[[ROOT]], %[[ATTR_B]] : !pdl.operation, !pdl.attribute)
+  pdl.pattern @rewrite_a : benefit(1) {
+    %root = operation "test.a"
+    %attr = apply_native_constraint "get_attr"(%root : !pdl.operation) : !pdl.attribute
+    rewrite %root with "rewriter"(%attr : !pdl.attribute)
+  }
+  pdl.pattern @rewrite_b : benefit(1) {
+    %root = operation "test.b"
+    %attr = apply_native_constraint "get_attr"(%root : !pdl.operation) : !pdl.attribute
+    rewrite %root with "rewriter"(%attr : !pdl.attribute)
+  }
+}
+
+// -----
+
 // CHECK-LABEL: module @negated_constraint
 module @negated_constraint {
   // CHECK: func @matcher(%[[ROOT:.*]]: !pdl.operation)
@@ -754,5 +781,25 @@ module @common_connector_range {
     %vals2 = results of %inter
     %rootC = operation (%vals2 : !pdl.range<value>)
     rewrite with "rewriter"(%rootA, %rootB, %rootC : !pdl.operation, !pdl.operation, !pdl.operation)
+  }
+}
+
+// -----
+
+// CHECK-LABEL: module @repeated_result_operand
+module @repeated_result_operand {
+  // Check that a result used for several operands requires those operands to
+  // be the same value.
+
+  // CHECK: func @matcher(%[[ROOT:.*]]: !pdl.operation)
+  // CHECK-DAG: %[[OPERAND0:.*]] = pdl_interp.get_operand 0 of %[[ROOT]]
+  // CHECK-DAG: %[[OPERAND1:.*]] = pdl_interp.get_operand 1 of %[[ROOT]]
+  // CHECK-DAG: pdl_interp.are_equal %[[OPERAND0]], %[[OPERAND1]] : !pdl.value
+  pdl.pattern : benefit(1) {
+    %types = types
+    %def = operation "test.def" -> (%types : !pdl.range<type>)
+    %result = result 0 of %def
+    %root = operation "test.add"(%result, %result : !pdl.value, !pdl.value)
+    rewrite %root with "rewriter"
   }
 }

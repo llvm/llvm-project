@@ -123,26 +123,7 @@ using InstOverlapIntervalsTy = MapVector<Instruction *, OverlapIntervalsTy>;
 /// Returns true if the end of this instruction can be safely shortened in
 /// length.
 static bool isShortenableAtTheEnd(Instruction *I) {
-  // Don't shorten stores for now
-  if (isa<StoreInst>(I))
-    return false;
-
-  if (IntrinsicInst *II = dyn_cast<IntrinsicInst>(I)) {
-    switch (II->getIntrinsicID()) {
-      default: return false;
-      case Intrinsic::memset:
-      case Intrinsic::memcpy:
-      case Intrinsic::memcpy_element_unordered_atomic:
-      case Intrinsic::memset_element_unordered_atomic:
-        // Do shorten memory intrinsics.
-        // FIXME: Add memmove if it's also safe to transform.
-        return true;
-    }
-  }
-
-  // Don't shorten libcalls calls for now.
-
-  return false;
+  return isa<AnyMemIntrinsic>(I);
 }
 
 /// Returns true if the beginning of this instruction can be safely shortened
@@ -151,19 +132,6 @@ static bool isShortenableAtTheBeginning(Instruction *I) {
   // FIXME: Handle only memset for now. Supporting memcpy/memmove should be
   // easily done by offsetting the source address.
   return isa<AnyMemSetInst>(I);
-}
-
-static std::optional<TypeSize> getPointerSize(const Value *V,
-                                              const DataLayout &DL,
-                                              const TargetLibraryInfo &TLI,
-                                              const Function *F) {
-  uint64_t Size;
-  ObjectSizeOpts Opts;
-  Opts.NullIsUnknownSize = NullPointerIsDefined(F);
-
-  if (getObjectSize(V, Size, DL, &TLI, Opts))
-    return TypeSize::getFixed(Size);
-  return std::nullopt;
 }
 
 namespace {
@@ -621,6 +589,15 @@ static bool tryToShorten(Instruction *DeadI, int64_t &DeadStart,
       return false;
   }
 
+  Value *OrigDest = DeadIntrinsic->getRawDest();
+  const DataLayout &DL = DeadI->getDataLayout();
+  Type *IndexTy = DL.getIndexType(OrigDest->getType());
+
+  // The GEP index for the new begin must fit as signed.
+  if (!IsOverwriteEnd &&
+      !isUIntN(IndexTy->getIntegerBitWidth() - 1, ToRemoveSize))
+    return false;
+
   LLVM_DEBUG(dbgs() << "DSE: Remove Dead Store:\n  OW "
                     << (IsOverwriteEnd ? "END" : "BEGIN") << ": " << *DeadI
                     << "\n  KILLER [" << ToRemoveStart << ", "
@@ -629,10 +606,8 @@ static bool tryToShorten(Instruction *DeadI, int64_t &DeadStart,
   DeadIntrinsic->setLength(NewSize);
   DeadIntrinsic->setDestAlignment(PrefAlign);
 
-  Value *OrigDest = DeadIntrinsic->getRawDest();
   if (!IsOverwriteEnd) {
-    Value *Indices[1] = {
-        ConstantInt::get(DeadIntrinsic->getLength()->getType(), ToRemoveSize)};
+    Value *Indices[1] = {ConstantInt::get(IndexTy, ToRemoveSize)};
     Instruction *NewDestGEP = GetElementPtrInst::CreateInBounds(
         Type::getInt8Ty(DeadIntrinsic->getContext()), OrigDest, Indices, "",
         DeadI->getIterator());
@@ -890,6 +865,50 @@ getIntersectedInitRangeList(ArrayRef<ArgumentInitInfo> Args,
 
 namespace {
 
+/// Cached information about the killing location.
+struct KillingLocInfo {
+  const Instruction *I;
+  const MemoryLocation &Loc;
+  const Value *UndObj;
+
+  // Cache for the object size. Use separate boolean so that std::nullopt can
+  // still represent "size unknown" as opposed to "size not computed yet".
+  mutable bool ObjSizeComputed = false;
+  mutable std::optional<TypeSize> ObjSize;
+
+  // Cache for the base pointer and constant offset of the location.
+  mutable std::optional<std::pair<const Value *, APInt>> BaseAndOffset;
+
+  KillingLocInfo(const Instruction *I, const MemoryLocation &Loc,
+                 const Value *UndObj)
+      : I(I), Loc(Loc), UndObj(UndObj) {}
+
+  KillingLocInfo(const Instruction *I, const MemoryLocation &Loc)
+      : KillingLocInfo(I, Loc, getUnderlyingObject(Loc.Ptr)) {}
+
+  std::optional<TypeSize>
+  getBaseObjectSize(const DataLayout &DL, const TargetLibraryInfo &TLI) const {
+    if (!ObjSizeComputed) {
+      ObjSizeComputed = true;
+      ObjSize = ::getBaseObjectSize(UndObj, DL, &TLI);
+    }
+    return ObjSize;
+  }
+
+  /// Returns the location's pointer decomposed into a base pointer and a
+  /// constant offset.
+  const std::pair<const Value *, APInt> &
+  getBaseAndOffset(const DataLayout &DL) const {
+    if (!BaseAndOffset) {
+      APInt Offset(DL.getIndexTypeSizeInBits(Loc.Ptr->getType()), 0);
+      const Value *Base = Loc.Ptr->stripAndAccumulateConstantOffsets(
+          DL, Offset, /*AllowNonInbounds=*/true);
+      BaseAndOffset.emplace(Base, std::move(Offset));
+    }
+    return *BaseAndOffset;
+  }
+};
+
 struct DSEState {
   const ScalarOptions &Opts;
   Function &F;
@@ -957,17 +976,17 @@ struct DSEState {
   LocationSize strengthenLocationSize(const Instruction *I,
                                       LocationSize Size) const;
 
-  /// Return 'OW_Complete' if a store to the 'KillingLoc' location (by \p
-  /// KillingI instruction) completely overwrites a store to the 'DeadLoc'
-  /// location (by \p DeadI instruction).
-  /// Return OW_MaybePartial if \p KillingI does not completely overwrite
-  /// \p DeadI, but they both write to the same underlying object. In that
-  /// case, use isPartialOverwrite to check if \p KillingI partially overwrites
-  /// \p DeadI. Returns 'OR_None' if \p KillingI is known to not overwrite the
-  /// \p DeadI. Returns 'OW_Unknown' if nothing can be determined.
-  OverwriteResult isOverwrite(const Instruction *KillingI,
+  /// Return 'OW_Complete' if a store to the killing location (by the killing
+  /// instruction) completely overwrites a store to the 'DeadLoc' location
+  /// (by \p DeadI instruction).
+  /// Return OW_MaybePartial if the killing instruction does not completely
+  /// overwrite \p DeadI, but they both write to the same underlying object.
+  /// In that case, use isPartialOverwrite to check if the killing instruction
+  /// partially overwrites \p DeadI. Returns 'OR_None' if the killing
+  /// instruction is known to not overwrite the \p DeadI. Returns 'OW_Unknown'
+  /// if nothing can be determined.
+  OverwriteResult isOverwrite(const KillingLocInfo &KillingInfo,
                               const Instruction *DeadI,
-                              const MemoryLocation &KillingLoc,
                               const MemoryLocation &DeadLoc,
                               int64_t &KillingOff, int64_t &DeadOff);
 
@@ -1196,30 +1215,27 @@ LocationSize DSEState::strengthenLocationSize(const Instruction *I,
   return Size;
 }
 
-OverwriteResult DSEState::isOverwrite(const Instruction *KillingI,
+OverwriteResult DSEState::isOverwrite(const KillingLocInfo &KillingInfo,
                                       const Instruction *DeadI,
-                                      const MemoryLocation &KillingLoc,
                                       const MemoryLocation &DeadLoc,
                                       int64_t &KillingOff, int64_t &DeadOff) {
   // AliasAnalysis does not always account for loops. Limit overwrite checks
   // to dependencies for which we can guarantee they are independent of any
   // loops they are in.
-  if (!isGuaranteedLoopIndependent(DeadI, KillingI, DeadLoc))
+  if (!isGuaranteedLoopIndependent(DeadI, KillingInfo.I, DeadLoc))
     return OW_Unknown;
 
   LocationSize KillingLocSize =
-      strengthenLocationSize(KillingI, KillingLoc.Size);
+      strengthenLocationSize(KillingInfo.I, KillingInfo.Loc.Size);
   const Value *DeadPtr = DeadLoc.Ptr->stripPointerCasts();
-  const Value *KillingPtr = KillingLoc.Ptr->stripPointerCasts();
   const Value *DeadUndObj = getUnderlyingObject(DeadPtr);
-  const Value *KillingUndObj = getUnderlyingObject(KillingPtr);
 
   // Check whether the killing store overwrites the whole object, in which
   // case the size/offset of the dead store does not matter.
-  if (DeadUndObj == KillingUndObj && KillingLocSize.isPrecise() &&
-      isIdentifiedObject(KillingUndObj)) {
+  if (DeadUndObj == KillingInfo.UndObj && KillingLocSize.isPrecise() &&
+      isIdentifiedObject(KillingInfo.UndObj)) {
     std::optional<TypeSize> KillingUndObjSize =
-        getPointerSize(KillingUndObj, DL, TLI, &F);
+        KillingInfo.getBaseObjectSize(DL, TLI);
     if (KillingUndObjSize && *KillingUndObjSize == KillingLocSize.getValue())
       return OW_Complete;
   }
@@ -1229,18 +1245,18 @@ OverwriteResult DSEState::isOverwrite(const Instruction *KillingI,
   if (!KillingLocSize.isPrecise() || !DeadLoc.Size.isPrecise()) {
     // In case no constant size is known, try to an IR values for the number
     // of bytes written and check if they match.
-    const auto *KillingMemI = dyn_cast<MemIntrinsic>(KillingI);
+    const auto *KillingMemI = dyn_cast<MemIntrinsic>(KillingInfo.I);
     const auto *DeadMemI = dyn_cast<MemIntrinsic>(DeadI);
     if (KillingMemI && DeadMemI) {
       const Value *KillingV = KillingMemI->getLength();
       const Value *DeadV = DeadMemI->getLength();
-      if (KillingV == DeadV && BatchAA.isMustAlias(DeadLoc, KillingLoc))
+      if (KillingV == DeadV && BatchAA.isMustAlias(DeadLoc, KillingInfo.Loc))
         return OW_Complete;
     }
 
     // Masked stores have imprecise locations, but we can reason about them
     // to some extent.
-    return isMaskedStoreOverwrite(KillingI, DeadI, BatchAA);
+    return isMaskedStoreOverwrite(KillingInfo.I, DeadI, BatchAA);
   }
 
   const TypeSize KillingSize = KillingLocSize.getValue();
@@ -1254,7 +1270,7 @@ OverwriteResult DSEState::isOverwrite(const Instruction *KillingI,
   // Only query AA if the constant offsets cannot be compared.
   auto CheckAA = [&]() {
     // Query the alias information
-    AliasResult AAR = BatchAA.alias(KillingLoc, DeadLoc);
+    AliasResult AAR = BatchAA.alias(KillingInfo.Loc, DeadLoc);
 
     // If the start pointers are the same, we just have to compare sizes to see
     // if the killing store was larger than the dead store.
@@ -1276,19 +1292,22 @@ OverwriteResult DSEState::isOverwrite(const Instruction *KillingI,
     // bounds access overwrites whole object as well) then it is assumed to
     // completely overwrite any store to the same object even if they don't
     // actually alias (see next check).
-    if (DeadUndObj != KillingUndObj && AAR == AliasResult::NoAlias)
+    if (DeadUndObj != KillingInfo.UndObj && AAR == AliasResult::NoAlias)
       return OW_None;
     return OW_Unknown;
   };
 
   // If we can't resolve the same pointers to the same object, then we can't
   // analyze them at all.
-  if (DeadUndObj != KillingUndObj)
+  if (DeadUndObj != KillingInfo.UndObj)
     return CheckAA();
+
+  const auto &[KillingBasePtr, KillingBaseOff] =
+      KillingInfo.getBaseAndOffset(DL);
 
   // Offsets in different address spaces may wrap at different widths.
   unsigned IdxWidth = DL.getIndexTypeSizeInBits(DeadPtr->getType());
-  if (IdxWidth != DL.getIndexTypeSizeInBits(KillingPtr->getType()))
+  if (IdxWidth != KillingBaseOff.getBitWidth())
     return CheckAA();
 
   // Okay, we have stores to two completely different pointers.  Try to
@@ -1297,11 +1316,8 @@ OverwriteResult DSEState::isOverwrite(const Instruction *KillingI,
   DeadOff = 0;
   KillingOff = 0;
   APInt DeadBaseOff(IdxWidth, 0);
-  APInt KillingBaseOff(IdxWidth, 0);
   const Value *DeadBasePtr = DeadPtr->stripAndAccumulateConstantOffsets(
       DL, DeadBaseOff, /*AllowNonInbounds=*/true);
-  const Value *KillingBasePtr = KillingPtr->stripAndAccumulateConstantOffsets(
-      DL, KillingBaseOff, /*AllowNonInbounds=*/true);
 
   // If the base pointers still differ, we have two completely different
   // stores.
@@ -1461,7 +1477,7 @@ bool DSEState::isCompleteOverwrite(const MemoryLocation &DefLoc,
 
   int64_t InstWriteOffset, DepWriteOffset;
   if (auto CC = getLocForWrite(UseInst))
-    return isOverwrite(UseInst, DefInst, *CC, DefLoc, InstWriteOffset,
+    return isOverwrite({UseInst, *CC}, DefInst, DefLoc, InstWriteOffset,
                        DepWriteOffset) == OW_Complete;
   return false;
 }
@@ -1512,7 +1528,7 @@ DSEState::getLocForTerminator(Instruction *I) const {
     if (CB->getIntrinsicID() == Intrinsic::lifetime_end)
       return {
           std::make_pair(MemoryLocation::getForArgument(CB, 0, &TLI), false)};
-    if (Value *FreedOp = getFreedOperand(CB, &TLI))
+    if (Value *FreedOp = getFreedOperand(CB))
       return {std::make_pair(MemoryLocation::getAfter(FreedOp), true)};
   }
 
@@ -1522,7 +1538,7 @@ DSEState::getLocForTerminator(Instruction *I) const {
 bool DSEState::isMemTerminatorInst(Instruction *I) const {
   auto *CB = dyn_cast<CallBase>(I);
   return CB && (CB->getIntrinsicID() == Intrinsic::lifetime_end ||
-                getFreedOperand(CB, &TLI) != nullptr);
+                getFreedOperand(CB) != nullptr);
 }
 
 bool DSEState::isMemTerminator(const MemoryLocation &Loc, Instruction *AccessI,
@@ -1533,21 +1549,21 @@ bool DSEState::isMemTerminator(const MemoryLocation &Loc, Instruction *AccessI,
   if (!MaybeTermLoc)
     return false;
 
+  const auto &TermLoc = MaybeTermLoc->first;
+  const Value *TermUnderlyingObj = getUnderlyingObject(TermLoc.Ptr);
   // If the terminator is a free-like call, all accesses to the underlying
   // object can be considered terminated.
-  if (getUnderlyingObject(Loc.Ptr) !=
-      getUnderlyingObject(MaybeTermLoc->first.Ptr))
+  if (getUnderlyingObject(Loc.Ptr) != TermUnderlyingObj)
     return false;
 
-  auto TermLoc = MaybeTermLoc->first;
   if (MaybeTermLoc->second) {
     const Value *LocUO = getUnderlyingObject(Loc.Ptr);
     return BatchAA.isMustAlias(TermLoc.Ptr, LocUO);
   }
   int64_t InstWriteOffset = 0;
   int64_t DepWriteOffset = 0;
-  return isOverwrite(MaybeTerm, AccessI, TermLoc, Loc, InstWriteOffset,
-                     DepWriteOffset) == OW_Complete;
+  return isOverwrite({MaybeTerm, TermLoc, TermUnderlyingObj}, AccessI, Loc,
+                     InstWriteOffset, DepWriteOffset) == OW_Complete;
 }
 
 bool DSEState::isReadClobber(const MemoryLocation &DefLoc,
@@ -1610,6 +1626,7 @@ std::optional<MemoryAccess *> DSEState::getDomMemoryDef(
 
   MemoryAccess *Current = StartAccess;
   Instruction *KillingI = KillingDef->getMemoryInst();
+  KillingLocInfo KillingInfo(KillingI, KillingLoc, KillingUndObj);
   LLVM_DEBUG(dbgs() << "  trying to get dominating access\n");
 
   // Only optimize defining access of KillingDef when directly starting at its
@@ -1729,8 +1746,8 @@ std::optional<MemoryAccess *> DSEState::getDomMemoryDef(
     } else {
       int64_t KillingOffset = 0;
       int64_t DeadOffset = 0;
-      auto OR = isOverwrite(KillingI, CurrentI, KillingLoc, *CurrentLoc,
-                            KillingOffset, DeadOffset);
+      auto OR = isOverwrite(KillingInfo, CurrentI, *CurrentLoc, KillingOffset,
+                            DeadOffset);
       if (CanOptimize) {
         // CurrentDef is the earliest write clobber of KillingDef. Use it as
         // optimized access. Do not optimize if CurrentDef is already the
@@ -2358,7 +2375,7 @@ bool DSEState::storeIsNoop(MemoryDef *Def, const Value *DefUO) {
 
   if (StoredConstant) {
     Constant *InitC =
-        getInitialValueOfAllocation(DefUO, &TLI, StoredConstant->getType());
+        getInitialValueOfAllocation(DefUO, StoredConstant->getType());
     // If the clobbering access is LiveOnEntry, no instructions between them
     // can modify the memory location.
     if (InitC && InitC == StoredConstant)
@@ -2370,7 +2387,11 @@ bool DSEState::storeIsNoop(MemoryDef *Def, const Value *DefUO) {
     return false;
 
   if (auto *LoadI = dyn_cast<LoadInst>(Store->getOperand(0))) {
-    if (LoadI->getPointerOperand() == Store->getOperand(1)) {
+    bool AccessesSameLoc =
+        LoadI->getPointerOperand() == Store->getPointerOperand() ||
+        BatchAA.isMustAlias(MemoryLocation::get(LoadI),
+                            MemoryLocation::get(Store));
+    if (AccessesSameLoc) {
       // Get the defining access for the load.
       auto *LoadAccess = MSSA.getMemoryAccess(LoadI)->getDefiningAccess();
       // Fast path: the defining accesses are the same.
@@ -2472,7 +2493,7 @@ bool DSEState::eliminateRedundantStoresOfExistingValues() {
             return false;
           int64_t InstWriteOffset = 0;
           int64_t DepWriteOffset = 0;
-          auto OR = isOverwrite(UpperInst, DefInst, *UpperLoc, *MaybeDefLoc,
+          auto OR = isOverwrite({UpperInst, *UpperLoc}, DefInst, *MaybeDefLoc,
                                 InstWriteOffset, DepWriteOffset);
           Value *StoredByte = isBytewiseValue(SI->getValueOperand(), DL);
           return StoredByte && StoredByte == MemSetI->getOperand(1) &&
@@ -2658,8 +2679,9 @@ DSEState::eliminateDeadDefs(const MemoryLocationWrapper &KillingLocWrapper) {
       int64_t KillingOffset = 0;
       int64_t DeadOffset = 0;
       OverwriteResult OR =
-          isOverwrite(KillingLocWrapper.DefInst, DeadLocWrapper.DefInst,
-                      KillingLocWrapper.MemLoc, DeadLocWrapper.MemLoc,
+          isOverwrite({KillingLocWrapper.DefInst, KillingLocWrapper.MemLoc,
+                       KillingLocWrapper.UnderlyingObject},
+                      DeadLocWrapper.DefInst, DeadLocWrapper.MemLoc,
                       KillingOffset, DeadOffset);
       if (OR == OW_MaybePartial) {
         auto &IOL = IOLs[DeadLocWrapper.DefInst->getParent()];

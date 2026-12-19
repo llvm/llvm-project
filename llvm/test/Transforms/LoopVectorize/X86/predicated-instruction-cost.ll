@@ -159,9 +159,9 @@ exit:
 ; Test case where scatter is legal (skylake-avx512) and stores are in predicated
 ; blocks. The cost model should not apply the emulated mask hack for stores when
 ; scatter is legal.
-define i32 @predicated_store_with_scatter_legal(ptr %dst, i64 %n) #0 {
+define i32 @predicated_store_with_scatter_legal(ptr %dst, ptr noalias %dst.2, i64 %n) #0 {
 ; CHECK-LABEL: define i32 @predicated_store_with_scatter_legal(
-; CHECK-SAME: ptr [[DST:%.*]], i64 [[N:%.*]]) #[[ATTR0:[0-9]+]] {
+; CHECK-SAME: ptr [[DST:%.*]], ptr noalias [[DST_2:%.*]], i64 [[N:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[TMP0:%.*]] = add i64 [[N]], 1
 ; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[TMP0]], 24
@@ -181,56 +181,56 @@ define i32 @predicated_store_with_scatter_legal(ptr %dst, i64 %n) #0 {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_STORE_CONTINUE14:.*]] ]
 ; CHECK-NEXT:    [[VEC_IND:%.*]] = phi <8 x i64> [ <i64 0, i64 1, i64 2, i64 3, i64 4, i64 5, i64 6, i64 7>, %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[PRED_STORE_CONTINUE14]] ]
-; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr { i32, i32, [4 x i32], i32, i32, i32 }, ptr [[DST]], <8 x i64> [[VEC_IND]]
+; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr [36 x i8], ptr [[DST]], <8 x i64> [[VEC_IND]]
 ; CHECK-NEXT:    [[WIDE_MASKED_GATHER:%.*]] = call <8 x i32> @llvm.masked.gather.v8i32.v8p0(<8 x ptr> align 4 [[TMP4]], <8 x i1> splat (i1 true), <8 x i32> poison)
 ; CHECK-NEXT:    [[TMP6:%.*]] = sext <8 x i32> [[WIDE_MASKED_GATHER]] to <8 x i64>
 ; CHECK-NEXT:    [[TMP7:%.*]] = icmp sgt <8 x i64> zeroinitializer, [[TMP6]]
 ; CHECK-NEXT:    [[TMP8:%.*]] = extractelement <8 x i1> [[TMP7]], i64 0
 ; CHECK-NEXT:    br i1 [[TMP8]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
 ; CHECK:       [[PRED_STORE_IF]]:
-; CHECK-NEXT:    store i32 0, ptr null, align 4
+; CHECK-NEXT:    store i32 0, ptr [[DST_2]], align 4
 ; CHECK-NEXT:    br label %[[PRED_STORE_CONTINUE]]
 ; CHECK:       [[PRED_STORE_CONTINUE]]:
 ; CHECK-NEXT:    [[TMP9:%.*]] = extractelement <8 x i1> [[TMP7]], i64 1
 ; CHECK-NEXT:    br i1 [[TMP9]], label %[[PRED_STORE_IF1:.*]], label %[[PRED_STORE_CONTINUE2:.*]]
 ; CHECK:       [[PRED_STORE_IF1]]:
-; CHECK-NEXT:    store i32 0, ptr null, align 4
+; CHECK-NEXT:    store i32 0, ptr [[DST_2]], align 4
 ; CHECK-NEXT:    br label %[[PRED_STORE_CONTINUE2]]
 ; CHECK:       [[PRED_STORE_CONTINUE2]]:
 ; CHECK-NEXT:    [[TMP10:%.*]] = extractelement <8 x i1> [[TMP7]], i64 2
 ; CHECK-NEXT:    br i1 [[TMP10]], label %[[PRED_STORE_IF3:.*]], label %[[PRED_STORE_CONTINUE4:.*]]
 ; CHECK:       [[PRED_STORE_IF3]]:
-; CHECK-NEXT:    store i32 0, ptr null, align 4
+; CHECK-NEXT:    store i32 0, ptr [[DST_2]], align 4
 ; CHECK-NEXT:    br label %[[PRED_STORE_CONTINUE4]]
 ; CHECK:       [[PRED_STORE_CONTINUE4]]:
 ; CHECK-NEXT:    [[TMP11:%.*]] = extractelement <8 x i1> [[TMP7]], i64 3
 ; CHECK-NEXT:    br i1 [[TMP11]], label %[[PRED_STORE_IF5:.*]], label %[[PRED_STORE_CONTINUE6:.*]]
 ; CHECK:       [[PRED_STORE_IF5]]:
-; CHECK-NEXT:    store i32 0, ptr null, align 4
+; CHECK-NEXT:    store i32 0, ptr [[DST_2]], align 4
 ; CHECK-NEXT:    br label %[[PRED_STORE_CONTINUE6]]
 ; CHECK:       [[PRED_STORE_CONTINUE6]]:
 ; CHECK-NEXT:    [[TMP12:%.*]] = extractelement <8 x i1> [[TMP7]], i64 4
 ; CHECK-NEXT:    br i1 [[TMP12]], label %[[PRED_STORE_IF7:.*]], label %[[PRED_STORE_CONTINUE8:.*]]
 ; CHECK:       [[PRED_STORE_IF7]]:
-; CHECK-NEXT:    store i32 0, ptr null, align 4
+; CHECK-NEXT:    store i32 0, ptr [[DST_2]], align 4
 ; CHECK-NEXT:    br label %[[PRED_STORE_CONTINUE8]]
 ; CHECK:       [[PRED_STORE_CONTINUE8]]:
 ; CHECK-NEXT:    [[TMP13:%.*]] = extractelement <8 x i1> [[TMP7]], i64 5
 ; CHECK-NEXT:    br i1 [[TMP13]], label %[[PRED_STORE_IF9:.*]], label %[[PRED_STORE_CONTINUE10:.*]]
 ; CHECK:       [[PRED_STORE_IF9]]:
-; CHECK-NEXT:    store i32 0, ptr null, align 4
+; CHECK-NEXT:    store i32 0, ptr [[DST_2]], align 4
 ; CHECK-NEXT:    br label %[[PRED_STORE_CONTINUE10]]
 ; CHECK:       [[PRED_STORE_CONTINUE10]]:
 ; CHECK-NEXT:    [[TMP14:%.*]] = extractelement <8 x i1> [[TMP7]], i64 6
 ; CHECK-NEXT:    br i1 [[TMP14]], label %[[PRED_STORE_IF11:.*]], label %[[PRED_STORE_CONTINUE12:.*]]
 ; CHECK:       [[PRED_STORE_IF11]]:
-; CHECK-NEXT:    store i32 0, ptr null, align 4
+; CHECK-NEXT:    store i32 0, ptr [[DST_2]], align 4
 ; CHECK-NEXT:    br label %[[PRED_STORE_CONTINUE12]]
 ; CHECK:       [[PRED_STORE_CONTINUE12]]:
 ; CHECK-NEXT:    [[TMP15:%.*]] = extractelement <8 x i1> [[TMP7]], i64 7
 ; CHECK-NEXT:    br i1 [[TMP15]], label %[[PRED_STORE_IF13:.*]], label %[[PRED_STORE_CONTINUE14]]
 ; CHECK:       [[PRED_STORE_IF13]]:
-; CHECK-NEXT:    store i32 0, ptr null, align 4
+; CHECK-NEXT:    store i32 0, ptr [[DST_2]], align 4
 ; CHECK-NEXT:    br label %[[PRED_STORE_CONTINUE14]]
 ; CHECK:       [[PRED_STORE_CONTINUE14]]:
 ; CHECK-NEXT:    call void @llvm.masked.scatter.v8i32.v8p0(<8 x i32> zeroinitializer, <8 x ptr> align 4 [[TMP4]], <8 x i1> zeroinitializer)
@@ -255,7 +255,7 @@ define i32 @predicated_store_with_scatter_legal(ptr %dst, i64 %n) #0 {
 ; CHECK:       [[IF_THEN]]:
 ; CHECK-NEXT:    br i1 false, label %[[IF_ELSE:.*]], label %[[IF_THEN2:.*]]
 ; CHECK:       [[IF_THEN2]]:
-; CHECK-NEXT:    store i32 0, ptr null, align 4
+; CHECK-NEXT:    store i32 0, ptr [[DST_2]], align 4
 ; CHECK-NEXT:    br label %[[LATCH]]
 ; CHECK:       [[IF_ELSE]]:
 ; CHECK-NEXT:    store i32 0, ptr [[GEP]], align 4
@@ -283,7 +283,7 @@ if.then:
   br i1 false, label %if.else, label %if.then2
 
 if.then2:
-  store i32 0, ptr null, align 4
+  store i32 0, ptr %dst.2, align 4
   br label %latch
 
 if.else:

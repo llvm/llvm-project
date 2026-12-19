@@ -36,7 +36,7 @@ suspend:
 
 ; CHECK-LABEL: hidden{{.*}}@f(
 ; CHECK: call ptr @malloc
-; CHECK: @llvm.coro.begin(token %id, ptr %phi)
+; CHECK: @llvm.coro.begin.p0(token %id, ptr %phi)
 ; CHECK: store ptr @f.resume, ptr %hdl
 ; CHECK: %[[SEL:.+]] = select i1 %need.alloc, ptr @f.destroy, ptr @f.cleanup
 ; CHECK: store ptr %[[SEL]], ptr %destroy.addr
@@ -78,4 +78,4 @@ declare void @llvm.coro.end(ptr, i1, token)
 
 declare noalias ptr @malloc(i32) allockind("alloc,uninitialized")
 declare void @print(i32)
-declare void @free(ptr) willreturn allockind("free")
+declare void @free(ptr allocptr) willreturn allockind("free")

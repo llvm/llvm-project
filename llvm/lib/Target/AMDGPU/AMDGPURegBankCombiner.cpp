@@ -26,6 +26,7 @@
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
+#include "llvm/IR/IntrinsicsAMDGPU.h"
 #include "llvm/Target/TargetMachine.h"
 
 #define GET_GICOMBINER_DEPS
@@ -105,13 +106,16 @@ public:
   void applyMinMaxToMinMax3(MachineInstr &MI,
                             MinMaxToMinMax3MatchInfo &MatchInfo) const;
 
+  bool matchCombine_mul24(MachineInstr &MI, bool &IsSigned) const;
+  void applyCombine_mul24(MachineInstr &MI, bool IsSigned) const;
+
 private:
   SIModeRegisterDefaults getMode() const;
   bool getIEEE() const;
   bool getDX10Clamp() const;
-  bool isFminnumIeee(const MachineInstr &MI) const;
-  bool isFminnum(const MachineInstr &MI) const;
-  bool isFminnumLike(const MachineInstr &MI) const;
+  bool isFminnumForMode(const MachineInstr &MI) const;
+  bool isValNeverNaN(const MachineInstr &MI, MinMaxMedOpc Opc,
+                     Register Val) const;
   bool isFCst(MachineInstr *MI) const;
   bool isClampZeroToOne(MachineInstr *K0, MachineInstr *K1) const;
 
@@ -234,6 +238,21 @@ bool AMDGPURegBankCombinerImpl::matchIntMinMaxToMed3(
   return true;
 }
 
+// Val is an operand of the inner min/max, so nnan there implies Val is not NaN.
+// nnan on the outer MI implies nothing: the inner min/max already replaced a
+// QNaN Val (any NaN Val for ieee = false) with its constant operand.
+bool AMDGPURegBankCombinerImpl::isValNeverNaN(const MachineInstr &MI,
+                                              MinMaxMedOpc Opc,
+                                              Register Val) const {
+  // matchMed guarantees one operand of MI is the inner min/max.
+  unsigned InnerOpc = MI.getOpcode() == Opc.Min ? Opc.Max : Opc.Min;
+  MachineInstr *Inner = MRI.getVRegDef(MI.getOperand(1).getReg());
+  if (Inner->getOpcode() != InnerOpc)
+    Inner = MRI.getVRegDef(MI.getOperand(2).getReg());
+  return VT->computeKnownFPClass(Val, Inner->getFlags(), fcNan, /*Depth=*/0)
+      .isKnownNeverNaN();
+}
+
 // fmed3(NaN, K0, K1) = min(min(NaN, K0), K1)
 // ieee = true  : min/max(SNaN, K) = QNaN, min/max(QNaN, K) = K
 // ieee = false : min/max(NaN, K) = K
@@ -247,7 +266,7 @@ bool AMDGPURegBankCombinerImpl::matchIntMinMaxToMed3(
 // Val = SNaN only for ieee = true
 // fmed3(SNaN, K0, K1) = min(min(SNaN, K0), K1) = min(QNaN, K1) = K1
 // min(max(SNaN, K0), K1) = min(QNaN, K1) = K1
-// max(min(SNaN, K1), K0) = max(K1, K0) = K1
+// max(min(SNaN, K1), K0) = max(QNaN, K0) = K0 != K1
 // Val = NaN,ieee = false or Val = QNaN,ieee = true
 // fmed3(NaN, K0, K1) = min(min(NaN, K0), K1) = min(K0, K1) = K0
 // min(max(NaN, K0), K1) = min(K0, K1) = K0 (can clamp when dx10_clamp = true)
@@ -276,14 +295,9 @@ bool AMDGPURegBankCombinerImpl::matchFPMinMaxToMed3(
   if (K0->Value > K1->Value)
     return false;
 
-  // For IEEE=false perform combine only when it's safe to assume that there are
-  // no NaN inputs. Most often MI is marked with nnan fast math flag.
-  // For IEEE=true consider NaN inputs. fmed3(NaN, K0, K1) is equivalent to
-  // min(min(NaN, K0), K1). Safe to fold for min(max(Val, K0), K1) since inner
-  // nodes(max/min) have same behavior when one input is NaN and other isn't.
-  // Don't consider max(min(SNaN, K1), K0) since there is no isKnownNeverQNaN,
-  // also post-legalizer inputs to min/max are fcanonicalized (never SNaN).
-  if ((getIEEE() && isFminnumLike(MI)) || VT->isKnownNeverNaN(Dst)) {
+  // min(max(Val, K0), K1) matches fmed3 even for NaN Val
+  // max(min(Val, K1), K0) only for Non-NaN, check the detailed comment above.
+  if (isFminnumForMode(MI) || isValNeverNaN(MI, OpcodeTriple, Val)) {
     // Don't fold single use constant that can't be inlined.
     if ((!MRI.hasOneNonDBGUse(K0->VReg) || TII.isInlineConstant(K0->Value)) &&
         (!MRI.hasOneNonDBGUse(K1->VReg) || TII.isInlineConstant(K1->Value))) {
@@ -312,13 +326,12 @@ bool AMDGPURegBankCombinerImpl::matchFPMinMaxToClamp(MachineInstr &MI,
   if (!K0->Value.isPosZero() || !K1->Value.isOne())
     return false;
 
-  // For IEEE=false perform combine only when it's safe to assume that there are
-  // no NaN inputs. Most often MI is marked with nnan fast math flag.
-  // For IEEE=true consider NaN inputs. Only min(max(QNaN, 0.0), 1.0) evaluates
-  // to 0.0 requires dx10_clamp = true.
-  if ((getIEEE() && getDX10Clamp() && isFminnumLike(MI) &&
-       VT->isKnownNeverSNaN(Val)) ||
-      VT->isKnownNeverNaN(MI.getOperand(0).getReg())) {
+  // When Val is non-NaN both min/max and max/min are equivalent to clamp.
+  // When Val is SNaN or QNaN fold only min/max, which with a few conditions is
+  // equivalent to clamp, see min(max(NaN, K0), K1) in detailed comment above.
+  if ((getDX10Clamp() && isFminnumForMode(MI) &&
+       (!getIEEE() || VT->isKnownNeverSNaN(Val))) ||
+      isValNeverNaN(MI, OpcodeTriple, Val)) {
     Reg = Val;
     return true;
   }
@@ -523,6 +536,40 @@ void AMDGPURegBankCombinerImpl::applyMinMaxToMinMax3(
   return;
 }
 
+bool AMDGPURegBankCombinerImpl::matchCombine_mul24(MachineInstr &MI,
+                                                   bool &IsSigned) const {
+  Register Dst = MI.getOperand(0).getReg();
+  if (!isVgprRegBank(Dst))
+    return false;
+  Register Src0 = MI.getOperand(1).getReg();
+  Register Src1 = MI.getOperand(2).getReg();
+  KnownBits Known0 = VT->getKnownBits(Src0);
+  KnownBits Known1 = VT->getKnownBits(Src1);
+  if (STI.hasMulU24() && Known0.countMinLeadingZeros() >= 8 &&
+      Known1.countMinLeadingZeros() >= 8) {
+    IsSigned = false;
+    return true;
+  }
+  if (STI.hasMulI24() &&
+      (Known0.countMinSignBits() >= 9 || VT->computeNumSignBits(Src0) >= 9) &&
+      (Known1.countMinSignBits() >= 9 || VT->computeNumSignBits(Src1) >= 9)) {
+    IsSigned = true;
+    return true;
+  }
+  return false;
+}
+
+void AMDGPURegBankCombinerImpl::applyCombine_mul24(MachineInstr &MI,
+                                                   bool IsSigned) const {
+  Register Dst = MI.getOperand(0).getReg();
+  Register Src0 = MI.getOperand(1).getReg();
+  Register Src1 = MI.getOperand(2).getReg();
+  Intrinsic::ID IntrID =
+      IsSigned ? Intrinsic::amdgcn_mul_i24 : Intrinsic::amdgcn_mul_u24;
+  B.buildIntrinsic(IntrID, ArrayRef<Register>{Dst}).addUse(Src0).addUse(Src1);
+  MI.eraseFromParent();
+}
+
 // min(min(a, b), c) == min(a, min(b, c)) == min3(a, b, c)
 // supported scalar type: S32 S16 U32 U16 F32 F16
 bool AMDGPURegBankCombinerImpl::matchMinMaxToMinMax3(
@@ -565,18 +612,18 @@ bool AMDGPURegBankCombinerImpl::matchMinMaxToMinMax3(
     break;
   case AMDGPU::G_FMAXNUM:
   case AMDGPU::G_FMAXNUM_IEEE:
+  case AMDGPU::G_FMAXIMUMNUM:
     AMDGPUOpc = AMDGPU::G_AMDGPU_FMAX3;
     break;
   case AMDGPU::G_FMINNUM:
   case AMDGPU::G_FMINNUM_IEEE:
+  case AMDGPU::G_FMINIMUMNUM:
     AMDGPUOpc = AMDGPU::G_AMDGPU_FMIN3;
     break;
   case AMDGPU::G_FMAXIMUM:
-  case AMDGPU::G_FMAXIMUMNUM:
     AMDGPUOpc = AMDGPU::G_AMDGPU_FMAXIMUM3;
     break;
   case AMDGPU::G_FMINIMUM:
-  case AMDGPU::G_FMINIMUMNUM:
     AMDGPUOpc = AMDGPU::G_AMDGPU_FMINIMUM3;
     break;
   default:
@@ -628,16 +675,10 @@ bool AMDGPURegBankCombinerImpl::getDX10Clamp() const {
   return getMode().DX10Clamp;
 }
 
-bool AMDGPURegBankCombinerImpl::isFminnumIeee(const MachineInstr &MI) const {
-  return MI.getOpcode() == AMDGPU::G_FMINNUM_IEEE;
-}
-
-bool AMDGPURegBankCombinerImpl::isFminnum(const MachineInstr &MI) const {
-  return MI.getOpcode() == AMDGPU::G_FMINNUM;
-}
-
-bool AMDGPURegBankCombinerImpl::isFminnumLike(const MachineInstr &MI) const {
-  return isFminnumIeee(MI) || isFminnum(MI);
+bool AMDGPURegBankCombinerImpl::isFminnumForMode(const MachineInstr &MI) const {
+  unsigned Opc = MI.getOpcode();
+  return Opc == AMDGPU::G_FMINNUM ||
+         (getIEEE() && Opc == AMDGPU::G_FMINNUM_IEEE);
 }
 
 bool AMDGPURegBankCombinerImpl::isFCst(MachineInstr *MI) const {

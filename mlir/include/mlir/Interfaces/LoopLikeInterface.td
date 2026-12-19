@@ -48,6 +48,7 @@ def LoopLikeOpInterface : OpInterface<"LoopLikeOpInterface"> {
     region iter_args.
   }];
   let cppNamespace = "::mlir";
+  let cppIncludes = ["mlir/Interfaces/LoopLikeInterface.h"];
 
   let methods = [
     InterfaceMethod<[{
@@ -149,6 +150,18 @@ def LoopLikeOpInterface : OpInterface<"LoopLikeOpInterface"> {
       /*methodBody=*/"",
       /*defaultImplementation=*/[{
         return ::std::nullopt;
+      }]
+    >,
+    InterfaceMethod<[{
+        Returns true if the loop lower bounds, upper bounds, and steps are
+        interpreted as unsigned integers rather than signed integers.
+      }],
+      /*retTy=*/"bool",
+      /*methodName=*/"hasUnsignedBounds",
+      /*args=*/(ins),
+      /*methodBody=*/"",
+      /*defaultImplementation=*/[{
+        return false;
       }]
     >,
     InterfaceMethod<[{
@@ -488,6 +501,8 @@ def LoopLikeOpInterface : OpInterface<"LoopLikeOpInterface"> {
 //===----------------------------------------------------------------------===//
 
 // Op contains a region that may have parallel execution semantics.
-def HasParallelRegion : NativeOpTrait<"HasParallelRegion">;
+def HasParallelRegion : NativeOpTrait<"HasParallelRegion"> {
+  let cppIncludes = ["mlir/Interfaces/LoopLikeInterface.h"];
+}
 
 #endif // MLIR_INTERFACES_LOOPLIKEINTERFACE

@@ -12,8 +12,12 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include "LoongArch.h"
 #include "LoongArchInstrInfo.h"
 #include "LoongArchSubtarget.h"
+#include "llvm/CodeGen/MachinePassManager.h"
+#include "llvm/IR/Analysis.h"
+#include <optional>
 
 using namespace llvm;
 
@@ -21,10 +25,10 @@ using namespace llvm;
 
 namespace {
 
-struct LoongArchLateBranchOpt : public MachineFunctionPass {
+struct LoongArchLateBranchOptLegacy : public MachineFunctionPass {
   static char ID;
 
-  LoongArchLateBranchOpt() : MachineFunctionPass(ID) {}
+  LoongArchLateBranchOptLegacy() : MachineFunctionPass(ID) {}
 
   StringRef getPassName() const override {
     return LOONGARCH_LATE_BRANCH_OPT_NAME;
@@ -34,48 +38,100 @@ struct LoongArchLateBranchOpt : public MachineFunctionPass {
     MachineFunctionPass::getAnalysisUsage(AU);
   }
 
-  bool runOnMachineFunction(MachineFunction &Fn) override;
-
-private:
-  bool runOnBasicBlock(MachineBasicBlock &MBB) const;
-
-  const LoongArchInstrInfo *TII = nullptr;
+  bool runOnMachineFunction(MachineFunction &MF) override;
 };
 } // namespace
 
-char LoongArchLateBranchOpt::ID = 0;
-INITIALIZE_PASS(LoongArchLateBranchOpt, "loongarch-late-branch-opt",
+char LoongArchLateBranchOptLegacy::ID = 0;
+INITIALIZE_PASS(LoongArchLateBranchOptLegacy, "loongarch-late-branch-opt",
                 LOONGARCH_LATE_BRANCH_OPT_NAME, false, false)
 
-bool LoongArchLateBranchOpt::runOnBasicBlock(MachineBasicBlock &MBB) const {
+static bool runOnBasicBlock(MachineBasicBlock &MBB,
+                            const LoongArchSubtarget &ST) {
+  const LoongArchInstrInfo *TII = ST.getInstrInfo();
+
   MachineBasicBlock *TBB, *FBB;
   SmallVector<MachineOperand, 4> Cond;
   if (TII->analyzeBranch(MBB, TBB, FBB, Cond, /*AllowModify=*/false))
     return false;
 
-  if (!TBB || Cond.size() < 1)
+  if (!TBB || Cond.empty() || !Cond[0].isImm())
     return false;
 
-  // Try and convert a conditional branch that can be evaluated statically
-  // into an unconditional branch.
-  unsigned Opc = Cond[0].getImm();
+  // Try and convert a tautological or contradictory (collectively "degenerate")
+  // conditional branch into an unconditional branch.
+  bool Degenerate;
   MachineBasicBlock *Folded;
-  switch (Opc) {
+  std::optional<unsigned> CanonBccZOpc;
+  switch (Cond[0].getImm()) {
+  default:
+    return false;
   case LoongArch::BEQZ:
+    // 0 == 0 is tautological
+    Degenerate = Cond[1].getReg() == LoongArch::R0;
+    Folded = TBB;
+    break;
   case LoongArch::BNEZ:
-    if (Cond.size() < 2 || !Cond[1].isReg() ||
-        Cond[1].getReg() != LoongArch::R0)
-      return false;
-    Folded = (Opc == LoongArch::BEQZ) ? TBB : FBB;
+    // 0 != 0 is contradictory
+    Degenerate = Cond[1].getReg() == LoongArch::R0;
+    Folded = FBB;
     break;
   case LoongArch::BEQ:
-  case LoongArch::BNE:
-    if (Cond.size() < 3 || !Cond[1].isReg() || !Cond[2].isReg() ||
-        Cond[1].getReg() != Cond[2].getReg())
-      return false;
-    Folded = (Opc == LoongArch::BEQ) ? TBB : FBB;
+    // rj == rj is tautological
+    Degenerate = Cond[1].getReg() == Cond[2].getReg();
+    Folded = TBB;
+    CanonBccZOpc = LoongArch::BEQZ;
     break;
-  default:
+  case LoongArch::BGE:
+    // rj >= rj is tautological
+    Degenerate = Cond[1].getReg() == Cond[2].getReg();
+    Folded = TBB;
+    break;
+  case LoongArch::BGEU:
+    // (rj >=u 0) and (rj >=u rj) are tautological
+    Degenerate = Cond[2].getReg() == LoongArch::R0 ||
+                 Cond[1].getReg() == Cond[2].getReg();
+    Folded = TBB;
+    // 0 >=u rd -> rd == 0
+    CanonBccZOpc = LoongArch::BEQZ;
+    break;
+  case LoongArch::BNE:
+    // rj != rj is contradictory
+    Degenerate = Cond[1].getReg() == Cond[2].getReg();
+    Folded = FBB;
+    CanonBccZOpc = LoongArch::BNEZ;
+    break;
+  case LoongArch::BLT:
+    // rj < rj is contradictory
+    Degenerate = Cond[1].getReg() == Cond[2].getReg();
+    Folded = FBB;
+    break;
+  case LoongArch::BLTU:
+    // (rj <u 0) and (rj <u rj) are contradictory
+    Degenerate = Cond[2].getReg() == LoongArch::R0 ||
+                 Cond[1].getReg() == Cond[2].getReg();
+    Folded = FBB;
+    // 0 <u rd -> rd != 0
+    CanonBccZOpc = LoongArch::BNEZ;
+    break;
+  }
+  const bool NonCanon =
+      ST.has32S() && CanonBccZOpc &&
+      (Cond[1].getReg() == LoongArch::R0 || Cond[2].getReg() == LoongArch::R0);
+
+  if (!Degenerate) {
+    if (NonCanon) {
+      // Canonicalize.
+      const MachineOperand &NewRj =
+          Cond[1].getReg() == LoongArch::R0 ? Cond[2] : Cond[1];
+      MachineBasicBlock *NewFBB =
+          (FBB && MBB.isLayoutSuccessor(FBB)) ? nullptr : FBB;
+      DebugLoc DL = MBB.findBranchDebugLoc();
+      TII->removeBranch(MBB);
+      TII->insertBranch(MBB, TBB, NewFBB,
+                        {MachineOperand::CreateImm(*CanonBccZOpc), NewRj}, DL);
+      return true;
+    }
     return false;
   }
 
@@ -83,7 +139,7 @@ bool LoongArchLateBranchOpt::runOnBasicBlock(MachineBasicBlock &MBB) const {
   TII->removeBranch(MBB);
 
   // Only need to insert a branch if we're not falling through.
-  if (Folded) {
+  if (Folded && !MBB.isLayoutSuccessor(Folded)) {
     DebugLoc DL = MBB.findBranchDebugLoc();
     TII->insertBranch(MBB, Folded, nullptr, {}, DL);
   }
@@ -103,19 +159,28 @@ bool LoongArchLateBranchOpt::runOnBasicBlock(MachineBasicBlock &MBB) const {
   return true;
 }
 
-bool LoongArchLateBranchOpt::runOnMachineFunction(MachineFunction &Fn) {
-  if (skipFunction(Fn.getFunction()))
-    return false;
-
-  auto &ST = Fn.getSubtarget<LoongArchSubtarget>();
-  TII = ST.getInstrInfo();
+static bool runLateBranchOpt(MachineFunction &MF) {
+  auto &ST = MF.getSubtarget<LoongArchSubtarget>();
 
   bool Changed = false;
-  for (MachineBasicBlock &MBB : Fn)
-    Changed |= runOnBasicBlock(MBB);
+  for (MachineBasicBlock &MBB : MF)
+    Changed |= runOnBasicBlock(MBB, ST);
   return Changed;
 }
 
-FunctionPass *llvm::createLoongArchLateBranchOptPass() {
-  return new LoongArchLateBranchOpt();
+bool LoongArchLateBranchOptLegacy::runOnMachineFunction(MachineFunction &MF) {
+  if (skipFunction(MF.getFunction()))
+    return false;
+  return runLateBranchOpt(MF);
+}
+
+FunctionPass *llvm::createLoongArchLateBranchOptLegacyPass() {
+  return new LoongArchLateBranchOptLegacy();
+}
+
+PreservedAnalyses
+LoongArchLateBranchOptPass::run(MachineFunction &MF,
+                                MachineFunctionAnalysisManager &MFAM) {
+  return runLateBranchOpt(MF) ? getMachineFunctionPassPreservedAnalyses()
+                              : PreservedAnalyses::all();
 }

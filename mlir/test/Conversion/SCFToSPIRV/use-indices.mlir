@@ -1,4 +1,4 @@
-// RUN: mlir-opt -convert-scf-to-spirv %s -o - | FileCheck %s
+// RUN: mlir-opt --convert-scf-to-spirv %s -o - | FileCheck %s
 
 // CHECK-LABEL: @forward
 func.func @forward() {

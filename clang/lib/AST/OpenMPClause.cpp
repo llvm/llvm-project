@@ -14,6 +14,7 @@
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/Attr.h"
 #include "clang/AST/Decl.h"
+#include "clang/AST/DeclCXX.h"
 #include "clang/AST/DeclOpenMP.h"
 #include "clang/AST/Expr.h"
 #include "clang/AST/ExprOpenMP.h"
@@ -108,6 +109,8 @@ const OMPClauseWithPreInit *OMPClauseWithPreInit::get(const OMPClause *C) {
     return static_cast<const OMPNumTasksClause *>(C);
   case OMPC_final:
     return static_cast<const OMPFinalClause *>(C);
+  case OMPC_nogroup:
+    return static_cast<const OMPNogroupClause *>(C);
   case OMPC_priority:
     return static_cast<const OMPPriorityClause *>(C);
   case OMPC_novariants:
@@ -161,7 +164,6 @@ const OMPClauseWithPreInit *OMPClauseWithPreInit::get(const OMPClause *C) {
   case OMPC_threads:
   case OMPC_simd:
   case OMPC_map:
-  case OMPC_nogroup:
   case OMPC_hint:
   case OMPC_defaultmap:
   case OMPC_unknown:
@@ -180,6 +182,7 @@ const OMPClauseWithPreInit *OMPClauseWithPreInit::get(const OMPClause *C) {
   case OMPC_self_maps:
   case OMPC_at:
   case OMPC_severity:
+  case OMPC_memscope:
   case OMPC_device_type:
   case OMPC_match:
   case OMPC_nontemporal:
@@ -285,6 +288,7 @@ const OMPClauseWithPostUpdate *OMPClauseWithPostUpdate::get(const OMPClause *C) 
   case OMPC_self_maps:
   case OMPC_at:
   case OMPC_severity:
+  case OMPC_memscope:
   case OMPC_message:
   case OMPC_device_type:
   case OMPC_match:
@@ -346,6 +350,12 @@ OMPClause::child_range OMPNumTasksClause::used_children() {
 }
 
 OMPClause::child_range OMPFinalClause::used_children() {
+  if (Stmt **C = getAddrOfExprAsWritten(getPreInitStmt()))
+    return child_range(C, C + 1);
+  return children();
+}
+
+OMPClause::child_range OMPNogroupClause::used_children() {
   if (Stmt **C = getAddrOfExprAsWritten(getPreInitStmt()))
     return child_range(C, C + 1);
   return children();
@@ -1180,26 +1190,34 @@ OMPClauseMappableExprCommon::findAttachPtrExpr(
 
   // Only check for non-contiguous sections on target_update, since we can
   // assume array-sections are contiguous on maps on other constructs, even if
-  // we are not sure of it at compile-time, like for a[1:x][2].
-  if (Components.back().isNonContiguous() && CurDirKind == OMPD_target_update)
-    return {nullptr, std::nullopt};
+  // we are not sure of it at compile-time, like for a[1:x][2]. For a shaped
+  // non-contiguous section, only look past the shaping expression for the
+  // shaped base pointer itself.
+  size_t StartIdx = 1;
+  if (Components.back().isNonContiguous() && CurDirKind == OMPD_target_update) {
+    auto It = llvm::find_if(Components, [](const MappableComponent &Component) {
+      return isa<OMPArrayShapingExpr>(Component.getAssociatedExpression());
+    });
+    if (It == Components.end())
+      return {nullptr, std::nullopt};
+    StartIdx = std::distance(Components.begin(), It) + 1;
+  }
 
   // To find the attach base-pointer, we start with the second component,
   // stripping away one component at a time, until we reach a pointer Expr
   // (that is not a binary operator). The first such pointer should be the
   // attach base-pointer for the component list.
   for (auto [I, Component] : llvm::enumerate(Components)) {
-    // Skip past the first component.
-    if (I == 0)
+    if (I < StartIdx)
       continue;
 
     const Expr *CurExpr = Component.getAssociatedExpression();
     if (!CurExpr)
       break;
 
-    // If CurExpr is something like `p + 10`, we need to ignore it, since
-    // we are looking for `p`.
-    if (isa<BinaryOperator>(CurExpr))
+    // If CurExpr is something like `p + 10` or `([n])p`, we need to ignore it,
+    // since we are looking for `p`.
+    if (isa<BinaryOperator, OMPArrayShapingExpr>(CurExpr))
       continue;
 
     // Keep going until we reach an Expr of pointer type.
@@ -1269,6 +1287,56 @@ OMPMapClause::CreateEmpty(const ASTContext &C,
   OMPMapClause *Clause = new (Mem) OMPMapClause(Sizes);
   Clause->setIteratorModifier(nullptr);
   return Clause;
+}
+
+std::pair<CXXRecordDecl *, const VarDecl *>
+OMPMapClause::getVTableDecl(const Expr *E) {
+  assert(E && "expected non-null map expression");
+  QualType VDTy = E->getType();
+  CXXRecordDecl *CXXRecord = nullptr;
+  if (const auto *RefType = VDTy->getAs<LValueReferenceType>())
+    VDTy = RefType->getPointeeType();
+  if (VDTy->isPointerType())
+    CXXRecord = VDTy->getPointeeType()->getAsCXXRecordDecl();
+  else
+    CXXRecord = VDTy->getAsCXXRecordDecl();
+
+  const VarDecl *VD = nullptr;
+  if (const auto *DRE = dyn_cast<DeclRefExpr>(E)) {
+    // Handle BindingDecls by redirecting to their DecompositionDecl.
+    if (const auto *BD = dyn_cast<BindingDecl>(DRE->getDecl()))
+      VD = BD->getDecomposedDecl();
+    else
+      VD = dyn_cast<VarDecl>(DRE->getDecl());
+  } else if (const auto *MRE = dyn_cast<MemberExpr>(E)) {
+    if (const auto *BaseDRE = dyn_cast<DeclRefExpr>(MRE->getBase()))
+      VD = dyn_cast<VarDecl>(BaseDRE->getDecl());
+  }
+  return {CXXRecord, VD};
+}
+
+static void
+forEachOffloadVTableImpl(CXXRecordDecl *RD,
+                         llvm::SmallPtrSetImpl<const CXXRecordDecl *> &Visited,
+                         llvm::function_ref<void(CXXRecordDecl *)> Fn) {
+  if (!RD)
+    return;
+  RD = RD->getDefinition();
+  if (!RD || !RD->isCompleteDefinition() || !RD->isDynamicClass() ||
+      !Visited.insert(RD).second)
+    return;
+  Fn(RD);
+  for (const FieldDecl *Field : RD->fields())
+    forEachOffloadVTableImpl(Field->getType()->getAsCXXRecordDecl(), Visited,
+                             Fn);
+  for (const CXXBaseSpecifier &Base : RD->bases())
+    forEachOffloadVTableImpl(Base.getType()->getAsCXXRecordDecl(), Visited, Fn);
+}
+
+void OMPMapClause::forEachOffloadVTable(
+    CXXRecordDecl *RD, llvm::function_ref<void(CXXRecordDecl *)> Fn) {
+  llvm::SmallPtrSet<const CXXRecordDecl *, 8> Visited;
+  forEachOffloadVTableImpl(RD, Visited, Fn);
 }
 
 OMPToClause *OMPToClause::Create(
@@ -2173,6 +2241,12 @@ void OMPClausePrinter::VisitOMPSeverityClause(OMPSeverityClause *Node) {
      << ")";
 }
 
+void OMPClausePrinter::VisitOMPMemscopeClause(OMPMemscopeClause *Node) {
+  OS << "memscope("
+     << getOpenMPSimpleClauseTypeName(OMPC_memscope, Node->getMemscopeKind())
+     << ")";
+}
+
 void OMPClausePrinter::VisitOMPMessageClause(OMPMessageClause *Node) {
   OS << "message(";
   if (Expr *E = Node->getMessageString())
@@ -2222,8 +2296,13 @@ void OMPClausePrinter::VisitOMPUntiedClause(OMPUntiedClause *) {
   OS << "untied";
 }
 
-void OMPClausePrinter::VisitOMPNogroupClause(OMPNogroupClause *) {
+void OMPClausePrinter::VisitOMPNogroupClause(OMPNogroupClause *Node) {
   OS << "nogroup";
+  if (auto *Cond = Node->getCondition()) {
+    OS << "(";
+    Cond->printPretty(OS, nullptr, Policy, 0);
+    OS << ")";
+  }
 }
 
 void OMPClausePrinter::VisitOMPMergeableClause(OMPMergeableClause *) {

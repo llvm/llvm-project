@@ -146,6 +146,12 @@ static constexpr llvm::StringRef getHostAssocAttrName() {
   return "fir.host_assoc";
 }
 
+/// Attribute to mark the argument through which a function returns its result,
+/// added when the result is turned into an argument.
+static constexpr llvm::StringRef getResultArgAttrName() {
+  return "fir.result_arg";
+}
+
 /// Attribute to link an internal procedure to its host procedure symbol.
 static constexpr llvm::StringRef getHostSymbolAttrName() {
   return "fir.host_symbol";
@@ -181,6 +187,12 @@ static constexpr llvm::StringRef getAccessGroupsAttrName() {
 /// and may also be carried by allocation operations of other dialects that
 /// FIR allocations were rewritten into.
 static constexpr llvm::StringRef getUniqNameAttrName() { return "uniq_name"; }
+
+/// Attribute holding the bindc name of the Fortran entity an allocation
+/// belongs to. It is an inherent attribute of the FIR allocation operations,
+/// and may also be carried by allocation operations of other dialects that
+/// FIR allocations were rewritten into.
+static constexpr llvm::StringRef getBindcNameAttrName() { return "bindc_name"; }
 
 /// Attribute to mark coarray Fortran entities with the CORANK attribute.
 constexpr llvm::StringRef getCorankAttrName() { return "fir.corank"; }
@@ -325,6 +337,12 @@ std::optional<int64_t> getAllocaByteSize(fir::AllocaOp alloca,
 bool reboxPreservesContinuity(fir::ReboxOp rebox,
                               bool mayHaveNonDefaultLowerBounds = true,
                               bool checkWhole = true);
+
+/// Return true, if \p convert operation keeps the input array
+/// continuous if it is initially continuous. This is conservative
+/// for the conversion of a SELECT TYPE selector in a TYPE IS block,
+/// whose dynamic type is the type of the result.
+bool convertPreservesContinuity(fir::ConvertOp convert);
 
 /// Return true, if \p embox operation produces a contiguous
 /// entity.
