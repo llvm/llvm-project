@@ -1947,6 +1947,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `.mjs` and `.cjs` files by default.
 - Add `NonAnonymous` option to `NamespaceIndentation` to indent declarations inside
   named namespaces while leaving anonymous namespaces unindented.
+- Add `AlignVariableDeclarations` sub-option of `AlignConsecutiveDeclarations`.
+  Setting it to `false` aligns the names of function parameters without
+  aligning consecutive variable declarations, as in the GNOME coding style.
 
 ### libclang
 
