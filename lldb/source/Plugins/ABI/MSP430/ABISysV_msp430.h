@@ -13,7 +13,7 @@
 #include "lldb/Target/ABI.h"
 #include "lldb/lldb-private.h"
 
-class ABISysV_msp430 : public lldb_private::RegInfoBasedABI {
+class ABISysV_msp430 : public lldb_private::ABI {
 public:
   ~ABISysV_msp430() override = default;
 
@@ -39,7 +39,8 @@ public:
 
   lldb::UnwindPlanSP CreateDefaultUnwindPlan() override;
 
-  bool RegisterIsVolatile(const lldb_private::RegisterDescriptor *reg_info) override;
+  bool
+  RegisterIsVolatile(const lldb_private::RegisterDescriptor *reg_info) override;
 
   bool CallFrameAddressIsValid(lldb::addr_t cfa) override {
     // Make sure the stack call frame addresses are 2 byte aligned
@@ -51,8 +52,8 @@ public:
 
   bool CodeAddressIsValid(lldb::addr_t pc) override { return true; }
 
-  const lldb_private::RegisterInfo *
-  GetRegisterInfoArray(uint32_t &count) override;
+  void
+  AugmentRegisterInfo(std::vector<lldb_private::ParsedRegister> &regs) override;
 
   uint64_t GetStackFrameSize() override { return 512; }
 
@@ -83,7 +84,7 @@ protected:
   bool RegisterIsCalleeSaved(const lldb_private::RegisterDescriptor *reg_info);
 
 private:
-  using lldb_private::RegInfoBasedABI::RegInfoBasedABI;
+  using lldb_private::ABI::ABI;
 };
 
 #endif // LLDB_SOURCE_PLUGINS_ABI_MSP430_ABISYSV_MSP430_H

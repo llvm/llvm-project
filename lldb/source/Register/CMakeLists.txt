@@ -33,6 +33,7 @@ add_lldb_library(lldbRegister NO_PLUGIN_DEPENDENCIES
   LoongArch/Linux.cpp
   LoongArch/Schema.cpp
   MIPS/Schema.cpp
+  MSP430/Schema.cpp
   NetBSD/RegisterInfoNetBSD_i386.cpp
   NetBSD/RegisterInfoNetBSD_x86_64.cpp
   OpenBSD/RegisterInfoOpenBSD_i386.cpp

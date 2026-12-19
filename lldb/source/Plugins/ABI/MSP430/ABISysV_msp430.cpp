@@ -20,6 +20,8 @@
 #include "lldb/Target/Thread.h"
 #include "lldb/Utility/DataExtractor.h"
 #include "lldb/Utility/Log.h"
+#include "lldb/Register/MSP430/DWARF.h"
+#include "lldb/Register/MSP430/Schema.h"
 #include "lldb/Register/RegisterValue.h"
 #include "lldb/ValueObject/ValueObjectConstResult.h"
 #include "lldb/ValueObject/ValueObjectMemory.h"
@@ -33,226 +35,11 @@ using namespace lldb_private;
 
 LLDB_PLUGIN_DEFINE_ADV(ABISysV_msp430, ABIMSP430)
 
-enum dwarf_regnums {
-  dwarf_pc = 0,
-  dwarf_sp,
-  dwarf_r2,
-  dwarf_r3,
-  dwarf_fp,
-  dwarf_r5,
-  dwarf_r6,
-  dwarf_r7,
-  dwarf_r8,
-  dwarf_r9,
-  dwarf_r10,
-  dwarf_r11,
-  dwarf_r12,
-  dwarf_r13,
-  dwarf_r14,
-  dwarf_r15,
-};
+namespace dwarf = lldb_private::registers::msp430::dwarf;
 
-static const RegisterInfo g_register_infos[] = {
-    {"r0",
-     "pc",
-     2,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {dwarf_pc, dwarf_pc, LLDB_REGNUM_GENERIC_PC, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r1",
-     "sp",
-     2,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {dwarf_sp, dwarf_sp, LLDB_REGNUM_GENERIC_SP, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r2",
-     "",
-     2,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {dwarf_r2, dwarf_r2, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r3",
-     "",
-     2,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {dwarf_r3, dwarf_r3, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r4",
-     "fp",
-     2,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {dwarf_fp, dwarf_fp, LLDB_REGNUM_GENERIC_FP, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r5",
-     "",
-     2,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {dwarf_r5, dwarf_r5, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r6",
-     "",
-     2,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {dwarf_r6, dwarf_r6, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r7",
-     "",
-     2,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {dwarf_r7, dwarf_r7, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r8",
-     "",
-     2,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {dwarf_r8, dwarf_r8, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r9",
-     "",
-     2,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {dwarf_r9, dwarf_r9, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r10",
-     "",
-     2,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {dwarf_r10, dwarf_r10, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r11",
-     "",
-     2,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {dwarf_r11, dwarf_r11, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r12",
-     "",
-     2,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {dwarf_r12, dwarf_r12, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r13",
-     "",
-     2,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {dwarf_r13, dwarf_r13, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r14",
-     "",
-     2,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {dwarf_r14, dwarf_r14, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r15",
-     "",
-     2,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {dwarf_r15, dwarf_r15, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    }};
-
-static const uint32_t k_num_register_infos =
-    sizeof(g_register_infos) / sizeof(RegisterInfo);
-
-const lldb_private::RegisterInfo *
-ABISysV_msp430::GetRegisterInfoArray(uint32_t &count) {
-  count = k_num_register_infos;
-  return g_register_infos;
+void ABISysV_msp430::AugmentRegisterInfo(std::vector<ParsedRegister> &regs) {
+  static const auto schema = llvm::cantFail(registers::msp430::CreateSchema());
+  AugmentRegisterInfoFromSchema(regs, *schema);
 }
 
 size_t ABISysV_msp430::GetRedZoneSize() const { return 0; }
@@ -302,8 +89,8 @@ ValueObjectSP ABISysV_msp430::GetReturnValueObjectImpl(
 
 // called when we are on the first instruction of a new function
 UnwindPlanSP ABISysV_msp430::CreateFunctionEntryUnwindPlan() {
-  uint32_t sp_reg_num = dwarf_sp;
-  uint32_t pc_reg_num = dwarf_pc;
+  uint32_t sp_reg_num = dwarf::sp;
+  uint32_t pc_reg_num = dwarf::pc;
 
   UnwindPlan::Row row;
   row.GetCFAValue().SetIsRegisterPlusOffset(sp_reg_num, 2);
@@ -318,9 +105,9 @@ UnwindPlanSP ABISysV_msp430::CreateFunctionEntryUnwindPlan() {
 }
 
 UnwindPlanSP ABISysV_msp430::CreateDefaultUnwindPlan() {
-  uint32_t fp_reg_num = dwarf_fp;
-  uint32_t sp_reg_num = dwarf_sp;
-  uint32_t pc_reg_num = dwarf_pc;
+  uint32_t fp_reg_num = dwarf::fp;
+  uint32_t sp_reg_num = dwarf::sp;
+  uint32_t pc_reg_num = dwarf::pc;
 
   UnwindPlan::Row row;
   row.GetCFAValue().SetIsRegisterPlusOffset(sp_reg_num, 2);

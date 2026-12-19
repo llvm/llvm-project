@@ -12,6 +12,7 @@ add_lldb_unittest(RegisterTests
   Schemas/RegisterSchema_arm64Test.cpp
   Schemas/RegisterSchema_hexagonTest.cpp
   Schemas/RegisterSchema_mipsTest.cpp
+  Schemas/RegisterSchema_msp430Test.cpp
   Schemas/RegisterSchema_riscvTest.cpp
   Schemas/RegisterSchema_ppcTest.cpp
   Schemas/RegisterSchema_x86Test.cpp
