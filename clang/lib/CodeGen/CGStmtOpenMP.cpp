@@ -2945,8 +2945,16 @@ createCanonicalLoop(CodeGenFunction &CGF, llvm::Value *TripCount,
                     llvm::function_ref<void(llvm::Value *)> BodyGen) {
   auto BodyGenCB = [&](llvm::OpenMPIRBuilder::InsertPointTy CodeGenIP,
                        llvm::Value *IndVar) {
-    CGF.Builder.restoreIP(CodeGenIP);
+    // The body may change the insertion block during emission. Detach the latch
+    // branch and re-attach it to the end of the block the body ends in.
+    llvm::BasicBlock *BodyBB = CodeGenIP.getNodeParent();
+    llvm::Instruction *LatchBr = BodyBB->getTerminator();
+    LatchBr->removeFromParent();
+    CGF.Builder.SetInsertPoint(BodyBB);
     BodyGen(IndVar);
+    CGF.EnsureInsertPoint();
+    LatchBr->insertInto(CGF.Builder.GetInsertBlock(),
+                        CGF.Builder.GetInsertBlock()->end());
     return llvm::Error::success();
   };
 
@@ -4371,12 +4379,9 @@ emitInnerParallelForWhenCombined(CodeGenFunction &CGF,
           S.getIterationVariable()->getType(), S.getBeginLoc());
       llvm::CanonicalLoopInfo *CLI =
           createCanonicalLoop(CGF, TripCount, [&CGF, &S](llvm::Value *IndVar) {
-            llvm::BasicBlock *BodyExit = llvm::splitBBWithSuffix(
-                CGF.Builder, /*CreateBranch=*/false, ".cont");
             CGF.EmitStoreOfScalar(IndVar,
                                   CGF.EmitLValue(S.getIterationVariable()));
             emitOMPLoopBodyWithStopPoint(CGF, S, CodeGenFunction::JumpDest());
-            CGF.Builder.CreateBr(BodyExit);
           });
 
       llvm::OpenMPIRBuilder::InsertPointTy AllocaIP(
