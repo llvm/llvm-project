@@ -64,14 +64,14 @@ public:
       if (this->load(cpp::MemoryOrder::RELAXED) != expected)
         return 0;
 
-      void *timeout_ptr = nullptr;
+      const void *timeout_ptr = nullptr;
 #if defined(SYS_futex_time64)
       __kernel_timespec ts64;
       if (timeout) {
         // If timespec has the same size and layout as __kernel_timespec, we can
         // pass a pointer to it directly.
         if constexpr (sizeof(timespec) == sizeof(__kernel_timespec)) {
-          timeout_ptr = const_cast<timespec *>(&timeout->get_timespec());
+          timeout_ptr = &timeout->get_timespec();
         } else {
           // Otherwise (e.g. 32-bit platforms with 32-bit time_t), the 64-bit
           // futex syscall (SYS_futex_time64) still expects a 64-bit timespec.
