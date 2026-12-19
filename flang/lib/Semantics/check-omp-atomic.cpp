@@ -965,6 +965,10 @@ std::pair<bool, bool> OmpStructureChecker::CheckAtomicUpdateAssignmentRhs(
       operation::Operator::Unknown, {}};
   if (auto &&maybeInput{GetConvertInput(rhs)}) {
     top = GetTopLevelOperationIgnoreResizing(*maybeInput);
+    if (top.first == operation::Operator::Identity && *maybeInput == atom &&
+        GetTopLevelOperation(rhs).first != operation::Operator::Identity) {
+      top.first = operation::Operator::Convert;
+    }
   }
   switch (top.first) {
   case operation::Operator::Add:
