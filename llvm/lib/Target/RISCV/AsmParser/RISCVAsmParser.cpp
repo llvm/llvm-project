@@ -1221,12 +1221,12 @@ public:
   }
 
   static std::unique_ptr<RISCVOperand>
-  createRegReg(MCRegister BaseReg, MCRegister OffsetReg, SMLoc S) {
+  createRegReg(MCRegister BaseReg, MCRegister OffsetReg, SMLoc S, SMLoc E) {
     auto Op = std::make_unique<RISCVOperand>(KindTy::RegReg);
     Op->RegReg.BaseReg = BaseReg;
     Op->RegReg.OffsetReg = OffsetReg;
     Op->StartLoc = S;
-    Op->EndLoc = S;
+    Op->EndLoc = E;
     return Op;
   }
 
@@ -2778,10 +2778,11 @@ ParseStatus RISCVAsmParser::parseRegReg(OperandVector &Operands) {
     return Error(getLoc(), "expected GPR register");
   getLexer().Lex();
 
+  SMLoc E = getTok().getEndLoc();
   if (parseToken(AsmToken::RParen, "expected ')'"))
     return ParseStatus::Failure;
 
-  Operands.push_back(RISCVOperand::createRegReg(BaseReg, OffsetReg, S));
+  Operands.push_back(RISCVOperand::createRegReg(BaseReg, OffsetReg, S, E));
 
   return ParseStatus::Success;
 }
