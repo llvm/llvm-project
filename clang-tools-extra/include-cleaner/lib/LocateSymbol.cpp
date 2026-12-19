@@ -48,7 +48,6 @@ Hints declHints(const Decl *D) {
 std::vector<Hinted<SymbolLocation>> locateDecl(const Decl &D,
                                                const LangOptions &LO) {
   std::vector<Hinted<SymbolLocation>> Result;
-
   // FIXME: Should we also provide physical locations?
   if (auto SS = tooling::stdlib::Recognizer()(&D)) {
     if (!LO.Freestanding)
@@ -70,7 +69,6 @@ std::vector<Hinted<SymbolLocation>> locateDecl(const Decl &D,
 std::vector<Hinted<SymbolLocation>> locateMacro(const Macro &M,
                                                 const tooling::stdlib::Lang L,
                                                 const LangOptions &LO) {
-
   std::vector<Hinted<SymbolLocation>> Result;
   // FIXME: Should we also provide physical locations?
   if (auto SS = tooling::stdlib::Symbol::named("", M.Name->getName(), L)) {
