@@ -1746,7 +1746,7 @@ def LLVM_UBSanTrap : LLVM_ZeroResultIntrOp<"ubsantrap",
 //
 
 /// Create a call to vscale intrinsic.
-def LLVM_vscale : LLVM_IntrOp<"vscale", [0], [], [], 1> {
+def LLVM_vscale : LLVM_IntrOp<"vscale", [0], [], [Pure], 1> {
   let partition = LLVM_GeneralIntrinsicPartition;
 }
 
