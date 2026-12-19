@@ -160,8 +160,15 @@ void ExprEngine::VisitBinaryOperator(const BinaryOperator* B,
     }
   }
 
+  ExplodedNodeSet AssumedSet;
+  if (AMgr.options.ShouldEagerlyAssume &&
+      (B->isRelationalOp() || B->isEqualityOp())) {
+    evalEagerlyAssumeBifurcation(AssumedSet, Tmp2, B);
+  } else {
+    AssumedSet.insert(Tmp2);
+  }
   // FIXME: postvisits eventually go in ::Visit()
-  getCheckerManager().runCheckersForPostStmt(Dst, Tmp2, B, *this);
+  getCheckerManager().runCheckersForPostStmt(Dst, AssumedSet, B, *this);
 }
 
 void ExprEngine::VisitBlockExpr(const BlockExpr *BE, ExplodedNode *Pred,
@@ -531,23 +538,10 @@ void ExprEngine::VisitCompoundLiteralExpr(const CompoundLiteralExpr *CL,
 
 void ExprEngine::VisitDeclStmt(const DeclStmt *DS, ExplodedNode *Pred,
                                ExplodedNodeSet &Dst) {
-  if (isa<TypedefNameDecl>(*DS->decl_begin())) {
-    // C99 6.7.7 "Any array size expressions associated with variable length
-    // array declarators are evaluated each time the declaration of the typedef
-    // name is reached in the order of execution."
-    // The checkers should know about typedef to be able to handle VLA size
-    // expressions.
-    ExplodedNodeSet DstPre;
-    getCheckerManager().runCheckersForPreStmt(DstPre, Pred, DS, *this);
-    getCheckerManager().runCheckersForPostStmt(Dst, DstPre, DS, *this);
-    return;
-  }
-
   // Assumption: The CFG has one DeclStmt per Decl.
   const VarDecl *VD = dyn_cast_or_null<VarDecl>(*DS->decl_begin());
 
   if (!VD) {
-    //TODO:AZ: remove explicit insertion after refactoring is done.
     Dst.insert(Pred);
     return;
   }
@@ -573,54 +567,40 @@ void ExprEngine::VisitDeclStmt(const DeclStmt *DS, ExplodedNode *Pred,
     }
   }
 
-  // FIXME: all pre/post visits should eventually be handled by ::Visit().
-  ExplodedNodeSet dstPreVisit;
-  getCheckerManager().runCheckersForPreStmt(dstPreVisit, Pred, DS, *this);
+  ProgramStateRef State = Pred->getState();
+  const StackFrame *SF = Pred->getStackFrame();
 
-  ExplodedNodeSet dstEvaluated;
-  for (ExplodedNodeSet::iterator I = dstPreVisit.begin(), E = dstPreVisit.end();
-       I!=E; ++I) {
-    ExplodedNode *N = *I;
-    ProgramStateRef state = N->getState();
-    const StackFrame *SF = N->getStackFrame();
-
+  const Expr *InitEx = VD->getInit();
+  if (!InitEx) {
     // Decls without InitExpr are not initialized explicitly.
-    if (const Expr *InitEx = VD->getInit()) {
-
-      // Note in the state that the initialization has occurred.
-      ExplodedNode *UpdatedN = N;
-      SVal InitVal = state->getSVal(InitEx, SF);
-
-      assert(DS->isSingleDecl());
-      if (getObjectUnderConstruction(state, DS, SF)) {
-        state = finishObjectConstruction(state, DS, SF);
-        // We constructed the object directly in the variable.
-        // No need to bind anything.
-        dstEvaluated.insert(Engine.makePostStmtNode(DS, state, UpdatedN));
-      } else {
-        // Recover some path-sensitivity if a scalar value evaluated to
-        // UnknownVal.
-        if (InitVal.isUnknown()) {
-          QualType Ty = InitEx->getType();
-          if (InitEx->isGLValue()) {
-            Ty = getContext().getPointerType(Ty);
-          }
-
-          InitVal = svalBuilder.conjureSymbolVal(
-              /*symbolTag=*/nullptr, getCFGElementRef(), SF, Ty,
-              getNumVisitedCurrent());
-        }
-
-        evalBind(dstEvaluated, DS, UpdatedN, state->getLValue(VD, SF), InitVal,
-                 true);
-      }
-    }
-    else {
-      dstEvaluated.insert(Engine.makePostStmtNode(DS, state, N));
-    }
+    Dst.insert(Engine.makePostStmtNode(DS, State, Pred));
+    return;
   }
 
-  getCheckerManager().runCheckersForPostStmt(Dst, dstEvaluated, DS, *this);
+  SVal InitVal = State->getSVal(InitEx, SF);
+
+  assert(DS->isSingleDecl());
+  if (getObjectUnderConstruction(State, DS, SF)) {
+    State = finishObjectConstruction(State, DS, SF);
+    // We constructed the object directly in the variable.
+    // No need to bind anything.
+    Dst.insert(Engine.makePostStmtNode(DS, State, Pred));
+    return;
+  }
+
+  // Recover some path-sensitivity if a scalar value evaluated to UnknownVal.
+  if (InitVal.isUnknown()) {
+    QualType Ty = InitEx->getType();
+    if (InitEx->isGLValue()) {
+      Ty = getContext().getPointerType(Ty);
+    }
+
+    InitVal = svalBuilder.conjureSymbolVal(
+        /*symbolTag=*/nullptr, getCFGElementRef(), SF, Ty,
+        getNumVisitedCurrent());
+  }
+
+  evalBind(Dst, DS, Pred, State->getLValue(VD, SF), InitVal, true);
 }
 
 void ExprEngine::VisitLogicalExpr(const BinaryOperator* B, ExplodedNode *Pred,
@@ -839,138 +819,94 @@ void ExprEngine::VisitStmtExpr(const StmtExpr *SE, ExplodedNode *Pred,
 
 void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
                                     ExplodedNodeSet &Dst) {
-  // FIXME: Prechecks eventually go in ::Visit().
-  ExplodedNodeSet CheckedSet;
-  getCheckerManager().runCheckersForPreStmt(CheckedSet, Pred, U, *this);
+  const Expr *Ex = U->getSubExpr()->IgnoreParens();
+  ProgramStateRef State = Pred->getState();
+  const StackFrame *SF = Pred->getStackFrame();
+  SVal V = State->getSVal(Ex, SF);
 
-  ExplodedNodeSet EvalSet;
-
-  // Lambda for handling the case when the operand is returned unchanged.
-  auto MakeNodeForIdentityOp = [U, &Engine = Engine](ExplodedNode *N) {
-    const Expr *Ex = U->getSubExpr()->IgnoreParens();
-    SVal SV = N->getState()->getSVal(Ex, N->getStackFrame());
-    return Engine.makeNodeWithBinding(N, U, SV);
-  };
-
-  for (ExplodedNode *N : CheckedSet) {
-    switch (U->getOpcode()) {
-    default: {
-      ExplodedNodeSet Tmp;
-      VisitIncrementDecrementOperator(U, N, Tmp);
-      EvalSet.insert(Tmp);
+  switch (U->getOpcode()) {
+  default:
+    VisitIncrementDecrementOperator(U, Pred, Dst);
+    break;
+  case UO_Imag:
+  case UO_Real:
+    // FIXME: We don't have complex SValues yet.
+    if (Ex->getType()->isAnyComplexType()) {
+      // Just report "Unknown."
+      Dst.insert(Pred);
       break;
     }
-    case UO_Real: {
-      const Expr *Ex = U->getSubExpr()->IgnoreParens();
+    // Non-complex type: UO_Real keeps V unchanged, UO_Imag returns 0.
+    assert(U->getType() == Ex->getType());
 
-      // FIXME: We don't have complex SValues yet.
-      if (Ex->getType()->isAnyComplexType()) {
-        // Just report "Unknown."
-        EvalSet.insert(N);
+    if (U->getOpcode() == UO_Imag)
+      V = svalBuilder.makeZeroVal(Ex->getType());
+
+    Dst.insert(Engine.makeNodeWithBinding(Pred, U, V));
+    break;
+
+  case UO_AddrOf:
+    // Process pointer-to-member address operation.
+    if (const DeclRefExpr *DRE = dyn_cast<DeclRefExpr>(Ex)) {
+      const ValueDecl *VD = DRE->getDecl();
+
+      if (isa<CXXMethodDecl, FieldDecl, IndirectFieldDecl>(VD)) {
+        SVal SV = svalBuilder.getMemberPointer(cast<NamedDecl>(VD));
+        Dst.insert(Engine.makeNodeWithBinding(Pred, U, SV));
         break;
       }
+    }
+    Dst.insert(Engine.makeNodeWithBinding(Pred, U, V));
+    break;
+  case UO_Plus:
+    assert(!U->isGLValue());
+    [[fallthrough]];
+  case UO_Deref:
+  case UO_Extension:
+    Dst.insert(Engine.makeNodeWithBinding(Pred, U, V));
+    break;
 
-      // For all other types, UO_Real is an identity operation.
-      assert (U->getType() == Ex->getType());
-      EvalSet.insert(MakeNodeForIdentityOp(N));
-      break;
+  case UO_LNot: {
+    assert(!U->isGLValue());
+    // C99 6.5.3.3: "The expression !E is equivalent to (0==E)."
+    //
+    //  Note: technically we do "E == 0", but this is the same in the
+    //    transfer functions as "0 == E".
+    if (V.isUnknownOrUndef()) {
+      // Leave `V` unchanged, it will be the result of the expression.
+    } else if (std::optional<Loc> LV = V.getAs<Loc>()) {
+      Loc X = svalBuilder.makeNullWithType(Ex->getType());
+      V = evalBinOp(State, BO_EQ, *LV, X, U->getType());
+    } else if (Ex->getType()->isFloatingType()) {
+      // FIXME: handle floating point types.
+      V = UnknownVal();
+    } else {
+      nonloc::ConcreteInt X(getBasicVals().getValue(0, Ex->getType()));
+      V = evalBinOp(State, BO_EQ, V.castAs<NonLoc>(), X, U->getType());
     }
 
-    case UO_Imag: {
-      const Expr *Ex = U->getSubExpr()->IgnoreParens();
-      // FIXME: We don't have complex SValues yet.
-      if (Ex->getType()->isAnyComplexType()) {
-        // Just report "Unknown."
-        EvalSet.insert(N);
-        break;
-      }
-      // For all other types, UO_Imag returns 0.
-      SVal X = svalBuilder.makeZeroVal(Ex->getType());
-      EvalSet.insert(Engine.makeNodeWithBinding(N, U, X));
-      break;
-    }
+    ExplodedNode *N = Engine.makeNodeWithBinding(Pred, U, V);
+    if (AMgr.options.ShouldEagerlyAssume)
+      evalEagerlyAssumeBifurcation(Dst, N, U);
+    else
+      Dst.insert(N);
 
-    case UO_AddrOf: {
-      // Process pointer-to-member address operation.
-      const Expr *Ex = U->getSubExpr()->IgnoreParens();
-      if (const DeclRefExpr *DRE = dyn_cast<DeclRefExpr>(Ex)) {
-        const ValueDecl *VD = DRE->getDecl();
-
-        if (isa<CXXMethodDecl, FieldDecl, IndirectFieldDecl>(VD)) {
-          SVal SV = svalBuilder.getMemberPointer(cast<NamedDecl>(VD));
-          EvalSet.insert(Engine.makeNodeWithBinding(N, U, SV));
-          break;
-        }
-      }
-      // Explicitly proceed with default handler for this case cascade.
-      EvalSet.insert(MakeNodeForIdentityOp(N));
-      break;
-    }
-    case UO_Plus:
-      assert(!U->isGLValue());
-      [[fallthrough]];
-    case UO_Deref:
-    case UO_Extension: {
-      EvalSet.insert(MakeNodeForIdentityOp(N));
-      break;
-    }
-
-    case UO_LNot:
-    case UO_Minus:
-    case UO_Not: {
-      assert (!U->isGLValue());
-      const Expr *Ex = U->getSubExpr()->IgnoreParens();
-      ProgramStateRef state = N->getState();
-      const StackFrame *SF = N->getStackFrame();
-
-      // Get the value of the subexpression.
-      SVal V = state->getSVal(Ex, SF);
-
-      if (V.isUnknownOrUndef()) {
-        EvalSet.insert(Engine.makeNodeWithBinding(N, U, V));
-        break;
-      }
-
-      switch (U->getOpcode()) {
-        default:
-          llvm_unreachable("Invalid Opcode.");
-        case UO_Not:
-          // FIXME: Do we need to handle promotions?
-          state = state->BindExpr(
-              U, SF, svalBuilder.evalComplement(V.castAs<NonLoc>()));
-          break;
-        case UO_Minus:
-          // FIXME: Do we need to handle promotions?
-          state =
-              state->BindExpr(U, SF, svalBuilder.evalMinus(V.castAs<NonLoc>()));
-          break;
-        case UO_LNot:
-          // C99 6.5.3.3: "The expression !E is equivalent to (0==E)."
-          //
-          //  Note: technically we do "E == 0", but this is the same in the
-          //    transfer functions as "0 == E".
-          SVal Result;
-          if (std::optional<Loc> LV = V.getAs<Loc>()) {
-          Loc X = svalBuilder.makeNullWithType(Ex->getType());
-          Result = evalBinOp(state, BO_EQ, *LV, X, U->getType());
-          } else if (Ex->getType()->isFloatingType()) {
-          // FIXME: handle floating point types.
-          Result = UnknownVal();
-          } else {
-          nonloc::ConcreteInt X(getBasicVals().getValue(0, Ex->getType()));
-          Result = evalBinOp(state, BO_EQ, V.castAs<NonLoc>(), X, U->getType());
-          }
-
-          state = state->BindExpr(U, SF, Result);
-          break;
-      }
-      EvalSet.insert(Engine.makePostStmtNode(U, state, N));
-      break;
-    }
-    }
+    break;
   }
 
-  getCheckerManager().runCheckersForPostStmt(Dst, EvalSet, U, *this);
+  case UO_Minus:
+  case UO_Not:
+    assert(!U->isGLValue());
+    if (auto VNL = V.getAs<NonLoc>()) {
+      V = (U->getOpcode() == UO_Minus) ? svalBuilder.evalMinus(*VNL)
+                                       : svalBuilder.evalComplement(*VNL);
+    } else {
+      assert(V.isUnknownOrUndef() && "Operand cannot be a Loc!");
+    }
+
+    Dst.insert(Engine.makeNodeWithBinding(Pred, U, V));
+    break;
+  }
 }
 
 void ExprEngine::VisitPseudoObjectExpr(const PseudoObjectExpr *PE,

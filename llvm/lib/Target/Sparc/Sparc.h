@@ -16,6 +16,7 @@
 
 #include "MCTargetDesc/SparcMCTargetDesc.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/SelectionDAGISel.h"
 #include "llvm/IR/Analysis.h"
 #include "llvm/IR/PassManager.h"
@@ -48,6 +49,19 @@ public:
 
 FunctionPass *createSparcDelaySlotFillerLegacyPass();
 
+class SparcFPWARRenamePass
+    : public OptionalPassInfoMixin<SparcFPWARRenamePass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs().setTracksLiveness();
+  }
+};
+
+FunctionPass *createSparcFPWARRenameLegacyPass();
+
 class SparcErrataWorkaroundPass
     : public RequiredPassInfoMixin<SparcErrataWorkaroundPass> {
 public:
@@ -58,6 +72,7 @@ public:
 void initializeSparcAsmPrinterPass(PassRegistry &);
 void initializeSparcDAGToDAGISelLegacyPass(PassRegistry &);
 void initializeSparcErrataWorkaroundLegacyPass(PassRegistry &);
+void initializeSparcFPWARRenameLegacyPass(PassRegistry &);
 } // namespace llvm
 
 namespace llvm {

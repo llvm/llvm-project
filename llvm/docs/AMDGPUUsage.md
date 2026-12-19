@@ -110,7 +110,7 @@ are placeholders for families that do not yet have a generic target. See
   - `amdgpu12.50s` (`gfx1250-strict`)
 * - `amdgpu12.5`
   - `gfx12-5-generic`
-  - `amdgpu12.50` (`gfx1250`), `amdgpu12.51` (`gfx1251`)
+  - `amdgpu12.50` (`gfx1250`), `amdgpu12.51` (`gfx1251`), `amdgpu12.60` (`gfx1260`)
 * - `amdgpu13`
   - `gfx13-generic`
   - `amdgpu13.10` (`gfx1310`)
@@ -1218,6 +1218,22 @@ Every processor supports every OS ABI (see {ref}`amdgpu-os`) with the following 
       Add product
       names.
       ```
+  * - `gfx1260`
+    -
+    - `amdgpu12.60`
+    - APU
+    -
+    - - Architected flat scratch
+      - Packed work-item IDs
+      - Globally Accessible Scratch
+      - Workgroup Clusters
+    -
+    - *TBA*
+
+      ```{todo}
+      Add product
+      names.
+      ```
   * - **GCN GFX13 (RDNA 5)**
     -
     -
@@ -1392,6 +1408,7 @@ Generic processor code objects are versioned. See {ref}`amdgpu-generic-processor
   - `amdgpu12.5`
   - - `gfx1250`
     - `gfx1251`
+    - `gfx1260`
   - - xnack
   - - Architected flat scratch
     - Packed work-item IDs
@@ -2648,6 +2665,12 @@ The AMDGPU backend implements the following LLVM IR intrinsics.
     This performs dot product with two i32 operands (holding a vector of 8 4bit values), summed with the fifth i32 operand.
     The i1 sixth operand is used to clamp the output.
     The i1s preceding the vector operands decide the signedness.
+* - llvm.amdgcn.ubfe
+  - Extracts a bitfield from the first operand and zero-extends it.
+    The second operand is the bit offset of the field and the third operand is its width in bits.
+    Only the low 5 bits of the offset are used for an i32 operand, and the low 6 bits for an i64 operand, so an offset that is not less than the bit width wraps around.
+* - llvm.amdgcn.sbfe
+  - Similar to `llvm.amdgcn.ubfe`, but sign-extends the bitfield.
 * - llvm.amdgcn.sched.barrier
   - Controls the types of instructions that may be allowed to cross the intrinsic during instruction scheduling.
     The parameter is a mask for the instruction types that can cross the intrinsic.
@@ -4393,9 +4416,9 @@ The AMDGPU backend uses the following ELF header:
   * - `EF_AMDGPU_MACH_AMDGCN_GFX9_4_GENERIC`
     - 0x05f
     - `gfx9-4-generic`
-  * - *reserved*
+  * - `EF_AMDGPU_MACH_AMDGCN_GFX1260`
     - 0x060
-    - Reserved.
+    - `gfx1260`
   * - *reserved*
     - 0x061
     - Reserved.

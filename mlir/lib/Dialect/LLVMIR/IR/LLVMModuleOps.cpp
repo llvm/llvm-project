@@ -200,11 +200,12 @@ void GlobalOp::print(OpAsmPrinter &p) {
   // (as defined in https://mlir.llvm.org/docs/LangRef/#attributes)
   p.printOptionalAttrDict(
       getAttrsForPrinting(
-          *this, {getDsoLocalAttrName(), getExternallyInitializedAttrName(),
-                  getAlignmentAttrName(), getAddrSpaceAttrName(),
-                  getSectionAttrName(), getAssociatedAttrName(),
-                  getAbsoluteSymbolAttrName(), getDbgExprsAttrName(),
-                  getTargetSpecificAttrsAttrName(), getSymVisibilityAttrName()})
+          *this,
+          {getDsoLocalAttrName(), getExternallyInitializedAttrName(),
+           getAlignmentAttrName(), getAddrSpaceAttrName(), getSectionAttrName(),
+           getAssociatedAttrName(), getAbsoluteSymbolAttrName(),
+           getDbgExprsAttrName(), getTargetSpecificAttrsAttrName(),
+           getSymVisibilityAttrName(), getPartitionAttrName()})
           .getAttrs(),
       {getSymNameAttrName(), getGlobalTypeAttrName(), getConstantAttrName(),
        getValueAttrName(), getLinkageAttrName(), getUnnamedAddrAttrName(),

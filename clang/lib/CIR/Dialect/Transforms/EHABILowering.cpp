@@ -49,10 +49,8 @@
 using namespace mlir;
 using namespace cir;
 
-namespace mlir {
 #define GEN_PASS_DEF_CIREHABILOWERING
 #include "clang/CIR/Dialect/Passes.h.inc"
-} // namespace mlir
 
 namespace {
 
@@ -74,8 +72,7 @@ static cir::FuncOp getOrCreateRuntimeFuncDecl(mlir::ModuleOp mod,
   auto funcOp = cir::FuncOp::create(builder, loc, name, funcTy);
   funcOp.setLinkage(cir::GlobalLinkageKind::ExternalLinkage);
   funcOp.setPrivate();
-  funcOp->setAttr(cir::CIRDialect::getRuntimeFuncAttrName(),
-                  builder.getUnitAttr());
+  cir::setUnitAttr(funcOp, cir::UnitAttrKind::RuntimeFunc);
   // This pass runs after CallConvLowering and builds the declaration in its
   // target ABI form already.
   funcOp.setRequiresCallConvLowering(false);
@@ -273,19 +270,16 @@ void ItaniumEHLowering::ensureClangCallTerminate(mlir::Location loc) {
   auto terminateFuncDecl = getOrCreateRuntimeFuncDecl(
       mod, loc, "_ZSt9terminatev",
       cir::FuncType::get({}, voidType, /*isVarArg=*/false));
-  terminateFuncDecl->setAttr(cir::CIRDialect::getNoReturnAttrName(),
-                             builder.getUnitAttr());
+  cir::setUnitAttr(terminateFuncDecl, cir::UnitAttrKind::NoReturn);
   auto terminateCall = cir::CallOp::create(
       builder, loc, mlir::FlatSymbolRefAttr::get(terminateFuncDecl), voidType,
       mlir::ValueRange{});
   terminateCall.setNothrowAttr(builder.getUnitAttr());
-  terminateCall->setAttr(cir::CIRDialect::getNoReturnAttrName(),
-                         builder.getUnitAttr());
+  cir::setUnitAttr(terminateCall, cir::UnitAttrKind::NoReturn);
 
   cir::UnreachableOp::create(builder, loc);
 
-  funcOp->setAttr(cir::CIRDialect::getNoReturnAttrName(),
-                  builder.getUnitAttr());
+  cir::setUnitAttr(funcOp, cir::UnitAttrKind::NoReturn);
   clangCallTerminateFunc = funcOp;
 }
 
@@ -342,8 +336,7 @@ mlir::Block *ItaniumEHLowering::buildTerminateBlock(cir::FuncOp funcOp,
       builder, loc, mlir::FlatSymbolRefAttr::get(clangCallTerminateFunc),
       voidType, mlir::ValueRange{inflight.getExceptionPtr()});
   terminateCall.setNothrowAttr(builder.getUnitAttr());
-  terminateCall->setAttr(cir::CIRDialect::getNoReturnAttrName(),
-                         builder.getUnitAttr());
+  cir::setUnitAttr(terminateCall, cir::UnitAttrKind::NoReturn);
   cir::UnreachableOp::create(builder, loc);
   return terminateBlock;
 }
@@ -688,8 +681,7 @@ mlir::LogicalResult ItaniumEHLowering::lowerEhInitiate(
             mlir::FlatSymbolRefAttr::get(clangCallTerminateFunc), voidType,
             mlir::ValueRange{exnPtr});
         call.setNothrowAttr(builder.getUnitAttr());
-        call->setAttr(cir::CIRDialect::getNoReturnAttrName(),
-                      builder.getUnitAttr());
+        cir::setUnitAttr(call, cir::UnitAttrKind::NoReturn);
         cir::UnreachableOp::create(builder, op.getLoc());
         op.erase();
       } else if (auto op = mlir::dyn_cast<cir::EhUnexpectedOp>(user)) {
@@ -700,8 +692,7 @@ mlir::LogicalResult ItaniumEHLowering::lowerEhInitiate(
             builder, op.getLoc(),
             mlir::FlatSymbolRefAttr::get(cxaCallUnexpectedFunc), voidType,
             mlir::ValueRange{exnPtr});
-        call->setAttr(cir::CIRDialect::getNoReturnAttrName(),
-                      builder.getUnitAttr());
+        cir::setUnitAttr(call, cir::UnitAttrKind::NoReturn);
         cir::UnreachableOp::create(builder, op.getLoc());
         op.erase();
       } else if (auto op = mlir::dyn_cast<cir::ResumeOp>(user)) {
@@ -848,7 +839,7 @@ ItaniumEHLowering::resolveCatchCopyThunk(cir::ConstructCatchParamOp op) {
   cir::FuncOp thunk = mod.lookupSymbol<cir::FuncOp>(thunkRef);
   if (!thunk)
     return op.emitError("could not resolve catch-copy thunk symbol");
-  assert(thunk->hasAttr(cir::CIRDialect::getCatchCopyThunkAttrName()) &&
+  assert(cir::hasUnitAttr(thunk, cir::UnitAttrKind::CatchCopyThunk) &&
          "verifier should have rejected non-thunk catch-copy reference");
   if (thunk.isDeclaration())
     return op.emitError("catch-copy thunk has no body to inline");
@@ -1146,10 +1137,8 @@ struct CIREHABILoweringPass
 /// for every `cir.construct_catch_param` op, but those uses should all have
 /// been replaced during the lowering.
 static void eraseCatchCopyThunks(mlir::ModuleOp mod) {
-  llvm::StringRef catchHelperAttr =
-      cir::CIRDialect::getCatchCopyThunkAttrName();
   for (cir::FuncOp f : llvm::make_early_inc_range(mod.getOps<cir::FuncOp>())) {
-    if (!f->hasAttr(catchHelperAttr))
+    if (!cir::hasUnitAttr(f, cir::UnitAttrKind::CatchCopyThunk))
       continue;
     // This is an expensive check, so we need to rely on the implementation
     // to have done the right thing.
@@ -1159,28 +1148,45 @@ static void eraseCatchCopyThunks(mlir::ModuleOp mod) {
   }
 }
 
+/// Return an op that needs ABI-specific lowering, or null if there is none.
+static mlir::Operation *findEHOpToLower(mlir::ModuleOp mod) {
+  mlir::Operation *ehOp = nullptr;
+  mod.walk([&](mlir::Operation *op) {
+    if (!mlir::isa<cir::EhInitiateOp, cir::InitCatchParamOp, cir::TryThrowOp>(
+            op))
+      return mlir::WalkResult::advance();
+    ehOp = op;
+    return mlir::WalkResult::interrupt();
+  });
+  return ehOp;
+}
+
 void CIREHABILoweringPass::runOnOperation() {
   auto mod = mlir::cast<mlir::ModuleOp>(getOperation());
 
-  // The target triple is attached to the module as the "cir.triple"
-  // attribute. If it is absent (e.g. a CIR module parsed from text without a
-  // triple) we cannot determine the ABI and must skip the pass.
-  auto tripleAttr = mlir::dyn_cast_if_present<mlir::StringAttr>(
-      mod->getAttr(cir::CIRDialect::getTripleAttrName()));
-  if (!tripleAttr) {
-    mod.emitError("Module has no target triple");
+  // The triple selects the ABI, so it is only needed if there is EH to lower.
+  std::optional<llvm::Triple> triple = cir::getTripleFromModule(mod);
+  if (!triple) {
+    if (mlir::Operation *ehOp = findEHOpToLower(mod)) {
+      ehOp->emitOpError() << "requires a '"
+                          << cir::CIRDialect::getTripleAttrName()
+                          << "' module attribute";
+      signalPassFailure();
+    }
     return;
   }
 
   // Select the ABI-specific lowering handler from the triple. The Microsoft
   // C++ ABI targets a Windows MSVC environment; everything else uses Itanium.
   // Extend this when Microsoft ABI lowering is added.
-  llvm::Triple triple(tripleAttr.getValue());
   std::unique_ptr<EHABILowering> lowering;
-  if (triple.isWindowsMSVCEnvironment()) {
-    mod.emitError(
-        "EH ABI lowering is not yet implemented for the Microsoft ABI");
-    return signalPassFailure();
+  if (triple->isWindowsMSVCEnvironment()) {
+    if (mlir::Operation *ehOp = findEHOpToLower(mod)) {
+      ehOp->emitError(
+          "EH ABI lowering is not yet implemented for the Microsoft ABI");
+      signalPassFailure();
+    }
+    return;
   } else {
     lowering = std::make_unique<ItaniumEHLowering>(mod);
   }

@@ -377,9 +377,8 @@ static LaneBitmask findUseBetween(unsigned Reg, LaneBitmask LastUseMask,
 
 GCNRPTarget::GCNRPTarget(const MachineFunction &MF, const GCNRegPressure &RP)
     : GCNRPTarget(RP, MF) {
-  const Function &F = MF.getFunction();
   const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
-  setTarget(ST.getMaxNumSGPRs(F), ST.getMaxNumVGPRs(F));
+  setTarget(ST.getMaxNumSGPRs(MF), ST.getMaxNumVGPRs(MF));
 }
 
 GCNRPTarget::GCNRPTarget(unsigned NumSGPRs, unsigned NumVGPRs,
@@ -910,7 +909,14 @@ GCNRegPressure GCNDownwardRPTrackerBase::bumpDownwardPressure(
 }
 
 bool GCNUpwardRPTracker::isValid() const {
-  const auto &SI = LIS.getInstructionIndex(*LastTrackedMI).getBaseIndex();
+  // Skip debug instructions that were receded over and do not impact the
+  // tracked live set. Query LIS at the same index reset() uses for them.
+  const MachineBasicBlock *MBB = LastTrackedMI->getParent();
+  MachineBasicBlock::const_iterator NonDbgMI =
+      skipDebugInstructionsForward(LastTrackedMI, MBB->end());
+  SlotIndex SI = NonDbgMI == MBB->end()
+                     ? LIS.getSlotIndexes()->getMBBLastIdx(MBB)
+                     : LIS.getInstructionIndex(*NonDbgMI).getBaseIndex();
   const auto LISLR = llvm::getLiveRegs(SI, LIS, *MRI);
   const auto &TrackedLR = LiveRegs;
 

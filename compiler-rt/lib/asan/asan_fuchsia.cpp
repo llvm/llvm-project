@@ -26,8 +26,14 @@
 #  include "lsan/lsan_common.h"
 
 namespace __sanitizer {
-// ASan doesn't need to do anything else special in the startup hook.
-void EarlySanitizerInit() {}
+void EarlySanitizerInit() {
+  // TODO(https://fxbug.dev/297311726): Temporary soft-transition hook; remove
+  // once Fuchsia libc updates its memory_limit rounding to match
+  // RoundUpToPowerOfTwo(). Populates ShadowBounds before
+  // InitializeHighMemEnd() queries GetMaxUserVirtualAddress() so kHighMemEnd
+  // matches ShadowBounds.memory_limit - 1.
+  InitShadowBounds();
+}
 }  // namespace __sanitizer
 
 namespace __asan {

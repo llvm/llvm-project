@@ -5731,7 +5731,6 @@ static bool CanTransformInstrIntoTailCall(const MachineInstr &MI) {
 
 std::optional<std::unique_ptr<outliner::OutlinedFunction>>
 ARMBaseInstrInfo::getOutliningCandidateInfo(
-    const MachineModuleInfo &MMI,
     std::vector<outliner::Candidate> &RepeatedSequenceLocs,
     unsigned MinRepeats) const {
   unsigned SequenceSize = 0;
@@ -6125,10 +6124,9 @@ bool ARMBaseInstrInfo::isMBBSafeToOutlineFrom(MachineBasicBlock &MBB,
   return true;
 }
 
-outliner::InstrType
-ARMBaseInstrInfo::getOutliningTypeImpl(const MachineModuleInfo &MMI,
-                                       MachineBasicBlock::iterator &MIT,
-                                       unsigned Flags) const {
+outliner::InstrType ARMBaseInstrInfo::getOutliningTypeImpl(
+    function_ref<MachineFunction *(const Function &)> GetMF,
+    MachineBasicBlock::iterator &MIT, unsigned Flags) const {
   MachineInstr &MI = *MIT;
   const TargetRegisterInfo *TRI = &getRegisterInfo();
 
@@ -6197,7 +6195,7 @@ ARMBaseInstrInfo::getOutliningTypeImpl(const MachineModuleInfo &MMI,
 
     // We have a function we have information about.  Check if it's something we
     // can safely outline.
-    MachineFunction *CalleeMF = MMI.getMachineFunction(*Callee);
+    MachineFunction *CalleeMF = GetMF(*Callee);
 
     // We don't know what's going on with the callee at all.  Don't touch it.
     if (!CalleeMF)

@@ -178,9 +178,10 @@ ModuleSP DynamicLoaderDarwin::FindTargetModuleForImageInfo(
   // We'll call Target::ModulesDidLoad after all the modules have been
   // added to the target, don't let it be called for every one.
   if (!module_sp || module_sp->GetObjectFile() == nullptr) {
-    llvm::Expected<ModuleSP> module_sp_or_err = m_process->ReadModuleFromMemory(
-        image_info.file_spec, image_info.address,
-        image_info.mh_and_load_cmd_size);
+    llvm::Expected<ModuleSP> module_sp_or_err =
+        m_process->ReadModuleFromMemoryWithCachedHeader(
+            image_info.file_spec, image_info.uuid, image_info.address,
+            image_info.mh_and_load_cmd_size);
     if (auto err = module_sp_or_err.takeError()) {
       LLDB_LOG_ERROR(GetLog(LLDBLog::DynamicLoader), std::move(err),
                      "Failed to load module from memory: {0}");
@@ -691,8 +692,7 @@ std::optional<lldb_private::Address> DynamicLoaderDarwin::GetStartAddress() {
   if (!dyld_sp)
     return log_err("Couldn't retrieve DYLD module. Cannot get `start` symbol.");
 
-  const Symbol *symbol =
-      dyld_sp->FindFirstSymbolWithNameAndType(ConstString("_dyld_start"));
+  const Symbol *symbol = dyld_sp->FindFirstSymbolWithNameAndType("_dyld_start");
   if (!symbol)
     return log_err("Cannot find `start` symbol in DYLD module.");
 
@@ -1166,7 +1166,7 @@ Address DynamicLoaderDarwin::GetPthreadSetSpecificAddress() {
     ModuleSP module_sp = GetPThreadLibraryModule();
     if (module_sp) {
       lldb_private::SymbolContextList sc_list;
-      module_sp->FindSymbolsWithNameAndType(ConstString("pthread_getspecific"),
+      module_sp->FindSymbolsWithNameAndType("pthread_getspecific",
                                             eSymbolTypeCode, sc_list);
       SymbolContext sc;
       if (sc_list.GetContextAtIndex(0, sc)) {

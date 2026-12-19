@@ -63,6 +63,7 @@
 ; CHECK-NEXT:     machine-scheduler
 ; CHECK-NEXT:     greedy<all>
 ; CHECK-NEXT:     virt-reg-rewriter
+; CHECK-NEXT:     regalloc-scoring
 ; CHECK-NEXT:     stack-slot-coloring
 ; CHECK-NEXT:     machine-cp
 ; CHECK-NEXT:     machinelicm
@@ -84,7 +85,7 @@
 ; CHECK-NEXT:     xcore-frame-to-args-offset-elimination
 ; CHECK-NEXT:     funclet-layout
 ; CHECK-NEXT:     remove-loads-into-fake-uses
-; CHECK-NEXT:     StackMapLivenessPass
+; CHECK-NEXT:     stackmap-liveness
 ; CHECK-NEXT:     live-debug-values
 ; CHECK-NEXT:     machine-sanmd
 ; CHECK-NEXT:     stack-frame-layout

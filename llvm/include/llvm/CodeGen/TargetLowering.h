@@ -330,6 +330,7 @@ public:
     AddAnd = 1, // Fold with `Add` op and `And` op is preferable.
     NotAnd = 2, // Fold with `Not` op and `And` op is preferable.
     ABS = 4,    // Fold with `llvm.abs` op is preferable.
+    UMin = 8,   // Fold with `llvm.umin` op is preferable.
   };
 
   class ArgListEntry {
@@ -1576,13 +1577,13 @@ public:
   }
 
   /// Returns an alternative action to use when the coarser lookups (configured
-  /// through `setLoadExtAction` and `setAtomicLoadExtAction`) yield
-  /// `LegalizeAction::Custom`. Allows targets to use builtin behaviors (e.g.
-  /// Legal, Promote) specialized by Alignment and AddrSpace, rather than just
-  /// types.
-  virtual LegalizeAction
-  getCustomLoadAction(EVT ValVT, EVT MemVT, Align Alignment, unsigned AddrSpace,
-                      unsigned ExtType, bool Atomic) const {
+  /// through `setLoadExtAction`) yield `LegalizeAction::Custom`. Allows targets
+  /// to use builtin behaviors (e.g. Legal, Promote) specialized by Alignment
+  /// and AddrSpace, rather than just types.
+  virtual LegalizeAction getCustomLoadAction(EVT ValVT, EVT MemVT,
+                                             Align Alignment,
+                                             unsigned AddrSpace,
+                                             unsigned ExtType) const {
     return LegalizeAction::Custom;
   }
 
@@ -1590,8 +1591,7 @@ public:
   /// needs to be promoted to a larger size, needs to be expanded to some other
   /// code sequence, or the target has a custom expander for it.
   LegalizeAction getLoadAction(EVT ValVT, EVT MemVT, Align Alignment,
-                               unsigned AddrSpace, unsigned ExtType,
-                               bool Atomic) const {
+                               unsigned AddrSpace, unsigned ExtType) const {
     if (ValVT.isExtended() || MemVT.isExtended())
       return Expand;
     unsigned ValI = (unsigned)ValVT.getSimpleVT().SimpleTy;
@@ -1599,40 +1599,49 @@ public:
     assert(ExtType < ISD::LAST_LOADEXT_TYPE && ValI < MVT::VALUETYPE_SIZE &&
            MemI < MVT::VALUETYPE_SIZE && "Table isn't big enough!");
     unsigned Shift = 4 * ExtType;
+    LegalizeAction Action =
+        (LegalizeAction)((LoadExtActions[ValI][MemI] >> Shift) & 0xf);
 
-    LegalizeAction Action;
-    if (Atomic) {
-      Action =
-          (LegalizeAction)((AtomicLoadExtActions[ValI][MemI] >> Shift) & 0xf);
-      assert((Action == Legal || Action == Expand) &&
-             "Unsupported atomic load extension action.");
-    } else {
-      Action = (LegalizeAction)((LoadExtActions[ValI][MemI] >> Shift) & 0xf);
-    }
-
-    if (Action == LegalizeAction::Custom) {
-      return getCustomLoadAction(ValVT, MemVT, Alignment, AddrSpace, ExtType,
-                                 Atomic);
-    }
+    if (Action == LegalizeAction::Custom)
+      return getCustomLoadAction(ValVT, MemVT, Alignment, AddrSpace, ExtType);
 
     return Action;
   }
 
   /// Return true if the specified load with extension is legal on this target.
   bool isLoadLegal(EVT ValVT, EVT MemVT, Align Alignment, unsigned AddrSpace,
-                   unsigned ExtType, bool Atomic) const {
-    return getLoadAction(ValVT, MemVT, Alignment, AddrSpace, ExtType, Atomic) ==
-           Legal;
+                   unsigned ExtType) const {
+    return getLoadAction(ValVT, MemVT, Alignment, AddrSpace, ExtType) == Legal;
   }
 
   /// Return true if the specified load with extension is legal or custom
   /// on this target.
   bool isLoadLegalOrCustom(EVT ValVT, EVT MemVT, Align Alignment,
-                           unsigned AddrSpace, unsigned ExtType,
-                           bool Atomic) const {
+                           unsigned AddrSpace, unsigned ExtType) const {
     LegalizeAction Action =
-        getLoadAction(ValVT, MemVT, Alignment, AddrSpace, ExtType, Atomic);
+        getLoadAction(ValVT, MemVT, Alignment, AddrSpace, ExtType);
     return Action == Legal || Action == Custom;
+  }
+
+  /// Return how this atomic load with extension should be treated: either it
+  /// is legal, needs to be promoted to a larger size, needs to be expanded to
+  /// some other code sequence, or the target has a custom expander for it.
+  LegalizeAction getAtomicLoadAction(EVT ValVT, EVT MemVT,
+                                     unsigned ExtType) const {
+    if (ValVT.isExtended() || MemVT.isExtended())
+      return Expand;
+    unsigned ValI = (unsigned)ValVT.getSimpleVT().SimpleTy;
+    unsigned MemI = (unsigned)MemVT.getSimpleVT().SimpleTy;
+    assert(ExtType < ISD::LAST_LOADEXT_TYPE && ValI < MVT::VALUETYPE_SIZE &&
+           MemI < MVT::VALUETYPE_SIZE && "Table isn't big enough!");
+    unsigned Shift = 4 * ExtType;
+    return (LegalizeAction)((AtomicLoadExtActions[ValI][MemI] >> Shift) & 0xf);
+  }
+
+  /// Return true if the specified atomic load with extension is legal on this
+  /// target.
+  bool isAtomicLoadLegal(EVT ValVT, EVT MemVT, unsigned ExtType) const {
+    return getAtomicLoadAction(ValVT, MemVT, ExtType) == Legal;
   }
 
   /// Returns an alternative action to use when the coarser lookups (configured
@@ -2742,10 +2751,10 @@ public:
   /// If optimizing for size, expansion is only considered beneficial for upto
   /// 5 multiplies and a divide (if the exponent is negative).
   bool isBeneficialToExpandPowI(int64_t Exponent, bool OptForSize) const {
+    uint64_t Magnitude = static_cast<uint64_t>(Exponent);
     if (Exponent < 0)
-      Exponent = -Exponent;
-    uint64_t E = static_cast<uint64_t>(Exponent);
-    return !OptForSize || (llvm::popcount(E) + Log2_64(E) < 7);
+      Magnitude = -Magnitude;
+    return !OptForSize || (llvm::popcount(Magnitude) + Log2_64(Magnitude) < 7);
   }
 
   //===--------------------------------------------------------------------===//
@@ -3295,6 +3304,9 @@ public:
 
   /// Return true if truncating the specific node Val to type VT2 is free.
   virtual bool isTruncateFree(SDValue Val, EVT VT2) const {
+    if (ISD::isExtOpcode(Val.getOpcode()) &&
+        Val.getOperand(0).getValueType() == VT2)
+      return true;
     // Fallback to type matching.
     return isTruncateFree(Val.getValueType(), VT2);
   }
@@ -3356,7 +3368,7 @@ public:
     }
 
     return isLoadLegal(VT, LoadVT, Load->getAlign(),
-                       Load->getPointerAddressSpace(), LType, false);
+                       Load->getPointerAddressSpace(), LType);
   }
 
   /// Return true if any actual instruction that defines a value of type FromTy
@@ -3988,8 +4000,9 @@ private:
   /// for each of the 4 load ext types.
   uint16_t LoadExtActions[MVT::VALUETYPE_SIZE][MVT::VALUETYPE_SIZE];
 
-  /// Similar to LoadExtActions, but for atomic loads. Only Legal or Expand
-  /// (default) values are supported.
+  /// Similar to LoadExtActions, but for atomic loads. Only Legal, Custom,
+  /// Promote or Expand values are supported. All extending atomic loads
+  /// default to Expand.
   uint16_t AtomicLoadExtActions[MVT::VALUETYPE_SIZE][MVT::VALUETYPE_SIZE];
 
   /// For each value type pair keep a LegalizeAction that indicates whether a
@@ -4863,7 +4876,7 @@ public:
     return true;
   }
 
-  // Return AndOrSETCCFoldKind::{AddAnd, ABS} if its desirable to try and
+  // Return AndOrSETCCFoldKind::{AddAnd, ABS, UMin} if its desirable to try and
   // optimize LogicOp(SETCC0, SETCC1). An example (what is implemented as of
   // writing this) is:
   //    With C as a power of 2 and C != 0 and C != INT_MIN:
@@ -4877,6 +4890,11 @@ public:
   //            -> (icmp eq Abs(A), C)
   //     (icmp ne A, C) & (icmp ne A, -C)w
   //            -> (icmp ne Abs(A), C)
+  //    UMin:
+  //     (icmp eq A, 0) | (icmp eq B, 0)
+  //            -> (icmp eq umin(A, B), 0)
+  //     (icmp ne A, 0) & (icmp ne B, 0)
+  //            -> (icmp ne umin(A, B), 0)
   //
   // @param LogicOp the logic op
   // @param SETCC0 the first of the SETCC nodes
@@ -5822,6 +5840,11 @@ public:
   /// \returns The expansion if successful, SDValue() otherwise
   SDValue expandPDEP(SDNode *N, SelectionDAG &DAG) const;
 
+  /// Expand parallel bit deposit when the source has one set bit per lane.
+  /// \param N Node to expand
+  /// \returns The expansion if successful, SDValue() otherwise
+  SDValue expandSingleBitPDEP(SDNode *N, SelectionDAG &DAG) const;
+
   /// Expand rotations.
   /// \param N Node to expand
   /// \param AllowVectorOps expand vector rotate, this should only be performed
@@ -5880,6 +5903,10 @@ public:
   SDValue expandRoundInexactToOdd(EVT ResultVT, SDValue Op, const SDLoc &DL,
                                   SelectionDAG &DAG) const;
 
+  /// Expand LRINT/LLRINT with freeze(fp_to_sint(frint)). Vector nodes are only
+  /// expanded if FRINT and FP_TO_SINT are legal or custom.
+  SDValue expandXRINT(SDNode *Node, SelectionDAG &DAG) const;
+
   /// Expand round(fp) to fp conversion
   /// \param N Node to expand
   /// \returns The expansion result
@@ -5922,6 +5949,11 @@ public:
   /// \param N Node to expand
   /// \returns The expansion result or SDValue() if it fails.
   SDValue expandCTLZ(SDNode *N, SelectionDAG &DAG) const;
+
+  /// Expands a CTLZ node into a sequence of floating point operations.
+  /// \param N Node to expand
+  /// \returns The expansion result or SDValue() if it fails.
+  SDValue expandCTLZWithFP(SDNode *N, SelectionDAG &DAG) const;
 
   /// Expand CTLS (count leading sign bits) nodes.
   /// CTLS(x) = CTLZ(OR(SHL(XOR(x, SRA(x, BW-1)), 1), 1))

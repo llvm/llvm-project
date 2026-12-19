@@ -479,7 +479,6 @@ bool ARMTargetInfo::handleTargetFeatures(std::vector<std::string> &Features,
   FPU = 0;
   MVE = 0;
   CRC = 0;
-  Crypto = 0;
   SHA2 = 0;
   AES = 0;
   DSP = 0;
@@ -534,8 +533,6 @@ bool ARMTargetInfo::handleTargetFeatures(std::vector<std::string> &Features,
       HWDiv |= HWDivARM;
     } else if (Feature == "+crc") {
       CRC = 1;
-    } else if (Feature == "+crypto") {
-      Crypto = 1;
     } else if (Feature == "+sha2") {
       SHA2 = 1;
     } else if (Feature == "+aes") {

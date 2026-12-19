@@ -35,8 +35,8 @@ enum class ErrorCode : unsigned char {
   kUnknown,
 };
 
-CompilerType ResolveTypeByName(const std::string &name,
-                               ExecutionContext &exe_ctx);
+llvm::Expected<CompilerType> ResolveTypeByName(const std::string &name,
+                                               ExecutionContext &exe_ctx);
 
 // The following is modeled on class OptionParseError.
 class DILDiagnosticError

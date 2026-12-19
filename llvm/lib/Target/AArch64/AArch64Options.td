@@ -67,8 +67,6 @@ defm : ValueField<"aarch64-stack-hazard-remark-size", "unsigned", "0",
   "">;
 defm : BoolField<"homogeneous-prolog-epilog", "false",
   "Emit homogeneous prologue and epilogue for the size optimization (default = off)">;
-defm : BoolField<"stack-tagging-merge-settag", "true",
-  "merge settag instruction in function epilog">;
 
 // AArch64InstrInfo.cpp
 defm : ValueField<"aarch64-b-offset-bits", "unsigned", "26",
@@ -349,3 +347,7 @@ defm : ValueField<"sve-tail-folding-insn-threshold", "unsigned", "15",
 // GISel/AArch64PostLegalizerCombiner.cpp
 defm : BoolField<"aarch64-postlegalizer-consecutive-memops", "true",
   "Enable consecutive memop optimization in AArch64PostLegalizerCombiner">;
+
+// Temporary option until minsize functions fully support async unwind info.
+defm : BoolField<"aarch64-enable-async-unwind-for-minsize", "false",
+  "Honor uwtable(async) for minsize functions (experimental)">;

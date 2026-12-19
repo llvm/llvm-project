@@ -39,11 +39,11 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
   bool HasCMOV = Subtarget.canUseCMOV();
   bool HasSSE1 = Subtarget.hasSSE1();
   bool HasSSE2 = Subtarget.hasSSE2();
+  bool HasSSSE3 = Subtarget.hasSSSE3();
   bool HasSSE41 = Subtarget.hasSSE41();
   bool HasAVX = Subtarget.hasAVX();
   bool HasAVX2 = Subtarget.hasAVX2();
   bool HasAVX512 = Subtarget.hasAVX512();
-  bool HasVLX = Subtarget.hasVLX();
   bool HasDQI = Subtarget.hasAVX512() && Subtarget.hasDQI();
   bool HasBWI = Subtarget.hasAVX512() && Subtarget.hasBWI();
   bool UseX87 = !Subtarget.useSoftFloat() && Subtarget.hasX87();
@@ -185,6 +185,24 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
       .widenScalarToNextPow2(0, /*Min=*/32)
       .lower();
 
+  // integer absolute value
+  getActionDefinitionsBuilder(G_ABS)
+      .legalFor(HasSSSE3, {v16s8, v8s16, v4s32})
+      .legalFor(HasAVX2, {v32s8, v16s16, v8s32})
+      .legalFor(HasAVX512, {v2s64, v4s64, v16s32, v8s64})
+      .legalFor(HasBWI, {v64s8, v32s16})
+      .clampMinNumElements(0, s8, 16)
+      .clampMinNumElements(0, s16, 8)
+      .clampMinNumElements(0, s32, 4)
+      .clampMinNumElements(0, s64, 2)
+      .clampMaxNumElements(0, s8, HasBWI ? 64 : (HasAVX2 ? 32 : 16))
+      .clampMaxNumElements(0, s16, HasBWI ? 32 : (HasAVX2 ? 16 : 8))
+      .clampMaxNumElements(0, s32, HasAVX512 ? 16 : (HasAVX2 ? 8 : 4))
+      .clampMaxNumElements(0, s64, HasAVX512 ? 8 : (HasAVX2 ? 4 : 2))
+      .widenScalarToNextPow2(0, /*Min=*/8)
+      .scalarize(0)
+      .lower();
+
   // integer addition/subtraction
   getActionDefinitionsBuilder({G_ADD, G_SUB})
       .legalFor({s8, s16, s32})
@@ -221,12 +239,11 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
       .legalFor(HasSSE41, {v4s32})
       .legalFor(HasAVX2, {v16s16, v8s32})
       .legalFor(HasAVX512, {v16s32})
-      .legalFor(HasDQI, {v8s64})
-      .legalFor(HasDQI && HasVLX, {v2s64, v4s64})
+      .legalFor(HasDQI, {v2s64, v4s64, v8s64})
       .legalFor(HasBWI, {v32s16})
       .clampMinNumElements(0, s16, 8)
       .clampMinNumElements(0, s32, 4)
-      .clampMinNumElements(0, s64, HasVLX ? 2 : 8)
+      .clampMinNumElements(0, s64, 2)
       .clampMaxNumElements(0, s16, HasBWI ? 32 : (HasAVX2 ? 16 : 8))
       .clampMaxNumElements(0, s32, HasAVX512 ? 16 : (HasAVX2 ? 8 : 4))
       .clampMaxNumElements(0, s64, 8)
@@ -237,6 +254,11 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
   getActionDefinitionsBuilder({G_SMULH, G_UMULH})
       .legalFor({s8, s16, s32})
       .legalFor(Is64Bit, {s64})
+      .legalFor(HasSSE2, {v8s16})
+      .legalFor(HasAVX2, {v16s16})
+      .legalFor(HasBWI, {v32s16})
+      .clampMinNumElements(0, s16, 8)
+      .clampMaxNumElements(0, s16, HasBWI ? 32 : (HasAVX2 ? 16 : 8))
       .widenScalarToNextPow2(0, /*Min=*/32)
       .clampScalar(0, s8, sMaxScalar)
       .scalarize(0);

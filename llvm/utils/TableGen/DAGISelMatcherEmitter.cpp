@@ -648,6 +648,11 @@ unsigned MatcherTableEmitter::EmitMatcher(const Matcher *N,
     OS << "OPC_MoveParent,\n";
     return 1;
 
+  case Matcher::MoveAncestors:
+    OS << "OPC_MoveAncestors" << cast<MoveAncestorsMatcher>(N)->getNumLevels()
+       << ",\n";
+    return 1;
+
   case Matcher::CheckSame:
     OS << "OPC_CheckSame, " << cast<CheckSameMatcher>(N)->getMatchNumber()
        << ",\n";
@@ -1652,6 +1657,8 @@ static StringRef getOpcodeString(Matcher::KindTy Kind) {
     return "OPC_EmitNodeXForm";
   case Matcher::CompleteMatch:
     return "OPC_CompleteMatch";
+  case Matcher::MoveAncestors:
+    return "OPC_MoveAncestors";
   }
 
   llvm_unreachable("Unhandled opcode?");

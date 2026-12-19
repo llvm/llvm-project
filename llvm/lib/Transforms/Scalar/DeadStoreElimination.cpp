@@ -123,26 +123,7 @@ using InstOverlapIntervalsTy = MapVector<Instruction *, OverlapIntervalsTy>;
 /// Returns true if the end of this instruction can be safely shortened in
 /// length.
 static bool isShortenableAtTheEnd(Instruction *I) {
-  // Don't shorten stores for now
-  if (isa<StoreInst>(I))
-    return false;
-
-  if (IntrinsicInst *II = dyn_cast<IntrinsicInst>(I)) {
-    switch (II->getIntrinsicID()) {
-      default: return false;
-      case Intrinsic::memset:
-      case Intrinsic::memcpy:
-      case Intrinsic::memcpy_element_unordered_atomic:
-      case Intrinsic::memset_element_unordered_atomic:
-        // Do shorten memory intrinsics.
-        // FIXME: Add memmove if it's also safe to transform.
-        return true;
-    }
-  }
-
-  // Don't shorten libcalls calls for now.
-
-  return false;
+  return isa<AnyMemIntrinsic>(I);
 }
 
 /// Returns true if the beginning of this instruction can be safely shortened
@@ -151,19 +132,6 @@ static bool isShortenableAtTheBeginning(Instruction *I) {
   // FIXME: Handle only memset for now. Supporting memcpy/memmove should be
   // easily done by offsetting the source address.
   return isa<AnyMemSetInst>(I);
-}
-
-static std::optional<TypeSize> getPointerSize(const Value *V,
-                                              const DataLayout &DL,
-                                              const TargetLibraryInfo &TLI,
-                                              const Function *F) {
-  uint64_t Size;
-  ObjectSizeOpts Opts;
-  Opts.NullIsUnknownSize = NullPointerIsDefined(F);
-
-  if (getObjectSize(V, Size, DL, &TLI, Opts))
-    return TypeSize::getFixed(Size);
-  return std::nullopt;
 }
 
 namespace {
@@ -1226,7 +1194,7 @@ OverwriteResult DSEState::isOverwrite(const Instruction *KillingI,
   if (DeadUndObj == KillingUndObj && KillingLocSize.isPrecise() &&
       isIdentifiedObject(KillingUndObj)) {
     std::optional<TypeSize> KillingUndObjSize =
-        getPointerSize(KillingUndObj, DL, TLI, &F);
+        getBaseObjectSize(KillingUndObj, DL, &TLI);
     if (KillingUndObjSize && *KillingUndObjSize == KillingLocSize.getValue())
       return OW_Complete;
   }

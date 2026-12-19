@@ -119,10 +119,14 @@ TEST_F(ScalarEvolutionsTest, SCEVUnknownRAUW) {
   V2->replaceAllUsesWith(V1);
   V1->replaceAllUsesWith(V0);
 
-  // After the RAUWs, these should all be pointing to V0.
+  // After the RAUWs, existing SCEVUnknown nodes must still refer to their
+  // original values because RAUW does not delete them.
   EXPECT_EQ(cast<SCEVUnknown>(M0->getOperand(1))->getValue(), V0);
-  EXPECT_EQ(cast<SCEVUnknown>(M1->getOperand(1))->getValue(), V0);
-  EXPECT_EQ(cast<SCEVUnknown>(M2->getOperand(1))->getValue(), V0);
+  EXPECT_EQ(cast<SCEVUnknown>(M1->getOperand(1))->getValue(), V1);
+  EXPECT_EQ(cast<SCEVUnknown>(M2->getOperand(1))->getValue(), V2);
+  EXPECT_EQ(SE.getSCEV(V0), S0);
+  EXPECT_EQ(SE.getSCEV(V1), S1);
+  EXPECT_EQ(SE.getSCEV(V2), S2);
 }
 
 TEST_F(ScalarEvolutionsTest, SimplifiedPHI) {
@@ -2103,6 +2107,105 @@ TEST_F(ScalarEvolutionsTest, SimplifyICmpOperands) {
     CheckSimplification(ICmpInst::ICMP_EQ, ICmpInst::ICMP_ULT);
     // a / b != 0  =>  a >= b
     CheckSimplification(ICmpInst::ICMP_NE, ICmpInst::ICMP_UGE);
+  });
+}
+
+// A compare of a umin with one of its operands is simplified when the umin
+// operand only differs from the compared value by a use flag.
+TEST_F(ScalarEvolutionsTest, SimplifyCmpOfUMinWithFlaggedOperand) {
+  LLVMContext C;
+  SMDiagnostic Err;
+  std::unique_ptr<Module> M =
+      parseAssemblyString("define void @foo(i32 %x, i32 %y, i32 %z) { "
+                          "  ret void "
+                          "} ",
+                          Err, C);
+
+  ASSERT_TRUE(M && "Could not parse module?");
+  ASSERT_TRUE(!verifyModule(*M) && "Must have been well formed!");
+
+  runWithSE(*M, "foo", [](Function &F, LoopInfo &LI, ScalarEvolution &SE) {
+    const SCEV *X = SE.getSCEV(getArgByName(F, "x"));
+    const SCEV *Y = SE.getSCEV(getArgByName(F, "y"));
+    const SCEV *Z = SE.getSCEV(getArgByName(F, "z"));
+    const SCEV *E = SE.getAddExpr(X, Y);
+    SCEVUse FlaggedE(E, SCEV::FlagNUW);
+    ASSERT_TRUE(FlaggedE.hasUseFlags());
+    SmallVector<SCEVUse, 2> Ops = {Z, FlaggedE};
+    const SCEV *UMin = SE.getUMinExpr(Ops);
+    ASSERT_TRUE(isa<SCEVUMinExpr>(UMin));
+
+    CmpPredicate Pred = ICmpInst::ICMP_ULT;
+    SCEVUse LHS = UMin, RHS = E;
+    EXPECT_TRUE(SE.SimplifyICmpOperands(Pred, LHS, RHS));
+    EXPECT_EQ(Pred, ICmpInst::ICMP_ULT);
+    EXPECT_EQ(LHS.getPointer(), Z);
+    EXPECT_EQ(RHS.getPointer(), E);
+  });
+}
+
+// Same as above, with the use flag on an operand of the umin operand.
+TEST_F(ScalarEvolutionsTest, SimplifyCmpOfUMinWithNestedFlaggedOperand) {
+  LLVMContext C;
+  SMDiagnostic Err;
+  std::unique_ptr<Module> M =
+      parseAssemblyString("define void @foo(i32 %x, i32 %y, i32 %z) { "
+                          "  ret void "
+                          "} ",
+                          Err, C);
+
+  ASSERT_TRUE(M && "Could not parse module?");
+  ASSERT_TRUE(!verifyModule(*M) && "Must have been well formed!");
+
+  runWithSE(*M, "foo", [](Function &F, LoopInfo &LI, ScalarEvolution &SE) {
+    const SCEV *X = SE.getSCEV(getArgByName(F, "x"));
+    const SCEV *Y = SE.getSCEV(getArgByName(F, "y"));
+    const SCEV *Z = SE.getSCEV(getArgByName(F, "z"));
+    const SCEV *E = SE.getAddExpr(X, Y);
+    SCEVUse FlaggedE(E, SCEV::FlagNUW);
+    const SCEV *NestedE = SE.getUDivExpr(E, Z);
+    const SCEV *FlaggedNestedE = SE.getUDivExpr(FlaggedE, Z);
+    ASSERT_NE(NestedE, FlaggedNestedE);
+    SmallVector<SCEVUse, 2> Ops = {X, FlaggedNestedE};
+    const SCEV *UMin = SE.getUMinExpr(Ops);
+    ASSERT_TRUE(isa<SCEVUMinExpr>(UMin));
+
+    CmpPredicate Pred = ICmpInst::ICMP_ULT;
+    SCEVUse LHS = UMin, RHS = NestedE;
+    EXPECT_TRUE(SE.SimplifyICmpOperands(Pred, LHS, RHS));
+    EXPECT_EQ(Pred, ICmpInst::ICMP_ULT);
+    EXPECT_EQ(LHS.getPointer(), X);
+    EXPECT_EQ(RHS.getPointer(), NestedE);
+  });
+}
+
+// The simplified compare of a umin with one of its operands has no samesign,
+// as the other operands need not have the same sign as the compared operand.
+TEST_F(ScalarEvolutionsTest, SimplifyCmpOfUMinDropsSameSign) {
+  LLVMContext C;
+  SMDiagnostic Err;
+  std::unique_ptr<Module> M =
+      parseAssemblyString("define void @foo(i32 %x, i32 %y) { "
+                          "  ret void "
+                          "} ",
+                          Err, C);
+
+  ASSERT_TRUE(M && "Could not parse module?");
+  ASSERT_TRUE(!verifyModule(*M) && "Must have been well formed!");
+
+  runWithSE(*M, "foo", [](Function &F, LoopInfo &LI, ScalarEvolution &SE) {
+    const SCEV *X = SE.getSCEV(getArgByName(F, "x"));
+    const SCEV *Y = SE.getSCEV(getArgByName(F, "y"));
+    const SCEV *UMin = SE.getUMinExpr(X, Y);
+    ASSERT_TRUE(isa<SCEVUMinExpr>(UMin));
+
+    CmpPredicate Pred(ICmpInst::ICMP_ULT, /*HasSameSign=*/true);
+    SCEVUse LHS = UMin, RHS = Y;
+    EXPECT_TRUE(SE.SimplifyICmpOperands(Pred, LHS, RHS));
+    EXPECT_EQ(Pred, ICmpInst::ICMP_ULT);
+    EXPECT_FALSE(Pred.hasSameSign());
+    EXPECT_EQ(LHS.getPointer(), X);
+    EXPECT_EQ(RHS.getPointer(), Y);
   });
 }
 

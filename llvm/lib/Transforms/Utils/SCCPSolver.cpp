@@ -244,6 +244,8 @@ static bool replaceSignedInst(SCCPSolver &Solver,
                                    : Instruction::UIToFP,
                                Op0, Inst.getType(), "", Inst.getIterator());
     NewInst->setNonNeg();
+    if (isa<SIToFPInst>(Inst))
+      NewInst->copyFastMathFlags(&Inst);
     break;
   }
   case Instruction::AShr: {
@@ -2080,6 +2082,21 @@ void SCCPInstVisitor::handleCallArguments(CallBase &CB) {
 void SCCPInstVisitor::handlePredicate(Instruction *I, Value *CopyOf,
                                       const PredicateBase *PI) {
   ValueLatticeElement CopyOfVal = getValueState(CopyOf);
+
+  if (const auto *PRA = dyn_cast<PredicateBundleAssume>(PI);
+      PRA && PRA->AttrKind == BundleAttr::Range) {
+    auto Range = getAssumeRangeInfo(PRA->OBU).Range;
+    auto CR =
+        CopyOfVal.isUnknown()
+            ? Range
+            : CopyOfVal
+                  .asConstantRange(CopyOf->getType(), /*UndefAllowed=*/true)
+                  .intersectWith(Range);
+    mergeInValue(ValueState[I], I,
+                 ValueLatticeElement::getRange(std::move(CR)));
+    return;
+  }
+
   const std::optional<PredicateConstraint> &Constraint = PI->getConstraint();
   if (!Constraint) {
     mergeInValue(ValueState[I], I, CopyOfVal);
@@ -2138,8 +2155,11 @@ void SCCPInstVisitor::handlePredicate(Instruction *I, Value *CopyOf,
       CondVal.setMayHaveDifferentProvenance(true);
     mergeInValue(IV, I, CondVal);
     return;
-  } else if (Pred == CmpInst::ICMP_NE && CondVal.isConstant()) {
-    // Propagate inequalities.
+  } else if (Pred == CmpInst::ICMP_NE && CondVal.isConstant() &&
+             !CopyOfVal.isUnknown() && !CopyOfVal.isConstant()) {
+    // Propagate inequalities, except for constant inputs, as keeping the
+    // constant is more precise than inequality. Same for unresolved inputs, as
+    // they could become constant later.
     addAdditionalUser(OtherOp, I);
     mergeInValue(IV, I, ValueLatticeElement::getNot(CondVal.getConstant()));
     return;

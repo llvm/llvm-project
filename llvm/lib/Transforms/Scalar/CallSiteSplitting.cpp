@@ -201,6 +201,13 @@ static bool canSplitCallSite(const ScalarOptions &Opts, CallBase &CB,
   InstructionCost Cost = 0;
   for (auto &InstBeforeCall :
        llvm::make_range(CallSiteBB->begin(), CB.getIterator())) {
+
+    // Calls before the call-site are duplicated as well, so they are subject
+    // to the same restrictions as the call-site itself.
+    if (auto *PrevCB = dyn_cast<CallBase>(&InstBeforeCall))
+      if (PrevCB->isConvergent() || PrevCB->cannotDuplicate())
+        return false;
+
     Cost += TTI.getInstructionCost(&InstBeforeCall,
                                    TargetTransformInfo::TCK_CodeSize);
     if (Cost >= Opts.callsite_splitting_duplication_threshold)

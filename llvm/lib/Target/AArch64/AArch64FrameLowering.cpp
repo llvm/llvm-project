@@ -852,10 +852,16 @@ void AArch64FrameLowering::emitZeroCallUsedRegs(BitVector RegsToZero,
       // For GPRs, we only care to clear out the 64-bit register.
       if (MCRegister XReg = getRegisterOrZero(Reg, HasSVE))
         GPRsToZero.set(XReg);
-    } else if (HasFPR && AArch64InstrInfo::isFpOrNEON(Reg)) {
-      // For FPRs,
-      if (MCRegister XReg = getRegisterOrZero(Reg, HasSVE))
-        FPRsToZero.set(XReg);
+    } else if (HasFPR) {
+      // For FP/vector registers, clear the full register behind each B/H/S/D/Q
+      // register that Reg contains. This also covers Z registers and register
+      // tuples (e.g. the Q0_Q1 of an ld2), which getRegisterOrZero doesn't map.
+      for (MCPhysReg SubReg : TRI.subregs_inclusive(Reg)) {
+        if (!AArch64InstrInfo::isFpOrNEON(SubReg))
+          continue;
+        if (MCRegister XReg = getRegisterOrZero(SubReg, HasSVE))
+          FPRsToZero.set(XReg);
+      }
     }
   }
 
@@ -938,6 +944,11 @@ AArch64FrameLowering::findScratchNonCalleeSaveRegister(MachineBasicBlock *MBB,
 bool AArch64FrameLowering::canUseAsPrologue(
     const MachineBasicBlock &MBB) const {
   const MachineFunction *MF = MBB.getParent();
+  if (!enableShrinkWrapping(*MF))
+    return false;
+  if (MF->usesWindowsUnwindInfo() && !enableWindowsCFIShrinkWrapping(*MF))
+    return false;
+
   MachineBasicBlock *TmpMBB = const_cast<MachineBasicBlock *>(&MBB);
   const AArch64Subtarget &Subtarget = MF->getSubtarget<AArch64Subtarget>();
   const AArch64RegisterInfo *RegInfo = Subtarget.getRegisterInfo();
@@ -972,6 +983,48 @@ bool AArch64FrameLowering::canUseAsPrologue(
       windowsRequiresStackProbe(*MF, std::numeric_limits<uint64_t>::max()))
     if (!findScratchNonCalleeSaveRegister(TmpMBB, true).isValid())
       return false;
+
+  return true;
+}
+
+bool AArch64FrameLowering::enableShrinkWrapping(
+    const MachineFunction &MF) const {
+  // Returns that bypass the shrink-wrapped frame still need to pop incoming
+  // stack arguments, but they won't get an epilogue.
+  return MF.getInfo<AArch64FunctionInfo>()->getArgumentStackToRestore() == 0;
+}
+
+bool AArch64FrameLowering::enableWindowsCFIShrinkWrapping(
+    const MachineFunction &MF) const {
+  const Function &F = MF.getFunction();
+  const AArch64Subtarget &Subtarget = MF.getSubtarget<AArch64Subtarget>();
+
+  // The range-insertion pass currently runs only on Windows, not UEFI.
+  if (!Subtarget.isTargetWindows())
+    return false;
+
+  // Range insertion relies on SEH pseudos, which are emitted only when the
+  // function needs an unwind table entry.
+  if (!F.needsUnwindTableEntry())
+    return false;
+
+  // Splitting ranges does not yet preserve language-specific handler data.
+  if (F.hasPersonalityFn())
+    return false;
+
+  // Funclets have independent frames; range insertion assumes a single frame.
+  if (MF.hasEHFunclets())
+    return false;
+
+  // Naked functions do not have a compiler-generated prologue to shrink-wrap.
+  if (F.hasFnAttribute(Attribute::Naked))
+    return false;
+
+  // Signed return addresses need authentication-state handling across ranges
+  // that is not yet implemented.
+  if (MF.getInfo<AArch64FunctionInfo>()->getSignReturnAddressCondition() !=
+      SignReturnAddress::None)
+    return false;
 
   return true;
 }
@@ -3788,14 +3841,9 @@ MachineBasicBlock::iterator tryMergeAdjacentSTG(MachineBasicBlock::iterator II,
 
 void AArch64FrameLowering::processFunctionBeforeFrameIndicesReplaced(
     MachineFunction &MF, RegScavenger *RS = nullptr) const {
-  bool MergeSetTag = MF.getSubtarget<AArch64Subtarget>()
-                         .getCLOpts()
-                         .stack_tagging_merge_settag;
   for (auto &BB : MF)
-    for (MachineBasicBlock::iterator II = BB.begin(); II != BB.end();) {
-      if (MergeSetTag)
-        II = tryMergeAdjacentSTG(II, this, RS);
-    }
+    for (MachineBasicBlock::iterator II = BB.begin(); II != BB.end();)
+      II = tryMergeAdjacentSTG(II, this, RS);
 
   // By the time this method is called, most of the prologue/epilogue code is
   // already emitted, whether its location was affected by the shrink-wrapping

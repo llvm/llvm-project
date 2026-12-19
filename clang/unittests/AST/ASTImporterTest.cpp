@@ -15,6 +15,8 @@
 #include "clang/ASTMatchers/ASTMatchers.h"
 #include "clang/Testing/CommandLineArgs.h"
 #include "llvm/Support/SmallVectorMemoryBuffer.h"
+#include "llvm/TargetParser/Host.h"
+#include "llvm/TargetParser/Triple.h"
 
 #include "clang/AST/DeclContextInternals.h"
 #include "gtest/gtest.h"
@@ -994,6 +996,9 @@ TEST_P(ImportDecl, ImportRecordDeclInFunc) {
 }
 
 TEST_P(ImportDecl, ImportedVarDeclPreservesThreadLocalStorage) {
+  if (llvm::Triple(llvm::sys::getDefaultTargetTriple()).isOSzOS())
+    GTEST_SKIP() << "Target does not support thread-local storage";
+
   MatchVerifier<Decl> Verifier;
   testImport("thread_local int declToImport;", Lang_CXX11, "", Lang_CXX11,
              Verifier, varDecl(hasThreadStorageDuration()));

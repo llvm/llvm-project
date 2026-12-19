@@ -57,10 +57,8 @@
 
 #define DEBUG_TYPE "remove-dead-values"
 
-namespace mlir {
 #define GEN_PASS_DEF_REMOVEDEADVALUESPASS
 #include "mlir/Transforms/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::dataflow;

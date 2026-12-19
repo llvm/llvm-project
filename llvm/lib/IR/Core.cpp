@@ -95,11 +95,7 @@ void LLVMDisposeMessage(char *Message) {
 /*===-- Operations on contexts --------------------------------------------===*/
 
 static LLVMContext &getGlobalContext() {
-  static LLVMContext GlobalContext;
-  [[maybe_unused]] static bool Seeded = [] {
-    GlobalContext.getLibraryOptions().assign(cl::getCAPILibraryOptions());
-    return true;
-  }();
+  static LLVMContext GlobalContext(&cl::getCAPILibraryOptions());
   return GlobalContext;
 }
 
@@ -108,8 +104,7 @@ LLVMContextRef llvm::getGlobalContextForCAPI() {
 }
 
 LLVMContextRef LLVMContextCreate() {
-  auto *C = new LLVMContext();
-  C->getLibraryOptions().assign(cl::getCAPILibraryOptions());
+  auto *C = new LLVMContext(&cl::getCAPILibraryOptions());
   return wrap(C);
 }
 
@@ -4349,6 +4344,22 @@ LLVMValueRef LLVMBuildStructGEP2(LLVMBuilderRef B, LLVMTypeRef Ty,
                                  const char *Name) {
   return wrap(
       unwrap(B)->CreateStructGEP(unwrap(Ty), unwrap(Pointer), Idx, Name));
+}
+
+LLVMValueRef LLVMBuildPtrAdd(LLVMBuilderRef B, LLVMValueRef Pointer,
+                             LLVMValueRef Offset, const char *Name,
+                             LLVMGEPNoWrapFlags NoWrapFlags) {
+  return wrap(unwrap(B)->CreatePtrAdd(unwrap(Pointer), unwrap(Offset), Name,
+                                      mapFromLLVMGEPNoWrapFlags(NoWrapFlags)));
+}
+
+LLVMValueRef LLVMBuildScaledPtrAdd(LLVMBuilderRef B, LLVMValueRef Pointer,
+                                   uint64_t Scale, LLVMValueRef Offset,
+                                   const char *Name,
+                                   LLVMGEPNoWrapFlags NoWrapFlags) {
+  return wrap(unwrap(B)->CreateScaledPtrAdd(
+      unwrap(Pointer), Scale, unwrap(Offset), Name,
+      mapFromLLVMGEPNoWrapFlags(NoWrapFlags)));
 }
 
 LLVMValueRef LLVMBuildGlobalString(LLVMBuilderRef B, const char *Str,

@@ -378,6 +378,7 @@ static void printCallingConv(unsigned cc, raw_ostream &Out) {
   case CallingConv::Win64:         Out << "win64cc"; break;
   case CallingConv::SPIR_FUNC:     Out << "spir_func"; break;
   case CallingConv::SPIR_KERNEL:   Out << "spir_kernel"; break;
+  case CallingConv::PISA_KERNEL:   Out << "pisa_kernel"; break;
   case CallingConv::Swift:         Out << "swiftcc"; break;
   case CallingConv::SwiftTail:     Out << "swifttailcc"; break;
   case CallingConv::X86_INTR:      Out << "x86_intrcc"; break;
@@ -3677,41 +3678,13 @@ void AssemblyWriter::printGlobalVarSummary(const GlobalVarSummary *GS) {
   }
 }
 
-static std::string getLinkageName(GlobalValue::LinkageTypes LT) {
-  switch (LT) {
-  case GlobalValue::ExternalLinkage:
-    return "external";
-  case GlobalValue::PrivateLinkage:
-    return "private";
-  case GlobalValue::InternalLinkage:
-    return "internal";
-  case GlobalValue::LinkOnceAnyLinkage:
-    return "linkonce";
-  case GlobalValue::LinkOnceODRLinkage:
-    return "linkonce_odr";
-  case GlobalValue::WeakAnyLinkage:
-    return "weak";
-  case GlobalValue::WeakODRLinkage:
-    return "weak_odr";
-  case GlobalValue::CommonLinkage:
-    return "common";
-  case GlobalValue::AppendingLinkage:
-    return "appending";
-  case GlobalValue::ExternalWeakLinkage:
-    return "extern_weak";
-  case GlobalValue::AvailableExternallyLinkage:
-    return "available_externally";
-  }
-  llvm_unreachable("invalid linkage");
-}
-
 // When printing the linkage types in IR where the ExternalLinkage is
 // not printed, and other linkage types are expected to be printed with
 // a space after the name.
 static std::string getLinkageNameWithSpace(GlobalValue::LinkageTypes LT) {
   if (LT == GlobalValue::ExternalLinkage)
     return "";
-  return getLinkageName(LT) + " ";
+  return (GlobalValue::getLinkageName(LT) + " ").str();
 }
 
 static const char *getVisibilityName(GlobalValue::VisibilityTypes Vis) {
@@ -3970,7 +3943,7 @@ void AssemblyWriter::printSummary(const GlobalValueSummary &Summary) {
   Out << getSummaryKindName(Summary.getSummaryKind()) << ": ";
   Out << "(module: ^" << Machine.getModulePathSlot(Summary.modulePath())
       << ", flags: (";
-  Out << "linkage: " << getLinkageName(LT);
+  Out << "linkage: " << GlobalValue::getLinkageName(LT);
   Out << ", visibility: "
       << getVisibilityName((GlobalValue::VisibilityTypes)GVFlags.Visibility);
   Out << ", notEligibleToImport: " << GVFlags.NotEligibleToImport;

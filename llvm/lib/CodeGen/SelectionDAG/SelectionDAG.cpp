@@ -990,9 +990,8 @@ static void AddNodeIDCustom(FoldingSetNodeID &ID, const SDNode *N,
 }
 
 SDNodeKey::SDNodeKey(const SDNode &N)
-    : Opcode(N.getOpcode()), VTs(N.getVTList().VTs),
-      OpStorage(N.op_begin(), N.op_end()) {
-  Ops = OpStorage;
+    : Opcode(N.getOpcode()), OpsAreUses(true), VTs(N.getVTList().VTs),
+      UseOps(N.ops()) {
   AddNodeIDCustom(Tail, &N, N.getOpcode());
 }
 
@@ -1014,10 +1013,12 @@ static void AddNodeIDNode(FoldingSetNodeID &ID, const SDNode *N) {
 static void AddNodeIDNode(FoldingSetNodeID &ID, const SDNodeKey &Key) {
   ID.AddInteger(Key.Opcode);
   ID.AddPointer(Key.VTs);
-  for (const SDValue &Op : Key.Ops) {
-    ID.AddPointer(Op.getNode());
-    ID.AddInteger(Op.getResNo());
-  }
+  Key.visitOps([&](auto Ops) {
+    for (const SDValue &Op : Ops) {
+      ID.AddPointer(Op.getNode());
+      ID.AddInteger(Op.getResNo());
+    }
+  });
   ID.AddNodeID(Key.Tail);
 }
 #endif
@@ -1025,7 +1026,9 @@ static void AddNodeIDNode(FoldingSetNodeID &ID, const SDNodeKey &Key) {
 static bool keyMatches(const SDNodeKey &Key, const SDNode &N) {
   if (N.getOpcode() != Key.Opcode || N.getVTList().VTs != Key.VTs)
     return false;
-  if (!llvm::equal(N.ops(), Key.Ops))
+  if (!Key.visitOps([&](auto Ops) {
+        return llvm::equal(N.ops(), Ops, std::equal_to<SDValue>());
+      }))
     return false;
   // Build only what AddNodeIDCustom would have added, which is nothing for
   // most opcodes, rather than the whole profile.
@@ -2282,7 +2285,7 @@ SDValue SelectionDAG::getVectorShuffle(EVT VT, const SDLoc &dl, SDValue N1,
   }
   if (AllLHS && AllRHS)
     return getPOISON(VT);
-  if (AllLHS && !N2Undef)
+  if (AllLHS && N2.getOpcode() != ISD::POISON)
     N2 = getPOISON(VT);
   if (AllRHS) {
     N1 = getPOISON(VT);
@@ -3341,6 +3344,21 @@ SelectionDAG::getValidMaximumShiftAmount(SDValue V, unsigned Depth) const {
   return getValidMaximumShiftAmount(V, DemandedElts, Depth);
 }
 
+/// Return the bits of element \p Idx of the constant vector \p C, or
+/// std::nullopt if they are unknown (e.g. undef or a constant expression).
+static std::optional<APInt> getConstantElementBits(const Constant *C,
+                                                   unsigned Idx) {
+  // Read ConstantDataSequential elements without a Constant lookup for each.
+  if (auto *CDS = dyn_cast<ConstantDataSequential>(C))
+    return CDS->getElementAsAPInt(Idx);
+  Constant *Elt = C->getAggregateElement(Idx);
+  if (auto *CInt = dyn_cast_or_null<ConstantInt>(Elt))
+    return CInt->getValue();
+  if (auto *CFP = dyn_cast_or_null<ConstantFP>(Elt))
+    return CFP->getValueAPF().bitcastToAPInt();
+  return std::nullopt;
+}
+
 /// Determine which bits of Op are known to be either zero or one and return
 /// them in Known. For vectors, the known bits are those that are shared by
 /// every vector element.
@@ -3521,6 +3539,10 @@ KnownBits SelectionDAG::computeKnownBits(SDValue Op, const APInt &DemandedElts,
     }
     break;
   }
+  case ISD::VECTOR_SHUFFLE_VAR:
+    // Every result element is a source element or poison.
+    Known = computeKnownBits(Op.getOperand(0), Depth + 1);
+    break;
   case ISD::VSCALE: {
     const Function &F = getMachineFunction().getFunction();
     const APInt &Multiplier = Op.getConstantOperandAPInt(0);
@@ -4041,19 +4063,10 @@ KnownBits SelectionDAG::computeKnownBits(SDValue Op, const APInt &DemandedElts,
           for (unsigned i = 0; i != NumElts; ++i) {
             if (!DemandedElts[i])
               continue;
-            if (Constant *Elt = Cst->getAggregateElement(i)) {
-              if (auto *CInt = dyn_cast<ConstantInt>(Elt)) {
-                const APInt &Value = CInt->getValue();
-                Known.One &= Value;
-                Known.Zero &= ~Value;
-                continue;
-              }
-              if (auto *CFP = dyn_cast<ConstantFP>(Elt)) {
-                APInt Value = CFP->getValueAPF().bitcastToAPInt();
-                Known.One &= Value;
-                Known.Zero &= ~Value;
-                continue;
-              }
+            if (std::optional<APInt> Value = getConstantElementBits(Cst, i)) {
+              Known.One &= *Value;
+              Known.Zero &= ~*Value;
+              continue;
             }
             Known.One.clearAllBits();
             Known.Zero.clearAllBits();
@@ -4429,6 +4442,24 @@ KnownBits SelectionDAG::computeKnownBits(SDValue Op, const APInt &DemandedElts,
         ComputeNumSignBits(Op.getOperand(0), DemandedElts, Depth + 1) - 1);
     break;
   }
+  case ISD::SADDSAT: {
+    Known = computeKnownBits(Op.getOperand(0), DemandedElts, Depth + 1);
+    Known2 = computeKnownBits(Op.getOperand(1), DemandedElts, Depth + 1);
+    Known = KnownBits::sadd_sat(Known, Known2);
+    break;
+  }
+  case ISD::UADDSAT: {
+    Known = computeKnownBits(Op.getOperand(0), DemandedElts, Depth + 1);
+    Known2 = computeKnownBits(Op.getOperand(1), DemandedElts, Depth + 1);
+    Known = KnownBits::uadd_sat(Known, Known2);
+    break;
+  }
+  case ISD::SSUBSAT: {
+    Known = computeKnownBits(Op.getOperand(0), DemandedElts, Depth + 1);
+    Known2 = computeKnownBits(Op.getOperand(1), DemandedElts, Depth + 1);
+    Known = KnownBits::ssub_sat(Known, Known2);
+    break;
+  }
   case ISD::USUBSAT: {
     Known = computeKnownBits(Op.getOperand(0), DemandedElts, Depth + 1);
     Known2 = computeKnownBits(Op.getOperand(1), DemandedElts, Depth + 1);
@@ -4650,9 +4681,15 @@ SelectionDAG::computeOverflowForSignedAdd(SDValue N0, SDValue N1) const {
   if (isNullConstant(N1))
     return OFK_Never;
 
+  EVT N0VT = N0.getValueType();
+  EVT N1VT = N1.getValueType();
+  bool ExtendN0 = N1VT.bitsGT(N0VT);
+  bool ExtendN1 = N0VT.bitsGT(N1VT);
+
   // If both operands each have at least two sign bits, the addition
   // cannot overflow.
-  if (ComputeNumSignBits(N0) > 1 && ComputeNumSignBits(N1) > 1)
+  if ((ExtendN0 || ComputeNumSignBits(N0) > 1) &&
+      (ExtendN1 || ComputeNumSignBits(N1) > 1))
     return OFK_Never;
 
   // TODO: Add ConstantRange::signedAddMayOverflow handling.
@@ -4679,6 +4716,16 @@ SelectionDAG::computeOverflowForUnsignedAdd(SDValue N0, SDValue N1) const {
   // Fallback to ConstantRange::unsignedAddMayOverflow handling.
   ConstantRange N0Range = ConstantRange::fromKnownBits(N0Known, false);
   ConstantRange N1Range = ConstantRange::fromKnownBits(N1Known, false);
+
+  EVT N0VT = N0.getValueType();
+  EVT N1VT = N1.getValueType();
+  bool ExtendN0 = N1VT.bitsGT(N0VT);
+  bool ExtendN1 = N0VT.bitsGT(N1VT);
+  if (ExtendN0)
+    N0Range = N0Range.zeroExtend(N1VT.getScalarSizeInBits());
+  if (ExtendN1)
+    N1Range = N1Range.zeroExtend(N0VT.getScalarSizeInBits());
+
   return mapOverflowResult(N0Range.unsignedAddMayOverflow(N1Range));
 }
 
@@ -5614,17 +5661,9 @@ unsigned SelectionDAG::ComputeNumSignBits(SDValue Op, const APInt &DemandedElts,
           for (unsigned i = 0; i != NumElts; ++i) {
             if (!DemandedElts[i])
               continue;
-            if (Constant *Elt = Cst->getAggregateElement(i)) {
-              if (auto *CInt = dyn_cast<ConstantInt>(Elt)) {
-                const APInt &Value = CInt->getValue();
-                Tmp = std::min(Tmp, Value.getNumSignBits());
-                continue;
-              }
-              if (auto *CFP = dyn_cast<ConstantFP>(Elt)) {
-                APInt Value = CFP->getValueAPF().bitcastToAPInt();
-                Tmp = std::min(Tmp, Value.getNumSignBits());
-                continue;
-              }
+            if (std::optional<APInt> Value = getConstantElementBits(Cst, i)) {
+              Tmp = std::min(Tmp, Value->getNumSignBits());
+              continue;
             }
             // Unknown type. Conservatively assume no bits match sign bit.
             return 1;
@@ -5732,21 +5771,25 @@ bool SelectionDAG::isGuaranteedNotToBeUndefOrPoison(SDValue Op,
   unsigned Opcode = Op.getOpcode();
   unsigned NumElts = DemandedElts.getBitWidth();
 
-  // Early out for FREEZE / constant.
-  if (Opcode == ISD::FREEZE || isIntOrFPConstant(Op))
-    return true;
-
-  if (Depth >= MaxRecursionDepth)
-    return false; // Limit search depth.
-
+  // Early out for always never undef/poison opcodes + constants.
   switch (Opcode) {
+  case ISD::FREEZE:
   case ISD::CONDCODE:
   case ISD::VALUETYPE:
   case ISD::FrameIndex:
   case ISD::TargetFrameIndex:
   case ISD::CopyFromReg:
     return true;
+  default:
+    if (isIntOrFPConstant(Op))
+      return true;
+    break;
+  }
 
+  if (Depth >= MaxRecursionDepth)
+    return false; // Limit search depth.
+
+  switch (Opcode) {
   case ISD::POISON:
     return !includesPoison(Kind);
 
@@ -5953,6 +5996,8 @@ bool SelectionDAG::isGuaranteedNotToBeUndefOrPoison(SDValue Op,
   case ISD::ADD:
   case ISD::SUB:
   case ISD::MUL:
+  case ISD::MULHS:
+  case ISD::MULHU:
   case ISD::SADDSAT:
   case ISD::UADDSAT:
   case ISD::SSUBSAT:
@@ -5990,16 +6035,6 @@ bool SelectionDAG::isGuaranteedNotToBeUndefOrPoison(SDValue Op,
         EVT VT = Op.getValueType();
         Type *CstTy = Cst->getType();
 
-        auto IsSafe = [Kind](const Constant *C) -> bool {
-          // TODO: expose isGuaranteedNotToBeUndefOrPoison(UndefPoisonKind)
-          if (includesPoison(Kind) && includesUndef(Kind))
-            return ::isGuaranteedNotToBeUndefOrPoison(C);
-          if (includesPoison(Kind))
-            return ::isGuaranteedNotToBePoison(C);
-          assert(includesUndef(Kind) && "UndefOnly expected");
-          return ::isGuaranteedNotToBeUndef(C);
-        };
-
         // If Cst matches VT vector dimensions, then check per-element.
         if (CstTy->isVectorTy() && VT.isFixedLengthVector() &&
             VT.getSizeInBits() == CstTy->getPrimitiveSizeInBits() &&
@@ -6007,16 +6042,14 @@ bool SelectionDAG::isGuaranteedNotToBeUndefOrPoison(SDValue Op,
           for (unsigned I = 0; I != NumElts; ++I) {
             if (!DemandedElts[I])
               continue;
-            if (Constant *Elt = Cst->getAggregateElement(I)) {
-              if (IsSafe(Elt))
-                continue;
-            }
-            return false;
+            const Constant *Elt = Cst->getAggregateElement(I);
+            if (!Elt || !::isGuaranteedNotToBeUndefOrPoison(Elt, Kind))
+              return false;
           }
           return true;
         }
 
-        return IsSafe(Cst);
+        return ::isGuaranteedNotToBeUndefOrPoison(Cst, Kind);
       }
     }
     break;
@@ -6407,7 +6440,7 @@ KnownFPClass SelectionDAG::computeKnownFPClass(SDValue Op,
                                 InterestedClasses, Depth + 1);
     FPClassTest AssertedClasses =
         static_cast<FPClassTest>(Op->getConstantOperandVal(1));
-    Known.setKnownFPClasses(Known.getKnownFPClasses() & ~AssertedClasses);
+    Known.knownNot(AssertedClasses);
     break;
   }
   case ISD::EXTRACT_SUBVECTOR: {
@@ -7575,7 +7608,9 @@ SDValue SelectionDAG::getNode(unsigned Opcode, const SDLoc &DL, EVT VT,
     if (VT == N1.getValueType()) return N1;   // noop conversion.
     if (OpOpcode == ISD::BITCAST) // bitconv(bitconv(x)) -> bitconv(x)
       return getNode(ISD::BITCAST, DL, VT, N1.getOperand(0));
-    if (N1.isUndef())
+    if (OpOpcode == ISD::POISON)
+      return getPOISON(VT);
+    if (OpOpcode == ISD::UNDEF)
       return getUNDEF(VT);
     break;
   case ISD::SCALAR_TO_VECTOR:
@@ -13602,12 +13637,17 @@ void SelectionDAG::ReplaceAllUsesWith(SDNode *From, const SDValue *To) {
 /// ReplaceAllUsesOfValueWith - Replace any uses of From with To, leaving
 /// uses of other values produced by From.getNode() alone.  The Deleted
 /// vector is handled the same way as for ReplaceAllUsesWith.
-void SelectionDAG::ReplaceAllUsesOfValueWith(SDValue From, SDValue To){
+void SelectionDAG::ReplaceAllUsesOfValueWith(SDValue From, SDValue To) {
+  ReplaceAllOtherUsesOfValueWith(From, To, nullptr);
+}
+
+void SelectionDAG::ReplaceAllOtherUsesOfValueWith(SDValue From, SDValue To,
+                                                  SDNode *SkipUser) {
   // Handle the really simple, really trivial case efficiently.
   if (From == To) return;
 
   // Handle the simple, trivial, case efficiently.
-  if (From.getNode()->getNumValues() == 1) {
+  if (!SkipUser && From.getNode()->getNumValues() == 1) {
     ReplaceAllUsesWith(From, To);
     return;
   }
@@ -13623,6 +13663,10 @@ void SelectionDAG::ReplaceAllUsesOfValueWith(SDValue From, SDValue To){
   RAUWUpdateListener Listener(*this, UI, UE);
   while (UI != UE) {
     SDNode *User = UI->getUser();
+    if (User == SkipUser) {
+      ++UI;
+      continue;
+    }
     bool UserRemovedFromCSEMaps = false;
 
     // A user can appear in a use list multiple times, and when this
@@ -13994,8 +14038,9 @@ SDValue SelectionDAG::makeEquivalentMemoryOrdering(SDValue OldChain,
 
   SDValue TokenFactor = getNode(ISD::TokenFactor, SDLoc(OldChain), MVT::Other,
                                 OldChain, NewMemOpChain);
-  ReplaceAllUsesOfValueWith(OldChain, TokenFactor);
-  UpdateNodeOperands(TokenFactor.getNode(), OldChain, NewMemOpChain);
+  // Leave the TokenFactor's own operand unchanged. Temporarily making it
+  // self-referential can collide with an existing node during recursive CSE.
+  ReplaceAllOtherUsesOfValueWith(OldChain, TokenFactor, TokenFactor.getNode());
   return TokenFactor;
 }
 

@@ -1158,7 +1158,7 @@ class TemplateDiff {
         ElaboratedTypeKeyword::None,
         TemplateName(CTSD->getSpecializedTemplate()),
         CTSD->getTemplateArgs().asArray(), /*CanonicalArgs=*/{},
-        Ty.getLocalUnqualifiedType().getCanonicalType());
+        Ty->getCanonicalTypeUnqualified());
 
     return Ty->getAs<TemplateSpecializationType>();
   }

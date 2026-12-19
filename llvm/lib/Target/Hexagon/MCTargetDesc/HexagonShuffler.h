@@ -181,7 +181,7 @@ protected:
   std::optional<HexagonPacket> tryAuction(HexagonPacketSummary const &Summary);
 
   HexagonPacketSummary GetPacketSummary();
-  bool ValidPacketMemoryOps(HexagonPacketSummary const &Summary) const;
+  bool ValidPacketMemoryOps(HexagonPacketSummary const &Summary);
   bool ValidResourceUsage(HexagonPacketSummary const &Summary);
 
 public:
@@ -235,6 +235,7 @@ public:
   void reportError(Twine const &Msg);
   void reportResourceError(HexagonPacketSummary const &Summary, StringRef Err);
   void reportResourceUsage(HexagonPacketSummary const &Summary);
+  void reportHVXResourceUsage() const;
 };
 
 } // end namespace llvm

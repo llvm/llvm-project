@@ -38,6 +38,10 @@
 // defined to XXYYZZ.
 #  define _LIBCPP_VERSION 240000
 
+#  if defined(_LIBCPP_ABI_MICROSOFT) && !defined(_LIBCPP_NO_VCRUNTIME)
+#    define _LIBCPP_ABI_VCRUNTIME
+#  endif
+
 #  if defined(_WIN32)
 #    if defined(_MSC_VER) && !defined(__MINGW32__)
 #      define _LIBCPP_MSVCRT // Using Microsoft's C Runtime library
@@ -123,6 +127,12 @@ typedef __char32_t char32_t;
 #    define _LIBCPP_HAS_BLOCKS_RUNTIME 1
 #  else
 #    define _LIBCPP_HAS_BLOCKS_RUNTIME 0
+#  endif
+
+#  if _LIBCPP_HAS_THREADS && __has_feature(cxx_thread_local) && _LIBCPP_HAS_EXPERIMENTAL_RCU
+#    define _LIBCPP_HAS_RCU 1
+#  else
+#    define _LIBCPP_HAS_RCU 0
 #  endif
 
 #  if !defined(__SIZEOF_INT128__) || defined(_MSC_VER)
@@ -261,7 +271,9 @@ typedef __char32_t char32_t;
 // the latter depends on internal GNU libc details that are not appropriate
 // to depend on here, so any declarations present when __cpp_char8_t is not
 // defined are ignored.
-#  if _LIBCPP_GLIBC_PREREQ(2, 36) && defined(__cpp_char8_t)
+#  ifdef _LIBCPP_COMPILER_CLANG_BASED
+#    define _LIBCPP_HAS_C8RTOMB_MBRTOC8 1
+#  elif _LIBCPP_GLIBC_PREREQ(2, 36) && defined(__cpp_char8_t)
 #    define _LIBCPP_HAS_C8RTOMB_MBRTOC8 1
 #  else
 #    define _LIBCPP_HAS_C8RTOMB_MBRTOC8 0
