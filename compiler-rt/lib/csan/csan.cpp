@@ -115,7 +115,7 @@ static u32 Random(u32 EpRo) {
     return 0;
   u32 State = RandState;
   if (!State)
-    State = (u32)__builtin_readcyclecounter() | 1u;
+    State = (u32)(NanoTime() ^ ((uptr)&RandState >> 3)) | 1u;
   State = 1664525u * State + 1013904223u;
   RandState = State;
   return State % EpRo;
