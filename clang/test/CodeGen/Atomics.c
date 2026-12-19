@@ -13,6 +13,9 @@ unsigned long long ull;
 __int128 s128;
 unsigned  __int128 u128;
 
+// GH120083: not the callee of the type-generic __sync_lock_test_and_set calls.
+static int __sync_lock_test_and_set_4(volatile int *, int);
+
 void test_op_ignore (void) // CHECK-LABEL: define{{.*}} void @test_op_ignore
 {
   (void) __sync_fetch_and_add (&sc, 1); // CHECK: atomicrmw add ptr {{.*}} seq_cst, align 1
