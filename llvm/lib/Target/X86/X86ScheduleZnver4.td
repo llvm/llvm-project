@@ -1427,6 +1427,15 @@ def Zn4WriteVPERMYm : SchedWriteRes<[Zn4AGU012, Zn4Load, Zn4FPVShuf]> {
 def : InstRW<[Zn4WriteVPERMYm], (instrs VPERMQYmi, VPERMDYrm)>;
 
 defm : Zn4WriteResYMMPair<WriteVPMOV256, [Zn4FPVShuf01], 4, [3], 2, /*LoadUOps=*/-1>; // 256-bit width packed vector width-changing move.
+// VPMOV truncating stores use FP1/2 and the store pipeline. The AMD Zen 4
+// instruction latency spreadsheet gives 3/5/6 cycles for XMM/YMM/ZMM
+// sources and two ops for both masked and unmasked stores.
+defm : X86WriteRes<WriteVecTruncateXSt, [Zn4FPFMisc12, Zn4FPSt, Zn4Store],
+                   3, [1, 1, 1], 2>;
+defm : X86WriteRes<WriteVecTruncateYSt, [Zn4FPFMisc12, Zn4FPSt, Zn4Store],
+                   5, [1, 1, 1], 2>;
+defm : X86WriteRes<WriteVecTruncateZSt, [Zn4FPFMisc12, Zn4FPSt, Zn4Store],
+                   6, [1, 1, 1], 2>;
 defm : Zn4WriteResYMMPair<WriteVarShuffle256, [Zn4FPVShuf01], 1, [1], 2>; // 256-bit width vector variable shuffles.
 defm : Zn4WriteResXMMPair<WriteVarVecShift, [Zn4FPVShift01], 1, [1], 1>; // Variable vector shifts.
 defm : Zn4WriteResYMMPair<WriteVarVecShiftY, [Zn4FPVShift01], 1, [1], 1>; // Variable vector shifts (YMM).
@@ -1743,13 +1752,16 @@ def : InstRW<[Zn4PERMIT2_128], (instregex
 	"VPERM(I2|T2)(B|D|Q)Z128(rr|rrk|rrkz)"
 	)>;
 
+defm : X86WriteRes<WriteVecCompressX, [Zn4FPFMisc12], 2, [2], 1>;
+defm : X86WriteRes<WriteVecCompressY, [Zn4FPFMisc12], 4, [2], 1>;
+defm : X86WriteRes<WriteVecCompressZ, [Zn4FPFMisc12], 5, [2], 1>;
+
 def Zn4PERMIT2_128rr:SchedWriteRes<[Zn4FPFMisc12]> {
   let Latency = 2;
   let ReleaseAtCycles = [2];
   let NumMicroOps = 1;
 }
 def : InstRW<[Zn4PERMIT2_128rr], (instregex
-	"V(P?)COMPRESS(B|W|D|Q|PD|PS|SD|SQ)Z128(rr|rrk|rrkz)",
 	"VPERM(B|D|Q|W)(Z128?)(rr|rrk|rrkz)"
 	)>;
 
@@ -1761,7 +1773,6 @@ def Zn4PERMIT2_256: SchedWriteRes<[Zn4FPFMisc12]> {
 def : InstRW<[Zn4PERMIT2_256], (instregex
 	"VPERM(I2|T2)(PS|PD|W)Z256(rr|rrk|rrkz)",
 	"VPERMP(S|D)Z256(rr|rrk|rrkz)",
-	"V(P?)COMPRESS(B|W|D|Q|PD|PS|SD|SQ)Z256(rr|rrk|rrkz)",
 	"VPERM(B|D|Q|W)Z256(rr|rrk|rrkz)",
 	"VPERM(I2|Q|T2)(B|D|Q)Z256(rr|rrk|rrkz)",
 	"VPEXPAND(B|W)Z256(rr|rrk|rrkz)"
@@ -1776,7 +1787,6 @@ def : InstRW<[Zn4PERMIT2Z], (instregex
 	"VPERM(I2|T2)(PS|PD|W)Z(rr|rrk|rrkz)",
 	"VPERM(B|D|W)Z(rr|rrk|rrkz)",
 	"VPERM(I2|Q|T2)(B|D|Q)Z(rr|rrk|rrkz)",
-	"V(P?)COMPRESS(B|W|D|Q|PD|PS|SD|SQ)Z(rr|rrk|rrkz)",
 	"VPEXPAND(B|W)Z(rr|rrk|rrkz)",
 	"VPERMP(S|D)Z(rr|rrk|rrkz)"
 	)>;

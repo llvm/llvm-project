@@ -443,6 +443,15 @@ defm : SPRWriteResPair<WriteVarBlendZ, [SPRPort00_05], 1, [1], 1, 8>;
 defm : SPRWriteResPair<WriteVarShuffle, [SPRPort00, SPRPort05], 3, [1, 1], 2, 8>;
 defm : X86WriteRes<WriteVarShuffle256, [SPRPort05], 6, [2], 2>;
 defm : X86WriteRes<WriteVarShuffle256Ld, [SPRPort02_03_10, SPRPort05], 11, [1, 1], 2>;
+
+defm : X86WriteRes<WriteVecCompressX, [SPRPort05], 3, [2], 2>;
+defm : X86WriteRes<WriteVecCompressY, [SPRPort05], 3, [2], 2>;
+defm : X86WriteRes<WriteVecCompressZ, [SPRPort05], 3, [2], 2>;
+defm : X86WriteRes<WriteVecExpand, [SPRPort05], 3, [2], 2>;
+
+foreach W = [WriteVecCompressMaskedX, WriteVecCompressMaskedY,
+             WriteVecCompressMaskedZ, WriteVecExpandMasked] in
+  def : SchedAlias<W, WriteVarShuffle256>;
 defm : SPRWriteResPair<WriteVarShuffleX, [SPRPort01_05], 1, [1], 1, 7>;
 defm : SPRWriteResPair<WriteVarShuffleY, [SPRPort01_05], 1, [1], 1, 8>;
 defm : SPRWriteResPair<WriteVarShuffleZ, [SPRPort05], 3, [1], 1, 8>;
@@ -2759,20 +2768,6 @@ def : InstRW<[SPRWriteResGroup266], (instregex "^VCOMPRESSP(D|S)Z(128|256)mrk$",
                                                "^VPMOV((S|US)?)(D|Q)WZmrk$",
                                                "^VPMOV(U?)S(DB|QD)Zmrk$",
                                                "^VPMOVUS(Q|W)BZmrk$")>;
-
-def SPRWriteResGroup267 : SchedWriteRes<[SPRPort05]> {
-  let ReleaseAtCycles = [2];
-  let Latency = 3;
-  let NumMicroOps = 2;
-}
-def : InstRW<[SPRWriteResGroup267], (instregex "^VCOMPRESSP(D|S)Z(128|256)rr$",
-                                               "^VCOMPRESSP(D|S)Zrr$",
-                                               "^VEXPANDP(D|S)Z(128|256)rr$",
-                                               "^VEXPANDP(D|S)Zrr$",
-                                               "^VPCOMPRESS(B|D|Q|W)Z(128|256)rr$",
-                                               "^VPCOMPRESS(B|D|Q|W)Zrr$",
-                                               "^VPEXPAND(B|D|Q|W)Z(128|256)rr$",
-                                               "^VPEXPAND(B|D|Q|W)Zrr$")>;
 
 def SPRWriteResGroup268 : SchedWriteRes<[SPRPort00, SPRPort05]> {
   let Latency = 7;
