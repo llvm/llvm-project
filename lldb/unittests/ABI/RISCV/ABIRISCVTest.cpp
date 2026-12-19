@@ -61,6 +61,25 @@ TEST_P(ABIRISCVTestFixture, AugmentRegisterInfo) {
             static_cast<uint32_t>(LLDB_REGNUM_GENERIC_PC));
 }
 
+TEST_P(ABIRISCVTestFixture, PeerNumbersAndFramePointerAlias) {
+  ABISP abi = ABI::FindPlugin(ProcessSP(), ArchSpec(GetParam()));
+  ASSERT_TRUE(abi);
+  std::vector<ParsedRegister> regs{MakeRegister("fp"), MakeRegister("x1"),
+                                   MakeRegister("vendor")};
+  regs[0].regnum_dwarf = 500;
+  regs[0].regnum_generic = LLDB_REGNUM_GENERIC_ARG1;
+  abi->AugmentRegisterInfo(regs);
+  EXPECT_EQ(regs[0].name, "s0");
+  EXPECT_EQ(regs[0].alt_name, "x8");
+  EXPECT_EQ(regs[0].regnum_dwarf, 500u);
+  EXPECT_EQ(regs[0].regnum_ehframe, dwarf_regs::gpr_fp);
+  EXPECT_EQ(regs[0].regnum_generic,
+            static_cast<uint32_t>(LLDB_REGNUM_GENERIC_ARG1));
+  EXPECT_EQ(regs[1].regnum_generic,
+            static_cast<uint32_t>(LLDB_REGNUM_GENERIC_RA));
+  EXPECT_EQ(regs[2].regnum_dwarf, LLDB_INVALID_REGNUM);
+}
+
 TEST_P(ABIRISCVTestFixture, AugmentRegisterInfoFloatingPoint) {
   ABISP abi_sp = ABI::FindPlugin(ProcessSP(), ArchSpec(GetParam()));
   ASSERT_TRUE(abi_sp);
