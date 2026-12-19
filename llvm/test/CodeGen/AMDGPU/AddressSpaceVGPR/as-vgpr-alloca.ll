@@ -1278,39 +1278,43 @@ define i32 @divergent_index(i32 %i, i32 %v) {
 ; GFX12-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
 ; GFX12-GISEL-NEXT:    s_mov_b32 s0, exec_lo
 ; GFX12-GISEL-NEXT:    ; VGPR lifetime start: v[2:5]
+; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-GISEL-NEXT:    s_mov_b32 s1, s0
 ; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX12-GISEL-NEXT:    v_add_nc_u32_e32 v0, 8, v0
 ; GFX12-GISEL-NEXT:    v_lshrrev_b32_e32 v6, 2, v0
 ; GFX12-GISEL-NEXT:  .LBB11_1: ; =>This Inner Loop Header: Depth=1
-; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
 ; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s2, v6
-; GFX12-GISEL-NEXT:    s_mov_b32 s1, exec_lo
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_va_sdst(0)
 ; GFX12-GISEL-NEXT:    v_cmpx_eq_u32_e32 s2, v6
 ; GFX12-GISEL-NEXT:    s_mov_b32 m0, s2
 ; GFX12-GISEL-NEXT:    v_movreld_b32_e32 v0, v1
 ; GFX12-GISEL-NEXT:    ; implicit-def: $vgpr1
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-GISEL-NEXT:    s_xor_b32 exec_lo, exec_lo, s1
+; GFX12-GISEL-NEXT:    s_and_not1_wrexec_b32 s1, s1
 ; GFX12-GISEL-NEXT:    s_cbranch_execnz .LBB11_1
 ; GFX12-GISEL-NEXT:  ; %bb.2:
 ; GFX12-GISEL-NEXT:    s_mov_b32 exec_lo, s0
 ; GFX12-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX12-GISEL-NEXT:    s_mov_b32 s0, exec_lo
+; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-GISEL-NEXT:    s_mov_b32 s1, s0
 ; GFX12-GISEL-NEXT:  .LBB11_3: ; =>This Inner Loop Header: Depth=1
 ; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s2, v6
-; GFX12-GISEL-NEXT:    s_mov_b32 s1, exec_lo
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_va_sdst(0)
+; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX12-GISEL-NEXT:    v_cmpx_eq_u32_e32 s2, v6
 ; GFX12-GISEL-NEXT:    s_mov_b32 m0, s2
 ; GFX12-GISEL-NEXT:    ; implicit-def: $vgpr6
 ; GFX12-GISEL-NEXT:    v_movrels_b32_e32 v0, v0
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-GISEL-NEXT:    s_xor_b32 exec_lo, exec_lo, s1
+; GFX12-GISEL-NEXT:    s_and_not1_wrexec_b32 s1, s1
 ; GFX12-GISEL-NEXT:    s_cbranch_execnz .LBB11_3
 ; GFX12-GISEL-NEXT:  ; %bb.4:
 ; GFX12-GISEL-NEXT:    s_mov_b32 exec_lo, s0
 ; GFX12-GISEL-NEXT:    ; VGPR lifetime end: v[2:5]
+; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX942-SDAG-LABEL: divergent_index:
@@ -1935,9 +1939,10 @@ define i32 @indirect_divergent_call(ptr %f, i32 inreg %i, i32 %v) {
 ; GFX12-GISEL-NEXT:    v_writelane_b32 v42, s30, 14
 ; GFX12-GISEL-NEXT:    v_writelane_b32 v42, s31, 15
 ; GFX12-GISEL-NEXT:    s_lshl_b32 s0, s0, 2
-; GFX12-GISEL-NEXT:    s_mov_b32 s50, s15
+; GFX12-GISEL-NEXT:    s_mov_b32 s54, exec_lo
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-GISEL-NEXT:    s_add_co_u32 s0, 12, s0
+; GFX12-GISEL-NEXT:    s_mov_b32 s55, s15
 ; GFX12-GISEL-NEXT:    s_mov_b32 s51, s14
 ; GFX12-GISEL-NEXT:    s_mov_b32 s52, s13
 ; GFX12-GISEL-NEXT:    s_mov_b32 s53, s12
@@ -1947,14 +1952,14 @@ define i32 @indirect_divergent_call(ptr %f, i32 inreg %i, i32 %v) {
 ; GFX12-GISEL-NEXT:    s_mov_b64 s[48:49], s[4:5]
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-GISEL-NEXT:    s_lshr_b32 m0, s0, 2
-; GFX12-GISEL-NEXT:    s_mov_b32 s54, exec_lo
+; GFX12-GISEL-NEXT:    s_mov_b32 s50, s54
 ; GFX12-GISEL-NEXT:    ; VGPR lifetime start: v[3:4]
 ; GFX12-GISEL-NEXT:    v_movreld_b32_e32 v0, v2
 ; GFX12-GISEL-NEXT:  .LBB14_1: ; =>This Inner Loop Header: Depth=1
 ; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX12-GISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX12-GISEL-NEXT:    s_mov_b32 s55, exec_lo
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_va_sdst(0)
+; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX12-GISEL-NEXT:    v_cmpx_eq_u64_e32 s[0:1], v[0:1]
 ; GFX12-GISEL-NEXT:    s_mov_b32 m0, 0
 ; GFX12-GISEL-NEXT:    s_mov_b64 s[4:5], s[48:49]
@@ -1966,7 +1971,7 @@ define i32 @indirect_divergent_call(ptr %f, i32 inreg %i, i32 %v) {
 ; GFX12-GISEL-NEXT:    s_mov_b32 s12, s53
 ; GFX12-GISEL-NEXT:    s_mov_b32 s13, s52
 ; GFX12-GISEL-NEXT:    s_mov_b32 s14, s51
-; GFX12-GISEL-NEXT:    s_mov_b32 s15, s50
+; GFX12-GISEL-NEXT:    s_mov_b32 s15, s55
 ; GFX12-GISEL-NEXT:    ; VGPR lifetime end: v[3:4]
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-GISEL-NEXT:    s_swappc_b64 s[30:31], s[0:1]
@@ -1976,7 +1981,7 @@ define i32 @indirect_divergent_call(ptr %f, i32 inreg %i, i32 %v) {
 ; GFX12-GISEL-NEXT:    v_movreld_b32_e32 v4, v41
 ; GFX12-GISEL-NEXT:    ; implicit-def: $vgpr0
 ; GFX12-GISEL-NEXT:    ; implicit-def: $vgpr31
-; GFX12-GISEL-NEXT:    s_xor_b32 exec_lo, exec_lo, s55
+; GFX12-GISEL-NEXT:    s_and_not1_wrexec_b32 s50, s50
 ; GFX12-GISEL-NEXT:    s_cbranch_execnz .LBB14_1
 ; GFX12-GISEL-NEXT:  ; %bb.2:
 ; GFX12-GISEL-NEXT:    s_mov_b32 exec_lo, s54
