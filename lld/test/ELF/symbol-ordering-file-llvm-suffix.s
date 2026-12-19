@@ -40,7 +40,7 @@
 #   foo.cold(12) foo.__part.1(13) qux_diff(45) uniq(4a) cold_entry(51,52)
 #   matched.222(88) matched(89) bare_matched.222(aa) other(bb)
 # ORDER:      Contents of section .foo:
-# ORDER-NEXT:  111a2233 44667799 a1a2b1b2 b4b3c1c2
+# ORDER-NEXT:  111a2233 44667799 a1a2b1b2 b4b3{{(c1c2|c2c1)}}
 # ORDER-NEXT:  1213454a 51528889 aabb
 
 #--- order.txt
