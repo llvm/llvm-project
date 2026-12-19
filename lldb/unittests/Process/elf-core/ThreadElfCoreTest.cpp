@@ -503,6 +503,46 @@ TEST_F(ElfCoreTest, LinuxRISCV64ChecksEachFPRegisterAgainstItsNote) {
   }
 }
 
+TEST_F(ElfCoreTest, FreeBSDRISCV64RequiresCompleteFPState) {
+  ArchSpec arch("riscv64-unknown-freebsd");
+  auto debugger = Debugger::CreateInstance();
+  ASSERT_TRUE(debugger);
+  auto target = CreateTarget(debugger, arch);
+  ASSERT_TRUE(target);
+  lldb::ProcessSP process = std::make_shared<DummyProcess>(
+      target, Listener::MakeListener("freebsd-riscv64-core"));
+  auto thread = CreateThread(process);
+  ASSERT_TRUE(thread);
+
+  std::vector<uint8_t> gp(33 * 8), fp(32 * 16 + 8);
+  llvm::support::endian::write64le(gp.data() + 31 * 8, 0x1234);
+  llvm::support::endian::write64le(fp.data() + 16, 0x5678);
+  llvm::support::endian::write32le(fp.data() + 32 * 16, 0x9a);
+  DataExtractor general(gp.data(), gp.size(), lldb::eByteOrderLittle, 8);
+  for (size_t size : {0u, 8u, 264u, 519u, 520u}) {
+    SCOPED_TRACE(size);
+    CoreNote note{};
+    note.info.n_type = llvm::ELF::NT_FPREGSET;
+    note.data = DataExtractor(fp.data(), size, lldb::eByteOrderLittle, 8);
+    auto result = CreateRISCV64CoreContext(*thread, arch, general, {note});
+    ASSERT_THAT_EXPECTED(result, llvm::Succeeded());
+    auto &context = *result;
+    auto pc = context->ReadRegister(registers::riscv::id::PC);
+    ASSERT_THAT_EXPECTED(pc, llvm::Succeeded());
+    EXPECT_EQ(pc->GetAsUInt64(), 0x1234u);
+    EXPECT_EQ(context->GetSchema()->FindGroup("fpr") != nullptr,
+              size == fp.size());
+    if (size == fp.size()) {
+      auto f1 = context->ReadRegister(registers::riscv::id::F(1));
+      auto fcsr = context->ReadRegister(registers::riscv::id::FCSR);
+      ASSERT_THAT_EXPECTED(f1, llvm::Succeeded());
+      ASSERT_THAT_EXPECTED(fcsr, llvm::Succeeded());
+      EXPECT_EQ(f1->GetAsUInt64(), 0x5678u);
+      EXPECT_EQ(fcsr->GetAsUInt64(), 0x9au);
+    }
+  }
+}
+
 TEST(FreeBSDPrStatusTest, WordSizeAndDeclaredExtent) {
   for (unsigned word : {4u, 8u}) {
     const unsigned prefix = word == 8 ? 48 : 28;

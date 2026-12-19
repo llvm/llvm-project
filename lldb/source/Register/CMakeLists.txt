@@ -26,6 +26,7 @@ add_lldb_library(lldbRegister NO_PLUGIN_DEPENDENCIES
   PPC64/Schema.cpp
   ParsedRegister.cpp
   RISCV/Darwin.cpp
+  RISCV/FreeBSD.cpp
   RISCV/Linux.cpp
   RISCV/OpenBSD.cpp
   RISCV/Schema.cpp

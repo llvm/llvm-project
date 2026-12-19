@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "lldb/Register/RISCV/DWARF.h"
+#include "lldb/Register/RISCV/FreeBSD.h"
 #include "lldb/Register/RISCV/Linux.h"
 #include "lldb/Register/RISCV/Schema.h"
 #include "llvm/Testing/Support/Error.h"
@@ -70,4 +71,36 @@ TEST(RISCV64Test, LinuxRegsets) {
   auto integer = cantFail(registers::riscv::linux_::CreateLayout(cantFail(
       CreateSchema({XLEN::RV64, registers::riscv::eRegsetMaskDefault}))));
   EXPECT_THAT_EXPECTED(integer.Read(id::F(15), buffers), Failed());
+}
+
+TEST(RISCV64Test, FreeBSDRejectsRV32) {
+  auto schema = cantFail(CreateSchema({XLEN::RV32}));
+  EXPECT_THAT_EXPECTED(registers::riscv::freebsd::CreateLayout(schema),
+                       Failed());
+}
+
+TEST(RISCV64Test, SameSchemaDifferentSavedFormats) {
+  auto schema =
+      cantFail(CreateSchema({XLEN::RV64, registers::riscv::eRegsetMaskFP}));
+  auto linux_layout = cantFail(registers::riscv::linux_::CreateLayout(schema));
+  auto freebsd = cantFail(registers::riscv::freebsd::CreateLayout(schema));
+  uint8_t gp[264] = {};
+  gp[0] = 17;
+  gp[8] = 18;
+  gp[248] = 19;
+  uint8_t fp[520] = {};
+  fp[8] = 20;
+  fp[16] = 21;
+  fp[256] = 22;
+  fp[512] = 23;
+  fp[516] = 0xff;
+  RegisterBuffer buffers[] = {{buffer::GPR, gp}, {buffer::FPR, fp}};
+  EXPECT_EQ(cantFail(linux_layout.Read(id::PC, buffers)).GetAsUInt64(), 17u);
+  EXPECT_EQ(cantFail(freebsd.Read(id::PC, buffers)).GetAsUInt64(), 19u);
+  EXPECT_EQ(cantFail(freebsd.Read(id::X(1), buffers)).GetAsUInt64(), 17u);
+  EXPECT_EQ(cantFail(freebsd.Read(id::X(2), buffers)).GetAsUInt64(), 18u);
+  EXPECT_EQ(cantFail(linux_layout.Read(id::F(1), buffers)).GetAsUInt64(), 20u);
+  EXPECT_EQ(cantFail(freebsd.Read(id::F(1), buffers)).GetAsUInt64(), 21u);
+  EXPECT_EQ(cantFail(linux_layout.Read(id::FCSR, buffers)).GetAsUInt32(), 22u);
+  EXPECT_EQ(cantFail(freebsd.Read(id::FCSR, buffers)).GetAsUInt32(), 23u);
 }
