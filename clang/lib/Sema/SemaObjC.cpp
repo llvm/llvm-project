@@ -199,15 +199,16 @@ ObjCPropertyDecl *SemaObjC::FindPropertyVisibleInPrimaryClass(
   if (!IFace->hasDefinition())
     return nullptr;
 
-  if (ObjCPropertyDecl *PD = FindPropertyDecl(IFace, PropertyId, QueryKind))
-    return PD;
-
-  // Look through protocols.
-  for (ObjCProtocolDecl *I : IFace->all_referenced_protocols())
-    if (ObjCPropertyDecl *P = FindPropertyDeclaration(I, PropertyId, QueryKind))
-      return P;
-
-  return nullptr;
+  ObjCPropertyDecl *Property = nullptr;
+  IFace->lookupPropertyInContainers(
+      [&](const ObjCContainerDecl *Searched, const ObjCCategoryDecl *) {
+        if (!isSearchedByLookup(Searched))
+          return ObjCLookupAction::SkipProtocols;
+        Property = Searched->findLocalPropertyDecl(PropertyId, QueryKind);
+        return Property ? ObjCLookupAction::Stop : ObjCLookupAction::Continue;
+      },
+      /*PrimaryClassOnly=*/true);
+  return Property;
 }
 
 ObjCCategoryDecl *
@@ -288,56 +289,18 @@ bool SemaObjC::IsDesignatedInitializerForTheInterface(
 bool SemaObjC::HasUserDeclaredSetterMethod(
     const ObjCContainerDecl *Container,
     const ObjCPropertyDecl *Property) const {
-  Selector Sel = Property->getSetterName();
-  for (const NamedDecl *D : Container->lookup(Sel)) {
-    const auto *MD = dyn_cast<ObjCMethodDecl>(D);
-    if (MD && MD->isInstanceMethod() && !MD->isImplicit())
-      return true;
-  }
-
-  if (const auto *ID = dyn_cast<ObjCInterfaceDecl>(Container)) {
-    // Also look into categories, including class extensions, looking
-    // for a user declared instance method.
-    for (const ObjCCategoryDecl *Cat : VisibleCategories(ID)) {
-      if (ObjCMethodDecl *MD = Cat->getInstanceMethod(Sel))
-        if (!MD->isImplicit())
-          return true;
-      if (Cat->IsClassExtension())
-        continue;
-      // Also search through the categories looking for a 'readwrite'
-      // declaration of this property. If one found, presumably a setter will
-      // be provided (properties declared in categories will not get
-      // auto-synthesized).
-      for (const ObjCPropertyDecl *P : Cat->properties())
-        if (P->getIdentifier() == Property->getIdentifier()) {
-          if (P->getPropertyAttributes() &
-              ObjCPropertyAttribute::kind_readwrite)
-            return true;
-          break;
-        }
-    }
-
-    // Also look into protocols, for a user declared instance method,
-    // including the ones adopted by visible class extensions.
-    for (const ObjCProtocolDecl *Proto : ID->protocols())
-      if (HasUserDeclaredSetterMethod(Proto, Property))
-        return true;
-    for (const ObjCCategoryDecl *Ext : VisibleExtensions(ID))
-      for (const ObjCProtocolDecl *Proto : Ext->protocols())
-        if (HasUserDeclaredSetterMethod(Proto, Property))
-          return true;
-
-    // And in its super class.
-    for (const ObjCInterfaceDecl *OSC = ID->getSuperClass(); OSC;
-         OSC = OSC->getSuperClass())
-      if (HasUserDeclaredSetterMethod(OSC, Property))
-        return true;
-  }
+  auto Search = [&](const ObjCContainerDecl *Searched,
+                    const ObjCCategoryDecl *Category) {
+    if (Category && !isSearchedByLookup(Category))
+      return ObjCLookupAction::SkipProtocols;
+    return ObjCContainerDecl::searchForUserDeclaredSetter(Searched, Category,
+                                                          Property);
+  };
+  if (const auto *ID = dyn_cast<ObjCInterfaceDecl>(Container))
+    return ID->lookupInContainers(Search);
   if (const auto *PD = dyn_cast<ObjCProtocolDecl>(Container))
-    for (const ObjCProtocolDecl *PI : PD->protocols())
-      if (HasUserDeclaredSetterMethod(PI, Property))
-        return true;
-  return false;
+    return PD->lookupInContainers(Search);
+  return Search(Container, nullptr) == ObjCLookupAction::Stop;
 }
 
 bool SemaObjC::ClassImplementsProtocol(const ObjCInterfaceDecl *IFace,
@@ -345,59 +308,46 @@ bool SemaObjC::ClassImplementsProtocol(const ObjCInterfaceDecl *IFace,
                                        bool LookupCategory,
                                        bool RHSIsQualifiedID) const {
   ASTContext &Context = getASTContext();
-  for (; IFace && IFace->hasDefinition(); IFace = IFace->getSuperClass()) {
-    // 1st, look up the class.
-    for (ObjCProtocolDecl *PI : IFace->protocols()) {
-      if (Context.ProtocolCompatibleWithProtocol(Proto, PI))
-        return true;
-      // This is dubious and is added to be compatible with gcc, see
-      // ObjCInterfaceDecl::ClassImplementsProtocol().
-      if (RHSIsQualifiedID && Context.ProtocolCompatibleWithProtocol(PI, Proto))
-        return true;
-    }
-
-    // 2nd, look up the category.
-    if (LookupCategory)
-      for (const ObjCCategoryDecl *Cat : VisibleCategories(IFace))
-        for (ObjCProtocolDecl *PI : Cat->protocols())
-          if (Context.ProtocolCompatibleWithProtocol(Proto, PI))
-            return true;
-
-    // 3rd, look up the super class(s)
-  }
-  return false;
+  // See ObjCInterfaceDecl::ClassImplementsProtocol().
+  return IFace->lookupInContainers(
+      [&](const ObjCContainerDecl *Container, const ObjCCategoryDecl *Cat) {
+        if (Cat && !isSearchedByLookup(Cat))
+          return ObjCLookupAction::SkipProtocols;
+        auto *PI = const_cast<ObjCProtocolDecl *>(
+            dyn_cast<ObjCProtocolDecl>(Container));
+        if (!PI)
+          return ObjCLookupAction::Continue;
+        if (Context.ProtocolCompatibleWithProtocol(Proto, PI) ||
+            (!Cat && RHSIsQualifiedID &&
+             Context.ProtocolCompatibleWithProtocol(PI, Proto)))
+          return ObjCLookupAction::Stop;
+        return ObjCLookupAction::SkipProtocols;
+      },
+      /*ShallowCategoryLookup=*/!LookupCategory);
 }
 
 void SemaObjC::CollectInheritedProtocols(
     const Decl *CDecl,
     llvm::SmallPtrSet<ObjCProtocolDecl *, 8> &Protocols) const {
-  if (const auto *OI = dyn_cast<ObjCInterfaceDecl>(CDecl)) {
-    // Use protocol_iterator instead of all_referenced_protocol_iterator,
-    // which includes the protocols of hidden class extensions. The visible
-    // ones are walked with the categories.
-    for (const ObjCProtocolDecl *Proto : OI->protocols())
-      CollectInheritedProtocols(Proto, Protocols);
-
-    // Categories of this Interface.
-    for (const ObjCCategoryDecl *Cat : VisibleCategories(OI))
-      CollectInheritedProtocols(Cat, Protocols);
-
-    for (const ObjCInterfaceDecl *SD = OI->getSuperClass(); SD;
-         SD = SD->getSuperClass())
-      CollectInheritedProtocols(SD, Protocols);
-  } else if (const auto *OC = dyn_cast<ObjCCategoryDecl>(CDecl)) {
-    for (const ObjCProtocolDecl *Proto : OC->protocols())
-      CollectInheritedProtocols(Proto, Protocols);
-  } else if (const auto *OP = dyn_cast<ObjCProtocolDecl>(CDecl)) {
-    // Insert the protocol.
-    if (!Protocols
-             .insert(const_cast<ObjCProtocolDecl *>(OP->getCanonicalDecl()))
-             .second)
-      return;
-
-    for (const ObjCProtocolDecl *Proto : OP->protocols())
-      CollectInheritedProtocols(Proto, Protocols);
+  const auto *OI = dyn_cast<ObjCInterfaceDecl>(CDecl);
+  if (!OI) {
+    getASTContext().CollectInheritedProtocols(CDecl, Protocols);
+    return;
   }
+
+  // Collect the protocols of the class, its visible categories and class
+  // extensions, and its superclasses, see
+  // ASTContext::CollectInheritedProtocols().
+  OI->lookupInContainers(
+      [&](const ObjCContainerDecl *Container, const ObjCCategoryDecl *Cat) {
+        if (Cat && !isSearchedByLookup(Cat))
+          return ObjCLookupAction::SkipProtocols;
+        if (isa<ObjCProtocolDecl>(Container)) {
+          getASTContext().CollectInheritedProtocols(Container, Protocols);
+          return ObjCLookupAction::SkipProtocols;
+        }
+        return ObjCLookupAction::Continue;
+      });
 }
 
 /// Run an ASTContext type compatibility check, then check the Objective-C
@@ -726,7 +676,7 @@ SemaObjC::areCommonBaseCompatible(const ObjCObjectPointerType *LHSOPT,
   if (!withDeferredObjCPointerChecks(
           *this, [&](DeferredObjCPointerChecks &DeferredObjC) {
             Composite =
-                Context.areCommonBaseCompatible(LHSOPT, RHSOPT, &DeferredObjC);
+                Context.areCommonBaseCompatible(LHSOPT, RHSOPT, DeferredObjC);
             return !Composite.isNull();
           }))
     return {};
@@ -796,6 +746,21 @@ QualType SemaObjC::mergeTypes(QualType T1, QualType T2, bool OfBlockPointer,
             Merged = getASTContext().mergeTypes(
                 T1, T2, OfBlockPointer, Unqualified, BlockReturnType,
                 IsConditionalOperator, &DeferredObjC);
+            return !Merged.isNull();
+          }))
+    return {};
+  return Merged;
+}
+
+QualType SemaObjC::mergeFunctionTypes(QualType T1, QualType T2,
+                                      bool OfBlockPointer, bool Unqualified,
+                                      bool AllowCXX) const {
+  QualType Merged;
+  if (!withDeferredObjCPointerChecks(
+          *this, [&](DeferredObjCPointerChecks &DeferredObjC) {
+            Merged = getASTContext().mergeFunctionTypes(
+                T1, T2, OfBlockPointer, Unqualified, AllowCXX,
+                /*IsConditionalOperator=*/false, &DeferredObjC);
             return !Merged.isNull();
           }))
     return {};

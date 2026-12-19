@@ -9227,9 +9227,7 @@ void SemaCodeCompletion::CodeCompleteObjCPropertySynthesizeIvar(
           dyn_cast<ObjCImplementationDecl>(Container))
     Class = ClassImpl->getClassInterface();
   else
-    Class = cast<ObjCCategoryImplDecl>(Container)
-                ->getCategoryDecl()
-                ->getClassInterface();
+    Class = cast<ObjCCategoryImplDecl>(Container)->getClassInterface();
 
   // Determine the type of the property we're synthesizing.
   QualType PropertyType = getASTContext().getObjCIdType();

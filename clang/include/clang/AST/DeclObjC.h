@@ -513,15 +513,6 @@ public:
   /// designated initializer attribute.
   bool isThisDeclarationADesignatedInitializer() const;
 
-  /// Returns true if the method selector resolves to a designated initializer
-  /// in the class's interface.
-  ///
-  /// \param InitMethod if non-null and the function returns true, it receives
-  /// the method declaration that was marked with the designated initializer
-  /// attribute.
-  bool isDesignatedInitializerForTheInterface(
-      const ObjCMethodDecl **InitMethod = nullptr) const;
-
   /// Determine whether this method has a body.
   bool hasBody() const override { return Body.isValid(); }
 
@@ -1103,6 +1094,17 @@ public:
   }
 
   bool HasUserDeclaredSetterMethod(const ObjCPropertyDecl *P) const;
+
+  /// The ObjCContainerVisitor that HasUserDeclaredSetterMethod() uses to
+  /// search \p Container for a user declared setter for \p P, with
+  /// ObjCInterfaceDecl::lookupInContainers() or
+  /// ObjCProtocolDecl::lookupInContainers(). Only the protocols adopted by
+  /// classes and class extensions are searched, not those adopted by
+  /// categories.
+  static ObjCLookupAction
+  searchForUserDeclaredSetter(const ObjCContainerDecl *Container,
+                              const ObjCCategoryDecl *Category,
+                              const ObjCPropertyDecl *P);
   ObjCIvarDecl *getIvarDecl(IdentifierInfo *Id) const;
 
   ObjCPropertyDecl *getProperty(const IdentifierInfo *Id,
@@ -1133,8 +1135,12 @@ public:
   /// as part of its class. For a protocol, the protocol and then the protocols
   /// it inherits.
   ///
+  /// If \p PrimaryClassOnly, a class's categories and superclasses are
+  /// skipped, see ObjCInterfaceDecl::FindPropertyVisibleInPrimaryClass().
+  ///
   /// \returns true if \p Visit returned ObjCLookupAction::Stop.
-  bool lookupPropertyInContainers(ObjCContainerVisitor Visit) const;
+  bool lookupPropertyInContainers(ObjCContainerVisitor Visit,
+                                  bool PrimaryClassOnly = false) const;
 
   ObjCPropertyDecl *
   FindPropertyDeclaration(const IdentifierInfo *PropertyId,
@@ -1563,27 +1569,6 @@ public:
   bool
   lookupInDesignatedInitializerContainers(ObjCContainerVisitor Visit) const;
 
-  /// Returns the designated initializers for the interface.
-  ///
-  /// If this declaration does not have methods marked as designated
-  /// initializers then the interface inherits the designated initializers of
-  /// its super class.
-  void getDesignatedInitializers(
-                  llvm::SmallVectorImpl<const ObjCMethodDecl *> &Methods) const;
-
-  /// Returns true if the given selector is a designated initializer for the
-  /// interface.
-  ///
-  /// If this declaration does not have methods marked as designated
-  /// initializers then the interface inherits the designated initializers of
-  /// its super class.
-  ///
-  /// \param InitMethod if non-null and the function returns true, it receives
-  /// the method that was marked as a designated initializer.
-  bool
-  isDesignatedInitializer(Selector Sel,
-                          const ObjCMethodDecl **InitMethod = nullptr) const;
-
   /// Determine whether this particular declaration of this class is
   /// actually also a definition.
   bool isThisDeclarationADefinition() const {
@@ -1872,18 +1857,6 @@ public:
 
   ObjCMethodDecl *lookupPrivateClassMethod(const Selector &Sel) {
     return lookupPrivateMethod(Sel, false);
-  }
-
-  /// Lookup a setter or getter in the class hierarchy,
-  /// including in all categories except for category passed
-  /// as argument.
-  ObjCMethodDecl *lookupPropertyAccessor(const Selector Sel,
-                                         const ObjCCategoryDecl *Cat,
-                                         bool IsClassProperty) const {
-    return lookupMethod(Sel, !IsClassProperty/*isInstance*/,
-                        false/*shallowCategoryLookup*/,
-                        true /* followsSuper */,
-                        Cat);
   }
 
   SourceLocation getEndOfDefinitionLoc() const {

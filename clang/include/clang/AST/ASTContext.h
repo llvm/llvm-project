@@ -2238,12 +2238,6 @@ public:
 
   bool ObjCObjectAdoptsQTypeProtocols(QualType QT, ObjCInterfaceDecl *Decl);
 
-  /// QIdProtocolsAdoptObjCObjectProtocols - Checks that protocols in
-  /// QT's qualified-id protocol list adopt all protocols in IDecl's list
-  /// of protocols.
-  bool QIdProtocolsAdoptObjCObjectProtocols(QualType QT,
-                                            ObjCInterfaceDecl *IDecl);
-
   /// Return a ObjCObjectPointerType type for the given ObjCObjectType.
   QualType getObjCObjectPointerType(QualType OIT) const;
 
@@ -3527,8 +3521,6 @@ public:
   bool typesAreCompatible(QualType T1, QualType T2,
                           bool CompareUnqualified = false); // C99 6.2.7p1
 
-  bool propertyTypesAreCompatible(QualType, QualType);
-  bool typesAreBlockPointerCompatible(QualType, QualType);
 
   /// Returns true if \p T is spelled with the predefined `id` typedef or with
   /// a typedef that redefines it, e.g., `typedef struct objc_object *id;` in
@@ -3573,14 +3565,13 @@ public:
                                           const ObjCObjectPointerType *LHSOPT,
                                           const ObjCObjectPointerType *RHSOPT,
                                           bool BlockReturnType);
-  bool areComparableObjCPointerTypes(QualType LHS, QualType RHS);
-  /// If \p DeferredObjC is given, Objective-C object pointer type arguments
-  /// are assumed to be compatible and added to it, see mergeTypes().
-  QualType
-  areCommonBaseCompatible(const ObjCObjectPointerType *LHSOPT,
-                          const ObjCObjectPointerType *RHSOPT,
-                          DeferredObjCPointerChecks *DeferredObjC = nullptr);
-  bool canBindObjCObjectType(QualType To, QualType From);
+  /// Objective-C object pointer type arguments are assumed to be compatible
+  /// and added to \p DeferredObjC, see mergeTypes(). The protocols of every
+  /// known category are counted, so Sema refines the result with
+  /// SemaObjC::areCommonBaseCompatible().
+  QualType areCommonBaseCompatible(const ObjCObjectPointerType *LHSOPT,
+                                   const ObjCObjectPointerType *RHSOPT,
+                                   DeferredObjCPointerChecks &DeferredObjC);
 
   // Functions for calculating composite types
 
@@ -3592,9 +3583,13 @@ public:
                       bool Unqualified = false, bool BlockReturnType = false,
                       bool IsConditionalOperator = false,
                       DeferredObjCPointerChecks *DeferredObjC = nullptr);
-  QualType mergeFunctionTypes(QualType, QualType, bool OfBlockPointer = false,
-                              bool Unqualified = false, bool AllowCXX = false,
-                              bool IsConditionalOperator = false);
+  /// If \p DeferredObjC is given, Objective-C object pointers nested in the
+  /// types are deferred to it, see mergeTypes().
+  QualType
+  mergeFunctionTypes(QualType, QualType, bool OfBlockPointer = false,
+                     bool Unqualified = false, bool AllowCXX = false,
+                     bool IsConditionalOperator = false,
+                     DeferredObjCPointerChecks *DeferredObjC = nullptr);
   QualType mergeFunctionParameterTypes(QualType, QualType,
                                        bool OfBlockPointer = false,
                                        bool Unqualified = false);
@@ -3608,10 +3603,6 @@ public:
 private:
   // The merge functions above, passing along the Objective-C object pointer
   // checks that mergeTypes() defers.
-  QualType mergeFunctionTypes(QualType, QualType, bool OfBlockPointer,
-                              bool Unqualified, bool AllowCXX,
-                              bool IsConditionalOperator,
-                              DeferredObjCPointerChecks *);
   QualType mergeFunctionParameterTypes(QualType, QualType, bool OfBlockPointer,
                                        bool Unqualified,
                                        DeferredObjCPointerChecks *);

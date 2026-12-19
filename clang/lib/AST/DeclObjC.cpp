@@ -112,57 +112,51 @@ ObjCMethodDecl *ObjCContainerDecl::getMethod(Selector Sel,
 /// category's 'readwrite' property.
 bool ObjCContainerDecl::HasUserDeclaredSetterMethod(
     const ObjCPropertyDecl *Property) const {
-  Selector Sel = Property->getSetterName();
-  lookup_result R = lookup(Sel);
-  for (lookup_iterator Meth = R.begin(), MethEnd = R.end();
-       Meth != MethEnd; ++Meth) {
-    auto *MD = dyn_cast<ObjCMethodDecl>(*Meth);
-    if (MD && MD->isInstanceMethod() && !MD->isImplicit())
-      return true;
-  }
-
-  if (const auto *ID = dyn_cast<ObjCInterfaceDecl>(this)) {
-    // Also look into categories, including class extensions, looking
-    // for a user declared instance method.
-    for (const auto *Cat : ID->known_categories()) {
-      if (Cat->isInvalidDecl())
-        continue;
-      if (ObjCMethodDecl *MD = Cat->getInstanceMethod(Sel))
-        if (!MD->isImplicit())
-          return true;
-      if (Cat->IsClassExtension())
-        continue;
-      // Also search through the categories looking for a 'readwrite'
-      // declaration of this property. If one found, presumably a setter will
-      // be provided (properties declared in categories will not get
-      // auto-synthesized).
-      for (const auto *P : Cat->properties())
-        if (P->getIdentifier() == Property->getIdentifier()) {
-          if (P->getPropertyAttributes() &
-              ObjCPropertyAttribute::kind_readwrite)
-            return true;
-          break;
-        }
-    }
-
-    // Also look into protocols, for a user declared instance method.
-    for (const auto *Proto : ID->all_referenced_protocols())
-      if (Proto->HasUserDeclaredSetterMethod(Property))
-        return true;
-
-    // And in its super class.
-    ObjCInterfaceDecl *OSC = ID->getSuperClass();
-    while (OSC) {
-      if (OSC->HasUserDeclaredSetterMethod(Property))
-        return true;
-      OSC = OSC->getSuperClass();
-    }
-  }
+  auto Search = [&](const ObjCContainerDecl *Container,
+                    const ObjCCategoryDecl *Category) {
+    return searchForUserDeclaredSetter(Container, Category, Property);
+  };
+  if (const auto *ID = dyn_cast<ObjCInterfaceDecl>(this))
+    return ID->lookupInContainers(Search);
   if (const auto *PD = dyn_cast<ObjCProtocolDecl>(this))
-    for (const auto *PI : PD->protocols())
-      if (PI->HasUserDeclaredSetterMethod(Property))
-        return true;
-  return false;
+    return PD->lookupInContainers(Search);
+  return Search(this, nullptr) == ObjCLookupAction::Stop;
+}
+
+ObjCLookupAction ObjCContainerDecl::searchForUserDeclaredSetter(
+    const ObjCContainerDecl *Container, const ObjCCategoryDecl *Category,
+    const ObjCPropertyDecl *Property) {
+  // The protocols that categories adopt aren't searched, only those that
+  // classes and class extensions do.
+  if (Category && Container != Category && !Category->IsClassExtension())
+    return ObjCLookupAction::SkipProtocols;
+
+  Selector Sel = Property->getSetterName();
+  if (Container != Category) {
+    for (const NamedDecl *D : Container->lookup(Sel)) {
+      const auto *MD = dyn_cast<ObjCMethodDecl>(D);
+      if (MD && MD->isInstanceMethod() && !MD->isImplicit())
+        return ObjCLookupAction::Stop;
+    }
+    return ObjCLookupAction::Continue;
+  }
+
+  if (ObjCMethodDecl *MD = Category->getInstanceMethod(Sel))
+    if (!MD->isImplicit())
+      return ObjCLookupAction::Stop;
+  if (Category->IsClassExtension())
+    return ObjCLookupAction::Continue;
+  // Also search through the categories looking for a 'readwrite'
+  // declaration of this property. If one found, presumably a setter will
+  // be provided (properties declared in categories will not get
+  // auto-synthesized).
+  for (const auto *P : Category->properties())
+    if (P->getIdentifier() == Property->getIdentifier()) {
+      if (P->getPropertyAttributes() & ObjCPropertyAttribute::kind_readwrite)
+        return ObjCLookupAction::Stop;
+      break;
+    }
+  return ObjCLookupAction::Continue;
 }
 
 ObjCPropertyDecl *
@@ -243,7 +237,7 @@ static bool isSearchedByASTLookup(const ObjCContainerDecl *Container) {
 }
 
 bool ObjCContainerDecl::lookupPropertyInContainers(
-    ObjCContainerVisitor Visit) const {
+    ObjCContainerVisitor Visit, bool PrimaryClassOnly) const {
   if (const auto *Proto = dyn_cast<ObjCProtocolDecl>(this))
     return Proto->lookupInContainers(Visit);
 
@@ -263,7 +257,7 @@ bool ObjCContainerDecl::lookupPropertyInContainers(
   if (!OID)
     return Visit(this, nullptr) == ObjCLookupAction::Stop;
 
-  for (; OID; OID = OID->getSuperClass()) {
+  for (; OID; OID = PrimaryClassOnly ? nullptr : OID->getSuperClass()) {
     // Search the extensions of a class first; they override what's in
     // the class itself.
     for (const auto *Ext : OID->known_extensions())
@@ -275,10 +269,11 @@ bool ObjCContainerDecl::lookupPropertyInContainers(
       return true;
 
     // Look through categories (but not extensions; they were handled above).
-    for (const auto *Cat : OID->known_categories())
-      if (!Cat->isInvalidDecl() && !Cat->IsClassExtension() &&
-          Cat->lookupPropertyInContainers(Visit))
-        return true;
+    if (!PrimaryClassOnly)
+      for (const auto *Cat : OID->known_categories())
+        if (!Cat->isInvalidDecl() && !Cat->IsClassExtension() &&
+            Cat->lookupPropertyInContainers(Visit))
+          return true;
 
     // Look through protocols.
     if (ClassAction == ObjCLookupAction::Continue)
@@ -374,21 +369,16 @@ ObjCPropertyDecl *ObjCInterfaceDecl::FindPropertyVisibleInPrimaryClass(
   if (!hasDefinition())
     return nullptr;
 
-  if (data().ExternallyCompleted)
-    LoadExternalDefinition();
-
-  if (ObjCPropertyDecl *PD =
-      ObjCPropertyDecl::findPropertyDecl(cast<DeclContext>(this), PropertyId,
-                                         QueryKind))
-    return PD;
-
-  // Look through protocols.
-  for (const auto *I : all_referenced_protocols())
-    if (ObjCPropertyDecl *P = I->FindPropertyDeclaration(PropertyId,
-                                                         QueryKind))
-      return P;
-
-  return nullptr;
+  ObjCPropertyDecl *PD = nullptr;
+  lookupPropertyInContainers(
+      [&](const ObjCContainerDecl *Container, const ObjCCategoryDecl *) {
+        if (!isSearchedByASTLookup(Container))
+          return ObjCLookupAction::SkipProtocols;
+        PD = Container->findLocalPropertyDecl(PropertyId, QueryKind);
+        return PD ? ObjCLookupAction::Stop : ObjCLookupAction::Continue;
+      },
+      /*PrimaryClassOnly=*/true);
+  return PD;
 }
 
 void ObjCInterfaceDecl::collectPropertiesToImplement(PropertyMap &PM) const {
@@ -553,47 +543,6 @@ bool ObjCInterfaceDecl::lookupInDesignatedInitializerContainers(
     if (Visit(Ext, Ext) == ObjCLookupAction::Stop)
       return true;
   return false;
-}
-
-void ObjCInterfaceDecl::getDesignatedInitializers(
-    llvm::SmallVectorImpl<const ObjCMethodDecl *> &Methods) const {
-  // Check for a complete definition and recover if not so.
-  if (!isThisDeclarationADefinition())
-    return;
-
-  lookupInDesignatedInitializerContainers(
-      [&](const ObjCContainerDecl *Container, const ObjCCategoryDecl *) {
-        for (const auto *MD : Container->instance_methods())
-          if (MD->isThisDeclarationADesignatedInitializer())
-            Methods.push_back(MD);
-        return ObjCLookupAction::Continue;
-      });
-}
-
-bool ObjCInterfaceDecl::isDesignatedInitializer(Selector Sel,
-                                      const ObjCMethodDecl **InitMethod) const {
-  bool HasCompleteDef = isThisDeclarationADefinition();
-  // During deserialization the data record for the ObjCInterfaceDecl could
-  // be made invariant by reusing the canonical decl. Take this into account
-  // when checking for the complete definition.
-  if (!HasCompleteDef && getCanonicalDecl()->hasDefinition() &&
-      getCanonicalDecl()->getDefinition() == getDefinition())
-    HasCompleteDef = true;
-
-  // Check for a complete definition and recover if not so.
-  if (!HasCompleteDef)
-    return false;
-
-  return lookupInDesignatedInitializerContainers(
-      [&](const ObjCContainerDecl *Container, const ObjCCategoryDecl *) {
-        const ObjCMethodDecl *MD = Container->getInstanceMethod(Sel);
-        if (MD && MD->isThisDeclarationADesignatedInitializer()) {
-          if (InitMethod)
-            *InitMethod = MD;
-          return ObjCLookupAction::Stop;
-        }
-        return ObjCLookupAction::Continue;
-      });
 }
 
 void ObjCInterfaceDecl::allocateDefinitionData() {
@@ -899,18 +848,6 @@ bool ObjCMethodDecl::definedInNSObject(const ASTContext &Ctx) const {
     return PD->getIdentifier() == Ctx.getNSObjectName();
   if (const auto *ID = dyn_cast<const ObjCInterfaceDecl>(getDeclContext()))
     return ID->getIdentifier() == Ctx.getNSObjectName();
-  return false;
-}
-
-bool ObjCMethodDecl::isDesignatedInitializerForTheInterface(
-    const ObjCMethodDecl **InitMethod) const {
-  if (getMethodFamily() != OMF_init)
-    return false;
-  const DeclContext *DC = getDeclContext();
-  if (isa<ObjCProtocolDecl>(DC))
-    return false;
-  if (const ObjCInterfaceDecl *ID = getClassInterface())
-    return ID->isDesignatedInitializer(getSelector(), InitMethod);
   return false;
 }
 
@@ -1800,42 +1737,31 @@ ObjCMethodDecl *ObjCInterfaceDecl::getCategoryClassMethod(Selector Sel) const {
 bool ObjCInterfaceDecl::ClassImplementsProtocol(ObjCProtocolDecl *lProto,
                                     bool lookupCategory,
                                     bool RHSIsQualifiedID) {
-  if (!hasDefinition())
-    return false;
-
-  ObjCInterfaceDecl *IDecl = this;
-  // 1st, look up the class.
-  for (auto *PI : IDecl->protocols()){
-    if (getASTContext().ProtocolCompatibleWithProtocol(lProto, PI))
-      return true;
-    // This is dubious and is added to be compatible with gcc.  In gcc, it is
-    // also allowed assigning a protocol-qualified 'id' type to a LHS object
-    // when protocol in qualified LHS is in list of protocols in the rhs 'id'
-    // object. This IMO, should be a bug.
-    // FIXME: Treat this as an extension, and flag this as an error when GCC
-    // extensions are not enabled.
-    if (RHSIsQualifiedID &&
-        getASTContext().ProtocolCompatibleWithProtocol(PI, lProto))
-      return true;
-  }
-
-  // 2nd, look up the category.
-  if (lookupCategory)
-    for (const auto *Cat : known_categories()) {
-      if (Cat->isInvalidDecl())
-        continue;
-      for (auto *PI : Cat->protocols())
-        if (getASTContext().ProtocolCompatibleWithProtocol(lProto, PI))
-          return true;
-    }
-
-  // 3rd, look up the super class(s)
-  if (IDecl->getSuperClass())
-    return
-  IDecl->getSuperClass()->ClassImplementsProtocol(lProto, lookupCategory,
-                                                  RHSIsQualifiedID);
-
-  return false;
+  ASTContext &Context = getASTContext();
+  // Look through the protocols that the class, its superclasses and, if
+  // lookupCategory, their categories adopt.
+  return lookupInContainers(
+      [&](const ObjCContainerDecl *Container, const ObjCCategoryDecl *Cat) {
+        auto *PI = const_cast<ObjCProtocolDecl *>(
+            dyn_cast<ObjCProtocolDecl>(Container));
+        if (!PI)
+          return ObjCLookupAction::Continue;
+        if (Context.ProtocolCompatibleWithProtocol(lProto, PI))
+          return ObjCLookupAction::Stop;
+        // This is dubious and is added to be compatible with gcc.  In gcc, it
+        // is also allowed assigning a protocol-qualified 'id' type to a LHS
+        // object when protocol in qualified LHS is in list of protocols in the
+        // rhs 'id' object. This IMO, should be a bug.
+        // FIXME: Treat this as an extension, and flag this as an error when
+        // GCC extensions are not enabled.
+        if (!Cat && RHSIsQualifiedID &&
+            Context.ProtocolCompatibleWithProtocol(PI, lProto))
+          return ObjCLookupAction::Stop;
+        // ProtocolCompatibleWithProtocol() already looked through the
+        // protocols that this one inherits.
+        return ObjCLookupAction::SkipProtocols;
+      },
+      /*ShallowCategoryLookup=*/!lookupCategory);
 }
 
 //===----------------------------------------------------------------------===//

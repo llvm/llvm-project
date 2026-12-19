@@ -2891,36 +2891,27 @@ void ASTContext::DeepCollectObjCIvars(const ObjCInterfaceDecl *OI,
 /// those inherited by it.
 void ASTContext::CollectInheritedProtocols(const Decl *CDecl,
                           llvm::SmallPtrSet<ObjCProtocolDecl*, 8> &Protocols) {
-  if (const auto *OI = dyn_cast<ObjCInterfaceDecl>(CDecl)) {
-    // We can use protocol_iterator here instead of
-    // all_referenced_protocol_iterator since we are walking all categories.
-    for (auto *Proto : OI->all_referenced_protocols()) {
-      CollectInheritedProtocols(Proto, Protocols);
-    }
+  auto Collect = [&](const ObjCContainerDecl *Container,
+                     const ObjCCategoryDecl *) {
+    // Only walk a protocol's inherited protocols the first time it's found.
+    if (const auto *Proto = dyn_cast<ObjCProtocolDecl>(Container))
+      if (!Protocols
+               .insert(
+                   const_cast<ObjCProtocolDecl *>(Proto->getCanonicalDecl()))
+               .second)
+        return ObjCLookupAction::SkipProtocols;
+    return ObjCLookupAction::Continue;
+  };
 
-    // Categories of this Interface.
-    for (const auto *Cat : OI->known_categories())
-      if (!Cat->isInvalidDecl())
-        CollectInheritedProtocols(Cat, Protocols);
-
-    if (ObjCInterfaceDecl *SD = OI->getSuperClass())
-      while (SD) {
-        CollectInheritedProtocols(SD, Protocols);
-        SD = SD->getSuperClass();
-      }
-  } else if (const auto *OC = dyn_cast<ObjCCategoryDecl>(CDecl)) {
-    for (auto *Proto : OC->protocols()) {
-      CollectInheritedProtocols(Proto, Protocols);
-    }
-  } else if (const auto *OP = dyn_cast<ObjCProtocolDecl>(CDecl)) {
-    // Insert the protocol.
-    if (!Protocols.insert(
-          const_cast<ObjCProtocolDecl *>(OP->getCanonicalDecl())).second)
-      return;
-
-    for (auto *Proto : OP->protocols())
-      CollectInheritedProtocols(Proto, Protocols);
-  }
+  // A class's protocols include those of all of its categories and class
+  // extensions, and of its superclasses.
+  if (const auto *OI = dyn_cast<ObjCInterfaceDecl>(CDecl))
+    OI->lookupInContainers(Collect);
+  else if (const auto *OC = dyn_cast<ObjCCategoryDecl>(CDecl))
+    for (const ObjCProtocolDecl *Proto : OC->protocols())
+      Proto->lookupInContainers(Collect);
+  else if (const auto *OP = dyn_cast<ObjCProtocolDecl>(CDecl))
+    OP->lookupInContainers(Collect);
 }
 
 static bool unionHasUniqueObjectRepresentations(const ASTContext &Context,
@@ -6682,53 +6673,6 @@ bool ASTContext::ObjCObjectAdoptsQTypeProtocols(QualType QT,
     return true;
   }
   return false;
-}
-
-/// QIdProtocolsAdoptObjCObjectProtocols - Checks that protocols in
-/// QT's qualified-id protocol list adopt all protocols in IDecl's list
-/// of protocols.
-bool ASTContext::QIdProtocolsAdoptObjCObjectProtocols(QualType QT,
-                                                ObjCInterfaceDecl *IDecl) {
-  if (!QT->isObjCQualifiedIdType())
-    return false;
-  const auto *OPT = QT->getAs<ObjCObjectPointerType>();
-  if (!OPT)
-    return false;
-  if (!IDecl->hasDefinition())
-    return false;
-  llvm::SmallPtrSet<ObjCProtocolDecl *, 8> InheritedProtocols;
-  CollectInheritedProtocols(IDecl, InheritedProtocols);
-  if (InheritedProtocols.empty())
-    return false;
-  // Check that if every protocol in list of id<plist> conforms to a protocol
-  // of IDecl's, then bridge casting is ok.
-  bool Conforms = false;
-  for (auto *Proto : OPT->quals()) {
-    Conforms = false;
-    for (auto *PI : InheritedProtocols) {
-      if (ProtocolCompatibleWithProtocol(Proto, PI)) {
-        Conforms = true;
-        break;
-      }
-    }
-    if (!Conforms)
-      break;
-  }
-  if (Conforms)
-    return true;
-
-  for (auto *PI : InheritedProtocols) {
-    // If both the right and left sides have qualifiers.
-    bool Adopts = false;
-    for (auto *Proto : OPT->quals()) {
-      // return 'true' if 'PI' is in the inheritance hierarchy of Proto
-      if ((Adopts = ProtocolCompatibleWithProtocol(PI, Proto)))
-        break;
-    }
-    if (!Adopts)
-      return false;
-  }
-  return true;
 }
 
 /// getObjCObjectPointerType - Return a ObjCObjectPointerType type for
@@ -11770,7 +11714,7 @@ static bool sameObjCTypeArgs(ASTContext &ctx, const ObjCInterfaceDecl *iface,
 QualType
 ASTContext::areCommonBaseCompatible(const ObjCObjectPointerType *Lptr,
                                     const ObjCObjectPointerType *Rptr,
-                                    DeferredObjCPointerChecks *DeferredObjC) {
+                                    DeferredObjCPointerChecks &DeferredObjC) {
   const ObjCObjectType *LHS = Lptr->getObjectType();
   const ObjCObjectType *RHS = Rptr->getObjectType();
   const ObjCInterfaceDecl* LDecl = LHS->getInterface();
@@ -11801,7 +11745,7 @@ ASTContext::areCommonBaseCompatible(const ObjCObjectPointerType *Lptr,
         // Both have type arguments, compare them.
         if (!sameObjCTypeArgs(*this, LHS->getInterface(), LHS->getTypeArgs(),
                               RHS->getTypeArgs(),
-                              /*stripKindOf=*/true, DeferredObjC))
+                              /*stripKindOf=*/true, &DeferredObjC))
           return {};
       } else if (LHS->isSpecialized() != RHS->isSpecialized()) {
         // If only one has type arguments, the result will not have type
@@ -11852,7 +11796,7 @@ ASTContext::areCommonBaseCompatible(const ObjCObjectPointerType *Lptr,
         // Both have type arguments, compare them.
         if (!sameObjCTypeArgs(*this, LHS->getInterface(), LHS->getTypeArgs(),
                               RHS->getTypeArgs(),
-                              /*stripKindOf=*/true, DeferredObjC))
+                              /*stripKindOf=*/true, &DeferredObjC))
           return {};
       } else if (LHS->isSpecialized() != RHS->isSpecialized()) {
         // If only one has type arguments, the result will not have type
@@ -11954,24 +11898,6 @@ bool ASTContext::canAssignObjCInterfaces(
   return true;
 }
 
-bool ASTContext::areComparableObjCPointerTypes(QualType LHS, QualType RHS) {
-  // get the "pointed to" types
-  const auto *LHSOPT = LHS->getAs<ObjCObjectPointerType>();
-  const auto *RHSOPT = RHS->getAs<ObjCObjectPointerType>();
-
-  if (!LHSOPT || !RHSOPT)
-    return false;
-
-  return canAssignObjCInterfaces(LHSOPT, RHSOPT) ||
-         canAssignObjCInterfaces(RHSOPT, LHSOPT);
-}
-
-bool ASTContext::canBindObjCObjectType(QualType To, QualType From) {
-  return canAssignObjCInterfaces(
-      getObjCObjectPointerType(To)->castAs<ObjCObjectPointerType>(),
-      getObjCObjectPointerType(From)->castAs<ObjCObjectPointerType>());
-}
-
 /// typesAreCompatible - C99 6.7.3p9: For two qualified types to be compatible,
 /// both shall have the identically qualified version of a compatible type.
 /// C99 6.2.7p1: Two types have compatible types if their types are the
@@ -11982,14 +11908,6 @@ bool ASTContext::typesAreCompatible(QualType LHS, QualType RHS,
     return hasSameType(LHS, RHS);
 
   return !mergeTypes(LHS, RHS, false, CompareUnqualified).isNull();
-}
-
-bool ASTContext::propertyTypesAreCompatible(QualType LHS, QualType RHS) {
-  return typesAreCompatible(LHS, RHS);
-}
-
-bool ASTContext::typesAreBlockPointerCompatible(QualType LHS, QualType RHS) {
-  return !mergeTypes(LHS, RHS, true).isNull();
 }
 
 bool ASTContext::isObjCBuiltinTypedef(QualType T, QualType BuiltinTy) const {
@@ -12088,14 +12006,6 @@ QualType ASTContext::mergeFunctionParameterTypes(
   return mergeTypes(lhs, rhs, OfBlockPointer, Unqualified,
                     /*BlockReturnType=*/false,
                     /*IsConditionalOperator=*/false, DeferredObjC);
-}
-
-QualType ASTContext::mergeFunctionTypes(QualType lhs, QualType rhs,
-                                        bool OfBlockPointer, bool Unqualified,
-                                        bool AllowCXX,
-                                        bool IsConditionalOperator) {
-  return mergeFunctionTypes(lhs, rhs, OfBlockPointer, Unqualified, AllowCXX,
-                            IsConditionalOperator, /*DeferredObjC=*/nullptr);
 }
 
 QualType

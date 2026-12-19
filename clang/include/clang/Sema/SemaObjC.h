@@ -303,8 +303,8 @@ public:
   IsDesignatedInitializer(const ObjCInterfaceDecl *IFace, Selector Sel,
                           const ObjCMethodDecl **InitMethod = nullptr) const;
 
-  /// Determine whether \p Method is a designated initializer of its class,
-  /// see ObjCMethodDecl::isDesignatedInitializerForTheInterface().
+  /// Determine whether \p Method is an init method whose selector is a
+  /// designated initializer of its class, see IsDesignatedInitializer().
   bool IsDesignatedInitializerForTheInterface(
       const ObjCMethodDecl *Method,
       const ObjCMethodDecl **InitMethod = nullptr) const;
@@ -357,8 +357,8 @@ public:
                                         const ObjCObjectPointerType *RHSOPT,
                                         bool BlockReturnType) const;
 
-  /// Check two Objective-C object pointer types for comparison, see
-  /// ASTContext::areComparableObjCPointerTypes().
+  /// Check whether two Objective-C object pointer types can be compared,
+  /// which they can be if either can be assigned to the other.
   bool areComparableObjCPointerTypes(QualType LHS, QualType RHS) const;
 
   /// Check the compatibility of qualified 'id' types, see
@@ -386,6 +386,10 @@ public:
   QualType mergeTypes(QualType T1, QualType T2, bool OfBlockPointer = false,
                       bool Unqualified = false, bool BlockReturnType = false,
                       bool IsConditionalOperator = false) const;
+  QualType mergeFunctionTypes(QualType T1, QualType T2,
+                              bool OfBlockPointer = false,
+                              bool Unqualified = false,
+                              bool AllowCXX = false) const;
 
   ///@}
 
