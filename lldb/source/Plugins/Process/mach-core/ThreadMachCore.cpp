@@ -15,17 +15,17 @@
 
 #include "lldb/Breakpoint/Watchpoint.h"
 #include "lldb/Host/SafeMachO.h"
+#include "lldb/Register/ParsedRegister.h"
+#include "lldb/Register/RegisterValue.h"
 #include "lldb/Symbol/ObjectFile.h"
 #include "lldb/Target/AppleArm64ExceptionClass.h"
-#include "lldb/Target/DynamicRegisterInfo.h"
 #include "lldb/Target/Process.h"
-#include "lldb/Target/ThreadRegisterContext.h"
 #include "lldb/Target/StopInfo.h"
 #include "lldb/Target/Target.h"
+#include "lldb/Target/ThreadRegisterContext.h"
 #include "lldb/Target/Unwind.h"
 #include "lldb/Utility/ArchSpec.h"
 #include "lldb/Utility/DataExtractor.h"
-#include "lldb/Register/RegisterValue.h"
 #include "lldb/Utility/State.h"
 #include "lldb/Utility/StreamString.h"
 #include "lldb/Utility/StructuredData.h"
@@ -149,11 +149,21 @@ bool ThreadMachCore::CalculateStopInfo() {
 
       if (cputype == llvm::MachO::CPU_TYPE_ARM64 ||
           cputype == llvm::MachO::CPU_TYPE_ARM64_32) {
-        const RegisterInfo *esr_info = reg_ctx_sp->GetRegisterInfoByName("esr");
-        const RegisterInfo *far_info = reg_ctx_sp->GetRegisterInfoByName("far");
+        const RegisterDescriptor *esr_info =
+            reg_ctx_sp->GetSchemaOrEmpty()->FindByName("esr");
+        const RegisterDescriptor *far_info =
+            reg_ctx_sp->GetSchemaOrEmpty()->FindByName("far");
         RegisterValue esr, far;
-        if (reg_ctx_sp->ReadRegister(esr_info, esr) &&
-            reg_ctx_sp->ReadRegister(far_info, far)) {
+        if (!llvm::errorToBool(
+                reg_ctx_sp
+                    ->ReadRegister(
+                        (esr_info ? esr_info->id : RegisterID::Invalid))
+                    .moveInto(esr)) &&
+            !llvm::errorToBool(
+                reg_ctx_sp
+                    ->ReadRegister(
+                        (far_info ? far_info->id : RegisterID::Invalid))
+                    .moveInto(far))) {
           const uint32_t esr_val = esr.GetAsUInt32();
           const AppleArm64ExceptionClass exception_class =
               getAppleArm64ExceptionClass(esr_val);
