@@ -14,8 +14,8 @@
 #ifndef LLVM_LIBC_MACROS_LINUX_SYS_SYSMACROS_MACROS_H
 #define LLVM_LIBC_MACROS_LINUX_SYS_SYSMACROS_MACROS_H
 
-#define major(dev) major(dev)
-#define minor(dev) minor(dev)
-#define makedev(maj, min) makedev(maj, min)
+#define major(dev) gnu_dev_major(dev)
+#define minor(dev) gnu_dev_minor(dev)
+#define makedev(maj, min) gnu_dev_makedev(maj, min)
 
 #endif // LLVM_LIBC_MACROS_LINUX_SYS_SYSMACROS_MACROS_H

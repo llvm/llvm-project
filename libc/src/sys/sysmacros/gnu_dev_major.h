@@ -7,20 +7,20 @@
 //===----------------------------------------------------------------------===//
 ///
 /// \file
-/// Implementation header for major.
+/// Implementation header for gnu_dev_major.
 ///
 //===----------------------------------------------------------------------===//
 
-#ifndef LLVM_LIBC_SRC_SYS_SYSMACROS_MAJOR_H
-#define LLVM_LIBC_SRC_SYS_SYSMACROS_MAJOR_H
+#ifndef LLVM_LIBC_SRC_SYS_SYSMACROS_GNU_DEV_MAJOR_H
+#define LLVM_LIBC_SRC_SYS_SYSMACROS_GNU_DEV_MAJOR_H
 
 #include "hdr/types/dev_t.h"
 #include "src/__support/macros/config.h"
 
 namespace LIBC_NAMESPACE_DECL {
 
-unsigned int major(dev_t dev);
+unsigned int gnu_dev_major(dev_t dev);
 
 } // namespace LIBC_NAMESPACE_DECL
 
-#endif // LLVM_LIBC_SRC_SYS_SYSMACROS_MAJOR_H
+#endif // LLVM_LIBC_SRC_SYS_SYSMACROS_GNU_DEV_MAJOR_H

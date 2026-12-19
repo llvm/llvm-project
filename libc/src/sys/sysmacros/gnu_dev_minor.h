@@ -7,20 +7,20 @@
 //===----------------------------------------------------------------------===//
 ///
 /// \file
-/// Implementation header for minor.
+/// Implementation header for gnu_dev_minor.
 ///
 //===----------------------------------------------------------------------===//
 
-#ifndef LLVM_LIBC_SRC_SYS_SYSMACROS_MINOR_H
-#define LLVM_LIBC_SRC_SYS_SYSMACROS_MINOR_H
+#ifndef LLVM_LIBC_SRC_SYS_SYSMACROS_GNU_DEV_MINOR_H
+#define LLVM_LIBC_SRC_SYS_SYSMACROS_GNU_DEV_MINOR_H
 
 #include "hdr/types/dev_t.h"
 #include "src/__support/macros/config.h"
 
 namespace LIBC_NAMESPACE_DECL {
 
-unsigned int minor(dev_t dev);
+unsigned int gnu_dev_minor(dev_t dev);
 
 } // namespace LIBC_NAMESPACE_DECL
 
-#endif // LLVM_LIBC_SRC_SYS_SYSMACROS_MINOR_H
+#endif // LLVM_LIBC_SRC_SYS_SYSMACROS_GNU_DEV_MINOR_H
