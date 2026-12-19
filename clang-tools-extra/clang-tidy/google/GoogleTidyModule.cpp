@@ -25,6 +25,7 @@
 #include "GlobalVariableDeclarationCheck.h"
 #include "IntegerTypesCheck.h"
 #include "OverloadedUnaryAndCheck.h"
+#include "ProtocolOrderCheck.h"
 #include "TodoCommentCheck.h"
 #include "UpgradeGoogletestCaseCheck.h"
 #include "UsingNamespaceDirectiveCheck.h"
@@ -58,6 +59,8 @@ public:
         "google-objc-function-naming");
     CheckFactories.registerCheck<objc::GlobalVariableDeclarationCheck>(
         "google-objc-global-variable-declaration");
+    CheckFactories.registerCheck<objc::ProtocolOrderCheck>(
+        "google-objc-protocol-order");
     CheckFactories.registerCheck<runtime::RuntimeFloatCheck>(
         "google-runtime-float");
     CheckFactories.registerCheck<runtime::IntegerTypesCheck>(
