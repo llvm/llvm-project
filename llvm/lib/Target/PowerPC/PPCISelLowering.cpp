@@ -21281,3 +21281,18 @@ SDValue PPCTargetLowering::LowerVecSplatSmallFP(SDValue Op, SelectionDAG &DAG,
 
   return DAG.getNode(PPCISD::XVCVSXWSP, dl, MVT::v4f32, IntSplat);
 }
+
+bool PPCTargetLowering::shouldReduceLoadWidth(
+    SDNode *Load, ISD::LoadExtType ExtTy, EVT NewVT,
+    std::optional<unsigned> ByteOffset) const {
+
+  // Avoid reducing a GOT indirect access.
+  SDValue BasePtr = cast<LoadSDNode>(Load)->getBasePtr();
+  if (BasePtr.getOpcode() == PPCISD::MAT_PCREL_ADDR)
+    if (const auto *GA = dyn_cast<GlobalAddressSDNode>(BasePtr.getOperand(0)))
+      if (PPCInstrInfo::hasGOTFlag(GA->getTargetFlags()))
+        return false;
+
+  return TargetLoweringBase::shouldReduceLoadWidth(Load, ExtTy, NewVT,
+                                                   ByteOffset);
+}
