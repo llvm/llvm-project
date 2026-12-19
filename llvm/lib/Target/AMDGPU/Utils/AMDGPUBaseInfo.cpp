@@ -494,6 +494,7 @@ struct VOP3PHasNoOpSelHiInfo {
 #define GET_isMFMA_F8F6F4Table_IMPL
 #define GET_isCvtScaleF32_F32F16ToF8F4Table_IMPL
 #define GET_VLdStIdxOpcodeInfoTable_IMPL
+#define GET_VLdStIdxWholeDwordsTable_IMPL
 
 #include "AMDGPUGenSearchableTables.inc"
 
