@@ -1507,3 +1507,27 @@ add_proxy_header_library(
   HDRS
     cap_user_data_t.h
 )
+
+add_proxy_header_library(
+  caddr_t
+  HDRS
+    caddr_t.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.caddr_t
+)
+
+add_proxy_header_library(
+  struct_dqblk
+  HDRS
+    struct_dqblk.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.struct_dqblk
+)
+
+add_proxy_header_library(
+  struct_dqinfo
+  HDRS
+    struct_dqinfo.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.struct_dqinfo
+)

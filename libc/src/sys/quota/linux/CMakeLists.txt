@@ -1,0 +1,13 @@
+add_entrypoint_object(
+  quotactl
+  SRCS
+    quotactl.cpp
+  HDRS
+    ../quotactl.h
+  DEPENDS
+    libc.hdr.types.caddr_t
+    libc.src.__support.OSUtil.linux.syscall_wrappers.quotactl
+    libc.src.__support.error_or
+    libc.src.__support.libc_errno
+    libc.src.errno.errno
+)
