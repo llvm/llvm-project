@@ -14,6 +14,8 @@
 #ifndef LLDB_REGISTER_RISCV_ID_H
 #define LLDB_REGISTER_RISCV_ID_H
 
+#include "lldb/Register/RegisterSchema.h"
+#include <cassert>
 #include <cstdint>
 
 namespace lldb_private::registers::riscv::id {
@@ -4740,6 +4742,21 @@ enum : uint32_t {
 
   k_num_registers
 };
+
+constexpr RegisterID X(unsigned index) {
+  assert(index < 32);
+  return RegisterID{index ? gpr_x1 + index - 1 : gpr_x0};
+}
+constexpr RegisterID PC{gpr_pc};
+constexpr RegisterID F(unsigned index) {
+  assert(index < 32);
+  return RegisterID{fpr_f0 + index};
+}
+constexpr RegisterID FCSR{fpr_fcsr};
+constexpr RegisterID CSR(uint32_t address) {
+  assert(address <= csr_last - csr_first);
+  return RegisterID{csr_first + address};
+}
 
 } // namespace lldb_private::registers::riscv::id
 

@@ -22,6 +22,7 @@ add_lldb_library(lldbRegister NO_PLUGIN_DEPENDENCIES
   OpenBSD/RegisterInfoOpenBSD_i386.cpp
   OpenBSD/RegisterInfoOpenBSD_x86_64.cpp
   ParsedRegister.cpp
+  RISCV/Schema.cpp
   RegisterContext.cpp
   RegisterLayout.cpp
   RegisterSchema.cpp
