@@ -58,6 +58,7 @@
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/GlobalValue.h"
+#include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/MemCacheHint.h"
 #include "llvm/IR/Metadata.h"
 #include "llvm/IR/Type.h"
@@ -9819,6 +9820,15 @@ static void chainLoadsAndStoresForMemcpy(SelectionDAG &DAG, const SDLoc &dl,
   }
 }
 
+static AAMDNodes getMemTransferOperandAA(const TargetLowering &TLI,
+                                         const CallInst *CI, unsigned ArgNo,
+                                         AAMDNodes AA) {
+  if (CI && isa<MemTransferInst>(CI))
+    TLI.adjustAAMetadataForOperand(*CI, ArgNo, AA);
+  AA.TBAA = AA.TBAAStruct = nullptr;
+  return AA;
+}
+
 static SDValue
 getMemcpyLoadsAndStores(SelectionDAG &DAG, const SDLoc &dl, SDValue Chain,
                         SDValue Dst, SDValue Src, uint64_t Size, Align DstAlign,
@@ -9826,7 +9836,7 @@ getMemcpyLoadsAndStores(SelectionDAG &DAG, const SDLoc &dl, SDValue Chain,
                         MachinePointerInfo DstPtrInfo,
                         MachinePointerInfo SrcPtrInfo, const AAMDNodes &AAInfo,
                         BatchAAResults *BatchAA, const MDNode *DstMemCacheHint,
-                        const MDNode *SrcMemCacheHint) {
+                        const MDNode *SrcMemCacheHint, const CallInst *CI) {
   // Turn a memcpy of undef to nop.
   // FIXME: We need to honor volatile even is Src is undef.
   if (Src.isUndef())
@@ -9884,8 +9894,8 @@ getMemcpyLoadsAndStores(SelectionDAG &DAG, const SDLoc &dl, SDValue Chain,
   }
 
   // Prepare AAInfo for loads/stores after lowering this memcpy.
-  AAMDNodes NewAAInfo = AAInfo;
-  NewAAInfo.TBAA = NewAAInfo.TBAAStruct = nullptr;
+  AAMDNodes DstAA = getMemTransferOperandAA(TLI, CI, 0, AAInfo);
+  AAMDNodes SrcAA = getMemTransferOperandAA(TLI, CI, 1, AAInfo);
 
   const Value *SrcVal = dyn_cast_if_present<const Value *>(SrcPtrInfo.V);
   bool isConstant =
@@ -9935,7 +9945,7 @@ getMemcpyLoadsAndStores(SelectionDAG &DAG, const SDLoc &dl, SDValue Chain,
             Chain, dl, Value,
             DAG.getObjectPtrOffset(dl, Dst, TypeSize::getFixed(DstOff)),
             DstPtrInfo.getWithOffset(DstOff), DstAlign, MMOFlags,
-            MMOMetadata(NewAAInfo, /*Ranges=*/nullptr, DstMemCacheHint));
+            MMOMetadata(DstAA, /*Ranges=*/nullptr, DstMemCacheHint));
         OutChains.push_back(Store);
       }
     }
@@ -9962,14 +9972,14 @@ getMemcpyLoadsAndStores(SelectionDAG &DAG, const SDLoc &dl, SDValue Chain,
           DAG.getObjectPtrOffset(dl, Src, TypeSize::getFixed(SrcOff)),
           SrcPtrInfo.getWithOffset(SrcOff), VT,
           commonAlignment(SrcAlign, SrcOff), SrcMMOFlags,
-          MMOMetadata(NewAAInfo, /*Ranges=*/nullptr, SrcMemCacheHint));
+          MMOMetadata(SrcAA, /*Ranges=*/nullptr, SrcMemCacheHint));
       OutLoadChains.push_back(Value.getValue(1));
 
       Store = DAG.getTruncStore(
           Chain, dl, Value,
           DAG.getObjectPtrOffset(dl, Dst, TypeSize::getFixed(DstOff)),
           DstPtrInfo.getWithOffset(DstOff), VT, DstAlign, MMOFlags,
-          MMOMetadata(NewAAInfo, /*Ranges=*/nullptr, DstMemCacheHint));
+          MMOMetadata(DstAA, /*Ranges=*/nullptr, DstMemCacheHint));
       OutStoreChains.push_back(Store);
     }
     SrcOff += VTSize;
@@ -10025,11 +10035,13 @@ getMemcpyLoadsAndStores(SelectionDAG &DAG, const SDLoc &dl, SDValue Chain,
   return DAG.getTokenFactor(dl, OutChains);
 }
 
-static SDValue getMemmoveLoadsAndStores(
-    SelectionDAG &DAG, const SDLoc &dl, SDValue Chain, SDValue Dst, SDValue Src,
-    uint64_t Size, Align DstAlign, Align SrcAlign, bool isVol,
-    bool AlwaysInline, MachinePointerInfo DstPtrInfo,
-    MachinePointerInfo SrcPtrInfo, const AAMDNodes &AAInfo) {
+static SDValue
+getMemmoveLoadsAndStores(SelectionDAG &DAG, const SDLoc &dl, SDValue Chain,
+                         SDValue Dst, SDValue Src, uint64_t Size,
+                         Align DstAlign, Align SrcAlign, bool isVol,
+                         bool AlwaysInline, MachinePointerInfo DstPtrInfo,
+                         MachinePointerInfo SrcPtrInfo, const AAMDNodes &AAInfo,
+                         const CallInst *CI) {
   // Turn a memmove of undef to nop.
   // FIXME: We need to honor volatile even is Src is undef.
   if (Src.isUndef())
@@ -10078,8 +10090,8 @@ static SDValue getMemmoveLoadsAndStores(
   }
 
   // Prepare AAInfo for loads/stores after lowering this memmove.
-  AAMDNodes NewAAInfo = AAInfo;
-  NewAAInfo.TBAA = NewAAInfo.TBAAStruct = nullptr;
+  AAMDNodes DstAA = getMemTransferOperandAA(TLI, CI, 0, AAInfo);
+  AAMDNodes SrcAA = getMemTransferOperandAA(TLI, CI, 1, AAInfo);
 
   MachineMemOperand::Flags MMOFlags =
       isVol ? MachineMemOperand::MOVolatile : MachineMemOperand::MONone;
@@ -10124,11 +10136,10 @@ static SDValue getMemmoveLoadsAndStores(
     MachineMemOperand::Flags SrcMMOFlags = MMOFlags;
     if (isDereferenceable)
       SrcMMOFlags |= MachineMemOperand::MODereferenceable;
-    Value =
-        DAG.getLoad(VT, dl, Chain,
-                    DAG.getObjectPtrOffset(dl, Src, TypeSize::getFixed(SrcOff)),
-                    SrcPtrInfo.getWithOffset(SrcOff), SrcAlignAtOffset,
-                    SrcMMOFlags, NewAAInfo);
+    Value = DAG.getLoad(
+        VT, dl, Chain,
+        DAG.getObjectPtrOffset(dl, Src, TypeSize::getFixed(SrcOff)),
+        SrcPtrInfo.getWithOffset(SrcOff), SrcAlignAtOffset, SrcMMOFlags, SrcAA);
     LoadValues.push_back(Value);
     LoadChains.push_back(Value.getValue(1));
     SrcOff += VTSize;
@@ -10169,8 +10180,7 @@ static SDValue getMemmoveLoadsAndStores(
     Store = DAG.getStore(
         Chain, dl, LoadValues[i],
         DAG.getObjectPtrOffset(dl, Dst, TypeSize::getFixed(DstOff)),
-        DstPtrInfo.getWithOffset(DstOff), DstAlignAtOffset, MMOFlags,
-        NewAAInfo);
+        DstPtrInfo.getWithOffset(DstOff), DstAlignAtOffset, MMOFlags, DstAA);
     OutChains.push_back(Store);
     DstOff += VTSize;
   }
@@ -10494,7 +10504,7 @@ SDValue SelectionDAG::getMemcpy(
     SDValue Result = getMemcpyLoadsAndStores(
         *this, dl, Chain, Dst, Src, ConstantSize->getZExtValue(), DstAlign,
         SrcAlign, isVol, false, DstPtrInfo, SrcPtrInfo, AAInfo, BatchAA,
-        DstMemCacheHint, SrcMemCacheHint);
+        DstMemCacheHint, SrcMemCacheHint, CI);
     if (Result.getNode())
       return Result;
   }
@@ -10522,7 +10532,7 @@ SDValue SelectionDAG::getMemcpy(
     return getMemcpyLoadsAndStores(
         *this, dl, Chain, Dst, Src, ConstantSize->getZExtValue(), DstAlign,
         SrcAlign, isVol, true, DstPtrInfo, SrcPtrInfo, AAInfo, BatchAA,
-        DstMemCacheHint, SrcMemCacheHint);
+        DstMemCacheHint, SrcMemCacheHint, CI);
   }
 
   checkAddrSpaceIsValidForLibcall(TLI, getDataLayout(),
@@ -10637,7 +10647,7 @@ SDValue SelectionDAG::getMemmove(SDValue Chain, const SDLoc &dl, SDValue Dst,
 
     SDValue Result = getMemmoveLoadsAndStores(
         *this, dl, Chain, Dst, Src, ConstantSize->getZExtValue(), DstAlign,
-        SrcAlign, isVol, false, DstPtrInfo, SrcPtrInfo, AAInfo);
+        SrcAlign, isVol, false, DstPtrInfo, SrcPtrInfo, AAInfo, CI);
     if (Result.getNode())
       return Result;
   }

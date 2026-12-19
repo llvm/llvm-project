@@ -496,6 +496,10 @@ public:
   /// to any larger type.
   virtual MVT getVPExplicitVectorLengthTy() const { return MVT::i32; }
 
+  /// Adjust the alias metadata for an access through one intrinsic argument.
+  virtual void adjustAAMetadataForOperand(const CallBase &I, unsigned ArgNo,
+                                          AAMDNodes &AA) const {}
+
   /// This callback is used to inspect load/store instructions and add
   /// target-specific MachineMemOperand flags to them.  The default
   /// implementation does nothing.
@@ -1292,7 +1296,18 @@ public:
     // Cache hint metadata for this memory access.
     const MDNode *memCacheHint = nullptr;
 
+    std::optional<unsigned> pointerArgNo;
+
+    AAMDNodes getAAMetadata(const CallBase &I,
+                            const TargetLoweringBase &TLI) const {
+      AAMDNodes AA = I.getAAMetadata();
+      if (pointerArgNo)
+        TLI.adjustAAMetadataForOperand(I, *pointerArgNo, AA);
+      return AA;
+    }
+
     void setPointerOperand(const CallBase &I, unsigned ArgNo) {
+      pointerArgNo = ArgNo;
       ptrVal = I.getArgOperand(ArgNo);
       memCacheHint = getMemCacheHint(I, ArgNo);
     }

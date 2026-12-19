@@ -386,6 +386,8 @@ public:
   MVT getPointerTy(const DataLayout &DL, unsigned AS) const override;
   MVT getPointerMemTy(const DataLayout &DL, unsigned AS) const override;
 
+  void adjustAAMetadataForOperand(const CallBase &I, unsigned ArgNo,
+                                  AAMDNodes &AA) const override;
   void getTgtMemIntrinsic(SmallVectorImpl<IntrinsicInfo> &, const CallBase &,
                           MachineFunction &MF,
                           unsigned IntrinsicID) const override;
