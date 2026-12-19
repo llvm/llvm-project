@@ -233,12 +233,9 @@ uint64_t InputSection::getOffset(uint64_t offset) const {
   case Spill:
     return outSecOff + offset;
   case EHFrame: {
-    // Two code paths may reach here. First, clang_rt.crtbegin.o and GCC
-    // crtbeginT.o may reference the start of an empty .eh_frame to identify the
-    // start of the output .eh_frame. Just return offset.
-    //
-    // Second, InputSection::copyRelocations on .eh_frame. Some pieces may be
-    // discarded due to GC/ICF. We should compute the output section offset.
+    // clang_rt.crtbegin.o and GCC crtbeginT.o may reference the start of an
+    // empty .eh_frame to identify the start of the output .eh_frame. Just
+    // return offset.
     const EhInputSection *es = cast<EhInputSection>(this);
     if (!es->content().empty())
       if (InputSection *isec = getCtx().in.ehFrame.get())
@@ -257,12 +254,6 @@ uint64_t InputSection::getOffset(uint64_t offset) const {
 uint64_t InputSection::getVA(uint64_t offset) const {
   const OutputSection *out = getOutputSection();
   return (out ? out->addr : 0) + getOffset(offset);
-}
-
-uint64_t InputSection::getRelocVA(uint64_t offset) const {
-  if (isa<EhInputSection>(this))
-    return getCtx().in.ehFrame->getVA(offset);
-  return getVA(offset);
 }
 
 OutputSection *InputSection::getOutputSection() const {
@@ -489,13 +480,36 @@ template <class ELFT, class RelTy>
 void InputSection::copyRelocations(Ctx &ctx, uint8_t *buf) {
   bool linkerRelax =
       ctx.arg.relax && is_contained({EM_RISCV, EM_LOONGARCH}, ctx.arg.emachine);
-  if (!ctx.arg.relocatable && (linkerRelax || ctx.arg.branchToBranch)) {
+  InputSection *sec = getRelocatedSection();
+  (void)sec->contentMaybeDecompress(); // uncompress if needed
+
+  if (auto *eh = dyn_cast<EhInputSection>(sec)) {
+    // sec->relocs() may omit relocations handled entirely by the loader.
+    uint64_t addr = ctx.in.ehFrame->getVA();
+    for (const EhSectionPiece &p :
+         llvm::concat<const EhSectionPiece>(eh->cies, eh->fdes)) {
+      unsigned first = p.firstRelocation;
+      if (first == unsigned(-1))
+        continue;
+      uint64_t end = uint64_t(p.inputOff) + p.size;
+      auto rels = ArrayRef(eh->rels).drop_front(first).take_while(
+          [end](const Relocation &r) { return r.offset < end; });
+      uint8_t *loc = buf + first * sizeof(RelTy);
+      if (p.outputOff == -1) {
+        // Preserve the offsets of R_*_NONE entries for discarded pieces.
+        auto *out = reinterpret_cast<RelTy *>(loc);
+        for (const Relocation &r : rels)
+          (out++)->r_offset = addr + (r.offset - p.inputOff);
+        continue;
+      }
+      copyRelocations<ELFT, RelTy>(ctx, sec, loc, rels,
+                                   addr + p.outputOff - p.inputOff);
+    }
+  } else if (!ctx.arg.relocatable && (linkerRelax || ctx.arg.branchToBranch)) {
     // On LoongArch and RISC-V, relaxation might change relocations: copy
     // from internal ones that are updated by relaxation.
-    InputSection *sec = getRelocatedSection();
-    copyRelocations<ELFT, RelTy>(
-        ctx, buf,
-        llvm::make_range(sec->relocations.begin(), sec->relocations.end()));
+    ArrayRef<Relocation> rels = sec->relocs();
+    copyRelocations<ELFT, RelTy>(ctx, sec, buf, rels, sec->getVA());
   } else {
     // Convert the raw relocations in the input section into Relocation objects
     // suitable to be used by copyRelocations below.
@@ -516,19 +530,17 @@ void InputSection::copyRelocations(Ctx &ctx, uint8_t *buf) {
     RawRels rawRels = getDataAs<RelTy>();
     auto rels = llvm::make_range(MapRelIter(rawRels.begin(), mapRel),
                                  MapRelIter(rawRels.end(), mapRel));
-    copyRelocations<ELFT, RelTy>(ctx, buf, rels);
+    copyRelocations<ELFT, RelTy>(ctx, sec, buf, rels, sec->getVA());
   }
 }
 
 // This is used for -r and --emit-relocs. We can't use memcpy to copy
 // relocations because we need to update symbol table offset and section index
 // for each relocation. So we copy relocations one by one.
-template <class ELFT, class RelTy, class RelIt>
-void InputSection::copyRelocations(Ctx &ctx, uint8_t *buf,
-                                   llvm::iterator_range<RelIt> rels) {
+template <class ELFT, class RelTy, class RelRange>
+void InputSection::copyRelocations(Ctx &ctx, InputSection *sec, uint8_t *buf,
+                                   RelRange rels, uint64_t base) {
   const TargetInfo &target = *ctx.target;
-  InputSection *sec = getRelocatedSection();
-  (void)sec->contentMaybeDecompress(); // uncompress if needed
 
   for (const Relocation &rel : rels) {
     RelType type = rel.type;
@@ -543,7 +555,7 @@ void InputSection::copyRelocations(Ctx &ctx, uint8_t *buf,
 
     // Output section VA is zero for -r, so r_offset is an offset within the
     // section, but for --emit-relocs it is a virtual address.
-    p->r_offset = sec->getVA(rel.offset);
+    p->r_offset = base + rel.offset;
     p->setSymbolAndType(ctx.in.symTab->getSymbolIndex(sym), type,
                         ctx.arg.isMips64EL);
 

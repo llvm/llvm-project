@@ -332,57 +332,6 @@ static void addCopyRelSymbol(Ctx &ctx, SharedSymbol &ss) {
   ctx.in.relaDyn->addSymbolReloc(ctx.target->copyRel, *sec, 0, ss);
 }
 
-// .eh_frame sections are mergeable input sections, so their input
-// offsets are not linearly mapped to output section. For each input
-// offset, we need to find a section piece containing the offset and
-// add the piece's base address to the input offset to compute the
-// output offset. That isn't cheap.
-//
-// This class is to speed up the offset computation. When we process
-// relocations, we access offsets in the monotonically increasing
-// order. So we can optimize for that access pattern.
-//
-// For sections other than .eh_frame, this class doesn't do anything.
-namespace {
-class OffsetGetter {
-public:
-  OffsetGetter() = default;
-  explicit OffsetGetter(EhInputSection &sec) {
-    cies = sec.cies;
-    fdes = sec.fdes;
-    i = cies.begin();
-    j = fdes.begin();
-  }
-
-  // Translates offsets in input sections to offsets in output sections.
-  // Given offset must increase monotonically. We assume that Piece is
-  // sorted by inputOff.
-  uint64_t get(Ctx &ctx, uint64_t off) {
-    while (j != fdes.end() && j->inputOff <= off)
-      ++j;
-    auto it = j;
-    if (j == fdes.begin() || j[-1].inputOff + j[-1].size <= off) {
-      while (i != cies.end() && i->inputOff <= off)
-        ++i;
-      if (i == cies.begin() || i[-1].inputOff + i[-1].size <= off) {
-        Err(ctx) << ".eh_frame: relocation is not in any piece";
-        return -1;
-      }
-      it = i;
-    }
-
-    // Offset -1 means that the piece is dead (i.e. garbage collected).
-    if (it[-1].outputOff == -1)
-      return -1;
-    return it[-1].outputOff + (off - it[-1].inputOff);
-  }
-
-private:
-  ArrayRef<EhSectionPiece> cies, fdes;
-  ArrayRef<EhSectionPiece>::iterator i, j;
-};
-} // namespace
-
 // Custom error message if Sym is defined in a discarded section.
 static void maybeReportDiscarded(Ctx &ctx, ELFSyncStream &msg, Undefined &sym) {
   auto *file = dyn_cast<ObjFile>(sym.file);
@@ -718,7 +667,7 @@ static void addRelativeReloc(Ctx &ctx, InputSection &isec, uint64_t offsetInSec,
     relrDyn = ctx.in.relrAuthDyn.get();
   if (sym.isTagged())
     relrDyn = nullptr;
-  if (relrDyn && isec.p2align >= 1 && offsetInSec % 2 == 0) {
+  if (relrDyn && isec.p2align >= 1 && isec.getOffset(offsetInSec) % 2 == 0) {
     relrDyn->addRelativeReloc<concurrent>(isec, offsetInSec, sym, addend, type,
                                           expr, shard);
     return;
@@ -1120,22 +1069,23 @@ void RelocScan::processAux(RelExpr expr, RelType type, uint64_t offset,
 
 void RelocScan::scanEhSection(EhInputSection &s) {
   sec = &s;
-  OffsetGetter getter(s);
   s.relocations.reserve(s.rels.size());
-  for (const Relocation &r : s.rels) {
-    // Ignore R_*_NONE and other marker relocations.
-    if (r.expr == R_NONE)
-      continue;
-    uint64_t offset = getter.get(ctx, r.offset);
-    // Skip if the relocation offset is within a dead piece.
-    if (offset == uint64_t(-1))
-      continue;
-    Symbol *sym = r.sym;
-    if (sym->isUndefined() &&
-        maybeReportUndefined(cast<Undefined>(*sym), offset))
-      continue;
-    process(r.expr, r.type, offset, *sym, r.addend);
-  }
+  ArrayRef<Relocation> rels = s.rels;
+  s.forEachPiece([&](const EhSectionPiece &p) {
+    uint64_t end = uint64_t(p.inputOff) + p.size;
+    while (!rels.empty() && rels.front().offset < end) {
+      const Relocation &r = rels.consume_front();
+      if (p.outputOff == -1 || r.expr == R_NONE)
+        continue;
+      if (r.sym->isUndefined() &&
+          maybeReportUndefined(cast<Undefined>(*r.sym), r.offset))
+        continue;
+      process(r.expr, r.type, r.offset, *r.sym, r.addend);
+    }
+  });
+  for (const Relocation &r : rels)
+    if (r.expr != R_NONE)
+      Err(ctx) << ".eh_frame: relocation is not in any piece";
 }
 
 void elf::scanRelocations(Ctx &ctx) {
