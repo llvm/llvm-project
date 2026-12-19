@@ -508,6 +508,22 @@ void X86FixupBWInstImpl::eliminateRedundantExtends(MachineBasicBlock &MBB) {
 
         if (Dst == SrcSuper) {
           // The extend writes back the value that is already in the register.
+          // Its debug instruction number moves to the last instruction that
+          // writes the source register, if that writes all of it; if it only
+          // writes a part (e.g. %al of %ax), the number is dropped.
+          if (unsigned OldInstrNum = MI.peekDebugInstrNum()) {
+            for (MachineInstr *Prev = MI.getPrevNode(); Prev;
+                 Prev = Prev->getPrevNode()) {
+              if (!Prev->modifiesRegister(Src, TRI))
+                continue;
+              int Idx = Prev->findRegisterDefOperandIdx(Src, TRI);
+              if (Idx != -1)
+                MF->makeDebugValueSubstitution(
+                    {OldInstrNum, 0},
+                    {Prev->getDebugInstrNum(), (unsigned)Idx});
+              break;
+            }
+          }
           LLVM_DEBUG(dbgs() << "Removing redundant extend: " << MI);
           MI.eraseFromParent();
           continue;
@@ -535,7 +551,9 @@ void X86FixupBWInstImpl::eliminateRedundantExtends(MachineBasicBlock &MBB) {
 
     // Clear what this instruction overwrites. Two 32 bit registers never
     // overlap, so a definition can only invalidate the one it is a sub or
-    // super register of.
+    // super register of. Writing only the low 16 bits of a value zero extended
+    // from 16 bits leaves bits 16-31 zero, so it stays zero extended (e.g.
+    // movzwl (mem), %eax; rolw $8, %ax).
     for (const MachineOperand &MO : MI.operands()) {
       if (MO.isRegMask()) {
         SmallVector<MCRegister, 4> Clobbered;
@@ -545,7 +563,17 @@ void X86FixupBWInstImpl::eliminateRedundantExtends(MachineBasicBlock &MBB) {
         for (MCRegister Reg : Clobbered)
           Known.erase(Reg);
       } else if (MO.isReg() && MO.isDef()) {
-        Known.erase(getX86SubSuperRegister(MO.getReg().asMCReg(), 32));
+        MCRegister Def = MO.getReg().asMCReg();
+        auto It = Known.find(getX86SubSuperRegister(Def, 32));
+        if (It == Known.end())
+          continue;
+        MCRegister Super = It->first;
+        bool WritesLow16 =
+            Def == getX86SubSuperRegister(Super, 16) ||
+            Def == getX86SubSuperRegister(Super, 8) ||
+            Def == getX86SubSuperRegister(Super, 8, /*High=*/true);
+        if (!WritesLow16 || It->second.IsSigned || It->second.Bits != 16)
+          Known.erase(It);
       }
     }
 
