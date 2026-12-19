@@ -57,6 +57,9 @@ struct X86Operand final : public MCParsedAsmOperand {
   struct ImmOp {
     const MCExpr *Val;
     bool LocalRef;
+    /// The size given with a size and PTR in Intel syntax, as in
+    /// "push word ptr 8", or 0.
+    unsigned Size;
   };
 
   struct MemOp {
@@ -179,6 +182,11 @@ struct X86Operand final : public MCParsedAsmOperand {
   const MCExpr *getImm() const {
     assert(Kind == Immediate && "Invalid access!");
     return Imm.Val;
+  }
+
+  unsigned getImmSize() const {
+    assert(Kind == Immediate && "Invalid access!");
+    return Imm.Size;
   }
 
   const MCExpr *getMemDisp() const {
@@ -726,6 +734,7 @@ struct X86Operand final : public MCParsedAsmOperand {
     auto Res = std::make_unique<X86Operand>(Immediate, StartLoc, EndLoc);
     Res->Imm.Val      = Val;
     Res->Imm.LocalRef = !GlobalRef;
+    Res->Imm.Size = 0;
     Res->SymName      = SymName;
     Res->OpDecl       = OpDecl;
     Res->AddressOf    = true;
