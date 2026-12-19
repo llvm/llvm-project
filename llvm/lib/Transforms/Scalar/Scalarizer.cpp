@@ -622,6 +622,11 @@ ScalarizerVisitor::getVectorLayout(Type *Ty, Align Alignment,
   if (!DL.typeSizeEqualsStoreSize(VS->SplitTy) ||
       (VS->RemainderTy && !DL.typeSizeEqualsStoreSize(VS->RemainderTy)))
     return {};
+  // Vector elements are bit-packed, but fragment pointers are formed with a
+  // GEP over SplitTy, which strides by its alloc size. Bail out if the two
+  // differ (e.g. i24, x86_fp80, <3 x i16>).
+  if (DL.getTypeStoreSize(VS->SplitTy) != DL.getTypeAllocSize(VS->SplitTy))
+    return {};
   Layout.VecAlign = Alignment;
   Layout.SplitSize = DL.getTypeStoreSize(VS->SplitTy);
   return Layout;
