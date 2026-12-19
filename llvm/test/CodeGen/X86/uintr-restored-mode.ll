@@ -17,12 +17,8 @@ define void @probe() {
   ret void
 }
 
-; RESTORED-LABEL: probe:
-; RESTORED:    clui
-; RESTORED:    ret
-
-; BASIC-LABEL: probe:
-; BASIC:    clui
-; BASIC:    ret
+; CHECK-LABEL: probe:
+; CHECK:    clui
+; CHECK:    ret
 
 ; REJECT: LLVM ERROR: Cannot select: intrinsic %llvm.x86.clui
