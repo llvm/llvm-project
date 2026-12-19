@@ -12,10 +12,8 @@
 #define lldb_NativeRegisterContextLinux_arm64_h
 
 #include "Plugins/Process/Linux/NativeRegisterContextLinux.h"
-#include "Plugins/Register/Native/NativeRegisterContextRegisterInfo.h"
-#include "Plugins/Process/Utility/LinuxPTraceDefines_arm64sve.h"
 #include "Plugins/Register/Native/NativeRegisterContextDBReg_arm64.h"
-#include "Register/Common/RegisterInfo_arm64.h"
+#include "lldb/Register/ARM64/Linux.h"
 
 #include <asm/ptrace.h>
 
@@ -26,28 +24,19 @@ class NativeProcessLinux;
 
 class NativeRegisterContextLinux_arm64
     : public NativeRegisterContextLinux,
-      public virtual NativeRegisterContextRegisterInfo,
       public NativeRegisterContextDBReg_arm64 {
 public:
-  size_t GetGPRSize() const override {
-    return GetRegisterInfoInterface().GetGPRSize();
-  }
+  NativeRegisterContextLinux_arm64(const ArchSpec &target_arch,
+                                   NativeThreadProtocol &native_thread,
+                                   registers::arm64::linux_::Config config,
+                                   RegisterLayout layout);
 
-  NativeRegisterContextLinux_arm64(
-      const ArchSpec &target_arch, NativeThreadProtocol &native_thread,
-      std::unique_ptr<RegisterInfo_arm64> register_info_up);
+  llvm::Expected<lldb_private::RegisterValue>
+  ReadRegister(lldb_private::RegisterID id) override;
 
-  uint32_t GetRegisterSetCount() const override;
-
-  uint32_t GetUserRegisterCount() const override;
-
-  const RegisterSet *GetRegisterSet(uint32_t set_index) const override;
-
-  Status ReadRegister(const RegisterInfo *reg_info,
-                      RegisterValue &reg_value) override;
-
-  Status WriteRegister(const RegisterInfo *reg_info,
-                       const RegisterValue &reg_value) override;
+  llvm::Error
+  WriteRegister(lldb_private::RegisterID id,
+                const lldb_private::RegisterValue &reg_value) override;
 
   Status ReadAllRegisterValues(lldb::WritableDataBufferSP &data_sp) override;
 
@@ -75,7 +64,7 @@ protected:
   void *GetGPRBuffer() override { return &m_gpr_arm64; }
 
   // GetGPRBufferSize returns sizeof arm64 GPR ptrace buffer, it is different
-  // from GetGPRSize which returns sizeof RegisterInfo_arm64::GPR.
+  // from GetGPRSize which returns registers::arm64::linux_::GPRSize.
   size_t GetGPRBufferSize() { return sizeof(m_gpr_arm64); }
 
   void *GetFPRBuffer() override { return &m_fpr; }
@@ -145,19 +134,25 @@ private:
                           const RegisterSetType set,
                           std::function<Status()> writer);
 
+  registers::arm64::linux_::Config m_register_config;
+  // A failed refresh leaves the last schema intact. Do not use that
+  // layout for a thread whose current vector lengths are unknown.
+  bool m_layout_valid = true;
+
   size_t m_tls_size = 0;
 
   /// 64-bit general purpose registers.
   struct user_pt_regs m_gpr_arm64{};
 
   /// Floating-point registers including extended register sets.
-  RegisterInfo_arm64::FPU m_fpr{};
+  registers::arm64::linux_::FPU m_fpr{};
 
-  SVEState m_sve_state = SVEState::Unknown;
-  struct sve::user_sve_header m_sve_header{};
+  registers::arm64::linux_::SVEState m_sve_state =
+      registers::arm64::linux_::SVEState::Unknown;
+  struct registers::arm64::linux_::SVEFormat::user_sve_header m_sve_header{};
   std::vector<uint8_t> m_sve_ptrace_payload;
 
-  sve::user_za_header m_za_header;
+  registers::arm64::linux_::SVEFormat::user_za_header m_za_header;
   std::vector<uint8_t> m_za_ptrace_payload;
 
   bool m_refresh_hwdebug_info = true;
@@ -256,14 +251,7 @@ private:
 
   llvm::Error WriteHardwareDebugRegs(DREGType hwbType) override;
 
-  uint32_t CalculateFprOffset(const RegisterInfo *reg_info,
-                              bool streaming_fpsimd) const;
-
-  RegisterInfo_arm64 &GetRegisterInfo() const;
-
-  void ConfigureRegisterContext();
-
-  uint32_t CalculateSVEOffset(const RegisterInfo *reg_info) const;
+  llvm::Error ConfigureRegisterContext();
 
   Status CacheAllRegisters(uint32_t &cached_size);
 
