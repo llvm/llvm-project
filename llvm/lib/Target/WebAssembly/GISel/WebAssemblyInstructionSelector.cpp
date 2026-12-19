@@ -13,6 +13,9 @@
 
 #include "GISel/WebAssemblyRegisterBankInfo.h"
 #include "MCTargetDesc/WebAssemblyMCTargetDesc.h"
+#include "Utils/WasmAddressSpaces.h"
+#include "Utils/WebAssemblyTypeUtilities.h"
+#include "WebAssemblyMachineFunctionInfo.h"
 #include "WebAssemblyRegisterInfo.h"
 #include "WebAssemblySubtarget.h"
 #include "WebAssemblyTargetMachine.h"
@@ -20,9 +23,18 @@
 #include "llvm/CodeGen/GlobalISel/InstructionSelector.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
 #include "llvm/CodeGen/GlobalISel/Utils.h"
+#include "llvm/CodeGen/MachineFunction.h"
+#include "llvm/CodeGen/MachineJumpTableInfo.h"
+#include "llvm/CodeGen/MachineMemOperand.h"
 #include "llvm/CodeGen/MachineOperand.h"
+#include "llvm/CodeGen/RegisterBank.h"
 #include "llvm/CodeGen/TargetLowering.h"
+#include "llvm/CodeGen/TargetOpcodes.h"
+#include "llvm/IR/Constants.h"
+#include "llvm/IR/GlobalValue.h"
 #include "llvm/IR/IntrinsicsWebAssembly.h"
+#include "llvm/MC/TargetRegistry.h"
+#include "llvm/Support/ErrorHandling.h"
 
 #define DEBUG_TYPE "wasm-isel"
 
@@ -36,6 +48,67 @@ namespace {
 
 class WebAssemblyInstructionSelector : public InstructionSelector {
 public:
+  // From FastISel
+  // All possible address modes.
+  class Address {
+  public:
+    enum BaseKind { RegBase, FrameIndexBase };
+
+  private:
+    BaseKind Kind = RegBase;
+    union {
+      unsigned Reg;
+      int FI;
+    } Base;
+
+    // Whether the base has been determined yet
+    bool IsBaseSet = false;
+
+    int64_t Offset = 0;
+
+    const GlobalValue *GV = nullptr;
+
+  public:
+    // Innocuous defaults for our address.
+    Address() { Base.Reg = 0; }
+    void setKind(BaseKind K) {
+      assert(!isSet() && "Can't change kind with non-zero base");
+      Kind = K;
+    }
+    BaseKind getKind() const { return Kind; }
+    bool isRegBase() const { return Kind == RegBase; }
+    bool isFIBase() const { return Kind == FrameIndexBase; }
+    void setReg(unsigned Reg) {
+      assert(isRegBase() && "Invalid base register access!");
+      assert(!IsBaseSet && "Base cannot be reset");
+      Base.Reg = Reg;
+      IsBaseSet = true;
+    }
+    unsigned getReg() const {
+      assert(isRegBase() && "Invalid base register access!");
+      return Base.Reg;
+    }
+    void setFI(unsigned FI) {
+      assert(isFIBase() && "Invalid base frame index access!");
+      assert(!IsBaseSet && "Base cannot be reset");
+      Base.FI = FI;
+      IsBaseSet = true;
+    }
+    unsigned getFI() const {
+      assert(isFIBase() && "Invalid base frame index access!");
+      return Base.FI;
+    }
+
+    void setOffset(int64_t NewOffset) {
+      assert(NewOffset >= 0 && "Offsets must be non-negative");
+      Offset = NewOffset;
+    }
+    int64_t getOffset() const { return Offset; }
+    void setGlobalValue(const GlobalValue *G) { GV = G; }
+    const GlobalValue *getGlobalValue() const { return GV; }
+    bool isSet() const { return IsBaseSet; }
+  };
+
   WebAssemblyInstructionSelector(const WebAssemblyTargetMachine &TM,
                                  const WebAssemblySubtarget &STI,
                                  const WebAssemblyRegisterBankInfo &RBI);
@@ -52,6 +125,8 @@ public:
 private:
   bool selectImpl(MachineInstr &I, CodeGenCoverage &CoverageInfo) const;
   bool selectCopy(MachineInstr &I, MachineRegisterInfo &MRI) const;
+
+  bool computeAddress(const MachineInstr &MI, Address &Addr) const;
 
   InstructionSelector::ComplexRendererFns
   selectAddrOperands(LLT AddrType, unsigned int ConstOpc,
@@ -93,13 +168,131 @@ WebAssemblyInstructionSelector::WebAssemblyInstructionSelector(
 {
 }
 
+bool WebAssemblyInstructionSelector::computeAddress(const MachineInstr &MI,
+                                                    Address &Addr) const {
+  unsigned Opcode = MI.getOpcode();
+  auto &MRI = MI.getMF()->getRegInfo();
+
+  if (MI.getNumDefs() == 0 || !MI.getOperand(0).isReg())
+    return false;
+
+  Register Def = MI.getOperand(0).getReg();
+
+  if (!Def.isValid() || !MRI.getType(Def).isPointer() ||
+      !(MRI.getType(Def).getAddressSpace() == 0))
+    return false;
+
+  switch (Opcode) {
+  default:
+    break;
+  case TargetOpcode::G_GLOBAL_VALUE: {
+    if (Addr.getGlobalValue())
+      return false;
+
+    if (TM.isPositionIndependent() ||
+        MI.getOperand(1).getGlobal()->isThreadLocal()) {
+      if (Addr.isSet())
+        return false;
+
+      Addr.setReg(Def);
+      return true;
+    }
+
+    uint64_t TmpOffset = Addr.getOffset() + MI.getOperand(1).getOffset();
+    if (int64_t(TmpOffset) < 0)
+      return false;
+
+    Addr.setGlobalValue(MI.getOperand(1).getGlobal());
+    Addr.setOffset(TmpOffset);
+    return true;
+  }
+  case TargetOpcode::G_FRAME_INDEX: {
+    if (Addr.isSet()) {
+      return false;
+    }
+    Addr.setKind(Address::FrameIndexBase);
+    Addr.setFI(MI.getOperand(1).getIndex());
+    return true;
+  }
+  case TargetOpcode::G_PTR_ADD: {
+    // We should not fold operands into an offset when 'nuw' (no unsigned wrap)
+    // is not present, because the address calculation does not wrap.
+    if (!MI.getFlag(MachineInstr::MIFlag::NoUWrap))
+      break;
+
+    const MachineInstr *LHS = MRI.getVRegDef(MI.getOperand(1).getReg());
+    const MachineInstr *RHS = MRI.getVRegDef(MI.getOperand(2).getReg());
+
+    if (LHS->getOpcode() == TargetOpcode::G_CONSTANT)
+      std::swap(LHS, RHS);
+
+    if (RHS->getOpcode() == TargetOpcode::G_CONSTANT) {
+      uint64_t TmpOffset =
+          Addr.getOffset() + RHS->getOperand(1).getCImm()->getSExtValue();
+      if (int64_t(TmpOffset) >= 0) {
+        Addr.setOffset(TmpOffset);
+        return computeAddress(*LHS, Addr);
+      }
+    }
+
+    Address Backup = Addr;
+    if (computeAddress(*LHS, Addr) && computeAddress(*RHS, Addr))
+      return true;
+    Addr = Backup;
+
+    break;
+  }
+  }
+
+  if (Addr.isSet())
+    return false;
+  Addr.setReg(Def);
+  return Addr.getReg() != 0;
+}
+
 InstructionSelector::ComplexRendererFns
 WebAssemblyInstructionSelector::selectAddrOperands(LLT AddrType,
                                                    unsigned int ConstOpc,
                                                    MachineOperand &Root) const {
+  if (!Root.isReg())
+    return std::nullopt;
+
+  MachineRegisterInfo &MRI =
+      Root.getParent()->getParent()->getParent()->getRegInfo();
+  MachineInstr &RootDef = *MRI.getVRegDef(Root.getReg());
+
+  Address Addr = Address();
+
+  if (!computeAddress(RootDef, Addr)) {
+    // something inhibited the complex matching logic
+    // just fall back to using the register as base, and 0 offset
+    Addr = Address();
+    Addr.setReg(Root.getReg());
+  }
+
+  if (Addr.isRegBase()) {
+    unsigned Reg = Addr.getReg();
+    if (Reg == 0) {
+      Reg = MRI.createGenericVirtualRegister(AddrType);
+
+      MachineIRBuilder B(RootDef);
+
+      auto MIB = B.buildInstr(ConstOpc).addDef(Reg).addImm(0);
+      constrainSelectedInstRegOperands(*MIB, TII, TRI, RBI);
+      Addr.setReg(Reg);
+    }
+  }
+
   return {{
-      [=](MachineInstrBuilder &MIB) { MIB.addImm(0); },
-      [=](MachineInstrBuilder &MIB) { MIB.addReg(Root.getReg()); },
+      [=](MachineInstrBuilder &MIB) {
+        Addr.getGlobalValue()
+            ? MIB.addGlobalAddress(Addr.getGlobalValue(), Addr.getOffset())
+            : MIB.addImm(Addr.getOffset());
+      },
+      [=](MachineInstrBuilder &MIB) {
+        Addr.isFIBase() ? MIB.addFrameIndex(Addr.getFI())
+                        : MIB.addReg(Addr.getReg());
+      },
   }};
 }
 
@@ -139,7 +332,6 @@ bool WebAssemblyInstructionSelector::selectCopy(
     if (DstReg.isPhysical() || SrcReg.isPhysical())
       llvm_unreachable("COPY to/from SP[32/64] or FP[32/64] with mismatching "
                        "classes not currently supported");
-
     if (DstRC == &WebAssembly::I32RegClass &&
         SrcRC == &WebAssembly::F32RegClass) {
       I.setDesc(TII.get(WebAssembly::I32_REINTERPRET_F32));
@@ -150,11 +342,13 @@ bool WebAssemblyInstructionSelector::selectCopy(
       I.setDesc(TII.get(WebAssembly::F32_REINTERPRET_I32));
       return true;
     }
+
     if (DstRC == &WebAssembly::I64RegClass &&
         SrcRC == &WebAssembly::F64RegClass) {
       I.setDesc(TII.get(WebAssembly::I64_REINTERPRET_F64));
       return true;
     }
+
     if (DstRC == &WebAssembly::F64RegClass &&
         SrcRC == &WebAssembly::I64RegClass) {
       I.setDesc(TII.get(WebAssembly::F64_REINTERPRET_I64));
@@ -172,6 +366,20 @@ bool WebAssemblyInstructionSelector::select(MachineInstr &I) {
   MachineFunction &MF = *MBB.getParent();
   MachineRegisterInfo &MRI = MF.getRegInfo();
   const TargetLowering &TLI = *STI.getTargetLowering();
+
+  if (!I.isPreISelOpcode() || I.getOpcode() == TargetOpcode::G_PHI) {
+    if (I.getOpcode() == TargetOpcode::PHI ||
+        I.getOpcode() == TargetOpcode::G_PHI) {
+      const Register DefReg = I.getOperand(0).getReg();
+
+      const TargetRegisterClass *DefRC =
+          TRI.getConstrainedRegClassForReg(DefReg, MRI);
+
+      I.setDesc(TII.get(TargetOpcode::PHI));
+
+      return RBI.constrainGenericRegister(DefReg, *DefRC, MRI) != nullptr;
+    }
+  }
 
   if (!I.isPreISelOpcode()) {
     if (I.isCopy())
@@ -196,6 +404,72 @@ bool WebAssemblyInstructionSelector::select(MachineInstr &I) {
 
     I.setDesc(TII.get(TargetOpcode::IMPLICIT_DEF));
     return RBI.constrainGenericRegister(DefReg, *DefRC, MRI) != nullptr;
+  }
+  case G_BRJT: {
+    auto JT = I.getOperand(1);
+    auto Index = I.getOperand(2);
+
+    assert(JT.getTargetFlags() == 0 && "WebAssembly doesn't set target flags");
+
+    MachineIRBuilder B(I);
+
+    MachineJumpTableInfo *MJTI = MF.getJumpTableInfo();
+    const auto &MBBs = MJTI->getJumpTables()[JT.getIndex()].MBBs;
+
+    bool PtrIsI64 = MRI.getType(I.getOperand(2).getReg()).getSizeInBits() == 64;
+
+    auto MIB = B.buildInstr(PtrIsI64 ? WebAssembly::BR_TABLE_I64
+                                     : WebAssembly::BR_TABLE_I32)
+                   .add(Index);
+
+    for (auto *MBB : MBBs)
+      MIB.addMBB(MBB);
+
+    // Add the first MBB as a dummy default target for now. This will be
+    // replaced with the proper default target (and the preceding range check
+    // eliminated) if possible by WebAssemblyFixBrTableDefaults.
+    MIB.addMBB(*MBBs.begin());
+
+    constrainSelectedInstRegOperands(*MIB, TII, TRI, RBI);
+
+    I.eraseFromParent();
+    return true;
+  }
+  case G_FRAME_INDEX: {
+    MachineIRBuilder B(I);
+
+    bool PtrIsI64 = MRI.getType(I.getOperand(0).getReg()).getSizeInBits() == 64;
+
+    I.setDesc(
+        TII.get(PtrIsI64 ? WebAssembly::COPY_I64 : WebAssembly::COPY_I32));
+    constrainSelectedInstRegOperands(I, TII, TRI, RBI);
+    return true;
+  }
+  case G_VASTART: {
+    MachineIRBuilder B(I);
+
+    auto *OldMMO = I.memoperands()[0];
+
+    auto *NewMMO = MF.getMachineMemOperand(
+        OldMMO->getPointerInfo(), MachineMemOperand::Flags::MOStore,
+        OldMMO->getSize(), MF.getDataLayout().getPointerABIAlignment(0));
+
+    bool PtrIsI64 = MRI.getType(I.getOperand(0).getReg()).getSizeInBits() == 64;
+
+    auto MIB = B.buildInstr(PtrIsI64 ? WebAssembly::STORE_I64_A64
+                                     : WebAssembly::STORE_I32_A32)
+                   .addImm(0) // alignment; rewritten in later pass
+                   .addImm(0) // offset
+                   .addReg(I.getOperand(0).getReg()) // base
+                   .addReg(MF.getInfo<WebAssemblyFunctionInfo>()
+                               ->getVarargBufferVreg()) // value
+                   .addMemOperand(NewMMO);
+
+    constrainSelectedInstRegOperands(*MIB, TII, TRI, RBI);
+
+    I.eraseFromParent();
+
+    return true;
   }
   case G_PTRTOINT: {
     bool PtrIsI64 = MRI.getType(I.getOperand(1).getReg()).getSizeInBits() == 64;
