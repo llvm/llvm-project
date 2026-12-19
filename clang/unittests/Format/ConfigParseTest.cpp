@@ -1100,6 +1100,12 @@ TEST(ConfigParseTest, ParsesConfiguration) {
   CHECK_PARSE("SortUsingDeclarations: true", SortUsingDeclarations,
               FormatStyle::SUD_LexicographicNumeric);
 
+  Style.TernaryOperandIndent = FormatStyle::TOIS_Align;
+  CHECK_PARSE("TernaryOperandIndent: ContinuationIndent", TernaryOperandIndent,
+              FormatStyle::TOIS_ContinuationIndent);
+  CHECK_PARSE("TernaryOperandIndent: Align", TernaryOperandIndent,
+              FormatStyle::TOIS_Align);
+
   CHECK_PARSE("WrapNamespaceBodyWithEmptyLines: Never",
               WrapNamespaceBodyWithEmptyLines, FormatStyle::WNBWELS_Never);
   CHECK_PARSE("WrapNamespaceBodyWithEmptyLines: Always",
