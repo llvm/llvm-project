@@ -1791,3 +1791,35 @@ define <vscale x 1 x ptr> @shufflevector_nxv1p0_0() {
   %a = shufflevector <vscale x 1 x ptr> poison, <vscale x 1 x ptr> poison, <vscale x 1 x i32> zeroinitializer
   ret <vscale x 1 x ptr> %a
 }
+
+define <vscale x 4 x i32> @shufflevector_nxv4i32_splat_of_insertelement(i32 %b) {
+  ; RV32-LABEL: name: shufflevector_nxv4i32_splat_of_insertelement
+  ; RV32: bb.1 (%ir-block.0):
+  ; RV32-NEXT:   liveins: $x10
+  ; RV32-NEXT: {{  $}}
+  ; RV32-NEXT:   [[COPY:%[0-9]+]]:_(i32) = COPY $x10
+  ; RV32-NEXT:   [[DEF:%[0-9]+]]:_(<vscale x 4 x i32>) = G_IMPLICIT_DEF
+  ; RV32-NEXT:   [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
+  ; RV32-NEXT:   [[IVEC:%[0-9]+]]:_(<vscale x 4 x i32>) = G_INSERT_VECTOR_ELT [[DEF]], [[COPY]](i32), [[C]](i32)
+  ; RV32-NEXT:   [[EVEC:%[0-9]+]]:_(i32) = G_EXTRACT_VECTOR_ELT [[IVEC]](<vscale x 4 x i32>), [[C]](i32)
+  ; RV32-NEXT:   [[SPLAT_VECTOR:%[0-9]+]]:_(<vscale x 4 x i32>) = G_SPLAT_VECTOR [[EVEC]](i32)
+  ; RV32-NEXT:   $v8m2 = COPY [[SPLAT_VECTOR]](<vscale x 4 x i32>)
+  ; RV32-NEXT:   PseudoRET implicit $v8m2
+  ;
+  ; RV64-LABEL: name: shufflevector_nxv4i32_splat_of_insertelement
+  ; RV64: bb.1 (%ir-block.0):
+  ; RV64-NEXT:   liveins: $x10
+  ; RV64-NEXT: {{  $}}
+  ; RV64-NEXT:   [[COPY:%[0-9]+]]:_(i64) = COPY $x10
+  ; RV64-NEXT:   [[TRUNC:%[0-9]+]]:_(i32) = G_TRUNC [[COPY]](i64)
+  ; RV64-NEXT:   [[DEF:%[0-9]+]]:_(<vscale x 4 x i32>) = G_IMPLICIT_DEF
+  ; RV64-NEXT:   [[C:%[0-9]+]]:_(i64) = G_CONSTANT i64 0
+  ; RV64-NEXT:   [[IVEC:%[0-9]+]]:_(<vscale x 4 x i32>) = G_INSERT_VECTOR_ELT [[DEF]], [[TRUNC]](i32), [[C]](i64)
+  ; RV64-NEXT:   [[EVEC:%[0-9]+]]:_(i32) = G_EXTRACT_VECTOR_ELT [[IVEC]](<vscale x 4 x i32>), [[C]](i64)
+  ; RV64-NEXT:   [[SPLAT_VECTOR:%[0-9]+]]:_(<vscale x 4 x i32>) = G_SPLAT_VECTOR [[EVEC]](i32)
+  ; RV64-NEXT:   $v8m2 = COPY [[SPLAT_VECTOR]](<vscale x 4 x i32>)
+  ; RV64-NEXT:   PseudoRET implicit $v8m2
+  %h = insertelement <vscale x 4 x i32> poison, i32 %b, i64 0
+  %s = shufflevector <vscale x 4 x i32> %h, <vscale x 4 x i32> poison, <vscale x 4 x i32> zeroinitializer
+  ret <vscale x 4 x i32> %s
+}
