@@ -470,13 +470,13 @@ body:             |
 # "rm" input is folded. Instruction selection copied that input (%6) right
 # before the asm, where no register is left to store it from, so the copied
 # value (%8) is folded instead, and stored where it's defined.
-name:            fixed_register_inputs
+name:            test_fixed_register_inputs
 fixedStack:
   - { id: 0, size: 8, alignment: 16, isImmutable: true }
 body:             |
   bb.0:
     liveins: $rdi, $rsi, $rdx, $rcx, $r8, $r9
-    ; CHECK-LABEL: name: fixed_register_inputs
+    ; CHECK-LABEL: name: test_fixed_register_inputs
     ; CHECK: liveins: $rdi, $rsi, $rdx, $rcx, $r8, $r9
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: MOV64mr %stack.1, 1, $noreg, 0, $noreg, $r9 :: (store (s64) into %stack.1)
@@ -517,11 +517,11 @@ body:             |
 # The two "Q" inputs need two of the GR64_ABCD registers that the clobbers
 # leave (rax and rcx), but the "rm" input comes first and would take rax, so
 # it's folded although GR64_NOREX2 has enough registers for all three.
-name:            narrow_class
+name:            test_narrow_class
 body:             |
   bb.0:
     liveins: $rdi, $rsi, $rdx
-    ; CHECK-LABEL: name: narrow_class
+    ; CHECK-LABEL: name: test_narrow_class
     ; CHECK: liveins: $rdi, $rsi, $rdx
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: renamable $rcx = COPY killed $rsi
@@ -545,9 +545,9 @@ body:             |
 # it's folded. This allocator spills such a value where it's defined, so it
 # needs no store before the asm, which would follow the indirect target's
 # spill of the INLINEASM_BR's output and could be taken for one.
-name:            asm_br_target_live_in
+name:            test_asm_br_target_live_in
 body:             |
-  ; CHECK-LABEL: name: asm_br_target_live_in
+  ; CHECK-LABEL: name: test_asm_br_target_live_in
   ; CHECK: bb.0:
   ; CHECK-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
   ; CHECK-NEXT:   liveins: $rdi, $rsi, $rdx, $rcx, $r8, $r9

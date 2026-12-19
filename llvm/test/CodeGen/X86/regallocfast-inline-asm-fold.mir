@@ -12,12 +12,12 @@
 ---
 # Five inputs plus the tied pair fit: the input dies, so the def takes over its
 # register.
-name: tied_input_dies
+name: test_tied_input_dies
 body: |
   bb.0:
     liveins: $rdi, $rsi, $rdx, $rcx, $r8, $r9
 
-    ; CHECK-LABEL: name: tied_input_dies
+    ; CHECK-LABEL: name: test_tied_input_dies
     ; CHECK: liveins: $rdi, $rsi, $rdx, $rcx, $r8, $r9
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: INLINEASM &"", sideeffect attdialect, regdef:GR64 foldable, def renamable $rdi, reguse:GR64, killed renamable $rsi, reguse:GR64, killed renamable $rdx, reguse:GR64, killed renamable $rcx, reguse:GR64, killed renamable $r8, reguse:GR64, killed renamable $r9, reguse tiedto:$0, killed renamable $rdi(tied-def 3), clobber, implicit-def early-clobber $rax, clobber, implicit-def dead early-clobber $rbx, clobber, implicit-def dead early-clobber $rbp, clobber, implicit-def dead early-clobber $r10, clobber, implicit-def dead early-clobber $r11, clobber, implicit-def dead early-clobber $r12, clobber, implicit-def dead early-clobber $r13, clobber, implicit-def dead early-clobber $r14, clobber, implicit-def dead early-clobber $r15
@@ -38,12 +38,12 @@ body: |
 # The same, except that the input is used after the asm, so it keeps its own
 # register while it's copied into the def's: seven registers. Fold the tied
 # pair instead, storing the input's value to the def's stack slot first.
-name: tied_input_lives
+name: test_tied_input_lives
 body: |
   bb.0:
     liveins: $rdi, $rsi, $rdx, $rcx, $r8, $r9
 
-    ; CHECK-LABEL: name: tied_input_lives
+    ; CHECK-LABEL: name: test_tied_input_lives
     ; CHECK: liveins: $rdi, $rsi, $rdx, $rcx, $r8, $r9
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: MOV64mr %stack.0, 1, $noreg, 0, $noreg, renamable $rdi :: (store (s64) into %stack.0)

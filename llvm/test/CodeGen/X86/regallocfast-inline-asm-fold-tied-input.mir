@@ -20,17 +20,17 @@
 # other inputs: the def's register holds the value for both reads, so the six
 # registers fit.
 #
-#   long tied_and_untied(long v, long a, long b, long c, long d, long e) {
+#   long test_tied_and_untied(long v, long a, long b, long c, long d, long e) {
 #     long r;
 #     asm volatile("" : "=rm"(r) : "r"(v), "r"(a), "r"(b), "r"(c), "r"(d),
 #                                  "r"(e), "0"(v) : CLOBBERS);
 #     return r;
 #   }
-name: tied_and_untied
+name: test_tied_and_untied
 body: |
   bb.0:
     liveins: $rdi, $rsi, $rdx, $rcx, $r8, $r9
-    ; CHECK-LABEL: name: tied_and_untied
+    ; CHECK-LABEL: name: test_tied_and_untied
     ; CHECK: liveins: $rdi, $rsi, $rdx, $rcx, $r8, $r9
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: INLINEASM &"", sideeffect attdialect, regdef:GR64 foldable, def renamable $rdi, reguse:GR64, renamable $rdi, reguse:GR64, killed renamable $rsi, reguse:GR64, killed renamable $rdx, reguse:GR64, killed renamable $rcx, reguse:GR64, killed renamable $r8, reguse:GR64, killed renamable $r9, reguse tiedto:$0, killed renamable $rdi(tied-def 3), clobber, implicit-def early-clobber $rax, clobber, implicit-def dead early-clobber $rbx, clobber, implicit-def dead early-clobber $rbp, clobber, implicit-def dead early-clobber $r10, clobber, implicit-def dead early-clobber $r11, clobber, implicit-def dead early-clobber $r12, clobber, implicit-def dead early-clobber $r13, clobber, implicit-def dead early-clobber $r14, clobber, implicit-def dead early-clobber $r15
@@ -52,17 +52,18 @@ body: |
 # to copy into the def's register, and the untied read uses one of those two:
 # with four other inputs, six registers fit.
 #
-#   long tied_and_untied_live_after(long v, long a, long b, long c, long d) {
+#   long test_tied_and_untied_live_after(long v, long a, long b, long c,
+#                                        long d) {
 #     long r;
 #     asm volatile("" : "=rm"(r) : "r"(v), "r"(a), "r"(b), "r"(c), "r"(d),
 #                                  "0"(v) : CLOBBERS);
 #     return r + v;
 #   }
-name: tied_and_untied_live_after
+name: test_tied_and_untied_live_after
 body: |
   bb.0:
     liveins: $rdi, $rsi, $rdx, $rcx, $r8
-    ; CHECK-LABEL: name: tied_and_untied_live_after
+    ; CHECK-LABEL: name: test_tied_and_untied_live_after
     ; CHECK: liveins: $rdi, $rsi, $rdx, $rcx, $r8
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: MOV64mr %stack.1, 1, $noreg, 0, $noreg, $rcx :: (store (s64) into %stack.1)
@@ -89,17 +90,17 @@ body: |
 # value keeps a register of its own, shared by the copy and the untied read:
 # with four other inputs, six registers fit.
 #
-#   long tied_early_clobber(long v, long a, long b, long c, long d) {
+#   long test_tied_early_clobber(long v, long a, long b, long c, long d) {
 #     long r;
 #     asm volatile("" : "=&rm"(r) : "r"(v), "r"(a), "r"(b), "r"(c), "r"(d),
 #                                   "0"(v) : CLOBBERS);
 #     return r;
 #   }
-name: tied_early_clobber
+name: test_tied_early_clobber
 body: |
   bb.0:
     liveins: $rdi, $rsi, $rdx, $rcx, $r8
-    ; CHECK-LABEL: name: tied_early_clobber
+    ; CHECK-LABEL: name: test_tied_early_clobber
     ; CHECK: liveins: $rdi, $rsi, $rdx, $rcx, $r8
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: MOV64mr %stack.2, 1, $noreg, 0, $noreg, $rdi :: (store (s64) into %stack.2)
@@ -129,17 +130,17 @@ body: |
 #
 #   struct pair { long a, b; };
 #
-#   struct pair tied_twice(long v, long a, long b, long c, long d) {
+#   struct pair test_tied_twice(long v, long a, long b, long c, long d) {
 #     long r, s;
 #     asm volatile("" : "=rm"(r), "=rm"(s) : "r"(a), "r"(b), "r"(c), "r"(d),
 #                                            "0"(v), "1"(v) : CLOBBERS);
 #     return (struct pair){r, s};
 #   }
-name: tied_twice
+name: test_tied_twice
 body: |
   bb.0:
     liveins: $rdi, $rsi, $rdx, $rcx, $r8
-    ; CHECK-LABEL: name: tied_twice
+    ; CHECK-LABEL: name: test_tied_twice
     ; CHECK: liveins: $rdi, $rsi, $rdx, $rcx, $r8
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: MOV64mr %stack.2, 1, $noreg, 0, $noreg, $rdx :: (store (s64) into %stack.2)
@@ -168,20 +169,20 @@ body: |
 # or only the untied read frees nothing, since the other then needs the value
 # in a register, so both are folded.
 #
-#   long tied_and_untied_pressure(long v, long a, long b, long c, long d,
-#                                 long e, long f) {
+#   long test_tied_and_untied_pressure(long v, long a, long b, long c, long d,
+#                                      long e, long f) {
 #     long r;
 #     asm volatile("" : "=rm"(r) : "rm"(v), "r"(a), "r"(b), "r"(c), "r"(d),
 #                                  "r"(e), "r"(f), "0"(v) : CLOBBERS);
 #     return r;
 #   }
-name: tied_and_untied_pressure
+name: test_tied_and_untied_pressure
 fixedStack:
   - { id: 0, size: 8, alignment: 16, isImmutable: true }
 body: |
   bb.0:
     liveins: $rdi, $rsi, $rdx, $rcx, $r8, $r9
-    ; CHECK-LABEL: name: tied_and_untied_pressure
+    ; CHECK-LABEL: name: test_tied_and_untied_pressure
     ; CHECK: liveins: $rdi, $rsi, $rdx, $rcx, $r8, $r9
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: renamable $rax = COPY killed $rdi
@@ -211,11 +212,11 @@ body: |
 #
 #   asm volatile("" : "=rm"(a), "=r"(b) : "r"(c), "r"(d), "rm"(e), "rm"(f),
 #                     "rm"(g), "0"(y), "1"(a) : CLOBBERS);
-name: tied_def_also_tied_input
+name: test_tied_def_also_tied_input
 body: |
   bb.0:
     liveins: $rdi, $rsi, $rdx, $rcx, $r8, $r9
-    ; CHECK-LABEL: name: tied_def_also_tied_input
+    ; CHECK-LABEL: name: test_tied_def_also_tied_input
     ; CHECK: liveins: $rdi, $rsi, $rdx, $rcx, $r8, $r9
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: MOV64mr %stack.1, 1, $noreg, 0, $noreg, $rdi :: (store (s64) into %stack.1)
@@ -248,11 +249,11 @@ body: |
 #
 #   asm volatile("" : "=rm"(i) : "r"(a), "r"(b), "r"(c), "rm"(d), "rm"(e),
 #                     "rm"(f), "0"((int)l) : CLOBBERS);
-name: tied_subreg_input
+name: test_tied_subreg_input
 body: |
   bb.0:
     liveins: $rdi, $rsi, $rdx, $rcx, $r8, $r9
-    ; CHECK-LABEL: name: tied_subreg_input
+    ; CHECK-LABEL: name: test_tied_subreg_input
     ; CHECK: liveins: $rdi, $rsi, $rdx, $rcx, $r8, $r9
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: MOV64mr %stack.3, 1, $noreg, 0, $noreg, $rcx :: (store (s64) into %stack.3)

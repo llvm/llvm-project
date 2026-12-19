@@ -7,12 +7,12 @@
 # and fixed inputs take all four, and ESI and EBP, leaving EDI. So both "rm"
 # inputs are folded, and the 16-bit "r" input takes DI, which has no byte
 # register.
-name:            word_r_without_byte_regs
+name:            test_word_r_without_byte_regs
 body:             |
   bb.0:
     liveins: $eax, $ebx, $ecx, $edx, $esi
 
-    ; CHECK-LABEL: name: word_r_without_byte_regs
+    ; CHECK-LABEL: name: test_word_r_without_byte_regs
     ; CHECK: liveins: $eax, $ebx, $ecx, $edx, $esi
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: MOV8mr %stack.0, 1, $noreg, 0, $noreg, killed renamable $bl :: (store (s8) into %stack.0)
@@ -37,12 +37,12 @@ body:             |
 # fewest is folded: the byte "rm" input. Folding the "rm" output too would let
 # the tied output take ECX, which this allocator assigns before the inputs,
 # leaving no register for the byte "r" input.
-name:            fewest_folds
+name:            test_fewest_folds
 body:             |
   bb.0:
     liveins: $eax, $ecx
 
-    ; CHECK-LABEL: name: fewest_folds
+    ; CHECK-LABEL: name: test_fewest_folds
     ; CHECK: liveins: $eax, $ecx
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: renamable $edi = COPY killed $eax

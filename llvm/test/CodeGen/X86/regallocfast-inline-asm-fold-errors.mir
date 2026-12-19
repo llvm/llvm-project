@@ -14,9 +14,9 @@
 # The folder folds every operand of a register, but the undef read of %0
 # can't be folded, so %0 isn't either, and seven values don't fit. (There is
 # no C source: instruction selection doesn't emit undef inline asm operands.)
-# CHECK-LABEL: name: undef_use
+# CHECK-LABEL: name: test_undef_use
 # CHECK: INLINEASM &"", sideeffect attdialect, reguse:GR64 foldable, killed renamable {{\$[a-z0-9]+}}, reguse:GR64, undef
-name: undef_use
+name: test_undef_use
 fixedStack:
   - { id: 0, size: 8, alignment: 16, isImmutable: true }
 body: |
@@ -34,9 +34,9 @@ body: |
 ...
 ---
 # The same for a foldable output with an undef read.
-# CHECK-LABEL: name: undef_use_of_def
+# CHECK-LABEL: name: test_undef_use_of_def
 # CHECK: INLINEASM &"", sideeffect attdialect, regdef-ec:GR64 foldable, def early-clobber renamable {{\$[a-z0-9]+}}, reguse:GR64, undef
-name: undef_use_of_def
+name: test_undef_use_of_def
 body: |
   bb.0:
     liveins: $rdi, $rsi, $rdx, $rcx, $r8, $r9
@@ -53,9 +53,9 @@ body: |
 ---
 # Seven "r" inputs don't fit even with the "rm" input folded. It's folded
 # anyway, as choosing 'm' did.
-# CHECK-LABEL: name: cannot_fit
+# CHECK-LABEL: name: test_cannot_fit
 # CHECK: INLINEASM &"", sideeffect mayload attdialect, mem:m ops:5, %stack.0, 1, $noreg, 0, $noreg, reguse:GR64, killed renamable
-name: cannot_fit
+name: test_cannot_fit
 fixedStack:
   - { id: 0, size: 8, alignment: 16, isImmutable: true }
   - { id: 1, size: 8, alignment: 16, isImmutable: true }
