@@ -14,6 +14,8 @@
 #ifndef LLDB_REGISTER_ARM64_ID_H
 #define LLDB_REGISTER_ARM64_ID_H
 
+#include "lldb/Register/RegisterSchema.h"
+#include <cassert>
 #include <cstdint>
 
 namespace lldb_private::registers::arm64::id {
@@ -336,6 +338,55 @@ enum : uint32_t {
   sve_p15,
   sve_ffr,
 };
+
+// Optional architectural register identities, independent of presentation
+// order.
+enum : uint32_t {
+  tls_tpidr = 0x10020,
+  tls_tpidr2 = 0x10021,
+  sme_svcr = 0x10030,
+  sme_svg = 0x10031,
+  sme_za = 0x10032,
+  sme_zt0 = 0x10033,
+  fpmr_fpmr = 0x10040,
+  gcs_gcspr_el0 = 0x10052,
+  poe_por_el0 = 0x10060,
+};
+
+constexpr RegisterID X(unsigned index) {
+  assert(index < 31);
+  return RegisterID{gpr_x0 + index};
+}
+constexpr RegisterID W(unsigned index) {
+  assert(index < 29);
+  return RegisterID{gpr_w0 + index};
+}
+constexpr RegisterID V(unsigned index) {
+  assert(index < 32);
+  return RegisterID{fpu_v0 + index};
+}
+constexpr RegisterID D(unsigned index) {
+  assert(index < 32);
+  return RegisterID{fpu_d0 + index};
+}
+constexpr RegisterID S(unsigned index) {
+  assert(index < 32);
+  return RegisterID{fpu_s0 + index};
+}
+constexpr RegisterID SP{gpr_sp};
+constexpr RegisterID PC{gpr_pc};
+constexpr RegisterID CPSR{gpr_cpsr};
+constexpr RegisterID FPSR{fpu_fpsr};
+constexpr RegisterID FPCR{fpu_fpcr};
+constexpr RegisterID TPIDR{tls_tpidr};
+constexpr RegisterID TPIDR2{tls_tpidr2};
+constexpr RegisterID SVCR{sme_svcr};
+constexpr RegisterID SVG{sme_svg};
+constexpr RegisterID ZA{sme_za};
+constexpr RegisterID ZT0{sme_zt0};
+constexpr RegisterID FPMR{fpmr_fpmr};
+constexpr RegisterID GCSPR_EL0{gcs_gcspr_el0};
+constexpr RegisterID POR_EL0{poe_por_el0};
 
 } // namespace lldb_private::registers::arm64::id
 
