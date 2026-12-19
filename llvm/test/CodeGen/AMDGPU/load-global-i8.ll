@@ -1441,12 +1441,12 @@ define amdgpu_kernel void @global_zextload_v32i8_to_v32i32(ptr addrspace(1) %out
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s3, 0xf000
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s10, 0
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s11, s3
-; GCN-NOHSA-SI-NEXT:    v_lshlrev_b32_e32 v4, 5, v0
+; GCN-NOHSA-SI-NEXT:    v_lshlrev_b32_e32 v8, 5, v0
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NOHSA-SI-NEXT:    s_mov_b64 s[8:9], s[6:7]
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v5, 0
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[0:3], v[4:5], s[8:11], 0 addr64
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[4:7], v[4:5], s[8:11], 0 addr64 offset:16
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v9, 0
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[0:3], v[8:9], s[8:11], 0 addr64
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[4:7], v[8:9], s[8:11], 0 addr64 offset:16
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s2, -1
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s0, s4
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s1, s5
@@ -1506,9 +1506,9 @@ define amdgpu_kernel void @global_zextload_v32i8_to_v32i32(ptr addrspace(1) %out
 ; GCN-HSA-NEXT:    v_add_i32_e32 v4, vcc, s2, v0
 ; GCN-HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
 ; GCN-HSA-NEXT:    flat_load_dwordx4 v[0:3], v[4:5]
-; GCN-HSA-NEXT:    v_add_i32_e32 v4, vcc, 16, v4
-; GCN-HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v5, vcc
-; GCN-HSA-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
+; GCN-HSA-NEXT:    v_add_i32_e32 v8, vcc, 16, v4
+; GCN-HSA-NEXT:    v_addc_u32_e32 v9, vcc, 0, v5, vcc
+; GCN-HSA-NEXT:    flat_load_dwordx4 v[4:7], v[8:9]
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 48
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v15, s3
@@ -1591,10 +1591,10 @@ define amdgpu_kernel void @global_zextload_v32i8_to_v32i32(ptr addrspace(1) %out
 ; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v1, s3
 ; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v4, vcc, s2, v0
 ; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
+; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v8, vcc, 16, v4
 ; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[0:3], v[4:5]
-; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v4, vcc, 16, v4
-; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v5, vcc
-; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
+; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v9, vcc, 0, v5, vcc
+; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[4:7], v[8:9]
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s3, 0xf000
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s2, -1
 ; GCN-NOHSA-VI-NEXT:    s_waitcnt vmcnt(1)
@@ -1655,12 +1655,12 @@ define amdgpu_kernel void @global_sextload_v32i8_to_v32i32(ptr addrspace(1) %out
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s3, 0xf000
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s10, 0
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s11, s3
-; GCN-NOHSA-SI-NEXT:    v_lshlrev_b32_e32 v4, 5, v0
+; GCN-NOHSA-SI-NEXT:    v_lshlrev_b32_e32 v8, 5, v0
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NOHSA-SI-NEXT:    s_mov_b64 s[8:9], s[6:7]
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v5, 0
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[0:3], v[4:5], s[8:11], 0 addr64
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[4:7], v[4:5], s[8:11], 0 addr64 offset:16
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v9, 0
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[0:3], v[8:9], s[8:11], 0 addr64
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[4:7], v[8:9], s[8:11], 0 addr64 offset:16
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s2, -1
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s0, s4
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s1, s5
@@ -1720,9 +1720,9 @@ define amdgpu_kernel void @global_sextload_v32i8_to_v32i32(ptr addrspace(1) %out
 ; GCN-HSA-NEXT:    v_add_i32_e32 v4, vcc, s2, v0
 ; GCN-HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
 ; GCN-HSA-NEXT:    flat_load_dwordx4 v[0:3], v[4:5]
-; GCN-HSA-NEXT:    v_add_i32_e32 v4, vcc, 16, v4
-; GCN-HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v5, vcc
-; GCN-HSA-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
+; GCN-HSA-NEXT:    v_add_i32_e32 v8, vcc, 16, v4
+; GCN-HSA-NEXT:    v_addc_u32_e32 v9, vcc, 0, v5, vcc
+; GCN-HSA-NEXT:    flat_load_dwordx4 v[4:7], v[8:9]
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 48
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v15, s3
@@ -1806,9 +1806,9 @@ define amdgpu_kernel void @global_sextload_v32i8_to_v32i32(ptr addrspace(1) %out
 ; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v4, vcc, s2, v0
 ; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
 ; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[0:3], v[4:5]
-; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v4, vcc, 16, v4
-; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v5, vcc
-; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
+; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v8, vcc, 16, v4
+; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v9, vcc, 0, v5, vcc
+; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[4:7], v[8:9]
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s3, 0xf000
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s2, -1
 ; GCN-NOHSA-VI-NEXT:    s_waitcnt vmcnt(1)
@@ -1884,12 +1884,12 @@ define amdgpu_kernel void @global_zextload_v64i8_to_v64i32(ptr addrspace(1) %out
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s11, s3
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NOHSA-SI-NEXT:    s_mov_b64 s[8:9], s[6:7]
-; GCN-NOHSA-SI-NEXT:    v_lshlrev_b32_e32 v12, 6, v0
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v13, 0
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[0:3], v[12:13], s[8:11], 0 addr64
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[4:7], v[12:13], s[8:11], 0 addr64 offset:16
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[8:11], v[12:13], s[8:11], 0 addr64 offset:32
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[12:15], v[12:13], s[8:11], 0 addr64 offset:48
+; GCN-NOHSA-SI-NEXT:    v_lshlrev_b32_e32 v18, 6, v0
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v19, 0
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[0:3], v[18:19], s[8:11], 0 addr64
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[4:7], v[18:19], s[8:11], 0 addr64 offset:16
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[8:11], v[18:19], s[8:11], 0 addr64 offset:32
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[12:15], v[18:19], s[8:11], 0 addr64 offset:48
 ; GCN-NOHSA-SI-NEXT:    s_addc_u32 s13, s13, 0
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s2, -1
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s0, s4
@@ -2000,15 +2000,15 @@ define amdgpu_kernel void @global_zextload_v64i8_to_v64i32(ptr addrspace(1) %out
 ; GCN-HSA-NEXT:    v_add_i32_e32 v12, vcc, s2, v0
 ; GCN-HSA-NEXT:    v_addc_u32_e32 v13, vcc, 0, v1, vcc
 ; GCN-HSA-NEXT:    flat_load_dwordx4 v[0:3], v[12:13]
-; GCN-HSA-NEXT:    v_add_i32_e32 v4, vcc, 48, v12
-; GCN-HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v13, vcc
-; GCN-HSA-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
-; GCN-HSA-NEXT:    v_add_i32_e32 v8, vcc, 16, v12
-; GCN-HSA-NEXT:    v_addc_u32_e32 v9, vcc, 0, v13, vcc
-; GCN-HSA-NEXT:    v_add_i32_e32 v12, vcc, 32, v12
-; GCN-HSA-NEXT:    v_addc_u32_e32 v13, vcc, 0, v13, vcc
-; GCN-HSA-NEXT:    flat_load_dwordx4 v[12:15], v[12:13]
-; GCN-HSA-NEXT:    flat_load_dwordx4 v[8:11], v[8:9]
+; GCN-HSA-NEXT:    v_add_i32_e32 v16, vcc, 48, v12
+; GCN-HSA-NEXT:    v_addc_u32_e32 v17, vcc, 0, v13, vcc
+; GCN-HSA-NEXT:    flat_load_dwordx4 v[4:7], v[16:17]
+; GCN-HSA-NEXT:    v_add_i32_e32 v18, vcc, 16, v12
+; GCN-HSA-NEXT:    v_addc_u32_e32 v19, vcc, 0, v13, vcc
+; GCN-HSA-NEXT:    v_add_i32_e32 v20, vcc, 32, v12
+; GCN-HSA-NEXT:    v_addc_u32_e32 v21, vcc, 0, v13, vcc
+; GCN-HSA-NEXT:    flat_load_dwordx4 v[8:11], v[18:19]
+; GCN-HSA-NEXT:    flat_load_dwordx4 v[12:15], v[20:21]
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 32
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v21, s3
@@ -2086,7 +2086,7 @@ define amdgpu_kernel void @global_zextload_v64i8_to_v64i32(ptr addrspace(1) %out
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v17, s3
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v16, s2
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0xb0
-; GCN-HSA-NEXT:    s_waitcnt vmcnt(9)
+; GCN-HSA-NEXT:    s_waitcnt vmcnt(8)
 ; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v3, 24, v14
 ; GCN-HSA-NEXT:    v_bfe_u32 v1, v14, 8, 8
 ; GCN-HSA-NEXT:    v_and_b32_e32 v0, 0xff, v14
@@ -2120,7 +2120,6 @@ define amdgpu_kernel void @global_zextload_v64i8_to_v64i32(ptr addrspace(1) %out
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0x60
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
 ; GCN-HSA-NEXT:    flat_store_dwordx4 v[12:13], v[0:3]
-; GCN-HSA-NEXT:    s_waitcnt vmcnt(12)
 ; GCN-HSA-NEXT:    v_lshrrev_b32_e32 v24, 24, v10
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v0, s2
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v1, s3
@@ -2165,16 +2164,16 @@ define amdgpu_kernel void @global_zextload_v64i8_to_v64i32(ptr addrspace(1) %out
 ; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v1, s3
 ; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v12, vcc, s2, v0
 ; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v13, vcc, 0, v1, vcc
-; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v4, vcc, 16, v12
-; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v13, vcc
-; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v8, vcc, 32, v12
-; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v9, vcc, 0, v13, vcc
+; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v16, vcc, 16, v12
+; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v17, vcc, 0, v13, vcc
+; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v18, vcc, 32, v12
+; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v19, vcc, 0, v13, vcc
+; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v20, vcc, 48, v12
 ; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[0:3], v[12:13]
-; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v12, vcc, 48, v12
-; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v13, vcc, 0, v13, vcc
-; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
-; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[8:11], v[8:9]
-; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[12:15], v[12:13]
+; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[4:7], v[16:17]
+; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v21, vcc, 0, v13, vcc
+; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[8:11], v[18:19]
+; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[12:15], v[20:21]
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s3, 0xf000
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s2, -1
 ; GCN-NOHSA-VI-NEXT:    s_waitcnt vmcnt(3)
@@ -2284,12 +2283,12 @@ define amdgpu_kernel void @global_sextload_v64i8_to_v64i32(ptr addrspace(1) %out
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s11, s3
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NOHSA-SI-NEXT:    s_mov_b64 s[8:9], s[6:7]
-; GCN-NOHSA-SI-NEXT:    v_lshlrev_b32_e32 v12, 6, v0
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v13, 0
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[0:3], v[12:13], s[8:11], 0 addr64
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[4:7], v[12:13], s[8:11], 0 addr64 offset:16
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[8:11], v[12:13], s[8:11], 0 addr64 offset:32
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[12:15], v[12:13], s[8:11], 0 addr64 offset:48
+; GCN-NOHSA-SI-NEXT:    v_lshlrev_b32_e32 v18, 6, v0
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v19, 0
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[0:3], v[18:19], s[8:11], 0 addr64
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[4:7], v[18:19], s[8:11], 0 addr64 offset:16
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[8:11], v[18:19], s[8:11], 0 addr64 offset:32
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[12:15], v[18:19], s[8:11], 0 addr64 offset:48
 ; GCN-NOHSA-SI-NEXT:    s_addc_u32 s13, s13, 0
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s2, -1
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s0, s4
@@ -2400,15 +2399,15 @@ define amdgpu_kernel void @global_sextload_v64i8_to_v64i32(ptr addrspace(1) %out
 ; GCN-HSA-NEXT:    v_add_i32_e32 v12, vcc, s2, v0
 ; GCN-HSA-NEXT:    v_addc_u32_e32 v13, vcc, 0, v1, vcc
 ; GCN-HSA-NEXT:    flat_load_dwordx4 v[0:3], v[12:13]
-; GCN-HSA-NEXT:    v_add_i32_e32 v4, vcc, 48, v12
-; GCN-HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v13, vcc
-; GCN-HSA-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
-; GCN-HSA-NEXT:    v_add_i32_e32 v8, vcc, 16, v12
-; GCN-HSA-NEXT:    v_addc_u32_e32 v9, vcc, 0, v13, vcc
-; GCN-HSA-NEXT:    v_add_i32_e32 v12, vcc, 32, v12
-; GCN-HSA-NEXT:    v_addc_u32_e32 v13, vcc, 0, v13, vcc
-; GCN-HSA-NEXT:    flat_load_dwordx4 v[12:15], v[12:13]
-; GCN-HSA-NEXT:    flat_load_dwordx4 v[8:11], v[8:9]
+; GCN-HSA-NEXT:    v_add_i32_e32 v16, vcc, 48, v12
+; GCN-HSA-NEXT:    v_addc_u32_e32 v17, vcc, 0, v13, vcc
+; GCN-HSA-NEXT:    flat_load_dwordx4 v[4:7], v[16:17]
+; GCN-HSA-NEXT:    v_add_i32_e32 v18, vcc, 16, v12
+; GCN-HSA-NEXT:    v_addc_u32_e32 v19, vcc, 0, v13, vcc
+; GCN-HSA-NEXT:    v_add_i32_e32 v20, vcc, 32, v12
+; GCN-HSA-NEXT:    v_addc_u32_e32 v21, vcc, 0, v13, vcc
+; GCN-HSA-NEXT:    flat_load_dwordx4 v[8:11], v[18:19]
+; GCN-HSA-NEXT:    flat_load_dwordx4 v[12:15], v[20:21]
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 32
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v21, s3
@@ -2487,7 +2486,7 @@ define amdgpu_kernel void @global_sextload_v64i8_to_v64i32(ptr addrspace(1) %out
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0xb0
 ; GCN-HSA-NEXT:    flat_store_dwordx4 v[18:19], v[0:3]
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    s_waitcnt vmcnt(9)
+; GCN-HSA-NEXT:    s_waitcnt vmcnt(8)
 ; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v3, 24, v14
 ; GCN-HSA-NEXT:    v_bfe_i32 v2, v14, 16, 8
 ; GCN-HSA-NEXT:    v_bfe_i32 v1, v14, 8, 8
@@ -2510,7 +2509,6 @@ define amdgpu_kernel void @global_sextload_v64i8_to_v64i32(ptr addrspace(1) %out
 ; GCN-HSA-NEXT:    v_bfe_i32 v1, v12, 8, 8
 ; GCN-HSA-NEXT:    v_bfe_i32 v0, v12, 0, 8
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
-; GCN-HSA-NEXT:    s_waitcnt vmcnt(10)
 ; GCN-HSA-NEXT:    v_ashrrev_i32_e32 v7, 24, v9
 ; GCN-HSA-NEXT:    v_bfe_i32 v6, v9, 16, 8
 ; GCN-HSA-NEXT:    v_bfe_i32 v5, v9, 8, 8
@@ -2567,15 +2565,15 @@ define amdgpu_kernel void @global_sextload_v64i8_to_v64i32(ptr addrspace(1) %out
 ; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v12, vcc, s2, v0
 ; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v13, vcc, 0, v1, vcc
 ; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[0:3], v[12:13]
-; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v4, vcc, 48, v12
-; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v13, vcc
-; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
-; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v8, vcc, 32, v12
-; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v9, vcc, 0, v13, vcc
-; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[8:11], v[8:9]
-; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v12, vcc, 16, v12
-; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v13, vcc, 0, v13, vcc
-; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[12:15], v[12:13]
+; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v16, vcc, 48, v12
+; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v17, vcc, 0, v13, vcc
+; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[4:7], v[16:17]
+; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v18, vcc, 32, v12
+; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v19, vcc, 0, v13, vcc
+; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[8:11], v[18:19]
+; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v20, vcc, 16, v12
+; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v21, vcc, 0, v13, vcc
+; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[12:15], v[20:21]
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s3, 0xf000
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s2, -1
 ; GCN-NOHSA-VI-NEXT:    s_waitcnt vmcnt(3)
@@ -4078,9 +4076,9 @@ define amdgpu_kernel void @global_zextload_v32i8_to_v32i64(ptr addrspace(1) %out
 ; GCN-HSA-NEXT:    v_add_i32_e32 v4, vcc, s2, v0
 ; GCN-HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
 ; GCN-HSA-NEXT:    flat_load_dwordx4 v[0:3], v[4:5]
-; GCN-HSA-NEXT:    v_add_i32_e32 v4, vcc, 16, v4
-; GCN-HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v5, vcc
-; GCN-HSA-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
+; GCN-HSA-NEXT:    v_add_i32_e32 v8, vcc, 16, v4
+; GCN-HSA-NEXT:    v_addc_u32_e32 v9, vcc, 0, v5, vcc
+; GCN-HSA-NEXT:    flat_load_dwordx4 v[4:7], v[8:9]
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0x70
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
 ; GCN-HSA-NEXT:    s_add_u32 s4, s0, 0x50
@@ -4214,9 +4212,9 @@ define amdgpu_kernel void @global_zextload_v32i8_to_v32i64(ptr addrspace(1) %out
 ; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v1, s3
 ; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v4, vcc, s2, v0
 ; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
-; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v0, vcc, 16, v4
-; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v1, vcc, 0, v5, vcc
-; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[0:3], v[0:1]
+; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v8, vcc, 16, v4
+; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v9, vcc, 0, v5, vcc
+; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[0:3], v[8:9]
 ; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s3, 0xf000
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s2, -1
@@ -4315,12 +4313,12 @@ define amdgpu_kernel void @global_sextload_v32i8_to_v32i64(ptr addrspace(1) %out
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s3, 0xf000
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s10, 0
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s11, s3
-; GCN-NOHSA-SI-NEXT:    v_lshlrev_b32_e32 v4, 5, v0
+; GCN-NOHSA-SI-NEXT:    v_lshlrev_b32_e32 v8, 5, v0
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NOHSA-SI-NEXT:    s_mov_b64 s[8:9], s[6:7]
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v5, 0
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[0:3], v[4:5], s[8:11], 0 addr64 offset:16
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[4:7], v[4:5], s[8:11], 0 addr64
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v9, 0
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[0:3], v[8:9], s[8:11], 0 addr64 offset:16
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[4:7], v[8:9], s[8:11], 0 addr64
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s2, -1
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s0, s4
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s1, s5
@@ -4451,9 +4449,9 @@ define amdgpu_kernel void @global_sextload_v32i8_to_v32i64(ptr addrspace(1) %out
 ; GCN-HSA-NEXT:    v_add_i32_e32 v0, vcc, s2, v0
 ; GCN-HSA-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
 ; GCN-HSA-NEXT:    flat_load_dwordx4 v[4:7], v[0:1]
-; GCN-HSA-NEXT:    v_add_i32_e32 v0, vcc, 16, v0
-; GCN-HSA-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
-; GCN-HSA-NEXT:    flat_load_dwordx4 v[0:3], v[0:1]
+; GCN-HSA-NEXT:    v_add_i32_e32 v8, vcc, 16, v0
+; GCN-HSA-NEXT:    v_addc_u32_e32 v9, vcc, 0, v1, vcc
+; GCN-HSA-NEXT:    flat_load_dwordx4 v[0:3], v[8:9]
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 0x70
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v13, s3
@@ -4629,9 +4627,9 @@ define amdgpu_kernel void @global_sextload_v32i8_to_v32i64(ptr addrspace(1) %out
 ; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v4, vcc, s2, v0
 ; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
 ; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[0:3], v[4:5]
-; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v4, vcc, 16, v4
-; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v5, vcc
-; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
+; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v8, vcc, 16, v4
+; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v9, vcc, 0, v5, vcc
+; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[4:7], v[8:9]
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s3, 0xf000
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s2, -1
 ; GCN-NOHSA-VI-NEXT:    s_waitcnt vmcnt(1)
@@ -5832,12 +5830,12 @@ define amdgpu_kernel void @global_zextload_v32i8_to_v32i16(ptr addrspace(1) %out
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s3, 0xf000
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s10, 0
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s11, s3
-; GCN-NOHSA-SI-NEXT:    v_lshlrev_b32_e32 v4, 5, v0
+; GCN-NOHSA-SI-NEXT:    v_lshlrev_b32_e32 v8, 5, v0
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NOHSA-SI-NEXT:    s_mov_b64 s[8:9], s[6:7]
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v5, 0
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[0:3], v[4:5], s[8:11], 0 addr64 offset:16
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[4:7], v[4:5], s[8:11], 0 addr64
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v9, 0
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[0:3], v[8:9], s[8:11], 0 addr64 offset:16
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[4:7], v[8:9], s[8:11], 0 addr64
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s2, -1
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s0, s4
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s1, s5
@@ -5917,9 +5915,9 @@ define amdgpu_kernel void @global_zextload_v32i8_to_v32i16(ptr addrspace(1) %out
 ; GCN-HSA-NEXT:    v_add_i32_e32 v4, vcc, s2, v0
 ; GCN-HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
 ; GCN-HSA-NEXT:    flat_load_dwordx4 v[0:3], v[4:5]
-; GCN-HSA-NEXT:    v_add_i32_e32 v4, vcc, 16, v4
-; GCN-HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v5, vcc
-; GCN-HSA-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
+; GCN-HSA-NEXT:    v_add_i32_e32 v8, vcc, 16, v4
+; GCN-HSA-NEXT:    v_addc_u32_e32 v9, vcc, 0, v5, vcc
+; GCN-HSA-NEXT:    flat_load_dwordx4 v[4:7], v[8:9]
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 16
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v13, s3
@@ -6006,10 +6004,10 @@ define amdgpu_kernel void @global_zextload_v32i8_to_v32i16(ptr addrspace(1) %out
 ; GCN-NOHSA-VI-NEXT:    v_mov_b32_e32 v1, s3
 ; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v4, vcc, s2, v0
 ; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
+; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v8, vcc, 16, v4
 ; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[0:3], v[4:5]
-; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v4, vcc, 16, v4
-; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v5, vcc
-; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
+; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v9, vcc, 0, v5, vcc
+; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[4:7], v[8:9]
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s2, 0x5040c00
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s3, 0xf000
 ; GCN-NOHSA-VI-NEXT:    s_waitcnt vmcnt(1)
@@ -6075,12 +6073,12 @@ define amdgpu_kernel void @global_sextload_v32i8_to_v32i16(ptr addrspace(1) %out
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s3, 0xf000
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s10, 0
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s11, s3
-; GCN-NOHSA-SI-NEXT:    v_lshlrev_b32_e32 v4, 5, v0
+; GCN-NOHSA-SI-NEXT:    v_lshlrev_b32_e32 v8, 5, v0
 ; GCN-NOHSA-SI-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NOHSA-SI-NEXT:    s_mov_b64 s[8:9], s[6:7]
-; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v5, 0
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[0:3], v[4:5], s[8:11], 0 addr64
-; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[4:7], v[4:5], s[8:11], 0 addr64 offset:16
+; GCN-NOHSA-SI-NEXT:    v_mov_b32_e32 v9, 0
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[0:3], v[8:9], s[8:11], 0 addr64
+; GCN-NOHSA-SI-NEXT:    buffer_load_dwordx4 v[4:7], v[8:9], s[8:11], 0 addr64 offset:16
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s2, -1
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s0, s4
 ; GCN-NOHSA-SI-NEXT:    s_mov_b32 s1, s5
@@ -6184,9 +6182,9 @@ define amdgpu_kernel void @global_sextload_v32i8_to_v32i16(ptr addrspace(1) %out
 ; GCN-HSA-NEXT:    v_add_i32_e32 v4, vcc, s2, v0
 ; GCN-HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
 ; GCN-HSA-NEXT:    flat_load_dwordx4 v[0:3], v[4:5]
-; GCN-HSA-NEXT:    v_add_i32_e32 v4, vcc, 16, v4
-; GCN-HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v5, vcc
-; GCN-HSA-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
+; GCN-HSA-NEXT:    v_add_i32_e32 v8, vcc, 16, v4
+; GCN-HSA-NEXT:    v_addc_u32_e32 v9, vcc, 0, v5, vcc
+; GCN-HSA-NEXT:    flat_load_dwordx4 v[4:7], v[8:9]
 ; GCN-HSA-NEXT:    s_add_u32 s2, s0, 16
 ; GCN-HSA-NEXT:    s_addc_u32 s3, s1, 0
 ; GCN-HSA-NEXT:    v_mov_b32_e32 v9, s3
@@ -6300,8 +6298,8 @@ define amdgpu_kernel void @global_sextload_v32i8_to_v32i16(ptr addrspace(1) %out
 ; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v4, vcc, s2, v0
 ; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
 ; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[0:3], v[4:5]
-; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v8, vcc, 16, v4
-; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v9, vcc, 0, v5, vcc
+; GCN-NOHSA-VI-NEXT:    v_add_u32_e32 v14, vcc, 16, v4
+; GCN-NOHSA-VI-NEXT:    v_addc_u32_e32 v15, vcc, 0, v5, vcc
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s3, 0xf000
 ; GCN-NOHSA-VI-NEXT:    s_mov_b32 s2, -1
 ; GCN-NOHSA-VI-NEXT:    s_waitcnt vmcnt(0)
@@ -6311,7 +6309,7 @@ define amdgpu_kernel void @global_sextload_v32i8_to_v32i16(ptr addrspace(1) %out
 ; GCN-NOHSA-VI-NEXT:    v_ashrrev_i16_sdwa v10, v13, v2 dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:DWORD
 ; GCN-NOHSA-VI-NEXT:    v_or_b32_e32 v6, v4, v5
 ; GCN-NOHSA-VI-NEXT:    v_or_b32_e32 v4, v7, v10
-; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[8:11], v[8:9]
+; GCN-NOHSA-VI-NEXT:    flat_load_dwordx4 v[8:11], v[14:15]
 ; GCN-NOHSA-VI-NEXT:    v_lshrrev_b32_e32 v3, 16, v3
 ; GCN-NOHSA-VI-NEXT:    v_and_b32_sdwa v5, v12, sext(v3) dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:BYTE_0
 ; GCN-NOHSA-VI-NEXT:    v_ashrrev_i16_sdwa v3, v13, v3 dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:DWORD
