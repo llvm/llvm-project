@@ -18,6 +18,7 @@
 #include <variant>
 
 #include "GDBRemoteCommunicationServerLLGS.h"
+#include "RegisterPacketLayout.h"
 #include "lldb/Host/ConnectionFileDescriptor.h"
 #include "lldb/Host/Debug.h"
 #include "lldb/Host/File.h"
@@ -30,6 +31,7 @@
 #include "lldb/Host/common/NativeProcessProtocol.h"
 #include "lldb/Host/common/NativeRegisterContext.h"
 #include "lldb/Host/common/NativeThreadProtocol.h"
+#include "lldb/Register/RegisterType.h"
 #include "lldb/Target/MemoryRegionInfo.h"
 #include "lldb/Utility/AcceleratorGDBRemotePackets.h"
 #include "lldb/Utility/Args.h"
@@ -39,7 +41,6 @@
 #include "lldb/Utility/LLDBAssert.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
-#include "lldb/Register/RegisterType.h"
 #include "lldb/Utility/State.h"
 #include "lldb/Utility/StreamString.h"
 #include "lldb/Utility/UnimplementedError.h"
@@ -72,6 +73,17 @@ enum GDBRemoteServerError {
   eErrorResume,
   eErrorExitStatus
 };
+}
+
+static llvm::Expected<RegisterPacketLayout>
+BuildRegisterPacketLayout(NativeRegisterContext &context) {
+  auto description = context.GetSchema();
+  if (!description)
+    return llvm::createStringError("missing native register schema");
+  return RegisterPacketLayout::Create(
+      description, description->GetUserRegisters(),
+      context.GetTargetArchitecture().GetByteOrder(),
+      context.GetRegisterPacketOffsets());
 }
 
 // GDBRemoteCommunicationServerLLGS constructor
@@ -562,8 +574,8 @@ static void AppendHexValue(StreamString &response, const uint8_t *buf,
   }
 }
 
-static llvm::StringRef GetEncodingNameOrEmpty(const RegisterInfo &reg_info) {
-  switch (reg_info.encoding) {
+static llvm::StringRef GetEncodingNameOrEmpty(lldb::Encoding encoding) {
+  switch (encoding) {
   case eEncodingUint:
     return "uint";
   case eEncodingSint:
@@ -577,8 +589,8 @@ static llvm::StringRef GetEncodingNameOrEmpty(const RegisterInfo &reg_info) {
   }
 }
 
-static llvm::StringRef GetFormatNameOrEmpty(const RegisterInfo &reg_info) {
-  switch (reg_info.format) {
+static llvm::StringRef GetFormatNameOrEmpty(lldb::Format format) {
+  switch (format) {
   case eFormatDefault:
     return "";
   case eFormatBoolean:
@@ -666,8 +678,8 @@ static llvm::StringRef GetFormatNameOrEmpty(const RegisterInfo &reg_info) {
   };
 }
 
-static llvm::StringRef GetKindGenericOrEmpty(const RegisterInfo &reg_info) {
-  switch (reg_info.kinds[RegisterKind::eRegisterKindGeneric]) {
+static llvm::StringRef GetKindGenericOrEmpty(uint32_t generic) {
+  switch (generic) {
   case LLDB_REGNUM_GENERIC_PC:
     return "pc";
   case LLDB_REGNUM_GENERIC_SP:
@@ -701,15 +713,15 @@ static llvm::StringRef GetKindGenericOrEmpty(const RegisterInfo &reg_info) {
   }
 }
 
-static void CollectRegNums(const uint32_t *reg_num, StreamString &response,
-                           bool usehex) {
-  for (int i = 0; *reg_num != LLDB_INVALID_REGNUM; ++reg_num, ++i) {
+static void CollectRegNums(llvm::ArrayRef<uint32_t> numbers,
+                           StreamString &response, bool usehex) {
+  for (auto [i, number] : llvm::enumerate(numbers)) {
     if (i > 0)
       response.PutChar(',');
     if (usehex)
-      response.Printf("%" PRIx32, *reg_num);
+      response.Printf("%" PRIx32, number);
     else
-      response.Printf("%" PRIu32, *reg_num);
+      response.Printf("%" PRIu32, number);
   }
 }
 
@@ -2172,10 +2184,17 @@ GDBRemoteCommunicationServerLLGS::Handle_qRegisterInfo(
 
   // Return the end of registers response if we've iterated one past the end of
   // the register set.
-  if (reg_index >= reg_context.GetUserRegisterCount())
+  if (reg_index >= reg_context.GetSchemaOrEmpty()->GetUserRegisters().size())
     return SendErrorResponse(69);
 
-  const RegisterInfo *reg_info = reg_context.GetRegisterInfoAtIndex(reg_index);
+  auto packet_layout = BuildRegisterPacketLayout(reg_context);
+  if (!packet_layout) {
+    llvm::consumeError(packet_layout.takeError());
+    return SendErrorResponse(69);
+  }
+
+  const auto &wire = packet_layout->GetEntries()[reg_index];
+  const auto *reg_info = packet_layout->GetSchema().Find(wire.id);
   if (!reg_info)
     return SendErrorResponse(69);
 
@@ -2186,7 +2205,7 @@ GDBRemoteCommunicationServerLLGS::Handle_qRegisterInfo(
   response.PutCString(reg_info->name);
   response.PutChar(';');
 
-  if (reg_info->alt_name && reg_info->alt_name[0]) {
+  if (!reg_info->alt_name.empty()) {
     response.PutCString("alt-name:");
     response.PutCString(reg_info->alt_name);
     response.PutChar(';');
@@ -2195,45 +2214,49 @@ GDBRemoteCommunicationServerLLGS::Handle_qRegisterInfo(
   response.Printf("bitsize:%" PRIu32 ";", reg_info->byte_size * 8);
 
   if (!reg_context.RegisterOffsetIsDynamic())
-    response.Printf("offset:%" PRIu32 ";", reg_info->byte_offset);
+    response.Printf("offset:%" PRIu32 ";", wire.byte_offset);
 
-  llvm::StringRef encoding = GetEncodingNameOrEmpty(*reg_info);
+  llvm::StringRef encoding = GetEncodingNameOrEmpty(reg_info->encoding);
   if (!encoding.empty())
     response << "encoding:" << encoding << ';';
 
-  llvm::StringRef format = GetFormatNameOrEmpty(*reg_info);
+  llvm::StringRef format = GetFormatNameOrEmpty(reg_info->format);
   if (!format.empty())
     response << "format:" << format << ';';
 
-  const char *const register_set_name =
-      reg_context.GetRegisterSetNameForRegisterAtIndex(reg_index);
-  if (register_set_name)
-    response << "set:" << register_set_name << ';';
+  const auto *group = packet_layout->GetSchema().FindGroupForRegister(wire.id);
+  if (group)
+    response << "set:" << group->name << ';';
   else
     response << "set:general;";
 
-  if (reg_info->kinds[RegisterKind::eRegisterKindEHFrame] !=
+  if (reg_info->numbers[RegisterKind::eRegisterKindEHFrame] !=
       LLDB_INVALID_REGNUM)
     response.Printf("ehframe:%" PRIu32 ";",
-                    reg_info->kinds[RegisterKind::eRegisterKindEHFrame]);
+                    reg_info->numbers[RegisterKind::eRegisterKindEHFrame]);
 
-  if (reg_info->kinds[RegisterKind::eRegisterKindDWARF] != LLDB_INVALID_REGNUM)
+  if (reg_info->numbers[RegisterKind::eRegisterKindDWARF] !=
+      LLDB_INVALID_REGNUM)
     response.Printf("dwarf:%" PRIu32 ";",
-                    reg_info->kinds[RegisterKind::eRegisterKindDWARF]);
+                    reg_info->numbers[RegisterKind::eRegisterKindDWARF]);
 
-  llvm::StringRef kind_generic = GetKindGenericOrEmpty(*reg_info);
+  llvm::StringRef kind_generic =
+      GetKindGenericOrEmpty(reg_info->numbers[lldb::eRegisterKindGeneric]);
   if (!kind_generic.empty())
     response << "generic:" << kind_generic << ';';
 
-  if (reg_info->value_regs && reg_info->value_regs[0] != LLDB_INVALID_REGNUM) {
+  auto values = packet_layout->GetWireNumbers(reg_info->value_registers);
+  if (!values.empty()) {
     response.PutCString("container-regs:");
-    CollectRegNums(reg_info->value_regs, response, true);
+    CollectRegNums(values, response, true);
     response.PutChar(';');
   }
 
-  if (reg_info->invalidate_regs && reg_info->invalidate_regs[0]) {
+  auto invalidates =
+      packet_layout->GetWireNumbers(reg_info->invalidate_registers);
+  if (!invalidates.empty() && invalidates.front() != 0) {
     response.PutCString("invalidate-regs:");
-    CollectRegNums(reg_info->invalidate_regs, response, true);
+    CollectRegNums(invalidates, response, true);
     response.PutChar(';');
   }
 
@@ -2300,35 +2323,35 @@ GDBRemoteCommunicationServerLLGS::Handle_g(StringExtractorGDBRemote &packet) {
   // Get the thread's register context.
   NativeRegisterContext &reg_ctx = thread->GetRegisterContext();
 
-  std::vector<uint8_t> regs_buffer;
-  for (uint32_t reg_num = 0; reg_num < reg_ctx.GetUserRegisterCount();
-       ++reg_num) {
-    const RegisterInfo *reg_info = reg_ctx.GetRegisterInfoAtIndex(reg_num);
+  auto packet_layout = BuildRegisterPacketLayout(reg_ctx);
+  if (!packet_layout) {
+    llvm::consumeError(packet_layout.takeError());
+    return SendErrorResponse(0x15);
+  }
 
-    if (reg_info == nullptr) {
-      LLDB_LOG(log, "failed to get register info for register index {0}",
-               reg_num);
+  std::vector<uint8_t> regs_buffer(packet_layout->GetByteSize());
+
+  for (const auto &wire : packet_layout->GetEntries()) {
+    if (!wire.primary)
+      continue;
+
+    auto value = reg_ctx.ReadRegister(wire.id);
+    if (!value) {
+      LLDB_LOG_ERROR(log, value.takeError(), "failed to read register {1}: {0}",
+                     wire.id);
+
       return SendErrorResponse(0x15);
     }
 
-    if (reg_info->value_regs != nullptr)
-      continue; // skip registers that are contained in other registers
-
-    RegisterValue reg_value;
-    Status error = reg_ctx.ReadRegister(reg_info, reg_value);
-    if (error.Fail()) {
-      LLDB_LOG(log, "failed to read register at index {0}", reg_num);
+    if (reg_ctx.GetSchema().get() != &packet_layout->GetSchema())
       return SendErrorResponse(0x15);
-    }
 
-    if (reg_info->byte_offset + reg_info->byte_size >= regs_buffer.size())
-      // Resize the buffer to guarantee it can store the register offsetted
-      // data.
-      regs_buffer.resize(reg_info->byte_offset + reg_info->byte_size);
-
-    // Copy the register offsetted data to the buffer.
-    memcpy(regs_buffer.data() + reg_info->byte_offset, reg_value.GetBytes(),
-           reg_info->byte_size);
+    Status error;
+    if (value->GetAsMemoryData(
+            wire.byte_size, regs_buffer.data() + wire.byte_offset,
+            wire.byte_size, thread->GetProcess().GetByteOrder(), error,
+            packet_layout->GetSchema().Find(wire.id)->name) != wire.byte_size)
+      return SendErrorResponse(0x15);
   }
 
   // Write the response.
@@ -3380,14 +3403,19 @@ GDBRemoteCommunicationServerLLGS::BuildTargetXml() {
   response.Format("<architecture>{}</architecture>\n", new_arch_name);
   response.Indent("<feature>\n");
 
-  const int registers_count = reg_context.GetUserRegisterCount();
+  auto packet_layout = BuildRegisterPacketLayout(reg_context);
+  if (!packet_layout)
+    return packet_layout.takeError();
+
+  const int registers_count =
+      reg_context.GetSchemaOrEmpty()->GetUserRegisters().size();
   if (registers_count)
     response.IndentMore();
 
   std::unordered_set<std::string> register_types_emitted;
   for (int reg_index = 0; reg_index < registers_count; reg_index++) {
-    const RegisterInfo *reg_info =
-        reg_context.GetRegisterInfoAtIndex(reg_index);
+    const auto &wire = packet_layout->GetEntries()[reg_index];
+    const auto *reg_info = packet_layout->GetSchema().Find(wire.id);
 
     if (!reg_info) {
       LLDB_LOGF(log,
@@ -3396,62 +3424,63 @@ GDBRemoteCommunicationServerLLGS::BuildTargetXml() {
       continue;
     }
 
-    if (reg_info->register_type)
-      reg_info->register_type->ToXML(response, register_types_emitted);
+    if (reg_info->type)
+      reg_info->type->ToXML(response, register_types_emitted);
 
     response.Indent();
-    response.Printf("<reg name=\"%s\" bitsize=\"%" PRIu32
-                    "\" regnum=\"%d\" ",
-                    reg_info->name, reg_info->byte_size * 8, reg_index);
+    response.Printf("<reg name=\"%s\" bitsize=\"%" PRIu32 "\" regnum=\"%d\" ",
+                    reg_info->name.c_str(), reg_info->byte_size * 8, reg_index);
 
     if (!reg_context.RegisterOffsetIsDynamic())
-      response.Printf("offset=\"%" PRIu32 "\" ", reg_info->byte_offset);
+      response.Printf("offset=\"%" PRIu32 "\" ", wire.byte_offset);
 
-    if (reg_info->alt_name && reg_info->alt_name[0])
-      response.Printf("altname=\"%s\" ", reg_info->alt_name);
+    if (!reg_info->alt_name.empty())
+      response.Printf("altname=\"%s\" ", reg_info->alt_name.c_str());
 
-    llvm::StringRef encoding = GetEncodingNameOrEmpty(*reg_info);
+    llvm::StringRef encoding = GetEncodingNameOrEmpty(reg_info->encoding);
     if (!encoding.empty())
       response << "encoding=\"" << encoding << "\" ";
 
-    llvm::StringRef format = GetFormatNameOrEmpty(*reg_info);
+    llvm::StringRef format = GetFormatNameOrEmpty(reg_info->format);
     if (!format.empty())
       response << "format=\"" << format << "\" ";
 
-    if (reg_info->register_type)
-      response << "type=\""
-               << XMLEncodeAttributeValue(reg_info->register_type->GetID())
+    if (reg_info->type)
+      response << "type=\"" << XMLEncodeAttributeValue(reg_info->type->GetID())
                << "\" ";
 
-    const char *const register_set_name =
-        reg_context.GetRegisterSetNameForRegisterAtIndex(reg_index);
-    if (register_set_name)
-      response << "group=\"" << register_set_name << "\" ";
+    const auto *group =
+        packet_layout->GetSchema().FindGroupForRegister(wire.id);
+    if (group)
+      response << "group=\"" << group->name << "\" ";
 
-    if (reg_info->kinds[RegisterKind::eRegisterKindEHFrame] !=
+    if (reg_info->numbers[RegisterKind::eRegisterKindEHFrame] !=
         LLDB_INVALID_REGNUM)
       response.Printf("ehframe_regnum=\"%" PRIu32 "\" ",
-                      reg_info->kinds[RegisterKind::eRegisterKindEHFrame]);
+                      reg_info->numbers[RegisterKind::eRegisterKindEHFrame]);
 
-    if (reg_info->kinds[RegisterKind::eRegisterKindDWARF] !=
+    if (reg_info->numbers[RegisterKind::eRegisterKindDWARF] !=
         LLDB_INVALID_REGNUM)
       response.Printf("dwarf_regnum=\"%" PRIu32 "\" ",
-                      reg_info->kinds[RegisterKind::eRegisterKindDWARF]);
+                      reg_info->numbers[RegisterKind::eRegisterKindDWARF]);
 
-    llvm::StringRef kind_generic = GetKindGenericOrEmpty(*reg_info);
+    llvm::StringRef kind_generic =
+        GetKindGenericOrEmpty(reg_info->numbers[lldb::eRegisterKindGeneric]);
     if (!kind_generic.empty())
       response << "generic=\"" << kind_generic << "\" ";
 
-    if (reg_info->value_regs &&
-        reg_info->value_regs[0] != LLDB_INVALID_REGNUM) {
+    auto values = packet_layout->GetWireNumbers(reg_info->value_registers);
+    if (!values.empty()) {
       response.PutCString("value_regnums=\"");
-      CollectRegNums(reg_info->value_regs, response, false);
+      CollectRegNums(values, response, false);
       response.Printf("\" ");
     }
 
-    if (reg_info->invalidate_regs && reg_info->invalidate_regs[0]) {
+    auto invalidates =
+        packet_layout->GetWireNumbers(reg_info->invalidate_registers);
+    if (!invalidates.empty() && invalidates.front() != 0) {
       response.PutCString("invalidate_regnums=\"");
-      CollectRegNums(reg_info->invalidate_regs, response, false);
+      CollectRegNums(invalidates, response, false);
       response.Printf("\" ");
     }
 

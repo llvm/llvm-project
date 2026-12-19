@@ -17,8 +17,8 @@
 #include "lldb/Core/Communication.h"
 #include "lldb/Host/MainLoop.h"
 #include "lldb/Host/common/NativeProcessProtocol.h"
-#include "lldb/Utility/Locked.h"
 #include "lldb/Register/RegisterValue.h"
+#include "lldb/Utility/Locked.h"
 #include "lldb/lldb-private-forward.h"
 
 #include "GDBRemoteCommunicationServerCommon.h"
