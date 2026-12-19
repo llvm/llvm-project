@@ -60,4 +60,35 @@ cir.func @throw_with_no_return_2(%arg0: !s32i, %arg1: !s32i) -> !s32i {
 // CHECK:  cir.return %[[RESULT]] : !s32i
 // CHECK: }
 
+cir.global "private" constant external @type_info : !s32i
+cir.func private @dtor()
+
+cir.func @throw_with_symbols(%exception: !cir.ptr<!s32i>) {
+  cir.throw %exception : !cir.ptr<!s32i> type_info @type_info dtor @dtor
+  cir.unreachable
+}
+
+// CHECK: cir.throw %{{.*}} : !cir.ptr<!s32i> type_info @type_info dtor @dtor
+
+cir.func @throw_without_dtor(%exception: !cir.ptr<!s32i>) {
+  cir.throw %exception : !cir.ptr<!s32i> type_info @type_info
+  cir.unreachable
+}
+
+// CHECK: cir.throw %{{.*}} : !cir.ptr<!s32i> type_info @type_info
+
+cir.func @throw_without_type_info(%exception: !cir.ptr<!s32i>) {
+  cir.throw %exception : !cir.ptr<!s32i> dtor @dtor
+  cir.unreachable
+}
+
+// CHECK: cir.throw %{{.*}} : !cir.ptr<!s32i> dtor @dtor
+
+cir.func @throw_without_symbols(%exception: !cir.ptr<!s32i>) {
+  cir.throw %exception : !cir.ptr<!s32i>
+  cir.unreachable
+}
+
+// CHECK: cir.throw %{{.*}} : !cir.ptr<!s32i>
+
 }

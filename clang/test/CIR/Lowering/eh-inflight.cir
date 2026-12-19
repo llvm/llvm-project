@@ -87,8 +87,8 @@ cir.func @inflight_exception_filter() personality(@__gxx_personality_v0) {
 }
 
 // CHECK-LABEL: llvm.func @inflight_exception_filter()
-// CHECK:   %[[UNDEF:.*]] = llvm.mlir.undef : !llvm.array<1 x ptr>
 // CHECK:   %[[TI:.*]] = llvm.mlir.addressof @_ZTIi : !llvm.ptr
+// CHECK:   %[[UNDEF:.*]] = llvm.mlir.undef : !llvm.array<1 x ptr>
 // CHECK:   %[[FILTER:.*]] = llvm.insertvalue %[[TI]], %[[UNDEF]][0] : !llvm.array<1 x ptr>
 // CHECK:   %[[LP:.*]] = llvm.landingpad (filter %[[FILTER]] : !llvm.array<1 x ptr>) : !llvm.struct<(ptr, i32)>
 
