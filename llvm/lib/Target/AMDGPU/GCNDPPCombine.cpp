@@ -434,6 +434,7 @@ MachineInstr *GCNDPPCombine::createDPPInst(MachineInstr &OrigMI,
     DPPInst.getInstr()->eraseFromParent();
     return nullptr;
   }
+  TII->fixImplicitOperands(*DPPInst);
   LLVM_DEBUG(dbgs() << "  combined:  " << *DPPInst.getInstr());
   return DPPInst.getInstr();
 }
