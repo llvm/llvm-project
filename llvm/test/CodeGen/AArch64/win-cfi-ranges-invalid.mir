@@ -84,11 +84,12 @@ body: |
 
 # Disjoint prologue/epilogue paths do not produce a frame-state disagreement at
 # a CFG join, but range insertion must reject them rather than use only the last
-# prologue's recipe.
+# prologue's recipe. Bypass the SEH verifier to exercise range insertion.
 #--- multiple-prologues.mir
 ---
 name: multiple_prologues
 hasWinCFI: true
+failsVerification: true
 noPhis: true
 isSSA: false
 noVRegs: true
@@ -124,11 +125,13 @@ body: |
     RET undef $lr
 ...
 
-# Frame-setup SEH instructions must stay with the physical prologue marker.
+# Bypass the SEH verifier to test range insertion's own check for frame-setup
+# SEH instructions outside the physical prologue block.
 #--- stray-prologue-seh.mir
 ---
 name: stray_prologue_seh
 hasWinCFI: true
+failsVerification: true
 noPhis: true
 isSSA: false
 noVRegs: true

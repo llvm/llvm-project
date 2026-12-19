@@ -53,10 +53,12 @@ body: |
     RET undef $lr
 ...
 
+# Bypass the SEH verifier in these cases to exercise AsmPrinter's own checks.
 #--- unclosed-range.mir
 ---
 name: unclosed_range
 hasWinCFI: true
+failsVerification: true
 noVRegs: true
 machineFunctionInfo:
   hasExplicitWinCFIRanges: true
@@ -70,6 +72,7 @@ body: |
 ---
 name: unmatched_end
 hasWinCFI: true
+failsVerification: true
 noVRegs: true
 machineFunctionInfo:
   hasExplicitWinCFIRanges: true
@@ -83,6 +86,7 @@ body: |
 ---
 name: nested_start
 hasWinCFI: true
+failsVerification: true
 noVRegs: true
 machineFunctionInfo:
   hasExplicitWinCFIRanges: true
