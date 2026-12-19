@@ -2216,12 +2216,20 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   `-Xarch_igca_40r --no-offload-embed-virtual-arch`; it then applies to all
   Intel GPUs of that IGCA target. Don't use `--no-offload-embed-virtual-arch`
   if the program sets specialization constants to non-default values.
-- SYCL now supports non-relocatable device code with `-fno-gpu-rdc`. The device
-  code of each translation unit is finalized at compile time and embedded into
-  the host object file, so no device code linking is done when the object file is
-  linked. Device code can only call functions defined in the
-  same translation unit in this mode. Only a single SYCL offload target is
-  supported currently.
+- SYCL device code is now non-relocatable by default, as for CUDA and HIP. The
+  device code of each translation unit is finalized at compile time and
+  embedded into the host object file, so no device code linking is done when
+  the object file is linked. Device code can then only call functions defined
+  in the same translation unit. With `--offload-arch` for an Intel GPU, e.g.
+  `--offload-arch=xe-mtl-u`, `ocloc` is now needed when the file is compiled,
+  not only when the program is linked. Pass `-fgpu-rdc` for relocatable device
+  code.
+- Compiling a source file with `-fsycl` now needs `--offload-arch` or
+  `--offload-targets`, e.g. `clang++ -fsycl a.cpp` is an error. To target an
+  Intel GPU, `--offload-arch` is needed, e.g. `--offload-arch=igca_30r`, so
+  `--offload-targets` alone is an error too. An Intel GPU name or IGCA target
+  is now accepted only with `spirv64-unknown-unknown`, which also makes it an
+  error on a 32-bit host.
 
 #### Improvements
 

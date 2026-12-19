@@ -545,10 +545,10 @@ Expected<StringRef> clang(ArrayRef<StringRef> InputFiles, const ArgList &Args,
 
   const llvm::Triple Triple(Args.getLastArgValue(OPT_triple_EQ));
   StringRef Arch = Args.getLastArgValue(OPT_arch_EQ);
-  // Create a new file to write the linked device image to. Assume that the
-  // input filename already has the device and architecture.
-  std::string OutputFileBase =
-      "." + Triple.getArchName().str() + "." + Arch.str();
+  // Create a new file to write the linked device image to. Use the full
+  // triple, since two device links can share an architecture name, e.g.
+  // spirv64 for spirv64-unknown-unknown and for spirv64-intel.
+  std::string OutputFileBase = "." + Triple.str() + "." + Arch.str();
   // Two device links can have the same architecture, e.g. igca_30r for
   // xe-mtl-u and for xe-mtl-h, so add the real devices to the output name.
   std::vector<std::string> Devices = Args.getAllArgValues(OPT_code_EQ);
