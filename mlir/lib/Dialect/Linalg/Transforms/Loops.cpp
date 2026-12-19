@@ -200,8 +200,32 @@ static FailureOr<LinalgLoops> linalgOpToLoopsImpl(RewriterBase &rewriter,
   assert(linalgOp.hasPureBufferSemantics() &&
          "expected linalg op with buffer semantics");
 
+  Operation *prevOp = linalgOp->getPrevNode();
   auto loopRanges = linalgOp.createLoopRanges(rewriter, linalgOp.getLoc());
   auto iteratorTypes = linalgOp.getIteratorTypesArray();
+
+  // `affine.for` bounds must be valid affine dims. Otherwise, bail out and
+  // erase the ops created for the loop ranges to leave the IR unchanged.
+  if constexpr (std::is_same_v<LoopTy, affine::AffineForOp>) {
+    Region *scope = affine::getAffineScope(linalgOp);
+    auto isValidBound = [&](OpFoldResult ofr) {
+      auto v = dyn_cast<Value>(ofr);
+      return !v || affine::isValidDim(v, scope);
+    };
+    if (!llvm::all_of(loopRanges, [&](const Range &range) {
+          return isValidBound(range.offset) && isValidBound(range.size);
+        })) {
+      Block *block = linalgOp->getBlock();
+      auto begin = prevOp ? std::next(prevOp->getIterator()) : block->begin();
+      SmallVector<Operation *> created =
+          llvm::map_to_vector(llvm::make_range(begin, linalgOp->getIterator()),
+                              [](Operation &op) { return &op; });
+      for (Operation *op : llvm::reverse(created))
+        rewriter.eraseOp(op);
+      return rewriter.notifyMatchFailure(
+          linalgOp, "loop bounds are not valid affine dims");
+    }
+  }
 
   SmallVector<Value> allIvs;
   GenerateLoopNest<LoopTy>::doit(
