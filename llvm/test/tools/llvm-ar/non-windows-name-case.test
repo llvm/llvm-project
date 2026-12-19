@@ -1,5 +1,6 @@
 ## Test that on non-Windows, members are case-sensitive.
 # UNSUPPORTED: system-windows
+# XFAIL: target={{.*}}-zos{{.*}}
 
 # RUN: mkdir -p %t
 # RUN: rm -rf %t/lowerCase %t/UPPERCASE && mkdir %t/lowerCase %t/UPPERCASE

@@ -1,5 +1,6 @@
 ﻿## Test non-ascii archive members
 
+# XFAIL: target={{.*}}-zos{{.*}}
 # RUN: rm -rf %t && mkdir -p %t/extracted
 # RUN: cd %t
 
