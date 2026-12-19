@@ -1059,13 +1059,16 @@ void AMDGPUToolChain::addClangTargetOptions(
       return;
   }
 
+  // LLVM offloading uses libclc instead of the ROCm device libraries. A
+  // triple-only LLVM environment keeps its existing library selection above.
+  if (UsesLLVMOffloading) {
+    addOpenCLBuiltinsLib(getDriver(), getEffectiveTriple(), DriverArgs,
+                         CC1Args);
+    return;
+  }
+
   if (!DriverArgs.hasFlag(options::OPT_offloadlib, options::OPT_no_offloadlib,
                           true))
-    return;
-
-  // With an LLVM environment, only use libraries provided by the resource
-  // directory.
-  if (getEffectiveTriple().getEnvironment() == llvm::Triple::LLVM)
     return;
 
   // Link device libraries for OpenCL, HIP, and OpenMP

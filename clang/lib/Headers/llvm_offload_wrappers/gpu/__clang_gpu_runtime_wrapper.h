@@ -7,8 +7,8 @@
 //===-----------------------------------------------------------------------===
 
 // Dialect-neutral bootstrap shared by the hermetic HIP and CUDA offload paths.
-// It establishes only the device attribute macros the vendor headers expect and
-// pulls in no device code.
+// Establish attribute macros and the host/device math overloads before the
+// language runtime or user headers can include standard library headers.
 
 #ifndef __CLANG_GPU_RUNTIME_WRAPPER_H__
 #define __CLANG_GPU_RUNTIME_WRAPPER_H__
@@ -23,6 +23,13 @@
 #define __constant__ __attribute__((constant))
 #define __managed__ __attribute__((managed))
 #endif
+
+// Forward declarations must precede <cmath> to prevent its constexpr overloads
+// from acquiring implicit host/device attributes that conflict with ours.
+#include <__clang_gpu_math_forward_declares.h>
+#include <cmath>
+#include <__clang_gpu_math.h>
+#include <__clang_gpu_cmath.h>
 
 #endif // defined(__HIP__) || defined(__CUDA__)
 #endif // __CLANG_GPU_RUNTIME_WRAPPER_H__
