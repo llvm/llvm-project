@@ -160,34 +160,6 @@ void Lexer::InitLexer(const char *BufStart, const char *BufPtr,
     // Skip the BOM.
     BufferPtr += BOMLength;
   }
-
-  Is_PragmaLexer = false;
-  AllowReservedUDSuffix = false;
-  CurrentConflictMarkerState = CMK_None;
-
-  // Start of the file is a start of line.
-  IsAtStartOfLine = true;
-  IsAtPhysicalStartOfLine = true;
-
-  HasLeadingSpace = false;
-  HasLeadingEmptyMacro = false;
-
-  // We are not after parsing a #.
-  ParsingPreprocessorDirective = false;
-
-  // We are not after parsing #include.
-  ParsingFilename = false;
-
-  // We are not in raw mode.  Raw mode disables diagnostics and interpretation
-  // of tokens (e.g. identifiers, thus disabling macro expansion).  It is used
-  // to quickly lex the tokens of the buffer, e.g. when handling a "#if 0" block
-  // or otherwise skipping over tokens.
-  LexingRawMode = false;
-
-  // Default to not keeping comments.
-  ExtendedTokenMode = 0;
-
-  NewLinePtr = nullptr;
 }
 
 /// Lexer constructor - Create a new lexer object for the specified buffer
