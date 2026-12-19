@@ -28,53 +28,36 @@ MERGE_CATS-NEXT:              name {{.*}} Category02|Category03
 MERGE_CATS:           instanceMethods
 MERGE_CATS-NEXT:           entsize 12 (relative)
 MERGE_CATS-NEXT:             count 4
-MERGE_CATS-NEXT:              name {{.*}} class02InstanceMethod
-MERGE_CATS-NEXT:             types {{.*}} v16@0:8
-MERGE_CATS-NEXT:               imp {{.*}} -[MyBaseClass(Category02) class02InstanceMethod]
-MERGE_CATS-NEXT:              name {{.*}} myProtocol02Method
-MERGE_CATS-NEXT:             types {{.*}} v16@0:8
-MERGE_CATS-NEXT:               imp {{.*}} -[MyBaseClass(Category02) myProtocol02Method]
 MERGE_CATS-NEXT:              name {{.*}} class03InstanceMethod
 MERGE_CATS-NEXT:             types {{.*}} v16@0:8
 MERGE_CATS-NEXT:               imp {{.*}} -[MyBaseClass(Category03) class03InstanceMethod]
 MERGE_CATS-NEXT:              name {{.*}} myProtocol03Method
 MERGE_CATS-NEXT:             types {{.*}} v16@0:8
 MERGE_CATS-NEXT:               imp {{.*}} -[MyBaseClass(Category03) myProtocol03Method]
+MERGE_CATS-NEXT:              name {{.*}} class02InstanceMethod
+MERGE_CATS-NEXT:             types {{.*}} v16@0:8
+MERGE_CATS-NEXT:               imp {{.*}} -[MyBaseClass(Category02) class02InstanceMethod]
+MERGE_CATS-NEXT:              name {{.*}} myProtocol02Method
+MERGE_CATS-NEXT:             types {{.*}} v16@0:8
+MERGE_CATS-NEXT:               imp {{.*}} -[MyBaseClass(Category02) myProtocol02Method]
 MERGE_CATS-NEXT:      classMethods {{.*}}
 MERGE_CATS-NEXT:           entsize 12 (relative)
 MERGE_CATS-NEXT:             count 4
-MERGE_CATS-NEXT:              name {{.*}} class02ClassMethod
-MERGE_CATS-NEXT:             types {{.*}} v16@0:8
-MERGE_CATS-NEXT:               imp {{.*}} +[MyBaseClass(Category02) class02ClassMethod]
-MERGE_CATS-NEXT:              name {{.*}} MyProtocol02Prop
-MERGE_CATS-NEXT:             types {{.*}} i16@0:8
-MERGE_CATS-NEXT:               imp {{.*}} +[MyBaseClass(Category02) MyProtocol02Prop]
 MERGE_CATS-NEXT:              name {{.*}} class03ClassMethod
 MERGE_CATS-NEXT:             types {{.*}} v16@0:8
 MERGE_CATS-NEXT:               imp {{.*}} +[MyBaseClass(Category03) class03ClassMethod]
 MERGE_CATS-NEXT:              name {{.*}} MyProtocol03Prop
 MERGE_CATS-NEXT:             types {{.*}} i16@0:8
 MERGE_CATS-NEXT:               imp {{.*}} +[MyBaseClass(Category03) MyProtocol03Prop]
+MERGE_CATS-NEXT:              name {{.*}} class02ClassMethod
+MERGE_CATS-NEXT:             types {{.*}} v16@0:8
+MERGE_CATS-NEXT:               imp {{.*}} +[MyBaseClass(Category02) class02ClassMethod]
+MERGE_CATS-NEXT:              name {{.*}} MyProtocol02Prop
+MERGE_CATS-NEXT:             types {{.*}} i16@0:8
+MERGE_CATS-NEXT:               imp {{.*}} +[MyBaseClass(Category02) MyProtocol02Prop]
 MERGE_CATS-NEXT:         protocols
 MERGE_CATS-NEXT:                      count 2
 MERGE_CATS-NEXT:              list[0] {{.*}} (struct protocol_t *)
-MERGE_CATS-NEXT:                  isa 0x0
-MERGE_CATS-NEXT:                 name {{.*}} MyProtocol02
-MERGE_CATS-NEXT:            protocols 0x0
-MERGE_CATS-NEXT:          instanceMethods
-MERGE_CATS-NEXT:               entsize 24
-MERGE_CATS-NEXT:                 count 2
-MERGE_CATS-NEXT:                  name {{.*}} myProtocol02Method
-MERGE_CATS-NEXT:                 types {{.*}} v16@0:8
-MERGE_CATS-NEXT:                   imp 0x0
-MERGE_CATS-NEXT:                  name {{.*}} MyProtocol02Prop
-MERGE_CATS-NEXT:                 types {{.*}} i16@0:8
-MERGE_CATS-NEXT:                   imp 0x0
-MERGE_CATS-NEXT:             classMethods
-MERGE_CATS-NEXT:      optionalInstanceMethods 0x0
-MERGE_CATS-NEXT:         optionalClassMethods 0x0
-MERGE_CATS-NEXT:           instanceProperties {{.*}}
-MERGE_CATS-NEXT:              list[1] {{.*}}
 MERGE_CATS-NEXT:                  isa 0x0
 MERGE_CATS-NEXT:                 name {{.*}} MyProtocol03
 MERGE_CATS-NEXT:            protocols 0x0
@@ -91,12 +74,29 @@ MERGE_CATS-NEXT:             classMethods 0x0
 MERGE_CATS-NEXT:      optionalInstanceMethods 0x0
 MERGE_CATS-NEXT:         optionalClassMethods 0x0
 MERGE_CATS-NEXT:           instanceProperties {{.*}}
+MERGE_CATS-NEXT:              list[1] {{.*}}
+MERGE_CATS-NEXT:                  isa 0x0
+MERGE_CATS-NEXT:                 name {{.*}} MyProtocol02
+MERGE_CATS-NEXT:            protocols 0x0
+MERGE_CATS-NEXT:          instanceMethods
+MERGE_CATS-NEXT:               entsize 24
+MERGE_CATS-NEXT:                 count 2
+MERGE_CATS-NEXT:                  name {{.*}} myProtocol02Method
+MERGE_CATS-NEXT:                 types {{.*}} v16@0:8
+MERGE_CATS-NEXT:                   imp 0x0
+MERGE_CATS-NEXT:                  name {{.*}} MyProtocol02Prop
+MERGE_CATS-NEXT:                 types {{.*}} i16@0:8
+MERGE_CATS-NEXT:                   imp 0x0
+MERGE_CATS-NEXT:             classMethods
+MERGE_CATS-NEXT:      optionalInstanceMethods 0x0
+MERGE_CATS-NEXT:         optionalClassMethods 0x0
+MERGE_CATS-NEXT:           instanceProperties {{.*}}
 MERGE_CATS-NEXT:      instanceProperties
 MERGE_CATS-NEXT:                    entsize 16
 MERGE_CATS-NEXT:                      count 2
-MERGE_CATS-NEXT:                 name {{.*}} MyProtocol02Prop
-MERGE_CATS-NEXT:            attributes {{.*}} Ti,R,D
 MERGE_CATS-NEXT:                 name {{.*}} MyProtocol03Prop
+MERGE_CATS-NEXT:            attributes {{.*}} Ti,R,D
+MERGE_CATS-NEXT:                 name {{.*}} MyProtocol02Prop
 MERGE_CATS-NEXT:            attributes {{.*}} Ti,R,D
 MERGE_CATS:        __OBJC_$_CATEGORY_MyBaseClass_$_Category04
 
@@ -126,18 +126,18 @@ MERGE_CATS_CLS-NEXT:                      name {{.*}} MyBaseClass
 MERGE_CATS_CLS-NEXT:               baseMethods {{.*}} (struct method_list_t *)
 MERGE_CATS_CLS-NEXT:            entsize 12 (relative)
 MERGE_CATS_CLS-NEXT:              count 8
-MERGE_CATS_CLS-NEXT:               name {{.*}} class02InstanceMethod
-MERGE_CATS_CLS-NEXT:              types {{.*}} v16@0:8
-MERGE_CATS_CLS-NEXT:                imp {{.*}} -[MyBaseClass(Category02) class02InstanceMethod]
-MERGE_CATS_CLS-NEXT:               name {{.*}} myProtocol02Method
-MERGE_CATS_CLS-NEXT:              types {{.*}} v16@0:8
-MERGE_CATS_CLS-NEXT:                imp {{.*}} -[MyBaseClass(Category02) myProtocol02Method]
 MERGE_CATS_CLS-NEXT:               name {{.*}} class03InstanceMethod
 MERGE_CATS_CLS-NEXT:              types {{.*}} v16@0:8
 MERGE_CATS_CLS-NEXT:                imp {{.*}} -[MyBaseClass(Category03) class03InstanceMethod]
 MERGE_CATS_CLS-NEXT:               name {{.*}} myProtocol03Method
 MERGE_CATS_CLS-NEXT:              types {{.*}} v16@0:8
 MERGE_CATS_CLS-NEXT:                imp {{.*}} -[MyBaseClass(Category03) myProtocol03Method]
+MERGE_CATS_CLS-NEXT:               name {{.*}} class02InstanceMethod
+MERGE_CATS_CLS-NEXT:              types {{.*}} v16@0:8
+MERGE_CATS_CLS-NEXT:                imp {{.*}} -[MyBaseClass(Category02) class02InstanceMethod]
+MERGE_CATS_CLS-NEXT:               name {{.*}} myProtocol02Method
+MERGE_CATS_CLS-NEXT:              types {{.*}} v16@0:8
+MERGE_CATS_CLS-NEXT:                imp {{.*}} -[MyBaseClass(Category02) myProtocol02Method]
 MERGE_CATS_CLS-NEXT:               name {{.*}} baseInstanceMethod
 MERGE_CATS_CLS-NEXT:              types {{.*}} v16@0:8
 MERGE_CATS_CLS-NEXT:                imp {{.*}} -[MyBaseClass baseInstanceMethod]
@@ -154,23 +154,6 @@ MERGE_CATS_CLS-NEXT:             baseProtocols {{.*}}
 MERGE_CATS_CLS-NEXT:                       count 3
 MERGE_CATS_CLS-NEXT:               list[0] {{.*}} (struct protocol_t *)
 MERGE_CATS_CLS-NEXT:                   isa 0x0
-MERGE_CATS_CLS-NEXT:                  name {{.*}} MyProtocol02
-MERGE_CATS_CLS-NEXT:             protocols 0x0
-MERGE_CATS_CLS-NEXT:           instanceMethods {{.*}} (struct method_list_t *)
-MERGE_CATS_CLS-NEXT:                entsize 24
-MERGE_CATS_CLS-NEXT:                  count 2
-MERGE_CATS_CLS-NEXT:                   name {{.*}} myProtocol02Method
-MERGE_CATS_CLS-NEXT:                  types {{.*}} v16@0:8
-MERGE_CATS_CLS-NEXT:                    imp 0x0
-MERGE_CATS_CLS-NEXT:                   name {{.*}} MyProtocol02Prop
-MERGE_CATS_CLS-NEXT:                  types {{.*}} i16@0:8
-MERGE_CATS_CLS-NEXT:                    imp 0x0
-MERGE_CATS_CLS-NEXT:              classMethods 0x0 (struct method_list_t *)
-MERGE_CATS_CLS-NEXT:       optionalInstanceMethods 0x0
-MERGE_CATS_CLS-NEXT:          optionalClassMethods 0x0
-MERGE_CATS_CLS-NEXT:            instanceProperties {{.*}}
-MERGE_CATS_CLS-NEXT:               list[1] {{.*}} (struct protocol_t *)
-MERGE_CATS_CLS-NEXT:                   isa 0x0
 MERGE_CATS_CLS-NEXT:                  name {{.*}} MyProtocol03
 MERGE_CATS_CLS-NEXT:             protocols 0x0
 MERGE_CATS_CLS-NEXT:           instanceMethods {{.*}} (struct method_list_t *)
@@ -180,6 +163,23 @@ MERGE_CATS_CLS-NEXT:                   name {{.*}} myProtocol03Method
 MERGE_CATS_CLS-NEXT:                  types {{.*}} v16@0:8
 MERGE_CATS_CLS-NEXT:                    imp 0x0
 MERGE_CATS_CLS-NEXT:                   name {{.*}} MyProtocol03Prop
+MERGE_CATS_CLS-NEXT:                  types {{.*}} i16@0:8
+MERGE_CATS_CLS-NEXT:                    imp 0x0
+MERGE_CATS_CLS-NEXT:              classMethods 0x0 (struct method_list_t *)
+MERGE_CATS_CLS-NEXT:       optionalInstanceMethods 0x0
+MERGE_CATS_CLS-NEXT:          optionalClassMethods 0x0
+MERGE_CATS_CLS-NEXT:            instanceProperties {{.*}}
+MERGE_CATS_CLS-NEXT:               list[1] {{.*}} (struct protocol_t *)
+MERGE_CATS_CLS-NEXT:                   isa 0x0
+MERGE_CATS_CLS-NEXT:                  name {{.*}} MyProtocol02
+MERGE_CATS_CLS-NEXT:             protocols 0x0
+MERGE_CATS_CLS-NEXT:           instanceMethods {{.*}} (struct method_list_t *)
+MERGE_CATS_CLS-NEXT:                entsize 24
+MERGE_CATS_CLS-NEXT:                  count 2
+MERGE_CATS_CLS-NEXT:                   name {{.*}} myProtocol02Method
+MERGE_CATS_CLS-NEXT:                  types {{.*}} v16@0:8
+MERGE_CATS_CLS-NEXT:                    imp 0x0
+MERGE_CATS_CLS-NEXT:                   name {{.*}} MyProtocol02Prop
 MERGE_CATS_CLS-NEXT:                  types {{.*}} i16@0:8
 MERGE_CATS_CLS-NEXT:                    imp 0x0
 MERGE_CATS_CLS-NEXT:              classMethods 0x0 (struct method_list_t *)
@@ -218,9 +218,9 @@ MERGE_CATS_CLS-NEXT:            weakIvarLayout 0x0
 MERGE_CATS_CLS-NEXT:            baseProperties {{.*}}
 MERGE_CATS_CLS-NEXT:                     entsize 16
 MERGE_CATS_CLS-NEXT:                       count 3
-MERGE_CATS_CLS-NEXT:                  name {{.*}} MyProtocol02Prop
-MERGE_CATS_CLS-NEXT:             attributes {{.*}} Ti,R,D
 MERGE_CATS_CLS-NEXT:                  name {{.*}} MyProtocol03Prop
+MERGE_CATS_CLS-NEXT:             attributes {{.*}} Ti,R,D
+MERGE_CATS_CLS-NEXT:                  name {{.*}} MyProtocol02Prop
 MERGE_CATS_CLS-NEXT:             attributes {{.*}} Ti,R,D
 MERGE_CATS_CLS-NEXT:                  name {{.*}} MyProtocol01Prop
 MERGE_CATS_CLS-NEXT:             attributes {{.*}} Ti,N,VMyProtocol01Prop
@@ -239,41 +239,24 @@ MERGE_CATS_CLS-NEXT:                      name {{.*}} MyBaseClass
 MERGE_CATS_CLS-NEXT:               baseMethods {{.*}} (struct method_list_t *)
 MERGE_CATS_CLS-NEXT:            entsize 12 (relative)
 MERGE_CATS_CLS-NEXT:              count 5
-MERGE_CATS_CLS-NEXT:               name {{.*}} class02ClassMethod
-MERGE_CATS_CLS-NEXT:              types {{.*}} v16@0:8
-MERGE_CATS_CLS-NEXT:                imp {{.*}} +[MyBaseClass(Category02) class02ClassMethod]
-MERGE_CATS_CLS-NEXT:               name {{.*}} MyProtocol02Prop
-MERGE_CATS_CLS-NEXT:              types {{.*}} i16@0:8
-MERGE_CATS_CLS-NEXT:                imp {{.*}} +[MyBaseClass(Category02) MyProtocol02Prop]
 MERGE_CATS_CLS-NEXT:               name {{.*}} class03ClassMethod
 MERGE_CATS_CLS-NEXT:              types {{.*}} v16@0:8
 MERGE_CATS_CLS-NEXT:                imp {{.*}} +[MyBaseClass(Category03) class03ClassMethod]
 MERGE_CATS_CLS-NEXT:               name {{.*}} MyProtocol03Prop
 MERGE_CATS_CLS-NEXT:              types {{.*}} i16@0:8
 MERGE_CATS_CLS-NEXT:                imp {{.*}} +[MyBaseClass(Category03) MyProtocol03Prop]
+MERGE_CATS_CLS-NEXT:               name {{.*}} class02ClassMethod
+MERGE_CATS_CLS-NEXT:              types {{.*}} v16@0:8
+MERGE_CATS_CLS-NEXT:                imp {{.*}} +[MyBaseClass(Category02) class02ClassMethod]
+MERGE_CATS_CLS-NEXT:               name {{.*}} MyProtocol02Prop
+MERGE_CATS_CLS-NEXT:              types {{.*}} i16@0:8
+MERGE_CATS_CLS-NEXT:                imp {{.*}} +[MyBaseClass(Category02) MyProtocol02Prop]
 MERGE_CATS_CLS-NEXT:               name {{.*}} baseClassMethod
 MERGE_CATS_CLS-NEXT:              types {{.*}} v16@0:8
 MERGE_CATS_CLS-NEXT:                imp {{.*}} +[MyBaseClass baseClassMethod]
 MERGE_CATS_CLS-NEXT:             baseProtocols {{.*}}
 MERGE_CATS_CLS-NEXT:                       count 3
 MERGE_CATS_CLS-NEXT:               list[0] {{.*}} (struct protocol_t *)
-MERGE_CATS_CLS-NEXT:                   isa 0x0
-MERGE_CATS_CLS-NEXT:                  name {{.*}} MyProtocol02
-MERGE_CATS_CLS-NEXT:             protocols 0x0
-MERGE_CATS_CLS-NEXT:           instanceMethods {{.*}} (struct method_list_t *)
-MERGE_CATS_CLS-NEXT:                entsize 24
-MERGE_CATS_CLS-NEXT:                  count 2
-MERGE_CATS_CLS-NEXT:                   name {{.*}} myProtocol02Method
-MERGE_CATS_CLS-NEXT:                  types {{.*}} v16@0:8
-MERGE_CATS_CLS-NEXT:                    imp 0x0
-MERGE_CATS_CLS-NEXT:                   name {{.*}} MyProtocol02Prop
-MERGE_CATS_CLS-NEXT:                  types {{.*}} i16@0:8
-MERGE_CATS_CLS-NEXT:                    imp 0x0
-MERGE_CATS_CLS-NEXT:              classMethods 0x0 (struct method_list_t *)
-MERGE_CATS_CLS-NEXT:       optionalInstanceMethods 0x0
-MERGE_CATS_CLS-NEXT:          optionalClassMethods 0x0
-MERGE_CATS_CLS-NEXT:            instanceProperties {{.*}}
-MERGE_CATS_CLS-NEXT:               list[1] {{.*}} (struct protocol_t *)
 MERGE_CATS_CLS-NEXT:                   isa 0x0
 MERGE_CATS_CLS-NEXT:                  name {{.*}} MyProtocol03
 MERGE_CATS_CLS-NEXT:             protocols 0x0
@@ -284,6 +267,23 @@ MERGE_CATS_CLS-NEXT:                   name {{.*}} myProtocol03Method
 MERGE_CATS_CLS-NEXT:                  types {{.*}} v16@0:8
 MERGE_CATS_CLS-NEXT:                    imp 0x0
 MERGE_CATS_CLS-NEXT:                   name {{.*}} MyProtocol03Prop
+MERGE_CATS_CLS-NEXT:                  types {{.*}} i16@0:8
+MERGE_CATS_CLS-NEXT:                    imp 0x0
+MERGE_CATS_CLS-NEXT:              classMethods 0x0 (struct method_list_t *)
+MERGE_CATS_CLS-NEXT:       optionalInstanceMethods 0x0
+MERGE_CATS_CLS-NEXT:          optionalClassMethods 0x0
+MERGE_CATS_CLS-NEXT:            instanceProperties {{.*}}
+MERGE_CATS_CLS-NEXT:               list[1] {{.*}} (struct protocol_t *)
+MERGE_CATS_CLS-NEXT:                   isa 0x0
+MERGE_CATS_CLS-NEXT:                  name {{.*}} MyProtocol02
+MERGE_CATS_CLS-NEXT:             protocols 0x0
+MERGE_CATS_CLS-NEXT:           instanceMethods {{.*}} (struct method_list_t *)
+MERGE_CATS_CLS-NEXT:                entsize 24
+MERGE_CATS_CLS-NEXT:                  count 2
+MERGE_CATS_CLS-NEXT:                   name {{.*}} myProtocol02Method
+MERGE_CATS_CLS-NEXT:                  types {{.*}} v16@0:8
+MERGE_CATS_CLS-NEXT:                    imp 0x0
+MERGE_CATS_CLS-NEXT:                   name {{.*}} MyProtocol02Prop
 MERGE_CATS_CLS-NEXT:                  types {{.*}} i16@0:8
 MERGE_CATS_CLS-NEXT:                    imp 0x0
 MERGE_CATS_CLS-NEXT:              classMethods 0x0 (struct method_list_t *)
