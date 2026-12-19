@@ -4567,6 +4567,17 @@ SDValue SITargetLowering::LowerCall(CallLoweringInfo &CLI,
     }
   }
 
+  // Chain callees take over the whole stack, so they expect the stack base
+  // rather than the current SP in s32. This is 0, unless we reserve scratch
+  // for CWSR, in which case the FP already holds it.
+  if (IsChainCallConv && Info->isBottomOfStack()) {
+    SDValue StackBase =
+        Subtarget->getFrameLowering()->mayReserveScratchForCWSR(MF)
+            ? DAG.getCopyFromReg(Chain, DL, Info->getFrameOffsetReg(), MVT::i32)
+            : DAG.getConstant(0, DL, MVT::i32);
+    RegsToPass.emplace_back(AMDGPU::SGPR32, StackBase);
+  }
+
   const unsigned NumSpecialInputs = RegsToPass.size();
 
   MVT PtrVT = MVT::i32;
