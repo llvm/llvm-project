@@ -223,6 +223,11 @@ TEST_CPU_IS(c86_4g_m7, "c86-4g-m7")
 // CHECK: = icmp eq i32 [[LOAD]], 44
 TEST_CPU_IS(c86_4g_m8, "c86-4g-m8")
 
+// CHECK-LABEL: define{{.*}} void @test_coralrapids(
+// CHECK: [[LOAD:%[^ ]+]] = load i32, ptr getelementptr inbounds nuw (i8, ptr @__cpu_model, i64 8)
+// CHECK: = icmp eq i32 [[LOAD]], 45
+TEST_CPU_IS(coralrapids, "coralrapids")
+
 // Aliases
 
 // CHECK-LABEL: define{{.*}} void @test_emeraldrapids(

@@ -1169,6 +1169,12 @@ static StringRef getIntelProcessorTypeAndSubtype(unsigned Family,
       *Type = X86::INTEL_COREI7;
       *Subtype = X86::INTEL_COREI7_DIAMONDRAPIDS;
       break;
+    // Coral Rapids:
+    case 0x08:
+      CPU = "coralrapids";
+      *Type = X86::INTEL_COREI7;
+      *Subtype = X86::INTEL_COREI7_CORALRAPIDS;
+      break;
 
     default: // Unknown family 19 CPU.
       break;
@@ -2409,6 +2415,8 @@ StringMap<bool> sys::getHostCPUFeatures() {
       HasLeaf24 && EAX >= 1 &&
       !getX86CpuIDAndInfoEx(0x24, 0x1, &EAX, &EBX, &ECX, &EDX);
   Features["avx10v2aux"] = HasAVX10 && HasLeaf24Subleaf1 && ((ECX >> 3) & 1);
+  Features["avx10vpmldsabflydq"] =
+      HasAVX10 && HasLeaf24Subleaf1 && ((ECX >> 7) & 1);
 
   return Features;
 }

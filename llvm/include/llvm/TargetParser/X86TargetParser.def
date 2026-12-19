@@ -110,6 +110,7 @@ X86_CPU_SUBTYPE(HYGONFAM18H_C86_4G_M4,       "c86-4g-m4",              41)
 X86_CPU_SUBTYPE(HYGONFAM18H_C86_4G_M6,       "c86-4g-m6",              42)
 X86_CPU_SUBTYPE(HYGONFAM18H_C86_4G_M7,       "c86-4g-m7",              43)
 X86_CPU_SUBTYPE(HYGONFAM18H_C86_4G_M8,       "c86-4g-m8",              44)
+X86_CPU_SUBTYPE(INTEL_COREI7_CORALRAPIDS,    "coralrapids",            45)
 
 // Aliases
 X86_CPU_SUBTYPE(INTEL_COREI7_EMERALRAPIDS,   "emeraldrapids",          24)
@@ -267,6 +268,7 @@ X86_FEATURE       (EGPR,               "egpr")
 X86_FEATURE       (ZU,                 "zu")
 X86_FEATURE       (JMPABS,             "jmpabs")
 X86_FEATURE       (ACEV1,              "acev1")
+X86_FEATURE       (AVX10VPMLDSABFLYDQ, "avx10vpmldsabflydq")
 
 // These features aren't really CPU features, but the frontend can set them.
 X86_FEATURE       (RETPOLINE_EXTERNAL_THUNK,    "retpoline-external-thunk")

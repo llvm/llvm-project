@@ -503,6 +503,8 @@ Makes programs 10x faster by doing Special New Thing.
   instruction set.
 * Added `avx10.3` target feature and assembler and code generation support for
   the AVX10.3 `VPINTERLEAVE` instructions.
+* Added assembler and code generation support for the `AVX10_VPMLDSABFLYDQ`
+  instruction set.
 * AMD Bulldozer CPUs (bdver1/2/3/4) now only vectorize to 128-bit vector widths
   by default to improve multi-threaded performance.
 * The AMX intrinsics that name tile registers (`llvm.x86.tileloadd64`,
@@ -512,6 +514,7 @@ Makes programs 10x faster by doing Special New Thing.
   argument. Before, each one could read and write any memory, so loads of
   loop-invariant values weren't hoisted out of loops of tile operations.
 * `-mcpu=razorlake` is now supported.
+* `-mcpu=coralrapids` is now supported.
 
 * Non-temporal stores (`!nontemporal` metadata) now have the same
   memory-ordering semantics as normal stores, as is required by the LLVM IR

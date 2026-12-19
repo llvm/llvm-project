@@ -298,6 +298,8 @@ bool X86TargetInfo::handleTargetFeatures(std::vector<std::string> &Features,
       HasAVX10_3 = true;
     } else if (Feature == "+avx10v2aux") {
       HasAVX10_V2_AUX = true;
+    } else if (Feature == "+avx10vpmldsabflydq") {
+      HasAVX10VPMLDSABFLYDQ = true;
     } else if (Feature == "+avx512cd") {
       HasAVX512CD = true;
     } else if (Feature == "+avx512vpopcntdq") {
@@ -658,6 +660,7 @@ void X86TargetInfo::getTargetDefines(const LangOptions &Opts,
   case CK_Emeraldrapids:
   case CK_Clearwaterforest:
   case CK_Diamondrapids:
+  case CK_Coralrapids:
     // FIXME: Historically, we defined this legacy name, it would be nice to
     // remove it at some point. We've never exposed fine-grained names for
     // recent primary x86 CPUs, and we should keep it that way.
@@ -864,6 +867,8 @@ void X86TargetInfo::getTargetDefines(const LangOptions &Opts,
     Builder.defineMacro("__AVX10_3__");
   if (HasAVX10_V2_AUX)
     Builder.defineMacro("__AVX10_V2_AUX__");
+  if (HasAVX10VPMLDSABFLYDQ)
+    Builder.defineMacro("__AVX10VPMLDSABFLYDQ__");
   if (HasAVX512CD)
     Builder.defineMacro("__AVX512CD__");
   if (HasAVX512VPOPCNTDQ)
@@ -1119,6 +1124,7 @@ bool X86TargetInfo::isValidFeatureName(StringRef Name) const {
       .Case("avx10.2", true)
       .Case("avx10.3", true)
       .Case("avx10v2aux", true)
+      .Case("avx10vpmldsabflydq", true)
       .Case("avx2", true)
       .Case("avx512f", true)
       .Case("avx512cd", true)
@@ -1244,6 +1250,7 @@ bool X86TargetInfo::hasFeature(StringRef Feature) const {
       .Case("avx10.2", HasAVX10_2)
       .Case("avx10.3", HasAVX10_3)
       .Case("avx10v2aux", HasAVX10_V2_AUX)
+      .Case("avx10vpmldsabflydq", HasAVX10VPMLDSABFLYDQ)
       .Case("avx2", SSELevel >= AVX2)
       .Case("avx512f", SSELevel >= AVX512F)
       .Case("avx512cd", HasAVX512CD)
@@ -1676,6 +1683,7 @@ std::optional<unsigned> X86TargetInfo::getCPUCacheLineSize() const {
     case CK_Emeraldrapids:
     case CK_Clearwaterforest:
     case CK_Diamondrapids:
+    case CK_Coralrapids:
     case CK_KNL:
     case CK_KNM:
     // K7

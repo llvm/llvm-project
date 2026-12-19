@@ -118,6 +118,7 @@ enum ProcessorSubtypes {
   HYGONFAM18H_C86_4G_M6,
   HYGONFAM18H_C86_4G_M7,
   HYGONFAM18H_C86_4G_M8,
+  INTEL_COREI7_CORALRAPIDS,
   CPU_SUBTYPE_MAX
 };
 
@@ -667,6 +668,12 @@ getIntelProcessorTypeAndSubtype(unsigned Family, unsigned Model,
       CPU = "diamondrapids";
       Type = INTEL_COREI7;
       Subtype = INTEL_COREI7_DIAMONDRAPIDS;
+      break;
+    // Coral Rapids:
+    case 0x08:
+      CPU = "coralrapids";
+      Type = INTEL_COREI7;
+      Subtype = INTEL_COREI7_CORALRAPIDS;
       break;
 
     default: // Unknown family 19 CPU.

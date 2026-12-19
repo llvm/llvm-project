@@ -132,6 +132,8 @@ constexpr FeatureBitset FeaturesDiamondRapids =
     FeatureSM4 | FeatureEGPR | FeatureZU | FeatureCCMP | FeaturePush2Pop2 |
     FeaturePPX | FeatureNDD | FeatureNF | FeatureCF | FeatureJMPABS |
     FeatureMOVRS | FeatureAMX_MOVRS | FeatureAMX_AVX512 | FeatureAMX_FP8;
+constexpr FeatureBitset FeaturesCoralRapids =
+    FeaturesDiamondRapids | FeatureAVX10VPMLDSABFLYDQ;
 
 // Intel Atom processors.
 // Bonnell has feature parity with Core2 and adds MOVBE.
@@ -418,6 +420,8 @@ constexpr EnumStringDef<ProcInfo> ProcessorDefs[] = {
   { {"clearwaterforest"}, {CK_Lunarlake, FEATURE_AVX2, FeaturesClearwaterforest, 'p', false} },
   // Diamond Rapids microarchitecture based processors.
   { {"diamondrapids"}, {CK_Diamondrapids, FEATURE_AVX10_2, FeaturesDiamondRapids, 'z', false} },
+  // Coral Rapids microarchitecture based processors.
+  { {"coralrapids"}, {CK_Coralrapids, FEATURE_AVX10_2, FeaturesCoralRapids, 't', false} },
   // Knights Landing processor.
   { {"knl"}, {CK_KNL, FEATURE_AVX512F, FeaturesKNL, 'Z', false} },
   { {"mic_avx512"}, {CK_KNL, FEATURE_AVX512F, FeaturesKNL, 'Z', true} },
@@ -672,6 +676,7 @@ constexpr FeatureBitset ImpliedFeaturesAVX10_2 = FeatureAVX10_1;
 constexpr FeatureBitset ImpliedFeaturesAVX10_V2_AUX = FeatureAVX10_1;
 constexpr FeatureBitset ImpliedFeaturesAVX10_3 =
     FeatureAVX10_2 | FeatureAVX10_V2_AUX;
+constexpr FeatureBitset ImpliedFeaturesAVX10VPMLDSABFLYDQ = FeatureAVX10_1;
 
 // APX Features
 constexpr FeatureBitset ImpliedFeaturesEGPR = {};
