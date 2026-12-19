@@ -7,28 +7,39 @@
 //===----------------------------------------------------------------------===//
 
 #include "Plugins/Process/minidump/RegisterContextMinidump_ARM.h"
+#include "Plugins/Process/minidump/RegisterContextMinidump_x86.h"
 #include "Plugins/Process/minidump/RegisterContextMinidump_x86_32.h"
 #include "Plugins/Process/minidump/RegisterContextMinidump_x86_64.h"
-#include "Register/Linux/RegisterInfoLinux_i386.h"
 #include "lldb/Register/X86_32/ID.h"
 #include "lldb/Register/X86_64/ID.h"
-#include "Register/Linux/RegisterInfoLinux_x86_64.h"
 #include "lldb/Utility/DataBuffer.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Testing/Support/Error.h"
 #include "gtest/gtest.h"
 
 using namespace lldb_private;
 using namespace lldb_private::minidump;
 
-static uint32_t reg32(const DataBuffer &Buf, const RegisterInfo &Info) {
-  return *reinterpret_cast<const uint32_t *>(Buf.GetBytes() + Info.byte_offset);
+static uint64_t reg64(const ArchSpec &arch, const RegisterLayout &model,
+                      llvm::ArrayRef<uint8_t> bytes, RegisterID id) {
+  const auto *reg = model.GetSchema()->Find(id);
+  EXPECT_NE(reg, nullptr);
+  if (!reg)
+    return 0;
+  auto value = ReadMinidumpX86Register(arch, model, bytes, reg->id);
+  EXPECT_TRUE(bool(value));
+  if (!value) {
+    llvm::consumeError(value.takeError());
+    return 0;
+  }
+  return value->GetAsUInt64();
+}
+static uint32_t reg32(const ArchSpec &arch, const RegisterLayout &model,
+                      llvm::ArrayRef<uint8_t> bytes, uint32_t number) {
+  return reg64(arch, model, bytes, RegisterID{number});
 }
 
-static uint64_t reg64(const DataBuffer &Buf, const RegisterInfo &Info) {
-  return *reinterpret_cast<const uint64_t *>(Buf.GetBytes() + Info.byte_offset);
-}
-
-TEST(RegisterContextMinidump, ConvertMinidumpContext_x86_32) {
+TEST(RegisterContextMinidump, ReadMinidumpContext_x86_32) {
   MinidumpContext_x86_32 Context;
   Context.context_flags =
       static_cast<uint32_t>(MinidumpContext_x86_32_Flags::x86_32_Flag |
@@ -55,33 +66,45 @@ TEST(RegisterContextMinidump, ConvertMinidumpContext_x86_32) {
                                      sizeof(Context));
 
   ArchSpec arch("i386-pc-linux");
-  auto RegInterface = std::make_unique<RegisterInfoLinux_i386>(arch);
-  lldb::DataBufferSP Buf =
-      ConvertMinidumpContext_x86_32(ContextRef, RegInterface.get());
-  ASSERT_EQ(RegInterface->GetGPRSize(), Buf->GetByteSize());
+  auto result = CreateRegisterLayoutMinidump_x86(arch);
+  ASSERT_THAT_EXPECTED(result, llvm::Succeeded());
+  auto model = std::move(*result);
 
-  const RegisterInfo *Info = RegInterface->GetRegisterInfo();
-  ASSERT_NE(nullptr, Info);
-
-  EXPECT_EQ(Context.eax, reg32(*Buf, Info[registers::x86_32::id::eax]));
-  EXPECT_EQ(Context.ebx, reg32(*Buf, Info[registers::x86_32::id::ebx]));
-  EXPECT_EQ(Context.ecx, reg32(*Buf, Info[registers::x86_32::id::ecx]));
-  EXPECT_EQ(Context.edx, reg32(*Buf, Info[registers::x86_32::id::edx]));
-  EXPECT_EQ(Context.edi, reg32(*Buf, Info[registers::x86_32::id::edi]));
-  EXPECT_EQ(Context.esi, reg32(*Buf, Info[registers::x86_32::id::esi]));
-  EXPECT_EQ(Context.ebp, reg32(*Buf, Info[registers::x86_32::id::ebp]));
-  EXPECT_EQ(Context.esp, reg32(*Buf, Info[registers::x86_32::id::esp]));
-  EXPECT_EQ(Context.eip, reg32(*Buf, Info[registers::x86_32::id::eip]));
-  EXPECT_EQ(Context.eflags, reg32(*Buf, Info[registers::x86_32::id::eflags]));
-  EXPECT_EQ(Context.cs, reg32(*Buf, Info[registers::x86_32::id::cs]));
-  EXPECT_EQ(Context.fs, reg32(*Buf, Info[registers::x86_32::id::fs]));
-  EXPECT_EQ(Context.gs, reg32(*Buf, Info[registers::x86_32::id::gs]));
-  EXPECT_EQ(Context.ss, reg32(*Buf, Info[registers::x86_32::id::ss]));
-  EXPECT_EQ(Context.ds, reg32(*Buf, Info[registers::x86_32::id::ds]));
-  EXPECT_EQ(Context.es, reg32(*Buf, Info[registers::x86_32::id::es]));
+  EXPECT_EQ(Context.eax,
+            reg32(arch, model, ContextRef, registers::x86_32::id::eax));
+  EXPECT_EQ(Context.ebx,
+            reg32(arch, model, ContextRef, registers::x86_32::id::ebx));
+  EXPECT_EQ(Context.ecx,
+            reg32(arch, model, ContextRef, registers::x86_32::id::ecx));
+  EXPECT_EQ(Context.edx,
+            reg32(arch, model, ContextRef, registers::x86_32::id::edx));
+  EXPECT_EQ(Context.edi,
+            reg32(arch, model, ContextRef, registers::x86_32::id::edi));
+  EXPECT_EQ(Context.esi,
+            reg32(arch, model, ContextRef, registers::x86_32::id::esi));
+  EXPECT_EQ(Context.ebp,
+            reg32(arch, model, ContextRef, registers::x86_32::id::ebp));
+  EXPECT_EQ(Context.esp,
+            reg32(arch, model, ContextRef, registers::x86_32::id::esp));
+  EXPECT_EQ(Context.eip,
+            reg32(arch, model, ContextRef, registers::x86_32::id::eip));
+  EXPECT_EQ(Context.eflags,
+            reg32(arch, model, ContextRef, registers::x86_32::id::eflags));
+  EXPECT_EQ(Context.cs,
+            reg32(arch, model, ContextRef, registers::x86_32::id::cs));
+  EXPECT_EQ(Context.fs,
+            reg32(arch, model, ContextRef, registers::x86_32::id::fs));
+  EXPECT_EQ(Context.gs,
+            reg32(arch, model, ContextRef, registers::x86_32::id::gs));
+  EXPECT_EQ(Context.ss,
+            reg32(arch, model, ContextRef, registers::x86_32::id::ss));
+  EXPECT_EQ(Context.ds,
+            reg32(arch, model, ContextRef, registers::x86_32::id::ds));
+  EXPECT_EQ(Context.es,
+            reg32(arch, model, ContextRef, registers::x86_32::id::es));
 }
 
-TEST(RegisterContextMinidump, ConvertMinidumpContext_x86_64) {
+TEST(RegisterContextMinidump, ReadMinidumpContext_x86_64) {
   MinidumpContext_x86_64 Context;
   Context.context_flags =
       static_cast<uint32_t>(MinidumpContext_x86_64_Flags::x86_64_Flag |
@@ -116,36 +139,58 @@ TEST(RegisterContextMinidump, ConvertMinidumpContext_x86_64) {
                                      sizeof(Context));
 
   ArchSpec arch("x86_64-pc-linux");
-  auto RegInterface = std::make_unique<RegisterInfoLinux_x86_64>(arch);
-  lldb::DataBufferSP Buf =
-      ConvertMinidumpContext_x86_64(ContextRef, RegInterface.get());
-  ASSERT_EQ(RegInterface->GetGPRSize(), Buf->GetByteSize());
+  auto result = CreateRegisterLayoutMinidump_x86(arch);
+  ASSERT_THAT_EXPECTED(result, llvm::Succeeded());
+  auto model = std::move(*result);
 
-  const RegisterInfo *Info = RegInterface->GetRegisterInfo();
-  EXPECT_EQ(Context.rax, reg64(*Buf, Info[registers::x86_64::id::rax]));
-  EXPECT_EQ(Context.rbx, reg64(*Buf, Info[registers::x86_64::id::rbx]));
-  EXPECT_EQ(Context.rcx, reg64(*Buf, Info[registers::x86_64::id::rcx]));
-  EXPECT_EQ(Context.rdx, reg64(*Buf, Info[registers::x86_64::id::rdx]));
-  EXPECT_EQ(Context.rdi, reg64(*Buf, Info[registers::x86_64::id::rdi]));
-  EXPECT_EQ(Context.rsi, reg64(*Buf, Info[registers::x86_64::id::rsi]));
-  EXPECT_EQ(Context.rbp, reg64(*Buf, Info[registers::x86_64::id::rbp]));
-  EXPECT_EQ(Context.rsp, reg64(*Buf, Info[registers::x86_64::id::rsp]));
-  EXPECT_EQ(Context.r8, reg64(*Buf, Info[registers::x86_64::id::r8]));
-  EXPECT_EQ(Context.r9, reg64(*Buf, Info[registers::x86_64::id::r9]));
-  EXPECT_EQ(Context.r10, reg64(*Buf, Info[registers::x86_64::id::r10]));
-  EXPECT_EQ(Context.r11, reg64(*Buf, Info[registers::x86_64::id::r11]));
-  EXPECT_EQ(Context.r12, reg64(*Buf, Info[registers::x86_64::id::r12]));
-  EXPECT_EQ(Context.r13, reg64(*Buf, Info[registers::x86_64::id::r13]));
-  EXPECT_EQ(Context.r14, reg64(*Buf, Info[registers::x86_64::id::r14]));
-  EXPECT_EQ(Context.r15, reg64(*Buf, Info[registers::x86_64::id::r15]));
-  EXPECT_EQ(Context.rip, reg64(*Buf, Info[registers::x86_64::id::rip]));
-  EXPECT_EQ(Context.eflags, reg64(*Buf, Info[registers::x86_64::id::rflags]));
-  EXPECT_EQ(Context.cs, reg64(*Buf, Info[registers::x86_64::id::cs]));
-  EXPECT_EQ(Context.fs, reg64(*Buf, Info[registers::x86_64::id::fs]));
-  EXPECT_EQ(Context.gs, reg64(*Buf, Info[registers::x86_64::id::gs]));
-  EXPECT_EQ(Context.ss, reg64(*Buf, Info[registers::x86_64::id::ss]));
-  EXPECT_EQ(Context.ds, reg64(*Buf, Info[registers::x86_64::id::ds]));
-  EXPECT_EQ(Context.es, reg64(*Buf, Info[registers::x86_64::id::es]));
+  EXPECT_EQ(Context.rax, reg64(arch, model, ContextRef,
+                               RegisterID{registers::x86_64::id::rax}));
+  EXPECT_EQ(Context.rbx, reg64(arch, model, ContextRef,
+                               RegisterID{registers::x86_64::id::rbx}));
+  EXPECT_EQ(Context.rcx, reg64(arch, model, ContextRef,
+                               RegisterID{registers::x86_64::id::rcx}));
+  EXPECT_EQ(Context.rdx, reg64(arch, model, ContextRef,
+                               RegisterID{registers::x86_64::id::rdx}));
+  EXPECT_EQ(Context.rdi, reg64(arch, model, ContextRef,
+                               RegisterID{registers::x86_64::id::rdi}));
+  EXPECT_EQ(Context.rsi, reg64(arch, model, ContextRef,
+                               RegisterID{registers::x86_64::id::rsi}));
+  EXPECT_EQ(Context.rbp, reg64(arch, model, ContextRef,
+                               RegisterID{registers::x86_64::id::rbp}));
+  EXPECT_EQ(Context.rsp, reg64(arch, model, ContextRef,
+                               RegisterID{registers::x86_64::id::rsp}));
+  EXPECT_EQ(Context.r8, reg64(arch, model, ContextRef,
+                              RegisterID{registers::x86_64::id::r8}));
+  EXPECT_EQ(Context.r9, reg64(arch, model, ContextRef,
+                              RegisterID{registers::x86_64::id::r9}));
+  EXPECT_EQ(Context.r10, reg64(arch, model, ContextRef,
+                               RegisterID{registers::x86_64::id::r10}));
+  EXPECT_EQ(Context.r11, reg64(arch, model, ContextRef,
+                               RegisterID{registers::x86_64::id::r11}));
+  EXPECT_EQ(Context.r12, reg64(arch, model, ContextRef,
+                               RegisterID{registers::x86_64::id::r12}));
+  EXPECT_EQ(Context.r13, reg64(arch, model, ContextRef,
+                               RegisterID{registers::x86_64::id::r13}));
+  EXPECT_EQ(Context.r14, reg64(arch, model, ContextRef,
+                               RegisterID{registers::x86_64::id::r14}));
+  EXPECT_EQ(Context.r15, reg64(arch, model, ContextRef,
+                               RegisterID{registers::x86_64::id::r15}));
+  EXPECT_EQ(Context.rip, reg64(arch, model, ContextRef,
+                               RegisterID{registers::x86_64::id::rip}));
+  EXPECT_EQ(Context.eflags, reg64(arch, model, ContextRef,
+                                  RegisterID{registers::x86_64::id::rflags}));
+  EXPECT_EQ(Context.cs, reg64(arch, model, ContextRef,
+                              RegisterID{registers::x86_64::id::cs}));
+  EXPECT_EQ(Context.fs, reg64(arch, model, ContextRef,
+                              RegisterID{registers::x86_64::id::fs}));
+  EXPECT_EQ(Context.gs, reg64(arch, model, ContextRef,
+                              RegisterID{registers::x86_64::id::gs}));
+  EXPECT_EQ(Context.ss, reg64(arch, model, ContextRef,
+                              RegisterID{registers::x86_64::id::ss}));
+  EXPECT_EQ(Context.ds, reg64(arch, model, ContextRef,
+                              RegisterID{registers::x86_64::id::ds}));
+  EXPECT_EQ(Context.es, reg64(arch, model, ContextRef,
+                              RegisterID{registers::x86_64::id::es}));
 }
 
 static void TestARMRegInfo(const lldb_private::RegisterInfo *info) {
@@ -199,5 +244,69 @@ TEST(RegisterContextMinidump, CheckRegisterContextMinidump_ARM) {
     reg_info = RegisterContextMinidump_ARM::GetRegisterInfoAtIndexStatic(reg,
                                                                          false);
     TestARMRegInfo(reg_info);
+  }
+}
+
+TEST(RegisterContextMinidump, RejectsAbsentRegisterSetsAndTruncatedContexts) {
+  ArchSpec arch("x86_64-pc-windows");
+  auto result = CreateRegisterLayoutMinidump_x86(arch);
+  ASSERT_THAT_EXPECTED(result, llvm::Succeeded());
+  auto model = std::move(*result);
+  MinidumpContext_x86_64 context{};
+  context.context_flags =
+      static_cast<uint32_t>(MinidumpContext_x86_64_Flags::x86_64_Flag);
+  llvm::ArrayRef<uint8_t> bytes(reinterpret_cast<const uint8_t *>(&context),
+                                sizeof(context));
+  const auto *rax = model.GetSchema()->FindByNumber(lldb::eRegisterKindLLDB,
+                                                    registers::x86_64::id::rax);
+  auto absent = ReadMinidumpX86Register(arch, model, bytes, rax->id);
+  EXPECT_FALSE(bool(absent));
+  if (!absent)
+    llvm::consumeError(absent.takeError());
+  auto truncated =
+      ReadMinidumpX86Register(arch, model, bytes.take_front(8), rax->id);
+  EXPECT_FALSE(bool(truncated));
+  if (!truncated)
+    llvm::consumeError(truncated.takeError());
+}
+
+TEST(RegisterContextMinidump, ResolvesValuesByIDRatherThanExternalNumber) {
+  ArchSpec arch("x86_64-pc-windows");
+  MinidumpContext_x86_64 context{};
+  context.context_flags =
+      static_cast<uint32_t>(MinidumpContext_x86_64_Flags::x86_64_Flag |
+                            MinidumpContext_x86_64_Flags::Integer);
+  context.rax = 0x123456789abcdef0;
+  RegisterDescriptor reg;
+  reg.id = RegisterID{101};
+  reg.name = "rax";
+  reg.byte_size = 8;
+  reg.numbers[lldb::eRegisterKindLLDB] = 79;
+  auto description = RegisterSchema::Build({reg});
+  ASSERT_THAT_EXPECTED(description, llvm::Succeeded());
+  RegisterLayoutBuilder layout_builder(
+      std::make_shared<RegisterSchema>(*description), lldb::eByteOrderLittle);
+  layout_builder.AddBuffer(RegisterBufferID{0}, sizeof(context));
+  auto location = RegisterLocation::InBuffer(
+      RegisterBufferID{0}, offsetof(MinidumpContext_x86_64, rax), 8);
+  layout_builder.AddLocation(RegisterID{101}, std::move(location));
+  llvm::ArrayRef<uint8_t> bytes(reinterpret_cast<const uint8_t *>(&context),
+                                sizeof(context));
+  auto layout = llvm::cantFail(std::move(layout_builder).Build());
+  auto value = ReadMinidumpX86Register(arch, layout, bytes, RegisterID{101});
+  ASSERT_THAT_EXPECTED(value, llvm::Succeeded());
+  EXPECT_EQ(value->GetAsUInt64(), context.rax);
+  EXPECT_THAT_EXPECTED(
+      ReadMinidumpX86Register(arch, layout, bytes, RegisterID{79}),
+      llvm::Failed());
+}
+
+TEST(RegisterContextMinidump,
+     RejectsUnsupportedOperatingSystemsAndArchitectures) {
+  for (const char *triple : {"x86_64-unknown-unknown", "i386-unknown-freebsd",
+                             "aarch64-pc-windows"}) {
+    SCOPED_TRACE(triple);
+    EXPECT_THAT_EXPECTED(CreateRegisterLayoutMinidump_x86(ArchSpec(triple)),
+                         llvm::Failed());
   }
 }
