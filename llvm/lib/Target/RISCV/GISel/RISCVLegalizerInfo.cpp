@@ -680,7 +680,18 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .libcallFor({{f64, f32}})
       .libcallFor(ST.is64Bit(), {{f128, f32}, {f128, f64}});
 
+  // Vector compares need vector support for the FP element type.
+  LegalityPredicate FCmpVecPred = [=, &ST](const LegalityQuery &Query) {
+    LLT EltTy = Query.Types[1].getElementType();
+    return (EltTy == f16 && ST.hasVInstructionsF16()) ||
+           (EltTy == f32 && ST.hasVInstructionsF32()) ||
+           (EltTy == f64 && ST.hasVInstructionsF64());
+  };
+
   getActionDefinitionsBuilder(G_FCMP)
+      // Vector predicates without an instruction are rewritten.
+      .customIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST),
+                    typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST), FCmpVecPred))
       .legalFor(ST.hasStdExtF(), {{sXLen, f32}})
       .legalFor(ST.hasStdExtD(), {{sXLen, f64}})
       .legalFor(ST.hasStdExtZfh(), {{sXLen, f16}})
@@ -1901,6 +1912,30 @@ bool RISCVLegalizerInfo::legalizeSelect(MachineInstr &MI,
   return true;
 }
 
+bool RISCVLegalizerInfo::legalizeFCmp(MachineInstr &MI,
+                                      MachineIRBuilder &MIB) const {
+  auto &Cmp = cast<GFCmp>(MI);
+  CmpInst::Predicate Pred = Cmp.getCond();
+
+  switch (Pred) {
+  case CmpInst::FCMP_OEQ:
+  case CmpInst::FCMP_OLT:
+  case CmpInst::FCMP_OLE:
+  case CmpInst::FCMP_UNE:
+    // These map directly to vmfeq, vmflt, vmfle and vmfne.
+    return true;
+  case CmpInst::FCMP_OGT:
+  case CmpInst::FCMP_OGE:
+    // Swap the operands to use vmflt and vmfle.
+    MIB.buildFCmp(CmpInst::getSwappedPredicate(Pred), Cmp.getReg(0),
+                  Cmp.getRHSReg(), Cmp.getLHSReg(), MI.getFlags());
+    MI.eraseFromParent();
+    return true;
+  default:
+    return false;
+  }
+}
+
 bool RISCVLegalizerInfo::legalizeInsertSubvector(MachineInstr &MI,
                                                  LegalizerHelper &Helper,
                                                  MachineIRBuilder &MIB) const {
@@ -2366,6 +2401,8 @@ bool RISCVLegalizerInfo::legalizeCustom(
     return legalizeInsertVectorElt(MI, MIRBuilder);
   case TargetOpcode::G_SELECT:
     return legalizeSelect(MI, MIRBuilder);
+  case TargetOpcode::G_FCMP:
+    return legalizeFCmp(MI, MIRBuilder);
   case TargetOpcode::G_BITREVERSE:
     return legalizeBitreverse(MI, MIRBuilder);
   case TargetOpcode::G_LOAD:

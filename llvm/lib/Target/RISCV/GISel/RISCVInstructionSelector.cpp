@@ -2466,6 +2466,10 @@ bool RISCVInstructionSelector::selectFPCompare(MachineInstr &MI) const {
   Register LHS = CmpMI.getLHSReg();
   Register RHS = CmpMI.getRHSReg();
 
+  // Vector compares are selected by the imported patterns.
+  if (MRI->getType(LHS).isVector())
+    return false;
+
   unsigned Size = MRI->getType(LHS).getSizeInBits();
   assert((Size == 16 || Size == 32 || Size == 64) && "Unexpected size");
 
