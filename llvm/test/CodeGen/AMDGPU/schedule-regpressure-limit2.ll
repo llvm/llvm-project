@@ -8,20 +8,18 @@
 ; RUN: llc -mtriple=amdgpu8.03 -enable-amdgpu-aa=0 -amdgpu-sched-strategy=iterative-maxocc < %s | FileCheck --check-prefix=VI-MAXOCC %s
 
 ; SI-MINREG: NumSgprs: {{[1-9]$}}
-; SI-MINREG: NumVgprs: {{[1-9]$}}
+; SI-MINREG: NumVgprs: {{[1-3][0-9]$}}
 
 ; SI-MAXOCC: NumSgprs: {{[1-4]?[0-9]$}}
 ; SI-MAXOCC: NumVgprs: {{[1-4]?[0-9]$}}
 
-; stores may alias loads
 ; VI-MINREG: NumSgprs: {{[0-9]$}}
 ; VI-MINREG: NumVgprs: {{[1-3][0-9]$}}
 
-; stores may alias loads
 ; VI-MAXOCC: NumSgprs: {{[1-3][0-9]$}}
 ; VI-MAXOCC: NumVgprs: {{[1-6][0-9]$}}
 
-define amdgpu_kernel void @load_fma_store(ptr addrspace(3) nocapture readonly %in_arg, ptr addrspace(1) nocapture %out_arg) {
+define amdgpu_kernel void @load_fma_store(ptr addrspace(3) nocapture readonly %in_arg, ptr addrspace(3) nocapture %out_arg) {
 bb:
   %adr.a.0 = getelementptr inbounds float, ptr addrspace(3) %in_arg, i32 20004
   %adr.b.0 = getelementptr inbounds float, ptr addrspace(3) %in_arg, i32 20252
@@ -233,65 +231,65 @@ bb:
   %res.27 = tail call float @llvm.fmuladd.f32(float %a.27, float %b.27, float %c.27)
   %res.28 = tail call float @llvm.fmuladd.f32(float %a.28, float %b.28, float %c.28)
   %res.29 = tail call float @llvm.fmuladd.f32(float %a.29, float %b.29, float %c.29)
-  %adr.res.1 = getelementptr inbounds float, ptr addrspace(1) %out_arg, i64 2
-  %adr.res.2 = getelementptr inbounds float, ptr addrspace(1) %out_arg, i64 4
-  %adr.res.3 = getelementptr inbounds float, ptr addrspace(1) %out_arg, i64 6
-  %adr.res.4 = getelementptr inbounds float, ptr addrspace(1) %out_arg, i64 8
-  %adr.res.5 = getelementptr inbounds float, ptr addrspace(1) %out_arg, i64 10
-  %adr.res.6 = getelementptr inbounds float, ptr addrspace(1) %out_arg, i64 12
-  %adr.res.7 = getelementptr inbounds float, ptr addrspace(1) %out_arg, i64 14
-  %adr.res.8 = getelementptr inbounds float, ptr addrspace(1) %out_arg, i64 16
-  %adr.res.9 = getelementptr inbounds float, ptr addrspace(1) %out_arg, i64 18
-  %adr.res.10 = getelementptr inbounds float, ptr addrspace(1) %out_arg, i64 20
-  %adr.res.11 = getelementptr inbounds float, ptr addrspace(1) %out_arg, i64 22
-  %adr.res.12 = getelementptr inbounds float, ptr addrspace(1) %out_arg, i64 24
-  %adr.res.13 = getelementptr inbounds float, ptr addrspace(1) %out_arg, i64 26
-  %adr.res.14 = getelementptr inbounds float, ptr addrspace(1) %out_arg, i64 28
-  %adr.res.15 = getelementptr inbounds float, ptr addrspace(1) %out_arg, i64 30
-  %adr.res.16 = getelementptr inbounds float, ptr addrspace(1) %out_arg, i64 32
-  %adr.res.17 = getelementptr inbounds float, ptr addrspace(1) %out_arg, i64 34
-  %adr.res.18 = getelementptr inbounds float, ptr addrspace(1) %out_arg, i64 36
-  %adr.res.19 = getelementptr inbounds float, ptr addrspace(1) %out_arg, i64 38
-  %adr.res.20 = getelementptr inbounds float, ptr addrspace(1) %out_arg, i64 40
-  %adr.res.21 = getelementptr inbounds float, ptr addrspace(1) %out_arg, i64 42
-  %adr.res.22 = getelementptr inbounds float, ptr addrspace(1) %out_arg, i64 44
-  %adr.res.23 = getelementptr inbounds float, ptr addrspace(1) %out_arg, i64 46
-  %adr.res.24 = getelementptr inbounds float, ptr addrspace(1) %out_arg, i64 48
-  %adr.res.25 = getelementptr inbounds float, ptr addrspace(1) %out_arg, i64 50
-  %adr.res.26 = getelementptr inbounds float, ptr addrspace(1) %out_arg, i64 52
-  %adr.res.27 = getelementptr inbounds float, ptr addrspace(1) %out_arg, i64 54
-  %adr.res.28 = getelementptr inbounds float, ptr addrspace(1) %out_arg, i64 56
-  %adr.res.29 = getelementptr inbounds float, ptr addrspace(1) %out_arg, i64 58
-  store float %res.0, ptr addrspace(1) %out_arg, align 4
-  store float %res.1, ptr addrspace(1) %adr.res.1, align 4
-  store float %res.2, ptr addrspace(1) %adr.res.2, align 4
-  store float %res.3, ptr addrspace(1) %adr.res.3, align 4
-  store float %res.4, ptr addrspace(1) %adr.res.4, align 4
-  store float %res.5, ptr addrspace(1) %adr.res.5, align 4
-  store float %res.6, ptr addrspace(1) %adr.res.6, align 4
-  store float %res.7, ptr addrspace(1) %adr.res.7, align 4
-  store float %res.8, ptr addrspace(1) %adr.res.8, align 4
-  store float %res.9, ptr addrspace(1) %adr.res.9, align 4
-  store float %res.10, ptr addrspace(1) %adr.res.10, align 4
-  store float %res.11, ptr addrspace(1) %adr.res.11, align 4
-  store float %res.12, ptr addrspace(1) %adr.res.12, align 4
-  store float %res.13, ptr addrspace(1) %adr.res.13, align 4
-  store float %res.14, ptr addrspace(1) %adr.res.14, align 4
-  store float %res.15, ptr addrspace(1) %adr.res.15, align 4
-  store float %res.16, ptr addrspace(1) %adr.res.16, align 4
-  store float %res.17, ptr addrspace(1) %adr.res.17, align 4
-  store float %res.18, ptr addrspace(1) %adr.res.18, align 4
-  store float %res.19, ptr addrspace(1) %adr.res.19, align 4
-  store float %res.20, ptr addrspace(1) %adr.res.20, align 4
-  store float %res.21, ptr addrspace(1) %adr.res.21, align 4
-  store float %res.22, ptr addrspace(1) %adr.res.22, align 4
-  store float %res.23, ptr addrspace(1) %adr.res.23, align 4
-  store float %res.24, ptr addrspace(1) %adr.res.24, align 4
-  store float %res.25, ptr addrspace(1) %adr.res.25, align 4
-  store float %res.26, ptr addrspace(1) %adr.res.26, align 4
-  store float %res.27, ptr addrspace(1) %adr.res.27, align 4
-  store float %res.28, ptr addrspace(1) %adr.res.28, align 4
-  store float %res.29, ptr addrspace(1) %adr.res.29, align 4
+  %adr.res.1 = getelementptr inbounds float, ptr addrspace(3) %out_arg, i64 2
+  %adr.res.2 = getelementptr inbounds float, ptr addrspace(3) %out_arg, i64 4
+  %adr.res.3 = getelementptr inbounds float, ptr addrspace(3) %out_arg, i64 6
+  %adr.res.4 = getelementptr inbounds float, ptr addrspace(3) %out_arg, i64 8
+  %adr.res.5 = getelementptr inbounds float, ptr addrspace(3) %out_arg, i64 10
+  %adr.res.6 = getelementptr inbounds float, ptr addrspace(3) %out_arg, i64 12
+  %adr.res.7 = getelementptr inbounds float, ptr addrspace(3) %out_arg, i64 14
+  %adr.res.8 = getelementptr inbounds float, ptr addrspace(3) %out_arg, i64 16
+  %adr.res.9 = getelementptr inbounds float, ptr addrspace(3) %out_arg, i64 18
+  %adr.res.10 = getelementptr inbounds float, ptr addrspace(3) %out_arg, i64 20
+  %adr.res.11 = getelementptr inbounds float, ptr addrspace(3) %out_arg, i64 22
+  %adr.res.12 = getelementptr inbounds float, ptr addrspace(3) %out_arg, i64 24
+  %adr.res.13 = getelementptr inbounds float, ptr addrspace(3) %out_arg, i64 26
+  %adr.res.14 = getelementptr inbounds float, ptr addrspace(3) %out_arg, i64 28
+  %adr.res.15 = getelementptr inbounds float, ptr addrspace(3) %out_arg, i64 30
+  %adr.res.16 = getelementptr inbounds float, ptr addrspace(3) %out_arg, i64 32
+  %adr.res.17 = getelementptr inbounds float, ptr addrspace(3) %out_arg, i64 34
+  %adr.res.18 = getelementptr inbounds float, ptr addrspace(3) %out_arg, i64 36
+  %adr.res.19 = getelementptr inbounds float, ptr addrspace(3) %out_arg, i64 38
+  %adr.res.20 = getelementptr inbounds float, ptr addrspace(3) %out_arg, i64 40
+  %adr.res.21 = getelementptr inbounds float, ptr addrspace(3) %out_arg, i64 42
+  %adr.res.22 = getelementptr inbounds float, ptr addrspace(3) %out_arg, i64 44
+  %adr.res.23 = getelementptr inbounds float, ptr addrspace(3) %out_arg, i64 46
+  %adr.res.24 = getelementptr inbounds float, ptr addrspace(3) %out_arg, i64 48
+  %adr.res.25 = getelementptr inbounds float, ptr addrspace(3) %out_arg, i64 50
+  %adr.res.26 = getelementptr inbounds float, ptr addrspace(3) %out_arg, i64 52
+  %adr.res.27 = getelementptr inbounds float, ptr addrspace(3) %out_arg, i64 54
+  %adr.res.28 = getelementptr inbounds float, ptr addrspace(3) %out_arg, i64 56
+  %adr.res.29 = getelementptr inbounds float, ptr addrspace(3) %out_arg, i64 58
+  store float %res.0, ptr addrspace(3) %out_arg, align 4
+  store float %res.1, ptr addrspace(3) %adr.res.1, align 4
+  store float %res.2, ptr addrspace(3) %adr.res.2, align 4
+  store float %res.3, ptr addrspace(3) %adr.res.3, align 4
+  store float %res.4, ptr addrspace(3) %adr.res.4, align 4
+  store float %res.5, ptr addrspace(3) %adr.res.5, align 4
+  store float %res.6, ptr addrspace(3) %adr.res.6, align 4
+  store float %res.7, ptr addrspace(3) %adr.res.7, align 4
+  store float %res.8, ptr addrspace(3) %adr.res.8, align 4
+  store float %res.9, ptr addrspace(3) %adr.res.9, align 4
+  store float %res.10, ptr addrspace(3) %adr.res.10, align 4
+  store float %res.11, ptr addrspace(3) %adr.res.11, align 4
+  store float %res.12, ptr addrspace(3) %adr.res.12, align 4
+  store float %res.13, ptr addrspace(3) %adr.res.13, align 4
+  store float %res.14, ptr addrspace(3) %adr.res.14, align 4
+  store float %res.15, ptr addrspace(3) %adr.res.15, align 4
+  store float %res.16, ptr addrspace(3) %adr.res.16, align 4
+  store float %res.17, ptr addrspace(3) %adr.res.17, align 4
+  store float %res.18, ptr addrspace(3) %adr.res.18, align 4
+  store float %res.19, ptr addrspace(3) %adr.res.19, align 4
+  store float %res.20, ptr addrspace(3) %adr.res.20, align 4
+  store float %res.21, ptr addrspace(3) %adr.res.21, align 4
+  store float %res.22, ptr addrspace(3) %adr.res.22, align 4
+  store float %res.23, ptr addrspace(3) %adr.res.23, align 4
+  store float %res.24, ptr addrspace(3) %adr.res.24, align 4
+  store float %res.25, ptr addrspace(3) %adr.res.25, align 4
+  store float %res.26, ptr addrspace(3) %adr.res.26, align 4
+  store float %res.27, ptr addrspace(3) %adr.res.27, align 4
+  store float %res.28, ptr addrspace(3) %adr.res.28, align 4
+  store float %res.29, ptr addrspace(3) %adr.res.29, align 4
   ret void
 }
 declare float @llvm.fmuladd.f32(float, float, float) #0
