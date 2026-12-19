@@ -107,6 +107,7 @@ static bool splitGlobal(GlobalVariable &GV) {
   GV.getMetadata(LLVMContext::MD_type, Types);
 
   IntegerType *Int32Ty = Type::getInt32Ty(GV.getContext());
+  Align GVAlign = GV.getPointerAlignment(DL);
 
   std::vector<GlobalVariable *> SplitGlobals(Init->getNumOperands());
   for (unsigned I = 0; I != Init->getNumOperands(); ++I) {
@@ -121,6 +122,11 @@ static bool splitGlobal(GlobalVariable &GV) {
     unsigned SplitEnd = (I == Init->getNumOperands() - 1)
                             ? SL->getSizeInBytes()
                             : SL->getElementOffset(I + 1);
+
+    // Users of the piece may rely on the alignment GV had at this offset.
+    Align SplitAlign = commonAlignment(GVAlign, SplitBegin);
+    if (SplitAlign > SplitGV->getPointerAlignment(DL))
+      SplitGV->setAlignment(SplitAlign);
 
     // Rebuild type metadata, adjusting by the split offset.
     // FIXME: See if we can use DW_OP_piece to preserve debug metadata here.
