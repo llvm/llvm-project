@@ -230,6 +230,13 @@ static bool populateDependencyMatrix(const ScalarOptions &Opts,
           Dep.push_back('I');
         }
 
+        // When the last loop of the selected subnest has subloops, Src and Dst
+        // may share loops below the subnest. Drop the levels of those loops.
+        // They are inside every loop of the subnest, so they don't affect
+        // whether two loops of the subnest can be interchanged.
+        if (Dep.size() > L->getLoopDepth() + Level - 1)
+          Dep.resize(L->getLoopDepth() + Level - 1);
+
         // Dependence analysis reports levels for the full enclosing loop nest.
         // Keep only the suffix that corresponds to the selected perfect
         // subnest.
@@ -400,9 +407,19 @@ static bool hasSupportedLoopDepth(const ScalarOptions &Opts,
   return true;
 }
 
+/// Return true if \p L, or a loop inside it, has more than one subloop.
+static bool containsSiblingSubLoops(const Loop *L) {
+  return any_of(L->getLoopsInPreorder(), [](const Loop *SubL) {
+    return SubL->getSubLoops().size() > 1;
+  });
+}
+
 static bool isComputableLoopNest(ScalarEvolution *SE,
                                  ArrayRef<Loop *> LoopList) {
-  for (Loop *L : LoopList) {
+  // The last loop of the list may contain other loops, so check every loop in
+  // the nest. If one of them may not terminate, some iterations of the loops
+  // in the list may never be executed, and an interchange could execute them.
+  for (Loop *L : LoopList.front()->getLoopsInPreorder()) {
     const SCEV *ExitCountOuter = SE->getBackedgeTakenCount(L);
     if (isa<SCEVCouldNotCompute>(ExitCountOuter)) {
       LLVM_DEBUG(dbgs() << "Couldn't compute backedge count\n");
@@ -701,11 +718,16 @@ struct LoopInterchange {
   /// Then collectPerfectNests() will return:
   /// - [Loop2, Loop3]
   /// - [Loop4, Loop5]
+  ///
+  /// A list ends at an innermost loop or at a loop with more than one subloop,
+  /// and every other loop in it has exactly one subloop. If Loop 1 were the
+  /// only subloop of another loop, Loop 0, then [Loop0, Loop1] would be
+  /// returned as well.
   static SmallVector<SmallVector<Loop *, 8>, 4>
   collectPerfectNests(LoopNest &LN) {
     SmallVector<SmallVector<Loop *, 8>, 4> LoopLists;
     for (Loop *L : LN.getLoops()) {
-      if (!L->isInnermost())
+      if (L->getSubLoops().size() == 1)
         continue;
 
       SmallVector<Loop *, 8> LoopList;
@@ -1390,14 +1412,19 @@ bool LoopInterchangeLegality::isInnerReduction(
 }
 
 bool LoopInterchangeLegality::checkInductionsAndReductions(Loop *OuterLoop) {
-  auto ChildLoop = [](Loop *L) {
-    assert(L->getSubLoops().size() <= 1 &&
-           "Expect at most one child loop for now.");
-    return L->getSubLoops().empty() ? nullptr : L->getSubLoops().front();
-  };
+  assert(OuterLoop->getSubLoops().size() == 1 &&
+         "Expect exactly one child loop of the outer loop.");
+  Loop *InnerLoop = OuterLoop->getSubLoops().front();
 
-  Loop *InnerLoop = ChildLoop(OuterLoop);
-  for (Loop *CurLoop = OuterLoop; CurLoop; CurLoop = ChildLoop(CurLoop)) {
+  // The inner loop, or a loop below it, may have sibling subloops, so visit
+  // every loop in the nest rather than a single chain of loops.
+  SmallVector<Loop *, 4> NestLoops = OuterLoop->getLoopsInPreorder();
+
+  // reduction2Memory() expects the reduction to be in the innermost loop of a
+  // chain of loops.
+  bool HasSiblingSubLoops = containsSiblingSubLoops(OuterLoop);
+
+  for (Loop *CurLoop : NestLoops) {
     for (PHINode &PHI : CurLoop->getHeader()->phis()) {
       InductionDescriptor ID;
       if (InductionDescriptor::isInductionPHI(&PHI, CurLoop, SE, ID)) {
@@ -1462,6 +1489,7 @@ bool LoopInterchangeLegality::checkInductionsAndReductions(Loop *OuterLoop) {
         if (OuterInnerReductions.count(&PHI)) {
           LLVM_DEBUG(dbgs() << "Found a reduction across the outer loop.\n");
         } else if (Opts.loop_interchange_reduction_to_mem &&
+                   !HasSiblingSubLoops &&
                    isInnerReduction(CurLoop, &PHI, HasNoWrapReductions)) {
           LLVM_DEBUG(dbgs() << "Found a reduction in the inner loop: \n"
                             << PHI << '\n');
@@ -1993,6 +2021,14 @@ int LoopInterchangeProfitability::getInstrOrderCost() {
 std::optional<bool>
 LoopInterchangeProfitability::isProfitablePerLoopCacheAnalysis(
     const DenseMap<const Loop *, unsigned> &CostMap, CacheCost *CC) {
+  // FIXME: LoopCacheAnalysis computes the costs from the accesses in a single
+  // innermost loop. If the inner loop or a loop inside it has sibling subloops,
+  // the costs ignore the accesses in all but one of them (see #198694), so
+  // this rule doesn't apply. Remove this check once LoopCacheAnalysis handles
+  // such loop nests.
+  if (containsSiblingSubLoops(InnerLoop))
+    return std::nullopt;
+
   // This is the new cost model returned from loop cache analysis.
   // A smaller index means the loop should be placed an outer loop, and vice
   // versa.
@@ -2053,6 +2089,14 @@ static bool canVectorize(const CharMatrix &DepMatrix, unsigned LoopId) {
 
 std::optional<bool> LoopInterchangeProfitability::isProfitableForVectorization(
     unsigned InnerLoopId, unsigned OuterLoopId, CharMatrix &DepMatrix) {
+  // This rule favors moving a loop that can be vectorized inside one that
+  // cannot. That only helps if the loop becomes innermost: by default the
+  // vectorizer only handles innermost loops. If the inner loop or a loop
+  // inside it has sibling subloops, neither loop can become innermost, so
+  // this rule doesn't apply.
+  if (containsSiblingSubLoops(InnerLoop))
+    return std::nullopt;
+
   // If the outer loop cannot be vectorized, it is not profitable to move this
   // to inner position.
   if (!canVectorize(DepMatrix, OuterLoopId))

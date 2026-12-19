@@ -4,10 +4,11 @@
 
 ; This test documents a currently missed optimization opportunity.
 ;
-; collectPerfectNests() walks up from each innermost loop and stops as soon as
-; it reaches a loop with more than one subloop. But because [loop.i, loop.j] is never put in
-; any LoopList, the pass never analyses or attempts that interchange — the
-; opportunity is silently missed.
+; loop.k is the first loop with more than one subloop, so
+; [loop.i, loop.j, loop.k] is a LoopList. The stores in the subloops of loop.k
+; do not depend on these three loops, so their direction vectors have '*' for
+; all of them, and no interchange in this LoopList is attempted. The
+; interchange of loop.i and loop.j is missed.
 ;
 ; Corresponding C code:
 ;
@@ -24,6 +25,12 @@
 ;       }
 ;     }
 ;
+;
+; CHECK:      Processing LoopList of size = 3 containing the following loops:
+; CHECK-NEXT:   - Loop at depth 1 containing: %loop.i.header<header>
+; CHECK:        - Loop at depth 2 containing: %loop.j.header<header>
+; CHECK:        - Loop at depth 3 containing: %loop.k.header<header>
+; CHECK:      Populating dependency matrix failed
 ;
 ; CHECK:      Processing LoopList of size = 2 containing the following loops:
 ; CHECK-NEXT:   - Loop at depth 4 containing: %loop.l.header<header>,%loop.m.header,%loop.m.latch,%loop.l.latch<latch><exiting>
