@@ -1012,6 +1012,7 @@ void IncludeOp::print(OpAsmPrinter &p) {
   p << "\"" << getInclude() << "\"";
   if (standardInclude)
     p << ">";
+  p.printOptionalAttrDict((*this)->getDiscardableAttrDictionary().getValue());
 }
 
 ParseResult IncludeOp::parse(OpAsmParser &parser, OperationState &result) {
@@ -1031,7 +1032,7 @@ ParseResult IncludeOp::parse(OpAsmParser &parser, OperationState &result) {
     result.addAttribute("is_standard_include",
                         UnitAttr::get(parser.getContext()));
 
-  return success();
+  return parser.parseOptionalAttrDict(result.attributes);
 }
 
 //===----------------------------------------------------------------------===//

@@ -9,12 +9,12 @@ func.func @alloc_copy(%arg0: memref<999xi32>) {
   return
 } 
 
-// NOCPP:  emitc.include <"stdlib.h">
-// NOCPP-NEXT:  emitc.include <"string.h">
+// NOCPP-DAG:  emitc.include <"stdlib.h"> {emitc.generated}
+// NOCPP-DAG:  emitc.include <"string.h"> {emitc.generated}
+// CPP-DAG:    emitc.include <"cstdlib"> {emitc.generated}
+// CPP-DAG:    emitc.include <"cstring"> {emitc.generated}
 
-// CPP:  emitc.include <"cstdlib">
-// CPP-NEXT:  emitc.include <"cstring">
-
+// CHECK-NOT:     emitc.include
 // CHECK-LABEL:   func.func @alloc_copy(
 // CHECK-SAME:      %[[ARG0:.*]]: memref<999xi32>) {
 // CHECK:           %[[UNREALIZED_CONVERSION_CAST_0:.*]] = builtin.unrealized_conversion_cast %[[ARG0]] : memref<999xi32> to !emitc.array<999xi32>
