@@ -32,6 +32,22 @@ namespace hlsl {
   [[deprecated("In 202x mismatched " #ty1 "/" #ty2 " lowering for " #fn " is " \
                "deprecated. Explicitly cast parameters.")]]
 
+#define _DXC_COMPAT_BINARY_VEC_SCALAR_OVERLOAD(fn, ty)                         \
+  constexpr __detail::enable_if_t<__detail::is_arithmetic<T>::Value,           \
+                                  vector<ty, N>>                               \
+  fn(vector<ty, N> V1, T V2) {                                                 \
+    return fn(V1, (vector<ty, N>)V2);                                          \
+  }
+
+#define _DXC_COMPAT_BINARY_VEC_SCALAR_OVERLOADS(fn)                            \
+  template <int N, typename T>                                                 \
+  _DXC_DEPRECATED_VEC_SCALAR_FN(fn)                                            \
+  _HLSL_16BIT_AVAILABILITY(shadermodel, 6.2)                                   \
+      _DXC_COMPAT_BINARY_VEC_SCALAR_OVERLOAD(                                  \
+          fn, half) template <int N, typename T>                               \
+      _DXC_DEPRECATED_VEC_SCALAR_FN(fn)                                        \
+      _DXC_COMPAT_BINARY_VEC_SCALAR_OVERLOAD(fn, float)
+
 #define _DXC_COMPAT_UNARY_DOUBLE_OVERLOADS(fn)                                 \
   _DXC_DEPRECATED_64BIT_FN(fn)                                                 \
   constexpr float fn(double V) { return fn((float)V); }                        \
@@ -538,6 +554,7 @@ _DXC_COMPAT_UNARY_INTEGER_OVERLOADS(normalize)
 // pow builtins overloads
 //===----------------------------------------------------------------------===//
 
+_DXC_COMPAT_BINARY_VEC_SCALAR_OVERLOADS(pow)
 _DXC_COMPAT_BINARY_DOUBLE_OVERLOADS(pow)
 _DXC_COMPAT_BINARY_INTEGER_OVERLOADS(pow)
 

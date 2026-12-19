@@ -41,3 +41,18 @@ float3 min_test2(float p0, float3 p1) {
   // CHECK: warning: 'min<float, 3U>' is deprecated: In 202x mismatched vector/scalar lowering for min is deprecated. Explicitly cast parameters.
   return min(p0, p1);
 }
+
+float3 pow_test(float3 p0, float p1) {
+  // CHECK: warning: 'pow<3, float>' is deprecated: In 202x mismatched vector/scalar lowering for pow is deprecated. Explicitly cast parameters.
+  return pow(p0, p1);
+}
+
+float2 pow_int_exponent_test(float2 p0, int p1) {
+  // CHECK: warning: 'pow<2, int>' is deprecated: In 202x mismatched vector/scalar lowering for pow is deprecated. Explicitly cast parameters.
+  return pow(p0, p1);
+}
+
+half4 pow_half_test(half4 p0, half p1) {
+  // CHECK: warning: 'pow<4, half>' is deprecated: In 202x mismatched vector/scalar lowering for pow is deprecated. Explicitly cast parameters.
+  return pow(p0, p1);
+}
