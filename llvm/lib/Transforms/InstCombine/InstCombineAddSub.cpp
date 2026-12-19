@@ -1738,6 +1738,20 @@ Instruction *InstCombinerImpl::visitAdd(BinaryOperator &I) {
     return BinaryOperator::CreateAnd(A, NewMask);
   }
 
+  // (X s>> (BW - 1)) + ((X u>> S) & C) --> (X s>> (BW - 1)) & (C - 1)
+  // if C extracts the sign bit of X. Keep multi-use operands available for
+  // cancellation with a later subtraction.
+  {
+    unsigned SignBit = Ty->getScalarSizeInBits() - 1;
+    uint64_t ShiftAmt;
+    auto Sign =
+        m_OneUse(m_Value(A, m_AShr(m_Value(B), m_SpecificInt(SignBit))));
+    auto MaskedSign =
+        m_OneUse(m_And(m_LShrOrSelf(m_Deferred(B), ShiftAmt), m_Power2(C1)));
+    if (match(&I, m_c_Add(Sign, MaskedSign)) && ShiftAmt == C1->countl_zero())
+      return BinaryOperator::CreateAnd(A, ConstantInt::get(Ty, *C1 - 1));
+  }
+
   // ZExt (B - A) + ZExt(A) --> ZExt(B)
   if ((match(RHS, m_ZExt(m_Value(A))) &&
        match(LHS, m_ZExt(m_NUWSub(m_Value(B), m_Specific(A))))) ||
