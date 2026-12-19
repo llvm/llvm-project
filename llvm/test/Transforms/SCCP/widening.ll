@@ -280,7 +280,7 @@ define void @loop_with_header_2(i32 %x) {
 ; CHECK-NEXT:    br i1 [[C_1]], label [[LOOP_BODY]], label [[EXIT:%.*]]
 ; CHECK:       loop.body:
 ; CHECK-NEXT:    call void @use(i1 true)
-; CHECK-NEXT:    [[IV_NEXT]] = add nsw i32 [[IV]], 1
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i32 [[IV]], 1
 ; CHECK-NEXT:    br label [[LOOP_HEADER]]
 ; CHECK:       exit:
 ; CHECK-NEXT:    ret void
@@ -453,7 +453,7 @@ define ptr @wobble(ptr %arg, i32 %arg1) align 2 {
 ; CHECK-NEXT:    [[TMP28:%.*]] = icmp eq i32 [[TMP27]], [[TMP3]]
 ; CHECK-NEXT:    br i1 [[TMP28]], label [[BB31]], label [[BB29]]
 ; CHECK:       bb29:
-; CHECK-NEXT:    [[TMP30]] = add nsw i32 [[TMP11]], 1
+; CHECK-NEXT:    [[TMP30]] = add nuw nsw i32 [[TMP11]], 1
 ; CHECK-NEXT:    br label [[BB8]]
 ; CHECK:       bb31:
 ; CHECK-NEXT:    [[TMP32:%.*]] = phi ptr [ [[TMP17]], [[BB23]] ], [ [[TMP17]], [[BB25]] ], [ [[TMP9]], [[BB8]] ]
@@ -653,6 +653,260 @@ bb6:
 
 end:
   ret i32 %p
+}
+
+define void @widen_nonneg_counter(i32 %n) {
+; CHECK-LABEL: @widen_nonneg_counter(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    [[C_1:%.*]] = icmp eq i32 [[IV]], 5
+; CHECK-NEXT:    call void @use(i1 [[C_1]])
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i32 [[IV]], 1
+; CHECK-NEXT:    [[EC:%.*]] = icmp slt i32 [[IV_NEXT]], [[N:%.*]]
+; CHECK-NEXT:    br i1 [[EC]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i32 [ 0, %entry ], [ %iv.next, %loop ]
+  %t.1 = icmp sge i32 %iv, 0
+  call void @use(i1 %t.1)
+  %c.1 = icmp eq i32 %iv, 5
+  call void @use(i1 %c.1)
+  %iv.next = add nsw i32 %iv, 1
+  %ec = icmp slt i32 %iv.next, %n
+  br i1 %ec, label %loop, label %exit
+
+exit:
+  ret void
+}
+
+define void @widen_doubling_guarded() {
+; CHECK-LABEL: @widen_doubling_guarded(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[COUNT:%.*]] = phi i32 [ 1, [[ENTRY:%.*]] ], [ [[COUNT_NEXT:%.*]], [[LATCH:%.*]] ]
+; CHECK-NEXT:    [[SMALL:%.*]] = icmp sle i32 [[COUNT]], 16
+; CHECK-NEXT:    br i1 [[SMALL]], label [[DOUBLE:%.*]], label [[LATCH]]
+; CHECK:       double:
+; CHECK-NEXT:    [[COUNT_2:%.*]] = shl nuw nsw i32 [[COUNT]], 1
+; CHECK-NEXT:    br label [[LATCH]]
+; CHECK:       latch:
+; CHECK-NEXT:    [[COUNT_NEXT]] = phi i32 [ [[COUNT_2]], [[DOUBLE]] ], [ [[COUNT]], [[LOOP]] ]
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    [[C_1:%.*]] = call i1 @cond()
+; CHECK-NEXT:    br i1 [[C_1]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %count = phi i32 [ 1, %entry ], [ %count.next, %latch ]
+  %small = icmp sle i32 %count, 16
+  br i1 %small, label %double, label %latch
+
+double:
+  %count.2 = shl nsw i32 %count, 1
+  br label %latch
+
+latch:
+  %count.next = phi i32 [ %count.2, %double ], [ %count, %loop ]
+  %t.1 = icmp sgt i32 %count.next, 0
+  call void @use(i1 %t.1)
+  %c.1 = call i1 @cond()
+  br i1 %c.1, label %loop, label %exit
+
+exit:
+  ret void
+}
+
+define void @widen_negative_start(i32 %n) {
+; CHECK-LABEL: @widen_negative_start(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ -10, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    [[C_1:%.*]] = icmp sge i32 [[IV]], 0
+; CHECK-NEXT:    call void @use(i1 [[C_1]])
+; CHECK-NEXT:    [[IV_NEXT]] = add nsw i32 [[IV]], 1
+; CHECK-NEXT:    [[EC:%.*]] = icmp slt i32 [[IV_NEXT]], [[N:%.*]]
+; CHECK-NEXT:    br i1 [[EC]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i32 [ -10, %entry ], [ %iv.next, %loop ]
+  %t.1 = icmp sge i32 %iv, -10
+  call void @use(i1 %t.1)
+  %c.1 = icmp sge i32 %iv, 0
+  call void @use(i1 %c.1)
+  %iv.next = add nsw i32 %iv, 1
+  %ec = icmp slt i32 %iv.next, %n
+  br i1 %ec, label %loop, label %exit
+
+exit:
+  ret void
+}
+
+define void @widen_negative_upper_bound() {
+; CHECK-LABEL: @widen_negative_upper_bound(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ -100, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LATCH:%.*]] ]
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    [[EC:%.*]] = icmp slt i32 [[IV]], -5
+; CHECK-NEXT:    br i1 [[EC]], label [[LATCH]], label [[EXIT:%.*]]
+; CHECK:       latch:
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i32 [[IV]], 1
+; CHECK-NEXT:    br label [[LOOP]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i32 [ -100, %entry ], [ %iv.next, %latch ]
+  %t.1 = icmp slt i32 %iv, 0
+  call void @use(i1 %t.1)
+  %ec = icmp slt i32 %iv, -5
+  br i1 %ec, label %latch, label %exit
+
+latch:
+  %iv.next = add nsw i32 %iv, 1
+  br label %loop
+
+exit:
+  ret void
+}
+
+define void @widen_count_down() {
+; CHECK-LABEL: @widen_count_down(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ 100, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LATCH:%.*]] ]
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    [[EC:%.*]] = icmp sgt i32 [[IV]], 0
+; CHECK-NEXT:    br i1 [[EC]], label [[LATCH]], label [[EXIT:%.*]]
+; CHECK:       latch:
+; CHECK-NEXT:    [[IV_NEXT]] = add nsw i32 [[IV]], -1
+; CHECK-NEXT:    br label [[LOOP]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i32 [ 100, %entry ], [ %iv.next, %latch ]
+  %t.1 = icmp sle i32 %iv, 100
+  call void @use(i1 %t.1)
+  %t.2 = icmp sge i32 %iv, 0
+  call void @use(i1 %t.2)
+  %ec = icmp sgt i32 %iv, 0
+  br i1 %ec, label %latch, label %exit
+
+latch:
+  %iv.next = add nsw i32 %iv, -1
+  br label %loop
+
+exit:
+  ret void
+}
+
+define void @no_widen_wrapping_add() {
+; CHECK-LABEL: @no_widen_wrapping_add(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[C_1:%.*]] = icmp sge i32 [[IV]], 0
+; CHECK-NEXT:    call void @use(i1 [[C_1]])
+; CHECK-NEXT:    [[IV_NEXT]] = add i32 [[IV]], 1
+; CHECK-NEXT:    [[EC:%.*]] = call i1 @cond()
+; CHECK-NEXT:    br i1 [[EC]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i32 [ 0, %entry ], [ %iv.next, %loop ]
+  %c.1 = icmp sge i32 %iv, 0
+  call void @use(i1 %c.1)
+  %iv.next = add i32 %iv, 1
+  %ec = call i1 @cond()
+  br i1 %ec, label %loop, label %exit
+
+exit:
+  ret void
+}
+
+define void @no_widen_both_directions() {
+; CHECK-LABEL: @no_widen_both_directions(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LATCH:%.*]] ]
+; CHECK-NEXT:    [[C_0:%.*]] = call i1 @cond()
+; CHECK-NEXT:    br i1 [[C_0]], label [[UP:%.*]], label [[DOWN:%.*]]
+; CHECK:       up:
+; CHECK-NEXT:    [[IV_UP:%.*]] = add nsw i32 [[IV]], 1
+; CHECK-NEXT:    br label [[LATCH]]
+; CHECK:       down:
+; CHECK-NEXT:    [[IV_DOWN:%.*]] = sub nsw i32 [[IV]], 1
+; CHECK-NEXT:    br label [[LATCH]]
+; CHECK:       latch:
+; CHECK-NEXT:    [[IV_NEXT]] = phi i32 [ [[IV_UP]], [[UP]] ], [ [[IV_DOWN]], [[DOWN]] ]
+; CHECK-NEXT:    [[C_1:%.*]] = icmp sge i32 [[IV_NEXT]], 0
+; CHECK-NEXT:    call void @use(i1 [[C_1]])
+; CHECK-NEXT:    [[C_2:%.*]] = call i1 @cond()
+; CHECK-NEXT:    br i1 [[C_2]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i32 [ 0, %entry ], [ %iv.next, %latch ]
+  %c.0 = call i1 @cond()
+  br i1 %c.0, label %up, label %down
+
+up:
+  %iv.up = add nsw i32 %iv, 1
+  br label %latch
+
+down:
+  %iv.down = sub nsw i32 %iv, 1
+  br label %latch
+
+latch:
+  %iv.next = phi i32 [ %iv.up, %up ], [ %iv.down, %down ]
+  %c.1 = icmp sge i32 %iv.next, 0
+  call void @use(i1 %c.1)
+  %c.2 = call i1 @cond()
+  br i1 %c.2, label %loop, label %exit
+
+exit:
+  ret void
 }
 ;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
 ; IPSCCP: {{.*}}

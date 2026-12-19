@@ -1429,6 +1429,20 @@ bool SCCPInstVisitor::isEdgeFeasible(BasicBlock *From, BasicBlock *To) const {
   return KnownFeasibleEdges.count(Edge(From, To));
 }
 
+static ConstantRange extendToSignThreshold(const ConstantRange &Old,
+                                           const ConstantRange &New) {
+  unsigned BW = Old.getBitWidth();
+  if (Old.isSignWrappedSet() || New.isSignWrappedSet())
+    return ConstantRange::getFull(BW);
+  APInt OL = Old.getSignedMin(), OU = Old.getSignedMax();
+  APInt NL = New.getSignedMin(), NU = New.getSignedMax();
+  if (NL.slt(OL))
+    NL = NL.isNonNegative() ? APInt::getZero(BW) : APInt::getSignedMinValue(BW);
+  if (NU.sgt(OU))
+    NU = NU.isNegative() ? APInt::getAllOnes(BW) : APInt::getSignedMaxValue(BW);
+  return ConstantRange::getNonEmpty(NL, ++NU);
+}
+
 // visit Implementations - Something changed in this instruction, either an
 // operand made a transition, or the instruction is newly executable.  Change
 // the value type of I to reflect these changes if appropriate.  This method
@@ -1468,6 +1482,8 @@ void SCCPInstVisitor::visitPHINode(PHINode &PN) {
   // range. If there are no executable operands, the PHI remains unknown.
   forEachLatticeElement(&PN, [&](auto GetValueState) {
     ValueLatticeElement PhiState = GetValueState(&PN);
+    size_t IncomingSize = FeasibleIncomingIndices.size();
+
     if (PhiState.isOverdefined())
       return;
     for (unsigned i : FeasibleIncomingIndices) {
@@ -1479,11 +1495,28 @@ void SCCPInstVisitor::visitPHINode(PHINode &PN) {
     // additional extension. Note that we manually adjust the number of range
     // extensions to match the number of active incoming values. This helps to
     // limit multiple extensions caused by the same incoming value, if other
-    // incoming values are equal.
+    // incoming values are equal. Once all extensions are used up, instead of
+    // going to overdefined, move each growing bound of the range to the next
+    // sign threshold (0 or SMIN for the lower bound, -1 or SMAX for the upper
+    // bound).
     ValueLatticeElement &PhiStateRef = GetValueState(&PN);
-    mergeInValue(PhiStateRef, &PN, PhiState,
-                 ValueLatticeElement::MergeOptions().setMaxWidenSteps(
-                     FeasibleIncomingIndices.size() + 1));
+    if (PhiState.getNumRangeExtensions() > IncomingSize &&
+        PhiState.isConstantRange() && PhiStateRef.isConstantRange() &&
+        PhiState.getConstantRange() != PhiStateRef.getConstantRange()) {
+      ConstantRange CR = extendToSignThreshold(PhiStateRef.getConstantRange(),
+                                               PhiState.getConstantRange());
+      if (!CR.isFullSet()) {
+        bool MayUndef = PhiState.isConstantRangeIncludingUndef() ||
+                        PhiStateRef.isConstantRangeIncludingUndef();
+        mergeInValue(PhiStateRef, &PN,
+                     ValueLatticeElement::getRange(CR, MayUndef),
+                     ValueLatticeElement::MergeOptions());
+        return;
+      }
+    }
+    mergeInValue(
+        PhiStateRef, &PN, PhiState,
+        ValueLatticeElement::MergeOptions().setMaxWidenSteps(IncomingSize + 1));
     PhiStateRef.setNumRangeExtensions(
         std::max((unsigned)FeasibleIncomingIndices.size(),
                  PhiStateRef.getNumRangeExtensions()));
