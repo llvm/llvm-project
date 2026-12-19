@@ -36,6 +36,7 @@ add_lldb_library(lldbRegister NO_PLUGIN_DEPENDENCIES
   PPC32/Schema.cpp
   PPC64/FreeBSD.cpp
   PPC64/Linux.cpp
+  PPC64/OpenBSD.cpp
   PPC64/Schema.cpp
   ParsedRegister.cpp
   RISCV/Linux.cpp

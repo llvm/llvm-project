@@ -11,6 +11,7 @@
 #include "lldb/Register/PPC64/FreeBSD.h"
 #include "lldb/Register/PPC64/ID.h"
 #include "lldb/Register/PPC64/Linux.h"
+#include "lldb/Register/PPC64/OpenBSD.h"
 #include "lldb/Register/PPC64/Schema.h"
 #include "lldb/Register/RegisterLayout.h"
 #include "lldb/Utility/ArchSpec.h"
@@ -165,5 +166,16 @@ TEST(RegisterLayout_ppcTest, FreeBSDVariantsShareSaveFormats) {
                             : 0u;
     EXPECT_EQ(location->GetMappings()[0].byte_offset,
               36u * test.slot_size + adjust);
+  }
+}
+
+TEST(RegisterLayout_ppcTest, OpenBSDSavedFields) {
+  for (bool is_64 : {false, true}) {
+    auto layout = registers::ppc64::openbsd::CreateLayout(is_64);
+    ASSERT_THAT_EXPECTED(layout, Succeeded());
+    auto *pc = layout->GetSchema()->Find("pc");
+    ASSERT_NE(pc, nullptr);
+    EXPECT_EQ(pc->byte_size, is_64 ? 8u : 4u);
+    EXPECT_NE(layout->Find(pc->id), nullptr);
   }
 }
