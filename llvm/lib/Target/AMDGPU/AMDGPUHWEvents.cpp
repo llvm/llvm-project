@@ -9,7 +9,9 @@
 #include "AMDGPUHWEvents.h"
 #include "GCNSubtarget.h"
 #include "SIInstrInfo.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
 
@@ -22,6 +24,24 @@ LLVM_DUMP_METHOD void HWEvents::dump() const { dbgs() << *this << "\n"; }
 
 static HWEvents getExpertSchedulingEventType(const MachineInstr &Inst,
                                              const SIInstrInfo &TII) {
+  if (Inst.isInlineAsm()) {
+    const SIRegisterInfo &TRI = TII.getRegisterInfo();
+    const MachineRegisterInfo &MRI = Inst.getMF()->getRegInfo();
+    bool HasVGPROperand =
+        llvm::any_of(Inst.operands(), [&](const MachineOperand &MO) {
+          return MO.isReg() && MO.getReg().isValid() &&
+                 TRI.isVectorRegister(MRI, MO.getReg());
+        });
+    if (!HasVGPROperand)
+      return HWEvents::NONE;
+
+    // The asm contents are unknown, so report any two VALU completion groups,
+    // each with a read and a write event. VA_VDST then sees mixed events and
+    // waits for va_vdst(0).
+    return HWEvents::VGPR_CSMACC_READ | HWEvents::VGPR_CSMACC_WRITE |
+           HWEvents::VGPR_TRANS_READ | HWEvents::VGPR_TRANS_WRITE;
+  }
+
   if (TII.isVALU(Inst, /*AllowLDSDMA=*/false)) {
     // Core/Side-, DP-, XDL- and TRANS-MACC VALU instructions complete
     // out-of-order with respect to each other, so each of these classes
