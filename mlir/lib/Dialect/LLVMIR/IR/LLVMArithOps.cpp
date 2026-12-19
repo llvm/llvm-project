@@ -206,5 +206,16 @@ Speculation::Speculatability SRemOp::getSpeculatability() {
   return Speculation::NotSpeculatable;
 }
 
+//===----------------------------------------------------------------------===//
+// SelectOp
+//===----------------------------------------------------------------------===//
+
+OpFoldResult LLVM::SelectOp::fold(FoldAdaptor adaptor) {
+  // select %c, %x, %x => %x
+  if (getTrueValue() == getFalseValue())
+    return getTrueValue();
+  return {};
+}
+
 #define GET_OP_CLASSES
 #include "mlir/Dialect/LLVMIR/LLVMArithOps.cpp.inc"

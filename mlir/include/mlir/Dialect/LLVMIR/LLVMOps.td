@@ -1157,6 +1157,7 @@ def LLVM_SelectOp
     moduleImport.setFastmathFlagsAttr(inst, op);
     $res = op;
   }];
+  let hasFolder = 1;
 }
 def LLVM_FreezeOp : LLVM_Op<"freeze", [Pure, SameOperandsAndResultType]> {
   let arguments = (ins LLVM_Type:$val);

@@ -681,3 +681,13 @@ llvm.func @br_merge_empty_successor(%arg0 : i32) -> i32 {
 ^bb1:
   llvm.return %arg0 : i32
 }
+
+// -----
+
+// CHECK-LABEL: @select_same_val
+// CHECK-NOT: llvm.select
+// CHECK: llvm.return %arg1
+llvm.func @select_same_val(%arg0: i1, %arg1: i32) -> i32 {
+  %0 = llvm.select %arg0, %arg1, %arg1 : i1, i32
+  llvm.return %0 : i32
+}
