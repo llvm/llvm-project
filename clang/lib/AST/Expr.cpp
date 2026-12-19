@@ -687,6 +687,11 @@ StringRef PredefinedExpr::getIdentKindName(PredefinedIdentKind IK) {
 std::string PredefinedExpr::ComputeName(PredefinedIdentKind IK,
                                         const Decl *CurrentDecl,
                                         bool ForceElaboratedPrinting) {
+  // Invalid declarations may not have the shape expected by name printing or
+  // mangling, e.g. a non-member function declared with a destructor name.
+  if (CurrentDecl->isInvalidDecl())
+    return "";
+
   ASTContext &Context = CurrentDecl->getASTContext();
 
   if (IK == PredefinedIdentKind::FuncDName) {

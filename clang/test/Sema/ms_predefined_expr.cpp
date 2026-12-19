@@ -214,3 +214,11 @@ namespace GH221564 {
 
   auto L::operator()() const { return {"<="}; } // expected-error-re {{out-of-line definition of 'operator()' does not match any declaration in 'GH221564::(lambda at {{.*}})'}}
 }
+
+namespace GH249211 {
+struct S {};
+~S() { // expected-error {{destructor must be a non-static member function}}
+  static_assert(sizeof(__func__) == 1, "");
+  static_assert(sizeof(__FUNCDNAME__) == 1, "");
+}
+} // namespace GH249211
