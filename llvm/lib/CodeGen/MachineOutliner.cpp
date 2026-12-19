@@ -58,6 +58,7 @@
 #include "CodeGenOptions.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/Twine.h"
@@ -67,7 +68,6 @@
 #include "llvm/Analysis/ProfileSummaryInfo.h"
 #include "llvm/CGData/CodeGenDataReader.h"
 #include "llvm/CodeGen/LivePhysRegs.h"
-#include "llvm/CodeGen/LiveRegUnits.h"
 #include "llvm/CodeGen/MachineInstrBundle.h"
 #include "llvm/CodeGen/MachineModuleInfo.h"
 #include "llvm/CodeGen/MachineOptimizationRemarkEmitter.h"
@@ -1357,23 +1357,15 @@ bool MachineOutliner::outline(
       LLVM_DEBUG(dbgs() << "   .. " << *CallInst);
 #endif
 
-      // If the caller tracks liveness, then we need to make sure that
-      // anything we outline doesn't break liveness assumptions. The outlined
-      // functions themselves currently don't track liveness, but we should
-      // make sure that the ranges we yank things out of aren't wrong.
+      // Preserve liveness information in the caller.
       if (MBB.getParent()->getProperties().hasTracksLiveness()) {
-        // The following code is to add implicit def and use operands to the
-        // call instruction. It also updates call site information for moved
-        // code.
-        SmallSet<Register, 2> UseRegs, DefRegs;
-        LiveRegUnits LiveUnits(
-            *MBB.getParent()->getSubtarget().getRegisterInfo());
-        // Copy over the defs in the outlined range.
-        // First inst in outlined range <-- Anything that's defined in this
-        // ...                           .. range has to be added as an
-        // implicit Last inst in outlined range  <-- def to the call
-        // instruction. Also remove call site information for outlined block
-        // of code. The exposed uses need to be copied in the outlined range.
+        const TargetRegisterInfo &TRI =
+            *MBB.getParent()->getSubtarget().getRegisterInfo();
+        SmallSet<Register, 2> DefRegs;
+        LivePhysRegs LiveRegs(TRI);
+
+        // Collect the registers defined by the outlined instructions and the
+        // live-in registers they use.
         for (MachineBasicBlock::reverse_iterator
                  Iter = EndIt.getReverse(),
                  Last = std::next(CallInst.getReverse());
@@ -1381,16 +1373,10 @@ bool MachineOutliner::outline(
           MachineInstr *MI = &*Iter;
           if (MI->isDebugInstr())
             continue;
-          LiveUnits.stepBackward(*MI);
-          for (MachineOperand &MOP : MI->operands()) {
-            if (!MOP.isReg() || !MOP.getReg())
-              continue;
-
-            if (MOP.isDef())
-              DefRegs.insert(MOP.getReg());
-            else if (MOP.readsReg() && MOP.getReg().isPhysical())
-              UseRegs.insert(MOP.getReg());
-          }
+          LiveRegs.stepBackward(*MI);
+          for (const MachineOperand &MO : const_mi_bundle_ops(*MI))
+            if (MO.isReg() && MO.getReg().isPhysical() && MO.isDef())
+              DefRegs.insert(MO.getReg());
           if (MI->isCandidateForAdditionalCallInfo())
             MI->getMF()->eraseAdditionalCallInfo(MI);
         }
@@ -1401,12 +1387,17 @@ bool MachineOutliner::outline(
               MachineOperand::CreateReg(I, true, /* isDef = true */
                                         true /* isImp = true */));
 
-        // If it's live into the range, add it to the call instruction.
-        for (const Register &I : UseRegs)
-          if (!LiveUnits.available(I.asMCReg()))
-            CallInst->addOperand(
-                MachineOperand::CreateReg(I, false, /* isDef = false */
-                                          true /* isImp = true */));
+        // Add the input registers as implicit uses on the outlined call.
+        for (MCPhysReg Reg : LiveRegs) {
+          // A live super-register already covers its sub-registers.
+          if (llvm::any_of(TRI.superregs(Reg), [&](MCPhysReg Super) {
+                return LiveRegs.contains(Super);
+              }))
+            continue;
+          CallInst->addOperand(
+              MachineOperand::CreateReg(Reg, false, /* isDef = false */
+                                        true /* isImp = true */));
+        }
       }
 
       // Erase from the point after where the call was inserted up to, and
