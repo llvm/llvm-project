@@ -2158,25 +2158,55 @@ ARMTTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
         LT.second.getScalarSizeInBits() == MTy.getScalarSizeInBits())
       return LT.first * ST->getMVEVectorCostFactor(CostKind);
 
+    // NEON lowers to one VCVT, plus a clamp for a narrower saturation width,
+    // but only when the legalized result has the source's element width
+    // (e.g. v2i16 promoted to v2i32 from v2f32). Other results are expanded,
+    // including v2f16 -> v2i16, where v2f16 widens to v4f16 but v2i16
+    // promotes to v2i32.
+    bool NEONSrc = ST->hasNEON() &&
+                   (LT.second == MVT::v2f32 || LT.second == MVT::v4f32 ||
+                    (ST->hasFullFP16() &&
+                     (LT.second == MVT::v4f16 || LT.second == MVT::v8f16))) &&
+                   getTypeLegalizationCost(ICA.getReturnType())
+                           .second.getScalarSizeInBits() ==
+                       LT.second.getScalarSizeInBits();
+    if (NEONSrc && LT.second.getScalarSizeInBits() == MTy.getScalarSizeInBits())
+      return LT.first;
+
+    // A result half the source's element width, saturating at the result
+    // width, is a VCVT at the source width then a VQMOVN.
+    if (ST->hasNEON() &&
+        (LT.second == MVT::v4f32 ||
+         (ST->hasFullFP16() && LT.second == MVT::v8f16)) &&
+        MTy.getScalarSizeInBits() * 2 == LT.second.getScalarSizeInBits() &&
+        getTypeLegalizationCost(ICA.getReturnType())
+                .second.getScalarSizeInBits() == MTy.getScalarSizeInBits())
+      return LT.first * 2;
+
     // If we can we use a legal convert followed by a min+max
     if (((ST->hasVFP2Base() && LT.second == MVT::f32) ||
          (ST->hasFP64() && LT.second == MVT::f64) ||
          (ST->hasFullFP16() && LT.second == MVT::f16) ||
          (ST->hasMVEFloatOps() &&
-          (LT.second == MVT::v4f32 || LT.second == MVT::v8f16))) &&
+          (LT.second == MVT::v4f32 || LT.second == MVT::v8f16)) ||
+         NEONSrc) &&
         LT.second.getScalarSizeInBits() >= MTy.getScalarSizeInBits()) {
       Type *LegalTy = Type::getIntNTy(ICA.getReturnType()->getContext(),
                                       LT.second.getScalarSizeInBits());
-      InstructionCost Cost =
-          LT.second.isVector() ? ST->getMVEVectorCostFactor(CostKind) : 1;
+      InstructionCost Cost = LT.second.isVector() && !NEONSrc
+                                 ? ST->getMVEVectorCostFactor(CostKind)
+                                 : 1;
       IntrinsicCostAttributes Attrs1(IsSigned ? Intrinsic::smin
                                               : Intrinsic::umin,
                                      LegalTy, {LegalTy, LegalTy});
       Cost += getIntrinsicInstrCost(Attrs1, CostKind);
-      IntrinsicCostAttributes Attrs2(IsSigned ? Intrinsic::smax
-                                              : Intrinsic::umax,
-                                     LegalTy, {LegalTy, LegalTy});
-      Cost += getIntrinsicInstrCost(Attrs2, CostKind);
+      // The NEON lowering clamps an unsigned result with a umin alone.
+      if (IsSigned || !NEONSrc) {
+        IntrinsicCostAttributes Attrs2(IsSigned ? Intrinsic::smax
+                                                : Intrinsic::umax,
+                                       LegalTy, {LegalTy, LegalTy});
+        Cost += getIntrinsicInstrCost(Attrs2, CostKind);
+      }
       return LT.first * Cost;
     }
     // Otherwise we need to follow the default expansion that clamps the value
