@@ -256,7 +256,8 @@ ObjectFile::ObjectFile(const lldb::ModuleSP &module_sp,
       m_type(eTypeInvalid), m_strata(eStrataInvalid),
       m_file_offset(file_offset), m_length(length),
       m_data_nsp(std::make_shared<DataExtractor>()), m_process_wp(),
-      m_memory_addr(LLDB_INVALID_ADDRESS), m_sections_up(), m_symtab_up(),
+      m_memory_addr(LLDB_INVALID_ADDRESS),
+      m_disable_memory_symtab_caching(false), m_sections_up(),
       m_symtab_once_up(new llvm::once_flag()) {
   if (file_spec_ptr)
     m_file = *file_spec_ptr;
@@ -283,8 +284,8 @@ ObjectFile::ObjectFile(const lldb::ModuleSP &module_sp,
     : ModuleChild(module_sp), m_file(), m_type(eTypeInvalid),
       m_strata(eStrataInvalid), m_file_offset(0), m_length(0),
       m_data_nsp(std::make_shared<DataExtractor>()), m_process_wp(process_sp),
-      m_memory_addr(header_addr), m_sections_up(), m_symtab_up(),
-      m_symtab_once_up(new llvm::once_flag()) {
+      m_memory_addr(header_addr), m_disable_memory_symtab_caching(false),
+      m_sections_up(), m_symtab_once_up(new llvm::once_flag()) {
   if (header_extractor_sp && header_extractor_sp->HasData())
     m_data_nsp = header_extractor_sp;
   Log *log = GetLog(LLDBLog::Object);
@@ -299,6 +300,7 @@ ObjectFile::ObjectFile(const lldb::ModuleSP &module_sp,
 ObjectFile::~ObjectFile() {
   Log *log = GetLog(LLDBLog::Object);
   LLDB_LOGF(log, "%p ObjectFile::~ObjectFile ()\n", static_cast<void *>(this));
+  delete m_symtab.load();
 }
 
 bool ObjectFile::SetModulesArchitecture(const ArchSpec &new_arch) {
@@ -459,6 +461,8 @@ AddressClass ObjectFile::GetAddressClass(addr_t file_addr) {
         return AddressClass::eRuntime;
       case eSymbolTypeReExported:
         return AddressClass::eRuntime;
+      case eSymbolTypeASTFile:
+        return AddressClass::eDebug;
       }
     }
   }
@@ -466,7 +470,7 @@ AddressClass ObjectFile::GetAddressClass(addr_t file_addr) {
 }
 
 WritableDataBufferSP ObjectFile::ReadMemory(const ProcessSP &process_sp,
-                                            lldb::addr_t addr,
+                                            const ProcessAddress &addr,
                                             size_t byte_size) {
   WritableDataBufferSP data_sp;
   if (process_sp) {
@@ -512,9 +516,9 @@ size_t ObjectFile::ReadSectionData(Section *section,
     ProcessSP process_sp(m_process_wp.lock());
     if (process_sp) {
       Status error;
-      const addr_t base_load_addr =
-          section->GetLoadBaseAddress(&process_sp->GetTarget());
-      if (base_load_addr != LLDB_INVALID_ADDRESS)
+      const ProcessAddress base_load_addr =
+          section->GetLoadBaseProcessAddress(&process_sp->GetTarget());
+      if (base_load_addr.GetValue() != LLDB_INVALID_ADDRESS)
         return process_sp->ReadMemory(base_load_addr + section_offset, dst,
                                       dst_len, error);
     }
@@ -555,9 +559,9 @@ size_t ObjectFile::ReadSectionData(Section *section,
   if (IsInMemory()) {
     ProcessSP process_sp(m_process_wp.lock());
     if (process_sp) {
-      const addr_t base_load_addr =
-          section->GetLoadBaseAddress(&process_sp->GetTarget());
-      if (base_load_addr != LLDB_INVALID_ADDRESS) {
+      const ProcessAddress base_load_addr =
+          section->GetLoadBaseProcessAddress(&process_sp->GetTarget());
+      if (base_load_addr.GetValue() != LLDB_INVALID_ADDRESS) {
         DataBufferSP data_sp(
             ReadMemory(process_sp, base_load_addr, section->GetByteSize()));
         if (data_sp) {
@@ -604,12 +608,11 @@ void ObjectFile::ClearSymtab() {
   if (module_sp) {
     Log *log = GetLog(LLDBLog::Object);
     LLDB_LOGF(log, "%p ObjectFile::ClearSymtab () symtab = %p",
-              static_cast<void *>(this),
-              static_cast<void *>(m_symtab_up.get()));
+              static_cast<void *>(this), static_cast<void *>(m_symtab.load()));
     // Since we need to clear the symbol table, we need a new llvm::once_flag
     // instance so we can safely create another symbol table
     m_symtab_once_up.reset(new llvm::once_flag());
-    m_symtab_up.reset();
+    delete m_symtab.exchange(nullptr);
   }
 }
 
@@ -695,7 +698,7 @@ ObjectFile::GetLoadableData(Target &target) {
   for (size_t i = 0; i < section_count; ++i) {
     LoadableData loadable;
     SectionSP section_sp = section_list->GetSectionAtIndex(i);
-    loadable.Dest = target.GetSectionLoadAddress(section_sp);
+    loadable.Dest = target.GetSectionLoadAddress(section_sp).GetValue();
     if (loadable.Dest == LLDB_INVALID_ADDRESS)
       continue;
     // We can skip sections like bss
@@ -802,15 +805,16 @@ Symtab *ObjectFile::GetSymtab(bool can_create) {
     llvm::call_once(*m_symtab_once_up, [&]() {
       Symtab *symtab = new Symtab(this);
       std::lock_guard<std::recursive_mutex> symtab_guard(symtab->GetMutex());
-      m_symtab_up.reset(symtab);
-      if (!m_symtab_up->LoadFromCache()) {
+      delete m_symtab.exchange(symtab);
+      if (!symtab->LoadFromCache()) {
         ElapsedTime elapsed(module_sp->GetSymtabParseTime());
-        ParseSymtab(*m_symtab_up);
-        m_symtab_up->Finalize();
+        ParseSymtab(*symtab);
+        symtab->SetWasParsedFromObjectFile();
+        symtab->Finalize();
       }
     });
   }
-  return m_symtab_up.get();
+  return m_symtab.load();
 }
 
 uint32_t ObjectFile::GetCacheHash() {

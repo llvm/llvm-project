@@ -46,6 +46,7 @@
 #include "mlir/Support/LLVM.h"
 #include "mlir/Transforms/FoldUtils.h"
 #include "mlir/Transforms/Passes.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/DebugLog.h"
@@ -57,10 +58,8 @@
 
 #define DEBUG_TYPE "remove-dead-values"
 
-namespace mlir {
 #define GEN_PASS_DEF_REMOVEDEADVALUESPASS
 #include "mlir/Transforms/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::dataflow;
@@ -96,15 +95,10 @@ struct OperandsToCleanup {
   bool replaceWithPoison = false;
 };
 
-struct BlockArgsToCleanup {
-  Block *b;
-  BitVector nonLiveArgs;
-};
-
 struct SuccessorOperandsToCleanup {
   BranchOpInterface branch;
   unsigned successorIndex;
-  BitVector nonLiveOperands;
+  Block *successorBlock;
 };
 
 struct RDVFinalCleanupList {
@@ -112,7 +106,7 @@ struct RDVFinalCleanupList {
   SmallVector<FunctionToCleanUp> functions;
   SmallVector<OperandsToCleanup> operands;
   SmallVector<ResultsToCleanup> results;
-  SmallVector<BlockArgsToCleanup> blocks;
+  llvm::MapVector<Block *, BitVector> branchBlockArgs;
   SmallVector<SuccessorOperandsToCleanup> successorOperands;
 };
 
@@ -196,20 +190,9 @@ static void collectNonLiveValues(DenseSet<Value> &nonLiveSet, ValueRange range,
   }
 }
 
-/// Drop the uses of the i-th result of `op` and then erase it iff toErase[i]
-/// is 1.
-static void dropUsesAndEraseResults(RewriterBase &rewriter, Operation *op,
-                                    BitVector toErase) {
-  assert(op->getNumResults() == toErase.size() &&
-         "expected the number of results in `op` and the size of `toErase` to "
-         "be the same");
-  for (auto idx : toErase.set_bits())
-    op->getResult(idx).dropAllUses();
-  rewriter.eraseOpResults(op, toErase);
-}
-
 /// Process a simple operation `op` using the liveness analysis `la`.
-/// If the operation has no memory effects and none of its results are live:
+/// If the operation has no memory effects, none of its results are live, and it
+/// is not a symbol with known users:
 ///   1. Add the operation to a list for future removal, and
 ///   2. Mark all its results as non-live values
 ///
@@ -222,8 +205,16 @@ static void dropUsesAndEraseResults(RewriterBase &rewriter, Operation *op,
 ///   - A region branch terminator
 ///   - Return-like
 static void processSimpleOp(Operation *op, RunLivenessAnalysis &la,
+                            const SymbolUserMap &symbolUserMap,
                             DenseSet<Value> &nonLiveSet,
                             RDVFinalCleanupList &cl) {
+  if (isa<SymbolOpInterface>(op) && !symbolUserMap.useEmpty(op)) {
+    LDBG() << "Simple op is a symbol with known users, preserving it: "
+           << OpWithFlags(op,
+                          OpPrintingFlags().skipRegions().printGenericOpForm());
+    return;
+  }
+
   // Operations that have dead operands can be erased regardless of their
   // side effects. The liveness analysis would not have marked an SSA value as
   // "dead" if it had a side-effecting user that is reachable.
@@ -476,13 +467,10 @@ static void processRegionBranchOp(RegionBranchOpInterface regionBranchOp,
 /// When a non-forwarded operand is dead (e.g., the condition value of a
 /// conditional branch op), the entire operation is dead.
 ///
-/// Otherwise, iterate through each successor block of `branchOp`.
-/// (1) For each successor block, gather all operands from all successors.
-/// (2) Fetch their associated liveness analysis data and collect for future
-///     removal.
-/// (3) Identify and collect the dead operands from the successor block
-///     as well as their corresponding arguments.
-
+/// Otherwise, for each successor block whose predecessors all implement
+/// `BranchOpInterface`, determine which block arguments are non-live (keeping
+/// any arguments internally produced by `branchOp` across all predecessors) and
+/// record the successor block and branch edge for cleanup.
 static void processBranchOp(BranchOpInterface branchOp, RunLivenessAnalysis &la,
                             DenseSet<Value> &nonLiveSet,
                             RDVFinalCleanupList &cl) {
@@ -495,7 +483,7 @@ static void processBranchOp(BranchOpInterface branchOp, RunLivenessAnalysis &la,
   for (unsigned succIdx = 0; succIdx < numSuccessors; ++succIdx) {
     SuccessorOperands successorOperands =
         branchOp.getSuccessorOperands(succIdx);
-    // Remove all non-forwarded operands from the bit vector.
+    // Clear forwarded operands so only non-forwarded operands remain set.
     for (OpOperand &opOperand : successorOperands.getMutableForwardedOperands())
       deadNonForwardedOperands[opOperand.getOperandNumber()] = false;
   }
@@ -506,25 +494,37 @@ static void processBranchOp(BranchOpInterface branchOp, RunLivenessAnalysis &la,
 
   for (unsigned succIdx = 0; succIdx < numSuccessors; ++succIdx) {
     Block *successorBlock = branchOp->getSuccessor(succIdx);
+    if (successorBlock->getNumArguments() == 0)
+      continue;
 
-    // Do (1)
     SuccessorOperands successorOperands =
         branchOp.getSuccessorOperands(succIdx);
-    SmallVector<Value> operandValues;
-    for (unsigned operandIdx = 0; operandIdx < successorOperands.size();
-         ++operandIdx) {
-      operandValues.push_back(successorOperands[operandIdx]);
+    assert(successorOperands.size() == successorBlock->getNumArguments() &&
+           "expected matching successor operand and block argument counts");
+    if (!llvm::all_of(successorBlock->getPredecessors(), [](Block *pred) {
+          return isa<BranchOpInterface>(pred->getTerminator());
+        }))
+      continue;
+
+    // Determine liveness from the successor block arguments directly rather
+    // than from a single incoming edge's forwarded operands: an unreachable
+    // predecessor can pass a dead value to a live argument, and a live
+    // predecessor can pass an otherwise-live value to an unused argument.
+    auto [it, inserted] = cl.branchBlockArgs.try_emplace(successorBlock);
+    if (inserted) {
+      it->second =
+          markLives(successorBlock->getArguments(), nonLiveSet, la).flip();
+    }
+    // Arguments produced internally by the branch operation cannot be erased
+    // from successor operands, so keep them across all predecessors.
+    unsigned producedCount = successorOperands.getProducedOperandCount();
+    if (producedCount > 0) {
+      assert(producedCount <= it->second.size() &&
+             "produced operand count exceeds block argument count");
+      it->second.reset(0, producedCount);
     }
 
-    // Do (2)
-    BitVector successorNonLive =
-        markLives(operandValues, nonLiveSet, la).flip();
-    collectNonLiveValues(nonLiveSet, successorBlock->getArguments(),
-                         successorNonLive);
-
-    // Do (3)
-    cl.blocks.push_back({successorBlock, successorNonLive});
-    cl.successorOperands.push_back({branchOp, succIdx, successorNonLive});
+    cl.successorOperands.push_back({branchOp, succIdx, successorBlock});
   }
 }
 
@@ -588,26 +588,42 @@ static void cleanUpDeadVals(MLIRContext *ctx, RDVFinalCleanupList &list) {
 
   // 2. Blocks, We must remove the block arguments and successor operands before
   // deleting the operation, as they may reside in the region operation.
-  LDBG() << "Cleaning up " << list.blocks.size() << " block argument lists";
-  for (auto &b : list.blocks) {
-    // blocks that are accessed via multiple codepaths processed once
-    if (b.b->getNumArguments() != b.nonLiveArgs.size())
+  LDBG() << "Cleaning up " << list.branchBlockArgs.size()
+         << " block argument lists";
+  for (auto &entry : list.branchBlockArgs) {
+    Block *block = entry.first;
+    const BitVector &nonLiveArgs = entry.second;
+    if (!nonLiveArgs.any())
       continue;
+    // Each block appears once in `branchBlockArgs` and no earlier cleanup phase
+    // modifies block arguments, so the argument count matches.
+    assert(block->getNumArguments() == nonLiveArgs.size() &&
+           "expected matching block argument count");
     LDBG_OS([&](raw_ostream &os) {
       os << "Erasing non-live arguments [";
-      llvm::interleaveComma(b.nonLiveArgs.set_bits(), os);
-      os << "] from block #" << b.b->computeBlockNumber() << " in region #"
-         << b.b->getParent()->getRegionNumber() << " of operation "
-         << OpWithFlags(b.b->getParent()->getParentOp(),
+      llvm::interleaveComma(nonLiveArgs.set_bits(), os);
+      os << "] from block #" << block->computeBlockNumber() << " in region #"
+         << block->getParent()->getRegionNumber() << " of operation "
+         << OpWithFlags(block->getParent()->getParentOp(),
                         OpPrintingFlags().skipRegions().printGenericOpForm());
     });
-    // Note: Iterate from the end to make sure that that indices of not yet
-    // processes arguments do not change.
-    for (int i = b.nonLiveArgs.size() - 1; i >= 0; --i) {
-      if (!b.nonLiveArgs[i])
+    // Note: Iterate from the end to make sure that indices of not yet
+    // processed arguments do not change.
+    for (int i = nonLiveArgs.size() - 1; i >= 0; --i) {
+      if (!nonLiveArgs[i])
         continue;
-      b.b->getArgument(i).dropAllUses();
-      b.b->eraseArgument(i);
+      BlockArgument arg = block->getArgument(i);
+      // Replace remaining uses of the dead argument with poison values.
+      // Simply dropping the uses would leave null operands behind in ops
+      // that survive the pass (e.g. a call or terminator in an unreachable
+      // block).
+      if (!arg.use_empty()) {
+        rewriter.setInsertionPointToStart(block);
+        Value poison =
+            ub::PoisonOp::create(rewriter, arg.getLoc(), arg.getType());
+        rewriter.replaceAllUsesWith(arg, poison);
+      }
+      block->eraseArgument(i);
     }
   }
 
@@ -615,21 +631,28 @@ static void cleanUpDeadVals(MLIRContext *ctx, RDVFinalCleanupList &list) {
   LDBG() << "Cleaning up " << list.successorOperands.size()
          << " successor operand lists";
   for (auto &op : list.successorOperands) {
+    auto it = list.branchBlockArgs.find(op.successorBlock);
+    if (it == list.branchBlockArgs.end())
+      continue;
+    const BitVector &nonLiveOperands = it->second;
+    if (!nonLiveOperands.any())
+      continue;
     SuccessorOperands successorOperands =
         op.branch.getSuccessorOperands(op.successorIndex);
-    // blocks that are accessed via multiple codepaths processed once
-    if (successorOperands.size() != op.nonLiveOperands.size())
-      continue;
+    // Each (branch, successorIndex) edge is queued once and earlier cleanup
+    // phases do not erase branch operands, so the operand count matches.
+    assert(successorOperands.size() == nonLiveOperands.size() &&
+           "expected matching successor operand and non-live mask sizes");
     LDBG_OS([&](raw_ostream &os) {
       os << "Erasing non-live successor operands [";
-      llvm::interleaveComma(op.nonLiveOperands.set_bits(), os);
+      llvm::interleaveComma(nonLiveOperands.set_bits(), os);
       os << "] from successor " << op.successorIndex << " of branch: "
          << OpWithFlags(op.branch.getOperation(),
                         OpPrintingFlags().skipRegions().printGenericOpForm());
     });
     // it iterates backwards because erase invalidates all successor indexes
     for (int i = successorOperands.size() - 1; i >= 0; --i) {
-      if (!op.nonLiveOperands[i])
+      if (!nonLiveOperands[i])
         continue;
       successorOperands.erase(i);
     }
@@ -741,7 +764,18 @@ static void cleanUpDeadVals(MLIRContext *ctx, RDVFinalCleanupList &list) {
          << OpWithFlags(r.op,
                         OpPrintingFlags().skipRegions().printGenericOpForm());
     });
-    dropUsesAndEraseResults(rewriter, r.op, r.nonLive);
+    // Replace remaining uses with poison before erasing the results. Dropping
+    // the uses would leave null operands in surviving ops, such as an scf.if
+    // whose condition is a dead call result in an unreachable function.
+    rewriter.setInsertionPoint(r.op);
+    for (auto deadIdx : r.nonLive.set_bits()) {
+      Value result = r.op->getResult(deadIdx);
+      if (result.use_empty())
+        continue;
+      rewriter.replaceAllUsesWith(result,
+                                  createPoisonedValue(rewriter, result));
+    }
+    rewriter.eraseOpResults(r.op, r.nonLive);
   }
 
   // 7. Operations
@@ -836,7 +870,7 @@ void RemoveDeadValues::runOnOperation() {
       // Nothing to do because this op is associated with a function op and gets
       // cleaned when the latter is cleaned.
     } else {
-      processSimpleOp(op, la, deadVals, finalCleanupList);
+      processSimpleOp(op, la, symbolUserMap, deadVals, finalCleanupList);
     }
   });
 

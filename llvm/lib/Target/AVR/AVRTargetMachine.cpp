@@ -37,8 +37,9 @@ static StringRef getCPU(StringRef CPU) {
   return CPU;
 }
 
-static Reloc::Model getEffectiveRelocModel(std::optional<Reloc::Model> RM) {
-  return RM.value_or(Reloc::Static);
+static Reloc::Model getEffectiveRelocModel(const Triple &TT,
+                                           std::optional<Reloc::Model> RM) {
+  return RM ? *RM : TT.getDefaultRelocModel();
 }
 
 AVRTargetMachine::AVRTargetMachine(const Target &T, const Triple &TT,
@@ -48,7 +49,7 @@ AVRTargetMachine::AVRTargetMachine(const Target &T, const Triple &TT,
                                    std::optional<CodeModel::Model> CM,
                                    CodeGenOptLevel OL, bool JIT)
     : CodeGenTargetMachineImpl(T, TT, getCPU(CPU), FS, Options,
-                               getEffectiveRelocModel(RM),
+                               getEffectiveRelocModel(TT, RM),
                                getEffectiveCodeModel(CM, CodeModel::Small), OL),
       SubTarget(TT, std::string(getCPU(CPU)), std::string(FS), *this) {
   this->TLOF = std::make_unique<AVRTargetObjectFile>();
@@ -95,7 +96,7 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeAVRTarget() {
 
   auto &PR = *PassRegistry::getPassRegistry();
   initializeAVRAsmPrinterPass(PR);
-  initializeAVRExpandPseudoPass(PR);
+  initializeAVRExpandPseudoLegacyPass(PR);
   initializeAVRShiftExpandLegacyPass(PR);
   initializeAVRDAGToDAGISelLegacyPass(PR);
 }
@@ -128,12 +129,14 @@ bool AVRPassConfig::addInstSelector() {
   // Install an instruction selector.
   addPass(createAVRISelDagLegacyPass(getAVRTargetMachine(), getOptLevel()));
   // Create the frame analyzer pass used by the PEI pass.
-  addPass(createAVRFrameAnalyzerPass());
+  addPass(createAVRFrameAnalyzerLegacyPass());
 
   return false;
 }
 
-void AVRPassConfig::addPreSched2() { addPass(createAVRExpandPseudoPass()); }
+void AVRPassConfig::addPreSched2() {
+  addPass(createAVRExpandPseudoLegacyPass());
+}
 
 void AVRPassConfig::addPreEmitPass() {
   // Must run branch selection immediately preceding the asm printer.

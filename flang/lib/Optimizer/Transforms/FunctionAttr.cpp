@@ -14,14 +14,12 @@
 #include "flang/Optimizer/Support/InternalNames.h"
 #include "flang/Optimizer/Transforms/Passes.h"
 #include "mlir/Dialect/LLVMIR/LLVMAttrs.h"
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
 #include "llvm/ADT/Twine.h"
 #include <string>
 
-namespace fir {
 #define GEN_PASS_DEF_FUNCTIONATTR
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 #define DEBUG_TYPE "func-attr"
 
@@ -57,13 +55,13 @@ void FunctionAttrPass::runOnOperation() {
   if (isFromModule || !func.isDeclaration()) {
     const bool isBindC = fir::hasBindcAttr(func.getOperation());
     const bool isDefinition = !func.isDeclaration();
-    llvm::StringRef nocapture = mlir::LLVM::LLVMDialect::getNoCaptureAttrName();
+    llvm::StringRef captures = mlir::LLVM::LLVMDialect::getCapturesAttrName();
     llvm::StringRef noalias = mlir::LLVM::LLVMDialect::getNoAliasAttrName();
     llvm::StringRef readonly = mlir::LLVM::LLVMDialect::getReadonlyAttrName();
     mlir::UnitAttr unitAttr = mlir::UnitAttr::get(func.getContext());
 
     for (auto [index, argType] : llvm::enumerate(func.getArgumentTypes())) {
-      bool isNoCapture = false;
+      std::optional<llvm::CaptureComponents> captureComponents;
       bool isNoAlias = false;
       bool isReadOnly = false;
       if (mlir::isa<fir::ReferenceType>(argType)) {
@@ -76,18 +74,37 @@ void FunctionAttrPass::runOnOperation() {
         if (!func.getArgAttr(index, fir::getTargetAttrName()) &&
             !func.getArgAttr(index, fir::getAsynchronousAttrName()) &&
             !func.getArgAttr(index, fir::getVolatileAttrName())) {
-          isNoCapture = true;
+          // The dummy cannot be accessed through its address after the call,
+          // so its provenance is not captured. Its address may be captured:
+          // standard Fortran cannot observe it, but extensions like LOC can.
+          // The address of the host association tuple and of the result
+          // buffer of a function cannot be observed.
+          bool isAddressHidden =
+              func.getArgAttr(index, fir::getHostAssocAttrName()) ||
+              func.getArgAttr(index,
+                              mlir::LLVM::LLVMDialect::getStructRetAttrName());
+          captureComponents = isAddressHidden
+                                  ? llvm::CaptureComponents::None
+                                  : llvm::CaptureComponents::Address;
           isNoAlias = !fir::isPointerType(argType);
         }
       } else if (mlir::isa<fir::BaseBoxType>(argType)) {
         // !fir.box arguments will be passed as descriptor pointers
-        // at LLVM IR dialect level - they cannot be captured,
-        // and cannot alias with anything within the function.
-        isNoCapture = isNoAlias = true;
+        // at LLVM IR dialect level - they cannot alias with anything within
+        // the function, and they cannot be captured: the descriptor address is
+        // an implementation detail, only compared to null when the dummy is
+        // OPTIONAL.
+        captureComponents = func.getArgAttr(index, fir::getOptionalAttrName())
+                                ? llvm::CaptureComponents::AddressIsNull
+                                : llvm::CaptureComponents::None;
+        isNoAlias = true;
       }
-      // nocapture/noalias are not applied to BIND(C) interfaces (C ABI).
-      if (isNoCapture && setNoCapture && !isBindC)
-        func.setArgAttr(index, nocapture, unitAttr);
+      // captures/noalias are not applied to BIND(C) interfaces (C ABI).
+      if (captureComponents && setNoCapture && !isBindC)
+        func.setArgAttr(
+            index, captures,
+            mlir::LLVM::CapturesAttr::get(
+                func.getContext(), llvm::CaptureInfo(*captureComponents)));
       if (isNoAlias && setNoAlias && !isBindC)
         func.setArgAttr(index, noalias, unitAttr);
       // readonly is also valid for BIND(C) definitions (the Fortran body must
@@ -158,6 +175,13 @@ void FunctionAttrPass::runOnOperation() {
             context, mlir::LLVM::LLVMFuncOp::getDisableTailCallsAttrName(
                          llvmFuncOpName)),
         mlir::BoolAttr::get(context, true));
+
+  if (uwtableKind != mlir::LLVM::uwtable::UWTableKind::None &&
+      !func.isDeclaration())
+    func->setAttr(getLlvmFuncPropertyAttrName(
+                      context, mlir::LLVM::LLVMFuncOp::getUwtableKindAttrName(
+                                   llvmFuncOpName)),
+                  mlir::LLVM::UWTableKindAttr::get(context, uwtableKind));
 
   LLVM_DEBUG(llvm::dbgs() << "=== End " DEBUG_TYPE " ===\n");
 }

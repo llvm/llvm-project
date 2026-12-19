@@ -143,12 +143,8 @@ uptr GetMaxUserVirtualAddress() {
 
   // Round it up to a power-of-two size.  There may be some pages at
   // the top that can't actually be mapped, but for purposes of the
-  // the shadow, we'll pretend they could be.
-  int bit = (sizeof(uintptr_t) * CHAR_BIT) - __builtin_clzl(top);
-  if (top != (uintptr_t)1 << bit)
-    top = (uintptr_t)1 << (bit + 1);
-
-  return top - 1;
+  // shadow, we'll pretend they could be.
+  return RoundUpToPowerOfTwo(top) - 1;
 }
 
 uptr GetMaxVirtualAddress() { return GetMaxUserVirtualAddress(); }
@@ -482,6 +478,14 @@ void GetMemoryProfile(fill_profile_f cb, uptr *stats) {}
 bool ReadFileToBuffer(const char *file_name, char **buff, uptr *buff_size,
                       uptr *read_len, uptr max_len, error_t *errno_p) {
   *errno_p = ZX_ERR_NOT_SUPPORTED;
+  return false;
+}
+
+bool ReadFileToVector(const char* file_name,
+                      InternalMmapVectorNoCtor<char>* buff, uptr max_len,
+                      error_t* errno_p) {
+  if (errno_p)
+    *errno_p = ZX_ERR_NOT_SUPPORTED;
   return false;
 }
 

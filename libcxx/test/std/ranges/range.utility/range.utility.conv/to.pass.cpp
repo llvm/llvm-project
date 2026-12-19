@@ -11,7 +11,7 @@
 
 // UNSUPPORTED: c++03, c++11, c++14, c++17, c++20
 
-// template<class C, input_range R, class... Args> requires (!view<C>)
+// template<class C, input_range R, class... Args>
 //   constexpr C to(R&& r, Args&&... args);     // Since C++23
 
 #include <ranges>
@@ -23,12 +23,6 @@
 #include "container.h"
 #include "test_iterators.h"
 #include "test_macros.h"
-#include "test_range.h"
-
-template <class Container, class Range, class... Args>
-concept HasTo = requires (Range&& range, Args ...args) {
-  std::ranges::to<Container>(std::forward<Range>(range), std::forward<Args>(args)...);
-};
 
 struct InputRange {
   int x = 0;
@@ -98,11 +92,6 @@ static_assert(!std::ranges::common_range<NonCommonRange>);
 static_assert(std::derived_from<
     typename std::iterator_traits<std::ranges::iterator_t<NonCommonRange>>::iterator_category,
     std::input_iterator_tag>);
-
-using ContainerT = int;
-static_assert(!std::ranges::view<ContainerT>);
-static_assert(HasTo<ContainerT, InputRange>);
-static_assert(!HasTo<test_view<forward_iterator>, InputRange>);
 
 // Note: it's not possible to check the `input_range` constraint because if it's not satisfied, the pipe adaptor
 // overload hijacks the call (it takes unconstrained variadic arguments).
@@ -435,8 +424,8 @@ constexpr void test_ctr_choice_order() {
 
     case_4.operator()<InserterChoice::Insert, false>();
     case_4.operator()<InserterChoice::Insert, true>();
-    case_4.operator()<InserterChoice::Emplace, false>();
-    case_4.operator()<InserterChoice::Emplace, true>();
+    case_4.operator()<InserterChoice::EmplaceHint, false>();
+    case_4.operator()<InserterChoice::EmplaceHint, true>();
     case_4.operator()<InserterChoice::PushBack, false>();
     case_4.operator()<InserterChoice::PushBack, true>();
     case_4.operator()<InserterChoice::EmplaceBack, false>();
@@ -494,6 +483,54 @@ constexpr void test_lwg_3785() {
     using C = NotARange<CtrChoice::DefaultCtrAndInsert>;
     [[maybe_unused]] std::same_as<C> decltype(auto) result = std::ranges::to<C>(in);
   }
+}
+
+struct EmplaceOrInsert {
+  using value_type = int;
+
+  static constexpr int Capacity = 8;
+  int buffer_[Capacity]         = {};
+  int size_                     = 0;
+  bool called_emplace           = false;
+  bool called_insert            = false;
+
+  constexpr int* begin() { return buffer_; }
+  constexpr int* end() { return buffer_ + size_; }
+  constexpr std::size_t size() const { return size_; }
+
+  constexpr int* emplace(int* where, int val) {
+    called_emplace = true;
+    return insert_impl(where, val);
+  }
+
+  constexpr int* insert(int* where, int val) {
+    called_insert = true;
+    return insert_impl(where, val);
+  }
+
+private:
+  constexpr int* insert_impl(int* where, int val) {
+    assert(size() + 1 <= Capacity);
+    std::shift_right(where, end(), 1);
+    *where = val;
+    ++size_;
+    return where;
+  }
+};
+
+constexpr void test_lwg_4121() {
+  // Test LWG 4121 ("`ranges::to` constructs associative containers via `c.emplace(c.end(), *it)`").
+  // `emplace` on an associative container forwards every argument to the element constructor rather
+  // than treating the first as a position hint, so the hinted form must be spelled `emplace_hint`.
+  // A container offering only the unhinted `emplace` has to be appended to via `insert`.
+  std::array in = {1, 2, 3};
+
+  std::same_as<EmplaceOrInsert> decltype(auto) result = std::ranges::to<EmplaceOrInsert>(in);
+
+  assert(!result.called_emplace);
+  assert(result.called_insert);
+  assert(result.size() == 3);
+  assert(std::ranges::equal(result, in));
 }
 
 constexpr void test_recursive() {
@@ -554,6 +591,7 @@ constexpr bool test() {
   test_constraints();
   test_ctr_choice_order();
   test_lwg_3785();
+  test_lwg_4121();
   test_recursive();
 
   return true;

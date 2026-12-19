@@ -28,7 +28,6 @@
 #include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/PassManager.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/raw_ostream.h"
 
 using namespace llvm;
@@ -41,10 +40,6 @@ using namespace llvm;
 // to inline a function A into B, we analyze the callers of B in order to see
 // if those would be more profitable and blocked inline steps.
 STATISTIC(NumCallerCallersAnalyzed, "Number of caller-callers analyzed");
-
-namespace llvm {
-extern cl::opt<InlinerFunctionImportStatsOpts> InlinerFunctionImportStats;
-} // namespace llvm
 
 namespace {
 using namespace llvm::ore;
@@ -187,15 +182,13 @@ AnalysisKey PluginInlineAdvisorAnalysis::Key;
 
 bool InlineAdvisorAnalysis::initializeIR2VecVocabIfRequested(
     Module &M, ModuleAnalysisManager &MAM) {
-  if (!getAnalysisOptions(M).ml_inliner_ir2vec_vocab_file.empty()) {
+  if (getAnalysisOptions(M).ml_inliner_use_ir2vec) {
     auto &IR2VecVocabResult = MAM.getResult<IR2VecVocabAnalysis>(M);
     if (!IR2VecVocabResult.isValid()) {
       M.getContext().emitError("Failed to load IR2Vec vocabulary");
       return false;
     }
   }
-  // No vocab file specified is OK; We just don't use IR2Vec
-  // embeddings.
   return true;
 }
 
@@ -531,7 +524,8 @@ InlineAdvisor::InlineAdvisor(Module &M, FunctionAnalysisManager &FAM,
           (IC && getAnalysisOptions(M).annotate_inline_phase)
               ? llvm::AnnotateInlinePassName(*IC)
               : DEBUG_TYPE) {
-  if (InlinerFunctionImportStats != InlinerFunctionImportStatsOpts::No) {
+  if (getAnalysisOptions(M).inliner_function_import_stats !=
+      InlinerFunctionImportStatsOpts::No) {
     ImportedFunctionsStats =
         std::make_unique<ImportedFunctionsInliningStatistics>();
     ImportedFunctionsStats->setModuleInfo(M);
@@ -539,11 +533,10 @@ InlineAdvisor::InlineAdvisor(Module &M, FunctionAnalysisManager &FAM,
 }
 
 InlineAdvisor::~InlineAdvisor() {
-  if (ImportedFunctionsStats) {
-    assert(InlinerFunctionImportStats != InlinerFunctionImportStatsOpts::No);
-    ImportedFunctionsStats->dump(InlinerFunctionImportStats ==
-                                 InlinerFunctionImportStatsOpts::Verbose);
-  }
+  if (ImportedFunctionsStats)
+    ImportedFunctionsStats->dump(
+        getAnalysisOptions(M).inliner_function_import_stats ==
+        InlinerFunctionImportStatsOpts::Verbose);
 }
 
 std::unique_ptr<InlineAdvice> InlineAdvisor::getMandatoryAdvice(CallBase &CB,
@@ -634,25 +627,6 @@ OptimizationRemarkEmitter &InlineAdvisor::getCallerORE(CallBase &CB) {
 PreservedAnalyses
 InlineAdvisorAnalysisPrinterPass::run(Module &M, ModuleAnalysisManager &MAM) {
   const auto *IA = MAM.getCachedResult<InlineAdvisorAnalysis>(M);
-  if (!IA)
-    OS << "No Inline Advisor\n";
-  else
-    IA->getAdvisor()->print(OS);
-  return PreservedAnalyses::all();
-}
-
-PreservedAnalyses InlineAdvisorAnalysisPrinterPass::run(
-    LazyCallGraph::SCC &InitialC, CGSCCAnalysisManager &AM, LazyCallGraph &CG,
-    CGSCCUpdateResult &UR) {
-  const auto &MAMProxy =
-      AM.getResult<ModuleAnalysisManagerCGSCCProxy>(InitialC, CG);
-
-  if (InitialC.size() == 0) {
-    OS << "SCC is empty!\n";
-    return PreservedAnalyses::all();
-  }
-  Module &M = *InitialC.begin()->getFunction().getParent();
-  const auto *IA = MAMProxy.getCachedResult<InlineAdvisorAnalysis>(M);
   if (!IA)
     OS << "No Inline Advisor\n";
   else

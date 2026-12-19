@@ -2177,8 +2177,18 @@ public:
 protected:
   /// Returns the impl interface instance for the given operation.
   static typename InterfaceBase::Concept *getInterfaceFor(Operation *op) {
-    OperationName name = op->getName();
+    return getInterfaceFor(op->getName());
+  }
 
+  /// A static interface method requires the named operation to provide a model.
+  static const typename InterfaceBase::Concept *
+  getInterfaceForStaticMethod(OperationName name) {
+    auto *model = getInterfaceFor(name);
+    assert(model && "expected operation to implement the interface");
+    return model;
+  }
+
+  static typename InterfaceBase::Concept *getInterfaceFor(OperationName name) {
 #ifndef NDEBUG
     // Check that the current interface isn't an unresolved promise for the
     // given operation.
@@ -2190,15 +2200,9 @@ protected:
 #endif
 
     // Access the raw interface from the operation info.
-    if (std::optional<RegisteredOperationName> rInfo =
-            name.getRegisteredInfo()) {
+    if (std::optional<RegisteredOperationName> rInfo = name.getRegisteredInfo())
       if (auto *opIface = rInfo->getInterface<ConcreteType>())
         return opIface;
-      // Fallback to the dialect to provide it with a chance to implement this
-      // interface for this operation.
-      return rInfo->getDialect().getRegisteredInterfaceForOp<ConcreteType>(
-          op->getName());
-    }
     // Fallback to the dialect to provide it with a chance to implement this
     // interface for this operation.
     if (Dialect *dialect = name.getDialect())

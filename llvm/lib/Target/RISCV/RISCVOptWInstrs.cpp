@@ -209,6 +209,19 @@ static bool hasAllNBitUsers(const MachineInstr &OrigMI,
           break;
         return false;
 
+      case RISCV::PADD_WS:
+        if (OpIdx == 2 && Bits >= 32)
+          break;
+        return false;
+      case RISCV::PADD_HS:
+        if (OpIdx == 2 && Bits >= 16)
+          break;
+        return false;
+      case RISCV::PADD_BS:
+        if (OpIdx == 2 && Bits >= 8)
+          break;
+        return false;
+
       case RISCV::SRLI: {
         // If we are shifting right by less than Bits, and users don't demand
         // any bits that were shifted into [Bits-1:0], then we can consider this
@@ -331,6 +344,7 @@ static bool hasAllNBitUsers(const MachineInstr &OrigMI,
       case RISCV::BSETI:
       case RISCV::BCLRI:
       case RISCV::BINVI:
+      case RISCV::PseudoMERGE:
         Worklist.emplace_back(UserMI, Bits);
         break;
 
@@ -543,6 +557,7 @@ static bool isSignExtendedW(Register SrcReg, const RISCVSubtarget &ST,
     case RISCV::ANDI:
     case RISCV::ORI:
     case RISCV::XORI:
+    case RISCV::SRA:
     case RISCV::SRAI:
       // |Remainder| is always <= |Dividend|. If D is 32-bit, then so is R.
       // DIV doesn't work because of the edge case 0xf..f 8000 0000 / (long)-1
@@ -586,6 +601,7 @@ static bool isSignExtendedW(Register SrcReg, const RISCVSubtarget &ST,
     case RISCV::PseudoCCORN:
     case RISCV::PseudoCCXNOR:
     case RISCV::PHI:
+    case RISCV::PseudoMERGE:
     case RISCV::MERGE:
     case RISCV::MVM:
     case RISCV::MVMN: {
@@ -617,6 +633,7 @@ static bool isSignExtendedW(Register SrcReg, const RISCVSubtarget &ST,
         B = 1;
         E = 4;
         break;
+      case RISCV::PseudoMERGE:
       case RISCV::MERGE:
       case RISCV::MVM:
       case RISCV::MVMN:
@@ -786,7 +803,6 @@ bool RISCVOptWInstrsImpl::removeSExtWInstrs(MachineFunction &MF,
 
       LLVM_DEBUG(dbgs() << "Removing redundant sign-extension\n");
       MRI.replaceRegWith(DstReg, SrcReg);
-      MRI.clearKillFlags(SrcReg);
       MI.eraseFromParent();
       ++NumRemovedSExtW;
       MadeChange = true;

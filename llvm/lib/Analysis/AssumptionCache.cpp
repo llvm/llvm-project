@@ -52,6 +52,36 @@ AssumptionCache::getOrInsertAffectedValues(Value *V) {
   return AffectedValues[AffectedValueCallbackVH(V, this)];
 }
 
+bool AssumptionCache::assumeBundlesFor(
+    const Value *V,
+    function_ref<bool(BundleAttr, OperandBundleUse, AssumeInst *)> Func) {
+  for (auto Assume : assumptionsFor(V)) {
+    if (Assume.Index == ExprResultIdx || !Assume)
+      continue;
+    auto *AI = cast<AssumeInst>(Assume.Assume);
+    auto OBU = AI->getOperandBundleAt(Assume.Index);
+    if (Func(getBundleAttrFromOBU(OBU), OBU, AI))
+      return true;
+  }
+  return false;
+}
+
+bool AssumptionCache::validAssumeBundlesOfKind(
+    BundleAttr Bundle, const Value *V,
+    function_ref<bool(OperandBundleUse)> Func, const Instruction *CtxI,
+    const DominatorTree *DT) {
+  assert(
+      isSingleValueBundleAttr(Bundle) &&
+      "Cannot use validAssumeBundlesOfKind with a non-single-value attribute");
+  return assumeBundlesFor(
+      V, [&](BundleAttr BA, OperandBundleUse OBU, AssumeInst *AI) {
+        if (Bundle != BA || OBU.Inputs[0] != V ||
+            !isValidAssumeForContext(AI, CtxI, DT))
+          return false;
+        return Func(OBU);
+      });
+}
+
 void AssumptionCache::findValuesAffectedByOperandBundle(
     OperandBundleUse Bundle, function_ref<void(Value *)> InsertAffected) {
   auto AddAffectedVal = [&](Value *V) {
@@ -205,9 +235,8 @@ void AssumptionCache::scanFunction() {
   // Go through all instructions in all blocks, add all calls to @llvm.assume
   // to this cache.
   for (BasicBlock &B : F)
-    for (Instruction &I : B)
-      if (isa<AssumeInst>(&I))
-        AssumeHandles.push_back(&I);
+    for (auto &AI : make_isa_range<AssumeInst>(B))
+      AssumeHandles.push_back(&AI);
 
   // Mark the scan as complete.
   Scanned = true;

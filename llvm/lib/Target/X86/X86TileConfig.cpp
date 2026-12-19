@@ -21,7 +21,9 @@
 #include "X86InstrBuilder.h"
 #include "X86MachineFunctionInfo.h"
 #include "X86Subtarget.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/CodeGen/LiveIntervals.h"
+#include "llvm/CodeGen/LiveRangeEdit.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstr.h"
@@ -74,12 +76,63 @@ INITIALIZE_PASS_DEPENDENCY(VirtRegMapWrapperLegacy)
 INITIALIZE_PASS_END(X86TileConfigLegacy, DEBUG_TYPE, "Tile Register Configure",
                     false, false)
 
+/// Return true if operand \p OpIdx of \p MI is the shape (row, column or K)
+/// operand of an AMX pseudo. Shape operands are the only GR16 operands of the
+/// tile pseudos; X86ExpandPseudo drops them because the real instructions read
+/// the shape from the tile configuration.
+static bool isShapeOperand(const MachineInstr &MI, unsigned OpIdx) {
+  // Not all AMX pseudos set isPseudo, but they all use the Pseudo form.
+  const MCInstrDesc &Desc = MI.getDesc();
+  if ((Desc.TSFlags & X86II::FormMask) != X86II::Pseudo ||
+      OpIdx >= Desc.getNumOperands() ||
+      Desc.operands()[OpIdx].RegClass != X86::GR16RegClassID)
+    return false;
+  const MachineRegisterInfo &MRI = MI.getMF()->getRegInfo();
+  return any_of(MI.explicit_operands(), [&](const MachineOperand &MO) {
+    return MO.isReg() && MO.getReg().isVirtual() &&
+           MRI.getRegClass(MO.getReg())->getID() == X86::TILERegClassID;
+  });
+}
+
+/// Once the tile configuration has been written, nothing reads the shape
+/// operands of the tile pseudos any more: constant shapes were stored as
+/// immediates and the others are stored from their register by a separate
+/// instruction. Mark them undef so GPR allocation does not keep the shape
+/// registers live for them, and erase the defs that become dead.
+static void dropShapeOperands(MachineFunction &MF, LiveIntervals &LIS,
+                              VirtRegMap &VRM) {
+  // Keep the uses of a shape register with PHI values: dropping them could
+  // leave its live interval as disconnected components.
+  auto HasPHIValue = [&](Register Reg) {
+    return any_of(LIS.getInterval(Reg).valnos,
+                  [](const VNInfo *VNI) { return VNI->isPHIDef(); });
+  };
+  SetVector<Register> ShapeRegs;
+  for (MachineBasicBlock &MBB : MF)
+    for (MachineInstr &MI : MBB)
+      for (MachineOperand &MO : MI.explicit_uses()) {
+        if (!MO.isReg() || !MO.getReg().isVirtual() || MO.isUndef() ||
+            !isShapeOperand(MI, MO.getOperandNo()) || HasPHIValue(MO.getReg()))
+          continue;
+        MO.setIsUndef();
+        MO.setIsKill(false);
+        ShapeRegs.insert(MO.getReg());
+      }
+
+  SmallVector<MachineInstr *, 4> Dead;
+  for (Register Reg : ShapeRegs)
+    LIS.shrinkToUses(&LIS.getInterval(Reg), &Dead);
+  SmallVector<Register, 4> NewRegs;
+  LiveRangeEdit(nullptr, NewRegs, MF, LIS, &VRM).eliminateDeadDefs(Dead);
+}
+
 static bool tileConfig(MachineFunction &MF,
                        llvm::function_ref<LiveIntervals *()> GetLIs,
                        llvm::function_ref<VirtRegMap *()> GetVRM) {
   X86MachineFunctionInfo *X86FI = MF.getInfo<X86MachineFunctionInfo>();
-  // Early exit in the common case of non-AMX code.
-  if (X86FI->getAMXProgModel() != AMXProgModelEnum::ManagedRA)
+  // Early exit in the common case of non-AMX/ACE code.
+  if (X86FI->getAMXProgModel() != AMXProgModelEnum::ManagedRA &&
+      X86FI->getACEProgModel() != ACEProgModelEnum::ACE_ManagedRA)
     return false;
 
   const X86Subtarget &ST = MF.getSubtarget<X86Subtarget>();
@@ -137,6 +190,13 @@ static bool tileConfig(MachineFunction &MF,
   }
 
   // Fill in the shape of each tile physical register.
+  // ACE Palette 2 uses fixed tile dimensions (16x64), so skip writing
+  // shapes - bytes 1-63 must remain zero for ACE.
+  if (X86FI->getACEProgModel() == ACEProgModelEnum::ACE_ManagedRA) {
+    dropShapeOperands(MF, LIS, VRM);
+    return true;
+  }
+
   for (unsigned I = 0; I < AMXRegNum; ++I) {
     if (!Phys2Virt[I])
       continue;
@@ -209,6 +269,10 @@ static bool tileConfig(MachineFunction &MF,
       IsRow = false;
     }
   }
+
+  // Do this after all tiles are configured: the loop above reads the defs of
+  // the shape registers, which tiles commonly share.
+  dropShapeOperands(MF, LIS, VRM);
   return true;
 }
 

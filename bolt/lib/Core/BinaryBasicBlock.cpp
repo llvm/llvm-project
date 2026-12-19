@@ -67,6 +67,20 @@ BinaryBasicBlock::reverse_iterator BinaryBasicBlock::getLastNonPseudo() {
   return rend();
 }
 
+void BinaryBasicBlock::eraseLeadingCFIInstrs() {
+  BinaryContext &BC = Function->getBinaryContext();
+  auto II = begin();
+  while (II != end() && BC.MIB->isCFI(*II)) {
+    // Note that BinaryFunction::normalizeCFIState() can insert extra CFI
+    // instructions before a .cfi_restore_state that undo CFIs since the
+    // previous .cfi_remember_state. CFIState shouldn't refer to these
+    // instructions' indices, but since they are always followed by a
+    // .cfi_restore_state it is safe to unconditionally assign here.
+    CFIState = II->getOperand(0).getImm() + 1;
+    II = erasePseudoInstruction(II);
+  }
+}
+
 bool BinaryBasicBlock::validateSuccessorInvariants() {
   const MCInst *Inst = getLastNonPseudoInstr();
   const JumpTable *JT = Inst ? Function->getJumpTable(*Inst) : nullptr;
@@ -457,11 +471,8 @@ bool BinaryBasicBlock::swapConditionalSuccessors() {
 
 void BinaryBasicBlock::addBranchInstruction(const BinaryBasicBlock *Successor) {
   assert(isSuccessor(Successor));
-  BinaryContext &BC = Function->getBinaryContext();
-  MCInst NewInst;
-  std::unique_lock<llvm::sys::RWMutex> Lock(BC.CtxMutex);
-  BC.MIB->createUncondBranch(NewInst, Successor->getLabel(), BC.Ctx.get());
-  Instructions.emplace_back(std::move(NewInst));
+  Instructions.emplace_back(
+      Function->createUncondBranch(Successor->getLabel()));
 }
 
 void BinaryBasicBlock::addTailCallInstruction(const MCSymbol *Target) {
