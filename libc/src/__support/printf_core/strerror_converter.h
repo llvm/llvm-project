@@ -1,9 +1,14 @@
-//===-- Strerror Converter for printf ---------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Strerror (%m) converter for printf.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_PRINTF_CORE_STRERROR_CONVERTER_H
@@ -21,7 +26,7 @@ namespace printf_core {
 
 template <OverflowMode mode, typename CharT>
 LIBC_INLINE int convert_strerror(Writer<mode, CharT> *writer,
-                                 FormatSection<CharT> to_conv) {
+                                 const FormatSection<CharT> &to_conv) {
   const int error_num = static_cast<int>(to_conv.conv_val_raw);
 
   // The %m conversion takes no arguments passes the result of strerror(errno)
@@ -36,36 +41,26 @@ LIBC_INLINE int convert_strerror(Writer<mode, CharT> *writer,
   if ((to_conv.flags & FormatFlags::ALTERNATE_FORM) == 0) {
     char strerror_buff[64];
     const char *strerror_result = get_error_string(error_num, strerror_buff);
-    to_conv.conv_val_ptr = const_cast<char *>(strerror_result);
-    to_conv.conv_name = CharT{'s'};
-    return convert_string(writer, to_conv);
-  } else {
-    // alt form
-
-    // The handling of errno = 0 is in alt form weird. The rule for %m in alt
-    // form is "named macros print their name, else print errno as int." There
-    // isn't a specific name for errno = 0, but it does have an explicit meaning
-    // (success). Due to the way the string mappings work, it's easiest to just
-    // say that 0 is a valid macro with a string of "0". This works fine for
-    // most cases, but for precision and the int flags it changes the behavior.
-    // Given that this behavior is so incredibly deep in the weeds I doubt
-    // anyone would notice, I'm going to leave it as the simplest to implement
-    // (0 maps to "0"), which also happens to match what other libc
-    // implementations have done.
-
-    auto errno_name = try_get_errno_name(error_num);
-    // if there's a name available, use it.
-    if (errno_name) {
-      to_conv.conv_val_ptr =
-          reinterpret_cast<void *>(const_cast<char *>(errno_name->data()));
-      to_conv.conv_name = CharT{'s'};
-      return convert_string(writer, to_conv);
-    } else {
-      // else do an int conversion
-      to_conv.conv_name = CharT{'d'};
-      return convert_int(writer, to_conv);
-    }
+    return convert_string(writer, to_conv, strerror_result);
   }
+
+  // Alternate form (%#m) formats known errno values as their macro name via
+  // convert_string, and unknown values as decimal integers via convert_int.
+  // errno == 0 has no macro name, but try_get_errno_name(0) returns "0", so it
+  // takes the convert_string path rather than convert_int. Plain %#m still
+  // prints "0", though string rules apply to precision and integer-only flags
+  // (+, space, 0) are ignored. This avoids a special case and matches other
+  // libc implementations.
+
+  auto errno_name = try_get_errno_name(error_num);
+  // If there's a name available, use it.
+  if (errno_name.has_value())
+    return convert_string(writer, to_conv, errno_name->data());
+
+  // Otherwise, do an int conversion.
+  FormatSection<CharT> int_conv = to_conv;
+  int_conv.conv_name = CharT{'d'};
+  return convert_int(writer, int_conv);
 }
 
 } // namespace printf_core
