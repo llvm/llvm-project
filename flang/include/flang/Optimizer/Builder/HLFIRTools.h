@@ -559,9 +559,13 @@ bool elementalOpMustProduceTemp(hlfir::ElementalOp elemental);
 ///
 /// If the returned bool is true, callers are responsible for arranging cleanup
 /// (e.g., generating destruction/deallocation code at an appropriate point).
-std::pair<hlfir::Entity, bool> createTempFromMold(mlir::Location loc,
-                                                  fir::FirOpBuilder &builder,
-                                                  hlfir::Entity mold);
+///
+/// \p alignment, when given, is the requested byte alignment of the storage.
+/// A polymorphic temporary is allocated by the runtime and does not honor it.
+std::pair<hlfir::Entity, bool>
+createTempFromMold(mlir::Location loc, fir::FirOpBuilder &builder,
+                   hlfir::Entity mold,
+                   std::optional<std::int64_t> alignment = std::nullopt);
 
 /// Free the storage of a temporary \p temp created by createTempFromMold if
 /// \p mustFree, the bool result of createTempFromMold, is true. This does not

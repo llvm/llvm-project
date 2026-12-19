@@ -1453,6 +1453,31 @@ getActualAlignment(const Fortran::evaluate::ActualArgument *actual) {
   return std::nullopt;
 }
 
+/// Copy \p source, an array variable, into a temporary with the requested
+/// alignment, and register the temporary's destruction after the call. The
+/// temporary is the copy that a VALUE dummy argument receives: it stands in
+/// for a variable with an alignment requirement, so it satisfies the same
+/// requirement.
+static hlfir::Entity
+genAlignedStandInCopy(mlir::Location loc, fir::FirOpBuilder &builder,
+                      hlfir::Entity source, std::int64_t alignment,
+                      PreparedDummyArgument &preparedDummy) {
+  // An array temporary is allocated on the heap: the placement passes may
+  // still move a provably freed temporary to the stack, keeping its
+  // alignment.
+  auto [temp, mustFree] =
+      hlfir::createTempFromMold(loc, builder, source, alignment);
+  // The temporary is uninitialized storage: copy the value into it as the
+  // bufferization of an expression value does, without the finalization,
+  // the defined assignments or the reallocation of an ordinary assignment.
+  hlfir::AssignOp::create(builder, loc, source, temp, /*realloc=*/false,
+                          /*keep_lhs_length_if_realloc=*/false,
+                          /*temporary_lhs=*/true);
+  preparedDummy.pushExprAssociateCleanUp(temp,
+                                         builder.createBool(loc, mustFree));
+  return temp;
+}
+
 /// Structure to help conditionally preparing a dummy argument based
 /// on the actual argument presence.
 /// It helps "wrapping" the dummy and the clean-up information in
@@ -1798,15 +1823,21 @@ static PreparedDummyArgument preparePresentUserCallActualArgument(
         // non-definable actual argument.
         (isParameterObjectOrSubObject(entity) &&
          (suggestCopyIn || suggestCopyOut))) {
-      // Make a copy in a temporary.
-      auto copy = hlfir::AsExprOp::create(builder, loc, entity);
-      mlir::Type storageType = entity.getType();
-      mlir::NamedAttribute byRefAttr = fir::getAdaptToByRefAttr(builder);
-      hlfir::AssociateOp associate = hlfir::genAssociateExpr(
-          loc, builder, hlfir::Entity{copy}, storageType, "", byRefAttr);
-      entity = hlfir::Entity{associate.getBase()};
-      // Register the temporary destruction after the call.
-      preparedDummy.pushExprAssociateCleanUp(associate);
+      if (arg.hasValueAttribute() && actualAlignment && entity.isArray()) {
+        // The copy stands in for a variable with an alignment requirement.
+        entity = genAlignedStandInCopy(loc, builder, entity, *actualAlignment,
+                                       preparedDummy);
+      } else {
+        // Make a copy in a temporary.
+        auto copy = hlfir::AsExprOp::create(builder, loc, entity);
+        mlir::Type storageType = entity.getType();
+        mlir::NamedAttribute byRefAttr = fir::getAdaptToByRefAttr(builder);
+        hlfir::AssociateOp associate = hlfir::genAssociateExpr(
+            loc, builder, hlfir::Entity{copy}, storageType, "", byRefAttr);
+        entity = hlfir::Entity{associate.getBase()};
+        // Register the temporary destruction after the call.
+        preparedDummy.pushExprAssociateCleanUp(associate);
+      }
     } else if (mustDoCopyIn || mustDoCopyOut) {
       // Copy-in non contiguous variables.
       //

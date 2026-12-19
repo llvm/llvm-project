@@ -400,20 +400,26 @@ argument of the hlfir.associate that produced %var) must be provided. The
 rationale is that the original variable address is needed to verify if a
 temporary was created, and if needed, to copy the data back to it.
 
-#### Alignment of copy-in buffers
+#### Alignment of stand-in copies
 
 A variable with a `!dir$ align(n)` directive gets an `alignment` attribute on
-the `fir.alloca` or `fir.global` that lowering creates for it. The copy-in
-buffer that stands in for such a variable at a call site satisfies the same
-requirement: the `hlfir.copy_in` created for a non-contiguous section of the
-variable carries an `alignment` attribute, which the code that allocates the
-buffer (the inlined copy in `InlineHLFIRCopy` and the conversion of
-`hlfir.copy_in` to FIR) applies to the allocation. The rule covers an array
-designated directly, or through a construct association with the whole array
-(not through a component, and not through an association with a section of
-the array). Other temporaries make no
-alignment promise, including the `hlfir.associate` storage of a parenthesized
-or `VALUE` argument. A heap buffer gets only the allocator's alignment on
+the `fir.alloca` or `fir.global` that lowering creates for it. The copies that
+stand in for such a variable at a call site satisfy the same requirement. The
+`hlfir.copy_in` created for a non-contiguous section of the variable carries
+an `alignment` attribute, which the code that allocates the buffer (the
+inlined copy in `InlineHLFIRCopy` and the conversion of `hlfir.copy_in` to
+FIR) applies to the allocation. The copy made when the array, or a section of
+it, is passed to a `VALUE` dummy argument is not left to `hlfir.associate`,
+which has no alignment: lowering allocates a temporary with the alignment,
+declares it with `hlfir.declare`, stores the value with an `hlfir.assign` that
+has the `temporary_lhs` attribute, and ends its life with
+`hlfir.end_associate`. The rule covers an array designated directly, or
+through a construct association with the whole array (not through a
+component, and not through an association with a section of the array).
+Other temporaries make no alignment promise, including
+the `hlfir.associate` storage of an expression value such as a parenthesized
+variable or a vector-subscripted section. A heap buffer gets only the
+allocator's alignment on
 targets where an aligned `fir.allocmem` lowers to a plain `malloc` (Windows,
 GPU device code). The requirement is carried by the operation that produces
 the memory, never recovered from a `hlfir.declare`, which must stay droppable.
