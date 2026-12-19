@@ -2733,15 +2733,18 @@ void AddressSanitizer::initializeCallbacks(const TargetLibraryInfo *TLI) {
       (CompileKernel && !Opts.asan_kernel_mem_intrinsic_prefix)
           ? std::string("")
           : Opts.asan_memory_access_callback_prefix.str();
+  // size_t is i32 on ILP32 targets; extend it as the ABI requires.
+  AttributeList SizeAL;
+  if (IntptrTy->isIntegerTy(32))
+    SizeAL = TLI->getAttrList(C, {2}, /*Signed=*/false);
   AsanMemmove = Inserter.insertFunction(MemIntrinCallbackPrefix + "memmove",
-                                        PtrTy, PtrTy, PtrTy, IntptrTy);
+                                        SizeAL, PtrTy, PtrTy, PtrTy, IntptrTy);
   AsanMemcpy = Inserter.insertFunction(MemIntrinCallbackPrefix + "memcpy",
-                                       PtrTy, PtrTy, PtrTy, IntptrTy);
-  AsanMemset =
-      Inserter.insertFunction(MemIntrinCallbackPrefix + "memset",
-                              TLI->getAttrList(C, {1},
-                                               /*Signed=*/false),
-                              PtrTy, PtrTy, IRB.getInt32Ty(), IntptrTy);
+                                       SizeAL, PtrTy, PtrTy, PtrTy, IntptrTy);
+  AsanMemset = Inserter.insertFunction(
+      MemIntrinCallbackPrefix + "memset",
+      TLI->getAttrList(C, {1}, /*Signed=*/false, /*Ret=*/false, SizeAL), PtrTy,
+      PtrTy, IRB.getInt32Ty(), IntptrTy);
 
   AsanHandleNoReturnFunc =
       Inserter.insertFunction(kAsanHandleNoReturnName, IRB.getVoidTy());
