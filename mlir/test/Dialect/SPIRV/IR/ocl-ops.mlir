@@ -1525,3 +1525,77 @@ func.func @sincos_invalid_Private(%x: f32, %p: !spirv.ptr<f32, Private>) {
   %0 = spirv.CL.sincos %x, %p : f32, !spirv.ptr<f32, Private> -> f32
   return
 }
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// spirv.CL.prefetch
+//===----------------------------------------------------------------------===//
+
+func.func @prefetch(%p: !spirv.ptr<f32, CrossWorkgroup>, %n: i64) {
+  // CHECK: spirv.CL.prefetch {{%.*}}, {{%.*}} : !spirv.ptr<f32, CrossWorkgroup>, i64
+  spirv.CL.prefetch %p, %n : !spirv.ptr<f32, CrossWorkgroup>, i64
+  return
+}
+
+// -----
+
+func.func @prefetch_vector(%p: !spirv.ptr<vector<4xi8>, CrossWorkgroup>, %n: i32) {
+  // CHECK: spirv.CL.prefetch {{%.*}}, {{%.*}} : !spirv.ptr<vector<4xi8>, CrossWorkgroup>, i32
+  spirv.CL.prefetch %p, %n : !spirv.ptr<vector<4xi8>, CrossWorkgroup>, i32
+  return
+}
+
+// -----
+
+func.func @prefetch_invalid_storage(%p: !spirv.ptr<f32, Workgroup>, %n: i64) {
+  // expected-error @+1 {{ptr must point to CrossWorkgroup storage}}
+  spirv.CL.prefetch %p, %n : !spirv.ptr<f32, Workgroup>, i64
+  return
+}
+
+// -----
+
+func.func @prefetch_invalid_pointee(%p: !spirv.ptr<!spirv.array<4 x f32>, CrossWorkgroup>, %n: i64) {
+  // expected-error @+1 {{operand #0 must be pointer to scalar or vector}}
+  spirv.CL.prefetch %p, %n : !spirv.ptr<!spirv.array<4 x f32>, CrossWorkgroup>, i64
+  return
+}
+
+// -----
+
+func.func @prefetch_invalid_num_elements(%p: !spirv.ptr<f32, CrossWorkgroup>, %n: i16) {
+  // expected-error @+1 {{operand #1 must be 32/64-bit signless/unsigned integer}}
+  spirv.CL.prefetch %p, %n : !spirv.ptr<f32, CrossWorkgroup>, i16
+  return
+}
+
+// -----
+
+spirv.module Physical32 OpenCL {
+  spirv.func @prefetch_physical32(%p: !spirv.ptr<f32, CrossWorkgroup>, %n: i32) "None" {
+    // CHECK: spirv.CL.prefetch {{%.*}}, {{%.*}} : !spirv.ptr<f32, CrossWorkgroup>, i32
+    spirv.CL.prefetch %p, %n : !spirv.ptr<f32, CrossWorkgroup>, i32
+    spirv.Return
+  }
+}
+
+// -----
+
+spirv.module Physical64 OpenCL {
+  spirv.func @prefetch_invalid_width(%p: !spirv.ptr<f32, CrossWorkgroup>, %n: i32) "None" {
+    // expected-error @+1 {{num_elements must be 64-bit for the module addressing model}}
+    spirv.CL.prefetch %p, %n : !spirv.ptr<f32, CrossWorkgroup>, i32
+    spirv.Return
+  }
+}
+
+// -----
+
+spirv.module Logical OpenCL {
+  spirv.func @prefetch_logical_addressing(%p: !spirv.ptr<f32, CrossWorkgroup>, %n: i64) "None" {
+    // expected-error @+1 {{requires Physical32 or Physical64 addressing model}}
+    spirv.CL.prefetch %p, %n : !spirv.ptr<f32, CrossWorkgroup>, i64
+    spirv.Return
+  }
+}
