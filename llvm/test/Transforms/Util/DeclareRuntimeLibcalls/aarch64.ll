@@ -288,6 +288,7 @@
 ; LINUX-NEXT: declare half @__floatuntihf(i128) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare float @__floatuntisf(i128) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare fp128 @__floatuntitf(i128) [[NOMEM_ATTRS]]
+; LINUX-NEXT: declare void @__gcc_personality_v0(...)
 ; LINUX-NEXT: declare i32 @__gedf2(double, double) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare i32 @__gesf2(float, float) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare i32 @__getf2(fp128, fp128) [[NOMEM_ATTRS]]
@@ -851,6 +852,7 @@
 ; DARWIN-NEXT: declare half @__floatuntihf(i128) [[NOMEM_ATTRS]]
 ; DARWIN-NEXT: declare float @__floatuntisf(i128) [[NOMEM_ATTRS]]
 ; DARWIN-NEXT: declare fp128 @__floatuntitf(i128) [[NOMEM_ATTRS]]
+; DARWIN-NEXT: declare void @__gcc_personality_v0(...)
 ; DARWIN-NEXT: declare i32 @__gedf2(double, double) [[NOMEM_ATTRS]]
 ; DARWIN-NEXT: declare i32 @__gesf2(float, float) [[NOMEM_ATTRS]]
 ; DARWIN-NEXT: declare i32 @__getf2(fp128, fp128) [[NOMEM_ATTRS]]
@@ -1845,6 +1847,7 @@
 ; MINGW-NEXT: declare half @__floatuntihf(i128) [[NOMEM_ATTRS]]
 ; MINGW-NEXT: declare float @__floatuntisf(i128) [[NOMEM_ATTRS]]
 ; MINGW-NEXT: declare fp128 @__floatuntitf(i128) [[NOMEM_ATTRS]]
+; MINGW-NEXT: declare void @__gcc_personality_seh0(...)
 ; MINGW-NEXT: declare i32 @__gedf2(double, double) [[NOMEM_ATTRS]]
 ; MINGW-NEXT: declare i32 @__gesf2(float, float) [[NOMEM_ATTRS]]
 ; MINGW-NEXT: declare i32 @__getf2(fp128, fp128) [[NOMEM_ATTRS]]
@@ -2351,6 +2354,7 @@
 ; ANDROID-NEXT: declare half @__floatuntihf(i128) [[NOMEM_ATTRS]]
 ; ANDROID-NEXT: declare float @__floatuntisf(i128) [[NOMEM_ATTRS]]
 ; ANDROID-NEXT: declare fp128 @__floatuntitf(i128) [[NOMEM_ATTRS]]
+; ANDROID-NEXT: declare void @__gcc_personality_v0(...)
 ; ANDROID-NEXT: declare i32 @__gedf2(double, double) [[NOMEM_ATTRS]]
 ; ANDROID-NEXT: declare i32 @__gesf2(float, float) [[NOMEM_ATTRS]]
 ; ANDROID-NEXT: declare i32 @__getf2(fp128, fp128) [[NOMEM_ATTRS]]
