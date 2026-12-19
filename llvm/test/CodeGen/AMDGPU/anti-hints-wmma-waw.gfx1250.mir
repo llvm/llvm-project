@@ -472,12 +472,12 @@ body:             |
     ; CHECK-NEXT: renamable $vgpr41 = V_ADD_U32_e32 1, $vgpr40, implicit $exec
     ; CHECK-NEXT: renamable $vgpr42 = V_ADD_U32_e32 2, $vgpr40, implicit $exec
     ; CHECK-NEXT: renamable $vgpr43 = V_ADD_U32_e32 3, $vgpr40, implicit $exec
-    ; CHECK-NEXT: renamable $vgpr44 = V_ADD_U32_e32 4, $vgpr40, implicit $exec
-    ; CHECK-NEXT: renamable $vgpr32 = V_ADD_U32_e32 5, $vgpr40, implicit $exec
-    ; CHECK-NEXT: renamable $vgpr33 = V_ADD_U32_e32 6, $vgpr40, implicit $exec
-    ; CHECK-NEXT: renamable $vgpr34 = V_ADD_U32_e32 7, $vgpr40, implicit $exec
-    ; CHECK-NEXT: renamable $vgpr35 = V_ADD_U32_e32 8, killed $vgpr40, implicit $exec
-    ; CHECK-NEXT: S_ENDPGM 0, implicit killed renamable $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, implicit killed renamable $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23_vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31, implicit killed renamable $vgpr41, implicit killed renamable $vgpr42, implicit killed renamable $vgpr43, implicit killed renamable $vgpr44, implicit killed renamable $vgpr32, implicit killed renamable $vgpr33, implicit killed renamable $vgpr34, implicit killed renamable $vgpr35
+    ; CHECK-NEXT: renamable $vgpr32 = V_ADD_U32_e32 4, $vgpr40, implicit $exec
+    ; CHECK-NEXT: renamable $vgpr33 = V_ADD_U32_e32 5, $vgpr40, implicit $exec
+    ; CHECK-NEXT: renamable $vgpr34 = V_ADD_U32_e32 6, $vgpr40, implicit $exec
+    ; CHECK-NEXT: renamable $vgpr35 = V_ADD_U32_e32 7, $vgpr40, implicit $exec
+    ; CHECK-NEXT: renamable $vgpr36 = V_ADD_U32_e32 8, killed $vgpr40, implicit $exec
+    ; CHECK-NEXT: S_ENDPGM 0, implicit killed renamable $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, implicit killed renamable $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23_vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31, implicit killed renamable $vgpr41, implicit killed renamable $vgpr42, implicit killed renamable $vgpr43, implicit killed renamable $vgpr32, implicit killed renamable $vgpr33, implicit killed renamable $vgpr34, implicit killed renamable $vgpr35, implicit killed renamable $vgpr36
     ;
     ; NOAH-LABEL: name: waw_valu_wmma_f8f6f4_f8_f8
     ; NOAH: renamable $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15 = IMPLICIT_DEF
@@ -485,7 +485,6 @@ body:             |
     ; NOAH-NEXT: renamable $vgpr40 = IMPLICIT_DEF
     ; NOAH-NEXT: renamable $vgpr32_vgpr33_vgpr34_vgpr35_vgpr36_vgpr37_vgpr38_vgpr39 = IMPLICIT_DEF
     ; NOAH-NEXT: dead early-clobber renamable $vgpr32_vgpr33_vgpr34_vgpr35_vgpr36_vgpr37_vgpr38_vgpr39 = V_WMMA_F32_16X16X128_F8F6F4_f8_f8_w32_twoaddr $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23_vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31, 8, killed $vgpr32_vgpr33_vgpr34_vgpr35_vgpr36_vgpr37_vgpr38_vgpr39, 0, 0, 0, 0, implicit $exec
-    ; NOAH-NEXT: V_NOP_e32 implicit $exec
     ; NOAH-NEXT: V_NOP_e32 implicit $exec
     ; NOAH-NEXT: V_NOP_e32 implicit $exec
     ; NOAH-NEXT: V_NOP_e32 implicit $exec
@@ -1345,12 +1344,12 @@ body:             |
     ; CHECK-NEXT: renamable $vgpr41 = nofpexcept V_EXP_F32_e32 $vgpr40, implicit $mode, implicit $exec
     ; CHECK-NEXT: renamable $vgpr42 = nofpexcept V_EXP_F32_e32 $vgpr40, implicit $mode, implicit $exec
     ; CHECK-NEXT: renamable $vgpr43 = nofpexcept V_EXP_F32_e32 $vgpr40, implicit $mode, implicit $exec
-    ; CHECK-NEXT: renamable $vgpr44 = nofpexcept V_EXP_F32_e32 $vgpr40, implicit $mode, implicit $exec
     ; CHECK-NEXT: renamable $vgpr32 = nofpexcept V_EXP_F32_e32 $vgpr40, implicit $mode, implicit $exec
     ; CHECK-NEXT: renamable $vgpr33 = nofpexcept V_EXP_F32_e32 $vgpr40, implicit $mode, implicit $exec
     ; CHECK-NEXT: renamable $vgpr34 = nofpexcept V_EXP_F32_e32 $vgpr40, implicit $mode, implicit $exec
-    ; CHECK-NEXT: renamable $vgpr35 = nofpexcept V_EXP_F32_e32 killed $vgpr40, implicit $mode, implicit $exec
-    ; CHECK-NEXT: S_ENDPGM 0, implicit killed renamable $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, implicit killed renamable $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23_vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31, implicit killed renamable $vgpr41, implicit killed renamable $vgpr42, implicit killed renamable $vgpr43, implicit killed renamable $vgpr44, implicit killed renamable $vgpr32, implicit killed renamable $vgpr33, implicit killed renamable $vgpr34, implicit killed renamable $vgpr35
+    ; CHECK-NEXT: renamable $vgpr35 = nofpexcept V_EXP_F32_e32 $vgpr40, implicit $mode, implicit $exec
+    ; CHECK-NEXT: renamable $vgpr36 = nofpexcept V_EXP_F32_e32 killed $vgpr40, implicit $mode, implicit $exec
+    ; CHECK-NEXT: S_ENDPGM 0, implicit killed renamable $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, implicit killed renamable $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23_vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31, implicit killed renamable $vgpr41, implicit killed renamable $vgpr42, implicit killed renamable $vgpr43, implicit killed renamable $vgpr32, implicit killed renamable $vgpr33, implicit killed renamable $vgpr34, implicit killed renamable $vgpr35, implicit killed renamable $vgpr36
     ;
     ; NOAH-LABEL: name: waw_trans_wmma_f8f6f4_f8_f8
     ; NOAH: renamable $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15 = IMPLICIT_DEF
@@ -1358,7 +1357,6 @@ body:             |
     ; NOAH-NEXT: renamable $vgpr40 = IMPLICIT_DEF
     ; NOAH-NEXT: renamable $vgpr32_vgpr33_vgpr34_vgpr35_vgpr36_vgpr37_vgpr38_vgpr39 = IMPLICIT_DEF
     ; NOAH-NEXT: dead early-clobber renamable $vgpr32_vgpr33_vgpr34_vgpr35_vgpr36_vgpr37_vgpr38_vgpr39 = V_WMMA_F32_16X16X128_F8F6F4_f8_f8_w32_twoaddr $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23_vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31, 8, killed $vgpr32_vgpr33_vgpr34_vgpr35_vgpr36_vgpr37_vgpr38_vgpr39, 0, 0, 0, 0, implicit $exec
-    ; NOAH-NEXT: V_NOP_e32 implicit $exec
     ; NOAH-NEXT: V_NOP_e32 implicit $exec
     ; NOAH-NEXT: V_NOP_e32 implicit $exec
     ; NOAH-NEXT: V_NOP_e32 implicit $exec

@@ -2820,6 +2820,29 @@ static unsigned getWMMAHazardInstInCategory(const MachineInstr &MI,
   return Category;
 }
 
+unsigned AMDGPU::getWMMAHazardWaitStates(const MachineInstr &Producer,
+                                         const GCNSubtarget &ST,
+                                         const TargetSchedModel &SchedModel,
+                                         WMMAHazardConsumer Consumer) {
+  const WMMAInstInfo *Info = getWMMAInstInfoHelper(Producer.getOpcode());
+  // Of the targets with WMMA co-execution hazards, only gfx1250 is neither
+  // strict nor lowest-rate. CDNA5 ISA §7.12.1 gives its unscaled,
+  // not-both-FP4 F8F6F4 WMMA three co-execution slots, plus one for an XDL
+  // consumer. Memory anti-hints keep the existing window.
+  if (Consumer != WMMAHazardConsumer::Memory &&
+      !ST.hasGFX125xLowestRateWMMA() && !ST.hasGFX1250_STRICT() && Info &&
+      Info->CoExecVariant == WMMAVariant::F8F6F4_16x16x128 &&
+      !Info->HasMatrixScale && !isWMMABothF4(Producer))
+    return Consumer == WMMAHazardConsumer::WMMA ? 4 : 3;
+
+  static constexpr unsigned WMMAWaitStates[] = {5, 9, 3, 5, 9, 17, 2};
+  static constexpr unsigned VALUWaitStates[] = {4, 8, 2, 4, 8, 16, 1};
+  unsigned Category =
+      getWMMAHazardInstInCategory(Producer, ST.getInstrInfo(), SchedModel, ST);
+  return Consumer == WMMAHazardConsumer::WMMA ? WMMAWaitStates[Category]
+                                              : VALUWaitStates[Category];
+}
+
 unsigned
 GCNHazardRecognizer::getMaxWMMACoexecutionWaitStates(const GCNSubtarget &ST) {
   return ST.hasGFX125xLowestRateWMMA() ? 17 : 9;
@@ -2833,17 +2856,8 @@ int GCNHazardRecognizer::checkWMMACoexecutionHazards(MachineInstr *MI) const {
   if (!TII->isXDLWMMA(*MI) && !isCoexecutableVALUInst(*MI))
     return 0;
 
-  // WaitStates here is the number of V_NOPs or unrelated VALU instructions must
-  // be in between the first WMMA and the second instruction to cover the hazard
-  // (WMMAWaitStates if the second is also a WMMA, VALUWaitStates if the second
-  // is a VALU). Refer to SPG 4.6.12.1. "Requirements for WMMA data hazards" for
-  // numbers, which depends on the category of the first WMMA.
-  const int WMMAWaitStates[] = {5, 9, 3, 5, 9, 17, 2};
-  const int VALUWaitStates[] = {4, 8, 2, 4, 8, 16, 1};
   const bool IsWMMA = TII->isXDLWMMA(*MI);
   const bool IsLowestRateWMMA = ST.hasGFX125xLowestRateWMMA();
-  ArrayRef<int> RequiredWaitStates =
-      IsWMMA ? ArrayRef<int>(WMMAWaitStates) : ArrayRef<int>(VALUWaitStates);
   const int MaxWaitStates = IsWMMA ? getMaxWMMACoexecutionWaitStates(ST)
                                    : (IsLowestRateWMMA ? 16 : 8);
 
@@ -2853,8 +2867,10 @@ int GCNHazardRecognizer::checkWMMACoexecutionHazards(MachineInstr *MI) const {
     if (IsWMMA ? !hasWMMAToWMMARegOverlap(I, *MI)
                : !hasWMMAToVALURegOverlap(I, *MI))
       return std::nullopt;
-    return RequiredWaitStates[getWMMAHazardInstInCategory(I, TII, TSchedModel,
-                                                          ST)];
+    return AMDGPU::getWMMAHazardWaitStates(
+        I, ST, TSchedModel,
+        IsWMMA ? AMDGPU::WMMAHazardConsumer::WMMA
+               : AMDGPU::WMMAHazardConsumer::VALU);
   };
 
   return getMaxVALUWindowDeficit(MaxWaitStates, WindowFor);
