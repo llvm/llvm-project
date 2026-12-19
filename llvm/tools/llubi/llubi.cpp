@@ -160,7 +160,7 @@ public:
   }
 
   bool onFunctionEntry(Function &F, ArrayRef<ubi::AnyValue> Args,
-                       CallBase *CallSite) override {
+                       CallBase *CallSite, ubi::ExecutorBase &Exec) override {
     OS << "Entering function: " << F.getName() << '\n';
     size_t ArgSize = F.arg_size();
     for (auto &&[Idx, Arg] : enumerate(Args)) {
@@ -172,7 +172,8 @@ public:
     return true;
   }
 
-  bool onFunctionExit(Function &F, const ubi::AnyValue &RetVal) override {
+  bool onFunctionExit(Function &F, const ubi::AnyValue &RetVal,
+                      ubi::ExecutorBase &Exec) override {
     OS << "Exiting function: " << F.getName() << '\n';
     return true;
   }

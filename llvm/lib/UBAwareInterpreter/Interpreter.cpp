@@ -2496,6 +2496,9 @@ public:
       return callVPArithmetic(CB, Args);
 
     default:
+      if (auto Res = Handler.onUnsupportedIntrinsic(cast<IntrinsicInst>(CB),
+                                                    Args, *this))
+        return *Res;
       Handler.onUnrecognizedInstruction(CB);
       setFailed();
       return AnyValue();
@@ -3321,6 +3324,16 @@ public:
       setFailed();
   }
 
+  void visitVAArgInst(VAArgInst &I) {
+    auto &VAPtr = getValue(I.getPointerOperand());
+    if (auto Res = Handler.onVAArg(I, VAPtr, *this)) {
+      setResult(I, *Res);
+      return;
+    }
+    Handler.onUnrecognizedInstruction(I);
+    setFailed();
+  }
+
   void visitInstruction(Instruction &I) {
     Handler.onUnrecognizedInstruction(I);
     setFailed();
@@ -3451,7 +3464,7 @@ public:
       Frame &Top = CallStack.back();
       CurrentFrame = &Top;
       if (Top.State == FrameState::Entry) {
-        Handler.onFunctionEntry(Top.Func, Top.Args, Top.CallSite);
+        Handler.onFunctionEntry(Top.Func, Top.Args, Top.CallSite, *this);
       } else {
         assert(Top.State == FrameState::Pending &&
                "Expected to return from a callee.");
@@ -3492,7 +3505,7 @@ public:
       if (Top.State == FrameState::Exit) {
         assert((Top.Func.getReturnType()->isVoidTy() || !Top.RetVal.isNone()) &&
                "Expected return value to be set on function exit.");
-        Handler.onFunctionExit(Top.Func, Top.RetVal);
+        Handler.onFunctionExit(Top.Func, Top.RetVal, *this);
         // Free stack objects allocated in this frame.
         for (auto &Obj : Top.Allocas)
           Ctx.free(*Obj);
