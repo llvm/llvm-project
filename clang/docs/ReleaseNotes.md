@@ -2202,6 +2202,11 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   `do_not_synchronize` argument of the OpenMP 6.0 `nogroup` clause. Code
   generation does not support the argument yet and reports an error.
 
+- Added code generation for the `dispatch` construct, with its `novariants`,
+  `nocontext` and `depend` clauses. The `device` clause, and calls to function
+  variants with `adjust_args` or `append_args` clauses, are diagnosed as not
+  yet supported.
+
 ### SYCL Support
 
 - On a `spirv32-unknown-unknown` or `spirv64-unknown-unknown` offload target,
