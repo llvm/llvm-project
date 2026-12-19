@@ -290,8 +290,8 @@ def SDTMaskedScatter : SDTypeProfile<0, 4, [
 ]>;
 
 def SDTMaskedIntBinOp: SDTypeProfile<1, 3, [
-  SDTCisVec<0>, SDTCisSameAs<0, 1>,  SDTCisSameAs<0, 2>,
-  SDTCisSameNumEltsAs<0,3>, SDTCisInt<0>, SDTCisInt<3>
+  SDTCisSameAs<0, 1>, SDTCisSameAs<0, 2>,
+  SDTCisSameNumEltsAs<0, 3>, SDTCisInt<0>, SDTCisInt<3>
 ]>;
 
 def SDTVectorCompress : SDTypeProfile<1, 3, [
