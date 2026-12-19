@@ -1080,6 +1080,10 @@ public:
   /// then/else to before if.
   LLVM_ABI bool isProfitableToHoist(Instruction *I) const;
 
+  /// Return true if the convergent call is safe to sink or hoist
+  /// within the loop \p L.
+  LLVM_ABI bool isConvergentSafeToHoistOrSink(const CallBase *CB, const Loop *L,
+                                              bool IsSink) const;
   LLVM_ABI bool useAA() const;
 
   /// Return true if this type is legal.
