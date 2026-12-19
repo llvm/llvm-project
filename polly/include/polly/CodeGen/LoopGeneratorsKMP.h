@@ -123,11 +123,12 @@ public:
   ///                         the last chunk of work, or 0 otherwise.
   /// @param LBPtr            Pointer to the lower bound for the next chunk.
   /// @param UBPtr            Pointer to the upper bound for the next chunk.
-  /// @param StridePtr        Pointer to the stride for the next chunk.
+  /// @param StridePtr        Receives the distance between successive chunks.
+  /// @param Inc              Increment between loop iterations.
   /// @param ChunkSize        The chunk size of the parallel loop.
   void createCallStaticInit(Value *GlobalThreadID, Value *IsLastPtr,
                             Value *LBPtr, Value *UBPtr, Value *StridePtr,
-                            Value *ChunkSize);
+                            Value *Inc, Value *ChunkSize);
 
   /// Create a runtime library call to mark the end of
   /// a statically scheduled loop.
