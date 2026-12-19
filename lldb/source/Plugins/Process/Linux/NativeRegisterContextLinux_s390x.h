@@ -12,8 +12,6 @@
 #define lldb_NativeRegisterContextLinux_s390x_h
 
 #include "Plugins/Process/Linux/NativeRegisterContextLinux.h"
-#include "Plugins/Register/Native/NativeRegisterContextRegisterInfo.h"
-#include "lldb/Register/S390X/ID.h"
 #include <asm/ptrace.h>
 
 namespace lldb_private {
@@ -21,23 +19,17 @@ namespace process_linux {
 
 class NativeProcessLinux;
 
-class NativeRegisterContextLinux_s390x : public NativeRegisterContextLinux,
-      public virtual NativeRegisterContextRegisterInfo {
+class NativeRegisterContextLinux_s390x : public NativeRegisterContextLinux {
 public:
   NativeRegisterContextLinux_s390x(const ArchSpec &target_arch,
                                    NativeThreadProtocol &native_thread);
 
-  uint32_t GetRegisterSetCount() const override;
+  llvm::Expected<lldb_private::RegisterValue>
+  ReadRegister(lldb_private::RegisterID id) override;
 
-  const RegisterSet *GetRegisterSet(uint32_t set_index) const override;
-
-  uint32_t GetUserRegisterCount() const override;
-
-  Status ReadRegister(const RegisterInfo *reg_info,
-                      RegisterValue &reg_value) override;
-
-  Status WriteRegister(const RegisterInfo *reg_info,
-                       const RegisterValue &reg_value) override;
+  llvm::Error
+  WriteRegister(lldb_private::RegisterID id,
+                const lldb_private::RegisterValue &reg_value) override;
 
   Status ReadAllRegisterValues(lldb::WritableDataBufferSP &data_sp) override;
 
@@ -82,30 +74,10 @@ protected:
   size_t GetFPRSize() override { return sizeof(m_fp_regs); }
 
 private:
-  // Info about register ranges.
-  struct RegInfo {
-    uint32_t num_registers;
-    uint32_t num_gpr_registers;
-    uint32_t num_fpr_registers;
-
-    uint32_t last_gpr;
-    uint32_t first_fpr;
-    uint32_t last_fpr;
-  };
-
-  // Private member variables.
-  RegInfo m_reg_info;
   lldb::addr_t m_watchpoint_addr;
 
   s390_regs m_regs;
   s390_fp_regs m_fp_regs;
-
-  // Private member methods.
-  bool IsRegisterSetAvailable(uint32_t set_index) const;
-
-  bool IsGPR(uint32_t reg_index) const;
-
-  bool IsFPR(uint32_t reg_index) const;
 
   Status PeekUserArea(uint32_t offset, void *buf, size_t buf_size);
 

@@ -9,79 +9,24 @@
 #if defined(__s390x__) && defined(__linux__)
 
 #include "NativeRegisterContextLinux_s390x.h"
-#include "lldb/Register/S390X/ID.h"
+#include <set>
+
 #include "Plugins/Process/Linux/NativeProcessLinux.h"
-#include "Register/Linux/RegisterInfoLinux_s390x.h"
 #include "lldb/Host/HostInfo.h"
+#include "lldb/Register/RegisterValue.h"
+#include "lldb/Register/S390X/Linux.h"
 #include "lldb/Utility/DataBufferHeap.h"
 #include "lldb/Utility/Log.h"
-#include "lldb/Register/RegisterValue.h"
 #include "lldb/Utility/Status.h"
 #include <sys/ptrace.h>
 #include <sys/uio.h>
 
-namespace reg_ids = lldb_private::registers::s390x::id;
+namespace buffer = lldb_private::registers::s390x::linux_::buffer;
 using namespace lldb_private;
 using namespace lldb_private::process_linux;
 
-// Private namespace.
-
-namespace {
-// s390x 64-bit general purpose registers.
-static const uint32_t g_gpr_regnums_s390x[] = {
-    reg_ids::r0,        reg_ids::r1,    reg_ids::r2,    reg_ids::r3,
-    reg_ids::r4,        reg_ids::r5,    reg_ids::r6,    reg_ids::r7,
-    reg_ids::r8,        reg_ids::r9,    reg_ids::r10,   reg_ids::r11,
-    reg_ids::r12,       reg_ids::r13,   reg_ids::r14,   reg_ids::r15,
-    reg_ids::acr0,      reg_ids::acr1,  reg_ids::acr2,  reg_ids::acr3,
-    reg_ids::acr4,      reg_ids::acr5,  reg_ids::acr6,  reg_ids::acr7,
-    reg_ids::acr8,      reg_ids::acr9,  reg_ids::acr10, reg_ids::acr11,
-    reg_ids::acr12,     reg_ids::acr13, reg_ids::acr14, reg_ids::acr15,
-    reg_ids::pswm,      reg_ids::pswa,
-    LLDB_INVALID_REGNUM // register sets need to end with this flag
-};
-static_assert((sizeof(g_gpr_regnums_s390x) / sizeof(g_gpr_regnums_s390x[0])) -
-                      1 ==
-                  reg_ids::k_num_gpr_registers,
-              "g_gpr_regnums_s390x has wrong number of register infos");
-
-// s390x 64-bit floating point registers.
-static const uint32_t g_fpu_regnums_s390x[] = {
-    reg_ids::f0,        reg_ids::f1,  reg_ids::f2,  reg_ids::f3,  reg_ids::f4,
-    reg_ids::f5,        reg_ids::f6,  reg_ids::f7,  reg_ids::f8,  reg_ids::f9,
-    reg_ids::f10,       reg_ids::f11, reg_ids::f12, reg_ids::f13, reg_ids::f14,
-    reg_ids::f15,       reg_ids::fpc,
-    LLDB_INVALID_REGNUM // register sets need to end with this flag
-};
-static_assert((sizeof(g_fpu_regnums_s390x) / sizeof(g_fpu_regnums_s390x[0])) -
-                      1 ==
-                  reg_ids::k_num_fpr_registers,
-              "g_fpu_regnums_s390x has wrong number of register infos");
-
-// s390x Linux operating-system information.
-static const uint32_t g_linux_regnums_s390x[] = {
-    reg_ids::orig_r2, reg_ids::last_break, reg_ids::system_call,
-    LLDB_INVALID_REGNUM // register sets need to end with this flag
-};
-static_assert((sizeof(g_linux_regnums_s390x) /
-               sizeof(g_linux_regnums_s390x[0])) -
-                      1 ==
-                  reg_ids::k_num_linux_registers,
-              "g_linux_regnums_s390x has wrong number of register infos");
-
-// Number of register sets provided by this context.
-enum { k_num_register_sets = 3 };
-
-// Register sets for s390x 64-bit.
-static const RegisterSet g_reg_sets_s390x[k_num_register_sets] = {
-    {"General Purpose Registers", "gpr", reg_ids::k_num_gpr_registers,
-     g_gpr_regnums_s390x},
-    {"Floating Point Registers", "fpr", reg_ids::k_num_fpr_registers,
-     g_fpu_regnums_s390x},
-    {"Linux Operating System Data", "linux", reg_ids::k_num_linux_registers,
-     g_linux_regnums_s390x},
-};
-}
+static_assert(sizeof(s390_regs) == registers::s390x::linux_::GPRSize);
+static_assert(sizeof(s390_fp_regs) == registers::s390x::linux_::FPRSize);
 
 #define REG_CONTEXT_SIZE (sizeof(s390_regs) + sizeof(s390_fp_regs) + 4)
 
@@ -94,7 +39,7 @@ std::unique_ptr<NativeRegisterContextLinux>
 NativeRegisterContextLinux::CreateHostNativeRegisterContextLinux(
     const ArchSpec &target_arch, NativeThreadLinux &native_thread) {
   return std::make_unique<NativeRegisterContextLinux_s390x>(target_arch,
-                                                             native_thread);
+                                                            native_thread);
 }
 
 llvm::Expected<ArchSpec>
@@ -104,237 +49,147 @@ NativeRegisterContextLinux::DetermineArchitecture(lldb::tid_t tid) {
 
 // NativeRegisterContextLinux_s390x members.
 
-static RegisterInfoInterface *
-CreateRegisterInfoInterface(const ArchSpec &target_arch) {
-  assert((HostInfo::GetArchitecture().GetAddressByteSize() == 8) &&
-         "Register setting path assumes this is a 64-bit host");
-  return new RegisterInfoLinux_s390x(target_arch);
-}
-
 NativeRegisterContextLinux_s390x::NativeRegisterContextLinux_s390x(
     const ArchSpec &target_arch, NativeThreadProtocol &native_thread)
-    : NativeRegisterContext(native_thread), NativeRegisterContextRegisterInfo(
-          native_thread, CreateRegisterInfoInterface(target_arch)),
+    : NativeRegisterContext(
+          native_thread, target_arch,
+          llvm::cantFail(registers::s390x::linux_::CreateLayout())),
       NativeRegisterContextLinux(native_thread) {
-  // Set up data about ranges of valid registers.
-  switch (target_arch.GetMachine()) {
-  case llvm::Triple::systemz:
-    m_reg_info.num_registers = reg_ids::k_num_registers;
-    m_reg_info.num_gpr_registers = reg_ids::k_num_gpr_registers;
-    m_reg_info.num_fpr_registers = reg_ids::k_num_fpr_registers;
-    m_reg_info.last_gpr = reg_ids::k_last_gpr;
-    m_reg_info.first_fpr = reg_ids::k_first_fpr;
-    m_reg_info.last_fpr = reg_ids::k_last_fpr;
-    break;
-  default:
-    assert(false && "Unhandled target architecture.");
-    break;
-  }
-
   // Clear out the watchpoint state.
   m_watchpoint_addr = LLDB_INVALID_ADDRESS;
 }
 
-uint32_t NativeRegisterContextLinux_s390x::GetRegisterSetCount() const {
-  uint32_t sets = 0;
-  for (uint32_t set_index = 0; set_index < k_num_register_sets; ++set_index) {
-    if (IsRegisterSetAvailable(set_index))
-      ++sets;
-  }
+llvm::Expected<RegisterValue>
+NativeRegisterContextLinux_s390x::ReadRegister(RegisterID id) {
+  auto description = GetSchema();
+  const auto *descriptor = description ? description->Find(id) : nullptr;
+  if (!descriptor)
+    return Status::FromErrorString("unknown register").ToError();
 
-  return sets;
-}
+  auto required = GetLayout().GetRequiredBuffers(descriptor->id,
+                                                 RegisterLayout::Access::Read);
+  if (!required)
+    return required.takeError();
 
-uint32_t NativeRegisterContextLinux_s390x::GetUserRegisterCount() const {
-  uint32_t count = 0;
-  for (uint32_t set_index = 0; set_index < k_num_register_sets; ++set_index) {
-    const RegisterSet *set = GetRegisterSet(set_index);
-    if (set)
-      count += set->num_registers;
-  }
-  return count;
-}
+  uint64_t last_break = 0;
+  uint32_t system_call = 0;
 
-const RegisterSet *
-NativeRegisterContextLinux_s390x::GetRegisterSet(uint32_t set_index) const {
-  if (!IsRegisterSetAvailable(set_index))
-    return nullptr;
+  for (RegisterBufferID set_id : *required) {
+    Status status;
 
-  switch (GetRegisterInfoInterface().GetTargetArchitecture().GetMachine()) {
-  case llvm::Triple::systemz:
-    return &g_reg_sets_s390x[set_index];
-  default:
-    assert(false && "Unhandled target architecture.");
-    return nullptr;
-  }
-
-  return nullptr;
-}
-
-bool NativeRegisterContextLinux_s390x::IsRegisterSetAvailable(
-    uint32_t set_index) const {
-  return set_index < k_num_register_sets;
-}
-
-bool NativeRegisterContextLinux_s390x::IsGPR(uint32_t reg_index) const {
-  // GPRs come first.  "orig_r2" counts as GPR since it is part of the GPR
-  // register area.
-  return reg_index <= m_reg_info.last_gpr || reg_index == reg_ids::orig_r2;
-}
-
-bool NativeRegisterContextLinux_s390x::IsFPR(uint32_t reg_index) const {
-  return (m_reg_info.first_fpr <= reg_index &&
-          reg_index <= m_reg_info.last_fpr);
-}
-
-Status
-NativeRegisterContextLinux_s390x::ReadRegister(const RegisterInfo *reg_info,
-                                               RegisterValue &reg_value) {
-  if (!reg_info)
-    return Status::FromErrorString("reg_info NULL");
-
-  const uint32_t reg = reg_info->kinds[lldb::eRegisterKindLLDB];
-  if (reg == LLDB_INVALID_REGNUM)
-    return Status::FromErrorStringWithFormat(
-        "register \"%s\" is an internal-only lldb register, cannot "
-        "read directly",
-        reg_info->name);
-
-  if (IsGPR(reg)) {
-    Status error = ReadGPR();
-    if (error.Fail())
-      return error;
-
-    uint8_t *src = (uint8_t *)&m_regs + reg_info->byte_offset;
-    assert(reg_info->byte_offset + reg_info->byte_size <= sizeof(m_regs));
-    switch (reg_info->byte_size) {
-    case 4:
-      reg_value.SetUInt32(*(uint32_t *)src);
+    switch (set_id) {
+    case buffer::GPR:
+      status = ReadGPR();
       break;
-    case 8:
-      reg_value.SetUInt64(*(uint64_t *)src);
+    case buffer::FPR:
+      status = ReadFPR();
+      break;
+    case buffer::LastBreak:
+      status = DoReadRegisterSet(NT_S390_LAST_BREAK, &last_break,
+                                 sizeof(last_break));
+      break;
+    case buffer::SystemCall:
+      status = DoReadRegisterSet(NT_S390_SYSTEM_CALL, &system_call,
+                                 sizeof(system_call));
       break;
     default:
-      assert(false && "Unhandled data size.");
-      return Status::FromErrorStringWithFormat("unhandled byte size: %" PRIu32,
-                                               reg_info->byte_size);
+      return Status::FromErrorString("unsupported register buffer").ToError();
     }
-    return Status();
+
+    if (status.Fail())
+      return status.ToError();
   }
 
-  if (IsFPR(reg)) {
-    Status error = ReadFPR();
-    if (error.Fail())
-      return error;
+  auto value = ReadMappedRegister(
+      descriptor->id,
+      {{buffer::GPR,
+        {reinterpret_cast<const uint8_t *>(&m_regs), sizeof(m_regs)}},
+       {buffer::FPR,
+        {reinterpret_cast<const uint8_t *>(&m_fp_regs), sizeof(m_fp_regs)}},
+       {buffer::LastBreak,
+        {reinterpret_cast<const uint8_t *>(&last_break), sizeof(last_break)}},
+       {buffer::SystemCall,
+        {reinterpret_cast<const uint8_t *>(&system_call),
+         sizeof(system_call)}}});
 
-    // byte_offset is just the offset within FPR, not the whole user area.
-    uint8_t *src = (uint8_t *)&m_fp_regs + reg_info->byte_offset;
-    assert(reg_info->byte_offset + reg_info->byte_size <= sizeof(m_fp_regs));
-    switch (reg_info->byte_size) {
-    case 4:
-      reg_value.SetUInt32(*(uint32_t *)src);
-      break;
-    case 8:
-      reg_value.SetUInt64(*(uint64_t *)src);
-      break;
-    default:
-      assert(false && "Unhandled data size.");
-      return Status::FromErrorStringWithFormat("unhandled byte size: %" PRIu32,
-                                               reg_info->byte_size);
-    }
-    return Status();
-  }
-
-  if (reg == reg_ids::last_break) {
-    uint64_t last_break;
-    Status error = DoReadRegisterSet(NT_S390_LAST_BREAK, &last_break, 8);
-    if (error.Fail())
-      return error;
-
-    reg_value.SetUInt64(last_break);
-    return Status();
-  }
-
-  if (reg == reg_ids::system_call) {
-    uint32_t system_call;
-    Status error = DoReadRegisterSet(NT_S390_SYSTEM_CALL, &system_call, 4);
-    if (error.Fail())
-      return error;
-
-    reg_value.SetUInt32(system_call);
-    return Status();
-  }
-
-  return Status::FromErrorString("failed - register wasn't recognized");
+  return value;
 }
 
-Status NativeRegisterContextLinux_s390x::WriteRegister(
-    const RegisterInfo *reg_info, const RegisterValue &reg_value) {
-  if (!reg_info)
-    return Status::FromErrorString("reg_info NULL");
+llvm::Error NativeRegisterContextLinux_s390x::WriteRegister(
+    RegisterID id, const RegisterValue &reg_value) {
+  auto description = GetSchema();
+  const auto *descriptor = description ? description->Find(id) : nullptr;
+  if (!descriptor)
+    return Status::FromErrorString("unknown register").ToError();
 
-  const uint32_t reg = reg_info->kinds[lldb::eRegisterKindLLDB];
-  if (reg == LLDB_INVALID_REGNUM)
-    return Status::FromErrorStringWithFormat(
-        "register \"%s\" is an internal-only lldb register, cannot "
-        "write directly",
-        reg_info->name);
+  auto required = GetLayout().GetRequiredBuffers(descriptor->id,
+                                                 RegisterLayout::Access::Write);
+  if (!required)
+    return required.takeError();
 
-  if (IsGPR(reg)) {
-    Status error = ReadGPR();
-    if (error.Fail())
-      return error;
+  uint64_t last_break = 0;
+  uint32_t system_call = 0;
 
-    uint8_t *dst = (uint8_t *)&m_regs + reg_info->byte_offset;
-    assert(reg_info->byte_offset + reg_info->byte_size <= sizeof(m_regs));
-    switch (reg_info->byte_size) {
-    case 4:
-      *(uint32_t *)dst = reg_value.GetAsUInt32();
+  for (RegisterBufferID set_id : *required) {
+    Status status;
+
+    switch (set_id) {
+    case buffer::GPR:
+      status = ReadGPR();
       break;
-    case 8:
-      *(uint64_t *)dst = reg_value.GetAsUInt64();
+    case buffer::FPR:
+      status = ReadFPR();
       break;
-    default:
-      assert(false && "Unhandled data size.");
-      return Status::FromErrorStringWithFormat("unhandled byte size: %" PRIu32,
-                                               reg_info->byte_size);
-    }
-    return WriteGPR();
-  }
-
-  if (IsFPR(reg)) {
-    Status error = ReadFPR();
-    if (error.Fail())
-      return error;
-
-    // byte_offset is just the offset within fp_regs, not the whole user area.
-    uint8_t *dst = (uint8_t *)&m_fp_regs + reg_info->byte_offset;
-    assert(reg_info->byte_offset + reg_info->byte_size <= sizeof(m_fp_regs));
-    switch (reg_info->byte_size) {
-    case 4:
-      *(uint32_t *)dst = reg_value.GetAsUInt32();
-      break;
-    case 8:
-      *(uint64_t *)dst = reg_value.GetAsUInt64();
+    case buffer::LastBreak:
+      return Status::FromErrorString("The last break address is read-only")
+          .ToError();
+    case buffer::SystemCall:
+      status = DoReadRegisterSet(NT_S390_SYSTEM_CALL, &system_call,
+                                 sizeof(system_call));
       break;
     default:
-      assert(false && "Unhandled data size.");
-      return Status::FromErrorStringWithFormat("unhandled byte size: %" PRIu32,
-                                               reg_info->byte_size);
+      return Status::FromErrorString("unsupported register buffer").ToError();
     }
-    return WriteFPR();
+
+    if (status.Fail())
+      return status.ToError();
   }
 
-  if (reg == reg_ids::last_break) {
-    return Status::FromErrorString("The last break address is read-only");
+  if (auto error = WriteMappedRegister(
+          descriptor->id, reg_value,
+          {{buffer::GPR,
+            {reinterpret_cast<uint8_t *>(&m_regs), sizeof(m_regs)}},
+           {buffer::FPR,
+            {reinterpret_cast<uint8_t *>(&m_fp_regs), sizeof(m_fp_regs)}},
+           {buffer::LastBreak,
+            {reinterpret_cast<uint8_t *>(&last_break), sizeof(last_break)}},
+           {buffer::SystemCall,
+            {reinterpret_cast<uint8_t *>(&system_call), sizeof(system_call)}}}))
+    return error;
+
+  for (RegisterBufferID set_id : *required) {
+    Status status;
+
+    switch (set_id) {
+    case buffer::GPR:
+      status = WriteGPR();
+      break;
+    case buffer::FPR:
+      status = WriteFPR();
+      break;
+    case buffer::SystemCall:
+      status = DoWriteRegisterSet(NT_S390_SYSTEM_CALL, &system_call,
+                                  sizeof(system_call));
+      break;
+    default:
+      llvm_unreachable("validated writable buffer");
+    }
+
+    if (status.Fail())
+      return status.ToError();
   }
 
-  if (reg == reg_ids::system_call) {
-    uint32_t system_call = reg_value.GetAsUInt32();
-    return DoWriteRegisterSet(NT_S390_SYSTEM_CALL, &system_call, 4);
-  }
-
-  return Status::FromErrorString("failed - register wasn't recognized");
+  return llvm::Error::success();
 }
 
 Status NativeRegisterContextLinux_s390x::ReadAllRegisterValues(
@@ -433,7 +288,7 @@ Status NativeRegisterContextLinux_s390x::PeekUserArea(uint32_t offset,
                                                       size_t buf_size) {
   ptrace_area parea;
   parea.len = buf_size;
-  parea.process_addr = (addr_t)buf;
+  parea.process_addr = reinterpret_cast<lldb::addr_t>(buf);
   parea.kernel_addr = offset;
 
   return NativeProcessLinux::PtraceWrapper(PTRACE_PEEKUSR_AREA,
@@ -445,7 +300,7 @@ Status NativeRegisterContextLinux_s390x::PokeUserArea(uint32_t offset,
                                                       size_t buf_size) {
   ptrace_area parea;
   parea.len = buf_size;
-  parea.process_addr = (addr_t)buf;
+  parea.process_addr = reinterpret_cast<lldb::addr_t>(buf);
   parea.kernel_addr = offset;
 
   return NativeProcessLinux::PtraceWrapper(PTRACE_POKEUSR_AREA,
@@ -463,13 +318,13 @@ Status NativeRegisterContextLinux_s390x::WriteGPR() {
 }
 
 Status NativeRegisterContextLinux_s390x::ReadFPR() {
-  return PeekUserArea(offsetof(user_regs_struct, fp_regs), GetGPRBuffer(),
-                      GetGPRSize());
+  return PeekUserArea(offsetof(user_regs_struct, fp_regs), GetFPRBuffer(),
+                      GetFPRSize());
 }
 
 Status NativeRegisterContextLinux_s390x::WriteFPR() {
-  return PokeUserArea(offsetof(user_regs_struct, fp_regs), GetGPRBuffer(),
-                      GetGPRSize());
+  return PokeUserArea(offsetof(user_regs_struct, fp_regs), GetFPRBuffer(),
+                      GetFPRSize());
 }
 
 Status NativeRegisterContextLinux_s390x::DoReadRegisterSet(uint32_t regset,
