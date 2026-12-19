@@ -7395,6 +7395,27 @@ static SDValue peekThroughCompletePermute(SDValue Op, const SelectionDAG &DAG) {
   return SDValue();
 }
 
+static SDValue removeUnnecessaryPermutes(const SDLoc &DL, SDValue Op,
+                                         SelectionDAG &DAG) {
+  Op = peekThroughBitcasts(Op);
+
+  if (SDValue NewSrc = peekThroughCompletePermute(Op, DAG))
+    return NewSrc;
+
+  if (Op.getOpcode() == X86ISD::PACKSS) {
+    SDValue NewLHS = removeUnnecessaryPermutes(DL, Op.getOperand(0), DAG);
+    SDValue NewRHS = removeUnnecessaryPermutes(DL, Op.getOperand(1), DAG);
+    if (NewLHS || NewRHS) {
+      MVT SrcVT = Op.getOperand(0).getSimpleValueType();
+      NewLHS = NewLHS ? DAG.getBitcast(SrcVT, NewLHS) : Op.getOperand(0);
+      NewRHS = NewRHS ? DAG.getBitcast(SrcVT, NewRHS) : Op.getOperand(1);
+      return DAG.getNode(Op.getOpcode(), DL, Op.getValueType(), NewLHS, NewRHS);
+    }
+  }
+
+  return SDValue();
+}
+
 // Attempt to create a scalar/subvector broadcast from the base MemSDNode.
 static SDValue getBROADCAST_LOAD(unsigned Opcode, const SDLoc &DL, EVT VT,
                                  EVT MemVT, MemSDNode *Mem, unsigned Offset,
@@ -47265,6 +47286,7 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
   case X86ISD::PSHUFHW:
   case X86ISD::PSHUFLW:
   case X86ISD::SHUFP:
+  case X86ISD::SHUF128:
   case X86ISD::UNPCKL:
   case X86ISD::UNPCKH:
   case X86ISD::PALIGNR:
@@ -47442,6 +47464,7 @@ bool X86TargetLowering::canCreateUndefOrPoisonForTargetNode(
   case X86ISD::PSHUFHW:
   case X86ISD::PSHUFLW:
   case X86ISD::SHUFP:
+  case X86ISD::SHUF128:
   case X86ISD::UNPCKL:
   case X86ISD::UNPCKH:
   case X86ISD::PALIGNR:
@@ -58391,8 +58414,8 @@ static SDValue combineCTPOP(SDNode *N, SelectionDAG &DAG,
     SDValue Src = N0.getOperand(0);
     // CTPOP(MOVMSK(SHUFFLE(X))) -> CTPOP(MOVMSK(X))
     // iff every element is referenced.
-    if (SDValue NewSrc = peekThroughCompletePermute(Src, DAG)) {
-      SDLoc DL(N);
+    SDLoc DL(N);
+    if (SDValue NewSrc = removeUnnecessaryPermutes(DL, Src, DAG)) {
       NewSrc = DAG.getBitcast(Src.getValueType(), NewSrc);
       NewSrc = DAG.getNode(X86ISD::MOVMSK, DL, MVT::i32, NewSrc);
       return DAG.getNode(ISD::CTPOP, DL, MVT::i32, NewSrc);

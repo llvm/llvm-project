@@ -1122,32 +1122,6 @@ void RelocScan::processAux(RelExpr expr, RelType type, uint64_t offset,
   printLocation(diag, *sec, sym, offset);
 }
 
-void TargetInfo::scanSectionImpl(InputSection &sec,
-                                 ArrayRef<ELF64LE::Rela> rels, unsigned shard) {
-  RelocScan rs(ctx, &sec, shard);
-  // Many relocations end up in sec.relocations.
-  sec.relocations.reserve(rels.size());
-
-  for (const ELF64LE::Rela &rel : rels) {
-    RelType type = rel.getType(false);
-    uint32_t symIdx = rel.getSymbol(false);
-    Symbol &sym = sec.file->getSymbol(symIdx);
-    uint64_t offset = rel.r_offset;
-    RelExpr expr = getRelExpr(type, sym, sec.content().data() + offset);
-
-    // Error if the target symbol is undefined. Symbol index 0 may be used by
-    // marker relocations, e.g. R_*_NONE and R_ARM_V4BX. Don't error on them.
-    if (sym.isUndefined() && symIdx != 0 &&
-        rs.maybeReportUndefined(cast<Undefined>(sym), offset))
-      continue;
-    rs.process(expr, type, offset, sym, rel.r_addend);
-  }
-}
-
-void TargetInfo::scanSection(InputSection &sec, unsigned shard) {
-  elf::scanSection1(*this, sec, shard);
-}
-
 void RelocScan::scanEhSection(EhInputSection &s) {
   sec = &s;
   OffsetGetter getter(s);
@@ -1991,8 +1965,8 @@ static bool matchesRefTo(const NoCrossRefCommand &cmd, StringRef osec) {
 
 static void scanCrossRefs(Ctx &ctx, const NoCrossRefCommand &cmd,
                           OutputSection *osec, InputSection *sec) {
-  SmallVector<ELF64LE::Rela, 0> storage;
-  for (const ELF64LE::Rela &r : sec->relas(storage)) {
+  SmallVector<Elf_Rela, 0> storage;
+  for (const Elf_Rela &r : sec->relas(storage)) {
     Symbol &sym = sec->file->getSymbol(r.getSymbol(ctx.arg.isMips64EL));
     // A legal cross-reference is when the destination output section is
     // nullptr, osec for a self-reference, or a section that is described by the

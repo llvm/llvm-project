@@ -138,13 +138,13 @@ void InputSection::decompress() const {
 
 template <class ELFT>
 static void decodeRelas(const InputSection &sec,
-                        SmallVectorImpl<ELF64LE::Rela> &out) {
+                        SmallVectorImpl<Elf_Rela> &out) {
   Ctx &ctx = sec.file->ctx;
   const bool isMips64EL = ctx.arg.isMips64EL;
   const RelsOrRelas<ELFT> rels = sec.relsOrRelas<ELFT>();
   out.resize_for_overwrite(rels.rels.size() + rels.relas.size() +
                            rels.crels.size());
-  ELF64LE::Rela *p = out.data();
+  Elf_Rela *p = out.data();
   auto add = [&](uint64_t offset, uint32_t symIdx, RelType type,
                  int64_t addend) {
     p->r_offset = offset;
@@ -164,17 +164,17 @@ static void decodeRelas(const InputSection &sec,
   }
 }
 
-ArrayRef<ELF64LE::Rela>
-InputSection::relas(SmallVectorImpl<ELF64LE::Rela> &storage) const {
+ArrayRef<Elf_Rela>
+InputSection::relas(SmallVectorImpl<Elf_Rela> &storage) const {
   if (relSecIdx == 0)
     return {};
   auto *f = cast<ELFFileBase>(file);
   if (LLVM_LIKELY(f->ekind == ELF64LEKind)) {
     const ELF64LE::Shdr &shdr = f->getELFShdrs()[relSecIdx];
     if (LLVM_LIKELY(shdr.sh_type == SHT_RELA))
-      return {reinterpret_cast<const ELF64LE::Rela *>(f->mb.getBufferStart() +
-                                                      shdr.sh_offset),
-              size_t(shdr.sh_size / sizeof(ELF64LE::Rela))};
+      return {reinterpret_cast<const Elf_Rela *>(f->mb.getBufferStart() +
+                                                 shdr.sh_offset),
+              size_t(shdr.sh_size / sizeof(Elf_Rela))};
   }
   switch (f->ekind) {
   case ELF32LEKind:
@@ -1116,10 +1116,10 @@ void InputSection::relocateNonAlloc(Ctx &ctx, uint8_t *buf) {
 
   const InputFile *f = this->file;
   const bool implicit = implicitAddends;
-  SmallVector<Rela, 0> storage;
-  ArrayRef<Rela> rels = relas(storage);
+  SmallVector<Elf_Rela, 0> storage;
+  ArrayRef<Elf_Rela> rels = relas(storage);
   for (auto it = rels.begin(), end = rels.end(); it != end; ++it) {
-    const Rela &rel = *it;
+    const Elf_Rela &rel = *it;
     const RelType type = rel.getType(ctx.arg.isMips64EL);
     const uint64_t offset = rel.r_offset;
     uint8_t *bufLoc = buf + offset;
@@ -1474,10 +1474,10 @@ template <llvm::endianness E> void EhInputSection::split() {
 
 void EhInputSection::preprocessRelocs() {
   Ctx &ctx = file->ctx;
-  SmallVector<Rela, 0> storage;
-  ArrayRef<Rela> elfRels = relas(storage);
+  SmallVector<Elf_Rela, 0> storage;
+  ArrayRef<Elf_Rela> elfRels = relas(storage);
   rels.reserve(elfRels.size());
-  for (const Rela &rel : elfRels) {
+  for (const Elf_Rela &rel : elfRels) {
     uint64_t offset = rel.r_offset;
     Symbol &sym = file->getSymbol(rel.getSymbol(ctx.arg.isMips64EL));
     RelType type = rel.getType(ctx.arg.isMips64EL);
