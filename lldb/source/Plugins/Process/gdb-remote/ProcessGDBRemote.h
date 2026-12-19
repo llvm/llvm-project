@@ -23,7 +23,8 @@
 #include "lldb/Core/ModuleSpec.h"
 #include "lldb/Core/ThreadSafeValue.h"
 #include "lldb/Host/HostThread.h"
-#include "lldb/Target/DynamicRegisterInfo.h"
+#include "lldb/Register/ParsedRegister.h"
+#include "lldb/Register/RegisterSchema.h"
 #include "lldb/Target/Process.h"
 #include "lldb/Target/Thread.h"
 #include "lldb/Utility/ArchSpec.h"
@@ -31,7 +32,6 @@
 #include "lldb/Utility/ConstString.h"
 #include "lldb/Utility/GDBRemote.h"
 #include "lldb/Utility/Locked.h"
-#include "lldb/Register/RegisterType.h"
 #include "lldb/Utility/Status.h"
 #include "lldb/Utility/StreamString.h"
 #include "lldb/Utility/StringExtractor.h"
@@ -304,7 +304,7 @@ protected:
   std::optional<StringExtractorGDBRemote> m_last_stop_packet;
   std::recursive_mutex m_last_stop_packet_mutex;
 
-  lldb::DynamicRegisterInfoSP m_register_info_sp;
+  std::shared_ptr<const RegisterLayout> m_register_layout_sp;
   Broadcaster m_async_broadcaster;
   lldb::ListenerSP m_async_listener_sp;
   HostThread m_async_thread;
@@ -404,7 +404,7 @@ protected:
 
   void KillDebugserverProcess();
 
-  void BuildDynamicRegisterInfo(bool force);
+  void BuildRegisterSchema(bool force);
 
   void SetLastStopPacket(const StringExtractorGDBRemote &response);
 
@@ -495,10 +495,9 @@ protected:
 
   bool GetGDBServerRegisterInfoXMLAndProcess(
       ArchSpec &arch_to_use, std::string xml_filename,
-      std::vector<ParsedRegister> &registers,
-      uint32_t &next_regnum);
+      std::vector<ParsedRegister> &registers, uint32_t &next_regnum);
 
-  // Convert ParsedRegisters into RegisterInfos and add
+  // Convert RegisterDefinitions into RegisterInfos and add
   // to the dynamic register list.
   void AddRemoteRegisters(std::vector<ParsedRegister> &registers,
                           const ArchSpec &arch_to_use);
@@ -629,9 +628,10 @@ private:
   void ParseExpeditedRegisters(ExpeditedRegisterMap &expedited_register_map,
                                lldb::ThreadSP thread_sp);
 
-  // RegisterInfo and nested register types contain non-owning pointers to these
-  // objects. Keep every parsed type alive for the lifetime of this process.
-  std::vector<std::unique_ptr<RegisterType>> m_register_types;
+  // RegisterDescriptor and nested register types contain non-owning pointers to
+  // these objects. Keep every parsed type alive for the lifetime of this
+  // process.
+  RegisterSchema::OwnedTypes m_register_types;
 };
 
 } // namespace process_gdb_remote

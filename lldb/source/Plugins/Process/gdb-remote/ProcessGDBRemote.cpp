@@ -315,7 +315,7 @@ bool ProcessGDBRemote::CanDebug(lldb::TargetSP target_sp,
 ProcessGDBRemote::ProcessGDBRemote(lldb::TargetSP target_sp,
                                    ListenerSP listener_sp)
     : Process(target_sp, listener_sp),
-      m_debugserver_pid(LLDB_INVALID_PROCESS_ID), m_register_info_sp(nullptr),
+      m_debugserver_pid(LLDB_INVALID_PROCESS_ID), m_register_layout_sp(nullptr),
       m_async_broadcaster(nullptr, "lldb.process.gdb-remote.async-broadcaster"),
       m_async_listener_sp(
           Listener::MakeListener("lldb.process.gdb-remote.async-listener")),
@@ -436,8 +436,9 @@ bool ProcessGDBRemote::ParsePythonTargetDefinition(
           m_breakpoint_pc_offset = breakpoint_pc_int_value->GetValue();
       }
 
-      if (m_register_info_sp->SetRegisterInfo(
-              *target_definition_sp, GetTarget().GetArchitecture()) > 0) {
+      if (auto layout = CreateRegisterImageLayout(
+              *target_definition_sp, GetTarget().GetArchitecture())) {
+        m_register_layout_sp = std::move(layout);
         return true;
       }
     }
@@ -457,11 +458,12 @@ static size_t SplitCommaSeparatedRegisterNumberString(
   return regnums.size();
 }
 
-void ProcessGDBRemote::BuildDynamicRegisterInfo(bool force) {
-  if (!force && m_register_info_sp)
+void ProcessGDBRemote::BuildRegisterSchema(bool force) {
+  if (!force && m_register_layout_sp)
     return;
 
-  m_register_info_sp = std::make_shared<DynamicRegisterInfo>();
+  m_register_layout_sp = CreateRegisterImageLayout(
+      std::vector<ParsedRegister>{}, GetTarget().GetArchitecture());
 
   // Check if qHostInfo specified a specific packet timeout for this
   // connection. If so then lets update our setting so the user knows what the
@@ -611,9 +613,11 @@ void ProcessGDBRemote::BuildDynamicRegisterInfo(bool force) {
           } else if (name == "generic") {
             reg_info.regnum_generic = Args::StringToGenericRegister(value);
           } else if (name == "container-regs") {
-            SplitCommaSeparatedRegisterNumberString(value, reg_info.value_registers, 16);
+            SplitCommaSeparatedRegisterNumberString(
+                value, reg_info.value_registers, 16);
           } else if (name == "invalidate-regs") {
-            SplitCommaSeparatedRegisterNumberString(value, reg_info.invalidate_registers, 16);
+            SplitCommaSeparatedRegisterNumberString(
+                value, reg_info.invalidate_registers, 16);
           }
         }
 
@@ -1049,7 +1053,7 @@ Status ProcessGDBRemote::ConnectToDebugserver(llvm::StringRef connect_url) {
 
 void ProcessGDBRemote::DidLaunchOrAttach(ArchSpec &process_arch) {
   Log *log = GetLog(GDBRLog::Process);
-  BuildDynamicRegisterInfo(false);
+  BuildRegisterSchema(false);
 
   // See if the GDB server supports qHostInfo or qProcessInfo packets. Prefer
   // qProcessInfo as it will be more specific to our process.
@@ -1829,9 +1833,9 @@ void ProcessGDBRemote::SetThreadPc(const ThreadSP &thread_sp, uint64_t index) {
         static_cast<ThreadGDBRemote *>(thread_sp.get());
     ThreadRegisterContextSP reg_ctx_sp(thread_sp->GetRegisterContext());
     if (reg_ctx_sp) {
-      uint32_t pc_regnum = reg_ctx_sp->ConvertRegisterKindToRegisterNumber(
+      RegisterID pc_regnum = reg_ctx_sp->GetSchemaOrEmpty()->FindIDByNumber(
           eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC);
-      if (pc_regnum != LLDB_INVALID_REGNUM) {
+      if (pc_regnum != RegisterID::Invalid) {
         gdb_thread->PrivateSetRegisterValue(pc_regnum, m_thread_pcs[index]);
       }
     }
@@ -1939,9 +1943,9 @@ void ProcessGDBRemote::ParseExpeditedRegisters(
   ThreadRegisterContextSP gdb_reg_ctx_sp(gdb_thread->GetRegisterContext());
 
   for (const auto &pair : expedited_register_map) {
-    uint32_t lldb_regnum = gdb_reg_ctx_sp->ConvertRegisterKindToRegisterNumber(
+    RegisterID lldb_regnum = gdb_reg_ctx_sp->GetSchemaOrEmpty()->FindIDByNumber(
         eRegisterKindProcessPlugin, pair.first);
-    if (lldb_regnum != LLDB_INVALID_REGNUM) {
+    if (lldb_regnum != RegisterID::Invalid) {
       StringExtractor reg_value_extractor(pair.second);
       if (reg_value_extractor.GetStringRef().empty()) {
         gdb_thread->PrivateSetRegisterUnavailable(lldb_regnum);
@@ -1996,7 +2000,7 @@ ThreadSP ProcessGDBRemote::SetThreadStopInfo(
 
   ParseExpeditedRegisters(expedited_register_map, thread_sp);
 
-  if (reg_ctx_sp->ReconfigureRegisterInfo()) {
+  if (reg_ctx_sp->ReconfigureRegisterLayout()) {
     // Now we have changed the offsets of all the registers, so the values
     // will be corrupted.
     reg_ctx_sp->InvalidateAllRegisters();
@@ -2557,7 +2561,7 @@ StateType ProcessGDBRemote::SetThreadStopInfo(StringExtractor &stop_packet) {
       // know about our registers
       if (GetID() == LLDB_INVALID_PROCESS_ID && pid != LLDB_INVALID_PROCESS_ID)
         SetID(pid);
-      BuildDynamicRegisterInfo(true);
+      BuildRegisterSchema(true);
     }
     // Stop with signal and thread info
     lldb::pid_t stop_pid = LLDB_INVALID_PROCESS_ID;
@@ -2952,7 +2956,7 @@ void ProcessGDBRemote::SetLastStopPacket(
 
     m_thread_list_real.Clear();
     m_thread_list.Clear();
-    BuildDynamicRegisterInfo(true);
+    BuildRegisterSchema(true);
     m_gdb_comm.ResetDiscoverableSettings(did_exec);
   }
 
@@ -5295,9 +5299,9 @@ ParseEnumEvalues(const XMLNode &enum_node) {
   return final_enumerators;
 }
 
-static void
-ParseEnums(XMLNode feature_node, RegisterTypeMap &feature_register_types,
-           std::vector<std::unique_ptr<RegisterType>> &owned_register_types) {
+static void ParseEnums(XMLNode feature_node,
+                       RegisterTypeMap &feature_register_types,
+                       RegisterSchema::OwnedTypes &owned_register_types) {
   Log *log(GetLog(GDBRLog::Process));
 
   // The top level element is "<enum...".
@@ -5332,7 +5336,7 @@ ParseEnums(XMLNode feature_node, RegisterTypeMap &feature_register_types,
                      "ProcessGDBRemote::ParseEnums Found enum type \"{0}\"",
                      id);
             auto enum_type =
-                std::make_unique<RegisterTypeEnum>(id, enumerators);
+                std::make_shared<RegisterTypeEnum>(id, enumerators);
             const RegisterTypeEnum *enum_type_ptr = enum_type.get();
             auto [it, inserted] =
                 feature_register_types.try_emplace(id, enum_type_ptr);
@@ -5502,9 +5506,8 @@ ParseFlagsFields(XMLNode flags_node, unsigned size,
   return fields;
 }
 
-void ParseFlags(
-    XMLNode feature_node, RegisterTypeMap &feature_register_types,
-    std::vector<std::unique_ptr<RegisterType>> &owned_register_types) {
+void ParseFlags(XMLNode feature_node, RegisterTypeMap &feature_register_types,
+                RegisterSchema::OwnedTypes &owned_register_types) {
   Log *log(GetLog(GDBRLog::Process));
 
   feature_node.ForEachChildElementWithName(
@@ -5566,7 +5569,7 @@ void ParseFlags(
                     "definition.",
                     id->data());
               } else {
-                auto flags_type = std::make_unique<RegisterTypeFlags>(
+                auto flags_type = std::make_shared<RegisterTypeFlags>(
                     id->str(), *size, std::move(fields));
                 feature_register_types.try_emplace(*id, flags_type.get());
                 owned_register_types.push_back(std::move(flags_type));
@@ -5597,82 +5600,87 @@ void ParseFlags(
       });
 }
 
-static const RegisterTypeBuiltin *
+static std::shared_ptr<const RegisterTypeBuiltin>
 ResolveGDBBuiltinType(llvm::StringRef type_name) {
   // These names and sizes follow GDB's predefined target-description types in
   // gdbsupport/tdesc.cc. ARM FPA is intentionally omitted because GCC removed
   // support for it in 2012.
-  static const RegisterTypeBuiltin bool_type("bool", eEncodingUint,
-                                             eFormatBoolean, 1);
-  static const RegisterTypeBuiltin int8_type("int8", eEncodingSint,
-                                             eFormatDecimal, 1);
-  static const RegisterTypeBuiltin int16_type("int16", eEncodingSint,
-                                              eFormatDecimal, 2);
-  static const RegisterTypeBuiltin int32_type("int32", eEncodingSint,
-                                              eFormatDecimal, 4);
-  static const RegisterTypeBuiltin int64_type("int64", eEncodingSint,
-                                              eFormatDecimal, 8);
-  static const RegisterTypeBuiltin int128_type("int128", eEncodingSint,
-                                               eFormatDecimal, 16);
-  static const RegisterTypeBuiltin uint8_type("uint8", eEncodingUint,
-                                              eFormatHex, 1);
-  static const RegisterTypeBuiltin uint16_type("uint16", eEncodingUint,
-                                               eFormatHex, 2);
-  static const RegisterTypeBuiltin uint32_type("uint32", eEncodingUint,
-                                               eFormatHex, 4);
-  static const RegisterTypeBuiltin uint64_type("uint64", eEncodingUint,
-                                               eFormatHex, 8);
-  static const RegisterTypeBuiltin uint128_type("uint128", eEncodingUint,
-                                                eFormatHex, 16);
-  static const RegisterTypeBuiltin code_ptr_type(
+  static const auto bool_type = std::make_shared<RegisterTypeBuiltin>(
+      "bool", eEncodingUint, eFormatBoolean, 1);
+  static const auto int8_type = std::make_shared<RegisterTypeBuiltin>(
+      "int8", eEncodingSint, eFormatDecimal, 1);
+  static const auto int16_type = std::make_shared<RegisterTypeBuiltin>(
+      "int16", eEncodingSint, eFormatDecimal, 2);
+  static const auto int32_type = std::make_shared<RegisterTypeBuiltin>(
+      "int32", eEncodingSint, eFormatDecimal, 4);
+  static const auto int64_type = std::make_shared<RegisterTypeBuiltin>(
+      "int64", eEncodingSint, eFormatDecimal, 8);
+  static const auto int128_type = std::make_shared<RegisterTypeBuiltin>(
+      "int128", eEncodingSint, eFormatDecimal, 16);
+  static const auto uint8_type = std::make_shared<RegisterTypeBuiltin>(
+      "uint8", eEncodingUint, eFormatHex, 1);
+  static const auto uint16_type = std::make_shared<RegisterTypeBuiltin>(
+      "uint16", eEncodingUint, eFormatHex, 2);
+  static const auto uint32_type = std::make_shared<RegisterTypeBuiltin>(
+      "uint32", eEncodingUint, eFormatHex, 4);
+  static const auto uint64_type = std::make_shared<RegisterTypeBuiltin>(
+      "uint64", eEncodingUint, eFormatHex, 8);
+  static const auto uint128_type = std::make_shared<RegisterTypeBuiltin>(
+      "uint128", eEncodingUint, eFormatHex, 16);
+  static const auto code_ptr_type = std::make_shared<RegisterTypeBuiltin>(
       "code_ptr", eEncodingUint, eFormatAddressInfo, std::nullopt);
-  static const RegisterTypeBuiltin data_ptr_type(
+  static const auto data_ptr_type = std::make_shared<RegisterTypeBuiltin>(
       "data_ptr", eEncodingUint, eFormatAddressInfo, std::nullopt);
-  static const RegisterTypeBuiltin ieee_half_type("ieee_half", eEncodingIEEE754,
-                                                  eFormatFloat, 2);
-  static const RegisterTypeBuiltin ieee_single_type(
+  static const auto ieee_half_type = std::make_shared<RegisterTypeBuiltin>(
+      "ieee_half", eEncodingIEEE754, eFormatFloat, 2);
+  static const auto ieee_single_type = std::make_shared<RegisterTypeBuiltin>(
       "ieee_single", eEncodingIEEE754, eFormatFloat, 4);
-  static const RegisterTypeBuiltin ieee_double_type(
+  static const auto ieee_double_type = std::make_shared<RegisterTypeBuiltin>(
       "ieee_double", eEncodingIEEE754, eFormatFloat, 8);
-  static const RegisterTypeBuiltin i387_ext_type("i387_ext", eEncodingIEEE754,
-                                                 eFormatFloat, 10);
-  static const RegisterTypeBuiltin bfloat16_type("bfloat16", eEncodingIEEE754,
-                                                 eFormatFloat, 2);
+  static const auto i387_ext_type = std::make_shared<RegisterTypeBuiltin>(
+      "i387_ext", eEncodingIEEE754, eFormatFloat, 10);
+  static const auto bfloat16_type = std::make_shared<RegisterTypeBuiltin>(
+      "bfloat16", eEncodingIEEE754, eFormatFloat, 2);
 
-  return llvm::StringSwitch<const RegisterTypeBuiltin *>(type_name)
-      .Case("bool", &bool_type)
-      .Case("int8", &int8_type)
-      .Case("int16", &int16_type)
-      .Case("int32", &int32_type)
-      .Case("int64", &int64_type)
-      .Case("int128", &int128_type)
-      .Case("uint8", &uint8_type)
-      .Case("uint16", &uint16_type)
-      .Case("uint32", &uint32_type)
-      .Case("uint64", &uint64_type)
-      .Case("uint128", &uint128_type)
-      .Case("code_ptr", &code_ptr_type)
-      .Case("data_ptr", &data_ptr_type)
-      .Case("ieee_half", &ieee_half_type)
-      .Case("ieee_single", &ieee_single_type)
-      .Case("ieee_double", &ieee_double_type)
-      .Case("i387_ext", &i387_ext_type)
-      .Case("bfloat16", &bfloat16_type)
+  return llvm::StringSwitch<std::shared_ptr<const RegisterTypeBuiltin>>(
+             type_name)
+      .Case("bool", bool_type)
+      .Case("int8", int8_type)
+      .Case("int16", int16_type)
+      .Case("int32", int32_type)
+      .Case("int64", int64_type)
+      .Case("int128", int128_type)
+      .Case("uint8", uint8_type)
+      .Case("uint16", uint16_type)
+      .Case("uint32", uint32_type)
+      .Case("uint64", uint64_type)
+      .Case("uint128", uint128_type)
+      .Case("code_ptr", code_ptr_type)
+      .Case("data_ptr", data_ptr_type)
+      .Case("ieee_half", ieee_half_type)
+      .Case("ieee_single", ieee_single_type)
+      .Case("ieee_double", ieee_double_type)
+      .Case("i387_ext", i387_ext_type)
+      .Case("bfloat16", bfloat16_type)
       .Default(nullptr);
 }
 
 static const RegisterType *
 ResolveGDBType(llvm::StringRef type_name,
-               const RegisterTypeMap &feature_register_types) {
+               const RegisterTypeMap &feature_register_types,
+               RegisterSchema::OwnedTypes &owners) {
   auto type_it = feature_register_types.find(type_name);
   if (type_it != feature_register_types.end())
     return type_it->second;
-  return ResolveGDBBuiltinType(type_name);
+  auto type = ResolveGDBBuiltinType(type_name);
+  if (type && !llvm::is_contained(owners, type))
+    owners.push_back(type);
+  return type.get();
 }
 
-static void
-ParseVector(const XMLNode &vector_node, RegisterTypeMap &feature_register_types,
-            std::vector<std::unique_ptr<RegisterType>> &owned_register_types) {
+static void ParseVector(const XMLNode &vector_node,
+                        RegisterTypeMap &feature_register_types,
+                        RegisterSchema::OwnedTypes &owned_register_types) {
   Log *log(GetLog(GDBRLog::Process));
   std::optional<llvm::StringRef> id;
   std::optional<llvm::StringRef> element_type_name;
@@ -5718,8 +5726,8 @@ ParseVector(const XMLNode &vector_node, RegisterTypeMap &feature_register_types,
     return;
   }
 
-  const RegisterType *element_type =
-      ResolveGDBType(*element_type_name, feature_register_types);
+  const RegisterType *element_type = ResolveGDBType(
+      *element_type_name, feature_register_types, owned_register_types);
   if (!element_type) {
     LLDB_LOG(log,
              "ProcessGDBRemote::ParseVector Could not resolve element type "
@@ -5749,21 +5757,22 @@ ParseVector(const XMLNode &vector_node, RegisterTypeMap &feature_register_types,
   }
 
   auto vector_type =
-      std::make_unique<RegisterTypeVector>(id->str(), element_type, *count);
+      std::make_shared<RegisterTypeVector>(id->str(), element_type, *count);
   feature_register_types.try_emplace(*id, vector_type.get());
   owned_register_types.push_back(std::move(vector_type));
 }
 
 static std::vector<RegisterTypeUnion::Field>
 ParseUnionFields(const XMLNode &union_node, llvm::StringRef union_id,
+                 RegisterSchema::OwnedTypes &owned_register_types,
                  const RegisterTypeMap &feature_register_types) {
   Log *log(GetLog(GDBRLog::Process));
   std::vector<RegisterTypeUnion::Field> fields;
   bool invalid_field = false;
 
   union_node.ForEachChildElementWithName(
-      "field", [&fields, &invalid_field, log, &feature_register_types,
-                union_id](const XMLNode &field_node) {
+      "field", [&fields, &invalid_field, log, &owned_register_types,
+                &feature_register_types, union_id](const XMLNode &field_node) {
         std::optional<llvm::StringRef> name;
         std::optional<llvm::StringRef> type_name;
 
@@ -5791,8 +5800,8 @@ ParseUnionFields(const XMLNode &union_node, llvm::StringRef union_id,
           return true;
         }
 
-        const RegisterType *field_type =
-            ResolveGDBType(*type_name, feature_register_types);
+        const RegisterType *field_type = ResolveGDBType(
+            *type_name, feature_register_types, owned_register_types);
         if (!field_type) {
           LLDB_LOG(log,
                    "ProcessGDBRemote::ParseUnionFields Could not resolve type "
@@ -5834,9 +5843,9 @@ ParseUnionFields(const XMLNode &union_node, llvm::StringRef union_id,
   return fields;
 }
 
-static void
-ParseUnion(const XMLNode &union_node, RegisterTypeMap &feature_register_types,
-           std::vector<std::unique_ptr<RegisterType>> &owned_register_types) {
+static void ParseUnion(const XMLNode &union_node,
+                       RegisterTypeMap &feature_register_types,
+                       RegisterSchema::OwnedTypes &owned_register_types) {
   Log *log(GetLog(GDBRLog::Process));
   std::optional<llvm::StringRef> id;
 
@@ -5864,20 +5873,21 @@ ParseUnion(const XMLNode &union_node, RegisterTypeMap &feature_register_types,
     return;
   }
 
-  std::vector<RegisterTypeUnion::Field> fields =
-      ParseUnionFields(union_node, *id, feature_register_types);
+  std::vector<RegisterTypeUnion::Field> fields = ParseUnionFields(
+      union_node, *id, owned_register_types, feature_register_types);
   if (fields.empty())
     return;
 
   auto union_type =
-      std::make_unique<RegisterTypeUnion>(id->str(), std::move(fields));
+      std::make_shared<RegisterTypeUnion>(id->str(), std::move(fields));
   feature_register_types.try_emplace(*id, union_type.get());
   owned_register_types.push_back(std::move(union_type));
 }
 
-static void ParseCompositeTypes(
-    XMLNode feature_node, RegisterTypeMap &feature_register_types,
-    std::vector<std::unique_ptr<RegisterType>> &owned_register_types) {
+static void
+ParseCompositeTypes(XMLNode feature_node,
+                    RegisterTypeMap &feature_register_types,
+                    RegisterSchema::OwnedTypes &owned_register_types) {
   feature_node.ForEachChildElement(
       [&feature_register_types,
        &owned_register_types](const XMLNode &type_node) {
@@ -5889,11 +5899,10 @@ static void ParseCompositeTypes(
       });
 }
 
-bool ParseRegisters(
-    XMLNode feature_node, GdbServerTargetInfo &target_info,
-    std::vector<ParsedRegister> &registers,
-    std::vector<std::unique_ptr<RegisterType>> &owned_register_types,
-    uint32_t &next_regnum) {
+bool ParseRegisters(XMLNode feature_node, GdbServerTargetInfo &target_info,
+                    std::vector<ParsedRegister> &registers,
+                    RegisterSchema::OwnedTypes &owned_register_types,
+                    uint32_t &next_regnum) {
   if (!feature_node)
     return false;
 
@@ -5992,8 +6001,8 @@ bool ParseRegisters(
           } else if (name == "generic") {
             reg_info.regnum_generic = Args::StringToGenericRegister(value);
           } else if (name == "value_regnums") {
-            SplitCommaSeparatedRegisterNumberString(value, reg_info.value_registers,
-                                                    0);
+            SplitCommaSeparatedRegisterNumberString(
+                value, reg_info.value_registers, 0);
           } else if (name == "invalidate_regnums") {
             SplitCommaSeparatedRegisterNumberString(
                 value, reg_info.invalidate_registers, 0);
@@ -6163,8 +6172,7 @@ bool ParseRegisters(
 // to fetch and parse an xml file.
 bool ProcessGDBRemote::GetGDBServerRegisterInfoXMLAndProcess(
     ArchSpec &arch_to_use, std::string xml_filename,
-    std::vector<ParsedRegister> &registers,
-    uint32_t &next_regnum) {
+    std::vector<ParsedRegister> &registers, uint32_t &next_regnum) {
   // request the target xml file
   llvm::Expected<std::string> raw = m_gdb_comm.ReadExtFeature("features", xml_filename);
   if (errorToBool(raw.takeError()))
@@ -6276,8 +6284,7 @@ bool ProcessGDBRemote::GetGDBServerRegisterInfoXMLAndProcess(
 }
 
 void ProcessGDBRemote::AddRemoteRegisters(
-    std::vector<ParsedRegister> &registers,
-    const ArchSpec &arch_to_use) {
+    std::vector<ParsedRegister> &registers, const ArchSpec &arch_to_use) {
   std::map<uint32_t, uint32_t> remote_to_local_map;
   uint32_t remote_regnum = 0;
   for (auto it : llvm::enumerate(registers)) {
@@ -6312,7 +6319,9 @@ void ProcessGDBRemote::AddRemoteRegisters(
   if (ABISP abi_sp = ABI::FindPlugin(shared_from_this(), arch_to_use))
     abi_sp->AugmentRegisterInfo(registers);
 
-  m_register_info_sp->SetRegisterInfo(std::move(registers), arch_to_use);
+  if (auto layout = CreateRegisterImageLayout(std::move(registers), arch_to_use,
+                                              m_register_types))
+    m_register_layout_sp = std::move(layout);
 }
 
 // query the target of gdb-remote for extended target information returns
@@ -6333,7 +6342,8 @@ llvm::Error ProcessGDBRemote::GetGDBServerRegisterInfo(ArchSpec &arch_to_use) {
       !registers.empty())
     AddRemoteRegisters(registers, arch_to_use);
 
-  return m_register_info_sp->GetNumRegisters() > 0
+  return m_register_layout_sp &&
+                 !m_register_layout_sp->GetSchema()->GetRegisters().empty()
              ? llvm::ErrorSuccess()
              : llvm::createStringError(
                    llvm::inconvertibleErrorCode(),
@@ -6764,7 +6774,7 @@ void ProcessGDBRemote::HandleStopReply() {
     if (pid != LLDB_INVALID_PROCESS_ID)
       SetID(pid);
   }
-  BuildDynamicRegisterInfo(true);
+  BuildRegisterSchema(true);
 }
 
 llvm::Expected<bool> ProcessGDBRemote::SaveCore(llvm::StringRef outfile) {

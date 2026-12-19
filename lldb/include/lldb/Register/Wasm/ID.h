@@ -5,13 +5,21 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// LLDB register IDs for WebAssembly.
+///
+//===----------------------------------------------------------------------===//
 
-#ifndef LLDB_SOURCE_UTILITY_WASMVIRTUALREGISTERS_H
-#define LLDB_SOURCE_UTILITY_WASMVIRTUALREGISTERS_H
+#ifndef LLDB_REGISTER_WASM_ID_H
+#define LLDB_REGISTER_WASM_ID_H
 
-#include "lldb/lldb-private.h"
+#include <cstddef>
+#include <cstdint>
 
-namespace lldb_private {
+namespace lldb_private::registers::wasm::id {
+
+// LLDB register codes (e.g. RegisterKind == eRegisterKindLLDB)
 
 // LLDB doesn't have an address space to represents WebAssembly locals,
 // globals and operand stacks. We encode these elements into virtual
@@ -24,7 +32,8 @@ namespace lldb_private {
 //    1: Local
 //    2: Global
 //    3: Operand stack value
-enum WasmVirtualRegisterKinds {
+enum WasmVirtualRegisterKinds : uint32_t {
+  // Virtual Register Tags.
   eWasmTagNotAWasmLocation = 0,
   eWasmTagLocal = 1,
   eWasmTagGlobal = 2,
@@ -35,11 +44,11 @@ static const uint32_t kWasmVirtualRegisterTagMask = 0x03;
 static const uint32_t kWasmVirtualRegisterIndexMask = 0x3fffffff;
 static const uint32_t kWasmVirtualRegisterTagShift = 30;
 
-inline uint32_t GetWasmVirtualRegisterTag(size_t reg) {
+inline uint32_t GetWasmVirtualRegisterTag(std::size_t reg) {
   return (reg >> kWasmVirtualRegisterTagShift) & kWasmVirtualRegisterTagMask;
 }
 
-inline uint32_t GetWasmVirtualRegisterIndex(size_t reg) {
+inline uint32_t GetWasmVirtualRegisterIndex(std::size_t reg) {
   return reg & kWasmVirtualRegisterIndexMask;
 }
 
@@ -48,6 +57,6 @@ inline uint32_t GetWasmRegister(uint8_t tag, uint32_t index) {
          (index & kWasmVirtualRegisterIndexMask);
 }
 
-} // namespace lldb_private
+} // namespace lldb_private::registers::wasm::id
 
-#endif
+#endif // LLDB_REGISTER_WASM_ID_H
