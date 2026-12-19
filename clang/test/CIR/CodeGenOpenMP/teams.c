@@ -63,9 +63,8 @@ void teams_nested_parallel_for(void) {
 // LLVM:       define internal void @[[TEAMS_OUTLINED]](
 // LLVM:         call void (ptr, i32, ptr, ...) @__kmpc_fork_call(ptr {{.*}}, i32 0, ptr @[[PAR_OUTLINED:[^)]+]])
 
-// OGCG skips the trailing barrier after the worksharing loop (the
-// implicit join at the end of the parallel region already synchronizes);
-// CIR doesn't yet apply that optimization, so it emits one either way.
+// Neither path emits a trailing barrier after the worksharing loop: the
+// implicit join at the end of the parallel region already synchronizes.
 // LLVM-CIR:       define internal void @[[PAR_OUTLINED]](
 // LLVM-CIR:         %[[LASTITER:.*]] = alloca i32, align 4
 // LLVM-CIR-NEXT:    %[[LB:.*]] = alloca i32, align 4
@@ -84,7 +83,7 @@ void teams_nested_parallel_for(void) {
 // LLVM-CIR-NEXT:    br i1 %[[LOOP_CMP]], label %[[LOOP_BODY:[^,]+]], label %[[LOOP_EXIT:[^ ,]+]]
 // LLVM-CIR:       {{^}}[[LOOP_EXIT]]:
 // LLVM-CIR-NEXT:    call void @__kmpc_for_static_fini(ptr {{.*}}, i32 %[[TID]])
-// LLVM-CIR:         call void @__kmpc_barrier(ptr {{.*}}, i32 %{{.*}})
+// LLVM-CIR-NOT:     call void @__kmpc_barrier
 // LLVM-CIR:       {{^}}[[LOOP_BODY]]:
 // LLVM-CIR:         call void @use(i32
 // LLVM-CIR:         %[[NEXT]] = add nuw i32 %[[IV]], 1
