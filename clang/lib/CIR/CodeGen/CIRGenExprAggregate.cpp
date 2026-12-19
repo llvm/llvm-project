@@ -1125,20 +1125,19 @@ void AggExprEmitter::withReturnValueSlot(
         e->getSourceRange(),
         "withReturnValueSlot: return value requiring destruction is NYI");
 
-  // If it makes no observable difference, save a memcpy + temporary.
-  //
-  // We need to always provide our own temporary if destruction is required.
-  // Otherwise, fn will emit its own, notice that it's "unused", and end its
-  // lifetime before we have the chance to emit a proper destructor call.
-  assert(!cir::MissingFeatures::aggValueSlotAlias());
   assert(!cir::MissingFeatures::aggValueSlotGC());
-
-  Address retAddr = dest.getAddress();
   assert(!cir::MissingFeatures::emitLifetimeMarkers());
-
   assert(!cir::MissingFeatures::aggValueSlotVolatile());
   assert(!cir::MissingFeatures::aggValueSlotDestructedFlag());
-  fn(ReturnValueSlot(retAddr));
+
+  // The callee may read the old destination while building its result.
+  // In that case, finish the call in a temporary before assigning to dest.
+  if (dest.isPotentiallyAliased()) {
+    RValue result = fn(ReturnValueSlot());
+    emitFinalDestCopy(retTy, result);
+    return;
+  }
+  fn(ReturnValueSlot(dest.getAddress()));
 }
 
 void AggExprEmitter::VisitInitListExpr(InitListExpr *e) {
