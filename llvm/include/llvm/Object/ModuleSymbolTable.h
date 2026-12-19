@@ -34,12 +34,17 @@ class Module;
 class ModuleSymbolTable {
 public:
   using AsmSymbol = std::pair<std::string, uint32_t>;
-  using Symbol = PointerUnion<GlobalValue *, AsmSymbol *>;
+  struct ImplicitSymbol {
+    std::string IRName;
+    uint32_t Flags;
+  };
+  using Symbol = PointerUnion<GlobalValue *, AsmSymbol *, ImplicitSymbol *>;
 
 private:
   Module *FirstMod = nullptr;
 
   SpecificBumpPtrAllocator<AsmSymbol> AsmSymbols;
+  SpecificBumpPtrAllocator<ImplicitSymbol> ImplicitSymbols;
   std::vector<Symbol> SymTab;
   Mangler Mang;
 
