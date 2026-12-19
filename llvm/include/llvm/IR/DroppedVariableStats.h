@@ -70,7 +70,7 @@ protected:
 
   /// Check if a \p Var has been dropped or is a false positive. Also update the
   /// \p DroppedCount if a debug variable is dropped.
-  LLVM_ABI bool updateDroppedCount(const DILocation *DbgLoc, VarID Var,
+  LLVM_ABI bool updateDroppedCount(DebugLoc DbgLoc, VarID Var,
                                    unsigned &DroppedCount);
 
   /// Run code to populate relevant data structures over an llvm::Function or
@@ -102,7 +102,7 @@ private:
 
   /// Return true if a debugger stopped at \p Loc can observe \p Var, in the
   /// frame of \p Loc or in a frame \p Loc was inlined into.
-  static bool isVarInScopeAt(const DILocation *Loc, VarID Var);
+  static bool isVarInScopeAt(DebugLoc Loc, VarID Var);
 
   bool PassDroppedVariables = false;
 };
