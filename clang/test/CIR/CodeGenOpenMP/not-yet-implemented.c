@@ -61,6 +61,13 @@ void do_things() {
 #pragma omp teams distribute parallel for schedule(static)
   for (int j = 0; j < 10; j++) {
   }
+  // expected-error@+1{{ClangIR code gen Not Yet Implemented: Lowering for the default clause with kind 'private' not yet implemented.}}
+#pragma omp parallel default(private)
+  {}
+
+  // expected-error@+1{{ClangIR code gen Not Yet Implemented: Lowering for the default clause with kind 'firstprivate' not yet implemented.}}
+#pragma omp parallel default(firstprivate)
+  {}
 }
 
 void use_clash() {
