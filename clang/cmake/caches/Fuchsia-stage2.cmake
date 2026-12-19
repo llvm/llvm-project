@@ -221,18 +221,28 @@ if(FUCHSIA_SDK)
   endforeach()
   message(STATUS "Runtimes target Fuchsia API level ${FUCHSIA_API_LEVEL}")
 
-  set(FUCHSIA_aarch64-unknown-fuchsia_NAME arm64)
-  set(FUCHSIA_arm-unknown-fuchsia_NAME arm)
-  set(FUCHSIA_i386-unknown-fuchsia_NAME x64)
-  set(FUCHSIA_x86_64-unknown-fuchsia_NAME x64)
-  set(FUCHSIA_riscv64-unknown-fuchsia_NAME riscv64)
-  foreach(target i386-unknown-fuchsia;x86_64-unknown-fuchsia;aarch64-unknown-fuchsia;arm-unknown-fuchsia;riscv64-unknown-fuchsia)
+  file(READ "${FUCHSIA_SDK}/meta/manifest.json" FUCHSIA_SDK_MANIFEST)
+  string(JSON FUCHSIA_SDK_SYSROOT_ARCH GET "${FUCHSIA_SDK_MANIFEST}" "arch" "target" 0)
+  set(FUCHSIA_SYSROOT "${FUCHSIA_SDK}/arch/${FUCHSIA_SDK_SYSROOT_ARCH}/sysroot")
+
+  set(LLVM_RUNTIMES_EXTRA_CMAKE
+    "${CMAKE_CURRENT_LIST_DIR}/Fuchsia-runtimes-extra.cmake" CACHE STRING "")
+  set(FUCHSIA_TARGETS
+    i386-unknown-fuchsia
+    x86_64-unknown-fuchsia
+    aarch64-unknown-fuchsia
+    arm-unknown-fuchsia
+    riscv64-unknown-fuchsia
+    CACHE STRING "")
+
+  foreach(target ${FUCHSIA_TARGETS})
+    set(FUCHSIA_${target}_STUB_DIR "${CMAKE_BINARY_DIR}/fuchsia-sdk-stubs/${target}" CACHE PATH "")
     set(FUCHSIA_${target}_COMPILER_FLAGS "--target=${target} -ffuchsia-api-level=${FUCHSIA_API_LEVEL} -I${FUCHSIA_SDK}/pkg/sync/include -I${FUCHSIA_SDK}/pkg/fdio/include -fstack-size-section -fexperimental-call-graph-section")
-    set(FUCHSIA_${target}_LINKER_FLAGS "-L${FUCHSIA_SDK}/arch/${FUCHSIA_${target}_NAME}/lib")
-    set(FUCHSIA_${target}_SYSROOT "${FUCHSIA_SDK}/arch/${FUCHSIA_${target}_NAME}/sysroot")
+    set(FUCHSIA_${target}_LINKER_FLAGS "-B${FUCHSIA_${target}_STUB_DIR} -L${FUCHSIA_${target}_STUB_DIR}")
+    set(FUCHSIA_${target}_SYSROOT "${FUCHSIA_SYSROOT}")
   endforeach()
 
-  foreach(target i386-unknown-fuchsia;x86_64-unknown-fuchsia;aarch64-unknown-fuchsia;arm-unknown-fuchsia;riscv64-unknown-fuchsia)
+  foreach(target ${FUCHSIA_TARGETS})
     # Set the per-target builtins options.
     list(APPEND BUILTIN_TARGETS "${target}")
     set(BUILTINS_${target}_CMAKE_SYSTEM_NAME Fuchsia CACHE STRING "")
