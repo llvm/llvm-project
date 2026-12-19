@@ -1472,6 +1472,7 @@ std::error_code SampleProfileReaderExtBinaryBase::decompressSection(
 std::error_code SampleProfileReaderExtBinaryBase::readImpl() {
   const uint8_t *BufStart =
       reinterpret_cast<const uint8_t *>(Buffer->getBufferStart());
+  bool SawSummary = false;
 
   for (auto &Entry : SecHdrTable) {
     // Skip empty section.
@@ -1481,6 +1482,24 @@ std::error_code SampleProfileReaderExtBinaryBase::readImpl() {
     // Skip sections without inlined functions when SkipFlatProf is true.
     if (SkipFlatProf && hasSecFlag(Entry, SecCommonFlags::SecFlagFlat))
       continue;
+
+    if (SkipNonFSProfile && SawSummary && !ProfileIsFS) {
+      // Preserve section-header flags observable by callers and read() without
+      // decompressing or parsing payloads that MIRProfileLoader will ignore.
+      if (Entry.Type == SecNameTable) {
+        ProfileIsMD5 = ProfileIsMD5 ||
+                       hasSecFlag(Entry, SecNameTableFlags::SecFlagMD5Name);
+        FunctionSamples::HasUniqSuffix =
+            hasSecFlag(Entry, SecNameTableFlags::SecFlagUniqSuffix);
+      } else if (Entry.Type == SecFuncMetadata) {
+        ProfileIsProbeBased =
+            hasSecFlag(Entry, SecFuncMetadataFlags::SecFlagIsProbeBased);
+        FunctionSamples::ProfileIsProbeBased = ProfileIsProbeBased;
+        ProfileHasAttribute =
+            hasSecFlag(Entry, SecFuncMetadataFlags::SecFlagHasAttribute);
+      }
+      continue;
+    }
 
     const uint8_t *SecStart = BufStart + Entry.Offset;
     uint64_t SecSize = Entry.Size;
@@ -1504,6 +1523,8 @@ std::error_code SampleProfileReaderExtBinaryBase::readImpl() {
       return EC;
     if (Data != SecStart + SecSize)
       return sampleprof_error::malformed;
+    if (Entry.Type == SecProfSummary)
+      SawSummary = true;
 
     // Change the pointee of 'Data' from DecompressBuf to original Buffer.
     if (isCompressed) {
