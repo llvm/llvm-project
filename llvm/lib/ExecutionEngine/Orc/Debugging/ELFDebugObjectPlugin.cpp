@@ -375,6 +375,8 @@ void ELFDebugObjectPlugin::modifyPassConfig(MaterializationResponsibility &MR,
 Error ELFDebugObjectPlugin::notifyFailed(MaterializationResponsibility &MR) {
   std::lock_guard<std::mutex> Lock(PendingObjsLock);
   auto It = PendingObjs.find(&MR);
+  if (It == PendingObjs.end())
+    return Error::success();
   It->second->releasePendingResources();
   PendingObjs.erase(It);
   return Error::success();
