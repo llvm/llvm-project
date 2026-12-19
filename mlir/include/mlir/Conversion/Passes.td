@@ -31,7 +31,8 @@ def ConvertToEmitC : ConversionPass<"convert-to-emitc"> {
   let description = [{
     This is a generic pass to convert to the EmitC dialect, it uses the
     `ConvertToEmitCPatternInterface` dialect interface to delegate to dialects
-    the injection of conversion patterns.
+    the injection of conversion patterns. When run on a module, the pass can
+    insert standard headers required by those patterns.
   }];
   let options = [
     ListOption<"filterDialects", "filter-dialects", "std::string",
