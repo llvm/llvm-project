@@ -144,6 +144,8 @@
 //   * llvm.nvvm.barrier0.and        --> llvm.nvvm.barrier.cta.red.and.aligned.all(0, z)
 //   * llvm.nvvm.barrier0.or         --> llvm.nvvm.barrier.cta.red.or.aligned.all(0, z)
 
+include "llvm/IR/NVVMEnums.td"
+
 def llvm_global_ptr_ty  : LLVMQualPointerType<1>;         // (global)ptr
 def llvm_shared_ptr_ty  : LLVMQualPointerType<3>;         // (shared)ptr
 def llvm_constant_ptr_ty: LLVMQualPointerType<4>;         // (const)ptr
@@ -1467,8 +1469,8 @@ class CP_ASYNC_BULK_TENSOR_REDUCE_OVERRIDE_INTR<int dim, string mode, string ove
   list<IntrinsicProperty> IntrProp = [
         IntrConvergent,
         ReadOnly<ArgIndex<0>>, ReadOnly<ArgIndex<1>>,
-        // Allowed values for red_op are {0..7} i.e. [0, 8).
-        Range<ArgIndex<RedOpIdx>, 0, 8>,
+        // Allowed values for red_op are ADD..XOR.
+        Range<ArgIndex<RedOpIdx>, NVVMTMARedOpAdd.Value, !add(NVVMTMARedOpXor.Value, 1)>,
         ArgInfo<ArgIndex<RedOpIdx>, [ArgName<"red_op">,
                                      ImmArgPrinter<"printTMAReductionOp">]>,
         NVVM_ARG_NAME_PROP<!add(RedOpIdx, 1), "flag_cache_hint">.Prop
@@ -3341,8 +3343,8 @@ foreach dim = 1...5 in {
         [llvm_i32_ty,    // reduction operation
          llvm_i1_ty],    // Flag for cache_hint
         [IntrConvergent, ReadOnly<ArgIndex<0>>, ReadOnly<ArgIndex<1>>,
-        // Allowed values for red_op are {0..7} i.e. [0, 8).
-        Range<ArgIndex<red_op_idx>, 0, 8>,
+        // Allowed values for red_op are ADD..XOR.
+        Range<ArgIndex<red_op_idx>, NVVMTMARedOpAdd.Value, !add(NVVMTMARedOpXor.Value, 1)>,
         ArgInfo<ArgIndex<red_op_idx>, [ArgName<"red_op">,
         ImmArgPrinter<"printTMAReductionOp">]>]>;
   }

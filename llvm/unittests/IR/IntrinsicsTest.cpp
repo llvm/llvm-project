@@ -26,6 +26,7 @@
 #include "llvm/IR/IntrinsicsSPIRV.h"
 #include "llvm/IR/IntrinsicsX86.h"
 #include "llvm/IR/Module.h"
+#include "llvm/IR/NVVMIntrinsicUtils.h"
 #include "gtest/gtest.h"
 
 using namespace llvm;
@@ -426,6 +427,26 @@ TEST_F(IntrinsicsTest, IRBuilderCreateIntrinsicVarArg) {
   EXPECT_EQ(CI->arg_size(), 5u);
   EXPECT_TRUE(CI->getCalledFunction()->isVarArg())
       << "experimental_gc_statepoint must be vararg";
+}
+
+TEST(NVVMIntrinsicUtilsTest, TMAReductionOpNames) {
+  using nvvm::TMAReductionOp;
+  const struct {
+    TMAReductionOp Op;
+    StringRef Name;
+  } Cases[] = {
+      {TMAReductionOp::ADD, "add"}, {TMAReductionOp::MIN, "min"},
+      {TMAReductionOp::MAX, "max"}, {TMAReductionOp::INC, "inc"},
+      {TMAReductionOp::DEC, "dec"}, {TMAReductionOp::AND, "and"},
+      {TMAReductionOp::OR, "or"},   {TMAReductionOp::XOR, "xor"},
+  };
+  for (const auto &Case : Cases) {
+    EXPECT_EQ(nvvm::getTMAReductionOp(Case.Name), Case.Op);
+    EXPECT_EQ(nvvm::getTMAReductionOpName(Case.Op), Case.Name);
+  }
+
+  for (StringRef Name : {"", "unknown", "ADD", "Add", "add.tile", "add "})
+    EXPECT_EQ(nvvm::getTMAReductionOp(Name), std::nullopt);
 }
 
 } // end namespace

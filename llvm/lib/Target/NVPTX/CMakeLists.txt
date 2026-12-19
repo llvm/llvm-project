@@ -81,6 +81,9 @@ add_llvm_target(NVPTXCodeGen
 
   ADD_TO_COMPONENT
   NVPTX
+
+  DEPENDS
+  llvm_enums_gen
   )
 
 add_subdirectory(MCTargetDesc)

@@ -1334,28 +1334,12 @@ static Intrinsic::ID shouldUpgradeNVPTXBulkG2SCTAIntrinsic(Function *F,
   return Intrinsic::nvvm_cp_async_bulk_global_to_shared_cta;
 }
 
-// The legacy TMA reduction intrinsics encode the reduction operator in their
-// name, while the current ones take it as an immediate argument. Map the
-// operator part of a legacy name to the corresponding immediate value.
-static std::optional<unsigned> getNVPTXTMAReductionOp(StringRef Name) {
-  return StringSwitch<std::optional<unsigned>>(Name)
-      .Case("add", static_cast<unsigned>(nvvm::TMAReductionOp::ADD))
-      .Case("min", static_cast<unsigned>(nvvm::TMAReductionOp::MIN))
-      .Case("max", static_cast<unsigned>(nvvm::TMAReductionOp::MAX))
-      .Case("inc", static_cast<unsigned>(nvvm::TMAReductionOp::INC))
-      .Case("dec", static_cast<unsigned>(nvvm::TMAReductionOp::DEC))
-      .Case("and", static_cast<unsigned>(nvvm::TMAReductionOp::AND))
-      .Case("or", static_cast<unsigned>(nvvm::TMAReductionOp::OR))
-      .Case("xor", static_cast<unsigned>(nvvm::TMAReductionOp::XOR))
-      .Default(std::nullopt);
-}
-
 static Intrinsic::ID shouldUpgradeNVPTXTMAReductionIntrinsics(StringRef Name) {
   if (!Name.consume_front("cp.async.bulk.tensor.reduce."))
     return Intrinsic::not_intrinsic;
 
   auto [RedOpName, ShapeName] = Name.split('.');
-  if (!getNVPTXTMAReductionOp(RedOpName))
+  if (!nvvm::getTMAReductionOp(RedOpName))
     return Intrinsic::not_intrinsic;
 
   return StringSwitch<Intrinsic::ID>(ShapeName)
@@ -6351,10 +6335,11 @@ void llvm::UpgradeIntrinsicCall(CallBase *CI, Function *NewFn) {
   case Intrinsic::nvvm_cp_async_bulk_tensor_reduce_im2col_5d: {
     StringRef Name = F->getName();
     Name.consume_front("llvm.nvvm.cp.async.bulk.tensor.reduce.");
-    auto RedOp = getNVPTXTMAReductionOp(Name.split('.').first);
+    auto RedOp = nvvm::getTMAReductionOp(Name.split('.').first);
 
     SmallVector<Value *, 16> Args(CI->args());
-    Args.insert(Args.end() - 1, Builder.getInt32(*RedOp));
+    Args.insert(Args.end() - 1,
+                Builder.getInt32(static_cast<unsigned>(*RedOp)));
     NewCall = Builder.CreateCall(NewFn, Args);
     break;
   }

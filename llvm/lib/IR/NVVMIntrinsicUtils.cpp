@@ -11,8 +11,11 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/IR/NVVMIntrinsicUtils.h"
+#include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/StringTable.h"
 #include "llvm/IR/ConstantFold.h"
+#include <algorithm>
 
 using namespace llvm;
 using namespace nvvm;
@@ -24,6 +27,32 @@ ConstantFP *nvvm::tryFoldNVVMFPConst(Type *Ty, FPOp Op, ArrayRef<APFloat> Args,
     if (!Res->isNaN() || Ty->getScalarSizeInBits() > 32)
       return Res;
   return nullptr;
+}
+
+namespace {
+struct TMAReductionOpInfo {
+  uint64_t Value;
+  StringTable::Offset AsmName;
+};
+} // namespace
+
+namespace llvm::nvvm {
+#define GET_TMAReductionOpTable_IMPL
+#include "llvm/IR/NVVMEnums.inc"
+} // namespace llvm::nvvm
+
+StringRef nvvm::getTMAReductionOpName(TMAReductionOp Op) {
+  const auto *Info = lookupTMAReductionOp(static_cast<uint64_t>(Op));
+  if (!Info)
+    llvm_unreachable("invalid TMA tensor reduction operation");
+  return getTMAReductionOpInfoStr(Info->AsmName);
+}
+
+std::optional<TMAReductionOp> nvvm::getTMAReductionOp(StringRef Name) {
+  const auto *Info = lookupTMAReductionOpByAsmName(Name);
+  if (!Info || getTMAReductionOpInfoStr(Info->AsmName) != Name)
+    return std::nullopt;
+  return static_cast<TMAReductionOp>(Info->Value);
 }
 
 void nvvm::printEvictPolicyType(raw_ostream &OS, const Constant *ImmArgVal) {
@@ -38,12 +67,13 @@ void nvvm::printEvictPolicyType(raw_ostream &OS, const Constant *ImmArgVal) {
 
 void nvvm::printTMAReductionOp(raw_ostream &OS, const Constant *ImmArgVal) {
   const auto *CI = dyn_cast<ConstantInt>(ImmArgVal);
-  if (!CI || CI->getZExtValue() > static_cast<uint64_t>(TMAReductionOp::XOR))
+  const auto *Info =
+      CI ? lookupTMAReductionOp(CI->getValue().getLimitedValue()) : nullptr;
+  if (!Info)
     llvm_unreachable(
         "printTMAReductionOp called with invalid value for immediate argument");
 
-  OS << getTMATensorReductionOpName(
-      static_cast<TMAReductionOp>(CI->getZExtValue()));
+  OS << getTMAReductionOpInfoStr(Info->AsmName);
 }
 
 void nvvm::printTMAValidateDataPattern(raw_ostream &OS,

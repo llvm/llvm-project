@@ -18,6 +18,13 @@ include "llvm/TableGen/SearchableTable.td"
 // CHECK:   CFoo
 // CHECK: }
 
+// CHECK-LABEL: #ifdef GET_ScopedValues_DECL
+// CHECK: enum class ScopedValues : uint8_t {
+// CHECK:   ScopedBar = 2,
+// CHECK:   ScopedBaz = 4,
+// CHECK:   ScopedFoo = 1,
+// CHECK: }
+
 // CHECK-LABEL: GET_ATable_DECL
 // CHECK: const AEntry *lookupATableByValues(uint8_t Val1, uint16_t Val2);
 
@@ -90,6 +97,58 @@ def BValues : GenericEnum {
   let FilterClass = "BEntry";
   let NameField = "Name";
   let ValueField = "Encoding";
+}
+
+class ScopedValue<string name, int value> {
+  string EnumName = name;
+  int EnumValue = value;
+}
+
+def ScopedFoo : ScopedValue<"ScopedFoo", 1>;
+def ScopedBar : ScopedValue<"ScopedBar", 2>;
+def ScopedBaz : ScopedValue<"ScopedBaz", 4>;
+
+def ScopedValues : GenericEnum {
+  let FilterClass = "ScopedValue";
+  let NameField = "EnumName";
+  let ValueField = "EnumValue";
+  let UnderlyingType = "uint8_t";
+  let Scoped = true;
+}
+
+class ScopedEntry<ScopedValue kind> {
+  ScopedValue Kind = kind;
+}
+
+def : ScopedEntry<ScopedFoo>;
+def : ScopedEntry<ScopedBar>;
+
+def ScopedTable : GenericTable {
+  let FilterClass = "ScopedEntry";
+  let Fields = ["Kind"];
+  string TypeOf_Kind = "ScopedValues";
+  let PrimaryKey = ["Kind"];
+  let PrimaryKeyName = "lookupScopedTableByKind";
+}
+
+def lookupScopedEntryByKind : SearchIndex {
+  let Table = ScopedTable;
+  let Key = ["Kind"];
+}
+
+// Exercise binary search as well as the contiguous lookup above.
+class ScopedSparseEntry<ScopedValue kind> {
+  ScopedValue Kind = kind;
+}
+def : ScopedSparseEntry<ScopedFoo>;
+def : ScopedSparseEntry<ScopedBaz>;
+
+def ScopedSparseTable : GenericTable {
+  let FilterClass = "ScopedSparseEntry";
+  let Fields = ["Kind"];
+  string TypeOf_Kind = "ScopedValues";
+  let PrimaryKey = ["Kind"];
+  let PrimaryKeyName = "lookupScopedSparseTableByKind";
 }
 
 def BTable : GenericTable {
@@ -320,3 +379,33 @@ def lookupGTableByVal : SearchIndex {
   let Table = GTable;
   let Key = ["Val"];
 }
+
+// Scoped enum tables are emitted after GTable (tables are sorted by name).
+
+// CHECK-LABEL: GET_ScopedSparseTable_IMPL
+// CHECK: constexpr ScopedSparseEntry ScopedSparseTable[] = {
+// CHECK:   { ScopedValues::ScopedFoo },
+// CHECK:   { ScopedValues::ScopedBaz },
+// CHECK: const ScopedSparseEntry *lookupScopedSparseTableByKind(unsigned Kind) {
+// CHECK:   auto Idx = std::lower_bound(Table.begin(), Table.end(), Key, Comp());
+// CHECK:   if (Idx == Table.end() ||
+// CHECK-NEXT:      Key.Kind != static_cast<unsigned>(Idx->Kind))
+// CHECK-NEXT:    return nullptr;
+
+// CHECK-LABEL: GET_ScopedTable_DECL
+// CHECK: const ScopedEntry *lookupScopedTableByKind(unsigned Kind);
+// CHECK: const ScopedEntry *lookupScopedEntryByKind(unsigned Kind);
+
+// CHECK-LABEL: GET_ScopedTable_IMPL
+// CHECK: constexpr ScopedEntry ScopedTable[] = {
+// CHECK:   { ScopedValues::ScopedFoo },
+// CHECK:   { ScopedValues::ScopedBar },
+
+// CHECK: const ScopedEntry *lookupScopedTableByKind(unsigned Kind) {
+// CHECK:   if ((unsigned)Kind != std::clamp<unsigned>(Kind, static_cast<unsigned>(ScopedValues::ScopedFoo), static_cast<unsigned>(ScopedValues::ScopedBar)))
+// CHECK:   size_t Idx = Kind - static_cast<unsigned>(ScopedValues::ScopedFoo);
+
+// CHECK: const ScopedEntry *lookupScopedEntryByKind(unsigned Kind) {
+// CHECK: Index[] = {
+// CHECK:   { static_cast<unsigned>(ScopedValues::ScopedFoo), 0 },
+// CHECK:   { static_cast<unsigned>(ScopedValues::ScopedBar), 1 },
