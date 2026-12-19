@@ -1,0 +1,55 @@
+# RUN: llvm-mc --disassemble %s -triple=wasm32-unknown-unknown -mattr=+simd128,+relaxed-simd | FileCheck %s
+# RUN: llvm-mc --disassemble %s -triple=wasm64-unknown-unknown -mattr=+simd128,+relaxed-simd | FileCheck %s
+
+# The Requires<[...]> feature gates do not filter the disassembler tables, so
+# the same bytes should decode even without features enabled.
+# RUN: llvm-mc --disassemble %s -triple=wasm32-unknown-unknown | FileCheck %s
+
+# Relaxed SIMD (0xFD 0x100..0x114)
+
+# CHECK: i8x16.relaxed_swizzle
+0xFD 0x80 0x02
+# CHECK: i32x4.relaxed_trunc_f32x4_s
+0xFD 0x81 0x02
+# CHECK: i32x4.relaxed_trunc_f32x4_u
+0xFD 0x82 0x02
+# CHECK: i32x4.relaxed_trunc_f64x2_s_zero
+0xFD 0x83 0x02
+# CHECK: i32x4.relaxed_trunc_f64x2_u_zero
+0xFD 0x84 0x02
+# CHECK: f32x4.relaxed_madd
+0xFD 0x85 0x02
+# CHECK: f32x4.relaxed_nmadd
+0xFD 0x86 0x02
+# CHECK: f64x2.relaxed_madd
+0xFD 0x87 0x02
+# CHECK: f64x2.relaxed_nmadd
+0xFD 0x88 0x02
+# CHECK: i8x16.relaxed_laneselect
+0xFD 0x89 0x02
+# CHECK: i16x8.relaxed_laneselect
+0xFD 0x8A 0x02
+# CHECK: i32x4.relaxed_laneselect
+0xFD 0x8B 0x02
+# CHECK: i64x2.relaxed_laneselect
+0xFD 0x8C 0x02
+# CHECK: f32x4.relaxed_min
+0xFD 0x8D 0x02
+# CHECK: f32x4.relaxed_max
+0xFD 0x8E 0x02
+# CHECK: f64x2.relaxed_min
+0xFD 0x8F 0x02
+# CHECK: f64x2.relaxed_max
+0xFD 0x90 0x02
+# CHECK: i16x8.relaxed_q15mulr_s
+0xFD 0x91 0x02
+# CHECK: i16x8.relaxed_dot_i8x16_i7x16_s
+0xFD 0x92 0x02
+# CHECK: i32x4.relaxed_dot_i8x16_i7x16_add_s
+0xFD 0x93 0x02
+# CHECK: f32x4.relaxed_dot_bf16x8_add_f32
+0xFD 0x94 0x02
+
+# Non-canonical LEB128 encoding for an opcode >= 0x100
+# CHECK: f32x4.relaxed_madd
+0xFD 0x85 0x82 0x80 0x00
