@@ -20,6 +20,8 @@
 //===----------------------------------------------------------------------===//
 
 namespace mlir {
+class Operation;
+
 namespace pdl {
 /// This class represents the base class of all PDL types.
 class PDLType : public Type {
@@ -33,6 +35,11 @@ public:
 /// the type itself.
 Type getRangeElementTypeOrSelf(Type type);
 
+/// Verify the result type of an operation that extracts a group of values
+/// (e.g. `pdl.results`): without an index the result must be a
+/// `!pdl.range<value>`. Emits an error on `op` on failure.
+LogicalResult verifyValueGroupResultType(Operation *op, bool hasIndex,
+                                         Type resultType);
 } // namespace pdl
 } // namespace mlir
 
