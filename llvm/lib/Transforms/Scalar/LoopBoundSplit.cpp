@@ -42,6 +42,8 @@ struct ConditionInfo {
   const SCEVAddRecExpr *AddRecSCEV = nullptr;
   /// Bound SCEV
   const SCEV *BoundSCEV = nullptr;
+  /// Value of the split condition in the pre-loop.
+  bool IsTrueInPreLoop = true;
 
   ConditionInfo() = default;
 };
@@ -50,6 +52,24 @@ struct ConditionInfo {
 static bool calculateUpperBound(const Loop &L, ScalarEvolution &SE,
                                 ConditionInfo &Cond, bool IsExitCond) {
   if (IsExitCond) {
+    auto *BI = dyn_cast<CondBrInst>(Cond.ICmp->getParent()->getTerminator());
+    const auto *Step =
+        dyn_cast<SCEVConstant>(Cond.AddRecSCEV->getStepRecurrence(SE));
+    // Match a unit-step rotated latch of the form:
+    //   i.next = i + 1;
+    //   if (i.next < bound)
+    //     continue_loop;
+    //   else
+    //     exit_loop;
+    // Return true without modifying the original loop comparison bound.
+    // getExitCount() returns a backedge-taken count, which is one less than
+    // the bound expected by this comparison.
+    if (L.getLoopLatch() == Cond.ICmp->getParent() && BI && Step &&
+        Step->getAPInt().isOne() &&
+        (Cond.Pred == ICmpInst::ICMP_SLT || Cond.Pred == ICmpInst::ICMP_ULT) &&
+        L.contains(BI->getSuccessor(0)) && !L.contains(BI->getSuccessor(1)))
+      return true;
+
     const SCEV *ExitCount = SE.getExitCount(&L, Cond.ICmp->getParent());
     if (isa<SCEVCouldNotCompute>(ExitCount))
       return false;
@@ -58,15 +78,30 @@ static bool calculateUpperBound(const Loop &L, ScalarEvolution &SE,
     return true;
   }
 
-  // For non-exit condtion, if pred is LT, keep existing bound.
+  // For a non-exit condition, LT is true before the split point and GE is
+  // false. Both use the existing bound as the split point.
   if (Cond.Pred == ICmpInst::ICMP_SLT || Cond.Pred == ICmpInst::ICMP_ULT)
     return true;
 
-  // For non-exit condition, if pre is LE, try to convert it to LT.
+  if (Cond.Pred == ICmpInst::ICMP_SGE || Cond.Pred == ICmpInst::ICMP_UGE) {
+    Cond.IsTrueInPreLoop = false;
+    Cond.Pred =
+        ICmpInst::isSigned(Cond.Pred) ? ICmpInst::ICMP_SLT : ICmpInst::ICMP_ULT;
+    return true;
+  }
+
+  // Convert LE and GT to an LT comparison around Bound + 1. LE is true in the
+  // pre-loop, while GT is false.
   //      Range                 Range
   // AddRec <= Bound  -->  AddRec < Bound + 1
-  if (Cond.Pred != ICmpInst::ICMP_ULE && Cond.Pred != ICmpInst::ICMP_SLE)
+  // AddRec >  Bound  -->  AddRec >= Bound + 1
+  bool IsGT =
+      Cond.Pred == ICmpInst::ICMP_SGT || Cond.Pred == ICmpInst::ICMP_UGT;
+  if (!IsGT && Cond.Pred != ICmpInst::ICMP_ULE &&
+      Cond.Pred != ICmpInst::ICMP_SLE)
     return false;
+
+  Cond.IsTrueInPreLoop = !IsGT;
 
   if (IntegerType *BoundSCEVIntType =
           dyn_cast<IntegerType>(Cond.BoundSCEV->getType())) {
@@ -262,9 +297,9 @@ static CondBrInst *findSplitCandidate(const Loop &L, ScalarEvolution &SE,
         SplitCandidateCond.BoundSCEV->getType())
       continue;
 
-    // After transformation, we assume the split condition of the pre-loop is
-    // always true. In order to guarantee it, we need to check the start value
-    // of the split cond AddRec satisfies the split condition.
+    // The split condition must have its expected constant value throughout the
+    // pre-loop. Check that the start value satisfies the normalized pre-loop
+    // range predicate.
     if (!SE.isLoopEntryGuardedByCond(&L, SplitCandidateCond.Pred,
                                      SplitCandidateCond.AddRecSCEV->getStart(),
                                      SplitCandidateCond.BoundSCEV))
@@ -301,7 +336,7 @@ static bool splitLoopBound(Loop &L, DominatorTree &DT, LoopInfo &LI,
   //             |     /----------------\
   //    +--------v----v------+          |
   //    |      header        |---\      |
-  //    | with true condition|   |      |
+  //    |with pre-loop value |   |      |
   //    +--------------------+   |      |
   //             |               |      |
   //    +--------v-----------+   |      |
@@ -322,7 +357,7 @@ static bool splitLoopBound(Loop &L, DominatorTree &DT, LoopInfo &LI,
   //    +--------v----v------+          |   |
   //    |      header2       |---\      |   |
   //    | conditional branch |   |      |   |
-  //    |with false condition|   |      |   |
+  //    |with post-loop value|   |      |   |
   //    +--------------------+   |      |   |
   //             |               |      |   |
   //    +--------v-----------+   |      |   |
@@ -429,14 +464,19 @@ static bool splitLoopBound(Loop &L, DominatorTree &DT, LoopInfo &LI,
   // Replace exiting bound value of pre-loop NewBound.
   ExitingCond.ICmp->setOperand(1, NewBoundValue);
 
-  // Replace SplitCandidateCond.BI's condition of pre-loop by True.
+  // Fold the split condition in the pre-loop and post-loop.
   LLVMContext &Context = PreHeader->getContext();
-  SplitCandidateCond.BI->setCondition(ConstantInt::getTrue(Context));
+  ConstantInt *PreLoopCond = SplitCandidateCond.IsTrueInPreLoop
+                                 ? ConstantInt::getTrue(Context)
+                                 : ConstantInt::getFalse(Context);
+  ConstantInt *PostLoopCond = SplitCandidateCond.IsTrueInPreLoop
+                                  ? ConstantInt::getFalse(Context)
+                                  : ConstantInt::getTrue(Context);
+  SplitCandidateCond.BI->setCondition(PreLoopCond);
 
-  // Replace cloned SplitCandidateCond.BI's condition in post-loop by False.
   CondBrInst *ClonedSplitCandidateBI =
       cast<CondBrInst>(VMap[SplitCandidateCond.BI]);
-  ClonedSplitCandidateBI->setCondition(ConstantInt::getFalse(Context));
+  ClonedSplitCandidateBI->setCondition(PostLoopCond);
 
   // Update phi node in exit block of post-loop.
   Builder.SetInsertPoint(PostLoopPreHeader->begin());
