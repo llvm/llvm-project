@@ -79,11 +79,19 @@ class TestGdbRemoteRegisterPackets(gdbremote_testcase.GdbRemoteTestCaseBase):
                     self.assertEqual(before[256 * 2 : 264 * 2], "00" * 8)
 
         scratch = {"x86_64": "rax", "aarch64": "x9", "riscv64": "t0"}
-        reg = by_name[scratch.get(arch, "r12")]
-        original = read(reg)
-        self.assertEqual(len(original), 16)
-        self.assertEqual(field(before, reg), original)
-        changed = bytes(b ^ 0x5A for b in bytes.fromhex(original)).hex()
+        names = [scratch.get(arch, "r12")]
+        if self.getPlatform() == "freebsd" and arch == "riscv64" and "ft0" in by_name:
+            names.append("ft0")
+
+        original = {}
+        changed = {}
+        for name in names:
+            reg = by_name[name]
+            value = read(reg)
+            self.assertEqual(len(value), 16)
+            self.assertEqual(field(before, reg), value)
+            original[name] = value
+            changed[name] = bytes(b ^ 0x5A for b in bytes.fromhex(value)).hex()
 
         self.reset_test_sequence()
         self.add_QSaveRegisterState_packets(None)
@@ -92,15 +100,19 @@ class TestGdbRemoteRegisterPackets(gdbremote_testcase.GdbRemoteTestCaseBase):
         )
         self.assertTrue(ok)
         try:
-            self.assertEqual(
-                self.exchange(f"P{reg['lldb_register_index']:x}={changed}"), "OK"
-            )
-            self.assertEqual(field(self.exchange("g"), reg), changed)
-            self.assertEqual(read(reg), changed)
+            for name, value in changed.items():
+                index = by_name[name]["lldb_register_index"]
+                self.assertEqual(self.exchange(f"P{index:x}={value}"), "OK")
+            packet = self.exchange("g")
+            for name, value in changed.items():
+                self.assertEqual(field(packet, by_name[name]), value)
+                self.assertEqual(read(by_name[name]), value)
         finally:
             self.reset_test_sequence()
             self.add_QRestoreRegisterState_packets(state)
             self.expect_gdbremote_sequence()
 
-        self.assertEqual(read(reg), original)
-        self.assertEqual(field(self.exchange("g"), reg), original)
+        packet = self.exchange("g")
+        for name, value in original.items():
+            self.assertEqual(read(by_name[name]), value)
+            self.assertEqual(field(packet, by_name[name]), value)

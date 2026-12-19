@@ -104,3 +104,31 @@ TEST(RISCV64Test, SameSchemaDifferentSavedFormats) {
   EXPECT_EQ(cantFail(linux_layout.Read(id::FCSR, buffers)).GetAsUInt32(), 22u);
   EXPECT_EQ(cantFail(freebsd.Read(id::FCSR, buffers)).GetAsUInt32(), 23u);
 }
+
+TEST(RISCV64Test, FreeBSDNativeWritePreservesUnexposedBytes) {
+  auto layout = cantFail(registers::riscv::freebsd::CreateLayout(
+      cantFail(CreateSchema({XLEN::RV64, registers::riscv::eRegsetMaskFP}))));
+  uint8_t gp[264] = {};
+  gp[256] = 42;
+  uint8_t fp[520] = {};
+  fp[24] = 43;
+  fp[516] = 44;
+  EXPECT_THAT_ERROR(
+      layout.Write(id::PC, RegisterValue(uint64_t(7)), {{buffer::GPR, gp}}),
+      Succeeded());
+  EXPECT_EQ(gp[248], 7u);
+  EXPECT_EQ(gp[256], 42u);
+  EXPECT_THAT_ERROR(
+      layout.Write(id::F(1), RegisterValue(uint64_t(9)), {{buffer::FPR, fp}}),
+      Succeeded());
+  EXPECT_THAT_ERROR(
+      layout.Write(id::FCSR, RegisterValue(uint32_t(5)), {{buffer::FPR, fp}}),
+      Succeeded());
+  EXPECT_EQ(fp[16], 9u);
+  EXPECT_EQ(fp[24], 43u);
+  EXPECT_EQ(fp[512], 5u);
+  EXPECT_EQ(fp[516], 44u);
+  EXPECT_TRUE(cantFail(layout.GetRequiredBuffers(id::X(0),
+                                                 RegisterLayout::Access::Read))
+                  .empty());
+}
