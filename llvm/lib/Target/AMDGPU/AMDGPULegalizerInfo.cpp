@@ -8472,7 +8472,6 @@ bool AMDGPULegalizerInfo::legalizeBVHDualOrBVH8IntersectRayIntrinsic(
 
 bool AMDGPULegalizerInfo::legalizeStackSave(MachineInstr &MI,
                                             MachineIRBuilder &B) const {
-  // Entry functions still hold the SP_REG placeholder until finalizeLowering.
   const SIMachineFunctionInfo *Info =
       B.getMF().getInfo<SIMachineFunctionInfo>();
   Register StackPtr = Info->getStackPtrOffsetReg();

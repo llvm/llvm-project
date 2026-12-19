@@ -4592,8 +4592,7 @@ bool AMDGPUInstructionSelector::selectStackRestore(MachineInstr &MI) const {
     return false;
 
   MachineInstr *DefMI = MRI->getVRegDef(SrcReg);
-  Register SP =
-      Subtarget->getTargetLowering()->getStackPointerRegisterToSaveRestore();
+  Register SP = MF->getInfo<SIMachineFunctionInfo>()->getStackPtrOffsetReg();
   Register WaveAddr = getWaveAddress(DefMI);
   MachineBasicBlock *MBB = MI.getParent();
   const DebugLoc &DL = MI.getDebugLoc();

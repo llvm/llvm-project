@@ -691,6 +691,9 @@ public:
                            CallingConv::ID CallConv,
                            bool IsShader) const;
 
+  void allocateFrameRegs(MachineFunction &MF,
+                         SIMachineFunctionInfo &Info) const;
+
   void allocateSpecialEntryInputVGPRs(CCState &CCInfo,
                                       MachineFunction &MF,
                                       const SIRegisterInfo &TRI,

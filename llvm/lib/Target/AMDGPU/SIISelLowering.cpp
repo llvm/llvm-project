@@ -3439,6 +3439,39 @@ void SITargetLowering::allocateSystemSGPRs(CCState &CCInfo, MachineFunction &MF,
          Info.getNumPreloadedSGPRs() >= 16);
 }
 
+// For entry functions we have to set up the stack pointer if we use it,
+// whereas non-entry functions get this "for free". This means there is no
+// intrinsic advantage to using S32 over S34 in cases where we do not have
+// calls but do need a frame pointer (i.e. if we are requested to have one
+// because frame pointer elimination is disabled). To keep things simple we
+// only ever use S32 as the call ABI stack pointer, and so using it does not
+// imply we need a separate frame pointer.
+//
+// Try to use s32 as the SP and s33 as the FP, but move them if they would
+// interfere with input arguments. This won't work with calls though.
+void SITargetLowering::allocateFrameRegs(MachineFunction &MF,
+                                         SIMachineFunctionInfo &Info) const {
+  assert(Info.isEntryFunction() && "callable functions always use s32 and s33");
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  auto Candidates = make_filter_range(
+      drop_begin(AMDGPU::SGPR_32RegClass, 32), [&](MCPhysReg Reg) {
+        // VCC is included in SGPR_32, but would make for a terrible stack
+        // pointer or frame pointer.
+        return Reg != AMDGPU::VCC_LO && Reg != AMDGPU::VCC_HI &&
+               !MRI.isLiveIn(Reg);
+      });
+
+  auto It = Candidates.begin();
+  assert(It != Candidates.end() && std::next(It) != Candidates.end() &&
+         "inputs can't cover all the SGPRs");
+  Info.setStackPtrOffsetReg(*It);
+  Info.setFrameOffsetReg(*std::next(It));
+  assert((AMDGPU::isShader(MF.getFunction().getCallingConv()) ||
+          (Info.getStackPtrOffsetReg() == AMDGPU::SGPR32 &&
+           Info.getFrameOffsetReg() == AMDGPU::SGPR33)) &&
+         "only shaders can relocate SP/FP");
+}
+
 static void reservePrivateMemoryRegs(const TargetMachine &TM,
                                      MachineFunction &MF,
                                      const SIRegisterInfo &TRI,
@@ -3487,46 +3520,15 @@ static void reservePrivateMemoryRegs(const TargetMachine &TM,
     }
   }
 
-  MachineRegisterInfo &MRI = MF.getRegInfo();
-
-  // For entry functions we have to set up the stack pointer if we use it,
-  // whereas non-entry functions get this "for free". This means there is no
-  // intrinsic advantage to using S32 over S34 in cases where we do not have
-  // calls but do need a frame pointer (i.e. if we are requested to have one
-  // because frame pointer elimination is disabled). To keep things simple we
-  // only ever use S32 as the call ABI stack pointer, and so using it does not
-  // imply we need a separate frame pointer.
-  //
-  // Try to use s32 as the SP, but move it if it would interfere with input
-  // arguments. This won't work with calls though.
-  //
-  // FIXME: Move SP to avoid any possible inputs, or find a way to spill input
-  // registers.
-  if (!MRI.isLiveIn(AMDGPU::SGPR32)) {
-    Info.setStackPtrOffsetReg(AMDGPU::SGPR32);
-  } else {
-    assert(AMDGPU::isShader(MF.getFunction().getCallingConv()));
-
-    if (MFI.hasCalls())
-      report_fatal_error("call in graphics shader with too many input SGPRs");
-
-    for (unsigned Reg : AMDGPU::SGPR_32RegClass) {
-      if (!MRI.isLiveIn(Reg)) {
-        Info.setStackPtrOffsetReg(Reg);
-        break;
-      }
-    }
-
-    if (Info.getStackPtrOffsetReg() == AMDGPU::SP_REG)
-      report_fatal_error("failed to find register for SP");
-  }
+  if (MFI.hasCalls() && Info.getStackPtrOffsetReg() != AMDGPU::SGPR32)
+    report_fatal_error("call in graphics shader with too many input SGPRs");
 
   // hasFP should be accurate for entry functions even before the frame is
   // finalized, because it does not rely on the known stack size, only
-  // properties like whether variable sized objects are present.
-  if (ST.getFrameLowering()->hasFP(MF)) {
-    Info.setFrameOffsetReg(AMDGPU::SGPR33);
-  }
+  // properties like whether variable sized objects are present. Don't reserve
+  // the FP if we don't need it.
+  if (!ST.getFrameLowering()->hasFP(MF))
+    Info.setFrameOffsetReg(AMDGPU::FP_REG);
 }
 
 bool SITargetLowering::supportSplitCSR(MachineFunction *MF) const {
@@ -3901,8 +3903,10 @@ SDValue SITargetLowering::LowerFormalArguments(
   }
 
   // Start adding system SGPRs.
-  if (IsEntryFunc)
+  if (IsEntryFunc) {
     allocateSystemSGPRs(CCInfo, MF, *Info, CallConv, IsGraphics);
+    allocateFrameRegs(MF, *Info);
+  }
 
   unsigned StackArgSize = CCInfo.getStackSize();
   Info->setBytesInStackArgArea(StackArgSize);
@@ -4904,7 +4908,9 @@ SDValue SITargetLowering::LowerSTACKSAVE(SDValue Op, SelectionDAG &DAG) const {
   if (Op.getValueType() != MVT::i32)
     return Op; // Defer to cannot select error.
 
-  Register SP = getStackPointerRegisterToSaveRestore();
+  Register SP = DAG.getMachineFunction()
+                    .getInfo<SIMachineFunctionInfo>()
+                    ->getStackPtrOffsetReg();
   SDLoc SL(Op);
 
   SDValue CopyFromSP = DAG.getCopyFromReg(Op->getOperand(0), SL, SP, MVT::i32);
@@ -20927,11 +20933,6 @@ void SITargetLowering::finalizeLowering(MachineFunction &MF) const {
   const SIRegisterInfo *TRI = Subtarget->getRegisterInfo();
   const SIInstrInfo *TII = ST.getInstrInfo();
 
-  if (Info->isEntryFunction()) {
-    // Callable functions have fixed registers used for stack access.
-    reservePrivateMemoryRegs(getTargetMachine(), MF, *TRI, *Info);
-  }
-
   // TODO: Move this logic to getReservedRegs()
   // Reserve the SGPR(s) to save/restore EXEC for WWM spill/copy handling.
   unsigned MaxNumSGPRs = ST.getMaxNumSGPRs(MF);
@@ -20940,6 +20941,11 @@ void SITargetLowering::finalizeLowering(MachineFunction &MF) const {
                       : TRI->getAlignedHighSGPRForRC(MF, /*Align=*/2,
                                                      &AMDGPU::SGPR_64RegClass);
   Info->setSGPRForEXECCopy(SReg);
+
+  if (Info->isEntryFunction()) {
+    // Callable functions have fixed registers used for stack access.
+    reservePrivateMemoryRegs(getTargetMachine(), MF, *TRI, *Info);
+  }
 
   assert(!TRI->isSubRegister(Info->getScratchRSrcReg(),
                              Info->getStackPtrOffsetReg()));
