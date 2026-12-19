@@ -95,12 +95,12 @@ define hidden i32 @i32_mac_s8_u8(ptr nocapture noundef readonly %a, ptr nocaptur
 ; CHECK:  Cost for VF 2: 12 (Estimated cost per lane: 6)
 ; CHECK:  Cost of 1 for VF 4: WIDEN-REDUCTION-PHI ir<%res.08> = phi (add) vp<[[VP3]]>, ir<%add>
 ; CHECK:  Cost of 2 for VF 4: WIDEN ir<%0> = load vp<[[VP6]]>
-; CHECK:  Cost of 1 for VF 4: WIDEN-CAST ir<%conv> = sext ir<%0> to i32
+; CHECK:  Cost of 2 for VF 4: WIDEN-CAST ir<%conv> = sext ir<%0> to i32
 ; CHECK:  Cost of 2 for VF 4: WIDEN ir<%1> = load vp<[[VP7]]>
-; CHECK:  Cost of 1 for VF 4: WIDEN-CAST ir<%conv2> = zext ir<%1> to i32
+; CHECK:  Cost of 2 for VF 4: WIDEN-CAST ir<%conv2> = zext ir<%1> to i32
 ; CHECK:  Cost of 1 for VF 4: WIDEN ir<%mul> = mul nsw ir<%conv2>, ir<%conv>
 ; CHECK:  Cost of 1 for VF 4: WIDEN ir<%add> = add ir<%mul>, ir<%res.08>
-; CHECK:  Cost for VF 4: 12 (Estimated cost per lane: 3)
+; CHECK:  Cost for VF 4: 14 (Estimated cost per lane: 3.5)
 ; CHECK:  LV: Selecting VF: 4.
 ;
 ; MAX-LABEL: 'i32_mac_s8_u8'
@@ -114,12 +114,12 @@ define hidden i32 @i32_mac_s8_u8(ptr nocapture noundef readonly %a, ptr nocaptur
 ; MAX:  Cost for VF 2: 12 (Estimated cost per lane: 6)
 ; MAX:  Cost of 1 for VF 4: WIDEN-REDUCTION-PHI ir<%res.08> = phi (add) vp<[[VP3]]>, ir<%add>
 ; MAX:  Cost of 2 for VF 4: WIDEN ir<%0> = load vp<[[VP6]]>
-; MAX:  Cost of 1 for VF 4: WIDEN-CAST ir<%conv> = sext ir<%0> to i32
+; MAX:  Cost of 2 for VF 4: WIDEN-CAST ir<%conv> = sext ir<%0> to i32
 ; MAX:  Cost of 2 for VF 4: WIDEN ir<%1> = load vp<[[VP7]]>
-; MAX:  Cost of 1 for VF 4: WIDEN-CAST ir<%conv2> = zext ir<%1> to i32
+; MAX:  Cost of 2 for VF 4: WIDEN-CAST ir<%conv2> = zext ir<%1> to i32
 ; MAX:  Cost of 1 for VF 4: WIDEN ir<%mul> = mul nsw ir<%conv2>, ir<%conv>
 ; MAX:  Cost of 1 for VF 4: WIDEN ir<%add> = add ir<%mul>, ir<%res.08>
-; MAX:  Cost for VF 4: 12 (Estimated cost per lane: 3)
+; MAX:  Cost for VF 4: 14 (Estimated cost per lane: 3.5)
 ; MAX:  Cost of 1 for VF 8: WIDEN-REDUCTION-PHI ir<%res.08> = phi (add) vp<[[VP3]]>, ir<%add>
 ; MAX:  Cost of 2 for VF 8: WIDEN ir<%0> = load vp<[[VP6]]>
 ; MAX:  Cost of 3 for VF 8: WIDEN-CAST ir<%conv> = sext ir<%0> to i32
@@ -175,13 +175,13 @@ define hidden i32 @i32_mac_s8_s16(ptr nocapture noundef readonly %a, ptr nocaptu
 ; CHECK:  Cost for VF 2: 16 (Estimated cost per lane: 8)
 ; CHECK:  Cost of 1 for VF 4: WIDEN-REDUCTION-PHI ir<%res.08> = phi (add) vp<[[VP3]]>, ir<%add>
 ; CHECK:  Cost of 2 for VF 4: WIDEN ir<%0> = load vp<[[VP6]]>
-; CHECK:  Cost of 1 for VF 4: WIDEN-CAST ir<%conv> = sext ir<%0> to i32
+; CHECK:  Cost of 2 for VF 4: WIDEN-CAST ir<%conv> = sext ir<%0> to i32
 ; CHECK:  Cost of 0 for VF 4: REPLICATE ir<%arrayidx1> = getelementptr inbounds nuw ir<%b>, vp<[[VP5]]>
 ; CHECK:  Cost of 12 for VF 4: REPLICATE ir<%1> = load ir<%arrayidx1>
-; CHECK:  Cost of 0 for VF 4: WIDEN-CAST ir<%conv2> = sext ir<%1> to i32
+; CHECK:  Cost of 1 for VF 4: WIDEN-CAST ir<%conv2> = sext ir<%1> to i32
 ; CHECK:  Cost of 1 for VF 4: WIDEN ir<%mul> = mul nsw ir<%conv2>, ir<%conv>
 ; CHECK:  Cost of 1 for VF 4: WIDEN ir<%add> = add ir<%mul>, ir<%res.08>
-; CHECK:  Cost for VF 4: 22 (Estimated cost per lane: 5.5)
+; CHECK:  Cost for VF 4: 24 (Estimated cost per lane: 6)
 ; CHECK:  LV: Selecting VF: 4.
 ;
 ; MAX-LABEL: 'i32_mac_s8_s16'
@@ -196,13 +196,13 @@ define hidden i32 @i32_mac_s8_s16(ptr nocapture noundef readonly %a, ptr nocaptu
 ; MAX:  Cost for VF 2: 16 (Estimated cost per lane: 8)
 ; MAX:  Cost of 1 for VF 4: WIDEN-REDUCTION-PHI ir<%res.08> = phi (add) vp<[[VP3]]>, ir<%add>
 ; MAX:  Cost of 2 for VF 4: WIDEN ir<%0> = load vp<[[VP6]]>
-; MAX:  Cost of 1 for VF 4: WIDEN-CAST ir<%conv> = sext ir<%0> to i32
+; MAX:  Cost of 2 for VF 4: WIDEN-CAST ir<%conv> = sext ir<%0> to i32
 ; MAX:  Cost of 0 for VF 4: REPLICATE ir<%arrayidx1> = getelementptr inbounds nuw ir<%b>, vp<[[VP5]]>
 ; MAX:  Cost of 12 for VF 4: REPLICATE ir<%1> = load ir<%arrayidx1>
-; MAX:  Cost of 0 for VF 4: WIDEN-CAST ir<%conv2> = sext ir<%1> to i32
+; MAX:  Cost of 1 for VF 4: WIDEN-CAST ir<%conv2> = sext ir<%1> to i32
 ; MAX:  Cost of 1 for VF 4: WIDEN ir<%mul> = mul nsw ir<%conv2>, ir<%conv>
 ; MAX:  Cost of 1 for VF 4: WIDEN ir<%add> = add ir<%mul>, ir<%res.08>
-; MAX:  Cost for VF 4: 22 (Estimated cost per lane: 5.5)
+; MAX:  Cost for VF 4: 24 (Estimated cost per lane: 6)
 ; MAX:  Cost of 1 for VF 8: WIDEN-REDUCTION-PHI ir<%res.08> = phi (add) vp<[[VP3]]>, ir<%add>
 ; MAX:  Cost of 2 for VF 8: WIDEN ir<%0> = load vp<[[VP6]]>
 ; MAX:  Cost of 3 for VF 8: WIDEN-CAST ir<%conv> = sext ir<%0> to i32
@@ -524,13 +524,13 @@ define hidden i32 @i32_mac_u8_u16(ptr nocapture noundef readonly %a, ptr nocaptu
 ; CHECK:  Cost for VF 2: 16 (Estimated cost per lane: 8)
 ; CHECK:  Cost of 1 for VF 4: WIDEN-REDUCTION-PHI ir<%res.08> = phi (add) vp<[[VP3]]>, ir<%add>
 ; CHECK:  Cost of 2 for VF 4: WIDEN ir<%0> = load vp<[[VP6]]>
-; CHECK:  Cost of 1 for VF 4: WIDEN-CAST ir<%conv> = zext ir<%0> to i32
+; CHECK:  Cost of 2 for VF 4: WIDEN-CAST ir<%conv> = zext ir<%0> to i32
 ; CHECK:  Cost of 0 for VF 4: REPLICATE ir<%arrayidx1> = getelementptr inbounds nuw ir<%b>, vp<[[VP5]]>
 ; CHECK:  Cost of 12 for VF 4: REPLICATE ir<%1> = load ir<%arrayidx1>
-; CHECK:  Cost of 0 for VF 4: WIDEN-CAST ir<%conv2> = zext ir<%1> to i32
+; CHECK:  Cost of 1 for VF 4: WIDEN-CAST ir<%conv2> = zext ir<%1> to i32
 ; CHECK:  Cost of 1 for VF 4: WIDEN ir<%mul> = mul nuw nsw ir<%conv2>, ir<%conv>
 ; CHECK:  Cost of 1 for VF 4: WIDEN ir<%add> = add ir<%mul>, ir<%res.08>
-; CHECK:  Cost for VF 4: 22 (Estimated cost per lane: 5.5)
+; CHECK:  Cost for VF 4: 24 (Estimated cost per lane: 6)
 ; CHECK:  LV: Selecting VF: 4.
 ;
 ; MAX-LABEL: 'i32_mac_u8_u16'
@@ -545,13 +545,13 @@ define hidden i32 @i32_mac_u8_u16(ptr nocapture noundef readonly %a, ptr nocaptu
 ; MAX:  Cost for VF 2: 16 (Estimated cost per lane: 8)
 ; MAX:  Cost of 1 for VF 4: WIDEN-REDUCTION-PHI ir<%res.08> = phi (add) vp<[[VP3]]>, ir<%add>
 ; MAX:  Cost of 2 for VF 4: WIDEN ir<%0> = load vp<[[VP6]]>
-; MAX:  Cost of 1 for VF 4: WIDEN-CAST ir<%conv> = zext ir<%0> to i32
+; MAX:  Cost of 2 for VF 4: WIDEN-CAST ir<%conv> = zext ir<%0> to i32
 ; MAX:  Cost of 0 for VF 4: REPLICATE ir<%arrayidx1> = getelementptr inbounds nuw ir<%b>, vp<[[VP5]]>
 ; MAX:  Cost of 12 for VF 4: REPLICATE ir<%1> = load ir<%arrayidx1>
-; MAX:  Cost of 0 for VF 4: WIDEN-CAST ir<%conv2> = zext ir<%1> to i32
+; MAX:  Cost of 1 for VF 4: WIDEN-CAST ir<%conv2> = zext ir<%1> to i32
 ; MAX:  Cost of 1 for VF 4: WIDEN ir<%mul> = mul nuw nsw ir<%conv2>, ir<%conv>
 ; MAX:  Cost of 1 for VF 4: WIDEN ir<%add> = add ir<%mul>, ir<%res.08>
-; MAX:  Cost for VF 4: 22 (Estimated cost per lane: 5.5)
+; MAX:  Cost for VF 4: 24 (Estimated cost per lane: 6)
 ; MAX:  Cost of 1 for VF 8: WIDEN-REDUCTION-PHI ir<%res.08> = phi (add) vp<[[VP3]]>, ir<%add>
 ; MAX:  Cost of 2 for VF 8: WIDEN ir<%0> = load vp<[[VP6]]>
 ; MAX:  Cost of 3 for VF 8: WIDEN-CAST ir<%conv> = zext ir<%0> to i32
@@ -678,12 +678,12 @@ define hidden i32 @i32_mac_u16_s16(ptr nocapture noundef readonly %a, ptr nocapt
 ; CHECK:  Cost for VF 2: 10 (Estimated cost per lane: 5)
 ; CHECK:  Cost of 1 for VF 4: WIDEN-REDUCTION-PHI ir<%res.08> = phi (add) vp<[[VP3]]>, ir<%add>
 ; CHECK:  Cost of 2 for VF 4: WIDEN ir<%0> = load vp<[[VP6]]>
-; CHECK:  Cost of 0 for VF 4: WIDEN-CAST ir<%conv> = zext ir<%0> to i32
+; CHECK:  Cost of 1 for VF 4: WIDEN-CAST ir<%conv> = zext ir<%0> to i32
 ; CHECK:  Cost of 2 for VF 4: WIDEN ir<%1> = load vp<[[VP7]]>
-; CHECK:  Cost of 0 for VF 4: WIDEN-CAST ir<%conv2> = sext ir<%1> to i32
+; CHECK:  Cost of 1 for VF 4: WIDEN-CAST ir<%conv2> = sext ir<%1> to i32
 ; CHECK:  Cost of 1 for VF 4: WIDEN ir<%mul> = mul nuw nsw ir<%conv2>, ir<%conv>
 ; CHECK:  Cost of 1 for VF 4: WIDEN ir<%add> = add ir<%mul>, ir<%res.08>
-; CHECK:  Cost for VF 4: 10 (Estimated cost per lane: 2.5)
+; CHECK:  Cost for VF 4: 12 (Estimated cost per lane: 3)
 ; CHECK:  LV: Selecting VF: 4.
 ;
 ; MAX-LABEL: 'i32_mac_u16_s16'
@@ -697,12 +697,12 @@ define hidden i32 @i32_mac_u16_s16(ptr nocapture noundef readonly %a, ptr nocapt
 ; MAX:  Cost for VF 2: 10 (Estimated cost per lane: 5)
 ; MAX:  Cost of 1 for VF 4: WIDEN-REDUCTION-PHI ir<%res.08> = phi (add) vp<[[VP3]]>, ir<%add>
 ; MAX:  Cost of 2 for VF 4: WIDEN ir<%0> = load vp<[[VP6]]>
-; MAX:  Cost of 0 for VF 4: WIDEN-CAST ir<%conv> = zext ir<%0> to i32
+; MAX:  Cost of 1 for VF 4: WIDEN-CAST ir<%conv> = zext ir<%0> to i32
 ; MAX:  Cost of 2 for VF 4: WIDEN ir<%1> = load vp<[[VP7]]>
-; MAX:  Cost of 0 for VF 4: WIDEN-CAST ir<%conv2> = sext ir<%1> to i32
+; MAX:  Cost of 1 for VF 4: WIDEN-CAST ir<%conv2> = sext ir<%1> to i32
 ; MAX:  Cost of 1 for VF 4: WIDEN ir<%mul> = mul nuw nsw ir<%conv2>, ir<%conv>
 ; MAX:  Cost of 1 for VF 4: WIDEN ir<%add> = add ir<%mul>, ir<%res.08>
-; MAX:  Cost for VF 4: 10 (Estimated cost per lane: 2.5)
+; MAX:  Cost for VF 4: 12 (Estimated cost per lane: 3)
 ; MAX:  Cost of 1 for VF 8: WIDEN-REDUCTION-PHI ir<%res.08> = phi (add) vp<[[VP3]]>, ir<%add>
 ; MAX:  Cost of 2 for VF 8: WIDEN ir<%0> = load vp<[[VP6]]>
 ; MAX:  Cost of 2 for VF 8: WIDEN-CAST ir<%conv> = zext ir<%0> to i32

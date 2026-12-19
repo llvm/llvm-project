@@ -75,8 +75,8 @@ static Value *simplifyICmpInst(CmpPredicate Predicate, Value *LHS, Value *RHS,
 static Value *simplifyOrInst(Value *, Value *, const SimplifyQuery &, unsigned);
 static Value *simplifyXorInst(Value *, Value *, const SimplifyQuery &,
                               unsigned);
-static Value *simplifyCastInst(unsigned, Value *, Type *, const SimplifyQuery &,
-                               unsigned);
+static Value *simplifyCastInst(unsigned, Value *, Type *, bool,
+                               const SimplifyQuery &, unsigned);
 static Value *simplifyGEPInst(Type *, Value *, ArrayRef<Value *>,
                               GEPNoWrapFlags, const SimplifyQuery &, unsigned);
 static Value *
@@ -872,7 +872,7 @@ static Value *simplifySubInst(Value *Op0, Value *Op1, bool IsNSW, bool IsNUW,
       if (Value *V = simplifyBinOp(Instruction::Sub, X, Y, Q, MaxRecurse - 1))
         // It does!  Now see if "trunc V" simplifies.
         if (Value *W = simplifyCastInst(Instruction::Trunc, V, Op0->getType(),
-                                        Q, MaxRecurse - 1))
+                                        /*IsNonNeg=*/false, Q, MaxRecurse - 1))
           // It does, return the simplified "trunc V".
           return W;
 
@@ -5808,7 +5808,8 @@ static Value *simplifyPHINode(PHINode *PN, ArrayRef<Value *> IncomingValues,
 }
 
 static Value *simplifyCastInst(unsigned CastOpc, Value *Op, Type *Ty,
-                               const SimplifyQuery &Q, unsigned MaxRecurse) {
+                               bool IsNonNeg, const SimplifyQuery &Q,
+                               unsigned MaxRecurse) {
   if (auto *C = dyn_cast<Constant>(Op))
     return ConstantFoldCastOperand(CastOpc, C, Ty, Q.DL);
 
@@ -5846,8 +5847,10 @@ static Value *simplifyCastInst(unsigned CastOpc, Value *Op, Type *Ty,
   if (CastOpc == Instruction::ZExt || CastOpc == Instruction::SExt) {
     if (auto *Trunc = dyn_cast<TruncInst>(Op)) {
       Value *Src = Trunc->getOperand(0);
-      bool NoWrap = CastOpc == Instruction::ZExt ? Trunc->hasNoUnsignedWrap()
-                                                 : Trunc->hasNoSignedWrap();
+      bool NoWrap = CastOpc == Instruction::ZExt
+                        ? Trunc->hasNoUnsignedWrap() ||
+                              (IsNonNeg && Trunc->hasNoSignedWrap())
+                        : Trunc->hasNoSignedWrap();
       if (Src->getType() == Ty && NoWrap)
         return Src;
     }
@@ -5857,8 +5860,8 @@ static Value *simplifyCastInst(unsigned CastOpc, Value *Op, Type *Ty,
 }
 
 Value *llvm::simplifyCastInst(unsigned CastOpc, Value *Op, Type *Ty,
-                              const SimplifyQuery &Q) {
-  return ::simplifyCastInst(CastOpc, Op, Ty, Q, RecursionLimit);
+                              bool IsNonNeg, const SimplifyQuery &Q) {
+  return ::simplifyCastInst(CastOpc, Op, Ty, IsNonNeg, Q, RecursionLimit);
 }
 
 static Value *simplifyAddrSpaceCastInst(Value *Op, Type *Ty, bool IsNonNull,
@@ -5869,7 +5872,8 @@ static Value *simplifyAddrSpaceCastInst(Value *Op, Type *Ty, bool IsNonNull,
                             Op->getType()->getPointerAddressSpace()))
     return PoisonValue::get(Ty);
 
-  return ::simplifyCastInst(Instruction::AddrSpaceCast, Op, Ty, Q, MaxRecurse);
+  return ::simplifyCastInst(Instruction::AddrSpaceCast, Op, Ty,
+                            /*IsNonNeg=*/false, Q, MaxRecurse);
 }
 
 Value *llvm::simplifyAddrSpaceCastInst(Value *Op, Type *Ty, bool IsNonNull,
@@ -6821,42 +6825,43 @@ static Value *simplifyUnaryIntrinsic(Intrinsic::ID IID, Value *Op0,
   case Intrinsic::exp:
     // exp(log(x)) -> x
     if (FMF.allowReassoc() &&
-        match(Op0, m_Intrinsic<Intrinsic::log>(m_Value(X))))
+        match(Op0, m_AllowReassoc(m_Intrinsic<Intrinsic::log>(m_Value(X)))))
       return X;
     break;
   case Intrinsic::exp2:
     // exp2(log2(x)) -> x
     if (FMF.allowReassoc() &&
-        match(Op0, m_Intrinsic<Intrinsic::log2>(m_Value(X))))
+        match(Op0, m_AllowReassoc(m_Intrinsic<Intrinsic::log2>(m_Value(X)))))
       return X;
     break;
   case Intrinsic::exp10:
     // exp10(log10(x)) -> x
     if (FMF.allowReassoc() &&
-        match(Op0, m_Intrinsic<Intrinsic::log10>(m_Value(X))))
+        match(Op0, m_AllowReassoc(m_Intrinsic<Intrinsic::log10>(m_Value(X)))))
       return X;
     break;
   case Intrinsic::log:
     // log(exp(x)) -> x
     if (FMF.allowReassoc() &&
-        match(Op0, m_Intrinsic<Intrinsic::exp>(m_Value(X))))
+        match(Op0, m_AllowReassoc(m_Intrinsic<Intrinsic::exp>(m_Value(X)))))
       return X;
     break;
   case Intrinsic::log2:
     // log2(exp2(x)) -> x
     if (FMF.allowReassoc() &&
-        (match(Op0, m_Intrinsic<Intrinsic::exp2>(m_Value(X))) ||
-         match(Op0,
-               m_Intrinsic<Intrinsic::pow>(m_SpecificFP(2.0), m_Value(X)))))
+        (match(Op0, m_AllowReassoc(m_Intrinsic<Intrinsic::exp2>(m_Value(X)))) ||
+         match(Op0, m_AllowReassoc(m_Intrinsic<Intrinsic::pow>(
+                        m_SpecificFP(2.0), m_Value(X))))))
       return X;
     break;
   case Intrinsic::log10:
     // log10(pow(10.0, x)) -> x
     // log10(exp10(x)) -> x
     if (FMF.allowReassoc() &&
-        (match(Op0, m_Intrinsic<Intrinsic::exp10>(m_Value(X))) ||
-         match(Op0,
-               m_Intrinsic<Intrinsic::pow>(m_SpecificFP(10.0), m_Value(X)))))
+        (match(Op0,
+               m_AllowReassoc(m_Intrinsic<Intrinsic::exp10>(m_Value(X)))) ||
+         match(Op0, m_AllowReassoc(m_Intrinsic<Intrinsic::pow>(
+                        m_SpecificFP(10.0), m_Value(X))))))
       return X;
     break;
   case Intrinsic::vector_reverse:
@@ -7408,8 +7413,8 @@ static Value *simplifyBinaryIntrinsic(Intrinsic::ID IID, Type *ReturnType,
     // fptrunc_round ( fpext X, rm ) --> X, like fptrunc (fpext X).
     // Only match with the default rounding mode.
     if (match(Op0, m_FPExt(m_Value())))
-      return simplifyCastInst(Instruction::FPTrunc, Op0, ReturnType, Q,
-                              RecursionLimit);
+      return simplifyCastInst(Instruction::FPTrunc, Op0, ReturnType,
+                              /*IsNonNeg=*/false, Q, RecursionLimit);
     break;
   case Intrinsic::copysign:
     // copysign X, X --> X
@@ -8088,8 +8093,10 @@ static Value *simplifyInstructionWithOperands(
           MaxRecurse);
     }
 
-    return simplifyCastInst(I->getOpcode(), NewOps[0], I->getType(), Q,
-                            MaxRecurse);
+    return simplifyCastInst(I->getOpcode(), NewOps[0], I->getType(),
+                            Q.IIQ.UseInstrInfo && isa<PossiblyNonNegInst>(I) &&
+                                I->hasNonNeg(),
+                            Q, MaxRecurse);
   case Instruction::Alloca:
     // No simplifications for Alloca and it can't be constant folded.
     return nullptr;
@@ -8196,40 +8203,11 @@ bool llvm::replaceAndRecursivelySimplify(
                                            UnsimplifiedUsers);
 }
 
-namespace llvm {
-const SimplifyQuery getBestSimplifyQuery(Pass &P, Function &F) {
-  auto *DTWP = P.getAnalysisIfAvailable<DominatorTreeWrapperPass>();
-  auto *DT = DTWP ? &DTWP->getDomTree() : nullptr;
-  auto *TLIWP = P.getAnalysisIfAvailable<TargetLibraryInfoWrapperPass>();
-  auto *TLI = TLIWP ? &TLIWP->getTLI(F) : nullptr;
-  auto *ACWP = P.getAnalysisIfAvailable<AssumptionCacheTracker>();
-  auto *AC = ACWP ? &ACWP->getAssumptionCache(F) : nullptr;
-  return {F.getDataLayout(), TLI, DT, AC};
-}
-
-const SimplifyQuery getBestSimplifyQuery(LoopStandardAnalysisResults &AR,
-                                         const DataLayout &DL) {
-  return {DL, &AR.TLI, &AR.DT, &AR.AC};
-}
-
-template <class T, class... TArgs>
-const SimplifyQuery getBestSimplifyQuery(AnalysisManager<T, TArgs...> &AM,
-                                         Function &F) {
-  auto *DT = AM.template getCachedResult<DominatorTreeAnalysis>(F);
-  auto *TLI = AM.template getCachedResult<TargetLibraryAnalysis>(F);
-  auto *AC = AM.template getCachedResult<AssumptionAnalysis>(F);
-  return {F.getDataLayout(), TLI, DT, AC};
-}
-template const SimplifyQuery getBestSimplifyQuery(AnalysisManager<Function> &,
-                                                  Function &);
-
 bool SimplifyQuery::isUndefValue(Value *V) const {
   if (!CanUseUndef)
     return false;
 
   return match(V, m_Undef());
 }
-
-} // namespace llvm
 
 void InstSimplifyFolder::anchor() {}

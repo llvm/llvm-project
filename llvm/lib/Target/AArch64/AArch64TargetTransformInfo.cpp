@@ -2142,6 +2142,65 @@ static Value *stripInactiveLanes(Value *V, const Value *Pg) {
   return V;
 }
 
+// A variant of simplifyBinOp that limits simplification to only those that
+// exactly match SVE behaviour or simplify to poison.
+static Value *simplifySVEBinOp(unsigned Opcode, Value *LHS, Value *RHS,
+                               const SimplifyQuery &Q) {
+  switch (Opcode) {
+  default:
+    break;
+  case Instruction::UDiv:
+    // SVE divide-by-zero returns zero.
+    if (match(RHS, m_Zero()))
+      return RHS;
+    // x / y is undefined if y == 0.
+    if (!isKnownNonZero(RHS, Q))
+      return nullptr;
+    break;
+  case Instruction::SDiv:
+    // SVE divide-by-zero returns zero.
+    if (match(RHS, m_Zero()))
+      return RHS;
+    // x / y is undefined if y == 0.
+    // x / y is undefined if x == INT_MIN and y == -1.
+    // This is harder to reason about so just bail on non-constant operands.
+    if (!match(LHS, m_AnyIntegralConstant()) ||
+        !match(RHS, m_AnyIntegralConstant()))
+      return nullptr;
+    break;
+  case Instruction::AShr: {
+    // X shift y is poison if y is greater than or equal to the element width.
+    // However, within an SVE context all shift amounts are supported with those
+    // greater than or equal to the element width duplicating the sign bit of
+    // LHS across the whole element.
+    const APInt *ShiftAmount;
+    if (!match(RHS, m_APInt(ShiftAmount)))
+      return nullptr;
+    unsigned BitWidth = LHS->getType()->getScalarType()->getIntegerBitWidth();
+    if (ShiftAmount->uge(BitWidth))
+      RHS = ConstantInt::get(LHS->getType(), BitWidth - 1);
+    break;
+  }
+  case Instruction::LShr:
+    if (LHS == RHS)
+      return ConstantInt::get(LHS->getType(), 0);
+    [[fallthrough]];
+  case Instruction::Shl: {
+    // X shift y is poison if y is greater than or equal to the element width.
+    // However, within an SVE context all shift amounts are supported with those
+    // greater than or equal to the element width generating zero.
+    const APInt *ShiftAmount;
+    if (!match(RHS, m_APInt(ShiftAmount)))
+      return nullptr;
+    if (ShiftAmount->uge(LHS->getType()->getScalarType()->getIntegerBitWidth()))
+      return ConstantInt::get(LHS->getType(), 0);
+    break;
+  }
+  }
+
+  return simplifyBinOp(Opcode, LHS, RHS, Q);
+}
+
 static std::optional<Instruction *>
 simplifySVEIntrinsicBinOp(InstCombiner &IC, IntrinsicInst &II,
                           const SVEIntrinsicInfo &IInfo) {
@@ -2169,7 +2228,7 @@ simplifySVEIntrinsicBinOp(InstCombiner &IC, IntrinsicInst &II,
   if (auto FII = dyn_cast<FPMathOperator>(&II))
     SimpleII = simplifyBinOp(Opc, Op1, Op2, FII->getFastMathFlags(), DL);
   else
-    SimpleII = simplifyBinOp(Opc, Op1, Op2, DL);
+    SimpleII = simplifySVEBinOp(Opc, Op1, Op2, DL);
 
   // If both operands are convert.to.svbool from the same narrower predicate
   // type, try to simplify the operation at that narrower type. This is valid
@@ -3328,14 +3387,10 @@ static std::optional<Instruction *> instCombineSVESDIV(InstCombiner &IC,
   if (DivisorValue == -1)
     return std::nullopt;
   if (DivisorValue == 1)
-    IC.replaceInstUsesWith(II, Vec);
+    return IC.replaceInstUsesWith(II, Vec);
 
-  if (Divisor.isPowerOf2()) {
-    Constant *DivisorLog2 = ConstantInt::get(Int32Ty, Divisor.logBase2());
-    auto ASRD = IC.Builder.CreateIntrinsic(
-        Intrinsic::aarch64_sve_asrd, {II.getType()}, {Pred, Vec, DivisorLog2});
-    return IC.replaceInstUsesWith(II, ASRD);
-  }
+  // Handle negative power-of-two values first so SIGNED_MIN (i.e. 0x800...) is
+  // not interpreted as a positive divisor.
   if (Divisor.isNegatedPowerOf2()) {
     Divisor.negate();
     Constant *DivisorLog2 = ConstantInt::get(Int32Ty, Divisor.logBase2());
@@ -3344,6 +3399,12 @@ static std::optional<Instruction *> instCombineSVESDIV(InstCombiner &IC,
     auto NEG = IC.Builder.CreateIntrinsic(
         Intrinsic::aarch64_sve_neg, {ASRD->getType()}, {ASRD, Pred, ASRD});
     return IC.replaceInstUsesWith(II, NEG);
+  }
+  if (Divisor.isPowerOf2()) {
+    Constant *DivisorLog2 = ConstantInt::get(Int32Ty, Divisor.logBase2());
+    auto ASRD = IC.Builder.CreateIntrinsic(
+        Intrinsic::aarch64_sve_asrd, {II.getType()}, {Pred, Vec, DivisorLog2});
+    return IC.replaceInstUsesWith(II, ASRD);
   }
 
   return std::nullopt;
@@ -6572,6 +6633,108 @@ static bool shouldUnrollMultiExitLoop(Loop *L, ScalarEvolution &SE,
   return true;
 }
 
+/// Returns true if \p L consists of affine load streams (whose addresses do not
+/// depend on loaded values) that directly feed a single reduction.
+static bool isSimpleLoadStreamsIntoReductionLoop(Loop *L, ScalarEvolution &SE) {
+  assert(L->isInnermost() && L->getNumBlocks() == 1 &&
+         "Expected an innermost single-block loop");
+
+  // Currently the only header phis must be the reduction and the integer IV.
+  if (!hasNItems(L->getHeader()->phis(), 2))
+    return false;
+
+  SmallVector<LoadInst *> LIs;
+  // Collect simple load streams.
+  for (auto *BB : L->blocks()) {
+    for (auto &I : *BB) {
+      // Any memory write may create a loop-carried memory dependence with the
+      // loads.
+      if (I.mayWriteToMemory())
+        return false;
+
+      auto *LI = dyn_cast<LoadInst>(&I);
+      if (!LI)
+        continue;
+
+      if (!LI->isSimple())
+        return false;
+
+      Value *Ptr = LI->getPointerOperand();
+      assert(Ptr && "Loads must have a pointer operand");
+      const SCEV *PtrSCEV = SE.getSCEV(Ptr);
+      // Currently every load must be a stream. A load from a loop-invariant
+      // address is normally hoisted by LICM.
+      if (SE.isLoopInvariant(PtrSCEV, L))
+        return false;
+
+      auto *AR = dyn_cast<SCEVAddRecExpr>(PtrSCEV);
+      // The address must advance as an affine function of the iteration
+      // count ({Start,+,Step}<L> with invariant Start and Step), thus cheap to
+      // calculate and independent of values loaded in the loop.
+      if (!AR || !AR->isAffine())
+        return false;
+      assert(AR->getLoop() == L &&
+             "A loop-variant recurrence of an innermost loop should not "
+             "belong to another loop");
+
+      LIs.push_back(LI);
+    }
+  }
+
+  // Currently we require at least 2 load streams.
+  if (LIs.size() < 2)
+    return false;
+
+  // Find the single reduction and its accumulator update.
+  Instruction *RdxOp = nullptr;
+  for (PHINode &Phi : L->getHeader()->phis()) {
+    // Currently, the only other header phi must be an integer induction.
+    // Classify it first, as it is cheaper than trying to recognize a reduction.
+    InductionDescriptor ID;
+    if (InductionDescriptor::isInductionPHI(&Phi, L, &SE, ID)) {
+      if (ID.getKind() != InductionDescriptor::IK_IntInduction)
+        return false;
+      continue;
+    }
+
+    RecurrenceDescriptor RdxDesc;
+    if (!RecurrenceDescriptor::isReductionPHI(&Phi, L, RdxDesc,
+                                              /*DB=*/nullptr, /*AC=*/nullptr,
+                                              /*DT=*/nullptr, &SE))
+      return false;
+
+    // Only a single reduction is currently supported.
+    if (RdxOp)
+      return false;
+
+    // getReductionOpChain does not support: AnyOf, FindIV, FindLast and
+    // recurrences whose phi has uses outside the reduction chain (e.g.
+    // argmin/argmax).
+    RecurKind RK = RdxDesc.getRecurrenceKind();
+    if (RecurrenceDescriptor::isAnyOfRecurrenceKind(RK) ||
+        RecurrenceDescriptor::isFindRecurrenceKind(RK) ||
+        RdxDesc.hasUsesOutsideReductionChain())
+      return false;
+
+    SmallVector<Instruction *, 4> ReductionOpChain =
+        RdxDesc.getReductionOpChain(&Phi, L);
+    // Only a single accumulator update per iteration is currently supported.
+    if (ReductionOpChain.size() != 1)
+      return false;
+
+    RdxOp = ReductionOpChain.front();
+  }
+
+  // No reduction in the loop (e.g. both header phis are inductions).
+  if (!RdxOp)
+    return false;
+
+  // Every load stream must currently feed the accumulator update directly.
+  return all_of(LIs, [RdxOp](LoadInst *LI) {
+    return is_contained(RdxOp->operand_values(), LI);
+  });
+}
+
 /// For Apple CPUs, we want to runtime-unroll loops to make better use if the
 /// OOO engine's wide instruction window and various predictors.
 static void
@@ -6628,9 +6791,7 @@ getAppleRuntimeUnrollPreferences(Loop *L, ScalarEvolution &SE,
     UP.AddAdditionalAccumulators = true;
   }
 
-  // Try to unroll small, single-block loops with low budget, if they have
-  // load/store dependencies, to expose more parallel memory access streams,
-  // or if they do little work inside a block (i.e. load -> X -> store pattern).
+  // Try to unroll small, single-block loops with low budget.
   BasicBlock *Header = L->getHeader();
   BasicBlock *Latch = L->getLoopLatch();
   if (Header == Latch) {
@@ -6664,6 +6825,9 @@ getAppleRuntimeUnrollPreferences(Loop *L, ScalarEvolution &SE,
     if (BestUC == 1)
       return;
 
+    // Unroll small loops if they have load/store dependencies, to expose more
+    // parallel memory access streams, or if they do little work inside a block
+    // (i.e. load -> X -> store pattern).
     SmallPtrSet<Value *, 8> LoadedValuesPlus;
     SmallVector<StoreInst *> Stores;
     for (auto *BB : L->blocks()) {
@@ -6684,14 +6848,31 @@ getAppleRuntimeUnrollPreferences(Loop *L, ScalarEvolution &SE,
           Stores.push_back(cast<StoreInst>(&I));
       }
     }
+    bool HasLoadToStore = any_of(Stores, [&LoadedValuesPlus](StoreInst *SI) {
+      return LoadedValuesPlus.contains(SI->getOperand(0));
+    });
 
-    if (none_of(Stores, [&LoadedValuesPlus](StoreInst *SI) {
-          return LoadedValuesPlus.contains(SI->getOperand(0));
-        }))
+    // Unroll small loops with affine load streams that directly feed a single
+    // reduction, unless the reduction can be parallelized (handled above).
+    // Unrolling helps issue loads of later iterations earlier and amortizes the
+    // loop overhead, even though the reduction itself must stay a serial chain.
+    //
+    // Note that LoopVectorize currently declines interleaving (VF=1) of nested
+    // loops with an ordered scalar reduction, in contrast to this heuristic.
+    bool HasSimpleLoadStreamsIntoReduction =
+        !HasLoadToStore && !HasParellelizableReductions &&
+        isSimpleLoadStreamsIntoReductionLoop(L, SE);
+    if (!HasLoadToStore && !HasSimpleLoadStreamsIntoReduction)
       return;
 
+    // Set unroll count to 2 conservatively to avoid regressions on unknowingly
+    // low trip counts
+    if (HasSimpleLoadStreamsIntoReduction)
+      UP.DefaultUnrollRuntimeCount = 2;
+    else
+      UP.DefaultUnrollRuntimeCount = BestUC;
+
     UP.Runtime = true;
-    UP.DefaultUnrollRuntimeCount = BestUC;
     return;
   }
 
@@ -8013,15 +8194,15 @@ AArch64TTIImpl::getScalingFactorCost(Type *Ty, GlobalValue *BaseGV,
   return InstructionCost::getInvalid();
 }
 
-bool AArch64TTIImpl::shouldTreatInstructionLikeSelect(
-    const Instruction *I) const {
+bool AArch64TTIImpl::shouldTreatInstructionLikeSelect(const Instruction *I,
+                                                      bool IsLeader) const {
   if (ST->getCLOpts().enable_aarch64_or_like_select) {
     // For the binary operators (e.g. or) we need to be more careful than
     // selects, here we only transform them if they are already at a natural
     // break point in the code - the end of a block with an unconditional
-    // terminator.
+    // terminator - or join a group that is converted anyway.
     if (I->getOpcode() == Instruction::Or &&
-        isa<UncondBrInst>(I->getNextNode()))
+        (!IsLeader || isa<UncondBrInst>(I->getNextNode())))
       return true;
 
     if (I->getOpcode() == Instruction::Add ||
@@ -8029,7 +8210,7 @@ bool AArch64TTIImpl::shouldTreatInstructionLikeSelect(
         I->getOpcode() == Instruction::GetElementPtr)
       return true;
   }
-  return BaseT::shouldTreatInstructionLikeSelect(I);
+  return BaseT::shouldTreatInstructionLikeSelect(I, IsLeader);
 }
 
 bool AArch64TTIImpl::isLSRCostLess(

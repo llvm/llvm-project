@@ -117,8 +117,8 @@ static auto pfnGetFileInformationByName = []() -> GetFileInformationByName_t {
   HMODULE kernelM = llvm::sys::windows::loadSystemModuleSecure(L"kernel32.dll");
   if (!kernelM)
     return nullptr;
-  return reinterpret_cast<GetFileInformationByName_t>(
-      ::GetProcAddress(kernelM, "GetFileInformationByName"));
+  return (GetFileInformationByName_t)(void *)::GetProcAddress(
+      kernelM, "GetFileInformationByName");
 }();
 
 using namespace llvm;

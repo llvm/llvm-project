@@ -7,7 +7,7 @@
 [shader("pixel")]
 uint valid_uint() : SV_StencilRef { return 0; }
 [shader("pixel")]
-int valid_int() : sv_stencilref0 { return 0; }
+uint valid_index0() : sv_stencilref0 { return 0; }
 
 struct Output {
   float4 c : SV_Target;
@@ -16,26 +16,32 @@ struct Output {
 [shader("pixel")]
 Output valid_struct() { return (Output)0; }
 
-// 16-bit integers are allowed. SPIR-V converts them to and from the 32-bit
-// built-in.
+// 16-bit unsigned integers are allowed. SPIR-V converts them to and from the
+// 32-bit built-in.
 [shader("pixel")]
 uint16_t uint16() : SV_StencilRef { return 0; }
 
 [shader("pixel")]
+int bad_int() : SV_StencilRef { return 0; }
+// expected-error@-1 {{semantic 'SV_StencilRef' must be a scalar of 16 or 32 bit unsigned integer type (was 'int')}}
+[shader("pixel")]
+int16_t bad_int16() : SV_StencilRef { return 0; }
+// expected-error@-1 {{semantic 'SV_StencilRef' must be a scalar of 16 or 32 bit unsigned integer type (was 'int16_t' (aka 'short'))}}
+[shader("pixel")]
 float bad_float() : SV_StencilRef { return 0; }
-// expected-error@-1 {{semantic 'SV_StencilRef' must be a scalar of 16 or 32 bit integer type (was 'float')}}
+// expected-error@-1 {{semantic 'SV_StencilRef' must be a scalar of 16 or 32 bit unsigned integer type (was 'float')}}
 [shader("pixel")]
 bool bad_bool() : SV_StencilRef { return 0; }
-// expected-error@-1 {{semantic 'SV_StencilRef' must be a scalar of 16 or 32 bit integer type (was 'bool')}}
+// expected-error@-1 {{semantic 'SV_StencilRef' must be a scalar of 16 or 32 bit unsigned integer type (was 'bool')}}
 [shader("pixel")]
 uint64_t bad_int64() : SV_StencilRef { return 0; }
-// expected-error@-1 {{semantic 'SV_StencilRef' must be a scalar of 16 or 32 bit integer type (was 'uint64_t' (aka 'unsigned long'))}}
+// expected-error@-1 {{semantic 'SV_StencilRef' must be a scalar of 16 or 32 bit unsigned integer type (was 'uint64_t' (aka 'unsigned long'))}}
 [shader("pixel")]
 uint2 bad_vector() : SV_StencilRef { return 0; }
-// expected-error@-1 {{semantic 'SV_StencilRef' must be a scalar of 16 or 32 bit integer type (was 'uint2' (aka 'vector<uint, 2>'))}}
+// expected-error@-1 {{semantic 'SV_StencilRef' must be a scalar of 16 or 32 bit unsigned integer type (was 'uint2' (aka 'vector<uint, 2>'))}}
 struct ArrayOutput {
   uint s[1] : SV_StencilRef;
-  // expected-error@-1 {{semantic 'SV_StencilRef' must be a scalar of 16 or 32 bit integer type (was 'uint[1]'}}
+  // expected-error@-1 {{semantic 'SV_StencilRef' must be a scalar of 16 or 32 bit unsigned integer type (was 'uint[1]'}}
 };
 [shader("pixel")]
 ArrayOutput bad_array() { return (ArrayOutput)0; }

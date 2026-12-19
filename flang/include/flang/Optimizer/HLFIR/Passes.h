@@ -20,10 +20,8 @@
 #include "mlir/Pass/PassRegistry.h"
 #include <memory>
 
-namespace hlfir {
 #define GEN_PASS_DECL
 #define GEN_PASS_REGISTRATION
 #include "flang/Optimizer/HLFIR/Passes.h.inc"
-} // namespace hlfir
 
 #endif // FORTRAN_OPTIMIZER_HLFIR_PASSES_H

@@ -6,11 +6,18 @@
 #
 # ===----------------------------------------------------------------------===##
 
-from libcxx.test.dsl import compilerMacros, sourceBuilds, hasCompileFlag, programSucceeds, runScriptExitCode
+from libcxx.test.dsl import (
+    compilerMacros,
+    sourceBuilds,
+    hasCompileFlag,
+    programSucceeds,
+    runScriptExitCode,
+)
 from libcxx.test.dsl import Feature, AddCompileFlag, AddFlagIfSupported, AddLinkFlag
 from lit.BooleanExpression import BooleanExpression
 import platform
 import sys
+
 
 def _mingwSupportsModules(cfg):
     # Only mingw headers are known to work with libc++ built as a module,
@@ -219,6 +226,20 @@ features = [
           """,
         ),
     ),
+    # Check for Glibc < 2.36, where there was no support for char8_t functions.
+    Feature(
+        name="glibc-no-char8_t-support",
+        when=lambda cfg: "__GLIBC__" in compilerMacros(cfg)
+        and sourceBuilds(
+            cfg,
+            """
+            #include <features.h>
+            int main() {
+              static_assert(__GLIBC_PREREQ(2, 36) == 0);
+            }
+            """,
+        ),
+    ),
     # Whether Bash can run on the executor.
     # This is not always the case, for example when running on embedded systems.
     #
@@ -229,7 +250,8 @@ features = [
     # manages to find binaries to execute.
     Feature(
         name="executor-has-no-bash",
-        when=lambda cfg: runScriptExitCode(cfg, ["%{exec} bash -c 'bash --version'"]) != 0,
+        when=lambda cfg: runScriptExitCode(cfg, ["%{exec} bash -c 'bash --version'"])
+        != 0,
     ),
     # Whether module support for the platform is available.
     Feature(
