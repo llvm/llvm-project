@@ -101,10 +101,17 @@ constexpr llvm::StringLiteral kIdentifierNameToDIE("N2DI");
 bool NameToDIE::Decode(const DataExtractor &data, lldb::offset_t *offset_ptr,
                        const StringTableReader &strtab) {
   m_map.Clear();
+  // GetData() returns null in a truncated file.
+  if (!data.ValidOffsetForDataOfSize(*offset_ptr, 4 + 4))
+    return false;
   llvm::StringRef identifier((const char *)data.GetData(offset_ptr, 4), 4);
   if (identifier != kIdentifierNameToDIE)
     return false;
   const uint32_t count = data.GetU32(offset_ptr);
+  // A corrupt count mustn't reserve a huge allocation: an entry takes 4 + 8
+  // bytes, see Encode().
+  if (count > data.BytesLeft(*offset_ptr) / (4 + 8))
+    return false;
   m_map.Reserve(count);
   for (uint32_t i = 0; i < count; ++i) {
     llvm::StringRef str(strtab.Get(data.GetU32(offset_ptr)));
