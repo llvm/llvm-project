@@ -56,6 +56,13 @@ TEST(WholeProgramDevirt, findLowestOffset) {
   VT2.After.BytesUsed = {0xff, 1, 0, 0, 0};
   EXPECT_EQ(16ull, findLowestOffset(Targets, /*IsAfter=*/true, 16));
   EXPECT_EQ(64ull, findLowestOffset(Targets, /*IsAfter=*/true, 32));
+
+  // Bytes 1-4 are free, but an i32 has to start at byte 4, and byte 5 is
+  // used. The first aligned free slot is at byte 8.
+  VT1.After.BytesUsed = {0xff, 0, 0, 0, 0, 0xff};
+  VT2.After.BytesUsed = {0xff};
+  EXPECT_EQ(64ull, findLowestOffset(Targets, /*IsAfter=*/true, 32));
+  EXPECT_EQ(16ull, findLowestOffset(Targets, /*IsAfter=*/true, 16));
 }
 
 TEST(WholeProgramDevirt, setReturnValues) {
