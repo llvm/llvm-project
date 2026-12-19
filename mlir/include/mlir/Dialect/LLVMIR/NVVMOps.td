@@ -5516,7 +5516,7 @@ def NVVM_Tcgen05CpOp : NVVM_Op<"tcgen05.cp", [NVVMRequiresSM<[SM100f, SM110f]>]>
 def NVVM_Tcgen05MmaSmemDescOp : NVVM_Op<"tcgen05.mma_smem_desc", []> {
   let summary = "Constructs a Shared Memory descriptor for MMA Operands A or B";
   let description = [{
-    The `nvvm.tcgen05_mma_smem_desc` constructs a Shared Memory descriptor
+    The `nvvm.tcgen05.mma_smem_desc` constructs a Shared Memory descriptor
     for tcgen05.mma. This descriptor is a 64-bit value which describes the
     properties of multiplicand matrix in shared memory including its location
     in the shared memory of the current CTA.
@@ -5525,10 +5525,10 @@ def NVVM_Tcgen05MmaSmemDescOp : NVVM_Op<"tcgen05.mma_smem_desc", []> {
     +-----------+------+------------------------------------------------------+
     | Bit-field | Size | Description                                          |
     +-----------+------+------------------------------------------------------+
-    | 0-13      | 14   | Matrix start address                                 |
-    | 14-15     | 2    | Reserved                                             |
-    | 16-29     | 14   | Leading dim relative-offset (or) absolute-address    |
-    | 30-31     | 2    | Reserved                                             |
+    | 0-14      | 15   | Matrix start address                                 |
+    | 15        | 1    | Reserved                                             |
+    | 16-30     | 15   | Leading dim relative-offset (or) absolute-address    |
+    | 31        | 1    | Reserved                                             |
     | 32-45     | 14   | Stride dimension byte offset                         |
     | 46-48     | 3    | Fixed constant value of 0b001                        |
     | 49-51     | 3    | Matrix base offset                                   |
@@ -5546,6 +5546,14 @@ def NVVM_Tcgen05MmaSmemDescOp : NVVM_Op<"tcgen05.mma_smem_desc", []> {
     +-----------+------+------------------------------------------------------+    
     ```
 
+    The start, leading, and stride operands are encoded values in 16-byte
+    units; the four lowest bits of the byte address are omitted. The two
+    address-bearing fields preserve 15 bits independently of the
+    compilation target for family portability across targets with more
+    than 256 KiB of shared memory. On Blackwell, bits 14 and 30 are
+    reserved, but valid addresses leave them clear, so the emitted
+    descriptors are unchanged.
+
     Example:
     ```mlir
       %desc = nvvm.tcgen05.mma_smem_desc (%startAddr, %leadingDimOffset, %strideDimOffset,
@@ -5555,8 +5563,8 @@ def NVVM_Tcgen05MmaSmemDescOp : NVVM_Op<"tcgen05.mma_smem_desc", []> {
   }];
 
   let arguments = (ins
-      I32:$startAddr,        // Matrix A or B start address (bits 13-0)
-      I32:$leadingDimOffset, // Matrix A or B leading dim byte offset (bits 29-16)
+      I32:$startAddr,        // Encoded matrix A or B start address (bits 14-0)
+      I32:$leadingDimOffset, // Encoded matrix A or B leading dim relative-offset (or) absolute-address (bits 30-16)
       I32:$strideDimOffset,  // Matrix A or B stride  dim byte offset (bits 45-32)
       I8:$baseOffset,        // Matrix A or B base offset (bits 51-49)
       I1:$leadingDimMode,    // Matrix A or B leading dim mode (bit 52)

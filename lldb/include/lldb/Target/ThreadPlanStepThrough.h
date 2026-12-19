@@ -47,9 +47,9 @@ private:
   void ClearBackstopBreakpoint();
 
   lldb::ThreadPlanSP m_sub_plan_sp;
-  lldb::addr_t m_start_address;
+  ProcessAddress m_start_address;
   lldb::break_id_t m_backstop_bkpt_id;
-  lldb::addr_t m_backstop_addr;
+  ProcessAddress m_backstop_addr;
   StackID m_return_stack_id;
   bool m_stop_others;
 

@@ -466,7 +466,7 @@ exit:
   ret void
 }
 
-define void @pr179671(ptr align 8 dereferenceable(120) %p, ptr %a, i32 %b) {
+define void @pr179671(ptr align 8 dereferenceable(120) %p, ptr %a, ptr noalias %start, i32 %b) {
 ; CHECK-LABEL: VPlan for loop in 'pr179671'
 ; CHECK:  VPlan 'Initial VPlan for VF={1},UF>=1' {
 ; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
@@ -481,7 +481,7 @@ define void @pr179671(ptr align 8 dereferenceable(120) %p, ptr %a, i32 %b) {
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
 ; CHECK-NEXT:    vp<[[VP4:%[0-9]+]]> = DERIVED-IV ir<%b> + vp<[[VP2]]> * ir<3>
-; CHECK-NEXT:    vp<[[VP5:%[0-9]+]]> = DERIVED-IV ir<null> + vp<[[VP2]]> * ir<128>
+; CHECK-NEXT:    vp<[[VP5:%[0-9]+]]> = DERIVED-IV ir<%start> + vp<[[VP2]]> * ir<128>
 ; CHECK-NEXT:  Successor(s): vector loop
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  <x1> vector loop: {
@@ -493,7 +493,7 @@ define void @pr179671(ptr align 8 dereferenceable(120) %p, ptr %a, i32 %b) {
 ; CHECK-NEXT:      vp<[[VP8:%[0-9]+]]> = SCALAR-STEPS vp<[[VP7]]>, ir<3>, vp<[[VP0]]>
 ; CHECK-NEXT:      vp<[[VP9:%[0-9]+]]> = DERIVED-IV ir<0> + vp<[[VP6]]> * ir<128>
 ; CHECK-NEXT:      vp<[[VP10:%[0-9]+]]> = SCALAR-STEPS vp<[[VP9]]>, ir<128>, vp<[[VP0]]>
-; CHECK-NEXT:      EMIT vp<%next.gep> = ptradd ir<null>, vp<[[VP10]]>
+; CHECK-NEXT:      EMIT vp<%next.gep> = ptradd ir<%start>, vp<[[VP10]]>
 ; CHECK-NEXT:      EMIT vp<[[VP11:%[0-9]+]]> = first-order splice ir<%load12>, vp<%next.gep>
 ; CHECK-NEXT:      CLONE store vp<[[VP11]]>, vp<%next.gep>
 ; CHECK-NEXT:      CLONE store vp<%next.gep>, ir<%inv_ptr>
@@ -512,13 +512,13 @@ define void @pr179671(ptr align 8 dereferenceable(120) %p, ptr %a, i32 %b) {
 ; CHECK-NEXT:  scalar.ph:
 ; CHECK-NEXT:    EMIT-SCALAR vp<%bc.resume.val> = phi [ vp<[[VP4]]>, middle.block ], [ ir<%b>, ir-bb<entry> ]
 ; CHECK-NEXT:    EMIT-SCALAR vp<%scalar.recur.init> = phi [ vp<[[VP13]]>, middle.block ], [ ir<%a>, ir-bb<entry> ]
-; CHECK-NEXT:    EMIT-SCALAR vp<%bc.resume.val>.1 = phi [ vp<[[VP5]]>, middle.block ], [ ir<null>, ir-bb<entry> ]
+; CHECK-NEXT:    EMIT-SCALAR vp<%bc.resume.val>.1 = phi [ vp<[[VP5]]>, middle.block ], [ ir<%start>, ir-bb<entry> ]
 ; CHECK-NEXT:  Successor(s): ir-bb<loop.header>
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<loop.header>:
 ; CHECK-NEXT:    IR   %load23 = phi i32 [ %b, %entry ], [ %sadd_val, %loop.5 ] (extra operand: vp<%bc.resume.val> from scalar.ph)
 ; CHECK-NEXT:    IR   %load12 = phi ptr [ %a, %entry ], [ %phi_ptr1, %loop.5 ] (extra operand: vp<%scalar.recur.init> from scalar.ph)
-; CHECK-NEXT:    IR   %phi_ptr1 = phi ptr [ null, %entry ], [ %phi_ptr_next, %loop.5 ] (extra operand: vp<%bc.resume.val>.1 from scalar.ph)
+; CHECK-NEXT:    IR   %phi_ptr1 = phi ptr [ %start, %entry ], [ %phi_ptr_next, %loop.5 ] (extra operand: vp<%bc.resume.val>.1 from scalar.ph)
 ; CHECK-NEXT:    IR   %phi_ptr_next = getelementptr i8, ptr %phi_ptr1, i64 128
 ; CHECK-NEXT:    IR   store ptr %load12, ptr %phi_ptr1, align 8
 ; CHECK-NEXT:  No successors
@@ -532,7 +532,7 @@ entry:
 loop.header:
   %load23 = phi i32 [ %b, %entry ], [ %sadd_val, %loop.5 ]
   %load12 = phi ptr [ %a, %entry ], [ %phi_ptr1, %loop.5 ]
-  %phi_ptr1 = phi ptr [ null, %entry ], [ %phi_ptr_next, %loop.5 ]
+  %phi_ptr1 = phi ptr [ %start, %entry ], [ %phi_ptr_next, %loop.5 ]
   %phi_ptr_next = getelementptr i8, ptr %phi_ptr1, i64 128
   store ptr %load12, ptr %phi_ptr1, align 8
   br label %loop.3

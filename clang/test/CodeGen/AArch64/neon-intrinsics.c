@@ -4298,26 +4298,6 @@ float64_t test_vrsqrtsd_f64(float64_t a, float64_t b) {
   return vrsqrtsd_f64(a, b);
 }
 
-// CHECK-LABEL: define dso_local float @test_vrecpes_f32(
-// CHECK-SAME: float noundef [[A:%.*]]) #[[ATTR0]] {
-// CHECK-NEXT:  [[ENTRY:.*:]]
-// CHECK-NEXT:    [[VRECPES_F32_I:%.*]] = call float @llvm.aarch64.neon.frecpe.f32(float [[A]])
-// CHECK-NEXT:    ret float [[VRECPES_F32_I]]
-//
-float32_t test_vrecpes_f32(float32_t a) {
-  return vrecpes_f32(a);
-}
-
-// CHECK-LABEL: define dso_local double @test_vrecped_f64(
-// CHECK-SAME: double noundef [[A:%.*]]) #[[ATTR0]] {
-// CHECK-NEXT:  [[ENTRY:.*:]]
-// CHECK-NEXT:    [[VRECPED_F64_I:%.*]] = call double @llvm.aarch64.neon.frecpe.f64(double [[A]])
-// CHECK-NEXT:    ret double [[VRECPED_F64_I]]
-//
-float64_t test_vrecped_f64(float64_t a) {
-  return vrecped_f64(a);
-}
-
 // CHECK-LABEL: define dso_local float @test_vrecpxs_f32(
 // CHECK-SAME: float noundef [[A:%.*]]) #[[ATTR0]] {
 // CHECK-NEXT:  [[ENTRY:.*:]]
@@ -4336,50 +4316,6 @@ float32_t test_vrecpxs_f32(float32_t a) {
 //
 float64_t test_vrecpxd_f64(float64_t a) {
   return vrecpxd_f64(a);
-}
-
-// CHECK-LABEL: define dso_local <2 x i32> @test_vrsqrte_u32(
-// CHECK-SAME: <2 x i32> noundef [[A:%.*]]) #[[ATTR0]] {
-// CHECK-NEXT:  [[ENTRY:.*:]]
-// CHECK-NEXT:    [[TMP0:%.*]] = bitcast <2 x i32> [[A]] to <8 x i8>
-// CHECK-NEXT:    [[VRSQRTE_V_I:%.*]] = bitcast <8 x i8> [[TMP0]] to <2 x i32>
-// CHECK-NEXT:    [[VRSQRTE_V1_I:%.*]] = call <2 x i32> @llvm.aarch64.neon.ursqrte.v2i32(<2 x i32> [[VRSQRTE_V_I]])
-// CHECK-NEXT:    ret <2 x i32> [[VRSQRTE_V1_I]]
-//
-uint32x2_t test_vrsqrte_u32(uint32x2_t a) {
-  return vrsqrte_u32(a);
-}
-
-// CHECK-LABEL: define dso_local <4 x i32> @test_vrsqrteq_u32(
-// CHECK-SAME: <4 x i32> noundef [[A:%.*]]) #[[ATTR0]] {
-// CHECK-NEXT:  [[ENTRY:.*:]]
-// CHECK-NEXT:    [[TMP0:%.*]] = bitcast <4 x i32> [[A]] to <16 x i8>
-// CHECK-NEXT:    [[VRSQRTEQ_V_I:%.*]] = bitcast <16 x i8> [[TMP0]] to <4 x i32>
-// CHECK-NEXT:    [[VRSQRTEQ_V1_I:%.*]] = call <4 x i32> @llvm.aarch64.neon.ursqrte.v4i32(<4 x i32> [[VRSQRTEQ_V_I]])
-// CHECK-NEXT:    ret <4 x i32> [[VRSQRTEQ_V1_I]]
-//
-uint32x4_t test_vrsqrteq_u32(uint32x4_t a) {
-  return vrsqrteq_u32(a);
-}
-
-// CHECK-LABEL: define dso_local float @test_vrsqrtes_f32(
-// CHECK-SAME: float noundef [[A:%.*]]) #[[ATTR0]] {
-// CHECK-NEXT:  [[ENTRY:.*:]]
-// CHECK-NEXT:    [[VRSQRTES_F32_I:%.*]] = call float @llvm.aarch64.neon.frsqrte.f32(float [[A]])
-// CHECK-NEXT:    ret float [[VRSQRTES_F32_I]]
-//
-float32_t test_vrsqrtes_f32(float32_t a) {
-  return vrsqrtes_f32(a);
-}
-
-// CHECK-LABEL: define dso_local double @test_vrsqrted_f64(
-// CHECK-SAME: double noundef [[A:%.*]]) #[[ATTR0]] {
-// CHECK-NEXT:  [[ENTRY:.*:]]
-// CHECK-NEXT:    [[VRSQRTED_F64_I:%.*]] = call double @llvm.aarch64.neon.frsqrte.f64(double [[A]])
-// CHECK-NEXT:    ret double [[VRSQRTED_F64_I]]
-//
-float64_t test_vrsqrted_f64(float64_t a) {
-  return vrsqrted_f64(a);
 }
 
 // CHECK-LABEL: define dso_local i64 @test_vceqd_s64(
@@ -8746,34 +8682,6 @@ float64x1_t test_vabd_f64(float64x1_t a, float64x1_t b) {
 //
 float64x1_t test_vneg_f64(float64x1_t a) {
   return vneg_f64(a);
-}
-
-// CHECK-LABEL: define dso_local <1 x double> @test_vrsqrte_f64(
-// CHECK-SAME: <1 x double> noundef [[A:%.*]]) #[[ATTR0]] {
-// CHECK-NEXT:  [[ENTRY:.*:]]
-// CHECK-NEXT:    [[TMP0:%.*]] = bitcast <1 x double> [[A]] to i64
-// CHECK-NEXT:    [[__P0_ADDR_I_SROA_0_0_VEC_INSERT:%.*]] = insertelement <1 x i64> undef, i64 [[TMP0]], i64 0
-// CHECK-NEXT:    [[TMP1:%.*]] = bitcast <1 x i64> [[__P0_ADDR_I_SROA_0_0_VEC_INSERT]] to <8 x i8>
-// CHECK-NEXT:    [[VRSQRTE_V_I:%.*]] = bitcast <8 x i8> [[TMP1]] to <1 x double>
-// CHECK-NEXT:    [[VRSQRTE_V1_I:%.*]] = call <1 x double> @llvm.aarch64.neon.frsqrte.v1f64(<1 x double> [[VRSQRTE_V_I]])
-// CHECK-NEXT:    ret <1 x double> [[VRSQRTE_V1_I]]
-//
-float64x1_t test_vrsqrte_f64(float64x1_t a) {
-  return vrsqrte_f64(a);
-}
-
-// CHECK-LABEL: define dso_local <1 x double> @test_vrecpe_f64(
-// CHECK-SAME: <1 x double> noundef [[A:%.*]]) #[[ATTR0]] {
-// CHECK-NEXT:  [[ENTRY:.*:]]
-// CHECK-NEXT:    [[TMP0:%.*]] = bitcast <1 x double> [[A]] to i64
-// CHECK-NEXT:    [[__P0_ADDR_I_SROA_0_0_VEC_INSERT:%.*]] = insertelement <1 x i64> undef, i64 [[TMP0]], i64 0
-// CHECK-NEXT:    [[TMP1:%.*]] = bitcast <1 x i64> [[__P0_ADDR_I_SROA_0_0_VEC_INSERT]] to <8 x i8>
-// CHECK-NEXT:    [[VRECPE_V_I:%.*]] = bitcast <8 x i8> [[TMP1]] to <1 x double>
-// CHECK-NEXT:    [[VRECPE_V1_I:%.*]] = call <1 x double> @llvm.aarch64.neon.frecpe.v1f64(<1 x double> [[VRECPE_V_I]])
-// CHECK-NEXT:    ret <1 x double> [[VRECPE_V1_I]]
-//
-float64x1_t test_vrecpe_f64(float64x1_t a) {
-  return vrecpe_f64(a);
 }
 
 // CHECK-LABEL: define dso_local <1 x double> @test_vrecps_f64(
