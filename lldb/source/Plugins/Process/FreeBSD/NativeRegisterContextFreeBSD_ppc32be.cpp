@@ -33,6 +33,15 @@ static_assert(offsetof(reg, pc) == 36 * sizeof(reg::lr));
 static_assert(sizeof(fpreg) == 33 * sizeof(uint64_t));
 static_assert(offsetof(fpreg, fpscr) == 32 * sizeof(uint64_t));
 
+#if !defined(__powerpc64__)
+NativeRegisterContextFreeBSD *
+NativeRegisterContextFreeBSD::CreateHostNativeRegisterContextFreeBSD(
+    const ArchSpec &arch, NativeThreadFreeBSD &thread) {
+  assert(arch.GetMachine() == llvm::Triple::ppc);
+  return new NativeRegisterContextFreeBSD_ppc32be(arch, thread);
+}
+#endif
+
 NativeRegisterContextFreeBSD_ppc32be::NativeRegisterContextFreeBSD_ppc32be(
     const ArchSpec &arch, NativeThreadFreeBSD &thread)
     : NativeRegisterContext(

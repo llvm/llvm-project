@@ -80,15 +80,21 @@ class TestGdbRemoteRegisterPackets(gdbremote_testcase.GdbRemoteTestCaseBase):
 
         scratch = {"x86_64": "rax", "aarch64": "x9", "riscv64": "t0"}
         names = [scratch.get(arch, "r12")]
-        if self.getPlatform() == "freebsd" and arch == "riscv64" and "ft0" in by_name:
-            names.append("ft0")
+        if self.getPlatform() == "freebsd":
+            if arch == "riscv64" and "ft0" in by_name:
+                names.append("ft0")
+            if arch in ("powerpc64", "powerpc64le"):
+                # vs0 spans the FP and VSX sets. vr0 exercises VMX separately.
+                names.append("vs0" if "vs0" in by_name else "f0")
+                if "vr0" in by_name:
+                    names.append("vr0")
 
         original = {}
         changed = {}
         for name in names:
             reg = by_name[name]
             value = read(reg)
-            self.assertEqual(len(value), 16)
+            self.assertEqual(len(value), 32 if name in ("vs0", "vr0") else 16)
             self.assertEqual(field(before, reg), value)
             original[name] = value
             changed[name] = bytes(b ^ 0x5A for b in bytes.fromhex(value)).hex()
@@ -107,6 +113,11 @@ class TestGdbRemoteRegisterPackets(gdbremote_testcase.GdbRemoteTestCaseBase):
             for name, value in changed.items():
                 self.assertEqual(field(packet, by_name[name]), value)
                 self.assertEqual(read(by_name[name]), value)
+            if "vs0" in changed:
+                # f0 supplies the high doubleword in either byte order.
+                high = 0 if arch == "powerpc64" else 16
+                self.assertEqual(read(by_name["f0"]), changed["vs0"][high : high + 16])
+                self.assertEqual(read(by_name["vs32"]), changed["vr0"])
         finally:
             self.reset_test_sequence()
             self.add_QRestoreRegisterState_packets(state)

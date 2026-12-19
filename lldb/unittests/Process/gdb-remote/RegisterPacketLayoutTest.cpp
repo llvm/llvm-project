@@ -8,6 +8,7 @@
 
 #include "Plugins/Process/gdb-remote/RegisterPacketLayout.h"
 #include "Plugins/Process/Linux/RegisterPacketOffsets_riscv64.h"
+#include "lldb/Register/PPC64/FreeBSD.h"
 #include "llvm/Testing/Support/Error.h"
 #include "gtest/gtest.h"
 
@@ -32,6 +33,43 @@ Description(std::vector<RegisterDescriptor> registers) {
       cantFail(RegisterSchema::Build(std::move(registers))));
 }
 } // namespace
+
+TEST(RegisterPacketLayoutTest, FreeBSDPPC64NativeRegisterOrder) {
+  using namespace registers::ppc64;
+  for (auto order : {lldb::eByteOrderBig, lldb::eByteOrderLittle}) {
+    for (auto vectors :
+         {VectorState::None, VectorState::VMX, VectorState::VSX}) {
+      SCOPED_TRACE(order);
+      SCOPED_TRACE(static_cast<int>(vectors));
+      auto layout =
+          cantFail(registers::ppc64::freebsd::CreateLayout({order, vectors}));
+      auto schema = layout.GetSchema();
+      auto packet = cantFail(RegisterPacketLayout::Create(
+          schema, schema->GetUserRegisters(), order));
+      // The kernel always stores pc last. On the wire it follows r31 on LE.
+      EXPECT_EQ(schema->Find("msr"), nullptr);
+      EXPECT_EQ(packet.GetWireNumber(id::PC),
+                order == lldb::eByteOrderBig ? 36u : 32u);
+      EXPECT_EQ(packet.GetWireNumber(id::LR), 34u);
+      EXPECT_EQ(packet.GetWireNumber(id::FPSCR), 69u);
+      if (vectors == VectorState::None) {
+        EXPECT_EQ(packet.GetEntries().size(), 70u);
+        EXPECT_EQ(packet.GetWireNumber(id::VR(0)), std::nullopt);
+      } else {
+        EXPECT_EQ(packet.GetEntries().size(),
+                  vectors == VectorState::VSX ? 168u : 104u);
+        EXPECT_EQ(packet.GetWireNumber(id::VR(0)), 70u);
+        EXPECT_EQ(packet.GetWireNumber(id::VRSAVE), 103u);
+      }
+      if (vectors == VectorState::VSX) {
+        EXPECT_EQ(packet.GetWireNumber(id::VS(0)), 104u);
+        EXPECT_EQ(packet.GetWireNumber(id::VS(63)), 167u);
+      } else {
+        EXPECT_EQ(packet.GetWireNumber(id::VS(0)), std::nullopt);
+      }
+    }
+  }
+}
 
 TEST(RegisterPacketLayoutTest, ResolvesForwardAliasesWithoutCopyingMetadata) {
   auto high = Register("high", RegisterID{20}, 1);

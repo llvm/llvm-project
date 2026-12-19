@@ -28,10 +28,12 @@
 #include "lldb/Register/ARM64/Schema.h"
 #include "lldb/Register/PPC32/FreeBSD.h"
 #include "lldb/Register/PPC32/ID.h"
+#include "lldb/Register/PPC64/FreeBSD.h"
 #include "lldb/Register/X86_32/FreeBSD.h"
 #include "lldb/Register/X86_32/ID.h"
 #include "lldb/Register/X86_64/FreeBSD.h"
 #include "lldb/Register/X86_64/ID.h"
+#include "lldb/Utility/Endian.h"
 
 using namespace lldb;
 using namespace lldb_private;
@@ -414,7 +416,7 @@ TEST(RegisterLayoutFreeBSDNativeTest, ARM64) {
 
 #define EXPECT_GPR_PPC(lldb_reg, fbsd_reg)                                     \
   EXPECT_THAT(GetRegParams(reg_ctx, registers::ppc32::id::gpr_##lldb_reg),     \
-              ::testing::Pair(offsetof(reg, fbsd_reg), sizeof(reg::fbsd_reg)))
+              ::testing::Pair(offsetof(reg, fbsd_reg) + low_word, 4u))
 #define EXPECT_FPU_PPC(lldb_reg, fbsd_reg)                                     \
   EXPECT_THAT(                                                                 \
       GetRegParams(reg_ctx, registers::ppc32::id::fpr_##lldb_reg),             \
@@ -422,8 +424,10 @@ TEST(RegisterLayoutFreeBSDNativeTest, ARM64) {
 
 TEST(RegisterLayoutFreeBSDNativeTest, PPC32BE) {
   ArchSpec arch{"powerpc-unknown-freebsd"};
-  auto reg_ctx = llvm::cantFail(
-      registers::ppc32::freebsd::CreateLayout({arch.GetByteOrder()}));
+  // A 64-bit tracer receives the 32-bit value in the low half of each slot.
+  constexpr size_t low_word = sizeof(reg::lr) - 4;
+  auto reg_ctx = llvm::cantFail(registers::ppc32::freebsd::CreateLayout(
+      {arch.GetByteOrder(), sizeof(reg::lr)}));
 
   EXPECT_GPR_PPC(r0, fixreg[0]);
   EXPECT_GPR_PPC(r1, fixreg[1]);
@@ -499,3 +503,48 @@ TEST(RegisterLayoutFreeBSDNativeTest, PPC32BE) {
 }
 
 #endif // defined(__powerpc__)
+
+#if defined(__powerpc64__)
+TEST(RegisterLayoutFreeBSDNativeTest, PPC64) {
+  using namespace registers::ppc64;
+  using namespace registers::ppc64::freebsd;
+  const auto order = endian::InlHostByteOrder();
+  auto layout = llvm::cantFail(CreateLayout({order, VectorState::VSX}));
+  EXPECT_EQ(layout.GetBufferSize(buffer::GPR), sizeof(reg));
+  EXPECT_EQ(layout.GetBufferSize(buffer::FPR), sizeof(fpreg));
+  EXPECT_EQ(layout.GetBufferSize(buffer::VMX), sizeof(vmxreg));
+  EXPECT_EQ(layout.GetBufferSize(buffer::VSX), 32 * sizeof(uint64_t));
+
+  auto check = [&](RegisterID id, RegisterBufferID buffer, size_t offset,
+                   size_t size) {
+    const auto *location = layout.Find(id);
+    ASSERT_NE(location, nullptr);
+    auto mappings = location->GetMappings();
+    ASSERT_EQ(mappings.size(), 1u);
+    EXPECT_EQ(mappings.front().buffer, buffer);
+    EXPECT_EQ(mappings.front().byte_offset, offset);
+    EXPECT_EQ(mappings.front().byte_size, size);
+  };
+  for (unsigned i = 0; i != 32; ++i) {
+    SCOPED_TRACE(i);
+    check(id::R(i), buffer::GPR,
+          offsetof(reg, fixreg) + i * sizeof(reg::fixreg[0]),
+          sizeof(reg::fixreg[0]));
+    check(id::F(i), buffer::FPR,
+          offsetof(fpreg, fpreg) + i * sizeof(fpreg::fpreg[0]),
+          sizeof(fpreg::fpreg[0]));
+    size_t vr = offsetof(vmxreg, vr) + i * sizeof(vmxreg::vr[0]);
+    check(id::VR(i), buffer::VMX, vr, sizeof(vmxreg::vr[0]));
+    check(id::VS(i + 32), buffer::VMX, vr, sizeof(vmxreg::vr[0]));
+  }
+  check(id::LR, buffer::GPR, offsetof(reg, lr), sizeof(reg::lr));
+  check(id::CR, buffer::GPR, offsetof(reg, cr), sizeof(reg::cr));
+  check(id::XER, buffer::GPR, offsetof(reg, xer), sizeof(reg::xer));
+  check(id::CTR, buffer::GPR, offsetof(reg, ctr), sizeof(reg::ctr));
+  check(id::PC, buffer::GPR, offsetof(reg, pc), sizeof(reg::pc));
+  check(id::FPSCR, buffer::FPR, offsetof(fpreg, fpscr), sizeof(fpreg::fpscr));
+  check(id::VSCR, buffer::VMX, offsetof(vmxreg, vscr), sizeof(vmxreg::vscr));
+  check(id::VRSAVE, buffer::VMX, offsetof(vmxreg, vrsave),
+        sizeof(vmxreg::vrsave));
+}
+#endif // defined(__powerpc64__)
