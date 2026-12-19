@@ -28700,15 +28700,10 @@ SDValue DAGCombiner::visitVECTOR_DEINTERLEAVE(SDNode *N) {
 
   // Canonicalize shuffle undef, undef -> {undef, undef, ..}
   // A result can take lanes from any operand, so all operands must be undef.
-  bool AllPoison = true;
-  if (all_of(N->op_values(), [&AllPoison](SDValue Op) {
-        AllPoison &= Op.getOpcode() == ISD::POISON;
-        return Op.isUndef();
-      })) {
-    SDLoc DL(N);
-    SDValue Res = AllPoison ? DAG.getPOISON(VT) : DAG.getUNDEF(VT);
-    SmallVector<SDValue> Ops(N->getNumValues(), Res);
-    return DAG.getMergeValues(Ops, DL);
+  SmallVector<SDValue> Ops(N->ops());
+  if (SDValue Undef = DAG.foldAllUndefOrPoison(VT, Ops)) {
+    SmallVector<SDValue> Results(N->getNumValues(), Undef);
+    return DAG.getMergeValues(Results, SDLoc(N));
   }
 
   return SDValue();
