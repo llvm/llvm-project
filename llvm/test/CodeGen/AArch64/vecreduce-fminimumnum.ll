@@ -108,16 +108,14 @@ define half @test_v4f16(<4 x half> %a) nounwind {
 ; CHECK-FP:       // %bb.0:
 ; CHECK-FP-NEXT:    // kill: def $d0 killed $d0 def $q0
 ; CHECK-FP-NEXT:    mov h1, v0.h[1]
-; CHECK-FP-NEXT:    fminnm h2, h0, h0
-; CHECK-FP-NEXT:    mov h3, v0.h[2]
+; CHECK-FP-NEXT:    mov h2, v0.h[2]
+; CHECK-FP-NEXT:    fminnm h3, h0, h0
 ; CHECK-FP-NEXT:    mov h0, v0.h[3]
 ; CHECK-FP-NEXT:    fminnm h1, h1, h1
+; CHECK-FP-NEXT:    fminnm h2, h2, h2
 ; CHECK-FP-NEXT:    fminnm h0, h0, h0
-; CHECK-FP-NEXT:    fminnm h1, h2, h1
-; CHECK-FP-NEXT:    fminnm h2, h3, h3
-; CHECK-FP-NEXT:    fminnm h1, h1, h1
+; CHECK-FP-NEXT:    fminnm h1, h3, h1
 ; CHECK-FP-NEXT:    fminnm h1, h1, h2
-; CHECK-FP-NEXT:    fminnm h1, h1, h1
 ; CHECK-FP-NEXT:    fminnm h0, h1, h0
 ; CHECK-FP-NEXT:    ret
   %b = call half @llvm.vector.reduce.fminimumnum.v4f16(<4 x half> %a)
@@ -167,32 +165,26 @@ define half @test_v8f16(<8 x half> %a) nounwind {
 ; CHECK-FP-LABEL: test_v8f16:
 ; CHECK-FP:       // %bb.0:
 ; CHECK-FP-NEXT:    mov h1, v0.h[1]
-; CHECK-FP-NEXT:    fminnm h2, h0, h0
-; CHECK-FP-NEXT:    mov h3, v0.h[2]
+; CHECK-FP-NEXT:    mov h2, v0.h[2]
+; CHECK-FP-NEXT:    fminnm h3, h0, h0
+; CHECK-FP-NEXT:    mov h4, v0.h[3]
 ; CHECK-FP-NEXT:    fminnm h1, h1, h1
-; CHECK-FP-NEXT:    fminnm h1, h2, h1
-; CHECK-FP-NEXT:    fminnm h2, h3, h3
-; CHECK-FP-NEXT:    mov h3, v0.h[3]
-; CHECK-FP-NEXT:    fminnm h1, h1, h1
-; CHECK-FP-NEXT:    fminnm h1, h1, h2
-; CHECK-FP-NEXT:    fminnm h2, h3, h3
+; CHECK-FP-NEXT:    fminnm h2, h2, h2
+; CHECK-FP-NEXT:    fminnm h1, h3, h1
 ; CHECK-FP-NEXT:    mov h3, v0.h[4]
-; CHECK-FP-NEXT:    fminnm h1, h1, h1
 ; CHECK-FP-NEXT:    fminnm h1, h1, h2
-; CHECK-FP-NEXT:    fminnm h2, h3, h3
-; CHECK-FP-NEXT:    mov h3, v0.h[5]
-; CHECK-FP-NEXT:    fminnm h1, h1, h1
+; CHECK-FP-NEXT:    fminnm h2, h4, h4
+; CHECK-FP-NEXT:    mov h4, v0.h[5]
 ; CHECK-FP-NEXT:    fminnm h1, h1, h2
 ; CHECK-FP-NEXT:    fminnm h2, h3, h3
 ; CHECK-FP-NEXT:    mov h3, v0.h[6]
 ; CHECK-FP-NEXT:    mov h0, v0.h[7]
-; CHECK-FP-NEXT:    fminnm h1, h1, h1
+; CHECK-FP-NEXT:    fminnm h1, h1, h2
+; CHECK-FP-NEXT:    fminnm h2, h4, h4
 ; CHECK-FP-NEXT:    fminnm h0, h0, h0
 ; CHECK-FP-NEXT:    fminnm h1, h1, h2
 ; CHECK-FP-NEXT:    fminnm h2, h3, h3
-; CHECK-FP-NEXT:    fminnm h1, h1, h1
 ; CHECK-FP-NEXT:    fminnm h1, h1, h2
-; CHECK-FP-NEXT:    fminnm h1, h1, h1
 ; CHECK-FP-NEXT:    fminnm h0, h1, h0
 ; CHECK-FP-NEXT:    ret
   %b = call half @llvm.vector.reduce.fminimumnum.v8f16(<8 x half> %a)
@@ -319,16 +311,14 @@ define float @test_v4f32(<4 x float> %a) nounwind {
 ; CHECK-LABEL: test_v4f32:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    mov s1, v0.s[1]
-; CHECK-NEXT:    fminnm s2, s0, s0
-; CHECK-NEXT:    mov s3, v0.s[2]
+; CHECK-NEXT:    mov s2, v0.s[2]
+; CHECK-NEXT:    fminnm s3, s0, s0
 ; CHECK-NEXT:    mov s0, v0.s[3]
 ; CHECK-NEXT:    fminnm s1, s1, s1
+; CHECK-NEXT:    fminnm s2, s2, s2
 ; CHECK-NEXT:    fminnm s0, s0, s0
-; CHECK-NEXT:    fminnm s1, s2, s1
-; CHECK-NEXT:    fminnm s2, s3, s3
-; CHECK-NEXT:    fminnm s1, s1, s1
+; CHECK-NEXT:    fminnm s1, s3, s1
 ; CHECK-NEXT:    fminnm s1, s1, s2
-; CHECK-NEXT:    fminnm s1, s1, s1
 ; CHECK-NEXT:    fminnm s0, s1, s0
 ; CHECK-NEXT:    ret
   %b = call float @llvm.vector.reduce.fminimumnum.v4f32(<4 x float> %a)
@@ -501,7 +491,6 @@ define float @test_v3f32(<3 x float> %a) nounwind {
 ; CHECK-NEXT:    fminnm s1, s1, s1
 ; CHECK-NEXT:    fminnm s0, s0, s0
 ; CHECK-NEXT:    fminnm s1, s2, s1
-; CHECK-NEXT:    fminnm s1, s1, s1
 ; CHECK-NEXT:    fminnm s0, s1, s0
 ; CHECK-NEXT:    ret
   %b = call float @llvm.vector.reduce.fminimumnum.v3f32(<3 x float> %a)
@@ -517,7 +506,6 @@ define float @test_v3f32_ninf(<3 x float> %a) nounwind {
 ; CHECK-NEXT:    fminnm s1, s1, s1
 ; CHECK-NEXT:    fminnm s0, s0, s0
 ; CHECK-NEXT:    fminnm s1, s2, s1
-; CHECK-NEXT:    fminnm s1, s1, s1
 ; CHECK-NEXT:    fminnm s0, s1, s0
 ; CHECK-NEXT:    ret
   %b = call ninf float @llvm.vector.reduce.fminimumnum.v3f32(<3 x float> %a)

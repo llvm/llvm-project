@@ -6596,15 +6596,23 @@ bool SelectionDAG::isKnownNeverNaN(SDValue Op, const APInt &DemandedElts,
     // TODO: Refine on operand
     return false;
   }
-  case ISD::FMINNUM:
-  case ISD::FMAXNUM:
   case ISD::FMINIMUMNUM:
   case ISD::FMAXIMUMNUM: {
+    // If either operand is a number, the result cannot be a NaN.
+    if (isKnownNeverNaN(Op.getOperand(0), DemandedElts, false, Depth + 1) ||
+        isKnownNeverNaN(Op.getOperand(1), DemandedElts, false, Depth + 1))
+      return true;
+    // If both operands are NaNs, either one may propagate unchanged.
+    return SNaN &&
+           isKnownNeverSNaN(Op.getOperand(0), DemandedElts, Depth + 1) &&
+           isKnownNeverSNaN(Op.getOperand(1), DemandedElts, Depth + 1);
+  }
+  case ISD::FMINNUM:
+  case ISD::FMAXNUM:
     // Only one needs to be known not-nan, since it will be returned if the
     // other ends up being one.
     return isKnownNeverNaN(Op.getOperand(0), DemandedElts, SNaN, Depth + 1) ||
            isKnownNeverNaN(Op.getOperand(1), DemandedElts, SNaN, Depth + 1);
-  }
   case ISD::FMINNUM_IEEE:
   case ISD::FMAXNUM_IEEE: {
     if (SNaN)

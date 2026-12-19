@@ -9,6 +9,106 @@ declare double @llvm.maximumnum.f64(double, double)
 declare float @llvm.minimumnum.f32(float, float)
 declare double @llvm.minimumnum.f64(double, double)
 
+define float @minimumnum_chain(float %a, float %b, float %c, float %d) {
+; LA32F-LABEL: minimumnum_chain:
+; LA32F:       # %bb.0:
+; LA32F-NEXT:    fmax.s $fa1, $fa1, $fa1
+; LA32F-NEXT:    fmax.s $fa0, $fa0, $fa0
+; LA32F-NEXT:    fmin.s $fa0, $fa0, $fa1
+; LA32F-NEXT:    fmax.s $fa1, $fa3, $fa3
+; LA32F-NEXT:    fmax.s $fa2, $fa2, $fa2
+; LA32F-NEXT:    fmin.s $fa1, $fa2, $fa1
+; LA32F-NEXT:    fmin.s $fa0, $fa0, $fa1
+; LA32F-NEXT:    ret
+;
+; LA32D-LABEL: minimumnum_chain:
+; LA32D:       # %bb.0:
+; LA32D-NEXT:    fmax.s $fa1, $fa1, $fa1
+; LA32D-NEXT:    fmax.s $fa0, $fa0, $fa0
+; LA32D-NEXT:    fmin.s $fa0, $fa0, $fa1
+; LA32D-NEXT:    fmax.s $fa1, $fa3, $fa3
+; LA32D-NEXT:    fmax.s $fa2, $fa2, $fa2
+; LA32D-NEXT:    fmin.s $fa1, $fa2, $fa1
+; LA32D-NEXT:    fmin.s $fa0, $fa0, $fa1
+; LA32D-NEXT:    ret
+;
+; LA64F-LABEL: minimumnum_chain:
+; LA64F:       # %bb.0:
+; LA64F-NEXT:    fmax.s $fa1, $fa1, $fa1
+; LA64F-NEXT:    fmax.s $fa0, $fa0, $fa0
+; LA64F-NEXT:    fmin.s $fa0, $fa0, $fa1
+; LA64F-NEXT:    fmax.s $fa1, $fa3, $fa3
+; LA64F-NEXT:    fmax.s $fa2, $fa2, $fa2
+; LA64F-NEXT:    fmin.s $fa1, $fa2, $fa1
+; LA64F-NEXT:    fmin.s $fa0, $fa0, $fa1
+; LA64F-NEXT:    ret
+;
+; LA64D-LABEL: minimumnum_chain:
+; LA64D:       # %bb.0:
+; LA64D-NEXT:    fmax.s $fa1, $fa1, $fa1
+; LA64D-NEXT:    fmax.s $fa0, $fa0, $fa0
+; LA64D-NEXT:    fmin.s $fa0, $fa0, $fa1
+; LA64D-NEXT:    fmax.s $fa1, $fa3, $fa3
+; LA64D-NEXT:    fmax.s $fa2, $fa2, $fa2
+; LA64D-NEXT:    fmin.s $fa1, $fa2, $fa1
+; LA64D-NEXT:    fmin.s $fa0, $fa0, $fa1
+; LA64D-NEXT:    ret
+  %ab = call float @llvm.minimumnum.f32(float %a, float %b)
+  %cd = call float @llvm.minimumnum.f32(float %c, float %d)
+  %result = call float @llvm.minimumnum.f32(float %ab, float %cd)
+  ret float %result
+}
+
+define float @maximumnum_chain(float %a, float %b, float %c, float %d) {
+; LA32F-LABEL: maximumnum_chain:
+; LA32F:       # %bb.0:
+; LA32F-NEXT:    fmax.s $fa1, $fa1, $fa1
+; LA32F-NEXT:    fmax.s $fa0, $fa0, $fa0
+; LA32F-NEXT:    fmax.s $fa0, $fa0, $fa1
+; LA32F-NEXT:    fmax.s $fa1, $fa3, $fa3
+; LA32F-NEXT:    fmax.s $fa2, $fa2, $fa2
+; LA32F-NEXT:    fmax.s $fa1, $fa2, $fa1
+; LA32F-NEXT:    fmax.s $fa0, $fa0, $fa1
+; LA32F-NEXT:    ret
+;
+; LA32D-LABEL: maximumnum_chain:
+; LA32D:       # %bb.0:
+; LA32D-NEXT:    fmax.s $fa1, $fa1, $fa1
+; LA32D-NEXT:    fmax.s $fa0, $fa0, $fa0
+; LA32D-NEXT:    fmax.s $fa0, $fa0, $fa1
+; LA32D-NEXT:    fmax.s $fa1, $fa3, $fa3
+; LA32D-NEXT:    fmax.s $fa2, $fa2, $fa2
+; LA32D-NEXT:    fmax.s $fa1, $fa2, $fa1
+; LA32D-NEXT:    fmax.s $fa0, $fa0, $fa1
+; LA32D-NEXT:    ret
+;
+; LA64F-LABEL: maximumnum_chain:
+; LA64F:       # %bb.0:
+; LA64F-NEXT:    fmax.s $fa1, $fa1, $fa1
+; LA64F-NEXT:    fmax.s $fa0, $fa0, $fa0
+; LA64F-NEXT:    fmax.s $fa0, $fa0, $fa1
+; LA64F-NEXT:    fmax.s $fa1, $fa3, $fa3
+; LA64F-NEXT:    fmax.s $fa2, $fa2, $fa2
+; LA64F-NEXT:    fmax.s $fa1, $fa2, $fa1
+; LA64F-NEXT:    fmax.s $fa0, $fa0, $fa1
+; LA64F-NEXT:    ret
+;
+; LA64D-LABEL: maximumnum_chain:
+; LA64D:       # %bb.0:
+; LA64D-NEXT:    fmax.s $fa1, $fa1, $fa1
+; LA64D-NEXT:    fmax.s $fa0, $fa0, $fa0
+; LA64D-NEXT:    fmax.s $fa0, $fa0, $fa1
+; LA64D-NEXT:    fmax.s $fa1, $fa3, $fa3
+; LA64D-NEXT:    fmax.s $fa2, $fa2, $fa2
+; LA64D-NEXT:    fmax.s $fa1, $fa2, $fa1
+; LA64D-NEXT:    fmax.s $fa0, $fa0, $fa1
+; LA64D-NEXT:    ret
+  %ab = call float @llvm.maximumnum.f32(float %a, float %b)
+  %cd = call float @llvm.maximumnum.f32(float %c, float %d)
+  %result = call float @llvm.maximumnum.f32(float %ab, float %cd)
+  ret float %result
+}
+
 define float @maximumnum_float(float %x, float %y) {
 ;
 ; LA32F-LABEL: maximumnum_float:

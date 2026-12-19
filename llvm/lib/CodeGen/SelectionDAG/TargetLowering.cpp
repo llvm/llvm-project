@@ -10933,12 +10933,30 @@ SDValue TargetLowering::expandFMINIMUMNUM_FMAXIMUMNUM(SDNode *Node,
 
   if (isOperationLegalOrCustom(NewOp, VT)) {
     if (!Flags.hasNoNaNs()) {
+      auto NeedsQuieting = [&](SDValue Op) {
+        if (DAG.isKnownNeverSNaN(Op))
+          return false;
+
+        // Operation legalization can visit this node before its operands.
+        // A scalar minimumNumber/maximumNumber marked Expand will also take
+        // this path if its corresponding IEEE operation is legal, which
+        // guarantees that its result is quiet.
+        unsigned OpOpc = Op.getOpcode();
+        if (!VT.isVector() &&
+            (OpOpc == ISD::FMINIMUMNUM || OpOpc == ISD::FMAXIMUMNUM) &&
+            getOperationAction(OpOpc, VT) == Expand) {
+          unsigned IEEEOp =
+              OpOpc == ISD::FMINIMUMNUM ? ISD::FMINNUM_IEEE : ISD::FMAXNUM_IEEE;
+          return !isOperationLegal(IEEEOp, VT);
+        }
+        return true;
+      };
       // Insert canonicalizes if it's possible we need to quiet to get correct
       // sNaN behavior.
-      if (!DAG.isKnownNeverSNaN(LHS)) {
+      if (NeedsQuieting(LHS)) {
         LHS = DAG.getNode(ISD::FCANONICALIZE, DL, VT, LHS, Flags);
       }
-      if (!DAG.isKnownNeverSNaN(RHS)) {
+      if (NeedsQuieting(RHS)) {
         RHS = DAG.getNode(ISD::FCANONICALIZE, DL, VT, RHS, Flags);
       }
     }
