@@ -323,6 +323,12 @@ add_macro_header(
 )
 
 add_macro_header(
+  sys_msg_macros
+  HDR
+    sys-msg-macros.h
+)
+
+add_macro_header(
   sys_sem_macros
   HDR
     sys-sem-macros.h
