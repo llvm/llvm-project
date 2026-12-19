@@ -73,8 +73,8 @@ static cl::opt<bool>
 
 static cl::opt<bool> JTFootprintReductionFlag(
     "jt-footprint-reduction",
-    cl::desc("make jump tables size smaller at the cost of using more "
-             "instructions at jump sites"),
+    cl::desc("reduce jump table entry size or shorten dispatch on x86 "
+             "binaries with a fixed load address"),
     cl::cat(BoltOptCategory));
 
 cl::opt<bool>
