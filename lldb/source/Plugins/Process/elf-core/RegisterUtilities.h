@@ -13,6 +13,7 @@
 #include "lldb/Utility/DataExtractor.h"
 #include "lldb/Utility/RegisterInfo.h"
 #include "llvm/BinaryFormat/ELF.h"
+#include <optional>
 
 namespace lldb_private {
 /// Core files PT_NOTE segment descriptor types
@@ -188,6 +189,12 @@ struct CoreNote {
   DataExtractor data;
 };
 
+/// Extract pr_reg from a Linux NT_PRSTATUS descriptor, excluding pr_fpvalid
+/// and trailing alignment. The caller has already parsed the status prefix.
+llvm::Expected<DataExtractor> ExtractLinuxGPR(const DataExtractor &status,
+                                              size_t header_size,
+                                              llvm::Triple::ArchType machine);
+
 // A structure describing how to find a register set in a core file from a given
 // OS.
 struct RegsetDesc {
@@ -200,14 +207,14 @@ struct RegsetDesc {
 
   // The note type under which the register set can be found.
   uint32_t Note;
+
+  // Optional alternative with a compatible byte layout. Never infer that an
+  // OS-wide default can be used by an architecture-specific decoder.
+  std::optional<uint32_t> CompatibleNote = std::nullopt;
 };
 
-// Returns the register set in Notes which corresponds to the specified Triple
-// according to the list of register set descriptions in RegsetDescs. The list
-// is scanned linearly, so you can use a more specific entry (e.g. linux-i386)
-// to override a more general entry (e.g. general linux), as long as you place
-// it earlier in the list. If a register set is not found, it returns an empty
-// DataExtractor.
+/// An architecture-specific rule overrides the OS default. Prefer its primary
+/// note even if the compatible alternative occurs earlier in the core.
 DataExtractor getRegset(llvm::ArrayRef<CoreNote> Notes,
                         const llvm::Triple &Triple,
                         llvm::ArrayRef<RegsetDesc> RegsetDescs);
@@ -229,7 +236,10 @@ constexpr RegsetDesc FPR_Desc[] = {
     // In a i386 core file NT_FPREGSET is present, but it's not the result
     // of the FXSAVE instruction like in 64 bit files.
     // The result from FXSAVE is in NT_PRXFPREG for i386 core files
-    {llvm::Triple::Linux, llvm::Triple::x86, llvm::ELF::NT_PRXFPREG},
+    // XSAVE also starts with the FXSAVE image. The old i386 FPREGSET is
+    // FSAVE and must never be passed to this decoder.
+    {llvm::Triple::Linux, llvm::Triple::x86, llvm::ELF::NT_PRXFPREG,
+     llvm::ELF::NT_X86_XSTATE},
     {llvm::Triple::Linux, llvm::Triple::UnknownArch, llvm::ELF::NT_FPREGSET},
     {llvm::Triple::NetBSD, llvm::Triple::aarch64, NETBSD::AARCH64::NT_FPREGS},
     {llvm::Triple::NetBSD, llvm::Triple::x86, NETBSD::I386::NT_FPREGS},

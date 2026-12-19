@@ -16,7 +16,6 @@
 #include "lldb/Core/ModuleSpec.h"
 #include "lldb/Core/PluginManager.h"
 #include "lldb/Core/Section.h"
-#include "lldb/Register/RISCV/Linux.h"
 #include "lldb/Target/DynamicLoader.h"
 #include "lldb/Target/MemoryRegionInfo.h"
 #include "lldb/Target/Target.h"
@@ -1122,7 +1121,6 @@ llvm::Error ProcessElfCore::parseLinuxNotes(llvm::ArrayRef<CoreNote> notes) {
 
     if ((note.info.n_type == ELF::NT_PRSTATUS && have_prstatus) ||
         (note.info.n_type == ELF::NT_PRPSINFO && have_prpsinfo)) {
-      assert(thread_data.gpregset.GetByteSize() > 0);
       // Add the new thread to thread list
       m_thread_data.push_back(thread_data);
       thread_data = ThreadData();
@@ -1139,15 +1137,11 @@ llvm::Error ProcessElfCore::parseLinuxNotes(llvm::ArrayRef<CoreNote> notes) {
         return status.ToError();
       thread_data.prstatus_sig = prstatus.pr_cursig;
       thread_data.tid = prstatus.pr_pid;
-      uint32_t header_size = ELFLinuxPrStatus::GetSize(arch);
-      size_t len = note.data.GetByteSize() - header_size;
-      if (arch.GetMachine() == llvm::Triple::riscv64) {
-        // Exclude pr_fpvalid and any trailing alignment bytes.
-        if (len < registers::riscv::linux_::GPRSize)
-          return llvm::createStringError("truncated Linux RV64 NT_PRSTATUS");
-        len = registers::riscv::linux_::GPRSize;
-      }
-      thread_data.gpregset = DataExtractor(note.data, header_size, len);
+      auto gpr = ExtractLinuxGPR(note.data, ELFLinuxPrStatus::GetSize(arch),
+                                 arch.GetMachine());
+      if (!gpr)
+        return gpr.takeError();
+      thread_data.gpregset = *gpr;
       break;
     }
     case ELF::NT_PRPSINFO: {
