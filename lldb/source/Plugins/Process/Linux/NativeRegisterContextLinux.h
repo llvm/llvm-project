@@ -118,7 +118,12 @@ protected:
   virtual size_t GetFPRSize() = 0;
 
   virtual uint32_t GetPtraceOffset(uint32_t reg_index) {
-    return GetRegisterInfoAtIndex(reg_index)->byte_offset;
+    const auto *reg = GetSchema()->Find(
+        GetSchemaOrEmpty()->GetRegisterAtIndex(reg_index)->name);
+    const auto *location = GetLayout().Find(reg->id);
+    assert(location && location->GetMappings().size() == 1);
+
+    return location->GetMappings().front().byte_offset;
   }
 
   // The Do*** functions are executed on the privileged thread and can perform

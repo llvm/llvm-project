@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "../X86/Native.h"
 #include "lldb/Register/X86_32/Linux.h"
 #include "lldb/Register/X86_32/Schema.h"
 #include "lldb/Register/X86_64/Linux.h"
@@ -115,6 +116,11 @@ registers::x86_32::linux_::CreateLayout(const Config &options) {
       GetGPRWidths(reg_ids::k_num_registers, get_field));
   if (!schema)
     return schema.takeError();
+  if (options.native) {
+    schema = BuildLinuxSchema(**schema, *options.native, id::GS_BASE);
+    if (!schema)
+      return schema.takeError();
+  }
   RegisterLayoutBuilder builder(*schema, lldb::eByteOrderLittle);
 
   builder.AddBuffer(buffer::GPR, gpr_size);

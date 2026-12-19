@@ -168,3 +168,30 @@ TEST(RegisterLayout_x86Test, PerOSLayoutsDescribeTheSameHardwareFormats) {
     EXPECT_EQ(description.Find("fs_base") != nullptr, test.segment_bases);
   }
 }
+
+TEST(RegisterLayout_x86Test, LinuxNativePresentationTracksXState) {
+  registers::x86_32::linux_::Config config;
+  config.native = registers::x86::NativeFeatures{false, false};
+  auto base = cantFail(registers::x86_32::linux_::CreateLayout(config));
+  auto schema = base.GetSchema();
+  ASSERT_EQ(schema->GetGroups().size(), 2u);
+  auto *tp = schema->Find("gs_base");
+  ASSERT_NE(tp, nullptr);
+  EXPECT_EQ(tp->numbers[lldb::eRegisterKindGeneric],
+            uint32_t(LLDB_REGNUM_GENERIC_TP));
+  EXPECT_EQ(schema->GetUserRegisters().back(), tp->id);
+  EXPECT_EQ(base.Find(tp->id), nullptr);
+  config.native->avx = true;
+  auto avx = cantFail(registers::x86_32::linux_::CreateLayout(config));
+  EXPECT_NE(avx.GetSchema()->FindGroup("avx"), nullptr);
+  EXPECT_EQ(avx.GetSchema()->FindGroup("mpx"), nullptr);
+  EXPECT_EQ(
+      avx.GetSchema()->GetUserRegisters()[registers::x86_32::id::k_first_avx],
+      tp->id);
+  registers::x86_64::linux_::Config wide;
+  wide.native = registers::x86::NativeFeatures{true, true};
+  auto all = cantFail(registers::x86_64::linux_::CreateLayout(wide));
+  EXPECT_NE(all.GetSchema()->FindGroup("mpx"), nullptr);
+  EXPECT_EQ(all.GetSchema()->FindGroup("dbr"), nullptr);
+  EXPECT_NE(all.GetSchema()->Find("dr0"), nullptr);
+}

@@ -105,6 +105,12 @@ enum class GPRMode { Native, Compat64 };
 
 enum class Presentation { Core, Native };
 
+/// XSAVE components available to a live Linux thread.
+struct NativeFeatures {
+  bool avx;
+  bool mpx;
+};
+
 using GPRLookup =
     llvm::function_ref<std::optional<RegisterByteMapping>(RegisterID)>;
 

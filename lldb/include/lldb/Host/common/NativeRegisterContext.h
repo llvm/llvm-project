@@ -27,6 +27,9 @@ class NativeRegisterContext
 public:
   // Constructors and Destructors
   NativeRegisterContext(NativeThreadProtocol &thread);
+  /// For backends that must probe the thread before selecting a layout.
+  NativeRegisterContext(NativeThreadProtocol &thread, const ArchSpec &arch)
+      : m_thread(thread), m_arch(arch) {}
   NativeRegisterContext(NativeThreadProtocol &thread, const ArchSpec &arch,
                         RegisterLayout layout);
 

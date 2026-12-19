@@ -14,9 +14,13 @@ namespace lldb_private::registers::x86_32::linux_ {
 namespace buffer = registers::x86::buffer;
 constexpr uint32_t GPRSize = 68;
 
+namespace id {
+constexpr RegisterID GS_BASE{0x10010};
+} // namespace id
 struct Config {
   registers::x86::TagWordView tag_word = registers::x86::TagWordView::Full;
   registers::x86::GPRMode mode = registers::x86::GPRMode::Native;
+  std::optional<registers::x86::NativeFeatures> native = std::nullopt;
 };
 llvm::Expected<RegisterLayout> CreateLayout(const Config &config = {});
 
