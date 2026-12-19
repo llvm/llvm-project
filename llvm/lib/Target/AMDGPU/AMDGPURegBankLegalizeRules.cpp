@@ -1856,6 +1856,7 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
                     amdgcn_s_wait_storecnt,
                     amdgcn_s_wait_tensorcnt,
                     amdgcn_s_waitcnt,
+                    amdgcn_s_wakeup,
                     amdgcn_sched_barrier,
                     amdgcn_sched_group_barrier,
                     amdgcn_unreachable,

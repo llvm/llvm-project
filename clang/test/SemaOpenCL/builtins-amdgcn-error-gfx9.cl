@@ -14,6 +14,7 @@ void test_gfx9_builtins(global half *out0, half a0, half b0, half c0,
 {
   *out0 = __builtin_amdgcn_fmed3h(a0, b0, c0); // expected-error {{'__builtin_amdgcn_fmed3h' needs target feature gfx9-insts}}
   *out1 = __builtin_amdgcn_s_bitreplicate(a1); // expected-error {{'__builtin_amdgcn_s_bitreplicate' needs target feature gfx9-insts}}
+  __builtin_amdgcn_s_wakeup(); // expected-error {{'__builtin_amdgcn_s_wakeup' needs target feature gfx9-insts}}
 }
 
 void test_s_bitreplicate(global unsigned long *out, unsigned int a)
