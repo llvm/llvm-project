@@ -716,7 +716,10 @@ class OpenMP_HostEvalClauseSkip<
       `omp.teams` operation.
       - If the operation is the top-level `omp.target` of a target SPMD kernel:
         - `num_threads` clause of the nested `omp.parallel` operation.
+      - If the loop trip count must be evaluated on the host:
         - Bounds and steps of the nested `omp.loop_nest` operation.
+        - Uses of its upper bounds and steps by operations directly in that
+          loop nest's region.
   }];
 }
 

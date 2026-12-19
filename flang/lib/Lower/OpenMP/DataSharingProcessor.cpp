@@ -389,10 +389,10 @@ void DataSharingProcessor::insertLastPrivateCompare(mlir::Operation *op) {
 
   if (mlir::isa<mlir::omp::WsloopOp>(op) || mlir::isa<mlir::omp::SimdOp>(op) ||
       mlir::isa<mlir::omp::TaskloopWrapperOp>(op)) {
-    mlir::omp::LoopRelatedClauseOps result;
-    llvm::SmallVector<const semantics::Symbol *> iv;
-    collectLoopRelatedInfo(converter, converter.getCurrentLocation(), eval,
-                           getNestedDoConstruct(eval), clauses, result, iv);
+    // Reuse loop-entry bounds and steps so the lastprivate check uses the same
+    // values as the loop's iteration space.
+    llvm::SmallVector<mlir::Value> upperBounds(loopOp.getLoopUpperBounds());
+    llvm::SmallVector<mlir::Value> steps(loopOp.getLoopSteps());
 
     // Update the original variable just before exiting the worksharing
     // loop. Conversion as follows:
@@ -417,8 +417,8 @@ void DataSharingProcessor::insertLastPrivateCompare(mlir::Operation *op) {
     mlir::Value cmpOp;
     llvm::SmallVector<mlir::Value> vs;
     vs.reserve(loopOp.getIVs().size());
-    for (auto [iv, ub, step] : llvm::zip_equal(
-             loopOp.getIVs(), result.loopUpperBounds, result.loopSteps)) {
+    for (auto [iv, ub, step] :
+         llvm::zip_equal(loopOp.getIVs(), upperBounds, steps)) {
       // v = iv + step
       // cmp = step < 0 ? v < ub : v > ub
       mlir::Value v = mlir::arith::AddIOp::create(firOpBuilder, loc, iv, step);
