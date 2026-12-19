@@ -13,45 +13,48 @@ define amdgpu_kernel void @fence_barrier_latency_test(ptr addrspace(1) %global_p
 ; CHECK-NEXT:    s_getreg_b32 s0, hwreg(HW_REG_IB_STS2, 21, 4)
 ; CHECK-NEXT:    s_mov_b32 s1, 0xffff0000
 ; CHECK-NEXT:    s_cmp_eq_u32 s0, 15
+; CHECK-NEXT:    ; implicit-def: $vgpr4
 ; CHECK-NEXT:    s_cselect_b32 s6, s1, 0xffff7fff
 ; CHECK-NEXT:    s_clause 0x2
 ; CHECK-NEXT:    s_load_b96 s[16:18], s[4:5], 0x0 nv
 ; CHECK-NEXT:    s_load_b256 s[8:15], s[4:5], 0x20 nv
 ; CHECK-NEXT:    s_load_b128 s[0:3], s[4:5], 0x40 nv
 ; CHECK-NEXT:    s_wait_kmcnt 0x0
-; CHECK-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_mov_b32 v2, s18
+; CHECK-NEXT:    v_dual_mov_b32 v5, 0 :: v_dual_mov_b32 v0, s18
 ; CHECK-NEXT:    s_and_b32 s5, s8, 0xffff
 ; CHECK-NEXT:    s_and_b32 s4, s6, s8
 ; CHECK-NEXT:    s_cmp_eq_u32 s5, 0xffff
 ; CHECK-NEXT:    s_cselect_b32 s8, s4, s8
 ; CHECK-NEXT:    s_mov_b32 s4, exec_lo
 ; CHECK-NEXT:    s_mov_b32 exec_lo, 63
-; CHECK-NEXT:    v_mov_b32_e32 v0, 0
-; CHECK-NEXT:    ds_or_b32 v0, v0
+; CHECK-NEXT:    v_mov_b32_e32 v4, 0
+; CHECK-NEXT:    ds_or_b32 v4, v4
 ; CHECK-NEXT:    s_mov_b32 exec_lo, s4
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    tensor_load_to_lds s[0:3], s[8:15]
 ; CHECK-NEXT:    v_nop
 ; CHECK-NEXT:    s_barrier_signal -1
+; CHECK-NEXT:    ; implicit-def: $vgpr4
+; CHECK-NEXT:    ; implicit-def: $vgpr4
 ; CHECK-NEXT:    s_barrier_wait -1
-; CHECK-NEXT:    ds_load_b128 v[4:7], v2
-; CHECK-NEXT:    ds_load_b128 v[8:11], v2 offset:32
-; CHECK-NEXT:    ds_load_b128 v[12:15], v2 offset:64
-; CHECK-NEXT:    ds_load_b128 v[16:19], v2 offset:96
-; CHECK-NEXT:    ds_load_b128 v[20:23], v2 offset:128
-; CHECK-NEXT:    ds_load_b128 v[24:27], v2 offset:160
-; CHECK-NEXT:    ds_load_b128 v[28:31], v2 offset:192
-; CHECK-NEXT:    ds_load_b128 v[32:35], v2 offset:224
+; CHECK-NEXT:    ds_load_b128 v[6:9], v0
+; CHECK-NEXT:    ds_load_b128 v[10:13], v0 offset:32
+; CHECK-NEXT:    ds_load_b128 v[14:17], v0 offset:64
+; CHECK-NEXT:    ds_load_b128 v[18:21], v0 offset:96
+; CHECK-NEXT:    ds_load_b128 v[22:25], v0 offset:128
+; CHECK-NEXT:    ds_load_b128 v[26:29], v0 offset:160
+; CHECK-NEXT:    ds_load_b128 v[30:33], v0 offset:192
+; CHECK-NEXT:    ds_load_b128 v[0:3], v0 offset:224
 ; CHECK-NEXT:    s_wait_dscnt 0x7
-; CHECK-NEXT:    v_readfirstlane_b32 s4, v7
+; CHECK-NEXT:    v_readfirstlane_b32 s4, v9
 ; CHECK-NEXT:    s_wait_dscnt 0x6
-; CHECK-NEXT:    v_readfirstlane_b32 s5, v11
-; CHECK-NEXT:    v_readfirstlane_b32 s6, v10
-; CHECK-NEXT:    v_readfirstlane_b32 s7, v6
-; CHECK-NEXT:    v_readfirstlane_b32 s18, v9
-; CHECK-NEXT:    v_readfirstlane_b32 s19, v5
-; CHECK-NEXT:    v_readfirstlane_b32 s20, v8
-; CHECK-NEXT:    v_readfirstlane_b32 s21, v4
+; CHECK-NEXT:    v_readfirstlane_b32 s5, v13
+; CHECK-NEXT:    v_readfirstlane_b32 s6, v12
+; CHECK-NEXT:    v_readfirstlane_b32 s7, v8
+; CHECK-NEXT:    v_readfirstlane_b32 s18, v11
+; CHECK-NEXT:    v_readfirstlane_b32 s19, v7
+; CHECK-NEXT:    v_readfirstlane_b32 s20, v10
+; CHECK-NEXT:    v_readfirstlane_b32 s21, v6
 ; CHECK-NEXT:    s_add_co_i32 s4, s4, s5
 ; CHECK-NEXT:    s_add_co_i32 s7, s7, s6
 ; CHECK-NEXT:    s_add_co_i32 s19, s19, s18
@@ -90,12 +93,12 @@ define amdgpu_kernel void @fence_barrier_latency_test(ptr addrspace(1) %global_p
 ; CHECK-NEXT:    s_add_co_i32 s4, s4, s5
 ; CHECK-NEXT:    s_add_co_i32 s19, s19, s18
 ; CHECK-NEXT:    s_add_co_i32 s21, s21, s20
-; CHECK-NEXT:    v_dual_add_nc_u32 v2, v15, v19 :: v_dual_add_nc_u32 v3, v14, v18
-; CHECK-NEXT:    v_dual_add_nc_u32 v4, v13, v17 :: v_dual_add_nc_u32 v5, v12, v16
-; CHECK-NEXT:    v_dual_add_nc_u32 v6, v23, v27 :: v_dual_add_nc_u32 v7, v22, v26
-; CHECK-NEXT:    v_dual_add_nc_u32 v8, v21, v25 :: v_dual_add_nc_u32 v9, v20, v24
-; CHECK-NEXT:    v_dual_add_nc_u32 v10, v31, v35 :: v_dual_add_nc_u32 v11, v30, v34
-; CHECK-NEXT:    v_dual_add_nc_u32 v12, v29, v33 :: v_dual_add_nc_u32 v13, v28, v32
+; CHECK-NEXT:    v_dual_add_nc_u32 v6, v17, v21 :: v_dual_add_nc_u32 v7, v16, v20
+; CHECK-NEXT:    v_dual_add_nc_u32 v8, v15, v19 :: v_dual_add_nc_u32 v9, v14, v18
+; CHECK-NEXT:    v_dual_add_nc_u32 v10, v25, v29 :: v_dual_add_nc_u32 v11, v24, v28
+; CHECK-NEXT:    v_dual_add_nc_u32 v12, v23, v27 :: v_dual_add_nc_u32 v13, v22, v26
+; CHECK-NEXT:    v_dual_add_nc_u32 v3, v33, v3 :: v_dual_add_nc_u32 v2, v32, v2
+; CHECK-NEXT:    v_dual_add_nc_u32 v1, v31, v1 :: v_dual_add_nc_u32 v0, v30, v0
 ; CHECK-NEXT:    s_add_co_i32 s19, s19, s18
 ; CHECK-NEXT:    s_add_co_i32 s21, s21, s20
 ; CHECK-NEXT:    s_add_co_i32 s7, s7, s6
@@ -104,23 +107,24 @@ define amdgpu_kernel void @fence_barrier_latency_test(ptr addrspace(1) %global_p
 ; CHECK-NEXT:    s_add_co_i32 s4, s4, s5
 ; CHECK-NEXT:    s_add_co_i32 s19, s19, s18
 ; CHECK-NEXT:    s_add_co_i32 s21, s21, s20
-; CHECK-NEXT:    v_dual_add_nc_u32 v4, s19, v4 :: v_dual_add_nc_u32 v5, s21, v5
-; CHECK-NEXT:    v_dual_add_nc_u32 v14, s7, v3 :: v_dual_add_nc_u32 v15, s4, v2
-; CHECK-NEXT:    v_dual_add_nc_u32 v2, v9, v13 :: v_dual_add_nc_u32 v3, v8, v12
-; CHECK-NEXT:    v_dual_add_nc_u32 v7, v7, v11 :: v_dual_add_nc_u32 v6, v6, v10
+; CHECK-NEXT:    v_dual_add_nc_u32 v8, s19, v8 :: v_dual_add_nc_u32 v9, s21, v9
+; CHECK-NEXT:    v_dual_add_nc_u32 v7, s7, v7 :: v_dual_add_nc_u32 v6, s4, v6
+; CHECK-NEXT:    v_dual_add_nc_u32 v0, v13, v0 :: v_dual_add_nc_u32 v1, v12, v1
+; CHECK-NEXT:    v_dual_add_nc_u32 v2, v11, v2 :: v_dual_add_nc_u32 v3, v10, v3
 ; CHECK-NEXT:    s_mov_b32 s4, exec_lo
-; CHECK-NEXT:    v_dual_add_nc_u32 v2, v5, v2 :: v_dual_add_nc_u32 v3, v4, v3
-; CHECK-NEXT:    v_dual_add_nc_u32 v4, v14, v7 :: v_dual_add_nc_u32 v5, v15, v6
+; CHECK-NEXT:    v_dual_add_nc_u32 v0, v9, v0 :: v_dual_add_nc_u32 v1, v8, v1
+; CHECK-NEXT:    v_dual_add_nc_u32 v2, v7, v2 :: v_dual_add_nc_u32 v3, v6, v3
 ; CHECK-NEXT:    s_barrier_wait -1
 ; CHECK-NEXT:    s_mov_b32 exec_lo, 63
-; CHECK-NEXT:    v_mov_b32_e32 v0, 0
-; CHECK-NEXT:    ds_or_b32 v0, v0
+; CHECK-NEXT:    v_mov_b32_e32 v4, 0
+; CHECK-NEXT:    ds_or_b32 v4, v4
 ; CHECK-NEXT:    s_mov_b32 exec_lo, s4
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    s_wait_tensorcnt 0xa
 ; CHECK-NEXT:    tensor_load_to_lds s[0:3], s[8:15]
+; CHECK-NEXT:    ; implicit-def: $vgpr4
 ; CHECK-NEXT:    v_nop
-; CHECK-NEXT:    global_store_b128 v1, v[2:5], s[16:17]
+; CHECK-NEXT:    global_store_b128 v5, v[0:3], s[16:17]
 ; CHECK-NEXT:    s_endpgm
 entry:
   tail call void @llvm.amdgcn.tensor.load.to.lds(<4 x i32> %src_desc, <8 x i32> %tdesc, <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 0)

@@ -9,26 +9,19 @@ define i32 @lds_then_dma.global.singlethread(ptr addrspace(1) %g, ptr addrspace(
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; CHECK-NEXT:    s_wait_kmcnt 0x0
-; CHECK-NEXT:    s_xor_saveexec_b32 s1, -1
-; CHECK-NEXT:    scratch_store_b32 off, v2, s32 nv ; 4-byte Folded Spill
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s1
 ; CHECK-NEXT:    v_mov_b32_e32 v4, s0
 ; CHECK-NEXT:    s_mov_b32 s0, exec_lo
-; CHECK-NEXT:    ds_load_b32 v3, v4
+; CHECK-NEXT:    ; implicit-def: $vgpr3
+; CHECK-NEXT:    ds_load_b32 v2, v4
 ; CHECK-NEXT:    s_mov_b32 exec_lo, 63
-; CHECK-NEXT:    v_mov_b32_e32 v2, 0
-; CHECK-NEXT:    ds_or_b32 v2, v2
+; CHECK-NEXT:    v_mov_b32_e32 v3, 0
+; CHECK-NEXT:    ds_or_b32 v3, v3
 ; CHECK-NEXT:    s_mov_b32 exec_lo, s0
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    global_load_async_to_lds_b32 v4, v[0:1], off
 ; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    v_mov_b32_e32 v0, v3
-; CHECK-NEXT:    s_xor_saveexec_b32 s0, -1
-; CHECK-NEXT:    scratch_load_b32 v2, off, s32 nv ; 4-byte Folded Reload
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s0
-; CHECK-NEXT:    s_wait_loadcnt 0x0
+; CHECK-NEXT:    v_mov_b32_e32 v0, v2
+; CHECK-NEXT:    ; implicit-def: $vgpr3
 ; CHECK-NEXT:    s_set_pc_i64 s[30:31]
   %v = load i32, ptr addrspace(3) %lds, align 4
   fence syncscope("singlethread") release, !mmra !0
@@ -41,26 +34,19 @@ define i32 @lds_then_dma.global.wave(ptr addrspace(1) %g, ptr addrspace(3) inreg
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; CHECK-NEXT:    s_wait_kmcnt 0x0
-; CHECK-NEXT:    s_xor_saveexec_b32 s1, -1
-; CHECK-NEXT:    scratch_store_b32 off, v2, s32 nv ; 4-byte Folded Spill
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s1
 ; CHECK-NEXT:    v_mov_b32_e32 v4, s0
 ; CHECK-NEXT:    s_mov_b32 s0, exec_lo
-; CHECK-NEXT:    ds_load_b32 v3, v4
+; CHECK-NEXT:    ; implicit-def: $vgpr3
+; CHECK-NEXT:    ds_load_b32 v2, v4
 ; CHECK-NEXT:    s_mov_b32 exec_lo, 63
-; CHECK-NEXT:    v_mov_b32_e32 v2, 0
-; CHECK-NEXT:    ds_or_b32 v2, v2
+; CHECK-NEXT:    v_mov_b32_e32 v3, 0
+; CHECK-NEXT:    ds_or_b32 v3, v3
 ; CHECK-NEXT:    s_mov_b32 exec_lo, s0
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    global_load_async_to_lds_b32 v4, v[0:1], off
 ; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    v_mov_b32_e32 v0, v3
-; CHECK-NEXT:    s_xor_saveexec_b32 s0, -1
-; CHECK-NEXT:    scratch_load_b32 v2, off, s32 nv ; 4-byte Folded Reload
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s0
-; CHECK-NEXT:    s_wait_loadcnt 0x0
+; CHECK-NEXT:    v_mov_b32_e32 v0, v2
+; CHECK-NEXT:    ; implicit-def: $vgpr3
 ; CHECK-NEXT:    s_set_pc_i64 s[30:31]
   %v = load i32, ptr addrspace(3) %lds, align 4
   fence syncscope("wavefront") release, !mmra !0
@@ -73,27 +59,20 @@ define i32 @lds_then_dma.global.wg(ptr addrspace(1) %g, ptr addrspace(3) inreg %
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; CHECK-NEXT:    s_wait_kmcnt 0x0
-; CHECK-NEXT:    s_xor_saveexec_b32 s1, -1
-; CHECK-NEXT:    scratch_store_b32 off, v2, s32 nv ; 4-byte Folded Spill
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s1
 ; CHECK-NEXT:    v_mov_b32_e32 v4, s0
 ; CHECK-NEXT:    s_mov_b32 s0, exec_lo
-; CHECK-NEXT:    ds_load_b32 v3, v4
+; CHECK-NEXT:    ; implicit-def: $vgpr3
+; CHECK-NEXT:    ds_load_b32 v2, v4
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    s_mov_b32 exec_lo, 63
-; CHECK-NEXT:    v_mov_b32_e32 v2, 0
-; CHECK-NEXT:    ds_or_b32 v2, v2
+; CHECK-NEXT:    v_mov_b32_e32 v3, 0
+; CHECK-NEXT:    ds_or_b32 v3, v3
 ; CHECK-NEXT:    s_mov_b32 exec_lo, s0
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    global_load_async_to_lds_b32 v4, v[0:1], off
 ; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    v_mov_b32_e32 v0, v3
-; CHECK-NEXT:    s_xor_saveexec_b32 s0, -1
-; CHECK-NEXT:    scratch_load_b32 v2, off, s32 nv ; 4-byte Folded Reload
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s0
-; CHECK-NEXT:    s_wait_loadcnt 0x0
+; CHECK-NEXT:    v_mov_b32_e32 v0, v2
+; CHECK-NEXT:    ; implicit-def: $vgpr3
 ; CHECK-NEXT:    s_set_pc_i64 s[30:31]
   %v = load i32, ptr addrspace(3) %lds, align 4
   fence syncscope("workgroup") release, !mmra !0
@@ -106,27 +85,20 @@ define i32 @lds_then_dma.global.agent(ptr addrspace(1) %g, ptr addrspace(3) inre
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; CHECK-NEXT:    s_wait_kmcnt 0x0
-; CHECK-NEXT:    s_xor_saveexec_b32 s1, -1
-; CHECK-NEXT:    scratch_store_b32 off, v2, s32 nv ; 4-byte Folded Spill
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s1
 ; CHECK-NEXT:    v_mov_b32_e32 v4, s0
 ; CHECK-NEXT:    s_mov_b32 s0, exec_lo
-; CHECK-NEXT:    ds_load_b32 v3, v4
+; CHECK-NEXT:    ; implicit-def: $vgpr3
+; CHECK-NEXT:    ds_load_b32 v2, v4
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    s_mov_b32 exec_lo, 63
-; CHECK-NEXT:    v_mov_b32_e32 v2, 0
-; CHECK-NEXT:    ds_or_b32 v2, v2
+; CHECK-NEXT:    v_mov_b32_e32 v3, 0
+; CHECK-NEXT:    ds_or_b32 v3, v3
 ; CHECK-NEXT:    s_mov_b32 exec_lo, s0
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    global_load_async_to_lds_b32 v4, v[0:1], off
 ; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    v_mov_b32_e32 v0, v3
-; CHECK-NEXT:    s_xor_saveexec_b32 s0, -1
-; CHECK-NEXT:    scratch_load_b32 v2, off, s32 nv ; 4-byte Folded Reload
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s0
-; CHECK-NEXT:    s_wait_loadcnt 0x0
+; CHECK-NEXT:    v_mov_b32_e32 v0, v2
+; CHECK-NEXT:    ; implicit-def: $vgpr3
 ; CHECK-NEXT:    s_set_pc_i64 s[30:31]
   %v = load i32, ptr addrspace(3) %lds, align 4
   fence syncscope("agent") release, !mmra !0
@@ -139,27 +111,20 @@ define i32 @lds_then_dma.global.system(ptr addrspace(1) %g, ptr addrspace(3) inr
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; CHECK-NEXT:    s_wait_kmcnt 0x0
-; CHECK-NEXT:    s_xor_saveexec_b32 s1, -1
-; CHECK-NEXT:    scratch_store_b32 off, v2, s32 nv ; 4-byte Folded Spill
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s1
 ; CHECK-NEXT:    v_mov_b32_e32 v4, s0
 ; CHECK-NEXT:    s_mov_b32 s0, exec_lo
-; CHECK-NEXT:    ds_load_b32 v3, v4
+; CHECK-NEXT:    ; implicit-def: $vgpr3
+; CHECK-NEXT:    ds_load_b32 v2, v4
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    s_mov_b32 exec_lo, 63
-; CHECK-NEXT:    v_mov_b32_e32 v2, 0
-; CHECK-NEXT:    ds_or_b32 v2, v2
+; CHECK-NEXT:    v_mov_b32_e32 v3, 0
+; CHECK-NEXT:    ds_or_b32 v3, v3
 ; CHECK-NEXT:    s_mov_b32 exec_lo, s0
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    global_load_async_to_lds_b32 v4, v[0:1], off
 ; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    v_mov_b32_e32 v0, v3
-; CHECK-NEXT:    s_xor_saveexec_b32 s0, -1
-; CHECK-NEXT:    scratch_load_b32 v2, off, s32 nv ; 4-byte Folded Reload
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s0
-; CHECK-NEXT:    s_wait_loadcnt 0x0
+; CHECK-NEXT:    v_mov_b32_e32 v0, v2
+; CHECK-NEXT:    ; implicit-def: $vgpr3
 ; CHECK-NEXT:    s_set_pc_i64 s[30:31]
   %v = load i32, ptr addrspace(3) %lds, align 4
   fence release, !mmra !0
@@ -172,12 +137,9 @@ define i32 @lds_then_dma.global.singlethread.partial(ptr addrspace(1) %g, ptr ad
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; CHECK-NEXT:    s_wait_kmcnt 0x0
-; CHECK-NEXT:    s_xor_saveexec_b32 s2, -1
-; CHECK-NEXT:    scratch_store_b32 off, v2, s32 nv ; 4-byte Folded Spill
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s2
 ; CHECK-NEXT:    v_dual_mov_b32 v3, s0 :: v_dual_mov_b32 v5, s1
 ; CHECK-NEXT:    s_mov_b32 s0, exec_lo
+; CHECK-NEXT:    ; implicit-def: $vgpr2
 ; CHECK-NEXT:    ds_load_b32 v4, v3
 ; CHECK-NEXT:    ds_load_b32 v5, v5
 ; CHECK-NEXT:    s_mov_b32 exec_lo, 63
@@ -188,11 +150,7 @@ define i32 @lds_then_dma.global.singlethread.partial(ptr addrspace(1) %g, ptr ad
 ; CHECK-NEXT:    global_load_async_to_lds_b32 v3, v[0:1], off
 ; CHECK-NEXT:    s_wait_xcnt 0x0
 ; CHECK-NEXT:    v_add_nc_u32_e32 v0, v4, v5
-; CHECK-NEXT:    s_xor_saveexec_b32 s0, -1
-; CHECK-NEXT:    scratch_load_b32 v2, off, s32 nv ; 4-byte Folded Reload
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s0
-; CHECK-NEXT:    s_wait_loadcnt 0x0
+; CHECK-NEXT:    ; implicit-def: $vgpr2
 ; CHECK-NEXT:    s_set_pc_i64 s[30:31]
   %v1 = load i32, ptr addrspace(3) %lds, align 4
   fence syncscope("singlethread") release, !mmra !0
@@ -207,12 +165,9 @@ define i32 @lds_then_dma.global.wave.partial(ptr addrspace(1) %g, ptr addrspace(
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; CHECK-NEXT:    s_wait_kmcnt 0x0
-; CHECK-NEXT:    s_xor_saveexec_b32 s2, -1
-; CHECK-NEXT:    scratch_store_b32 off, v2, s32 nv ; 4-byte Folded Spill
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s2
 ; CHECK-NEXT:    v_dual_mov_b32 v3, s0 :: v_dual_mov_b32 v5, s1
 ; CHECK-NEXT:    s_mov_b32 s0, exec_lo
+; CHECK-NEXT:    ; implicit-def: $vgpr2
 ; CHECK-NEXT:    ds_load_b32 v4, v3
 ; CHECK-NEXT:    ds_load_b32 v5, v5
 ; CHECK-NEXT:    s_mov_b32 exec_lo, 63
@@ -223,11 +178,7 @@ define i32 @lds_then_dma.global.wave.partial(ptr addrspace(1) %g, ptr addrspace(
 ; CHECK-NEXT:    global_load_async_to_lds_b32 v3, v[0:1], off
 ; CHECK-NEXT:    s_wait_xcnt 0x0
 ; CHECK-NEXT:    v_add_nc_u32_e32 v0, v4, v5
-; CHECK-NEXT:    s_xor_saveexec_b32 s0, -1
-; CHECK-NEXT:    scratch_load_b32 v2, off, s32 nv ; 4-byte Folded Reload
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s0
-; CHECK-NEXT:    s_wait_loadcnt 0x0
+; CHECK-NEXT:    ; implicit-def: $vgpr2
 ; CHECK-NEXT:    s_set_pc_i64 s[30:31]
   %v1 = load i32, ptr addrspace(3) %lds, align 4
   fence syncscope("wavefront") release, !mmra !0
@@ -242,12 +193,9 @@ define i32 @lds_then_dma.global.wg.partial(ptr addrspace(1) %g, ptr addrspace(3)
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; CHECK-NEXT:    s_wait_kmcnt 0x0
-; CHECK-NEXT:    s_xor_saveexec_b32 s2, -1
-; CHECK-NEXT:    scratch_store_b32 off, v2, s32 nv ; 4-byte Folded Spill
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s2
 ; CHECK-NEXT:    v_dual_mov_b32 v4, s0 :: v_dual_mov_b32 v5, s1
 ; CHECK-NEXT:    s_mov_b32 s0, exec_lo
+; CHECK-NEXT:    ; implicit-def: $vgpr2
 ; CHECK-NEXT:    ds_load_b32 v3, v4
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    ds_load_b32 v5, v5
@@ -259,11 +207,7 @@ define i32 @lds_then_dma.global.wg.partial(ptr addrspace(1) %g, ptr addrspace(3)
 ; CHECK-NEXT:    global_load_async_to_lds_b32 v4, v[0:1], off
 ; CHECK-NEXT:    s_wait_xcnt 0x0
 ; CHECK-NEXT:    v_add_nc_u32_e32 v0, v3, v5
-; CHECK-NEXT:    s_xor_saveexec_b32 s0, -1
-; CHECK-NEXT:    scratch_load_b32 v2, off, s32 nv ; 4-byte Folded Reload
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s0
-; CHECK-NEXT:    s_wait_loadcnt 0x0
+; CHECK-NEXT:    ; implicit-def: $vgpr2
 ; CHECK-NEXT:    s_set_pc_i64 s[30:31]
   %v1 = load i32, ptr addrspace(3) %lds, align 4
   fence syncscope("workgroup") release, !mmra !0
@@ -278,12 +222,9 @@ define i32 @lds_then_dma.global.agent.partial(ptr addrspace(1) %g, ptr addrspace
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; CHECK-NEXT:    s_wait_kmcnt 0x0
-; CHECK-NEXT:    s_xor_saveexec_b32 s2, -1
-; CHECK-NEXT:    scratch_store_b32 off, v2, s32 nv ; 4-byte Folded Spill
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s2
 ; CHECK-NEXT:    v_dual_mov_b32 v4, s0 :: v_dual_mov_b32 v5, s1
 ; CHECK-NEXT:    s_mov_b32 s0, exec_lo
+; CHECK-NEXT:    ; implicit-def: $vgpr2
 ; CHECK-NEXT:    ds_load_b32 v3, v4
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    ds_load_b32 v5, v5
@@ -295,11 +236,7 @@ define i32 @lds_then_dma.global.agent.partial(ptr addrspace(1) %g, ptr addrspace
 ; CHECK-NEXT:    global_load_async_to_lds_b32 v4, v[0:1], off
 ; CHECK-NEXT:    s_wait_xcnt 0x0
 ; CHECK-NEXT:    v_add_nc_u32_e32 v0, v3, v5
-; CHECK-NEXT:    s_xor_saveexec_b32 s0, -1
-; CHECK-NEXT:    scratch_load_b32 v2, off, s32 nv ; 4-byte Folded Reload
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s0
-; CHECK-NEXT:    s_wait_loadcnt 0x0
+; CHECK-NEXT:    ; implicit-def: $vgpr2
 ; CHECK-NEXT:    s_set_pc_i64 s[30:31]
   %v1 = load i32, ptr addrspace(3) %lds, align 4
   fence syncscope("agent") release, !mmra !0
@@ -314,12 +251,9 @@ define i32 @lds_then_dma.global.system.partial(ptr addrspace(1) %g, ptr addrspac
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; CHECK-NEXT:    s_wait_kmcnt 0x0
-; CHECK-NEXT:    s_xor_saveexec_b32 s2, -1
-; CHECK-NEXT:    scratch_store_b32 off, v2, s32 nv ; 4-byte Folded Spill
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s2
 ; CHECK-NEXT:    v_dual_mov_b32 v4, s0 :: v_dual_mov_b32 v5, s1
 ; CHECK-NEXT:    s_mov_b32 s0, exec_lo
+; CHECK-NEXT:    ; implicit-def: $vgpr2
 ; CHECK-NEXT:    ds_load_b32 v3, v4
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    ds_load_b32 v5, v5
@@ -331,11 +265,7 @@ define i32 @lds_then_dma.global.system.partial(ptr addrspace(1) %g, ptr addrspac
 ; CHECK-NEXT:    global_load_async_to_lds_b32 v4, v[0:1], off
 ; CHECK-NEXT:    s_wait_xcnt 0x0
 ; CHECK-NEXT:    v_add_nc_u32_e32 v0, v3, v5
-; CHECK-NEXT:    s_xor_saveexec_b32 s0, -1
-; CHECK-NEXT:    scratch_load_b32 v2, off, s32 nv ; 4-byte Folded Reload
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s0
-; CHECK-NEXT:    s_wait_loadcnt 0x0
+; CHECK-NEXT:    ; implicit-def: $vgpr2
 ; CHECK-NEXT:    s_set_pc_i64 s[30:31]
   %v1 = load i32, ptr addrspace(3) %lds, align 4
   fence release, !mmra !0
@@ -350,12 +280,9 @@ define i32 @lds_then_dma.tensor.singlethread(<4 x i32> inreg %D0, <8 x i32> inre
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; CHECK-NEXT:    s_wait_kmcnt 0x0
-; CHECK-NEXT:    s_xor_saveexec_b32 s4, -1
-; CHECK-NEXT:    scratch_store_b32 off, v1, s32 nv ; 4-byte Folded Spill
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s4
 ; CHECK-NEXT:    v_mov_b32_e32 v0, s24
 ; CHECK-NEXT:    s_getreg_b32 s4, hwreg(HW_REG_IB_STS2, 21, 4)
+; CHECK-NEXT:    ; implicit-def: $vgpr1
 ; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; CHECK-NEXT:    s_cmp_eq_u32 s4, 15
 ; CHECK-NEXT:    s_mov_b32 s4, 0xffff0000
@@ -372,12 +299,8 @@ define i32 @lds_then_dma.tensor.singlethread(<4 x i32> inreg %D0, <8 x i32> inre
 ; CHECK-NEXT:    s_mov_b32 exec_lo, s4
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    tensor_load_to_lds s[0:3], s[16:23]
+; CHECK-NEXT:    ; implicit-def: $vgpr1
 ; CHECK-NEXT:    v_nop
-; CHECK-NEXT:    s_xor_saveexec_b32 s0, -1
-; CHECK-NEXT:    scratch_load_b32 v1, off, s32 nv ; 4-byte Folded Reload
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s0
-; CHECK-NEXT:    s_wait_loadcnt 0x0
 ; CHECK-NEXT:    s_set_pc_i64 s[30:31]
   %v = load i32, ptr addrspace(3) %lds, align 4
   fence syncscope("singlethread") release, !mmra !0
@@ -390,12 +313,9 @@ define i32 @lds_then_dma.tensor.wave(<4 x i32> inreg %D0, <8 x i32> inreg %D1, p
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; CHECK-NEXT:    s_wait_kmcnt 0x0
-; CHECK-NEXT:    s_xor_saveexec_b32 s4, -1
-; CHECK-NEXT:    scratch_store_b32 off, v1, s32 nv ; 4-byte Folded Spill
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s4
 ; CHECK-NEXT:    v_mov_b32_e32 v0, s24
 ; CHECK-NEXT:    s_getreg_b32 s4, hwreg(HW_REG_IB_STS2, 21, 4)
+; CHECK-NEXT:    ; implicit-def: $vgpr1
 ; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; CHECK-NEXT:    s_cmp_eq_u32 s4, 15
 ; CHECK-NEXT:    s_mov_b32 s4, 0xffff0000
@@ -412,12 +332,8 @@ define i32 @lds_then_dma.tensor.wave(<4 x i32> inreg %D0, <8 x i32> inreg %D1, p
 ; CHECK-NEXT:    s_mov_b32 exec_lo, s4
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    tensor_load_to_lds s[0:3], s[16:23]
+; CHECK-NEXT:    ; implicit-def: $vgpr1
 ; CHECK-NEXT:    v_nop
-; CHECK-NEXT:    s_xor_saveexec_b32 s0, -1
-; CHECK-NEXT:    scratch_load_b32 v1, off, s32 nv ; 4-byte Folded Reload
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s0
-; CHECK-NEXT:    s_wait_loadcnt 0x0
 ; CHECK-NEXT:    s_set_pc_i64 s[30:31]
   %v = load i32, ptr addrspace(3) %lds, align 4
   fence syncscope("wavefront") release, !mmra !0
@@ -430,14 +346,11 @@ define i32 @lds_then_dma.tensor.wg(<4 x i32> inreg %D0, <8 x i32> inreg %D1, ptr
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; CHECK-NEXT:    s_wait_kmcnt 0x0
-; CHECK-NEXT:    s_xor_saveexec_b32 s4, -1
-; CHECK-NEXT:    scratch_store_b32 off, v1, s32 nv ; 4-byte Folded Spill
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s4
 ; CHECK-NEXT:    v_mov_b32_e32 v0, s24
 ; CHECK-NEXT:    s_getreg_b32 s4, hwreg(HW_REG_IB_STS2, 21, 4)
 ; CHECK-NEXT:    s_mov_b32 s5, 0xffff0000
 ; CHECK-NEXT:    s_cmp_eq_u32 s4, 15
+; CHECK-NEXT:    ; implicit-def: $vgpr1
 ; CHECK-NEXT:    s_cselect_b32 s4, s5, 0xffff7fff
 ; CHECK-NEXT:    ds_load_b32 v0, v0
 ; CHECK-NEXT:    s_and_b32 s5, s16, 0xffff
@@ -452,12 +365,8 @@ define i32 @lds_then_dma.tensor.wg(<4 x i32> inreg %D0, <8 x i32> inreg %D1, ptr
 ; CHECK-NEXT:    s_mov_b32 exec_lo, s4
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    tensor_load_to_lds s[0:3], s[16:23]
+; CHECK-NEXT:    ; implicit-def: $vgpr1
 ; CHECK-NEXT:    v_nop
-; CHECK-NEXT:    s_xor_saveexec_b32 s0, -1
-; CHECK-NEXT:    scratch_load_b32 v1, off, s32 nv ; 4-byte Folded Reload
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s0
-; CHECK-NEXT:    s_wait_loadcnt 0x0
 ; CHECK-NEXT:    s_set_pc_i64 s[30:31]
   %v = load i32, ptr addrspace(3) %lds, align 4
   fence syncscope("workgroup") release, !mmra !0
@@ -470,14 +379,11 @@ define i32 @lds_then_dma.tensor.agent(<4 x i32> inreg %D0, <8 x i32> inreg %D1, 
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; CHECK-NEXT:    s_wait_kmcnt 0x0
-; CHECK-NEXT:    s_xor_saveexec_b32 s4, -1
-; CHECK-NEXT:    scratch_store_b32 off, v1, s32 nv ; 4-byte Folded Spill
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s4
 ; CHECK-NEXT:    v_mov_b32_e32 v0, s24
 ; CHECK-NEXT:    s_getreg_b32 s4, hwreg(HW_REG_IB_STS2, 21, 4)
 ; CHECK-NEXT:    s_mov_b32 s5, 0xffff0000
 ; CHECK-NEXT:    s_cmp_eq_u32 s4, 15
+; CHECK-NEXT:    ; implicit-def: $vgpr1
 ; CHECK-NEXT:    s_cselect_b32 s4, s5, 0xffff7fff
 ; CHECK-NEXT:    ds_load_b32 v0, v0
 ; CHECK-NEXT:    s_and_b32 s5, s16, 0xffff
@@ -492,12 +398,8 @@ define i32 @lds_then_dma.tensor.agent(<4 x i32> inreg %D0, <8 x i32> inreg %D1, 
 ; CHECK-NEXT:    s_mov_b32 exec_lo, s4
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    tensor_load_to_lds s[0:3], s[16:23]
+; CHECK-NEXT:    ; implicit-def: $vgpr1
 ; CHECK-NEXT:    v_nop
-; CHECK-NEXT:    s_xor_saveexec_b32 s0, -1
-; CHECK-NEXT:    scratch_load_b32 v1, off, s32 nv ; 4-byte Folded Reload
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s0
-; CHECK-NEXT:    s_wait_loadcnt 0x0
 ; CHECK-NEXT:    s_set_pc_i64 s[30:31]
   %v = load i32, ptr addrspace(3) %lds, align 4
   fence syncscope("agent") release, !mmra !0
@@ -510,14 +412,11 @@ define i32 @lds_then_dma.tensor.system(<4 x i32> inreg %D0, <8 x i32> inreg %D1,
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; CHECK-NEXT:    s_wait_kmcnt 0x0
-; CHECK-NEXT:    s_xor_saveexec_b32 s4, -1
-; CHECK-NEXT:    scratch_store_b32 off, v1, s32 nv ; 4-byte Folded Spill
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s4
 ; CHECK-NEXT:    v_mov_b32_e32 v0, s24
 ; CHECK-NEXT:    s_getreg_b32 s4, hwreg(HW_REG_IB_STS2, 21, 4)
 ; CHECK-NEXT:    s_mov_b32 s5, 0xffff0000
 ; CHECK-NEXT:    s_cmp_eq_u32 s4, 15
+; CHECK-NEXT:    ; implicit-def: $vgpr1
 ; CHECK-NEXT:    s_cselect_b32 s4, s5, 0xffff7fff
 ; CHECK-NEXT:    ds_load_b32 v0, v0
 ; CHECK-NEXT:    s_and_b32 s5, s16, 0xffff
@@ -532,12 +431,8 @@ define i32 @lds_then_dma.tensor.system(<4 x i32> inreg %D0, <8 x i32> inreg %D1,
 ; CHECK-NEXT:    s_mov_b32 exec_lo, s4
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    tensor_load_to_lds s[0:3], s[16:23]
+; CHECK-NEXT:    ; implicit-def: $vgpr1
 ; CHECK-NEXT:    v_nop
-; CHECK-NEXT:    s_xor_saveexec_b32 s0, -1
-; CHECK-NEXT:    scratch_load_b32 v1, off, s32 nv ; 4-byte Folded Reload
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s0
-; CHECK-NEXT:    s_wait_loadcnt 0x0
 ; CHECK-NEXT:    s_set_pc_i64 s[30:31]
   %v = load i32, ptr addrspace(3) %lds, align 4
   fence release, !mmra !0
@@ -550,15 +445,12 @@ define i32 @lds_then_dma.tensor.singlethread.partial(<4 x i32> inreg %D0, <8 x i
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; CHECK-NEXT:    s_wait_kmcnt 0x0
-; CHECK-NEXT:    s_xor_saveexec_b32 s4, -1
-; CHECK-NEXT:    scratch_store_b32 off, v1, s32 nv ; 4-byte Folded Spill
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s4
-; CHECK-NEXT:    v_dual_mov_b32 v0, s24 :: v_dual_mov_b32 v2, s25
+; CHECK-NEXT:    v_dual_mov_b32 v1, s24 :: v_dual_mov_b32 v2, s25
 ; CHECK-NEXT:    s_getreg_b32 s4, hwreg(HW_REG_IB_STS2, 21, 4)
+; CHECK-NEXT:    ; implicit-def: $vgpr0
 ; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_3) | instid1(SALU_CYCLE_1)
 ; CHECK-NEXT:    s_cmp_eq_u32 s4, 15
-; CHECK-NEXT:    ds_load_b32 v0, v0
+; CHECK-NEXT:    ds_load_b32 v1, v1
 ; CHECK-NEXT:    ds_load_b32 v2, v2
 ; CHECK-NEXT:    s_mov_b32 s4, 0xffff0000
 ; CHECK-NEXT:    s_cselect_b32 s4, s4, 0xffff7fff
@@ -568,18 +460,14 @@ define i32 @lds_then_dma.tensor.singlethread.partial(<4 x i32> inreg %D0, <8 x i
 ; CHECK-NEXT:    s_cselect_b32 s16, s4, s16
 ; CHECK-NEXT:    s_mov_b32 s4, exec_lo
 ; CHECK-NEXT:    s_mov_b32 exec_lo, 63
-; CHECK-NEXT:    v_mov_b32_e32 v1, 0
-; CHECK-NEXT:    ds_or_b32 v1, v1
+; CHECK-NEXT:    v_mov_b32_e32 v0, 0
+; CHECK-NEXT:    ds_or_b32 v0, v0
 ; CHECK-NEXT:    s_mov_b32 exec_lo, s4
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    tensor_load_to_lds s[0:3], s[16:23]
+; CHECK-NEXT:    ; implicit-def: $vgpr0
 ; CHECK-NEXT:    v_nop
-; CHECK-NEXT:    v_add_nc_u32_e32 v0, v0, v2
-; CHECK-NEXT:    s_xor_saveexec_b32 s0, -1
-; CHECK-NEXT:    scratch_load_b32 v1, off, s32 nv ; 4-byte Folded Reload
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s0
-; CHECK-NEXT:    s_wait_loadcnt 0x0
+; CHECK-NEXT:    v_add_nc_u32_e32 v0, v1, v2
 ; CHECK-NEXT:    s_set_pc_i64 s[30:31]
   %v1 = load i32, ptr addrspace(3) %lds, align 4
   fence syncscope("singlethread") release, !mmra !0
@@ -594,15 +482,12 @@ define i32 @lds_then_dma.tensor.wave.partial(<4 x i32> inreg %D0, <8 x i32> inre
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; CHECK-NEXT:    s_wait_kmcnt 0x0
-; CHECK-NEXT:    s_xor_saveexec_b32 s4, -1
-; CHECK-NEXT:    scratch_store_b32 off, v1, s32 nv ; 4-byte Folded Spill
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s4
-; CHECK-NEXT:    v_dual_mov_b32 v0, s24 :: v_dual_mov_b32 v2, s25
+; CHECK-NEXT:    v_dual_mov_b32 v1, s24 :: v_dual_mov_b32 v2, s25
 ; CHECK-NEXT:    s_getreg_b32 s4, hwreg(HW_REG_IB_STS2, 21, 4)
+; CHECK-NEXT:    ; implicit-def: $vgpr0
 ; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_3) | instid1(SALU_CYCLE_1)
 ; CHECK-NEXT:    s_cmp_eq_u32 s4, 15
-; CHECK-NEXT:    ds_load_b32 v0, v0
+; CHECK-NEXT:    ds_load_b32 v1, v1
 ; CHECK-NEXT:    ds_load_b32 v2, v2
 ; CHECK-NEXT:    s_mov_b32 s4, 0xffff0000
 ; CHECK-NEXT:    s_cselect_b32 s4, s4, 0xffff7fff
@@ -612,18 +497,14 @@ define i32 @lds_then_dma.tensor.wave.partial(<4 x i32> inreg %D0, <8 x i32> inre
 ; CHECK-NEXT:    s_cselect_b32 s16, s4, s16
 ; CHECK-NEXT:    s_mov_b32 s4, exec_lo
 ; CHECK-NEXT:    s_mov_b32 exec_lo, 63
-; CHECK-NEXT:    v_mov_b32_e32 v1, 0
-; CHECK-NEXT:    ds_or_b32 v1, v1
+; CHECK-NEXT:    v_mov_b32_e32 v0, 0
+; CHECK-NEXT:    ds_or_b32 v0, v0
 ; CHECK-NEXT:    s_mov_b32 exec_lo, s4
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    tensor_load_to_lds s[0:3], s[16:23]
+; CHECK-NEXT:    ; implicit-def: $vgpr0
 ; CHECK-NEXT:    v_nop
-; CHECK-NEXT:    v_add_nc_u32_e32 v0, v0, v2
-; CHECK-NEXT:    s_xor_saveexec_b32 s0, -1
-; CHECK-NEXT:    scratch_load_b32 v1, off, s32 nv ; 4-byte Folded Reload
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s0
-; CHECK-NEXT:    s_wait_loadcnt 0x0
+; CHECK-NEXT:    v_add_nc_u32_e32 v0, v1, v2
 ; CHECK-NEXT:    s_set_pc_i64 s[30:31]
   %v1 = load i32, ptr addrspace(3) %lds, align 4
   fence syncscope("wavefront") release, !mmra !0
@@ -638,36 +519,29 @@ define i32 @lds_then_dma.tensor.wg.partial(<4 x i32> inreg %D0, <8 x i32> inreg 
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; CHECK-NEXT:    s_wait_kmcnt 0x0
-; CHECK-NEXT:    s_xor_saveexec_b32 s4, -1
-; CHECK-NEXT:    scratch_store_b32 off, v1, s32 nv ; 4-byte Folded Spill
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s4
-; CHECK-NEXT:    v_dual_mov_b32 v0, s24 :: v_dual_mov_b32 v2, s25
+; CHECK-NEXT:    v_dual_mov_b32 v1, s24 :: v_dual_mov_b32 v2, s25
 ; CHECK-NEXT:    s_getreg_b32 s4, hwreg(HW_REG_IB_STS2, 21, 4)
 ; CHECK-NEXT:    s_mov_b32 s5, 0xffff0000
 ; CHECK-NEXT:    s_cmp_eq_u32 s4, 15
-; CHECK-NEXT:    ds_load_b32 v0, v0
+; CHECK-NEXT:    ds_load_b32 v1, v1
 ; CHECK-NEXT:    s_cselect_b32 s4, s5, 0xffff7fff
 ; CHECK-NEXT:    s_and_b32 s5, s16, 0xffff
 ; CHECK-NEXT:    s_and_b32 s4, s4, s16
 ; CHECK-NEXT:    s_cmp_eq_u32 s5, 0xffff
+; CHECK-NEXT:    ; implicit-def: $vgpr0
 ; CHECK-NEXT:    s_cselect_b32 s16, s4, s16
 ; CHECK-NEXT:    s_mov_b32 s4, exec_lo
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    ds_load_b32 v2, v2
 ; CHECK-NEXT:    s_mov_b32 exec_lo, 63
-; CHECK-NEXT:    v_mov_b32_e32 v1, 0
-; CHECK-NEXT:    ds_or_b32 v1, v1
+; CHECK-NEXT:    v_mov_b32_e32 v0, 0
+; CHECK-NEXT:    ds_or_b32 v0, v0
 ; CHECK-NEXT:    s_mov_b32 exec_lo, s4
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    tensor_load_to_lds s[0:3], s[16:23]
+; CHECK-NEXT:    ; implicit-def: $vgpr0
 ; CHECK-NEXT:    v_nop
-; CHECK-NEXT:    v_add_nc_u32_e32 v0, v0, v2
-; CHECK-NEXT:    s_xor_saveexec_b32 s0, -1
-; CHECK-NEXT:    scratch_load_b32 v1, off, s32 nv ; 4-byte Folded Reload
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s0
-; CHECK-NEXT:    s_wait_loadcnt 0x0
+; CHECK-NEXT:    v_add_nc_u32_e32 v0, v1, v2
 ; CHECK-NEXT:    s_set_pc_i64 s[30:31]
   %v1 = load i32, ptr addrspace(3) %lds, align 4
   fence syncscope("workgroup") release, !mmra !0
@@ -682,36 +556,29 @@ define i32 @lds_then_dma.tensor.agent.partial(<4 x i32> inreg %D0, <8 x i32> inr
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; CHECK-NEXT:    s_wait_kmcnt 0x0
-; CHECK-NEXT:    s_xor_saveexec_b32 s4, -1
-; CHECK-NEXT:    scratch_store_b32 off, v1, s32 nv ; 4-byte Folded Spill
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s4
-; CHECK-NEXT:    v_dual_mov_b32 v0, s24 :: v_dual_mov_b32 v2, s25
+; CHECK-NEXT:    v_dual_mov_b32 v1, s24 :: v_dual_mov_b32 v2, s25
 ; CHECK-NEXT:    s_getreg_b32 s4, hwreg(HW_REG_IB_STS2, 21, 4)
 ; CHECK-NEXT:    s_mov_b32 s5, 0xffff0000
 ; CHECK-NEXT:    s_cmp_eq_u32 s4, 15
-; CHECK-NEXT:    ds_load_b32 v0, v0
+; CHECK-NEXT:    ds_load_b32 v1, v1
 ; CHECK-NEXT:    s_cselect_b32 s4, s5, 0xffff7fff
 ; CHECK-NEXT:    s_and_b32 s5, s16, 0xffff
 ; CHECK-NEXT:    s_and_b32 s4, s4, s16
 ; CHECK-NEXT:    s_cmp_eq_u32 s5, 0xffff
+; CHECK-NEXT:    ; implicit-def: $vgpr0
 ; CHECK-NEXT:    s_cselect_b32 s16, s4, s16
 ; CHECK-NEXT:    s_mov_b32 s4, exec_lo
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    ds_load_b32 v2, v2
 ; CHECK-NEXT:    s_mov_b32 exec_lo, 63
-; CHECK-NEXT:    v_mov_b32_e32 v1, 0
-; CHECK-NEXT:    ds_or_b32 v1, v1
+; CHECK-NEXT:    v_mov_b32_e32 v0, 0
+; CHECK-NEXT:    ds_or_b32 v0, v0
 ; CHECK-NEXT:    s_mov_b32 exec_lo, s4
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    tensor_load_to_lds s[0:3], s[16:23]
+; CHECK-NEXT:    ; implicit-def: $vgpr0
 ; CHECK-NEXT:    v_nop
-; CHECK-NEXT:    v_add_nc_u32_e32 v0, v0, v2
-; CHECK-NEXT:    s_xor_saveexec_b32 s0, -1
-; CHECK-NEXT:    scratch_load_b32 v1, off, s32 nv ; 4-byte Folded Reload
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s0
-; CHECK-NEXT:    s_wait_loadcnt 0x0
+; CHECK-NEXT:    v_add_nc_u32_e32 v0, v1, v2
 ; CHECK-NEXT:    s_set_pc_i64 s[30:31]
   %v1 = load i32, ptr addrspace(3) %lds, align 4
   fence syncscope("agent") release, !mmra !0
@@ -726,36 +593,29 @@ define i32 @lds_then_dma.tensor.system.partial(<4 x i32> inreg %D0, <8 x i32> in
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; CHECK-NEXT:    s_wait_kmcnt 0x0
-; CHECK-NEXT:    s_xor_saveexec_b32 s4, -1
-; CHECK-NEXT:    scratch_store_b32 off, v1, s32 nv ; 4-byte Folded Spill
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s4
-; CHECK-NEXT:    v_dual_mov_b32 v0, s24 :: v_dual_mov_b32 v2, s25
+; CHECK-NEXT:    v_dual_mov_b32 v1, s24 :: v_dual_mov_b32 v2, s25
 ; CHECK-NEXT:    s_getreg_b32 s4, hwreg(HW_REG_IB_STS2, 21, 4)
 ; CHECK-NEXT:    s_mov_b32 s5, 0xffff0000
 ; CHECK-NEXT:    s_cmp_eq_u32 s4, 15
-; CHECK-NEXT:    ds_load_b32 v0, v0
+; CHECK-NEXT:    ds_load_b32 v1, v1
 ; CHECK-NEXT:    s_cselect_b32 s4, s5, 0xffff7fff
 ; CHECK-NEXT:    s_and_b32 s5, s16, 0xffff
 ; CHECK-NEXT:    s_and_b32 s4, s4, s16
 ; CHECK-NEXT:    s_cmp_eq_u32 s5, 0xffff
+; CHECK-NEXT:    ; implicit-def: $vgpr0
 ; CHECK-NEXT:    s_cselect_b32 s16, s4, s16
 ; CHECK-NEXT:    s_mov_b32 s4, exec_lo
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    ds_load_b32 v2, v2
 ; CHECK-NEXT:    s_mov_b32 exec_lo, 63
-; CHECK-NEXT:    v_mov_b32_e32 v1, 0
-; CHECK-NEXT:    ds_or_b32 v1, v1
+; CHECK-NEXT:    v_mov_b32_e32 v0, 0
+; CHECK-NEXT:    ds_or_b32 v0, v0
 ; CHECK-NEXT:    s_mov_b32 exec_lo, s4
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    tensor_load_to_lds s[0:3], s[16:23]
+; CHECK-NEXT:    ; implicit-def: $vgpr0
 ; CHECK-NEXT:    v_nop
-; CHECK-NEXT:    v_add_nc_u32_e32 v0, v0, v2
-; CHECK-NEXT:    s_xor_saveexec_b32 s0, -1
-; CHECK-NEXT:    scratch_load_b32 v1, off, s32 nv ; 4-byte Folded Reload
-; CHECK-NEXT:    s_wait_xcnt 0x0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s0
-; CHECK-NEXT:    s_wait_loadcnt 0x0
+; CHECK-NEXT:    v_add_nc_u32_e32 v0, v1, v2
 ; CHECK-NEXT:    s_set_pc_i64 s[30:31]
   %v1 = load i32, ptr addrspace(3) %lds, align 4
   fence release, !mmra !0

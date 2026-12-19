@@ -10,6 +10,7 @@ define amdgpu_ps void @load_store_load(<4 x i32> inreg %D0, <8 x i32> inreg %D1,
 ; GFX1250-NEXT:    v_nop
 ; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-NEXT:    s_getreg_b32 s25, hwreg(HW_REG_IB_STS2, 21, 4)
+; GFX1250-NEXT:    ; implicit-def: $vgpr1
 ; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
 ; GFX1250-NEXT:    s_cmp_eq_u32 s25, 15
 ; GFX1250-NEXT:    s_mov_b32 s25, 0xffff0000
@@ -27,6 +28,8 @@ define amdgpu_ps void @load_store_load(<4 x i32> inreg %D0, <8 x i32> inreg %D1,
 ; GFX1250-NEXT:    tensor_load_to_lds s[0:3], s[4:11]
 ; GFX1250-NEXT:    v_nop
 ; GFX1250-NEXT:    s_mov_b32 s0, exec_lo
+; GFX1250-NEXT:    ; implicit-def: $vgpr1
+; GFX1250-NEXT:    ; implicit-def: $vgpr1
 ; GFX1250-NEXT:    s_mov_b32 exec_lo, 63
 ; GFX1250-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX1250-NEXT:    ds_or_b32 v1, v1
@@ -36,6 +39,8 @@ define amdgpu_ps void @load_store_load(<4 x i32> inreg %D0, <8 x i32> inreg %D1,
 ; GFX1250-NEXT:    tensor_store_from_lds s[12:15], s[16:23]
 ; GFX1250-NEXT:    v_nop
 ; GFX1250-NEXT:    s_mov_b32 s0, exec_lo
+; GFX1250-NEXT:    ; implicit-def: $vgpr1
+; GFX1250-NEXT:    ; implicit-def: $vgpr1
 ; GFX1250-NEXT:    s_mov_b32 exec_lo, 63
 ; GFX1250-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX1250-NEXT:    ds_or_b32 v1, v1
@@ -43,10 +48,11 @@ define amdgpu_ps void @load_store_load(<4 x i32> inreg %D0, <8 x i32> inreg %D1,
 ; GFX1250-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_tensorcnt 0xa
 ; GFX1250-NEXT:    tensor_load_to_lds s[12:15], s[4:11]
+; GFX1250-NEXT:    ; implicit-def: $vgpr1
 ; GFX1250-NEXT:    v_nop
-; GFX1250-NEXT:    v_mov_b32_e32 v2, s24
+; GFX1250-NEXT:    v_mov_b32_e32 v1, s24
 ; GFX1250-NEXT:    s_wait_tensorcnt 0x0
-; GFX1250-NEXT:    ds_store_b32 v2, v0
+; GFX1250-NEXT:    ds_store_b32 v1, v0
 ; GFX1250-NEXT:    s_endpgm
 ;
 ; GFX1251-LABEL: load_store_load:
@@ -56,6 +62,7 @@ define amdgpu_ps void @load_store_load(<4 x i32> inreg %D0, <8 x i32> inreg %D1,
 ; GFX1251-NEXT:    v_nop
 ; GFX1251-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1251-NEXT:    s_mov_b32 s25, exec_lo
+; GFX1251-NEXT:    ; implicit-def: $vgpr1
 ; GFX1251-NEXT:    s_mov_b32 exec_lo, 63
 ; GFX1251-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX1251-NEXT:    ds_or_b32 v1, v1
@@ -64,6 +71,8 @@ define amdgpu_ps void @load_store_load(<4 x i32> inreg %D0, <8 x i32> inreg %D1,
 ; GFX1251-NEXT:    tensor_load_to_lds s[0:3], s[4:11]
 ; GFX1251-NEXT:    v_nop
 ; GFX1251-NEXT:    s_mov_b32 s0, exec_lo
+; GFX1251-NEXT:    ; implicit-def: $vgpr1
+; GFX1251-NEXT:    ; implicit-def: $vgpr1
 ; GFX1251-NEXT:    s_mov_b32 exec_lo, 63
 ; GFX1251-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX1251-NEXT:    ds_or_b32 v1, v1
@@ -73,6 +82,8 @@ define amdgpu_ps void @load_store_load(<4 x i32> inreg %D0, <8 x i32> inreg %D1,
 ; GFX1251-NEXT:    tensor_store_from_lds s[12:15], s[16:23]
 ; GFX1251-NEXT:    v_nop
 ; GFX1251-NEXT:    s_mov_b32 s0, exec_lo
+; GFX1251-NEXT:    ; implicit-def: $vgpr1
+; GFX1251-NEXT:    ; implicit-def: $vgpr1
 ; GFX1251-NEXT:    s_mov_b32 exec_lo, 63
 ; GFX1251-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX1251-NEXT:    ds_or_b32 v1, v1
@@ -80,10 +91,11 @@ define amdgpu_ps void @load_store_load(<4 x i32> inreg %D0, <8 x i32> inreg %D1,
 ; GFX1251-NEXT:    s_wait_dscnt 0x0
 ; GFX1251-NEXT:    s_wait_tensorcnt 0xa
 ; GFX1251-NEXT:    tensor_load_to_lds s[12:15], s[4:11]
+; GFX1251-NEXT:    ; implicit-def: $vgpr1
 ; GFX1251-NEXT:    v_nop
-; GFX1251-NEXT:    v_mov_b32_e32 v2, s24
+; GFX1251-NEXT:    v_mov_b32_e32 v1, s24
 ; GFX1251-NEXT:    s_wait_tensorcnt 0x0
-; GFX1251-NEXT:    ds_store_b32 v2, v0
+; GFX1251-NEXT:    ds_store_b32 v1, v0
 ; GFX1251-NEXT:    s_endpgm
   call void @llvm.amdgcn.tensor.load.to.lds(<4 x i32> %D0, <8 x i32> %D1, <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 0)
   call void @llvm.amdgcn.tensor.store.from.lds(<4 x i32> %E0, <8 x i32> %E1, <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 0)
@@ -101,9 +113,12 @@ define amdgpu_ps void @store_in_loop(<4 x i32> inreg %D0, <8 x i32> inreg %D1, i
 ; GCN-NEXT:    v_nop
 ; GCN-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GCN-NEXT:    s_mov_b32 s13, 0
+; GCN-NEXT:    ; implicit-def: $vgpr0
 ; GCN-NEXT:  .LBB1_1: ; %loop
 ; GCN-NEXT:    ; =>This Inner Loop Header: Depth=1
 ; GCN-NEXT:    s_mov_b32 s14, exec_lo
+; GCN-NEXT:    ; implicit-def: $vgpr0
+; GCN-NEXT:    ; implicit-def: $vgpr0
 ; GCN-NEXT:    s_mov_b32 exec_lo, 63
 ; GCN-NEXT:    v_mov_b32_e32 v0, 0
 ; GCN-NEXT:    ds_or_b32 v0, v0
@@ -113,10 +128,12 @@ define amdgpu_ps void @store_in_loop(<4 x i32> inreg %D0, <8 x i32> inreg %D1, i
 ; GCN-NEXT:    tensor_store_from_lds s[0:3], s[4:11]
 ; GCN-NEXT:    v_nop
 ; GCN-NEXT:    s_add_co_i32 s13, s13, 1
+; GCN-NEXT:    ; implicit-def: $vgpr0
 ; GCN-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GCN-NEXT:    s_cmp_lt_u32 s13, s12
 ; GCN-NEXT:    s_cbranch_scc1 .LBB1_1
 ; GCN-NEXT:  ; %bb.2: ; %exit
+; GCN-NEXT:    ; implicit-def: $vgpr0
 ; GCN-NEXT:    s_endpgm
 entry:
   br label %loop
