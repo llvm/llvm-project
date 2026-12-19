@@ -1027,8 +1027,15 @@ defm WMMA128bInsts : AMDGPUSubtargetFeature<"wmma-128b-insts",
   "Has WMMA instructions where A and B matrices do not have duplicated data"
 >;
 
+defm WMMA16x16x4F32Insts : AMDGPUSubtargetFeature<"wmma-16x16x4-f32-insts",
+  "Has v_wmma_f32_16x16x4_f32 instruction"
+>;
+
 defm WMMAN16Insts : AMDGPUSubtargetFeature<"wmma-n16-insts",
-  "Has WMMA instructions with N = 16"
+  "Has WMMA instructions with N = 16",
+  /*GenPredicate=*/1,
+  /*GenAssemblerPredicate=*/1,
+  [FeatureWMMA16x16x4F32Insts]
 >;
 
 defm WMMAF4Insts : AMDGPUSubtargetFeature<"wmma-f4-insts",
@@ -2986,7 +2993,8 @@ def AMDGPUFrontendVisibleFeatures {
   FeatureTDMInsts, FeatureTanhInsts, FeatureTensorCvtLutInsts,
   FeatureTransposeLoadF4F6Insts, FeatureVMemToLDSLoad, FeatureVmemPrefInsts,
   FeatureWaveMatchInsts, FeatureWMMA128bInsts, FeatureWMMA256bInsts,
-  FeatureWMMAN16Insts, FeatureWMMAF4Insts, FeatureWMMA16x16x128FP8Insts, FeatureXF32Insts,
+  FeatureWMMAN16Insts, FeatureWMMA16x16x4F32Insts, FeatureWMMAF4Insts,
+  FeatureWMMA16x16x128FP8Insts, FeatureXF32Insts,
   FeatureWavefrontSize32, FeatureWavefrontSize64, FeatureSupportsWGP,
   FeatureSupportsWave32, FeatureFastFMAF32, FeatureFastDenormalF32,
   FeatureSupportsXNACK, FeatureSupportsSRAMECC, FeatureXNACKOnOffModes,
