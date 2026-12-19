@@ -4331,12 +4331,25 @@ static Value *simplifyFCmpInst(CmpPredicate Pred, Value *LHS, Value *RHS,
     if (C->isNegative() && !C->isNegZero()) {
       FPClassTest Interested = KnownFPClass::OrderedLessThanZeroMask;
 
+      // If denormal inputs may be flushed, a negative denormal C may compare
+      // as -0.0 or +0.0. X >= 0 then still implies X u>= C and !(X < C), but
+      // no longer X u> C or !(X <= C), since X may be equal to C.
+      bool CMayBeLogicalZero = false;
+      if (C->isDenormal()) {
+        const Function *F = Q.getFunction();
+        DenormalMode Mode = F ? F->getDenormalMode(C->getSemantics())
+                              : DenormalMode::getDynamic();
+        CMayBeLogicalZero = Mode.inputsMayBeZero();
+      }
+
       // TODO: We can catch more cases by using a range check rather than
       //       relying on CannotBeOrderedLessThanZero.
       switch (Pred) {
       case FCmpInst::FCMP_UGE:
       case FCmpInst::FCMP_UGT:
       case FCmpInst::FCMP_UNE: {
+        if (CMayBeLogicalZero && Pred != FCmpInst::FCMP_UGE)
+          break;
         KnownFPClass KnownClass = computeLHSClass(Interested);
 
         // (X >= 0) implies (X > C) when (C < 0)
@@ -4347,6 +4360,8 @@ static Value *simplifyFCmpInst(CmpPredicate Pred, Value *LHS, Value *RHS,
       case FCmpInst::FCMP_OEQ:
       case FCmpInst::FCMP_OLE:
       case FCmpInst::FCMP_OLT: {
+        if (CMayBeLogicalZero && Pred != FCmpInst::FCMP_OLT)
+          break;
         KnownFPClass KnownClass = computeLHSClass(Interested);
 
         // (X >= 0) implies !(X < C) when (C < 0)
