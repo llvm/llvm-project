@@ -129,8 +129,10 @@ define void @test_nondirect_br(ptr nocapture noalias %s1, ptr nocapture %s2, i32
 ; CHECK-NEXT:  .LBB2_4: # %if.end3
 ; CHECK-NEXT:    movups (%r8), %xmm0
 ; CHECK-NEXT:    movups %xmm0, (%rcx)
-; CHECK-NEXT:    movq (%rdi), %rax
-; CHECK-NEXT:    movq %rax, (%rsi)
+; CHECK-NEXT:    movl (%rdi), %eax
+; CHECK-NEXT:    movl %eax, (%rsi)
+; CHECK-NEXT:    movl 4(%rdi), %eax
+; CHECK-NEXT:    movl %eax, 4(%rsi)
 ; CHECK-NEXT:    movl 8(%rdi), %eax
 ; CHECK-NEXT:    movl %eax, 8(%rsi)
 ; CHECK-NEXT:    movl 12(%rdi), %eax
@@ -169,8 +171,10 @@ define void @test_nondirect_br(ptr nocapture noalias %s1, ptr nocapture %s2, i32
 ; AVX-NEXT:  .LBB2_4: # %if.end3
 ; AVX-NEXT:    vmovups (%r8), %xmm0
 ; AVX-NEXT:    vmovups %xmm0, (%rcx)
-; AVX-NEXT:    movq (%rdi), %rax
-; AVX-NEXT:    movq %rax, (%rsi)
+; AVX-NEXT:    movl (%rdi), %eax
+; AVX-NEXT:    movl %eax, (%rsi)
+; AVX-NEXT:    movl 4(%rdi), %eax
+; AVX-NEXT:    movl %eax, 4(%rsi)
 ; AVX-NEXT:    movl 8(%rdi), %eax
 ; AVX-NEXT:    movl %eax, 8(%rsi)
 ; AVX-NEXT:    movl 12(%rdi), %eax
