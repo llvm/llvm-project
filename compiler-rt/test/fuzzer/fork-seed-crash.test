@@ -1,0 +1,15 @@
+# UNSUPPORTED: darwin, target={{.*freebsd.*}}, target=aarch64{{.*}}
+RUN: %cpp_compiler %S/ForkSeedCrashTest.cpp -o %t-ForkSeedCrashTest
+RUN: rm -rf %t-corpus
+RUN: rm -f %t-crash-*
+RUN: mkdir %t-corpus
+RUN: printf X > %t-corpus/seed
+RUN: not %run %t-ForkSeedCrashTest -fork=1 -artifact_prefix=%t- %t-corpus 2>&1 | FileCheck %s
+RUN: ls %t-crash-*
+RUN: not %run %t-ForkSeedCrashTest -fork=1 -ignore_crashes=1 -runs=1000 -artifact_prefix=%t- %t-corpus 2>&1 | FileCheck %s --check-prefix=IGNORE
+
+CHECK: INFO: -fork=1: seed input {{.*}}-corpus/seed failed with exit code 77
+CHECK: INFO: exiting: 77 time:
+
+IGNORE: INFO: -fork=1: seed input {{.*}}-corpus/seed failed with exit code 77
+IGNORE: INFO: -fork=1: 0 seed inputs, starting to fuzz
