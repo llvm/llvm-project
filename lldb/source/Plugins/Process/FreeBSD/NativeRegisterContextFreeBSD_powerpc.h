@@ -17,6 +17,7 @@
 // clang-format on
 
 #include "Plugins/Process/FreeBSD/NativeRegisterContextFreeBSD.h"
+#include "Plugins/Register/Native/NativeRegisterContextRegisterInfo.h"
 #include "Register/FreeBSD/RegisterInfoFreeBSD_powerpc.h"
 
 #include <array>
@@ -28,7 +29,8 @@ namespace process_freebsd {
 class NativeProcessFreeBSD;
 
 class NativeRegisterContextFreeBSD_powerpc
-    : public NativeRegisterContextFreeBSD {
+    : public NativeRegisterContextFreeBSD,
+      public virtual NativeRegisterContextRegisterInfo {
 public:
   NativeRegisterContextFreeBSD_powerpc(const ArchSpec &target_arch,
                                        NativeThreadFreeBSD &native_thread);

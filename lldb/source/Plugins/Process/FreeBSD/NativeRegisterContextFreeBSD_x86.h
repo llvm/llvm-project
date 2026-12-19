@@ -22,6 +22,7 @@
 #include <optional>
 
 #include "Plugins/Process/FreeBSD/NativeRegisterContextFreeBSD.h"
+#include "Plugins/Register/Native/NativeRegisterContextRegisterInfo.h"
 #include "Plugins/Register/Native/NativeRegisterContextDBReg_x86.h"
 #include "Register/Arch/RegisterContext_x86.h"
 #include "lldb/Register/X86_32/ID.h"
@@ -34,6 +35,7 @@ namespace process_freebsd {
 class NativeProcessFreeBSD;
 
 class NativeRegisterContextFreeBSD_x86 : public NativeRegisterContextFreeBSD,
+      public virtual NativeRegisterContextRegisterInfo,
                                          public NativeRegisterContextDBReg_x86 {
 public:
   NativeRegisterContextFreeBSD_x86(const ArchSpec &target_arch,
