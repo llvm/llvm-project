@@ -96,7 +96,7 @@ define <8 x half> @test_ldexp_8xhalf(<8 x half> %x, <8 x i16> %exp) nounwind {
 ; AVX512FP16-NEXT:    vcvtsh2ss %xmm2, %xmm2, %xmm2
 ; AVX512FP16-NEXT:    vshufpd {{.*#+}} xmm3 = xmm0[1,0]
 ; AVX512FP16-NEXT:    vcvtsh2ss %xmm3, %xmm3, %xmm3
-; AVX512FP16-NEXT:    vinsertps {{.*#+}} xmm2 = xmm3[0],xmm2[0],xmm3[2,3]
+; AVX512FP16-NEXT:    vinsertps {{.*#+}} xmm2 = xmm3[0],xmm2[0],zero,zero
 ; AVX512FP16-NEXT:    vshufps {{.*#+}} xmm3 = xmm0[3,3,3,3]
 ; AVX512FP16-NEXT:    vcvtsh2ss %xmm3, %xmm3, %xmm3
 ; AVX512FP16-NEXT:    vinsertps {{.*#+}} xmm2 = xmm2[0,1],xmm3[0],xmm2[3]
@@ -106,7 +106,7 @@ define <8 x half> @test_ldexp_8xhalf(<8 x half> %x, <8 x i16> %exp) nounwind {
 ; AVX512FP16-NEXT:    vcvtsh2ss %xmm0, %xmm0, %xmm3
 ; AVX512FP16-NEXT:    vpsrld $16, %xmm0, %xmm4
 ; AVX512FP16-NEXT:    vcvtsh2ss %xmm4, %xmm4, %xmm4
-; AVX512FP16-NEXT:    vinsertps {{.*#+}} xmm3 = xmm3[0],xmm4[0],xmm3[2,3]
+; AVX512FP16-NEXT:    vinsertps {{.*#+}} xmm3 = xmm3[0],xmm4[0],zero,zero
 ; AVX512FP16-NEXT:    vmovshdup {{.*#+}} xmm4 = xmm0[1,1,3,3]
 ; AVX512FP16-NEXT:    vcvtsh2ss %xmm4, %xmm4, %xmm4
 ; AVX512FP16-NEXT:    vinsertps {{.*#+}} xmm3 = xmm3[0,1],xmm4[0],xmm3[3]

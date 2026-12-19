@@ -5,7 +5,7 @@ define float @fadd(float %a, float %c, float %d, float %y, ptr %p) {
 ; CHECK-LABEL: fadd:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vfmadd213ss {{.*#+}} xmm3 = (xmm0 * xmm3) + xmm3
-; CHECK-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm1[0],xmm0[2,3]
+; CHECK-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm1[0],zero,zero
 ; CHECK-NEXT:    vbroadcastss {{.*#+}} xmm1 = [1.0E+0,1.0E+0,1.0E+0,1.0E+0]
 ; CHECK-NEXT:    vinsertps {{.*#+}} xmm1 = xmm1[0],xmm2[0],xmm1[2,3]
 ; CHECK-NEXT:    vaddps %xmm1, %xmm0, %xmm0
@@ -29,7 +29,7 @@ define float @fsub(float %a, float %c, float %d, float %y, ptr %p) {
 ; CHECK-NEXT:    vfnmadd213ss {{.*#+}} xmm3 = -(xmm0 * xmm3) + xmm3
 ; CHECK-NEXT:    vbroadcastss {{.*#+}} xmm4 = [1.0E+0,1.0E+0,1.0E+0,1.0E+0]
 ; CHECK-NEXT:    vinsertps {{.*#+}} xmm1 = xmm4[0],xmm1[0],xmm4[2,3]
-; CHECK-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm2[0],xmm0[2,3]
+; CHECK-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm2[0],zero,zero
 ; CHECK-NEXT:    vsubps %xmm0, %xmm1, %xmm0
 ; CHECK-NEXT:    vmovlps %xmm0, (%rdi)
 ; CHECK-NEXT:    vmovaps %xmm3, %xmm0
@@ -49,8 +49,8 @@ define float @fmul(float %a, float %b, float %c, float %d, float %e, ptr %p) {
 ; CHECK-LABEL: fmul:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vfmadd231ss {{.*#+}} xmm4 = (xmm0 * xmm1) + xmm4
-; CHECK-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm2[0],xmm0[2,3]
-; CHECK-NEXT:    vinsertps {{.*#+}} xmm1 = xmm1[0],xmm3[0],xmm1[2,3]
+; CHECK-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm2[0],zero,zero
+; CHECK-NEXT:    vinsertps {{.*#+}} xmm1 = xmm1[0],xmm3[0],zero,zero
 ; CHECK-NEXT:    vmulps %xmm1, %xmm0, %xmm0
 ; CHECK-NEXT:    vmovlps %xmm0, (%rdi)
 ; CHECK-NEXT:    vmovaps %xmm4, %xmm0
@@ -74,8 +74,8 @@ define float @fdiv(float %a, float %b, float %c, float %d, float %e, ptr %p) {
 ; CHECK-NEXT:    vmulss %xmm5, %xmm0, %xmm6
 ; CHECK-NEXT:    vmulss %xmm5, %xmm2, %xmm2
 ; CHECK-NEXT:    vaddss %xmm2, %xmm6, %xmm2
-; CHECK-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm3[0],xmm0[2,3]
-; CHECK-NEXT:    vinsertps {{.*#+}} xmm1 = xmm1[0],xmm4[0],xmm1[2,3]
+; CHECK-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm3[0],zero,zero
+; CHECK-NEXT:    vinsertps {{.*#+}} xmm1 = xmm1[0],xmm4[0],zero,zero
 ; CHECK-NEXT:    vdivps %xmm1, %xmm0, %xmm0
 ; CHECK-NEXT:    vmovlps %xmm0, (%rdi)
 ; CHECK-NEXT:    vmovaps %xmm2, %xmm0
@@ -137,10 +137,10 @@ define float @frem(float %a, float %c, float %d, float %y, ptr %p) {
 define float @fma(float %a, float %b, float %e, float %c, float %d, float %f, ptr %p) {
 ; CHECK-LABEL: fma:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vinsertps {{.*#+}} xmm4 = xmm1[0],xmm4[0],xmm1[2,3]
+; CHECK-NEXT:    vinsertps {{.*#+}} xmm4 = xmm1[0],xmm4[0],zero,zero
 ; CHECK-NEXT:    vfnmsub213ss {{.*#+}} xmm1 = -(xmm0 * xmm1) - xmm2
-; CHECK-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm3[0],xmm0[2,3]
-; CHECK-NEXT:    vinsertps {{.*#+}} xmm2 = xmm2[0],xmm5[0],xmm2[2,3]
+; CHECK-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm3[0],zero,zero
+; CHECK-NEXT:    vinsertps {{.*#+}} xmm2 = xmm2[0],xmm5[0],zero,zero
 ; CHECK-NEXT:    vfmadd231ps {{.*#+}} xmm2 = (xmm4 * xmm0) + xmm2
 ; CHECK-NEXT:    vmovlps %xmm2, (%rdi)
 ; CHECK-NEXT:    vmovaps %xmm1, %xmm0
@@ -164,7 +164,7 @@ define float @fneg(float %a, float %c, float %y, ptr %p) {
 ; CHECK-NEXT:    vbroadcastss {{.*#+}} xmm3 = [-0.0E+0,-0.0E+0,-0.0E+0,-0.0E+0]
 ; CHECK-NEXT:    vxorps %xmm3, %xmm0, %xmm4
 ; CHECK-NEXT:    vmaxss %xmm4, %xmm2, %xmm2
-; CHECK-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm1[0],xmm0[2,3]
+; CHECK-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm1[0],zero,zero
 ; CHECK-NEXT:    vxorps %xmm3, %xmm0, %xmm0
 ; CHECK-NEXT:    vmovlps %xmm0, (%rdi)
 ; CHECK-NEXT:    vmovaps %xmm2, %xmm0
@@ -184,7 +184,7 @@ define float @fneg_widen(float %a, float %c, float %y, ptr %p) {
 ; CHECK-NEXT:    vbroadcastss {{.*#+}} xmm3 = [-0.0E+0,-0.0E+0,-0.0E+0,-0.0E+0]
 ; CHECK-NEXT:    vxorps %xmm3, %xmm0, %xmm4
 ; CHECK-NEXT:    vmaxss %xmm2, %xmm4, %xmm2
-; CHECK-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm1[0],xmm0[2,3]
+; CHECK-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm1[0],zero,zero
 ; CHECK-NEXT:    vxorps %xmm3, %xmm0, %xmm0
 ; CHECK-NEXT:    vmovlps %xmm0, (%rdi)
 ; CHECK-NEXT:    vmovaps %xmm2, %xmm0
@@ -204,7 +204,7 @@ define float @fabs(float %a, float %c, float %y, ptr %p) {
 ; CHECK-NEXT:    vbroadcastss {{.*#+}} xmm3 = [NaN,NaN,NaN,NaN]
 ; CHECK-NEXT:    vandps %xmm3, %xmm0, %xmm4
 ; CHECK-NEXT:    vmaxss %xmm4, %xmm2, %xmm2
-; CHECK-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm1[0],xmm0[2,3]
+; CHECK-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm1[0],zero,zero
 ; CHECK-NEXT:    vandps %xmm3, %xmm0, %xmm0
 ; CHECK-NEXT:    vmovlps %xmm0, (%rdi)
 ; CHECK-NEXT:    vmovaps %xmm2, %xmm0
@@ -223,7 +223,7 @@ define float @ceil(float %a, float %c, float %y, ptr %p) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vroundss $10, %xmm0, %xmm0, %xmm3
 ; CHECK-NEXT:    vmaxss %xmm3, %xmm2, %xmm2
-; CHECK-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm1[0],xmm0[2,3]
+; CHECK-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm1[0],zero,zero
 ; CHECK-NEXT:    vroundps $10, %xmm0, %xmm0
 ; CHECK-NEXT:    vmovlps %xmm0, (%rdi)
 ; CHECK-NEXT:    vmovaps %xmm2, %xmm0
@@ -242,7 +242,7 @@ define float @floor(float %a, float %c, float %y, ptr %p) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vroundss $9, %xmm0, %xmm0, %xmm3
 ; CHECK-NEXT:    vmaxss %xmm3, %xmm2, %xmm2
-; CHECK-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm1[0],xmm0[2,3]
+; CHECK-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm1[0],zero,zero
 ; CHECK-NEXT:    vroundps $9, %xmm0, %xmm0
 ; CHECK-NEXT:    vmovlps %xmm0, (%rdi)
 ; CHECK-NEXT:    vmovaps %xmm2, %xmm0
@@ -261,7 +261,7 @@ define float @ftrunc(float %a, float %c, float %y, ptr %p) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vroundss $11, %xmm0, %xmm0, %xmm3
 ; CHECK-NEXT:    vmaxss %xmm3, %xmm2, %xmm2
-; CHECK-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm1[0],xmm0[2,3]
+; CHECK-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm1[0],zero,zero
 ; CHECK-NEXT:    vroundps $11, %xmm0, %xmm0
 ; CHECK-NEXT:    vmovlps %xmm0, (%rdi)
 ; CHECK-NEXT:    vmovaps %xmm2, %xmm0
@@ -283,8 +283,8 @@ define float @copysign(float %a, float %b, float %c, float %d, float %y, ptr %p)
 ; CHECK-NEXT:    vandps %xmm5, %xmm0, %xmm7
 ; CHECK-NEXT:    vorps %xmm6, %xmm7, %xmm6
 ; CHECK-NEXT:    vmaxss %xmm6, %xmm4, %xmm4
-; CHECK-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm2[0],xmm0[2,3]
-; CHECK-NEXT:    vinsertps {{.*#+}} xmm1 = xmm1[0],xmm3[0],xmm1[2,3]
+; CHECK-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm2[0],zero,zero
+; CHECK-NEXT:    vinsertps {{.*#+}} xmm1 = xmm1[0],xmm3[0],zero,zero
 ; CHECK-NEXT:    vandnps %xmm1, %xmm5, %xmm1
 ; CHECK-NEXT:    vandps %xmm5, %xmm0, %xmm0
 ; CHECK-NEXT:    vorps %xmm1, %xmm0, %xmm0
@@ -306,8 +306,8 @@ define float @minnum(float %a, float %b, float %c, float %d, ptr %p) {
 ; CHECK-LABEL: minnum:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vminss %xmm1, %xmm0, %xmm4
-; CHECK-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm2[0],xmm0[2,3]
-; CHECK-NEXT:    vinsertps {{.*#+}} xmm1 = xmm1[0],xmm3[0],xmm1[2,3]
+; CHECK-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm2[0],zero,zero
+; CHECK-NEXT:    vinsertps {{.*#+}} xmm1 = xmm1[0],xmm3[0],zero,zero
 ; CHECK-NEXT:    vminps %xmm1, %xmm0, %xmm0
 ; CHECK-NEXT:    vmovlps %xmm0, (%rdi)
 ; CHECK-NEXT:    vmovaps %xmm4, %xmm0
@@ -327,7 +327,7 @@ define double @fpext(float %a, float %c, double %y, ptr %p) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vcvtss2sd %xmm0, %xmm0, %xmm3
 ; CHECK-NEXT:    vmaxsd %xmm3, %xmm2, %xmm2
-; CHECK-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm1[0],xmm0[2,3]
+; CHECK-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm1[0],zero,zero
 ; CHECK-NEXT:    vcvtps2pd %xmm0, %xmm0
 ; CHECK-NEXT:    vmovaps %xmm0, (%rdi)
 ; CHECK-NEXT:    vmovapd %xmm2, %xmm0
