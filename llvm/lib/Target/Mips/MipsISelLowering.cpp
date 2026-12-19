@@ -3746,6 +3746,33 @@ void MipsTargetLowering::finalizeLowering(MachineFunction &MF) const {
   TargetLoweringBase::finalizeLowering(MF);
 }
 
+// On N32, addresses and $sp are computed by 32-bit instructions, which
+// sign-extend their results.
+static bool isSExtAddress(SDValue V) {
+  switch (V.getOpcode()) {
+  case ISD::FrameIndex:
+  case ISD::GlobalAddress:
+  case ISD::BlockAddress:
+  case ISD::ConstantPool:
+  case ISD::JumpTable:
+  case ISD::ExternalSymbol:
+    return true;
+  case ISD::CopyFromReg:
+    return cast<RegisterSDNode>(V.getOperand(1))->getReg() == Mips::SP;
+  default:
+    return false;
+  }
+}
+
+// The N32 and N64 ABIs require 32-bit integers to be sign-extended in 64-bit
+// registers, with or without an extension attribute.
+static SDValue extendToLocVT(SelectionDAG &DAG, const SDLoc &DL, EVT LocVT,
+                             SDValue V) {
+  bool SExt =
+      V.getValueType() == MVT::i32 && LocVT == MVT::i64 && !isSExtAddress(V);
+  return DAG.getNode(SExt ? ISD::SIGN_EXTEND : ISD::ANY_EXTEND, DL, LocVT, V);
+}
+
 /// LowerCall - functions arguments are copied from virtual regs to
 /// (physical regs)/(stack frame), CALLSEQ_START and CALLSEQ_END are emitted.
 SDValue
@@ -3948,7 +3975,7 @@ MipsTargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
       UseUpperBits = true;
       [[fallthrough]];
     case CCValAssign::AExt:
-      Arg = DAG.getNode(ISD::ANY_EXTEND, DL, LocVT, Arg);
+      Arg = extendToLocVT(DAG, DL, LocVT, Arg);
       break;
     }
 
@@ -4457,7 +4484,7 @@ MipsTargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
       UseUpperBits = true;
       [[fallthrough]];
     case CCValAssign::AExt:
-      Val = DAG.getNode(ISD::ANY_EXTEND, DL, VA.getLocVT(), Val);
+      Val = extendToLocVT(DAG, DL, VA.getLocVT(), Val);
       break;
     case CCValAssign::ZExtUpper:
       UseUpperBits = true;
