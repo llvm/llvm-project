@@ -976,3 +976,19 @@ void nullPointerWarning(void) {
   (void)__atomic_fetch_max(&vi, 0, memory_order_relaxed);
   (void)__atomic_fetch_max(&i, 0, memory_order_relaxed);
 }
+
+enum BoolEnum : _Bool { False, True };
+enum UCharEnum : unsigned char { Zero, One };
+
+// reject bool and accept unsigned char, directly or as enum underlying types.
+void test_atomic_fetch_add_bool_rejected(atomic_bool *b,
+                                         _Atomic(enum BoolEnum) *e) {
+  atomic_fetch_add(b, 1); // expected-error {{must not be a pointer to a boolean type}}
+  atomic_fetch_add(e, 1); // expected-error {{must not be a pointer to a boolean type}}
+}
+
+void test_atomic_fetch_add_uchar_allowed(atomic_uchar *c,
+                                         _Atomic(enum UCharEnum) *e) {
+  atomic_fetch_add(c, 1);
+  atomic_fetch_add(e, 1);
+}

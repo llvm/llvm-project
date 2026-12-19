@@ -1206,6 +1206,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   format warnings to errors. (#GH211943)
 - Fixed a crash when `__atomic_always_lock_free` or `__atomic_is_lock_free` is
   called with a size of zero. (#GH170139, #GH120082)
+- Clang now rejects atomic fetch operations on boolean types and enums
+  with a boolean underlying type. (#GH186682)
 - Fixed wrong code generation in `__builtin_clear_padding` wherein the wrong
   bits of the following types were cleared: `_BitInt`, struct bitfields, and
   packed boolean vectors. (#GH215809), (#GH216063), (#GH224033)
