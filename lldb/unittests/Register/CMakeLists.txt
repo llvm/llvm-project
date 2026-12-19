@@ -37,6 +37,7 @@ add_lldb_unittest(RegisterTests
   Layouts/RegisterLayout_x86TagWordTest.cpp
   Layouts/RegisterLayout_x86Test.cpp
   RegisterContextTest.cpp
+  PPC64Test.cpp
   RISCV64Test.cpp
   RegisterMappingTest.cpp
   RegisterSchemaTest.cpp

@@ -15,9 +15,18 @@
 namespace lldb_private::registers::ppc64 {
 enum class Numbering { AIX, ELF };
 
+enum class VectorState { None, VMX, VSX };
+/// Full preserves the native ISA catalog, including MSR and the LLDB
+/// numbering for each byte order. Compact ELF views omit MSR and
+/// select only the vector groups present in the saved state. PowerPC puts LR
+/// first and uses v0. PPC64 keeps the endian-specific order and uses vr0.
+enum class Presentation { Full, PowerPC, PPC64 };
+
 struct Config {
   lldb::ByteOrder order;
   Numbering numbering = Numbering::ELF;
+  VectorState vectors = VectorState::VSX;
+  Presentation presentation = Presentation::Full;
 };
 
 llvm::Expected<RegisterSchema::SP> CreateSchema(const Config &config);
