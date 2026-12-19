@@ -478,3 +478,17 @@ TEST(RegisterValueTest, SetValueFromDataOffsetPastEnd) {
   RegisterValue value;
   EXPECT_TRUE(value.SetValueFromData(reg_info, data, 4294967280, false).Fail());
 }
+
+TEST(RegisterValueTest, ConvertWithoutRegisterInfo) {
+  RegisterValue value;
+  Status error;
+  uint8_t bytes[] = {0x12, 0x34};
+  ASSERT_EQ(2u, value.SetFromMemoryData(lldb::eEncodingUint, 4, bytes, 2,
+                                        lldb::eByteOrderBig, error));
+  ASSERT_TRUE(error.Success());
+  EXPECT_EQ(0x1234u, value.GetAsUInt32());
+  ASSERT_EQ(2u,
+            value.GetAsMemoryData(4, bytes, 2, lldb::eByteOrderLittle, error));
+  EXPECT_EQ(0x34, bytes[0]);
+  EXPECT_EQ(0x12, bytes[1]);
+}
