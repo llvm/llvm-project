@@ -15,14 +15,17 @@
 #ifndef LLVM_LIBC_TEST_INTEGRATION_SRC___SUPPORT_THREADS_THREAD_TEST_SUPPORT_H
 #define LLVM_LIBC_TEST_INTEGRATION_SRC___SUPPORT_THREADS_THREAD_TEST_SUPPORT_H
 
+#include "hdr/stdint_proxy.h"
 #include "hdr/types/size_t.h"
 #include "src/__support/CPP/atomic.h"
+#include "src/__support/CPP/type_traits.h"
 #include "src/__support/CPP/utility.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/threads/futex_utils.h"
 #include "src/__support/threads/sleep.h"
 #include "src/__support/threads/thread.h"
+#include "src/__support/threads/thread_attributes.h"
 #include "test/IntegrationTest/test.h"
 
 namespace LIBC_NAMESPACE_DECL {
@@ -89,16 +92,29 @@ LIBC_INLINE bool wake_parked_waiter(Futex &futex, Event &abort_event) {
   return true;
 }
 
-// Non-copyable, stack-resident thread wrapper that runs a capturing void()
-// callable without heap allocation.
+// Terminates the calling thread early with an integer tag encoded as a POSIX
+// void * return value, unwinding its cleanup stack.
+[[noreturn]] LIBC_INLINE void exit_thread_with_tag(uintptr_t tag) {
+  thread_exit(ThreadReturnValue(reinterpret_cast<void *>(tag)),
+              ThreadStyle::POSIX);
+}
+
+// Non-copyable, stack-resident thread wrapper that runs a capturing callable
+// without heap allocation.  The callable may return void or void *, or exit
+// early via exit_thread_with_tag().
 template <typename Fn> class ScopedThread {
   Fn fn;
   Thread thread{};
   bool joined = false;
 
   static void *trampoline(void *arg) {
-    (*static_cast<Fn *>(arg))();
-    return nullptr;
+    auto &callable = *static_cast<Fn *>(arg);
+    if constexpr (cpp::is_same_v<decltype(callable()), void>) {
+      callable();
+      return nullptr;
+    } else {
+      return callable();
+    }
   }
 
 public:
@@ -111,11 +127,12 @@ public:
   ScopedThread(ScopedThread &&) = delete;
   ScopedThread &operator=(ScopedThread &&) = delete;
 
-  LIBC_INLINE void join() {
+  LIBC_INLINE void *join() {
     ASSERT_FALSE(joined);
     void *retval = nullptr;
     ASSERT_EQ(thread.join(&retval), 0);
     joined = true;
+    return retval;
   }
 
   LIBC_INLINE ~ScopedThread() {
