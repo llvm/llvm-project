@@ -190,18 +190,24 @@ emitParallelClauses(CIRGenFunction &cgf, CIRGenModule &cgm,
 /// and terminates the block with a \p TermOp. The scope's cleanups (e.g.
 /// lifetime markers of locals declared in the region) are emitted before the
 /// terminator; destroying the scope instead would make it terminate the block
-/// with a cir.yield.
+/// with a cir.yield. Like any OpenMP structured block, the body has a single
+/// exit, so an exception escaping it terminates the program.
 template <typename TermOp>
 static mlir::LogicalResult
 emitOMPRegionBody(CIRGenFunction &cgf, mlir::Block &block, mlir::Location begin,
                   mlir::Location end,
-                  llvm::function_ref<mlir::LogicalResult()> emitBody) {
+                  llvm::function_ref<mlir::LogicalResult()> emitBody,
+                  bool isCombinedOrComposite = false) {
   CIRGenBuilderTy &builder = cgf.getBuilder();
   mlir::OpBuilder::InsertionGuard guard(builder);
   builder.setInsertionPointToEnd(&block);
 
+  // A combined or composite op must directly contain its nested construct, so
+  // only the innermost region gets the terminate scope.
   CIRGenFunction::LexicalScope ls{cgf, begin, &block};
-  mlir::LogicalResult res = emitBody();
+  mlir::LogicalResult res = isCombinedOrComposite
+                                ? emitBody()
+                                : cgf.emitTerminateScope(begin, emitBody);
   ls.forceCleanup();
   TermOp::create(builder, end);
   return res;
@@ -245,8 +251,12 @@ static mlir::LogicalResult emitParallelOp(
   for (auto &counterMold : counterMolds)
     block.addArgument(counterMold.second.getPointer().getType(), begin);
 
+  bool isCombined =
+      !omp::isLastItemInQueue(item, queue) ||
+      hasCombinableNestedLeaf(static_cast<const OMPExecutableDirective &>(s));
   mlir::LogicalResult res = emitOMPRegionBody<mlir::omp::TerminatorOp>(
-      cgf, block, begin, end, [&]() -> mlir::LogicalResult {
+      cgf, block, begin, end,
+      [&]() -> mlir::LogicalResult {
         // Bind each composite loop counter to its private block argument.
         for (auto [idx, counterMold] : llvm::enumerate(counterMolds)) {
           const VarDecl *vd = counterMold.first;
@@ -257,7 +267,8 @@ static mlir::LogicalResult emitParallelOp(
           cgf.symbolTable.insert(vd, privAddr.getPointer());
         }
         return emitBody();
-      });
+      },
+      isComposite || isCombined);
 
   // omp.composite/omp.combined describe the nested leaves emitted by the body
   // above, so they are only attached once that succeeded: a body that bailed
@@ -266,9 +277,7 @@ static mlir::LogicalResult emitParallelOp(
   if (res.succeeded()) {
     if (isComposite)
       parallelOp.setComposite(true);
-    else if (!omp::isLastItemInQueue(item, queue) ||
-             hasCombinableNestedLeaf(
-                 static_cast<const OMPExecutableDirective &>(s)))
+    else if (isCombined)
       parallelOp.setCombined(true);
   }
   return res;
@@ -327,8 +336,8 @@ emitTeamsOp(CIRGenFunction &cgf, const DirectiveTy &s,
     teamsOp.setCombined(true);
 
   mlir::Block &block = teamsOp.getRegion().emplaceBlock();
-  return emitOMPRegionBody<mlir::omp::TerminatorOp>(cgf, block, begin, end,
-                                                    emitBody);
+  return emitOMPRegionBody<mlir::omp::TerminatorOp>(
+      cgf, block, begin, end, emitBody, teamsOp.isCombined());
 }
 
 /// Checks, emits clauses for, and emits an omp.teams for the `teams`
@@ -1145,7 +1154,9 @@ CIRGenFunction::emitOMPCriticalDirective(const OMPCriticalDirective &s) {
       builder, begin, nameAttr,
       /*bodyBuilder=*/[&](mlir::OpBuilder &b, mlir::Location loc) {
         LexicalScope ls{*this, loc, b.getInsertionBlock()};
-        res = emitStmt(s.getAssociatedStmt(), /*useCurrentScope=*/true);
+        res = emitTerminateScope(loc, [&] {
+          return emitStmt(s.getAssociatedStmt(), /*useCurrentScope=*/true);
+        });
         ls.forceCleanup();
         mlir::omp::TerminatorOp::create(b, end);
       });
@@ -1409,7 +1420,7 @@ emitTargetOp(CIRGenFunction &cgf, const DirectiveTy &s,
       cgf, std::move(newHostEvalBounds));
 
   mlir::LogicalResult res = emitOMPRegionBody<mlir::omp::TerminatorOp>(
-      cgf, block, begin, end, emitBody);
+      cgf, block, begin, end, emitBody, targetOp.isCombined());
 
   for (auto &[vd, addr] : savedAddrs)
     cgf.replaceAddrOfLocalVar(vd, addr);
