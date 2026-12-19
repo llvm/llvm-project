@@ -25400,6 +25400,40 @@ static SDValue foldReduceOperandViaVDOT4A(SDValue InVec, const SDLoc &DL,
       {DAG.getConstant(0, DL, ResVT), A.getOperand(0), B.getOperand(0)});
 }
 
+static SDValue combineNarrowAddReduction(SDNode *N, SelectionDAG &DAG,
+                                         const RISCVSubtarget &Subtarget) {
+  SDValue Extended = N->getOperand(0);
+  unsigned ExtOpcode = Extended.getOpcode();
+  if ((ExtOpcode != ISD::SIGN_EXTEND && ExtOpcode != ISD::ZERO_EXTEND) ||
+      !Extended.hasOneUse())
+    return SDValue();
+
+  SDValue Source = Extended.getOperand(0);
+  EVT SourceVT = Source.getValueType();
+  unsigned SourceBits = SourceVT.getScalarSizeInBits();
+  // zvdot4a8i(X, splat(1)) can do the reduction/widening in a single
+  // instruction
+  if (SourceBits == 8 && Subtarget.hasStdExtZvdot4a8i())
+    return SDValue();
+
+  if (!(SourceVT.isFixedLengthVector() &&
+        (SourceBits == 8 || SourceBits == 16) &&
+        Extended.getScalarValueSizeInBits() == SourceBits * 4))
+    return SDValue();
+
+  if (SourceVT.getVectorNumElements() >= (uint64_t(1) << SourceBits))
+    return SDValue();
+
+  SDLoc DL(N);
+  EVT NarrowEltVT = EVT::getIntegerVT(*DAG.getContext(), SourceBits * 2);
+  EVT NarrowVecVT =
+      SourceVT.changeVectorElementType(*DAG.getContext(), NarrowEltVT);
+  SDValue NarrowExtended = DAG.getNode(ExtOpcode, DL, NarrowVecVT, Source);
+  SDValue NarrowReduction =
+      DAG.getNode(ISD::VECREDUCE_ADD, DL, NarrowEltVT, NarrowExtended);
+  return DAG.getNode(ExtOpcode, DL, N->getValueType(0), NarrowReduction);
+}
+
 static SDValue performVECREDUCECombine(SDNode *N, SelectionDAG &DAG,
                                        const RISCVSubtarget &Subtarget,
                                        const RISCVTargetLowering &TLI) {
@@ -27724,6 +27758,9 @@ SDValue RISCVTargetLowering::PerformDAGCombine(SDNode *N,
     return SDValue();
   }
   case ISD::VECREDUCE_ADD:
+    if (DCI.isBeforeLegalize())
+      if (SDValue Narrow = combineNarrowAddReduction(N, DAG, Subtarget))
+        return Narrow;
     if (SDValue V = performVECREDUCECombine(N, DAG, Subtarget, *this))
       return V;
     [[fallthrough]];
