@@ -343,6 +343,14 @@ float VirtRegAuxInfo::weightCalcHelper(LiveInterval &LI) {
       if (Writes && IsExiting && LIS.isLiveOutOfMBB(LI, MBB))
         Weight *= 3;
 
+      // An inline asm that can access the register in its stack slot needs no
+      // reload or spill instruction for it, only a memory operand, so it counts
+      // for half. That makes the register a better choice to spill than the
+      // asm's other operands, which need registers, while a use in a hot loop
+      // still outweighs one that runs less often.
+      if (canMemFoldInlineAsm(*MI, LI.reg()))
+        Weight *= 0.5f;
+
       TotalWeight += Weight;
     }
 

@@ -15,11 +15,13 @@
 #include "AllocationOrder.h"
 #include "SplitKit.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/CodeGen/LiveDebugVariables.h"
@@ -824,8 +826,44 @@ void InlineSpiller::markValueUsed(LiveInterval *LI, VNInfo *VNI) {
   } while (!WorkList.empty());
 }
 
+/// Return true if the inline asm \p MI leaves a register of \p VReg's class
+/// for VReg whatever registers its other operands get. Each other virtual
+/// register operand is counted against the class, even one in another class,
+/// so the answer errs toward false.
+static bool inlineAsmLeavesRegisterFor(const MachineInstr &MI, Register VReg) {
+  const MachineFunction &MF = *MI.getMF();
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  const TargetRegisterInfo &TRI = *MF.getSubtarget().getRegisterInfo();
+  SmallSet<Register, 8> OtherVRegs;
+  BitVector Taken(TRI.getNumRegs());
+  for (const MachineOperand &MO : MI.operands()) {
+    if (!MO.isReg() || !MO.getReg() || MO.getReg() == VReg)
+      continue;
+
+    if (MO.getReg().isVirtual()) {
+      OtherVRegs.insert(MO.getReg());
+      continue;
+    }
+
+    for (MCRegAliasIterator AI(MO.getReg(), &TRI, /*IncludeSelf=*/true);
+         AI.isValid(); ++AI)
+      Taken.set(*AI);
+  }
+
+  unsigned Free = count_if(
+      TRI.getRawAllocationOrder(*MRI.getRegClass(VReg), MF),
+      [&](MCPhysReg R) { return !MRI.isReserved(R) && !Taken.test(R); });
+  return Free > OtherVRegs.size();
+}
+
 bool llvm::canGuaranteeAssignmentAfterRemat(Register VReg,
                                             const MachineInstr &MI) {
+  // An inline asm that can access VReg in its stack slot (an "rm" operand)
+  // falls back on that when registers run out. A register rematerialized for
+  // it can't be spilled again, so it has to be one the asm leaves free.
+  if (MI.isInlineAsm() && MI.mayFoldInlineAsmReg(VReg))
+    return inlineAsmLeavesRegisterFor(MI, VReg);
+
   if (!RestrictStatepointRemat)
     return true;
   // Here's a quick explanation of the problem we're trying to handle here:
