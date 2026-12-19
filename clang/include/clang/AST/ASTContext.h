@@ -554,11 +554,11 @@ class ASTContext : public RefCountedBase<ASTContext> {
   llvm::DenseMap<const CXXConstructorDecl *, ArrayRef<CXXDefaultArgExpr *>>
       CtorClosureDefaultArgs;
 
-  /// Storage for the AttrVecs pointed to by Decl::Attrs.
+  /// Storage for the DeclAttrStorages pointed to by Decl::Attrs.
   ///
   /// A SpecificBumpPtrAllocator so that the vectors are destroyed when the
   /// context dies without having to track them individually.
-  llvm::SpecificBumpPtrAllocator<AttrVec> DeclAttrAllocator;
+  llvm::SpecificBumpPtrAllocator<DeclAttrStorage> DeclAttrAllocator;
 
   /// A mapping from non-redeclarable declarations in modules that were
   /// merged with other declarations to the canonical declaration that they were
@@ -1202,8 +1202,8 @@ public:
     return CommentCommandTraits;
   }
 
-  /// Allocate an empty attribute vector with the lifetime of this context.
-  AttrVec *allocateAttrVec();
+  /// Allocate an empty attribute storage with the lifetime of this context.
+  DeclAttrStorage *allocateDeclAttrStorage();
 
   ArrayRef<CXXDefaultArgExpr *>
   getCtorClosureDefaultArgs(const CXXConstructorDecl *CD);

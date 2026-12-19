@@ -1542,8 +1542,8 @@ DiagnosticsEngine &ASTContext::getDiagnostics() const {
   return SourceMgr.getDiagnostics();
 }
 
-AttrVec *ASTContext::allocateAttrVec() {
-  return new (DeclAttrAllocator.Allocate()) AttrVec;
+DeclAttrStorage *ASTContext::allocateDeclAttrStorage() {
+  return new (DeclAttrAllocator.Allocate()) DeclAttrStorage;
 }
 
 ArrayRef<CXXDefaultArgExpr *>
