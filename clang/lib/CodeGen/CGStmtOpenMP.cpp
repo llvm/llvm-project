@@ -4484,6 +4484,44 @@ struct ScheduleKindModifiersTy {
 };
 } // namespace
 
+/// If the loop counter is lastprivate, return its init (e.g. 'i = 0').
+/// A loop with no iterations still runs this init, but it skips the lastprivate
+/// copy-back. So the no-iteration path must store the init itself.
+/// Not handled yet: collapse nests and distribute.
+static const Expr *getEmptyLoopLastprivateInit(const OMPLoopDirective &S) {
+  if (S.counters().size() != 1 ||
+      isOpenMPDistributeDirective(S.getDirectiveKind()))
+    return nullptr;
+  const Decl *CounterVD =
+      cast<DeclRefExpr>(S.counters().front())->getDecl()->getCanonicalDecl();
+  for (const auto *C : S.getClausesOfKind<OMPLastprivateClause>()) {
+    for (const Expr *Ref : C->varlist()) {
+      if (cast<DeclRefExpr>(Ref)->getDecl()->getCanonicalDecl() == CounterVD) {
+        assert(!S.inits().empty() && S.inits().front() &&
+               "missing Sema-built counter init");
+        return S.inits().front();
+      }
+    }
+  }
+  return nullptr;
+}
+
+/// Emit the lastprivate inits only on the master thread
+/// when the loop has zero iterations.
+static void emitLastprivateInitForZeroIterations(CodeGenFunction &CGF,
+                                                 const OMPLoopDirective &S,
+                                                 const Expr *EmptyLoopInit) {
+  if (!EmptyLoopInit)
+    return;
+  CGF.CGM.getOpenMPRuntime().emitMasterRegion(
+      CGF,
+      [EmptyLoopInit](CodeGenFunction &CGF, PrePostActionTy &Action) {
+        Action.Enter(CGF);
+        CGF.EmitIgnoredExpr(EmptyLoopInit);
+      },
+      S.getBeginLoc());
+}
+
 bool CodeGenFunction::EmitOMPWorksharingLoop(
     const OMPLoopDirective &S, Expr *EUB,
     const CodeGenLoopBoundsTy &CodeGenLoopBounds,
@@ -4501,14 +4539,27 @@ bool CodeGenFunction::EmitOMPWorksharingLoop(
     // whole loop.
     bool CondConstant;
     llvm::BasicBlock *ContBlock = nullptr;
+    const Expr *EmptyLoopInit = getEmptyLoopLastprivateInit(S);
     if (ConstantFoldsToSimpleInteger(S.getPreCond(), CondConstant)) {
-      if (!CondConstant)
+      if (!CondConstant) {
+        // No iterations: store the lastprivate counter init.
+        emitLastprivateInitForZeroIterations(*this, S, EmptyLoopInit);
         return false;
+      }
     } else {
       llvm::BasicBlock *ThenBlock = createBasicBlock("omp.precond.then");
       ContBlock = createBasicBlock("omp.precond.end");
-      emitPreCond(*this, S, S.getPreCond(), ThenBlock, ContBlock,
+      // No iterations: branch to the end. If the counter init must be stored,
+      // branch to a block that stores it first.
+      llvm::BasicBlock *FalseBlock =
+          EmptyLoopInit ? createBasicBlock("omp.precond.empty") : ContBlock;
+      emitPreCond(*this, S, S.getPreCond(), ThenBlock, FalseBlock,
                   getProfileCount(&S));
+      if (EmptyLoopInit) {
+        EmitBlock(FalseBlock);
+        emitLastprivateInitForZeroIterations(*this, S, EmptyLoopInit);
+        EmitBranch(ContBlock);
+      }
       EmitBlock(ThenBlock);
       incrementProfileCounter(&S);
     }
