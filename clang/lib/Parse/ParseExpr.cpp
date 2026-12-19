@@ -236,10 +236,39 @@ Parser::ParseConstraintLogicalAndExpression(bool IsTrailingRequiresClause) {
         return ExprError();
       NotPrimaryExpression = false;
     }
-    bool PossibleNonPrimary;
-    bool IsConstraintExpr =
-        Actions.CheckConstraintExpression(E.get(), Tok, &PossibleNonPrimary,
-                                          IsTrailingRequiresClause);
+    // FIXME: This is too complicated to understand.
+    bool PossibleNonPrimary = [&] {
+      QualType Type = E.get()->getType();
+      return
+          // We have the following case:
+          // template<typename> requires func(0) struct S { };
+          // The user probably isn't aware of the parentheses required around
+          // the function call, and we're only going to parse 'func' as the
+          // primary-expression, and complain that it is of non-bool type.
+          //
+          // However, if we're in a lambda, this might also be:
+          // []<typename> requires var () {};
+          // Which also looks like a function call due to the lambda
+          // parentheses, but unlike the first case, isn't an error, so this
+          // check is skipped.
+          (Tok.is(tok::l_paren) &&
+           (IsTrailingRequiresClause ||
+            (Type->isDependentType() && isa<UnresolvedLookupExpr>(E.get()) &&
+             !dyn_cast_if_present<sema::LambdaScopeInfo>(
+                 Actions.getCurFunction())) ||
+            Type->isFunctionType() ||
+            Type->isSpecificBuiltinType(BuiltinType::Overload))) ||
+          // We have the following case:
+          // template<typename T> requires size_<T> == 0 struct S { };
+          // The user probably isn't aware of the parentheses required around
+          // the binary operator, and we're only going to parse 'func' as the
+          // first operand, and complain that it is of non-bool type.
+          getBinOpPrecedence(Tok.getKind(),
+                             /*GreaterThanIsOperator=*/true,
+                             getLangOpts().CPlusPlus11) > prec::LogicalAnd;
+    }();
+
+    bool IsConstraintExpr = Actions.CheckConstraintExpression(E.get());
     if (!IsConstraintExpr || PossibleNonPrimary) {
       // Atomic constraint might be an unparenthesized non-primary expression
       // (such as a binary operator), in which case we might get here (e.g. in
