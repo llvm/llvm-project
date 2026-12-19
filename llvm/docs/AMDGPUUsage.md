@@ -3575,6 +3575,10 @@ The AMDGPU backend supports the following LLVM IR attributes.
     If only one value is specified, it is interpreted as the minimum register budget.
     The maximum will restrict allocation to use no more than max AGPRs.
 
+    Max AGPR is subtracted from the VGPR budget since we need to ensure there is enough room for the
+    maximum amount of AGPRs. A maximum of 1000 + N means at least half of the vector register
+    budget, and at least N registers.
+
     The values may be ignored if satisfying it would violate other allocation constraints.
 
     The behavior is undefined if a function which requires more AGPRs than the lower bound is reached through any function marked with a higher value of this attribute.

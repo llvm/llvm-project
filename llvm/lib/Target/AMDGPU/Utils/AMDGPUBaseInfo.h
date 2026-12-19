@@ -1944,6 +1944,61 @@ private:
   Kind AttrKind = Kind::Unknown;
 };
 
+/// Represents the "amdgpu-agpr-alloc"="min[,max]" function attribute.
+///
+/// \p min is the number of AGPRs the function and everything it can call
+/// require. \p max is the number of vector registers taken out of the
+/// function's VGPR budget so that it fits under the accum_offset of every
+/// kernel that can reach it, and also caps the number of AGPRs. It does not
+/// mean the function uses that many AGPRs.
+///
+/// A \p max of EncoHalfSplit + N reserves at least half of the vector register
+/// budget, and at least N registers. The budget is only known in codegen, so
+/// half of it cannot be written as a plain number.
+class AGPRAllocAttr {
+public:
+  /// The attribute is absent, so the AGPR requirement is unknown.
+  AGPRAllocAttr() = default;
+
+  explicit AGPRAllocAttr(unsigned Min, std::optional<unsigned> Max = {},
+                         bool ReserveHalf = false)
+      : Min(Min), Max(Max), ReserveHalf(ReserveHalf) {}
+
+  bool isUnknown() const { return !Min.has_value(); }
+
+  /// \returns the number of AGPRs required. Note that this function can only be
+  /// called if the attribute is known.
+  unsigned getMin() const;
+
+  /// \returns true if \p max is present.
+  bool hasMax() const { return Max.has_value() || ReserveHalf; }
+
+  /// \returns the fixed part of \p max, or 0 if it is absent.
+  unsigned getReserve() const { return Max.value_or(0); }
+
+  /// \returns true if at least half of the vector register budget is reserved.
+  bool reservesHalf() const { return ReserveHalf; }
+
+  /// \returns the number of registers to take out of a budget of
+  /// \p MaxVectorRegs vector registers. Note that this function can only be
+  /// called if the attribute is known.
+  unsigned getNumReserved(unsigned MaxVectorRegs) const;
+
+  bool operator==(const AGPRAllocAttr &RHS) const {
+    return Min == RHS.Min && Max == RHS.Max && ReserveHalf == RHS.ReserveHalf;
+  }
+
+  std::string to_string() const;
+
+  static AGPRAllocAttr get(const Function &F);
+
+private:
+  enum Encoding { EncoHalfSplit = 1000 };
+  std::optional<unsigned> Min;
+  std::optional<unsigned> Max;
+  bool ReserveHalf = false;
+};
+
 /// Evaluate the constant-folded result of v_rcp for \p Val, accounting for
 /// the hardware's denormal flushing on f32/f64 and its approximate rounding.
 /// Returns std::nullopt if the hardware result is not guaranteed to match the
