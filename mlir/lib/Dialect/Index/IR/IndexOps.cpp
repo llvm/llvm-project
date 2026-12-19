@@ -175,6 +175,10 @@ OpFoldResult SubOp::fold(FoldAdaptor adaptor) {
       return getLhs();
   }
 
+  // Fold `sub(x, x) -> 0`.
+  if (getLhs() == getRhs())
+    return IntegerAttr::get(IndexType::get(getContext()), 0);
+
   return {};
 }
 
