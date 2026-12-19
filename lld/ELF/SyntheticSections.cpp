@@ -2479,6 +2479,10 @@ void PltSection::writeTo(uint8_t *buf) {
   }
 }
 
+uint64_t PltSection::getEntryOffset(uint32_t idx) const {
+  return headerSize + idx * ctx.target->pltEntrySize;
+}
+
 void PltSection::addEntry(Symbol &sym) {
   assert(sym.auxIdx == ctx.symAux.size() - 1);
   ctx.symAux.back().pltIdx = entries.size();
@@ -4716,7 +4720,7 @@ void elf::createSyntheticSections(Ctx &ctx) {
 
   if (ctx.arg.emachine == EM_PPC)
     ctx.in.plt = std::make_unique<PPC32GlinkSection>(ctx);
-  else
+  else if (!ctx.in.plt)
     ctx.in.plt = std::make_unique<PltSection>(ctx);
   add(*ctx.in.plt);
   ctx.in.iplt = std::make_unique<IpltSection>(ctx);
