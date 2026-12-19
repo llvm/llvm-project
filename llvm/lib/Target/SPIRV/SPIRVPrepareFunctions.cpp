@@ -23,6 +23,7 @@
 #include "SPIRVSubtarget.h"
 #include "SPIRVTargetMachine.h"
 #include "SPIRVUtils.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
@@ -610,17 +611,55 @@ static StringRef getMDStringArg(IntrinsicInst *II, unsigned ArgNo) {
       ->getString();
 }
 
+// Integer types whose width SPIR-V supports without extensions.
+static bool hasStandardIntWidth(Type *Ty) {
+  unsigned Width = Ty->getScalarSizeInBits();
+  return Ty->isIntOrIntVectorTy() &&
+         (Width == 8 || Width == 16 || Width == 32 || Width == 64);
+}
+
+// Returns V if it is a bitcast that unpacks a standard-width integer into
+// elements of another width, e.g. i8 to <2 x i4>.
+static BitCastInst *getUnpackingCast(Value *V) {
+  auto *Cast = dyn_cast<BitCastInst>(V);
+  if (Cast && hasStandardIntWidth(Cast->getSrcTy()) &&
+      !hasStandardIntWidth(Cast->getDestTy()))
+    return Cast;
+  return nullptr;
+}
+
 // IRTranslator cannot lower metadata operands, so replace
 // llvm.convert.{to,from}.arbitrary.fp with SPIR-V intrinsics that carry the
 // format, rounding mode and saturation as immediates.
+//
+// The integer operand or result of the LLVM intrinsic has elements of the
+// format width, so 4-bit formats come as i4 vectors, typically bitcast from or
+// to a wider integer that packs them. The SPIR-V intrinsics take that wider
+// integer directly, so no i4 type is needed. Unpacking bitcasts that may
+// become dead are added to MaybeDead; bitcasts of the result are added to
+// EraseFromParent. The two sets are disjoint: only the latter have a
+// non-standard source type.
 static void
-lowerConvertArbitraryFP(IntrinsicInst *II,
-                        SmallVector<Instruction *> &EraseFromParent) {
+lowerConvertArbitraryFP(IntrinsicInst *II, const SPIRVSubtarget &STI,
+                        SmallVector<Instruction *> &EraseFromParent,
+                        SmallSetVector<Instruction *, 4> &MaybeDead) {
   auto DiagnoseUnsupported = [&](const Twine &Msg) {
     const Function *F = II->getFunction();
     F->getContext().diagnose(DiagnosticInfoUnsupported(
         *F, Msg + " in " + II->getCalledFunction()->getName(),
         II->getDebugLoc()));
+    // Drop the bitcasts around a 4-bit carrier too: they would need a 4-bit
+    // integer type.
+    if (BitCastInst *Cast = getUnpackingCast(II->getArgOperand(0)))
+      MaybeDead.insert(Cast);
+    if (!hasStandardIntWidth(II->getType())) {
+      for (User *U : II->users()) {
+        if (auto *Cast = dyn_cast<BitCastInst>(U)) {
+          Cast->replaceAllUsesWith(PoisonValue::get(Cast->getType()));
+          EraseFromParent.push_back(Cast);
+        }
+      }
+    }
     II->replaceAllUsesWith(PoisonValue::get(II->getType()));
     EraseFromParent.push_back(II);
   };
@@ -630,21 +669,17 @@ lowerConvertArbitraryFP(IntrinsicInst *II,
       StringSwitch<std::optional<SPIRV::FPEncoding::FPEncoding>>(Format)
           .Case("Float8E4M3FN", SPIRV::FPEncoding::Float8E4M3EXT)
           .Case("Float8E5M2", SPIRV::FPEncoding::Float8E5M2EXT)
+          .Case("Float4E2M1FN", SPIRV::FPEncoding::Float4E2M1EXT)
           .Default(std::nullopt);
   if (!Encoding)
     return DiagnoseUnsupported("unsupported floating-point format '" + Format +
                                "'");
 
-  IRBuilder<> B(II);
-  Value *Src = II->getArgOperand(0);
-  Value *Res;
-  if (II->getIntrinsicID() == Intrinsic::convert_from_arbitrary_fp) {
-    Res = B.CreateIntrinsic(Intrinsic::spv_convert_from_arbitrary_fp,
-                            {II->getType(), Src->getType()},
-                            {Src, B.getInt32(*Encoding)});
-  } else {
+  bool IsFrom = II->getIntrinsicID() == Intrinsic::convert_from_arbitrary_fp;
+  std::optional<SPIRV::FPRoundingMode::FPRoundingMode> RoundingMode;
+  if (!IsFrom) {
     StringRef Rounding = getMDStringArg(II, 2);
-    std::optional<SPIRV::FPRoundingMode::FPRoundingMode> RoundingMode =
+    RoundingMode =
         StringSwitch<std::optional<SPIRV::FPRoundingMode::FPRoundingMode>>(
             Rounding)
             .Case("round.tonearest", SPIRV::FPRoundingMode::RTE)
@@ -655,13 +690,62 @@ lowerConvertArbitraryFP(IntrinsicInst *II,
     if (!RoundingMode)
       return DiagnoseUnsupported("unsupported rounding mode '" + Rounding +
                                  "'");
+  }
+
+  Value *Src = II->getArgOperand(0);
+  Type *CarrierTy = IsFrom ? Src->getType() : II->getType();
+  SmallVector<BitCastInst *> ResultCasts;
+  if (!hasStandardIntWidth(CarrierTy)) {
+    if (IsFrom) {
+      if (BitCastInst *Cast = getUnpackingCast(Src)) {
+        Src = Cast->getOperand(0);
+        CarrierTy = Src->getType();
+        MaybeDead.insert(Cast);
+      }
+    } else if (II->use_empty()) {
+      EraseFromParent.push_back(II);
+      return;
+    } else {
+      auto *FirstCast = dyn_cast<BitCastInst>(II->user_back());
+      if (FirstCast && hasStandardIntWidth(FirstCast->getDestTy()) &&
+          all_of(II->users(), [&](User *U) {
+            auto *Cast = dyn_cast<BitCastInst>(U);
+            return Cast && Cast->getDestTy() == FirstCast->getDestTy();
+          })) {
+        CarrierTy = FirstCast->getDestTy();
+        for (User *U : II->users())
+          ResultCasts.push_back(cast<BitCastInst>(U));
+      }
+    }
+  }
+  if (CarrierTy->getScalarSizeInBits() == 4 &&
+      !STI.canUseExtension(SPIRV::Extension::SPV_INTEL_int4) &&
+      !STI.canUseExtension(
+          SPIRV::Extension::SPV_ALTERA_arbitrary_precision_integers))
+    return DiagnoseUnsupported(
+        "4-bit integer operand that is not bitcast from or to a wider integer "
+        "requires SPV_INTEL_int4 or SPV_ALTERA_arbitrary_precision_integers");
+
+  IRBuilder<> B(II);
+  Value *Res;
+  if (IsFrom)
+    Res = B.CreateIntrinsic(Intrinsic::spv_convert_from_arbitrary_fp,
+                            {II->getType(), CarrierTy},
+                            {Src, B.getInt32(*Encoding)});
+  else
     Res = B.CreateIntrinsic(Intrinsic::spv_convert_to_arbitrary_fp,
-                            {II->getType(), Src->getType()},
+                            {CarrierTy, Src->getType()},
                             {Src, B.getInt32(*Encoding),
                              B.getInt32(*RoundingMode), II->getArgOperand(3)});
+  if (ResultCasts.empty()) {
+    Res->takeName(II);
+    II->replaceAllUsesWith(Res);
   }
-  Res->takeName(II);
-  II->replaceAllUsesWith(Res);
+  // The casts use II, so erase them first.
+  for (BitCastInst *Cast : ResultCasts) {
+    Cast->replaceAllUsesWith(Res);
+    EraseFromParent.push_back(Cast);
+  }
   EraseFromParent.push_back(II);
 }
 
@@ -674,6 +758,7 @@ bool SPIRVPrepareFunctionsImpl::substituteIntrinsicCalls(Function *F) {
   bool Changed = false;
   const SPIRVSubtarget &STI = TM.getSubtarget<SPIRVSubtarget>(*F);
   SmallVector<Instruction *> EraseFromParent;
+  SmallSetVector<Instruction *, 4> MaybeDead;
   const TargetTransformInfo &TTI = GetTTI(*F);
   for (BasicBlock &BB : *F) {
     for (Instruction &I : make_early_inc_range(BB)) {
@@ -758,7 +843,7 @@ bool SPIRVPrepareFunctionsImpl::substituteIntrinsicCalls(Function *F) {
         break;
       case Intrinsic::convert_to_arbitrary_fp:
       case Intrinsic::convert_from_arbitrary_fp:
-        lowerConvertArbitraryFP(II, EraseFromParent);
+        lowerConvertArbitraryFP(II, STI, EraseFromParent, MaybeDead);
         Changed = true;
         break;
       default:
@@ -785,6 +870,9 @@ bool SPIRVPrepareFunctionsImpl::substituteIntrinsicCalls(Function *F) {
   }
   for (auto *I : EraseFromParent)
     I->eraseFromParent();
+  for (auto *I : MaybeDead)
+    if (I->use_empty())
+      I->eraseFromParent();
   return Changed;
 }
 

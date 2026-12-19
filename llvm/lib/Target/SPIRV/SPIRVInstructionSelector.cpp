@@ -2490,13 +2490,23 @@ bool SPIRVInstructionSelector::selectMaskedScatter(MachineInstr &I) const {
   return true;
 }
 
-// Returns the encoded floating-point type that has the shape of IntType, or
-// null if Encoding or the operand types are not supported.
+// Returns the encoded floating-point type that has the shape of FloatType, or
+// null if Encoding or the operand types are not supported. IntType carries the
+// bits of the encoded value and must have the same total size, but not the
+// same shape: e.g. an i8 holds two 4-bit values.
 SPIRVTypeInst SPIRVInstructionSelector::getArbitraryFPType(
     SPIRVTypeInst IntType, SPIRVTypeInst FloatType, int64_t Encoding,
     MachineInstr &I) const {
-  if (Encoding != SPIRV::FPEncoding::Float8E4M3EXT &&
-      Encoding != SPIRV::FPEncoding::Float8E5M2EXT) {
+  unsigned Width;
+  switch (Encoding) {
+  case SPIRV::FPEncoding::Float8E4M3EXT:
+  case SPIRV::FPEncoding::Float8E5M2EXT:
+    Width = 8;
+    break;
+  case SPIRV::FPEncoding::Float4E2M1EXT:
+    Width = 4;
+    break;
+  default:
     diagnoseUnsupported(I, "unsupported floating-point encoding " +
                                Twine(Encoding));
     return nullptr;
@@ -2504,16 +2514,18 @@ SPIRVTypeInst SPIRVInstructionSelector::getArbitraryFPType(
   SPIRVTypeInst IntScalarType = GR.getScalarOrVectorComponentType(IntType);
   SPIRVTypeInst FloatScalarType = GR.getScalarOrVectorComponentType(FloatType);
   if (!IntScalarType || IntScalarType->getOpcode() != SPIRV::OpTypeInt ||
-      IntScalarType->getOperand(1).getImm() != 8 || !FloatScalarType ||
-      FloatScalarType->getOpcode() != SPIRV::OpTypeFloat ||
-      GR.getScalarOrVectorComponentCount(IntType) !=
-          GR.getScalarOrVectorComponentCount(FloatType)) {
-    diagnoseUnsupported(I, "unsupported operand types of an 8-bit "
-                           "floating-point conversion");
+      !FloatScalarType || FloatScalarType->getOpcode() != SPIRV::OpTypeFloat ||
+      uint64_t(IntScalarType->getOperand(1).getImm()) *
+              GR.getScalarOrVectorComponentCount(IntType) !=
+          uint64_t(Width) * GR.getScalarOrVectorComponentCount(FloatType)) {
+    diagnoseUnsupported(I, "unsupported operand types of a conversion with "
+                           "floating-point encoding " +
+                               Twine(Encoding));
     return nullptr;
   }
   return GR.getOrCreateSPIRVEncodedFloatType(
-      IntType, static_cast<SPIRV::FPEncoding::FPEncoding>(Encoding), I, TII);
+      FloatType, Width, static_cast<SPIRV::FPEncoding::FPEncoding>(Encoding), I,
+      TII);
 }
 
 bool SPIRVInstructionSelector::selectConvertToArbitraryFP(
@@ -2522,27 +2534,35 @@ bool SPIRVInstructionSelector::selectConvertToArbitraryFP(
   // saturation.
   Register SrcReg = I.getOperand(2).getReg();
   int64_t RoundingMode = I.getOperand(4).getImm();
-  bool Saturate = I.getOperand(5).getImm() != 0;
-  SPIRVTypeInst FP8Type = getArbitraryFPType(
+  SPIRVTypeInst EncodedType = getArbitraryFPType(
       ResType, GR.getSPIRVTypeForVReg(SrcReg), I.getOperand(3).getImm(), I);
-  if (!FP8Type)
+  if (!EncodedType)
     return false;
+  unsigned Width = GR.getScalarOrVectorBitWidth(EncodedType);
+  // The Vulkan environment does not allow OpFConvert to produce OCP
+  // microscaling types.
+  if (Width == 4 && STI.isShader())
+    return diagnoseUnsupported(I, "conversions to 4-bit floating-point types "
+                                  "are not supported in shaders");
   if (RoundingMode < SPIRV::FPRoundingMode::RTE ||
       RoundingMode > SPIRV::FPRoundingMode::RTN)
     return diagnoseUnsupported(I, "unsupported rounding mode " +
                                       Twine(RoundingMode));
-  // Round to nearest even is the default for conversions to 8-bit floats.
+  // Round to nearest even is the default for conversions to these types.
   bool NeedsRoundingMode = RoundingMode != SPIRV::FPRoundingMode::RTE;
   if (NeedsRoundingMode && STI.isShader())
     return diagnoseUnsupported(
         I, "rounding modes other than round to nearest even are not "
            "supported for 8-bit floating-point conversions in shaders");
+  // The saturation decoration exists only for 8-bit types. Conversions to
+  // 4-bit types saturate or not as the client API defines.
+  bool Saturate = I.getOperand(5).getImm() != 0 && Width == 8;
 
   MachineBasicBlock &BB = *I.getParent();
-  Register ConvReg = createVirtualRegister(FP8Type, &GR, MRI, *I.getMF());
+  Register ConvReg = createVirtualRegister(EncodedType, &GR, MRI, *I.getMF());
   BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpFConvert))
       .addDef(ConvReg)
-      .addUse(GR.getSPIRVTypeID(FP8Type))
+      .addUse(GR.getSPIRVTypeID(EncodedType))
       .addUse(SrcReg)
       .constrainAllUses(TII, TRI, RBI);
   if (Saturate)
@@ -2564,16 +2584,16 @@ bool SPIRVInstructionSelector::selectConvertFromArbitraryFP(
     Register ResVReg, SPIRVTypeInst ResType, MachineInstr &I) const {
   // Operands: result, intrinsic ID, source, FPEncoding.
   Register SrcReg = I.getOperand(2).getReg();
-  SPIRVTypeInst FP8Type = getArbitraryFPType(
+  SPIRVTypeInst EncodedType = getArbitraryFPType(
       GR.getSPIRVTypeForVReg(SrcReg), ResType, I.getOperand(3).getImm(), I);
-  if (!FP8Type)
+  if (!EncodedType)
     return false;
 
   MachineBasicBlock &BB = *I.getParent();
-  Register CastReg = createVirtualRegister(FP8Type, &GR, MRI, *I.getMF());
+  Register CastReg = createVirtualRegister(EncodedType, &GR, MRI, *I.getMF());
   BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpBitcast))
       .addDef(CastReg)
-      .addUse(GR.getSPIRVTypeID(FP8Type))
+      .addUse(GR.getSPIRVTypeID(EncodedType))
       .addUse(SrcReg)
       .constrainAllUses(TII, TRI, RBI);
   BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpFConvert))

@@ -2584,34 +2584,38 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVFloatType(
 }
 
 SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVEncodedFloatType(
-    SPIRVTypeInst IntType, SPIRV::FPEncoding::FPEncoding Encoding,
-    MachineInstr &I, const SPIRVInstrInfo &TII) {
-  SPIRVTypeInst IntScalarType = getScalarOrVectorComponentType(IntType);
-  assert(IntScalarType && IntScalarType->getOpcode() == SPIRV::OpTypeInt &&
-         "Expected an integer scalar or vector type");
-  unsigned BitWidth = IntScalarType->getOperand(1).getImm();
+    SPIRVTypeInst FloatType, unsigned BitWidth,
+    SPIRV::FPEncoding::FPEncoding Encoding, MachineInstr &I,
+    const SPIRVInstrInfo &TII) {
+  SPIRVTypeInst FloatScalarType = getScalarOrVectorComponentType(FloatType);
+  assert(FloatScalarType &&
+         FloatScalarType->getOpcode() == SPIRV::OpTypeFloat &&
+         "Expected a floating-point scalar or vector type");
+  LLVMContext &Ctx = I.getMF()->getFunction().getContext();
   MachineBasicBlock &DepMBB = I.getMF()->front();
   MachineIRBuilder MIRBuilder(DepMBB, DepMBB.getFirstNonPHI());
 
   auto ScalarKey = SPIRV::irhandle_encoded_float(BitWidth, Encoding);
+  Type *LLVMScalarType = IntegerType::get(Ctx, BitWidth);
   const MachineInstr *ScalarMI = findMI(ScalarKey, CurMF);
   if (!ScalarMI) {
     ScalarMI = getOpTypeFloat(BitWidth, MIRBuilder, Encoding);
     add(ScalarKey, ScalarMI);
-    finishCreatingSPIRVType(getTypeForSPIRVType(IntScalarType), ScalarMI);
+    finishCreatingSPIRVType(LLVMScalarType, ScalarMI);
   }
-  if (IntType == IntScalarType)
+  if (FloatType == FloatScalarType)
     return ScalarMI;
 
-  unsigned NumElements = getScalarOrVectorComponentCount(IntType);
+  unsigned NumElements = getScalarOrVectorComponentCount(FloatType);
   auto VectorKey = SPIRV::irhandle_encoded_float_vector(ScalarMI, NumElements);
   if (const MachineInstr *MI = findMI(VectorKey, CurMF))
     return MI;
   SPIRVTypeInst VectorType =
       getOpTypeVectorImpl(NumElements, ScalarMI, MIRBuilder,
-                          IntType->getOpcode() == SPIRV::OpTypeVectorIdEXT);
+                          FloatType->getOpcode() == SPIRV::OpTypeVectorIdEXT);
   add(VectorKey, VectorType);
-  return finishCreatingSPIRVType(getTypeForSPIRVType(IntType), VectorType);
+  return finishCreatingSPIRVType(
+      FixedVectorType::get(LLVMScalarType, NumElements), VectorType);
 }
 
 SPIRVTypeInst
@@ -2852,6 +2856,8 @@ static LLT getFloatRegType(SPIRVTypeInst FloatType) {
       return LLT::floatingPoint(APFloat::S_Float8E4M3FN);
     case SPIRV::FPEncoding::Float8E5M2EXT:
       return LLT::floatingPoint(APFloat::S_Float8E5M2);
+    case SPIRV::FPEncoding::Float4E2M1EXT:
+      return LLT::floatingPoint(APFloat::S_Float4E2M1FN);
     }
   }
   return LLT::floatIEEE(FloatType->getOperand(1).getImm());
