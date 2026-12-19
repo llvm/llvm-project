@@ -497,9 +497,9 @@ static int CollectStaticTlsBlocks(struct dl_phdr_info *info, size_t size,
   }
   for (unsigned i = 0; i != info->dlpi_phnum; ++i)
     if (info->dlpi_phdr[i].p_type == PT_TLS) {
-      static_cast<InternalMmapVector<TlsBlock> *>(data)->push_back(
+      static_cast<InternalMmapVector<TlsBlock>*>(data)->push_back(
           TlsBlock{begin, begin + info->dlpi_phdr[i].p_memsz,
-                   info->dlpi_phdr[i].p_align, tls_modid});
+                   Max<uptr>(info->dlpi_phdr[i].p_align, 1), tls_modid});
       break;
     }
   return 0;
@@ -523,15 +523,21 @@ __attribute__((unused)) static void GetStaticTlsBoundary(uptr *addr, uptr *size,
     *align = 1;
     return;
   }
-  // Find the maximum consecutive ranges. We consider two modules consecutive if
-  // the gap is smaller than the alignment of the latter range. The dynamic
-  // loader places static TLS blocks this way not to waste space.
+  // Find the maximum consecutive ranges. Two modules are consecutive if the gap
+  // is smaller than the larger alignment of the two ranges: Variant I places
+  // blocks upward (padding bounded by the higher-address block's alignment),
+  // whereas Variant II (e.g. i386, s390, sparc) places blocks downward from the
+  // thread pointer and may backfill smaller modules into the padding (leaving
+  // gaps bounded by the lower-address block's alignment).
+  auto is_adjacent = [](const TlsBlock& prev, const TlsBlock& next) {
+    return next.begin < prev.end + Max(prev.align, next.align);
+  };
   uptr l = one;
   *align = ranges[l].align;
-  while (l != 0 && ranges[l].begin <= ranges[l - 1].end + ranges[l].align)
+  while (l != 0 && is_adjacent(ranges[l - 1], ranges[l]))
     *align = Max(*align, ranges[--l].align);
   uptr r = one + 1;
-  while (r != len && ranges[r].begin <= ranges[r - 1].end + ranges[r].align)
+  while (r != len && is_adjacent(ranges[r - 1], ranges[r]))
     *align = Max(*align, ranges[r++].align);
   *addr = ranges[l].begin;
   *size = ranges[r - 1].end - ranges[l].begin;
