@@ -89,7 +89,8 @@ def XeGPUVectorLinearize : XeGPUPass<"xegpu-vector-linearize"> {
     This pass linearizes n-D vectors to 1-D vectors for lowering to XeVM.
   }];
   let dependentDialects = ["arith::ArithDialect", "memref::MemRefDialect",
-                           "scf::SCFDialect", "ub::UBDialect", "vector::VectorDialect"];
+                           "scf::SCFDialect", "tensor::TensorDialect",
+                           "ub::UBDialect", "vector::VectorDialect"];
 }
 
 def XeGPUPeepHoleOptimizer : XeGPUPass<"xegpu-optimize-peephole"> {
