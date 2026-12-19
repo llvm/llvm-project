@@ -407,11 +407,12 @@ static mlir::LogicalResult emitLoopPreInits(CIRGenFunction &cgf,
   return emitLoopPreInit(cgf, preInits);
 }
 
-/// Emits the Sema-generated pre-init statements of \p s's clauses, which
+/// Emits the Sema-generated pre-init statements of \p clauses, which
 /// declare the `.capture_expr.` temporaries their expressions refer to.
-static mlir::LogicalResult emitClausePreInits(CIRGenFunction &cgf,
-                                              const OMPExecutableDirective &s) {
-  for (const OMPClause *c : s.clauses())
+static mlir::LogicalResult
+emitClausePreInits(CIRGenFunction &cgf,
+                   llvm::ArrayRef<const OMPClause *> clauses) {
+  for (const OMPClause *c : clauses)
     if (const auto *withPreInit = OMPClauseWithPreInit::get(c))
       if (emitLoopPreInits(cgf, withPreInit->getPreInitStmt()).failed())
         return mlir::failure();
@@ -485,20 +486,21 @@ emitOMPLoopNest(CIRGenFunction &cgf, const ForStmt &forStmt, mlir::Value lb,
       });
 }
 
-/// Evaluates the clauses allowed on the `for` directive; none are supported
-/// yet, so every eligible clause is reported as NYI.
+/// Evaluates the clauses allowed on the `for` directive of \p s.
 static mlir::LogicalResult
 emitWsloopClauses(CIRGenFunction &cgf, CIRGenModule &cgm,
                   CIRGenBuilderTy &builder, mlir::Location loc,
+                  const OMPLoopDirective &s,
                   llvm::ArrayRef<const OMPClause *> clauses,
                   mlir::omp::WsloopOperands &clauseOps) {
   OpenMPClauseEmitter ce(cgf, cgm, builder, loc, clauses);
-  return ce.emitNYI</*supported=*/>(
-      /*nyi=*/OpenMPNYIClauseList<
-          OMPAllocateClause, OMPCollapseClause, OMPFirstprivateClause,
-          OMPLastprivateClause, OMPLinearClause, OMPNowaitClause,
-          OMPOrderClause, OMPOrderedClause, OMPPrivateClause,
-          OMPReductionClause, OMPScheduleClause>{},
+  ce.emitSchedule(clauseOps, s.getIterationVariable()->getType());
+  return ce.emitNYI</*supported=*/OMPScheduleClause>(
+      /*nyi=*/OpenMPNYIClauseList<OMPAllocateClause, OMPCollapseClause,
+                                  OMPFirstprivateClause, OMPLastprivateClause,
+                                  OMPLinearClause, OMPNowaitClause,
+                                  OMPOrderClause, OMPOrderedClause,
+                                  OMPPrivateClause, OMPReductionClause>{},
       llvm::omp::Directive::OMPD_for);
 }
 
@@ -751,10 +753,13 @@ emitOMPWorksharingLoop(CIRGenFunction &cgf, const OMPLoopDirective &s,
                        omp::ConstructQueue::const_iterator item) {
   if (mlir::failed(checkSynthesizedClauses(cgf, s, item)))
     return mlir::failure();
+  if (mlir::failed(emitClausePreInits(cgf, item->clauses)))
+    return mlir::failure();
 
   mlir::omp::WsloopOperands clauseOps;
   if (emitWsloopClauses(cgf, cgf.getCIRGenModule(), cgf.getBuilder(),
-                        cgf.getLoc(s.getBeginLoc()), item->clauses, clauseOps)
+                        cgf.getLoc(s.getBeginLoc()), s, item->clauses,
+                        clauseOps)
           .failed())
     return mlir::failure();
 
@@ -895,7 +900,7 @@ emitOMPDistributeParallelFor(CIRGenFunction &cgf, const DirectiveTy &s,
 
   if (mlir::failed(checkSynthesizedClauses(cgf, s, distributeItem)))
     return mlir::failure();
-  if (mlir::failed(emitClausePreInits(cgf, s)))
+  if (mlir::failed(emitClausePreInits(cgf, s.clauses())))
     return mlir::failure();
   mlir::omp::DistributeOperands distributeOps;
   if (emitDistributeClauses(cgf, cgm, builder, loc, distributeItem->clauses,
@@ -913,7 +918,7 @@ emitOMPDistributeParallelFor(CIRGenFunction &cgf, const DirectiveTy &s,
   if (mlir::failed(checkSynthesizedClauses(cgf, s, forItem)))
     return mlir::failure();
   mlir::omp::WsloopOperands wsloopOps;
-  if (emitWsloopClauses(cgf, cgm, builder, loc, forItem->clauses, wsloopOps)
+  if (emitWsloopClauses(cgf, cgm, builder, loc, s, forItem->clauses, wsloopOps)
           .failed())
     return mlir::failure();
 
