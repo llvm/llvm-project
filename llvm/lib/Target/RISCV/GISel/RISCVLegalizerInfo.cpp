@@ -373,6 +373,11 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       // Selects of mask vectors are done with mask logic operations.
       .lowerIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST),
                    typeIsLegalBoolVec(1, BoolVecTys, ST)))
+      // A scalar condition is splatted into a mask, as SelectionDAG does.
+      .customIf(all(
+          LegalityPredicates::any(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
+                                  typeIsLegalBoolVec(0, BoolVecTys, ST)),
+          typeIs(1, sXLen)))
       .legalFor(XLen == 64 || ST.hasStdExtD(), {{s64, sXLen}})
       .widenScalarToNextPow2(0)
       .clampScalar(0, s32, (XLen == 64 || ST.hasStdExtD()) ? s64 : s32)
@@ -1872,6 +1877,30 @@ bool RISCVLegalizerInfo::legalizeInsertVectorElt(MachineInstr &MI,
   return true;
 }
 
+bool RISCVLegalizerInfo::legalizeSelect(MachineInstr &MI,
+                                        MachineIRBuilder &MIB) const {
+  // This is a select between vectors with a scalar condition. Splat the
+  // condition into a mask and select with that, as SelectionDAG does. Only the
+  // low bit of the condition is defined.
+  GSelect &Sel = cast<GSelect>(MI);
+  MachineRegisterInfo &MRI = *MIB.getMRI();
+  Register Dst = Sel.getReg(0);
+  LLT DstTy = MRI.getType(Dst);
+  const LLT XLenTy = LLT::integer(STI.getXLen());
+  const LLT I8Ty = LLT::integer(8);
+  LLT I8VecTy = DstTy.changeElementType(I8Ty);
+  LLT MaskTy = DstTy.changeElementType(LLT::integer(1));
+
+  auto Cond =
+      MIB.buildAnd(XLenTy, Sel.getCondReg(), MIB.buildConstant(XLenTy, 1));
+  auto Splat = MIB.buildSplatVector(I8VecTy, MIB.buildTrunc(I8Ty, Cond));
+  auto Mask = MIB.buildICmp(CmpInst::ICMP_NE, MaskTy, Splat,
+                            MIB.buildConstant(I8VecTy, 0));
+  MIB.buildSelect(Dst, Mask, Sel.getTrueReg(), Sel.getFalseReg());
+  MI.eraseFromParent();
+  return true;
+}
+
 bool RISCVLegalizerInfo::legalizeInsertSubvector(MachineInstr &MI,
                                                  LegalizerHelper &Helper,
                                                  MachineIRBuilder &MIB) const {
@@ -2335,6 +2364,8 @@ bool RISCVLegalizerInfo::legalizeCustom(
     return legalizeExtractVectorElt(MI, MIRBuilder);
   case TargetOpcode::G_INSERT_VECTOR_ELT:
     return legalizeInsertVectorElt(MI, MIRBuilder);
+  case TargetOpcode::G_SELECT:
+    return legalizeSelect(MI, MIRBuilder);
   case TargetOpcode::G_BITREVERSE:
     return legalizeBitreverse(MI, MIRBuilder);
   case TargetOpcode::G_LOAD:
