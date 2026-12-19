@@ -85,6 +85,7 @@ extern bool UnwindInfo;
 extern bool UnwindShowWODPool;
 
 extern StringSet<> FoundSectionSet;
+extern bool UsedSectionFilter;
 
 class Dumper {
   const object::ObjectFile &O;
