@@ -142,7 +142,6 @@ struct RegExcess {
     // AGPR excess pressure conditions
     AGPR = std::max(static_cast<int>(RP.getAGPRNum() - ArchVGPRLimit), 0);
   }
-
 };
 
 /// \returns the combined-file excess of the banked \p Peaks of \p RP, at the
