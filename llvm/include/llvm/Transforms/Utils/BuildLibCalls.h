@@ -279,7 +279,7 @@ namespace llvm {
 
   /// Emit a call to the calloc function.
   LLVM_ABI Value *emitCalloc(Value *Num, Value *Size, IRBuilderBase &B,
-                             const TargetLibraryInfo &TLI, unsigned AddrSpace);
+                             const TargetLibraryInfo &TLI);
 
   /// Emit a call to the hot/cold operator new function.
   LLVM_ABI Value *emitHotColdNew(Value *Num, IRBuilderBase &B,

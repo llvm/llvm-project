@@ -1053,6 +1053,22 @@ static unsigned getLibCallAddressSpace(const Module &M) {
   return 0;
 }
 
+// Return the address space of the pointer at index SigIdx of F's signature.
+static unsigned getSignaturePtrAddressSpace(LibFunc F, unsigned SigIdx,
+                                            const Module &M) {
+  const auto *ProtoTypes = &SignatureTable[SignatureOffset[F]];
+  for (unsigned I = 0; I <= SigIdx; ++I)
+    assert(ProtoTypes[I] != NoFuncArgType && ProtoTypes[I] != Ellip &&
+           "Index out of range");
+  while (ProtoTypes[SigIdx] == Same)
+    --SigIdx;
+  FuncArgTypeID TyID = ProtoTypes[SigIdx];
+  assert((TyID == Ptr || TyID == FuncPtr) && "Not a pointer operand");
+  if (TyID == FuncPtr)
+    return M.getDataLayout().getProgramAddressSpace();
+  return getLibCallAddressSpace(M);
+}
+
 // Return true if ArgTy matches Ty.
 
 static bool matchType(FuncArgTypeID ArgTy, const Type *Ty, unsigned IntBits,
@@ -1548,6 +1564,18 @@ unsigned TargetLibraryInfoImpl::getSizeTSize(const Module &M) const {
   // others) have larger-than-size_t index sizes on non-default address spaces,
   // making this the best default.
   return M.getDataLayout().getIndexSizeInBits(/*AddressSpace=*/0);
+}
+
+unsigned
+TargetLibraryInfoImpl::getReturnPtrAddressSpace(LibFunc F,
+                                                const Module &M) const {
+  return getSignaturePtrAddressSpace(F, 0, M);
+}
+
+unsigned TargetLibraryInfoImpl::getParamPtrAddressSpace(LibFunc F,
+                                                        unsigned ArgNo,
+                                                        const Module &M) const {
+  return getSignaturePtrAddressSpace(F, ArgNo + 1, M);
 }
 
 TargetLibraryInfoWrapperPass::TargetLibraryInfoWrapperPass()

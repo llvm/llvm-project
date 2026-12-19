@@ -1694,6 +1694,17 @@ static IntegerType *getSizeTTy(IRBuilderBase &B, const TargetLibraryInfo *TLI) {
   return B.getIntNTy(TLI->getSizeTSize(*M));
 }
 
+static PointerType *getReturnPtrTy(IRBuilderBase &B,
+                                   const TargetLibraryInfo *TLI, LibFunc F) {
+  return TLI->getReturnPtrType(F, *B.getModule());
+}
+
+static PointerType *getParamPtrTy(IRBuilderBase &B,
+                                  const TargetLibraryInfo *TLI, LibFunc F,
+                                  unsigned ArgNo) {
+  return TLI->getParamPtrType(F, ArgNo, *B.getModule());
+}
+
 static Value *emitLibCall(LibFunc TheLibFunc, Type *ReturnType,
                           ArrayRef<Type *> ParamTypes,
                           ArrayRef<Value *> Operands, IRBuilderBase &B,
@@ -1716,72 +1727,75 @@ static Value *emitLibCall(LibFunc TheLibFunc, Type *ReturnType,
 
 Value *llvm::emitStrLen(Value *Ptr, IRBuilderBase &B, const DataLayout &DL,
                         const TargetLibraryInfo *TLI) {
-  Type *CharPtrTy = B.getPtrTy();
   Type *SizeTTy = getSizeTTy(B, TLI);
-  return emitLibCall(LibFunc_strlen, SizeTTy, CharPtrTy, Ptr, B, TLI);
+  return emitLibCall(LibFunc_strlen, SizeTTy,
+                     getParamPtrTy(B, TLI, LibFunc_strlen, 0), Ptr, B, TLI);
 }
 
 Value *llvm::emitWcsLen(Value *Ptr, IRBuilderBase &B, const DataLayout &DL,
                         const TargetLibraryInfo *TLI) {
   assert(Ptr && Ptr->getType()->isPointerTy() &&
          "Argument to wcslen intrinsic must be a pointer.");
-  Type *PtrTy = B.getPtrTy();
   Type *SizeTTy = getSizeTTy(B, TLI);
-  return emitLibCall(LibFunc_wcslen, SizeTTy, PtrTy, Ptr, B, TLI);
+  return emitLibCall(LibFunc_wcslen, SizeTTy,
+                     getParamPtrTy(B, TLI, LibFunc_wcslen, 0), Ptr, B, TLI);
 }
 
 Value *llvm::emitStrDup(Value *Ptr, IRBuilderBase &B,
                         const TargetLibraryInfo *TLI) {
-  Type *CharPtrTy = B.getPtrTy();
-  return emitLibCall(LibFunc_strdup, CharPtrTy, CharPtrTy, Ptr, B, TLI);
+  return emitLibCall(LibFunc_strdup, getReturnPtrTy(B, TLI, LibFunc_strdup),
+                     getParamPtrTy(B, TLI, LibFunc_strdup, 0), Ptr, B, TLI);
 }
 
 Value *llvm::emitStrChr(Value *Ptr, char C, IRBuilderBase &B,
                         const TargetLibraryInfo *TLI) {
-  Type *CharPtrTy = B.getPtrTy();
   Type *IntTy = getIntTy(B, TLI);
-  return emitLibCall(LibFunc_strchr, CharPtrTy, {CharPtrTy, IntTy},
+  return emitLibCall(LibFunc_strchr, getReturnPtrTy(B, TLI, LibFunc_strchr),
+                     {getParamPtrTy(B, TLI, LibFunc_strchr, 0), IntTy},
                      {Ptr, ConstantInt::get(IntTy, (unsigned char)C)}, B, TLI);
 }
 
 Value *llvm::emitStrNCmp(Value *Ptr1, Value *Ptr2, Value *Len, IRBuilderBase &B,
                          const DataLayout &DL, const TargetLibraryInfo *TLI) {
-  Type *CharPtrTy = B.getPtrTy();
   Type *IntTy = getIntTy(B, TLI);
   Type *SizeTTy = getSizeTTy(B, TLI);
-  return emitLibCall(
-      LibFunc_strncmp, IntTy,
-      {CharPtrTy, CharPtrTy, SizeTTy},
-      {Ptr1, Ptr2, Len}, B, TLI);
+  return emitLibCall(LibFunc_strncmp, IntTy,
+                     {getParamPtrTy(B, TLI, LibFunc_strncmp, 0),
+                      getParamPtrTy(B, TLI, LibFunc_strncmp, 1), SizeTTy},
+                     {Ptr1, Ptr2, Len}, B, TLI);
 }
 
 Value *llvm::emitStrCpy(Value *Dst, Value *Src, IRBuilderBase &B,
                         const TargetLibraryInfo *TLI) {
-  Type *CharPtrTy = Dst->getType();
-  return emitLibCall(LibFunc_strcpy, CharPtrTy, {CharPtrTy, CharPtrTy},
+  return emitLibCall(LibFunc_strcpy, getReturnPtrTy(B, TLI, LibFunc_strcpy),
+                     {getParamPtrTy(B, TLI, LibFunc_strcpy, 0),
+                      getParamPtrTy(B, TLI, LibFunc_strcpy, 1)},
                      {Dst, Src}, B, TLI);
 }
 
 Value *llvm::emitStpCpy(Value *Dst, Value *Src, IRBuilderBase &B,
                         const TargetLibraryInfo *TLI) {
-  Type *CharPtrTy = B.getPtrTy();
-  return emitLibCall(LibFunc_stpcpy, CharPtrTy, {CharPtrTy, CharPtrTy},
+  return emitLibCall(LibFunc_stpcpy, getReturnPtrTy(B, TLI, LibFunc_stpcpy),
+                     {getParamPtrTy(B, TLI, LibFunc_stpcpy, 0),
+                      getParamPtrTy(B, TLI, LibFunc_stpcpy, 1)},
                      {Dst, Src}, B, TLI);
 }
 
 Value *llvm::emitStrNCpy(Value *Dst, Value *Src, Value *Len, IRBuilderBase &B,
                          const TargetLibraryInfo *TLI) {
-  Type *CharPtrTy = B.getPtrTy();
   Type *SizeTTy = getSizeTTy(B, TLI);
-  return emitLibCall(LibFunc_strncpy, CharPtrTy, {CharPtrTy, CharPtrTy, SizeTTy},
+  return emitLibCall(LibFunc_strncpy, getReturnPtrTy(B, TLI, LibFunc_strncpy),
+                     {getParamPtrTy(B, TLI, LibFunc_strncpy, 0),
+                      getParamPtrTy(B, TLI, LibFunc_strncpy, 1), SizeTTy},
                      {Dst, Src, Len}, B, TLI);
 }
 
 Value *llvm::emitStpNCpy(Value *Dst, Value *Src, Value *Len, IRBuilderBase &B,
                          const TargetLibraryInfo *TLI) {
-  Type *CharPtrTy = B.getPtrTy();
   Type *SizeTTy = getSizeTTy(B, TLI);
-  return emitLibCall(LibFunc_stpncpy, CharPtrTy, {CharPtrTy, CharPtrTy, SizeTTy},
+  return emitLibCall(LibFunc_stpncpy, getReturnPtrTy(B, TLI, LibFunc_stpncpy),
+                     {getParamPtrTy(B, TLI, LibFunc_stpncpy, 0),
+                      getParamPtrTy(B, TLI, LibFunc_stpncpy, 1), SizeTTy},
                      {Dst, Src, Len}, B, TLI);
 }
 
@@ -1795,11 +1809,12 @@ Value *llvm::emitMemCpyChk(Value *Dst, Value *Src, Value *Len, Value *ObjSize,
   AttributeList AS;
   AS = AttributeList::get(M->getContext(), AttributeList::FunctionIndex,
                           Attribute::NoUnwind);
-  Type *VoidPtrTy = B.getPtrTy();
   Type *SizeTTy = getSizeTTy(B, TLI);
-  FunctionCallee MemCpy = getOrInsertLibFunc(M, *TLI, LibFunc_memcpy_chk,
-      AttributeList::get(M->getContext(), AS), VoidPtrTy,
-      VoidPtrTy, VoidPtrTy, SizeTTy, SizeTTy);
+  FunctionCallee MemCpy = getOrInsertLibFunc(
+      M, *TLI, LibFunc_memcpy_chk, AttributeList::get(M->getContext(), AS),
+      getReturnPtrTy(B, TLI, LibFunc_memcpy_chk),
+      getParamPtrTy(B, TLI, LibFunc_memcpy_chk, 0),
+      getParamPtrTy(B, TLI, LibFunc_memcpy_chk, 1), SizeTTy, SizeTTy);
   CallInst *CI = B.CreateCall(MemCpy, {Dst, Src, Len, ObjSize});
   if (const Function *F =
           dyn_cast<Function>(MemCpy.getCallee()->stripPointerCasts()))
@@ -1809,140 +1824,141 @@ Value *llvm::emitMemCpyChk(Value *Dst, Value *Src, Value *Len, Value *ObjSize,
 
 Value *llvm::emitMemPCpy(Value *Dst, Value *Src, Value *Len, IRBuilderBase &B,
                          const DataLayout &DL, const TargetLibraryInfo *TLI) {
-  Type *VoidPtrTy = B.getPtrTy();
   Type *SizeTTy = getSizeTTy(B, TLI);
-  return emitLibCall(LibFunc_mempcpy, VoidPtrTy,
-                     {VoidPtrTy, VoidPtrTy, SizeTTy},
+  return emitLibCall(LibFunc_mempcpy, getReturnPtrTy(B, TLI, LibFunc_mempcpy),
+                     {getParamPtrTy(B, TLI, LibFunc_mempcpy, 0),
+                      getParamPtrTy(B, TLI, LibFunc_mempcpy, 1), SizeTTy},
                      {Dst, Src, Len}, B, TLI);
 }
 
 Value *llvm::emitMemChr(Value *Ptr, Value *Val, Value *Len, IRBuilderBase &B,
                         const DataLayout &DL, const TargetLibraryInfo *TLI) {
-  Type *VoidPtrTy = B.getPtrTy();
   Type *IntTy = getIntTy(B, TLI);
   Type *SizeTTy = getSizeTTy(B, TLI);
-  return emitLibCall(LibFunc_memchr, VoidPtrTy,
-                     {VoidPtrTy, IntTy, SizeTTy},
+  return emitLibCall(LibFunc_memchr, getReturnPtrTy(B, TLI, LibFunc_memchr),
+                     {getParamPtrTy(B, TLI, LibFunc_memchr, 0), IntTy, SizeTTy},
                      {Ptr, Val, Len}, B, TLI);
 }
 
 Value *llvm::emitMemRChr(Value *Ptr, Value *Val, Value *Len, IRBuilderBase &B,
                         const DataLayout &DL, const TargetLibraryInfo *TLI) {
-  Type *VoidPtrTy = B.getPtrTy();
   Type *IntTy = getIntTy(B, TLI);
   Type *SizeTTy = getSizeTTy(B, TLI);
-  return emitLibCall(LibFunc_memrchr, VoidPtrTy,
-                     {VoidPtrTy, IntTy, SizeTTy},
-                     {Ptr, Val, Len}, B, TLI);
+  return emitLibCall(
+      LibFunc_memrchr, getReturnPtrTy(B, TLI, LibFunc_memrchr),
+      {getParamPtrTy(B, TLI, LibFunc_memrchr, 0), IntTy, SizeTTy},
+      {Ptr, Val, Len}, B, TLI);
 }
 
 Value *llvm::emitMemCmp(Value *Ptr1, Value *Ptr2, Value *Len, IRBuilderBase &B,
                         const DataLayout &DL, const TargetLibraryInfo *TLI) {
-  Type *VoidPtrTy = B.getPtrTy();
   Type *IntTy = getIntTy(B, TLI);
   Type *SizeTTy = getSizeTTy(B, TLI);
   return emitLibCall(LibFunc_memcmp, IntTy,
-                     {VoidPtrTy, VoidPtrTy, SizeTTy},
+                     {getParamPtrTy(B, TLI, LibFunc_memcmp, 0),
+                      getParamPtrTy(B, TLI, LibFunc_memcmp, 1), SizeTTy},
                      {Ptr1, Ptr2, Len}, B, TLI);
 }
 
 Value *llvm::emitBCmp(Value *Ptr1, Value *Ptr2, Value *Len, IRBuilderBase &B,
                       const DataLayout &DL, const TargetLibraryInfo *TLI) {
-  Type *VoidPtrTy = B.getPtrTy();
   Type *IntTy = getIntTy(B, TLI);
   Type *SizeTTy = getSizeTTy(B, TLI);
   return emitLibCall(LibFunc_bcmp, IntTy,
-                     {VoidPtrTy, VoidPtrTy, SizeTTy},
+                     {getParamPtrTy(B, TLI, LibFunc_bcmp, 0),
+                      getParamPtrTy(B, TLI, LibFunc_bcmp, 1), SizeTTy},
                      {Ptr1, Ptr2, Len}, B, TLI);
 }
 
 Value *llvm::emitMemCCpy(Value *Ptr1, Value *Ptr2, Value *Val, Value *Len,
                          IRBuilderBase &B, const TargetLibraryInfo *TLI) {
-  Type *VoidPtrTy = B.getPtrTy();
   Type *IntTy = getIntTy(B, TLI);
   Type *SizeTTy = getSizeTTy(B, TLI);
-  return emitLibCall(LibFunc_memccpy, VoidPtrTy,
-                     {VoidPtrTy, VoidPtrTy, IntTy, SizeTTy},
+  return emitLibCall(LibFunc_memccpy, getReturnPtrTy(B, TLI, LibFunc_memccpy),
+                     {getParamPtrTy(B, TLI, LibFunc_memccpy, 0),
+                      getParamPtrTy(B, TLI, LibFunc_memccpy, 1), IntTy,
+                      SizeTTy},
                      {Ptr1, Ptr2, Val, Len}, B, TLI);
 }
 
 Value *llvm::emitSNPrintf(Value *Dest, Value *Size, Value *Fmt,
                           ArrayRef<Value *> VariadicArgs, IRBuilderBase &B,
                           const TargetLibraryInfo *TLI) {
-  Type *CharPtrTy = B.getPtrTy();
   Type *IntTy = getIntTy(B, TLI);
   Type *SizeTTy = getSizeTTy(B, TLI);
   SmallVector<Value *, 8> Args{Dest, Size, Fmt};
   llvm::append_range(Args, VariadicArgs);
   return emitLibCall(LibFunc_snprintf, IntTy,
-                     {CharPtrTy, SizeTTy, CharPtrTy},
+                     {getParamPtrTy(B, TLI, LibFunc_snprintf, 0), SizeTTy,
+                      getParamPtrTy(B, TLI, LibFunc_snprintf, 2)},
                      Args, B, TLI, /*IsVaArgs=*/true);
 }
 
 Value *llvm::emitSPrintf(Value *Dest, Value *Fmt,
                          ArrayRef<Value *> VariadicArgs, IRBuilderBase &B,
                          const TargetLibraryInfo *TLI) {
-  Type *CharPtrTy = B.getPtrTy();
   Type *IntTy = getIntTy(B, TLI);
   SmallVector<Value *, 8> Args{Dest, Fmt};
   llvm::append_range(Args, VariadicArgs);
   return emitLibCall(LibFunc_sprintf, IntTy,
-                     {CharPtrTy, CharPtrTy}, Args, B, TLI,
-                     /*IsVaArgs=*/true);
+                     {getParamPtrTy(B, TLI, LibFunc_sprintf, 0),
+                      getParamPtrTy(B, TLI, LibFunc_sprintf, 1)},
+                     Args, B, TLI, /*IsVaArgs=*/true);
 }
 
 Value *llvm::emitStrCat(Value *Dest, Value *Src, IRBuilderBase &B,
                         const TargetLibraryInfo *TLI) {
-  Type *CharPtrTy = B.getPtrTy();
-  return emitLibCall(LibFunc_strcat, CharPtrTy,
-                     {CharPtrTy, CharPtrTy},
+  return emitLibCall(LibFunc_strcat, getReturnPtrTy(B, TLI, LibFunc_strcat),
+                     {getParamPtrTy(B, TLI, LibFunc_strcat, 0),
+                      getParamPtrTy(B, TLI, LibFunc_strcat, 1)},
                      {Dest, Src}, B, TLI);
 }
 
 Value *llvm::emitStrLCpy(Value *Dest, Value *Src, Value *Size, IRBuilderBase &B,
                          const TargetLibraryInfo *TLI) {
-  Type *CharPtrTy = B.getPtrTy();
   Type *SizeTTy = getSizeTTy(B, TLI);
   return emitLibCall(LibFunc_strlcpy, SizeTTy,
-                     {CharPtrTy, CharPtrTy, SizeTTy},
+                     {getParamPtrTy(B, TLI, LibFunc_strlcpy, 0),
+                      getParamPtrTy(B, TLI, LibFunc_strlcpy, 1), SizeTTy},
                      {Dest, Src, Size}, B, TLI);
 }
 
 Value *llvm::emitStrLCat(Value *Dest, Value *Src, Value *Size, IRBuilderBase &B,
                          const TargetLibraryInfo *TLI) {
-  Type *CharPtrTy = B.getPtrTy();
   Type *SizeTTy = getSizeTTy(B, TLI);
   return emitLibCall(LibFunc_strlcat, SizeTTy,
-                     {CharPtrTy, CharPtrTy, SizeTTy},
+                     {getParamPtrTy(B, TLI, LibFunc_strlcat, 0),
+                      getParamPtrTy(B, TLI, LibFunc_strlcat, 1), SizeTTy},
                      {Dest, Src, Size}, B, TLI);
 }
 
 Value *llvm::emitStrNCat(Value *Dest, Value *Src, Value *Size, IRBuilderBase &B,
                          const TargetLibraryInfo *TLI) {
-  Type *CharPtrTy = B.getPtrTy();
   Type *SizeTTy = getSizeTTy(B, TLI);
-  return emitLibCall(LibFunc_strncat, CharPtrTy,
-                     {CharPtrTy, CharPtrTy, SizeTTy},
+  return emitLibCall(LibFunc_strncat, getReturnPtrTy(B, TLI, LibFunc_strncat),
+                     {getParamPtrTy(B, TLI, LibFunc_strncat, 0),
+                      getParamPtrTy(B, TLI, LibFunc_strncat, 1), SizeTTy},
                      {Dest, Src, Size}, B, TLI);
 }
 
 Value *llvm::emitVSNPrintf(Value *Dest, Value *Size, Value *Fmt, Value *VAList,
                            IRBuilderBase &B, const TargetLibraryInfo *TLI) {
-  Type *CharPtrTy = B.getPtrTy();
   Type *IntTy = getIntTy(B, TLI);
   Type *SizeTTy = getSizeTTy(B, TLI);
-  return emitLibCall(
-      LibFunc_vsnprintf, IntTy,
-      {CharPtrTy, SizeTTy, CharPtrTy, VAList->getType()},
-      {Dest, Size, Fmt, VAList}, B, TLI);
+  return emitLibCall(LibFunc_vsnprintf, IntTy,
+                     {getParamPtrTy(B, TLI, LibFunc_vsnprintf, 0), SizeTTy,
+                      getParamPtrTy(B, TLI, LibFunc_vsnprintf, 2),
+                      VAList->getType()},
+                     {Dest, Size, Fmt, VAList}, B, TLI);
 }
 
 Value *llvm::emitVSPrintf(Value *Dest, Value *Fmt, Value *VAList,
                           IRBuilderBase &B, const TargetLibraryInfo *TLI) {
-  Type *CharPtrTy = B.getPtrTy();
   Type *IntTy = getIntTy(B, TLI);
   return emitLibCall(LibFunc_vsprintf, IntTy,
-                     {CharPtrTy, CharPtrTy, VAList->getType()},
+                     {getParamPtrTy(B, TLI, LibFunc_vsprintf, 0),
+                      getParamPtrTy(B, TLI, LibFunc_vsprintf, 1),
+                      VAList->getType()},
                      {Dest, Fmt, VAList}, B, TLI);
 }
 
@@ -2070,20 +2086,24 @@ Value *llvm::emitPutChar(Value *Char, IRBuilderBase &B,
 Value *llvm::emitPutS(Value *Str, IRBuilderBase &B,
                       const TargetLibraryInfo *TLI) {
   Type *IntTy = getIntTy(B, TLI);
-  return emitLibCall(LibFunc_puts, IntTy, B.getPtrTy(), Str, B, TLI);
+  return emitLibCall(LibFunc_puts, IntTy,
+                     getParamPtrTy(B, TLI, LibFunc_puts, 0), Str, B, TLI);
 }
 
 Value *llvm::emitFPutC(Value *Char, Value *File, IRBuilderBase &B,
                        const TargetLibraryInfo *TLI) {
   Type *IntTy = getIntTy(B, TLI);
-  return emitLibCall(LibFunc_fputc, IntTy, {IntTy, File->getType()},
+  return emitLibCall(LibFunc_fputc, IntTy,
+                     {IntTy, getParamPtrTy(B, TLI, LibFunc_fputc, 1)},
                      {Char, File}, B, TLI);
 }
 
 Value *llvm::emitFPutS(Value *Str, Value *File, IRBuilderBase &B,
                        const TargetLibraryInfo *TLI) {
   Type *IntTy = getIntTy(B, TLI);
-  return emitLibCall(LibFunc_fputs, IntTy, {B.getPtrTy(), File->getType()},
+  return emitLibCall(LibFunc_fputs, IntTy,
+                     {getParamPtrTy(B, TLI, LibFunc_fputs, 0),
+                      getParamPtrTy(B, TLI, LibFunc_fputs, 1)},
                      {Str, File}, B, TLI);
 }
 
@@ -2091,21 +2111,23 @@ Value *llvm::emitFWrite(Value *Ptr, Value *Size, Value *File, IRBuilderBase &B,
                         const DataLayout &DL, const TargetLibraryInfo *TLI) {
   Type *SizeTTy = getSizeTTy(B, TLI);
   return emitLibCall(LibFunc_fwrite, SizeTTy,
-                     {B.getPtrTy(), SizeTTy, SizeTTy, File->getType()},
+                     {getParamPtrTy(B, TLI, LibFunc_fwrite, 0), SizeTTy,
+                      SizeTTy, getParamPtrTy(B, TLI, LibFunc_fwrite, 3)},
                      {Ptr, Size, ConstantInt::get(SizeTTy, 1), File}, B, TLI);
 }
 
 Value *llvm::emitMalloc(Value *Num, IRBuilderBase &B, const DataLayout &DL,
                         const TargetLibraryInfo *TLI) {
   Type *SizeTTy = getSizeTTy(B, TLI);
-  return emitLibCall(LibFunc_malloc, B.getPtrTy(), SizeTTy, Num, B, TLI);
+  return emitLibCall(LibFunc_malloc, getReturnPtrTy(B, TLI, LibFunc_malloc),
+                     SizeTTy, Num, B, TLI);
 }
 
 Value *llvm::emitCalloc(Value *Num, Value *Size, IRBuilderBase &B,
-                        const TargetLibraryInfo &TLI, unsigned AddrSpace) {
+                        const TargetLibraryInfo &TLI) {
   Type *SizeTTy = getSizeTTy(B, &TLI);
-  return emitLibCall(LibFunc_calloc, B.getPtrTy(AddrSpace), {SizeTTy, SizeTTy},
-                     {Num, Size}, B, &TLI);
+  return emitLibCall(LibFunc_calloc, getReturnPtrTy(B, &TLI, LibFunc_calloc),
+                     {SizeTTy, SizeTTy}, {Num, Size}, B, &TLI);
 }
 
 Value *llvm::emitHotColdSizeReturningNew(Value *Num, IRBuilderBase &B,
@@ -2166,8 +2188,9 @@ Value *llvm::emitHotColdNew(Value *Num, IRBuilderBase &B,
     return nullptr;
 
   StringRef Name = TLI->getName(NewFunc);
-  FunctionCallee Func = getOrInsertLibFunc(M, *TLI, NewFunc, B.getPtrTy(),
-                                           Num->getType(), B.getInt8Ty());
+  FunctionCallee Func =
+      getOrInsertLibFunc(M, *TLI, NewFunc, getReturnPtrTy(B, TLI, NewFunc),
+                         Num->getType(), B.getInt8Ty());
   inferNonMandatoryLibFuncAttrs(M, Name, *TLI);
   CallInst *CI = B.CreateCall(Func, {Num, HotCold}, Name);
 
@@ -2186,9 +2209,9 @@ Value *llvm::emitHotColdNewNoThrow(Value *Num, Value *NoThrow, IRBuilderBase &B,
     return nullptr;
 
   StringRef Name = TLI->getName(NewFunc);
-  FunctionCallee Func =
-      getOrInsertLibFunc(M, *TLI, NewFunc, B.getPtrTy(), Num->getType(),
-                         NoThrow->getType(), B.getInt8Ty());
+  FunctionCallee Func = getOrInsertLibFunc(
+      M, *TLI, NewFunc, getReturnPtrTy(B, TLI, NewFunc), Num->getType(),
+      getParamPtrTy(B, TLI, NewFunc, 1), B.getInt8Ty());
   inferNonMandatoryLibFuncAttrs(M, Name, *TLI);
   CallInst *CI = B.CreateCall(Func, {Num, NoThrow, HotCold}, Name);
 
@@ -2208,8 +2231,8 @@ Value *llvm::emitHotColdNewAligned(Value *Num, Value *Align, IRBuilderBase &B,
 
   StringRef Name = TLI->getName(NewFunc);
   FunctionCallee Func =
-      getOrInsertLibFunc(M, *TLI, NewFunc, B.getPtrTy(), Num->getType(),
-                         Align->getType(), B.getInt8Ty());
+      getOrInsertLibFunc(M, *TLI, NewFunc, getReturnPtrTy(B, TLI, NewFunc),
+                         Num->getType(), Align->getType(), B.getInt8Ty());
   inferNonMandatoryLibFuncAttrs(M, Name, *TLI);
   CallInst *CI = B.CreateCall(Func, {Num, Align, HotCold}, Name);
 
@@ -2229,9 +2252,9 @@ Value *llvm::emitHotColdNewAlignedNoThrow(Value *Num, Value *Align,
     return nullptr;
 
   StringRef Name = TLI->getName(NewFunc);
-  FunctionCallee Func =
-      getOrInsertLibFunc(M, *TLI, NewFunc, B.getPtrTy(), Num->getType(),
-                         Align->getType(), NoThrow->getType(), B.getInt8Ty());
+  FunctionCallee Func = getOrInsertLibFunc(
+      M, *TLI, NewFunc, getReturnPtrTy(B, TLI, NewFunc), Num->getType(),
+      Align->getType(), getParamPtrTy(B, TLI, NewFunc, 2), B.getInt8Ty());
   inferNonMandatoryLibFuncAttrs(M, Name, *TLI);
   CallInst *CI = B.CreateCall(Func, {Num, Align, NoThrow, HotCold}, Name);
 

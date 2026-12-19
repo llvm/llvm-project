@@ -253,6 +253,13 @@ public:
   /// Returns the size of the size_t type in bits.
   LLVM_ABI unsigned getSizeTSize(const Module &M) const;
 
+  /// Returns the address space of the pointer returned by \p F.
+  LLVM_ABI unsigned getReturnPtrAddressSpace(LibFunc F, const Module &M) const;
+
+  /// Returns the address space of pointer parameter \p ArgNo of \p F.
+  LLVM_ABI unsigned getParamPtrAddressSpace(LibFunc F, unsigned ArgNo,
+                                            const Module &M) const;
+
   /// Get size of a C-level int or unsigned int, in bits.
   unsigned getIntSize() const {
     return SizeOfInt;
@@ -578,6 +585,29 @@ public:
   /// \copydoc TargetLibraryInfoImpl::getIntSize()
   unsigned getIntSize() const {
     return Impl->getIntSize();
+  }
+
+  /// \copydoc TargetLibraryInfoImpl::getReturnPtrAddressSpace()
+  unsigned getReturnPtrAddressSpace(LibFunc F, const Module &M) const {
+    return Impl->getReturnPtrAddressSpace(F, M);
+  }
+
+  /// \copydoc TargetLibraryInfoImpl::getParamPtrAddressSpace()
+  unsigned getParamPtrAddressSpace(LibFunc F, unsigned ArgNo,
+                                   const Module &M) const {
+    return Impl->getParamPtrAddressSpace(F, ArgNo, M);
+  }
+
+  /// Returns the type of the pointer returned by \p F.
+  PointerType *getReturnPtrType(LibFunc F, const Module &M) const {
+    return PointerType::get(M.getContext(), getReturnPtrAddressSpace(F, M));
+  }
+
+  /// Returns the type of pointer parameter \p ArgNo of \p F.
+  PointerType *getParamPtrType(LibFunc F, unsigned ArgNo,
+                               const Module &M) const {
+    return PointerType::get(M.getContext(),
+                            getParamPtrAddressSpace(F, ArgNo, M));
   }
 
   /// Handle invalidation from the pass manager.

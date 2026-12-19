@@ -3588,10 +3588,12 @@ Value *LibCallSimplifier::optimizePrintFString(CallInst *CI, IRBuilderBase &B) {
     }
     // printf("%s", str"\n") --> puts(str)
     if (OperandStr.back() == '\n') {
-      if (!isLibFuncEmittable(CI->getModule(), TLI, LibFunc_puts))
+      unsigned AS = DL.getDefaultGlobalsAddressSpace();
+      if (!isLibFuncEmittable(CI->getModule(), TLI, LibFunc_puts) ||
+          AS != TLI->getParamPtrAddressSpace(LibFunc_puts, 0, *CI->getModule()))
         return nullptr;
       OperandStr = OperandStr.drop_back();
-      Value *GV = B.CreateGlobalString(OperandStr, "str");
+      Value *GV = B.CreateGlobalString(OperandStr, "str", AS);
       return copyFlags(*CI, emitPutS(GV, B, TLI));
     }
     return nullptr;
@@ -3600,12 +3602,14 @@ Value *LibCallSimplifier::optimizePrintFString(CallInst *CI, IRBuilderBase &B) {
   // printf("foo\n") --> puts("foo")
   if (FormatStr.back() == '\n' &&
       !FormatStr.contains('%')) { // No format characters.
-    if (!isLibFuncEmittable(CI->getModule(), TLI, LibFunc_puts))
+    unsigned AS = DL.getDefaultGlobalsAddressSpace();
+    if (!isLibFuncEmittable(CI->getModule(), TLI, LibFunc_puts) ||
+        AS != TLI->getParamPtrAddressSpace(LibFunc_puts, 0, *CI->getModule()))
       return nullptr;
     // Create a string literal with no \n on it.  We expect the constant merge
     // pass to be run after this pass, to merge duplicate strings.
     FormatStr = FormatStr.drop_back();
-    Value *GV = B.CreateGlobalString(FormatStr, "str");
+    Value *GV = B.CreateGlobalString(FormatStr, "str", AS);
     return copyFlags(*CI, emitPutS(GV, B, TLI));
   }
 
@@ -3621,7 +3625,8 @@ Value *LibCallSimplifier::optimizePrintFString(CallInst *CI, IRBuilderBase &B) {
 
   // printf("%s\n", str) --> puts(str)
   if (FormatStr == "%s\n" && CI->arg_size() > 1 &&
-      CI->getArgOperand(1)->getType()->isPointerTy())
+      CI->getArgOperand(1)->getType() ==
+          TLI->getParamPtrType(LibFunc_puts, 0, *CI->getModule()))
     return copyFlags(*CI, emitPutS(CI->getArgOperand(1), B, TLI));
   return nullptr;
 }
@@ -3710,8 +3715,12 @@ Value *LibCallSimplifier::optimizeSPrintFString(CallInst *CI,
     // strlen(str)+1)
     if (!CI->getArgOperand(2)->getType()->isPointerTy())
       return nullptr;
+    auto CanPassStrTo = [&](LibFunc F, unsigned ArgNo) {
+      return CI->getArgOperand(2)->getType() ==
+             TLI->getParamPtrType(F, ArgNo, *CI->getModule());
+    };
 
-    if (CI->use_empty())
+    if (CI->use_empty() && CanPassStrTo(LibFunc_strcpy, 1))
       // sprintf(dest, "%s", str) -> strcpy(dest, str)
       return copyFlags(*CI, emitStrCpy(Dest, CI->getArgOperand(2), B, TLI));
 
@@ -3721,6 +3730,8 @@ Value *LibCallSimplifier::optimizeSPrintFString(CallInst *CI,
                      TLI->getAsSizeT(SrcLen, *CI->getModule()));
       // Returns total number of characters written without null-character.
       return ConstantInt::get(CI->getType(), SrcLen - 1);
+    } else if (!CanPassStrTo(LibFunc_stpcpy, 1)) {
+      return nullptr;
     } else if (Value *V = emitStpCpy(Dest, CI->getArgOperand(2), B, TLI)) {
       // sprintf(dest, "%s", str) -> stpcpy(dest, str) - dest
       Value *PtrDiff = B.CreatePtrDiff(V, Dest);
@@ -3731,6 +3742,8 @@ Value *LibCallSimplifier::optimizeSPrintFString(CallInst *CI,
                                     PGSOQueryType::IRPass))
       return nullptr;
 
+    if (!CanPassStrTo(LibFunc_strlen, 0))
+      return nullptr;
     Value *Len = emitStrLen(CI->getArgOperand(2), B, DL, TLI);
     if (!Len)
       return nullptr;
@@ -3957,7 +3970,8 @@ Value *LibCallSimplifier::optimizeFPrintFString(CallInst *CI,
 
   if (FormatStr[1] == 's') {
     // fprintf(F, "%s", str) --> fputs(str, F)
-    if (!CI->getArgOperand(2)->getType()->isPointerTy())
+    if (CI->getArgOperand(2)->getType() !=
+        TLI->getParamPtrType(LibFunc_fputs, 0, *CI->getModule()))
       return nullptr;
     return copyFlags(
         *CI, emitFPutS(CI->getArgOperand(2), CI->getArgOperand(0), B, TLI));
