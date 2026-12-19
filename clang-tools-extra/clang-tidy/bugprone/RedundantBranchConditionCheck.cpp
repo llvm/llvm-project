@@ -148,37 +148,43 @@ class ExprState {
 public:
   SimpliFiedExprKind ExprKind;
   llvm::SmallVector<FixItHint, 8> Fixits;
-  FixItHint ToremoveTF = {}; // use for remove true/false section in case the
-  int HasSideEffect = false; // applied only for true and false
-  void includeRemoveTFFixIt(const SourceManager& SM) {
+  FixItHint ToremoveTF = {}; /* use for remove True/False section in case the
+  condition Expression reduce to True/False.*/
+  int HasSideEffect = false;
+  void includeRemoveTFFixIt(const SourceManager &SM) {
     std::swap(ToremoveTF,
-              Fixits[0]); // NOTE: in getFixItsinExpr the property always
+              Fixits[0]); // NOTE: in `getFixItsinExpr` the property always
     // maintained that False or True replacement remain at start of
     // SmallVector. if edit in future do not alter the property.
+
+    // remove fixIts contained inside this True/false block(that will be
+    // remove).
     const CharSourceRange OuterRg = Fixits[0].RemoveRange;
-    auto Inside= [&](const FixItHint& FixIt){
-      const CharSourceRange InnerRg=FixIt.RemoveRange;
-      return !SM.isBeforeInTranslationUnit(InnerRg.getBegin(), OuterRg.getBegin())
-      && !SM.isBeforeInTranslationUnit(OuterRg.getEnd(),InnerRg.getEnd());
+    const auto Inside = [&](const FixItHint &FixIt) {
+      const CharSourceRange InnerRg = FixIt.RemoveRange;
+      return !SM.isBeforeInTranslationUnit(InnerRg.getBegin(),
+                                           OuterRg.getBegin()) &&
+             !SM.isBeforeInTranslationUnit(OuterRg.getEnd(), InnerRg.getEnd());
     };
-    // remove fixIts contained inside this True/false block.
     auto Tail = llvm::drop_begin(Fixits);
     Fixits.erase(llvm::remove_if(Tail, Inside), Fixits.end());
   }
 };
 } // namespace
-// function to check if a expr has desendent relation with rootExpr.
+// Return Whether a Expr has `desendent` relation with `rootExpr`.
 static bool isExprChild(const Expr *RootExpr, const Expr *InnerExpr,
                         ASTContext &Ctx) {
   if (!RootExpr || !InnerExpr)
     return false;
-  if(RootExpr == InnerExpr)
+  if (RootExpr == InnerExpr)
     return true;
   const auto MatchResult =
       match(expr(hasDescendant(expr(equalsNode(InnerExpr)))), *RootExpr, Ctx);
   return !MatchResult.empty();
 }
-// to get all removals that can be done.
+// Return FixItHints for ConditionExpr.it assume that
+// only specific `ExprNode` is True/False.It also assume real
+// True/False as variable.
 static ExprState getFixItsinExpr(const Expr *ExprNode,
                                  const DeclRefExpr *KnownVarExpr,
                                  ASTContext &Ctx) {
@@ -190,18 +196,16 @@ static ExprState getFixItsinExpr(const Expr *ExprNode,
   const LangOptions &LangOpts = Ctx.getLangOpts();
   const llvm::StringRef LangTrueStr = LangOpts.CPlusPlus ? "true" : "1";
   const llvm::StringRef LangFalseStr = LangOpts.CPlusPlus ? "false" : "0";
-  // if we find macro we check if it contain are target Expr.if True we can't
-  // deduce it so unfixable.
+  // if we find macro we check if it contain our target KnownVarExpr.if True we
+  // can't deduce it so unfixable.
   if (ExprRemImpPar->getExprLoc().isMacroID()) {
     if (isExprChild(ExprNode, KnownVarExpr, Ctx))
       return ExprState{SimpliFiedExprKind::FixUnavailable, {}};
     return ExprState{SimpliFiedExprKind::NonDeductible, {}};
   }
-  // to check whether Declaration Expr is The one Expr that we bound to InnerIf
-  // NOTE: we are Matching at node/Expr level do not replace with CondVarDecl as
-  // branching assume only one Expr(KnownVarExpr) is processed.eq if(onFire){
-  // if(onFire && onFire){}} as only on is bind in each warning we must only
-  // process one(inner onFire)  not both.
+  // to check whether Declaration Expr is The one Expr that we bind to InnerIf.
+  // NOTE: we are Matching at ExprNode so we only simplify one Node at time if
+  // multiple ExprNode matches in InnerIf
   if (const auto *DeclExpr = dyn_cast<DeclRefExpr>(ExprRemImpPar)) {
     if (DeclExpr == KnownVarExpr) {
       const SourceLocation DeclExprEnd =
@@ -260,94 +264,59 @@ static ExprState getFixItsinExpr(const Expr *ExprNode,
         RHS.ExprKind == SimpliFiedExprKind::FixUnavailable) {
       return ExprState{SimpliFiedExprKind::FixUnavailable, {}};
     }
+    // get range to compute range need to strip lhs/rhs from a condition.
     const SourceLocation BOEnd =
         Lexer::getLocForEndOfToken(BO->getEndLoc(), 0, SM, LangOpts);
-    const CharSourceRange RHSremRange =
+    const CharSourceRange RHSremRg =
         CharSourceRange::getCharRange(BO->getOperatorLoc(), BOEnd);
-    const CharSourceRange LHSremRange = CharSourceRange::getCharRange(
+    const CharSourceRange LHSremRg = CharSourceRange::getCharRange(
         BO->getBeginLoc(), BO->getOperatorLoc().getLocWithOffset(2));
 
-    if (BO->getOpcode() == BO_LAnd) {
-      // false && RHS(SDE) ,false && RHS(NOSDE)
-      if (LHS.ExprKind == SimpliFiedExprKind::False) {
-        LHS.Fixits.push_back(FixItHint::CreateRemoval(RHSremRange));
+    const bool IsAnd = BO->getOpcode() == BO_LAnd;
+    const bool IsLHSTrue = LHS.ExprKind == SimpliFiedExprKind::True;
+    const bool IsLHSFalse = LHS.ExprKind == SimpliFiedExprKind::False;
+    const bool HasLHSSideEffect = BO->getLHS()->HasSideEffects(Ctx);
+    const bool IsRHSTrue = RHS.ExprKind == SimpliFiedExprKind::True;
+    const bool IsRHSFalse = RHS.ExprKind == SimpliFiedExprKind::False;
+
+    // false && RHS(SDE), false && RHS(NOSDE),true || RHS(SDE),
+    // true || RHS(NOSDE)
+    if ((IsAnd && IsLHSFalse) || (!IsAnd && IsLHSTrue)) {
+      LHS.Fixits.push_back(FixItHint::CreateRemoval(RHSremRg));
+      return LHS;
+    }
+    if ((IsAnd && IsRHSFalse) || (!IsAnd && IsRHSTrue)) {
+      // LHS(NOSDE) && false , LHS(NOSDE) || true
+      if (!HasLHSSideEffect) {
+        RHS.Fixits.push_back(FixItHint::CreateRemoval(LHSremRg));
+        return RHS;
+      }
+      // LHS(SDE) && false, LHS(SDE) || true
+      if (!RHS.HasSideEffect) {
+        RHS.ToremoveTF = FixItHint::CreateRemoval(RHSremRg);
+        RHS.HasSideEffect = true;
+      }
+      return RHS;
+    }
+    // true && RHS(NOSDE), true && RHS(SDE), false || RHS(NOSDE),
+    // false || RHS(SDE)
+    if ((IsAnd && IsLHSTrue) || (!IsAnd && IsLHSFalse)) {
+      if (LHS.HasSideEffect) {
+        RHS.Fixits.append(LHS.Fixits.begin(), LHS.Fixits.end());
+        return RHS;
+      }
+      RHS.Fixits.push_back(FixItHint::CreateRemoval(LHSremRg));
+      return RHS;
+    }
+    // LHS(NOSDE) && true, LHS(SDE) && true, LHS(NOSDE) || false,
+    // LHS(SDE) || false
+    if ((IsAnd && IsRHSTrue) || (!IsAnd && IsRHSFalse)) {
+      if (RHS.HasSideEffect) {
+        LHS.Fixits.append(RHS.Fixits.begin(), RHS.Fixits.end());
         return LHS;
       }
-      // LHS(NOSDE) && false ( where LHS do not have sideEffect )
-      if (RHS.ExprKind == SimpliFiedExprKind::False &&
-          !BO->getLHS()->HasSideEffects(Ctx)) {
-        RHS.Fixits.push_back(FixItHint::CreateRemoval(LHSremRange));
-        return RHS;
-      }
-      // LHS(SDE) && false ( where LHS do have sideEffect )
-      if (RHS.ExprKind == SimpliFiedExprKind::False &&
-          BO->getLHS()->HasSideEffects(Ctx)) {
-        if (!RHS.HasSideEffect) {
-          RHS.ToremoveTF = FixItHint::CreateRemoval(RHSremRange);
-          RHS.HasSideEffect = true;
-        }
-        return RHS;
-      }
-      // true && RHS(NOSDE) , true && RHS(SDE)
-      if (LHS.ExprKind == SimpliFiedExprKind::True) {
-        if (LHS.HasSideEffect) {
-          RHS.Fixits.append(LHS.Fixits.begin(), LHS.Fixits.end());
-          return RHS;
-        }
-        RHS.Fixits.push_back(FixItHint::CreateRemoval(LHSremRange));
-        return RHS;
-      }
-      // LHS(NOSDE) && true , LHS(SDE) && true
-      if (RHS.ExprKind == SimpliFiedExprKind::True) {
-        if (RHS.HasSideEffect) {
-          LHS.Fixits.append(RHS.Fixits.begin(), RHS.Fixits.end());
-          return LHS;
-        }
-        LHS.Fixits.push_back(FixItHint::CreateRemoval(RHSremRange));
-        return LHS;
-      }
-    } else {
-      // true || RHS(NOSDE) , true || RHS(SDE)
-      if (LHS.ExprKind == SimpliFiedExprKind::True) {
-        LHS.Fixits.push_back(FixItHint::CreateRemoval(RHSremRange));
-        return LHS;
-      }
-      // LHS(NOSDE) || true
-      if (RHS.ExprKind == SimpliFiedExprKind::True &&
-          !BO->getLHS()->HasSideEffects(Ctx)) {
-        RHS.Fixits.push_back(FixItHint::CreateRemoval(LHSremRange));
-        return RHS;
-      }
-      // LHS(SDE) || true
-      if (RHS.ExprKind == SimpliFiedExprKind::True &&
-          BO->getLHS()->HasSideEffects(Ctx)) {
-        if (!RHS.HasSideEffect) {
-          RHS.ToremoveTF = FixItHint::CreateRemoval(RHSremRange);
-          RHS.HasSideEffect = true;
-        }
-        return RHS;
-      }
-      // false || RHS(NOSDE) , false || RHS(SDE)
-      if (LHS.ExprKind == SimpliFiedExprKind::False) {
-        if (LHS.HasSideEffect) {
-          RHS.Fixits.append(LHS.Fixits.begin(), LHS.Fixits.end());
-          return RHS;
-        }
-        RHS.Fixits.push_back(FixItHint::CreateRemoval(LHSremRange));
-        return RHS;
-      }
-      // LHS(NOSDE) || false , LHS(SDE) || false
-      if (RHS.ExprKind == SimpliFiedExprKind::False) {
-        if (RHS.HasSideEffect) {
-          LHS.Fixits.append(RHS.Fixits.begin(), RHS.Fixits.end());
-          return LHS;
-        }
-        LHS.Fixits.push_back(FixItHint::CreateRemoval(RHSremRange));
-        return LHS;
-      }
-      // Note: only one time there is only one False/true in one side as we only
-      // process specific innerIf bind and expr such as true or false token we
-      // assume them as dynamic to do not show unrelated changes
+      LHS.Fixits.push_back(FixItHint::CreateRemoval(RHSremRg));
+      return LHS;
     }
     LHS.Fixits.append(RHS.Fixits.begin(), RHS.Fixits.end());
     return LHS;
@@ -511,8 +480,8 @@ void RedundantBranchConditionCheck::check(
     FixItResult.includeRemoveTFFixIt(SM);
     for (const auto &FixIts : IfBodyFixIts)
       Diag << FixIts;
-    if(!FixItResult.HasSideEffect)
-       return;
+    if (!FixItResult.HasSideEffect)
+      return;
   }
   for (const auto &FixIts : FixItResult.Fixits)
     Diag << FixIts;
