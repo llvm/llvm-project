@@ -91,11 +91,13 @@ write_wchar_string_as_chars(Writer<mode, char> *writer,
   internal::StringConverter<char32_t> length_counter(wstr_ptr, &mbstate,
                                                      precision);
 
-  for (auto converted = length_counter.pop<char8_t>();
-       converted.has_value() && converted.value() != '\0';
+  auto converted = length_counter.pop<char8_t>();
+  for (; converted.has_value() && converted.value() != '\0';
        converted = length_counter.pop<char8_t>()) {
     ++string_len;
   }
+  if (!converted.has_value() && converted.error() == EILSEQ)
+    return MB_CONVERSION_ERROR;
 
   size_t padding_spaces = to_conv.min_width > static_cast<int>(string_len)
                               ? to_conv.min_width - string_len
@@ -110,11 +112,13 @@ write_wchar_string_as_chars(Writer<mode, char> *writer,
   mbstate = internal::mbstate();
   internal::StringConverter<char32_t> out_conv(wstr_ptr, &mbstate, precision);
 
-  for (auto converted = out_conv.pop<char8_t>();
-       converted.has_value() && converted.value() != '\0';
+  converted = out_conv.pop<char8_t>();
+  for (; converted.has_value() && converted.value() != '\0';
        converted = out_conv.pop<char8_t>()) {
     RET_IF_RESULT_NEGATIVE(writer->write(static_cast<char>(converted.value())));
   }
+  if (!converted.has_value() && converted.error() == EILSEQ)
+    return MB_CONVERSION_ERROR;
 
   // If the padding is on the right side, write the spaces last.
   if (padding_spaces > 0 &&
@@ -145,11 +149,14 @@ write_char_string_as_wchars(Writer<mode, wchar_t> *writer,
     internal::mbstate mbstate;
     internal::StringConverter<char8_t> length_counter(str_ptr, &mbstate,
                                                       precision);
-    for (auto converted = length_counter.pop<wchar_t>();
-         converted.has_value() && converted.value() != L'\0';
+
+    auto converted = length_counter.pop<wchar_t>();
+    for (; converted.has_value() && converted.value() != L'\0';
          converted = length_counter.pop<wchar_t>()) {
       ++converted_string_len;
     }
+    if (!converted.has_value() && converted.error() == EILSEQ)
+      return MB_CONVERSION_ERROR;
   }
 
   size_t padding_spaces =
