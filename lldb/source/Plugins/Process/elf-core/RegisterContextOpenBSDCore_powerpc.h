@@ -11,7 +11,7 @@
 
 #include "Plugins/Process/elf-core/RegisterUtilities.h"
 #include "Register/RegisterInfoInterface.h"
-#include "lldb/Target/RegisterContext.h"
+#include "lldb/Target/ThreadRegisterContext.h"
 #include "lldb/Utility/DataExtractor.h"
 
 #include <memory>
@@ -21,7 +21,7 @@
 /// read from the struct reg and struct fpreg notes as the kernel writes them.
 /// The register numbering is the same as the native process plugin's.
 class RegisterContextOpenBSDCore_powerpc
-    : public lldb_private::RegisterContext {
+    : public lldb_private::ThreadRegisterContext {
 public:
   RegisterContextOpenBSDCore_powerpc(
       lldb_private::Thread &thread,

@@ -14,7 +14,7 @@
 #include "Register/RegisterInfoInterface.h"
 #include "lldb/Register/X86_32/ID.h"
 
-#include "lldb/Target/RegisterContext.h"
+#include "lldb/Target/ThreadRegisterContext.h"
 
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/BitmaskEnum.h"

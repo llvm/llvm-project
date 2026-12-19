@@ -52,7 +52,7 @@ static const RegisterSet g_reg_sets[] = {
 RegisterContextOpenBSDCore_powerpc::RegisterContextOpenBSDCore_powerpc(
     Thread &thread, RegisterInfoInterface *register_info,
     const DataExtractor &gpregset, llvm::ArrayRef<CoreNote> notes)
-    : RegisterContext(thread, 0), m_register_info_up(register_info),
+    : ThreadRegisterContext(thread, 0), m_register_info_up(register_info),
       m_gpr(gpregset) {
   m_fpr = getRegset(notes, register_info->GetTargetArchitecture().GetTriple(),
                     FPR_Desc);
