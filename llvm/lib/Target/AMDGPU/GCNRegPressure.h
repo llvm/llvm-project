@@ -29,6 +29,7 @@ namespace llvm {
 class MachineRegisterInfo;
 class raw_ostream;
 class SlotIndex;
+struct GCNBankedComparison;
 
 struct GCNRegPressure {
   enum RegKind { SGPR, VGPR, AGPR, AVGPR, TOTAL_KINDS };
@@ -168,8 +169,13 @@ struct GCNRegPressure {
   /// determine that SGPR pressure is not important)
   /// 4. Less raw register pressure (first preference to VGPR tuples if we
   /// determine that SGPR pressure is not important)
+  ///
+  /// If \p Banked is set, the vector register excess is measured from the
+  /// banked peaks in \p Banked, and the combined-file excess is compared before
+  /// the per-bank excess.
   bool less(const MachineFunction &MF, const GCNRegPressure &O,
-            unsigned MaxOccupancy = std::numeric_limits<unsigned>::max()) const;
+            unsigned MaxOccupancy = std::numeric_limits<unsigned>::max(),
+            const GCNBankedComparison *Banked = nullptr) const;
 
   bool operator==(const GCNRegPressure &O) const { return Value == O.Value; }
 
@@ -283,6 +289,16 @@ struct GCNBankedVGPRPeaks {
 
   /// Clears the peaks, keeping the limits.
   void clear() { ArchVGPRs = AGPRs = PointUnifiedVGPRs = 0; }
+};
+
+/// The banked peaks of two pressures compared by GCNRegPressure::less(), and
+/// the limits their vector register excess is measured against.
+struct GCNBankedComparison {
+  GCNBankedVGPRPeaks Peaks;
+  GCNBankedVGPRPeaks OtherPeaks;
+  unsigned ArchVGPRLimit;
+  unsigned AGPRLimit;
+  unsigned UnifiedVGPRLimit;
 };
 
 ////////////////////////////////////////////////////////////////////////////////

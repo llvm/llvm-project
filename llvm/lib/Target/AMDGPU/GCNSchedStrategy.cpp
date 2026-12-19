@@ -1539,6 +1539,20 @@ bool GCNSchedStage::initGCNRegion() {
 
   PressureBefore = DAG.Pressure[RegionIdx];
 
+  BankedPeaksBefore = {};
+  if (useBankedSpillCheck()) {
+    auto [ArchLimit, AccLimit] = getSpillCheckBankLimits();
+    BankedPeaksBefore = {ArchLimit, AccLimit};
+    // The VGPRs and AGPRs of the region maximum can be from different points,
+    // so banking it is only exact if no point has AGPRs, or AVGPRs beyond the
+    // ArchVGPR bank. Otherwise bank each point.
+    if (PressureBefore.getArchVGPRNum() <= ArchLimit &&
+        !PressureBefore.getAGPRNum())
+      BankedPeaksBefore.add(PressureBefore);
+    else
+      DAG.getRealRegPressure(RegionIdx, BankedPeaksBefore);
+  }
+
   LLVM_DEBUG(
       dbgs() << "Pressure before scheduling:\nRegion live-ins:"
              << print(DAG.LiveIns[RegionIdx], DAG.MRI)
@@ -1664,15 +1678,24 @@ void GCNSchedStage::checkScheduling() {
   // distributing it across the banks can miss a rigid peak at another point.
   // Distribute the pressure of each point instead.
   bool AVGPRBanking = ST.getCLOpts().avgpr_banking;
+  bool BankedSpillCheck = useBankedSpillCheck();
   auto [ArchVGPRBankLimit, AGPRBankLimit] = S.getBankLimits();
+  // The excess checks below use the bank limits, while mayCauseSpilling() uses
+  // the spill check limits.
   SmallVector<GCNBankedVGPRPeaks, 2> BankedPeaks;
   if (AVGPRBanking)
     BankedPeaks.emplace_back(ArchVGPRBankLimit, AGPRBankLimit);
+  if (BankedSpillCheck) {
+    auto [ArchLimit, AccLimit] = getSpillCheckBankLimits();
+    BankedPeaks.emplace_back(ArchLimit, AccLimit);
+  }
 
   // Check the results of scheduling.
   PressureAfter = DAG.getRealRegPressure(RegionIdx, BankedPeaks);
   GCNBankedVGPRPeaks ExcessCheckPeaks =
       AVGPRBanking ? BankedPeaks.front() : GCNBankedVGPRPeaks();
+  BankedPeaksAfter =
+      BankedSpillCheck ? BankedPeaks.back() : GCNBankedVGPRPeaks();
 
   LLVM_DEBUG(dbgs() << "Pressure after scheduling: " << print(PressureAfter));
   LLVM_DEBUG(dbgs() << "Region: " << RegionIdx << ".\n");
@@ -1684,6 +1707,10 @@ void GCNSchedStage::checkScheduling() {
       UnifiedVGPRFile ? S.UnifiedVGPRCriticalLimit : S.VGPRCriticalLimit;
   // Fitting the combined occupancy budget does not rule out spilling in one
   // bank. Keep the per-bank excess checks before taking this early exit.
+  // These checks are not banked: when they pass, all AVGPRs fit in the
+  // ArchVGPR bank, so banking would not change any count. Banking them would
+  // only take the exit, skipping the revert checks below, for regions whose
+  // AVGPRs need the AGPR bank.
   if (PressureAfter.getSGPRNum() <= S.SGPRCriticalLimit &&
       PressureAfter.getVGPRNum(UnifiedVGPRFile) <= VectorCriticalLimit &&
       (!UnifiedVGPRFile ||
@@ -2048,16 +2075,36 @@ void LiveIntervalRPStage::finalizeGCNRegion() {
   GCNSchedStage::finalizeGCNRegion();
 }
 
+bool GCNSchedStage::useBankedSpillCheck() const {
+  return ST.getCLOpts().avgpr_banking && ST.hasGFX90AInsts();
+}
+
+std::pair<unsigned, unsigned> GCNSchedStage::getSpillCheckBankLimits() const {
+  auto [ArchLimit, AccLimit] = S.getBankLimits();
+  return {ArchLimit - std::min(S.ErrorMargin, ArchLimit),
+          AccLimit - std::min(S.ErrorMargin, AccLimit)};
+}
+
 bool GCNSchedStage::mayCauseSpilling(unsigned WavesAfter) {
+  if (WavesAfter > MFI.getMinWavesPerEU() || !isRegionWithExcessRP())
+    return false;
+
+  std::optional<GCNBankedComparison> Banked;
+  if (useBankedSpillCheck()) {
+    auto [ArchLimit, AccLimit] = getSpillCheckBankLimits();
+    unsigned MaxVGPRs = ST.getMaxNumVGPRs(MF);
+    Banked = GCNBankedComparison{BankedPeaksAfter, BankedPeaksBefore, ArchLimit,
+                                 AccLimit,
+                                 MaxVGPRs - std::min(S.ErrorMargin, MaxVGPRs)};
+  }
   // Use the function's retained occupancy as the cap. A region that could
   // support more waves cannot raise the function's occupancy.
-  if (WavesAfter <= MFI.getMinWavesPerEU() && isRegionWithExcessRP() &&
-      !PressureAfter.less(MF, PressureBefore, DAG.MinOccupancy)) {
-    LLVM_DEBUG(dbgs() << "New pressure will result in more spilling.\n");
-    return true;
-  }
+  if (PressureAfter.less(MF, PressureBefore, DAG.MinOccupancy,
+                         Banked ? &*Banked : nullptr))
+    return false;
 
-  return false;
+  LLVM_DEBUG(dbgs() << "New pressure will result in more spilling.\n");
+  return true;
 }
 
 bool GCNSchedStage::reducesLatency() {

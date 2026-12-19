@@ -143,10 +143,25 @@ struct RegExcess {
     AGPR = std::max(static_cast<int>(RP.getAGPRNum() - ArchVGPRLimit), 0);
   }
 };
+
+/// \returns the combined-file excess of the banked \p Peaks of \p RP, at the
+/// worst single point.
+unsigned getBankedVGPRExcess(const MachineFunction &MF,
+                             const GCNRegPressure &RP,
+                             const GCNBankedVGPRPeaks &Peaks,
+                             const GCNBankedComparison &Limits) {
+  unsigned VGPRForSGPRSpills =
+      divideCeil(RegExcess(MF, RP).SGPR,
+                 MF.getSubtarget<GCNSubtarget>().getWavefrontSize());
+  return std::max(static_cast<int>(Peaks.PointUnifiedVGPRs + VGPRForSGPRSpills -
+                                   Limits.UnifiedVGPRLimit),
+                  0);
+}
 } // namespace
 
 bool GCNRegPressure::less(const MachineFunction &MF, const GCNRegPressure &O,
-                          unsigned MaxOccupancy) const {
+                          unsigned MaxOccupancy,
+                          const GCNBankedComparison *Banked) const {
   const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
   unsigned DynamicVGPRBlockSize =
       MF.getInfo<SIMachineFunctionInfo>()->getDynamicVGPRBlockSize();
@@ -169,6 +184,20 @@ bool GCNRegPressure::less(const MachineFunction &MF, const GCNRegPressure &O,
   // Give first precedence to the better occupancy.
   if (Occ != OtherOcc)
     return Occ > OtherOcc;
+
+  // The allocator can move excess in one bank into free registers of the
+  // other, so only a single point can overflow the combined file. Prefer the
+  // banked pressure with less excess at its worst point, and otherwise compare
+  // the unbanked pressure.
+  if (Banked) {
+    unsigned VGPRExcess =
+        getBankedVGPRExcess(MF, *this, Banked->Peaks, *Banked);
+    unsigned OtherVGPRExcess =
+        getBankedVGPRExcess(MF, O, Banked->OtherPeaks, *Banked);
+    if (VGPRExcess != OtherVGPRExcess)
+      return VGPRExcess < OtherVGPRExcess;
+    return less(MF, O, MaxOccupancy);
+  }
 
   unsigned MaxVGPRs = ST.getMaxNumVGPRs(MF);
 
