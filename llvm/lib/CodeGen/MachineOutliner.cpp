@@ -774,22 +774,30 @@ void MachineOutliner::createOutlinedFunctionIfBeneficial(
   if (Candidates.size() < MinRepeats)
     return;
 
-  std::optional<std::unique_ptr<OutlinedFunction>> OF =
-      TII.getOutliningCandidateInfo(Candidates, MinRepeats);
+  // The target may split the occurrences into groups that each need their own
+  // outlined function. Try each group on its own.
+  for (std::vector<Candidate> &Group :
+       TII.partitionOutliningCandidates(Candidates, MinRepeats)) {
+    if (Group.size() < MinRepeats)
+      continue;
 
-  // If we deleted too many candidates, then there's nothing worth outlining.
-  // FIXME: This should take target-specified instruction sizes into account.
-  if (!OF.has_value() || OF.value()->Candidates.size() < MinRepeats)
-    return;
+    std::optional<std::unique_ptr<OutlinedFunction>> OF =
+        TII.getOutliningCandidateInfo(Group, MinRepeats);
 
-  // Is it better to outline this candidate than not?
-  if (OF.value()->getBenefit() < Opts->outliner_benefit_threshold) {
-    recordUnprofitableCandidate(*OF.value());
-    emitNotOutliningCheaperRemark(StringLen, Candidates, *OF.value());
-    return;
+    // If we deleted too many candidates, then there's nothing worth outlining.
+    // FIXME: This should take target-specified instruction sizes into account.
+    if (!OF.has_value() || OF.value()->Candidates.size() < MinRepeats)
+      continue;
+
+    // Is it better to outline this candidate than not?
+    if (OF.value()->getBenefit() < Opts->outliner_benefit_threshold) {
+      recordUnprofitableCandidate(*OF.value());
+      emitNotOutliningCheaperRemark(StringLen, Group, *OF.value());
+      continue;
+    }
+
+    FunctionList.emplace_back(std::move(OF.value()));
   }
-
-  FunctionList.emplace_back(std::move(OF.value()));
 }
 
 void MachineOutliner::findCandidates(
