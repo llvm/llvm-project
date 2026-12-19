@@ -293,6 +293,20 @@ static bool splitLoopBound(Loop &L, DominatorTree &DT, LoopInfo &LI,
   if (!isProfitableToTransform(L, SplitCandidateCond.BI))
     return false;
 
+  // The new bound of the pre-loop is computed unconditionally in its
+  // preheader, so it must be safe to speculate there. The split condition
+  // may be evaluated only on some paths through the loop, e.g. its bound
+  // may divide by a value that is zero when that path is not taken.
+  const SCEV *NewBoundSCEV = ExitingCond.BoundSCEV;
+  const SCEV *SplitBoundSCEV = SplitCandidateCond.BoundSCEV;
+  NewBoundSCEV = ICmpInst::isSigned(ExitingCond.Pred)
+                     ? SE.getSMinExpr(NewBoundSCEV, SplitBoundSCEV)
+                     : SE.getUMinExpr(NewBoundSCEV, SplitBoundSCEV);
+  SCEVExpander Expander(SE, "split");
+  if (!Expander.isSafeToExpandAt(NewBoundSCEV,
+                                 L.getLoopPreheader()->getTerminator()))
+    return false;
+
   // Now, we have a split candidate. Let's build a form as below.
   //    +--------------------+
   //    |     preheader      |
@@ -414,13 +428,6 @@ static bool splitLoopBound(Loop &L, DominatorTree &DT, LoopInfo &LI,
 #endif
 
   // Create new loop bound and add it into preheader of pre-loop.
-  const SCEV *NewBoundSCEV = ExitingCond.BoundSCEV;
-  const SCEV *SplitBoundSCEV = SplitCandidateCond.BoundSCEV;
-  NewBoundSCEV = ICmpInst::isSigned(ExitingCond.Pred)
-                     ? SE.getSMinExpr(NewBoundSCEV, SplitBoundSCEV)
-                     : SE.getUMinExpr(NewBoundSCEV, SplitBoundSCEV);
-
-  SCEVExpander Expander(SE, "split");
   Instruction *InsertPt = SplitLoopPH->getTerminator();
   Value *NewBoundValue =
       Expander.expandCodeFor(NewBoundSCEV, NewBoundSCEV->getType(), InsertPt);
