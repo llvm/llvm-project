@@ -30,7 +30,6 @@
 
 #define LIBC_INLINE inline
 #define LIBC_INLINE_VAR inline
-#define LIBC_INLINE_ASM __asm__ __volatile__
 #define LIBC_UNUSED [[maybe_unused]]
 
 #if defined(LIBC_TARGET_ARCH_IS_AARCH64) && defined(__linux__)

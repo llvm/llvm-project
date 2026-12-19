@@ -71,7 +71,7 @@ LIBC_INLINE SyscallReturn syscall_impl(long __number, long __arg1, long __arg2,
                                        long __arg3, long __arg4) {
   long retcode;
   bool is_error;
-  register long r10 __asm__("r10") = __arg4;
+  register long r10 asm("r10") = __arg4;
   asm volatile("syscall\n\t"
                "setc %1"
                : "=a"(retcode), "=qm"(is_error)
@@ -84,8 +84,8 @@ LIBC_INLINE SyscallReturn syscall_impl(long __number, long __arg1, long __arg2,
                                        long __arg3, long __arg4, long __arg5) {
   long retcode;
   bool is_error;
-  register long r10 __asm__("r10") = __arg4;
-  register long r8 __asm__("r8") = __arg5;
+  register long r10 asm("r10") = __arg4;
+  register long r8 asm("r8") = __arg5;
   asm volatile("syscall\n\t"
                "setc %1"
                : "=a"(retcode), "=qm"(is_error)
@@ -100,9 +100,9 @@ LIBC_INLINE SyscallReturn syscall_impl(long __number, long __arg1, long __arg2,
                                        long __arg6) {
   long retcode;
   bool is_error;
-  register long r10 __asm__("r10") = __arg4;
-  register long r8 __asm__("r8") = __arg5;
-  register long r9 __asm__("r9") = __arg6;
+  register long r10 asm("r10") = __arg4;
+  register long r8 asm("r8") = __arg5;
+  register long r9 asm("r9") = __arg6;
   asm volatile("syscall\n\t"
                "setc %1"
                : "=a"(retcode), "=qm"(is_error)
