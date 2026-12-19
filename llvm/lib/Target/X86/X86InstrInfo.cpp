@@ -4771,6 +4771,25 @@ void X86InstrInfo::loadStoreTileReg(MachineBasicBlock &MBB,
   }
 }
 
+void X86InstrInfo::loadStoreBSRReg(MachineBasicBlock &MBB,
+                                   MachineBasicBlock::iterator MI, int FrameIdx,
+                                   bool IsLoad) const {
+  MachineFunction &MF = *MBB.getParent();
+  // The half moves read the other half, so the extract form is marked mayLoad
+  // as well. Describe the slot by hand to keep each access to its own half.
+  auto Flags = IsLoad ? MachineMemOperand::MOLoad : MachineMemOperand::MOStore;
+  auto MoveHalf = [&](unsigned Opc, int64_t Offset) {
+    MachineMemOperand *MMO = MF.getMachineMemOperand(
+        MachinePointerInfo::getFixedStack(MF, FrameIdx, Offset), Flags, 64,
+        Align(64));
+    addOffset(BuildMI(MBB, MI, DebugLoc(), get(Opc)).addFrameIndex(FrameIdx),
+              Offset)
+        .addMemOperand(MMO);
+  };
+  MoveHalf(IsLoad ? X86::BSRMOVHrm_set : X86::BSRMOVHmr_get, 0);
+  MoveHalf(IsLoad ? X86::BSRMOVLrm_set : X86::BSRMOVLmr_get, 64);
+}
+
 void X86InstrInfo::storeRegToStackSlot(
     MachineBasicBlock &MBB, MachineBasicBlock::iterator MI, Register SrcReg,
     bool isKill, int FrameIdx, const TargetRegisterClass *RC,

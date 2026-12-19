@@ -2944,8 +2944,13 @@ void X86FrameLowering::emitEpilogue(MachineFunction &MF,
 
   // Emit tilerelease for AMX/ACE kernel.
   if (X86FI->getAMXProgModel() == AMXProgModelEnum::ManagedRA ||
-      X86FI->getACEProgModel() == ACEProgModelEnum::ACE_ManagedRA)
-    BuildMI(MBB, Terminator, DL, TII.get(X86::TILERELEASE));
+      X86FI->getACEProgModel() == ACEProgModelEnum::ACE_ManagedRA) {
+    MachineInstrBuilder MIB =
+        BuildMI(MBB, Terminator, DL, TII.get(X86::TILERELEASE));
+    // Only ACE's release runs bsr_init(), which resets the BSR.
+    if (X86FI->getACEProgModel() == ACEProgModelEnum::ACE_ManagedRA)
+      MIB.addReg(X86::BSR0, RegState::ImplicitDefine | RegState::Dead);
+  }
 
   if (NeedsWin64CFI && MF.hasWinCFI())
     BuildMI(MBB, Terminator, DL, TII.get(X86::SEH_EndEpilogue))
