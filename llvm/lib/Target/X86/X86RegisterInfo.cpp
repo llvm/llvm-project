@@ -27,6 +27,7 @@
 #include "llvm/CodeGen/TargetInstrInfo.h"
 #include "llvm/CodeGen/TileShapeInfo.h"
 #include "llvm/CodeGen/VirtRegMap.h"
+#include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/Type.h"
 #include "llvm/MC/MCContext.h"
@@ -643,11 +644,17 @@ BitVector X86RegisterInfo::getReservedRegs(const MachineFunction &MF) const {
     if (NumReservedCSRs &&
         MF.size() > ST.getCLOpts().setjmp_csr_warning_threshold &&
         !MF.getRegInfo().reservedRegsFrozen()) {
-      MF.getContext().reportWarning(
-          SMLoc(), Twine(NumReservedCSRs) +
-                       " callee-saved register(s) reserved due to setjmp in '" +
-                       MF.getName() +
-                       "'; this may impact performance in large functions");
+      // This is a remark rather than a warning because it reports what the ABI
+      // costs here, not a problem with the input: there is nothing for the user
+      // to fix, there is no source location to point at, and as a warning it
+      // reaches clang in -Wsource-mgr, where it fails any build using -Werror.
+      const Function &Fn = MF.getFunction();
+      Fn.getContext().diagnose(
+          OptimizationRemarkAnalysis("x86-reg-info", "SetjmpReservedCSR", &Fn)
+          << (Twine(NumReservedCSRs) +
+              " callee-saved register(s) reserved due to setjmp; this may "
+              "impact performance in large functions")
+                 .str());
     }
   }
 
