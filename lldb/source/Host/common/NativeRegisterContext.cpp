@@ -13,6 +13,7 @@
 #include "lldb/Host/PosixApi.h"
 #include "lldb/Host/common/NativeProcessProtocol.h"
 #include "lldb/Host/common/NativeThreadProtocol.h"
+#include "llvm/ADT/SmallVector.h"
 
 using namespace lldb;
 using namespace lldb_private;
@@ -456,3 +457,145 @@ NativeRegisterContext::GetExpeditedRegisters(ExpeditedRegs expType) const {
 
   return std::vector<uint32_t>();
 }
+
+NativeRegisterContext::NativeRegisterContext(
+    NativeThreadProtocol &thread,
+    std::shared_ptr<const RegisterSchema> description)
+    : m_thread(thread), m_schema(std::move(description)) {}
+
+uint32_t NativeRegisterContext::GetRegisterValueOffset(RegisterID id) const {
+  auto description = GetSchema();
+  const auto *reg = description ? description->Find(id) : nullptr;
+  if (!reg || reg->value_registers.size() != 1)
+    return 0;
+
+  const auto *parent = description->Find(reg->value_registers.front());
+  if (!parent)
+    return 0;
+
+  if (m_arch.GetByteOrder() == eByteOrderBig &&
+      reg->byte_size + reg->value_byte_offset <= parent->byte_size)
+    return parent->byte_size - reg->byte_size - reg->value_byte_offset;
+
+  return reg->value_byte_offset;
+}
+
+NativeRegisterContext::NativeRegisterContext(NativeThreadProtocol &thread,
+                                             const ArchSpec &arch,
+                                             RegisterLayout layout)
+    : m_thread(thread), m_arch(arch) {
+  SetRegisterLayout(std::move(layout));
+}
+
+void NativeRegisterContext::SetRegisterLayout(RegisterLayout layout) {
+  m_schema = layout.GetSchema();
+  m_layout = std::make_shared<RegisterLayout>(std::move(layout));
+}
+
+std::shared_ptr<const RegisterSchema> NativeRegisterContext::GetSchema() const {
+  return m_schema;
+}
+
+const RegisterLayout &NativeRegisterContext::GetLayout() const {
+  assert(m_layout && "native context has no register layout");
+  return (*m_layout);
+}
+
+size_t NativeRegisterContext::GetBufferSize(RegisterBufferID id) const {
+  const auto *buffer = m_layout ? (*m_layout).FindBuffer(id) : nullptr;
+  return buffer ? buffer->byte_size : 0;
+}
+
+llvm::Expected<RegisterValue> NativeRegisterContext::ReadMappedRegister(
+    RegisterID id, llvm::ArrayRef<RegisterBuffer> candidates) const {
+  llvm::SmallVector<RegisterBuffer, 5> buffers;
+  for (const auto &buffer : candidates)
+    if (GetLayout().FindBuffer(buffer.buffer))
+      buffers.push_back(buffer);
+  return GetLayout().Read(id, buffers);
+}
+
+llvm::Error NativeRegisterContext::WriteMappedRegister(
+    RegisterID id, const RegisterValue &value,
+    llvm::ArrayRef<MutableRegisterBuffer> candidates) const {
+  llvm::SmallVector<MutableRegisterBuffer, 5> buffers;
+  for (const auto &buffer : candidates)
+    if (GetLayout().FindBuffer(buffer.buffer))
+      buffers.push_back(buffer);
+  return GetLayout().Write(id, value, buffers);
+}
+
+
+const LegacyRegisterTable *NativeRegisterContext::GetLegacyTable() const {
+  auto schema = GetSchema();
+  if (!schema)
+    return nullptr;
+  if (!m_records || m_records->GetSchema() != schema) {
+    // A packet is one flat image. Native offsets are local to a regset
+    // and can start at zero in each independently acquired buffer.
+    auto wire_offsets = GetRegisterPacketOffsets();
+    std::vector<uint32_t> offsets(schema->GetRegisters().size());
+    uint32_t next = 0;
+    for (RegisterID id : schema->GetUserRegisters()) {
+      auto index = *schema->GetIndex(id);
+      const auto &reg = schema->GetRegisters()[index];
+      offsets[index] = next;
+      if (reg.value_registers.empty())
+        next += reg.byte_size;
+    }
+    if (wire_offsets.size() == schema->GetUserRegisters().size()) {
+      size_t i = 0;
+      for (RegisterID id : schema->GetUserRegisters())
+        offsets[*schema->GetIndex(id)] = wire_offsets[i++];
+    }
+    m_records.emplace(llvm::cantFail(LegacyRegisterTable::Create(schema, offsets)));
+  }
+  return &*m_records;
+}
+
+uint32_t NativeRegisterContext::GetRegisterCount() const {
+  return GetSchemaOrEmpty()->GetRegisters().size();
+}
+
+const RegisterInfo *NativeRegisterContext::GetRegisterInfoAtIndex(uint32_t index) const {
+  auto *table = GetLegacyTable();
+  return table && index < table->GetRegisters().size()
+             ? &table->GetRegisters()[index] : nullptr;
+}
+
+uint32_t NativeRegisterContext::GetRegisterSetCount() const {
+  return GetSchemaOrEmpty()->GetGroups().size();
+}
+
+const RegisterSet *NativeRegisterContext::GetRegisterSet(uint32_t index) const {
+  auto *table = GetLegacyTable();
+  return table && index < table->GetSets().size() ? &table->GetSets()[index] : nullptr;
+}
+
+Status NativeRegisterContext::ReadRegister(const RegisterInfo *info, RegisterValue &value) {
+  auto schema = GetSchema();
+  auto *reg = info && schema
+      ? schema->FindByNumber(eRegisterKindLLDB, info->kinds[eRegisterKindLLDB])
+      : nullptr;
+  if (!reg)
+    return Status::FromErrorString("invalid register");
+  auto result = ReadRegister(reg->id);
+  if (!result) {
+    return Status::FromError(result.takeError());
+  }
+  value = std::move(*result);
+  return Status();
+}
+
+Status NativeRegisterContext::WriteRegister(const RegisterInfo *info, const RegisterValue &value) {
+  auto schema = GetSchema();
+  auto *reg = info && schema
+      ? schema->FindByNumber(eRegisterKindLLDB, info->kinds[eRegisterKindLLDB])
+      : nullptr;
+  if (!reg)
+    return Status::FromErrorString("invalid register");
+  auto error = WriteRegister(reg->id, value);
+  return Status::FromError(std::move(error));
+}
+
+uint32_t NativeRegisterContext::GetUserRegisterCount() const { return GetSchemaOrEmpty()->GetUserRegisters().size(); }

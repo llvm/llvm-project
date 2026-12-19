@@ -10,7 +10,10 @@
 #define LLDB_HOST_COMMON_NATIVEREGISTERCONTEXT_H
 
 #include "lldb/Host/common/NativeWatchpointList.h"
-#include "lldb/Utility/RegisterInfo.h"
+#include "lldb/Register/LegacyRegisterTable.h"
+#include "lldb/Register/RegisterContext.h"
+#include "lldb/Register/RegisterLayout.h"
+#include "lldb/Utility/ArchSpec.h"
 #include "lldb/lldb-private.h"
 
 namespace lldb_private {
@@ -20,10 +23,15 @@ class NativeThreadProtocol;
 enum class ExpeditedRegs { Minimal, Full };
 
 class NativeRegisterContext
-    : public std::enable_shared_from_this<NativeRegisterContext> {
+    : public RegisterContext, public std::enable_shared_from_this<NativeRegisterContext> {
 public:
   // Constructors and Destructors
   NativeRegisterContext(NativeThreadProtocol &thread);
+  NativeRegisterContext(NativeThreadProtocol &thread, const ArchSpec &arch,
+                        RegisterLayout layout);
+
+  NativeRegisterContext(NativeThreadProtocol &thread,
+                        std::shared_ptr<const RegisterSchema> description);
 
   virtual ~NativeRegisterContext();
 
@@ -34,23 +42,42 @@ public:
   // virtual void
   // InvalidateAllRegisters () = 0;
 
-  virtual uint32_t GetRegisterCount() const = 0;
+  /// Byte position of an alias within its parent value, in target byte order.
+  virtual uint32_t GetRegisterValueOffset(RegisterID id) const;
 
-  virtual uint32_t GetUserRegisterCount() const = 0;
+  std::shared_ptr<const RegisterSchema> GetSchema() const override;
+  const RegisterLayout &GetLayout() const;
+  const ArchSpec &GetTargetArchitecture() const { return m_arch; }
+  size_t GetBufferSize(RegisterBufferID buffer) const;
+  void SetRegisterLayout(RegisterLayout layout);
 
-  virtual const RegisterInfo *GetRegisterInfoAtIndex(uint32_t reg) const = 0;
+  void InvalidateAllRegisters() override {}
+
+  virtual std::vector<uint32_t> GetRegisterPacketOffsets() const { return {}; }
+  llvm::Expected<RegisterValue> ReadRegister(RegisterID) override {
+    return llvm::createStringError("register schema unavailable");
+  }
+  llvm::Error WriteRegister(RegisterID, const RegisterValue &) override {
+    return llvm::createStringError("register schema unavailable");
+  }
+
+  virtual uint32_t GetRegisterCount() const;
+
+  virtual uint32_t GetUserRegisterCount() const;
+
+  virtual const RegisterInfo *GetRegisterInfoAtIndex(uint32_t reg) const;
 
   const char *GetRegisterSetNameForRegisterAtIndex(uint32_t reg_index) const;
 
-  virtual uint32_t GetRegisterSetCount() const = 0;
+  virtual uint32_t GetRegisterSetCount() const;
 
-  virtual const RegisterSet *GetRegisterSet(uint32_t set_index) const = 0;
+  virtual const RegisterSet *GetRegisterSet(uint32_t set_index) const;
 
   virtual Status ReadRegister(const RegisterInfo *reg_info,
-                              RegisterValue &reg_value) = 0;
+                              RegisterValue &reg_value);
 
   virtual Status WriteRegister(const RegisterInfo *reg_info,
-                               const RegisterValue &reg_value) = 0;
+                               const RegisterValue &reg_value);
 
   virtual Status ReadAllRegisterValues(lldb::WritableDataBufferSP &data_sp) = 0;
 
@@ -172,6 +199,12 @@ public:
   // }
 
 protected:
+  llvm::Expected<RegisterValue>
+  ReadMappedRegister(RegisterID id,
+                     llvm::ArrayRef<RegisterBuffer> buffers) const;
+  llvm::Error
+  WriteMappedRegister(RegisterID id, const RegisterValue &value,
+                      llvm::ArrayRef<MutableRegisterBuffer> buffers) const;
   // Classes that inherit from ThreadRegisterContext can see and modify these
   NativeThreadProtocol
       &m_thread; // The thread that this register context belongs to.
@@ -179,6 +212,11 @@ protected:
   // context is valid for
 
 private:
+  const LegacyRegisterTable *GetLegacyTable() const;
+  mutable std::optional<LegacyRegisterTable> m_records;
+  ArchSpec m_arch;
+  std::shared_ptr<const RegisterSchema> m_schema;
+  std::shared_ptr<const RegisterLayout> m_layout;
   // For ThreadRegisterContext only
   NativeRegisterContext(const NativeRegisterContext &) = delete;
   const NativeRegisterContext &
