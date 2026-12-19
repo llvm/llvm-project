@@ -781,6 +781,14 @@ TSAN_INTERCEPTOR(void, dispatch_resume, dispatch_object_t o) {
   return REAL(dispatch_resume)(o);
 }
 
+// Activating an inactive queue needs to synchronize with all subsequent
+// executions of blocks in that queue.
+TSAN_INTERCEPTOR(void, dispatch_activate, dispatch_object_t o) {
+  SCOPED_TSAN_INTERCEPTOR(dispatch_activate, o);
+  Release(thr, pc, (uptr)o);
+  return REAL(dispatch_activate)(o);
+}
+
 void InitializeLibdispatchInterceptors() {
   INTERCEPT_FUNCTION(dispatch_async);
   INTERCEPT_FUNCTION(dispatch_async_f);
@@ -825,6 +833,7 @@ void InitializeLibdispatchInterceptors() {
   INTERCEPT_FUNCTION(dispatch_io_create_with_io);
   INTERCEPT_FUNCTION(dispatch_io_close);
   INTERCEPT_FUNCTION(dispatch_resume);
+  INTERCEPT_FUNCTION(dispatch_activate);
 }
 
 }  // namespace __tsan
