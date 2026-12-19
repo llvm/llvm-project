@@ -38,9 +38,14 @@ static mlir::Value emitAMDGPUConstantPtrIntrinsic(CIRGenFunction &cgf,
 /// Map a constant integral to memory order.
 static cir::MemOrder decodeAtomicOrder(const Expr *arg, ASTContext &ctx) {
   Expr::EvalResult orderRes;
+  // SPIR-V AMDHSA skips Sema, so keep a non-constant order conservative.
   if (!arg->EvaluateAsInt(orderRes, ctx))
     return cir::MemOrder::SequentiallyConsistent;
-  switch (orderRes.Val.getInt().getZExtValue()) {
+  uint64_t constOrder = orderRes.Val.getInt().getZExtValue();
+  // Sema only warns about invalid orders, so lower them as relaxed.
+  if (!cir::isValidCIRAtomicOrderingCABI(constOrder))
+    return cir::MemOrder::Relaxed;
+  switch (constOrder) {
   case 0:
     return cir::MemOrder::Relaxed;
   case 1: // consume -> acquire
@@ -1356,6 +1361,10 @@ CIRGenFunction::emitAMDGPUBuiltinExpr(unsigned builtinId,
     return cir::FshrOp::create(builder, loc, ty, arg0, arg1, arg2).getResult();
   }
   case AMDGPU::BI__builtin_amdgcn_fence: {
+    // Like __atomic_thread_fence, emit nothing for a relaxed or invalid order.
+    cir::MemOrder order = decodeAtomicOrder(expr->getArg(0), getContext());
+    if (order == cir::MemOrder::Relaxed)
+      return mlir::Value{};
     // The scope uses AMDGPU spelling on every target, like mapScopeToSPIRV.
     const llvm::Triple &triple = getTarget().getTriple();
     std::optional<std::pair<llvm::AtomicScope, bool>> parsed;
@@ -1390,8 +1399,7 @@ CIRGenFunction::emitAMDGPUBuiltinExpr(unsigned builtinId,
           &getMLIRContext(), "amdgpu-synchronize-as", as));
 
     auto fence = cir::AtomicFenceOp::create(
-        builder, getLoc(expr->getExprLoc()),
-        decodeAtomicOrder(expr->getArg(0), getContext()),
+        builder, getLoc(expr->getExprLoc()), order,
         cir::SyncScopeKindAttr::get(&getMLIRContext(),
                                     convertAtomicScopeToCIR(parsed->first)));
     if (!mmras.empty())
