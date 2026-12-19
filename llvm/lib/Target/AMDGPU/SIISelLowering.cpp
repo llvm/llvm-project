@@ -4776,6 +4776,11 @@ SDValue SITargetLowering::LowerCall(CallLoweringInfo &CLI,
   if (InGlue)
     Ops.push_back(InGlue);
 
+  // Keep the callees of an indirect call in its call site info.
+  MachineFunction::CallSiteInfo CSInfo;
+  if (CLI.CB)
+    CLI.CB->getCalleesMetadata(CSInfo.Callees);
+
   // If we're doing a tall call, use a TC_RETURN here rather than an
   // actual call instruction.
   if (IsTailCall) {
@@ -4799,12 +4804,14 @@ SDValue SITargetLowering::LowerCall(CallLoweringInfo &CLI,
 
     SDValue Ret = DAG.getNode(OPC, DL, MVT::Other, Ops);
     DAG.addNoMergeSiteInfo(Ret.getNode(), CLI.NoMerge);
+    DAG.addCallSiteInfo(Ret.getNode(), std::move(CSInfo));
     return Ret;
   }
 
   // Returns a chain and a flag for retval copy to use.
   SDValue Call = DAG.getNode(AMDGPUISD::CALL, DL, {MVT::Other, MVT::Glue}, Ops);
   DAG.addNoMergeSiteInfo(Call.getNode(), CLI.NoMerge);
+  DAG.addCallSiteInfo(Call.getNode(), std::move(CSInfo));
   Chain = Call.getValue(0);
   InGlue = Call.getValue(1);
 
@@ -7369,6 +7376,7 @@ SITargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
 
     MIB.cloneMemRefs(MI);
     MIB.setMIFlags(MI.getFlags());
+    MF->moveAdditionalCallInfo(&MI, MIB);
     MI.eraseFromParent();
     return BB;
   }
