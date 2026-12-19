@@ -1,4 +1,5 @@
 // RUN: %clang_cc1 -triple x86_64-pc-win32 -debug-info-kind=limited -gcodeview %s -emit-llvm -o - | FileCheck %s
+// RUN: %clang_cc1 -triple x86_64-w64-windows-gnu -debug-info-kind=limited -gcodeview %s -emit-llvm -o - | FileCheck %s
 
 typedef struct {
 } test1;

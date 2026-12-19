@@ -178,6 +178,11 @@ public:
 class ItaniumCXXABI : public CXXABI {
 private:
   std::unique_ptr<MangleContext> Mangler;
+  llvm::SmallDenseMap<TagDecl *, DeclaratorDecl *>
+      UnnamedTagDeclToDeclaratorDecl;
+  llvm::SmallDenseMap<TagDecl *, TypedefNameDecl *>
+      UnnamedTagDeclToTypedefNameDecl;
+
 protected:
   ASTContext &Context;
 public:
@@ -228,17 +233,27 @@ public:
                                             CXXConstructorDecl *CD) override {}
 
   void addTypedefNameForUnnamedTagDecl(TagDecl *TD,
-                                       TypedefNameDecl *DD) override {}
+                                       TypedefNameDecl *DD) override {
+    TD = TD->getCanonicalDecl();
+    DD = DD->getCanonicalDecl();
+    UnnamedTagDeclToTypedefNameDecl.insert({TD, DD});
+  }
 
   TypedefNameDecl *getTypedefNameForUnnamedTagDecl(const TagDecl *TD) override {
-    return nullptr;
+    return UnnamedTagDeclToTypedefNameDecl.lookup(
+        const_cast<TagDecl *>(TD->getCanonicalDecl()));
   }
 
   void addDeclaratorForUnnamedTagDecl(TagDecl *TD,
-                                      DeclaratorDecl *DD) override {}
+                                      DeclaratorDecl *DD) override {
+    TD = TD->getCanonicalDecl();
+    DD = cast<DeclaratorDecl>(DD->getCanonicalDecl());
+    UnnamedTagDeclToDeclaratorDecl.insert({TD, DD});
+  }
 
   DeclaratorDecl *getDeclaratorForUnnamedTagDecl(const TagDecl *TD) override {
-    return nullptr;
+    return UnnamedTagDeclToDeclaratorDecl.lookup(
+        const_cast<TagDecl *>(TD->getCanonicalDecl()));
   }
 
   std::unique_ptr<MangleNumberingContext>
