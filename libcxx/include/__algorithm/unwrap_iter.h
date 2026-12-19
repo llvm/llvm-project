@@ -13,6 +13,7 @@
 #include <__iterator/iterator_traits.h>
 #include <__memory/pointer_traits.h>
 #include <__type_traits/enable_if.h>
+#include <__type_traits/integral_constant.h>
 #include <__type_traits/is_constructible.h>
 #include <__utility/declval.h>
 #include <__utility/move.h>
@@ -73,6 +74,12 @@ template <class _OrigIter, class _Iter, class _Impl = __unwrap_iter_impl<_OrigIt
 _LIBCPP_CONSTEXPR _OrigIter __rewrap_iter(_OrigIter __orig_iter, _Iter __iter) _NOEXCEPT {
   return _Impl::__rewrap(std::move(__orig_iter), std::move(__iter));
 }
+
+// Whether iterators can be unwrapped and rewrapped. This requires them to be copyable, since the original
+// iterator is needed again to rewrap the result.
+template <class _Iter1, class _Iter2>
+struct __can_rewrap
+    : integral_constant<bool, is_copy_constructible<_Iter1>::value && is_copy_constructible<_Iter2>::value> {};
 
 _LIBCPP_END_NAMESPACE_STD
 
