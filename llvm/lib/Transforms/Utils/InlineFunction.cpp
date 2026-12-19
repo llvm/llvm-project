@@ -1858,6 +1858,7 @@ static void HandleByValArgumentInit(Type *ByValType, Value *Dst, Value *Src,
 static Value *HandleByValArgument(Type *ByValType, Value *Arg,
                                   Instruction *TheCall,
                                   const Function *CalledFunc,
+                                  const Argument &CalledArg,
                                   InlineFunctionInfo &IFI,
                                   MaybeAlign ByValAlignment) {
   Function *Caller = TheCall->getFunction();
@@ -1865,8 +1866,10 @@ static Value *HandleByValArgument(Type *ByValType, Value *Arg,
 
   // If the called function is readonly, then it could not mutate the caller's
   // copy of the byval'd memory.  In this case, it is safe to elide the copy and
-  // temporary.
-  if (CalledFunc->onlyReadsMemory()) {
+  // temporary. The copy is a distinct object with its own address, so this
+  // additionally requires that the callee does not capture the argument (e.g.
+  // by comparing it against another pointer).
+  if (CalledFunc->onlyReadsMemory() && CalledArg.hasNoCaptureAttr()) {
     // If the byval argument has a specified alignment that is greater than the
     // passed in pointer, then we either have to round up the input pointer or
     // give up on this transformation.
@@ -2831,7 +2834,7 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
       // modify the struct.
       if (CB.isByValArgument(ArgNo)) {
         ActualArg = HandleByValArgument(CB.getParamByValType(ArgNo), ActualArg,
-                                        &CB, CalledFunc, IFI,
+                                        &CB, CalledFunc, *I, IFI,
                                         CalledFunc->getParamAlign(ArgNo));
         if (ActualArg != *AI)
           ByValInits.push_back({ActualArg, (Value *)*AI,

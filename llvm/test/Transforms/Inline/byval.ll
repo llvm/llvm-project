@@ -68,12 +68,16 @@ define i32 @test2() nounwind  {
 ; CHECK-SAME: ) #[[ATTR0]] {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[S:%.*]] = alloca [[STRUCT_SS:%.*]], align 8
-; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr [[STRUCT_SS]], ptr [[S]], i32 0, i32 0
+; CHECK-NEXT:    [[S1:%.*]] = alloca [[STRUCT_SS]], align 8
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr [[STRUCT_SS]], ptr [[S1]], i32 0, i32 0
 ; CHECK-NEXT:    store i32 1, ptr [[TMP1]], align 8
-; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr [[STRUCT_SS]], ptr [[S]], i32 0, i32 1
+; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr [[STRUCT_SS]], ptr [[S1]], i32 0, i32 1
 ; CHECK-NEXT:    store i64 2, ptr [[TMP4]], align 4
+; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[S]])
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[S]], ptr [[S1]], i64 12, i1 false)
 ; CHECK-NEXT:    [[TMP1_I:%.*]] = load i32, ptr [[S]], align 4
 ; CHECK-NEXT:    [[TMP2_I:%.*]] = add i32 [[TMP1_I]], 1
+; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr [[S]])
 ; CHECK-NEXT:    ret i32 [[TMP2_I]]
 ;
 entry:
@@ -130,7 +134,11 @@ define i32 @test4() nounwind  {
 ; CHECK-SAME: ) #[[ATTR0]] {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[S:%.*]] = alloca [[STRUCT_SS:%.*]], align 64
+; CHECK-NEXT:    [[S1:%.*]] = alloca [[STRUCT_SS]], align 2
+; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[S]])
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 64 [[S]], ptr align 64 [[S1]], i64 12, i1 false)
 ; CHECK-NEXT:    call void @g3(ptr align 64 [[S]]) #[[ATTR0]]
+; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr [[S]])
 ; CHECK-NEXT:    ret i32 4
 ;
 entry:
