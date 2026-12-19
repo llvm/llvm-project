@@ -67,8 +67,8 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/Coroutines/MaterializationUtils.h"
 #include "llvm/Transforms/Scalar.h"
+#include "llvm/Transforms/Scalar/SimplifyCFG.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
-#include "llvm/Transforms/Utils/CallGraphUpdater.h"
 #include "llvm/Transforms/Utils/Cloning.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include <cassert>
@@ -135,8 +135,8 @@ static void lowerAwaitSuspend(IRBuilder<> &Builder, CoroAwaitSuspendInst *CB,
                                         &*Builder.GetInsertPoint());
 
     LLVMContext &Ctx = Builder.getContext();
-    FunctionType *ResumeTy = FunctionType::get(
-        Type::getVoidTy(Ctx), PointerType::getUnqual(Ctx), false);
+    FunctionType *ResumeTy =
+        FunctionType::get(Type::getVoidTy(Ctx), NewCall->getType(), false);
     auto *ResumeCall = Builder.CreateCall(ResumeTy, ResumeAddr, {NewCall});
 
     // We can't insert the 'ret' instruction and adjust the cc until the
@@ -1097,11 +1097,11 @@ void coro::BaseCloner::create() {
   OldFramePtr->replaceAllUsesWith(NewFramePtr);
 
   // Remap vFrame pointer.
-  auto *NewVFrame = Builder.CreateBitCast(
-      NewFramePtr, PointerType::getUnqual(Builder.getContext()), "vFrame");
+  assert(NewFramePtr->getType() == Shape.CoroBegin->getType() &&
+         "NewFramePtr and CoroBegin must have matching pointer types");
   Value *OldVFrame = cast<Value>(VMap[Shape.CoroBegin]);
-  if (OldVFrame != NewVFrame)
-    OldVFrame->replaceAllUsesWith(NewVFrame);
+  if (OldVFrame != NewFramePtr)
+    OldVFrame->replaceAllUsesWith(NewFramePtr);
 
   // All uses of the arguments should have been resolved by this point,
   // so we can safely remove the dummy values.
@@ -1479,7 +1479,7 @@ struct SwitchCoroutineSplitter {
     SmallVector<Type *> NewParams;
     NewParams.reserve(OldParams.size() + 1);
     NewParams.append(OldParams.begin(), OldParams.end());
-    NewParams.push_back(PointerType::getUnqual(Shape.FramePtr->getContext()));
+    NewParams.push_back(Shape.FramePtr->getType());
 
     auto *NewFnTy = FunctionType::get(OrigFnTy->getReturnType(), NewParams,
                                       OrigFnTy->isVarArg());
@@ -1889,6 +1889,9 @@ void coro::AsyncABI::splitCoroutine(Function &F, coro::Shape &Shape,
 
     coro::BaseCloner::createClone(F, "resume." + Twine(Idx), Shape, Clone,
                                   Suspend, TTI);
+    // Each clone starts as a copy of the entire function. Prune it now so
+    // that we don't accumulate one full copy per suspend point.
+    postSplitCleanup(*Clone);
   }
 }
 
@@ -1962,7 +1965,6 @@ void coro::AnyRetconABI::splitCoroutine(Function &F, coro::Shape &Shape,
       // Place it before the first suspend.
       ReturnBB =
           BasicBlock::Create(F.getContext(), "coro.return", &F, NewSuspendBB);
-      Shape.RetconLowering.ReturnBlock = ReturnBB;
 
       IRBuilder<> Builder(ReturnBB);
 
@@ -2019,6 +2021,9 @@ void coro::AnyRetconABI::splitCoroutine(Function &F, coro::Shape &Shape,
 
     coro::BaseCloner::createClone(F, "resume." + Twine(Idx), Shape, Clone,
                                   Suspend, TTI);
+    // Each clone starts as a copy of the entire function. Prune it now so
+    // that we don't accumulate one full copy per suspend point.
+    postSplitCleanup(*Clone);
   }
 }
 
@@ -2092,9 +2097,9 @@ static void doSplitCoroutine(Function &F, SmallVectorImpl<Function *> &Clones,
 
   bool isNoSuspendCoroutine = Shape.CoroSuspends.empty();
 
-  bool shouldCreateNoAllocVariant =
-      !isNoSuspendCoroutine && Shape.ABI == coro::ABI::Switch &&
-      hasSafeElideCaller(F) && !F.hasFnAttribute(llvm::Attribute::NoInline);
+  bool shouldCreateNoAllocVariant = !isNoSuspendCoroutine &&
+                                    Shape.ABI == coro::ABI::Switch &&
+                                    hasSafeElideCaller(F) && !F.isNoInline();
   if (Shape.ABI == coro::ABI::Switch)
     Shape.SwitchLowering.HasCoroElideNoAllocVariant =
         shouldCreateNoAllocVariant;
@@ -2302,6 +2307,14 @@ CoroSplitPass::CoroSplitPass(
       }),
       OptimizeFrame(OptimizeFrame) {}
 
+void CoroSplitPass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<CoroSplitPass> *>(this)->printPipeline(
+      OS, MapClassName2PassName);
+  if (OptimizeFrame)
+    OS << "<reuse-storage>";
+}
+
 PreservedAnalyses CoroSplitPass::run(LazyCallGraph::SCC &C,
                                      CGSCCAnalysisManager &AM,
                                      LazyCallGraph &CG, CGSCCUpdateResult &UR) {
@@ -2371,6 +2384,17 @@ PreservedAnalyses CoroSplitPass::run(LazyCallGraph::SCC &C,
     SmallVector<Function *, 4> Clones;
     auto &TTI = FAM.getResult<TargetIRAnalysis>(F);
     doSplitCoroutine(F, Clones, *ABI, TTI, OptimizeFrame);
+
+    // Continuation clones were already pruned of unreachable blocks as they
+    // were created. Finish simplifying their CFGs now; CoroCleanup will only
+    // do so for clones that still contain coroutine intrinsics.
+    if (Shape.ABI != coro::ABI::Switch) {
+      for (Function *Clone : Clones) {
+        PreservedAnalyses PA = SimplifyCFGPass().run(*Clone, FAM);
+        FAM.invalidate(*Clone, PA);
+      }
+    }
+
     CurrentSCC = &updateCallGraphAfterCoroutineSplit(
         *N, Shape, Clones, *CurrentSCC, CG, AM, UR, FAM);
 

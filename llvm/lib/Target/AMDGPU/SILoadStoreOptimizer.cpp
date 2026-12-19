@@ -62,6 +62,7 @@
 #include "GCNSubtarget.h"
 #include "SIDefines.h"
 #include "llvm/Analysis/AliasAnalysis.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/InitializePasses.h"
 
@@ -119,7 +120,6 @@ class SILoadStoreOptimizer {
     InstClassEnum InstClass;
     unsigned CPol = 0;
     bool GDS = false;
-    const TargetRegisterClass *DataRC;
     bool UseST64;
     int AddrIdx[MaxAddressRegs];
     const MachineOperand *AddrReg[MaxAddressRegs];
@@ -207,7 +207,6 @@ class SILoadStoreOptimizer {
   using MemInfoMap = DenseMap<MachineInstr *, MemAddress>;
 
 private:
-  MachineFunction *MF = nullptr;
   const GCNSubtarget *STM = nullptr;
   const SIInstrInfo *TII = nullptr;
   const SIRegisterInfo *TRI = nullptr;
@@ -448,21 +447,13 @@ static InstClassEnum getInstClass(unsigned Opc, const SIInstrInfo &TII) {
       default:
         return UNKNOWN;
       case AMDGPU::BUFFER_LOAD_DWORD_BOTHEN:
-      case AMDGPU::BUFFER_LOAD_DWORD_BOTHEN_exact:
       case AMDGPU::BUFFER_LOAD_DWORD_IDXEN:
-      case AMDGPU::BUFFER_LOAD_DWORD_IDXEN_exact:
       case AMDGPU::BUFFER_LOAD_DWORD_OFFEN:
-      case AMDGPU::BUFFER_LOAD_DWORD_OFFEN_exact:
       case AMDGPU::BUFFER_LOAD_DWORD_OFFSET:
-      case AMDGPU::BUFFER_LOAD_DWORD_OFFSET_exact:
       case AMDGPU::BUFFER_LOAD_DWORD_VBUFFER_BOTHEN:
-      case AMDGPU::BUFFER_LOAD_DWORD_VBUFFER_BOTHEN_exact:
       case AMDGPU::BUFFER_LOAD_DWORD_VBUFFER_IDXEN:
-      case AMDGPU::BUFFER_LOAD_DWORD_VBUFFER_IDXEN_exact:
       case AMDGPU::BUFFER_LOAD_DWORD_VBUFFER_OFFEN:
-      case AMDGPU::BUFFER_LOAD_DWORD_VBUFFER_OFFEN_exact:
       case AMDGPU::BUFFER_LOAD_DWORD_VBUFFER_OFFSET:
-      case AMDGPU::BUFFER_LOAD_DWORD_VBUFFER_OFFSET_exact:
         return BUFFER_LOAD;
       case AMDGPU::BUFFER_STORE_DWORD_BOTHEN:
       case AMDGPU::BUFFER_STORE_DWORD_BOTHEN_exact:
@@ -502,21 +493,13 @@ static InstClassEnum getInstClass(unsigned Opc, const SIInstrInfo &TII) {
       default:
         return UNKNOWN;
       case AMDGPU::TBUFFER_LOAD_FORMAT_X_BOTHEN:
-      case AMDGPU::TBUFFER_LOAD_FORMAT_X_BOTHEN_exact:
       case AMDGPU::TBUFFER_LOAD_FORMAT_X_IDXEN:
-      case AMDGPU::TBUFFER_LOAD_FORMAT_X_IDXEN_exact:
       case AMDGPU::TBUFFER_LOAD_FORMAT_X_OFFEN:
-      case AMDGPU::TBUFFER_LOAD_FORMAT_X_OFFEN_exact:
       case AMDGPU::TBUFFER_LOAD_FORMAT_X_OFFSET:
-      case AMDGPU::TBUFFER_LOAD_FORMAT_X_OFFSET_exact:
       case AMDGPU::TBUFFER_LOAD_FORMAT_X_VBUFFER_BOTHEN:
-      case AMDGPU::TBUFFER_LOAD_FORMAT_X_VBUFFER_BOTHEN_exact:
       case AMDGPU::TBUFFER_LOAD_FORMAT_X_VBUFFER_IDXEN:
-      case AMDGPU::TBUFFER_LOAD_FORMAT_X_VBUFFER_IDXEN_exact:
       case AMDGPU::TBUFFER_LOAD_FORMAT_X_VBUFFER_OFFEN:
-      case AMDGPU::TBUFFER_LOAD_FORMAT_X_VBUFFER_OFFEN_exact:
       case AMDGPU::TBUFFER_LOAD_FORMAT_X_VBUFFER_OFFSET:
-      case AMDGPU::TBUFFER_LOAD_FORMAT_X_VBUFFER_OFFSET_exact:
         return TBUFFER_LOAD;
       case AMDGPU::TBUFFER_STORE_FORMAT_X_OFFEN:
       case AMDGPU::TBUFFER_STORE_FORMAT_X_OFFEN_exact:
@@ -859,8 +842,6 @@ void SILoadStoreOptimizer::CombineInfo::setMI(MachineBasicBlock::iterator MI,
   if (InstClass == UNKNOWN)
     return;
 
-  DataRC = LSO.getDataRegClass(*MI);
-
   switch (InstClass) {
   case DS_READ:
    EltSize =
@@ -1137,12 +1118,16 @@ bool SILoadStoreOptimizer::offsetsCanBeCombined(CombineInfo &CI,
     // 2-byte formats require 2-byte alignment.
     // 4-byte and larger formats require 4-byte alignment.
     unsigned MergedBytes = CI.EltSize * NumCombinedComponents;
-    unsigned RequiredAlign = std::min(MergedBytes, 4u);
-    unsigned MinOff = std::min(CI.Offset, Paired.Offset);
-    if (MinOff % RequiredAlign != 0)
-      return false;
+    Align RequiredAlign(std::min(MergedBytes, 4u));
 
-    return true;
+    // The merged access starts at the address of the leading access. The
+    // leading access must already satisfy the rule above for its own size, so
+    // its address is aligned to at least the component size.
+    const CombineInfo &Leading = Paired < CI ? Paired : CI;
+    Align KnownAlign =
+        std::max(getSingleElement(Leading.I->memoperands())->getAlign(),
+                 Align(std::min(CI.EltSize, 4u)));
+    return KnownAlign >= RequiredAlign;
   }
 
   uint32_t EltOffset0 = CI.Offset / CI.EltSize;
@@ -2362,7 +2347,7 @@ void SILoadStoreOptimizer::processBaseWithConstOffset(const MachineOperand &Base
   if (!Base.isReg())
     return;
 
-  MachineInstr *Def = MRI->getUniqueVRegDef(Base.getReg());
+  MachineInstr *Def = MRI->getVRegDef(Base.getReg());
   if (!Def)
     return;
 
@@ -2389,8 +2374,8 @@ void SILoadStoreOptimizer::processBaseWithConstOffset(const MachineOperand &Base
   if (!BaseLo.isReg() || !BaseHi.isReg())
     return;
 
-  MachineInstr *BaseLoDef = MRI->getUniqueVRegDef(BaseLo.getReg());
-  MachineInstr *BaseHiDef = MRI->getUniqueVRegDef(BaseHi.getReg());
+  MachineInstr *BaseLoDef = MRI->getVRegDef(BaseLo.getReg());
+  MachineInstr *BaseHiDef = MRI->getVRegDef(BaseHi.getReg());
 
   if (!BaseLoDef || BaseLoDef->getOpcode() != AMDGPU::V_ADD_CO_U32_e64 ||
       !BaseHiDef || BaseHiDef->getOpcode() != AMDGPU::V_ADDC_U32_e64)
@@ -2942,7 +2927,6 @@ bool SILoadStoreOptimizerLegacy::runOnMachineFunction(MachineFunction &MF) {
 }
 
 bool SILoadStoreOptimizer::run(MachineFunction &MF) {
-  this->MF = &MF;
   STM = &MF.getSubtarget<GCNSubtarget>();
   if (!STM->loadStoreOptEnabled())
     return false;

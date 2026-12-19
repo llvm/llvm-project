@@ -82,9 +82,6 @@ class PlainCFGBuilder {
   void setVPBBPredsFromBB(VPBasicBlock *VPBB, BasicBlock *BB);
   void fixHeaderPhis();
   VPBasicBlock *getOrCreateVPBB(BasicBlock *BB);
-#ifndef NDEBUG
-  bool isExternalDef(Value *Val);
-#endif
   VPValue *getOrCreateVPOperand(Value *IRVal);
   void createVPInstructionsForVPBB(VPBasicBlock *VPBB, BasicBlock *BB);
   VPIRMetadata getTerminatorMetadata(Instruction &Term);
@@ -148,24 +145,6 @@ VPBasicBlock *PlainCFGBuilder::getOrCreateVPBB(BasicBlock *BB) {
   return VPBB;
 }
 
-#ifndef NDEBUG
-// Return true if \p Val is considered an external definition. An external
-// definition is either:
-// 1. A Value that is not an Instruction. This will be refined in the future.
-// 2. An Instruction that is outside of the IR region represented in VPlan,
-// i.e., is not part of the loop nest.
-bool PlainCFGBuilder::isExternalDef(Value *Val) {
-  // All the Values that are not Instructions are considered external
-  // definitions for now.
-  Instruction *Inst = dyn_cast<Instruction>(Val);
-  if (!Inst)
-    return true;
-
-  // Check whether Instruction definition is in loop body.
-  return !TheLoop->contains(Inst);
-}
-#endif
-
 // Create a new VPValue or retrieve an existing one for the Instruction's
 // operand \p IRVal. This function must only be used to create/retrieve VPValues
 // for *Instruction's operands* and not to create regular VPInstruction's. For
@@ -182,9 +161,12 @@ VPValue *PlainCFGBuilder::getOrCreateVPOperand(Value *IRVal) {
   //   A) a definition external to VPlan,
   //   B) any other Value without specific representation in VPlan.
   // For now, we use VPValue to represent A and B and classify both as external
-  // definitions. We may introduce specific VPValue subclasses for them in the
+  // definitions, i.e. Values that are not Instructions or Instructions outside
+  // the loop nest. We may introduce specific VPValue subclasses for them in the
   // future.
-  assert(isExternalDef(IRVal) && "Expected external definition as operand.");
+  assert((!isa<Instruction>(IRVal) ||
+          !TheLoop->contains(cast<Instruction>(IRVal))) &&
+         "Expected external definition as operand.");
 
   // A and B: Create VPValue and add it to the pool of external definitions and
   // to the Value->VPValue map.
@@ -391,13 +373,12 @@ std::unique_ptr<VPlan> PlainCFGBuilder::buildPlainCFG() {
   // need adjusting when VPlan predecessors are added, if an exit block has
   // multiple predecessor.
   for (auto *EB : Plan->getExitBlocks()) {
-    for (VPRecipeBase &R : EB->phis()) {
-      auto *PhiR = cast<VPIRPhi>(&R);
-      PHINode &Phi = PhiR->getIRPhi();
-      assert(PhiR->getNumOperands() == 0 &&
+    for (VPIRPhi &PhiR : map_range(EB->phis(), CastTo<VPIRPhi>)) {
+      PHINode &Phi = PhiR.getIRPhi();
+      assert(PhiR.getNumOperands() == 0 &&
              "no phi operands should be added yet");
       for (BasicBlock *Pred : predecessors(EB->getIRBasicBlock()))
-        PhiR->addIncoming(
+        PhiR.addIncoming(
             getOrCreateVPOperand(Phi.getIncomingValueForBlock(Pred)));
     }
   }
@@ -531,14 +512,13 @@ static void createExtractsForLiveOuts(VPlan &Plan, VPBasicBlock *MiddleVPBB) {
     if (!is_contained(EB->predecessors(), MiddleVPBB))
       continue;
 
-    for (VPRecipeBase &R : EB->phis()) {
-      auto *ExitIRI = cast<VPIRPhi>(&R);
-      VPValue *Exiting = ExitIRI->getIncomingValueForBlock(MiddleVPBB);
+    for (VPIRPhi &ExitIRI : map_range(EB->phis(), CastTo<VPIRPhi>)) {
+      VPValue *Exiting = ExitIRI.getIncomingValueForBlock(MiddleVPBB);
       if (isa<VPIRValue>(Exiting))
         continue;
       Exiting = B.createNaryOp(VPInstruction::ExtractLastPart, Exiting);
       Exiting = B.createNaryOp(VPInstruction::ExtractLastLane, Exiting);
-      ExitIRI->setIncomingValueForBlock(MiddleVPBB, Exiting);
+      ExitIRI.setIncomingValueForBlock(MiddleVPBB, Exiting);
     }
   }
 }
@@ -552,7 +532,8 @@ static void addInitialSkeleton(VPlan &Plan, Type *InductionTy,
     canonicalHeaderAndLatch(HeaderVPBB, VPDT);
   } else {
     // When vectorizing outer loops, canonicalize all loops up front.
-    SmallVector<VPBlockBase *> Blocks(vp_depth_first_shallow(Plan.getEntry()));
+    SmallVector<VPBlockBase *> Blocks =
+        to_vector(vp_depth_first_shallow(Plan.getEntry()));
     for (VPBlockBase *VPB : Blocks)
       canonicalHeaderAndLatch(VPB, VPDT);
   }
@@ -815,8 +796,7 @@ static bool hoistPreviousBeforeFORUsers(VPFirstOrderRecurrencePHIRecipe *FOR,
   // Find the closest hoist point by looking at all users of FOR and selecting
   // the recipe dominating all other users.
   VPRecipeBase *HoistPoint = nullptr;
-  for (VPUser *U : FOR->users()) {
-    auto *R = cast<VPRecipeBase>(U);
+  for (VPRecipeBase *R : map_range(FOR->users(), CastTo<VPRecipeBase>)) {
     if (!HoistPoint || VPDT.properlyDominates(R, HoistPoint))
       HoistPoint = R;
   }
@@ -902,12 +882,8 @@ static bool hoistPreviousBeforeFORUsers(VPFirstOrderRecurrencePHIRecipe *FOR,
 /// fails.
 static bool tryToSinkOrHoistRecurrenceUsers(VPBasicBlock *HeaderVPBB,
                                             const VPDominatorTree &VPDT) {
-  auto FORs =
-      map_to_vector(make_filter_range(HeaderVPBB->phis(),
-                                      IsaPred<VPFirstOrderRecurrencePHIRecipe>),
-                    [](VPRecipeBase &R) {
-                      return cast<VPFirstOrderRecurrencePHIRecipe>(&R);
-                    });
+  auto FORs = to_vector(make_pointer_range(
+      make_isa_range<VPFirstOrderRecurrencePHIRecipe>(HeaderVPBB->phis())));
   for (VPFirstOrderRecurrencePHIRecipe *FOR : FORs) {
     // Follow through FOR phi chains to find the actual Previous recipe.
     // Fixed-order recurrences do not contain cycles, so this loop is
@@ -1011,12 +987,12 @@ bool VPlanTransforms::createHeaderPhiRecipes(
         RdxDesc.hasUsesOutsideReductionChain());
   };
 
-  for (VPRecipeBase &R : make_early_inc_range(HeaderVPBB->phis())) {
-    auto *PhiR = cast<VPPhi>(&R);
-    VPHeaderPHIRecipe *HeaderPhiR = CreateHeaderPhiRecipe(PhiR);
-    HeaderPhiR->insertBefore(PhiR);
-    PhiR->replaceAllUsesWith(HeaderPhiR);
-    PhiR->eraseFromParent();
+  for (VPPhi &PhiR :
+       make_early_inc_range(map_range(HeaderVPBB->phis(), CastTo<VPPhi>))) {
+    VPHeaderPHIRecipe *HeaderPhiR = CreateHeaderPhiRecipe(&PhiR);
+    HeaderPhiR->insertBefore(&PhiR);
+    PhiR.replaceAllUsesWith(HeaderPhiR);
+    PhiR.eraseFromParent();
   }
 
   if (!tryToSinkOrHoistRecurrenceUsers(HeaderVPBB, VPDT)) {
@@ -1116,8 +1092,8 @@ void VPlanTransforms::createInLoopReductionRecipes(VPlan &Plan,
     Worklist.insert(PhiR);
     for (unsigned I = 0; I != Worklist.size(); ++I) {
       VPSingleDefRecipe *Cur = Worklist[I];
-      for (VPUser *U : Cur->users()) {
-        auto *UserRecipe = cast<VPSingleDefRecipe>(U);
+      for (VPSingleDefRecipe *UserRecipe :
+           map_range(Cur->users(), CastTo<VPSingleDefRecipe>)) {
         if (!UserRecipe->getParent()->getEnclosingLoopRegion()) {
           assert((UserRecipe->getParent() == Plan.getMiddleBlock() ||
                   UserRecipe->getParent() == Plan.getScalarPreheader()) &&
@@ -1137,21 +1113,28 @@ void VPlanTransforms::createInLoopReductionRecipes(VPlan &Plan,
     // the phi until LoopExitValue. We keep track of the previous item
     // (PreviousLink) to tell which of the two operands of a Link will remain
     // scalar and which will be reduced. For minmax by select(cmp), Link will be
-    // the select instructions. Blend recipes of in-loop reduction phi's will
-    // get folded to their non-phi operand, as the reduction recipe handles the
-    // condition directly.
+    // the select instructions. A blend of the in-loop reduction phi is folded
+    // to its non-phi operand; all links are masked by the blend's mask for that
+    // operand instead, as the chain only contributes on that edge.
+    VPValue *BlendMask = nullptr;
+    VPBasicBlock *BlendVPBB = nullptr;
+    auto BlendIt = find_if(Worklist, IsaPred<VPBlendRecipe>);
+    if (BlendIt != Worklist.end()) {
+      auto *Blend = cast<VPBlendRecipe>(*BlendIt);
+      assert(Blend->getNumIncomingValues() == 2 &&
+             "Blend must have 2 incoming values");
+      unsigned ChainIdx = Blend->getIncomingValue(0) == PhiR ? 1 : 0;
+      assert(Blend->getIncomingValue(1 - ChainIdx) == PhiR &&
+             "PhiR must be an operand of the blend");
+      BlendMask = Blend->getMask(ChainIdx);
+      BlendVPBB = Blend->getParent();
+      Blend->replaceAllUsesWith(Blend->getIncomingValue(ChainIdx));
+      ToDelete.push_back(Blend);
+      Worklist.erase(BlendIt);
+    }
+
     VPSingleDefRecipe *PreviousLink = PhiR; // Aka Worklist[0].
     for (VPSingleDefRecipe *CurrentLink : drop_begin(Worklist)) {
-      if (auto *Blend = dyn_cast<VPBlendRecipe>(CurrentLink)) {
-        assert(Blend->getNumIncomingValues() == 2 &&
-               "Blend must have 2 incoming values");
-        unsigned PhiRIdx = Blend->getIncomingValue(0) == PhiR ? 0 : 1;
-        assert(Blend->getIncomingValue(PhiRIdx) == PhiR &&
-               "PhiR must be an operand of the blend");
-        Blend->replaceAllUsesWith(Blend->getIncomingValue(1 - PhiRIdx));
-        continue;
-      }
-
       if (IsFPRecurrence) {
         FastMathFlags CurFMF =
             cast<VPRecipeWithIRFlags>(CurrentLink)->getFastMathFlagsOrNone();
@@ -1166,7 +1149,7 @@ void VPlanTransforms::createInLoopReductionRecipes(VPlan &Plan,
       // Recognize a call to the llvm.fmuladd intrinsic.
       bool IsFMulAdd = Kind == RecurKind::FMulAdd;
       VPValue *VecOp;
-      VPBasicBlock *LinkVPBB = CurrentLink->getParent();
+      VPBasicBlock *LinkVPBB = BlendVPBB ? BlendVPBB : CurrentLink->getParent();
       if (IsFMulAdd) {
         assert(RecurrenceDescriptor::isFMulAddIntrinsic(CurrentLinkI) &&
                "Expected current VPInstruction to be a call to the "
@@ -1221,7 +1204,8 @@ void VPlanTransforms::createInLoopReductionRecipes(VPlan &Plan,
 
       assert(PhiR->getVFScaleFactor() == 1 &&
              "inloop reductions must be unscaled");
-      VPValue *CondOp = cast<VPInstruction>(CurrentLink)->getMask();
+      VPValue *CondOp =
+          BlendMask ? BlendMask : cast<VPInstruction>(CurrentLink)->getMask();
       auto *RedRecipe = new VPReductionRecipe(
           Kind, FMFs, CurrentLinkI, PreviousLink, VecOp, CondOp,
           getReductionStyle(/*IsInLoop=*/true, PhiR->isOrdered(), 1),
@@ -1237,16 +1221,28 @@ void VPlanTransforms::createInLoopReductionRecipes(VPlan &Plan,
 
       CurrentLink->replaceAllUsesWith(RedRecipe);
       // Move any store recipes using the RedRecipe that appear before it in the
-      // same block to just after the RedRecipe.
+      // same block to just after the RedRecipe. With a blend, the RedRecipe is
+      // placed in the blend's block, after stores in earlier blocks, so move
+      // all of them.
       for (VPRecipeBase *UserR : make_early_inc_range(
                make_isa_range<VPRecipeBase>(RedRecipe->users()))) {
-        if (UserR->getParent() != LinkVPBB)
+        if (!BlendVPBB && UserR->getParent() != LinkVPBB)
           continue;
         if (!match(UserR, m_VPInstruction<Instruction::Store>()))
           continue;
+        assert(UserR->getOperand(0) == RedRecipe &&
+               UserR->getOperand(1)->isDefinedOutsideLoopRegions() &&
+               "only invariant stores of the reduction can be moved");
         UserR->moveAfter(RedRecipe);
       }
       ToDelete.push_back(CurrentLink);
+      // The compare of a min/max select is dead once the select is replaced,
+      // and may use RedRecipe before its definition.
+      if (RecurrenceDescriptor::isMinMaxRecurrenceKind(Kind)) {
+        VPValue *Cmp = CurrentLink->getOperand(0);
+        assert(Cmp->hasOneUse() && "compare must only be used by the select");
+        ToDelete.push_back(Cmp->getDefiningRecipe());
+      }
       PreviousLink = RedRecipe;
     }
   }
@@ -1307,15 +1303,15 @@ void VPlanTransforms::handleCountableEarlyExits(VPlan &Plan) {
   // exit from the latch. Countable early exits are left for a scalar epilog.
   for (auto [EarlyExitingVPBB, EB] : vputils::getEarlyExits(Plan, MiddleVPBB)) {
     // Remove phi operands for the early exiting block.
-    for (VPRecipeBase &R : EB->phis())
-      cast<VPIRPhi>(&R)->removeIncomingValueFor(EarlyExitingVPBB);
+    for (VPIRPhi &ExitIRI : map_range(EB->phis(), CastTo<VPIRPhi>))
+      ExitIRI.removeIncomingValueFor(EarlyExitingVPBB);
     EarlyExitingVPBB->getTerminator()->eraseFromParent();
     VPBlockUtils::disconnectBlocks(EarlyExitingVPBB, EB);
   }
 }
 
 void VPlanTransforms::addMiddleCheck(VPlan &Plan) {
-  auto *MiddleVPBB = VPBlockUtils::getPlainCFGMiddleBlock(Plan);
+  VPBasicBlock *MiddleVPBB = Plan.getMiddleBlock();
   // If MiddleVPBB has a single successor then the original loop does not exit
   // via the latch and the single successor must be the scalar preheader.
   // There's no need to add a runtime check to MiddleVPBB.
@@ -1342,12 +1338,13 @@ void VPlanTransforms::addMiddleCheck(VPlan &Plan) {
   // the corresponding compare because they may have ended up with different
   // line numbers and we want to avoid awkward line stepping while debugging.
   // E.g., if the compare has got a line number inside the loop.
-  auto *LatchVPBB = cast<VPBasicBlock>(MiddleVPBB->getSinglePredecessor());
+  auto *LatchVPBB = Plan.getVectorLoopRegion()->getExitingBasicBlock();
   DebugLoc LatchDL = LatchVPBB->getTerminator()->getDebugLoc();
   VPBuilder Builder(MiddleVPBB);
-  VPValue *Cmp =
-      Builder.createICmp(CmpInst::ICMP_EQ, Plan.getTripCount(),
-                         &Plan.getVectorTripCount(), LatchDL, "cmp.n");
+  VPValue *Cmp = Plan.getTrue();
+  if (!Plan.hasTailFolded())
+    Cmp = Builder.createICmp(CmpInst::ICMP_EQ, Plan.getTripCount(),
+                             &Plan.getVectorTripCount(), LatchDL, "cmp.n");
   Builder.createNaryOp(VPInstruction::BranchOnCond, {Cmp}, LatchDL);
 }
 
@@ -1449,7 +1446,7 @@ void VPlanTransforms::foldTailByMasking(VPlan &Plan) {
   // Any extract of the last element must be updated to extract from the last
   // active lane of the header mask instead (i.e., the lane corresponding to the
   // last active iteration).
-  Builder.setInsertPoint(Plan.getMiddleBlock()->getTerminator());
+  Builder.setInsertPoint(Plan.getMiddleBlock());
   for (VPRecipeBase &R : *Plan.getMiddleBlock()) {
     VPValue *Op;
     if (!match(&R, m_ExtractLastLaneOfLastPart(m_VPValue(Op))))
@@ -1461,24 +1458,15 @@ void VPlanTransforms::foldTailByMasking(VPlan &Plan) {
         Builder.createNaryOp(VPInstruction::ExtractLane, {LastActiveLane, Op});
     R.getVPSingleValue()->replaceAllUsesWith(Ext);
   }
-
-  // VectorTripCount now equals TripCount so simplify the MiddleVPBB branch.
-  assert(match(Plan.getMiddleBlock()->getTerminator(),
-               m_BranchOnCond(m_SpecificICmp(
-                   CmpInst::ICMP_EQ, m_Specific(Plan.getTripCount()),
-                   m_Specific(&Plan.getVectorTripCount())))) &&
-         "Unexpected MiddleVPBB branch");
-  Plan.getMiddleBlock()->getTerminator()->setOperand(0, Plan.getTrue());
 }
 
 /// Add an incoming value to all phis in \p VPBB for its just-added last
 /// predecessor, re-using the value of the previously last one.
 static void addIncomingForLastPredecessor(VPBasicBlock *VPBB) {
-  for (VPRecipeBase &R : VPBB->phis()) {
-    auto *Phi = cast<VPPhi>(&R);
-    assert(Phi->getNumIncoming() == VPBB->getNumPredecessors() - 1 &&
+  for (VPPhi &Phi : map_range(VPBB->phis(), CastTo<VPPhi>)) {
+    assert(Phi.getNumIncoming() == VPBB->getNumPredecessors() - 1 &&
            "must have incoming values for all predecessors but the new one");
-    Phi->addIncoming(Phi->getIncomingValue(Phi->getNumIncoming() - 1));
+    Phi.addIncoming(Phi.getIncomingValue(Phi.getNumIncoming() - 1));
   }
 }
 
@@ -1624,6 +1612,14 @@ static VPValue *createRuntimeChecks(VPlan &Plan, VPBuilder &Builder,
   for (const auto &[A, B] : Checks) {
     auto [AStart, AEnd, AStride] = GroupToBounds[A];
     auto [BStart, BEnd, BStride] = GroupToBounds[B];
+    // Compare B's bounds in A's address space, see addRuntimeChecks.
+    Type *PtrTy = AStart->getScalarType();
+    if (BStart->getScalarType() != PtrTy) {
+      BStart = Builder.createScalarCast(Instruction::AddrSpaceCast, BStart,
+                                        PtrTy, DL);
+      BEnd =
+          Builder.createScalarCast(Instruction::AddrSpaceCast, BEnd, PtrTy, DL);
+    }
     VPValue *Bound0 =
         Builder.createICmp(CmpInst::ICMP_ULT, AStart, BEnd, DL, "bound0");
     VPValue *Bound1 =
@@ -1694,7 +1690,8 @@ void VPlanTransforms::attachMemoryChecks(
   DebugLoc DL = TheLoop->getStartLoc();
   auto *MemCheckVPBB = Plan.createVPBasicBlock("vector.memcheck");
   VPBuilder Builder(MemCheckVPBB);
-  VPSCEVExpander Expander(Builder, SE, DL, TheLoop->getParentLoop());
+  VPSCEVExpander Expander(Builder, SE, DL, TheLoop->getParentLoop(),
+                          /*SafeUDivMode=*/true);
   auto DiffChecks = RtPtrChecking.getDiffChecks();
   VPValue *Cond =
       DiffChecks
@@ -1836,12 +1833,9 @@ void VPlanTransforms::addMinimumVectorEpilogueIterationCheck(
 /// select(icmp ne ComputeReductionResult(ReducedIV), Sentinel),
 ///        ComputeReductionResult(ReducedIV), Start.
 static VPInstruction *findFindIVSelect(VPValue *BackedgeVal) {
-  return cast<VPInstruction>(
-      vputils::findRecipe(BackedgeVal, [BackedgeVal](VPRecipeBase *R) {
-        auto *VPI = dyn_cast<VPInstruction>(R);
-        return VPI &&
-               matchFindIVResult(VPI, m_Specific(BackedgeVal), m_VPValue());
-      }));
+  return vputils::findUserRecursively<VPInstruction>(
+      BackedgeVal,
+      match_fn(m_FindIVResult(m_Specific(BackedgeVal), m_VPValue())));
 }
 
 bool VPlanTransforms::handleMaxMinNumReductions(VPlan &Plan) {
@@ -1917,9 +1911,9 @@ bool VPlanTransforms::handleMaxMinNumReductions(VPlan &Plan) {
   /// re-executed. Currently we check that the loop is free of any recipe that
   /// may write to memory. Expected to operate on an early VPlan w/o nested
   /// regions.
-  for (VPBlockBase *VPB : vp_depth_first_shallow(
-           Plan.getVectorLoopRegion()->getEntryBasicBlock())) {
-    auto *VPBB = cast<VPBasicBlock>(VPB);
+  for (VPBasicBlock *VPBB :
+       VPBlockUtils::blocksAs<VPBasicBlock>(vp_depth_first_shallow(
+           Plan.getVectorLoopRegion()->getEntryBasicBlock()))) {
     for (auto &R : *VPBB) {
       if (R.mayWriteToMemory() && !match(&R, m_BranchOnCount()))
         return false;
@@ -1984,9 +1978,9 @@ bool VPlanTransforms::handleMaxMinNumReductions(VPlan &Plan) {
   auto IsTC = [&Plan](VPValue *V) {
     return V == &Plan.getVectorTripCount() || V == Plan.getTripCount();
   };
-  for (auto &R : Plan.getScalarPreheader()->phis()) {
-    auto *ResumeR = cast<VPPhi>(&R);
-    VPValue *VecV = ResumeR->getOperand(0);
+  for (VPPhi &ResumeR :
+       map_range(Plan.getScalarPreheader()->phis(), CastTo<VPPhi>)) {
+    VPValue *VecV = ResumeR.getOperand(0);
     if (RdxResults.contains(VecV))
       continue;
     if (auto *DerivedIV = dyn_cast<VPDerivedIVRecipe>(VecV)) {
@@ -2008,7 +2002,7 @@ bool VPlanTransforms::handleMaxMinNumReductions(VPlan &Plan) {
     }
     auto *NewSel = MiddleBuilder.createSelect(
         AnyNaNLane, LoopRegion->getCanonicalIV(), VecV);
-    ResumeR->setOperand(0, NewSel);
+    ResumeR.setOperand(0, NewSel);
   }
 
   auto *MiddleTerm = MiddleVPBB->getTerminator();
@@ -2021,9 +2015,6 @@ bool VPlanTransforms::handleMaxMinNumReductions(VPlan &Plan) {
 }
 
 bool VPlanTransforms::handleFindLastReductions(VPlan &Plan) {
-  if (Plan.hasScalarVFOnly())
-    return false;
-
   // We want to create the following nodes:
   // vector.body:
   //   ...new WidenPHI recipe introduced to keep the mask value for the latest
@@ -2161,13 +2152,10 @@ bool VPlanTransforms::handleFindLastReductions(VPlan &Plan) {
 /// Given a first argmin/argmax pattern with strict predicate consisting of
 /// 1) a MinOrMax reduction \p MinOrMaxPhiR producing \p MinOrMaxResult,
 /// 2) a wide induction \p WideIV,
-/// 3) a FindLastIV reduction \p FindLastIVPhiR using \p WideIV,
-/// return the smallest index of the FindLastIV reduction result using UMin,
-/// unless \p MinOrMaxResult equals the start value of its MinOrMax reduction.
-/// In that case, return the start value of the FindLastIV reduction instead.
-/// If \p WideIV is not canonical, a new canonical wide IV is added, and the
-/// final result is scaled back to the non-canonical \p WideIV.
-/// The final value of the FindLastIV reduction is originally computed using
+/// 3) a FindLastIV reduction \p FindLastIVPhiR using \p WideIV, whose final
+/// result is computed by \p FindIVSelect. Rewrite the FindLastIV reduction to
+/// compute the smallest index of the overall min/max value. The final value of
+/// the FindLastIV reduction is originally computed using
 /// \p FindIVSelect, \p FindIVCmp, and \p FindIVRdxResult, which are replaced
 /// and removed.
 /// Returns true if the pattern was handled successfully, false otherwise.
@@ -2209,38 +2197,28 @@ static bool handleFirstArgMinOrMax(
       FindIVSelectR->getOperand(2) != WideIV)
     return false;
 
-  // If the original wide IV is not canonical, create a new one. The canonical
-  // wide IV is guaranteed to not wrap for all lanes that are active in the
-  // vector loop.
-  if (!WideIV->isCanonical()) {
-    VPIRValue *Zero = Plan.getConstantInt(Ty, 0);
-    VPIRValue *One = Plan.getConstantInt(Ty, 1);
-    auto *WidenCanIV = new VPWidenIntOrFpInductionRecipe(
-        nullptr, Zero, One, WideIV->getVFValue(),
-        WideIV->getInductionDescriptor(),
-        VPIRFlags::WrapFlagsTy(/*HasNUW=*/true, /*HasNSW=*/false),
-        WideIV->getDebugLoc());
-    WidenCanIV->insertBefore(WideIV);
-
-    // Update the select to use the wide canonical IV.
-    FindIVSelectR->setOperand(FindIVSelectR->getOperand(1) == WideIV ? 1 : 2,
-                              WidenCanIV);
-  }
-  FindLastIVPhiR->setOperand(0, Plan.getPoison(Ty));
+  RecurKind FindIVKind = FindIVRdxResult->getRecurKind();
+  assert((FindIVKind == RecurKind::SMax || FindIVKind == RecurKind::UMax) &&
+         "unexpected recurrence kind");
+  RecurKind NewFindIVKind =
+      FindIVKind == RecurKind::SMax ? RecurKind::SMin : RecurKind::UMin;
 
   // The reduction using MinOrMaxPhiR needs adjusting to compute the correct
   // result:
-  //  1. Find the first canonical indices corresponding to partial min/max
-  //     values, using loop reductions.
-  //  2. Find which of the partial min/max values are equal to the overall
+  //  1. Find which of the partial min/max values are equal to the overall
   //     min/max value.
-  //  3. Select among the canonical indices those corresponding to the overall
+  //  2. Select among the index values those corresponding to the overall
   //     min/max value.
-  //  4. Find the first canonical index of overall min/max and scale it back to
-  //     the original IV using VPDerivedIVRecipe.
-  //  5. If the overall min/max equals the starting min/max, the condition in
-  //     the loop was always false, due to being strict; return the start value
-  //     of FindLastIVPhiR in that case.
+  //  3. Find the min index values of overall min/max. Using smin or umin
+  //     depends on whether the original FindIV reduction result uses smax or
+  //     umax.
+  //  4. Replace original FindIV max reduction result with the new min reduction
+  //     result.
+  //  5. Restore the start value of FindIV reduction phi to the original start
+  //     value instead of the sentinel, and drop the sentinel handling. Since
+  //     the predicate is strict, a lane only updates its min/max to a value
+  //     strictly smaller/larger than its previous value. A lane that was never
+  //     updated will still hold the start min/max.
   //
   // For example, we transforms two independent reduction result computations
   // for
@@ -2268,49 +2246,38 @@ static bool handleFirstArgMinOrMax(
   //
   // Into:
   //
+  // <x1> vector loop: {
+  //  vector.body:
+  //    ...
+  //    WIDEN-REDUCTION-PHI ir<%min.idx> = phi ir<10>, ir<%min.idx.next>
+  //    ...
+  // }
+  // Successor(s): middle.block
+  //
+  // middle.block:
   //  vp<%reduced.min> = compute-reduction-result (umin) ir<%min.val.next>
   //  vp<%reduced.mins.mask> = icmp eq ir<%min.val.next>, vp<%reduced.min>
   //  vp<%idxs2reduce> = select vp<%reduced.mins.mask>, ir<%min.idx.next>,
-  //                            ir<MaxUInt>
-  //  vp<%reduced.idx> = compute-reduction-result (umin) vp<%idxs2reduce>
-  //  vp<%scaled.idx> = DERIVED-IV ir<20> + vp<%reduced.idx> * ir<1>
-  //  vp<%always.false> = icmp eq vp<%reduced.min>, ir<100>
-  //  vp<%final.idx> = select vp<%always.false>, ir<10>,
-  //                          vp<%scaled.idx>
+  //                            ir<MaxSInt>
+  //  vp<%find.iv.result> = compute-reduction-result (smin) vp<%idxs2reduce>
 
   VPBuilder Builder(FindIVRdxResult);
   VPValue *MinOrMaxExiting = MinOrMaxResult->getOperand(0);
   auto *FinalMinOrMaxCmp =
       Builder.createICmp(CmpInst::ICMP_EQ, MinOrMaxExiting, MinOrMaxResult);
   VPValue *LastIVExiting = FindIVRdxResult->getOperand(0);
-  VPValue *MaxIV =
-      Plan.getConstantInt(APInt::getMaxValue(Ty->getIntegerBitWidth()));
+  VPValue *MaxIV = Plan.getConstantInt(
+      NewFindIVKind == RecurKind::SMin
+          ? APInt::getSignedMaxValue(Ty->getIntegerBitWidth())
+          : APInt::getMaxValue(Ty->getIntegerBitWidth()));
   auto *FinalIVSelect =
       Builder.createSelect(FinalMinOrMaxCmp, LastIVExiting, MaxIV);
-  VPIRFlags RdxFlags(RecurKind::UMin, false, false, FastMathFlags());
-  VPSingleDefRecipe *FinalCanIV = Builder.createNaryOp(
+  VPIRFlags RdxFlags(NewFindIVKind, false, false, FastMathFlags());
+  VPSingleDefRecipe *FinalRdxResult = Builder.createNaryOp(
       VPInstruction::ComputeReductionResult, {FinalIVSelect}, RdxFlags,
       FindIVRdxResult->getDebugLoc());
-
-  // If we used a new wide canonical IV convert the reduction result back to the
-  // original IV scale before the final select.
-  if (!WideIV->isCanonical()) {
-    auto *DerivedIVRecipe = new VPDerivedIVRecipe(
-        InductionDescriptor::IK_IntInduction,
-        nullptr, // No FPBinOp for integer induction
-        WideIV->getStartValue(), FinalCanIV, WideIV->getStepValue());
-    DerivedIVRecipe->insertBefore(Builder.getRecipeAtInsertPoint());
-    FinalCanIV = DerivedIVRecipe;
-  }
-
-  // If the final min/max value matches its start value, the condition in the
-  // loop was always false, i.e. no induction value has been selected. If that's
-  // the case, set the result of the IV reduction to its start value.
-  VPValue *AlwaysFalse = Builder.createICmp(CmpInst::ICMP_EQ, MinOrMaxResult,
-                                            MinOrMaxPhiR->getStartValue());
-  VPValue *FinalIV = Builder.createSelect(
-      AlwaysFalse, FindIVSelect->getOperand(2), FinalCanIV);
-  FindIVSelect->replaceAllUsesWith(FinalIV);
+  FindIVSelect->replaceAllUsesWith(FinalRdxResult);
+  FindLastIVPhiR->setStartValue(FindIVSelect->getOperand(2));
 
   // Erase the old FindIV result pattern which is now dead.
   FindIVSelect->eraseFromParent();

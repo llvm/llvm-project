@@ -156,6 +156,8 @@ void Flang::addFortranDialectOptions(const ArgList &Args,
                    options::OPT_flarge_sizes,
                    options::OPT_fno_automatic,
                    options::OPT_fhermetic_module_files,
+                   options::OPT_fcheck_already_allocated,
+                   options::OPT_fno_check_already_allocated,
                    options::OPT_frealloc_lhs,
                    options::OPT_fno_realloc_lhs,
                    options::OPT_fsave_main_program,
@@ -164,6 +166,9 @@ void Flang::addFortranDialectOptions(const ArgList &Args,
                    options::OPT_fno_save_main_program,
                    options::OPT_fprefer_intrinsic_module_use_association,
                    options::OPT_fno_prefer_intrinsic_module_use_association});
+
+  if (Args.hasArg(options::OPT_fopenacc))
+    Args.AddLastArg(CmdArgs, options::OPT_fexperimental_openacc_exec);
 }
 
 void Flang::addPreprocessingOptions(const ArgList &Args,
@@ -280,6 +285,7 @@ void Flang::addDebugOptions(const llvm::opt::ArgList &Args, const JobAction &JA,
                    options::OPT_W_Joined,
                    options::OPT_fconvert_EQ,
                    options::OPT_fpass_plugin_EQ,
+                   options::OPT_fpass_plugin_arg_EQ,
                    options::OPT_funderscoring,
                    options::OPT_fno_underscoring,
                    options::OPT_funsigned,
@@ -391,6 +397,8 @@ void Flang::addCodegenOptions(const ArgList &Args,
   Args.AddLastArg(CmdArgs, options::OPT_ffp_sum_reassociation,
                   options::OPT_fno_fp_sum_reassociation);
 
+  Args.AddLastArg(CmdArgs, options::OPT_fcompensated_sum);
+
   Args.addOptInFlag(CmdArgs, options::OPT_funique_internal_linkage_names,
                     options::OPT_fno_unique_internal_linkage_names);
 
@@ -427,6 +435,8 @@ void Flang::addCodegenOptions(const ArgList &Args,
 
   Args.addOptOutFlag(CmdArgs, options::OPT_foptimize_sibling_calls,
                      options::OPT_fno_optimize_sibling_calls);
+
+  renderUnwindTableArgs(getToolChain(), Args, CmdArgs);
 
   const llvm::Triple &Triple = getToolChain().getEffectiveTriple();
   // Only ELF x86 and AArch64 use -fno-plt. The default is PLT,
@@ -770,7 +780,6 @@ void Flang::addTargetOptions(const ArgList &Args, ArgStringList &CmdArgs,
     AddAArch64TargetArgs(Args, CmdArgs);
     break;
   case llvm::Triple::amdgpu:
-  case llvm::Triple::r600:
     getTargetFeatures(D, Triple, Args, CmdArgs, /*ForAs*/ false);
     AddAMDGPUTargetArgs(Args, CmdArgs, BA, DeviceOffloadKind);
     break;
@@ -825,7 +834,7 @@ void Flang::addTargetOptions(const ArgList &Args, ArgStringList &CmdArgs,
     }
 
     if (Triple.isOSDarwin()) {
-      // flang doesn't currently suport nostdlib, nodefaultlibs. Adding these
+      // flang doesn't currently support nostdlib, nodefaultlibs. Adding these
       // here incase they are added someday
       if (!Args.hasArg(options::OPT_nostdlib, options::OPT_nodefaultlibs)) {
         if (A->getValue() == StringRef{"Accelerate"}) {
@@ -1590,6 +1599,10 @@ void Flang::ConstructJob(Compilation &C, const JobAction &JA,
     A->claim();
     A->render(Args, CmdArgs);
   }
+
+  // Fortran has no framework headers, so -F only matters to the MachO linker.
+  if (getToolChain().getTriple().isOSBinFormatMachO())
+    Args.ClaimAllArgs(options::OPT_F);
 
   // Remove any unsupported gfortran diagnostic options
   for (const Arg *A : Args.filtered(options::OPT_flang_ignored_w_Group)) {

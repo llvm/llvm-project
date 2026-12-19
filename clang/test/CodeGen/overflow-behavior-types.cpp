@@ -20,7 +20,7 @@ public:
 void test_members(char some) {
   Foo foo{some};
 
-  // DEFAULT: %[[A:.*]] = getelementptr inbounds nuw %class.Foo, ptr %foo, i32 0, i32 1
+  // DEFAULT: %[[A:.*]] = getelementptr inbounds nuw i8, ptr %foo, i64 8
   // DEFAULT-NEXT: %[[T1:.*]] = load i8, ptr %[[A]]
   // DEFAULT-NEXT: %[[CONV:.*]] = sext i8 %[[T1]] to i32
   // DEFAULT-NEXT: %inc{{\d*}} = add i32 %[[CONV]], 1

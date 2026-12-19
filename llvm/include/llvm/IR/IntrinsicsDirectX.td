@@ -538,6 +538,10 @@ let TargetPrefix = "dx" in {
                               [IntrConvergent, IntrNoMem,
                                IntrTriviallyScalarizable]>;
 
+  def int_dx_quad_all
+      : DefaultAttrsIntrinsic<[llvm_i1_ty], [llvm_i1_ty],
+                              [IntrConvergent, IntrNoMem]>;
+
   def int_dx_quad_read_across_x
       : DefaultAttrsIntrinsic<[llvm_any_ty], [LLVMMatchType<0>],
                               [IntrConvergent, IntrNoMem,
@@ -662,5 +666,14 @@ let TargetPrefix = "dx" in {
       : DefaultAttrsIntrinsic<[llvm_i32_ty], [], [IntrNoMem]>;
 
   def int_dx_view_id
+      : DefaultAttrsIntrinsic<[llvm_i32_ty], [], [IntrNoMem]>;
+
+def int_dx_isdebuggingenabled
+      : DefaultAttrsIntrinsic<[llvm_i1_ty], [], []>;
+
+  def int_dx_coverage
+      : DefaultAttrsIntrinsic<[llvm_i32_ty], [], [IntrNoMem]>;
+
+  def int_dx_inner_coverage
       : DefaultAttrsIntrinsic<[llvm_i32_ty], [], [IntrNoMem]>;
 }

@@ -14,7 +14,7 @@
 #ifndef MLIR_TARGET_LLVMIR_MODULEIMPORT_H
 #define MLIR_TARGET_LLVMIR_MODULEIMPORT_H
 
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/Target/LLVMIR/Import.h"
 #include "mlir/Target/LLVMIR/LLVMImportInterface.h"
@@ -34,6 +34,8 @@ class Value;
 
 namespace mlir {
 namespace LLVM {
+class CallOp;
+class InvokeOp;
 
 namespace detail {
 class DataLayoutImporter;
@@ -257,6 +259,12 @@ public:
     return tbaaMapping.lookup(node);
   }
 
+  /// Looks up a converted `!tbaa.struct` node. Returns null when the
+  /// node was never converted or could not be modeled.
+  Attribute lookupTBAAStructAttr(const llvm::MDNode *node) const {
+    return tbaaStructMapping.lookup(node);
+  }
+
   /// Returns the access group attributes that map to the access group nodes
   /// starting from the access group metadata `node`. Returns failure, if any of
   /// the attributes cannot be found.
@@ -412,6 +420,18 @@ private:
   LogicalResult convertBranchArgs(llvm::Instruction *branch,
                                   llvm::BasicBlock *target,
                                   SmallVectorImpl<Value> &blockArguments);
+  /// Converted operand bundles, with flattened operands and one size and tag
+  /// per bundle.
+  struct OperandBundles {
+    SmallVector<Value> operands;
+    DenseI32ArrayAttr sizes;
+    ArrayAttr tags;
+  };
+
+  /// Converts operand bundles, preserving their order and empty bundles.
+  FailureOr<OperandBundles>
+  convertOperandBundles(ArrayRef<llvm::OperandBundleUse> bundles);
+
   /// Convert `callInst` operands. For indirect calls, the method additionally
   /// inserts the called function at the beginning of the returned `operands`
   /// array.  If `allowInlineAsm` is set to false (the default), it will return
@@ -471,6 +491,12 @@ private:
   /// (unless all dependencies have been converted by a previous
   /// invocation of this function).
   LogicalResult processTBAAMetadata(const llvm::MDNode *node);
+  /// Converts a `!tbaa.struct` node to the `tbaa_struct` attribute. The
+  /// node's tags must already be converted (see the pre-walk in
+  /// convertMetadata). Returns null for nodes that cannot be modeled;
+  /// callers record the null in tbaaStructMapping so the node is
+  /// declined at attach time.
+  Attribute convertTBAAStructMetadata(const llvm::MDNode *node);
   /// Converts all LLVM access groups starting from `node` to MLIR access group
   /// operations and stores a mapping from every nested access group node to the
   /// translated attribute. Returns success if all conversions succeed and
@@ -485,10 +511,11 @@ private:
   /// and stores a mapping from the struct to the symbol pointing to the
   /// translated operation.
   void processComdat(const llvm::Comdat *comdat);
+  /// Returns the symbol of `global`, generating one for a nameless global.
+  FlatSymbolRefAttr getGlobalSymbolRef(llvm::GlobalValue *global);
   /// Returns a symbol name for a nameless global. MLIR, in contrast to LLVM,
   /// always requires a symbol name.
-  FlatSymbolRefAttr
-  getOrCreateNamelessSymbolName(llvm::GlobalVariable *globalVar);
+  FlatSymbolRefAttr getOrCreateNamelessSymbolName(llvm::GlobalValue *global);
   /// Returns the global insertion point for the next global operation. If the
   /// `globalInsertionOp` is set, the insertion point is placed after the
   /// specified operation. Otherwise, it defaults to the start of the module.
@@ -511,7 +538,7 @@ private:
   /// The LLVM module being imported.
   std::unique_ptr<llvm::Module> llvmModule;
   /// Nameless globals.
-  DenseMap<llvm::GlobalVariable *, FlatSymbolRefAttr> namelessGlobals;
+  DenseMap<llvm::GlobalValue *, FlatSymbolRefAttr> namelessGlobals;
   /// Counter used to assign a unique ID to each nameless global.
   unsigned namelessGlobalId = 0;
 
@@ -539,6 +566,12 @@ private:
   /// Mapping between LLVM TBAA metadata nodes and LLVM dialect TBAA attributes
   /// corresponding to these nodes.
   DenseMap<const llvm::MDNode *, Attribute> tbaaMapping;
+  /// Mapping between LLVM `!tbaa.struct` nodes and the converted
+  /// `tbaa_struct` attributes. Kept separate from tbaaMapping so a struct
+  /// node can never be mistaken for a TBAA tag or type descriptor node,
+  /// which processTBAAMetadata casts to those attribute kinds. A null
+  /// value records that the node was converted and could not be modeled.
+  DenseMap<const llvm::MDNode *, Attribute> tbaaStructMapping;
   /// Mapping between LLVM comdat structs and symbol references to LLVM dialect
   /// comdat selector operations corresponding to these structs.
   DenseMap<const llvm::Comdat *, SymbolRefAttr> comdatMapping;

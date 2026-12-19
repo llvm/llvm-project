@@ -1167,9 +1167,13 @@ protected:
           return;
         }
 
-        llvm::Expected<std::vector<addr_t>> address_list =
+        // FIXME: --address cannot name an address space, so these addresses
+        // are always in the default address space.
+        const std::vector<ProcessAddress> until_addrs(
+            m_options.m_until_addrs.begin(), m_options.m_until_addrs.end());
+        llvm::Expected<std::vector<ProcessAddress>> address_list =
             GetStepUntilAddresses(*frame, sc.comp_unit->GetPrimaryFile(),
-                                  line_numbers, m_options.m_until_addrs);
+                                  line_numbers, until_addrs);
         if (!address_list) {
           result.AppendError(llvm::toString(address_list.takeError()));
           return;
@@ -1366,7 +1370,10 @@ protected:
     }
 
     process->GetThreadList().SetSelectedThreadByID(new_thread->GetID(), true);
-    result.SetStatus(eReturnStatusSuccessFinishNoResult);
+    new_thread->GetStatus(result.GetOutputStream(), /*start_frame=*/0,
+                          /*num_frames=*/1, /*num_frames_with_source=*/1,
+                          /*stop_format=*/true, /*show_hidden=*/true);
+    result.SetStatus(eReturnStatusSuccessFinishResult);
   }
 
   OptionGroupThreadSelect m_options;

@@ -16,6 +16,7 @@
 #include "CIRGenConstantEmitter.h"
 #include "CIRGenFunction.h"
 
+#include "mlir/Dialect/LLVMIR/LLVMDialectDecl.h"
 #include "mlir/Dialect/OpenMP/Utils/Utils.h"
 #include "mlir/IR/SymbolTable.h"
 #include "clang/AST/ASTContext.h"
@@ -42,6 +43,7 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/StringSwitch.h"
+#include "llvm/IR/DataLayout.h"
 #include "llvm/Support/raw_ostream.h"
 
 #include "CIRGenFunctionInfo.h"
@@ -54,8 +56,6 @@
 #include "mlir/IR/Operation.h"
 #include "mlir/IR/Verifier.h"
 
-#include <algorithm>
-
 using namespace clang;
 using namespace clang::CIRGen;
 
@@ -65,14 +65,17 @@ static CIRGenCXXABI *createCXXABI(CIRGenModule &cgm) {
   case TargetCXXABI::GenericAArch64:
   case TargetCXXABI::AppleARM64:
   case TargetCXXABI::GenericARM:
+  case TargetCXXABI::iOS:
+  case TargetCXXABI::WatchOS:
+  case TargetCXXABI::Fuchsia:
+  case TargetCXXABI::GenericMIPS:
+    // CreateCIRGenItaniumCXXABI switches also based on the CXXABIKind to get
+    // the correct ABI type, which will be a sub-class of CIRGenCXXABI (or more
+    // correctly, CIRGenItaniuMCXXABI).
     return CreateCIRGenItaniumCXXABI(cgm);
   case TargetCXXABI::Microsoft:
     return CreateCIRGenMicrosoftCXXABI(cgm);
 
-  case TargetCXXABI::Fuchsia:
-  case TargetCXXABI::iOS:
-  case TargetCXXABI::WatchOS:
-  case TargetCXXABI::GenericMIPS:
   case TargetCXXABI::WebAssembly:
   case TargetCXXABI::XL:
     cgm.errorNYI("createCXXABI: C++ ABI kind");
@@ -92,6 +95,9 @@ CIRGenModule::CIRGenModule(mlir::MLIRContext &mlirContext,
       theModule{mlir::ModuleOp::create(mlir::UnknownLoc::get(&mlirContext))},
       diags(diags), target(astContext.getTargetInfo()),
       abi(createCXXABI(*this)), genTypes(*this), vtables(*this) {
+
+  functionPtrAlign =
+      llvm::DataLayout(target.getDataLayoutString()).getFunctionPtrAlign();
 
   // Classic CodeGen's CXX20ModuleInits: C++20 named modules get an
   // initializer function of their own only under the Itanium mangler, since
@@ -122,6 +128,7 @@ CIRGenModule::CIRGenModule(mlir::MLIRContext &mlirContext,
   doubleTy = cir::DoubleType::get(&getMLIRContext());
   fP80Ty = cir::FP80Type::get(&getMLIRContext());
   fP128Ty = cir::FP128Type::get(&getMLIRContext());
+  mFloat8Ty = cir::MFloat8Type::get(&getMLIRContext());
 
   allocaInt8PtrTy = cir::PointerType::get(uInt8Ty, cirAllocaAddressSpace);
 
@@ -169,6 +176,14 @@ CIRGenModule::CIRGenModule(mlir::MLIRContext &mlirContext,
   getModule()->setAttr(cir::CIRDialect::getTargetABIAttrName(),
                        builder.getStringAttr(getTarget().getABI()));
 
+  // Assign the target-cpu and target-features as attributes to the module. This
+  // will allow subsequent passes to use this to ensure that 'generated'
+  // functions get the correct behavior for the model.
+  llvm::StringMap<std::string> defaultCPUAndFeatures;
+  if (getCPUAndFeaturesAttributes(GlobalDecl(), defaultCPUAndFeatures))
+    for (const auto &[key, val] : defaultCPUAndFeatures)
+      getModule()->setAttr(key, builder.getStringAttr(val));
+
   // If cxxabi was overridden via -fc++-abi, record it.
   if (langOpts.CXXABI)
     getModule()->setAttr(
@@ -202,12 +217,18 @@ CIRGenModule::CIRGenModule(mlir::MLIRContext &mlirContext,
           /*cuda_is_device=*/langOpts.CUDAIsDevice,
           /*hip=*/langOpts.HIP,
           /*hlsl=*/langOpts.HLSL,
+          /*sycl_is_device=*/langOpts.SYCLIsDevice,
           /*gpu_rdc=*/langOpts.GPURelocatableDeviceCode,
           /*openmp=*/langOpts.OpenMP != 0,
           /*openmp_is_target_device=*/langOpts.OpenMPIsTargetDevice,
           /*clang_abi_compat=*/
           static_cast<int32_t>(langOpts.getClangABICompat()),
           static_cast<int32_t>(langOpts.LongDoubleSize),
+          /*sanitize_address=*/langOpts.Sanitize.has(SanitizerKind::Address),
+          /*sanitize_kernel_address=*/
+          langOpts.Sanitize.has(SanitizerKind::KernelAddress),
+          /*sanitize_hwaddress=*/
+          langOpts.Sanitize.has(SanitizerKind::HWAddress),
           /*enable_noundef_attrs=*/cgo.EnableNoundefAttrs,
           /*no_trapping_math=*/langOpts.getDefaultExceptionMode() ==
               LangOptions::FPE_Ignore,
@@ -239,6 +260,14 @@ CIRGenModule::CIRGenModule(mlir::MLIRContext &mlirContext,
   if (langOpts.OpenMP)
     createOpenMPRuntime();
 
+  // Enable TBAA unless it's suppressed.
+  assert(!cir::MissingFeatures::sanitizers());
+  assert(!cir::MissingFeatures::tbaaNewStructPath());
+  if (!codeGenOpts.RelaxedAliasing && codeGenOpts.OptimizationLevel > 0 &&
+      !codeGenOpts.NewStructPathTBAA)
+    tbaa = std::make_unique<CIRGenTBAA>(mlirContext, astContext, getCXXABI(),
+                                        genTypes, codeGenOpts, langOpts);
+
   // Set the module name to be the name of the main file. TranslationUnitDecl
   // often contains invalid source locations and isn't a reliable source for the
   // module location.
@@ -255,6 +284,64 @@ CIRGenModule::CIRGenModule(mlir::MLIRContext &mlirContext,
 }
 
 CIRGenModule::~CIRGenModule() = default;
+
+cir::TBAATypeDescriptorAttr CIRGenModule::getTBAATypeInfo(QualType qty) {
+  if (!tbaa)
+    return {};
+  return tbaa->getTypeInfo(qty);
+}
+
+TBAAAccessInfo CIRGenModule::getTBAAAccessInfo(QualType accessType) {
+  if (!tbaa)
+    return TBAAAccessInfo();
+  if (getLangOpts().CUDAIsDevice) {
+    // As CUDA builtin surface/texture types are replaced, skip generating TBAA
+    // access info.
+    if (accessType->isCUDADeviceBuiltinSurfaceType() ||
+        accessType->isCUDADeviceBuiltinTextureType())
+      return TBAAAccessInfo();
+  }
+  return tbaa->getAccessInfo(accessType);
+}
+
+mlir::ArrayAttr CIRGenModule::getTBAAStructInfo(QualType qty) {
+  if (!tbaa)
+    return {};
+  return tbaa->getTBAAStructInfo(qty);
+}
+
+TBAAAccessInfo CIRGenModule::getTBAAVTablePtrAccessInfo() {
+  if (!tbaa)
+    return TBAAAccessInfo();
+  return tbaa->getVTablePtrAccessInfo();
+}
+
+cir::TBAATypeDescriptorAttr CIRGenModule::getTBAABaseTypeInfo(QualType qty) {
+  if (!tbaa)
+    return {};
+  return tbaa->getBaseTypeInfo(qty);
+}
+
+cir::TBAATagAttr CIRGenModule::getTBAAAccessTagInfo(TBAAAccessInfo tbaaInfo) {
+  if (!tbaa)
+    return {};
+  return tbaa->getAccessTagInfo(tbaaInfo);
+}
+
+TBAAAccessInfo CIRGenModule::mergeTBAAInfoForCast(TBAAAccessInfo sourceInfo,
+                                                  TBAAAccessInfo targetInfo) {
+  if (!tbaa)
+    return TBAAAccessInfo();
+  return tbaa->mergeTBAAInfoForCast(sourceInfo, targetInfo);
+}
+
+TBAAAccessInfo
+CIRGenModule::mergeTBAAInfoForConditionalOperator(TBAAAccessInfo infoA,
+                                                  TBAAAccessInfo infoB) {
+  if (!tbaa)
+    return TBAAAccessInfo();
+  return tbaa->mergeTBAAInfoForConditionalOperator(infoA, infoB);
+}
 
 void CIRGenModule::setOpenCLVersionAttr(StringRef attrName, unsigned version) {
   getModule()->setAttr(
@@ -291,8 +378,10 @@ CharUnits CIRGenModule::getClassPointerAlignment(const CXXRecordDecl *rd) {
 
 CharUnits CIRGenModule::getNaturalTypeAlignment(QualType t,
                                                 LValueBaseInfo *baseInfo,
+                                                TBAAAccessInfo *tbaaInfo,
                                                 bool forPointeeType) {
-  assert(!cir::MissingFeatures::opTBAA());
+  if (tbaaInfo)
+    *tbaaInfo = getTBAAAccessInfo(t);
 
   // FIXME: This duplicates logic in ASTContext::getTypeAlignIfKnown, but
   // that doesn't return the information we need to compute baseInfo.
@@ -350,10 +439,9 @@ CharUnits CIRGenModule::getNaturalTypeAlignment(QualType t,
   return alignment;
 }
 
-CharUnits
-CIRGenModule::getNaturalPointeeTypeAlignment(QualType t,
-                                             LValueBaseInfo *baseInfo) {
-  return getNaturalTypeAlignment(t->getPointeeType(), baseInfo,
+CharUnits CIRGenModule::getNaturalPointeeTypeAlignment(
+    QualType t, LValueBaseInfo *baseInfo, TBAAAccessInfo *tbaaInfo) {
+  return getNaturalTypeAlignment(t->getPointeeType(), baseInfo, tbaaInfo,
                                  /*forPointeeType=*/true);
 }
 
@@ -403,6 +491,14 @@ const TargetCIRGenInfo &CIRGenModule::getTargetCIRGenInfo() {
   case llvm::Triple::spirv64:
     theTargetCIRGenInfo = createCommonSPIRTargetCIRGenInfo(genTypes);
     return *theTargetCIRGenInfo;
+  case llvm::Triple::systemz: {
+    // z/OS XPLINK target info is not implemented yet.
+    // We just default to SystemZ ELF Target for now.
+    if (triple.isOSzOS())
+      assert(!cir::MissingFeatures::zosTargetCIRGenInfo());
+    theTargetCIRGenInfo = createSystemZTargetCIRGenInfo(genTypes);
+    return *theTargetCIRGenInfo;
+  }
   }
 }
 
@@ -979,10 +1075,12 @@ bool CIRGenModule::getCPUAndFeaturesAttributes(
              "feature string must start with '+' or '-'");
       return getTarget().isReadOnlyFeature(f.substr(1));
     });
-    llvm::sort(features);
-    attrs[cir::CIRDialect::getTargetFeaturesAttrName()] =
-        llvm::join(features, ",");
-    addedAttr = true;
+    if (!features.empty()) {
+      llvm::sort(features);
+      attrs[cir::CIRDialect::getTargetFeaturesAttrName()] =
+          llvm::join(features, ",");
+      addedAttr = true;
+    }
   }
   // TODO(cir): add metadata for AArch64 Function Multi Versioning.
   assert(!cir::MissingFeatures::opFuncMultiVersioning());
@@ -1147,7 +1245,7 @@ static mlir::Attribute createNewGlobalView(CIRGenModule &cgm,
 
   if (isa<cir::RecordType>(oldTy))
     newPtrTy = cir::PointerType::get(newTy);
-  else if (isa<cir::ArrayType>(oldTy))
+  else if (isa<cir::ArrayType, cir::PointerType>(oldTy))
     newPtrTy = cast<cir::PointerType>(attr.getType());
 
   if (newPtrTy)
@@ -1199,6 +1297,9 @@ static mlir::Attribute getNewInitValue(CIRGenModule &cgm, cir::GlobalOp newGlob,
     return cgm.getBuilder().getConstArray(
         newElements, mlir::cast<cir::ArrayType>(oldArray.getType()));
   }
+  if (auto oldTypeInfo = mlir::dyn_cast<cir::TypeInfoAttr>(oldInit))
+    return cgm.getBuilder().getTypeInfo(
+        getNewInitElements(oldTypeInfo.getData()));
   if (auto oldRecord = mlir::dyn_cast<cir::ConstRecordAttr>(oldInit)) {
     mlir::ArrayAttr newMembers = getNewInitElements(oldRecord.getMembers());
     auto recordTy = mlir::cast<cir::RecordType>(oldRecord.getType());
@@ -1307,7 +1408,9 @@ cir::GlobalOp CIRGenModule::getOrCreateCIRGlobal(
       entry.setLinkage(cir::GlobalLinkageKind::ExternalLinkage);
 
     assert(!cir::MissingFeatures::setDLLStorageClass());
-    assert(!cir::MissingFeatures::openMP());
+
+    if (langOpts.OpenMP && !langOpts.OpenMPSimd && d)
+      getOpenMPRuntime().registerTargetGlobalVariable(d);
 
     if (entry.getSymType() == ty &&
         cir::normalizeDefaultAddressSpace(entryCIRAS) ==
@@ -1380,10 +1483,9 @@ cir::GlobalOp CIRGenModule::getOrCreateCIRGlobal(
   // Handle things which are present even on external declarations.
   if (d) {
     if (langOpts.OpenMP && !langOpts.OpenMPSimd)
-      errorNYI(d->getSourceRange(),
-               "getOrCreateCIRGlobal: OpenMP target global variable");
+      getOpenMPRuntime().registerTargetGlobalVariable(d);
 
-    gv.setAlignmentAttr(getSize(astContext.getDeclAlign(d)));
+    gv.setAlignment(astContext.getDeclAlign(d).getQuantity());
 
     setLinkageForGV(gv, d);
 
@@ -1548,8 +1650,7 @@ void CIRGenModule::addUsedGlobal(cir::CIRGlobalValueInterface gv) {
 }
 
 void CIRGenModule::addCompilerUsedGlobal(cir::CIRGlobalValueInterface gv) {
-  assert(!gv.isDeclarationForLinker() &&
-         "Only globals with definition can force usage.");
+  assert(gv.isDefinition() && "Only globals with definition can force usage.");
   llvmCompilerUsed.emplace_back(gv);
 }
 
@@ -1779,7 +1880,7 @@ void CIRGenModule::emitGlobalVarDefinition(const clang::VarDecl *vd,
 
   // The global may have been created without a declaration, e.g. as the target
   // of a weakref, so make sure the alignment comes from the definition.
-  gv.setAlignmentAttr(getSize(astContext.getDeclAlign(vd)));
+  gv.setAlignment(astContext.getDeclAlign(vd).getQuantity());
 
   // Set CIR linkage and DLL storage class.
   gv.setLinkage(linkage);
@@ -1846,7 +1947,18 @@ bool CIRGenModule::shouldEmitFunction(GlobalDecl gd) {
   if (const Module *m = fd->getOwningModule();
       m && m->getTopLevelModule()->isNamedModule() &&
       getASTContext().getCurrentNamedModule() != m->getTopLevelModule()) {
-    errorNYI(fd->getSourceRange(), "should emit function in a named module");
+    // There are practices to mark template member function as always-inline
+    // and mark the template as extern explicit instantiation but not give
+    // the definition for member function. So we have to emit the function
+    // from explicitly instantiation with always-inline.
+    //
+    // See https://github.com/llvm/llvm-project/issues/86893 for details.
+    //
+    // TODO: Maybe it is better to give it a warning if we call a non-inline
+    // function from other module units which is marked as always-inline.
+    if (!fd->isTemplateInstantiation() || !fd->hasAttr<AlwaysInlineAttr>()) {
+      return false;
+    }
   }
 
   if (fd->hasAttr<NoInlineAttr>())
@@ -1971,9 +2083,9 @@ void CIRGenModule::addReplacement(StringRef name, mlir::Operation *op) {
 }
 
 #ifndef NDEBUG
-static bool verifyPointerTypeArgs(cir::FuncOp oldF, cir::FuncOp newF,
-                                  mlir::SymbolUserMap &userMap) {
-  for (mlir::Operation *user : userMap.getUsers(oldF)) {
+static bool verifyPointerTypeArgs(llvm::ArrayRef<mlir::Operation *> users,
+                                  cir::FuncOp newF) {
+  for (mlir::Operation *user : users) {
     auto call = mlir::dyn_cast<cir::CallOp>(user);
     if (!call)
       continue;
@@ -1993,11 +2105,38 @@ void CIRGenModule::applyReplacements() {
   if (replacements.empty())
     return;
 
-  // Build a symbol user map once — this walks the module O(M) one time.
-  // Previously, each replaceAllSymbolUses call walked the entire module,
-  // giving O(R × M) quadratic behavior for R replacements.
-  mlir::SymbolTableCollection symbolTableCollection;
-  mlir::SymbolUserMap userMap(symbolTableCollection, getModule());
+  // Collect the users of the functions being replaced in one walk. Skip CIR
+  // types. None can hold a symbol reference (see CIRTypes.td), and walking
+  // them descends into every nested struct of every signature.
+  llvm::DenseMap<mlir::StringAttr, llvm::SetVector<mlir::Operation *>> users;
+  for (auto &i : replacements)
+    users.try_emplace(mlir::StringAttr::get(&getMLIRContext(), i.first));
+
+  mlir::ModuleOp module = getModule();
+  module->walk<mlir::WalkOrder::PreOrder>([&](mlir::Operation *op) {
+    auto collect = [&](mlir::Attribute attr) {
+      attr.walk<mlir::WalkOrder::PreOrder>(
+          [&](mlir::SymbolRefAttr ref) {
+            auto it = users.find(ref.getRootReference());
+            if (it != users.end())
+              it->second.insert(op);
+            return mlir::WalkResult::skip();
+          },
+          [&](mlir::Type type) {
+            return mlir::isa<cir::CIRDialect>(type.getDialect())
+                       ? mlir::WalkResult::skip()
+                       : mlir::WalkResult::advance();
+          });
+    };
+    collect(op->getRawDictionaryAttrs());
+    op->getName().walkInherentAttrs(
+        op, [&](llvm::StringRef, mlir::Attribute &attr) { collect(attr); });
+    // Like mlir::SymbolUserMap, don't look into nested symbol tables.
+    if (op != module.getOperation() &&
+        op->hasTrait<mlir::OpTrait::SymbolTable>())
+      return mlir::WalkResult::skip();
+    return mlir::WalkResult::advance();
+  });
 
   for (auto &i : replacements) {
     StringRef mangledName = i.first;
@@ -2014,12 +2153,21 @@ void CIRGenModule::applyReplacements() {
       continue;
     }
 
-    assert(verifyPointerTypeArgs(oldF, newF, userMap) &&
+    auto oldIt = users.find(oldF.getSymNameAttr());
+    assert(oldIt != users.end() && "replaced function was not collected");
+    llvm::ArrayRef<mlir::Operation *> oldUsers = oldIt->second.getArrayRef();
+    assert(verifyPointerTypeArgs(oldUsers, newF) &&
            "call argument types do not match replacement function");
 
-    // Replace old with new, but keep the old order.  Uses
-    // SymbolUserMap to touch only actual users, not the whole module.
-    userMap.replaceAllUsesWith(oldF, newF.getSymNameAttr());
+    // Replace old with new, but keep the old order.
+    for (mlir::Operation *user : oldUsers)
+      (void)mlir::SymbolTable::replaceAllSymbolUses(oldF, newF.getSymNameAttr(),
+                                                    user);
+    // These users now name newF. Keep them in case newF is replaced later.
+    auto newIt = users.find(newF.getSymNameAttr());
+    if (newIt != users.end())
+      newIt->second.set_union(oldIt->second);
+
     newF->moveBefore(oldF);
     eraseGlobalSymbol(oldF);
     oldF->erase();
@@ -2029,25 +2177,27 @@ void CIRGenModule::applyReplacements() {
 cir::GlobalOp CIRGenModule::createOrReplaceCXXRuntimeVariable(
     mlir::Location loc, StringRef name, mlir::Type ty,
     cir::GlobalLinkageKind linkage, clang::CharUnits alignment) {
-  auto gv = mlir::dyn_cast_or_null<cir::GlobalOp>(getGlobalValue(name));
+  auto oldGV = mlir::dyn_cast_or_null<cir::GlobalOp>(getGlobalValue(name));
 
-  if (gv) {
+  if (oldGV) {
     // Check if the variable has the right type.
-    if (gv.getSymType() == ty)
-      return gv;
+    if (oldGV.getSymType() == ty)
+      return oldGV;
 
-    // Because of C++ name mangling, the only way we can end up with an already
-    // existing global with the same name is if it has been declared extern
-    // "C".
-    assert(gv.isDeclaration() && "Declaration has wrong type!");
-
-    errorNYI(loc, "createOrReplaceCXXRuntimeVariable: declaration exists with "
-                  "wrong type");
-    return gv;
+    // The existing declaration is a use of a runtime symbol, like the vtable of
+    // a type_info class that is defined in this TU after being referenced by
+    // an RTTI descriptor. It gets replaced below.
+    assert(oldGV.isDeclaration() && "Declaration has wrong type!");
   }
 
   // Create a new variable.
-  gv = createGlobalOp(loc, name, ty, /*isConstant=*/true);
+  cir::GlobalOp gv =
+      createGlobalOp(loc, name, ty, /*isConstant=*/true,
+                     /*addrSpace=*/{}, /*insertPoint=*/oldGV.getOperation());
+
+  // Update the uses of the declaration with the wrong type.
+  if (oldGV)
+    replaceGlobal(oldGV, gv);
 
   // Set up extra information and add to the module
   gv.setLinkageAttr(
@@ -2060,7 +2210,7 @@ cir::GlobalOp CIRGenModule::createOrReplaceCXXRuntimeVariable(
     gv.setSelfComdat();
   }
 
-  gv.setAlignmentAttr(getSize(alignment));
+  gv.setAlignment(alignment.getQuantity());
   setDSOLocal(static_cast<mlir::Operation *>(gv));
   return gv;
 }
@@ -2158,14 +2308,9 @@ void CIRGenModule::replaceUsesOfNonProtoTypeWithRealFunction(
   assert(!cir::MissingFeatures::opFuncExceptions());
   assert(!cir::MissingFeatures::opFuncParameterAttributes());
   assert(!cir::MissingFeatures::opFuncOperandBundles());
-  unsigned numInherentAttrs = 0;
-  oldFn->getName().walkInherentAttrs(
-      oldFn, [&](llvm::StringRef, mlir::Attribute &attr) {
-        numInherentAttrs += bool(attr);
-      });
-  if (numInherentAttrs <= 1)
-    errorNYI(old->getLoc(),
-             "replaceUsesOfNonProtoTypeWithRealFunction: Attribute forwarding");
+  // The caller sets function attributes from the replacement's declaration.
+  // Copying the old attributes could retain incompatible assumptions from a
+  // different declaration that happens to share the same symbol name.
 
   // Mark new function as originated from a no-proto declaration.
   newFn.setNoProto(oldFn.getNoProto());
@@ -2227,7 +2372,11 @@ void CIRGenModule::replaceUsesOfNonProtoTypeWithRealFunction(
         realCallOp = builder.createIndirectCallOp(
             noProtoCallOp.getLoc(), casted, callFnType, callOperands);
       }
-      realCallOp.setCallingConv(noProtoCallOp.getCallingConv());
+      // The argument and result types are unchanged, so preserve their
+      // attributes and the call semantics. The new callee is already set.
+      for (mlir::NamedAttribute attr : noProtoCallOp->getAttrs())
+        if (attr.getName() != cir::CIRDialect::getCalleeAttrName())
+          realCallOp->setAttr(attr.getName(), attr.getValue());
 
       // Replace old no proto call with fixed call.
       noProtoCallOp.replaceAllUsesWith(realCallOp);
@@ -2297,7 +2446,7 @@ generateStringLiteral(mlir::Location loc, mlir::TypedAttr c,
                          !cgm.getLangOpts().WritableStrings, addrSpace);
 
   // Set up extra information and add to the module
-  gv.setAlignmentAttr(cgm.getSize(alignment));
+  gv.setAlignment(alignment.getQuantity());
   gv.setLinkageAttr(
       cir::GlobalLinkageKindAttr::get(cgm.getBuilder().getContext(), lt));
   assert(!cir::MissingFeatures::opGlobalThreadLocal());
@@ -2349,7 +2498,7 @@ cir::GlobalOp CIRGenModule::getGlobalForStringLiteral(const StringLiteral *s,
     // The bigger alignment always wins.
     if (!gv.getAlignment() ||
         uint64_t(alignment.getQuantity()) > *gv.getAlignment())
-      gv.setAlignmentAttr(getSize(alignment));
+      gv.setAlignment(alignment.getQuantity());
   } else {
     // Mangle the string literal if that's how the ABI merges duplicate strings.
     // Don't do it if they are writable, since we don't want writes in one TU to
@@ -3156,7 +3305,10 @@ static bool shouldAssumeDSOLocal(const CIRGenModule &cgm,
     // (and this actually happens in the public interface of libstdc++), so
     // such variables can't be marked as DSO local. (Native TLS variables
     // can't be dllimported at all, though.)
-    cgm.errorNYI("shouldAssumeDSOLocal: MinGW");
+    if (auto globalOp = dyn_cast<cir::GlobalOp>(gv.getOperation());
+        globalOp && gv.isDeclarationForLinker() && !globalOp.getAliasee() &&
+        (!globalOp.getTlsModel() || cgOpts.EmulatedTLS) && cgOpts.AutoImport)
+      return false;
   }
 
   // On COFF, don't mark 'extern_weak' symbols as DSO local. If these symbols
@@ -3185,7 +3337,8 @@ static bool shouldAssumeDSOLocal(const CIRGenModule &cgm,
     // -fsemantic-interposition nor -fhalf-no-semantic-interposition. Set
     // dso_local on the function if using a local alias is preferable (can avoid
     // PLT indirection).
-    if (!(isa<cir::FuncOp>(gv) && gv.canBenefitFromLocalAlias()))
+    auto func = dyn_cast<cir::FuncOp>(gv.getOperation());
+    if (!func || func.getAliasee() || !gv.canBenefitFromLocalAlias())
       return false;
     return !(lOpts.SemanticInterposition || lOpts.HalfNoSemanticInterposition);
   }
@@ -3210,11 +3363,9 @@ static bool shouldAssumeDSOLocal(const CIRGenModule &cgm,
     // executable, a copy relocation will be needed at link time. dso_local is
     // excluded for thread-local variables because they generally don't support
     // copy relocations.
-    if (auto globalOp = dyn_cast<cir::GlobalOp>(gv.getOperation())) {
-      // Assume variables are not thread-local until that support is added.
-      assert(!cir::MissingFeatures::opGlobalThreadLocal());
-      return true;
-    }
+    if (auto globalOp = dyn_cast<cir::GlobalOp>(gv.getOperation()))
+      if (!globalOp.getTlsModel())
+        return true;
 
     // -fno-pic sets dso_local on a function declaration to allow direct
     // accesses when taking its address (similar to a data symbol). If the
@@ -3313,7 +3464,14 @@ void CIRGenModule::setGVPropertiesAux(mlir::Operation *op,
                                       const NamedDecl *d) const {
   setGlobalVisibility(cast<cir::CIRGlobalValueInterface>(op), d);
   setDSOLocal(op);
-  assert(!cir::MissingFeatures::opGlobalPartition());
+  setPartition(op);
+}
+
+void CIRGenModule::setPartition(mlir::Operation *op) const {
+  if (getCodeGenOpts().SymbolPartition.empty())
+    return;
+  if (auto globalValue = dyn_cast<cir::CIRGlobalValueInterface>(op))
+    globalValue.setSymbolPartition(getCodeGenOpts().SymbolPartition);
 }
 
 bool CIRGenModule::lookupRepresentativeDecl(StringRef mangledName,
@@ -3422,6 +3580,14 @@ void CIRGenModule::setFunctionAttributes(GlobalDecl globalDecl,
                              getTypes().arrangeGlobalDeclaration(globalDecl),
                              func, isThunk);
 
+  // Add the Returned attribute for "this", except for iOS 5 and earlier
+  // where substantial code, including the libstdc++ dylib, was compiled with
+  // GCC and does not actually return "this".
+  if (!isThunk && getCXXABI().hasThisReturn(globalDecl) &&
+      !(getTriple().isiOS() && getTriple().isOSVersionLT(6)))
+    func.setArgAttr(0, mlir::LLVM::LLVMDialect::getReturnedAttrName(),
+                    mlir::UnitAttr::get(&getMLIRContext()));
+
   if (!isIncompleteFunction && func.isDeclaration())
     getTargetCIRGenInfo().setTargetAttributes(funcDecl, func, *this);
 
@@ -3441,6 +3607,10 @@ void CIRGenModule::setFunctionAttributes(GlobalDecl globalDecl,
   // Mirrors setLinkageForGV in CodeGenModule::SetFunctionAttributes.
   setLinkageForFunction(*this, func, funcDecl);
 
+  // Only a few attributes are set on declarations; these may later be
+  // overridden by a definition.
+  setGVProperties(func, funcDecl);
+
   // If we plan on emitting this inline builtin, we can't treat it as a builtin.
   if (funcDecl->isInlineBuiltinDeclaration()) {
     const FunctionDecl *fdBody;
@@ -3454,8 +3624,7 @@ void CIRGenModule::setFunctionAttributes(GlobalDecl globalDecl,
   if (funcDecl->isReplaceableGlobalAllocationFunction()) {
     // A replaceable global allocation function does not act like a builtin by
     // default, only if it is invoked by a new-expression or delete-expression.
-    func->setAttr(cir::CIRDialect::getNoBuiltinAttrName(),
-                  mlir::UnitAttr::get(&getMLIRContext()));
+    cir::setUnitAttr(func, cir::UnitAttrKind::NoBuiltin);
   }
 
   if (isa<CXXConstructorDecl>(funcDecl) || isa<CXXDestructorDecl>(funcDecl))
@@ -3474,8 +3643,7 @@ void CIRGenModule::setCIRFunctionAttributesForDefinition(
   assert(!cir::MissingFeatures::stackProtector());
 
   if (!CodeGenUtils::hasUnwindExceptions(langOpts))
-    f->setAttr(cir::CIRDialect::getNoThrowAttrName(),
-               mlir::UnitAttr::get(&getMLIRContext()));
+    cir::setUnitAttr(f, cir::UnitAttrKind::NoThrow);
 
   std::optional<cir::InlineKind> existingInlineKind = f.getInlineKind();
   bool isNoInline =
@@ -3496,8 +3664,17 @@ void CIRGenModule::setCIRFunctionAttributesForDefinition(
     return;
   }
 
-  assert(!cir::MissingFeatures::opFuncArmStreamingAttr());
-  assert(!cir::MissingFeatures::opFuncArmNewAttr());
+  // Handle SME attributes that apply to function definitions, rather than to
+  // function prototypes.
+  if (decl->hasAttr<ArmLocallyStreamingAttr>())
+    cir::setUnitAttr(f, cir::UnitAttrKind::AArch64PStateSMBody);
+
+  if (const auto *armNew = decl->getAttr<ArmNewAttr>()) {
+    if (armNew->isNewZA())
+      cir::setUnitAttr(f, cir::UnitAttrKind::AArch64NewZA);
+    if (armNew->isNewZT0())
+      cir::setUnitAttr(f, cir::UnitAttrKind::AArch64NewZT0);
+  }
   assert(!cir::MissingFeatures::hlsl());
 
   // Track whether we need to add the optnone attribute, starting with the
@@ -3512,8 +3689,7 @@ void CIRGenModule::setCIRFunctionAttributesForDefinition(
   if ((shouldAddOptNone || decl->hasAttr<OptimizeNoneAttr>()) &&
       !isAlwaysInline) {
     // Add optnone, but do so only if the function isn't always_inline.
-    f->setAttr(cir::CIRDialect::getOptNoneAttrName(),
-               mlir::UnitAttr::get(&getMLIRContext()));
+    cir::setUnitAttr(f, cir::UnitAttrKind::OptNone);
 
     // OptimizeNone implies noinline; we should not be inlining such functions.
     f.setInlineKind(cir::InlineKind::NoInline);
@@ -3521,20 +3697,17 @@ void CIRGenModule::setCIRFunctionAttributesForDefinition(
     // We still need to handle naked functions even though optnone subsumes
     // much of their semantics.
     if (decl->hasAttr<NakedAttr>())
-      f->setAttr(cir::CIRDialect::getNakedAttrName(),
-                 mlir::UnitAttr::get(&getMLIRContext()));
+      cir::setUnitAttr(f, cir::UnitAttrKind::Naked);
 
     // OptimizeNone wins over OptimizeForSize and MinSize.
-    f->removeAttr(cir::CIRDialect::getOptimizeForSizeAttrName());
-    f->removeAttr(cir::CIRDialect::getMinSizeAttrName());
+    cir::removeUnitAttr(f, cir::UnitAttrKind::OptimizeForSize);
+    cir::removeUnitAttr(f, cir::UnitAttrKind::MinSize);
   } else if (decl->hasAttr<NakedAttr>()) {
     // Naked implies noinline: we should not be inlining such functions.
-    f->setAttr(cir::CIRDialect::getNakedAttrName(),
-               mlir::UnitAttr::get(&getMLIRContext()));
+    cir::setUnitAttr(f, cir::UnitAttrKind::Naked);
     f.setInlineKind(cir::InlineKind::NoInline);
   } else if (decl->hasAttr<NoDuplicateAttr>()) {
-    f->setAttr(cir::CIRDialect::getNoDuplicatesAttrName(),
-               mlir::UnitAttr::get(&getMLIRContext()));
+    cir::setUnitAttr(f, cir::UnitAttrKind::NoDuplicates);
   } else if (decl->hasAttr<NoInlineAttr>() && !isAlwaysInline) {
     // Add noinline if the function isn't always_inline.
     f.setInlineKind(cir::InlineKind::NoInline);
@@ -3581,20 +3754,29 @@ void CIRGenModule::setCIRFunctionAttributesForDefinition(
   if (!decl->hasAttr<OptimizeNoneAttr>()) {
     if (decl->hasAttr<ColdAttr>()) {
       if (!shouldAddOptNone)
-        f->setAttr(cir::CIRDialect::getOptimizeForSizeAttrName(),
-                   mlir::UnitAttr::get(&getMLIRContext()));
+        cir::setUnitAttr(f, cir::UnitAttrKind::OptimizeForSize);
 
-      f->setAttr(cir::CIRDialect::getColdAttrName(),
-                 mlir::UnitAttr::get(&getMLIRContext()));
+      cir::setUnitAttr(f, cir::UnitAttrKind::Cold);
     }
 
     if (decl->hasAttr<HotAttr>())
-      f->setAttr(cir::CIRDialect::getHotAttrName(),
-                 mlir::UnitAttr::get(&getMLIRContext()));
+      cir::setUnitAttr(f, cir::UnitAttrKind::Hot);
 
     if (decl->hasAttr<MinSizeAttr>())
-      f->setAttr(cir::CIRDialect::getMinSizeAttrName(),
-                 mlir::UnitAttr::get(&getMLIRContext()));
+      cir::setUnitAttr(f, cir::UnitAttrKind::MinSize);
+  }
+
+  // An inline function or template instantiation defined in the main source
+  // file is (ignoring unusual setups like #include-ing a .cpp file) not
+  // referenced or emitted by any other translation unit.
+  if (codeGenOpts.ModuleLocalHints && !cir::isLocalLinkage(f.getLinkage())) {
+    const auto *fd = dyn_cast<FunctionDecl>(decl);
+    const SourceManager &sm = getASTContext().getSourceManager();
+    // decl->getLocation(), for a template instantiation, is the location of
+    // the template's definition, not instantiation.
+    bool inMainFile = sm.isInMainFile(decl->getLocation());
+    if (fd && (fd->isInlined() || fd->isTemplateInstantiation()) && inMainFile)
+      cir::setUnitAttr(f, cir::UnitAttrKind::LikelyModuleLocal);
   }
 
   std::optional<uint64_t> explicitAlignment;
@@ -3616,7 +3798,9 @@ void CIRGenModule::setCIRFunctionAttributesForDefinition(
   // functions. If the current target's C++ ABI requires this and this is a
   // member function, set its alignment accordingly.
   if (getTarget().getCXXABI().areMemberFunctionsAligned()) {
-    if (isa<CXXMethodDecl>(decl) && f.getAlignment().value_or(1) < 2)
+    if (isa<CXXMethodDecl>(decl) &&
+        std::max(f.getAlignment().value_or(1),
+                 functionPtrAlign.valueOrOne().value()) < 2)
       f.setAlignment(2);
   }
 
@@ -4074,8 +4258,7 @@ cir::FuncOp CIRGenModule::createRuntimeFunction(cir::FuncType ty,
   if (assumeConvergent)
     errorNYI("createRuntimeFunction: assumeConvergent");
 
-  extraAttrs.set(cir::CIRDialect::getRuntimeFuncAttrName(),
-                 mlir::UnitAttr::get(&getMLIRContext()));
+  getBuilder().setUnitAttr(extraAttrs, cir::UnitAttrKind::RuntimeFunc);
   cir::FuncOp entry = getOrCreateCIRFunction(name, ty, GlobalDecl(),
                                              /*forVtable=*/false, extraAttrs);
 
@@ -4084,7 +4267,7 @@ cir::FuncOp CIRGenModule::createRuntimeFunction(cir::FuncType ty,
     assert(!cir::MissingFeatures::setLLVMFunctionFEnvAttributes());
     assert(!cir::MissingFeatures::opFuncCallingConv());
     setWindowsItaniumDLLImport(*this, isLocal, entry, name);
-    entry.setDSOLocal(true);
+    setDSOLocal(static_cast<mlir::Operation *>(entry));
   }
 
   return entry;
@@ -4146,6 +4329,29 @@ void CIRGenModule::release() {
         cir::CIRDialect::getModuleFramePointerAttrName(),
         cir::FramePointerKindAttr::get(&getMLIRContext(), *kind));
 
+  if (codeGenOpts.WholeProgramVTables)
+    getModule()->setAttr(
+        cir::CIRDialect::getVirtualFunctionElimAttrName(),
+        builder.getBoolAttr(codeGenOpts.VirtualFunctionElimination));
+
+  // Lowered to the "Code Model" and "Large Data Threshold" module flags, which
+  // classic codegen sets with setCodeModel and setLargeDataThreshold.
+  if (std::optional<cir::CodeModel> codeModel =
+          cir::symbolizeCodeModel(getCodeGenOpts().CodeModel)) {
+    getModule()->setAttr(
+        cir::CIRDialect::getCodeModelAttrName(),
+        cir::CodeModelAttr::get(&getMLIRContext(), *codeModel));
+
+    if ((*codeModel == cir::CodeModel::Medium ||
+         *codeModel == cir::CodeModel::Large) &&
+        astContext.getTargetInfo().getTriple().getArch() ==
+            llvm::Triple::x86_64) {
+      getModule()->setAttr(
+          cir::CIRDialect::getLargeDataThresholdAttrName(),
+          builder.getI64IntegerAttr(getCodeGenOpts().LargeDataThreshold));
+    }
+  }
+
   if (!recordLayoutEntries.empty())
     getModule()->setAttr(
         cir::CIRDialect::getRecordLayoutsAttrName(),
@@ -4154,6 +4360,10 @@ void CIRGenModule::release() {
   if (getTriple().isAMDGPU() ||
       (getTriple().isSPIRV() && getTriple().getVendor() == llvm::Triple::AMD))
     emitAMDGPUMetadata();
+
+  if (tbaa)
+    getModule()->setAttr(cir::CIRDialect::getErrnoTBAAAttrName(),
+                         tbaa->getErrnoAccessTag());
 
   if (getLangOpts().HIP) {
     // Emit a unique ID so that host and device binaries from the same
@@ -4174,6 +4384,7 @@ void CIRGenModule::release() {
     // External linkage requires public visibility
     mlir::SymbolTable::setSymbolVisibility(
         gv, mlir::SymbolTable::Visibility::Public);
+    disableSanitizerForGlobal(gv);
 
     addCompilerUsedGlobal(gv);
   }

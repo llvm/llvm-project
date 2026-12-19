@@ -1243,6 +1243,19 @@ func.func @switch_case_type_mismatch(%arg0 : i64) {
 
 // -----
 
+llvm.func @switch_duplicate_case_value(%arg0 : i8) {
+  // expected-error@+1 {{'llvm.switch' op case value -1 (unsigned 255) is repeated (cases 0 and 2)}}
+  llvm.switch %arg0 : i8, ^bb1 [
+    -1: ^bb1,
+    1: ^bb1,
+    -1: ^bb1
+  ]
+^bb1:
+  llvm.return
+}
+
+// -----
+
 // expected-error@below {{expected zero value for 'common' linkage}}
 llvm.mlir.global common @non_zero_global_common_linkage(42 : i32) : i32
 
@@ -2642,5 +2655,459 @@ llvm.func @nvvm_duplicate_fp_modifier(%a: f32, %b: f32) {
 llvm.func @rocdl_asyncmark_unknown_stage() {
   // expected-error@+1 {{custom op 'rocdl.asyncmark' expected string or keyword containing one of the following enum values for attribute 'stages' [all, tensor, global_load_async_to_lds, global_load_async_to_lds_mcast, global_store_async_from_lds, buffer_global_load]}}
   rocdl.asyncmark stages = not_a_stage
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_cluster_load_wrong_width(%ptr : !llvm.ptr<1>, %mask : i32) {
+  // expected-error@+1 {{'rocdl.cluster.load.b32' op result #0 must be 32-bit signless integer, but got 'i64'}}
+  %0 = rocdl.cluster.load.b32 %ptr, 0, %mask : !llvm.ptr<1> -> i64
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_cluster_load_pointer_result(%ptr : !llvm.ptr<1>, %mask : i32) {
+  // expected-error@+1 {{custom op 'rocdl.cluster.load.b64' invalid kind of type specified: expected builtin.vector, but found '!llvm.ptr'}}
+  %0 = rocdl.cluster.load.b64 %ptr, 0, %mask : !llvm.ptr<1> -> !llvm.ptr
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_cluster_load_float_result(%ptr : !llvm.ptr<1>, %mask : i32) {
+  // expected-error@+1 {{custom op 'rocdl.cluster.load.b32' invalid kind of type specified: expected builtin.integer, but found 'f32'}}
+  %0 = rocdl.cluster.load.b32 %ptr, 0, %mask : !llvm.ptr<1> -> f32
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_cluster_load_scalable_vector(%ptr : !llvm.ptr<1>, %mask : i32) {
+  // expected-error@+1 {{'rocdl.cluster.load.b128' op result #0 must be fixed-length vector of 32-bit signless integer values of length 4 of ranks 1, but got 'vector<[4]xi32>'}}
+  %0 = rocdl.cluster.load.b128 %ptr, 0, %mask : !llvm.ptr<1> -> vector<[4]xi32>
+  llvm.return
+}
+
+// -----
+
+func.func @rocdl_cluster_load_multidim_vector(%ptr : !llvm.ptr<1>, %mask : i32) {
+  // expected-error@+1 {{'rocdl.cluster.load.b64' op result #0 must be fixed-length vector of 32-bit signless integer values of length 2 of ranks 1, but got 'vector<1x2xi32>'}}
+  %0 = rocdl.cluster.load.b64 %ptr, 0, %mask : !llvm.ptr<1> -> vector<1x2xi32>
+  return
+}
+
+// -----
+
+llvm.func @rocdl_raw_ptr_buffer_atomic_fmin_int(%rsrc : !llvm.ptr<8>, %offset : i32, %vdata : i32) {
+  // expected-error@+1 {{'rocdl.raw.ptr.buffer.atomic.fmin' op operand #0 must be 32-bit float or 64-bit float, but got 'i32'}}
+  %0 = rocdl.raw.ptr.buffer.atomic.fmin %vdata, %rsrc, %offset, %offset, 0 : i32
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_raw_ptr_buffer_atomic_fadd_int_vector(%rsrc : !llvm.ptr<8>, %offset : i32, %vdata : vector<2xi16>) {
+  // expected-error@+1 {{'rocdl.raw.ptr.buffer.atomic.fadd' op operand #0 must be 32-bit float or 64-bit float or fixed-length vector of 16-bit float values of length 2 of ranks 1 or fixed-length vector of bfloat16 type values of length 2 of ranks 1, but got 'vector<2xi16>'}}
+  %0 = rocdl.raw.ptr.buffer.atomic.fadd %vdata, %rsrc, %offset, %offset, 0 : vector<2xi16>
+  llvm.return
+}
+
+// -----
+
+func.func @rocdl_raw_ptr_buffer_atomic_fadd_multidim_vector(%rsrc : !llvm.ptr<8>, %offset : i32, %vdata : vector<1x2xf16>) {
+  // expected-error@+1 {{'rocdl.raw.ptr.buffer.atomic.fadd' op operand #0 must be 32-bit float or 64-bit float or fixed-length vector of 16-bit float values of length 2 of ranks 1 or fixed-length vector of bfloat16 type values of length 2 of ranks 1, but got 'vector<1x2xf16>'}}
+  %0 = rocdl.raw.ptr.buffer.atomic.fadd %vdata, %rsrc, %offset, %offset, 0 : vector<1x2xf16>
+  return
+}
+
+// -----
+
+func.func @rocdl_raw_ptr_buffer_atomic_fadd_multidim_bf16_vector(%rsrc : !llvm.ptr<8>, %offset : i32, %vdata : vector<2x1xbf16>) {
+  // expected-error@+1 {{'rocdl.raw.ptr.buffer.atomic.fadd' op operand #0 must be 32-bit float or 64-bit float or fixed-length vector of 16-bit float values of length 2 of ranks 1 or fixed-length vector of bfloat16 type values of length 2 of ranks 1, but got 'vector<2x1xbf16>'}}
+  %0 = rocdl.raw.ptr.buffer.atomic.fadd %vdata, %rsrc, %offset, %offset, 0 : vector<2x1xbf16>
+  return
+}
+
+// -----
+
+llvm.func @rocdl_raw_ptr_buffer_atomic_cond_sub_u32_i64(%rsrc : !llvm.ptr<8>, %offset : i32, %vdata : i64) {
+  // expected-error@+1 {{'rocdl.raw.ptr.buffer.atomic.cond.sub.u32' op operand #0 must be 32-bit signless integer, but got 'i64'}}
+  %0 = rocdl.raw.ptr.buffer.atomic.cond.sub.u32 %vdata, %rsrc, %offset, %offset, 0 : i64
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_raw_ptr_buffer_atomic_sub_clamp_u32_i64(%rsrc : !llvm.ptr<8>, %offset : i32, %vdata : i64) {
+  // expected-error@+1 {{'rocdl.raw.ptr.buffer.atomic.sub.clamp.u32' op operand #0 must be 32-bit signless integer, but got 'i64'}}
+  %0 = rocdl.raw.ptr.buffer.atomic.sub.clamp.u32 %vdata, %rsrc, %offset, %offset, 0 : i64
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_s_getreg_out_of_range() {
+  // expected-error@+1 {{'rocdl.s.getreg' op attribute 'hwreg' failed to satisfy constraint: 32-bit signless integer attribute whose minimum value is 0 whose maximum value is 65535}}
+  %0 = rocdl.s.getreg 65536 : i32
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_s_setreg_negative(%value : i32) {
+  // expected-error@+1 {{'rocdl.s.setreg' op attribute 'hwreg' failed to satisfy constraint: 32-bit signless integer attribute whose minimum value is 0 whose maximum value is 65535}}
+  rocdl.s.setreg -1, %value
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_s_sendmsg_rtn_unknown_message() {
+  // expected-error@+1 {{custom op 'rocdl.s.sendmsg.rtn' expected string or keyword containing one of the following enum values for attribute 'msg' [get_doorbell, get_ddid, get_tma, get_realtime, save_wave, get_tba, get_tba_to_pc, get_se_aid_id, get_cluster_barrier_state, save_wave_has_tdm]}}
+  %0 = rocdl.s.sendmsg.rtn interrupt : i32
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_raw_ptr_buffer_atomic_cmpswap_float(%rsrc : !llvm.ptr<8>, %offset : i32, %vdata : f32) {
+  // expected-error@+1 {{'rocdl.raw.ptr.buffer.atomic.cmpswap' op operand #0 must be 32-bit signless integer or 64-bit signless integer, but got 'f32'}}
+  %0 = rocdl.raw.ptr.buffer.atomic.cmpswap %vdata, %vdata, %rsrc, %offset, %offset, 0 : f32
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_raw_ptr_buffer_atomic_add_float(%rsrc : !llvm.ptr<8>, %offset : i32, %vdata : f32) {
+  // expected-error@+1 {{'rocdl.raw.ptr.buffer.atomic.add' op operand #0 must be 32-bit signless integer or 64-bit signless integer, but got 'f32'}}
+  %0 = rocdl.raw.ptr.buffer.atomic.add %vdata, %rsrc, %offset, %offset, 0 : f32
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_raw_ptr_buffer_atomic_xor_i16(%rsrc : !llvm.ptr<8>, %offset : i32, %vdata : i16) {
+  // expected-error@+1 {{'rocdl.raw.ptr.buffer.atomic.xor' op operand #0 must be 32-bit signless integer or 64-bit signless integer, but got 'i16'}}
+  %0 = rocdl.raw.ptr.buffer.atomic.xor %vdata, %rsrc, %offset, %offset, 0 : i16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_raw_ptr_buffer_atomic_swap_f64(%rsrc : !llvm.ptr<8>, %offset : i32, %vdata : f64) {
+  // expected-error@+1 {{'rocdl.raw.ptr.buffer.atomic.swap' op operand #0 must be 32-bit signless integer or 64-bit signless integer or 32-bit float, but got 'f64'}}
+  %0 = rocdl.raw.ptr.buffer.atomic.swap %vdata, %rsrc, %offset, %offset, 0 : f64
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_raw_ptr_buffer_atomic_fadd_f16(%rsrc : !llvm.ptr<8>, %offset : i32, %vdata : f16) {
+  // expected-error@+1 {{'rocdl.raw.ptr.buffer.atomic.fadd' op operand #0 must be 32-bit float or 64-bit float or fixed-length vector of 16-bit float values of length 2 of ranks 1 or fixed-length vector of bfloat16 type values of length 2 of ranks 1, but got 'f16'}}
+  %0 = rocdl.raw.ptr.buffer.atomic.fadd %vdata, %rsrc, %offset, %offset, 0 : f16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_raw_ptr_buffer_atomic_fmax_vector(%rsrc : !llvm.ptr<8>, %offset : i32, %vdata : vector<2xf16>) {
+  // expected-error@+1 {{'rocdl.raw.ptr.buffer.atomic.fmax' op operand #0 must be 32-bit float or 64-bit float, but got 'vector<2xf16>'}}
+  %0 = rocdl.raw.ptr.buffer.atomic.fmax %vdata, %rsrc, %offset, %offset, 0 : vector<2xf16>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_wmma_tied_ab_mismatch(%a : vector<16xf16>, %b : vector<8xf16>) {
+  // expected-error@+1 {{'rocdl.wmma.f16.16x16x16.f16.tied' op failed to verify that all of {a, b} have same type}}
+  %0 = rocdl.wmma.f16.16x16x16.f16.tied %a, %b, %a : (vector<16xf16>, vector<8xf16>, vector<16xf16>) -> vector<16xf16>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_wmma_tied_c_res_mismatch(%a : vector<16xi16>, %c : vector<8xi16>) {
+  // expected-error@+1 {{'rocdl.wmma.bf16.16x16x16.bf16.tied' op failed to verify that all of {c, res} have same type}}
+  %0 = rocdl.wmma.bf16.16x16x16.bf16.tied %a, %a, %c : (vector<16xi16>, vector<16xi16>, vector<8xi16>) -> vector<16xi16>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_wmma_c_res_mismatch(%a : vector<16xf16>, %c : vector<8xf32>) {
+  // expected-error@+1 {{'rocdl.wmma.f32.16x16x16.f16' op failed to verify that all of {c, res} have same type}}
+  %0 = rocdl.wmma.f32.16x16x16.f16 %a, %a, %c : (vector<16xf16>, vector<16xf16>, vector<8xf32>) -> vector<4xf32>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_wmma_opsel_ab_mismatch(%a : vector<16xf16>, %b : vector<8xf16>) {
+  // expected-error@+1 {{'rocdl.wmma.f16.16x16x16.f16' op failed to verify that all of {a, b} have same type}}
+  %0 = rocdl.wmma.f16.16x16x16.f16 %a, %b, %a : (vector<16xf16>, vector<8xf16>, vector<16xf16>) -> vector<16xf16>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_wmma_iu_ab_mismatch(%a : vector<4xi32>, %b : vector<2xi32>, %c : vector<8xi32>) {
+  // expected-error@+1 {{'rocdl.wmma.i32.16x16x16.iu8' op failed to verify that all of {a, b} have same type}}
+  %0 = rocdl.wmma.i32.16x16x16.iu8 %a, %b, %c : (vector<4xi32>, vector<2xi32>, vector<8xi32>) -> vector<8xi32>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_wmma_modsc_ab_mismatch(%a : vector<16xf16>, %b : vector<8xf16>, %c : vector<8xf32>) {
+  // expected-error@+1 {{'rocdl.wmma.f32.16x16x32.f16' op failed to verify that all of {a, b} have same type}}
+  %0 = rocdl.wmma.f32.16x16x32.f16 %a, %b, %c, modC = none : (vector<16xf16>, vector<8xf16>, vector<8xf32>) -> vector<8xf32>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_wmma_modsc_diff_ab_mismatch(%a : vector<16xbf16>, %b : vector<8xbf16>, %c : vector<8xf32>) {
+  // expected-error@+1 {{'rocdl.wmma.bf16f32.16x16x32.bf16' op failed to verify that all of {a, b} have same type}}
+  %0 = rocdl.wmma.bf16f32.16x16x32.bf16 %a, %b, %c, modC = none : (vector<16xbf16>, vector<8xbf16>, vector<8xf32>) -> vector<8xbf16>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_wmma_modsabclamp_c_res_mismatch(%a : vector<8xi32>, %c : vector<8xi32>) {
+  // expected-error@+1 {{'rocdl.wmma.i32.16x16x64.iu8' op failed to verify that all of {c, res} have same type}}
+  %0 = rocdl.wmma.i32.16x16x64.iu8 %a, %a, %c : (vector<8xi32>, vector<8xi32>, vector<8xi32>) -> vector<4xi32>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_wmma_scale_c_res_mismatch(%a : vector<16xi32>, %c : vector<4xf32>, %s : i32) {
+  // expected-error@+1 {{'rocdl.wmma.scale.f32.16x16x128.f8f6f4' op failed to verify that all of {c, res} have same type}}
+  %0 = rocdl.wmma.scale.f32.16x16x128.f8f6f4 %a, %a, %c, %s, %s, fmtA = fp8_e4m3, fmtB = fp8_e4m3, modC = none, scaleAType = row0, fmtScaleA = e8, scaleBType = row0, fmtScaleB = e8 : (vector<16xi32>, vector<16xi32>, vector<4xf32>, i32, i32) -> vector<8xf32>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_wmma_scale_f4_c_res_mismatch(%a : vector<16xi32>, %b : vector<8xi32>, %c : vector<8xf32>, %s : i32) {
+  // expected-error@+1 {{'rocdl.wmma.scale.f32.32x16x128.f4' op failed to verify that all of {c, res} have same type}}
+  %0 = rocdl.wmma.scale.f32.32x16x128.f4 %a, %b, %c, %s, %s, modC = none, scaleAType = row0, fmtScaleA = e8, scaleBType = row0, fmtScaleB = e8 : (vector<16xi32>, vector<8xi32>, vector<8xf32>, i32, i32) -> vector<16xf32>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_swmmac_c_res_mismatch(%a : vector<8xf16>, %b : vector<16xf16>, %c : vector<8xf32>, %index : i32) {
+  // expected-error@+1 {{'rocdl.swmmac.f32.16x16x32.f16' op failed to verify that all of {c, res} have same type}}
+  %0 = rocdl.swmmac.f32.16x16x32.f16 %a, %b, %c, %index : (vector<8xf16>, vector<16xf16>, vector<8xf32>, i32) -> vector<4xf32>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_swmmac_v1_c_res_mismatch(%a : vector<2xi32>, %b : vector<4xi32>, %c : vector<8xf32>, %index : i32) {
+  // expected-error@+1 {{'rocdl.swmmac.f32.16x16x32.fp8.fp8' op failed to verify that all of {c, res} have same type}}
+  %0 = rocdl.swmmac.f32.16x16x32.fp8.fp8 %a, %b, %c, %index : (vector<2xi32>, vector<4xi32>, vector<8xf32>, i32) -> vector<4xf32>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_swmmac_v1_reuse_c_res_mismatch(%a : vector<8xi32>, %b : vector<16xi32>, %c : vector<8xf32>, %index : i32) {
+  // expected-error@+1 {{'rocdl.swmmac.f32.16x16x128.fp8.fp8' op failed to verify that all of {c, res} have same type}}
+  %0 = rocdl.swmmac.f32.16x16x128.fp8.fp8 %a, %b, %c, %index : (vector<8xi32>, vector<16xi32>, vector<8xf32>, i32) -> vector<4xf32>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_swmmac_iu_c_res_mismatch(%a : vector<2xi32>, %b : vector<4xi32>, %c : vector<8xi32>, %index : i32) {
+  // expected-error@+1 {{'rocdl.swmmac.i32.16x16x32.iu8' op failed to verify that all of {c, res} have same type}}
+  %0 = rocdl.swmmac.i32.16x16x32.iu8 %a, %b, %c, %index : (vector<2xi32>, vector<4xi32>, vector<8xi32>, i32) -> vector<4xi32>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_swmmac_modsab_c_res_mismatch(%a : vector<16xf16>, %b : vector<32xf16>, %c : vector<8xf32>, %index : i32) {
+  // expected-error@+1 {{'rocdl.swmmac.f32.16x16x64.f16' op failed to verify that all of {c, res} have same type}}
+  %0 = rocdl.swmmac.f32.16x16x64.f16 %a, %b, %c, %index : (vector<16xf16>, vector<32xf16>, vector<8xf32>, i32) -> vector<4xf32>
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_swmmac_modsabclamp_c_res_mismatch(%a : vector<8xi32>, %b : vector<16xi32>, %c : vector<8xi32>, %index : i32) {
+  // expected-error@+1 {{'rocdl.swmmac.i32.16x16x128.iu8' op failed to verify that all of {c, res} have same type}}
+  %0 = rocdl.swmmac.i32.16x16x128.iu8 %a, %b, %c, %index : (vector<8xi32>, vector<16xi32>, vector<8xi32>, i32) -> vector<4xi32>
+  llvm.return
+}
+
+// -----
+
+func.func @rocdl_mfma_multidim_vector(%a : vector<2x2xf16>, %c : vector<4xf32>) {
+  // expected-error@+1 {{'rocdl.mfma.f32.16x16x16f16' op operand #0 must be fixed-length vector of 16-bit float values of length 4 of ranks 1, but got 'vector<2x2xf16>'}}
+  %0 = rocdl.mfma.f32.16x16x16f16 %a, %a, %c, 0, 0, none : (vector<2x2xf16>, vector<2x2xf16>, vector<4xf32>) -> vector<4xf32>
+  return
+}
+
+// -----
+#tbaa_root = #llvm.tbaa_root<id = "Simple C++ TBAA">
+#tbaa_type_desc = #llvm.tbaa_type_desc<id = "omnipotent char", members = {<#tbaa_root, 0>}>
+#tbaa_type_desc1 = #llvm.tbaa_type_desc<id = "int", members = {<#tbaa_type_desc, 0>}>
+#tbaa_tag = #llvm.tbaa_tag<base_type = #tbaa_type_desc1, access_type = #tbaa_type_desc1, offset = 0>
+llvm.func @tbaa_struct_equal_offsets(%arg0: !llvm.ptr, %arg1: !llvm.ptr) {
+  %0 = llvm.mlir.constant(12 : i64) : i64
+  // Equal offsets are allowed: the rule is non-decreasing, not increasing.
+  "llvm.intr.memcpy"(%arg0, %arg1, %0) <{isVolatile = false, tbaa_struct = [#llvm.tbaa_struct_field<offset = 8, size = 4, tag = #tbaa_tag>, #llvm.tbaa_struct_field<offset = 8, size = 4, tag = #tbaa_tag>]}> : (!llvm.ptr, !llvm.ptr, i64) -> ()
+  llvm.return
+}
+
+// -----
+
+#tbaa_root = #llvm.tbaa_root<id = "Simple C++ TBAA">
+#tbaa_type_desc = #llvm.tbaa_type_desc<id = "omnipotent char", members = {<#tbaa_root, 0>}>
+#tbaa_type_desc1 = #llvm.tbaa_type_desc<id = "int", members = {<#tbaa_type_desc, 0>}>
+#tbaa_tag = #llvm.tbaa_tag<base_type = #tbaa_type_desc1, access_type = #tbaa_type_desc1, offset = 0>
+llvm.func @tbaa_struct_decreasing_memcpy(%arg0: !llvm.ptr, %arg1: !llvm.ptr) {
+  %0 = llvm.mlir.constant(12 : i64) : i64
+  // expected-error@+1 {{tbaa.struct field offsets must be non-decreasing}}
+  "llvm.intr.memcpy"(%arg0, %arg1, %0) <{isVolatile = false, tbaa_struct = [#llvm.tbaa_struct_field<offset = 8, size = 4, tag = #tbaa_tag>, #llvm.tbaa_struct_field<offset = 0, size = 4, tag = #tbaa_tag>]}> : (!llvm.ptr, !llvm.ptr, i64) -> ()
+  llvm.return
+}
+
+// -----
+
+#tbaa_root = #llvm.tbaa_root<id = "Simple C++ TBAA">
+#tbaa_type_desc = #llvm.tbaa_type_desc<id = "omnipotent char", members = {<#tbaa_root, 0>}>
+#tbaa_type_desc1 = #llvm.tbaa_type_desc<id = "int", members = {<#tbaa_type_desc, 0>}>
+#tbaa_tag = #llvm.tbaa_tag<base_type = #tbaa_type_desc1, access_type = #tbaa_type_desc1, offset = 0>
+llvm.func @tbaa_struct_decreasing_memmove(%arg0: !llvm.ptr, %arg1: !llvm.ptr) {
+  %0 = llvm.mlir.constant(12 : i64) : i64
+  // expected-error@+1 {{tbaa.struct field offsets must be non-decreasing}}
+  "llvm.intr.memmove"(%arg0, %arg1, %0) <{isVolatile = false, tbaa_struct = [#llvm.tbaa_struct_field<offset = 8, size = 4, tag = #tbaa_tag>, #llvm.tbaa_struct_field<offset = 0, size = 4, tag = #tbaa_tag>]}> : (!llvm.ptr, !llvm.ptr, i64) -> ()
+  llvm.return
+}
+
+// -----
+
+#tbaa_root = #llvm.tbaa_root<id = "Simple C++ TBAA">
+#tbaa_type_desc = #llvm.tbaa_type_desc<id = "omnipotent char", members = {<#tbaa_root, 0>}>
+#tbaa_type_desc1 = #llvm.tbaa_type_desc<id = "int", members = {<#tbaa_type_desc, 0>}>
+#tbaa_tag = #llvm.tbaa_tag<base_type = #tbaa_type_desc1, access_type = #tbaa_type_desc1, offset = 0>
+llvm.func @tbaa_struct_decreasing_memcpy_inline(%arg0: !llvm.ptr, %arg1: !llvm.ptr) {
+  %len = llvm.mlir.constant(12 : i64) : i64
+  // expected-error@+1 {{tbaa.struct field offsets must be non-decreasing}}
+  "llvm.intr.memcpy.inline"(%arg0, %arg1, %len) <{isVolatile = false, tbaa_struct = [#llvm.tbaa_struct_field<offset = 8, size = 4, tag = #tbaa_tag>, #llvm.tbaa_struct_field<offset = 0, size = 4, tag = #tbaa_tag>]}> : (!llvm.ptr, !llvm.ptr, i64) -> ()
+  llvm.return
+}
+
+// -----
+
+llvm.func @matrix_multiply_invalid_lhs_shape(%lhs: vector<5xi32>, %rhs: vector<12xi32>) -> vector<8xi32> {
+  // expected-error@+1 {{op expected LHS to have 6 elements to hold a 2x3 matrix, but got 5}}
+  %0 = llvm.intr.matrix.multiply %lhs, %rhs,
+    lhs_rows = 2, lhs_columns = 3, rhs_columns = 4 :
+    (vector<5xi32>, vector<12xi32>) -> vector<8xi32>
+  llvm.return %0 : vector<8xi32>
+}
+
+// -----
+
+llvm.func @matrix_multiply_invalid_rhs_shape(%lhs: vector<6xi32>, %rhs: vector<11xi32>) -> vector<8xi32> {
+  // expected-error@+1 {{op expected RHS to have 12 elements to hold a 3x4 matrix, but got 11}}
+  %0 = llvm.intr.matrix.multiply %lhs, %rhs,
+    lhs_rows = 2, lhs_columns = 3, rhs_columns = 4 :
+    (vector<6xi32>, vector<11xi32>) -> vector<8xi32>
+  llvm.return %0 : vector<8xi32>
+}
+
+// -----
+
+llvm.func @matrix_multiply_invalid_result_shape(%lhs: vector<6xi32>, %rhs: vector<12xi32>) -> vector<7xi32> {
+  // expected-error@+1 {{op expected result to have 8 elements to hold a 2x4 matrix, but got 7}}
+  %0 = llvm.intr.matrix.multiply %lhs, %rhs,
+    lhs_rows = 2, lhs_columns = 3, rhs_columns = 4 :
+    (vector<6xi32>, vector<12xi32>) -> vector<7xi32>
+  llvm.return %0 : vector<7xi32>
+}
+
+// -----
+
+llvm.func @matrix_multiply_scalable(%lhs: vector<[6]xi32>, %rhs: vector<12xi32>) -> vector<8xi32> {
+  // expected-error@+1 {{op operand #0 must be LLVM dialect-compatible fixed-length vector type, but got 'vector<[6]xi32>'}}
+  %0 = llvm.intr.matrix.multiply %lhs, %rhs,
+    lhs_rows = 2, lhs_columns = 3, rhs_columns = 4 :
+    (vector<[6]xi32>, vector<12xi32>) -> vector<8xi32>
+  llvm.return %0 : vector<8xi32>
+}
+
+// -----
+
+llvm.func @matrix_transpose_invalid_operand_shape(%m: vector<10xf32>) -> vector<48xf32> {
+  // expected-error@+1 {{op expected matrix operand to have 48 elements to hold a 3x16 matrix, but got 10}}
+  %0 = llvm.intr.matrix.transpose %m, rows = 3, columns = 16 :
+    vector<10xf32> into vector<48xf32>
+  llvm.return %0 : vector<48xf32>
+}
+
+// -----
+
+llvm.func @matrix_transpose_invalid_result_shape(%m: vector<48xf32>) -> vector<40xf32> {
+  // expected-error@+1 {{op expected result to have 48 elements to hold a 16x3 matrix, but got 40}}
+  %0 = llvm.intr.matrix.transpose %m, rows = 3, columns = 16 :
+    vector<48xf32> into vector<40xf32>
+  llvm.return %0 : vector<40xf32>
+}
+
+// -----
+
+llvm.func @matrix_transpose_scalable(%m: vector<[48]xf32>) -> vector<48xf32> {
+  // expected-error@+1 {{op operand #0 must be LLVM dialect-compatible fixed-length vector type, but got 'vector<[48]xf32>'}}
+  %0 = llvm.intr.matrix.transpose %m, rows = 3, columns = 16 :
+    vector<[48]xf32> into vector<48xf32>
+  llvm.return %0 : vector<48xf32>
+}
+
+// -----
+
+llvm.func @matrix_column_major_load_invalid_result_shape(%ptr: !llvm.ptr, %stride: i64) -> vector<40xf32> {
+  // expected-error@+1 {{op expected result to have 48 elements to hold a 3x16 matrix, but got 40}}
+  %0 = llvm.intr.matrix.column.major.load %ptr, <stride=%stride>,
+    is_volatile = false, rows = 3, columns = 16 :
+    vector<40xf32> from !llvm.ptr stride i64
+  llvm.return %0 : vector<40xf32>
+}
+
+// -----
+
+llvm.func @matrix_column_major_load_invalid_stride(%ptr: !llvm.ptr, %stride: i128) -> vector<48xf32> {
+  // expected-error@+1 {{op expected stride to have a bitwidth of at most 64, but got 128}}
+  %0 = llvm.intr.matrix.column.major.load %ptr, <stride=%stride>,
+    is_volatile = false, rows = 3, columns = 16 :
+    vector<48xf32> from !llvm.ptr stride i128
+  llvm.return %0 : vector<48xf32>
+}
+
+// -----
+
+llvm.func @matrix_column_major_store_invalid_matrix_shape(%m: vector<40xf32>, %ptr: !llvm.ptr, %stride: i64) {
+  // expected-error@+1 {{op expected matrix operand to have 48 elements to hold a 3x16 matrix, but got 40}}
+  llvm.intr.matrix.column.major.store %m, %ptr, <stride=%stride>,
+    is_volatile = false, rows = 3, columns = 16 :
+    vector<40xf32> to !llvm.ptr stride i64
+  llvm.return
+}
+
+// -----
+
+llvm.func @matrix_column_major_store_invalid_stride(%m: vector<48xf32>, %ptr: !llvm.ptr, %stride: i128) {
+  // expected-error@+1 {{op expected stride to have a bitwidth of at most 64, but got 128}}
+  llvm.intr.matrix.column.major.store %m, %ptr, <stride=%stride>,
+    is_volatile = false, rows = 3, columns = 16 :
+    vector<48xf32> to !llvm.ptr stride i128
   llvm.return
 }

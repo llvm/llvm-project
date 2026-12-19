@@ -428,11 +428,11 @@ void SymbolFileBreakpad::FindFunctions(
   std::lock_guard<std::recursive_mutex> guard(GetModuleMutex());
   // TODO: Implement this with supported FunctionNameType.
 
-  ConstString name = lookup_info.GetLookupName();
+  llvm::StringRef name = lookup_info.GetLookupName();
   for (uint32_t i = 0; i < GetNumCompileUnits(); ++i) {
     CompUnitSP cu_sp = GetCompileUnitAtIndex(i);
     FunctionSP func_sp = GetOrCreateFunction(*cu_sp);
-    if (func_sp && name == func_sp->GetNameNoArguments()) {
+    if (func_sp && name == func_sp->GetNameNoArguments().GetStringRef()) {
       SymbolContext sc;
       sc.comp_unit = cu_sp.get();
       sc.function = func_sp.get();
@@ -448,14 +448,14 @@ void SymbolFileBreakpad::FindFunctions(const RegularExpression &regex,
   // TODO
 }
 
-void SymbolFileBreakpad::AddSymbols(Symtab &symtab) {
+bool SymbolFileBreakpad::AddOrModifySymbols(Symtab &symtab) {
   Log *log = GetLog(LLDBLog::Symbols);
   Module &module = *m_objfile_sp->GetModule();
   addr_t base = GetBaseFileAddress();
   if (base == LLDB_INVALID_ADDRESS) {
     LLDB_LOG(log, "Unable to fetch the base address of object file. Skipping "
                   "symtab population.");
-    return;
+    return false;
   }
 
   const SectionList &list = *module.GetSectionList();
@@ -495,6 +495,7 @@ void SymbolFileBreakpad::AddSymbols(Symtab &symtab) {
   for (Symbol &symbol : symbols)
     symtab.AddSymbol(std::move(symbol));
   symtab.Finalize();
+  return !symbols.empty();
 }
 
 llvm::Expected<lldb::addr_t>

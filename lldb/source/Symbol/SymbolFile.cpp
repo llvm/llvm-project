@@ -175,8 +175,15 @@ Symtab *SymbolFileCommon::GetSymtab(bool can_create) {
     m_symtab = symtab;
 
     // Then add our symbols to it.
-    if (m_symtab)
-      AddSymbols(*m_symtab);
+    if (m_symtab) {
+      const size_t num_symbols = m_symtab->GetNumSymbols();
+      const bool changed = AddOrModifySymbols(*m_symtab);
+      const bool added = m_symtab->GetNumSymbols() > num_symbols;
+      assert((changed || !added) &&
+             "AddOrModifySymbols added symbols but reported no change");
+      if (changed || added)
+        m_symtab->SetSymbolFileAddedSymbols();
+    }
   }
   return m_symtab;
 }

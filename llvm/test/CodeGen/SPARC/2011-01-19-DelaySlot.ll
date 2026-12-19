@@ -554,13 +554,12 @@ define i32 @restore_sethi_3bit(i32 %a) {
 ; CHECK-NEXT:    call bar
 ; CHECK-NEXT:    mov %i0, %o0
 ; CHECK-NEXT:    cmp %o0, 0
-; CHECK-NEXT:    bne .LBB14_2
-; CHECK-NEXT:    nop
+; CHECK-NEXT:    bne,a .LBB14_2
+; CHECK-NEXT:    sethi 6, %i0
 ; CHECK-NEXT:  ! %bb.1: ! %entry
 ; CHECK-NEXT:    ret
 ; CHECK-NEXT:    restore %g0, %g0, %o0
 ; CHECK-NEXT:  .LBB14_2:
-; CHECK-NEXT:    sethi 6, %i0
 ; CHECK-NEXT:    ret
 ; CHECK-NEXT:    restore
 ;
@@ -607,13 +606,12 @@ define i32 @restore_sethi_large(i32 %a) {
 ; CHECK-NEXT:    call bar
 ; CHECK-NEXT:    mov %i0, %o0
 ; CHECK-NEXT:    cmp %o0, 0
-; CHECK-NEXT:    bne .LBB15_2
-; CHECK-NEXT:    nop
+; CHECK-NEXT:    bne,a .LBB15_2
+; CHECK-NEXT:    sethi 4000, %i0
 ; CHECK-NEXT:  ! %bb.1: ! %entry
 ; CHECK-NEXT:    ret
 ; CHECK-NEXT:    restore %g0, %g0, %o0
 ; CHECK-NEXT:  .LBB15_2:
-; CHECK-NEXT:    sethi 4000, %i0
 ; CHECK-NEXT:    ret
 ; CHECK-NEXT:    restore
 ;
@@ -727,8 +725,8 @@ define i32 @g0_use_before_cmp(i32 %a, i32 %b, i32 %c, i32 %d) #0 {
 ; CHECK-LABEL: g0_use_before_cmp:
 ; CHECK:       ! %bb.0: ! %entry
 ; CHECK-NEXT:    cmp %o0, %o1
-; CHECK-NEXT:    bgu .LBB17_2
-; CHECK-NEXT:    nop
+; CHECK-NEXT:    bgu,a .LBB17_2
+; CHECK-NEXT:    cmp %o2, %o3
 ; CHECK-NEXT:  ! %bb.1: ! %entry
 ; CHECK-NEXT:    cmp %o2, %o3
 ; CHECK-NEXT:    bne .LBB17_3
@@ -736,7 +734,6 @@ define i32 @g0_use_before_cmp(i32 %a, i32 %b, i32 %c, i32 %d) #0 {
 ; CHECK-NEXT:    ba .LBB17_4
 ; CHECK-NEXT:    nop
 ; CHECK-NEXT:  .LBB17_2:
-; CHECK-NEXT:    cmp %o2, %o3
 ; CHECK-NEXT:    be .LBB17_4
 ; CHECK-NEXT:    mov 1, %o0
 ; CHECK-NEXT:  .LBB17_3: ! %entry

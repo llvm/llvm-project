@@ -14,6 +14,7 @@
 #include "flang/Common/reference.h"
 #include "flang/Support/default-kinds.h"
 #include <map>
+#include <memory>
 #include <vector>
 
 namespace llvm {
@@ -31,11 +32,11 @@ using SymbolRef = common::Reference<const Symbol>;
 
 // Wraps a constant value in a class templated by its resolved type.
 // This Constant<> template class should be instantiated only for
-// concrete intrinsic types and SomeDerived.  There is no instance
-// Constant<SomeType> since there is no way to constrain each
-// element of its array to hold the same type.  To represent a generic
-// constant, use a generic expression like Expr<SomeInteger> or
-// Expr<SomeType>) to wrap the appropriate instantiation of Constant<>.
+// concrete intrinsic types and Type<TypeCategory::Derived>.  There is no
+// instance Constant<SomeType> since there is no way to constrain each element
+// of its array to hold the same type.  To represent a generic constant, use a
+// generic expression like Expr<Type<TypeCategory::Integer>> or Expr<SomeType>)
+// to wrap the appropriate instantiation of Constant<>.
 
 template <typename> class Constant;
 
@@ -99,9 +100,10 @@ private:
   ConstantSubscripts lbounds_;
 };
 
-// Constant<> is specialized for Character kinds and SomeDerived.
-// The non-Character intrinsic types, and SomeDerived, share enough
-// common behavior that they use this common base class.
+// Constant<> is specialized for Character kinds and
+// Type<TypeCategory::Derived>. The non-Character intrinsic types, and
+// Type<TypeCategory::Derived>, share enough common behavior that they use this
+// common base class.
 template <typename RESULT, typename ELEMENT = Scalar<RESULT>>
 class ConstantBase : public ConstantBounds {
   static_assert(RESULT::category != TypeCategory::Character);
@@ -128,17 +130,6 @@ public:
     if constexpr (IsLengthlessIntrinsicType<Result>) {
       CHECK(values_.front().kind() == kind);
     }
-  }
-
-  template <TypeCategory CAT>
-  ConstantBase(int kind, const SomeKind<CAT> &x)
-      : kind_{kind}, result_{Result{kind}}, values_{x} {
-    CHECK_KIND(kind, RESULT);
-  }
-  template <TypeCategory CAT>
-  ConstantBase(int kind, SomeKind<CAT> &&x)
-      : kind_{kind}, result_{Result{kind}}, values_{std::move(x)} {
-    CHECK_KIND(kind, RESULT);
   }
 
   template <typename A>
@@ -169,8 +160,13 @@ public:
 
   bool operator==(const ConstantBase &) const;
   bool empty() const { return values_.empty(); }
-  std::size_t size() const { return values_.size(); }
-  const std::vector<Element> &values() const { return values_; }
+  std::size_t size() const;
+  bool IsSplat() const { return values_.size() == 1 && size() > 1; }
+  const Element &SplatValue() const {
+    CHECK(IsSplat());
+    return values_.front();
+  }
+  const std::vector<Element> &values() const;
   Result &result() { return result_; }
   const Result &result() const { return result_; }
 
@@ -179,13 +175,26 @@ public:
   std::string AsFortran() const;
 
 protected:
+  struct SplatTag {};
+  ConstantBase(
+      SplatTag, int kind, const Element &, ConstantSubscripts &&, Result);
+
+  bool CanReshapeToSplat(const ConstantSubscripts &) const;
   std::vector<Element> Reshape(const ConstantSubscripts &) const;
+  // Expands a splat unless every copied value equals it, which invalidates
+  // references previously returned by values().
   std::size_t CopyFrom(const ConstantBase &source, std::size_t count,
       ConstantSubscripts &resultSubscripts, const std::vector<int> *dimOrder);
+  const Element &StoredValue(ConstantSubscript offset) const {
+    return values_.at(values_.size() == 1 ? 0 : offset);
+  }
 
   int kind_;
   Result result_; // usually empty except for Real & Complex
+  // The stored value of the elements; if a splat, exactly one element.
   std::vector<Element> values_;
+  // The expanded elements of a splat, built on first call to values().
+  mutable std::shared_ptr<const std::vector<Element>> expanded_;
 };
 
 template <typename T> class Constant : public ConstantBase<T> {
@@ -229,14 +238,18 @@ public:
       ConstantSubscripts &&);
   ~Constant();
 
-  bool operator==(const Constant &that) const {
-    return kind() == that.kind() && LEN() == that.LEN() &&
-        shape() == that.shape() && values_ == that.values_;
-  }
+  bool operator==(const Constant &that) const;
   bool empty() const;
   std::size_t size() const;
-
-  const Scalar<Result> &values() const { return values_; }
+  bool IsSplat() const {
+    return length_ > 0 &&
+        static_cast<ConstantSubscript>(values_.size()) == length_ && size() > 1;
+  }
+  const Scalar<Result> &SplatValue() const {
+    CHECK(IsSplat());
+    return values_;
+  }
+  const Scalar<Result> &values() const;
   ConstantSubscript LEN() const { return length_; }
   bool wasHollerith() const { return wasHollerith_; }
   void set_wasHollerith(bool yes = true) { wasHollerith_ = yes; }
@@ -259,14 +272,30 @@ public:
   llvm::raw_ostream &AsFortran(llvm::raw_ostream &) const;
   std::string AsFortran() const;
   DynamicType GetType() const { return {kind_, length_}; }
+  // Expands a splat unless every copied value equals it, which invalidates
+  // references previously returned by values().
   std::size_t CopyFrom(const Constant &source, std::size_t count,
       ConstantSubscripts &resultSubscripts, const std::vector<int> *dimOrder);
 
 private:
+  struct SplatTag {};
+  Constant(SplatTag, int kind, ConstantSubscript length, Scalar<Result> &&,
+      ConstantSubscripts &&);
+
+  bool CanReshapeToSplat(const ConstantSubscripts &) const;
+  std::size_t StoredPosition(ConstantSubscript offset) const {
+    return static_cast<ConstantSubscript>(values_.size()) == length_
+        ? 0
+        : static_cast<std::size_t>(offset * length_);
+  }
+
   int kind_;
-  Scalar<Result> values_; // one contiguous string
+  // One contiguous string; if a splat, exactly one length_ long element.
+  Scalar<Result> values_;
   ConstantSubscript length_;
   bool wasHollerith_{false};
+  // The expanded elements of a splat, built on first call to values().
+  mutable std::shared_ptr<const Scalar<Result>> expanded_;
 };
 
 class StructureConstructor;
@@ -277,12 +306,14 @@ using StructureConstructorValues = std::map<SymbolRef,
     common::CopyableIndirection<Expr<SomeType>>, ComponentCompare>;
 
 template <>
-class Constant<SomeDerived>
-    : public ConstantBase<SomeDerived, StructureConstructorValues> {
+class Constant<Type<TypeCategory::Derived>>
+    : public ConstantBase<Type<TypeCategory::Derived>,
+          StructureConstructorValues> {
 public:
-  using Result = SomeDerived;
+  using Result = Type<TypeCategory::Derived>;
   using Element = StructureConstructorValues;
-  using Base = ConstantBase<SomeDerived, StructureConstructorValues>;
+  using Base =
+      ConstantBase<Type<TypeCategory::Derived>, StructureConstructorValues>;
 
   Constant(const StructureConstructor &);
   Constant(StructureConstructor &&);
@@ -305,6 +336,10 @@ public:
   Constant Reshape(ConstantSubscripts &&) const;
   std::size_t CopyFrom(const Constant &source, std::size_t count,
       ConstantSubscripts &resultSubscripts, const std::vector<int> *dimOrder);
+
+private:
+  Constant(SplatTag, const semantics::DerivedTypeSpec &,
+      const StructureConstructorValues &, ConstantSubscripts &&);
 };
 
 inline Constant<SubscriptInteger> MakeSubscriptIntConstant(int64_t v) {
@@ -342,12 +377,14 @@ inline Constant<T> MakeConstant(int kind, int64_t v) {
 }
 
 FOR_EACH_LENGTHLESS_INTRINSIC_KIND(extern template class ConstantBase, )
-extern template class ConstantBase<SomeDerived, StructureConstructorValues>;
+extern template class ConstantBase<Type<TypeCategory::Derived>,
+    StructureConstructorValues>;
 FOR_EACH_INTRINSIC_KIND(extern template class Constant, )
 
 #define INSTANTIATE_CONSTANT_TEMPLATES \
   FOR_EACH_LENGTHLESS_INTRINSIC_KIND(template class ConstantBase, ) \
-  template class ConstantBase<SomeDerived, StructureConstructorValues>; \
+  template class ConstantBase<Type<TypeCategory::Derived>, \
+      StructureConstructorValues>; \
   FOR_EACH_INTRINSIC_KIND(template class Constant, )
 } // namespace Fortran::evaluate
 #endif // FORTRAN_EVALUATE_CONSTANT_H_

@@ -2,7 +2,6 @@
 Test getting return-values correctly when stepping out
 """
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -19,7 +18,7 @@ class ReturnValueTestCase(TestBase):
         )
 
     def affected_by_pr44132(self):
-        return self.getArchitecture() in ["aarch64", "arm"] and self.getPlatform() in [
+        return self.getArchitecture() == "arm" and self.getPlatform() in [
             "freebsd",
             "linux",
         ]
@@ -30,6 +29,7 @@ class ReturnValueTestCase(TestBase):
     # return functions defined in the test file:
     arm_no_return_values = [
         "return_five_int",
+        "return_five_double",
         "return_one_int_one_double_one_int",
         "return_one_short_one_double_one_short",
         "return_vector_size_float32_32",
@@ -69,6 +69,13 @@ class ReturnValueTestCase(TestBase):
 
         error = lldb.SBError()
 
+        # Nothing has been returned yet since we stopped at a breakpoint.
+        return_value_info = thread.GetStopReturnValueInfo()
+        self.assertFalse(return_value_info)
+        self.assertFalse(return_value_info.IsValid())
+        self.assertFalse(return_value_info.GetValue().IsValid())
+        self.assertFalse(return_value_info.IsErrorReturn())
+
         # inner_sint returns the variable value, so capture that here:
         in_int = thread.GetFrameAtIndex(0).FindVariable("value").GetValueAsSigned(error)
         self.assertSuccess(error)
@@ -86,6 +93,16 @@ class ReturnValueTestCase(TestBase):
         self.assertTrue(return_value.IsValid())
 
         ret_int = return_value.GetValueAsSigned(error)
+        self.assertSuccess(error)
+        self.assertEqual(in_int, ret_int)
+
+        self.assertFalse(thread.GetStopErrorValue().IsValid())
+
+        return_value_info = thread.GetStopReturnValueInfo()
+        self.assertTrue(return_value_info)
+        self.assertTrue(return_value_info.IsValid())
+        self.assertFalse(return_value_info.IsErrorReturn())
+        ret_int = return_value_info.GetValue().GetValueAsSigned(error)
         self.assertSuccess(error)
         self.assertEqual(in_int, ret_int)
 
@@ -157,6 +174,7 @@ class ReturnValueTestCase(TestBase):
             if not self.affected_by_pr33042():
                 self.return_and_test_struct_value("return_five_int")
             self.return_and_test_struct_value("return_two_double")
+            self.return_and_test_struct_value("return_five_double")
             self.return_and_test_struct_value("return_one_double_two_float")
             self.return_and_test_struct_value("return_one_int_one_float_one_int")
 
@@ -225,17 +243,8 @@ class ReturnValueTestCase(TestBase):
 
         error = lldb.SBError()
 
-        self.target = self.dbg.CreateTarget(exe)
-        self.assertTrue(self.target, VALID_TARGET)
-
-        main_bktp = self.target.BreakpointCreateByName("main", exe)
-        self.assertTrue(main_bktp, VALID_BREAKPOINT)
-
-        self.process = self.target.LaunchSimple(
-            None, None, self.get_process_working_directory()
-        )
-        self.assertEqual(
-            len(lldbutil.get_threads_stopped_at_breakpoint(self.process, main_bktp)), 1
+        self.target, self.process, _, _ = lldbutil.run_to_name_breakpoint(
+            self, "main", bkpt_module=exe
         )
         # nested struct tests
         self.return_and_test_struct_value("return_nested_one_float_three_base")
