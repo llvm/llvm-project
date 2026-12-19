@@ -102,7 +102,7 @@ const unsigned struct_kernel_stat64_sz = 104;
 #    elif defined(__mips__)
 const unsigned struct_kernel_stat_sz = SANITIZER_ANDROID
                                            ? FIRST_32_SECOND_64(104, 128)
-#      if defined(_ABIN32) && _MIPS_SIM == _ABIN32
+#      if SANITIZER_MIPS_N32
 #        if defined(_TIME_BITS) && _TIME_BITS == 64
                                            : FIRST_32_SECOND_64(112, 216);
 #        else
