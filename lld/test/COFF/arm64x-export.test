@@ -252,6 +252,22 @@ EXPORTS-EDATA-BOTH-NEXT:     RVA: 0x2000
 EXPORTS-EDATA-BOTH-NEXT:   }
 EXPORTS-EDATA-BOTH-NEXT: }
 
+# Reverse the input contributions so the PDB group has to follow final layout.
+RUN: lld-link -machine:arm64x -dll -debug -pdb:edata.pdb -pdbaltpath:edata.pdb -out:edata.dll \
+RUN:          arm64ec-func.obj arm64-func.obj loadconfig-arm64.obj loadconfig-arm64ec.obj \
+RUN:          arm64ec-edata.obj arm64-edata.obj -noentry
+RUN: llvm-readobj --headers edata.dll > edata.txt
+RUN: llvm-pdbutil dump --symbols edata.pdb >> edata.txt
+RUN: FileCheck %s --check-prefix=EDATA-GROUP < edata.txt
+EDATA-GROUP:      ExportTableRVA: 0x[[#%X,NATIVE:]]
+EDATA-GROUP:      HybridObject {
+EDATA-GROUP:      ExportTableRVA: 0x[[#%X,EC:]]
+EDATA-GROUP-NEXT: ExportTableSize: 0x[[#%X,EC_SIZE:]]
+EDATA-GROUP:      S_SECTION {{.*}} `.rdata`
+EDATA-GROUP-NEXT: length = {{[0-9]+}}, alignment = 12, rva = [[#%u,RDATA:]], section # = 2
+EDATA-GROUP:      S_COFFGROUP {{.*}} `.edata`
+EDATA-GROUP-NEXT: length = [[#%u,EC + EC_SIZE - NATIVE]], addr = 0002:[[#%.4u,NATIVE - RDATA]]
+
 #--- arm64-func.s
     .section .text,"xr",discard,func
     .globl func
