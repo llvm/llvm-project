@@ -11,6 +11,17 @@ func.func @arm_sve_sdot(%a: vector<[16]xi8>,
 
 // -----
 
+func.func @arm_sve_sdot_i64(%a: vector<[8]xi16>,
+                            %b: vector<[8]xi16>,
+                            %c: vector<[2]xi64>) -> vector<[2]xi64> {
+  // CHECK: arm_sve.sdot {{.*}}: vector<[8]xi16> to vector<[2]xi64
+  %0 = arm_sve.sdot %c, %a, %b :
+             vector<[8]xi16> to vector<[2]xi64>
+  return %0 : vector<[2]xi64>
+}
+
+// -----
+
 func.func @arm_sve_smmla(%a: vector<[16]xi8>,
                     %b: vector<[16]xi8>,
                     %c: vector<[4]xi32>) -> vector<[4]xi32> {
@@ -29,6 +40,17 @@ func.func @arm_sve_udot(%a: vector<[16]xi8>,
   %0 = arm_sve.udot %c, %a, %b :
              vector<[16]xi8> to vector<[4]xi32>
   return %0 : vector<[4]xi32>
+}
+
+// -----
+
+func.func @arm_sve_udot_i64(%a: vector<[8]xi16>,
+                            %b: vector<[8]xi16>,
+                            %c: vector<[2]xi64>) -> vector<[2]xi64> {
+  // CHECK: arm_sve.udot {{.*}}: vector<[8]xi16> to vector<[2]xi64
+  %0 = arm_sve.udot %c, %a, %b :
+             vector<[8]xi16> to vector<[2]xi64>
+  return %0 : vector<[2]xi64>
 }
 
 // -----
