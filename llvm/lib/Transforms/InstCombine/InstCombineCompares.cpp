@@ -9249,7 +9249,10 @@ static Instruction *foldFCmpFAbsFSubIntToFP(FCmpInst &I, InstCombinerImpl &IC) {
     return nullptr;
 
   const APFloat *C;
-  if (!match(I.getOperand(1), PatternMatch::m_FiniteNonZero(C)))
+  // The threshold must be positive: fabs(..) is never below a negative C, so
+  // e.g. 'fcmp oge fabs(..), -1.0' is always true, not 'a != b'.
+  if (!match(I.getOperand(1), PatternMatch::m_FiniteNonZero(C)) ||
+      C->isNegative())
     return nullptr;
 
   FCmpInst::Predicate Pred = I.getPredicate();
