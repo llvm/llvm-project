@@ -137,6 +137,10 @@ class HoistSpillHelper : private LiveRangeEdit::Delegate {
   SmallPtrSet<VNInfo *, 8> collectUsedSpillValues() const;
   void removeSlotsWithoutAccesses(const SmallSetVector<int, 8> &Slots);
 
+  bool isReusableReload(const MachineInstr &MI, Register Reg, int FI) const;
+  bool tryReuseReload(MachineInstr &Reload, Register RegB,
+                      MachineInstr &FirstReload, Register RegA);
+
 public:
   HoistSpillHelper(const Spiller::RequiredAnalyses &Analyses,
                    MachineFunction &mf, VirtRegMap &vrm, LiveRegMatrix *matrix)
@@ -149,6 +153,7 @@ public:
   bool rmFromMergeableSpills(MachineInstr &Spill, int StackSlot);
   void addDeadSpillCandidate(const MachineInstr &Spill, int StackSlot);
   void hoistAllSpills();
+  void reuseReloads();
   void LRE_WillShrinkVirtReg(Register) override;
   bool LRE_CanEraseVirtReg(Register) override;
   void LRE_DidCloneVirtReg(Register, Register) override;
@@ -1680,6 +1685,7 @@ void InlineSpiller::spill(LiveRangeEdit &edit, AllocationOrder *order) {
 void InlineSpiller::postOptimization() {
   eliminateRedundantRestores();
   HSpiller.hoistAllSpills();
+  HSpiller.reuseReloads();
 }
 
 /// When a spill is inserted, add the spill to MergeableSpills map.
@@ -2230,6 +2236,141 @@ void HoistSpillHelper::hoistAllSpills() {
     Matrix->assign(LIS.getInterval(VReg), PhysReg);
   }
   PendingReassignments.clear();
+}
+
+/// Return true if the reload \p MI is a reload of slot \p FI into \p Reg that
+/// can be replaced by, or stand in for, an identical reload.
+bool HoistSpillHelper::isReusableReload(const MachineInstr &MI, Register Reg,
+                                        int FI) const {
+  const TargetRegisterInfo &TRI = *MRI.getTargetRegisterInfo();
+  if (!Reg.isVirtual() || MI.mayStore() || MI.hasOrderedMemoryRef() ||
+      !MF.getFrameInfo().isSpillSlotObjectIndex(FI) || !VRM.hasPhys(Reg) ||
+      !LIS.hasInterval(Reg))
+    return false;
+  // Respect dead flag, don't consider for reusability.
+  if (MI.registerDefIsDead(Reg, &TRI))
+    return false;
+  const MachineOperand *Def = MI.findRegisterDefOperand(Reg, &TRI);
+  if (!Def || Def->getSubReg())
+    return false;
+
+  // All use registers of MI are either noreg or physical registers.
+  return all_of(MI.all_uses(), [&](const MachineOperand &MO) {
+    return !MO.getReg() || MO.getReg().isPhysical();
+  });
+}
+
+/// Tries to replace \p Reload, a reload into \p RegB, by a copy from \p RegA,
+/// which is assigned the same register and holds the same slot value since \p
+/// FirstReload. Fails and returns false if the physical register has
+/// interference between \p RegA's begin SlotIndex until the SlotIndex of \p
+/// Reload (i.e., the copy, if replaced).
+bool HoistSpillHelper::tryReuseReload(MachineInstr &Reload, Register RegB,
+                                      MachineInstr &FirstReload,
+                                      Register RegA) {
+  const TargetRegisterInfo &TRI = *MRI.getTargetRegisterInfo();
+  MCRegister PhysA = VRM.getPhys(RegA);
+  assert(PhysA == VRM.getPhys(RegB) && "reloads must share their register");
+
+  LiveInterval &LIA = LIS.getInterval(RegA);
+  SlotIndex CopyIdx = LIS.getInstructionIndex(Reload).getRegSlot();
+  Matrix->unassign(LIA);
+  // The copy reads all lanes of A, so check the whole register from the start.
+  if (Matrix->checkInterference(LIA.beginIndex(), CopyIdx, PhysA)) {
+    Matrix->assign(LIA, PhysA);
+    return false;
+  }
+
+  LLVM_DEBUG(dbgs() << "Reusing " << printReg(RegA, &TRI) << ':'
+                    << printReg(PhysA, &TRI) << " for " << printReg(RegB, &TRI)
+                    << " at " << LIS.getInstructionIndex(Reload) << '\t'
+                    << Reload);
+  MRI.clearKillFlags(RegA);
+  replaceWithCopy(Reload, RegB, RegA, RegState::Kill, &FirstReload, LIS, TII,
+                  TRI);
+
+  LIS.removeInterval(RegA);
+  LiveInterval &NewLIA = LIS.createAndComputeVirtRegInterval(RegA);
+  Matrix->assign(NewLIA, PhysA);
+  ++NumReloadsRemoved;
+  return true;
+}
+
+/// Return true if \p MI may write spill slot \p FI.
+static bool mayWriteSlot(const MachineInstr &MI, int FI) {
+  if (!MI.mayStore() && !MI.hasUnmodeledSideEffects())
+    return false;
+  return any_of(MI.operands(), [&](const MachineOperand &MO) {
+    return MO.isFI() && MO.getIndex() == FI;
+  });
+}
+
+/// Replace reloads of a slot whose value is still held in the same register by
+/// an earlier reload of the slot in the same block.
+void HoistSpillHelper::reuseReloads() {
+  const MachineFrameInfo &MFI = MF.getFrameInfo();
+  unsigned SpillSlotCount = 0;
+  for (int FI = MFI.getObjectIndexBegin(), E = MFI.getObjectIndexEnd(); FI != E;
+       ++FI)
+    if (MFI.isSpillSlotObjectIndex(FI) && !MFI.isDeadObjectIndex(FI))
+      SpillSlotCount++;
+
+  if (!Matrix || MF.getProperties().hasFailedRegAlloc() ||
+      MF.exposesReturnsTwice() || !SpillSlotCount)
+    return;
+
+  const TargetRegisterInfo &TRI = *MRI.getTargetRegisterInfo();
+  struct AvailReload {
+    MachineInstr *FirstReload; // First reload of chain of reuses.
+    Register ValueReg;         // Holds the slot's value.
+    int FI;                    // Stack frame index.
+  };
+  SmallMapVector<MCRegister, AvailReload, 16> Avail;
+
+  for (MachineBasicBlock &MBB : MF) {
+    Avail.clear();
+    for (MachineInstr &MI : make_early_inc_range(MBB)) {
+      if (MI.isDebugInstr())
+        continue;
+
+      // Remove if MI overwrites.
+      Avail.remove_if([&](const auto &KV) {
+        return MI.modifiesRegister(KV.second.ValueReg, &TRI);
+      });
+
+      // FIXME: Some targets don't have support for 2-argument
+      // isLoadFromStackSlot so use the 3-argument one here for now.
+      int FI;
+      TypeSize MemBytes = TypeSize::getZero();
+      Register Reg = TII.isLoadFromStackSlot(MI, FI, MemBytes);
+      if (Reg && isReusableReload(MI, Reg, FI)) {
+        // Modify the entry in Avail to point to the new reusable.
+        AvailReload New = {&MI, Reg, FI};
+        auto [It, Inserted] = Avail.try_emplace(VRM.getPhys(Reg), New);
+        if (Inserted)
+          continue;
+        if (It->second.FI == FI &&
+            MI.isIdenticalTo(*It->second.FirstReload,
+                             MachineInstr::IgnoreVRegDefs) &&
+            tryReuseReload(MI, Reg, *It->second.FirstReload,
+                           It->second.ValueReg))
+          It->second.ValueReg = Reg;
+        else
+          It->second = New;
+      } else {
+        // Remove entry if MI may write to stack slot of entry, or, any of the
+        // entry's (physical reg) use operand gets modified by MI.
+        Avail.remove_if([&](const auto &KV) {
+          return mayWriteSlot(MI, KV.second.FI) ||
+                 any_of(KV.second.FirstReload->all_uses(),
+                        [&](const MachineOperand &MO) {
+                          return MO.getReg().isPhysical() &&
+                                 MI.modifiesRegister(MO.getReg(), &TRI);
+                        });
+        });
+      }
+    }
+  }
 }
 
 /// Called when a virtual register's live interval is about to be shrunk.
