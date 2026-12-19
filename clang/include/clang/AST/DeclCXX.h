@@ -768,16 +768,11 @@ public:
   /// this class.
   ///
   /// This value is used for lazy creation of default constructors.
-    bool needsImplicitDefaultConstructor() const {
+  bool needsImplicitDefaultConstructor() const {
     return (!getLangOpts().HLSL || isHLSLBuiltinRecord()) &&
-           ((!data().UserDeclaredConstructor &&
-            !(data().DeclaredSpecialMembers & SMF_DefaultConstructor) &&
-            (!isLambda() || lambdaIsDefaultConstructibleAndAssignable())) ||
-           // FIXME: Proposed fix to core wording issue: if a class inherits
-           // a default constructor and doesn't explicitly declare one, one
-           // is declared implicitly.
-           (data().HasInheritedDefaultConstructor &&
-            !(data().DeclaredSpecialMembers & SMF_DefaultConstructor)));
+           !data().UserDeclaredConstructor &&
+           !(data().DeclaredSpecialMembers & SMF_DefaultConstructor) &&
+           (!isLambda() || lambdaIsDefaultConstructibleAndAssignable());
   }
 
   /// Determine whether this class has any user-declared constructors.

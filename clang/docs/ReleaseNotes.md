@@ -389,6 +389,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   when partial ordering constant template parameters declared
   with placeholder types.
 
+- Implemented [CWG2799](https://wg21.link/cwg2799), so that a class that
+  inherits a default constructor no longer implicitly declares one of its
+  own. The inherited constructor is used directly and keeps the base
+  constructor's access.
+
 ### C Language Changes
 
 #### C2y Feature Support
