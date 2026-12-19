@@ -22963,6 +22963,11 @@ TEST_F(FormatTest, DoNotCrashOnInvalidInput) {
   verifyNoCrash(
       "#xxxx??x<xxxxxxx||??x<xxxxxxx and xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx");
   verifyNoCrash("a &alias & =");
+  verifyNoCrash("void f() requires ((a && b) {}");
+  verifyNoCrash("template <typename... T> int foo()\n"
+                "  requires ((C<T> && ... && ... && C<T> ) {\n"
+                "    return 42;\n"
+                "  }");
 }
 
 TEST_F(FormatTest, FormatsTableGenCode) {
