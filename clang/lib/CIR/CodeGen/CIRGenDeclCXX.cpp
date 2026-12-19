@@ -91,7 +91,8 @@ void CIRGenModule::setGlobalTlsReferences(const VarDecl &vd,
     return;
   }
   globalOp.setTlsRefsAttr(cir::ThreadLocalGlobalWrapperInitAttr::get(
-      &getMLIRContext(), wrapperFuncName, initFuncName, guardName));
+      &getMLIRContext(), wrapperFuncName, initFuncName, guardName,
+      getTypes().getPointerAddressSpace(vd.getType())));
 }
 
 void CIRGenModule::emitCXXGlobalVarDeclInitFunc(const VarDecl *vd,

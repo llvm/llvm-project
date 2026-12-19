@@ -195,13 +195,26 @@ public:
             mlir::dyn_cast_if_present<cir::LangAddressSpaceAttr>(addrSpace))
       addrSpace = typeConverter->lowerAddrSpace(op.getContext(), langAS);
 
+    // LoweringPrepare builds the TLS wrapper return type from this.
+    cir::ThreadLocalGlobalWrapperInitAttr tlsRefs = op.getTlsRefsAttr();
+    if (tlsRefs) {
+      if (auto langAS = mlir::dyn_cast_if_present<cir::LangAddressSpaceAttr>(
+              tlsRefs.getAddrSpace()))
+        tlsRefs = cir::ThreadLocalGlobalWrapperInitAttr::get(
+            op.getContext(), tlsRefs.getWrapperName(), tlsRefs.getInitName(),
+            tlsRefs.getGuardName(),
+            typeConverter->lowerAddrSpace(op.getContext(), langAS));
+    }
+
     // Only rewrite if something actually changed.
-    if (loweredSymTy == op.getSymType() && addrSpace == op.getAddrSpaceAttr())
+    if (loweredSymTy == op.getSymType() && addrSpace == op.getAddrSpaceAttr() &&
+        tlsRefs == op.getTlsRefsAttr())
       return mlir::failure();
 
     auto newOp = mlir::cast<cir::GlobalOp>(rewriter.clone(*op.getOperation()));
     newOp.setSymType(loweredSymTy);
     newOp.setAddrSpaceAttr(addrSpace);
+    newOp.setTlsRefsAttr(tlsRefs);
     if (mlir::Attribute init = newOp.getInitialValueAttr())
       newOp.setInitialValueAttr(typeConverter->convertAttr(init));
     rewriter.replaceOp(op, newOp);
@@ -290,6 +303,10 @@ populateTargetLoweringConversionTarget(mlir::ConversionTarget &target,
 
   target.addDynamicallyLegalOp<cir::GlobalOp>([&tc](cir::GlobalOp op) {
     if (!tc.isLegal(op.getSymType()))
+      return false;
+    if (cir::ThreadLocalGlobalWrapperInitAttr tlsRefs = op.getTlsRefsAttr();
+        tlsRefs && mlir::isa_and_present<cir::LangAddressSpaceAttr>(
+                       tlsRefs.getAddrSpace()))
       return false;
     return !mlir::isa_and_present<cir::LangAddressSpaceAttr>(
         op.getAddrSpaceAttr());
