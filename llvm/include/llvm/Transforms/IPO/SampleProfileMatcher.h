@@ -78,6 +78,16 @@ class SampleProfileMatcher {
   // name.
   MapVector<Function *, FunctionId> FuncToProfileNameMap;
 
+  // The names of new callees that have no function in the module (inlined and
+  // removed before the post-link matching) matched to unused profiles at the
+  // callsites of the functions' profiles, by their demangled base names. The
+  // key is the callee name in the IR's inlined code and the value is the old
+  // (unused) profile name.
+  DenseMap<FunctionId, FunctionId> InlinedFuncToProfileNameMap;
+
+  // Demangled base names by mangled name.
+  StringMap<std::string> BaseNameCache;
+
   // A map pointer to the FuncNameToProfNameMap in SampleProfileLoader,
   // which maps the function name to the matched profile name. This is used
   // for sample loader to look up profile using the new name.
@@ -141,6 +151,8 @@ public:
     freeContainer(FuncCallsiteMatchStates);
     freeContainer(FunctionsWithoutProfile);
     freeContainer(FuncToProfileNameMap);
+    freeContainer(InlinedFuncToProfileNameMap);
+    freeContainer(BaseNameCache);
   }
 
 private:
@@ -163,14 +175,25 @@ private:
                              AnchorList &FilteredIRAnchorsList,
                              AnchorList &FilteredProfileAnchorList);
   void runOnFunction(Function &F);
+  // Record the callsite match states (under \p StatesKey) and run the matching
+  // of the function \p FuncName, with the IR anchors \p IRAnchors, to its
+  // profile \p FS.
+  void runMatchingWithAnchors(StringRef FuncName, StringRef StatesKey,
+                              const FunctionSamples &FS,
+                              const AnchorMap &IRAnchors,
+                              bool ChecksumMismatch);
+  // Run the matching for the functions that have no function in the module,
+  // only inlined code (after the pre-link), with the IR anchors of their
+  // inlined code.
+  void runOnInlinedFunctions();
   void findIRAnchors(const Function &F, AnchorMap &IRAnchors) const;
   void findProfileAnchors(const FunctionSamples &FS,
                           AnchorMap &ProfileAnchors) const;
   bool anchorsMatch(const FunctionId &IRAnchor,
                     const FunctionId &ProfileAnchor) const;
   // Record the callsite match states for profile staleness report, the result
-  // is saved in FuncCallsiteMatchStates.
-  void recordCallsiteMatchStates(const Function &F, const AnchorMap &IRAnchors,
+  // is saved in FuncCallsiteMatchStates under \p FuncName.
+  void recordCallsiteMatchStates(StringRef FuncName, const AnchorMap &IRAnchors,
                                  const AnchorMap &ProfileAnchors,
                                  const LocToLocMap *IRToProfileLocationMap);
 
@@ -201,8 +224,12 @@ private:
   // Count the number of mismatched or recovered callsites.
   void countMismatchCallsites(const FunctionSamples &FS);
   // Count the samples of mismatched or recovered callsites for top-level
-  // function and all inlinees.
-  void countMismatchedCallsiteSamples(const FunctionSamples &FS);
+  // function and all inlinees, each sample once. \p UnderRecovered is true
+  // below a recovered callsite, whose inline tree samples are counted as
+  // recovered except those mismatched below it. Returns the mismatched samples
+  // counted in the inline tree of \p FS.
+  uint64_t countMismatchedCallsiteSamples(const FunctionSamples &FS,
+                                          bool UnderRecovered = false);
   void computeAndReportProfileStaleness();
   void UpdateWithSalvagedProfiles();
 
@@ -217,7 +244,7 @@ private:
   void matchNonCallsiteLocs(const LocToLocMap &AnchorMatchings,
                             const AnchorMap &IRAnchors,
                             LocToLocMap &IRToProfileLocationMap);
-  void runStaleProfileMatching(const Function &F, const AnchorMap &IRAnchors,
+  void runStaleProfileMatching(StringRef FName, const AnchorMap &IRAnchors,
                                const AnchorMap &ProfileAnchors,
                                LocToLocMap &IRToProfileLocationMap,
                                bool RunCFGMatching, bool RunCGMatching);
@@ -238,6 +265,19 @@ private:
   // profile. If it's above the threshold, the function matches the profile.
   bool functionMatchesProfile(Function &IRFunc, const FunctionId &ProfFunc,
                               bool FindMatchedProfileOnly);
+  // Match the name of a callee without a function in the module (its code was
+  // inlined and the function removed) to an unused profile by their demangled
+  // base names, at an aligned callsite of a function's profile. Only after the
+  // ThinLTO pre-link, where callees are functions the call graph matching sees.
+  bool inlinedFunctionMatchesProfile(const FunctionId &IRFuncName,
+                                     const FunctionId &ProfFuncName,
+                                     bool FindMatchedProfileOnly);
+  // Check if the IR callee is a new function, or the inlined code of one,
+  // which has been matched to the profile callee by call graph matching.
+  bool calleeMatchesProfile(const FunctionId &IRCalleeName,
+                            const FunctionId &ProfCalleeName) const;
+  // Return the demangled base name of \p FName, cached.
+  StringRef getBaseName(StringRef FName);
   // Find functions that don't show in the profile or profile symbol list,
   // which are supposed to be new functions. We use them as the targets for
   // call graph matching.
