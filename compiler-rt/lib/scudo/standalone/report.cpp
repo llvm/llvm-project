@@ -12,6 +12,11 @@
 #include "chunk.h"
 #include "string_utils.h"
 
+#ifndef __STDC_FORMAT_MACROS
+// Ensure PRIu64 macro is available
+#define __STDC_FORMAT_MACROS 1
+#endif
+#include <inttypes.h>
 #include <stdarg.h>
 
 namespace scudo {
@@ -19,7 +24,7 @@ namespace scudo {
 class ScopedErrorReport {
 public:
   ScopedErrorReport() : Message() { Message.append("Scudo ERROR: "); }
-  void append(const char *Format, ...) {
+  FORMAT(2, 3) void append(const char *Format, ...) {
     va_list Args;
     va_start(Args, Format);
     Message.vappend(Format, Args);
@@ -42,7 +47,8 @@ void NORETURN reportCheckFailed(const char *File, int Line,
     trap();
   }
   ScopedErrorReport Report;
-  Report.append("CHECK failed @ %s:%d %s ((u64)op1=%llu, (u64)op2=%llu)\n",
+  Report.append("CHECK failed @ %s:%d %s ((u64)op1=%" PRIu64
+                ", (u64)op2=%" PRIu64 ")\n",
                 File, Line, Condition, Value1, Value2);
 }
 
