@@ -265,3 +265,92 @@ void cleanup_const_partial() { new Throws[5]{1, 2, 3}; }
 // OGCG:   call void @_ZN6ThrowsD1Ev(ptr {{[^,]*}} %[[INIT_ELT]])
 // OGCG:   call void @_ZdaPv(ptr allocptr noundef %[[ALLOC]])
 // OGCG:   resume { ptr, i32 }
+
+// The default constructor loop starts after the two explicit initializers.
+// When n == 2 the loop must be skipped entirely.
+void cleanup_dynamic(unsigned n) { new Throws[n]{1, 2}; }
+
+// CIR-LABEL: cir.func{{.*}} @_Z15cleanup_dynamicj(
+// CIR:   %[[N:.*]] = cir.cast integral %{{.*}} : !u32i -> !u64i
+// CIR:   %[[ALLOC:.*]] = cir.call @_Znam(
+// CIR:   cir.call @_ZN6ThrowsC1Ei(%[[FIRST:[0-9]+]],
+// CIR:   cir.call @_ZN6ThrowsC1Ei(%[[SECOND:[0-9]+]],
+// CIR:   %[[TAIL:.*]] = cir.ptr_stride inbounds %[[SECOND]],
+// CIR:   %[[TWO:.*]] = cir.const #cir.int<2> : !u64i
+// CIR:   %[[COUNT:.*]] = cir.sub %[[N]], %[[TWO]] : !u64i
+// CIR:   %[[END:.*]] = cir.ptr_stride inbounds %[[TAIL]], %[[COUNT]]
+// CIR:   %[[ZERO:.*]] = cir.const #cir.int<0> : !u64i
+// CIR:   %[[NONEMPTY:.*]] = cir.cmp ne %[[COUNT]], %[[ZERO]]
+// CIR:   cir.if %[[NONEMPTY]] {
+// CIR:     cir.store %[[TAIL]], %[[INDEX:.*]] :
+// CIR:     cir.do {
+// CIR:       %[[CUR:.*]] = cir.load %[[INDEX]]
+// CIR:       cir.store align(8) %[[CUR]], %[[LIMIT:.*]] :
+// CIR:       cir.call @_ZN6ThrowsC1Ev(%[[CUR]])
+// CIR:     } while {
+// CIR:       cir.cmp ne %{{.*}}, %[[END]]
+// CIR:   } cleanup eh {
+// CIR:     %[[PAST:.*]] = cir.load align(8) %[[LIMIT]]
+// CIR:     cir.cmp ne %[[PAST]], %[[FIRST]]
+// CIR:     cir.call @_ZN6ThrowsD1Ev(
+// CIR:   } cleanup eh {
+// CIR:     cir.call @_ZdaPv(%[[ALLOC]])
+
+// ClangIR shares the partial-array cleanup with the explicit initializers.
+// LLVM-LABEL: define{{.*}} void @_Z15cleanup_dynamicj(
+// LLVM:   %[[N:.*]] = zext i32 %{{.*}} to i64
+// LLVM:   %[[ALLOC:.*]] = call{{.*}}ptr @_Znam(
+// LLVM:   invoke void @_ZN6ThrowsC1Ei(ptr {{[^,]*}} %[[FIRST:.*]], i32 noundef 1)
+// LLVM-NEXT: to label %{{.*}} unwind label %[[LPAD:.*]]
+// LLVM:   invoke void @_ZN6ThrowsC1Ei(ptr {{[^,]*}} %[[SECOND:.*]], i32 noundef 2)
+// LLVM-NEXT: to label %{{.*}} unwind label %[[LPAD]]
+// LLVM:   %[[TAIL:.*]] = getelementptr inbounds i8, ptr %[[SECOND]], i64 1
+// LLVM:   %[[COUNT:.*]] = sub i64 %[[N]], 2
+// LLVM:   %[[END:.*]] = getelementptr inbounds i8, ptr %[[TAIL]], i64 %[[COUNT]]
+// LLVM:   %[[NONEMPTY:.*]] = icmp ne i64 %[[COUNT]], 0
+// LLVM:   br i1 %[[NONEMPTY]], label %[[START:.*]], label %[[DONE:.*]]
+// LLVM: [[START]]:
+// LLVM:   store ptr %[[TAIL]], ptr %[[INDEX:[^,]+]],
+// LLVM:   br label %[[LOOP:.*]]
+// LLVM:   icmp ne ptr %{{.*}}, %[[END]]
+// LLVM: [[LOOP]]:
+// LLVM:   %[[CUR:.*]] = load ptr, ptr %[[INDEX]]
+// LLVM:   store ptr %[[CUR]], ptr %[[LIMIT:[^,]+]],
+// LLVM:   invoke void @_ZN6ThrowsC1Ev(ptr {{[^,]*}} %[[CUR]])
+// LLVM-NEXT: to label %{{.*}} unwind label %[[LPAD]]
+// LLVM: [[LPAD]]:
+// LLVM:   %[[PAST:.*]] = load ptr, ptr %[[LIMIT]]
+// LLVM:   icmp ne ptr %[[PAST]], %[[FIRST]]
+// LLVM:   call void @_ZN6ThrowsD1Ev(
+// LLVM:   call void @_ZdaPv(ptr allocptr noundef %[[ALLOC]])
+// LLVM:   resume { ptr, i32 }
+// LLVM: [[DONE]]:
+// LLVM:   ret void
+
+// Classic CodeGen destroys the tail before cleaning up the explicit prefix.
+// OGCG-LABEL: define{{.*}} void @_Z15cleanup_dynamicj(
+// OGCG:   %[[N:.*]] = zext i32 %{{.*}} to i64
+// OGCG:   %[[ALLOC:.*]] = call{{.*}}ptr @_Znam(
+// OGCG:   invoke void @_ZN6ThrowsC1Ei(ptr {{[^,]*}} %[[FIRST:.*]], i32 noundef 1)
+// OGCG:   invoke void @_ZN6ThrowsC1Ei(ptr {{[^,]*}} %[[SECOND:.*]], i32 noundef 2)
+// OGCG:   %[[TAIL:.*]] = getelementptr inbounds i8, ptr %[[SECOND]], i64 1
+// OGCG:   store ptr %[[TAIL]], ptr %[[LIMIT:[^,]+]],
+// OGCG:   %[[COUNT:.*]] = sub i64 %[[N]], 2
+// OGCG:   %[[EMPTY:.*]] = icmp eq i64 %[[COUNT]], 0
+// OGCG:   br i1 %[[EMPTY]], label %[[DONE:.*]], label %[[START:.*]]
+// OGCG: [[START]]:
+// OGCG:   %[[END:.*]] = getelementptr inbounds i8, ptr %[[TAIL]], i64 %[[COUNT]]
+// OGCG:   %[[CUR:.*]] = phi ptr [ %[[TAIL]],
+// OGCG:   invoke void @_ZN6ThrowsC1Ev(ptr {{[^,]*}} %[[CUR]])
+// OGCG-NEXT: to label %{{.*}} unwind label %[[LPAD:.*]]
+// OGCG:   icmp eq ptr %{{.*}}, %[[END]]
+// OGCG: [[DONE]]:
+// OGCG:   ret void
+// OGCG: [[LPAD]]:
+// OGCG:   icmp eq ptr %[[TAIL]], %[[CUR]]
+// OGCG:   call void @_ZN6ThrowsD1Ev(
+// OGCG:   %[[PAST:.*]] = load ptr, ptr %[[LIMIT]]
+// OGCG:   icmp eq ptr %[[FIRST]], %[[PAST]]
+// OGCG:   call void @_ZN6ThrowsD1Ev(
+// OGCG:   call void @_ZdaPv(ptr allocptr noundef %[[ALLOC]])
+// OGCG:   resume { ptr, i32 }

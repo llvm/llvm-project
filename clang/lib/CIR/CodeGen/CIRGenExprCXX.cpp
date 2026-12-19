@@ -1292,9 +1292,8 @@ void CIRGenFunction::emitNewArrayInitializer(
     mlir::Type initType = convertType(cce->getType());
     // Emit a constructor call loop to initialize the remaining elements.
     if (initListElements) {
-      // If the number of elements is a constant, we will have already gotten
-      // the constant op above. Here we use it to get the number of remaining
-      // elements as a new constant.
+      // The explicit initializers have already advanced curPtr. Construct
+      // only the remaining elements, keeping constant bounds folded.
       if (constOp) {
         auto constIntAttr = mlir::cast<cir::IntAttr>(constOp.getValue());
         uint64_t numRemainingElements =
@@ -1311,10 +1310,10 @@ void CIRGenFunction::emitNewArrayInitializer(
         if (!mlir::isa<cir::ArrayType>(initType))
           initType = cir::ArrayType::get(initType, numRemainingElements);
       } else {
-        cgm.errorNYI(e->getSourceRange(),
-                     "emitNewArrayInitializer: numRemainingElements with "
-                     "non-constant count");
-        return;
+        mlir::Location loc = getLoc(e->getSourceRange());
+        mlir::Value initialized =
+            builder.getConstInt(loc, numElements.getType(), initListElements);
+        numElements = builder.createSub(loc, numElements, initialized);
       }
     }
 
