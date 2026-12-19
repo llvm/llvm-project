@@ -1234,25 +1234,26 @@ COFFObjectFile::getSymbolName(const coff_symbol_generic *Symbol) const {
 
 ArrayRef<uint8_t>
 COFFObjectFile::getSymbolAuxData(COFFSymbolRef Symbol) const {
-  const uint8_t *Aux = nullptr;
+  if (Symbol.getNumberOfAuxSymbols() == 0)
+    return {};
 
   size_t SymbolSize = getSymbolTableEntrySize();
-  if (Symbol.getNumberOfAuxSymbols() > 0) {
-    // AUX data comes immediately after the symbol in COFF
-    Aux = reinterpret_cast<const uint8_t *>(Symbol.getRawPtr()) + SymbolSize;
-#ifndef NDEBUG
-    // Verify that the Aux symbol points to a valid entry in the symbol table.
-    uintptr_t Offset = uintptr_t(Aux) - uintptr_t(base());
-    if (Offset < getPointerToSymbolTable() ||
-        Offset >=
-            getPointerToSymbolTable() + (getNumberOfSymbols() * SymbolSize))
-      report_fatal_error("Aux Symbol data was outside of symbol table.");
-
-    assert((Offset - getPointerToSymbolTable()) % SymbolSize == 0 &&
-           "Aux Symbol data did not point to the beginning of a symbol");
-#endif
-  }
-  return ArrayRef(Aux, Symbol.getNumberOfAuxSymbols() * SymbolSize);
+  // AUX data comes immediately after the symbol in COFF. The claimed number
+  // of auxiliary symbols is not validated against the symbol table size, so
+  // clamp it to the entries actually present. The symbol table ends where
+  // the string table begins, as in moveSymbolNext(); also stay within the
+  // buffer in case the string table itself lies past the end of the file.
+  const uint8_t *Aux =
+      reinterpret_cast<const uint8_t *>(Symbol.getRawPtr()) + SymbolSize;
+  const uint8_t *End =
+      reinterpret_cast<const uint8_t *>(Data.getBufferEnd());
+  if (StringTable)
+    End = std::min(End, reinterpret_cast<const uint8_t *>(StringTable));
+  if (Aux >= End)
+    return {};
+  size_t Available = (End - Aux) / SymbolSize;
+  size_t Count = std::min<size_t>(Symbol.getNumberOfAuxSymbols(), Available);
+  return ArrayRef(Aux, Count * SymbolSize);
 }
 
 uint32_t COFFObjectFile::getSymbolIndex(COFFSymbolRef Symbol) const {
