@@ -484,9 +484,12 @@ private:
         llvm::StringRef uniqName{mem.getUniqName().value_or(llvm::StringRef())};
         llvm::StringRef bindcName{
             mem.getBindcName().value_or(llvm::StringRef())};
-        rewriter.replaceOpWithNewOp<AllocaOp>(mem, toTy, uniqName, bindcName,
-                                              isPinned, mem.getTypeparams(),
-                                              mem.getShape());
+        auto alignment{mem.getAlignment()};
+        auto newMem{rewriter.replaceOpWithNewOp<AllocaOp>(
+            mem, toTy, uniqName, bindcName, isPinned, mem.getTypeparams(),
+            mem.getShape())};
+        if (alignment)
+          newMem.setAlignment(*alignment);
         opIsValid = false;
       }
     } else if (auto mem = mlir::dyn_cast<AllocMemOp>(op)) {
@@ -497,9 +500,12 @@ private:
         llvm::StringRef uniqName{mem.getUniqName().value_or(llvm::StringRef())};
         llvm::StringRef bindcName{
             mem.getBindcName().value_or(llvm::StringRef())};
-        rewriter.replaceOpWithNewOp<AllocMemOp>(mem, toTy, uniqName, bindcName,
-                                                mem.getTypeparams(),
-                                                mem.getShape());
+        auto alignment{mem.getAlignment()};
+        auto newMem{rewriter.replaceOpWithNewOp<AllocMemOp>(
+            mem, toTy, uniqName, bindcName, mem.getTypeparams(),
+            mem.getShape())};
+        if (alignment)
+          newMem.setAlignment(*alignment);
         opIsValid = false;
       }
     } else if (auto coor = mlir::dyn_cast<CoordinateOp>(op)) {

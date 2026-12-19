@@ -28,3 +28,60 @@ contains
     end block
   end subroutine
 end module
+
+! A host variable whose type has an ALLOCATABLE component with the DEVICE,
+! MANAGED or UNIFIED attribute, at any depth, is treated as a MANAGED
+! variable, so the directive is ignored for it too: for a local variable, a
+! SAVE variable and a module variable alike.
+module m2
+  type t
+    real, device, allocatable :: d(:)
+  end type
+  type t2
+    type(t) :: nested
+  end type
+  type tm
+    real, managed, allocatable :: m(:)
+  end type
+  type tm2
+    type(tm) :: nested
+  end type
+  type tu
+    real, unified, allocatable :: u(:)
+  end type
+  ! A PINNED component does not make the variable a CUDA Fortran variable.
+  type tp
+    real, pinned, allocatable :: p(:)
+  end type
+  !WARNING: !DIR$ ALIGN is not yet implemented for CUDA Fortran variable 'gx' and was ignored [-Wignored-directive]
+  !dir$ align(64) :: gx
+  type(t) :: gx
+  !WARNING: !DIR$ ALIGN is not yet implemented for CUDA Fortran variable 'gm' and was ignored [-Wignored-directive]
+  !WARNING: !DIR$ ALIGN is not yet implemented for CUDA Fortran variable 'gm2' and was ignored [-Wignored-directive]
+  !WARNING: !DIR$ ALIGN is not yet implemented for CUDA Fortran variable 'gu' and was ignored [-Wignored-directive]
+  !dir$ align(64) :: gm, gm2, gu
+  type(tm) :: gm
+  type(tm2) :: gm2
+  type(tu) :: gu
+  ! No warning: the variable is aligned.
+  !dir$ align(64) :: gp
+  type(tp) :: gp
+contains
+  subroutine host()
+    !WARNING: !DIR$ ALIGN is not yet implemented for CUDA Fortran variable 'x' and was ignored [-Wignored-directive]
+    !WARNING: !DIR$ ALIGN is not yet implemented for CUDA Fortran variable 'x2' and was ignored [-Wignored-directive]
+    !dir$ align(64) :: x, x2
+    type(t) :: x
+    type(t2) :: x2
+    !WARNING: !DIR$ ALIGN is not yet implemented for CUDA Fortran variable 'xm' and was ignored [-Wignored-directive]
+    !WARNING: !DIR$ ALIGN is not yet implemented for CUDA Fortran variable 'sm' and was ignored [-Wignored-directive]
+    !dir$ align(64) :: xm, sm
+    type(tm) :: xm
+    type(tm2), save :: sm
+    ! An ordinary host variable is aligned, and so is one whose only CUDA
+    ! component is PINNED.
+    !dir$ align(64) :: y, xp
+    real :: y(10)
+    type(tp) :: xp
+  end subroutine
+end module

@@ -11264,6 +11264,8 @@ void ResolveNamesVisitor::Post(const parser::EndTypeStmt &) {
 // the module file sees it.
 void ResolveNamesVisitor::ApplyAlignDirective(
     const parser::Name &name, Symbol &symbol, std::uint64_t value) {
+  // The largest alignment that a COFF object file can express.
+  constexpr std::uint64_t maxCOFFAlignment{8192};
   Resolve(name, &symbol);
   // Detect duplicate (via iter->second) and the first use. Note that multiple
   // align directives with the same alignment value are allowed.
@@ -11315,10 +11317,14 @@ void ResolveNamesVisitor::ApplyAlignDirective(
     // by storage association.
     ignore(
         "!DIR$ ALIGN is ignored for '%s' because it is in COMMON or EQUIVALENCE storage"_warn_en_US);
-  } else if (object->cudaDataAttr() || InCUDADeviceSubprogram(currScope())) {
+  } else if (object->cudaDataAttr() || InCUDADeviceSubprogram(currScope()) ||
+      (!symbol.owner().IsDerivedType() && HasCUDAComponent(symbol))) {
     // The storage of a CUDA Fortran variable is not aligned yet. A local
     // variable of a device subprogram gets the DEVICE attribute implicitly,
-    // after the specification part.
+    // after the specification part. A variable whose type has an ALLOCATABLE
+    // ultimate component with the DEVICE, MANAGED or UNIFIED attribute is
+    // treated as a MANAGED variable, whether it is a local, a SAVE or a
+    // module variable.
     ignore(
         "!DIR$ ALIGN is not yet implemented for CUDA Fortran variable '%s' and was ignored"_warn_en_US);
   } else if (symbol.attrs().test(Attr::BIND_C)) {
@@ -11334,6 +11340,19 @@ void ResolveNamesVisitor::ApplyAlignDirective(
     // yet.
     ignore(
         "!DIR$ ALIGN is not yet implemented for component '%s' and was ignored"_warn_en_US);
+  } else if (value > maxCOFFAlignment &&
+      context().targetCharacteristics().isOSBinFormatCOFF()) {
+    // A COFF object file cannot express a section alignment above 8192 bytes
+    // (IMAGE_SCN_ALIGN_8192BYTES is the largest encoding), and the object
+    // writer aborts on a larger one. The limit applies to every variable, as
+    // it does for an alignment attribute in clang: optimization can move a
+    // stack variable into a section.
+    if (isFirstRequest) {
+      Say(name.source,
+          "!DIR$ ALIGN(%jd) on '%s' exceeds the largest alignment a COFF object file can express (%jd)"_err_en_US,
+          static_cast<std::intmax_t>(value), name.source,
+          static_cast<std::intmax_t>(maxCOFFAlignment));
+    }
   } else {
     object->set_alignment(value);
   }
