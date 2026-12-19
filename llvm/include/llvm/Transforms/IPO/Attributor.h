@@ -2682,7 +2682,7 @@ private:
   }
 
   /// Look up the liveness abstract attribute for getFunctionLiveness.
-  const AAIsDead *
+  LLVM_ABI const AAIsDead *
   lookupFunctionLiveness(const Function &F,
                          const IRPosition::CallBaseContext *CBCtx,
                          const AbstractAttribute *QueryingAA);
