@@ -21,11 +21,13 @@
 #include "Utils/AMDGPUBaseInfo.h"
 #include "llvm/CodeGen/MachineScheduler.h"
 #include "llvm/CodeGen/TargetFrameLowering.h"
+#include "llvm/IR/ConstantRange.h"
 #include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
 #include "llvm/IR/IntrinsicsR600.h"
 #include "llvm/IR/MDBuilder.h"
 #include "llvm/Option/LibraryOptions.h"
+#include "llvm/Support/MathExtras.h"
 #include <algorithm>
 
 #define OPTIONS_STRUCT_DEFS
@@ -353,6 +355,59 @@ bool AMDGPUSubtarget::makeLIDRangeMetadata(Instruction *I) const {
     MDNode *MaxWorkGroupSizeRange = MDB.createRange(Lower, Upper);
     I->setMetadata(LLVMContext::MD_range, MaxWorkGroupSizeRange);
   }
+  return true;
+}
+
+bool AMDGPUSubtarget::annotateGridIDRange(
+    CallInst &CI, ArrayRef<unsigned> MaxNumWorkgroups,
+    const AMDGPU::ClusterDimsAttr &ClusterDims) {
+  static constexpr Intrinsic::ID WorkgroupIDs[] = {
+      Intrinsic::amdgcn_workgroup_id_x, Intrinsic::amdgcn_workgroup_id_y,
+      Intrinsic::amdgcn_workgroup_id_z};
+  static constexpr Intrinsic::ID ClusterIDs[] = {
+      Intrinsic::amdgcn_cluster_id_x, Intrinsic::amdgcn_cluster_id_y,
+      Intrinsic::amdgcn_cluster_id_z};
+  static constexpr Intrinsic::ID ClusterWorkgroupIDs[] = {
+      Intrinsic::amdgcn_cluster_workgroup_id_x,
+      Intrinsic::amdgcn_cluster_workgroup_id_y,
+      Intrinsic::amdgcn_cluster_workgroup_id_z};
+
+  Intrinsic::ID ID = CI.getIntrinsicID();
+  unsigned Upper = 0;
+  for (unsigned Axis = 0; Axis < 3; ++Axis) {
+    if (ID == WorkgroupIDs[Axis]) {
+      Upper = MaxNumWorkgroups[Axis];
+      break;
+    }
+
+    if (ID != ClusterIDs[Axis] && ID != ClusterWorkgroupIDs[Axis])
+      continue;
+
+    // An unclustered launch behaves like a grid of 1x1x1 clusters.
+    unsigned Size = ClusterDims.isNoCluster() ? 1 : 0;
+    if (ClusterDims.isFixedDims())
+      Size = ClusterDims.getDims()[Axis];
+    if (!Size)
+      return false;
+
+    Upper = ID == ClusterIDs[Axis] ? divideCeil(MaxNumWorkgroups[Axis], Size)
+                                   : Size;
+    break;
+  }
+
+  if (!Upper)
+    return false;
+
+  ConstantRange Range(APInt(32, 0), APInt(32, Upper));
+  if (auto OldRange = CI.getRange()) {
+    auto Intersection = Range.exactIntersectWith(*OldRange);
+    if (!Intersection || Intersection->isEmptySet() ||
+        *Intersection == *OldRange)
+      return false;
+    Range = *Intersection;
+  }
+
+  CI.addRangeRetAttr(Range);
   return true;
 }
 
