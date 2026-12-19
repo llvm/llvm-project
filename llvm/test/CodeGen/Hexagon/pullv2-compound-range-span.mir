@@ -1,0 +1,382 @@
+# RUN: llc -enable-global-sched=true -mtriple=hexagon -run-pass=global-schedV2 \
+# RUN:   -predicate-all-inst -verify-machineinstrs %s -o - | FileCheck %s
+# RUN: llc -enable-global-sched=true -mtriple=hexagon -run-pass=global-schedV2 \
+# RUN:   -predicate-all-inst -speculate-all-inst -verify-machineinstrs %s -o - \
+# RUN:   | FileCheck %s
+#
+# A packet with a compare and a jump can take a fifth instruction if the two
+# become a compound jump. GSV2 checks the compound's branch range when it fills
+# the packet, and asserts that the compound can still be formed after
+# scheduling. The long blocks sum the words of an array, which puts the
+# compound near the end of its range.
+# These functions check that later global moves do not grow the blocks the
+# jump crosses:
+#   span_pullup: nothing is predicated into them (the transfers in bb.5 stay
+#                out of bb.1).
+#   span_split:  no critical edge is split inside them (-speculate-all-inst).
+# CHECK-LABEL: name: span_pullup
+# CHECK: bb.1:
+# CHECK-NOT: C2_cmoveit
+# CHECK: bb.2:
+# CHECK: J4_cmpeqi
+# CHECK-LABEL: name: span_split
+# CHECK: J4_
+---
+name: span_pullup
+stack:
+  - { id: 0, type: default, size: 4, alignment: 4 }
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $r1, $r2, $r3, $r4, $r5, $r6, $r7, $r22, $r29, $r31, $p1, $p2
+  bb.1:
+    successors: %bb.5(0x08000000), %bb.2(0x78000000)
+    liveins: $r1, $r2, $r3, $r4, $r5, $r6, $r7, $r22, $r29, $r31, $p1, $p2
+    $r14 = L2_loadri_io $r1, 0
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 4
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 8
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 12
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 16
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 20
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 24
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 28
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 32
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 36
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 40
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 44
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 48
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 52
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 56
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 60
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 64
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 68
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 72
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 76
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 80
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 84
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 88
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 92
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 96
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 100
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 104
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 108
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 112
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 116
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    J2_jumpt $p2, %bb.5, implicit-def $pc
+  bb.2:
+    successors: %bb.1(0x08000000), %bb.3(0x78000000)
+    liveins: $r1, $r2, $r3, $r4, $r5, $r6, $r7, $r22, $r29, $r31, $p1, $p2
+    BUNDLE implicit $r22, implicit-def $r18, implicit-def $r19, implicit-def $p0, implicit-def $pc {
+      $r18 = A2_tfrsi 0
+      $r19 = A2_tfrsi 1
+      $p0 = C2_cmpeqi $r22, 5
+      J2_jumptnew internal $p0, %bb.1, implicit-def $pc
+    }
+  bb.3:
+    successors: %bb.1, %bb.4
+    liveins: $r1, $r2, $r3, $r4, $r5, $r6, $r7, $r22, $r29, $r31, $p1, $p2
+    $r25 = L2_loadri_io $r29, 44 :: (load (s32) from %stack.0)
+    J2_jumpt $p1, %bb.1, implicit-def $pc
+  bb.4:
+    liveins: $r25, $r31, $r5, $r6, $r7
+    PS_jmpret $r31, implicit-def $pc, implicit $r25, implicit $r5, implicit $r6, implicit $r7
+  bb.5:
+    successors: %bb.2
+    liveins: $r1, $r2, $r3, $r4, $r5, $r6, $r7, $r22, $r29, $r31, $p1, $p2
+    $r5 = A2_tfrsi 7
+    $r6 = A2_tfrsi 8
+    J2_jump %bb.2, implicit-def $pc
+...
+---
+name: span_split
+stack:
+  - { id: 0, type: default, size: 4, alignment: 4 }
+body: |
+  bb.0:
+    successors: %bb.4(0x08000000), %bb.1(0x78000000)
+    liveins: $r1, $r2, $r3, $r9, $r10, $r22, $r29, $r31, $p2, $p3
+    BUNDLE implicit $r22, implicit-def $r18, implicit-def $r19, implicit-def $p0, implicit-def $pc {
+      $r18 = A2_tfrsi 0
+      $r19 = A2_tfrsi 1
+      $p0 = C2_cmpeqi $r22, 5
+      J2_jumptnew internal $p0, %bb.4, implicit-def $pc
+    }
+  bb.1:
+    successors: %bb.2
+    liveins: $r1, $r2, $r3, $r9, $r10, $r22, $r29, $r31, $p2, $p3
+    $r25 = L2_loadri_io $r29, 44 :: (load (s32) from %stack.0)
+  bb.2:
+    successors: %bb.3
+    liveins: $r1, $r2, $r3, $r9, $r10, $r22, $r29, $r31, $p2, $p3, $r25
+    $r14 = L2_loadri_io $r1, 0
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 4
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 8
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 12
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 16
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 20
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 24
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 28
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 32
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 36
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 40
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 44
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 48
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 52
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 56
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 60
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 64
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 68
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 72
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 76
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 80
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 84
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 88
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 92
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 96
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 100
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 104
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 108
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 112
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 116
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 120
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 124
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 128
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 132
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 136
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 140
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 144
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 148
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 152
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 156
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 160
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 164
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 168
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 172
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 176
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 180
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 184
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 188
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 192
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 196
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 200
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 204
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 208
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 212
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 216
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 220
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 224
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 228
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 232
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+    $r14 = L2_loadri_io $r1, 236
+    $r3 = A2_add $r3, $r14
+    $r2 = A2_xor $r2, $r14
+  bb.3:
+    successors: %bb.5
+    liveins: $r1, $r9, $r25, $r31
+    $r1 = A2_addi $r1, 1
+  bb.5:
+    liveins: $r1, $r9, $r25, $r31
+    PS_jmpret $r31, implicit-def $pc, implicit $r25, implicit $r1, implicit $r9
+  bb.4:
+    successors: %bb.8(0x40000000), %bb.6(0x40000000)
+    liveins: $r1, $r2, $r3, $r9, $r10, $r22, $r29, $r31, $p2, $p3
+    J2_jumpt $p3, %bb.8, implicit-def $pc
+  bb.6:
+    successors: %bb.3(0x40000000), %bb.7(0x40000000)
+    liveins: $r1, $r2, $r3, $r9, $r10, $r22, $r29, $r31, $p2, $p3
+    BUNDLE implicit-def $r12 {
+      $r12 = A2_tfrsi 4
+    }
+    BUNDLE implicit-def $r10 {
+      $r10 = A2_tfrsi 9
+    }
+    BUNDLE implicit-def $r13 {
+      $r13 = A2_tfrsi 5
+    }
+    J2_jumpt $p2, %bb.3, implicit-def $pc
+  bb.7:
+    liveins: $r9, $r10, $r31, $r1
+    $r9 = M2_mpyi $r10, $r10
+    PS_jmpret $r31, implicit-def $pc, implicit $r9, implicit $r1
+  bb.8:
+    liveins: $r31
+    PS_jmpret $r31, implicit-def $pc
+...

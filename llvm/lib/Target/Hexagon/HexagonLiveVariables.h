@@ -125,6 +125,9 @@ public:
   // recalculate the distance map.
   void regenerateDistanceMap(const MachineFunction &Fn);
 
+  /// Returns the size of \p MBB in bytes. BUNDLE headers have no encoding.
+  unsigned getBlockSize(const MachineBasicBlock &MBB) const;
+
 private:
   std::unique_ptr<HexagonLiveVariablesImpl> HLV;
 };

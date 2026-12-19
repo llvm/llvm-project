@@ -463,10 +463,12 @@ public:
                                   MachineInstr *InstrToSkip = nullptr);
   MachineInstr *generateCompoundIfPossible(MIInstIterType MII,
                                            MIInstIterType &GA,
-                                           MIInstIterType &GB);
+                                           MIInstIterType &GB,
+                                           unsigned BufferUsed = 0);
   // TODO: Once MCShuffler can accept bundles with five instructions remove
   // this function.
   void generateCompoundsPostSched();
+  void addSqueezedSpan(MachineInstr *Packet);
 
   // Functions to optimize for auto-and predicates
   bool failsSpecialConditions(MachineInstr *BundleMI, Register DestReg);
@@ -779,6 +781,10 @@ protected:
   // Set of bundles which have compound instructions. We need to generate
   // compound because MCShuffler rejects bundles with five instructions.
   SmallSetVector<MachineInstr *, 4> ToBeSqueezed;
+  // Blocks that the compound branch of a ToBeSqueezed packet jumps across,
+  // including its own block and its target. Moving instructions into them
+  // would grow the branch distance that generateCompoundsPostSched checks.
+  DenseSet<const MachineBasicBlock *> SqueezedSpan;
   // Ignore any post-sched opts on these MBBs.
   SmallVector<MachineBasicBlock *, 1> IgnorePostSchedOpt;
   // List of Speculated instructions inside each MBB (MBB is the destination)
@@ -1927,7 +1933,8 @@ bool GlobalScheduler::isLegalToPacketizeTogetherMI(MachineInstr *BI,
 // in HexagonInstrInfo::getCompoundOpcode.
 MachineInstr *GlobalScheduler::generateCompoundIfPossible(MIInstIterType MII,
                                                           MIInstIterType &GA,
-                                                          MIInstIterType &GB) {
+                                                          MIInstIterType &GB,
+                                                          unsigned BufferUsed) {
   assert(MII->isBundle());
   MachineInstr *NewMI = nullptr;
   MachineBasicBlock *MBB = MII->getParent();
@@ -1972,8 +1979,8 @@ MachineInstr *GlobalScheduler::generateCompoundIfPossible(MIInstIterType MII,
       // All the MIs in the HexagonII::HCG_B category have MBB as 2nd operand.
       NewMI->addOperand(GB->getOperand(1)); // The branch target.
       unsigned Dist = HLV->getDistanceBetween(MBB, GB->getOperand(1).getMBB());
-      if (!QII->isJumpWithinBranchRange(*NewMI, Dist + SafetyBuffer +
-                                                    SafetyBufferDelta)) {
+      if (!QII->isJumpWithinBranchRange(
+              *NewMI, Dist + SafetyBuffer + SafetyBufferDelta - BufferUsed)) {
         NewMI->eraseFromBundle();
         LLVM_DEBUG(dbgs() << ".....NO (Branch too far, cannot form)";);
         return nullptr;
@@ -1984,12 +1991,36 @@ MachineInstr *GlobalScheduler::generateCompoundIfPossible(MIInstIterType MII,
   return NewMI;
 }
 
+// Record the blocks from Packet's block to its branch target in layout order.
+void GlobalScheduler::addSqueezedSpan(MachineInstr *Packet) {
+  MachineBasicBlock *MBB = Packet->getParent();
+  MachineBasicBlock *Target = nullptr;
+  for (auto I = std::next(Packet->getIterator());
+       I != MBB->instr_end() && I->isInsideBundle(); ++I)
+    if (I->isBranch() && I->getNumOperands() > 1 && I->getOperand(1).isMBB())
+      Target = I->getOperand(1).getMBB();
+  SqueezedSpan.insert(MBB);
+  if (!Target || Target == MBB)
+    return;
+  bool InSpan = false;
+  for (MachineBasicBlock &B : MF) {
+    bool IsEnd = &B == MBB || &B == Target;
+    if (IsEnd)
+      InSpan = !InSpan;
+    if (InSpan || IsEnd)
+      SqueezedSpan.insert(&B);
+  }
+}
+
 void GlobalScheduler::generateCompoundsPostSched() {
   for (MachineInstr *Packet : ToBeSqueezed) {
     auto MBB = Packet->getParent();
     MIInstIterType GA = MBB->instr_end(), GB = MBB->instr_end();
-    [[maybe_unused]] MachineInstr *NewMI =
-        generateCompoundIfPossible(Packet->getIterator(), GA, GB);
+    // The squeezed instruction was added after the range check in
+    // getResourcesReadyForBundle, so take its size out of the safety buffer.
+    // It cannot be extended: canReserveResources rejects that.
+    [[maybe_unused]] MachineInstr *NewMI = generateCompoundIfPossible(
+        Packet->getIterator(), GA, GB, HEXAGON_INSTR_SIZE);
     assert(NewMI && "Wrong Analysis of compound packets.");
     GA->eraseFromBundle();
     GB->eraseFromBundle();
@@ -2264,6 +2295,12 @@ void GlobalScheduler::packetize() {
     MachineBasicBlock *MBB = (*PacketOpp)->getParent();
     if (!DoneMBBs.insert(MBB->getNumber()).second)
       continue;
+    // The packetizer can add a post-increment to an offset that then needs a
+    // constant extender (see HexagonPacketizerList::updateOffset). Charge that
+    // growth inside a squeezed compound's branch span to SafetyBufferDelta,
+    // like a block moved there.
+    bool InSqueezedSpan = SqueezedSpan.contains(MBB);
+    unsigned OldSize = InSqueezedSpan ? HLV->getBlockSize(*MBB) : 0;
     MachineBasicBlock::iterator RegionBeg = MBB->begin();
     MachineBasicBlock::iterator RegionEnd = std::next(RegionBeg);
     for (; RegionBeg != MBB->end(); RegionBeg = RegionEnd) {
@@ -2281,6 +2318,8 @@ void GlobalScheduler::packetize() {
         continue;
       Packetizer.PacketizeMIs(MBB, RegionBeg, RegionEnd);
     }
+    if (InSqueezedSpan)
+      SafetyBufferDelta -= static_cast<int>(HLV->getBlockSize(*MBB) - OldSize);
   }
   Packetizer.unpacketizeSoloInstrs(MF);
 }
@@ -4043,9 +4082,8 @@ void GlobalScheduler::globalPullup(SchedulingRegion &SR) {
   // Start from the bottom of the scheduling region (Bottom-up scheduling)
   SchedulingRegion::reverse_iterator BlockI = SR.rbegin();
   assert(!SR.empty() && "Empty scheduling region!");
-  DenseSet<const MachineBasicBlock *> IgnoreBlocks;
   for (++BlockI; BlockI != SR.rend(); ++BlockI) {
-    if (IgnoreBlocks.find(*BlockI) != IgnoreBlocks.end())
+    if (SqueezedSpan.contains(*BlockI))
       continue;
     SchedulingRegion::reverse_iterator SrcBlock = BlockI - 1;
     LLVM_DEBUG(dbgs() << "\n\t\t*****Speculating MIs from "
@@ -4085,7 +4123,7 @@ void GlobalScheduler::globalPullup(SchedulingRegion &SR) {
   }
   BlockI = SR.rbegin();
   for (++BlockI; BlockI != SR.rend(); ++BlockI) {
-    if (IgnoreBlocks.find(*BlockI) != IgnoreBlocks.end())
+    if (SqueezedSpan.contains(*BlockI))
       continue;
     SchedulingRegion::reverse_iterator SrcBlock = BlockI - 1;
     LLVM_DEBUG(dbgs() << "\n\t\t*****Predicating MIs from "
@@ -4121,8 +4159,8 @@ void GlobalScheduler::globalPullup(SchedulingRegion &SR) {
           // added to ensure consistency in resources available in bundle which
           // uses packetizer to track resources and the packetizer does not
           // validate more than four instructions in a bundle.
-          IgnoreBlocks.insert(*BlockI);
           ToBeSqueezed.insert(&*TargetPacket);
+          addSqueezedSpan(&*TargetPacket);
           // Prevent any subsequent e.g. optimizations as well.
           IgnorePostSchedOpt.push_back(*BlockI);
           LLVM_DEBUG(dbgs() << "\nIgnoring " << printMBBReference(**BlockI)
@@ -4489,7 +4527,7 @@ bool GlobalScheduler::lastChanceGlobalPullup(
         }))
       continue;
 
-    if (Pred) {
+    if (Pred && !SqueezedSpan.contains(Pred)) {
       auto TargetPacket = findInsertPtSpec(Cand.first, Pred, false, true);
       if (TargetPacket != Pred->end()) {
         // We have the packet to which to copy.
@@ -4795,7 +4833,8 @@ bool GlobalScheduler::preciousMICanBeSpeculated(MachineInstr *MI,
   MachineBasicBlock *LP = nullptr;
   if (OtherBB->pred_size() > 1) {
     LP = shouldSplitCriticalEdge(DstBB, OtherBB);
-    if (!LP)
+    // The new block and jumps would grow a squeezed compound's distance.
+    if (!LP || SqueezedSpan.contains(OtherBB) || SqueezedSpan.contains(LP))
       return false;
     LLVM_DEBUG(dbgs() << "\nCritical edge will be split during speculation.";);
   }
