@@ -7,7 +7,6 @@
 //===----------------------------------------------------------------------===//
 
 #include "RegisterContextDarwin_arm64.h"
-#include "lldb/Register/ARM64/EHFrame.h"
 
 #include "lldb/Register/ARM64/DWARF.h"
 #include "lldb/Register/ARM64/ID.h"
@@ -20,13 +19,13 @@
 
 #include "RegisterContextDarwinConstants.h"
 
+#include "lldb/Register/RegisterValue.h"
 #include "lldb/Target/Process.h"
 #include "lldb/Target/Thread.h"
 #include "lldb/Utility/DataBufferHeap.h"
 #include "lldb/Utility/DataExtractor.h"
 #include "lldb/Utility/Endian.h"
 #include "lldb/Utility/Log.h"
-#include "lldb/Register/RegisterValue.h"
 #include "lldb/Utility/Scalar.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/Compiler.h"
@@ -36,87 +35,30 @@
 #include <memory>
 
 #if defined(__APPLE__) && (defined(__arm64__) || defined(__aarch64__))
-#include <sys/types.h>
 #include <sys/sysctl.h>
+#include <sys/types.h>
 #endif
 
 #include "lldb/Register/ARM64/DWARF.h"
 
-namespace dwarf_regs = lldb_private::registers::arm64::dwarf;
+namespace buffer = lldb_private::registers::arm64::darwin::buffer;
 namespace reg_ids = lldb_private::registers::arm64::id;
 using namespace lldb;
 using namespace lldb_private;
 
-#define GPR_OFFSET(idx) ((idx)*8)
-#define GPR_OFFSET_NAME(reg)                                                   \
-  (LLVM_EXTENSION offsetof(RegisterContextDarwin_arm64::GPR, reg))
-
-#define FPU_OFFSET(idx) ((idx)*16 + sizeof(RegisterContextDarwin_arm64::GPR))
-#define FPU_OFFSET_NAME(reg)                                                   \
-  (LLVM_EXTENSION offsetof(RegisterContextDarwin_arm64::FPU, reg))
-
-#define EXC_OFFSET_NAME(reg)                                                   \
-  (LLVM_EXTENSION offsetof(RegisterContextDarwin_arm64::EXC, reg) +            \
-   sizeof(RegisterContextDarwin_arm64::GPR) +                                  \
-   sizeof(RegisterContextDarwin_arm64::FPU))
-#define DBG_OFFSET_NAME(reg)                                                   \
-  (LLVM_EXTENSION offsetof(RegisterContextDarwin_arm64::DBG, reg) +            \
-   sizeof(RegisterContextDarwin_arm64::GPR) +                                  \
-   sizeof(RegisterContextDarwin_arm64::FPU) +                                  \
-   sizeof(RegisterContextDarwin_arm64::EXC))
-
-#define DEFINE_DBG(reg, i)                                                     \
-  #reg, NULL,                                                                  \
-      sizeof(((RegisterContextDarwin_arm64::DBG *) NULL)->reg[i]),             \
-              DBG_OFFSET_NAME(reg[i]), eEncodingUint, eFormatHex,              \
-                              {LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,       \
-                               LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,       \
-                               LLDB_INVALID_REGNUM },                          \
-                               NULL, NULL, NULL
 #define REG_CONTEXT_SIZE                                                       \
   (sizeof(RegisterContextDarwin_arm64::GPR) +                                  \
    sizeof(RegisterContextDarwin_arm64::FPU) +                                  \
    sizeof(RegisterContextDarwin_arm64::EXC))
 
-// Include RegisterInfos_arm64 to declare our g_register_infos_arm64 structure.
-#define DECLARE_REGISTER_INFOS_ARM64_STRUCT
-#include "Register/Arch/RegisterInfos_arm64.h"
-#undef DECLARE_REGISTER_INFOS_ARM64_STRUCT
-
-// General purpose registers
-static uint32_t g_gpr_regnums[] = {
-    reg_ids::gpr_x0,  reg_ids::gpr_x1,  reg_ids::gpr_x2,  reg_ids::gpr_x3,
-    reg_ids::gpr_x4,  reg_ids::gpr_x5,  reg_ids::gpr_x6,  reg_ids::gpr_x7,
-    reg_ids::gpr_x8,  reg_ids::gpr_x9,  reg_ids::gpr_x10, reg_ids::gpr_x11,
-    reg_ids::gpr_x12, reg_ids::gpr_x13, reg_ids::gpr_x14, reg_ids::gpr_x15,
-    reg_ids::gpr_x16, reg_ids::gpr_x17, reg_ids::gpr_x18, reg_ids::gpr_x19,
-    reg_ids::gpr_x20, reg_ids::gpr_x21, reg_ids::gpr_x22, reg_ids::gpr_x23,
-    reg_ids::gpr_x24, reg_ids::gpr_x25, reg_ids::gpr_x26, reg_ids::gpr_x27,
-    reg_ids::gpr_x28, reg_ids::gpr_fp,  reg_ids::gpr_lr,  reg_ids::gpr_sp,
-    reg_ids::gpr_pc,  reg_ids::gpr_cpsr};
-
-// Floating point registers
-static uint32_t g_fpu_regnums[] = {
-    reg_ids::fpu_v0,   reg_ids::fpu_v1,  reg_ids::fpu_v2,  reg_ids::fpu_v3,
-    reg_ids::fpu_v4,   reg_ids::fpu_v5,  reg_ids::fpu_v6,  reg_ids::fpu_v7,
-    reg_ids::fpu_v8,   reg_ids::fpu_v9,  reg_ids::fpu_v10, reg_ids::fpu_v11,
-    reg_ids::fpu_v12,  reg_ids::fpu_v13, reg_ids::fpu_v14, reg_ids::fpu_v15,
-    reg_ids::fpu_v16,  reg_ids::fpu_v17, reg_ids::fpu_v18, reg_ids::fpu_v19,
-    reg_ids::fpu_v20,  reg_ids::fpu_v21, reg_ids::fpu_v22, reg_ids::fpu_v23,
-    reg_ids::fpu_v24,  reg_ids::fpu_v25, reg_ids::fpu_v26, reg_ids::fpu_v27,
-    reg_ids::fpu_v28,  reg_ids::fpu_v29, reg_ids::fpu_v30, reg_ids::fpu_v31,
-    reg_ids::fpu_fpsr, reg_ids::fpu_fpcr};
-
-// Exception registers
-
-static uint32_t g_exc_regnums[] = {reg_ids::exc_far, reg_ids::exc_esr,
-                                   reg_ids::exc_exception};
-
-static size_t k_num_register_infos = std::size(g_register_infos_arm64_le);
-
 RegisterContextDarwin_arm64::RegisterContextDarwin_arm64(
     Thread &thread, uint32_t concrete_frame_idx)
-    : ThreadRegisterContext(thread, concrete_frame_idx), gpr(), fpu(), exc(), dbg() {
+    : ThreadRegisterContext(thread, concrete_frame_idx), gpr(), fpu(), exc(),
+      dbg() {
+  static const auto layout =
+      llvm::cantFail(registers::arm64::darwin::CreateLayout());
+  SetRegisterLayout(layout);
+
   uint32_t i;
   for (i = 0; i < kNumErrors; i++) {
     gpr_errs[i] = -1;
@@ -129,65 +71,6 @@ RegisterContextDarwin_arm64::~RegisterContextDarwin_arm64() = default;
 
 void RegisterContextDarwin_arm64::InvalidateAllRegisters() {
   InvalidateAllRegisterStates();
-}
-
-size_t RegisterContextDarwin_arm64::GetRegisterCount() {
-  assert(k_num_register_infos == reg_ids::k_num_registers);
-  return reg_ids::k_num_registers;
-}
-
-const RegisterInfo *
-RegisterContextDarwin_arm64::GetRegisterInfoAtIndex(size_t reg) {
-  assert(k_num_register_infos == reg_ids::k_num_registers);
-  if (reg < reg_ids::k_num_registers)
-    return &g_register_infos_arm64_le[reg];
-  return nullptr;
-}
-
-size_t RegisterContextDarwin_arm64::GetRegisterInfosCount() {
-  return k_num_register_infos;
-}
-
-const RegisterInfo *RegisterContextDarwin_arm64::GetRegisterInfos() {
-  return g_register_infos_arm64_le;
-}
-
-// Number of registers in each register set
-const size_t k_num_gpr_registers = std::size(g_gpr_regnums);
-const size_t k_num_fpu_registers = std::size(g_fpu_regnums);
-const size_t k_num_exc_registers = std::size(g_exc_regnums);
-
-// Register set definitions. The first definitions at register set index of
-// zero is for all registers, followed by other registers sets. The register
-// information for the all register set need not be filled in.
-static const RegisterSet g_reg_sets[] = {
-    {
-        "General Purpose Registers", "gpr", k_num_gpr_registers, g_gpr_regnums,
-    },
-    {"Floating Point Registers", "fpu", k_num_fpu_registers, g_fpu_regnums},
-    {"Exception State Registers", "exc", k_num_exc_registers, g_exc_regnums}};
-
-const size_t k_num_regsets = std::size(g_reg_sets);
-
-size_t RegisterContextDarwin_arm64::GetRegisterSetCount() {
-  return k_num_regsets;
-}
-
-const RegisterSet *RegisterContextDarwin_arm64::GetRegisterSet(size_t reg_set) {
-  if (reg_set < k_num_regsets)
-    return &g_reg_sets[reg_set];
-  return nullptr;
-}
-
-// Register information definitions for arm64
-int RegisterContextDarwin_arm64::GetSetForNativeRegNum(uint32_t reg) {
-  if (reg < reg_ids::fpu_v0)
-    return GPRRegSet;
-  else if (reg < reg_ids::exc_far)
-    return FPURegSet;
-  else if (reg < reg_ids::k_num_registers)
-    return EXCRegSet;
-  return -1;
 }
 
 int RegisterContextDarwin_arm64::ReadGPR(bool force) {
@@ -312,358 +195,66 @@ void RegisterContextDarwin_arm64::LogDBGRegisters(Log *log, const DBG &dbg) {
   }
 }
 
-bool RegisterContextDarwin_arm64::ReadRegister(const RegisterInfo *reg_info,
-                                               RegisterValue &value) {
-  const uint32_t reg = reg_info->kinds[eRegisterKindLLDB];
-  int set = RegisterContextDarwin_arm64::GetSetForNativeRegNum(reg);
+llvm::Expected<RegisterValue>
+RegisterContextDarwin_arm64::ReadRegister(RegisterID id) {
+  if (!GetSchema()->Find(id))
+    return llvm::createStringError("unknown register ID");
+  // Preserve the register views supported by the Darwin context.
+  if (id >= RegisterID{reg_ids::fpu_s13} && id <= RegisterID{reg_ids::fpu_s15})
+    return llvm::createStringError("register value is unavailable");
 
-  if (set == -1)
-    return false;
+  auto required =
+      GetLayout().GetRequiredBuffers(id, RegisterLayout::Access::Read);
+  if (!required)
+    return required.takeError();
+  for (RegisterBufferID set_id : *required)
+    if (set_id == buffer::DBG ||
+        ReadRegisterSet(static_cast<uint32_t>(set_id), false) != 0)
+      return llvm::createStringError("register value is unavailable");
 
-  if (ReadRegisterSet(set, false) != KERN_SUCCESS)
-    return false;
-
-  switch (reg) {
-  case reg_ids::gpr_x0:
-  case reg_ids::gpr_x1:
-  case reg_ids::gpr_x2:
-  case reg_ids::gpr_x3:
-  case reg_ids::gpr_x4:
-  case reg_ids::gpr_x5:
-  case reg_ids::gpr_x6:
-  case reg_ids::gpr_x7:
-  case reg_ids::gpr_x8:
-  case reg_ids::gpr_x9:
-  case reg_ids::gpr_x10:
-  case reg_ids::gpr_x11:
-  case reg_ids::gpr_x12:
-  case reg_ids::gpr_x13:
-  case reg_ids::gpr_x14:
-  case reg_ids::gpr_x15:
-  case reg_ids::gpr_x16:
-  case reg_ids::gpr_x17:
-  case reg_ids::gpr_x18:
-  case reg_ids::gpr_x19:
-  case reg_ids::gpr_x20:
-  case reg_ids::gpr_x21:
-  case reg_ids::gpr_x22:
-  case reg_ids::gpr_x23:
-  case reg_ids::gpr_x24:
-  case reg_ids::gpr_x25:
-  case reg_ids::gpr_x26:
-  case reg_ids::gpr_x27:
-  case reg_ids::gpr_x28:
-    value.SetUInt64(gpr.x[reg - reg_ids::gpr_x0]);
-    break;
-  case reg_ids::gpr_fp:
-    value.SetUInt64(gpr.fp);
-    break;
-  case reg_ids::gpr_sp:
-    value.SetUInt64(gpr.sp);
-    break;
-  case reg_ids::gpr_lr:
-    value.SetUInt64(gpr.lr);
-    break;
-  case reg_ids::gpr_pc:
-    value.SetUInt64(gpr.pc);
-    break;
-  case reg_ids::gpr_cpsr:
-    value.SetUInt64(gpr.cpsr);
-    break;
-
-  case reg_ids::gpr_w0:
-  case reg_ids::gpr_w1:
-  case reg_ids::gpr_w2:
-  case reg_ids::gpr_w3:
-  case reg_ids::gpr_w4:
-  case reg_ids::gpr_w5:
-  case reg_ids::gpr_w6:
-  case reg_ids::gpr_w7:
-  case reg_ids::gpr_w8:
-  case reg_ids::gpr_w9:
-  case reg_ids::gpr_w10:
-  case reg_ids::gpr_w11:
-  case reg_ids::gpr_w12:
-  case reg_ids::gpr_w13:
-  case reg_ids::gpr_w14:
-  case reg_ids::gpr_w15:
-  case reg_ids::gpr_w16:
-  case reg_ids::gpr_w17:
-  case reg_ids::gpr_w18:
-  case reg_ids::gpr_w19:
-  case reg_ids::gpr_w20:
-  case reg_ids::gpr_w21:
-  case reg_ids::gpr_w22:
-  case reg_ids::gpr_w23:
-  case reg_ids::gpr_w24:
-  case reg_ids::gpr_w25:
-  case reg_ids::gpr_w26:
-  case reg_ids::gpr_w27:
-  case reg_ids::gpr_w28: {
-    ProcessSP process_sp(m_thread.GetProcess());
-    if (process_sp.get()) {
-      DataExtractor regdata(&gpr.x[reg - reg_ids::gpr_w0], 8,
-                            process_sp->GetByteOrder(),
-                            process_sp->GetAddressByteSize());
-      offset_t offset = 0;
-      uint64_t retval = regdata.GetMaxU64(&offset, 8);
-      uint32_t retval_lower32 = static_cast<uint32_t>(retval & 0xffffffff);
-      value.SetUInt32(retval_lower32);
-    }
-  } break;
-
-  case reg_ids::fpu_v0:
-  case reg_ids::fpu_v1:
-  case reg_ids::fpu_v2:
-  case reg_ids::fpu_v3:
-  case reg_ids::fpu_v4:
-  case reg_ids::fpu_v5:
-  case reg_ids::fpu_v6:
-  case reg_ids::fpu_v7:
-  case reg_ids::fpu_v8:
-  case reg_ids::fpu_v9:
-  case reg_ids::fpu_v10:
-  case reg_ids::fpu_v11:
-  case reg_ids::fpu_v12:
-  case reg_ids::fpu_v13:
-  case reg_ids::fpu_v14:
-  case reg_ids::fpu_v15:
-  case reg_ids::fpu_v16:
-  case reg_ids::fpu_v17:
-  case reg_ids::fpu_v18:
-  case reg_ids::fpu_v19:
-  case reg_ids::fpu_v20:
-  case reg_ids::fpu_v21:
-  case reg_ids::fpu_v22:
-  case reg_ids::fpu_v23:
-  case reg_ids::fpu_v24:
-  case reg_ids::fpu_v25:
-  case reg_ids::fpu_v26:
-  case reg_ids::fpu_v27:
-  case reg_ids::fpu_v28:
-  case reg_ids::fpu_v29:
-  case reg_ids::fpu_v30:
-  case reg_ids::fpu_v31:
-    value.SetBytes(fpu.v[reg - reg_ids::fpu_v0].bytes, reg_info->byte_size,
-                   endian::InlHostByteOrder());
-    break;
-
-  case reg_ids::fpu_s0:
-  case reg_ids::fpu_s1:
-  case reg_ids::fpu_s2:
-  case reg_ids::fpu_s3:
-  case reg_ids::fpu_s4:
-  case reg_ids::fpu_s5:
-  case reg_ids::fpu_s6:
-  case reg_ids::fpu_s7:
-  case reg_ids::fpu_s8:
-  case reg_ids::fpu_s9:
-  case reg_ids::fpu_s10:
-  case reg_ids::fpu_s11:
-  case reg_ids::fpu_s12:
-  case reg_ids::fpu_s13:
-  case reg_ids::fpu_s14:
-  case reg_ids::fpu_s15:
-  case reg_ids::fpu_s16:
-  case reg_ids::fpu_s17:
-  case reg_ids::fpu_s18:
-  case reg_ids::fpu_s19:
-  case reg_ids::fpu_s20:
-  case reg_ids::fpu_s21:
-  case reg_ids::fpu_s22:
-  case reg_ids::fpu_s23:
-  case reg_ids::fpu_s24:
-  case reg_ids::fpu_s25:
-  case reg_ids::fpu_s26:
-  case reg_ids::fpu_s27:
-  case reg_ids::fpu_s28:
-  case reg_ids::fpu_s29:
-  case reg_ids::fpu_s30:
-  case reg_ids::fpu_s31: {
-    ProcessSP process_sp(m_thread.GetProcess());
-    if (process_sp.get()) {
-      DataExtractor regdata(&fpu.v[reg - reg_ids::fpu_s0], 4,
-                            process_sp->GetByteOrder(),
-                            process_sp->GetAddressByteSize());
-      offset_t offset = 0;
-      value.SetFloat(regdata.GetFloat(&offset));
-    }
-  } break;
-
-  case reg_ids::fpu_d0:
-  case reg_ids::fpu_d1:
-  case reg_ids::fpu_d2:
-  case reg_ids::fpu_d3:
-  case reg_ids::fpu_d4:
-  case reg_ids::fpu_d5:
-  case reg_ids::fpu_d6:
-  case reg_ids::fpu_d7:
-  case reg_ids::fpu_d8:
-  case reg_ids::fpu_d9:
-  case reg_ids::fpu_d10:
-  case reg_ids::fpu_d11:
-  case reg_ids::fpu_d12:
-  case reg_ids::fpu_d13:
-  case reg_ids::fpu_d14:
-  case reg_ids::fpu_d15:
-  case reg_ids::fpu_d16:
-  case reg_ids::fpu_d17:
-  case reg_ids::fpu_d18:
-  case reg_ids::fpu_d19:
-  case reg_ids::fpu_d20:
-  case reg_ids::fpu_d21:
-  case reg_ids::fpu_d22:
-  case reg_ids::fpu_d23:
-  case reg_ids::fpu_d24:
-  case reg_ids::fpu_d25:
-  case reg_ids::fpu_d26:
-  case reg_ids::fpu_d27:
-  case reg_ids::fpu_d28:
-  case reg_ids::fpu_d29:
-  case reg_ids::fpu_d30:
-  case reg_ids::fpu_d31: {
-    ProcessSP process_sp(m_thread.GetProcess());
-    if (process_sp.get()) {
-      DataExtractor regdata(&fpu.v[reg - reg_ids::fpu_d0], 8,
-                            process_sp->GetByteOrder(),
-                            process_sp->GetAddressByteSize());
-      offset_t offset = 0;
-      value.SetDouble(regdata.GetDouble(&offset));
-    }
-  } break;
-
-  case reg_ids::fpu_fpsr:
-    value.SetUInt32(fpu.fpsr);
-    break;
-
-  case reg_ids::fpu_fpcr:
-    value.SetUInt32(fpu.fpcr);
-    break;
-
-  case reg_ids::exc_exception:
-    value.SetUInt32(exc.exception);
-    break;
-  case reg_ids::exc_esr:
-    value.SetUInt32(exc.esr);
-    break;
-  case reg_ids::exc_far:
-    value.SetUInt64(exc.far);
-    break;
-
-  default:
-    value.SetValueToInvalid();
-    return false;
-  }
-  return true;
+  const RegisterBuffer buffers[] = {
+      {buffer::GPR, {reinterpret_cast<const uint8_t *>(&gpr), sizeof(gpr)}},
+      {buffer::FPR, {reinterpret_cast<const uint8_t *>(&fpu), sizeof(fpu)}},
+      {buffer::EXC, {reinterpret_cast<const uint8_t *>(&exc), sizeof(exc)}},
+      {buffer::DBG, {reinterpret_cast<const uint8_t *>(&dbg), sizeof(dbg)}},
+  };
+  return GetLayout().Read(id, buffers);
 }
 
-bool RegisterContextDarwin_arm64::WriteRegister(const RegisterInfo *reg_info,
-                                                const RegisterValue &value) {
-  const uint32_t reg = reg_info->kinds[eRegisterKindLLDB];
-  int set = GetSetForNativeRegNum(reg);
+llvm::Error
+RegisterContextDarwin_arm64::WriteRegister(RegisterID id,
+                                           const RegisterValue &value) {
+  if (!GetSchema()->Find(id))
+    return llvm::createStringError("unknown register ID");
+  // Preserve the existing restriction on writes through subregister views.
+  if ((id >= RegisterID{reg_ids::gpr_w0} &&
+       id <= RegisterID{reg_ids::gpr_w28}) ||
+      (id >= RegisterID{reg_ids::fpu_s0} && id <= RegisterID{reg_ids::fpu_d31}))
+    return llvm::createStringError("register write is unavailable");
 
-  if (set == -1)
-    return false;
+  auto required =
+      GetLayout().GetRequiredBuffers(id, RegisterLayout::Access::Write);
+  if (!required)
+    return required.takeError();
+  for (RegisterBufferID set_id : *required)
+    if (set_id == buffer::DBG ||
+        ReadRegisterSet(static_cast<uint32_t>(set_id), false) != 0)
+      return llvm::createStringError("register write is unavailable");
 
-  if (ReadRegisterSet(set, false) != KERN_SUCCESS)
-    return false;
+  const MutableRegisterBuffer buffers[] = {
+      {buffer::GPR, {reinterpret_cast<uint8_t *>(&gpr), sizeof(gpr)}},
+      {buffer::FPR, {reinterpret_cast<uint8_t *>(&fpu), sizeof(fpu)}},
+      {buffer::EXC, {reinterpret_cast<uint8_t *>(&exc), sizeof(exc)}},
+      {buffer::DBG, {reinterpret_cast<uint8_t *>(&dbg), sizeof(dbg)}},
+  };
+  if (auto error = GetLayout().Write(id, value, buffers))
+    return error;
 
-  switch (reg) {
-  case reg_ids::gpr_x0:
-  case reg_ids::gpr_x1:
-  case reg_ids::gpr_x2:
-  case reg_ids::gpr_x3:
-  case reg_ids::gpr_x4:
-  case reg_ids::gpr_x5:
-  case reg_ids::gpr_x6:
-  case reg_ids::gpr_x7:
-  case reg_ids::gpr_x8:
-  case reg_ids::gpr_x9:
-  case reg_ids::gpr_x10:
-  case reg_ids::gpr_x11:
-  case reg_ids::gpr_x12:
-  case reg_ids::gpr_x13:
-  case reg_ids::gpr_x14:
-  case reg_ids::gpr_x15:
-  case reg_ids::gpr_x16:
-  case reg_ids::gpr_x17:
-  case reg_ids::gpr_x18:
-  case reg_ids::gpr_x19:
-  case reg_ids::gpr_x20:
-  case reg_ids::gpr_x21:
-  case reg_ids::gpr_x22:
-  case reg_ids::gpr_x23:
-  case reg_ids::gpr_x24:
-  case reg_ids::gpr_x25:
-  case reg_ids::gpr_x26:
-  case reg_ids::gpr_x27:
-  case reg_ids::gpr_x28:
-  case reg_ids::gpr_fp:
-  case reg_ids::gpr_sp:
-  case reg_ids::gpr_lr:
-  case reg_ids::gpr_pc:
-  case reg_ids::gpr_cpsr:
-    gpr.x[reg - reg_ids::gpr_x0] = value.GetAsUInt64();
-    break;
+  for (RegisterBufferID set_id : *required)
+    if (WriteRegisterSet(static_cast<uint32_t>(set_id)) != 0)
+      return llvm::createStringError("register write failed");
 
-  case reg_ids::fpu_v0:
-  case reg_ids::fpu_v1:
-  case reg_ids::fpu_v2:
-  case reg_ids::fpu_v3:
-  case reg_ids::fpu_v4:
-  case reg_ids::fpu_v5:
-  case reg_ids::fpu_v6:
-  case reg_ids::fpu_v7:
-  case reg_ids::fpu_v8:
-  case reg_ids::fpu_v9:
-  case reg_ids::fpu_v10:
-  case reg_ids::fpu_v11:
-  case reg_ids::fpu_v12:
-  case reg_ids::fpu_v13:
-  case reg_ids::fpu_v14:
-  case reg_ids::fpu_v15:
-  case reg_ids::fpu_v16:
-  case reg_ids::fpu_v17:
-  case reg_ids::fpu_v18:
-  case reg_ids::fpu_v19:
-  case reg_ids::fpu_v20:
-  case reg_ids::fpu_v21:
-  case reg_ids::fpu_v22:
-  case reg_ids::fpu_v23:
-  case reg_ids::fpu_v24:
-  case reg_ids::fpu_v25:
-  case reg_ids::fpu_v26:
-  case reg_ids::fpu_v27:
-  case reg_ids::fpu_v28:
-  case reg_ids::fpu_v29:
-  case reg_ids::fpu_v30:
-  case reg_ids::fpu_v31:
-    ::memcpy(fpu.v[reg - reg_ids::fpu_v0].bytes, value.GetBytes(),
-             value.GetByteSize());
-    break;
-
-  case reg_ids::fpu_fpsr:
-    fpu.fpsr = value.GetAsUInt32();
-    break;
-
-  case reg_ids::fpu_fpcr:
-    fpu.fpcr = value.GetAsUInt32();
-    break;
-
-  case reg_ids::exc_exception:
-    exc.exception = value.GetAsUInt32();
-    break;
-  case reg_ids::exc_esr:
-    exc.esr = value.GetAsUInt32();
-    break;
-  case reg_ids::exc_far:
-    exc.far = value.GetAsUInt64();
-    break;
-
-  default:
-    return false;
-  }
-  return WriteRegisterSet(set) == KERN_SUCCESS;
+  return llvm::Error::success();
 }
 
 bool RegisterContextDarwin_arm64::ReadAllRegisterValues(
@@ -705,236 +296,6 @@ bool RegisterContextDarwin_arm64::WriteAllRegisterValues(
     return success_count == 3;
   }
   return false;
-}
-
-uint32_t RegisterContextDarwin_arm64::ConvertRegisterKindToRegisterNumber(
-    RegisterKind kind, uint32_t reg) {
-  if (kind == eRegisterKindGeneric) {
-    switch (reg) {
-    case LLDB_REGNUM_GENERIC_PC:
-      return reg_ids::gpr_pc;
-    case LLDB_REGNUM_GENERIC_SP:
-      return reg_ids::gpr_sp;
-    case LLDB_REGNUM_GENERIC_FP:
-      return reg_ids::gpr_fp;
-    case LLDB_REGNUM_GENERIC_RA:
-      return reg_ids::gpr_lr;
-    case LLDB_REGNUM_GENERIC_FLAGS:
-      return reg_ids::gpr_cpsr;
-    default:
-      break;
-    }
-  } else if (kind == eRegisterKindDWARF) {
-    switch (reg) {
-    case dwarf_regs::x0:
-      return reg_ids::gpr_x0;
-    case dwarf_regs::x1:
-      return reg_ids::gpr_x1;
-    case dwarf_regs::x2:
-      return reg_ids::gpr_x2;
-    case dwarf_regs::x3:
-      return reg_ids::gpr_x3;
-    case dwarf_regs::x4:
-      return reg_ids::gpr_x4;
-    case dwarf_regs::x5:
-      return reg_ids::gpr_x5;
-    case dwarf_regs::x6:
-      return reg_ids::gpr_x6;
-    case dwarf_regs::x7:
-      return reg_ids::gpr_x7;
-    case dwarf_regs::x8:
-      return reg_ids::gpr_x8;
-    case dwarf_regs::x9:
-      return reg_ids::gpr_x9;
-    case dwarf_regs::x10:
-      return reg_ids::gpr_x10;
-    case dwarf_regs::x11:
-      return reg_ids::gpr_x11;
-    case dwarf_regs::x12:
-      return reg_ids::gpr_x12;
-    case dwarf_regs::x13:
-      return reg_ids::gpr_x13;
-    case dwarf_regs::x14:
-      return reg_ids::gpr_x14;
-    case dwarf_regs::x15:
-      return reg_ids::gpr_x15;
-    case dwarf_regs::x16:
-      return reg_ids::gpr_x16;
-    case dwarf_regs::x17:
-      return reg_ids::gpr_x17;
-    case dwarf_regs::x18:
-      return reg_ids::gpr_x18;
-    case dwarf_regs::x19:
-      return reg_ids::gpr_x19;
-    case dwarf_regs::x20:
-      return reg_ids::gpr_x20;
-    case dwarf_regs::x21:
-      return reg_ids::gpr_x21;
-    case dwarf_regs::x22:
-      return reg_ids::gpr_x22;
-    case dwarf_regs::x23:
-      return reg_ids::gpr_x23;
-    case dwarf_regs::x24:
-      return reg_ids::gpr_x24;
-    case dwarf_regs::x25:
-      return reg_ids::gpr_x25;
-    case dwarf_regs::x26:
-      return reg_ids::gpr_x26;
-    case dwarf_regs::x27:
-      return reg_ids::gpr_x27;
-    case dwarf_regs::x28:
-      return reg_ids::gpr_x28;
-
-    case dwarf_regs::fp:
-      return reg_ids::gpr_fp;
-    case dwarf_regs::sp:
-      return reg_ids::gpr_sp;
-    case dwarf_regs::lr:
-      return reg_ids::gpr_lr;
-    case dwarf_regs::pc:
-      return reg_ids::gpr_pc;
-
-    case dwarf_regs::v0:
-      return reg_ids::fpu_v0;
-    case dwarf_regs::v1:
-      return reg_ids::fpu_v1;
-    case dwarf_regs::v2:
-      return reg_ids::fpu_v2;
-    case dwarf_regs::v3:
-      return reg_ids::fpu_v3;
-    case dwarf_regs::v4:
-      return reg_ids::fpu_v4;
-    case dwarf_regs::v5:
-      return reg_ids::fpu_v5;
-    case dwarf_regs::v6:
-      return reg_ids::fpu_v6;
-    case dwarf_regs::v7:
-      return reg_ids::fpu_v7;
-    case dwarf_regs::v8:
-      return reg_ids::fpu_v8;
-    case dwarf_regs::v9:
-      return reg_ids::fpu_v9;
-    case dwarf_regs::v10:
-      return reg_ids::fpu_v10;
-    case dwarf_regs::v11:
-      return reg_ids::fpu_v11;
-    case dwarf_regs::v12:
-      return reg_ids::fpu_v12;
-    case dwarf_regs::v13:
-      return reg_ids::fpu_v13;
-    case dwarf_regs::v14:
-      return reg_ids::fpu_v14;
-    case dwarf_regs::v15:
-      return reg_ids::fpu_v15;
-    case dwarf_regs::v16:
-      return reg_ids::fpu_v16;
-    case dwarf_regs::v17:
-      return reg_ids::fpu_v17;
-    case dwarf_regs::v18:
-      return reg_ids::fpu_v18;
-    case dwarf_regs::v19:
-      return reg_ids::fpu_v19;
-    case dwarf_regs::v20:
-      return reg_ids::fpu_v20;
-    case dwarf_regs::v21:
-      return reg_ids::fpu_v21;
-    case dwarf_regs::v22:
-      return reg_ids::fpu_v22;
-    case dwarf_regs::v23:
-      return reg_ids::fpu_v23;
-    case dwarf_regs::v24:
-      return reg_ids::fpu_v24;
-    case dwarf_regs::v25:
-      return reg_ids::fpu_v25;
-    case dwarf_regs::v26:
-      return reg_ids::fpu_v26;
-    case dwarf_regs::v27:
-      return reg_ids::fpu_v27;
-    case dwarf_regs::v28:
-      return reg_ids::fpu_v28;
-    case dwarf_regs::v29:
-      return reg_ids::fpu_v29;
-    case dwarf_regs::v30:
-      return reg_ids::fpu_v30;
-    case dwarf_regs::v31:
-      return reg_ids::fpu_v31;
-
-    default:
-      break;
-    }
-  } else if (kind == eRegisterKindEHFrame) {
-    switch (reg) {
-    case dwarf_regs::x0:
-      return reg_ids::gpr_x0;
-    case dwarf_regs::x1:
-      return reg_ids::gpr_x1;
-    case dwarf_regs::x2:
-      return reg_ids::gpr_x2;
-    case dwarf_regs::x3:
-      return reg_ids::gpr_x3;
-    case dwarf_regs::x4:
-      return reg_ids::gpr_x4;
-    case dwarf_regs::x5:
-      return reg_ids::gpr_x5;
-    case dwarf_regs::x6:
-      return reg_ids::gpr_x6;
-    case dwarf_regs::x7:
-      return reg_ids::gpr_x7;
-    case dwarf_regs::x8:
-      return reg_ids::gpr_x8;
-    case dwarf_regs::x9:
-      return reg_ids::gpr_x9;
-    case dwarf_regs::x10:
-      return reg_ids::gpr_x10;
-    case dwarf_regs::x11:
-      return reg_ids::gpr_x11;
-    case dwarf_regs::x12:
-      return reg_ids::gpr_x12;
-    case dwarf_regs::x13:
-      return reg_ids::gpr_x13;
-    case dwarf_regs::x14:
-      return reg_ids::gpr_x14;
-    case dwarf_regs::x15:
-      return reg_ids::gpr_x15;
-    case dwarf_regs::x16:
-      return reg_ids::gpr_x16;
-    case dwarf_regs::x17:
-      return reg_ids::gpr_x17;
-    case dwarf_regs::x18:
-      return reg_ids::gpr_x18;
-    case dwarf_regs::x19:
-      return reg_ids::gpr_x19;
-    case dwarf_regs::x20:
-      return reg_ids::gpr_x20;
-    case dwarf_regs::x21:
-      return reg_ids::gpr_x21;
-    case dwarf_regs::x22:
-      return reg_ids::gpr_x22;
-    case dwarf_regs::x23:
-      return reg_ids::gpr_x23;
-    case dwarf_regs::x24:
-      return reg_ids::gpr_x24;
-    case dwarf_regs::x25:
-      return reg_ids::gpr_x25;
-    case dwarf_regs::x26:
-      return reg_ids::gpr_x26;
-    case dwarf_regs::x27:
-      return reg_ids::gpr_x27;
-    case dwarf_regs::x28:
-      return reg_ids::gpr_x28;
-    case dwarf_regs::fp:
-      return reg_ids::gpr_fp;
-    case dwarf_regs::sp:
-      return reg_ids::gpr_sp;
-    case dwarf_regs::lr:
-      return reg_ids::gpr_lr;
-    case dwarf_regs::pc:
-      return reg_ids::gpr_pc;
-    }
-  } else if (kind == eRegisterKindLLDB) {
-    return reg;
-  }
-  return LLDB_INVALID_REGNUM;
 }
 
 uint32_t RegisterContextDarwin_arm64::NumSupportedHardwareWatchpoints() {
