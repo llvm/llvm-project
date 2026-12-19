@@ -731,3 +731,270 @@ false:
   call void asm sideeffect ".space 268435456", ""()
   ret i32 %retf
 }
+
+;; The same as @branch_relax_large with the other fill directives. SPARC prints
+;; a .zero as .skip.
+
+define i32 @branch_relax_large_skip(i32 %in) {
+; SPARC-LABEL: branch_relax_large_skip:
+; SPARC:         .cfi_startproc
+; SPARC-NEXT:  ! %bb.0:
+; SPARC-NEXT:    save %sp, -96, %sp
+; SPARC-NEXT:    .cfi_def_cfa_register %fp
+; SPARC-NEXT:    .cfi_window_save
+; SPARC-NEXT:    .cfi_register %o7, %i7
+; SPARC-NEXT:    cmp %i0, 0
+; SPARC-NEXT:    bne .LBB7_1
+; SPARC-NEXT:    nop
+; SPARC-NEXT:  ! %bb.3:
+; SPARC-NEXT:    call .LBB7_2
+; SPARC-NEXT:    nop
+; SPARC-NEXT:  .LBB7_1: ! %false
+; SPARC-NEXT:    !APP
+; SPARC-NEXT:    .skip 268435456
+; SPARC-NEXT:    !NO_APP
+; SPARC-NEXT:    ret
+; SPARC-NEXT:    restore %g0, %g0, %o0
+; SPARC-NEXT:  .LBB7_2: ! %true
+; SPARC-NEXT:    mov 4, %i0
+; SPARC-NEXT:    !APP
+; SPARC-NEXT:    .skip 268435456
+; SPARC-NEXT:    !NO_APP
+; SPARC-NEXT:    ret
+; SPARC-NEXT:    restore
+;
+; SPARC64-LABEL: branch_relax_large_skip:
+; SPARC64:         .cfi_startproc
+; SPARC64-NEXT:  ! %bb.0:
+; SPARC64-NEXT:    save %sp, -144, %sp
+; SPARC64-NEXT:    .cfi_def_cfa_register %fp
+; SPARC64-NEXT:    .cfi_window_save
+; SPARC64-NEXT:    .cfi_register %o7, %i7
+; SPARC64-NEXT:    cmp %i0, 0
+; SPARC64-NEXT:    bne %icc, .LBB7_1
+; SPARC64-NEXT:    nop
+; SPARC64-NEXT:  ! %bb.3:
+; SPARC64-NEXT:    call .LBB7_2
+; SPARC64-NEXT:    nop
+; SPARC64-NEXT:  .LBB7_1: ! %false
+; SPARC64-NEXT:    !APP
+; SPARC64-NEXT:    .skip 268435456
+; SPARC64-NEXT:    !NO_APP
+; SPARC64-NEXT:    ret
+; SPARC64-NEXT:    restore %g0, %g0, %o0
+; SPARC64-NEXT:  .LBB7_2: ! %true
+; SPARC64-NEXT:    mov 4, %i0
+; SPARC64-NEXT:    !APP
+; SPARC64-NEXT:    .skip 268435456
+; SPARC64-NEXT:    !NO_APP
+; SPARC64-NEXT:    ret
+; SPARC64-NEXT:    restore
+  %tst = icmp eq i32 %in, 0
+  br i1 %tst, label %true, label %false
+
+true:
+  call void asm sideeffect ".skip 268435456", ""()
+  ret i32 4
+
+false:
+  call void asm sideeffect ".skip 268435456", ""()
+  ret i32 0
+}
+
+define i32 @branch_relax_large_zero(i32 %in) {
+; SPARC-LABEL: branch_relax_large_zero:
+; SPARC:         .cfi_startproc
+; SPARC-NEXT:  ! %bb.0:
+; SPARC-NEXT:    save %sp, -96, %sp
+; SPARC-NEXT:    .cfi_def_cfa_register %fp
+; SPARC-NEXT:    .cfi_window_save
+; SPARC-NEXT:    .cfi_register %o7, %i7
+; SPARC-NEXT:    cmp %i0, 0
+; SPARC-NEXT:    bne .LBB8_1
+; SPARC-NEXT:    nop
+; SPARC-NEXT:  ! %bb.3:
+; SPARC-NEXT:    call .LBB8_2
+; SPARC-NEXT:    nop
+; SPARC-NEXT:  .LBB8_1: ! %false
+; SPARC-NEXT:    !APP
+; SPARC-NEXT:    .skip 268435456
+; SPARC-NEXT:    !NO_APP
+; SPARC-NEXT:    ret
+; SPARC-NEXT:    restore %g0, %g0, %o0
+; SPARC-NEXT:  .LBB8_2: ! %true
+; SPARC-NEXT:    mov 4, %i0
+; SPARC-NEXT:    !APP
+; SPARC-NEXT:    .skip 268435456
+; SPARC-NEXT:    !NO_APP
+; SPARC-NEXT:    ret
+; SPARC-NEXT:    restore
+;
+; SPARC64-LABEL: branch_relax_large_zero:
+; SPARC64:         .cfi_startproc
+; SPARC64-NEXT:  ! %bb.0:
+; SPARC64-NEXT:    save %sp, -144, %sp
+; SPARC64-NEXT:    .cfi_def_cfa_register %fp
+; SPARC64-NEXT:    .cfi_window_save
+; SPARC64-NEXT:    .cfi_register %o7, %i7
+; SPARC64-NEXT:    cmp %i0, 0
+; SPARC64-NEXT:    bne %icc, .LBB8_1
+; SPARC64-NEXT:    nop
+; SPARC64-NEXT:  ! %bb.3:
+; SPARC64-NEXT:    call .LBB8_2
+; SPARC64-NEXT:    nop
+; SPARC64-NEXT:  .LBB8_1: ! %false
+; SPARC64-NEXT:    !APP
+; SPARC64-NEXT:    .skip 268435456
+; SPARC64-NEXT:    !NO_APP
+; SPARC64-NEXT:    ret
+; SPARC64-NEXT:    restore %g0, %g0, %o0
+; SPARC64-NEXT:  .LBB8_2: ! %true
+; SPARC64-NEXT:    mov 4, %i0
+; SPARC64-NEXT:    !APP
+; SPARC64-NEXT:    .skip 268435456
+; SPARC64-NEXT:    !NO_APP
+; SPARC64-NEXT:    ret
+; SPARC64-NEXT:    restore
+  %tst = icmp eq i32 %in, 0
+  br i1 %tst, label %true, label %false
+
+true:
+  call void asm sideeffect ".zero 268435456", ""()
+  ret i32 4
+
+false:
+  call void asm sideeffect ".zero 268435456", ""()
+  ret i32 0
+}
+
+define i32 @branch_relax_large_skip_fill(i32 %in) {
+; SPARC-LABEL: branch_relax_large_skip_fill:
+; SPARC:         .cfi_startproc
+; SPARC-NEXT:  ! %bb.0:
+; SPARC-NEXT:    save %sp, -96, %sp
+; SPARC-NEXT:    .cfi_def_cfa_register %fp
+; SPARC-NEXT:    .cfi_window_save
+; SPARC-NEXT:    .cfi_register %o7, %i7
+; SPARC-NEXT:    cmp %i0, 0
+; SPARC-NEXT:    bne .LBB9_1
+; SPARC-NEXT:    nop
+; SPARC-NEXT:  ! %bb.3:
+; SPARC-NEXT:    call .LBB9_2
+; SPARC-NEXT:    nop
+; SPARC-NEXT:  .LBB9_1: ! %false
+; SPARC-NEXT:    !APP
+; SPARC-NEXT:    .skip 268435456
+; SPARC-NEXT:    !NO_APP
+; SPARC-NEXT:    ret
+; SPARC-NEXT:    restore %g0, %g0, %o0
+; SPARC-NEXT:  .LBB9_2: ! %true
+; SPARC-NEXT:    mov 4, %i0
+; SPARC-NEXT:    !APP
+; SPARC-NEXT:    .skip 268435456
+; SPARC-NEXT:    !NO_APP
+; SPARC-NEXT:    ret
+; SPARC-NEXT:    restore
+;
+; SPARC64-LABEL: branch_relax_large_skip_fill:
+; SPARC64:         .cfi_startproc
+; SPARC64-NEXT:  ! %bb.0:
+; SPARC64-NEXT:    save %sp, -144, %sp
+; SPARC64-NEXT:    .cfi_def_cfa_register %fp
+; SPARC64-NEXT:    .cfi_window_save
+; SPARC64-NEXT:    .cfi_register %o7, %i7
+; SPARC64-NEXT:    cmp %i0, 0
+; SPARC64-NEXT:    bne %icc, .LBB9_1
+; SPARC64-NEXT:    nop
+; SPARC64-NEXT:  ! %bb.3:
+; SPARC64-NEXT:    call .LBB9_2
+; SPARC64-NEXT:    nop
+; SPARC64-NEXT:  .LBB9_1: ! %false
+; SPARC64-NEXT:    !APP
+; SPARC64-NEXT:    .skip 268435456
+; SPARC64-NEXT:    !NO_APP
+; SPARC64-NEXT:    ret
+; SPARC64-NEXT:    restore %g0, %g0, %o0
+; SPARC64-NEXT:  .LBB9_2: ! %true
+; SPARC64-NEXT:    mov 4, %i0
+; SPARC64-NEXT:    !APP
+; SPARC64-NEXT:    .skip 268435456
+; SPARC64-NEXT:    !NO_APP
+; SPARC64-NEXT:    ret
+; SPARC64-NEXT:    restore
+  %tst = icmp eq i32 %in, 0
+  br i1 %tst, label %true, label %false
+
+true:
+  call void asm sideeffect ".skip 268435456, 0", ""()
+  ret i32 4
+
+false:
+  call void asm sideeffect ".skip 268435456, 0", ""()
+  ret i32 0
+}
+
+define i32 @branch_relax_large_skip_hex(i32 %in) {
+; SPARC-LABEL: branch_relax_large_skip_hex:
+; SPARC:         .cfi_startproc
+; SPARC-NEXT:  ! %bb.0:
+; SPARC-NEXT:    save %sp, -96, %sp
+; SPARC-NEXT:    .cfi_def_cfa_register %fp
+; SPARC-NEXT:    .cfi_window_save
+; SPARC-NEXT:    .cfi_register %o7, %i7
+; SPARC-NEXT:    cmp %i0, 0
+; SPARC-NEXT:    bne .LBB10_1
+; SPARC-NEXT:    nop
+; SPARC-NEXT:  ! %bb.3:
+; SPARC-NEXT:    call .LBB10_2
+; SPARC-NEXT:    nop
+; SPARC-NEXT:  .LBB10_1: ! %false
+; SPARC-NEXT:    !APP
+; SPARC-NEXT:    .skip 268435456
+; SPARC-NEXT:    !NO_APP
+; SPARC-NEXT:    ret
+; SPARC-NEXT:    restore %g0, %g0, %o0
+; SPARC-NEXT:  .LBB10_2: ! %true
+; SPARC-NEXT:    mov 4, %i0
+; SPARC-NEXT:    !APP
+; SPARC-NEXT:    .skip 268435456
+; SPARC-NEXT:    !NO_APP
+; SPARC-NEXT:    ret
+; SPARC-NEXT:    restore
+;
+; SPARC64-LABEL: branch_relax_large_skip_hex:
+; SPARC64:         .cfi_startproc
+; SPARC64-NEXT:  ! %bb.0:
+; SPARC64-NEXT:    save %sp, -144, %sp
+; SPARC64-NEXT:    .cfi_def_cfa_register %fp
+; SPARC64-NEXT:    .cfi_window_save
+; SPARC64-NEXT:    .cfi_register %o7, %i7
+; SPARC64-NEXT:    cmp %i0, 0
+; SPARC64-NEXT:    bne %icc, .LBB10_1
+; SPARC64-NEXT:    nop
+; SPARC64-NEXT:  ! %bb.3:
+; SPARC64-NEXT:    call .LBB10_2
+; SPARC64-NEXT:    nop
+; SPARC64-NEXT:  .LBB10_1: ! %false
+; SPARC64-NEXT:    !APP
+; SPARC64-NEXT:    .skip 268435456
+; SPARC64-NEXT:    !NO_APP
+; SPARC64-NEXT:    ret
+; SPARC64-NEXT:    restore %g0, %g0, %o0
+; SPARC64-NEXT:  .LBB10_2: ! %true
+; SPARC64-NEXT:    mov 4, %i0
+; SPARC64-NEXT:    !APP
+; SPARC64-NEXT:    .skip 268435456
+; SPARC64-NEXT:    !NO_APP
+; SPARC64-NEXT:    ret
+; SPARC64-NEXT:    restore
+  %tst = icmp eq i32 %in, 0
+  br i1 %tst, label %true, label %false
+
+true:
+  call void asm sideeffect ".skip 0x10000000", ""()
+  ret i32 4
+
+false:
+  call void asm sideeffect ".skip 0x10000000", ""()
+  ret i32 0
+}
