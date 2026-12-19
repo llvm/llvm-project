@@ -37,8 +37,6 @@
 
 namespace mlir {
 namespace tblgen {
-class FmtObjectBase;
-
 /// This class contains a single method parameter for a C++ function.
 class MethodParameter {
 public:
@@ -480,7 +478,6 @@ private:
   /// The list of member initializers.
   SmallVector<MemberInitializer> initializers;
 };
-
 } // namespace tblgen
 } // namespace mlir
 

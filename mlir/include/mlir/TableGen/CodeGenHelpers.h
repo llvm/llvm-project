@@ -289,6 +289,9 @@ std::string stringify(T &&t) {
       apply(std::forward<T>(t));
 }
 
+/// Returns true if the constraint's predicate condition references `$_op`.
+bool constraintReferencesOp(const Constraint &constraint);
+
 /// Helper to generate a C++ streaming error message from a given message.
 /// Message can contain '{{...}}' placeholders that are substituted with
 /// C-expressions via tgfmt. It would effectively convert:
@@ -296,17 +299,7 @@ std::string stringify(T &&t) {
 /// into:
 ///   "failed to verify " << bar
 /// where bar is the result of formatting "foo" with ctx during code generation.
-[[deprecated("use buildErrorStreamingStringChecked or "
-             "buildErrorStreamingStringOrFatal")]]
-std::string buildErrorStreamingString(
-    StringRef message, const FmtContext &ctx,
-    ErrorStreamType errorStreamType = ErrorStreamType::InString);
-
-/// Returns true if the constraint's predicate condition references `$_op`.
-bool constraintReferencesOp(const Constraint &constraint);
-
-/// Checked summary formatting. Failed templates and offsets refer to the
-/// escaped expression segment, not the whole original summary.
+/// Failed templates and offsets refer to the escaped expression segment.
 llvm::Expected<std::string> buildErrorStreamingStringChecked(
     StringRef message, const FmtContext &ctx,
     ErrorStreamType errorStreamType = ErrorStreamType::InString);

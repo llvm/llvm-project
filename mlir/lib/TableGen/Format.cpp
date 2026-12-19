@@ -15,14 +15,10 @@
 #include "mlir/TableGen/Format.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringExtras.h"
-#include "llvm/ADT/StringSwitch.h"
 #include "llvm/ADT/Twine.h"
 
 using namespace mlir;
 using namespace mlir::tblgen;
-
-// Marker to indicate an error happened when replacing a placeholder.
-const char *const kMarkerForNoSubst = "<no-subst-found>";
 
 char FmtError::ID;
 
@@ -199,24 +195,6 @@ FmtContext &FmtContext::withSelf(Twine subst) {
   return addSubst("_self", subst);
 }
 
-// GCC also diagnoses deprecated types inside their out-of-line definitions.
-LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_PUSH
-std::optional<StringRef>
-FmtContext::getSubstFor(FmtContext::PHKind placeholder) const {
-  switch (placeholder) {
-  case PHKind::Builder:
-    return getSubstFor("_builder");
-  case PHKind::Self:
-    return getSubstFor("_self");
-  case PHKind::None:
-  case PHKind::Custom:
-    return {};
-  }
-  llvm_unreachable("unknown placeholder kind");
-}
-
-LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_POP
-
 std::optional<StringRef> FmtContext::getSubstFor(StringRef placeholder) const {
   auto it = substMap.find(placeholder);
   if (it == substMap.end())
@@ -239,204 +217,120 @@ void FmtContext::printBindings(raw_ostream &os) const {
   printBindingList(os, getBindings());
 }
 
-LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_PUSH
-FmtContext::PHKind FmtContext::getPlaceHolderKind(StringRef str) {
-  return StringSwitch<FmtContext::PHKind>(str)
-      .Case("_builder", FmtContext::PHKind::Builder)
-      .Case("_self", FmtContext::PHKind::Self)
-      .Case("", FmtContext::PHKind::None)
-      .Default(FmtContext::PHKind::Custom);
-}
+namespace {
+struct Segment {
+  enum Kind { Literal, Named, Positional, Range, InvalidIndex };
 
-std::pair<FmtReplacement, StringRef>
-FmtObjectBase::splitFmtSegment(StringRef fmt) {
-  size_t begin = fmt.find_first_of('$');
-  if (begin == StringRef::npos) {
-    // No placeholders: the whole format string should be returned as a
-    // literal string.
-    return {FmtReplacement{fmt}, StringRef()};
-  }
-  if (begin != 0) {
-    // The first placeholder is not at the beginning: we can split the format
-    // string into a literal string and the rest.
-    return {FmtReplacement{fmt.substr(0, begin)}, fmt.substr(begin)};
+  Kind kind;
+  StringRef text;
+  size_t index = 0;
+};
+} // namespace
+
+static Segment takeSegment(StringRef &remaining) {
+  size_t dollar = remaining.find('$');
+  if (dollar != 0) {
+    StringRef literal = remaining.take_front(dollar);
+    remaining = remaining.drop_front(literal.size());
+    return {Segment::Literal, literal};
   }
 
-  // The first placeholder is at the beginning
+  StringRef original = remaining;
+  remaining = remaining.drop_front();
+  if (remaining.consume_front('$'))
+    return {Segment::Literal, original.take_front()};
 
-  if (fmt.size() == 1) {
-    // The whole format string just contains '$': treat as literal.
-    return {FmtReplacement{fmt}, StringRef()};
-  }
-
-  // Allow escaping dollar with '$$'
-  if (fmt[1] == '$') {
-    return {FmtReplacement{fmt.substr(0, 1)}, fmt.substr(2)};
-  }
-
-  // First try to see if it's a positional placeholder, and then handle special
-  // placeholders.
-
-  size_t end = fmt.find_if_not(llvm::isDigit, /*From=*/1);
-  if (end != 1) {
-    // We have a positional placeholder. Parse the index.
+  StringRef digits = remaining.take_while(llvm::isDigit);
+  if (!digits.empty()) {
+    remaining = remaining.drop_front(digits.size());
+    bool isRange = remaining.consume_front("...");
+    StringRef token = original.drop_back(remaining.size());
     size_t index = 0;
-    if (end == StringRef::npos)
-      end = fmt.size();
-    bool invalid = fmt.slice(1, end).getAsInteger(10, index);
-    bool isRange = fmt.substr(end).starts_with("...");
-    size_t tokenEnd = end + (isRange ? 3 : 0);
-    if (invalid) {
-      FmtReplacement replacement(fmt.take_front(tokenEnd));
-      replacement.type = FmtReplacement::Type::InvalidPH;
-      return {replacement, fmt.drop_front(tokenEnd)};
-    }
-
-    // Check if this is the part of a range specification.
-    if (isRange) {
-      // Currently only ranges without upper bound are supported.
-      return {
-          FmtReplacement{fmt.substr(0, end + 3), index, FmtReplacement::kUnset},
-          fmt.substr(end + 3)};
-    }
-
-    if (end == fmt.size()) {
-      // All the remaining characters are part of the positional placeholder.
-      return {FmtReplacement{fmt, index}, StringRef()};
-    }
-    return {FmtReplacement{fmt.substr(0, end), index}, fmt.substr(end)};
+    if (digits.getAsInteger(10, index))
+      return {Segment::InvalidIndex, token};
+    return {isRange ? Segment::Range : Segment::Positional, token, index};
   }
 
-  end = fmt.find_if_not([](char c) { return llvm::isAlnum(c) || c == '_'; }, 1);
-  auto placeholder = FmtContext::getPlaceHolderKind(fmt.substr(1, end - 1));
-  if (end == StringRef::npos) {
-    // All the remaining characters are part of the special placeholder.
-    return {FmtReplacement{fmt, placeholder}, StringRef()};
-  }
-  return {FmtReplacement{fmt.substr(0, end), placeholder}, fmt.substr(end)};
+  StringRef name =
+      remaining.take_while([](char c) { return llvm::isAlnum(c) || c == '_'; });
+  remaining = remaining.drop_front(name.size());
+  return {name.empty() ? Segment::Literal : Segment::Named,
+          original.drop_back(remaining.size())};
 }
 
-std::vector<FmtReplacement> FmtObjectBase::parseFormatString(StringRef fmt) {
-  std::vector<FmtReplacement> replacements;
-  FmtReplacement repl;
-  while (!fmt.empty()) {
-    std::tie(repl, fmt) = splitFmtSegment(fmt);
-    if (repl.type != FmtReplacement::Type::Empty)
-      replacements.push_back(repl);
-  }
-  return replacements;
-}
-
-void FmtObjectBase::format(raw_ostream &s) const {
-  for (auto &repl : replacements) {
-    if (repl.type == FmtReplacement::Type::Empty)
-      continue;
-
-    if (repl.type == FmtReplacement::Type::Literal) {
-      s << repl.spec;
-      continue;
-    }
-
-    if (repl.type == FmtReplacement::Type::InvalidPH) {
-      s << repl.spec << kMarkerForNoSubst;
-      continue;
-    }
-
-    if (repl.type == FmtReplacement::Type::SpecialPH) {
-      if (repl.placeholder == FmtContext::PHKind::None) {
-        s << repl.spec;
-      } else if (!context) {
-        // We need the context to replace special placeholders.
-        s << repl.spec << kMarkerForNoSubst;
-      } else {
-        std::optional<StringRef> subst;
-        // Builtin and custom placeholders use the same lookup path.
-        subst = context->getSubstFor(repl.spec.drop_front());
-        if (subst)
-          s << *subst;
-        else
-          s << repl.spec << kMarkerForNoSubst;
-      }
-      continue;
-    }
-
-    if (repl.type == FmtReplacement::Type::PositionalRangePH) {
-      if (repl.index >= adapters.size()) {
-        s << repl.spec << kMarkerForNoSubst;
-        continue;
-      }
-      auto range = llvm::ArrayRef(adapters);
-      range = range.drop_front(repl.index);
-      if (repl.end != FmtReplacement::kUnset)
-        range = range.drop_back(adapters.size() - repl.end);
-      llvm::interleaveComma(range, s, [&](auto &x) { x(s, /*Options=*/""); });
-      continue;
-    }
-
-    assert(repl.type == FmtReplacement::Type::PositionalPH);
-
-    if (repl.index >= adapters.size()) {
-      s << repl.spec << kMarkerForNoSubst;
-      continue;
-    }
-    adapters[repl.index](s, /*Options=*/"");
-  }
-}
-
-llvm::Expected<std::string> FmtObjectBase::strChecked() const {
+llvm::Expected<std::string> mlir::tblgen::detail::formatWithPositionalArgs(
+    StringRef fmt, const FmtContext &ctx, size_t numArgs,
+    llvm::function_ref<void(size_t, raw_ostream &)> emitArg) {
+  SmallVector<Segment> segments;
   SmallVector<FmtIssue> issues;
-  for (const FmtReplacement &repl : replacements) {
-    std::optional<FmtIssueKind> kind;
-    switch (repl.type) {
-    case FmtReplacement::Type::Empty:
-    case FmtReplacement::Type::Literal:
+  // Resolve named bindings before invoking any user-supplied format providers.
+  SmallVector<std::string, 0> namedValues;
+  StringRef remaining = fmt;
+  while (!remaining.empty()) {
+    Segment segment = takeSegment(remaining);
+    std::optional<FmtIssueKind> issue;
+    switch (segment.kind) {
+    case Segment::Literal:
       break;
-    case FmtReplacement::Type::InvalidPH:
-      kind = FmtIssueKind::InvalidPositionalIndex;
+    case Segment::Named:
+      if (auto value = ctx.getSubstFor(segment.text.drop_front()))
+        namedValues.push_back(value->str());
+      else
+        issue = FmtIssueKind::MissingNamedBinding;
       break;
-    case FmtReplacement::Type::SpecialPH:
-      if (repl.placeholder != FmtContext::PHKind::None &&
-          (!context || !context->getSubstFor(repl.spec.drop_front())))
-        kind = FmtIssueKind::MissingNamedBinding;
+    case Segment::Positional:
+      if (segment.index >= numArgs)
+        issue = FmtIssueKind::PositionalOutOfRange;
       break;
-    case FmtReplacement::Type::PositionalPH:
-      if (repl.index >= adapters.size())
-        kind = FmtIssueKind::PositionalOutOfRange;
+    case Segment::Range:
+      if (segment.index >= numArgs)
+        issue = FmtIssueKind::RangeStartOutOfRange;
       break;
-    case FmtReplacement::Type::PositionalRangePH:
-      if (repl.index >= adapters.size())
-        kind = FmtIssueKind::RangeStartOutOfRange;
+    case Segment::InvalidIndex:
+      issue = FmtIssueKind::InvalidPositionalIndex;
       break;
     }
-    if (kind)
-      issues.push_back({*kind, repl.spec.str(),
-                        static_cast<size_t>(repl.spec.data() - fmt.data())});
+    if (issue)
+      issues.push_back({*issue, segment.text.str(),
+                        static_cast<size_t>(segment.text.data() - fmt.data())});
+    segments.push_back(segment);
   }
   if (!issues.empty())
-    return llvm::make_error<FmtError>(fmt, std::move(issues),
-                                      context ? context->getBindings()
-                                              : SmallVector<FmtBinding>{},
-                                      adapters.size());
-  return str();
+    return llvm::make_error<FmtError>(fmt, std::move(issues), ctx.getBindings(),
+                                      numArgs);
+
+  std::string result;
+  llvm::raw_string_ostream os(result);
+  auto named = namedValues.begin();
+  for (const Segment &segment : segments) {
+    switch (segment.kind) {
+    case Segment::Literal:
+      os << segment.text;
+      break;
+    case Segment::Named:
+      os << *named++;
+      break;
+    case Segment::Positional:
+      emitArg(segment.index, os);
+      break;
+    case Segment::Range:
+      emitArg(segment.index, os);
+      for (size_t i = segment.index + 1; i < numArgs; ++i) {
+        os << ", ";
+        emitArg(i, os);
+      }
+      break;
+    case Segment::InvalidIndex:
+      llvm_unreachable("invalid segments were rejected before rendering");
+    }
+  }
+  return result;
 }
 
-FmtStrVecObject::FmtStrVecObject(StringRef fmt, const FmtContext *ctx,
-                                 ArrayRef<std::string> params)
-    : FmtObjectBase(fmt, ctx, params.size()) {
-  parameters.reserve(params.size());
-  for (std::string p : params)
-    parameters.emplace_back(std::move(p));
-
-  adapters.reserve(parameters.size());
-  for (auto &p : parameters)
-    adapters.push_back(p);
+llvm::Expected<std::string> mlir::tblgen::tgfmtv(StringRef fmt,
+                                                 const FmtContext &ctx,
+                                                 ArrayRef<std::string> params) {
+  return detail::formatWithPositionalArgs(
+      fmt, ctx, params.size(),
+      [&](size_t index, raw_ostream &os) { os << params[index]; });
 }
-
-FmtStrVecObject::FmtStrVecObject(FmtStrVecObject &&that)
-    : FmtObjectBase(std::move(that)), parameters(std::move(that.parameters)) {
-  adapters.reserve(parameters.size());
-  for (auto &p : parameters)
-    adapters.push_back(p);
-}
-
-LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_POP

@@ -33,11 +33,10 @@ unavailable substitution is `$_op` is skipped until referenced. Any other
 unavailable substitution, such as `$_builder`, now fails the include with a
 diagnostic instead of leaving `<no-subst-found>` in the imported constraint.
 
-### TableGen formatting API deprecations
+### TableGen formatting API removals
 
-The following C++ APIs in `mlir::tblgen` are deprecated and remain temporarily
-available for compatibility. Out-of-tree TableGen generators should migrate
-to the checked formatting APIs:
+The following deprecated C++ APIs in `mlir::tblgen` have been removed.
+Out-of-tree TableGen generators must migrate to the checked formatting APIs:
 
 - The pointer-taking `tgfmt` and `tgfmtv` overloads in
   `mlir/TableGen/Format.h`: pass a `FmtContext` reference instead of a pointer
