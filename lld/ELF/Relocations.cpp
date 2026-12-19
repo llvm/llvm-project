@@ -1961,8 +1961,8 @@ static bool matchesRefTo(const NoCrossRefCommand &cmd, StringRef osec) {
 
 static void scanCrossRefs(Ctx &ctx, const NoCrossRefCommand &cmd,
                           OutputSection *osec, InputSection *sec) {
-  SmallVector<ELF64LE::Rela, 0> storage;
-  for (const ELF64LE::Rela &r : sec->relas(storage)) {
+  SmallVector<Elf_Rela, 0> storage;
+  for (const Elf_Rela &r : sec->relas(storage)) {
     Symbol &sym = sec->file->getSymbol(r.getSymbol(ctx.arg.isMips64EL));
     // A legal cross-reference is when the destination output section is
     // nullptr, osec for a self-reference, or a section that is described by the

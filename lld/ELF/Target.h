@@ -348,7 +348,8 @@ inline void write64(Ctx &ctx, void *p, uint64_t v) {
 
 // Read the relocation addend, including implicit (in-place) addends for REL
 // relocations.
-inline int64_t getAddend(Ctx &ctx, const InputSection &sec, const Rela &rel) {
+inline int64_t getAddend(Ctx &ctx, const InputSection &sec,
+                         const Elf_Rela &rel) {
   if (sec.implicitAddends)
     return ctx.target->getImplicitAddend(sec.content().data() + rel.r_offset,
                                          rel.getType(ctx.arg.isMips64EL));

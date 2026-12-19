@@ -34,7 +34,7 @@ public:
   void addPltHeaderSymbols(InputSection &isd) const override;
   void writePlt(uint8_t *buf, const Symbol &sym,
                 uint64_t pltEntryAddr) const override;
-  void scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
+  void scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
                        unsigned shard);
   void scanSection(InputSection &sec, unsigned shard) override;
   RelExpr adjustGotPcExpr(RelType type, int64_t addend,
@@ -191,7 +191,7 @@ int64_t SystemZ::getImplicitAddend(const uint8_t *buf, RelType type) const {
   }
 }
 
-void SystemZ::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
+void SystemZ::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
                               unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());

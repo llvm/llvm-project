@@ -79,7 +79,7 @@ public:
   void writePltHeader(uint8_t *buf) const override;
   void writePlt(uint8_t *buf, const Symbol &sym,
                 uint64_t pltEntryAddr) const override;
-  void scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
+  void scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
                        unsigned shard);
   void scanSection(InputSection &sec, unsigned shard) override {
     elf::scanSection1(*this, sec, shard);
@@ -190,13 +190,13 @@ bool AArch64::usesOnlyLowPageBits(RelType type) const {
   }
 }
 
-void AArch64::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
+void AArch64::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
                               unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
 
   for (auto it = rels.begin(); it != rels.end(); ++it) {
-    const ELF64LE::Rela &rel = *it;
+    const Elf_Rela &rel = *it;
     uint32_t symIdx = rel.getSymbol(false);
     Symbol &sym = sec.file->getSymbol(symIdx);
     uint64_t offset = rel.r_offset;
@@ -1451,7 +1451,7 @@ addTaggedSymbolReferences(Ctx &ctx, InputSection &sec,
     ErrAlways(ctx)
         << "non-RELA relocations are not allowed with memtag globals";
 
-  SmallVector<ELF64LE::Rela, 0> storage;
+  SmallVector<Elf_Rela, 0> storage;
   for (const auto &rel : sec.relas(storage)) {
     Symbol &sym = sec.file->getRelocTargetSym(rel);
     // Linker-synthesized symbols such as __executable_start may be referenced

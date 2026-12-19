@@ -179,7 +179,7 @@ public:
                 uint64_t pltEntryAddr) const override;
   void writeIplt(uint8_t *buf, const Symbol &sym,
                  uint64_t pltEntryAddr) const override;
-  void scanSectionImpl(InputSection &, ArrayRef<ELF64LE::Rela>, unsigned shard);
+  void scanSectionImpl(InputSection &, ArrayRef<Elf_Rela>, unsigned shard);
   void scanSection(InputSection &, unsigned shard) override;
   void relocate(uint8_t *loc, const Relocation &rel,
                 uint64_t val) const override;
@@ -1075,10 +1075,9 @@ static bool isTocOptType(RelType type) {
 // Return true if the section has GD/LD GOT relocations without
 // R_PPC64_TLSGD/R_PPC64_TLSLD markers. Old IBM XL compilers generate GD/LD code
 // sequences without markers; disable GD/LD to IE/LE relaxation for the section.
-static bool missingTlsGdLdMarker(InputSection &sec,
-                                 ArrayRef<ELF64LE::Rela> rels) {
+static bool missingTlsGdLdMarker(InputSection &sec, ArrayRef<Elf_Rela> rels) {
   bool hasGotGdLd = false;
-  for (const ELF64LE::Rela &rel : rels) {
+  for (const Elf_Rela &rel : rels) {
     RelType type = rel.getType(false);
     switch (type) {
     case R_PPC64_TLSGD:
@@ -1106,7 +1105,7 @@ static bool missingTlsGdLdMarker(InputSection &sec,
   return hasGotGdLd;
 }
 
-void PPC64::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
+void PPC64::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
                             unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
