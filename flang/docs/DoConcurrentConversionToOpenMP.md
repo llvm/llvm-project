@@ -175,6 +175,33 @@ omp.parallel {
 
 <!-- TODO -->
 
+##### Loops in procedures called from device code
+
+A procedure that contains a `do concurrent` loop can itself be called from
+device code, for example from another loop that is mapped to the device:
+
+```fortran
+pure function scale_vec(x) result(y)
+  ...
+  do concurrent (i = 1:size(x))   ! inner loop
+    y(i) = 2.0 * x(i)
+  end do
+end function
+...
+do concurrent (col = 1:n)         ! outer loop, mapped to the device
+  G(:,col) = scale_vec(e(:,col))
+end do
+```
+
+The `omp.target` region generated for the inner loop is launched from the host.
+It is not executed by the device version of `scale_vec`, which is the one that
+the kernel of the outer loop calls. Therefore, when compiling for the device,
+the pass keeps a copy of every loop it converts next to the `omp.target` region
+generated for it. The copy is lowered like a `do concurrent` loop that is not
+mapped to OpenMP, i.e. as a serial loop, and it is what the device version of
+the procedure executes. Procedures that have no device version are removed from
+the device module together with these copies.
+
 ### Multi-range loops
 
 The pass currently supports multi-range loops as well. Given the following
