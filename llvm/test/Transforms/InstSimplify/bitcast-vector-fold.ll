@@ -894,3 +894,13 @@ define b64 @neg_bitcast_constexpr_2b32_inttoptr_elt_b64() {
   %res = bitcast <2 x b32> <b32 bitcast (ptr inttoptr (i32 123 to ptr) to b32), b32 0> to b64
   ret b64 %res
 }
+
+; A zero byte splat whose total bit width is not a multiple of eight folds
+; through ConstantAggregateZero; make sure the integer repacking handles it.
+define <2 x i21> @bitcast_constexpr_6b7_zero_splat_2i21() {
+; CHECK-LABEL: @bitcast_constexpr_6b7_zero_splat_2i21(
+; CHECK-NEXT:    ret <2 x i21> zeroinitializer
+;
+  %res = bitcast <6 x b7> splat (b7 0) to <2 x i21>
+  ret <2 x i21> %res
+}
