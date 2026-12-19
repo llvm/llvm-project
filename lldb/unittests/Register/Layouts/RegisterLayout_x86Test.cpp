@@ -9,6 +9,7 @@
 #include "lldb/Register/RegisterLayout.h"
 #include "lldb/Register/X86/XState.h"
 #include "lldb/Register/X86_64/ID.h"
+#include "lldb/Register/X86_64/Linux.h"
 #include "lldb/Register/X86_64/Schema.h"
 #include "llvm/Testing/Support/Error.h"
 #include "gtest/gtest.h"
@@ -46,4 +47,25 @@ TEST(RegisterLayout_x86Test, AliasesAndZeroExtensionAreArchitectureRules) {
   EXPECT_EQ(bytes[8], 0x78);
   EXPECT_EQ(bytes[9], 0xab);
   EXPECT_EQ(bytes[10], 0x34);
+}
+
+TEST(RegisterLayout_x86Test, LinuxWritesAliasesInTheSavedRaxSlot) {
+  auto layout = cantFail(registers::x86_64::linux_::CreateLayout());
+  // Linux user_regs_struct saves rax between r8 and rcx.
+  std::array<uint8_t, 27 * 8> bytes;
+  bytes.fill(0xff);
+  MutableRegisterBuffer gpr{registers::x86::buffer::GPR, bytes};
+  const auto &schema = *layout.GetSchema();
+  ASSERT_THAT_ERROR(layout.Write(schema.Find("eax")->id,
+                                 RegisterValue(uint32_t(0x12345678)), gpr),
+                    Succeeded());
+  ASSERT_THAT_ERROR(
+      layout.Write(schema.Find("ah")->id, RegisterValue(uint8_t(0xab)), gpr),
+      Succeeded());
+  EXPECT_EQ(bytes[10 * 8 - 1], 0xff);
+  EXPECT_EQ(bytes[10 * 8], 0x78);
+  EXPECT_EQ(bytes[11 * 8], 0xff);
+  auto rax = cantFail(layout.Read(schema.Find("rax")->id,
+                                  {{registers::x86::buffer::GPR, bytes}}));
+  EXPECT_EQ(rax.GetAsUInt64(), 0x1234ab78u);
 }
