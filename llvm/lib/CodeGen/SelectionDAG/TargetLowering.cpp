@@ -14851,6 +14851,24 @@ bool TargetLowering::expandMultipleResultFPLibCall(
   EVT VT = Node->getValueType(0);
   unsigned NumResults = Node->getNumValues();
   unsigned MaxSteps = DAG.getHasPredecessorMaxSteps();
+  const DataLayout &Layout = DAG.getDataLayout();
+
+  // The library may declare a minimum alignment for its output pointers. For
+  // example, AMDLIBM's sincos functions require them to be vector aligned:
+  //   declare void @amd_vrs16_sincosf(<16 x float>, ptr align 64, ptr align 64)
+  AttributeList LibcallAttrs =
+      DAG.getLibcalls()
+          .getRuntimeLibcallsInfo()
+          .getFunctionTy(Ctx, DAG.getTarget().getTargetTriple(), Layout,
+                         LibcallImpl)
+          .second;
+  auto GetOutPtrAlign = [&](unsigned ResNo) -> MaybeAlign {
+    // Output pointers follow the inputs, skipping the result returned directly.
+    unsigned ArgNo = Node->getNumOperands() + ResNo;
+    if (CallRetResNo && *CallRetResNo < ResNo)
+      --ArgNo;
+    return LibcallAttrs.getParamAlignment(ArgNo);
+  };
 
   // Find users of the node that store the results (and share input chains). The
   // destination pointers can be used instead of creating stack allocations.
@@ -14871,10 +14889,12 @@ bool TargetLowering::expandMultipleResultFPLibCall(
     // Ensure all store chains are the same (so they don't alias).
     if (StoresInChain && ST->getChain() != StoresInChain)
       continue;
-    // Ensure the store is properly aligned.
+    // Ensure the store meets the alignment the library declares for this
+    // output pointer, so the call is not handed an under-aligned pointer.
     Type *StoreType = StoreValue.getValueType().getTypeForEVT(Ctx);
-    if (ST->getAlign() <
-        DAG.getDataLayout().getABITypeAlign(StoreType->getScalarType()))
+    Align MinAlign = GetOutPtrAlign(ResNo).value_or(
+        Layout.getABITypeAlign(StoreType->getScalarType()));
+    if (ST->getAlign() < MinAlign)
       continue;
     // Avoid:
     //  1. Creating cyclic dependencies.
