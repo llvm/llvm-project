@@ -97,7 +97,6 @@ namespace std {
 #  include <__type_traits/is_constructible.h>
 #  include <__type_traits/is_function.h>
 #  include <__type_traits/is_nothrow_constructible.h>
-#  include <__type_traits/is_reference.h>
 #  include <__type_traits/is_same.h>
 #  include <__type_traits/is_void.h>
 #  include <__type_traits/negation.h>
@@ -151,10 +150,10 @@ _LIBCPP_BEGIN_NAMESPACE_STD
 class any;
 
 template <class _ValueType>
-add_pointer_t<add_const_t<_ValueType>> any_cast(any const*) noexcept;
+const _ValueType* any_cast(any const*) noexcept;
 
 template <class _ValueType>
-add_pointer_t<_ValueType> any_cast(any*) noexcept;
+_ValueType* any_cast(any*) noexcept;
 
 namespace __any_imp {
 inline constexpr size_t __small_buffer_size      = 3 * sizeof(void*);
@@ -343,10 +342,10 @@ private:
   friend struct __any_imp::_LargeHandler;
 
   template <class _ValueType>
-  friend add_pointer_t<add_const_t<_ValueType>> any_cast(any const*) noexcept;
+  friend const _ValueType* any_cast(any const*) noexcept;
 
   template <class _ValueType>
-  friend add_pointer_t<_ValueType> any_cast(any*) noexcept;
+  friend _ValueType* any_cast(any*) noexcept;
 
   _HandleFuncPtr __h_ = nullptr;
   _Storage __s_;
@@ -526,15 +525,14 @@ template <class _ValueType>
 }
 
 template <class _ValueType>
-[[nodiscard]] inline add_pointer_t<add_const_t<_ValueType>> any_cast(any const* __any) noexcept {
+[[nodiscard]] inline const _ValueType* any_cast(any const* __any) noexcept {
   return std::any_cast<_ValueType>(const_cast<any*>(__any));
 }
 
 template <class _ValueType>
-[[nodiscard]] add_pointer_t<_ValueType> any_cast(any* __any) noexcept {
+[[nodiscard]] _ValueType* any_cast(any* __any) noexcept {
   using __any_imp::_Action;
   static_assert(!is_void_v<_ValueType>, "_ValueType may not be void.");
-  static_assert(!is_reference_v<_ValueType>, "_ValueType may not be a reference.");
   if constexpr (!is_function_v<_ValueType>) {
     using _ReturnType = add_pointer_t<_ValueType>;
     if (__any && __any->__h_) {
