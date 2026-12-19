@@ -112,6 +112,9 @@ public:
   /// 16, the alignment of i128 on AArch64 and x86-64.
   virtual llvm::Align getMaxIntegerAlign() const { return llvm::Align(16); }
 
+  /// Returns the scalar a single-element struct reduces to, else null.
+  LLVM_ABI const Type *isSingleElementStruct(const Type *Ty) const;
+
 protected:
   LLVM_ABI RecordArgABI getRecordArgABI(const RecordType *RT) const;
   LLVM_ABI RecordArgABI getRecordArgABI(const Type *Ty) const;
@@ -150,9 +153,6 @@ protected:
   /// If Ty is a transparent union, return its first field type; otherwise
   /// return Ty unchanged.
   LLVM_ABI const Type *useFirstFieldIfTransparentUnion(const Type *Ty) const;
-
-  /// Returns the scalar a single-element struct reduces to, else null.
-  LLVM_ABI const Type *isSingleElementStruct(const Type *Ty) const;
 
   /// Apply rules for classifying return types that are common to all targets.
   LLVM_ABI bool maybeCommonClassifyReturnType(FunctionInfo &FI) const;
