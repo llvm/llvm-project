@@ -206,6 +206,9 @@ LIBC_ALWAYS_INLINE ExceptionalResult check_exceptional_cases(double x,
   if (x == 1.0 || y == 0.0)
     return {1.0, 0};
 
+  if (y == 1.0)
+    return {x, 0};
+
   // |y| >= ceil_double(-1075 / log2(1 - 2^-53)) (including +-Inf and qNaN).
   if (y_a >= Y_UPPER_BOUND) {
     if (y_a > FPBits::inf().uintval())
