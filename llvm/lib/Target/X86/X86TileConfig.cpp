@@ -87,10 +87,10 @@ static bool isShapeOperand(const MachineInstr &MI, unsigned OpIdx) {
       OpIdx >= Desc.getNumOperands() ||
       Desc.operands()[OpIdx].RegClass != X86::GR16RegClassID)
     return false;
+  const MachineRegisterInfo &MRI = MI.getMF()->getRegInfo();
   return any_of(MI.explicit_operands(), [&](const MachineOperand &MO) {
     return MO.isReg() && MO.getReg().isVirtual() &&
-           MI.getMF()->getRegInfo().getRegClass(MO.getReg())->getID() ==
-               X86::TILERegClassID;
+           MRI.getRegClass(MO.getReg())->getID() == X86::TILERegClassID;
   });
 }
 
