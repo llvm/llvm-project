@@ -809,8 +809,8 @@ addr_t DynamicLoaderPOSIXDYLD::GetEntryPoint() {
 
   const ArchSpec &arch = m_process->GetTarget().GetArchitecture();
 
-  // On ppc64, the entry point is actually a descriptor.  Dereference it.
-  if (arch.GetMachine() == llvm::Triple::ppc64)
+  // Only ELFv1 uses a function descriptor at the entry point.
+  if (arch.GetTriple().isPPC64() && !arch.UsesPPC64ELFv2())
     m_entry_point = ReadUnsignedIntWithSizeInBytes(m_entry_point, 8);
 
   return m_entry_point;
