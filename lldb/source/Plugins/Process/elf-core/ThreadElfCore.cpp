@@ -20,10 +20,7 @@
 #include "lldb/Utility/ProcessInfo.h"
 
 #include "ProcessElfCore.h"
-#include "Register/Common/RegisterInfo_ppc64.h"
-#include "Register/Common/RegisterInfo_ppc64le.h"
 #include "Register/FreeBSD/RegisterInfoFreeBSD_i386.h"
-#include "Register/FreeBSD/RegisterInfoFreeBSD_powerpc.h"
 #include "Register/FreeBSD/RegisterInfoFreeBSD_x86_64.h"
 #include "Register/Linux/RegisterInfoLinux_i386.h"
 #include "Register/Linux/RegisterInfoLinux_x86_64.h"
@@ -31,12 +28,12 @@
 #include "Register/NetBSD/RegisterInfoNetBSD_x86_64.h"
 #include "Register/OpenBSD/RegisterInfoOpenBSD_i386.h"
 #include "Register/OpenBSD/RegisterInfoOpenBSD_x86_64.h"
-#include "RegisterContextELFCore_powerpc.h"
 #include "RegisterContextLinuxCore_x86.h"
-#include "RegisterContextOpenBSDCore_powerpc.h"
 #include "RegisterContextELFCore_arm.h"
 #include "RegisterContextELFCore_arm64.h"
 #include "RegisterContextELFCore_loongarch64.h"
+#include "RegisterContextELFCore_ppc.h"
+#include "RegisterContextELFCore_ppc64.h"
 #include "RegisterContextELFCore_ppc64le.h"
 #include "RegisterContextELFCore_riscv32.h"
 #include "RegisterContextELFCore_riscv64.h"
@@ -44,6 +41,10 @@
 #include "RegisterContextELFCore_x86.h"
 #include "ThreadElfCore.h"
 #include "lldb/Register/ARM32/OpenBSD.h"
+#include "lldb/Register/PPC32/FreeBSD.h"
+#include "lldb/Register/PPC64/FreeBSD.h"
+#include "lldb/Register/PPC64/Linux.h"
+#include "lldb/Register/PPC64/OpenBSD.h"
 #include "lldb/Register/S390X/Linux.h"
 
 #include <memory>
@@ -108,11 +109,14 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
           return nullptr;
         break;
       case llvm::Triple::ppc:
-        reg_interface = new RegisterInfoFreeBSD_powerpc32(arch);
+        if (!set_layout(
+                registers::ppc32::freebsd::CreateLayout({arch.GetByteOrder()})))
+          return nullptr;
         break;
       case llvm::Triple::ppc64:
       case llvm::Triple::ppc64le:
-        reg_interface = new RegisterInfoFreeBSD_powerpc64(arch);
+        model = llvm::cantFail(
+            registers::ppc64::freebsd::CreateLayout({arch.GetByteOrder()}));
         break;
       case llvm::Triple::x86:
         reg_interface = new RegisterInfoFreeBSD_i386(arch);
@@ -152,7 +156,8 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
           return nullptr;
         break;
       case llvm::Triple::ppc64le:
-        reg_interface = new RegisterInfo_ppc64le(arch);
+        if (!set_layout(registers::ppc64::linux_::CreateLayout()))
+          return nullptr;
         break;
       case llvm::Triple::systemz:
         if (!set_layout(registers::s390x::linux_::CreateLayout()))
@@ -178,7 +183,9 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
         break;
       case llvm::Triple::ppc:
       case llvm::Triple::ppc64:
-        reg_interface = new RegisterInfo_ppc64(arch);
+        if (!set_layout(registers::ppc64::openbsd::CreateLayout(
+                arch.GetMachine() == llvm::Triple::ppc64)))
+          return nullptr;
         break;
       case llvm::Triple::aarch64:
         break;
@@ -252,18 +259,16 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
         return nullptr;
       break;
     case llvm::Triple::ppc:
+      m_thread_reg_ctx_sp = std::make_shared<RegisterContextELFCore_ppc>(
+          *this, std::move(*model), m_gpregset_data, m_notes);
+      break;
     case llvm::Triple::ppc64:
-      if (arch.GetTriple().isOSOpenBSD())
-        m_thread_reg_ctx_sp =
-            std::make_shared<RegisterContextOpenBSDCore_powerpc>(
-                *this, reg_interface, m_gpregset_data, m_notes);
-      else
-        m_thread_reg_ctx_sp = std::make_shared<RegisterContextELFCore_powerpc>(
-            *this, reg_interface, m_gpregset_data, m_notes);
+      m_thread_reg_ctx_sp = std::make_shared<RegisterContextELFCore_ppc64>(
+          *this, std::move(*model), m_gpregset_data, m_notes);
       break;
     case llvm::Triple::ppc64le:
       m_thread_reg_ctx_sp = std::make_shared<RegisterContextELFCore_ppc64le>(
-          *this, reg_interface, m_gpregset_data, m_notes);
+          *this, std::move(*model), m_gpregset_data, m_notes);
       break;
     case llvm::Triple::systemz:
       m_thread_reg_ctx_sp = std::make_shared<RegisterContextELFCore_s390x>(
