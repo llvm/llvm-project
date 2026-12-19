@@ -8,6 +8,9 @@
 // VECT-DAG: #[[$map_id1:map[0-9]*]] = affine_map<(d0) -> (d0)>
 // VECT-DAG: #[[$map_proj_d0d1_zerod1:map[0-9]*]] = affine_map<(d0, d1) -> (0, d1)>
 // VECT-DAG: #[[$map_proj_d0d1_d0zero:map[0-9]*]] = affine_map<(d0, d1) -> (d0, 0)>
+// VECT-DAG: #[[$map_left_6:map[0-9]*]] = affine_map<(d0) -> (-d0 + 6)>
+// VECT-DAG: #[[$map_left_10:map[0-9]*]] = affine_map<(d0) -> (-d0 + 10)>
+// VECT-DAG: #[[$map_left_sym:map[0-9]*]] = affine_map<(d0)[s0] -> (-d0 + s0)>
 
 func.func @vec2d(%A : memref<?x?x?xf32>) {
    %c0 = arith.constant 0 : index
@@ -110,10 +113,14 @@ func.func @vectorize_matmul(%arg0: memref<?x?xf32>, %arg1: memref<?x?xf32>, %arg
   // VECT-NEXT: %[[M:.*]] = memref.dim %{{.*}}, %[[C0]] : memref<?x?xf32>
   // VECT-NEXT: %[[K:.*]] = memref.dim %{{.*}}, %[[C1]] : memref<?x?xf32>
   // VECT-NEXT: %[[N:.*]] = memref.dim %{{.*}}, %[[C1]] : memref<?x?xf32>
-  //      VECT: {{.*}} #[[$map_id1]](%[[M]]) step 4 {
-  // VECT-NEXT:   {{.*}} #[[$map_id1]](%[[N]]) step 8 {
-  //      VECT:     %[[VC0:.*]] = arith.constant dense<0.000000e+00> : vector<4x8xf32>
-  // VECT:          vector.mask %{{.*}} { vector.transfer_write %[[VC0]], %{{.*}}[%{{.*}}, %{{.*}}] {in_bounds = [true, true]} : vector<4x8xf32>, memref<?x?xf32> }
+  //      VECT: affine.for %[[I0:.*]] = #[[$map_id1]](%[[C0]]) to #[[$map_id1]](%[[M]]) step 4 {
+  // VECT-NEXT:   %[[I0_LEFT:.*]] = affine.apply #[[$map_left_sym]](%[[I0]])[%[[M]]]
+  // VECT-NEXT:   affine.for %[[I1:.*]] = #[[$map_id1]](%[[C0]]) to #[[$map_id1]](%[[N]]) step 8 {
+  // VECT-NEXT:     %[[I1_LEFT:.*]] = affine.apply #[[$map_left_sym]](%[[I1]])[%[[N]]]
+  // VECT-NEXT:     %[[VC0:.*]] = arith.constant dense<0.000000e+00> : vector<4x8xf32>
+  // VECT-NEXT:     %[[TRIP_MASK:.*]] = vector.create_mask %[[I0_LEFT]], %[[I1_LEFT]] : vector<4x8xi1>
+  //      VECT:     %[[MASK:.*]] = arith.andi %{{.*}}, %[[TRIP_MASK]] : vector<4x8xi1>
+  // VECT-NEXT:     vector.mask %[[MASK]] { vector.transfer_write %[[VC0]], %{{.*}}[%[[I0]], %[[I1]]] {in_bounds = [true, true]} : vector<4x8xf32>, memref<?x?xf32> }
   affine.for %i0 = affine_map<(d0) -> (d0)>(%c0) to affine_map<(d0) -> (d0)>(%M) {
     affine.for %i1 = affine_map<(d0) -> (d0)>(%c0) to affine_map<(d0) -> (d0)>(%N) {
       %cst = arith.constant 0.000000e+00 : f32
@@ -121,8 +128,8 @@ func.func @vectorize_matmul(%arg0: memref<?x?xf32>, %arg1: memref<?x?xf32>, %arg
     }
   }
   //      VECT:  affine.for %[[I2:.*]] = #[[$map_id1]](%[[C0]]) to #[[$map_id1]](%[[M]]) step 4 {
-  // VECT-NEXT:    affine.for %[[I3:.*]] = #[[$map_id1]](%[[C0]]) to #[[$map_id1]](%[[N]]) step 8 {
-  // VECT-NEXT:      affine.for %[[I4:.*]] = #[[$map_id1]](%[[C0]]) to #[[$map_id1]](%[[K]]) {
+  //      VECT:    affine.for %[[I3:.*]] = #[[$map_id1]](%[[C0]]) to #[[$map_id1]](%[[N]]) step 8 {
+  //      VECT:      affine.for %[[I4:.*]] = #[[$map_id1]](%[[C0]]) to #[[$map_id1]](%[[K]]) {
   //      VECT:        %[[A:.*]] = vector.mask %{{.*}} { vector.transfer_read %{{.*}}[%[[I4]], %[[I3]]], %{{.*}} {in_bounds = [true, true], permutation_map = #[[$map_proj_d0d1_zerod1]]} : memref<?x?xf32>, vector<4x8xf32> }
   //      VECT:        %[[B:.*]] = vector.mask %{{.*}} { vector.transfer_read %{{.*}}[%[[I2]], %[[I4]]], %{{.*}} {in_bounds = [true, true], permutation_map = #[[$map_proj_d0d1_d0zero]]} : memref<?x?xf32>, vector<4x8xf32> }
   // VECT-NEXT:        %[[C:.*]] = arith.mulf %[[B]], %[[A]] : vector<4x8xf32>
@@ -139,6 +146,51 @@ func.func @vectorize_matmul(%arg0: memref<?x?xf32>, %arg1: memref<?x?xf32>, %arg
         %10 = arith.addf %9, %8 : f32
         affine.store %10, %arg2[%i2, %i3] : memref<?x?xf32>
       }
+    }
+  }
+  return
+}
+
+// Only the inner loop ends in a partial iteration, so the outer vector dim
+// keeps all its lanes.
+
+// VECT-LABEL: func @store_one_partial_loop
+//       VECT:   affine.for %[[I:.*]] = 0 to 8 step 4 {
+//  VECT-NEXT:     affine.for %[[J:.*]] = 0 to 10 step 8 {
+//  VECT-NEXT:       %[[JLEFT:.*]] = affine.apply #[[$map_left_10]](%[[J]])
+//  VECT-NEXT:       %[[C4:.*]] = arith.constant 4 : index
+//  VECT-NEXT:       %[[LMASK:.*]] = vector.create_mask %[[C4]], %[[JLEFT]] : vector<4x8xi1>
+//       VECT:       %[[MASK:.*]] = arith.andi %{{.*}}, %[[LMASK]] : vector<4x8xi1>
+//       VECT:       vector.mask %[[MASK]] { vector.transfer_write %{{.*}}, %{{.*}}[%[[I]], %[[J]]]
+func.func @store_one_partial_loop(%A: memref<8x10xf32>, %f: f32) {
+  affine.for %i = 0 to 8 {
+    affine.for %j = 0 to 10 {
+      affine.store %f, %A[%i, %j] : memref<8x10xf32>
+    }
+  }
+  return
+}
+
+// The two writes have different permutation maps but share what is left of
+// each loop.
+
+// VECT-LABEL: func @two_stores_partial_last_iteration
+//       VECT:   affine.for %[[I:.*]] = 0 to 6 step 4 {
+//  VECT-NEXT:     %[[ILEFT:.*]] = affine.apply #[[$map_left_6]](%[[I]])
+//  VECT-NEXT:     affine.for %[[J:.*]] = 0 to 10 step 8 {
+//  VECT-NEXT:       %[[JLEFT:.*]] = affine.apply #[[$map_left_10]](%[[J]])
+//  VECT-NEXT:       %[[LMASK_A:.*]] = vector.create_mask %[[ILEFT]], %[[JLEFT]] : vector<4x8xi1>
+//       VECT:       %[[MASK_A:.*]] = arith.andi %{{.*}}, %[[LMASK_A]] : vector<4x8xi1>
+//       VECT:       vector.mask %[[MASK_A]] { vector.transfer_write %{{.*}}, %{{.*}}[%[[I]], %[[J]]]
+//       VECT:       %[[LMASK_C:.*]] = vector.create_mask %[[ILEFT]], %[[JLEFT]] : vector<4x8xi1>
+//       VECT:       %[[MASK_C:.*]] = arith.andi %{{.*}}, %[[LMASK_C]] : vector<4x8xi1>
+//       VECT:       vector.mask %[[MASK_C]] { vector.transfer_write %{{.*}}, %{{.*}}[%{{.*}}, %[[I]], %[[J]]]
+func.func @two_stores_partial_last_iteration(%A: memref<8x16xf32>, %C: memref<2x8x16xf32>, %f: f32) {
+  %c1 = arith.constant 1 : index
+  affine.for %i = 0 to 6 {
+    affine.for %j = 0 to 10 {
+      affine.store %f, %A[%i, %j] : memref<8x16xf32>
+      affine.store %f, %C[%c1, %i, %j] : memref<2x8x16xf32>
     }
   }
   return
