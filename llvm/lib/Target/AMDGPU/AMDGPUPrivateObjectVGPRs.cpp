@@ -74,10 +74,15 @@ private:
 
 } // end anonymous namespace
 
+static std::pair<unsigned, unsigned>
+getPlace(const AMDGPUMI::VGPRLifetimeInst &Marker) {
+  return {Marker.getOffset(), Marker.getSize()};
+}
+
 unsigned AMDGPUPrivateObjectVGPRsImpl::getObject(
     const AMDGPUMI::VGPRLifetimeInst &Marker) {
-  auto [It, Inserted] = ObjectOfPlace.try_emplace(
-      {Marker.getOffset(), Marker.getSize()}, Objects.size());
+  auto [It, Inserted] =
+      ObjectOfPlace.try_emplace(getPlace(Marker), Objects.size());
   if (!Inserted)
     return It->second;
 
@@ -112,7 +117,7 @@ AMDGPUPrivateObjectVGPRsImpl::buildMarker(MachineBasicBlock &MBB,
 
 void AMDGPUPrivateObjectVGPRsImpl::addLiveness(MachineInstr &Marker,
                                                unsigned Object) {
-  bool IsStart = Marker.getOpcode() == AMDGPU::VGPR_LIFETIME_START;
+  bool IsStart = cast<AMDGPUMI::VGPRLifetimeInst>(Marker).isStart();
   for (MCPhysReg Reg : Objects[Object].Regs) {
     Marker.addOperand(
         MachineOperand::CreateReg(Reg, /*isDef=*/IsStart, /*isImp=*/true));
@@ -126,8 +131,7 @@ AMDGPUPrivateObjectVGPRsImpl::applyMarkers(const MachineBasicBlock &MBB,
     const auto *Marker = dyn_cast<AMDGPUMI::VGPRLifetimeInst>(&MI);
     if (!Marker)
       continue;
-    unsigned Object =
-        ObjectOfPlace.at({Marker->getOffset(), Marker->getSize()});
+    unsigned Object = ObjectOfPlace.at(getPlace(*Marker));
     if (Marker->isStart())
       Live.set(Object);
     else
@@ -206,8 +210,7 @@ void AMDGPUPrivateObjectVGPRsImpl::addLiveness() {
       const auto *Marker = dyn_cast<AMDGPUMI::VGPRLifetimeInst>(&MI);
       if (!Marker)
         continue;
-      unsigned Object =
-          ObjectOfPlace.at({Marker->getOffset(), Marker->getSize()});
+      unsigned Object = ObjectOfPlace.at(getPlace(*Marker));
       if (Live.test(Object) == Marker->isStart()) {
         if (LIS)
           LIS->RemoveMachineInstrFromMaps(MI);

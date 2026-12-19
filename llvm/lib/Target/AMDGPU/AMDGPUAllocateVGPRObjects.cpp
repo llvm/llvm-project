@@ -206,8 +206,8 @@ void AMDGPUAllocateVGPRObjectsImpl::computeInterference() {
       LiveIn[MBB] = Live;
 
       for (const MachineInstr &MI : *MBB) {
-        if (isa<AMDGPUMI::VGPRLifetimeInst>(MI))
-          Live[getObject(MI)] = MI.getOpcode() == AMDGPU::VGPR_LIFETIME_START;
+        if (const auto *Marker = dyn_cast<AMDGPUMI::VGPRLifetimeInst>(&MI))
+          Live[getObject(MI)] = Marker->isStart();
       }
 
       BitVector &Out = LiveOut[MBB];
@@ -227,10 +227,11 @@ void AMDGPUAllocateVGPRObjectsImpl::computeInterference() {
       Interference[Object] |= Live;
 
     for (const MachineInstr &MI : *MBB) {
-      if (!isa<AMDGPUMI::VGPRLifetimeInst>(MI))
+      const auto *Marker = dyn_cast<AMDGPUMI::VGPRLifetimeInst>(&MI);
+      if (!Marker)
         continue;
       unsigned Object = getObject(MI);
-      if (MI.getOpcode() != AMDGPU::VGPR_LIFETIME_START) {
+      if (!Marker->isStart()) {
         Live.reset(Object);
         continue;
       }
@@ -397,8 +398,8 @@ void AMDGPUAllocateVGPRObjectsImpl::copyAroundCalls() {
       continue;
     BitVector Live = LiveInIt->second;
     for (MachineInstr &MI : make_early_inc_range(MBB)) {
-      if (isa<AMDGPUMI::VGPRLifetimeInst>(MI)) {
-        Live[getObject(MI)] = MI.getOpcode() == AMDGPU::VGPR_LIFETIME_START;
+      if (const auto *Marker = dyn_cast<AMDGPUMI::VGPRLifetimeInst>(&MI)) {
+        Live[getObject(MI)] = Marker->isStart();
         continue;
       }
       // A tail call leaves the function, where every object is dead.
