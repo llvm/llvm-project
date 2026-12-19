@@ -20,11 +20,13 @@
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/Analysis/DependenceAnalysis.h"
 #include "llvm/Analysis/LoopCacheAnalysis.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/LoopNestAnalysis.h"
 #include "llvm/Analysis/LoopPass.h"
+#include "llvm/Analysis/MemoryLocation.h"
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"
 #include "llvm/Analysis/ScalarEvolution.h"
 #include "llvm/Analysis/ScalarEvolutionExpressions.h"
@@ -425,9 +427,9 @@ class LoopInterchangeLegality {
 public:
   LoopInterchangeLegality(const ScalarOptions &Opts, Loop *Outer, Loop *Inner,
                           ScalarEvolution *SE, OptimizationRemarkEmitter *ORE,
-                          DominatorTree *DT)
+                          DominatorTree *DT, AAResults *AA)
       : Opts(Opts), OuterLoop(Outer), InnerLoop(Inner), SE(SE), DT(DT),
-        ORE(ORE) {}
+        AA(AA), ORE(ORE) {}
 
   /// Check if the loops can be interchanged.
   bool canInterchangeLoops(unsigned InnerLoopId, unsigned OuterLoopId,
@@ -522,6 +524,7 @@ private:
 
   ScalarEvolution *SE;
   DominatorTree *DT;
+  AAResults *AA;
 
   /// Interface to emit optimization remarks.
   OptimizationRemarkEmitter *ORE;
@@ -795,7 +798,8 @@ struct LoopInterchange {
     Loop *InnerLoop = LoopList[InnerLoopId];
     LLVM_DEBUG(dbgs() << "Processing InnerLoopId = " << InnerLoopId
                       << " and OuterLoopId = " << OuterLoopId << "\n");
-    LoopInterchangeLegality LIL(Opts, OuterLoop, InnerLoop, SE, ORE, DT);
+    LoopInterchangeLegality LIL(Opts, OuterLoop, InnerLoop, SE, ORE, DT,
+                                AR ? &AR->AA : nullptr);
     if (!LIL.canInterchangeLoops(InnerLoopId, OuterLoopId, DependencyMatrix)) {
       LLVM_DEBUG(dbgs() << "Cannot prove legality, not interchanging loops '"
                         << OuterLoop->getName() << "' and '"
@@ -1347,6 +1351,31 @@ bool LoopInterchangeLegality::isInnerReduction(
                 "before the inner loop.";
     });
     return false;
+  }
+
+  // reduction2Memory() moves LcssaStore into the inner loop so that
+  // intermediate reduction values are stored to MemRef on every iteration.
+  // Reject if any instruction in the inner loop may read or write MemRef,
+  // since overwriting MemRef mid-reduction would corrupt those accesses
+  // (or they would clobber the intermediate reduction value).
+  if (!AA)
+    return false;
+  MemoryLocation StoreLoc = MemoryLocation::get(LcssaStore);
+  for (BasicBlock *BB : L->blocks()) {
+    for (Instruction &I : *BB) {
+      if (isModOrRefSet(AA->getModRefInfo(&I, StoreLoc))) {
+        LLVM_DEBUG(dbgs() << "Inner loop may read or write the reduction "
+                             "memory location.\n");
+        ORE->emit([&]() {
+          return OptimizationRemarkMissed(DEBUG_TYPE,
+                                          "UnsupportedInnerReduction",
+                                          L->getStartLoc(), L->getHeader())
+                 << "Inner loop may read or write the reduction memory "
+                    "location.";
+        });
+        return false;
+      }
+    }
   }
 
   // Found a reduction in the inner loop.
