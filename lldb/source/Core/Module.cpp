@@ -297,12 +297,11 @@ ObjectFile *Module::GetMemoryObjectFile(const lldb::ProcessSP &process_sp,
                                         lldb::addr_t header_addr, Status &error,
                                         bool disable_memory_symtab_caching,
                                         size_t size_to_read) {
+  std::lock_guard<std::recursive_mutex> guard(m_mutex);
   if (m_objfile_sp) {
     error = Status::FromErrorString("object file already exists");
   } else {
-    std::lock_guard<std::recursive_mutex> guard(m_mutex);
     if (process_sp) {
-      m_did_load_objfile = true;
       std::shared_ptr<DataBufferHeap> data_sp =
           std::make_shared<DataBufferHeap>(size_to_read, 0);
       Status readmem_error;
@@ -339,6 +338,8 @@ ObjectFile *Module::GetMemoryObjectFile(const lldb::ProcessSP &process_sp,
       } else {
         error = Status::FromErrorString("unable to read header from memory");
       }
+      // Set this last, see GetObjectFile.
+      m_did_load_objfile = true;
     } else {
       error = Status::FromErrorString("invalid process");
     }
@@ -1257,7 +1258,6 @@ ObjectFile *Module::GetObjectFile() {
           m_extractor_sp && m_object_size &&
           m_extractor_sp->GetByteSize() == m_object_size;
       if (data_backed_object || file_size > m_object_offset) {
-        m_did_load_objfile = true;
         // FindPlugin will modify its extractor_sp argument. Do not let it
         // modify our m_extractor_sp member.
         DataExtractorSP extractor_sp = m_extractor_sp;
@@ -1279,6 +1279,9 @@ ObjectFile *Module::GetObjectFile() {
                       "degraded for this module.",
                       GetFileSpec().GetPath().c_str());
         }
+        // Set this last. Once it is set, other threads read m_objfile_sp
+        // without the lock.
+        m_did_load_objfile = true;
       }
     }
   }

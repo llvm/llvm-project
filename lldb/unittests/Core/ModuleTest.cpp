@@ -19,6 +19,7 @@
 #include "lldb/Target/Language.h"
 #include "lldb/Utility/ConstString.h"
 #include "gtest/gtest.h"
+#include <atomic>
 #include <condition_variable>
 #include <mutex>
 #include <optional>
@@ -332,6 +333,7 @@ Sections:
     std::mutex mutex;
     std::condition_variable cv;
     bool go = false;
+    std::atomic<int> found = 0;
     std::vector<std::thread> threads;
     threads.reserve(kThreads);
     for (int t = 0; t < kThreads; ++t) {
@@ -341,7 +343,8 @@ Sections:
           cv.wait(lock, [&] { return go; });
         }
         if (SectionList *sections = module_sp->GetSectionList())
-          sections->FindSectionByName(text_name);
+          if (sections->FindSectionByName(text_name))
+            ++found;
       });
     }
     {
@@ -351,6 +354,9 @@ Sections:
     cv.notify_all();
     for (auto &th : threads)
       th.join();
+
+    // A thread that loses the race to build the list must wait for it.
+    EXPECT_EQ(found.load(), kThreads);
 
     // The concurrently-built list must be intact and complete.
     SectionList *sections = module_sp->GetSectionList();
