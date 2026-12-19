@@ -742,9 +742,11 @@ struct TargetRegistry {
   /// RegisterTarget - Register the given target. Attempts to register a
   /// target which has already been registered will be ignored.
   ///
-  /// Clients are responsible for ensuring that registration doesn't occur
-  /// while another thread is attempting to access the registry. Typically
-  /// this is done by initializing all targets at program startup.
+  /// This function is safe to call concurrently with other RegisterTarget
+  /// calls, targets(), and lookupTarget(). Registering other per-target
+  /// callbacks (RegisterMCAsmInfo, RegisterTargetMachine, etc.) is not
+  /// synchronized with concurrent registrations or uses of those callbacks on
+  /// the same Target.
   ///
   /// @param T - The target being registered.
   /// @param Name - The target name. This should be a static string.
@@ -767,8 +769,9 @@ struct TargetRegistry {
   /// given target.
   ///
   /// Clients are responsible for ensuring that registration doesn't occur
-  /// while another thread is attempting to access the registry. Typically
-  /// this is done by initializing all targets at program startup.
+  /// while another thread is registering or using this callback on the same
+  /// Target. Typically this is done by initializing all targets at program
+  /// startup.
   ///
   /// @param T - The target being registered.
   /// @param Fn - A function to construct a MCAsmInfo for the target.
@@ -779,8 +782,9 @@ struct TargetRegistry {
   /// Register a MCObjectFileInfo implementation for the given target.
   ///
   /// Clients are responsible for ensuring that registration doesn't occur
-  /// while another thread is attempting to access the registry. Typically
-  /// this is done by initializing all targets at program startup.
+  /// while another thread is registering or using this callback on the same
+  /// Target. Typically this is done by initializing all targets at program
+  /// startup.
   ///
   /// @param T - The target being registered.
   /// @param Fn - A function to construct a MCObjectFileInfo for the target.
@@ -793,8 +797,9 @@ struct TargetRegistry {
   /// given target.
   ///
   /// Clients are responsible for ensuring that registration doesn't occur
-  /// while another thread is attempting to access the registry. Typically
-  /// this is done by initializing all targets at program startup.
+  /// while another thread is registering or using this callback on the same
+  /// Target. Typically this is done by initializing all targets at program
+  /// startup.
   ///
   /// @param T - The target being registered.
   /// @param Fn - A function to construct a MCInstrInfo for the target.
@@ -813,8 +818,9 @@ struct TargetRegistry {
   /// given target.
   ///
   /// Clients are responsible for ensuring that registration doesn't occur
-  /// while another thread is attempting to access the registry. Typically
-  /// this is done by initializing all targets at program startup.
+  /// while another thread is registering or using this callback on the same
+  /// Target. Typically this is done by initializing all targets at program
+  /// startup.
   ///
   /// @param T - The target being registered.
   /// @param Fn - A function to construct a MCRegisterInfo for the target.
@@ -826,8 +832,9 @@ struct TargetRegistry {
   /// the given target.
   ///
   /// Clients are responsible for ensuring that registration doesn't occur
-  /// while another thread is attempting to access the registry. Typically
-  /// this is done by initializing all targets at program startup.
+  /// while another thread is registering or using this callback on the same
+  /// Target. Typically this is done by initializing all targets at program
+  /// startup.
   ///
   /// @param T - The target being registered.
   /// @param Fn - A function to construct a MCSubtargetInfo for the target.
@@ -840,8 +847,9 @@ struct TargetRegistry {
   /// given target.
   ///
   /// Clients are responsible for ensuring that registration doesn't occur
-  /// while another thread is attempting to access the registry. Typically
-  /// this is done by initializing all targets at program startup.
+  /// while another thread is registering or using this callback on the same
+  /// Target. Typically this is done by initializing all targets at program
+  /// startup.
   ///
   /// @param T - The target being registered.
   /// @param Fn - A function to construct a TargetMachine for the target.
@@ -853,8 +861,9 @@ struct TargetRegistry {
   /// given target.
   ///
   /// Clients are responsible for ensuring that registration doesn't occur
-  /// while another thread is attempting to access the registry. Typically
-  /// this is done by initializing all targets at program startup.
+  /// while another thread is registering or using this callback on the same
+  /// Target. Typically this is done by initializing all targets at program
+  /// startup.
   ///
   /// @param T - The target being registered.
   /// @param Fn - A function to construct an AsmBackend for the target.
@@ -866,8 +875,9 @@ struct TargetRegistry {
   /// the given target.
   ///
   /// Clients are responsible for ensuring that registration doesn't occur
-  /// while another thread is attempting to access the registry. Typically
-  /// this is done by initializing all targets at program startup.
+  /// while another thread is registering or using this callback on the same
+  /// Target. Typically this is done by initializing all targets at program
+  /// startup.
   ///
   /// @param T - The target being registered.
   /// @param Fn - A function to construct an MCTargetAsmParser for the target.
@@ -879,8 +889,9 @@ struct TargetRegistry {
   /// target.
   ///
   /// Clients are responsible for ensuring that registration doesn't occur
-  /// while another thread is attempting to access the registry. Typically
-  /// this is done by initializing all targets at program startup.
+  /// while another thread is registering or using this callback on the same
+  /// Target. Typically this is done by initializing all targets at program
+  /// startup.
   ///
   /// @param T - The target being registered.
   /// @param Fn - A function to construct an AsmPrinter for the target.
@@ -892,8 +903,9 @@ struct TargetRegistry {
   /// the given target.
   ///
   /// Clients are responsible for ensuring that registration doesn't occur
-  /// while another thread is attempting to access the registry. Typically
-  /// this is done by initializing all targets at program startup.
+  /// while another thread is registering or using this callback on the same
+  /// Target. Typically this is done by initializing all targets at program
+  /// startup.
   ///
   /// @param T - The target being registered.
   /// @param Fn - A function to construct an MCDisassembler for the target.
@@ -906,8 +918,9 @@ struct TargetRegistry {
   /// given target.
   ///
   /// Clients are responsible for ensuring that registration doesn't occur
-  /// while another thread is attempting to access the registry. Typically
-  /// this is done by initializing all targets at program startup.
+  /// while another thread is registering or using this callback on the same
+  /// Target. Typically this is done by initializing all targets at program
+  /// startup.
   ///
   /// @param T - The target being registered.
   /// @param Fn - A function to construct an MCInstPrinter for the target.
@@ -919,8 +932,9 @@ struct TargetRegistry {
   /// given target.
   ///
   /// Clients are responsible for ensuring that registration doesn't occur
-  /// while another thread is attempting to access the registry. Typically
-  /// this is done by initializing all targets at program startup.
+  /// while another thread is registering or using this callback on the same
+  /// Target. Typically this is done by initializing all targets at program
+  /// startup.
   ///
   /// @param T - The target being registered.
   /// @param Fn - A function to construct an MCCodeEmitter for the target.
@@ -968,8 +982,9 @@ struct TargetRegistry {
   /// implementation for the given target.
   ///
   /// Clients are responsible for ensuring that registration doesn't occur
-  /// while another thread is attempting to access the registry. Typically
-  /// this is done by initializing all targets at program startup.
+  /// while another thread is registering or using this callback on the same
+  /// Target. Typically this is done by initializing all targets at program
+  /// startup.
   ///
   /// @param T - The target being registered.
   /// @param Fn - A function to construct an MCRelocationInfo for the target.
@@ -982,8 +997,9 @@ struct TargetRegistry {
   /// implementation for the given target.
   ///
   /// Clients are responsible for ensuring that registration doesn't occur
-  /// while another thread is attempting to access the registry. Typically
-  /// this is done by initializing all targets at program startup.
+  /// while another thread is registering or using this callback on the same
+  /// Target. Typically this is done by initializing all targets at program
+  /// startup.
   ///
   /// @param T - The target being registered.
   /// @param Fn - A function to construct an MCSymbolizer for the target.
@@ -995,8 +1011,9 @@ struct TargetRegistry {
   /// implementation for the given target.
   ///
   /// Clients are responsible for ensuring that registration doesn't occur
-  /// while another thread is attempting to access the registry. Typically
-  /// this is done by initializing all targets at program startup.
+  /// while another thread is registering or using this callback on the same
+  /// Target. Typically this is done by initializing all targets at program
+  /// startup.
   ///
   /// @param T - The target being registered.
   /// @param Fn - A function to construct a CustomBehaviour for the target.
@@ -1009,8 +1026,9 @@ struct TargetRegistry {
   /// implementation for the given target.
   ///
   /// Clients are responsible for ensuring that registration doesn't occur
-  /// while another thread is attempting to access the registry. Typically
-  /// this is done by initializing all targets at program startup.
+  /// while another thread is registering or using this callback on the same
+  /// Target. Typically this is done by initializing all targets at program
+  /// startup.
   ///
   /// @param T - The target being registered.
   /// @param Fn - A function to construct an InstrPostProcess for the target.
@@ -1023,8 +1041,9 @@ struct TargetRegistry {
   /// implementation for the given target.
   ///
   /// Clients are responsible for ensuring that registration doesn't occur
-  /// while another thread is attempting to access the registry. Typically
-  /// this is done by initializing all targets at program startup.
+  /// while another thread is registering or using this callback on the same
+  /// Target. Typically this is done by initializing all targets at program
+  /// startup.
   ///
   /// @param T - The target being registered.
   /// @param Fn - A function to construct an InstrumentManager for the
