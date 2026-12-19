@@ -68,6 +68,14 @@ define void @test_input_bfloat(bfloat %x) {
   ret void
 }
 
+; A _Bool is an i1, which doesn't fill the GR8 that 'r' would give it.
+define void @test_input_i1(i1 %x) {
+; CHECK-LABEL: name: test_input_i1
+; CHECK: INLINEASM {{.*}}, mem:m ops:5, %stack.0,
+  call void asm sideeffect "# $0", "rm"(i1 %x)
+  ret void
+}
+
 ; No 'r' register can hold these at all.
 define void @test_input_x86_fp80(x86_fp80 %x) {
 ; CHECK-LABEL: name: test_input_x86_fp80
