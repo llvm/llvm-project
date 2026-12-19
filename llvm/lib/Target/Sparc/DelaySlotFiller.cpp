@@ -452,7 +452,7 @@ findDelayInstr(MachineBasicBlock &MBB, MachineBasicBlock::iterator slot,
       continue;
 
     if (I->hasUnmodeledSideEffects() || I->isInlineAsm() || I->isPosition() ||
-        I->hasDelaySlot() || I->isBundledWithSucc())
+        I->isBranch() || I->hasDelaySlot() || I->isBundledWithSucc())
       break;
 
     if (delayHasHazard(I, sawLoad, sawStore, RegDefs, RegUses, Subtarget)) {

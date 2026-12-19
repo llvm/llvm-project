@@ -208,9 +208,17 @@ static bool isI32CondBranchOpcode(int Opc) {
          Opc == SP::BPICCNT || Opc == SP::BPICCANT;
 }
 
+static bool isI32CBCondBranchOpcode(int Opc) {
+  return Opc == SP::CWBCONDri || Opc == SP::CWBCONDrr;
+}
+
 static bool isI64CondBranchOpcode(int Opc) {
   return Opc == SP::BPXCC || Opc == SP::BPXCCA || Opc == SP::BPXCCNT ||
          Opc == SP::BPXCCANT;
+}
+
+static bool isI64CBCondBranchOpcode(int Opc) {
+  return Opc == SP::CXBCONDri || Opc == SP::CXBCONDrr;
 }
 
 static bool isRegCondBranchOpcode(int Opc) {
@@ -223,9 +231,14 @@ static bool isFCondBranchOpcode(int Opc) {
          Opc == SP::FBCONDA_V9;
 }
 
+static bool isCBCondBranchOpcode(int Opc) {
+  return isI32CBCondBranchOpcode(Opc) || isI64CBCondBranchOpcode(Opc);
+}
+
 static bool isCondBranchOpcode(int Opc) {
   return isI32CondBranchOpcode(Opc) || isI64CondBranchOpcode(Opc) ||
-         isRegCondBranchOpcode(Opc) || isFCondBranchOpcode(Opc);
+         isCBCondBranchOpcode(Opc) || isRegCondBranchOpcode(Opc) ||
+         isFCondBranchOpcode(Opc);
 }
 
 static bool isIndirectBranchOpcode(int Opc) {
@@ -246,6 +259,13 @@ static void parseCondBranch(MachineInstr *LastInst, MachineBasicBlock *&Target,
   // the register it branches on.
   if (isRegCondBranchOpcode(Opc))
     Cond.push_back(LastInst->getOperand(2));
+
+  // "CBcond" combined compare-and-branch need other arguments to indicate the
+  // comparison operands.
+  if (isCBCondBranchOpcode(Opc)) {
+    Cond.push_back(LastInst->getOperand(2));
+    Cond.push_back(LastInst->getOperand(3));
+  }
 
   Target = LastInst->getOperand(0).getMBB();
 }
@@ -278,6 +298,10 @@ SparcInstrInfo::getBranchDestBlock(const MachineInstr &MI) const {
   case SP::BPRA:
   case SP::BPRNT:
   case SP::BPRANT:
+  case SP::CWBCONDri:
+  case SP::CXBCONDri:
+  case SP::CWBCONDrr:
+  case SP::CXBCONDrr:
   case SP::CALL_LONGJUMP:
     return MI.getOperand(0).getMBB();
   }
@@ -373,8 +397,8 @@ unsigned SparcInstrInfo::insertBranch(MachineBasicBlock &MBB,
                                       const DebugLoc &DL,
                                       int *BytesAdded) const {
   assert(TBB && "insertBranch must not be told to insert a fallthrough");
-  assert((Cond.size() <= 3) &&
-         "Sparc branch conditions should have at most three components!");
+  assert((Cond.size() <= 4) &&
+         "Sparc branch conditions should have at most four components!");
 
   if (Cond.empty()) {
     assert(!FBB && "Unconditional branch with multiple successors!");
@@ -389,19 +413,28 @@ unsigned SparcInstrInfo::insertBranch(MachineBasicBlock &MBB,
   unsigned CC = Cond[1].getImm();
   if (isRegCondBranchOpcode(Opc)) {
     BuildMI(&MBB, DL, get(Opc)).addMBB(TBB).addImm(CC).add(Cond[2]);
+  } else if (isCBCondBranchOpcode(Opc)) {
+    BuildMI(&MBB, DL, get(Opc))
+        .addMBB(TBB)
+        .addImm(CC)
+        .add(Cond[2])
+        .add(Cond[3]);
   } else {
     BuildMI(&MBB, DL, get(Opc)).addMBB(TBB).addImm(CC);
   }
 
+  // "CBcond" combined compare-and-branches doesn't have delay slots, so take
+  // that into account when calculating the bytes added.
+
   if (!FBB) {
     if (BytesAdded)
-      *BytesAdded = 8;
+      *BytesAdded = isCBCondBranchOpcode(Opc) ? 4 : 8;
     return 1;
   }
 
   BuildMI(&MBB, DL, get(SP::BA)).addMBB(FBB);
   if (BytesAdded)
-    *BytesAdded = 16;
+    *BytesAdded = isCBCondBranchOpcode(Opc) ? 12 : 16;
   return 2;
 }
 
@@ -504,7 +537,7 @@ unsigned SparcInstrInfo::removeBranch(MachineBasicBlock &MBB,
 
 bool SparcInstrInfo::reverseBranchCondition(
     SmallVectorImpl<MachineOperand> &Cond) const {
-  assert(Cond.size() <= 3);
+  assert(Cond.size() <= 4);
   SPCC::CondCodes CC = static_cast<SPCC::CondCodes>(Cond[1].getImm());
   Cond[1].setImm(GetOppositeBranchCondition(CC));
   return false;
@@ -545,6 +578,12 @@ bool SparcInstrInfo::isBranchOffsetInRange(unsigned BranchOpc,
   case SP::BPRNT:
   case SP::BPRANT:
     return isIntN(Subtarget.getCLOpts().bpr_offset_bits, Offset >> 2);
+
+  case SP::CWBCONDri:
+  case SP::CXBCONDri:
+  case SP::CWBCONDrr:
+  case SP::CXBCONDrr:
+    return isIntN(Subtarget.getCLOpts().cbcond_offset_bits, Offset >> 2);
   }
 
   llvm_unreachable("Unknown branch instruction!");

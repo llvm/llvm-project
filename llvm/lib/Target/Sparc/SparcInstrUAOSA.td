@@ -95,3 +95,11 @@ def : Pat<(f64 (fneg (any_fma f64:$rs1, f64:$rs2, f64:$add))), (FNMADDD $rs1, $r
 def : Pat<(f32 (fneg (any_fma f32:$rs1, f32:$rs2, (fneg f32:$sub)))), (FNMSUBS $rs1, $rs2, $sub)>;
 def : Pat<(f64 (fneg (any_fma f64:$rs1, f64:$rs2, (fneg f64:$sub)))), (FNMSUBD $rs1, $rs2, $sub)>;
 } // Predicates = [HasUA2007]
+
+// OSA2011 instruction patterns.
+let Predicates = [HasOSA2011] in {
+def : Pat<(SPcwbcond bb:$imm10, imm:$cond, i32:$rs1, (i32 simm5:$simm5)), (CWBCONDri $imm10, imm:$cond, $rs1, simm5:$simm5)>;
+def : Pat<(SPcxbcond bb:$imm10, imm:$cond, i64:$rs1, (i64 simm5:$simm5)), (CXBCONDri $imm10, imm:$cond, $rs1, simm5:$simm5)>;
+def : Pat<(SPcwbcond bb:$imm10, imm:$cond, i32:$rs1, i32:$rs2), (CWBCONDrr $imm10, imm:$cond, $rs1, $rs2)>;
+def : Pat<(SPcxbcond bb:$imm10, imm:$cond, i64:$rs1, i64:$rs2), (CXBCONDrr $imm10, imm:$cond, $rs1, $rs2)>;
+} // Predicates = [HasOSA2011]
