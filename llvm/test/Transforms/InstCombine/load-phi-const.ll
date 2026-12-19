@@ -23,9 +23,7 @@ define i32 @phi_base(i1 %c) {
 ; CHECK:       [[A]]:
 ; CHECK-NEXT:    br label %[[JOIN]]
 ; CHECK:       [[JOIN]]:
-; CHECK-NEXT:    [[BASE:%.*]] = phi ptr [ @Table1, %[[ENTRY]] ], [ @Table2, %[[A]] ]
-; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 8
-; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
+; CHECK-NEXT:    [[V:%.*]] = phi i32 [ 20, %[[ENTRY]] ], [ 70, %[[A]] ]
 ; CHECK-NEXT:    ret i32 [[V]]
 ;
 entry:
@@ -55,9 +53,7 @@ define void @phi_index(ptr %out) {
 ; CHECK-NEXT:    [[C2:%.*]] = call i1 @cond(i64 789)
 ; CHECK-NEXT:    br i1 [[C2]], label %[[FOUND]], label %[[NOTFOUND:.*]]
 ; CHECK:       [[FOUND]]:
-; CHECK-NEXT:    [[IDX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ 1, %[[NEXT1]] ], [ 2, %[[NEXT2]] ]
-; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds nuw [4 x i8], ptr @Table1, i64 [[IDX]]
-; CHECK-NEXT:    [[V:%.*]] = load i8, ptr [[P]], align 1
+; CHECK-NEXT:    [[V:%.*]] = phi i8 [ 0, %[[ENTRY]] ], [ 10, %[[NEXT1]] ], [ 20, %[[NEXT2]] ]
 ; CHECK-NEXT:    store i8 [[V]], ptr [[OUT]], align 1
 ; CHECK-NEXT:    ret void
 ; CHECK:       [[NOTFOUND]]:
@@ -96,11 +92,9 @@ define i32 @phi_index_load_in_other_block(i1 %c, i1 %d) {
 ; CHECK:       [[A]]:
 ; CHECK-NEXT:    br label %[[JOIN]]
 ; CHECK:       [[JOIN]]:
-; CHECK-NEXT:    [[IDX:%.*]] = phi i64 [ 1, %[[ENTRY]] ], [ 2, %[[A]] ]
+; CHECK-NEXT:    [[V:%.*]] = phi i32 [ 10, %[[ENTRY]] ], [ 20, %[[A]] ]
 ; CHECK-NEXT:    br i1 [[D]], label %[[USE:.*]], label %[[EXIT:.*]]
 ; CHECK:       [[USE]]:
-; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds nuw [4 x i8], ptr @Table1, i64 [[IDX]]
-; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
 ; CHECK-NEXT:    ret i32 [[V]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret i32 0
@@ -133,9 +127,9 @@ define i32 @phi_index_multi_use(i1 %c) {
 ; CHECK:       [[A]]:
 ; CHECK-NEXT:    br label %[[JOIN]]
 ; CHECK:       [[JOIN]]:
+; CHECK-NEXT:    [[V:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ 20, %[[A]] ]
 ; CHECK-NEXT:    [[IDX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ 2, %[[A]] ]
 ; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds nuw [4 x i8], ptr @Table1, i64 [[IDX]]
-; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
 ; CHECK-NEXT:    call void @use.i64(i64 [[IDX]])
 ; CHECK-NEXT:    call void @use.ptr(ptr nonnull [[P]])
 ; CHECK-NEXT:    ret i32 [[V]]
@@ -169,9 +163,7 @@ define i32 @phi_index_out_of_bounds(i32 %x) {
 ; CHECK:       [[C]]:
 ; CHECK-NEXT:    br label %[[JOIN]]
 ; CHECK:       [[JOIN]]:
-; CHECK-NEXT:    [[IDX:%.*]] = phi i64 [ 1, %[[ENTRY]] ], [ 4, %[[B]] ], [ 2, %[[C]] ]
-; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds nuw [4 x i8], ptr @Table1, i64 [[IDX]]
-; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
+; CHECK-NEXT:    [[V:%.*]] = phi i32 [ 10, %[[ENTRY]] ], [ poison, %[[B]] ], [ 20, %[[C]] ]
 ; CHECK-NEXT:    ret i32 [[V]]
 ;
 entry:
