@@ -234,6 +234,8 @@ public:
 
   bool Pre(const parser::OpenACCCacheConstruct &);
   void Post(const parser::OpenACCCacheConstruct &) { PopContext(); }
+  bool Pre(const parser::OpenACCPrefetchConstruct &);
+  void Post(const parser::OpenACCPrefetchConstruct &) { PopContext(); }
 
   void Post(const parser::AccDefaultClause &);
 
@@ -1195,6 +1197,20 @@ bool AccAttributeVisitor::Pre(const parser::OpenACCCacheConstruct &x) {
   // single array element or a simple subarray.
   AllowOnlyArrayAndSubArray(objectList);
 
+  return true;
+}
+
+bool AccAttributeVisitor::Pre(const parser::OpenACCPrefetchConstruct &x) {
+  const auto &verbatim{std::get<parser::Verbatim>(x.t)};
+  PushContext(verbatim.source, llvm::acc::Directive::ACCD_prefetch);
+  ClearDataSharingAttributeObjects();
+  // The objects get no data-sharing attributes; common block names are only
+  // resolved so that they can be diagnosed.
+  for (const auto &accObject : std::get<parser::AccObjectList>(x.t).v) {
+    if (const auto *name{std::get_if<parser::Name>(&accObject.u)}) {
+      ResolveAccCommonBlockName(name);
+    }
+  }
   return true;
 }
 
