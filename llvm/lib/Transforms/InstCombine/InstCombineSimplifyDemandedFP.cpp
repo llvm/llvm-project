@@ -1788,6 +1788,14 @@ Value *InstCombinerImpl::SimplifyMultipleUseDemandedFPClass(
 
     KnownFPClass KnownSrc = computeKnownFPClass(Src, fcAllFlags, SQ, Depth + 1);
 
+    // With nsz on the fneg, a zero result may have either sign. Replacing only
+    // this use with Src could then make it disagree with the other uses.
+    if (FMF.noSignedZeros() && !KnownSrc.isKnownNever(fcZero)) {
+      Known = computeKnownFPClass(I, DemandedMask, SQ, Depth + 1);
+      Known |= KnownFPClass(fcZero);
+      break;
+    }
+
     FastMathFlags FabsFMF = cast<FPMathOperator>(FNegSrc)->getFastMathFlags();
     FPClassTest ThisDemandedMask =
         adjustDemandedMaskFromFlags(DemandedMask, FabsFMF);
@@ -1859,6 +1867,23 @@ Value *InstCombinerImpl::SimplifyMultipleUseDemandedFPClass(
 
       KnownFPClass KnownLHS = computeKnownFPClass(CI->getArgOperand(0),
                                                   DemandedMask, SQ, Depth + 1);
+
+      // With nsz, the call may return either operand if they are zeros of
+      // opposite sign. Replacing only this use with one of the operands could
+      // then make it disagree with the other uses.
+      if (FMF.noSignedZeros()) {
+        DenormalMode Mode = F.getDenormalMode(
+            CI->getType()->getScalarType()->getFltSemantics());
+        if ((!KnownLHS.isKnownNeverLogicalPosZero(Mode) &&
+             !KnownRHS.isKnownNeverLogicalNegZero(Mode)) ||
+            (!KnownLHS.isKnownNeverLogicalNegZero(Mode) &&
+             !KnownRHS.isKnownNeverLogicalPosZero(Mode))) {
+          Known = computeKnownFPClass(I, DemandedMask, SQ, Depth + 1);
+          Known |= KnownFPClass(fcZero);
+          Known.knownNot(~DemandedMask);
+          return getFPClassConstant(I->getType(), Known.getKnownFPClasses());
+        }
+      }
 
       // Cannot use NSZ in the multiple use case.
       return simplifyDemandedFPClassMinMax(Known, IID, CI, DemandedMask,
