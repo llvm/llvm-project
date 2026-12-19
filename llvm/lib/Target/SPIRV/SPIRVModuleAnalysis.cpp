@@ -118,6 +118,9 @@ getSymbolicOperandRequirements(SPIRV::OperandCategory::OperandCategory Category,
         }
       }
     }
+    // No capability is available and no extension can stand in for it.
+    if (ReqExts.empty())
+      return {false, {}, {}, VersionTuple(), VersionTuple()};
   }
   // If there are no capabilities, or we can't satisfy the version or
   // capability requirements, use the list of extensions (if the subtarget
