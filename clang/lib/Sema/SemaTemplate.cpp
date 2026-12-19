@@ -1664,10 +1664,12 @@ NamedDecl *Sema::ActOnTemplateTemplateParameter(
   bool IsParameterPack = EllipsisLoc.isValid();
 
   SourceLocation Loc = NameLoc.isInvalid() ? TmpLoc : NameLoc;
+  bool Invalid = false;
   if (Params->size() == 0) {
     Diag(Loc, diag::err_template_template_parm_no_parms)
         << SourceRange(Params->getLAngleLoc(), Params->getRAngleLoc());
 
+    Invalid = true;
     // Recover as if there was a type template parameter pack.
     SmallVector<NamedDecl *, 4> ParamDecls;
     ParamDecls.push_back(TemplateTypeParmDecl::Create(
@@ -1679,7 +1681,6 @@ NamedDecl *Sema::ActOnTemplateTemplateParameter(
         Params->getRAngleLoc(), Params->getRequiresClause());
   }
 
-  bool Invalid = false;
   if (CheckTemplateParameterList(
           Params,
           /*OldParams=*/nullptr,
