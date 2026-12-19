@@ -51,6 +51,11 @@ math_mpfr_test(name = "asinpif")
 
 math_mpfr_test(name = "atan2")
 
+math_mpfr_test(
+    name = "atan2bf16",
+    deps = ["//libc/src/__support/FPUtil:bfloat16"],
+)
+
 math_mpfr_test(name = "atan2f")
 
 math_mpfr_test(name = "atan2f16")

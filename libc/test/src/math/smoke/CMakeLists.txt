@@ -5502,6 +5502,21 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  atan2bf16_test
+  SUITE
+    libc-math-smoke-tests
+  SRCS
+    atan2bf16_test.cpp
+  DEPENDS
+    libc.src.math.atan2bf16
+    libc.hdr.errno_macros
+    libc.hdr.fenv_macros
+    libc.src.__support.FPUtil.cast
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.FPUtil.bfloat16
+)
+
+add_fp_unittest(
   atan2f_test
   SUITE
     libc-math-smoke-tests

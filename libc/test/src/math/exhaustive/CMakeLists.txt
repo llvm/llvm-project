@@ -437,6 +437,21 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  atan2bf16_test
+  NEED_MPFR
+  SUITE
+    libc-math-exhaustive-tests
+  SRCS
+    atan2bf16_test.cpp
+  DEPENDS
+    .exhaustive_test
+    libc.src.math.atan2bf16
+    libc.src.__support.FPUtil.bfloat16
+  LINK_LIBRARIES
+    -lpthread
+)
+
+add_fp_unittest(
   atan2f16_test
   NEED_MPFR
   SUITE

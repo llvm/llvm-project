@@ -63,6 +63,13 @@ math_test(name = "asinpif16")
 
 math_test(name = "atan2")
 
+math_test(
+    name = "atan2bf16",
+    deps = [
+        "//libc/src/__support/FPUtil:bfloat16",
+    ],
+)
+
 math_test(name = "atan2f")
 
 math_test(name = "atan2f16")
