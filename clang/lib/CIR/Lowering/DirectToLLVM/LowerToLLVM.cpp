@@ -2760,13 +2760,28 @@ static mlir::LogicalResult rewriteCallOrInvoke(
           CIRDialect::getTailCallKindAttrName()))
     tailCallKind = tailCallKindAttr.getValue();
   const std::optional<cir::InlineKind> inlineKind = call.getInlineKind();
+
+  // Both the call and the invoke take the inline kind.
+  auto setInlineKind = [inlineKind](auto newOp) {
+    if (!inlineKind)
+      return;
+    newOp.setNoInline(*inlineKind == cir::InlineKind::NoInline);
+    newOp.setInlineHint(*inlineKind == cir::InlineKind::InlineHint);
+    newOp.setAlwaysInline(*inlineKind == cir::InlineKind::AlwaysInline);
+  };
+
   if (landingPadBlock) {
-    assert(!cir::MissingFeatures::opCallInvokeAttrs());
     auto newOp = rewriter.replaceOpWithNewOp<mlir::LLVM::InvokeOp>(
         op, llvmFnTy, calleeAttr, callOperands, continueBlock,
         mlir::ValueRange{}, landingPadBlock, mlir::ValueRange{});
     newOp.setCConv(cconv);
     setLoweredCallAttributes(newOp, attributes);
+    if (memoryEffects)
+      newOp.setMemoryEffectsAttr(memoryEffects);
+    newOp.setNoUnwind(noUnwind);
+    newOp.setWillReturn(willReturn);
+    newOp.setNoreturn(noReturn);
+    setInlineKind(newOp);
   } else {
     auto newOp = rewriter.replaceOpWithNewOp<mlir::LLVM::CallOp>(
         op, llvmFnTy, calleeAttr, callOperands);
@@ -2778,12 +2793,7 @@ static mlir::LogicalResult rewriteCallOrInvoke(
     newOp.setWillReturn(willReturn);
     newOp.setNoreturn(noReturn);
     newOp.setTailCallKind(convertTailCallKind(tailCallKind));
-
-    if (inlineKind) {
-      newOp.setNoInline(*inlineKind == cir::InlineKind::NoInline);
-      newOp.setInlineHint(*inlineKind == cir::InlineKind::InlineHint);
-      newOp.setAlwaysInline(*inlineKind == cir::InlineKind::AlwaysInline);
-    }
+    setInlineKind(newOp);
   }
 
   return mlir::success();
@@ -6458,6 +6468,7 @@ mlir::LogicalResult CIRToLLVMThrowOpLowering::matchAndRewrite(
 
     auto cxaRethrow = mlir::LLVM::CallOp::create(
         rewriter, loc, mlir::TypeRange{}, functionName);
+    cxaRethrow.setNoreturn(true);
 
     rewriter.replaceOp(op, cxaRethrow);
     return mlir::success();
@@ -6489,6 +6500,7 @@ mlir::LogicalResult CIRToLLVMThrowOpLowering::matchAndRewrite(
   auto cxaThrowCall = mlir::LLVM::CallOp::create(
       rewriter, loc, mlir::TypeRange{}, fnName,
       mlir::ValueRange{adaptor.getExceptionPtr(), typeInfo, dtor});
+  cxaThrowCall.setNoreturn(true);
 
   rewriter.replaceOp(op, cxaThrowCall);
   return mlir::success();

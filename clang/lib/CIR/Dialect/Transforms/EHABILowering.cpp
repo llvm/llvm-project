@@ -1039,9 +1039,11 @@ mlir::LogicalResult ItaniumEHLowering::lowerTryThrow(cir::TryThrowOp op) {
 
   if (op.rethrows()) {
     ensureCxaRethrowDecl(loc);
-    cir::TryCallOp::create(
+    cir::TryCallOp rethrowCall = cir::TryCallOp::create(
         builder, loc, mlir::FlatSymbolRefAttr::get(cxaRethrowFunc), voidType,
         normalDest, unwindDest, mlir::ValueRange{});
+    rethrowCall->setAttr(cir::CIRDialect::getNoReturnAttrName(),
+                         builder.getUnitAttr());
     op.erase();
     return mlir::success();
   }
@@ -1088,9 +1090,11 @@ mlir::LogicalResult ItaniumEHLowering::lowerTryThrow(cir::TryThrowOp op) {
                                builder.getI64IntegerAttr(0)));
   }
 
-  cir::TryCallOp::create(
+  cir::TryCallOp throwCall = cir::TryCallOp::create(
       builder, loc, mlir::FlatSymbolRefAttr::get(cxaThrowFunc), voidType,
       normalDest, unwindDest, mlir::ValueRange{exnPtr, typeInfo, dtor});
+  throwCall->setAttr(cir::CIRDialect::getNoReturnAttrName(),
+                     builder.getUnitAttr());
   op.erase();
   return mlir::success();
 }
