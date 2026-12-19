@@ -1176,11 +1176,9 @@ struct LegalizeColumnMajorTransferRead
 };
 
 // Returns true if the target's 2D block load can fetch the `tileShape` tile of
-// a non-SLM transfer_read: a scalar int/float element type, out-of-bounds
-// padding that matches load_nd's implicit zero padding, and a tile shape the
-// block load can access. `needsBoundaryCheck` says whether the load may cover
-// out-of-bounds lanes, which an unmasked read does if it has an out-of-bounds
-// dimension and a masked one does wherever its mask is off.
+// a non-SLM transfer_read: a scalar int/float element type, a tile shape the
+// block load can access, and, if `needsBoundaryCheck` (the read may go out of
+// bounds), a padding that matches load_nd's zero fill.
 static bool is2DBlockLoadable(vector::TransferReadOp readOp,
                               ArrayRef<int64_t> tileShape,
                               bool needsBoundaryCheck,
