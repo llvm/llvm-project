@@ -34,6 +34,46 @@ TEST(LlvmLibcMemsetTest, SizeSweep) {
   }
 }
 
+TEST(LlvmLibcMemsetTest, AlignmentAndLargeSizes) {
+  static constexpr size_t GUARD = 64;
+  static constexpr size_t MAX_ALIGN = 64;
+  static constexpr size_t SIZES[] = {
+      0,   1,   2,   3,   4,   7,   8,   9,    15,   16,   17,   31,
+      32,  33,  63,  64,  65,  95,  96,  97,   127,  128,  129,  191,
+      192, 193, 255, 256, 257, 258, 319, 320,  321,  383,  384,  385,
+      447, 448, 449, 511, 512, 513, 768, 1023, 1024, 1025, 3840, 4096};
+  static constexpr size_t MAX_SIZE = 4096;
+  static constexpr uint8_t SENTINEL = 0xA5;
+  static constexpr int VALUES[] = {0, 0x5A, 0x1200, 0x125A};
+
+  Buffer buf(MAX_SIZE + MAX_ALIGN + 2 * GUARD);
+  auto full = buf.span();
+
+  for (int raw_val : VALUES) {
+    const char EXPECTED = static_cast<char>(static_cast<uint8_t>(raw_val));
+    const char FILL = static_cast<char>(SENTINEL);
+    for (size_t size : SIZES) {
+      for (size_t align = 0; align < MAX_ALIGN; ++align) {
+        const size_t START = GUARD + align;
+        // Fill region and surrounding guard bands with sentinel bytes.
+        for (size_t i = START - GUARD; i < START + size + GUARD; ++i)
+          full[i] = FILL;
+
+        char *dst = full.data() + START;
+        void *ret = LIBC_NAMESPACE::memset(dst, raw_val, size);
+        ASSERT_EQ(ret, static_cast<void *>(dst));
+
+        for (size_t i = START - GUARD; i < START; ++i)
+          ASSERT_EQ(full[i], FILL);
+        for (size_t i = 0; i < size; ++i)
+          ASSERT_EQ(dst[i], EXPECTED);
+        for (size_t i = START + size; i < START + size + GUARD; ++i)
+          ASSERT_EQ(full[i], FILL);
+      }
+    }
+  }
+}
+
 #if !defined(LIBC_FULL_BUILD) && defined(LIBC_TARGET_OS_IS_LINUX)
 
 TEST(LlvmLibcMemsetTest, CheckAccess) {

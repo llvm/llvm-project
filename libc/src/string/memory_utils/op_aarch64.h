@@ -22,7 +22,46 @@
 
 #include "src/__support/CPP/type_traits.h" // cpp::always_false
 #include "src/__support/common.h"
+#include "src/__support/macros/properties/compiler.h"
 #include "src/string/memory_utils/op_generic.h"
+
+namespace LIBC_NAMESPACE_DECL {
+namespace aarch64 {
+
+#if !defined(LIBC_COMPILER_IS_MSVC)
+// Issues DC ZVA across [dst, end) in 64-byte strides.
+// Precondition: has_zva64() is true, dst < end, both dst and end are 64-byte
+// aligned, and [dst, end) is Normal Cacheable memory (MMU enabled).
+LIBC_INLINE void dc_zva_range(Ptr dst, Ptr end) {
+  // DC ZVA always takes a 64-bit X register operand even under ILP32.
+  uint64_t cur = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(dst));
+  const uint64_t LIMIT =
+      static_cast<uint64_t>(reinterpret_cast<uintptr_t>(end));
+  // Align the 4-instruction loop to 16 bytes so it stays within a single fetch
+  // window and keeps cmp + b.lo adjacent for macro-fusion across -mtune modes.
+  asm volatile(".p2align 4\n"
+               "1:\n"
+               "dc zva, %[cur]\n"
+               "add %[cur], %[cur], #64\n"
+               "cmp %[cur], %[limit]\n"
+               "b.lo 1b\n"
+               : [cur] "+&r"(cur)
+               : [limit] "r"(LIMIT)
+               : "cc", "memory");
+}
+
+// Returns true iff DC ZVA is permitted and uses a 64-byte block size.
+LIBC_INLINE bool has_zva64() {
+  uint64_t zva_val;
+  asm("mrs %[zva_val], dczid_el0" : [zva_val] "=r"(zva_val));
+  // DC ZVA is permitted if DZP (bit [4]) is zero.
+  // BS (bits [3:0]) is log2 of the block size in 4-byte words; 4 => 64 bytes.
+  return (zva_val & 0b11111) == 0b00100;
+}
+#endif // !defined(LIBC_COMPILER_IS_MSVC)
+
+} // namespace aarch64
+} // namespace LIBC_NAMESPACE_DECL
 
 #ifdef __ARM_NEON
 #include <arm_neon.h>
@@ -31,42 +70,6 @@ namespace LIBC_NAMESPACE_DECL {
 namespace aarch64 {
 
 LIBC_INLINE_VAR constexpr bool kNeon = LLVM_LIBC_IS_DEFINED(__ARM_NEON);
-
-namespace neon {
-
-struct BzeroCacheLine {
-  static constexpr size_t SIZE = 64;
-
-  LIBC_INLINE static void block(Ptr dst, uint8_t) {
-#if __SIZEOF_POINTER__ == 4
-    asm("dc zva, %w[dst]" : : [dst] "r"(dst) : "memory");
-#else
-    asm("dc zva, %[dst]" : : [dst] "r"(dst) : "memory");
-#endif
-  }
-
-  LIBC_INLINE static void loop_and_tail(Ptr dst, uint8_t value, size_t count) {
-    size_t offset = 0;
-    do {
-      block(dst + offset, value);
-      offset += SIZE;
-    } while (offset < count - SIZE);
-    // Unaligned store, we can't use 'dc zva' here.
-    generic::Memset<generic_v512>::tail(dst, value, count);
-  }
-};
-
-LIBC_INLINE bool hasZva() {
-  uint64_t zva_val;
-  asm("mrs %[zva_val], dczid_el0" : [zva_val] "=r"(zva_val));
-  // DC ZVA is permitted if DZP, bit [4] is zero.
-  // BS, bits [3:0] is log2 of the block count in words.
-  // So the next line checks whether the instruction is permitted and block
-  // count is 16 words (i.e. 64 bytes).
-  return (zva_val & 0b11111) == 0b00100;
-}
-
-} // namespace neon
 
 ///////////////////////////////////////////////////////////////////////////////
 // Bcmp

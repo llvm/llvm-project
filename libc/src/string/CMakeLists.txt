@@ -479,6 +479,7 @@ add_entrypoint_object(
   DEPENDS
     .string_utils
     .memory_utils.inline_memset
+    libc.src.__support.macros.attributes
 )
 
 # ------------------------------------------------------------------------------
@@ -594,6 +595,7 @@ function(add_memset memset_name)
     DEPENDS
       .memory_utils.inline_memset
       libc.include.string
+      libc.src.__support.macros.attributes
     ${ARGN}
   )
 endfunction()
