@@ -1,0 +1,94 @@
+# A module with a variable at a file address that the code section covers as
+# well as the data segment. Built from
+#
+#   int g_value = 42;
+#   int add(int a, int b) { return a + b + g_value; }
+#
+# with
+#
+#   clang --target=wasm32 -nostdlib -O0 -g -fdebug-compilation-dir=/tmp \
+#     -Wl,--no-entry -Wl,--export=add -Wl,--no-stack-first \
+#     -Wl,--global-base=16
+#
+# so that g_value is at address 16, within the first bytes of the code section.
+--- !WASM
+FileHeader:
+  Version:         0x1
+Sections:
+  - Type:            TYPE
+    Signatures:
+      - Index:           0
+        ParamTypes:
+          - I32
+          - I32
+        ReturnTypes:
+          - I32
+  - Type:            FUNCTION
+    FunctionTypes:   [ 0 ]
+  - Type:            MEMORY
+    Memories:
+      - Minimum:         0x2
+  - Type:            GLOBAL
+    Globals:
+      - Index:           0
+        Type:            I32
+        Mutable:         true
+        InitExpr:
+          Opcode:          I32_CONST
+          Value:           65568
+  - Type:            EXPORT
+    Exports:
+      - Name:            memory
+        Kind:            MEMORY
+        Index:           0
+      - Name:            add
+        Kind:            FUNCTION
+        Index:           0
+  - Type:            CODE
+    Functions:
+      - Index:           0
+        Locals:
+          - Type:            I32
+            Count:           1
+        Body:            23808080800041106B21022002200036020C20022001360208200228020C20022802086A4100280290808080006A0F0B
+  - Type:            DATA
+    Segments:
+      - SectionOffset:   6
+        InitFlags:       0
+        Offset:
+          Opcode:          I32_CONST
+          Value:           16
+        Content:         2A000000
+  - Type:            CUSTOM
+    Name:            .debug_abbrev
+    Payload:         011101250E1305030E10171B0E110112060000022E01110112064018030E3A0B3B0B271949133F1900000305000218030E3A0B3B0B49130000043400030E49133F193A0B3B0B02180000052400030E3E0B0B0B000000
+  - Type:            CUSTOM
+    HeaderSecSizeEncodingLen: 2
+    Name:            .debug_info
+    Payload:         7000000004000000000004012B0000001D00150000000000000004000000020000003300000002020000003300000004ED00029F1100000001036C0000000302910C2900000001036C000000030291082700000001036C0000000004090000006C00000001010503100000000500000000050400
+  - Type:            CUSTOM
+    Name:            .debug_str
+    Payload:         696E74002F746D7000675F76616C756500616464007374617469635F7661726961626C652E630062006100636C616E672076657273696F6E2032342E302E3067697400
+  - Type:            CUSTOM
+    Name:            .debug_line
+    Payload:         51000000040029000000010101FB0E0D000101010100000001000001007374617469635F7661726961626C652E630000000000000502020000001405200A08AC052406580522580528200526900519200202000101
+  - Type:            CUSTOM
+    Name:            name
+    FunctionNames:
+      - Index:           0
+        Name:            add
+    GlobalNames:
+      - Index:           0
+        Name:            __stack_pointer
+    DataSegmentNames:
+      - Index:           0
+        Name:            .data
+  - Type:            CUSTOM
+    Name:            producers
+    Languages:
+      - Name:            C11
+        Version:         ''
+    Tools:
+      - Name:            clang
+        Version:         '24.0.0git'
+...

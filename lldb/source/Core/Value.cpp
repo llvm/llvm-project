@@ -423,7 +423,16 @@ Status Value::GetValueAsData(ExecutionContext *exe_ctx, DataExtractor &data,
           bool resolved = false;
           ObjectFile *objfile = module->GetObjectFile();
           if (objfile) {
-            Address so_addr(address, objfile->GetSectionList());
+            // The file address of a variable here is always a data address.
+            // Some object files (like ObjectFileWasm) have overlapping file
+            // address ranges for code and data, so looking up the address
+            // among all the sections can return a code section. We want to
+            // pick the data section in this case.
+            Address so_addr;
+            if (GetContextType() != ContextType::Variable ||
+                !objfile->ResolveDataFileAddress(address, so_addr)) {
+              so_addr = Address(address, objfile->GetSectionList());
+            }
             addr_t load_address =
                 so_addr.GetLoadAddress(exe_ctx->GetTargetPtr());
             bool process_launched_and_stopped =
