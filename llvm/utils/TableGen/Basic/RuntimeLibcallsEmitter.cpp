@@ -27,6 +27,7 @@
 #include "llvm/TableGen/SetTheory.h"
 #include "llvm/TableGen/StringToOffsetTable.h"
 #include "llvm/TableGen/TableGenBackend.h"
+#include <numeric>
 
 using namespace llvm;
 
@@ -89,8 +90,7 @@ private:
   // emittable, and so have no RTLIB::LibcallImpl.
   void emitRuntimeSymbols(raw_ostream &OS) const;
 
-  void emitNameMatchHashTable(raw_ostream &OS,
-                              StringToOffsetTable &OffsetTable) const;
+  void emitNameMatchHashTable(raw_ostream &OS) const;
 
   void emitGetInitRuntimeLibcallNames(raw_ostream &OS) const;
   void emitGetInitRuntimeLibcallSignatures(raw_ostream &OS) const;
@@ -261,75 +261,69 @@ void RuntimeLibcallEmitter::emitGetRuntimeLibcallEnum(raw_ostream &OS) const {
         "} // End namespace llvm\n";
 }
 
-// StringMap uses xxh3_64bits, truncated to uint32_t.
-static uint64_t hash(StringRef Str) {
-  return static_cast<uint32_t>(xxh3_64bits(Str));
+static uint32_t getHashTableIndex(uint64_t Hash, uint32_t Seed,
+                                  unsigned LogSize) {
+  return ((static_cast<uint32_t>(Hash) ^ (Seed * 0x9E3779B1u)) * 0x85EBCA6Bu) >>
+         (32 - LogSize);
 }
 
-static void emitHashFunction(raw_ostream &OS) {
-  OS << "static inline uint64_t hash(StringRef Str) {\n"
-        "  return static_cast<uint32_t>(xxh3_64bits(Str));\n"
-        "}\n\n";
-}
+namespace {
+struct PerfectHashTable {
+  unsigned LogSize = 0;
+  std::vector<uint32_t> Seeds;
+  std::vector<unsigned> Slots;
+};
+} // namespace
 
-/// Return the table size, maximum number of collisions for the set of hashes
-static std::pair<int, int>
-computePerfectHashParameters(ArrayRef<uint64_t> Hashes) {
-  // Chosen based on experimentation with llvm/benchmarks/RuntimeLibcalls.cpp
-  const int SizeOverhead = 4;
+static bool constructPerfectHashTable(ArrayRef<uint64_t> Hashes,
+                                      ArrayRef<unsigned> TableValues,
+                                      unsigned LogSize,
+                                      PerfectHashTable &Table) {
+  const unsigned Size = 1u << LogSize;
+  const unsigned NumBuckets = std::max(1u, Size / 4);
 
-  // Index derived from hash -> number of collisions.
-  DenseMap<uint64_t, int> Table;
+  std::vector<SmallVector<unsigned, 4>> Buckets(NumBuckets);
+  for (auto [I, Hash] : enumerate(Hashes))
+    Buckets[(Hash >> 32) % NumBuckets].push_back(I);
 
-  unsigned NumHashes = Hashes.size();
+  std::vector<unsigned> Order(NumBuckets);
+  std::iota(Order.begin(), Order.end(), 0);
+  stable_sort(Order, [&](unsigned A, unsigned B) {
+    return Buckets[A].size() > Buckets[B].size();
+  });
 
-  for (int MaxCollisions = 1;; ++MaxCollisions) {
-    for (unsigned N = NextPowerOf2(NumHashes - 1); N < SizeOverhead * NumHashes;
-         N <<= 1) {
-      Table.clear();
+  Table.LogSize = LogSize;
+  Table.Seeds.assign(NumBuckets, 0);
+  Table.Slots.assign(Size, 0);
 
-      bool NeedResize = false;
-      for (uint64_t H : Hashes) {
-        uint64_t Idx = H % static_cast<uint64_t>(N);
-        if (++Table[Idx] > MaxCollisions) {
-          // Need to resize the final table if we increased the collision count.
-          NeedResize = true;
+  SmallVector<uint32_t, 4> Indexes;
+  for (unsigned Bucket : Order) {
+    if (Buckets[Bucket].empty())
+      break;
+
+    uint32_t Seed = 0;
+    for (; Seed != UINT16_MAX; ++Seed) {
+      Indexes.clear();
+      for (unsigned I : Buckets[Bucket]) {
+        uint32_t Idx = getHashTableIndex(Hashes[I], Seed, LogSize);
+        if (Table.Slots[Idx] != 0 || is_contained(Indexes, Idx))
           break;
-        }
+        Indexes.push_back(Idx);
       }
 
-      if (!NeedResize)
-        return {N, MaxCollisions};
-    }
-  }
-}
-
-static std::vector<unsigned>
-constructPerfectHashTable(ArrayRef<RuntimeLibcallImpl> Keywords,
-                          ArrayRef<uint64_t> Hashes,
-                          ArrayRef<unsigned> TableValues, int Size,
-                          int Collisions, StringToOffsetTable &OffsetTable) {
-  std::vector<unsigned> Lookup(Size * Collisions);
-
-  for (auto [HashValue, TableValue] : zip(Hashes, TableValues)) {
-    uint64_t Idx = (HashValue % static_cast<uint64_t>(Size)) *
-                   static_cast<uint64_t>(Collisions);
-
-    bool Found = false;
-    for (int J = 0; J < Collisions; ++J) {
-      unsigned &Entry = Lookup[Idx + J];
-      if (Entry == 0) {
-        Entry = TableValue;
-        Found = true;
+      if (Indexes.size() == Buckets[Bucket].size())
         break;
-      }
     }
 
-    if (!Found)
-      reportFatalInternalError("failure to hash");
+    if (Seed == UINT16_MAX)
+      return false;
+
+    Table.Seeds[Bucket] = Seed;
+    for (auto [I, Idx] : zip_equal(Buckets[Bucket], Indexes))
+      Table.Slots[Idx] = TableValues[I];
   }
 
-  return Lookup;
+  return true;
 }
 
 void RuntimeLibcallEmitter::emitRuntimeSymbols(raw_ostream &OS) const {
@@ -345,29 +339,23 @@ void RuntimeLibcallEmitter::emitRuntimeSymbols(raw_ostream &OS) const {
 }
 
 /// Generate hash table based lookup by name.
-void RuntimeLibcallEmitter::emitNameMatchHashTable(
-    raw_ostream &OS, StringToOffsetTable &OffsetTable) const {
+void RuntimeLibcallEmitter::emitNameMatchHashTable(raw_ostream &OS) const {
   ArrayRef<RuntimeLibcallImpl> RuntimeLibcallImplDefList =
       Libcalls.getRuntimeLibcallImplDefList();
-  std::vector<uint64_t> Hashes(RuntimeLibcallImplDefList.size());
-  std::vector<unsigned> TableValues(RuntimeLibcallImplDefList.size());
+  std::vector<uint64_t> Hashes;
+  std::vector<unsigned> TableValues;
   DenseSet<StringRef> SeenFuncNames;
 
   size_t MaxFuncNameSize = 0;
-  size_t Index = 0;
 
   for (const RuntimeLibcallImpl &LibCallImpl : RuntimeLibcallImplDefList) {
     StringRef ImplName = LibCallImpl.getLibcallFuncName();
     if (SeenFuncNames.insert(ImplName).second) {
       MaxFuncNameSize = std::max(MaxFuncNameSize, ImplName.size());
-      TableValues[Index] = LibCallImpl.getEnumVal();
-      Hashes[Index++] = hash(ImplName);
+      TableValues.push_back(LibCallImpl.getEnumVal());
+      Hashes.push_back(xxh3_64bits(ImplName));
     }
   }
-
-  // Trim excess elements from non-unique entries.
-  Hashes.resize(SeenFuncNames.size());
-  TableValues.resize(SeenFuncNames.size());
 
   LLVM_DEBUG({
     for (const RuntimeLibcallImpl &LibCallImpl : RuntimeLibcallImplDefList) {
@@ -410,43 +398,58 @@ void RuntimeLibcallEmitter::emitNameMatchHashTable(
           " return lookupSymbolNameImpl(Name);\n";
   }
 
-  auto [Size, Collisions] = computePerfectHashParameters(Hashes);
-  std::vector<unsigned> Lookup =
-      constructPerfectHashTable(RuntimeLibcallImplDefList, Hashes, TableValues,
-                                Size, Collisions, OffsetTable);
+  PerfectHashTable Table;
+  unsigned LogSize = std::max(1u, Log2_64_Ceil(Hashes.size() * 10 / 7 + 1));
+  while (!constructPerfectHashTable(Hashes, TableValues, LogSize, Table)) {
+    if (++LogSize > 20)
+      reportFatalInternalError("failure to hash");
+  }
+
+  uint32_t MaxSeed = *max_element(Table.Seeds);
 
   LLVM_DEBUG(dbgs() << "Runtime libcall perfect hashing parameters: Size = "
-                    << Size << ", maximum collisions = " << Collisions << '\n');
+                    << Table.Slots.size()
+                    << ", buckets = " << Table.Seeds.size()
+                    << ", maximum seed = " << MaxSeed << '\n');
 
   IfDefEmitter IfDef(OS, "DEFINE_GET_LOOKUP_LIBCALL_IMPL_NAME");
-  emitHashFunction(OS);
 
   OS << "LLVM_ATTRIBUTE_ALWAYS_INLINE\n"
         "RTLIB::RuntimeSymbolRange RTLIB::RuntimeLibcallsInfo::"
         "lookupSymbolRange(StringRef Name) {\n";
 
+  OS << "  static constexpr " << (MaxSeed <= UINT8_MAX ? "uint8_t" : "uint16_t")
+     << " HashTableSeeds[" << Table.Seeds.size() << "] = {\n";
+  for (uint32_t Seed : Table.Seeds)
+    OS << "    " << Seed << ",\n";
+  OS << "  };\n\n";
+
   // Emit the symbol indexes
-  OS << "  static constexpr uint16_t HashTableNameToEnum[" << Lookup.size()
+  OS << "  static constexpr uint16_t HashTableNameToEnum[" << Table.Slots.size()
      << "] = {\n";
 
-  for (unsigned TableVal : Lookup)
+  for (unsigned TableVal : Table.Slots)
     OS << "    " << TableVal << ",\n";
 
   OS << "  };\n\n";
 
-  OS << "  unsigned Idx = (hash(Name) % " << Size << ") * " << Collisions
-     << ";\n\n"
-        "  for (int I = 0; I != "
-     << Collisions << R"(; ++I) {
-    const uint16_t Entry = HashTableNameToEnum[Idx + I];
-    const uint16_t StrOffset = RuntimeLibcallNameOffsetTable[Entry];
-    const uint8_t StrSize = RuntimeLibcallNameSizeTable[Entry];
-    StringRef Str(
-      &RTLIB::RuntimeLibcallsInfo::RuntimeLibcallImplNameTableStorage[StrOffset],
-      StrSize);
-    if (Str == Name)
-      return libcallImplNameHit(Entry, StrOffset);
-  }
+  OS << "  uint64_t Hash = xxh3_64bits(Name);\n"
+        "  uint32_t Seed = HashTableSeeds[(Hash >> 32) % "
+     << Table.Seeds.size()
+     << "];\n"
+        "  uint32_t Idx = ((static_cast<uint32_t>(Hash) ^ (Seed * "
+        "0x9E3779B1u)) *\n"
+        "                  0x85EBCA6Bu) >> "
+     << (32 - Table.LogSize) << R"(;
+
+  const uint16_t Entry = HashTableNameToEnum[Idx];
+  const uint16_t StrOffset = RuntimeLibcallNameOffsetTable[Entry];
+  const uint8_t StrSize = RuntimeLibcallNameSizeTable[Entry];
+  StringRef Str(
+    &RTLIB::RuntimeLibcallsInfo::RuntimeLibcallImplNameTableStorage[StrOffset],
+    StrSize);
+  if (Str == Name)
+    return libcallImplNameHit(Entry, StrOffset);
 
   return RTLIB::runtime_symbols(0, 0);
 }
@@ -534,7 +537,7 @@ const uint8_t RTLIB::RuntimeLibcallsInfo::RuntimeLibcallNameSizeTable[] = {
           "}\n\n";
   }
 
-  emitNameMatchHashTable(OS, Table);
+  emitNameMatchHashTable(OS);
 }
 
 using Signature = std::vector<StringRef>;
