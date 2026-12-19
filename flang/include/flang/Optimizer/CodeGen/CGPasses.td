@@ -55,8 +55,9 @@ def FIRToLLVMLowering : OptCodeGenPass<"fir-to-llvm-ir", "mlir::ModuleOp"> {
            "std::string", /*default=*/"",
            "Name of the function to call to free CUDA Fortran descriptors "
            "allocated by the alloc function. "
-           "Must have the same signature as CUFFreeDescriptor. "
-           "Defaults to CUFFreeDescriptor.">,
+           "Must have the same signature as CUFFreeDescriptor and, like it, "
+           "keep a descriptor freed during a stream capture until the "
+           "captured graphs are destroyed. Defaults to CUFFreeDescriptor.">,
     Option<"unifiedHeapAllocSuffix", "unified-heap-alloc-suffix", "std::string",
            /*default=*/"", "Suffix of the allocator entry points used for "
            "allocations marked with the unified heap allocation mode.">,

@@ -34,9 +34,8 @@ public:
   void addPltHeaderSymbols(InputSection &isd) const override;
   void writePlt(uint8_t *buf, const Symbol &sym,
                 uint64_t pltEntryAddr) const override;
-  void scanSectionImpl(InputSectionBase &sec, ArrayRef<ELF64LE::Rela> rels,
-                       unsigned shard);
-  void scanSection(InputSectionBase &sec, unsigned shard) override;
+  void scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
+                       unsigned shard) override;
   RelExpr adjustGotPcExpr(RelType type, int64_t addend,
                           const uint8_t *loc) const override;
   bool relaxOnce(int pass) const override;
@@ -191,8 +190,8 @@ int64_t SystemZ::getImplicitAddend(const uint8_t *buf, RelType type) const {
   }
 }
 
-void SystemZ::scanSectionImpl(InputSectionBase &sec,
-                              ArrayRef<ELF64LE::Rela> rels, unsigned shard) {
+void SystemZ::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
+                              unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
 
@@ -357,10 +356,6 @@ void SystemZ::scanSectionImpl(InputSectionBase &sec,
     }
     rs.process(expr, type, offset, sym, addend);
   }
-}
-
-void SystemZ::scanSection(InputSectionBase &sec, unsigned shard) {
-  elf::scanSection1(*this, sec, shard);
 }
 
 RelType SystemZ::getDynRel(RelType type) const {

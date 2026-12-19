@@ -46,16 +46,6 @@ LegalityPredicate typeOfLongVectors(unsigned TypeIdx, bool IsLongVecs) {
   };
 }
 
-static bool needsVectorLegalization(const LLT &Ty, const SPIRVSubtarget &ST) {
-  if (!Ty.isVector() ||
-      ST.canUseExtension(SPIRV::Extension::SPV_EXT_long_vector))
-    return false;
-  unsigned NumElements = Ty.getNumElements();
-  unsigned MaxVectorSize = ST.isShader() ? 4 : 16;
-  return (NumElements > 4 && !isPowerOf2_32(NumElements)) ||
-         NumElements > MaxVectorSize;
-}
-
 SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
   using namespace TargetOpcode;
 
@@ -773,15 +763,17 @@ static bool legalizeLoad(LegalizerHelper &Helper, MachineInstr &MI,
 
     MachinePointerInfo EltPtrInfo;
     Align EltAlign = Align(1);
+    MachineMemOperand::Flags EltFlags = MachineMemOperand::MONone;
     if (!MI.memoperands_empty()) {
       MachineMemOperand *MMO = *MI.memoperands_begin();
       EltPtrInfo =
           MMO->getPointerInfo().getWithOffset(i * EltTy.getSizeInBytes());
       EltAlign = commonAlignment(MMO->getAlign(), i * EltTy.getSizeInBytes());
+      EltFlags = MMO->getFlags();
     }
 
     Register EltReg = MRI.createGenericVirtualRegister(EltTy);
-    MIRBuilder.buildLoad(EltReg, EltPtr, EltPtrInfo, EltAlign);
+    MIRBuilder.buildLoad(EltReg, EltPtr, EltPtrInfo, EltAlign, EltFlags);
     SplitRegs.push_back(EltReg);
   }
 
@@ -824,14 +816,16 @@ static bool legalizeStore(LegalizerHelper &Helper, MachineInstr &MI,
 
     MachinePointerInfo EltPtrInfo;
     Align EltAlign = Align(1);
+    MachineMemOperand::Flags EltFlags = MachineMemOperand::MONone;
     if (!MI.memoperands_empty()) {
       MachineMemOperand *MMO = *MI.memoperands_begin();
       EltPtrInfo =
           MMO->getPointerInfo().getWithOffset(i * EltTy.getSizeInBytes());
       EltAlign = commonAlignment(MMO->getAlign(), i * EltTy.getSizeInBytes());
+      EltFlags = MMO->getFlags();
     }
 
-    MIRBuilder.buildStore(SplitRegs[i], EltPtr, EltPtrInfo, EltAlign);
+    MIRBuilder.buildStore(SplitRegs[i], EltPtr, EltPtrInfo, EltAlign, EltFlags);
   }
 
   MI.eraseFromParent();

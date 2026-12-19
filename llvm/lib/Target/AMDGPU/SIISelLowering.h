@@ -277,6 +277,9 @@ private:
   SDValue performPtrAddCombine(SDNode *N, DAGCombinerInfo &DCI) const;
   SDValue performSubCombine(SDNode *N, DAGCombinerInfo &DCI) const;
   SDValue splitPackedMathWithFAbsSource(SDNode *N, DAGCombinerInfo &DCI) const;
+  SDValue fuseFMulLegacyToFMALegacy(SDNode *N, SDValue Mul, SDValue Add,
+                                    DAGCombinerInfo &DCI, bool NegMul,
+                                    bool NegAcc) const;
   SDValue performFAddCombine(SDNode *N, DAGCombinerInfo &DCI) const;
   SDValue performFSubCombine(SDNode *N, DAGCombinerInfo &DCI) const;
   SDValue performFDivCombine(SDNode *N, DAGCombinerInfo &DCI) const;
@@ -331,9 +334,12 @@ private:
 
   // Analyze a combined offset from an amdgcn_s_buffer_load intrinsic and store
   // the three offsets (voffset, soffset and instoffset) into the SDValue[3]
-  // array pointed to by Offsets.
+  // array pointed to by Offsets. `MaxExtraImm` is largest value that will be
+  // added to the instoffset during splitting. `Alignment` is the required
+  // alignment of each component.
   void setBufferOffsets(SDValue CombinedOffset, SelectionDAG &DAG,
-                        SDValue *Offsets, Align Alignment = Align(4)) const;
+                        SDValue *Offsets, uint32_t MaxExtraImm = 0,
+                        Align Alignment = Align(4)) const;
 
   // Convert the i128 that an addrspace(8) pointer is natively represented as
   // into the v4i32 that all the buffer intrinsics expect to receive. We can't

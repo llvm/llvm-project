@@ -45,15 +45,15 @@ template <RelExpr... Exprs> bool oneof(RelExpr expr) {
 }
 
 // This class encapsulates states needed to scan relocations for one
-// InputSectionBase.
+// InputSection.
 class RelocScan {
 public:
   Ctx &ctx;
-  InputSectionBase *sec;
+  InputSection *sec;
   // `relocsVec` shard that discovered dynamic relocations are appended to.
   unsigned shard;
 
-  RelocScan(Ctx &ctx, InputSectionBase *sec, unsigned shard)
+  RelocScan(Ctx &ctx, InputSection *sec, unsigned shard)
       : ctx(ctx), sec(sec), shard(shard) {}
   void scanEhSection(EhInputSection &s);
 
@@ -169,22 +169,6 @@ public:
     }
   }
 };
-
-// Call the target-specific scanSectionImpl with the relocations of `sec`, REL
-// implicit addends included.
-template <class Target>
-void scanSection1(Target &target, InputSectionBase &sec, unsigned shard) {
-  // Reused across sections to avoid an allocation per section.
-  static thread_local SmallVector<ELF64LE::Rela, 0> storage;
-  ArrayRef<ELF64LE::Rela> rels = sec.relas(storage);
-  if (sec.implicitAddends) {
-    Ctx &ctx = target.ctx;
-    for (ELF64LE::Rela &r : storage)
-      r.r_addend = ctx.target->getImplicitAddend(
-          sec.content().data() + r.r_offset, r.getType(ctx.arg.isMips64EL));
-  }
-  target.scanSectionImpl(sec, rels, shard);
-}
 } // namespace lld::elf
 
 #endif
