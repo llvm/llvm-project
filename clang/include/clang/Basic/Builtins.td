@@ -3875,6 +3875,13 @@ def AllocA : GNULibBuiltin<"stdlib.h"> {
   let AddBuiltinPrefixedAlias = 1;
 }
 
+// POSIX stdlib.h
+
+def Realpath : GNULibBuiltin<"stdlib.h"> {
+  let Spellings = ["realpath"];
+  let Prototype = "char*(const char* restrict, char* restrict)";
+}
+
 // POSIX malloc.h
 
 def MemAlign : GNULibBuiltin<"malloc.h"> {

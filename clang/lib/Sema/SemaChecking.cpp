@@ -1328,6 +1328,17 @@ private:
 };
 } // anonymous namespace
 
+// Returns the target OS's fixed PATH_MAX value (including NUL) for targets
+// where it is an ABI-frozen constant, or std::nullopt otherwise (e.g., targets
+// where PATH_MAX is unbounded like Hurd, or targets not yet listed here).
+static std::optional<uint64_t> getTargetPathMax(const llvm::Triple &T) {
+  if (T.isOSLinux())
+    return 4096; // Linux UAPI <linux/limits.h> (covers Android triples too).
+  if (T.isOSDarwin())
+    return 1024; // XNU <sys/syslimits.h>.
+  return std::nullopt;
+}
+
 void Sema::checkFortifiedBuiltinMemoryFunction(FunctionDecl *FD,
                                                CallExpr *TheCall) {
   if (TheCall->isInstantiationDependent() || isConstantEvaluatedContext())
@@ -1668,6 +1679,20 @@ void Sema::checkFortifiedBuiltinMemoryFunction(FunctionDecl *FD,
 
     DiagID = diag::warn_fortify_source_size_mismatch;
     BufferSize = Checker.ComputeSizeArgument(0);
+    break;
+  }
+  case Builtin::BIrealpath: {
+    // ComputeSizeArgument returns std::nullopt when resolved_path is NULL
+    // (which dynamically allocates in POSIX.1-2008) or has unknown size.
+    BufferSize = Checker.ComputeSizeArgument(1);
+    if (!BufferSize)
+      return;
+    std::optional<uint64_t> PathMax =
+        getTargetPathMax(Context.getTargetInfo().getTriple());
+    if (!PathMax)
+      return;
+    DiagID = diag::warn_fortify_realpath_overflow;
+    AccessSize = llvm::APSInt::getUnsigned(*PathMax).extOrTrunc(SizeTypeWidth);
     break;
   }
   // memchr(buf, val, size)
