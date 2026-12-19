@@ -548,6 +548,11 @@ TEST_CPU_SUPPORTS(avx512bmm, "avx512bmm")
 // CHECK: = and i32 [[LOAD]], 268435456
 TEST_CPU_SUPPORTS(avx10v2aux, "avx10v2aux")
 
+// CHECK-LABEL: define{{.*}} void @test_acev1(
+// CHECK: [[LOAD:%[^ ]+]] = load i32, ptr getelementptr inbounds nuw (i8, ptr @__cpu_features2, i64 8)
+// CHECK: = and i32 [[LOAD]], 536870912
+TEST_CPU_SUPPORTS(acev1, "acev1")
+
 // CHECK-LABEL: define{{.*}} void @test_avx10_3(
 // CHECK: [[LOAD:%[^ ]+]] = load i32, ptr getelementptr inbounds nuw (i8, ptr @__cpu_features2, i64 8)
 // CHECK: = and i32 [[LOAD]], -2147483648
