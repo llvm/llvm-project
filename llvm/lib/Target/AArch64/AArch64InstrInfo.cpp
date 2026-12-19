@@ -20,6 +20,7 @@
 #include "MCTargetDesc/AArch64MCTargetDesc.h"
 #include "Utils/AArch64BaseInfo.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/SmallVector.h"
@@ -100,13 +101,14 @@ static std::optional<unsigned> getLFIInstSizeInBytes(const MachineInstr &MI) {
     return 8;
   case AArch64::RET:
     // RET through another register expands to 2 instructions (guard + ret).
-    // RET through LR may also expand to 2 instructions if a deferred LR guard
-    // is flushed before the return.
-    return 8;
+    if (MI.getOperand(0).getReg() != AArch64::LR)
+      return 8;
+    return std::nullopt;
   case AArch64::RETAA:
   case AArch64::RETAB:
     // Authenticated returns expand to 3 instructions (authenticate + guard +
-    // ret).
+    // ret). Any deferred LR guard is discarded, so the flush allowance added
+    // by getInstSizeInBytes is an overestimate here.
     return 12;
   case AArch64::BRAA:
   case AArch64::BRAAZ:
@@ -119,6 +121,19 @@ static std::optional<unsigned> getLFIInstSizeInBytes(const MachineInstr &MI) {
     // Authenticated branches/calls expand to 3 instructions (authenticate +
     // guard + branch).
     return 12;
+  case AArch64::BRA:
+  case AArch64::BLRA:
+    // Up to 2 instructions to materialize the discriminator (mov + movk),
+    // followed by an authenticated branch/call that expands to 3 instructions
+    // (authenticate + guard + branch).
+    return 20;
+  case AArch64::TLSDESC_CALLSEQ:
+    // adrp + ldr + add + blr, where the ldr and blr each gain a guard.
+    return 24;
+  case AArch64::TLSDESC_AUTH_CALLSEQ:
+    // adrp + ldr + add + blraa, where the ldr gains a guard and the blraa
+    // expands to 3 instructions (authenticate + guard + blr).
+    return 28;
   case AArch64::AUTIASP:
   case AArch64::AUTIBSP:
   case AArch64::AUTIAZ:
@@ -179,6 +194,21 @@ unsigned AArch64InstrInfo::getInstSizeInBytes(const MachineInstr &MI) const {
     return 4;
   }
 
+  unsigned NumBytes = getInstSizeInBytesNoGuard(MI);
+
+  // The LFI rewriter may flush a deferred LR guard (1 instruction) before any
+  // control-flow instruction. Bundles are skipped because their size is the
+  // sum of the bundled instructions, which already include this.
+  if (Subtarget.isLFI() && !MI.isBundle() &&
+      (MI.isCall() || MI.isBranch() || MI.isReturn()))
+    NumBytes += 4;
+
+  return NumBytes;
+}
+
+unsigned
+AArch64InstrInfo::getInstSizeInBytesNoGuard(const MachineInstr &MI) const {
+  const MCInstrDesc &Desc = MI.getDesc();
   const MachineBasicBlock &MBB = *MI.getParent();
   const MachineFunction *MF = MBB.getParent();
   const Function &F = MF->getFunction();
@@ -206,6 +236,17 @@ unsigned AArch64InstrInfo::getInstSizeInBytes(const MachineInstr &MI) const {
 
   if (!MI.isBundle() && isTailCallReturnInst(MI)) {
     NumBytes = Desc.getSize() ? Desc.getSize() : 4;
+
+    if (STI.isLFI()) {
+      unsigned Opc = MI.getOpcode();
+      if (Opc == AArch64::AUTH_TCRETURN || Opc == AArch64::AUTH_TCRETURN_BTI) {
+        // The braa/brab expands to 3 instructions (authenticate + guard + br).
+        NumBytes += 8;
+      } else if (MI.getOperand(0).isReg()) {
+        // Indirect tail calls expand to 2 instructions (guard + br).
+        NumBytes += 4;
+      }
+    }
 
     const auto *MFI = MF->getInfo<AArch64FunctionInfo>();
     if (!MFI->shouldSignReturnAddress(*MF))
@@ -1405,6 +1446,23 @@ bool AArch64InstrInfo::isAsCheapAsAMove(const MachineInstr &MI) const {
   case TargetOpcode::COPY:
     return isCheapCopy(MI, RI);
 
+  case AArch64::ADDSWri:
+  case AArch64::ADDSXri:
+  case AArch64::ADDSWrr:
+  case AArch64::ADDSXrr:
+  case AArch64::SUBSWri:
+  case AArch64::SUBSXri:
+  case AArch64::SUBSWrr:
+  case AArch64::SUBSXrr:
+    return MI.registerDefIsDead(AArch64::NZCV, /*TRI=*/nullptr);
+
+  case AArch64::ADDSWrs:
+  case AArch64::ADDSXrs:
+  case AArch64::SUBSWrs:
+  case AArch64::SUBSXrs:
+    if (!MI.registerDefIsDead(AArch64::NZCV, /*TRI=*/nullptr))
+      return false;
+    [[fallthrough]];
   case AArch64::ADDWrs:
   case AArch64::ADDXrs:
   case AArch64::SUBWrs:
@@ -1418,6 +1476,24 @@ bool AArch64InstrInfo::isAsCheapAsAMove(const MachineInstr &MI) const {
     return isCheapImmediate(MI, 32);
   case AArch64::MOVi64imm:
     return isCheapImmediate(MI, 64);
+  }
+}
+
+bool AArch64InstrInfo::canOccurInTerminatorSequence(
+    const MachineInstr &MI) const {
+  switch (MI.getOpcode()) {
+  case AArch64::MSRpstatesvcrImm1:
+  case AArch64::MSRpstatePseudo: {
+    // `smstop sm` occurs as part of the terminator sequence in locally
+    // streaming functions.
+    const MachineFunction &MF = *MI.getParent()->getParent();
+    SMEAttrs FuncAttrs = MF.getInfo<AArch64FunctionInfo>()->getSMEFnAttrs();
+    return FuncAttrs.hasStreamingBody() &&
+           MI.getOperand(0).getImm() == AArch64SVCR::SVCRSM &&
+           MI.getOperand(1).getImm() == 0;
+  }
+  default:
+    return false;
   }
 }
 
@@ -1548,6 +1624,8 @@ bool AArch64InstrInfo::isSEHInstruction(const MachineInstr &MI) {
   switch (Opc) {
     default:
       return false;
+    case AArch64::SEH_StartProc:
+    case AArch64::SEH_EndProc:
     case AArch64::SEH_EndC:
     case AArch64::SEH_StackAlloc:
     case AArch64::SEH_SaveFPLR:
@@ -2559,7 +2637,6 @@ bool AArch64InstrInfo::removeCmpToZeroOrOne(
 
 bool AArch64InstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
   if (MI.getOpcode() != TargetOpcode::LOAD_STACK_GUARD &&
-      MI.getOpcode() != AArch64::CATCHRET &&
       MI.getOpcode() != AArch64::STACK_GUARD_UNMIX)
     return false;
 
@@ -2579,30 +2656,6 @@ bool AArch64InstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
         .addReg(SrcReg);
 
     MBB.erase(MI);
-    return true;
-  }
-
-  if (MI.getOpcode() == AArch64::CATCHRET) {
-    // Skip to the first instruction before the epilog.
-    const TargetInstrInfo *TII =
-      MBB.getParent()->getSubtarget().getInstrInfo();
-    MachineBasicBlock *TargetMBB = MI.getOperand(0).getMBB();
-    auto MBBI = MachineBasicBlock::iterator(MI);
-    MachineBasicBlock::iterator FirstEpilogSEH = std::prev(MBBI);
-    while (FirstEpilogSEH->getFlag(MachineInstr::FrameDestroy) &&
-           FirstEpilogSEH != MBB.begin())
-      FirstEpilogSEH = std::prev(FirstEpilogSEH);
-    if (FirstEpilogSEH != MBB.begin())
-      FirstEpilogSEH = std::next(FirstEpilogSEH);
-    BuildMI(MBB, FirstEpilogSEH, DL, TII->get(AArch64::ADRP))
-        .addReg(AArch64::X0, RegState::Define)
-        .addMBB(TargetMBB, AArch64II::MO_PAGE);
-    BuildMI(MBB, FirstEpilogSEH, DL, TII->get(AArch64::ADDXri))
-        .addReg(AArch64::X0, RegState::Define)
-        .addReg(AArch64::X0)
-        .addMBB(TargetMBB, AArch64II::MO_PAGEOFF | AArch64II::MO_NC)
-        .addImm(0);
-    TargetMBB->setMachineBlockAddressTaken();
     return true;
   }
 
@@ -2792,8 +2845,8 @@ bool AArch64InstrInfo::isGPRCopy(const MachineInstr &MI) {
   case TargetOpcode::COPY: {
     // GPR32 copies will by lowered to ORRXrs
     Register DstReg = MI.getOperand(0).getReg();
-    return (AArch64::GPR32RegClass.contains(DstReg) ||
-            AArch64::GPR64RegClass.contains(DstReg));
+    return DstReg.isPhysical() && (AArch64::GPR32RegClass.contains(DstReg) ||
+                                   AArch64::GPR64RegClass.contains(DstReg));
   }
   case AArch64::ORRXrs: // orr Xd, Xzr, Xm (LSL #0)
     if (MI.getOperand(1).getReg() == AArch64::XZR) {
@@ -2821,7 +2874,7 @@ bool AArch64InstrInfo::isFPRCopy(const MachineInstr &MI) {
     break;
   case TargetOpcode::COPY: {
     Register DstReg = MI.getOperand(0).getReg();
-    return AArch64::FPR128RegClass.contains(DstReg);
+    return DstReg.isPhysical() && AArch64::FPR128RegClass.contains(DstReg);
   }
   case AArch64::ORRv16i8:
     if (MI.getOperand(1).getReg() == MI.getOperand(2).getReg()) {
@@ -7960,6 +8013,42 @@ static bool getMaddPatterns(MachineInstr &Root,
   return Found;
 }
 
+std::optional<TargetInstrInfo::FMAChainLinkInfo>
+AArch64InstrInfo::getFMAChainLinkInfo(const MachineInstr &MI) const {
+  switch (MI.getOpcode()) {
+  default:
+    return std::nullopt;
+  // Rd = Rn * Rm + Ra.
+  case AArch64::FMADDSrrr:
+    return FMAChainLinkInfo{AArch64::FADDSrr, AArch64::FMULSrr, 3};
+  case AArch64::FMADDDrrr:
+    return FMAChainLinkInfo{AArch64::FADDDrr, AArch64::FMULDrr, 3};
+  // Vd += Vn * Vm.
+  case AArch64::FMLAv1i32_indexed:
+    return FMAChainLinkInfo{AArch64::FADDSrr, AArch64::FMULv1i32_indexed, 1};
+  case AArch64::FMLAv1i64_indexed:
+    return FMAChainLinkInfo{AArch64::FADDDrr, AArch64::FMULv1i64_indexed, 1};
+  case AArch64::FMLAv2f32:
+    return FMAChainLinkInfo{AArch64::FADDv2f32, AArch64::FMULv2f32, 1};
+  case AArch64::FMLAv4f32:
+    return FMAChainLinkInfo{AArch64::FADDv4f32, AArch64::FMULv4f32, 1};
+  case AArch64::FMLAv2f64:
+    return FMAChainLinkInfo{AArch64::FADDv2f64, AArch64::FMULv2f64, 1};
+  case AArch64::FMLAv2i32_indexed:
+    return FMAChainLinkInfo{AArch64::FADDv2f32, AArch64::FMULv2i32_indexed, 1};
+  case AArch64::FMLAv4i32_indexed:
+    return FMAChainLinkInfo{AArch64::FADDv4f32, AArch64::FMULv4i32_indexed, 1};
+  case AArch64::FMLAv2i64_indexed:
+    return FMAChainLinkInfo{AArch64::FADDv2f64, AArch64::FMULv2i64_indexed, 1};
+  case AArch64::FADDSrr:
+  case AArch64::FADDDrr:
+  case AArch64::FADDv2f32:
+  case AArch64::FADDv4f32:
+  case AArch64::FADDv2f64:
+    return FMAChainLinkInfo{MI.getOpcode(), 0, -1};
+  }
+}
+
 bool AArch64InstrInfo::isAccumulationOpcode(unsigned Opcode) const {
   switch (Opcode) {
   default:
@@ -10475,6 +10564,14 @@ AArch64InstrInfo::getSerializableMachineMemOperandTargetFlags() const {
 /// * Call construction overhead: 3 (save + BL + restore)
 /// * Frame construction overhead: 1 (ret)
 /// * Requires stack fixups? No
+///
+/// When Pointer Authentication (PAC) is enabled:
+/// - MachineOutlinerDefault, MachineOutlinerRegSave, MachineOutlinerThunk,
+///   and MachineOutlinerNoLRSave: Return address is signed in the prologue and
+///   authenticated in the epilogue if required by the signing scope.
+/// - MachineOutlinerTailCall: Rejected if return address signing is required
+///   to avoid corrupting the caller's LR.
+
 enum MachineOutlinerClass {
   MachineOutlinerDefault,  /// Emit a save, restore, call, and return.
   MachineOutlinerTailCall, /// Only emit a branch.
@@ -10486,7 +10583,10 @@ enum MachineOutlinerClass {
 enum MachineOutlinerMBBFlags {
   LRUnavailableSomewhere = 0x2,
   HasCalls = 0x4,
-  UnsafeRegsDead = 0x8
+  UnsafeRegsDead = 0x8,
+  LRHasDefaultRule = 0x10,
+  CFAUsesSP = 0x20,
+  UnhandledCFIState = 0x40,
 };
 
 /// Return true if the frame-record form of the outlined prologue is enabled for
@@ -10678,9 +10778,182 @@ adjustSPAddSubImm(const MachineInstr &MI, int64_t Delta) {
   return Enc;
 }
 
+template <typename R>
+static void updateCFIInfo(const MachineFunction &MF, R &&InstrRange,
+                          unsigned DwarfLR, unsigned DwarfSP,
+                          bool &UnhandledCFI, bool &LRHasDefaultRule,
+                          bool &CFAUsesSP) {
+  const auto IsCFIInstruction = [](const MachineInstr &MI) {
+    return MI.isCFIInstruction();
+  };
+
+  for (const MachineInstr &MI :
+       make_filter_range(InstrRange, IsCFIInstruction)) {
+    const MCCFIInstruction &CFI =
+        MF.getFrameInstructions()[MI.getOperand(0).getCFIIndex()];
+    switch (CFI.getOperation()) {
+    default:
+      UnhandledCFI = true;
+      break;
+
+    // The default rule for LR is same_value, so handle it the same way as
+    // restore.
+    case MCCFIInstruction::OpSameValue:
+    case MCCFIInstruction::OpRestore:
+      if (CFI.getRegister() == DwarfLR) {
+        LRHasDefaultRule = true;
+      }
+      break;
+
+    case MCCFIInstruction::OpOffset:
+    case MCCFIInstruction::OpRelOffset:
+    case MCCFIInstruction::OpUndefined:
+    case MCCFIInstruction::OpValOffset:
+      if (CFI.getRegister() == DwarfLR) {
+        LRHasDefaultRule = false;
+      }
+      break;
+
+    case MCCFIInstruction::OpRegister:
+      if (CFI.getRegister() == DwarfLR) {
+        // '.cfi_register w30, w30' is equivalent to the default rule for x30,
+        // so treat it as that.
+        LRHasDefaultRule = CFI.getRegister2() == DwarfLR;
+      }
+      break;
+
+    case MCCFIInstruction::OpDefCfaRegister:
+    case MCCFIInstruction::OpDefCfa:
+      CFAUsesSP = CFI.getRegister() == DwarfSP;
+      break;
+
+    case MCCFIInstruction::OpDefCfaOffset:
+    case MCCFIInstruction::OpAdjustCfaOffset:
+    case MCCFIInstruction::OpNegateRAState:
+    case MCCFIInstruction::OpNegateRAStateWithPC:
+    case MCCFIInstruction::OpLLVMSetRAState:
+      break;
+    }
+  }
+}
+
+// When iterating through the function's basic blocks, we make the same
+// assumptions as the cfi-fixup pass, which are the following:
+// * For any two CFI instructions of the function prologue one dominates and is
+//   post-dominated by the other.
+// * The function possibly contains multiple epilogue blocks, where each
+//   epilogue block is complete and self-contained, i.e. CSR restore
+//   instructions (and the corresponding CFI instructions) are not split across
+//   two or more blocks.
+// * CFI instructions are not contained in any loops, or their combined effect
+//   is equivalent to a no-op. Previous outlinings can insert CFI instructions
+//   into loops, but they always restore the incoming state after the outlined
+//   call.
+//
+// With these assumptions, we can do a single reverse post-order traversal of
+// the basic blocks, and determine the necessary properties both on block entry
+// and block exit, which is then propagated to the successor blocks.
+static SmallVector<AArch64FunctionInfo::OutlinerBasicBlockInfo>
+calculateFunctionCFIInfo(const MachineFunction &MF,
+                         const TargetRegisterInfo &TRI) {
+  const unsigned DwarfLR = TRI.getDwarfRegNum(AArch64::LR, true);
+  const unsigned DwarfSP = TRI.getDwarfRegNum(AArch64::SP, true);
+
+  using BasicBlockInfo = AArch64FunctionInfo::OutlinerBasicBlockInfo;
+  SmallVector<BasicBlockInfo> BlockInfos(MF.getNumBlockIDs());
+  // Set up initial CFI rules for the entry block.
+  BlockInfos[0].CFAUsesSPOnEntry = true;
+  BlockInfos[0].LRHasDefaultRuleOnEntry = true;
+
+  ReversePostOrderTraversal<const MachineBasicBlock *> RPOT(&*MF.begin());
+  for (const MachineBasicBlock *MBB : RPOT) {
+    BasicBlockInfo &Info = BlockInfos[MBB->getNumber()];
+    if (Info.UnhandledCFIOnEntry) {
+      for (MachineBasicBlock *Succ : MBB->successors())
+        BlockInfos[Succ->getNumber()].UnhandledCFIOnEntry = true;
+      continue;
+    }
+
+    bool LRHasDefaultRule = Info.LRHasDefaultRuleOnEntry;
+    bool CFAUsesSP = Info.CFAUsesSPOnEntry;
+    bool UnhandledCFI = Info.UnhandledCFIOnEntry;
+    updateCFIInfo(MF, *MBB, DwarfLR, DwarfSP, UnhandledCFI, LRHasDefaultRule,
+                  CFAUsesSP);
+
+    for (MachineBasicBlock *Succ : MBB->successors()) {
+      BasicBlockInfo &SuccInfo = BlockInfos[Succ->getNumber()];
+      SuccInfo.LRHasDefaultRuleOnEntry = LRHasDefaultRule;
+      SuccInfo.CFAUsesSPOnEntry = CFAUsesSP;
+      SuccInfo.UnhandledCFIOnEntry |= UnhandledCFI;
+    }
+  }
+
+  return BlockInfos;
+}
+
+// Populates C.Flags with information on how to emit CFI instructions around the
+// outlined function call. We do this by looking at the existing CFI
+// instructions in the function to determine two things:
+// 1. Does LR have a CFI rule associated with it? If no, then we'll have to add
+//    CFI instructions around the outlined call to describe the saved location
+//    of LR.
+// 2. Is the CFA defined using SP? If yes, then we'll have to adjust the CFA
+//    offset when LR is saved to the stack.
+//
+// calculateFunctionCFIInfo calculates these two things for the entry of each
+// basic block, which is then cached in the function's associated
+// AArch64FunctionInfo. Then, for each candidate inside the function, we only
+// need to look at the CFI instructions in the candidate's basic block to
+// determine how the outlined call should be created.
+static void setCandidateCFIFlags(outliner::Candidate &C,
+                                 const TargetRegisterInfo &TRI) {
+  // We don't emit any extra CFI for these outliner classes, because they don't
+  // need to save LR.
+  if (C.CallConstructionID == MachineOutlinerTailCall ||
+      C.CallConstructionID == MachineOutlinerNoLRSave ||
+      C.CallConstructionID == MachineOutlinerThunk) {
+    return;
+  }
+
+  MachineFunction &MF = *C.getMF();
+  AArch64FunctionInfo &MFI = *MF.getInfo<AArch64FunctionInfo>();
+  if (!MFI.needsAsyncDwarfUnwindInfo(MF)) {
+    return;
+  }
+
+  if (MFI.getOutlinerBasicBlockInfos().empty()) {
+    MFI.setOutlinerBasicBlockInfos(calculateFunctionCFIInfo(MF, TRI));
+  }
+
+  using BasicBlockInfo = AArch64FunctionInfo::OutlinerBasicBlockInfo;
+  ArrayRef<const BasicBlockInfo> Infos = MFI.getOutlinerBasicBlockInfos();
+  assert(Infos.size() == MF.getNumBlockIDs() &&
+         "Unexpected number of blocks in machine function!");
+
+  const unsigned DwarfLR = TRI.getDwarfRegNum(AArch64::LR, true);
+  const unsigned DwarfSP = TRI.getDwarfRegNum(AArch64::SP, true);
+
+  MachineBasicBlock &MBB = *C.getMBB();
+  BasicBlockInfo Info = Infos[MBB.getNumber()];
+  bool LRHasDefaultRule = Info.LRHasDefaultRuleOnEntry;
+  bool CFAUsesSP = Info.CFAUsesSPOnEntry;
+  bool UnhandledCFI = Info.UnhandledCFIOnEntry;
+  updateCFIInfo(MF, make_range(MBB.begin(), C.begin()), DwarfLR, DwarfSP,
+                UnhandledCFI, LRHasDefaultRule, CFAUsesSP);
+
+  if (LRHasDefaultRule) {
+    C.Flags |= MachineOutlinerMBBFlags::LRHasDefaultRule;
+  }
+  if (CFAUsesSP) {
+    C.Flags |= MachineOutlinerMBBFlags::CFAUsesSP;
+  }
+  if (UnhandledCFI) {
+    C.Flags |= MachineOutlinerMBBFlags::UnhandledCFIState;
+  }
+}
+
 std::optional<std::unique_ptr<outliner::OutlinedFunction>>
 AArch64InstrInfo::getOutliningCandidateInfo(
-    const MachineModuleInfo &MMI,
     std::vector<outliner::Candidate> &RepeatedSequenceLocs,
     unsigned MinRepeats) const {
   unsigned SequenceSize = 0;
@@ -10771,9 +11044,6 @@ AArch64InstrInfo::getOutliningCandidateInfo(
     if (RepeatedSequenceLocs.size() < MinRepeats)
       return std::nullopt;
 
-    // One PAC and one AUT instructions
-    NumBytesToCreateFrame += 8;
-
     // PAuth is enabled - set extra tail call cost, if any.
     auto LRCheckMethod = Subtarget.getAuthenticatedLRCheckMethod(
         *RepeatedSequenceLocs[0].getMF());
@@ -10783,61 +11053,6 @@ AArch64InstrInfo::getOutliningCandidateInfo(
     // SequenceSize, so account for it for more precise results.
     if (isTailCallReturnInst(RepeatedSequenceLocs[0].back()))
       SequenceSize += NumBytesToCheckLRInTCEpilogue;
-
-    // We have to check if sp modifying instructions would get outlined.
-    // If so we only allow outlining if sp is unchanged overall, so matching
-    // sub and add instructions are okay to outline, all other sp modifications
-    // are not
-    auto hasIllegalSPModification = [&TRI](outliner::Candidate &C) {
-      int SPValue = 0;
-      for (auto &MI : C) {
-        if (MI.modifiesRegister(AArch64::SP, &TRI)) {
-          switch (MI.getOpcode()) {
-          case AArch64::ADDXri:
-          case AArch64::ADDWri:
-            assert(MI.getNumOperands() == 4 && "Wrong number of operands");
-            assert(MI.getOperand(2).isImm() &&
-                   "Expected operand to be immediate");
-            assert(MI.getOperand(1).isReg() &&
-                   "Expected operand to be a register");
-            // Check if the add just increments sp. If so, we search for
-            // matching sub instructions that decrement sp. If not, the
-            // modification is illegal
-            if (MI.getOperand(1).getReg() == AArch64::SP)
-              SPValue += MI.getOperand(2).getImm();
-            else
-              return true;
-            break;
-          case AArch64::SUBXri:
-          case AArch64::SUBWri:
-            assert(MI.getNumOperands() == 4 && "Wrong number of operands");
-            assert(MI.getOperand(2).isImm() &&
-                   "Expected operand to be immediate");
-            assert(MI.getOperand(1).isReg() &&
-                   "Expected operand to be a register");
-            // Check if the sub just decrements sp. If so, we search for
-            // matching add instructions that increment sp. If not, the
-            // modification is illegal
-            if (MI.getOperand(1).getReg() == AArch64::SP)
-              SPValue -= MI.getOperand(2).getImm();
-            else
-              return true;
-            break;
-          default:
-            return true;
-          }
-        }
-      }
-      if (SPValue)
-        return true;
-      return false;
-    };
-    // Remove candidates with illegal stack modifying instructions
-    llvm::erase_if(RepeatedSequenceLocs, hasIllegalSPModification);
-
-    // If the sequence doesn't have enough candidates left, then we're done.
-    if (RepeatedSequenceLocs.size() < MinRepeats)
-      return std::nullopt;
   }
 
   // Properties about candidate MBBs that hold for all of them.
@@ -10886,7 +11101,9 @@ AArch64InstrInfo::getOutliningCandidateInfo(
 
   // Returns true if an instructions is safe to fix up, false otherwise.
   auto IsSafeToFixup = [this, &TRI](MachineInstr &MI) {
-    if (MI.isCall())
+    // Debug instructions are not copied into the outlined function, so a
+    // debug use of SP never needs fixing up.
+    if (MI.isCall() || MI.isDebugInstr())
       return true;
 
     if (!MI.modifiesRegister(AArch64::SP, &TRI) &&
@@ -10949,6 +11166,15 @@ AArch64InstrInfo::getOutliningCandidateInfo(
   // If the last instruction in any candidate is a terminator, then we should
   // tail call all of the candidates.
   if (RepeatedSequenceLocs[0].back().isTerminator()) {
+    // Reject tail calls if they would require return address signing, as we
+    // cannot safely sign them without corrupting the caller's inherited LR.
+    if (AArch64FunctionInfo::shouldSignReturnAddress(
+            RASignCondition,
+            any_of(RepeatedSequenceLocs[0], [](const MachineInstr &MI) {
+              return MI.isCall() && !MI.isReturn();
+            })))
+      return std::nullopt;
+
     FrameID = MachineOutlinerTailCall;
     NumBytesToCreateFrame = 0;
     unsigned NumBytesForCall = 4 + NumBytesToCheckLRInTCEpilogue;
@@ -11084,6 +11310,31 @@ AArch64InstrInfo::getOutliningCandidateInfo(
       }
     }
 
+    for (outliner::Candidate &C : RepeatedSequenceLocs) {
+      setCandidateCFIFlags(C, TRI);
+    }
+
+    // Filter out candidates where we don't know what CFI instructions to emit
+    // when saving LR.
+    llvm::erase_if(RepeatedSequenceLocs, [](outliner::Candidate &C) -> bool {
+      if (C.CallConstructionID == MachineOutlinerRegSave) {
+        return C.Flags & MachineOutlinerMBBFlags::UnhandledCFIState;
+      }
+      if (C.CallConstructionID == MachineOutlinerDefault) {
+        if (C.Flags & MachineOutlinerMBBFlags::UnhandledCFIState) {
+          return true;
+        }
+        // If CFA isn't defined with SP, we can't describe the position of LR
+        // after saving it to the stack. This only matters if LR has the default
+        // rule, otherwise we don't need to update its CFI rule here.
+        if (!(C.Flags & MachineOutlinerMBBFlags::CFAUsesSP) &&
+            (C.Flags & MachineOutlinerMBBFlags::LRHasDefaultRule)) {
+          return true;
+        }
+      }
+      return false;
+    });
+
     // If we dropped all of the candidates, bail out here.
     if (RepeatedSequenceLocs.size() < MinRepeats)
       return std::nullopt;
@@ -11091,11 +11342,11 @@ AArch64InstrInfo::getOutliningCandidateInfo(
 
   // Does every candidate's MBB contain a call? If so, then we might have a call
   // in the range.
+  bool ModStackToSaveLR = false;
   if (FlagsSetInAll & MachineOutlinerMBBFlags::HasCalls) {
     // Check if the range contains a call. These require a save + restore of the
     // link register.
     outliner::Candidate &FirstCand = RepeatedSequenceLocs[0];
-    bool ModStackToSaveLR = false;
     if (any_of(drop_end(FirstCand),
                [](const MachineInstr &MI) { return MI.isCall(); }))
       ModStackToSaveLR = true;
@@ -11128,6 +11379,48 @@ AArch64InstrInfo::getOutliningCandidateInfo(
   // can be a tail call
   if (FrameID != MachineOutlinerTailCall && CFICount > 0)
     return std::nullopt;
+
+  if (FrameID != MachineOutlinerTailCall &&
+      AArch64FunctionInfo::shouldSignReturnAddress(RASignCondition,
+                                                   ModStackToSaveLR))
+    NumBytesToCreateFrame += 8;
+  if (RASignCondition == SignReturnAddress::All) {
+    auto hasIllegalSPModification = [&TRI](outliner::Candidate &C) {
+      int SPValue = 0;
+      for (const MachineInstr &MI : C) {
+        if (!MI.isCall() && MI.modifiesRegister(AArch64::SP, &TRI)) {
+          switch (MI.getOpcode()) {
+          case AArch64::ADDXri:
+          case AArch64::ADDWri:
+            assert(MI.getNumOperands() == 4 && "Wrong number of operands");
+            assert(MI.getOperand(2).isImm() && "Expected immediate");
+            assert(MI.getOperand(1).isReg() && "Expected register");
+            if (MI.getOperand(1).getReg() == AArch64::SP)
+              SPValue += MI.getOperand(2).getImm();
+            else
+              return true;
+            break;
+          case AArch64::SUBXri:
+          case AArch64::SUBWri:
+            assert(MI.getNumOperands() == 4 && "Wrong number of operands");
+            assert(MI.getOperand(2).isImm() && "Expected immediate");
+            assert(MI.getOperand(1).isReg() && "Expected register");
+            if (MI.getOperand(1).getReg() == AArch64::SP)
+              SPValue -= MI.getOperand(2).getImm();
+            else
+              return true;
+            break;
+          default:
+            return true;
+          }
+        }
+      }
+      return SPValue != 0;
+    };
+
+    if (hasIllegalSPModification(RepeatedSequenceLocs[0]))
+      return std::nullopt;
+  }
 
   return std::make_unique<outliner::OutlinedFunction>(
       RepeatedSequenceLocs, SequenceSize, NumBytesToCreateFrame, FrameID);
@@ -11315,10 +11608,9 @@ AArch64InstrInfo::getOutlinableRanges(MachineBasicBlock &MBB,
   return Ranges;
 }
 
-outliner::InstrType
-AArch64InstrInfo::getOutliningTypeImpl(const MachineModuleInfo &MMI,
-                                       MachineBasicBlock::iterator &MIT,
-                                       unsigned Flags) const {
+outliner::InstrType AArch64InstrInfo::getOutliningTypeImpl(
+    function_ref<MachineFunction *(const Function &)> GetMF,
+    MachineBasicBlock::iterator &MIT, unsigned Flags) const {
   MachineInstr &MI = *MIT;
 
   // Don't outline anything used for return address signing. The outlined
@@ -11409,7 +11701,8 @@ AArch64InstrInfo::getOutliningTypeImpl(const MachineModuleInfo &MMI,
 
     // Never outline calls to mcount.  There isn't any rule that would require
     // this, but the Linux kernel's "ftrace" feature depends on it.
-    if (Callee && Callee->getName() == "\01_mcount")
+    if (Callee &&
+        (Callee->getName() == "\01_mcount" || Callee->getName() == "_mcount"))
       return outliner::InstrType::Illegal;
 
     // If we don't know anything about the callee, assume it depends on the
@@ -11426,7 +11719,7 @@ AArch64InstrInfo::getOutliningTypeImpl(const MachineModuleInfo &MMI,
 
     // We have a function we have information about. Check it if it's something
     // can safely outline.
-    MachineFunction *CalleeMF = MMI.getMachineFunction(*Callee);
+    MachineFunction *CalleeMF = GetMF(*Callee);
 
     // We don't know what's going on with the callee at all. Don't touch it.
     if (!CalleeMF)
@@ -11503,6 +11796,11 @@ static void signOutlinedFunction(MachineFunction &MF, MachineBasicBlock &MBB,
                                  bool ShouldSignReturnAddr) {
   if (!ShouldSignReturnAddr)
     return;
+
+  // Thunks do not naturally have LR in their live-ins, but PAC signing
+  // requires it. Add it to prevent machine verifier crashes.
+  if (!MBB.isLiveIn(AArch64::LR))
+    MBB.addLiveIn(AArch64::LR);
 
   BuildMI(MBB, MBB.begin(), DebugLoc(), TII->get(AArch64::PAUTH_PROLOGUE))
       .setMIFlag(MachineInstr::FrameSetup);
@@ -11592,14 +11890,22 @@ void AArch64InstrInfo::buildOutlinedFrame(
                                 .addImm(0);
       MBB.insertAfter(It, SetFP);
 
+      CFIInstBuilder SetupCFIBuilder(MBB, std::next(STPXpre->getIterator()),
+                                     MachineInstr::FrameSetup);
+      // The STP moves SP, but the CFA is still SP+0 until the def_cfa FP
+      // emitted below. An async unwinder needs the CFA to be adjusted in the
+      // interim in case it were to stop at the MOV. Sync unwinding only
+      // observes the state at call sites, and therefore doesn't need this.
+      if (FI->needsAsyncDwarfUnwindInfo(MF))
+        SetupCFIBuilder.buildDefCFAOffset(16);
+
       // Describe the frame record with FP as the CFA. The encoder needs all
       // three to pick FRAME. No need to check for unwind info here: we only
       // get here if the function has it.
-      CFIInstBuilder CFIBuilder(MBB, std::next(SetFP->getIterator()),
-                                MachineInstr::FrameSetup);
-      CFIBuilder.buildDefCFA(AArch64::FP, 16);
-      CFIBuilder.buildOffset(AArch64::LR, -8);
-      CFIBuilder.buildOffset(AArch64::FP, -16);
+      SetupCFIBuilder.setInsertPoint(std::next(SetFP->getIterator()));
+      SetupCFIBuilder.buildDefCFA(AArch64::FP, 16);
+      SetupCFIBuilder.buildOffset(AArch64::LR, -8);
+      SetupCFIBuilder.buildOffset(AArch64::FP, -16);
 
       // ldp x29, x30, [sp], #16
       MachineInstr *LDPXpost = BuildMI(MF, DebugLoc(), get(AArch64::LDPXpost))
@@ -11609,6 +11915,17 @@ void AArch64InstrInfo::buildOutlinedFrame(
                                    .addReg(AArch64::SP)
                                    .addImm(2);
       Et = MBB.insert(Et, LDPXpost);
+
+      // For async unwind, restore CFI state in the epilogue. We need to
+      // re-express CFA in terms of SP, and restore FP and LR.
+      if (FI->needsAsyncDwarfUnwindInfo(MF)) {
+        CFIInstBuilder DestroyCFIBuilder(MBB, Et, MachineInstr::FrameDestroy);
+        DestroyCFIBuilder.buildDefCFA(AArch64::SP, 16);
+        DestroyCFIBuilder.setInsertPoint(std::next(Et));
+        DestroyCFIBuilder.buildDefCFAOffset(0);
+        DestroyCFIBuilder.buildRestore(AArch64::LR);
+        DestroyCFIBuilder.buildRestore(AArch64::FP);
+      }
     } else {
       // Insert a save before the outlined region
       MachineInstr *STRXpre = BuildMI(MF, DebugLoc(), get(AArch64::STRXpre))
@@ -11618,15 +11935,16 @@ void AArch64InstrInfo::buildOutlinedFrame(
                                   .addImm(-16);
       It = MBB.insert(It, STRXpre);
 
-      if (MF.getInfo<AArch64FunctionInfo>()->needsDwarfUnwindInfo(MF)) {
-        CFIInstBuilder CFIBuilder(MBB, It, MachineInstr::FrameSetup);
+      if (FI->needsDwarfUnwindInfo(MF)) {
+        CFIInstBuilder SetupCFIBuilder(MBB, std::next(It),
+                                       MachineInstr::FrameSetup);
 
         // Add a CFI saying the stack was moved 16 B down.
-        CFIBuilder.buildDefCFAOffset(16);
+        SetupCFIBuilder.buildDefCFAOffset(16);
 
         // Add a CFI saying that the LR that we want to find is now 16 B higher
         // than before.
-        CFIBuilder.buildOffset(AArch64::LR, -16);
+        SetupCFIBuilder.buildOffset(AArch64::LR, -16);
       }
 
       // Insert a restore before the terminator for the function.
@@ -11636,6 +11954,15 @@ void AArch64InstrInfo::buildOutlinedFrame(
                                    .addReg(AArch64::SP)
                                    .addImm(16);
       Et = MBB.insert(Et, LDRXpost);
+
+      // For async unwind, restore CFI state in the epilogue. We need to
+      // adjust the CFA offset and restore LR.
+      if (FI->needsAsyncDwarfUnwindInfo(MF)) {
+        CFIInstBuilder DestroyCFIBuilder(MBB, std::next(Et),
+                                         MachineInstr::FrameDestroy);
+        DestroyCFIBuilder.buildDefCFAOffset(0);
+        DestroyCFIBuilder.buildRestore(AArch64::LR);
+      }
     }
   }
 
@@ -11676,6 +12003,7 @@ void AArch64InstrInfo::buildOutlinedFrame(
 MachineBasicBlock::iterator AArch64InstrInfo::insertOutlinedCall(
     Module &M, MachineBasicBlock &MBB, MachineBasicBlock::iterator &It,
     MachineFunction &MF, outliner::Candidate &C) const {
+  MachineFunction &CallerMF = *MBB.getParent();
 
   // Are we tail calling?
   if (C.CallConstructionID == MachineOutlinerTailCall) {
@@ -11698,10 +12026,14 @@ MachineBasicBlock::iterator AArch64InstrInfo::insertOutlinedCall(
   // We want to return the spot where we inserted the call.
   MachineBasicBlock::iterator CallPt;
 
+  AArch64FunctionInfo *MFI = CallerMF.getInfo<AArch64FunctionInfo>();
+  bool NeedsAsyncDwarfUnwindInfo = MFI->needsAsyncDwarfUnwindInfo(CallerMF);
+  unsigned DwarfLR = TRI.getDwarfRegNum(AArch64::LR, true);
+
   // Instructions for saving and restoring LR around the call instruction we're
   // going to insert.
-  MachineInstr *Save;
-  MachineInstr *Restore;
+  SmallVector<MachineInstr *, 3> SaveInstrs;
+  SmallVector<MachineInstr *, 3> RestoreInstrs;
   // Can we save to a register?
   if (C.CallConstructionID == MachineOutlinerRegSave) {
     // FIXME: This logic should be sunk into a target-specific interface so that
@@ -11713,39 +12045,101 @@ MachineBasicBlock::iterator AArch64InstrInfo::insertOutlinedCall(
     if (!MBB.isLiveIn(AArch64::LR))
       MBB.addLiveIn(AArch64::LR);
 
+    unsigned DwarfReg = TRI.getDwarfRegNum(Reg, true);
+
     // Save and restore LR from Reg.
-    Save = BuildMI(MF, DebugLoc(), get(AArch64::ORRXrs), Reg)
-               .addReg(AArch64::XZR)
-               .addReg(AArch64::LR)
-               .addImm(0);
-    Restore = BuildMI(MF, DebugLoc(), get(AArch64::ORRXrs), AArch64::LR)
-                .addReg(AArch64::XZR)
-                .addReg(Reg)
-                .addImm(0);
+    SaveInstrs.push_back(
+        BuildMI(CallerMF, DebugLoc(), get(AArch64::ORRXrs), Reg)
+            .addReg(AArch64::XZR)
+            .addReg(AArch64::LR)
+            .addImm(0));
+    if (NeedsAsyncDwarfUnwindInfo &&
+        (C.Flags & MachineOutlinerMBBFlags::LRHasDefaultRule)) {
+      unsigned Index = CallerMF.addFrameInst(
+          MCCFIInstruction::createRegister(nullptr, DwarfLR, DwarfReg));
+      SaveInstrs.push_back(
+          BuildMI(CallerMF, DebugLoc(), get(TargetOpcode::CFI_INSTRUCTION))
+              .addCFIIndex(Index));
+    }
+
+    RestoreInstrs.push_back(
+        BuildMI(CallerMF, DebugLoc(), get(AArch64::ORRXrs), AArch64::LR)
+            .addReg(AArch64::XZR)
+            .addReg(Reg)
+            .addImm(0));
+    if (NeedsAsyncDwarfUnwindInfo &&
+        (C.Flags & MachineOutlinerMBBFlags::LRHasDefaultRule)) {
+      unsigned Index = CallerMF.addFrameInst(
+          MCCFIInstruction::createRestore(nullptr, DwarfLR));
+      RestoreInstrs.push_back(
+          BuildMI(CallerMF, DebugLoc(), get(TargetOpcode::CFI_INSTRUCTION))
+              .addCFIIndex(Index));
+    }
   } else {
     // We have the default case. Save and restore from SP.
-    Save = BuildMI(MF, DebugLoc(), get(AArch64::STRXpre))
-               .addReg(AArch64::SP, RegState::Define)
-               .addReg(AArch64::LR)
-               .addReg(AArch64::SP)
-               .addImm(-16);
-    Restore = BuildMI(MF, DebugLoc(), get(AArch64::LDRXpost))
-                  .addReg(AArch64::SP, RegState::Define)
-                  .addReg(AArch64::LR, RegState::Define)
-                  .addReg(AArch64::SP)
-                  .addImm(16);
+    SaveInstrs.push_back(BuildMI(CallerMF, DebugLoc(), get(AArch64::STRXpre))
+                             .addReg(AArch64::SP, RegState::Define)
+                             .addReg(AArch64::LR)
+                             .addReg(AArch64::SP)
+                             .addImm(-16));
+    if (NeedsAsyncDwarfUnwindInfo) {
+      if (C.Flags & MachineOutlinerMBBFlags::CFAUsesSP) {
+        unsigned Index = CallerMF.addFrameInst(
+            MCCFIInstruction::createAdjustCfaOffset(nullptr, 16));
+        SaveInstrs.push_back(
+            BuildMI(CallerMF, DebugLoc(), get(TargetOpcode::CFI_INSTRUCTION))
+                .addCFIIndex(Index));
+      }
+      if (C.Flags & MachineOutlinerMBBFlags::LRHasDefaultRule) {
+        assert((C.Flags & MachineOutlinerMBBFlags::CFAUsesSP) &&
+               "Invalid candidate");
+        unsigned Index = CallerMF.addFrameInst(
+            MCCFIInstruction::createRelOffset(nullptr, DwarfLR, 0));
+        SaveInstrs.push_back(
+            BuildMI(CallerMF, DebugLoc(), get(TargetOpcode::CFI_INSTRUCTION))
+                .addCFIIndex(Index));
+      }
+    }
+
+    RestoreInstrs.push_back(
+        BuildMI(CallerMF, DebugLoc(), get(AArch64::LDRXpost))
+            .addReg(AArch64::SP, RegState::Define)
+            .addReg(AArch64::LR, RegState::Define)
+            .addReg(AArch64::SP)
+            .addImm(16));
+    if (NeedsAsyncDwarfUnwindInfo) {
+      if (C.Flags & MachineOutlinerMBBFlags::CFAUsesSP) {
+        unsigned Index = CallerMF.addFrameInst(
+            MCCFIInstruction::createAdjustCfaOffset(nullptr, -16));
+        RestoreInstrs.push_back(
+            BuildMI(CallerMF, DebugLoc(), get(TargetOpcode::CFI_INSTRUCTION))
+                .addCFIIndex(Index));
+      }
+      if (C.Flags & MachineOutlinerMBBFlags::LRHasDefaultRule) {
+        assert((C.Flags & MachineOutlinerMBBFlags::CFAUsesSP) &&
+               "Invalid candidate");
+        unsigned Index = CallerMF.addFrameInst(
+            MCCFIInstruction::createRestore(nullptr, DwarfLR));
+        RestoreInstrs.push_back(
+            BuildMI(CallerMF, DebugLoc(), get(TargetOpcode::CFI_INSTRUCTION))
+                .addCFIIndex(Index));
+      }
+    }
   }
 
-  It = MBB.insert(It, Save);
-  It++;
+  for (MachineInstr *Save : SaveInstrs) {
+    It = MBB.insert(It, Save);
+    ++It;
+  }
 
   // Insert the call.
   It = MBB.insert(It, BuildMI(MF, DebugLoc(), get(AArch64::BL))
                           .addGlobalAddress(M.getNamedValue(MF.getName())));
   CallPt = It;
-  It++;
 
-  It = MBB.insert(It, Restore);
+  for (MachineInstr *Restore : RestoreInstrs)
+    It = MBB.insert(std::next(It), Restore);
+
   return CallPt;
 }
 
@@ -12157,7 +12551,6 @@ namespace {
 class AArch64PipelinerLoopInfo : public TargetInstrInfo::PipelinerLoopInfo {
   MachineFunction *MF;
   const TargetInstrInfo *TII;
-  const TargetRegisterInfo *TRI;
   MachineRegisterInfo &MRI;
 
   /// The block of the loop
@@ -12187,8 +12580,7 @@ public:
                            Register Init, bool IsUpdatePriorComp,
                            const SmallVectorImpl<MachineOperand> &Cond)
       : MF(Comp->getParent()->getParent()),
-        TII(MF->getSubtarget().getInstrInfo()),
-        TRI(MF->getSubtarget().getRegisterInfo()), MRI(MF->getRegInfo()),
+        TII(MF->getSubtarget().getInstrInfo()), MRI(MF->getRegInfo()),
         LoopBB(LoopBB), CondBranch(CondBranch), Comp(Comp),
         CompCounterOprNum(CompCounterOprNum), Update(Update),
         UpdateCounterOprNum(UpdateCounterOprNum), Init(Init),

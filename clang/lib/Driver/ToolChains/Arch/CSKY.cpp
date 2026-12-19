@@ -13,7 +13,6 @@
 #include "llvm/Option/ArgList.h"
 #include "llvm/TargetParser/CSKYTargetParser.h"
 #include "llvm/TargetParser/Host.h"
-#include "llvm/TargetParser/TargetParser.h"
 
 using namespace clang::driver;
 using namespace clang::driver::tools;
@@ -149,13 +148,8 @@ void csky::getCSKYTargetFeatures(const Driver &D, const llvm::Triple &Triple,
   }
 
   csky::FloatABI FloatABI = csky::getCSKYFloatABI(D, Args);
-
-  if (FloatABI == csky::FloatABI::Hard) {
-    Features.push_back("+hard-float-abi");
+  if (FloatABI == csky::FloatABI::Hard || FloatABI == csky::FloatABI::SoftFP)
     Features.push_back("+hard-float");
-  } else if (FloatABI == csky::FloatABI::SoftFP) {
-    Features.push_back("+hard-float");
-  }
 
   uint64_t Extension = llvm::CSKY::getDefaultExtensions(cpuName);
   llvm::CSKY::getExtensionFeatures(Extension, Features);

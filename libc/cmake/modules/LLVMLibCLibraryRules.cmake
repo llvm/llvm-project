@@ -80,34 +80,6 @@ function(get_all_object_file_deps result fq_deps_list)
   set(${result} ${all_deps} PARENT_SCOPE)
 endfunction()
 
-# Link bitcode inputs into a single LLVM IR module using llvm-link. Build
-# static archive library firstly and use this static archive library as
-# as llvm-link's input.
-# Usage:
-#     llvm_link_bitcode(
-#       target_name
-#       OUTPUT <output file path>
-#       INPUTS <input file path>
-#       DEPENDS <targets that must be built first>
-#     )
-function(llvm_link_bitcode target_name)
-  cmake_parse_arguments(
-    "ARG"
-    ""
-    "OUTPUT"
-    "INPUTS;DEPENDS"
-    ${ARGN}
-  )
-  add_custom_command(
-    OUTPUT ${ARG_OUTPUT}
-    COMMAND ${LIBC_LLVM_LINK} ${ARG_INPUTS} -o ${ARG_OUTPUT}
-    DEPENDS ${ARG_DEPENDS}
-    COMMENT "Linking bitcode ${ARG_OUTPUT}"
-  )
-  add_custom_target(${target_name} ALL DEPENDS ${ARG_OUTPUT})
-  set_target_properties(${target_name} PROPERTIES TARGET_FILE ${ARG_OUTPUT})
-endfunction()
-
 # A rule to build a library from a collection of entrypoint objects and bundle
 # it in a single LLVM IR module.
 # Usage:
@@ -201,18 +173,36 @@ function(create_header_library fq_target_name)
   add_library(${fq_target_name} INTERFACE)
   target_sources(${fq_target_name} INTERFACE ${ADD_HEADER_HDRS})
   if(ADD_HEADER_DEPENDS)
-    add_dependencies(${fq_target_name} ${ADD_HEADER_DEPENDS})
-
-    # `*.__copied_hdr__` is created only to copy the header files to the target
-    # location, not to be linked against.
+    # `*.__copied_hdr__`, `*.__generated_hdr__`, and other UTILITY targets
+    # cannot be linked against; record only those with add_dependencies and rely
+    # on target_link_libraries(INTERFACE) for library ordering and usage
+    # requirements (avoiding exponential memory usage during generation in
+    # CMake 3.31).
+    #
+    # TODO(lntue): Clean this up when refactoring our cmake build system.
     set(link_lib "")
+    set(util_deps "")
     foreach(dep ${ADD_HEADER_DEPENDS})
-      if(NOT dep MATCHES "__copied_hdr__")
+      if(dep MATCHES "__copied_hdr__$|__generated_hdr__$")
+        list(APPEND util_deps ${dep})
+      elseif(TARGET ${dep})
+        get_target_property(dep_type ${dep} TYPE)
+        if(dep_type STREQUAL "UTILITY")
+          list(APPEND util_deps ${dep})
+        else()
+          list(APPEND link_lib ${dep})
+        endif()
+      else()
         list(APPEND link_lib ${dep})
       endif()
     endforeach()
 
-    target_link_libraries(${fq_target_name} INTERFACE ${link_lib})
+    if(util_deps)
+      add_dependencies(${fq_target_name} ${util_deps})
+    endif()
+    if(link_lib)
+      target_link_libraries(${fq_target_name} INTERFACE ${link_lib})
+    endif()
   endif()
   if(ADD_HEADER_COMPILE_OPTIONS)
     target_compile_options(${fq_target_name} INTERFACE ${ADD_HEADER_COMPILE_OPTIONS})

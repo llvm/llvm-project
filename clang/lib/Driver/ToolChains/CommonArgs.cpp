@@ -110,7 +110,6 @@ static bool useFramePointerForTargetByDefault(const llvm::opt::ArgList &Args,
   case llvm::Triple::sparcel:
   case llvm::Triple::sparcv9:
   case llvm::Triple::amdgpu:
-  case llvm::Triple::r600:
   case llvm::Triple::csky:
   case llvm::Triple::loongarch32:
   case llvm::Triple::loongarch64:
@@ -656,7 +655,9 @@ const char *tools::getLDMOption(const llvm::Triple &T, const ArgList &Args) {
   case llvm::Triple::ve:
     return "elf64ve";
   case llvm::Triple::csky:
-    return "cskyelf_linux";
+    if (T.isOSLinux())
+      return "cskyelf_linux";
+    return "cskyelf";
   default:
     return nullptr;
   }
@@ -682,6 +683,9 @@ void tools::addLinkerCompressDebugSectionsOption(
 
 bool tools::useMachORelocatableDwarf(const llvm::Triple &T,
                                      unsigned DwarfVersion) {
+  // 32-bit ARM and x86 Mach-O use scattered relocations.
+  if (T.isARM() || T.isThumb() || T.getArch() == llvm::Triple::x86)
+    return false;
   return T.isOSBinFormatMachO() && DwarfVersion >= 5 &&
          !(T.isMacOSX() || T.isiOS() || T.isWatchOS() || T.isXROS() ||
            T.isDriverKit());
@@ -871,7 +875,6 @@ std::string tools::getCPUName(const Driver &D, const ArgList &Args,
     return systemz::getSystemZTargetCPU(Args, T);
 
   case llvm::Triple::amdgpu:
-  case llvm::Triple::r600:
     return getAMDGPUTargetGPU(T, Args).str();
 
   case llvm::Triple::wasm32:
@@ -953,7 +956,6 @@ void tools::getTargetFeatures(const Driver &D, const llvm::Triple &Triple,
     sparc::getSparcTargetFeatures(D, Triple, Args, Features);
     break;
   case llvm::Triple::amdgpu:
-  case llvm::Triple::r600:
     amdgpu::getAMDGPUTargetFeatures(D, Triple, Args, Features, ForAS);
     break;
   case llvm::Triple::nvptx:
@@ -1236,6 +1238,14 @@ void tools::addLTOOptions(const ToolChain &ToolChain, const ArgList &Args,
         Twine(PluginOptPrefix) + "-global-isel=" +
         (A->getOption().matches(options::OPT_fglobal_isel) ? "1" : "0")));
   }
+
+  if (Arg *A = Args.getLastArg(options::OPT_fdevirtualize_speculatively,
+                               options::OPT_fno_devirtualize_speculatively))
+    CmdArgs.push_back(Args.MakeArgString(
+        Twine(PluginOptPrefix) + "-devirtualize-speculatively=" +
+        (A->getOption().matches(options::OPT_fdevirtualize_speculatively)
+             ? "1"
+             : "0")));
 
   if (IsOSAIX) {
     if (!ToolChain.useIntegratedAs())
@@ -2635,6 +2645,8 @@ void tools::AddRunTimeLibs(const ToolChain &TC, const Driver &D,
   ToolChain::RuntimeLibType RLT = TC.GetRuntimeLibType(Args);
 
   switch (RLT) {
+  case ToolChain::RLT_None:
+    return;
   case ToolChain::RLT_CompilerRT:
     CmdArgs.push_back(TC.getCompilerRTArgString(Args, "builtins"));
     AddUnwindLibrary(TC, D, CmdArgs, Args);
@@ -3383,6 +3395,38 @@ void tools::handleVectorizeSLPArgs(const ArgList &Args,
   if (Args.hasFlag(options::OPT_fslp_vectorize, options::OPT_fno_slp_vectorize,
                    EnableSLPVec))
     CmdArgs.push_back("-vectorize-slp");
+}
+
+ToolChain::UnwindTableLevel
+tools::renderUnwindTableArgs(const ToolChain &TC, const ArgList &Args,
+                             ArgStringList &CmdArgs,
+                             bool NeedsAsyncUnwindTables, bool Freestanding) {
+  // This is a coarse approximation of what llvm-gcc actually does, both
+  // -fasynchronous-unwind-tables and -fnon-call-exceptions interact in more
+  // complicated ways.
+  ToolChain::UnwindTableLevel Default = TC.getDefaultUnwindTableLevel(Args);
+  bool IsAsyncUnwindTablesDefault =
+      Default == ToolChain::UnwindTableLevel::Asynchronous;
+  bool IsSyncUnwindTablesDefault =
+      Default == ToolChain::UnwindTableLevel::Synchronous;
+
+  // Query both, so that neither is reported as unused.
+  bool AsyncUnwindTables = Args.hasFlag(
+      options::OPT_fasynchronous_unwind_tables,
+      options::OPT_fno_asynchronous_unwind_tables,
+      (IsAsyncUnwindTablesDefault || NeedsAsyncUnwindTables) && !Freestanding);
+  bool UnwindTables =
+      Args.hasFlag(options::OPT_funwind_tables, options::OPT_fno_unwind_tables,
+                   IsSyncUnwindTablesDefault && !Freestanding);
+  if (AsyncUnwindTables) {
+    CmdArgs.push_back("-funwind-tables=2");
+    return ToolChain::UnwindTableLevel::Asynchronous;
+  }
+  if (UnwindTables) {
+    CmdArgs.push_back("-funwind-tables=1");
+    return ToolChain::UnwindTableLevel::Synchronous;
+  }
+  return ToolChain::UnwindTableLevel::None;
 }
 
 void tools::handleInterchangeLoopsArgs(const ArgList &Args,

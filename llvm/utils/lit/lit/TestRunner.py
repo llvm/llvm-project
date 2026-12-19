@@ -867,7 +867,7 @@ def _executeShCmd(cmd, shenv, results, timeoutHelper):
     # need to release any handles we may have on the temporary files (important
     # on Win32, for example). Since we have already spawned the subprocess, our
     # handles have already been transferred so we do not need them anymore.
-    for (name, mode, f, path) in opened_files:
+    for name, mode, f, path in opened_files:
         f.close()
 
     # FIXME: There is probably still deadlock potential here. Yawn.
@@ -906,30 +906,28 @@ def _executeShCmd(cmd, shenv, results, timeoutHelper):
             res = 1 if res != 0 else 0
 
         # Ensure the resulting output is always of string type.
-        try:
-            if out is None:
-                out = ""
-            else:
-                out = out.decode("utf-8", errors="replace")
-        except:
+        if out is None:
+            out = ""
+        elif isinstance(out, bytes):
+            out = out.decode("utf-8", errors="replace")
+        else:
             out = str(out)
-        try:
-            if err is None:
-                err = ""
-            else:
-                err = err.decode("utf-8", errors="replace")
-        except:
+        if err is None:
+            err = ""
+        elif isinstance(err, bytes):
+            err = err.decode("utf-8", errors="replace")
+        else:
             err = str(err)
 
         # Gather the redirected output files for failed commands.
         output_files = []
         if res != 0:
-            for (name, mode, f, path) in sorted(opened_files):
+            for name, mode, f, path in sorted(opened_files):
                 if path is not None and mode in ("w", "a"):
                     try:
                         with open(path, "rb") as f:
                             data = f.read()
-                    except:
+                    except OSError:
                         data = None
                     if data is not None:
                         output_files.append((name, path, data))
@@ -1051,7 +1049,7 @@ def executeScriptInternal(
             cmds.append(
                 ShUtil.ShParser(ln, litConfig.isWindows, test.config.pipefail).parse()
             )
-        except:
+        except ShUtil.ShParseError:
             raise ScriptFatal(
                 f"shell parser error on {dbg}: {command.lstrip()}\n"
             ) from None
@@ -1135,7 +1133,7 @@ def executeScriptInternal(
 
         # Add the command output, if redirected.
         outputLimit = int(litConfig.params.get("output_limit", 10240))
-        for (name, path, data) in result.outputFiles:
+        for name, path, data in result.outputFiles:
             data = data.decode("utf-8", errors="replace")
             out += formatOutput(
                 f"redirected output from '{name}'", data, limit=outputLimit
@@ -1182,109 +1180,6 @@ def executeScriptInternal(
                     break
 
     return out, err, exitCode, timeoutInfo, update_output
-
-
-def executeScript(
-    test, litConfig, tmpBase, commands, cwd
-) -> tuple[str, str, int, str | None, str | None]:
-    bashPath = litConfig.getBashPath()
-    isWin32CMDEXE = litConfig.isWindows and not bashPath
-    script = tmpBase + ".script"
-    if isWin32CMDEXE:
-        script += ".bat"
-
-    # Write script file
-    if isWin32CMDEXE:
-        for i, ln in enumerate(commands):
-            match = re.fullmatch(kPdbgRegex, ln)
-            if match:
-                command = match.group(2)
-                commands[i] = match.expand(
-                    "echo '\\1' > nul && " if command else "echo '\\1' > nul"
-                )
-        with open(script, "w", encoding="utf-8") as f:
-            f.write("@echo on\n")
-            f.write("\n@if %ERRORLEVEL% NEQ 0 EXIT\n".join(commands))
-    else:
-        for i, ln in enumerate(commands):
-            match = re.fullmatch(kPdbgRegex, ln)
-            if match:
-                dbg = match.group(1)
-                command = match.group(2)
-                # Echo the debugging diagnostic to stderr.
-                #
-                # For that echo command, use 'set' commands to suppress the
-                # shell's execution trace, which would just add noise.  Suppress
-                # the shell's execution trace for the 'set' commands by
-                # redirecting their stderr to /dev/null.
-                if command:
-                    msg = f"{shlex.quote(command.lstrip())} \\# '{dbg}'"
-                else:
-                    msg = f"'{dbg}' has no command after substitutions"
-                commands[i] = (
-                    f"{{ set +x; }} 2>/dev/null && "
-                    f"echo {msg} >&2 && "
-                    f"{{ set -x; }} 2>/dev/null"
-                )
-                # Execute the command, if any.
-                #
-                # 'command' might be something like:
-                #
-                #   subcmd & PID=$!
-                #
-                # In that case, we need something like:
-                #
-                #   echo_dbg && { subcmd & PID=$!; }
-                #
-                # Without the '{ ...; }' enclosing the original 'command', '&'
-                # would put all of 'echo_dbg && subcmd' in the background.  This
-                # would cause 'echo_dbg' to execute at the wrong time, and a
-                # later kill of $PID would target the wrong process. We have
-                # seen the latter manage to terminate the shell running lit.
-                if command:
-                    commands[i] += f" && {{ {command}; }}"
-
-        # Manually export any DYLD_* variables used by dyld on macOS because
-        # otherwise they are lost when the shell executable is run, before the
-        # lit test is executed.
-        env_str = "\n".join(
-            "export {}={};".format(k, shlex.quote(v))
-            for k, v in test.config.environment.items()
-            if k.startswith("DYLD_")
-        )
-
-        with open(script, "w", encoding="utf-8", newline="") as f:
-            if test.config.pipefail:
-                f.write("set -o pipefail;")
-            f.write(env_str)
-            f.write("set -x;")
-            f.write("{ " + "; } &&\n{ ".join(commands) + "; }")
-            f.write("\n")
-
-    if isWin32CMDEXE:
-        command = ["cmd", "/c", script]
-    else:
-        if bashPath:
-            command = [bashPath, script]
-        else:
-            command = ["/bin/sh", script]
-        if litConfig.useValgrind:
-            # FIXME: Running valgrind on sh is overkill. We probably could just
-            # run on clang with no real loss.
-            command = litConfig.valgrindArgs + command
-
-    env = dict(test.config.environment)
-    env["LIT_CURRENT_TESTCASE"] = test.getFullName()
-    try:
-        out, err, exitCode = lit.util.executeCommand(
-            command,
-            cwd=cwd,
-            env=env,
-            timeout=test.config.maxIndividualTestTime,
-        )
-        return (out, err, exitCode, None, None)
-    except lit.util.ExecuteCommandTimeoutException as e:
-        return (e.out, e.err, e.exitCode, e.msg, None)
 
 
 def parseIntegratedTestScriptCommands(source_path, keywords):
@@ -1388,15 +1283,19 @@ def getDefaultSubstitutions(test, tmpDir, tmpBase, normalize_slashes=False):
         [
             (
                 "%{fs-src-root}",
-                pathlib.Path(sourcedir).anchor.replace("\\", "/")
-                if normalize_slashes
-                else pathlib.Path(sourcedir).anchor,
+                (
+                    pathlib.Path(sourcedir).anchor.replace("\\", "/")
+                    if normalize_slashes
+                    else pathlib.Path(sourcedir).anchor
+                ),
             ),
             (
                 "%{fs-tmp-root}",
-                pathlib.Path(tmpBase).anchor.replace("\\", "/")
-                if normalize_slashes
-                else pathlib.Path(tmpBase).anchor,
+                (
+                    pathlib.Path(tmpBase).anchor.replace("\\", "/")
+                    if normalize_slashes
+                    else pathlib.Path(tmpBase).anchor
+                ),
             ),
             ("%{fs-sep}", fs_sep),
         ]
@@ -1431,15 +1330,17 @@ def getDefaultSubstitutions(test, tmpDir, tmpBase, normalize_slashes=False):
         # need the fully expanded path.
         real_path = os.path.realpath(path)
         substitutions.append(("%{" + letter + ":real}", real_path))
-        substitutions.append(("%{/" + letter + ":real}",
-            real_path.replace("\\", "/")))
+        substitutions.append(("%{/" + letter + ":real}", real_path.replace("\\", "/")))
 
         # "%{/[STpst]:regex_replacement}" should be normalized like
         # "%/[STpst]" but we're also in a regex replacement context
         # of a s@@@ regex.
         substitutions.append(
-            ("%{/" + letter + ":regex_replacement}",
-            regex_escape(path.replace("\\", "/"))))
+            (
+                "%{/" + letter + ":regex_replacement}",
+                regex_escape(path.replace("\\", "/")),
+            )
+        )
 
         # "%:[STpst]" are normalized paths without colons and without
         # a leading slash.
@@ -1451,6 +1352,7 @@ def getDefaultSubstitutions(test, tmpDir, tmpBase, normalize_slashes=False):
 @functools.lru_cache(maxsize=None)  # Intentionally unbounded: see applySubstitutions
 def _caching_re_compile(r):
     return re.compile(r)
+
 
 class ExpandableScriptDirective:
     """
@@ -1712,10 +1614,10 @@ def applySubstitutions(script, substitutions, conditions={}, recursion_limit=Non
             return False, ln
 
         def parseText(ln, isNested):
-            # parse everything until %if, or %} if we're parsing a
+            # parse everything until '%if ', or '%}' if we're parsing a
             # nested expression.
             match = _caching_re_compile(
-                "(.*?)(?:%if|%})" if isNested else "(.*?)(?:%if)"
+                "(.*?)(?:%if |%})" if isNested else "(.*?)(?:%if )"
             ).search(ln)
             if not match:
                 # there is no terminating pattern, so treat the whole
@@ -2169,7 +2071,7 @@ def parseIntegratedTestScript(test, additional_parsers=[], require_script=True):
     return script
 
 
-def _runShTest(test, litConfig, useExternalSh, script, tmpBase) -> lit.Test.Result:
+def _runShTest(test, litConfig, script, tmpBase) -> lit.Test.Result:
     # Always returns the tuple (out, err, exitCode, timeoutInfo, status).
     def runOnce(
         execdir,
@@ -2201,12 +2103,7 @@ def _runShTest(test, litConfig, useExternalSh, script, tmpBase) -> lit.Test.Resu
                 scriptCopy[i] = command
 
         try:
-            if useExternalSh:
-                res = executeScript(test, litConfig, tmpBase, scriptCopy, execdir)
-            else:
-                res = executeScriptInternal(
-                    test, litConfig, tmpBase, scriptCopy, execdir
-                )
+            res = executeScriptInternal(test, litConfig, tmpBase, scriptCopy, execdir)
         except ScriptFatal as e:
             out = f"# " + "\n# ".join(str(e).splitlines()) + "\n"
             return out, "", 1, None, Test.UNRESOLVED, None
@@ -2265,25 +2162,7 @@ def _runShTest(test, litConfig, useExternalSh, script, tmpBase) -> lit.Test.Resu
     )
 
 
-def _expandLateSubstitutionsExternal(commandLine):
-    filePaths = []
-
-    def _replaceReadFile(match):
-        filePath = match.group(1)
-        filePaths.append(filePath)
-        return "$(cat %s)" % shlex.quote(filePath)
-
-    commandLine = re.sub(r"%{readfile:([^}]*)}", _replaceReadFile, commandLine)
-    # Add test commands before the command to check if the file exists as
-    # cat inside a subshell will never return a non-zero exit code outside
-    # of the subshell.
-    for filePath in filePaths:
-        commandLine = "%s && test -e %s" % (commandLine, filePath)
-    return commandLine
-
-def executeShTest(
-    test, litConfig, useExternalSh, extra_substitutions=[], preamble_commands=[]
-):
+def executeShTest(test, litConfig, extra_substitutions=[], preamble_commands=[]):
     if test.config.unsupported:
         return lit.Test.Result(Test.UNSUPPORTED, "Test is unsupported")
 
@@ -2304,7 +2183,7 @@ def executeShTest(
         test,
         tmpDir,
         tmpBase,
-        normalize_slashes=useExternalSh
+        normalize_slashes=False
         or litConfig.params.get("use_normalized_slashes", False),
     )
     conditions = {feature: True for feature in test.config.available_features}
@@ -2315,8 +2194,4 @@ def executeShTest(
         recursion_limit=test.config.recursiveExpansionLimit,
     )
 
-    if useExternalSh:
-        for index, command in enumerate(script):
-            script[index] = _expandLateSubstitutionsExternal(command)
-
-    return _runShTest(test, litConfig, useExternalSh, script, tmpBase)
+    return _runShTest(test, litConfig, script, tmpBase)

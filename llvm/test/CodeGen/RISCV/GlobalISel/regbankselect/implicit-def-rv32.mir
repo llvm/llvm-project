@@ -8,12 +8,12 @@ legalized:       true
 body:             |
   bb.0:
     ; RV32F-LABEL: name: implicit_def_gpr
-    ; RV32F: [[DEF:%[0-9]+]]:gprb(s32) = G_IMPLICIT_DEF
-    ; RV32F-NEXT: [[ADD:%[0-9]+]]:gprb(s32) = G_ADD [[DEF]], [[DEF]]
-    ; RV32F-NEXT: $x10 = COPY [[ADD]](s32)
-    %0:_(s32) = G_IMPLICIT_DEF
-    %1:_(s32) = G_ADD %0, %0
-    $x10 = COPY %1(s32)
+    ; RV32F: [[DEF:%[0-9]+]]:gprb(i32) = G_IMPLICIT_DEF
+    ; RV32F-NEXT: [[ADD:%[0-9]+]]:gprb(i32) = G_ADD [[DEF]], [[DEF]]
+    ; RV32F-NEXT: $x10 = COPY [[ADD]](i32)
+    %0:_(i32) = G_IMPLICIT_DEF
+    %1:_(i32) = G_ADD %0, %0
+    $x10 = COPY %1(i32)
 ...
 ---
 name:            implicit_def_copy_gpr
@@ -21,12 +21,12 @@ legalized:       true
 body:             |
   bb.0:
     ; RV32F-LABEL: name: implicit_def_copy_gpr
-    ; RV32F: [[DEF:%[0-9]+]]:gprb(s32) = G_IMPLICIT_DEF
-    ; RV32F-NEXT: [[COPY:%[0-9]+]]:gprb(s32) = COPY [[DEF]](s32)
-    ; RV32F-NEXT: $x10 = COPY [[COPY]](s32)
-    %0:_(s32) = G_IMPLICIT_DEF
-    %1:_(s32) = COPY %0(s32)
-    $x10 = COPY %1(s32)
+    ; RV32F: [[DEF:%[0-9]+]]:gprb(i32) = G_IMPLICIT_DEF
+    ; RV32F-NEXT: [[COPY:%[0-9]+]]:gprb(i32) = COPY [[DEF]](i32)
+    ; RV32F-NEXT: $x10 = COPY [[COPY]](i32)
+    %0:_(i32) = G_IMPLICIT_DEF
+    %1:_(i32) = COPY %0(i32)
+    $x10 = COPY %1(i32)
 ...
 
 ---
@@ -35,12 +35,12 @@ legalized:       true
 body:             |
   bb.0:
     ; RV32F-LABEL: name: implicit_def_fpr
-    ; RV32F: [[DEF:%[0-9]+]]:fprb(s32) = G_IMPLICIT_DEF
-    ; RV32F-NEXT: [[FADD:%[0-9]+]]:fprb(s32) = G_FADD [[DEF]], [[DEF]]
-    ; RV32F-NEXT: $f10_f = COPY [[FADD]](s32)
-    %0:_(s32) = G_IMPLICIT_DEF
-    %1:_(s32) = G_FADD %0, %0
-    $f10_f = COPY %1(s32)
+    ; RV32F: [[DEF:%[0-9]+]]:fprb(f32) = G_IMPLICIT_DEF
+    ; RV32F-NEXT: [[FADD:%[0-9]+]]:fprb(f32) = G_FADD [[DEF]], [[DEF]]
+    ; RV32F-NEXT: $f10_f = COPY [[FADD]](f32)
+    %0:_(f32) = G_IMPLICIT_DEF
+    %1:_(f32) = G_FADD %0, %0
+    $f10_f = COPY %1(f32)
 ...
 ---
 name:            implicit_def_copy_fpr
@@ -48,8 +48,8 @@ legalized:       true
 body:             |
   bb.0:
     ; RV32F-LABEL: name: implicit_def_copy_fpr
-    ; RV32F: [[DEF:%[0-9]+]]:fprb(s32) = G_IMPLICIT_DEF
-    ; RV32F-NEXT: $f10_f = COPY [[DEF]](s32)
-    %0:_(s32) = G_IMPLICIT_DEF
-    $f10_f = COPY %0(s32)
+    ; RV32F: [[DEF:%[0-9]+]]:fprb(f32) = G_IMPLICIT_DEF
+    ; RV32F-NEXT: $f10_f = COPY [[DEF]](f32)
+    %0:_(f32) = G_IMPLICIT_DEF
+    $f10_f = COPY %0(f32)
 ...

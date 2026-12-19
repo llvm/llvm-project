@@ -77,5 +77,5 @@ class TestDAP_locations(DAPTestCaseBase):
         self.assertIsNone(virtual_member_ptr.valueLocationReference)
 
         # `evaluate` responses for function pointers also have locations associated.
-        eval_body = top_frame.evaluate("greet")
+        eval_body = top_frame.evaluate("greet").body
         self.assertIsNotNone(eval_body.valueLocationReference)

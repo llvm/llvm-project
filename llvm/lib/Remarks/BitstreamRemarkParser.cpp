@@ -75,9 +75,7 @@ Error BitstreamBlockParserHelperBase::expectBlock() {
 }
 
 Error BitstreamBlockParserHelperBase::enterBlock() {
-  if (Stream.EnterSubBlock(BlockID))
-    return error("Error while entering {} block.", BlockName);
-  return Error::success();
+  return Stream.EnterSubBlock(BlockID);
 }
 
 Error BitstreamMetaParserHelper::parseRecord(unsigned Code) {
@@ -350,7 +348,6 @@ Error BitstreamRemarkParser::processCommonMeta() {
   if (!Helper.Container)
     return Helper.error("Missing container info.");
   auto &Container = *Helper.Container;
-  ContainerVersion = Container.Version;
   // Always >= BitstreamRemarkContainerType::First since it's unsigned.
   if (Container.Type > static_cast<uint8_t>(BitstreamRemarkContainerType::Last))
     return Helper.error("Invalid container type.");
@@ -379,7 +376,6 @@ Error BitstreamRemarkParser::processRemarkVersion() {
   auto &Helper = ParserHelper->MetaHelper;
   if (!Helper.RemarkVersion)
     return Helper.error("Missing remark version.");
-  RemarkVersion = *Helper.RemarkVersion;
   return Error::success();
 }
 

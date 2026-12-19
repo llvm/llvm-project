@@ -372,6 +372,8 @@ struct WmmaLoadOpToSPIRVLowering final
     Value bufferPtr =
         spirv::getElementPtr(typeConverter, memrefType, adaptor.getSrcMemref(),
                              adaptor.getIndices(), loc, rewriter);
+    if (!bufferPtr)
+      return rewriter.notifyMatchFailure(op, "failed to get element pointer");
 
     auto coopType =
         typeConverter.convertType<spirv::CooperativeMatrixType>(retType);
@@ -411,6 +413,8 @@ struct WmmaStoreOpToSPIRVLowering final
     Value bufferPtr =
         spirv::getElementPtr(typeConverter, memrefType, adaptor.getDstMemref(),
                              adaptor.getIndices(), loc, rewriter);
+    if (!bufferPtr)
+      return rewriter.notifyMatchFailure(op, "failed to get element pointer");
 
     int64_t stride = op.getLeadDimension().getSExtValue();
     IntegerType i32Type = rewriter.getI32Type();

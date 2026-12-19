@@ -297,8 +297,11 @@ namespace CallingConv {
     /// stateless compartment.
     CHERIoT_LibraryCall = 127,
 
+    /// Used for PISA kernel functions.
+    PISA_KERNEL = 128,
+
     /// x86 wincall for APX to fix calling convention issues for Windows
-    X86_WinCall = 128,
+    X86_WinCall = 129,
 
     /// The highest possible ID. Must be some 2^k - 1.
     MaxID = 1023
@@ -326,6 +329,7 @@ constexpr bool isCallableCC(CallingConv::ID CC) {
   case CallingConv::AMDGPU_PS:
   case CallingConv::AMDGPU_VS:
   case CallingConv::SPIR_KERNEL:
+  case CallingConv::PISA_KERNEL:
   case CallingConv::PTX_Kernel:
     return false;
   default:

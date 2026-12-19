@@ -63,6 +63,8 @@
 .endmacro
 .macro KMP_CFI_REGISTER
 .endmacro
+.macro KMP_CFI_RESTORE
+.endmacro
 .macro KMP_CFI_DEF
 .endmacro
 .macro ALIGN
@@ -115,6 +117,9 @@ KMP_PREFIX_UNDERSCORE(\proc):
 .macro KMP_CFI_REGISTER reg
 	.cfi_def_cfa_register	\reg
 .endm
+.macro KMP_CFI_RESTORE reg
+	.cfi_restore	\reg
+.endm
 .macro KMP_CFI_DEF reg, sz
 	.cfi_def_cfa	\reg,\sz
 .endm
@@ -142,6 +147,15 @@ KMP_PREFIX_UNDERSCORE(\proc):
 	.globl KMP_PREFIX_UNDERSCORE($0)
 KMP_PREFIX_UNDERSCORE($0):
 .endmacro
+
+.macro KMP_CFI_DEF_OFFSET sz
+.endmacro
+.macro KMP_CFI_OFFSET reg, sz
+.endmacro
+.macro KMP_CFI_RESTORE reg
+.endmacro
+.macro KMP_CFI_DEF reg, sz
+.endmacro
 # elif KMP_OS_WINDOWS
 #  define KMP_PREFIX_UNDERSCORE(x) x  // no extra underscore for Windows/ARM64 symbols
 // Format labels so that they don't override function names in gdb's backtraces
@@ -159,6 +173,15 @@ KMP_PREFIX_UNDERSCORE($0):
 	ALIGN 2
 	.globl KMP_PREFIX_UNDERSCORE(\proc)
 KMP_PREFIX_UNDERSCORE(\proc):
+.endm
+
+.macro KMP_CFI_DEF_OFFSET sz
+.endm
+.macro KMP_CFI_OFFSET reg, sz
+.endm
+.macro KMP_CFI_RESTORE reg
+.endm
+.macro KMP_CFI_DEF reg, sz
 .endm
 # else // KMP_OS_DARWIN || KMP_OS_WINDOWS
 #  define KMP_PREFIX_UNDERSCORE(x) x  // no extra underscore for Linux* OS symbols
@@ -186,6 +209,19 @@ KMP_PREFIX_UNDERSCORE(\proc):
 	.globl KMP_PREFIX_UNDERSCORE(\proc)
 KMP_PREFIX_UNDERSCORE(\proc):
 	.cfi_startproc
+.endm
+
+.macro KMP_CFI_DEF_OFFSET sz
+	.cfi_def_cfa_offset	\sz
+.endm
+.macro KMP_CFI_OFFSET reg, sz
+	.cfi_offset	\reg,\sz
+.endm
+.macro KMP_CFI_RESTORE reg
+	.cfi_restore	\reg
+.endm
+.macro KMP_CFI_DEF reg, sz
+	.cfi_def_cfa	\reg,\sz
 .endm
 # endif // KMP_OS_DARWIN
 
@@ -221,6 +257,12 @@ KMP_PREFIX_UNDERSCORE(\proc):
 #  define PAC_FLAG 0
 # endif
 
+# if PAC_FLAG != 0 && !KMP_OS_DARWIN && !KMP_OS_WINDOWS
+#  define KMP_CFI_NEGATE_RA_STATE .cfi_negate_ra_state
+# else
+#  define KMP_CFI_NEGATE_RA_STATE
+# endif
+
 # if (BTI_FLAG | PAC_FLAG) != 0
 #  if PAC_FLAG != 0
 #   define PACBTI_C hint #25
@@ -238,73 +280,7 @@ KMP_PREFIX_UNDERSCORE(\proc):
 # endif
 #endif // KMP_ARCH_AARCH64 || KMP_ARCH_AARCH64_32 || KMP_ARCH_ARM
 
-.macro COMMON name, size, align_power
-#if KMP_OS_DARWIN
-	.comm \name, \size
-#elif KMP_OS_WINDOWS
-	.comm \name, \size, \align_power
-#else // !KMP_OS_DARWIN && !KMP_OS_WINDOWS
-	.comm \name, \size, (1<<(\align_power))
-#endif
-.endm
-
-// -----------------------------------------------------------------------
-// data
-// -----------------------------------------------------------------------
-
-#ifdef KMP_GOMP_COMPAT
-
-// Support for unnamed common blocks.
-//
-// Because the symbol ".gomp_critical_user_" contains a ".", we have to
-// put this stuff in assembly.
-
-# if KMP_ARCH_X86
-#  if KMP_OS_DARWIN
-        .data
-        .comm .gomp_critical_user_,32
-        .data
-        .globl ___kmp_unnamed_critical_addr
-___kmp_unnamed_critical_addr:
-        .long .gomp_critical_user_
-#  else /* Linux* OS */
-        .data
-        .comm .gomp_critical_user_,32,8
-        .data
-	ALIGN 4
-        .global __kmp_unnamed_critical_addr
-__kmp_unnamed_critical_addr:
-        .4byte .gomp_critical_user_
-        .type __kmp_unnamed_critical_addr,@object
-        .size __kmp_unnamed_critical_addr,4
-#  endif /* KMP_OS_DARWIN */
-# endif /* KMP_ARCH_X86 */
-
-# if KMP_ARCH_X86_64
-#  if KMP_OS_DARWIN
-        .data
-        .comm .gomp_critical_user_,32
-        .data
-        .globl ___kmp_unnamed_critical_addr
-___kmp_unnamed_critical_addr:
-        .quad .gomp_critical_user_
-#  else /* Linux* OS */
-        .data
-        .comm .gomp_critical_user_,32,8
-        .data
-	ALIGN 8
-        .global __kmp_unnamed_critical_addr
-__kmp_unnamed_critical_addr:
-        .8byte .gomp_critical_user_
-        .type __kmp_unnamed_critical_addr,@object
-        .size __kmp_unnamed_critical_addr,8
-#  endif /* KMP_OS_DARWIN */
-# endif /* KMP_ARCH_X86_64 */
-
-#endif /* KMP_GOMP_COMPAT */
-
-
-#if KMP_ARCH_X86 && !KMP_ARCH_PPC64
+#if KMP_ARCH_X86
 
 // -----------------------------------------------------------------------
 // microtasking routines specifically written for IA-32 architecture
@@ -312,8 +288,6 @@ __kmp_unnamed_critical_addr:
 // -----------------------------------------------------------------------
 
 	.ident "Intel Corporation"
-	.data
-	ALIGN 4
 // void
 // __kmp_x86_pause( void );
 
@@ -324,267 +298,6 @@ __kmp_unnamed_critical_addr:
         ret
 
 	DEBUG_INFO __kmp_x86_pause
-
-# if !KMP_ASM_INTRINS
-
-//------------------------------------------------------------------------
-// kmp_int32
-// __kmp_test_then_add32( volatile kmp_int32 *p, kmp_int32 d );
-
-        PROC      __kmp_test_then_add32
-
-        movl      4(%esp), %ecx
-        movl      8(%esp), %eax
-        lock
-        xaddl     %eax,(%ecx)
-        ret
-
-	DEBUG_INFO __kmp_test_then_add32
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_xchg_fixed8
-//
-// kmp_int32
-// __kmp_xchg_fixed8( volatile kmp_int8 *p, kmp_int8 d );
-//
-// parameters:
-// 	p:	4(%esp)
-// 	d:	8(%esp)
-//
-// return:	%al
-        PROC  __kmp_xchg_fixed8
-
-        movl      4(%esp), %ecx    // "p"
-        movb      8(%esp), %al	// "d"
-
-        lock
-        xchgb     %al,(%ecx)
-        ret
-
-        DEBUG_INFO __kmp_xchg_fixed8
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_xchg_fixed16
-//
-// kmp_int16
-// __kmp_xchg_fixed16( volatile kmp_int16 *p, kmp_int16 d );
-//
-// parameters:
-// 	p:	4(%esp)
-// 	d:	8(%esp)
-// return:     %ax
-        PROC  __kmp_xchg_fixed16
-
-        movl      4(%esp), %ecx    // "p"
-        movw      8(%esp), %ax	// "d"
-
-        lock
-        xchgw     %ax,(%ecx)
-        ret
-
-        DEBUG_INFO __kmp_xchg_fixed16
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_xchg_fixed32
-//
-// kmp_int32
-// __kmp_xchg_fixed32( volatile kmp_int32 *p, kmp_int32 d );
-//
-// parameters:
-// 	p:	4(%esp)
-// 	d:	8(%esp)
-//
-// return:	%eax
-        PROC  __kmp_xchg_fixed32
-
-        movl      4(%esp), %ecx    // "p"
-        movl      8(%esp), %eax	// "d"
-
-        lock
-        xchgl     %eax,(%ecx)
-        ret
-
-        DEBUG_INFO __kmp_xchg_fixed32
-
-
-// kmp_int8
-// __kmp_compare_and_store8( volatile kmp_int8 *p, kmp_int8 cv, kmp_int8 sv );
-        PROC  __kmp_compare_and_store8
-
-        movl      4(%esp), %ecx
-        movb      8(%esp), %al
-        movb      12(%esp), %dl
-        lock
-        cmpxchgb  %dl,(%ecx)
-        sete      %al           // if %al == (%ecx) set %al = 1 else set %al = 0
-        and       $1, %eax      // sign extend previous instruction
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store8
-
-// kmp_int16
-// __kmp_compare_and_store16(volatile kmp_int16 *p, kmp_int16 cv, kmp_int16 sv);
-        PROC  __kmp_compare_and_store16
-
-        movl      4(%esp), %ecx
-        movw      8(%esp), %ax
-        movw      12(%esp), %dx
-        lock
-        cmpxchgw  %dx,(%ecx)
-        sete      %al           // if %ax == (%ecx) set %al = 1 else set %al = 0
-        and       $1, %eax      // sign extend previous instruction
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store16
-
-// kmp_int32
-// __kmp_compare_and_store32(volatile kmp_int32 *p, kmp_int32 cv, kmp_int32 sv);
-        PROC  __kmp_compare_and_store32
-
-        movl      4(%esp), %ecx
-        movl      8(%esp), %eax
-        movl      12(%esp), %edx
-        lock
-        cmpxchgl  %edx,(%ecx)
-        sete      %al          // if %eax == (%ecx) set %al = 1 else set %al = 0
-        and       $1, %eax     // sign extend previous instruction
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store32
-
-// kmp_int32
-// __kmp_compare_and_store64(volatile kmp_int64 *p, kmp_int64 cv, kmp_int64 s );
-        PROC  __kmp_compare_and_store64
-
-        pushl     %ebp
-        movl      %esp, %ebp
-        pushl     %ebx
-        pushl     %edi
-        movl      8(%ebp), %edi
-        movl      12(%ebp), %eax        // "cv" low order word
-        movl      16(%ebp), %edx        // "cv" high order word
-        movl      20(%ebp), %ebx        // "sv" low order word
-        movl      24(%ebp), %ecx        // "sv" high order word
-        lock
-        cmpxchg8b (%edi)
-        sete      %al      // if %edx:eax == (%edi) set %al = 1 else set %al = 0
-        and       $1, %eax // sign extend previous instruction
-        popl      %edi
-        popl      %ebx
-        movl      %ebp, %esp
-        popl      %ebp
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store64
-
-// kmp_int8
-// __kmp_compare_and_store_ret8(volatile kmp_int8 *p, kmp_int8 cv, kmp_int8 sv);
-        PROC  __kmp_compare_and_store_ret8
-
-        movl      4(%esp), %ecx
-        movb      8(%esp), %al
-        movb      12(%esp), %dl
-        lock
-        cmpxchgb  %dl,(%ecx)
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store_ret8
-
-// kmp_int16
-// __kmp_compare_and_store_ret16(volatile kmp_int16 *p, kmp_int16 cv,
-//                               kmp_int16 sv);
-        PROC  __kmp_compare_and_store_ret16
-
-        movl      4(%esp), %ecx
-        movw      8(%esp), %ax
-        movw      12(%esp), %dx
-        lock
-        cmpxchgw  %dx,(%ecx)
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store_ret16
-
-// kmp_int32
-// __kmp_compare_and_store_ret32(volatile kmp_int32 *p, kmp_int32 cv,
-//                               kmp_int32 sv);
-        PROC  __kmp_compare_and_store_ret32
-
-        movl      4(%esp), %ecx
-        movl      8(%esp), %eax
-        movl      12(%esp), %edx
-        lock
-        cmpxchgl  %edx,(%ecx)
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store_ret32
-
-// kmp_int64
-// __kmp_compare_and_store_ret64(volatile kmp_int64 *p, kmp_int64 cv,
-//                               kmp_int64 sv);
-        PROC  __kmp_compare_and_store_ret64
-
-        pushl     %ebp
-        movl      %esp, %ebp
-        pushl     %ebx
-        pushl     %edi
-        movl      8(%ebp), %edi
-        movl      12(%ebp), %eax        // "cv" low order word
-        movl      16(%ebp), %edx        // "cv" high order word
-        movl      20(%ebp), %ebx        // "sv" low order word
-        movl      24(%ebp), %ecx        // "sv" high order word
-        lock
-        cmpxchg8b (%edi)
-        popl      %edi
-        popl      %ebx
-        movl      %ebp, %esp
-        popl      %ebp
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store_ret64
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_xchg_real32
-//
-// kmp_real32
-// __kmp_xchg_real32( volatile kmp_real32 *addr, kmp_real32 data );
-//
-// parameters:
-// 	addr:	4(%esp)
-// 	data:	8(%esp)
-//
-// return:	%eax
-        PROC  __kmp_xchg_real32
-
-        pushl   %ebp
-        movl    %esp, %ebp
-        subl    $4, %esp
-        pushl   %esi
-
-        movl    4(%ebp), %esi
-        flds    (%esi)
-                        // load <addr>
-        fsts    -4(%ebp)
-                        // store old value
-
-        movl    8(%ebp), %eax
-
-        lock
-        xchgl   %eax, (%esi)
-
-        flds    -4(%ebp)
-                        // return old value
-
-        popl    %esi
-        movl    %ebp, %esp
-        popl    %ebp
-        ret
-
-        DEBUG_INFO __kmp_xchg_real32
-
-# endif /* !KMP_ASM_INTRINS */
 
 //------------------------------------------------------------------------
 // int
@@ -619,6 +332,7 @@ __kmp_unnamed_critical_addr:
 				//	temp: -8(%ebp)
 				//
 	pushl %ebx		// save %ebx to use during this routine
+	KMP_CFI_OFFSET ebx,-20
 				//
 #if OMPT_SUPPORT
 	movl 28(%ebp),%ebx	// get exit_frame address
@@ -669,8 +383,10 @@ KMP_LABEL(invoke_3):
 	movl $1,%eax			// return 1;
 
 	movl -12(%ebp),%ebx		// restore %ebx
+	KMP_CFI_RESTORE ebx
 	leave
 	KMP_CFI_DEF esp,4
+	KMP_CFI_RESTORE ebp
 	ret
 
 	DEBUG_INFO __kmp_invoke_microtask
@@ -700,395 +416,6 @@ KMP_LABEL(invoke_3):
 // mark_description "Intel Corporation";
 	.ident "Intel Corporation"
 // --	.file "z_Linux_asm.S"
-	.data
-	ALIGN 4
-
-// To prevent getting our code into .data section .text added to every routine
-// definition for x86_64.
-//------------------------------------------------------------------------
-# if !KMP_ASM_INTRINS
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_test_then_add32
-//
-// kmp_int32
-// __kmp_test_then_add32( volatile kmp_int32 *p, kmp_int32 d );
-//
-// parameters:
-// 	p:	%rdi
-// 	d:	%esi
-//
-// return:	%eax
-        .text
-        PROC  __kmp_test_then_add32
-
-        movl      %esi, %eax	// "d"
-        lock
-        xaddl     %eax,(%rdi)
-        ret
-
-        DEBUG_INFO __kmp_test_then_add32
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_test_then_add64
-//
-// kmp_int64
-// __kmp_test_then_add64( volatile kmp_int64 *p, kmp_int64 d );
-//
-// parameters:
-// 	p:	%rdi
-// 	d:	%rsi
-//	return:	%rax
-        .text
-        PROC  __kmp_test_then_add64
-
-        movq      %rsi, %rax	// "d"
-        lock
-        xaddq     %rax,(%rdi)
-        ret
-
-        DEBUG_INFO __kmp_test_then_add64
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_xchg_fixed8
-//
-// kmp_int32
-// __kmp_xchg_fixed8( volatile kmp_int8 *p, kmp_int8 d );
-//
-// parameters:
-// 	p:	%rdi
-// 	d:	%sil
-//
-// return:	%al
-        .text
-        PROC  __kmp_xchg_fixed8
-
-        movb      %sil, %al	// "d"
-
-        lock
-        xchgb     %al,(%rdi)
-        ret
-
-        DEBUG_INFO __kmp_xchg_fixed8
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_xchg_fixed16
-//
-// kmp_int16
-// __kmp_xchg_fixed16( volatile kmp_int16 *p, kmp_int16 d );
-//
-// parameters:
-// 	p:	%rdi
-// 	d:	%si
-// return:     %ax
-        .text
-        PROC  __kmp_xchg_fixed16
-
-        movw      %si, %ax	// "d"
-
-        lock
-        xchgw     %ax,(%rdi)
-        ret
-
-        DEBUG_INFO __kmp_xchg_fixed16
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_xchg_fixed32
-//
-// kmp_int32
-// __kmp_xchg_fixed32( volatile kmp_int32 *p, kmp_int32 d );
-//
-// parameters:
-// 	p:	%rdi
-// 	d:	%esi
-//
-// return:	%eax
-        .text
-        PROC  __kmp_xchg_fixed32
-
-        movl      %esi, %eax	// "d"
-
-        lock
-        xchgl     %eax,(%rdi)
-        ret
-
-        DEBUG_INFO __kmp_xchg_fixed32
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_xchg_fixed64
-//
-// kmp_int64
-// __kmp_xchg_fixed64( volatile kmp_int64 *p, kmp_int64 d );
-//
-// parameters:
-// 	p:	%rdi
-// 	d:	%rsi
-// return:	%rax
-        .text
-        PROC  __kmp_xchg_fixed64
-
-        movq      %rsi, %rax	// "d"
-
-        lock
-        xchgq     %rax,(%rdi)
-        ret
-
-        DEBUG_INFO __kmp_xchg_fixed64
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_compare_and_store8
-//
-// kmp_int8
-// __kmp_compare_and_store8( volatile kmp_int8 *p, kmp_int8 cv, kmp_int8 sv );
-//
-// parameters:
-// 	p:	%rdi
-// 	cv:	%esi
-//	sv:	%edx
-//
-// return:	%eax
-        .text
-        PROC  __kmp_compare_and_store8
-
-        movb      %sil, %al	// "cv"
-        lock
-        cmpxchgb  %dl,(%rdi)
-        sete      %al           // if %al == (%rdi) set %al = 1 else set %al = 0
-        andq      $1, %rax      // sign extend previous instruction for return value
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store8
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_compare_and_store16
-//
-// kmp_int16
-// __kmp_compare_and_store16( volatile kmp_int16 *p, kmp_int16 cv, kmp_int16 sv );
-//
-// parameters:
-// 	p:	%rdi
-// 	cv:	%si
-//	sv:	%dx
-//
-// return:	%eax
-        .text
-        PROC  __kmp_compare_and_store16
-
-        movw      %si, %ax	// "cv"
-        lock
-        cmpxchgw  %dx,(%rdi)
-        sete      %al           // if %ax == (%rdi) set %al = 1 else set %al = 0
-        andq      $1, %rax      // sign extend previous instruction for return value
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store16
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_compare_and_store32
-//
-// kmp_int32
-// __kmp_compare_and_store32( volatile kmp_int32 *p, kmp_int32 cv, kmp_int32 sv );
-//
-// parameters:
-// 	p:	%rdi
-// 	cv:	%esi
-//	sv:	%edx
-//
-// return:	%eax
-        .text
-        PROC  __kmp_compare_and_store32
-
-        movl      %esi, %eax	// "cv"
-        lock
-        cmpxchgl  %edx,(%rdi)
-        sete      %al           // if %eax == (%rdi) set %al = 1 else set %al = 0
-        andq      $1, %rax      // sign extend previous instruction for return value
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store32
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_compare_and_store64
-//
-// kmp_int32
-// __kmp_compare_and_store64( volatile kmp_int64 *p, kmp_int64 cv, kmp_int64 sv );
-//
-// parameters:
-// 	p:	%rdi
-// 	cv:	%rsi
-//	sv:	%rdx
-//	return:	%eax
-        .text
-        PROC  __kmp_compare_and_store64
-
-        movq      %rsi, %rax    // "cv"
-        lock
-        cmpxchgq  %rdx,(%rdi)
-        sete      %al           // if %rax == (%rdi) set %al = 1 else set %al = 0
-        andq      $1, %rax      // sign extend previous instruction for return value
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store64
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_compare_and_store_ret8
-//
-// kmp_int8
-// __kmp_compare_and_store_ret8( volatile kmp_int8 *p, kmp_int8 cv, kmp_int8 sv );
-//
-// parameters:
-// 	p:	%rdi
-// 	cv:	%esi
-//	sv:	%edx
-//
-// return:	%eax
-        .text
-        PROC  __kmp_compare_and_store_ret8
-
-        movb      %sil, %al	// "cv"
-        lock
-        cmpxchgb  %dl,(%rdi)
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store_ret8
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_compare_and_store_ret16
-//
-// kmp_int16
-// __kmp_compare_and_store16_ret( volatile kmp_int16 *p, kmp_int16 cv, kmp_int16 sv );
-//
-// parameters:
-// 	p:	%rdi
-// 	cv:	%si
-//	sv:	%dx
-//
-// return:	%eax
-        .text
-        PROC  __kmp_compare_and_store_ret16
-
-        movw      %si, %ax	// "cv"
-        lock
-        cmpxchgw  %dx,(%rdi)
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store_ret16
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_compare_and_store_ret32
-//
-// kmp_int32
-// __kmp_compare_and_store_ret32( volatile kmp_int32 *p, kmp_int32 cv, kmp_int32 sv );
-//
-// parameters:
-// 	p:	%rdi
-// 	cv:	%esi
-//	sv:	%edx
-//
-// return:	%eax
-        .text
-        PROC  __kmp_compare_and_store_ret32
-
-        movl      %esi, %eax	// "cv"
-        lock
-        cmpxchgl  %edx,(%rdi)
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store_ret32
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_compare_and_store_ret64
-//
-// kmp_int64
-// __kmp_compare_and_store_ret64( volatile kmp_int64 *p, kmp_int64 cv, kmp_int64 sv );
-//
-// parameters:
-// 	p:	%rdi
-// 	cv:	%rsi
-//	sv:	%rdx
-//	return:	%eax
-        .text
-        PROC  __kmp_compare_and_store_ret64
-
-        movq      %rsi, %rax    // "cv"
-        lock
-        cmpxchgq  %rdx,(%rdi)
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store_ret64
-
-# endif /* !KMP_ASM_INTRINS */
-
-
-# if !KMP_MIC
-
-# if !KMP_ASM_INTRINS
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_xchg_real32
-//
-// kmp_real32
-// __kmp_xchg_real32( volatile kmp_real32 *addr, kmp_real32 data );
-//
-// parameters:
-// 	addr:	%rdi
-// 	data:	%xmm0 (lower 4 bytes)
-//
-// return:	%xmm0 (lower 4 bytes)
-        .text
-        PROC  __kmp_xchg_real32
-
-	movd	%xmm0, %eax	// load "data" to eax
-
-         lock
-         xchgl %eax, (%rdi)
-
-	movd	%eax, %xmm0	// load old value into return register
-
-        ret
-
-        DEBUG_INFO __kmp_xchg_real32
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_xchg_real64
-//
-// kmp_real64
-// __kmp_xchg_real64( volatile kmp_real64 *addr, kmp_real64 data );
-//
-// parameters:
-//      addr:   %rdi
-//      data:   %xmm0 (lower 8 bytes)
-//      return: %xmm0 (lower 8 bytes)
-        .text
-        PROC  __kmp_xchg_real64
-
-	movd	%xmm0, %rax	// load "data" to rax
-
-         lock
-	xchgq  %rax, (%rdi)
-
-	movd	%rax, %xmm0	// load old value into return register
-        ret
-
-        DEBUG_INFO __kmp_xchg_real64
-
-
-# endif /* !KMP_MIC */
-
-# endif /* !KMP_ASM_INTRINS */
 
 //------------------------------------------------------------------------
 // int
@@ -1150,9 +477,11 @@ __tid = -24
 #endif
 
 	pushq 	%rbx		// %rbx is callee-saved register
+	KMP_CFI_OFFSET rbx,-24
 	pushq	%rsi		// Put gtid on stack so can pass &tgid to pkfn
 	pushq	%rdx		// Put tid on stack so can pass &tid to pkfn
 
+	movslq	%ecx, %rcx	// argc is an int, upper 32 bits of %rcx are undefined
 	movq	%rcx, %rax	// Stack alignment calculation begins; argc -> %rax
 	movq	$0, %rbx	// constant for cmovs later
 	subq	$4, %rax	// subtract four args passed in registers to pkfn
@@ -1216,56 +545,31 @@ KMP_LABEL(kmp_invoke_pass_parms):	// put 1st - 6th parms to pkfn in registers.
 
 	movq	%r8, %r11	// p_argv -> %r11
 
-#if KMP_MIC
-	cmpq	$4, %rax	// argc >= 4?
-	jns	KMP_LABEL(kmp_4)	// jump to movq
-	jmp	KMP_LABEL(kmp_4_exit)	// jump ahead
-KMP_LABEL(kmp_4):
-	movq	24(%r11), %r9	// p_argv[3] -> %r9 (store 6th parm to pkfn)
-KMP_LABEL(kmp_4_exit):
-
-	cmpq	$3, %rax	// argc >= 3?
-	jns	KMP_LABEL(kmp_3)	// jump to movq
-	jmp	KMP_LABEL(kmp_3_exit)	// jump ahead
-KMP_LABEL(kmp_3):
-	movq	16(%r11), %r8	// p_argv[2] -> %r8 (store 5th parm to pkfn)
-KMP_LABEL(kmp_3_exit):
-
-	cmpq	$2, %rax	// argc >= 2?
-	jns	KMP_LABEL(kmp_2)	// jump to movq
-	jmp	KMP_LABEL(kmp_2_exit)	// jump ahead
-KMP_LABEL(kmp_2):
-	movq	8(%r11), %rcx	// p_argv[1] -> %rcx (store 4th parm to pkfn)
-KMP_LABEL(kmp_2_exit):
-
-	cmpq	$1, %rax	// argc >= 1?
-	jns	KMP_LABEL(kmp_1)	// jump to movq
-	jmp	KMP_LABEL(kmp_1_exit)	// jump ahead
-KMP_LABEL(kmp_1):
+	// A cmov from memory loads even when the condition is false.
 	movq	(%r11), %rdx	// p_argv[0] -> %rdx (store 3rd parm to pkfn)
-KMP_LABEL(kmp_1_exit):
-#else
-	cmpq	$4, %rax	// argc >= 4?
-	cmovnsq	24(%r11), %r9	// p_argv[3] -> %r9 (store 6th parm to pkfn)
-
-	cmpq	$3, %rax	// argc >= 3?
-	cmovnsq	16(%r11), %r8	// p_argv[2] -> %r8 (store 5th parm to pkfn)
 
 	cmpq	$2, %rax	// argc >= 2?
-	cmovnsq	8(%r11), %rcx	// p_argv[1] -> %rcx (store 4th parm to pkfn)
+	jl	KMP_LABEL(kmp_no_args)
+	movq	8(%r11), %rcx	// p_argv[1] -> %rcx (store 4th parm to pkfn)
 
-	cmpq	$1, %rax	// argc >= 1?
-	cmovnsq	(%r11), %rdx	// p_argv[0] -> %rdx (store 3rd parm to pkfn)
-#endif // KMP_MIC
+	cmpq	$3, %rax	// argc >= 3?
+	jl	KMP_LABEL(kmp_no_args)
+	movq	16(%r11), %r8	// p_argv[2] -> %r8 (store 5th parm to pkfn)
+
+	cmpq	$4, %rax	// argc >= 4?
+	jl	KMP_LABEL(kmp_no_args)
+	movq	24(%r11), %r9	// p_argv[3] -> %r9 (store 6th parm to pkfn)
 
 KMP_LABEL(kmp_no_args):
 	call	*%rbx		// call (*pkfn)();
 	movq	$1, %rax	// move 1 into return register;
 
 	movq	-8(%rbp), %rbx	// restore %rbx	using %rbp since %rsp was modified
+	KMP_CFI_RESTORE rbx
 	movq 	%rbp, %rsp	// restore stack pointer
 	popq 	%rbp		// restore frame pointer
 	KMP_CFI_DEF rsp,8
+	KMP_CFI_RESTORE rbp
 	ret
 
 	DEBUG_INFO __kmp_invoke_microtask
@@ -1352,17 +656,38 @@ KMP_LABEL(kmp_no_args):
 __gtid = 4
 __tid = 8
 
+// On arm64_32 pointers are 4 bytes, so p_argv entries, stack arguments and
+// *exit_frame_ptr are 4 bytes.
+# if KMP_ARCH_AARCH64_32
+#  define KMP_PTR_SIZE 4
+#  define KMP_PTR_REG(n) w##n
+# else
+#  define KMP_PTR_SIZE 8
+#  define KMP_PTR_REG(n) x##n
+# endif
+
 // -- Begin __kmp_invoke_microtask
 // mark_begin;
 	.text
 	PROC __kmp_invoke_microtask
 	PACBTI_C
+	KMP_CFI_NEGATE_RA_STATE
 
 # if OMPT_SUPPORT
 	stp	x19, x20, [sp, #-16]!
+	KMP_CFI_DEF_OFFSET 16
+	KMP_CFI_OFFSET x19, -16
+	KMP_CFI_OFFSET x20, -8
+#  define KMP_FRAME_SIZE 32
+# else
+#  define KMP_FRAME_SIZE 16
 # endif
 	stp	x29, x30, [sp, #-16]!
+	KMP_CFI_DEF_OFFSET KMP_FRAME_SIZE
+	KMP_CFI_OFFSET x29, -KMP_FRAME_SIZE
+	KMP_CFI_OFFSET x30, -KMP_FRAME_SIZE+8
 	mov	x29, sp
+	KMP_CFI_DEF x29, KMP_FRAME_SIZE
 
 	orr	w9, wzr, #1
 	add	w9, w9, w3, lsr #1
@@ -1376,55 +701,66 @@ __tid = 8
 	mov	x10, x4
 # if OMPT_SUPPORT
 	mov	x19, x5
-	str	x29, [x19]
+	str	KMP_PTR_REG(29), [x19]
 # endif
 
 	sub	x0, x29, #__gtid
 	sub	x1, x29, #__tid
 
 	cbz	w9, KMP_LABEL(kmp_1)
-	ldr	x2, [x10]
+	ldr	KMP_PTR_REG(2), [x10]
 
 	sub	w9, w9, #1
 	cbz	w9, KMP_LABEL(kmp_1)
-	ldr	x3, [x10, #8]!
+	ldr	KMP_PTR_REG(3), [x10, #KMP_PTR_SIZE]!
 
 	sub	w9, w9, #1
 	cbz	w9, KMP_LABEL(kmp_1)
-	ldr	x4, [x10, #8]!
+	ldr	KMP_PTR_REG(4), [x10, #KMP_PTR_SIZE]!
 
 	sub	w9, w9, #1
 	cbz	w9, KMP_LABEL(kmp_1)
-	ldr	x5, [x10, #8]!
+	ldr	KMP_PTR_REG(5), [x10, #KMP_PTR_SIZE]!
 
 	sub	w9, w9, #1
 	cbz	w9, KMP_LABEL(kmp_1)
-	ldr	x6, [x10, #8]!
+	ldr	KMP_PTR_REG(6), [x10, #KMP_PTR_SIZE]!
 
 	sub	w9, w9, #1
 	cbz	w9, KMP_LABEL(kmp_1)
-	ldr	x7, [x10, #8]!
+	ldr	KMP_PTR_REG(7), [x10, #KMP_PTR_SIZE]!
 
 KMP_LABEL(kmp_0):
 	sub	w9, w9, #1
 	cbz	w9, KMP_LABEL(kmp_1)
-	ldr	x12, [x10, #8]!
-	str	x12, [x11], #8
+	ldr	KMP_PTR_REG(12), [x10, #KMP_PTR_SIZE]!
+	str	KMP_PTR_REG(12), [x11], #KMP_PTR_SIZE
 	b	KMP_LABEL(kmp_0)
 KMP_LABEL(kmp_1):
 	blr	x8
 	orr	w0, wzr, #1
 	mov	sp, x29
 	ldp	x29, x30, [sp], #16
+	KMP_CFI_DEF sp, KMP_FRAME_SIZE-16
+	KMP_CFI_RESTORE x29
+	KMP_CFI_RESTORE x30
 # if OMPT_SUPPORT
-	str	xzr, [x19]
+	str	KMP_PTR_REG(zr), [x19]
 	ldp	x19, x20, [sp], #16
+	KMP_CFI_DEF_OFFSET 0
+	KMP_CFI_RESTORE x19
+	KMP_CFI_RESTORE x20
 # endif
+# undef KMP_FRAME_SIZE
 	PACBTI_RET
+	KMP_CFI_NEGATE_RA_STATE
 	ret
 
 	DEBUG_INFO __kmp_invoke_microtask
 // -- End  __kmp_invoke_microtask
+
+# undef KMP_PTR_SIZE
+# undef KMP_PTR_REG
 
 #endif /* KMP_ARCH_AARCH64 || KMP_ARCH_AARCH64_32 */
 
@@ -1485,12 +821,32 @@ __tid = 8
 
 // -- Begin __kmp_invoke_microtask
 // mark_begin;
+# if !KMP_OS_DARWIN && !KMP_OS_WINDOWS
+	// EHABI is used for unwinding, so like the compilers do, only put the
+	// CFI in .debug_frame for debuggers.
+	.cfi_sections	.debug_frame
+# endif
 	.text
 	PROC __kmp_invoke_microtask
+# if !KMP_OS_DARWIN && !KMP_OS_WINDOWS
+	.fnstart
+	.save	{r4-r11,lr}
+	.pad	#4
+# endif
 
 	// Pushing one extra register (r3) to keep the stack aligned
 	// for when we call pkfn below
 	push	{r3-r11,lr}
+	KMP_CFI_DEF_OFFSET 10*4
+	KMP_CFI_OFFSET lr, -4
+	KMP_CFI_OFFSET r11, -8
+	KMP_CFI_OFFSET r10, -12
+	KMP_CFI_OFFSET r9, -16
+	KMP_CFI_OFFSET r8, -20
+	KMP_CFI_OFFSET r7, -24
+	KMP_CFI_OFFSET r6, -28
+	KMP_CFI_OFFSET r5, -32
+	KMP_CFI_OFFSET r4, -36
 	// Load p_argv and &exit_frame
 	ldr	r4, [sp, #10*4]
 # if OMPT_SUPPORT
@@ -1504,7 +860,11 @@ __tid = 8
 # define FP r11
 # define FPOFF 8*4
 #endif
+# if !KMP_OS_DARWIN && !KMP_OS_WINDOWS
+	.setfp	FP, sp, #FPOFF
+# endif
 	add	FP, sp, #FPOFF
+	KMP_CFI_DEF FP, 10*4-FPOFF
 # if OMPT_SUPPORT
 	mov	r10, r5
 	str	FP, [r10]
@@ -1559,6 +919,7 @@ KMP_LABEL(kmp_1):
 
 	sub	r4, FP, #FPOFF
 	mov	sp, r4
+	KMP_CFI_DEF sp, 10*4
 # undef FP
 # undef FPOFF
 
@@ -1567,6 +928,9 @@ KMP_LABEL(kmp_1):
 	str	r1, [r10]
 # endif
 	pop	{r3-r11,pc}
+# if !KMP_OS_DARWIN && !KMP_OS_WINDOWS
+	.fnend
+# endif
 
 	DEBUG_INFO __kmp_invoke_microtask
 // -- End  __kmp_invoke_microtask
@@ -1801,6 +1165,121 @@ __kmp_invoke_microtask:
 
 #endif /* KMP_ARCH_PPC64 */
 
+#if KMP_ARCH_PPC
+//------------------------------------------------------------------------
+// Same interface and argument registers as the PPC64 version above.
+//
+	.text
+	.globl	__kmp_invoke_microtask
+	.p2align	2
+	.type	__kmp_invoke_microtask,@function
+__kmp_invoke_microtask:
+.Lfunc_begin0:
+// -- Begin __kmp_invoke_microtask
+// The 32-bit SysV ABI has no red zone, so nothing may be stored below r1
+// until the frame is established. The frame is the 8-byte header, 4*argc
+// bytes of parameter area for the microtask (only argc - 6 are used), and
+// 16 bytes for r31, r30 (OMP-T), gtid and tid.
+	.cfi_startproc
+	mflr 0
+	stw 0, 4(1)
+	.cfi_offset lr, 4
+	mr 12, 1
+	.cfi_def_cfa_register r12
+// Compute the size necessary for the local stack frame, keeping it aligned
+// to 16 bytes.
+	slwi 11, 6, 2
+	addi 11, 11, 24 + 15
+	rlwinm 11, 11, 0, 0, 27
+	neg 11, 11
+// Establish the local stack frame.
+	stwux 1, 1, 11
+	stw 31, -4(12)
+// As on PPC64, r31 holds the incoming r1 rather than the new one, because
+// the frame size is computed dynamically.
+	mr 31, 12
+	.cfi_def_cfa_register r31
+	.cfi_offset r31, -4
+# if OMPT_SUPPORT
+	stw 30, -8(31)
+	.cfi_offset r30, -8
+	stw 1, 0(8)
+	mr 30, 8
+# endif
+// Store gtid and tid to the stack because they're passed by reference to the microtask.
+	stw 4, -12(31)
+	stw 5, -16(31)
+	mr 12, 3
+	mr 11, 6
+	mr 4, 7
+	cmpwi 0, 11, 1
+	blt	 0, .Lcall
+	lwz 5, 0(4)
+	cmpwi 0, 11, 2
+	blt	 0, .Lcall
+	lwz 6, 4(4)
+	cmpwi 0, 11, 3
+	blt	 0, .Lcall
+	lwz 7, 8(4)
+	cmpwi 0, 11, 4
+	blt	 0, .Lcall
+	lwz 8, 12(4)
+	cmpwi 0, 11, 5
+	blt	 0, .Lcall
+	lwz 9, 16(4)
+	cmpwi 0, 11, 6
+	blt	 0, .Lcall
+	lwz 10, 20(4)
+	cmpwi 0, 11, 7
+	blt	 0, .Lcall
+// There are more than 6 microtask parameters, so we need to store the
+// remainder to the stack.
+	addi 11, 11, -6
+	mtctr 11
+// These are set to 4 bytes before the first desired load and store addresses
+// (we're using pre-increment loads and stores in the loop below). The
+// parameter area for the microtask begins 8 bytes above r1.
+	addi 4, 4, 20
+	addi 3, 1, 4
+.Lnext:
+	lwzu 0, 4(4)
+	stwu 0, 4(3)
+	bdnz .Lnext
+.Lcall:
+	mtctr 12
+	addi 3, 31, -12
+	addi 4, 31, -16
+// The microtask is called through a variadic type, so tell it that no
+// floating-point arguments are passed in registers.
+	crxor 6, 6, 6
+	bctrl
+# if OMPT_SUPPORT
+	li 3, 0
+	stw 3, 0(30)
+	lwz 30, -8(31)
+	.cfi_restore r30
+# endif
+	li 3, 1
+	lwz 0, 4(31)
+	mtlr 0
+	.cfi_restore lr
+// Reload r31 before popping the frame; nothing below r1 survives once it is
+// gone.
+	mr 11, 31
+	.cfi_def_cfa_register r11
+	lwz 31, -4(11)
+	.cfi_restore r31
+	mr 1, 11
+	.cfi_def_cfa_register r1
+	blr
+.Lfunc_end0:
+	.size	__kmp_invoke_microtask, .Lfunc_end0-.Lfunc_begin0
+	.cfi_endproc
+
+// -- End  __kmp_invoke_microtask
+
+#endif /* KMP_ARCH_PPC */
+
 #if KMP_ARCH_RISCV64
 
 //------------------------------------------------------------------------
@@ -1860,12 +1339,13 @@ __kmp_invoke_microtask:
 
 	// First, save ra and fp
 	addi	sp, sp, -16
+	.cfi_def_cfa_offset	16
 	sd	ra, 8(sp)
 	sd	fp, 0(sp)
-	addi	fp, sp, 16
-	.cfi_def_cfa	fp, 0
 	.cfi_offset	ra, -8
 	.cfi_offset	fp, -16
+	addi	fp, sp, 16
+	.cfi_def_cfa	fp, 0
 
 	// Compute the dynamic stack size:
 	//
@@ -1956,9 +1436,13 @@ __kmp_invoke_microtask:
 	addi	a0, zero, 1
 
 	addi	sp, fp, -16
+	.cfi_def_cfa	sp, 16
 	ld	fp, 0(sp)
 	ld	ra, 8(sp)
+	.cfi_restore	fp
+	.cfi_restore	ra
 	addi	sp, sp, 16
+	.cfi_def_cfa_offset	0
 	ret
 .Lfunc_end0:
 	.size	__kmp_invoke_microtask, .Lfunc_end0-__kmp_invoke_microtask
@@ -2024,12 +1508,13 @@ __kmp_invoke_microtask:
 
 	// First, save ra and fp
 	addi.d	$sp, $sp, -16
+	.cfi_def_cfa_offset	16
 	st.d	$ra, $sp, 8
 	st.d	$fp, $sp, 0
-	addi.d	$fp, $sp, 16
-	.cfi_def_cfa	22, 0
 	.cfi_offset	1, -8
 	.cfi_offset	22, -16
+	addi.d	$fp, $sp, 16
+	.cfi_def_cfa	22, 0
 
 	// Compute the dynamic stack size:
 	//
@@ -2114,9 +1599,13 @@ __kmp_invoke_microtask:
 	addi.d	$a0, $zero, 1
 
 	addi.d	$sp, $fp, -16
+	.cfi_def_cfa	3, 16
 	ld.d	$fp, $sp, 0
 	ld.d	$ra, $sp, 8
+	.cfi_restore	22
+	.cfi_restore	1
 	addi.d	$sp, $sp, 16
+	.cfi_def_cfa_offset	0
 	jr $ra
 .Lfunc_end0:
 	.size	__kmp_invoke_microtask, .Lfunc_end0-__kmp_invoke_microtask
@@ -2375,7 +1864,7 @@ __kmp_invoke_microtask:
 __kmp_invoke_microtask:
 	.cfi_startproc
 
-	stmg	%r6,%r14,48(%r15)
+	stmg	%r6,%r15,48(%r15)
         .cfi_offset %r6, -112
         .cfi_offset %r7, -104
         .cfi_offset %r8, -96
@@ -2401,7 +1890,7 @@ __kmp_invoke_microtask:
 	// The total number of bytes is then max(0, argc - 3)*8 + 8
 
 	lgr	%r10,%r5
-	aghi	%r10,-2
+	aghi	%r10,-3
 	jnm	0f
 	lghi	%r10,0
 0:
@@ -2459,8 +1948,7 @@ __kmp_invoke_microtask:
 
 	// Restore stack and return
 
-	lgr	%r15,%r11
-	lmg	%r6,%r14,48(%r15)
+	lmg	%r6,%r15,48(%r11)
 	lghi	%r2,1
 	br	%r14
 .Lfunc_end0:
@@ -2471,43 +1959,195 @@ __kmp_invoke_microtask:
 
 #endif /* KMP_ARCH_S390X */
 
-#if KMP_ARCH_ARM || KMP_ARCH_MIPS || KMP_ARCH_PPC || KMP_ARCH_AARCH64_32 || KMP_ARCH_SPARC32
-#ifndef KMP_PREFIX_UNDERSCORE
-# define KMP_PREFIX_UNDERSCORE(x) x
-#endif
-    .data
-    COMMON .gomp_critical_user_, 32, 3
-    .data
-    .align 4
-    .global KMP_PREFIX_UNDERSCORE(__kmp_unnamed_critical_addr)
-KMP_PREFIX_UNDERSCORE(__kmp_unnamed_critical_addr):
-    .4byte .gomp_critical_user_
-#ifdef __ELF__
-    .type KMP_PREFIX_UNDERSCORE(__kmp_unnamed_critical_addr),%object
-    .size KMP_PREFIX_UNDERSCORE(__kmp_unnamed_critical_addr),4
-#endif
-#endif /* KMP_ARCH_ARM || KMP_ARCH_MIPS || KMP_ARCH_AARCH64_32 || KMP_ARCH_SPARC32 */
+#if KMP_ARCH_SPARC32 || KMP_ARCH_SPARC64
 
-#if KMP_ARCH_PPC64 || KMP_ARCH_AARCH64 || KMP_ARCH_MIPS64 ||                   \
-    KMP_ARCH_RISCV64 || KMP_ARCH_LOONGARCH64 || KMP_ARCH_VE ||                 \
-    KMP_ARCH_S390X || KMP_ARCH_SPARC64
-#ifndef KMP_PREFIX_UNDERSCORE
-# define KMP_PREFIX_UNDERSCORE(x) x
+//------------------------------------------------------------------------
+//
+// typedef void (*microtask_t)(int *gtid, int *tid, ...);
+//
+// int __kmp_invoke_microtask(microtask_t pkfn, int gtid, int tid, int argc,
+//                            void *p_argv[]
+// #if OMPT_SUPPORT
+//                            ,
+//                            void **exit_frame_ptr
+// #endif
+//                            ) {
+// #if OMPT_SUPPORT
+//   *exit_frame_ptr = OMPT_GET_FRAME_ADDRESS(0);
+// #endif
+//
+//   (*pkfn)(&gtid, &tid, argv[0], ...);
+//
+//   return 1;
+// }
+//
+// Parameters (after the save):
+//   %i0: pkfn
+//   %i1: gtid
+//   %i2: tid
+//   %i3: argc
+//   %i4: p_argv
+//   %i5: exit_frame_ptr
+//
+// Locals:
+//   __gtid: gtid param stored at %fp + BIAS - 4 so can pass &gtid to pkfn
+//   __tid: tid param stored at %fp + BIAS - 8 so can pass &tid to pkfn
+//
+// Temp. registers:
+//
+//  %g1: used to calculate the dynamic stack size
+//  %l0: used as temporary for number of remaining pkfn parms
+//  %l1: used to traverse p_argv array
+//  %l2: used to traverse the outgoing stack argument area
+//  %l3: used as temporary for stack arguments
+//
+// return: %o0 (always 1/TRUE)
+//
+// The first six arguments are passed in %o0-%o5. Since &gtid and &tid
+// take up two of them, at most four p_argv entries are passed in
+// registers and the rest are passed on the stack.
+//
+// SPARC V8 (32-bit): the minimal frame is the 64 byte register window save
+// area, the 4 byte hidden struct return slot and the 24 byte argument dump
+// area for %o0-%o5. Stack arguments start at %sp + 92. The stack is 8 byte
+// aligned.
+//
+// SPARC V9 (64-bit): the minimal frame is the 128 byte register window save
+// area and the 48 byte argument dump area for %o0-%o5. Stack arguments start
+// at %sp + BIAS + 176. %sp and %fp are biased by 2047 and the stack is 16 byte
+// aligned.
+
+# if KMP_ARCH_SPARC64
+#  define KMP_SPARC_BIAS 2047
+#  define KMP_SPARC_PTR_SIZE 8
+#  define KMP_SPARC_PTR_SHIFT 3
+#  define KMP_SPARC_STACK_ARGS 176
+#  define KMP_SPARC_STACK_ALIGN 16
+#  define KMP_SPARC_LDPTR ldx
+#  define KMP_SPARC_STPTR stx
+# else
+#  define KMP_SPARC_BIAS 0
+#  define KMP_SPARC_PTR_SIZE 4
+#  define KMP_SPARC_PTR_SHIFT 2
+#  define KMP_SPARC_STACK_ARGS 92
+#  define KMP_SPARC_STACK_ALIGN 8
+#  define KMP_SPARC_LDPTR ld
+#  define KMP_SPARC_STPTR st
+# endif
+
+__gtid = KMP_SPARC_BIAS - 4
+__tid = KMP_SPARC_BIAS - 8
+
+// -- Begin __kmp_invoke_microtask
+// mark_begin;
+	.text
+	.globl	__kmp_invoke_microtask
+	.p2align	2
+	.type	__kmp_invoke_microtask,@function
+__kmp_invoke_microtask:
+	.cfi_startproc
+
+	// Compute the dynamic stack size:
+	//
+	// - We need the minimal frame (KMP_SPARC_STACK_ARGS bytes)
+	// - We need 8 bytes for storing 'gtid' and 'tid', so we can pass them by
+	//   reference
+	// - We need KMP_SPARC_PTR_SIZE bytes for each argument that cannot be
+	//   passed to the 'pkfn' function by register. Given that we have 6 of
+	//   such registers (%o0-%o5) and two + 'argc' arguments (consider &gtid
+	//   and &tid), we need to reserve max(0, argc - 4) * KMP_SPARC_PTR_SIZE
+	//   extra bytes
+	//
+	// The total is then rounded up to the stack alignment.
+
+	sra	%o3, 0, %g1
+	add	%g1, -4, %g1
+	cmp	%g1, 0
+	bl,a	.L_kmp_0
+	 mov	0, %g1
+.L_kmp_0:
+	sll	%g1, KMP_SPARC_PTR_SHIFT, %g1
+	add	%g1, KMP_SPARC_STACK_ARGS + 8 + KMP_SPARC_STACK_ALIGN - 1, %g1
+	and	%g1, -KMP_SPARC_STACK_ALIGN, %g1
+	sub	%g0, %g1, %g1
+	save	%sp, %g1, %sp
+	.cfi_def_cfa_register 30
+	.cfi_window_save
+	.cfi_register 15, 31
+
+#if OMPT_SUPPORT
+	// Save frame pointer into exit_frame
+	add	%fp, KMP_SPARC_BIAS, %l0
+	KMP_SPARC_STPTR	%l0, [%i5]
 #endif
-    .data
-    COMMON .gomp_critical_user_, 32, 3
-    .data
-    .align 8
-    .global KMP_PREFIX_UNDERSCORE(__kmp_unnamed_critical_addr)
-KMP_PREFIX_UNDERSCORE(__kmp_unnamed_critical_addr):
-    .8byte .gomp_critical_user_
-#ifdef __ELF__
-    .type KMP_PREFIX_UNDERSCORE(__kmp_unnamed_critical_addr),%object
-    .size KMP_PREFIX_UNDERSCORE(__kmp_unnamed_critical_addr),8
-#endif
-#endif /* KMP_ARCH_PPC64 || KMP_ARCH_AARCH64 || KMP_ARCH_MIPS64 ||
-          KMP_ARCH_RISCV64 || KMP_ARCH_LOONGARCH64 || KMP_ARCH_VE || 
-          KMP_ARCH_S390X || KMP_ARCH_SPARC64 */
+
+	// Prepare arguments for the pkfn function (first 6 using %o0-%o5)
+
+	st	%i1, [%fp + __gtid]
+	st	%i2, [%fp + __tid]
+
+	add	%fp, __gtid, %o0
+	add	%fp, __tid, %o1
+
+	cmp	%i3, 0
+	ble	.L_kmp_2
+	 nop
+	KMP_SPARC_LDPTR	[%i4 + 0 * KMP_SPARC_PTR_SIZE], %o2
+
+	cmp	%i3, 1
+	ble	.L_kmp_2
+	 nop
+	KMP_SPARC_LDPTR	[%i4 + 1 * KMP_SPARC_PTR_SIZE], %o3
+
+	cmp	%i3, 2
+	ble	.L_kmp_2
+	 nop
+	KMP_SPARC_LDPTR	[%i4 + 2 * KMP_SPARC_PTR_SIZE], %o4
+
+	cmp	%i3, 3
+	ble	.L_kmp_2
+	 nop
+	KMP_SPARC_LDPTR	[%i4 + 3 * KMP_SPARC_PTR_SIZE], %o5
+
+	cmp	%i3, 4
+	ble	.L_kmp_2
+	 nop
+
+	// Prepare any additional argument passed through the stack
+	add	%i3, -4, %l0
+	add	%i4, 4 * KMP_SPARC_PTR_SIZE, %l1
+	add	%sp, KMP_SPARC_BIAS + KMP_SPARC_STACK_ARGS, %l2
+.L_kmp_1:
+	KMP_SPARC_LDPTR	[%l1], %l3
+	KMP_SPARC_STPTR	%l3, [%l2]
+	add	%l1, KMP_SPARC_PTR_SIZE, %l1
+	subcc	%l0, 1, %l0
+	bne	.L_kmp_1
+	 add	%l2, KMP_SPARC_PTR_SIZE, %l2
+
+.L_kmp_2:
+	// Call pkfn function
+	call	%i0
+	 nop
+
+	// Restore stack and return 1
+	ret
+	 restore %g0, 1, %o0
+.Lfunc_end0:
+	.size	__kmp_invoke_microtask, .Lfunc_end0-__kmp_invoke_microtask
+	.cfi_endproc
+
+// -- End  __kmp_invoke_microtask
+
+# undef KMP_SPARC_BIAS
+# undef KMP_SPARC_PTR_SIZE
+# undef KMP_SPARC_PTR_SHIFT
+# undef KMP_SPARC_STACK_ARGS
+# undef KMP_SPARC_STACK_ALIGN
+# undef KMP_SPARC_LDPTR
+# undef KMP_SPARC_STPTR
+
+#endif /* KMP_ARCH_SPARC32 || KMP_ARCH_SPARC64 */
 
 #if KMP_OS_LINUX
 # if KMP_ARCH_ARM || KMP_ARCH_AARCH64

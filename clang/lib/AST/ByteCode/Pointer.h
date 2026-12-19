@@ -229,6 +229,19 @@ struct PtrView {
     return 0;
   }
 
+  bool isIndexZero() const {
+    if (isZero())
+      return true;
+
+    if (Offset != Base) {
+      if (getFieldDesc()->ElemDesc)
+        return (Offset - Base) == sizeof(InlineDescriptor);
+      return (Offset - Base) == sizeof(InitMapPtr);
+    }
+
+    return true;
+  }
+
   unsigned getNumElems() const { return getSize() / elemSize(); }
 
   bool isArrayElement() const {
@@ -246,11 +259,7 @@ struct PtrView {
   template <typename T> T &deref() const {
     assert(isLive() && "Invalid pointer");
     assert(Pointee);
-
-    if (isArrayRoot())
-      return *reinterpret_cast<T *>(Pointee->data() + Base +
-                                    sizeof(InitMapPtr));
-
+    assert(!isArrayRoot());
     return *reinterpret_cast<T *>(Pointee->data() + Offset);
   }
 
@@ -1043,6 +1052,16 @@ public:
     return view().getIndex();
   }
 
+  bool isIndexZero() const {
+    if (isStringPointer())
+      return Offset == 0;
+    if (isOpaquePointer())
+      return getIndex() == 0;
+    if (isBlockPointer())
+      return view().isIndexZero();
+    return true;
+  }
+
   /// Checks if the index is one past end.
   bool isOnePastEnd() const {
     if (isStringPointer())
@@ -1286,20 +1305,6 @@ public:
   [[nodiscard]] Pointer stripBaseCasts() const {
     return Pointer(view().stripBaseCasts());
   }
-
-  /// Compare two pointers.
-  ComparisonCategoryResult compare(const Pointer &Other) const {
-    if (!hasSameBase(*this, Other))
-      return ComparisonCategoryResult::Unordered;
-
-    if (Offset < Other.Offset)
-      return ComparisonCategoryResult::Less;
-    if (Offset > Other.Offset)
-      return ComparisonCategoryResult::Greater;
-
-    return ComparisonCategoryResult::Equal;
-  }
-
   /// Checks if two pointers are comparable.
   static bool hasSameBase(const Pointer &A, const Pointer &B);
   /// Checks if two pointers can be subtracted.

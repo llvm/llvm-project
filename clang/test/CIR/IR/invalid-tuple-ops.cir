@@ -1,0 +1,60 @@
+// RUN: cir-opt %s -verify-diagnostics -split-input-file
+
+!s32i = !cir.int<s, 32>
+!tuple = !cir.sve_tuple<!cir.vector<[4] x !s32i, sve_data> x 2>
+
+cir.func @extract_out_of_range(%arg0: !tuple) {
+  // expected-error @below {{'cir.tuple.extract' op index 2 is out of range for a tuple of 2 vectors}}
+  %0 = cir.tuple.extract %arg0[2] : !tuple
+  cir.return
+}
+
+// -----
+
+!s32i = !cir.int<s, 32>
+!tuple = !cir.sve_tuple<!cir.vector<[4] x !s32i, sve_data> x 3>
+
+cir.func @insert_out_of_range(%arg0: !tuple,
+                              %arg1: !cir.vector<[4] x !s32i, sve_data>) {
+  // expected-error @below {{'cir.tuple.insert' op index 3 is out of range for a tuple of 3 vectors}}
+  %0 = cir.tuple.insert %arg0[3], %arg1 : !tuple
+  cir.return
+}
+
+// -----
+
+!s32i = !cir.int<s, 32>
+!s64i = !cir.int<s, 64>
+!tuple = !cir.sve_tuple<!cir.vector<[4] x !s32i, sve_data> x 2>
+
+cir.func @extract_wrong_result(%arg0: !tuple) {
+  // expected-error @below {{'cir.tuple.extract' op failed to verify that type of 'result' matches vector type of 'tuple'}}
+  %0 = "cir.tuple.extract"(%arg0) <{index = 0 : i64}>
+      : (!tuple) -> !cir.vector<[2] x !s64i, sve_data>
+  cir.return
+}
+
+// -----
+
+!s32i = !cir.int<s, 32>
+!s64i = !cir.int<s, 64>
+!tuple = !cir.sve_tuple<!cir.vector<[4] x !s32i, sve_data> x 2>
+
+cir.func @insert_wrong_value(%arg0: !tuple,
+                             %arg1: !cir.vector<[2] x !s64i, sve_data>) {
+  // expected-error @below {{'cir.tuple.insert' op failed to verify that type of 'value' matches vector type of 'tuple'}}
+  %0 = "cir.tuple.insert"(%arg0, %arg1) <{index = 0 : i64}>
+      : (!tuple, !cir.vector<[2] x !s64i, sve_data>) -> !tuple
+  cir.return
+}
+
+// -----
+
+!s32i = !cir.int<s, 32>
+!vec = !cir.vector<[4] x !s32i, sve_data>
+
+cir.func @extract_from_vector(%arg0: !vec) {
+  // expected-error @below {{'cir.tuple.extract' op operand #0 must be SVE tuple type}}
+  %0 = "cir.tuple.extract"(%arg0) <{index = 0 : i64}> : (!vec) -> !vec
+  cir.return
+}

@@ -222,7 +222,9 @@ define i1 @orderedLessZeroTree(float noundef, float noundef, float noundef, floa
 
 define i1 @orderedLessZero_fdiv(float noundef %x) {
 ; CHECK-LABEL: @orderedLessZero_fdiv(
-; CHECK-NEXT:    ret i1 true
+; CHECK-NEXT:    [[D:%.*]] = fdiv float [[X:%.*]], [[X]]
+; CHECK-NEXT:    [[UGE:%.*]] = fcmp uge float [[D]], 0.000000e+00
+; CHECK-NEXT:    ret i1 [[UGE]]
 ;
   %d = fdiv float %x, %x
   %uge = fcmp uge float %d, 0.0
@@ -628,6 +630,17 @@ define i1 @orderedLessZeroMaximum(float, float) {
 
 define i1 @minnum_non_nan(float %x) {
 ; CHECK-LABEL: @minnum_non_nan(
+; CHECK-NEXT:    [[MIN:%.*]] = call float @llvm.minnum.f32(float 5.000000e-01, float [[X:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ord float [[MIN]], 1.000000e+00
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %min = call float @llvm.minnum.f32(float 0.5, float %x)
+  %cmp = fcmp ord float %min, 1.0
+  ret i1 %cmp
+}
+
+define i1 @minnum_non_nan_nosnan(float nofpclass(snan) %x) {
+; CHECK-LABEL: @minnum_non_nan_nosnan(
 ; CHECK-NEXT:    ret i1 true
 ;
   %min = call float @llvm.minnum.f32(float 0.5, float %x)
@@ -637,6 +650,17 @@ define i1 @minnum_non_nan(float %x) {
 
 define i1 @maxnum_non_nan(float %x) {
 ; CHECK-LABEL: @maxnum_non_nan(
+; CHECK-NEXT:    [[MIN:%.*]] = call float @llvm.maxnum.f32(float [[X:%.*]], float 4.200000e+01)
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp uno float [[MIN]], 1.200000e+01
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %min = call float @llvm.maxnum.f32(float %x, float 42.0)
+  %cmp = fcmp uno float %min, 12.0
+  ret i1 %cmp
+}
+
+define i1 @maxnum_non_nan_nosnan(float nofpclass(snan) %x) {
+; CHECK-LABEL: @maxnum_non_nan_nosnan(
 ; CHECK-NEXT:    ret i1 false
 ;
   %min = call float @llvm.maxnum.f32(float %x, float 42.0)
@@ -800,10 +824,28 @@ define i1 @minnum_ueq_small_min_constant(float %x) {
   ret i1 %cmp
 }
 
+define i1 @minnum_ueq_small_min_constant_nosnan(float nofpclass(snan) %x) {
+; CHECK-LABEL: @minnum_ueq_small_min_constant_nosnan(
+; CHECK-NEXT:    ret i1 false
+;
+  %min = call float @llvm.minnum.f32(float %x, float 0.5)
+  %cmp = fcmp ueq float %min, 1.0
+  ret i1 %cmp
+}
+
 ; min(x, 0.5) > 1.0 --> false
 
 define i1 @minnum_ugt_small_min_constant(float %x) {
 ; CHECK-LABEL: @minnum_ugt_small_min_constant(
+; CHECK-NEXT:    ret i1 false
+;
+  %min = call float @llvm.minnum.f32(float %x, float 0.5)
+  %cmp = fcmp ugt float %min, 1.0
+  ret i1 %cmp
+}
+
+define i1 @minnum_ugt_small_min_constant_nosnan(float nofpclass(snan) %x) {
+; CHECK-LABEL: @minnum_ugt_small_min_constant_nosnan(
 ; CHECK-NEXT:    ret i1 false
 ;
   %min = call float @llvm.minnum.f32(float %x, float 0.5)
@@ -822,10 +864,28 @@ define <2 x i1> @minnum_uge_small_min_constant(<2 x float> %x) {
   ret <2 x i1> %cmp
 }
 
+define <2 x i1> @minnum_uge_small_min_constant_nosnan(<2 x float> nofpclass(snan) %x) {
+; CHECK-LABEL: @minnum_uge_small_min_constant_nosnan(
+; CHECK-NEXT:    ret <2 x i1> zeroinitializer
+;
+  %min = call <2 x float> @llvm.minnum.v2f32(<2 x float> %x, <2 x float> <float 0.5, float 0.5>)
+  %cmp = fcmp uge <2 x float> %min, <float 1.0, float 1.0>
+  ret <2 x i1> %cmp
+}
+
 ; min(x, 0.5) < 1.0 --> true
 
 define <2 x i1> @minnum_olt_small_min_constant(<2 x float> %x) {
 ; CHECK-LABEL: @minnum_olt_small_min_constant(
+; CHECK-NEXT:    ret <2 x i1> splat (i1 true)
+;
+  %min = call <2 x float> @llvm.minnum.v2f32(<2 x float> %x, <2 x float> <float 0.5, float 0.5>)
+  %cmp = fcmp olt <2 x float> %min, <float 1.0, float 1.0>
+  ret <2 x i1> %cmp
+}
+
+define <2 x i1> @minnum_olt_small_min_constant_nosnan(<2 x float> nofpclass(snan) %x) {
+; CHECK-LABEL: @minnum_olt_small_min_constant_nosnan(
 ; CHECK-NEXT:    ret <2 x i1> splat (i1 true)
 ;
   %min = call <2 x float> @llvm.minnum.v2f32(<2 x float> %x, <2 x float> <float 0.5, float 0.5>)
@@ -844,10 +904,28 @@ define i1 @minnum_ole_small_min_constant(float %x) {
   ret i1 %cmp
 }
 
+define i1 @minnum_ole_small_min_constant_nosnan(float nofpclass(snan) %x) {
+; CHECK-LABEL: @minnum_ole_small_min_constant_nosnan(
+; CHECK-NEXT:    ret i1 true
+;
+  %min = call float @llvm.minnum.f32(float %x, float 0.5)
+  %cmp = fcmp ole float %min, 1.0
+  ret i1 %cmp
+}
+
 ; min(x, 0.5) != 1.0 --> true
 
 define i1 @minnum_one_small_min_constant(float %x) {
 ; CHECK-LABEL: @minnum_one_small_min_constant(
+; CHECK-NEXT:    ret i1 true
+;
+  %min = call float @llvm.minnum.f32(float %x, float 0.5)
+  %cmp = fcmp one float %min, 1.0
+  ret i1 %cmp
+}
+
+define i1 @minnum_one_small_min_constant_nosnan(float nofpclass(snan) %x) {
+; CHECK-LABEL: @minnum_one_small_min_constant_nosnan(
 ; CHECK-NEXT:    ret i1 true
 ;
   %min = call float @llvm.minnum.f32(float %x, float 0.5)
@@ -973,10 +1051,28 @@ define i1 @maxnum_ueq_large_max_constant(float %x) {
   ret i1 %cmp
 }
 
+define i1 @maxnum_ueq_large_max_constant_nosnan(float nofpclass(snan) %x) {
+; CHECK-LABEL: @maxnum_ueq_large_max_constant_nosnan(
+; CHECK-NEXT:    ret i1 false
+;
+  %max = call float @llvm.maxnum.f32(float %x, float 1.5)
+  %cmp = fcmp ueq float %max, 1.0
+  ret i1 %cmp
+}
+
 ; max(x, 1.5) < 1.0 --> false
 
 define i1 @maxnum_ult_large_max_constant(float %x) {
 ; CHECK-LABEL: @maxnum_ult_large_max_constant(
+; CHECK-NEXT:    ret i1 false
+;
+  %max = call float @llvm.maxnum.f32(float %x, float 1.5)
+  %cmp = fcmp ult float %max, 1.0
+  ret i1 %cmp
+}
+
+define i1 @maxnum_ult_large_max_constant_nosnan(float nofpclass(snan) %x) {
+; CHECK-LABEL: @maxnum_ult_large_max_constant_nosnan(
 ; CHECK-NEXT:    ret i1 false
 ;
   %max = call float @llvm.maxnum.f32(float %x, float 1.5)
@@ -995,10 +1091,28 @@ define <2 x i1> @maxnum_ule_large_max_constant(<2 x float> %x) {
   ret <2 x i1> %cmp
 }
 
+define <2 x i1> @maxnum_ule_large_max_constant_nosnan(<2 x float> nofpclass(snan) %x) {
+; CHECK-LABEL: @maxnum_ule_large_max_constant_nosnan(
+; CHECK-NEXT:    ret <2 x i1> zeroinitializer
+;
+  %max = call <2 x float> @llvm.maxnum.v2f32(<2 x float> %x, <2 x float> <float 1.5, float 1.5>)
+  %cmp = fcmp ule <2 x float> %max, <float 1.0, float 1.0>
+  ret <2 x i1> %cmp
+}
+
 ; max(x, 1.5) > 1.0 --> true
 
 define <2 x i1> @maxnum_ogt_large_max_constant(<2 x float> %x) {
 ; CHECK-LABEL: @maxnum_ogt_large_max_constant(
+; CHECK-NEXT:    ret <2 x i1> splat (i1 true)
+;
+  %max = call <2 x float> @llvm.maxnum.v2f32(<2 x float> %x, <2 x float> <float 1.5, float 1.5>)
+  %cmp = fcmp ogt <2 x float> %max, <float 1.0, float 1.0>
+  ret <2 x i1> %cmp
+}
+
+define <2 x i1> @maxnum_ogt_large_max_constant_nosnan(<2 x float> nofpclass(snan) %x) {
+; CHECK-LABEL: @maxnum_ogt_large_max_constant_nosnan(
 ; CHECK-NEXT:    ret <2 x i1> splat (i1 true)
 ;
   %max = call <2 x float> @llvm.maxnum.v2f32(<2 x float> %x, <2 x float> <float 1.5, float 1.5>)
@@ -1017,10 +1131,28 @@ define i1 @maxnum_oge_large_max_constant(float %x) {
   ret i1 %cmp
 }
 
+define i1 @maxnum_oge_large_max_constant_nosnan(float nofpclass(snan) %x) {
+; CHECK-LABEL: @maxnum_oge_large_max_constant_nosnan(
+; CHECK-NEXT:    ret i1 true
+;
+  %max = call float @llvm.maxnum.f32(float %x, float 1.5)
+  %cmp = fcmp oge float %max, 1.0
+  ret i1 %cmp
+}
+
 ; max(x, 1.5) != 1.0 --> true
 
 define i1 @maxnum_one_large_max_constant(float %x) {
 ; CHECK-LABEL: @maxnum_one_large_max_constant(
+; CHECK-NEXT:    ret i1 true
+;
+  %max = call float @llvm.maxnum.f32(float %x, float 1.5)
+  %cmp = fcmp one float %max, 1.0
+  ret i1 %cmp
+}
+
+define i1 @maxnum_one_large_max_constant_nosnan(float nofpclass(snan) %x) {
+; CHECK-LABEL: @maxnum_one_large_max_constant_nosnan(
 ; CHECK-NEXT:    ret i1 true
 ;
   %max = call float @llvm.maxnum.f32(float %x, float 1.5)
@@ -2049,7 +2181,7 @@ define i1 @is_olt_smallest_normal_dynamic(float %x) denormal_fpenv(dynamic) {
 ; CHECK-NEXT:    [[IS_DENORM_OR_ZERO:%.*]] = fcmp olt float [[X:%.*]], f0x00800000
 ; CHECK-NEXT:    ret i1 [[IS_DENORM_OR_ZERO]]
 ;
-  %is.denorm.or.zero = fcmp olt float %x, 0x3810000000000000
+  %is.denorm.or.zero = fcmp olt float %x, f0x00800000
   ret i1 %is.denorm.or.zero
 }
 
@@ -2058,7 +2190,7 @@ define i1 @is_olt_smallest_normal_ieee(float %x) denormal_fpenv(dynamic|ieee) {
 ; CHECK-NEXT:    [[IS_DENORM_OR_ZERO:%.*]] = fcmp olt float [[X:%.*]], f0x00800000
 ; CHECK-NEXT:    ret i1 [[IS_DENORM_OR_ZERO]]
 ;
-  %is.denorm.or.zero = fcmp olt float %x, 0x3810000000000000
+  %is.denorm.or.zero = fcmp olt float %x, f0x00800000
   ret i1 %is.denorm.or.zero
 }
 
@@ -2067,7 +2199,7 @@ define i1 @is_olt_smallest_normal_preserve_sign(float %x) denormal_fpenv(dynamic
 ; CHECK-NEXT:    [[IS_DENORM_OR_ZERO:%.*]] = fcmp olt float [[X:%.*]], f0x00800000
 ; CHECK-NEXT:    ret i1 [[IS_DENORM_OR_ZERO]]
 ;
-  %is.denorm.or.zero = fcmp olt float %x, 0x3810000000000000
+  %is.denorm.or.zero = fcmp olt float %x, f0x00800000
   ret i1 %is.denorm.or.zero
 }
 
@@ -2076,7 +2208,7 @@ define i1 @is_olt_smallest_normal_positive_zero(float %x) denormal_fpenv(dynamic
 ; CHECK-NEXT:    [[IS_DENORM_OR_ZERO:%.*]] = fcmp olt float [[X:%.*]], f0x00800000
 ; CHECK-NEXT:    ret i1 [[IS_DENORM_OR_ZERO]]
 ;
-  %is.denorm.or.zero = fcmp olt float %x, 0x3810000000000000
+  %is.denorm.or.zero = fcmp olt float %x, f0x00800000
   ret i1 %is.denorm.or.zero
 }
 
@@ -2087,7 +2219,7 @@ define i1 @is_fabs_olt_smallest_normal_dynamic(float %x) denormal_fpenv(dynamic)
 ; CHECK-NEXT:    ret i1 [[IS_DENORM_OR_ZERO]]
 ;
   %fabs.x = call float @llvm.fabs.f32(float %x)
-  %is.denorm.or.zero = fcmp olt float %fabs.x, 0x3810000000000000
+  %is.denorm.or.zero = fcmp olt float %fabs.x, f0x00800000
   ret i1 %is.denorm.or.zero
 }
 
@@ -2098,7 +2230,7 @@ define i1 @is_fabs_olt_smallest_normal_ieee(float %x) denormal_fpenv(dynamic|iee
 ; CHECK-NEXT:    ret i1 [[IS_DENORM_OR_ZERO]]
 ;
   %fabs.x = call float @llvm.fabs.f32(float %x)
-  %is.denorm.or.zero = fcmp olt float %fabs.x, 0x3810000000000000
+  %is.denorm.or.zero = fcmp olt float %fabs.x, f0x00800000
   ret i1 %is.denorm.or.zero
 }
 
@@ -2109,7 +2241,7 @@ define i1 @is_fabs_olt_smallest_normal_preserve_sign(float %x) denormal_fpenv(dy
 ; CHECK-NEXT:    ret i1 [[IS_DENORM_OR_ZERO]]
 ;
   %fabs.x = call float @llvm.fabs.f32(float %x)
-  %is.denorm.or.zero = fcmp olt float %fabs.x, 0x3810000000000000
+  %is.denorm.or.zero = fcmp olt float %fabs.x, f0x00800000
   ret i1 %is.denorm.or.zero
 }
 
@@ -2120,10 +2252,70 @@ define i1 @is_fabs_olt_smallest_normal_positive_zero(float %x) denormal_fpenv(dy
 ; CHECK-NEXT:    ret i1 [[IS_DENORM_OR_ZERO]]
 ;
   %fabs.x = call float @llvm.fabs.f32(float %x)
-  %is.denorm.or.zero = fcmp olt float %fabs.x, 0x3810000000000000
+  %is.denorm.or.zero = fcmp olt float %fabs.x, f0x00800000
   ret i1 %is.denorm.or.zero
 }
 
+; nsz does not make a -0.0 result of sqrt poison, nor guarantee it does not
+; occur, so these comparisons with zero cannot be folded.
+; Miscompile from https://github.com/llvm/llvm-project/pull/230741
+
+define i1 @sqrt_nsz_maybe_negzero_une_zero(float nofpclass(nan inf pzero sub norm) %only.negzero) {
+; CHECK-LABEL: @sqrt_nsz_maybe_negzero_une_zero(
+; CHECK-NEXT:    [[SQRT:%.*]] = call nsz float @llvm.sqrt.f32(float [[ONLY_NEGZERO:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp une float [[SQRT]], 0.000000e+00
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %sqrt = call nsz float @llvm.sqrt.f32(float %only.negzero)
+  %cmp = fcmp une float %sqrt, 0.0
+  ret i1 %cmp
+}
+
+define i1 @sqrt_nsz_maybe_negzero_oeq_zero(float nofpclass(nan inf pzero sub norm) %only.negzero) {
+; CHECK-LABEL: @sqrt_nsz_maybe_negzero_oeq_zero(
+; CHECK-NEXT:    [[SQRT:%.*]] = call nsz float @llvm.sqrt.f32(float [[ONLY_NEGZERO:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp oeq float [[SQRT]], 0.000000e+00
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %sqrt = call nsz float @llvm.sqrt.f32(float %only.negzero)
+  %cmp = fcmp oeq float %sqrt, 0.0
+  ret i1 %cmp
+}
+
+; The negative subnormal input flushes to -0.0, so the result is -0.0.
+define i1 @sqrt_nsz_negsubnormal_une_zero__ftz_daz(float nofpclass(nan inf zero psub norm) %only.negsub) #0 {
+; CHECK-LABEL: @sqrt_nsz_negsubnormal_une_zero__ftz_daz(
+; CHECK-NEXT:    [[SQRT:%.*]] = call nsz float @llvm.sqrt.f32(float [[ONLY_NEGSUB:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp une float [[SQRT]], 0.000000e+00
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %sqrt = call nsz float @llvm.sqrt.f32(float %only.negsub)
+  %cmp = fcmp une float %sqrt, 0.0
+  ret i1 %cmp
+}
+
+; A source that can also be a normal keeps the result from being a single class,
+; so an nsz that wrongly ruled out -0.0 would still fold this to true.
+define i1 @sqrt_nsz_maybe_negzero_or_normal_une_zero(float nofpclass(nan inf pzero sub) %negzero.or.norm) {
+; CHECK-LABEL: @sqrt_nsz_maybe_negzero_or_normal_une_zero(
+; CHECK-NEXT:    [[SQRT:%.*]] = call nsz float @llvm.sqrt.f32(float [[NEGZERO_OR_NORM:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp une float [[SQRT]], 0.000000e+00
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %sqrt = call nsz float @llvm.sqrt.f32(float %negzero.or.norm)
+  %cmp = fcmp une float %sqrt, 0.0
+  ret i1 %cmp
+}
+
+; A positive normal source cannot produce a zero result.
+define i1 @sqrt_nsz_posnormal_une_zero(float nofpclass(nan inf zero sub nnorm) %only.posnormal) {
+; CHECK-LABEL: @sqrt_nsz_posnormal_une_zero(
+; CHECK-NEXT:    ret i1 true
+;
+  %sqrt = call nsz float @llvm.sqrt.f32(float %only.posnormal)
+  %cmp = fcmp une float %sqrt, 0.0
+  ret i1 %cmp
+}
 
 declare <2 x double> @llvm.fabs.v2f64(<2 x double>)
 declare <2 x float> @llvm.fabs.v2f32(<2 x float>)

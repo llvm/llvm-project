@@ -42,7 +42,7 @@ entry:
 
 ; CHECK-LABEL: @f() addrspace(200) !func_sanitize !0 {
 ; CHECK: call ptr @malloc
-; CHECK: @llvm.coro.begin(token %id, ptr %phi)
+; CHECK: @llvm.coro.begin.p0(token %id, ptr %phi)
 ; CHECK: store ptr addrspace(200) @f.resume, ptr %hdl
 ; CHECK: %[[SEL:.+]] = select i1 %need.alloc, ptr addrspace(200) @f.destroy, ptr addrspace(200) @f.cleanup
 ; CHECK: store ptr addrspace(200) %[[SEL]], ptr %destroy.addr
@@ -94,7 +94,7 @@ declare void @llvm.coro.end(ptr, i1, token)
 
 declare noalias ptr @malloc(i32) allockind("alloc,uninitialized") "alloc-family"="malloc"
 declare void @print(i32)
-declare void @free(ptr) willreturn allockind("free") "alloc-family"="malloc"
+declare void @free(ptr allocptr) willreturn allockind("free") "alloc-family"="malloc"
 
 !0 = !{i32 846595819, ptr null}
 attributes #1 = { coro_elide_safe }
