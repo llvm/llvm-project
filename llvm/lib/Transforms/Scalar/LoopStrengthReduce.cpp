@@ -2661,6 +2661,13 @@ Instruction *LSRInstance::OptimizeMax(ICmpInst *Cond, IVStrideUse *&CondUse) {
     // Max doesn't match expected pattern.
     return Cond;
 
+  // The select only propagates poison from the operand it selects, while the
+  // new comparison uses NewRHS unconditionally. Make sure that NewRHS cannot
+  // be poison unless the select condition is poison as well.
+  if (!isGuaranteedNotToBePoison(NewRHS, &AC, Cond, &DT) &&
+      !impliesPoison(NewRHS, Sel->getCondition()))
+    return Cond;
+
   // Determine the new comparison opcode. It may be signed or unsigned,
   // and the original comparison may be either equality or inequality.
   if (Cond->getPredicate() == CmpInst::ICMP_EQ)
