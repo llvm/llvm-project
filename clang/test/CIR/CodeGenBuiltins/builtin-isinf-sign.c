@@ -28,8 +28,7 @@ int test_float_isinf_sign(float x) {
 
   // OGCG-LABEL: test_float_isinf_sign
   // OGCG: %[[ARG:.*]] = load float, ptr %{{.*}}
-  // OGCG: %[[ABS:.*]] = call float @llvm.fabs.f32(float %[[ARG]])
-  // OGCG: %[[IS_INF:.*]] = fcmp oeq float %[[ABS]], +inf
+  // OGCG: %[[IS_INF:.*]] = call i1 @llvm.is.fpclass.f32(float %[[ARG]], /* (inf) */ i32 516)
   // OGCG: %[[BITCAST:.*]] = bitcast float %[[ARG]] to i32
   // OGCG: %[[IS_NEG:.*]] = icmp slt i32 %[[BITCAST]], 0
   // OGCG: %[[SIGN:.*]] = select i1 %[[IS_NEG]], i32 -1, i32 1
