@@ -30,6 +30,18 @@ class SIRegisterInfo;
 namespace AMDGPU {
 struct BufferIntrinsicInfo;
 struct ImageDimIntrinsicInfo;
+
+/// The indexes of the arguments of the llvm.amdgcn.cs.chain intrinsic.
+namespace CSChainArgIdx {
+enum : unsigned {
+  Callee = 0,
+  Exec = 1,
+  Flags = 4,
+  NumVGPRs = 5,
+  FallbackExec = 6,
+  FallbackCallee = 7,
+};
+} // namespace CSChainArgIdx
 }
 
 class SITargetLowering final : public AMDGPUTargetLowering {
@@ -506,6 +518,12 @@ public:
 
   SDValue LowerCall(CallLoweringInfo &CLI,
                     SmallVectorImpl<SDValue> &InVals) const override;
+
+  /// Set \p Callees to the functions that \p CB, a call to llvm.amdgcn.cs.chain
+  /// in dynamic VGPR mode, can jump to: its callee and its fallback callee.
+  /// \p Callees is empty if one of them is not known.
+  static void getDynamicVGPRChainCallees(const CallBase &CB,
+                                         SmallVectorImpl<Function *> &Callees);
 
   SDValue LowerDYNAMIC_STACKALLOC(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerSTACKSAVE(SDValue Op, SelectionDAG &DAG) const;

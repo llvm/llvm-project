@@ -4377,6 +4377,21 @@ enum ChainCallArgIdx {
 };
 } // anonymous namespace
 
+void SITargetLowering::getDynamicVGPRChainCallees(
+    const CallBase &CB, SmallVectorImpl<Function *> &Callees) {
+  Callees.clear();
+  auto *Callee = dyn_cast<Function>(
+      CB.getArgOperand(AMDGPU::CSChainArgIdx::Callee)->stripPointerCasts());
+  auto *FallbackCallee =
+      dyn_cast<Function>(CB.getArgOperand(AMDGPU::CSChainArgIdx::FallbackCallee)
+                             ->stripPointerCasts());
+  if (!Callee || !FallbackCallee)
+    return;
+  Callees.push_back(Callee);
+  if (FallbackCallee != Callee)
+    Callees.push_back(FallbackCallee);
+}
+
 // The wave scratch offset register is used as the global base pointer.
 SDValue SITargetLowering::LowerCall(CallLoweringInfo &CLI,
                                     SmallVectorImpl<SDValue> &InVals) const {
@@ -4776,9 +4791,12 @@ SDValue SITargetLowering::LowerCall(CallLoweringInfo &CLI,
   if (InGlue)
     Ops.push_back(InGlue);
 
-  // Keep the callees of an indirect call in its call site info.
+  // Keep the callees of an indirect call in its call site info. A call in
+  // dynamic VGPR mode jumps to its callee or to its fallback callee.
   MachineFunction::CallSiteInfo CSInfo;
-  if (CLI.CB)
+  if (UsesDynamicVGPRs)
+    getDynamicVGPRChainCallees(*CLI.CB, CSInfo.Callees);
+  else if (CLI.CB)
     CLI.CB->getCalleesMetadata(CSInfo.Callees);
 
   // If we're doing a tall call, use a TC_RETURN here rather than an
