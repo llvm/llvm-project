@@ -10,11 +10,11 @@
 # Folding replaces the asm. The values it defines before the folded operand
 # keep their operand numbers, so debug values that refer to them by
 # instruction number are substituted to the new asm.
-# CHECK-LABEL: name: debug_instr_number
+# CHECK-LABEL: name: test_debug_instr_number
 # CHECK: debugValueSubstitutions:
 # CHECK-NEXT: - { srcinst: 1, srcop: 3, dstinst: 2, dstop: 3, subreg: 0 }
 # CHECK: INLINEASM &"", sideeffect mayload attdialect, regdef-ec:GR64, def early-clobber renamable $rcx, {{.*}}, mem:m ops:5, %stack.0, 1, $noreg, 0, $noreg, {{.*}}, debug-instr-number 2
-name: debug_instr_number
+name: test_debug_instr_number
 body: |
   bb.0:
     liveins: $rdi, $rsi, $rdx, $rcx, $r8, $r9

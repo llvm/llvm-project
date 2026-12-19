@@ -457,7 +457,8 @@ private:
   void selectInlineAsmRegsToFold(const MachineInstr &MI,
                                  SmallVectorImpl<Register> &ToFold) const;
   Register getFoldedInputCopySource(const MachineInstr &MI, Register Reg) const;
-  void foldInlineAsmReg(MachineInstr *&MI, Register Reg);
+  void foldInlineAsmReg(MachineInstr *&MI, Register Reg,
+                        DenseMap<Register, MachineInstr *> &LastDefs);
 
   void dumpState() const;
 };
@@ -2440,7 +2441,12 @@ Register RegAllocFastImpl::getFoldedInputCopySource(const MachineInstr &MI,
 /// Fold the operands of \p Reg in the inline asm \p MI to Reg's stack slot,
 /// storing the value the asm reads there before it, and reloading Reg from it
 /// afterward if the asm writes Reg. \p MI is replaced by the new instruction.
-void RegAllocFastImpl::foldInlineAsmReg(MachineInstr *&MI, Register Reg) {
+/// \p LastDefs maps each virtual register defined earlier in MI's block to its
+/// last def there, or to null if its slot already holds the value it last
+/// defined (see foldInlineAsmOperands()).
+void RegAllocFastImpl::foldInlineAsmReg(
+    MachineInstr *&MI, Register Reg,
+    DenseMap<Register, MachineInstr *> &LastDefs) {
   // Fold every operand of Reg. A tied use goes along with its def, and reads
   // the def's slot, which therefore needs the tied input's value, whichever
   // register that is.
@@ -2490,15 +2496,18 @@ void RegAllocFastImpl::foldInlineAsmReg(MachineInstr *&MI, Register Reg) {
   // this allocator also spills Reg to, so it already holds Reg's value if Reg
   // lives into the block. Otherwise, store Reg right after its last def,
   // before the asm's other inputs (e.g. ones in fixed registers) take up
-  // registers. A tied input that isn't Reg is stored right before NewMI, after
-  // any spill of Reg's old value. The allocator works out the kill flags.
-  if (ReadReg) {
+  // registers, unless an earlier fold already did. A tied input that isn't Reg
+  // is stored right before NewMI, after any spill of Reg's old value. The
+  // allocator works out the kill flags.
+  auto LastDef = LastDefs.find(Reg);
+  bool SlotHoldsReg =
+      ReadReg == Reg && LastDef != LastDefs.end() && !LastDef->second;
+  if (ReadReg && !SlotHoldsReg) {
     MachineBasicBlock::iterator StorePos = NewMI->getIterator();
-    if (ReadReg == Reg) {
-      while (StorePos != MBB.begin() &&
-             !std::prev(StorePos)->modifiesRegister(Reg, TRI))
-        --StorePos;
-    }
+    if (ReadReg == Reg)
+      StorePos = LastDef == LastDefs.end()
+                     ? MBB.begin()
+                     : std::next(LastDef->second->getIterator());
 
     if (ReadReg == Reg && StorePos == MBB.begin()) {
       // Reg lives into the block, and the asm reads it from the slot. A block
@@ -2524,6 +2533,9 @@ void RegAllocFastImpl::foldInlineAsmReg(MachineInstr *&MI, Register Reg) {
     ++NumLoads;
   }
 
+  // Reg's slot now holds the value Reg has after the asm: the value just
+  // stored, the one Reg lives into the block with, or the one the asm wrote.
+  LastDefs[Reg] = nullptr;
   ++NumInlineAsmFolds;
 
   MI->eraseFromParent();
@@ -2533,24 +2545,37 @@ void RegAllocFastImpl::foldInlineAsmReg(MachineInstr *&MI, Register Reg) {
 /// Fold the operands of each inline asm in \p MBB that won't fit in registers
 /// (see selectInlineAsmRegsToFold()).
 void RegAllocFastImpl::foldInlineAsmOperands(MachineBasicBlock &MBB) {
+  // The last def so far of each virtual register defined in MBB, or null once
+  // a fold has put the value it defined in the register's slot. A fold that
+  // reads a register stores it after its last def, and many asms can read one
+  // register, e.g. one an "rm" input of each of them copies. Scanning back for
+  // the def at each fold would be quadratic, and would store the same value
+  // again each time.
+  DenseMap<Register, MachineInstr *> LastDefs;
   for (MachineInstr &MI : make_early_inc_range(MBB)) {
-    if (!MI.isInlineAsm())
-      continue;
+    MachineInstr *DefMI = &MI;
+    if (MI.isInlineAsm()) {
+      SmallVector<Register, 4> ToFold;
+      selectInlineAsmRegsToFold(MI, ToFold);
+      for (Register Reg : ToFold) {
+        // Fold the register that an input copies, instead of the copy (see
+        // getFoldedInputCopySource()).
+        if (Register Src = getFoldedInputCopySource(*DefMI, Reg)) {
+          MRI->getUniqueVRegDef(Reg)->eraseFromParent();
+          LastDefs.erase(Reg);
+          DefMI->substituteRegister(Reg, Src, /*SubIdx=*/0, *TRI);
+          Reg = Src;
+        }
 
-    SmallVector<Register, 4> ToFold;
-    selectInlineAsmRegsToFold(MI, ToFold);
-    MachineInstr *AsmMI = &MI;
-    for (Register Reg : ToFold) {
-      // Fold the register that an input copies, instead of the copy (see
-      // getFoldedInputCopySource()).
-      if (Register Src = getFoldedInputCopySource(*AsmMI, Reg)) {
-        MRI->getUniqueVRegDef(Reg)->eraseFromParent();
-        AsmMI->substituteRegister(Reg, Src, /*SubIdx=*/0, *TRI);
-        Reg = Src;
+        foldInlineAsmReg(DefMI, Reg, LastDefs);
       }
-
-      foldInlineAsmReg(AsmMI, Reg);
     }
+
+    // A folded register is no longer an operand of the asm, so this records
+    // only the registers left in registers.
+    for (const MachineOperand &MO : DefMI->all_defs())
+      if (MO.getReg().isVirtual())
+        LastDefs[MO.getReg()] = DefMI;
   }
 }
 
