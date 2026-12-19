@@ -150,12 +150,13 @@ static bool ignoreOp(const Instruction *I, unsigned OpIdx) {
   return true;
 }
 
-static FunctionHashInfo hashFunction(const Function &F) {
+FunctionHashInfo GlobalMergeFunc::hashFunction(const Function &F) {
   // Globals with local linkage are qualified with their module's source file
   // name so that same-named locals in different modules are not mistaken for
   // identical operands when the merged map is finalized across modules.
   return StructuralHashWithDifferences(F, ignoreOp,
-                                       /*SourceQualifyLocalGlobals=*/true);
+                                       /*SourceQualifyLocalGlobals=*/true,
+                                       &HashCache);
 }
 
 void GlobalMergeFunc::analyze(Module &M) {
@@ -529,6 +530,8 @@ bool GlobalMergeFunc::merge(Module &M, const StableFunctionMap *FunctionMap) {
 }
 
 void GlobalMergeFunc::initializeMergerMode(const Module &M) {
+  HashCache = {};
+
   // Initialize the local function map regardless of the merger mode.
   LocalFunctionMap = std::make_unique<StableFunctionMap>();
 
