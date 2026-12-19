@@ -1,6 +1,25 @@
-; RUN: opt %loadNPMPolly -plugin-arg=Polly,-polly-pattern-matching-based-opts=true -plugin-arg=Polly,-polly-target-throughput-vector-fma=1 -plugin-arg=Polly,-polly-target-latency-vector-fma=8 -plugin-arg=Polly,-polly-target-1st-cache-level-associativity=8 -plugin-arg=Polly,-polly-target-2nd-cache-level-associativity=8 -plugin-arg=Polly,-polly-target-1st-cache-level-size=32768 -plugin-arg=Polly,-polly-target-vector-register-bitwidth=256 -plugin-arg=Polly,-polly-target-2nd-cache-level-size=262144 '-passes=polly<no-default-opts;opt-isl>' -S < %s | FileCheck %s
-; RUN: opt %loadNPMPolly -plugin-arg=Polly,-polly-pattern-matching-based-opts=true -plugin-arg=Polly,-polly-target-throughput-vector-fma=1 -plugin-arg=Polly,-polly-target-latency-vector-fma=8 -plugin-arg=Polly,-polly-target-1st-cache-level-associativity=8 -plugin-arg=Polly,-polly-target-2nd-cache-level-associativity=8 -plugin-arg=Polly,-polly-target-1st-cache-level-size=32768 -plugin-arg=Polly,-polly-target-vector-register-bitwidth=256 -plugin-arg=Polly,-polly-target-2nd-cache-level-size=262144 -plugin-arg=Polly,-polly-pattern-matching-max-stack-array-size=-1 '-passes=polly<no-default-opts;opt-isl>' -S < %s | FileCheck %s --check-prefix=STACK
-; RUN: opt %loadNPMPolly -plugin-arg=Polly,-polly-pattern-matching-based-opts=true -plugin-arg=Polly,-polly-target-throughput-vector-fma=1 -plugin-arg=Polly,-polly-target-latency-vector-fma=8 -plugin-arg=Polly,-polly-target-1st-cache-level-associativity=8 -plugin-arg=Polly,-polly-target-2nd-cache-level-associativity=8 -plugin-arg=Polly,-polly-target-1st-cache-level-size=32768 -plugin-arg=Polly,-polly-target-vector-register-bitwidth=256 -plugin-arg=Polly,-polly-target-2nd-cache-level-size=262144 -plugin-arg=Polly,-polly-pattern-matching-max-stack-array-size=0 '-passes=polly<no-default-opts;opt-isl>' -S < %s | FileCheck %s --check-prefix=HEAP
+; DEFINE: %{packed} = opt %loadNPMPolly \
+; DEFINE:     -plugin-arg=Polly,-polly-pattern-matching-based-opts=true \
+; DEFINE:     -plugin-arg=Polly,-polly-target-throughput-vector-fma=1 \
+; DEFINE:     -plugin-arg=Polly,-polly-target-latency-vector-fma=8 \
+; DEFINE:     -plugin-arg=Polly,-polly-target-1st-cache-level-associativity=8 \
+; DEFINE:     -plugin-arg=Polly,-polly-target-2nd-cache-level-associativity=8 \
+; DEFINE:     -plugin-arg=Polly,-polly-target-1st-cache-level-size=32768 \
+; DEFINE:     -plugin-arg=Polly,-polly-target-vector-register-bitwidth=256 \
+; DEFINE:     -plugin-arg=Polly,-polly-target-2nd-cache-level-size=262144 \
+; DEFINE:     '-passes=polly<no-default-opts;opt-isl>' -verify-each -S
+;
+; DEFINE: %{heap} = %{packed} \
+; DEFINE:     -plugin-arg=Polly,-polly-pattern-matching-max-stack-array-size=0
+;
+; RUN: %{packed} < %s | FileCheck %s
+; RUN: %{packed} -plugin-arg=Polly,-polly-pattern-matching-max-stack-array-size=-1 \
+; RUN:     < %s | FileCheck %s --check-prefix=STACK
+; RUN: %{heap} < %s | FileCheck %s --check-prefix=HEAP
+; RUN: %{heap} -mtriple=i386-unknown-linux-gnu -data-layout=e-p:32:32 \
+; RUN:     < %s | FileCheck %s --check-prefix=SIZE32
+; RUN: %{heap} -data-layout=e-p:64:64:64:32 \
+; RUN:     < %s | FileCheck %s --check-prefix=SIZE32
 ;
 ; The packed arrays of the matrix multiplication optimization are sized by the
 ; cache parameters: here Packed_A takes 192 KiB and Packed_B 4 MiB. Arrays
@@ -35,6 +54,11 @@
 ; HEAP-NEXT:     %Packed_A = tail call ptr @malloc(i64 196608)
 ; HEAP:          tail call void @free(ptr %Packed_B)
 ; HEAP-NEXT:     tail call void @free(ptr %Packed_A)
+
+; The size argument follows the index width even with 64-bit pointers.
+; SIZE32-LABEL: define internal void @kernel_gemm(
+; SIZE32:      %Packed_B = tail call ptr @malloc(i32 {{[1-9][0-9]*}})
+; SIZE32-NEXT: %Packed_A = tail call ptr @malloc(i32 196608)
 
 target datalayout = "e-m:e-i64:64-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-unknown"

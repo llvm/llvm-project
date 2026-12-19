@@ -1,5 +1,13 @@
 ; RUN: opt %loadNPMPolly -plugin-arg=Polly,-polly-stmt-granularity=bb -plugin-arg=Polly,-polly-print-scops '-passes=polly-custom<import-jscop>' -plugin-arg=Polly,-polly-print-import-jscop -plugin-arg=Polly,-polly-import-jscop-postfix=transformed -disable-output < %s | FileCheck %s
 ; RUN: opt %loadNPMPolly -plugin-arg=Polly,-polly-stmt-granularity=bb '-passes=polly-custom<import-jscop;codegen>' -plugin-arg=Polly,-polly-import-jscop-postfix=transformed -S < %s | FileCheck %s --check-prefix=CODEGEN
+; RUN: opt %loadNPMPolly -mtriple=i386-unknown-linux-gnu -data-layout=e-p:32:32 \
+; RUN:   -plugin-arg=Polly,-polly-stmt-granularity=bb '-passes=polly-custom<import-jscop;codegen>' \
+; RUN:   -plugin-arg=Polly,-polly-import-jscop-postfix=transformed -verify-each -S < %s | \
+; RUN:   FileCheck %s --check-prefix=I386 --implicit-check-not=@malloc --implicit-check-not=polly.start
+;
+; E requires 432537600000 bytes. Keep the original loop on i386.
+; I386-LABEL: define void @create_arrays_heap(
+; I386: store double %mul, ptr %arrayidx12
 ;
 ; #define Ni 1056
 ; #define Nj 1056
@@ -26,17 +34,12 @@
 ; CHECK: double E[270336][200000]; // Element size 8
 ; CHECK: i64 F[270336]; // Element size 8
 ;
-; Check if there are the 3 expected malloc calls with the right parameters at polly.start.
-; 	%D : size(D) = product_all_dimensions*sizeof(type) = 270336*8 = 2162688 cast to double*
-;	%E : size(E) = 270336*200000*8 = 432537600000 cast to double*
-; 	%F : size(F) = 270336*8 = 2162688 cast to i64*
+; Allocate D and F with 270336 elements each and E with 270336 * 200000.
 ; CODEGEN: polly.start:
 ; CODEGEN: %D = tail call ptr @malloc(i64 2162688)
 ; CODEGEN: %E = tail call ptr @malloc(i64 432537600000)
 ; CODEGEN: %F = tail call ptr @malloc(i64 2162688)
 ;
-; Check if there are the 3 expected malloc calls with the right parameters at polly.exiting.
-; 	Cast to i8* before freeing because malloc give us a i8 and free is waiting for a i8*
 ; CODEGEN: polly.exiting:
 ; CODEGEN: tail call void @free(ptr %D)
 ; CODEGEN: tail call void @free(ptr %E)

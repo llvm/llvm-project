@@ -31,11 +31,13 @@
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/RegionInfo.h"
+#include "llvm/Analysis/ScalarEvolutionExpressions.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/Dominators.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/Verifier.h"
+#include "llvm/Support/CheckedArithmetic.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/KnownBits.h"
@@ -166,6 +168,25 @@ static void removeLifetimeMarkers(Region *R) {
   }
 }
 
+/// Return whether the heap array fits in the target's signed index type.
+static bool isHeapArraySizeRepresentable(const ScopArrayInfo &Array,
+                                         const DataLayout &DL) {
+  TypeSize ElemSize = DL.getTypeAllocSize(Array.getElementType());
+  if (ElemSize.isScalable())
+    return false;
+  uint64_t Size = ElemSize.getFixedValue();
+  for (unsigned I = 0; I < Array.getNumberOfDimensions(); ++I) {
+    const APInt &Dim =
+        cast<SCEVConstant>(Array.getDimensionSize(I))->getAPInt();
+    std::optional<uint64_t> Product =
+        checkedMulUnsigned(Size, Dim.getZExtValue());
+    if (!Product)
+      return false;
+    Size = *Product;
+  }
+  return isUIntN(DL.getIndexSizeInBits(0) - 1, Size);
+}
+
 static bool generateCode(Scop &S, IslAstInfo &AI, LoopInfo &LI,
                          DominatorTree &DT, ScalarEvolution &SE,
                          RegionInfo &RI) {
@@ -193,12 +214,17 @@ static bool generateCode(Scop &S, IslAstInfo &AI, LoopInfo &LI,
   if (AstRoot.is_null())
     return false;
 
+  const DataLayout &DL = S.getFunction().getDataLayout();
+  for (const ScopArrayInfo *Array : S.arrays())
+    if (!Array->getBasePtr() && Array->isOnHeap() &&
+        !isHeapArraySizeRepresentable(*Array, DL))
+      return false;
+
   // Collect statistics. Do it before we modify the IR to avoid having it any
   // influence on the result.
   auto ScopStats = S.getStatistics();
   ScopsProcessed++;
 
-  auto &DL = S.getFunction().getDataLayout();
   Region *R = &S.getRegion();
   assert(!R->isTopLevelRegion() && "Top level regions are not supported");
 
