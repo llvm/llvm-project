@@ -708,3 +708,25 @@ void SPIRVDialect::printAttribute(Attribute attr,
 void spirv::SPIRVDialect::registerAttributes() {
   addAttributes<InterfaceVarABIAttr, TargetEnvAttr, VerCapExtAttr>();
 }
+
+Type spirv::getConstantValueType(Attribute attr, Type expectedType) {
+  // mxi8 constants store their encoded bits in i8 attributes.
+  if (isa_and_nonnull<::mlir::MXI8Type>(expectedType) &&
+      isa<IntegerAttr>(attr) &&
+      cast<IntegerAttr>(attr).getType().isSignlessInteger(8))
+    return expectedType;
+  if (auto typedAttr = dyn_cast<TypedAttr>(attr)) {
+    return typedAttr.getType();
+  }
+
+  if (auto arrayAttr = dyn_cast<ArrayAttr>(attr)) {
+    // Propagate the expected element type through nested arrays so raw i8
+    // attributes can represent mxi8 elements.
+    auto arrayType = dyn_cast_or_null<spirv::ArrayType>(expectedType);
+    Type elementType = arrayType ? arrayType.getElementType() : Type();
+    return spirv::ArrayType::get(
+        getConstantValueType(arrayAttr[0], elementType), arrayAttr.size());
+  }
+
+  return nullptr;
+}
