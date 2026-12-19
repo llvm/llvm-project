@@ -15,6 +15,7 @@
 #include "SPIRVGlobalRegistry.h"
 #include "SPIRVSubtarget.h"
 #include "SPIRVUtils.h"
+#include "llvm/ADT/FloatingPointMode.h"
 #include "llvm/CodeGen/GlobalISel/GenericMachineInstrs.h"
 #include "llvm/CodeGen/GlobalISel/LegalizerHelper.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
@@ -664,6 +665,8 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
 
   getActionDefinitionsBuilder(G_IS_FPCLASS).lower();
 
+  getActionDefinitionsBuilder(G_GET_ROUNDING).customFor({s32});
+
   getActionDefinitionsBuilder({G_INTRINSIC, G_INTRINSIC_CONVERGENT,
                                G_INTRINSIC_CONVERGENT_W_SIDE_EFFECTS})
       .alwaysLegal();
@@ -713,6 +716,41 @@ static bool legalizeBoolThreewayCompare(LegalizerHelper &Helper,
   Helper.widenScalarSrc(MI, DstTy, 1, ExtOpc);
   Helper.widenScalarSrc(MI, DstTy, 2, ExtOpc);
   Helper.Observer.changedInstr(MI);
+  return true;
+}
+
+// SPIR-V rounding is static per entry point. Report the 32-bit float mode the
+// entry point declares.
+static RoundingMode getRoundingMode(const Function &F) {
+  const NamedMDNode *Node =
+      F.getParent()->getNamedMetadata("spirv.ExecutionMode");
+  if (!Node || !isEntryPoint(F))
+    return RoundingMode::NearestTiesToEven;
+  for (const MDNode *MDN : Node->operands()) {
+    if (MDN->getNumOperands() != 3 ||
+        mdconst::dyn_extract_or_null<Function>(MDN->getOperand(0)) != &F)
+      continue;
+    auto *EM = mdconst::dyn_extract_or_null<ConstantInt>(MDN->getOperand(1));
+    auto *Width = mdconst::dyn_extract_or_null<ConstantInt>(MDN->getOperand(2));
+    if (!EM || !Width || Width->getZExtValue() != 32)
+      continue;
+    switch (EM->getZExtValue()) {
+    case SPIRV::ExecutionMode::RoundingModeRTZ:
+      return RoundingMode::TowardZero;
+    case SPIRV::ExecutionMode::RoundingModeRTPINTEL:
+      return RoundingMode::TowardPositive;
+    case SPIRV::ExecutionMode::RoundingModeRTNINTEL:
+      return RoundingMode::TowardNegative;
+    }
+  }
+  return RoundingMode::NearestTiesToEven;
+}
+
+static bool legalizeGetRounding(LegalizerHelper &Helper, MachineInstr &MI) {
+  RoundingMode RM = getRoundingMode(MI.getMF()->getFunction());
+  Helper.MIRBuilder.buildConstant(MI.getOperand(0).getReg(),
+                                  static_cast<int64_t>(RM));
+  MI.eraseFromParent();
   return true;
 }
 
@@ -852,6 +890,8 @@ bool SPIRVLegalizerInfo::legalizeCustom(
   case TargetOpcode::G_SCMP:
   case TargetOpcode::G_UCMP:
     return legalizeBoolThreewayCompare(Helper, MI);
+  case TargetOpcode::G_GET_ROUNDING:
+    return legalizeGetRounding(Helper, MI);
   case TargetOpcode::G_ICMP: {
     auto &Op0 = MI.getOperand(2);
     auto &Op1 = MI.getOperand(3);
