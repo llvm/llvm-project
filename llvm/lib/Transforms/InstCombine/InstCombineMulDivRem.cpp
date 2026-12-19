@@ -850,23 +850,24 @@ Instruction *InstCombinerImpl::foldFMulReassoc(BinaryOperator &I) {
     Constant *C1;
     if (match(Op0, m_OneUse(m_FDiv(m_Constant(C1), m_Value(X))))) {
       // (C1 / X) * C --> (C * C1) / X
-      Constant *CC1 =
-          ConstantFoldBinaryOpOperands(Instruction::FMul, C, C1, DL);
+      Constant *CC1 = ConstantFoldBinaryOpOperands(Instruction::FMul, C, C1, DL,
+                                                   getDenormMode(I));
       if (CC1 && CC1->isNormalFP())
         return BinaryOperator::CreateFDivFMF(CC1, X, FMF);
     }
     if (match(Op0, m_FDiv(m_Value(X), m_Constant(C1)))) {
       // FIXME: This seems like it should also be checking for arcp
       // (X / C1) * C --> X * (C / C1)
+      auto DM = getDenormMode(I);
       Constant *CDivC1 =
-          ConstantFoldBinaryOpOperands(Instruction::FDiv, C, C1, DL);
+          ConstantFoldBinaryOpOperands(Instruction::FDiv, C, C1, DL, DM);
       if (CDivC1 && CDivC1->isNormalFP())
         return BinaryOperator::CreateFMulFMF(X, CDivC1, FMF);
 
       // If the constant was a denormal, try reassociating differently.
       // (X / C1) * C --> X / (C1 / C)
       Constant *C1DivC =
-          ConstantFoldBinaryOpOperands(Instruction::FDiv, C1, C, DL);
+          ConstantFoldBinaryOpOperands(Instruction::FDiv, C1, C, DL, DM);
       if (C1DivC && Op0->hasOneUse() && C1DivC->isNormalFP())
         return BinaryOperator::CreateFDivFMF(X, C1DivC, FMF);
     }
@@ -876,16 +877,16 @@ Instruction *InstCombinerImpl::foldFMulReassoc(BinaryOperator &I) {
     // further folds and (X * C) + C2 is 'fma'.
     if (match(Op0, m_OneUse(m_FAdd(m_Value(X), m_Constant(C1))))) {
       // (X + C1) * C --> (X * C) + (C * C1)
-      if (Constant *CC1 =
-              ConstantFoldBinaryOpOperands(Instruction::FMul, C, C1, DL)) {
+      if (Constant *CC1 = ConstantFoldBinaryOpOperands(Instruction::FMul, C, C1,
+                                                       DL, getDenormMode(I))) {
         Value *XC = Builder.CreateFMulFMF(X, C, FMF);
         return BinaryOperator::CreateFAddFMF(XC, CC1, FMF);
       }
     }
     if (match(Op0, m_OneUse(m_FSub(m_Constant(C1), m_Value(X))))) {
       // (C1 - X) * C --> (C * C1) - (X * C)
-      if (Constant *CC1 =
-              ConstantFoldBinaryOpOperands(Instruction::FMul, C, C1, DL)) {
+      if (Constant *CC1 = ConstantFoldBinaryOpOperands(Instruction::FMul, C, C1,
+                                                       DL, getDenormMode(I))) {
         Value *XC = Builder.CreateFMulFMF(X, C, FMF);
         return BinaryOperator::CreateFSubFMF(CC1, XC, FMF);
       }
@@ -2160,8 +2161,9 @@ Instruction *InstCombinerImpl::foldFDivConstantDivisor(BinaryOperator &I) {
   // on all targets.
   // TODO: Use Intrinsic::canonicalize or let function attributes tell us that
   // denorms are flushed?
-  auto *RecipC = ConstantFoldBinaryOpOperands(
-      Instruction::FDiv, ConstantFP::get(I.getType(), 1.0), C, DL);
+  auto *RecipC = ConstantFoldBinaryOpOperands(Instruction::FDiv,
+                                              ConstantFP::get(I.getType(), 1.0),
+                                              C, DL, getDenormMode(I));
   if (!RecipC || !RecipC->isNormalFP())
     return nullptr;
 
@@ -2190,10 +2192,12 @@ static Instruction *foldFDivConstantDividend(BinaryOperator &I) {
   Constant *C2, *NewC = nullptr;
   if (match(I.getOperand(1), m_FMul(m_Value(X), m_Constant(C2)))) {
     // C / (X * C2) --> (C / C2) / X
-    NewC = ConstantFoldBinaryOpOperands(Instruction::FDiv, C, C2, DL);
+    NewC = ConstantFoldBinaryOpOperands(Instruction::FDiv, C, C2, DL,
+                                        getDenormMode(I));
   } else if (match(I.getOperand(1), m_FDiv(m_Value(X), m_Constant(C2)))) {
     // C / (X / C2) --> (C * C2) / X
-    NewC = ConstantFoldBinaryOpOperands(Instruction::FMul, C, C2, DL);
+    NewC = ConstantFoldBinaryOpOperands(Instruction::FMul, C, C2, DL,
+                                        getDenormMode(I));
   }
   // Disallow denormal constants because we don't know what would happen
   // on all targets.
