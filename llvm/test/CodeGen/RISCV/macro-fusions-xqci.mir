@@ -4,7 +4,7 @@
 # RUN:   -mattr=+xqcilia,+xqcili,+xqcilo,+zmmul,+zba,+fusion-xqci-movimm-alu \
 # RUN:   -mattr=+fusion-xqci-movimm-ldst,+fusion-xqci-indexed-ldst \
 # RUN:   -mattr=+fusion-xqci-movimm-jump \
-# RUN:   -mattr=+fusion-xqci-mov-longlogical \
+# RUN:   -mattr=+fusion-xqci-mov-acc-xqci \
 # RUN:   | FileCheck %s
 
 # CHECK: movimm_alu_xqci:%bb.0

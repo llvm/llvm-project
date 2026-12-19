@@ -105,7 +105,7 @@ def : XqciFusionFor<TuneIndexedLoadStoreXqciFusion,
 // Fuse move/load-immediate followed by an instruction that updates its destination
 //   ADDI rd1, rs1, 0
 //   QC.MULIADD rd1, rd1(tied-def 0), rs2, imm
-def : SimpleFusionFor<TuneMovALUXqciFusion,
+def : SimpleFusionFor<TuneMovAccXqciFusion,
                       CheckAny<[
                         // Both forms of copies
                         CheckAll<[
