@@ -68,7 +68,8 @@ public:
   VectorCombine(const VectorizeOptions &Opts, Function &F,
                 const TargetTransformInfo &TTI, const DominatorTree &DT,
                 AAResults &AA, AssumptionCache &AC, const DataLayout *DL,
-                TTI::TargetCostKind CostKind, bool TryEarlyFoldsOnly)
+                TTI::TargetCostKind CostKind, bool TryEarlyFoldsOnly,
+                bool ReductionFoldsOnly)
       : Opts(Opts), F(F),
         Builder(*F.getParent(), InstSimplifyFolder(*DL),
                 IRBuilderCallbackInserter([this](Instruction *I) {
@@ -78,7 +79,8 @@ public:
                 })),
         TTI(TTI), DT(DT), AA(AA), DL(DL), CostKind(CostKind),
         SQ(*DL, /*TLI=*/nullptr, &DT, &AC),
-        TryEarlyFoldsOnly(TryEarlyFoldsOnly), Worklist(F, DEBUG_TYPE) {}
+        TryEarlyFoldsOnly(TryEarlyFoldsOnly),
+        ReductionFoldsOnly(ReductionFoldsOnly), Worklist(F, DEBUG_TYPE) {}
 
   bool run();
 
@@ -96,6 +98,9 @@ private:
   /// If true, only perform beneficial early IR transforms. Do not introduce new
   /// vector operations.
   bool TryEarlyFoldsOnly;
+
+  /// If true, only perform foldBinopOfReductions.
+  bool ReductionFoldsOnly;
 
   InstructionWorklist Worklist;
 
@@ -1650,16 +1655,26 @@ bool VectorCombine::foldSelectsFromBitcast(Instruction &I) {
   return MadeChange;
 }
 
+static bool isReductionWithStartValue(Intrinsic::ID RdxID) {
+  return RdxID == Intrinsic::vector_reduce_fadd ||
+         RdxID == Intrinsic::vector_reduce_fmul;
+}
+
+static unsigned getReductionVectorArgIdx(Intrinsic::ID RdxID) {
+  return isReductionWithStartValue(RdxID) ? 1 : 0;
+}
+
 static void analyzeCostOfVecReduction(const IntrinsicInst &II,
                                       TTI::TargetCostKind CostKind,
                                       const TargetTransformInfo &TTI,
                                       InstructionCost &CostBeforeReduction,
                                       InstructionCost &CostAfterReduction) {
   Instruction *Op0, *Op1;
-  auto *RedOp = dyn_cast<Instruction>(II.getOperand(0));
-  auto *VecRedTy = cast<VectorType>(II.getOperand(0)->getType());
-  unsigned ReductionOpc =
-      getArithmeticReductionInstruction(II.getIntrinsicID());
+  Intrinsic::ID RdxID = II.getIntrinsicID();
+  Value *VecOp = II.getArgOperand(getReductionVectorArgIdx(RdxID));
+  auto *RedOp = dyn_cast<Instruction>(VecOp);
+  auto *VecRedTy = cast<VectorType>(VecOp->getType());
+  unsigned ReductionOpc = getArithmeticReductionInstruction(RdxID);
   if (RedOp && match(RedOp, m_ZExtOrSExt(m_Value()))) {
     bool IsUnsigned = isa<ZExtInst>(RedOp);
     auto *ExtType = cast<VectorType>(RedOp->getOperand(0)->getType());
@@ -1698,8 +1713,12 @@ static void analyzeCostOfVecReduction(const IntrinsicInst &II,
         IsUnsigned, ReductionOpc, II.getType(), ExtType, CostKind);
     return;
   }
-  CostAfterReduction = TTI.getArithmeticReductionCost(ReductionOpc, VecRedTy,
-                                                      std::nullopt, CostKind);
+
+  std::optional<FastMathFlags> FMF;
+  if (isReductionWithStartValue(RdxID))
+    FMF = II.getFastMathFlags();
+  CostAfterReduction =
+      TTI.getArithmeticReductionCost(ReductionOpc, VecRedTy, FMF, CostKind);
 }
 
 bool VectorCombine::foldBinopOfReductions(Instruction &I) {
@@ -1709,55 +1728,75 @@ bool VectorCombine::foldBinopOfReductions(Instruction &I) {
     ReductionIID = Intrinsic::vector_reduce_add;
   if (ReductionIID == Intrinsic::not_intrinsic)
     return false;
-  // FP reductions have a start-value operand that this fold doesn't handle.
-  if (ReductionIID == Intrinsic::vector_reduce_fadd ||
-      ReductionIID == Intrinsic::vector_reduce_fmul)
-    return false;
 
-  auto checkIntrinsicAndGetItsArgument = [](Value *V,
-                                            Intrinsic::ID IID) -> Value * {
+  auto MatchReduction = [ReductionIID](Value *V) -> IntrinsicInst * {
     auto *II = dyn_cast<IntrinsicInst>(V);
-    if (!II)
-      return nullptr;
-    if (II->getIntrinsicID() == IID && II->hasOneUse())
-      return II->getArgOperand(0);
+    if (II && II->getIntrinsicID() == ReductionIID && II->hasOneUse())
+      return II;
     return nullptr;
   };
 
-  Value *V0 = checkIntrinsicAndGetItsArgument(I.getOperand(0), ReductionIID);
-  if (!V0)
-    return false;
-  Value *V1 = checkIntrinsicAndGetItsArgument(I.getOperand(1), ReductionIID);
-  if (!V1)
+  IntrinsicInst *II0 = MatchReduction(I.getOperand(0));
+  IntrinsicInst *II1 = MatchReduction(I.getOperand(1));
+  if (!II0 || !II1)
     return false;
 
+  unsigned VecArgIdx = getReductionVectorArgIdx(ReductionIID);
+  Value *V0 = II0->getArgOperand(VecArgIdx);
+  Value *V1 = II1->getArgOperand(VecArgIdx);
   auto *VTy = cast<VectorType>(V0->getType());
   if (V1->getType() != VTy)
     return false;
-  const auto &II0 = *cast<IntrinsicInst>(I.getOperand(0));
-  const auto &II1 = *cast<IntrinsicInst>(I.getOperand(1));
-  unsigned ReductionOpc =
-      getArithmeticReductionInstruction(II0.getIntrinsicID());
 
-  InstructionCost OldCost = 0;
-  InstructionCost NewCost = 0;
+  bool HasStartValue = isReductionWithStartValue(ReductionIID);
+  std::optional<FastMathFlags> FMF;
+  if (HasStartValue) {
+    // fadd/fmul are the only reductions with a scalar start operand, and unlike
+    // the integer reductions they are ordered unless fast-math allows
+    // reassociation. Merging two of them reassociates the combined reduction,
+    // so require 'reassoc' on the binop and both reductions. Intersect their
+    // fast-math flags rather than adopting any single operand's flags, so the
+    // merged reduction never gains a flag its sources lacked -- notably
+    // 'contract' (which could authorize a new FMA) or 'nsz' (which affects the
+    // sign of zero results once the reduction is reassociated).
+    FastMathFlags CommonFMF = I.getFastMathFlags();
+    CommonFMF &= II0->getFastMathFlags();
+    CommonFMF &= II1->getFastMathFlags();
+    if (!CommonFMF.allowReassoc())
+      return false;
+    FMF = CommonFMF;
+    assert(II0->getArgOperand(0)->getType() ==
+               II1->getArgOperand(0)->getType() &&
+           "Reductions feeding one binop must have equal start value types");
+  }
+
+  unsigned ReductionOpc = getArithmeticReductionInstruction(ReductionIID);
+
   InstructionCost CostOfRedOperand0 = 0;
   InstructionCost CostOfRed0 = 0;
   InstructionCost CostOfRedOperand1 = 0;
   InstructionCost CostOfRed1 = 0;
-  analyzeCostOfVecReduction(II0, CostKind, TTI, CostOfRedOperand0, CostOfRed0);
-  analyzeCostOfVecReduction(II1, CostKind, TTI, CostOfRedOperand1, CostOfRed1);
-  OldCost = CostOfRed0 + CostOfRed1 + TTI.getInstructionCost(&I, CostKind);
-  NewCost =
+  analyzeCostOfVecReduction(*II0, CostKind, TTI, CostOfRedOperand0, CostOfRed0);
+  analyzeCostOfVecReduction(*II1, CostKind, TTI, CostOfRedOperand1, CostOfRed1);
+  InstructionCost OldCost =
+      CostOfRed0 + CostOfRed1 + TTI.getInstructionCost(&I, CostKind);
+  InstructionCost NewCost =
       CostOfRedOperand0 + CostOfRedOperand1 +
       TTI.getArithmeticInstrCost(BinOpOpc, VTy, CostKind) +
-      TTI.getArithmeticReductionCost(ReductionOpc, VTy, std::nullopt, CostKind);
+      TTI.getArithmeticReductionCost(ReductionOpc, VTy, FMF, CostKind);
+  if (HasStartValue)
+    NewCost += TTI.getArithmeticInstrCost(
+        BinOpOpc, II0->getArgOperand(0)->getType(), CostKind);
   if (NewCost >= OldCost || !NewCost.isValid())
     return false;
 
   LLVM_DEBUG(dbgs() << "Found two mergeable reductions: " << I
                     << "\n  OldCost: " << OldCost << " vs NewCost: " << NewCost
                     << "\n");
+
+  IRBuilderBase::FastMathFlagGuard Guard(Builder);
+  if (FMF)
+    Builder.setFastMathFlags(*FMF);
   Value *VectorBO;
   if (BinOpOpc == Instruction::Or)
     VectorBO = Builder.CreateOr(V0, V1, "",
@@ -1765,7 +1804,14 @@ bool VectorCombine::foldBinopOfReductions(Instruction &I) {
   else
     VectorBO = Builder.CreateBinOp(BinOpOpc, V0, V1);
 
-  Value *Rdx = Builder.CreateIntrinsic(ReductionIID, {VTy}, {VectorBO});
+  Value *Rdx;
+  if (HasStartValue) {
+    Value *Start = Builder.CreateBinOp(BinOpOpc, II0->getArgOperand(0),
+                                       II1->getArgOperand(0));
+    Rdx = Builder.CreateIntrinsic(ReductionIID, {VTy}, {Start, VectorBO});
+  } else {
+    Rdx = Builder.CreateIntrinsic(ReductionIID, {VTy}, {VectorBO});
+  }
   replaceValue(I, *Rdx);
   return true;
 }
@@ -7388,6 +7434,12 @@ bool VectorCombine::run() {
 
     LLVM_DEBUG(dbgs() << "VC: Visiting: " << I << '\n');
 
+    if (ReductionFoldsOnly) {
+      if (Instruction::isBinaryOp(Opcode))
+        return foldBinopOfReductions(I);
+      return false;
+    }
+
     // These folds should be beneficial regardless of when this pass is run
     // in the optimization pipeline.
     // The type checking is for run-time efficiency. We can avoid wasting time
@@ -7622,7 +7674,7 @@ PreservedAnalyses VectorCombinePass::run(Function &F,
   TTI::TargetCostKind CostKind =
       F.hasOptSize() ? TTI::TCK_CodeSize : TTI::TCK_RecipThroughput;
   VectorCombine Combiner(getVectorizeOptions(F), F, TTI, DT, AA, AC, DL,
-                         CostKind, TryEarlyFoldsOnly);
+                         CostKind, TryEarlyFoldsOnly, ReductionFoldsOnly);
   if (!Combiner.run())
     return PreservedAnalyses::all();
   PreservedAnalyses PA;

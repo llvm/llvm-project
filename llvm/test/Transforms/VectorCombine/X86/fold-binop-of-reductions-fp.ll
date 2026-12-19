@@ -13,9 +13,9 @@
 define float @fadd_of_reduce_fadd(<16 x float> %v0, <16 x float> %v1, float %s0, float %s1) {
 ; CHECK-LABEL: define float @fadd_of_reduce_fadd(
 ; CHECK-SAME: <16 x float> [[V0:%.*]], <16 x float> [[V1:%.*]], float [[S0:%.*]], float [[S1:%.*]]) #[[ATTR0:[0-9]+]] {
-; CHECK-NEXT:    [[R0:%.*]] = call reassoc float @llvm.vector.reduce.fadd.v16f32(float [[S0]], <16 x float> [[V0]])
-; CHECK-NEXT:    [[R1:%.*]] = call reassoc float @llvm.vector.reduce.fadd.v16f32(float [[S1]], <16 x float> [[V1]])
-; CHECK-NEXT:    [[RES:%.*]] = fadd reassoc float [[R0]], [[R1]]
+; CHECK-NEXT:    [[TMP1:%.*]] = fadd reassoc <16 x float> [[V0]], [[V1]]
+; CHECK-NEXT:    [[TMP2:%.*]] = fadd reassoc float [[S0]], [[S1]]
+; CHECK-NEXT:    [[RES:%.*]] = call reassoc float @llvm.vector.reduce.fadd.v16f32(float [[TMP2]], <16 x float> [[TMP1]])
 ; CHECK-NEXT:    ret float [[RES]]
 ;
   %r0 = call reassoc float @llvm.vector.reduce.fadd.v16f32(float %s0, <16 x float> %v0)
@@ -28,9 +28,8 @@ define float @fadd_of_reduce_fadd(<16 x float> %v0, <16 x float> %v1, float %s0,
 define float @fadd_of_reduce_fadd_identity_start(<8 x float> %v0, <8 x float> %v1) {
 ; CHECK-LABEL: define float @fadd_of_reduce_fadd_identity_start(
 ; CHECK-SAME: <8 x float> [[V0:%.*]], <8 x float> [[V1:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[R0:%.*]] = call reassoc float @llvm.vector.reduce.fadd.v8f32(float -0.000000e+00, <8 x float> [[V0]])
-; CHECK-NEXT:    [[R1:%.*]] = call reassoc float @llvm.vector.reduce.fadd.v8f32(float -0.000000e+00, <8 x float> [[V1]])
-; CHECK-NEXT:    [[RES:%.*]] = fadd reassoc float [[R0]], [[R1]]
+; CHECK-NEXT:    [[TMP1:%.*]] = fadd reassoc <8 x float> [[V0]], [[V1]]
+; CHECK-NEXT:    [[RES:%.*]] = call reassoc float @llvm.vector.reduce.fadd.v8f32(float -0.000000e+00, <8 x float> [[TMP1]])
 ; CHECK-NEXT:    ret float [[RES]]
 ;
   %r0 = call reassoc float @llvm.vector.reduce.fadd.v8f32(float -0.0, <8 x float> %v0)
@@ -42,9 +41,9 @@ define float @fadd_of_reduce_fadd_identity_start(<8 x float> %v0, <8 x float> %v
 define double @fadd_of_reduce_fadd_double(<8 x double> %v0, <8 x double> %v1, double %s0, double %s1) {
 ; CHECK-LABEL: define double @fadd_of_reduce_fadd_double(
 ; CHECK-SAME: <8 x double> [[V0:%.*]], <8 x double> [[V1:%.*]], double [[S0:%.*]], double [[S1:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[R0:%.*]] = call reassoc double @llvm.vector.reduce.fadd.v8f64(double [[S0]], <8 x double> [[V0]])
-; CHECK-NEXT:    [[R1:%.*]] = call reassoc double @llvm.vector.reduce.fadd.v8f64(double [[S1]], <8 x double> [[V1]])
-; CHECK-NEXT:    [[RES:%.*]] = fadd reassoc double [[R0]], [[R1]]
+; CHECK-NEXT:    [[TMP1:%.*]] = fadd reassoc <8 x double> [[V0]], [[V1]]
+; CHECK-NEXT:    [[TMP2:%.*]] = fadd reassoc double [[S0]], [[S1]]
+; CHECK-NEXT:    [[RES:%.*]] = call reassoc double @llvm.vector.reduce.fadd.v8f64(double [[TMP2]], <8 x double> [[TMP1]])
 ; CHECK-NEXT:    ret double [[RES]]
 ;
   %r0 = call reassoc double @llvm.vector.reduce.fadd.v8f64(double %s0, <8 x double> %v0)
@@ -56,9 +55,9 @@ define double @fadd_of_reduce_fadd_double(<8 x double> %v0, <8 x double> %v1, do
 define float @fmul_of_reduce_fmul(<16 x float> %v0, <16 x float> %v1, float %s0, float %s1) {
 ; CHECK-LABEL: define float @fmul_of_reduce_fmul(
 ; CHECK-SAME: <16 x float> [[V0:%.*]], <16 x float> [[V1:%.*]], float [[S0:%.*]], float [[S1:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[R0:%.*]] = call reassoc float @llvm.vector.reduce.fmul.v16f32(float [[S0]], <16 x float> [[V0]])
-; CHECK-NEXT:    [[R1:%.*]] = call reassoc float @llvm.vector.reduce.fmul.v16f32(float [[S1]], <16 x float> [[V1]])
-; CHECK-NEXT:    [[RES:%.*]] = fmul reassoc float [[R0]], [[R1]]
+; CHECK-NEXT:    [[TMP1:%.*]] = fmul reassoc <16 x float> [[V0]], [[V1]]
+; CHECK-NEXT:    [[TMP2:%.*]] = fmul reassoc float [[S0]], [[S1]]
+; CHECK-NEXT:    [[RES:%.*]] = call reassoc float @llvm.vector.reduce.fmul.v16f32(float [[TMP2]], <16 x float> [[TMP1]])
 ; CHECK-NEXT:    ret float [[RES]]
 ;
   %r0 = call reassoc float @llvm.vector.reduce.fmul.v16f32(float %s0, <16 x float> %v0)
@@ -73,19 +72,13 @@ define float @fmul_of_reduce_fmul(<16 x float> %v0, <16 x float> %v1, float %s0,
 define float @seven_sibling_reduces_collapse_to_one(<16 x float> %v0, <16 x float> %v1, <16 x float> %v2, <16 x float> %v3, <16 x float> %v4, <16 x float> %v5, <16 x float> %v6) {
 ; CHECK-LABEL: define float @seven_sibling_reduces_collapse_to_one(
 ; CHECK-SAME: <16 x float> [[V0:%.*]], <16 x float> [[V1:%.*]], <16 x float> [[V2:%.*]], <16 x float> [[V3:%.*]], <16 x float> [[V4:%.*]], <16 x float> [[V5:%.*]], <16 x float> [[V6:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[R0:%.*]] = call reassoc float @llvm.vector.reduce.fadd.v16f32(float -0.000000e+00, <16 x float> [[V0]])
-; CHECK-NEXT:    [[R1:%.*]] = call reassoc float @llvm.vector.reduce.fadd.v16f32(float -0.000000e+00, <16 x float> [[V1]])
-; CHECK-NEXT:    [[R2:%.*]] = call reassoc float @llvm.vector.reduce.fadd.v16f32(float -0.000000e+00, <16 x float> [[V2]])
-; CHECK-NEXT:    [[R3:%.*]] = call reassoc float @llvm.vector.reduce.fadd.v16f32(float -0.000000e+00, <16 x float> [[V3]])
-; CHECK-NEXT:    [[R4:%.*]] = call reassoc float @llvm.vector.reduce.fadd.v16f32(float -0.000000e+00, <16 x float> [[V4]])
-; CHECK-NEXT:    [[R5:%.*]] = call reassoc float @llvm.vector.reduce.fadd.v16f32(float -0.000000e+00, <16 x float> [[V5]])
-; CHECK-NEXT:    [[R6:%.*]] = call reassoc float @llvm.vector.reduce.fadd.v16f32(float -0.000000e+00, <16 x float> [[V6]])
-; CHECK-NEXT:    [[A0:%.*]] = fadd reassoc float [[R0]], [[R1]]
-; CHECK-NEXT:    [[A1:%.*]] = fadd reassoc float [[A0]], [[R2]]
-; CHECK-NEXT:    [[A2:%.*]] = fadd reassoc float [[A1]], [[R3]]
-; CHECK-NEXT:    [[A3:%.*]] = fadd reassoc float [[A2]], [[R4]]
-; CHECK-NEXT:    [[A4:%.*]] = fadd reassoc float [[A3]], [[R5]]
-; CHECK-NEXT:    [[A5:%.*]] = fadd reassoc float [[A4]], [[R6]]
+; CHECK-NEXT:    [[TMP1:%.*]] = fadd reassoc <16 x float> [[V0]], [[V1]]
+; CHECK-NEXT:    [[TMP2:%.*]] = fadd reassoc <16 x float> [[TMP1]], [[V2]]
+; CHECK-NEXT:    [[TMP3:%.*]] = fadd reassoc <16 x float> [[TMP2]], [[V3]]
+; CHECK-NEXT:    [[TMP4:%.*]] = fadd reassoc <16 x float> [[TMP3]], [[V4]]
+; CHECK-NEXT:    [[TMP5:%.*]] = fadd reassoc <16 x float> [[TMP4]], [[V5]]
+; CHECK-NEXT:    [[TMP6:%.*]] = fadd reassoc <16 x float> [[TMP5]], [[V6]]
+; CHECK-NEXT:    [[A5:%.*]] = call reassoc float @llvm.vector.reduce.fadd.v16f32(float -0.000000e+00, <16 x float> [[TMP6]])
 ; CHECK-NEXT:    ret float [[A5]]
 ;
   %r0 = call reassoc float @llvm.vector.reduce.fadd.v16f32(float -0.0, <16 x float> %v0)
@@ -114,9 +107,9 @@ define float @seven_sibling_reduces_collapse_to_one(<16 x float> %v0, <16 x floa
 define float @fmf_intersected_not_widened(<16 x float> %v0, <16 x float> %v1, float %s0, float %s1) {
 ; CHECK-LABEL: define float @fmf_intersected_not_widened(
 ; CHECK-SAME: <16 x float> [[V0:%.*]], <16 x float> [[V1:%.*]], float [[S0:%.*]], float [[S1:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[R0:%.*]] = call reassoc float @llvm.vector.reduce.fadd.v16f32(float [[S0]], <16 x float> [[V0]])
-; CHECK-NEXT:    [[R1:%.*]] = call reassoc float @llvm.vector.reduce.fadd.v16f32(float [[S1]], <16 x float> [[V1]])
-; CHECK-NEXT:    [[RES:%.*]] = fadd fast float [[R0]], [[R1]]
+; CHECK-NEXT:    [[TMP1:%.*]] = fadd reassoc <16 x float> [[V0]], [[V1]]
+; CHECK-NEXT:    [[TMP2:%.*]] = fadd reassoc float [[S0]], [[S1]]
+; CHECK-NEXT:    [[RES:%.*]] = call reassoc float @llvm.vector.reduce.fadd.v16f32(float [[TMP2]], <16 x float> [[TMP1]])
 ; CHECK-NEXT:    ret float [[RES]]
 ;
   %r0 = call reassoc float @llvm.vector.reduce.fadd.v16f32(float %s0, <16 x float> %v0)
@@ -128,9 +121,9 @@ define float @fmf_intersected_not_widened(<16 x float> %v0, <16 x float> %v1, fl
 define float @fmf_intersected_from_reductions(<16 x float> %v0, <16 x float> %v1, float %s0, float %s1) {
 ; CHECK-LABEL: define float @fmf_intersected_from_reductions(
 ; CHECK-SAME: <16 x float> [[V0:%.*]], <16 x float> [[V1:%.*]], float [[S0:%.*]], float [[S1:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[R0:%.*]] = call reassoc nnan ninf float @llvm.vector.reduce.fadd.v16f32(float [[S0]], <16 x float> [[V0]])
-; CHECK-NEXT:    [[R1:%.*]] = call reassoc nnan float @llvm.vector.reduce.fadd.v16f32(float [[S1]], <16 x float> [[V1]])
-; CHECK-NEXT:    [[RES:%.*]] = fadd reassoc nnan nsz float [[R0]], [[R1]]
+; CHECK-NEXT:    [[TMP1:%.*]] = fadd reassoc nnan <16 x float> [[V0]], [[V1]]
+; CHECK-NEXT:    [[TMP2:%.*]] = fadd reassoc nnan float [[S0]], [[S1]]
+; CHECK-NEXT:    [[RES:%.*]] = call reassoc nnan float @llvm.vector.reduce.fadd.v16f32(float [[TMP2]], <16 x float> [[TMP1]])
 ; CHECK-NEXT:    ret float [[RES]]
 ;
   %r0 = call reassoc nnan ninf float @llvm.vector.reduce.fadd.v16f32(float %s0, <16 x float> %v0)
@@ -142,9 +135,9 @@ define float @fmf_intersected_from_reductions(<16 x float> %v0, <16 x float> %v1
 define float @fmf_all_fast(<16 x float> %v0, <16 x float> %v1, float %s0, float %s1) {
 ; CHECK-LABEL: define float @fmf_all_fast(
 ; CHECK-SAME: <16 x float> [[V0:%.*]], <16 x float> [[V1:%.*]], float [[S0:%.*]], float [[S1:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[R0:%.*]] = call fast float @llvm.vector.reduce.fadd.v16f32(float [[S0]], <16 x float> [[V0]])
-; CHECK-NEXT:    [[R1:%.*]] = call fast float @llvm.vector.reduce.fadd.v16f32(float [[S1]], <16 x float> [[V1]])
-; CHECK-NEXT:    [[RES:%.*]] = fadd fast float [[R0]], [[R1]]
+; CHECK-NEXT:    [[TMP1:%.*]] = fadd fast <16 x float> [[V0]], [[V1]]
+; CHECK-NEXT:    [[TMP2:%.*]] = fadd fast float [[S0]], [[S1]]
+; CHECK-NEXT:    [[RES:%.*]] = call fast float @llvm.vector.reduce.fadd.v16f32(float [[TMP2]], <16 x float> [[TMP1]])
 ; CHECK-NEXT:    ret float [[RES]]
 ;
   %r0 = call fast float @llvm.vector.reduce.fadd.v16f32(float %s0, <16 x float> %v0)
