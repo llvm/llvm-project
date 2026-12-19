@@ -89,6 +89,27 @@ public:
       S[I] = static_cast<sptr>(S[I]) >= 0 ? S[I] : 0;
   }
 
+  // Called in the child after fork(). Empties the list and relinks only the
+  // LocalStats for which ShouldKeep returns true. The counters of the dropped
+  // ones are added to the global counters like unlink() does. They are part of
+  // the process-wide totals (e.g. regions they mapped or blocks they
+  // allocated), which are inherited by the child.
+  template <typename F> void resetLocked(F ShouldKeep) REQUIRES(Mutex) {
+    LocalStats *S = StatsList.front();
+    StatsList.clear();
+    while (S != nullptr) {
+      LocalStats *Next = S->Next;
+      if (ShouldKeep(S)) {
+        StatsList.push_back(S);
+      } else {
+        for (uptr I = 0; I < StatCount; I++)
+          add(static_cast<StatType>(I), S->get(static_cast<StatType>(I)));
+        S->Next = S->Prev = nullptr;
+      }
+      S = Next;
+    }
+  }
+
   void lock() ACQUIRE(Mutex) { Mutex.lock(); }
   void unlock() RELEASE(Mutex) { Mutex.unlock(); }
 
