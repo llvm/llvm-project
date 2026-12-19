@@ -355,4 +355,24 @@ TEST(KmpStrTest, StrToUint) {
   EXPECT_EQ(result, 1234567890u);
 }
 
+TEST(KmpStrTest, Ndup) {
+  const char *s = "Hello";
+  char *copied = __kmp_str_ndup(s, 5);
+  EXPECT_STREQ(copied, "Hello");
+  EXPECT_NE(copied, s);
+  __kmp_str_free(&copied);
+}
+
+TEST(KmpStrTest, NdupEmpty) {
+  char *copied = __kmp_str_ndup(nullptr, 0);
+  EXPECT_STREQ(copied, "");
+  __kmp_str_free(&copied);
+}
+
+TEST(KmpStrTest, NdupPrefix) {
+  char *copied = __kmp_str_ndup("device-0)rest", 8);
+  EXPECT_STREQ(copied, "device-0");
+  __kmp_str_free(&copied);
+}
+
 } // namespace
