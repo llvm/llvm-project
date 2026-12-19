@@ -51,6 +51,7 @@
 #include "clang/Sema/TemplateDeduction.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/ConvertUTF.h"
 #include "llvm/Support/SaveAndRestore.h"
@@ -1695,6 +1696,11 @@ void Sema::CheckCompleteDecompositionDeclaration(DecompositionDecl *DD) {
     }
     return;
   }
+
+  // Building the binding expressions can create new references to DD after the
+  // full-expression containing its initializer has been finished. Complete
+  // their deferred ODR-use marking on every exit path.
+  llvm::scope_exit FinalizeODRUseMarking([this] { CleanupVarDeclMarking(); });
 
   DecompType = DecompType.getNonReferenceType();
   ArrayRef<BindingDecl*> Bindings = DD->bindings();
