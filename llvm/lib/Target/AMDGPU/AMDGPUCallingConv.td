@@ -116,7 +116,7 @@ def CSR_AMDGPU_SGPRs : CalleeSavedRegs<
 >;
 
 def CSR_AMDGPU_SI_Gfx_SGPRs : CalleeSavedRegs<
-  (add (sequence "SGPR%u", 4, 31), (sequence "SGPR%u", 64, 105))
+  (add (sequence "SGPR%u", 4, 34), (sequence "SGPR%u", 64, 105))
 >;
 
 def CSR_AMDGPU : CalleeSavedRegs<

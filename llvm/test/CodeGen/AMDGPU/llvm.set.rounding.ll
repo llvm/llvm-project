@@ -19,50 +19,38 @@ define amdgpu_gfx void @s_set_rounding(i32 inreg %rounding) {
 ; GFX678-LABEL: s_set_rounding:
 ; GFX678:       ; %bb.0:
 ; GFX678-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX678-NEXT:    s_add_i32 s34, s4, -4
-; GFX678-NEXT:    s_min_u32 s34, s4, s34
-; GFX678-NEXT:    s_lshl_b32 s36, s34, 2
-; GFX678-NEXT:    s_mov_b32 s34, 0x1c84a50f
-; GFX678-NEXT:    s_mov_b32 s35, 0xb73e62d9
-; GFX678-NEXT:    s_lshr_b64 s[34:35], s[34:35], s36
-; GFX678-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX678-NEXT:    s_add_i32 s35, s4, -4
+; GFX678-NEXT:    s_min_u32 s35, s4, s35
+; GFX678-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX678-NEXT:    s_mov_b32 s36, 0x1c84a50f
+; GFX678-NEXT:    s_mov_b32 s37, 0xb73e62d9
+; GFX678-NEXT:    s_lshr_b64 s[36:37], s[36:37], s35
+; GFX678-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s36
 ; GFX678-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX9-LABEL: s_set_rounding:
 ; GFX9:       ; %bb.0:
 ; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX9-NEXT:    s_add_i32 s34, s4, -4
-; GFX9-NEXT:    s_min_u32 s34, s4, s34
-; GFX9-NEXT:    s_lshl_b32 s36, s34, 2
-; GFX9-NEXT:    s_mov_b32 s34, 0x1c84a50f
-; GFX9-NEXT:    s_mov_b32 s35, 0xb73e62d9
-; GFX9-NEXT:    s_lshr_b64 s[34:35], s[34:35], s36
-; GFX9-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX9-NEXT:    s_add_i32 s35, s4, -4
+; GFX9-NEXT:    s_min_u32 s35, s4, s35
+; GFX9-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX9-NEXT:    s_mov_b32 s36, 0x1c84a50f
+; GFX9-NEXT:    s_mov_b32 s37, 0xb73e62d9
+; GFX9-NEXT:    s_lshr_b64 s[36:37], s[36:37], s35
+; GFX9-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s36
 ; GFX9-NEXT:    s_setpc_b64 s[30:31]
 ;
-; GFX10-SDAG-LABEL: s_set_rounding:
-; GFX10-SDAG:       ; %bb.0:
-; GFX10-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX10-SDAG-NEXT:    s_add_i32 s34, s4, -4
-; GFX10-SDAG-NEXT:    s_mov_b32 s35, 0xb73e62d9
-; GFX10-SDAG-NEXT:    s_min_u32 s36, s4, s34
-; GFX10-SDAG-NEXT:    s_mov_b32 s34, 0x1c84a50f
-; GFX10-SDAG-NEXT:    s_lshl_b32 s36, s36, 2
-; GFX10-SDAG-NEXT:    s_lshr_b64 s[34:35], s[34:35], s36
-; GFX10-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
-; GFX10-SDAG-NEXT:    s_setpc_b64 s[30:31]
-;
-; GFX10-GISEL-LABEL: s_set_rounding:
-; GFX10-GISEL:       ; %bb.0:
-; GFX10-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX10-GISEL-NEXT:    s_add_i32 s34, s4, -4
-; GFX10-GISEL-NEXT:    s_mov_b32 s35, 0xb73e62d9
-; GFX10-GISEL-NEXT:    s_min_u32 s34, s4, s34
-; GFX10-GISEL-NEXT:    s_lshl_b32 s36, s34, 2
-; GFX10-GISEL-NEXT:    s_mov_b32 s34, 0x1c84a50f
-; GFX10-GISEL-NEXT:    s_lshr_b64 s[34:35], s[34:35], s36
-; GFX10-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
-; GFX10-GISEL-NEXT:    s_setpc_b64 s[30:31]
+; GFX10-LABEL: s_set_rounding:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10-NEXT:    s_add_i32 s35, s4, -4
+; GFX10-NEXT:    s_mov_b32 s36, 0x1c84a50f
+; GFX10-NEXT:    s_min_u32 s35, s4, s35
+; GFX10-NEXT:    s_mov_b32 s37, 0xb73e62d9
+; GFX10-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX10-NEXT:    s_lshr_b64 s[36:37], s[36:37], s35
+; GFX10-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s36
+; GFX10-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-SDAG-LABEL: s_set_rounding:
 ; GFX11-SDAG:       ; %bb.0:
@@ -1073,25 +1061,25 @@ define amdgpu_gfx void @s_set_rounding_i2_zeroext(i2 zeroext inreg %rounding) {
 ; GFX678-LABEL: s_set_rounding_i2_zeroext:
 ; GFX678:       ; %bb.0:
 ; GFX678-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX678-NEXT:    s_lshl_b32 s34, s4, 2
-; GFX678-NEXT:    s_lshr_b32 s34, 0xa50f, s34
-; GFX678-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX678-NEXT:    s_lshl_b32 s35, s4, 2
+; GFX678-NEXT:    s_lshr_b32 s35, 0xa50f, s35
+; GFX678-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX678-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX9-LABEL: s_set_rounding_i2_zeroext:
 ; GFX9:       ; %bb.0:
 ; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX9-NEXT:    s_lshl_b32 s34, s4, 2
-; GFX9-NEXT:    s_lshr_b32 s34, 0xa50f, s34
-; GFX9-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX9-NEXT:    s_lshl_b32 s35, s4, 2
+; GFX9-NEXT:    s_lshr_b32 s35, 0xa50f, s35
+; GFX9-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX9-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX10-LABEL: s_set_rounding_i2_zeroext:
 ; GFX10:       ; %bb.0:
 ; GFX10-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX10-NEXT:    s_lshl_b32 s34, s4, 2
-; GFX10-NEXT:    s_lshr_b32 s34, 0xa50f, s34
-; GFX10-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX10-NEXT:    s_lshl_b32 s35, s4, 2
+; GFX10-NEXT:    s_lshr_b32 s35, 0xa50f, s35
+; GFX10-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX10-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-LABEL: s_set_rounding_i2_zeroext:
@@ -1110,50 +1098,38 @@ define amdgpu_gfx void @s_set_rounding_i2_signext(i2 signext inreg %rounding) {
 ; GFX678-LABEL: s_set_rounding_i2_signext:
 ; GFX678:       ; %bb.0:
 ; GFX678-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX678-NEXT:    s_add_i32 s34, s4, -4
-; GFX678-NEXT:    s_min_u32 s34, s4, s34
-; GFX678-NEXT:    s_lshl_b32 s36, s34, 2
-; GFX678-NEXT:    s_mov_b32 s34, 0x1c84a50f
-; GFX678-NEXT:    s_mov_b32 s35, 0xb73e62d9
-; GFX678-NEXT:    s_lshr_b64 s[34:35], s[34:35], s36
-; GFX678-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX678-NEXT:    s_add_i32 s35, s4, -4
+; GFX678-NEXT:    s_min_u32 s35, s4, s35
+; GFX678-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX678-NEXT:    s_mov_b32 s36, 0x1c84a50f
+; GFX678-NEXT:    s_mov_b32 s37, 0xb73e62d9
+; GFX678-NEXT:    s_lshr_b64 s[36:37], s[36:37], s35
+; GFX678-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s36
 ; GFX678-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX9-LABEL: s_set_rounding_i2_signext:
 ; GFX9:       ; %bb.0:
 ; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX9-NEXT:    s_add_i32 s34, s4, -4
-; GFX9-NEXT:    s_min_u32 s34, s4, s34
-; GFX9-NEXT:    s_lshl_b32 s36, s34, 2
-; GFX9-NEXT:    s_mov_b32 s34, 0x1c84a50f
-; GFX9-NEXT:    s_mov_b32 s35, 0xb73e62d9
-; GFX9-NEXT:    s_lshr_b64 s[34:35], s[34:35], s36
-; GFX9-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX9-NEXT:    s_add_i32 s35, s4, -4
+; GFX9-NEXT:    s_min_u32 s35, s4, s35
+; GFX9-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX9-NEXT:    s_mov_b32 s36, 0x1c84a50f
+; GFX9-NEXT:    s_mov_b32 s37, 0xb73e62d9
+; GFX9-NEXT:    s_lshr_b64 s[36:37], s[36:37], s35
+; GFX9-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s36
 ; GFX9-NEXT:    s_setpc_b64 s[30:31]
 ;
-; GFX10-SDAG-LABEL: s_set_rounding_i2_signext:
-; GFX10-SDAG:       ; %bb.0:
-; GFX10-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX10-SDAG-NEXT:    s_add_i32 s34, s4, -4
-; GFX10-SDAG-NEXT:    s_mov_b32 s35, 0xb73e62d9
-; GFX10-SDAG-NEXT:    s_min_u32 s36, s4, s34
-; GFX10-SDAG-NEXT:    s_mov_b32 s34, 0x1c84a50f
-; GFX10-SDAG-NEXT:    s_lshl_b32 s36, s36, 2
-; GFX10-SDAG-NEXT:    s_lshr_b64 s[34:35], s[34:35], s36
-; GFX10-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
-; GFX10-SDAG-NEXT:    s_setpc_b64 s[30:31]
-;
-; GFX10-GISEL-LABEL: s_set_rounding_i2_signext:
-; GFX10-GISEL:       ; %bb.0:
-; GFX10-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX10-GISEL-NEXT:    s_add_i32 s34, s4, -4
-; GFX10-GISEL-NEXT:    s_mov_b32 s35, 0xb73e62d9
-; GFX10-GISEL-NEXT:    s_min_u32 s34, s4, s34
-; GFX10-GISEL-NEXT:    s_lshl_b32 s36, s34, 2
-; GFX10-GISEL-NEXT:    s_mov_b32 s34, 0x1c84a50f
-; GFX10-GISEL-NEXT:    s_lshr_b64 s[34:35], s[34:35], s36
-; GFX10-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
-; GFX10-GISEL-NEXT:    s_setpc_b64 s[30:31]
+; GFX10-LABEL: s_set_rounding_i2_signext:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10-NEXT:    s_add_i32 s35, s4, -4
+; GFX10-NEXT:    s_mov_b32 s36, 0x1c84a50f
+; GFX10-NEXT:    s_min_u32 s35, s4, s35
+; GFX10-NEXT:    s_mov_b32 s37, 0xb73e62d9
+; GFX10-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX10-NEXT:    s_lshr_b64 s[36:37], s[36:37], s35
+; GFX10-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s36
+; GFX10-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-SDAG-LABEL: s_set_rounding_i2_signext:
 ; GFX11-SDAG:       ; %bb.0:
@@ -1187,50 +1163,38 @@ define amdgpu_gfx void @s_set_rounding_i3_signext(i3 signext inreg %rounding) {
 ; GFX678-LABEL: s_set_rounding_i3_signext:
 ; GFX678:       ; %bb.0:
 ; GFX678-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX678-NEXT:    s_add_i32 s34, s4, -4
-; GFX678-NEXT:    s_min_u32 s34, s4, s34
-; GFX678-NEXT:    s_lshl_b32 s36, s34, 2
-; GFX678-NEXT:    s_mov_b32 s34, 0x1c84a50f
-; GFX678-NEXT:    s_mov_b32 s35, 0xb73e62d9
-; GFX678-NEXT:    s_lshr_b64 s[34:35], s[34:35], s36
-; GFX678-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX678-NEXT:    s_add_i32 s35, s4, -4
+; GFX678-NEXT:    s_min_u32 s35, s4, s35
+; GFX678-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX678-NEXT:    s_mov_b32 s36, 0x1c84a50f
+; GFX678-NEXT:    s_mov_b32 s37, 0xb73e62d9
+; GFX678-NEXT:    s_lshr_b64 s[36:37], s[36:37], s35
+; GFX678-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s36
 ; GFX678-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX9-LABEL: s_set_rounding_i3_signext:
 ; GFX9:       ; %bb.0:
 ; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX9-NEXT:    s_add_i32 s34, s4, -4
-; GFX9-NEXT:    s_min_u32 s34, s4, s34
-; GFX9-NEXT:    s_lshl_b32 s36, s34, 2
-; GFX9-NEXT:    s_mov_b32 s34, 0x1c84a50f
-; GFX9-NEXT:    s_mov_b32 s35, 0xb73e62d9
-; GFX9-NEXT:    s_lshr_b64 s[34:35], s[34:35], s36
-; GFX9-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX9-NEXT:    s_add_i32 s35, s4, -4
+; GFX9-NEXT:    s_min_u32 s35, s4, s35
+; GFX9-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX9-NEXT:    s_mov_b32 s36, 0x1c84a50f
+; GFX9-NEXT:    s_mov_b32 s37, 0xb73e62d9
+; GFX9-NEXT:    s_lshr_b64 s[36:37], s[36:37], s35
+; GFX9-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s36
 ; GFX9-NEXT:    s_setpc_b64 s[30:31]
 ;
-; GFX10-SDAG-LABEL: s_set_rounding_i3_signext:
-; GFX10-SDAG:       ; %bb.0:
-; GFX10-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX10-SDAG-NEXT:    s_add_i32 s34, s4, -4
-; GFX10-SDAG-NEXT:    s_mov_b32 s35, 0xb73e62d9
-; GFX10-SDAG-NEXT:    s_min_u32 s36, s4, s34
-; GFX10-SDAG-NEXT:    s_mov_b32 s34, 0x1c84a50f
-; GFX10-SDAG-NEXT:    s_lshl_b32 s36, s36, 2
-; GFX10-SDAG-NEXT:    s_lshr_b64 s[34:35], s[34:35], s36
-; GFX10-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
-; GFX10-SDAG-NEXT:    s_setpc_b64 s[30:31]
-;
-; GFX10-GISEL-LABEL: s_set_rounding_i3_signext:
-; GFX10-GISEL:       ; %bb.0:
-; GFX10-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX10-GISEL-NEXT:    s_add_i32 s34, s4, -4
-; GFX10-GISEL-NEXT:    s_mov_b32 s35, 0xb73e62d9
-; GFX10-GISEL-NEXT:    s_min_u32 s34, s4, s34
-; GFX10-GISEL-NEXT:    s_lshl_b32 s36, s34, 2
-; GFX10-GISEL-NEXT:    s_mov_b32 s34, 0x1c84a50f
-; GFX10-GISEL-NEXT:    s_lshr_b64 s[34:35], s[34:35], s36
-; GFX10-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
-; GFX10-GISEL-NEXT:    s_setpc_b64 s[30:31]
+; GFX10-LABEL: s_set_rounding_i3_signext:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10-NEXT:    s_add_i32 s35, s4, -4
+; GFX10-NEXT:    s_mov_b32 s36, 0x1c84a50f
+; GFX10-NEXT:    s_min_u32 s35, s4, s35
+; GFX10-NEXT:    s_mov_b32 s37, 0xb73e62d9
+; GFX10-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX10-NEXT:    s_lshr_b64 s[36:37], s[36:37], s35
+; GFX10-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s36
+; GFX10-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-SDAG-LABEL: s_set_rounding_i3_signext:
 ; GFX11-SDAG:       ; %bb.0:
@@ -1264,50 +1228,38 @@ define amdgpu_gfx void @s_set_rounding_i3_zeroext(i3 zeroext inreg %rounding) {
 ; GFX678-LABEL: s_set_rounding_i3_zeroext:
 ; GFX678:       ; %bb.0:
 ; GFX678-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX678-NEXT:    s_add_i32 s34, s4, -4
-; GFX678-NEXT:    s_min_u32 s34, s4, s34
-; GFX678-NEXT:    s_lshl_b32 s36, s34, 2
-; GFX678-NEXT:    s_mov_b32 s34, 0x1c84a50f
-; GFX678-NEXT:    s_mov_b32 s35, 0xb73e62d9
-; GFX678-NEXT:    s_lshr_b64 s[34:35], s[34:35], s36
-; GFX678-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX678-NEXT:    s_add_i32 s35, s4, -4
+; GFX678-NEXT:    s_min_u32 s35, s4, s35
+; GFX678-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX678-NEXT:    s_mov_b32 s36, 0x1c84a50f
+; GFX678-NEXT:    s_mov_b32 s37, 0xb73e62d9
+; GFX678-NEXT:    s_lshr_b64 s[36:37], s[36:37], s35
+; GFX678-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s36
 ; GFX678-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX9-LABEL: s_set_rounding_i3_zeroext:
 ; GFX9:       ; %bb.0:
 ; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX9-NEXT:    s_add_i32 s34, s4, -4
-; GFX9-NEXT:    s_min_u32 s34, s4, s34
-; GFX9-NEXT:    s_lshl_b32 s36, s34, 2
-; GFX9-NEXT:    s_mov_b32 s34, 0x1c84a50f
-; GFX9-NEXT:    s_mov_b32 s35, 0xb73e62d9
-; GFX9-NEXT:    s_lshr_b64 s[34:35], s[34:35], s36
-; GFX9-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX9-NEXT:    s_add_i32 s35, s4, -4
+; GFX9-NEXT:    s_min_u32 s35, s4, s35
+; GFX9-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX9-NEXT:    s_mov_b32 s36, 0x1c84a50f
+; GFX9-NEXT:    s_mov_b32 s37, 0xb73e62d9
+; GFX9-NEXT:    s_lshr_b64 s[36:37], s[36:37], s35
+; GFX9-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s36
 ; GFX9-NEXT:    s_setpc_b64 s[30:31]
 ;
-; GFX10-SDAG-LABEL: s_set_rounding_i3_zeroext:
-; GFX10-SDAG:       ; %bb.0:
-; GFX10-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX10-SDAG-NEXT:    s_add_i32 s34, s4, -4
-; GFX10-SDAG-NEXT:    s_mov_b32 s35, 0xb73e62d9
-; GFX10-SDAG-NEXT:    s_min_u32 s36, s4, s34
-; GFX10-SDAG-NEXT:    s_mov_b32 s34, 0x1c84a50f
-; GFX10-SDAG-NEXT:    s_lshl_b32 s36, s36, 2
-; GFX10-SDAG-NEXT:    s_lshr_b64 s[34:35], s[34:35], s36
-; GFX10-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
-; GFX10-SDAG-NEXT:    s_setpc_b64 s[30:31]
-;
-; GFX10-GISEL-LABEL: s_set_rounding_i3_zeroext:
-; GFX10-GISEL:       ; %bb.0:
-; GFX10-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX10-GISEL-NEXT:    s_add_i32 s34, s4, -4
-; GFX10-GISEL-NEXT:    s_mov_b32 s35, 0xb73e62d9
-; GFX10-GISEL-NEXT:    s_min_u32 s34, s4, s34
-; GFX10-GISEL-NEXT:    s_lshl_b32 s36, s34, 2
-; GFX10-GISEL-NEXT:    s_mov_b32 s34, 0x1c84a50f
-; GFX10-GISEL-NEXT:    s_lshr_b64 s[34:35], s[34:35], s36
-; GFX10-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
-; GFX10-GISEL-NEXT:    s_setpc_b64 s[30:31]
+; GFX10-LABEL: s_set_rounding_i3_zeroext:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10-NEXT:    s_add_i32 s35, s4, -4
+; GFX10-NEXT:    s_mov_b32 s36, 0x1c84a50f
+; GFX10-NEXT:    s_min_u32 s35, s4, s35
+; GFX10-NEXT:    s_mov_b32 s37, 0xb73e62d9
+; GFX10-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX10-NEXT:    s_lshr_b64 s[36:37], s[36:37], s35
+; GFX10-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s36
+; GFX10-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-SDAG-LABEL: s_set_rounding_i3_zeroext:
 ; GFX11-SDAG:       ; %bb.0:
@@ -1342,30 +1294,30 @@ define amdgpu_gfx void @s_set_rounding_select_0_1(i32 inreg %cond) {
 ; GFX678:       ; %bb.0:
 ; GFX678-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX678-NEXT:    s_cmp_lg_u32 s4, 0
-; GFX678-NEXT:    s_cselect_b32 s34, 1, 0
-; GFX678-NEXT:    s_lshl_b32 s34, s34, 2
-; GFX678-NEXT:    s_lshr_b32 s34, 0xa50f, s34
-; GFX678-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX678-NEXT:    s_cselect_b32 s35, 1, 0
+; GFX678-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX678-NEXT:    s_lshr_b32 s35, 0xa50f, s35
+; GFX678-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX678-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX9-LABEL: s_set_rounding_select_0_1:
 ; GFX9:       ; %bb.0:
 ; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX9-NEXT:    s_cmp_lg_u32 s4, 0
-; GFX9-NEXT:    s_cselect_b32 s34, 1, 0
-; GFX9-NEXT:    s_lshl_b32 s34, s34, 2
-; GFX9-NEXT:    s_lshr_b32 s34, 0xa50f, s34
-; GFX9-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX9-NEXT:    s_cselect_b32 s35, 1, 0
+; GFX9-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX9-NEXT:    s_lshr_b32 s35, 0xa50f, s35
+; GFX9-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX9-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX10-LABEL: s_set_rounding_select_0_1:
 ; GFX10:       ; %bb.0:
 ; GFX10-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX10-NEXT:    s_cmp_lg_u32 s4, 0
-; GFX10-NEXT:    s_cselect_b32 s34, 1, 0
-; GFX10-NEXT:    s_lshl_b32 s34, s34, 2
-; GFX10-NEXT:    s_lshr_b32 s34, 0xa50f, s34
-; GFX10-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX10-NEXT:    s_cselect_b32 s35, 1, 0
+; GFX10-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX10-NEXT:    s_lshr_b32 s35, 0xa50f, s35
+; GFX10-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX10-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-LABEL: s_set_rounding_select_0_1:
@@ -1388,54 +1340,54 @@ define amdgpu_gfx void @s_set_rounding_select_1_3(i32 inreg %cond) {
 ; GFX678-SDAG:       ; %bb.0:
 ; GFX678-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX678-SDAG-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX678-SDAG-NEXT:    s_cselect_b32 s34, 0xa50, 10
-; GFX678-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX678-SDAG-NEXT:    s_cselect_b32 s35, 0xa50, 10
+; GFX678-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX678-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX678-GISEL-LABEL: s_set_rounding_select_1_3:
 ; GFX678-GISEL:       ; %bb.0:
 ; GFX678-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX678-GISEL-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX678-GISEL-NEXT:    s_cselect_b32 s34, 1, 3
-; GFX678-GISEL-NEXT:    s_lshl_b32 s34, s34, 2
-; GFX678-GISEL-NEXT:    s_lshr_b32 s34, 0xa50f, s34
-; GFX678-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX678-GISEL-NEXT:    s_cselect_b32 s35, 1, 3
+; GFX678-GISEL-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX678-GISEL-NEXT:    s_lshr_b32 s35, 0xa50f, s35
+; GFX678-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX678-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX9-SDAG-LABEL: s_set_rounding_select_1_3:
 ; GFX9-SDAG:       ; %bb.0:
 ; GFX9-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX9-SDAG-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX9-SDAG-NEXT:    s_cselect_b32 s34, 0xa50, 10
-; GFX9-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX9-SDAG-NEXT:    s_cselect_b32 s35, 0xa50, 10
+; GFX9-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX9-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX9-GISEL-LABEL: s_set_rounding_select_1_3:
 ; GFX9-GISEL:       ; %bb.0:
 ; GFX9-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX9-GISEL-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX9-GISEL-NEXT:    s_cselect_b32 s34, 1, 3
-; GFX9-GISEL-NEXT:    s_lshl_b32 s34, s34, 2
-; GFX9-GISEL-NEXT:    s_lshr_b32 s34, 0xa50f, s34
-; GFX9-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX9-GISEL-NEXT:    s_cselect_b32 s35, 1, 3
+; GFX9-GISEL-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX9-GISEL-NEXT:    s_lshr_b32 s35, 0xa50f, s35
+; GFX9-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX9-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX10-SDAG-LABEL: s_set_rounding_select_1_3:
 ; GFX10-SDAG:       ; %bb.0:
 ; GFX10-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX10-SDAG-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX10-SDAG-NEXT:    s_cselect_b32 s34, 0xa50, 10
-; GFX10-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX10-SDAG-NEXT:    s_cselect_b32 s35, 0xa50, 10
+; GFX10-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX10-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX10-GISEL-LABEL: s_set_rounding_select_1_3:
 ; GFX10-GISEL:       ; %bb.0:
 ; GFX10-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX10-GISEL-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX10-GISEL-NEXT:    s_cselect_b32 s34, 1, 3
-; GFX10-GISEL-NEXT:    s_lshl_b32 s34, s34, 2
-; GFX10-GISEL-NEXT:    s_lshr_b32 s34, 0xa50f, s34
-; GFX10-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX10-GISEL-NEXT:    s_cselect_b32 s35, 1, 3
+; GFX10-GISEL-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX10-GISEL-NEXT:    s_lshr_b32 s35, 0xa50f, s35
+; GFX10-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX10-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-SDAG-LABEL: s_set_rounding_select_1_3:
@@ -1554,60 +1506,60 @@ define amdgpu_gfx void @s_set_rounding_select_2_0(i32 inreg %cond) {
 ; GFX678-SDAG:       ; %bb.0:
 ; GFX678-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX678-SDAG-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX678-SDAG-NEXT:    s_movk_i32 s34, 0xa5
-; GFX678-SDAG-NEXT:    s_cselect_b32 s34, s34, 0xa50f
-; GFX678-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX678-SDAG-NEXT:    s_movk_i32 s35, 0xa5
+; GFX678-SDAG-NEXT:    s_cselect_b32 s35, s35, 0xa50f
+; GFX678-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX678-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX678-GISEL-LABEL: s_set_rounding_select_2_0:
 ; GFX678-GISEL:       ; %bb.0:
 ; GFX678-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX678-GISEL-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX678-GISEL-NEXT:    s_cselect_b32 s34, 1, 0
-; GFX678-GISEL-NEXT:    s_lshl_b32 s34, s34, 1
-; GFX678-GISEL-NEXT:    s_lshl_b32 s34, s34, 2
-; GFX678-GISEL-NEXT:    s_lshr_b32 s34, 0xa50f, s34
-; GFX678-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX678-GISEL-NEXT:    s_cselect_b32 s35, 1, 0
+; GFX678-GISEL-NEXT:    s_lshl_b32 s35, s35, 1
+; GFX678-GISEL-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX678-GISEL-NEXT:    s_lshr_b32 s35, 0xa50f, s35
+; GFX678-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX678-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX9-SDAG-LABEL: s_set_rounding_select_2_0:
 ; GFX9-SDAG:       ; %bb.0:
 ; GFX9-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX9-SDAG-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX9-SDAG-NEXT:    s_movk_i32 s34, 0xa5
-; GFX9-SDAG-NEXT:    s_cselect_b32 s34, s34, 0xa50f
-; GFX9-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX9-SDAG-NEXT:    s_movk_i32 s35, 0xa5
+; GFX9-SDAG-NEXT:    s_cselect_b32 s35, s35, 0xa50f
+; GFX9-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX9-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX9-GISEL-LABEL: s_set_rounding_select_2_0:
 ; GFX9-GISEL:       ; %bb.0:
 ; GFX9-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX9-GISEL-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX9-GISEL-NEXT:    s_cselect_b32 s34, 1, 0
-; GFX9-GISEL-NEXT:    s_lshl_b32 s34, s34, 1
-; GFX9-GISEL-NEXT:    s_lshl_b32 s34, s34, 2
-; GFX9-GISEL-NEXT:    s_lshr_b32 s34, 0xa50f, s34
-; GFX9-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX9-GISEL-NEXT:    s_cselect_b32 s35, 1, 0
+; GFX9-GISEL-NEXT:    s_lshl_b32 s35, s35, 1
+; GFX9-GISEL-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX9-GISEL-NEXT:    s_lshr_b32 s35, 0xa50f, s35
+; GFX9-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX9-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX10-SDAG-LABEL: s_set_rounding_select_2_0:
 ; GFX10-SDAG:       ; %bb.0:
 ; GFX10-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX10-SDAG-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX10-SDAG-NEXT:    s_movk_i32 s34, 0xa5
-; GFX10-SDAG-NEXT:    s_cselect_b32 s34, s34, 0xa50f
-; GFX10-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX10-SDAG-NEXT:    s_movk_i32 s35, 0xa5
+; GFX10-SDAG-NEXT:    s_cselect_b32 s35, s35, 0xa50f
+; GFX10-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX10-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX10-GISEL-LABEL: s_set_rounding_select_2_0:
 ; GFX10-GISEL:       ; %bb.0:
 ; GFX10-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX10-GISEL-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX10-GISEL-NEXT:    s_cselect_b32 s34, 1, 0
-; GFX10-GISEL-NEXT:    s_lshl_b32 s34, s34, 1
-; GFX10-GISEL-NEXT:    s_lshl_b32 s34, s34, 2
-; GFX10-GISEL-NEXT:    s_lshr_b32 s34, 0xa50f, s34
-; GFX10-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX10-GISEL-NEXT:    s_cselect_b32 s35, 1, 0
+; GFX10-GISEL-NEXT:    s_lshl_b32 s35, s35, 1
+; GFX10-GISEL-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX10-GISEL-NEXT:    s_lshr_b32 s35, 0xa50f, s35
+; GFX10-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX10-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-SDAG-LABEL: s_set_rounding_select_2_0:
@@ -1640,57 +1592,57 @@ define amdgpu_gfx void @s_set_rounding_select_2_1(i32 inreg %cond) {
 ; GFX678-SDAG:       ; %bb.0:
 ; GFX678-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX678-SDAG-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX678-SDAG-NEXT:    s_movk_i32 s34, 0xa5
-; GFX678-SDAG-NEXT:    s_cselect_b32 s34, s34, 0xa50
-; GFX678-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX678-SDAG-NEXT:    s_movk_i32 s35, 0xa5
+; GFX678-SDAG-NEXT:    s_cselect_b32 s35, s35, 0xa50
+; GFX678-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX678-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX678-GISEL-LABEL: s_set_rounding_select_2_1:
 ; GFX678-GISEL:       ; %bb.0:
 ; GFX678-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX678-GISEL-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX678-GISEL-NEXT:    s_addc_u32 s34, 1, 0
-; GFX678-GISEL-NEXT:    s_lshl_b32 s34, s34, 2
-; GFX678-GISEL-NEXT:    s_lshr_b32 s34, 0xa50f, s34
-; GFX678-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX678-GISEL-NEXT:    s_addc_u32 s35, 1, 0
+; GFX678-GISEL-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX678-GISEL-NEXT:    s_lshr_b32 s35, 0xa50f, s35
+; GFX678-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX678-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX9-SDAG-LABEL: s_set_rounding_select_2_1:
 ; GFX9-SDAG:       ; %bb.0:
 ; GFX9-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX9-SDAG-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX9-SDAG-NEXT:    s_movk_i32 s34, 0xa5
-; GFX9-SDAG-NEXT:    s_cselect_b32 s34, s34, 0xa50
-; GFX9-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX9-SDAG-NEXT:    s_movk_i32 s35, 0xa5
+; GFX9-SDAG-NEXT:    s_cselect_b32 s35, s35, 0xa50
+; GFX9-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX9-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX9-GISEL-LABEL: s_set_rounding_select_2_1:
 ; GFX9-GISEL:       ; %bb.0:
 ; GFX9-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX9-GISEL-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX9-GISEL-NEXT:    s_addc_u32 s34, 1, 0
-; GFX9-GISEL-NEXT:    s_lshl_b32 s34, s34, 2
-; GFX9-GISEL-NEXT:    s_lshr_b32 s34, 0xa50f, s34
-; GFX9-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX9-GISEL-NEXT:    s_addc_u32 s35, 1, 0
+; GFX9-GISEL-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX9-GISEL-NEXT:    s_lshr_b32 s35, 0xa50f, s35
+; GFX9-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX9-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX10-SDAG-LABEL: s_set_rounding_select_2_1:
 ; GFX10-SDAG:       ; %bb.0:
 ; GFX10-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX10-SDAG-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX10-SDAG-NEXT:    s_movk_i32 s34, 0xa5
-; GFX10-SDAG-NEXT:    s_cselect_b32 s34, s34, 0xa50
-; GFX10-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX10-SDAG-NEXT:    s_movk_i32 s35, 0xa5
+; GFX10-SDAG-NEXT:    s_cselect_b32 s35, s35, 0xa50
+; GFX10-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX10-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX10-GISEL-LABEL: s_set_rounding_select_2_1:
 ; GFX10-GISEL:       ; %bb.0:
 ; GFX10-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX10-GISEL-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX10-GISEL-NEXT:    s_addc_u32 s34, 1, 0
-; GFX10-GISEL-NEXT:    s_lshl_b32 s34, s34, 2
-; GFX10-GISEL-NEXT:    s_lshr_b32 s34, 0xa50f, s34
-; GFX10-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX10-GISEL-NEXT:    s_addc_u32 s35, 1, 0
+; GFX10-GISEL-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX10-GISEL-NEXT:    s_lshr_b32 s35, 0xa50f, s35
+; GFX10-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX10-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-SDAG-LABEL: s_set_rounding_select_2_1:
@@ -1722,69 +1674,69 @@ define amdgpu_gfx void @s_set_rounding_select_1_2(i32 inreg %cond) {
 ; GFX678-SDAG:       ; %bb.0:
 ; GFX678-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX678-SDAG-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX678-SDAG-NEXT:    s_movk_i32 s34, 0xa50
-; GFX678-SDAG-NEXT:    s_cselect_b32 s34, s34, 0xa5
-; GFX678-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX678-SDAG-NEXT:    s_movk_i32 s35, 0xa50
+; GFX678-SDAG-NEXT:    s_cselect_b32 s35, s35, 0xa5
+; GFX678-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX678-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX678-GISEL-LABEL: s_set_rounding_select_1_2:
 ; GFX678-GISEL:       ; %bb.0:
 ; GFX678-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX678-GISEL-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX678-GISEL-NEXT:    s_subb_u32 s34, 2, 0
-; GFX678-GISEL-NEXT:    s_add_i32 s35, s34, -4
-; GFX678-GISEL-NEXT:    s_min_u32 s34, s34, s35
-; GFX678-GISEL-NEXT:    s_lshl_b32 s36, s34, 2
-; GFX678-GISEL-NEXT:    s_mov_b32 s34, 0x1c84a50f
-; GFX678-GISEL-NEXT:    s_mov_b32 s35, 0xb73e62d9
-; GFX678-GISEL-NEXT:    s_lshr_b64 s[34:35], s[34:35], s36
-; GFX678-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX678-GISEL-NEXT:    s_subb_u32 s35, 2, 0
+; GFX678-GISEL-NEXT:    s_add_i32 s36, s35, -4
+; GFX678-GISEL-NEXT:    s_min_u32 s35, s35, s36
+; GFX678-GISEL-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX678-GISEL-NEXT:    s_mov_b32 s36, 0x1c84a50f
+; GFX678-GISEL-NEXT:    s_mov_b32 s37, 0xb73e62d9
+; GFX678-GISEL-NEXT:    s_lshr_b64 s[36:37], s[36:37], s35
+; GFX678-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s36
 ; GFX678-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX9-SDAG-LABEL: s_set_rounding_select_1_2:
 ; GFX9-SDAG:       ; %bb.0:
 ; GFX9-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX9-SDAG-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX9-SDAG-NEXT:    s_movk_i32 s34, 0xa50
-; GFX9-SDAG-NEXT:    s_cselect_b32 s34, s34, 0xa5
-; GFX9-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX9-SDAG-NEXT:    s_movk_i32 s35, 0xa50
+; GFX9-SDAG-NEXT:    s_cselect_b32 s35, s35, 0xa5
+; GFX9-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX9-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX9-GISEL-LABEL: s_set_rounding_select_1_2:
 ; GFX9-GISEL:       ; %bb.0:
 ; GFX9-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX9-GISEL-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX9-GISEL-NEXT:    s_subb_u32 s34, 2, 0
-; GFX9-GISEL-NEXT:    s_add_i32 s35, s34, -4
-; GFX9-GISEL-NEXT:    s_min_u32 s34, s34, s35
-; GFX9-GISEL-NEXT:    s_lshl_b32 s36, s34, 2
-; GFX9-GISEL-NEXT:    s_mov_b32 s34, 0x1c84a50f
-; GFX9-GISEL-NEXT:    s_mov_b32 s35, 0xb73e62d9
-; GFX9-GISEL-NEXT:    s_lshr_b64 s[34:35], s[34:35], s36
-; GFX9-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX9-GISEL-NEXT:    s_subb_u32 s35, 2, 0
+; GFX9-GISEL-NEXT:    s_add_i32 s36, s35, -4
+; GFX9-GISEL-NEXT:    s_min_u32 s35, s35, s36
+; GFX9-GISEL-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX9-GISEL-NEXT:    s_mov_b32 s36, 0x1c84a50f
+; GFX9-GISEL-NEXT:    s_mov_b32 s37, 0xb73e62d9
+; GFX9-GISEL-NEXT:    s_lshr_b64 s[36:37], s[36:37], s35
+; GFX9-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s36
 ; GFX9-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX10-SDAG-LABEL: s_set_rounding_select_1_2:
 ; GFX10-SDAG:       ; %bb.0:
 ; GFX10-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX10-SDAG-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX10-SDAG-NEXT:    s_movk_i32 s34, 0xa50
-; GFX10-SDAG-NEXT:    s_cselect_b32 s34, s34, 0xa5
-; GFX10-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX10-SDAG-NEXT:    s_movk_i32 s35, 0xa50
+; GFX10-SDAG-NEXT:    s_cselect_b32 s35, s35, 0xa5
+; GFX10-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX10-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX10-GISEL-LABEL: s_set_rounding_select_1_2:
 ; GFX10-GISEL:       ; %bb.0:
 ; GFX10-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX10-GISEL-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX10-GISEL-NEXT:    s_subb_u32 s34, 2, 0
-; GFX10-GISEL-NEXT:    s_add_i32 s35, s34, -4
-; GFX10-GISEL-NEXT:    s_min_u32 s34, s34, s35
-; GFX10-GISEL-NEXT:    s_mov_b32 s35, 0xb73e62d9
-; GFX10-GISEL-NEXT:    s_lshl_b32 s36, s34, 2
-; GFX10-GISEL-NEXT:    s_mov_b32 s34, 0x1c84a50f
-; GFX10-GISEL-NEXT:    s_lshr_b64 s[34:35], s[34:35], s36
-; GFX10-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX10-GISEL-NEXT:    s_mov_b32 s37, 0xb73e62d9
+; GFX10-GISEL-NEXT:    s_subb_u32 s35, 2, 0
+; GFX10-GISEL-NEXT:    s_add_i32 s36, s35, -4
+; GFX10-GISEL-NEXT:    s_min_u32 s35, s35, s36
+; GFX10-GISEL-NEXT:    s_mov_b32 s36, 0x1c84a50f
+; GFX10-GISEL-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX10-GISEL-NEXT:    s_lshr_b64 s[36:37], s[36:37], s35
+; GFX10-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s36
 ; GFX10-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-SDAG-LABEL: s_set_rounding_select_1_2:
@@ -1820,54 +1772,54 @@ define amdgpu_gfx void @s_set_rounding_select_3_0(i32 inreg %cond) {
 ; GFX678-SDAG:       ; %bb.0:
 ; GFX678-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX678-SDAG-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX678-SDAG-NEXT:    s_cselect_b32 s34, 10, 0xa50f
-; GFX678-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX678-SDAG-NEXT:    s_cselect_b32 s35, 10, 0xa50f
+; GFX678-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX678-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX678-GISEL-LABEL: s_set_rounding_select_3_0:
 ; GFX678-GISEL:       ; %bb.0:
 ; GFX678-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX678-GISEL-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX678-GISEL-NEXT:    s_cselect_b32 s34, 3, 0
-; GFX678-GISEL-NEXT:    s_lshl_b32 s34, s34, 2
-; GFX678-GISEL-NEXT:    s_lshr_b32 s34, 0xa50f, s34
-; GFX678-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX678-GISEL-NEXT:    s_cselect_b32 s35, 3, 0
+; GFX678-GISEL-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX678-GISEL-NEXT:    s_lshr_b32 s35, 0xa50f, s35
+; GFX678-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX678-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX9-SDAG-LABEL: s_set_rounding_select_3_0:
 ; GFX9-SDAG:       ; %bb.0:
 ; GFX9-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX9-SDAG-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX9-SDAG-NEXT:    s_cselect_b32 s34, 10, 0xa50f
-; GFX9-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX9-SDAG-NEXT:    s_cselect_b32 s35, 10, 0xa50f
+; GFX9-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX9-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX9-GISEL-LABEL: s_set_rounding_select_3_0:
 ; GFX9-GISEL:       ; %bb.0:
 ; GFX9-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX9-GISEL-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX9-GISEL-NEXT:    s_cselect_b32 s34, 3, 0
-; GFX9-GISEL-NEXT:    s_lshl_b32 s34, s34, 2
-; GFX9-GISEL-NEXT:    s_lshr_b32 s34, 0xa50f, s34
-; GFX9-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX9-GISEL-NEXT:    s_cselect_b32 s35, 3, 0
+; GFX9-GISEL-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX9-GISEL-NEXT:    s_lshr_b32 s35, 0xa50f, s35
+; GFX9-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX9-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX10-SDAG-LABEL: s_set_rounding_select_3_0:
 ; GFX10-SDAG:       ; %bb.0:
 ; GFX10-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX10-SDAG-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX10-SDAG-NEXT:    s_cselect_b32 s34, 10, 0xa50f
-; GFX10-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX10-SDAG-NEXT:    s_cselect_b32 s35, 10, 0xa50f
+; GFX10-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX10-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX10-GISEL-LABEL: s_set_rounding_select_3_0:
 ; GFX10-GISEL:       ; %bb.0:
 ; GFX10-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX10-GISEL-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX10-GISEL-NEXT:    s_cselect_b32 s34, 3, 0
-; GFX10-GISEL-NEXT:    s_lshl_b32 s34, s34, 2
-; GFX10-GISEL-NEXT:    s_lshr_b32 s34, 0xa50f, s34
-; GFX10-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX10-GISEL-NEXT:    s_cselect_b32 s35, 3, 0
+; GFX10-GISEL-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX10-GISEL-NEXT:    s_lshr_b32 s35, 0xa50f, s35
+; GFX10-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s35
 ; GFX10-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-SDAG-LABEL: s_set_rounding_select_3_0:
@@ -1898,87 +1850,87 @@ define amdgpu_gfx void @s_set_rounding_select_4_0(i32 inreg %cond) {
 ; GFX678-SDAG:       ; %bb.0:
 ; GFX678-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX678-SDAG-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX678-SDAG-NEXT:    s_cselect_b32 s34, 4, 0
-; GFX678-SDAG-NEXT:    s_add_i32 s35, s34, -4
-; GFX678-SDAG-NEXT:    s_min_u32 s34, s34, s35
-; GFX678-SDAG-NEXT:    s_lshl_b32 s36, s34, 2
-; GFX678-SDAG-NEXT:    s_mov_b32 s34, 0x1c84a50f
-; GFX678-SDAG-NEXT:    s_mov_b32 s35, 0xb73e62d9
-; GFX678-SDAG-NEXT:    s_lshr_b64 s[34:35], s[34:35], s36
-; GFX678-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX678-SDAG-NEXT:    s_cselect_b32 s35, 4, 0
+; GFX678-SDAG-NEXT:    s_add_i32 s36, s35, -4
+; GFX678-SDAG-NEXT:    s_min_u32 s35, s35, s36
+; GFX678-SDAG-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX678-SDAG-NEXT:    s_mov_b32 s36, 0x1c84a50f
+; GFX678-SDAG-NEXT:    s_mov_b32 s37, 0xb73e62d9
+; GFX678-SDAG-NEXT:    s_lshr_b64 s[36:37], s[36:37], s35
+; GFX678-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s36
 ; GFX678-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX678-GISEL-LABEL: s_set_rounding_select_4_0:
 ; GFX678-GISEL:       ; %bb.0:
 ; GFX678-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX678-GISEL-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX678-GISEL-NEXT:    s_cselect_b32 s34, 1, 0
-; GFX678-GISEL-NEXT:    s_lshl_b32 s34, s34, 2
-; GFX678-GISEL-NEXT:    s_add_i32 s35, s34, -4
-; GFX678-GISEL-NEXT:    s_min_u32 s34, s34, s35
-; GFX678-GISEL-NEXT:    s_lshl_b32 s36, s34, 2
-; GFX678-GISEL-NEXT:    s_mov_b32 s34, 0x1c84a50f
-; GFX678-GISEL-NEXT:    s_mov_b32 s35, 0xb73e62d9
-; GFX678-GISEL-NEXT:    s_lshr_b64 s[34:35], s[34:35], s36
-; GFX678-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX678-GISEL-NEXT:    s_cselect_b32 s35, 1, 0
+; GFX678-GISEL-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX678-GISEL-NEXT:    s_add_i32 s36, s35, -4
+; GFX678-GISEL-NEXT:    s_min_u32 s35, s35, s36
+; GFX678-GISEL-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX678-GISEL-NEXT:    s_mov_b32 s36, 0x1c84a50f
+; GFX678-GISEL-NEXT:    s_mov_b32 s37, 0xb73e62d9
+; GFX678-GISEL-NEXT:    s_lshr_b64 s[36:37], s[36:37], s35
+; GFX678-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s36
 ; GFX678-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX9-SDAG-LABEL: s_set_rounding_select_4_0:
 ; GFX9-SDAG:       ; %bb.0:
 ; GFX9-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX9-SDAG-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX9-SDAG-NEXT:    s_cselect_b32 s34, 4, 0
-; GFX9-SDAG-NEXT:    s_add_i32 s35, s34, -4
-; GFX9-SDAG-NEXT:    s_min_u32 s34, s34, s35
-; GFX9-SDAG-NEXT:    s_lshl_b32 s36, s34, 2
-; GFX9-SDAG-NEXT:    s_mov_b32 s34, 0x1c84a50f
-; GFX9-SDAG-NEXT:    s_mov_b32 s35, 0xb73e62d9
-; GFX9-SDAG-NEXT:    s_lshr_b64 s[34:35], s[34:35], s36
-; GFX9-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX9-SDAG-NEXT:    s_cselect_b32 s35, 4, 0
+; GFX9-SDAG-NEXT:    s_add_i32 s36, s35, -4
+; GFX9-SDAG-NEXT:    s_min_u32 s35, s35, s36
+; GFX9-SDAG-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX9-SDAG-NEXT:    s_mov_b32 s36, 0x1c84a50f
+; GFX9-SDAG-NEXT:    s_mov_b32 s37, 0xb73e62d9
+; GFX9-SDAG-NEXT:    s_lshr_b64 s[36:37], s[36:37], s35
+; GFX9-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s36
 ; GFX9-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX9-GISEL-LABEL: s_set_rounding_select_4_0:
 ; GFX9-GISEL:       ; %bb.0:
 ; GFX9-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX9-GISEL-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX9-GISEL-NEXT:    s_cselect_b32 s34, 1, 0
-; GFX9-GISEL-NEXT:    s_lshl_b32 s34, s34, 2
-; GFX9-GISEL-NEXT:    s_add_i32 s35, s34, -4
-; GFX9-GISEL-NEXT:    s_min_u32 s34, s34, s35
-; GFX9-GISEL-NEXT:    s_lshl_b32 s36, s34, 2
-; GFX9-GISEL-NEXT:    s_mov_b32 s34, 0x1c84a50f
-; GFX9-GISEL-NEXT:    s_mov_b32 s35, 0xb73e62d9
-; GFX9-GISEL-NEXT:    s_lshr_b64 s[34:35], s[34:35], s36
-; GFX9-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX9-GISEL-NEXT:    s_cselect_b32 s35, 1, 0
+; GFX9-GISEL-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX9-GISEL-NEXT:    s_add_i32 s36, s35, -4
+; GFX9-GISEL-NEXT:    s_min_u32 s35, s35, s36
+; GFX9-GISEL-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX9-GISEL-NEXT:    s_mov_b32 s36, 0x1c84a50f
+; GFX9-GISEL-NEXT:    s_mov_b32 s37, 0xb73e62d9
+; GFX9-GISEL-NEXT:    s_lshr_b64 s[36:37], s[36:37], s35
+; GFX9-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s36
 ; GFX9-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX10-SDAG-LABEL: s_set_rounding_select_4_0:
 ; GFX10-SDAG:       ; %bb.0:
 ; GFX10-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX10-SDAG-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX10-SDAG-NEXT:    s_cselect_b32 s34, 4, 0
-; GFX10-SDAG-NEXT:    s_add_i32 s35, s34, -4
-; GFX10-SDAG-NEXT:    s_min_u32 s36, s34, s35
-; GFX10-SDAG-NEXT:    s_mov_b32 s34, 0x1c84a50f
-; GFX10-SDAG-NEXT:    s_mov_b32 s35, 0xb73e62d9
-; GFX10-SDAG-NEXT:    s_lshl_b32 s36, s36, 2
-; GFX10-SDAG-NEXT:    s_lshr_b64 s[34:35], s[34:35], s36
-; GFX10-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX10-SDAG-NEXT:    s_mov_b32 s37, 0xb73e62d9
+; GFX10-SDAG-NEXT:    s_cselect_b32 s35, 4, 0
+; GFX10-SDAG-NEXT:    s_add_i32 s36, s35, -4
+; GFX10-SDAG-NEXT:    s_min_u32 s35, s35, s36
+; GFX10-SDAG-NEXT:    s_mov_b32 s36, 0x1c84a50f
+; GFX10-SDAG-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX10-SDAG-NEXT:    s_lshr_b64 s[36:37], s[36:37], s35
+; GFX10-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s36
 ; GFX10-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX10-GISEL-LABEL: s_set_rounding_select_4_0:
 ; GFX10-GISEL:       ; %bb.0:
 ; GFX10-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX10-GISEL-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX10-GISEL-NEXT:    s_cselect_b32 s34, 1, 0
-; GFX10-GISEL-NEXT:    s_lshl_b32 s34, s34, 2
-; GFX10-GISEL-NEXT:    s_add_i32 s35, s34, -4
-; GFX10-GISEL-NEXT:    s_min_u32 s34, s34, s35
-; GFX10-GISEL-NEXT:    s_mov_b32 s35, 0xb73e62d9
-; GFX10-GISEL-NEXT:    s_lshl_b32 s36, s34, 2
-; GFX10-GISEL-NEXT:    s_mov_b32 s34, 0x1c84a50f
-; GFX10-GISEL-NEXT:    s_lshr_b64 s[34:35], s[34:35], s36
-; GFX10-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX10-GISEL-NEXT:    s_mov_b32 s37, 0xb73e62d9
+; GFX10-GISEL-NEXT:    s_cselect_b32 s35, 1, 0
+; GFX10-GISEL-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX10-GISEL-NEXT:    s_add_i32 s36, s35, -4
+; GFX10-GISEL-NEXT:    s_min_u32 s35, s35, s36
+; GFX10-GISEL-NEXT:    s_mov_b32 s36, 0x1c84a50f
+; GFX10-GISEL-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX10-GISEL-NEXT:    s_lshr_b64 s[36:37], s[36:37], s35
+; GFX10-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s36
 ; GFX10-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-SDAG-LABEL: s_set_rounding_select_4_0:
@@ -2020,57 +1972,43 @@ define amdgpu_gfx void @s_set_rounding_select_3_5(i32 inreg %cond) {
 ; GFX678:       ; %bb.0:
 ; GFX678-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX678-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX678-NEXT:    s_cselect_b32 s34, 3, 5
-; GFX678-NEXT:    s_add_i32 s35, s34, -4
-; GFX678-NEXT:    s_min_u32 s34, s34, s35
-; GFX678-NEXT:    s_lshl_b32 s36, s34, 2
-; GFX678-NEXT:    s_mov_b32 s34, 0x1c84a50f
-; GFX678-NEXT:    s_mov_b32 s35, 0xb73e62d9
-; GFX678-NEXT:    s_lshr_b64 s[34:35], s[34:35], s36
-; GFX678-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX678-NEXT:    s_cselect_b32 s35, 3, 5
+; GFX678-NEXT:    s_add_i32 s36, s35, -4
+; GFX678-NEXT:    s_min_u32 s35, s35, s36
+; GFX678-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX678-NEXT:    s_mov_b32 s36, 0x1c84a50f
+; GFX678-NEXT:    s_mov_b32 s37, 0xb73e62d9
+; GFX678-NEXT:    s_lshr_b64 s[36:37], s[36:37], s35
+; GFX678-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s36
 ; GFX678-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX9-LABEL: s_set_rounding_select_3_5:
 ; GFX9:       ; %bb.0:
 ; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX9-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX9-NEXT:    s_cselect_b32 s34, 3, 5
-; GFX9-NEXT:    s_add_i32 s35, s34, -4
-; GFX9-NEXT:    s_min_u32 s34, s34, s35
-; GFX9-NEXT:    s_lshl_b32 s36, s34, 2
-; GFX9-NEXT:    s_mov_b32 s34, 0x1c84a50f
-; GFX9-NEXT:    s_mov_b32 s35, 0xb73e62d9
-; GFX9-NEXT:    s_lshr_b64 s[34:35], s[34:35], s36
-; GFX9-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
+; GFX9-NEXT:    s_cselect_b32 s35, 3, 5
+; GFX9-NEXT:    s_add_i32 s36, s35, -4
+; GFX9-NEXT:    s_min_u32 s35, s35, s36
+; GFX9-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX9-NEXT:    s_mov_b32 s36, 0x1c84a50f
+; GFX9-NEXT:    s_mov_b32 s37, 0xb73e62d9
+; GFX9-NEXT:    s_lshr_b64 s[36:37], s[36:37], s35
+; GFX9-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s36
 ; GFX9-NEXT:    s_setpc_b64 s[30:31]
 ;
-; GFX10-SDAG-LABEL: s_set_rounding_select_3_5:
-; GFX10-SDAG:       ; %bb.0:
-; GFX10-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX10-SDAG-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX10-SDAG-NEXT:    s_cselect_b32 s34, 3, 5
-; GFX10-SDAG-NEXT:    s_add_i32 s35, s34, -4
-; GFX10-SDAG-NEXT:    s_min_u32 s36, s34, s35
-; GFX10-SDAG-NEXT:    s_mov_b32 s34, 0x1c84a50f
-; GFX10-SDAG-NEXT:    s_mov_b32 s35, 0xb73e62d9
-; GFX10-SDAG-NEXT:    s_lshl_b32 s36, s36, 2
-; GFX10-SDAG-NEXT:    s_lshr_b64 s[34:35], s[34:35], s36
-; GFX10-SDAG-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
-; GFX10-SDAG-NEXT:    s_setpc_b64 s[30:31]
-;
-; GFX10-GISEL-LABEL: s_set_rounding_select_3_5:
-; GFX10-GISEL:       ; %bb.0:
-; GFX10-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX10-GISEL-NEXT:    s_cmp_eq_u32 s4, 0
-; GFX10-GISEL-NEXT:    s_cselect_b32 s34, 3, 5
-; GFX10-GISEL-NEXT:    s_add_i32 s35, s34, -4
-; GFX10-GISEL-NEXT:    s_min_u32 s34, s34, s35
-; GFX10-GISEL-NEXT:    s_mov_b32 s35, 0xb73e62d9
-; GFX10-GISEL-NEXT:    s_lshl_b32 s36, s34, 2
-; GFX10-GISEL-NEXT:    s_mov_b32 s34, 0x1c84a50f
-; GFX10-GISEL-NEXT:    s_lshr_b64 s[34:35], s[34:35], s36
-; GFX10-GISEL-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s34
-; GFX10-GISEL-NEXT:    s_setpc_b64 s[30:31]
+; GFX10-LABEL: s_set_rounding_select_3_5:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10-NEXT:    s_cmp_eq_u32 s4, 0
+; GFX10-NEXT:    s_mov_b32 s37, 0xb73e62d9
+; GFX10-NEXT:    s_cselect_b32 s35, 3, 5
+; GFX10-NEXT:    s_add_i32 s36, s35, -4
+; GFX10-NEXT:    s_min_u32 s35, s35, s36
+; GFX10-NEXT:    s_mov_b32 s36, 0x1c84a50f
+; GFX10-NEXT:    s_lshl_b32 s35, s35, 2
+; GFX10-NEXT:    s_lshr_b64 s[36:37], s[36:37], s35
+; GFX10-NEXT:    s_setreg_b32 hwreg(HW_REG_MODE, 0, 4), s36
+; GFX10-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-SDAG-LABEL: s_set_rounding_select_3_5:
 ; GFX11-SDAG:       ; %bb.0:

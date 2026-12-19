@@ -8,11 +8,11 @@ define amdgpu_gfx void @gfx_func() #0 {
 ; SDAG-LABEL: gfx_func:
 ; SDAG:       ; %bb.0:
 ; SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; SDAG-NEXT:    s_mov_b32 s36, s33
+; SDAG-NEXT:    s_mov_b32 s35, s33
 ; SDAG-NEXT:    s_mov_b32 s33, s32
-; SDAG-NEXT:    s_or_saveexec_b64 s[34:35], -1
+; SDAG-NEXT:    s_or_saveexec_b64 s[36:37], -1
 ; SDAG-NEXT:    buffer_store_dword v40, off, s[0:3], s33 ; 4-byte Folded Spill
-; SDAG-NEXT:    s_mov_b64 exec, s[34:35]
+; SDAG-NEXT:    s_mov_b64 exec, s[36:37]
 ; SDAG-NEXT:    s_addk_i32 s32, 0x400
 ; SDAG-NEXT:    v_writelane_b32 v40, s4, 0
 ; SDAG-NEXT:    v_writelane_b32 v40, s5, 1
@@ -58,10 +58,10 @@ define amdgpu_gfx void @gfx_func() #0 {
 ; SDAG-NEXT:    v_writelane_b32 v40, s95, 41
 ; SDAG-NEXT:    v_writelane_b32 v40, s30, 42
 ; SDAG-NEXT:    v_writelane_b32 v40, s31, 43
-; SDAG-NEXT:    s_mov_b32 s35, extern_c_func@abs32@hi
-; SDAG-NEXT:    s_mov_b32 s34, extern_c_func@abs32@lo
+; SDAG-NEXT:    s_mov_b32 s37, extern_c_func@abs32@hi
+; SDAG-NEXT:    s_mov_b32 s36, extern_c_func@abs32@lo
 ; SDAG-NEXT:    s_mov_b64 s[8:9], 0
-; SDAG-NEXT:    s_swappc_b64 s[30:31], s[34:35]
+; SDAG-NEXT:    s_swappc_b64 s[30:31], s[36:37]
 ; SDAG-NEXT:    v_readlane_b32 s30, v40, 42
 ; SDAG-NEXT:    v_readlane_b32 s31, v40, 43
 ; SDAG-NEXT:    v_readlane_b32 s95, v40, 41
@@ -107,21 +107,21 @@ define amdgpu_gfx void @gfx_func() #0 {
 ; SDAG-NEXT:    v_readlane_b32 s5, v40, 1
 ; SDAG-NEXT:    v_readlane_b32 s4, v40, 0
 ; SDAG-NEXT:    s_mov_b32 s32, s33
-; SDAG-NEXT:    s_or_saveexec_b64 s[34:35], -1
+; SDAG-NEXT:    s_or_saveexec_b64 s[36:37], -1
 ; SDAG-NEXT:    buffer_load_dword v40, off, s[0:3], s33 ; 4-byte Folded Reload
-; SDAG-NEXT:    s_mov_b64 exec, s[34:35]
-; SDAG-NEXT:    s_mov_b32 s33, s36
+; SDAG-NEXT:    s_mov_b64 exec, s[36:37]
+; SDAG-NEXT:    s_mov_b32 s33, s35
 ; SDAG-NEXT:    s_waitcnt vmcnt(0)
 ; SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GISEL-LABEL: gfx_func:
 ; GISEL:       ; %bb.0:
 ; GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GISEL-NEXT:    s_mov_b32 s36, s33
+; GISEL-NEXT:    s_mov_b32 s35, s33
 ; GISEL-NEXT:    s_mov_b32 s33, s32
-; GISEL-NEXT:    s_or_saveexec_b64 s[34:35], -1
+; GISEL-NEXT:    s_or_saveexec_b64 s[36:37], -1
 ; GISEL-NEXT:    buffer_store_dword v40, off, s[0:3], s33 ; 4-byte Folded Spill
-; GISEL-NEXT:    s_mov_b64 exec, s[34:35]
+; GISEL-NEXT:    s_mov_b64 exec, s[36:37]
 ; GISEL-NEXT:    s_addk_i32 s32, 0x400
 ; GISEL-NEXT:    v_writelane_b32 v40, s4, 0
 ; GISEL-NEXT:    v_writelane_b32 v40, s5, 1
@@ -167,10 +167,10 @@ define amdgpu_gfx void @gfx_func() #0 {
 ; GISEL-NEXT:    v_writelane_b32 v40, s95, 41
 ; GISEL-NEXT:    v_writelane_b32 v40, s30, 42
 ; GISEL-NEXT:    v_writelane_b32 v40, s31, 43
-; GISEL-NEXT:    s_mov_b32 s34, extern_c_func@abs32@lo
-; GISEL-NEXT:    s_mov_b32 s35, extern_c_func@abs32@hi
+; GISEL-NEXT:    s_mov_b32 s36, extern_c_func@abs32@lo
+; GISEL-NEXT:    s_mov_b32 s37, extern_c_func@abs32@hi
 ; GISEL-NEXT:    s_mov_b64 s[8:9], 0
-; GISEL-NEXT:    s_swappc_b64 s[30:31], s[34:35]
+; GISEL-NEXT:    s_swappc_b64 s[30:31], s[36:37]
 ; GISEL-NEXT:    v_readlane_b32 s30, v40, 42
 ; GISEL-NEXT:    v_readlane_b32 s31, v40, 43
 ; GISEL-NEXT:    v_readlane_b32 s95, v40, 41
@@ -216,10 +216,10 @@ define amdgpu_gfx void @gfx_func() #0 {
 ; GISEL-NEXT:    v_readlane_b32 s5, v40, 1
 ; GISEL-NEXT:    v_readlane_b32 s4, v40, 0
 ; GISEL-NEXT:    s_mov_b32 s32, s33
-; GISEL-NEXT:    s_or_saveexec_b64 s[34:35], -1
+; GISEL-NEXT:    s_or_saveexec_b64 s[36:37], -1
 ; GISEL-NEXT:    buffer_load_dword v40, off, s[0:3], s33 ; 4-byte Folded Reload
-; GISEL-NEXT:    s_mov_b64 exec, s[34:35]
-; GISEL-NEXT:    s_mov_b32 s33, s36
+; GISEL-NEXT:    s_mov_b64 exec, s[36:37]
+; GISEL-NEXT:    s_mov_b32 s33, s35
 ; GISEL-NEXT:    s_waitcnt vmcnt(0)
 ; GISEL-NEXT:    s_setpc_b64 s[30:31]
   call void @extern_c_func()

@@ -192,14 +192,14 @@ define amdgpu_gfx void @workgroup_ids_gfx(ptr addrspace(1) %outx, ptr addrspace(
 ; GFX9ARCH-SDAG:       ; %bb.0:
 ; GFX9ARCH-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX9ARCH-SDAG-NEXT:    v_mov_b32_e32 v6, ttmp9
-; GFX9ARCH-SDAG-NEXT:    s_and_b32 s34, ttmp7, 0xffff
+; GFX9ARCH-SDAG-NEXT:    s_and_b32 s35, ttmp7, 0xffff
 ; GFX9ARCH-SDAG-NEXT:    global_store_dword v[0:1], v6, off
 ; GFX9ARCH-SDAG-NEXT:    s_waitcnt vmcnt(0)
-; GFX9ARCH-SDAG-NEXT:    v_mov_b32_e32 v0, s34
-; GFX9ARCH-SDAG-NEXT:    s_lshr_b32 s34, ttmp7, 16
+; GFX9ARCH-SDAG-NEXT:    v_mov_b32_e32 v0, s35
+; GFX9ARCH-SDAG-NEXT:    s_lshr_b32 s35, ttmp7, 16
 ; GFX9ARCH-SDAG-NEXT:    global_store_dword v[2:3], v0, off
 ; GFX9ARCH-SDAG-NEXT:    s_waitcnt vmcnt(0)
-; GFX9ARCH-SDAG-NEXT:    v_mov_b32_e32 v0, s34
+; GFX9ARCH-SDAG-NEXT:    v_mov_b32_e32 v0, s35
 ; GFX9ARCH-SDAG-NEXT:    global_store_dword v[4:5], v0, off
 ; GFX9ARCH-SDAG-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9ARCH-SDAG-NEXT:    s_setpc_b64 s[30:31]
@@ -208,14 +208,14 @@ define amdgpu_gfx void @workgroup_ids_gfx(ptr addrspace(1) %outx, ptr addrspace(
 ; GFX9ARCH-GISEL:       ; %bb.0:
 ; GFX9ARCH-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX9ARCH-GISEL-NEXT:    v_mov_b32_e32 v6, ttmp9
-; GFX9ARCH-GISEL-NEXT:    s_and_b32 s34, ttmp7, 0xffff
-; GFX9ARCH-GISEL-NEXT:    s_bfe_u32 s35, ttmp7, 0x100010
+; GFX9ARCH-GISEL-NEXT:    s_and_b32 s35, ttmp7, 0xffff
+; GFX9ARCH-GISEL-NEXT:    s_bfe_u32 s36, ttmp7, 0x100010
 ; GFX9ARCH-GISEL-NEXT:    global_store_dword v[0:1], v6, off
 ; GFX9ARCH-GISEL-NEXT:    s_waitcnt vmcnt(0)
-; GFX9ARCH-GISEL-NEXT:    v_mov_b32_e32 v0, s34
+; GFX9ARCH-GISEL-NEXT:    v_mov_b32_e32 v0, s35
 ; GFX9ARCH-GISEL-NEXT:    global_store_dword v[2:3], v0, off
 ; GFX9ARCH-GISEL-NEXT:    s_waitcnt vmcnt(0)
-; GFX9ARCH-GISEL-NEXT:    v_mov_b32_e32 v0, s35
+; GFX9ARCH-GISEL-NEXT:    v_mov_b32_e32 v0, s36
 ; GFX9ARCH-GISEL-NEXT:    global_store_dword v[4:5], v0, off
 ; GFX9ARCH-GISEL-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9ARCH-GISEL-NEXT:    s_setpc_b64 s[30:31]
