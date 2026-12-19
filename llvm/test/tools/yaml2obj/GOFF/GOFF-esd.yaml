@@ -1,0 +1,66 @@
+# RUN: yaml2obj %s | od -v -An -tx1 | FileCheck --ignore-case %s
+# RUN: yaml2obj %s | obj2yaml | FileCheck --check-prefix=ROUNDTRIP %s
+
+## Verify that ESD records are written correctly.
+
+## Skip the HDR record.
+# CHECK:      03 f0 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+# CHECK-NEXT: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+# CHECK-NEXT: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+# CHECK-NEXT: 00 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00
+# CHECK-NEXT: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+
+## SD record: 'hi#C' (88 89 7b c3).
+# CHECK-NEXT: 03 00 00 00 00 00 00 01 00 00 00 00 00 00 00 00
+# CHECK-NEXT: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+# CHECK-NEXT: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+# CHECK-NEXT: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 60
+# CHECK-NEXT: 00 01 00 00 00 00 00 04 88 89 7b c3 00 00 00 00
+
+## ED record: 'C_WSA64'. The flags byte (offset 41) is 0x81: fill byte
+## present and reserve 16 bytes.
+# CHECK-NEXT: 03 00 00 01 00 00 00 02 00 00 00 01 00 00 00 00
+# CHECK-NEXT: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+# CHECK-NEXT: 00 00 00 00 00 00 00 00 03 81 00 00 00 00 00 00
+# CHECK-NEXT: 00 00 00 00 00 00 00 00 00 00 00 00 00 04 01 00
+# CHECK-NEXT: 00 40 04 00 00 00 00 07 c3 6d e6 e2 c1 f6 f4 00
+
+## The obj2yaml output must match the input.
+# ROUNDTRIP:      ESDRecords:
+# ROUNDTRIP-NEXT:   - SymbolType:      ESD_ST_SectionDefinition
+# ROUNDTRIP-NEXT:     ESDID:           1
+# ROUNDTRIP-NEXT:     TaskingBehavior: ESD_TA_Rent
+# ROUNDTRIP-NEXT:     BindingScope:    ESD_BSC_Section
+# ROUNDTRIP-NEXT:     Name:            'hi#C'
+# ROUNDTRIP-NEXT:   - SymbolType:      ESD_ST_ElementDefinition
+# ROUNDTRIP-NEXT:     ESDID:           2
+# ROUNDTRIP-NEXT:     ParentESDID:     1
+# ROUNDTRIP-NEXT:     NameSpace:       ESD_NS_Parts
+# ROUNDTRIP-NEXT:     Reserve16Bytes:  true
+# ROUNDTRIP-NEXT:     Rmode:           ESD_RMODE_64
+# ROUNDTRIP-NEXT:     BindingAlgorithm: ESD_BA_Merge
+# ROUNDTRIP-NEXT:     LoadingBehavior: ESD_LB_Deferred
+# ROUNDTRIP-NEXT:     Alignment:       ESD_ALIGN_Quadword
+# ROUNDTRIP-NEXT:     FillByteValue:   0
+# ROUNDTRIP-NEXT:     Name:            C_WSA64
+
+--- !GOFF
+FileHeader:
+  ArchitectureLevel: 1
+ESDRecords:
+  - SymbolType:       ESD_ST_SectionDefinition
+    ESDID:            1
+    TaskingBehavior:  ESD_TA_Rent
+    BindingScope:     ESD_BSC_Section
+    Name:             'hi#C'
+  - SymbolType:       ESD_ST_ElementDefinition
+    ESDID:            2
+    ParentESDID:      1
+    NameSpace:        ESD_NS_Parts
+    Rmode:            ESD_RMODE_64
+    BindingAlgorithm: ESD_BA_Merge
+    LoadingBehavior:  ESD_LB_Deferred
+    Reserve16Bytes:   true
+    Alignment:        ESD_ALIGN_Quadword
+    FillByteValue:    0
+    Name:             C_WSA64
