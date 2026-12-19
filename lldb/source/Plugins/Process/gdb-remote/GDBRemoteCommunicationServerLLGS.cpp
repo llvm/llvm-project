@@ -80,6 +80,7 @@ BuildRegisterPacketLayout(NativeRegisterContext &context) {
   auto description = context.GetSchema();
   if (!description)
     return llvm::createStringError("missing native register schema");
+  // The p and P handlers use this same user-visible order directly.
   return RegisterPacketLayout::Create(
       description, description->GetUserRegisters(),
       context.GetTargetArchitecture().GetByteOrder(),
@@ -2386,42 +2387,26 @@ GDBRemoteCommunicationServerLLGS::Handle_p(StringExtractorGDBRemote &packet) {
 
   // Get the thread's register context.
   NativeRegisterContext &reg_context = thread->GetRegisterContext();
-
-  // Return the end of registers response if we've iterated one past the end of
-  // the register set.
-  if (reg_index >= reg_context.GetUserRegisterCount()) {
-    LLDB_LOGF(log,
-              "GDBRemoteCommunicationServerLLGS::%s failed, requested "
-              "register %" PRIu32 " beyond register count %" PRIu32,
-              __FUNCTION__, reg_index, reg_context.GetUserRegisterCount());
+  auto schema = reg_context.GetSchema();
+  if (!schema)
     return SendErrorResponse(0x15);
-  }
 
-  const RegisterInfo *reg_info = reg_context.GetRegisterInfoAtIndex(reg_index);
+  const auto *reg_info = schema->GetUserRegisterAtIndex(reg_index);
   if (!reg_info) {
-    LLDB_LOGF(log,
-              "GDBRemoteCommunicationServerLLGS::%s failed, requested "
-              "register %" PRIu32 " returned NULL",
-              __FUNCTION__, reg_index);
+    LLDB_LOG(log, "invalid register number {0}", reg_index);
     return SendErrorResponse(0x15);
   }
 
-  // Build the reginfos response.
-  StreamGDBRemote response;
-
-  // Retrieve the value
-  RegisterValue reg_value;
-  Status error = reg_context.ReadRegister(reg_info, reg_value);
-  if (error.Fail()) {
-    LLDB_LOGF(log,
-              "GDBRemoteCommunicationServerLLGS::%s failed, read of "
-              "requested register %" PRIu32 " (%s) failed: %s",
-              __FUNCTION__, reg_index, reg_info->name, error.AsCString());
+  auto reg_value = reg_context.ReadRegister(reg_info->id);
+  if (!reg_value) {
+    LLDB_LOG_ERROR(log, reg_value.takeError(),
+                   "failed to read register {1} ({2}): {0}", reg_index,
+                   reg_info->name);
     return SendErrorResponse(0x15);
   }
 
   const uint8_t *const data =
-      static_cast<const uint8_t *>(reg_value.GetBytes());
+      static_cast<const uint8_t *>(reg_value->GetBytes());
   if (!data) {
     LLDB_LOGF(log,
               "GDBRemoteCommunicationServerLLGS::%s failed to get data "
@@ -2431,7 +2416,8 @@ GDBRemoteCommunicationServerLLGS::Handle_p(StringExtractorGDBRemote &packet) {
   }
 
   // FIXME flip as needed to get data in big/little endian format for this host.
-  for (uint32_t i = 0; i < reg_value.GetByteSize(); ++i)
+  StreamGDBRemote response;
+  for (uint32_t i = 0; i < reg_value->GetByteSize(); ++i)
     response.PutHex8(data[i]);
 
   return SendPacketNoLock(response.GetString());
@@ -2477,23 +2463,14 @@ GDBRemoteCommunicationServerLLGS::Handle_P(StringExtractorGDBRemote &packet) {
 
   // Get the thread's register context.
   NativeRegisterContext &reg_context = thread->GetRegisterContext();
-  const RegisterInfo *reg_info = reg_context.GetRegisterInfoAtIndex(reg_index);
-  if (!reg_info) {
-    LLDB_LOGF(log,
-              "GDBRemoteCommunicationServerLLGS::%s failed, requested "
-              "register %" PRIu32 " returned NULL",
-              __FUNCTION__, reg_index);
-    return SendErrorResponse(0x48);
-  }
+  auto schema = reg_context.GetSchema();
+  if (!schema)
+    return SendErrorResponse(0x15);
 
-  // Return the end of registers response if we've iterated one past the end of
-  // the register set.
-  if (reg_index >= reg_context.GetUserRegisterCount()) {
-    LLDB_LOGF(log,
-              "GDBRemoteCommunicationServerLLGS::%s failed, requested "
-              "register %" PRIu32 " beyond register count %" PRIu32,
-              __FUNCTION__, reg_index, reg_context.GetUserRegisterCount());
-    return SendErrorResponse(0x47);
+  const auto *reg_info = schema->GetUserRegisterAtIndex(reg_index);
+  if (!reg_info) {
+    LLDB_LOG(log, "invalid register number {0}", reg_index);
+    return SendErrorResponse(0x48);
   }
 
   if (reg_size != reg_info->byte_size)
@@ -2504,12 +2481,10 @@ GDBRemoteCommunicationServerLLGS::Handle_P(StringExtractorGDBRemote &packet) {
 
   RegisterValue reg_value(ArrayRef<uint8_t>(m_reg_bytes, reg_size),
                           m_current_process->GetArchitecture().GetByteOrder());
-  Status error = reg_context.WriteRegister(reg_info, reg_value);
-  if (error.Fail()) {
-    LLDB_LOGF(log,
-              "GDBRemoteCommunicationServerLLGS::%s failed, write of "
-              "requested register %" PRIu32 " (%s) failed: %s",
-              __FUNCTION__, reg_index, reg_info->name, error.AsCString());
+  if (auto error = reg_context.WriteRegister(reg_info->id, reg_value)) {
+    LLDB_LOG_ERROR(log, std::move(error),
+                   "failed to write register {1} ({2}): {0}", reg_index,
+                   reg_info->name);
     return SendErrorResponse(0x32);
   }
 
