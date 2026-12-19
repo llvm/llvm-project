@@ -69,6 +69,42 @@ TEST_F(LlvmLibcVecAsinhfTest, SpecificBitPatterns) {
   }
 }
 
+TEST_F(LlvmLibcVecAsinhfTest, LargeFiniteAndMixedLanes) {
+  constexpr uint32_t LARGE[] = {0x4b800000, 0x655890d3, 0x7f7fffff};
+  const float CONTROLS[] = {FPBits(0x4b7fffffU).get_val(), -0.0f, inf, aNaN};
+  for (uint32_t bits : LARGE) {
+    float x = FPBits(bits).get_val();
+    for (size_t lane = 0;
+         lane < LIBC_NAMESPACE::cpp::internal::native_vector_size<float>;
+         ++lane) {
+      EXPECT_SIMD_EQ(wrap_ref<AsinhfOp>(x, -x, lane),
+                     wrap_vector<AsinhfOp>(x, -x, lane));
+      for (float control : CONTROLS)
+        EXPECT_SIMD_EQ(wrap_ref<AsinhfOp>(x, control, lane),
+                       wrap_vector<AsinhfOp>(x, control, lane));
+    }
+  }
+}
+
+TEST_F(LlvmLibcVecAsinhfTest, LogRoundingMidpointsInMixedLanes) {
+  // The first input rounds incorrectly if the SSE cubic log is used without
+  // its midpoint guard. The other two come from the midpoint replay and
+  // exercise the accepted and rejected sides of the guard, respectively.
+  constexpr uint32_t INPUTS[] = {0x3e10ce2a, 0x3e629a26, 0x3f578e57};
+  constexpr float CONTROL = 1.0f;
+  constexpr size_t LANES =
+      LIBC_NAMESPACE::cpp::internal::native_vector_size<float>;
+  for (uint32_t bits : INPUTS) {
+    const float x = FPBits(bits).get_val();
+    for (size_t lane = 0; lane < LANES; ++lane) {
+      EXPECT_SIMD_EQ(wrap_ref<AsinhfOp>(CONTROL, x, lane),
+                     wrap_vector<AsinhfOp>(CONTROL, x, lane));
+      EXPECT_SIMD_EQ(wrap_ref<AsinhfOp>(CONTROL, -x, lane),
+                     wrap_vector<AsinhfOp>(CONTROL, -x, lane));
+    }
+  }
+}
+
 TEST_F(LlvmLibcVecAsinhfTest, InFloatRange) {
   TEST_MATHVEC_FLOAT_RANGE(AsinhfOp);
 }

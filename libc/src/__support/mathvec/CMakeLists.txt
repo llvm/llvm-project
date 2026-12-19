@@ -42,6 +42,7 @@ add_header_library(
     asinhf.h
   DEPENDS
     libc.src.__support.CPP.simd
+    libc.src.__support.FPUtil.sqrt
     libc.src.__support.math.asinhf
 )
 
