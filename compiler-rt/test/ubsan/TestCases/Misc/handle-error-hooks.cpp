@@ -8,6 +8,8 @@
 // UNSUPPORTED: target={{.*windows.*}}
 // Linkage issue
 // XFAIL: target={{.*openbsd.*}}
+// The custom UBSan hooks conflict with the RealtimeSanitizer runtime hooks.
+// UNSUPPORTED: ubsan-rtsan
 
 #include <climits>
 #include <cstdio>
