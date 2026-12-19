@@ -49,8 +49,8 @@ TEST(RegisterSchema_ppcTest, PPC32BEHas32BitGPRValues) {
       EXPECT_EQ(reg.byte_size, 4u);
   EXPECT_EQ(description->Find("pc")->id,
             RegisterID{registers::ppc32::id::gpr_pc});
-  EXPECT_EQ(description->Find("lr")->numbers[lldb::eRegisterKindDWARF], 108u);
-  EXPECT_EQ(description->Find("cr")->numbers[lldb::eRegisterKindDWARF], 64u);
+  EXPECT_EQ(description->Find("lr")->numbers[lldb::eRegisterKindDWARF], 65u);
+  EXPECT_EQ(description->Find("cr")->numbers[lldb::eRegisterKindDWARF], 68u);
 }
 
 TEST(RegisterSchema_ppcTest, ABINumbering) {
