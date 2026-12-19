@@ -1605,7 +1605,11 @@ void RISCVDAGToDAGISel::Select(SDNode *Node) {
         break;
       unsigned C2 = C->getZExtValue();
       unsigned XLen = Subtarget->getXLen();
-      assert((C2 > 0 && C2 < XLen) && "Unexpected shift amount!");
+      // A shift by an out-of-range amount is poison. DAGCombine normally
+      // folds it away, but it can still reach us when generic combines are
+      // disabled, so bail out instead of assuming a canonical shift amount.
+      if (C2 == 0 || C2 >= XLen)
+        break;
 
       // Keep track of whether this is a c.andi. If we can't use c.andi, the
       // shift pair might offer more compression opportunities.
@@ -1841,7 +1845,9 @@ void RISCVDAGToDAGISel::Select(SDNode *Node) {
         N0.hasOneUse()) {
       unsigned C2 = N0.getConstantOperandVal(1);
       unsigned XLen = Subtarget->getXLen();
-      assert((C2 > 0 && C2 < XLen) && "Unexpected shift amount!");
+      // As above, don't assume the shift amount is in range.
+      if (C2 == 0 || C2 >= XLen)
+        break;
 
       SDValue X = N0.getOperand(0);
 
