@@ -8,6 +8,7 @@
 
 #include "lldb/Register/RISCV/ID.h"
 #include "lldb/Register/RISCV/Linux.h"
+#include "lldb/Register/RISCV/OpenBSD.h"
 #include "lldb/Register/RISCV/Schema.h"
 #include "lldb/Register/RegisterLayout.h"
 #include "lldb/Utility/ArchSpec.h"
@@ -19,9 +20,18 @@ namespace reg_ids = lldb_private::registers::riscv::id;
 using namespace lldb_private;
 using namespace llvm;
 
+TEST(RegisterLayout_riscv64Test, RV64LayoutsRejectRV32) {
+  auto schema =
+      cantFail(registers::riscv::CreateSchema({registers::riscv::XLEN::RV32}));
+  EXPECT_THAT_EXPECTED(registers::riscv::linux_::CreateLayout(schema),
+                       Failed());
+  EXPECT_THAT_EXPECTED(registers::riscv::openbsd::CreateLayout(schema),
+                       Failed());
+}
+
 TEST(RegisterLayout_riscv64Test, OneDescriptionSupportsDifferentStorage) {
   auto description = llvm::cantFail(
-      registers::riscv::CreateSchema(registers::riscv::Config{0}));
+      registers::riscv::CreateSchema({registers::riscv::XLEN::RV64, 0}));
   auto linux_layout =
       llvm::cantFail(registers::riscv::linux_::CreateLayout(description));
   RegisterLayoutBuilder other_builder(description, lldb::eByteOrderBig);
@@ -58,7 +68,8 @@ TEST(RegisterLayout_riscv64Test, OneDescriptionSupportsDifferentStorage) {
 TEST(RegisterLayout_riscv64Test, FloatingPointAndConstantLocations) {
   Flags flags(registers::riscv::eRegsetMaskFP);
   auto model = llvm::cantFail(registers::riscv::linux_::CreateLayout(
-      llvm::cantFail(registers::riscv::CreateSchema({flags}))));
+      llvm::cantFail(registers::riscv::CreateSchema(
+          {registers::riscv::XLEN::RV64, flags}))));
   auto description = model.GetSchema();
   const auto &layout = model;
   auto provider = model;

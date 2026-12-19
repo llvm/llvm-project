@@ -17,10 +17,10 @@ static LegacyRegisterTable CreateTable(bool has_fp) {
   // The emulator copies individual records out of a temporary provider.
   // Keep the strings alive for those copies. Both schemas are fixed tables.
   using namespace registers::riscv;
-  static const auto integer =
-      llvm::cantFail(CreateSchema({registers::riscv::eRegsetMaskDefault}));
-  static const auto with_fp =
-      llvm::cantFail(CreateSchema({registers::riscv::eRegsetMaskFP}));
+  static const auto integer = llvm::cantFail(
+      CreateSchema({XLEN::RV64, registers::riscv::eRegsetMaskDefault}));
+  static const auto with_fp = llvm::cantFail(
+      CreateSchema({XLEN::RV64, registers::riscv::eRegsetMaskFP}));
   const auto &schema = has_fp ? with_fp : integer;
 
   // Preserve the offsets expected by existing native and emulation users.

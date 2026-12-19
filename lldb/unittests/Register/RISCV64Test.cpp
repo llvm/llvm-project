@@ -20,7 +20,7 @@ using namespace llvm;
 TEST(RISCV64Test, NamesNumbersAndGroups) {
   for (auto fp : {registers::riscv::eRegsetMaskDefault,
                   registers::riscv::eRegsetMaskFP}) {
-    auto schema = cantFail(CreateSchema({fp}));
+    auto schema = cantFail(CreateSchema({XLEN::RV64, fp}));
     ASSERT_EQ(schema->GetRegisters().size(),
               fp == registers::riscv::eRegsetMaskFP ? 66u : 33u);
     ASSERT_EQ(schema->GetGroups().size(),
@@ -49,7 +49,8 @@ TEST(RISCV64Test, NamesNumbersAndGroups) {
 }
 
 TEST(RISCV64Test, LinuxRegsets) {
-  auto schema = cantFail(CreateSchema({registers::riscv::eRegsetMaskFP}));
+  auto schema =
+      cantFail(CreateSchema({XLEN::RV64, registers::riscv::eRegsetMaskFP}));
   auto layout = cantFail(registers::riscv::linux_::CreateLayout(schema));
   uint8_t gp[256] = {};
   gp[0] = 17;
@@ -66,7 +67,7 @@ TEST(RISCV64Test, LinuxRegsets) {
   EXPECT_EQ(cantFail(layout.Read(id::F(15), buffers)).GetAsUInt64(), 20u);
   EXPECT_EQ(cantFail(layout.Read(id::FCSR, buffers)).GetAsUInt32(), 21u);
   EXPECT_THAT_EXPECTED(layout.Read(id::FCSR, {{buffer::GPR, gp}}), Failed());
-  auto integer = cantFail(registers::riscv::linux_::CreateLayout(
-      cantFail(CreateSchema({registers::riscv::eRegsetMaskDefault}))));
+  auto integer = cantFail(registers::riscv::linux_::CreateLayout(cantFail(
+      CreateSchema({XLEN::RV64, registers::riscv::eRegsetMaskDefault}))));
   EXPECT_THAT_EXPECTED(integer.Read(id::F(15), buffers), Failed());
 }

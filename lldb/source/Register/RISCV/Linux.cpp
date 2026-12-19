@@ -14,12 +14,14 @@ using namespace lldb_private::registers::riscv;
 
 llvm::Expected<RegisterLayout>
 registers::riscv::linux_::CreateLayout(RegisterSchema::SP schema) {
+  if (!IsRV64(schema))
+    return llvm::createStringError("Linux register layout requires RV64");
   RegisterLayoutBuilder builder(schema, lldb::eByteOrderLittle);
   builder.AddBuffer(buffer::GPR, GPRSize);
   builder.Map(id::PC, buffer::GPR, 0);
   for (unsigned i = 1; i < 32; ++i)
     builder.Map(id::X(i), buffer::GPR, i * 8);
-  if (schema && schema->Find(id::FCSR))
+  if (schema->Find(id::FCSR))
     MapDState(builder, FPRSize);
   return std::move(builder).Build();
 }

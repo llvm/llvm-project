@@ -21,12 +21,21 @@ enum {
   eRegsetMaskAll = eRegsetMaskFP | eRegsetMaskVector
 };
 
+enum class XLEN { RV32, RV64 };
+
+/// Bare-metal targets use short group names and consecutive LLDB numbers.
+/// They expose fcsr through the CSR group when present.
+enum class Presentation { Default, BareMetal };
+
 /// Arrays are borrowed only during construction. Duplicate and invalid CSR
 /// addresses are omitted, preserving the original order of the remaining CSRs.
 struct Config {
+  XLEN xlen;
   Flags features = Flags(eRegsetMaskFP);
   llvm::ArrayRef<uint32_t> csr_addresses = {};
   llvm::ArrayRef<std::string> extensions = {};
+  Presentation presentation = Presentation::Default;
+  bool include_gpr = true;
 };
 
 llvm::Expected<RegisterSchema::SP> CreateSchema(const Config &config);

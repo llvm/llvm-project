@@ -13,6 +13,12 @@
 #include "lldb/Register/RISCV/Schema.h"
 
 namespace lldb_private::registers::riscv {
+
+inline bool IsRV64(const RegisterSchema::SP &schema) {
+  const auto *pc = schema ? schema->Find(id::PC) : nullptr;
+  return pc && pc->byte_size == 8;
+}
+
 // Both Linux and OpenBSD store D registers at an eight-byte stride.
 inline void MapDState(RegisterLayoutBuilder &builder, uint32_t size) {
   builder.AddBuffer(buffer::FPR, size);

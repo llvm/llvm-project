@@ -24,9 +24,10 @@ lldb_private::CreateRISCV64CoreContext(Thread &thread, const ArchSpec &arch,
     return llvm::createStringError("unsupported OS for RISC-V64 ELF registers");
   DataExtractor fpregset = getRegset(notes, arch.GetTriple(), FPR_Desc);
   using namespace registers::riscv;
-  auto schema = CreateSchema({fpregset.GetByteSize() >= sizeof(uint64_t)
-                                  ? registers::riscv::eRegsetMaskFP
-                                  : registers::riscv::eRegsetMaskDefault});
+  auto schema =
+      CreateSchema({XLEN::RV64, fpregset.GetByteSize() >= sizeof(uint64_t)
+                                    ? registers::riscv::eRegsetMaskFP
+                                    : registers::riscv::eRegsetMaskDefault});
   if (!schema)
     return schema.takeError();
   auto create_layout = arch.GetTriple().isOSOpenBSD()

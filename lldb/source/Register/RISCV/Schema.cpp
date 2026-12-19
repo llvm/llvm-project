@@ -479,21 +479,29 @@ CreateCSRDescriptor(uint32_t address, uint32_t byte_size,
   return csr;
 }
 
+template <XLEN Width>
 static llvm::Expected<RegisterSchema::SP> BuildSchema(const Config &config) {
-  constexpr uint32_t byte_size = 8;
-  std::vector<RegisterGroup> groups = {
-      MakeRegisterGroup("General Purpose Registers", "gpr", GPRRegisters),
-  };
-
-  if (config.features.AnySet(eRegsetMaskFP))
+  constexpr uint32_t byte_size = Width == XLEN::RV32 ? 4 : 8;
+  const bool bare_metal = config.presentation == Presentation::BareMetal;
+  std::vector<RegisterGroup> groups;
+  if (config.include_gpr)
     groups.push_back(
-        MakeRegisterGroup("Floating Point Registers", "fpr", FPRRegisters));
+        MakeRegisterGroup("General Purpose Registers", "gpr", GPRRegisters));
+
+  if (config.features.AnySet(eRegsetMaskFP)) {
+    auto fpr =
+        MakeRegisterGroup("Floating Point Registers", "fpr", FPRRegisters);
+    if (bare_metal)
+      llvm::erase_if(fpr.registers,
+                     [](RegisterID reg) { return reg == id::FCSR; });
+    groups.push_back(std::move(fpr));
+  }
 
   if (config.features.AnySet(eRegsetMaskVector))
     groups.push_back(
         MakeRegisterGroup("Vector Registers", "vpr", VectorRegisters));
 
-  auto values = SelectRegisterDefinitions(GetDefinitions(), groups);
+  auto values = SelectRegisterDefinitions(GetDefinitions<Width>(), groups);
 
   RegisterGroup csrs{"Control and Status Registers", "csr", {}};
   std::set<uint32_t> seen;
@@ -511,19 +519,39 @@ static llvm::Expected<RegisterSchema::SP> BuildSchema(const Config &config) {
   if (!csrs.registers.empty())
     groups.push_back(std::move(csrs));
 
+  if (bare_metal) {
+    for (auto &group : groups) {
+      group.name = llvm::StringRef(group.short_name).upper();
+      group.short_name.clear();
+    }
+    for (auto [index, reg] : llvm::enumerate(values))
+      reg.numbers[lldb::eRegisterKindLLDB] = index;
+  }
   return RegisterSchema::Create(std::move(values), std::move(groups));
+}
+
+template <XLEN Width>
+static llvm::Expected<RegisterSchema::SP> GetSchema(const Config &config) {
+  if (!config.csr_addresses.empty() || !config.include_gpr ||
+      config.presentation != Presentation::Default)
+    return BuildSchema<Width>(config);
+
+  // Only the four fixed architectural group combinations can be cached.
+  static const auto schemas = std::array{
+      llvm::cantFail(BuildSchema<Width>({Width, eRegsetMaskDefault})),
+      llvm::cantFail(BuildSchema<Width>({Width, eRegsetMaskFP})),
+      llvm::cantFail(BuildSchema<Width>({Width, eRegsetMaskVector})),
+      llvm::cantFail(BuildSchema<Width>({Width, eRegsetMaskAll}))};
+  return schemas[config.features.Get() & eRegsetMaskAll];
 }
 
 llvm::Expected<RegisterSchema::SP>
 registers::riscv::CreateSchema(const Config &config) {
-  if (!config.csr_addresses.empty())
-    return BuildSchema(config);
-
-  // Only the four fixed architectural group combinations can be cached.
-  static const auto schemas =
-      std::array{llvm::cantFail(BuildSchema({eRegsetMaskDefault})),
-                 llvm::cantFail(BuildSchema({eRegsetMaskFP})),
-                 llvm::cantFail(BuildSchema({eRegsetMaskVector})),
-                 llvm::cantFail(BuildSchema({eRegsetMaskAll}))};
-  return schemas[config.features.Get() & eRegsetMaskAll];
+  switch (config.xlen) {
+  case XLEN::RV32:
+    return GetSchema<XLEN::RV32>(config);
+  case XLEN::RV64:
+    return GetSchema<XLEN::RV64>(config);
+  }
+  llvm_unreachable("invalid RISC-V XLEN");
 }

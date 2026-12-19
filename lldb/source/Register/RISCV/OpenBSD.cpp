@@ -14,9 +14,11 @@ using namespace lldb_private::registers::riscv;
 
 llvm::Expected<RegisterLayout>
 registers::riscv::openbsd::CreateLayout(RegisterSchema::SP schema) {
+  if (!IsRV64(schema))
+    return llvm::createStringError("OpenBSD register layout requires RV64");
   RegisterLayoutBuilder builder(schema, lldb::eByteOrderLittle);
   MapBSDGPR(builder, GPRSize);
-  if (schema && schema->Find(id::FCSR))
+  if (schema->Find(id::FCSR))
     MapDState(builder, FPRSize);
   return std::move(builder).Build();
 }
