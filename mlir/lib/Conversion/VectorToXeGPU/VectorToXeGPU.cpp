@@ -843,28 +843,22 @@ static LogicalResult lowerToScatteredLoadOp(vector::TransferReadOp readOp,
 // An nd block load fetches a 2D block, which a 1D transfer does not ask for -
 // but a leading unit dimension gives it one:
 //
-//   %v = vector.transfer_read %src[%i0, %i1] : memref<32x64xf32>, vector<8xf32>
+//   %v = vector.transfer_read %src[%i0, %i1]
+//     : memref<32x64xf32>, vector<16xf32>
 // becomes
 //   %b = vector.transfer_read %src[%i0, %i1]
-//     : memref<32x64xf32>, vector<1x8xf32>
-//   %v = vector.shape_cast %b : vector<1x8xf32> to vector<8xf32>
+//     : memref<32x64xf32>, vector<1x16xf32>
+//   %v = vector.shape_cast %b : vector<1x16xf32> to vector<16xf32>
 //
-// A masked transfer gets a masked block read, its mask enabling the first
-// `size` lanes as a `1 x size` box:
+// A masked transfer gets a masked block read, its mask keeping the first `size`
+// elements as a `1 x size` box:
 //
-//   %m = vector.create_mask %n : vector<8xi1>
-//   %v = vector.mask %m { vector.transfer_read ... vector<8xf32> }
+//   %m = vector.create_mask %n : vector<16xi1>
+//   %v = vector.mask %m { vector.transfer_read ... vector<16xf32> }
 // becomes
-//   %m2 = vector.create_mask %c1, %n : vector<1x8xi1>
-//   %b = vector.mask %m2 { vector.transfer_read ... vector<1x8xf32> }
-//   %v = vector.shape_cast %b : vector<1x8xf32> to vector<8xf32>
-//
-// Only a transfer running along the innermost source dimension qualifies. That
-// dimension is contiguous, which transferPreconditions has already checked, so
-// the <1xN> block it asks for is one the hardware can fetch. A transfer along
-// any other dimension would need the unit dimension on the other side, and a
-// <Nx1> block is not a shape the layouts downstream can distribute - the
-// scattered path is the one that fits it.
+//   %m2 = vector.create_mask %c1, %n : vector<1x16xi1>
+//   %b = vector.mask %m2 { vector.transfer_read ... vector<1x16xf32> }
+//   %v = vector.shape_cast %b : vector<1x16xf32> to vector<16xf32>
 static LogicalResult lowerToUnitDimRead(vector::TransferReadOp readOp,
                                         TransferMask &xferMask,
                                         PatternRewriter &rewriter) {
@@ -872,6 +866,8 @@ static LogicalResult lowerToUnitDimRead(vector::TransferReadOp readOp,
   AffineMap map = readOp.getPermutationMap();
   int64_t numInputs = map.getNumInputs();
   int64_t pos = cast<AffineDimExpr>(map.getResult(0)).getPosition();
+  // Along another dim the read would need a <Nx1> block, which the layouts
+  // downstream cannot distribute; the scattered path takes it instead.
   if (numInputs < 2 || pos != numInputs - 1)
     return rewriter.notifyMatchFailure(
         readOp, "1D transfer does not run along the innermost dimension");
@@ -919,32 +915,23 @@ static LogicalResult lowerToUnitDimRead(vector::TransferReadOp readOp,
   return success();
 }
 
-// Lowers a transfer whose permutation map broadcasts some of the vector
-// dimensions into a transfer of just the data in memory - the map with its
-// broadcast results dropped - plus the vector ops that expand it back:
+// Lowers a transfer whose permutation map broadcasts some vector dims into a
+// read of just the data, plus the vector ops that expand it back, e.g.:
 //
 //   %r = vector.transfer_read %src[%i0, %i1, %i2], %pad
-//     {permutation_map = affine_map<(d0, d1, d2) -> (d2, 0)>,
-//      in_bounds = [false, false]} : memref<256x32x512xf16>, vector<64x64xf16>
+//     {permutation_map = affine_map<(d0, d1, d2) -> (d2, 0)>}
+//     : memref<256x32x512xf16>, vector<64x64xf16>
 // becomes
 //   %v = vector.transfer_read %src[%i0, %i1, %i2], %pad
-//     {permutation_map = affine_map<(d0, d1, d2) -> (d2)>,
-//      in_bounds = [false]} : memref<256x32x512xf16>, vector<64xf16>
+//     {permutation_map = affine_map<(d0, d1, d2) -> (d2)>}
+//     : memref<256x32x512xf16>, vector<64xf16>
 //   %c = vector.shape_cast %v : vector<64xf16> to vector<1x64xf16>
 //   %t = vector.transpose %c, [1, 0] : vector<1x64xf16> to vector<64x1xf16>
 //   %r = vector.broadcast %t : vector<64x1xf16> to vector<64x64xf16>
 //
-// A broadcast result names no source dimension, so only the dimensions the map
-// does name hold data; dropping the rest leaves the transfer that reads it, at
-// the extents and bounds checks those dimensions had. The dropped results come
-// back as unit dimensions, which the transpose moves to the positions those
-// results held, and vector.broadcast stretches to their final extents.
-//
-// A masked transfer keeps its mask on the smaller read. The mask has no
-// dimension for a broadcast result and lists the others in memref order (see
-// vector::inferTransferOpMaskType), so it already has the type the smaller
-// read needs. An all-broadcast map has a single-element mask, which fits the
-// one-element read too.
+// A mask has no dim for a broadcast result, so it already fits the smaller
+// read: `vector.create_mask %n : vector<64xi1>` masks both. A passthru is
+// rebuilt at the smaller read's type.
 static LogicalResult lowerBroadcastRead(vector::TransferReadOp readOp,
                                         TransferMask &xferMask,
                                         PatternRewriter &rewriter) {
@@ -972,9 +959,9 @@ static LogicalResult lowerBroadcastRead(vector::TransferReadOp readOp,
     readShape.push_back(vecShape[i]);
     readInBounds.push_back(readOp.isDimInBounds(i));
   }
-  // An all-broadcast map leaves no data dimension to read. Read one element of
-  // the innermost source dimension instead - a 0D transfer is not supported,
-  // and one element is all the data such a transfer holds.
+  // An all-broadcast map, e.g. (d0, d1) -> (0, 0), reads only %src[%i, %j].
+  // A 0D read is not supported, so read that element as a vector<1xf32> along
+  // the innermost dim.
   if (readExprs.empty()) {
     readExprs.push_back(rewriter.getAffineDimExpr(map.getNumInputs() - 1));
     readShape.push_back(1);
@@ -997,11 +984,8 @@ static LogicalResult lowerBroadcastRead(vector::TransferReadOp readOp,
                             getPassthruOfType(rewriter, loc, xferMask, readTy));
   Value read = readOrMask->getResult(0);
 
-  // Grow the transfer back to the requested rank, one unit dimension per
-  // dropped result. The shape_cast adds them innermost, where they leave the
-  // dimension the data came in on innermost too, and the transpose moves them
-  // to the positions their results held. Only unit dimensions move, so the
-  // transpose permutes dimensions without shuffling elements between them.
+  // Expand back as in the example above: vector<64xf16> to vector<1x64xf16>,
+  // transposed to vector<64x1xf16>, then broadcast to vector<64x64xf16>.
   SmallVector<int64_t> order(bcastPos);
   llvm::append_range(order, dataPos);
   SmallVector<int64_t> castShape(bcastPos.size(), 1);
@@ -1079,32 +1063,29 @@ struct LegalizeBroadcastTransferRead
   }
 };
 
-// Rewrites a transfer_read from a memref whose innermost two dims are stored
-// column-major (the second innermost dim has unit stride, the innermost does
-// not) into a transfer_read of the row-major memref.transpose view of it, with
-// the innermost two dims swapped in the permutation map, e.g.:
+// Rewrites a read from a memref whose innermost two dims are column-major into
+// a transposing read of its row-major memref.transpose view, e.g.:
 //
 //   %v = vector.transfer_read %src[%i, %j], %pad
 //       : memref<?x?xf16, strided<[1, ?]>>, vector<32x256xf16>
-//
 // becomes
-//
 //   %t = memref.transpose %src (d0, d1) -> (d1, d0)
 //       : memref<?x?xf16, strided<[1, ?]>> to memref<?x?xf16, strided<[?, 1]>>
 //   %v = vector.transfer_read %t[%j, %i], %pad
 //       {permutation_map = affine_map<(d0, d1) -> (d1, d0)>}
 //       : memref<?x?xf16, strided<[?, 1]>>, vector<32x256xf16>
 //
-// Both read the same elements into the same vector. The block load needs a
-// contiguous innermost dim, so it can only fetch the tile in its memory order;
-// in the second form TransferReadLowering loads that tile and transposes it.
+// TransferReadLowering then loads the 256x32 tile in memory order and
+// transposes it. A mask lists its dims in memref order, so its innermost two
+// sizes swap too:
 //
-// A masked read keeps its mask. The mask lists the dims it covers in memref
-// order (see vector::inferTransferOpMaskType), so the swap reorders them, e.g.
-// `vector.create_mask %r, %c256 : vector<32x256xi1>` becomes
-// `vector.create_mask %c256, %r : vector<256x32xi1>`. It is rebuilt as a
-// create_mask rather than transposed, which
-// isMaskReplaceableByBlockBoundaryCheck can still read.
+//   %m = vector.create_mask %r, %c256 : vector<32x256xi1>
+// becomes
+//   %m = vector.create_mask %c256, %r : vector<256x32xi1>
+//
+// It is rebuilt as a create_mask rather than transposed, so that
+// isMaskReplaceableByBlockBoundaryCheck can still read it. A passthru keeps its
+// type and stays as is.
 struct LegalizeColumnMajorTransferRead
     : public OpRewritePattern<vector::TransferReadOp> {
   using Base::Base;
@@ -1185,11 +1166,12 @@ struct LegalizeColumnMajorTransferRead
 };
 
 // Returns true if the target's 2D block load can fetch the `tileShape` tile of
-// a non-SLM transfer_read: a scalar int/float element type, a tile shape the
-// block load can access, a boundary check that covers every dim the read may
-// go out of bounds along, and, if it may go out of bounds, a padding that
-// matches load_nd's zero fill. A mask is checked separately (see
-// isMaskReplaceableByBlockBoundaryCheck).
+// a non-SLM transfer_read:
+//  - the element type is a scalar int or float;
+//  - every dim the read may go out of bounds along is covered by the block
+//    boundary check, and its padding matches load_nd's zero fill;
+//  - the block load can access the tile shape.
+// A mask is checked separately (see isMaskReplaceableByBlockBoundaryCheck).
 static bool is2DBlockLoadable(vector::TransferReadOp readOp,
                               ArrayRef<int64_t> tileShape,
                               bool hasTranspose = false) {
