@@ -7689,8 +7689,8 @@ void Sema::AddFunctionCandidates(const UnresolvedSetImpl &Fns,
     FunctionDecl *FD =
         FunTmpl ? FunTmpl->getTemplatedDecl() : cast<FunctionDecl>(D);
 
-    if (!isa<CXXConstructorDecl>(FD) && isa<CXXMethodDecl>(FD) &&
-        !cast<CXXMethodDecl>(FD)->isStatic()) {
+    if (isa<CXXMethodDecl>(FD) && !cast<CXXMethodDecl>(FD)->isStatic() &&
+        !isa<CXXConstructorDecl>(FD)) {
       QualType ObjectType;
       Expr::Classification ObjectClassification;
       if (Args.size() > 0) {
