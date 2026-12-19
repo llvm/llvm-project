@@ -2374,7 +2374,21 @@ void ContinuationIndenter::moveStatePastScopeCloser(LineState &State) {
        State.NextToken->is(TT_TemplateCloser) ||
        State.NextToken->is(TT_TableGenListCloser) ||
        (Current.is(tok::greater) && Current.is(TT_DictLiteral)))) {
+    const bool BlockIndentedCall = Current.is(tok::r_paren) &&
+                                   State.Stack.back().BreakBeforeClosingParen &&
+                                   Style.AlignAfterOpenBracket &&
+                                   Style.BreakAfterOpenBracketFunction &&
+                                   Style.BreakBeforeCloseBracketFunction;
     State.Stack.pop_back();
+    if (BlockIndentedCall) {
+      auto &EnclosingState = State.Stack.back();
+      const FormatToken *Next = Current.getNextNonComment();
+      if (Next && Next->isMemberAccess() && !EnclosingState.Tok &&
+          EnclosingState.Precedence == prec::Unknown &&
+          EnclosingState.CallContinuation == 0) {
+        EnclosingState.Indent = EnclosingState.UnalignedIndent;
+      }
+    }
   }
 
   auto &CurrentState = State.Stack.back();
