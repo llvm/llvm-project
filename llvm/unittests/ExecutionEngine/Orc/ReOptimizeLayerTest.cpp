@@ -114,10 +114,69 @@ protected:
     return ROLayer->add(std::move(RT), std::move(TSM));
   }
 
+  // Creates a layer whose reoptimizer sets all return values to NewReturnCode.
+  Error setUpReoptimization(int NewReturnCode) {
+    auto MAOrErr = ES->getExecutorProcessControl().createDefaultMemoryAccess();
+    if (!MAOrErr)
+      return MAOrErr.takeError();
+    MA = std::move(*MAOrErr);
+
+    auto RMOrErr =
+        JITLinkRedirectableSymbolManager::Create(*ObjLinkingLayer, *MA);
+    if (!RMOrErr)
+      return RMOrErr.takeError();
+    RM = std::move(*RMOrErr);
+
+    ROLayer = std::make_unique<ReOptimizeLayer>(*ES, *DL, *CompileLayer, *RM);
+    if (auto Err = ROLayer->addOrcRTLiteSupport(*JD, *DL))
+      return Err;
+
+    ROLayer->setReoptimizeFunc(
+        [NewReturnCode](ReOptimizeLayer &,
+                        ReOptimizeLayer::ReOptMaterializationUnitID, unsigned,
+                        ResourceTrackerSP, ThreadSafeModule &TSM) {
+          TSM.withModuleDo([&](Module &M) {
+            for (auto &F : M) {
+              if (F.isDeclaration())
+                continue;
+              for (auto &B : F) {
+                for (auto &I : B) {
+                  if (auto *Ret = dyn_cast<ReturnInst>(&I)) {
+                    Value *RetValue = ConstantInt::get(
+                        M.getContext(), APInt(32, NewReturnCode));
+                    Ret->setOperand(0, RetValue);
+                  }
+                }
+              }
+            }
+          });
+          return Error::success();
+        });
+    return ROLayer->registerRuntimeFunctions(*JD);
+  }
+
+  // Adds TSM to the layer and checks that main returns ReturnCode until it
+  // is reoptimized and NewReturnCode afterwards.
+  void expectMainIsReoptimized(ThreadSafeModule TSM, int ReturnCode,
+                               int NewReturnCode) {
+    MangleAndInterner Mangle(*ES, *DL);
+    EXPECT_THAT_ERROR(
+        addIRModule(JD->getDefaultResourceTracker(), std::move(TSM)),
+        Succeeded());
+
+    auto Result = cantFail(ES->lookup({JD}, Mangle("main")));
+    auto FuncPtr = Result.getAddress().toPtr<int (*)()>();
+    for (size_t I = 0; I <= ReOptimizeLayer::CallCountThreshold; I++)
+      EXPECT_EQ(FuncPtr(), ReturnCode);
+    EXPECT_EQ(FuncPtr(), NewReturnCode);
+  }
+
   JITDylib *JD{nullptr};
   std::unique_ptr<ExecutionSession> ES;
   std::unique_ptr<ObjectLinkingLayer> ObjLinkingLayer;
   std::unique_ptr<IRCompileLayer> CompileLayer;
+  std::unique_ptr<MemoryAccess> MA;
+  std::unique_ptr<RedirectableSymbolManager> RM;
   std::unique_ptr<ReOptimizeLayer> ROLayer;
   std::unique_ptr<DataLayout> DL;
 };
@@ -138,40 +197,7 @@ static Function *createRetFunction(Module *M, StringRef Name,
 }
 
 TEST_F(ReOptimizeLayerTest, BasicReOptimization) {
-  MangleAndInterner Mangle(*ES, *DL);
-
-  auto MA = ES->getExecutorProcessControl().createDefaultMemoryAccess();
-  EXPECT_THAT_ERROR(MA.takeError(), Succeeded());
-
-  auto RM = JITLinkRedirectableSymbolManager::Create(*ObjLinkingLayer, **MA);
-  EXPECT_THAT_ERROR(RM.takeError(), Succeeded());
-
-  ROLayer = std::make_unique<ReOptimizeLayer>(*ES, *DL, *CompileLayer, **RM);
-  if (auto Err = ROLayer->addOrcRTLiteSupport(*JD, *DL))
-    FAIL() << toString(std::move(Err));
-
-  ROLayer->setReoptimizeFunc(
-      [&](ReOptimizeLayer &Parent,
-          ReOptimizeLayer::ReOptMaterializationUnitID MUID, unsigned CurVerison,
-          ResourceTrackerSP OldRT, ThreadSafeModule &TSM) {
-        TSM.withModuleDo([&](Module &M) {
-          for (auto &F : M) {
-            if (F.isDeclaration())
-              continue;
-            for (auto &B : F) {
-              for (auto &I : B) {
-                if (ReturnInst *Ret = dyn_cast<ReturnInst>(&I)) {
-                  Value *RetValue =
-                      ConstantInt::get(M.getContext(), APInt(32, 53));
-                  Ret->setOperand(0, RetValue);
-                }
-              }
-            }
-          }
-        });
-        return Error::success();
-      });
-  EXPECT_THAT_ERROR(ROLayer->registerRuntimeFunctions(*JD), Succeeded());
+  ASSERT_THAT_ERROR(setUpReoptimization(53), Succeeded());
 
   auto Ctx = std::make_unique<LLVMContext>();
   auto M = std::make_unique<Module>("<main>", *Ctx);
@@ -179,13 +205,37 @@ TEST_F(ReOptimizeLayerTest, BasicReOptimization) {
 
   (void)createRetFunction(M.get(), "main", 42);
 
-  EXPECT_THAT_ERROR(addIRModule(JD->getDefaultResourceTracker(),
-                                ThreadSafeModule(std::move(M), std::move(Ctx))),
-                    Succeeded());
+  expectMainIsReoptimized(ThreadSafeModule(std::move(M), std::move(Ctx)), 42,
+                          53);
+}
 
-  auto Result = cantFail(ES->lookup({JD}, Mangle("main")));
-  auto FuncPtr = Result.getAddress().toPtr<int (*)()>();
-  for (size_t I = 0; I <= ReOptimizeLayer::CallCountThreshold; I++)
-    EXPECT_EQ(FuncPtr(), 42);
-  EXPECT_EQ(FuncPtr(), 53);
+TEST_F(ReOptimizeLayerTest, ReOptimizeModuleWithLocalFunction) {
+  ASSERT_THAT_ERROR(setUpReoptimization(53), Succeeded());
+
+  auto Ctx = std::make_unique<LLVMContext>();
+  auto M = std::make_unique<Module>("<main>", *Ctx);
+  M->setTargetTriple(Triple(sys::getProcessTriple()));
+
+  (void)createRetFunction(M.get(), "main", 42);
+  // main does not call the local function, so that each call counts once.
+  Function *Helper = createRetFunction(M.get(), "helper", 42);
+  Helper->setLinkage(GlobalValue::InternalLinkage);
+
+  expectMainIsReoptimized(ThreadSafeModule(std::move(M), std::move(Ctx)), 42,
+                          53);
+}
+
+TEST_F(ReOptimizeLayerTest, ReOptimizeModuleWithAlias) {
+  ASSERT_THAT_ERROR(setUpReoptimization(53), Succeeded());
+
+  auto Ctx = std::make_unique<LLVMContext>();
+  auto M = std::make_unique<Module>("<main>", *Ctx);
+  M->setTargetTriple(Triple(sys::getProcessTriple()));
+
+  Function *Body = createRetFunction(M.get(), "main.body", 42);
+  Body->setLinkage(GlobalValue::InternalLinkage);
+  GlobalAlias::create(GlobalValue::ExternalLinkage, "main", Body);
+
+  expectMainIsReoptimized(ThreadSafeModule(std::move(M), std::move(Ctx)), 42,
+                          53);
 }

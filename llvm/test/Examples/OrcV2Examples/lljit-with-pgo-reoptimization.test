@@ -1,0 +1,19 @@
+# The targets that ReOptimizeLayer does not support yet, see
+# ReOptimizeLayerTest.
+# UNSUPPORTED: system-windows
+# UNSUPPORTED: target=powerpc{{.*}}
+# UNSUPPORTED: target=s390x{{.*}}
+# UNSUPPORTED: target=riscv{{.*}}
+# UNSUPPORTED: target=arm{{.*}}
+# UNSUPPORTED: target=thumb{{.*}}
+# UNSUPPORTED: target=arm64e{{.*}}
+# UNSUPPORTED: target=aarch64_32{{.*}}
+# UNSUPPORTED: target=i686{{.*}}
+# UNSUPPORTED: target=i386{{.*}}
+
+# RUN: LLJITWithPGOReoptimization 2>&1 | FileCheck %s
+
+# CHECK: sum(5) = 21
+# CHECK-NEXT: Units reoptimized: 0
+# CHECK: sum(5) = 21
+# CHECK-NEXT: Units reoptimized: 1

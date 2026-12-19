@@ -1,0 +1,93 @@
+//===----------------------------------------------------------------------===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+
+#ifndef LLVM_EXECUTIONENGINE_ORC_INPROCESSPGO_H
+#define LLVM_EXECUTIONENGINE_ORC_INPROCESSPGO_H
+
+#include "llvm/ADT/DenseMap.h"
+#include "llvm/ExecutionEngine/Orc/Core.h"
+#include "llvm/ExecutionEngine/Orc/ReOptimizeLayer.h"
+#include "llvm/ExecutionEngine/Orc/ThreadSafeModule.h"
+#include "llvm/Support/Compiler.h"
+#include "llvm/Support/MemoryBuffer.h"
+#include <mutex>
+#include <string>
+#include <vector>
+
+namespace llvm {
+class Module;
+
+namespace orc {
+
+/// Locates the profile data of an instrumented function.
+struct ProfileData {
+  /// The PGO name of the function.
+  std::string FuncName;
+
+  /// The name of the global that holds the data in the module.
+  std::string SymbolName;
+};
+
+/// A module instrumented for edge profiling, plus the locations of its
+/// profile data.
+struct InstrumentedModule {
+  ThreadSafeModule TSM;
+  std::vector<ProfileData> ProfileData;
+};
+
+/// Instruments M with edge profile counters and returns the locations of its
+/// profile data.
+LLVM_ABI std::vector<ProfileData> instrumentModule(Module &M);
+
+/// Returns an instrumented copy of TSM, which is left unmodified.
+LLVM_ABI Expected<InstrumentedModule>
+instrumentModule(const ThreadSafeModule &TSM);
+
+/// Collects the profile of the functions described by Data, which must be
+/// defined in JD and in the current process.
+///
+/// Returns the profile in the format that PGOInstrumentationUse reads. The
+/// counts are approximate, as counters may be updated while they are read.
+LLVM_ABI Expected<std::unique_ptr<MemoryBuffer>>
+collectProfile(ExecutionSession &ES, JITDylib &JD, ArrayRef<ProfileData> Data);
+
+/// Annotates M with Profile, which must have been collected for IR matching M.
+LLVM_ABI Error applyProfile(Module &M, const MemoryBuffer &Profile);
+
+/// Returns a copy of TSM annotated with Profile.
+LLVM_ABI Expected<ThreadSafeModule> applyProfile(const ThreadSafeModule &TSM,
+                                                 const MemoryBuffer &Profile);
+
+/// Hooks for ReOptimizeLayer that recompile a unit with the default O2
+/// pipeline and the profile collected from its instrumented first version,
+/// once the unit has been called ReOptimizeLayer::CallCountThreshold times.
+///
+/// Recompilation runs in the thread that makes the triggering call. The first
+/// version is kept until this object is destroyed, because other threads may
+/// still be executing it.
+class LLVM_ABI ProfileGuidedReoptimizer {
+public:
+  /// Returns the number of units that have been reoptimized.
+  size_t getNumReoptimizations();
+
+  ReOptimizeLayer::AddProfilerFunc addProfilerFunc();
+  ReOptimizeLayer::ReOptimizeFunc reoptimizeFunc();
+
+private:
+  std::mutex Mutex;
+  size_t NumReoptimizations = 0;
+  DenseMap<ReOptimizeLayer::ReOptMaterializationUnitID,
+           std::vector<ProfileData>>
+      UnitProfileData;
+  std::vector<ResourceTrackerSP> FirstVersions;
+};
+
+} // end namespace orc
+} // end namespace llvm
+
+#endif // LLVM_EXECUTIONENGINE_ORC_INPROCESSPGO_H
