@@ -338,6 +338,16 @@ class Test:
     def getExecPath(self):
         return self.suite.getExecPath(self.path_in_suite)
 
+    def applyXfailOptions(self, opts):
+        if not opts.xfail and not opts.xfail_not:
+            return
+        test_file = os.sep.join(self.path_in_suite)
+        full_name = self.getFullName()
+        if test_file in opts.xfail or full_name in opts.xfail:
+            self.xfails.append("*")
+        if test_file in opts.xfail_not or full_name in opts.xfail_not:
+            self.xfail_not = True
+
     def isExpectedToFail(self):
         """
         isExpectedToFail() -> bool

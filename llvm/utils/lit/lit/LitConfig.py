@@ -43,6 +43,9 @@ class LitConfig:
         per_test_coverage=False,
         gtest_sharding=True,
         update_tests=False,
+        xfail=(),
+        xfail_not=(),
+        filter_out=None,
     ):
         # The name of the test runner.
         self.progname = progname
@@ -98,6 +101,9 @@ class LitConfig:
         self.parallelism_groups = parallelism_groups
         self.per_test_coverage = per_test_coverage
         self.gtest_sharding = bool(gtest_sharding)
+        self.xfail = frozenset(filter(None, xfail))
+        self.xfail_not = frozenset(filter(None, xfail_not))
+        self.filter_out = filter_out
         self.update_tests = update_tests
         self.test_updaters = [diff_test_updater]
 
