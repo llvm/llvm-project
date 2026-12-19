@@ -791,6 +791,45 @@ private:
 };
 } // namespace
 
+namespace {
+/// A symbol file that adds a symbol, and checks from another thread whether
+/// the symbol table's mutex is locked while it does.
+class SymbolFileCheckingSymtabMutex : public SymbolFileSymtab {
+public:
+  using SymbolFileSymtab::SymbolFileSymtab;
+  bool AddOrModifySymbols(Symtab &symtab) override {
+    m_symtab_mutex_was_locked = !std::async(std::launch::async, [&symtab] {
+                                   std::unique_lock<std::recursive_mutex> lock(
+                                       symtab.GetMutex(), std::try_to_lock);
+                                   return lock.owns_lock();
+                                 }).get();
+    symtab.AddSymbol(MakeCodeSymbol(1000, "added_function"));
+    return true;
+  }
+  std::optional<bool> m_symtab_mutex_was_locked;
+};
+} // namespace
+
+// AddSymbol() doesn't lock the symbol table's mutex, and other threads can use
+// the symbol table through ObjectFile::GetSymtab(), so SymbolFileCommon locks
+// it while the symbol file adds its symbols.
+TEST_F(SymtabTest, TestSymbolFileAddsSymbolsWithTheSymtabMutexLocked) {
+  llvm::Expected<TestFile> file = TestFile::fromYaml(MakeSharedLibraryYaml(3));
+  ASSERT_THAT_EXPECTED(file, llvm::Succeeded());
+  auto module_sp = std::make_shared<Module>(file->moduleSpec());
+  ObjectFile *objfile = module_sp->GetObjectFile();
+  ASSERT_NE(objfile, nullptr);
+  SymbolFileCheckingSymtabMutex symbol_file(objfile->shared_from_this());
+  Symtab *symtab = symbol_file.GetSymtab();
+  ASSERT_NE(symtab, nullptr);
+  EXPECT_EQ(symbol_file.m_symtab_mutex_was_locked, true);
+  EXPECT_TRUE(symtab->GetState() & eSymtabStateSymbolFileAddedSymbols);
+  EXPECT_NE(symtab->FindFirstSymbolWithNameAndType(
+                ConstString("added_function"), eSymbolTypeAny,
+                Symtab::eDebugAny, Symtab::eVisibilityAny),
+            nullptr);
+}
+
 // ObjectFileWasm used to build its symbols once, with the sections, and hand
 // them over to the first symbol table, so a symbol table parsed again after
 // ObjectFile::ClearSymtab() had none.
