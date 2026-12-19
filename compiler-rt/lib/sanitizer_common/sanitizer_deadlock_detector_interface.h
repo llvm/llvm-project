@@ -33,10 +33,10 @@ struct DDLogicalThread;
 
 struct DDMutex {
 #if SANITIZER_DEADLOCK_DETECTOR_VERSION == 1
-  uptr id;
+  uptr id = 0;
   u32  stk;  // creation stack
 #elif SANITIZER_DEADLOCK_DETECTOR_VERSION == 2
-  u32              id;
+  u32 id = -1;
   u32              recursion;
   atomic_uintptr_t owner;
 #else
