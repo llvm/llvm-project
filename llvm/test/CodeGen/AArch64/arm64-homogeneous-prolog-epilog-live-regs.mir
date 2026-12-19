@@ -1,0 +1,68 @@
+# RUN: llc -mtriple=arm64-apple-ios -run-pass=aarch64-lower-homogeneous-prolog-epilog %s -o - | FileCheck %s
+#
+# A frame helper call clobbers X16 and X17 (a linker veneer may use them, and
+# the epilog helper returns through X16), and a prolog helper call clobbers LR.
+# Keep the prolog or epilog inline when one of them is live after the call.
+
+# CHECK-LABEL: name: lr_live
+# CHECK-NOT:   BL @OUTLINED_FUNCTION_PROLOG
+# CHECK-LABEL: name: x16_live
+# CHECK-NOT:   BL @OUTLINED_FUNCTION_PROLOG
+# CHECK-LABEL: name: x17_live
+# CHECK:       BL @OUTLINED_FUNCTION_PROLOG
+# CHECK-NOT:   BL @OUTLINED_FUNCTION_EPILOG
+# CHECK-LABEL: name: none_live
+# CHECK:       BL @OUTLINED_FUNCTION_PROLOG
+# CHECK:       BL @OUTLINED_FUNCTION_EPILOG
+--- |
+  define void @lr_live() minsize { ret void }
+  define void @x16_live() minsize { ret void }
+  define void @x17_live() minsize { ret void }
+  define void @none_live() minsize { ret void }
+...
+---
+name: lr_live
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $lr, $x19, $x20
+    frame-setup HOM_Prolog $lr, $fp, $x19, $x20, 16
+    $x0 = ORRXrs $xzr, $lr, 0
+    $lr, $fp, $x19, $x20 = frame-destroy HOM_Epilog
+    RET_ReallyLR implicit $x0
+...
+---
+name: x16_live
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $x0, $lr, $x19, $x20
+    $x16 = ORRXrs $xzr, $x0, 0
+    frame-setup HOM_Prolog $lr, $fp, $x19, $x20, 16
+    $x0 = ORRXrs $xzr, $x16, 0
+    $lr, $fp, $x19, $x20 = frame-destroy HOM_Epilog
+    RET_ReallyLR implicit $x0
+...
+---
+name: x17_live
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $x0, $lr, $x19, $x20
+    frame-setup HOM_Prolog $lr, $fp, $x19, $x20, 16
+    $x17 = ORRXrs $xzr, $x0, 0
+    $lr, $fp, $x19, $x20 = frame-destroy HOM_Epilog
+    $x0 = ORRXrs $xzr, $x17, 0
+    RET_ReallyLR implicit $x0
+...
+---
+name: none_live
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $x0, $lr, $x19, $x20
+    frame-setup HOM_Prolog $lr, $fp, $x19, $x20, 16
+    $lr, $fp, $x19, $x20 = frame-destroy HOM_Epilog
+    $x0 = ORRXrs $xzr, $x0, 0
+    RET_ReallyLR implicit $x0
+...
