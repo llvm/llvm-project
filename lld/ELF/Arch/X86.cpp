@@ -77,7 +77,8 @@ void X86::initTargetSpecificSections() {
   }
 }
 
-// Only needed to support relocations used by relocateNonAlloc and relocateEh.
+// Only needed to support relocations used by relocateNonAlloc and
+// preprocessRelocs.
 RelExpr X86::getRelExpr(RelType type, const Symbol &s,
                         const uint8_t *loc) const {
   switch (type) {

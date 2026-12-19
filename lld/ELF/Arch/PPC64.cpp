@@ -969,7 +969,8 @@ void PPC64::initTargetSpecificSections() {
   ctx.inputSections.push_back(ctx.in.ppc64LongBranchTarget.get());
 }
 
-// Only needed to support relocations used by relocateNonAlloc and relocateEh.
+// Only needed to support relocations used by relocateNonAlloc and
+// preprocessRelocs.
 RelExpr PPC64::getRelExpr(RelType type, const Symbol &s,
                           const uint8_t *loc) const {
   switch (type) {

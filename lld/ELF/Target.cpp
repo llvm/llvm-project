@@ -157,27 +157,10 @@ void TargetInfo::scanSection(InputSection &sec, unsigned shard) {
   scanSectionImpl(sec, rels, shard);
 }
 
-static void relocateImpl(const TargetInfo &target, InputSection &sec,
-                         uint64_t secAddr, uint8_t *buf) {
-  auto &ctx = target.ctx;
-  const unsigned bits = ctx.arg.is64 ? 64 : 32;
-  for (const Relocation &rel : sec.relocs()) {
-    uint8_t *loc = buf + rel.offset;
-    const uint64_t val = SignExtend64(
-        sec.getRelocTargetVA(ctx, rel, secAddr + rel.offset), bits);
-    if (rel.expr != R_RELAX_HINT)
-      target.relocate(loc, rel, val);
-  }
-}
-
 void TargetInfo::relocateAlloc(InputSection &sec, uint8_t *buf) const {
   uint64_t secAddr = sec.getOutputSection()->addr + sec.outSecOff;
-  relocateImpl(*this, sec, secAddr, buf);
-}
-
-// A variant of relocateAlloc that processes an EhInputSection.
-void TargetInfo::relocateEh(EhInputSection &sec, uint8_t *buf) const {
-  relocateImpl(*this, sec, sec.getRelocVA(0), buf);
+  for (const Relocation &rel : sec.relocs())
+    relocateOne(sec, buf + rel.offset, rel, secAddr + rel.offset);
 }
 
 uint64_t TargetInfo::getImageBase() const {

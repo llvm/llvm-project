@@ -107,7 +107,12 @@ public:
     relocate(loc, Relocation{R_NONE, type, 0, 0, nullptr}, val);
   }
   virtual void relocateAlloc(InputSection &sec, uint8_t *buf) const;
-  void relocateEh(EhInputSection &sec, uint8_t *buf) const;
+  void relocateOne(const InputSection &sec, uint8_t *loc, const Relocation &rel,
+                   uint64_t place) const {
+    uint64_t val = sec.getRelocTargetVA(ctx, rel, place);
+    if (rel.expr != R_RELAX_HINT)
+      relocate(loc, rel, llvm::SignExtend64(val, ctx.arg.is64 ? 64 : 32));
+  }
 
   // Do a linker relaxation pass and return true if we changed something.
   virtual bool relaxOnce(int pass) const { return false; }
