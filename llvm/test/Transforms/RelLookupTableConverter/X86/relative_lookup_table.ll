@@ -280,8 +280,9 @@ define ptr @internal_linkage(i32 %cond) {
 ; CHECK-NEXT:    [[TMP0:%.*]] = icmp ult i32 [[COND]], 3
 ; CHECK-NEXT:    br i1 [[TMP0]], label %[[SWITCH_LOOKUP:.*]], label %[[RETURN:.*]]
 ; CHECK:       [[SWITCH_LOOKUP]]:
-; CHECK-NEXT:    [[RELTABLE_SHIFT:%.*]] = shl i32 [[COND]], 2
-; CHECK-NEXT:    [[RELTABLE_INTRINSIC:%.*]] = call ptr @llvm.load.relative.i32(ptr @switch.table.internal_linkage.rel, i32 [[RELTABLE_SHIFT]])
+; CHECK-NEXT:    [[RELTABLE_INDEX:%.*]] = sext i32 [[COND]] to i64
+; CHECK-NEXT:    [[RELTABLE_SHIFT:%.*]] = shl i64 [[RELTABLE_INDEX]], 2
+; CHECK-NEXT:    [[RELTABLE_INTRINSIC:%.*]] = call ptr @llvm.load.relative.i64(ptr @switch.table.internal_linkage.rel, i64 [[RELTABLE_SHIFT]])
 ; CHECK-NEXT:    ret ptr [[RELTABLE_INTRINSIC]]
 ; CHECK:       [[RETURN]]:
 ; CHECK-NEXT:    ret ptr @d2
@@ -302,8 +303,9 @@ return:                                           ; preds = %entry
 define ptr @hidden_def(i32 %cond) {
 ; CHECK-LABEL: define ptr @hidden_def(
 ; CHECK-SAME: i32 [[COND:%.*]]) {
-; CHECK-NEXT:    [[RELTABLE_SHIFT:%.*]] = shl i32 [[COND]], 2
-; CHECK-NEXT:    [[SWITCH_LOAD:%.*]] = call ptr @llvm.load.relative.i32(ptr @switch.table.hidden.def.rel, i32 [[RELTABLE_SHIFT]])
+; CHECK-NEXT:    [[RELTABLE_INDEX:%.*]] = sext i32 [[COND]] to i64
+; CHECK-NEXT:    [[RELTABLE_SHIFT:%.*]] = shl i64 [[RELTABLE_INDEX]], 2
+; CHECK-NEXT:    [[SWITCH_LOAD:%.*]] = call ptr @llvm.load.relative.i64(ptr @switch.table.hidden.def.rel, i64 [[RELTABLE_SHIFT]])
 ; CHECK-NEXT:    ret ptr [[SWITCH_LOAD]]
 ;
   %switch.gep = getelementptr inbounds [3 x ptr], ptr @switch.table.hidden.def, i32 0, i32 %cond
@@ -314,8 +316,9 @@ define ptr @hidden_def(i32 %cond) {
 define ptr @hidden_decl(i32 %cond) {
 ; CHECK-LABEL: define ptr @hidden_decl(
 ; CHECK-SAME: i32 [[COND:%.*]]) {
-; CHECK-NEXT:    [[RELTABLE_SHIFT:%.*]] = shl i32 [[COND]], 2
-; CHECK-NEXT:    [[SWITCH_LOAD:%.*]] = call ptr @llvm.load.relative.i32(ptr @switch.table.hidden.decl.rel, i32 [[RELTABLE_SHIFT]])
+; CHECK-NEXT:    [[RELTABLE_INDEX:%.*]] = sext i32 [[COND]] to i64
+; CHECK-NEXT:    [[RELTABLE_SHIFT:%.*]] = shl i64 [[RELTABLE_INDEX]], 2
+; CHECK-NEXT:    [[SWITCH_LOAD:%.*]] = call ptr @llvm.load.relative.i64(ptr @switch.table.hidden.decl.rel, i64 [[RELTABLE_SHIFT]])
 ; CHECK-NEXT:    ret ptr [[SWITCH_LOAD]]
 ;
   %switch.gep = getelementptr inbounds [3 x ptr], ptr @switch.table.hidden.decl, i32 0, i32 %cond
@@ -343,8 +346,9 @@ define ptr @string_table(i32 %cond) {
 ; CHECK-NEXT:    [[TMP0:%.*]] = icmp ult i32 [[COND]], 3
 ; CHECK-NEXT:    br i1 [[TMP0]], label %[[SWITCH_LOOKUP:.*]], label %[[RETURN:.*]]
 ; CHECK:       [[SWITCH_LOOKUP]]:
-; CHECK-NEXT:    [[RELTABLE_SHIFT:%.*]] = shl i32 [[COND]], 2
-; CHECK-NEXT:    [[RELTABLE_INTRINSIC:%.*]] = call ptr @llvm.load.relative.i32(ptr @switch.table.string_table.rel, i32 [[RELTABLE_SHIFT]])
+; CHECK-NEXT:    [[RELTABLE_INDEX:%.*]] = sext i32 [[COND]] to i64
+; CHECK-NEXT:    [[RELTABLE_SHIFT:%.*]] = shl i64 [[RELTABLE_INDEX]], 2
+; CHECK-NEXT:    [[RELTABLE_INTRINSIC:%.*]] = call ptr @llvm.load.relative.i64(ptr @switch.table.string_table.rel, i64 [[RELTABLE_SHIFT]])
 ; CHECK-NEXT:    ret ptr [[RELTABLE_INTRINSIC]]
 ; CHECK:       [[RETURN]]:
 ; CHECK-NEXT:    ret ptr @.str.3
@@ -370,8 +374,9 @@ define ptr @string_table_holes(i32 %cond) {
 ; CHECK-NEXT:    [[TMP0:%.*]] = icmp ult i32 [[COND]], 4
 ; CHECK-NEXT:    br i1 [[TMP0]], label %[[SWITCH_LOOKUP:.*]], label %[[RETURN:.*]]
 ; CHECK:       [[SWITCH_LOOKUP]]:
-; CHECK-NEXT:    [[RELTABLE_SHIFT:%.*]] = shl i32 [[COND]], 2
-; CHECK-NEXT:    [[RELTABLE_INTRINSIC:%.*]] = call ptr @llvm.load.relative.i32(ptr @switch.table.string_table_holes.rel, i32 [[RELTABLE_SHIFT]])
+; CHECK-NEXT:    [[RELTABLE_INDEX:%.*]] = sext i32 [[COND]] to i64
+; CHECK-NEXT:    [[RELTABLE_SHIFT:%.*]] = shl i64 [[RELTABLE_INDEX]], 2
+; CHECK-NEXT:    [[RELTABLE_INTRINSIC:%.*]] = call ptr @llvm.load.relative.i64(ptr @switch.table.string_table_holes.rel, i64 [[RELTABLE_SHIFT]])
 ; CHECK-NEXT:    ret ptr [[RELTABLE_INTRINSIC]]
 ; CHECK:       [[RETURN]]:
 ; CHECK-NEXT:    ret ptr @.str.3
@@ -400,8 +405,9 @@ define void @single_value(i32 %cond)  {
 ; CHECK-NEXT:    [[TMP0:%.*]] = icmp ult i32 [[COND]], 3
 ; CHECK-NEXT:    br i1 [[TMP0]], label %[[SWITCH_LOOKUP:.*]], label %[[SW_EPILOG:.*]]
 ; CHECK:       [[SWITCH_LOOKUP]]:
-; CHECK-NEXT:    [[RELTABLE_SHIFT:%.*]] = shl i32 [[COND]], 2
-; CHECK-NEXT:    [[RELTABLE_INTRINSIC:%.*]] = call ptr @llvm.load.relative.i32(ptr @switch.table.single_value.rel, i32 [[RELTABLE_SHIFT]])
+; CHECK-NEXT:    [[RELTABLE_INDEX:%.*]] = sext i32 [[COND]] to i64
+; CHECK-NEXT:    [[RELTABLE_SHIFT:%.*]] = shl i64 [[RELTABLE_INDEX]], 2
+; CHECK-NEXT:    [[RELTABLE_INTRINSIC:%.*]] = call ptr @llvm.load.relative.i64(ptr @switch.table.single_value.rel, i64 [[RELTABLE_SHIFT]])
 ; CHECK-NEXT:    br label %[[SW_EPILOG]]
 ; CHECK:       [[SW_EPILOG]]:
 ; CHECK-NEXT:    [[STR1_0:%.*]] = phi ptr [ @.str.5, %[[ENTRY]] ], [ @.str.7, %[[SWITCH_LOOKUP]] ]
@@ -463,10 +469,11 @@ define ptr @loop_hoist(i32 %x) {
 ; CHECK-SAME: i32 [[X:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[TMP0:%.*]] = icmp sgt i32 [[X]], 1
-; CHECK-NEXT:    [[RELTABLE_SHIFT:%.*]] = shl i32 [[X]], 2
+; CHECK-NEXT:    [[RELTABLE_INDEX:%.*]] = sext i32 [[X]] to i64
+; CHECK-NEXT:    [[RELTABLE_SHIFT:%.*]] = shl i64 [[RELTABLE_INDEX]], 2
 ; CHECK-NEXT:    br i1 [[TMP0]], label %[[IF_DONE:.*]], label %[[IF_FALSE:.*]]
 ; CHECK:       [[IF_FALSE]]:
-; CHECK-NEXT:    [[RELTABLE_INTRINSIC:%.*]] = call ptr @llvm.load.relative.i32(ptr @table.rel, i32 [[RELTABLE_SHIFT]])
+; CHECK-NEXT:    [[RELTABLE_INTRINSIC:%.*]] = call ptr @llvm.load.relative.i64(ptr @table.rel, i64 [[RELTABLE_SHIFT]])
 ; CHECK-NEXT:    br label %[[IF_DONE]]
 ; CHECK:       [[IF_DONE]]:
 ; CHECK-NEXT:    [[TMP2:%.*]] = phi ptr [ @.str.10, %[[ENTRY]] ], [ [[RELTABLE_INTRINSIC]], %[[IF_FALSE]] ]
@@ -495,9 +502,10 @@ define ptr @gep_is_not_imm_followed_by_load(i32 %x) {
 ; CHECK-LABEL: define ptr @gep_is_not_imm_followed_by_load(
 ; CHECK-SAME: i32 [[X:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[RELTABLE_SHIFT:%.*]] = shl i32 [[X]], 2
+; CHECK-NEXT:    [[RELTABLE_INDEX:%.*]] = sext i32 [[X]] to i64
+; CHECK-NEXT:    [[RELTABLE_SHIFT:%.*]] = shl i64 [[RELTABLE_INDEX]], 2
 ; CHECK-NEXT:    call void @may_not_return()
-; CHECK-NEXT:    [[RELTABLE_INTRINSIC:%.*]] = call ptr @llvm.load.relative.i32(ptr @table2.rel, i32 [[RELTABLE_SHIFT]])
+; CHECK-NEXT:    [[RELTABLE_INTRINSIC:%.*]] = call ptr @llvm.load.relative.i64(ptr @table2.rel, i64 [[RELTABLE_SHIFT]])
 ; CHECK-NEXT:    ret ptr [[RELTABLE_INTRINSIC]]
 ;
 entry:

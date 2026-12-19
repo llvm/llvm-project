@@ -220,9 +220,12 @@ static void convertLookupTableUse(const LookupTableUse &UseInfo) {
 
   // Place new instruction sequence before GEP.
   Builder.SetInsertPoint(UseInfo.GEP);
-  IntegerType *IntTy = cast<IntegerType>(UseInfo.Index->getType());
-  Value *Offset = Builder.CreateShl(UseInfo.Index, ConstantInt::get(IntTy, 2),
-                                    "reltable.shift");
+  // Apply the GEP's index-width conversion before scaling to bytes.
+  auto *IntTy =
+      cast<IntegerType>(M->getDataLayout().getIndexType(UseInfo.GEP->getType()));
+  Value *Index = Builder.CreateSExtOrTrunc(UseInfo.Index, IntTy, "reltable.index");
+  Value *Offset =
+      Builder.CreateShl(Index, ConstantInt::get(IntTy, 2), "reltable.shift");
 
   // Insert the call to load.relative intrinsic before LOAD.
   // GEP might not be immediately followed by a LOAD, like it can be hoisted
@@ -230,7 +233,7 @@ static void convertLookupTableUse(const LookupTableUse &UseInfo) {
   // between.
   Builder.SetInsertPoint(UseInfo.Load);
   Function *LoadRelIntrinsic = llvm::Intrinsic::getOrInsertDeclaration(
-      M, Intrinsic::load_relative, {UseInfo.Index->getType()});
+      M, Intrinsic::load_relative, {IntTy});
 
   // Create a call to load.relative intrinsic that computes the target address
   // by adding base address (lookup table address) and relative offset.
