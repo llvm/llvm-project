@@ -192,3 +192,40 @@ body: |
   bb.2:
     S_ENDPGM 0
 ...
+
+---
+name: need_skip_cbranch_cdbgsys_or_user
+body: |
+  ; CHECK-LABEL: name: need_skip_cbranch_cdbgsys_or_user
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.1(0x40000000), %bb.3(0x40000000)
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   S_CBRANCH_EXECZ %bb.3, implicit $exec
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1:
+  ; CHECK-NEXT:   successors: %bb.2(0x40000000), %bb.3(0x40000000)
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   S_CBRANCH_CDBGSYS_OR_USER %bb.3
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.2:
+  ; CHECK-NEXT:   successors: %bb.3(0x80000000)
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   $vgpr0 = V_MOV_B32_e32 0, implicit $exec
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.3:
+  ; CHECK-NEXT:   S_ENDPGM 0
+  bb.0:
+    successors: %bb.1, %bb.3
+    S_CBRANCH_EXECZ %bb.3, implicit $exec
+
+  bb.1:
+    successors: %bb.2, %bb.3
+    S_CBRANCH_CDBGSYS_OR_USER %bb.3
+
+  bb.2:
+    successors: %bb.3
+    $vgpr0 = V_MOV_B32_e32 0, implicit $exec
+
+  bb.3:
+    S_ENDPGM 0
+...

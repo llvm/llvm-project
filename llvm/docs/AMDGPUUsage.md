@@ -2525,6 +2525,29 @@ The AMDGPU backend implements the following LLVM IR intrinsics.
     The format is a 64-bit concatenation of the MODE and TRAPSTS registers.
 * - {ref}`llvm.set.fpenv<int_set_fpenv>`
   - Sets the floating point environment to the specified state.
+* - {ref}`llvm.is.debugging.enabled <llvm.is.debugging.enabled>`
+  - Supported when the `debugging-enabled-query`
+    feature is enabled, which is the default on GFX11.5,
+    GFX12, GFX12.5, and GFX13 targets. On all other
+    subtargets, or when the feature is explicitly
+    disabled, the result is `false`.
+
+    The target-defined execution context is the current wave.
+    The result is uniform across the active lanes of that
+    wave, including when the intrinsic is executed in
+    divergent control flow. Each call remains a distinct
+    observation of the wave's debugging-enabled state.
+
+    A wave executes in debugging mode when either the
+    `COND_DBG_SYS` or `COND_DBG_USER` bit is set.
+    `COND_DBG_SYS` reflects a system-wide debugger
+    attach, while `COND_DBG_USER` reflects per-dispatch
+    launch control, configured through
+    {ref}`CDBG_USER <amdgpu-amdhsa-compute_pgm_rsrc1-gfx6-gfx12-table>`
+    in the kernel descriptor. The driver sets these
+    bits, and provides an interface allowing the user
+    mode runtime or an external debugger to control
+    the setting.
 * - llvm.amdgcn.readfirstlane
   - Provides direct access to v_readfirstlane_b32.
     Returns the value in the lowest active lane of the input operand.

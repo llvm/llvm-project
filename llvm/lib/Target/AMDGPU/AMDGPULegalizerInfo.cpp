@@ -2306,6 +2306,8 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
 
   getActionDefinitionsBuilder(G_READSTEADYCOUNTER).legalFor({S64});
 
+  getActionDefinitionsBuilder(G_IS_DEBUGGING_ENABLED).lower();
+
   getActionDefinitionsBuilder(G_FENCE)
     .alwaysLegal();
 
