@@ -4,6 +4,7 @@
 
 ; Before SPIR-V 1.3, DrawParameters requires SPV_KHR_shader_draw_parameters.
 ; RUN: llc -O0 -verify-machineinstrs -mtriple=spirv32v1.2-unknown-vulkan1.0-vertex -spirv-ext=+SPV_KHR_shader_draw_parameters %s -o - | FileCheck %s --check-prefixes=CHECK,EXT
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv32v1.2-unknown-vulkan1.0-vertex -spirv-ext=+SPV_KHR_shader_draw_parameters %s -o - -filetype=obj | spirv-val --target-env vulkan1.1 %}
 ; RUN: not llc -O0 -mtriple=spirv32v1.2-unknown-vulkan1.0-vertex %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=ERROR
 ; RUN: not llc -O0 -mtriple=spirv32v1.2-unknown-vulkan1.0-vertex -spirv-ext=-SPV_KHR_shader_draw_parameters %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=ERROR
 

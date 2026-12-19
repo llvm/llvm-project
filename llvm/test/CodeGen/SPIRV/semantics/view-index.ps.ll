@@ -4,6 +4,7 @@
 
 ; Before SPIR-V 1.3, MultiView requires SPV_KHR_multiview.
 ; RUN: llc -O0 -verify-machineinstrs -mtriple=spirv32v1.2-unknown-vulkan1.0-pixel -spirv-ext=+SPV_KHR_multiview %s -o - | FileCheck %s --check-prefixes=CHECK,EXT
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv32v1.2-unknown-vulkan1.0-pixel -spirv-ext=+SPV_KHR_multiview %s -o - -filetype=obj | spirv-val --target-env vulkan1.1 %}
 ; RUN: not llc -O0 -mtriple=spirv32v1.2-unknown-vulkan1.0-pixel %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=ERROR
 ; RUN: not llc -O0 -mtriple=spirv32v1.2-unknown-vulkan1.0-pixel -spirv-ext=-SPV_KHR_multiview %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=ERROR
 
