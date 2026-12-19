@@ -34,7 +34,7 @@ class MachOReader : public Reader {
   Error readLoadCommands(Object &O) const;
   void readSymbolTable(Object &O) const;
   void readDynamicRelocations(Object &O) const;
-  void setSymbolInRelocationInfo(Object &O) const;
+  Error setSymbolInRelocationInfo(Object &O) const;
   void readRebaseInfo(Object &O) const;
   void readBindInfo(Object &O) const;
   void readWeakBindInfo(Object &O) const;
@@ -48,7 +48,7 @@ class MachOReader : public Reader {
   void readDylibCodeSignDRs(Object &O) const;
   void readExportsTrie(Object &O) const;
   void readChainedFixups(Object &O) const;
-  void readIndirectSymbolTable(Object &O) const;
+  Error readIndirectSymbolTable(Object &O) const;
   void readSwiftVersion(Object &O) const;
 
 public:

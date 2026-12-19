@@ -140,8 +140,7 @@ struct SymbolTable {
   iterator begin() const { return iterator(Symbols.begin()); }
   iterator end() const { return iterator(Symbols.end()); }
 
-  const SymbolEntry *getSymbolByIndex(uint32_t Index) const;
-  SymbolEntry *getSymbolByIndex(uint32_t Index);
+  Expected<SymbolEntry *> getSymbolByIndex(uint32_t Index) const;
   void updateSymbols(function_ref<void(SymbolEntry &)> Callable);
   void removeSymbols(
       function_ref<bool(const std::unique_ptr<SymbolEntry> &)> ToRemove);

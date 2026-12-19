@@ -1,0 +1,143 @@
+## Check that out-of-range symbol and section indexes are reported.
+
+# RUN: yaml2obj --docnum=1 -DNUM=1 -DEXTERN=true %s -o %t.symbol.o
+# RUN: not llvm-objcopy %t.symbol.o /dev/null 2>&1 | \
+# RUN:   FileCheck %s -DFILE=%t.symbol.o --check-prefix=SYMBOL -DNUM=1 -DCOUNT=1
+
+# RUN: yaml2obj --docnum=1 -DNUM=2 -DEXTERN=false %s -o %t.section.o
+# RUN: not llvm-objcopy %t.section.o /dev/null 2>&1 | \
+# RUN:   FileCheck %s -DFILE=%t.section.o --check-prefix=SECTION -DNUM=2 -DCOUNT=1
+
+# RUN: yaml2obj --docnum=1 -DNUM=0 -DEXTERN=false %s -o %t.zero.o
+# RUN: not llvm-objcopy %t.zero.o /dev/null 2>&1 | \
+# RUN:   FileCheck %s -DFILE=%t.zero.o --check-prefix=SECTION -DNUM=0 -DCOUNT=1
+
+# RUN: yaml2obj --docnum=2 -DNEXTREL=1 %s -o %t.external
+# RUN: not llvm-objcopy %t.external /dev/null 2>&1 | \
+# RUN:   FileCheck %s -DFILE=%t.external --check-prefix=SYMBOL -DNUM=5 -DCOUNT=0
+
+# RUN: yaml2obj --docnum=2 -DNLOCREL=1 %s -o %t.local
+# RUN: not llvm-objcopy %t.local /dev/null 2>&1 | \
+# RUN:   FileCheck %s -DFILE=%t.local --check-prefix=SECTION -DNUM=6 -DCOUNT=0
+
+# RUN: yaml2obj --docnum=2 -DNINDIRECTSYMS=1 %s -o %t.indirect
+# RUN: not llvm-objcopy %t.indirect /dev/null 2>&1 | \
+# RUN:   FileCheck %s -DFILE=%t.indirect --check-prefix=SYMBOL -DNUM=7 -DCOUNT=0
+
+# SYMBOL: error: '[[FILE]]': symbol index [[NUM]] is out of range: the symbol table has [[COUNT]] entries
+# SECTION: error: '[[FILE]]': section index [[NUM]] of a relocation is out of range: the file has [[COUNT]] sections
+
+--- !mach-o
+FileHeader:
+  magic:           0xFEEDFACF
+  cputype:         0x1000007
+  cpusubtype:      0x3
+  filetype:        0x1
+  ncmds:           2
+  sizeofcmds:      176
+  flags:           0x0
+  reserved:        0x0
+LoadCommands:
+  - cmd:             LC_SEGMENT_64
+    cmdsize:         152
+    segname:         ''
+    vmaddr:          0
+    vmsize:          8
+    fileoff:         208
+    filesize:        8
+    maxprot:         7
+    initprot:        7
+    nsects:          1
+    flags:           0
+    Sections:
+      - sectname:        __data
+        segname:         __DATA
+        addr:            0x0
+        size:            8
+        offset:          0xD0
+        align:           0
+        reloff:          0xD8
+        nreloc:          1
+        flags:           0x0
+        reserved1:       0x0
+        reserved2:       0x0
+        reserved3:       0x0
+        content:         '0000000000000000'
+        relocations:
+          - address:         0x0
+            symbolnum:       [[NUM]]
+            pcrel:           false
+            length:          3
+            extern:          [[EXTERN]]
+            type:            0
+            scattered:       false
+            value:           0
+  - cmd:             LC_SYMTAB
+    cmdsize:         24
+    symoff:          224
+    nsyms:           1
+    stroff:          240
+    strsize:         4
+LinkEditData:
+  NameList:
+    - n_strx:          1
+      n_type:          0x1
+      n_sect:          0
+      n_desc:          0
+      n_value:         0
+  StringTable:
+    - ''
+    - _a
+...
+--- !mach-o
+FileHeader:
+  magic:           0xFEEDFACF
+  cputype:         0x1000007
+  cpusubtype:      0x3
+  filetype:        0xB
+  ncmds:           3
+  sizeofcmds:      176
+  flags:           0x85
+  reserved:        0x0
+LoadCommands:
+  - cmd:             LC_SEGMENT_64
+    cmdsize:         72
+    segname:         __LINKEDIT
+    vmaddr:          4096
+    vmsize:          4096
+    fileoff:         4096
+    filesize:        24
+    maxprot:         1
+    initprot:        1
+    nsects:          0
+    flags:           0
+  - cmd:             LC_SYMTAB
+    cmdsize:         24
+    symoff:          0
+    nsyms:           0
+    stroff:          4116
+    strsize:         4
+  - cmd:             LC_DYSYMTAB
+    cmdsize:         80
+    ilocalsym:       0
+    nlocalsym:       0
+    iextdefsym:      0
+    nextdefsym:      0
+    iundefsym:       0
+    nundefsym:       0
+    tocoff:          0
+    ntoc:            0
+    modtaboff:       0
+    nmodtab:         0
+    extrefsymoff:    0
+    nextrefsyms:     0
+    indirectsymoff:  4112
+    nindirectsyms:   [[NINDIRECTSYMS=0]]
+    extreloff:       4096
+    nextrel:         [[NEXTREL=0]]
+    locreloff:       4104
+    nlocrel:         [[NLOCREL=0]]
+## An external relocation to symbol 5, a local one to section 6, and an
+## indirect symbol table entry for symbol 7.
+__LINKEDIT:      000000000500000E00000000060000060700000000000000
+...

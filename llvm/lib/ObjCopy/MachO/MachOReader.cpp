@@ -265,42 +265,50 @@ void MachOReader::readDynamicRelocations(Object &O) const {
         constructRelocationInfo(MachOObj, RI->getRawDataRefImpl()));
 }
 
-void MachOReader::setSymbolInRelocationInfo(Object &O) const {
+Error MachOReader::setSymbolInRelocationInfo(Object &O) const {
   std::vector<const Section *> Sections;
   for (auto &LC : O.LoadCommands)
     for (std::unique_ptr<Section> &Sec : LC.Sections)
       Sections.push_back(Sec.get());
 
+  auto SetReferent = [&](RelocationInfo &Reloc, bool AllowAbs) -> Error {
+    if (Reloc.Scattered || Reloc.IsAddend)
+      return Error::success();
+
+    const uint32_t SymbolNum =
+        Reloc.getPlainRelocationSymbolNum(MachOObj.isLittleEndian());
+    if (Reloc.Extern) {
+      Expected<SymbolEntry *> Sym = O.SymTable.getSymbolByIndex(SymbolNum);
+      if (!Sym)
+        return Sym.takeError();
+      Reloc.Symbol = *Sym;
+      return Error::success();
+    }
+    if (AllowAbs && SymbolNum == MachO::R_ABS)
+      return Error::success();
+    if (SymbolNum < 1 || SymbolNum > Sections.size())
+      return createStringError(std::errc::invalid_argument,
+                               "section index %u of a relocation is out of "
+                               "range: the file has %zu sections",
+                               SymbolNum, Sections.size());
+    Reloc.Sec = Sections[SymbolNum - 1];
+    return Error::success();
+  };
+
   for (LoadCommand &LC : O.LoadCommands)
     for (std::unique_ptr<Section> &Sec : LC.Sections)
-      for (auto &Reloc : Sec->Relocations)
-        if (!Reloc.Scattered && !Reloc.IsAddend) {
-          const uint32_t SymbolNum =
-              Reloc.getPlainRelocationSymbolNum(MachOObj.isLittleEndian());
-          if (Reloc.Extern) {
-            Reloc.Symbol = O.SymTable.getSymbolByIndex(SymbolNum);
-          } else {
-            // FIXME: Refactor error handling in MachOReader and report an error
-            // if we encounter an invalid relocation.
-            assert(SymbolNum >= 1 && SymbolNum <= Sections.size() &&
-                   "Invalid section index.");
-            Reloc.Sec = Sections[SymbolNum - 1];
-          }
-        }
+      for (RelocationInfo &Reloc : Sec->Relocations)
+        if (Error E = SetReferent(Reloc, /*AllowAbs=*/false))
+          return E;
 
   // A local relocation may use R_ABS instead of a section number; such
   // entries have no section and are written back unchanged.
   for (std::vector<RelocationInfo> *Relocs :
        {&O.ExternalRelocations, &O.LocalRelocations})
     for (RelocationInfo &Reloc : *Relocs)
-      if (!Reloc.Scattered && !Reloc.IsAddend) {
-        const uint32_t SymbolNum =
-            Reloc.getPlainRelocationSymbolNum(MachOObj.isLittleEndian());
-        if (Reloc.Extern)
-          Reloc.Symbol = O.SymTable.getSymbolByIndex(SymbolNum);
-        else if (SymbolNum >= 1 && SymbolNum <= Sections.size())
-          Reloc.Sec = Sections[SymbolNum - 1];
-      }
+      if (Error E = SetReferent(Reloc, /*AllowAbs=*/true))
+        return E;
+  return Error::success();
 }
 
 void MachOReader::readRebaseInfo(Object &O) const {
@@ -362,18 +370,22 @@ void MachOReader::readChainedFixups(Object &O) const {
   return readLinkData(O, O.ChainedFixupsCommandIndex, O.ChainedFixups);
 }
 
-void MachOReader::readIndirectSymbolTable(Object &O) const {
+Error MachOReader::readIndirectSymbolTable(Object &O) const {
   MachO::dysymtab_command DySymTab = MachOObj.getDysymtabLoadCommand();
   constexpr uint32_t AbsOrLocalMask =
       MachO::INDIRECT_SYMBOL_LOCAL | MachO::INDIRECT_SYMBOL_ABS;
   for (uint32_t i = 0; i < DySymTab.nindirectsyms; ++i) {
     uint32_t Index = MachOObj.getIndirectSymbolTableEntry(DySymTab, i);
-    if ((Index & AbsOrLocalMask) != 0)
+    if ((Index & AbsOrLocalMask) != 0) {
       O.IndirectSymTable.Symbols.emplace_back(Index, std::nullopt);
-    else
-      O.IndirectSymTable.Symbols.emplace_back(
-          Index, O.SymTable.getSymbolByIndex(Index));
+      continue;
+    }
+    Expected<SymbolEntry *> Sym = O.SymTable.getSymbolByIndex(Index);
+    if (!Sym)
+      return Sym.takeError();
+    O.IndirectSymTable.Symbols.emplace_back(Index, *Sym);
   }
+  return Error::success();
 }
 
 void MachOReader::readSwiftVersion(Object &O) const {
@@ -405,7 +417,8 @@ Expected<std::unique_ptr<Object>> MachOReader::create() const {
     return std::move(E);
   readSymbolTable(*Obj);
   readDynamicRelocations(*Obj);
-  setSymbolInRelocationInfo(*Obj);
+  if (Error E = setSymbolInRelocationInfo(*Obj))
+    return std::move(E);
   readRebaseInfo(*Obj);
   readBindInfo(*Obj);
   readWeakBindInfo(*Obj);
@@ -417,7 +430,8 @@ Expected<std::unique_ptr<Object>> MachOReader::create() const {
   readDylibCodeSignDRs(*Obj);
   readExportsTrie(*Obj);
   readChainedFixups(*Obj);
-  readIndirectSymbolTable(*Obj);
+  if (Error E = readIndirectSymbolTable(*Obj))
+    return std::move(E);
   readSwiftVersion(*Obj);
   return std::move(Obj);
 }

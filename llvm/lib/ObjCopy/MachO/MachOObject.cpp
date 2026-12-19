@@ -21,14 +21,13 @@ Section::Section(StringRef SegName, StringRef SectName, StringRef Content)
       CanonicalName((Twine(SegName) + Twine(',') + SectName).str()),
       Content(Content) {}
 
-const SymbolEntry *SymbolTable::getSymbolByIndex(uint32_t Index) const {
-  assert(Index < Symbols.size() && "invalid symbol index");
+Expected<SymbolEntry *> SymbolTable::getSymbolByIndex(uint32_t Index) const {
+  if (Index >= Symbols.size())
+    return createStringError(std::errc::invalid_argument,
+                             "symbol index %u is out of range: the symbol "
+                             "table has %zu entries",
+                             Index, Symbols.size());
   return Symbols[Index].get();
-}
-
-SymbolEntry *SymbolTable::getSymbolByIndex(uint32_t Index) {
-  return const_cast<SymbolEntry *>(
-      static_cast<const SymbolTable *>(this)->getSymbolByIndex(Index));
 }
 
 void SymbolTable::updateSymbols(function_ref<void(SymbolEntry &)> Callable) {
