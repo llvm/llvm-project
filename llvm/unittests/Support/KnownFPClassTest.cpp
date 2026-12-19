@@ -284,4 +284,48 @@ TEST(KnownFPClassTest, BitcastNonCanonicalX87) {
   }
 }
 
+static void expectKnownBitsX87(const char *ValueName, const KnownBits &Known,
+                               const APInt &ExpectedZero,
+                               const APInt &ExpectedOne) {
+  SCOPED_TRACE(testing::Message() << "x86_fp80 " << ValueName);
+  EXPECT_EQ(ExpectedZero, Known.Zero);
+  EXPECT_EQ(ExpectedOne, Known.One);
+}
+
+TEST(KnownFPClassTest, ToKnownBitsX87) {
+  const fltSemantics &Sem = APFloat::x87DoubleExtended();
+  constexpr uint16_t AllOnesExponent = UINT16_C(0x7FFF);
+  const APInt NothingKnown = APInt::getZero(80);
+  const APInt SignBit = APInt::getSignMask(80);
+
+  // Subnormals have an all-zeros exponent and explicit integer bit.
+  // At least one fraction bit is non-zero, but no individual bit is known.
+  expectKnownBitsX87("subnormal", KnownFPClass(fcSubnormal).toKnownBits(Sem),
+                     /*ExpectedZero=*/makeX87Bits(AllOnesExponent, true, 0),
+                     /*ExpectedOne=*/NothingKnown);
+
+  // Normal values, including pseudo-denormals, have a set explicit integer bit.
+  expectKnownBitsX87("normal", KnownFPClass(fcNormal).toKnownBits(Sem),
+                     /*ExpectedZero=*/NothingKnown,
+                     /*ExpectedOne=*/makeX87Bits(0, true, 0));
+
+  // Canonical NaN shares no bits in common with non-canonical NaN.
+  expectKnownBitsX87("qnan", KnownFPClass(fcQNan).toKnownBits(Sem),
+                     /*ExpectedZero=*/NothingKnown,
+                     /*ExpectedOne=*/NothingKnown);
+  expectKnownBitsX87("snan", KnownFPClass(fcSNan).toKnownBits(Sem),
+                     /*ExpectedZero=*/NothingKnown,
+                     /*ExpectedOne=*/NothingKnown);
+
+  // We can only determine the sign bit of canonical and non-canonical NaN.
+  expectKnownBitsX87("positive nan",
+                     KnownFPClass(FPClassMask::kfcPosNan).toKnownBits(Sem),
+                     /*ExpectedZero=*/SignBit,
+                     /*ExpectedOne=*/NothingKnown);
+  expectKnownBitsX87("negative nan",
+                     KnownFPClass(FPClassMask::kfcNegNan).toKnownBits(Sem),
+                     /*ExpectedZero=*/NothingKnown,
+                     /*ExpectedOne=*/SignBit);
+}
+
 } // end anonymous namespace
