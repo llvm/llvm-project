@@ -77,6 +77,11 @@ public:
         Checker->visitObjCDecl(CD);
         return true;
       }
+
+      bool VisitFunctionDecl(const FunctionDecl *FD) override {
+        Checker->visitFunctionDecl(FD);
+        return true;
+      }
     };
 
     LocalVisitor visitor(this);
@@ -85,17 +90,107 @@ public:
     visitor.TraverseDecl(TUD);
   }
 
+  bool isUnsafeRef(QualType T) const { return isUnsafePtr(T).value_or(false); }
+
+  // Whoever constructs a stack-only view vouches for its
+  // [[clang::lifetimebound]] arguments, so the view's constructors must only
+  // make it refer to what those arguments refer to.
+  void visitFunctionDecl(const FunctionDecl *FD) const {
+    auto *Ctor = dyn_cast<CXXConstructorDecl>(FD);
+    if (!Ctor || !Ctor->doesThisDeclarationHaveABody() ||
+        Ctor->isDependentContext() || Ctor->isImplicit())
+      return;
+    if (BR->getSourceManager().isInSystemHeader(Ctor->getLocation()))
+      return;
+    visitStackOnlyViewConstructor(Ctor);
+  }
+
+  void visitStackOnlyViewConstructor(const CXXConstructorDecl *Ctor) const {
+    auto *ViewRD = Ctor->getParent();
+    // A copy or move refers to what the original does.
+    if (!unsafeViewReference(ViewRD) || Ctor->isCopyOrMoveConstructor())
+      return;
+    auto IsUnsafe = [&](QualType T) { return isUnsafeRef(T); };
+    for (auto *Init : Ctor->inits()) {
+      const Expr *Value = Init->getInit();
+      if (!Value)
+        continue;
+      if (auto *Field = Init->getMember()) {
+        QualType T = Field->getType();
+        if (T->isReferenceType()) {
+          if (IsUnsafe(T) &&
+              !isRootedInLifetimeBoundParams(Value, Ctor, IsUnsafe))
+            reportUnrootedInitializer(Ctor, Init, Field, ViewRD);
+          continue;
+        }
+        while (auto *AT = T->getAsArrayTypeUnsafe())
+          T = AT->getElementType();
+        if (findStackOnlyViewReference(getStackOnlyClass(T), IsUnsafe) &&
+            !stackOnlyViewIsRootedInLifetimeBoundParams(Value, Ctor, IsUnsafe))
+          reportUnrootedInitializer(Ctor, Init, Field, ViewRD);
+        continue;
+      }
+      const CXXRecordDecl *BaseRD = nullptr;
+      if (Init->isBaseInitializer())
+        BaseRD = Init->getBaseClass()->getAsCXXRecordDecl();
+      else if (Init->isDelegatingInitializer())
+        BaseRD = ViewRD;
+      if (findStackOnlyViewReference(BaseRD, IsUnsafe) &&
+          !stackOnlyViewIsRootedInLifetimeBoundParams(Value, Ctor, IsUnsafe))
+        reportUnrootedInitializer(Ctor, Init, nullptr, ViewRD,
+                                  Init->isDelegatingInitializer());
+    }
+  }
+
   void visitRecordDecl(const RecordDecl *RD) const {
     if (shouldSkipDecl(RD))
       return;
+
+    auto *CXXRD = dyn_cast<CXXRecordDecl>(RD);
+    if (CXXRD && CXXRD->hasDefinition() && !isStackOnlyClass(CXXRD)) {
+      // A class that can be heap-allocated must not derive from a stack-only
+      // view, or the view could outlive the scope that vouched for it.
+      for (auto &Base : CXXRD->bases()) {
+        auto *BaseRD = Base.getType()->getAsCXXRecordDecl();
+        if (auto *ViewMember = unsafeViewReference(BaseRD))
+          reportStackOnlyViewMisuse(CXXRD, BaseRD, ViewMember, RD,
+                                    /*IsBase=*/true);
+      }
+    }
 
     for (auto *Member : RD->fields())
       visitMember(Member, RD);
   }
 
+  const FieldDecl *unsafeViewReference(const CXXRecordDecl *RD) const {
+    return findStackOnlyViewReference(
+        RD, [&](QualType T) { return isUnsafePtr(T).value_or(false); });
+  }
+
   void visitMember(const FieldDecl *Member, const RecordDecl *RD) const {
     auto QT = Member->getType();
     const Type *MemberType = QT.getTypePtrOrNull();
+
+    auto *ParentRD = dyn_cast<CXXRecordDecl>(RD);
+    bool ParentIsStackOnly = isStackOnlyClass(ParentRD);
+    // A reference member of a stack-only class is as safe as a reference
+    // parameter: whoever constructs the object proves the referent outlives it.
+    if (QT->isReferenceType() && ParentIsStackOnly)
+      return;
+
+    // Embedding a stack-only view, or an array of them, in a class that can be
+    // heap-allocated would let the view outlive the scope that vouched for it.
+    if (!ParentIsStackOnly) {
+      QualType ElementType = QT;
+      while (auto *AT = ElementType->getAsArrayTypeUnsafe())
+        ElementType = AT->getElementType();
+      auto *FieldRD = ElementType->getAsCXXRecordDecl();
+      if (auto *ViewMember = unsafeViewReference(FieldRD)) {
+        reportStackOnlyViewMisuse(Member, FieldRD, ViewMember, RD,
+                                  /*IsBase=*/false);
+        return;
+      }
+    }
 
     while (MemberType) {
       auto IsUnsafePtr = isUnsafePtr(QT);
@@ -301,6 +396,76 @@ public:
     auto Report = std::make_unique<BasicBugReport>(Bug, Os.str(), BSLoc);
     Report->addRange(Member->getSourceRange());
     if (auto *EnclosingCtx = Member->getDeclContext())
+      Report->setDeclWithIssue(Decl::castFromDeclContext(EnclosingCtx));
+    BR->emitReport(std::move(Report));
+  }
+
+  void reportUnrootedInitializer(const CXXConstructorDecl *Ctor,
+                                 const CXXCtorInitializer *Init,
+                                 const FieldDecl *Field,
+                                 const CXXRecordDecl *ViewRD,
+                                 bool IsDelegating = false) const {
+    SmallString<100> Buf;
+    llvm::raw_svector_ostream Os(Buf);
+    if (IsDelegating) {
+      Os << "Constructor of stack-only view ";
+      printQuotedQualifiedName(Os, ViewRD);
+      Os << " delegates with arguments that are not [[clang::lifetimebound]] "
+            "parameters";
+    } else {
+      if (Field) {
+        Os << "Member ";
+        printQuotedName(Os, Field);
+      } else
+        Os << "Base";
+      Os << " of stack-only view ";
+      printQuotedQualifiedName(Os, ViewRD);
+      Os << " is not initialized from [[clang::lifetimebound]] parameters";
+    }
+    SourceLocation Loc = Init->getSourceLocation();
+    if (!Loc.isValid())
+      Loc = Ctor->getLocation();
+    PathDiagnosticLocation BSLoc(Loc, BR->getSourceManager());
+    auto Report = std::make_unique<BasicBugReport>(Bug, Os.str(), BSLoc);
+    Report->addRange(Init->getSourceRange());
+    Report->setDeclWithIssue(Ctor);
+    BR->emitReport(std::move(Report));
+  }
+
+  void reportStackOnlyViewMisuse(const NamedDecl *Member,
+                                 const CXXRecordDecl *ViewRD,
+                                 const FieldDecl *ViewMember,
+                                 const RecordDecl *ClassRD, bool IsBase) const {
+    SmallString<100> Buf;
+    llvm::raw_svector_ostream Os(Buf);
+    if (IsBase) {
+      Os << "Class ";
+      printQuotedQualifiedName(Os, ClassRD);
+      Os << " can be heap-allocated but derives from stack-only ";
+    } else {
+      Os << "Member variable ";
+      printQuotedName(Os, Member);
+      Os << " (of ";
+      printQuotedQualifiedName(Os, ClassRD);
+      Os << ") is a stack-only ";
+    }
+    printQuotedQualifiedName(Os, ViewRD);
+    Os << " whose member ";
+    printQuotedName(Os, ViewMember);
+    Os << " is a reference to " << Model->typeName();
+    if (auto *Pointee =
+            ViewMember->getType().getNonReferenceType()->getAsCXXRecordDecl()) {
+      Os << " ";
+      printQuotedQualifiedName(Os, Pointee);
+    }
+
+    PathDiagnosticLocation BSLoc(Member->getSourceRange().getBegin(),
+                                 BR->getSourceManager());
+    auto Report = std::make_unique<BasicBugReport>(Bug, Os.str(), BSLoc);
+    Report->addRange(Member->getSourceRange());
+    if (IsBase)
+      Report->setDeclWithIssue(Member);
+    else if (auto *EnclosingCtx = Member->getDeclContext())
       Report->setDeclWithIssue(Decl::castFromDeclContext(EnclosingCtx));
     BR->emitReport(std::move(Report));
   }
