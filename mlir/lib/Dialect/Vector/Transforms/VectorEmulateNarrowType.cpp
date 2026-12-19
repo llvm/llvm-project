@@ -2131,13 +2131,37 @@ struct RewriteExtOfBitCast : OpRewritePattern<ExtOpType> {
           rewriter, bitCastOp->getLoc(), sourceValue, runningResult, metadata);
     }
 
+    // Sign-extend the narrow value to the width of its container.
+    if constexpr (std::is_same_v<ExtOpType, arith::ExtSIOp>) {
+      unsigned narrowWidth = targetVectorType.getElementTypeBitWidth();
+      unsigned containerWidth = shuffledElementType.getIntOrFloatBitWidth();
+      if (narrowWidth < containerWidth) {
+        auto resultType = cast<VectorType>(runningResult.getType());
+        // The C++ integer width must match the vector element width.
+        // DenseElementsAttr::get rejects a 32-bit unsigned stored as i8.
+        auto shiftAttr = IntegerAttr::get(resultType.getElementType(),
+                                          containerWidth - narrowWidth);
+        auto shift = arith::ConstantOp::create(
+            rewriter, extOp.getLoc(),
+            DenseElementsAttr::get(resultType, shiftAttr));
+        runningResult = arith::ShLIOp::create(rewriter, extOp.getLoc(),
+                                              runningResult, shift);
+        runningResult = arith::ShRSIOp::create(rewriter, extOp.getLoc(),
+                                               runningResult, shift);
+      }
+    }
+
     // Finalize the rewrite.
     bool narrowing =
         cast<VectorType>(extOp.getOut().getType()).getElementTypeBitWidth() <=
         shuffledElementType.getIntOrFloatBitWidth();
     if (narrowing) {
-      rewriter.replaceOpWithNewOp<arith::TruncIOp>(
-          extOp, cast<VectorType>(extOp.getOut().getType()), runningResult);
+      if (runningResult.getType() == extOp.getOut().getType()) {
+        rewriter.replaceOp(extOp, runningResult);
+      } else {
+        rewriter.replaceOpWithNewOp<arith::TruncIOp>(
+            extOp, cast<VectorType>(extOp.getOut().getType()), runningResult);
+      }
     } else {
       rewriter.replaceOpWithNewOp<ExtOpType>(
           extOp, cast<VectorType>(extOp.getOut().getType()), runningResult);
