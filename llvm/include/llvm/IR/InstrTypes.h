@@ -2208,6 +2208,10 @@ public:
   bool bundleOperandHasAttr(unsigned OpIdx,  Attribute::AttrKind A) const {
     auto &BOI = getBundleOpInfoForOperand(OpIdx);
     auto OBU = operandBundleFromBundleOpInfo(BOI);
+    // The deopt operands of an Effekt call are the frame it returns to: the
+    // runtime shares and erases them while the frame is on Effekt's stack.
+    if (OBU.isDeoptOperandBundle() && getCallingConv() == CallingConv::Effekt)
+      return false;
     return OBU.operandHasAttr(OpIdx - BOI.Begin, A);
   }
 

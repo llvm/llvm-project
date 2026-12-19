@@ -640,6 +640,10 @@ bool CallBase::hasReadingOperandBundles() const {
 }
 
 bool CallBase::hasClobberingOperandBundles() const {
+  // The frame an Effekt call returns to may be shared and erased.
+  if (getCallingConv() == CallingConv::Effekt &&
+      getOperandBundle(LLVMContext::OB_deopt))
+    return true;
   return hasOperandBundlesOtherThan(
              {LLVMContext::OB_deopt, LLVMContext::OB_funclet,
               LLVMContext::OB_ptrauth, LLVMContext::OB_kcfi,
@@ -740,10 +744,13 @@ CaptureInfo CallBase::getCaptureInfo(unsigned OpNo) const {
   if (getIntrinsicID() == Intrinsic::assume)
     return CaptureInfo::none();
 
-  // deopt operand bundles are captures(none)
+  // deopt operand bundles are captures(none), except on Effekt calls, where
+  // they are the frame the call returns to (see bundleOperandHasAttr)
   auto &BOI = getBundleOpInfoForOperand(OpNo);
   auto OBU = operandBundleFromBundleOpInfo(BOI);
-  return OBU.isDeoptOperandBundle() ? CaptureInfo::none() : CaptureInfo::all();
+  return OBU.isDeoptOperandBundle() && getCallingConv() != CallingConv::Effekt
+             ? CaptureInfo::none()
+             : CaptureInfo::all();
 }
 
 bool CallBase::hasArgumentWithAdditionalReturnCaptureComponents() const {

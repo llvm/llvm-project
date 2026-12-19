@@ -559,6 +559,22 @@ def CC_AArch64_Effekt : CallingConv<[
   CCDelegateTo<CC_AArch64_AAPCS>
 ]>;
 
+// effektcc returns in the registers it passes arguments in, x0 first: an
+// effektcc function returns to Effekt code, which saves nothing across calls
+let Entry = 1 in
+def RetCC_AArch64_Effekt : CallingConv<[
+  CCIfType<[iPTR], CCBitConvertToType<i64>>,
+  CCIfType<[i1, i8, i16], CCPromoteToType<i32>>,
+  CCIfType<[i32], CCAssignToReg<[W0, W1, W2, W3, W4, W5, W6, W7,
+                                 W9, W10, W11, W12, W13, W14,
+                                 W22, W23, W24, W25, W26, W27, W28]>>,
+  CCIfType<[i64], CCAssignToReg<[X0, X1, X2, X3, X4, X5, X6, X7,
+                                 X9, X10, X11, X12, X13, X14,
+                                 X22, X23, X24, X25, X26, X27, X28]>>,
+  // floating point and vectors as in AAPCS
+  CCDelegateTo<RetCC_AArch64_AAPCS>
+]>;
+
 let Entry = 1 in
 def CC_AArch64_Preserve_None : CallingConv<[
   // VarArgs are only supported using the C calling convention.
