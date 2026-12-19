@@ -881,8 +881,10 @@ mlir::Value CIRGenFunction::emitLoadOfScalar(Address addr, bool isVolatile,
                    "emitLoadOfScalar Vec3 & PreserveVec3Type disabled");
   }
 
+  const bool isPackedBoolVec = ty->isPackedVectorBoolType(getContext());
   LValue atomicLValue = LValue::makeAddr(addr, ty, baseInfo, tbaaInfo);
-  if (ty->isAtomicType() || isLValueSuitableForInlineAtomic(atomicLValue))
+  if (ty->isAtomicType() ||
+      (!isPackedBoolVec && isLValueSuitableForInlineAtomic(atomicLValue)))
     return emitAtomicLoad(atomicLValue, loc).getValue();
 
   if (mlir::isa<cir::VoidType>(eltTy))
@@ -3630,17 +3632,6 @@ LValue CIRGenFunction::emitConditionalOperatorLValue(
                  survivingAddr.getAlignment());
   return makeAddrLValue(result, expr->getType(), survivingLV.getBaseInfo(),
                         survivingLV.getTBAAInfo());
-}
-
-/// An LValue is a candidate for having its loads and stores be made atomic if
-/// we are operating under /volatile:ms *and* the LValue itself is volatile and
-/// performing such an operation can be performed without a libcall.
-bool CIRGenFunction::isLValueSuitableForInlineAtomic(LValue lv) {
-  if (!cgm.getLangOpts().MSVolatile)
-    return false;
-
-  cgm.errorNYI("LValueSuitableForInlineAtomic LangOpts MSVolatile");
-  return false;
 }
 
 LValue CIRGenFunction::emitCXXTypeidLValue(const CXXTypeidExpr *e) {
