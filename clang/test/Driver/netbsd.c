@@ -338,3 +338,17 @@
 // RUN: %clang --target=riscv64-unknown-netbsd -mno-relax -### %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=RISCV-FLAGS %s
 // RISCV-FLAGS: "-X" "--no-relax"
+
+// Check that LTO links: driver passes bitcode to linker with the LTO options.
+// -B%S/Inputs/lld provides a stand-in ld.lld, so lld need not be built.
+// RUN: %clang --target=x86_64-unknown-netbsd \
+// RUN:   --sysroot=%S/Inputs/basic_netbsd_tree -fuse-ld=lld -B%S/Inputs/lld \
+// RUN:   -flto -O2 -### %s 2>&1 | FileCheck -check-prefix=LTO %s
+// RUN: %clang --target=x86_64-unknown-netbsd \
+// RUN:   --sysroot=%S/Inputs/basic_netbsd_tree -fuse-ld=lld -B%S/Inputs/lld \
+// RUN:   -flto=thin -O2 -### %s 2>&1 | FileCheck -check-prefixes=LTO,THINLTO %s
+// LTO-NOT: error:
+// LTO: "{{.*}}ld.lld{{(.exe)?}}"
+// LTO-SAME: "-plugin-opt=mcpu=x86-64"
+// LTO-SAME: "-plugin-opt=O2"
+// THINLTO-SAME: "-plugin-opt=thinlto"

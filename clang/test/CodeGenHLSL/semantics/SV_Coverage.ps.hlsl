@@ -1,10 +1,10 @@
 // RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-pixel -emit-llvm -finclude-default-header -disable-llvm-passes -o - %s | FileCheck %s --check-prefix=CHECK-DXIL
 // RUN: %clang_cc1 -triple spirv-pc-vulkan1.3-pixel -emit-llvm -finclude-default-header -disable-llvm-passes -o - %s | FileCheck %s --check-prefix=CHECK-SPIRV
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-pixel -emit-llvm -finclude-default-header -disable-llvm-passes -DTYPE=int -o - %s | FileCheck %s --check-prefix=CHECK-DXIL
+// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-pixel -emit-llvm -finclude-default-header -disable-llvm-passes -DIN_TYPE=int -o - %s | FileCheck %s --check-prefix=CHECK-DXIL
 
-// A signed declaration still uses an unsigned (U32) signature element.
-#ifndef TYPE
-#define TYPE uint
+// The input coverage accepts int or uint; the output coverage requires uint.
+#ifndef IN_TYPE
+#define IN_TYPE uint
 #endif
 
 // SV_Coverage is lowered to the SampleMask built-in. It must be an array of
@@ -15,7 +15,7 @@
 
 // CHECK-DXIL-LABEL: define void @main()
 // CHECK-SPIRV-LABEL: define void @main()
-TYPE main(TYPE c : SV_Coverage) : SV_Coverage {
+uint main(IN_TYPE c : SV_Coverage) : SV_Coverage {
   // The input coverage is read with an intrinsic, not from the signature.
   // CHECK-DXIL: %[[INPUT:.*]] = call i32 @llvm.dx.coverage()
   // CHECK-DXIL: %[[RESULT:.*]] = call i32 @_Z4main{{[ij]}}(i32 %[[INPUT]])

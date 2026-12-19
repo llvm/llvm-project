@@ -29,7 +29,10 @@ struct ElementPool {
   constexpr ElementPool() {
     ptr_ = std::allocator<std::remove_const_t<T>>().allocate(N);
     for (int i = 0; i != N; ++i)
-      std::construct_at(ptr_ + i, 42);
+      if constexpr (std::is_arithmetic_v<T>)
+        std::construct_at(ptr_ + i, static_cast<std::remove_const_t<T>>(42));
+      else
+        std::construct_at(ptr_ + i, 42);
   }
 
   constexpr T* get_ptr() { return ptr_; }

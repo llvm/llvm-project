@@ -382,8 +382,8 @@ define void @if_then_else64(ptr %out, i64 %mask, ptr %if_true, ptr %if_false) no
 ; CHECK-LE-NEXT:    bit v4.16b, v7.16b, v18.16b
 ; CHECK-LE-NEXT:    bif v0.16b, v5.16b, v19.16b
 ; CHECK-LE-NEXT:    bif v1.16b, v6.16b, v16.16b
-; CHECK-LE-NEXT:    stp q4, q3, [x0, #32]
 ; CHECK-LE-NEXT:    stp q1, q0, [x0]
+; CHECK-LE-NEXT:    stp q4, q3, [x0, #32]
 ; CHECK-LE-NEXT:    add sp, sp, #176
 ; CHECK-LE-NEXT:    ret
 ;
