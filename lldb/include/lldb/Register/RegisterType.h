@@ -15,6 +15,7 @@
 #define LLDB_REGISTER_REGISTERTYPE_H
 
 #include "lldb/lldb-enumerations.h"
+#include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/StringRef.h"
 
 #include <cstdint>
@@ -82,6 +83,10 @@ public:
   /// Return this type's fixed size in bytes, if it has one. No byte size means
   /// it depends on the target.
   virtual std::optional<uint64_t> GetByteSize() const { return std::nullopt; }
+
+  llvm::ArrayRef<const RegisterType *> GetDependencies() const {
+    return m_dependencies;
+  }
 
   /// Record borrowed types that must be emitted before this type in target XML.
   /// This does not transfer ownership or extend their lifetimes.
