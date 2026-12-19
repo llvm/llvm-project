@@ -66,6 +66,12 @@ static_assert((enum eb)2 == eb_true);
 static_assert((enum eb)-1 == eb_true);
 static_assert((enum eb)0.5 == eb_true);
 static_assert((enum eb)0 == eb_false);
+constexpr enum eb eb_c1 = (enum eb)12;
+static_assert(eb_c1 == eb_true);
+constexpr enum eb eb_c2 = (enum eb)256;
+static_assert(eb_c2 == eb_true);
+constexpr enum eb eb_c3 = (enum eb)0;
+static_assert(eb_c3 == eb_false);
 
 void f1(enum a : long b); // expected-error {{non-defining declaration of enumeration with a fixed underlying type is only permitted as a standalone declaration; missing list of enumerators?}}
                           // expected-warning@-1 {{declaration of 'enum a' will not be visible outside of this function}}
