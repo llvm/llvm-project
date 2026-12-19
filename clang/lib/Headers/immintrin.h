@@ -504,6 +504,8 @@ _storebe_i64(void * __P, long long __D) {
 #include <avx10_2_512satcvtdsintrin.h>
 #include <avx10_2_512satcvtintrin.h>
 
+#include <avx10v1aux_512intrin.h>
+#include <avx10v1auxintrin.h>
 #include <avx10v2aux_512intrin.h>
 #include <avx10v2auxintrin.h>
 
