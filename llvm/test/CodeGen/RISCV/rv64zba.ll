@@ -5090,13 +5090,27 @@ define i64 @exactashr1mul36(i64 %a) {
 ; Select one of two fields 8 bytes apart by the sign of %1. libstdc++'s
 ; _Rb_tree picks the left or right child this way for a three-way comparison.
 define ptr @srai_sh3add_select(ptr %0, i32 signext %1) nounwind {
-; CHECK-LABEL: srai_sh3add_select:
-; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    srai a1, a1, 63
-; CHECK-NEXT:    andi a1, a1, -8
-; CHECK-NEXT:    add a0, a1, a0
-; CHECK-NEXT:    ld a0, 24(a0)
-; CHECK-NEXT:    ret
+; RV64I-LABEL: srai_sh3add_select:
+; RV64I:       # %bb.0: # %entry
+; RV64I-NEXT:    srai a1, a1, 63
+; RV64I-NEXT:    andi a1, a1, -8
+; RV64I-NEXT:    add a0, a1, a0
+; RV64I-NEXT:    ld a0, 24(a0)
+; RV64I-NEXT:    ret
+;
+; RV64ZBA-LABEL: srai_sh3add_select:
+; RV64ZBA:       # %bb.0: # %entry
+; RV64ZBA-NEXT:    srai a1, a1, 63
+; RV64ZBA-NEXT:    sh3add a0, a1, a0
+; RV64ZBA-NEXT:    ld a0, 24(a0)
+; RV64ZBA-NEXT:    ret
+;
+; RV64XANDESPERF-LABEL: srai_sh3add_select:
+; RV64XANDESPERF:       # %bb.0: # %entry
+; RV64XANDESPERF-NEXT:    srai a1, a1, 63
+; RV64XANDESPERF-NEXT:    nds.lea.d a0, a0, a1
+; RV64XANDESPERF-NEXT:    ld a0, 24(a0)
+; RV64XANDESPERF-NEXT:    ret
 entry:
   %2 = icmp slt i32 %1, 0
   %3 = select i1 %2, i64 16, i64 24
@@ -5106,12 +5120,24 @@ entry:
 }
 
 define i64 @srai_sh1add(i64 %0, i64 %1) nounwind {
-; CHECK-LABEL: srai_sh1add:
-; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    srai a1, a1, 63
-; CHECK-NEXT:    andi a1, a1, -2
-; CHECK-NEXT:    add a0, a1, a0
-; CHECK-NEXT:    ret
+; RV64I-LABEL: srai_sh1add:
+; RV64I:       # %bb.0: # %entry
+; RV64I-NEXT:    srai a1, a1, 63
+; RV64I-NEXT:    andi a1, a1, -2
+; RV64I-NEXT:    add a0, a1, a0
+; RV64I-NEXT:    ret
+;
+; RV64ZBA-LABEL: srai_sh1add:
+; RV64ZBA:       # %bb.0: # %entry
+; RV64ZBA-NEXT:    srai a1, a1, 63
+; RV64ZBA-NEXT:    sh1add a0, a1, a0
+; RV64ZBA-NEXT:    ret
+;
+; RV64XANDESPERF-LABEL: srai_sh1add:
+; RV64XANDESPERF:       # %bb.0: # %entry
+; RV64XANDESPERF-NEXT:    srai a1, a1, 63
+; RV64XANDESPERF-NEXT:    nds.lea.h a0, a0, a1
+; RV64XANDESPERF-NEXT:    ret
 entry:
   %2 = ashr i64 %1, 63
   %3 = and i64 %2, -2
@@ -5120,12 +5146,24 @@ entry:
 }
 
 define i64 @srai_sh2add(i64 %0, i64 %1) nounwind {
-; CHECK-LABEL: srai_sh2add:
-; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    srai a1, a1, 63
-; CHECK-NEXT:    andi a1, a1, -4
-; CHECK-NEXT:    add a0, a1, a0
-; CHECK-NEXT:    ret
+; RV64I-LABEL: srai_sh2add:
+; RV64I:       # %bb.0: # %entry
+; RV64I-NEXT:    srai a1, a1, 63
+; RV64I-NEXT:    andi a1, a1, -4
+; RV64I-NEXT:    add a0, a1, a0
+; RV64I-NEXT:    ret
+;
+; RV64ZBA-LABEL: srai_sh2add:
+; RV64ZBA:       # %bb.0: # %entry
+; RV64ZBA-NEXT:    srai a1, a1, 63
+; RV64ZBA-NEXT:    sh2add a0, a1, a0
+; RV64ZBA-NEXT:    ret
+;
+; RV64XANDESPERF-LABEL: srai_sh2add:
+; RV64XANDESPERF:       # %bb.0: # %entry
+; RV64XANDESPERF-NEXT:    srai a1, a1, 63
+; RV64XANDESPERF-NEXT:    nds.lea.w a0, a0, a1
+; RV64XANDESPERF-NEXT:    ret
 entry:
   %2 = ashr i64 %1, 63
   %3 = and i64 %2, -4
@@ -5134,12 +5172,24 @@ entry:
 }
 
 define i64 @srai_sh3add(i64 %0, i64 %1) nounwind {
-; CHECK-LABEL: srai_sh3add:
-; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    srai a1, a1, 63
-; CHECK-NEXT:    andi a1, a1, -8
-; CHECK-NEXT:    add a0, a1, a0
-; CHECK-NEXT:    ret
+; RV64I-LABEL: srai_sh3add:
+; RV64I:       # %bb.0: # %entry
+; RV64I-NEXT:    srai a1, a1, 63
+; RV64I-NEXT:    andi a1, a1, -8
+; RV64I-NEXT:    add a0, a1, a0
+; RV64I-NEXT:    ret
+;
+; RV64ZBA-LABEL: srai_sh3add:
+; RV64ZBA:       # %bb.0: # %entry
+; RV64ZBA-NEXT:    srai a1, a1, 63
+; RV64ZBA-NEXT:    sh3add a0, a1, a0
+; RV64ZBA-NEXT:    ret
+;
+; RV64XANDESPERF-LABEL: srai_sh3add:
+; RV64XANDESPERF:       # %bb.0: # %entry
+; RV64XANDESPERF-NEXT:    srai a1, a1, 63
+; RV64XANDESPERF-NEXT:    nds.lea.d a0, a0, a1
+; RV64XANDESPERF-NEXT:    ret
 entry:
   %2 = ashr i64 %1, 63
   %3 = and i64 %2, -8
@@ -5149,12 +5199,24 @@ entry:
 
 ; A 32-bit sign mask. The shift is selected as sraiw.
 define i64 @sraiw_sh3add(i64 %0, i32 %1) nounwind {
-; CHECK-LABEL: sraiw_sh3add:
-; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    sraiw a1, a1, 31
-; CHECK-NEXT:    andi a1, a1, -8
-; CHECK-NEXT:    add a0, a1, a0
-; CHECK-NEXT:    ret
+; RV64I-LABEL: sraiw_sh3add:
+; RV64I:       # %bb.0: # %entry
+; RV64I-NEXT:    sraiw a1, a1, 31
+; RV64I-NEXT:    andi a1, a1, -8
+; RV64I-NEXT:    add a0, a1, a0
+; RV64I-NEXT:    ret
+;
+; RV64ZBA-LABEL: sraiw_sh3add:
+; RV64ZBA:       # %bb.0: # %entry
+; RV64ZBA-NEXT:    sraiw a1, a1, 31
+; RV64ZBA-NEXT:    sh3add a0, a1, a0
+; RV64ZBA-NEXT:    ret
+;
+; RV64XANDESPERF-LABEL: sraiw_sh3add:
+; RV64XANDESPERF:       # %bb.0: # %entry
+; RV64XANDESPERF-NEXT:    sraiw a1, a1, 31
+; RV64XANDESPERF-NEXT:    nds.lea.d a0, a0, a1
+; RV64XANDESPERF-NEXT:    ret
 entry:
   %2 = ashr i32 %1, 31
   %3 = sext i32 %2 to i64
@@ -5175,15 +5237,13 @@ define i64 @sext_i1_sh3add(i64 %0, i1 zeroext %1) nounwind {
 ; RV64ZBA-LABEL: sext_i1_sh3add:
 ; RV64ZBA:       # %bb.0: # %entry
 ; RV64ZBA-NEXT:    neg a1, a1
-; RV64ZBA-NEXT:    andi a1, a1, -8
-; RV64ZBA-NEXT:    add a0, a1, a0
+; RV64ZBA-NEXT:    sh3add a0, a1, a0
 ; RV64ZBA-NEXT:    ret
 ;
 ; RV64XANDESPERF-LABEL: sext_i1_sh3add:
 ; RV64XANDESPERF:       # %bb.0: # %entry
 ; RV64XANDESPERF-NEXT:    nds.bfos a1, a1, 0, 0
-; RV64XANDESPERF-NEXT:    andi a1, a1, -8
-; RV64XANDESPERF-NEXT:    add a0, a1, a0
+; RV64XANDESPERF-NEXT:    nds.lea.d a0, a0, a1
 ; RV64XANDESPERF-NEXT:    ret
 entry:
   %2 = sext i1 %1 to i64
@@ -5194,13 +5254,27 @@ entry:
 
 ; The mask has another use.
 define i64 @srai_sh3add_multiuse(i64 %0, i64 %1, ptr %2) nounwind {
-; CHECK-LABEL: srai_sh3add_multiuse:
-; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    srai a1, a1, 63
-; CHECK-NEXT:    andi a3, a1, -8
-; CHECK-NEXT:    add a0, a3, a0
-; CHECK-NEXT:    sd a1, 0(a2)
-; CHECK-NEXT:    ret
+; RV64I-LABEL: srai_sh3add_multiuse:
+; RV64I:       # %bb.0: # %entry
+; RV64I-NEXT:    srai a1, a1, 63
+; RV64I-NEXT:    andi a3, a1, -8
+; RV64I-NEXT:    add a0, a3, a0
+; RV64I-NEXT:    sd a1, 0(a2)
+; RV64I-NEXT:    ret
+;
+; RV64ZBA-LABEL: srai_sh3add_multiuse:
+; RV64ZBA:       # %bb.0: # %entry
+; RV64ZBA-NEXT:    srai a1, a1, 63
+; RV64ZBA-NEXT:    sh3add a0, a1, a0
+; RV64ZBA-NEXT:    sd a1, 0(a2)
+; RV64ZBA-NEXT:    ret
+;
+; RV64XANDESPERF-LABEL: srai_sh3add_multiuse:
+; RV64XANDESPERF:       # %bb.0: # %entry
+; RV64XANDESPERF-NEXT:    srai a1, a1, 63
+; RV64XANDESPERF-NEXT:    nds.lea.d a0, a0, a1
+; RV64XANDESPERF-NEXT:    sd a1, 0(a2)
+; RV64XANDESPERF-NEXT:    ret
 entry:
   %3 = ashr i64 %1, 63
   store i64 %3, ptr %2

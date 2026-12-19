@@ -1302,12 +1302,24 @@ define ptr @shl_add_knownbits(ptr %p, i32 %i) {
 }
 
 define i32 @srai_sh2add(i32 %0, i32 %1) nounwind {
-; CHECK-LABEL: srai_sh2add:
-; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    srai a1, a1, 31
-; CHECK-NEXT:    andi a1, a1, -4
-; CHECK-NEXT:    add a0, a1, a0
-; CHECK-NEXT:    ret
+; RV32I-LABEL: srai_sh2add:
+; RV32I:       # %bb.0: # %entry
+; RV32I-NEXT:    srai a1, a1, 31
+; RV32I-NEXT:    andi a1, a1, -4
+; RV32I-NEXT:    add a0, a1, a0
+; RV32I-NEXT:    ret
+;
+; RV32ZBA-LABEL: srai_sh2add:
+; RV32ZBA:       # %bb.0: # %entry
+; RV32ZBA-NEXT:    srai a1, a1, 31
+; RV32ZBA-NEXT:    sh2add a0, a1, a0
+; RV32ZBA-NEXT:    ret
+;
+; RV32XANDESPERF-LABEL: srai_sh2add:
+; RV32XANDESPERF:       # %bb.0: # %entry
+; RV32XANDESPERF-NEXT:    srai a1, a1, 31
+; RV32XANDESPERF-NEXT:    nds.lea.w a0, a0, a1
+; RV32XANDESPERF-NEXT:    ret
 entry:
   %2 = ashr i32 %1, 31
   %3 = and i32 %2, -4
