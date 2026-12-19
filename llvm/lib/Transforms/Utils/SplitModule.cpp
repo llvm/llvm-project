@@ -285,6 +285,13 @@ void llvm::SplitModule(
     ValueToValueMapTy VMap;
     std::unique_ptr<Module> MPart(
         CloneModule(M, VMap, [&](const GlobalValue *GV) {
+          // Every partition needs llvm.used and llvm.compiler.used. A global
+          // that a list names is retained only in a module whose own list
+          // names it. In a partition that does not define such a global, it
+          // is a declaration there.
+          if (GV->getName() == "llvm.used" ||
+              GV->getName() == "llvm.compiler.used")
+            return true;
           if (auto It = ClusterIDMap.find(GV); It != ClusterIDMap.end())
             return It->second == I;
           else
