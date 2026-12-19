@@ -1869,4 +1869,41 @@ typedef void (*GoodLockFn)(void);
 DependentFPFields<GoodLockFn> dependent_fp_fields_ok;
 DependentFPFields<int> dependent_fp_fields_bad; // expected-note {{in instantiation of template class 'FunctionPointers::DependentFPFields<int>' requested here}}
 
+// A field or a variable template is declared even if its type is ill-formed,
+// but then there is no parameter for its attribute to name.
+struct PointeeOwner {
+  Mutex gmu;
+};
+template <typename T>
+struct PointeeInvalid {
+  void (*cb)(typename T::Missing, T *g) EXCLUSIVE_LOCKS_REQUIRED(g->gmu); // \
+    // expected-error {{no type named 'Missing' in 'FunctionPointers::PointeeOwner'}}
+#if __cplusplus >= 201402L
+  template <typename U>
+  static void (*var)(typename T::Missing, T *g) EXCLUSIVE_LOCKS_REQUIRED(g->gmu); // \
+    // expected-error {{no type named 'Missing' in 'FunctionPointers::PointeeOwner'}}
+  // The same if only the type around the prototype is ill-formed.
+  template <typename U>
+  static void (*array[T::missing])(U, T *g) EXCLUSIVE_LOCKS_REQUIRED(g->gmu); // \
+    // expected-error {{no member named 'missing' in 'FunctionPointers::PointeeOwner'}}
+#endif
+};
+template struct PointeeInvalid<PointeeOwner>; // expected-note {{in instantiation of template class 'FunctionPointers::PointeeInvalid<FunctionPointers::PointeeOwner>' requested here}}
+
+// Nor is there one to name if the template's own declaration is ill-formed, be
+// it the declaration of the attribute or one that inherits it.
+template <typename T>
+struct PointeeInvalidDecl {
+  typedef void (*Fn)(int (*)[1], T *);
+  static void (*scb)(int (*)[sizeof(undeclared(1))], T *g) EXCLUSIVE_LOCKS_REQUIRED(g->gmu); // expected-error {{use of undeclared identifier 'undeclared'}}
+#if __cplusplus >= 201103L
+  void call() {
+    (void)[](void cb(T *g)() EXCLUSIVE_LOCKS_REQUIRED(g->gmu)) {}; // expected-error {{function cannot return function type 'void ()'}}
+  }
+#endif
+};
+template <typename T>
+typename PointeeInvalidDecl<T>::Fn PointeeInvalidDecl<T>::scb;
+template struct PointeeInvalidDecl<PointeeOwner>;
+
 }  // namespace FunctionPointers
