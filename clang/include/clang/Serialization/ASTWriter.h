@@ -1019,6 +1019,9 @@ private:
                               const RecordDecl *Record) override;
   void AddedManglingNumber(const Decl *D, unsigned) override;
   void AddedStaticLocalNumbers(const Decl *D, unsigned) override;
+  void
+  AddedCopyConstructorForExceptionObject(const CXXRecordDecl *RD,
+                                         const CXXConstructorDecl *CD) override;
   void AddedAnonymousNamespace(const TranslationUnitDecl *,
                                NamespaceDecl *AnonNamespace) override;
 };

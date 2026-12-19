@@ -6572,6 +6572,26 @@ void ASTWriter::AddedStaticLocalNumbers(const Decl *D, unsigned Number) {
       DeclUpdate(DeclUpdateKind::StaticLocalNumber, Number));
 }
 
+// Sema keeps the exception-object copy constructor in the ASTContext rather
+// than in the class, so tag it onto the class as an update record, as for
+// mangling numbers. Unlike those, it can be recorded for a class imported from
+// another AST file, when the throw is in a later PCH or module.
+void ASTWriter::AddedCopyConstructorForExceptionObject(
+    const CXXRecordDecl *RD, const CXXConstructorDecl *CD) {
+  if (Chain && Chain->isProcessingUpdateRecords())
+    return;
+  assert(!WritingAST && "Already writing the AST!");
+  if (!RD->isFromASTFile()) {
+    DeclUpdates[RD].push_back(
+        DeclUpdate(DeclUpdateKind::CXXCopyConstructorForExceptionObject, CD));
+    return;
+  }
+  Chain->forEachImportedKeyDecl(RD, [&](const Decl *D) {
+    DeclUpdates[D].push_back(
+        DeclUpdate(DeclUpdateKind::CXXCopyConstructorForExceptionObject, CD));
+  });
+}
+
 void ASTWriter::AddedAnonymousNamespace(const TranslationUnitDecl *TU,
                                         NamespaceDecl *AnonNamespace) {
   // If the translation unit has an anonymous namespace, and we don't already
@@ -6873,6 +6893,7 @@ void ASTWriter::WriteDeclUpdatesBlocks(ASTContext &Context,
         break;
 
       case DeclUpdateKind::CXXResolvedDtorGlobArrayDelete:
+      case DeclUpdateKind::CXXCopyConstructorForExceptionObject:
         Record.AddDeclRef(Update.getDecl());
         break;
 

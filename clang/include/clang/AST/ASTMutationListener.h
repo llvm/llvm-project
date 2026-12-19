@@ -17,6 +17,7 @@ namespace clang {
   class ClassTemplateDecl;
   class ClassTemplateSpecializationDecl;
   class ConstructorUsingShadowDecl;
+  class CXXConstructorDecl;
   class CXXDestructorDecl;
   class CXXRecordDecl;
   class Decl;
@@ -186,6 +187,16 @@ public:
   ///
   /// \param Number The static local number that was added to the Decl
   virtual void AddedStaticLocalNumbers(const Decl *D, unsigned Number) {}
+
+  /// Under the Microsoft C++ ABI, the copy constructor that the runtime uses
+  /// to copy an exception object of class type was recorded.
+  ///
+  /// \param RD The first declaration of the thrown class
+  ///
+  /// \param CD The first declaration of its copy constructor
+  virtual void
+  AddedCopyConstructorForExceptionObject(const CXXRecordDecl *RD,
+                                         const CXXConstructorDecl *CD) {}
 
   /// An anonymous namespace was added the translation unit decl
   ///

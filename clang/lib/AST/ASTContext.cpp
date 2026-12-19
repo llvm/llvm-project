@@ -14334,9 +14334,15 @@ ASTContext::getCopyConstructorForExceptionObject(CXXRecordDecl *RD) {
 
 void ASTContext::addCopyConstructorForExceptionObject(CXXRecordDecl *RD,
                                                       CXXConstructorDecl *CD) {
-  return ABI->addCopyConstructorForExceptionObject(
-      cast<CXXRecordDecl>(RD->getFirstDecl()),
-      cast<CXXConstructorDecl>(CD->getFirstDecl()));
+  RD = cast<CXXRecordDecl>(RD->getFirstDecl());
+  CD = cast<CXXConstructorDecl>(CD->getFirstDecl());
+  // Every throw of the class records the same constructor; tell the listener
+  // only the first time, so an AST file carries the record once.
+  if (ABI->getCopyConstructorForExceptionObject(RD) == CD)
+    return;
+  ABI->addCopyConstructorForExceptionObject(RD, CD);
+  if (Listener)
+    Listener->AddedCopyConstructorForExceptionObject(RD, CD);
 }
 
 void ASTContext::addTypedefNameForUnnamedTagDecl(TagDecl *TD,
