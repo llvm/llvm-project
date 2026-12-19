@@ -38,15 +38,8 @@ FloatType mlir::LLVM::detail::getFloatType(MLIRContext *context,
 }
 
 DataLayoutSpecInterface
-mlir::translateDataLayout(const llvm::DataLayout &layout,
-                          MLIRContext *context) {
-  return LLVM::detail::importDataLayout(layout, context, std::nullopt);
-}
-
-DataLayoutSpecInterface
-mlir::LLVM::detail::importDataLayout(const llvm::DataLayout &layout,
-                                     MLIRContext *context,
-                                     std::optional<Location> loc) {
+mlir::importDataLayout(const llvm::DataLayout &layout, MLIRContext *context,
+                       std::optional<Location> loc) {
   Builder builder(context);
   SmallVector<DataLayoutEntryInterface> entries;
 
@@ -65,7 +58,7 @@ mlir::LLVM::detail::importDataLayout(const llvm::DataLayout &layout,
     addType(builder.getIntegerType(spec.BitWidth),
             {inBits(spec.ABIAlign), inBits(spec.PrefAlign)});
   for (const llvm::DataLayout::PrimitiveSpec &spec : layout.getFloatSpecs()) {
-    if (FloatType type = getFloatType(context, spec.BitWidth)) {
+    if (FloatType type = LLVM::detail::getFloatType(context, spec.BitWidth)) {
       addType(type, {inBits(spec.ABIAlign), inBits(spec.PrefAlign)});
     } else if (loc) {
       emitWarning(*loc, "ignoring alignment for unsupported float width: ")

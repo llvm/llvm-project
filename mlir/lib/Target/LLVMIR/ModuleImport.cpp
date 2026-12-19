@@ -1324,13 +1324,10 @@ LogicalResult ModuleImport::convertIFuncs() {
   return success();
 }
 
-LogicalResult ModuleImport::convertDataLayout() {
-  DataLayoutSpecInterface spec = LLVM::detail::importDataLayout(
+void ModuleImport::convertDataLayout() {
+  DataLayoutSpecInterface spec = mlir::importDataLayout(
       llvmModule->getDataLayout(), context, mlirModule.getLoc());
-  if (!spec)
-    return failure();
   mlirModule->setDiscardableAttr(DLTIDialect::kDataLayoutAttrName, spec);
-  return success();
 }
 
 void ModuleImport::convertTargetTriple() {
@@ -3957,8 +3954,7 @@ OwningOpRef<ModuleOp> mlir::translateLLVMIRToModule(
                             importStructsAsLiterals);
   if (failed(moduleImport.initializeImportInterface()))
     return {};
-  if (failed(moduleImport.convertDataLayout()))
-    return {};
+  moduleImport.convertDataLayout();
   if (failed(moduleImport.convertComdats()))
     return {};
   if (failed(moduleImport.convertMetadata()))

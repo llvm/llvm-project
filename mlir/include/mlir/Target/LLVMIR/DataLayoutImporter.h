@@ -6,23 +6,14 @@
 //
 //===----------------------------------------------------------------------===//
 //
-// This file implements the translation between the LLVMIR data layout and the
-// corresponding MLIR representation.
+// This file declares helpers shared by LLVM IR module and data layout import.
 //
 //===----------------------------------------------------------------------===//
 
 #ifndef MLIR_TARGET_LLVMIR_DATALAYOUTIMPORTER_H
 #define MLIR_TARGET_LLVMIR_DATALAYOUTIMPORTER_H
 
-#include "mlir/IR/Location.h"
-#include <optional>
-
-namespace llvm {
-class DataLayout;
-} // namespace llvm
-
 namespace mlir {
-class DataLayoutSpecInterface;
 class FloatType;
 class MLIRContext;
 
@@ -30,12 +21,6 @@ namespace LLVM::detail {
 /// Returns a supported MLIR floating point type of the given bit width or
 /// null if the bit width is not supported.
 FloatType getFloatType(MLIRContext *context, unsigned width);
-
-/// Translate the same properties as mlir::translateDataLayout. If provided,
-/// use `loc` to warn about omitted properties.
-DataLayoutSpecInterface importDataLayout(const llvm::DataLayout &layout,
-                                         MLIRContext *context,
-                                         std::optional<Location> loc);
 } // namespace LLVM::detail
 } // namespace mlir
 

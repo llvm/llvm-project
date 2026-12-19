@@ -81,7 +81,7 @@ public:
 
   /// Converts the data layout of the LLVM module to an MLIR data layout
   /// specification.
-  LogicalResult convertDataLayout();
+  void convertDataLayout();
 
   /// Converts target triple of the LLVM module to an MLIR target triple
   /// specification.
