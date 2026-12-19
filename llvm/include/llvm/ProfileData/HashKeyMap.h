@@ -83,20 +83,20 @@ public:
   }
 
   iterator find(const original_key_type &Key) {
-    auto It = base_type::find(hash_value(Key));
-    if (It != base_type::end())
-      return It;
-    return base_type::end();
+    if (base_type::empty())
+      return base_type::end();
+    return base_type::find(hash_value(Key));
   }
 
   const_iterator find(const original_key_type &Key) const {
-    auto It = base_type::find(hash_value(Key));
-    if (It != base_type::end())
-      return It;
-    return base_type::end();
+    if (base_type::empty())
+      return base_type::end();
+    return base_type::find(hash_value(Key));
   }
 
   mapped_type lookup(const original_key_type &Key) const {
+    if (base_type::empty())
+      return mapped_type();
     auto It = base_type::find(hash_value(Key));
     if (It != base_type::end())
       return It->second;
@@ -104,6 +104,8 @@ public:
   }
 
   size_t count(const original_key_type &Key) const {
+    if (base_type::empty())
+      return 0;
     return base_type::count(hash_value(Key));
   }
 

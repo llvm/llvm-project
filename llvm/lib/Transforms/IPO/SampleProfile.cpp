@@ -44,6 +44,7 @@
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/IR/BasicBlock.h"
+#include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/DebugLoc.h"
 #include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/Function.h"
@@ -1895,8 +1896,13 @@ bool SampleProfileLoader::doInitialization(Module &M,
   InlineOpts =
       SampleProfileLoaderPass::getInlineOptions(Ctx.getLibraryOptions(), {});
 
+  const bool UseContextCache =
+      EnableFSDiscriminator &&
+      LTOPhase != ThinOrFullLTOPhase::ThinLTOPreLink &&
+      LTOPhase != ThinOrFullLTOPhase::FullLTOPreLink;
   auto ReaderOrErr = SampleProfileReader::create(
-      Filename, Ctx, *FS, FSDiscriminatorPass::Base, RemappingFilename);
+      Filename, Ctx, *FS, FSDiscriminatorPass::Base, RemappingFilename,
+      UseContextCache);
   if (std::error_code EC = ReaderOrErr.getError()) {
     std::string Msg = "Could not open profile: " + EC.message();
     Ctx.diagnose(DiagnosticInfoSampleProfile(Filename, Msg));
@@ -1904,6 +1910,8 @@ bool SampleProfileLoader::doInitialization(Module &M,
   }
   Reader = std::move(ReaderOrErr.get());
   Reader->setSkipFlatProf(LTOPhase == ThinOrFullLTOPhase::ThinLTOPostLink);
+  if (llvm::all_of(M, [](const Function &F) { return F.isDeclaration(); }))
+    Reader->setSkipProfilePayloads(true);
   // set module before reading the profile so reader may be able to only
   // read the function profiles which are used by the current module.
   Reader->setModule(&M);
@@ -2335,21 +2343,13 @@ bool SampleProfileLoader::runOnFunction(Function &F,
   // If ProfileAccurateForSymsInList is enabled, PSL is used to treat
   // old functions without samples being cold, without having to worry
   // about new and hot functions being mistakenly treated as cold.
-  if (ProfAccForSymsInList) {
-    // Initialize the entry count to 0 for functions in the list.
-    if (PSL->contains(F.getName()))
-      initialEntryCount = 0;
-
-    // Function in the symbol list but without sample will be regarded as
-    // cold. To minimize the potential negative performance impact it could
-    // have, we want to be a little conservative here saying if a function
-    // shows up in the profile, no matter as outline function, inline instance
-    // or call targets, treat the function as not being cold. This will handle
-    // the cases such as most callsites of a function are inlined in sampled
-    // binary but not inlined in current build (because of source code drift,
-    // imprecise debug information, or the callsites are all cold individually
-    // but not cold accumulatively...), so the outline function showing up as
-    // cold in sampled binary will actually not be cold after current build.
+  if (ProfAccForSymsInList && !F.getEntryCount() &&
+      PSL->contains(F.getName())) {
+    // Initialize the entry count to 0 for functions in the list, unless the
+    // function also appears in the profile (as an outline function, inline
+    // instance, or call target), in which case keep it unknown (-1) to avoid
+    // marking drifted or mostly-inlined functions cold.
+    initialEntryCount = 0;
     StringRef CanonName = FunctionSamples::getCanonicalFnName(F);
     if (FunctionSamples::UseMD5
             ? Reader->contains(
@@ -2372,7 +2372,7 @@ bool SampleProfileLoader::runOnFunction(Function &F,
     Samples = Reader->getSamplesFor(F);
     // Try search in previously inlined functions that were split or duplicated
     // into base.
-    if (!Samples) {
+    if (!Samples && !OutlineFunctionSamples.empty()) {
       StringRef CanonName = FunctionSamples::getCanonicalFnName(F);
       auto It = OutlineFunctionSamples.find(FunctionId(CanonName));
       if (It != OutlineFunctionSamples.end()) {

@@ -179,7 +179,12 @@ inline uint64_t hash_value(const FunctionId &Obj) {
 template <> struct DenseMapInfo<sampleprof::FunctionId, void> {
 
   static unsigned getHashValue(const sampleprof::FunctionId &Val) {
-    return Val.getHashCode();
+    // FunctionId::equals distinguishes string-backed and hash-backed values,
+    // so use the fast non-cryptographic StringRef hash for string-backed IDs
+    // instead of MD5. sampleprof::hash_value remains MD5 for HashKeyMap.
+    if (Val.isStringRef())
+      return DenseMapInfo<StringRef>::getHashValue(Val.stringRef());
+    return DenseMapInfo<uint64_t>::getHashValue(Val.getHashCode());
   }
 
   static bool isEqual(const sampleprof::FunctionId &LHS,

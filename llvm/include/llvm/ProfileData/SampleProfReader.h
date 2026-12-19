@@ -332,6 +332,14 @@ public:
     return Remappings->lookup(FunctionName);
   }
 
+  /// Return the number of interned canonical AST nodes in the remapper.
+  size_t getNumNodes() const { return Remappings->getNumNodes(); }
+
+  /// Return the raw contents of the remapping file buffer.
+  StringRef getBufferContents() const {
+    return Buffer ? Buffer->getBuffer() : StringRef();
+  }
+
   /// Return the equivalent name in the profile for \p FunctionName if
   /// it exists.
   LLVM_ABI std::optional<StringRef> lookUpNameInProfile(StringRef FunctionName);
@@ -439,6 +447,13 @@ public:
     return getOrCreateSet(GUIDSet, *this, GetFunctionIdHash).contains(GUID);
   }
 
+  /// Return the underlying contiguous FunctionId slice when eagerly stored.
+  virtual ArrayRef<FunctionId> asArrayRef() const { return {}; }
+
+  /// Return the contiguous buffer of back-to-back NUL-terminated strings
+  /// backing a string name table, or empty if unavailable.
+  virtual StringRef getContiguousStringBuffer() const { return {}; }
+
   iterator begin() const { return iterator(this, 0); }
   iterator end() const { return iterator(this, size()); }
 
@@ -491,13 +506,17 @@ public:
 
 class StringSampleProfileNameTable final : public SampleProfileNameTable {
   std::vector<FunctionId> Vec;
+  StringRef RawBuffer;
+  mutable std::optional<bool> IsSorted;
   mutable std::optional<DenseSet<StringRef>> NameSet;
 
 public:
-  explicit StringSampleProfileNameTable(std::vector<FunctionId> &&Vec)
-      : Vec(std::move(Vec)) {}
-  explicit StringSampleProfileNameTable(const std::vector<FunctionId> &Vec)
-      : Vec(Vec) {}
+  explicit StringSampleProfileNameTable(std::vector<FunctionId> &&Vec,
+                                        StringRef RawBuffer = {})
+      : Vec(std::move(Vec)), RawBuffer(RawBuffer) {}
+  explicit StringSampleProfileNameTable(const std::vector<FunctionId> &Vec,
+                                        StringRef RawBuffer = {})
+      : Vec(Vec), RawBuffer(RawBuffer) {}
 
   size_t size() const override { return Vec.size(); }
 
@@ -506,7 +525,21 @@ public:
     return Vec[Idx];
   }
 
+  ArrayRef<FunctionId> asArrayRef() const override { return Vec; }
+
+  StringRef getContiguousStringBuffer() const override { return RawBuffer; }
+
   bool contains(StringRef Key) const override {
+    if (!IsSorted)
+      IsSorted = llvm::is_sorted(Vec, [](FunctionId A, FunctionId B) {
+        return A.stringRef() < B.stringRef();
+      });
+    if (*IsSorted) {
+      auto It = llvm::lower_bound(Vec, Key, [](FunctionId A, StringRef B) {
+        return A.stringRef() < B;
+      });
+      return It != Vec.end() && It->stringRef() == Key;
+    }
     return getOrCreateSet(NameSet, Vec, GetFunctionIdString).contains(Key);
   }
 };
@@ -688,10 +721,12 @@ public:
   /// Create a sample profile reader appropriate to the file format.
   /// Create a remapper underlying if RemapFilename is not empty.
   /// Parameter P specifies the FSDiscriminatorPass.
+  /// When UseContextCache is true, ExtBinary readers share immutable file
+  /// buffers, decompressed sections, and parsed tables on \p C across passes.
   LLVM_ABI static ErrorOr<std::unique_ptr<SampleProfileReader>>
   create(StringRef Filename, LLVMContext &C, vfs::FileSystem &FS,
          FSDiscriminatorPass P = FSDiscriminatorPass::Base,
-         StringRef RemapFilename = "");
+         StringRef RemapFilename = "", bool UseContextCache = false);
 
   /// Create a sample profile reader from the supplied memory buffer.
   /// Create a remapper underlying if RemapFilename is not empty.
@@ -732,6 +767,11 @@ public:
     return {SampleProfileNameTable::iterator(),
             SampleProfileNameTable::iterator()};
   }
+  /// Return the contiguous FunctionId array for the name table, if available.
+  virtual ArrayRef<FunctionId> getNameTableEntries() const { return {}; }
+  /// Return the contiguous buffer of NUL-terminated strings backing the name
+  /// table, if available.
+  virtual StringRef getNameTableBuffer() const { return {}; }
   virtual bool dumpSectionInfo(raw_ostream &OS = dbgs()) { return false; };
   virtual bool contains(StringRef Key) const { return false; }
   virtual bool contains(uint64_t GUID) const { return false; }
@@ -759,6 +799,23 @@ public:
 
   /// Don't read profile without context if the flag is set.
   void setSkipFlatProf(bool Skip) { SkipFlatProf = Skip; }
+
+  /// Skip reading the profile symbol list section in ExtBinary mode.
+  void setSkipProfileSymbolList(bool Skip) { SkipProfileSymbolList = Skip; }
+
+  /// Skip reading remaining ExtBinary section payloads once the summary shows
+  /// the profile does not carry flow-sensitive discriminators.
+  void setSkipNonFSProfile(bool Skip) { SkipNonFSProfile = Skip; }
+
+  /// Skip reading all non-summary ExtBinary section payloads (preserving
+  /// observable section-header flags), e.g. when a module has no defined
+  /// functions.
+  void setSkipProfilePayloads(bool Skip) { SkipProfilePayloads = Skip; }
+
+  /// Skip function declarations when collecting functions from the module for
+  /// on-demand ExtBinary profile loading (e.g. MIRProfileLoader, which only
+  /// queries profiles for defined MachineFunctions).
+  void setSkipDeclarations(bool Skip) { SkipDeclarations = Skip; }
 
   /// Return whether any name in the profile contains ".__uniq." suffix.
   virtual bool hasUniqSuffix() { return false; }
@@ -882,6 +939,20 @@ protected:
   /// If SkipFlatProf is true, skip functions marked with !Flat in text mode or
   /// sections with SecFlagFlat flag in ExtBinary mode.
   bool SkipFlatProf = false;
+
+  /// If true, skip reading SecProfileSymbolList in ExtBinary mode.
+  bool SkipProfileSymbolList = false;
+
+  /// If true, skip remaining ExtBinary section payloads when the profile
+  /// summary indicates the profile is not flow-sensitive.
+  bool SkipNonFSProfile = false;
+
+  /// If true, skip all non-summary ExtBinary section payloads while preserving
+  /// observable section-header flags.
+  bool SkipProfilePayloads = false;
+
+  /// If true, collectFuncsFromModule() skips function declarations.
+  bool SkipDeclarations = false;
 };
 
 class LLVM_ABI SampleProfileReaderText : public SampleProfileReader {
@@ -929,6 +1000,14 @@ public:
       return {SampleProfileNameTable::iterator(),
               SampleProfileNameTable::iterator()};
     return {NameTable->begin(), NameTable->end()};
+  }
+
+  ArrayRef<FunctionId> getNameTableEntries() const override {
+    return NameTable ? NameTable->asArrayRef() : ArrayRef<FunctionId>();
+  }
+
+  StringRef getNameTableBuffer() const override {
+    return NameTable ? NameTable->getContiguousStringBuffer() : StringRef();
   }
 
   bool contains(StringRef Key) const override {
@@ -995,8 +1074,10 @@ protected:
   ErrorOr<SampleContextFrames> readContextFromTable(size_t *RetIdx = nullptr);
 
   /// Read a context indirectly via the CSNameTable if the profile has context,
-  /// otherwise same as readStringFromTable, also return its hash value.
-  ErrorOr<std::pair<SampleContext, uint64_t>> readSampleContextFromTable();
+  /// otherwise same as readStringFromTable. When \p ComputeHash is true, also
+  /// return its (lazily cached) MD5 hash value; otherwise return 0.
+  ErrorOr<std::pair<SampleContext, uint64_t>>
+  readSampleContextFromTable(bool ComputeHash = true);
 
   /// Read all virtual functions' vtable access counts for \p FProfile.
   std::error_code readCallsiteVTableProf(FunctionSamples &FProfile);
@@ -1013,7 +1094,7 @@ protected:
   const uint8_t *End = nullptr;
 
   /// Function name table.
-  std::unique_ptr<SampleProfileNameTable> NameTable;
+  std::shared_ptr<SampleProfileNameTable> NameTable;
 
   /// CSNameTable is used to save full context vectors. It is the backing buffer
   /// for SampleContextFrames.
@@ -1022,7 +1103,7 @@ protected:
   /// Table to cache MD5 values of sample contexts corresponding to
   /// readSampleContextFromTable(), used to index into Profiles or
   /// FuncOffsetTable.
-  std::vector<uint64_t> MD5SampleContextTable;
+  std::shared_ptr<std::vector<uint64_t>> MD5SampleContextTable;
 
   /// The starting address of the table of MD5 values of sample contexts. For
   /// fixed length MD5 non-CS profile it is same as MD5NameMemStart because
@@ -1159,15 +1240,38 @@ private:
 /// commonly used sections of a profile in extensible binary format. It is
 /// possible to define other types of profile inherited from
 /// SampleProfileReaderExtBinaryBase/SampleProfileWriterExtBinaryBase.
+struct ExtBinaryProfileCacheEntry;
+
 class LLVM_ABI SampleProfileReaderExtBinaryBase
     : public SampleProfileReaderBinary {
 private:
   std::error_code decompressSection(const uint8_t *SecStart,
                                     const uint64_t SecSize,
+                                    BumpPtrAllocator &Alloc,
                                     const uint8_t *&DecompressBuf,
                                     uint64_t &DecompressBufSize);
 
+  struct PendingCompressedSection {
+    const uint8_t *SecStart = nullptr;
+    uint64_t SecSize = 0;
+    uint64_t FileOffset = 0;
+    bool CacheSection = false;
+  };
+
+  /// Decompress PendingProfileSec on first demand and update ProfileSecRange,
+  /// Start, Data, and End.
+  std::error_code ensureProfileSectionDecompressed(const uint8_t *&Start);
+
   BumpPtrAllocator Allocator;
+  std::shared_ptr<ExtBinaryProfileCacheEntry> SharedCache;
+  PendingCompressedSection PendingProfileSec;
+  uint64_t CurrentFuncOffsetSecOffset = UINT64_MAX;
+  uint64_t LastScannedFuncOffsetSecOffset = UINT64_MAX;
+  const SampleProfileMap *LastScannedProfiles = nullptr;
+  size_t LastScannedRemapperNodes = 0;
+  bool HasLastRemapperScan = false;
+  bool HasDoneIncrementalRead = false;
+  bool CacheCurrentSection = false;
 
 protected:
   std::vector<SecHdrTableEntry> SecHdrTable;
@@ -1206,14 +1310,16 @@ protected:
 
   std::unique_ptr<ProfileSymbolList> ProfSymList;
 
+  using FuncOffsetListTy = std::vector<std::pair<SampleContext, uint64_t>>;
+
   /// The table mapping from a function context's MD5 to the offset of its
   /// FunctionSample towards file start.
   /// At most one of FuncOffsetTable and FuncOffsetList is populated.
-  std::optional<SampleProfileFuncOffsetTable> FuncOffsetTable;
+  std::shared_ptr<SampleProfileFuncOffsetTable> FuncOffsetTable;
 
   /// The list version of FuncOffsetTable. This is used if every entry is
   /// being accessed.
-  std::vector<std::pair<SampleContext, uint64_t>> FuncOffsetList;
+  std::shared_ptr<FuncOffsetListTy> FuncOffsetList;
 
   /// The set containing the functions to use when compiling a module.
   DenseSet<StringRef> FuncsToUse;
@@ -1222,7 +1328,14 @@ public:
   SampleProfileReaderExtBinaryBase(std::unique_ptr<MemoryBuffer> B,
                                    LLVMContext &C, SampleProfileFormat Format)
       : SampleProfileReaderBinary(std::move(B), C, Format) {
-    FuncOffsetTable.emplace(InMemoryMode);
+    FuncOffsetTable =
+        std::make_shared<SampleProfileFuncOffsetTable>(InMemoryMode);
+    FuncOffsetList = std::make_shared<FuncOffsetListTy>();
+  }
+
+  /// Attach an LLVMContext-scoped shared cache entry for this profile file.
+  void setSharedCache(std::shared_ptr<ExtBinaryProfileCacheEntry> Cache) {
+    SharedCache = std::move(Cache);
   }
 
   /// Read sample profiles in extensible format from the associated file.

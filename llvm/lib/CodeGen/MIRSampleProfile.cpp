@@ -280,7 +280,7 @@ bool MIRProfileLoader::doInitialization(Module &M) {
   auto &Ctx = M.getContext();
 
   auto ReaderOrErr = sampleprof::SampleProfileReader::create(
-      Filename, Ctx, *FS, P, RemappingFilename);
+      Filename, Ctx, *FS, P, RemappingFilename, /*UseContextCache=*/true);
   if (std::error_code EC = ReaderOrErr.getError()) {
     std::string Msg = "Could not open profile: " + EC.message();
     Ctx.diagnose(DiagnosticInfoSampleProfile(Filename, Msg));
@@ -288,6 +288,11 @@ bool MIRProfileLoader::doInitialization(Module &M) {
   }
 
   Reader = std::move(ReaderOrErr.get());
+  Reader->setSkipProfileSymbolList(true);
+  Reader->setSkipNonFSProfile(true);
+  Reader->setSkipDeclarations(true);
+  if (llvm::all_of(M, [](const Function &F) { return F.isDeclaration(); }))
+    Reader->setSkipProfilePayloads(true);
   Reader->setModule(&M);
   ProfileIsValid = (Reader->read() == sampleprof_error::success);
 
