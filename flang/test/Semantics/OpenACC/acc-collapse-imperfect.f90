@@ -7,7 +7,7 @@ subroutine trailing_parallel_loop()
   integer :: i, j
   integer, parameter :: n = 4, m = 3
   real :: a(n, m), e(n)
-  !ERROR: Not enough perfectly nested loops for COLLAPSE(2) clause, found 1, expected 1 more
+  !ERROR: Not enough perfectly nested loops for COLLAPSE(2) clause, found 1, expected 1 more; use COLLAPSE(FORCE:n) if the intervening code may execute more than once per outer iteration
   !$acc parallel loop collapse(2)
   do i = 1, n
     do j = 1, m
@@ -21,7 +21,7 @@ subroutine trailing_kernels_loop()
   integer :: i, j
   integer, parameter :: n = 4, m = 3
   real :: a(n, m), e(n)
-  !ERROR: Not enough perfectly nested loops for COLLAPSE(2) clause, found 1, expected 1 more
+  !ERROR: Not enough perfectly nested loops for COLLAPSE(2) clause, found 1, expected 1 more; use COLLAPSE(FORCE:n) if the intervening code may execute more than once per outer iteration
   !$acc kernels loop collapse(2)
   do i = 1, n
     do j = 1, m
@@ -36,7 +36,7 @@ subroutine trailing_loop()
   integer, parameter :: n = 4, m = 3
   real :: a(n, m), e(n)
   !$acc parallel
-  !ERROR: Not enough perfectly nested loops for COLLAPSE(2) clause, found 1, expected 1 more
+  !ERROR: Not enough perfectly nested loops for COLLAPSE(2) clause, found 1, expected 1 more; use COLLAPSE(FORCE:n) if the intervening code may execute more than once per outer iteration
   !$acc loop collapse(2)
   do i = 1, n
     do j = 1, m
@@ -51,7 +51,7 @@ subroutine trailing_middle_level()
   integer :: i, j, k
   integer, parameter :: n = 4
   real :: a(n, n, n), e(n, n)
-  !ERROR: Not enough perfectly nested loops for COLLAPSE(3) clause, found 2, expected 1 more
+  !ERROR: Not enough perfectly nested loops for COLLAPSE(3) clause, found 2, expected 1 more; use COLLAPSE(FORCE:n) if the intervening code may execute more than once per outer iteration
   !$acc parallel loop collapse(3)
   do i = 1, n
     do j = 1, n
