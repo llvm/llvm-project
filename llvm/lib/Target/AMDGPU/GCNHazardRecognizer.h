@@ -85,7 +85,7 @@ private:
   // Loop info for V_NOP hoisting, passed from the pass manager.
   MachineLoopInfo *MLI = nullptr;
 
-  bool RunLdsBranchVmemWARHazardFixup;
+  std::optional<bool> RunLdsBranchVmemWARHazardFixup;
 
   //===--------------------------------------------------------------------===//
   // WMMA Co-execution Window State

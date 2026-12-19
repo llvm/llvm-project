@@ -62,9 +62,6 @@ static cl::opt<unsigned, false, MFMAPaddingRatioParser>
 // Hazard Recognizer Implementation
 //===----------------------------------------------------------------------===//
 
-static bool shouldRunLdsBranchVmemWARHazardFixup(const MachineFunction &MF,
-                                                 const GCNSubtarget &ST);
-
 GCNHazardRecognizer::GCNHazardRecognizer(
     const MachineFunction &MF, GCNHazardRecognizer::OperatingMode Mode,
     MachineLoopInfo *MLI)
@@ -73,7 +70,6 @@ GCNHazardRecognizer::GCNHazardRecognizer(
       TRI(TII.getRegisterInfo()), TSchedModel(TII.getSchedModel()), MLI(MLI),
       ClauseUses(TRI.getNumRegUnits()), ClauseDefs(TRI.getNumRegUnits()) {
   MaxLookAhead = MF.getRegInfo().isPhysRegUsed(AMDGPU::AGPR0) ? 19 : 5;
-  RunLdsBranchVmemWARHazardFixup = shouldRunLdsBranchVmemWARHazardFixup(MF, ST);
   LLVM_DEBUG({
     if (isPreRA())
       dbgs() << "  PreRA hazard recognizer: " << MF.getName() << "\n";
@@ -2222,6 +2218,9 @@ static bool isStoreCountWaitZero(const MachineInstr &I) {
 
 bool GCNHazardRecognizer::fixLdsBranchVmemWARHazard(MachineInstr *MI) {
   if (!RunLdsBranchVmemWARHazardFixup)
+    RunLdsBranchVmemWARHazardFixup =
+        shouldRunLdsBranchVmemWARHazardFixup(MF, ST);
+  if (!*RunLdsBranchVmemWARHazardFixup)
     return false;
 
   assert(ST.hasLdsBranchVmemWARHazard());
