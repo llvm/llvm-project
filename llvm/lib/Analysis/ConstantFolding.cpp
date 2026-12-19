@@ -333,8 +333,11 @@ Constant *FoldBitCast(Constant *C, Type *DestTy, const DataLayout &DL) {
         IntegerType::get(C->getContext(), ByteWidth), NumSrcElt);
     // Ask IR to do the conversion now that #elts line up.
     C = ConstantExpr::getBitCast(C, SrcIVTy);
+    // A zero byte splat folds to a ConstantAggregateZero. Its elements are
+    // still readable by getAggregateElement in the packing loop below.
     assert((isa<ConstantVector>(C) || // FIXME: Remove ConstantVector.
-            isa<ConstantDataVector>(C) || isa<ConstantInt>(C)) &&
+            isa<ConstantDataVector>(C) || isa<ConstantInt>(C) ||
+            isa<ConstantAggregateZero>(C)) &&
            "Constant folding cannot fail for plain byte->int bitcast!");
   }
 
