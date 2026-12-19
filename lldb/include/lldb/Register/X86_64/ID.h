@@ -211,8 +211,12 @@ enum : uint32_t {
   dr7,
   k_last_dbr = dr7,
 
+  // Optional Segment Base Registers.
+  fs_base,
+  gs_base,
+
   // Register Counts.
-  k_num_registers,
+  k_num_registers = k_last_dbr + 1, // Legacy table without segment bases.
   k_num_gpr_registers = k_last_gpr - k_first_gpr + 1,
   k_num_fpr_registers = k_last_fpr - k_first_fpr + 1,
   k_num_avx_registers = k_last_avx - k_first_avx + 1,
@@ -223,6 +227,18 @@ enum : uint32_t {
 };
 
 } // namespace lldb_private::registers::x86_64::id
+
+namespace lldb_private::registers::x86_64::darwin {
+
+// Register IDs for Mach thread-state fields outside the CPU catalog.
+enum : uint32_t {
+  exc_trapno = id::gs_base + 1,
+  exc_err,
+  exc_faultvaddr,
+};
+
+} // namespace lldb_private::registers::x86_64::darwin
+
 namespace lldb_private::registers::x86_64::id::with_base {
 
 enum : uint32_t {
