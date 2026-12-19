@@ -21,6 +21,7 @@
 #include <__ranges/access.h>
 #include <__ranges/concepts.h>
 #include <__type_traits/is_trivially_copyable.h>
+#include <__utility/flip_comp.h>
 #include <__utility/move.h>
 #include <initializer_list>
 
@@ -55,7 +56,7 @@ struct __max {
     _LIBCPP_ASSERT_VALID_ELEMENT_ACCESS(
         __il.begin() != __il.end(), "initializer_list must contain at least one element");
 
-    auto __comp_lhs_rhs_swapped = [&](auto&& __lhs, auto&& __rhs) -> bool { return std::invoke(__comp, __rhs, __lhs); };
+    __flip_comp<_Comp&> __comp_lhs_rhs_swapped = {__comp};
     return *std::__min_element(__il.begin(), __il.end(), __comp_lhs_rhs_swapped, __proj);
   }
 
@@ -70,9 +71,7 @@ struct __max {
     _LIBCPP_ASSERT_VALID_ELEMENT_ACCESS(__first != __last, "range must contain at least one element");
 
     if constexpr (forward_range<_Rp> && !__is_cheap_to_copy<range_value_t<_Rp>>) {
-      auto __comp_lhs_rhs_swapped = [&](auto&& __lhs, auto&& __rhs) -> bool {
-        return std::invoke(__comp, __rhs, __lhs);
-      };
+      __flip_comp<_Comp&> __comp_lhs_rhs_swapped = {__comp};
       return *std::__min_element(std::move(__first), std::move(__last), __comp_lhs_rhs_swapped, __proj);
     } else {
       range_value_t<_Rp> __result = *__first;

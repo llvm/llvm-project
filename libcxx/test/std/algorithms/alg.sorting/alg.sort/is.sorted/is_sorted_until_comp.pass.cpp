@@ -185,12 +185,47 @@ test()
     }
 }
 
+struct counting_less {
+  unsigned* count_;
+  explicit counting_less(unsigned* count) : count_(count) {}
+  bool operator()(int x, int y) const {
+    ++*count_;
+    return x < y;
+  }
+};
+
+void test() {
+  const int n = 65;
+  int a[n];
+
+  // std::greater is recognized as a flipped less-than and dispatched to the vectorized
+  // implementation; check that it finds out-of-order elements at the start and in the middle.
+  for (int i = 0; i < n; ++i)
+    a[i] = (n - i) * 2;
+  assert(std::is_sorted_until(a, a + n, std::greater<int>()) == a + n);
+  a[1] = a[0] + 1;
+  assert(std::is_sorted_until(a, a + n, std::greater<int>()) == a + 1);
+  a[1] = (n - 1) * 2, a[50] = a[49] + 1;
+  assert(std::is_sorted_until(a, a + n, std::greater<int>()) == a + 50);
+
+  // A user-provided comparator must not be vectorized: it is called at most n - 1 times, and the
+  // search stops at the first out-of-order element.
+  for (int i = 0; i < n; ++i)
+    a[i] = i * 2;
+  unsigned count = 0;
+  assert(std::is_sorted_until(a, a + n, counting_less(&count)) == a + n && count <= static_cast<unsigned>(n - 1));
+  a[1] = a[0] - 1, count = 0;
+  assert(std::is_sorted_until(a, a + n, counting_less(&count)) == a + 1 && count == 1);
+}
+
 int main(int, char**)
 {
     test<forward_iterator<const int*> >();
     test<bidirectional_iterator<const int*> >();
     test<random_access_iterator<const int*> >();
     test<const int*>();
+
+    test();
 
 #if TEST_STD_VER > 17
     static_assert(test_constexpr());
