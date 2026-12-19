@@ -491,6 +491,10 @@ Makes programs 10x faster by doing Special New Thing.
   flag (see https://github.com/WebAssembly/tool-conventions/pull/267)
 * Added `@llvm.wasm.memory.copy` and `@llvm.wasm.memory.fill` intrinsics for
   the WebAssembly `memory.copy` and `memory.fill` instructions.
+* Wasm exception handling and setjmp/longjmp handling now use the
+  standardized exception handling proposal (`try_table` and `exnref`) by
+  default. Pass `-mllvm -wasm-use-legacy-eh` to use the legacy proposal
+  instead.
 
 ### Changes to the Windows Target
 
