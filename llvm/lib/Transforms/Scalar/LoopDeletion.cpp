@@ -62,10 +62,8 @@ static bool isLoopDead(Loop *L, ScalarEvolution &SE,
                        BasicBlock *ExitBlock, bool &Changed,
                        BasicBlock *Preheader, LoopInfo &LI) {
   // Make sure that all PHI entries coming from the loop are loop invariant.
-  // Because the code is in LCSSA form, any values used outside of the loop
-  // must pass through a PHI in the exit block, meaning that this check is
-  // sufficient to guarantee that no loop-variant values are used outside
-  // of the loop.
+  // LCSSA routes live-out values through exit PHIs, except for token-like
+  // values, which the caller has already checked.
   bool AllEntriesInvariant = true;
   bool AllOutgoingValuesSame = true;
   if (ExitBlock) {
@@ -388,6 +386,18 @@ breakBackedgeIfNotTaken(Loop *L, DominatorTree &DT, ScalarEvolution &SE,
   return LoopDeletionResult::Deleted;
 }
 
+/// Check for token-like values used outside the loop, including uses in
+/// unreachable blocks that isLCSSAForm() ignores.
+static bool hasLiveOutToken(const Loop *L) {
+  for (const BasicBlock *BB : L->blocks())
+    for (const Instruction &I : *BB)
+      if (I.getType()->isTokenLikeTy() &&
+          any_of(I.users(),
+                 [L](const Instruction *U) { return !L->contains(U); }))
+        return true;
+  return false;
+}
+
 /// Remove a loop if it is dead.
 ///
 /// A loop is considered dead either if it does not impact the observable
@@ -425,6 +435,14 @@ static LoopDeletionResult deleteLoopIfDead(Loop *L, DominatorTree &DT,
   // case.
   if (ExitBlock && ExitBlock->isEHPad()) {
     LLVM_DEBUG(dbgs() << "Cannot delete loop exiting to EH pad.\n");
+    return LoopDeletionResult::Unmodified;
+  }
+
+  // Token-like values cannot flow through exit PHIs. Even if the loop never
+  // executes, replacing a convergence token with poison would invalidate its
+  // convergencectrl bundle.
+  if (hasLiveOutToken(L)) {
+    LLVM_DEBUG(dbgs() << "Cannot delete loop with a live-out token value.\n");
     return LoopDeletionResult::Unmodified;
   }
 
