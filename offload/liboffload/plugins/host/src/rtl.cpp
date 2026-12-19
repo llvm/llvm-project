@@ -478,6 +478,20 @@ struct GenELF64PluginContextTy final : public PluginContextTy {
   Error initAsyncInfoImpl(GenericDeviceTy &, AsyncInfoWrapperTy &) override {
     return Plugin::success();
   }
+
+  /// Host memory is not bound to any device; serve it as the devices serve
+  /// theirs.
+  Expected<void *> allocateHostImpl(int64_t Size,
+                                    size_t /* Alignment */) override {
+    if (Size == 0)
+      return nullptr;
+    return std::malloc(Size);
+  }
+
+  Error deallocateHostImpl(void *Ptr) override {
+    std::free(Ptr);
+    return Plugin::success();
+  }
 };
 
 /// Class implementing the plugin functionalities for GenELF64.

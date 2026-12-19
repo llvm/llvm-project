@@ -894,7 +894,7 @@ Error L0DeviceTy::callGlobalCtorDtorCommon(GenericPluginTy &Plugin,
         IsCtor ? "constructors" : "destructors");
 
   auto CleanupBufferAndErr = [&](Error RetErr) {
-    if (auto Err = free(Buffer, OL_ALLOC_TYPE_DEVICE)) {
+    if (auto Err = this->free(Buffer, OL_ALLOC_TYPE_DEVICE)) {
       return joinErrors(std::move(RetErr), std::move(Err));
     }
     return RetErr;
