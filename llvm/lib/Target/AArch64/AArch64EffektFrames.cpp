@@ -235,12 +235,15 @@ bool AArch64EffektFrames::runOnMachineFunction(MachineFunction &MF) {
   const TargetRegisterInfo &TRI = *MF.getSubtarget().getRegisterInfo();
   const MachineFrameInfo &MFI = MF.getFrameInfo();
 
-  // the first instruction of each prologue
+  // the first instruction of each block with a prologue: the load/store
+  // optimizer may fold the stack adjustment of a prologue into a later store
+  // (str x8, [sp, #-8]!), past instructions that set the flags; nothing before
+  // the prologue moves the stack pointer
   SmallVector<MachineInstr *, 2> Prologues;
   for (MachineBasicBlock &MBB : MF)
     for (MachineInstr &MI : MBB)
       if (MI.getFlag(MachineInstr::FrameSetup) && !MI.isCFIInstruction()) {
-        Prologues.push_back(&MI);
+        Prologues.push_back(&MBB.front());
         break;
       }
 

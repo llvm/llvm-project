@@ -1134,6 +1134,10 @@ void PEIImpl::calculateFrameObjectOffsets(MachineFunction &MF) {
       StackAlign = TFI.getStackAlign();
     else
       StackAlign = TFI.getTransientStackAlign();
+    // effektcc frames live on Effekt's stack, which is aligned to 8 bytes (see
+    // AArch64EffektFrames.cpp)
+    if (MF.getFunction().getCallingConv() == CallingConv::Effekt)
+      StackAlign = Align(8);
 
     // If the frame pointer is eliminated, all frame offsets will be relative to
     // SP not FP. Align to MaxAlign so this works.

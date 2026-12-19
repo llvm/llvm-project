@@ -1168,7 +1168,9 @@ void AArch64AsmPrinter::emitFunctionBodyEnd() {
 
 // The sharer (or eraser) of a frame on Effekt's stack, with the C calling
 // convention: it receives the start of the frame, shares (or erases) the
-// values the layout lists, and returns the start of the next frame.
+// values the layout lists, and tail calls the sharer (or eraser) of the next
+// frame, named right before its return address. The one at the bottom of a
+// stack returns.
 void AArch64AsmPrinter::emitEffektFrameRoutine(MCSymbol *Symbol,
                                                ArrayRef<uint64_t> Layout,
                                                bool Share) {
@@ -1217,7 +1219,7 @@ void AArch64AsmPrinter::emitEffektFrameRoutine(MCSymbol *Symbol,
                        .addExpr(MCSymbolRefExpr::create(
                            GetExternalSymbolSymbol(Routine), OutContext)));
   }
-  // x0 = start + size
+  // x0 = start + size, the return address of the next frame
   if (Size >= (uint64_t(1) << 24))
     report_fatal_error("effektcc: a frame of 16 MiB or more");
   unsigned Base = Calls ? AArch64::X19 : AArch64::X0;
@@ -1240,7 +1242,22 @@ void AArch64AsmPrinter::emitEffektFrameRoutine(MCSymbol *Symbol,
                        .addReg(AArch64::LR)
                        .addReg(AArch64::SP)
                        .addImm(2));
-  EmitToStreamer(MCInstBuilder(AArch64::RET).addReg(AArch64::LR));
+  // ldr x1, [x0], #8; ldur x2, [x1, #-16 or -8]; add x1, x1, x2; br x1
+  EmitToStreamer(MCInstBuilder(AArch64::LDRXpost)
+                     .addReg(AArch64::X0)
+                     .addReg(AArch64::X1)
+                     .addReg(AArch64::X0)
+                     .addImm(8));
+  EmitToStreamer(MCInstBuilder(AArch64::LDURXi)
+                     .addReg(AArch64::X2)
+                     .addReg(AArch64::X1)
+                     .addImm(Share ? -16 : -8));
+  EmitToStreamer(MCInstBuilder(AArch64::ADDXrs)
+                     .addReg(AArch64::X1)
+                     .addReg(AArch64::X1)
+                     .addReg(AArch64::X2)
+                     .addImm(0));
+  EmitToStreamer(MCInstBuilder(AArch64::BR).addReg(AArch64::X1));
 }
 
 /// GetCPISymbol - Return the symbol for the specified constant pool entry.
