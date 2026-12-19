@@ -716,3 +716,56 @@ define i32 @loadCombine_4consecutive_4321(ptr %p) {
   %o3 = or i32 %o2, %e1
   ret i32 %o3
 }
+
+; Convert the last byte addition to a disjoint or before Reassociate can
+; mix the adjustment into the additions forming the big-endian value.
+define i64 @loadCombine_8consecutive_bswap_add(ptr %p, i64 %adjustment) {
+; CHECK-LABEL: @loadCombine_8consecutive_bswap_add(
+; CHECK-NEXT:    [[TMP1:%.*]] = load i64, ptr [[P:%.*]], align 1
+; CHECK-NEXT:    [[TMP2:%.*]] = tail call i64 @llvm.bswap.i64(i64 [[TMP1]])
+; CHECK-NEXT:    [[RESULT:%.*]] = add i64 [[TMP2]], [[ADJUSTMENT:%.*]]
+; CHECK-NEXT:    ret i64 [[RESULT]]
+;
+  %p1 = getelementptr i8, ptr %p, i64 1
+  %p2 = getelementptr i8, ptr %p, i64 2
+  %p3 = getelementptr i8, ptr %p, i64 3
+  %p4 = getelementptr i8, ptr %p, i64 4
+  %p5 = getelementptr i8, ptr %p, i64 5
+  %p6 = getelementptr i8, ptr %p, i64 6
+  %p7 = getelementptr i8, ptr %p, i64 7
+  %l0 = load i8, ptr %p
+  %l1 = load i8, ptr %p1
+  %l2 = load i8, ptr %p2
+  %l3 = load i8, ptr %p3
+  %l4 = load i8, ptr %p4
+  %l5 = load i8, ptr %p5
+  %l6 = load i8, ptr %p6
+  %l7 = load i8, ptr %p7
+
+  %e0 = zext i8 %l0 to i64
+  %e1 = zext i8 %l1 to i64
+  %e2 = zext i8 %l2 to i64
+  %e3 = zext i8 %l3 to i64
+  %e4 = zext i8 %l4 to i64
+  %e5 = zext i8 %l5 to i64
+  %e6 = zext i8 %l6 to i64
+  %e7 = zext i8 %l7 to i64
+
+  %s0 = shl i64 %e0, 56
+  %s1 = shl i64 %e1, 48
+  %s2 = shl i64 %e2, 40
+  %s3 = shl i64 %e3, 32
+  %s4 = shl i64 %e4, 24
+  %s5 = shl i64 %e5, 16
+  %s6 = shl i64 %e6, 8
+
+  %a1 = add i64 %s0, %s1
+  %a2 = add i64 %a1, %s2
+  %a3 = add i64 %a2, %s3
+  %a4 = add i64 %a3, %s4
+  %a5 = add i64 %a4, %s5
+  %a6 = add i64 %a5, %s6
+  %value = add i64 %a6, %e7
+  %result = add i64 %value, %adjustment
+  ret i64 %result
+}

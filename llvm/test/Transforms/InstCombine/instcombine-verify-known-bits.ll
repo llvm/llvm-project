@@ -23,3 +23,51 @@ bb:
   %i8 = trunc i32 %i7 to i16
   ret i16 %i8
 }
+
+declare void @sink(i8)
+
+; The first two shifts are at the recursion limit. Bit 0 of %high is zero,
+; but bit 1 may be set by %s1.
+define i8 @add_low_bits_to_shifts(i8 %a, i8 %b, i8 %c, i8 %d, i8 %e, i8 %f, i8 %g, i8 %x) {
+; CHECK-LABEL: define i8 @add_low_bits_to_shifts(
+; CHECK-SAME: i8 [[A:%.*]], i8 [[B:%.*]], i8 [[C:%.*]], i8 [[D:%.*]], i8 [[E:%.*]], i8 [[F:%.*]], i8 [[G:%.*]], i8 [[X:%.*]]) {
+; CHECK-NEXT:    [[S1:%.*]] = shl i8 [[A]], 1
+; CHECK-NEXT:    [[S2:%.*]] = shl i8 [[B]], 2
+; CHECK-NEXT:    [[R2:%.*]] = or i8 [[S1]], [[S2]]
+; CHECK-NEXT:    [[S3:%.*]] = shl i8 [[C]], 3
+; CHECK-NEXT:    [[R3:%.*]] = or i8 [[R2]], [[S3]]
+; CHECK-NEXT:    [[S4:%.*]] = shl i8 [[D]], 4
+; CHECK-NEXT:    [[R4:%.*]] = or i8 [[R3]], [[S4]]
+; CHECK-NEXT:    [[S5:%.*]] = shl i8 [[E]], 5
+; CHECK-NEXT:    [[R5:%.*]] = or i8 [[R4]], [[S5]]
+; CHECK-NEXT:    [[S6:%.*]] = shl i8 [[F]], 6
+; CHECK-NEXT:    [[R6:%.*]] = or i8 [[R5]], [[S6]]
+; CHECK-NEXT:    [[S7:%.*]] = shl i8 [[G]], 7
+; CHECK-NEXT:    [[HIGH:%.*]] = or i8 [[R6]], [[S7]]
+; CHECK-NEXT:    [[BIT:%.*]] = and i8 [[X]], 1
+; CHECK-NEXT:    [[BITS:%.*]] = and i8 [[X]], 3
+; CHECK-NEXT:    [[DISJOINT:%.*]] = or disjoint i8 [[HIGH]], [[BIT]]
+; CHECK-NEXT:    [[OVERLAP:%.*]] = add i8 [[HIGH]], [[BITS]]
+; CHECK-NEXT:    call void @sink(i8 [[OVERLAP]])
+; CHECK-NEXT:    ret i8 [[DISJOINT]]
+;
+  %s1 = shl i8 %a, 1
+  %s2 = shl i8 %b, 2
+  %r2 = or i8 %s1, %s2
+  %s3 = shl i8 %c, 3
+  %r3 = or i8 %r2, %s3
+  %s4 = shl i8 %d, 4
+  %r4 = or i8 %r3, %s4
+  %s5 = shl i8 %e, 5
+  %r5 = or i8 %r4, %s5
+  %s6 = shl i8 %f, 6
+  %r6 = or i8 %r5, %s6
+  %s7 = shl i8 %g, 7
+  %high = or i8 %r6, %s7
+  %bit = and i8 %x, 1
+  %bits = and i8 %x, 3
+  %disjoint = add i8 %high, %bit
+  %overlap = add i8 %high, %bits
+  call void @sink(i8 %overlap)
+  ret i8 %disjoint
+}

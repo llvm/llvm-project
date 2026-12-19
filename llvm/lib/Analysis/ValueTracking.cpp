@@ -2779,8 +2779,12 @@ void computeKnownBits(const Value *V, const APInt &DemandedElts,
       Known = Range->toKnownBits();
 
   // All recursive calls that increase depth must come after this.
-  if (Depth == MaxAnalysisRecursionDepth)
+  if (Depth == MaxAnalysisRecursionDepth) {
+    // A left shift by C clears the low C bits regardless of the input.
+    if (match(V, m_Shl(m_Value(), m_APInt(C))) && C->ult(Known.getBitWidth()))
+      Known.Zero.setLowBits(C->getZExtValue());
     return;
+  }
 
   // A weak GlobalAlias is totally unknown. A non-weak GlobalAlias has
   // the bits of its aliasee.
