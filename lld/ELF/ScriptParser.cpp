@@ -21,6 +21,7 @@
 #include "SymbolTable.h"
 #include "Symbols.h"
 #include "Target.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/StringSwitch.h"
@@ -297,9 +298,16 @@ void ScriptParser::readDefsym() {
   SaveAndRestore saved(lexState, State::Expr);
   StringRef name = readName();
   expect("=");
+  size_t firstRef = ctx.script->referencedSymbols.size();
   Expr e = readExpr();
   if (!atEOF())
     setError("EOF expected, but got " + next());
+
+  // In --defsym=x=x+1, an earlier PROVIDE may supply the initial value of x.
+  ArrayRef<StringRef> refs = ctx.script->referencedSymbols;
+  if (!is_contained(refs.drop_front(firstRef), name))
+    ctx.script->defsymSymbols.insert(name);
+
   auto *cmd = make<SymbolAssignment>(name, e, 0, curBuf.filename.str());
   ctx.script->sectionCommands.push_back(cmd);
 }
