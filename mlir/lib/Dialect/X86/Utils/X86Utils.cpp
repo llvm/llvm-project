@@ -8,11 +8,16 @@
 
 #include "mlir/Dialect/X86/Utils/X86Utils.h"
 
+#include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Linalg/IR/Linalg.h"
 #include "mlir/Dialect/Linalg/IR/LinalgInterfaces.h"
+#include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Dialect/SCF/IR/SCF.h"
+#include "mlir/Dialect/Utils/StaticValueUtils.h"
 #include "mlir/Dialect/Vector/IR/VectorOps.h"
+#include "mlir/Dialect/X86/X86Dialect.h"
 #include "mlir/IR/BuiltinTypes.h"
+#include "mlir/IR/IRMapping.h"
 #include "mlir/IR/TypeUtilities.h"
 #include "mlir/IR/Types.h"
 
@@ -24,7 +29,6 @@
 
 namespace mlir {
 namespace x86 {
-
 static FailureOr<SmallVector<mlir::utils::IteratorType>>
 inferIteratorsFromOutMap(AffineMap map) {
   if (!map.isProjectedPermutation())
@@ -161,6 +165,186 @@ Value contractionUsersAfterYield(Value v) {
   unsigned idx = use.getOperandNumber();
 
   return contractionUsersAfterYield(parent->getResult(idx));
+}
+
+bool isZeroVectorConstant(Operation *op) {
+  auto constantOp = dyn_cast_if_present<arith::ConstantOp>(op);
+  if (!constantOp)
+    return false;
+
+  if (!isa<VectorType>(constantOp.getType()))
+    return false;
+
+  auto denseAttr = dyn_cast<DenseElementsAttr>(constantOp.getValue());
+  if (!denseAttr || !denseAttr.isSplat())
+    return false;
+
+  return isZeroIntegerOrFloat(denseAttr.getSplatValue<Attribute>());
+}
+
+bool hasMaskedOrOutOfBoundsRead(ArrayRef<Value> values) {
+  return llvm::any_of(values, [](Value value) {
+    auto readOp = value.getDefiningOp<vector::TransferReadOp>();
+    return readOp && (readOp.getMask() || readOp.hasOutOfBoundsDim());
+  });
+}
+
+std::optional<unsigned> getIndexPosition(Value operand, scf::ForOp loop) {
+  Value srcBuff;
+  llvm::TypeSwitch<Operation *>(operand.getDefiningOp())
+      .Case<vector::TransferReadOp, vector::LoadOp>(
+          [&](auto readOp) { srcBuff = readOp.getBase(); });
+
+  auto subview = srcBuff ? srcBuff.getDefiningOp<memref::SubViewOp>() : nullptr;
+  if (!subview)
+    return std::nullopt;
+
+  for (auto [idx, offset] : llvm::enumerate(subview.getOffsets()))
+    if (offset == loop.getInductionVar())
+      return idx;
+
+  return std::nullopt;
+}
+
+SmallVector<int64_t> getNonTileNonUnitDims(VectorType type) {
+  SmallVector<int64_t> dims;
+  llvm::copy_if(type.getShape(), std::back_inserter(dims),
+                [](int64_t dim) { return dim != 16 && dim != 1; });
+  return dims;
+}
+
+LogicalResult validateContractTiles(vector::ContractionOp contractOp,
+                                    int64_t kDim) {
+  if (!contractionUsersAfterYield(contractOp.getResult()))
+    return failure();
+
+  auto accTy = dyn_cast<VectorType>(contractOp.getAccType());
+  if (!accTy || !getNonTileNonUnitDims(accTy).empty())
+    return failure();
+
+  auto hasValidKDim = [&](VectorType type) {
+    SmallVector<int64_t> dims = getNonTileNonUnitDims(type);
+    if (kDim == 16)
+      return dims.empty();
+    return dims.size() == 1 && dims[0] == kDim;
+  };
+
+  if (!hasValidKDim(contractOp.getLhsType()) ||
+      !hasValidKDim(contractOp.getRhsType()))
+    return failure();
+
+  return success();
+}
+
+LogicalResult getReductionLoops(Operation *contractOp, Block *resultBlock,
+                                SmallVectorImpl<scf::ForOp> &loops) {
+  // Without a loop in `resultBlock`, e.g., when the accumulator init is hoisted
+  // above an enclosing parallel region, all enclosing loops are collected.
+  Operation *current = contractOp;
+  while (auto parent = current->getParentOfType<scf::ForOp>()) {
+    loops.push_back(parent);
+    if (resultBlock == parent->getBlock())
+      break;
+    current = parent;
+  }
+
+  return success(!loops.empty());
+}
+
+std::optional<std::pair<Value, SmallVector<Value>>>
+getTileAccess(Operation *op) {
+  if (!op)
+    return std::nullopt;
+
+  Value base;
+  VectorType vecTy;
+  ValueRange indices;
+  if (auto transfer = dyn_cast<VectorTransferOpInterface>(op)) {
+    if (transfer.getMask() || vector::getMaskingOpOrSelf(op) != op ||
+        transfer.hasOutOfBoundsDim() ||
+        !transfer.getPermutationMap().isMinorIdentity())
+      return std::nullopt;
+    base = transfer.getBase();
+    vecTy = transfer.getVectorType();
+    indices = transfer.getIndices();
+  } else if (auto load = dyn_cast<vector::LoadOp>(op)) {
+    base = load.getBase();
+    vecTy = load.getVectorType();
+    indices = load.getIndices();
+  } else if (auto store = dyn_cast<vector::StoreOp>(op)) {
+    base = store.getBase();
+    vecTy = store.getVectorType();
+    indices = store.getIndices();
+  } else {
+    return std::nullopt;
+  }
+
+  auto memrefTy = dyn_cast<MemRefType>(base.getType());
+  ArrayRef<int64_t> shape = vecTy.getShape();
+  if (!memrefTy || memrefTy.getRank() < 2 || !memrefTy.isLastDimUnitStride() ||
+      shape.size() < 2 || shape.end()[-1] != 16 || shape.end()[-2] != 16 ||
+      llvm::any_of(shape.drop_back(2), [](int64_t d) { return d != 1; }))
+    return std::nullopt;
+
+  return std::make_pair(base, SmallVector<Value>(indices));
+}
+
+Value getReadSourceMemref(Value operand) {
+  Operation *defOp = operand.getDefiningOp();
+  if (!defOp)
+    return nullptr;
+
+  Value srcBuff;
+  llvm::TypeSwitch<Operation *>(defOp)
+      .Case<vector::TransferReadOp, vector::LoadOp>(
+          [&](auto readOp) { srcBuff = readOp.getBase(); });
+
+  if (!srcBuff || !isa<MemRefType>(srcBuff.getType()))
+    return nullptr;
+  return srcBuff;
+}
+
+Value cloneOperandSource(OpBuilder &builder, Operation *srcOp, Value operand,
+                         scf::ForOp outerLoop, Value ivOuterLoop,
+                         scf::ForOp innerLoop, Value ivInnerLoop) {
+  if (srcOp->getNumOperands() == 0)
+    return srcOp->getResult(0);
+
+  IRMapping mapping;
+  auto mapIv = [&](scf::ForOp loop, Value iv) {
+    std::optional<unsigned> pos = getIndexPosition(operand, loop);
+    if (pos && *pos + 1 < srcOp->getNumOperands())
+      mapping.map(srcOp->getOperand(*pos + 1), iv);
+  };
+  if (outerLoop)
+    mapIv(outerLoop, ivOuterLoop);
+  mapIv(innerLoop, ivInnerLoop);
+  return builder.clone(*srcOp, mapping)->getResult(0);
+}
+
+SmallVector<Value> createTileZeros(OpBuilder &builder, Location loc,
+                                   Type opType, scf::ForOp loop, int64_t size) {
+  OpBuilder::InsertionGuard guard(builder);
+  builder.setInsertionPoint(loop);
+
+  SmallVector<Value> tiles;
+  auto zeroTileType = amx::TileType::get({16, 16}, opType);
+  for (int64_t i = 0; i < size; i++)
+    tiles.push_back(amx::TileZeroOp::create(builder, loc, zeroTileType));
+  return tiles;
+}
+
+void replaceContractResult(RewriterBase &rewriter, Location loc,
+                           vector::ContractionOp contractOp, Value value) {
+  replaceContractResult(
+      rewriter, loc, contractionUsersAfterYield(contractOp.getResult()), value);
+}
+
+void replaceContractResult(RewriterBase &rewriter, Location loc,
+                           Value resultChainEnd, Value value) {
+  if (auto vecType = dyn_cast<VectorType>(resultChainEnd.getType()))
+    value = vector::ShapeCastOp::create(rewriter, loc, vecType, value);
+  rewriter.replaceAllUsesWith(resultChainEnd, value);
 }
 
 // This function walks backward from a value to locate its originating
@@ -468,6 +652,5 @@ bool validatePairVectorContract(vector::ContractionOp contractOp,
 
   return oneConstantOffset;
 }
-
 } // namespace x86
 } // namespace mlir
