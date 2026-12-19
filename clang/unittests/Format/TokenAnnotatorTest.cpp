@@ -446,6 +446,21 @@ TEST_F(TokenAnnotatorTest, UnderstandsUsesOfStarAndAmp) {
   EXPECT_TOKEN(Tokens[18], tok::star, TT_PointerOrReference);
   EXPECT_TOKEN(Tokens[19], tok::identifier, TT_StartOfName);
 
+  Tokens = annotate("int x[] = {(g())[a], (b * c)};");
+  ASSERT_EQ(Tokens.size(), 23u) << Tokens;
+  EXPECT_TOKEN(Tokens[11], tok::l_square, TT_ArraySubscriptLSquare);
+  EXPECT_TOKEN(Tokens[17], tok::star, TT_BinaryOperator);
+
+  Tokens = annotate("x = (g())[a] * (b * c);");
+  ASSERT_EQ(Tokens.size(), 18u) << Tokens;
+  EXPECT_TOKEN(Tokens[10], tok::star, TT_BinaryOperator);
+  EXPECT_TOKEN(Tokens[13], tok::star, TT_BinaryOperator);
+
+  Tokens = annotate("x = (g())[a] & (b & c);");
+  ASSERT_EQ(Tokens.size(), 18u) << Tokens;
+  EXPECT_TOKEN(Tokens[10], tok::amp, TT_BinaryOperator);
+  EXPECT_TOKEN(Tokens[13], tok::amp, TT_BinaryOperator);
+
   Tokens = annotate("foo ? a < b && c : bar");
   ASSERT_EQ(Tokens.size(), 10u) << Tokens;
   EXPECT_TOKEN(Tokens[5], tok::ampamp, TT_BinaryOperator);
@@ -2477,6 +2492,13 @@ TEST_F(TokenAnnotatorTest, UnderstandsLambdas) {
   ASSERT_EQ(Tokens.size(), 21u) << Tokens;
   EXPECT_TOKEN(Tokens[11], tok::l_square, TT_LambdaLSquare);
   EXPECT_TOKEN(Tokens[13], tok::l_brace, TT_LambdaLBrace);
+
+  Tokens = annotate("auto f = []<class T, class U>(T *, U &) {};");
+  ASSERT_EQ(Tokens.size(), 23u) << Tokens;
+  EXPECT_TOKEN(Tokens[3], tok::l_square, TT_LambdaLSquare);
+  EXPECT_TOKEN(Tokens[14], tok::star, TT_PointerOrReference);
+  EXPECT_TOKEN(Tokens[17], tok::amp, TT_PointerOrReference);
+  EXPECT_TOKEN(Tokens[19], tok::l_brace, TT_LambdaLBrace);
 
   Tokens = annotate("SomeFunction({[]() -> int *[] { return {}; }});");
   ASSERT_EQ(Tokens.size(), 22u) << Tokens;
