@@ -204,6 +204,7 @@ private:
   /// The current dwarf line information from the last dwarf .loc directive.
   MCDwarfLoc CurrentDwarfLoc;
   bool DwarfLocSeen = false;
+  MCSection *DwarfLocSection = nullptr;
 
   /// Generate dwarf debugging info for assembly source files.
   bool GenDwarfForAssembly = false;
@@ -751,8 +752,8 @@ public:
   /// in the line number table with this information and the address of the
   /// instruction will be created.
   void setCurrentDwarfLoc(unsigned FileNum, unsigned Line, unsigned Column,
-                          unsigned Flags, unsigned Isa,
-                          unsigned Discriminator) {
+                          unsigned Flags, unsigned Isa, unsigned Discriminator,
+                          MCSection *Section = nullptr) {
     CurrentDwarfLoc.setFileNum(FileNum);
     CurrentDwarfLoc.setLine(Line);
     CurrentDwarfLoc.setColumn(Column);
@@ -760,11 +761,16 @@ public:
     CurrentDwarfLoc.setIsa(Isa);
     CurrentDwarfLoc.setDiscriminator(Discriminator);
     DwarfLocSeen = true;
+    DwarfLocSection = Section;
   }
 
-  void clearDwarfLocSeen() { DwarfLocSeen = false; }
+  void clearDwarfLocSeen() {
+    DwarfLocSeen = false;
+    DwarfLocSection = nullptr;
+  }
 
   bool getDwarfLocSeen() { return DwarfLocSeen; }
+  MCSection *getDwarfLocSection() const { return DwarfLocSection; }
   const MCDwarfLoc &getCurrentDwarfLoc() { return CurrentDwarfLoc; }
 
   bool getGenDwarfForAssembly() { return GenDwarfForAssembly; }
