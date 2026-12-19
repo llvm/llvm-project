@@ -292,9 +292,11 @@ define i32 @variable_index(i1 %c, i64 %i) {
 
 define i32 @load_nested_select(i1 %c1, i1 %c2, ptr align 4 dereferenceable(4) %a, ptr align 4 dereferenceable(4) %b, ptr align 4 dereferenceable(4) %c) {
 ; CHECK-LABEL: @load_nested_select(
-; CHECK-NEXT:    [[SEL_INNER:%.*]] = select i1 [[C2:%.*]], ptr [[B:%.*]], ptr [[C:%.*]]
-; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[C1:%.*]], ptr [[A:%.*]], ptr [[SEL_INNER]]
-; CHECK-NEXT:    [[L:%.*]] = load i32, ptr [[SEL]], align 4
+; CHECK-NEXT:    [[A_VAL:%.*]] = load i32, ptr [[A:%.*]], align 4
+; CHECK-NEXT:    [[B_VAL:%.*]] = load i32, ptr [[B:%.*]], align 4
+; CHECK-NEXT:    [[C_VAL:%.*]] = load i32, ptr [[C:%.*]], align 4
+; CHECK-NEXT:    [[SEL_INNER_VAL:%.*]] = select i1 [[C2:%.*]], i32 [[B_VAL]], i32 [[C_VAL]]
+; CHECK-NEXT:    [[L:%.*]] = select i1 [[C1:%.*]], i32 [[A_VAL]], i32 [[SEL_INNER_VAL]]
 ; CHECK-NEXT:    ret i32 [[L]]
 ;
   %sel.inner = select i1 %c2, ptr %b, ptr %c
@@ -305,10 +307,13 @@ define i32 @load_nested_select(i1 %c1, i1 %c2, ptr align 4 dereferenceable(4) %a
 
 define i32 @load_nested_select_both_arms(i1 %c1, i1 %c2, i1 %c3, ptr align 4 dereferenceable(4) %a, ptr align 4 dereferenceable(4) %b, ptr align 4 dereferenceable(4) %c, ptr align 4 dereferenceable(4) %d) {
 ; CHECK-LABEL: @load_nested_select_both_arms(
-; CHECK-NEXT:    [[SEL_T:%.*]] = select i1 [[C2:%.*]], ptr [[A:%.*]], ptr [[B:%.*]]
-; CHECK-NEXT:    [[SEL_F:%.*]] = select i1 [[C3:%.*]], ptr [[C:%.*]], ptr [[D:%.*]]
-; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[C1:%.*]], ptr [[SEL_T]], ptr [[SEL_F]]
-; CHECK-NEXT:    [[L:%.*]] = load i32, ptr [[SEL]], align 4
+; CHECK-NEXT:    [[A_VAL:%.*]] = load i32, ptr [[A:%.*]], align 4
+; CHECK-NEXT:    [[B_VAL:%.*]] = load i32, ptr [[B:%.*]], align 4
+; CHECK-NEXT:    [[SEL_T_VAL:%.*]] = select i1 [[C2:%.*]], i32 [[A_VAL]], i32 [[B_VAL]]
+; CHECK-NEXT:    [[C_VAL:%.*]] = load i32, ptr [[C:%.*]], align 4
+; CHECK-NEXT:    [[D_VAL:%.*]] = load i32, ptr [[D:%.*]], align 4
+; CHECK-NEXT:    [[SEL_F_VAL:%.*]] = select i1 [[C3:%.*]], i32 [[C_VAL]], i32 [[D_VAL]]
+; CHECK-NEXT:    [[L:%.*]] = select i1 [[C1:%.*]], i32 [[SEL_T_VAL]], i32 [[SEL_F_VAL]]
 ; CHECK-NEXT:    ret i32 [[L]]
 ;
   %sel.t = select i1 %c2, ptr %a, ptr %b
@@ -320,17 +325,13 @@ define i32 @load_nested_select_both_arms(i1 %c1, i1 %c2, i1 %c3, ptr align 4 der
 
 define i32 @load_nested_select_clamp(ptr align 4 dereferenceable(8) %bounds, i32 %x) {
 ; CHECK-LABEL: @load_nested_select_clamp(
-; CHECK-NEXT:    [[V:%.*]] = alloca i32, align 4
 ; CHECK-NEXT:    [[ADD:%.*]] = add nsw i32 [[X:%.*]], 7
-; CHECK-NEXT:    store i32 [[ADD]], ptr [[V]], align 4
 ; CHECK-NEXT:    [[HI:%.*]] = getelementptr inbounds nuw i8, ptr [[BOUNDS:%.*]], i64 4
 ; CHECK-NEXT:    [[LO_VAL:%.*]] = load i32, ptr [[BOUNDS]], align 4
 ; CHECK-NEXT:    [[CMP_LO:%.*]] = icmp slt i32 [[ADD]], [[LO_VAL]]
 ; CHECK-NEXT:    [[HI_VAL:%.*]] = load i32, ptr [[HI]], align 4
-; CHECK-NEXT:    [[CMP_HI:%.*]] = icmp slt i32 [[HI_VAL]], [[ADD]]
-; CHECK-NEXT:    [[SEL_INNER:%.*]] = select i1 [[CMP_HI]], ptr [[HI]], ptr [[V]]
-; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[CMP_LO]], ptr [[BOUNDS]], ptr [[SEL_INNER]]
-; CHECK-NEXT:    [[L:%.*]] = load i32, ptr [[SEL]], align 4
+; CHECK-NEXT:    [[SEL_INNER_VAL:%.*]] = call i32 @llvm.smin.i32(i32 [[HI_VAL]], i32 [[ADD]])
+; CHECK-NEXT:    [[L:%.*]] = select i1 [[CMP_LO]], i32 [[LO_VAL]], i32 [[SEL_INNER_VAL]]
 ; CHECK-NEXT:    ret i32 [[L]]
 ;
   %v = alloca i32, align 4
@@ -349,9 +350,11 @@ define i32 @load_nested_select_clamp(ptr align 4 dereferenceable(8) %bounds, i32
 
 define i32 @load_nested_select_metadata(i1 %c1, i1 %c2, ptr align 4 dereferenceable(4) %a, ptr align 4 dereferenceable(4) %b, ptr align 4 dereferenceable(4) %c) {
 ; CHECK-LABEL: @load_nested_select_metadata(
-; CHECK-NEXT:    [[SEL_INNER:%.*]] = select i1 [[C2:%.*]], ptr [[B:%.*]], ptr [[C:%.*]], !prof [[PROF0]]
-; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[C1:%.*]], ptr [[A:%.*]], ptr [[SEL_INNER]]
-; CHECK-NEXT:    [[L:%.*]] = load i32, ptr [[SEL]], align 4, !range [[RNG1:![0-9]+]], !noundef [[META2:![0-9]+]]
+; CHECK-NEXT:    [[A_VAL:%.*]] = load i32, ptr [[A:%.*]], align 4, !range [[RNG1:![0-9]+]]
+; CHECK-NEXT:    [[B_VAL:%.*]] = load i32, ptr [[B:%.*]], align 4, !range [[RNG1]]
+; CHECK-NEXT:    [[C_VAL:%.*]] = load i32, ptr [[C:%.*]], align 4, !range [[RNG1]]
+; CHECK-NEXT:    [[SEL_INNER_VAL:%.*]] = select i1 [[C2:%.*]], i32 [[B_VAL]], i32 [[C_VAL]], !prof [[PROF0]]
+; CHECK-NEXT:    [[L:%.*]] = select i1 [[C1:%.*]], i32 [[A_VAL]], i32 [[SEL_INNER_VAL]]
 ; CHECK-NEXT:    ret i32 [[L]]
 ;
   %sel.inner = select i1 %c2, ptr %b, ptr %c, !prof !0
