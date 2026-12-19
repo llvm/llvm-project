@@ -688,6 +688,12 @@ CodeGenModule::CodeGenModule(ASTContext &C,
   if (C.getLangOpts().ObjC)
     ObjCData.reset(new ObjCEntrypoints());
 
+  // BPF counters live in a zero-initialized section, which cannot hold the
+  // all-ones initial value of single-byte counters.
+  if (CodeGenOpts.hasProfileClangInstr() && CLOpts.single_byte_coverage &&
+      getTriple().isBPF())
+    Diags.Report(diag::err_opt_not_valid_on_target) << "-single-byte-coverage";
+
   if (CodeGenOpts.hasProfileClangUse()) {
     auto ReaderOrErr = llvm::IndexedInstrProfReader::create(
         CodeGenOpts.ProfileInstrumentUsePath, *FS,

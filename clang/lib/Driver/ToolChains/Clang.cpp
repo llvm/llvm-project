@@ -422,6 +422,25 @@ static void addPGOAndCoverageFlags(const ToolChain &TC, Compilation &C,
           << ProfileSampleUseArg->getSpelling() << TC.getTripleString();
   }
 
+  // BPF has no profiling runtime. Of the instrumentation modes that write a
+  // raw profile, only -fprofile-instr-generate is supported; its counters are
+  // read back out of a BPF map.
+  if (T.isBPF()) {
+    Arg *MCDCArg = Args.getLastArg(options::OPT_fmcdc_coverage,
+                                   options::OPT_fno_mcdc_coverage);
+    if (MCDCArg && MCDCArg->getOption().matches(options::OPT_fno_mcdc_coverage))
+      MCDCArg = nullptr;
+    for (const Arg *A :
+         {PGOGenerateArg, CSPGOGenerateArg, MCDCArg,
+          Args.getLastArg(
+              options::OPT_fprofile_generate_cold_function_coverage,
+              options::OPT_fprofile_generate_cold_function_coverage_EQ),
+          Args.getLastArg(options::OPT_fprofile_continuous)})
+      if (A)
+        D.Diag(diag::err_drv_unsupported_opt_for_target)
+            << A->getSpelling() << TC.getTripleString();
+  }
+
   if (ProfileGenerateArg) {
     if (ProfileGenerateArg->getOption().matches(
             options::OPT_fprofile_instr_generate_EQ))

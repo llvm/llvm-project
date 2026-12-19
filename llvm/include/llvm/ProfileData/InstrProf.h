@@ -227,6 +227,44 @@ inline StringRef getInstrProfNameSeparator() { return "\01"; }
 /// instrumentation
 LLVM_ABI bool isGPUProfTarget(const Module &M);
 
+/// The target-dependent capabilities that profile instrumentation lowering
+/// depends on, derived once from the target triple. Generic lowering code
+/// queries these rather than testing for individual targets.
+struct InstrProfTargetPolicy {
+  /// A profiling runtime library can be linked in. Without one, the runtime
+  /// hook and the profile filename variable are not emitted.
+  bool HasRuntime = true;
+
+  /// Counter updates must be atomic irrespective of the profile options,
+  /// because the instrumented code can run concurrently on several CPUs.
+  bool RequiresAtomicCounterUpdate = false;
+
+  /// Lowered profile globals may be placed in COMDAT groups.
+  bool SupportsProfileComdat = true;
+
+  /// Data records may refer to their counters with a label difference, which
+  /// requires a PC-relative data relocation. Otherwise a data record holds the
+  /// absolute address of its counters.
+  bool SupportsRelativeProfileDataPointers = true;
+
+  /// Counters must carry debug info so the backend can describe their type.
+  bool RequiresCounterDebugInfo = false;
+
+  /// Counters must be externally visible so that the loader can bind them.
+  bool RequiresExternalCounterLinkage = false;
+
+  /// Coverage function records, which are only read back out of the object
+  /// file, must have local linkage.
+  bool RequiresLocalProfileMetadata = false;
+
+  /// Section to place counters in, overriding the object-format default.
+  /// Empty means use the default.
+  StringRef CounterSection;
+
+  LLVM_ABI static InstrProfTargetPolicy get(const Triple &T);
+  LLVM_ABI static InstrProfTargetPolicy get(const Module &M);
+};
+
 /// Please use getIRPGOObjectName for LLVM IR instrumentation. This function is
 /// for front-end (Clang, etc) instrumentation.
 /// Return the modified name for function \c F suitable to be
