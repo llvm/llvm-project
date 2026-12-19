@@ -65,7 +65,7 @@ TEST(ClangTidyMainDeathTest, AssertsOnMissingInitLLVM) {
 #if !defined(NDEBUG) && GTEST_HAS_DEATH_TEST
   int Argc = 0;
   const char **Argv = nullptr;
-  EXPECT_DEATH(clangTidyMainNoInit(Argc, Argv),
+  EXPECT_DEATH(clangTidyMainWithoutInitLLVM(Argc, Argv),
                "InitLLVM has not been initialized!");
 #else
   GTEST_SKIP() << "Requires assertions and death tests";
@@ -88,7 +88,7 @@ TEST(ClangTidyMainDeathTest, AssertsOnDoubleInitLLVM) {
 #endif
 }
 
-TEST(ClangTidyMainNoInit, CanPassCustomArgs) {
+TEST(ClangTidyMainWithoutInitLLVM, CanPassCustomArgs) {
   const InitLLVMWrapper &InitLLVM = InitLLVMWrapper::getInst();
   llvm::SmallVector<const char *> Args;
 
@@ -98,7 +98,7 @@ TEST(ClangTidyMainNoInit, CanPassCustomArgs) {
   const char **Argv = Args.data();
 
   testing::internal::CaptureStdout();
-  const int Result = clangTidyMainNoInit(Argc, Argv);
+  const int Result = clangTidyMainWithoutInitLLVM(Argc, Argv);
 
   llvm::outs().flush();
   std::string Out = testing::internal::GetCapturedStdout();

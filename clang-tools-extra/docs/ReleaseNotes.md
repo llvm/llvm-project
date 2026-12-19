@@ -164,6 +164,11 @@ infrastructure are described first, followed by tool-specific sections.
   in which clang-tidy diagnostics are exported in the [SARIF](https://sarifweb.azurewebsites.net/)
   format.
   
+- Add a new entry point for clang-tidy, clangTidyMainWithoutInitLLVM, which will
+  allow callers to provide command line arguments that are not modified on any
+  platform. On Windows, clangTidyMain ignores provided arguments to ensure
+  proper UTF-8 encoding.  
+  
 #### New checks
 
 - New {doc}`bugprone-macro-condition

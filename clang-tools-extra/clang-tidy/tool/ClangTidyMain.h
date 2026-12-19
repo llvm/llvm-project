@@ -26,7 +26,7 @@ int clangTidyMain(int argc, const char **argv);
 /// llvm::InitLLVM that outlives this call. Use this to inject or rewrite
 /// arguments: on Windows, InitLLVM re-reads the process command line and
 /// would discard them.
-int clangTidyMainNoInit(int argc, const char **argv);
+int clangTidyMainWithoutInitLLVM(int argc, const char **argv);
 
 } // namespace clang::tidy
 
