@@ -4,7 +4,7 @@
 ; Make sure if we're replacing the value in a phi, it's replaced for
 ; all repeats of the same incoming block.
 
-; CHECK-INTERESTINGNESS: switch
+; CHECK-INTERESTINGNESS: switch i32
 ; CHECK-INTERESTINGNESS: phi
 ; CHECK-INTERESTINGNESS-SAME: [ %arg1, %bb1 ]
 ; CHECK-INTERESTINGNESS: phi
