@@ -93,6 +93,7 @@
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/IOSandbox.h"
 #include "llvm/Support/Path.h"
+#include "llvm/Support/TimeProfiler.h"
 #include "llvm/Support/raw_ostream.h"
 #include <limits>
 #include <optional>
@@ -505,6 +506,7 @@ Expected<std::unique_ptr<UnifiedOnDiskCache>>
 UnifiedOnDiskCache::open(StringRef RootPath, std::optional<uint64_t> SizeLimit,
                          StringRef HashName, unsigned HashByteSize,
                          OnDiskGraphDB::FaultInPolicy FaultInPolicy) {
+  TimeTraceScope TimeScope("UnifiedOnDiskCache::open", RootPath);
   auto BypassSandbox = sys::sandbox::scopedDisable();
 
   if (std::error_code EC = sys::fs::create_directories(RootPath))
@@ -638,6 +640,7 @@ bool UnifiedOnDiskCache::hasExceededSizeLimit() const {
 }
 
 Error UnifiedOnDiskCache::close(bool CheckSizeLimit) {
+  TimeTraceScope TimeScope("UnifiedOnDiskCache::close", RootPath);
   auto BypassSandbox = sys::sandbox::scopedDisable();
 
   if (LockFD == -1)
