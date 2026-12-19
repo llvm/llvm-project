@@ -259,8 +259,8 @@ body:             |
     ; GFX8-NEXT: renamable $vgpr0_vgpr1 = COPY killed renamable $sgpr22_sgpr23, implicit $exec
     ; GFX8-NEXT: renamable $vgpr0_vgpr1 = COPY killed renamable $sgpr20_sgpr21, implicit $exec
     ; GFX8-NEXT: renamable $vgpr0_vgpr1 = COPY killed renamable $sgpr18_sgpr19, implicit $exec
-    ; GFX8-NEXT: dead $sgpr30_sgpr31 = SI_CALL killed renamable $sgpr16_sgpr17, 0, csr_amdgpu_gfx90ainsts, implicit killed $sgpr4_sgpr5, implicit killed $sgpr6_sgpr7, implicit killed $sgpr8_sgpr9, implicit killed $sgpr10_sgpr11, implicit killed $sgpr12, implicit killed $sgpr13, implicit killed $sgpr14, implicit killed $sgpr15, implicit $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $vgpr0, implicit-def $vgpr1
-    ; GFX8-NEXT: SI_RETURN
+    ; GFX8-NEXT: $sgpr30_sgpr31 = SI_CALL killed renamable $sgpr16_sgpr17, 0, csr_amdgpu_gfx90ainsts, implicit killed $sgpr4_sgpr5, implicit killed $sgpr6_sgpr7, implicit killed $sgpr8_sgpr9, implicit killed $sgpr10_sgpr11, implicit killed $sgpr12, implicit killed $sgpr13, implicit killed $sgpr14, implicit killed $sgpr15, implicit $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $vgpr0, implicit-def $vgpr1
+    ; GFX8-NEXT: SI_RETURN implicit $sgpr30_sgpr31
     ;
     ; GFX900-LABEL: name: s_copy_frame_index_elimination_failure_pei
     ; GFX900: liveins: $sgpr12, $sgpr13, $sgpr14, $sgpr15, $vgpr0, $vgpr1, $vgpr2, $vgpr4, $vgpr31, $vgpr40, $vgpr63, $sgpr4_sgpr5, $sgpr6_sgpr7, $sgpr8_sgpr9, $sgpr10_sgpr11, $sgpr30_sgpr31
@@ -492,8 +492,8 @@ body:             |
     ; GFX900-NEXT: renamable $vgpr0_vgpr1 = COPY killed renamable $sgpr22_sgpr23, implicit $exec
     ; GFX900-NEXT: renamable $vgpr0_vgpr1 = COPY killed renamable $sgpr20_sgpr21, implicit $exec
     ; GFX900-NEXT: renamable $vgpr0_vgpr1 = COPY killed renamable $sgpr18_sgpr19, implicit $exec
-    ; GFX900-NEXT: dead $sgpr30_sgpr31 = SI_CALL killed renamable $sgpr16_sgpr17, 0, csr_amdgpu_gfx90ainsts, implicit killed $sgpr4_sgpr5, implicit killed $sgpr6_sgpr7, implicit killed $sgpr8_sgpr9, implicit killed $sgpr10_sgpr11, implicit killed $sgpr12, implicit killed $sgpr13, implicit killed $sgpr14, implicit killed $sgpr15, implicit $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $vgpr0, implicit-def $vgpr1
-    ; GFX900-NEXT: SI_RETURN
+    ; GFX900-NEXT: $sgpr30_sgpr31 = SI_CALL killed renamable $sgpr16_sgpr17, 0, csr_amdgpu_gfx90ainsts, implicit killed $sgpr4_sgpr5, implicit killed $sgpr6_sgpr7, implicit killed $sgpr8_sgpr9, implicit killed $sgpr10_sgpr11, implicit killed $sgpr12, implicit killed $sgpr13, implicit killed $sgpr14, implicit killed $sgpr15, implicit $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $vgpr0, implicit-def $vgpr1
+    ; GFX900-NEXT: SI_RETURN implicit $sgpr30_sgpr31
     ;
     ; GFX90A-LABEL: name: s_copy_frame_index_elimination_failure_pei
     ; GFX90A: liveins: $sgpr12, $sgpr13, $sgpr14, $sgpr15, $vgpr0, $vgpr1, $vgpr2, $vgpr4, $vgpr31, $vgpr40, $vgpr63, $sgpr4_sgpr5, $sgpr6_sgpr7, $sgpr8_sgpr9, $sgpr10_sgpr11, $sgpr30_sgpr31
@@ -757,8 +757,8 @@ body:             |
     ; GFX90A-NEXT: renamable $vgpr0_vgpr1 = COPY killed renamable $sgpr22_sgpr23, implicit $exec
     ; GFX90A-NEXT: renamable $vgpr0_vgpr1 = COPY killed renamable $sgpr20_sgpr21, implicit $exec
     ; GFX90A-NEXT: renamable $vgpr0_vgpr1 = COPY killed renamable $sgpr18_sgpr19, implicit $exec
-    ; GFX90A-NEXT: dead $sgpr30_sgpr31 = SI_CALL killed renamable $sgpr16_sgpr17, 0, csr_amdgpu_gfx90ainsts, implicit killed $sgpr4_sgpr5, implicit killed $sgpr6_sgpr7, implicit killed $sgpr8_sgpr9, implicit killed $sgpr10_sgpr11, implicit killed $sgpr12, implicit killed $sgpr13, implicit killed $sgpr14, implicit killed $sgpr15, implicit $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $vgpr0, implicit-def $vgpr1
-    ; GFX90A-NEXT: SI_RETURN
+    ; GFX90A-NEXT: $sgpr30_sgpr31 = SI_CALL killed renamable $sgpr16_sgpr17, 0, csr_amdgpu_gfx90ainsts, implicit killed $sgpr4_sgpr5, implicit killed $sgpr6_sgpr7, implicit killed $sgpr8_sgpr9, implicit killed $sgpr10_sgpr11, implicit killed $sgpr12, implicit killed $sgpr13, implicit killed $sgpr14, implicit killed $sgpr15, implicit $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $vgpr0, implicit-def $vgpr1
+    ; GFX90A-NEXT: SI_RETURN implicit $sgpr30_sgpr31
     ;
     ; GFX1010-LABEL: name: s_copy_frame_index_elimination_failure_pei
     ; GFX1010: liveins: $sgpr12, $sgpr13, $sgpr14, $sgpr15, $vgpr0, $vgpr1, $vgpr2, $vgpr4, $vgpr31, $vgpr40, $vgpr63, $sgpr4_sgpr5, $sgpr6_sgpr7, $sgpr8_sgpr9, $sgpr10_sgpr11, $sgpr30_sgpr31
@@ -990,8 +990,8 @@ body:             |
     ; GFX1010-NEXT: renamable $vgpr0_vgpr1 = COPY killed renamable $sgpr22_sgpr23, implicit $exec
     ; GFX1010-NEXT: renamable $vgpr0_vgpr1 = COPY killed renamable $sgpr20_sgpr21, implicit $exec
     ; GFX1010-NEXT: renamable $vgpr0_vgpr1 = COPY killed renamable $sgpr18_sgpr19, implicit $exec
-    ; GFX1010-NEXT: dead $sgpr30_sgpr31 = SI_CALL killed renamable $sgpr16_sgpr17, 0, csr_amdgpu_gfx90ainsts, implicit killed $sgpr4_sgpr5, implicit killed $sgpr6_sgpr7, implicit killed $sgpr8_sgpr9, implicit killed $sgpr10_sgpr11, implicit killed $sgpr12, implicit killed $sgpr13, implicit killed $sgpr14, implicit killed $sgpr15, implicit $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $vgpr0, implicit-def $vgpr1
-    ; GFX1010-NEXT: SI_RETURN
+    ; GFX1010-NEXT: $sgpr30_sgpr31 = SI_CALL killed renamable $sgpr16_sgpr17, 0, csr_amdgpu_gfx90ainsts, implicit killed $sgpr4_sgpr5, implicit killed $sgpr6_sgpr7, implicit killed $sgpr8_sgpr9, implicit killed $sgpr10_sgpr11, implicit killed $sgpr12, implicit killed $sgpr13, implicit killed $sgpr14, implicit killed $sgpr15, implicit $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $vgpr0, implicit-def $vgpr1
+    ; GFX1010-NEXT: SI_RETURN implicit $sgpr30_sgpr31
     ;
     ; GFX1100-LABEL: name: s_copy_frame_index_elimination_failure_pei
     ; GFX1100: liveins: $sgpr12, $sgpr13, $sgpr14, $sgpr15, $vgpr0, $vgpr1, $vgpr2, $vgpr4, $vgpr31, $vgpr40, $vgpr63, $sgpr4_sgpr5, $sgpr6_sgpr7, $sgpr8_sgpr9, $sgpr10_sgpr11, $sgpr30_sgpr31
@@ -1223,8 +1223,8 @@ body:             |
     ; GFX1100-NEXT: renamable $vgpr0_vgpr1 = COPY killed renamable $sgpr22_sgpr23, implicit $exec
     ; GFX1100-NEXT: renamable $vgpr0_vgpr1 = COPY killed renamable $sgpr20_sgpr21, implicit $exec
     ; GFX1100-NEXT: renamable $vgpr0_vgpr1 = COPY killed renamable $sgpr18_sgpr19, implicit $exec
-    ; GFX1100-NEXT: dead $sgpr30_sgpr31 = SI_CALL killed renamable $sgpr16_sgpr17, 0, csr_amdgpu_gfx90ainsts, implicit killed $sgpr4_sgpr5, implicit killed $sgpr6_sgpr7, implicit killed $sgpr8_sgpr9, implicit killed $sgpr10_sgpr11, implicit killed $sgpr12, implicit killed $sgpr13, implicit killed $sgpr14, implicit killed $sgpr15, implicit $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $vgpr0, implicit-def $vgpr1
-    ; GFX1100-NEXT: SI_RETURN
+    ; GFX1100-NEXT: $sgpr30_sgpr31 = SI_CALL killed renamable $sgpr16_sgpr17, 0, csr_amdgpu_gfx90ainsts, implicit killed $sgpr4_sgpr5, implicit killed $sgpr6_sgpr7, implicit killed $sgpr8_sgpr9, implicit killed $sgpr10_sgpr11, implicit killed $sgpr12, implicit killed $sgpr13, implicit killed $sgpr14, implicit killed $sgpr15, implicit $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $vgpr0, implicit-def $vgpr1
+    ; GFX1100-NEXT: SI_RETURN implicit $sgpr30_sgpr31
     ;
     ; GFX1200-LABEL: name: s_copy_frame_index_elimination_failure_pei
     ; GFX1200: liveins: $sgpr12, $sgpr13, $sgpr14, $sgpr15, $vgpr0, $vgpr1, $vgpr2, $vgpr4, $vgpr31, $vgpr40, $vgpr63, $sgpr4_sgpr5, $sgpr6_sgpr7, $sgpr8_sgpr9, $sgpr10_sgpr11, $sgpr30_sgpr31
@@ -1456,8 +1456,8 @@ body:             |
     ; GFX1200-NEXT: renamable $vgpr0_vgpr1 = COPY killed renamable $sgpr22_sgpr23, implicit $exec
     ; GFX1200-NEXT: renamable $vgpr0_vgpr1 = COPY killed renamable $sgpr20_sgpr21, implicit $exec
     ; GFX1200-NEXT: renamable $vgpr0_vgpr1 = COPY killed renamable $sgpr18_sgpr19, implicit $exec
-    ; GFX1200-NEXT: dead $sgpr30_sgpr31 = SI_CALL killed renamable $sgpr16_sgpr17, 0, csr_amdgpu_gfx90ainsts, implicit killed $sgpr4_sgpr5, implicit killed $sgpr6_sgpr7, implicit killed $sgpr8_sgpr9, implicit killed $sgpr10_sgpr11, implicit killed $sgpr12, implicit killed $sgpr13, implicit killed $sgpr14, implicit killed $sgpr15, implicit $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $vgpr0, implicit-def $vgpr1
-    ; GFX1200-NEXT: SI_RETURN
+    ; GFX1200-NEXT: $sgpr30_sgpr31 = SI_CALL killed renamable $sgpr16_sgpr17, 0, csr_amdgpu_gfx90ainsts, implicit killed $sgpr4_sgpr5, implicit killed $sgpr6_sgpr7, implicit killed $sgpr8_sgpr9, implicit killed $sgpr10_sgpr11, implicit killed $sgpr12, implicit killed $sgpr13, implicit killed $sgpr14, implicit killed $sgpr15, implicit $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $vgpr0, implicit-def $vgpr1
+    ; GFX1200-NEXT: SI_RETURN implicit $sgpr30_sgpr31
     renamable $sgpr18_sgpr19 = S_MOV_B64 $src_private_base
     renamable $sgpr17 = S_MOV_B32 0
     undef renamable $vcc_lo = COPY undef renamable $sgpr17, implicit-def $vcc
@@ -3384,7 +3384,7 @@ body:             |
     ; GFX8-NEXT: $sgpr5 = V_READFIRSTLANE_B32 $vgpr0, implicit $exec
     ; GFX8-NEXT: renamable $sgpr4 = S_CSELECT_B32 killed $sgpr5, 0, implicit $scc
     ; GFX8-NEXT: renamable $sgpr5 = S_CSELECT_B32 1, 2, implicit killed $scc
-    ; GFX8-NEXT: SI_RETURN implicit $sgpr4, implicit $sgpr5
+    ; GFX8-NEXT: SI_RETURN implicit $sgpr4, implicit $sgpr5, implicit $sgpr30_sgpr31
     ;
     ; GFX900-LABEL: name: s_cselect_b32_fi_offset_scc_live
     ; GFX900: frame-setup CFI_INSTRUCTION llvm_def_aspace_cfa $sgpr32, 0, 6
@@ -3397,7 +3397,7 @@ body:             |
     ; GFX900-NEXT: $sgpr5 = V_READFIRSTLANE_B32 $vgpr0, implicit $exec
     ; GFX900-NEXT: renamable $sgpr4 = S_CSELECT_B32 killed $sgpr5, 0, implicit $scc
     ; GFX900-NEXT: renamable $sgpr5 = S_CSELECT_B32 1, 2, implicit killed $scc
-    ; GFX900-NEXT: SI_RETURN implicit $sgpr4, implicit $sgpr5
+    ; GFX900-NEXT: SI_RETURN implicit $sgpr4, implicit $sgpr5, implicit $sgpr30_sgpr31
     ;
     ; GFX90A-LABEL: name: s_cselect_b32_fi_offset_scc_live
     ; GFX90A: frame-setup CFI_INSTRUCTION llvm_def_aspace_cfa $sgpr32, 0, 6
@@ -3410,7 +3410,7 @@ body:             |
     ; GFX90A-NEXT: $sgpr5 = V_READFIRSTLANE_B32 $vgpr0, implicit $exec
     ; GFX90A-NEXT: renamable $sgpr4 = S_CSELECT_B32 killed $sgpr5, 0, implicit $scc
     ; GFX90A-NEXT: renamable $sgpr5 = S_CSELECT_B32 1, 2, implicit killed $scc
-    ; GFX90A-NEXT: SI_RETURN implicit $sgpr4, implicit $sgpr5
+    ; GFX90A-NEXT: SI_RETURN implicit $sgpr4, implicit $sgpr5, implicit $sgpr30_sgpr31
     ;
     ; GFX1010-LABEL: name: s_cselect_b32_fi_offset_scc_live
     ; GFX1010: frame-setup CFI_INSTRUCTION llvm_def_aspace_cfa $sgpr32, 0, 6
@@ -3423,7 +3423,7 @@ body:             |
     ; GFX1010-NEXT: $sgpr5 = V_READFIRSTLANE_B32 $vgpr0, implicit $exec
     ; GFX1010-NEXT: renamable $sgpr4 = S_CSELECT_B32 killed $sgpr5, 0, implicit $scc
     ; GFX1010-NEXT: renamable $sgpr5 = S_CSELECT_B32 1, 2, implicit killed $scc
-    ; GFX1010-NEXT: SI_RETURN implicit $sgpr4, implicit $sgpr5
+    ; GFX1010-NEXT: SI_RETURN implicit $sgpr4, implicit $sgpr5, implicit $sgpr30_sgpr31
     ;
     ; GFX1100-LABEL: name: s_cselect_b32_fi_offset_scc_live
     ; GFX1100: frame-setup CFI_INSTRUCTION escape 0x0f, 0x09, 0x90, 0x40, 0x94, 0x04, 0x35, 0x24, 0x36, 0xe9, 0x02
@@ -3436,7 +3436,7 @@ body:             |
     ; GFX1100-NEXT: $sgpr5 = S_BITSET0_B32 0, $sgpr5
     ; GFX1100-NEXT: renamable $sgpr4 = S_CSELECT_B32 killed $sgpr5, 0, implicit $scc
     ; GFX1100-NEXT: renamable $sgpr5 = S_CSELECT_B32 1, 2, implicit killed $scc
-    ; GFX1100-NEXT: SI_RETURN implicit $sgpr4, implicit $sgpr5
+    ; GFX1100-NEXT: SI_RETURN implicit $sgpr4, implicit $sgpr5, implicit $sgpr30_sgpr31
     ;
     ; GFX1200-LABEL: name: s_cselect_b32_fi_offset_scc_live
     ; GFX1200: frame-setup CFI_INSTRUCTION escape 0x0f, 0x09, 0x90, 0x40, 0x94, 0x04, 0x35, 0x24, 0x36, 0xe9, 0x02
@@ -3449,7 +3449,7 @@ body:             |
     ; GFX1200-NEXT: $sgpr5 = S_BITSET0_B32 0, $sgpr5
     ; GFX1200-NEXT: renamable $sgpr4 = S_CSELECT_B32 killed $sgpr5, 0, implicit $scc
     ; GFX1200-NEXT: renamable $sgpr5 = S_CSELECT_B32 1, 2, implicit killed $scc
-    ; GFX1200-NEXT: SI_RETURN implicit $sgpr4, implicit $sgpr5
+    ; GFX1200-NEXT: SI_RETURN implicit $sgpr4, implicit $sgpr5, implicit $sgpr30_sgpr31
     S_CMP_EQ_U32 0, 0, implicit-def $scc
     renamable $sgpr4 = S_CSELECT_B32 %stack.1, 0, implicit $scc
     renamable $sgpr5 = S_CSELECT_B32 1, 2, implicit killed $scc
@@ -3477,7 +3477,7 @@ body:             |
     ; GFX8-NEXT: $vgpr0, dead $vcc = V_ADD_CO_U32_e64 killed $vcc_lo, killed $vgpr0, 0, implicit $exec
     ; GFX8-NEXT: $sgpr4 = V_READFIRSTLANE_B32 $vgpr0, implicit $exec
     ; GFX8-NEXT: renamable $sgpr5 = S_CSELECT_B32 1, 2, implicit killed $scc
-    ; GFX8-NEXT: SI_RETURN implicit $sgpr4, implicit $sgpr5
+    ; GFX8-NEXT: SI_RETURN implicit $sgpr4, implicit $sgpr5, implicit $sgpr30_sgpr31
     ;
     ; GFX900-LABEL: name: s_mov_b32_fi_offset_scc_live
     ; GFX900: frame-setup CFI_INSTRUCTION llvm_def_aspace_cfa $sgpr32, 0, 6
@@ -3489,7 +3489,7 @@ body:             |
     ; GFX900-NEXT: $vgpr0 = V_ADD_U32_e32 8, killed $vgpr0, implicit $exec
     ; GFX900-NEXT: $sgpr4 = V_READFIRSTLANE_B32 $vgpr0, implicit $exec
     ; GFX900-NEXT: renamable $sgpr5 = S_CSELECT_B32 1, 2, implicit killed $scc
-    ; GFX900-NEXT: SI_RETURN implicit $sgpr4, implicit $sgpr5
+    ; GFX900-NEXT: SI_RETURN implicit $sgpr4, implicit $sgpr5, implicit $sgpr30_sgpr31
     ;
     ; GFX90A-LABEL: name: s_mov_b32_fi_offset_scc_live
     ; GFX90A: frame-setup CFI_INSTRUCTION llvm_def_aspace_cfa $sgpr32, 0, 6
@@ -3501,7 +3501,7 @@ body:             |
     ; GFX90A-NEXT: $vgpr0 = V_ADD_U32_e32 8, killed $vgpr0, implicit $exec
     ; GFX90A-NEXT: $sgpr4 = V_READFIRSTLANE_B32 $vgpr0, implicit $exec
     ; GFX90A-NEXT: renamable $sgpr5 = S_CSELECT_B32 1, 2, implicit killed $scc
-    ; GFX90A-NEXT: SI_RETURN implicit $sgpr4, implicit $sgpr5
+    ; GFX90A-NEXT: SI_RETURN implicit $sgpr4, implicit $sgpr5, implicit $sgpr30_sgpr31
     ;
     ; GFX1010-LABEL: name: s_mov_b32_fi_offset_scc_live
     ; GFX1010: frame-setup CFI_INSTRUCTION llvm_def_aspace_cfa $sgpr32, 0, 6
@@ -3513,7 +3513,7 @@ body:             |
     ; GFX1010-NEXT: $vgpr0 = V_ADD_U32_e32 8, killed $vgpr0, implicit $exec
     ; GFX1010-NEXT: $sgpr4 = V_READFIRSTLANE_B32 $vgpr0, implicit $exec
     ; GFX1010-NEXT: renamable $sgpr5 = S_CSELECT_B32 1, 2, implicit killed $scc
-    ; GFX1010-NEXT: SI_RETURN implicit $sgpr4, implicit $sgpr5
+    ; GFX1010-NEXT: SI_RETURN implicit $sgpr4, implicit $sgpr5, implicit $sgpr30_sgpr31
     ;
     ; GFX1100-LABEL: name: s_mov_b32_fi_offset_scc_live
     ; GFX1100: frame-setup CFI_INSTRUCTION escape 0x0f, 0x09, 0x90, 0x40, 0x94, 0x04, 0x35, 0x24, 0x36, 0xe9, 0x02
@@ -3526,7 +3526,7 @@ body:             |
     ; GFX1100-NEXT: $sgpr5 = S_BITSET0_B32 0, $sgpr5
     ; GFX1100-NEXT: renamable $sgpr4 = S_MOV_B32 killed $sgpr5
     ; GFX1100-NEXT: renamable $sgpr5 = S_CSELECT_B32 1, 2, implicit killed $scc
-    ; GFX1100-NEXT: SI_RETURN implicit $sgpr4, implicit $sgpr5
+    ; GFX1100-NEXT: SI_RETURN implicit $sgpr4, implicit $sgpr5, implicit $sgpr30_sgpr31
     ;
     ; GFX1200-LABEL: name: s_mov_b32_fi_offset_scc_live
     ; GFX1200: frame-setup CFI_INSTRUCTION escape 0x0f, 0x09, 0x90, 0x40, 0x94, 0x04, 0x35, 0x24, 0x36, 0xe9, 0x02
@@ -3539,7 +3539,7 @@ body:             |
     ; GFX1200-NEXT: $sgpr5 = S_BITSET0_B32 0, $sgpr5
     ; GFX1200-NEXT: renamable $sgpr4 = S_MOV_B32 killed $sgpr5
     ; GFX1200-NEXT: renamable $sgpr5 = S_CSELECT_B32 1, 2, implicit killed $scc
-    ; GFX1200-NEXT: SI_RETURN implicit $sgpr4, implicit $sgpr5
+    ; GFX1200-NEXT: SI_RETURN implicit $sgpr4, implicit $sgpr5, implicit $sgpr30_sgpr31
     S_CMP_EQ_U32 0, 0, implicit-def $scc
     renamable $sgpr4 = S_MOV_B32 %stack.1
     renamable $sgpr5 = S_CSELECT_B32 1, 2, implicit killed $scc

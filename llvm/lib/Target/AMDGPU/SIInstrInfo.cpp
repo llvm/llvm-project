@@ -2742,16 +2742,18 @@ bool SIInstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
   }
   case AMDGPU::SI_RETURN: {
     const MachineFunction *MF = MBB.getParent();
-    const GCNSubtarget &ST = MF->getSubtarget<GCNSubtarget>();
-    const SIRegisterInfo *TRI = ST.getRegisterInfo();
-    // Hiding the return address use with SI_RETURN may lead to extra kills in
-    // the function and missing live-ins. We are fine in practice because callee
-    // saved register handling ensures the register value is restored before
-    // RET, but we need the undef flag here to appease the MachineVerifier
-    // liveness checks.
+    const MCRegister ReturnAddr = RI.getReturnAddressReg(*MF);
+    const int Use = MI.findRegisterUseOperandIdx(ReturnAddr, /*TRI=*/nullptr);
+    // SI_RETURN only has a return-address use once frame lowering has
+    // established its liveness.
+    RegState State = RegState::Undef;
+    if (Use >= 0) {
+      State = getRegState(MI.getOperand(Use)) & ~RegState::Implicit;
+      MI.removeOperand(Use);
+    }
     MachineInstrBuilder MIB =
         BuildMI(MBB, MI, DL, get(AMDGPU::S_SETPC_B64_return))
-            .addReg(TRI->getReturnAddressReg(*MF), RegState::Undef);
+            .addReg(ReturnAddr, State);
 
     MIB.copyImplicitOps(MI);
     MI.eraseFromParent();

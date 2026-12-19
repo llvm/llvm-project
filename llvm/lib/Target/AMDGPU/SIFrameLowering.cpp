@@ -13,8 +13,10 @@
 #include "SIMachineFunctionInfo.h"
 #include "SISpillUtils.h"
 #include "llvm/BinaryFormat/Dwarf.h"
+#include "llvm/CodeGen/LivePhysRegs.h"
 #include "llvm/CodeGen/LiveRegUnits.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
+#include "llvm/CodeGen/MachineInstrBundle.h"
 #include "llvm/CodeGen/MachineModuleInfo.h"
 #include "llvm/CodeGen/RegisterScavenging.h"
 #include "llvm/Support/LEB128.h"
@@ -1831,6 +1833,78 @@ void SIFrameLowering::processFunctionBeforeFrameFinalized(
   }
 }
 
+// SI_RETURN hides the return-address use during register allocation so the
+// register can be reused before the epilogue restores it. Once all epilogues
+// have been inserted, expose the use at returns and tail calls and propagate
+// its liveness back to the restores. Late register scavenging must preserve
+// the restored address, including across basic block boundaries.
+static void markReturnAddressLive(MachineFunction &MF) {
+  if (MF.getInfo<SIMachineFunctionInfo>()->isEntryFunction() ||
+      !MF.getRegInfo().tracksLiveness())
+    return;
+
+  const SIRegisterInfo &TRI = *MF.getSubtarget<GCNSubtarget>().getRegisterInfo();
+  const MCRegister ReturnAddr = TRI.getReturnAddressReg(MF);
+  const MCRegister Halves[] = {TRI.getSubReg(ReturnAddr, AMDGPU::sub0),
+                              TRI.getSubReg(ReturnAddr, AMDGPU::sub1)};
+  SmallVector<MachineBasicBlock *> Worklist;
+  for (MachineBasicBlock &MBB : MF) {
+    for (MachineInstr &MI : MBB.terminators()) {
+      // A tail call passes the current return address on to the callee.
+      // Chain calls never return and do not need it.
+      unsigned Opcode = MI.getOpcode();
+      if (Opcode != AMDGPU::SI_RETURN && Opcode != AMDGPU::SI_TCRETURN &&
+          Opcode != AMDGPU::SI_TCRETURN_GFX)
+        continue;
+      if (!MI.readsRegister(ReturnAddr, /*TRI=*/nullptr))
+        MachineInstrBuilder(MF, &MI).addReg(ReturnAddr, RegState::Implicit);
+      Worklist.push_back(&MBB);
+    }
+  }
+
+  if (Worklist.empty())
+    return;
+
+  // Only update the return-address live-ins. Walking backward from a return
+  // stops propagating each half at the definition that restores it.
+  LivePhysRegs LiveRegs(TRI);
+  LivePhysRegs ExistingLiveIns(TRI);
+  auto IsLiveReturnAddr = [&](const MachineOperand &MO) {
+    return MO.getReg().isPhysical() && any_of(Halves, [&](MCRegister Reg) {
+             return LiveRegs.contains(Reg) && TRI.regsOverlap(Reg, MO.getReg());
+           });
+  };
+  while (!Worklist.empty()) {
+    MachineBasicBlock &MBB = *Worklist.pop_back_val();
+    LiveRegs.clear();
+    LiveRegs.addLiveOutsNoPristines(MBB);
+    for (MachineInstr &MI : reverse(MBB)) {
+      // The restore may have been marked dead before the exit used the pair.
+      for (MachineOperand &MO : mi_bundle_ops(MI))
+        if (MO.isReg() && MO.isDead() && IsLiveReturnAddr(MO))
+          MO.setIsDead(false);
+      LiveRegs.removeDefs(MI);
+      for (MachineOperand &MO : mi_bundle_ops(MI))
+        if (MO.isReg() && MO.isKill() && IsLiveReturnAddr(MO))
+          MO.setIsKill(false);
+      LiveRegs.addUses(MI);
+    }
+    ExistingLiveIns.clear();
+    ExistingLiveIns.addLiveInsNoPristines(MBB);
+    bool Changed = false;
+    for (MCRegister Reg : Halves) {
+      if (LiveRegs.contains(Reg) && !ExistingLiveIns.contains(Reg)) {
+        MBB.addLiveIn(Reg);
+        Changed = true;
+      }
+    }
+    if (Changed) {
+      MBB.sortUniqueLiveIns();
+      append_range(Worklist, MBB.predecessors());
+    }
+  }
+}
+
 void SIFrameLowering::processFunctionBeforeFrameIndicesReplaced(
     MachineFunction &MF, RegScavenger *RS) const {
   const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
@@ -1856,16 +1930,17 @@ void SIFrameLowering::processFunctionBeforeFrameIndicesReplaced(
       MRI.reserveReg(UnusedLowVGPR, TRI);
     }
   }
-  // We initally reserved the highest available SGPR pair for long branches
-  // now, after RA, we shift down to a lower unused one if one exists
-  Register LongBranchReservedReg = FuncInfo->getLongBranchReservedReg();
-  Register UnusedLowSGPR =
-      TRI->findUnusedRegister(MRI, &AMDGPU::SGPR_64RegClass, MF);
-  // If LongBranchReservedReg is null then we didn't find a long branch
-  // and never reserved a register to begin with so there is nothing to
-  // shift down. Then if UnusedLowSGPR is null, there isn't available lower
-  // register to use so just keep the original one we set.
-  if (LongBranchReservedReg && UnusedLowSGPR) {
+  markReturnAddressLive(MF);
+
+  // Before register allocation we reserved the highest available SGPR pair
+  // for long branches. Now try to move that reservation to a lower unused pair
+  // to reduce SGPR usage.
+  if (!FuncInfo->getLongBranchReservedReg())
+    return;
+  // Keep the original reservation if no lower pair is available.
+  if (Register UnusedLowSGPR = TRI->findUnusedRegister(
+          MRI, &AMDGPU::SGPR_64RegClass, MF, /*ReserveHighestRegister=*/false,
+          /*ExcludeCalleeSaved=*/true)) {
     FuncInfo->setLongBranchReservedReg(UnusedLowSGPR);
     MRI.reserveReg(UnusedLowSGPR, TRI);
   }
