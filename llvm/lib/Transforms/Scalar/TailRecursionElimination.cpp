@@ -440,6 +440,10 @@ static bool canMoveAboveCall(Instruction *I, CallInst *CI, AliasAnalysis *AA) {
                                        L->getAlign(), SimplifyQuery(DL, L)))
         return false;
     }
+  } else if (I->mayReadFromMemory() && isModSet(AA->getModRefInfo(CI, I))) {
+    // Other instructions that read memory, such as read-only calls, may not
+    // be moved above the call if the call may write the memory they read.
+    return false;
   }
 
   // Otherwise, if this is a side-effect free instruction, check to make sure
