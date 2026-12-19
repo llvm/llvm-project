@@ -9,6 +9,7 @@ add_lldb_unittest(RegisterTests
   RISCV64Test.cpp
   Schemas/RegisterSchema_arm32Test.cpp
   Schemas/RegisterSchema_arm64Test.cpp
+  Schemas/RegisterSchema_hexagonTest.cpp
   Schemas/RegisterSchema_mipsTest.cpp
   Schemas/RegisterSchema_riscvTest.cpp
   Schemas/RegisterSchema_ppcTest.cpp
