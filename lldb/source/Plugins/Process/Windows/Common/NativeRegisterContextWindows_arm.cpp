@@ -9,17 +9,18 @@
 #if defined(__arm__) || defined(_M_ARM)
 
 #include "NativeRegisterContextWindows_arm.h"
-#include "lldb/Register/ARM32/ID.h"
+
 #include "NativeThreadWindows.h"
 #include "ProcessWindowsLog.h"
-#include "Register/Common/RegisterInfo_arm.h"
 #include "lldb/Host/HostInfo.h"
 #include "lldb/Host/HostThread.h"
 #include "lldb/Host/windows/HostThreadWindows.h"
 #include "lldb/Host/windows/windows.h"
+#include "lldb/Register/ARM32/ID.h"
+#include "lldb/Register/ARM32/Schema.h"
 
-#include "lldb/Utility/Log.h"
 #include "lldb/Register/RegisterValue.h"
+#include "lldb/Utility/Log.h"
 #include "llvm/ADT/STLExtras.h"
 
 namespace reg_ids = lldb_private::registers::arm32::id;
@@ -28,66 +29,22 @@ using namespace lldb_private;
 
 #define REG_CONTEXT_SIZE sizeof(::CONTEXT)
 
-namespace {
-static const uint32_t g_gpr_regnums_arm[] = {
-    reg_ids::gpr_r0,    reg_ids::gpr_r1, reg_ids::gpr_r2,  reg_ids::gpr_r3,
-    reg_ids::gpr_r4,    reg_ids::gpr_r5, reg_ids::gpr_r6,  reg_ids::gpr_r7,
-    reg_ids::gpr_r8,    reg_ids::gpr_r9, reg_ids::gpr_r10, reg_ids::gpr_r11,
-    reg_ids::gpr_r12,   reg_ids::gpr_sp, reg_ids::gpr_lr,  reg_ids::gpr_pc,
-    reg_ids::gpr_cpsr,
-    LLDB_INVALID_REGNUM // Register set must be terminated with this flag
-};
-static_assert(((sizeof g_gpr_regnums_arm / sizeof g_gpr_regnums_arm[0]) - 1) ==
-                  reg_ids::k_num_gpr_registers,
-              "g_gpr_regnums_arm has wrong number of register infos");
-
-static const uint32_t g_fpr_regnums_arm[] = {
-    reg_ids::fpu_s0,    reg_ids::fpu_s1,  reg_ids::fpu_s2,  reg_ids::fpu_s3,
-    reg_ids::fpu_s4,    reg_ids::fpu_s5,  reg_ids::fpu_s6,  reg_ids::fpu_s7,
-    reg_ids::fpu_s8,    reg_ids::fpu_s9,  reg_ids::fpu_s10, reg_ids::fpu_s11,
-    reg_ids::fpu_s12,   reg_ids::fpu_s13, reg_ids::fpu_s14, reg_ids::fpu_s15,
-    reg_ids::fpu_s16,   reg_ids::fpu_s17, reg_ids::fpu_s18, reg_ids::fpu_s19,
-    reg_ids::fpu_s20,   reg_ids::fpu_s21, reg_ids::fpu_s22, reg_ids::fpu_s23,
-    reg_ids::fpu_s24,   reg_ids::fpu_s25, reg_ids::fpu_s26, reg_ids::fpu_s27,
-    reg_ids::fpu_s28,   reg_ids::fpu_s29, reg_ids::fpu_s30, reg_ids::fpu_s31,
-
-    reg_ids::fpu_d0,    reg_ids::fpu_d1,  reg_ids::fpu_d2,  reg_ids::fpu_d3,
-    reg_ids::fpu_d4,    reg_ids::fpu_d5,  reg_ids::fpu_d6,  reg_ids::fpu_d7,
-    reg_ids::fpu_d8,    reg_ids::fpu_d9,  reg_ids::fpu_d10, reg_ids::fpu_d11,
-    reg_ids::fpu_d12,   reg_ids::fpu_d13, reg_ids::fpu_d14, reg_ids::fpu_d15,
-    reg_ids::fpu_d16,   reg_ids::fpu_d17, reg_ids::fpu_d18, reg_ids::fpu_d19,
-    reg_ids::fpu_d20,   reg_ids::fpu_d21, reg_ids::fpu_d22, reg_ids::fpu_d23,
-    reg_ids::fpu_d24,   reg_ids::fpu_d25, reg_ids::fpu_d26, reg_ids::fpu_d27,
-    reg_ids::fpu_d28,   reg_ids::fpu_d29, reg_ids::fpu_d30, reg_ids::fpu_d31,
-
-    reg_ids::fpu_q0,    reg_ids::fpu_q1,  reg_ids::fpu_q2,  reg_ids::fpu_q3,
-    reg_ids::fpu_q4,    reg_ids::fpu_q5,  reg_ids::fpu_q6,  reg_ids::fpu_q7,
-    reg_ids::fpu_q8,    reg_ids::fpu_q9,  reg_ids::fpu_q10, reg_ids::fpu_q11,
-    reg_ids::fpu_q12,   reg_ids::fpu_q13, reg_ids::fpu_q14, reg_ids::fpu_q15,
-
-    reg_ids::fpu_fpscr,
-    LLDB_INVALID_REGNUM // Register set must be terminated with this flag
-};
-static_assert(((sizeof g_fpr_regnums_arm / sizeof g_fpr_regnums_arm[0]) - 1) ==
-                  reg_ids::k_num_fpr_registers,
-              "g_fpu_regnums_arm has wrong number of register infos");
-
-static const RegisterSet g_reg_sets_arm[] = {
-    {"General Purpose Registers", "gpr", std::size(g_gpr_regnums_arm) - 1,
-     g_gpr_regnums_arm},
-    {"Floating Point Registers", "fpr", std::size(g_fpr_regnums_arm) - 1,
-     g_fpr_regnums_arm},
-};
-
-enum { k_num_register_sets = 2 };
-
-} // namespace
-
-static RegisterInfoInterface *
-CreateRegisterInfoInterface(const ArchSpec &target_arch) {
+static RegisterLayout CreateRegisterLayout(const ArchSpec &target_arch) {
   assert((HostInfo::GetArchitecture().GetAddressByteSize() == 4) &&
          "Register setting path assumes this is a 32-bit host");
-  return new RegisterInfo_arm(target_arch);
+  auto cpu = llvm::cantFail(registers::arm32::CreateSchema());
+  auto fpr = *cpu->FindGroup("fpu");
+  fpr.short_name = "fpr";
+  // Windows lists FPSCR after the SIMD registers.
+  llvm::erase_if(fpr.registers,
+                 [](RegisterID id) { return id == reg_ids::FPSCR; });
+  fpr.registers.push_back(reg_ids::FPSCR);
+  auto schema = llvm::cantFail(RegisterSchema::Create(
+      cpu->GetRegisters().vec(), {*cpu->FindGroup("gpr"), std::move(fpr)},
+      cpu->GetOwnedTypes().vec()));
+  return llvm::cantFail(
+      RegisterLayoutBuilder(std::move(schema), target_arch.GetByteOrder())
+          .Build());
 }
 
 static Status GetThreadContextHelper(lldb::thread_t thread_handle,
@@ -133,8 +90,8 @@ NativeRegisterContextWindows::CreateHostNativeRegisterContextWindows(
 
 NativeRegisterContextWindows_arm::NativeRegisterContextWindows_arm(
     const ArchSpec &target_arch, NativeThreadProtocol &native_thread)
-    : NativeRegisterContext(native_thread), NativeRegisterContextRegisterInfo(
-          native_thread, CreateRegisterInfoInterface(target_arch)) {}
+    : NativeRegisterContext(native_thread, target_arch,
+                            CreateRegisterLayout(target_arch)) {}
 
 bool NativeRegisterContextWindows_arm::IsGPR(uint32_t reg_index) const {
   return (reg_index >= reg_ids::k_first_gpr &&
@@ -144,17 +101,6 @@ bool NativeRegisterContextWindows_arm::IsGPR(uint32_t reg_index) const {
 bool NativeRegisterContextWindows_arm::IsFPR(uint32_t reg_index) const {
   return (reg_index >= reg_ids::k_first_fpr &&
           reg_index <= reg_ids::k_last_fpr);
-}
-
-uint32_t NativeRegisterContextWindows_arm::GetRegisterSetCount() const {
-  return k_num_register_sets;
-}
-
-const RegisterSet *
-NativeRegisterContextWindows_arm::GetRegisterSet(uint32_t set_index) const {
-  if (set_index >= k_num_register_sets)
-    return nullptr;
-  return &g_reg_sets_arm[set_index];
 }
 
 Status NativeRegisterContextWindows_arm::GPRRead(const uint32_t reg,
@@ -510,62 +456,74 @@ NativeRegisterContextWindows_arm::FPRWrite(const uint32_t reg,
   return SetThreadContextHelper(thread_handle, &tls_context);
 }
 
-Status
-NativeRegisterContextWindows_arm::ReadRegister(const RegisterInfo *reg_info,
-                                               RegisterValue &reg_value) {
+llvm::Expected<RegisterValue>
+NativeRegisterContextWindows_arm::ReadRegister(RegisterID id) {
+  RegisterValue reg_value;
+  auto description = GetSchema();
+  const auto *descriptor = description ? description->Find(id) : nullptr;
   Status error;
-  if (!reg_info) {
-    error = Status::FromErrorString("reg_info NULL");
-    return error;
+  if (!descriptor) {
+    error = Status::FromErrorString("unknown register");
+    return error.ToError();
   }
 
-  const uint32_t reg = reg_info->kinds[lldb::eRegisterKindLLDB];
+  const uint32_t reg = descriptor->numbers[lldb::eRegisterKindLLDB];
   if (reg == LLDB_INVALID_REGNUM) {
     // This is likely an internal register for lldb use only and should not be
     // directly queried.
     error = Status::FromErrorStringWithFormat(
         "register \"%s\" is an internal-only lldb "
         "register, cannot read directly",
-        reg_info->name);
-    return error;
+        descriptor->name.c_str());
+    return error.ToError();
   }
 
-  if (IsGPR(reg))
-    return GPRRead(reg, reg_value);
+  if (IsGPR(reg)) {
+    if (Status status = GPRRead(reg, reg_value); status.Fail())
+      return status.ToError();
 
-  if (IsFPR(reg))
-    return FPRRead(reg, reg_value);
+    return reg_value;
+  }
 
-  return Status::FromErrorString("unimplemented");
+  if (IsFPR(reg)) {
+    if (Status status = FPRRead(reg, reg_value); status.Fail())
+      return status.ToError();
+
+    return reg_value;
+  }
+
+  return Status::FromErrorString("unimplemented").ToError();
 }
 
-Status NativeRegisterContextWindows_arm::WriteRegister(
-    const RegisterInfo *reg_info, const RegisterValue &reg_value) {
+llvm::Error NativeRegisterContextWindows_arm::WriteRegister(
+    RegisterID id, const RegisterValue &reg_value) {
+  auto description = GetSchema();
+  const auto *descriptor = description ? description->Find(id) : nullptr;
   Status error;
 
-  if (!reg_info) {
-    error = Status::FromErrorString("reg_info NULL");
-    return error;
+  if (!descriptor) {
+    error = Status::FromErrorString("unknown register");
+    return error.ToError();
   }
 
-  const uint32_t reg = reg_info->kinds[lldb::eRegisterKindLLDB];
+  const uint32_t reg = descriptor->numbers[lldb::eRegisterKindLLDB];
   if (reg == LLDB_INVALID_REGNUM) {
     // This is likely an internal register for lldb use only and should not be
     // directly written.
     error = Status::FromErrorStringWithFormat(
         "register \"%s\" is an internal-only lldb "
         "register, cannot write directly",
-        reg_info->name);
-    return error;
+        descriptor->name.c_str());
+    return error.ToError();
   }
 
   if (IsGPR(reg))
-    return GPRWrite(reg, reg_value);
+    return GPRWrite(reg, reg_value).ToError();
 
   if (IsFPR(reg))
-    return FPRWrite(reg, reg_value);
+    return FPRWrite(reg, reg_value).ToError();
 
-  return Status::FromErrorString("unimplemented");
+  return Status::FromErrorString("unimplemented").ToError();
 }
 
 Status NativeRegisterContextWindows_arm::ReadAllRegisterValues(

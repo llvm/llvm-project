@@ -13,13 +13,15 @@
 #include "lldb/Register/X86_32/ID.h"
 
 #include "NativeRegisterContextWindows.h"
+#include "Plugins/Register/Native/NativeRegisterContextRegisterInfo.h"
 
 namespace lldb_private {
 
 class NativeThreadWindows;
 
 class NativeRegisterContextWindows_x86_64
-    : public NativeRegisterContextWindows {
+    : public NativeRegisterContextWindows,
+      public virtual NativeRegisterContextRegisterInfo {
 public:
   NativeRegisterContextWindows_x86_64(const ArchSpec &target_arch,
                                       NativeThreadProtocol &native_thread);
