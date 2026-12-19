@@ -3,6 +3,13 @@
 FileHeader:
   Version:         0x00000001
 Sections:
+  - Type:            TYPE
+    Signatures:
+      - Index:           0
+        ParamTypes:      []
+        ReturnTypes:     []
+  - Type:            FUNCTION
+    FunctionTypes:   [ 0, 0, 0, 0, 0 ]
   - Type:            TABLE
     Tables:         
       - Index:             0
