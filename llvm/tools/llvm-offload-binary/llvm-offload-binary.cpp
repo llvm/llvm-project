@@ -17,60 +17,27 @@
 #include "llvm/BinaryFormat/Magic.h"
 #include "llvm/Object/ArchiveWriter.h"
 #include "llvm/Object/OffloadBinary.h"
+#include "llvm/Option/OptionsStruct.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Compression.h"
+#include "llvm/Support/Driver.h"
 #include "llvm/Support/FileOutputBuffer.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
-#include "llvm/Support/Signals.h"
 #include "llvm/Support/StringSaver.h"
 #include "llvm/Support/WithColor.h"
 
 using namespace llvm;
 using namespace llvm::object;
 
-static cl::OptionCategory OffloadBinaryCategory("llvm-offload-binary options");
+#define OPTIONS_STRUCT_DECL
+#define OPTIONS_STRUCT_DEFS
+#include "Opts.inc"
 
-static cl::opt<std::string> OutputFile("o", cl::desc("Write output to <file>."),
-                                       cl::value_desc("file"),
-                                       cl::cat(OffloadBinaryCategory));
-
-static cl::opt<std::string> InputFile(cl::Positional,
-                                      cl::desc("Extract from <file>."),
-                                      cl::value_desc("file"),
-                                      cl::cat(OffloadBinaryCategory));
-
-static cl::list<std::string>
-    DeviceImages("image",
-                 cl::desc("List of key and value arguments. Required keywords "
-                          "are 'file' and 'triple'."),
-                 cl::value_desc("<key>=<value>,..."),
-                 cl::cat(OffloadBinaryCategory));
-
-static cl::opt<bool>
-    CreateArchive("archive",
-                  cl::desc("Write extracted files to a static archive"),
-                  cl::cat(OffloadBinaryCategory));
-
-static cl::opt<bool> Compress("compress",
-                              cl::desc("Compress the packaged offload binary"),
-                              cl::cat(OffloadBinaryCategory));
-
-static cl::opt<compression::Format> CompressionFormat(
-    "compression-format", cl::desc("Format used with --compress"),
-    cl::values(
-        clEnumValN(compression::Format::Zstd, "zstd", "Zstandard compression"),
-        clEnumValN(compression::Format::Zlib, "zlib", "zlib compression")),
-    cl::init(compression::Format::Zstd), cl::cat(OffloadBinaryCategory));
-
-static cl::opt<int>
-    CompressionLevel("compression-level",
-                     cl::desc("Compression level used with --compress. "
-                              "Requires --compression-format"),
-                     cl::init(-1), cl::cat(OffloadBinaryCategory));
-
-/// Path of the current binary.
-static const char *PackagerExecutable;
+static constexpr char Overview[] =
+    "A utility for bundling several object files into a single binary.\n"
+    "The output binary can then be embedded into the host section table\n"
+    "to create a fatbinary containing offloading code.";
 
 // Get a map containing all the arguments for the image. Repeated arguments will
 // be placed in a comma separated list.
@@ -124,11 +91,11 @@ static Error writeFile(StringRef Filename, StringRef Data) {
   return Error::success();
 }
 
-static Error bundleImages() {
+static Error bundleImages(const OffloadBinaryOptions &Opts) {
   SmallVector<OffloadBinary::OffloadingImage> AllImages;
   BumpPtrAllocator Alloc;
   StringSaver Saver(Alloc);
-  for (StringRef Image : DeviceImages) {
+  for (StringRef Image : Opts.image) {
     DenseMap<StringRef, StringRef> Args = getImageArguments(Image, Saver);
 
     if (!Args.count("file"))
@@ -165,22 +132,21 @@ static Error bundleImages() {
   }
 
   SmallString<0> Buffer;
-  if (Compress) {
-    compression::Format Format = CompressionFormat;
-    if (!CompressionFormat.getNumOccurrences() &&
-        !compression::zstd::isAvailable())
-      Format = compression::Format::Zlib;
+  if (Opts.compress) {
+    compression::Format Format = Opts.compression_format.value_or(
+        compression::zstd::isAvailable() ? compression::Format::Zstd
+                                         : compression::Format::Zlib);
     if (const char *Reason = compression::getReasonIfUnsupported(Format))
       return createStringError(inconvertibleErrorCode(), Reason);
     compression::Params Params(Format);
-    if (CompressionLevel.getNumOccurrences()) {
-      if (!CompressionFormat.getNumOccurrences())
+    if (Opts.compression_level) {
+      if (!Opts.compression_format)
         return createStringError(
             inconvertibleErrorCode(),
             "--compression-level requires --compression-format");
-      if (Error E = checkCompressionLevel(Format, CompressionLevel))
+      if (Error E = checkCompressionLevel(Format, *Opts.compression_level))
         return E;
-      Params.level = CompressionLevel;
+      Params.level = *Opts.compression_level;
     }
     Expected<SmallString<0>> CompressedOrErr =
         OffloadBinary::write(AllImages, Params);
@@ -194,7 +160,7 @@ static Error bundleImages() {
     return createStringError(inconvertibleErrorCode(),
                              "Offload binary has invalid size alignment");
 
-  if (Error E = writeFile(OutputFile, StringRef(Buffer.data(), Buffer.size())))
+  if (Error E = writeFile(Opts.output, StringRef(Buffer.data(), Buffer.size())))
     return E;
   return Error::success();
 }
@@ -237,7 +203,8 @@ static Error extractBinary(const OffloadBinary *Binary, StringRef InputFile,
   return Error::success();
 }
 
-static Error unbundleImages() {
+static Error unbundleImages(const OffloadBinaryOptions &Opts,
+                            StringRef InputFile, StringRef ToolName) {
   ErrorOr<std::unique_ptr<MemoryBuffer>> BufferOrErr =
       MemoryBuffer::getFileOrSTDIN(InputFile);
   if (std::error_code EC = BufferOrErr.getError())
@@ -255,7 +222,7 @@ static Error unbundleImages() {
     return Err;
 
   // If no filters specified, extract all images.
-  if (DeviceImages.empty()) {
+  if (Opts.image.empty()) {
     BumpPtrAllocator Alloc;
     StringSaver Saver(Alloc);
     uint64_t Idx = 0;
@@ -267,7 +234,7 @@ static Error unbundleImages() {
   }
 
   // Try to extract each device image specified by the user from the input file.
-  for (StringRef Image : DeviceImages) {
+  for (StringRef Image : Opts.image) {
     BumpPtrAllocator Alloc;
     StringSaver Saver(Alloc);
     auto Args = getImageArguments(Image, Saver);
@@ -295,7 +262,7 @@ static Error unbundleImages() {
     if (Extracted.empty())
       continue;
 
-    if (CreateArchive) {
+    if (Opts.archive) {
       if (!Args.count("file"))
         return createStringError(inconvertibleErrorCode(),
                                  "Image must have a 'file' argument.");
@@ -312,7 +279,7 @@ static Error unbundleImages() {
         return E;
     } else if (auto It = Args.find("file"); It != Args.end()) {
       if (Extracted.size() > 1)
-        WithColor::warning(errs(), PackagerExecutable)
+        WithColor::warning(errs(), ToolName)
             << "Multiple inputs match to a single file, '" << It->second
             << "'\n";
       if (Error E = writeFile(It->second, Extracted.back()->getImage()))
@@ -329,44 +296,46 @@ static Error unbundleImages() {
   return Error::success();
 }
 
-int main(int argc, const char **argv) {
-  sys::PrintStackTraceOnErrorSignal(argv[0]);
-  cl::HideUnrelatedOptions(OffloadBinaryCategory);
-  cl::ParseCommandLineOptions(
-      argc, argv,
-      "A utility for bundling several object files into a single binary.\n"
-      "The output binary can then be embedded into the host section table\n"
-      "to create a fatbinary containing offloading code.\n");
-
-  if (sys::path::stem(argv[0]).ends_with("clang-offload-packager"))
-    WithColor::warning(errs(), PackagerExecutable)
-        << "'clang-offload-packager' is deprecated. Use 'llvm-offload-binary' "
-           "instead.\n";
-
-  if (OutputFile.empty() && InputFile.empty()) {
-    cl::PrintHelpMessage();
-    return EXIT_SUCCESS;
-  }
-
-  PackagerExecutable = argv[0];
+int llvm_offload_binary_main(int argc, char **argv, const llvm::ToolContext &) {
   auto reportError = [argv](Error E) {
     logAllUnhandledErrors(std::move(E), WithColor::error(errs(), argv[0]));
     return EXIT_FAILURE;
   };
 
-  if (!InputFile.empty() && !OutputFile.empty())
+  BumpPtrAllocator Alloc;
+  OffloadBinaryOptions Opts;
+  SmallVector<StringRef> Inputs;
+  if (Error E = opt::parseToolArgs(Opts, argc, argv, Alloc, Inputs))
+    return reportError(std::move(E));
+
+  if (Opts.version) {
+    cl::PrintVersionMessage();
+    return EXIT_SUCCESS;
+  }
+
+  if (sys::path::stem(argv[0]).ends_with("clang-offload-packager"))
+    WithColor::warning(errs(), argv[0])
+        << "'clang-offload-packager' is deprecated. Use 'llvm-offload-binary' "
+           "instead.\n";
+
+  if (Opts.help || (Opts.output.empty() && Inputs.empty())) {
+    OffloadBinaryOptions::optTable().printHelp(
+        outs(), "llvm-offload-binary [options] [<file>]", Overview);
+    return EXIT_SUCCESS;
+  }
+
+  if (Inputs.size() > 1)
+    return reportError(createStringError("expected at most one input file"));
+
+  if (!Inputs.empty() && !Opts.output.empty())
     return reportError(
         createStringError(inconvertibleErrorCode(),
                           "Packaging to an output file and extracting from an "
                           "input file are mutually exclusive."));
 
-  if (!OutputFile.empty()) {
-    if (Error Err = bundleImages())
-      return reportError(std::move(Err));
-  } else if (!InputFile.empty()) {
-    if (Error Err = unbundleImages())
-      return reportError(std::move(Err));
-  }
+  if (Error E = Inputs.empty() ? bundleImages(Opts)
+                               : unbundleImages(Opts, Inputs.front(), argv[0]))
+    return reportError(std::move(E));
 
   return EXIT_SUCCESS;
 }
