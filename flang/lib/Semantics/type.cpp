@@ -677,8 +677,13 @@ const DeclTypeSpec &InstantiateHelper::InstantiateIntrinsicType(
   KindExpr folded{Fold(std::move(*kindExpr))};
   int kind{context().GetDefaultKind(intrinsic.category())};
   if (auto value{evaluate::ToInt64(folded)}) {
-    if (foldingContext().targetCharacteristics().IsTypeEnabled(
-            intrinsic.category(), *value)) {
+    const auto &targetCharacteristics{foldingContext().targetCharacteristics()};
+    if (targetCharacteristics.IsTypeEnabled(intrinsic.category(), *value)) {
+      kind = *value;
+    } else if (const DerivedTypeSpec *derived{scope_.derivedTypeSpec()};
+        derived &&
+        targetCharacteristics.CanSupportType(intrinsic.category(), *value) &&
+        AllowsDisabledIntrinsicKinds(derived->typeSymbol().owner())) {
       kind = *value;
     } else {
       foldingContext().messages().Say(symbolName,

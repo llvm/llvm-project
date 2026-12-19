@@ -83,9 +83,11 @@ void CheckRealWidening(const Expr<SomeType> &,
 /// Predicate: true when an expression references a deferred folding intrinsic,
 /// directly or via the initializers of named constants.
 bool HasDeferredFolding(const Expr<SomeType> &);
+
 /// Predicate: true when the symbol is a named constant whose initializer
 /// HasDeferredFolding().
 bool HasDeferredFolding(const Symbol &);
+
 /// Predicate: true when the symbol is owned by one of the intrinsic modules
 /// whose named constants may have initializers with deferred folding.
 bool IsDeferredFoldingAllowed(const Symbol &);
