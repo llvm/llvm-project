@@ -1,6 +1,9 @@
 add_lldb_unittest(RegisterTests
   RegisterSchemaTest.cpp
   Schemas/RegisterSchemaTest.cpp
+  RegisterLayoutBufferTest.cpp
+  RegisterLayoutTest.cpp
+  RegisterMappingTest.cpp
   RegisterTypeTest.cpp
   RegisterValueTest.cpp
 
