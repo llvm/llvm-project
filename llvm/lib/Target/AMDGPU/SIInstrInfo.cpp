@@ -3959,6 +3959,16 @@ static bool isBF16FPInlineConstant(int64_t Imm, bool HasInv2Pi) {
          AMDGPU::isInlinableLiteralBF16(Imm, HasInv2Pi, &IsFP) && IsFP;
 }
 
+// Return the 32-bit value that a bf16 floating-point inline constant
+// materializes as. This is the corresponding fp32 inline constant, so the low
+// half is zero for everything except 1/(2*pi).
+static int64_t getBF16FPInlineConstantBits(int64_t Imm) {
+  uint32_t BF16 = Imm & 0xffff;
+  if (BF16 == 0x3E22) // 1.0 / (2.0 * pi)
+    return 0x3E22F983;
+  return SignExtend64<32>(BF16 << 16);
+}
+
 static unsigned getNumOpSelBitsForMods(const GCNSubtarget &ST,
                                        const MachineInstr &MI, unsigned OpIdx,
                                        unsigned Mods) {
@@ -4003,7 +4013,7 @@ int64_t SIInstrInfo::getImmOperandBits(uint8_t OpType, int64_t Imm) const {
   case AMDGPU::OPERAND_REG_INLINE_C_V2BF16:
     if (ST.hasBF16InlineConstFromUpperFP32() &&
         isBF16FPInlineConstant(Lo_32(Imm), ST.hasInv2PiInlineImm()))
-      return SignExtend64<32>(Lo_32(Imm) << 16);
+      return getBF16FPInlineConstantBits(Imm);
     break;
   case AMDGPU::OPERAND_REG_IMM_BF16:
   case AMDGPU::OPERAND_REG_INLINE_C_BF16: {
@@ -4014,7 +4024,7 @@ int64_t SIInstrInfo::getImmOperandBits(uint8_t OpType, int64_t Imm) const {
     // Integer inline constants are sign extended.
     int64_t Lo16 = SignExtend64<16>(Imm);
     if (isBF16FPInlineConstant(Lo16, ST.hasInv2PiInlineImm()))
-      return SignExtend64<32>((Imm & 0xffff) << 16);
+      return getBF16FPInlineConstantBits(Imm);
     if (isInlineConstant(Lo16, OpType))
       return Lo16;
     return Imm & 0xffff;
