@@ -1744,9 +1744,10 @@ gpu.module @xevm_module {
 // xegpu.convert_layout, then sliced by vector.extract_strided_slice into two
 // xegpu.dpas_mx scale_a operands.
 //
-// The convert_layout is lowered into a bitcast + gpu.shuffle up (by 8, i.e. half
-// the subgroup) + vector.shuffle sequence that materializes the cross-lane data,
-// doubling the distributed outer dimension (vector<1x4> -> vector<2x4>).
+// Lanes l and l + 8 own the same target coordinates, so both gather from
+// l and l + 8 using indexed shuffles across the full 16-lane subgroup.
+// Each lane fragment is a single run, so the two fragments are concatenated
+// (vector<1x4> -> vector<2x4>).
 //
 // The slices run against the distributed source: the subgroup-space outer
 // offsets [0] and [8] become lane-distributed offsets [0] and [1], reflecting
@@ -1754,17 +1755,25 @@ gpu.module @xevm_module {
 //
 // CHECK-LABEL: gpu.func @convert_layout_partial_subgroup
 // CHECK: %[[SRC:.*]] = arith.constant dense<1.000000e+00> : vector<1x4xf8E8M0FNU>
+// CHECK: %[[LANE:.*]] = gpu.lane_id
+// CHECK: %[[LANE_I32:.*]] = arith.index_cast %[[LANE]] : index to i32
+// CHECK: %[[OFFSET:.*]] = arith.constant 8 : i32
+// CHECK: %[[LOW_LANE:.*]] = arith.remui %[[LANE_I32]], %[[OFFSET]] : i32
+// CHECK: %[[HIGH_LANE:.*]] = arith.addi %[[LOW_LANE]], %[[OFFSET]] : i32
+// CHECK: %[[WIDTH:.*]] = arith.constant 16 : i32
 // CHECK: %[[ZERO:.*]] = arith.constant dense<0> : vector<1xi32>
 // CHECK: %[[FLAT:.*]] = vector.shape_cast %[[SRC]] : vector<1x4xf8E8M0FNU> to vector<4xf8E8M0FNU>
 // CHECK: %[[BUNDLE:.*]] = vector.bitcast %[[FLAT]] : vector<4xf8E8M0FNU> to vector<1xi32>
 // CHECK: %[[ELEM:.*]] = vector.extract %[[BUNDLE]][0] : i32 from vector<1xi32>
-// CHECK-DAG: %[[OFFSET:.*]] = arith.constant 0 : i32
-// CHECK-DAG: %[[WIDTH:.*]] = arith.constant 8 : i32
-// CHECK: %[[SHUF:.*]], %{{.*}} = gpu.shuffle up %[[ELEM]], %[[OFFSET]], %[[WIDTH]] : i32
-// CHECK: %[[INS:.*]] = vector.insert %[[SHUF]], %[[ZERO]] [0] : i32 into vector<1xi32>
-// CHECK: %[[TMPFLAT:.*]] = vector.bitcast %[[INS]] : vector<1xi32> to vector<4xf8E8M0FNU>
-// CHECK: %[[TMP:.*]] = vector.shape_cast %[[TMPFLAT]] : vector<4xf8E8M0FNU> to vector<1x4xf8E8M0FNU>
-// CHECK: %[[CVT:.*]] = vector.shuffle %[[SRC]], %[[TMP]] [0, 1] : vector<1x4xf8E8M0FNU>, vector<1x4xf8E8M0FNU>
+// CHECK: %[[LOW_WORD:.*]], %{{.*}} = gpu.shuffle idx %[[ELEM]], %[[LOW_LANE]], %[[WIDTH]] : i32
+// CHECK: %[[HIGH_WORD:.*]], %{{.*}} = gpu.shuffle idx %[[ELEM]], %[[HIGH_LANE]], %[[WIDTH]] : i32
+// CHECK: %[[LOW_INS:.*]] = vector.insert %[[LOW_WORD]], %[[ZERO]] [0] : i32 into vector<1xi32>
+// CHECK: %[[HIGH_INS:.*]] = vector.insert %[[HIGH_WORD]], %[[ZERO]] [0] : i32 into vector<1xi32>
+// CHECK: %[[LOW_FLAT:.*]] = vector.bitcast %[[LOW_INS]] : vector<1xi32> to vector<4xf8E8M0FNU>
+// CHECK: %[[LOW:.*]] = vector.shape_cast %[[LOW_FLAT]] : vector<4xf8E8M0FNU> to vector<1x4xf8E8M0FNU>
+// CHECK: %[[HIGH_FLAT:.*]] = vector.bitcast %[[HIGH_INS]] : vector<1xi32> to vector<4xf8E8M0FNU>
+// CHECK: %[[HIGH:.*]] = vector.shape_cast %[[HIGH_FLAT]] : vector<4xf8E8M0FNU> to vector<1x4xf8E8M0FNU>
+// CHECK: %[[CVT:.*]] = vector.shuffle %[[LOW]], %[[HIGH]] [0, 1] : vector<1x4xf8E8M0FNU>, vector<1x4xf8E8M0FNU>
 // CHECK: %[[S0:.*]] = vector.extract_strided_slice %[[CVT]] offsets = [0, 0], sizes = [1, 2], strides = [1, 1] : vector<2x4xf8E8M0FNU> to vector<1x2xf8E8M0FNU>
 // CHECK: %[[S1:.*]] = vector.extract_strided_slice %[[CVT]] offsets = [1, 0], sizes = [1, 2], strides = [1, 1] : vector<2x4xf8E8M0FNU> to vector<1x2xf8E8M0FNU>
 // CHECK: %[[A0:.*]] = vector.shape_cast %[[S0]] : vector<1x2xf8E8M0FNU> to vector<2xf8E8M0FNU>
@@ -1943,6 +1952,30 @@ gpu.func @vector_multi_reduction_strided_reduction_lanes(%laneid: index) {
     <{
       target_layout = #xegpu.slice<#xegpu.layout<lane_layout = [2, 8], lane_data = [1, 1]>, dims = [0]>
     }> : vector<8xf32>
+  gpu.return
+}
+}
+
+// -----
+gpu.module @xevm_module {
+// The input uses eight of the 16 lanes per replica. The target slice preserves
+// stride 1 and replicates each fragment across four lane groups. With
+// lane_data[0] = 2, each source lane holds two runs of two rows. Take a whole
+// run from each source lane before advancing to the next run.
+// CHECK-LABEL: gpu.func @convert_layout_partial_subgroup_two_runs
+// CHECK: %[[WIDTH:.*]] = arith.constant 16 : i32
+// CHECK: gpu.shuffle idx %{{.*}}, %{{.*}}, %[[WIDTH]] : i32
+// CHECK: gpu.shuffle idx %{{.*}}, %{{.*}}, %[[WIDTH]] : i32
+// CHECK: %[[LOW:.*]] = vector.shape_cast %{{.*}} : vector<4xf8E8M0FNU> to vector<4x1xf8E8M0FNU>
+// CHECK: %[[HIGH:.*]] = vector.shape_cast %{{.*}} : vector<4xf8E8M0FNU> to vector<4x1xf8E8M0FNU>
+// CHECK: vector.shuffle %[[LOW]], %[[HIGH]] [0, 1, 4, 5, 2, 3, 6, 7] : vector<4x1xf8E8M0FNU>, vector<4x1xf8E8M0FNU>
+gpu.func @convert_layout_partial_subgroup_two_runs() {
+  %src = "test.some_op"() : () -> vector<32x1xf8E8M0FNU>
+  %cvt = xegpu.convert_layout %src
+    <{
+      input_layout = #xegpu.layout<lane_layout = [8, 1], lane_data = [2, 1]>,
+      target_layout = #xegpu.slice<#xegpu.layout<lane_layout = [4, 4, 1], lane_data = [2, 1, 1], order = [2, 0, 1]>, dims = [1]>
+    }> : vector<32x1xf8E8M0FNU>
   gpu.return
 }
 }
