@@ -8379,6 +8379,120 @@ static bool shouldSinkVScale(Value *Op, SmallVectorImpl<Use *> &Ops) {
   return false;
 }
 
+/// Match an expression of scaled vscale splats, recording the operand chain
+/// in reverse-dominance order. E.g.
+///  %vscale = call i64 @llvm.vscale.i64()
+///  %step = shl i64 %vscale, 2
+///  %step.trunc = trunc i64 %step to i32
+///  %insert = insertelement <vscale x 4 x i32> poison, i32 %step.trunc, i64 0
+///  %splat = shufflevector <vscale x 4 x i32> %insert,
+///                         <vscale x 4 x i32> poison,
+///                         <vscale x 4 x i32> zeroinitializer
+///  %next = add <vscale x 4 x i32> %z, %splat
+/// which will become INCW after ISel.
+static std::optional<int64_t>
+getSplatVScaleMultiplier(Value *Op, SmallVectorImpl<Use *> &Ops,
+                         unsigned MaxDepth) {
+  if (!MaxDepth)
+    return std::nullopt;
+  --MaxDepth;
+
+  // LV or CSE might chain the vscale splats.
+  // E.g. splat(vscale x 2) + splat(vscale x 4) => splat(vscale x 6).
+  if (auto *Add = dyn_cast<BinaryOperator>(Op);
+      Add && Add->getOpcode() == Instruction::Add) {
+    Ops.push_back(&Add->getOperandUse(1));
+    std::optional<int64_t> RHS =
+        getSplatVScaleMultiplier(Add->getOperand(1), Ops, MaxDepth);
+    if (!RHS)
+      return std::nullopt;
+    Ops.push_back(&Add->getOperandUse(0));
+    std::optional<int64_t> LHS =
+        getSplatVScaleMultiplier(Add->getOperand(0), Ops, MaxDepth);
+    if (!LHS)
+      return std::nullopt;
+    return *LHS + *RHS;
+  }
+
+  // Specifically match Op as a shufflevector-splat of Scalar.
+  Value *Scalar;
+  if (!match(Op, m_Shuffle(m_InsertElt(m_Value(), m_Value(Scalar), m_ZeroInt()),
+                           m_Value(), m_ZeroMask())))
+    return std::nullopt;
+  auto *Shuffle = cast<ShuffleVectorInst>(Op);
+  Ops.push_back(&Shuffle->getOperandUse(0));
+  auto *Insert = cast<InsertElementInst>(Shuffle->getOperand(0));
+  Ops.push_back(&Insert->getOperandUse(1));
+
+  // Optionally match Scalar as trunc(elt)
+  if (auto *Trunc = dyn_cast<TruncInst>(Scalar)) {
+    Ops.push_back(&Trunc->getOperandUse(0));
+    Scalar = Trunc->getOperand(0);
+  }
+
+  // Optionally match Scalar as (sub 0, elt)
+  int64_t Multiplier = 1;
+  if (Value *NegatedScalar; isa<BinaryOperator>(Scalar) &&
+                            match(Scalar, m_Neg(m_Value(NegatedScalar)))) {
+    Multiplier = -1;
+    Ops.push_back(&cast<BinaryOperator>(Scalar)->getOperandUse(1));
+    Scalar = NegatedScalar;
+  }
+
+  // Optionally match Scalar as elt x Multiplier
+  ConstantInt *Imm;
+  if (match(Scalar, m_Shl(m_Value(), m_ConstantInt(Imm)))) {
+    Multiplier *= int64_t(1) << Imm->getZExtValue();
+    Ops.push_back(&cast<Instruction>(Scalar)->getOperandUse(0));
+    Scalar = cast<Instruction>(Scalar)->getOperand(0);
+  } else if (match(Scalar, m_Mul(m_Value(), m_ConstantInt(Imm)))) {
+    Multiplier *= Imm->getValue().abs().getLimitedValue();
+    Ops.push_back(&cast<Instruction>(Scalar)->getOperandUse(0));
+    Scalar = cast<Instruction>(Scalar)->getOperand(0);
+  }
+
+  // Optionally match Scalar as zext(elt)
+  if (auto *Zext = dyn_cast<ZExtInst>(Scalar)) {
+    Ops.push_back(&Zext->getOperandUse(0));
+    Scalar = Zext->getOperand(0);
+  }
+
+  // Finally, match Scalar as VScale
+  if (!match(Scalar, m_VScale()))
+    return std::nullopt;
+
+  return Multiplier;
+}
+
+/// Decide whether a scaled vscale splat expression is worth sinking because it
+/// folds into a vector INC/DEC instruction.
+static bool shouldSinkSplatVScale(Value *Op, SmallVectorImpl<Use *> &Ops) {
+  auto *VT = dyn_cast<ScalableVectorType>(Op->getType());
+  if (!VT || !VT->getElementType()->isIntegerTy())
+    return false;
+
+  // DEC/INC support h, w and d elements.
+  unsigned EltBits = VT->getScalarSizeInBits();
+  unsigned NumElts = VT->getMinNumElements();
+  if (!is_contained({16U, 32U, 64U}, EltBits) ||
+      NumElts * EltBits != AArch64::SVEBitsPerBlock)
+    return false;
+
+  // DEC/INC support an immediate in [1, 16]
+  const unsigned MaxScale = 16 * NumElts;
+  SmallVector<Use *, 16> SplatOps;
+  std::optional<int64_t> Scale =
+      getSplatVScaleMultiplier(Op, SplatOps, /*MaxDepth=*/4);
+  if (!Scale || std::abs(*Scale) > MaxScale || *Scale % NumElts != 0)
+    return false;
+
+  // SplatOps is constructed in reverse-dominance order, it needs reversing.
+  // Note that CodeGenPrepare clones each instruction in the chain, so it can
+  // duplicate an instruciton if it appears multiple times.
+  Ops.append(SplatOps.rbegin(), SplatOps.rend());
+  return true;
+}
+
 static bool isFNeg(Value *Op) {
   // TODO: Confirm whether m_FNegOrFSubNegZero is correct.
   return match(Op, m_FNegOrFSubNegZero(m_Value()));
@@ -8539,14 +8653,27 @@ bool AArch64TTIImpl::isProfitableToSinkOperands(Instruction *I,
     }
     break;
   }
-  case Instruction::GetElementPtr:
   case Instruction::Add:
   case Instruction::Sub:
+    if (ST->isSVEorStreamingSVEAvailable()) {
+      // Only the RHS of a subtraction can fold into an INC/DEC instruction.
+      unsigned FirstOp = I->getOpcode() == Instruction::Sub ? 1 : 0;
+      for (unsigned Op = FirstOp; Op < I->getNumOperands(); ++Op) {
+        if (shouldSinkSplatVScale(I->getOperand(Op), Ops)) {
+          Ops.push_back(&I->getOperandUse(Op));
+          return true;
+        }
+      }
+    }
+    [[fallthrough]];
+  case Instruction::GetElementPtr:
     // Sink vscales closer to uses for better isel
-    for (unsigned Op = 0; Op < I->getNumOperands(); ++Op) {
-      if (shouldSinkVScale(I->getOperand(Op), Ops)) {
-        Ops.push_back(&I->getOperandUse(Op));
-        return true;
+    if (ST->isSVEorStreamingSVEAvailable()) {
+      for (unsigned Op = 0; Op < I->getNumOperands(); ++Op) {
+        if (shouldSinkVScale(I->getOperand(Op), Ops)) {
+          Ops.push_back(&I->getOperandUse(Op));
+          return true;
+        }
       }
     }
     break;
