@@ -571,7 +571,10 @@ define i1 @sqrt_negative_input(float nofpclass(nan zero pnorm psub pinf) %a) {
 
 define i1 @sqrt_negative_input_nnan(float nofpclass(nan zero pnorm psub pinf) %a) {
 ; CHECK-LABEL: @sqrt_negative_input_nnan(
-; CHECK-NEXT:    ret i1 false
+; CHECK-NEXT:    [[X:%.*]] = call nnan float @llvm.sqrt.f32(float [[A:%.*]])
+; CHECK-NEXT:    [[Y:%.*]] = bitcast float [[X]] to i32
+; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i32 [[Y]], 0
+; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %x = call nnan float @llvm.sqrt.f32(float %a)
   %y = bitcast float %x to i32

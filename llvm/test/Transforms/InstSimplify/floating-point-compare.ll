@@ -2262,9 +2262,7 @@ define i1 @is_fabs_olt_smallest_normal_positive_zero(float %x) denormal_fpenv(dy
 
 define i1 @sqrt_nsz_maybe_negzero_une_zero(float nofpclass(nan inf pzero sub norm) %only.negzero) {
 ; CHECK-LABEL: @sqrt_nsz_maybe_negzero_une_zero(
-; CHECK-NEXT:    [[SQRT:%.*]] = call nsz float @llvm.sqrt.f32(float [[ONLY_NEGZERO:%.*]])
-; CHECK-NEXT:    [[CMP:%.*]] = fcmp une float [[SQRT]], 0.000000e+00
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 false
 ;
   %sqrt = call nsz float @llvm.sqrt.f32(float %only.negzero)
   %cmp = fcmp une float %sqrt, 0.0
@@ -2273,9 +2271,7 @@ define i1 @sqrt_nsz_maybe_negzero_une_zero(float nofpclass(nan inf pzero sub nor
 
 define i1 @sqrt_nsz_maybe_negzero_oeq_zero(float nofpclass(nan inf pzero sub norm) %only.negzero) {
 ; CHECK-LABEL: @sqrt_nsz_maybe_negzero_oeq_zero(
-; CHECK-NEXT:    [[SQRT:%.*]] = call nsz float @llvm.sqrt.f32(float [[ONLY_NEGZERO:%.*]])
-; CHECK-NEXT:    [[CMP:%.*]] = fcmp oeq float [[SQRT]], 0.000000e+00
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %sqrt = call nsz float @llvm.sqrt.f32(float %only.negzero)
   %cmp = fcmp oeq float %sqrt, 0.0

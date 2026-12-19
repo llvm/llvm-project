@@ -313,9 +313,9 @@ define float @ret_sqrt__no_pnorm__ieee_dapz(float nofpclass(pnorm) %arg) #2 {
 }
 
 define float @ret_sqrt__no_psub_pnorm(float nofpclass(psub pnorm) %arg) #0 {
-; CHECK-LABEL: define nofpclass(ninf sub nnorm) float @ret_sqrt__no_psub_pnorm
+; CHECK-LABEL: define nofpclass(ninf sub norm) float @ret_sqrt__no_psub_pnorm
 ; CHECK-SAME: (float nofpclass(psub pnorm) [[ARG:%.*]]) #[[ATTR2]] {
-; CHECK-NEXT:    [[SQRT:%.*]] = call nofpclass(ninf sub nnorm) float @llvm.sqrt.f32(float nofpclass(psub pnorm) [[ARG]]) #[[ATTR10]]
+; CHECK-NEXT:    [[SQRT:%.*]] = call nofpclass(ninf sub norm) float @llvm.sqrt.f32(float nofpclass(psub pnorm) [[ARG]]) #[[ATTR10]]
 ; CHECK-NEXT:    ret float [[SQRT]]
 ;
   %sqrt = call float @llvm.sqrt.f32(float %arg)
@@ -346,9 +346,9 @@ define float @ret_sqrt__psub__ieee_ieee(float nofpclass(nan inf zero nsub norm) 
 }
 
 define float @ret_sqrt__nsub__ieee_ieee(float nofpclass(nan inf zero psub norm) %arg) #0 {
-; CHECK-LABEL: define nofpclass(snan inf zero sub nnorm) float @ret_sqrt__nsub__ieee_ieee
+; CHECK-LABEL: define nofpclass(snan inf zero sub norm) float @ret_sqrt__nsub__ieee_ieee
 ; CHECK-SAME: (float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR2]] {
-; CHECK-NEXT:    [[SQRT:%.*]] = call nofpclass(snan inf zero sub nnorm) float @llvm.sqrt.f32(float nofpclass(nan inf zero psub norm) [[ARG]]) #[[ATTR10]]
+; CHECK-NEXT:    [[SQRT:%.*]] = call nofpclass(snan inf zero sub norm) float @llvm.sqrt.f32(float nofpclass(nan inf zero psub norm) [[ARG]]) #[[ATTR10]]
 ; CHECK-NEXT:    ret float [[SQRT]]
 ;
   %sqrt = call float @llvm.sqrt.f32(float %arg)
@@ -376,9 +376,9 @@ define float @ret_sqrt__psub__ieee_daz(float nofpclass(nan inf zero nsub norm) %
 }
 
 define float @ret_sqrt__nsub__ieee_daz(float nofpclass(nan inf zero psub norm) %arg) #1 {
-; CHECK-LABEL: define nofpclass(snan inf pzero sub nnorm) float @ret_sqrt__nsub__ieee_daz
+; CHECK-LABEL: define nofpclass(snan inf pzero sub norm) float @ret_sqrt__nsub__ieee_daz
 ; CHECK-SAME: (float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR3]] {
-; CHECK-NEXT:    [[SQRT:%.*]] = call nofpclass(snan inf pzero sub nnorm) float @llvm.sqrt.f32(float nofpclass(nan inf zero psub norm) [[ARG]]) #[[ATTR10]]
+; CHECK-NEXT:    [[SQRT:%.*]] = call nofpclass(snan inf pzero sub norm) float @llvm.sqrt.f32(float nofpclass(nan inf zero psub norm) [[ARG]]) #[[ATTR10]]
 ; CHECK-NEXT:    ret float [[SQRT]]
 ;
   %sqrt = call float @llvm.sqrt.f32(float %arg)
@@ -406,9 +406,9 @@ define float @ret_sqrt__psub__ieee_dapz(float nofpclass(nan inf zero nsub norm) 
 }
 
 define float @ret_sqrt__nsub__ieee_dapz(float nofpclass(nan inf zero psub norm) %arg) #2 {
-; CHECK-LABEL: define nofpclass(snan inf nzero sub nnorm) float @ret_sqrt__nsub__ieee_dapz
+; CHECK-LABEL: define nofpclass(snan inf nzero sub norm) float @ret_sqrt__nsub__ieee_dapz
 ; CHECK-SAME: (float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR4]] {
-; CHECK-NEXT:    [[SQRT:%.*]] = call nofpclass(snan inf nzero sub nnorm) float @llvm.sqrt.f32(float nofpclass(nan inf zero psub norm) [[ARG]]) #[[ATTR10]]
+; CHECK-NEXT:    [[SQRT:%.*]] = call nofpclass(snan inf nzero sub norm) float @llvm.sqrt.f32(float nofpclass(nan inf zero psub norm) [[ARG]]) #[[ATTR10]]
 ; CHECK-NEXT:    ret float [[SQRT]]
 ;
   %sqrt = call float @llvm.sqrt.f32(float %arg)
@@ -436,9 +436,9 @@ define float @ret_sqrt__psub__ieee_dynamic(float nofpclass(nan inf zero nsub nor
 }
 
 define float @ret_sqrt__nsub__ieee_dynamic(float nofpclass(nan inf zero psub norm) %arg) #3 {
-; CHECK-LABEL: define nofpclass(snan inf sub nnorm) float @ret_sqrt__nsub__ieee_dynamic
+; CHECK-LABEL: define nofpclass(snan inf sub norm) float @ret_sqrt__nsub__ieee_dynamic
 ; CHECK-SAME: (float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR5]] {
-; CHECK-NEXT:    [[SQRT:%.*]] = call nofpclass(snan inf sub nnorm) float @llvm.sqrt.f32(float nofpclass(nan inf zero psub norm) [[ARG]]) #[[ATTR10]]
+; CHECK-NEXT:    [[SQRT:%.*]] = call nofpclass(snan inf sub norm) float @llvm.sqrt.f32(float nofpclass(nan inf zero psub norm) [[ARG]]) #[[ATTR10]]
 ; CHECK-NEXT:    ret float [[SQRT]]
 ;
   %sqrt = call float @llvm.sqrt.f32(float %arg)
@@ -459,9 +459,9 @@ define float @ret_sqrt__sub__ieee_dynamic(float nofpclass(nan inf zero norm) %ar
 ; these calls.
 
 define float @ret_sqrt_nsz__nzero(float nofpclass(nan inf pzero sub norm) %arg) #0 {
-; CHECK-LABEL: define nofpclass(nan inf sub nnorm) float @ret_sqrt_nsz__nzero
+; CHECK-LABEL: define nofpclass(nan inf sub norm) float @ret_sqrt_nsz__nzero
 ; CHECK-SAME: (float nofpclass(nan inf pzero sub norm) [[ARG:%.*]]) #[[ATTR2]] {
-; CHECK-NEXT:    [[SQRT:%.*]] = call nsz nofpclass(nan inf sub nnorm) float @llvm.sqrt.f32(float nofpclass(nan inf pzero sub norm) [[ARG]]) #[[ATTR10]]
+; CHECK-NEXT:    [[SQRT:%.*]] = call nsz nofpclass(nan inf sub norm) float @llvm.sqrt.f32(float nofpclass(nan inf pzero sub norm) [[ARG]]) #[[ATTR10]]
 ; CHECK-NEXT:    ret float [[SQRT]]
 ;
   %sqrt = call nsz float @llvm.sqrt.f32(float %arg)
@@ -469,9 +469,9 @@ define float @ret_sqrt_nsz__nzero(float nofpclass(nan inf pzero sub norm) %arg) 
 }
 
 define float @ret_sqrt_nsz__zero(float nofpclass(nan inf sub norm) %arg) #0 {
-; CHECK-LABEL: define nofpclass(nan inf sub nnorm) float @ret_sqrt_nsz__zero
+; CHECK-LABEL: define nofpclass(nan inf sub norm) float @ret_sqrt_nsz__zero
 ; CHECK-SAME: (float nofpclass(nan inf sub norm) [[ARG:%.*]]) #[[ATTR2]] {
-; CHECK-NEXT:    [[SQRT:%.*]] = call nsz nofpclass(nan inf sub nnorm) float @llvm.sqrt.f32(float nofpclass(nan inf sub norm) [[ARG]]) #[[ATTR10]]
+; CHECK-NEXT:    [[SQRT:%.*]] = call nsz nofpclass(nan inf sub norm) float @llvm.sqrt.f32(float nofpclass(nan inf sub norm) [[ARG]]) #[[ATTR10]]
 ; CHECK-NEXT:    ret float [[SQRT]]
 ;
   %sqrt = call nsz float @llvm.sqrt.f32(float %arg)
@@ -489,9 +489,9 @@ define float @ret_sqrt_nsz__psub__ieee_ieee(float nofpclass(nan inf zero nsub no
 }
 
 define float @ret_sqrt_nsz__nsub__ieee_ieee(float nofpclass(nan inf zero psub norm) %arg) #0 {
-; CHECK-LABEL: define nofpclass(snan inf zero sub nnorm) float @ret_sqrt_nsz__nsub__ieee_ieee
+; CHECK-LABEL: define nofpclass(snan inf zero sub norm) float @ret_sqrt_nsz__nsub__ieee_ieee
 ; CHECK-SAME: (float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR2]] {
-; CHECK-NEXT:    [[SQRT:%.*]] = call nsz nofpclass(snan inf zero sub nnorm) float @llvm.sqrt.f32(float nofpclass(nan inf zero psub norm) [[ARG]]) #[[ATTR10]]
+; CHECK-NEXT:    [[SQRT:%.*]] = call nsz nofpclass(snan inf zero sub norm) float @llvm.sqrt.f32(float nofpclass(nan inf zero psub norm) [[ARG]]) #[[ATTR10]]
 ; CHECK-NEXT:    ret float [[SQRT]]
 ;
   %sqrt = call nsz float @llvm.sqrt.f32(float %arg)
@@ -519,9 +519,9 @@ define float @ret_sqrt_nsz__psub__ieee_daz(float nofpclass(nan inf zero nsub nor
 }
 
 define float @ret_sqrt_nsz__nsub__ieee_daz(float nofpclass(nan inf zero psub norm) %arg) #1 {
-; CHECK-LABEL: define nofpclass(snan inf sub nnorm) float @ret_sqrt_nsz__nsub__ieee_daz
+; CHECK-LABEL: define nofpclass(snan inf sub norm) float @ret_sqrt_nsz__nsub__ieee_daz
 ; CHECK-SAME: (float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR3]] {
-; CHECK-NEXT:    [[SQRT:%.*]] = call nsz nofpclass(snan inf sub nnorm) float @llvm.sqrt.f32(float nofpclass(nan inf zero psub norm) [[ARG]]) #[[ATTR10]]
+; CHECK-NEXT:    [[SQRT:%.*]] = call nsz nofpclass(snan inf sub norm) float @llvm.sqrt.f32(float nofpclass(nan inf zero psub norm) [[ARG]]) #[[ATTR10]]
 ; CHECK-NEXT:    ret float [[SQRT]]
 ;
   %sqrt = call nsz float @llvm.sqrt.f32(float %arg)
@@ -549,9 +549,9 @@ define float @ret_sqrt_nsz__psub__ieee_dapz(float nofpclass(nan inf zero nsub no
 }
 
 define float @ret_sqrt_nsz__nsub__ieee_dapz(float nofpclass(nan inf zero psub norm) %arg) #2 {
-; CHECK-LABEL: define nofpclass(snan inf sub nnorm) float @ret_sqrt_nsz__nsub__ieee_dapz
+; CHECK-LABEL: define nofpclass(snan inf sub norm) float @ret_sqrt_nsz__nsub__ieee_dapz
 ; CHECK-SAME: (float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR4]] {
-; CHECK-NEXT:    [[SQRT:%.*]] = call nsz nofpclass(snan inf sub nnorm) float @llvm.sqrt.f32(float nofpclass(nan inf zero psub norm) [[ARG]]) #[[ATTR10]]
+; CHECK-NEXT:    [[SQRT:%.*]] = call nsz nofpclass(snan inf sub norm) float @llvm.sqrt.f32(float nofpclass(nan inf zero psub norm) [[ARG]]) #[[ATTR10]]
 ; CHECK-NEXT:    ret float [[SQRT]]
 ;
   %sqrt = call nsz float @llvm.sqrt.f32(float %arg)
@@ -579,9 +579,9 @@ define float @ret_sqrt_nsz__psub__ieee_dynamic(float nofpclass(nan inf zero nsub
 }
 
 define float @ret_sqrt_nsz__nsub__ieee_dynamic(float nofpclass(nan inf zero psub norm) %arg) #3 {
-; CHECK-LABEL: define nofpclass(snan inf sub nnorm) float @ret_sqrt_nsz__nsub__ieee_dynamic
+; CHECK-LABEL: define nofpclass(snan inf sub norm) float @ret_sqrt_nsz__nsub__ieee_dynamic
 ; CHECK-SAME: (float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR5]] {
-; CHECK-NEXT:    [[SQRT:%.*]] = call nsz nofpclass(snan inf sub nnorm) float @llvm.sqrt.f32(float nofpclass(nan inf zero psub norm) [[ARG]]) #[[ATTR10]]
+; CHECK-NEXT:    [[SQRT:%.*]] = call nsz nofpclass(snan inf sub norm) float @llvm.sqrt.f32(float nofpclass(nan inf zero psub norm) [[ARG]]) #[[ATTR10]]
 ; CHECK-NEXT:    ret float [[SQRT]]
 ;
   %sqrt = call nsz float @llvm.sqrt.f32(float %arg)
