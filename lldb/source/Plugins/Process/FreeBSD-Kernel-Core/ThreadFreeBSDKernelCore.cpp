@@ -13,18 +13,18 @@
 #include "lldb/Utility/Log.h"
 
 #include "ProcessFreeBSDKernelCore.h"
-#include "Register/Common/RegisterInfo_arm.h"
-#include "Register/Common/RegisterInfo_arm64.h"
-#include "Register/Common/RegisterInfo_ppc64le.h"
-#include "Register/Common/RegisterInfo_riscv64.h"
-#include "Register/FreeBSD/RegisterInfoFreeBSD_i386.h"
-#include "Register/FreeBSD/RegisterInfoFreeBSD_x86_64.h"
 #include "RegisterContextFreeBSDKernelCore_arm.h"
 #include "RegisterContextFreeBSDKernelCore_arm64.h"
 #include "RegisterContextFreeBSDKernelCore_i386.h"
 #include "RegisterContextFreeBSDKernelCore_ppc64le.h"
 #include "RegisterContextFreeBSDKernelCore_riscv64.h"
 #include "RegisterContextFreeBSDKernelCore_x86_64.h"
+#include "lldb/Register/ARM32/Schema.h"
+#include "lldb/Register/ARM64/Schema.h"
+#include "lldb/Register/PPC64/Schema.h"
+#include "lldb/Register/RISCV/Schema.h"
+#include "lldb/Register/X86_32/FreeBSD.h"
+#include "lldb/Register/X86_64/FreeBSD.h"
 
 using namespace lldb;
 using namespace lldb_private;
@@ -63,36 +63,60 @@ ThreadFreeBSDKernelCore::CreateRegisterContextForFrame(StackFrame *frame) {
     ArchSpec arch = process->GetTarget().GetArchitecture();
 
     switch (arch.GetMachine()) {
-    case llvm::Triple::aarch64:
+    case llvm::Triple::aarch64: {
+      RegisterLayoutBuilder layout_builder(
+          llvm::cantFail(
+              registers::arm64::CreateSchema(registers::arm64::Config{0})),
+          arch.GetByteOrder());
+      auto layout = llvm::cantFail(std::move(layout_builder).Build());
       m_thread_reg_ctx_sp =
           std::make_shared<RegisterContextFreeBSDKernelCore_arm64>(
-              *this, std::make_unique<RegisterInfo_arm64>(arch, 0), m_pcb_addr);
+              *this, std::move(layout), m_pcb_addr);
       break;
-    case llvm::Triple::arm:
+    }
+    case llvm::Triple::arm: {
+      RegisterLayoutBuilder layout_builder(
+          llvm::cantFail(registers::arm32::CreateSchema()),
+          arch.GetByteOrder());
+      auto layout = llvm::cantFail(std::move(layout_builder).Build());
       m_thread_reg_ctx_sp =
           std::make_shared<RegisterContextFreeBSDKernelCore_arm>(
-              *this, std::make_unique<RegisterInfo_arm>(arch), m_pcb_addr);
+              *this, std::move(layout), m_pcb_addr);
       break;
-    case llvm::Triple::ppc64le:
+    }
+    case llvm::Triple::ppc64le: {
+      RegisterLayoutBuilder layout_builder(
+          llvm::cantFail(
+              registers::ppc64::CreateSchema({lldb::eByteOrderLittle})),
+          arch.GetByteOrder());
+      auto layout = llvm::cantFail(std::move(layout_builder).Build());
       m_thread_reg_ctx_sp =
           std::make_shared<RegisterContextFreeBSDKernelCore_ppc64le>(
-              *this, new RegisterInfo_ppc64le(arch), m_pcb_addr);
+              *this, std::move(layout), m_pcb_addr);
       break;
-    case llvm::Triple::riscv64:
+    }
+    case llvm::Triple::riscv64: {
+      RegisterLayoutBuilder layout_builder(
+          llvm::cantFail(registers::riscv::CreateSchema(
+              {registers::riscv::XLEN::RV64, 0})),
+          arch.GetByteOrder());
+      auto layout = llvm::cantFail(std::move(layout_builder).Build());
       m_thread_reg_ctx_sp =
           std::make_shared<RegisterContextFreeBSDKernelCore_riscv64>(
-              *this, std::make_unique<RegisterInfo_riscv64>(arch, 0),
-              m_pcb_addr);
+              *this, std::move(layout), m_pcb_addr);
       break;
+    }
     case llvm::Triple::x86:
       m_thread_reg_ctx_sp =
           std::make_shared<RegisterContextFreeBSDKernelCore_i386>(
-              *this, new RegisterInfoFreeBSD_i386(arch), m_pcb_addr);
+              *this, llvm::cantFail(registers::x86_32::freebsd::CreateLayout()),
+              m_pcb_addr);
       break;
     case llvm::Triple::x86_64:
       m_thread_reg_ctx_sp =
           std::make_shared<RegisterContextFreeBSDKernelCore_x86_64>(
-              *this, new RegisterInfoFreeBSD_x86_64(arch), m_pcb_addr);
+              *this, llvm::cantFail(registers::x86_64::freebsd::CreateLayout()),
+              m_pcb_addr);
       break;
     default:
       assert(false &&
