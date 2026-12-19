@@ -616,7 +616,7 @@ body:             |
   ; CHECK-NEXT:   %x:gpr64 = COPY $x0
   ; CHECK-NEXT:   %y:gpr64 = COPY $x1
   ; CHECK-NEXT:   [[ADDSXrr:%[0-9]+]]:gpr64 = ADDSXrr %x, %y, implicit-def $nzcv
-  ; CHECK-NEXT:   %cmp:gpr32 = CSINCWr $wzr, $wzr, 12, implicit $nzcv
+  ; CHECK-NEXT:   %cmp:gpr32 = CSINCWr $wzr, $wzr, 11, implicit $nzcv
   ; CHECK-NEXT:   [[ADDSXrr1:%[0-9]+]]:gpr64 = ADDSXrr %x, %y, implicit-def $nzcv
   ; CHECK-NEXT:   Bcc 10, %bb.1, implicit $nzcv
   ; CHECK-NEXT:   B %bb.2

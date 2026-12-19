@@ -738,7 +738,7 @@ define i64 @cmn_nsw_neg_two_selects(i64 %a, i64 %b, i64 %c, i64 %d) {
 ; CHECK-GI-LABEL: cmn_nsw_neg_two_selects:
 ; CHECK-GI:       // %bb.0:
 ; CHECK-GI-NEXT:    cmn x0, x1
-; CHECK-GI-NEXT:    csel x8, x2, x3, le
+; CHECK-GI-NEXT:    csel x8, x2, x3, ge
 ; CHECK-GI-NEXT:    csel x9, x3, x0, ge
 ; CHECK-GI-NEXT:    mul x0, x8, x9
 ; CHECK-GI-NEXT:    ret
