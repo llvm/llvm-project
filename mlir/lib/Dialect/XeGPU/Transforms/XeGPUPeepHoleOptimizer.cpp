@@ -86,7 +86,7 @@ static bool canBeOptimizedForTranspose(ArrayRef<int64_t> laneLayout,
 static bool canBeOptimizedForTranspose(xegpu::TensorDescType tdescType) {
   // If the dtype is greater or equal to 32 bits, layout must be valid.
   int elementTyBitwidth = tdescType.getElementType().getIntOrFloatBitWidth();
-  if (elementTyBitwidth >= 32)
+  if (tdescType.hasPrepackedVnni() || elementTyBitwidth >= 32)
     return false;
   auto maybeLaneLayout = getMaybeLaneLayout(tdescType);
   auto maybeLaneData = getMaybeLaneData(tdescType);

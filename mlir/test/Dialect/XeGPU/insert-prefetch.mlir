@@ -310,3 +310,26 @@ gpu.module @test {
     gpu.return
   }
 }
+
+// -----
+
+// A prepacked load needs a separate physical view for prefetching. A loop
+// distance must not cause the pass to clone its prepacked descriptor.
+// CHECK-LABEL: gpu.func @skip_prepacked
+// CHECK-NOT:     xegpu.prefetch_nd
+// CHECK:         xegpu.load_nd
+// CHECK-NOT:     xegpu.prefetch_distance
+// CHECK:         gpu.return
+gpu.module @test {
+  gpu.func @skip_prepacked(%src: memref<64x32xbf16>) kernel attributes {known_block_size = array<i32: 16, 1, 1>} {
+    %c0 = arith.constant 0 : index
+    %c64 = arith.constant 64 : index
+    %c32 = arith.constant 32 : index
+    %desc = xegpu.create_nd_tdesc %src : memref<64x32xbf16> -> !xegpu.tensor_desc<32x32xbf16, #xegpu.block_tdesc_attr<prepacked_vnni = true>>
+    scf.for %k = %c0 to %c64 step %c32 {
+      %v = xegpu.load_nd %desc[%k, 0] : !xegpu.tensor_desc<32x32xbf16, #xegpu.block_tdesc_attr<prepacked_vnni = true>> -> vector<32x32xbf16>
+      "test.use"(%v) : (vector<32x32xbf16>) -> ()
+    } {xegpu.prefetch_distance = 1 : i64}
+    gpu.return
+  }
+}

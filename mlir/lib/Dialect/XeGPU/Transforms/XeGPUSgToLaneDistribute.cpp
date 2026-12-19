@@ -162,6 +162,18 @@ struct SgToLaneLoadNd : public OpConversionPattern<xegpu::LoadNdOp> {
           op, "xegpu::LoadNdOp require target attribute attached to "
               "determine transpose "
               "requirement");
+    auto descTy = op.getTensorDescType();
+    bool prepacked = descTy.hasPrepackedVnni();
+    if (prepacked && descTy.getDimSize(1) != 16)
+      return rewriter.notifyMatchFailure(
+          op, "Expected a prepacked load to use 16-column blocks after "
+              "array length optimization.");
+    if (prepacked &&
+        (layout.getEffectiveLaneLayoutAsInt() != ArrayRef<int64_t>({1, 16}) ||
+         layout.getEffectiveLaneDataAsInt() != ArrayRef<int64_t>({2, 1}) ||
+         layout.getEffectiveOrderAsInt() != ArrayRef<int64_t>({1, 0})))
+      return rewriter.notifyMatchFailure(
+          op, "Expected the BF16 VNNI lane layout for a prepacked load.");
     auto supportedLaneResultTyOrFailure =
         xegpu::getDistributedVectorType(op.getTensorDescType());
     auto expectedLaneResultTyOrFailure =
@@ -178,9 +190,9 @@ struct SgToLaneLoadNd : public OpConversionPattern<xegpu::LoadNdOp> {
         op.getTransposeAttr(), op.getL1HintAttr(), op.getL2HintAttr(),
         op.getL3HintAttr(), /**layout**/ nullptr);
     // Set the packed attribute if the layout requires it.
-    newOp.setPacked(xegpu::requirePacked(cast<xegpu::LayoutAttr>(layout)));
+    newOp.setPacked(!prepacked && xegpu::requirePacked(layout));
     // Set the transpose attribute if the layout requires it.
-    if (xegpu::requireTranspose(cast<xegpu::LayoutAttr>(layout), uArch))
+    if (!prepacked && xegpu::requireTranspose(layout, uArch))
       newOp.setTranspose(DenseI64ArrayAttr::get(rewriter.getContext(), {1, 0}));
     rewriter.replaceOp(op, castValueTo(rewriter, newOp.getResult(),
                                        expectedLaneResultTyOrFailure.value()));
