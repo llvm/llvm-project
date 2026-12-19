@@ -54,7 +54,9 @@ CallInst *coro::LowererBase::makeSubFnCall(Value *Arg, int Index,
   assert(Index >= CoroSubFnInst::IndexFirst &&
          Index < CoroSubFnInst::IndexLast &&
          "makeSubFnCall: Index value out of range");
-  return CallInst::Create(Fn, {Arg, IndexVal}, "", InsertPt->getIterator());
+  auto *CI = CallInst::Create(Fn, {Arg, IndexVal}, "", InsertPt->getIterator());
+  CI->setDebugLoc(InsertPt->getDebugLoc());
+  return CI;
 }
 
 // We can only efficiently check for non-overloaded intrinsics.
