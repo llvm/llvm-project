@@ -53,10 +53,8 @@ public:
   bool relaxOnce(int pass) const override;
   void relaxCFIJumpTables() const override;
   void applyBranchToBranchOpt() const override;
-  template <class RelTy>
-  void scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
-                       unsigned shard);
-  void scanSection(InputSectionBase &sec, unsigned shard) override;
+  void scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
+                       unsigned shard) override;
 
 private:
   void relaxTlsGdToLe(uint8_t *loc, const Relocation &rel, uint64_t val) const;
@@ -299,8 +297,9 @@ bool X86_64::deleteFallThruJmpInsn(InputSection &is,
   JmpInsnOpcode jInvert = invertJmpOpcode(jmpOpcodeB);
   if (jInvert == J_UNKNOWN)
     return false;
-  is.jumpInstrMod = make<JumpInstrMod>();
-  *is.jumpInstrMod = {rB.offset - 1, jInvert, 4};
+  auto *aux = make<RelaxAux>();
+  aux->jumpInstrMod = {rB.offset - 1, jInvert, 4};
+  is.setRelaxAux(aux);
   // Move R's values to rB except the offset.
   rB = {r.expr, r.type, rB.offset, r.addend, r.sym};
   // Cancel R
@@ -343,10 +342,10 @@ void X86_64::relaxCFIJumpTables() const {
         if (!sym || sym->isPreemptible || sym->isGnuIFunc() ||
             sym->value + r.addend != -4ull) // Usual addend for branch targets.
           return nullptr;
-        auto *target = dyn_cast_or_null<InputSection>(sym->section);
-        if (!target || sectionReplacements.count(target))
+        if (!sym->section || !sym->section->isDirectToOS())
           return nullptr;
-        return target;
+        auto *target = sym->section;
+        return sectionReplacements.count(target) ? nullptr : target;
       };
 
       // Figure out the movable section for the last entry. We do this first
@@ -357,7 +356,7 @@ void X86_64::relaxCFIJumpTables() const {
         // this because there's no guarantee that we'll be able to emit a
         // padding section that places the last entry at a correctly aligned
         // address.
-        if (sec->addralign > sec->entsize)
+        if (sec->addralign() > sec->entsize)
           return nullptr;
 
         auto rels = sec->relocs();
@@ -373,16 +372,16 @@ void X86_64::relaxCFIJumpTables() const {
         // If the last section is more aligned than the jump table, we need
         // to emit a padding section before the jump table to ensure that the
         // last section ends up at the correct alignment.
-        if (lastSec->addralign > sec->addralign) {
+        if (lastSec->addralign() > sec->addralign()) {
           // We need to add enough padding to make this equal to zero.
-          size_t mod = (sec->size - sec->entsize) % lastSec->addralign;
+          size_t mod = (sec->size - sec->entsize) % lastSec->addralign();
           if (mod != 0) {
-            auto *pad = make<PaddingSection>(ctx, lastSec->addralign - mod,
+            auto *pad = make<PaddingSection>(ctx, lastSec->addralign() - mod,
                                              lastSec->getParent());
-            pad->addralign = lastSec->addralign;
+            pad->p2align = lastSec->p2align;
             replacements.push_back(pad);
           } else {
-            sec->addralign = lastSec->addralign;
+            sec->p2align = lastSec->p2align;
           }
         }
 
@@ -406,7 +405,7 @@ void X86_64::relaxCFIJumpTables() const {
       auto addSectionSlice = [&](size_t begin, size_t end, Relocation *rbegin,
                                  Relocation *rend) {
         auto *slice = make<InputSection>(
-            sec->file, sec->name, sec->type, sec->flags, sec->entsize,
+            sec->file, sec->name(), sec->type, sec->flags, sec->entsize,
             sec->entsize,
             sec->contentMaybeDecompress().slice(begin, end - begin));
         for (const Relocation &r : ArrayRef<Relocation>(rbegin, rend)) {
@@ -429,7 +428,7 @@ void X86_64::relaxCFIJumpTables() const {
         if (rcur + 1 == rnext) {
           if (InputSection *target = getMovableSection(*rcur);
               target && target->size != 0 && target->size <= sec->entsize &&
-              target->addralign <= sec->entsize &&
+              target->addralign() <= sec->entsize &&
               target->getParent() == targetOutputSec) {
             // Okay, we found a small enough section. Move it into the jump
             // table. First add a slice for the unmodified jump table entries
@@ -639,14 +638,13 @@ RelType X86_64::getDynRel(RelType type) const {
   return R_X86_64_NONE;
 }
 
-template <class RelTy>
-void X86_64::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
+void X86_64::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
                              unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
 
   for (auto it = rels.begin(); it != rels.end(); ++it) {
-    const RelTy &rel = *it;
+    const Elf_Rela &rel = *it;
     uint32_t symIdx = rel.getSymbol(false);
     Symbol &sym = sec.file->getSymbol(symIdx);
     uint64_t offset = rel.r_offset;
@@ -654,7 +652,7 @@ void X86_64::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
     if (sym.isUndefined() && symIdx != 0 &&
         rs.maybeReportUndefined(cast<Undefined>(sym), offset))
       continue;
-    int64_t addend = rs.getAddend(rel, type);
+    int64_t addend = rel.r_addend;
     RelExpr expr;
     // Relocation types that only need a RelExpr set `expr` and break out of
     // the switch to reach rs.process(). Types that need special handling
@@ -766,13 +764,6 @@ void X86_64::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
   if (ctx.arg.branchToBranch)
     llvm::stable_sort(sec.relocs(),
                       [](auto &l, auto &r) { return l.offset < r.offset; });
-}
-
-void X86_64::scanSection(InputSectionBase &sec, unsigned shard) {
-  if (ctx.arg.is64)
-    elf::scanSection1<ELF64LE>(*this, sec, shard);
-  else // ilp32
-    elf::scanSection1<ELF32LE>(*this, sec, shard);
 }
 
 static bool isPltOff64Tls(const uint8_t *loc) {
@@ -1510,9 +1501,9 @@ void X86_64::relocateAlloc(InputSection &sec, uint8_t *buf) const {
     const uint64_t val = sec.getRelocTargetVA(ctx, rel, secAddr + rel.offset);
     relocate(loc, rel, val);
   }
-  if (sec.jumpInstrMod) {
-    applyJumpInstrMod(buf + sec.jumpInstrMod->offset,
-                      sec.jumpInstrMod->original, sec.jumpInstrMod->size);
+  if (RelaxAux *aux = sec.relaxAux()) {
+    applyJumpInstrMod(buf + aux->jumpInstrMod.offset,
+                      aux->jumpInstrMod.original, aux->jumpInstrMod.size);
   }
 }
 

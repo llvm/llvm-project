@@ -540,9 +540,7 @@ public:
   /// not have an effect on \p M (see initialize)
   OpenMPIRBuilder(Module &M)
       : M(M), Builder(M), OffloadInfoManager(this), T(M.getTargetTriple()),
-        IsFinalized(false) {
-    Builder.disableGEPCanonicalization();
-  }
+        IsFinalized(false) {}
   LLVM_ABI ~OpenMPIRBuilder();
 
   class AtomicInfo : public llvm::AtomicInfo {
@@ -2979,12 +2977,19 @@ public:
   struct TargetKernelRuntimeAttrs {
     SmallVector<Value *, 3> MaxTeams = {nullptr};
     SmallVector<Value *, 3> MinTeams = {nullptr};
+
+    /// TargetThreadLimit and TeamsThreadLimit must have the same number of
+    /// entries, since their values are combined per dimension. They may have
+    /// trailing nullptr entries for dimensions with no specified thread limit.
     SmallVector<Value *, 3> TargetThreadLimit = {nullptr};
     SmallVector<Value *, 3> TeamsThreadLimit = {nullptr};
 
     /// 'parallel' construct 'num_threads' clause value, if present and it is an
-    /// SPMD kernel.
-    SmallVector<Value *> MaxThreads = {nullptr};
+    /// SPMD kernel. An empty vector or a nullptr first entry means the clause
+    /// was not specified. The number of entries must not exceed the size of
+    /// either TeamsThreadLimit or TargetThreadLimit, since each dimension is
+    /// combined with the corresponding 'thread_limit' entries.
+    SmallVector<Value *, 3> MaxThreads = {nullptr};
 
     /// Total number of iterations of the SPMD or Generic-SPMD kernel or null if
     /// it is a generic kernel.
@@ -4214,6 +4219,11 @@ public:
     Type *ElemTy = nullptr;
     bool IsSigned = false;
     bool IsVolatile = false;
+    /// Alignment of the memory \p Var points to. Only createAtomicCompare
+    /// uses it so far. When unset, IRBuilder defaults a load or store to the
+    /// ABI alignment of the accessed IR type, and a cmpxchg or atomicrmw to
+    /// that type's store size.
+    MaybeAlign Alignment = std::nullopt;
   };
 
   /// Emit atomic Read for : V = X --- Only Scalar data types.

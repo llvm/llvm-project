@@ -44,6 +44,27 @@ config_setting(
     },
 )
 
+# Build LLVM with threads, like LLVM_ENABLE_THREADS. Usage:
+#   bazel build --@llvm-project//llvm:enable_threads=false @llvm-project//llvm:llvm
+bool_flag(
+    name = "enable_threads",
+    build_setting_default = True,
+)
+
+config_setting(
+    name = "threads_enabled",
+    flag_values = {
+        ":enable_threads": "true",
+    },
+)
+
+config_setting(
+    name = "threads_disabled",
+    flag_values = {
+        ":enable_threads": "false",
+    },
+)
+
 # Use LLVM libunwind's per-FDE registration API. This does not link libunwind.
 # Usage: --@llvm-project//llvm:use_libunwind_for_eh_frame_registration=true
 bool_flag(
@@ -4741,6 +4762,8 @@ gentbl_cc_library(
         name = target["name"] + "CodeGen",
         srcs = glob(
             [
+                "lib/Target/" + target["name"] + "/AMDGPUSim/*.cpp",
+                "lib/Target/" + target["name"] + "/AMDGPUSim/*.h",
                 "lib/Target/" + target["name"] + "/Analysis/*.cpp",
                 "lib/Target/" + target["name"] + "/Analysis/*.h",
                 "lib/Target/" + target["name"] + "/GISel/*.cpp",
@@ -4762,7 +4785,10 @@ gentbl_cc_library(
         #
         # This breaks when using include scanning, so include them explicitly here.
         additional_compiler_inputs = glob(
-            ["lib/Target/" + target["name"] + "/*.def"],
+            [
+                "lib/Target/" + target["name"] + "/*.def",
+                "lib/Target/" + target["name"] + "/AMDGPUSim/*.def",
+            ],
             allow_empty = True,
         ),
         copts = llvm_copts,
@@ -4776,6 +4802,7 @@ gentbl_cc_library(
             [
                 "lib/Target/" + target["name"] + "/*.def",
                 "lib/Target/" + target["name"] + "/*.inc",
+                "lib/Target/" + target["name"] + "/AMDGPUSim/*.def",
             ],
             allow_empty = True,
         ),

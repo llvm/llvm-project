@@ -5600,6 +5600,7 @@ void CowCompilerInvocation::visitMutPaths(
   // Codegen options.
   RETURN_IF(CodeGenOpts, CodeGenOpts->DebugCompilationDir);
   RETURN_IF(CodeGenOpts, CodeGenOpts->CoverageCompilationDir);
+  RETURN_IF(CodeGenOpts, CodeGenOpts->SanitizeCompilationDir);
 
   // Sanitizer options.
   RETURN_IF_MANY(LangOpts, LangOpts->NoSanitizeFiles);
@@ -5666,6 +5667,7 @@ void CompilerInvocation::clearImplicitModuleBuildOptions() {
   getHeaderSearchOpts().ModulesValidateOncePerBuildSession = false;
   getHeaderSearchOpts().ModulesValidateDirectoryDependencies = false;
   getHeaderSearchOpts().BuildSessionTimestamp = 0;
+  getHeaderSearchOpts().ImplicitModulesValidationKeys.clear();
   // The specific values we canonicalize to for pruning don't affect behaviour,
   /// so use the default values so they may be dropped from the command-line.
   getHeaderSearchOpts().ModuleCachePruneInterval = 7 * 24 * 60 * 60;

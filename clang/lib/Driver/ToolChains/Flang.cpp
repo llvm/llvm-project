@@ -436,6 +436,8 @@ void Flang::addCodegenOptions(const ArgList &Args,
   Args.addOptOutFlag(CmdArgs, options::OPT_foptimize_sibling_calls,
                      options::OPT_fno_optimize_sibling_calls);
 
+  renderUnwindTableArgs(getToolChain(), Args, CmdArgs);
+
   const llvm::Triple &Triple = getToolChain().getEffectiveTriple();
   // Only ELF x86 and AArch64 use -fno-plt. The default is PLT,
   // so only an explicit -fno-plt (last flag wins) is forwarded.
@@ -1597,6 +1599,10 @@ void Flang::ConstructJob(Compilation &C, const JobAction &JA,
     A->claim();
     A->render(Args, CmdArgs);
   }
+
+  // Fortran has no framework headers, so -F only matters to the MachO linker.
+  if (getToolChain().getTriple().isOSBinFormatMachO())
+    Args.ClaimAllArgs(options::OPT_F);
 
   // Remove any unsupported gfortran diagnostic options
   for (const Arg *A : Args.filtered(options::OPT_flang_ignored_w_Group)) {
