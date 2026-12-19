@@ -205,6 +205,16 @@ set(GENERIC_SOURCES
   umodti3.c
 )
 
+# We only build these _Float16 files when "_Float16" is available.
+set(FLOAT16_SOURCES
+  divhc3.c
+  fixhfti.c
+  fixunshfti.c
+  floattihf.c
+  floatuntihf.c
+  mulhc3.c
+)
+
 # We only build BF16 files when "__bf16" is available.
 set(BF16_SOURCES
     extendbfsf2.c
@@ -1169,7 +1179,10 @@ else ()
           endif()
         endif()
       endif()
-      append_list_if(COMPILER_RT_HAS_${arch}_FLOAT16 -DCOMPILER_RT_HAS_FLOAT16 BUILTIN_CFLAGS_${arch})
+      if(COMPILER_RT_HAS_${arch}_FLOAT16)
+        list(APPEND BUILTIN_CFLAGS_${arch} -DCOMPILER_RT_HAS_FLOAT16)
+        list(APPEND ${arch}_SOURCES ${FLOAT16_SOURCES})
+      endif()
       check_c_source_compiles("__bf16 foo(__bf16 x) { return x; }
                                int main(void) { return 0; }"
                               COMPILER_RT_HAS_${arch}_BFLOAT16)
