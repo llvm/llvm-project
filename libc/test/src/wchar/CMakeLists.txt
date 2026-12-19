@@ -800,3 +800,36 @@ add_libc_test(
     libc.src.wchar.vswprintf
     libc.test.UnitTest.ErrnoCheckingTest
 )
+
+if(LLVM_LIBC_FULL_BUILD)
+  # In fullbuild mode, vfwprintf tests use the internal FILE.
+  list(APPEND vfwprintf_test_deps
+    libc.src.stdio.fclose
+    libc.src.stdio.ferror
+    libc.src.stdio.fopen
+    libc.src.stdio.fread
+    libc.src.wchar.fwide
+  )
+else()
+  # In overlay mode, use the system's FILE.
+  libc_set_definition(vfwprintf_test_copts "LIBC_COPT_STDIO_USE_SYSTEM_FILE")
+endif()
+
+add_libc_test(
+  vfwprintf_test
+  SUITE
+    libc-wchar-tests
+  SRCS
+    vfwprintf_test.cpp
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.types.size_t
+    libc.hdr.types.wchar_t
+    libc.hdr.wchar_macros
+    libc.src.wchar.vfwprintf
+    ${vfwprintf_test_deps}
+    libc.test.UnitTest.ErrnoCheckingTest
+  COMPILE_OPTIONS
+    ${swprintf_test_copts}
+    ${vfwprintf_test_copts}
+)

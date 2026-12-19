@@ -230,10 +230,19 @@ add_header_library(
   HDRS
     vfprintf_internal.h
   DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.types.wchar_t
+    libc.hdr.wchar_macros
+    libc.src.__support.CPP.string_view
+    libc.src.__support.CPP.type_traits
     libc.src.__support.File.file
     libc.src.__support.error_or
     libc.src.__support.arg_list
     libc.src.__support.printf_core.printf_main
     libc.src.__support.printf_core.writer
+    libc.hdr.types.FILE
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.printf_core.core_structs
     ${use_system_file}
 )
