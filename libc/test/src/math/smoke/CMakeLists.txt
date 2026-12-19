@@ -4811,6 +4811,20 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  log2p1bf16_test
+  SUITE
+    libc-math-smoke-tests
+  SRCS
+    log2p1bf16_test.cpp
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.fenv_macros
+    libc.src.math.log2p1bf16
+    libc.src.__support.FPUtil.bfloat16
+    libc.src.__support.FPUtil.fp_bits
+)
+
+add_fp_unittest(
   log_bf16_test
   SUITE
     libc-math-smoke-tests

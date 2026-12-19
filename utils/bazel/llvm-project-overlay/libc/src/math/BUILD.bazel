@@ -2398,6 +2398,13 @@ libc_math_function(
 )
 
 libc_math_function(
+    name = "log2p1bf16",
+    additional_deps = [
+        "//libc/src/__support/math:log2p1bf16",
+    ],
+)
+
+libc_math_function(
     name = "log10p1f16",
     additional_deps = [
         "//libc/src/__support/math:log10p1f16",
