@@ -27,6 +27,17 @@ static void setImpliedBits(FeatureBitset &Bits, const FeatureBitset &Implies,
       setImpliedBits(Bits, FE.Implies.getAsBitset(), FeatureTable);
 }
 
+/// For each feature that (transitively) implies this feature, set it.
+static void setImpliedByBits(FeatureBitset &Bits, unsigned Value,
+                             ArrayRef<BasicSubtargetFeatureKV> FeatureTable) {
+  for (const auto &FE : FeatureTable) {
+    if (FE.Implies.getAsBitset().test(Value) && !Bits.test(FE.Value)) {
+      Bits.set(FE.Value);
+      setImpliedByBits(Bits, FE.Value, FeatureTable);
+    }
+  }
+}
+
 std::optional<llvm::StringMap<bool>> llvm::getCPUDefaultTargetFeatures(
     StringRef CPU, StringTable StrTab,
     ArrayRef<BasicSubtargetSubTypeKV> ProcDesc,
@@ -51,4 +62,24 @@ std::optional<llvm::StringMap<bool>> llvm::getCPUDefaultTargetFeatures(
       DefaultFeatures[StrTab[FE.KeyOff]] = true;
   }
   return DefaultFeatures;
+}
+
+void llvm::updateBasicImpliedFeatures(
+    StringRef Feature, bool Enabled, StringMap<bool> &Features,
+    StringTable StrTab, ArrayRef<BasicSubtargetFeatureKV> ProcFeatures) {
+  Features[Feature] = Enabled;
+  const BasicSubtargetFeatureKV *FE =
+      findInBasicSubtargetKV(Feature, StrTab, ProcFeatures);
+  if (!FE)
+    return;
+
+  FeatureBitset Bits;
+  if (Enabled)
+    setImpliedBits(Bits, FE->Implies.getAsBitset(), ProcFeatures);
+  else
+    setImpliedByBits(Bits, FE->Value, ProcFeatures);
+
+  for (const BasicSubtargetFeatureKV &KV : ProcFeatures)
+    if (Bits[KV.Value])
+      Features[StrTab[KV.KeyOff]] = Enabled;
 }

@@ -22,11 +22,13 @@ using namespace llvm::opt;
 // Add the VIS features from -m[no-]vis* or the OS defaults.
 static void getSparcVISFeatures(const llvm::Triple &Triple, const ArgList &Args,
                                 std::vector<StringRef> &Features) {
-  // Those OSes default to enabling VIS on 64-bit SPARC.
+  // Solaris defaults to VIS 2, and 64-bit Linux, FreeBSD and OpenBSD to VIS.
+  // These come with the default CPU, so an explicit -mcpu does not get them.
+  bool IsDefaultCPU = !Args.hasArg(options::OPT_mcpu_EQ);
   bool IsSparcV9ATarget =
-      (Triple.getArch() == llvm::Triple::sparcv9) &&
+      IsDefaultCPU && (Triple.getArch() == llvm::Triple::sparcv9) &&
       (Triple.isOSLinux() || Triple.isOSFreeBSD() || Triple.isOSOpenBSD());
-  bool IsSparcV9BTarget = Triple.isOSSolaris();
+  bool IsSparcV9BTarget = IsDefaultCPU && Triple.isOSSolaris();
   if (Arg *A = Args.getLastArg(options::OPT_mvis, options::OPT_mno_vis)) {
     if (A->getOption().matches(options::OPT_mvis))
       Features.push_back("+vis");
@@ -96,8 +98,10 @@ const char *sparc::getSparcAsmModeForCPU(StringRef Name, const ArgList &Args,
   std::vector<StringRef> FlagFeatures;
   getSparcVISFeatures(Triple, Args, FlagFeatures);
   getSparcV8PlusFeatures(Triple, Args, FlagFeatures);
+  // As in the backend, a feature also brings in the features it implies.
   for (StringRef F : FlagFeatures)
-    Features[F.drop_front()] = F.front() == '+';
+    llvm::Sparc::updateImpliedFeatures(F.drop_front(), F.front() == '+',
+                                       Features);
   auto Has = [&](StringRef F) { return Features.lookup(F); };
 
   bool Is64Bit = Triple.isSPARC64();

@@ -55,6 +55,13 @@ std::optional<llvm::StringMap<bool>>
 getCPUDefaultTargetFeatures(StringRef CPU, StringTable StrTab,
                             ArrayRef<BasicSubtargetSubTypeKV> ProcDesc,
                             ArrayRef<BasicSubtargetFeatureKV> ProcFeatures);
+
+/// Set \p Feature in \p Features to \p Enabled. As in the backend, enabling
+/// a feature also enables the features it implies, and disabling a feature
+/// also disables the features that imply it.
+void updateBasicImpliedFeatures(StringRef Feature, bool Enabled,
+                                StringMap<bool> &Features, StringTable StrTab,
+                                ArrayRef<BasicSubtargetFeatureKV> ProcFeatures);
 } // namespace llvm
 
 #endif

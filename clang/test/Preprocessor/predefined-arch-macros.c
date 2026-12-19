@@ -4966,6 +4966,64 @@
 // CHECK_SPARC-LEON: #define __leon__ 1
 // CHECK_SPARC-LEON: #define __sparc_v8__ 1
 
+// As with GCC, __VIS__ and __VIS give the VIS version.
+// RUN: %clang -mno-vis -E -dM %s -o - 2>&1 \
+// RUN:     -target sparcv9-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_NO_VIS
+// RUN: %clang -mcpu=v9 -E -dM %s -o - 2>&1 \
+// RUN:     -target sparc-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_NO_VIS
+// As with GCC, there is no VIS version without an FPU.
+// RUN: %clang -mcpu=niagara4 -msoft-float -E -dM %s -o - 2>&1 \
+// RUN:     -target sparcv9-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_NO_VIS
+// CHECK_SPARC_NO_VIS-NOT: #define __VIS{{.*}}
+// CHECK_SPARC_NO_VIS: #define __sparc 1
+
+// RUN: %clang -mcpu=ultrasparc -E -dM %s -o - 2>&1 \
+// RUN:     -target sparcv9-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_100
+// 64-bit Linux, FreeBSD and OpenBSD default to VIS.
+// RUN: %clang -E -dM %s -o - 2>&1 \
+// RUN:     -target sparcv9-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_100
+// RUN: %clang -E -dM %s -o - 2>&1 \
+// RUN:     -target sparcv9-unknown-freebsd \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_100
+// RUN: %clang -E -dM %s -o - 2>&1 \
+// RUN:     -target sparcv9-unknown-openbsd \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_100
+// CHECK_SPARC_VIS_100: #define __VIS 0x100
+// CHECK_SPARC_VIS_100: #define __VIS__ 0x100
+
+// RUN: %clang -mcpu=ultrasparc3 -E -dM %s -o - 2>&1 \
+// RUN:     -target sparcv9-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_200
+// Solaris defaults to VIS 2.
+// RUN: %clang -E -dM %s -o - 2>&1 \
+// RUN:     -target sparc-sun-solaris \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_200
+// CHECK_SPARC_VIS_200: #define __VIS 0x200
+// CHECK_SPARC_VIS_200: #define __VIS__ 0x200
+
+// RUN: %clang -mcpu=niagara4 -E -dM %s -o - 2>&1 \
+// RUN:     -target sparcv9-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_300
+// CHECK_SPARC_VIS_300: #define __VIS 0x300
+// CHECK_SPARC_VIS_300: #define __VIS__ 0x300
+
+// As in the backend, a VIS version implies the earlier ones, and turning off
+// a VIS version also turns off the later ones.
+// RUN: %clang -mcpu=v9 -mvis3 -E -dM %s -o - 2>&1 \
+// RUN:     -target sparcv9-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_300
+// RUN: %clang -mcpu=niagara4 -mno-vis3 -E -dM %s -o - 2>&1 \
+// RUN:     -target sparcv9-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_200
+// RUN: %clang -mcpu=niagara4 -mno-vis2 -E -dM %s -o - 2>&1 \
+// RUN:     -target sparcv9-unknown-linux \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_VIS_100
+
 // RUN: %clang -E -dM %s -o - 2>&1 \
 // RUN:     -target sparcv9-unknown-linux \
 // RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARCV9
