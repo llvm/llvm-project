@@ -49,6 +49,18 @@
 # RUN: llvm-nm order | FileCheck %s --check-prefix=SYM
 # RUN: llvm-dwarfdump --eh-frame order | FileCheck %s --check-prefix=ORDER
 
+## Check the FDE initial_location relocations after CIE merging and reordering.
+# RUN: ld.lld --branch-to-branch --emit-relocs b.o -o emit
+# RUN: llvm-readelf -S -r emit | FileCheck %s --check-prefix=EMIT
+
+# EMIT:      .eh_frame PROGBITS {{0*}}[[#%x,FRAME:]]
+# EMIT:      {{0*}}[[#%x,FRAME+0x28]] {{.*}} R_X86_64_64 {{.*}} .text + 0
+# EMIT-NEXT: {{0*}}[[#%x,FRAME+0x40]] {{.*}} R_X86_64_64 {{.*}} .text + 1
+# EMIT-NEXT: {{0*}}[[#%x,FRAME+0x58]] {{.*}} R_X86_64_64 {{.*}} .text + 2
+# EMIT-NEXT: {{0*}}[[#%x,FRAME+0x70]] {{.*}} R_X86_64_64 {{.*}} .text + 3
+# EMIT-NEXT: {{0*}}[[#%x,FRAME+0x88]] {{.*}} R_X86_64_64 {{.*}} .text + 5
+# EMIT-NEXT: {{0*}}[[#%x,FRAME+0xa0]] {{.*}} R_X86_64_64 {{.*}} .text + 4
+
 ## Symbols in a dead duplicate CIE are placed at the start of .eh_frame.
 # SYM:      [[#%x,BASE:]] r cieA
 # SYM-NEXT: {{0*}}[[#%x,BASE]] r cieA2
@@ -82,6 +94,13 @@
 # PERS:      00000050 00000010 00000054 FDE cie=00000000
 # PERS:      00000064 00000010 00000050 FDE cie=00000018
 # PERS:      00000078 00000014 00000048 FDE cie=00000034
+
+## Merging duplicate CIEs must not leave relocations for their personalities.
+# RUN: ld.lld -shared --allow-multiple-definition --emit-relocs c.o c.o -o dup.so
+# RUN: llvm-readelf -r dup.so | FileCheck %s --check-prefix=DUP --implicit-check-not=personality
+
+# DUP: R_X86_64_PC32 {{.*}} personality0
+# DUP: R_X86_64_PC32 {{.*}} personality1
 
 #--- a.s
         .section	foo,"ax",@progbits
