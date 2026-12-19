@@ -10,6 +10,7 @@ static_library("Register") {
   # Uses source-relative includes for own headers.
   include_dirs = [ "//lldb/source" ]
   sources = [
+    "ARM32/Schema.cpp",
     "Arch/RegisterContext_x86.cpp",
     "Arch/RegisterInfos_x86_64_with_base_shared.cpp",
     "Common/RegisterInfoDynamic_riscv32.cpp",

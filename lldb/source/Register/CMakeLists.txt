@@ -1,4 +1,5 @@
 add_lldb_library(lldbRegister NO_PLUGIN_DEPENDENCIES
+  ARM32/Schema.cpp
   Arch/RegisterContext_x86.cpp
   Arch/RegisterInfos_x86_64_with_base_shared.cpp
   Common/RegisterInfoDynamic_riscv32.cpp

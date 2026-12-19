@@ -14,6 +14,8 @@
 #ifndef LLDB_REGISTER_ARM32_ID_H
 #define LLDB_REGISTER_ARM32_ID_H
 
+#include "lldb/Register/RegisterSchema.h"
+#include <cassert>
 #include <cstdint>
 
 namespace lldb_private::registers::arm32::id {
@@ -289,6 +291,26 @@ enum : uint32_t {
   // Register Counts.
   k_num_registers_with_tls,
 };
+
+constexpr RegisterID R(unsigned index) {
+  assert(index < 16);
+  return RegisterID{gpr_r0 + index};
+}
+constexpr RegisterID Q(unsigned index) {
+  assert(index < 16);
+  return RegisterID{fpu_q0 + index};
+}
+constexpr RegisterID D(unsigned index) {
+  assert(index < 32);
+  return RegisterID{fpu_d0 + index};
+}
+constexpr RegisterID S(unsigned index) {
+  assert(index < 32);
+  return RegisterID{fpu_s0 + index};
+}
+constexpr RegisterID CPSR{gpr_cpsr};
+constexpr RegisterID FPSCR{fpu_fpscr};
+constexpr RegisterID TPIDRURO{tls_tpidruro};
 
 } // namespace lldb_private::registers::arm32::id
 
