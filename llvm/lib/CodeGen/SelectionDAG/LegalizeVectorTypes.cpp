@@ -1734,6 +1734,7 @@ void DAGTypeLegalizer::SplitVectorResult(SDNode *N, unsigned ResNo) {
     SplitVecRes_MaskedBinOp(N, Lo, Hi);
     break;
   case ISD::FMA:
+  case ISD::FMULADD:
   case ISD::FSHL:
   case ISD::FSHR:
     SplitVecRes_TernaryOp(N, Lo, Hi);
