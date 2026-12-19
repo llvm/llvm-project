@@ -335,19 +335,45 @@ def _get_modified_projects_for_file(modified_file: str) -> Set[str]:
     return modified_projects
 
 
-def _get_modified_projects(modified_files: list[str]) -> Set[str]:
+def _get_modified_projects(
+    modified_files: list[str], *, include_tests: bool = True
+) -> Set[str]:
     modified_projects = set()
     for modified_file in modified_files:
+        path_parts = pathlib.Path(modified_file).parts
+        if (
+            not include_tests
+            and len(path_parts) > 1
+            and path_parts[0] in PROJECT_CHECK_TARGETS
+            and path_parts[0] not in RUNTIMES
+            and path_parts[1] in ("test", "unittests")
+        ):
+            continue
         modified_projects.update(_get_modified_projects_for_file(modified_file))
     return modified_projects
 
 
 def get_env_variables(modified_files: list[str], platform: str) -> Set[str]:
+    # Project test changes require the project's own checks, but do not affect
+    # dependents. Keep runtime changes here: runtime testing is selected via
+    # the runtime mappings below rather than projects_to_test.
     modified_projects = _get_modified_projects(modified_files)
-    projects_to_test = _compute_projects_to_test(modified_projects, platform)
-    runtimes_to_test = _compute_runtimes_to_test(modified_projects, platform)
+    modified_projects_with_dependents = _get_modified_projects(
+        modified_files, include_tests=False
+    )
+    projects_to_test = _compute_projects_to_test(
+        modified_projects_with_dependents, platform
+    )
+    projects_to_test.update(
+        _exclude_projects(
+            (modified_projects & PROJECT_CHECK_TARGETS.keys()) - RUNTIMES, platform
+        )
+    )
+    runtimes_to_test = _compute_runtimes_to_test(
+        modified_projects_with_dependents, platform
+    )
     runtimes_to_test_needs_reconfig = _compute_runtimes_to_test_needs_reconfig(
-        modified_projects, platform
+        modified_projects_with_dependents, platform
     )
     runtimes_to_build = _compute_runtimes_to_build(
         runtimes_to_test | runtimes_to_test_needs_reconfig, modified_projects, platform
