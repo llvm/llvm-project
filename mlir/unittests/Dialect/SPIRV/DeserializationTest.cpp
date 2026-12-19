@@ -609,6 +609,34 @@ TEST_F(DeserializationTest, VariableUndefCompositeInitializerFailure) {
                        .str());
 }
 
+TEST_F(DeserializationTest, UntypedVariableUndefCompositeInitializerFailure) {
+  addHeader();
+  auto voidType = addVoidType();
+  auto int32Type = addIntType(32);
+  auto vectorType = addVectorType(int32Type, 2);
+  auto one = addIntConstant(int32Type, 1);
+  auto undef = addUndef(int32Type);
+  auto composite = addConstantComposite(vectorType, {one, undef});
+  auto storageClass = static_cast<uint32_t>(spirv::StorageClass::Function);
+  auto ptrType = nextID++;
+  addInstruction(spirv::Opcode::OpTypeUntypedPointerKHR,
+                 {ptrType, storageClass});
+  auto fnType = addFunctionType(voidType, {});
+  addFunction(voidType, fnType);
+  addInstruction(spirv::Opcode::OpLabel, {nextID++});
+  addInstruction(spirv::Opcode::OpUntypedVariableKHR,
+                 {ptrType, nextID++, storageClass, vectorType, composite});
+  addReturn();
+  addFunctionEnd();
+
+  ASSERT_FALSE(deserialize());
+  expectDiagnostic(("OpUntypedVariableKHR initializer <id> " +
+                    Twine(composite) +
+                    " has OpUndef constituents, which cannot be represented "
+                    "in spirv.KHR.UntypedVariable")
+                       .str());
+}
+
 TEST_F(DeserializationTest, ConstantCompositeNonConstantConstituentFailure) {
   addHeader();
   auto int32Type = addIntType(32);
