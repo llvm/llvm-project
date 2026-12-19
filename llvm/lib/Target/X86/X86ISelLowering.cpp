@@ -22970,6 +22970,34 @@ X86TargetLowering::LowerFP_TO_INT_SAT(SDValue Op, SelectionDAG &DAG) const {
     dl, Src, Src, ZeroInt, Select, ISD::CondCode::SETUO);
 }
 
+/// VCVTPH2PS ignores MXCSR.DAZ, so flush the vXi16 half bits in \p Src first
+/// when the function's half input denormal mode requires it.
+static SDValue getCVTPH2PS(SelectionDAG &DAG, const SDLoc &DL, EVT VT,
+                           SDValue Src, SDValue Chain = SDValue()) {
+  DenormalMode Mode = DAG.getDenormalMode(MVT::f16);
+  if (Mode.inputsAreZero()) {
+    EVT SrcVT = Src.getValueType();
+    EVT CCVT = DAG.getTargetLoweringInfo().getSetCCResultType(
+        DAG.getDataLayout(), *DAG.getContext(), SrcVT);
+    // A half is subnormal iff 0 < |x| < 0x0400.
+    SDValue Abs = DAG.getNode(ISD::AND, DL, SrcVT, Src,
+                              DAG.getConstant(0x7FFF, DL, SrcVT));
+    SDValue AbsM1 =
+        DAG.getNode(ISD::SUB, DL, SrcVT, Abs, DAG.getConstant(1, DL, SrcVT));
+    SDValue IsSubnormal = DAG.getSetCC(
+        DL, CCVT, AbsM1, DAG.getConstant(0x03FF, DL, SrcVT), ISD::SETULT);
+    SDValue Zero = Mode.Input == DenormalMode::PreserveSign
+                       ? DAG.getNode(ISD::AND, DL, SrcVT, Src,
+                                     DAG.getConstant(0x8000, DL, SrcVT))
+                       : DAG.getConstant(0, DL, SrcVT);
+    Src = DAG.getSelect(DL, SrcVT, IsSubnormal, Zero, Src);
+  }
+  if (Chain)
+    return DAG.getNode(X86ISD::STRICT_CVTPH2PS, DL, {VT, MVT::Other},
+                       {Chain, Src});
+  return DAG.getNode(X86ISD::CVTPH2PS, DL, VT, Src);
+}
+
 SDValue X86TargetLowering::LowerFP_EXTEND(SDValue Op, SelectionDAG &DAG) const {
   bool IsStrict = Op->isStrictFPOpcode();
 
@@ -23049,8 +23077,7 @@ SDValue X86TargetLowering::LowerFP_EXTEND(SDValue Op, SelectionDAG &DAG) const {
       In = DAG.getNode(ISD::INSERT_VECTOR_ELT, DL, MVT::v8i16,
                        getZeroVector(MVT::v8i16, Subtarget, DAG, DL), In,
                        DAG.getVectorIdxConstant(0, DL));
-      Res = DAG.getNode(X86ISD::STRICT_CVTPH2PS, DL, {MVT::v4f32, MVT::Other},
-                        {Chain, In});
+      Res = getCVTPH2PS(DAG, DL, MVT::v4f32, In, Chain);
       Chain = Res.getValue(1);
     } else {
       In = DAG.getNode(ISD::ANY_EXTEND, DL, MVT::i32, In);
@@ -23058,7 +23085,7 @@ SDValue X86TargetLowering::LowerFP_EXTEND(SDValue Op, SelectionDAG &DAG) const {
                        DAG.getUNDEF(MVT::v4i32), In,
                        DAG.getVectorIdxConstant(0, DL));
       In = DAG.getBitcast(MVT::v8i16, In);
-      Res = DAG.getNode(X86ISD::CVTPH2PS, DL, MVT::v4f32, In);
+      Res = getCVTPH2PS(DAG, DL, MVT::v4f32, In);
     }
     Res = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL, MVT::f32, Res,
                       DAG.getVectorIdxConstant(0, DL));
@@ -23220,11 +23247,10 @@ static SDValue LowerFP16_TO_FP(SDValue Op, SelectionDAG &DAG) {
 
   SDValue Chain;
   if (IsStrict) {
-    Res = DAG.getNode(X86ISD::STRICT_CVTPH2PS, dl, {MVT::v4f32, MVT::Other},
-                      {Op.getOperand(0), Res});
+    Res = getCVTPH2PS(DAG, dl, MVT::v4f32, Res, Op.getOperand(0));
     Chain = Res.getValue(1);
   } else {
-    Res = DAG.getNode(X86ISD::CVTPH2PS, dl, MVT::v4f32, Res);
+    Res = getCVTPH2PS(DAG, dl, MVT::v4f32, Res);
   }
 
   Res = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, dl, MVT::f32, Res,
@@ -64660,7 +64686,7 @@ static SDValue combineFP16_TO_FP(SDNode *N, SelectionDAG &DAG,
   Res = DAG.getNode(
       X86ISD::CVTPS2PH, dl, MVT::v8i16, Res,
       DAG.getTargetConstant(X86::STATIC_ROUNDING::CUR_DIRECTION, dl, MVT::i32));
-  Res = DAG.getNode(X86ISD::CVTPH2PS, dl, MVT::v4f32, Res);
+  Res = getCVTPH2PS(DAG, dl, MVT::v4f32, Res);
   return DAG.getNode(ISD::EXTRACT_VECTOR_ELT, dl, MVT::f32, Res,
                      DAG.getVectorIdxConstant(0, dl));
 }
@@ -64741,11 +64767,10 @@ static SDValue combineFP_EXTEND(SDNode *N, SelectionDAG &DAG,
                                std::max(4U, NumElts));
   SDValue Cvt, Chain;
   if (IsStrict) {
-    Cvt = DAG.getNode(X86ISD::STRICT_CVTPH2PS, dl, {CvtVT, MVT::Other},
-                      {N->getOperand(0), Src});
+    Cvt = getCVTPH2PS(DAG, dl, CvtVT, Src, N->getOperand(0));
     Chain = Cvt.getValue(1);
   } else {
-    Cvt = DAG.getNode(X86ISD::CVTPH2PS, dl, CvtVT, Src);
+    Cvt = getCVTPH2PS(DAG, dl, CvtVT, Src);
   }
 
   if (NumElts < 4) {
