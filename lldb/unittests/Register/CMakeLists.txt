@@ -12,6 +12,7 @@ add_lldb_unittest(RegisterTests
   Schemas/RegisterSchema_riscvTest.cpp
   Schemas/RegisterSchema_ppcTest.cpp
   Schemas/RegisterSchema_x86Test.cpp
+  Layouts/RegisterLayoutLinux_s390xTest.cpp
   Layouts/RegisterLayout_arm64Test.cpp
   Layouts/RegisterLayout_loongarch64Test.cpp
   Layouts/RegisterLayout_ppcTest.cpp
