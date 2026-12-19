@@ -49,15 +49,21 @@ LIBC_BIT_CAST_CONSTEXPR_VAR double ONE_MASK =
     cpp::bit_cast<double>(FPBits::one().uintval());
 
 // Compute dx = RD[idx_x] * m_x - 1 exactly for positive normal x
-// (x_u = bit_cast<uint64_t>(x)), with -2^-8 <= dx < 2^-7 and
-// idx_x = (x_u >> 45) & 0x7f.
+// (x_u = bit_cast<uint64_t>(x)), with -2^-8 <= dx < 2^-7 (!SMALL, idx_x =
+// (x_u >> 45) & 0x7f) or -35/1024 <= dx <= 1/32 (SMALL, idx_x = (((x_u >> 47)
+// & 0x1f) + 1) >> 1).
+template <bool SMALL = false>
 LIBC_ALWAYS_INLINE double compute_dx([[maybe_unused]] double x,
                                      [[maybe_unused]] uint64_t x_u,
                                      unsigned idx_x) {
   if constexpr (TargetCpuHasFma<double>::VALUE) {
     double x_frac = fputil::fp_and(x, MANT_MASK);
     double m_x = fputil::fp_or(x_frac, ONE_MASK);
-    return fputil::multiply_sub(common_constants_internal::RD[idx_x], m_x, 1.0);
+    if constexpr (SMALL)
+      return fputil::multiply_sub(log_internal::RD_SMALL[idx_x], m_x, 1.0);
+    else
+      return fputil::multiply_sub(common_constants_internal::RD[idx_x], m_x,
+                                  1.0);
   } else {
     // Without FMA, compute k = mant_x * rd - 2^SHIFT in integer arithmetic
     // (exact, since dx = k * 2^-SHIFT with |k| < 2^53), biased by +2^54 so
@@ -66,11 +72,15 @@ LIBC_ALWAYS_INLINE double compute_dx([[maybe_unused]] double x,
     //   d_hi = (2^84 + u_hi * 2^32) * 2^-SHIFT
     //   BIAS = (2^84 + 2^52 + 2^54) * 2^-SHIFT
     // so (d_hi - BIAS) + d_lo = k * 2^-SHIFT is exact for all rounding modes.
-    constexpr int SHIFT = 60;
+    constexpr int SHIFT = SMALL ? 58 : 60;
     constexpr uint64_t OFFSET = (uint64_t(1) << SHIFT) - (uint64_t(1) << 54);
     uint64_t mant_x =
         (x_u & FPBits::FRACTION_MASK) | (uint64_t(1) << FPBits::FRACTION_LEN);
-    uint64_t rd = log_internal::RD_K[idx_x];
+    uint64_t rd;
+    if constexpr (SMALL)
+      rd = log_internal::RD_SMALL_K[idx_x];
+    else
+      rd = log_internal::RD_K[idx_x];
     uint64_t u = mant_x * rd - OFFSET;
     constexpr uint64_t LO_EXP = static_cast<uint64_t>(1023 + 52 - SHIFT) << 52;
     constexpr uint64_t HI_EXP = static_cast<uint64_t>(1023 + 84 - SHIFT) << 52;

@@ -5247,6 +5247,7 @@ libc_support_library(
     hdrs = ["log_constants.h"],
     deps = [
         "//libc/hdr:stdint_proxy",
+        "//libc/src/__support/FPUtil:double_double",
         "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
     ],
@@ -5363,6 +5364,7 @@ libc_support_library(
         ":common_constants",
         ":exp_double_utils",
         ":exp_utils",
+        ":log_constants",
         ":pow_utils",
         "//libc/hdr:errno_macros",
         "//libc/src/__support:sign",
