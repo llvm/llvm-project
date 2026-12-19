@@ -38,6 +38,7 @@
 #include "clang/AST/DeclTemplate.h"
 #include "clang/AST/HLSLResource.h"
 #include "clang/AST/Mangle.h"
+#include "clang/AST/ODRHash.h"
 #include "clang/AST/RecursiveASTVisitor.h"
 #include "clang/AST/StmtVisitor.h"
 #include "clang/Basic/Builtins.h"
@@ -89,6 +90,67 @@
 
 using namespace clang;
 using namespace CodeGen;
+
+namespace {
+unsigned computeOdrTabHash(const Decl *D) {
+  ODRHash Hash;
+
+  if (const auto *CRD = dyn_cast<CXXRecordDecl>(D)) {
+    Hash.AddCXXRecordDecl(CRD, ODRHash::HashMode::TypeLayout);
+  } else if (const auto *ED = dyn_cast<EnumDecl>(D)) {
+    Hash.AddEnumDecl(ED, ODRHash::HashMode::TypeLayout);
+  } else {
+    llvm_unreachable("unsupported ODR table decl kind");
+  }
+  return Hash.CalculateHash();
+}
+
+std::optional<unsigned> computeOdrFunctionHash(const FunctionDecl *FD) {
+  // Preserve FunctionDecl::getODRHash's handling of class-template members.
+  while (const FunctionDecl *Pattern = FD->getInstantiatedFromMemberFunction())
+    FD = Pattern;
+  if (const FunctionDecl *Definition = FD->getDefinition())
+    FD = Definition;
+
+  // Match the specialization coverage of ODRHash::AddFunctionDecl.
+  const FunctionDecl *DefinitionToHash = FD;
+  for (const DeclContext *DC = FD; DC; DC = DC->getParent()) {
+    if (isa<ClassTemplateSpecializationDecl>(DC))
+      return std::nullopt;
+    if (const auto *F = dyn_cast<FunctionDecl>(DC)) {
+      if (!F->isFunctionTemplateSpecialization())
+        continue;
+      if (!isa<CXXMethodDecl>(F) ||
+          F->getLexicalDeclContext()->isFileContext() ||
+          F->getDependentSpecializationInfo())
+        return std::nullopt;
+
+      // An early instantiation can inherit the in-class declaration's lexical
+      // context even when the template body is defined out of line.
+      if (const FunctionDecl *Pattern = F->getTemplateInstantiationPattern()) {
+        if (const FunctionDecl *Definition = Pattern->getDefinition())
+          Pattern = Definition;
+        if (Pattern->getLexicalDeclContext()->isFileContext())
+          return std::nullopt;
+        // Native class ODR comparison hashes the function template definition,
+        // not default arguments lazily instantiated by individual call sites.
+        if (F == FD)
+          DefinitionToHash = Pattern;
+      }
+    }
+  }
+  FD = DefinitionToHash;
+  if (FD->isLateTemplateParsed() ||
+      (!FD->isDefaulted() && !FD->isDeleted() && !FD->getBody()))
+    return std::nullopt;
+
+  // PCH serialization can cache a function hash before its body exists.
+  // Hash the completed definition without changing the native ODR cache.
+  ODRHash Hash;
+  Hash.AddFunctionDecl(FD);
+  return Hash.CalculateHash();
+}
+} // namespace
 
 static const char AnnotationSection[] = "llvm.metadata";
 static constexpr auto ErrnoTBAAMDName = "llvm.errno.tbaa";
@@ -1235,6 +1297,26 @@ CodeGenModule::StackProtectorAttribute(const Decl *D) const {
   return std::nullopt;
 }
 
+void CodeGenModule::EmitODRTable() {
+  if (!CodeGenOpts.OdrTypeCheck && !CodeGenOpts.OdrCheck)
+    return;
+  llvm::LLVMContext &Context = getLLVMContext();
+  for (const auto &Entry : OdrTab) {
+    llvm::MDNode *MDN = llvm::MDNode::get(
+        Context, {llvm::MDString::get(Context, Entry.first()),
+                  llvm::MDString::get(Context, std::get<0>(Entry.second)),
+                  llvm::ConstantAsMetadata::get(llvm::ConstantInt::get(
+                      Int32Ty, std::get<1>(Entry.second))),
+                  llvm::ConstantAsMetadata::get(llvm::ConstantInt::get(
+                      Int32Ty, std::get<2>(Entry.second))),
+                  llvm::MDString::get(Context, std::get<3>(Entry.second))});
+    TheModule
+        .getOrInsertNamedMetadata(CodeGenOpts.OdrCheck ? "llvm.odrtab.full"
+                                                       : "llvm.odrtab")
+        ->addOperand(MDN);
+  }
+}
+
 void CodeGenModule::Release() {
   Module *Primary = getContext().getCurrentNamedModule();
   if (CXX20ModuleInits && Primary && !Primary->isHeaderLikeModule())
@@ -2058,6 +2140,7 @@ void CodeGenModule::Release() {
 
   getTargetCodeGenInfo().emitTargetMetadata(*this, MangledDeclNames);
 
+  EmitODRTable();
   EmitBackendOptionsMetadata(getCodeGenOpts());
 
   // If there is device offloading code embed it in the host now.
@@ -8170,12 +8253,33 @@ void CodeGenModule::EmitTopLevelDecl(Decl *D) {
   switch (D->getKind()) {
   case Decl::CXXConversion:
   case Decl::CXXMethod:
-  case Decl::Function:
-    EmitGlobal(cast<FunctionDecl>(D));
+  case Decl::Function: {
+    auto *FD = cast<FunctionDecl>(D);
+    EmitGlobal(FD);
     // Always provide some coverage mapping
     // even for the functions that aren't emitted.
     AddDeferredUnusedCoverageMapping(D);
+    if (CodeGenOpts.OdrCheck && FD->isExternallyVisible() &&
+        FD->isThisDeclarationADefinition() &&
+        !Context.getSourceManager().isInSystemHeader(FD->getLocation())) {
+      std::string NameStr;
+      llvm::raw_string_ostream Name(NameStr);
+      getCXXABI().getMangleContext().mangleName(FD, Name);
+      // Repeated visits of an instantiated definition do not constitute a
+      // cross-translation-unit conflict.
+      if (OdrTab.count(NameStr))
+        break;
+      PresumedLoc PLoc =
+          Context.getSourceManager().getPresumedLoc(FD->getLocation());
+      if (PLoc.isValid()) {
+        if (auto Hash = computeOdrFunctionHash(FD))
+          OdrTab[NameStr] =
+              std::make_tuple(PLoc.getFilename(), PLoc.getLine(), *Hash,
+                              getMangledName(GlobalDecl(FD)));
+      }
+    }
     break;
+  }
 
   case Decl::CXXDeductionGuide:
     // Function-like, but does not result in code emission.
@@ -8223,6 +8327,23 @@ void CodeGenModule::EmitTopLevelDecl(Decl *D) {
     for (auto *I : CRD->decls())
       if (isa<VarDecl>(I) || isa<CXXRecordDecl>(I) || isa<EnumDecl>(I))
         EmitTopLevelDecl(I);
+    if ((CodeGenOpts.OdrTypeCheck || CodeGenOpts.OdrCheck) &&
+        CRD->isExternallyVisible() && CRD->isThisDeclarationADefinition() &&
+        !Context.getSourceManager().isInSystemHeader(CRD->getLocation())) {
+      std::string NameStr;
+      llvm::raw_string_ostream Name(NameStr);
+      getCXXABI().getMangleContext().mangleCanonicalTypeName(
+          Context.getCanonicalTagType(CRD), Name);
+      // Repeated visits in one TU need only one object-table entry.
+      if (OdrTab.find(NameStr) != OdrTab.end())
+        break;
+      PresumedLoc PLoc =
+          Context.getSourceManager().getPresumedLoc(CRD->getLocation());
+      OdrTab[NameStr] = std::make_tuple(
+          PLoc.getFilename(), PLoc.getLine(),
+          CodeGenOpts.OdrCheck ? CRD->getODRHash() : computeOdrTabHash(CRD),
+          StringRef());
+    }
     break;
   }
     // No code generation needed.
@@ -8460,6 +8581,25 @@ void CodeGenModule::EmitTopLevelDecl(Decl *D) {
       if (cast<EnumDecl>(D)->getDefinition())
         DI->EmitAndRetainType(
             getContext().getCanonicalTagType(cast<EnumDecl>(D)));
+    if (CodeGenOpts.OdrTypeCheck || CodeGenOpts.OdrCheck) {
+      auto *ED = cast<EnumDecl>(D);
+      if (ED->isCompleteDefinition() && ED->getIdentifier() &&
+          ED->isExternallyVisible() &&
+          !Context.getSourceManager().isInSystemHeader(ED->getLocation())) {
+        std::string NameStr;
+        llvm::raw_string_ostream Name(NameStr);
+        getCXXABI().getMangleContext().mangleCanonicalTypeName(
+            Context.getCanonicalTagType(ED), Name);
+        if (OdrTab.find(NameStr) != OdrTab.end())
+          break;
+        PresumedLoc PLoc =
+            Context.getSourceManager().getPresumedLoc(ED->getLocation());
+        OdrTab[NameStr] = std::make_tuple(
+            PLoc.getFilename(), PLoc.getLine(),
+            CodeGenOpts.OdrCheck ? ED->getODRHash() : computeOdrTabHash(ED),
+            StringRef());
+      }
+    }
     break;
 
   case Decl::HLSLRootSignature:
