@@ -25616,7 +25616,7 @@ SDValue DAGCombiner::visitSTORE(SDNode *N) {
 
 SDValue DAGCombiner::visitLIFETIME_END(SDNode *N) {
   const auto *LifetimeEnd = cast<LifetimeSDNode>(N);
-  const BaseIndexOffset LifetimeEndBase(N->getOperand(1), SDValue(), 0, false);
+  const BaseIndexOffset LifetimeEndBase = BaseIndexOffset::match(N, DAG);
 
   // We walk up the chains to find stores.
   SmallVector<SDValue, 8> Chains = {N->getOperand(0)};

@@ -65,6 +65,37 @@ TEST_F(SelectionDAGAddressAnalysisTest, scalableOffsets) {
       Base0.equalBaseIndex(Match(AddOffset(OtherBase, 48, true)), *DAG, Diff));
 }
 
+TEST_F(SelectionDAGAddressAnalysisTest, offsetsWrapAtIndexWidth) {
+  SDLoc Loc;
+  // Address space 270 has a 32-bit index, but its addresses are i64 in the DAG.
+  const unsigned AS32 = 270;
+  ASSERT_EQ(DAG->getDataLayout().getIndexSizeInBits(0), 64u);
+  ASSERT_EQ(DAG->getDataLayout().getIndexSizeInBits(AS32), 32u);
+
+  SDValue Base = DAG->getRegister(1, MVT::i64);
+  auto Match = [&](int64_t Offset, unsigned AS) {
+    SDValue Ptr = DAG->getNode(ISD::ADD, Loc, MVT::i64, Base,
+                               DAG->getSignedConstant(Offset, Loc, MVT::i64));
+    SDValue Load = DAG->getLoad(MVT::i8, Loc, DAG->getEntryNode(), Ptr,
+                                MachinePointerInfo(AS));
+    return BaseIndexOffset::match(Load.getNode(), *DAG);
+  };
+
+  const int64_t Low = -(int64_t(1) << 31);
+  const int64_t High = int64_t(1) << 31;
+  int64_t Diff;
+
+  // The offsets are 2^32 apart: the same address with a 32-bit index, but not
+  // with a 64-bit one.
+  ASSERT_TRUE(Match(Low, AS32).equalBaseIndex(Match(High, AS32), *DAG, Diff));
+  EXPECT_EQ(Diff, 0);
+  ASSERT_TRUE(Match(Low, 0).equalBaseIndex(Match(High, 0), *DAG, Diff));
+  EXPECT_EQ(Diff, int64_t(1) << 32);
+
+  // Offsets that wrap at different widths are not comparable.
+  EXPECT_FALSE(Match(Low, AS32).equalBaseIndex(Match(High, 0), *DAG, Diff));
+}
+
 TEST_F(SelectionDAGAddressAnalysisTest, sameFrameObject) {
   SDLoc Loc;
   auto Int8VT = EVT::getIntegerVT(Context, 8);
