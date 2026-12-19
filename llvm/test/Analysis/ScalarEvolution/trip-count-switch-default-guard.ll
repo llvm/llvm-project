@@ -148,3 +148,95 @@ loop:
 exit:
   ret void
 }
+
+define void @switch_default_ne_smax_and_zero_two_exits(ptr %p, i8 %n) {
+; CHECK-LABEL: 'switch_default_ne_smax_and_zero_two_exits'
+; CHECK-NEXT:  Determining loop execution counts for: @switch_default_ne_smax_and_zero_two_exits
+; CHECK-NEXT:  Loop %loop: <multiple exits> Unpredictable backedge-taken count.
+; CHECK-NEXT:    exit count for loop: ***COULDNOTCOMPUTE***
+; CHECK-NEXT:    exit count for latch: ((-1 + (2 smax %n))<nsw> /u 2)
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i8 62
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is ((-1 + (2 smax %n))<nsw> /u 2)
+; CHECK-NEXT:    symbolic max exit count for loop: ***COULDNOTCOMPUTE***
+; CHECK-NEXT:    symbolic max exit count for latch: ((-1 + (2 smax %n))<nsw> /u 2)
+;
+entry:
+  switch i8 %n, label %loop [
+    i8 127, label %exit
+    i8 0, label %exit
+  ]
+
+loop:
+  %iv = phi i8 [ 0, %entry ], [ %iv.next, %latch ]
+  %c = load volatile i1, ptr %p
+  br i1 %c, label %exit, label %latch
+
+latch:
+  %iv.next = add i8 %iv, 2
+  %cmp = icmp slt i8 %iv.next, %n
+  br i1 %cmp, label %loop, label %exit
+
+exit:
+  ret void
+}
+
+define void @switch_default_ne_umax_two_exits(ptr %p, i8 %n) {
+; CHECK-LABEL: 'switch_default_ne_umax_two_exits'
+; CHECK-NEXT:  Determining loop execution counts for: @switch_default_ne_umax_two_exits
+; CHECK-NEXT:  Loop %loop: <multiple exits> Unpredictable backedge-taken count.
+; CHECK-NEXT:    exit count for loop: ***COULDNOTCOMPUTE***
+; CHECK-NEXT:    exit count for latch: ((-1 + (2 umax %n)) /u 2)
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i8 126
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is ((-1 + (2 umax %n)) /u 2)
+; CHECK-NEXT:    symbolic max exit count for loop: ***COULDNOTCOMPUTE***
+; CHECK-NEXT:    symbolic max exit count for latch: ((-1 + (2 umax %n)) /u 2)
+;
+entry:
+  switch i8 %n, label %loop [
+    i8 -1, label %exit
+  ]
+
+loop:
+  %iv = phi i8 [ 0, %entry ], [ %iv.next, %latch ]
+  %c = load volatile i1, ptr %p
+  br i1 %c, label %exit, label %latch
+
+latch:
+  %iv.next = add i8 %iv, 2
+  %cmp = icmp ult i8 %iv.next, %n
+  br i1 %cmp, label %loop, label %exit
+
+exit:
+  ret void
+}
+
+define void @switch_smax_case_to_loop_two_exits(ptr %p, i8 %n) {
+; CHECK-LABEL: 'switch_smax_case_to_loop_two_exits'
+; CHECK-NEXT:  Determining loop execution counts for: @switch_smax_case_to_loop_two_exits
+; CHECK-NEXT:  Loop %loop: <multiple exits> Unpredictable backedge-taken count.
+; CHECK-NEXT:    exit count for loop: ***COULDNOTCOMPUTE***
+; CHECK-NEXT:    exit count for latch: ***COULDNOTCOMPUTE***
+; CHECK-NEXT:  Loop %loop: Unpredictable constant max backedge-taken count.
+; CHECK-NEXT:  Loop %loop: Unpredictable symbolic max backedge-taken count.
+; CHECK-NEXT:    symbolic max exit count for loop: ***COULDNOTCOMPUTE***
+; CHECK-NEXT:    symbolic max exit count for latch: ***COULDNOTCOMPUTE***
+;
+entry:
+  switch i8 %n, label %exit [
+    i8 127, label %loop
+    i8 5, label %loop
+  ]
+
+loop:
+  %iv = phi i8 [ 0, %entry ], [ %iv.next, %latch ], [ 0, %entry ]
+  %c = load volatile i1, ptr %p
+  br i1 %c, label %exit, label %latch
+
+latch:
+  %iv.next = add i8 %iv, 2
+  %cmp = icmp slt i8 %iv.next, %n
+  br i1 %cmp, label %loop, label %exit
+
+exit:
+  ret void
+}
