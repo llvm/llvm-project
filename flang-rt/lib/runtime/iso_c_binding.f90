@@ -86,6 +86,8 @@ module iso_c_binding
     c_long_double = merge(10, merge(-1, -3, hasReal16), hasReal10)
 #elif defined(_WIN32) && defined(__aarch64__)
     c_long_double = 8
+#elif defined(_AIX)
+    c_long_double = 8
 #else
     c_long_double = merge(16, merge(-1, -3, hasReal10), hasReal16)
 #endif
