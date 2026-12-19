@@ -61,6 +61,20 @@ static bool areBinOpsSwapped(GenericOp genericOp, bool isTernary) {
   return swapped;
 }
 
+// Checks that the body op uses the block args in canonical or swapped order.
+static bool hasCanonicalOrSwappedOperands(GenericOp genericOp, bool isTernary) {
+  Block *body = genericOp.getBody();
+  Operation *op = &body->front();
+  // The mask of a ternary op is not subject to swapping.
+  if (isTernary && op->getOperand(0) != body->getArgument(0))
+    return false;
+  Value lhs = op->getOperand(0 + isTernary);
+  Value rhs = op->getOperand(1 + isTernary);
+  Value lhsArg = body->getArgument(0 + isTernary);
+  Value rhsArg = body->getArgument(1 + isTernary);
+  return (lhs == lhsArg && rhs == rhsArg) || (lhs == rhsArg && rhs == lhsArg);
+}
+
 // Given an elementwise single unary linalg generic op whose body operation is a
 // binary operation, check if one of its operands is a scalar value defined
 // outside the generic op, set its index, and return true. Otherwise return
@@ -177,6 +191,12 @@ static FailureOr<LinalgOp> specializeLinalgElementwise(RewriterBase &rewriter,
 
   // Will inspect the body operation to determine named op or elementwise kind.
   Operation *op = &genericOp.getBody()->front();
+
+  // Only block args in canonical or swapped order can be specialized.
+  if ((isBinary || isTernary) &&
+      !hasCanonicalOrSwappedOperands(genericOp, isTernary))
+    return rewriter.notifyMatchFailure(
+        genericOp, "operands are not block arguments in either order");
 
   // Detect variations from canonical forms.
   bool hasSwappedOperands =
