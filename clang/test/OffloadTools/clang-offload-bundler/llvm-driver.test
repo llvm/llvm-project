@@ -1,0 +1,7 @@
+# REQUIRES: llvm-driver
+
+## Exercise both subcommand and tool-name dispatch without compiling device code.
+# RUN: llvm clang-offload-bundler -type=bc -targets=hip-amdgcn-amd-amdhsa--gfx906 \
+# RUN:   -input=%s -output=%t.bundle
+# RUN: clang-offload-bundler -type=bc -list -input=%t.bundle | FileCheck %s
+# CHECK: hip-amdgcn-amd-amdhsa--gfx906

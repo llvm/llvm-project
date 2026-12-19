@@ -11,6 +11,7 @@ load(":dylib.bzl", "llvm_dylib_deps")
 
 # Mapping from every tool to the cc_library that implements the tool's entrypoint.
 _TOOLS = {
+    "clang-offload-bundler": "//clang:clang-offload-bundler-lib",
     "clang-scan-deps": "//clang:clang-scan-deps-lib",
     "clang": "//clang:clang-driver",
     "dsymutil": "//llvm:dsymutil-lib",

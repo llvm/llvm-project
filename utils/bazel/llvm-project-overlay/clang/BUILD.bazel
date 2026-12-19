@@ -2851,10 +2851,9 @@ gentbl_cc_library(
     deps = ["//llvm:OptParserTdFiles"],
 )
 
-cc_binary(
-    name = "clang-offload-bundler",
+cc_library(
+    name = "clang-offload-bundler-lib",
     srcs = glob(["tools/clang-offload-bundler/*.cpp"]),
-    stamp = 0,
     deps = [
         ":basic",
         ":driver",
@@ -2867,6 +2866,12 @@ cc_binary(
         "//llvm:Support",
         "//llvm:TargetParser",
     ],
+)
+
+llvm_driver_cc_binary(
+    name = "clang-offload-bundler",
+    stamp = 0,
+    deps = [":clang-offload-bundler-lib"],
 )
 
 gentbl_cc_library(

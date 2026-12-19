@@ -1,11 +1,12 @@
 import("//llvm/utils/TableGen/tablegen.gni")
+import("//llvm/utils/gn/build/driver_executable.gni")
 
 tablegen("Opts") {
   visibility = [ ":clang-offload-bundler" ]
   args = [ "-gen-opt-parser-defs" ]
 }
 
-executable("clang-offload-bundler") {
+driver_executable("clang-offload-bundler") {
   configs += [ "//llvm/utils/gn/build:clang_code" ]
   deps = [
     ":Opts",
