@@ -23,6 +23,7 @@
 #include "clang/StaticAnalyzer/Core/BugReporter/BugReporter.h"
 #include "clang/StaticAnalyzer/Core/BugReporter/BugType.h"
 #include "clang/StaticAnalyzer/Core/Checker.h"
+#include "llvm/Support/SaveAndRestore.h"
 #include <optional>
 
 using namespace clang;
@@ -311,6 +312,9 @@ class RawPtrRefLocalVarsChecker
     : public Checker<check::ASTDecl<TranslationUnitDecl>> {
   BugType Bug;
   EnsureFunctionAnalysis EFA;
+  // Set while checking the sources of a local stack-only view, which may also
+  // be guarded by a smart pointer local declared earlier in the same scope.
+  mutable bool AllowSameScopeGuardian = false;
 
 protected:
   mutable BugReporter *BR;
@@ -513,7 +517,112 @@ public:
       } else if (Model->checksForInteriorDestruction())
         return;
       reportBug(V, SinkType, Value, nullptr, DeclWithIssue, Origin);
+      return;
     }
+
+    visitStackOnlyViewVarDecl(V, SinkType, Value, DeclWithIssue);
+  }
+
+  bool isUnsafeRef(QualType T) const { return isUnsafePtr(T).value_or(false); }
+
+  const FieldDecl *unsafeViewReference(const CXXRecordDecl *RD) const {
+    return findStackOnlyViewReference(
+        RD, [&](QualType T) { return isUnsafeRef(T); });
+  }
+
+  QualType sourceType(const VarDecl *V, const Expr *Source) const {
+    QualType T = Source->getType();
+    if (T->isPointerType() || T->isReferenceType())
+      return T;
+    return V->getASTContext().getLValueReferenceType(T);
+  }
+
+  // A stack-only view variable holds references for its whole scope, so each
+  // thing it refers to must be as safe as a raw reference local would be.
+  void visitStackOnlyViewVarDecl(const VarDecl *V, QualType SinkType,
+                                 const Expr *Value,
+                                 const Decl *DeclWithIssue) const {
+    // Parameters are checked by the caller, except when assigned here.
+    if (!Value || Model->checksForInteriorDestruction())
+      return;
+    auto *ViewRD = getStackOnlyClass(SinkType);
+    if (!ViewRD || !unsafeViewReference(ViewRD))
+      return;
+    // A view in static storage outlives any scope that could vouch for it.
+    if (!V->hasLocalStorage()) {
+      reportViewVariable(V, SinkType, Value, ViewRD, DeclWithIssue,
+                         "with static storage");
+      return;
+    }
+    SmallVector<const Expr *, 2> Sources;
+    if (!findStackOnlyViewSources(Value, Sources,
+                                  [&](QualType T) { return isUnsafeRef(T); })) {
+      reportViewVariable(V, SinkType, Value, ViewRD, DeclWithIssue,
+                         "whose referents cannot be determined");
+      return;
+    }
+    llvm::SaveAndRestore Allow(AllowSameScopeGuardian, true);
+    for (auto *Source : Sources) {
+      QualType SourceType = sourceType(V, Source);
+      if (!isUnsafePtr(SourceType).value_or(false))
+        continue;
+      const Expr *Origin = nullptr;
+      if (isPtrOriginSafe(V, Source, DeclWithIssue, Origin, SourceType))
+        continue;
+      reportBug(V, SourceType, Source, nullptr, DeclWithIssue, Origin);
+    }
+  }
+
+  // \returns true if everything the stack-only view \p View refers to is as
+  // safe as the initial value of \p V must be.
+  bool stackOnlyViewSourcesAreSafe(const VarDecl *V, const Expr *View,
+                                   const Decl *DeclWithIssue) const {
+    if (isCheckedStackOnlyView(View))
+      return true;
+    SmallVector<const Expr *, 2> Sources;
+    if (!findStackOnlyViewSources(View, Sources,
+                                  [&](QualType T) { return isUnsafeRef(T); }))
+      return false;
+    for (auto *Source : Sources) {
+      QualType SourceType = sourceType(V, Source);
+      if (!isUnsafePtr(SourceType).value_or(false))
+        continue;
+      const Expr *Origin = nullptr;
+      if (!isPtrOriginSafe(V, Source, DeclWithIssue, Origin, SourceType))
+        return false;
+    }
+    return true;
+  }
+
+  // A smart pointer local declared before \p V in the same function, and never
+  // reassigned or otherwise mutated there, keeps its pointee alive for the
+  // whole scope of \p V.
+  bool isGuardedByEarlierLocal(const VarDecl *V, const Expr *Origin,
+                               const Decl *DeclWithIssue) const {
+    auto *Ref =
+        Origin ? dyn_cast<DeclRefExpr>(Origin->IgnoreParenImpCasts()) : nullptr;
+    if (!Ref)
+      return false;
+    auto *Guardian = dyn_cast_or_null<VarDecl>(Ref->getDecl());
+    if (!Guardian || !Guardian->hasLocalStorage() || isa<ParmVarDecl>(Guardian))
+      return false;
+    if (Guardian->getDeclContext() != V->getDeclContext())
+      return false;
+    auto *Record = Guardian->getType()->getAsCXXRecordDecl();
+    if (!Record || !Model->isSafePtr(Record))
+      return false;
+    if (!BR->getSourceManager().isBeforeInTranslationUnit(
+            Guardian->getLocation(), V->getLocation()))
+      return false;
+    const Stmt *Body = nullptr;
+    if (auto *FD = dyn_cast_or_null<FunctionDecl>(DeclWithIssue))
+      Body = FD->getBody();
+    else if (auto *MD = dyn_cast_or_null<ObjCMethodDecl>(DeclWithIssue))
+      Body = MD->getBody();
+    if (!Body)
+      return false;
+    GuardianVisitor Visitor(Guardian);
+    return Visitor.TraverseStmt(const_cast<Stmt *>(Body));
   }
 
   bool isPtrOriginSafe(const VarDecl *V, const Expr *Value,
@@ -555,6 +664,13 @@ public:
           if (isConstOwnerPtrMemberExpr(InitArgOrigin))
             return true;
 
+          // Reading a reference out of a stack-only view is as safe as what
+          // the view refers to.
+          if (const Expr *View = nullptr;
+              !Model->checksForInteriorDestruction() &&
+              isStackOnlyViewRead(InitArgOrigin, View))
+            return stackOnlyViewSourcesAreSafe(V, View, DeclWithIssue);
+
           if (EFA.isACallToEnsureFn(InitArgOrigin))
             return true;
 
@@ -564,6 +680,10 @@ public:
 
           if (!Model->checksForInteriorDestruction() &&
               hasGuardian(V, InitArgOrigin, DeclWithIssue))
+            return true;
+
+          if (AllowSameScopeGuardian &&
+              isGuardedByEarlierLocal(V, InitArgOrigin, DeclWithIssue))
             return true;
 
           if (!Origin)
@@ -630,6 +750,36 @@ public:
     if (V->isInitCapture())
       return true;
     return BR->getSourceManager().isInSystemHeader(V->getLocation());
+  }
+
+  void reportViewVariable(const VarDecl *V, QualType SinkType,
+                          const Expr *Value, const CXXRecordDecl *ViewRD,
+                          const Decl *DeclWithIssue, StringRef Problem) const {
+    SmallString<100> Buf;
+    llvm::raw_svector_ostream Os(Buf);
+    if (isa<ParmVarDecl>(V))
+      Os << "Parameter ";
+    else if (V->hasLocalStorage())
+      Os << "Local variable ";
+    else if (V->isStaticLocal())
+      Os << "Static local variable ";
+    else
+      Os << "Variable ";
+    printQuotedQualifiedName(Os, V);
+    Os << (SinkType.getNonReferenceType()->isPointerType()
+               ? " is a pointer to stack-only view "
+               : " is a stack-only view ");
+    printQuotedQualifiedName(Os, ViewRD);
+    Os << " " << Problem;
+    // A parameter is only checked where it is assigned.
+    bool AtValue = isa<ParmVarDecl>(V) && Value;
+    PathDiagnosticLocation BSLoc(AtValue ? Value->getExprLoc()
+                                         : V->getLocation(),
+                                 BR->getSourceManager());
+    auto Report = std::make_unique<BasicBugReport>(Bug, Os.str(), BSLoc);
+    Report->addRange(AtValue ? Value->getSourceRange() : V->getSourceRange());
+    Report->setDeclWithIssue(DeclWithIssue);
+    BR->emitReport(std::move(Report));
   }
 
   void reportBug(const VarDecl *V, QualType SinkType, const Expr *Value,
