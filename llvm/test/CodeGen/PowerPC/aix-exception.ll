@@ -136,14 +136,15 @@ eh.resume:                                        ; preds = %catch.dispatch
 
 ; ASMNFS:  	.csect .gcc_except_table[RO],2
 ; ASMFS:  	.csect .gcc_except_table._Z9catchFuncv[RO],2
-; ASM:  	.align	2
+; ASM32:	.align	2
+; ASM64:	.align	3
 ; ASM:  GCC_except_table1:
 ; ASM:  L..exception0:
 ; ASM:  	.byte	255                             # @LPStart Encoding = omit
 ; ASM32:	.byte	187                             # @TType Encoding = indirect datarel sdata4
 ; ASM64:  .byte	188                             # @TType Encoding = indirect datarel sdata8
 ; ASM32: 	.byte 37
-; ASM64:  .byte	41
+; ASM64:  .byte	45
 ; ASM:  	.byte	3                               # Call site Encoding = udata4
 ; ASM:  	.byte 26
 ; ASM:  	.vbyte	4, L..tmp0-L..func_begin0       # >> Call Site 1 <<
@@ -158,7 +159,8 @@ eh.resume:                                        ; preds = %catch.dispatch
 ; ASM:  	.byte	1                               # >> Action Record 1 <<
 ; ASM:                                          #   Catch TypeInfo 1
 ; ASM:  	.byte	0                               #   No further actions
-; ASM:  	.align	2
+; ASM32:	.align	2
+; ASM64:	.align	3
 ; ASM:                                          # >> Catch TypeInfos <<
 ; ASM32:	.vbyte	4, L..C0-TOC[TC0]               # TypeInfo 1
 ; ASM64: 	.vbyte	8, L..C0-TOC[TC0]               # TypeInfo 1

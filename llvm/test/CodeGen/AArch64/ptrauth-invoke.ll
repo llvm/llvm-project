@@ -218,7 +218,8 @@ continuebb:
 ; CHECK-NEXT:   .byte   2                         {{.*}} >> Action Record 2 <<
 ; CHECK-NEXT:                                     {{.*}}   Catch TypeInfo 2
 ; CHECK-NEXT:   .byte   125                       {{.*}}   Continue to action 1
-; CHECK-NEXT:   .p2align   2
+; DARWIN-NEXT:  .p2align   2
+; ELF-NEXT:     .p2align   3
 ; CHECK-NEXT:                                     {{.*}} >> Catch TypeInfos <<
 
 ; DARWIN-NEXT: [[TI:L.*]]:                        {{.*}} TypeInfo 2
