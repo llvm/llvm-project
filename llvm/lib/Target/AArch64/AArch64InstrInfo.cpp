@@ -12034,6 +12034,12 @@ MachineBasicBlock::iterator AArch64InstrInfo::insertOutlinedCall(
   // going to insert.
   SmallVector<MachineInstr *, 3> SaveInstrs;
   SmallVector<MachineInstr *, 3> RestoreInstrs;
+
+  const RegState LRState =
+      C.isAvailableAcrossAndOutOfSeq(AArch64::LR, getRegisterInfo())
+          ? RegState::Undef
+          : RegState::NoFlags;
+
   // Can we save to a register?
   if (C.CallConstructionID == MachineOutlinerRegSave) {
     // FIXME: This logic should be sunk into a target-specific interface so that
@@ -12051,7 +12057,7 @@ MachineBasicBlock::iterator AArch64InstrInfo::insertOutlinedCall(
     SaveInstrs.push_back(
         BuildMI(CallerMF, DebugLoc(), get(AArch64::ORRXrs), Reg)
             .addReg(AArch64::XZR)
-            .addReg(AArch64::LR)
+            .addReg(AArch64::LR, LRState)
             .addImm(0));
     if (NeedsAsyncDwarfUnwindInfo &&
         (C.Flags & MachineOutlinerMBBFlags::LRHasDefaultRule)) {
@@ -12079,7 +12085,7 @@ MachineBasicBlock::iterator AArch64InstrInfo::insertOutlinedCall(
     // We have the default case. Save and restore from SP.
     SaveInstrs.push_back(BuildMI(CallerMF, DebugLoc(), get(AArch64::STRXpre))
                              .addReg(AArch64::SP, RegState::Define)
-                             .addReg(AArch64::LR)
+                             .addReg(AArch64::LR, LRState)
                              .addReg(AArch64::SP)
                              .addImm(-16));
     if (NeedsAsyncDwarfUnwindInfo) {

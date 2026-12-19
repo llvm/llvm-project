@@ -6,12 +6,17 @@
 # but most candidates in this case require us to modify the stack. The outliner
 # should see that it's more beneficial to fix up instructions and save LR to
 # the stack in this case.
+#
+# dead-lr doesn't need to save LR at all, but takes the stack save because the
+# other candidates do. LR is dead there, so the save has to read it as undef
+# for the verifier to accept it.
 
 --- |
   define void @reg-save-possible() #0 { ret void }
   define void @stack-save1() #0 { ret void }
   define void @stack-save2() #0 { ret void }
   define void @stack-save3() #0 { ret void }
+  define void @dead-lr() #0 { ret void }
   attributes #0 = { minsize noinline noredzone "frame-pointer"="all" }
 ...
 ---
@@ -35,7 +40,8 @@ body:             |
     $x20, $x19 = LDPXi $sp, 10
     $x20, $x19 = LDPXi $sp, 10
   bb.2:
-    RET undef $lr
+    liveins: $lr
+    RET $lr
 
 ...
 ---
@@ -104,5 +110,23 @@ body:             |
     $x20, $x19 = LDPXi $sp, 10
   bb.2:
   liveins: $lr, $x0, $x1, $x2, $x3, $x4, $x5, $x6, $x7, $x8, $x9, $x10, $x11, $x12, $x13, $x14, $x15, $x18, $x19, $x20, $x21, $x22, $x23, $x20, $x21, $x22, $x23, $x24, $x25, $x26, $x27, $x28, $fp
+    RET undef $lr
+
+...
+---
+
+name:            dead-lr
+body:             |
+  bb.0:
+    ; CHECK-LABEL: name:            dead-lr
+    ; CHECK: $sp = STRXpre undef $lr, $sp, -16
+    ; CHECK-NEXT: BL [[FN]]
+    ; CHECK-NEXT: $sp, $lr = LDRXpost $sp, 16
+    $x20, $x19 = LDPXi $sp, 10
+    $x20, $x19 = LDPXi $sp, 10
+    $x20, $x19 = LDPXi $sp, 10
+    $x20, $x19 = LDPXi $sp, 10
+    $x20, $x19 = LDPXi $sp, 10
+  bb.1:
     RET undef $lr
 ...
