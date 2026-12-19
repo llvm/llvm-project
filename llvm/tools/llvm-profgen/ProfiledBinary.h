@@ -347,6 +347,35 @@ class ProfiledBinary {
   // Pseudo probe decoder
   MCPseudoProbeDecoder ProbeDecoder;
 
+  // Inline frames of pseudo probe inline tree nodes, excluding the leaf frame,
+  // stored in InlineContextFrames, and the function descriptors of the node
+  // and of its inliner. Looking descriptors up searches all of them.
+  struct CachedInlineContext {
+    uint32_t Begin;
+    uint32_t End;
+    const MCPseudoProbeFuncDesc *Desc;
+    const MCPseudoProbeFuncDesc *InlinerDesc;
+  };
+  // The returned reference is valid until the next call.
+  const CachedInlineContext &
+  getCachedInlineContext(const MCDecodedPseudoProbe *Probe) const {
+    auto [It, Inserted] =
+        InlineContexts.try_emplace(Probe->getInlineTreeNode());
+    if (Inserted) {
+      SmallVector<MCPseudoProbeFrameLocation, 16> Frames;
+      Probe->getInlineContext(Frames, ProbeDecoder.getGUID2FuncDescMap());
+      uint32_t Begin = InlineContextFrames.size();
+      llvm::append_range(InlineContextFrames, Frames);
+      It->second = {Begin, static_cast<uint32_t>(InlineContextFrames.size()),
+                    ProbeDecoder.getFuncDescForGUID(Probe->getGuid()),
+                    ProbeDecoder.getInlinerDescForProbe(Probe)};
+    }
+    return It->second;
+  }
+  mutable DenseMap<const MCDecodedPseudoProbeInlineTree *, CachedInlineContext>
+      InlineContexts;
+  mutable std::vector<MCPseudoProbeFrameLocation> InlineContextFrames;
+
   // Function name to probe frame map for top-level outlined functions.
   StringMap<MCDecodedPseudoProbeInlineTree *> TopLevelProbeFrameMap;
 
@@ -700,19 +729,36 @@ public:
   void getInlineContextForProbe(const MCDecodedPseudoProbe *Probe,
                                 SampleContextFrameVector &InlineContextStack,
                                 bool IncludeLeaf = false) const {
-    SmallVector<MCPseudoProbeFrameLocation, 16> ProbeInlineContext;
-    ProbeDecoder.getInlineContextForProbe(Probe, ProbeInlineContext,
-                                          IncludeLeaf);
-    for (uint32_t I = 0; I < ProbeInlineContext.size(); I++) {
-      auto &Callsite = ProbeInlineContext[I];
+    const CachedInlineContext &Cached = getCachedInlineContext(Probe);
+    StringRef LeafName = Cached.Desc ? Cached.Desc->FuncName : StringRef();
+    ArrayRef<MCPseudoProbeFrameLocation> Frames(
+        InlineContextFrames.data() + Cached.Begin, Cached.End - Cached.Begin);
+    size_t NumFrames = Frames.size() + IncludeLeaf;
+    for (size_t I = 0; I < NumFrames; I++) {
+      MCPseudoProbeFrameLocation Callsite =
+          I < Frames.size()
+              ? Frames[I]
+              : MCPseudoProbeFrameLocation(LeafName, Probe->getIndex());
       // Clear the current context for an unknown probe.
-      if (Callsite.second == 0 && I != ProbeInlineContext.size() - 1) {
+      if (Callsite.second == 0 && I != NumFrames - 1) {
         InlineContextStack.clear();
         continue;
       }
       InlineContextStack.emplace_back(FunctionId(Callsite.first),
                                       LineLocation(Callsite.second, 0));
     }
+  }
+  // Descriptor of the function of a probe's inline tree node.
+  const MCPseudoProbeFuncDesc *
+  getFuncDescForProbe(const MCDecodedPseudoProbe *Probe) const {
+    return getCachedInlineContext(Probe).Desc;
+  }
+
+  // Release the inline contexts cached by getInlineContextForProbe.
+  void clearInlineContextCache() {
+    InlineContexts =
+        DenseMap<const MCDecodedPseudoProbeInlineTree *, CachedInlineContext>();
+    std::vector<MCPseudoProbeFrameLocation>().swap(InlineContextFrames);
   }
   const AddressProbesMap &getAddress2ProbesMap() const {
     return ProbeDecoder.getAddress2ProbesMap();
@@ -729,7 +775,7 @@ public:
 
   const MCPseudoProbeFuncDesc *
   getInlinerDescForProbe(const MCDecodedPseudoProbe *Probe) {
-    return ProbeDecoder.getInlinerDescForProbe(Probe);
+    return getCachedInlineContext(Probe).InlinerDesc;
   }
 
   bool isNonOverlappingAddressInterval(std::pair<uint64_t, uint64_t> LHS,
