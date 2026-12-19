@@ -302,9 +302,9 @@ static void addTrivialDefaultFunctionAttributes(
     // should be done here: null-pointer-is-valid
     // various inf/nan/nsz/etc work here.
     //
-    // no-trapping-math and stack-protector-buffer-size are TU-wide, so they
-    // live in #cir.lowering_options and LowerToLLVM adds them to every
-    // function not marked as a runtime function.
+    // no-trapping-math, stack-protector-buffer-size and align-loops are
+    // TU-wide, so they live in #cir.lowering_options and LowerToLLVM adds them
+    // to every function not marked as a runtime function.
 
     // TODO(cir): other attributes here:
     // reciprocal estimates, prefer-vector-width, stackrealign, backchain,
