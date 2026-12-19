@@ -604,8 +604,13 @@ int PluginManager::loadImagesOntoDevice(DeviceTy &Device) {
                 CurrHostEntry->SymbolName, true /*IsRefCountINF*/);
             if (!HDTTMap->emplace(Storage).second)
               delete Storage;
-            else if (Device.notifyDataMapped(HostVar, VarSize))
-              return OFFLOAD_FAIL;
+            else {
+              Device.getMappingInfo().adjustDeviceBoundEntries(HDTTMap, Storage,
+                                                               1);
+              if (Device.notifyDataMapped(HostVar, VarSize))
+                return OFFLOAD_FAIL;
+              Storage->setOwnsMapNotification(true);
+            }
           }
         }
 
@@ -635,7 +640,7 @@ int PluginManager::loadImagesOntoDevice(DeviceTy &Device) {
                           << " to device " << CurrDeviceEntry->Address
                           << " with size " << CurrDeviceEntry->Size
                           << ", name \"" << CurrDeviceEntry->SymbolName << "\"";
-        HDTTMap->emplace(new HostDataToTargetTy(
+        auto *Mapping = new HostDataToTargetTy(
             (uintptr_t)CurrHostEntry->Address /*HstPtrBase*/,
             (uintptr_t)CurrHostEntry->Address /*HstPtrBegin*/,
             (uintptr_t)CurrHostEntry->Address +
@@ -643,12 +648,15 @@ int PluginManager::loadImagesOntoDevice(DeviceTy &Device) {
             (uintptr_t)CurrDeviceEntryAddr /*TgtAllocBegin*/,
             (uintptr_t)CurrDeviceEntryAddr /*TgtPtrBegin*/,
             false /*UseHoldRefCount*/, CurrHostEntry->SymbolName,
-            true /*IsRefCountINF*/));
+            true /*IsRefCountINF*/);
+        HDTTMap->emplace(Mapping);
+        Device.getMappingInfo().adjustDeviceBoundEntries(HDTTMap, Mapping, 1);
 
         // Notify about the new mapping.
         if (Device.notifyDataMapped(CurrHostEntry->Address,
                                     CurrHostEntry->Size))
           return OFFLOAD_FAIL;
+        Mapping->setOwnsMapNotification(true);
       }
     }
     Device.setHasPendingImages(false);

@@ -64,10 +64,9 @@ int main() {
   // Mapped here, so it is already present on the construct below.
 #pragma omp target enter data map(to : lambda)
 
-  // FIXME: the closure's mapping shares storage with the original, so this
-  // should report "closure: host-bound". Today no entry records such a mapping,
-  // so there is nothing to report; a later change in this series adds one.
-  // CHECK: closure: device-bound
+  // The mapping is recorded even though no device memory was allocated for it, so
+  // the query reports the closure's storage as the original storage.
+  // CHECK: closure: host-bound
   std::printf("closure: %s\n",
               omp_get_mapped_ptr(&lambda, dev) == (void *)&lambda
                   ? "host-bound"
