@@ -46,4 +46,40 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
     cir.call @aarch64_vpcs_func() cc(aarch64_vector_pcs) : () -> ()
     cir.return
   }
+
+  // MLIR: llvm.func win64cc @win64_func()
+  // LLVM: define win64cc void @win64_func()
+  cir.func @win64_func() cc(win64) {
+    cir.return
+  }
+
+  // MLIR: llvm.func x86_64_sysvcc @x86_64_sysv_func()
+  // LLVM: define x86_64_sysvcc void @x86_64_sysv_func()
+  cir.func @x86_64_sysv_func() cc(x86_64_sysv) {
+    cir.return
+  }
+
+  // MLIR: llvm.func x86_vectorcallcc @x86_vectorcall_func()
+  // LLVM: define x86_vectorcallcc void @x86_vectorcall_func()
+  cir.func @x86_vectorcall_func() cc(x86_vectorcall) {
+    cir.return
+  }
+
+  // MLIR: llvm.func preserve_mostcc @preserve_most_func()
+  // LLVM: define preserve_mostcc void @preserve_most_func()
+  cir.func @preserve_most_func() cc(preserve_most) {
+    cir.return
+  }
+
+  // MLIR: llvm.func preserve_allcc @preserve_all_func()
+  // LLVM: define preserve_allcc void @preserve_all_func()
+  cir.func @preserve_all_func() cc(preserve_all) {
+    cir.return
+  }
+
+  // MLIR: llvm.func preserve_nonecc @preserve_none_func()
+  // LLVM: define preserve_nonecc void @preserve_none_func()
+  cir.func @preserve_none_func() cc(preserve_none) {
+    cir.return
+  }
 }

@@ -62,3 +62,14 @@ long call_pair(pair_fn *fn, struct pair p) {
 // X86-LABEL: define {{.*}}i64 @call_pair(
 // X86: call preserve_nonecc i64 %{{.*}}({{.*}}byval(%struct.pair)
 #endif
+
+struct incomplete;
+struct incomplete __attribute__((preserve_none))
+incomplete_fn(struct incomplete);
+
+void *address_of_incomplete_fn(void) { return (void *)incomplete_fn; }
+// CIR-LABEL: cir.func {{.*}}@address_of_incomplete_fn(
+// CIR: cir.get_global @incomplete_fn
+// CIR: cir.func private @incomplete_fn(!rec_incomplete) -> !rec_incomplete cc(preserve_none)
+// LLVM-LABEL: define {{.*}}ptr @address_of_incomplete_fn(
+// LLVM: ret ptr @incomplete_fn

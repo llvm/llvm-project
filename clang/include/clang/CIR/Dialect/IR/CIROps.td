@@ -4837,10 +4837,15 @@ def CIR_OptionalPriorityAttr : OptionalAttr<
 // Keep these values in sync with llvm::CallingConv in llvm/IR/CallingConv.h.
 def CIR_CallingConv : CIR_I32Enum<"CallingConv", "calling convention", [
   I32EnumCase<"C", 0, "c">,
+  I32EnumCase<"PreserveMost", 14, "preserve_most">,
+  I32EnumCase<"PreserveAll", 15, "preserve_all">,
   I32EnumCase<"PreserveNone", 21, "preserve_none">,
   I32EnumCase<"PTXKernel", 71, "ptx_kernel">,
   I32EnumCase<"SpirFunction", 75, "spir_function">,
   I32EnumCase<"SpirKernel", 76, "spir_kernel">,
+  I32EnumCase<"X86_64_SysV", 78, "x86_64_sysv">,
+  I32EnumCase<"Win64", 79, "win64">,
+  I32EnumCase<"X86_VectorCall", 80, "x86_vectorcall">,
   I32EnumCase<"AMDGPUKernel", 91, "amdgpu_kernel">,
   I32EnumCase<"AArch64VectorCall", 97, "aarch64_vector_pcs">,
 ]>;

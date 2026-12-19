@@ -51,4 +51,29 @@ module {
 
   // CHECK: cir.func private @amdgpu_decl() cc(amdgpu_kernel)
   cir.func private @amdgpu_decl() cc(amdgpu_kernel)
+
+  // CHECK: cir.func @win64_func() cc(win64)
+  cir.func @win64_func() cc(win64) {
+    cir.return
+  }
+
+  // CHECK: cir.func @x86_64_sysv_func() cc(x86_64_sysv)
+  cir.func @x86_64_sysv_func() cc(x86_64_sysv) {
+    cir.return
+  }
+
+  // CHECK: cir.func @x86_vectorcall_func() cc(x86_vectorcall)
+  cir.func @x86_vectorcall_func() cc(x86_vectorcall) {
+    cir.return
+  }
+
+  // CHECK: cir.func @preserve_most_func() cc(preserve_most)
+  cir.func @preserve_most_func() cc(preserve_most) {
+    cir.return
+  }
+
+  // CHECK: cir.func @preserve_all_func() cc(preserve_all)
+  cir.func @preserve_all_func() cc(preserve_all) {
+    cir.return
+  }
 }
