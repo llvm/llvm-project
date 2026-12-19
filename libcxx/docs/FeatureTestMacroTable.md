@@ -338,7 +338,7 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_variant`                                    | `202306L`       |
 | **C++29**                                              |                 |
 | `__cpp_lib_any_view`                                   | *unimplemented* |
-| `__cpp_lib_bitops`                                     | `202606L`       |
+| `__cpp_lib_bitops`                                     | `202607L`       |
 | `__cpp_lib_clmul`                                      | `202611L`       |
 | `__cpp_lib_expected`                                   | `202606L`       |
 | `__cpp_lib_map_lookup`                                 | *unimplemented* |

@@ -139,7 +139,7 @@ using unsigned_integer_types =
               >;
 
 #if TEST_HAS_BITINT
-// TODO: Remove and fold into integer_types once possible.
+// TODO(https://llvm.org/PR247600): Remove and fold into integer_types once possible.
 using bit_ints_8_16_32_64 =
     type_list<_BitInt(8),
               unsigned _BitInt(8),
@@ -149,6 +149,8 @@ using bit_ints_8_16_32_64 =
               unsigned _BitInt(32),
               _BitInt(64),
               unsigned _BitInt(64)>;
+using bit_uints_8_16_32_64 =
+    type_list<unsigned _BitInt(8), unsigned _BitInt(16), unsigned _BitInt(32), unsigned _BitInt(64)>;
 #endif
 
 // TODO: Consider renaming integer_types to nonbool_integer_types (or something similar).
