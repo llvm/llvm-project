@@ -7959,7 +7959,8 @@ static bool isLegalNTStore(Type *DataType, Align Alignment,
 // `llvm/lib/Target/AArch64/AArch64InstrInfo.td` and
 // `isLegalNTStore`
 static SDValue LowerNTStore(StoreSDNode *StoreNode, EVT VT, EVT MemVT,
-                            const SDLoc &DL, SelectionDAG &DAG) {
+                            const SDLoc &DL, SelectionDAG &DAG,
+                            const AArch64Subtarget &Subtarget) {
   assert(StoreNode && "Expected a store operation");
   assert(StoreNode->isNonTemporal() && "Expected a non-temporal store");
 
@@ -7977,7 +7978,9 @@ static SDValue LowerNTStore(StoreSDNode *StoreNode, EVT VT, EVT MemVT,
     // the custom lowering, as there are no un-paired non-temporal stores and
     // legalization will break up 256 bit inputs.
     ElementCount EC = MemVT.getVectorElementCount();
-    if (VT.isVector() && MemVT.getSizeInBits() == 256u && EC.isKnownEven() &&
+    if (!(Subtarget.requiresStrictAlign() &&
+          StoreNode->getAlign() < Align(16)) &&
+        MemVT.getSizeInBits() == 256u && EC.isKnownEven() &&
         (MemVT.getScalarSizeInBits() == 8u ||
          MemVT.getScalarSizeInBits() == 16u ||
          MemVT.getScalarSizeInBits() == 32u ||
@@ -8121,7 +8124,8 @@ SDValue AArch64TargetLowering::LowerSTORE(SDValue Op,
   EVT MemVT = StoreNode->getMemoryVT();
 
   if (StoreNode->isNonTemporal()) {
-    if (auto MaybeSTNP = LowerNTStore(StoreNode, VT, MemVT, Dl, DAG))
+    if (auto MaybeSTNP =
+            LowerNTStore(StoreNode, VT, MemVT, Dl, DAG, *Subtarget))
       return MaybeSTNP;
   }
 
@@ -33951,7 +33955,9 @@ void AArch64TargetLowering::ReplaceNodeResults(
     // Coordinated with LDNP constraints in
     // `llvm/lib/Target/AArch64/AArch64InstrInfo.td`
     // and `AArch64TTIImpl::isLegalNTLoad`.
-    if (LoadNode->isNonTemporal() && Subtarget->isLittleEndian() &&
+    if (!(Subtarget->requiresStrictAlign() &&
+          LoadNode->getAlign() < Align(16)) &&
+        LoadNode->isNonTemporal() && Subtarget->isLittleEndian() &&
         MemVT.getSizeInBits() == 256u &&
         (MemVT.getScalarSizeInBits() == 8u ||
          MemVT.getScalarSizeInBits() == 16u ||
