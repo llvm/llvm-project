@@ -637,10 +637,6 @@ public:
   /// loops where the condition follows the loop body.
   void LeaveLoopBody();
 
-  /// containedInPrototypeScope - Return true if this or a parent scope
-  /// is a FunctionPrototypeScope.
-  bool containedInPrototypeScope() const;
-
   void PushUsingDirective(UsingDirectiveDecl *UDir) {
     UsingDirectives.push_back(UDir);
   }

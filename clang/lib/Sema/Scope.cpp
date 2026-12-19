@@ -117,16 +117,6 @@ void Scope::EnterTemplateParameterScope() {
   TemplateParamParent = Parent;
 }
 
-bool Scope::containedInPrototypeScope() const {
-  const Scope *S = this;
-  while (S) {
-    if (S->isFunctionPrototypeScope())
-      return true;
-    S = S->getParent();
-  }
-  return false;
-}
-
 void Scope::EnterLoopBody(llvm::ArrayRef<LabelDecl *> Labels) {
   Flags |= BreakScope | ContinueScope;
   BreakParent = ContinueParent = this;

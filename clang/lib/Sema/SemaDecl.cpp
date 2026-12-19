@@ -18791,9 +18791,11 @@ Sema::ActOnTag(Scope *S, unsigned TagSpec, TagUseKind TUK, SourceLocation KWLoc,
     if (TagDecl *PrevTagDecl = dyn_cast<TagDecl>(PrevDecl)) {
       // If this is a use of a previous tag, or if the tag is already declared
       // in the same scope (so that the definition/declaration completes or
-      // rementions the tag), reuse the decl.
+      // rementions the tag), reuse the decl. In C, the tag is declared in the
+      // enclosing non-record scope, so look for the previous one there.
+      Scope *TagScope = getLangOpts().CPlusPlus ? S : getNonFieldDeclScope(S);
       if (TUK == TagUseKind::Reference || TUK == TagUseKind::Friend ||
-          isTagRedeclarationInScope(DirectPrevDecl, SearchDC, S,
+          isTagRedeclarationInScope(DirectPrevDecl, SearchDC, TagScope,
                                     SS.isNotEmpty() ||
                                         isMemberSpecialization)) {
 
@@ -18981,14 +18983,7 @@ Sema::ActOnTag(Scope *S, unsigned TagSpec, TagUseKind TUK, SourceLocation KWLoc,
                   // skip starting the definition later.
 
                 } else if (!IsExplicitSpecializationAfterInstantiation) {
-                  // A redeclaration in function prototype scope in C isn't
-                  // visible elsewhere, so merely issue a warning.
-                  if (!getLangOpts().CPlusPlus &&
-                      S->containedInPrototypeScope())
-                    Diag(NameLoc, diag::warn_redefinition_in_param_list)
-                        << Name;
-                  else
-                    Diag(NameLoc, diag::err_redefinition) << Name;
+                  Diag(NameLoc, diag::err_redefinition) << Name;
                   notePreviousDefinition(Def,
                                          NameLoc.isValid() ? NameLoc : KWLoc);
                   // If this is a redefinition, recover by making this

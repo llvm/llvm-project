@@ -335,6 +335,12 @@ enum InnerEnum { // c17-error {{redefinition of 'InnerEnum'}}
   IE1            // c17-error {{redefinition of enumerator 'IE1'}}
 };
 
+// A tag nested in a struct defined in a prototype hides the file-scope tag of
+// the same name rather than redeclaring it, so the two need not be compatible.
+struct ProtoHidden { int x; };
+void proto_hidden(struct ProtoOuter { struct ProtoHidden { long x; } h; } *p); // c17-warning {{declaration of 'struct ProtoOuter' will not be visible outside of this function}} \
+                                                                                  c17-warning {{declaration of 'struct ProtoHidden' will not be visible outside of this function}}
+
 void hidden(void) {
   struct hidden_struct { int x; };
 }

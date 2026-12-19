@@ -10,12 +10,17 @@ void g(struct Complete { int x; });
 
 struct A {
   struct B {
-    int j; // #j
+    int j;
   } b;
 };
 
 void complicated(struct A { struct B { int j; } b; }); // Okay
 
-void also_complicated(struct A { struct B { int glorx; } b; }); // expected-error {{type 'struct B' has incompatible definitions}} \
-                                                                   expected-note {{field has name 'glorx' here}} \
-                                                                   expected-note@#j {{field has name 'j' here}}
+// The nested struct B is a new type in the prototype scope, not a redeclaration
+// of the file-scope struct B, so the two need not be compatible.
+void also_complicated(struct A { struct B { int glorx; } b; }); // Okay
+
+// Two definitions in the same prototype scope must still be compatible.
+void same_scope(struct C { int j; } c1, struct C { int glorx; } c2); // expected-error {{type 'struct C' has incompatible definitions}} \
+                                                                        expected-note {{field has name 'glorx' here}} \
+                                                                        expected-note {{field has name 'j' here}}
