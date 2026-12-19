@@ -1254,7 +1254,14 @@ InterleavedAccessInfo::InterleavedAccessInfo(PredicatedScalarEvolution &PSE,
                                              const LoopAccessInfo *LAI,
                                              bool OptForSize)
     : Opts(getAnalysisOptions(*L)), PSE(PSE), TheLoop(L), DT(DT), LI(LI),
-      LAI(LAI), OptForSize(OptForSize) {}
+      LAI(LAI), OptForSize(OptForSize) {
+  assert((LAI || isLoopNest()) &&
+         "Only loop nests are analyzed without LoopAccessInfo");
+}
+
+bool InterleavedAccessInfo::isLoopNest() const {
+  return !TheLoop->isInnermost();
+}
 
 bool InterleavedAccessInfo::isStrided(int Stride) const {
   unsigned Factor = std::abs(Stride);
@@ -1278,6 +1285,16 @@ void InterleavedAccessInfo::collectConstStrideAccesses(
   for (BasicBlock *BB : make_range(DFS.beginRPO(), DFS.endRPO()))
     for (auto &I : *BB) {
       Value *Ptr = getLoadStorePointerOperand(&I);
+      // In a loop nest, only group accesses in TheLoop itself, not in its
+      // nested loops: grouping such an access could move it across a store in
+      // another iteration of the nested loop. Record the accesses in nested
+      // loops, and memory instructions other than loads and stores, as
+      // barriers, so that no access is moved across them.
+      if (isLoopNest() && (!Ptr || LI->getLoopFor(BB) != TheLoop)) {
+        if (I.mayReadOrWriteMemory())
+          AccessStrideInfo[&I] = StrideDescriptor();
+        continue;
+      }
       if (!Ptr)
         continue;
       Type *ElementTy = getLoadStoreType(&I);
@@ -1351,19 +1368,28 @@ void InterleavedAccessInfo::collectConstStrideAccesses(
 void InterleavedAccessInfo::analyzeInterleaving(
                                  bool EnablePredicatedInterleavedMemAccesses) {
   LLVM_DEBUG(dbgs() << "LV: Analyzing interleaved accesses...\n");
-  const auto &Strides = LAI->getSymbolicStrides();
+  // Outer loops have no LoopAccessInfo (no symbolic strides, dependences, or
+  // runtime predicate checks).
+  SymbolicStrideMap NoStrides;
+  const SymbolicStrideMap &Strides =
+      LAI ? LAI->getSymbolicStrides() : NoStrides;
 
   // Holds all accesses with a constant stride.
   MapVector<Instruction *, StrideDescriptor> AccessStrideInfo;
   SmallVector<const SCEVPredicate *> Predicates;
   collectConstStrideAccesses(AccessStrideInfo, Strides,
-                             OptForSize ? nullptr : &Predicates);
+                             OptForSize || !LAI ? nullptr : &Predicates);
 
   if (AccessStrideInfo.empty())
     return;
 
   // Collect the dependences in the loop.
   collectDependences();
+
+  // Outer-loop plans preserve control flow, so accesses in conditional blocks
+  // need no mask, though all members of a group must be in the same block.
+  bool AllowPredicatedBlocks =
+      EnablePredicatedInterleavedMemAccesses || isLoopNest();
 
   // Holds all interleaved store groups temporarily.
   SmallSetVector<InterleaveGroup<Instruction> *, 4> StoreGroups;
@@ -1394,7 +1420,7 @@ void InterleavedAccessInfo::analyzeInterleaving(
     // we don't break any of B's dependences.
     InterleaveGroup<Instruction> *GroupB = nullptr;
     if (isStrided(DesB.Stride) &&
-        (!isPredicated(B->getParent()) || EnablePredicatedInterleavedMemAccesses)) {
+        (!isPredicated(B->getParent()) || AllowPredicatedBlocks)) {
       GroupB = getInterleaveGroup(B);
       if (!GroupB) {
         LLVM_DEBUG(dbgs() << "LV: Creating an interleave group with:" << *B
@@ -1531,7 +1557,7 @@ void InterleavedAccessInfo::analyzeInterleaving(
       BasicBlock *BlockA = A->getParent();
       BasicBlock *BlockB = B->getParent();
       if ((isPredicated(BlockA) || isPredicated(BlockB)) &&
-          (!EnablePredicatedInterleavedMemAccesses || BlockA != BlockB))
+          (!AllowPredicatedBlocks || BlockA != BlockB))
         continue;
 
       // The index of A is the index of B plus A's distance to B in multiples

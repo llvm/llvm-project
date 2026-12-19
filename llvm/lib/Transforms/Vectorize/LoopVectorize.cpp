@@ -6282,15 +6282,26 @@ void LoopVectorizationPlanner::buildVPlans(VPlan &VPlan1, ElementCount MinVF,
 VPlanPtr LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan,
                                                    VFRange &Range) {
 
-  // For outer loops, the plan only needs basic recipe conversion and induction
-  // live-out optimization; the full inner-loop recipe building below does not
-  // apply (no widening decisions, interleave groups, reductions, etc.).
+  // For outer loops, the plan only needs basic recipe conversion, interleave
+  // groups and induction live-out optimization; the full inner-loop recipe
+  // building below does not apply (no widening decisions, reductions, etc.).
   if (Plan->isOuterLoop()) {
     for (ElementCount VF : Range)
       Plan->addVF(VF);
     if (!RUN_VPLAN_PASS(VPlanTransforms::tryToConvertVPInstructionsToVPRecipes,
                         *Plan, *TLI, PSE, OrigLoop))
       return nullptr;
+    // Scalable VFs need the (de)interleaveN intrinsics, which support factors
+    // up to 8 only.
+    // TODO: Only use a group if it is cheaper than gathers or scatters for its
+    // members, once the VPlan-native path has a cost model.
+    SmallPtrSet<const InterleaveGroup<Instruction> *, 1> InterleaveGroups;
+    for (InterleaveGroup<Instruction> *IG :
+         CM->InterleaveInfo.getInterleaveGroups())
+      if (!Plan->hasScalableVF() || IG->getFactor() <= 8)
+        InterleaveGroups.insert(IG);
+    RUN_VPLAN_PASS(VPlanTransforms::createInterleaveGroups, *Plan,
+                   InterleaveGroups, /*EpilogueAllowed=*/false);
     RUN_VPLAN_PASS(VPlanTransforms::optimizeInductionLiveOutUsers, *Plan, PSE,
                    OrigLoop);
     return Plan;
@@ -7488,12 +7499,16 @@ bool LoopVectorizePass::processLoop(Loop *L) {
 
   InterleavedAccessInfo IAI(PSE, L, DT, LI, LVL.getLAI(), OptForSize);
   // If an override option has been passed in for interleaved accesses, use it.
-  bool UseInterleaved =
-      IsInnerLoop && valueOr(Opts.enable_interleaved_mem_accesses,
-                             TTI->enableInterleavedAccessVectorization());
+  bool UseInterleaved = valueOr(Opts.enable_interleaved_mem_accesses,
+                                TTI->enableInterleavedAccessVectorization());
 
-  // Analyze interleaved memory accesses.
-  if (UseInterleaved) {
+  // Analyze interleaved memory accesses. Outer-loop plans have no masks and
+  // do not reserve a scalar iteration, so groups that need a mask or a scalar
+  // epilogue are not formed.
+  if (UseInterleaved && !IsInnerLoop) {
+    IAI.analyzeInterleaving(/*EnableMaskedInterleavedGroup=*/false);
+    IAI.invalidateGroupsRequiringScalarEpilogue();
+  } else if (UseInterleaved) {
     IAI.analyzeInterleaving(useMaskedInterleavedAccesses(Opts, *TTI));
     // If the loop exits from a block other than the latch, the scalar
     // iteration reserved for the exit may leave the loop before reaching the
