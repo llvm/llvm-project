@@ -33,7 +33,8 @@ define void @test1(ptr %ptr, i32 %val1) {
 ; THUMBONE-LABEL: test1:
 ; THUMBONE:       @ %bb.0:
 ; THUMBONE-NEXT:    push {r7, lr}
-; THUMBONE-NEXT:    bl __sync_lock_test_and_set_4
+; THUMBONE-NEXT:    movs r2, #5
+; THUMBONE-NEXT:    bl __atomic_store_4
 ; THUMBONE-NEXT:    pop {r7, pc}
 ;
 ; ARMV4-LABEL: test1:
@@ -84,9 +85,8 @@ define i32 @test2(ptr %ptr) {
 ; THUMBONE-LABEL: test2:
 ; THUMBONE:       @ %bb.0:
 ; THUMBONE-NEXT:    push {r7, lr}
-; THUMBONE-NEXT:    movs r1, #0
-; THUMBONE-NEXT:    mov r2, r1
-; THUMBONE-NEXT:    bl __sync_val_compare_and_swap_4
+; THUMBONE-NEXT:    movs r1, #5
+; THUMBONE-NEXT:    bl __atomic_load_4
 ; THUMBONE-NEXT:    pop {r7, pc}
 ;
 ; ARMV4-LABEL: test2:
@@ -134,9 +134,16 @@ define void @test3(ptr %ptr1, ptr %ptr2) {
 ;
 ; THUMBONE-LABEL: test3:
 ; THUMBONE:       @ %bb.0:
-; THUMBONE-NEXT:    ldrb r0, [r0]
-; THUMBONE-NEXT:    strb r0, [r1]
-; THUMBONE-NEXT:    bx lr
+; THUMBONE-NEXT:    push {r4, r5, r7, lr}
+; THUMBONE-NEXT:    mov r4, r1
+; THUMBONE-NEXT:    movs r5, #0
+; THUMBONE-NEXT:    mov r1, r5
+; THUMBONE-NEXT:    bl __atomic_load_1
+; THUMBONE-NEXT:    mov r1, r0
+; THUMBONE-NEXT:    mov r0, r4
+; THUMBONE-NEXT:    mov r2, r5
+; THUMBONE-NEXT:    bl __atomic_store_1
+; THUMBONE-NEXT:    pop {r4, r5, r7, pc}
 ;
 ; ARMV4-LABEL: test3:
 ; ARMV4:       @ %bb.0:
@@ -199,15 +206,16 @@ define void @test4(ptr %ptr1, ptr %ptr2) {
 ;
 ; THUMBONE-LABEL: test4:
 ; THUMBONE:       @ %bb.0:
-; THUMBONE-NEXT:    push {r4, lr}
+; THUMBONE-NEXT:    push {r4, r5, r7, lr}
 ; THUMBONE-NEXT:    mov r4, r1
-; THUMBONE-NEXT:    movs r1, #0
-; THUMBONE-NEXT:    mov r2, r1
-; THUMBONE-NEXT:    bl __sync_val_compare_and_swap_1
+; THUMBONE-NEXT:    movs r5, #5
+; THUMBONE-NEXT:    mov r1, r5
+; THUMBONE-NEXT:    bl __atomic_load_1
 ; THUMBONE-NEXT:    mov r1, r0
 ; THUMBONE-NEXT:    mov r0, r4
-; THUMBONE-NEXT:    bl __sync_lock_test_and_set_1
-; THUMBONE-NEXT:    pop {r4, pc}
+; THUMBONE-NEXT:    mov r2, r5
+; THUMBONE-NEXT:    bl __atomic_store_1
+; THUMBONE-NEXT:    pop {r4, r5, r7, pc}
 ;
 ; ARMV4-LABEL: test4:
 ; ARMV4:       @ %bb.0:
@@ -272,13 +280,8 @@ define i64 @test_old_load_64bit(ptr %p) {
 ; THUMBONE-LABEL: test_old_load_64bit:
 ; THUMBONE:       @ %bb.0:
 ; THUMBONE-NEXT:    push {r7, lr}
-; THUMBONE-NEXT:    sub sp, #8
-; THUMBONE-NEXT:    movs r2, #0
-; THUMBONE-NEXT:    str r2, [sp]
-; THUMBONE-NEXT:    str r2, [sp, #4]
-; THUMBONE-NEXT:    mov r3, r2
-; THUMBONE-NEXT:    bl __sync_val_compare_and_swap_8
-; THUMBONE-NEXT:    add sp, #8
+; THUMBONE-NEXT:    movs r1, #5
+; THUMBONE-NEXT:    bl __atomic_load_8
 ; THUMBONE-NEXT:    pop {r7, pc}
 ;
 ; ARMV4-LABEL: test_old_load_64bit:
@@ -410,7 +413,11 @@ define void @test_old_store_64bit(ptr %p, i64 %v) {
 ; THUMBONE-LABEL: test_old_store_64bit:
 ; THUMBONE:       @ %bb.0:
 ; THUMBONE-NEXT:    push {r7, lr}
-; THUMBONE-NEXT:    bl __sync_lock_test_and_set_8
+; THUMBONE-NEXT:    sub sp, #8
+; THUMBONE-NEXT:    movs r1, #5
+; THUMBONE-NEXT:    str r1, [sp]
+; THUMBONE-NEXT:    bl __atomic_store_8
+; THUMBONE-NEXT:    add sp, #8
 ; THUMBONE-NEXT:    pop {r7, pc}
 ;
 ; ARMV4-LABEL: test_old_store_64bit:
@@ -477,9 +484,8 @@ define half @load_atomic_f16__seq_cst(ptr %ptr) {
 ; THUMBONE-LABEL: load_atomic_f16__seq_cst:
 ; THUMBONE:       @ %bb.0:
 ; THUMBONE-NEXT:    push {r7, lr}
-; THUMBONE-NEXT:    movs r1, #0
-; THUMBONE-NEXT:    mov r2, r1
-; THUMBONE-NEXT:    bl __sync_val_compare_and_swap_2
+; THUMBONE-NEXT:    movs r1, #5
+; THUMBONE-NEXT:    bl __atomic_load_2
 ; THUMBONE-NEXT:    pop {r7, pc}
 ;
 ; ARMV4-LABEL: load_atomic_f16__seq_cst:
@@ -528,9 +534,8 @@ define bfloat @load_atomic_bf16__seq_cst(ptr %ptr) {
 ; THUMBONE-LABEL: load_atomic_bf16__seq_cst:
 ; THUMBONE:       @ %bb.0:
 ; THUMBONE-NEXT:    push {r7, lr}
-; THUMBONE-NEXT:    movs r1, #0
-; THUMBONE-NEXT:    mov r2, r1
-; THUMBONE-NEXT:    bl __sync_val_compare_and_swap_2
+; THUMBONE-NEXT:    movs r1, #5
+; THUMBONE-NEXT:    bl __atomic_load_2
 ; THUMBONE-NEXT:    pop {r7, pc}
 ;
 ; ARMV4-LABEL: load_atomic_bf16__seq_cst:
@@ -580,9 +585,8 @@ define float @load_atomic_f32__seq_cst(ptr %ptr) {
 ; THUMBONE-LABEL: load_atomic_f32__seq_cst:
 ; THUMBONE:       @ %bb.0:
 ; THUMBONE-NEXT:    push {r7, lr}
-; THUMBONE-NEXT:    movs r1, #0
-; THUMBONE-NEXT:    mov r2, r1
-; THUMBONE-NEXT:    bl __sync_val_compare_and_swap_4
+; THUMBONE-NEXT:    movs r1, #5
+; THUMBONE-NEXT:    bl __atomic_load_4
 ; THUMBONE-NEXT:    pop {r7, pc}
 ;
 ; ARMV4-LABEL: load_atomic_f32__seq_cst:
@@ -637,13 +641,8 @@ define double @load_atomic_f64__seq_cst(ptr %ptr) {
 ; THUMBONE-LABEL: load_atomic_f64__seq_cst:
 ; THUMBONE:       @ %bb.0:
 ; THUMBONE-NEXT:    push {r7, lr}
-; THUMBONE-NEXT:    sub sp, #8
-; THUMBONE-NEXT:    movs r2, #0
-; THUMBONE-NEXT:    str r2, [sp]
-; THUMBONE-NEXT:    str r2, [sp, #4]
-; THUMBONE-NEXT:    mov r3, r2
-; THUMBONE-NEXT:    bl __sync_val_compare_and_swap_8
-; THUMBONE-NEXT:    add sp, #8
+; THUMBONE-NEXT:    movs r1, #5
+; THUMBONE-NEXT:    bl __atomic_load_8
 ; THUMBONE-NEXT:    pop {r7, pc}
 ;
 ; ARMV4-LABEL: load_atomic_f64__seq_cst:
@@ -711,7 +710,9 @@ define void @store_atomic_f16__seq_cst(ptr %ptr, half %val1) {
 ; THUMBONE-LABEL: store_atomic_f16__seq_cst:
 ; THUMBONE:       @ %bb.0:
 ; THUMBONE-NEXT:    push {r7, lr}
-; THUMBONE-NEXT:    bl __sync_lock_test_and_set_2
+; THUMBONE-NEXT:    uxth r1, r1
+; THUMBONE-NEXT:    movs r2, #5
+; THUMBONE-NEXT:    bl __atomic_store_2
 ; THUMBONE-NEXT:    pop {r7, pc}
 ;
 ; ARMV4-LABEL: store_atomic_f16__seq_cst:
@@ -775,7 +776,9 @@ define void @store_atomic_bf16__seq_cst(ptr %ptr, bfloat %val1) {
 ; THUMBONE-LABEL: store_atomic_bf16__seq_cst:
 ; THUMBONE:       @ %bb.0:
 ; THUMBONE-NEXT:    push {r7, lr}
-; THUMBONE-NEXT:    bl __sync_lock_test_and_set_2
+; THUMBONE-NEXT:    uxth r1, r1
+; THUMBONE-NEXT:    movs r2, #5
+; THUMBONE-NEXT:    bl __atomic_store_2
 ; THUMBONE-NEXT:    pop {r7, pc}
 ;
 ; ARMV4-LABEL: store_atomic_bf16__seq_cst:
@@ -839,7 +842,8 @@ define void @store_atomic_f32__seq_cst(ptr %ptr, float %val1) {
 ; THUMBONE-LABEL: store_atomic_f32__seq_cst:
 ; THUMBONE:       @ %bb.0:
 ; THUMBONE-NEXT:    push {r7, lr}
-; THUMBONE-NEXT:    bl __sync_lock_test_and_set_4
+; THUMBONE-NEXT:    movs r2, #5
+; THUMBONE-NEXT:    bl __atomic_store_4
 ; THUMBONE-NEXT:    pop {r7, pc}
 ;
 ; ARMV4-LABEL: store_atomic_f32__seq_cst:
@@ -966,7 +970,11 @@ define void @store_atomic_f64__seq_cst(ptr %ptr, double %val1) {
 ; THUMBONE-LABEL: store_atomic_f64__seq_cst:
 ; THUMBONE:       @ %bb.0:
 ; THUMBONE-NEXT:    push {r7, lr}
-; THUMBONE-NEXT:    bl __sync_lock_test_and_set_8
+; THUMBONE-NEXT:    sub sp, #8
+; THUMBONE-NEXT:    movs r1, #5
+; THUMBONE-NEXT:    str r1, [sp]
+; THUMBONE-NEXT:    bl __atomic_store_8
+; THUMBONE-NEXT:    add sp, #8
 ; THUMBONE-NEXT:    pop {r7, pc}
 ;
 ; ARMV4-LABEL: store_atomic_f64__seq_cst:
@@ -1033,9 +1041,8 @@ define <1 x ptr> @atomic_vec1_ptr(ptr %x) #0 {
 ; THUMBONE-LABEL: atomic_vec1_ptr:
 ; THUMBONE:       @ %bb.0:
 ; THUMBONE-NEXT:    push {r7, lr}
-; THUMBONE-NEXT:    movs r1, #0
-; THUMBONE-NEXT:    mov r2, r1
-; THUMBONE-NEXT:    bl __sync_val_compare_and_swap_4
+; THUMBONE-NEXT:    movs r1, #2
+; THUMBONE-NEXT:    bl __atomic_load_4
 ; THUMBONE-NEXT:    pop {r7, pc}
 ;
 ; ARMV4-LABEL: atomic_vec1_ptr:
@@ -1084,7 +1091,8 @@ define void @store_atomic_vec1_ptr(ptr %x, <1 x ptr> %v) #0 {
 ; THUMBONE-LABEL: store_atomic_vec1_ptr:
 ; THUMBONE:       @ %bb.0:
 ; THUMBONE-NEXT:    push {r7, lr}
-; THUMBONE-NEXT:    bl __sync_lock_test_and_set_4
+; THUMBONE-NEXT:    movs r2, #3
+; THUMBONE-NEXT:    bl __atomic_store_4
 ; THUMBONE-NEXT:    pop {r7, pc}
 ;
 ; ARMV4-LABEL: store_atomic_vec1_ptr:

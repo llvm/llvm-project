@@ -4526,9 +4526,14 @@ def ARMCompilerRt : LibcallLibrary<"compiler-rt",
 
 // FIXME: compiler-rt only provides the 4 and 8 byte fetch operations, for
 // ARMv6K and later on any OS. libgcc only provides these on Linux and FreeBSD,
-// without the min and max operations.
+// without the min and max operations. Outside of Linux, the 1, 2 and 4 byte
+// operations are only used with +atomics-32, where the user provides them.
 def ARMSync : LibcallLibrary<"compiler-rt",
-  (add __sync_synchronize, SyncImpls<SyncOps, [1, 2, 4, 8]>.Impls),
+  (add __sync_synchronize, SyncImpls<SyncOps, [1, 2, 4]>.Impls,
+       SyncImpls<!listconcat(SyncFetchOps, SyncMinMaxOps), [8]>.Impls,
+       LibcallImpls<(add SyncImpls<["val_compare_and_swap",
+                                    "lock_test_and_set"], [8]>.Impls),
+                    isOSLinux>),
   isARMOrThumb>;
 
 // The l-suffixed libm functions are fp128 only when long double is.

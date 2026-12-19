@@ -34,7 +34,7 @@ entry:
   ; CHECK: ldrex
   ; CHECK: add
   ; CHECK: strex
-  ; CHECK-T1: bl ___sync_fetch_and_add_4
+  ; CHECK-T1: bl ___atomic_fetch_add_4
   ; CHECK-T1-M0: bl ___atomic_fetch_add_4
   ; CHECK-BAREMETAL: add
   ; CHECK-BAREMETAL-NOT: __sync
@@ -44,7 +44,7 @@ entry:
   ; CHECK: ldrex
   ; CHECK: sub
   ; CHECK: strex
-  ; CHECK-T1: bl ___sync_fetch_and_sub_4
+  ; CHECK-T1: bl ___atomic_fetch_sub_4
   ; CHECK-T1-M0: bl ___atomic_fetch_sub_4
   ; CHECK-BAREMETAL: sub
   ; CHECK-BAREMETAL-NOT: __sync
@@ -54,7 +54,7 @@ entry:
   ; CHECK: ldrex
   ; CHECK: add
   ; CHECK: strex
-  ; CHECK-T1: bl ___sync_fetch_and_add_4
+  ; CHECK-T1: bl ___atomic_fetch_add_4
   ; CHECK-T1-M0: bl ___atomic_fetch_add_4
   ; CHECK-BAREMETAL: add
   ; CHECK-BAREMETAL-NOT: __sync
@@ -64,7 +64,7 @@ entry:
   ; CHECK: ldrex
   ; CHECK: sub
   ; CHECK: strex
-  ; CHECK-T1: bl ___sync_fetch_and_sub_4
+  ; CHECK-T1: bl ___atomic_fetch_sub_4
   ; CHECK-T1-M0: bl ___atomic_fetch_sub_4
   ; CHECK-BAREMETAL: sub
   ; CHECK-BAREMETAL-NOT: __sync
@@ -74,7 +74,7 @@ entry:
   ; CHECK: ldrex
   ; CHECK: and
   ; CHECK: strex
-  ; CHECK-T1: bl ___sync_fetch_and_and_4
+  ; CHECK-T1: bl ___atomic_fetch_and_4
   ; CHECK-T1-M0: bl ___atomic_fetch_and_4
   ; CHECK-BAREMETAL: and
   ; CHECK-BAREMETAL-NOT: __sync
@@ -84,7 +84,7 @@ entry:
   ; CHECK: ldrex
   ; CHECK: or
   ; CHECK: strex
-  ; CHECK-T1: bl ___sync_fetch_and_or_4
+  ; CHECK-T1: bl ___atomic_fetch_or_4
   ; CHECK-T1-M0: bl ___atomic_fetch_or_4
   ; CHECK-BAREMETAL: or
   ; CHECK-BAREMETAL-NOT: __sync
@@ -94,7 +94,7 @@ entry:
   ; CHECK: ldrex
   ; CHECK: eor
   ; CHECK: strex
-  ; CHECK-T1: bl ___sync_fetch_and_xor_4
+  ; CHECK-T1: bl ___atomic_fetch_xor_4
   ; CHECK-T1-M0: bl ___atomic_fetch_xor_4
   ; CHECK-BAREMETAL: eor
   ; CHECK-BAREMETAL-NOT: __sync
@@ -104,7 +104,7 @@ entry:
   ; CHECK: ldrex
   ; CHECK: cmp
   ; CHECK: strex
-  ; CHECK-T1: bl ___sync_fetch_and_min_4
+  ; CHECK-T1: bl ___atomic_compare_exchange_4
   ; CHECK-T1-M0: bl ___atomic_compare_exchange_4
   ; CHECK-BAREMETAL: cmp
   ; CHECK-BAREMETAL-NOT: __sync
@@ -115,7 +115,7 @@ entry:
   ; CHECK: ldrex
   ; CHECK: cmp
   ; CHECK: strex
-  ; CHECK-T1: bl ___sync_fetch_and_min_4
+  ; CHECK-T1: bl ___atomic_compare_exchange_4
   ; CHECK-T1-M0: bl ___atomic_compare_exchange_4
   ; CHECK-BAREMETAL: cmp
   ; CHECK-BAREMETAL-NOT: __sync
@@ -125,7 +125,7 @@ entry:
   ; CHECK: ldrex
   ; CHECK: cmp
   ; CHECK: strex
-  ; CHECK-T1: bl ___sync_fetch_and_max_4
+  ; CHECK-T1: bl ___atomic_compare_exchange_4
   ; CHECK-T1-M0: bl ___atomic_compare_exchange_4
   ; CHECK-BAREMETAL: cmp
   ; CHECK-BAREMETAL-NOT: __sync
@@ -136,7 +136,7 @@ entry:
   ; CHECK: bic
   ; CHECK-NOT: cmp
   ; CHECK: strex
-  ; CHECK-T1: bl ___sync_fetch_and_max_4
+  ; CHECK-T1: bl ___atomic_compare_exchange_4
   ; CHECK-T1-M0: bl ___atomic_compare_exchange_4
   ; CHECK-BAREMETAL: bic
   ; CHECK-BAREMETAL-NOT: __sync
@@ -146,7 +146,7 @@ entry:
   ; CHECK: ldrex
   ; CHECK: cmp
   ; CHECK: strex
-  ; CHECK-T1: bl ___sync_fetch_and_umin_4
+  ; CHECK-T1: bl ___atomic_compare_exchange_4
   ; CHECK-T1-M0: bl ___atomic_compare_exchange_4
   ; CHECK-BAREMETAL: cmp
   ; CHECK-BAREMETAL-NOT: __sync
@@ -157,7 +157,7 @@ entry:
   ; CHECK: ldrex
   ; CHECK: cmp
   ; CHECK: strex
-  ; CHECK-T1: bl ___sync_fetch_and_umin_4
+  ; CHECK-T1: bl ___atomic_compare_exchange_4
   ; CHECK-T1-M0: bl ___atomic_compare_exchange_4
   ; CHECK-BAREMETAL: cmp
   ; CHECK-BAREMETAL-NOT: __sync
@@ -167,7 +167,7 @@ entry:
   ; CHECK: ldrex
   ; CHECK: strex
   ; CHECK: cmp
-  ; CHECK-T1: bl ___sync_fetch_and_umax_4
+  ; CHECK-T1: bl ___atomic_compare_exchange_4
   ; CHECK-T1-M0: bl ___atomic_compare_exchange_4
   ; CHECK-BAREMETAL: cmp
   ; CHECK-BAREMETAL-NOT: __sync
@@ -177,7 +177,7 @@ entry:
   ; CHECK: ldrex
   ; CHECK: strex
   ; CHECK: cmp
-  ; CHECK-T1: bl ___sync_fetch_and_umax_4
+  ; CHECK-T1: bl ___atomic_compare_exchange_4
   ; CHECK-T1-M0: bl ___atomic_compare_exchange_4
   ; CHECK-BAREMETAL: cmp
   ; CHECK-BAREMETAL-NOT: __sync
@@ -196,7 +196,7 @@ entry:
   ; CHECK: ldrex
   ; CHECK: strex
   ; CHECK: cmp
-  ; CHECK-T1: bl ___sync_fetch_and_umin_2
+  ; CHECK-T1: bl ___atomic_compare_exchange_2
   ; CHECK-T1-M0: bl ___atomic_compare_exchange_2
   ; CHECK-BAREMETAL: cmp
   ; CHECK-BAREMETAL-NOT: __sync
@@ -206,7 +206,7 @@ entry:
   ; CHECK: ldrex
   ; CHECK: strex
   ; CHECK: cmp
-  ; CHECK-T1: bl ___sync_fetch_and_umin_2
+  ; CHECK-T1: bl ___atomic_compare_exchange_2
   ; CHECK-T1-M0: bl ___atomic_compare_exchange_2
   ; CHECK-BAREMETAL: cmp
   ; CHECK-BAREMETAL-NOT: __sync
@@ -215,7 +215,7 @@ entry:
   ; CHECK: ldrex
   ; CHECK: cmp
   ; CHECK: strex
-  ; CHECK-T1: bl ___sync_fetch_and_umax_2
+  ; CHECK-T1: bl ___atomic_compare_exchange_2
   ; CHECK-T1-M0: bl ___atomic_compare_exchange_2
   ; CHECK-BAREMETAL: cmp
   ; CHECK-BAREMETAL-NOT: __sync
@@ -224,7 +224,7 @@ entry:
   ; CHECK: ldrex
   ; CHECK: strex
   ; CHECK: cmp
-  ; CHECK-T1: bl ___sync_fetch_and_umax_2
+  ; CHECK-T1: bl ___atomic_compare_exchange_2
   ; CHECK-T1-M0: bl ___atomic_compare_exchange_2
   ; CHECK-BAREMETAL: cmp
   ; CHECK-BAREMETAL-NOT: __sync
@@ -242,7 +242,7 @@ entry:
   ; CHECK: ldrex
   ; CHECK: strex
   ; CHECK: cmp
-  ; CHECK-T1: bl ___sync_fetch_and_umin_1
+  ; CHECK-T1: bl ___atomic_compare_exchange_1
   ; CHECK-T1-M0: bl ___atomic_compare_exchange_1
   ; CHECK-BAREMETAL: cmp
   ; CHECK-BAREMETAL-NOT: __sync
@@ -251,7 +251,7 @@ entry:
   ; CHECK: ldrex
   ; CHECK: strex
   ; CHECK: cmp
-  ; CHECK-T1: bl ___sync_fetch_and_umin_1
+  ; CHECK-T1: bl ___atomic_compare_exchange_1
   ; CHECK-T1-M0: bl ___atomic_compare_exchange_1
   ; CHECK-BAREMETAL: cmp
   ; CHECK-BAREMETAL-NOT: __sync
@@ -261,7 +261,7 @@ entry:
   ; CHECK: ldrex
   ; CHECK: strex
   ; CHECK: cmp
-  ; CHECK-T1: bl ___sync_fetch_and_umax_1
+  ; CHECK-T1: bl ___atomic_compare_exchange_1
   ; CHECK-T1-M0: bl ___atomic_compare_exchange_1
   ; CHECK-BAREMETAL: cmp
   ; CHECK-BAREMETAL-NOT: __sync
@@ -270,7 +270,7 @@ entry:
   ; CHECK: ldrex
   ; CHECK: strex
   ; CHECK: cmp
-  ; CHECK-T1: bl ___sync_fetch_and_umax_1
+  ; CHECK-T1: bl ___atomic_compare_exchange_1
   ; CHECK-T1-M0: bl ___atomic_compare_exchange_1
   ; CHECK-BAREMETAL: cmp
   ; CHECK-BAREMETAL-NOT: __sync
@@ -366,11 +366,11 @@ define i32 @load_load_add_acquire(ptr %mem1, ptr %mem2) nounwind {
 ; CHECK: dmb
 ; CHECK: add r0,
 
+; CHECK-T1: __atomic_load_4
 ; CHECK-T1-M0: __atomic_load_4
+; CHECK-T1: __atomic_load_4
 ; CHECK-T1-M0: __atomic_load_4
 
-; CHECK-T1: ___sync_val_compare_and_swap_4
-; CHECK-T1: ___sync_val_compare_and_swap_4
 
 ; CHECK-BAREMETAL: ldr {{r[0-9]}}, [r0]
 ; CHECK-BAREMETAL-NOT: dmb
@@ -391,10 +391,10 @@ define void @store_store_release(ptr %mem1, i32 %val1, ptr %mem2, i32 %val2) {
 ; CHECK: dmb
 ; CHECK: str r3, [r2]
 
-; CHECK-T1: ___sync_lock_test_and_set
-; CHECK-T1: ___sync_lock_test_and_set
 
+; CHECK-T1: __atomic_store_4
 ; CHECK-T1-M0: __atomic_store_4
+; CHECK-T1: __atomic_store_4
 ; CHECK-T1-M0: __atomic_store_4
 
 ; CHECK-BAREMETAL-NOT: dmb
@@ -415,13 +415,13 @@ define void @load_fence_store_monotonic(ptr %mem1, ptr %mem2) {
 ; CHECK: dmb
 ; CHECK: str [[R0]], [r1]
 
+; CHECK-T1: __atomic_load_4
 ; CHECK-T1-M0: __atomic_load_4
+; CHECK-T1: {{dmb|bl ___sync_synchronize}}
 ; CHECK-T1-M0: dmb
+; CHECK-T1: __atomic_store_4
 ; CHECK-T1-M0: __atomic_store_4
 
-; CHECK-T1: ldr [[R0:r[0-9]]], [{{r[0-9]+}}]
-; CHECK-T1: {{dmb|bl ___sync_synchronize}}
-; CHECK-T1: str [[R0]], [{{r[0-9]+}}]
 
 ; CHECK-BAREMETAL: ldr [[R0:r[0-9]]], [r0]
 ; CHECK-BAREMETAL-NOT: dmb

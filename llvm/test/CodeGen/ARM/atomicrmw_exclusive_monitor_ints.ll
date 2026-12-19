@@ -155,7 +155,8 @@ define i8 @test_xchg_i8() {
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI0_0
 ; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_lock_test_and_set_1
+; CHECK-THUMB6-NEXT:    movs r2, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_exchange_1
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
 ; CHECK-THUMB6-NEXT:  @ %bb.1:
@@ -352,7 +353,8 @@ define i8 @test_add_i8() {
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI1_0
 ; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_add_1
+; CHECK-THUMB6-NEXT:    movs r2, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_fetch_add_1
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
 ; CHECK-THUMB6-NEXT:  @ %bb.1:
@@ -549,7 +551,8 @@ define i8 @test_sub_i8() {
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI2_0
 ; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_sub_1
+; CHECK-THUMB6-NEXT:    movs r2, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_fetch_sub_1
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
 ; CHECK-THUMB6-NEXT:  @ %bb.1:
@@ -746,7 +749,8 @@ define i8 @test_and_i8() {
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI3_0
 ; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_and_1
+; CHECK-THUMB6-NEXT:    movs r2, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_fetch_and_1
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
 ; CHECK-THUMB6-NEXT:  @ %bb.1:
@@ -950,7 +954,8 @@ define i8 @test_nand_i8() {
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI4_0
 ; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_nand_1
+; CHECK-THUMB6-NEXT:    movs r2, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_fetch_nand_1
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
 ; CHECK-THUMB6-NEXT:  @ %bb.1:
@@ -1150,7 +1155,8 @@ define i8 @test_or_i8() {
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI5_0
 ; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_or_1
+; CHECK-THUMB6-NEXT:    movs r2, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_fetch_or_1
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
 ; CHECK-THUMB6-NEXT:  @ %bb.1:
@@ -1349,7 +1355,8 @@ define i8 @test_xor_i8() {
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI6_0
 ; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_xor_1
+; CHECK-THUMB6-NEXT:    movs r2, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_fetch_xor_1
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
 ; CHECK-THUMB6-NEXT:  @ %bb.1:
@@ -1556,12 +1563,51 @@ define i8 @test_max_i8() {
 ; CHECK-THUMB6:       @ %bb.0: @ %entry
 ; CHECK-THUMB6-NEXT:    .save {r7, lr}
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
+; CHECK-THUMB6-NEXT:    .pad #32
+; CHECK-THUMB6-NEXT:    sub sp, #32
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI7_0
-; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_max_1
+; CHECK-THUMB6-NEXT:    movs r1, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_load_1
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    b .LBB7_1
+; CHECK-THUMB6-NEXT:  .LBB7_1: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ =>This Inner Loop Header: Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #24] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #12] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    sxtb r1, r0
+; CHECK-THUMB6-NEXT:    movs r2, #1
+; CHECK-THUMB6-NEXT:    str r2, [sp, #16] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r1, #1
+; CHECK-THUMB6-NEXT:    str r0, [sp, #20] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    bgt .LBB7_3
+; CHECK-THUMB6-NEXT:  @ %bb.2: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB7_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #16] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #20] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:  .LBB7_3: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB7_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r2, [sp, #12] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #20] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    add r1, sp, #28
+; CHECK-THUMB6-NEXT:    strb r2, [r1]
+; CHECK-THUMB6-NEXT:    movs r3, #0
+; CHECK-THUMB6-NEXT:    str r3, [sp]
+; CHECK-THUMB6-NEXT:    uxtb r2, r0
+; CHECK-THUMB6-NEXT:    ldr r0, .LCPI7_0
+; CHECK-THUMB6-NEXT:    bl __atomic_compare_exchange_1
+; CHECK-THUMB6-NEXT:    mov r1, r0
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #28]
+; CHECK-THUMB6-NEXT:    str r0, [sp, #8] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r1, #0
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    beq .LBB7_1
+; CHECK-THUMB6-NEXT:    b .LBB7_4
+; CHECK-THUMB6-NEXT:  .LBB7_4: @ %atomicrmw.end
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #8] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    add sp, #32
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
-; CHECK-THUMB6-NEXT:  @ %bb.1:
+; CHECK-THUMB6-NEXT:  @ %bb.5:
 ; CHECK-THUMB6-NEXT:  .LCPI7_0:
 ; CHECK-THUMB6-NEXT:    .long atomic_i8
 ;
@@ -1777,12 +1823,51 @@ define i8 @test_min_i8() {
 ; CHECK-THUMB6:       @ %bb.0: @ %entry
 ; CHECK-THUMB6-NEXT:    .save {r7, lr}
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
+; CHECK-THUMB6-NEXT:    .pad #32
+; CHECK-THUMB6-NEXT:    sub sp, #32
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI8_0
-; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_min_1
+; CHECK-THUMB6-NEXT:    movs r1, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_load_1
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    b .LBB8_1
+; CHECK-THUMB6-NEXT:  .LBB8_1: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ =>This Inner Loop Header: Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #24] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #12] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    sxtb r1, r0
+; CHECK-THUMB6-NEXT:    movs r2, #1
+; CHECK-THUMB6-NEXT:    str r2, [sp, #16] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r1, #2
+; CHECK-THUMB6-NEXT:    str r0, [sp, #20] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    blt .LBB8_3
+; CHECK-THUMB6-NEXT:  @ %bb.2: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB8_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #16] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #20] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:  .LBB8_3: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB8_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r2, [sp, #12] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #20] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    add r1, sp, #28
+; CHECK-THUMB6-NEXT:    strb r2, [r1]
+; CHECK-THUMB6-NEXT:    movs r3, #0
+; CHECK-THUMB6-NEXT:    str r3, [sp]
+; CHECK-THUMB6-NEXT:    uxtb r2, r0
+; CHECK-THUMB6-NEXT:    ldr r0, .LCPI8_0
+; CHECK-THUMB6-NEXT:    bl __atomic_compare_exchange_1
+; CHECK-THUMB6-NEXT:    mov r1, r0
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #28]
+; CHECK-THUMB6-NEXT:    str r0, [sp, #8] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r1, #0
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    beq .LBB8_1
+; CHECK-THUMB6-NEXT:    b .LBB8_4
+; CHECK-THUMB6-NEXT:  .LBB8_4: @ %atomicrmw.end
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #8] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    add sp, #32
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
-; CHECK-THUMB6-NEXT:  @ %bb.1:
+; CHECK-THUMB6-NEXT:  @ %bb.5:
 ; CHECK-THUMB6-NEXT:  .LCPI8_0:
 ; CHECK-THUMB6-NEXT:    .long atomic_i8
 ;
@@ -2001,12 +2086,51 @@ define i8 @test_umax_i8() {
 ; CHECK-THUMB6:       @ %bb.0: @ %entry
 ; CHECK-THUMB6-NEXT:    .save {r7, lr}
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
+; CHECK-THUMB6-NEXT:    .pad #32
+; CHECK-THUMB6-NEXT:    sub sp, #32
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI9_0
-; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_umax_1
+; CHECK-THUMB6-NEXT:    movs r1, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_load_1
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    b .LBB9_1
+; CHECK-THUMB6-NEXT:  .LBB9_1: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ =>This Inner Loop Header: Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #24] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #12] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    uxtb r1, r0
+; CHECK-THUMB6-NEXT:    movs r2, #1
+; CHECK-THUMB6-NEXT:    str r2, [sp, #16] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r1, #1
+; CHECK-THUMB6-NEXT:    str r0, [sp, #20] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    bhi .LBB9_3
+; CHECK-THUMB6-NEXT:  @ %bb.2: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB9_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #16] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #20] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:  .LBB9_3: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB9_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r2, [sp, #12] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #20] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    add r1, sp, #28
+; CHECK-THUMB6-NEXT:    strb r2, [r1]
+; CHECK-THUMB6-NEXT:    movs r3, #0
+; CHECK-THUMB6-NEXT:    str r3, [sp]
+; CHECK-THUMB6-NEXT:    uxtb r2, r0
+; CHECK-THUMB6-NEXT:    ldr r0, .LCPI9_0
+; CHECK-THUMB6-NEXT:    bl __atomic_compare_exchange_1
+; CHECK-THUMB6-NEXT:    mov r1, r0
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #28]
+; CHECK-THUMB6-NEXT:    str r0, [sp, #8] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r1, #0
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    beq .LBB9_1
+; CHECK-THUMB6-NEXT:    b .LBB9_4
+; CHECK-THUMB6-NEXT:  .LBB9_4: @ %atomicrmw.end
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #8] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    add sp, #32
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
-; CHECK-THUMB6-NEXT:  @ %bb.1:
+; CHECK-THUMB6-NEXT:  @ %bb.5:
 ; CHECK-THUMB6-NEXT:  .LCPI9_0:
 ; CHECK-THUMB6-NEXT:    .long atomic_i8
 ;
@@ -2226,12 +2350,51 @@ define i8 @test_umin_i8() {
 ; CHECK-THUMB6:       @ %bb.0: @ %entry
 ; CHECK-THUMB6-NEXT:    .save {r7, lr}
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
+; CHECK-THUMB6-NEXT:    .pad #32
+; CHECK-THUMB6-NEXT:    sub sp, #32
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI10_0
-; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_umin_1
+; CHECK-THUMB6-NEXT:    movs r1, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_load_1
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    b .LBB10_1
+; CHECK-THUMB6-NEXT:  .LBB10_1: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ =>This Inner Loop Header: Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #24] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #12] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    uxtb r1, r0
+; CHECK-THUMB6-NEXT:    movs r2, #1
+; CHECK-THUMB6-NEXT:    str r2, [sp, #16] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r1, #2
+; CHECK-THUMB6-NEXT:    str r0, [sp, #20] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    blo .LBB10_3
+; CHECK-THUMB6-NEXT:  @ %bb.2: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB10_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #16] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #20] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:  .LBB10_3: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB10_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r2, [sp, #12] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #20] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    add r1, sp, #28
+; CHECK-THUMB6-NEXT:    strb r2, [r1]
+; CHECK-THUMB6-NEXT:    movs r3, #0
+; CHECK-THUMB6-NEXT:    str r3, [sp]
+; CHECK-THUMB6-NEXT:    uxtb r2, r0
+; CHECK-THUMB6-NEXT:    ldr r0, .LCPI10_0
+; CHECK-THUMB6-NEXT:    bl __atomic_compare_exchange_1
+; CHECK-THUMB6-NEXT:    mov r1, r0
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #28]
+; CHECK-THUMB6-NEXT:    str r0, [sp, #8] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r1, #0
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    beq .LBB10_1
+; CHECK-THUMB6-NEXT:    b .LBB10_4
+; CHECK-THUMB6-NEXT:  .LBB10_4: @ %atomicrmw.end
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #8] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    add sp, #32
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
-; CHECK-THUMB6-NEXT:  @ %bb.1:
+; CHECK-THUMB6-NEXT:  @ %bb.5:
 ; CHECK-THUMB6-NEXT:  .LCPI10_0:
 ; CHECK-THUMB6-NEXT:    .long atomic_i8
 ;
@@ -2442,7 +2605,8 @@ define i16 @test_xchg_i16() {
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI11_0
 ; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_lock_test_and_set_2
+; CHECK-THUMB6-NEXT:    movs r2, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_exchange_2
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
 ; CHECK-THUMB6-NEXT:  @ %bb.1:
@@ -2639,7 +2803,8 @@ define i16 @test_add_i16() {
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI12_0
 ; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_add_2
+; CHECK-THUMB6-NEXT:    movs r2, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_fetch_add_2
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
 ; CHECK-THUMB6-NEXT:  @ %bb.1:
@@ -2836,7 +3001,8 @@ define i16 @test_sub_i16() {
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI13_0
 ; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_sub_2
+; CHECK-THUMB6-NEXT:    movs r2, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_fetch_sub_2
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
 ; CHECK-THUMB6-NEXT:  @ %bb.1:
@@ -3033,7 +3199,8 @@ define i16 @test_and_i16() {
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI14_0
 ; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_and_2
+; CHECK-THUMB6-NEXT:    movs r2, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_fetch_and_2
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
 ; CHECK-THUMB6-NEXT:  @ %bb.1:
@@ -3237,7 +3404,8 @@ define i16 @test_nand_i16() {
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI15_0
 ; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_nand_2
+; CHECK-THUMB6-NEXT:    movs r2, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_fetch_nand_2
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
 ; CHECK-THUMB6-NEXT:  @ %bb.1:
@@ -3437,7 +3605,8 @@ define i16 @test_or_i16() {
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI16_0
 ; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_or_2
+; CHECK-THUMB6-NEXT:    movs r2, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_fetch_or_2
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
 ; CHECK-THUMB6-NEXT:  @ %bb.1:
@@ -3636,7 +3805,8 @@ define i16 @test_xor_i16() {
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI17_0
 ; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_xor_2
+; CHECK-THUMB6-NEXT:    movs r2, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_fetch_xor_2
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
 ; CHECK-THUMB6-NEXT:  @ %bb.1:
@@ -3843,12 +4013,51 @@ define i16 @test_max_i16() {
 ; CHECK-THUMB6:       @ %bb.0: @ %entry
 ; CHECK-THUMB6-NEXT:    .save {r7, lr}
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
+; CHECK-THUMB6-NEXT:    .pad #32
+; CHECK-THUMB6-NEXT:    sub sp, #32
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI18_0
-; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_max_2
+; CHECK-THUMB6-NEXT:    movs r1, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_load_2
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    b .LBB18_1
+; CHECK-THUMB6-NEXT:  .LBB18_1: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ =>This Inner Loop Header: Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #24] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #12] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    sxth r1, r0
+; CHECK-THUMB6-NEXT:    movs r2, #1
+; CHECK-THUMB6-NEXT:    str r2, [sp, #16] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r1, #1
+; CHECK-THUMB6-NEXT:    str r0, [sp, #20] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    bgt .LBB18_3
+; CHECK-THUMB6-NEXT:  @ %bb.2: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB18_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #16] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #20] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:  .LBB18_3: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB18_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r2, [sp, #12] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #20] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    add r1, sp, #28
+; CHECK-THUMB6-NEXT:    strh r2, [r1]
+; CHECK-THUMB6-NEXT:    movs r3, #0
+; CHECK-THUMB6-NEXT:    str r3, [sp]
+; CHECK-THUMB6-NEXT:    uxth r2, r0
+; CHECK-THUMB6-NEXT:    ldr r0, .LCPI18_0
+; CHECK-THUMB6-NEXT:    bl __atomic_compare_exchange_2
+; CHECK-THUMB6-NEXT:    mov r1, r0
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #28]
+; CHECK-THUMB6-NEXT:    str r0, [sp, #8] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r1, #0
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    beq .LBB18_1
+; CHECK-THUMB6-NEXT:    b .LBB18_4
+; CHECK-THUMB6-NEXT:  .LBB18_4: @ %atomicrmw.end
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #8] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    add sp, #32
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
-; CHECK-THUMB6-NEXT:  @ %bb.1:
+; CHECK-THUMB6-NEXT:  @ %bb.5:
 ; CHECK-THUMB6-NEXT:  .LCPI18_0:
 ; CHECK-THUMB6-NEXT:    .long atomic_i16
 ;
@@ -4064,12 +4273,51 @@ define i16 @test_min_i16() {
 ; CHECK-THUMB6:       @ %bb.0: @ %entry
 ; CHECK-THUMB6-NEXT:    .save {r7, lr}
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
+; CHECK-THUMB6-NEXT:    .pad #32
+; CHECK-THUMB6-NEXT:    sub sp, #32
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI19_0
-; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_min_2
+; CHECK-THUMB6-NEXT:    movs r1, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_load_2
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    b .LBB19_1
+; CHECK-THUMB6-NEXT:  .LBB19_1: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ =>This Inner Loop Header: Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #24] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #12] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    sxth r1, r0
+; CHECK-THUMB6-NEXT:    movs r2, #1
+; CHECK-THUMB6-NEXT:    str r2, [sp, #16] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r1, #2
+; CHECK-THUMB6-NEXT:    str r0, [sp, #20] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    blt .LBB19_3
+; CHECK-THUMB6-NEXT:  @ %bb.2: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB19_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #16] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #20] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:  .LBB19_3: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB19_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r2, [sp, #12] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #20] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    add r1, sp, #28
+; CHECK-THUMB6-NEXT:    strh r2, [r1]
+; CHECK-THUMB6-NEXT:    movs r3, #0
+; CHECK-THUMB6-NEXT:    str r3, [sp]
+; CHECK-THUMB6-NEXT:    uxth r2, r0
+; CHECK-THUMB6-NEXT:    ldr r0, .LCPI19_0
+; CHECK-THUMB6-NEXT:    bl __atomic_compare_exchange_2
+; CHECK-THUMB6-NEXT:    mov r1, r0
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #28]
+; CHECK-THUMB6-NEXT:    str r0, [sp, #8] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r1, #0
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    beq .LBB19_1
+; CHECK-THUMB6-NEXT:    b .LBB19_4
+; CHECK-THUMB6-NEXT:  .LBB19_4: @ %atomicrmw.end
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #8] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    add sp, #32
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
-; CHECK-THUMB6-NEXT:  @ %bb.1:
+; CHECK-THUMB6-NEXT:  @ %bb.5:
 ; CHECK-THUMB6-NEXT:  .LCPI19_0:
 ; CHECK-THUMB6-NEXT:    .long atomic_i16
 ;
@@ -4288,12 +4536,51 @@ define i16 @test_umax_i16() {
 ; CHECK-THUMB6:       @ %bb.0: @ %entry
 ; CHECK-THUMB6-NEXT:    .save {r7, lr}
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
+; CHECK-THUMB6-NEXT:    .pad #32
+; CHECK-THUMB6-NEXT:    sub sp, #32
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI20_0
-; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_umax_2
+; CHECK-THUMB6-NEXT:    movs r1, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_load_2
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    b .LBB20_1
+; CHECK-THUMB6-NEXT:  .LBB20_1: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ =>This Inner Loop Header: Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #24] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #12] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    uxth r1, r0
+; CHECK-THUMB6-NEXT:    movs r2, #1
+; CHECK-THUMB6-NEXT:    str r2, [sp, #16] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r1, #1
+; CHECK-THUMB6-NEXT:    str r0, [sp, #20] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    bhi .LBB20_3
+; CHECK-THUMB6-NEXT:  @ %bb.2: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB20_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #16] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #20] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:  .LBB20_3: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB20_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r2, [sp, #12] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #20] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    add r1, sp, #28
+; CHECK-THUMB6-NEXT:    strh r2, [r1]
+; CHECK-THUMB6-NEXT:    movs r3, #0
+; CHECK-THUMB6-NEXT:    str r3, [sp]
+; CHECK-THUMB6-NEXT:    uxth r2, r0
+; CHECK-THUMB6-NEXT:    ldr r0, .LCPI20_0
+; CHECK-THUMB6-NEXT:    bl __atomic_compare_exchange_2
+; CHECK-THUMB6-NEXT:    mov r1, r0
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #28]
+; CHECK-THUMB6-NEXT:    str r0, [sp, #8] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r1, #0
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    beq .LBB20_1
+; CHECK-THUMB6-NEXT:    b .LBB20_4
+; CHECK-THUMB6-NEXT:  .LBB20_4: @ %atomicrmw.end
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #8] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    add sp, #32
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
-; CHECK-THUMB6-NEXT:  @ %bb.1:
+; CHECK-THUMB6-NEXT:  @ %bb.5:
 ; CHECK-THUMB6-NEXT:  .LCPI20_0:
 ; CHECK-THUMB6-NEXT:    .long atomic_i16
 ;
@@ -4513,12 +4800,51 @@ define i16 @test_umin_i16() {
 ; CHECK-THUMB6:       @ %bb.0: @ %entry
 ; CHECK-THUMB6-NEXT:    .save {r7, lr}
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
+; CHECK-THUMB6-NEXT:    .pad #32
+; CHECK-THUMB6-NEXT:    sub sp, #32
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI21_0
-; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_umin_2
+; CHECK-THUMB6-NEXT:    movs r1, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_load_2
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    b .LBB21_1
+; CHECK-THUMB6-NEXT:  .LBB21_1: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ =>This Inner Loop Header: Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #24] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #12] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    uxth r1, r0
+; CHECK-THUMB6-NEXT:    movs r2, #1
+; CHECK-THUMB6-NEXT:    str r2, [sp, #16] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r1, #2
+; CHECK-THUMB6-NEXT:    str r0, [sp, #20] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    blo .LBB21_3
+; CHECK-THUMB6-NEXT:  @ %bb.2: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB21_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #16] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #20] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:  .LBB21_3: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB21_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r2, [sp, #12] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #20] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    add r1, sp, #28
+; CHECK-THUMB6-NEXT:    strh r2, [r1]
+; CHECK-THUMB6-NEXT:    movs r3, #0
+; CHECK-THUMB6-NEXT:    str r3, [sp]
+; CHECK-THUMB6-NEXT:    uxth r2, r0
+; CHECK-THUMB6-NEXT:    ldr r0, .LCPI21_0
+; CHECK-THUMB6-NEXT:    bl __atomic_compare_exchange_2
+; CHECK-THUMB6-NEXT:    mov r1, r0
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #28]
+; CHECK-THUMB6-NEXT:    str r0, [sp, #8] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r1, #0
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    beq .LBB21_1
+; CHECK-THUMB6-NEXT:    b .LBB21_4
+; CHECK-THUMB6-NEXT:  .LBB21_4: @ %atomicrmw.end
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #8] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    add sp, #32
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
-; CHECK-THUMB6-NEXT:  @ %bb.1:
+; CHECK-THUMB6-NEXT:  @ %bb.5:
 ; CHECK-THUMB6-NEXT:  .LCPI21_0:
 ; CHECK-THUMB6-NEXT:    .long atomic_i16
 ;
@@ -4723,7 +5049,8 @@ define i32 @test_xchg_i32() {
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI22_0
 ; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_lock_test_and_set_4
+; CHECK-THUMB6-NEXT:    movs r2, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_exchange_4
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
 ; CHECK-THUMB6-NEXT:  @ %bb.1:
@@ -4912,7 +5239,8 @@ define i32 @test_add_i32() {
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI23_0
 ; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_add_4
+; CHECK-THUMB6-NEXT:    movs r2, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_fetch_add_4
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
 ; CHECK-THUMB6-NEXT:  @ %bb.1:
@@ -5101,7 +5429,8 @@ define i32 @test_sub_i32() {
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI24_0
 ; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_sub_4
+; CHECK-THUMB6-NEXT:    movs r2, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_fetch_sub_4
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
 ; CHECK-THUMB6-NEXT:  @ %bb.1:
@@ -5290,7 +5619,8 @@ define i32 @test_and_i32() {
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI25_0
 ; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_and_4
+; CHECK-THUMB6-NEXT:    movs r2, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_fetch_and_4
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
 ; CHECK-THUMB6-NEXT:  @ %bb.1:
@@ -5486,7 +5816,8 @@ define i32 @test_nand_i32() {
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI26_0
 ; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_nand_4
+; CHECK-THUMB6-NEXT:    movs r2, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_fetch_nand_4
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
 ; CHECK-THUMB6-NEXT:  @ %bb.1:
@@ -5678,7 +6009,8 @@ define i32 @test_or_i32() {
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI27_0
 ; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_or_4
+; CHECK-THUMB6-NEXT:    movs r2, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_fetch_or_4
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
 ; CHECK-THUMB6-NEXT:  @ %bb.1:
@@ -5869,7 +6201,8 @@ define i32 @test_xor_i32() {
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI28_0
 ; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_xor_4
+; CHECK-THUMB6-NEXT:    movs r2, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_fetch_xor_4
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
 ; CHECK-THUMB6-NEXT:  @ %bb.1:
@@ -6065,12 +6398,49 @@ define i32 @test_max_i32() {
 ; CHECK-THUMB6:       @ %bb.0: @ %entry
 ; CHECK-THUMB6-NEXT:    .save {r7, lr}
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
+; CHECK-THUMB6-NEXT:    .pad #32
+; CHECK-THUMB6-NEXT:    sub sp, #32
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI29_0
+; CHECK-THUMB6-NEXT:    movs r1, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_load_4
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    b .LBB29_1
+; CHECK-THUMB6-NEXT:  .LBB29_1: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ =>This Inner Loop Header: Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #24] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #12] @ 4-byte Spill
 ; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_max_4
+; CHECK-THUMB6-NEXT:    str r1, [sp, #16] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r0, #1
+; CHECK-THUMB6-NEXT:    str r0, [sp, #20] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    bgt .LBB29_3
+; CHECK-THUMB6-NEXT:  @ %bb.2: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB29_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #16] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #20] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:  .LBB29_3: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB29_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #12] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r2, [sp, #20] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #28]
+; CHECK-THUMB6-NEXT:    movs r3, #0
+; CHECK-THUMB6-NEXT:    str r3, [sp]
+; CHECK-THUMB6-NEXT:    ldr r0, .LCPI29_0
+; CHECK-THUMB6-NEXT:    add r1, sp, #28
+; CHECK-THUMB6-NEXT:    bl __atomic_compare_exchange_4
+; CHECK-THUMB6-NEXT:    mov r1, r0
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #28]
+; CHECK-THUMB6-NEXT:    str r0, [sp, #8] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r1, #0
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    beq .LBB29_1
+; CHECK-THUMB6-NEXT:    b .LBB29_4
+; CHECK-THUMB6-NEXT:  .LBB29_4: @ %atomicrmw.end
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #8] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    add sp, #32
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
-; CHECK-THUMB6-NEXT:  @ %bb.1:
+; CHECK-THUMB6-NEXT:  @ %bb.5:
 ; CHECK-THUMB6-NEXT:  .LCPI29_0:
 ; CHECK-THUMB6-NEXT:    .long atomic_i32
 ;
@@ -6274,12 +6644,49 @@ define i32 @test_min_i32() {
 ; CHECK-THUMB6:       @ %bb.0: @ %entry
 ; CHECK-THUMB6-NEXT:    .save {r7, lr}
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
+; CHECK-THUMB6-NEXT:    .pad #32
+; CHECK-THUMB6-NEXT:    sub sp, #32
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI30_0
+; CHECK-THUMB6-NEXT:    movs r1, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_load_4
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    b .LBB30_1
+; CHECK-THUMB6-NEXT:  .LBB30_1: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ =>This Inner Loop Header: Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #24] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #12] @ 4-byte Spill
 ; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_min_4
+; CHECK-THUMB6-NEXT:    str r1, [sp, #16] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r0, #2
+; CHECK-THUMB6-NEXT:    str r0, [sp, #20] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    blt .LBB30_3
+; CHECK-THUMB6-NEXT:  @ %bb.2: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB30_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #16] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #20] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:  .LBB30_3: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB30_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #12] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r2, [sp, #20] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #28]
+; CHECK-THUMB6-NEXT:    movs r3, #0
+; CHECK-THUMB6-NEXT:    str r3, [sp]
+; CHECK-THUMB6-NEXT:    ldr r0, .LCPI30_0
+; CHECK-THUMB6-NEXT:    add r1, sp, #28
+; CHECK-THUMB6-NEXT:    bl __atomic_compare_exchange_4
+; CHECK-THUMB6-NEXT:    mov r1, r0
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #28]
+; CHECK-THUMB6-NEXT:    str r0, [sp, #8] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r1, #0
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    beq .LBB30_1
+; CHECK-THUMB6-NEXT:    b .LBB30_4
+; CHECK-THUMB6-NEXT:  .LBB30_4: @ %atomicrmw.end
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #8] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    add sp, #32
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
-; CHECK-THUMB6-NEXT:  @ %bb.1:
+; CHECK-THUMB6-NEXT:  @ %bb.5:
 ; CHECK-THUMB6-NEXT:  .LCPI30_0:
 ; CHECK-THUMB6-NEXT:    .long atomic_i32
 ;
@@ -6483,12 +6890,49 @@ define i32 @test_umax_i32() {
 ; CHECK-THUMB6:       @ %bb.0: @ %entry
 ; CHECK-THUMB6-NEXT:    .save {r7, lr}
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
+; CHECK-THUMB6-NEXT:    .pad #32
+; CHECK-THUMB6-NEXT:    sub sp, #32
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI31_0
+; CHECK-THUMB6-NEXT:    movs r1, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_load_4
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    b .LBB31_1
+; CHECK-THUMB6-NEXT:  .LBB31_1: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ =>This Inner Loop Header: Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #24] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #12] @ 4-byte Spill
 ; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_umax_4
+; CHECK-THUMB6-NEXT:    str r1, [sp, #16] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r0, #1
+; CHECK-THUMB6-NEXT:    str r0, [sp, #20] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    bhi .LBB31_3
+; CHECK-THUMB6-NEXT:  @ %bb.2: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB31_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #16] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #20] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:  .LBB31_3: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB31_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #12] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r2, [sp, #20] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #28]
+; CHECK-THUMB6-NEXT:    movs r3, #0
+; CHECK-THUMB6-NEXT:    str r3, [sp]
+; CHECK-THUMB6-NEXT:    ldr r0, .LCPI31_0
+; CHECK-THUMB6-NEXT:    add r1, sp, #28
+; CHECK-THUMB6-NEXT:    bl __atomic_compare_exchange_4
+; CHECK-THUMB6-NEXT:    mov r1, r0
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #28]
+; CHECK-THUMB6-NEXT:    str r0, [sp, #8] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r1, #0
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    beq .LBB31_1
+; CHECK-THUMB6-NEXT:    b .LBB31_4
+; CHECK-THUMB6-NEXT:  .LBB31_4: @ %atomicrmw.end
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #8] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    add sp, #32
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
-; CHECK-THUMB6-NEXT:  @ %bb.1:
+; CHECK-THUMB6-NEXT:  @ %bb.5:
 ; CHECK-THUMB6-NEXT:  .LCPI31_0:
 ; CHECK-THUMB6-NEXT:    .long atomic_i32
 ;
@@ -6692,12 +7136,49 @@ define i32 @test_umin_i32() {
 ; CHECK-THUMB6:       @ %bb.0: @ %entry
 ; CHECK-THUMB6-NEXT:    .save {r7, lr}
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
+; CHECK-THUMB6-NEXT:    .pad #32
+; CHECK-THUMB6-NEXT:    sub sp, #32
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI32_0
+; CHECK-THUMB6-NEXT:    movs r1, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_load_4
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    b .LBB32_1
+; CHECK-THUMB6-NEXT:  .LBB32_1: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ =>This Inner Loop Header: Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #24] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #12] @ 4-byte Spill
 ; CHECK-THUMB6-NEXT:    movs r1, #1
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_umin_4
+; CHECK-THUMB6-NEXT:    str r1, [sp, #16] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r0, #2
+; CHECK-THUMB6-NEXT:    str r0, [sp, #20] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    blo .LBB32_3
+; CHECK-THUMB6-NEXT:  @ %bb.2: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB32_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #16] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #20] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:  .LBB32_3: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB32_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #12] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r2, [sp, #20] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #28]
+; CHECK-THUMB6-NEXT:    movs r3, #0
+; CHECK-THUMB6-NEXT:    str r3, [sp]
+; CHECK-THUMB6-NEXT:    ldr r0, .LCPI32_0
+; CHECK-THUMB6-NEXT:    add r1, sp, #28
+; CHECK-THUMB6-NEXT:    bl __atomic_compare_exchange_4
+; CHECK-THUMB6-NEXT:    mov r1, r0
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #28]
+; CHECK-THUMB6-NEXT:    str r0, [sp, #8] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r1, #0
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    beq .LBB32_1
+; CHECK-THUMB6-NEXT:    b .LBB32_4
+; CHECK-THUMB6-NEXT:  .LBB32_4: @ %atomicrmw.end
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #8] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    add sp, #32
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
-; CHECK-THUMB6-NEXT:  @ %bb.1:
+; CHECK-THUMB6-NEXT:  @ %bb.5:
 ; CHECK-THUMB6-NEXT:  .LCPI32_0:
 ; CHECK-THUMB6-NEXT:    .long atomic_i32
 ;
@@ -6959,10 +7440,14 @@ define i64 @test_xchg_i64() {
 ; CHECK-THUMB6:       @ %bb.0: @ %entry
 ; CHECK-THUMB6-NEXT:    .save {r7, lr}
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
+; CHECK-THUMB6-NEXT:    .pad #8
+; CHECK-THUMB6-NEXT:    sub sp, #8
+; CHECK-THUMB6-NEXT:    movs r3, #0
+; CHECK-THUMB6-NEXT:    str r3, [sp]
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI33_0
 ; CHECK-THUMB6-NEXT:    movs r2, #1
-; CHECK-THUMB6-NEXT:    movs r3, #0
-; CHECK-THUMB6-NEXT:    bl __sync_lock_test_and_set_8
+; CHECK-THUMB6-NEXT:    bl __atomic_exchange_8
+; CHECK-THUMB6-NEXT:    add sp, #8
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
 ; CHECK-THUMB6-NEXT:  @ %bb.1:
@@ -7184,10 +7669,14 @@ define i64 @test_add_i64() {
 ; CHECK-THUMB6:       @ %bb.0: @ %entry
 ; CHECK-THUMB6-NEXT:    .save {r7, lr}
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
+; CHECK-THUMB6-NEXT:    .pad #8
+; CHECK-THUMB6-NEXT:    sub sp, #8
+; CHECK-THUMB6-NEXT:    movs r3, #0
+; CHECK-THUMB6-NEXT:    str r3, [sp]
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI34_0
 ; CHECK-THUMB6-NEXT:    movs r2, #1
-; CHECK-THUMB6-NEXT:    movs r3, #0
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_add_8
+; CHECK-THUMB6-NEXT:    bl __atomic_fetch_add_8
+; CHECK-THUMB6-NEXT:    add sp, #8
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
 ; CHECK-THUMB6-NEXT:  @ %bb.1:
@@ -7409,10 +7898,14 @@ define i64 @test_sub_i64() {
 ; CHECK-THUMB6:       @ %bb.0: @ %entry
 ; CHECK-THUMB6-NEXT:    .save {r7, lr}
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
+; CHECK-THUMB6-NEXT:    .pad #8
+; CHECK-THUMB6-NEXT:    sub sp, #8
+; CHECK-THUMB6-NEXT:    movs r3, #0
+; CHECK-THUMB6-NEXT:    str r3, [sp]
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI35_0
 ; CHECK-THUMB6-NEXT:    movs r2, #1
-; CHECK-THUMB6-NEXT:    movs r3, #0
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_sub_8
+; CHECK-THUMB6-NEXT:    bl __atomic_fetch_sub_8
+; CHECK-THUMB6-NEXT:    add sp, #8
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
 ; CHECK-THUMB6-NEXT:  @ %bb.1:
@@ -7634,10 +8127,14 @@ define i64 @test_and_i64() {
 ; CHECK-THUMB6:       @ %bb.0: @ %entry
 ; CHECK-THUMB6-NEXT:    .save {r7, lr}
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
+; CHECK-THUMB6-NEXT:    .pad #8
+; CHECK-THUMB6-NEXT:    sub sp, #8
+; CHECK-THUMB6-NEXT:    movs r3, #0
+; CHECK-THUMB6-NEXT:    str r3, [sp]
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI36_0
 ; CHECK-THUMB6-NEXT:    movs r2, #1
-; CHECK-THUMB6-NEXT:    movs r3, #0
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_and_8
+; CHECK-THUMB6-NEXT:    bl __atomic_fetch_and_8
+; CHECK-THUMB6-NEXT:    add sp, #8
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
 ; CHECK-THUMB6-NEXT:  @ %bb.1:
@@ -7864,10 +8361,14 @@ define i64 @test_nand_i64() {
 ; CHECK-THUMB6:       @ %bb.0: @ %entry
 ; CHECK-THUMB6-NEXT:    .save {r7, lr}
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
+; CHECK-THUMB6-NEXT:    .pad #8
+; CHECK-THUMB6-NEXT:    sub sp, #8
+; CHECK-THUMB6-NEXT:    movs r3, #0
+; CHECK-THUMB6-NEXT:    str r3, [sp]
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI37_0
 ; CHECK-THUMB6-NEXT:    movs r2, #1
-; CHECK-THUMB6-NEXT:    movs r3, #0
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_nand_8
+; CHECK-THUMB6-NEXT:    bl __atomic_fetch_nand_8
+; CHECK-THUMB6-NEXT:    add sp, #8
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
 ; CHECK-THUMB6-NEXT:  @ %bb.1:
@@ -8086,10 +8587,14 @@ define i64 @test_or_i64() {
 ; CHECK-THUMB6:       @ %bb.0: @ %entry
 ; CHECK-THUMB6-NEXT:    .save {r7, lr}
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
+; CHECK-THUMB6-NEXT:    .pad #8
+; CHECK-THUMB6-NEXT:    sub sp, #8
+; CHECK-THUMB6-NEXT:    movs r3, #0
+; CHECK-THUMB6-NEXT:    str r3, [sp]
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI38_0
 ; CHECK-THUMB6-NEXT:    movs r2, #1
-; CHECK-THUMB6-NEXT:    movs r3, #0
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_or_8
+; CHECK-THUMB6-NEXT:    bl __atomic_fetch_or_8
+; CHECK-THUMB6-NEXT:    add sp, #8
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
 ; CHECK-THUMB6-NEXT:  @ %bb.1:
@@ -8308,10 +8813,14 @@ define i64 @test_xor_i64() {
 ; CHECK-THUMB6:       @ %bb.0: @ %entry
 ; CHECK-THUMB6-NEXT:    .save {r7, lr}
 ; CHECK-THUMB6-NEXT:    push {r7, lr}
+; CHECK-THUMB6-NEXT:    .pad #8
+; CHECK-THUMB6-NEXT:    sub sp, #8
+; CHECK-THUMB6-NEXT:    movs r3, #0
+; CHECK-THUMB6-NEXT:    str r3, [sp]
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI39_0
 ; CHECK-THUMB6-NEXT:    movs r2, #1
-; CHECK-THUMB6-NEXT:    movs r3, #0
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_xor_8
+; CHECK-THUMB6-NEXT:    bl __atomic_fetch_xor_8
+; CHECK-THUMB6-NEXT:    add sp, #8
 ; CHECK-THUMB6-NEXT:    pop {r7, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
 ; CHECK-THUMB6-NEXT:  @ %bb.1:
@@ -8553,15 +9062,89 @@ define i64 @test_max_i64() {
 ;
 ; CHECK-THUMB6-LABEL: test_max_i64:
 ; CHECK-THUMB6:       @ %bb.0: @ %entry
-; CHECK-THUMB6-NEXT:    .save {r7, lr}
-; CHECK-THUMB6-NEXT:    push {r7, lr}
+; CHECK-THUMB6-NEXT:    .save {r4, lr}
+; CHECK-THUMB6-NEXT:    push {r4, lr}
+; CHECK-THUMB6-NEXT:    .pad #72
+; CHECK-THUMB6-NEXT:    sub sp, #72
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI40_0
-; CHECK-THUMB6-NEXT:    movs r2, #1
-; CHECK-THUMB6-NEXT:    movs r3, #0
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_max_8
-; CHECK-THUMB6-NEXT:    pop {r7, pc}
+; CHECK-THUMB6-NEXT:    movs r1, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_load_8
+; CHECK-THUMB6-NEXT:    str r0, [sp, #56] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    str r1, [sp, #60] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    b .LBB40_1
+; CHECK-THUMB6-NEXT:  .LBB40_1: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ =>This Inner Loop Header: Depth=1
+; CHECK-THUMB6-NEXT:    ldr r3, [sp, #56] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r2, [sp, #60] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r2, [sp, #36] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    str r3, [sp, #40] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    movs r1, #0
+; CHECK-THUMB6-NEXT:    str r1, [sp, #44] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    movs r0, #1
+; CHECK-THUMB6-NEXT:    str r0, [sp, #48] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    subs r3, r0, r3
+; CHECK-THUMB6-NEXT:    sbcs r1, r2
+; CHECK-THUMB6-NEXT:    str r0, [sp, #52] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    blt .LBB40_3
+; CHECK-THUMB6-NEXT:  @ %bb.2: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB40_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #44] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #52] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:  .LBB40_3: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB40_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #40] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r1, [sp, #52] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r1, [sp, #28] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    str r0, [sp, #32] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    blt .LBB40_5
+; CHECK-THUMB6-NEXT:  @ %bb.4: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB40_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #48] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #32] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:  .LBB40_5: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB40_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #36] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r1, [sp, #28] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r2, [sp, #32] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r2, [sp, #20] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r1, #0
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    bne .LBB40_7
+; CHECK-THUMB6-NEXT:  @ %bb.6: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB40_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #28] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:  .LBB40_7: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB40_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r2, [sp, #20] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #44] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r1, [sp, #36] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r4, [sp, #40] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r3, [sp, #24] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r4, [sp, #64]
+; CHECK-THUMB6-NEXT:    str r1, [sp, #68]
+; CHECK-THUMB6-NEXT:    str r0, [sp, #4]
+; CHECK-THUMB6-NEXT:    str r0, [sp]
+; CHECK-THUMB6-NEXT:    ldr r0, .LCPI40_0
+; CHECK-THUMB6-NEXT:    add r1, sp, #64
+; CHECK-THUMB6-NEXT:    bl __atomic_compare_exchange_8
+; CHECK-THUMB6-NEXT:    mov r2, r0
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #68]
+; CHECK-THUMB6-NEXT:    str r0, [sp, #12] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    ldr r1, [sp, #64]
+; CHECK-THUMB6-NEXT:    str r1, [sp, #16] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r2, #0
+; CHECK-THUMB6-NEXT:    str r1, [sp, #56] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    str r0, [sp, #60] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    beq .LBB40_1
+; CHECK-THUMB6-NEXT:    b .LBB40_8
+; CHECK-THUMB6-NEXT:  .LBB40_8: @ %atomicrmw.end
+; CHECK-THUMB6-NEXT:    ldr r1, [sp, #12] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #16] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    add sp, #72
+; CHECK-THUMB6-NEXT:    pop {r4, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
-; CHECK-THUMB6-NEXT:  @ %bb.1:
+; CHECK-THUMB6-NEXT:  @ %bb.9:
 ; CHECK-THUMB6-NEXT:  .LCPI40_0:
 ; CHECK-THUMB6-NEXT:    .long atomic_i64
 ;
@@ -8869,15 +9452,89 @@ define i64 @test_min_i64() {
 ;
 ; CHECK-THUMB6-LABEL: test_min_i64:
 ; CHECK-THUMB6:       @ %bb.0: @ %entry
-; CHECK-THUMB6-NEXT:    .save {r7, lr}
-; CHECK-THUMB6-NEXT:    push {r7, lr}
+; CHECK-THUMB6-NEXT:    .save {r4, lr}
+; CHECK-THUMB6-NEXT:    push {r4, lr}
+; CHECK-THUMB6-NEXT:    .pad #72
+; CHECK-THUMB6-NEXT:    sub sp, #72
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI41_0
-; CHECK-THUMB6-NEXT:    movs r2, #1
-; CHECK-THUMB6-NEXT:    movs r3, #0
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_min_8
-; CHECK-THUMB6-NEXT:    pop {r7, pc}
+; CHECK-THUMB6-NEXT:    movs r1, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_load_8
+; CHECK-THUMB6-NEXT:    str r0, [sp, #56] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    str r1, [sp, #60] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    b .LBB41_1
+; CHECK-THUMB6-NEXT:  .LBB41_1: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ =>This Inner Loop Header: Depth=1
+; CHECK-THUMB6-NEXT:    ldr r3, [sp, #56] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r1, [sp, #60] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r1, [sp, #36] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    str r3, [sp, #40] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    movs r0, #1
+; CHECK-THUMB6-NEXT:    str r0, [sp, #44] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    movs r2, #0
+; CHECK-THUMB6-NEXT:    str r2, [sp, #48] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    subs r3, r3, #2
+; CHECK-THUMB6-NEXT:    sbcs r1, r2
+; CHECK-THUMB6-NEXT:    str r0, [sp, #52] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    blt .LBB41_3
+; CHECK-THUMB6-NEXT:  @ %bb.2: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB41_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #48] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #52] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:  .LBB41_3: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB41_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #40] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r1, [sp, #52] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r1, [sp, #28] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    str r0, [sp, #32] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    blt .LBB41_5
+; CHECK-THUMB6-NEXT:  @ %bb.4: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB41_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #44] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #32] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:  .LBB41_5: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB41_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #36] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r1, [sp, #28] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r2, [sp, #32] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r2, [sp, #20] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r1, #0
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    bne .LBB41_7
+; CHECK-THUMB6-NEXT:  @ %bb.6: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB41_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #28] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:  .LBB41_7: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB41_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r2, [sp, #20] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #48] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r1, [sp, #36] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r4, [sp, #40] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r3, [sp, #24] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r4, [sp, #64]
+; CHECK-THUMB6-NEXT:    str r1, [sp, #68]
+; CHECK-THUMB6-NEXT:    str r0, [sp, #4]
+; CHECK-THUMB6-NEXT:    str r0, [sp]
+; CHECK-THUMB6-NEXT:    ldr r0, .LCPI41_0
+; CHECK-THUMB6-NEXT:    add r1, sp, #64
+; CHECK-THUMB6-NEXT:    bl __atomic_compare_exchange_8
+; CHECK-THUMB6-NEXT:    mov r2, r0
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #68]
+; CHECK-THUMB6-NEXT:    str r0, [sp, #12] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    ldr r1, [sp, #64]
+; CHECK-THUMB6-NEXT:    str r1, [sp, #16] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r2, #0
+; CHECK-THUMB6-NEXT:    str r1, [sp, #56] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    str r0, [sp, #60] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    beq .LBB41_1
+; CHECK-THUMB6-NEXT:    b .LBB41_8
+; CHECK-THUMB6-NEXT:  .LBB41_8: @ %atomicrmw.end
+; CHECK-THUMB6-NEXT:    ldr r1, [sp, #12] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #16] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    add sp, #72
+; CHECK-THUMB6-NEXT:    pop {r4, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
-; CHECK-THUMB6-NEXT:  @ %bb.1:
+; CHECK-THUMB6-NEXT:  @ %bb.9:
 ; CHECK-THUMB6-NEXT:  .LCPI41_0:
 ; CHECK-THUMB6-NEXT:    .long atomic_i64
 ;
@@ -9185,15 +9842,89 @@ define i64 @test_umax_i64() {
 ;
 ; CHECK-THUMB6-LABEL: test_umax_i64:
 ; CHECK-THUMB6:       @ %bb.0: @ %entry
-; CHECK-THUMB6-NEXT:    .save {r7, lr}
-; CHECK-THUMB6-NEXT:    push {r7, lr}
+; CHECK-THUMB6-NEXT:    .save {r4, lr}
+; CHECK-THUMB6-NEXT:    push {r4, lr}
+; CHECK-THUMB6-NEXT:    .pad #72
+; CHECK-THUMB6-NEXT:    sub sp, #72
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI42_0
-; CHECK-THUMB6-NEXT:    movs r2, #1
-; CHECK-THUMB6-NEXT:    movs r3, #0
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_umax_8
-; CHECK-THUMB6-NEXT:    pop {r7, pc}
+; CHECK-THUMB6-NEXT:    movs r1, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_load_8
+; CHECK-THUMB6-NEXT:    str r0, [sp, #56] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    str r1, [sp, #60] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    b .LBB42_1
+; CHECK-THUMB6-NEXT:  .LBB42_1: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ =>This Inner Loop Header: Depth=1
+; CHECK-THUMB6-NEXT:    ldr r3, [sp, #56] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r2, [sp, #60] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r2, [sp, #36] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    str r3, [sp, #40] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    movs r1, #0
+; CHECK-THUMB6-NEXT:    str r1, [sp, #44] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    movs r0, #1
+; CHECK-THUMB6-NEXT:    str r0, [sp, #48] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    subs r3, r0, r3
+; CHECK-THUMB6-NEXT:    sbcs r1, r2
+; CHECK-THUMB6-NEXT:    str r0, [sp, #52] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    blo .LBB42_3
+; CHECK-THUMB6-NEXT:  @ %bb.2: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB42_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #44] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #52] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:  .LBB42_3: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB42_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #40] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r1, [sp, #52] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r1, [sp, #28] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    str r0, [sp, #32] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    blo .LBB42_5
+; CHECK-THUMB6-NEXT:  @ %bb.4: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB42_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #48] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #32] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:  .LBB42_5: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB42_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #36] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r1, [sp, #28] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r2, [sp, #32] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r2, [sp, #20] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r1, #0
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    bne .LBB42_7
+; CHECK-THUMB6-NEXT:  @ %bb.6: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB42_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #28] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:  .LBB42_7: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB42_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r2, [sp, #20] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #44] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r1, [sp, #36] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r4, [sp, #40] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r3, [sp, #24] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r4, [sp, #64]
+; CHECK-THUMB6-NEXT:    str r1, [sp, #68]
+; CHECK-THUMB6-NEXT:    str r0, [sp, #4]
+; CHECK-THUMB6-NEXT:    str r0, [sp]
+; CHECK-THUMB6-NEXT:    ldr r0, .LCPI42_0
+; CHECK-THUMB6-NEXT:    add r1, sp, #64
+; CHECK-THUMB6-NEXT:    bl __atomic_compare_exchange_8
+; CHECK-THUMB6-NEXT:    mov r2, r0
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #68]
+; CHECK-THUMB6-NEXT:    str r0, [sp, #12] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    ldr r1, [sp, #64]
+; CHECK-THUMB6-NEXT:    str r1, [sp, #16] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r2, #0
+; CHECK-THUMB6-NEXT:    str r1, [sp, #56] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    str r0, [sp, #60] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    beq .LBB42_1
+; CHECK-THUMB6-NEXT:    b .LBB42_8
+; CHECK-THUMB6-NEXT:  .LBB42_8: @ %atomicrmw.end
+; CHECK-THUMB6-NEXT:    ldr r1, [sp, #12] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #16] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    add sp, #72
+; CHECK-THUMB6-NEXT:    pop {r4, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
-; CHECK-THUMB6-NEXT:  @ %bb.1:
+; CHECK-THUMB6-NEXT:  @ %bb.9:
 ; CHECK-THUMB6-NEXT:  .LCPI42_0:
 ; CHECK-THUMB6-NEXT:    .long atomic_i64
 ;
@@ -9501,15 +10232,89 @@ define i64 @test_umin_i64() {
 ;
 ; CHECK-THUMB6-LABEL: test_umin_i64:
 ; CHECK-THUMB6:       @ %bb.0: @ %entry
-; CHECK-THUMB6-NEXT:    .save {r7, lr}
-; CHECK-THUMB6-NEXT:    push {r7, lr}
+; CHECK-THUMB6-NEXT:    .save {r4, lr}
+; CHECK-THUMB6-NEXT:    push {r4, lr}
+; CHECK-THUMB6-NEXT:    .pad #72
+; CHECK-THUMB6-NEXT:    sub sp, #72
 ; CHECK-THUMB6-NEXT:    ldr r0, .LCPI43_0
-; CHECK-THUMB6-NEXT:    movs r2, #1
-; CHECK-THUMB6-NEXT:    movs r3, #0
-; CHECK-THUMB6-NEXT:    bl __sync_fetch_and_umin_8
-; CHECK-THUMB6-NEXT:    pop {r7, pc}
+; CHECK-THUMB6-NEXT:    movs r1, #0
+; CHECK-THUMB6-NEXT:    bl __atomic_load_8
+; CHECK-THUMB6-NEXT:    str r0, [sp, #56] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    str r1, [sp, #60] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    b .LBB43_1
+; CHECK-THUMB6-NEXT:  .LBB43_1: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ =>This Inner Loop Header: Depth=1
+; CHECK-THUMB6-NEXT:    ldr r3, [sp, #56] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r1, [sp, #60] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r1, [sp, #36] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    str r3, [sp, #40] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    movs r0, #1
+; CHECK-THUMB6-NEXT:    str r0, [sp, #44] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    movs r2, #0
+; CHECK-THUMB6-NEXT:    str r2, [sp, #48] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    subs r3, r3, #2
+; CHECK-THUMB6-NEXT:    sbcs r1, r2
+; CHECK-THUMB6-NEXT:    str r0, [sp, #52] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    blo .LBB43_3
+; CHECK-THUMB6-NEXT:  @ %bb.2: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB43_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #48] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #52] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:  .LBB43_3: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB43_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #40] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r1, [sp, #52] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r1, [sp, #28] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    str r0, [sp, #32] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    blo .LBB43_5
+; CHECK-THUMB6-NEXT:  @ %bb.4: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB43_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #44] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #32] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:  .LBB43_5: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB43_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #36] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r1, [sp, #28] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r2, [sp, #32] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r2, [sp, #20] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r1, #0
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    bne .LBB43_7
+; CHECK-THUMB6-NEXT:  @ %bb.6: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB43_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #28] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:  .LBB43_7: @ %atomicrmw.start
+; CHECK-THUMB6-NEXT:    @ in Loop: Header=BB43_1 Depth=1
+; CHECK-THUMB6-NEXT:    ldr r2, [sp, #20] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #48] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r1, [sp, #36] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r4, [sp, #40] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r3, [sp, #24] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    str r4, [sp, #64]
+; CHECK-THUMB6-NEXT:    str r1, [sp, #68]
+; CHECK-THUMB6-NEXT:    str r0, [sp, #4]
+; CHECK-THUMB6-NEXT:    str r0, [sp]
+; CHECK-THUMB6-NEXT:    ldr r0, .LCPI43_0
+; CHECK-THUMB6-NEXT:    add r1, sp, #64
+; CHECK-THUMB6-NEXT:    bl __atomic_compare_exchange_8
+; CHECK-THUMB6-NEXT:    mov r2, r0
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #68]
+; CHECK-THUMB6-NEXT:    str r0, [sp, #12] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    ldr r1, [sp, #64]
+; CHECK-THUMB6-NEXT:    str r1, [sp, #16] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    cmp r2, #0
+; CHECK-THUMB6-NEXT:    str r1, [sp, #56] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    str r0, [sp, #60] @ 4-byte Spill
+; CHECK-THUMB6-NEXT:    beq .LBB43_1
+; CHECK-THUMB6-NEXT:    b .LBB43_8
+; CHECK-THUMB6-NEXT:  .LBB43_8: @ %atomicrmw.end
+; CHECK-THUMB6-NEXT:    ldr r1, [sp, #12] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    ldr r0, [sp, #16] @ 4-byte Reload
+; CHECK-THUMB6-NEXT:    add sp, #72
+; CHECK-THUMB6-NEXT:    pop {r4, pc}
 ; CHECK-THUMB6-NEXT:    .p2align 2
-; CHECK-THUMB6-NEXT:  @ %bb.1:
+; CHECK-THUMB6-NEXT:  @ %bb.9:
 ; CHECK-THUMB6-NEXT:  .LCPI43_0:
 ; CHECK-THUMB6-NEXT:    .long atomic_i64
 ;
