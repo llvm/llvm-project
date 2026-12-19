@@ -955,10 +955,10 @@ public:
   /// DT_INIT.
   std::optional<uint64_t> InitAddress;
 
-  /// DT_INIT_ARRAY. Only used when DT_INIT is not set.
+  /// DT_INIT_ARRAY.
   std::optional<uint64_t> InitArrayAddress;
 
-  /// DT_INIT_ARRAYSZ. Only used when DT_INIT is not set.
+  /// DT_INIT_ARRAYSZ.
   std::optional<uint64_t> InitArraySize;
 
   /// DT_FINI.

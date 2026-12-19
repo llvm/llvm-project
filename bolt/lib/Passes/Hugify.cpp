@@ -40,7 +40,10 @@ Error HugePage::runOnFunctions(BinaryContext &BC) {
 
   const BinaryFunction *const Start =
       BC.getBinaryFunctionAtAddress(*BC.StartFunctionAddress);
-  assert(Start && "Entry point function not found");
+  if (!Start)
+    return createFatalBOLTError(
+        Twine("BOLT-ERROR: hugify requires a function at start address 0x") +
+        Twine::utohexstr(*BC.StartFunctionAddress) + "\n");
   const MCSymbol *StartSym = Start->getSymbol();
   InstructionListType Insts =
       BC.MIB->createSymbolTrampoline(StartSym, BC.Ctx.get());
