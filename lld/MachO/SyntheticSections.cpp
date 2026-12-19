@@ -2749,6 +2749,12 @@ static bool fitsInlineAddend(int64_t addend) {
   llvm_unreachable("unexpected chained fixup pointer format");
 }
 
+void ChainedFixupsSection::addRebases(
+    ArrayRef<SmallVector<Location, 0>> chunks) {
+  for (const SmallVector<Location, 0> &chunk : chunks)
+    locations.insert(locations.end(), chunk.begin(), chunk.end());
+}
+
 void ChainedFixupsSection::addBinding(const Symbol *sym,
                                       const InputSection *isec, uint64_t offset,
                                       int64_t addend, bool forceOutline) {

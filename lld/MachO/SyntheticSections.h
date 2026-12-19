@@ -818,6 +818,7 @@ public:
   void addRebase(const InputSection *isec, uint64_t offset) {
     locations.emplace_back(isec, offset);
   }
+  void addRebases(llvm::ArrayRef<llvm::SmallVector<Location, 0>> chunks);
   void addBinding(const Symbol *dysym, const InputSection *isec,
                   uint64_t offset, int64_t addend = 0,
                   bool forceOutline = false);
