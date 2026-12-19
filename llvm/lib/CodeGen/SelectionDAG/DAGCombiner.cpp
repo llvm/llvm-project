@@ -19064,8 +19064,8 @@ SDValue DAGCombiner::visitFREEZE(SDNode *N) {
       N0->getNumValues() != 1 || !N0->hasOneUse())
     return SDValue();
 
-  // TOOD: we should always allow multiple operands, however this increases the
-  // likelihood of infinite loops due to the ReplaceAllUsesOfValueWith call
+  // TODO: we should always allow multiple operands, however this increases the
+  // likelihood of infinite loops due to the ReplaceAllOtherUsesOfValueWith call
   // below causing later nodes that share frozen operands to fold again and no
   // longer being able to confirm other operands are not poison due to recursion
   // depth limits on isGuaranteedNotToBeUndefOrPoison.
@@ -19118,6 +19118,10 @@ SDValue DAGCombiner::visitFREEZE(SDNode *N) {
   // it could create undef or poison due to it's poison-generating flags.
   // So not finding any maybe-poison operands is fine.
 
+  // CSE can merge N into another freeze. Keep a handle so we can
+  // still check the operands of the node being frozen.
+  HandleSDNode Freeze(SDValue(N, 0));
+  unsigned NumOps = N0.getNumOperands();
   for (unsigned OpNo : MaybePoisonOperandNumbers) {
     // N0 can mutate during iteration, so make sure to refetch the maybe poison
     // operands via the operand numbers. The typical scenario is that we have
@@ -19127,28 +19131,43 @@ SDValue DAGCombiner::visitFREEZE(SDNode *N) {
     //   t184: i32 = ctlz_zero_poison t181
     //   t268: i32 = select_cc t181, Constant:i32<0>, t184, t186, setne:ch
     // When freezing the t181 operand we get t262 back, and then the
-    // ReplaceAllUsesOfValueWith call will not only replace t181 by t262, but
-    // also recursively replace t184 by t150.
+    // ReplaceAllOtherUsesOfValueWith call will not only replace t181 by t262,
+    // but also recursively replace t184 by t150.
     SDValue MaybePoisonOperand = N->getOperand(0).getOperand(OpNo);
     // Don't replace every single UNDEF everywhere with frozen UNDEF, though.
     if (MaybePoisonOperand.isUndef())
       continue;
-    // First, freeze each offending operand.
-    SDValue FrozenMaybePoisonOperand = DAG.getFreeze(MaybePoisonOperand);
-    // Then, change all other uses of unfrozen operand to use frozen operand.
-    DAG.ReplaceAllUsesOfValueWith(MaybePoisonOperand, FrozenMaybePoisonOperand);
-    if (FrozenMaybePoisonOperand.getOpcode() == ISD::FREEZE &&
-        FrozenMaybePoisonOperand.getOperand(0) == FrozenMaybePoisonOperand) {
-      // But, that also updated the use in the freeze we just created, thus
-      // creating a cycle in a DAG. Let's undo that by mutating the freeze.
-      DAG.UpdateNodeOperands(FrozenMaybePoisonOperand.getNode(),
-                             MaybePoisonOperand);
-    }
+    SDValue F = DAG.getFreeze(MaybePoisonOperand);
+    // Skip the freeze itself to avoid creating a cycle in the DAG.
+    if (F != MaybePoisonOperand)
+      DAG.ReplaceAllOtherUsesOfValueWith(MaybePoisonOperand, F, F.getNode());
 
-    // This node has been merged with another.
-    if (N->getOpcode() == ISD::DELETED_NODE)
-      return SDValue(N, 0);
+    if (Freeze.getValue().getNode() != N)
+      break;
   }
+
+  // Check all frozen operands, including pre-existing freezes. Replacing
+  // uses of one operand can cause CSE to introduce new unfrozen uses of
+  // an operand we already checked, so repeat until nothing changes.
+  // Only CSE can reintroduce such uses. The loop terminates because each
+  // merge removes a node and the loop creates no new nodes.
+  bool Changed;
+  do {
+    Changed = false;
+    for (unsigned I = 0; I != NumOps; ++I) {
+      SDValue F = Freeze.getValue().getOperand(0).getOperand(I);
+      if (F.getOpcode() != ISD::FREEZE)
+        continue;
+      SDValue Op = F.getOperand(0);
+      if (Op.isUndef() || Op.getOpcode() == ISD::FREEZE || Op.hasOneUse())
+        continue;
+      DAG.ReplaceAllOtherUsesOfValueWith(Op, F, F.getNode());
+      Changed = true;
+    }
+  } while (Changed);
+
+  if (Freeze.getValue().getNode() != N)
+    return SDValue(N, 0);
 
   assert(N->getOpcode() != ISD::DELETED_NODE && "Node was deleted!");
 
