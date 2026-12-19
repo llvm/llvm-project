@@ -8,6 +8,7 @@
 
 #include "NSString.h"
 
+#include "Plugins/LanguageRuntime/ObjC/GNUstepObjCRuntime/GNUstepObjCRuntime.h"
 #include "lldb/DataFormatters/FormattersHelpers.h"
 #include "lldb/DataFormatters/StringPrinter.h"
 #include "lldb/Target/Language.h"
@@ -44,6 +45,9 @@ bool lldb_private::formatters::NSStringSummaryProvider(
   ObjCLanguageRuntime *runtime = ObjCLanguageRuntime::Get(*process_sp);
 
   if (!runtime)
+    return false;
+  // This reads Apple's Foundation layout, which gnustep-base does not share.
+  if (llvm::isa<GNUstepObjCRuntime>(runtime))
     return false;
 
   ObjCLanguageRuntime::ClassDescriptorSP descriptor(
