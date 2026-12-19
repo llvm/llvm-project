@@ -2217,17 +2217,9 @@ SPIRVNonSemanticDebugHandler::resolveDebugLocTarget(const MachineInstr *MI) {
 }
 
 void SPIRVNonSemanticDebugHandler::resolveDebugRecord(
-    const MachineInstr &MI, const MachineInstr *LastEmitted,
-    const MachineDominatorTree &DomTree) {
+    const MachineInstr &MI, const MachineDominatorTree &DomTree) {
   SPIRV::ModuleAnalysisInfo &MAI = *CurrentMAI;
   const MachineFunction &MF = *MI.getMF();
-
-  // A record sits at its own position, except in a merge region: nothing may
-  // be emitted between a merge and its terminator, so it belongs ahead of the
-  // merge.
-  const MachineInstr *Anchor =
-      LastEmitted && isMergeInstruction(LastEmitted->getOpcode()) ? LastEmitted
-                                                                  : &MI;
 
   // A #dbg_declare reaches Machine IR as an indirect DBG_VALUE. Its storage is
   // an OpVariable (or OpUntypedVariableKHR) in the entry block, so it is in the
@@ -2236,13 +2228,12 @@ void SPIRVNonSemanticDebugHandler::resolveDebugRecord(
           getDebugDeclareStorageReg(MI, AllowDebugDeclareUntypedVariable)) {
     MCRegister StorageReg = MAI.getRegisterAlias(&MF, *LocReg);
     if (StorageReg.isValid())
-      placeRecord(SPIRV::NonSemanticExtInst::DebugDeclare, MI, StorageReg,
-                  Anchor);
+      placeRecord(SPIRV::NonSemanticExtInst::DebugDeclare, MI, StorageReg);
     return;
   }
 
   if (std::optional<MCRegister> ConstReg = getConstantValueReg(MI)) {
-    placeRecord(SPIRV::NonSemanticExtInst::DebugValue, MI, *ConstReg, Anchor);
+    placeRecord(SPIRV::NonSemanticExtInst::DebugValue, MI, *ConstReg);
     return;
   }
 
@@ -2264,7 +2255,7 @@ void SPIRVNonSemanticDebugHandler::resolveDebugRecord(
   const MachineInstr *Def = MF.getRegInfo().getUniqueVRegDef(*ValReg);
   if (ModuleScopeIds.contains(ValueReg) ||
       (isEmitted(Def, MAI) && DomTree.dominates(Def, &MI)))
-    placeRecord(SPIRV::NonSemanticExtInst::DebugValue, MI, ValueReg, Anchor);
+    placeRecord(SPIRV::NonSemanticExtInst::DebugValue, MI, ValueReg);
 }
 
 void SPIRVNonSemanticDebugHandler::analyzeDebugRecords(
@@ -2276,30 +2267,24 @@ void SPIRVNonSemanticDebugHandler::analyzeDebugRecords(
   std::optional<MachineDominatorTree> DomTree;
 
   for (const MachineBasicBlock &MBB : MF) {
-    const MachineInstr *LastEmitted = nullptr;
     for (const MachineInstr &MI : MBB) {
-      if (MI.isDebugValueLike()) {
-        if (!DomTree)
-          DomTree.emplace(const_cast<MachineFunction &>(MF));
-        resolveDebugRecord(MI, LastEmitted, *DomTree);
-      }
-
-      if (isEmitted(&MI, *CurrentMAI))
-        LastEmitted = &MI;
+      if (!MI.isDebugValueLike())
+        continue;
+      if (!DomTree)
+        DomTree.emplace(const_cast<MachineFunction &>(MF));
+      resolveDebugRecord(MI, *DomTree);
     }
   }
 }
 
 void SPIRVNonSemanticDebugHandler::placeRecord(
     SPIRV::NonSemanticExtInst::NonSemanticExtInst Opcode,
-    const MachineInstr &MI, MCRegister LocationReg,
-    const MachineInstr *Anchor) {
-  Records[Anchor].push_back({&MI, Opcode, LocationReg});
+    const MachineInstr &MI, MCRegister LocationReg) {
+  Records[&MI].push_back({&MI, Opcode, LocationReg});
 }
 
-void SPIRVNonSemanticDebugHandler::emitAnalyzedRecords(
-    const MachineInstr *Anchor) {
-  auto It = Records.find(Anchor);
+void SPIRVNonSemanticDebugHandler::emitAnalyzedRecords(const MachineInstr *MI) {
+  auto It = Records.find(MI);
   if (It == Records.end())
     return;
   for (const DebugRecord &R : It->second)

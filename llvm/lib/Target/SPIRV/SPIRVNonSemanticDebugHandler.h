@@ -296,8 +296,8 @@ class SPIRVNonSemanticDebugHandler : public DebugHandlerBase {
     MCRegister LocationReg; ///< The Variable or Value operand.
   };
 
-  // Records to emit before their anchor is printed, built once per function by
-  // analyzeDebugRecords() and only read afterwards.
+  // Records to emit when the DBG_VALUE they come from is printed, built once
+  // per function by analyzeDebugRecords() and only read afterwards.
   DenseMap<const MachineInstr *, SmallVector<DebugRecord>> Records;
 
   /// Resolve each NSDI option from its command-line flag, falling back to the
@@ -613,24 +613,20 @@ private:
   /// emission is unbuffered, so it is settled here rather than while printing.
   void analyzeDebugRecords(const MachineFunction &MF);
 
-  /// Place the single record \p MI. \p LastEmitted is the nearest preceding
-  /// instruction in this block that reaches the output, or null when there is
-  /// none.
+  /// Place the single record \p MI.
   ///
   /// Places nothing when this backend cannot name the record: an unavailable
   /// location, a declare whose storage is not an \c OpVariable, a constant
   /// with no module-scope id, a physical register, a variadic value, an
   /// instruction reference, or a definition that does not dominate \p MI.
   void resolveDebugRecord(const MachineInstr &MI,
-                          const MachineInstr *LastEmitted,
                           const MachineDominatorTree &DomTree);
 
-  /// Store \p MI on \p Anchor, to emit before \p Anchor is printed.
+  /// Store the record for \p MI, to emit when \p MI is printed.
   void placeRecord(SPIRV::NonSemanticExtInst::NonSemanticExtInst Opcode,
-                   const MachineInstr &MI, MCRegister LocationReg,
-                   const MachineInstr *Anchor);
+                   const MachineInstr &MI, MCRegister LocationReg);
 
-  void emitAnalyzedRecords(const MachineInstr *Anchor);
+  void emitAnalyzedRecords(const MachineInstr *MI);
 
   /// The \c OpConstant id for the constant \p MI assigns, or \c std::nullopt
   /// when \p MI assigns no constant this backend emitted.
