@@ -513,6 +513,12 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     Known =
         ComputeForArm(Op->getOperand(1), /*Invert=*/false)
             .intersectWith(ComputeForArm(Op->getOperand(2), /*Invert=*/true));
+
+    // With nsz, the sign of a zero operand may be flipped, so a zero result
+    // may have either sign.
+    if (const auto *FPOp = dyn_cast<FPMathOperator>(Op))
+      if (FPOp->hasNoSignedZeros() && !Known.isKnownNever(fcZero))
+        Known |= KnownFPClass(fcZero);
     break;
   }
   case Instruction::Load: {
@@ -1602,6 +1608,12 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
           break;
       }
     }
+
+    // With nsz, the sign of a zero incoming value may be flipped, so a zero
+    // result may have either sign.
+    if (const auto *FPOp = dyn_cast<FPMathOperator>(Op))
+      if (FPOp->hasNoSignedZeros() && !Known.isKnownNever(fcZero))
+        Known |= KnownFPClass(fcZero);
 
     // Look for the case of a for loop which has a positive
     // initial value and is incremented by a squared value.
