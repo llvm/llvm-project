@@ -89,15 +89,15 @@ public:
 private:
   void segregate(size_t begin, size_t end, uint32_t eqClassBase, bool constant);
 
-  bool constantEq(const InputSection *a, ArrayRef<Rela> relsA,
-                  const InputSection *b, ArrayRef<Rela> relsB);
+  bool constantEq(const InputSection *a, ArrayRef<Elf_Rela> relsA,
+                  const InputSection *b, ArrayRef<Elf_Rela> relsB);
 
-  void hashRelocs(const InputSection &sec, ArrayRef<Rela> rels, uint64_t &h,
+  void hashRelocs(const InputSection &sec, ArrayRef<Elf_Rela> rels, uint64_t &h,
                   SmallVectorImpl<uint32_t> &edges, uint32_t eqClassBase);
-  ArrayRef<Rela> getRelas(const InputSection *s) const;
+  ArrayRef<Elf_Rela> getRelas(const InputSection *s) const;
 
-  bool variableEq(const InputSection *a, ArrayRef<Rela> relsA,
-                  const InputSection *b, ArrayRef<Rela> relsB);
+  bool variableEq(const InputSection *a, ArrayRef<Elf_Rela> relsA,
+                  const InputSection *b, ArrayRef<Elf_Rela> relsB);
 
   bool equalsConstant(const InputSection *a, const InputSection *b);
   bool equalsVariable(const InputSection *a, const InputSection *b);
@@ -114,8 +114,8 @@ private:
 
   // Relocations of sections whose tables are not ELF64LE RELA read in place,
   // decoded once by run() for the many comparisons.
-  DenseMap<const InputSection *, ArrayRef<Rela>> decodedRelas;
-  SmallVector<SmallVector<Rela, 0>, 0> decodedStorage;
+  DenseMap<const InputSection *, ArrayRef<Elf_Rela>> decodedRelas;
+  SmallVector<SmallVector<Elf_Rela, 0>, 0> decodedStorage;
 
   // We repeat the main loop while `Repeat` is true.
   std::atomic<bool> repeat;
@@ -159,8 +159,8 @@ static bool isEligible(InputSection *s) {
 
   // Don't merge writable sections. .data.rel.ro sections are marked as writable
   // but are semantically read-only.
-  if ((s->flags & SHF_WRITE) && s->name != ".data.rel.ro" &&
-      !s->name.starts_with(".data.rel.ro."))
+  if ((s->flags & SHF_WRITE) && s->name() != ".data.rel.ro" &&
+      !s->name().starts_with(".data.rel.ro."))
     return false;
 
   // SHF_LINK_ORDER sections are ICF'd as a unit with their dependent sections,
@@ -176,13 +176,13 @@ static bool isEligible(InputSection *s) {
 
   // .init and .fini contains instructions that must be executed to initialize
   // and finalize the process. They cannot and should not be merged.
-  if (s->name == ".init" || s->name == ".fini")
+  if (s->name() == ".init" || s->name() == ".fini")
     return false;
 
   // A user program may enumerate sections named with a C identifier using
   // __start_* and __stop_* symbols. We cannot ICF any such sections because
   // that could change program semantics.
-  if (isValidCIdentifier(s->name))
+  if (isValidCIdentifier(s->name()))
     return false;
 
   return true;
@@ -252,8 +252,8 @@ static std::optional<uint64_t> getMergeOffset(const Defined &d,
 }
 
 // Compare two lists of relocations.
-bool ICF::constantEq(const InputSection *secA, ArrayRef<Rela> ra,
-                     const InputSection *secB, ArrayRef<Rela> rb) {
+bool ICF::constantEq(const InputSection *secA, ArrayRef<Elf_Rela> ra,
+                     const InputSection *secB, ArrayRef<Elf_Rela> rb) {
   if (ra.size() != rb.size())
     return false;
   auto rai = ra.begin(), rae = ra.end(), rbi = rb.begin();
@@ -284,9 +284,9 @@ bool ICF::constantEq(const InputSection *secA, ArrayRef<Rela> ra,
     if (da->section->kind() != db->section->kind())
       return false;
 
-    // Relocations referring to InputSections are constant-equal if their
+    // Relocations referring to direct sections are constant-equal if their
     // section offsets are equal.
-    if (isa<InputSection>(da->section)) {
+    if (da->section->isDirectToOS()) {
       if (da->value + addA == db->value + addB)
         continue;
       return false;
@@ -311,9 +311,10 @@ bool ICF::constantEq(const InputSection *secA, ArrayRef<Rela> ra,
 
 // Hash what constantEq compares, plus the class of a non-candidate target,
 // which never changes. Candidate targets are recorded as edges instead.
-void ICF::hashRelocs(const InputSection &sec, ArrayRef<Rela> rels, uint64_t &h,
-                     SmallVectorImpl<uint32_t> &edges, uint32_t eqClassBase) {
-  for (const Rela &rel : rels) {
+void ICF::hashRelocs(const InputSection &sec, ArrayRef<Elf_Rela> rels,
+                     uint64_t &h, SmallVectorImpl<uint32_t> &edges,
+                     uint32_t eqClassBase) {
+  for (const Elf_Rela &rel : rels) {
     h = mix(h, rel.r_offset);
     h = mix(h, rel.getType(ctx.arg.isMips64EL));
     uint64_t addend = rel.r_addend;
@@ -329,8 +330,8 @@ void ICF::hashRelocs(const InputSection &sec, ArrayRef<Rela> rels, uint64_t &h,
       continue;
     }
     h = mix(h, d->value + addend);
-    auto *is = dyn_cast_or_null<InputSection>(d->section);
-    if (!is)
+    InputSection *is = d->section;
+    if (!is || !is->isDirectToOS())
       continue;
     // A candidate's eqClass[0] - eqClassBase is its index in sections.
     if (is->eqClass[0] >= eqClassBase)
@@ -340,11 +341,11 @@ void ICF::hashRelocs(const InputSection &sec, ArrayRef<Rela> rels, uint64_t &h,
   }
 }
 
-ArrayRef<Rela> ICF::getRelas(const InputSection *s) const {
+ArrayRef<Elf_Rela> ICF::getRelas(const InputSection *s) const {
   if (!decodedRelas.empty())
     if (auto it = decodedRelas.find(s); it != decodedRelas.end())
       return it->second;
-  SmallVector<Rela, 0> unused;
+  SmallVector<Elf_Rela, 0> unused;
   return s->relas(unused);
 }
 
@@ -361,7 +362,7 @@ bool ICF::equalsConstant(const InputSection *a, const InputSection *b) {
 
   // A REL addend is in the contents and a RELA one is not, so equal contents
   // do not mean equal addends.
-  ArrayRef<Rela> ra = getRelas(a), rb = getRelas(b);
+  ArrayRef<Elf_Rela> ra = getRelas(a), rb = getRelas(b);
   if (a->implicitAddends != b->implicitAddends && !ra.empty() && !rb.empty())
     return false;
   return constantEq(a, ra, b, rb);
@@ -369,8 +370,8 @@ bool ICF::equalsConstant(const InputSection *a, const InputSection *b) {
 
 // Compare two lists of relocations. Returns true if all pairs of
 // relocations point to the same section in terms of ICF.
-bool ICF::variableEq(const InputSection *secA, ArrayRef<Rela> ra,
-                     const InputSection *secB, ArrayRef<Rela> rb) {
+bool ICF::variableEq(const InputSection *secA, ArrayRef<Elf_Rela> ra,
+                     const InputSection *secB, ArrayRef<Elf_Rela> rb) {
   assert(ra.size() == rb.size());
 
   auto rai = ra.begin(), rae = ra.end(), rbi = rb.begin();
@@ -384,13 +385,11 @@ bool ICF::variableEq(const InputSection *secA, ArrayRef<Rela> ra,
     auto *da = cast<Defined>(&sa);
     auto *db = cast<Defined>(&sb);
 
-    // We already dealt with absolute and non-InputSection symbols in
-    // constantEq, and for InputSections we have already checked everything
-    // except the equivalence class.
-    auto *x = dyn_cast_or_null<InputSection>(da->section);
-    if (!x)
+    // constantEq has dealt with absolute symbols and merge sections. For direct
+    // sections, it has checked everything except the equivalence class.
+    InputSection *x = da->section, *y = db->section;
+    if (!x || !x->isDirectToOS())
       continue;
-    auto *y = cast<InputSection>(db->section);
 
     // Sections that are in the special equivalence class 0, can never be the
     // same in terms of the equivalence class.
@@ -481,7 +480,7 @@ void ICF::run() {
   // unique IDs to ineligible sections. Use eqClassBase as the base for class
   // IDs. Each ineligible section belongs to an equivalence class of its own.
   constexpr size_t chunkSize = 1024;
-  ArrayRef<InputSectionBase *> inputs = ctx.inputSections;
+  ArrayRef<InputSection *> inputs = ctx.inputSections;
   size_t numInputChunks = divideCeil(inputs.size(), chunkSize);
   auto chunkRange = [&](size_t c, size_t total) {
     auto begin = c * chunkSize;
@@ -493,8 +492,8 @@ void ICF::run() {
     auto [begin, end] = chunkRange(c, inputs.size());
     uint32_t n = 0;
     for (size_t i = begin; i != end; ++i) {
-      auto *s = dyn_cast<InputSection>(inputs[i]);
-      if (!s)
+      InputSection *s = inputs[i];
+      if (!s->isDirectToOS())
         continue;
       if (isEligible(s)) {
         s->eqClass[0] = eqClassBase;
@@ -521,8 +520,8 @@ void ICF::run() {
     auto [begin, end] = chunkRange(c, inputs.size());
     auto idx = firstIdx[c];
     for (size_t i = begin; i != end; ++i) {
-      auto *s = dyn_cast<InputSection>(inputs[i]);
-      if (s && s->eqClass[0] == eqClassBase) {
+      InputSection *s = inputs[i];
+      if (s->isDirectToOS() && s->eqClass[0] == eqClassBase) {
         s->eqClass[0] += idx;
         sections[idx++] = s;
       }
@@ -537,7 +536,8 @@ void ICF::run() {
   SmallVector<uint32_t, 0> edgeEnd(numSections, llvm::for_overwrite);
   SmallVector<SmallVector<uint32_t, 0>, 0> chunkEdges(numChunks);
   SmallVector<
-      SmallVector<std::pair<const InputSection *, SmallVector<Rela, 0>>, 0>, 0>
+      SmallVector<std::pair<const InputSection *, SmallVector<Elf_Rela, 0>>, 0>,
+      0>
       chunkDecoded(numChunks);
   parallelFor(0, numChunks, [&](size_t c) {
     SmallVectorImpl<uint32_t> &edges = chunkEdges[c];
@@ -545,8 +545,8 @@ void ICF::run() {
     for (size_t i = begin; i != end; ++i) {
       InputSection *s = sections[i];
       uint64_t h = xxh3_64bits(s->content());
-      SmallVector<Rela, 0> storage;
-      ArrayRef<Rela> rels = s->relas(storage);
+      SmallVector<Elf_Rela, 0> storage;
+      ArrayRef<Elf_Rela> rels = s->relas(storage);
       hashRelocs(*s, rels, h, edges, eqClassBase);
       if (!storage.empty())
         chunkDecoded[c].emplace_back(s, std::move(storage));
@@ -617,19 +617,25 @@ void ICF::run() {
       // At this point we know sections merged are fully identical and hence
       // we want to remove duplicate implicit dependencies such as link order
       // and relocation sections.
-      for (InputSection *isec : sections[i]->dependentSections)
+      for (InputSection *isec : sections[i]->dependentSections())
         isec->markDead();
     }
+  });
+
+  // Switch the active member from eqClass to outSecOff.
+  parallelForEach(ctx.inputSections, [](InputSection *sec) {
+    if (!sec->folded)
+      sec->outSecOff = 0;
   });
 
   // Print classes in input order, independent of the hash.
   if (ctx.arg.printIcfSections) {
     DenseMap<InputSection *, SmallVector<InputSection *, 0>> folded;
-    for (InputSectionBase *sec : ctx.inputSections)
-      if (auto *s = dyn_cast<InputSection>(sec); s && s->repl != s)
-        folded[s->repl].push_back(s);
-    for (InputSectionBase *sec : ctx.inputSections) {
-      auto it = folded.find(dyn_cast<InputSection>(sec));
+    for (InputSection *sec : ctx.inputSections)
+      if (sec->folded)
+        folded[sec->keptSec].push_back(sec);
+    for (InputSection *sec : ctx.inputSections) {
+      auto it = folded.find(sec);
       if (it == folded.end())
         continue;
       Msg(ctx) << "selected section " << sec;
@@ -641,11 +647,10 @@ void ICF::run() {
   // Change Defined symbol's section field to the canonical one.
   auto fold = [](Symbol *sym) {
     if (auto *d = dyn_cast<Defined>(sym))
-      if (auto *sec = dyn_cast_or_null<InputSection>(d->section))
-        if (sec->repl != d->section) {
-          d->section = sec->repl;
-          d->folded = true;
-        }
+      if (d->section && d->section->folded) {
+        d->section = d->section->keptSec;
+        d->folded = true;
+      }
   };
   parallelForEach(ctx.symtab->getSymbols(), fold);
   parallelForEach(ctx.objectFiles, [&](ELFFileBase *file) {

@@ -11970,7 +11970,7 @@ SDValue DAGCombiner::visitSRA(SDNode *N) {
     if (ConstantSDNode *AddC = isConstOrConstSplat(N0.getOperand(1))) {
       const APInt &ShAmt = N1C->getAPIntValue();
       const APInt &AddVal = AddC->getAPIntValue();
-      if (ShAmt.ult(AddVal.countr_zero())) {
+      if (ShAmt.ule(AddVal.countr_zero())) {
         SDNodeFlags ShiftFlags = N->getFlags();
         SDValue NewSra =
             DAG.getNode(ISD::SRA, DL, VT, N0.getOperand(0), N1, ShiftFlags);
@@ -12260,7 +12260,7 @@ SDValue DAGCombiner::visitSRL(SDNode *N) {
     if (ConstantSDNode *AddC = isConstOrConstSplat(N0.getOperand(1))) {
       const APInt &ShAmt = N1C->getAPIntValue();
       const APInt &AddVal = AddC->getAPIntValue();
-      if (ShAmt.ult(AddVal.countr_zero())) {
+      if (ShAmt.ule(AddVal.countr_zero())) {
         SDNodeFlags ShiftFlags = N->getFlags();
         SDValue NewSrl =
             DAG.getNode(ISD::SRL, DL, VT, N0.getOperand(0), N1, ShiftFlags);
@@ -15208,9 +15208,10 @@ SDValue DAGCombiner::visitVSELECT(SDNode *N) {
               // If the RHS is a constant we have to reverse the const
               // canonicalization.
               // x > C-1 ? x+-C : 0 --> usubsat x, C
+              // This doesn't hold for C = 0, where x > -1 is never true.
               auto MatchUSUBSAT = [](ConstantSDNode *Op, ConstantSDNode *Cond) {
                 return (!Op && !Cond) ||
-                       (Op && Cond &&
+                       (Op && Cond && !Op->isZero() &&
                         Cond->getAPIntValue() == (-Op->getAPIntValue() - 1));
               };
               if (SatCC == ISD::SETUGT && Other.getOpcode() == ISD::ADD &&
@@ -32200,6 +32201,32 @@ SDValue DAGCombiner::SimplifySelectCC(const SDLoc &DL, SDValue N0, SDValue N1,
       unsigned BitIdx = ConstAndRHS->getAPIntValue().logBase2();
       if (SDValue Mask = getSingleBitTestMask(DAG, SDLoc(N0), AndLHS, BitIdx))
         return DAG.getNode(ISD::AND, DL, VT, Mask, N3);
+    }
+  }
+
+  // Likewise for a bit test extracted from a vector AND:
+  //   (select_cc seteq (extract_vector_elt (and x, y), i), 0, 0, A)
+  //   (select_cc setne (extract_vector_elt (and x, y), i), 0, A, 0)
+  // Keep a zero-extended SETNE as a single-bit value.
+  if (CmpOpVT == VT && isNullConstant(N1) &&
+      ((CC == ISD::SETEQ && isNullConstant(N2)) ||
+       (CC == ISD::SETNE && isNullConstant(N3) && !(N2C && N2C->isOne())))) {
+    SDValue X, Masks;
+    uint64_t Lane;
+    auto MaskVector = m_Value(Masks, m_SpecificOpc<ISD::BUILD_VECTOR>());
+    if (sd_match(N0, m_ExtractElt(m_And(m_Value(X), MaskVector),
+                                  m_ConstInt(Lane))) &&
+        X.getValueType().getVectorElementType() == VT &&
+        Lane < Masks.getNumOperands()) {
+      auto *C = dyn_cast<ConstantSDNode>(Masks.getOperand(Lane));
+      if (C && C->getAPIntValue().getBitWidth() == VT.getSizeInBits() &&
+          C->getAPIntValue().isPowerOf2()) {
+        SDValue Elt = DAG.getExtractVectorElt(DL, VT, X, Lane);
+        if (SDValue Mask = getSingleBitTestMask(DAG, DL, Elt,
+                                                C->getAPIntValue().logBase2()))
+          return DAG.getNode(ISD::AND, DL, VT, Mask,
+                             DAG.getFreeze(CC == ISD::SETEQ ? N3 : N2));
+      }
     }
   }
 

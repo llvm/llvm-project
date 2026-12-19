@@ -134,7 +134,7 @@ public:
   void ActOnVariableDeclarator(VarDecl *VD);
   bool ActOnUninitializedVarDecl(VarDecl *D);
   void ActOnEndOfTranslationUnit(TranslationUnitDecl *TU);
-  bool ActOnResourceMemberAccessExpr(MemberExpr *ME);
+  bool CheckResourceArrayAccess(const Expr *E);
   void CheckEntryPoint(FunctionDecl *FD);
 
   // Return true if everything is ok; returns false if there was an error.

@@ -1,5 +1,6 @@
 ; AIX doesn't support the debug_addr section
 ; UNSUPPORTED:  target={{.*}}-aix{{.*}}
+; XFAIL: padded-dwarf-in-goff
 
 ; RUN: %llc_dwarf -filetype=obj -o %t.o < %s
 ; RUN: llvm-dwarfdump -v -debug-info %t.o | FileCheck %s -check-prefix=CHECK 

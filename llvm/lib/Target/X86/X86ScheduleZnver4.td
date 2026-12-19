@@ -1089,30 +1089,49 @@ def Zn4WriteVecOpMaskKRMov : SchedWriteRes<[Zn4FPOpMask4]> {
 }
 def : InstRW<[Zn4WriteVecOpMaskKRMov], (instrs KMOVBkr, KMOVDkr, KMOVQkr, KMOVWkr)>;
 
-// 128-bit VALIGN
-def Zn4WriteXMMVecALU2Slow : SchedWriteRes<[Zn4FPVAdd12]> {
+// VALIGND/Q: latency and throughput from llvm-exegesis, matching uops.info.
+def Zn4WriteVALIGNX : SchedWriteRes<[Zn4FPVAdd12]> {
   let Latency = 2;
   let ReleaseAtCycles = [1];
   let NumMicroOps = 1;
 }
+def : InstRW<[Zn4WriteVALIGNX], (instregex "^VALIGN(D|Q)Z128rri(k|kz)?$")>;
 
-// 256-bit VALIGN
-def Zn4WriteYMMVecALU2Slow : SchedWriteRes<[Zn4FPVAdd12]> {
-  let Latency = 3;
+def Zn4WriteVALIGNXLd : SchedWriteRes<[Zn4AGU012, Zn4Load, Zn4FPVAdd12]> {
+  let Latency = !add(Znver4Model.VecLoadLatency, Zn4WriteVALIGNX.Latency);
+  let ReleaseAtCycles = [1, 1, 1];
+  let NumMicroOps = 1;
+}
+def : InstRW<[Zn4WriteVALIGNXLd], (instregex "^VALIGN(D|Q)Z128rmb?i(k|kz)?$")>;
+
+def Zn4WriteVALIGNY : SchedWriteRes<[Zn4FPVAdd12]> {
+  let Latency = 4;
   let ReleaseAtCycles = [1];
   let NumMicroOps = 1;
 }
+def : InstRW<[Zn4WriteVALIGNY], (instregex "^VALIGN(D|Q)Z256rri(k|kz)?$")>;
 
-// 512-bit VALIGN
-def Zn4WriteZMMVecALU2Slow : SchedWriteRes<[Zn4FPVAdd12]> {
-  let Latency = 4;
+def Zn4WriteVALIGNYLd : SchedWriteRes<[Zn4AGU012, Zn4Load, Zn4FPVAdd12]> {
+  let Latency = !add(Znver4Model.VecLoadLatency, Zn4WriteVALIGNY.Latency);
+  let ReleaseAtCycles = [1, 1, 1];
+  let NumMicroOps = 1;
+}
+def : InstRW<[Zn4WriteVALIGNYLd], (instregex "^VALIGN(D|Q)Z256rmb?i(k|kz)?$")>;
+
+// 512-bit is double-pumped.
+def Zn4WriteVALIGNZ : SchedWriteRes<[Zn4FPVAdd12]> {
+  let Latency = 5;
   let ReleaseAtCycles = [2];
   let NumMicroOps = 1;
 }
+def : InstRW<[Zn4WriteVALIGNZ], (instregex "^VALIGN(D|Q)Zrri(k|kz)?$")>;
 
-def : InstRW<[Zn4WriteXMMVecALU2Slow], (instrs VALIGNDZrri, VALIGNQZrri)>;
-def : InstRW<[Zn4WriteYMMVecALU2Slow], (instrs VALIGNDZ128rri, VALIGNQZ128rri)>;
-def : InstRW<[Zn4WriteZMMVecALU2Slow], (instrs VALIGNDZ256rri, VALIGNQZ256rri)>;
+def Zn4WriteVALIGNZLd : SchedWriteRes<[Zn4AGU012, Zn4Load, Zn4FPVAdd12]> {
+  let Latency = !add(Znver4Model.VecLoadLatency, Zn4WriteVALIGNZ.Latency);
+  let ReleaseAtCycles = [1, 1, 2];
+  let NumMicroOps = 1;
+}
+def : InstRW<[Zn4WriteVALIGNZLd], (instregex "^VALIGN(D|Q)Zrmb?i(k|kz)?$")>;
 
 defm : Zn4WriteResYMMPair<WriteVecALUY, [Zn4FPVAdd0123], 1, [1], 1>; // Vector integer ALU op, no logicals (YMM).
 

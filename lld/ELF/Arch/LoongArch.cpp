@@ -37,11 +37,8 @@ public:
   RelExpr getRelExpr(RelType type, const Symbol &s,
                      const uint8_t *loc) const override;
   bool usesOnlyLowPageBits(RelType type) const override;
-  void scanSectionImpl(InputSectionBase &, ArrayRef<ELF64LE::Rela>,
-                       unsigned shard);
-  void scanSection(InputSectionBase &sec, unsigned shard) override {
-    elf::scanSection1(*this, sec, shard);
-  }
+  void scanSectionImpl(InputSection &, ArrayRef<Elf_Rela>,
+                       unsigned shard) override;
   void relocate(uint8_t *loc, const Relocation &rel,
                 uint64_t val) const override;
   bool relaxOnce(int pass) const override;
@@ -478,8 +475,8 @@ bool LoongArch::usesOnlyLowPageBits(RelType type) const {
   }
 }
 
-void LoongArch::scanSectionImpl(InputSectionBase &sec,
-                                ArrayRef<ELF64LE::Rela> rels, unsigned shard) {
+void LoongArch::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
+                                unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
   for (auto it = rels.begin(); it != rels.end(); ++it) {
@@ -971,8 +968,8 @@ void LoongArch::relocate(uint8_t *loc, const Relocation &rel,
 // If the section alignment is > 4, advance `dot` to insert NOPs and synthesize
 // an ALIGN relocation. Otherwise, return false to use default handling.
 bool LoongArch::synthesizeAlignForInput(uint64_t &dot, InputSection *sec) {
-  SmallVector<ELF64LE::Rela, 0> storage;
-  ArrayRef<ELF64LE::Rela> rels = sec->relas(storage);
+  SmallVector<Elf_Rela, 0> storage;
+  ArrayRef<Elf_Rela> rels = sec->relas(storage);
   if (!baseSec) {
     // Record the first input section with RELAX relocations. We will synthesize
     // ALIGN relocations here.
@@ -988,7 +985,7 @@ bool LoongArch::synthesizeAlignForInput(uint64_t &dot, InputSection *sec) {
     // offset 0 from older assemblers do not suppress synthesis (e.g.
     // `.p2align 2; .option norelax; nop; .p2align 3` does not suppress
     // synthesized `.p2align 3`).
-    bool covered = llvm::any_of(rels, [&](const ELF64LE::Rela &rel) {
+    bool covered = llvm::any_of(rels, [&](const Elf_Rela &rel) {
       if (rel.r_offset != 0 || rel.getType(false) != R_LARCH_ALIGN)
         return false;
       return !sec->implicitAddends &&
@@ -1009,9 +1006,9 @@ bool LoongArch::synthesizeAlignForInput(uint64_t &dot, InputSection *sec) {
 template <class ELFT> void LoongArch::finalizeSynthesizeAligns() {
   // rels is read from the file, so rewrite the relocation section in place.
   auto *f = cast<ObjFile>(baseSec->file);
-  auto *relSec = cast<InputSection>(f->getSections()[baseSec->relSecIdx]);
-  SmallVector<ELF64LE::Rela, 0> storage;
-  ArrayRef<ELF64LE::Rela> rels = baseSec->relas(storage);
+  auto *relSec = f->getSections()[baseSec->relSecIdx];
+  SmallVector<Elf_Rela, 0> storage;
+  ArrayRef<Elf_Rela> rels = baseSec->relas(storage);
   baseSec = nullptr;
 
   // Allocate buffer for original and synthesized relocations in RELA format.
@@ -1092,6 +1089,7 @@ static bool isPairRelaxable(ArrayRef<Relocation> relocs, size_t i) {
 static void relaxPCHi20Lo12(Ctx &ctx, const InputSection &sec, size_t i,
                             uint64_t loc, Relocation &rHi20, Relocation &rLo12,
                             uint32_t &remove, uint32_t prevRemove) {
+  RelaxAux &aux = *sec.relaxAux();
   // check if the relocations are relaxable sequences.
   if (!((rHi20.type == R_LARCH_PCALA_HI20 &&
          rLo12.type == R_LARCH_PCALA_LO12) ||
@@ -1162,16 +1160,16 @@ static void relaxPCHi20Lo12(Ctx &ctx, const InputSection &sec, size_t i,
   if (prevRemove < 4)
     return;
 
-  sec.relaxAux->relocTypes[i] = R_LARCH_RELAX;
+  aux.relocTypes[i] = R_LARCH_RELAX;
   if (rHi20.type == R_LARCH_TLS_GD_PC_HI20)
-    sec.relaxAux->relocTypes[i + 2] = R_LARCH_TLS_GD_PCREL20_S2;
+    aux.relocTypes[i + 2] = R_LARCH_TLS_GD_PCREL20_S2;
   else if (rHi20.type == R_LARCH_TLS_LD_PC_HI20)
-    sec.relaxAux->relocTypes[i + 2] = R_LARCH_TLS_LD_PCREL20_S2;
+    aux.relocTypes[i + 2] = R_LARCH_TLS_LD_PCREL20_S2;
   else if (rHi20.type == R_LARCH_TLS_DESC_PC_HI20)
-    sec.relaxAux->relocTypes[i + 2] = R_LARCH_TLS_DESC_PCREL20_S2;
+    aux.relocTypes[i + 2] = R_LARCH_TLS_DESC_PCREL20_S2;
   else
-    sec.relaxAux->relocTypes[i + 2] = R_LARCH_PCREL20_S2;
-  sec.relaxAux->writes.push_back(insn(PCADDI, getD5(nextInsn), 0, 0));
+    aux.relocTypes[i + 2] = R_LARCH_PCREL20_S2;
+  aux.writes.push_back(insn(PCADDI, getD5(nextInsn), 0, 0));
   remove = 4;
 }
 
@@ -1188,6 +1186,7 @@ static void relaxPCHi20Lo12(Ctx &ctx, const InputSection &sec, size_t i,
 static void relaxMediumCall(Ctx &ctx, const InputSection &sec, size_t i,
                             uint64_t loc, Relocation &r, uint32_t &remove,
                             uint32_t prevRemove) {
+  RelaxAux &aux = *sec.relaxAux();
   const uint64_t dest =
       (r.expr == R_PLT_PC ? r.sym->getPltVA(ctx) : r.sym->getVA(ctx)) +
       r.addend;
@@ -1205,13 +1204,13 @@ static void relaxMediumCall(Ctx &ctx, const InputSection &sec, size_t i,
   const uint32_t nextInsn = read32le(sec.content().data() + r.offset + 4);
   if (getD5(nextInsn) == R_RA) {
     // convert jirl to bl
-    sec.relaxAux->relocTypes[i] = R_LARCH_B26;
-    sec.relaxAux->writes.push_back(insn(BL, 0, 0, 0));
+    aux.relocTypes[i] = R_LARCH_B26;
+    aux.writes.push_back(insn(BL, 0, 0, 0));
     remove = 4;
   } else if (getD5(nextInsn) == R_ZERO) {
     // convert jirl to b
-    sec.relaxAux->relocTypes[i] = R_LARCH_B26;
-    sec.relaxAux->writes.push_back(insn(B, 0, 0, 0));
+    aux.relocTypes[i] = R_LARCH_B26;
+    aux.writes.push_back(insn(B, 0, 0, 0));
     remove = 4;
   }
 }
@@ -1225,6 +1224,7 @@ static void relaxMediumCall(Ctx &ctx, const InputSection &sec, size_t i,
 //   addi/ld/st.w/d $rd, $tp, %le_lo12_r(sym)
 static void relaxTlsLe(Ctx &ctx, const InputSection &sec, size_t i,
                        uint64_t loc, Relocation &r, uint32_t &remove) {
+  RelaxAux &aux = *sec.relaxAux();
   uint64_t val = r.sym->getVA(ctx, r.addend);
   // Check if the val exceeds the range of addi/ld/st.
   if (!isInt<12>(val))
@@ -1233,12 +1233,12 @@ static void relaxTlsLe(Ctx &ctx, const InputSection &sec, size_t i,
   switch (r.type) {
   case R_LARCH_TLS_LE_HI20_R:
   case R_LARCH_TLS_LE_ADD_R:
-    sec.relaxAux->relocTypes[i] = R_LARCH_RELAX;
+    aux.relocTypes[i] = R_LARCH_RELAX;
     remove = 4;
     break;
   case R_LARCH_TLS_LE_LO12_R:
-    sec.relaxAux->writes.push_back(setJ5(currInsn, R_TP));
-    sec.relaxAux->relocTypes[i] = R_LARCH_TLS_LE_LO12_R;
+    aux.writes.push_back(setJ5(currInsn, R_TP));
+    aux.relocTypes[i] = R_LARCH_TLS_LE_LO12_R;
     break;
   }
 }
@@ -1246,7 +1246,7 @@ static void relaxTlsLe(Ctx &ctx, const InputSection &sec, size_t i,
 static bool relax(Ctx &ctx, int pass, InputSection &sec) {
   const uint64_t secAddr = sec.getVA();
   const MutableArrayRef<Relocation> relocs = sec.relocs();
-  auto &aux = *sec.relaxAux;
+  RelaxAux &aux = *sec.relaxAux();
   bool changed = false;
   ArrayRef<SymbolAnchor> sa = ArrayRef(aux.anchors);
   uint64_t delta = 0;
@@ -1353,7 +1353,7 @@ static bool relax(Ctx &ctx, int pass, InputSection &sec) {
   // Inform assignAddresses that the size has changed.
   if (!isUInt<32>(delta))
     Fatal(ctx) << "section size decrease is too large: " << delta;
-  sec.bytesDropped = delta;
+  sec.size = aux.origSize - delta;
   return changed;
 }
 
@@ -1690,7 +1690,7 @@ bool LoongArch::relaxOnce(int pass) const {
     if (!(osec->flags & SHF_EXECINSTR))
       continue;
     for (InputSection *sec : getInputSections(*osec, storage))
-      if (sec->relaxAux)
+      if (sec->relaxAux())
         changed |= relax(ctx, pass, *sec);
   }
   return changed;
@@ -1703,14 +1703,14 @@ void LoongArch::finalizeRelax(int passes) const {
     if (!(osec->flags & SHF_EXECINSTR))
       continue;
     for (InputSection *sec : getInputSections(*osec, storage)) {
-      if (!sec->relaxAux)
+      if (!sec->relaxAux())
         continue;
-      RelaxAux &aux = *sec->relaxAux;
+      RelaxAux &aux = *sec->relaxAux();
       if (!aux.relocDeltas)
         continue;
 
       MutableArrayRef<Relocation> rels = sec->relocs();
-      ArrayRef<uint8_t> old = sec->content();
+      ArrayRef<uint8_t> old(sec->content_, aux.origSize);
       size_t newSize = old.size() - aux.relocDeltas[rels.size() - 1];
       size_t writesIdx = 0;
       uint8_t *p = ctx.bAlloc.Allocate<uint8_t>(newSize);
@@ -1718,7 +1718,6 @@ void LoongArch::finalizeRelax(int passes) const {
       int64_t delta = 0;
       sec->content_ = p;
       sec->size = newSize;
-      sec->bytesDropped = 0;
 
       // Update section content: remove NOPs for R_LARCH_ALIGN and rewrite
       // instructions for relaxed relocations.

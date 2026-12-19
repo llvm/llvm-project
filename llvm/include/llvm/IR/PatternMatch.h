@@ -182,6 +182,10 @@ inline auto m_ConstantInt() { return m_Isa<ConstantInt>(); }
 /// Match an arbitrary ConstantFP and ignore it.
 inline auto m_ConstantFP() { return m_Isa<ConstantFP>(); }
 
+/// Match a null pointer, or a vector of null pointers (ConstantPointerNull).
+/// Unlike m_Zero(), this matches no integer or floating-point zero.
+inline auto m_NullPtr() { return m_Isa<ConstantPointerNull>(); }
+
 template <typename SPTy> struct ContainsMatchingVectorElement_match {
   SPTy SubPattern;
   ContainsMatchingVectorElement_match(const SPTy &SP) : SubPattern(SP) {}
