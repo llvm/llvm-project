@@ -22092,6 +22092,7 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
         }
       }
     }
+
     // If we plan to rewrite the tree in a smaller type, we will need to sign
     // extend the extracted value back to the original type. Here, we account
     // for the extract and the added cost of the sign extend if needed.
