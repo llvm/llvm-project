@@ -12,7 +12,7 @@
 //           class Alloc = allocator<pair<const Key, T>>>
 // class unordered_map
 
-// iterator insert(const_iterator p, const value_type& x);
+// iterator insert(const_iterator p, const value_type& x); // constexpr since C++26
 
 #include <unordered_map>
 #include <cassert>
@@ -52,7 +52,7 @@ void do_insert_hint_const_lvalue_test() {
   assert(r->second == 4);
 }
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   do_insert_hint_const_lvalue_test<std::unordered_map<double, int> >();
 #if TEST_STD_VER >= 11
   {
@@ -67,5 +67,12 @@ int main(int, char**) {
   }
 #endif
 
+  return true;
+}
+int main(int, char**) {
+#if _LIBCPP_STD_VER >= 26
+  static_assert(test());
+#endif
+  test();
   return 0;
 }

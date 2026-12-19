@@ -14,7 +14,7 @@
 //           class Alloc = allocator<pair<const Key, T>>>
 // class unordered_map
 
-// unordered_map(size_type n, const hasher& hash, const allocator_type& alloc);
+// unordered_map(size_type n, const hasher& hash, const allocator_type& alloc); // constexpr since C++26
 
 #include <unordered_map>
 #include <cassert>
@@ -48,12 +48,19 @@ void test(const Allocator& alloc) {
   assert(c.max_load_factor() == 1);
 }
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   typedef std::pair<const NotConstructible, NotConstructible> V;
 
   test(test_allocator<V>(10));
   test(min_allocator<V>());
   test(explicit_allocator<V>());
 
+  return true;
+}
+int main(int, char**) {
+#if _LIBCPP_STD_VER >= 26
+  static_assert(test());
+#endif
+  test();
   return 0;
 }

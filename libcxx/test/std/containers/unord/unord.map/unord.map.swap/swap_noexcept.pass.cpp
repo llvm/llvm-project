@@ -20,7 +20,7 @@
 //  In C++17, the standard says that swap shall have:
 //     noexcept(allocator_traits<Allocator>::is_always_equal::value &&
 //               noexcept(swap(declval<Hash&>(), declval<Hash&>())) &&
-//               noexcept(swap(declval<Pred&>(), declval<Pred&>())));
+//               noexcept(swap(declval<Pred&>(), declval<Pred&>()))); // constexpr since C++26
 
 // This tests a conforming extension
 
@@ -111,7 +111,7 @@ struct some_alloc3 {
   typedef std::false_type is_always_equal;
 };
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   typedef std::pair<const MoveOnly, MoveOnly> MapType;
   {
     typedef std::unordered_map<MoveOnly, MoveOnly> C;
@@ -181,5 +181,12 @@ int main(int, char**) {
 #  endif // _LIBCPP_VERSION
 #endif
 
+  return true;
+}
+int main(int, char**) {
+#if _LIBCPP_STD_VER >= 26
+  static_assert(test());
+#endif
+  test();
   return 0;
 }

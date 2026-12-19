@@ -14,7 +14,7 @@
 //           class Alloc = allocator<pair<const Key, T>>>
 // class unordered_map
 
-// mapped_type& operator[](const key_type& k);
+// mapped_type& operator[](const key_type& k); // constexpr since C++26
 
 // https://llvm.org/PR16542
 
@@ -26,9 +26,16 @@ struct my_hash {
   std::size_t operator()(const std::tuple<int, int>&) const { return 0; }
 };
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   std::unordered_map<std::tuple<int, int>, std::size_t, my_hash> m;
   m[std::make_tuple(2, 3)] = 7;
 
+  return true;
+}
+int main(int, char**) {
+#if _LIBCPP_STD_VER >= 26
+  static_assert(test());
+#endif
+  test();
   return 0;
 }

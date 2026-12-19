@@ -13,13 +13,13 @@
 // class unordered_map
 
 // template <class... Args>
-//  pair<iterator, bool> try_emplace(const key_type& k, Args&&... args);          // C++17
+//  pair<iterator, bool> try_emplace(const key_type& k, Args&&... args);          // C++17 // constexpr since C++26
 // template <class... Args>
-//  pair<iterator, bool> try_emplace(key_type&& k, Args&&... args);               // C++17
+//  pair<iterator, bool> try_emplace(key_type&& k, Args&&... args);               // C++17 // constexpr since C++26
 // template <class... Args>
-//  iterator try_emplace(const_iterator hint, const key_type& k, Args&&... args); // C++17
+//  iterator try_emplace(const_iterator hint, const key_type& k, Args&&... args); // C++17 // constexpr since C++26
 // template <class... Args>
-//  iterator try_emplace(const_iterator hint, key_type&& k, Args&&... args);      // C++17
+//  iterator try_emplace(const_iterator hint, key_type&& k, Args&&... args);      // C++17 // constexpr since C++26
 
 #include <unordered_map>
 #include <cassert>
@@ -63,7 +63,7 @@ struct std::hash<Moveable> {
   std::size_t operator()(const Moveable& m) const { return m.hash(); }
 };
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   { // pair<iterator, bool> try_emplace(const key_type& k, Args&&... args);
     typedef std::unordered_map<int, Moveable> M;
     typedef std::pair<M::iterator, bool> R;
@@ -185,5 +185,12 @@ int main(int, char**) {
     assert(r->second.get() == 4); // value
   }
 
+  return true;
+}
+int main(int, char**) {
+#if _LIBCPP_STD_VER >= 26
+  static_assert(test());
+#endif
+  test();
   return 0;
 }
