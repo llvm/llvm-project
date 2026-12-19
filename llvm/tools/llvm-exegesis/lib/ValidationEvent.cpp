@@ -25,6 +25,7 @@ static constexpr ValidationEventInfo ValidationEventInfos[] = {
     {"data-tlb-store-misses", "Count DTLB store misses"},
     {"instruction-tlb-load-misses", "Count ITLB load misses"},
     {"branch-prediction-misses", "Branch prediction misses"},
+    {"smt-contention", "Count SMT contention events"},
 };
 
 static_assert(sizeof(ValidationEventInfos) ==

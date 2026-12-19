@@ -25,7 +25,8 @@ defvar DefaultIntelPfmValidationCounters = [
   PfmValidationCounter<DataTLBLoadMiss, "DTLB_LOAD_MISSES:MISS_CAUSES_A_WALK">,
   PfmValidationCounter<DataTLBStoreMiss, "DTLB_STORE_MISSES:MISS_CAUSES_A_WALK">,
   PfmValidationCounter<InstructionTLBLoadMiss, "ITLB_MISSES:MISS_CAUSES_A_WALK">,
-  PfmValidationCounter<BranchPredictionMiss, "BRANCH-MISSES">
+  PfmValidationCounter<BranchPredictionMiss, "BRANCH-MISSES">,
+  PfmValidationCounter<SMTContention, "CPU_CLK_UNHALTED:REF_XCLK - CPU_CLK_UNHALTED:ONE_THREAD_ACTIVE">
 ];
 
 def PentiumPfmCounters : ProcPfmCounters {
@@ -195,7 +196,8 @@ defvar IceLakePfmValidationCounters = [
   PfmValidationCounter<DataTLBLoadMiss, "DTLB_LOAD_MISSES:WALK_COMPLETED">,
   PfmValidationCounter<DataTLBStoreMiss, "DTLB_STORE_MISSES:WALK_COMPLETED">,
   PfmValidationCounter<InstructionTLBLoadMiss, "ITLB_MISSES:WALK_COMPLETED">,
-  PfmValidationCounter<BranchPredictionMiss, "BRANCH-MISSES">
+  PfmValidationCounter<BranchPredictionMiss, "BRANCH-MISSES">,
+  PfmValidationCounter<SMTContention, "CPU_CLK_UNHALTED:REF_XCLK - CPU_CLK_UNHALTED:ONE_THREAD_ACTIVE">
 ];
 
 def IceLakePfmCounters : ProcPfmCounters {
