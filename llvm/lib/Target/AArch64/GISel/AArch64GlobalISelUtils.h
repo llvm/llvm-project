@@ -80,6 +80,8 @@ void changeVectorFCMPPredToAArch64CC(const CmpInst::Predicate P,
                                      AArch64CC::CondCode &CondCode2,
                                      bool &Invert);
 
+/// \returns true if a given intrinsic only uses and defines FPRs.
+bool isFPIntrinsic(const MachineRegisterInfo &MRI, const MachineInstr &MI);
 } // namespace AArch64GISelUtils
 } // namespace llvm
 

@@ -15,6 +15,7 @@
 #include "AArch64ExpandImm.h"
 #include "AArch64RegisterInfo.h"
 #include "AArch64Subtarget.h"
+#include "GISel/AArch64GlobalISelUtils.h"
 #include "MCTargetDesc/AArch64MCTargetDesc.h"
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/STLExtras.h"
@@ -222,6 +223,20 @@ AArch64RegisterBankInfo::AArch64RegisterBankInfo(
   };
 
   llvm::call_once(InitializeRegisterBankFlag, InitializeRegisterBankOnce);
+}
+
+const RegisterBank *AArch64RegisterBankInfo::getRegBankForType(LLT Ty) const {
+  if (!Ty.isValid())
+    return nullptr;
+
+  if (Ty.isVector() || Ty.isFloatOrFloatVector() ||
+      Ty.getSizeInBits().getKnownMinValue() > 64)
+    return &getRegBank(AArch64::FPRRegBankID);
+
+  if (Ty.isPointer() || Ty.isScalar())
+    return &getRegBank(AArch64::GPRRegBankID);
+
+  return nullptr;
 }
 
 unsigned AArch64RegisterBankInfo::copyCost(const RegisterBank &A,
@@ -582,79 +597,6 @@ AArch64RegisterBankInfo::getSameKindOfOperandsMapping(
                                getValueMapping(RBIdx, Size), NumOperands);
 }
 
-/// \returns true if a given intrinsic only uses and defines FPRs.
-static bool isFPIntrinsic(const MachineRegisterInfo &MRI,
-                          const MachineInstr &MI) {
-  // TODO: Add more intrinsics.
-  switch (cast<GIntrinsic>(MI).getIntrinsicID()) {
-  default:
-    return false;
-  case Intrinsic::aarch64_neon_uaddlv:
-  case Intrinsic::aarch64_neon_uaddv:
-  case Intrinsic::aarch64_neon_saddv:
-  case Intrinsic::aarch64_neon_umaxv:
-  case Intrinsic::aarch64_neon_smaxv:
-  case Intrinsic::aarch64_neon_uminv:
-  case Intrinsic::aarch64_neon_sminv:
-  case Intrinsic::aarch64_neon_faddv:
-  case Intrinsic::aarch64_neon_fmaxv:
-  case Intrinsic::aarch64_neon_fminv:
-  case Intrinsic::aarch64_neon_fmaxnmv:
-  case Intrinsic::aarch64_neon_fminnmv:
-  case Intrinsic::aarch64_neon_fmulx:
-  case Intrinsic::aarch64_neon_frecpe:
-  case Intrinsic::aarch64_neon_frecps:
-  case Intrinsic::aarch64_neon_frecpx:
-  case Intrinsic::aarch64_neon_frsqrte:
-  case Intrinsic::aarch64_neon_frsqrts:
-  case Intrinsic::aarch64_neon_facge:
-  case Intrinsic::aarch64_neon_facgt:
-  case Intrinsic::aarch64_neon_fabd:
-  case Intrinsic::aarch64_neon_sqrdmlah:
-  case Intrinsic::aarch64_neon_sqrdmlsh:
-  case Intrinsic::aarch64_neon_sqrdmulh:
-  case Intrinsic::aarch64_neon_suqadd:
-  case Intrinsic::aarch64_neon_usqadd:
-  case Intrinsic::aarch64_neon_uqadd:
-  case Intrinsic::aarch64_neon_sqadd:
-  case Intrinsic::aarch64_neon_uqsub:
-  case Intrinsic::aarch64_neon_sqsub:
-  case Intrinsic::aarch64_neon_sqdmulh:
-  case Intrinsic::aarch64_neon_sqdmulls_scalar:
-  case Intrinsic::aarch64_neon_srshl:
-  case Intrinsic::aarch64_neon_urshl:
-  case Intrinsic::aarch64_neon_sqshl:
-  case Intrinsic::aarch64_neon_uqshl:
-  case Intrinsic::aarch64_neon_sqrshl:
-  case Intrinsic::aarch64_neon_uqrshl:
-  case Intrinsic::aarch64_neon_ushl:
-  case Intrinsic::aarch64_neon_sshl:
-  case Intrinsic::aarch64_neon_sqshrn:
-  case Intrinsic::aarch64_neon_sqshrun:
-  case Intrinsic::aarch64_neon_sqrshrn:
-  case Intrinsic::aarch64_neon_sqrshrun:
-  case Intrinsic::aarch64_neon_uqshrn:
-  case Intrinsic::aarch64_neon_uqrshrn:
-  case Intrinsic::aarch64_neon_sqneg:
-  case Intrinsic::aarch64_neon_sqabs:
-  case Intrinsic::aarch64_neon_scalar_uqxtn:
-  case Intrinsic::aarch64_neon_scalar_sqxtn:
-  case Intrinsic::aarch64_neon_scalar_sqxtun:
-  case Intrinsic::aarch64_crypto_sha1h:
-  case Intrinsic::aarch64_crypto_sha1c:
-  case Intrinsic::aarch64_crypto_sha1p:
-  case Intrinsic::aarch64_crypto_sha1m:
-  case Intrinsic::aarch64_sisd_fcvtxn:
-  case Intrinsic::aarch64_sisd_fabd:
-    return true;
-  case Intrinsic::aarch64_neon_saddlv: {
-    const LLT SrcTy = MRI.getType(MI.getOperand(2).getReg());
-    return SrcTy.getElementType().getSizeInBits() >= 16 &&
-           SrcTy.getElementCount().getFixedValue() >= 4;
-  }
-  }
-}
-
 bool AArch64RegisterBankInfo::isPHIWithFPConstraints(
     const MachineInstr &MI, const MachineRegisterInfo &MRI,
     const AArch64RegisterInfo &TRI, const unsigned Depth) const {
@@ -674,7 +616,8 @@ bool AArch64RegisterBankInfo::hasFPConstraints(const MachineInstr &MI,
                                                const AArch64RegisterInfo &TRI,
                                                unsigned Depth) const {
   unsigned Op = MI.getOpcode();
-  if (Op == TargetOpcode::G_INTRINSIC && isFPIntrinsic(MRI, MI))
+  if (Op == TargetOpcode::G_INTRINSIC &&
+      AArch64GISelUtils::isFPIntrinsic(MRI, MI))
     return true;
 
   // Do we have an explicit floating point instruction?

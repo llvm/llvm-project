@@ -663,7 +663,6 @@ define hidden void @multidim() {
 ; CHECK-CPA-O0-NEXT:    ldrh w9, [x9, :lo12:b]
 ; CHECK-CPA-O0-NEXT:    add w9, w9, #1
 ; CHECK-CPA-O0-NEXT:    ldrb w8, [x8, w9, sxtw]
-; CHECK-CPA-O0-NEXT:    uxtb w8, w8
 ; CHECK-CPA-O0-NEXT:    cbnz w8, .LBB14_1
 ; CHECK-CPA-O0-NEXT:    b .LBB14_2
 ; CHECK-CPA-O0-NEXT:  .LBB14_1:
@@ -716,7 +715,6 @@ define hidden void @multidim() {
 ; CHECK-NOCPA-O0-NEXT:    ldrh w9, [x9, :lo12:b]
 ; CHECK-NOCPA-O0-NEXT:    add w9, w9, #1
 ; CHECK-NOCPA-O0-NEXT:    ldrb w8, [x8, w9, sxtw]
-; CHECK-NOCPA-O0-NEXT:    uxtb w8, w8
 ; CHECK-NOCPA-O0-NEXT:    cbnz w8, .LBB14_1
 ; CHECK-NOCPA-O0-NEXT:    b .LBB14_2
 ; CHECK-NOCPA-O0-NEXT:  .LBB14_1:
