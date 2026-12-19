@@ -197,7 +197,7 @@ enum class CloneFunctionChangeType {
 /// indicating cloning into the same module (even if it's LocalChangesOnly), if
 /// debug info metadata transitively references a \a DISubprogram, it will be
 /// cloned, effectively upgrading \p Changes to GlobalChanges while suppressing
-/// cloning of types and compile units.
+/// cloning of compile units and types unrelated to the \a DISubprogram.
 ///
 /// If \p Changes is \a CloneFunctionChangeType::DifferentModule, the new
 /// module's \c !llvm.dbg.cu will get updated with any newly created compile
