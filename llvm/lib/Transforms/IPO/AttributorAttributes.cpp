@@ -9912,6 +9912,24 @@ struct AANoUndefReturned final
         return indicatePessimisticFixpoint();
     }
 
+    // A live return whose operand has no simplified value, e.g., because it is
+    // the result of a poison-generating instruction, can return poison. The
+    // empty set of returned values must not make noundef hold vacuously,
+    // AAUndefinedBehavior would then replace such a return with unreachable.
+    auto RetValHasValue = [&](Instruction &I) {
+      bool UsedAssumedInfo = false;
+      Value &V = *cast<ReturnInst>(I).getReturnValue();
+      return A.getAssumedSimplified(IRPosition::value(V), *this,
+                                    UsedAssumedInfo, AA::Interprocedural)
+                 .has_value() ||
+             UsedAssumedInfo;
+    };
+    bool UsedAssumedInformation = false;
+    if (!A.checkForAllInstructions(RetValHasValue, *this, {Instruction::Ret},
+                                   UsedAssumedInformation,
+                                   /* CheckBBLivenessOnly */ true))
+      return indicatePessimisticFixpoint();
+
     return Base::updateImpl(A);
   }
 
