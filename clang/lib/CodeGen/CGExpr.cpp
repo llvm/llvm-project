@@ -5972,7 +5972,8 @@ static Address emitPreserveStructAccess(CodeGenFunction &CGF, LValue base,
 }
 
 static bool hasAnyVptr(const QualType Type, const ASTContext &Context) {
-  const auto *RD = Type.getTypePtr()->getAsCXXRecordDecl();
+  // An array of objects with vptrs holds vptrs too.
+  const auto *RD = Context.getBaseElementType(Type)->getAsCXXRecordDecl();
   if (!RD)
     return false;
 
