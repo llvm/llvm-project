@@ -5196,6 +5196,41 @@ TEST_F(FormatTest, FormatTryCatch) {
                "    throw;\n"
                "  }\n"
                "};");
+  verifyFormat("class A : ns::B {\n"
+               "  int a;\n"
+               "  A() try : ns::B(0), a{1} {\n"
+               "  } catch (...) {\n"
+               "    throw;\n"
+               "  }\n"
+               "};");
+  verifyFormat("class A : ::ns::B {\n"
+               "  int a;\n"
+               "  A() try : ::ns::B{0}, a(1) {\n"
+               "  } catch (...) {\n"
+               "    throw;\n"
+               "  }\n"
+               "};");
+  verifyFormat("template <typename T> class A : B<T> {\n"
+               "  int a;\n"
+               "  A() try : B<T>(0), a{1} {\n"
+               "  } catch (...) {\n"
+               "    throw;\n"
+               "  }\n"
+               "};");
+  verifyFormat("template <typename T> class A : ns::B<T, C<T>> {\n"
+               "  int a;\n"
+               "  A() try : a(1), ns::B<T, C<T>>{0} {\n"
+               "  } catch (...) {\n"
+               "    throw;\n"
+               "  }\n"
+               "};");
+  verifyFormat("template <typename... Ts> class A : Ts... {\n"
+               "  int a;\n"
+               "  A() try : Ts(0)..., a{1} {\n"
+               "  } catch (...) {\n"
+               "    throw;\n"
+               "  }\n"
+               "};");
 
   // Incomplete try-catch blocks.
   verifyIncompleteFormat("try {} catch (");
