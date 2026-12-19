@@ -170,3 +170,42 @@ TEST(AffineExprTest, simplifyCommutative) {
 
   ASSERT_EQ(s0 * s1 - s1 * s0 + 1, 1);
 }
+
+TEST(AffineExprTest, simplifySemiAffineCanonicalOrder) {
+  MLIRContext ctx;
+  OpBuilder b(&ctx);
+  auto d0 = b.getAffineDimExpr(0);
+  auto d1 = b.getAffineDimExpr(1);
+  auto s0 = b.getAffineSymbolExpr(0);
+  auto s1 = b.getAffineSymbolExpr(1);
+  auto s2 = b.getAffineSymbolExpr(2);
+
+  // Two-term semi-affine sums simplify to the same canonical order.
+  ASSERT_EQ(simplifyAffineExpr(d1 + d0 * s0, 2, 1), d0 * s0 + d1);
+  ASSERT_EQ(simplifyAffineExpr(d0 * s0 + d1, 2, 1), d0 * s0 + d1);
+  ASSERT_EQ(simplifyAffineExpr(s1 + s0 * s1, 0, 2), s0 * s1 + s1);
+
+  // Distinct binary operations with identical operands do not collide.
+  ASSERT_EQ(simplifyAffineExpr(d0 * s0 + d0.floorDiv(s0), 1, 1),
+            simplifyAffineExpr(d0.floorDiv(s0) + d0 * s0, 1, 1));
+
+  // Terms with the same primary identifier break ties by secondary operand.
+  ASSERT_EQ(
+      simplifyAffineExpr(d0.floorDiv(2) + d0.floorDiv(3) + d0 * s0, 1, 1),
+      simplifyAffineExpr(d0.floorDiv(3) + d0.floorDiv(2) + d0 * s0, 1, 1));
+  ASSERT_EQ(simplifyAffineExpr(s0 * s1 + s0 * s2, 0, 3),
+            simplifyAffineExpr(s0 * s2 + s0 * s1, 0, 3));
+
+  // Non-symbol right-hand side products stay unindexed.
+  ASSERT_EQ(simplifyAffineExpr(d0 * d1, 2, 0), d0 * d1);
+
+  // Compound local terms simplify to the same order regardless of input order.
+  ASSERT_EQ(simplifyAffineExpr((d0 + 1) * s0 + (d1 + 1) * s0, 2, 1),
+            simplifyAffineExpr((d1 + 1) * s0 + (d0 + 1) * s0, 2, 1));
+
+  // Cancelled semi-affine terms simplify to pure affine canonical form.
+  AffineExpr cancelled =
+      simplifyAffineExpr(d0 * s0 + d0 + d1 + s0 - d0 * s0, 2, 1);
+  ASSERT_EQ(cancelled, d0 + d1 + s0);
+  ASSERT_EQ(simplifyAffineExpr(cancelled, 2, 1), cancelled);
+}

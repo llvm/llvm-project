@@ -285,6 +285,37 @@ func.func @transpose(%arg0: memref<?x?x?xf32, strided<[?, ?, 1], offset: ?>>) {
 
 // -----
 
+// NEG-LABEL: func @transpose_strided_to_affine_map
+// NEG-NOT: memref.transpose
+// CHECK-LABEL: func @transpose_strided_to_affine_map(
+//  CHECK-SAME:   %[[ARG:.*]]: memref<?x?xf32, strided<[1, ?]>>, %[[I:.*]]: index, %[[J:.*]]: index)
+//   CHECK-DAG:   %[[I_I64:.*]] = builtin.unrealized_conversion_cast %[[I]] : index to i64
+//   CHECK-DAG:   %[[J_I64:.*]] = builtin.unrealized_conversion_cast %[[J]] : index to i64
+//   CHECK-DAG:   %[[DESC:.*]] = builtin.unrealized_conversion_cast %[[ARG]] : memref<?x?xf32, strided<[1, ?]>> to !llvm.struct<(ptr, ptr, i64, array<2 x i64>, array<2 x i64>)>
+//       CHECK:   %[[STRIDE1:.*]] = llvm.extractvalue %[[DESC]][4, 1]
+//       CHECK:   llvm.insertvalue %[[STRIDE1]], %{{.*}}[4, 0]
+//       CHECK:   %[[STRIDE0:.*]] = llvm.extractvalue %[[DESC]][4, 0]
+//       CHECK:   %[[TRANSPOSED:.*]] = llvm.insertvalue %[[STRIDE0]], %{{.*}}[4, 1]
+//       CHECK:   %[[PTR:.*]] = llvm.extractvalue %[[TRANSPOSED]][1]
+//       CHECK:   %[[OUTER_STRIDE:.*]] = llvm.extractvalue %[[TRANSPOSED]][4, 0]
+//       CHECK:   %[[SCALED_I:.*]] = llvm.mul %[[I_I64]], %[[OUTER_STRIDE]]
+//       CHECK:   %[[LINEAR_IDX:.*]] = llvm.add %[[SCALED_I]], %[[J_I64]]
+//       CHECK:   %[[GEP:.*]] = llvm.getelementptr inbounds %[[PTR]][%[[LINEAR_IDX]]] : (!llvm.ptr, i64) -> !llvm.ptr, f32
+//       CHECK:   %[[VAL:.*]] = llvm.load %[[GEP]] : !llvm.ptr -> f32
+//       CHECK:   return %[[VAL]] : f32
+func.func @transpose_strided_to_affine_map(
+    %arg0: memref<?x?xf32, strided<[1, ?]>>, %i: index, %j: index) -> f32 {
+  %0 = memref.transpose %arg0 (i, j) -> (j, i) :
+      memref<?x?xf32, strided<[1, ?]>> to
+      memref<?x?xf32, affine_map<(d0, d1)[s0] -> (d1 + d0 * s0)>>
+  %val = memref.load %0[%i, %j] :
+      memref<?x?xf32, affine_map<(d0, d1)[s0] -> (d1 + d0 * s0)>>
+  return %val : f32
+}
+// NEG: //{{ }}-----
+
+// -----
+
 // CHECK:   llvm.mlir.global external @gv0() {addr_space = 0 : i32} : !llvm.array<2 x f32>
 // CHECK-NEXT:     %0 = llvm.mlir.undef : !llvm.array<2 x f32>
 // CHECK-NEXT:     llvm.return %0 : !llvm.array<2 x f32>
