@@ -752,13 +752,14 @@ bool AMDGPUAsmPrinter::doFinalization(Module &M) {
   // Pad with s_code_end to help tools and guard against instruction prefetch
   // causing stale data in caches. Arguably this should be done by the linker,
   // which is why this isn't done for Mesa.
+  // Pad the section of the last function rather than .text, which is empty
+  // when each function has its own section (e.g. under LTO).
   // Don't do it if there is no code.
   const MCSubtargetInfo &STI = *getGlobalSTI();
   if ((AMDGPU::isGFX10Plus(STI) || AMDGPU::isGFX90A(STI)) &&
       (TT.getOS() == Triple::AMDHSA || TT.getOS() == Triple::AMDPAL)) {
-    MCSection *TextSect = getObjFileLowering().getTextSection();
-    if (TextSect->hasInstructions()) {
-      OutStreamer->switchSection(TextSect);
+    if (LastFuncSection) {
+      OutStreamer->switchSection(LastFuncSection);
       getTargetStreamer()->EmitCodeEnd(STI);
     }
   }
@@ -994,6 +995,7 @@ bool AMDGPUAsmPrinter::runOnMachineFunction(MachineFunction &MF) {
   DisasmLineMaxLen = 0;
 
   emitFunctionBody();
+  LastFuncSection = MF.getSection();
 
   emitResourceUsageRemarks(MF, CurrentProgramInfo, MFI->isModuleEntryFunction(),
                            STM.hasMAIInsts());
