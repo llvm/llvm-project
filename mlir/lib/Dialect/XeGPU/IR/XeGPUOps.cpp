@@ -11,6 +11,7 @@
 #include "mlir/Dialect/Utils/IndexingUtils.h"
 #include "mlir/Dialect/Utils/StaticValueUtils.h"
 #include "mlir/Dialect/XeGPU/IR/XeGPU.h"
+#include "mlir/Dialect/XeGPU/IR/XeGPUSubByte.h"
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/TypeUtilities.h"
 #include "mlir/Interfaces/ViewLikeInterface.h"
@@ -121,6 +122,151 @@ isValidContiguity(std::optional<uint64_t> contiguity, Type offsetsTy,
   return success();
 }
 
+// Sub-byte element types (e.g. i4, f4E2M1FN) are allowed only for contiguous
+// access that covers a whole number of bytes; the checks below enforce this.
+
+// On every dimension other than `contiguousDim`, lane_data must be 1, so that
+// each lane accesses one contiguous run. On `contiguousDim`, each of sg_data,
+// inst_data and lane_data that the layout has must cover a whole number of
+// bytes (e.g. at least 2 elements for f4); lane_data only when lanes split
+// that dimension (lane_layout > 1 on it), since otherwise each lane owns its
+// whole extent.
+std::optional<std::string>
+xegpu::getSubByteLayoutError(Type elemTy, DistributeLayoutAttr layout,
+                             int64_t contiguousDim) {
+  if (!elemTy.isIntOrFloat() || elemTy.getIntOrFloatBitWidth() >= 8 ||
+      !layout || contiguousDim < 0)
+    return std::nullopt;
+  unsigned bitWidth = elemTy.getIntOrFloatBitWidth();
+
+  SmallVector<int64_t> laneData = layout.getEffectiveLaneDataAsInt();
+  for (auto [dim, data] : llvm::enumerate(laneData)) {
+    if (static_cast<int64_t>(dim) == contiguousDim || data == 1)
+      continue;
+    std::string msg;
+    llvm::raw_string_ostream os(msg);
+    os << "lane_data = " << data << " on dimension " << dim
+       << ", which is not the contiguous dimension " << contiguousDim
+       << ", is not supported for sub-byte element type '" << elemTy
+       << "'; use an 8-bit element type instead";
+    return msg;
+  }
+
+  auto checkWholeBytes =
+      [&](StringRef name,
+          ArrayRef<int64_t> values) -> std::optional<std::string> {
+    if (contiguousDim >= static_cast<int64_t>(values.size()))
+      return std::nullopt;
+    int64_t value = values[contiguousDim];
+    if ((value * bitWidth) % 8 == 0)
+      return std::nullopt;
+    std::string msg;
+    llvm::raw_string_ostream os(msg);
+    os << name << " = " << value << " on the contiguous dimension "
+       << contiguousDim
+       << " does not cover a whole number of bytes for sub-byte element type '"
+       << elemTy << "'";
+    return msg;
+  };
+  if (auto err = checkWholeBytes("sg_data", layout.getEffectiveSgDataAsInt()))
+    return err;
+  if (auto err =
+          checkWholeBytes("inst_data", layout.getEffectiveInstDataAsInt()))
+    return err;
+  SmallVector<int64_t> laneLayout = layout.getEffectiveLaneLayoutAsInt();
+  if (contiguousDim < static_cast<int64_t>(laneLayout.size()) &&
+      laneLayout[contiguousDim] > 1)
+    return checkWholeBytes("lane_data", laneData);
+  return std::nullopt;
+}
+
+// For block access (load_nd/store_nd), memory is row-major, so the innermost
+// dimension is the contiguous one, and the layout is checked against it. The
+// `packed` attribute is rejected. A transposed access is allowed: each lane
+// still reads a contiguous run of a row.
+static LogicalResult
+verifySubByteBlockAccess(Type elemTy, int64_t rank, bool isPacked,
+                         DistributeLayoutAttr layout,
+                         function_ref<InFlightDiagnostic()> emitError) {
+  if (!elemTy.isIntOrFloat() || elemTy.getIntOrFloatBitWidth() >= 8)
+    return success();
+  if (isPacked)
+    return emitError() << "packed is not supported for sub-byte element type "
+                       << elemTy << "; use an 8-bit element type instead";
+  if (auto err = xegpu::getSubByteLayoutError(elemTy, layout, rank - 1))
+    return emitError() << *err;
+  return success();
+}
+
+// For matrix access (load_matrix/store_matrix), the contiguous dimension is
+// the one with stride 1 in the mem_desc, so the mem_desc must have one. The
+// layout, if present, is checked against it.
+static LogicalResult
+verifySubByteMatrixAccess(MemDescType mdescTy, DistributeLayoutAttr layout,
+                          function_ref<InFlightDiagnostic()> emitError) {
+  Type elemTy = mdescTy.getElementType();
+  if (!elemTy.isIntOrFloat() || elemTy.getIntOrFloatBitWidth() >= 8)
+    return success();
+
+  SmallVector<int64_t> strides;
+  for (Attribute attr : mdescTy.getStrideAttr().getValue())
+    strides.push_back(cast<IntegerAttr>(attr).getInt());
+  auto *unitStride = llvm::find(strides, 1);
+  if (unitStride == strides.end())
+    return emitError() << "mem_desc has no dimension with stride 1, which is "
+                          "not supported for sub-byte element type "
+                       << elemTy;
+  if (!layout)
+    return success();
+  // With a layout, the data has the same rank as the mem_desc.
+  int64_t contiguousDim = std::distance(strides.begin(), unitStride);
+  if (auto err = xegpu::getSubByteLayoutError(elemTy, layout, contiguousDim))
+    return emitError() << *err;
+  return success();
+}
+
+// For gather/scatter (load/store), the offsets are arbitrary, so neither the
+// layout nor its absence implies contiguous access. `contiguity` does: a
+// sub-byte element type requires it, and each contiguous run, along the
+// innermost dimension, must cover a whole number of bytes. A memref source
+// must have unit stride. The layout, if present, is checked against the
+// innermost dimension.
+static LogicalResult
+verifySubByteScatterAccess(Type elemTy, Type bufferTy, Type offsetsTy,
+                           std::optional<uint64_t> contiguity,
+                           DistributeLayoutAttr layout,
+                           function_ref<InFlightDiagnostic()> emitError) {
+  if (!elemTy.isIntOrFloat() || elemTy.getIntOrFloatBitWidth() >= 8)
+    return success();
+  // A single sub-byte element is not a whole number of bytes.
+  auto offsetsVecTy = dyn_cast<VectorType>(offsetsTy);
+  if (!offsetsVecTy)
+    return emitError() << "scalar access is not supported for sub-byte "
+                          "element type "
+                       << elemTy << "; use vector offsets with contiguity";
+  if (!contiguity)
+    return emitError() << "sub-byte element type " << elemTy
+                       << " requires contiguity";
+  if ((*contiguity * elemTy.getIntOrFloatBitWidth()) % 8 != 0)
+    return emitError() << "contiguity = " << *contiguity
+                       << " does not cover a whole number of bytes for "
+                          "sub-byte element type "
+                       << elemTy;
+  if (auto memTy = dyn_cast<MemRefType>(bufferTy)) {
+    SmallVector<int64_t> strides;
+    int64_t offset;
+    if (failed(memTy.getStridesAndOffset(strides, offset)) ||
+        strides.size() != 1 || strides[0] != 1)
+      return emitError() << "memref must have unit stride for sub-byte "
+                            "element type "
+                         << elemTy;
+  }
+  if (auto err = xegpu::getSubByteLayoutError(elemTy, layout,
+                                              offsetsVecTy.getRank() - 1))
+    return emitError() << *err;
+  return success();
+}
+
 LogicalResult
 IsValidMatrixOpParams(VectorType dataTy, MemDescType mdescTy,
                       UnitAttr subgroup_block_io, DistributeLayoutAttr layout,
@@ -137,12 +283,23 @@ IsValidMatrixOpParams(VectorType dataTy, MemDescType mdescTy,
   ArrayRef<int64_t> dataShape = dataTy.getShape();
   ArrayRef<int64_t> mdescShape = mdescTy.getShape();
 
+  // A layout describes both the mem_desc and the data, so their ranks must
+  // match.
+  if (layout && dataShape.size() != mdescShape.size())
+    return emitError() << "data rank (" << dataShape.size()
+                       << ") must match mem_desc rank (" << mdescShape.size()
+                       << ") when a layout is present.";
+
+  if (failed(verifySubByteMatrixAccess(mdescTy, layout, emitError)))
+    return failure();
+
   SmallVector<int64_t> blockShape = mdescTy.getBlockShape();
   ArrayAttr strideAttr = mdescTy.getStrideAttr();
   SmallVector<int64_t> strides;
   for (Attribute attr : strideAttr.getValue()) {
     strides.push_back(cast<IntegerAttr>(attr).getInt());
   }
+
   if (subgroup_block_io && layout) {
     auto laneData = layout.getEffectiveLaneDataAsInt();
     auto laneLayout = layout.getEffectiveLaneLayoutAsInt();
@@ -376,6 +533,15 @@ LogicalResult LoadNdOp::verify() {
   if (!isReadHintOrNone(getL3HintAttr()))
     return emitOpError("invalid l3_hint: ") << getL3HintAttr();
 
+  DistributeLayoutAttr layout = getAnchorLayout();
+  if (!layout)
+    layout = tdescTy.getLayoutAttr();
+  if (failed(verifySubByteBlockAccess(tdescTy.getElementType(),
+                                      tdescTy.getRank(),
+                                      getPacked().value_or(false), layout,
+                                      [&]() { return emitOpError(); })))
+    return failure();
+
   int tdescElems = tdescTy.getNumElements() * tdescTy.getArrayLength();
   int valueElems = valueTy.getNumElements();
 
@@ -499,6 +665,14 @@ LogicalResult StoreNdOp::verify() {
   if (array_len > 1)
     return emitOpError("array length is not supported by store_nd.\n");
 
+  DistributeLayoutAttr layout = getAnchorLayout();
+  if (!layout)
+    layout = dstTy.getLayoutAttr();
+  if (failed(verifySubByteBlockAccess(dstTy.getElementType(), dstTy.getRank(),
+                                      /*isPacked=*/false, layout,
+                                      [&]() { return emitOpError(); })))
+    return failure();
+
   auto tdescElems = dstTy.getNumElements();
   auto valueElems = valTy.getNumElements();
 
@@ -595,6 +769,11 @@ LogicalResult LoadGatherOp::verify() {
   if (memTy && (getElementType() != memTy.getElementType()))
     return emitError() << "Value should have the same element type as MemRef.";
 
+  if (failed(verifySubByteScatterAccess(
+          getElementType(), getSourceType(), getOffsets().getType(),
+          getContiguity(), getAnchorLayout(), [&]() { return emitOpError(); })))
+    return failure();
+
   if (auto layout = getAnchorLayout()) {
     if (!layout.isDistributable(getShapeOf(valueTy)))
       return emitOpError("Value shape is not distributable with the layout");
@@ -663,6 +842,11 @@ LogicalResult StoreScatterOp::verify() {
 
   if (memTy && (getElementType() != memTy.getElementType()))
     return emitError() << "Value should have the same element type as MemRef.";
+
+  if (failed(verifySubByteScatterAccess(
+          getElementType(), getDestType(), getOffsets().getType(),
+          getContiguity(), getAnchorLayout(), [&]() { return emitOpError(); })))
+    return failure();
 
   if (auto layout = getAnchorLayout()) {
     if (!layout.isDistributable(getShapeOf(valueTy)))

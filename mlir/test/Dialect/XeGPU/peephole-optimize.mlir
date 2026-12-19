@@ -357,11 +357,11 @@ gpu.func @array_length(%arg0: vector<8x16xf16>, %arg1: memref<256x256xf16>, %arg
 // CHECK-LABEL: gpu.func @array_length_subbyte(
 // CHECK-SAME:    %[[ARG0:[0-9a-zA-Z]+]]: memref<256x256xi4>, %[[ARG1:[0-9a-zA-Z]+]]: memref<16x32xi4>) {
 // CHECK:         %[[T0:.*]] = xegpu.create_nd_tdesc %[[ARG0]] : memref<256x256xi4>
-// CHECK-SAME:      -> !xegpu.tensor_desc<16x32xi4, #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>>
+// CHECK-SAME:      -> !xegpu.tensor_desc<16x32xi4, #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 2]>>
 // CHECK:         %[[T1:.*]] = xegpu.load_nd %[[T0]][
-// CHECK-SAME:      : !xegpu.tensor_desc<16x32xi4, #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>> -> vector<16x32xi4>
+// CHECK-SAME:      : !xegpu.tensor_desc<16x32xi4, #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 2]>> -> vector<16x32xi4>
 // CHECK:         xegpu.store_nd %[[T1]]
-#l = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>
+#l = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 2]>
 gpu.module @xevm_module {
 gpu.func @array_length_subbyte(%arg0: memref<256x256xi4>, %arg1: memref<16x32xi4>) {
   %c0 = arith.constant 0 : index

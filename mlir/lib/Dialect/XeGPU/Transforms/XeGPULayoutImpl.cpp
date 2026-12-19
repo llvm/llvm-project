@@ -2085,6 +2085,10 @@ xegpu::setupLoadNdAnchorLayout(xegpu::LayoutKind layoutKind,
   assert((consumerLaneData[rank - 2] == 1 || consumerLaneData[rank - 1] == 1) &&
          "Expected consumer lane data to have at most one non-unit dim");
 
+  // The caller rejects a sub-byte load whose resulting layout is not
+  // supported (xegpu::getSubByteLayoutError).
+  bool isSubByte = elemTy.isIntOrFloat() && elemTy.getIntOrFloatBitWidth() < 8;
+
   if (layoutKind == xegpu::LayoutKind::InstData) {
     auto blockWHC = uArchInstruction->getBlockWidthHeightCount(
         elemTy, hasTransform, hasTranspose,
@@ -2131,7 +2135,7 @@ xegpu::setupLoadNdAnchorLayout(xegpu::LayoutKind layoutKind,
     // Only switch if a transformed load is possible (checking via a call
     // to 'get2DBlockIOInstDataLayout') otherwise keep the regularone and leave
     // the conflict to a convert_layout.
-    if (!hasTranspose && !hasTransform &&
+    if (!isSubByte && !hasTranspose && !hasTransform &&
         consumerInstData[rank - 1] %
                 (laneLayout[rank - 1] * laneData[rank - 1]) !=
             0 &&

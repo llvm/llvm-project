@@ -12,6 +12,7 @@
 #include "mlir/Dialect/Utils/IndexingUtils.h"
 #include "mlir/Dialect/Vector/IR/VectorOps.h"
 #include "mlir/Dialect/XeGPU/IR/XeGPU.h"
+#include "mlir/Dialect/XeGPU/IR/XeGPUSubByte.h"
 #include "mlir/Dialect/XeGPU/Transforms/Passes.h"
 #include "mlir/Dialect/XeGPU/Transforms/XeGPULayoutImpl.h"
 #include "mlir/Dialect/XeGPU/Utils/XeGPUUtils.h"
@@ -896,6 +897,22 @@ void LayoutPropagation::visitLoadNdOp(xegpu::LoadNdOp load,
     return;
   xegpu::DistributeLayoutAttr consumerLayoutAttr = results[0];
   xegpu::DistributeLayoutAttr anchorLayout = load.getLayoutAttr();
+  // A sub-byte load only supports a contiguous access that covers a whole
+  // number of bytes. Fail if the layout the load would get (copied from or
+  // derived from its consumer) breaks that, e.g. lane_data = [8, 1] for f4.
+  // The rule is the verifier's.
+  auto failOnUnsupportedSubByteLayout =
+      [&](xegpu::DistributeLayoutAttr layout) {
+        VectorType resTy = load.getType();
+        std::optional<std::string> err = xegpu::getSubByteLayoutError(
+            resTy.getElementType(), layout, resTy.getRank() - 1);
+        if (!err)
+          return false;
+        markFailure(load, "the consumer layout requires an unsupported "
+                          "load_nd layout: " +
+                              *err);
+        return true;
+      };
   if (hasParamsOfLayoutKind(anchorLayout)) {
     loadLayout = anchorLayout;
     if (layoutKind == xegpu::LayoutKind::InstData && consumerLayoutAttr &&
@@ -915,6 +932,8 @@ void LayoutPropagation::visitLoadNdOp(xegpu::LoadNdOp load,
             "Failed to identify lane layouts for the specified inst_data.");
         return;
       }
+      if (failOnUnsupportedSubByteLayout(*completed))
+        return;
       anchorLayouts.emplace_back(load.getLayoutAttrName(), *completed);
       loadLayout = *completed;
     }
@@ -930,6 +949,8 @@ void LayoutPropagation::visitLoadNdOp(xegpu::LoadNdOp load,
       markWarning(load, "Failed to determine required layout for load_nd.");
       return;
     }
+    if (failOnUnsupportedSubByteLayout(layoutAttr))
+      return;
     loadLayout = layoutAttr;
     anchorLayouts.emplace_back(load.getLayoutAttrName(), layoutAttr);
   }
