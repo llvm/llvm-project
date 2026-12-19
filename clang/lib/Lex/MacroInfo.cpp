@@ -79,6 +79,24 @@ unsigned MacroInfo::getDefinitionLengthSlow(const SourceManager &SM) const {
   return DefinitionLength;
 }
 
+// Raw string literal spellings preserve the original line endings. Compare
+// them after phase 1 newline normalization (CWG2639).
+static bool equalIgnoringLineEndings(StringRef A, StringRef B) {
+  auto NextChar = [](StringRef &S) {
+    if (S.consume_front('\r')) {
+      S.consume_front('\n');
+      return '\n';
+    }
+    char C = S.front();
+    S = S.drop_front();
+    return C;
+  };
+  while (!A.empty() && !B.empty())
+    if (NextChar(A) != NextChar(B))
+      return false;
+  return A.empty() && B.empty();
+}
+
 /// Return true if the specified macro definition is equal to
 /// this macro in spelling, arguments, and whitespace.
 ///
@@ -137,7 +155,11 @@ bool MacroInfo::isIdenticalTo(const MacroInfo &Other, Preprocessor &PP,
     }
 
     // Otherwise, check the spelling.
-    if (PP.getSpelling(A) != PP.getSpelling(B))
+    std::string ASpelling = PP.getSpelling(A);
+    std::string BSpelling = PP.getSpelling(B);
+    if (ASpelling != BSpelling &&
+        (!tok::isStringLiteral(A.getKind()) ||
+         !equalIgnoringLineEndings(ASpelling, BSpelling)))
       return false;
   }
 

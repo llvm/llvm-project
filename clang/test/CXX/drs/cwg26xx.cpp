@@ -207,6 +207,8 @@ void TemplUse() {
 
 // cwg2636: na
 
+// cwg2639 is in cwg2639.cpp
+
 namespace cwg2640 { // cwg2640: 16
 
 int \N{Λ} = 0;

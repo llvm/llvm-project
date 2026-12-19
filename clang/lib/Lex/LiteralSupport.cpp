@@ -2302,23 +2302,28 @@ void StringLiteralParser::init(ArrayRef<Token> StringToks) {
       if (ThisTokEnd < ThisTokBuf)
         return DiagnoseLexingError(StringToks[i].getLocation());
 
-      // C++14 [lex.string]p4: A source-file new-line in a raw string literal
-      // results in a new-line in the resulting execution string-literal.
+      // C++23 [lex.phases]p1.1: Each carriage return followed by a line feed,
+      // and each carriage return not followed by a line feed, is replaced by a
+      // single new-line character.
       StringRef RemainingTokenSpan(ThisTokBuf, ThisTokEnd - ThisTokBuf);
       while (!RemainingTokenSpan.empty()) {
-        // Split the string literal on \r\n boundaries.
-        size_t CRLFPos = RemainingTokenSpan.find("\r\n");
-        StringRef BeforeCRLF = RemainingTokenSpan.substr(0, CRLFPos);
-        StringRef AfterCRLF = RemainingTokenSpan.substr(CRLFPos);
-
-        // Copy everything before the \r\n sequence into the string literal.
-        if (CopyStringFragment(StringToks[i], ThisTokBegin, BeforeCRLF,
-                               Converter))
+        size_t CRPos = RemainingTokenSpan.find('\r');
+        StringRef BeforeCR = RemainingTokenSpan.substr(0, CRPos);
+        if (!BeforeCR.empty() && CopyStringFragment(StringToks[i], ThisTokBegin,
+                                                    BeforeCR, Converter))
           hadError = true;
 
-        // Point into the \n inside the \r\n sequence and operate on the
-        // remaining portion of the literal.
-        RemainingTokenSpan = AfterCRLF.substr(1);
+        if (CRPos == StringRef::npos)
+          break;
+
+        StringRef AfterCR = RemainingTokenSpan.substr(CRPos + 1);
+        if (!AfterCR.starts_with("\n") &&
+            CopyStringFragment(StringToks[i], ThisTokBegin, "\n", Converter))
+          hadError = true;
+
+        // Keep the \n of \r\n in the next fragment to avoid a separate
+        // character set conversion for the newline.
+        RemainingTokenSpan = AfterCR;
       }
     } else {
       if (ThisTokBuf[0] != '"') {

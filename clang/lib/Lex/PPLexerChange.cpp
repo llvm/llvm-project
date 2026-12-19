@@ -262,10 +262,9 @@ const char *Preprocessor::getCurLexerEndPos() {
       (EndPos[-1] == '\n' || EndPos[-1] == '\r')) {
     --EndPos;
 
-    // Handle \n\r and \r\n:
-    if (EndPos != CurLexer->BufferStart &&
-        (EndPos[-1] == '\n' || EndPos[-1] == '\r') &&
-        EndPos[-1] != EndPos[0])
+    // Handle \r\n:
+    if (EndPos != CurLexer->BufferStart && EndPos[-1] == '\r' &&
+        EndPos[0] == '\n')
       --EndPos;
   }
 
