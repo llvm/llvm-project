@@ -1154,7 +1154,13 @@ func.func @test_optional_arg(%arg0: !fir.box<!fir.array<?xf32>> {fir.bindc_name 
 // CHECK:                 %[[SHIFT3:.*]] = arith.constant {{[0-9]+}} : index
 // CHECK:                 %[[STRIDE3_VAL_68:.*]] = arith.shrsi %[[VAL_68]]#2, %[[SHIFT3]] : index
 // CHECK:                 %[[STRIDE3_VAL_66:.*]] = arith.shrsi %[[VAL_66]]#2, %[[SHIFT3]] : index
-// CHECK:                 %[[BIASED2:.*]] = fir.coordinate_of %[[VAL_73]], %{{.*}} : (!fir.ref<!fir.array<?xf32>>, index) -> !fir.ref<f32>
+// CHECK:                 %[[MUL1:[^ ]+]] = arith.muli %[[STRIDE3_VAL_66]], %[[VAL_32]] : index
+// CHECK:                 %[[ADD1:[^ ]+]] = arith.addi %[[VAL_30]], %[[MUL1]] : index
+// CHECK:                 %[[MUL2:[^ ]+]] = arith.muli %[[STRIDE3_VAL_68]], %[[VAL_34]] : index
+// CHECK:                 %[[OFFSET:[^ ]+]] = arith.addi %[[ADD1]], %[[MUL2]] : index
+// CHECK:                 %[[ZERO3:[^ ]+]] = arith.constant 0 : index
+// CHECK:                 %[[NEG3:[^ ]+]] = arith.subi %[[ZERO3]], %[[OFFSET]] : index
+// CHECK:                 %[[BIASED2:.*]] = fir.coordinate_of %[[VAL_73]], %[[NEG3]] : (!fir.ref<!fir.array<?xf32>>, index) -> !fir.ref<f32>
 // CHECK:                 %[[BASE2:.*]] = fir.convert %[[BIASED2]] : (!fir.ref<f32>) -> !fir.ref<!fir.array<?xf32>>
 // CHECK:                 %[[VAL_74:.*]]:2 = fir.do_loop %[[VAL_75:.*]] = %[[VAL_58]] to %[[VAL_61]] step %[[VAL_11]] iter_args(%[[VAL_76:.*]] = %[[VAL_62]]) -> (index, i32) {
 // CHECK:                   fir.store %[[VAL_76]] to %[[VAL_23]] : !fir.ref<i32>
@@ -1400,7 +1406,6 @@ func.func @_QPtest_loop_nest(%arg0: !fir.box<!fir.array<?xf32>> {fir.bindc_name 
   %0 = fir.alloca i32 {bindc_name = "i", uniq_name = "_QFtest_loop_nestEi"}
   %1 = fir.alloca i32 {bindc_name = "j", uniq_name = "_QFtest_loop_nestEj"}
   %2 = fir.convert %c10 : (index) -> i32
-// CHECK:           %[[SHIFT4:.*]] = arith.constant {{[0-9]+}} : index
   %3:2 = fir.do_loop %arg1 = %c10 to %c100 step %c1 iter_args(%arg2 = %2) -> (index, i32) {
     fir.store %arg2 to %0 : !fir.ref<i32>
     %4 = fir.load %0 : !fir.ref<i32>
