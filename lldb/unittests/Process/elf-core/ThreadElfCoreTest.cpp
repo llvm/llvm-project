@@ -9,6 +9,8 @@
 #include "Plugins/Process/elf-core/ThreadElfCore.h"
 #include "Plugins/Platform/Linux/PlatformLinux.h"
 #include "Plugins/Process/elf-core/RegisterContextELFCore_arm64.h"
+#include "Plugins/Process/elf-core/RegisterContextELFCore_loongarch64.h"
+#include "Plugins/Process/elf-core/RegisterContextELFCore_riscv32.h"
 #include "Plugins/Process/elf-core/RegisterContextELFCore_riscv64.h"
 #include "TestingSupport/TestUtilities.h"
 #include "lldb/Core/Debugger.h"
@@ -209,6 +211,127 @@ TEST_F(ElfCoreTest, NoStopReasonWhenNoPrStatus) {
   lldb::ThreadSP thread_sp = CreateThread(process_sp);
   ASSERT_TRUE(thread_sp);
   ASSERT_FALSE(thread_sp->ThreadStoppedForAReason());
+}
+
+TEST_F(ElfCoreTest, RejectsUnsupportedRegisterOperatingSystems) {
+  ArchSpec arch{HostInfo::GetTargetTriple()};
+  auto debugger = Debugger::CreateInstance();
+  ASSERT_TRUE(debugger);
+  auto target = CreateTarget(debugger, arch);
+  ASSERT_TRUE(target);
+  lldb::ProcessSP process = std::make_shared<DummyProcess>(
+      target, Listener::MakeListener("unsupported-core-registers"));
+  auto thread = CreateThread(process);
+  ASSERT_TRUE(thread);
+  DataExtractor general;
+  EXPECT_THAT_EXPECTED(
+      RegisterContextELFCore_arm64::Create(
+          *thread, ArchSpec("aarch64-unknown-unknown"), general, {}),
+      llvm::Failed());
+  EXPECT_THAT_EXPECTED(
+      RegisterContextELFCore_loongarch64::Create(
+          *thread, ArchSpec("loongarch64-unknown-freebsd"), general, {}),
+      llvm::Failed());
+  EXPECT_THAT_EXPECTED(
+      CreateRISCV64CoreContext(*thread, ArchSpec("riscv64-unknown-netbsd"),
+                               general, {}),
+      llvm::Failed());
+  EXPECT_THAT_EXPECTED(
+      CreateRISCV32CoreContext(*thread, ArchSpec("riscv32-unknown-linux"),
+                               general, {}),
+      llvm::Failed());
+}
+
+TEST_F(ElfCoreTest, BareMetalRISCV32FloatingPointSlots) {
+  ArchSpec arch("riscv32-unknown-unknown");
+  auto debugger = Debugger::CreateInstance();
+  ASSERT_TRUE(debugger);
+  auto target = CreateTarget(debugger, arch);
+  ASSERT_TRUE(target);
+  lldb::ProcessSP process = std::make_shared<DummyProcess>(
+      target, Listener::MakeListener("riscv32-core-fp"));
+  auto thread = CreateThread(process);
+  ASSERT_TRUE(thread);
+
+  std::vector<uint8_t> gp(32 * 4), fp(32 * 8);
+  DataExtractor general(gp.data(), gp.size(), lldb::eByteOrderLittle, 4);
+  // Distinguish adjacent doubles and exercise the last complete slot.
+  llvm::support::endian::write64le(fp.data(), 0x3ff0000000000000);
+  llvm::support::endian::write64le(fp.data() + 8, 0x4000000000000000);
+  llvm::support::endian::write64le(fp.data() + 31 * 8, 0x4040000000000000);
+  for (size_t size : {0u, 7u, 15u, 16u, 255u, 256u}) {
+    SCOPED_TRACE(size);
+    CoreNote note{};
+    note.info.n_type = llvm::ELF::NT_FPREGSET;
+    note.data = DataExtractor(fp.data(), size, lldb::eByteOrderLittle, 4);
+    auto result = CreateRISCV32CoreContext(*thread, arch, general, {note});
+    ASSERT_THAT_EXPECTED(result, llvm::Succeeded());
+    auto &context = *result;
+    auto schema = context->GetSchema();
+    auto groups = schema->GetGroups();
+    ASSERT_EQ(groups.size(), size < 8 ? 1u : 2u);
+    EXPECT_EQ(groups[0].name, "GPR");
+    EXPECT_EQ(schema->Find("fcsr"), nullptr);
+    if (size >= 8) {
+      EXPECT_EQ(groups[1].name, "FPR");
+      EXPECT_EQ(groups[1].registers.size(), 32u);
+    }
+    for (unsigned i : {0u, 1u, 31u}) {
+      SCOPED_TRACE(i);
+      auto value = context->ReadRegister(reg_ids::F(i));
+      if (size < (i + 1) * 8) {
+        EXPECT_THAT_EXPECTED(value, llvm::Failed());
+      } else {
+        ASSERT_THAT_EXPECTED(value, llvm::Succeeded());
+        EXPECT_EQ(value->GetAsDouble(), i + 1.0);
+      }
+    }
+  }
+}
+
+TEST_F(ElfCoreTest, BareMetalRISCV32SparseCSRs) {
+  ArchSpec arch("riscv32-unknown-unknown");
+  auto debugger = Debugger::CreateInstance();
+  ASSERT_TRUE(debugger);
+  auto target = CreateTarget(debugger, arch);
+  ASSERT_TRUE(target);
+  lldb::ProcessSP process = std::make_shared<DummyProcess>(
+      target, Listener::MakeListener("riscv32-core-csr"));
+  auto thread = CreateThread(process);
+  ASSERT_TRUE(thread);
+
+  // Skipping entries must not shift the locations of later values.
+  const uint32_t words[] = {
+      0x305,  0x1234, // mtvec
+      0x1000, 0,      // Invalid address.
+      0x305,  0x4321, // Duplicate mtvec.
+      0x003,  0x42,   // fcsr
+      0x300,          // Missing value.
+  };
+  uint8_t bytes[sizeof(words)];
+  for (size_t i = 0; i < std::size(words); ++i)
+    llvm::support::endian::write32le(bytes + 4 * i, words[i]);
+  CoreNote note{};
+  note.info.n_type = RISCV32::NT_CSREGMAP;
+  note.data = DataExtractor(bytes, sizeof(bytes), lldb::eByteOrderLittle, 4);
+  auto result = CreateRISCV32CoreContext(*thread, arch, {}, {note});
+  ASSERT_THAT_EXPECTED(result, llvm::Succeeded());
+  auto &context = *result;
+  auto schema = context->GetSchema();
+  ASSERT_EQ(schema->GetGroups().size(), 1u);
+  EXPECT_EQ(schema->GetGroups().front().name, "CSR");
+  ASSERT_EQ(schema->GetRegisters().size(), 2u);
+  const auto &mtvec = schema->GetRegisters()[0];
+  const auto &fcsr = schema->GetRegisters()[1];
+  EXPECT_EQ(mtvec.name, "mtvec");
+  EXPECT_EQ(fcsr.name, "fcsr");
+  EXPECT_EQ(fcsr.numbers[lldb::eRegisterKindLLDB], 1u);
+  auto vector_value = context->ReadRegister(mtvec.id);
+  auto control = context->ReadRegister(fcsr.id);
+  ASSERT_THAT_EXPECTED(vector_value, llvm::Succeeded());
+  ASSERT_THAT_EXPECTED(control, llvm::Succeeded());
+  EXPECT_EQ(vector_value->GetAsUInt32(), 0x1234u);
+  EXPECT_EQ(control->GetAsUInt32(), 0x42u);
 }
 
 TEST_F(ElfCoreTest, BSDArm64CoreNotesUseTheirOwnFPControlOrder) {
