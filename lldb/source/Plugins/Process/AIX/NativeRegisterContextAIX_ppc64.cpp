@@ -9,91 +9,19 @@
 #if defined(__powerpc64__)
 
 #include "NativeRegisterContextAIX_ppc64.h"
+
 #include "NativeThreadAIX.h"
-#include "Register/Common/RegisterInfo_ppc64.h"
 #include "lldb/Register/PPC64/ID.h"
 #include "lldb/Register/RegisterValue.h"
 
 namespace reg_ids = lldb_private::registers::ppc64::id;
 using namespace lldb;
 using namespace lldb_private;
+
+namespace {
+namespace OSLayout = registers::ppc64::aix;
+} // namespace
 using namespace lldb_private::process_aix;
-
-static const uint32_t g_gpr_regnums_ppc64[] = {
-    reg_ids::gpr_r0,    reg_ids::gpr_r1,  reg_ids::gpr_r2,  reg_ids::gpr_r3,
-    reg_ids::gpr_r4,    reg_ids::gpr_r5,  reg_ids::gpr_r6,  reg_ids::gpr_r7,
-    reg_ids::gpr_r8,    reg_ids::gpr_r9,  reg_ids::gpr_r10, reg_ids::gpr_r11,
-    reg_ids::gpr_r12,   reg_ids::gpr_r13, reg_ids::gpr_r14, reg_ids::gpr_r15,
-    reg_ids::gpr_r16,   reg_ids::gpr_r17, reg_ids::gpr_r18, reg_ids::gpr_r19,
-    reg_ids::gpr_r20,   reg_ids::gpr_r21, reg_ids::gpr_r22, reg_ids::gpr_r23,
-    reg_ids::gpr_r24,   reg_ids::gpr_r25, reg_ids::gpr_r26, reg_ids::gpr_r27,
-    reg_ids::gpr_r28,   reg_ids::gpr_r29, reg_ids::gpr_r30, reg_ids::gpr_r31,
-    reg_ids::gpr_cr,    reg_ids::gpr_msr, reg_ids::gpr_xer, reg_ids::gpr_lr,
-    reg_ids::gpr_ctr,   reg_ids::gpr_pc,
-    LLDB_INVALID_REGNUM // register sets need to end with this flag
-};
-
-static const uint32_t g_fpr_regnums_ppc64[] = {
-    reg_ids::fpr_f0,    reg_ids::fpr_f1,  reg_ids::fpr_f2,  reg_ids::fpr_f3,
-    reg_ids::fpr_f4,    reg_ids::fpr_f5,  reg_ids::fpr_f6,  reg_ids::fpr_f7,
-    reg_ids::fpr_f8,    reg_ids::fpr_f9,  reg_ids::fpr_f10, reg_ids::fpr_f11,
-    reg_ids::fpr_f12,   reg_ids::fpr_f13, reg_ids::fpr_f14, reg_ids::fpr_f15,
-    reg_ids::fpr_f16,   reg_ids::fpr_f17, reg_ids::fpr_f18, reg_ids::fpr_f19,
-    reg_ids::fpr_f20,   reg_ids::fpr_f21, reg_ids::fpr_f22, reg_ids::fpr_f23,
-    reg_ids::fpr_f24,   reg_ids::fpr_f25, reg_ids::fpr_f26, reg_ids::fpr_f27,
-    reg_ids::fpr_f28,   reg_ids::fpr_f29, reg_ids::fpr_f30, reg_ids::fpr_f31,
-    reg_ids::fpr_fpscr,
-    LLDB_INVALID_REGNUM // register sets need to end with this flag
-};
-
-static const uint32_t g_vmx_regnums_ppc64[] = {
-    reg_ids::vmx_vr0,    reg_ids::vmx_vr1,  reg_ids::vmx_vr2,
-    reg_ids::vmx_vr3,    reg_ids::vmx_vr4,  reg_ids::vmx_vr5,
-    reg_ids::vmx_vr6,    reg_ids::vmx_vr7,  reg_ids::vmx_vr8,
-    reg_ids::vmx_vr9,    reg_ids::vmx_vr10, reg_ids::vmx_vr11,
-    reg_ids::vmx_vr12,   reg_ids::vmx_vr13, reg_ids::vmx_vr14,
-    reg_ids::vmx_vr15,   reg_ids::vmx_vr16, reg_ids::vmx_vr17,
-    reg_ids::vmx_vr18,   reg_ids::vmx_vr19, reg_ids::vmx_vr20,
-    reg_ids::vmx_vr21,   reg_ids::vmx_vr22, reg_ids::vmx_vr23,
-    reg_ids::vmx_vr24,   reg_ids::vmx_vr25, reg_ids::vmx_vr26,
-    reg_ids::vmx_vr27,   reg_ids::vmx_vr28, reg_ids::vmx_vr29,
-    reg_ids::vmx_vr30,   reg_ids::vmx_vr31, reg_ids::vmx_vscr,
-    reg_ids::vmx_vrsave,
-    LLDB_INVALID_REGNUM // register sets need to end with this flag
-};
-
-static const uint32_t g_vsx_regnums_ppc64[] = {
-    reg_ids::vsx_vs0,   reg_ids::vsx_vs1,  reg_ids::vsx_vs2,  reg_ids::vsx_vs3,
-    reg_ids::vsx_vs4,   reg_ids::vsx_vs5,  reg_ids::vsx_vs6,  reg_ids::vsx_vs7,
-    reg_ids::vsx_vs8,   reg_ids::vsx_vs9,  reg_ids::vsx_vs10, reg_ids::vsx_vs11,
-    reg_ids::vsx_vs12,  reg_ids::vsx_vs13, reg_ids::vsx_vs14, reg_ids::vsx_vs15,
-    reg_ids::vsx_vs16,  reg_ids::vsx_vs17, reg_ids::vsx_vs18, reg_ids::vsx_vs19,
-    reg_ids::vsx_vs20,  reg_ids::vsx_vs21, reg_ids::vsx_vs22, reg_ids::vsx_vs23,
-    reg_ids::vsx_vs24,  reg_ids::vsx_vs25, reg_ids::vsx_vs26, reg_ids::vsx_vs27,
-    reg_ids::vsx_vs28,  reg_ids::vsx_vs29, reg_ids::vsx_vs30, reg_ids::vsx_vs31,
-    reg_ids::vsx_vs32,  reg_ids::vsx_vs33, reg_ids::vsx_vs34, reg_ids::vsx_vs35,
-    reg_ids::vsx_vs36,  reg_ids::vsx_vs37, reg_ids::vsx_vs38, reg_ids::vsx_vs39,
-    reg_ids::vsx_vs40,  reg_ids::vsx_vs41, reg_ids::vsx_vs42, reg_ids::vsx_vs43,
-    reg_ids::vsx_vs44,  reg_ids::vsx_vs45, reg_ids::vsx_vs46, reg_ids::vsx_vs47,
-    reg_ids::vsx_vs48,  reg_ids::vsx_vs49, reg_ids::vsx_vs50, reg_ids::vsx_vs51,
-    reg_ids::vsx_vs52,  reg_ids::vsx_vs53, reg_ids::vsx_vs54, reg_ids::vsx_vs55,
-    reg_ids::vsx_vs56,  reg_ids::vsx_vs57, reg_ids::vsx_vs58, reg_ids::vsx_vs59,
-    reg_ids::vsx_vs60,  reg_ids::vsx_vs61, reg_ids::vsx_vs62, reg_ids::vsx_vs63,
-    LLDB_INVALID_REGNUM // register sets need to end with this flag
-};
-
-// Number of register sets provided by this context.
-static constexpr int k_num_register_sets = 4;
-
-static const RegisterSet g_reg_sets_ppc64[k_num_register_sets] = {
-    {"General Purpose Registers", "gpr", reg_ids::k_num_gpr_registers,
-     g_gpr_regnums_ppc64},
-    {"Floating Point Registers", "fpr", reg_ids::k_num_fpr_registers,
-     g_fpr_regnums_ppc64},
-    {"AltiVec/VMX Registers", "vmx", reg_ids::k_num_vmx_registers,
-     g_vmx_regnums_ppc64},
-    {"VSX Registers", "vsx", reg_ids::k_num_vsx_registers, g_vsx_regnums_ppc64},
-};
 
 std::unique_ptr<NativeRegisterContextAIX>
 NativeRegisterContextAIX::CreateHostNativeRegisterContextAIX(
@@ -110,16 +38,17 @@ NativeRegisterContextAIX::CreateHostNativeRegisterContextAIX(
 
 NativeRegisterContextAIX_ppc64::NativeRegisterContextAIX_ppc64(
     const ArchSpec &target_arch, NativeThreadProtocol &native_thread)
-    : NativeRegisterContextRegisterInfo(native_thread,
-                                        new RegisterInfo_ppc64(target_arch)),
+    : NativeRegisterContext(
+          native_thread, target_arch,
+          llvm::cantFail(registers::ppc64::aix::CreateLayout(target_arch))),
       NativeRegisterContextAIX(native_thread) {
   switch (target_arch.GetMachine()) {
   case llvm::Triple::ppc:
-    new (&m_gpr_storage.gpr32) GPR_PPC{};
+    new (&m_gpr_storage.gpr32) OSLayout::GPR_PPC{};
     m_gpr = &m_gpr_storage.gpr32;
     break;
   case llvm::Triple::ppc64:
-    new (&m_gpr_storage.gpr32) GPR_PPC64{};
+    new (&m_gpr_storage.gpr64) OSLayout::GPR_PPC64{};
     m_gpr = &m_gpr_storage.gpr64;
     break;
   default:
@@ -127,78 +56,91 @@ NativeRegisterContextAIX_ppc64::NativeRegisterContextAIX_ppc64(
   }
 }
 
-uint32_t NativeRegisterContextAIX_ppc64::GetRegisterSetCount() const {
-  return k_num_register_sets;
-}
+llvm::Expected<RegisterValue>
+NativeRegisterContextAIX_ppc64::ReadRegister(RegisterID id) {
+  auto description = GetSchema();
+  const auto *descriptor = description ? description->Find(id) : nullptr;
+  if (!descriptor)
+    return Status::FromErrorString("unknown register").ToError();
 
-const RegisterSet *
-NativeRegisterContextAIX_ppc64::GetRegisterSet(uint32_t set_index) const {
-  if (set_index < k_num_register_sets)
-    return &g_reg_sets_ppc64[set_index];
+  auto required = GetLayout().GetRequiredBuffers(descriptor->id,
+                                                 RegisterLayout::Access::Read);
+  if (!required)
+    return required.takeError();
 
-  return nullptr;
-}
+  for (RegisterBufferID buffer : *required) {
+    Status status;
 
-uint32_t NativeRegisterContextAIX_ppc64::GetUserRegisterCount() const {
-  uint32_t count = 0;
-  for (uint32_t set_index = 0; set_index < k_num_register_sets; ++set_index)
-    count += g_reg_sets_ppc64[set_index].num_registers;
-  return count;
-}
+    switch (buffer) {
+    case OSLayout::buffer::GPR:
+      status = ReadGPR();
+      break;
+    default:
+      return Status::FromErrorString("unsupported register buffer").ToError();
+    }
 
-Status
-NativeRegisterContextAIX_ppc64::ReadRegister(const RegisterInfo *reg_info,
-                                             RegisterValue &reg_value) {
-  Status error;
-  if (!reg_info)
-    return Status::FromErrorString("reg_info NULL");
-
-  const uint32_t reg = reg_info->kinds[lldb::eRegisterKindLLDB];
-
-  if (IsGPR(reg)) {
-    error = ReadGPR();
-    if (error.Fail())
-      return error;
-
-    const uint8_t *src = reinterpret_cast<const uint8_t *>(GetGPRBuffer()) +
-                         reg_info->byte_offset;
-    reg_value.SetFromMemoryData(*reg_info, src, reg_info->byte_size,
-                                eByteOrderBig, error);
-
-    return error;
-  } else if (IsFPR(reg) || IsVSX(reg) || IsVMX(reg)) {
-    return Status::FromErrorString("unimplemented");
+    if (status.Fail())
+      return status.ToError();
   }
 
-  return Status::FromErrorString("failed - register wasn't recognized to be a "
-                                 "GPR, FPR, VSX or VMX, read strategy unknown");
+  auto value = ReadMappedRegister(
+      descriptor->id,
+      {{OSLayout::buffer::GPR,
+        {reinterpret_cast<const uint8_t *>(GetGPRBuffer()), GetGPRSize()}}});
+
+  return value;
 }
 
-Status
-NativeRegisterContextAIX_ppc64::WriteRegister(const RegisterInfo *reg_info,
+llvm::Error
+NativeRegisterContextAIX_ppc64::WriteRegister(RegisterID id,
                                               const RegisterValue &reg_value) {
-  Status error;
-  if (!reg_info)
-    return Status::FromErrorString("reg_info NULL");
+  auto description = GetSchema();
+  const auto *descriptor = description ? description->Find(id) : nullptr;
+  if (!descriptor)
+    return Status::FromErrorString("unknown register").ToError();
 
-  const uint32_t reg = reg_info->kinds[lldb::eRegisterKindLLDB];
+  auto required = GetLayout().GetRequiredBuffers(descriptor->id,
+                                                 RegisterLayout::Access::Write);
+  if (!required)
+    return required.takeError();
 
-  if (IsGPR(reg)) {
-    error = ReadGPR();
-    if (error.Fail())
-      return error;
+  for (RegisterBufferID buffer : *required) {
+    Status status;
 
-    uint8_t *dst =
-        reinterpret_cast<uint8_t *>(GetGPRBuffer()) + reg_info->byte_offset;
-    ::memcpy(dst, reg_value.GetBytes(), reg_value.GetByteSize());
+    switch (buffer) {
+    case OSLayout::buffer::GPR:
+      status = ReadGPR();
+      break;
+    default:
+      return Status::FromErrorString("unsupported register buffer").ToError();
+    }
 
-    return (WriteGPR());
-  } else if (IsFPR(reg) || IsVMX(reg) || IsVSX(reg)) {
-    return Status::FromErrorString("unimplemented");
+    if (status.Fail())
+      return status.ToError();
   }
 
-  return Status::FromErrorString("failed - register wasn't recognized to be a "
-                                 "GPR, FPR, VSX or VMX, read strategy unknown");
+  if (auto error = WriteMappedRegister(
+          descriptor->id, reg_value,
+          {{OSLayout::buffer::GPR,
+            {reinterpret_cast<uint8_t *>(GetGPRBuffer()), GetGPRSize()}}}))
+    return error;
+
+  for (RegisterBufferID buffer : *required) {
+    Status status;
+
+    switch (buffer) {
+    case OSLayout::buffer::GPR:
+      status = WriteGPR();
+      break;
+    default:
+      return Status::FromErrorString("unsupported register buffer").ToError();
+    }
+
+    if (status.Fail())
+      return status.ToError();
+  }
+
+  return llvm::Error::success();
 }
 
 Status NativeRegisterContextAIX_ppc64::ReadAllRegisterValues(
@@ -228,17 +170,17 @@ bool NativeRegisterContextAIX_ppc64::IsVSX(unsigned reg) const {
 }
 
 uint32_t NativeRegisterContextAIX_ppc64::CalculateFprOffset(
-    const RegisterInfo *reg_info) const {
+    const RegisterDescriptor *reg_info) const {
   return 0;
 }
 
 uint32_t NativeRegisterContextAIX_ppc64::CalculateVmxOffset(
-    const RegisterInfo *reg_info) const {
+    const RegisterDescriptor *reg_info) const {
   return 0;
 }
 
 uint32_t NativeRegisterContextAIX_ppc64::CalculateVsxOffset(
-    const RegisterInfo *reg_info) const {
+    const RegisterDescriptor *reg_info) const {
   return 0;
 }
 
