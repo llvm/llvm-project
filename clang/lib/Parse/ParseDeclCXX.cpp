@@ -66,10 +66,40 @@ Parser::DeclGroupPtrTy Parser::ParseNamespace(DeclaratorContext Context,
   if (Tok.is(tok::identifier)) {
     Ident = Tok.getIdentifierInfo();
     IdentLoc = ConsumeToken(); // eat the identifier.
-    while (Tok.is(tok::coloncolon) &&
-           (NextToken().is(tok::identifier) ||
-            (NextToken().is(tok::kw_inline) &&
-             GetLookAheadToken(2).is(tok::identifier)))) {
+
+    auto collectExtraNSs = [&]() {
+      SmallVector<IdentifierInfo *, 4> Components;
+      Components.reserve(ExtraNSs.size());
+      for (const InnerNamespaceInfo &Info : ExtraNSs)
+        Components.push_back(Info.Ident);
+      return Components;
+    };
+
+    while (Tok.is(tok::coloncolon)) {
+      if (NextToken().is(tok::code_completion)) {
+        ConsumeToken(); // eat '::'
+        cutOffParsing();
+        Actions.CodeCompletion().CodeCompleteNestedNamespaceName(
+            getCurScope(), IdentLoc, Ident, collectExtraNSs(),
+            /*AllowInline=*/true);
+        return nullptr;
+      }
+
+      if (NextToken().is(tok::kw_inline) &&
+          GetLookAheadToken(2).is(tok::code_completion)) {
+        ConsumeToken(); // eat '::'
+        ConsumeToken(); // eat 'inline'
+        cutOffParsing();
+        Actions.CodeCompletion().CodeCompleteNestedNamespaceName(
+            getCurScope(), IdentLoc, Ident, collectExtraNSs(),
+            /*AllowInline=*/false);
+        return nullptr;
+      }
+
+      if (!NextToken().is(tok::identifier) &&
+          !(NextToken().is(tok::kw_inline) ||
+            GetLookAheadToken(2).is(tok::identifier)))
+        break;
 
       InnerNamespaceInfo Info;
       Info.NamespaceLoc = ConsumeToken();

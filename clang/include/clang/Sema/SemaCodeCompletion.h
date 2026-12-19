@@ -167,6 +167,10 @@ public:
   void CodeCompleteUsing(Scope *S);
   void CodeCompleteUsingDirective(Scope *S);
   void CodeCompleteNamespaceDecl(Scope *S);
+  void CodeCompleteNestedNamespaceName(Scope *S, SourceLocation IdentLoc,
+                                       IdentifierInfo *Ident,
+                                       ArrayRef<IdentifierInfo *> ExtraNSs,
+                                       bool AllowInline);
   void CodeCompleteNamespaceAliasDecl(Scope *S);
   void CodeCompleteOperatorName(Scope *S);
   void CodeCompleteConstructorInitializer(
