@@ -47,7 +47,7 @@ namespace llvm {
 // tools and libraries by means of exposing an API call that translate LLVM
 // module to SPIR-V and write results into a string as binary SPIR-V output,
 // providing diagnostics on fail and means of configuring translation.
-extern "C" LLVM_EXTERNAL_VISIBILITY bool
+extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY bool
 SPIRVTranslate(Module *M, std::string &SpirvObj, std::string &ErrMsg,
                const std::vector<std::string> &AllowExtNames,
                llvm::CodeGenOptLevel OLevel, Triple TargetTriple) {
@@ -120,7 +120,7 @@ SPIRVTranslate(Module *M, std::string &SpirvObj, std::string &ErrMsg,
 
 // TODO: Remove this wrapper after existing clients switch into a newer
 // implementation of SPIRVTranslate().
-extern "C" LLVM_EXTERNAL_VISIBILITY bool
+extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY bool
 SPIRVTranslateModule(Module *M, std::string &SpirvObj, std::string &ErrMsg,
                      const std::vector<std::string> &AllowExtNames,
                      const std::vector<std::string> &Opts) {
