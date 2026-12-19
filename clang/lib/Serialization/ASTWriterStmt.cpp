@@ -831,6 +831,7 @@ void ASTStmtWriter::VisitStringLiteral(StringLiteral *E) {
   Record.push_back(E->getNumConcatenated());
   Record.push_back(E->getLength());
   Record.push_back(E->getCharByteWidth());
+  Record.push_back(E->getConversionMap().size() / 2);
   Record.push_back(llvm::to_underlying(E->getKind()));
   Record.push_back(E->isPascal());
 
@@ -842,6 +843,11 @@ void ASTStmtWriter::VisitStringLiteral(StringLiteral *E) {
   StringRef StrData = E->getBytes();
   for (unsigned I = 0, N = E->getByteLength(); I != N; ++I)
     Record.push_back(StrData[I]);
+
+  // Store the map from offsets in the string data to offsets in the string
+  // before it was converted to another encoding.
+  for (unsigned V : E->getConversionMap())
+    Record.push_back(V);
 
   Code = serialization::EXPR_STRING_LITERAL;
 }

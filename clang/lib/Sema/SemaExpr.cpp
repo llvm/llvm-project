@@ -2348,8 +2348,9 @@ ExprResult Sema::ActOnStringLiteral(ArrayRef<Token> StringToks, Scope *UDLScope,
       Context.getStringLiteralArrayType(CharTy, Literal.GetNumStringChars());
 
   // Pass &StringTokLocs[0], StringTokLocs.size() to factory!
-  StringLiteral *Lit = StringLiteral::Create(
-      Context, Literal.GetString(), Kind, Literal.Pascal, StrTy, StringTokLocs);
+  StringLiteral *Lit =
+      StringLiteral::Create(Context, Literal.GetString(), Kind, Literal.Pascal,
+                            StrTy, StringTokLocs, Literal.getConversionMap());
   if (Literal.getUDSuffix().empty())
     return Lit;
 

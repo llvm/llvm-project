@@ -710,15 +710,19 @@ void ASTStmtReader::VisitImaginaryLiteral(ImaginaryLiteral *E) {
 void ASTStmtReader::VisitStringLiteral(StringLiteral *E) {
   VisitExpr(E);
 
-  // NumConcatenated, Length and CharByteWidth are set by the empty
-  // ctor since they are needed to allocate storage for the trailing objects.
+  // NumConcatenated, Length, CharByteWidth and the number of conversion pieces
+  // are set by the empty ctor since they are needed to allocate storage for the
+  // trailing objects.
   unsigned NumConcatenated = Record.readInt();
   unsigned Length = Record.readInt();
   unsigned CharByteWidth = Record.readInt();
+  unsigned NumConversionPieces = Record.readInt();
   assert((NumConcatenated == E->getNumConcatenated()) &&
          "Wrong number of concatenated tokens!");
   assert((Length == E->getLength()) && "Wrong Length!");
   assert((CharByteWidth == E->getCharByteWidth()) && "Wrong character width!");
+  assert((NumConversionPieces == E->getConversionMap().size() / 2) &&
+         "Wrong number of conversion pieces!");
   E->StringLiteralBits.Kind = Record.readInt();
   E->StringLiteralBits.IsPascal = Record.readInt();
 
@@ -738,6 +742,13 @@ void ASTStmtReader::VisitStringLiteral(StringLiteral *E) {
   char *StrData = E->getStrDataAsChar();
   for (unsigned I = 0; I < Length * CharByteWidth; ++I)
     StrData[I] = Record.readInt();
+
+  // Deserialize the conversion map.
+  if (NumConversionPieces) {
+    unsigned *Map = E->getTrailingObjects<unsigned>() + 2;
+    for (unsigned I = 0; I < 2 * NumConversionPieces; ++I)
+      Map[I] = Record.readInt();
+  }
 }
 
 void ASTStmtReader::VisitCharacterLiteral(CharacterLiteral *E) {

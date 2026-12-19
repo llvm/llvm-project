@@ -1858,12 +1858,21 @@ class StringLiteral final
   ///   due to alignment requirements. If you add some data to StringLiteral,
   ///   consider moving it inside StringLiteral.
   ///
+  ///   If hasConversionMap() is true, this is followed by the number of
+  ///   conversion pieces and then by two unsigned per piece: the number of
+  ///   bytes of the piece in the string data, and the number of bytes it
+  ///   occupied before the string was converted to another encoding.
+  ///
   /// * An array of getNumConcatenated() SourceLocation, one for each of the
   ///   token this string is made of.
   ///
   /// * An array of getByteLength() char used to store the string data.
 
-  unsigned numTrailingObjects(OverloadToken<unsigned>) const { return 1; }
+  unsigned numTrailingObjects(OverloadToken<unsigned>) const {
+    if (!StringLiteralBits.HasConversionMap)
+      return 1;
+    return 2 + 2 * getTrailingObjects<unsigned>()[1];
+  }
   unsigned numTrailingObjects(OverloadToken<SourceLocation>) const {
     return getNumConcatenated();
   }
@@ -1885,11 +1894,12 @@ class StringLiteral final
 
   /// Build a string literal.
   StringLiteral(const ASTContext &Ctx, StringRef Str, StringLiteralKind Kind,
-                bool Pascal, QualType Ty, ArrayRef<SourceLocation> Locs);
+                bool Pascal, QualType Ty, ArrayRef<SourceLocation> Locs,
+                ArrayRef<unsigned> ConversionMap);
 
   /// Build an empty string literal.
   StringLiteral(EmptyShell Empty, unsigned NumConcatenated, unsigned Length,
-                unsigned CharByteWidth);
+                unsigned CharByteWidth, unsigned NumConversionPieces);
 
   /// Map a target and string kind to the appropriate character width.
   static unsigned mapCharByteWidth(TargetInfo const &Target,
@@ -1904,14 +1914,24 @@ class StringLiteral final
 public:
   /// This is the "fully general" constructor that allows representation of
   /// strings formed from one or more concatenated tokens.
+  ///
+  /// If the data of the string was converted to another encoding (e.g. due to
+  /// -fexec-charset) so that its offsets no longer match those of the string
+  /// as written in the source, \p ConversionMap describes how to map them back.
+  /// It is a sequence of pairs of unsigned, one per consecutive piece of the
+  /// string: the number of bytes of the piece in \p Str, followed by the number
+  /// of bytes of the piece before it was converted. Bytes past the last piece
+  /// are unchanged.
   static StringLiteral *Create(const ASTContext &Ctx, StringRef Str,
                                StringLiteralKind Kind, bool Pascal, QualType Ty,
-                               ArrayRef<SourceLocation> Locs);
+                               ArrayRef<SourceLocation> Locs,
+                               ArrayRef<unsigned> ConversionMap = {});
 
   /// Construct an empty string literal.
   static StringLiteral *CreateEmpty(const ASTContext &Ctx,
                                     unsigned NumConcatenated, unsigned Length,
-                                    unsigned CharByteWidth);
+                                    unsigned CharByteWidth,
+                                    unsigned NumConversionPieces = 0);
 
   StringRef getString() const {
     assert((isUnevaluated() || getCharByteWidth() == 1) &&
@@ -2021,12 +2041,35 @@ public:
     return getTrailingObjects<SourceLocation>()[TokNum];
   }
 
+  /// Whether the data of this string was converted to another encoding such
+  /// that its offsets differ from those of the string as written in the source.
+  bool hasConversionMap() const { return StringLiteralBits.HasConversionMap; }
+
+  /// The map from offsets in the data of this string to offsets in the string
+  /// before conversion. See Create(). Empty if !hasConversionMap().
+  ArrayRef<unsigned> getConversionMap() const {
+    if (!hasConversionMap())
+      return {};
+    const unsigned *Data = getTrailingObjects<unsigned>();
+    return ArrayRef(Data + 2, 2 * Data[1]);
+  }
+
+  /// Map \p ByteNo, an offset into the data of this string, to the
+  /// corresponding offset into the string before it was converted to another
+  /// encoding. If \p ByteNo is in the middle of a converted character that
+  /// is not the same size as the original, the start of that character is
+  /// returned.
+  unsigned getUnconvertedByteOffset(unsigned ByteNo) const;
+
   /// Return a source location that points to the specified
   /// byte of this string literal.
   ///
   /// Strings are amazingly complex.  They can be formed from multiple tokens
   /// and can have escape sequences in them in addition to the usual trigraph
   /// and escaped newline business.  This routine handles this complexity.
+  ///
+  /// \p ByteNo is an offset into the data of the string, which may have been
+  /// converted to another encoding.
   SourceLocation
   getLocationOfByte(unsigned ByteNo, const SourceManager &SM,
                     const LangOptions &Features, const TargetInfo &Target,

@@ -490,6 +490,12 @@ protected:
     LLVM_PREFERRED_TYPE(bool)
     unsigned IsPascal : 1;
 
+    /// Whether this string has a map from offsets in its data to offsets in
+    /// the string as written in the source. See
+    /// StringLiteral::getUnconvertedByteOffset().
+    LLVM_PREFERRED_TYPE(bool)
+    unsigned HasConversionMap : 1;
+
     /// The number of concatenated token this string is made of.
     /// This is the number of trailing SourceLocation.
     unsigned NumConcatenated;
