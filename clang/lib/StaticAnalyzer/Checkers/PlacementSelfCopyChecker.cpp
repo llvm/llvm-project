@@ -7,7 +7,8 @@
 //===----------------------------------------------------------------------===//
 //
 // Defines a checker that finds placement new expressions whose constructor
-// gets a reference into the storage it constructs, e.g. `::new (p) T(*p)`.
+// gets a reference into the storage it constructs, e.g. `::new (p) T(*p)`,
+// and initializer list elements that read an element initialized before them.
 //
 //===----------------------------------------------------------------------===//
 
@@ -34,18 +35,26 @@ REGISTER_MAP_WITH_PROGRAMSTATE(PendingSelfCopies, CallSiteKey,
                                const MemRegion *)
 
 namespace {
-class PlacementSelfCopyChecker : public Checker<check::PostCall, check::PreCall,
-                                                check::PostStmt<CXXNewExpr>> {
+class PlacementSelfCopyChecker
+    : public Checker<check::PostCall, check::PreCall, check::Location,
+                     check::PostStmt<CXXNewExpr>> {
   const BugType BT{this, "Placement new initialized from its own storage",
                    categories::MemoryError};
+  const BugType ReadBT{this, "Placement new reads overwritten storage",
+                       categories::MemoryError};
 
+  void reportRead(const Expr *E, CheckerContext &C) const;
   void reportSelfCopy(const Expr *Arg, CheckerContext &C) const;
   void reportPendingSelfCopy(const CallEvent &Call, CheckerContext &C) const;
+  bool checkInitListRead(const Stmt *S, const Expr *E, const MemRegion *Source,
+                         CheckerContext &C) const;
   void checkSelfCopy(const CXXConstructorCall &Ctor, CheckerContext &C) const;
 
 public:
   void checkPostCall(const CallEvent &Call, CheckerContext &C) const;
   void checkPreCall(const CallEvent &Call, CheckerContext &C) const;
+  void checkLocation(SVal Loc, bool IsLoad, const Stmt *S,
+                     CheckerContext &C) const;
   void checkPostStmt(const CXXNewExpr *NE, CheckerContext &C) const;
 };
 } // namespace
@@ -263,6 +272,28 @@ static std::optional<CallSiteKey> getUserCallSite(const StackFrame *SF,
   return std::nullopt;
 }
 
+// Aggregates are initialized in layout order, so the elements before S take
+// [Target, Dest). Returns true if a read of them was reported.
+bool PlacementSelfCopyChecker::checkInitListRead(const Stmt *S, const Expr *E,
+                                                 const MemRegion *Source,
+                                                 CheckerContext &C) const {
+  for (const auto &[Key, Target] : C.getState()->get<PlacementTargets>()) {
+    const MemRegion *Dest = walkInitList(Key, Target, S, C);
+    if (!Dest)
+      continue;
+    RegionOffset Start = Target->getAsOffset();
+    auto Spans = getMemorySpans(Source, E->getType(), Dest, C);
+    if (!Spans || !Start.isValid() || Start.hasSymbolicOffset())
+      continue;
+    const auto &[Read, Element] = *Spans;
+    if (Read.Begin < Element.Begin && Start.getOffset() < Read.End) {
+      reportRead(E, C);
+      return true;
+    }
+  }
+  return false;
+}
+
 // Values read through such a reference are unspecified ([class.cdtor]/2).
 void PlacementSelfCopyChecker::checkSelfCopy(const CXXConstructorCall &Ctor,
                                              CheckerContext &C) const {
@@ -289,6 +320,22 @@ void PlacementSelfCopyChecker::checkSelfCopy(const CXXConstructorCall &Ctor,
     }
     return;
   }
+}
+
+// After a report, the path goes on without the targets it has.
+void PlacementSelfCopyChecker::reportRead(const Expr *E,
+                                          CheckerContext &C) const {
+  ExplodedNode *N =
+      C.generateNonFatalErrorNode(C.getState()->remove<PlacementTargets>());
+  if (!N)
+    return;
+  auto R = std::make_unique<PathSensitiveBugReport>(
+      ReadBT,
+      "Placement new reads a part of its storage that it has already "
+      "overwritten",
+      N);
+  R->addRange(E->getSourceRange());
+  C.emitReport(std::move(R));
 }
 
 void PlacementSelfCopyChecker::reportSelfCopy(const Expr *Arg,
@@ -357,7 +404,27 @@ void PlacementSelfCopyChecker::checkPreCall(const CallEvent &Call,
   const auto *Ctor = dyn_cast<CXXConstructorCall>(&Call);
   if (!Ctor || C.getState()->get<PlacementTargets>().isEmpty())
     return;
+  ArrayRef<ParmVarDecl *> Params = Ctor->parameters();
+  unsigned NumArgs = std::min<size_t>(Ctor->getNumArgs(), Params.size());
+  for (unsigned I = 0; I != NumArgs; ++I) {
+    const MemRegion *Source = Ctor->getArgSVal(I).getAsRegion();
+    if (Params[I]->getType()->isReferenceType() && Source &&
+        checkInitListRead(Ctor->getOriginExpr(), Ctor->getArgExpr(I), Source,
+                          C))
+      return;
+  }
   checkSelfCopy(*Ctor, C);
+}
+
+void PlacementSelfCopyChecker::checkLocation(SVal Loc, bool IsLoad,
+                                             const Stmt *S,
+                                             CheckerContext &C) const {
+  if (!IsLoad || C.getState()->get<PlacementTargets>().isEmpty())
+    return;
+  const auto *E = dyn_cast_if_present<Expr>(S);
+  const MemRegion *R = Loc.getAsRegion();
+  if (E && R)
+    checkInitListRead(S, E, R, C);
 }
 
 void PlacementSelfCopyChecker::checkPostStmt(const CXXNewExpr *NE,

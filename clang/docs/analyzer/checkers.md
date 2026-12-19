@@ -3510,7 +3510,8 @@ void bad_insert3(std::vector &v1, std::vector &v2) {
 Check for placement new expressions and `std::construct_at` calls whose
 constructor gets a reference into the storage the object is placed into, e.g.
 `::new (p) T(*p)`. A value read through such a reference during the
-initialization is unspecified ([class.cdtor]/2).
+initialization is unspecified ([class.cdtor]/2). Aggregate initialization that
+reads an element of the storage after initializing it is reported as well.
 
 ```cpp
 struct Buffer {
@@ -3525,6 +3526,17 @@ struct Buffer {
 void reconstruct(Buffer *B) {
   ::new (B) Buffer(*B); // warn: object constructed by placement new is
                         //       initialized from the storage it is placed into
+}
+```
+
+```cpp
+struct Point {
+  int X, Y;
+};
+
+void swap_coordinates(Point *P) {
+  ::new (P) Point{P->Y, P->X}; // warn: placement new reads a part of its
+                               //       storage that it has already overwritten
 }
 ```
 

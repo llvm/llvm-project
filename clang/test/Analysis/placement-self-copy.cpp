@@ -347,6 +347,10 @@ void array_trivial(Trivial *Dst) {
   ::new (Dst) Trivial[1]{*Dst}; // expected-warning{{Object constructed by placement new is initialized from the storage it is placed into}} expected-note{{Object constructed by placement new is initialized from the storage it is placed into}}
 }
 
+void array_second_element(Trivial *Dst) {
+  ::new (Dst) Trivial[2]{Dst[1], Dst[0]}; // expected-warning{{Placement new reads a part of its storage that it has already overwritten}} expected-note{{Placement new reads a part of its storage that it has already overwritten}}
+}
+
 void array_other(Trivial *Dst, Trivial *Src) {
   ::new (Dst) Trivial[1]{*Src}; // no-warning
 }
@@ -356,12 +360,89 @@ struct Agg {
   int Y;
 };
 
+void aggregate_swapped(Agg *Dst) {
+  ::new (Dst) Agg{Dst->Y, Dst->X}; // expected-warning{{Placement new reads a part of its storage that it has already overwritten}} expected-note{{Placement new reads a part of its storage that it has already overwritten}}
+}
+
+void paren_aggregate_swapped(Agg *Dst) {
+  ::new (Dst) Agg(Dst->Y, Dst->X); // expected-warning{{Placement new reads a part of its storage that it has already overwritten}} expected-note{{Placement new reads a part of its storage that it has already overwritten}}
+}
+
+void aggregate_same_order(Agg *Dst) {
+  ::new (Dst) Agg{Dst->X, Dst->Y}; // no-warning
+}
+
+struct Nested {
+  Agg Inner;
+  int Z;
+};
+
+struct AfterField {
+  int Before;
+  Agg Inner;
+};
+
+void reads_field_before_the_storage(AfterField *Dst) {
+  ::new (&Dst->Inner) Agg{0, Dst->Before}; // no-warning
+}
+
+void nested_aggregate(Nested *Dst) {
+  ::new (Dst) Nested{{Dst->Z, Dst->Inner.X}, 0}; // expected-warning{{Placement new reads a part of its storage that it has already overwritten}} expected-note{{Placement new reads a part of its storage that it has already overwritten}}
+}
+
 void aggregate_copy(Agg *Dst) {
   ::new (Dst) Agg{*Dst}; // expected-warning{{Object constructed by placement new is initialized from the storage it is placed into}} expected-note{{Object constructed by placement new is initialized from the storage it is placed into}}
 }
 
+struct Triple {
+  int X, Y, Z;
+};
+
+void aggregate_reported_once(Triple *Dst) {
+  ::new (Dst) Triple{Dst->Y, Dst->X, Dst->X}; // expected-warning{{Placement new reads a part of its storage that it has already overwritten}} expected-note{{Placement new reads a part of its storage that it has already overwritten}}
+}
+
 void array_reported_once(Trivial *Dst) {
   ::new (Dst) Trivial[2]{*Dst, Dst[0]}; // expected-warning{{Object constructed by placement new is initialized from the storage it is placed into}} expected-note{{Object constructed by placement new is initialized from the storage it is placed into}}
+}
+
+struct Padded {
+  int A;
+  int : 4;
+  int B;
+  int C;
+};
+
+void unnamed_bit_field_skipped(Padded *Dst) {
+  ::new (Dst) Padded{0, 0, Dst->B}; // expected-warning{{Placement new reads a part of its storage that it has already overwritten}} expected-note{{Placement new reads a part of its storage that it has already overwritten}}
+}
+
+union Variant {
+  int A;
+  struct {
+    int X, Y;
+  } S;
+};
+
+// FIXME: Fields of unions have symbolic offsets in CSA, so they are not
+// compared.
+void union_member_list(Variant *Dst) {
+  ::new (Dst) Variant{.S = {0, Dst->S.X}}; // no-warning
+}
+
+// Only the elements initialized before count, not what precedes the storage.
+
+struct Chars {
+  char A, B;
+};
+
+struct BitsBeforeStorage {
+  unsigned Bits : 4;
+  Chars Inner;
+};
+
+void bit_field_before_the_storage(BitsBeforeStorage *Dst) {
+  ::new (&Dst->Inner) Chars{0, static_cast<char>(Dst->Bits)}; // no-warning
 }
 
 struct PaddedBase {
@@ -388,6 +469,19 @@ struct InTailPadding : PaddedBase {
 
 void base_before_the_storage(InTailPadding *Dst) {
   ::new (&Dst->T) TailElements{0, static_cast<const PaddedBase &>(*Dst)}; // no-warning
+}
+
+struct Bits {
+  unsigned A : 4;
+  unsigned B : 4;
+};
+
+void bit_fields_same_order(Bits *Dst) {
+  ::new (Dst) Bits{Dst->A, Dst->B}; // no-warning
+}
+
+void bit_fields_swapped(Bits *Dst) {
+  ::new (Dst) Bits{Dst->B, Dst->A}; // expected-warning{{Placement new reads a part of its storage that it has already overwritten}} expected-note{{Placement new reads a part of its storage that it has already overwritten}}
 }
 
 // The same placement new in another call is a separate target.
