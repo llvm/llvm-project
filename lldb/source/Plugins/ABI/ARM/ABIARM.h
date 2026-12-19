@@ -9,9 +9,17 @@
 #ifndef LLDB_SOURCE_PLUGINS_ABI_ARM_ABIARM_H
 #define LLDB_SOURCE_PLUGINS_ABI_ARM_ABIARM_H
 
-class ABIARM {
+#include "lldb/Target/ABI.h"
+
+class ABIARM : public lldb_private::ABI {
 public:
   static void Initialize();
   static void Terminate();
+
+  void
+  AugmentRegisterInfo(std::vector<lldb_private::ParsedRegister> &regs) override;
+
+protected:
+  using ABI::ABI;
 };
 #endif
