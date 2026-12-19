@@ -9,10 +9,10 @@
 #ifndef LLDB_SOURCE_PLUGINS_ABI_ARM_ABISYSV_ARM_H
 #define LLDB_SOURCE_PLUGINS_ABI_ARM_ABISYSV_ARM_H
 
-#include "lldb/Target/ABI.h"
+#include "ABIARM.h"
 #include "lldb/lldb-private.h"
 
-class ABISysV_arm : public lldb_private::RegInfoBasedABI {
+class ABISysV_arm : public ABIARM {
 public:
   ~ABISysV_arm() override = default;
 
@@ -33,7 +33,8 @@ public:
 
   lldb::UnwindPlanSP CreateDefaultUnwindPlan() override;
 
-  bool RegisterIsVolatile(const lldb_private::RegisterDescriptor *reg_info) override;
+  bool
+  RegisterIsVolatile(const lldb_private::RegisterDescriptor *reg_info) override;
 
   bool CallFrameAddressIsValid(lldb::addr_t cfa) override {
     // Make sure the stack call frame addresses are 4 byte aligned
@@ -57,9 +58,6 @@ public:
     return pc & ~(lldb::addr_t)1;
   }
 
-  const lldb_private::RegisterInfo *
-  GetRegisterInfoArray(uint32_t &count) override;
-
   bool IsArmHardFloat(lldb_private::Thread &thread) const;
 
   // Static Functions
@@ -82,7 +80,7 @@ protected:
                            lldb_private::CompilerType &ast_type) const override;
 
 private:
-  using lldb_private::RegInfoBasedABI::RegInfoBasedABI; // Call CreateInstance instead.
+  using ABIARM::ABIARM; // Call CreateInstance instead.
 };
 
 #endif // LLDB_SOURCE_PLUGINS_ABI_ARM_ABISYSV_ARM_H
