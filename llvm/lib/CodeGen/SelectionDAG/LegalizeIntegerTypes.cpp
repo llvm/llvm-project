@@ -199,6 +199,9 @@ void DAGTypeLegalizer::PromoteIntegerResult(SDNode *N, unsigned ResNo) {
     Res = PromoteIntRes_STRICT_FP_TO_FP16_BF16(N);
     break;
   case ISD::GET_ROUNDING: Res = PromoteIntRes_GET_ROUNDING(N); break;
+  case ISD::IS_DEBUGGING_ENABLED:
+    Res = PromoteIntRes_IS_DEBUGGING_ENABLED(N);
+    break;
 
   case ISD::AND:
   case ISD::OR:
@@ -931,6 +934,19 @@ SDValue DAGTypeLegalizer::PromoteIntRes_XRINT(SDNode *N) {
 }
 
 SDValue DAGTypeLegalizer::PromoteIntRes_GET_ROUNDING(SDNode *N) {
+  EVT NVT = TLI.getTypeToTransformTo(*DAG.getContext(), N->getValueType(0));
+  SDLoc dl(N);
+
+  SDValue Res =
+      DAG.getNode(N->getOpcode(), dl, {NVT, MVT::Other}, N->getOperand(0));
+
+  // Legalize the chain result - switch anything that used the old chain to
+  // use the new one.
+  ReplaceValueWith(SDValue(N, 1), Res.getValue(1));
+  return Res;
+}
+
+SDValue DAGTypeLegalizer::PromoteIntRes_IS_DEBUGGING_ENABLED(SDNode *N) {
   EVT NVT = TLI.getTypeToTransformTo(*DAG.getContext(), N->getValueType(0));
   SDLoc dl(N);
 

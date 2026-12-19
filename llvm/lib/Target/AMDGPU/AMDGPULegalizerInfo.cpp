@@ -2306,6 +2306,8 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
 
   getActionDefinitionsBuilder(G_READSTEADYCOUNTER).legalFor({S64});
 
+  getActionDefinitionsBuilder(G_IS_DEBUGGING_ENABLED).lower();
+
   getActionDefinitionsBuilder(G_FENCE)
     .alwaysLegal();
 
@@ -8251,10 +8253,11 @@ bool AMDGPULegalizerInfo::legalizeTrapHsa(LegalizerHelper &Helper,
 bool AMDGPULegalizerInfo::legalizeDebugTrap(MachineInstr &MI,
                                             MachineRegisterInfo &MRI,
                                             MachineIRBuilder &B) const {
-  // Is non-HSA path or trap-handler disabled? Then, report a warning
-  // accordingly
-  if (!ST.hasTrapHandler() ||
-      ST.getTrapHandlerAbi() != GCNSubtarget::TrapHandlerAbi::AMDHSA) {
+  // Is this an unsupported ABI, or is the trap handler disabled? Then report
+  // a warning accordingly.
+  const GCNSubtarget::TrapHandlerAbi Abi = ST.getTrapHandlerAbi();
+  if (!ST.hasTrapHandler() || (Abi != GCNSubtarget::TrapHandlerAbi::AMDHSA &&
+                               Abi != GCNSubtarget::TrapHandlerAbi::AMDPAL)) {
     Function &Fn = B.getMF().getFunction();
     Fn.getContext().diagnose(DiagnosticInfoUnsupported(
         Fn, "debugtrap handler not supported", MI.getDebugLoc(), DS_Warning));
