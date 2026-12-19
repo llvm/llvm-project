@@ -1614,13 +1614,13 @@ module attributes {
 // CHECK: fir.box_dims %[[LEADING_SCALAR]],
 // CHECK: %[[LEADING_DIM1:[^ :]+]]:3 = fir.box_dims %[[LEADING_SCALAR]],
 // CHECK: fir.if
+// CHECK-DAG: %[[LEADING_STRIDE:.*]] = arith.shrsi %[[LEADING_DIM1]]#2, {{.*}} : index
 // CHECK-DAG: %[[SCALAR_REL1:.*]] = arith.subi %[[SCALAR_INDEX1]], %[[ORIGIN1]] : index
 // CHECK-DAG: %[[SCALAR_ADJUST1:.*]] = arith.subi %[[SECTION_LOWER]], %[[ORIGIN1]] : index
 // CHECK-DAG: %[[SCALAR_COOR1:.*]] = arith.addi %[[SCALAR_REL1]], %[[SCALAR_ADJUST1]] : index
-// CHECK-DAG: %[[SCALAR_BYTES:.*]] = arith.muli %[[LEADING_DIM1]]#2, %[[SCALAR_COOR1]] : index
+// CHECK-DAG: %[[SCALAR_BYTES:.*]] = arith.muli %[[LEADING_STRIDE]], %[[SCALAR_COOR1]] : index
 // CHECK-DAG: %[[SCALAR_REL0:.*]] = arith.subi %[[SCALAR_INDEX0]], %[[ORIGIN0]] : index
-// CHECK-DAG: %[[SCALAR_ELEMENTS:.*]] = arith.shrsi %[[SCALAR_BYTES]], {{.*}} : index
-// CHECK-DAG: %[[SCALAR_FLAT:.*]] = arith.addi %[[SCALAR_ELEMENTS]], %[[SCALAR_REL0]] : index
+// CHECK-DAG: %[[SCALAR_FLAT:.*]] = arith.addi %[[SCALAR_BYTES]], %[[SCALAR_REL0]] : index
 // CHECK-DAG: fir.coordinate_of {{.*}}%[[SCALAR_FLAT]]
 // CHECK: } else {
 // CHECK-COUNT-3: fir.array_coor
@@ -1722,20 +1722,20 @@ module attributes {
 // CHECK: fir.box_dims %[[A]],
 // CHECK: %[[DIM1:[^ :]+]]:3 = fir.box_dims %[[A]],
 // CHECK: fir.if
+// CHECK: %[[STRIDE:.*]] = arith.shrsi %[[DIM1]]#2, {{.*}} : index
 // CHECK: %[[WIDE1:.*]] = arith.index_cast %[[INDEX1]] : i16 to index
 // CHECK: %[[REL1:.*]] = arith.subi %[[WIDE1]], %[[ORIGIN1]] : index
 // CHECK: %[[LOWER1:.*]] = arith.index_cast %[[SECTION1]] : i64 to index
 // CHECK: %[[ADJUST1:.*]] = arith.subi %[[LOWER1]], %[[ORIGIN1]] : index
 // CHECK: %[[COOR1:.*]] = arith.addi %[[REL1]], %[[ADJUST1]] : index
-// CHECK: %[[BYTES:.*]] = arith.muli %[[DIM1]]#2, %[[COOR1]] : index
+// CHECK: %[[BYTES:.*]] = arith.muli %[[STRIDE]], %[[COOR1]] : index
 // CHECK: %[[WIDE0:.*]] = arith.index_cast %[[INDEX0]] : i8 to index
 // CHECK: %[[ORIGIN0_INDEX:.*]] = arith.index_cast %[[ORIGIN0]] : i8 to index
 // CHECK: %[[REL0:.*]] = arith.subi %[[WIDE0]], %[[ORIGIN0_INDEX]] : index
 // CHECK: %[[LOWER0:.*]] = arith.index_cast %[[SECTION0]] : i64 to index
 // CHECK: %[[ADJUST0:.*]] = arith.subi %[[LOWER0]], %[[ORIGIN0_INDEX]] : index
 // CHECK: %[[COOR0:.*]] = arith.addi %[[REL0]], %[[ADJUST0]] : index
-// CHECK: %[[ELEMENTS:.*]] = arith.shrsi %[[BYTES]], {{.*}} : index
-// CHECK: %[[FLAT:.*]] = arith.addi %[[ELEMENTS]], %[[COOR0]] : index
+// CHECK: %[[FLAT:.*]] = arith.addi %[[BYTES]], %[[COOR0]] : index
 // CHECK: fir.coordinate_of {{.*}}%[[FLAT]]
 // CHECK: } else {
 // CHECK: fir.array_coor %[[A]]
@@ -1750,14 +1750,14 @@ module attributes {
 // CHECK: fir.box_dims %[[A]],
 // CHECK: %[[DIM1:[^ :]+]]:3 = fir.box_dims %[[A]],
 // CHECK: fir.if
+// CHECK: %[[STRIDE:.*]] = arith.shrsi %[[DIM1]]#2, {{.*}} : index
 // CHECK: %[[SCALAR_REL:.*]] = arith.subi %[[INDEX1]], %[[ORIGIN1]] : index
 // CHECK-NOT: arith.subi %[[SCALAR_LOWER]], %[[ORIGIN1]] : index
-// CHECK: %[[BYTES:.*]] = arith.muli %[[DIM1]]#2, %[[SCALAR_REL]] : index
+// CHECK: %[[BYTES:.*]] = arith.muli %[[STRIDE]], %[[SCALAR_REL]] : index
 // CHECK: %[[REL0:.*]] = arith.subi %[[INDEX0]], %[[ORIGIN0]] : index
 // CHECK: %[[ADJUST0:.*]] = arith.subi %[[SECTION0]], %[[ORIGIN0]] : index
 // CHECK: %[[COOR0:.*]] = arith.addi %[[REL0]], %[[ADJUST0]] : index
-// CHECK: %[[ELEMENTS:.*]] = arith.shrsi %[[BYTES]], {{.*}} : index
-// CHECK: %[[FLAT:.*]] = arith.addi %[[ELEMENTS]], %[[COOR0]] : index
+// CHECK: %[[FLAT:.*]] = arith.addi %[[BYTES]], %[[COOR0]] : index
 // CHECK: fir.coordinate_of {{.*}}%[[FLAT]]
 // CHECK: } else {
 // CHECK: fir.array_coor %[[A]]
@@ -1772,14 +1772,14 @@ module attributes {
 // CHECK: fir.box_dims %[[A]],
 // CHECK: %[[DIM1:[^ :]+]]:3 = fir.box_dims %[[A]],
 // CHECK: fir.if
+// CHECK: %[[STRIDE:.*]] = arith.shrsi %[[DIM1]]#2, {{.*}} : index
 // CHECK: %[[REL1:.*]] = arith.subi %[[INDEX1]], %[[ORIGIN1]] : index
 // CHECK: %[[ADJUST1:.*]] = arith.subi %[[SECTION1]], %[[ORIGIN1]] : index
 // CHECK: %[[COOR1:.*]] = arith.addi %[[REL1]], %[[ADJUST1]] : index
-// CHECK: %[[BYTES:.*]] = arith.muli %[[DIM1]]#2, %[[COOR1]] : index
+// CHECK: %[[BYTES:.*]] = arith.muli %[[STRIDE]], %[[COOR1]] : index
 // CHECK: %[[REL0:.*]] = arith.subi %[[INDEX0]], %[[ORIGIN0]] : index
 // CHECK-NOT: arith.subi %[[SCALAR_LOWER]], %[[ORIGIN0]] : index
-// CHECK: %[[ELEMENTS:.*]] = arith.shrsi %[[BYTES]], {{.*}} : index
-// CHECK: %[[FLAT:.*]] = arith.addi %[[ELEMENTS]], %[[REL0]] : index
+// CHECK: %[[FLAT:.*]] = arith.addi %[[BYTES]], %[[REL0]] : index
 // CHECK: fir.coordinate_of {{.*}}%[[FLAT]]
 // CHECK: } else {
 // CHECK: fir.array_coor %[[A]]

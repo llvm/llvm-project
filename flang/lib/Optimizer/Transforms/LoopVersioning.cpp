@@ -313,7 +313,7 @@ static mlir::Value getSliceLowerBound(fir::ArrayCoorOp coop, unsigned dim) {
   return slice.getTriples()[3 * dim];
 }
 
-/// Match XArrayCoor's signed integerCast before computing sliced coordinates.
+/// Match XArrayCoor's signed integerCast before computing coordinates.
 /// FIR conversion zero-extends builtin i1 and unsigned integers, whereas the
 /// generic array-coordinate lowering sign-extends their bit patterns.
 static mlir::Value toSliceIndex(fir::FirOpBuilder &builder, mlir::Location loc,
@@ -337,7 +337,7 @@ static mlir::Value toSliceIndex(fir::FirOpBuilder &builder, mlir::Location loc,
 /// gets the i'th index from array coordinate operation op
 /// dim should range between 0 and rank - 1
 static mlir::Value getIndex(fir::FirOpBuilder &builder, mlir::Operation *op,
-                            unsigned dim) {
+                            unsigned dim, bool omitLowerBound = false) {
   if (fir::CoordinateOp coop = mlir::dyn_cast<fir::CoordinateOp>(op))
     return coop.getCoor()[dim];
 
@@ -345,9 +345,12 @@ static mlir::Value getIndex(fir::FirOpBuilder &builder, mlir::Operation *op,
   assert(coop &&
          "operation must be either fir.coordiante_of or fir.array_coor");
 
+  mlir::Value index = coop.getIndices()[dim];
+  if (omitLowerBound)
+    return toSliceIndex(builder, coop.getLoc(), index);
+
   // fir.coordinate_of indices start at 0: adjust these indices to match by
   // subtracting the lower bound
-  mlir::Value index = coop.getIndices()[dim];
   mlir::Value lb = getLowerBound(coop, dim);
   if (coop.getSlice()) {
     // Convert a unit-step slice coordinate to a zero-based source-array index:
@@ -772,6 +775,22 @@ void LoopVersioningPass::runOnOperation() {
       mlir::Value cmp = mlir::arith::CmpIOp::create(
           builder, loc, mlir::arith::CmpIPredicate::eq,
           arg.dims[0].getResult(2), elemSize);
+      // The flattened index uses element strides, so the outer byte strides
+      // must be multiples of the element size.
+      if (arg.rank > 1) {
+        mlir::Value strides = arg.dims[1].getResult(2);
+        for (unsigned i = 2; i < arg.rank; i++)
+          strides = mlir::arith::OrIOp::create(builder, loc, strides,
+                                               arg.dims[i].getResult(2));
+        mlir::Value mask =
+            builder.createIntegerConstant(loc, idxTy, arg.size - 1);
+        mlir::Value rem =
+            mlir::arith::AndIOp::create(builder, loc, strides, mask);
+        mlir::Value zero = builder.createIntegerConstant(loc, idxTy, 0);
+        mlir::Value aligned = mlir::arith::CmpIOp::create(
+            builder, loc, mlir::arith::CmpIPredicate::eq, rem, zero);
+        cmp = mlir::arith::AndIOp::create(builder, loc, cmp, aligned);
+      }
       if (!allCompares) {
         allCompares = cmp;
       } else {
@@ -797,7 +816,17 @@ void LoopVersioningPass::runOnOperation() {
       mlir::Type refArrTy = builder.getRefType(arrTy);
       auto carg = fir::ConvertOp::create(builder, loc, boxArrTy, arg.arg);
       auto caddr = fir::BoxAddrOp::create(builder, loc, refArrTy, carg);
+      llvm::SmallVector<mlir::Value> scales(arg.rank);
+      if (arg.rank > 1) {
+        assert(llvm::isPowerOf2_32(arg.size) && "Expected power of two here");
+        mlir::Value elemShift =
+            builder.createIntegerConstant(loc, idxTy, llvm::Log2_32(arg.size));
+        for (unsigned i = arg.rank - 1; i > 0; i--)
+          scales[i] = mlir::arith::ShRSIOp::create(
+              builder, loc, arg.dims[i].getResult(2), elemShift);
+      }
       auto insPt = builder.saveInsertionPoint();
+      llvm::DenseMap<mlir::Value, mlir::Value> biasedBases;
       // Use caddr instead of arg.
       clonedLoop->walk([&](mlir::Operation *coop) {
         if (!mlir::isa<fir::CoordinateOp, fir::ArrayCoorOp>(coop))
@@ -810,40 +839,68 @@ void LoopVersioningPass::runOnOperation() {
         // where stride is the distance between elements in the dimensions
         // 0, 1 and 2 or x, y and z.
         if (coop->getOperand(0) == arg.arg && coop->getOperands().size() >= 2) {
+          // Fold lower bounds that are invariant in the loop into the base
+          // address, so that the loop only adds the zero-based indices. The
+          // biased address may lie outside the array. This relies on
+          // fir.coordinate_of lowering to a GEP without inbounds.
+          mlir::Value base = caddr;
+          bool hoistLb = false;
+          if (auto arrayCoor = mlir::dyn_cast<fir::ArrayCoorOp>(coop);
+              arrayCoor && !arrayCoor.getSlice() && arg.rank > 1) {
+            llvm::SmallVector<mlir::Value> lbs;
+            for (unsigned i = 0; i < arg.rank; i++)
+              lbs.push_back(getLowerBound(arrayCoor, i));
+            hoistLb = llvm::none_of(lbs, [&](mlir::Value lb) {
+              return lb && clonedLoop->isAncestor(
+                               lb.getParentRegion()->getParentOp());
+            });
+            mlir::Value cached =
+                hoistLb ? biasedBases.lookup(arrayCoor.getShape()) : nullptr;
+            if (cached) {
+              base = cached;
+            } else if (hoistLb) {
+              builder.restoreInsertionPoint(insPt);
+              mlir::Value offset;
+              for (unsigned i = 0; i < arg.rank; i++) {
+                mlir::Value lb =
+                    lbs[i] ? toSliceIndex(builder, loc, lbs[i])
+                           : builder.createIntegerConstant(loc, idxTy, 1);
+                if (i)
+                  lb = mlir::arith::MulIOp::create(builder, loc, scales[i], lb);
+                offset = offset ? mlir::arith::AddIOp::create(builder, loc,
+                                                              offset, lb)
+                                      .getResult()
+                                : lb;
+              }
+              mlir::Value zero = builder.createIntegerConstant(loc, idxTy, 0);
+              mlir::Value negOffset =
+                  mlir::arith::SubIOp::create(builder, loc, zero, offset);
+              auto biased = fir::CoordinateOp::create(
+                  builder, loc, builder.getRefType(elementType), caddr,
+                  mlir::ValueRange{negOffset});
+              base = fir::ConvertOp::create(builder, loc, refArrTy, biased);
+              biasedBases[arrayCoor.getShape()] = base;
+            }
+          }
           builder.setInsertionPoint(coop);
           mlir::Value totalIndex;
           for (unsigned i = arg.rank - 1; i > 0; i--) {
-            mlir::Value curIndex =
-                builder.createConvert(loc, idxTy, getIndex(builder, coop, i));
-            // Multiply by the stride of this array. Later we'll divide by the
-            // element size.
-            mlir::Value scale =
-                builder.createConvert(loc, idxTy, arg.dims[i].getResult(2));
+            mlir::Value curIndex = builder.createConvert(
+                loc, idxTy, getIndex(builder, coop, i, hoistLb));
             curIndex =
-                mlir::arith::MulIOp::create(builder, loc, scale, curIndex);
+                mlir::arith::MulIOp::create(builder, loc, scales[i], curIndex);
             totalIndex = (totalIndex) ? mlir::arith::AddIOp::create(
                                             builder, loc, curIndex, totalIndex)
                                       : curIndex;
           }
           // This is the lowest dimension - which doesn't need scaling
-          mlir::Value finalIndex =
-              builder.createConvert(loc, idxTy, getIndex(builder, coop, 0));
-          if (totalIndex) {
-            assert(llvm::isPowerOf2_32(arg.size) &&
-                   "Expected power of two here");
-            unsigned bits = llvm::Log2_32(arg.size);
-            mlir::Value elemShift =
-                builder.createIntegerConstant(loc, idxTy, bits);
-            totalIndex = mlir::arith::AddIOp::create(
-                builder, loc,
-                mlir::arith::ShRSIOp::create(builder, loc, totalIndex,
-                                             elemShift),
-                finalIndex);
-          } else {
-            totalIndex = finalIndex;
-          }
+          mlir::Value finalIndex = builder.createConvert(
+              loc, idxTy, getIndex(builder, coop, 0, hoistLb));
+          totalIndex = totalIndex ? mlir::arith::AddIOp::create(
+                                        builder, loc, totalIndex, finalIndex)
+                                  : finalIndex;
           auto newOp = fir::CoordinateOp::create(
-              builder, loc, builder.getRefType(elementType), caddr,
+              builder, loc, builder.getRefType(elementType), base,
               mlir::ValueRange{totalIndex});
           LLVM_DEBUG(newOp->dump());
           coop->getResult(0).replaceAllUsesWith(newOp->getResult(0));
