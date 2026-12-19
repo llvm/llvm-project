@@ -536,6 +536,14 @@ public:
     return nullptr;
   }
 
+  /// Return true if convertToThreeAddress() can turn the untied \p MI
+  /// ('reg = op reg, ...') into a rematerializable instruction computing the
+  /// same value. It may still return nullptr, e.g. for an operand the new
+  /// instruction cannot encode. \p MI is isConvertibleTo3Addr().
+  virtual bool isConvertibleToRematerializable(const MachineInstr &MI) const {
+    return false;
+  }
+
   // This constant can be used as an input value of operand index passed to
   // the method findCommutedOpIndices() to tell the method that the
   // corresponding operand index is not pre-defined and that the method

@@ -70,6 +70,8 @@ STATISTIC(NumTwoAddressInstrs, "Number of two-address instructions");
 STATISTIC(NumCommuted        , "Number of instructions commuted to coalesce");
 STATISTIC(NumAggrCommuted    , "Number of instructions aggressively commuted");
 STATISTIC(NumConvertedTo3Addr, "Number of instructions promoted to 3-address");
+STATISTIC(NumConvertedUntiedTo3Addr,
+          "Number of untied instructions converted to 3-address form");
 STATISTIC(NumReSchedUps,       "Number of instructions re-scheduled up");
 STATISTIC(NumReSchedDowns,     "Number of instructions re-scheduled down");
 
@@ -139,6 +141,10 @@ class TwoAddressInstructionImpl {
                           unsigned RegBIdx, unsigned RegCIdx, unsigned Dist);
 
   bool isProfitableToConv3Addr(Register RegA, Register RegB);
+
+  bool tryConvertUntiedTo3Addr(MachineBasicBlock::iterator &mi,
+                               MachineBasicBlock::iterator &nmi,
+                               unsigned &Dist);
 
   bool convertInstTo3Addr(MachineBasicBlock::iterator &mi,
                           MachineBasicBlock::iterator &nmi, Register RegA,
@@ -822,6 +828,36 @@ bool TwoAddressInstructionImpl::convertInstTo3Addr(
   // Update source and destination register maps.
   SrcRegMap.erase(RegA);
   DstRegMap.erase(RegB);
+  return true;
+}
+
+/// Convert an untied instruction to a rematerializable one if the target can,
+/// its explicit register operands are virtual and none of its sources is
+/// (likely) killed by it.
+bool TwoAddressInstructionImpl::tryConvertUntiedTo3Addr(
+    MachineBasicBlock::iterator &mi, MachineBasicBlock::iterator &nmi,
+    unsigned &Dist) {
+  MachineInstr &MI = *mi;
+  if (OptLevel == CodeGenOptLevel::None || !MI.isConvertibleTo3Addr() ||
+      !TII->isConvertibleToRematerializable(MI))
+    return false;
+  assert(MI.getNumOperands() >= 2 && MI.getOperand(0).isReg() &&
+         MI.getOperand(1).isReg() &&
+         "Expected an untied 'reg = op reg, ...' instruction");
+  // Rematerialization needs virtual registers that are live after MI.
+  for (const MachineOperand &MO : MI.explicit_operands()) {
+    if (!MO.isReg())
+      continue;
+    Register Reg = MO.getReg();
+    if (!Reg.isVirtual() ||
+        (MO.isUse() && isKilled(MI, Reg, /*allowFalsePositives=*/true)))
+      return false;
+  }
+  Register RegA = MI.getOperand(0).getReg();
+  Register RegB = MI.getOperand(1).getReg();
+  if (!convertInstTo3Addr(mi, nmi, RegA, RegB, Dist))
+    return false;
+  ++NumConvertedUntiedTo3Addr;
   return true;
 }
 
@@ -1829,6 +1865,8 @@ bool TwoAddressInstructionImpl::run() {
       // First scan through all the tied register uses in this instruction
       // and record a list of pairs of tied operands for each register.
       if (!collectTiedOperands(&*mi, TiedOperands)) {
+        if (tryConvertUntiedTo3Addr(mi, nmi, Dist))
+          MadeChange = true;
         removeClobberedSrcRegMap(&*mi);
         mi = nmi;
         continue;

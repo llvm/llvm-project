@@ -1359,6 +1359,27 @@ MachineInstr *X86InstrInfo::convertToThreeAddressWithLEA(unsigned MIOpc,
   return ExtMI;
 }
 
+bool X86InstrInfo::isConvertibleToRematerializable(
+    const MachineInstr &MI) const {
+  switch (X86::getNonNDVariant(MI.getOpcode())) {
+  case X86::ADD64rr:
+  case X86::ADD64rr_NF:
+  case X86::ADD64ri32:
+  case X86::ADD64ri32_NF:
+  case X86::SUB64ri32:
+  case X86::SUB64ri32_NF:
+  case X86::INC64r:
+  case X86::INC64r_NF:
+  case X86::DEC64r:
+  case X86::DEC64r_NF:
+  case X86::SHL64ri:
+  case X86::SHL64ri_NF:
+    return true;
+  default:
+    return false;
+  }
+}
+
 /// This method must be implemented by targets that
 /// set the M_CONVERTIBLE_TO_3_ADDR flag.  When this flag is set, the target
 /// may be able to convert a two-address instruction into a true
@@ -1378,7 +1399,7 @@ MachineInstr *X86InstrInfo::convertToThreeAddress(MachineInstr &MI,
     return nullptr;
 
   MachineFunction &MF = *MI.getParent()->getParent();
-  // All instructions input are two-addr instructions.  Get the known operands.
+  // Inputs are 'Dest = op Src, ...', tied or (NDD) untied.
   const MachineOperand &Dest = MI.getOperand(0);
   const MachineOperand &Src = MI.getOperand(1);
 
@@ -1399,6 +1420,12 @@ MachineInstr *X86InstrInfo::convertToThreeAddress(MachineInstr &MI,
 
   bool Is8BitOp = false;
   unsigned MIOpc = MI.getOpcode();
+  // Untied NDD forms convert like their legacy forms.
+  if (unsigned NonNDOpc = X86::getNonNDVariant(MIOpc)) {
+    if (!Subtarget.getCLOpts().ndd_2addr_lea)
+      return nullptr;
+    MIOpc = NonNDOpc;
+  }
   switch (MIOpc) {
   default:
     llvm_unreachable("Unreachable!");
