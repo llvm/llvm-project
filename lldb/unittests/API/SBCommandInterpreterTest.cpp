@@ -11,9 +11,12 @@
 
 #include "TestingSupport/SubsystemRAII.h"
 #include "lldb/API/SBDebugger.h"
+#include "llvm/ADT/StringRef.h"
 #include "gtest/gtest.h"
 #include <cstring>
+#include <functional>
 #include <string>
+#include <thread>
 
 using namespace lldb;
 using namespace lldb_private;
@@ -138,4 +141,74 @@ TEST_F(SBCommandInterpreterTest, MultiWordCommand) {
     EXPECT_TRUE(result.Succeeded());
     EXPECT_STREQ(result.GetOutput(), "It worked again\n");
   }
+}
+
+/// Interrupts a script that runs a loop and expects that to stop it. The
+/// script runs on the calling thread, or else on one of its own.
+static void InterruptScript(SBDebugger &debugger, bool on_this_thread) {
+  // The script stops when it is interrupted, or else after a minute. It
+  // announces that it runs with an event bit the debugger does not use. The
+  // loop is in a function because Python 3.11 to 3.13 do not catch an
+  // interrupt at the end of a loop in the try block around that loop.
+  static constexpr uint32_t started = 1u << 30;
+  static constexpr const char *script =
+      "script exec(\"import time\\n"
+      "deadline = time.time() + 60\\n"
+      "def wait():\\n"
+      "    while time.time() < deadline:\\n"
+      "        pass\\n"
+      "try:\\n"
+      "    lldb.debugger.GetBroadcaster().BroadcastEventByType(1 << 30)\\n"
+      "    wait()\\n"
+      "    interrupted = False\\n"
+      "except KeyboardInterrupt:\\n"
+      "    interrupted = True\")\n";
+
+  SBCommandInterpreter interpreter = debugger.GetCommandInterpreter();
+  SBCommandReturnObject result;
+  interpreter.HandleCommand("script print(47)", result);
+  if (llvm::StringRef(result.GetOutput()).trim() != "47")
+    GTEST_SKIP() << "Python is not available";
+
+  // An interrupt reaches the script through the command interpreter that reads
+  // the debugger's input.
+  ASSERT_TRUE(debugger.SetInputString(script).Success());
+  SBListener listener("interrupt-script");
+  debugger.GetBroadcaster().AddListener(listener, started);
+  auto interrupt = [&] {
+    SBEvent event;
+    if (!listener.WaitForEvent(/*num_seconds=*/60, event))
+      return;
+    // The first interrupt goes to the command, the second to its script.
+    debugger.DispatchInputInterrupt();
+    debugger.DispatchInputInterrupt();
+  };
+  auto run = [&] {
+    SBCommandInterpreterRunOptions options;
+    options.SetEchoCommands(false);
+    options.SetPrintResults(false);
+    debugger.RunCommandInterpreter(options);
+  };
+
+  std::thread other_thread(on_this_thread ? std::function<void()>(interrupt)
+                                          : std::function<void()>(run));
+  if (on_this_thread)
+    run();
+  else
+    interrupt();
+  other_thread.join();
+
+  interpreter.HandleCommand("script print(interrupted)", result);
+  EXPECT_EQ(llvm::StringRef(result.GetOutput()).trim(),
+            llvm::StringRef("True"));
+}
+
+// Python handles signals in the thread that initialized it, which is this one.
+TEST_F(SBCommandInterpreterTest, InterruptScript) {
+  InterruptScript(debugger, /*on_this_thread=*/true);
+}
+
+// A script on any other thread is interrupted without a signal.
+TEST_F(SBCommandInterpreterTest, InterruptScriptOnAnotherThread) {
+  InterruptScript(debugger, /*on_this_thread=*/false);
 }

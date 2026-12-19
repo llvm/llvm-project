@@ -49,6 +49,7 @@
 #include "llvm/Support/ErrorExtras.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/FormatAdapters.h"
+#include "llvm/Support/ThreadPool.h"
 
 #if defined(_WIN32)
 #include "lldb/Host/windows/ConnectionGenericFileWindows.h"
@@ -189,6 +190,31 @@ private:
 };
 
 #if LLDB_USE_PYTHON_SET_INTERRUPT
+/// The thread in which Python handles signals, or zero if it is unknown.
+unsigned long g_signal_thread = 0;
+
+/// Returns the thread in which Python handles signals, or zero if it cannot
+/// tell. The caller must hold the GIL.
+unsigned long GetSignalThread() {
+  Expected<PythonModule> threading = PythonModule::Import("threading");
+  if (!threading) {
+    llvm::consumeError(threading.takeError());
+    return 0;
+  }
+  Expected<PythonObject> main_thread = threading->CallMethod("main_thread");
+  if (!main_thread) {
+    llvm::consumeError(main_thread.takeError());
+    return 0;
+  }
+  Expected<unsigned long long> ident =
+      As<unsigned long long>(main_thread->GetAttribute("ident"));
+  if (!ident) {
+    llvm::consumeError(ident.takeError());
+    return 0;
+  }
+  return *ident;
+}
+
 /// Saves the current signal handler for the specified signal and restores
 /// it at the end of the current scope.
 struct RestoreSignalHandlerScope {
@@ -758,12 +784,6 @@ bool ScriptInterpreterPythonImpl::Locker::DoAcquireLock() {
                    "Ensured PyGILState. Previous state = {0}",
                    m_GILState == PyGILState_UNLOCKED ? "unlocked" : "locked");
 
-  // we need to save the thread state when we first start the command because
-  // we might decide to interrupt it while some action is taking place outside
-  // of Python (e.g. printing to screen, waiting for the network, ...) in that
-  // case, _PyThreadState_Current will be NULL - and we would be unable to set
-  // the asynchronous exception - not a desirable situation
-  m_python_interpreter->SetThreadState(PyThreadState_Get());
   m_python_interpreter->IncrementLockCount();
   return true;
 }
@@ -806,8 +826,7 @@ ScriptInterpreterPythonImpl::ScriptInterpreterPythonImpl(Debugger &debugger)
       m_run_one_line_str_global(),
       m_dictionary_name(m_debugger.GetInstanceName()),
       m_active_io_handler(eIOHandlerNone), m_session_is_active(false),
-      m_pty_secondary_is_open(false), m_valid_session(true), m_lock_count(0),
-      m_command_thread_state(nullptr) {
+      m_pty_secondary_is_open(false), m_valid_session(true), m_lock_count(0) {
 
   m_dictionary_name.append("_dict");
   StreamString run_string;
@@ -1508,44 +1527,44 @@ llvm::Error ScriptInterpreterPythonImpl::ExecuteInterpreterLoop() {
 }
 
 bool ScriptInterpreterPythonImpl::Interrupt() {
-#if LLDB_USE_PYTHON_SET_INTERRUPT
   // If the interpreter isn't evaluating any Python at the moment then return
   // false to signal that this function didn't handle the interrupt and the
   // next component should try handling it.
-  if (!IsExecutingPython())
+  unsigned long thread = GetCommandThread();
+  if (!thread)
     return false;
 
+  // Python handles signals in one thread, where a signal also cuts a blocking
+  // call short. A script on any other thread gets the exception raised in it
+  // instead.
+  bool use_signal = false;
+#if LLDB_USE_PYTHON_SET_INTERRUPT
+  use_signal = thread == g_signal_thread;
   // Tell Python that it should pretend to have received a SIGINT.
-  PyErr_SetInterrupt();
   // PyErr_SetInterrupt has no way to return an error so we can only pretend the
   // signal got successfully handled and return true.
   // Python 3.10 introduces PyErr_SetInterruptEx that could return an error, but
   // the error handling is limited to checking the arguments which would be
   // just our (hardcoded) input signal code SIGINT, so that's not useful at all.
-  return true;
-#else
-  Log *log = GetLog(LLDBLog::Script);
-
-  if (IsExecutingPython()) {
-    PyThreadState *state = PyThreadState_Get();
-    if (!state)
-      state = GetThreadState();
-    if (state) {
-      long tid = PyThread_get_thread_ident();
-      PyThreadState_Swap(state);
-      int num_threads = PyThreadState_SetAsyncExc(tid, PyExc_KeyboardInterrupt);
-      LLDB_LOGF(log,
-                "ScriptInterpreterPythonImpl::Interrupt() sending "
-                "PyExc_KeyboardInterrupt (tid = %li, num_threads = %i)...",
-                tid, num_threads);
-      return true;
-    }
-  }
-  LLDB_LOGF(log,
-            "ScriptInterpreterPythonImpl::Interrupt() python code not running, "
-            "can't interrupt");
-  return false;
+  if (use_signal)
+    PyErr_SetInterrupt();
 #endif
+
+  // Do not wait for the GIL here: the caller can hold the IO handler lock,
+  // which a thread takes to print a script's error while it holds the GIL.
+  Debugger::GetThreadPool().async([thread, use_signal] {
+    // Before Python 3.13, a script that runs a loop only notices the signal
+    // once another thread asks for the GIL.
+    GIL gil;
+    if (use_signal)
+      return;
+    int thread_states =
+        PyThreadState_SetAsyncExc(thread, PyExc_KeyboardInterrupt);
+    LLDB_LOG(GetLog(LLDBLog::Script),
+             "raised KeyboardInterrupt in thread {0} ({1} thread states)",
+             thread, thread_states);
+  });
+  return true;
 }
 
 bool ScriptInterpreterPythonImpl::ExecuteOneLineWithReturn(
@@ -2899,6 +2918,7 @@ llvm::Error ScriptInterpreterPythonImpl::Initialize() {
                   "  signal.signal(signal.SIGINT, signal_handler);\n"
                   "lldb_setup_sigint_handler();\n"
                   "del lldb_setup_sigint_handler\n");
+  g_signal_thread = GetSignalThread();
 #endif
   return llvm::Error::success();
 }
