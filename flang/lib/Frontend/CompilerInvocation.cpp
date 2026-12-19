@@ -2214,7 +2214,7 @@ void CompilerInvocation::setFortranOpts() {
 std::unique_ptr<Fortran::semantics::SemanticsContext>
 CompilerInvocation::getSemanticsCtx(
     Fortran::parser::AllCookedSources &allCookedSources,
-    llvm::StringRef targetFeatures) {
+    llvm::StringRef targetFeatures, const llvm::TargetMachine *targetMachine) {
   auto &fortranOptions = getFortranOpts();
 
   auto semanticsContext = std::make_unique<semantics::SemanticsContext>(
@@ -2240,8 +2240,8 @@ CompilerInvocation::getSemanticsCtx(
   std::string compilerVersion = Fortran::common::getFlangFullVersion();
   Fortran::tools::setUpTargetCharacteristics(
       semanticsContext->targetCharacteristics(),
-      llvm::Triple(getTargetOpts().triple), getTargetOpts(), compilerVersion,
-      allCompilerInvocOpts);
+      llvm::Triple(getTargetOpts().triple), targetMachine, getTargetOpts(),
+      compilerVersion, allCompilerInvocOpts);
   return semanticsContext;
 }
 

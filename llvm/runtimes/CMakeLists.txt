@@ -295,6 +295,18 @@ foreach(entry ${runtimes})
   list(APPEND RUNTIME_NAMES ${name})
 endforeach()
 
+function(runtime_forward_real16_cmake_args result)
+  set(${result} "" PARENT_SCOPE)
+  foreach(arg IN LISTS ARGN)
+    if(arg MATCHES "^-DFORTRAN_SUPPORTS_REAL16(:[^=]+)?=")
+      return()
+    endif()
+  endforeach()
+  if(DEFINED FORTRAN_SUPPORTS_REAL16)
+    set(${result} "-DFORTRAN_SUPPORTS_REAL16=${FORTRAN_SUPPORTS_REAL16}" PARENT_SCOPE)
+  endif()
+endfunction()
+
 function(runtime_default_target)
   cmake_parse_arguments(ARG "" "" "DEPENDS;CMAKE_ARGS;PREFIXES;EXTRA_ARGS" ${ARGN})
 
@@ -352,6 +364,13 @@ function(runtime_default_target)
 
   set_enable_per_target_runtime_dir()
 
+  if("flang-rt" IN_LIST LLVM_ENABLE_RUNTIMES AND
+     "ENABLE_FORTRAN" IN_LIST ARG_EXTRA_ARGS AND TARGET flang-lazy)
+    runtime_forward_real16_cmake_args(real16_cmake_args
+      ${COMMON_CMAKE_ARGS} ${RUNTIMES_CMAKE_ARGS} ${ARG_CMAKE_ARGS})
+    list(APPEND ARG_CMAKE_ARGS ${real16_cmake_args})
+  endif()
+
   llvm_ExternalProject_Add(runtimes
                            ${CMAKE_CURRENT_SOURCE_DIR}/../../runtimes
                            DEPENDS ${ARG_DEPENDS}
@@ -405,6 +424,11 @@ function(runtime_register_target name)
       endforeach()
     endif()
   endforeach()
+
+  if("flang-rt" IN_LIST runtime_names AND TARGET flang-lazy AND
+     NOT "ENABLE_FORTRAN" IN_LIST ARG_EXTRA_ARGS)
+    list(APPEND ARG_EXTRA_ARGS ENABLE_FORTRAN)
+  endif()
 
   set(${name}_runtime_targets)
   foreach(runtime_name ${runtime_names})
@@ -475,6 +499,13 @@ function(runtime_register_target name)
   list(APPEND ${name}_extra_args -DLLVM_ENABLE_RUNTIMES=${LLVM_ENABLE_RUNTIMES_PASSTHROUGH})
   list(APPEND ${name}_extra_args -DLLVM_USE_LINKER=${LLVM_USE_LINKER})
   append_passthrough_options(${name}_extra_args RUNTIMES "${ARG_BASE_NAME};${name}")
+
+  if("flang-rt" IN_LIST runtime_names AND
+     "ENABLE_FORTRAN" IN_LIST ARG_EXTRA_ARGS AND TARGET flang-lazy)
+    runtime_forward_real16_cmake_args(real16_cmake_args
+      ${COMMON_CMAKE_ARGS} ${${name}_extra_args})
+    list(APPEND ${name}_extra_args ${real16_cmake_args})
+  endif()
 
   set_enable_per_target_runtime_dir()
 
@@ -697,16 +728,14 @@ if(build_runtimes)
   if(LLVM_LIBC_FULL_BUILD)
     list(APPEND extra_cmake_args "-DLLVM_LIBC_FULL_BUILD=ON")
   endif()
+  if(DEFINED FLANG_RUNTIME_F128_MATH_LIB)
+    list(APPEND extra_cmake_args
+      "-DFLANG_RUNTIME_F128_MATH_LIB=${FLANG_RUNTIME_F128_MATH_LIB}")
+  endif()
   if("flang" IN_LIST LLVM_ENABLE_PROJECTS)
     # Allow runtimes that can use it to access the Flang compiler
     if ("openmp" IN_LIST LLVM_ENABLE_RUNTIMES OR "flang-rt" IN_LIST LLVM_ENABLE_RUNTIMES)
       list(APPEND extra_args ENABLE_FORTRAN)
-    endif()
-    # Ensure REAL(16) support in runtimes to be consistent with compiler
-    if(FLANG_RUNTIME_F128_MATH_LIB OR HAVE_LDBL_MANT_DIG_113)
-      list(APPEND extra_cmake_args "-DFORTRAN_SUPPORTS_REAL16=1")
-    else()
-      list(APPEND extra_cmake_args "-DFORTRAN_SUPPORTS_REAL16=0")
     endif()
   endif()
 
