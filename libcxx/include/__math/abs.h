@@ -11,6 +11,7 @@
 
 #include <__config>
 #include <__type_traits/enable_if.h>
+#include <__type_traits/integer_traits.h>
 #include <__type_traits/is_integral.h>
 
 #if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
@@ -64,10 +65,10 @@ template <class = int>
 #endif
 
 #if defined(__BITINT_MAXWIDTH__)
-// _BitInt does not integer-promote, so without a same-type overload a narrow
-// signed _BitInt would be an ambiguous call against abs(int/long/long long).
-template <int _Np>
-[[__nodiscard__]] _BitInt(_Np) abs(_BitInt(_Np) __x) _NOEXCEPT {
+// Extension: signed bit-precise integer types (signed _BitInt(N)) get a same-type abs. Naming no
+// target-dependent type keeps the declaration valid on targets where _BitInt itself is rejected.
+template <class _Tp, __enable_if_t<__is_bit_precise_signed_integer_v<_Tp>, int> = 0>
+[[__nodiscard__]] _LIBCPP_HIDE_FROM_ABI _Tp abs(_Tp __x) _NOEXCEPT {
   return __x < 0 ? -__x : __x;
 }
 #endif
