@@ -483,6 +483,14 @@ SITargetLowering::SITargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::BUILD_VECTOR, {MVT::v4f16, MVT::v4i16, MVT::v4bf16},
                      Custom);
 
+  if (!STI.hasMovrel() && !STI.hasVGPRIndexMode()) {
+    for (MVT VT : MVT::fixedlen_vector_valuetypes()) {
+      if (isTypeLegal(VT) && VT.getScalarSizeInBits() == 32)
+        setOperationAction({ISD::EXTRACT_VECTOR_ELT, ISD::INSERT_VECTOR_ELT},
+                           VT, Custom);
+    }
+  }
+
   // Avoid stack access for these.
   // TODO: Generalize to wider i8 vectors.
   setOperationAction({ISD::EXTRACT_VECTOR_ELT, ISD::INSERT_VECTOR_ELT},
@@ -9788,6 +9796,44 @@ SDValue SITargetLowering::lowerINSERT_SUBVECTOR(SDValue Op,
   return Vec;
 }
 
+static SDValue expandDynamicExtract(SDNode *N, SelectionDAG &DAG) {
+  SDValue Vec = N->getOperand(0);
+  EVT VecVT = Vec.getValueType();
+  EVT ResVT = N->getValueType(0);
+  SDLoc SL(N);
+  SDValue Idx = N->getOperand(1);
+  SDValue V;
+  for (unsigned I = 0, E = VecVT.getVectorNumElements(); I < E; ++I) {
+    SDValue IC = DAG.getVectorIdxConstant(I, SL);
+    SDValue Elt = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, SL, ResVT, Vec, IC);
+    if (I == 0)
+      V = Elt;
+    else
+      V = DAG.getSelectCC(SL, Idx, IC, Elt, V, ISD::SETEQ);
+  }
+  return V;
+}
+
+static SDValue expandDynamicInsert(SDNode *N, SelectionDAG &DAG) {
+  SDValue Vec = N->getOperand(0);
+  SDValue Idx = N->getOperand(2);
+  EVT VecVT = Vec.getValueType();
+  EVT EltVT = VecVT.getVectorElementType();
+  SDLoc SL(N);
+  SDValue Ins = N->getOperand(1);
+  EVT IdxVT = Idx.getValueType();
+
+  SmallVector<SDValue, 16> Ops;
+  for (unsigned I = 0, E = VecVT.getVectorNumElements(); I < E; ++I) {
+    SDValue IC = DAG.getConstant(I, SL, IdxVT);
+    SDValue Elt = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, SL, EltVT, Vec, IC);
+    SDValue V = DAG.getSelectCC(SL, Idx, IC, Ins, Elt, ISD::SETEQ);
+    Ops.push_back(V);
+  }
+
+  return DAG.getBuildVector(VecVT, SL, Ops);
+}
+
 SDValue SITargetLowering::lowerINSERT_VECTOR_ELT(SDValue Op,
                                                  SelectionDAG &DAG) const {
   SDValue Vec = Op.getOperand(0);
@@ -9799,9 +9845,12 @@ SDValue SITargetLowering::lowerINSERT_VECTOR_ELT(SDValue Op,
   unsigned EltSize = EltVT.getSizeInBits();
   SDLoc SL(Op);
 
+  auto *KIdx = dyn_cast<ConstantSDNode>(Idx);
+  if (EltSize == 32)
+    return KIdx ? Op : expandDynamicInsert(Op.getNode(), DAG);
+
   // Specially handle the case of v4i16 with static indexing.
   unsigned NumElts = VecVT.getVectorNumElements();
-  auto *KIdx = dyn_cast<ConstantSDNode>(Idx);
   if (NumElts == 4 && EltSize == 16 && KIdx) {
     SDValue BCVec = DAG.getNode(ISD::BITCAST, SL, MVT::v2i32, Vec);
 
@@ -9909,6 +9958,10 @@ SDValue SITargetLowering::lowerEXTRACT_VECTOR_ELT(SDValue Op,
   EVT VecVT = Vec.getValueType();
   unsigned VecSize = VecVT.getSizeInBits();
   EVT EltVT = VecVT.getVectorElementType();
+
+  if (EltVT.getSizeInBits() == 32)
+    return isa<ConstantSDNode>(Idx) ? Op
+                                    : expandDynamicExtract(Op.getNode(), DAG);
 
   DAGCombinerInfo DCI(DAG, AfterLegalizeVectorOps, true, nullptr);
 
@@ -13535,19 +13588,25 @@ SDValue SITargetLowering::lowerLoadStoreVGPR(SDValue Op,
   EVT MemVT = MemOp->getMemoryVT();
   unsigned BitWidth = MemVT.getSizeInBits();
 
+  const bool HasIndirectVGPRAccess =
+      Subtarget->hasMovrel() || Subtarget->hasVGPRIndexMode();
+
   // Each caller replaces the node, so this is diagnosed once.
   auto reportUnsupported = [&]() -> SDValue {
     const Function &F = DAG.getMachineFunction().getFunction();
+    StringRef Reason =
+        HasIndirectVGPRAccess
+            ? "only dword-aligned whole-dword loads and stores are implemented"
+            : "indirect VGPR access is not implemented for this target";
     DAG.getContext()->diagnose(DiagnosticInfoUnsupported(
         F,
-        "unsupported access of VGPR 'as memory' address space (13); only "
-        "dword-aligned whole-dword loads and stores are implemented",
+        "unsupported access of VGPR 'as memory' address space (13); " + Reason,
         DL.getDebugLoc()));
     SmallVector<EVT, 2> ResultTypes(Op->values());
     return DAG.getErrorMergeValues(ResultTypes, MemOp->getChain(), DL);
   };
 
-  if (BitWidth < 32)
+  if (!HasIndirectVGPRAccess || BitWidth < 32)
     return reportUnsupported();
 
   // The index is the pointer >> 2, so an under-aligned access would silently
@@ -17315,7 +17374,8 @@ bool SITargetLowering::shouldExpandVectorDynExt(unsigned EltSize,
                                                 unsigned NumElem,
                                                 bool IsDivergentIdx,
                                                 const GCNSubtarget *Subtarget) {
-  if (Subtarget->getCLOpts().use_divergent_register_indexing)
+  if (Subtarget->getCLOpts().use_divergent_register_indexing &&
+      (Subtarget->hasMovrel() || Subtarget->hasVGPRIndexMode()))
     return false;
 
   unsigned VecSize = EltSize * NumElem;
@@ -17448,21 +17508,8 @@ SITargetLowering::performExtractVectorEltCombine(SDNode *N,
     }
   }
 
-  // EXTRACT_VECTOR_ELT (<n x e>, var-idx) => n x select (e, const-idx)
-  if (shouldExpandVectorDynExt(N)) {
-    SDLoc SL(N);
-    SDValue Idx = N->getOperand(1);
-    SDValue V;
-    for (unsigned I = 0, E = VecVT.getVectorNumElements(); I < E; ++I) {
-      SDValue IC = DAG.getVectorIdxConstant(I, SL);
-      SDValue Elt = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, SL, ResVT, Vec, IC);
-      if (I == 0)
-        V = Elt;
-      else
-        V = DAG.getSelectCC(SL, Idx, IC, Elt, V, ISD::SETEQ);
-    }
-    return V;
-  }
+  if (shouldExpandVectorDynExt(N))
+    return expandDynamicExtract(N, DAG);
 
   // EXTRACT_VECTOR_ELT (v2i32 bitcast (i64/f64:k), Idx)
   //   =>
@@ -17531,9 +17578,7 @@ SITargetLowering::performExtractVectorEltCombine(SDNode *N,
 SDValue
 SITargetLowering::performInsertVectorEltCombine(SDNode *N,
                                                 DAGCombinerInfo &DCI) const {
-  SDValue Vec = N->getOperand(0);
-  SDValue Idx = N->getOperand(2);
-  EVT VecVT = Vec.getValueType();
+  EVT VecVT = N->getValueType(0);
   EVT EltVT = VecVT.getVectorElementType();
 
   // INSERT_VECTOR_ELT (<n x e>, var-idx)
@@ -17544,20 +17589,7 @@ SITargetLowering::performInsertVectorEltCombine(SDNode *N,
        isOperationCustom(ISD::INSERT_VECTOR_ELT, VecVT)))
     return SDValue();
 
-  SelectionDAG &DAG = DCI.DAG;
-  SDLoc SL(N);
-  SDValue Ins = N->getOperand(1);
-  EVT IdxVT = Idx.getValueType();
-
-  SmallVector<SDValue, 16> Ops;
-  for (unsigned I = 0, E = VecVT.getVectorNumElements(); I < E; ++I) {
-    SDValue IC = DAG.getConstant(I, SL, IdxVT);
-    SDValue Elt = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, SL, EltVT, Vec, IC);
-    SDValue V = DAG.getSelectCC(SL, Idx, IC, Ins, Elt, ISD::SETEQ);
-    Ops.push_back(V);
-  }
-
-  return DAG.getBuildVector(VecVT, SL, Ops);
+  return expandDynamicInsert(N, DCI.DAG);
 }
 
 /// Return the source of an fp_extend from f16 to f32, or a converted FP
@@ -19991,6 +20023,16 @@ SDValue SITargetLowering::PerformDAGCombine(SDNode *N,
       return DAG.getNode(ISD::BITCAST, SL, VT, Ext);
     }
 
+    break;
+  }
+  case ISD::TRUNCATE: {
+    // Keep load narrowing through constant extracts when indexing is custom.
+    SDValue Src = N->getOperand(0);
+    if (N->getValueType(0) == MVT::i32 && Src.getOpcode() == ISD::BITCAST &&
+        Src.getOperand(0).getValueType() == MVT::v2i32 &&
+        isOperationCustom(ISD::EXTRACT_VECTOR_ELT, MVT::v2i32))
+      return DCI.DAG.getExtractVectorElt(SDLoc(N), MVT::i32, Src.getOperand(0),
+                                         0);
     break;
   }
   case ISD::EXTRACT_VECTOR_ELT:

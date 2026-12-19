@@ -3,6 +3,8 @@
 ; RUN: llc -global-isel -mtriple=amdgpu8.03-mesa-mesa3d < %s | FileCheck -check-prefixes=GCN,MOVREL %s
 ; RUN: llc -global-isel -mtriple=amdgpu10.10-mesa-mesa3d < %s | FileCheck -check-prefixes=GFX10PLUS,GFX10 %s
 ; RUN: llc -global-isel -mtriple=amdgpu11.00-mesa-mesa3d -amdgpu-enable-delay-alu=0 < %s | FileCheck -check-prefixes=GFX10PLUS,GFX11 %s
+; RUN: llc -global-isel=0 -mtriple=amdgpu13.10-mesa-mesa3d < %s | FileCheck %s --check-prefixes=GFX13,GFX13-SDAG
+; RUN: llc -global-isel=1 -mtriple=amdgpu13.10-mesa-mesa3d < %s | FileCheck %s --check-prefixes=GFX13,GFX13-GISEL
 
 define float @dyn_extract_v8f32_const_s_v(i32 %sel) {
 ; GCN-LABEL: dyn_extract_v8f32_const_s_v:
@@ -47,6 +49,56 @@ define float @dyn_extract_v8f32_const_s_v(i32 %sel) {
 ; GFX10PLUS-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 7, v0
 ; GFX10PLUS-NEXT:    v_cndmask_b32_e64 v0, v1, 0x41000000, vcc_lo
 ; GFX10PLUS-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX13-SDAG-LABEL: dyn_extract_v8f32_const_s_v:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX13-SDAG-NEXT:    s_wait_expcnt 0x0
+; GFX13-SDAG-NEXT:    s_wait_samplecnt 0x0
+; GFX13-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v0
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, 1.0, 2.0, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 2, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v1, 0x40400000, v1, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 3, v0
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v1, 4.0, v1, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 4, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v1, 0x40a00000, v1, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 5, v0
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v1, 0x40c00000, v1, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 6, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v1, 0x40e00000, v1, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 7, v0
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, 0x41000000, v1, vcc_lo
+; GFX13-SDAG-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX13-GISEL-LABEL: dyn_extract_v8f32_const_s_v:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX13-GISEL-NEXT:    s_wait_expcnt 0x0
+; GFX13-GISEL-NEXT:    s_wait_samplecnt 0x0
+; GFX13-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v0
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, 1.0, 2.0, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, 0x40400000, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v0
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, 4.0, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, 0x40a00000, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v0
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, 0x40c00000, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 6, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, 0x40e00000, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 7, v0
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v0, v1, 0x41000000, vcc_lo
+; GFX13-GISEL-NEXT:    s_set_pc_i64 s[30:31]
 entry:
   %ext = extractelement <8 x float> <float 1.0, float 2.0, float 3.0, float 4.0, float 5.0, float 6.0, float 7.0, float 8.0>, i32 %sel
   ret float %ext
@@ -98,6 +150,46 @@ define amdgpu_ps float @dyn_extract_v8f32_const_s_s(i32 inreg %sel) {
 ; GFX11-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v8f32_const_s_s:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, 2.0, 1.0
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 2
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x40400000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 3
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 4.0
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 4
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x40a00000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 5
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x40c00000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 6
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x40e00000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 7
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s1, 0x41000000
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    v_mov_b32_e32 v0, s0
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v8f32_const_s_s:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 1
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 2.0, 1.0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 2
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x40400000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 3
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 4.0, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 4
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x40a00000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 5
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x40c00000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 6
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x40e00000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 7
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, 0x41000000, s1
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    v_mov_b32_e32 v0, s0
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %ext = extractelement <8 x float> <float 1.0, float 2.0, float 3.0, float 4.0, float 5.0, float 6.0, float 7.0, float 8.0>, i32 %sel
   ret float %ext
@@ -168,6 +260,29 @@ define amdgpu_ps float @dyn_extract_v8f32_s_v(<8 x float> inreg %vec, i32 %sel) 
 ; GFX11-NEXT:    v_cndmask_b32_e64 v0, v1, s7, vcc_lo
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-LABEL: dyn_extract_v8f32_s_v:
+; GFX13:       ; %bb.0: ; %entry
+; GFX13-NEXT:    v_mov_b32_e32 v1, s1
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v0
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_cndmask_b32_e32 v1, s0, v1, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v0
+; GFX13-NEXT:    v_cndmask_b32_e64 v1, v1, s2, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v0
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_cndmask_b32_e64 v1, v1, s3, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v0
+; GFX13-NEXT:    v_cndmask_b32_e64 v1, v1, s4, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v0
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_cndmask_b32_e64 v1, v1, s5, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 6, v0
+; GFX13-NEXT:    v_cndmask_b32_e64 v1, v1, s6, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 7, v0
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX13-NEXT:    v_cndmask_b32_e64 v0, v1, s7, vcc_lo
+; GFX13-NEXT:    ; return to shader part epilog
 entry:
   %ext = extractelement <8 x float> %vec, i32 %sel
   ret float %ext
@@ -211,6 +326,31 @@ define float @dyn_extract_v8f32_v_v(<8 x float> %vec, i32 %sel) {
 ; GFX10PLUS-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 7, v8
 ; GFX10PLUS-NEXT:    v_cndmask_b32_e32 v0, v0, v7, vcc_lo
 ; GFX10PLUS-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX13-LABEL: dyn_extract_v8f32_v_v:
+; GFX13:       ; %bb.0: ; %entry
+; GFX13-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX13-NEXT:    s_wait_expcnt 0x0
+; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    s_wait_kmcnt 0x0
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v8
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v8
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v8
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v8
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v4, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v8
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v5, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 6, v8
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v6, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 7, v8
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v7, vcc_lo
+; GFX13-NEXT:    s_set_pc_i64 s[30:31]
 entry:
   %ext = extractelement <8 x float> %vec, i32 %sel
   ret float %ext
@@ -242,6 +382,55 @@ define amdgpu_ps float @dyn_extract_v8f32_v_s(<8 x float> %vec, i32 inreg %sel) 
 ; GFX11-NEXT:    v_movrels_b32_e32 v0, v0
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v8f32_v_s:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 2
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 3
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 4
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 5
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v4, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 6
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v5, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 7
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v6, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v7, vcc_lo
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v8f32_v_s:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 1
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 2
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 3
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 4
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v4, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 5
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v5, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 6
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v6, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 7
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v7, vcc_lo
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %ext = extractelement <8 x float> %vec, i32 %sel
   ret float %ext
@@ -285,6 +474,26 @@ define amdgpu_ps float @dyn_extract_v8f32_s_s(<8 x float> inreg %vec, i32 inreg 
 ; GFX11-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-LABEL: dyn_extract_v8f32_s_s:
+; GFX13:       ; %bb.0: ; %entry
+; GFX13-NEXT:    s_cmp_eq_u32 s8, 1
+; GFX13-NEXT:    s_cselect_b32 s0, s1, s0
+; GFX13-NEXT:    s_cmp_eq_u32 s8, 2
+; GFX13-NEXT:    s_cselect_b32 s0, s2, s0
+; GFX13-NEXT:    s_cmp_eq_u32 s8, 3
+; GFX13-NEXT:    s_cselect_b32 s0, s3, s0
+; GFX13-NEXT:    s_cmp_eq_u32 s8, 4
+; GFX13-NEXT:    s_cselect_b32 s0, s4, s0
+; GFX13-NEXT:    s_cmp_eq_u32 s8, 5
+; GFX13-NEXT:    s_cselect_b32 s0, s5, s0
+; GFX13-NEXT:    s_cmp_eq_u32 s8, 6
+; GFX13-NEXT:    s_cselect_b32 s0, s6, s0
+; GFX13-NEXT:    s_cmp_eq_u32 s8, 7
+; GFX13-NEXT:    s_cselect_b32 s0, s7, s0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-NEXT:    v_mov_b32_e32 v0, s0
+; GFX13-NEXT:    ; return to shader part epilog
 entry:
   %ext = extractelement <8 x float> %vec, i32 %sel
   ret float %ext
@@ -330,6 +539,57 @@ define i64 @dyn_extract_v8i64_const_s_v(i32 %sel) {
 ; GFX10PLUS-NEXT:    v_cndmask_b32_e64 v0, v1, 8, vcc_lo
 ; GFX10PLUS-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX10PLUS-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX13-SDAG-LABEL: dyn_extract_v8i64_const_s_v:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX13-SDAG-NEXT:    s_wait_expcnt 0x0
+; GFX13-SDAG-NEXT:    s_wait_samplecnt 0x0
+; GFX13-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v0
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, 1, 2, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 2, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v1, 3, v1, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 3, v0
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v1, 4, v1, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 4, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v1, 5, v1, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 5, v0
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v1, 6, v1, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 6, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v1, 7, v1, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 7, v0
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, 8, v1 :: v_dual_mov_b32 v1, 0
+; GFX13-SDAG-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX13-GISEL-LABEL: dyn_extract_v8i64_const_s_v:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX13-GISEL-NEXT:    s_wait_expcnt 0x0
+; GFX13-GISEL-NEXT:    s_wait_samplecnt 0x0
+; GFX13-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v0
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, 1, 2, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, 3, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v0
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, 4, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, 5, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v0
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, 6, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 6, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, 7, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 7, v0
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v0, v1, 8, vcc_lo
+; GFX13-GISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX13-GISEL-NEXT:    s_set_pc_i64 s[30:31]
 entry:
   %ext = extractelement <8 x i64> <i64 1, i64 2, i64 3, i64 4, i64 5, i64 6, i64 7, i64 8>, i32 %sel
   ret i64 %ext
@@ -402,6 +662,49 @@ define amdgpu_ps void @dyn_extract_v8i64_const_s_s(i32 inreg %sel) {
 ; GFX11-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
 ; GFX11-NEXT:    global_store_b64 v[0:1], v[0:1], off
 ; GFX11-NEXT:    s_endpgm
+;
+; GFX13-SDAG-LABEL: dyn_extract_v8i64_const_s_s:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 1
+; GFX13-SDAG-NEXT:    v_mov_b32_e32 v1, 0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, 2, 1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 2
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, 3, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 3
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, 4, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 4
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, 5, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 5
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, 6, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 6
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, 7, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 7
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, 8, s1
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    v_mov_b32_e32 v0, s0
+; GFX13-SDAG-NEXT:    global_store_b64 v[0:1], v[0:1], off
+; GFX13-SDAG-NEXT:    s_endpgm
+;
+; GFX13-GISEL-LABEL: dyn_extract_v8i64_const_s_s:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 1
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[2:3], 2, 1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 2
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[2:3], 3, s[2:3]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 3
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[2:3], 4, s[2:3]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 4
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[2:3], 5, s[2:3]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 5
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[2:3], 6, s[2:3]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 6
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[2:3], 7, s[2:3]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 7
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], 8, s[2:3]
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX13-GISEL-NEXT:    global_store_b64 v[0:1], v[0:1], off
+; GFX13-GISEL-NEXT:    s_endpgm
 entry:
   %ext = extractelement <8 x i64> <i64 1, i64 2, i64 3, i64 4, i64 5, i64 6, i64 7, i64 8>, i32 %sel
   store i64 %ext, ptr addrspace(1) poison
@@ -547,6 +850,74 @@ define amdgpu_ps void @dyn_extract_v8i64_s_v(<8 x i64> inreg %vec, i32 %sel) {
 ; GFX11-NEXT:    v_cndmask_b32_e64 v1, v2, s15, vcc_lo
 ; GFX11-NEXT:    global_store_b64 v[0:1], v[0:1], off
 ; GFX11-NEXT:    s_endpgm
+;
+; GFX13-SDAG-LABEL: dyn_extract_v8i64_s_v:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    v_dual_mov_b32 v1, s3 :: v_dual_mov_b32 v2, s2
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v1, s1, v1, vcc_lo
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v2, s0, v2, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, v1, s5, vcc_lo
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v2, v2, s4, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, v1, s7, vcc_lo
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v2, v2, s6, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, v1, s9, vcc_lo
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v2, v2, s8, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, v1, s11, vcc_lo
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v2, v2, s10, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 6, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, v1, s13, vcc_lo
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v2, v2, s12, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 7, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, v1, s15, vcc_lo
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v0, v2, s14, vcc_lo
+; GFX13-SDAG-NEXT:    global_store_b64 v[0:1], v[0:1], off
+; GFX13-SDAG-NEXT:    s_endpgm
+;
+; GFX13-GISEL-LABEL: dyn_extract_v8i64_s_v:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v1, s2 :: v_dual_mov_b32 v2, s3
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v1, s0, v1, vcc_lo
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v2, s1, v2, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, s4, vcc_lo
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v2, v2, s5, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, s6, vcc_lo
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v2, v2, s7, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, s8, vcc_lo
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v2, v2, s9, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, s10, vcc_lo
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v2, v2, s11, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 6, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, s12, vcc_lo
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v2, v2, s13, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 7, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v0, v1, s14, vcc_lo
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v2, s15, vcc_lo
+; GFX13-GISEL-NEXT:    global_store_b64 v[0:1], v[0:1], off
+; GFX13-GISEL-NEXT:    s_endpgm
 entry:
   %ext = extractelement <8 x i64> %vec, i32 %sel
   store i64 %ext, ptr addrspace(1) poison
@@ -624,6 +995,31 @@ define i64 @dyn_extract_v8i64_v_v(<8 x i64> %vec, i32 %sel) {
 ; GFX11-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 7, v16
 ; GFX11-NEXT:    v_dual_cndmask_b32 v0, v0, v14 :: v_dual_cndmask_b32 v1, v1, v15
 ; GFX11-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX13-LABEL: dyn_extract_v8i64_v_v:
+; GFX13:       ; %bb.0: ; %entry
+; GFX13-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX13-NEXT:    s_wait_expcnt 0x0
+; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    s_wait_kmcnt 0x0
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v16
+; GFX13-NEXT:    v_dual_cndmask_b32 v0, v0, v2 :: v_dual_cndmask_b32 v1, v1, v3
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v16
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_dual_cndmask_b32 v0, v0, v4 :: v_dual_cndmask_b32 v1, v1, v5
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v16
+; GFX13-NEXT:    v_dual_cndmask_b32 v0, v0, v6 :: v_dual_cndmask_b32 v1, v1, v7
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v16
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_dual_cndmask_b32 v0, v0, v8 :: v_dual_cndmask_b32 v1, v1, v9
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v16
+; GFX13-NEXT:    v_dual_cndmask_b32 v0, v0, v10 :: v_dual_cndmask_b32 v1, v1, v11
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 6, v16
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_dual_cndmask_b32 v0, v0, v12 :: v_dual_cndmask_b32 v1, v1, v13
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 7, v16
+; GFX13-NEXT:    v_dual_cndmask_b32 v0, v0, v14 :: v_dual_cndmask_b32 v1, v1, v15
+; GFX13-NEXT:    s_set_pc_i64 s[30:31]
 entry:
   %ext = extractelement <8 x i64> %vec, i32 %sel
   ret i64 %ext
@@ -663,6 +1059,57 @@ define amdgpu_ps void @dyn_extract_v8i64_v_s(<8 x i64> %vec, i32 inreg %sel) {
 ; GFX11-NEXT:    v_movrels_b32_e32 v17, v1
 ; GFX11-NEXT:    global_store_b64 v[0:1], v[16:17], off
 ; GFX11-NEXT:    s_endpgm
+;
+; GFX13-SDAG-LABEL: dyn_extract_v8i64_v_s:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 2
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v1, v1, v3 :: v_dual_cndmask_b32 v0, v0, v2
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 3
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v1, v1, v5 :: v_dual_cndmask_b32 v0, v0, v4
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 4
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v1, v1, v7 :: v_dual_cndmask_b32 v0, v0, v6
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 5
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v1, v1, v9 :: v_dual_cndmask_b32 v0, v0, v8
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 6
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v1, v1, v11 :: v_dual_cndmask_b32 v0, v0, v10
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 7
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v1, v1, v13 :: v_dual_cndmask_b32 v0, v0, v12
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v1, v1, v15 :: v_dual_cndmask_b32 v0, v0, v14
+; GFX13-SDAG-NEXT:    global_store_b64 v[0:1], v[0:1], off
+; GFX13-SDAG-NEXT:    s_endpgm
+;
+; GFX13-GISEL-LABEL: dyn_extract_v8i64_v_s:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 1
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v2 :: v_dual_cndmask_b32 v1, v1, v3
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 2
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v4 :: v_dual_cndmask_b32 v1, v1, v5
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 3
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v6 :: v_dual_cndmask_b32 v1, v1, v7
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 4
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v8 :: v_dual_cndmask_b32 v1, v1, v9
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 5
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v10 :: v_dual_cndmask_b32 v1, v1, v11
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 6
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v12 :: v_dual_cndmask_b32 v1, v1, v13
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 7
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v14 :: v_dual_cndmask_b32 v1, v1, v15
+; GFX13-GISEL-NEXT:    global_store_b64 v[0:1], v[0:1], off
+; GFX13-GISEL-NEXT:    s_endpgm
 entry:
   %ext = extractelement <8 x i64> %vec, i32 %sel
   store i64 %ext, ptr addrspace(1) poison
@@ -752,6 +1199,55 @@ define amdgpu_ps void @dyn_extract_v8i64_s_s(<8 x i64> inreg %vec, i32 inreg %se
 ; GFX11-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
 ; GFX11-NEXT:    global_store_b64 v[0:1], v[0:1], off
 ; GFX11-NEXT:    s_endpgm
+;
+; GFX13-SDAG-LABEL: dyn_extract_v8i64_s_s:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s3, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s2, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 2
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s4, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s5, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 3
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s7, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s6, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 4
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s8, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s9, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 5
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s11, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s10, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 6
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s12, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s13, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 7
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s14, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s15, s1
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX13-SDAG-NEXT:    global_store_b64 v[0:1], v[0:1], off
+; GFX13-SDAG-NEXT:    s_endpgm
+;
+; GFX13-GISEL-LABEL: dyn_extract_v8i64_s_s:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 1
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[2:3], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 2
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[4:5], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 3
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[6:7], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 4
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[8:9], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 5
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[10:11], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 6
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[12:13], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 7
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[14:15], s[0:1]
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX13-GISEL-NEXT:    global_store_b64 v[0:1], v[0:1], off
+; GFX13-GISEL-NEXT:    s_endpgm
 entry:
   %ext = extractelement <8 x i64> %vec, i32 %sel
   store i64 %ext, ptr addrspace(1) poison
@@ -796,6 +1292,28 @@ define amdgpu_ps float @dyn_extract_v8f32_s_s_offset3(<8 x float> inreg %vec, i3
 ; GFX11-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-LABEL: dyn_extract_v8f32_s_s_offset3:
+; GFX13:       ; %bb.0: ; %entry
+; GFX13-NEXT:    s_add_co_i32 s8, s8, 3
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-NEXT:    s_cmp_eq_u32 s8, 1
+; GFX13-NEXT:    s_cselect_b32 s0, s1, s0
+; GFX13-NEXT:    s_cmp_eq_u32 s8, 2
+; GFX13-NEXT:    s_cselect_b32 s0, s2, s0
+; GFX13-NEXT:    s_cmp_eq_u32 s8, 3
+; GFX13-NEXT:    s_cselect_b32 s0, s3, s0
+; GFX13-NEXT:    s_cmp_eq_u32 s8, 4
+; GFX13-NEXT:    s_cselect_b32 s0, s4, s0
+; GFX13-NEXT:    s_cmp_eq_u32 s8, 5
+; GFX13-NEXT:    s_cselect_b32 s0, s5, s0
+; GFX13-NEXT:    s_cmp_eq_u32 s8, 6
+; GFX13-NEXT:    s_cselect_b32 s0, s6, s0
+; GFX13-NEXT:    s_cmp_eq_u32 s8, 7
+; GFX13-NEXT:    s_cselect_b32 s0, s7, s0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-NEXT:    v_mov_b32_e32 v0, s0
+; GFX13-NEXT:    ; return to shader part epilog
 entry:
   %add = add i32 %sel, 3
   %ext = extractelement <8 x float> %vec, i32 %add
@@ -862,6 +1380,33 @@ define float @dyn_extract_v8f32_v_v_offset3(<8 x float> %vec, i32 %sel) {
 ; GFX10PLUS-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 7, v8
 ; GFX10PLUS-NEXT:    v_cndmask_b32_e32 v0, v0, v7, vcc_lo
 ; GFX10PLUS-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX13-LABEL: dyn_extract_v8f32_v_v_offset3:
+; GFX13:       ; %bb.0: ; %entry
+; GFX13-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX13-NEXT:    s_wait_expcnt 0x0
+; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    s_wait_kmcnt 0x0
+; GFX13-NEXT:    v_add_nc_u32_e32 v8, 3, v8
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v8
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v8
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v8
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v8
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v4, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v8
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v5, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 6, v8
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v6, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 7, v8
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v7, vcc_lo
+; GFX13-NEXT:    s_set_pc_i64 s[30:31]
 entry:
   %add = add i32 %sel, 3
   %ext = extractelement <8 x float> %vec, i32 %add
@@ -924,6 +1469,57 @@ define amdgpu_ps double @dyn_extract_v8f64_s_s_offset1(<8 x double> inreg %vec, 
 ; GFX11-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v8f64_s_s_offset1:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_add_co_i32 s16, s16, 1
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s2, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s3, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 2
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s5, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s4, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 3
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s6, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s7, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 4
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s9, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s8, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 5
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s10, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s11, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 6
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s13, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s12, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 7
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s14, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s15, s1
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v8f64_s_s_offset1:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_add_co_i32 s16, s16, 1
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 1
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[2:3], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 2
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[4:5], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 3
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[6:7], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 4
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[8:9], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 5
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[10:11], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 6
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[12:13], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 7
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[14:15], s[0:1]
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %add = add i32 %sel, 1
   %ext = extractelement <8 x double> %vec, i32 %add
@@ -986,6 +1582,57 @@ define amdgpu_ps double @dyn_extract_v8f64_s_s_offset2(<8 x double> inreg %vec, 
 ; GFX11-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v8f64_s_s_offset2:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_add_co_i32 s16, s16, 2
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s2, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s3, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 2
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s5, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s4, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 3
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s6, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s7, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 4
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s9, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s8, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 5
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s10, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s11, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 6
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s13, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s12, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 7
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s14, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s15, s1
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v8f64_s_s_offset2:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_add_co_i32 s16, s16, 2
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 1
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[2:3], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 2
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[4:5], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 3
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[6:7], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 4
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[8:9], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 5
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[10:11], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 6
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[12:13], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 7
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[14:15], s[0:1]
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %add = add i32 %sel, 2
   %ext = extractelement <8 x double> %vec, i32 %add
@@ -1048,6 +1695,57 @@ define amdgpu_ps double @dyn_extract_v8f64_s_s_offset3(<8 x double> inreg %vec, 
 ; GFX11-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v8f64_s_s_offset3:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_add_co_i32 s16, s16, 3
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s2, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s3, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 2
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s5, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s4, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 3
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s6, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s7, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 4
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s9, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s8, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 5
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s10, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s11, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 6
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s13, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s12, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 7
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s14, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s15, s1
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v8f64_s_s_offset3:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_add_co_i32 s16, s16, 3
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 1
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[2:3], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 2
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[4:5], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 3
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[6:7], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 4
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[8:9], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 5
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[10:11], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 6
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[12:13], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 7
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[14:15], s[0:1]
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %add = add i32 %sel, 3
   %ext = extractelement <8 x double> %vec, i32 %add
@@ -1110,6 +1808,57 @@ define amdgpu_ps double @dyn_extract_v8f64_s_s_offset4(<8 x double> inreg %vec, 
 ; GFX11-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v8f64_s_s_offset4:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_add_co_i32 s16, s16, 4
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s2, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s3, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 2
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s5, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s4, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 3
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s6, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s7, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 4
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s9, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s8, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 5
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s10, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s11, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 6
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s13, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s12, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 7
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s14, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s15, s1
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v8f64_s_s_offset4:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_add_co_i32 s16, s16, 4
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 1
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[2:3], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 2
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[4:5], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 3
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[6:7], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 4
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[8:9], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 5
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[10:11], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 6
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[12:13], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 7
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[14:15], s[0:1]
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %add = add i32 %sel, 4
   %ext = extractelement <8 x double> %vec, i32 %add
@@ -1172,6 +1921,57 @@ define amdgpu_ps double @dyn_extract_v8f64_s_s_offset5(<8 x double> inreg %vec, 
 ; GFX11-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v8f64_s_s_offset5:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_add_co_i32 s16, s16, 5
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s2, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s3, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 2
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s5, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s4, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 3
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s6, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s7, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 4
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s9, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s8, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 5
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s10, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s11, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 6
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s13, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s12, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 7
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s14, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s15, s1
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v8f64_s_s_offset5:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_add_co_i32 s16, s16, 5
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 1
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[2:3], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 2
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[4:5], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 3
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[6:7], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 4
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[8:9], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 5
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[10:11], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 6
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[12:13], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 7
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[14:15], s[0:1]
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %add = add i32 %sel, 5
   %ext = extractelement <8 x double> %vec, i32 %add
@@ -1234,6 +2034,57 @@ define amdgpu_ps double @dyn_extract_v8f64_s_s_offset6(<8 x double> inreg %vec, 
 ; GFX11-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v8f64_s_s_offset6:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_add_co_i32 s16, s16, 6
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s2, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s3, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 2
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s5, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s4, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 3
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s6, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s7, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 4
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s9, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s8, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 5
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s10, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s11, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 6
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s13, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s12, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 7
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s14, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s15, s1
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v8f64_s_s_offset6:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_add_co_i32 s16, s16, 6
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 1
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[2:3], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 2
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[4:5], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 3
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[6:7], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 4
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[8:9], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 5
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[10:11], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 6
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[12:13], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 7
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[14:15], s[0:1]
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %add = add i32 %sel, 6
   %ext = extractelement <8 x double> %vec, i32 %add
@@ -1321,6 +2172,57 @@ define amdgpu_ps double @dyn_extract_v8f64_s_s_offset7(<8 x double> inreg %vec, 
 ; GFX11-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v8f64_s_s_offset7:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_add_co_i32 s16, s16, 7
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s2, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s3, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 2
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s5, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s4, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 3
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s6, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s7, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 4
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s9, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s8, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 5
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s10, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s11, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 6
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s13, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s12, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 7
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s14, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s15, s1
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v8f64_s_s_offset7:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_add_co_i32 s16, s16, 7
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 1
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[2:3], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 2
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[4:5], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 3
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[6:7], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 4
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[8:9], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 5
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[10:11], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 6
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[12:13], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 7
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[14:15], s[0:1]
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %add = add i32 %sel, 7
   %ext = extractelement <8 x double> %vec, i32 %add
@@ -1383,6 +2285,57 @@ define amdgpu_ps double @dyn_extract_v8f64_s_s_offsetm1(<8 x double> inreg %vec,
 ; GFX11-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v8f64_s_s_offsetm1:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_add_co_i32 s16, s16, -1
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s2, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s3, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 2
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s5, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s4, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 3
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s6, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s7, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 4
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s9, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s8, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 5
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s10, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s11, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 6
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s13, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s12, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 7
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s14, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s15, s1
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v8f64_s_s_offsetm1:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_add_co_i32 s16, s16, -1
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 1
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[2:3], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 2
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[4:5], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 3
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[6:7], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 4
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[8:9], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 5
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[10:11], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 6
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[12:13], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 7
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[14:15], s[0:1]
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %add = add i32 %sel, -1
   %ext = extractelement <8 x double> %vec, i32 %add
@@ -1490,6 +2443,33 @@ define double @dyn_extract_v8f64_v_v_offset3(<8 x double> %vec, i32 %sel) {
 ; GFX11-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 7, v16
 ; GFX11-NEXT:    v_dual_cndmask_b32 v1, v1, v15 :: v_dual_cndmask_b32 v0, v0, v14
 ; GFX11-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX13-LABEL: dyn_extract_v8f64_v_v_offset3:
+; GFX13:       ; %bb.0: ; %entry
+; GFX13-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX13-NEXT:    s_wait_expcnt 0x0
+; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    s_wait_kmcnt 0x0
+; GFX13-NEXT:    v_add_nc_u32_e32 v16, 3, v16
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v16
+; GFX13-NEXT:    v_dual_cndmask_b32 v0, v0, v2 :: v_dual_cndmask_b32 v1, v1, v3
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v16
+; GFX13-NEXT:    v_dual_cndmask_b32 v0, v0, v4 :: v_dual_cndmask_b32 v1, v1, v5
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v16
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_dual_cndmask_b32 v0, v0, v6 :: v_dual_cndmask_b32 v1, v1, v7
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v16
+; GFX13-NEXT:    v_dual_cndmask_b32 v0, v0, v8 :: v_dual_cndmask_b32 v1, v1, v9
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v16
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_dual_cndmask_b32 v0, v0, v10 :: v_dual_cndmask_b32 v1, v1, v11
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 6, v16
+; GFX13-NEXT:    v_dual_cndmask_b32 v0, v0, v12 :: v_dual_cndmask_b32 v1, v1, v13
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 7, v16
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX13-NEXT:    v_dual_cndmask_b32 v0, v0, v14 :: v_dual_cndmask_b32 v1, v1, v15
+; GFX13-NEXT:    s_set_pc_i64 s[30:31]
 entry:
   %add = add i32 %sel, 3
   %ext = extractelement <8 x double> %vec, i32 %add
@@ -1534,6 +2514,31 @@ define ptr addrspace(3) @dyn_extract_v8p3_v_v(<8 x ptr addrspace(3)> %vec, i32 %
 ; GFX10PLUS-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 7, v8
 ; GFX10PLUS-NEXT:    v_cndmask_b32_e32 v0, v0, v7, vcc_lo
 ; GFX10PLUS-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX13-LABEL: dyn_extract_v8p3_v_v:
+; GFX13:       ; %bb.0: ; %entry
+; GFX13-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX13-NEXT:    s_wait_expcnt 0x0
+; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    s_wait_kmcnt 0x0
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v8
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v8
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v8
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v8
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v4, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v8
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v5, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 6, v8
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v6, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 7, v8
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v7, vcc_lo
+; GFX13-NEXT:    s_set_pc_i64 s[30:31]
 entry:
   %ext = extractelement <8 x ptr addrspace(3)> %vec, i32 %idx
   ret ptr addrspace(3) %ext
@@ -1596,6 +2601,27 @@ define amdgpu_ps void @dyn_extract_v8p3_s_s(<8 x ptr addrspace(3)> inreg %vec, i
 ; GFX11-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX11-NEXT:    ds_store_b32 v0, v0
 ; GFX11-NEXT:    s_endpgm
+;
+; GFX13-LABEL: dyn_extract_v8p3_s_s:
+; GFX13:       ; %bb.0: ; %entry
+; GFX13-NEXT:    s_cmp_eq_u32 s8, 1
+; GFX13-NEXT:    s_cselect_b32 s0, s1, s0
+; GFX13-NEXT:    s_cmp_eq_u32 s8, 2
+; GFX13-NEXT:    s_cselect_b32 s0, s2, s0
+; GFX13-NEXT:    s_cmp_eq_u32 s8, 3
+; GFX13-NEXT:    s_cselect_b32 s0, s3, s0
+; GFX13-NEXT:    s_cmp_eq_u32 s8, 4
+; GFX13-NEXT:    s_cselect_b32 s0, s4, s0
+; GFX13-NEXT:    s_cmp_eq_u32 s8, 5
+; GFX13-NEXT:    s_cselect_b32 s0, s5, s0
+; GFX13-NEXT:    s_cmp_eq_u32 s8, 6
+; GFX13-NEXT:    s_cselect_b32 s0, s6, s0
+; GFX13-NEXT:    s_cmp_eq_u32 s8, 7
+; GFX13-NEXT:    s_cselect_b32 s0, s7, s0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-NEXT:    v_mov_b32_e32 v0, s0
+; GFX13-NEXT:    ds_store_b32 v0, v0
+; GFX13-NEXT:    s_endpgm
 entry:
   %ext = extractelement <8 x ptr addrspace(3)> %vec, i32 %idx
   store ptr addrspace(3) %ext, ptr addrspace(3) poison
@@ -1673,6 +2699,31 @@ define ptr addrspace(1) @dyn_extract_v8p1_v_v(<8 x ptr addrspace(1)> %vec, i32 %
 ; GFX11-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 7, v16
 ; GFX11-NEXT:    v_dual_cndmask_b32 v0, v0, v14 :: v_dual_cndmask_b32 v1, v1, v15
 ; GFX11-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX13-LABEL: dyn_extract_v8p1_v_v:
+; GFX13:       ; %bb.0: ; %entry
+; GFX13-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX13-NEXT:    s_wait_expcnt 0x0
+; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    s_wait_kmcnt 0x0
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v16
+; GFX13-NEXT:    v_dual_cndmask_b32 v0, v0, v2 :: v_dual_cndmask_b32 v1, v1, v3
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v16
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_dual_cndmask_b32 v0, v0, v4 :: v_dual_cndmask_b32 v1, v1, v5
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v16
+; GFX13-NEXT:    v_dual_cndmask_b32 v0, v0, v6 :: v_dual_cndmask_b32 v1, v1, v7
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v16
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_dual_cndmask_b32 v0, v0, v8 :: v_dual_cndmask_b32 v1, v1, v9
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v16
+; GFX13-NEXT:    v_dual_cndmask_b32 v0, v0, v10 :: v_dual_cndmask_b32 v1, v1, v11
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 6, v16
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_dual_cndmask_b32 v0, v0, v12 :: v_dual_cndmask_b32 v1, v1, v13
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 7, v16
+; GFX13-NEXT:    v_dual_cndmask_b32 v0, v0, v14 :: v_dual_cndmask_b32 v1, v1, v15
+; GFX13-NEXT:    s_set_pc_i64 s[30:31]
 entry:
   %ext = extractelement <8 x ptr addrspace(1)> %vec, i32 %idx
   ret ptr addrspace(1) %ext
@@ -1761,6 +2812,55 @@ define amdgpu_ps void @dyn_extract_v8p1_s_s(<8 x ptr addrspace(1)> inreg %vec, i
 ; GFX11-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
 ; GFX11-NEXT:    global_store_b64 v[0:1], v[0:1], off
 ; GFX11-NEXT:    s_endpgm
+;
+; GFX13-SDAG-LABEL: dyn_extract_v8p1_s_s:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s3, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s2, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 2
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s4, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s5, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 3
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s7, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s6, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 4
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s8, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s9, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 5
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s11, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s10, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 6
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s12, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s13, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 7
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s14, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s15, s1
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX13-SDAG-NEXT:    global_store_b64 v[0:1], v[0:1], off
+; GFX13-SDAG-NEXT:    s_endpgm
+;
+; GFX13-GISEL-LABEL: dyn_extract_v8p1_s_s:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 1
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[2:3], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 2
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[4:5], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 3
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[6:7], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 4
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[8:9], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 5
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[10:11], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 6
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[12:13], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 7
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[14:15], s[0:1]
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX13-GISEL-NEXT:    global_store_b64 v[0:1], v[0:1], off
+; GFX13-GISEL-NEXT:    s_endpgm
 entry:
   %ext = extractelement <8 x ptr addrspace(1)> %vec, i32 %idx
   store ptr addrspace(1) %ext, ptr addrspace(1) poison
@@ -1793,6 +2893,103 @@ define amdgpu_ps float @dyn_extract_v16f32_v_s(<16 x float> %vec, i32 inreg %sel
 ; GFX11-NEXT:    v_movrels_b32_e32 v0, v0
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v16f32_v_s:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 2
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 3
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 4
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 5
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v4, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 6
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v5, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 7
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v6, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 8
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v7, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 9
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v8, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 10
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v9, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 11
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v10, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 12
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v11, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 13
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v12, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 14
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v13, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 15
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v14, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v15, vcc_lo
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v16f32_v_s:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 1
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 2
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 3
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 4
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v4, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 5
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v5, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 6
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v6, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 7
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v7, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 8
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v8, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 9
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v9, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 10
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v10, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 11
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v11, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 12
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v12, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 13
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v13, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 14
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v14, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 15
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v15, vcc_lo
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %ext = extractelement <16 x float> %vec, i32 %sel
   ret float %ext
@@ -1824,6 +3021,199 @@ define amdgpu_ps float @dyn_extract_v32f32_v_s(<32 x float> %vec, i32 inreg %sel
 ; GFX11-NEXT:    v_movrels_b32_e32 v0, v0
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v32f32_v_s:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 2
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 3
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 4
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 5
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v4, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 6
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v5, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 7
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v6, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 8
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v7, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 9
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v8, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 10
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v9, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 11
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v10, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 12
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v11, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 13
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v12, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 14
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v13, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 15
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v14, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 16
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v15, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 17
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v16, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 18
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v17, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 19
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v18, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 20
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v19, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 21
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v20, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 22
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v21, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 23
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v22, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 24
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v23, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 25
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v24, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 26
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v25, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 27
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v26, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 28
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v27, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 29
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v28, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 30
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v29, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 31
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v30, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v31, vcc_lo
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v32f32_v_s:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 1
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 2
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 3
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 4
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v4, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 5
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v5, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 6
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v6, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 7
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v7, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 8
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v8, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 9
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v9, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 10
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v10, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 11
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v11, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 12
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v12, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 13
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v13, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 14
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v14, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 15
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v15, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 16
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v16, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 17
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v17, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 18
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v18, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 19
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v19, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 20
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v20, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 21
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v21, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 22
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v22, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 23
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v23, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 24
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v24, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 25
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v25, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 26
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v26, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 27
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v27, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 28
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v28, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 29
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v29, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 30
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v30, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 31
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v31, vcc_lo
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %ext = extractelement <32 x float> %vec, i32 %sel
   ret float %ext
@@ -1864,6 +3254,103 @@ define amdgpu_ps double @dyn_extract_v16f64_v_s(<16 x double> %vec, i32 inreg %s
 ; GFX11-NEXT:    v_mov_b32_e32 v0, v32
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v16f64_v_s:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 2
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v2 :: v_dual_cndmask_b32 v1, v1, v3
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 3
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v4 :: v_dual_cndmask_b32 v1, v1, v5
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 4
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v6 :: v_dual_cndmask_b32 v1, v1, v7
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 5
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v8 :: v_dual_cndmask_b32 v1, v1, v9
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 6
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v10 :: v_dual_cndmask_b32 v1, v1, v11
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 7
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v12 :: v_dual_cndmask_b32 v1, v1, v13
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 8
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v14 :: v_dual_cndmask_b32 v1, v1, v15
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 9
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v16 :: v_dual_cndmask_b32 v1, v1, v17
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 10
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v18 :: v_dual_cndmask_b32 v1, v1, v19
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 11
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v20 :: v_dual_cndmask_b32 v1, v1, v21
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 12
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v22 :: v_dual_cndmask_b32 v1, v1, v23
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 13
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v24 :: v_dual_cndmask_b32 v1, v1, v25
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 14
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v26 :: v_dual_cndmask_b32 v1, v1, v27
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 15
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v28 :: v_dual_cndmask_b32 v1, v1, v29
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v30 :: v_dual_cndmask_b32 v1, v1, v31
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v16f64_v_s:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 1
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v2 :: v_dual_cndmask_b32 v1, v1, v3
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 2
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v4 :: v_dual_cndmask_b32 v1, v1, v5
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 3
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v6 :: v_dual_cndmask_b32 v1, v1, v7
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 4
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v8 :: v_dual_cndmask_b32 v1, v1, v9
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 5
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v10 :: v_dual_cndmask_b32 v1, v1, v11
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 6
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v12 :: v_dual_cndmask_b32 v1, v1, v13
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 7
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v14 :: v_dual_cndmask_b32 v1, v1, v15
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 8
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v16 :: v_dual_cndmask_b32 v1, v1, v17
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 9
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v18 :: v_dual_cndmask_b32 v1, v1, v19
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 10
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v20 :: v_dual_cndmask_b32 v1, v1, v21
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 11
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v22 :: v_dual_cndmask_b32 v1, v1, v23
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 12
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v24 :: v_dual_cndmask_b32 v1, v1, v25
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 13
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v26 :: v_dual_cndmask_b32 v1, v1, v27
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 14
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v28 :: v_dual_cndmask_b32 v1, v1, v29
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 15
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v30 :: v_dual_cndmask_b32 v1, v1, v31
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %ext = extractelement <16 x double> %vec, i32 %sel
   ret double %ext
@@ -1939,6 +3426,78 @@ define amdgpu_ps float @dyn_extract_v16f32_s_s(i32 inreg %sel) {
 ; GFX11-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v16f32_s_s:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, 2.0, 1.0
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 2
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x40400000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 3
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 4.0
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 4
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x40a00000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 5
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x40c00000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 6
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x40e00000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 7
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41000000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 8
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41100000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 9
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41200000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 10
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41300000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 11
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41400000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 12
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41500000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 13
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41600000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 14
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41700000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 15
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s1, 0x41800000
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    v_mov_b32_e32 v0, s0
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v16f32_s_s:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 1
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 2.0, 1.0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 2
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x40400000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 3
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 4.0, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 4
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x40a00000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 5
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x40c00000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 6
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x40e00000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 7
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41000000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 8
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41100000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 9
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41200000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 10
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41300000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 11
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41400000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 12
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41500000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 13
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41600000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 14
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41700000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 15
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, 0x41800000, s1
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    v_mov_b32_e32 v0, s0
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %ext = extractelement <16 x float> <float 1.0, float 2.0, float 3.0, float 4.0, float 5.0, float 6.0, float 7.0, float 8.0, float 9.0, float 10.0, float 11.0, float 12.0, float 13.0, float 14.0, float 15.0, float 16.0>, i32 %sel
   ret float %ext
@@ -2062,6 +3621,142 @@ define amdgpu_ps float @dyn_extract_v32f32_s_s(i32 inreg %sel) {
 ; GFX11-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v32f32_s_s:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, 2.0, 1.0
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 2
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x40400000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 3
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 4.0
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 4
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x40a00000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 5
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x40c00000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 6
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x40e00000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 7
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41000000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 8
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41100000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 9
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41200000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 10
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41300000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 11
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41400000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 12
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41500000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 13
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41600000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 14
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41700000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 15
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41800000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 16
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41880000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 17
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41900000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 18
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41980000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 19
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41a00000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 20
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41a80000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 21
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41b00000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 22
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41b80000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 23
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41c00000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 24
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41c80000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 25
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41d00000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 26
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41d80000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 27
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41e00000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 28
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41e80000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 29
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41f00000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 30
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41f80000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 31
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s1, 0x42000000
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    v_mov_b32_e32 v0, s0
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v32f32_s_s:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 1
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 2.0, 1.0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 2
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x40400000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 3
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 4.0, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 4
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x40a00000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 5
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x40c00000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 6
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x40e00000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 7
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41000000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 8
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41100000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 9
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41200000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 10
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41300000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 11
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41400000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 12
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41500000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 13
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41600000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 14
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41700000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 15
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41800000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 16
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41880000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 17
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41900000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 18
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41980000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 19
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41a00000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 20
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41a80000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 21
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41b00000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 22
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41b80000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 23
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41c00000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 24
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41c80000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 25
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41d00000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 26
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41d80000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 27
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41e00000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 28
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41e80000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 29
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41f00000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 30
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41f80000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 31
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, 0x42000000, s1
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    v_mov_b32_e32 v0, s0
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %ext = extractelement <32 x float> <float 1.0, float 2.0, float 3.0, float 4.0, float 5.0, float 6.0, float 7.0, float 8.0, float 9.0, float 10.0, float 11.0, float 12.0, float 13.0, float 14.0, float 15.0, float 16.0, float 17.0, float 18.0, float 19.0, float 20.0, float 21.0, float 22.0, float 23.0, float 24.0, float 25.0, float 26.0, float 27.0, float 28.0, float 29.0, float 30.0, float 31.0, float 32.0>, i32 %sel
   ret float %ext
@@ -2178,6 +3873,78 @@ define amdgpu_ps double @dyn_extract_v16f64_s_s(i32 inreg %sel) {
 ; GFX11-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v16f64_s_s:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, 2.0, 0x3ff00000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 2
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x40080000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 3
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x40100000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 4
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x40140000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 5
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x40180000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 6
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x401c0000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 7
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x40200000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 8
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x40220000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 9
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x40240000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 10
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x40260000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 11
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x40280000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 12
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x402a0000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 13
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x402c0000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 14
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x402e0000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 15
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s1, 0x40300000
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, s0
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v16f64_s_s:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 1
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[2:3], 2.0, 1.0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 2
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[2:3], 0x4008000000000000, s[2:3]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 3
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[2:3], 4.0, s[2:3]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 4
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[2:3], 0x4014000000000000, s[2:3]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 5
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[2:3], 0x4018000000000000, s[2:3]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 6
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[2:3], 0x401c000000000000, s[2:3]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 7
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[2:3], 0x4020000000000000, s[2:3]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 8
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[2:3], 0x4022000000000000, s[2:3]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 9
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[2:3], 0x4024000000000000, s[2:3]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 10
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[2:3], 0x4026000000000000, s[2:3]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 11
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[2:3], 0x4028000000000000, s[2:3]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 12
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[2:3], 0x402a000000000000, s[2:3]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 13
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[2:3], 0x402c000000000000, s[2:3]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 14
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[2:3], 0x402e000000000000, s[2:3]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 15
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], 0x4030000000000000, s[2:3]
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %ext = extractelement <16 x double> <double 1.0, double 2.0, double 3.0, double 4.0, double 5.0, double 6.0, double 7.0, double 8.0, double 9.0, double 10.0, double 11.0, double 12.0, double 13.0, double 14.0, double 15.0, double 16.0>, i32 %sel
   ret double %ext
@@ -2234,6 +4001,24 @@ define amdgpu_ps float @dyn_extract_v6f32_s_v(<6 x float> inreg %vec, i32 %sel) 
 ; GFX11-NEXT:    v_cndmask_b32_e64 v0, v1, s5, vcc_lo
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-LABEL: dyn_extract_v6f32_s_v:
+; GFX13:       ; %bb.0: ; %entry
+; GFX13-NEXT:    v_mov_b32_e32 v1, s1
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v0
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_cndmask_b32_e32 v1, s0, v1, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v0
+; GFX13-NEXT:    v_cndmask_b32_e64 v1, v1, s2, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v0
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_cndmask_b32_e64 v1, v1, s3, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v0
+; GFX13-NEXT:    v_cndmask_b32_e64 v1, v1, s4, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v0
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX13-NEXT:    v_cndmask_b32_e64 v0, v1, s5, vcc_lo
+; GFX13-NEXT:    ; return to shader part epilog
 entry:
   %ext = extractelement <6 x float> %vec, i32 %sel
   ret float %ext
@@ -2269,6 +4054,26 @@ define float @dyn_extract_v6f32_v_v(<6 x float> %vec, i32 %sel) {
 ; GFX10PLUS-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v6
 ; GFX10PLUS-NEXT:    v_cndmask_b32_e32 v0, v0, v5, vcc_lo
 ; GFX10PLUS-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX13-LABEL: dyn_extract_v6f32_v_v:
+; GFX13:       ; %bb.0: ; %entry
+; GFX13-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX13-NEXT:    s_wait_expcnt 0x0
+; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    s_wait_kmcnt 0x0
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v6
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v6
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v6
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v6
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v4, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v6
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v5, vcc_lo
+; GFX13-NEXT:    s_set_pc_i64 s[30:31]
 entry:
   %ext = extractelement <6 x float> %vec, i32 %sel
   ret float %ext
@@ -2300,6 +4105,43 @@ define amdgpu_ps float @dyn_extract_v6f32_v_s(<6 x float> %vec, i32 inreg %sel) 
 ; GFX11-NEXT:    v_movrels_b32_e32 v0, v0
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v6f32_v_s:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 2
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 3
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 4
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 5
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v4, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v5, vcc_lo
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v6f32_v_s:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 1
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 2
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 3
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 4
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v4, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 5
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v5, vcc_lo
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %ext = extractelement <6 x float> %vec, i32 %sel
   ret float %ext
@@ -2339,6 +4181,22 @@ define amdgpu_ps float @dyn_extract_v6f32_s_s(<6 x float> inreg %vec, i32 inreg 
 ; GFX11-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-LABEL: dyn_extract_v6f32_s_s:
+; GFX13:       ; %bb.0: ; %entry
+; GFX13-NEXT:    s_cmp_eq_u32 s6, 1
+; GFX13-NEXT:    s_cselect_b32 s0, s1, s0
+; GFX13-NEXT:    s_cmp_eq_u32 s6, 2
+; GFX13-NEXT:    s_cselect_b32 s0, s2, s0
+; GFX13-NEXT:    s_cmp_eq_u32 s6, 3
+; GFX13-NEXT:    s_cselect_b32 s0, s3, s0
+; GFX13-NEXT:    s_cmp_eq_u32 s6, 4
+; GFX13-NEXT:    s_cselect_b32 s0, s4, s0
+; GFX13-NEXT:    s_cmp_eq_u32 s6, 5
+; GFX13-NEXT:    s_cselect_b32 s0, s5, s0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-NEXT:    v_mov_b32_e32 v0, s0
+; GFX13-NEXT:    ; return to shader part epilog
 entry:
   %ext = extractelement <6 x float> %vec, i32 %sel
   ret float %ext
@@ -2402,6 +4260,26 @@ define amdgpu_ps float @dyn_extract_v7f32_s_v(<7 x float> inreg %vec, i32 %sel) 
 ; GFX11-NEXT:    v_cndmask_b32_e64 v0, v1, s6, vcc_lo
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-LABEL: dyn_extract_v7f32_s_v:
+; GFX13:       ; %bb.0: ; %entry
+; GFX13-NEXT:    v_mov_b32_e32 v1, s1
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v0
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_cndmask_b32_e32 v1, s0, v1, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v0
+; GFX13-NEXT:    v_cndmask_b32_e64 v1, v1, s2, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v0
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_cndmask_b32_e64 v1, v1, s3, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v0
+; GFX13-NEXT:    v_cndmask_b32_e64 v1, v1, s4, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v0
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_cndmask_b32_e64 v1, v1, s5, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 6, v0
+; GFX13-NEXT:    v_cndmask_b32_e64 v0, v1, s6, vcc_lo
+; GFX13-NEXT:    ; return to shader part epilog
 entry:
   %ext = extractelement <7 x float> %vec, i32 %sel
   ret float %ext
@@ -2441,6 +4319,29 @@ define float @dyn_extract_v7f32_v_v(<7 x float> %vec, i32 %sel) {
 ; GFX10PLUS-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 6, v7
 ; GFX10PLUS-NEXT:    v_cndmask_b32_e32 v0, v0, v6, vcc_lo
 ; GFX10PLUS-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX13-LABEL: dyn_extract_v7f32_v_v:
+; GFX13:       ; %bb.0: ; %entry
+; GFX13-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX13-NEXT:    s_wait_expcnt 0x0
+; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    s_wait_kmcnt 0x0
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v7
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v7
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v7
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v7
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v4, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v7
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v5, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 6, v7
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX13-NEXT:    v_cndmask_b32_e32 v0, v0, v6, vcc_lo
+; GFX13-NEXT:    s_set_pc_i64 s[30:31]
 entry:
   %ext = extractelement <7 x float> %vec, i32 %sel
   ret float %ext
@@ -2472,6 +4373,50 @@ define amdgpu_ps float @dyn_extract_v7f32_v_s(<7 x float> %vec, i32 inreg %sel) 
 ; GFX11-NEXT:    v_movrels_b32_e32 v0, v0
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v7f32_v_s:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 2
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 3
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 4
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 5
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v4, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 6
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v5, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v6, vcc_lo
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v7f32_v_s:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 1
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 2
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 3
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 4
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v4, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 5
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v5, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 6
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v6, vcc_lo
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %ext = extractelement <7 x float> %vec, i32 %sel
   ret float %ext
@@ -2513,6 +4458,24 @@ define amdgpu_ps float @dyn_extract_v7f32_s_s(<7 x float> inreg %vec, i32 inreg 
 ; GFX11-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-LABEL: dyn_extract_v7f32_s_s:
+; GFX13:       ; %bb.0: ; %entry
+; GFX13-NEXT:    s_cmp_eq_u32 s7, 1
+; GFX13-NEXT:    s_cselect_b32 s0, s1, s0
+; GFX13-NEXT:    s_cmp_eq_u32 s7, 2
+; GFX13-NEXT:    s_cselect_b32 s0, s2, s0
+; GFX13-NEXT:    s_cmp_eq_u32 s7, 3
+; GFX13-NEXT:    s_cselect_b32 s0, s3, s0
+; GFX13-NEXT:    s_cmp_eq_u32 s7, 4
+; GFX13-NEXT:    s_cselect_b32 s0, s4, s0
+; GFX13-NEXT:    s_cmp_eq_u32 s7, 5
+; GFX13-NEXT:    s_cselect_b32 s0, s5, s0
+; GFX13-NEXT:    s_cmp_eq_u32 s7, 6
+; GFX13-NEXT:    s_cselect_b32 s0, s6, s0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-NEXT:    v_mov_b32_e32 v0, s0
+; GFX13-NEXT:    ; return to shader part epilog
 entry:
   %ext = extractelement <7 x float> %vec, i32 %sel
   ret float %ext
@@ -2591,6 +4554,31 @@ define amdgpu_ps double @dyn_extract_v6f64_s_v(<6 x double> inreg %vec, i32 %sel
 ; GFX11-NEXT:    v_cndmask_b32_e64 v1, v2, s11, vcc_lo
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-LABEL: dyn_extract_v6f64_s_v:
+; GFX13:       ; %bb.0: ; %entry
+; GFX13-NEXT:    v_dual_mov_b32 v1, s2 :: v_dual_mov_b32 v2, s3
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v0
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-NEXT:    v_cndmask_b32_e32 v1, s0, v1, vcc_lo
+; GFX13-NEXT:    v_cndmask_b32_e32 v2, s1, v2, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v0
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-NEXT:    v_cndmask_b32_e64 v1, v1, s4, vcc_lo
+; GFX13-NEXT:    v_cndmask_b32_e64 v2, v2, s5, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v0
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-NEXT:    v_cndmask_b32_e64 v1, v1, s6, vcc_lo
+; GFX13-NEXT:    v_cndmask_b32_e64 v2, v2, s7, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v0
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-NEXT:    v_cndmask_b32_e64 v1, v1, s8, vcc_lo
+; GFX13-NEXT:    v_cndmask_b32_e64 v2, v2, s9, vcc_lo
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v0
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-NEXT:    v_cndmask_b32_e64 v0, v1, s10, vcc_lo
+; GFX13-NEXT:    v_cndmask_b32_e64 v1, v2, s11, vcc_lo
+; GFX13-NEXT:    ; return to shader part epilog
 entry:
   %ext = extractelement <6 x double> %vec, i32 %sel
   ret double %ext
@@ -2651,6 +4639,26 @@ define double @dyn_extract_v6f64_v_v(<6 x double> %vec, i32 %sel) {
 ; GFX11-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v12
 ; GFX11-NEXT:    v_dual_cndmask_b32 v0, v0, v10 :: v_dual_cndmask_b32 v1, v1, v11
 ; GFX11-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX13-LABEL: dyn_extract_v6f64_v_v:
+; GFX13:       ; %bb.0: ; %entry
+; GFX13-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX13-NEXT:    s_wait_expcnt 0x0
+; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    s_wait_kmcnt 0x0
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v12
+; GFX13-NEXT:    v_dual_cndmask_b32 v0, v0, v2 :: v_dual_cndmask_b32 v1, v1, v3
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v12
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_dual_cndmask_b32 v0, v0, v4 :: v_dual_cndmask_b32 v1, v1, v5
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v12
+; GFX13-NEXT:    v_dual_cndmask_b32 v0, v0, v6 :: v_dual_cndmask_b32 v1, v1, v7
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v12
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-NEXT:    v_dual_cndmask_b32 v0, v0, v8 :: v_dual_cndmask_b32 v1, v1, v9
+; GFX13-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v12
+; GFX13-NEXT:    v_dual_cndmask_b32 v0, v0, v10 :: v_dual_cndmask_b32 v1, v1, v11
+; GFX13-NEXT:    s_set_pc_i64 s[30:31]
 entry:
   %ext = extractelement <6 x double> %vec, i32 %sel
   ret double %ext
@@ -2691,6 +4699,43 @@ define amdgpu_ps double @dyn_extract_v6f64_v_s(<6 x double> %vec, i32 inreg %sel
 ; GFX11-NEXT:    v_mov_b32_e32 v0, v12
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v6f64_v_s:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 2
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v2 :: v_dual_cndmask_b32 v1, v1, v3
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 3
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v4 :: v_dual_cndmask_b32 v1, v1, v5
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 4
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v6 :: v_dual_cndmask_b32 v1, v1, v7
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 5
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v8 :: v_dual_cndmask_b32 v1, v1, v9
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v10 :: v_dual_cndmask_b32 v1, v1, v11
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v6f64_v_s:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 1
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v2 :: v_dual_cndmask_b32 v1, v1, v3
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 2
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v4 :: v_dual_cndmask_b32 v1, v1, v5
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 3
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v6 :: v_dual_cndmask_b32 v1, v1, v7
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 4
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v8 :: v_dual_cndmask_b32 v1, v1, v9
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 5
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v10 :: v_dual_cndmask_b32 v1, v1, v11
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %ext = extractelement <6 x double> %vec, i32 %sel
   ret double %ext
@@ -2744,6 +4789,43 @@ define amdgpu_ps double @dyn_extract_v6f64_s_s(<6 x double> inreg %vec, i32 inre
 ; GFX11-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v6f64_s_s:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s12, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s2, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s3, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s12, 2
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s5, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s4, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s12, 3
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s6, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s7, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s12, 4
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s9, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s8, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s12, 5
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s10, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s11, s1
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v6f64_s_s:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s12, 1
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[2:3], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s12, 2
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[4:5], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s12, 3
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[6:7], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s12, 4
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[8:9], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s12, 5
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[10:11], s[0:1]
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %ext = extractelement <6 x double> %vec, i32 %sel
   ret double %ext
@@ -2853,6 +4935,64 @@ define amdgpu_ps double @dyn_extract_v7f64_s_v_bitcast(<14 x float> inreg %userD
 ; GFX11-NEXT:    v_dual_cndmask_b32 v0, v1, v0 :: v_dual_cndmask_b32 v1, v2, v1
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v7f64_s_v_bitcast:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    v_dual_mov_b32 v1, s2 :: v_dual_mov_b32 v2, s3
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v1, s0, v1, vcc_lo
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v2, s1, v2, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, v1, s4, vcc_lo
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v2, v2, s5, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, v1, s6, vcc_lo
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v2, v2, s7, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, v1, s8, vcc_lo
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v2, v2, s9, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, v1, s10, vcc_lo
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v2, v2, s11, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 6, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v0, v1, s12, vcc_lo
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, v2, s13, vcc_lo
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v7f64_s_v_bitcast:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v2, s1 :: v_dual_mov_b32 v1, s0
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v4, s3 :: v_dual_mov_b32 v3, s2
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v0
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v6, s5 :: v_dual_mov_b32 v5, s4
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_2) | instid1(VALU_DEP_3)
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v3, v1, v3 :: v_dual_cndmask_b32 v4, v2, v4
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v0
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v1, s6 :: v_dual_mov_b32 v2, s7
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v5, v3, v5 :: v_dual_cndmask_b32 v6, v4, v6
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v0
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v3, s8 :: v_dual_mov_b32 v4, s9
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_2) | instid1(VALU_DEP_3)
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v5, v5, v1 :: v_dual_cndmask_b32 v6, v6, v2
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v0
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v1, s10 :: v_dual_mov_b32 v2, s11
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v5, v5, v3 :: v_dual_cndmask_b32 v6, v6, v4
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v0
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v3, s12 :: v_dual_mov_b32 v4, s13
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v1, v5, v1 :: v_dual_cndmask_b32 v2, v6, v2
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 6, v0
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v1, v1, v3 :: v_dual_cndmask_b32 v2, v2, v4
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 7, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v1, v0 :: v_dual_cndmask_b32 v1, v2, v1
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %bc = bitcast <14 x float> %userData to <7 x double>
   %ext = extractelement <7 x double> %bc, i32 %sel
@@ -2877,6 +5017,18 @@ define amdgpu_ps i64 @dyn_extract_v7i64_s_v_bitcast(<14 x i32> inreg %userData, 
 ; GFX11-NEXT:    s_mov_b32 s0, s8
 ; GFX11-NEXT:    s_mov_b32 s1, s9
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v7i64_s_v_bitcast:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_mov_b32 s1, s9
+; GFX13-SDAG-NEXT:    s_mov_b32 s0, s8
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v7i64_s_v_bitcast:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_mov_b32 s0, s8
+; GFX13-GISEL-NEXT:    s_mov_b32 s1, s9
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %.bc = bitcast <14 x i32> %userData to <7 x i64>
   %ext = extractelement <7 x i64> %.bc, i32 4
@@ -2975,6 +5127,67 @@ define amdgpu_ps double @dyn_extract_v7f64_s_v(<7 x double> inreg %vec, i32 %sel
 ; GFX11-NEXT:    v_dual_cndmask_b32 v0, v1, v0 :: v_dual_cndmask_b32 v1, v2, v1
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v7f64_s_v:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    v_dual_mov_b32 v1, s2 :: v_dual_mov_b32 v2, s3
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v1, s0, v1, vcc_lo
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v2, s1, v2, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, v1, s4, vcc_lo
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v2, v2, s5, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, v1, s6, vcc_lo
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v2, v2, s7, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, v1, s8, vcc_lo
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v2, v2, s9, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, v1, s10, vcc_lo
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v2, v2, s11, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 6, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v0, v1, s12, vcc_lo
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, v2, s13, vcc_lo
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v7f64_s_v:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v1, s2 :: v_dual_mov_b32 v2, s3
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v1, s0, v1, vcc_lo
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v2, s1, v2, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, s4, vcc_lo
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v2, v2, s5, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, s6, vcc_lo
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v2, v2, s7, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, s8, vcc_lo
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v2, v2, s9, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, s10, vcc_lo
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v2, v2, s11, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 6, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, s12, vcc_lo
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v2, v2, s13, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 7, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v1, v0 :: v_dual_cndmask_b32 v1, v2, v1
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %ext = extractelement <7 x double> %vec, i32 %sel
   ret double %ext
@@ -3051,6 +5264,54 @@ define double @dyn_extract_v7f64_v_v(<7 x double> %vec, i32 %sel) {
 ; GFX11-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 7, v14
 ; GFX11-NEXT:    v_dual_cndmask_b32 v0, v0, v0 :: v_dual_cndmask_b32 v1, v1, v1
 ; GFX11-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX13-SDAG-LABEL: dyn_extract_v7f64_v_v:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX13-SDAG-NEXT:    s_wait_expcnt 0x0
+; GFX13-SDAG-NEXT:    s_wait_samplecnt 0x0
+; GFX13-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v14
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v2 :: v_dual_cndmask_b32 v1, v1, v3
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v14
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v4 :: v_dual_cndmask_b32 v1, v1, v5
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v14
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v6 :: v_dual_cndmask_b32 v1, v1, v7
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v14
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v8 :: v_dual_cndmask_b32 v1, v1, v9
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v14
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v10 :: v_dual_cndmask_b32 v1, v1, v11
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 6, v14
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v12 :: v_dual_cndmask_b32 v1, v1, v13
+; GFX13-SDAG-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX13-GISEL-LABEL: dyn_extract_v7f64_v_v:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX13-GISEL-NEXT:    s_wait_expcnt 0x0
+; GFX13-GISEL-NEXT:    s_wait_samplecnt 0x0
+; GFX13-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v14
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v2 :: v_dual_cndmask_b32 v1, v1, v3
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v14
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v4 :: v_dual_cndmask_b32 v1, v1, v5
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v14
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v6 :: v_dual_cndmask_b32 v1, v1, v7
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v14
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v8 :: v_dual_cndmask_b32 v1, v1, v9
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v14
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v10 :: v_dual_cndmask_b32 v1, v1, v11
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 6, v14
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v12 :: v_dual_cndmask_b32 v1, v1, v13
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 7, v14
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v0 :: v_dual_cndmask_b32 v1, v1, v1
+; GFX13-GISEL-NEXT:    s_set_pc_i64 s[30:31]
 entry:
   %ext = extractelement <7 x double> %vec, i32 %sel
   ret double %ext
@@ -3091,6 +5352,52 @@ define amdgpu_ps double @dyn_extract_v7f64_v_s(<7 x double> %vec, i32 inreg %sel
 ; GFX11-NEXT:    v_mov_b32_e32 v0, v14
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v7f64_v_s:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 2
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v2 :: v_dual_cndmask_b32 v1, v1, v3
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 3
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v4 :: v_dual_cndmask_b32 v1, v1, v5
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 4
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v6 :: v_dual_cndmask_b32 v1, v1, v7
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 5
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v8 :: v_dual_cndmask_b32 v1, v1, v9
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 6
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v10 :: v_dual_cndmask_b32 v1, v1, v11
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_dual_cndmask_b32 v0, v0, v12 :: v_dual_cndmask_b32 v1, v1, v13
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v7f64_v_s:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 1
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v2 :: v_dual_cndmask_b32 v1, v1, v3
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 2
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v4 :: v_dual_cndmask_b32 v1, v1, v5
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 3
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v6 :: v_dual_cndmask_b32 v1, v1, v7
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 4
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v8 :: v_dual_cndmask_b32 v1, v1, v9
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 5
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v10 :: v_dual_cndmask_b32 v1, v1, v11
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 6
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v12 :: v_dual_cndmask_b32 v1, v1, v13
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 7
+; GFX13-GISEL-NEXT:    v_dual_cndmask_b32 v0, v0, v0 :: v_dual_cndmask_b32 v1, v1, v1
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %ext = extractelement <7 x double> %vec, i32 %sel
   ret double %ext
@@ -3148,6 +5455,50 @@ define amdgpu_ps double @dyn_extract_v7f64_s_s(<7 x double> inreg %vec, i32 inre
 ; GFX11-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v7f64_s_s:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s14, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s3, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s2, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s14, 2
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s4, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s5, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s14, 3
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s7, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s6, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s14, 4
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s8, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s9, s1
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s14, 5
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s11, s1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s10, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s14, 6
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s12, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s13, s1
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v7f64_s_s:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s14, 1
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[2:3], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s14, 2
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[4:5], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s14, 3
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[6:7], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s14, 4
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[8:9], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s14, 5
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[10:11], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s14, 6
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[12:13], s[0:1]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s14, 7
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[0:1], s[0:1]
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %ext = extractelement <7 x double> %vec, i32 %sel
   ret double %ext
@@ -3510,6 +5861,177 @@ define amdgpu_kernel void @dyn_extract_v5f64_s_s(ptr addrspace(1) %out, i32 %sel
 ; GFX11-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
 ; GFX11-NEXT:    global_store_b64 v2, v[0:1], s[10:11]
 ; GFX11-NEXT:    s_endpgm
+;
+; GFX13-SDAG-LABEL: dyn_extract_v5f64_s_s:
+; GFX13-SDAG:         .amd_kernel_code_t
+; GFX13-SDAG-NEXT:     amd_code_version_major = 1
+; GFX13-SDAG-NEXT:     amd_code_version_minor = 2
+; GFX13-SDAG-NEXT:     amd_machine_kind = 1
+; GFX13-SDAG-NEXT:     amd_machine_version_major = 13
+; GFX13-SDAG-NEXT:     amd_machine_version_minor = 1
+; GFX13-SDAG-NEXT:     amd_machine_version_stepping = 0
+; GFX13-SDAG-NEXT:     kernel_code_entry_byte_offset = 256
+; GFX13-SDAG-NEXT:     kernel_code_prefetch_byte_size = 0
+; GFX13-SDAG-NEXT:     granulated_workitem_vgpr_count = 0
+; GFX13-SDAG-NEXT:     granulated_wavefront_sgpr_count = 0
+; GFX13-SDAG-NEXT:     priority = 0
+; GFX13-SDAG-NEXT:     float_mode = 240
+; GFX13-SDAG-NEXT:     priv = 0
+; GFX13-SDAG-NEXT:     enable_dx10_clamp = 0
+; GFX13-SDAG-NEXT:     debug_mode = 0
+; GFX13-SDAG-NEXT:     enable_ieee_mode = 0
+; GFX13-SDAG-NEXT:     enable_wgp_mode = 1
+; GFX13-SDAG-NEXT:     enable_mem_ordered = 1
+; GFX13-SDAG-NEXT:     enable_fwd_progress = 1
+; GFX13-SDAG-NEXT:     enable_sgpr_private_segment_wave_byte_offset = 0
+; GFX13-SDAG-NEXT:     user_sgpr_count = 8
+; GFX13-SDAG-NEXT:     enable_trap_handler = 0
+; GFX13-SDAG-NEXT:     enable_sgpr_workgroup_id_x = 1
+; GFX13-SDAG-NEXT:     enable_sgpr_workgroup_id_y = 1
+; GFX13-SDAG-NEXT:     enable_sgpr_workgroup_id_z = 1
+; GFX13-SDAG-NEXT:     enable_sgpr_workgroup_info = 0
+; GFX13-SDAG-NEXT:     enable_vgpr_workitem_id = 2
+; GFX13-SDAG-NEXT:     enable_exception_msb = 0
+; GFX13-SDAG-NEXT:     granulated_lds_size = 0
+; GFX13-SDAG-NEXT:     enable_exception = 0
+; GFX13-SDAG-NEXT:     enable_sgpr_private_segment_buffer = 0
+; GFX13-SDAG-NEXT:     enable_sgpr_dispatch_ptr = 1
+; GFX13-SDAG-NEXT:     enable_sgpr_queue_ptr = 1
+; GFX13-SDAG-NEXT:     enable_sgpr_kernarg_segment_ptr = 1
+; GFX13-SDAG-NEXT:     enable_sgpr_dispatch_id = 1
+; GFX13-SDAG-NEXT:     enable_sgpr_flat_scratch_init = 0
+; GFX13-SDAG-NEXT:     enable_sgpr_private_segment_size = 0
+; GFX13-SDAG-NEXT:     enable_sgpr_grid_workgroup_count_x = 0
+; GFX13-SDAG-NEXT:     enable_sgpr_grid_workgroup_count_y = 0
+; GFX13-SDAG-NEXT:     enable_sgpr_grid_workgroup_count_z = 0
+; GFX13-SDAG-NEXT:     enable_wavefront_size32 = 1
+; GFX13-SDAG-NEXT:     enable_ordered_append_gds = 0
+; GFX13-SDAG-NEXT:     private_element_size = 1
+; GFX13-SDAG-NEXT:     is_ptr64 = 1
+; GFX13-SDAG-NEXT:     is_dynamic_callstack = 0
+; GFX13-SDAG-NEXT:     is_debug_enabled = 0
+; GFX13-SDAG-NEXT:     is_xnack_enabled = 0
+; GFX13-SDAG-NEXT:     workitem_private_segment_byte_size = 0
+; GFX13-SDAG-NEXT:     workgroup_group_segment_byte_size = 0
+; GFX13-SDAG-NEXT:     gds_segment_byte_size = 0
+; GFX13-SDAG-NEXT:     kernarg_segment_byte_size = 28
+; GFX13-SDAG-NEXT:     workgroup_fbarrier_count = 0
+; GFX13-SDAG-NEXT:     wavefront_sgpr_count = 6
+; GFX13-SDAG-NEXT:     workitem_vgpr_count = 2
+; GFX13-SDAG-NEXT:     reserved_vgpr_first = 0
+; GFX13-SDAG-NEXT:     reserved_vgpr_count = 0
+; GFX13-SDAG-NEXT:     reserved_sgpr_first = 0
+; GFX13-SDAG-NEXT:     reserved_sgpr_count = 0
+; GFX13-SDAG-NEXT:     debug_wavefront_private_segment_offset_sgpr = 0
+; GFX13-SDAG-NEXT:     debug_private_segment_buffer_sgpr = 0
+; GFX13-SDAG-NEXT:     kernarg_segment_alignment = 4
+; GFX13-SDAG-NEXT:     group_segment_alignment = 4
+; GFX13-SDAG-NEXT:     private_segment_alignment = 4
+; GFX13-SDAG-NEXT:     wavefront_size = 5
+; GFX13-SDAG-NEXT:     call_convention = -1
+; GFX13-SDAG-NEXT:     runtime_loader_kernel_symbol = 0
+; GFX13-SDAG-NEXT:    .end_amd_kernel_code_t
+; GFX13-SDAG-NEXT:  ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_load_b96 s[0:2], s[4:5], 0x0 nv
+; GFX13-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s2, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s3, 2.0, 0x3ff00000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s2, 2
+; GFX13-SDAG-NEXT:    s_cselect_b32 s3, s3, 0x40080000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s2, 3
+; GFX13-SDAG-NEXT:    s_cselect_b32 s3, s3, 0x40100000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s2, 4
+; GFX13-SDAG-NEXT:    s_cselect_b32 s2, s3, 0x40140000
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, s2
+; GFX13-SDAG-NEXT:    global_store_b64 v0, v[0:1], s[0:1]
+; GFX13-SDAG-NEXT:    s_endpgm
+;
+; GFX13-GISEL-LABEL: dyn_extract_v5f64_s_s:
+; GFX13-GISEL:         .amd_kernel_code_t
+; GFX13-GISEL-NEXT:     amd_code_version_major = 1
+; GFX13-GISEL-NEXT:     amd_code_version_minor = 2
+; GFX13-GISEL-NEXT:     amd_machine_kind = 1
+; GFX13-GISEL-NEXT:     amd_machine_version_major = 13
+; GFX13-GISEL-NEXT:     amd_machine_version_minor = 1
+; GFX13-GISEL-NEXT:     amd_machine_version_stepping = 0
+; GFX13-GISEL-NEXT:     kernel_code_entry_byte_offset = 256
+; GFX13-GISEL-NEXT:     kernel_code_prefetch_byte_size = 0
+; GFX13-GISEL-NEXT:     granulated_workitem_vgpr_count = 0
+; GFX13-GISEL-NEXT:     granulated_wavefront_sgpr_count = 0
+; GFX13-GISEL-NEXT:     priority = 0
+; GFX13-GISEL-NEXT:     float_mode = 240
+; GFX13-GISEL-NEXT:     priv = 0
+; GFX13-GISEL-NEXT:     enable_dx10_clamp = 0
+; GFX13-GISEL-NEXT:     debug_mode = 0
+; GFX13-GISEL-NEXT:     enable_ieee_mode = 0
+; GFX13-GISEL-NEXT:     enable_wgp_mode = 1
+; GFX13-GISEL-NEXT:     enable_mem_ordered = 1
+; GFX13-GISEL-NEXT:     enable_fwd_progress = 1
+; GFX13-GISEL-NEXT:     enable_sgpr_private_segment_wave_byte_offset = 0
+; GFX13-GISEL-NEXT:     user_sgpr_count = 8
+; GFX13-GISEL-NEXT:     enable_trap_handler = 0
+; GFX13-GISEL-NEXT:     enable_sgpr_workgroup_id_x = 1
+; GFX13-GISEL-NEXT:     enable_sgpr_workgroup_id_y = 1
+; GFX13-GISEL-NEXT:     enable_sgpr_workgroup_id_z = 1
+; GFX13-GISEL-NEXT:     enable_sgpr_workgroup_info = 0
+; GFX13-GISEL-NEXT:     enable_vgpr_workitem_id = 2
+; GFX13-GISEL-NEXT:     enable_exception_msb = 0
+; GFX13-GISEL-NEXT:     granulated_lds_size = 0
+; GFX13-GISEL-NEXT:     enable_exception = 0
+; GFX13-GISEL-NEXT:     enable_sgpr_private_segment_buffer = 0
+; GFX13-GISEL-NEXT:     enable_sgpr_dispatch_ptr = 1
+; GFX13-GISEL-NEXT:     enable_sgpr_queue_ptr = 1
+; GFX13-GISEL-NEXT:     enable_sgpr_kernarg_segment_ptr = 1
+; GFX13-GISEL-NEXT:     enable_sgpr_dispatch_id = 1
+; GFX13-GISEL-NEXT:     enable_sgpr_flat_scratch_init = 0
+; GFX13-GISEL-NEXT:     enable_sgpr_private_segment_size = 0
+; GFX13-GISEL-NEXT:     enable_sgpr_grid_workgroup_count_x = 0
+; GFX13-GISEL-NEXT:     enable_sgpr_grid_workgroup_count_y = 0
+; GFX13-GISEL-NEXT:     enable_sgpr_grid_workgroup_count_z = 0
+; GFX13-GISEL-NEXT:     enable_wavefront_size32 = 1
+; GFX13-GISEL-NEXT:     enable_ordered_append_gds = 0
+; GFX13-GISEL-NEXT:     private_element_size = 1
+; GFX13-GISEL-NEXT:     is_ptr64 = 1
+; GFX13-GISEL-NEXT:     is_dynamic_callstack = 0
+; GFX13-GISEL-NEXT:     is_debug_enabled = 0
+; GFX13-GISEL-NEXT:     is_xnack_enabled = 0
+; GFX13-GISEL-NEXT:     workitem_private_segment_byte_size = 0
+; GFX13-GISEL-NEXT:     workgroup_group_segment_byte_size = 0
+; GFX13-GISEL-NEXT:     gds_segment_byte_size = 0
+; GFX13-GISEL-NEXT:     kernarg_segment_byte_size = 28
+; GFX13-GISEL-NEXT:     workgroup_fbarrier_count = 0
+; GFX13-GISEL-NEXT:     wavefront_sgpr_count = 6
+; GFX13-GISEL-NEXT:     workitem_vgpr_count = 3
+; GFX13-GISEL-NEXT:     reserved_vgpr_first = 0
+; GFX13-GISEL-NEXT:     reserved_vgpr_count = 0
+; GFX13-GISEL-NEXT:     reserved_sgpr_first = 0
+; GFX13-GISEL-NEXT:     reserved_sgpr_count = 0
+; GFX13-GISEL-NEXT:     debug_wavefront_private_segment_offset_sgpr = 0
+; GFX13-GISEL-NEXT:     debug_private_segment_buffer_sgpr = 0
+; GFX13-GISEL-NEXT:     kernarg_segment_alignment = 4
+; GFX13-GISEL-NEXT:     group_segment_alignment = 4
+; GFX13-GISEL-NEXT:     private_segment_alignment = 4
+; GFX13-GISEL-NEXT:     wavefront_size = 5
+; GFX13-GISEL-NEXT:     call_convention = -1
+; GFX13-GISEL-NEXT:     runtime_loader_kernel_symbol = 0
+; GFX13-GISEL-NEXT:    .end_amd_kernel_code_t
+; GFX13-GISEL-NEXT:  ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_load_b96 s[0:2], s[4:5], 0x0 nv
+; GFX13-GISEL-NEXT:    v_mov_b32_e32 v2, 0
+; GFX13-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s2, 1
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[4:5], 2.0, 1.0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s2, 2
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[4:5], 0x4008000000000000, s[4:5]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s2, 3
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[4:5], 4.0, s[4:5]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s2, 4
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[2:3], 0x4014000000000000, s[4:5]
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX13-GISEL-NEXT:    global_store_b64 v2, v[0:1], s[0:1]
+; GFX13-GISEL-NEXT:    s_endpgm
 entry:
   %ext = extractelement <5 x double> <double 1.0, double 2.0, double 3.0, double 4.0, double 5.0>, i32 %sel
   store double %ext, ptr addrspace(1) %out
@@ -3633,6 +6155,94 @@ define float @dyn_extract_v15f32_const_s_v(i32 %sel) {
 ; GFX11-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 15, v0
 ; GFX11-NEXT:    v_cndmask_b32_e64 v0, v1, s0, vcc_lo
 ; GFX11-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX13-SDAG-LABEL: dyn_extract_v15f32_const_s_v:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX13-SDAG-NEXT:    s_wait_expcnt 0x0
+; GFX13-SDAG-NEXT:    s_wait_samplecnt 0x0
+; GFX13-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v0
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, 1.0, 2.0, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 2, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v1, 0x40400000, v1, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 3, v0
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v1, 4.0, v1, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 4, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v1, 0x40a00000, v1, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 5, v0
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v1, 0x40c00000, v1, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 6, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v1, 0x40e00000, v1, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 7, v0
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v1, 0x41000000, v1, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 8, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v1, 0x41100000, v1, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 9, v0
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v1, 0x41200000, v1, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 10, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v1, 0x41300000, v1, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 11, v0
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v1, 0x41400000, v1, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 12, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v1, 0x41500000, v1, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 13, v0
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v1, 0x41600000, v1, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 14, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, 0x41700000, v1, vcc_lo
+; GFX13-SDAG-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX13-GISEL-LABEL: dyn_extract_v15f32_const_s_v:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX13-GISEL-NEXT:    s_wait_expcnt 0x0
+; GFX13-GISEL-NEXT:    s_wait_samplecnt 0x0
+; GFX13-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v0
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, 1.0, 2.0, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, 0x40400000, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v0
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, 4.0, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, 0x40a00000, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v0
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, 0x40c00000, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 6, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, 0x40e00000, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 7, v0
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, 0x41000000, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 8, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, 0x41100000, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 9, v0
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, 0x41200000, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 10, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, 0x41300000, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 11, v0
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, 0x41400000, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 12, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, 0x41500000, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 13, v0
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, 0x41600000, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 14, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, 0x41700000, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 15, v0
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v0, v1, s0, vcc_lo
+; GFX13-GISEL-NEXT:    s_set_pc_i64 s[30:31]
 entry:
   %ext = extractelement <15 x float> <float 1.0, float 2.0, float 3.0, float 4.0, float 5.0, float 6.0, float 7.0, float 8.0, float 9.0, float 10.0, float 11.0, float 12.0, float 13.0, float 14.0, float 15.0>, i32 %sel
   ret float %ext
@@ -3705,6 +6315,76 @@ define amdgpu_ps float @dyn_extract_v15f32_const_s_s(i32 inreg %sel) {
 ; GFX11-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v15f32_const_s_s:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, 2.0, 1.0
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 2
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x40400000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 3
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 4.0
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 4
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x40a00000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 5
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x40c00000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 6
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x40e00000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 7
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41000000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 8
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41100000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 9
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41200000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 10
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41300000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 11
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41400000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 12
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41500000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 13
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s1, 0x41600000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s0, 14
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s1, 0x41700000
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    v_mov_b32_e32 v0, s0
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v15f32_const_s_s:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 1
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 2.0, 1.0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 2
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x40400000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 3
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 4.0, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 4
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x40a00000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 5
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x40c00000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 6
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x40e00000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 7
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41000000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 8
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41100000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 9
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41200000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 10
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41300000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 11
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41400000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 12
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41500000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 13
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41600000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 14
+; GFX13-GISEL-NEXT:    s_cselect_b32 s1, 0x41700000, s1
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s0, 15
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s0, s1
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    v_mov_b32_e32 v0, s0
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %ext = extractelement <15 x float> <float 1.0, float 2.0, float 3.0, float 4.0, float 5.0, float 6.0, float 7.0, float 8.0, float 9.0, float 10.0, float 11.0, float 12.0, float 13.0, float 14.0, float 15.0>, i32 %sel
   ret float %ext
@@ -3830,6 +6510,89 @@ define amdgpu_ps float @dyn_extract_v15f32_s_v(<15 x float> inreg %vec, i32 %sel
 ; GFX11-NEXT:    v_cndmask_b32_e64 v0, v1, s0, vcc_lo
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v15f32_s_v:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    v_mov_b32_e32 v1, s1
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v1, s0, v1, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v0
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, v1, s2, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, v1, s3, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v0
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, v1, s4, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, v1, s5, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 6, v0
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, v1, s6, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 7, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, v1, s7, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 8, v0
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, v1, s8, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 9, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, v1, s9, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 10, v0
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, v1, s10, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 11, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, v1, s11, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 12, v0
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, v1, s12, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 13, v0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v1, v1, s13, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 14, v0
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e64 v0, v1, s14, vcc_lo
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v15f32_s_v:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    v_mov_b32_e32 v1, s1
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v1, s0, v1, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v0
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, s2, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, s3, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v0
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, s4, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, s5, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 6, v0
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, s6, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 7, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, s7, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 8, v0
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, s8, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 9, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, s9, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 10, v0
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, s10, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 11, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, s11, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 12, v0
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, s12, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 13, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, s13, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 14, v0
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v1, v1, s14, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 15, v0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v0, v1, s0, vcc_lo
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %ext = extractelement <15 x float> %vec, i32 %sel
   ret float %ext
@@ -3940,6 +6703,94 @@ define float @dyn_extract_v15f32_v_v(<15 x float> %vec, i32 %sel) {
 ; GFX11-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 15, v15
 ; GFX11-NEXT:    v_cndmask_b32_e64 v0, v0, s0, vcc_lo
 ; GFX11-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX13-SDAG-LABEL: dyn_extract_v15f32_v_v:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX13-SDAG-NEXT:    s_wait_expcnt 0x0
+; GFX13-SDAG-NEXT:    s_wait_samplecnt 0x0
+; GFX13-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v15
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v15
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v15
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v15
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v4, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v15
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v5, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 6, v15
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v6, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 7, v15
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v7, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 8, v15
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v8, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 9, v15
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v9, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 10, v15
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v10, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 11, v15
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v11, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 12, v15
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v12, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 13, v15
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v13, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 14, v15
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v14, vcc_lo
+; GFX13-SDAG-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX13-GISEL-LABEL: dyn_extract_v15f32_v_v:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX13-GISEL-NEXT:    s_wait_expcnt 0x0
+; GFX13-GISEL-NEXT:    s_wait_samplecnt 0x0
+; GFX13-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v15
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v15
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v15
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v15
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v4, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v15
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v5, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 6, v15
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v6, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 7, v15
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v7, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 8, v15
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v8, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 9, v15
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v9, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 10, v15
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v10, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 11, v15
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v11, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 12, v15
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v12, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 13, v15
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v13, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 14, v15
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v14, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 15, v15
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v0, v0, s0, vcc_lo
+; GFX13-GISEL-NEXT:    s_set_pc_i64 s[30:31]
 entry:
   %ext = extractelement <15 x float> %vec, i32 %sel
   ret float %ext
@@ -3971,6 +6822,100 @@ define amdgpu_ps float @dyn_extract_v15f32_v_s(<15 x float> %vec, i32 inreg %sel
 ; GFX11-NEXT:    v_movrels_b32_e32 v0, v0
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v15f32_v_s:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 2
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 3
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 4
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 5
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v4, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 6
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v5, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 7
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v6, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 8
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v7, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 9
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v8, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 10
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v9, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 11
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v10, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 12
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v11, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 13
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v12, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s0, 14
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v13, vcc_lo
+; GFX13-SDAG-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v14, vcc_lo
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v15f32_v_s:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 1
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 2
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 3
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 4
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v4, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 5
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v5, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 6
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v6, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 7
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v7, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 8
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v8, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 9
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v9, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 10
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v10, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 11
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v11, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 12
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v12, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 13
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v13, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 vcc_lo, s0, 14
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e64 s0, s0, 15
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v14, vcc_lo
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v0, v0, s0, s0
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %ext = extractelement <15 x float> %vec, i32 %sel
   ret float %ext
@@ -4028,6 +6973,76 @@ define amdgpu_ps float @dyn_extract_v15f32_s_s(<15 x float> inreg %vec, i32 inre
 ; GFX11-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v15f32_s_s:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s15, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s1, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s15, 2
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s2, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s15, 3
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s3, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s15, 4
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s4, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s15, 5
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s5, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s15, 6
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s6, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s15, 7
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s7, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s15, 8
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s8, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s15, 9
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s9, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s15, 10
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s10, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s15, 11
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s11, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s15, 12
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s12, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s15, 13
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s13, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s15, 14
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s14, s0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    v_mov_b32_e32 v0, s0
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v15f32_s_s:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 1
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s1, s0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 2
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s2, s0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 3
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s3, s0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 4
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s4, s0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 5
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s5, s0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 6
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s6, s0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 7
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s7, s0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 8
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s8, s0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 9
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s9, s0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 10
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s10, s0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 11
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s11, s0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 12
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s12, s0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 13
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s13, s0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 14
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s14, s0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 15
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s0, s0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    v_mov_b32_e32 v0, s0
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %ext = extractelement <15 x float> %vec, i32 %sel
   ret float %ext
@@ -4085,6 +7100,80 @@ define amdgpu_ps float @dyn_extract_v15f32_s_s_offset3(<15 x float> inreg %vec, 
 ; GFX11-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX13-SDAG-LABEL: dyn_extract_v15f32_s_s_offset3:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_add_co_i32 s15, s15, 3
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s15, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s1, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s15, 2
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s2, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s15, 3
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s3, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s15, 4
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s4, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s15, 5
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s5, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s15, 6
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s6, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s15, 7
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s7, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s15, 8
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s8, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s15, 9
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s9, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s15, 10
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s10, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s15, 11
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s11, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s15, 12
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s12, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s15, 13
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s13, s0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s15, 14
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s14, s0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    v_mov_b32_e32 v0, s0
+; GFX13-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX13-GISEL-LABEL: dyn_extract_v15f32_s_s_offset3:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_add_co_i32 s15, s15, 3
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 1
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s1, s0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 2
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s2, s0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 3
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s3, s0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 4
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s4, s0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 5
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s5, s0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 6
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s6, s0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 7
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s7, s0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 8
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s8, s0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 9
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s9, s0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 10
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s10, s0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 11
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s11, s0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 12
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s12, s0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 13
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s13, s0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 14
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s14, s0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s15, 15
+; GFX13-GISEL-NEXT:    s_cselect_b32 s0, s0, s0
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    v_mov_b32_e32 v0, s0
+; GFX13-GISEL-NEXT:    ; return to shader part epilog
 entry:
   %add = add i32 %sel, 3
   %ext = extractelement <15 x float> %vec, i32 %add
@@ -4235,6 +7324,97 @@ define float @dyn_extract_v15f32_v_v_offset3(<15 x float> %vec, i32 %sel) {
 ; GFX11-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 15, v15
 ; GFX11-NEXT:    v_cndmask_b32_e64 v0, v0, s0, vcc_lo
 ; GFX11-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX13-SDAG-LABEL: dyn_extract_v15f32_v_v_offset3:
+; GFX13-SDAG:       ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX13-SDAG-NEXT:    s_wait_expcnt 0x0
+; GFX13-SDAG-NEXT:    s_wait_samplecnt 0x0
+; GFX13-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX13-SDAG-NEXT:    v_add_nc_u32_e32 v15, 3, v15
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v15
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v15
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v15
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v15
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v4, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v15
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v5, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 6, v15
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v6, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 7, v15
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v7, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 8, v15
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v8, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 9, v15
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v9, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 10, v15
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v10, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 11, v15
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v11, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 12, v15
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v12, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 13, v15
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v13, vcc_lo
+; GFX13-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 14, v15
+; GFX13-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v14, vcc_lo
+; GFX13-SDAG-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX13-GISEL-LABEL: dyn_extract_v15f32_v_v_offset3:
+; GFX13-GISEL:       ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX13-GISEL-NEXT:    s_wait_expcnt 0x0
+; GFX13-GISEL-NEXT:    s_wait_samplecnt 0x0
+; GFX13-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX13-GISEL-NEXT:    v_add_nc_u32_e32 v15, 3, v15
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v15
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 2, v15
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 3, v15
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 4, v15
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v4, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 5, v15
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v5, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 6, v15
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v6, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 7, v15
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v7, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 8, v15
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v8, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 9, v15
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v9, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 10, v15
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v10, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 11, v15
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v11, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 12, v15
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v12, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 13, v15
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v13, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 14, v15
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e32 v0, v0, v14, vcc_lo
+; GFX13-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 15, v15
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX13-GISEL-NEXT:    v_cndmask_b32_e64 v0, v0, s0, vcc_lo
+; GFX13-GISEL-NEXT:    s_set_pc_i64 s[30:31]
 entry:
   %add = add i32 %sel, 3
   %ext = extractelement <15 x float> %vec, i32 %add
@@ -4583,6 +7763,173 @@ define amdgpu_kernel void @dyn_extract_v4f32_s_s_s(ptr addrspace(1) %out, i32 %s
 ; GFX11-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX11-NEXT:    global_store_b32 v1, v0, s[4:5]
 ; GFX11-NEXT:    s_endpgm
+;
+; GFX13-SDAG-LABEL: dyn_extract_v4f32_s_s_s:
+; GFX13-SDAG:         .amd_kernel_code_t
+; GFX13-SDAG-NEXT:     amd_code_version_major = 1
+; GFX13-SDAG-NEXT:     amd_code_version_minor = 2
+; GFX13-SDAG-NEXT:     amd_machine_kind = 1
+; GFX13-SDAG-NEXT:     amd_machine_version_major = 13
+; GFX13-SDAG-NEXT:     amd_machine_version_minor = 1
+; GFX13-SDAG-NEXT:     amd_machine_version_stepping = 0
+; GFX13-SDAG-NEXT:     kernel_code_entry_byte_offset = 256
+; GFX13-SDAG-NEXT:     kernel_code_prefetch_byte_size = 0
+; GFX13-SDAG-NEXT:     granulated_workitem_vgpr_count = 0
+; GFX13-SDAG-NEXT:     granulated_wavefront_sgpr_count = 0
+; GFX13-SDAG-NEXT:     priority = 0
+; GFX13-SDAG-NEXT:     float_mode = 240
+; GFX13-SDAG-NEXT:     priv = 0
+; GFX13-SDAG-NEXT:     enable_dx10_clamp = 0
+; GFX13-SDAG-NEXT:     debug_mode = 0
+; GFX13-SDAG-NEXT:     enable_ieee_mode = 0
+; GFX13-SDAG-NEXT:     enable_wgp_mode = 1
+; GFX13-SDAG-NEXT:     enable_mem_ordered = 1
+; GFX13-SDAG-NEXT:     enable_fwd_progress = 1
+; GFX13-SDAG-NEXT:     enable_sgpr_private_segment_wave_byte_offset = 0
+; GFX13-SDAG-NEXT:     user_sgpr_count = 8
+; GFX13-SDAG-NEXT:     enable_trap_handler = 0
+; GFX13-SDAG-NEXT:     enable_sgpr_workgroup_id_x = 1
+; GFX13-SDAG-NEXT:     enable_sgpr_workgroup_id_y = 1
+; GFX13-SDAG-NEXT:     enable_sgpr_workgroup_id_z = 1
+; GFX13-SDAG-NEXT:     enable_sgpr_workgroup_info = 0
+; GFX13-SDAG-NEXT:     enable_vgpr_workitem_id = 2
+; GFX13-SDAG-NEXT:     enable_exception_msb = 0
+; GFX13-SDAG-NEXT:     granulated_lds_size = 0
+; GFX13-SDAG-NEXT:     enable_exception = 0
+; GFX13-SDAG-NEXT:     enable_sgpr_private_segment_buffer = 0
+; GFX13-SDAG-NEXT:     enable_sgpr_dispatch_ptr = 1
+; GFX13-SDAG-NEXT:     enable_sgpr_queue_ptr = 1
+; GFX13-SDAG-NEXT:     enable_sgpr_kernarg_segment_ptr = 1
+; GFX13-SDAG-NEXT:     enable_sgpr_dispatch_id = 1
+; GFX13-SDAG-NEXT:     enable_sgpr_flat_scratch_init = 0
+; GFX13-SDAG-NEXT:     enable_sgpr_private_segment_size = 0
+; GFX13-SDAG-NEXT:     enable_sgpr_grid_workgroup_count_x = 0
+; GFX13-SDAG-NEXT:     enable_sgpr_grid_workgroup_count_y = 0
+; GFX13-SDAG-NEXT:     enable_sgpr_grid_workgroup_count_z = 0
+; GFX13-SDAG-NEXT:     enable_wavefront_size32 = 1
+; GFX13-SDAG-NEXT:     enable_ordered_append_gds = 0
+; GFX13-SDAG-NEXT:     private_element_size = 1
+; GFX13-SDAG-NEXT:     is_ptr64 = 1
+; GFX13-SDAG-NEXT:     is_dynamic_callstack = 0
+; GFX13-SDAG-NEXT:     is_debug_enabled = 0
+; GFX13-SDAG-NEXT:     is_xnack_enabled = 0
+; GFX13-SDAG-NEXT:     workitem_private_segment_byte_size = 0
+; GFX13-SDAG-NEXT:     workgroup_group_segment_byte_size = 0
+; GFX13-SDAG-NEXT:     gds_segment_byte_size = 0
+; GFX13-SDAG-NEXT:     kernarg_segment_byte_size = 28
+; GFX13-SDAG-NEXT:     workgroup_fbarrier_count = 0
+; GFX13-SDAG-NEXT:     wavefront_sgpr_count = 6
+; GFX13-SDAG-NEXT:     workitem_vgpr_count = 2
+; GFX13-SDAG-NEXT:     reserved_vgpr_first = 0
+; GFX13-SDAG-NEXT:     reserved_vgpr_count = 0
+; GFX13-SDAG-NEXT:     reserved_sgpr_first = 0
+; GFX13-SDAG-NEXT:     reserved_sgpr_count = 0
+; GFX13-SDAG-NEXT:     debug_wavefront_private_segment_offset_sgpr = 0
+; GFX13-SDAG-NEXT:     debug_private_segment_buffer_sgpr = 0
+; GFX13-SDAG-NEXT:     kernarg_segment_alignment = 4
+; GFX13-SDAG-NEXT:     group_segment_alignment = 4
+; GFX13-SDAG-NEXT:     private_segment_alignment = 4
+; GFX13-SDAG-NEXT:     wavefront_size = 5
+; GFX13-SDAG-NEXT:     call_convention = -1
+; GFX13-SDAG-NEXT:     runtime_loader_kernel_symbol = 0
+; GFX13-SDAG-NEXT:    .end_amd_kernel_code_t
+; GFX13-SDAG-NEXT:  ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_load_b96 s[0:2], s[4:5], 0x0 nv
+; GFX13-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s2, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s3, 2.0, 1.0
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s2, 2
+; GFX13-SDAG-NEXT:    s_cselect_b32 s3, s3, 0x40400000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s2, 3
+; GFX13-SDAG-NEXT:    s_cselect_b32 s2, s3, 4.0
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, s2
+; GFX13-SDAG-NEXT:    global_store_b32 v0, v1, s[0:1]
+; GFX13-SDAG-NEXT:    s_endpgm
+;
+; GFX13-GISEL-LABEL: dyn_extract_v4f32_s_s_s:
+; GFX13-GISEL:         .amd_kernel_code_t
+; GFX13-GISEL-NEXT:     amd_code_version_major = 1
+; GFX13-GISEL-NEXT:     amd_code_version_minor = 2
+; GFX13-GISEL-NEXT:     amd_machine_kind = 1
+; GFX13-GISEL-NEXT:     amd_machine_version_major = 13
+; GFX13-GISEL-NEXT:     amd_machine_version_minor = 1
+; GFX13-GISEL-NEXT:     amd_machine_version_stepping = 0
+; GFX13-GISEL-NEXT:     kernel_code_entry_byte_offset = 256
+; GFX13-GISEL-NEXT:     kernel_code_prefetch_byte_size = 0
+; GFX13-GISEL-NEXT:     granulated_workitem_vgpr_count = 0
+; GFX13-GISEL-NEXT:     granulated_wavefront_sgpr_count = 0
+; GFX13-GISEL-NEXT:     priority = 0
+; GFX13-GISEL-NEXT:     float_mode = 240
+; GFX13-GISEL-NEXT:     priv = 0
+; GFX13-GISEL-NEXT:     enable_dx10_clamp = 0
+; GFX13-GISEL-NEXT:     debug_mode = 0
+; GFX13-GISEL-NEXT:     enable_ieee_mode = 0
+; GFX13-GISEL-NEXT:     enable_wgp_mode = 1
+; GFX13-GISEL-NEXT:     enable_mem_ordered = 1
+; GFX13-GISEL-NEXT:     enable_fwd_progress = 1
+; GFX13-GISEL-NEXT:     enable_sgpr_private_segment_wave_byte_offset = 0
+; GFX13-GISEL-NEXT:     user_sgpr_count = 8
+; GFX13-GISEL-NEXT:     enable_trap_handler = 0
+; GFX13-GISEL-NEXT:     enable_sgpr_workgroup_id_x = 1
+; GFX13-GISEL-NEXT:     enable_sgpr_workgroup_id_y = 1
+; GFX13-GISEL-NEXT:     enable_sgpr_workgroup_id_z = 1
+; GFX13-GISEL-NEXT:     enable_sgpr_workgroup_info = 0
+; GFX13-GISEL-NEXT:     enable_vgpr_workitem_id = 2
+; GFX13-GISEL-NEXT:     enable_exception_msb = 0
+; GFX13-GISEL-NEXT:     granulated_lds_size = 0
+; GFX13-GISEL-NEXT:     enable_exception = 0
+; GFX13-GISEL-NEXT:     enable_sgpr_private_segment_buffer = 0
+; GFX13-GISEL-NEXT:     enable_sgpr_dispatch_ptr = 1
+; GFX13-GISEL-NEXT:     enable_sgpr_queue_ptr = 1
+; GFX13-GISEL-NEXT:     enable_sgpr_kernarg_segment_ptr = 1
+; GFX13-GISEL-NEXT:     enable_sgpr_dispatch_id = 1
+; GFX13-GISEL-NEXT:     enable_sgpr_flat_scratch_init = 0
+; GFX13-GISEL-NEXT:     enable_sgpr_private_segment_size = 0
+; GFX13-GISEL-NEXT:     enable_sgpr_grid_workgroup_count_x = 0
+; GFX13-GISEL-NEXT:     enable_sgpr_grid_workgroup_count_y = 0
+; GFX13-GISEL-NEXT:     enable_sgpr_grid_workgroup_count_z = 0
+; GFX13-GISEL-NEXT:     enable_wavefront_size32 = 1
+; GFX13-GISEL-NEXT:     enable_ordered_append_gds = 0
+; GFX13-GISEL-NEXT:     private_element_size = 1
+; GFX13-GISEL-NEXT:     is_ptr64 = 1
+; GFX13-GISEL-NEXT:     is_dynamic_callstack = 0
+; GFX13-GISEL-NEXT:     is_debug_enabled = 0
+; GFX13-GISEL-NEXT:     is_xnack_enabled = 0
+; GFX13-GISEL-NEXT:     workitem_private_segment_byte_size = 0
+; GFX13-GISEL-NEXT:     workgroup_group_segment_byte_size = 0
+; GFX13-GISEL-NEXT:     gds_segment_byte_size = 0
+; GFX13-GISEL-NEXT:     kernarg_segment_byte_size = 28
+; GFX13-GISEL-NEXT:     workgroup_fbarrier_count = 0
+; GFX13-GISEL-NEXT:     wavefront_sgpr_count = 6
+; GFX13-GISEL-NEXT:     workitem_vgpr_count = 2
+; GFX13-GISEL-NEXT:     reserved_vgpr_first = 0
+; GFX13-GISEL-NEXT:     reserved_vgpr_count = 0
+; GFX13-GISEL-NEXT:     reserved_sgpr_first = 0
+; GFX13-GISEL-NEXT:     reserved_sgpr_count = 0
+; GFX13-GISEL-NEXT:     debug_wavefront_private_segment_offset_sgpr = 0
+; GFX13-GISEL-NEXT:     debug_private_segment_buffer_sgpr = 0
+; GFX13-GISEL-NEXT:     kernarg_segment_alignment = 4
+; GFX13-GISEL-NEXT:     group_segment_alignment = 4
+; GFX13-GISEL-NEXT:     private_segment_alignment = 4
+; GFX13-GISEL-NEXT:     wavefront_size = 5
+; GFX13-GISEL-NEXT:     call_convention = -1
+; GFX13-GISEL-NEXT:     runtime_loader_kernel_symbol = 0
+; GFX13-GISEL-NEXT:    .end_amd_kernel_code_t
+; GFX13-GISEL-NEXT:  ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_load_b96 s[0:2], s[4:5], 0x0 nv
+; GFX13-GISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX13-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s2, 1
+; GFX13-GISEL-NEXT:    s_cselect_b32 s3, 2.0, 1.0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s2, 2
+; GFX13-GISEL-NEXT:    s_cselect_b32 s3, 0x40400000, s3
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s2, 3
+; GFX13-GISEL-NEXT:    s_cselect_b32 s2, 4.0, s3
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    v_mov_b32_e32 v0, s2
+; GFX13-GISEL-NEXT:    global_store_b32 v1, v0, s[0:1]
+; GFX13-GISEL-NEXT:    s_endpgm
 entry:
   %ext = extractelement <4 x float> <float 1.0, float 2.0, float 3.0, float 4.0>, i32 %sel
   store float %ext, ptr addrspace(1) %out
@@ -4938,6 +8285,173 @@ define amdgpu_kernel void @dyn_extract_v4f64_s_s_s(ptr addrspace(1) %out, i32 %s
 ; GFX11-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
 ; GFX11-NEXT:    global_store_b64 v2, v[0:1], s[8:9]
 ; GFX11-NEXT:    s_endpgm
+;
+; GFX13-SDAG-LABEL: dyn_extract_v4f64_s_s_s:
+; GFX13-SDAG:         .amd_kernel_code_t
+; GFX13-SDAG-NEXT:     amd_code_version_major = 1
+; GFX13-SDAG-NEXT:     amd_code_version_minor = 2
+; GFX13-SDAG-NEXT:     amd_machine_kind = 1
+; GFX13-SDAG-NEXT:     amd_machine_version_major = 13
+; GFX13-SDAG-NEXT:     amd_machine_version_minor = 1
+; GFX13-SDAG-NEXT:     amd_machine_version_stepping = 0
+; GFX13-SDAG-NEXT:     kernel_code_entry_byte_offset = 256
+; GFX13-SDAG-NEXT:     kernel_code_prefetch_byte_size = 0
+; GFX13-SDAG-NEXT:     granulated_workitem_vgpr_count = 0
+; GFX13-SDAG-NEXT:     granulated_wavefront_sgpr_count = 0
+; GFX13-SDAG-NEXT:     priority = 0
+; GFX13-SDAG-NEXT:     float_mode = 240
+; GFX13-SDAG-NEXT:     priv = 0
+; GFX13-SDAG-NEXT:     enable_dx10_clamp = 0
+; GFX13-SDAG-NEXT:     debug_mode = 0
+; GFX13-SDAG-NEXT:     enable_ieee_mode = 0
+; GFX13-SDAG-NEXT:     enable_wgp_mode = 1
+; GFX13-SDAG-NEXT:     enable_mem_ordered = 1
+; GFX13-SDAG-NEXT:     enable_fwd_progress = 1
+; GFX13-SDAG-NEXT:     enable_sgpr_private_segment_wave_byte_offset = 0
+; GFX13-SDAG-NEXT:     user_sgpr_count = 8
+; GFX13-SDAG-NEXT:     enable_trap_handler = 0
+; GFX13-SDAG-NEXT:     enable_sgpr_workgroup_id_x = 1
+; GFX13-SDAG-NEXT:     enable_sgpr_workgroup_id_y = 1
+; GFX13-SDAG-NEXT:     enable_sgpr_workgroup_id_z = 1
+; GFX13-SDAG-NEXT:     enable_sgpr_workgroup_info = 0
+; GFX13-SDAG-NEXT:     enable_vgpr_workitem_id = 2
+; GFX13-SDAG-NEXT:     enable_exception_msb = 0
+; GFX13-SDAG-NEXT:     granulated_lds_size = 0
+; GFX13-SDAG-NEXT:     enable_exception = 0
+; GFX13-SDAG-NEXT:     enable_sgpr_private_segment_buffer = 0
+; GFX13-SDAG-NEXT:     enable_sgpr_dispatch_ptr = 1
+; GFX13-SDAG-NEXT:     enable_sgpr_queue_ptr = 1
+; GFX13-SDAG-NEXT:     enable_sgpr_kernarg_segment_ptr = 1
+; GFX13-SDAG-NEXT:     enable_sgpr_dispatch_id = 1
+; GFX13-SDAG-NEXT:     enable_sgpr_flat_scratch_init = 0
+; GFX13-SDAG-NEXT:     enable_sgpr_private_segment_size = 0
+; GFX13-SDAG-NEXT:     enable_sgpr_grid_workgroup_count_x = 0
+; GFX13-SDAG-NEXT:     enable_sgpr_grid_workgroup_count_y = 0
+; GFX13-SDAG-NEXT:     enable_sgpr_grid_workgroup_count_z = 0
+; GFX13-SDAG-NEXT:     enable_wavefront_size32 = 1
+; GFX13-SDAG-NEXT:     enable_ordered_append_gds = 0
+; GFX13-SDAG-NEXT:     private_element_size = 1
+; GFX13-SDAG-NEXT:     is_ptr64 = 1
+; GFX13-SDAG-NEXT:     is_dynamic_callstack = 0
+; GFX13-SDAG-NEXT:     is_debug_enabled = 0
+; GFX13-SDAG-NEXT:     is_xnack_enabled = 0
+; GFX13-SDAG-NEXT:     workitem_private_segment_byte_size = 0
+; GFX13-SDAG-NEXT:     workgroup_group_segment_byte_size = 0
+; GFX13-SDAG-NEXT:     gds_segment_byte_size = 0
+; GFX13-SDAG-NEXT:     kernarg_segment_byte_size = 28
+; GFX13-SDAG-NEXT:     workgroup_fbarrier_count = 0
+; GFX13-SDAG-NEXT:     wavefront_sgpr_count = 6
+; GFX13-SDAG-NEXT:     workitem_vgpr_count = 2
+; GFX13-SDAG-NEXT:     reserved_vgpr_first = 0
+; GFX13-SDAG-NEXT:     reserved_vgpr_count = 0
+; GFX13-SDAG-NEXT:     reserved_sgpr_first = 0
+; GFX13-SDAG-NEXT:     reserved_sgpr_count = 0
+; GFX13-SDAG-NEXT:     debug_wavefront_private_segment_offset_sgpr = 0
+; GFX13-SDAG-NEXT:     debug_private_segment_buffer_sgpr = 0
+; GFX13-SDAG-NEXT:     kernarg_segment_alignment = 4
+; GFX13-SDAG-NEXT:     group_segment_alignment = 4
+; GFX13-SDAG-NEXT:     private_segment_alignment = 4
+; GFX13-SDAG-NEXT:     wavefront_size = 5
+; GFX13-SDAG-NEXT:     call_convention = -1
+; GFX13-SDAG-NEXT:     runtime_loader_kernel_symbol = 0
+; GFX13-SDAG-NEXT:    .end_amd_kernel_code_t
+; GFX13-SDAG-NEXT:  ; %bb.0: ; %entry
+; GFX13-SDAG-NEXT:    s_load_b96 s[0:2], s[4:5], 0x0 nv
+; GFX13-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s2, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s3, 2.0, 0x3ff00000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s2, 2
+; GFX13-SDAG-NEXT:    s_cselect_b32 s3, s3, 0x40080000
+; GFX13-SDAG-NEXT:    s_cmp_lg_u32 s2, 3
+; GFX13-SDAG-NEXT:    s_cselect_b32 s2, s3, 0x40100000
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, s2
+; GFX13-SDAG-NEXT:    global_store_b64 v0, v[0:1], s[0:1]
+; GFX13-SDAG-NEXT:    s_endpgm
+;
+; GFX13-GISEL-LABEL: dyn_extract_v4f64_s_s_s:
+; GFX13-GISEL:         .amd_kernel_code_t
+; GFX13-GISEL-NEXT:     amd_code_version_major = 1
+; GFX13-GISEL-NEXT:     amd_code_version_minor = 2
+; GFX13-GISEL-NEXT:     amd_machine_kind = 1
+; GFX13-GISEL-NEXT:     amd_machine_version_major = 13
+; GFX13-GISEL-NEXT:     amd_machine_version_minor = 1
+; GFX13-GISEL-NEXT:     amd_machine_version_stepping = 0
+; GFX13-GISEL-NEXT:     kernel_code_entry_byte_offset = 256
+; GFX13-GISEL-NEXT:     kernel_code_prefetch_byte_size = 0
+; GFX13-GISEL-NEXT:     granulated_workitem_vgpr_count = 0
+; GFX13-GISEL-NEXT:     granulated_wavefront_sgpr_count = 0
+; GFX13-GISEL-NEXT:     priority = 0
+; GFX13-GISEL-NEXT:     float_mode = 240
+; GFX13-GISEL-NEXT:     priv = 0
+; GFX13-GISEL-NEXT:     enable_dx10_clamp = 0
+; GFX13-GISEL-NEXT:     debug_mode = 0
+; GFX13-GISEL-NEXT:     enable_ieee_mode = 0
+; GFX13-GISEL-NEXT:     enable_wgp_mode = 1
+; GFX13-GISEL-NEXT:     enable_mem_ordered = 1
+; GFX13-GISEL-NEXT:     enable_fwd_progress = 1
+; GFX13-GISEL-NEXT:     enable_sgpr_private_segment_wave_byte_offset = 0
+; GFX13-GISEL-NEXT:     user_sgpr_count = 8
+; GFX13-GISEL-NEXT:     enable_trap_handler = 0
+; GFX13-GISEL-NEXT:     enable_sgpr_workgroup_id_x = 1
+; GFX13-GISEL-NEXT:     enable_sgpr_workgroup_id_y = 1
+; GFX13-GISEL-NEXT:     enable_sgpr_workgroup_id_z = 1
+; GFX13-GISEL-NEXT:     enable_sgpr_workgroup_info = 0
+; GFX13-GISEL-NEXT:     enable_vgpr_workitem_id = 2
+; GFX13-GISEL-NEXT:     enable_exception_msb = 0
+; GFX13-GISEL-NEXT:     granulated_lds_size = 0
+; GFX13-GISEL-NEXT:     enable_exception = 0
+; GFX13-GISEL-NEXT:     enable_sgpr_private_segment_buffer = 0
+; GFX13-GISEL-NEXT:     enable_sgpr_dispatch_ptr = 1
+; GFX13-GISEL-NEXT:     enable_sgpr_queue_ptr = 1
+; GFX13-GISEL-NEXT:     enable_sgpr_kernarg_segment_ptr = 1
+; GFX13-GISEL-NEXT:     enable_sgpr_dispatch_id = 1
+; GFX13-GISEL-NEXT:     enable_sgpr_flat_scratch_init = 0
+; GFX13-GISEL-NEXT:     enable_sgpr_private_segment_size = 0
+; GFX13-GISEL-NEXT:     enable_sgpr_grid_workgroup_count_x = 0
+; GFX13-GISEL-NEXT:     enable_sgpr_grid_workgroup_count_y = 0
+; GFX13-GISEL-NEXT:     enable_sgpr_grid_workgroup_count_z = 0
+; GFX13-GISEL-NEXT:     enable_wavefront_size32 = 1
+; GFX13-GISEL-NEXT:     enable_ordered_append_gds = 0
+; GFX13-GISEL-NEXT:     private_element_size = 1
+; GFX13-GISEL-NEXT:     is_ptr64 = 1
+; GFX13-GISEL-NEXT:     is_dynamic_callstack = 0
+; GFX13-GISEL-NEXT:     is_debug_enabled = 0
+; GFX13-GISEL-NEXT:     is_xnack_enabled = 0
+; GFX13-GISEL-NEXT:     workitem_private_segment_byte_size = 0
+; GFX13-GISEL-NEXT:     workgroup_group_segment_byte_size = 0
+; GFX13-GISEL-NEXT:     gds_segment_byte_size = 0
+; GFX13-GISEL-NEXT:     kernarg_segment_byte_size = 28
+; GFX13-GISEL-NEXT:     workgroup_fbarrier_count = 0
+; GFX13-GISEL-NEXT:     wavefront_sgpr_count = 6
+; GFX13-GISEL-NEXT:     workitem_vgpr_count = 3
+; GFX13-GISEL-NEXT:     reserved_vgpr_first = 0
+; GFX13-GISEL-NEXT:     reserved_vgpr_count = 0
+; GFX13-GISEL-NEXT:     reserved_sgpr_first = 0
+; GFX13-GISEL-NEXT:     reserved_sgpr_count = 0
+; GFX13-GISEL-NEXT:     debug_wavefront_private_segment_offset_sgpr = 0
+; GFX13-GISEL-NEXT:     debug_private_segment_buffer_sgpr = 0
+; GFX13-GISEL-NEXT:     kernarg_segment_alignment = 4
+; GFX13-GISEL-NEXT:     group_segment_alignment = 4
+; GFX13-GISEL-NEXT:     private_segment_alignment = 4
+; GFX13-GISEL-NEXT:     wavefront_size = 5
+; GFX13-GISEL-NEXT:     call_convention = -1
+; GFX13-GISEL-NEXT:     runtime_loader_kernel_symbol = 0
+; GFX13-GISEL-NEXT:    .end_amd_kernel_code_t
+; GFX13-GISEL-NEXT:  ; %bb.0: ; %entry
+; GFX13-GISEL-NEXT:    s_load_b96 s[0:2], s[4:5], 0x0 nv
+; GFX13-GISEL-NEXT:    v_mov_b32_e32 v2, 0
+; GFX13-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s2, 1
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[4:5], 2.0, 1.0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s2, 2
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[4:5], 0x4008000000000000, s[4:5]
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s2, 3
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[2:3], 4.0, s[4:5]
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX13-GISEL-NEXT:    global_store_b64 v2, v[0:1], s[0:1]
+; GFX13-GISEL-NEXT:    s_endpgm
 entry:
   %ext = extractelement <4 x double> <double 1.0, double 2.0, double 3.0, double 4.0>, i32 %sel
   store double %ext, ptr addrspace(1) %out
@@ -4974,6 +8488,16 @@ define i32 @v_extract_v64i32_7(ptr addrspace(1) %ptr) {
 ; GFX11-NEXT:    global_load_b32 v0, v[0:1], off offset:28
 ; GFX11-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX13-LABEL: v_extract_v64i32_7:
+; GFX13:       ; %bb.0:
+; GFX13-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX13-NEXT:    s_wait_expcnt 0x0
+; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    s_wait_kmcnt 0x0
+; GFX13-NEXT:    global_load_b32 v0, v[0:1], off offset:28
+; GFX13-NEXT:    s_wait_loadcnt 0x0
+; GFX13-NEXT:    s_set_pc_i64 s[30:31]
   %vec = load <64 x i32>, ptr addrspace(1) %ptr
   %elt = extractelement <64 x i32> %vec, i32 7
   ret i32 %elt
@@ -5009,6 +8533,16 @@ define i32 @v_extract_v64i32_32(ptr addrspace(1) %ptr) {
 ; GFX11-NEXT:    global_load_b32 v0, v[0:1], off offset:128
 ; GFX11-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX13-LABEL: v_extract_v64i32_32:
+; GFX13:       ; %bb.0:
+; GFX13-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX13-NEXT:    s_wait_expcnt 0x0
+; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    s_wait_kmcnt 0x0
+; GFX13-NEXT:    global_load_b32 v0, v[0:1], off offset:128
+; GFX13-NEXT:    s_wait_loadcnt 0x0
+; GFX13-NEXT:    s_set_pc_i64 s[30:31]
   %vec = load <64 x i32>, ptr addrspace(1) %ptr
   %elt = extractelement <64 x i32> %vec, i32 32
   ret i32 %elt
@@ -5044,6 +8578,16 @@ define i32 @v_extract_v64i32_33(ptr addrspace(1) %ptr) {
 ; GFX11-NEXT:    global_load_b32 v0, v[0:1], off offset:132
 ; GFX11-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX13-LABEL: v_extract_v64i32_33:
+; GFX13:       ; %bb.0:
+; GFX13-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX13-NEXT:    s_wait_expcnt 0x0
+; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    s_wait_kmcnt 0x0
+; GFX13-NEXT:    global_load_b32 v0, v[0:1], off offset:132
+; GFX13-NEXT:    s_wait_loadcnt 0x0
+; GFX13-NEXT:    s_set_pc_i64 s[30:31]
   %vec = load <64 x i32>, ptr addrspace(1) %ptr
   %elt = extractelement <64 x i32> %vec, i32 33
   ret i32 %elt
@@ -5079,6 +8623,16 @@ define i32 @v_extract_v64i32_37(ptr addrspace(1) %ptr) {
 ; GFX11-NEXT:    global_load_b32 v0, v[0:1], off offset:148
 ; GFX11-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX13-LABEL: v_extract_v64i32_37:
+; GFX13:       ; %bb.0:
+; GFX13-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX13-NEXT:    s_wait_expcnt 0x0
+; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    s_wait_kmcnt 0x0
+; GFX13-NEXT:    global_load_b32 v0, v[0:1], off offset:148
+; GFX13-NEXT:    s_wait_loadcnt 0x0
+; GFX13-NEXT:    s_set_pc_i64 s[30:31]
   %vec = load <64 x i32>, ptr addrspace(1) %ptr
   %elt = extractelement <64 x i32> %vec, i32 37
   ret i32 %elt
@@ -5108,9 +8662,129 @@ define amdgpu_gs void @extract_v32i1_bitcast_f32(float %x, ptr addrspace(1) %out
 ; GFX11-NEXT:    v_and_b32_e32 v0, 1, v0
 ; GFX11-NEXT:    global_store_b32 v[1:2], v0, off
 ; GFX11-NEXT:    s_endpgm
+;
+; GFX13-LABEL: extract_v32i1_bitcast_f32:
+; GFX13:       ; %bb.0:
+; GFX13-NEXT:    v_and_b32_e32 v0, 1, v0
+; GFX13-NEXT:    global_store_b32 v[1:2], v0, off
+; GFX13-NEXT:    s_endpgm
   %bc = bitcast float %x to <32 x i1>
   %e = extractelement <32 x i1> %bc, i64 0
   %z = zext i1 %e to i32
   store i32 %z, ptr addrspace(1) %out
   ret void
+}
+
+define i32 @extract32(<2 x i32> inreg %vec, i32 inreg %idx) {
+; GPRIDX-LABEL: extract32:
+; GPRIDX:       ; %bb.0:
+; GPRIDX-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GPRIDX-NEXT:    s_mov_b32 m0, s18
+; GPRIDX-NEXT:    s_nop 0
+; GPRIDX-NEXT:    s_movrels_b32 s4, s16
+; GPRIDX-NEXT:    v_mov_b32_e32 v0, s4
+; GPRIDX-NEXT:    s_setpc_b64 s[30:31]
+;
+; MOVREL-LABEL: extract32:
+; MOVREL:       ; %bb.0:
+; MOVREL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; MOVREL-NEXT:    s_mov_b32 m0, s18
+; MOVREL-NEXT:    s_movrels_b32 s4, s16
+; MOVREL-NEXT:    v_mov_b32_e32 v0, s4
+; MOVREL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX10-LABEL: extract32:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10-NEXT:    s_mov_b32 m0, s18
+; GFX10-NEXT:    s_movrels_b32 s4, s16
+; GFX10-NEXT:    v_mov_b32_e32 v0, s4
+; GFX10-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-LABEL: extract32:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-NEXT:    s_mov_b32 m0, s2
+; GFX11-NEXT:    s_movrels_b32 s0, s0
+; GFX11-NEXT:    v_mov_b32_e32 v0, s0
+; GFX11-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX13-LABEL: extract32:
+; GFX13:       ; %bb.0:
+; GFX13-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX13-NEXT:    s_wait_expcnt 0x0
+; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    s_wait_kmcnt 0x0
+; GFX13-NEXT:    s_cmp_eq_u32 s2, 1
+; GFX13-NEXT:    s_cselect_b32 s0, s1, s0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-NEXT:    v_mov_b32_e32 v0, s0
+; GFX13-NEXT:    s_set_pc_i64 s[30:31]
+  %v = extractelement <2 x i32> %vec, i32 %idx
+  ret i32 %v
+}
+
+define i64 @extract64(<2 x i64> inreg %vec, i32 inreg %idx) {
+; GPRIDX-LABEL: extract64:
+; GPRIDX:       ; %bb.0:
+; GPRIDX-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GPRIDX-NEXT:    s_mov_b32 m0, s20
+; GPRIDX-NEXT:    s_nop 0
+; GPRIDX-NEXT:    s_movrels_b64 s[4:5], s[16:17]
+; GPRIDX-NEXT:    v_mov_b32_e32 v0, s4
+; GPRIDX-NEXT:    v_mov_b32_e32 v1, s5
+; GPRIDX-NEXT:    s_setpc_b64 s[30:31]
+;
+; MOVREL-LABEL: extract64:
+; MOVREL:       ; %bb.0:
+; MOVREL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; MOVREL-NEXT:    s_mov_b32 m0, s20
+; MOVREL-NEXT:    s_movrels_b64 s[4:5], s[16:17]
+; MOVREL-NEXT:    v_mov_b32_e32 v0, s4
+; MOVREL-NEXT:    v_mov_b32_e32 v1, s5
+; MOVREL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX10-LABEL: extract64:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10-NEXT:    s_mov_b32 m0, s20
+; GFX10-NEXT:    s_movrels_b64 s[4:5], s[16:17]
+; GFX10-NEXT:    v_mov_b32_e32 v0, s4
+; GFX10-NEXT:    v_mov_b32_e32 v1, s5
+; GFX10-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-LABEL: extract64:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-NEXT:    s_mov_b32 m0, s16
+; GFX11-NEXT:    s_movrels_b64 s[0:1], s[0:1]
+; GFX11-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX11-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX13-SDAG-LABEL: extract64:
+; GFX13-SDAG:       ; %bb.0:
+; GFX13-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX13-SDAG-NEXT:    s_wait_expcnt 0x0
+; GFX13-SDAG-NEXT:    s_wait_samplecnt 0x0
+; GFX13-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX13-SDAG-NEXT:    s_cmp_eq_u32 s16, 1
+; GFX13-SDAG-NEXT:    s_cselect_b32 s0, s2, s0
+; GFX13-SDAG-NEXT:    s_cselect_b32 s1, s3, s1
+; GFX13-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-SDAG-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX13-SDAG-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX13-GISEL-LABEL: extract64:
+; GFX13-GISEL:       ; %bb.0:
+; GFX13-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX13-GISEL-NEXT:    s_wait_expcnt 0x0
+; GFX13-GISEL-NEXT:    s_wait_samplecnt 0x0
+; GFX13-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX13-GISEL-NEXT:    s_cmp_eq_u32 s16, 1
+; GFX13-GISEL-NEXT:    s_cselect_b64 s[0:1], s[2:3], s[0:1]
+; GFX13-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-GISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX13-GISEL-NEXT:    s_set_pc_i64 s[30:31]
+  %v = extractelement <2 x i64> %vec, i32 %idx
+  ret i64 %v
 }
