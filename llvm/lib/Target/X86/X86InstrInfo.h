@@ -186,17 +186,39 @@ inline static bool isMem(const MachineInstr &MI, unsigned Op) {
          MI.getOperand(Op + X86::AddrSegmentReg).isReg() && isLeaMem(MI, Op);
 }
 
-inline static bool isAddMemInstrWithRelocation(const MachineInstr &MI) {
-  unsigned Op = MI.getOpcode();
-  if (Op == X86::ADD64rm || Op == X86::ADD64mr_ND || Op == X86::ADD64rm_ND) {
-    int MemOpNo = X86II::getMemoryOperandIdx(MI.getDesc());
-    assert(MemOpNo >= 0 && "Expected a memory operand");
-    const MachineOperand &MO = MI.getOperand(X86::AddrDisp + MemOpNo);
-    if (MO.getTargetFlags() == X86II::MO_GOTTPOFF)
-      return true;
-  }
+/// Returns true if MI's memory operand is a GOT slot (GOTPCREL) or a TLS
+/// initial-exec GOT slot (GOTTPOFF), whatever the opcode.
+inline static bool hasGOTRelocMemOperand(const MachineInstr &MI) {
+  int MemOpNo = X86II::getMemoryOperandIdx(MI.getDesc());
+  if (MemOpNo < 0)
+    return false;
+  unsigned Flags = MI.getOperand(X86::AddrDisp + MemOpNo).getTargetFlags();
+  return Flags == X86II::MO_GOTPCREL || Flags == X86II::MO_GOTTPOFF;
+}
 
-  return false;
+/// Returns true if MI is the rm_ND form of ADC, ADD, AND, OR, SBB, SUB or XOR
+/// reading a GOT slot. X86SuppressAPXForRelocation rewrites these to the
+/// legacy form.
+inline static bool isALUrmNDDWithGOTReloc(const MachineInstr &MI) {
+  switch (MI.getOpcode()) {
+  default:
+    return false;
+  case X86::ADC32rm_ND:
+  case X86::ADD32rm_ND:
+  case X86::AND32rm_ND:
+  case X86::OR32rm_ND:
+  case X86::SBB32rm_ND:
+  case X86::SUB32rm_ND:
+  case X86::XOR32rm_ND:
+  case X86::ADC64rm_ND:
+  case X86::ADD64rm_ND:
+  case X86::AND64rm_ND:
+  case X86::OR64rm_ND:
+  case X86::SBB64rm_ND:
+  case X86::SUB64rm_ND:
+  case X86::XOR64rm_ND:
+    return hasGOTRelocMemOperand(MI);
+  }
 }
 
 inline static bool isMemInstrWithGOTPCREL(const MachineInstr &MI) {

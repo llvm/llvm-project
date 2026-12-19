@@ -3229,13 +3229,13 @@ unsigned X86::getNFVariantIfClobberRemovable(const MachineInstr &MI,
                                              const TargetRegisterInfo *TRI) {
   if (!MI.registerDefIsDead(X86::EFLAGS, TRI))
     return 0;
-  // For the instructions are ADDrm/ADDmr with relocation, we'll skip the
-  // optimization for replacing non-NF with NF. This is to keep backward
-  // compatiblity with old version of linkers without APX relocation type
-  // support on Linux OS.
+  // Don't turn an instruction that accesses a GOT slot into its NF form: the
+  // NF form is EVEX, which gets neither the relaxable REX_GOTPCRELX nor the
+  // GOTTPOFF a linker without APX relocation support can handle, and
+  // X86SuppressAPXForRelocation, which runs after peephole-opt, only rewrites
+  // NDD forms.
   const X86Subtarget &ST = MI.getMF()->getSubtarget<X86Subtarget>();
-  if (!ST.getCLOpts().enable_apx_for_relocation &&
-      isAddMemInstrWithRelocation(MI))
+  if (!ST.getCLOpts().enable_apx_for_relocation && hasGOTRelocMemOperand(MI))
     return 0;
   return X86::getNFVariant(MI.getOpcode());
 }

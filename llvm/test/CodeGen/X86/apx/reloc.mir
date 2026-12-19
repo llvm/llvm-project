@@ -73,6 +73,26 @@
   entry:
     ret i32 undef
   }
+
+  define i64 @or64rm_nd() {
+  entry:
+    ret i64 undef
+  }
+
+  define i64 @adc64rm_nd() {
+  entry:
+    ret i64 undef
+  }
+
+  define i64 @sbb64rm_nd() {
+  entry:
+    ret i64 undef
+  }
+
+  define i64 @sub32rm_nd() {
+  entry:
+    ret i64 undef
+  }
 ...
 ---
 name: mov
@@ -261,4 +281,66 @@ body: |
 # APXREL: %1:gr64 = ADD64mr_ND $rip, 1, $noreg, target-flags(x86-gottpoff) @i, $noreg, %0, implicit-def dead $eflags :: (load (s64) from got)
 # NOAPXREL: %3:gr64_norex2 = COPY %0
 # NOAPXREL: %1:gr64_norex2 = ADD64rm %3, $rip, 1, $noreg, target-flags(x86-gottpoff) @i, $noreg, implicit-def dead $eflags
+...
+---
+name: or64rm_nd
+alignment: 16
+body: |
+  bb.0.entry:
+    %0:gr64 = MOV64rm $rip, 1, $noreg, @x, $noreg :: (load (s64))
+    %1:gr64 = OR64rm_ND %0, $rip, 1, $noreg, target-flags(x86-gotpcrel) @x, $noreg, implicit-def dead $eflags :: (load (s64) from got)
+    $rax = COPY %1
+    RET 0, $rax
+
+# CHECK: name: or64rm_nd
+# APXREL: %1:gr64 = OR64rm_ND %0,
+# NOAPXREL: %2:gr64_norex2 = COPY %0
+# NOAPXREL-NEXT: %1:gr64_norex2 = OR64rm %2, $rip, 1, $noreg, target-flags(x86-gotpcrel) @x, $noreg, implicit-def dead $eflags
+...
+---
+name: adc64rm_nd
+alignment: 16
+body: |
+  bb.0.entry:
+    %0:gr64 = MOV64rm $rip, 1, $noreg, @x, $noreg :: (load (s64))
+    %1:gr64 = OR64ri8 %0, 7, implicit-def $eflags
+    %2:gr64 = ADC64rm_ND %1, $rip, 1, $noreg, target-flags(x86-gotpcrel) @x, $noreg, implicit-def dead $eflags, implicit $eflags :: (load (s64) from got)
+    $rax = COPY %2
+    RET 0, $rax
+
+# CHECK: name: adc64rm_nd
+# APXREL: %2:gr64 = ADC64rm_ND %1,
+# NOAPXREL: %3:gr64_norex2 = COPY %1
+# NOAPXREL-NEXT: %2:gr64_norex2 = ADC64rm %3, $rip, 1, $noreg, target-flags(x86-gotpcrel) @x, $noreg, implicit-def dead $eflags, implicit $eflags
+...
+---
+name: sbb64rm_nd
+alignment: 16
+body: |
+  bb.0.entry:
+    %0:gr64 = MOV64rm $rip, 1, $noreg, @x, $noreg :: (load (s64))
+    %1:gr64 = OR64ri8 %0, 7, implicit-def $eflags
+    %2:gr64 = SBB64rm_ND %1, $rip, 1, $noreg, target-flags(x86-gotpcrel) @x, $noreg, implicit-def dead $eflags, implicit $eflags :: (load (s64) from got)
+    $rax = COPY %2
+    RET 0, $rax
+
+# CHECK: name: sbb64rm_nd
+# APXREL: %2:gr64 = SBB64rm_ND %1,
+# NOAPXREL: %3:gr64_norex2 = COPY %1
+# NOAPXREL-NEXT: %2:gr64_norex2 = SBB64rm %3, $rip, 1, $noreg, target-flags(x86-gotpcrel) @x, $noreg, implicit-def dead $eflags, implicit $eflags
+...
+---
+name: sub32rm_nd
+alignment: 16
+body: |
+  bb.0.entry:
+    %0:gr32 = MOV32rm $rip, 1, $noreg, @x, $noreg :: (load (s32))
+    %1:gr32 = SUB32rm_ND %0, $rip, 1, $noreg, target-flags(x86-gotpcrel) @x, $noreg, implicit-def dead $eflags :: (load (s32) from got)
+    $eax = COPY %1
+    RET 0, $eax
+
+# CHECK: name: sub32rm_nd
+# APXREL: %1:gr32 = SUB32rm_ND %0,
+# NOAPXREL: %2:gr32_norex2 = COPY %0
+# NOAPXREL-NEXT: %1:gr32_norex2 = SUB32rm %2, $rip, 1, $noreg, target-flags(x86-gotpcrel) @x, $noreg, implicit-def dead $eflags
 ...
