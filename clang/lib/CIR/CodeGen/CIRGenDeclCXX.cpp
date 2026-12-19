@@ -104,16 +104,15 @@ void CIRGenModule::emitCXXGlobalVarDeclInitFunc(const VarDecl *vd,
        vd->hasAttr<CUDASharedAttr>()))
     return;
 
-  // Classic CodeGen dispatches guarded initialization through
-  // CGCXXABI::EmitGuardedInit, which the Microsoft ABI overrides with a
-  // completely different (bitmask-based "magic statics") guard scheme
-  // instead of the Itanium __cxa_guard_acquire/__cxa_guard_release calls
-  // that emitCXXGuardedInit/LoweringPrepare unconditionally assume here.
-  assert(!cir::MissingFeatures::msabi());
-
   if (addr.hasWeakLinkage() || addr.hasLinkOnceLinkage() ||
       (vd->getTLSKind() == VarDecl::TLS_Dynamic &&
        isTemplateInstantiation(vd->getTemplateSpecializationKind()))) {
+    if (getTarget().getCXXABI().isMicrosoft()) {
+      errorNYI(vd->getSourceRange(),
+               "emitCXXGlobalVarDeclInitFunc: MS ABI initialization of a weak "
+               "or linkonce global");
+      return;
+    }
     CIRGenFunction(*this, builder).emitCXXGuardedInit(*vd, addr, performInit);
   } else {
     emitCXXGlobalVarDeclInit(vd, addr, performInit);
