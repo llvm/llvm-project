@@ -284,7 +284,7 @@ static int sum(int N) {
 static Expected<ThreadSafeModule>
 profileAndAnnotate(ExecutionSession &ES, JITDylib &JD,
                    IRCompileLayer &CompileLayer, const ThreadSafeModule &M) {
-  auto Instrumented = instrumentModule(M);
+  auto Instrumented = instrumentModule(ES, M);
   if (!Instrumented)
     return Instrumented.takeError();
   auto Data = std::move(Instrumented->ProfileData);
@@ -314,7 +314,7 @@ profileAndAnnotate(ExecutionSession &ES, JITDylib &JD,
 
 TEST_F(InProcessPGOTest, InstrumentedCopyHasVisibleProfileData) {
   auto TSM = makeSumModule(*DL);
-  auto Instrumented = instrumentModule(TSM);
+  auto Instrumented = instrumentModule(*ES, TSM);
   EXPECT_THAT_ERROR(Instrumented.takeError(), Succeeded());
 
   TSM.withModuleDo([](Module &M) { EXPECT_TRUE(M.globals().empty()); });
@@ -333,8 +333,8 @@ TEST_F(InProcessPGOTest, ProfilesOfTwoModulesAreKeptApart) {
   // Both modules have an internal function named "step".
   auto A = makeCallerModule(*DL, "a", 3);
   auto B = makeCallerModule(*DL, "b", 5);
-  auto InstrumentedA = instrumentModule(A);
-  auto InstrumentedB = instrumentModule(B);
+  auto InstrumentedA = instrumentModule(*ES, A);
+  auto InstrumentedB = instrumentModule(*ES, B);
   ASSERT_THAT_ERROR(InstrumentedA.takeError(), Succeeded());
   ASSERT_THAT_ERROR(InstrumentedB.takeError(), Succeeded());
 
@@ -393,7 +393,7 @@ TEST_F(InProcessPGOTest, CollectsProfileOfComdatFunction) {
 #if LLVM_ENABLE_THREADS
 TEST_F(InProcessPGOTest, CountsCallsFromAllThreads) {
   auto TSM = makeSumModule(*DL);
-  auto Instrumented = instrumentModule(TSM);
+  auto Instrumented = instrumentModule(*ES, TSM);
   ASSERT_THAT_ERROR(Instrumented.takeError(), Succeeded());
 
   auto RT = JD->createResourceTracker();

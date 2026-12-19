@@ -100,8 +100,6 @@ static std::vector<ProfileData> makeProfileDataVisible(Module &M, unsigned Id) {
     GV->setName(DataPrefix + Twine(Id) + "." + Twine(Data.size()));
     GV->setLinkage(GlobalValue::ExternalLinkage);
     GV->setVisibility(GlobalValue::HiddenVisibility);
-    // IR layers report symbols in a comdat as weak, object layers as strong.
-    GV->setComdat(nullptr);
     Data.push_back({std::move(FuncName), GV->getName().str()});
   }
   return Data;
@@ -112,7 +110,11 @@ static StringRef getProfileFileName() { return "<orc-pgo-profile>"; }
 namespace llvm {
 namespace orc {
 
-std::vector<ProfileData> instrumentModule(Module &M) {
+std::vector<ProfileData> instrumentModule(ExecutionSession &ES, Module &M) {
+  // The lowering pass chooses sections and comdat groups by target.
+  if (M.getTargetTriple().empty())
+    M.setTargetTriple(ES.getTargetTriple());
+
   runPipeline(M, [](PassBuilder &) {
     ModulePassManager MPM;
     MPM.addPass(PGOInstrumentationGen());
@@ -121,6 +123,12 @@ std::vector<ProfileData> instrumentModule(Module &M) {
     MPM.addPass(InstrProfilingLoweringPass(Options));
     return MPM;
   });
+
+  // Comdat groups are of no use in the JIT, and Mach-O has none.
+  for (auto &GV : M.globals())
+    if (GV.getName().starts_with("__prof") ||
+        GV.getName().starts_with("__llvm_pr"))
+      GV.setComdat(nullptr);
 
   for (auto *Name :
        {"__llvm_profile_instrument_target", "__llvm_profile_instrument_memop"})
@@ -141,11 +149,12 @@ std::vector<ProfileData> instrumentModule(Module &M) {
   return makeProfileDataVisible(M, getNextProfileDataId());
 }
 
-Expected<InstrumentedModule> instrumentModule(const ThreadSafeModule &TSM) {
+Expected<InstrumentedModule> instrumentModule(ExecutionSession &ES,
+                                              const ThreadSafeModule &TSM) {
   auto Copy = cloneToNewContext(TSM);
   std::vector<ProfileData> Data;
   Error Err = Copy.withModuleDo([&](Module &M) {
-    Data = instrumentModule(M);
+    Data = instrumentModule(ES, M);
     return Error::success();
   });
   if (Err)
@@ -224,8 +233,9 @@ ReOptimizeLayer::AddProfilerFunc ProfileGuidedReoptimizer::addProfilerFunc() {
                 ReOptimizeLayer::ReOptMaterializationUnitID MUID,
                 unsigned CurVersion, ThreadSafeModule &TSM) -> Error {
     std::vector<ProfileData> Data;
-    if (auto Err = TSM.withModuleDo([&Data](Module &M) -> Error {
-          Data = instrumentModule(M);
+    auto &ES = Parent.getExecutionSession();
+    if (auto Err = TSM.withModuleDo([&Data, &ES](Module &M) -> Error {
+          Data = instrumentModule(ES, M);
           return Error::success();
         }))
       return Err;

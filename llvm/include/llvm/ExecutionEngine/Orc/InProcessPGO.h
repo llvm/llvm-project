@@ -41,12 +41,13 @@ struct InstrumentedModule {
 };
 
 /// Instruments M with edge profile counters and returns the locations of its
-/// profile data.
-LLVM_ABI std::vector<ProfileData> instrumentModule(Module &M);
+/// profile data. If M has no target triple, the target of ES is used.
+LLVM_ABI std::vector<ProfileData> instrumentModule(ExecutionSession &ES,
+                                                   Module &M);
 
 /// Returns an instrumented copy of TSM, which is left unmodified.
 LLVM_ABI Expected<InstrumentedModule>
-instrumentModule(const ThreadSafeModule &TSM);
+instrumentModule(ExecutionSession &ES, const ThreadSafeModule &TSM);
 
 /// Collects the profile of the functions described by Data, which must be
 /// defined in JD and in the current process.
