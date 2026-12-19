@@ -160,25 +160,20 @@ llvm::Type *CodeGenTypes::ConvertTypeForMem(QualType T) {
     return llvm::IntegerType::get(FixedVT->getContext(), BytePadded);
   }
 
-  // If T is _Bool or a _BitInt type, ConvertType will produce an IR type
-  // with the exact semantic bit-width of the AST type; for example,
-  // _BitInt(17) will turn into i17. In memory, however, we need to store
-  // such values extended to their full storage size as decided by AST
-  // layout; this is an ABI requirement. Ideally, we would always use an
-  // integer type that's just the bit-size of the AST type; for example, if
-  // sizeof(_BitInt(17)) == 4, _BitInt(17) would turn into i32. That is what's
-  // returned by convertTypeForLoadStore. However, that type does not
-  // always satisfy the size requirement on memory representation types
-  // describe above. For example, a 32-bit platform might reasonably set
-  // sizeof(_BitInt(65)) == 12, but i96 is likely to have to have an alloc size
-  // of 16 bytes in the LLVM data layout. In these cases, we simply return
-  // a byte array of the appropriate size.
-  if (T->isBitIntType()) {
-    if (typeRequiresSplitIntoByteArray(T, R))
+  // If T is _Bool, a _BitInt type, or a bit-packed _BitInt vector,
+  // ConvertType produces an IR type with the exact semantic bit-width (e.g.,
+  // _BitInt(17) -> i17, or <10 x i3>). In memory, we store values extended to
+  // their full storage size as decided by AST layout; if the LLVM alloc size
+  // differs from the AST storage size (e.g., i96 with alloc size 16 bytes vs
+  // 12 bytes in AST layout), use a byte array instead.
+  if (T->isBitIntType() || T->isPackedBitIntVectorType()) {
+    llvm::Type *IntTy = llvm::IntegerType::get(
+        getLLVMContext(), (unsigned)Context.getTypeSize(T));
+    llvm::Type *CheckTy = T->isBitIntType() ? R : IntTy;
+    if (typeRequiresSplitIntoByteArray(T, CheckTy))
       return llvm::ArrayType::get(CGM.Int8Ty,
                                   Context.getTypeSizeInChars(T).getQuantity());
-    return llvm::IntegerType::get(getLLVMContext(),
-                                  (unsigned)Context.getTypeSize(T));
+    return IntTy;
   }
 
   if (R->isIntegerTy(1))
@@ -205,7 +200,7 @@ llvm::Type *CodeGenTypes::convertTypeForLoadStore(QualType T,
   if (!LLVMTy)
     LLVMTy = ConvertType(T);
 
-  if (T->isBitIntType())
+  if (T->isBitIntType() || T->isPackedBitIntVectorType())
     return llvm::Type::getIntNTy(
         getLLVMContext(), Context.getTypeSizeInChars(T).getQuantity() * 8);
 

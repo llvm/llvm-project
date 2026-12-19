@@ -102,7 +102,8 @@ ArgInfo AArch64TargetInfo::classifyReturnType(const Type *RetTy,
     return ArgInfo::getIgnore();
 
   if (const auto *VT = dyn_cast<VectorType>(RetTy)) {
-    if (VT->isFixedLengthSVEData() || VT->isFixedLengthSVEPredicate()) {
+    if (VT->isFixedLengthSVEData() || VT->isFixedLengthSVEPredicate() ||
+        VT->isPackedBitIntVector()) {
       unsigned NSRN = 0, NPRN = 0;
       return coerceIllegalVector(VT, NSRN, NPRN);
     }
@@ -449,10 +450,11 @@ ArgInfo AArch64TargetInfo::coerceIllegalVector(const VectorType *VT,
 
 bool AArch64TargetInfo::isIllegalVectorType(const Type *Ty) const {
   if (const auto *VT = dyn_cast<VectorType>(Ty)) {
-    // Check whether VT is a fixed-length SVE vector. These types are
-    // represented as scalable vectors in function args/return and must be
-    // coerced from fixed vectors.
-    if (VT->isFixedLengthSVEData() || VT->isFixedLengthSVEPredicate())
+    // Check whether VT is a fixed-length SVE vector or packed _BitInt vector.
+    // Fixed-length SVE vectors are represented as scalable vectors in function
+    // args/return and must be coerced from fixed vectors.
+    if (VT->isFixedLengthSVEData() || VT->isFixedLengthSVEPredicate() ||
+        VT->isPackedBitIntVector())
       return true;
 
     // Scalable SVE types are legal.
@@ -661,7 +663,8 @@ bool AArch64TargetInfo::isHomogeneousAggregateBaseType(const Type *Ty) const {
     return true;
 
   if (const auto *VT = dyn_cast<VectorType>(Ty)) {
-    if (VT->isScalable() || VT->isSVEData() || VT->isSVEPredicate())
+    if (VT->isScalable() || VT->isSVEData() || VT->isSVEPredicate() ||
+        VT->isPackedBitIntVector())
       return false;
 
     uint64_t VecSize = VT->getABISizeInBits();
