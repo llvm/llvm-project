@@ -877,6 +877,8 @@ movsd  qword ptr [rax], xmm0
 // CHECK: movsd %xmm0, (%rax)
 // CHECK-STDERR-NOT: movsd qword ptr [rax], xmm0
 
+xlat
+// CHECK: xlatb
 xlat byte ptr [eax]
 // CHECK: xlatb
 // CHECK-STDERR: memory operand is only for determining the size, (R|E)BX will be used for the location
