@@ -1439,6 +1439,31 @@ struct VPCombineInserter {
 using VPCombineBuilder = VPBuilderBase<VPCombineInserter>;
 } // namespace
 
+/// Returns true if \p U doesn't use the lanes of its operand \p V outside of
+/// the header mask \p HM, so they can be replaced by any value, even poison.
+static bool ignoresTailLanes(VPUser *U, VPValue *V, VPValue *HM,
+                             SmallPtrSetImpl<VPUser *> &Visited) {
+  if (match(U, m_LogicalAnd(m_Specific(HM), m_Specific(V))))
+    return true;
+  // Lane i of mask.beforefirst only depends on lanes 0..i of its operand, and
+  // the header mask is a prefix. It's poison if any lane is, so needs a freeze.
+  if (!match(U, m_CombineOr(m_Freeze(m_VPValue()),
+                            m_LogicalAnd(m_VPValue(), m_VPValue()),
+                            m_Not(m_VPValue()),
+                            m_Intrinsic<Intrinsic::mask_beforefirst>(
+                                m_Freeze(m_VPValue())))))
+    return false;
+  // Masks can share subexpressions, e.g. X && !(X && Y), so don't revisit users
+  // to avoid an exponential number of paths. The search stops at the first user
+  // that uses the tail lanes, so any user seen before must have ignored them.
+  if (!Visited.insert(U).second)
+    return true;
+  auto *R = cast<VPSingleDefRecipe>(U);
+  return all_of(R->users(), [&](VPUser *RU) {
+    return ignoresTailLanes(RU, R, HM, Visited);
+  });
+}
+
 /// Combine \p Def into a simpler recipe. May modify or create new recipes via
 /// \p Builder.
 static VPSingleDefRecipe *combineRecipe(VPlan &Plan, VPSingleDefRecipe *Def,
@@ -1510,6 +1535,18 @@ static VPSingleDefRecipe *combineRecipe(VPlan &Plan, VPSingleDefRecipe *Def,
                                       m_VPValue(X)),
                          m_VPValue(Y))))
     return Builder.createLogicalAnd(HeaderMask, Builder.createLogicalAnd(X, Y));
+
+  // Replace an operand headermask && X with X if Def doesn't use the lanes
+  // outside of the header mask.
+  for (auto [I, Op] : enumerate(Def->operands())) {
+    SmallPtrSet<VPUser *, 8> Visited;
+    if (match(Op, m_LogicalAnd(m_VPValue(HeaderMask, m_HeaderMask()),
+                               m_VPValue(X))) &&
+        ignoresTailLanes(Def, Op, HeaderMask, Visited)) {
+      Def->setOperand(I, X);
+      return Def;
+    }
+  }
 
   // select C, false, true -> not C
   VPValue *C;
