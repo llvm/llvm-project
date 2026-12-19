@@ -1,4 +1,4 @@
-// RUN: %clang -foffload-lto=thin -nogpulib -nogpuinc %s -### 2>&1 | FileCheck %s
+// RUN: %clang --offload-arch=gfx906 -foffload-lto=thin -nogpulib -nogpuinc %s -### 2>&1 | FileCheck %s
 
 // CHECK: "--device-compiler=amdgpu-amd-amdhsa=-flto=thin"
 // CHECK-SAME: "--device-linker=amdgpu-amd-amdhsa=-plugin-opt=-force-import-all"
