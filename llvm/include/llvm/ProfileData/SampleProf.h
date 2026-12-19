@@ -1307,6 +1307,11 @@ public:
 
   uint64_t getFunctionHash() const { return FunctionHash; }
 
+  /// Identity matches do not establish a remapping for a stale orphan root.
+  bool hasRemappedLocations() const {
+    return IRToProfileLocationMap && !IRToProfileLocationMap->empty();
+  }
+
   void setIRToProfileLocationMap(const LocToLocMap *LTLM) {
     assert(IRToProfileLocationMap == nullptr && "this should be set only once");
     IRToProfileLocationMap = LTLM;
