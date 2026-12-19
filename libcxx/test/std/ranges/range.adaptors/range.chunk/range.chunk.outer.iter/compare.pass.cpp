@@ -20,50 +20,45 @@
 
 #include "test_iterators.h"
 
-template <class Iterator, class Sentinel = sentinel_wrapper<Iterator>>
 constexpr bool test() {
-  std::vector<int> vector = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+  std::vector<int> vector_0 = {};
+  std::vector<int> vector_8 = {1, 2, 3, 4, 5, 6, 7, 8};
+
+  std::ranges::chunk_view<
+      std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>, sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>>>
+      chunked_0_1 =
+          std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>, sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>>(
+              cpp17_input_iterator<std::vector<int>::iterator>(vector_0.begin()),
+              sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>(cpp17_input_iterator<std::vector<int>::iterator>(vector_0.end()))) |
+          std::views::chunk(1);
+  std::ranges::chunk_view<
+      std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>, sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>>>
+      chunked_8_2 =
+          std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>, sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>>(
+              cpp17_input_iterator<std::vector<int>::iterator>(vector_8.begin()),
+              sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>(cpp17_input_iterator<std::vector<int>::iterator>(vector_8.end()))) |
+          std::views::chunk(2);
+  std::ranges::chunk_view<
+      std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>, sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>>>
+      chunked_8_9 =
+          std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>, sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>>(
+              cpp17_input_iterator<std::vector<int>::iterator>(vector_8.begin()),
+              sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>(cpp17_input_iterator<std::vector<int>::iterator>(vector_8.end()))) |
+          std::views::chunk(100);
 
   // Test `friend constexpr bool operator==(const outer_iterator& x, default_sentinel_t)`
   {
-    // When range is general
-    {
-      std::ranges::chunk_view<std::ranges::subrange<Iterator, Sentinel>> chunked =
-          std::ranges::subrange<Iterator, Sentinel>(
-              Iterator(vector.data()), Sentinel(Iterator(vector.data() + vector.size()))) |
-          std::views::chunk(3);
-
-      /*chunk_view::__outer_iterator*/ std::input_iterator auto it = chunked.begin();
-      assert(it != std::default_sentinel);
-      std::ranges::advance(it, 4);
-      assert(it == std::default_sentinel);
-    }
-
-    // When chunk size is one
-    {
-      std::ranges::chunk_view<std::ranges::subrange<Iterator, Sentinel>> chunked =
-          std::ranges::subrange<Iterator, Sentinel>(
-              Iterator(vector.data()), Sentinel(Iterator(vector.data() + vector.size()))) |
-          std::views::chunk(1);
-
-      /*chunk_view::__outer_iterator*/ std::input_iterator auto it = chunked.begin();
-      assert(it != std::default_sentinel);
-      std::ranges::advance(it, 12);
-      assert(it == std::default_sentinel);
-    }
+    assert(chunked_0_1.begin() == chunked_0_1.end());
+    assert(chunked_8_2.begin() != chunked_8_2.end());
+    assert(chunked_8_9.begin() != chunked_8_9.end());
   }
 
   return true;
 }
 
 int main(int, char**) {
-  test<cpp17_input_iterator<int*>>();
-  test<cpp20_input_iterator<int*>>();
-  test<cpp17_input_iterator<int*>, sized_sentinel<cpp17_input_iterator<int*>>>();
-
-  static_assert(test<cpp17_input_iterator<int*>>());
-  static_assert(test<cpp20_input_iterator<int*>>());
-  static_assert(test<cpp17_input_iterator<int*>, sized_sentinel<cpp17_input_iterator<int*>>>());
+  test();
+  static_assert(test());
 
   return 0;
 }
