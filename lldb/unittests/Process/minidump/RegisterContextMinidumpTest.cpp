@@ -193,56 +193,56 @@ TEST(RegisterContextMinidump, ReadMinidumpContext_x86_64) {
                               RegisterID{registers::x86_64::id::es}));
 }
 
-static void TestARMRegInfo(const lldb_private::RegisterInfo *info) {
+static void TestARMRegInfo(const lldb_private::RegisterDescriptor *info) {
   // Make sure we have valid register numbers for eRegisterKindEHFrame and
   // eRegisterKindDWARF for GPR registers r0-r15 so that we can unwind
   // correctly when using this information.
   llvm::StringRef name(info->name);
   llvm::StringRef alt_name(info->alt_name);
   if (name.starts_with("r") || alt_name.starts_with("r")) {
-    EXPECT_NE(info->kinds[lldb::eRegisterKindEHFrame], LLDB_INVALID_REGNUM);
-    EXPECT_NE(info->kinds[lldb::eRegisterKindDWARF], LLDB_INVALID_REGNUM);
+    EXPECT_NE(info->numbers[lldb::eRegisterKindEHFrame], LLDB_INVALID_REGNUM);
+    EXPECT_NE(info->numbers[lldb::eRegisterKindDWARF], LLDB_INVALID_REGNUM);
   }
   // Verify generic register are set correctly
   if (name == "r0") {
-    EXPECT_EQ(info->kinds[lldb::eRegisterKindGeneric],
+    EXPECT_EQ(info->numbers[lldb::eRegisterKindGeneric],
               (uint32_t)LLDB_REGNUM_GENERIC_ARG1);
   } else if (name == "r1") {
-    EXPECT_EQ(info->kinds[lldb::eRegisterKindGeneric],
+    EXPECT_EQ(info->numbers[lldb::eRegisterKindGeneric],
               (uint32_t)LLDB_REGNUM_GENERIC_ARG2);
   } else if (name == "r2") {
-    EXPECT_EQ(info->kinds[lldb::eRegisterKindGeneric],
+    EXPECT_EQ(info->numbers[lldb::eRegisterKindGeneric],
               (uint32_t)LLDB_REGNUM_GENERIC_ARG3);
   } else if (name == "r3") {
-    EXPECT_EQ(info->kinds[lldb::eRegisterKindGeneric],
+    EXPECT_EQ(info->numbers[lldb::eRegisterKindGeneric],
               (uint32_t)LLDB_REGNUM_GENERIC_ARG4);
   } else if (name == "sp") {
-    EXPECT_EQ(info->kinds[lldb::eRegisterKindGeneric],
+    EXPECT_EQ(info->numbers[lldb::eRegisterKindGeneric],
               (uint32_t)LLDB_REGNUM_GENERIC_SP);
   } else if (name == "fp") {
-    EXPECT_EQ(info->kinds[lldb::eRegisterKindGeneric],
+    EXPECT_EQ(info->numbers[lldb::eRegisterKindGeneric],
               (uint32_t)LLDB_REGNUM_GENERIC_FP);
   } else if (name == "lr") {
-    EXPECT_EQ(info->kinds[lldb::eRegisterKindGeneric],
+    EXPECT_EQ(info->numbers[lldb::eRegisterKindGeneric],
               (uint32_t)LLDB_REGNUM_GENERIC_RA);
   } else if (name == "pc") {
-    EXPECT_EQ(info->kinds[lldb::eRegisterKindGeneric],
+    EXPECT_EQ(info->numbers[lldb::eRegisterKindGeneric],
               (uint32_t)LLDB_REGNUM_GENERIC_PC);
   } else if (name == "cpsr") {
-    EXPECT_EQ(info->kinds[lldb::eRegisterKindGeneric],
+    EXPECT_EQ(info->numbers[lldb::eRegisterKindGeneric],
               (uint32_t)LLDB_REGNUM_GENERIC_FLAGS);
   }
 }
 
 TEST(RegisterContextMinidump, CheckRegisterContextMinidump_ARM) {
-  size_t num_regs = RegisterContextMinidump_ARM::GetRegisterCountStatic();
-  const lldb_private::RegisterInfo *reg_info;
-  for (size_t reg=0; reg<num_regs; ++reg) {
-    reg_info = RegisterContextMinidump_ARM::GetRegisterInfoAtIndexStatic(reg,
-                                                                         true);
+  auto apple = CreateRegisterLayoutMinidump_arm32(true).GetSchema();
+  auto other = CreateRegisterLayoutMinidump_arm32(false).GetSchema();
+  size_t num_regs = apple->GetRegisters().size();
+  const lldb_private::RegisterDescriptor *reg_info;
+  for (size_t reg = 0; reg < num_regs; ++reg) {
+    reg_info = apple->GetRegisterAtIndex(reg);
     TestARMRegInfo(reg_info);
-    reg_info = RegisterContextMinidump_ARM::GetRegisterInfoAtIndexStatic(reg,
-                                                                         false);
+    reg_info = other->GetRegisterAtIndex(reg);
     TestARMRegInfo(reg_info);
   }
 }
@@ -299,6 +299,23 @@ TEST(RegisterContextMinidump, ResolvesValuesByIDRatherThanExternalNumber) {
   EXPECT_THAT_EXPECTED(
       ReadMinidumpX86Register(arch, layout, bytes, RegisterID{79}),
       llvm::Failed());
+}
+
+TEST(RegisterContextMinidump, ARMSourceBytesAreDecodedWithoutHostStructs) {
+  auto layout = CreateRegisterLayoutMinidump_arm32(false);
+  const auto *pc = layout.GetSchema()->Find("pc");
+  ASSERT_NE(pc, nullptr);
+  const auto *location = layout.Find(pc->id);
+  ASSERT_NE(location, nullptr);
+  std::vector<uint8_t> bytes(layout.GetBufferSize(RegisterBufferID{0}), 0);
+  size_t offset = location->GetMappings().front().byte_offset;
+  bytes[offset] = 0x78;
+  bytes[offset + 1] = 0x56;
+  bytes[offset + 2] = 0x34;
+  bytes[offset + 3] = 0x12;
+  auto value = layout.Read(pc->id, {{RegisterBufferID{0}, bytes}});
+  ASSERT_TRUE(bool(value));
+  EXPECT_EQ(value->GetAsUInt32(), 0x12345678u);
 }
 
 TEST(RegisterContextMinidump,
