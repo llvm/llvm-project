@@ -2058,6 +2058,89 @@ this) and always check the return value of these calls.
 
 This check corresponds to SEI CERT Rule [POS36-C](https://wiki.sei.cmu.edu/confluence/display/c/POS36-C.+Observe+correct+revocation+order+while+relinquishing+privileges).
 
+(security-unsafesymlinktest)=
+
+#### security.UnsafeSymlinkTest (C, C++)
+
+Check for race condition at detection of symbolic links.
+
+If the code wants to open a file only if it is not a symbolic link (or if it is a symbolic link), a TOCTOU (time-of-check, time-of-use) condition may happen if the check is performed in an incorrect way.
+This situation occurs if the file state is obtained with `lstat` and this data is used to find out if the file is a symlink before the file is opened.
+It is possible for external processes to modify the file between the `lstat` and `open` calls.
+
+To avoid this problem the `O_NOFOLLOW` flag can be passed to the second argument of the `open` call (and using `lstat` is not needed).
+
+If the `O_NOFOLLOW` flag is not available on a specific implementation,
+an alternative solution is to get the file state a second time after it was opened and compare this to the previous state data (from before the open).
+
+This check can detect the following pattern:
+
+1. Function `lstat` is called on a file.
+2. The file is opened with `open` (without the `O_NOFOLLOW` flag).
+3. The `S_ISLNK` macro is used on the `st_mode` field of the file state value got from the `lstat` call in a condition part of a statement (can occur before or after opening the file).
+4. File is accessed for read or write (with variants of `read` or `write` functions).
+
+If this situation is detected the checker emits a warning at step 4 (file read or write), unless `fstat` is called on the opened file, and its result is compared with the result of `lstat` to verify that the file wasn't replaced.
+To conclude that the two stat results refer to the same file, their fields `st_mode`, `st_ino` and `st_dev` all need to be equal; the checker warns for incomplete comparisons.
+
+Examples:
+
+```c
+void handle_file(const char *filename, const char *data, size_t size) {
+  struct stat fs;
+  int fd;
+
+  if (lstat(filename, &fs) == -1)
+    return;
+
+  if (S_ISLNK(fs.st_mode))
+    return;
+
+  fd = open(filename, O_RDWR);
+  if (fd == -1)
+    return;
+
+  write(fd, data, size); // warn
+  // ...
+}
+
+void write_nosymlink(const char *filename, const char *buf, size_t size) {
+  struct stat stat1;
+  int fd;
+
+  if (lstat(filename, &stat1) == -1)
+    return;
+
+  fd = open(filename, O_RDWR);
+  if (fd == -1)
+    return;
+
+  struct stat stat2;
+  if (fstat(fd, &stat2) == -1) {
+    // error: fstat failed
+    // ...
+    return;
+  }
+
+  // correct condition is:
+  // (stat1.st_mode != stat2.st_mode || stat1.st_ino != stat2.st_ino || stat1.st_dev != stat2.st_dev)
+  if (stat1.st_mode != stat2.st_mode || stat1.st_ino != stat2.st_ino) {
+    // error: file was changed
+    // ...
+    return;
+  }
+
+  if (S_ISLNK(stat1.st_mode)) {
+    // file is a symbolic link
+    // ...
+    return;
+  }
+
+  write(fd, buf, size); // warn
+  // ...
+}
+```
+
 (security-valist)=
 
 #### security.VAList (C, C++)
