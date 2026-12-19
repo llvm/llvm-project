@@ -727,8 +727,12 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
           FCmpInst::FCMP_UEQ, I->getOperand(0), ConstantFP::getZero(VTy), FMF);
 
       Value *Fabs = Builder.CreateFAbs(I->getOperand(0), FMF);
+      // The compare against +inf must not get ninf, which would make it poison
+      // for every input.
+      FastMathFlags InfCmpFMF = FMF;
+      InfCmpFMF.setNoInfs(false);
       Value *IsInfOrNan = Builder.CreateFCmpFMF(
-          FCmpInst::FCMP_UEQ, Fabs, ConstantFP::getInfinity(VTy), FMF);
+          FCmpInst::FCMP_UEQ, Fabs, ConstantFP::getInfinity(VTy), InfCmpFMF);
 
       Value *IsInfOrZeroOrNan = Builder.CreateOr(IsInfOrNan, IsZeroOrNan);
 
