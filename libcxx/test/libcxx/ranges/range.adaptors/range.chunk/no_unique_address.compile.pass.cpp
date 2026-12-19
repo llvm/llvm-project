@@ -32,8 +32,8 @@ static_assert(std::ranges::input_range<input_view> && !std::ranges::forward_rang
 
 // Expected `chunk_view<input_view>` (when V models only input_range) layout:
 // [[no_unique_address]] _View __base_                                         // size: 0
-// [[no_unique_address]] range_difference_t<_View> __n_                        // size: sizeof(ptrdiff_t)
-// [[no_unique_address]] range_difference_t<_View> __remainder_                // size: sizeof(ptrdiff_t)
+// range_difference_t<_View> __n_                                              // size: sizeof(ptrdiff_t)
+// range_difference_t<_View> __remainder_                                      // size: sizeof(ptrdiff_t)
 // [[no_unique_address]] __non_propagating_cache<iterator_t<_View>> __current_ // size: sizeof(__non_propagating_cache<cpp20_input_iterator<int*>>), align: std::ptrdiff_t
 static_assert(alignof(std::ranges::__non_propagating_cache<cpp20_input_iterator<int*>>) == alignof(std::ptrdiff_t));
 static_assert(sizeof(std::ranges::chunk_view<input_view>) ==
