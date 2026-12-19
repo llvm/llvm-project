@@ -11,7 +11,7 @@
 #
 #===------------------------------------------------------------------------===#
 
-set -e
+set -eo pipefail
 
 projects="llvm bolt clang cmake compiler-rt libcxx libcxxabi libclc clang-tools-extra polly lldb lld openmp libunwind mlir flang runtimes third-party"
 
