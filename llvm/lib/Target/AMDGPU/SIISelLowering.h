@@ -507,6 +507,12 @@ public:
   SDValue LowerCall(CallLoweringInfo &CLI,
                     SmallVectorImpl<SDValue> &InVals) const override;
 
+  /// Get the functions that \p CB, a call to llvm.amdgcn.cs.chain in dynamic
+  /// VGPR mode, can jump to: its callee and its fallback callee. They are only
+  /// added to \p Callees if both are known.
+  static void getDynamicVGPRChainCallees(const CallBase &CB,
+                                         SmallVectorImpl<Function *> &Callees);
+
   SDValue LowerDYNAMIC_STACKALLOC(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerSTACKSAVE(SDValue Op, SelectionDAG &DAG) const;
   SDValue lowerGET_ROUNDING(SDValue Op, SelectionDAG &DAG) const;

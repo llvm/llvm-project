@@ -2,10 +2,11 @@
 ; RUN: sed 's/"amdgpu-dynamic-vgpr-block-size"="16"/"amdgpu-dynamic-vgpr-block-size"="0"/' %s \
 ; RUN:   | llc -mtriple=amdgpu12.00-amd-amdpal | FileCheck -check-prefix=NODVGPR %s
 
-; Chain calls are treated as indirect calls, but with dynamic VGPRs enabled each
-; function will get its own VGPR allocation. Chain functions that have no
-; indirect non-chain calls should have their num_vgpr count set to the max of
-; their local count and the counts of all direct callees.
+; Chain calls are treated as indirect calls unless their callees are known, but
+; with dynamic VGPRs enabled each function will get its own VGPR allocation.
+; Chain functions that have no indirect non-chain calls should have their
+; num_vgpr count set to the max of their local count and the counts of all
+; direct non-chain callees.
 
 ; With DVGPRs enabled "max_num_vgpr" represents the maximum VGPR count of all
 ; non-chain functions. With DVGPRs disabled, it represents module-wide max VGPR
@@ -34,7 +35,7 @@
 ; NODVGPR:  .set .Lfunc.3.num_vgpr, max(15, amdgpu.max_num_vgpr)
 ; NODVGPR:  .set .Lfunc.4.num_vgpr, max(100, amdgpu.max_num_vgpr)
 ; NODVGPR:  .set .Lretry_vgpr_alloc.num_vgpr, max(11, amdgpu.max_num_vgpr)
-; NODVGPR:  .set .Lfirst_retry_wrapper.num_vgpr, max(11, amdgpu.max_num_vgpr)
+; NODVGPR:  .set .Lfirst_retry_wrapper.num_vgpr, max(11, .Lretry_vgpr_alloc.num_vgpr)
 ; NODVGPR:  .set amdgpu.max_num_vgpr, 100
 
 ; DVGPR:  - .hardware_stages:
