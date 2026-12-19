@@ -1073,14 +1073,56 @@ template <> struct DenseMapInfo<IRPosition> {
 ///   - the position the call site argument is associated with if it is not
 ///     anchored to the call site, e.g., if it is an argument then the argument
 ///     (IRP_ARGUMENT)
+///
+/// This is a lazily evaluated range, i.e. a generator: the positions after the
+/// initial one, e.g. of the callee, are only computed once the iteration moves
+/// past the initial position. Iterating thus modifies the object, which is why
+/// begin() and end() are not const. The iterators refer back to the object, so
+/// it must outlive them.
 class SubsumingPositionIterator {
+  /// The initial position, kept apart so references to it stay valid when the
+  /// subsuming positions are added.
+  const IRPosition IRP;
+  /// The positions subsuming IRP, added on the first increment.
   SmallVector<IRPosition, 4> IRPositions;
-  using iterator = decltype(IRPositions)::iterator;
+  bool AddedSubsumingPositions = false;
+
+  /// Add the positions subsuming IRP to IRPositions.
+  LLVM_ABI void addSubsumingPositions();
 
 public:
-  LLVM_ABI SubsumingPositionIterator(const IRPosition &IRP);
-  iterator begin() { return IRPositions.begin(); }
-  iterator end() { return IRPositions.end(); }
+  class iterator
+      : public iterator_facade_base<iterator, std::forward_iterator_tag,
+                                    const IRPosition> {
+    SubsumingPositionIterator *SPI;
+    size_t Idx;
+
+  public:
+    iterator(SubsumingPositionIterator &SPI, size_t Idx)
+        : SPI(&SPI), Idx(Idx) {}
+
+    const IRPosition &operator*() const {
+      return Idx == 0 ? SPI->IRP : SPI->IRPositions[Idx - 1];
+    }
+
+    iterator &operator++() {
+      if (++Idx == 1 && !SPI->AddedSubsumingPositions)
+        SPI->addSubsumingPositions();
+      return *this;
+    }
+
+    /// end() is a sentinel because the number of positions is only known once
+    /// they have been added, so compare the indices clamped to the current
+    /// size.
+    bool operator==(const iterator &RHS) const {
+      size_t Size = 1 + SPI->IRPositions.size();
+      return std::min(Idx, Size) == std::min(RHS.Idx, Size);
+    }
+  };
+
+  SubsumingPositionIterator(const IRPosition &IRP) : IRP(IRP) {}
+  iterator begin() { return iterator(*this, 0); }
+  iterator end() { return iterator(*this, SIZE_MAX); }
 };
 
 /// Wrapper for FunctionAnalysisManager.

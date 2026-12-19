@@ -1248,8 +1248,8 @@ ChangeStatus Attributor::manifestAttrs(const IRPosition &IRP,
   return ChangeStatus::CHANGED;
 }
 
-SubsumingPositionIterator::SubsumingPositionIterator(const IRPosition &IRP) {
-  IRPositions.emplace_back(IRP);
+void SubsumingPositionIterator::addSubsumingPositions() {
+  AddedSubsumingPositions = true;
 
   // Helper to determine if operand bundles on a call site are benign or
   // potentially problematic. We handle only llvm.assume for now.
