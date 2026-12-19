@@ -11830,10 +11830,79 @@ SIInstrInfo::getCalleeOperand(const MachineInstr &MI) const {
   return TargetInstrInfo::getCalleeOperand(MI);
 }
 
+/// Look through COPYs to the register that actually defines the value.
+static Register lookThroughCopies(Register Reg,
+                                  const MachineRegisterInfo &MRI) {
+  while (Reg.isVirtual()) {
+    const MachineInstr *Def = MRI.getVRegDef(Reg);
+    if (!Def || Def->getOpcode() != TargetOpcode::COPY)
+      break;
+    Register Src = Def->getOperand(1).getReg();
+    if (!Src.isVirtual())
+      break;
+    Reg = Src;
+  }
+  return Reg;
+}
+
+/// Returns true if \p Pred ends in an SI_LOOP that tests \p Reg, i.e. \p Reg
+/// is the lane mask controlling that loop.
+static bool isLoopMaskOf(const MachineBasicBlock &Pred, Register Reg,
+                         const MachineRegisterInfo &MRI) {
+  for (const MachineInstr &Term : Pred.terminators())
+    if (Term.getOpcode() == AMDGPU::SI_LOOP)
+      return lookThroughCopies(Term.getOperand(0).getReg(), MRI) == Reg;
+  return false;
+}
+
+/// Returns true if \p Phi only carries lane masks out of the control flow
+/// construct that produced them.
+///
+/// A lane mask is a single value for the whole wave, so every lane sees the
+/// same mask even past a divergent exit. Two cases are recognized, both from
+/// control flow lowering:
+///
+///  - the mask that controls a loop. SIAnnotateControlFlow builds it with
+///    amdgcn.if.break and the predecessor's SI_LOOP tests it, so rather than
+///    tracing where the value came from, ask the predecessor what it is
+///    branching on.
+///  - the exec mask saved by SI_IF or SI_ELSE, which end.cf later restores.
+static bool isLaneMaskPhi(const MachineInstr &Phi,
+                          const MachineRegisterInfo &MRI,
+                          unsigned WavefrontSize) {
+  // Every incoming value has the phi's type, so the width of the wave's mask
+  // is checked once here instead of per operand below.
+  LLT Ty = MRI.getType(Phi.getOperand(0).getReg());
+  if (!Ty.isScalar() || Ty.getSizeInBits() != WavefrontSize)
+    return false;
+
+  for (unsigned I = 1, E = Phi.getNumOperands(); I < E; I += 2) {
+    Register Reg = Phi.getOperand(I).getReg();
+    if (!Reg.isVirtual())
+      return false;
+    Register Src = lookThroughCopies(Reg, MRI);
+
+    if (isLoopMaskOf(*Phi.getOperand(I + 1).getMBB(), Src, MRI))
+      continue;
+
+    const MachineInstr *Def = MRI.getVRegDef(Src);
+    if (Def && (Def->getOpcode() == AMDGPU::SI_IF ||
+                Def->getOpcode() == AMDGPU::SI_ELSE))
+      continue;
+
+    return false;
+  }
+  return true;
+}
+
 ValueUniformity
 SIInstrInfo::getGenericValueUniformity(const MachineInstr &MI) const {
   const MachineRegisterInfo &MRI = MI.getMF()->getRegInfo();
   unsigned Opcode = MI.getOpcode();
+
+  if (Opcode == TargetOpcode::G_PHI &&
+      isLaneMaskPhi(MI, MRI, ST.getWavefrontSize()))
+    return ValueUniformity::AlwaysUniform;
 
   auto HandleAddrSpaceCast = [this, &MRI](const MachineInstr &MI) {
     Register Dst = MI.getOperand(0).getReg();
