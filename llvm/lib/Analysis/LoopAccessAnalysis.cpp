@@ -3831,16 +3831,18 @@ bool LoopAccessInfo::analyzeLoop(AAResults *AA, const LoopInfo *LI,
   AccessAnalysis Accesses(Opts, TheLoop, AA, LI, *DT, TTI, DepCands, *PSE,
                           LoopAliasScopes);
 
-  // Holds the analyzed pointers. We don't want to call getUnderlyingObjects
-  // multiple times on the same object. If the ptr is accessed twice, once
-  // for read and once for write, it will only appear once (on the write
-  // list). This is okay, since we are going to check for conflicts between
-  // writes and between reads and writes, but not between reads and reads.
+  // Track previously seen pointer/type pairs for classifying loads below.
   SmallSet<std::pair<Value *, Type *>, 16> Seen;
 
   // Record uniform store addresses to identify if we have multiple stores
   // to the same address.
   SmallPtrSet<Value *, 16> UniformStores;
+
+  SmallSet<std::tuple<Value *, Type *, MDNode *>, 16> UnpredicatedStores;
+  for (StoreInst *ST : Stores)
+    if (!blockNeedsPredication(ST->getParent(), TheLoop, DT))
+      UnpredicatedStores.insert({ST->getPointerOperand(), getLoadStoreType(ST),
+                                 ST->getMetadata(LLVMContext::MD_tbaa)});
 
   for (StoreInst *ST : Stores) {
     Value *Ptr = ST->getPointerOperand();
@@ -3852,25 +3854,25 @@ bool LoopAccessInfo::analyzeLoop(AAResults *AA, const LoopInfo *LI,
           !UniformStores.insert(Ptr).second;
     }
 
-    // If we did *not* see this pointer before, insert it to  the read-write
-    // list. At this phase it is only a 'write' list.
+    // Stores to one pointer can have different alias metadata, so add each one.
     Type *AccessTy = getLoadStoreType(ST);
-    if (Seen.insert({Ptr, AccessTy}).second) {
-      MemoryLocation Loc = MemoryLocation::get(ST);
-      // The TBAA metadata could have a control dependency on the predication
-      // condition, so we cannot rely on it when determining whether or not we
-      // need runtime pointer checks.
-      if (blockNeedsPredication(ST->getParent(), TheLoop, DT))
-        Loc.AATags.TBAA = nullptr;
+    Seen.insert({Ptr, AccessTy});
+    MemoryLocation Loc = MemoryLocation::get(ST);
+    // The TBAA metadata could have a control dependency on the predication
+    // condition, so we cannot rely on it when determining whether or not we
+    // need runtime pointer checks. An unpredicated store to the same pointer
+    // and type with the same TBAA removes that dependency.
+    if (blockNeedsPredication(ST->getParent(), TheLoop, DT) &&
+        !UnpredicatedStores.contains({Ptr, AccessTy, Loc.AATags.TBAA}))
+      Loc.AATags.TBAA = nullptr;
 
-      // Expand forked pointers (i.e., a phi of multiple strided pointers) into
-      // all alternatives.
-      visitPointers(const_cast<Value *>(Loc.Ptr), *TheLoop,
-                    [&Accesses, AccessTy, Loc](Value *Ptr) {
-                      MemoryLocation NewLoc = Loc.getWithNewPtr(Ptr);
-                      Accesses.addStore(NewLoc, AccessTy);
-                    });
-    }
+    // Expand forked pointers (i.e., a phi of multiple strided pointers) into
+    // all alternatives.
+    visitPointers(const_cast<Value *>(Loc.Ptr), *TheLoop,
+                  [&Accesses, AccessTy, Loc](Value *Ptr) {
+                    MemoryLocation NewLoc = Loc.getWithNewPtr(Ptr);
+                    Accesses.addStore(NewLoc, AccessTy);
+                  });
   }
 
   if (IsAnnotatedParallel) {

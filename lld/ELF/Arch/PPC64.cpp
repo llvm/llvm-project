@@ -179,8 +179,8 @@ public:
                 uint64_t pltEntryAddr) const override;
   void writeIplt(uint8_t *buf, const Symbol &sym,
                  uint64_t pltEntryAddr) const override;
-  void scanSectionImpl(InputSection &, ArrayRef<ELF64LE::Rela>, unsigned shard);
-  void scanSection(InputSection &, unsigned shard) override;
+  void scanSectionImpl(InputSection &, ArrayRef<Elf_Rela>,
+                       unsigned shard) override;
   void relocate(uint8_t *loc, const Relocation &rel,
                 uint64_t val) const override;
   void writeGotHeader(uint8_t *buf) const override;
@@ -385,7 +385,7 @@ static bool tryRelaxPPC64TocIndirection(Ctx &ctx, const Relocation &rel,
 
   // If the symbol is not the .toc section, this isn't a toc-indirection.
   Defined *defSym = dyn_cast<Defined>(rel.sym);
-  if (!defSym || !defSym->isSection() || defSym->section->name != ".toc")
+  if (!defSym || !defSym->isSection() || defSym->section->name() != ".toc")
     return false;
 
   Defined *d;
@@ -1075,10 +1075,9 @@ static bool isTocOptType(RelType type) {
 // Return true if the section has GD/LD GOT relocations without
 // R_PPC64_TLSGD/R_PPC64_TLSLD markers. Old IBM XL compilers generate GD/LD code
 // sequences without markers; disable GD/LD to IE/LE relaxation for the section.
-static bool missingTlsGdLdMarker(InputSection &sec,
-                                 ArrayRef<ELF64LE::Rela> rels) {
+static bool missingTlsGdLdMarker(InputSection &sec, ArrayRef<Elf_Rela> rels) {
   bool hasGotGdLd = false;
-  for (const ELF64LE::Rela &rel : rels) {
+  for (const Elf_Rela &rel : rels) {
     RelType type = rel.getType(false);
     switch (type) {
     case R_PPC64_TLSGD:
@@ -1106,7 +1105,7 @@ static bool missingTlsGdLdMarker(InputSection &sec,
   return hasGotGdLd;
 }
 
-void PPC64::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
+void PPC64::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
                             unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
@@ -1188,7 +1187,7 @@ void PPC64::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
     case R_PPC64_TOC16_LO:
       // Record the TOC entry (.toc + addend) as not relaxable.
       if (sym.isSection() && isa<Defined>(sym) &&
-          cast<Defined>(sym).section->name == ".toc") {
+          cast<Defined>(sym).section->name() == ".toc") {
         std::lock_guard<std::mutex> lock(ctx.relocMutex);
         ctx.ppc64noTocRelax.insert({&sym, addend});
       }
@@ -1342,14 +1341,10 @@ void PPC64::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
       ctx.in.got->hasGotOffRel.store(true, std::memory_order_relaxed);
     rs.process(expr, type, offset, sym, addend);
   }
-}
-
-void PPC64::scanSection(InputSection &sec, unsigned shard) {
-  elf::scanSection1(*this, sec, shard);
 
   // Sort relocations by offset for .toc sections. This is needed so that
   // sections addressed with small code model relocations come first.
-  if (sec.name == ".toc")
+  if (sec.name() == ".toc")
     llvm::stable_sort(sec.relocs(),
                       [](const Relocation &lhs, const Relocation &rhs) {
                         return lhs.offset < rhs.offset;

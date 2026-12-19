@@ -69,6 +69,9 @@ void SparcCodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
 
   addMachineFunctionPass(SparcDelaySlotFillerPass(), PMW);
   addMachineFunctionPass(SparcErrataWorkaroundPass(), PMW);
+  // Last, when instruction sizes are final.
+  if (getOptLevel() != CodeGenOptLevel::None)
+    addMachineFunctionPass(SparcLeon5LoopAlignPass(), PMW);
 }
 
 void SparcCodeGenPassBuilder::addAsmPrinterBegin(PassManagerWrapper &PMW) {

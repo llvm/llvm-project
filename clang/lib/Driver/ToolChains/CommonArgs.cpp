@@ -3397,6 +3397,38 @@ void tools::handleVectorizeSLPArgs(const ArgList &Args,
     CmdArgs.push_back("-vectorize-slp");
 }
 
+ToolChain::UnwindTableLevel
+tools::renderUnwindTableArgs(const ToolChain &TC, const ArgList &Args,
+                             ArgStringList &CmdArgs,
+                             bool NeedsAsyncUnwindTables, bool Freestanding) {
+  // This is a coarse approximation of what llvm-gcc actually does, both
+  // -fasynchronous-unwind-tables and -fnon-call-exceptions interact in more
+  // complicated ways.
+  ToolChain::UnwindTableLevel Default = TC.getDefaultUnwindTableLevel(Args);
+  bool IsAsyncUnwindTablesDefault =
+      Default == ToolChain::UnwindTableLevel::Asynchronous;
+  bool IsSyncUnwindTablesDefault =
+      Default == ToolChain::UnwindTableLevel::Synchronous;
+
+  // Query both, so that neither is reported as unused.
+  bool AsyncUnwindTables = Args.hasFlag(
+      options::OPT_fasynchronous_unwind_tables,
+      options::OPT_fno_asynchronous_unwind_tables,
+      (IsAsyncUnwindTablesDefault || NeedsAsyncUnwindTables) && !Freestanding);
+  bool UnwindTables =
+      Args.hasFlag(options::OPT_funwind_tables, options::OPT_fno_unwind_tables,
+                   IsSyncUnwindTablesDefault && !Freestanding);
+  if (AsyncUnwindTables) {
+    CmdArgs.push_back("-funwind-tables=2");
+    return ToolChain::UnwindTableLevel::Asynchronous;
+  }
+  if (UnwindTables) {
+    CmdArgs.push_back("-funwind-tables=1");
+    return ToolChain::UnwindTableLevel::Synchronous;
+  }
+  return ToolChain::UnwindTableLevel::None;
+}
+
 void tools::handleInterchangeLoopsArgs(const ArgList &Args,
                                        ArgStringList &CmdArgs) {
   // Forward the user's explicit choice; the frontend applies the -O3

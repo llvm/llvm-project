@@ -1590,7 +1590,7 @@ void HexagonThunk::writeTo(uint8_t *buf) {
 }
 void HexagonThunk::addSymbols(ThunkSection &isec) {
   Symbol *enclosing = isec.getEnclosingSymbol(relOffset);
-  StringRef src = enclosing ? enclosing->getName() : isec.name;
+  StringRef src = enclosing ? enclosing->getName() : isec.name();
 
   addSymbol(
       saver().save("__hexagon_thunk_" + destination.getName() + "_from_" + src),

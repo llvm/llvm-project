@@ -4009,7 +4009,7 @@ struct AANoAliasReturned final : AANoAliasImpl {
 
     auto CheckReturnValue = [&](Value &RV) -> bool {
       if (Constant *C = dyn_cast<Constant>(&RV))
-        if (C->isNullValue() || isa<UndefValue>(C))
+        if (isa<ConstantPointerNull>(C) || isa<UndefValue>(C))
           return true;
 
       /// For now, we can only deduce noalias if we have call sites.
@@ -4122,6 +4122,13 @@ struct AAIsDeadValueImpl : public AAIsDead {
     bool IsKnownNoUnwind;
     if (!AA::hasAssumedIRAttr<Attribute::NoUnwind>(
             A, this, CallIRP, DepClassTy::OPTIONAL, IsKnownNoUnwind))
+      return false;
+
+    // A call that may not return cannot be removed, even if it does not
+    // access memory.
+    bool IsKnownWillReturn;
+    if (!AA::hasAssumedIRAttr<Attribute::WillReturn>(
+            A, this, CallIRP, DepClassTy::OPTIONAL, IsKnownWillReturn))
       return false;
 
     bool IsKnown;

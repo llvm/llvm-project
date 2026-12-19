@@ -263,7 +263,7 @@ bool DAGTypeLegalizer::run() {
         Changed = true;
         goto NodeDone;
       case TargetLowering::TypeSoftenFloat:
-        SoftenFloatResult(N, i);
+        SoftenFloatResult(N, i, Dummy.getValue());
         Changed = true;
         goto NodeDone;
       case TargetLowering::TypeExpandFloat:

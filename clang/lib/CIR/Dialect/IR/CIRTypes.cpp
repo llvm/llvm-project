@@ -1884,6 +1884,17 @@ SveCountType::getABIAlignment(const mlir::DataLayout &dataLayout,
 // SveTupleType Definitions
 //===----------------------------------------------------------------------===//
 
+/// The width in bits of an element of an SVE data vector. The only element
+/// that is neither an integer nor a floating-point type is !cir.mfp8, which is
+/// 8 bits wide.
+static unsigned getSveDataElementBits(mlir::Type eltTy) {
+  if (auto intTy = mlir::dyn_cast<cir::IntType>(eltTy))
+    return intTy.getWidth();
+  if (auto fpTy = mlir::dyn_cast<cir::FPTypeInterface>(eltTy))
+    return fpTy.getWidth();
+  return 8;
+}
+
 mlir::LogicalResult
 SveTupleType::verify(llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
                      cir::VectorType vectorType, unsigned numVectors) {
@@ -1904,16 +1915,8 @@ SveTupleType::verify(llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
                          << numVectors;
     return mlir::success();
   }
-  // Each vector of a data tuple fills one 128-bit granule per vscale. The
-  // only element that is neither an integer nor a floating-point type is
-  // !cir.mfp8, which is 8 bits wide.
-  mlir::Type eltTy = vectorType.getElementType();
-  unsigned eltBits = 8;
-  if (auto intTy = mlir::dyn_cast<cir::IntType>(eltTy))
-    eltBits = intTy.getWidth();
-  else if (auto fpTy = mlir::dyn_cast<cir::FPTypeInterface>(eltTy))
-    eltBits = fpTy.getWidth();
-  if (numElts * eltBits != 128)
+  // Each vector of a data tuple fills one 128-bit granule per vscale.
+  if (numElts * getSveDataElementBits(vectorType.getElementType()) != 128)
     return emitError() << "an SVE data tuple must hold vectors of 128 bits "
                           "per vscale, got "
                        << vectorType;

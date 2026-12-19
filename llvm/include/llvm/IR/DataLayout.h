@@ -132,8 +132,7 @@ private:
   };
   ManglingModeT ManglingMode = MM_None;
 
-  // FIXME: `unsigned char` truncates the value parsed by `parseSpecifier`.
-  SmallVector<unsigned char, 8> LegalIntWidths;
+  SmallVector<unsigned, 4> LegalIntWidths;
 
   /// Primitive type specifications. Sorted and uniqued by type bit width.
   SmallVector<PrimitiveSpec, 6> IntSpecs;

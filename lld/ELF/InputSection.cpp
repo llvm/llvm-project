@@ -36,7 +36,7 @@ using namespace lld::elf;
 
 // Returns a string to construct an error message.
 std::string elf::toStr(Ctx &ctx, const InputSection *sec) {
-  return (toStr(ctx, sec->file) + ":(" + sec->name + ")").str();
+  return (toStr(ctx, sec->file) + ":(" + sec->name() + ")").str();
 }
 
 const ELFSyncStream &elf::operator<<(const ELFSyncStream &s,
@@ -49,7 +49,8 @@ InputSection::InputSection(InputFile *file, StringRef name, uint32_t type,
                            ArrayRef<uint8_t> data, Kind sectionKind)
     : file(file), size(data.size()), content_(data.data()), flags(flags),
       type(type), sectionKind(sectionKind), bss(0), keepUnique(0), nopFiller(0),
-      implicitAddends(0), compressed(0), name(name), entsize(entsize) {
+      implicitAddends(0), compressed(0), folded(0), nameData(name.data()),
+      entsize(entsize), nameSize(name.size()) {
   // In order to reduce memory allocation, we assume that mergeable and
   // .eh_frame sections are smaller than 4 GiB.
   if ((sectionKind == Merge || sectionKind == EHFrame) &&
@@ -106,7 +107,7 @@ ObjFile *InputSection::getFile() const { return cast<ObjFile>(file); }
 size_t InputSection::getSize() const {
   if (auto *s = dyn_cast<SyntheticSection>(this))
     return s->getSize();
-  return size - bytesDropped;
+  return size;
 }
 
 template <class ELFT>
@@ -120,24 +121,30 @@ static void decompressAux(Ctx &ctx, const InputSection &sec,
     Err(ctx) << &sec << ": decompress failed: " << std::move(e);
 }
 
+// The bytes in the file of a section that is still compressed.
+static ArrayRef<uint8_t> compressedContent(const InputSection &sec) {
+  return {
+      sec.content_,
+      size_t(cast<ELFFileBase>(sec.file)->getELFShdrs()[sec.shndx].sh_size)};
+}
+
 void InputSection::decompress() const {
   Ctx &ctx = getCtx();
   uint8_t *buf = makeThreadLocalN<uint8_t>(size);
-  invokeELFT(decompressAux, ctx, *this, ArrayRef(content_, compressedSize), buf,
-             size);
+  invokeELFT(decompressAux, ctx, *this, compressedContent(*this), buf, size);
   content_ = buf;
   compressed = false;
 }
 
 template <class ELFT>
 static void decodeRelas(const InputSection &sec,
-                        SmallVectorImpl<ELF64LE::Rela> &out) {
+                        SmallVectorImpl<Elf_Rela> &out) {
   Ctx &ctx = sec.file->ctx;
   const bool isMips64EL = ctx.arg.isMips64EL;
   const RelsOrRelas<ELFT> rels = sec.relsOrRelas<ELFT>();
   out.resize_for_overwrite(rels.rels.size() + rels.relas.size() +
                            rels.crels.size());
-  ELF64LE::Rela *p = out.data();
+  Elf_Rela *p = out.data();
   auto add = [&](uint64_t offset, uint32_t symIdx, RelType type,
                  int64_t addend) {
     p->r_offset = offset;
@@ -157,17 +164,17 @@ static void decodeRelas(const InputSection &sec,
   }
 }
 
-ArrayRef<ELF64LE::Rela>
-InputSection::relas(SmallVectorImpl<ELF64LE::Rela> &storage) const {
+ArrayRef<Elf_Rela>
+InputSection::relas(SmallVectorImpl<Elf_Rela> &storage) const {
   if (relSecIdx == 0)
     return {};
   auto *f = cast<ELFFileBase>(file);
   if (LLVM_LIKELY(f->ekind == ELF64LEKind)) {
     const ELF64LE::Shdr &shdr = f->getELFShdrs()[relSecIdx];
     if (LLVM_LIKELY(shdr.sh_type == SHT_RELA))
-      return {reinterpret_cast<const ELF64LE::Rela *>(f->mb.getBufferStart() +
-                                                      shdr.sh_offset),
-              size_t(shdr.sh_size / sizeof(ELF64LE::Rela))};
+      return {reinterpret_cast<const Elf_Rela *>(f->mb.getBufferStart() +
+                                                 shdr.sh_offset),
+              size_t(shdr.sh_size / sizeof(Elf_Rela))};
   }
   switch (f->ekind) {
   case ELF32LEKind:
@@ -301,15 +308,13 @@ template <typename ELFT> void InputSection::parseCompressedHeader(Ctx &ctx) {
   }
 
   setAddralign(std::max<uint32_t>(hdr->ch_addralign, 1));
-  // SHF_ALLOC sections are read via content() and use jumpInstrMod/relaxAux,
-  // which overlap compressedSize. Decompress now.
+  // SHF_ALLOC sections are read via content(). Decompress now.
   if (flags & SHF_ALLOC) {
     uint8_t *buf = makeThreadLocalN<uint8_t>(hdr->ch_size);
     decompressAux<ELFT>(ctx, *this, content(), buf, hdr->ch_size);
     content_ = buf;
   } else {
     compressed = true;
-    compressedSize = size;
   }
   size = hdr->ch_size;
 }
@@ -320,6 +325,34 @@ uint32_t InputSection::link() const {
 
 uint32_t InputSection::info() const {
   return shndx ? cast<ELFFileBase>(file)->getELFShdrs()[shndx].sh_info : 0;
+}
+
+RelaxAux *InputSection::relaxAux() const {
+  if (!shndx)
+    return nullptr;
+  ObjFile *f = getFile();
+  return f->relaxAux.empty() ? nullptr : f->relaxAux[shndx];
+}
+
+void InputSection::setRelaxAux(RelaxAux *aux) {
+  assert(shndx);
+  ObjFile *f = getFile();
+  if (f->relaxAux.empty())
+    f->relaxAux.resize(f->getSections().size());
+  f->relaxAux[shndx] = aux;
+}
+
+ArrayRef<InputSection *> InputSection::dependentSections() const {
+  if (!shndx || getFile()->dependents.empty())
+    return {};
+  return getFile()->dependents[shndx];
+}
+
+InputSection *InputSection::nextInSectionGroup() const {
+  if (!shndx || getFile()->nextInSectionGroup.empty())
+    return nullptr;
+  uint32_t next = getFile()->nextInSectionGroup[shndx];
+  return next ? getFile()->getSections()[next] : nullptr;
 }
 
 InputSection *InputSection::getLinkOrderDep() const {
@@ -345,7 +378,7 @@ Defined *InputSection::getEnclosingSymbol(uint64_t offset, uint8_t type) const {
 // Returns an object file location string. Used to construct an error message.
 std::string InputSection::getLocation(uint64_t offset) const {
   std::string secAndOffset =
-      (name + "+0x" + Twine::utohexstr(offset) + ")").str();
+      (name() + "+0x" + Twine::utohexstr(offset) + ")").str();
 
   std::string filename = toStr(getCtx(), file);
   if (Defined *d = getEnclosingFunction(offset))
@@ -410,7 +443,7 @@ const ELFSyncStream &elf::operator<<(const ELFSyncStream &s,
   if (Defined *d = sec->getEnclosingSymbol(msg.offset))
     s << d;
   else
-    s << sec->name << "+0x" << Twine::utohexstr(msg.offset);
+    s << sec->name() << "+0x" << Twine::utohexstr(msg.offset);
   s << ')';
   if (!sec->file->archiveName.empty())
     s << (" in archive " + sec->file->archiveName).str();
@@ -419,7 +452,7 @@ const ELFSyncStream &elf::operator<<(const ELFSyncStream &s,
 
 PotentialSpillSection::PotentialSpillSection(const InputSection &source,
                                              InputSectionDescription &isd)
-    : InputSection(source.file, source.name, source.type, source.flags,
+    : InputSection(source.file, source.name(), source.type, source.flags,
                    source.addralign(), source.addralign(), {}, Spill),
       isd(&isd) {}
 
@@ -529,9 +562,9 @@ void InputSection::copyRelocations(Ctx &ctx, uint8_t *buf,
       // See the comment in maybeReportUndefined for PPC32 .got2 and PPC64 .toc
       auto *d = dyn_cast<Defined>(&sym);
       if (!d) {
-        if (!isDebugSection(*sec) && sec->name != ".eh_frame" &&
-            sec->name != ".gcc_except_table" && sec->name != ".got2" &&
-            sec->name != ".toc") {
+        if (!isDebugSection(*sec) && sec->name() != ".eh_frame" &&
+            sec->name() != ".gcc_except_table" && sec->name() != ".got2" &&
+            sec->name() != ".toc") {
           uint32_t secIdx = cast<Undefined>(sym).discardedSecIdx;
           const auto &sec = file->getRawShdrs<ELFT>()[secIdx];
           Warn(ctx) << "relocation refers to a discarded section: "
@@ -738,7 +771,7 @@ static Relocation *getPCRelHi20(Ctx &ctx, const InputSection *loSec,
   if (hiSec != loSec) {
     Err(ctx) << loSec->getLocation(loReloc.offset) << ": " << PCRel::loReloc
              << " relocation points to a symbol '" << sym->getName()
-             << "' in a different section '" << hiSec->name << "'";
+             << "' in a different section '" << hiSec->name() << "'";
     return nullptr;
   }
 
@@ -1065,28 +1098,28 @@ void InputSection::relocateNonAlloc(Ctx &ctx, uint8_t *buf) {
   const TargetInfo &target = *ctx.target;
   const auto emachine = ctx.arg.emachine;
   const bool isDebug = isDebugSection(*this);
-  const bool isDebugLine = isDebug && name == ".debug_line";
+  const bool isDebugLine = isDebug && name() == ".debug_line";
   std::optional<uint64_t> tombstone;
   if (isDebug) {
-    if (name == ".debug_loc" || name == ".debug_ranges")
+    if (name() == ".debug_loc" || name() == ".debug_ranges")
       tombstone = 1;
-    else if (name == ".debug_names")
+    else if (name() == ".debug_names")
       tombstone = UINT64_MAX; // tombstone value
     else
       tombstone = 0;
   }
   for (const auto &patAndValue : llvm::reverse(ctx.arg.deadRelocInNonAlloc))
-    if (patAndValue.first.match(this->name)) {
+    if (patAndValue.first.match(this->name())) {
       tombstone = patAndValue.second;
       break;
     }
 
   const InputFile *f = this->file;
   const bool implicit = implicitAddends;
-  SmallVector<Rela, 0> storage;
-  ArrayRef<Rela> rels = relas(storage);
+  SmallVector<Elf_Rela, 0> storage;
+  ArrayRef<Elf_Rela> rels = relas(storage);
   for (auto it = rels.begin(), end = rels.end(); it != end; ++it) {
-    const Rela &rel = *it;
+    const Elf_Rela &rel = *it;
     const RelType type = rel.getType(ctx.arg.isMips64EL);
     const uint64_t offset = rel.r_offset;
     uint8_t *bufLoc = buf + offset;
@@ -1353,8 +1386,7 @@ template <class ELFT> void InputSection::writeTo(Ctx &ctx, uint8_t *buf) {
   // If this is a compressed section, uncompress section contents directly
   // to the buffer.
   if (compressed) {
-    decompressAux<ELFT>(ctx, *this, ArrayRef(content_, compressedSize), buf,
-                        size);
+    decompressAux<ELFT>(ctx, *this, compressedContent(*this), buf, size);
     relocate<ELFT>(ctx, buf, buf + size);
     return;
   }
@@ -1368,7 +1400,8 @@ template <class ELFT> void InputSection::writeTo(Ctx &ctx, uint8_t *buf) {
 void InputSection::replace(InputSection *other) {
   p2align = std::max(p2align, other->p2align);
 
-  other->repl = repl;
+  other->folded = true;
+  other->keptSec = this;
   other->markDead();
 }
 
@@ -1441,10 +1474,10 @@ template <llvm::endianness E> void EhInputSection::split() {
 
 void EhInputSection::preprocessRelocs() {
   Ctx &ctx = file->ctx;
-  SmallVector<Rela, 0> storage;
-  ArrayRef<Rela> elfRels = relas(storage);
+  SmallVector<Elf_Rela, 0> storage;
+  ArrayRef<Elf_Rela> elfRels = relas(storage);
   rels.reserve(elfRels.size());
-  for (const Rela &rel : elfRels) {
+  for (const Elf_Rela &rel : elfRels) {
     uint64_t offset = rel.r_offset;
     Symbol &sym = file->getSymbol(rel.getSymbol(ctx.arg.isMips64EL));
     RelType type = rel.getType(ctx.arg.isMips64EL);
