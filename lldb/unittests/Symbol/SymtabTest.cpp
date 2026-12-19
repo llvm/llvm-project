@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "Plugins/Language/CPlusPlus/CPlusPlusLanguage.h"
+#include "Plugins/Language/ObjC/ObjCLanguage.h"
 #include "Plugins/ObjectFile/ELF/ObjectFileELF.h"
 #include "Plugins/ObjectFile/Mach-O/ObjectFileMachO.h"
 #include "Plugins/ObjectFile/wasm/ObjectFileWasm.h"
@@ -61,6 +62,25 @@ class SymtabTest : public testing::Test {
   SubsystemRAII<FileSystem, HostInfo, ObjectFileMachO, SymbolFileDWARF,
                 ObjectFileELF, SymbolFileSymtab, TypeSystemClang>
       subsystem;
+
+protected:
+  // Symbol table Bloom filters are cached by default. Don't read or write them
+  // here: these tests make modules that share a UUID, so one test's Bloom
+  // filter could defer loading another module's symbols.
+  void SetUp() override {
+    ModuleListProperties &properties =
+        ModuleList::GetGlobalModuleListProperties();
+    m_saved_enable_bloom_filter = properties.GetLLDBIndexCacheTypeBloomFilter();
+    properties.SetLLDBIndexCacheTypeBloomFilter(false);
+  }
+
+  void TearDown() override {
+    ModuleList::GetGlobalModuleListProperties()
+        .SetLLDBIndexCacheTypeBloomFilter(m_saved_enable_bloom_filter);
+  }
+
+private:
+  bool m_saved_enable_bloom_filter = true;
 };
 
 namespace {
@@ -93,6 +113,17 @@ static Symbol MakeCodeSymbol(uint32_t id, llvm::StringRef name) {
                 /*is_artificial=*/false, /*section_sp=*/SectionSP(),
                 /*value=*/0, /*size=*/0, /*size_is_valid=*/false,
                 /*contains_linker_annotations=*/false, /*flags=*/0);
+}
+
+static Symbol MakeUndefinedSymbol(uint32_t id, llvm::StringRef name,
+                                  bool is_weak) {
+  Symbol symbol(id, name, eSymbolTypeUndefined, /*external=*/true,
+                /*is_debug=*/false, /*is_trampoline=*/false,
+                /*is_artificial=*/false, /*section_sp=*/SectionSP(),
+                /*value=*/0, /*size=*/0, /*size_is_valid=*/false,
+                /*contains_linker_annotations=*/false, /*flags=*/0);
+  symbol.SetIsWeak(is_weak);
+  return symbol;
 }
 
 static Symbol MakeSymbol(uint32_t id, SymbolType type, uint32_t flags) {
@@ -646,6 +677,231 @@ FileHeader:
   EXPECT_GT(expected.GetNameIndexSize(lldb::eFunctionNameTypeMethod), 0u);
 }
 
+TEST_F(SymtabTest, TestBloomFilterIsSizedForDistinctNames) {
+  auto ExpectedFile = TestFile::fromYaml(R"(
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2LSB
+  Type:            ET_EXEC
+  Machine:         EM_X86_64
+...
+)");
+  ASSERT_THAT_EXPECTED(ExpectedFile, llvm::Succeeded());
+  auto module_sp = std::make_shared<Module>(ExpectedFile->moduleSpec());
+  ObjectFile *objfile = module_sp->GetObjectFile();
+  ASSERT_NE(objfile, nullptr);
+
+  std::vector<std::string> names;
+  Symtab once(objfile);
+  Symtab twice(objfile);
+  for (uint32_t i = 0; i < 100; ++i) {
+    names.push_back("function_" + std::to_string(i));
+    once.AddSymbol(MakeCodeSymbol(i, names.back()));
+    twice.AddSymbol(MakeCodeSymbol(2 * i, names.back()));
+    twice.AddSymbol(MakeCodeSymbol(2 * i + 1, names.back()));
+  }
+
+  const BloomFilter once_filter =
+      once.BuildBloomFilters(0.001)[Symtab::eBloomFilterFullNames];
+  const BloomFilter twice_filter =
+      twice.BuildBloomFilters(0.001)[Symtab::eBloomFilterFullNames];
+  EXPECT_EQ(twice_filter.GetNumBits(), once_filter.GetNumBits());
+  EXPECT_EQ(twice_filter.GetNumBits(),
+            BloomFilter(names.size(), 0.001).GetNumBits());
+  for (const std::string &name : names)
+    EXPECT_TRUE(twice_filter.MayContain(name)) << name;
+}
+
+TEST_F(SymtabTest, TestBloomFilterHasWeakButNotOtherUndefinedSymbols) {
+  auto ExpectedFile = TestFile::fromYaml(R"(
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2LSB
+  Type:            ET_EXEC
+  Machine:         EM_X86_64
+...
+)");
+  ASSERT_THAT_EXPECTED(ExpectedFile, llvm::Succeeded());
+  auto module_sp = std::make_shared<Module>(ExpectedFile->moduleSpec());
+  ObjectFile *objfile = module_sp->GetObjectFile();
+  ASSERT_NE(objfile, nullptr);
+
+  constexpr uint32_t kNumOfEach = 100;
+  std::vector<std::string> in_filter;
+  Symtab symtab(objfile);
+  for (uint32_t i = 0; i < kNumOfEach; ++i) {
+    in_filter.push_back("defined_" + std::to_string(i));
+    symtab.AddSymbol(MakeCodeSymbol(3 * i, in_filter.back()));
+    in_filter.push_back("weak_undefined_" + std::to_string(i));
+    symtab.AddSymbol(
+        MakeUndefinedSymbol(3 * i + 1, in_filter.back(), /*is_weak=*/true));
+    symtab.AddSymbol(MakeUndefinedSymbol(
+        3 * i + 2, "undefined_" + std::to_string(i), /*is_weak=*/false));
+  }
+
+  // The filter's size shows which names were counted: with the other undefined
+  // names too, or without the weak ones, it would be a different size.
+  const BloomFilter filter =
+      symtab.BuildBloomFilters(0.001)[Symtab::eBloomFilterFullNames];
+  ASSERT_NE(BloomFilter(in_filter.size(), 0.001).GetNumBits(),
+            BloomFilter(3 * kNumOfEach, 0.001).GetNumBits());
+  ASSERT_NE(BloomFilter(in_filter.size(), 0.001).GetNumBits(),
+            BloomFilter(kNumOfEach, 0.001).GetNumBits());
+  EXPECT_EQ(filter.GetNumBits(),
+            BloomFilter(in_filter.size(), 0.001).GetNumBits());
+  for (const std::string &name : in_filter)
+    EXPECT_TRUE(filter.MayContain(name)) << name;
+
+  // At this false positive rate, MayContain() shows which names were inserted.
+  // The hashes don't change from run to run, so neither does the result.
+  const BloomFilter exact_filter =
+      symtab.BuildBloomFilters(1e-12)[Symtab::eBloomFilterFullNames];
+  for (const std::string &name : in_filter)
+    EXPECT_TRUE(exact_filter.MayContain(name)) << name;
+  for (uint32_t i = 0; i < kNumOfEach; ++i) {
+    const std::string name = "undefined_" + std::to_string(i);
+    EXPECT_FALSE(exact_filter.MayContain(name)) << name;
+  }
+}
+
+TEST_F(SymtabTest, TestBloomFiltersHaveTheNamesOfTheirIndexes) {
+  // The C++ plug-in adds base names and method names to the name indexes.
+  SubsystemRAII<CPlusPlusLanguage> languages;
+  auto ExpectedFile = TestFile::fromYaml(R"(
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2LSB
+  Type:            ET_EXEC
+  Machine:         EM_X86_64
+...
+)");
+  ASSERT_THAT_EXPECTED(ExpectedFile, llvm::Succeeded());
+  auto module_sp = std::make_shared<Module>(ExpectedFile->moduleSpec());
+  ObjectFile *objfile = module_sp->GetObjectFile();
+  ASSERT_NE(objfile, nullptr);
+
+  // A method, A::method(), and a C function.
+  Symtab symtab(objfile);
+  symtab.AddSymbol(MakeCodeSymbol(0, "_ZN1A6methodEv"));
+  symtab.AddSymbol(MakeCodeSymbol(1, "c_function"));
+  // At this rate a name takes more than a word, so the size of a filter shows
+  // how many names it was sized for.
+  constexpr double kRate = 1e-15;
+  ASSERT_LT(BloomFilter::GetNumBitsFor(1, kRate),
+            BloomFilter::GetNumBitsFor(2, kRate));
+  ASSERT_LT(BloomFilter::GetNumBitsFor(2, kRate),
+            BloomFilter::GetNumBitsFor(3, kRate));
+  const Symtab::BloomFilters filters = symtab.BuildBloomFilters(kRate);
+
+  // "method" is a method name, and a base name too because A isn't known to be
+  // a class (see RegisterBacklogEntry()), but not a full name.
+  const std::vector<std::string> all_names = {"_ZN1A6methodEv", "c_function",
+                                              "method"};
+  const std::pair<Symtab::BloomFilterKind, std::vector<std::string>>
+      expected[] = {
+          {Symtab::eBloomFilterFullNames, {"_ZN1A6methodEv", "c_function"}},
+          {Symtab::eBloomFilterBaseNames, {"method"}},
+          {Symtab::eBloomFilterMethodNames, {"method"}},
+          {Symtab::eBloomFilterSelectors, {}},
+  };
+  for (const auto &[kind, names] : expected) {
+    SCOPED_TRACE(kind);
+    const BloomFilter &filter = filters[kind];
+    EXPECT_EQ(filter.GetNumBits(),
+              BloomFilter::GetNumBitsFor(names.size(), kRate));
+    for (const std::string &name : all_names)
+      EXPECT_EQ(filter.MayContain(name), llvm::is_contained(names, name))
+          << name;
+  }
+}
+
+// Cached Bloom filters have the names that InitNameIndexes() indexes, and
+// nothing else checks that they match. If this test fails, the names that the
+// name indexes get from these symbols changed: increment
+// kBloomFilterCacheVersion in Symtab.cpp, or filters that other LLDBs cached
+// can rule out names that the indexes have. Then update this test.
+TEST_F(SymtabTest, TestBloomFilterNamesDontChangeWithoutANewCacheVersion) {
+  SubsystemRAII<CPlusPlusLanguage, ObjCLanguage> languages;
+  auto ExpectedFile = TestFile::fromYaml(R"(
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2LSB
+  Type:            ET_EXEC
+  Machine:         EM_X86_64
+...
+)");
+  ASSERT_THAT_EXPECTED(ExpectedFile, llvm::Succeeded());
+  auto module_sp = std::make_shared<Module>(ExpectedFile->moduleSpec());
+  ObjectFile *objfile = module_sp->GetObjectFile();
+  ASSERT_NE(objfile, nullptr);
+
+  Symtab symtab(objfile);
+  symtab.AddSymbol(MakeCodeSymbol(0, "_ZN1A6methodEv"));
+  symtab.AddSymbol(MakeCodeSymbol(1, "c_function"));
+  symtab.AddSymbol(MakeCodeSymbol(2, "-[NSString(Cat) length]"));
+  symtab.AddSymbol(MakeCodeSymbol(3, "+[NSObject alloc]"));
+  // ELF symbols can have versions, which the name indexes have with and
+  // without, see ObjectFileELF::StripLinkerSymbolAnnotations().
+  for (auto [id, name] : {std::pair<uint32_t, const char *>(4, "foo@VER_1"),
+                          std::pair<uint32_t, const char *>(5, "bar@@VER_2")}) {
+    Symbol versioned = MakeCodeSymbol(id, name);
+    versioned.SetContainsLinkerAnnotations(true);
+    symtab.AddSymbol(versioned);
+  }
+  constexpr double kRate = 1e-15;
+  const Symtab::BloomFilters filters = symtab.BuildBloomFilters(kRate);
+
+  const std::vector<std::string> all_names = {"_ZN1A6methodEv",
+                                              "c_function",
+                                              "-[NSString(Cat) length]",
+                                              "-[NSString length]",
+                                              "+[NSObject alloc]",
+                                              "method",
+                                              "length",
+                                              "alloc",
+                                              "foo@VER_1",
+                                              "foo",
+                                              "bar@@VER_2",
+                                              "bar"};
+  const std::pair<Symtab::BloomFilterKind, std::vector<std::string>>
+      expected[] = {
+          {Symtab::eBloomFilterFullNames,
+           {"_ZN1A6methodEv", "c_function", "-[NSString(Cat) length]",
+            "-[NSString length]", "+[NSObject alloc]", "foo@VER_1", "foo",
+            "bar@@VER_2", "bar"}},
+          {Symtab::eBloomFilterBaseNames, {"method"}},
+          {Symtab::eBloomFilterMethodNames, {"method"}},
+          {Symtab::eBloomFilterSelectors, {"length", "alloc"}},
+  };
+  for (const auto &[kind, names] : expected) {
+    SCOPED_TRACE(kind);
+    const BloomFilter &filter = filters[kind];
+    EXPECT_EQ(filter.GetNumBits(),
+              BloomFilter::GetNumBitsFor(names.size(), kRate));
+    for (const std::string &name : all_names)
+      EXPECT_EQ(filter.MayContain(name), llvm::is_contained(names, name))
+          << name;
+  }
+
+  // These are the names that the filters of this version of their cache file
+  // have. A change to the names that needs a new kBloomFilterCacheVersion also
+  // needs a new number here, so that the change shows in this test's diff.
+  constexpr llvm::StringLiteral kVersionOfTheseNames = "1";
+  const std::string bloom_key = symtab.GetBloomFilterCacheKey();
+  const std::string bloom_prefix = module_sp->GetCacheKey() + "-bloomfilter-v";
+  ASSERT_TRUE(llvm::StringRef(bloom_key).starts_with(bloom_prefix))
+      << bloom_key;
+  EXPECT_EQ(
+      llvm::StringRef(bloom_key).substr(bloom_prefix.size()).split('.').first,
+      kVersionOfTheseNames)
+      << "the names above are for kBloomFilterCacheVersion "
+      << kVersionOfTheseNames.str() << ", the key is " << bloom_key;
+}
+
 namespace {
 /// Returns the YAML for a linked ELF shared library with a global function for
 /// each of \a names, where names[i] is at 0x1000 + 16 * i.
@@ -797,6 +1053,73 @@ private:
   FileSpec m_saved_cache_path;
   bool m_cache_symbol_tables = false;
   bool m_saved_symbol_table_cache = false;
+};
+
+/// A CachedSymbolsFile, by default a linked ELF shared library from
+/// MakeSharedLibraryYaml(), whose index cache has the object file's Bloom
+/// filter in it. SymtabTest::SetUp() turns Bloom filters off: this turns them
+/// on, and restores the setting when it is destroyed.
+class DeferredSymbolsFile : public CachedSymbolsFile {
+public:
+  /// With \a cache_symbol_tables, the symbol table cache is enabled too, so
+  /// that the modules that MakeModule() makes load their symbols from it.
+  explicit DeferredSymbolsFile(bool cache_symbol_tables = false)
+      : CachedSymbolsFile(cache_symbol_tables) {}
+
+  ~DeferredSymbolsFile() {
+    if (m_enabled_bloom_filter)
+      ModuleList::GetGlobalModuleListProperties()
+          .SetLLDBIndexCacheTypeBloomFilter(m_saved_bloom_filter);
+  }
+
+  /// Writes the library, with \a num_functions functions, and caches its Bloom
+  /// filters. With \a build_name_indexes false, the first module only loads
+  /// its symbols, which doesn't save the filters.
+  llvm::Error Create(uint32_t num_functions, bool build_name_indexes = true) {
+    return CreateFromYaml(MakeSharedLibraryYaml(num_functions),
+                          build_name_indexes);
+  }
+
+  /// Writes a library with a function for each of \a names, and caches its
+  /// Bloom filters.
+  llvm::Error Create(llvm::ArrayRef<std::string> names) {
+    return CreateFromYaml(MakeSharedLibraryYaml(names));
+  }
+
+  /// With \a load_first_module false, only the library and the cache are made:
+  /// nothing has loaded its symbols, so there are no cache files yet.
+  llvm::Error CreateFromYaml(const std::string &yaml,
+                             bool build_name_indexes = true,
+                             bool load_first_module = true) {
+    if (llvm::Error error = WriteFileWithIndexCache(yaml))
+      return error;
+    ModuleListProperties &properties =
+        ModuleList::GetGlobalModuleListProperties();
+    m_saved_bloom_filter = properties.GetLLDBIndexCacheTypeBloomFilter();
+    m_enabled_bloom_filter = true;
+    properties.SetLLDBIndexCacheTypeBloomFilter(true);
+    if (!load_first_module)
+      return llvm::Error::success();
+
+    // With no Bloom filter in the cache yet, the first module loads its symbols
+    // straight away. It saves its filter once the name indexes are built.
+    ModuleSP module_sp = CachedSymbolsFile::MakeModule();
+    ObjectFile *objfile = module_sp->GetObjectFile();
+    Symtab *symtab = objfile ? objfile->GetSymtab() : nullptr;
+    if (!symtab || !symtab->AreSymbolsLoaded())
+      return llvm::createStringError("the first module didn't load its "
+                                     "symbols");
+    if (build_name_indexes)
+      symtab->PreloadSymbols();
+    m_num_symbols = symtab->GetNumSymbols();
+    return llvm::Error::success();
+  }
+
+  bool HasBloomFilterFile() const { return HasCacheFile("-bloomfilter-"); }
+
+private:
+  bool m_saved_bloom_filter = false;
+  bool m_enabled_bloom_filter = false;
 };
 } // namespace
 
@@ -1299,6 +1622,128 @@ TEST_F(SymtabTest, TestSymbolTableCacheUsesTheHostsByteOrder) {
             nullptr);
 }
 
+// The Bloom filters are built from the name indexes, which loading the symbols
+// doesn't build, so the filters aren't saved until something, like a name
+// lookup, builds the indexes.
+TEST_F(SymtabTest, TestBloomFilterIsSavedWhenTheNameIndexesAreBuilt) {
+  DeferredSymbolsFile file;
+  ASSERT_THAT_ERROR(file.Create(10, /*build_name_indexes=*/false),
+                    llvm::Succeeded());
+  EXPECT_FALSE(file.HasBloomFilterFile());
+  {
+    // Without a filter, the next module loads its symbols straight away too.
+    auto module_sp =
+        std::make_shared<Module>(ModuleSpec(FileSpec(file.GetPath())));
+    Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+    ASSERT_NE(symtab, nullptr);
+    EXPECT_TRUE(symtab->AreSymbolsLoaded());
+    EXPECT_FALSE(file.HasBloomFilterFile());
+    // A name lookup builds the name indexes, and that saves the filter.
+    EXPECT_NE(symtab->FindFirstSymbolWithNameAndType(
+                  ConstString("function_3"), eSymbolTypeAny, Symtab::eDebugAny,
+                  Symtab::eVisibilityAny),
+              nullptr);
+    EXPECT_TRUE(file.HasBloomFilterFile());
+  }
+}
+
+// The filter is saved to the cache that the settings name when the name indexes
+// are built, which can be another one than when the symbols were loaded: a new
+// path gets it, and nothing is saved if Bloom filters were turned off.
+TEST_F(SymtabTest, TestBloomFilterIsSavedToTheCacheSetWhenItIsSaved) {
+  for (bool turn_off_bloom_filters : {false, true}) {
+    SCOPED_TRACE(turn_off_bloom_filters ? "Bloom filters turned off"
+                                        : "another cache path");
+    DeferredSymbolsFile file;
+    ASSERT_THAT_ERROR(file.Create(10, /*build_name_indexes=*/false),
+                      llvm::Succeeded());
+    // Without a filter, this module loads its symbols straight away, and its
+    // filter waits for the name indexes.
+    auto module_sp =
+        std::make_shared<Module>(ModuleSpec(FileSpec(file.GetPath())));
+    Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+    ASSERT_NE(symtab, nullptr);
+    ASSERT_TRUE(symtab->AreSymbolsLoaded());
+
+    ModuleListProperties &properties =
+        ModuleList::GetGlobalModuleListProperties();
+    llvm::SmallString<128> other_dir;
+    ASSERT_FALSE(llvm::sys::fs::createUniqueDirectory("lldb-other-index-cache",
+                                                      other_dir));
+    llvm::scope_exit remove_other_dir(
+        [&] { llvm::sys::fs::remove_directories(other_dir); });
+    if (turn_off_bloom_filters)
+      properties.SetLLDBIndexCacheTypeBloomFilter(false);
+    else
+      properties.SetLLDBIndexCachePath(FileSpec(other_dir));
+    // The settings are restored when file is destroyed.
+
+    // A name lookup builds the name indexes, and that saves the filter.
+    EXPECT_NE(symtab->FindFirstSymbolWithNameAndType(
+                  ConstString("function_3"), eSymbolTypeAny, Symtab::eDebugAny,
+                  Symtab::eVisibilityAny),
+              nullptr);
+    EXPECT_FALSE(file.HasBloomFilterFile())
+        << "the filter shouldn't go to the cache that the settings named when "
+           "the symbols were loaded";
+    bool other_dir_has_filter = false;
+    std::error_code error;
+    for (llvm::sys::fs::directory_iterator it(other_dir, error), end;
+         !error && it != end; it.increment(error))
+      if (llvm::sys::path::filename(it->path()).contains("-bloomfilter-"))
+        other_dir_has_filter = true;
+    EXPECT_EQ(other_dir_has_filter, !turn_off_bloom_filters);
+  }
+}
+
+// Bloom filters without names would rule out every name, even in a later
+// session that can read symbols that this one couldn't, so they aren't saved.
+// That includes a symbol table with only undefined symbols that aren't weak,
+// whose names aren't in the filters. A symbol table without any names, which
+// costs little to parse again, isn't cached either.
+TEST_F(SymtabTest, TestCacheFilesForSymbolTablesWithoutNames) {
+  const std::string header = R"(--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2LSB
+  Type:            ET_DYN
+  Machine:         EM_X86_64
+Sections:
+  - Name:            .text
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:         0x1000
+    AddressAlign:    0x10
+    Size:            0x10
+)";
+  const struct {
+    const char *description;
+    std::string yaml;
+    size_t num_symbols;
+    bool has_names;
+  } cases[] = {
+      {"no symbols", header + "...\n", 0, false},
+      {"only an undefined symbol", header + R"(Symbols:
+  - Name:            undefined_function
+    Type:            STT_FUNC
+    Binding:         STB_GLOBAL
+...
+)",
+       1, true},
+  };
+  for (const auto &c : cases) {
+    for (bool cache_symbol_tables : {false, true}) {
+      SCOPED_TRACE(c.description);
+      SCOPED_TRACE(cache_symbol_tables ? "symbol table cache" : "no cache");
+      DeferredSymbolsFile file(cache_symbol_tables);
+      ASSERT_THAT_ERROR(file.CreateFromYaml(c.yaml), llvm::Succeeded());
+      EXPECT_EQ(file.GetNumSymbols(), c.num_symbols);
+      EXPECT_FALSE(file.HasBloomFilterFile());
+      EXPECT_EQ(file.HasSymtabFile(), cache_symbol_tables && c.has_names);
+    }
+  }
+}
+
 // A symbol file adds its symbols and then calls Finalize(), see
 // SymbolFileBreakpad::AddOrModifySymbols(). When the object file's symbols have
 // no names, no cache file is saved once they are parsed, so a save at that
@@ -1378,6 +1823,130 @@ TEST_F(SymtabTest, TestTruncatedSymtabCacheFileFailsToDecode) {
   };
   EXPECT_FALSE(decode_with_huge_count("SYMB", 4 + 4 + 4));
   EXPECT_FALSE(decode_with_huge_count("CMAP", 4));
+}
+
+// A relocatable ELF file's sections are relocated using its symbol table, see
+// ObjectFileELF::RelocateSection(), so loading its symbols isn't deferred and
+// it gets no Bloom filter, see GetBloomFilterCacheForObjectFile(). That
+// includes one that SymbolVendorELF made eTypeDebugInfo with SetType(), as an
+// ET_REL debug file's debug info is relocated too.
+TEST_F(SymtabTest, TestRelocatableFilesDontGetBloomFilters) {
+  DeferredSymbolsFile file;
+  ASSERT_THAT_ERROR(file.CreateFromYaml(R"(--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2LSB
+  Type:            ET_REL
+  Machine:         EM_X86_64
+Sections:
+  - Name:            .text
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    AddressAlign:    0x10
+    Size:            0x10
+Symbols:
+  - Name:            relocatable_function
+    Type:            STT_FUNC
+    Section:         .text
+    Binding:         STB_GLOBAL
+    Size:            0x10
+...
+)"),
+                    llvm::Succeeded());
+  // The first module, an eTypeObjectFile, built its name indexes.
+  EXPECT_FALSE(file.HasBloomFilterFile());
+
+  auto module_sp =
+      std::make_shared<Module>(ModuleSpec(FileSpec(file.GetPath())));
+  ObjectFile *objfile = module_sp->GetObjectFile();
+  ASSERT_NE(objfile, nullptr);
+  ASSERT_TRUE(objfile->GetUUID().IsValid())
+      << "without a UUID, no file would get a Bloom filter";
+  objfile->SetType(ObjectFile::eTypeDebugInfo);
+  EXPECT_TRUE(objfile->RelocatesSectionsUsingSymbols());
+  Symtab *symtab = objfile->GetSymtab();
+  ASSERT_NE(symtab, nullptr);
+  EXPECT_TRUE(symtab->AreSymbolsLoaded());
+  // Building the name indexes would save a Bloom filter.
+  symtab->PreloadSymbols();
+  EXPECT_FALSE(file.HasBloomFilterFile());
+}
+
+// The Bloom filters describe the symbols that loading them produces, so they
+// aren't saved if a symbol is added before the name indexes are built, as a
+// symbol file's AddOrModifySymbols() does.
+TEST_F(SymtabTest, TestBloomFilterIsNotSavedAfterSymbolsAreAdded) {
+  DeferredSymbolsFile file;
+  ASSERT_THAT_ERROR(file.Create(10, /*build_name_indexes=*/false),
+                    llvm::Succeeded());
+  auto module_sp =
+      std::make_shared<Module>(ModuleSpec(FileSpec(file.GetPath())));
+  Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+  ASSERT_NE(symtab, nullptr);
+  ASSERT_TRUE(symtab->AreSymbolsLoaded());
+  symtab->AddSymbol(MakeCodeSymbol(1000, "added_function"));
+  EXPECT_NE(symtab->FindFirstSymbolWithNameAndType(
+                ConstString("added_function"), eSymbolTypeAny,
+                Symtab::eDebugAny, Symtab::eVisibilityAny),
+            nullptr);
+  EXPECT_FALSE(file.HasBloomFilterFile());
+}
+
+// The same goes for a symbol file that changes symbols in place: the filters
+// would have the new names, which the next session's LoadSymbols() doesn't
+// produce.
+TEST_F(SymtabTest, TestBloomFilterIsNotSavedAfterSymbolsAreChanged) {
+  DeferredSymbolsFile file;
+  ASSERT_THAT_ERROR(file.Create(10, /*build_name_indexes=*/false),
+                    llvm::Succeeded());
+  auto module_sp =
+      std::make_shared<Module>(ModuleSpec(FileSpec(file.GetPath())));
+  ObjectFile *objfile = module_sp->GetObjectFile();
+  ASSERT_NE(objfile, nullptr);
+  const ConstString mangled("_Z10function_3v");
+  SymbolFileRenamingSymbol symbol_file(objfile->shared_from_this());
+  symbol_file.m_name = ConstString("function_3");
+  symbol_file.m_mangled_name = mangled;
+  Symtab *symtab = symbol_file.GetSymtab();
+  ASSERT_NE(symtab, nullptr);
+  ASSERT_TRUE(symtab->AreSymbolsLoaded());
+  ASSERT_TRUE(symtab->GetState() & eSymtabStateSymbolFileAddedSymbols);
+  // The lookup builds the name indexes, which would save a pending filter.
+  EXPECT_NE(symtab->FindFirstSymbolWithNameAndType(mangled, eSymbolTypeAny,
+                                                   Symtab::eDebugAny,
+                                                   Symtab::eVisibilityAny),
+            nullptr);
+  EXPECT_FALSE(file.HasBloomFilterFile());
+}
+
+// A pending filter is for the symbols and the flags that the symbol table had
+// when it was chosen, so anything that changes them cancels it, or the saved
+// header would be wrong.
+TEST_F(SymtabTest, TestBloomFilterIsNotSavedAfterTheSymbolsOrFlagsChange) {
+  using Mutation = std::function<void(Symtab &)>;
+  const std::pair<const char *, Mutation> mutations[] = {
+      {"Resize", [](Symtab &s) { s.Resize(s.GetNumSymbols()); }},
+      {"SetHasDebugMap", [](Symtab &s) { s.SetHasDebugMap(true); }},
+      {"SetHasSourceFiles", [](Symtab &s) { s.SetHasSourceFiles(true); }},
+      {"SetHasFunctionStarts", [](Symtab &s) { s.SetHasFunctionStarts(true); }},
+      {"SetEntryPointHasNonSyntheticSymbol",
+       [](Symtab &s) { s.SetEntryPointHasNonSyntheticSymbol(true); }},
+  };
+  for (const auto &[name, mutate] : mutations) {
+    SCOPED_TRACE(name);
+    DeferredSymbolsFile file;
+    ASSERT_THAT_ERROR(file.Create(10, /*build_name_indexes=*/false),
+                      llvm::Succeeded());
+    auto module_sp =
+        std::make_shared<Module>(ModuleSpec(FileSpec(file.GetPath())));
+    Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+    ASSERT_NE(symtab, nullptr);
+    ASSERT_TRUE(symtab->AreSymbolsLoaded());
+    mutate(*symtab);
+    // Building the name indexes would save a pending filter.
+    symtab->PreloadSymbols();
+    EXPECT_FALSE(file.HasBloomFilterFile());
+  }
 }
 
 constexpr llvm::StringLiteral kStrippedLibraryYAML = R"(
@@ -3134,6 +3703,7 @@ Symbols:
   // enabled language plugins, so both cache keys must depend on them.
   const std::pair<const char *, std::function<std::string()>> kinds[] = {
       {"symtab", [&] { return symtab->GetCacheKey(); }},
+      {"bloomfilter", [&] { return symtab->GetBloomFilterCacheKey(); }},
   };
   // The key ends with a hash of the enabled language plugins' names. It is in
   // the names of cache files, so this format must not change.
@@ -3200,5 +3770,54 @@ Symbols:
     ASSERT_TRUE(PluginManager::UnregisterPlugin(CreateNoLanguageA));
     ASSERT_TRUE(PluginManager::UnregisterPlugin(CreateNoLanguageB));
     EXPECT_EQ(get_key(), key);
+  }
+
+  // The Bloom filter's key has the version of its cache file's format, and of
+  // the filters' own encoding, so that LLDBs with different versions of either
+  // don't remove each other's files.
+  const std::string bloom_key = symtab->GetBloomFilterCacheKey();
+  const std::string bloom_prefix = module_sp->GetCacheKey() + "-bloomfilter-v";
+  ASSERT_TRUE(llvm::StringRef(bloom_key).starts_with(bloom_prefix))
+      << bloom_key;
+  const auto [cache_version, filter_version] = llvm::StringRef(bloom_key)
+                                                   .substr(bloom_prefix.size())
+                                                   .split('-')
+                                                   .first.split('.');
+  EXPECT_FALSE(cache_version.empty()) << bloom_key;
+  EXPECT_EQ(filter_version, std::to_string(BloomFilter::kFormatVersion))
+      << bloom_key;
+}
+
+// The Bloom filter is built from the name indexes, which can be built after
+// the symbols are loaded, with the language plug-ins enabled by then. A filter
+// made with other plug-ins than the ones in its cache key would be used by
+// every later session that has the key's plug-ins, so it isn't saved.
+TEST_F(SymtabTest, TestBloomFilterIsNotSavedIfLanguagePluginsChangeBeforeIt) {
+  DeferredSymbolsFile file;
+  ASSERT_THAT_ERROR(file.Create(10, /*build_name_indexes=*/false),
+                    llvm::Succeeded());
+  ASSERT_FALSE(file.HasBloomFilterFile());
+  {
+    auto module_sp =
+        std::make_shared<Module>(ModuleSpec(FileSpec(file.GetPath())));
+    Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+    ASSERT_NE(symtab, nullptr);
+    ASSERT_TRUE(symtab->AreSymbolsLoaded());
+    ASSERT_TRUE(PluginManager::RegisterPlugin("symtab-test-language-a", "",
+                                              CreateNoLanguageA));
+    llvm::scope_exit unregister(
+        [] { PluginManager::UnregisterPlugin(CreateNoLanguageA); });
+    // The name indexes are built with the new plug-in.
+    symtab->PreloadSymbols();
+    EXPECT_FALSE(file.HasBloomFilterFile());
+  }
+  // With the plug-ins that it was loaded with, the filter is saved.
+  {
+    auto module_sp =
+        std::make_shared<Module>(ModuleSpec(FileSpec(file.GetPath())));
+    Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+    ASSERT_NE(symtab, nullptr);
+    symtab->PreloadSymbols();
+    EXPECT_TRUE(file.HasBloomFilterFile());
   }
 }

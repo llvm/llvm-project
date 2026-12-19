@@ -3596,6 +3596,12 @@ void ObjectFileELF::ParseSymtab(Symtab &lldb_symtab) {
   }
 }
 
+bool ObjectFileELF::RelocatesSectionsUsingSymbols() {
+  // Matches RelocateSection(). CalculateType() is the ELF file's own type,
+  // whatever SetType() made GetType() return.
+  return CalculateType() == eTypeObjectFile;
+}
+
 void ObjectFileELF::RelocateSection(lldb_private::Section *section)
 {
   static llvm::StringRef debug_prefix(".debug");

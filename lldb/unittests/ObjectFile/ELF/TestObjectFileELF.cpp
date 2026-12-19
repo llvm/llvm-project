@@ -820,6 +820,8 @@ Sections:
     std::string suffix;
     llvm::raw_string_ostream(suffix) << "-" << llvm::format_hex(hash, 10);
     EXPECT_TRUE(llvm::StringRef(symtab->GetCacheKey()).ends_with(suffix));
+    EXPECT_TRUE(
+        llvm::StringRef(symtab->GetBloomFilterCacheKey()).ends_with(suffix));
   } else {
     EXPECT_EQ(hash, 0u);
   }
