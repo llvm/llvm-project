@@ -13,6 +13,7 @@
 #include "llvm/CodeGen/GlobalISel/GenericMachineInstrs.h"
 #include "llvm/CodeGen/GlobalISel/LegalizerInfo.h"
 #include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
+#include "llvm/CodeGen/MachineUniformityAnalysis.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
 #include "llvm/Target/TargetMachine.h"
 
@@ -574,11 +575,57 @@ bool AMDGPUCombinerHelper::matchConstantIs32BitMask(Register Reg) const {
   return MaskLen >= 32 && ((MaskIdx == 0) || (MaskIdx == 64 - MaskLen));
 }
 
-// 64-bit shift is quarter rate on some subtargets, so splitting into a move
-// plus 32-bit shift is a win. Constant amounts are handled by the generic
-// matchCombineShiftToUnmerge combine already.
+// True if the users of \p Reg together read at most one 32-bit half.
+static bool readsAtMostOneHalf(const MachineRegisterInfo &MRI, Register Reg) {
+  bool ReadsLo = false;
+  bool ReadsHi = false;
+  for (const MachineInstr &Use : MRI.use_nodbg_instructions(Reg)) {
+    if (Use.getOpcode() == TargetOpcode::G_TRUNC &&
+        MRI.getType(Use.getOperand(0).getReg()).getSizeInBits() <= 32) {
+      ReadsLo = true;
+      continue;
+    }
+    const auto *Unmerge = dyn_cast<GUnmerge>(&Use);
+    if (!Unmerge || Unmerge->getNumDefs() != 2)
+      return false;
+    ReadsLo |= !MRI.use_nodbg_empty(Unmerge->getReg(0));
+    ReadsHi |= !MRI.use_nodbg_empty(Unmerge->getReg(1));
+  }
+  return !(ReadsLo && ReadsHi);
+}
+
+// True if narrowing \p Opc deletes the merged \p Src half it no longer reads.
+static bool narrowingKillsSrcHalf(const MachineRegisterInfo &MRI, Register Src,
+                                  unsigned Opc) {
+  const auto *Merge = dyn_cast<GMerge>(MRI.getVRegDef(Src));
+  if (!Merge || Merge->getNumSources() != 2 || !MRI.hasOneNonDBGUse(Src))
+    return false;
+  Register Half = Merge->getSourceReg(Opc == TargetOpcode::G_SHL ? 1 : 0);
+  const MachineInstr *Def = MRI.getVRegDef(Half);
+  if (!MRI.hasOneNonDBGUse(Half) || Def->getNumExplicitDefs() != 1 ||
+      !Def->wouldBeTriviallyDead())
+    return false;
+  switch (Def->getOpcode()) {
+  case TargetOpcode::COPY:
+  case TargetOpcode::G_CONSTANT:
+  case TargetOpcode::G_IMPLICIT_DEF:
+  case TargetOpcode::G_FREEZE:
+  case TargetOpcode::G_TRUNC:
+  case TargetOpcode::G_BITCAST:
+  case TargetOpcode::G_INTTOPTR:
+  case TargetOpcode::G_PTRTOINT:
+    return false;
+  default:
+    return !isPreISelGenericOptimizationHint(Def->getOpcode());
+  }
+}
+
+// 64-bit VALU shift is quarter rate on some subtargets, so splitting into a
+// move plus 32-bit shift is a win. Constant amounts are handled by
+// matchCombineShiftToUnmerge.
 bool AMDGPUCombinerHelper::matchShiftKnownGeHalfWidth(
-    MachineInstr &MI, BuildFnTy &MatchInfo) const {
+    MachineInstr &MI, const MachineUniformityInfo *MUI,
+    BuildFnTy &MatchInfo) const {
   unsigned Opc = MI.getOpcode();
   assert(Opc == TargetOpcode::G_SHL || Opc == TargetOpcode::G_LSHR ||
          Opc == TargetOpcode::G_ASHR);
@@ -594,7 +641,21 @@ bool AMDGPUCombinerHelper::matchShiftKnownGeHalfWidth(
   if (VT->getKnownBits(ShiftAmt).getMinValue().ult(32))
     return false;
 
+  // A uniform narrowed shift needs an extra SALU op for the zero or sign half.
   Register Src = MI.getOperand(1).getReg();
+  if (MUI && MUI->isUniformAtDef(Dst) && !readsAtMostOneHalf(MRI, Dst) &&
+      !narrowingKillsSrcHalf(MRI, Src, Opc) &&
+      !VT->getKnownBits(Dst).isConstant()) {
+    auto BypassesAmt = [&](unsigned LowBits) {
+      return simplifyMultipleUseDemandedBits(
+                 ShiftAmt, APInt::getLowBitsSet(32, LowBits), /*Depth=*/0)
+          .isValid();
+    };
+    // The 64-bit shift already masks its amount to 6 bits.
+    if (!MRI.hasOneNonDBGUse(ShiftAmt) || !BypassesAmt(5) || BypassesAmt(6))
+      return false;
+  }
+
   MatchInfo = [=, &MI](MachineIRBuilder &B) {
     const LLT I32 = LLT::integer(32);
     auto Unmerge = B.buildUnmerge(I32, Src);

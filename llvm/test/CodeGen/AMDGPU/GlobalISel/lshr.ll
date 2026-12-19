@@ -1526,6 +1526,28 @@ define i64 @v_lshr_i64_or32(i64 %value, i32 %amount) {
   ret i64 %result
 }
 
+define i64 @v_lshr_i64_or40(i64 %value, i32 %amount) {
+; GCN-LABEL: v_lshr_i64_or40:
+; GCN:       ; %bb.0:
+; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GCN-NEXT:    v_or_b32_e32 v0, 40, v2
+; GCN-NEXT:    v_lshrrev_b32_e32 v0, v0, v1
+; GCN-NEXT:    v_mov_b32_e32 v1, 0
+; GCN-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX10PLUS-LABEL: v_lshr_i64_or40:
+; GFX10PLUS:       ; %bb.0:
+; GFX10PLUS-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10PLUS-NEXT:    v_or_b32_e32 v0, 40, v2
+; GFX10PLUS-NEXT:    v_lshrrev_b32_e32 v0, v0, v1
+; GFX10PLUS-NEXT:    v_mov_b32_e32 v1, 0
+; GFX10PLUS-NEXT:    s_setpc_b64 s[30:31]
+  %amount.or = or i32 %amount, 40
+  %amount.ext = zext i32 %amount.or to i64
+  %result = lshr i64 %value, %amount.ext
+  ret i64 %result
+}
+
 define amdgpu_ps i64 @s_lshr_i64(i64 inreg %value, i64 inreg %amount) {
 ; GCN-LABEL: s_lshr_i64:
 ; GCN:       ; %bb.0:
@@ -1623,17 +1645,231 @@ define amdgpu_ps i64 @s_lshr_i64_or32(i64 inreg %value, i32 inreg %amount) {
 define amdgpu_ps i64 @s_lshr_i64_or40(i64 inreg %value, i32 inreg %amount) {
 ; GCN-LABEL: s_lshr_i64_or40:
 ; GCN:       ; %bb.0:
-; GCN-NEXT:    s_or_b32 s0, s2, 40
-; GCN-NEXT:    s_lshr_b32 s0, s1, s0
-; GCN-NEXT:    s_mov_b32 s1, 0
+; GCN-NEXT:    s_or_b32 s2, s2, 40
+; GCN-NEXT:    s_lshr_b64 s[0:1], s[0:1], s2
 ; GCN-NEXT:    ; return to shader part epilog
 ;
 ; GFX10PLUS-LABEL: s_lshr_i64_or40:
 ; GFX10PLUS:       ; %bb.0:
+; GFX10PLUS-NEXT:    s_or_b32 s2, s2, 40
+; GFX10PLUS-NEXT:    s_lshr_b64 s[0:1], s[0:1], s2
+; GFX10PLUS-NEXT:    ; return to shader part epilog
+  %amount.or = or i32 %amount, 40
+  %amount.ext = zext i32 %amount.or to i64
+  %result = lshr i64 %value, %amount.ext
+  ret i64 %result
+}
+
+define amdgpu_ps i32 @s_lshr_i64_or40_trunc(i64 inreg %value, i32 inreg %amount) {
+; GCN-LABEL: s_lshr_i64_or40_trunc:
+; GCN:       ; %bb.0:
+; GCN-NEXT:    s_or_b32 s0, s2, 40
+; GCN-NEXT:    s_lshr_b32 s0, s1, s0
+; GCN-NEXT:    ; return to shader part epilog
+;
+; GFX10PLUS-LABEL: s_lshr_i64_or40_trunc:
+; GFX10PLUS:       ; %bb.0:
 ; GFX10PLUS-NEXT:    s_or_b32 s0, s2, 40
 ; GFX10PLUS-NEXT:    s_lshr_b32 s0, s1, s0
+; GFX10PLUS-NEXT:    ; return to shader part epilog
+  %amount.or = or i32 %amount, 40
+  %amount.ext = zext i32 %amount.or to i64
+  %result = lshr i64 %value, %amount.ext
+  %result.trunc = trunc i64 %result to i32
+  ret i32 %result.trunc
+}
+
+define amdgpu_ps i64 @s_lshr_i64_or40_merge_src(i32 inreg %a, i32 inreg %b, i32 inreg %h, i32 inreg %amount) {
+; GCN-LABEL: s_lshr_i64_or40_merge_src:
+; GCN:       ; %bb.0:
+; GCN-NEXT:    s_or_b32 s0, s3, 40
+; GCN-NEXT:    s_lshr_b32 s0, s2, s0
+; GCN-NEXT:    s_mov_b32 s1, 0
+; GCN-NEXT:    ; return to shader part epilog
+;
+; GFX10PLUS-LABEL: s_lshr_i64_or40_merge_src:
+; GFX10PLUS:       ; %bb.0:
+; GFX10PLUS-NEXT:    s_or_b32 s0, s3, 40
+; GFX10PLUS-NEXT:    s_mov_b32 s1, 0
+; GFX10PLUS-NEXT:    s_lshr_b32 s0, s2, s0
+; GFX10PLUS-NEXT:    ; return to shader part epilog
+  %lo = mul i32 %a, %b
+  %lo.ext = zext i32 %lo to i64
+  %h.ext = zext i32 %h to i64
+  %hi = shl i64 %h.ext, 32
+  %value = or i64 %hi, %lo.ext
+  %amount.or = or i32 %amount, 40
+  %amount.ext = zext i32 %amount.or to i64
+  %result = lshr i64 %value, %amount.ext
+  ret i64 %result
+}
+
+define amdgpu_ps i64 @s_lshr_i64_or40_zext_src(i32 inreg %x, i32 inreg %amount) {
+; GCN-LABEL: s_lshr_i64_or40_zext_src:
+; GCN:       ; %bb.0:
+; GCN-NEXT:    s_mov_b32 s0, 0
+; GCN-NEXT:    s_mov_b32 s1, 0
+; GCN-NEXT:    ; return to shader part epilog
+;
+; GFX10PLUS-LABEL: s_lshr_i64_or40_zext_src:
+; GFX10PLUS:       ; %bb.0:
+; GFX10PLUS-NEXT:    s_mov_b32 s0, 0
 ; GFX10PLUS-NEXT:    s_mov_b32 s1, 0
 ; GFX10PLUS-NEXT:    ; return to shader part epilog
+  %value = zext i32 %x to i64
+  %amount.or = or i32 %amount, 40
+  %amount.ext = zext i32 %amount.or to i64
+  %result = lshr i64 %value, %amount.ext
+  ret i64 %result
+}
+
+define amdgpu_ps i32 @s_lshr_i64_or40_icmp(i64 inreg %value, i32 inreg %amount) {
+; GFX6-LABEL: s_lshr_i64_or40_icmp:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    s_or_b32 s2, s2, 40
+; GFX6-NEXT:    s_lshr_b64 s[0:1], s[0:1], s2
+; GFX6-NEXT:    v_cmp_eq_u64_e64 s[0:1], s[0:1], 0
+; GFX6-NEXT:    s_or_b64 s[0:1], s[0:1], s[0:1]
+; GFX6-NEXT:    s_cselect_b32 s0, 1, 0
+; GFX6-NEXT:    ; return to shader part epilog
+;
+; GFX8-LABEL: s_lshr_i64_or40_icmp:
+; GFX8:       ; %bb.0:
+; GFX8-NEXT:    s_or_b32 s2, s2, 40
+; GFX8-NEXT:    s_lshr_b64 s[0:1], s[0:1], s2
+; GFX8-NEXT:    s_cmp_eq_u64 s[0:1], 0
+; GFX8-NEXT:    s_cselect_b32 s0, 1, 0
+; GFX8-NEXT:    ; return to shader part epilog
+;
+; GFX9-LABEL: s_lshr_i64_or40_icmp:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    s_or_b32 s2, s2, 40
+; GFX9-NEXT:    s_lshr_b64 s[0:1], s[0:1], s2
+; GFX9-NEXT:    s_cmp_eq_u64 s[0:1], 0
+; GFX9-NEXT:    s_cselect_b32 s0, 1, 0
+; GFX9-NEXT:    ; return to shader part epilog
+;
+; GFX10PLUS-LABEL: s_lshr_i64_or40_icmp:
+; GFX10PLUS:       ; %bb.0:
+; GFX10PLUS-NEXT:    s_or_b32 s2, s2, 40
+; GFX10PLUS-NEXT:    s_lshr_b64 s[0:1], s[0:1], s2
+; GFX10PLUS-NEXT:    s_cmp_eq_u64 s[0:1], 0
+; GFX10PLUS-NEXT:    s_cselect_b32 s0, 1, 0
+; GFX10PLUS-NEXT:    ; return to shader part epilog
+  %amount.or = or i32 %amount, 40
+  %amount.ext = zext i32 %amount.or to i64
+  %result = lshr i64 %value, %amount.ext
+  %cmp = icmp eq i64 %result, 0
+  %cmp.ext = zext i1 %cmp to i32
+  ret i32 %cmp.ext
+}
+
+define amdgpu_ps <2 x i64> @s_lshr_i64_or40_merge_src_lo_two_uses(i32 inreg %a, i32 inreg %b, i32 inreg %h, i32 inreg %amount) {
+; GCN-LABEL: s_lshr_i64_or40_merge_src_lo_two_uses:
+; GCN:       ; %bb.0:
+; GCN-NEXT:    s_mov_b32 s5, s2
+; GCN-NEXT:    s_mul_i32 s4, s0, s1
+; GCN-NEXT:    s_or_b32 s0, s3, 40
+; GCN-NEXT:    s_lshr_b64 s[0:1], s[4:5], s0
+; GCN-NEXT:    s_mov_b32 s2, s4
+; GCN-NEXT:    s_mov_b32 s3, 0
+; GCN-NEXT:    ; return to shader part epilog
+;
+; GFX10PLUS-LABEL: s_lshr_i64_or40_merge_src_lo_two_uses:
+; GFX10PLUS:       ; %bb.0:
+; GFX10PLUS-NEXT:    s_mov_b32 s4, s3
+; GFX10PLUS-NEXT:    s_mov_b32 s3, s2
+; GFX10PLUS-NEXT:    s_mul_i32 s2, s0, s1
+; GFX10PLUS-NEXT:    s_or_b32 s0, s4, 40
+; GFX10PLUS-NEXT:    s_lshr_b64 s[0:1], s[2:3], s0
+; GFX10PLUS-NEXT:    s_mov_b32 s3, 0
+; GFX10PLUS-NEXT:    ; return to shader part epilog
+  %lo = mul i32 %a, %b
+  %lo.ext = zext i32 %lo to i64
+  %h.ext = zext i32 %h to i64
+  %hi = shl i64 %h.ext, 32
+  %value = or i64 %hi, %lo.ext
+  %amount.or = or i32 %amount, 40
+  %amount.ext = zext i32 %amount.or to i64
+  %result = lshr i64 %value, %amount.ext
+  %vec0 = insertelement <2 x i64> poison, i64 %result, i32 0
+  %vec1 = insertelement <2 x i64> %vec0, i64 %lo.ext, i32 1
+  ret <2 x i64> %vec1
+}
+
+define amdgpu_ps i64 @s_lshr_i64_or40_merge_src_two_uses(i32 inreg %a, i32 inreg %b, i32 inreg %h, i32 inreg %amount) {
+; GFX6-LABEL: s_lshr_i64_or40_merge_src_two_uses:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    s_mov_b32 s5, s2
+; GFX6-NEXT:    s_mul_i32 s4, s0, s1
+; GFX6-NEXT:    s_or_b32 s2, s3, 40
+; GFX6-NEXT:    v_cmp_eq_u64_e64 s[0:1], s[4:5], 0
+; GFX6-NEXT:    s_lshr_b64 s[2:3], s[4:5], s2
+; GFX6-NEXT:    s_or_b64 s[0:1], s[0:1], s[0:1]
+; GFX6-NEXT:    s_cselect_b64 s[0:1], 0, s[2:3]
+; GFX6-NEXT:    ; return to shader part epilog
+;
+; GFX8-LABEL: s_lshr_i64_or40_merge_src_two_uses:
+; GFX8:       ; %bb.0:
+; GFX8-NEXT:    s_mov_b32 s5, s2
+; GFX8-NEXT:    s_mul_i32 s4, s0, s1
+; GFX8-NEXT:    s_or_b32 s0, s3, 40
+; GFX8-NEXT:    s_lshr_b64 s[0:1], s[4:5], s0
+; GFX8-NEXT:    s_cmp_eq_u64 s[4:5], 0
+; GFX8-NEXT:    s_cselect_b64 s[0:1], 0, s[0:1]
+; GFX8-NEXT:    ; return to shader part epilog
+;
+; GFX9-LABEL: s_lshr_i64_or40_merge_src_two_uses:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    s_mov_b32 s5, s2
+; GFX9-NEXT:    s_mul_i32 s4, s0, s1
+; GFX9-NEXT:    s_or_b32 s0, s3, 40
+; GFX9-NEXT:    s_lshr_b64 s[0:1], s[4:5], s0
+; GFX9-NEXT:    s_cmp_eq_u64 s[4:5], 0
+; GFX9-NEXT:    s_cselect_b64 s[0:1], 0, s[0:1]
+; GFX9-NEXT:    ; return to shader part epilog
+;
+; GFX10PLUS-LABEL: s_lshr_i64_or40_merge_src_two_uses:
+; GFX10PLUS:       ; %bb.0:
+; GFX10PLUS-NEXT:    s_mov_b32 s5, s2
+; GFX10PLUS-NEXT:    s_mul_i32 s4, s0, s1
+; GFX10PLUS-NEXT:    s_or_b32 s0, s3, 40
+; GFX10PLUS-NEXT:    s_lshr_b64 s[0:1], s[4:5], s0
+; GFX10PLUS-NEXT:    s_cmp_eq_u64 s[4:5], 0
+; GFX10PLUS-NEXT:    s_cselect_b64 s[0:1], 0, s[0:1]
+; GFX10PLUS-NEXT:    ; return to shader part epilog
+  %lo = mul i32 %a, %b
+  %lo.ext = zext i32 %lo to i64
+  %h.ext = zext i32 %h to i64
+  %hi = shl i64 %h.ext, 32
+  %value = or i64 %hi, %lo.ext
+  %amount.or = or i32 %amount, 40
+  %amount.ext = zext i32 %amount.or to i64
+  %result = lshr i64 %value, %amount.ext
+  %cmp = icmp eq i64 %value, 0
+  %sel = select i1 %cmp, i64 0, i64 %result
+  ret i64 %sel
+}
+
+define amdgpu_ps i64 @s_lshr_i64_or40_merge_src_trunc(i64 inreg %a, i32 inreg %h, i32 inreg %amount) {
+; GCN-LABEL: s_lshr_i64_or40_merge_src_trunc:
+; GCN:       ; %bb.0:
+; GCN-NEXT:    s_mov_b32 s1, s2
+; GCN-NEXT:    s_or_b32 s2, s3, 40
+; GCN-NEXT:    s_lshr_b64 s[0:1], s[0:1], s2
+; GCN-NEXT:    ; return to shader part epilog
+;
+; GFX10PLUS-LABEL: s_lshr_i64_or40_merge_src_trunc:
+; GFX10PLUS:       ; %bb.0:
+; GFX10PLUS-NEXT:    s_mov_b32 s1, s2
+; GFX10PLUS-NEXT:    s_or_b32 s2, s3, 40
+; GFX10PLUS-NEXT:    s_lshr_b64 s[0:1], s[0:1], s2
+; GFX10PLUS-NEXT:    ; return to shader part epilog
+  %lo = trunc i64 %a to i32
+  %lo.ext = zext i32 %lo to i64
+  %h.ext = zext i32 %h to i64
+  %hi = shl i64 %h.ext, 32
+  %value = or i64 %hi, %lo.ext
   %amount.or = or i32 %amount, 40
   %amount.ext = zext i32 %amount.or to i64
   %result = lshr i64 %value, %amount.ext
