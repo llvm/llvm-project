@@ -289,7 +289,12 @@ struct ConstraintTy {
   /// \return true or false if the constraint is proven to be respectively true,
   /// or false. When the constraint cannot be proven to be either true or false,
   /// std::nullopt is returned.
-  std::optional<bool> isImpliedBy(const ConstraintSystem &CS) const;
+  ///
+  /// If \p QueryNegation is false, the caller is only interested in a proof
+  /// that that the constraint is true, so the queries that could only prove it
+  /// false are skipped and std::nullopt is returned in that case.
+  std::optional<bool> isImpliedBy(const ConstraintSystem &CS,
+                                  bool QueryNegation = true) const;
 
 private:
   bool IsEq = false;
@@ -1121,12 +1126,23 @@ ConstraintTy ConstraintInfo::getConstraintForSolving(CmpInst::Predicate Pred,
   return R;
 }
 
-std::optional<bool>
-ConstraintTy::isImpliedBy(const ConstraintSystem &CS) const {
+std::optional<bool> ConstraintTy::isImpliedBy(const ConstraintSystem &CS,
+                                              bool QueryNegation) const {
   auto [SubCS, NewCoefficients] = CS.getSubSystem(Coefficients);
   bool IsConditionImplied = SubCS.isConditionImplied(NewCoefficients);
 
   if (IsEq || IsNe) {
+    if (!QueryNegation && IsEq) {
+      if (!IsConditionImplied)
+        return std::nullopt;
+      auto NegatedOrEqual = ConstraintSystem::negateOrEqual(NewCoefficients);
+      if (!NegatedOrEqual.empty() &&
+          ConstraintSystem::isConditionImplied(std::move(SubCS),
+                                               std::move(NegatedOrEqual)))
+        return true;
+      return std::nullopt;
+    }
+
     auto NegatedOrEqual = ConstraintSystem::negateOrEqual(NewCoefficients);
     bool IsNegatedOrEqualImplied =
         !NegatedOrEqual.empty() && SubCS.isConditionImplied(NegatedOrEqual);
@@ -1159,6 +1175,9 @@ ConstraintTy::isImpliedBy(const ConstraintSystem &CS) const {
 
   if (IsConditionImplied)
     return true;
+
+  if (!QueryNegation)
+    return std::nullopt;
 
   auto Negated = ConstraintSystem::negate(NewCoefficients);
   auto IsNegatedImplied =
@@ -2294,12 +2313,12 @@ static bool isMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A, Value *B,
   return false;
 }
 
-// TODO: several callers only need a one-sided result, so we may be able to save
-// a bit of compile time on inverted isImpliedBy queries that can't help those
-// call sites.
+/// If \p QueryNegation is false, only proofs that the condition is true are
+/// returned, which lets us skip the queries that could only prove it false.
 static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
                                           Value *B, Instruction *CheckInst,
-                                          ConstraintInfo &Info) {
+                                          ConstraintInfo &Info,
+                                          bool QueryNegation = true) {
   LLVM_DEBUG(dbgs() << "Checking " << *CheckInst << "\n");
 
   auto TryWithConstraint = [&](const ConstraintTy &R) -> std::optional<bool> {
@@ -2309,7 +2328,7 @@ static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
     }
 
     auto &CSToUse = Info.getCS(R.IsSigned);
-    if (auto ImpliedCondition = R.isImpliedBy(CSToUse)) {
+    if (auto ImpliedCondition = R.isImpliedBy(CSToUse, QueryNegation)) {
       if (!DebugCounter::shouldExecute(EliminatedCounter))
         return std::nullopt;
       LLVM_DEBUG({
@@ -2366,6 +2385,8 @@ static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
   }
 
   for (bool Inverse : {false, true}) {
+    if (Inverse && !QueryNegation)
+      break;
     CmpInst::Predicate P = Inverse ? CmpInst::getInversePredicate(Pred) : Pred;
     if (!isMinMaxCmpKnownTrue(P, A, B, Info))
       continue;
@@ -2382,6 +2403,12 @@ static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
   }
 
   return std::nullopt;
+}
+
+static bool isConditionKnownTrue(CmpInst::Predicate Pred, Value *A, Value *B,
+                                 Instruction *CheckInst, ConstraintInfo &Info) {
+  return checkCondition(Pred, A, B, CheckInst, Info, /*QueryNegation=*/false)
+      .value_or(false);
 }
 
 static bool checkAndReplaceCondition(
@@ -2472,17 +2499,17 @@ static bool checkAndReplaceCmp(CmpIntrinsic *I, ConstraintInfo &Info,
                                SmallVectorImpl<Instruction *> &ToRemove) {
   Value *LHS = I->getOperand(0);
   Value *RHS = I->getOperand(1);
-  if (checkCondition(I->getGTPredicate(), LHS, RHS, I, Info).value_or(false)) {
+  if (isConditionKnownTrue(I->getGTPredicate(), LHS, RHS, I, Info)) {
     I->replaceAllUsesWith(ConstantInt::get(I->getType(), 1));
     ToRemove.push_back(I);
     return true;
   }
-  if (checkCondition(I->getLTPredicate(), LHS, RHS, I, Info).value_or(false)) {
+  if (isConditionKnownTrue(I->getLTPredicate(), LHS, RHS, I, Info)) {
     I->replaceAllUsesWith(ConstantInt::getSigned(I->getType(), -1));
     ToRemove.push_back(I);
     return true;
   }
-  if (checkCondition(ICmpInst::ICMP_EQ, LHS, RHS, I, Info).value_or(false)) {
+  if (isConditionKnownTrue(ICmpInst::ICMP_EQ, LHS, RHS, I, Info)) {
     I->replaceAllUsesWith(ConstantInt::get(I->getType(), 0));
     ToRemove.push_back(I);
     return true;
@@ -2497,7 +2524,7 @@ static bool checkAndReplaceUSubSat(SaturatingInst *USub, ConstraintInfo &Info,
   // usub.sat(A, B) is A - B exactly when A >=u B.
   Value *A = USub->getLHS();
   Value *B = USub->getRHS();
-  if (!checkCondition(CmpInst::ICMP_UGE, A, B, USub, Info).value_or(false))
+  if (!isConditionKnownTrue(CmpInst::ICMP_UGE, A, B, USub, Info))
     return false;
 
   IRBuilder<> Builder(USub);
