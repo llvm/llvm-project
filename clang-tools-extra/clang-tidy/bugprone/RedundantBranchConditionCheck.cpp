@@ -161,8 +161,10 @@ public:
 // function to check if a expr has desendent relation with rootExpr.
 static bool isExprChild(const Expr *RootExpr, const Expr *InnerExpr,
                         ASTContext &Ctx) {
-  if (!RootExpr || !InnerExpr || RootExpr == InnerExpr)
+  if (!RootExpr || !InnerExpr)
     return false;
+  if(RootExpr == InnerExpr)
+    return true;
   const auto MatchResult =
       match(expr(hasDescendant(expr(equalsNode(InnerExpr)))), *RootExpr, Ctx);
   return !MatchResult.empty();
