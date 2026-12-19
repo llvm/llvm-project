@@ -5964,6 +5964,9 @@ private:
   unsigned MaxVecRegSize; // This is set by TTI or overridden by cl::opt.
   unsigned MinVecRegSize; // Set by cl::opt (default: 128).
 
+  /// Alias scopes of the struct fields for the vector loads and stores.
+  FieldAliasScopes FieldScopes;
+
   /// Instruction builder to construct the vectorized tree.
   IRBuilder<TargetFolder> Builder;
 };
@@ -25735,10 +25738,11 @@ Value *BoUpSLP::createBuildVector(const TreeEntry *E, Type *ScalarTy) {
 
 /// \returns \p I after propagating metadata from \p VL only for instructions in
 /// \p VL.
-static Instruction *propagateMetadataForVectorization(Instruction *Inst,
-                                                      ArrayRef<Value *> VL) {
+static Instruction *
+propagateMetadataForVectorization(Instruction *Inst, ArrayRef<Value *> VL,
+                                  FieldAliasScopes *FieldScopes = nullptr) {
   SmallVector<Value *> Insts(make_isa_range<Instruction>(VL));
-  return llvm::propagateMetadataForVectorization(Inst, Insts);
+  return llvm::propagateMetadataForVectorization(Inst, Insts, FieldScopes);
 }
 
 Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
@@ -26059,7 +26063,12 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
           }))
         I->dropPoisonGeneratingFlags();
     }
-    I = ::propagateMetadataForVectorization(I, UniqueInsts.getArrayRef());
+    I = ::propagateMetadataForVectorization(
+        I, UniqueInsts.getArrayRef(),
+        Opts.slp_field_alias_scopes && E->State == TreeEntry::Vectorize &&
+                !E->hasCopyableElements()
+            ? &FieldScopes
+            : nullptr);
     // A copyable lane is emitted as a synthesized operation - an absorbed
     // fmul becomes fmuladd(a, b, -0.0), other scalars are combined with a
     // binop identity value - so every fast-math flag must be justified by
