@@ -9,7 +9,9 @@
 #ifndef LLVM_LIBC_SRC_STDIO_SCANF_CORE_SCANF_MAIN_H
 #define LLVM_LIBC_SRC_STDIO_SCANF_CORE_SCANF_MAIN_H
 
+#include "hdr/errno_macros.h"
 #include "src/__support/arg_list.h"
+#include "src/__support/libc_errno.h"
 #include "src/__support/macros/config.h"
 #include "src/stdio/scanf_core/converter.h"
 #include "src/stdio/scanf_core/core_structs.h"
@@ -39,6 +41,11 @@ int scanf_main(Reader<T> *reader, const char *__restrict str,
     } else {
       ret_val = raw_match(reader, cur_section.raw_string);
     }
+  }
+
+  if (ret_val == ALLOCATION_FAILURE) {
+    libc_errno = ENOMEM;
+    return conversions == 0 ? -1 : conversions;
   }
 
   return conversions;

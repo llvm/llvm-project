@@ -6,6 +6,8 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "hdr/func/free.h"
+#include "src/__support/CPP/string_view.h"
 #include "src/stdio/vsscanf.h"
 
 #include "test/UnitTest/Test.h"
@@ -156,4 +158,23 @@ TEST(LlvmLibcVSScanfTest, IntConvBaseSelection) {
   ret_val = call_vsscanf("123abc456", "%i", &result);
   EXPECT_EQ(ret_val, 1);
   EXPECT_EQ(result, 123);
+}
+
+TEST(LlvmLibcVSScanfTest, AllocateConv) {
+  char *word = nullptr;
+  char *chars = nullptr;
+  char *digits = nullptr;
+  int ret_val =
+      call_vsscanf("hello ab1234", "%ms %2mc%m[0-9]", &word, &chars, &digits);
+  ASSERT_EQ(ret_val, 3);
+  ASSERT_NE(word, static_cast<char *>(nullptr));
+  ASSERT_NE(chars, static_cast<char *>(nullptr));
+  ASSERT_NE(digits, static_cast<char *>(nullptr));
+  EXPECT_STREQ(word, "hello");
+  EXPECT_EQ(LIBC_NAMESPACE::cpp::string_view(chars, 2),
+            LIBC_NAMESPACE::cpp::string_view("ab", 2));
+  EXPECT_STREQ(digits, "1234");
+  ::free(word);
+  ::free(chars);
+  ::free(digits);
 }

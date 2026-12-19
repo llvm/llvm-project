@@ -137,7 +137,9 @@ libc_test(
     srcs = ["sscanf_test.cpp"],
     deps = [
         "//libc/hdr:stdio_macros",
+        "//libc/hdr/func:free",
         "//libc/src/__support/CPP:limits",
+        "//libc/src/__support/CPP:string_view",
         "//libc/src/__support/FPUtil:fp_bits",
         "//libc/src/stdio:sscanf",
         "//libc/test/UnitTest:fp_test_helpers",
@@ -149,6 +151,7 @@ libc_test(
     srcs = ["fscanf_test.cpp"],
     deps = [
         "//libc/hdr:stdio_macros",
+        "//libc/hdr/func:free",
         "//libc/src/__support/CPP:string_view",
         "//libc/src/stdio:fscanf",
     ] + select({
@@ -167,6 +170,8 @@ libc_test(
     name = "vsscanf_test",
     srcs = ["vsscanf_test.cpp"],
     deps = [
+        "//libc/hdr/func:free",
+        "//libc/src/__support/CPP:string_view",
         "//libc/src/stdio:vsscanf",
     ],
 )
@@ -175,6 +180,7 @@ libc_test(
     name = "vfscanf_test",
     srcs = ["vfscanf_test.cpp"],
     deps = [
+        "//libc/hdr/func:free",
         "//libc/src/__support/CPP:string_view",
         "//libc/src/stdio:vfscanf",
     ] + select({
