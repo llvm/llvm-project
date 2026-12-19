@@ -2361,6 +2361,236 @@ define amdgpu_kernel void @v_clamp_add_src_v2f16_denorm_minimumnum_maximumnum(pt
   ret void
 }
 
+; The clamp is hoisted out of the select by a DAG combine, but it should still
+; be folded into both inputs of the select.
+define float @v_clamp_select_add_mul_src_f32(float %a, float %b, i32 %c) #0 {
+; SI-LABEL: v_clamp_select_add_mul_src_f32:
+; SI:       ; %bb.0:
+; SI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; SI-NEXT:    v_add_f32_e64 v3, v0, v1 clamp
+; SI-NEXT:    v_mul_f32_e64 v0, v0, v1 clamp
+; SI-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
+; SI-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc
+; SI-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX8-LABEL: v_clamp_select_add_mul_src_f32:
+; GFX8:       ; %bb.0:
+; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX8-NEXT:    v_add_f32_e64 v3, v0, v1 clamp
+; GFX8-NEXT:    v_mul_f32_e64 v0, v0, v1 clamp
+; GFX8-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
+; GFX8-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc
+; GFX8-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-LABEL: v_clamp_select_add_mul_src_f32:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-NEXT:    v_add_f32_e64 v3, v0, v1 clamp
+; GFX9-NEXT:    v_mul_f32_e64 v0, v0, v1 clamp
+; GFX9-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
+; GFX9-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc
+; GFX9-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-LABEL: v_clamp_select_add_mul_src_f32:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-NEXT:    v_add_f32_e64 v3, v0, v1 clamp
+; GFX11-NEXT:    v_mul_f32_e64 v0, v0, v1 clamp
+; GFX11-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v2
+; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX11-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX11-NEXT:    s_setpc_b64 s[30:31]
+  %add = fadd float %a, %b
+  %mul = fmul float %a, %b
+  %max.add = call float @llvm.maxnum.f32(float %add, float 0.0)
+  %clamp.add = call float @llvm.minnum.f32(float %max.add, float 1.0)
+  %max.mul = call float @llvm.maxnum.f32(float %mul, float 0.0)
+  %clamp.mul = call float @llvm.minnum.f32(float %max.mul, float 1.0)
+  %cmp = icmp eq i32 %c, 0
+  %sel = select i1 %cmp, float %clamp.add, float %clamp.mul
+  ret float %sel
+}
+
+define float @v_clamp_select_add_mul_src_f32_fmed3(float %a, float %b, i32 %c) #0 {
+; SI-LABEL: v_clamp_select_add_mul_src_f32_fmed3:
+; SI:       ; %bb.0:
+; SI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; SI-NEXT:    v_add_f32_e64 v3, v0, v1 clamp
+; SI-NEXT:    v_mul_f32_e64 v0, v0, v1 clamp
+; SI-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
+; SI-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc
+; SI-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX8-LABEL: v_clamp_select_add_mul_src_f32_fmed3:
+; GFX8:       ; %bb.0:
+; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX8-NEXT:    v_add_f32_e64 v3, v0, v1 clamp
+; GFX8-NEXT:    v_mul_f32_e64 v0, v0, v1 clamp
+; GFX8-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
+; GFX8-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc
+; GFX8-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-LABEL: v_clamp_select_add_mul_src_f32_fmed3:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-NEXT:    v_add_f32_e64 v3, v0, v1 clamp
+; GFX9-NEXT:    v_mul_f32_e64 v0, v0, v1 clamp
+; GFX9-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
+; GFX9-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc
+; GFX9-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-LABEL: v_clamp_select_add_mul_src_f32_fmed3:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-NEXT:    v_add_f32_e64 v3, v0, v1 clamp
+; GFX11-NEXT:    v_mul_f32_e64 v0, v0, v1 clamp
+; GFX11-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v2
+; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX11-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX11-NEXT:    s_setpc_b64 s[30:31]
+  %add = fadd float %a, %b
+  %mul = fmul float %a, %b
+  %clamp.add = call float @llvm.amdgcn.fmed3.f32(float %add, float 0.0, float 1.0)
+  %clamp.mul = call float @llvm.amdgcn.fmed3.f32(float %mul, float 0.0, float 1.0)
+  %cmp = icmp eq i32 %c, 0
+  %sel = select i1 %cmp, float %clamp.add, float %clamp.mul
+  ret float %sel
+}
+
+define half @v_clamp_select_add_mul_src_f16(half %a, half %b, i32 %c) #0 {
+; SI-LABEL: v_clamp_select_add_mul_src_f16:
+; SI:       ; %bb.0:
+; SI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; SI-NEXT:    v_cvt_f32_f16_e32 v1, v1
+; SI-NEXT:    v_cvt_f32_f16_e32 v0, v0
+; SI-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
+; SI-NEXT:    v_add_f32_e32 v3, v0, v1
+; SI-NEXT:    v_mul_f32_e32 v0, v0, v1
+; SI-NEXT:    v_cvt_f16_f32_e32 v3, v3
+; SI-NEXT:    v_cvt_f16_f32_e32 v0, v0
+; SI-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc
+; SI-NEXT:    v_cvt_f32_f16_e32 v0, v0
+; SI-NEXT:    v_max_f32_e32 v0, 0, v0
+; SI-NEXT:    v_cvt_f16_f32_e32 v0, v0
+; SI-NEXT:    v_cvt_f32_f16_e32 v0, v0
+; SI-NEXT:    v_min_f32_e32 v0, 1.0, v0
+; SI-NEXT:    v_cvt_f16_f32_e32 v0, v0
+; SI-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX8-LABEL: v_clamp_select_add_mul_src_f16:
+; GFX8:       ; %bb.0:
+; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX8-NEXT:    v_add_f16_e64 v3, v0, v1 clamp
+; GFX8-NEXT:    v_mul_f16_e64 v0, v0, v1 clamp
+; GFX8-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
+; GFX8-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc
+; GFX8-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-LABEL: v_clamp_select_add_mul_src_f16:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-NEXT:    v_add_f16_e64 v3, v0, v1 clamp
+; GFX9-NEXT:    v_mul_f16_e64 v0, v0, v1 clamp
+; GFX9-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
+; GFX9-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc
+; GFX9-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-TRUE16-LABEL: v_clamp_select_add_mul_src_f16:
+; GFX11-TRUE16:       ; %bb.0:
+; GFX11-TRUE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-TRUE16-NEXT:    v_add_f16_e64 v0.h, v0.l, v1.l clamp
+; GFX11-TRUE16-NEXT:    v_mul_f16_e64 v0.l, v0.l, v1.l clamp
+; GFX11-TRUE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v2
+; GFX11-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX11-TRUE16-NEXT:    v_cndmask_b16 v0.l, v0.l, v0.h, vcc_lo
+; GFX11-TRUE16-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-FAKE16-LABEL: v_clamp_select_add_mul_src_f16:
+; GFX11-FAKE16:       ; %bb.0:
+; GFX11-FAKE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-FAKE16-NEXT:    v_add_f16_e64 v3, v0, v1 clamp
+; GFX11-FAKE16-NEXT:    v_mul_f16_e64 v0, v0, v1 clamp
+; GFX11-FAKE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v2
+; GFX11-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX11-FAKE16-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX11-FAKE16-NEXT:    s_setpc_b64 s[30:31]
+  %add = fadd half %a, %b
+  %mul = fmul half %a, %b
+  %max.add = call half @llvm.maxnum.f16(half %add, half 0.0)
+  %clamp.add = call half @llvm.minnum.f16(half %max.add, half 1.0)
+  %max.mul = call half @llvm.maxnum.f16(half %mul, half 0.0)
+  %clamp.mul = call half @llvm.minnum.f16(half %max.mul, half 1.0)
+  %cmp = icmp eq i32 %c, 0
+  %sel = select i1 %cmp, half %clamp.add, half %clamp.mul
+  ret half %sel
+}
+
+; The clamp is folded into all three inputs of the nested selects.
+define float @v_clamp_nested_select_src_f32(float %a, float %b, i32 %c, i32 %d) #0 {
+; SI-LABEL: v_clamp_nested_select_src_f32:
+; SI:       ; %bb.0:
+; SI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; SI-NEXT:    v_add_f32_e64 v4, v0, v1 clamp
+; SI-NEXT:    v_mul_f32_e64 v5, v0, v1 clamp
+; SI-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
+; SI-NEXT:    v_sub_f32_e64 v0, v0, v1 clamp
+; SI-NEXT:    v_cndmask_b32_e32 v1, v5, v4, vcc
+; SI-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v3
+; SI-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc
+; SI-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX8-LABEL: v_clamp_nested_select_src_f32:
+; GFX8:       ; %bb.0:
+; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX8-NEXT:    v_add_f32_e64 v4, v0, v1 clamp
+; GFX8-NEXT:    v_mul_f32_e64 v5, v0, v1 clamp
+; GFX8-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
+; GFX8-NEXT:    v_sub_f32_e64 v0, v0, v1 clamp
+; GFX8-NEXT:    v_cndmask_b32_e32 v1, v5, v4, vcc
+; GFX8-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v3
+; GFX8-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc
+; GFX8-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-LABEL: v_clamp_nested_select_src_f32:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-NEXT:    v_add_f32_e64 v4, v0, v1 clamp
+; GFX9-NEXT:    v_mul_f32_e64 v5, v0, v1 clamp
+; GFX9-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
+; GFX9-NEXT:    v_sub_f32_e64 v0, v0, v1 clamp
+; GFX9-NEXT:    v_cndmask_b32_e32 v1, v5, v4, vcc
+; GFX9-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v3
+; GFX9-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc
+; GFX9-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-LABEL: v_clamp_nested_select_src_f32:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-NEXT:    v_add_f32_e64 v4, v0, v1 clamp
+; GFX11-NEXT:    v_mul_f32_e64 v5, v0, v1 clamp
+; GFX11-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v2
+; GFX11-NEXT:    v_sub_f32_e64 v0, v0, v1 clamp
+; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX11-NEXT:    v_cndmask_b32_e32 v1, v5, v4, vcc_lo
+; GFX11-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v3
+; GFX11-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc_lo
+; GFX11-NEXT:    s_setpc_b64 s[30:31]
+  %add = fadd float %a, %b
+  %mul = fmul float %a, %b
+  %sub = fsub float %a, %b
+  %max.add = call float @llvm.maxnum.f32(float %add, float 0.0)
+  %clamp.add = call float @llvm.minnum.f32(float %max.add, float 1.0)
+  %max.mul = call float @llvm.maxnum.f32(float %mul, float 0.0)
+  %clamp.mul = call float @llvm.minnum.f32(float %max.mul, float 1.0)
+  %max.sub = call float @llvm.maxnum.f32(float %sub, float 0.0)
+  %clamp.sub = call float @llvm.minnum.f32(float %max.sub, float 1.0)
+  %cmp.c = icmp eq i32 %c, 0
+  %sel.c = select i1 %cmp.c, float %clamp.add, float %clamp.mul
+  %cmp.d = icmp eq i32 %d, 0
+  %sel.d = select i1 %cmp.d, float %sel.c, float %clamp.sub
+  ret float %sel.d
+}
+
 declare i32 @llvm.amdgcn.workitem.id.x() #1
 declare float @llvm.fabs.f32(float) #1
 declare float @llvm.floor.f32(float) #1

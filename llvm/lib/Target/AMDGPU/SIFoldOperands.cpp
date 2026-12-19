@@ -277,6 +277,9 @@ public:
   bool tryFoldFoldableCopy(MachineInstr &MI,
                            MachineOperand *&CurrentKnownM0Val) const;
 
+  bool getOutputModifierDefs(MachineInstr *Def,
+                             SmallVectorImpl<MachineInstr *> &Defs) const;
+
   const MachineOperand *isClamp(const MachineInstr &MI) const;
   bool tryFoldClamp(MachineInstr &MI);
 
@@ -2421,6 +2424,53 @@ bool SIFoldOperandsImpl::tryFoldFoldableCopy(
          foldCopyToVGPROfScalarAddOfFrameIndex(DstReg, OpToFold.getReg(), MI);
 }
 
+// Collect in \p Defs the instructions that an output modifier has to be set on
+// in order to apply it to the value defined by \p Def. This is normally just
+// \p Def itself, but a select can be looked through because applying an output
+// modifier to its result is equivalent to applying it to both of its inputs:
+//   clamp (select c, x, y) -> select c, (clamp x), (clamp y)
+// Returns false if a select cannot be looked through.
+bool SIFoldOperandsImpl::getOutputModifierDefs(
+    MachineInstr *Def, SmallVectorImpl<MachineInstr *> &Defs) const {
+  SmallVector<MachineInstr *, 4> Worklist = {Def};
+  while (!Worklist.empty()) {
+    MachineInstr *MI = Worklist.pop_back_val();
+    switch (MI->getOpcode()) {
+    case AMDGPU::V_CNDMASK_B32_e32:
+    case AMDGPU::V_CNDMASK_B32_e64:
+    case AMDGPU::V_CNDMASK_B16_t16_e64:
+    case AMDGPU::V_CNDMASK_B16_fake16_e64:
+      break;
+    default:
+      Defs.push_back(MI);
+      continue;
+    }
+
+    // We cannot apply an output modifier to an input if the select already
+    // applies a source modifier to that input. E.g. for clamp(select c, -x, y)
+    // we cannot apply clamp to x, because it would then be applied before the
+    // negation instead of after it.
+    if (TII->hasModifiersSet(*MI, AMDGPU::OpName::src0_modifiers) ||
+        TII->hasModifiersSet(*MI, AMDGPU::OpName::src1_modifiers))
+      return false;
+
+    for (AMDGPU::OpName Name : {AMDGPU::OpName::src0, AMDGPU::OpName::src1}) {
+      // Setting an output modifier on the instruction that defines Src changes
+      // the value of Src, so it must have no other uses.
+      const MachineOperand *Src = TII->getNamedOperand(*MI, Name);
+      if (!Src->isReg() || !Src->getReg().isVirtual() ||
+          Src->getSubReg() != AMDGPU::NoSubRegister ||
+          !MRI->hasOneNonDBGUse(Src->getReg()))
+        return false;
+      MachineInstr *SrcDef = MRI->getVRegDef(Src->getReg());
+      if (!SrcDef)
+        return false;
+      Worklist.push_back(SrcDef);
+    }
+  }
+  return true;
+}
+
 // Clamp patterns are canonically selected to v_max_* instructions, so only
 // handle them.
 const MachineOperand *
@@ -2497,21 +2547,31 @@ bool SIFoldOperandsImpl::tryFoldClamp(MachineInstr &MI) {
   if (!Def)
     return false;
 
-  // The type of clamp must be compatible.
-  if (!SIInstrInfo::hasSameClamp(*Def, MI))
+  SmallVector<MachineInstr *, 2> ClampDefs;
+  if (!getOutputModifierDefs(Def, ClampDefs))
     return false;
 
-  if (Def->mayRaiseFPException())
-    return false;
+  for (MachineInstr *ClampDef : ClampDefs) {
+    // The type of clamp must be compatible.
+    if (!SIInstrInfo::hasSameClamp(*ClampDef, MI))
+      return false;
 
-  MachineOperand *DefClamp = TII->getNamedOperand(*Def, AMDGPU::OpName::clamp);
-  if (!DefClamp)
-    return false;
+    if (ClampDef->mayRaiseFPException())
+      return false;
 
-  LLVM_DEBUG(dbgs() << "Folding clamp " << *DefClamp << " into " << *Def);
+    if (!TII->getNamedOperand(*ClampDef, AMDGPU::OpName::clamp))
+      return false;
+  }
 
-  // Clamp is applied after omod, so it is OK if omod is set.
-  DefClamp->setImm(1);
+  for (MachineInstr *ClampDef : ClampDefs) {
+    MachineOperand *DefClamp =
+        TII->getNamedOperand(*ClampDef, AMDGPU::OpName::clamp);
+    LLVM_DEBUG(dbgs() << "Folding clamp " << *DefClamp << " into "
+                      << *ClampDef);
+
+    // Clamp is applied after omod, so it is OK if omod is set.
+    DefClamp->setImm(1);
+  }
 
   Register DefReg = Def->getOperand(0).getReg();
   Register MIDstReg = MI.getOperand(0).getReg();
@@ -2529,8 +2589,10 @@ bool SIFoldOperandsImpl::tryFoldClamp(MachineInstr &MI) {
   // Use of output modifiers forces VOP3 encoding for a VOP2 mac/fmac
   // instruction, so we might as well convert it to the more flexible VOP3-only
   // mad/fma form.
-  if (TII->convertToThreeAddress(*Def, /*LIS=*/nullptr))
-    Def->eraseFromParent();
+  for (MachineInstr *ClampDef : ClampDefs) {
+    if (TII->convertToThreeAddress(*ClampDef, /*LIS=*/nullptr))
+      ClampDef->eraseFromParent();
+  }
 
   return true;
 }
@@ -2764,29 +2826,40 @@ bool SIFoldOperandsImpl::tryFoldOMod(MachineInstr &MI) {
     }
   }
 
-  MachineOperand *DefOMod = TII->getNamedOperand(*Def, AMDGPU::OpName::omod);
-  if (!DefOMod || DefOMod->getImm() != SIOutMods::NONE)
+  SmallVector<MachineInstr *, 2> OModDefs;
+  if (!getOutputModifierDefs(Def, OModDefs))
     return false;
 
-  if (Def->mayRaiseFPException())
-    return false;
+  for (MachineInstr *OModDef : OModDefs) {
+    const MachineOperand *DefOMod =
+        TII->getNamedOperand(*OModDef, AMDGPU::OpName::omod);
+    if (!DefOMod || DefOMod->getImm() != SIOutMods::NONE)
+      return false;
 
-  // Clamp is applied after omod. If the source already has clamp set, don't
-  // fold it.
-  if (TII->hasModifiersSet(*Def, AMDGPU::OpName::clamp))
-    return false;
+    if (OModDef->mayRaiseFPException())
+      return false;
 
-  LLVM_DEBUG(dbgs() << "Folding omod " << MI << " into " << *Def);
+    // Clamp is applied after omod. If the source already has clamp set, don't
+    // fold it.
+    if (TII->hasModifiersSet(*OModDef, AMDGPU::OpName::clamp))
+      return false;
+  }
 
-  DefOMod->setImm(OMod);
+  for (MachineInstr *OModDef : OModDefs) {
+    LLVM_DEBUG(dbgs() << "Folding omod " << MI << " into " << *OModDef);
+    TII->getNamedOperand(*OModDef, AMDGPU::OpName::omod)->setImm(OMod);
+  }
+
   MRI->replaceRegWith(MI.getOperand(0).getReg(), OModSrcReg);
   MI.eraseFromParent();
 
   // Use of output modifiers forces VOP3 encoding for a VOP2 mac/fmac
   // instruction, so we might as well convert it to the more flexible VOP3-only
   // mad/fma form.
-  if (TII->convertToThreeAddress(*Def, /*LIS=*/nullptr))
-    Def->eraseFromParent();
+  for (MachineInstr *OModDef : OModDefs) {
+    if (TII->convertToThreeAddress(*OModDef, /*LIS=*/nullptr))
+      OModDef->eraseFromParent();
+  }
 
   return true;
 }

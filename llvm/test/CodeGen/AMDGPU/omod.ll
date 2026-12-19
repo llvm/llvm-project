@@ -1411,6 +1411,169 @@ define amdgpu_ps void @v_clamp_omod_div2_f32_minimumnum_maximumnum(float %a) #0 
   ret void
 }
 
+; The multiply is hoisted out of the select by a DAG combine, but it should
+; still be folded into both inputs of the select.
+define amdgpu_ps float @v_omod_mul4_select_add_mul_src_f32(float %a, float %b, i32 %c) #0 {
+; SI-LABEL: v_omod_mul4_select_add_mul_src_f32:
+; SI:       ; %bb.0:
+; SI-NEXT:    v_add_f32_e64 v3, v0, v1 mul:4
+; SI-NEXT:    v_mul_f32_e64 v0, v0, v1 mul:4
+; SI-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
+; SI-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc
+; SI-NEXT:    ; return to shader part epilog
+;
+; VI-LABEL: v_omod_mul4_select_add_mul_src_f32:
+; VI:       ; %bb.0:
+; VI-NEXT:    v_add_f32_e64 v3, v0, v1 mul:4
+; VI-NEXT:    v_mul_f32_e64 v0, v0, v1 mul:4
+; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
+; VI-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc
+; VI-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: v_omod_mul4_select_add_mul_src_f32:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    v_add_f32_e64 v3, v0, v1 mul:4
+; GFX11-NEXT:    v_mul_f32_e64 v0, v0, v1 mul:4
+; GFX11-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v2
+; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX11-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX12-LABEL: v_omod_mul4_select_add_mul_src_f32:
+; GFX12:       ; %bb.0:
+; GFX12-NEXT:    v_add_f32_e64 v3, v0, v1 mul:4
+; GFX12-NEXT:    v_mul_f32_e64 v0, v0, v1 mul:4
+; GFX12-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v2
+; GFX12-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX12-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX12-NEXT:    ; return to shader part epilog
+  %add = fadd float %a, %b
+  %mul = fmul float %a, %b
+  %mul4.add = fmul nsz float %add, 4.0
+  %mul4.mul = fmul nsz float %mul, 4.0
+  %cmp = icmp eq i32 %c, 0
+  %sel = select i1 %cmp, float %mul4.add, float %mul4.mul
+  ret float %sel
+}
+
+define amdgpu_ps half @v_omod_mul4_select_add_mul_src_f16(half %a, half %b, i32 %c) #3 {
+; SI-LABEL: v_omod_mul4_select_add_mul_src_f16:
+; SI:       ; %bb.0:
+; SI-NEXT:    v_cvt_f32_f16_e32 v1, v1
+; SI-NEXT:    v_cvt_f32_f16_e32 v0, v0
+; SI-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
+; SI-NEXT:    v_add_f32_e32 v3, v0, v1
+; SI-NEXT:    v_mul_f32_e32 v0, v0, v1
+; SI-NEXT:    v_cvt_f16_f32_e32 v3, v3
+; SI-NEXT:    v_cvt_f16_f32_e32 v0, v0
+; SI-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc
+; SI-NEXT:    v_cvt_f32_f16_e64 v0, v0 mul:4
+; SI-NEXT:    v_cvt_f16_f32_e32 v0, v0
+; SI-NEXT:    ; return to shader part epilog
+;
+; VI-LABEL: v_omod_mul4_select_add_mul_src_f16:
+; VI:       ; %bb.0:
+; VI-NEXT:    v_add_f16_e64 v3, v0, v1 mul:4
+; VI-NEXT:    v_mul_f16_e64 v0, v0, v1 mul:4
+; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
+; VI-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc
+; VI-NEXT:    ; return to shader part epilog
+;
+; GFX11-TRUE16-LABEL: v_omod_mul4_select_add_mul_src_f16:
+; GFX11-TRUE16:       ; %bb.0:
+; GFX11-TRUE16-NEXT:    v_add_f16_e64 v0.h, v0.l, v1.l mul:4
+; GFX11-TRUE16-NEXT:    v_mul_f16_e64 v0.l, v0.l, v1.l mul:4
+; GFX11-TRUE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v2
+; GFX11-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX11-TRUE16-NEXT:    v_cndmask_b16 v0.l, v0.l, v0.h, vcc_lo
+; GFX11-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-TRUE16-NEXT:    ; return to shader part epilog
+;
+; GFX11-FAKE16-LABEL: v_omod_mul4_select_add_mul_src_f16:
+; GFX11-FAKE16:       ; %bb.0:
+; GFX11-FAKE16-NEXT:    v_add_f16_e64 v3, v0, v1 mul:4
+; GFX11-FAKE16-NEXT:    v_mul_f16_e64 v0, v0, v1 mul:4
+; GFX11-FAKE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v2
+; GFX11-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX11-FAKE16-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX11-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-FAKE16-NEXT:    ; return to shader part epilog
+;
+; GFX12-TRUE16-LABEL: v_omod_mul4_select_add_mul_src_f16:
+; GFX12-TRUE16:       ; %bb.0:
+; GFX12-TRUE16-NEXT:    v_add_f16_e64 v0.h, v0.l, v1.l mul:4
+; GFX12-TRUE16-NEXT:    v_mul_f16_e64 v0.l, v0.l, v1.l mul:4
+; GFX12-TRUE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v2
+; GFX12-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX12-TRUE16-NEXT:    v_cndmask_b16 v0.l, v0.l, v0.h, vcc_lo
+; GFX12-TRUE16-NEXT:    ; return to shader part epilog
+;
+; GFX12-FAKE16-LABEL: v_omod_mul4_select_add_mul_src_f16:
+; GFX12-FAKE16:       ; %bb.0:
+; GFX12-FAKE16-NEXT:    v_add_f16_e64 v3, v0, v1 mul:4
+; GFX12-FAKE16-NEXT:    v_mul_f16_e64 v0, v0, v1 mul:4
+; GFX12-FAKE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v2
+; GFX12-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX12-FAKE16-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX12-FAKE16-NEXT:    ; return to shader part epilog
+  %add = fadd half %a, %b
+  %mul = fmul half %a, %b
+  %mul4.add = fmul nsz half %add, 4.0
+  %mul4.mul = fmul nsz half %mul, 4.0
+  %cmp = icmp eq i32 %c, 0
+  %sel = select i1 %cmp, half %mul4.add, half %mul4.mul
+  ret half %sel
+}
+
+define amdgpu_ps float @v_clamp_omod_mul4_select_add_mul_src_f32(float %a, float %b, i32 %c) #0 {
+; SI-LABEL: v_clamp_omod_mul4_select_add_mul_src_f32:
+; SI:       ; %bb.0:
+; SI-NEXT:    v_add_f32_e64 v3, v0, v1 clamp mul:4
+; SI-NEXT:    v_mul_f32_e64 v0, v0, v1 clamp mul:4
+; SI-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
+; SI-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc
+; SI-NEXT:    ; return to shader part epilog
+;
+; VI-LABEL: v_clamp_omod_mul4_select_add_mul_src_f32:
+; VI:       ; %bb.0:
+; VI-NEXT:    v_add_f32_e64 v3, v0, v1 clamp mul:4
+; VI-NEXT:    v_mul_f32_e64 v0, v0, v1 clamp mul:4
+; VI-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
+; VI-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc
+; VI-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: v_clamp_omod_mul4_select_add_mul_src_f32:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    v_add_f32_e64 v3, v0, v1 clamp mul:4
+; GFX11-NEXT:    v_mul_f32_e64 v0, v0, v1 clamp mul:4
+; GFX11-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v2
+; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX11-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-NEXT:    ; return to shader part epilog
+;
+; GFX12-LABEL: v_clamp_omod_mul4_select_add_mul_src_f32:
+; GFX12:       ; %bb.0:
+; GFX12-NEXT:    v_add_f32_e64 v3, v0, v1 clamp mul:4
+; GFX12-NEXT:    v_mul_f32_e64 v0, v0, v1 clamp mul:4
+; GFX12-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v2
+; GFX12-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX12-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
+; GFX12-NEXT:    ; return to shader part epilog
+  %add = fadd float %a, %b
+  %mul = fmul float %a, %b
+  %mul4.add = fmul nsz float %add, 4.0
+  %mul4.mul = fmul nsz float %mul, 4.0
+  %max.add = call float @llvm.maxnum.f32(float %mul4.add, float 0.0)
+  %clamp.add = call float @llvm.minnum.f32(float %max.add, float 1.0)
+  %max.mul = call float @llvm.maxnum.f32(float %mul4.mul, float 0.0)
+  %clamp.mul = call float @llvm.minnum.f32(float %max.mul, float 1.0)
+  %cmp = icmp eq i32 %c, 0
+  %sel = select i1 %cmp, float %clamp.add, float %clamp.mul
+  ret float %sel
+}
+
 declare i32 @llvm.amdgcn.workitem.id.x() #1
 declare float @llvm.fabs.f32(float) #1
 declare float @llvm.floor.f32(float) #1
