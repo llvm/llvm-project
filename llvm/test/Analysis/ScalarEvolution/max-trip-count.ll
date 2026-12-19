@@ -465,6 +465,39 @@ loop.exit:
   ret void
 }
 
+; Same as changing_end_bound4, but the end bound is loaded once before the
+; loop. With an invariant RHS, a predicate that RHS stays below the overflow
+; limit bounds the IV, so the count can be predicated.
+define void @invariant_end_bound4(i32 %start, ptr %n_addr) {
+; CHECK-LABEL: 'invariant_end_bound4'
+; CHECK-NEXT:  Determining loop execution counts for: @invariant_end_bound4
+; CHECK-NEXT:  Loop %loop: Unpredictable backedge-taken count.
+; CHECK-NEXT:  Loop %loop: Unpredictable constant max backedge-taken count.
+; CHECK-NEXT:  Loop %loop: Unpredictable symbolic max backedge-taken count.
+; CHECK-NEXT:  Loop %loop: Predicated backedge-taken count is ((-1 + (-1 * %start) + ((4 + %start) smax %n)) /u 4)
+; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:      Compare predicate: %n sle) 2147483644
+; CHECK-NEXT:  Loop %loop: Predicated constant max backedge-taken count is i32 1073741823
+; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:      Compare predicate: %n sle) 2147483644
+; CHECK-NEXT:  Loop %loop: Predicated symbolic max backedge-taken count is ((-1 + (-1 * %start) + ((4 + %start) smax %n)) /u 4)
+; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:      Compare predicate: %n sle) 2147483644
+;
+entry:
+  %n = load i32, ptr %n_addr, align 4
+  br label %loop
+
+loop:
+  %iv = phi i32 [ %start, %entry ], [ %iv.next, %loop ]
+  %iv.next = add i32 %iv, 4
+  %cmp = icmp slt i32 %iv.next, %n
+  br i1 %cmp, label %loop, label %loop.exit
+
+loop.exit:
+  ret void
+}
+
 ; unknown stride. Since it's not knownPositive, we do not estimate the max
 ; backedge taken count.
 define void @changing_end_bound5(i32 %stride, i32 %start, ptr %n_addr, ptr %addr) {
@@ -573,10 +606,27 @@ define void @max_overflow_me(i8 %n) mustprogress {
 ; CHECK-NEXT:  Loop %loop: <multiple exits> Unpredictable backedge-taken count.
 ; CHECK-NEXT:    exit count for loop: i8 1
 ; CHECK-NEXT:    exit count for latch: ***COULDNOTCOMPUTE***
+; CHECK-NEXT:    predicated exit count for latch: i8 0
+; CHECK-NEXT:     Predicates:
+; CHECK-NEXT:      Compare predicate: %n sle) 65
+; CHECK-EMPTY:
 ; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i8 1
 ; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is i8 1
 ; CHECK-NEXT:    symbolic max exit count for loop: i8 1
 ; CHECK-NEXT:    symbolic max exit count for latch: ***COULDNOTCOMPUTE***
+; CHECK-NEXT:    predicated symbolic max exit count for latch: i8 0
+; CHECK-NEXT:     Predicates:
+; CHECK-NEXT:      Compare predicate: %n sle) 65
+; CHECK-EMPTY:
+; CHECK-NEXT:  Loop %loop: Predicated backedge-taken count is i8 0
+; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:      Compare predicate: %n sle) 65
+; CHECK-NEXT:  Loop %loop: Predicated constant max backedge-taken count is i8 0
+; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:      Compare predicate: %n sle) 65
+; CHECK-NEXT:  Loop %loop: Predicated symbolic max backedge-taken count is i8 0
+; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:      Compare predicate: %n sle) 65
 ;
 entry:
   br label %loop
