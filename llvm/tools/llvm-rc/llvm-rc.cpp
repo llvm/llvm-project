@@ -596,7 +596,13 @@ void doRc(std::string Src, std::string Dest, RcOptions &Opts,
   std::unique_ptr<MemoryBuffer> FileContents = std::move(*File);
   StringRef Contents = FileContents->getBuffer();
 
-  std::string FilteredContents = filterCppOutput(Contents);
+  // Strip the preprocessor artifacts, recording the code page that each
+  // `#pragma code_page` puts in effect. Unlike an unsupported /C code page, an
+  // unsupported pragma code page isn't an error by itself: it behaves like
+  // CpAcp, so a script that only holds ASCII text still compiles.
+  CodePageTable CodePages;
+  std::string FilteredContents =
+      ExitOnErr(filterCppOutput(Contents, Opts.Params.CodePage, CodePages));
   std::vector<RCToken> Tokens =
       ExitOnErr(tokenizeRC(FilteredContents, Opts.IsWindres));
 
@@ -621,6 +627,8 @@ void doRc(std::string Src, std::string Dest, RcOptions &Opts,
   SmallString<128> InputFile(Src);
   llvm::sys::fs::make_absolute(InputFile);
   Params.InputFilePath = InputFile;
+  Params.Script = FilteredContents;
+  Params.CodePages = &CodePages;
 
   switch (Params.CodePage) {
   case CpAcp:
