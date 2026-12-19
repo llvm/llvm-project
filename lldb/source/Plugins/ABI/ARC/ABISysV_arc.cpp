@@ -569,12 +569,12 @@ UnwindPlanSP ABISysV_arc::CreateFunctionEntryUnwindPlan() {
 
 UnwindPlanSP ABISysV_arc::CreateDefaultUnwindPlan() { return nullptr; }
 
-bool ABISysV_arc::RegisterIsVolatile(const RegisterInfo *reg_info) {
+bool ABISysV_arc::RegisterIsVolatile(const RegisterDescriptor *reg_info) {
   if (nullptr == reg_info)
     return false;
 
   // Volatile registers are: r0..r12.
-  uint32_t regnum = reg_info->kinds[eRegisterKindDWARF];
+  uint32_t regnum = reg_info->numbers[eRegisterKindDWARF];
   if (regnum <= 12)
     return true;
 

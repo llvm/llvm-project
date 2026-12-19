@@ -1249,12 +1249,13 @@ UnwindPlanSP ABISysV_hexagon::CreateDefaultUnwindPlan() {
     b = R14 - R15 and R28 are used by the procedure linkage table
     c = R29 - R31 are saved and restored by allocframe() and deallocframe()
 */
-bool ABISysV_hexagon::RegisterIsVolatile(const RegisterInfo *reg_info) {
+bool ABISysV_hexagon::RegisterIsVolatile(const RegisterDescriptor *reg_info) {
   return !RegisterIsCalleeSaved(reg_info);
 }
 
-bool ABISysV_hexagon::RegisterIsCalleeSaved(const RegisterInfo *reg_info) {
-  int reg = ((reg_info->byte_offset) / 4);
+bool ABISysV_hexagon::RegisterIsCalleeSaved(
+    const RegisterDescriptor *reg_info) {
+  uint32_t reg = reg_info->numbers[eRegisterKindDWARF];
 
   bool save = (reg >= 16) && (reg <= 27);
   save |= (reg >= 29) && (reg <= 32);

@@ -1016,7 +1016,7 @@ UnwindPlanSP ABISysV_ppc64::CreateDefaultUnwindPlan() {
   return plan_sp;
 }
 
-bool ABISysV_ppc64::RegisterIsVolatile(const RegisterInfo *reg_info) {
+bool ABISysV_ppc64::RegisterIsVolatile(const RegisterDescriptor *reg_info) {
   return !RegisterIsCalleeSaved(reg_info);
 }
 
@@ -1025,7 +1025,7 @@ bool ABISysV_ppc64::RegisterIsVolatile(const RegisterInfo *reg_info) {
 // "64-bit PowerPC ELF Application Binary Interface Supplement" current version
 // is 2 released 2015 at
 // https://members.openpowerfoundation.org/document/dl/576
-bool ABISysV_ppc64::RegisterIsCalleeSaved(const RegisterInfo *reg_info) {
+bool ABISysV_ppc64::RegisterIsCalleeSaved(const RegisterDescriptor *reg_info) {
   if (reg_info) {
     // Preserved registers are :
     //    r1,r2,r13-r31
@@ -1034,7 +1034,7 @@ bool ABISysV_ppc64::RegisterIsCalleeSaved(const RegisterInfo *reg_info) {
     //    v20-v31 (not yet)
     //    vrsave (not yet)
 
-    const char *name = reg_info->name;
+    const char *name = reg_info->name.c_str();
     if (name[0] == 'r') {
       if ((name[1] == '1' || name[1] == '2') && name[2] == '\0')
         return true;

@@ -576,15 +576,16 @@ UnwindPlanSP ABISysV_loongarch::CreateDefaultUnwindPlan() {
   return plan_sp;
 }
 
-bool ABISysV_loongarch::RegisterIsVolatile(const RegisterInfo *reg_info) {
+bool ABISysV_loongarch::RegisterIsVolatile(const RegisterDescriptor *reg_info) {
   return !RegisterIsCalleeSaved(reg_info);
 }
 
-bool ABISysV_loongarch::RegisterIsCalleeSaved(const RegisterInfo *reg_info) {
+bool ABISysV_loongarch::RegisterIsCalleeSaved(
+    const RegisterDescriptor *reg_info) {
   if (!reg_info)
     return false;
 
-  const char *name = reg_info->name;
+  const char *name = reg_info->name.c_str();
   ArchSpec arch = GetProcessSP()->GetTarget().GetArchitecture();
   uint32_t arch_flags = arch.GetFlags();
   // Floating point registers are only callee saved when using

@@ -55,7 +55,7 @@ public:
 
   lldb::UnwindPlanSP CreateDefaultUnwindPlan() override;
 
-  bool RegisterIsVolatile(const lldb_private::RegisterInfo *reg_info) override;
+  bool RegisterIsVolatile(const lldb_private::RegisterDescriptor *reg_info) override;
 
   bool CallFrameAddressIsValid(lldb::addr_t cfa) override {
     // The CFA must be 128 bit aligned, unless the E ABI is used
@@ -113,7 +113,7 @@ protected:
   void AugmentRegisterInfo(
       std::vector<lldb_private::ParsedRegister> &regs) override;
 
-  bool RegisterIsCalleeSaved(const lldb_private::RegisterInfo *reg_info);
+  bool RegisterIsCalleeSaved(const lldb_private::RegisterDescriptor *reg_info);
 
 private:
   lldb::ValueObjectSP

@@ -1159,7 +1159,7 @@ UnwindPlanSP ABISysV_mips64::CreateDefaultUnwindPlan() {
   return plan_sp;
 }
 
-bool ABISysV_mips64::RegisterIsVolatile(const RegisterInfo *reg_info) {
+bool ABISysV_mips64::RegisterIsVolatile(const RegisterDescriptor *reg_info) {
   return !RegisterIsCalleeSaved(reg_info);
 }
 
@@ -1167,12 +1167,12 @@ bool ABISysV_mips64::IsSoftFloat(uint32_t fp_flag) const {
   return (fp_flag == lldb_private::ArchSpec::eMIPS_ABI_FP_SOFT);
 }
 
-bool ABISysV_mips64::RegisterIsCalleeSaved(const RegisterInfo *reg_info) {
+bool ABISysV_mips64::RegisterIsCalleeSaved(const RegisterDescriptor *reg_info) {
   if (reg_info) {
     // Preserved registers are :
     // r16-r23, r28, r29, r30, r31
 
-    int reg = ((reg_info->byte_offset) / 8);
+    uint32_t reg = reg_info->numbers[eRegisterKindDWARF];
 
     bool save = (reg >= 16) && (reg <= 23);
     save |= (reg >= 28) && (reg <= 31);

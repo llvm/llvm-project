@@ -671,12 +671,12 @@ UnwindPlanSP ABISysV_i386::CreateDefaultUnwindPlan() {
 // According to "Register Usage" in reference document (specified on top of
 // this source file) ebx, ebp, esi, edi and esp registers are preserved i.e.
 // non-volatile i.e. callee-saved on i386
-bool ABISysV_i386::RegisterIsCalleeSaved(const RegisterInfo *reg_info) {
+bool ABISysV_i386::RegisterIsCalleeSaved(const RegisterDescriptor *reg_info) {
   if (!reg_info)
     return false;
 
   // Saved registers are ebx, ebp, esi, edi, esp, eip
-  const char *name = reg_info->name;
+  const char *name = reg_info->name.c_str();
   if (name[0] == 'e') {
     switch (name[1]) {
     case 'b':

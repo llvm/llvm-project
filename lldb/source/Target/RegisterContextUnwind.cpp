@@ -1625,7 +1625,7 @@ RegisterContextUnwind::GetAbstractRegisterLocation(uint32_t lldb_regnum,
         regnum.GetAsKind(*m_thread.GetRegisterContext()->GetSchema(),
                          eRegisterKindLLDB));
     if (reg_info &&
-        abi->GetFallbackRegisterLocation(GetRegisterInfo(eRegisterKindLLDB, reg_info->numbers[eRegisterKindLLDB]), unwindplan_regloc)) {
+        abi->GetFallbackRegisterLocation(reg_info, unwindplan_regloc)) {
       if (!unwindplan_regloc.IsUndefined())
         UNWIND_LOG(
             log,

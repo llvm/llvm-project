@@ -350,9 +350,9 @@ ABIMacOSX_arm64::SetReturnValueObject(lldb::StackFrameSP &frame_sp,
 // We treat x29 as callee preserved also, else the unwinder won't try to
 // retrieve fp saves.
 
-bool ABIMacOSX_arm64::RegisterIsVolatile(const RegisterInfo *reg_info) {
+bool ABIMacOSX_arm64::RegisterIsVolatile(const RegisterDescriptor *reg_info) {
   if (reg_info) {
-    const char *name = reg_info->name;
+    const char *name = reg_info->name.c_str();
 
     // Sometimes we'll be called with the "alternate" name for these registers;
     // recognize them as non-volatile.

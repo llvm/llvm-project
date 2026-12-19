@@ -566,7 +566,7 @@ UnwindPlanSP ABISysV_s390x::CreateDefaultUnwindPlan() {
 }
 
 bool ABISysV_s390x::GetFallbackRegisterLocation(
-    const RegisterInfo *reg_info,
+    const RegisterDescriptor *reg_info,
     UnwindPlan::Row::AbstractRegisterLocation &unwind_regloc) {
   // If a volatile register is being requested, we don't want to forward the
   // next frame's register contents up the stack -- the register is not
@@ -579,17 +579,17 @@ bool ABISysV_s390x::GetFallbackRegisterLocation(
   return false;
 }
 
-bool ABISysV_s390x::RegisterIsVolatile(const RegisterInfo *reg_info) {
+bool ABISysV_s390x::RegisterIsVolatile(const RegisterDescriptor *reg_info) {
   return !RegisterIsCalleeSaved(reg_info);
 }
 
-bool ABISysV_s390x::RegisterIsCalleeSaved(const RegisterInfo *reg_info) {
+bool ABISysV_s390x::RegisterIsCalleeSaved(const RegisterDescriptor *reg_info) {
   if (reg_info) {
     // Preserved registers are :
     //    r6-r13, r15
     //    f8-f15
 
-    const char *name = reg_info->name;
+    const char *name = reg_info->name.c_str();
     if (name[0] == 'r') {
       switch (name[1]) {
       case '6': // r6

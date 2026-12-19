@@ -1953,10 +1953,10 @@ UnwindPlanSP ABISysV_arm::CreateDefaultUnwindPlan() {
 //    d8-d15  preserved       (aka s16-s31, q4-q7)
 //    d16-d31 not preserved   (aka q8-q15)
 
-bool ABISysV_arm::RegisterIsVolatile(const RegisterInfo *reg_info) {
+bool ABISysV_arm::RegisterIsVolatile(const RegisterDescriptor *reg_info) {
   if (reg_info) {
     // Volatile registers are: r0, r1, r2, r3, r9, r12, r13 (aka sp)
-    const char *name = reg_info->name;
+    const char *name = reg_info->name.c_str();
     if (name[0] == 'r') {
       switch (name[1]) {
       case '0':

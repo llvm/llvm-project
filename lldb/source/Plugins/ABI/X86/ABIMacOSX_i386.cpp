@@ -393,7 +393,7 @@ UnwindPlanSP ABIMacOSX_i386::CreateDefaultUnwindPlan() {
   return plan_sp;
 }
 
-bool ABIMacOSX_i386::RegisterIsVolatile(const RegisterInfo *reg_info) {
+bool ABIMacOSX_i386::RegisterIsVolatile(const RegisterDescriptor *reg_info) {
   return !RegisterIsCalleeSaved(reg_info);
 }
 
@@ -408,10 +408,10 @@ bool ABIMacOSX_i386::RegisterIsVolatile(const RegisterInfo *reg_info) {
 //
 // ebx, ebp, esi, edi, esp
 
-bool ABIMacOSX_i386::RegisterIsCalleeSaved(const RegisterInfo *reg_info) {
+bool ABIMacOSX_i386::RegisterIsCalleeSaved(const RegisterDescriptor *reg_info) {
   if (reg_info) {
     // Saved registers are ebx, ebp, esi, edi, esp, eip
-    const char *name = reg_info->name;
+    const char *name = reg_info->name.c_str();
     if (name[0] == 'e') {
       switch (name[1]) {
       case 'b':

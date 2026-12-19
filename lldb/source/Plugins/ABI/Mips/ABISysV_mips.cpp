@@ -970,7 +970,7 @@ UnwindPlanSP ABISysV_mips::CreateDefaultUnwindPlan() {
   return plan_sp;
 }
 
-bool ABISysV_mips::RegisterIsVolatile(const RegisterInfo *reg_info) {
+bool ABISysV_mips::RegisterIsVolatile(const RegisterDescriptor *reg_info) {
   return !RegisterIsCalleeSaved(reg_info);
 }
 
@@ -978,11 +978,11 @@ bool ABISysV_mips::IsSoftFloat(uint32_t fp_flags) const {
   return (fp_flags == lldb_private::ArchSpec::eMIPS_ABI_FP_SOFT);
 }
 
-bool ABISysV_mips::RegisterIsCalleeSaved(const RegisterInfo *reg_info) {
+bool ABISysV_mips::RegisterIsCalleeSaved(const RegisterDescriptor *reg_info) {
   if (reg_info) {
     // Preserved registers are :
     // r16-r23, r28, r29, r30, r31
-    const char *name = reg_info->name;
+    const char *name = reg_info->name.c_str();
 
     if (name[0] == 'r') {
       switch (name[1]) {

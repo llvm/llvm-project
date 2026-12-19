@@ -337,12 +337,12 @@ UnwindPlanSP ABISysV_msp430::CreateDefaultUnwindPlan() {
   return plan_sp;
 }
 
-bool ABISysV_msp430::RegisterIsVolatile(const RegisterInfo *reg_info) {
+bool ABISysV_msp430::RegisterIsVolatile(const RegisterDescriptor *reg_info) {
   return !RegisterIsCalleeSaved(reg_info);
 }
 
-bool ABISysV_msp430::RegisterIsCalleeSaved(const RegisterInfo *reg_info) {
-  int reg = ((reg_info->byte_offset) / 2);
+bool ABISysV_msp430::RegisterIsCalleeSaved(const RegisterDescriptor *reg_info) {
+  uint32_t reg = reg_info->numbers[eRegisterKindDWARF];
 
   bool save = (reg >= 4) && (reg <= 10);
   return save;

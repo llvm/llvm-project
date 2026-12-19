@@ -897,7 +897,7 @@ UnwindPlanSP ABISysV_x86_64::CreateDefaultUnwindPlan() {
   return plan_sp;
 }
 
-bool ABISysV_x86_64::RegisterIsVolatile(const RegisterInfo *reg_info) {
+bool ABISysV_x86_64::RegisterIsVolatile(const RegisterDescriptor *reg_info) {
   return !RegisterIsCalleeSaved(reg_info);
 }
 
@@ -910,10 +910,10 @@ bool ABISysV_x86_64::RegisterIsVolatile(const RegisterInfo *reg_info) {
 // 2012-07-02 at http://refspecs.linuxfoundation.org/elf/x86-64-abi-0.99.pdf
 // It's being revised & updated at https://github.com/hjl-tools/x86-psABI/
 
-bool ABISysV_x86_64::RegisterIsCalleeSaved(const RegisterInfo *reg_info) {
+bool ABISysV_x86_64::RegisterIsCalleeSaved(const RegisterDescriptor *reg_info) {
   if (!reg_info)
     return false;
-  assert(reg_info->name != nullptr && "unnamed register?");
+  assert(!reg_info->name.empty() && "unnamed register?");
   std::string Name = std::string(reg_info->name);
   bool IsCalleeSaved =
       llvm::StringSwitch<bool>(Name)
