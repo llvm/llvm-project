@@ -91,6 +91,10 @@ static bool runIndirectBranchTracking(MachineFunction &MF) {
       if (F.hasFnAttribute("interrupt"))
         continue;
 
+      // NoCfCheck means the function wants no entry landing pad.
+      if (F.hasFnAttribute(Attribute::NoCfCheck))
+        continue;
+
       if (F.hasAddressTaken() || !F.hasLocalLinkage()) {
         emitLpad(MBB, TII, FixedLabel);
         if (MF.getAlignment() < LpadAlign)

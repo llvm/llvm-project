@@ -30382,6 +30382,11 @@ SDValue RISCVTargetLowering::LowerCall(CallLoweringInfo &CLI,
   // Emit the call.
   SDVTList NodeTys = DAG.getVTList(MVT::Other, MVT::Glue);
 
+  // NoCfCheck exempts a call from branch protection. Use software guarded
+  // branches if applicable.
+  bool HasNoCfCheck =
+      CLI.CB && CLI.CB->getAttributes().hasFnAttr(Attribute::NoCfCheck);
+
   // Tail calls need software guarded branch (X7) when cf-protection-branch is
   // active: PseudoTAIL expands to JALR X0, X6, 0 which lpad rejects, while
   // PseudoTAILX7 expands to JALR X0, X7, 0 which lpad accepts.
@@ -30389,10 +30394,12 @@ SDValue RISCVTargetLowering::LowerCall(CallLoweringInfo &CLI,
   // PseudoCALL uses X1 (JALR X1, X1, 0) which lpad accepts as a return address.
   bool NeedSWGuardedTail =
       MF.getInfo<RISCVMachineFunctionInfo>()->hasCFProtectionBranch() &&
-      IsDirectCall;
+      (IsDirectCall || HasNoCfCheck);
   bool NeedSWGuardedCall =
-      NeedSWGuardedTail &&
-      getTargetMachine().getCodeModel() == CodeModel::Large;
+      MF.getInfo<RISCVMachineFunctionInfo>()->hasCFProtectionBranch() &&
+      ((IsDirectCall &&
+        getTargetMachine().getCodeModel() == CodeModel::Large) ||
+       (!IsDirectCall && HasNoCfCheck));
 
   // Use special pseudo for returns_twice calls (e.g., setjmp) when
   // cf-protection-branch is enabled, to ensure LPAD is inserted after the call.
