@@ -100,6 +100,23 @@ TEST(IncludeCleaner, StdlibUnused) {
               ElementsAre(Pointee(writtenInclusion("<queue>"))));
 }
 
+TEST(IncludeCleaner, FreestandingUsesProjectDeclaration) {
+  TestTU TU = TestTU::withCode(R"cpp(
+    #include "memory.h"
+    void use() { memcpy(nullptr, nullptr, 0); }
+  )cpp");
+  TU.Filename = "src/main.cpp";
+  TU.AdditionalFiles["include/memory.h"] =
+      guard("void *memcpy(void *, const void *, decltype(sizeof(0)));");
+  TU.ExtraArgs.push_back("-ffreestanding");
+  TU.ExtraArgs.push_back("-I" + testPath("include"));
+
+  ParsedAST AST = TU.build();
+  IncludeCleanerFindings Findings = computeIncludeCleanerFindings(AST);
+  EXPECT_THAT(Findings.MissingIncludes, IsEmpty());
+  EXPECT_THAT(Findings.UnusedIncludes, IsEmpty());
+}
+
 TEST(IncludeCleaner, GetUnusedHeaders) {
   llvm::StringLiteral MainFile = R"cpp(
     #include "a.h"

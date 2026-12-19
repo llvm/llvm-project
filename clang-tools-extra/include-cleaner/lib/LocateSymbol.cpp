@@ -45,11 +45,15 @@ Hints declHints(const Decl *D) {
   return Hints::CompleteSymbol;
 }
 
-std::vector<Hinted<SymbolLocation>> locateDecl(const Decl &D) {
+std::vector<Hinted<SymbolLocation>> locateDecl(const Decl &D,
+                                               const LangOptions &LO) {
   std::vector<Hinted<SymbolLocation>> Result;
   // FIXME: Should we also provide physical locations?
-  if (auto SS = tooling::stdlib::Recognizer()(&D))
-    return {{*SS, Hints::CompleteSymbol}};
+  if (auto SS = tooling::stdlib::Recognizer()(&D)) {
+    if (!LO.Freestanding)
+      return {{*SS, Hints::CompleteSymbol}};
+    Result.push_back({*SS, Hints::CompleteSymbol});
+  }
   // FIXME: Signal foreign decls, e.g. a forward declaration not owned by a
   // library. Some useful signals could be derived by checking the DeclContext.
   // Most incidental forward decls look like:
@@ -63,11 +67,17 @@ std::vector<Hinted<SymbolLocation>> locateDecl(const Decl &D) {
 }
 
 std::vector<Hinted<SymbolLocation>> locateMacro(const Macro &M,
-                                                const tooling::stdlib::Lang L) {
+                                                const tooling::stdlib::Lang L,
+                                                const LangOptions &LO) {
+  std::vector<Hinted<SymbolLocation>> Result;
   // FIXME: Should we also provide physical locations?
-  if (auto SS = tooling::stdlib::Symbol::named("", M.Name->getName(), L))
-    return {{*SS, Hints::CompleteSymbol}};
-  return {{M.Definition, Hints::CompleteSymbol}};
+  if (auto SS = tooling::stdlib::Symbol::named("", M.Name->getName(), L)) {
+    if (!LO.Freestanding)
+      return {{*SS, Hints::CompleteSymbol}};
+    Result.push_back({*SS, Hints::CompleteSymbol});
+  }
+  Result.push_back({M.Definition, Hints::CompleteSymbol});
+  return Result;
 }
 } // namespace
 
@@ -77,9 +87,9 @@ std::vector<Hinted<SymbolLocation>> locateSymbol(const Symbol &S,
                                          : tooling::stdlib::Lang::CXX;
   switch (S.kind()) {
   case Symbol::Declaration:
-    return locateDecl(S.declaration());
+    return locateDecl(S.declaration(), LO);
   case Symbol::Macro:
-    return locateMacro(S.macro(), L);
+    return locateMacro(S.macro(), L, LO);
   }
   llvm_unreachable("Unknown Symbol::Kind enum");
 }
