@@ -132,6 +132,15 @@ Error Builder::addModule(Module *M) {
   collectUsedGlobalVariables(*M, UsedV, /*CompilerUsed=*/true);
   SmallPtrSet<GlobalValue *, 4> Used(llvm::from_range, UsedV);
 
+  // ModuleSymbolTable::addModule reads the code model from the module flags
+  // to decide whether to add _GLOBAL_OFFSET_TABLE_ on ELF. M may be lazily
+  // loaded (e.g. when upgrading bitcode from another producer), so load the
+  // module metadata first. Otherwise the symbol table we build here won't
+  // match the one LTO builds later from the materialized module.
+  if (TT.isOSBinFormatELF())
+    if (auto E = M->materializeMetadata())
+      return E;
+
   ModuleSymbolTable Msymtab;
   Msymtab.addModule(M);
 
@@ -153,8 +162,6 @@ Error Builder::addModule(Module *M) {
   }
 
   if (TT.isOSBinFormatELF()) {
-    if (auto E = M->materializeMetadata())
-      return E;
     if (NamedMDNode *N = M->getNamedMetadata("llvm.dependent-libraries")) {
       for (MDNode *MDOptions : N->operands()) {
         const auto OperandStr =
