@@ -1813,8 +1813,7 @@ bool PeepholeOptimizer::run(MachineFunction &MF) {
         for (const MachineOperand &MO : MI->operands()) {
           // Visit all operands: definitions can be implicit or explicit.
           if (MO.isReg() && MO.isDef()) {
-            // $esp and $rsp are different regs, but a def of one clobbers the
-            // other.
+            // A def also clobbers any overlapping sub- or super-register.
             invalidateNAPhysCopies(MO.getReg(), *MI, NAPhysToVirtMIs);
           } else if (MO.isRegMask()) {
             const uint32_t *RegMask = MO.getRegMask();
