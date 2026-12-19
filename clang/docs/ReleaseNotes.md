@@ -585,6 +585,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 ### Removed Compiler Flags
 
+- The compiler flag `-fsanitize-type-outline-instrumentation` (and `-fno` derivative) has been removed.
+  TypeSanitizer no longer supports inserting inline instrumentation.
+
 ### Attribute Changes in Clang
 
 - Clang now supports `[[gnu::structural_type]]`
