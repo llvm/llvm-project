@@ -2989,7 +2989,8 @@ bool SchedBoundary::checkHazard(SUnit *SU) {
     return true;
   }
 
-  unsigned uops = SchedModel->getNumMicroOps(SU->getInstr());
+  const MCSchedClassDesc *SC = DAG->getSchedClass(SU);
+  unsigned uops = SchedModel->getNumMicroOps(SU->getInstr(), SC);
   if ((CurrMOps > 0) && (CurrMOps + uops > SchedModel->getIssueWidth())) {
     LLVM_DEBUG(dbgs().indent(2) << "hazard:  " << *SU << " uops=" << uops
                                 << ", CurrMOps = " << CurrMOps << ", "
@@ -2999,15 +3000,14 @@ bool SchedBoundary::checkHazard(SUnit *SU) {
   }
 
   if (CurrMOps > 0 &&
-      ((isTop() && SchedModel->mustBeginGroup(SU->getInstr())) ||
-       (!isTop() && SchedModel->mustEndGroup(SU->getInstr())))) {
+      ((isTop() && SchedModel->mustBeginGroup(SU->getInstr(), SC)) ||
+       (!isTop() && SchedModel->mustEndGroup(SU->getInstr(), SC)))) {
     LLVM_DEBUG(dbgs().indent(2) << "hazard: " << *SU << " must "
                                 << (isTop() ? "begin" : "end") << " group\n");
     return true;
   }
 
   if (SchedModel->hasInstrSchedModel() && SU->hasReservedResource) {
-    const MCSchedClassDesc *SC = DAG->getSchedClass(SU);
     for (const MCWriteProcResEntry &PE :
           make_range(SchedModel->getWriteProcResBegin(SC),
                      SchedModel->getWriteProcResEnd(SC))) {
@@ -3225,7 +3225,7 @@ void SchedBoundary::bumpNode(SUnit *SU) {
   // checkHazard should prevent scheduling multiple instructions per cycle that
   // exceed the issue width.
   const MCSchedClassDesc *SC = DAG->getSchedClass(SU);
-  unsigned IncMOps = SchedModel->getNumMicroOps(SU->getInstr());
+  unsigned IncMOps = SchedModel->getNumMicroOps(SU->getInstr(), SC);
   assert(
       (CurrMOps == 0 || (CurrMOps + IncMOps) <= SchedModel->getIssueWidth()) &&
       "Cannot schedule this instruction's MicroOps in the current cycle.");
@@ -3370,8 +3370,8 @@ void SchedBoundary::bumpNode(SUnit *SU) {
   // This must be done after NextCycle has been adjust for all other stalls.
   // Calling bumpCycle(X) will reduce CurrMOps by one issue group and set
   // currCycle to X.
-  if ((isTop() &&  SchedModel->mustEndGroup(SU->getInstr())) ||
-      (!isTop() && SchedModel->mustBeginGroup(SU->getInstr()))) {
+  if ((isTop() && SchedModel->mustEndGroup(SU->getInstr(), SC)) ||
+      (!isTop() && SchedModel->mustBeginGroup(SU->getInstr(), SC))) {
     LLVM_DEBUG(dbgs() << "  Bump cycle to " << (isTop() ? "end" : "begin")
                       << " group\n");
     bumpCycle(++NextCycle);
