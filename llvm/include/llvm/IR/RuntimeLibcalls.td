@@ -798,7 +798,7 @@ def MEMCPY : RuntimeLibcall<Ptr, [Ptr, Ptr, SizeT]> {
   let FnAttrs = CommonFnAttrs;
   let Memory = ArgMemOnly;
   let ParamAttrs = [[NoAlias, Returned, WriteOnly],
-                    [NoAlias, ReadOnly]];
+                    [NoAlias, ReadOnly, CapturesNone]];
 }
 
 def MEMCPY_CHK : RuntimeLibcall<Ptr, [Ptr, Ptr, SizeT, SizeT]> {
@@ -810,7 +810,7 @@ def MEMCPY_CHK : RuntimeLibcall<Ptr, [Ptr, Ptr, SizeT, SizeT]> {
 def MEMMOVE : RuntimeLibcall<Ptr, [Ptr, Ptr, SizeT]> {
   let FnAttrs = CommonFnAttrs;
   let Memory = ArgMemOnly;
-  let ParamAttrs = [[Returned, WriteOnly], [ReadOnly]];
+  let ParamAttrs = [[Returned, WriteOnly], ReadPtrAttrs];
 }
 
 def MEMMOVE_CHK : RuntimeLibcall<Ptr, [Ptr, Ptr, SizeT, SizeT]> {
@@ -841,7 +841,7 @@ class VoidMemCpyLibcall<int alignment = 0>
   let FnAttrs = CommonFnAttrs;
   let Memory = ArgMemOnly;
   let ParamAttrs = [!listconcat([NoAlias, WriteOnly], Align),
-                    !listconcat([NoAlias, ReadOnly], Align)];
+                    !listconcat([NoAlias, ReadOnly, CapturesNone], Align)];
 }
 
 class VoidMemMoveLibcall<int alignment = 0>
@@ -850,7 +850,7 @@ class VoidMemMoveLibcall<int alignment = 0>
   let FnAttrs = CommonFnAttrs;
   let Memory = ArgMemOnly;
   let ParamAttrs = [!listconcat([WriteOnly], Align),
-                    !listconcat([ReadOnly], Align)];
+                    !listconcat(ReadPtrAttrs, Align)];
 }
 
 class VoidMemSetLibcall<list<FuncArgType> ArgTypes, int alignment = 0>
@@ -1160,13 +1160,14 @@ defvar SCFnAttrs = !listconcat([]<Attr>, CommonFnAttrs, [SMCompatible]);
 def SC_MEMCPY : RuntimeLibcall<Ptr, [Ptr, Ptr, SizeT]> {
   let FnAttrs = SCFnAttrs;
   let Memory = ArgMemOnly;
-  let ParamAttrs = [[NoAlias, Returned, WriteOnly], [NoAlias, ReadOnly]];
+  let ParamAttrs = [[NoAlias, Returned, WriteOnly],
+                    [NoAlias, ReadOnly, CapturesNone]];
 }
 
 def SC_MEMMOVE : RuntimeLibcall<Ptr, [Ptr, Ptr, SizeT]> {
   let FnAttrs = SCFnAttrs;
   let Memory = ArgMemOnly;
-  let ParamAttrs = [[Returned, WriteOnly], [ReadOnly]];
+  let ParamAttrs = [[Returned, WriteOnly], ReadPtrAttrs];
 }
 
 def SC_MEMSET : RuntimeLibcall<Ptr, [Ptr, Int, SizeT]> {
