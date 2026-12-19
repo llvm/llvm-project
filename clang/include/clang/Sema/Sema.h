@@ -8941,7 +8941,8 @@ public:
                               bool IsDrop);
   /// If \p E, the operand of `rel` or `drp`, names a by-value parameter that
   /// its caller destroys, mark the move constructor CodeGen moves it with.
-  void markSafeCxxCallerDestroyedParamMove(Expr *E, SourceLocation Loc);
+  /// Returns whether \p E is moved from in this way.
+  bool markSafeCxxCallerDestroyedParamMove(Expr *E, SourceLocation Loc);
 
   /// Safe C++: apply '= trivial' to \p D, a destructor (which then runs no
   /// code, not even for members, and leaves its class trivially
@@ -9461,7 +9462,9 @@ public:
     /// The user-defined relocation constructor runs.
     UserDefined,
     /// The type is pinned: its relocation constructor is deleted, or a
-    /// subobject's is.
+    /// subobject's is, or it is or holds a class written without the safety
+    /// feature that is not trivially copyable (see
+    /// isSafeCxxLegacyClassForRelocation).
     Deleted,
   };
   /// \p Pinned, when given, is set to the declaration responsible for a
@@ -9469,6 +9472,12 @@ public:
   /// type is pinned.
   SafeCxxRelocation getSafeCxxRelocation(QualType T,
                                          const Decl **Pinned = nullptr);
+  /// Safe C++: whether \p RD is a class defined where the safety feature is
+  /// off that is not trivially copyable. Such a class was written for C++'s
+  /// moves and may point into itself (a string with a small buffer, a
+  /// container whose nodes point at a header inside the object), so its
+  /// bytes can't be relocated.
+  bool isSafeCxxLegacyClassForRelocation(const CXXRecordDecl *RD) const;
 
   /// Safe C++: build `cpy x`, a copy of \p E as a new prvalue, marked as
   /// requested (ParenExpr::isSafeCxxCpy).

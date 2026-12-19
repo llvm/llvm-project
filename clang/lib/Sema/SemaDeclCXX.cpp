@@ -10558,6 +10558,20 @@ bool SpecialMemberDeletionInfo::shouldDeleteForField(FieldDecl *FD) {
   if (inUnion() && shouldDeleteForVariantPtrAuthMember(FD))
     return true;
 
+  // Safe C++: a mutable borrow is unique. A memberwise copy would leave two
+  // usable borrows of one object, and so would a move, which does not end
+  // its source. A class with such a member (or a choice with such a payload)
+  // has none of the four; its objects are relocated.
+  if (CSM != CXXSpecialMemberKind::DefaultConstructor &&
+      CSM != CXXSpecialMemberKind::Destructor && FieldType->isBorrowType() &&
+      !FieldType->getPointeeType().isConstQualified()) {
+    if (Diagnose)
+      S.Diag(FD->getLocation(), diag::note_deleted_special_member_mutable_borrow)
+          << (IsAssignment ? 1 : 0) << isMove() << MD->getParent() << FD
+          << FD->getType();
+    return true;
+  }
+
   if (CSM == CXXSpecialMemberKind::DefaultConstructor) {
     // For a default constructor, all references must be initialized in-class
     // and, if a union, it must have a non-const member.

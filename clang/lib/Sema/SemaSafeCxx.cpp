@@ -1324,7 +1324,7 @@ bool Sema::checkSafeCxxOwnedPlace(const Expr *E, SourceLocation OpLoc,
   }
 }
 
-void Sema::markSafeCxxCallerDestroyedParamMove(Expr *E, SourceLocation Loc) {
+bool Sema::markSafeCxxCallerDestroyedParamMove(Expr *E, SourceLocation Loc) {
   // A by-value parameter whose caller destroys it (its class was completed
   // without safety) can't be relocated out of: the caller would destroy it
   // again. CodeGen moves from it instead
@@ -1334,18 +1334,20 @@ void Sema::markSafeCxxCallerDestroyedParamMove(Expr *E, SourceLocation Loc) {
   const auto *PVD = DRE ? dyn_cast<ParmVarDecl>(DRE->getDecl()) : nullptr;
   if (!PVD || PVD->getType()->isReferenceType() ||
       PVD->getType()->isDependentType())
-    return;
+    return false;
   auto *RD = PVD->getType()->getAsCXXRecordDecl();
   if (!RD || !RD->hasDefinition())
-    return;
+    return false;
   RD = RD->getDefinition();
   if (RD->isParamDestroyedInCallee() || !RD->hasNonTrivialDestructor() ||
       QualType(Context.getCanonicalTagType(RD)).isTriviallyCopyableType(Context))
-    return;
+    return false;
   CXXConstructorDecl *Move = LookupMovingConstructor(RD, 0);
-  if (Move && Move->isMoveConstructor() && !Move->isDeleted() &&
-      Move->getNumParams() == 1)
-    MarkFunctionReferenced(Loc, Move);
+  if (!Move || !Move->isMoveConstructor() || Move->isDeleted() ||
+      Move->getNumParams() != 1)
+    return false;
+  MarkFunctionReferenced(Loc, Move);
+  return true;
 }
 
 ExprResult Sema::BuildSafeCxxRelocation(SourceLocation OpLoc, Expr *E,
@@ -1365,7 +1367,7 @@ ExprResult Sema::BuildSafeCxxRelocation(SourceLocation OpLoc, Expr *E,
                                  CurFPFeatureOverrides());
   if (!checkSafeCxxOwnedPlace(E, OpLoc, IsDrop))
     return ExprError();
-  markSafeCxxCallerDestroyedParamMove(E, OpLoc);
+  bool MovedFrom = markSafeCxxCallerDestroyedParamMove(E, OpLoc);
 
   QualType T = E->getType();
   if (IsDrop)
@@ -1376,12 +1378,29 @@ ExprResult Sema::BuildSafeCxxRelocation(SourceLocation OpLoc, Expr *E,
     return ExprError(Diag(OpLoc, diag::err_safecxx_rel_array)
                      << T << E->getSourceRange());
   const Decl *Pinned = nullptr;
-  if (getSafeCxxRelocation(T, &Pinned) == SafeCxxRelocation::Deleted) {
+  // A parameter that is moved from with its move constructor is not
+  // relocated.
+  if (!MovedFrom &&
+      getSafeCxxRelocation(T, &Pinned) == SafeCxxRelocation::Deleted) {
+    const CXXRecordDecl *Own =
+        Context.getBaseElementType(T)->getAsCXXRecordDecl();
+    if (Own && Pinned == Own->getDefinition() &&
+        isSafeCxxLegacyClassForRelocation(Own->getDefinition())) {
+      Diag(OpLoc, diag::err_safecxx_rel_legacy)
+          << T.getUnqualifiedType() << E->getSourceRange();
+      return ExprError();
+    }
     Diag(OpLoc, diag::err_safecxx_rel_pinned)
         << T.getUnqualifiedType() << E->getSourceRange();
-    if (const auto *FD = dyn_cast_or_null<FieldDecl>(Pinned))
+    if (const auto *FD = dyn_cast_or_null<FieldDecl>(Pinned)) {
+      const CXXRecordDecl *FieldClass =
+          Context.getBaseElementType(FD->getType())->getAsCXXRecordDecl();
+      bool Legacy = FieldClass && FieldClass->hasDefinition() &&
+                    isSafeCxxLegacyClassForRelocation(
+                        FieldClass->getDefinition());
       Diag(FD->getLocation(), diag::note_safecxx_pinned)
-          << 1 << FD << FD->getType();
+          << (Legacy ? 3 : 1) << FD << FD->getType();
+    }
     else if (const auto *RD = dyn_cast_or_null<CXXRecordDecl>(Pinned)) {
       // Point at the base specifier of the relocated class.
       SourceLocation Loc = RD->getLocation();
@@ -3497,13 +3516,31 @@ bool Sema::CheckSafeCxxRelocationConstructor(FunctionDecl *FD) {
   return false;
 }
 
+bool Sema::isSafeCxxLegacyClassForRelocation(const CXXRecordDecl *RD) const {
+  // Closures, and the tuples and arrays the implementation declares, have
+  // no definition of their own to be legacy; their members are looked at.
+  if (RD->isImplicit() || RD->isLambda() || RD->getLocation().isInvalid())
+    return false;
+  if (const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD);
+      Spec && Spec->getSpecializedTemplate()->isImplicit())
+    return false;
+  return !isSafeCxxSafetyOn(RD->getLocation()) && !RD->isTriviallyCopyable();
+}
+
 Sema::SafeCxxRelocation Sema::getSafeCxxRelocation(QualType T,
                                                   const Decl **Pinned) {
   T = Context.getBaseElementType(T);
   const auto *RD = T->getAsCXXRecordDecl();
-  if (!RD || !RD->hasDefinition() || T->isDependentType())
+  // An 'unsafe'-qualified object is relocated as bytes on its author's word.
+  if (!RD || !RD->hasDefinition() || T->isDependentType() ||
+      isUnsafeQualified(T))
     return SafeCxxRelocation::Trivial;
   RD = RD->getDefinition();
+  if (isSafeCxxLegacyClassForRelocation(RD)) {
+    if (Pinned)
+      *Pinned = RD;
+    return SafeCxxRelocation::Deleted;
+  }
 
   // A declared relocation constructor decides, unless it is defaulted.
   DeclarationName Name =

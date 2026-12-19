@@ -1198,6 +1198,16 @@ void CXXRecordDecl::addedMember(Decl *D) {
         data().DefaultedCopyConstructorIsDeleted = true;
     }
 
+    // [Safe C++] A mutable borrow is unique, so a class that holds one has
+    // no implicit copy or move (Sema::ShouldDeleteSpecialMember gives the
+    // reason when one is asked for).
+    if (T->isBorrowType() && !T->getPointeeType().isConstQualified()) {
+      data().DefaultedCopyConstructorIsDeleted = true;
+      data().DefaultedMoveConstructorIsDeleted = true;
+      data().NeedOverloadResolutionForCopyAssignment = true;
+      data().NeedOverloadResolutionForMoveAssignment = true;
+    }
+
     if (isUnion() && !Field->isMutable()) {
       if (Field->hasInClassInitializer())
         data().HasUninitializedFields = false;

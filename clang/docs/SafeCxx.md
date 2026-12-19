@@ -199,7 +199,13 @@ parameter, and adding an outlives constraint.
   and an interface can't declare a method with the interface's own name. An
   interface declared in a class template (`std2::from<T>::conv`) serves as an
   interface template.
+- `mut` before a conditional expression does not reach an overloaded
+  operator in one of its operands: write `(c ? mut *a : mut *b) = 1` and
+  `c ? ^mut *a : ^mut *b` for boxes `a` and `b`, not `mut (c ? *a : *b) = 1`.
 - The Microsoft ABI is not supported for the new function and borrow types.
+- C++26 contracts are not available. Reflection (`-freflection`) is kept
+  from clashing with the borrow syntax (`T^^` in a type is a borrow of a
+  borrow), but is untested with the new types.
 - clang-format does not parse the new syntax.
 
 ## Differences from the proposal
@@ -212,6 +218,14 @@ purpose. The main ones:
 - Relocation is always a bitwise move, and the callee destroys by-value
   parameters of class types defined under the feature.
 - A class that holds a borrow must declare a lifetime parameter for it.
+- A class that holds a mutable borrow has no implicit copy or move; its
+  objects are relocated with `rel`.
+- `rel` of a class defined without the safety feature is an error unless the
+  class is trivially copyable, and so is `rel` of a class that holds one:
+  such a class may point into itself (a `std::string` with a short value
+  does), and relocation copies bytes. Move it with `std::move`, or qualify
+  the object or member `unsafe` if its bytes can be relocated. A by-value
+  parameter of such a class is moved from with its move constructor.
 - Writing an element of an uninitialized array is an error.
 - Template lifetime parameters follow the proposal's "Post-submission
   developments" section; `typename T+` is accepted and means `typename T`.

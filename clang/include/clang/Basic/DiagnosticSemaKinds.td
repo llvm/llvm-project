@@ -4333,7 +4333,15 @@ def err_safecxx_rel_pinned : Error<
   "cannot relocate an object of type %0, which is pinned">;
 def note_safecxx_pinned : Note<
   "%select{its relocation constructor is deleted here|"
-  "member %1 has pinned type %2|base class %2 is pinned}0">;
+  "member %1 has pinned type %2|base class %2 is pinned|"
+  "member %1 has type %2, a class defined without the safety feature that "
+  "is not trivially copyable; qualify the member 'unsafe' if its bytes can "
+  "be relocated}0">;
+def err_safecxx_rel_legacy : Error<
+  "cannot relocate an object of type %0: the class is defined without the "
+  "safety feature and is not trivially copyable, so it may point into "
+  "itself; move it with 'std::move', or qualify the object 'unsafe' if its "
+  "bytes can be relocated">;
 def err_safecxx_rel_builtin_pointer : Error<
   "first argument to '%select{__rel_read|__rel_write}0' must be a pointer to "
   "%select{an|a non-const}0 object type that is not an array (have %1)">;
@@ -6878,6 +6886,10 @@ def note_deleted_default_ctor_all_const : Note<
 def note_deleted_copy_ctor_rvalue_reference : Note<
   "copy constructor of %0 is implicitly deleted because field %1 is of "
   "rvalue reference type %2">;
+def note_deleted_special_member_mutable_borrow : Note<
+  "%select{copy|move}1 %select{constructor|assignment operator}0 of %2 is "
+  "implicitly deleted because field %3 is of mutable borrow type %4, which "
+  "cannot be copied; relocate the object with 'rel'">;
 def note_deleted_copy_user_declared_move : Note<
   "copy %select{constructor|assignment operator}0 is implicitly deleted because"
   " %1 has a user-declared move %select{constructor|assignment operator}2">;
