@@ -172,7 +172,7 @@ bool ABISysV_ppc64::PrepareTrivialCall(Thread &thread, addr_t sp,
 
   // Write TOC pointer onto the stack.
   uint64_t stack_offset;
-  if (GetByteOrder() == lldb::eByteOrderLittle)
+  if (GetProcessSP()->GetTarget().GetArchitecture().UsesPPC64ELFv2())
     stack_offset = 24;
   else
     stack_offset = 40;
@@ -258,7 +258,7 @@ bool ABISysV_ppc64::GetArgumentValues(Thread &thread, ValueList &values) const {
     return false;
 
   uint64_t stack_offset;
-  if (GetByteOrder() == lldb::eByteOrderLittle)
+  if (GetProcessSP()->GetTarget().GetArchitecture().UsesPPC64ELFv2())
     stack_offset = 32;
   else
     stack_offset = 48;
