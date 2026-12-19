@@ -262,32 +262,28 @@ static bool isDimBoundaryChecked(VectorTransferOpInterface xferOp,
   return std::min(memRank, vecRank) <= 2 || memrefDim == memRank - 1;
 }
 
-// Returns true if the mask of `xferMask` disables the same lanes of `xferOp`
-// as the boundary check of an nd block access.
+// Returns true if the boundary check of an nd block access already masks
+// everything the mask of `xferMask` does, so the mask can be dropped.
 //
-// This is the condition for replacing the mask with the boundary check. The
-// boundary check accesses every in-bounds lane and skips every out-of-bounds
-// one (a load fills them with zero), but only along the dims it covers (see
-// isDimBoundaryChecked). So the mask must not disable an in-bounds lane, and
-// may disable lanes only along those dims. Enabled lanes need no check: the
-// transfer guarantees they are in bounds, or, while `in_bounds` exists, pads
-// them like disabled lanes.
+// Both mask a box. For an 8x16 tile at [%i, %j] of a dynamic 2D memref:
 //
-// For a mask dimension covering memref dimension `d`, the in-bounds lanes are
-// the first `dim(d) - indices[d]`, and the mask enables the first
-// `numEnabled`. The dimension is fine if `numEnabled` covers the whole
-// dimension, or, as proven by ValueBounds, at least the in-bounds lanes. This
-// is typically a mask computed from the bounds:
-//
-//   %n = memref.dim %src, %c1
-//   %r = arith.subi %n, %j
-//   %m = vector.create_mask %c8, %r : vector<8x16xi1>
+//   %m0 = memref.dim %src, %c0
+//   %m1 = memref.dim %src, %c1
+//   %rows = arith.subi %m0, %i
+//   %cols = arith.subi %m1, %j
+//   %m = vector.create_mask %rows, %cols : vector<8x16xi1>
 //   %v = vector.mask %m {
 //     vector.transfer_read %src[%i, %j], %cst
-//       : memref<64x?xf32>, vector<8x16xf32>
+//       : memref<?x?xf32>, vector<8x16xf32>
 //   } : vector<8x16xi1> -> vector<8x16xf32>
 //
-// or, after tiling, a mask sized by the tile of a subview read at index 0.
+// the mask keeps the first %rows rows and %cols columns, and the boundary check
+// keeps the first `%m0 - %i` rows and `%m1 - %j` columns. Along each dim, the
+// mask must keep the whole dim, or at least its in-bounds part (proven by
+// ValueBounds) along a dim the boundary check covers (see
+// isDimBoundaryChecked). Elements the mask keeps past the bounds need no check:
+// the transfer guarantees there are none, or, while `in_bounds` exists, pads
+// them.
 static bool disablesSameLanesAsBoundaryCheck(VectorTransferOpInterface xferOp,
                                              TransferMask &xferMask) {
   Value mask = xferMask.getMask();
@@ -303,7 +299,7 @@ static bool disablesSameLanesAsBoundaryCheck(VectorTransferOpInterface xferOp,
   AffineMap diffMap = AffineMap::get(2, 0, d0 - d1);
   for (auto [numEnabled, dimSize, memrefDim] :
        llvm::zip_equal(*enabledSizes, maskShape, xferMask.maskDimToMemrefDim)) {
-    // The mask enables the whole dimension, so it disables no lane.
+    // The mask keeps the whole dim, so it masks nothing along it.
     std::optional<int64_t> constNumEnabled = getConstantIntValue(numEnabled);
     if (constNumEnabled && *constNumEnabled >= dimSize)
       continue;
