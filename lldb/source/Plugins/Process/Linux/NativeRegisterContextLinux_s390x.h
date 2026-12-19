@@ -12,6 +12,7 @@
 #define lldb_NativeRegisterContextLinux_s390x_h
 
 #include "Plugins/Process/Linux/NativeRegisterContextLinux.h"
+#include "Plugins/Register/Native/NativeRegisterContextRegisterInfo.h"
 #include "lldb/Register/S390X/ID.h"
 #include <asm/ptrace.h>
 
@@ -20,7 +21,8 @@ namespace process_linux {
 
 class NativeProcessLinux;
 
-class NativeRegisterContextLinux_s390x : public NativeRegisterContextLinux {
+class NativeRegisterContextLinux_s390x : public NativeRegisterContextLinux,
+      public virtual NativeRegisterContextRegisterInfo {
 public:
   NativeRegisterContextLinux_s390x(const ArchSpec &target_arch,
                                    NativeThreadProtocol &native_thread);

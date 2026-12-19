@@ -9,7 +9,8 @@
 #ifndef lldb_NativeRegisterContextLinux_h
 #define lldb_NativeRegisterContextLinux_h
 
-#include "Plugins/Register/Native/NativeRegisterContextRegisterInfo.h"
+#include "lldb/Register/UnixBuffers.h"
+#include "lldb/Host/common/NativeRegisterContext.h"
 #include "lldb/Host/common/NativeThreadProtocol.h"
 #include "lldb/Target/MemoryTagManager.h"
 #include "llvm/Support/Error.h"
@@ -20,8 +21,7 @@ namespace process_linux {
 
 class NativeThreadLinux;
 
-class NativeRegisterContextLinux
-    : public virtual NativeRegisterContextRegisterInfo {
+class NativeRegisterContextLinux : public virtual NativeRegisterContext {
 public:
   // These static methods are implemented individual
   // NativeRegisterContextLinux_* subclasses.  The implementations can't collide
@@ -84,7 +84,7 @@ protected:
   // class initializer on abstract class (even though it is never used). It can
   // be deleted once we move to gcc>=7.0.
   NativeRegisterContextLinux(NativeThreadProtocol &thread)
-      : NativeRegisterContextRegisterInfo(thread, nullptr) {}
+      : NativeRegisterContext(thread) {}
 
   lldb::ByteOrder GetByteOrder() const;
 
@@ -110,7 +110,7 @@ protected:
   virtual void *GetGPRBuffer() = 0;
 
   virtual size_t GetGPRSize() const {
-    return GetRegisterInfoInterface().GetGPRSize();
+    return GetBufferSize(registers::unix_buffers::GPR);
   }
 
   virtual void *GetFPRBuffer() = 0;

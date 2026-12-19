@@ -12,6 +12,7 @@
 #define lldb_NativeRegisterContextLinux_arm64_h
 
 #include "Plugins/Process/Linux/NativeRegisterContextLinux.h"
+#include "Plugins/Register/Native/NativeRegisterContextRegisterInfo.h"
 #include "Plugins/Process/Utility/LinuxPTraceDefines_arm64sve.h"
 #include "Plugins/Register/Native/NativeRegisterContextDBReg_arm64.h"
 #include "Register/Common/RegisterInfo_arm64.h"
@@ -25,8 +26,13 @@ class NativeProcessLinux;
 
 class NativeRegisterContextLinux_arm64
     : public NativeRegisterContextLinux,
+      public virtual NativeRegisterContextRegisterInfo,
       public NativeRegisterContextDBReg_arm64 {
 public:
+  size_t GetGPRSize() const override {
+    return GetRegisterInfoInterface().GetGPRSize();
+  }
+
   NativeRegisterContextLinux_arm64(
       const ArchSpec &target_arch, NativeThreadProtocol &native_thread,
       std::unique_ptr<RegisterInfo_arm64> register_info_up);

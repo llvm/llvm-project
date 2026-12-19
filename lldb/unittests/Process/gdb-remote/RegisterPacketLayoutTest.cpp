@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "Plugins/Process/gdb-remote/RegisterPacketLayout.h"
+#include "Plugins/Process/Linux/RegisterPacketOffsets_riscv64.h"
 #include "llvm/Testing/Support/Error.h"
 #include "gtest/gtest.h"
 
@@ -133,4 +134,31 @@ TEST(RegisterPacketLayoutTest, ValidatesVisibilityAndPreservesEmptyProjection) {
   ASSERT_THAT_EXPECTED(empty, Succeeded());
   EXPECT_TRUE(empty->GetEntries().empty());
   EXPECT_EQ(empty->GetByteSize(), 0u);
+}
+
+TEST(RegisterPacketLayoutTest, LinuxRISCV64PreservesLegacyWireOffsets) {
+  using namespace lldb_private::registers;
+  for (auto mask : {riscv::eRegsetMaskDefault, riscv::eRegsetMaskFP}) {
+    auto schema = cantFail(riscv::CreateSchema({riscv::XLEN::RV64, mask}));
+    auto packet = cantFail(RegisterPacketLayout::Create(
+        schema, schema->GetUserRegisters(), lldb::eByteOrderLittle,
+        process_linux::GetRISCV64PacketOffsets(*schema)));
+    auto entries = packet.GetEntries();
+    const bool fp = mask == riscv::eRegsetMaskFP;
+    ASSERT_EQ(entries.size(), fp ? 66u : 33u);
+    EXPECT_EQ(entries[0].id, riscv::id::PC);
+    for (unsigned i = 0; i < 32; ++i)
+      EXPECT_EQ(entries[i].byte_offset, i * 8);
+    EXPECT_EQ(entries[32].id, riscv::id::X(0));
+    EXPECT_EQ(entries[32].byte_offset, 256u);
+    EXPECT_EQ(packet.GetByteSize(), fp ? 516u : 264u);
+    if (fp) {
+      for (unsigned i = 0; i < 32; ++i) {
+        EXPECT_EQ(entries[33 + i].id, riscv::id::F(i));
+        EXPECT_EQ(entries[33 + i].byte_offset, 256u + i * 8);
+      }
+      EXPECT_EQ(entries.back().id, riscv::id::FCSR);
+      EXPECT_EQ(entries.back().byte_offset, 512u);
+    }
+  }
 }

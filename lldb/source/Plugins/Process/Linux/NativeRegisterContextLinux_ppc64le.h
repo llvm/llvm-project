@@ -15,6 +15,7 @@
 #define lldb_NativeRegisterContextLinux_ppc64le_h
 
 #include "Plugins/Process/Linux/NativeRegisterContextLinux.h"
+#include "Plugins/Register/Native/NativeRegisterContextRegisterInfo.h"
 
 #include "lldb/Register/PPC64/DWARF.h"
 #include "lldb/lldb-defines.h"
@@ -36,8 +37,13 @@ namespace process_linux {
 
 class NativeProcessLinux;
 
-class NativeRegisterContextLinux_ppc64le : public NativeRegisterContextLinux {
+class NativeRegisterContextLinux_ppc64le : public NativeRegisterContextLinux,
+      public virtual NativeRegisterContextRegisterInfo {
 public:
+  size_t GetGPRSize() const override {
+    return GetRegisterInfoInterface().GetGPRSize();
+  }
+
   NativeRegisterContextLinux_ppc64le(const ArchSpec &target_arch,
                                      NativeThreadProtocol &native_thread);
 

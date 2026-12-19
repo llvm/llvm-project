@@ -12,6 +12,7 @@
 #define lldb_NativeRegisterContextLinux_loongarch64_h
 
 #include "Plugins/Process/Linux/NativeRegisterContextLinux.h"
+#include "Plugins/Register/Native/NativeRegisterContextRegisterInfo.h"
 #include "Plugins/Register/Native/NativeRegisterContextDBReg_loongarch.h"
 #include "Register/Common/RegisterInfo_loongarch64.h"
 
@@ -24,6 +25,7 @@ class NativeProcessLinux;
 
 class NativeRegisterContextLinux_loongarch64
     : public NativeRegisterContextLinux,
+      public virtual NativeRegisterContextRegisterInfo,
       public NativeRegisterContextDBReg_loongarch {
 public:
   NativeRegisterContextLinux_loongarch64(

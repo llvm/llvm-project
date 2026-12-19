@@ -12,6 +12,7 @@
 #define lldb_NativeRegisterContextLinux_x86_h
 
 #include "Plugins/Process/Linux/NativeRegisterContextLinux.h"
+#include "Plugins/Register/Native/NativeRegisterContextRegisterInfo.h"
 #include "Plugins/Register/Native/NativeRegisterContextDBReg_x86.h"
 #include "Register/Arch/RegisterContext_x86.h"
 #include "Register/Linux/RegisterInfoLinux_x86.h"
@@ -26,8 +27,13 @@ class NativeProcessLinux;
 
 class NativeRegisterContextLinux_x86
     : public NativeRegisterContextLinux,
+      public virtual NativeRegisterContextRegisterInfo,
       public NativeRegisterContextDBReg_x86 {
 public:
+  size_t GetGPRSize() const override {
+    return GetRegisterInfoInterface().GetGPRSize();
+  }
+
   NativeRegisterContextLinux_x86(const ArchSpec &target_arch,
                                     NativeThreadProtocol &native_thread);
 
