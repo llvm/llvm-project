@@ -13619,6 +13619,13 @@ getRegisterByName(const char* RegName, LLT VT, const MachineFunction &MF) const 
 
 SDValue AArch64TargetLowering::LowerADDROFRETURNADDR(SDValue Op,
                                                      SelectionDAG &DAG) const {
+  MachineFunction &MF = DAG.getMachineFunction();
+  if (MF.getFunction().getCallingConv() == CallingConv::Effekt) {
+    // the caller pushed the return address where x21 points at entry
+    int FI = MF.getFrameInfo().CreateFixedObject(8, 0, /*IsImmutable=*/true);
+    return DAG.getFrameIndex(FI, Op.getValueType());
+  }
+
   DAG.getMachineFunction().getFrameInfo().setFrameAddressIsTaken(true);
 
   EVT VT = Op.getValueType();

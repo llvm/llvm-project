@@ -284,6 +284,12 @@ SmallVector<uint32_t, 8> llvm::effektFrameDescriptor(const MachineInstr &MI) {
     if (!IsConstant)
       report_fatal_error("effektcc: the kind of a deopt operand is not a constant");
     int64_t Offset = Next(IsConstant);
+    if (Kind == 0) {
+      if (!IsConstant)
+        report_fatal_error("effektcc: the mark of an abortive reset is not a constant");
+      Entries.push_back(EffektAbortiveEntry);
+      continue;
+    }
     // a constant value is null: nothing to share or erase
     Entries.push_back(IsConstant ? 0
                                  : uint32_t(((Offset + (Kind >> 2)) << 2) |
