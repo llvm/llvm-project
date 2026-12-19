@@ -446,11 +446,14 @@ entry:
 define arm_aapcs_vfpcc <2 x i32> @vcmp_multi_v2i32(<2 x i64> %a, <2 x i32> %b, <2 x i32> %c) {
 ; CHECK-LABEL: vcmp_multi_v2i32:
 ; CHECK:       @ %bb.0:
+; CHECK-NEXT:    .save {r7, lr}
+; CHECK-NEXT:    push {r7, lr}
 ; CHECK-NEXT:    vmov r0, r1, d0
 ; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    mov.w r12, #0
 ; CHECK-NEXT:    orrs r0, r1
 ; CHECK-NEXT:    csetm r1, eq
-; CHECK-NEXT:    movs r0, #0
+; CHECK-NEXT:    vmov r0, s10
 ; CHECK-NEXT:    bfi r2, r1, #0, #8
 ; CHECK-NEXT:    vmov r1, r3, d1
 ; CHECK-NEXT:    vmov.i32 q0, #0x0
@@ -458,36 +461,36 @@ define arm_aapcs_vfpcc <2 x i32> @vcmp_multi_v2i32(<2 x i64> %a, <2 x i32> %b, <
 ; CHECK-NEXT:    csetm r1, eq
 ; CHECK-NEXT:    bfi r2, r1, #8, #8
 ; CHECK-NEXT:    vmsr p0, r2
-; CHECK-NEXT:    vmov r2, s4
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov r1, s0
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    cset r2, ne
-; CHECK-NEXT:    cmp r1, #0
-; CHECK-NEXT:    csel r12, zr, r2, eq
-; CHECK-NEXT:    vmov r2, s8
-; CHECK-NEXT:    asrs r3, r1, #31
-; CHECK-NEXT:    subs r1, r1, r2
-; CHECK-NEXT:    sbcs.w r1, r3, r2, asr #31
 ; CHECK-NEXT:    vmov r2, s6
-; CHECK-NEXT:    csel r1, zr, r12, ge
-; CHECK-NEXT:    rsbs r1, r1, #0
-; CHECK-NEXT:    bfi r0, r1, #0, #8
+; CHECK-NEXT:    vpsel q0, q0, q2
 ; CHECK-NEXT:    vmov r1, s2
 ; CHECK-NEXT:    cmp r2, #0
 ; CHECK-NEXT:    cset r2, ne
 ; CHECK-NEXT:    cmp r1, #0
-; CHECK-NEXT:    csel r12, zr, r2, eq
-; CHECK-NEXT:    vmov r2, s10
+; CHECK-NEXT:    csel r2, zr, r2, eq
 ; CHECK-NEXT:    asrs r3, r1, #31
-; CHECK-NEXT:    subs r1, r1, r2
-; CHECK-NEXT:    sbcs.w r1, r3, r2, asr #31
-; CHECK-NEXT:    csel r1, zr, r12, ge
-; CHECK-NEXT:    rsbs r1, r1, #0
-; CHECK-NEXT:    bfi r0, r1, #8, #8
+; CHECK-NEXT:    subs r1, r1, r0
+; CHECK-NEXT:    sbcs.w r0, r3, r0, asr #31
+; CHECK-NEXT:    vmov r1, s0
+; CHECK-NEXT:    csel r0, zr, r2, ge
+; CHECK-NEXT:    vmov r2, s4
+; CHECK-NEXT:    rsb.w lr, r0, #0
+; CHECK-NEXT:    vmov r0, s8
+; CHECK-NEXT:    cmp r2, #0
+; CHECK-NEXT:    asr.w r3, r1, #31
+; CHECK-NEXT:    cset r2, ne
+; CHECK-NEXT:    cmp r1, #0
+; CHECK-NEXT:    csel r2, zr, r2, eq
+; CHECK-NEXT:    subs r1, r1, r0
+; CHECK-NEXT:    sbcs.w r0, r3, r0, asr #31
+; CHECK-NEXT:    csel r0, zr, r2, ge
+; CHECK-NEXT:    rsbs r0, r0, #0
+; CHECK-NEXT:    bfi r12, r0, #0, #8
+; CHECK-NEXT:    uxth.w r0, r12
+; CHECK-NEXT:    bfi r0, lr, #8, #8
 ; CHECK-NEXT:    vmsr p0, r0
 ; CHECK-NEXT:    vpsel q0, q2, q0
-; CHECK-NEXT:    bx lr
+; CHECK-NEXT:    pop {r7, pc}
   %a4 = icmp eq <2 x i64> %a, zeroinitializer
   %a5 = select <2 x i1> %a4, <2 x i32> zeroinitializer, <2 x i32> %c
   %a6 = icmp ne <2 x i32> %b, zeroinitializer
