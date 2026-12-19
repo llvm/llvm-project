@@ -12006,6 +12006,30 @@ public:
   /// information.
   TemplateParameterList *GetTemplateParameterList(TemplateDecl *TD);
 
+private:
+  /// Memoized state for GetTemplateParameterList, keyed by the canonical
+  /// template declaration.
+  ///
+  /// GetTemplateParameterList walks the redeclaration chain backwards from the
+  /// most recent declaration, skipping friend declarations. Class templates
+  /// that befriend themselves (e.g. `template <class U> friend class X;`)
+  /// gain one friend redeclaration per instantiation of the enclosing class,
+  /// so this walk is linear in the number of instantiations and is performed
+  /// on every template-id check. Remembering the most recent declaration we
+  /// have already scanned, together with the first non-friend declaration
+  /// found at that time, makes the walk amortized constant time: redeclaration
+  /// chains only grow at the most recent end, and the friend-ness of a
+  /// declaration is never cleared once set.
+  struct TemplateParameterListCacheEntry {
+    /// The most recent declaration at the time of the last scan.
+    Decl *ScannedMostRecent = nullptr;
+    /// The declaration whose template parameter list was returned.
+    Decl *Result = nullptr;
+  };
+  llvm::DenseMap<const Decl *, TemplateParameterListCacheEntry>
+      TemplateParameterListCache;
+
+public:
   DeclResult CheckClassTemplate(
       Scope *S, unsigned TagSpec, TagUseKind TUK, SourceLocation KWLoc,
       CXXScopeSpec &SS, IdentifierInfo *Name, SourceLocation NameLoc,
