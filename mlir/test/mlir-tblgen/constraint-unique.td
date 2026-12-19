@@ -9,7 +9,7 @@ def Test_Dialect : Dialect {
 class NS_Op<string mnemonic, list<Trait> traits = []> :
     Op<Test_Dialect, mnemonic, traits>;
 
-/// Test unique'ing of type, attribute, successor, and region constraints.
+/// Test unique'ing of type, attribute, property, successor, and region constraints.
 
 def ATypePred : CPred<"typePred($_self, $_op)">;
 def AType : Type<ATypePred, "a type">;
@@ -21,6 +21,12 @@ def OtherAttr : Attr<AnAttrPred, "another attribute {{reformat($_self)}}">;
 def NoOpAttrPred : CPred<"attrPredNoOp($_self)">;
 def NoOpAttr : Attr<NoOpAttrPred, "a standalone attribute">;
 
+def APropPred : CPred<"propPred($_self, $_op)">;
+def AProp : ConfinedProp<I64Prop, APropPred, "a property (got {{reformat($_self)}})">;
+def OtherProp : ConfinedProp<I64Prop, APropPred, "another property {{reformat($_self)}}">;
+def NoOpPropPred : CPred<"propPredNoOp($_self)">;
+def NoOpProp : ConfinedProp<I64Prop, NoOpPropPred, "a standalone property">;
+
 def ASuccessorPred : CPred<"successorPred($_self, $_op)">;
 def ASuccessor : Successor<ASuccessorPred, "a successor">;
 def OtherSuccessor : Successor<ASuccessorPred, "another successor">;
@@ -29,33 +35,34 @@ def ARegionPred : CPred<"regionPred($_self, $_op)">;
 def ARegion : Region<ARegionPred, "a region ({{find(foo)}})">;
 def OtherRegion : Region<ARegionPred, "another region">;
 
-// OpA and OpB have the same type, attribute, successor, and region constraints.
+// OpA and OpB have the same type, attribute, property, successor, and region
+// constraints.
 
 def OpA : NS_Op<"op_a"> {
-  let arguments = (ins AType:$a, AnAttr:$b);
+  let arguments = (ins AType:$a, AnAttr:$b, AProp:$p);
   let results = (outs AType:$ret);
   let successors = (successor ASuccessor:$c);
   let regions = (region ARegion:$d);
 }
 
 def OpB : NS_Op<"op_b"> {
-  let arguments = (ins AType:$a, AnAttr:$b);
+  let arguments = (ins AType:$a, AnAttr:$b, AProp:$p);
   let successors = (successor ASuccessor:$c);
   let regions = (region ARegion:$d);
 }
 
-// OpC has the same type, attribute, successor, and region predicates but has
-// difference descriptions for them.
+// OpC has the same type, attribute, property, successor, and region predicates
+// but has different descriptions for them.
 
 def OpC : NS_Op<"op_c"> {
-  let arguments = (ins OtherType:$a, OtherAttr:$b);
+  let arguments = (ins OtherType:$a, OtherAttr:$b, OtherProp:$p);
   let results = (outs OtherType:$ret);
   let successors = (successor OtherSuccessor:$c);
   let regions = (region OtherRegion:$d);
 }
 
 def OpD : NS_Op<"op_d"> {
-  let arguments = (ins NoOpAttr:$a);
+  let arguments = (ins NoOpAttr:$a, NoOpProp:$p);
 }
 
 /// Test that a type contraint was generated.
@@ -100,6 +107,33 @@ def OpD : NS_Op<"op_d"> {
 // CHECK:    static ::llvm::LogicalResult [[$NO_OP_ATTR_CONSTRAINT]](
 // CHECK-NEXT: ::mlir::Operation *op, ::mlir::Attribute attr, ::llvm::StringRef attrName) {
 
+/// Test that a property constraint referencing $_op only generates the
+/// overload taking op.
+// CHECK:    static ::llvm::LogicalResult [[$A_PROP_CONSTRAINT:__mlir_ods_local_prop_constraint.*]](
+// CHECK-NEXT: ::mlir::Operation *op, int64_t prop, ::llvm::StringRef propName) {
+// CHECK-NEXT: if (!((propPred(prop, *op))))
+// CHECK-NEXT:   return op->emitOpError() << "property '" << propName
+// CHECK-NEXT:       << "' failed to satisfy constraint: a property (got " << reformat(prop) << ")";
+
+/// Test that duplicate property constraint was not generated.
+// CHECK-NOT:        << "' failed to satisfy constraint: a property
+
+/// Test that a property constraint with a different description was generated.
+// CHECK:    static ::llvm::LogicalResult [[$O_PROP_CONSTRAINT:__mlir_ods_local_prop_constraint.*]](
+// CHECK-NEXT: ::mlir::Operation *op, int64_t prop, ::llvm::StringRef propName) {
+// CHECK-NEXT: if (!((propPred(prop, *op))))
+// CHECK-NEXT:   return op->emitOpError() << "property '" << propName
+// CHECK-NEXT:       << "' failed to satisfy constraint: another property " << reformat(prop) << "";
+
+/// Test that a property constraint without $_op also generates only the
+/// overload taking op.
+// CHECK:    static ::llvm::LogicalResult [[$NO_OP_PROP_CONSTRAINT:__mlir_ods_local_prop_constraint.*]](
+// CHECK-NEXT: ::mlir::Operation *op, int64_t prop, ::llvm::StringRef propName) {
+// CHECK-NEXT: if (!((propPredNoOp(prop))))
+// CHECK-NEXT:   return op->emitOpError() << "property '" << propName
+// CHECK-NEXT:       << "' failed to satisfy constraint: a standalone property";
+// CHECK-NOT:    static ::llvm::LogicalResult [[$NO_OP_PROP_CONSTRAINT]](
+
 /// Test that a successor contraint was generated.
 // CHECK:    static ::llvm::LogicalResult [[$A_SUCCESSOR_CONSTRAINT:__mlir_ods_local_successor_constraint.*]](
 // CHECK:      if (!((successorPred(successor, *op)))) {
@@ -134,6 +168,9 @@ def OpD : NS_Op<"op_d"> {
 
 /// Test that the uniqued constraints are being used.
 // CHECK-LABEL: OpA::verifyInvariantsImpl
+// CHECK:         int64_t [[$P_PROP:.*p]] = this->getP();
+// CHECK:         if (::mlir::failed([[$A_PROP_CONSTRAINT]](*this, [[$P_PROP]], "p")))
+// CHECK-NEXT:      return ::mlir::failure();
 // CHECK:         auto [[$B_ATTR:.*b]] = getProperties().b;
 // CHECK:         if (::mlir::failed([[$A_ATTR_CONSTRAINT]](*this, [[$B_ATTR]], "b")))
 // CHECK-NEXT:      return ::mlir::failure();
@@ -154,6 +191,9 @@ def OpD : NS_Op<"op_d"> {
 /// Test that the op with the same predicates but different with descriptions
 /// uses the different constraints.
 // CHECK-LABEL: OpC::verifyInvariantsImpl
+// CHECK:         int64_t [[$P_PROP:.*p]] = this->getP();
+// CHECK:         if (::mlir::failed([[$O_PROP_CONSTRAINT]](*this, [[$P_PROP]], "p")))
+// CHECK-NEXT:      return ::mlir::failure();
 // CHECK:         auto [[$B_ATTR:.*b]] = getProperties().b;
 // CHECK:         if (::mlir::failed([[$O_ATTR_CONSTRAINT]](*this, [[$B_ATTR]], "b")))
 // CHECK-NEXT:      return ::mlir::failure();
