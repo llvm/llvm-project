@@ -1633,6 +1633,8 @@
 # CHECK: vtbl.8	d16, {d16, d17}, d18
 0xa4 0x0a 0xf0 0xf3
 # CHECK: vtbl.8	d16, {d16, d17, d18}, d20
+0x81 0x0a 0xbd 0xf3
+# CHECK: vtbl.8	d0, {d29, d30, d31}, d1
 0xa4 0x0b 0xf0 0xf3
 # CHECK: vtbl.8	d16, {d16, d17, d18, d19}, d20
 0xe1 0x28 0xf0 0xf3
@@ -1643,6 +1645,8 @@
 # CHECK: vtbx.8	d20, {d16, d17, d18}, d21
 0xe5 0x4b 0xf0 0xf3
 # CHECK: vtbx.8	d20, {d16, d17, d18, d19}, d21
+0xc1 0x0b 0xbc 0xf3
+# CHECK: vtbx.8	d0, {d28, d29, d30, d31}, d1
 
 
 
