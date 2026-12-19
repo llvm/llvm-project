@@ -1,12 +1,12 @@
 # RUN: llc -mtriple=x86_64-- -run-pass=regallocfast -verify-machineinstrs -o - %s | FileCheck %s
 
-# A register can be live into a block that never reads it. ISel makes each
-# register output of an asm goto live into its indirect targets, even one that
-# doesn't use the output, and machine DCE leaves a landing pad's exception
-# pointer live in after deleting the only COPY out of it. Nothing in the block
-# then keeps RegAllocFast from putting a live-in virtual register in that
-# register, and the virtual register still needs its reload at the top of the
-# block. Each block below returns %1 in $rax, so %1 is assigned $rax there.
+# A register can be live into a block that never reads it. An asm goto's
+# register output can be live into an indirect target that doesn't read it, and
+# machine DCE leaves a landing pad's exception pointer live in after deleting
+# the only COPY out of it. Nothing in the block then keeps RegAllocFast from
+# putting a live-in virtual register in that register, and the virtual register
+# still needs its reload at the top of the block. Each block below returns %1 in
+# $rax, so %1 is assigned $rax there.
 
 # CHECK-LABEL: name: test_indirect_target
 # CHECK:       bb.2 (machine-block-address-taken, inlineasm-br-indirect-target):

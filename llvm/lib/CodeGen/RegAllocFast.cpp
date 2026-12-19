@@ -745,10 +745,9 @@ MachineBasicBlock::iterator RegAllocFastImpl::getMBBBeginInsertionPoint(
 /// Reload all currently assigned virtual registers, including one in a
 /// register that's live into the block. Nothing in the block reads such a
 /// live-in, or the read would have displaced the virtual register, so the
-/// live-in's value is dead. ISel makes each register output of an asm goto
-/// live into its indirect targets, even one that doesn't use the output, and
-/// machine DCE leaves a landing pad's exception pointer live in after
-/// deleting the only COPY out of it.
+/// live-in's value is dead. An asm goto's register output can be live into an
+/// indirect target that doesn't read it, and machine DCE leaves a landing
+/// pad's exception pointer live in after deleting the only COPY out of it.
 void RegAllocFastImpl::reloadAtBegin(MachineBasicBlock &MBB) {
   if (LiveVirtRegs.empty())
     return;
