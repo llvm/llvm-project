@@ -8,6 +8,9 @@
 
 #include "lldb/Register/RegisterLayout.h"
 #include "lldb/Register/X86/XState.h"
+#include "lldb/Register/X86_32/FreeBSD.h"
+#include "lldb/Register/X86_32/ID.h"
+#include "lldb/Register/X86_64/FreeBSD.h"
 #include "lldb/Register/X86_64/ID.h"
 #include "lldb/Register/X86_64/Linux.h"
 #include "lldb/Register/X86_64/Schema.h"
@@ -68,4 +71,20 @@ TEST(RegisterLayout_x86Test, LinuxWritesAliasesInTheSavedRaxSlot) {
   auto rax = cantFail(layout.Read(schema.Find("rax")->id,
                                   {{registers::x86::buffer::GPR, bytes}}));
   EXPECT_EQ(rax.GetAsUInt64(), 0x1234ab78u);
+}
+
+TEST(RegisterLayout_x86Test, Compat32LayoutOwnsRegisterNames) {
+  auto layout = llvm::cantFail(registers::x86_32::freebsd::CreateLayout(
+      {registers::x86::TagWordView::Full, registers::x86::GPRMode::Compat64}));
+  EXPECT_EQ(layout.GetBufferSize(registers::x86::buffer::GPR), 176u);
+  EXPECT_EQ(layout.GetSchema()->GetRegisters()[registers::x86_32::id::eax].name,
+            "eax");
+  EXPECT_EQ(
+      layout.GetSchema()->GetRegisters()[registers::x86_32::id::eax].byte_size,
+      4u);
+  EXPECT_EQ(layout.Find(layout.GetSchema()->Find("eax")->id)
+                ->GetMappings()[0]
+                .byte_offset,
+            14 * 8u);
+  EXPECT_EQ(layout.GetSchema()->Find("eax")->byte_size, 4u);
 }
