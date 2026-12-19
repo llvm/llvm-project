@@ -339,17 +339,29 @@ inline wchar_t* realpath(const wchar_t* path, [[maybe_unused]] wchar_t* resolved
   if (!h) {
     return nullptr;
   }
+
   size_t buff_size = MAX_PATH + 10;
-  std::unique_ptr<wchar_t, decltype(&::free)> buff(static_cast<wchar_t*>(malloc(buff_size * sizeof(wchar_t))), &::free);
-  DWORD retval = GetFinalPathNameByHandleW(h, buff.get(), buff_size, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
-  if (retval > buff_size) {
-    buff_size = retval;
+  std::unique_ptr<wchar_t, decltype(&::free)> buff(static_cast<wchar_t*>(nullptr), &::free);
+
+  for (;;) {
     buff.reset(static_cast<wchar_t*>(malloc(buff_size * sizeof(wchar_t))));
-    retval = GetFinalPathNameByHandleW(h, buff.get(), buff_size, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    if (buff.get() == nullptr) {
+      SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+      return nullptr;
+    }
+
+    const size_t path_length = GetFinalPathNameByHandleW(h, buff.get(), buff_size, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    if (!path_length) {
+      return nullptr;
+    }
+
+    if (path_length < buff_size) {
+      break;
+    }
+
+    buff_size = path_length;
   }
-  if (!retval) {
-    return nullptr;
-  }
+
   wchar_t* ptr = buff.get();
   if (!wcsncmp(ptr, L"\\\\?\\", 4)) {
     if (ptr[5] == ':') { // \\?\X: -> X:
