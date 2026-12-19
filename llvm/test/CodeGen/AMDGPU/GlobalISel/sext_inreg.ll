@@ -1196,14 +1196,16 @@ define amdgpu_ps i64 @s_sext_inreg_i64_63(i64 inreg %value) {
 define amdgpu_ps i64 @s_sext_inreg_i64_40(i32 inreg %hi, i32 inreg %lo) {
 ; GCN-LABEL: s_sext_inreg_i64_40:
 ; GCN:       ; %bb.0:
-; GCN-NEXT:    s_mov_b32 s0, s1
-; GCN-NEXT:    s_bfe_i64 s[0:1], s[0:1], 0x280000
+; GCN-NEXT:    s_mov_b32 s3, s0
+; GCN-NEXT:    s_mov_b32 s2, s1
+; GCN-NEXT:    s_bfe_i64 s[0:1], s[2:3], 0x280000
 ; GCN-NEXT:    ; return to shader part epilog
 ;
 ; GFX10PLUS-LABEL: s_sext_inreg_i64_40:
 ; GFX10PLUS:       ; %bb.0:
-; GFX10PLUS-NEXT:    s_mov_b32 s0, s1
-; GFX10PLUS-NEXT:    s_bfe_i64 s[0:1], s[0:1], 0x280000
+; GFX10PLUS-NEXT:    s_mov_b32 s3, s0
+; GFX10PLUS-NEXT:    s_mov_b32 s2, s1
+; GFX10PLUS-NEXT:    s_bfe_i64 s[0:1], s[2:3], 0x280000
 ; GFX10PLUS-NEXT:    ; return to shader part epilog
   %v0 = insertelement <2 x i32> poison, i32 %lo, i32 0
   %v1 = insertelement <2 x i32> %v0, i32 %hi, i32 1
