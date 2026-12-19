@@ -36,9 +36,8 @@ public:
                 uint64_t pltEntryAddr) const override;
   void relocate(uint8_t *loc, const Relocation &rel,
                 uint64_t val) const override;
-  void scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
-                       unsigned shard);
-  void scanSection(InputSection &sec, unsigned shard) override;
+  void scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
+                       unsigned shard) override;
   void relocateAlloc(InputSection &sec, uint8_t *buf) const override;
 
 private:
@@ -175,13 +174,13 @@ void X86::writePlt(uint8_t *buf, const Symbol &sym,
   write32le(buf + 12, ctx.in.plt->getVA() - pltEntryAddr - 16);
 }
 
-void X86::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
+void X86::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
                           unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
 
   for (auto it = rels.begin(); it != rels.end(); ++it) {
-    const ELF64LE::Rela &rel = *it;
+    const Elf_Rela &rel = *it;
     uint32_t symIdx = rel.getSymbol(false);
     Symbol &sym = sec.file->getSymbol(symIdx);
     uint64_t offset = rel.r_offset;
@@ -289,10 +288,6 @@ void X86::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
     }
     rs.process(expr, type, offset, sym, addend);
   }
-}
-
-void X86::scanSection(InputSection &sec, unsigned shard) {
-  elf::scanSection1(*this, sec, shard);
 }
 
 int64_t X86::getImplicitAddend(const uint8_t *buf, RelType type) const {

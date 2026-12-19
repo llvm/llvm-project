@@ -28,6 +28,7 @@ licenses(["notice"])
 
 exports_files([
     "LICENSE.TXT",
+    "docs/man/lldb.md",
     "scripts/framework-header-fix.py",
     "scripts/version-header-fix.py",
     "source/API/liblldb-private.exports",

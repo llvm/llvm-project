@@ -1697,7 +1697,8 @@ bool RISCVInstructionSelector::select(MachineInstr &MI) {
       return false;
     }
 
-    return selectAddr(MI, GV->isDSOLocal(), GV->hasExternalWeakLinkage());
+    return selectAddr(MI, TM.shouldAssumeDSOLocal(GV),
+                      GV->hasExternalWeakLinkage());
   }
   case TargetOpcode::G_JUMP_TABLE:
   case TargetOpcode::G_CONSTANT_POOL:

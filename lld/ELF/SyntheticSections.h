@@ -51,7 +51,7 @@ public:
   size_t getSize() const override { return size; }
 
   static bool classof(const InputSection *d) {
-    return SyntheticSection::classof(d) && d->name == ".eh_frame";
+    return SyntheticSection::classof(d) && d->name() == ".eh_frame";
   }
 
   SmallVector<EhInputSection *, 0> sections;

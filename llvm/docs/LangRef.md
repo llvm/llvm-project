@@ -1647,10 +1647,12 @@ Currently, only the following parameter attributes are defined:
 (attr_nonnull)=
 
 `nonnull`
-:   This indicates that the parameter or return pointer is not null. This
-    attribute may only be applied to pointer-typed parameters. This is not
-    checked or enforced by LLVM; if the parameter or return pointer is null,
-    {ref}`poison value <poisonvalues>` is returned or passed instead.
+:   This indicates that the parameter or return pointer (or vector of pointers)
+    is not null. This attribute may only be applied to pointer or vector of
+    pointer parameters and return values. This is not checked or enforced by
+    LLVM; if the parameter or return pointer is null,
+    {ref}`poison value <poisonvalues>` is returned or passed instead. If applied
+    to a vector of pointers, the attribute applies lane-wise.
     The `nonnull` attribute only refers to the address bits of the pointers.
     If all the address bits are zero, the result will be a poison value, even
     if the pointer has non-zero non-address bits or non-zero external state.
@@ -3717,7 +3719,8 @@ as follows:
 
 `n<size1>:<size2>:<size3>...`
 :   This specifies a set of native integer widths for the target CPU in
-    bits. For example, it might contain `n32` for 32-bit PowerPC,
+    bits. Each width must be in the range [1,2^24).
+    For example, it might contain `n32` for 32-bit PowerPC,
     `n32:64` for PowerPC 64, or `n8:16:32:64` for X86-64. Elements of
     this set are considered to support most general arithmetic operations
     efficiently.

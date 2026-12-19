@@ -84,7 +84,7 @@ void elf::reportRangeError(Ctx &ctx, uint8_t *loc, const Relocation &rel,
     if (!rel.sym->isSection())
       diag << "; references '" << rel.sym << '\'';
     else if (auto *d = dyn_cast<Defined>(rel.sym))
-      diag << "; references section '" << d->section->name << "'";
+      diag << "; references section '" << d->section->name() << "'";
 
     if (ctx.arg.emachine == EM_X86_64 && rel.type == R_X86_64_PC32 &&
         rel.sym->getOutputSection() &&
@@ -98,7 +98,7 @@ void elf::reportRangeError(Ctx &ctx, uint8_t *loc, const Relocation &rel,
   if (rel.sym && !rel.sym->isSection())
     printDefinedLocation(diag, *rel.sym);
 
-  if (errPlace.isec && errPlace.isec->name.starts_with(".debug"))
+  if (errPlace.isec && errPlace.isec->name().starts_with(".debug"))
     diag << "; consider recompiling with -fdebug-types-section to reduce size "
             "of debug sections";
 }
@@ -668,7 +668,8 @@ bool elf::maybeReportUndefined(Ctx &ctx, Undefined &sym, InputSection &sec,
   // PPC32 .got2 is similar but cannot be fixed. Multiple .got2 is infeasible
   // because .LC0-.LTOC is not representable if the two labels are in different
   // .got2
-  if (sym.discardedSecIdx != 0 && (sec.name == ".got2" || sec.name == ".toc"))
+  if (sym.discardedSecIdx != 0 &&
+      (sec.name() == ".got2" || sec.name() == ".toc"))
     return false;
 
   bool isWarning =
@@ -1115,32 +1116,6 @@ void RelocScan::processAux(RelExpr expr, RelType type, uint64_t offset,
     diag << "symbol '" << &sym << "'";
   diag << "; recompile with -fPIC";
   printLocation(diag, *sec, sym, offset);
-}
-
-void TargetInfo::scanSectionImpl(InputSection &sec,
-                                 ArrayRef<ELF64LE::Rela> rels, unsigned shard) {
-  RelocScan rs(ctx, &sec, shard);
-  // Many relocations end up in sec.relocations.
-  sec.relocations.reserve(rels.size());
-
-  for (const ELF64LE::Rela &rel : rels) {
-    RelType type = rel.getType(false);
-    uint32_t symIdx = rel.getSymbol(false);
-    Symbol &sym = sec.file->getSymbol(symIdx);
-    uint64_t offset = rel.r_offset;
-    RelExpr expr = getRelExpr(type, sym, sec.content().data() + offset);
-
-    // Error if the target symbol is undefined. Symbol index 0 may be used by
-    // marker relocations, e.g. R_*_NONE and R_ARM_V4BX. Don't error on them.
-    if (sym.isUndefined() && symIdx != 0 &&
-        rs.maybeReportUndefined(cast<Undefined>(sym), offset))
-      continue;
-    rs.process(expr, type, offset, sym, rel.r_addend);
-  }
-}
-
-void TargetInfo::scanSection(InputSection &sec, unsigned shard) {
-  elf::scanSection1(*this, sec, shard);
 }
 
 void RelocScan::scanEhSection(EhInputSection &s) {
@@ -1986,8 +1961,8 @@ static bool matchesRefTo(const NoCrossRefCommand &cmd, StringRef osec) {
 
 static void scanCrossRefs(Ctx &ctx, const NoCrossRefCommand &cmd,
                           OutputSection *osec, InputSection *sec) {
-  SmallVector<ELF64LE::Rela, 0> storage;
-  for (const ELF64LE::Rela &r : sec->relas(storage)) {
+  SmallVector<Elf_Rela, 0> storage;
+  for (const Elf_Rela &r : sec->relas(storage)) {
     Symbol &sym = sec->file->getSymbol(r.getSymbol(ctx.arg.isMips64EL));
     // A legal cross-reference is when the destination output section is
     // nullptr, osec for a self-reference, or a section that is described by the
@@ -2000,7 +1975,7 @@ static void scanCrossRefs(Ctx &ctx, const NoCrossRefCommand &cmd,
     if (!sym.isSection())
       toSymName = toStr(ctx, sym);
     else if (auto *d = dyn_cast<Defined>(&sym))
-      toSymName = d->section->name;
+      toSymName = d->section->name();
     Err(ctx) << sec->getLocation(r.r_offset)
              << ": prohibited cross reference from '" << osec->name << "' to '"
              << toSymName << "' in '" << dstOsec->name << "'";

@@ -893,30 +893,26 @@ ScriptParser::readInputSectionDescription(StringRef tok) {
   // https://sourceware.org/binutils/docs/ld/Input-Section-Keep.html#Input-Section-Keep
   uint64_t withFlags = 0;
   uint64_t withoutFlags = 0;
-  if (tok == "KEEP") {
+  bool keep = tok == "KEEP";
+  if (keep) {
     expect("(");
-    if (consume("INPUT_SECTION_FLAGS"))
-      std::tie(withFlags, withoutFlags) = readInputSectionFlags();
-
     tok = next();
-    InputSectionDescription *cmd;
-    if (tok == "CLASS")
-      cmd = make<InputSectionDescription>(StringRef{}, withFlags, withoutFlags,
-                                          readSectionClassName());
-    else
-      cmd = readInputSectionRules(tok, withFlags, withoutFlags);
-    expect(")");
-    ctx.script->keptSections.push_back(cmd);
-    return cmd;
   }
   if (tok == "INPUT_SECTION_FLAGS") {
     std::tie(withFlags, withoutFlags) = readInputSectionFlags();
     tok = next();
   }
+  InputSectionDescription *cmd;
   if (tok == "CLASS")
-    return make<InputSectionDescription>(StringRef{}, withFlags, withoutFlags,
-                                         readSectionClassName());
-  return readInputSectionRules(tok, withFlags, withoutFlags);
+    cmd = make<InputSectionDescription>(StringRef{}, withFlags, withoutFlags,
+                                        readSectionClassName());
+  else
+    cmd = readInputSectionRules(tok, withFlags, withoutFlags);
+  if (keep) {
+    expect(")");
+    ctx.script->keptSections.push_back(cmd);
+  }
+  return cmd;
 }
 
 void ScriptParser::readSort() {

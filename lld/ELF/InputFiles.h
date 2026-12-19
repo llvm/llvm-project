@@ -15,6 +15,7 @@
 #include "lld/Common/LLVM.h"
 #include "lld/Common/Reproduce.h"
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/TinyPtrVector.h"
 #include "llvm/BinaryFormat/Magic.h"
 #include "llvm/Object/ELF.h"
 #include "llvm/Support/MemoryBufferRef.h"
@@ -34,6 +35,7 @@ class DWARFCache;
 
 namespace elf {
 class InputSection;
+struct RelaxAux;
 class Symbol;
 
 // Returns "<internal>", "foo.a(bar.o)" or "baz.o".
@@ -308,6 +310,13 @@ public:
   // but had one or more functions with the no_split_stack attribute.
   bool someNoSplitStack = false;
 
+  // Indexed by section index. Empty if no section has a RelaxAux.
+  SmallVector<RelaxAux *, 0> relaxAux;
+  // Indexed by section index. Empty if no section has dependents.
+  SmallVector<llvm::TinyPtrVector<InputSection *>, 0> dependents;
+  // Indexed by section index. Empty if no group is subject to --gc-sections.
+  SmallVector<uint32_t, 0> nextInSectionGroup;
+
   void initSectionsAndLocalSyms();
   void postParse();
   void importCmseSymbols();
@@ -322,6 +331,7 @@ private:
   InputSection *getRelocTarget(uint32_t idx, uint32_t info);
   InputSection *createInputSection(uint32_t idx, const Elf_Shdr &sec,
                                    StringRef name);
+  void addDependent(uint32_t target, InputSection *dependent);
 
   bool shouldMerge(const Elf_Shdr &sec, StringRef name);
 
