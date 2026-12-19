@@ -253,6 +253,9 @@ public:
 
   void checkThisArg(const NamedDecl *Callee, const Expr *Receiver,
                     QualType ReceiverType, const Decl *DeclWithIssue) const {
+    if (checkStackOnlyViewArg(Callee, Receiver, nullptr, DeclWithIssue,
+                              /*IsThis=*/true))
+      return;
     // There is no ParmVarDecl for the implicit object parameter, so
     // synthesize its type ('T&' per [over.match.funcs]) for the model to
     // classify.
@@ -269,8 +272,80 @@ public:
     reportBugOnThis(Callee, Receiver, DeclWithIssue, Origin);
   }
 
+  bool isUnsafeRef(QualType T) const {
+    return Model->isUnsafePtr(T).value_or(false);
+  }
+
+  const FieldDecl *unsafeViewReference(const CXXRecordDecl *RD) const {
+    return findStackOnlyViewReference(
+        RD, [&](QualType T) { return isUnsafeRef(T); });
+  }
+
+  // \returns true if everything the stack-only view \p View refers to is safe
+  // to use for the duration of the call.
+  bool stackOnlyViewSourcesAreSafe(const Expr *View) const {
+    if (isCheckedStackOnlyView(View))
+      return true;
+    SmallVector<const Expr *, 2> Sources;
+    if (!findStackOnlyViewSources(View, Sources,
+                                  [&](QualType T) { return isUnsafeRef(T); }))
+      return false;
+    for (auto *Source : Sources) {
+      QualType SourceType = sourceType(Source);
+      if (!Model->isUnsafePtr(SourceType).value_or(false))
+        continue;
+      if (!isPtrOriginSafe(Source, nullptr, SourceType))
+        return false;
+    }
+    return true;
+  }
+
+  QualType sourceType(const Expr *Source) const {
+    QualType T = Source->getType();
+    if (T->isPointerType() || T->isReferenceType())
+      return T;
+    return BR->getContext().getLValueReferenceType(T);
+  }
+
+  // A stack-only view passed to a call refers to its sources for the duration
+  // of the call, so each source must be safe as a call argument. Views held in
+  // variables are checked where the variables are declared.
+  bool checkStackOnlyViewArg(const NamedDecl *Callee, const Expr *Arg,
+                             const ParmVarDecl *Param,
+                             const Decl *DeclWithIssue, bool IsThis) const {
+    if (!Arg || Model->checksForInteriorDestruction())
+      return false;
+    auto *RD = getStackOnlyClass(Arg->getType());
+    if (!RD || !unsafeViewReference(RD))
+      return false;
+    if (isCheckedStackOnlyView(Arg))
+      return true;
+    SmallVector<const Expr *, 2> Sources;
+    if (!findStackOnlyViewSources(Arg, Sources,
+                                  [&](QualType T) { return isUnsafeRef(T); })) {
+      reportUntrackedView(Callee, Arg, Param, DeclWithIssue, IsThis, RD);
+      return true;
+    }
+    for (auto *Source : Sources) {
+      QualType SourceType = sourceType(Source);
+      if (!Model->isUnsafePtr(SourceType).value_or(false))
+        continue;
+      const Expr *Origin = nullptr;
+      if (isPtrOriginSafe(Source, &Origin, SourceType))
+        continue;
+      reportBug(Callee, Source, Param, DeclWithIssue, Origin);
+    }
+    return true;
+  }
+
   void checkArg(const NamedDecl *Callee, const Expr *Arg, QualType ParamType,
                 const ParmVarDecl *Param, const Decl *DeclWithIssue) const {
+    const Expr *ViewArg = Arg;
+    if (auto *DefaultArg = dyn_cast<CXXDefaultArgExpr>(ViewArg))
+      ViewArg = DefaultArg->getExpr();
+    if (checkStackOnlyViewArg(Callee, ViewArg, Param, DeclWithIssue,
+                              /*IsThis=*/false))
+      return;
     std::optional<bool> IsUncounted = Model->isUnsafePtr(ParamType);
     if (!IsUncounted || !(*IsUncounted))
       return;
@@ -315,6 +390,12 @@ public:
             return true;
           if (isa<ObjCStringLiteral>(ArgOrigin))
             return true;
+          // Reading a reference out of a stack-only view is as safe as what
+          // the view refers to.
+          if (const Expr *View = nullptr;
+              !Model->checksForInteriorDestruction() &&
+              isStackOnlyViewRead(ArgOrigin, View))
+            return stackOnlyViewSourcesAreSafe(View);
           if (!Model->checksForInteriorDestruction() &&
               originOutlivesCall(ArgOrigin))
             return true;
@@ -463,6 +544,43 @@ public:
                             : CallArg->getSourceRange().getBegin();
 
     PathDiagnosticLocation BSLoc(SrcLocToReport, BR->getSourceManager());
+    auto Report = std::make_unique<BasicBugReport>(Bug, Os.str(), BSLoc);
+    Report->addRange(CallArg->getSourceRange());
+    Report->setDeclWithIssue(DeclWithIssue);
+    BR->emitReport(std::move(Report));
+  }
+
+  void reportUntrackedView(const NamedDecl *Callee, const Expr *CallArg,
+                           const ParmVarDecl *Param, const Decl *DeclWithIssue,
+                           bool IsThis, const CXXRecordDecl *ViewRD) const {
+    SmallString<100> Buf;
+    llvm::raw_svector_ostream Os(Buf);
+    Os << "Function argument";
+    printArgument(Os, CallArg);
+    const std::string ParamName = IsThis ? "this" : safeGetName(Param);
+    if (!ParamName.empty() || Callee)
+      Os << " (";
+    if (!ParamName.empty()) {
+      Os << "parameter ";
+      if (IsThis)
+        Os << "'this'";
+      else
+        printQuotedQualifiedName(Os, Param);
+    }
+    if (Callee) {
+      if (!ParamName.empty())
+        Os << " ";
+      Os << "to ";
+      printQuotedQualifiedName(Os, Callee);
+    }
+    if (!ParamName.empty() || Callee)
+      Os << ")";
+    Os << " is a stack-only view ";
+    printQuotedQualifiedName(Os, ViewRD);
+    Os << " whose referents cannot be determined";
+
+    PathDiagnosticLocation BSLoc(CallArg->getSourceRange().getBegin(),
+                                 BR->getSourceManager());
     auto Report = std::make_unique<BasicBugReport>(Bug, Os.str(), BSLoc);
     Report->addRange(CallArg->getSourceRange());
     Report->setDeclWithIssue(DeclWithIssue);

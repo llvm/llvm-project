@@ -11,6 +11,7 @@
 
 #include "clang/AST/Decl.h"
 #include "llvm/ADT/APInt.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/Support/Casting.h"
 
 #include <functional>
@@ -18,7 +19,11 @@
 #include <utility>
 
 namespace clang {
+class CXXMethodDecl;
+class CXXRecordDecl;
 class Expr;
+class FieldDecl;
+class FunctionDecl;
 
 /// This function de-facto defines a set of transformations that we consider
 /// safe (in heuristical sense). These transformation if passed a safe value as
@@ -87,6 +92,64 @@ bool isConstOwnerPtrMemberExpr(const clang::Expr *E);
 /// \returns true if E is a MemberExpr accessing a member variable which
 /// supports CheckedPtr.
 bool isExprToGetCheckedPtrCapableMember(const clang::Expr *E);
+
+/// \returns true if instances of \p RD can only live on the stack, as
+/// temporaries, or inside other stack-only classes: \p RD is not polymorphic,
+/// and every operator new and operator new[] it declares or inherits is
+/// deleted, including the single-argument forms. Polymorphic classes are
+/// excluded because WebKit also forbids heap allocation on abstract bases whose
+/// concrete subclasses are heap-allocated.
+bool isStackOnlyClass(const clang::CXXRecordDecl *RD);
+
+/// \returns the stack-only class of \p T, which may be a value, reference or
+/// pointer type, or nullptr.
+const clang::CXXRecordDecl *getStackOnlyClass(clang::QualType T);
+
+/// \returns a reference member, held by stack-only class \p RD directly,
+/// through a base, or through an embedded stack-only member or array of them,
+/// whose type satisfies \p IsUnsafeRef. \returns nullptr if there is none.
+const clang::FieldDecl *findStackOnlyViewReference(
+    const clang::CXXRecordDecl *RD,
+    const std::function<bool(clang::QualType)> &IsUnsafeRef);
+
+/// \returns true if \p MD is a member function of a stack-only class whose body
+/// only returns one of its reference members.
+bool isStackOnlyViewAccessor(const clang::CXXMethodDecl *MD);
+
+/// \returns true if \p E reads what a stack-only view refers to, either one of
+/// its reference members or the result of an accessor for one. Sets \p View to
+/// the expression of the view being read.
+bool isStackOnlyViewRead(const clang::Expr *E, const clang::Expr *&View);
+
+/// \returns true if \p E denotes a stack-only view whose sources have already
+/// been checked: 'this' of a stack-only class, a local variable or parameter
+/// holding or pointing to one, or a stack-only member reached through those.
+bool isCheckedStackOnlyView(const clang::Expr *E);
+
+/// Collects what the stack-only view \p E refers to: its constructor arguments,
+/// or the arguments of the call returning it, that are declared
+/// [[clang::lifetimebound]], recursing through views built from other views.
+/// Views that are already checked, and null pointers, contribute nothing. Only
+/// views holding a reference that satisfies \p IsUnsafeRef are looked into.
+/// \returns false if a source cannot be determined.
+bool findStackOnlyViewSources(
+    const clang::Expr *E, llvm::SmallVectorImpl<const clang::Expr *> &Sources,
+    const std::function<bool(clang::QualType)> &IsUnsafeRef);
+
+/// \returns true if \p E, used in constructor \p FD, refers only to what the
+/// [[clang::lifetimebound]] parameters of \p FD refer to, possibly through
+/// members and through calls and constructions that are
+/// [[clang::lifetimebound]] to such arguments, or to another reference member
+/// of the object being constructed.
+bool isRootedInLifetimeBoundParams(
+    const clang::Expr *E, const clang::FunctionDecl *FD,
+    const std::function<bool(clang::QualType)> &IsUnsafeRef);
+
+/// \returns true if every referent of the stack-only view \p E, used in
+/// constructor \p FD, satisfies isRootedInLifetimeBoundParams.
+bool stackOnlyViewIsRootedInLifetimeBoundParams(
+    const clang::Expr *E, const clang::FunctionDecl *FD,
+    const std::function<bool(clang::QualType)> &IsUnsafeRef);
 
 /// \returns true if \p E is a [[alloc] init] pattern expression.
 /// Sets \p InnerExpr to the inner function call or selector invocation.

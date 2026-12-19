@@ -586,6 +586,395 @@ bool isExprToGetCheckedPtrCapableMember(const clang::Expr *E) {
   return result && *result;
 }
 
+static const CXXRecordDecl *recordOfBase(const CXXBaseSpecifier &Base) {
+  return Base.getType()->getAsCXXRecordDecl();
+}
+
+// Every operator new / operator new[] in RD and its bases is deleted, and both
+// single-argument forms were seen.
+static bool hasOnlyDeletedOperatorNew(const CXXRecordDecl *RD, bool &SawNew,
+                                      bool &SawArrayNew) {
+  auto &Names = RD->getASTContext().DeclarationNames;
+  for (auto Op : {OO_New, OO_Array_New}) {
+    for (auto *D : RD->lookup(Names.getCXXOperatorName(Op))) {
+      const FunctionDecl *FD = D->getAsFunction();
+      if (!FD)
+        continue;
+      if (!FD->isDeleted())
+        return false;
+      if (FD->getNumParams() == 1)
+        (Op == OO_New ? SawNew : SawArrayNew) = true;
+    }
+  }
+  for (auto &Base : RD->bases()) {
+    auto *BaseRD = recordOfBase(Base);
+    if (!BaseRD || !BaseRD->hasDefinition())
+      return false;
+    if (!hasOnlyDeletedOperatorNew(BaseRD->getDefinition(), SawNew,
+                                   SawArrayNew))
+      return false;
+  }
+  return true;
+}
+
+bool isStackOnlyClass(const CXXRecordDecl *RD) {
+  if (!RD || !RD->hasDefinition())
+    return false;
+  RD = RD->getDefinition();
+  if (RD->isPolymorphic())
+    return false;
+  bool SawNew = false;
+  bool SawArrayNew = false;
+  return hasOnlyDeletedOperatorNew(RD, SawNew, SawArrayNew) && SawNew &&
+         SawArrayNew;
+}
+
+const CXXRecordDecl *getStackOnlyClass(QualType T) {
+  if (T.isNull())
+    return nullptr;
+  T = T.getNonReferenceType();
+  if (T->isPointerType())
+    T = T->getPointeeType();
+  auto *RD = T->getAsCXXRecordDecl();
+  return isStackOnlyClass(RD) ? RD : nullptr;
+}
+
+const FieldDecl *
+findStackOnlyViewReference(const CXXRecordDecl *RD,
+                           const std::function<bool(QualType)> &IsUnsafeRef) {
+  if (!isStackOnlyClass(RD))
+    return nullptr;
+  RD = RD->getDefinition();
+  for (auto *Field : RD->fields()) {
+    QualType T = Field->getType();
+    if (T->isReferenceType()) {
+      if (IsUnsafeRef(T))
+        return Field;
+      continue;
+    }
+    while (auto *AT = T->getAsArrayTypeUnsafe())
+      T = AT->getElementType();
+    if (auto *Inner =
+            findStackOnlyViewReference(T->getAsCXXRecordDecl(), IsUnsafeRef))
+      return Inner;
+  }
+  for (auto &Base : RD->bases()) {
+    if (auto *Field =
+            findStackOnlyViewReference(recordOfBase(Base), IsUnsafeRef))
+      return Field;
+  }
+  return nullptr;
+}
+
+static const Expr *ignoreViewWrappers(const Expr *E) {
+  while (E) {
+    E = E->IgnoreParenImpCasts();
+    if (auto *EWC = dyn_cast<ExprWithCleanups>(E))
+      E = EWC->getSubExpr();
+    else if (auto *MTE = dyn_cast<MaterializeTemporaryExpr>(E))
+      E = MTE->getSubExpr();
+    else if (auto *BTE = dyn_cast<CXXBindTemporaryExpr>(E))
+      E = BTE->getSubExpr();
+    else if (auto *FCE = dyn_cast<CXXFunctionalCastExpr>(E))
+      E = FCE->getSubExpr();
+    else if (auto *DAE = dyn_cast<CXXDefaultArgExpr>(E))
+      E = DAE->getExpr();
+    else if (auto *DIE = dyn_cast<CXXDefaultInitExpr>(E))
+      E = DIE->getExpr();
+    else if (auto *ILE = dyn_cast<InitListExpr>(E);
+             ILE && ILE->isGLValue() && ILE->getNumInits() == 1)
+      E = ILE->getInit(0); // Brace initialization of a reference.
+    else
+      return E;
+  }
+  return E;
+}
+
+// E is 'this', '*this', or a chain of non-reference stack-only members of it.
+static bool isRootedInStackOnlyThis(const Expr *E) {
+  E = ignoreViewWrappers(E);
+  if (auto *UO = dyn_cast<UnaryOperator>(E); UO && UO->getOpcode() == UO_Deref)
+    E = ignoreViewWrappers(UO->getSubExpr());
+  if (isa<CXXThisExpr>(E))
+    return getStackOnlyClass(E->getType());
+  auto *ME = dyn_cast<MemberExpr>(E);
+  if (!ME)
+    return false;
+  auto *Field = dyn_cast<FieldDecl>(ME->getMemberDecl());
+  if (!Field || Field->getType()->isReferenceType() ||
+      !getStackOnlyClass(Field->getType()))
+    return false;
+  return isRootedInStackOnlyThis(ME->getBase());
+}
+
+bool isStackOnlyViewAccessor(const CXXMethodDecl *MD) {
+  if (!MD || MD->isVirtual() || !isStackOnlyClass(MD->getParent()))
+    return false;
+  auto *Body = dyn_cast_or_null<CompoundStmt>(MD->getBody());
+  if (!Body || Body->size() != 1)
+    return false;
+  auto *Return = dyn_cast<ReturnStmt>(Body->body_front());
+  if (!Return || !Return->getRetValue())
+    return false;
+  const Expr *View = nullptr;
+  auto *ME = dyn_cast<MemberExpr>(ignoreViewWrappers(Return->getRetValue()));
+  if (!ME || !isStackOnlyViewRead(ME, View))
+    return false;
+  return isRootedInStackOnlyThis(View);
+}
+
+bool isStackOnlyViewRead(const Expr *E, const Expr *&View) {
+  if (!E)
+    return false;
+  E = ignoreViewWrappers(E);
+  if (auto *ME = dyn_cast<MemberExpr>(E)) {
+    auto *Field = dyn_cast<FieldDecl>(ME->getMemberDecl());
+    if (!Field || !Field->getType()->isReferenceType())
+      return false;
+    if (!getStackOnlyClass(ME->getBase()->getType()))
+      return false;
+    View = ME->getBase();
+    return true;
+  }
+  if (auto *MCE = dyn_cast<CXXMemberCallExpr>(E)) {
+    if (!isStackOnlyViewAccessor(MCE->getMethodDecl()))
+      return false;
+    View = MCE->getImplicitObjectArgument();
+    return View;
+  }
+  return false;
+}
+
+bool isCheckedStackOnlyView(const Expr *E) {
+  E = ignoreViewWrappers(E);
+  if (auto *UO = dyn_cast<UnaryOperator>(E)) {
+    // '*p' of a checked pointer, or '&v' of a checked view.
+    if (UO->getOpcode() == UO_Deref || UO->getOpcode() == UO_AddrOf)
+      return isCheckedStackOnlyView(UO->getSubExpr());
+    return false;
+  }
+  if (isa<CXXThisExpr>(E))
+    return getStackOnlyClass(E->getType());
+  if (auto *DRE = dyn_cast<DeclRefExpr>(E)) {
+    // A view variable, or a pointer to one, is checked where it is declared or
+    // assigned, and a view parameter where it is passed.
+    auto *VD = dyn_cast<VarDecl>(DRE->getDecl());
+    return VD && VD->isLocalVarDeclOrParm() && getStackOnlyClass(VD->getType());
+  }
+  if (auto *ME = dyn_cast<MemberExpr>(E)) {
+    auto *Field = dyn_cast<FieldDecl>(ME->getMemberDecl());
+    if (!Field || Field->getType()->isReferenceType() ||
+        Field->getType()->isPointerType() ||
+        !getStackOnlyClass(Field->getType()))
+      return false;
+    return isCheckedStackOnlyView(ME->getBase());
+  }
+  return false;
+}
+
+using RefPredicate = std::function<bool(QualType)>;
+using ViewPredicate = std::function<bool(const Expr *)>;
+
+static bool collectViewSources(const Expr *E,
+                               SmallVectorImpl<const Expr *> &Sources,
+                               const RefPredicate &IsUnsafeRef,
+                               const ViewPredicate &IsVouched);
+
+// A view argument contributes what it refers to. Anything else, including a
+// stack-only object that holds no reference of interest, is a source itself.
+static void appendViewArgument(const Expr *Arg,
+                               SmallVectorImpl<const Expr *> &Sources,
+                               const RefPredicate &IsUnsafeRef,
+                               const ViewPredicate &IsVouched, bool &Found) {
+  if (findStackOnlyViewReference(getStackOnlyClass(Arg->getType()),
+                                 IsUnsafeRef))
+    Found = collectViewSources(Arg, Sources, IsUnsafeRef, IsVouched) && Found;
+  else
+    Sources.push_back(Arg);
+}
+
+static bool appendLifetimeBoundArgs(ArrayRef<const Expr *> Args,
+                                    SmallVectorImpl<const Expr *> &Sources,
+                                    const RefPredicate &IsUnsafeRef,
+                                    const ViewPredicate &IsVouched) {
+  if (Args.empty())
+    return false;
+  bool Found = true;
+  for (auto *Arg : Args)
+    appendViewArgument(Arg, Sources, IsUnsafeRef, IsVouched, Found);
+  return Found;
+}
+
+// Collects what the view E refers to. Views satisfying IsVouched contribute
+// nothing.
+static bool collectViewSources(const Expr *E,
+                               SmallVectorImpl<const Expr *> &Sources,
+                               const RefPredicate &IsUnsafeRef,
+                               const ViewPredicate &IsVouched) {
+  E = ignoreViewWrappers(E);
+  if (!E)
+    return false;
+  if (isNullPtr(E) || IsVouched(E))
+    return true;
+
+  if (auto *CO = dyn_cast<ConditionalOperator>(E)) {
+    bool TrueFound =
+        collectViewSources(CO->getTrueExpr(), Sources, IsUnsafeRef, IsVouched);
+    bool FalseFound =
+        collectViewSources(CO->getFalseExpr(), Sources, IsUnsafeRef, IsVouched);
+    return TrueFound && FalseFound;
+  }
+
+  if (auto *Construct = dyn_cast<CXXConstructExpr>(E)) {
+    auto *Ctor = Construct->getConstructor();
+    if (Ctor && Ctor->isCopyOrMoveConstructor() && Construct->getNumArgs() >= 1)
+      return collectViewSources(Construct->getArg(0), Sources, IsUnsafeRef,
+                                IsVouched);
+    SmallVector<const Expr *, 2> Args;
+    findLifetimeBoundArgs(Construct, Args);
+    return appendLifetimeBoundArgs(Args, Sources, IsUnsafeRef, IsVouched);
+  }
+
+  if (auto *Call = dyn_cast<CallExpr>(E)) {
+    auto *Callee = Call->getDirectCallee();
+    if (Callee && Call->getNumArgs() == 1 &&
+        (isStdOrWTFMove(Callee) ||
+         (Callee->isInStdNamespace() && safeGetName(Callee) == "forward")))
+      return collectViewSources(Call->getArg(0), Sources, IsUnsafeRef,
+                                IsVouched);
+    SmallVector<const Expr *, 2> Args;
+    findLifetimeBoundArgs(Call, Args);
+    return appendLifetimeBoundArgs(Args, Sources, IsUnsafeRef, IsVouched);
+  }
+
+  ArrayRef<Expr *> Inits;
+  if (auto *ILE = dyn_cast<InitListExpr>(E))
+    Inits = ILE->inits();
+  else if (auto *PLIE = dyn_cast<CXXParenListInitExpr>(E))
+    Inits = PLIE->getInitExprs();
+  else if (auto *ME = dyn_cast<MemberExpr>(E)) {
+    // A stack-only member of an unchecked view refers to what that view does.
+    auto *Field = dyn_cast<FieldDecl>(ME->getMemberDecl());
+    if (!ME->isArrow() && Field && !Field->getType()->isReferenceType() &&
+        getStackOnlyClass(ME->getBase()->getType()))
+      return collectViewSources(ME->getBase(), Sources, IsUnsafeRef, IsVouched);
+    return false;
+  } else
+    return false;
+
+  bool Found = true;
+  for (auto *Init : Inits)
+    appendViewArgument(Init, Sources, IsUnsafeRef, IsVouched, Found);
+  return Found;
+}
+
+bool findStackOnlyViewSources(const Expr *E,
+                              SmallVectorImpl<const Expr *> &Sources,
+                              const RefPredicate &IsUnsafeRef) {
+  return collectViewSources(E, Sources, IsUnsafeRef, [](const Expr *View) {
+    return isCheckedStackOnlyView(View);
+  });
+}
+
+static const ParmVarDecl *lifetimeBoundParam(const Expr *E,
+                                             const FunctionDecl *FD) {
+  auto *DRE = dyn_cast<DeclRefExpr>(ignoreViewWrappers(E));
+  auto *Param = DRE ? dyn_cast<ParmVarDecl>(DRE->getDecl()) : nullptr;
+  if (!Param || Param->getDeclContext() != FD)
+    return nullptr;
+  const FunctionDecl *Canon =
+      lifetimes::getDeclWithMergedLifetimeBoundAttrs(FD);
+  unsigned Index = Param->getFunctionScopeIndex();
+  if (Index < Canon->getNumParams() &&
+      Canon->getParamDecl(Index)->hasAttr<LifetimeBoundAttr>())
+    return Param;
+  return nullptr;
+}
+
+static bool isRootView(const Expr *E, const FunctionDecl *FD) {
+  E = ignoreViewWrappers(E);
+  if (auto *UO = dyn_cast<UnaryOperator>(E)) {
+    if (UO->getOpcode() == UO_Deref || UO->getOpcode() == UO_AddrOf)
+      return isRootView(UO->getSubExpr(), FD);
+    return false;
+  }
+  // The object being constructed is not a source.
+  if (isa<CXXThisExpr>(E))
+    return false;
+  if (lifetimeBoundParam(E, FD))
+    return true;
+  if (auto *ME = dyn_cast<MemberExpr>(E)) {
+    auto *Field = dyn_cast<FieldDecl>(ME->getMemberDecl());
+    return Field && !Field->getType()->isReferenceType() &&
+           !Field->getType()->isPointerType() && isRootView(ME->getBase(), FD);
+  }
+  return false;
+}
+
+bool isRootedInLifetimeBoundParams(const Expr *E, const FunctionDecl *FD,
+                                   const RefPredicate &IsUnsafeRef) {
+  E = ignoreViewWrappers(E);
+  if (!E)
+    return false;
+  if (isNullPtr(E))
+    return true;
+  if (auto *UO = dyn_cast<UnaryOperator>(E)) {
+    if (UO->getOpcode() == UO_Deref || UO->getOpcode() == UO_AddrOf)
+      return isRootedInLifetimeBoundParams(UO->getSubExpr(), FD, IsUnsafeRef);
+    return false;
+  }
+  // The object being constructed is not a source.
+  if (isa<CXXThisExpr>(E))
+    return false;
+  if (lifetimeBoundParam(E, FD))
+    return true;
+  if (auto *CO = dyn_cast<ConditionalOperator>(E))
+    return isRootedInLifetimeBoundParams(CO->getTrueExpr(), FD, IsUnsafeRef) &&
+           isRootedInLifetimeBoundParams(CO->getFalseExpr(), FD, IsUnsafeRef);
+  // A member of a rooted object, or what a rooted view refers to. In a
+  // constructor, another reference member of the object being constructed is
+  // checked where it is initialized.
+  if (auto *ME = dyn_cast<MemberExpr>(E)) {
+    auto *Field = dyn_cast<FieldDecl>(ME->getMemberDecl());
+    if (isa<CXXConstructorDecl>(FD) && Field &&
+        Field->getType()->isReferenceType() && IsUnsafeRef(Field->getType()) &&
+        isa<CXXThisExpr>(ignoreViewWrappers(ME->getBase())))
+      return true;
+    return isRootedInLifetimeBoundParams(ME->getBase(), FD, IsUnsafeRef);
+  }
+  // The result of a call or construction that is [[clang::lifetimebound]] to
+  // rooted arguments.
+  if (findStackOnlyViewReference(getStackOnlyClass(E->getType()), IsUnsafeRef))
+    return stackOnlyViewIsRootedInLifetimeBoundParams(E, FD, IsUnsafeRef);
+  SmallVector<const Expr *, 2> Args;
+  if (auto *Construct = dyn_cast<CXXConstructExpr>(E))
+    findLifetimeBoundArgs(Construct, Args);
+  else if (auto *Call = dyn_cast<CallExpr>(E))
+    findLifetimeBoundArgs(Call, Args);
+  if (Args.empty())
+    return false;
+  return llvm::all_of(Args, [&](const Expr *Arg) {
+    return isRootedInLifetimeBoundParams(Arg, FD, IsUnsafeRef);
+  });
+}
+
+bool stackOnlyViewIsRootedInLifetimeBoundParams(
+    const Expr *E, const FunctionDecl *FD, const RefPredicate &IsUnsafeRef) {
+  SmallVector<const Expr *, 2> Sources;
+  auto IsRoot = [&](const Expr *View) { return isRootView(View, FD); };
+  if (!collectViewSources(E, Sources, IsUnsafeRef, IsRoot))
+    return false;
+  for (auto *Source : Sources) {
+    QualType T = Source->getType();
+    if (!T->isPointerType() && !T->isReferenceType())
+      T = FD->getASTContext().getLValueReferenceType(T);
+    if (IsUnsafeRef(T) &&
+        !isRootedInLifetimeBoundParams(Source, FD, IsUnsafeRef))
+      return false;
+  }
+  return true;
+}
+
 bool isAllocInit(const Expr *E, const Expr **InnerExpr) {
   auto *ObjCMsgExpr = dyn_cast<ObjCMessageExpr>(E);
   if (auto *POE = dyn_cast<PseudoObjectExpr>(E)) {
