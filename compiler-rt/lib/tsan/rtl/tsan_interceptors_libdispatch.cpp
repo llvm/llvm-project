@@ -412,6 +412,85 @@ TSAN_INTERCEPTOR(void, dispatch_group_notify_f, dispatch_group_t group,
   WRAP(dispatch_group_notify)(group, q, ^(void) { work(context); });
 }
 
+template <typename CreateFn>
+static dispatch_block_t dispatch_block_create_common(ScopedInterceptor& si,
+                                                     dispatch_block_t block,
+                                                     CreateFn create_fn) {
+  if (!block)
+    return create_fn(block);
+
+  __block void* sync_ptr = nullptr;
+  dispatch_block_t wrapped = ^(void) {
+    block();
+    SCOPED_INTERCEPTOR_RAW(dispatch_block_create_callback);
+    Release(thr, pc, (uptr)sync_ptr);
+  };
+
+  SCOPED_TSAN_INTERCEPTOR_USER_CALLBACK_START();
+  dispatch_block_t db = create_fn(wrapped);
+  SCOPED_TSAN_INTERCEPTOR_USER_CALLBACK_END();
+  sync_ptr = (void*)db;
+  return db;
+}
+
+TSAN_INTERCEPTOR(dispatch_block_t, dispatch_block_create,
+                 dispatch_block_flags_t flags, dispatch_block_t block) {
+  SCOPED_TSAN_INTERCEPTOR(dispatch_block_create, flags, block);
+  return dispatch_block_create_common(si, block, [&](dispatch_block_t b) {
+    return REAL(dispatch_block_create)(flags, b);
+  });
+}
+
+TSAN_INTERCEPTOR(dispatch_block_t, dispatch_block_create_with_qos_class,
+                 dispatch_block_flags_t flags, dispatch_qos_class_t qos_class,
+                 int relative_priority, dispatch_block_t block) {
+  SCOPED_TSAN_INTERCEPTOR(dispatch_block_create_with_qos_class, flags,
+                          qos_class, relative_priority, block);
+  return dispatch_block_create_common(si, block, [&](dispatch_block_t b) {
+    return REAL(dispatch_block_create_with_qos_class)(flags, qos_class,
+                                                      relative_priority, b);
+  });
+}
+
+TSAN_INTERCEPTOR(long_t, dispatch_block_wait, dispatch_block_t block,
+                 dispatch_time_t timeout) {
+  SCOPED_TSAN_INTERCEPTOR(dispatch_block_wait, block, timeout);
+  long_t result = REAL(dispatch_block_wait)(block, timeout);
+  if (result == 0)
+    Acquire(thr, pc, (uptr)block);
+  return result;
+}
+
+TSAN_INTERCEPTOR(void, dispatch_block_notify, dispatch_block_t block,
+                 dispatch_queue_t q, dispatch_block_t notification_block) {
+  SCOPED_TSAN_INTERCEPTOR(dispatch_block_notify, block, q, notification_block);
+  if (!block || !q || !notification_block)
+    return REAL(dispatch_block_notify)(block, q, notification_block);
+
+  // We capture `block` directly, so that it stays alive until the `Acquire`
+  SCOPED_TSAN_INTERCEPTOR_USER_CALLBACK_START();
+  dispatch_block_t heap_block = Block_copy(^(void) {
+    {
+      SCOPED_INTERCEPTOR_RAW(dispatch_block_notify_callback);
+      Acquire(thr, pc, (uptr)block);
+    }
+    notification_block();
+  });
+  SCOPED_TSAN_INTERCEPTOR_USER_CALLBACK_END();
+
+  // Note, it is safe to release this block after its first execution (i.e. the
+  // notification will only fire once); this is guaranteed by the docs:
+  //    It is not possible to be notified of multiple executions of the same
+  //    block object with this interface, use dispatch_group_notify() for that
+  //    purpose.
+  block_context_t* new_context =
+      AllocContext(thr, pc, q, heap_block, &invoke_and_release_block);
+  Release(thr, pc, (uptr)new_context);
+  REAL(dispatch_block_notify)(block, q, ^(void) {
+    dispatch_callback_wrap(new_context);
+  });
+}
+
 TSAN_INTERCEPTOR(void, dispatch_source_set_event_handler,
                  dispatch_source_t source, dispatch_block_t handler) {
   SCOPED_TSAN_INTERCEPTOR(dispatch_source_set_event_handler, source, handler);
@@ -806,6 +885,10 @@ void InitializeLibdispatchInterceptors() {
   INTERCEPT_FUNCTION(dispatch_group_async_f);
   INTERCEPT_FUNCTION(dispatch_group_notify);
   INTERCEPT_FUNCTION(dispatch_group_notify_f);
+  INTERCEPT_FUNCTION(dispatch_block_create);
+  INTERCEPT_FUNCTION(dispatch_block_create_with_qos_class);
+  INTERCEPT_FUNCTION(dispatch_block_wait);
+  INTERCEPT_FUNCTION(dispatch_block_notify);
   INTERCEPT_FUNCTION(dispatch_source_set_event_handler);
   INTERCEPT_FUNCTION(dispatch_source_set_event_handler_f);
   INTERCEPT_FUNCTION(dispatch_source_set_cancel_handler);
