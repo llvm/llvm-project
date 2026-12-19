@@ -68,7 +68,6 @@ OwningOpRef<ModuleOp> translateLLVMIRToModule(
 DataLayoutSpecInterface
 importDataLayout(const llvm::DataLayout &layout, MLIRContext *context,
                  std::optional<Location> loc = std::nullopt);
-
 } // namespace mlir
 
 #endif // MLIR_TARGET_LLVMIR_IMPORT_H

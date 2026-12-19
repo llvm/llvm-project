@@ -37,9 +37,9 @@ FloatType mlir::LLVM::detail::getFloatType(MLIRContext *context,
   }
 }
 
-DataLayoutSpecInterface
-mlir::importDataLayout(const llvm::DataLayout &layout, MLIRContext *context,
-                       std::optional<Location> loc) {
+DataLayoutSpecInterface mlir::importDataLayout(const llvm::DataLayout &layout,
+                                               MLIRContext *context,
+                                               std::optional<Location> loc) {
   Builder builder(context);
   SmallVector<DataLayoutEntryInterface> entries;
 
