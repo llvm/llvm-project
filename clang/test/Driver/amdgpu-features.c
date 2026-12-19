@@ -27,6 +27,16 @@
 // NO-WAVE64-NOT: {{".*wavefrontsize32"}}
 // NO-WAVE64-NOT: {{".*wavefrontsize64"}}
 
+/// gfx1250 only supports wave32.
+// RUN: not %clang -### --target=amdgcn-amd-amdhsa -mcpu=gfx1250 -mwavefrontsize64 -nogpulib %s 2>&1 | FileCheck --check-prefix=WAVE32-ONLY %s
+// RUN: not %clang -### --target=amdgpu12.50-amd-amdhsa -mwavefrontsize64 -nogpulib %s 2>&1 | FileCheck --check-prefix=WAVE32-ONLY %s
+// RUN: not %clang -### --target=amdgpu12.50-amd-amdhsa -mwavefrontsize64 -x assembler -c %s 2>&1 | FileCheck --check-prefix=WAVE32-ONLY %s
+// WAVE32-ONLY: error: '-mwavefrontsize64' option is not currently supported for target 'gfx1250'
+
+// RUN: %clang -### --target=amdgpu12.50-amd-amdhsa -mwavefrontsize64 -mno-wavefrontsize64 -nogpulib %s 2>&1 | FileCheck --check-prefix=WAVE32-ONLY-OFF %s
+// WAVE32-ONLY-OFF-NOT: error:
+// WAVE32-ONLY-OFF-NOT: {{".*wavefrontsize64"}}
+
 // RUN: %clang -### -target amdgcn -mcpu=gfx1010 -mcumode %s 2>&1 | FileCheck --check-prefix=CUMODE %s
 // CUMODE: "-target-feature" "+cumode"
 
