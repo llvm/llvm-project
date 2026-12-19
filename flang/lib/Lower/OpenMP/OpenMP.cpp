@@ -2460,11 +2460,13 @@ genOrderedRegionClauses(lower::AbstractConverter &converter,
   cp.processSimd(clauseOps);
 }
 
-static void genParallelClauses(
-    lower::AbstractConverter &converter, semantics::SemanticsContext &semaCtx,
-    lower::StatementContext &stmtCtx, const List<Clause> &clauses,
-    mlir::Location loc, mlir::omp::ParallelOperands &clauseOps,
-    llvm::SmallVectorImpl<Object> &reductionObjects) {
+static void genParallelClauses(lower::AbstractConverter &converter,
+                               semantics::SemanticsContext &semaCtx,
+                               lower::StatementContext &stmtCtx,
+                               const List<Clause> &clauses, mlir::Location loc,
+                               mlir::omp::ParallelOperands &clauseOps,
+                               llvm::SmallVectorImpl<Object> &reductionObjects,
+                               bool &hasUserDefinedReduction) {
   ClauseProcessor cp(converter, semaCtx, clauses);
   cp.processAllocate(clauseOps, /*supportAlignment=*/true);
   cp.processIf(llvm::omp::Directive::OMPD_parallel, clauseOps);
@@ -2474,7 +2476,8 @@ static void genParallelClauses(
     cp.processNumThreads(stmtCtx, clauseOps);
 
   cp.processProcBind(clauseOps);
-  cp.processReduction(loc, clauseOps, reductionObjects);
+  cp.processReduction(loc, clauseOps, reductionObjects,
+                      /*reductionVarCache=*/nullptr, &hasUserDefinedReduction);
 }
 
 static void genScanClauses(lower::AbstractConverter &converter,
@@ -3646,7 +3649,7 @@ genParallelOp(lower::AbstractConverter &converter, lower::SymMap &symTable,
               const ConstructQueue &queue, ConstructQueue::const_iterator item,
               mlir::omp::ParallelOperands &clauseOps,
               const ObjectEntryBlockArgs &args, DataSharingProcessor *dsp,
-              bool isComposite = false) {
+              bool &hasUserDefinedReduction, bool isComposite = false) {
   assert((!enableDelayedPrivatization || dsp) &&
          "expected valid DataSharingProcessor");
 
@@ -3663,6 +3666,17 @@ genParallelOp(lower::AbstractConverter &converter, lower::SymMap &symTable,
   auto parallelOp =
       genOpWithBody<mlir::omp::ParallelOp>(genInfo, queue, item, clauseOps);
   parallelOp.setComposite(isComposite);
+
+  if (!clauseOps.privateVars.empty() &&
+      llvm::all_of(clauseOps.privateVars, [](mlir::Value variable) {
+        return canAssumeBoundedRecipeEffects(variable);
+      }))
+    parallelOp.setPrivateAssumeBoundedRecipeEffects(true);
+  if (!hasUserDefinedReduction && !clauseOps.reductionVars.empty() &&
+      llvm::all_of(clauseOps.reductionVars, [](mlir::Value variable) {
+        return canAssumeBoundedRecipeEffects(variable);
+      }))
+    parallelOp.setReductionAssumeBoundedRecipeEffects(true);
   return parallelOp;
 }
 
@@ -5386,8 +5400,10 @@ static mlir::omp::ParallelOp genStandaloneParallel(
   lower::SymMapScope scope(symTable);
   mlir::omp::ParallelOperands parallelClauseOps;
   llvm::SmallVector<Object> parallelReductionObjects;
+  bool hasUserDefinedReduction = false;
   genParallelClauses(converter, semaCtx, stmtCtx, item->clauses, loc,
-                     parallelClauseOps, parallelReductionObjects);
+                     parallelClauseOps, parallelReductionObjects,
+                     hasUserDefinedReduction);
 
   std::optional<DataSharingProcessor> dsp;
   if (enableDelayedPrivatization) {
@@ -5405,7 +5421,8 @@ static mlir::omp::ParallelOp genStandaloneParallel(
   parallelArgs.reduction.vars = parallelClauseOps.reductionVars;
   return genParallelOp(converter, symTable, semaCtx, eval, loc, queue, item,
                        parallelClauseOps, parallelArgs,
-                       enableDelayedPrivatization ? &dsp.value() : nullptr);
+                       enableDelayedPrivatization ? &dsp.value() : nullptr,
+                       hasUserDefinedReduction);
 }
 
 static mlir::omp::SimdOp genStandaloneSimd(
@@ -5538,8 +5555,10 @@ static mlir::omp::DistributeOp genCompositeDistributeParallelDo(
   // Create parent omp.parallel first.
   mlir::omp::ParallelOperands parallelClauseOps;
   llvm::SmallVector<Object> parallelReductionObjects;
+  bool hasUserDefinedReduction = false;
   genParallelClauses(converter, semaCtx, parallelStmtCtx, parallelItem->clauses,
-                     loc, parallelClauseOps, parallelReductionObjects);
+                     loc, parallelClauseOps, parallelReductionObjects,
+                     hasUserDefinedReduction);
 
   DataSharingProcessor dsp(converter, semaCtx, doItem->clauses, eval,
                            /*shouldCollectPreDeterminedSymbols=*/true,
@@ -5555,7 +5574,7 @@ static mlir::omp::DistributeOp genCompositeDistributeParallelDo(
   mlir::omp::ParallelOp parallelOp =
       genParallelOp(converter, symTable, semaCtx, eval, loc, queue,
                     parallelItem, parallelClauseOps, parallelArgs, &dsp,
-                    /*isComposite=*/true);
+                    hasUserDefinedReduction, /*isComposite=*/true);
   // The composite omp.parallel body is not lowered by genParallelOp, so enter
   // its context here.
   mlir::SaveStateStack<OpenMPContextFrame> parallelContext{
@@ -5625,8 +5644,10 @@ static mlir::omp::DistributeOp genCompositeDistributeParallelDoSimd(
   // Create parent omp.parallel first.
   mlir::omp::ParallelOperands parallelClauseOps;
   llvm::SmallVector<Object> parallelReductionObjects;
+  bool hasUserDefinedReduction = false;
   genParallelClauses(converter, semaCtx, parallelStmtCtx, parallelItem->clauses,
-                     loc, parallelClauseOps, parallelReductionObjects);
+                     loc, parallelClauseOps, parallelReductionObjects,
+                     hasUserDefinedReduction);
 
   DataSharingProcessor parallelItemDSP(
       converter, semaCtx, parallelItem->clauses, eval,
@@ -5642,7 +5663,8 @@ static mlir::omp::DistributeOp genCompositeDistributeParallelDoSimd(
   parallelArgs.reduction.vars = parallelClauseOps.reductionVars;
   mlir::omp::ParallelOp parallelOp = genParallelOp(
       converter, symTable, semaCtx, eval, loc, queue, parallelItem,
-      parallelClauseOps, parallelArgs, &parallelItemDSP, /*isComposite=*/true);
+      parallelClauseOps, parallelArgs, &parallelItemDSP,
+      hasUserDefinedReduction, /*isComposite=*/true);
   // The composite omp.parallel body is not lowered by genParallelOp, so enter
   // its context here.
   mlir::SaveStateStack<OpenMPContextFrame> parallelContext{

@@ -515,6 +515,7 @@ struct ParallelOpLowering : public OpRewritePattern<scf::ParallelOp> {
         /* private_vars = */ ValueRange(),
         /* private_syms = */ nullptr,
         /* private_needs_barrier = */ false,
+        /* private_assume_bounded_recipe_effects = */ false,
         /* proc_bind_kind = */ omp::ClauseProcBindKindAttr{},
         /* reduction_mods = */ nullptr,
         /* reduction_vars = */ llvm::SmallVector<Value>{},
