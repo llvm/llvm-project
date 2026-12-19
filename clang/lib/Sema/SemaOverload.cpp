@@ -7723,15 +7723,12 @@ void Sema::AddFunctionCandidates(const UnresolvedSetImpl &Fns,
       // This branch handles standalone functions, static methods, and
       // constructors.
 
-      if (isa<CXXConstructorDecl>(FD)) {
-        // Constructors have an implicit `this` as the first argument; drop it.
-        if (Args.size() > 0)
-          FunctionArgs = Args.slice(1);
-      } else if (Args.size() > 0 && (!Args[0] || (FirstArgumentIsBase &&
-                                                  isa<CXXMethodDecl>(FD)))) {
-        // Slice the first argument (which is the base) when we access static
-        // method as non-static.
-        assert(cast<CXXMethodDecl>(FD)->isStatic());
+      if (Args.size() > 0 &&
+          (!Args[0] || (FirstArgumentIsBase && isa<CXXMethodDecl>(FD)))) {
+        // Slice the first argument, which is either the base when we access a
+        // static method as non-static, or the implicit `this` of a constructor.
+        assert(cast<CXXMethodDecl>(FD)->isStatic() ||
+               isa<CXXConstructorDecl>(FD));
         FunctionArgs = Args.slice(1);
       }
       if (FunTmpl) {
