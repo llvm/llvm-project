@@ -645,6 +645,32 @@ define i64 @zext_ptrtoint_sub_ptrtoint_as3_nuw_local(ptr addrspace(3) %p, i16 %o
   ret i64 %sub
 }
 
+define i32 @ptrdiff_as3_wider_than_index(ptr addrspace(3) %p) {
+; CHECK-LABEL: @ptrdiff_as3_wider_than_index(
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr addrspace(3) [[P:%.*]], i16 1
+; CHECK-NEXT:    [[GEP_INT:%.*]] = ptrtoint ptr addrspace(3) [[GEP]] to i32
+; CHECK-NEXT:    [[P_INT:%.*]] = ptrtoint ptr addrspace(3) [[P]] to i32
+; CHECK-NEXT:    [[SUB:%.*]] = sub i32 [[GEP_INT]], [[P_INT]]
+; CHECK-NEXT:    ret i32 [[SUB]]
+;
+  %gep = getelementptr i8, ptr addrspace(3) %p, i16 1
+  %gep.int = ptrtoint ptr addrspace(3) %gep to i32
+  %p.int = ptrtoint ptr addrspace(3) %p to i32
+  %sub = sub i32 %gep.int, %p.int
+  ret i32 %sub
+}
+
+define i16 @ptrdiff_as3_same_as_index(ptr addrspace(3) %p) {
+; CHECK-LABEL: @ptrdiff_as3_same_as_index(
+; CHECK-NEXT:    ret i16 1
+;
+  %gep = getelementptr i8, ptr addrspace(3) %p, i16 1
+  %gep.int = ptrtoint ptr addrspace(3) %gep to i16
+  %p.int = ptrtoint ptr addrspace(3) %p to i16
+  %sub = sub i16 %gep.int, %p.int
+  ret i16 %sub
+}
+
 define i64 @test30(ptr %foo, i64 %i, i64 %j) {
 ; CHECK-LABEL: @test30(
 ; CHECK-NEXT:    [[GEP1_IDX:%.*]] = shl nsw i64 [[I:%.*]], 2

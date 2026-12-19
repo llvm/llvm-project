@@ -709,13 +709,19 @@ static APInt stripAndComputeConstantOffsets(const DataLayout &DL, Value *&V) {
 /// Compute the constant difference between two pointer values.
 /// If the difference is not a constant, returns zero.
 static Constant *computePointerDifference(const DataLayout &DL, Value *LHS,
-                                          Value *RHS) {
+                                          Value *RHS, Type *ResultTy) {
   APInt LHSOffset = stripAndComputeConstantOffsets(DL, LHS);
   APInt RHSOffset = stripAndComputeConstantOffsets(DL, RHS);
 
   // If LHS and RHS are not related via constant offsets to the same base
   // value, there is nothing we can do here.
   if (LHS != RHS)
+    return nullptr;
+
+  // The difference is computed at the common base's index width. Do not
+  // use it when the result can observe bits outside that width.
+  if (ResultTy->getScalarSizeInBits() >
+      DL.getIndexTypeSizeInBits(LHS->getType()))
     return nullptr;
 
   // Otherwise, the difference of LHS - RHS can be computed as:
@@ -879,9 +885,9 @@ static Value *simplifySubInst(Value *Op0, Value *Op1, bool IsNSW, bool IsNUW,
   // Variations on GEP(base, I, ...) - GEP(base, i, ...) -> GEP(null, I-i, ...).
   if (match(Op0, m_PtrToIntOrAddr(m_Value(X))) &&
       match(Op1, m_PtrToIntOrAddr(m_Value(Y)))) {
-    if (Constant *Result = computePointerDifference(Q.DL, X, Y))
-      return ConstantFoldIntegerCast(Result, Op0->getType(), /*IsSigned*/ true,
-                                     Q.DL);
+    if (Constant *Result = computePointerDifference(Q.DL, X, Y, Op0->getType()))
+      return ConstantFoldIntegerCast(Result, Op0->getType(),
+                                     /*IsSigned*/ true, Q.DL);
   }
 
   // i1 sub -> xor.
