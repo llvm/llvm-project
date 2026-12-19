@@ -126,12 +126,9 @@ define float @abs_f(float %a) {
 declare float     @llvm.copysign.f32(float  %Mag, float  %Sgn)
 define float @copysign_f(float %a, float %b) {
 ; CHECK-LABEL: copysign_f:
-; NONE: lsrs [[REG:r[0-9]+]], r{{[0-9]+}}, #31
-; NONE: bfi r{{[0-9]+}}, [[REG]], #31, #1
-; SP: lsrs [[REG:r[0-9]+]], r{{[0-9]+}}, #31
-; SP: bfi r{{[0-9]+}}, [[REG]], #31, #1
-; VFP: lsrs [[REG:r[0-9]+]], r{{[0-9]+}}, #31
-; VFP: bfi r{{[0-9]+}}, [[REG]], #31, #1
+; NONE: bfi r{{[0-9]+}}, r{{[0-9]+}}, #0, #31
+; SP: bfi r{{[0-9]+}}, r{{[0-9]+}}, #0, #31
+; VFP: bfi r{{[0-9]+}}, r{{[0-9]+}}, #0, #31
 ; NEON-A7:       @ %bb.0:
 ; NEON-A7-NEXT:    vmov.f32 s2, s1
 ; NEON-A7-NEXT:    @ kill: def $s0 killed $s0 def $d0

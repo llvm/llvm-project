@@ -14552,19 +14552,20 @@ static SDValue PerformORCombineToBFI(SDNode *N,
   SDValue N00 = N0.getOperand(0);
 
   // The value and the mask need to be constants so we can verify this is
-  // actually a bitfield set. If the mask is 0xffff, we can do better
-  // via a movt instruction, so don't use BFI in that case.
+  // actually a bitfield set.
   SDValue MaskOp = N0.getOperand(1);
   ConstantSDNode *MaskC = dyn_cast<ConstantSDNode>(MaskOp);
   if (!MaskC)
     return SDValue();
   unsigned Mask = MaskC->getZExtValue();
-  if (Mask == 0xffff)
-    return SDValue();
   SDValue Res;
   // Case (1): or (and A, mask), val => ARMbfi A, val, mask
   ConstantSDNode *N1C = dyn_cast<ConstantSDNode>(N1);
   if (N1C) {
+    // If the mask is 0xffff, we can do better via a movt instruction, so don't
+    // use BFI in that case.
+    if (Mask == 0xffff)
+      return SDValue();
     unsigned Val = N1C->getZExtValue();
     if ((Val & ~Mask) != Val)
       return SDValue();
@@ -14589,9 +14590,11 @@ static SDValue PerformORCombineToBFI(SDNode *N,
     unsigned Mask2 = N11C->getZExtValue();
 
     // Mask and ~Mask2 (or reverse) must be equivalent for the BFI pattern
-    // as is to match.
-    if (ARM::isBitFieldInvertedMask(Mask) &&
-        (Mask == ~Mask2)) {
+    // as is to match. If the mask covers the top of the value, prefer
+    // the inverted mask which covers the bottom of the value and results
+    // in a right-shift amount of 0.
+    if (ARM::isBitFieldInvertedMask(Mask) && (Mask == ~Mask2) &&
+        (Mask & 0x80000000) != 0) {
       // The pack halfword instruction works better for masks that fit it,
       // so use that when it's available.
       if (Subtarget->hasDSP() &&
@@ -14607,8 +14610,7 @@ static SDValue PerformORCombineToBFI(SDNode *N,
       // Return value from the original node to inform the combiner than N is
       // now dead.
       return SDValue(N, 0);
-    } else if (ARM::isBitFieldInvertedMask(~Mask) &&
-               (~Mask == Mask2)) {
+    } else if (ARM::isBitFieldInvertedMask(~Mask) && (~Mask == Mask2)) {
       // The pack halfword instruction works better for masks that fit it,
       // so use that when it's available.
       if (Subtarget->hasDSP() &&
