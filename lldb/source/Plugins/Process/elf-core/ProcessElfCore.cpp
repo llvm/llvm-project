@@ -26,6 +26,8 @@
 #include "lldb/Utility/Log.h"
 #include "lldb/Utility/State.h"
 
+#include "llvm/ADT/AddressRanges.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/BinaryFormat/ELF.h"
 
 #include "Plugins/DynamicLoader/POSIX-DYLD/DynamicLoaderPOSIXDYLD.h"
@@ -146,7 +148,7 @@ lldb::addr_t ProcessElfCore::AddAddressRangeFromLoadSegment(
   region_info.SetLLDBPermissions(permissions);
   region_info.SetMapped(eLazyBoolYes);
   region_info.SetMemoryTagged(eLazyBoolNo);
-  m_core_range_infos.insert(std::move(region_info));
+  m_core_range_infos.push_back(std::move(region_info));
 
   return addr;
 }
@@ -198,6 +200,7 @@ Status ProcessElfCore::DoLoadCore() {
 
   m_thread_data_valid = true;
 
+  m_core_range_infos.reserve(segments.size());
   bool ranges_are_sorted = true;
   lldb::addr_t vm_addr = 0;
   lldb::addr_t tag_addr = 0;
@@ -325,67 +328,79 @@ void ProcessElfCore::UpdateBuildIdForNTFileEntries() {
 }
 
 void ProcessElfCore::FinalizeMemoryRegionInfos() {
-  std::set<MemoryRegionInfo, std::less<>> finalized_regions;
-  // Add NT_FILE paths as names to PT_LOAD regions with matching start
-  // addresses, preserving the PT_LOAD ranges and permissions.
-  for (MemoryRegionInfo region_info : m_core_range_infos) {
-    const lldb::addr_t range_base = region_info.GetRange().GetRangeBase();
-    const lldb::addr_t range_end = region_info.GetRange().GetRangeEnd();
+  // ELF orders PT_LOAD segments by p_vaddr but leaves ties unspecified.
+  // Sort segments with the same base by size so lookups prefer the shorter
+  // range and identical ranges are adjacent for deduplication.
+  auto &regions = m_core_range_infos;
+  if (!llvm::is_sorted(regions))
+    llvm::stable_sort(regions);
 
-    auto file_entry =
-        std::find_if(m_nt_file_entries.begin(), m_nt_file_entries.end(),
-                     [range_base](const NT_FILE_Entry &entry) {
-                       return entry.start == range_base;
-                     });
-    if (file_entry != m_nt_file_entries.end() && !file_entry->path.empty())
-      region_info.SetName(file_entry->path.c_str());
+  // Keep the first header for identical ranges, even if permissions differ.
+  auto last = llvm::unique(regions, [](const auto &a, const auto &b) {
+    return a.GetRange() == b.GetRange();
+  });
+  regions.erase(last, regions.end());
 
-    const VMRangeToFileOffset::Entry *tag_entry =
-        m_core_tag_ranges.FindEntryStartsAt(range_base);
-    if (tag_entry && tag_entry->GetRangeEnd() == range_end)
-      region_info.SetMemoryTagged(eLazyBoolYes);
-
-    finalized_regions.insert(std::move(region_info));
+  if (!m_core_tag_ranges.IsEmpty()) {
+    for (MemoryRegionInfo &region : regions) {
+      const auto &range = region.GetRange();
+      const auto *tags =
+          m_core_tag_ranges.FindEntryStartsAt(range.GetRangeBase());
+      if (tags && tags->GetRangeEnd() == range.GetRangeEnd())
+        region.SetMemoryTagged(eLazyBoolYes);
+    }
   }
 
-  // Create mapped regions with unknown permissions for portions of NT_FILE
-  // entries not covered by any PT_LOAD region.
-  for (const NT_FILE_Entry &file_entry : m_nt_file_entries) {
-    if (file_entry.start >= file_entry.end)
-      continue;
+  if (m_nt_file_entries.empty())
+    return;
 
-    lldb::addr_t cursor = file_entry.start;
-    std::vector<MemoryRegionInfo::RangeType> uncovered_ranges;
-    for (const MemoryRegionInfo &region_info : finalized_regions) {
-      const lldb::addr_t range_base = region_info.GetRange().GetRangeBase();
-      const lldb::addr_t range_end = region_info.GetRange().GetRangeEnd();
+  // The first NT_FILE entry with a matching start supplies the name, even
+  // when its range differs from the PT_LOAD range.
+  for (const auto &file : llvm::reverse(m_nt_file_entries)) {
+    auto [first, end] =
+        std::equal_range(regions.begin(), regions.end(), file.start);
+    for (; first != end; ++first)
+      first->SetName(file.path.empty() ? nullptr : file.path.c_str());
+  }
 
-      if (range_end <= cursor)
+  // Resolve overlapping NT_FILE entries in note order before filling gaps
+  // in the PT_LOAD coverage. Earlier entries take precedence.
+  llvm::AddressRangesMap files;
+  for (auto [i, file] : llvm::enumerate(m_nt_file_entries))
+    if (file.start < file.end)
+      files.insert({file.start, file.end}, i);
+
+  // Walk both lists in address order. Append new regions separately so
+  // inserting a gap never shifts the remaining PT_LOAD regions.
+  const size_t num_loads = regions.size();
+  size_t i = 0;
+  for (const auto &file : files) {
+    lldb::addr_t cursor = file.Range.start();
+    auto add_gap = [&](lldb::addr_t end) {
+      MemoryRegionInfo &region = regions.emplace_back();
+      region.GetRange() = MemoryRegionInfo::RangeType(cursor, end - cursor);
+      region.SetMapped(eLazyBoolYes);
+      const auto &path = m_nt_file_entries[file.Value].path;
+      if (!path.empty())
+        region.SetName(path.c_str());
+    };
+    for (; i < num_loads; ++i) {
+      const auto range = regions[i].GetRange();
+      if (range.GetRangeEnd() <= cursor)
         continue;
-      if (range_base >= file_entry.end)
+      if (range.GetRangeBase() >= file.Range.end())
         break;
-
-      if (cursor < range_base)
-        uncovered_ranges.emplace_back(cursor, range_base - cursor);
-
-      cursor = std::max(cursor, range_end);
-      if (cursor >= file_entry.end)
+      if (cursor < range.GetRangeBase())
+        add_gap(range.GetRangeBase());
+      cursor = range.GetRangeEnd();
+      if (cursor >= file.Range.end())
         break;
     }
-
-    if (cursor < file_entry.end)
-      uncovered_ranges.emplace_back(cursor, file_entry.end - cursor);
-
-    for (const MemoryRegionInfo::RangeType &range : uncovered_ranges) {
-      MemoryRegionInfo region_info;
-      region_info.GetRange() = range;
-      region_info.SetMapped(eLazyBoolYes);
-      if (!file_entry.path.empty())
-        region_info.SetName(file_entry.path.c_str());
-      finalized_regions.insert(std::move(region_info));
-    }
+    if (cursor < file.Range.end())
+      add_gap(file.Range.end());
   }
-  m_core_range_infos = std::move(finalized_regions);
+  std::inplace_merge(regions.begin(), regions.begin() + num_loads,
+                     regions.end());
 }
 
 /// Correctly create a FileSpec from a path found in a core file.
@@ -533,7 +548,7 @@ bool ProcessElfCore::ShouldUseMemoryCache(const ProcessAddress &process_addr) {
 Status ProcessElfCore::DoGetMemoryRegionInfo(lldb::addr_t load_addr,
                                              MemoryRegionInfo &region_info) {
   region_info.Clear();
-  auto following = m_core_range_infos.upper_bound(load_addr);
+  auto following = llvm::upper_bound(m_core_range_infos, load_addr);
   // PT_LOAD ranges can overlap, so the immediate predecessor is not
   // necessarily the range containing load_addr.
   auto range_entry = std::find_if(m_core_range_infos.begin(), following,

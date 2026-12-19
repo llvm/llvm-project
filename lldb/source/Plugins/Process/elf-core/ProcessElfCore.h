@@ -16,10 +16,8 @@
 #ifndef LLDB_SOURCE_PLUGINS_PROCESS_ELF_CORE_PROCESSELFCORE_H
 #define LLDB_SOURCE_PLUGINS_PROCESS_ELF_CORE_PROCESSELFCORE_H
 
-#include <functional>
 #include <list>
 #include <optional>
-#include <set>
 #include <unordered_map>
 #include <vector>
 
@@ -170,7 +168,7 @@ private:
   VMRangeToFileOffset m_core_aranges;
 
   // Information for all mapped ranges, ordered by address.
-  std::set<lldb_private::MemoryRegionInfo, std::less<>> m_core_range_infos;
+  lldb_private::MemoryRegionInfos m_core_range_infos;
 
   // Memory tag ranges found in the core
   VMRangeToFileOffset m_core_tag_ranges;
