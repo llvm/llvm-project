@@ -542,6 +542,7 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeAMDGPUTarget() {
   initializeSIAnnotateControlFlowLegacyPass(*PR);
   initializeAMDGPUInsertDelayAluLegacyPass(*PR);
   initializeAMDGPUAlignWideVALURunsLegacyPass(*PR);
+  initializeAMDGPUInsertICachePrefetchLegacyPass(*PR);
   initializeAMDGPULowerVGPREncodingLegacyPass(*PR);
   initializeSIInsertHardClausesLegacyPass(*PR);
   initializeSIInsertAsyncBarrierArriveWorkaroundLegacyPass(*PR);
@@ -1891,8 +1892,10 @@ void GCNPassConfig::addPreEmitPass() {
   if (isPassEnabled(CLOpts.enable_delay_alu, CodeGenOptLevel::Less))
     addPass(&AMDGPUInsertDelayAluID);
 
-  if (getOptLevel() > CodeGenOptLevel::None)
+  if (getOptLevel() > CodeGenOptLevel::None) {
     addPass(&AMDGPUAlignWideVALURunsID);
+    addPass(&AMDGPUInsertICachePrefetchID);
+  }
 
   addPass(&BranchRelaxationPassID);
 
@@ -2666,8 +2669,10 @@ void AMDGPUCodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
     addMachineFunctionPass(AMDGPUInsertDelayAluPass(), PMW);
   }
 
-  if (TM.getOptLevel() > CodeGenOptLevel::None)
+  if (TM.getOptLevel() > CodeGenOptLevel::None) {
     addMachineFunctionPass(AMDGPUAlignWideVALURunsPass(), PMW);
+    addMachineFunctionPass(AMDGPUInsertICachePrefetchPass(), PMW);
+  }
 
   addMachineFunctionPass(BranchRelaxationPass(), PMW);
 }
