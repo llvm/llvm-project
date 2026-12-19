@@ -9,6 +9,8 @@
 #include "lldb/Register/ARM32/Darwin.h"
 #include "lldb/Register/ARM32/ID.h"
 #include "lldb/Register/ARM64/Darwin.h"
+#include "lldb/Register/RISCV/Darwin.h"
+#include "lldb/Register/RISCV/ID.h"
 #include "llvm/Support/Endian.h"
 #include "llvm/Testing/Support/Error.h"
 #include "gtest/gtest.h"
@@ -66,4 +68,20 @@ TEST(RegisterLayoutDarwinTest, Arm64AliasesUseTheSameSavedVectorSlot) {
     EXPECT_EQ(location->GetMappings().front().byte_size, reg->byte_size);
   }
   EXPECT_EQ(layout.GetBufferSize(Layout::buffer::DBG), sizeof(Layout::DBG));
+}
+
+TEST(RegisterLayoutDarwinTest, Riscv32UsesTheMachProgramCounterSlot) {
+  namespace Layout = registers::riscv::darwin;
+  auto layout = llvm::cantFail(Layout::CreateLayout());
+  auto description = layout.GetSchema();
+  std::array<uint8_t, sizeof(Layout::GPR)> bytes{};
+  llvm::support::endian::write32le(bytes.data() + offsetof(Layout::GPR, pc),
+                                   0x12345678);
+  const auto *pc_reg = description->Find("pc");
+  ASSERT_NE(pc_reg, nullptr);
+  EXPECT_EQ(pc_reg->id, RegisterID{registers::riscv::id::gpr_pc});
+  EXPECT_EQ(pc_reg, description->FindByNumber(lldb::eRegisterKindLLDB, 32));
+  auto pc = layout.Read(pc_reg->id, {{Layout::buffer::GPR, bytes}});
+  ASSERT_THAT_EXPECTED(pc, Succeeded());
+  EXPECT_EQ(pc->GetAsUInt32(), 0x12345678u);
 }
