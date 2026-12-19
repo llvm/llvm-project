@@ -269,6 +269,9 @@ def IntrNoCreateUndefOrPoison : IntrinsicFnAttr<NoCreateUndefOrPoison>;
 // This property indicates that the intrinsic is trivially scalarizable.
 def IntrTriviallyScalarizable : IntrinsicProperty;
 
+// This property indicates that the intrinsic is trivially vectorizable.
+def IntrTriviallyVectorizable : IntrinsicProperty;
+
 //===----------------------------------------------------------------------===//
 // IIT constants and utils
 //===----------------------------------------------------------------------===//
@@ -278,6 +281,7 @@ def AnyKindVectorConstraint {
   int None   = 0;
   int Vector = 1;
   int Scalar = 2;
+  int ScalarOrFixedVector = 3;
 }
 
 // llvm::Intrinsic::IITDescriptor::AnyKindElementConstraint::EC_%
@@ -286,6 +290,7 @@ def AnyKindElementConstraint {
   int Integer = 1;
   int Float   = 2;
   int Pointer = 3;
+  int Int32   = 4;
 }
 
 // Placeholder to encode the overload index of the current type. We encode a
@@ -617,6 +622,10 @@ def llvm_any_vector_int_ty : LLVMAnyType<iAny,
 def llvm_any_scalar_int_ty : LLVMAnyType<iAny,
                                      AnyKindVectorConstraint.Scalar,
                                      AnyKindElementConstraint.Integer>;
+def llvm_any_scalar_or_fixed_vector_i32_ty :
+    LLVMAnyType<iAny,
+                AnyKindVectorConstraint.ScalarOrFixedVector,
+                AnyKindElementConstraint.Int32>;
 
 // FP overloaded types.
 def llvm_anyfloat_ty   : LLVMAnyType<fAny,

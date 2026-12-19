@@ -662,6 +662,11 @@ bool Intrinsic::isTriviallyScalarizable(ID id) {
 #include "llvm/IR/IntrinsicImpl.inc"
 }
 
+bool Intrinsic::isTriviallyVectorizable(ID id) {
+#define GET_INTRINSIC_VECTORIZABLE_TABLE
+#include "llvm/IR/IntrinsicImpl.inc"
+}
+
 bool Intrinsic::hasPrettyPrintedArgs(ID id){
 #define GET_INTRINSIC_PRETTY_PRINT_TABLE
 #include "llvm/IR/IntrinsicImpl.inc"
@@ -962,6 +967,8 @@ checkElementConstraint(Type *Ty,
     return {EltTy->isFloatingPointTy(), "fp"};
   case IITDescriptor::EC_Pointer:
     return {EltTy->isPointerTy(), "pointer"};
+  case IITDescriptor::EC_Int32:
+    return {EltTy->isIntegerTy(32), "i32"};
   }
   llvm_unreachable("invalid element constraint");
 }
@@ -1142,6 +1149,8 @@ matchIntrinsicType(Type *Ty, ArrayRef<Intrinsic::IITDescriptor> &Infos,
         return isa<VectorType>(Ty);
       case IITDescriptor::VC_Scalar:
         return !isa<VectorType>(Ty);
+      case IITDescriptor::VC_ScalarOrFixedVector:
+        return !isa<VectorType>(Ty) || isa<FixedVectorType>(Ty);
       }
       llvm_unreachable("invalid vector constraint");
     }();
@@ -1156,6 +1165,7 @@ matchIntrinsicType(Type *Ty, ArrayRef<Intrinsic::IITDescriptor> &Infos,
         "",
         "vector",
         "scalar",
+        "scalar or fixed vector",
     };
 
     if (EC == IITDescriptor::EC_None) {
@@ -1173,6 +1183,9 @@ matchIntrinsicType(Type *Ty, ArrayRef<Intrinsic::IITDescriptor> &Infos,
       return PrintMsg(false, formatv("any {} vector", EK), OIdx);
     case IITDescriptor::VC_Scalar:
       return PrintMsg(false, formatv("any {} type", EK), OIdx);
+    case IITDescriptor::VC_ScalarOrFixedVector:
+      return PrintMsg(false, formatv("any scalar or fixed {} vector", EK),
+                      OIdx);
     }
     llvm_unreachable("invalid vector constraint");
   }

@@ -57,6 +57,7 @@
 #include "llvm/CodeGen/TargetLowering.h"
 #include "llvm/IR/InstIterator.h"
 #include "llvm/IR/IntrinsicInst.h"
+#include "llvm/IR/IntrinsicsX86.h"
 #include <optional>
 
 using namespace llvm;
@@ -5237,10 +5238,14 @@ X86TTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
     }
     break;
   case Intrinsic::lrint:
-  case Intrinsic::llrint: {
-    // X86 can use the CVTP2SI instructions to lower lrint/llrint calls, which
-    // have the same costs as the CVTTP2SI (fptosi) instructions
+  case Intrinsic::llrint:
+  case Intrinsic::x86_cvtss2si:
+  case Intrinsic::x86_cvttss2si: {
+    // cvtps2dq requires SSE2.
     const SmallVectorImpl<Type *> &ArgTys = ICA.getArgTypes();
+    if (isa<VectorType>(RetTy) && IID != Intrinsic::lrint &&
+        IID != Intrinsic::llrint && !ST->hasSSE2())
+      return InstructionCost::getInvalid();
     return getCastInstrCost(Instruction::FPToSI, RetTy, ArgTys[0],
                             TTI::CastContextHint::None, CostKind);
   }

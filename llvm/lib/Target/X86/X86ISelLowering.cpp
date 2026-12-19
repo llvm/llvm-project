@@ -27387,6 +27387,20 @@ SDValue X86TargetLowering::LowerINTRINSIC_WO_CHAIN(SDValue Op,
   // Propagate flags from original node to transformed node(s).
   SelectionDAG::FlagInserter FlagsInserter(DAG, Op->getFlags());
 
+  if (IntNo == Intrinsic::x86_cvtss2si || IntNo == Intrinsic::x86_cvttss2si) {
+    SDValue Src = Op.getOperand(1);
+    if (!VT.isVector()) {
+      // CVT{T}S2SI patterns match a v4f32 operand.
+      unsigned ScalarOpc =
+          IntNo == Intrinsic::x86_cvtss2si ? X86ISD::CVTS2SI : X86ISD::CVTTS2SI;
+      SDValue Vec = DAG.getNode(ISD::SCALAR_TO_VECTOR, dl, MVT::v4f32, Src);
+      return DAG.getNode(ScalarOpc, dl, VT, Vec);
+    }
+    unsigned VectorOpc =
+        IntNo == Intrinsic::x86_cvtss2si ? X86ISD::CVTP2SI : X86ISD::CVTTP2SI;
+    return DAG.getNode(VectorOpc, dl, VT, Src);
+  }
+
   if (IntrData) {
     switch(IntrData->Type) {
     case INTR_TYPE_1OP: {

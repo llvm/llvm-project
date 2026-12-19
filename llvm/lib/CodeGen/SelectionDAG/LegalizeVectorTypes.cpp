@@ -26,6 +26,7 @@
 #include "llvm/Analysis/VectorUtils.h"
 #include "llvm/CodeGen/ISDOpcodes.h"
 #include "llvm/IR/DataLayout.h"
+#include "llvm/IR/Intrinsics.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/TypeSize.h"
 #include "llvm/Support/raw_ostream.h"
@@ -34,6 +35,19 @@
 using namespace llvm;
 
 #define DEBUG_TYPE "legalize-types"
+
+/// Only intrinsics marked IntrTriviallyVectorizable are safe to legalize here.
+static bool isTriviallyVectorizableIntrinsic(const SDNode *N) {
+  if (N->getOpcode() != ISD::INTRINSIC_WO_CHAIN || N->getNumOperands() < 2)
+    return false;
+  auto *IDN = dyn_cast<ConstantSDNode>(N->getOperand(0));
+  if (!IDN)
+    return false;
+  uint64_t RawID = IDN->getZExtValue();
+  if (RawID >= Intrinsic::num_intrinsics)
+    return false;
+  return Intrinsic::isTriviallyVectorizable(static_cast<Intrinsic::ID>(RawID));
+}
 
 //===----------------------------------------------------------------------===//
 //  Result Vector Scalarization: <1 x ty> -> ty.
@@ -63,6 +77,18 @@ void DAGTypeLegalizer::ScalarizeVectorResult(SDNode *N, unsigned ResNo) {
     R = ScalarizeVecRes_LOOP_DEPENDENCE_MASK(N);
     break;
   case ISD::MERGE_VALUES:      R = ScalarizeVecRes_MERGE_VALUES(N, ResNo);break;
+  case ISD::INTRINSIC_WO_CHAIN:
+    if (!isTriviallyVectorizableIntrinsic(N)) {
+#ifndef NDEBUG
+      dbgs() << "ScalarizeVectorResult #" << ResNo << ": ";
+      N->dump(&DAG);
+      dbgs() << "\n";
+#endif
+      report_fatal_error("Do not know how to scalarize the result of this "
+                         "operator!\n");
+    }
+    R = ScalarizeVecRes_TrivialIntrinsic(N);
+    break;
   case ISD::BITCAST:           R = ScalarizeVecRes_BITCAST(N); break;
   case ISD::SPLAT_VECTOR:
   case ISD::BUILD_VECTOR:
@@ -1517,6 +1543,18 @@ void DAGTypeLegalizer::SplitVectorResult(SDNode *N, unsigned ResNo) {
     SplitVecRes_MASK_BEFOREFIRST(N, Lo, Hi);
     break;
   case ISD::MERGE_VALUES: SplitRes_MERGE_VALUES(N, ResNo, Lo, Hi); break;
+  case ISD::INTRINSIC_WO_CHAIN:
+    if (!isTriviallyVectorizableIntrinsic(N)) {
+#ifndef NDEBUG
+      dbgs() << "SplitVectorResult #" << ResNo << ": ";
+      N->dump(&DAG);
+      dbgs() << "\n";
+#endif
+      report_fatal_error("Do not know how to split the result of this "
+                         "operator!\n");
+    }
+    SplitVecRes_TrivialIntrinsic(N, Lo, Hi);
+    break;
   case ISD::AssertZext:   SplitVecRes_AssertZext(N, Lo, Hi); break;
   case ISD::AssertSext:   SplitVecRes_AssertSext(N, Lo, Hi); break;
   case ISD::VSELECT:
@@ -5519,6 +5557,18 @@ void DAGTypeLegalizer::WidenVectorResult(SDNode *N, unsigned ResNo) {
     Res = WidenVecRes_LOOP_DEPENDENCE_MASK(N);
     break;
   case ISD::MERGE_VALUES:      Res = WidenVecRes_MERGE_VALUES(N, ResNo); break;
+  case ISD::INTRINSIC_WO_CHAIN:
+    if (!isTriviallyVectorizableIntrinsic(N)) {
+#ifndef NDEBUG
+      dbgs() << "WidenVectorResult #" << ResNo << ": ";
+      N->dump(&DAG);
+      dbgs() << "\n";
+#endif
+      report_fatal_error(
+          "do not know how to widen the result of this operator!");
+    }
+    Res = WidenVecRes_TrivialIntrinsic(N);
+    break;
   case ISD::ADDRSPACECAST:
     Res = WidenVecRes_ADDRSPACECAST(N);
     break;
@@ -6271,6 +6321,81 @@ SDValue DAGTypeLegalizer::WidenVecRes_OverflowOp(SDNode *N, unsigned ResNo) {
   }
 
   return SDValue(WideNode, ResNo);
+}
+
+SDValue DAGTypeLegalizer::ScalarizeVecRes_TrivialIntrinsic(SDNode *N) {
+  SDLoc DL(N);
+  EVT EltVT = N->getValueType(0).getVectorElementType();
+  SmallVector<SDValue, 4> Ops;
+  Ops.push_back(N->getOperand(0));
+  for (unsigned I = 1, E = N->getNumOperands(); I != E; ++I) {
+    SDValue Op = N->getOperand(I);
+    EVT OpVT = Op.getValueType();
+    if (OpVT.isVector()) {
+      if (getTypeAction(OpVT) == TargetLowering::TypeScalarizeVector)
+        Op = GetScalarizedVector(Op);
+      else
+        Op = DAG.getExtractVectorElt(DL, OpVT.getVectorElementType(), Op, 0);
+    }
+    Ops.push_back(Op);
+  }
+  return DAG.getNode(ISD::INTRINSIC_WO_CHAIN, DL, EltVT, Ops);
+}
+
+void DAGTypeLegalizer::SplitVecRes_TrivialIntrinsic(SDNode *N, SDValue &Lo,
+                                                    SDValue &Hi) {
+  SDLoc DL(N);
+  auto [LoVT, HiVT] = DAG.GetSplitDestVTs(N->getValueType(0));
+  SmallVector<SDValue, 4> LoOps, HiOps;
+  LoOps.push_back(N->getOperand(0));
+  HiOps.push_back(N->getOperand(0));
+  for (unsigned I = 1, E = N->getNumOperands(); I != E; ++I) {
+    SDValue Op = N->getOperand(I);
+    if (!Op.getValueType().isVector()) {
+      LoOps.push_back(Op);
+      HiOps.push_back(Op);
+      continue;
+    }
+    SDValue OpLo, OpHi;
+    if (getTypeAction(Op.getValueType()) == TargetLowering::TypeSplitVector)
+      GetSplitVector(Op, OpLo, OpHi);
+    else
+      std::tie(OpLo, OpHi) = DAG.SplitVector(Op, DL);
+    LoOps.push_back(OpLo);
+    HiOps.push_back(OpHi);
+  }
+  Lo = DAG.getNode(ISD::INTRINSIC_WO_CHAIN, DL, LoVT, LoOps);
+  Hi = DAG.getNode(ISD::INTRINSIC_WO_CHAIN, DL, HiVT, HiOps);
+}
+
+SDValue DAGTypeLegalizer::WidenVecRes_TrivialIntrinsic(SDNode *N) {
+  LLVMContext &Ctx = *DAG.getContext();
+  SDLoc DL(N);
+  EVT WidenVT = TLI.getTypeToTransformTo(Ctx, N->getValueType(0));
+  ElementCount WidenEC = WidenVT.getVectorElementCount();
+
+  SmallVector<SDValue, 4> Ops;
+  Ops.push_back(N->getOperand(0));
+  for (unsigned I = 1, E = N->getNumOperands(); I != E; ++I) {
+    SDValue Op = N->getOperand(I);
+    EVT OpVT = Op.getValueType();
+    if (!OpVT.isVector()) {
+      Ops.push_back(Op);
+      continue;
+    }
+    EVT WideOpVT = EVT::getVectorVT(Ctx, OpVT.getVectorElementType(), WidenEC);
+    if (getTypeAction(OpVT) == TargetLowering::TypeWidenVector) {
+      Op = GetWidenedVector(Op);
+      assert(Op.getValueType() == WideOpVT &&
+             "widened intrinsic operand has an unexpected type");
+      Ops.push_back(Op);
+      continue;
+    }
+    if (OpVT != WideOpVT)
+      Op = DAG.getInsertSubvector(DL, DAG.getPOISON(WideOpVT), Op, 0);
+    Ops.push_back(Op);
+  }
+  return DAG.getNode(ISD::INTRINSIC_WO_CHAIN, DL, WidenVT, Ops);
 }
 
 SDValue DAGTypeLegalizer::WidenVecRes_Convert(SDNode *N) {
