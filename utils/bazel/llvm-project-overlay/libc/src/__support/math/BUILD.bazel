@@ -2565,6 +2565,16 @@ libc_support_library(
 )
 
 libc_support_library(
+    name = "modff80",
+    hdrs = ["modff80.h"],
+    deps = [
+        "//libc/src/__support/FPUtil:float80",
+        "//libc/src/__support/FPUtil:manipulation_functions",
+        "//libc/src/__support/macros:config",
+    ],
+)
+
+libc_support_library(
     name = "modff16",
     hdrs = ["modff16.h"],
     deps = [
