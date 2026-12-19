@@ -12,7 +12,7 @@
 #include "lldb/Target/ABI.h"
 #include "lldb/lldb-private.h"
 
-class ABISysV_mips : public lldb_private::RegInfoBasedABI {
+class ABISysV_mips : public lldb_private::ABI {
 public:
   ~ABISysV_mips() override = default;
 
@@ -38,7 +38,8 @@ public:
 
   lldb::UnwindPlanSP CreateDefaultUnwindPlan() override;
 
-  bool RegisterIsVolatile(const lldb_private::RegisterDescriptor *reg_info) override;
+  bool
+  RegisterIsVolatile(const lldb_private::RegisterDescriptor *reg_info) override;
 
   bool IsSoftFloat(uint32_t fp_flag) const;
 
@@ -57,8 +58,8 @@ public:
     return (pc <= UINT32_MAX);
   }
 
-  const lldb_private::RegisterInfo *
-  GetRegisterInfoArray(uint32_t &count) override;
+  void
+  AugmentRegisterInfo(std::vector<lldb_private::ParsedRegister> &regs) override;
 
   // Static Functions
 
@@ -84,7 +85,8 @@ protected:
   bool RegisterIsCalleeSaved(const lldb_private::RegisterDescriptor *reg_info);
 
 private:
-  using lldb_private::RegInfoBasedABI::RegInfoBasedABI; // Call CreateInstance instead.
+  using lldb_private::ABI::ABI; // Call CreateInstance
+                                // instead.
 };
 
 #endif // LLDB_SOURCE_PLUGINS_ABI_MIPS_ABISYSV_MIPS_H
