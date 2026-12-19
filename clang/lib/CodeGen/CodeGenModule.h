@@ -414,6 +414,11 @@ private:
   // or a definition.
   llvm::SmallPtrSet<llvm::GlobalValue*, 10> WeakRefReferences;
 
+  /// Calls the compiler emitted itself to C library functions, with the name
+  /// of the library function each one is for; see noteLibFunctionCall().
+  llvm::SmallVector<std::pair<const IdentifierInfo *, llvm::WeakVH>, 0>
+      LibFunctionCalls;
+
   /// This contains all the decls which have definitions but/ which are deferred
   /// for emission and therefore should only be output if they are actually
   /// used. If a decl is in this, then it is known to have not been referenced
@@ -1350,6 +1355,17 @@ public:
   llvm::Constant *getBuiltinLibFunction(const FunctionDecl *FD,
                                         unsigned BuiltinID);
 
+  /// If the C library function \p Name has been declared with an asm label
+  /// (or \#pragma redefine_extname), return that declaration so that calls
+  /// the compiler emits itself use the same symbol as direct calls.
+  const FunctionDecl *getAsmLabeledLibFunction(StringRef Name);
+
+  /// Note a call the compiler emitted itself to the C library function
+  /// \p LibName, which may call it under a target-specific name. Like GCC, an
+  /// asm label declared later in the translation unit still applies to it;
+  /// see applyLateLibFunctionAsmLabels().
+  void noteLibFunctionCall(llvm::CallBase *Call, StringRef LibName);
+
   llvm::Function *getIntrinsic(unsigned IID, ArrayRef<llvm::Type *> Tys = {});
 
   void AddCXXGlobalInit(llvm::Function *F) { CXXGlobalInits.push_back(F); }
@@ -2121,6 +2137,10 @@ private:
 
   /// Call replaceAllUsesWith on all pairs in Replacements.
   void applyReplacements();
+
+  /// Redirect the calls noted by noteLibFunctionCall() to a library function
+  /// that was declared with an asm label after they were emitted.
+  void applyLateLibFunctionAsmLabels();
 
   /// Call replaceAllUsesWith on all pairs in GlobalValReplacements.
   void applyGlobalValReplacements();
