@@ -4243,7 +4243,9 @@ bool AArch64InstructionSelector::selectUnmergeValues(MachineInstr &I,
   // Stores the registers we'll be copying from.
   SmallVector<Register, 4> InsertRegs;
 
-  // We'll use the first register twice, so we only need NumElts-1 registers.
+  // For FPR results, lane 0 uses a subregister copy and lane 1 reuses the
+  // same source, so NumElts - 1 entries are enough. GPR results use one per
+  // lane.
   unsigned NumInsertRegs = FPRIntoGPRs ? NumElts : NumElts - 1;
 
   // If our elements fit into exactly 128 bits, then we can copy from the source
