@@ -103,11 +103,12 @@ uint32_t ABIAArch64::GetGenericNum(llvm::StringRef name) {
       .Default(LLDB_INVALID_REGNUM);
 }
 
-static void addPartialRegisters(
-    std::vector<lldb_private::ParsedRegister> &regs,
-    llvm::ArrayRef<std::optional<uint32_t>> full_reg_indices,
-    uint32_t full_reg_size, const char *partial_reg_format,
-    uint32_t partial_reg_size, lldb::Encoding encoding, lldb::Format format) {
+static void
+addPartialRegisters(std::vector<lldb_private::ParsedRegister> &regs,
+                    llvm::ArrayRef<std::optional<uint32_t>> full_reg_indices,
+                    uint32_t full_reg_size, const char *partial_reg_format,
+                    uint32_t partial_reg_size, lldb::Encoding encoding,
+                    lldb::Format format) {
   for (auto it : llvm::enumerate(full_reg_indices)) {
     std::optional<uint32_t> full_reg_index = it.value();
     if (!full_reg_index || regs[*full_reg_index].byte_size != full_reg_size)
