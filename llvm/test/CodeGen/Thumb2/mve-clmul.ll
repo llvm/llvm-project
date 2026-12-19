@@ -959,21 +959,33 @@ define <8 x i8> @clmul_v8i8(<8 x i8> %x, <8 x i8> %y) {
 ; CHECK:       @ %bb.0:
 ; CHECK-NEXT:    .vsave {d8, d9, d10, d11, d12, d13, d14, d15}
 ; CHECK-NEXT:    vpush {d8, d9, d10, d11, d12, d13, d14, d15}
-; CHECK-NEXT:    vmov.i16 q2, #0x55
-; CHECK-NEXT:    vmov.i16 q4, #0xaa
-; CHECK-NEXT:    vand q3, q1, q2
-; CHECK-NEXT:    vand q5, q0, q4
-; CHECK-NEXT:    vand q1, q1, q4
-; CHECK-NEXT:    vand q0, q0, q2
-; CHECK-NEXT:    vmul.i16 q7, q0, q1
-; CHECK-NEXT:    vmul.i16 q6, q5, q3
+; CHECK-NEXT:    .pad #24
+; CHECK-NEXT:    sub sp, #24
+; CHECK-NEXT:    vstr d1, [sp, #8]
+; CHECK-NEXT:    add r0, sp, #8
+; CHECK-NEXT:    vstr d0, [sp, #16]
+; CHECK-NEXT:    vmov.i16 q0, #0x55
+; CHECK-NEXT:    vldrb.u16 q1, [r0]
+; CHECK-NEXT:    add r0, sp, #16
+; CHECK-NEXT:    vldrb.u16 q4, [r0]
+; CHECK-NEXT:    vmov.i16 q3, #0xaa
+; CHECK-NEXT:    vand q2, q1, q0
+; CHECK-NEXT:    vand q1, q1, q3
+; CHECK-NEXT:    vand q5, q4, q3
+; CHECK-NEXT:    vand q4, q4, q0
+; CHECK-NEXT:    vmul.i16 q6, q5, q2
+; CHECK-NEXT:    vmul.i16 q7, q4, q1
 ; CHECK-NEXT:    vmul.i16 q1, q5, q1
-; CHECK-NEXT:    vmul.i16 q0, q0, q3
-; CHECK-NEXT:    veor q0, q0, q1
+; CHECK-NEXT:    vmul.i16 q2, q4, q2
 ; CHECK-NEXT:    veor q6, q7, q6
-; CHECK-NEXT:    vand q4, q6, q4
-; CHECK-NEXT:    vand q0, q0, q2
-; CHECK-NEXT:    vorr q0, q0, q4
+; CHECK-NEXT:    veor q1, q2, q1
+; CHECK-NEXT:    vand q3, q6, q3
+; CHECK-NEXT:    vand q0, q1, q0
+; CHECK-NEXT:    vorr q0, q0, q3
+; CHECK-NEXT:    mov r0, sp
+; CHECK-NEXT:    vstrb.16 q0, [r0]
+; CHECK-NEXT:    vldr d0, [sp]
+; CHECK-NEXT:    add sp, #24
 ; CHECK-NEXT:    vpop {d8, d9, d10, d11, d12, d13, d14, d15}
 ; CHECK-NEXT:    bx lr
   %a = call <8 x i8> @llvm.clmul.v8i8(<8 x i8> %x, <8 x i8> %y)
@@ -1043,53 +1055,61 @@ define <4 x i16> @clmul_v4i16(<4 x i16> %x, <4 x i16> %y) {
 ; CHECK:       @ %bb.0:
 ; CHECK-NEXT:    .vsave {d8, d9, d10, d11, d12, d13, d14, d15}
 ; CHECK-NEXT:    vpush {d8, d9, d10, d11, d12, d13, d14, d15}
-; CHECK-NEXT:    .pad #64
-; CHECK-NEXT:    sub sp, #64
+; CHECK-NEXT:    .pad #88
+; CHECK-NEXT:    sub sp, #88
 ; CHECK-NEXT:    movw r0, #37449
-; CHECK-NEXT:    vmov q2, q0
-; CHECK-NEXT:    vdup.32 q6, r0
+; CHECK-NEXT:    vstr d1, [sp, #72]
+; CHECK-NEXT:    vdup.32 q4, r0
+; CHECK-NEXT:    vstr d0, [sp, #80]
+; CHECK-NEXT:    add r0, sp, #72
+; CHECK-NEXT:    vstrw.32 q4, [sp, #32] @ 16-byte Spill
+; CHECK-NEXT:    vldrh.u32 q6, [r0]
 ; CHECK-NEXT:    movw r0, #9362
-; CHECK-NEXT:    vdup.32 q0, r0
-; CHECK-NEXT:    vand q3, q1, q6
-; CHECK-NEXT:    vstrw.32 q6, [sp, #32] @ 16-byte Spill
-; CHECK-NEXT:    vand q4, q2, q0
-; CHECK-NEXT:    vand q5, q1, q0
-; CHECK-NEXT:    vand q6, q2, q6
-; CHECK-NEXT:    vstrw.32 q3, [sp, #48] @ 16-byte Spill
-; CHECK-NEXT:    vmul.i32 q3, q4, q3
-; CHECK-NEXT:    vmul.i32 q7, q6, q5
-; CHECK-NEXT:    movw r0, #18724
-; CHECK-NEXT:    veor q3, q7, q3
 ; CHECK-NEXT:    vdup.32 q7, r0
-; CHECK-NEXT:    vstrw.32 q3, [sp, #16] @ 16-byte Spill
-; CHECK-NEXT:    vstrw.32 q4, [sp] @ 16-byte Spill
+; CHECK-NEXT:    add r0, sp, #80
+; CHECK-NEXT:    vldrh.u32 q0, [r0]
+; CHECK-NEXT:    vand q1, q6, q4
+; CHECK-NEXT:    vand q3, q6, q7
+; CHECK-NEXT:    vstrw.32 q1, [sp, #48] @ 16-byte Spill
+; CHECK-NEXT:    vand q2, q0, q7
+; CHECK-NEXT:    vand q4, q0, q4
+; CHECK-NEXT:    vmul.i32 q1, q2, q1
+; CHECK-NEXT:    vmul.i32 q5, q4, q3
+; CHECK-NEXT:    veor q1, q5, q1
+; CHECK-NEXT:    movw r0, #18724
+; CHECK-NEXT:    vdup.32 q5, r0
+; CHECK-NEXT:    vstrw.32 q1, [sp, #16] @ 16-byte Spill
+; CHECK-NEXT:    vstrw.32 q2, [sp] @ 16-byte Spill
+; CHECK-NEXT:    vand q6, q6, q5
+; CHECK-NEXT:    vand q0, q0, q5
+; CHECK-NEXT:    vldrw.u32 q2, [sp, #16] @ 16-byte Reload
+; CHECK-NEXT:    vmul.i32 q1, q0, q6
+; CHECK-NEXT:    add r0, sp, #64
+; CHECK-NEXT:    veor q1, q2, q1
+; CHECK-NEXT:    vldrw.u32 q2, [sp] @ 16-byte Reload
 ; CHECK-NEXT:    vand q1, q1, q7
-; CHECK-NEXT:    vand q2, q2, q7
-; CHECK-NEXT:    vldrw.u32 q4, [sp, #16] @ 16-byte Reload
-; CHECK-NEXT:    vmul.i32 q3, q2, q1
-; CHECK-NEXT:    veor q3, q4, q3
-; CHECK-NEXT:    vldrw.u32 q4, [sp] @ 16-byte Reload
-; CHECK-NEXT:    vand q0, q3, q0
-; CHECK-NEXT:    vstrw.32 q0, [sp, #16] @ 16-byte Spill
-; CHECK-NEXT:    vldrw.u32 q0, [sp, #48] @ 16-byte Reload
-; CHECK-NEXT:    vmul.i32 q3, q4, q1
-; CHECK-NEXT:    vmul.i32 q1, q6, q1
-; CHECK-NEXT:    vmul.i32 q0, q6, q0
-; CHECK-NEXT:    veor q0, q0, q3
-; CHECK-NEXT:    vmul.i32 q3, q2, q5
-; CHECK-NEXT:    veor q0, q0, q3
-; CHECK-NEXT:    vldrw.u32 q3, [sp, #32] @ 16-byte Reload
-; CHECK-NEXT:    vand q0, q0, q3
-; CHECK-NEXT:    vldrw.u32 q3, [sp, #16] @ 16-byte Reload
-; CHECK-NEXT:    vorr q0, q0, q3
-; CHECK-NEXT:    vmul.i32 q3, q4, q5
-; CHECK-NEXT:    veor q1, q1, q3
-; CHECK-NEXT:    vldrw.u32 q3, [sp, #48] @ 16-byte Reload
+; CHECK-NEXT:    vstrw.32 q1, [sp, #16] @ 16-byte Spill
+; CHECK-NEXT:    vldrw.u32 q1, [sp, #48] @ 16-byte Reload
+; CHECK-NEXT:    vmul.i32 q7, q2, q6
 ; CHECK-NEXT:    vmul.i32 q2, q2, q3
-; CHECK-NEXT:    veor q1, q1, q2
+; CHECK-NEXT:    vmul.i32 q1, q4, q1
+; CHECK-NEXT:    veor q1, q1, q7
+; CHECK-NEXT:    vmul.i32 q7, q0, q3
+; CHECK-NEXT:    vmul.i32 q3, q4, q6
+; CHECK-NEXT:    veor q1, q1, q7
+; CHECK-NEXT:    vldrw.u32 q7, [sp, #32] @ 16-byte Reload
+; CHECK-NEXT:    veor q2, q3, q2
+; CHECK-NEXT:    vldrw.u32 q3, [sp, #48] @ 16-byte Reload
 ; CHECK-NEXT:    vand q1, q1, q7
-; CHECK-NEXT:    vorr q0, q0, q1
-; CHECK-NEXT:    add sp, #64
+; CHECK-NEXT:    vldrw.u32 q7, [sp, #16] @ 16-byte Reload
+; CHECK-NEXT:    vmul.i32 q0, q0, q3
+; CHECK-NEXT:    veor q0, q2, q0
+; CHECK-NEXT:    vorr q1, q1, q7
+; CHECK-NEXT:    vand q0, q0, q5
+; CHECK-NEXT:    vorr q0, q1, q0
+; CHECK-NEXT:    vstrh.32 q0, [r0]
+; CHECK-NEXT:    vldr d0, [sp, #64]
+; CHECK-NEXT:    add sp, #88
 ; CHECK-NEXT:    vpop {d8, d9, d10, d11, d12, d13, d14, d15}
 ; CHECK-NEXT:    bx lr
   %a = call <4 x i16> @llvm.clmul.v4i16(<4 x i16> %x, <4 x i16> %y)
@@ -1190,897 +1210,652 @@ define <4 x i32> @clmul_v4i32(<4 x i32> %x, <4 x i32> %y) {
 define <2 x i32> @clmul_v2i32(<2 x i32> %x, <2 x i32> %y) {
 ; CHECK-LABEL: clmul_v2i32:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    .save {r4, r5, r6, r7, lr}
-; CHECK-NEXT:    push {r4, r5, r6, r7, lr}
-; CHECK-NEXT:    adr.w r0, .LCPI13_0
-; CHECK-NEXT:    movs r1, #0
-; CHECK-NEXT:    vldrw.u32 q2, [r0]
-; CHECK-NEXT:    mov.w r12, #0
-; CHECK-NEXT:    vand q2, q1, q2
+; CHECK-NEXT:    .save {r4, r5, r7, lr}
+; CHECK-NEXT:    push {r4, r5, r7, lr}
+; CHECK-NEXT:    .pad #8
+; CHECK-NEXT:    sub sp, #8
+; CHECK-NEXT:    vmov r2, r12, d0
+; CHECK-NEXT:    vmov.i32 q2, #0x1
+; CHECK-NEXT:    vmov.i32 q3, #0x0
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    lsll r0, r1, #1
+; CHECK-NEXT:    lsll r4, r3, #1
+; CHECK-NEXT:    vmov q1[2], q1[0], r4, r0
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    vmov q1[3], q1[1], r3, r1
+; CHECK-NEXT:    vmov r0, r1, d1
+; CHECK-NEXT:    vmov q0[2], q0[0], r0, r1
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    vand q2, q0, q2
+; CHECK-NEXT:    lsll r4, r5, #2
 ; CHECK-NEXT:    vmov r0, s8
+; CHECK-NEXT:    movs r1, #0
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s10
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    vpsel q2, q3, q2
+; CHECK-NEXT:    vmov.i32 q3, #0x2
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q1, q2, q1
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x4
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r0, r3, #2
+; CHECK-NEXT:    vpsel q1, q2, q1
+; CHECK-NEXT:    vmov q2[2], q2[0], r4, r0
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r5, #3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x8
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r0, r3, #3
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r4, r0
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r5, #4
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x10
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r0, r3, #4
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r4, r0
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r5, #5
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x20
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r0, r3, #5
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r4, r0
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r5, #6
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x40
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r0, r3, #6
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r4, r0
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r5, #7
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x80
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r0, r3, #7
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r4, r0
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r5, #8
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x100
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r0, r3, #8
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r4, r0
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r5, #9
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x200
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r0, r3, #9
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r4, r0
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r5, #10
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x400
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r0, r3, #10
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r4, r0
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r5, #11
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x800
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r0, r3, #11
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r4, r0
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r5, #12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x1000
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r0, r3, #12
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r4, r0
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r5, #13
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x2000
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r0, r3, #13
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r4, r0
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r5, #14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x4000
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r0, r3, #14
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r4, r0
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r5, #15
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x8000
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r0, r3, #15
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r4, r0
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r5, #16
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x10000
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r0, r3, #16
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r4, r0
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r5, #17
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x20000
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r0, r3, #17
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r4, r0
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r5, #18
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x40000
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r0, r3, #18
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r4, r0
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r5, #19
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x80000
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r0, r3, #19
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r4, r0
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r5, #20
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x100000
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r0, r3, #20
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r4, r0
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r5, #21
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x200000
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r0, r3, #21
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r4, r0
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r5, #22
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x400000
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r0, r3, #22
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r4, r0
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r5, #23
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x800000
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r0, r3, #23
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r4, r0
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r5, #24
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x1000000
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r0, r3, #24
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r4, r0
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r5, #25
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x2000000
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r0, r3, #25
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r4, r0
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r5, #26
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x4000000
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r0, r3, #26
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r4, r0
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r5, #27
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x8000000
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r0, r3, #27
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r4, r0
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r5, #28
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x10000000
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r0, r3, #28
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r4, r0
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r5, #29
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x20000000
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r0, r3, #29
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r4, r0
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    mov r4, r2
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r5, #30
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x40000000
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    mov r0, r12
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r0, r3, #30
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r4, r0
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r2, r5, #31
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x80000000
+; CHECK-NEXT:    vand q0, q0, q3
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r3, r0, #8, #8
+; CHECK-NEXT:    vmov r0, s0
+; CHECK-NEXT:    vmsr p0, r3
+; CHECK-NEXT:    lsll r12, r3, #31
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r12
+; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
+; CHECK-NEXT:    veor q2, q1, q2
 ; CHECK-NEXT:    cmp r0, #0
 ; CHECK-NEXT:    csetm r0, eq
 ; CHECK-NEXT:    bfi r1, r0, #0, #8
-; CHECK-NEXT:    vmov r0, s10
-; CHECK-NEXT:    vmov.i32 q2, #0x0
+; CHECK-NEXT:    vmov r0, s2
 ; CHECK-NEXT:    cmp r0, #0
 ; CHECK-NEXT:    csetm r0, eq
 ; CHECK-NEXT:    bfi r1, r0, #8, #8
-; CHECK-NEXT:    vmov r0, r3, d0
 ; CHECK-NEXT:    vmsr p0, r1
-; CHECK-NEXT:    vmov r2, r1, d1
-; CHECK-NEXT:    vpsel q2, q2, q0
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    lsll r4, r5, #1
-; CHECK-NEXT:    lsll r6, r7, #1
-; CHECK-NEXT:    vmov q0[2], q0[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q0[3], q0[1], r7, r5
-; CHECK-NEXT:    adr.w r7, .LCPI13_1
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    veor q0, q2, q0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    lsll r4, r5, #2
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    lsll r6, r7, #2
-; CHECK-NEXT:    vpsel q0, q2, q0
-; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
-; CHECK-NEXT:    adr.w r7, .LCPI13_2
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    lsll r4, r5, #3
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    lsll r6, r7, #3
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
-; CHECK-NEXT:    adr.w r7, .LCPI13_3
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    lsll r4, r5, #4
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    lsll r6, r7, #4
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
-; CHECK-NEXT:    adr.w r7, .LCPI13_4
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    lsll r4, r5, #5
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    lsll r6, r7, #5
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
-; CHECK-NEXT:    adr.w r7, .LCPI13_5
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    lsll r4, r5, #6
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    lsll r6, r7, #6
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
-; CHECK-NEXT:    adr.w r7, .LCPI13_6
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    lsll r4, r5, #7
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    lsll r6, r7, #7
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
-; CHECK-NEXT:    adr.w r7, .LCPI13_7
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    lsll r4, r5, #8
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    lsll r6, r7, #8
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
-; CHECK-NEXT:    adr.w r7, .LCPI13_8
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    lsll r4, r5, #9
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    lsll r6, r7, #9
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
-; CHECK-NEXT:    adr.w r7, .LCPI13_9
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    lsll r4, r5, #10
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    lsll r6, r7, #10
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
-; CHECK-NEXT:    adr.w r7, .LCPI13_10
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    lsll r4, r5, #11
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    lsll r6, r7, #11
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
-; CHECK-NEXT:    adr.w r7, .LCPI13_11
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    lsll r4, r5, #12
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    lsll r6, r7, #12
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
-; CHECK-NEXT:    adr.w r7, .LCPI13_12
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    lsll r4, r5, #13
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    lsll r6, r7, #13
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
-; CHECK-NEXT:    adr.w r7, .LCPI13_13
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    lsll r4, r5, #14
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    lsll r6, r7, #14
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
-; CHECK-NEXT:    adr.w r7, .LCPI13_14
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    lsll r4, r5, #15
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    lsll r6, r7, #15
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
-; CHECK-NEXT:    adr.w r7, .LCPI13_15
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    lsll r4, r5, #16
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    lsll r6, r7, #16
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
-; CHECK-NEXT:    adr.w r7, .LCPI13_16
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    lsll r4, r5, #17
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    lsll r6, r7, #17
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
-; CHECK-NEXT:    adr.w r7, .LCPI13_17
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    lsll r4, r5, #18
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    lsll r6, r7, #18
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
-; CHECK-NEXT:    adr.w r7, .LCPI13_18
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    lsll r4, r5, #19
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    lsll r6, r7, #19
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
-; CHECK-NEXT:    adr.w r7, .LCPI13_19
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    lsll r4, r5, #20
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    lsll r6, r7, #20
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
-; CHECK-NEXT:    adr.w r7, .LCPI13_20
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    lsll r4, r5, #21
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    lsll r6, r7, #21
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
-; CHECK-NEXT:    adr.w r7, .LCPI13_21
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    lsll r4, r5, #22
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    lsll r6, r7, #22
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
-; CHECK-NEXT:    adr.w r7, .LCPI13_22
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    lsll r4, r5, #23
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    lsll r6, r7, #23
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
-; CHECK-NEXT:    adr.w r7, .LCPI13_23
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    lsll r4, r5, #24
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    lsll r6, r7, #24
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
-; CHECK-NEXT:    adr r7, .LCPI13_24
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    lsll r4, r5, #25
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    lsll r6, r7, #25
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
-; CHECK-NEXT:    adr r7, .LCPI13_25
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    lsll r4, r5, #26
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    lsll r6, r7, #26
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
-; CHECK-NEXT:    adr r7, .LCPI13_26
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    lsll r4, r5, #27
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    lsll r6, r7, #27
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
-; CHECK-NEXT:    adr r7, .LCPI13_27
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    lsll r4, r5, #28
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    lsll r6, r7, #28
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
-; CHECK-NEXT:    adr r7, .LCPI13_28
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    lsll r4, r5, #29
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    lsll r6, r7, #29
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
-; CHECK-NEXT:    adr r7, .LCPI13_29
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    mov r4, r2
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    lsll r4, r5, #30
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    lsll r2, r1, #31
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    mov r7, r3
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    mov r6, r0
-; CHECK-NEXT:    lsll r6, r7, #30
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
-; CHECK-NEXT:    movs r6, #0
-; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
-; CHECK-NEXT:    adr r7, .LCPI13_30
-; CHECK-NEXT:    vldrw.u32 q3, [r7]
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r0, r3, #31
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    vmov r7, s12
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #0, #8
-; CHECK-NEXT:    vmov r7, s14
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    csetm r7, eq
-; CHECK-NEXT:    bfi r6, r7, #8, #8
-; CHECK-NEXT:    vmsr p0, r6
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r0, r2
-; CHECK-NEXT:    adr r0, .LCPI13_31
-; CHECK-NEXT:    vmov q2[3], q2[1], r3, r1
-; CHECK-NEXT:    vldrw.u32 q3, [r0]
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q1, q1, q3
-; CHECK-NEXT:    vmov r0, s4
-; CHECK-NEXT:    cmp r0, #0
-; CHECK-NEXT:    csetm r0, eq
-; CHECK-NEXT:    bfi r12, r0, #0, #8
-; CHECK-NEXT:    vmov r0, s6
-; CHECK-NEXT:    cmp r0, #0
-; CHECK-NEXT:    csetm r0, eq
-; CHECK-NEXT:    bfi r12, r0, #8, #8
-; CHECK-NEXT:    vmsr p0, r12
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    pop {r4, r5, r6, r7, pc}
-; CHECK-NEXT:    .p2align 4
-; CHECK-NEXT:  @ %bb.1:
-; CHECK-NEXT:  .LCPI13_0:
-; CHECK-NEXT:    .long 1 @ 0x1
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 1 @ 0x1
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_1:
-; CHECK-NEXT:    .long 2 @ 0x2
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 2 @ 0x2
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_2:
-; CHECK-NEXT:    .long 4 @ 0x4
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 4 @ 0x4
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_3:
-; CHECK-NEXT:    .long 8 @ 0x8
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 8 @ 0x8
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_4:
-; CHECK-NEXT:    .long 16 @ 0x10
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 16 @ 0x10
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_5:
-; CHECK-NEXT:    .long 32 @ 0x20
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 32 @ 0x20
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_6:
-; CHECK-NEXT:    .long 64 @ 0x40
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 64 @ 0x40
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_7:
-; CHECK-NEXT:    .long 128 @ 0x80
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 128 @ 0x80
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_8:
-; CHECK-NEXT:    .long 256 @ 0x100
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 256 @ 0x100
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_9:
-; CHECK-NEXT:    .long 512 @ 0x200
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 512 @ 0x200
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_10:
-; CHECK-NEXT:    .long 1024 @ 0x400
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 1024 @ 0x400
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_11:
-; CHECK-NEXT:    .long 2048 @ 0x800
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 2048 @ 0x800
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_12:
-; CHECK-NEXT:    .long 4096 @ 0x1000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 4096 @ 0x1000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_13:
-; CHECK-NEXT:    .long 8192 @ 0x2000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 8192 @ 0x2000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_14:
-; CHECK-NEXT:    .long 16384 @ 0x4000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 16384 @ 0x4000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_15:
-; CHECK-NEXT:    .long 32768 @ 0x8000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 32768 @ 0x8000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_16:
-; CHECK-NEXT:    .long 65536 @ 0x10000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 65536 @ 0x10000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_17:
-; CHECK-NEXT:    .long 131072 @ 0x20000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 131072 @ 0x20000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_18:
-; CHECK-NEXT:    .long 262144 @ 0x40000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 262144 @ 0x40000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_19:
-; CHECK-NEXT:    .long 524288 @ 0x80000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 524288 @ 0x80000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_20:
-; CHECK-NEXT:    .long 1048576 @ 0x100000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 1048576 @ 0x100000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_21:
-; CHECK-NEXT:    .long 2097152 @ 0x200000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 2097152 @ 0x200000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_22:
-; CHECK-NEXT:    .long 4194304 @ 0x400000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 4194304 @ 0x400000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_23:
-; CHECK-NEXT:    .long 8388608 @ 0x800000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 8388608 @ 0x800000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_24:
-; CHECK-NEXT:    .long 16777216 @ 0x1000000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 16777216 @ 0x1000000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_25:
-; CHECK-NEXT:    .long 33554432 @ 0x2000000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 33554432 @ 0x2000000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_26:
-; CHECK-NEXT:    .long 67108864 @ 0x4000000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 67108864 @ 0x4000000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_27:
-; CHECK-NEXT:    .long 134217728 @ 0x8000000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 134217728 @ 0x8000000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_28:
-; CHECK-NEXT:    .long 268435456 @ 0x10000000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 268435456 @ 0x10000000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_29:
-; CHECK-NEXT:    .long 536870912 @ 0x20000000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 536870912 @ 0x20000000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_30:
-; CHECK-NEXT:    .long 1073741824 @ 0x40000000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 1073741824 @ 0x40000000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI13_31:
-; CHECK-NEXT:    .long 2147483648 @ 0x80000000
-; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:    .long 2147483648 @ 0x80000000
-; CHECK-NEXT:    .long 0 @ 0x0
+; CHECK-NEXT:    vpsel q0, q1, q2
+; CHECK-NEXT:    vmov r0, s2
+; CHECK-NEXT:    str r0, [sp, #4]
+; CHECK-NEXT:    vmov r0, s0
+; CHECK-NEXT:    str r0, [sp]
+; CHECK-NEXT:    vpop {d0}
+; CHECK-NEXT:    pop {r4, r5, r7, pc}
   %a = call <2 x i32> @llvm.clmul.v2i32(<2 x i32> %x, <2 x i32> %y)
   ret <2 x i32> %a
 }
@@ -3791,198 +3566,202 @@ define <1 x i64> @clmul_v1i64(<1 x i64> %x, <1 x i64> %y) {
 ; CHECK:       @ %bb.0:
 ; CHECK-NEXT:    .save {r4, r5, r6, r7, r8, r9, r10, r11, lr}
 ; CHECK-NEXT:    push.w {r4, r5, r6, r7, r8, r9, r10, r11, lr}
-; CHECK-NEXT:    .pad #44
-; CHECK-NEXT:    sub sp, #44
-; CHECK-NEXT:    bic r12, r2, #-286331154
-; CHECK-NEXT:    bic lr, r1, #-572662307
-; CHECK-NEXT:    bic r8, r2, #-572662307
-; CHECK-NEXT:    bic r5, r1, #-286331154
-; CHECK-NEXT:    mul r6, lr, r12
-; CHECK-NEXT:    str r0, [sp, #4] @ 4-byte Spill
-; CHECK-NEXT:    bic r0, r2, #2004318071
-; CHECK-NEXT:    mul r7, r5, r8
-; CHECK-NEXT:    bic r4, r2, #-1145324613
-; CHECK-NEXT:    mov r10, r12
-; CHECK-NEXT:    mul r11, lr, r0
-; CHECK-NEXT:    str.w r12, [sp, #16] @ 4-byte Spill
-; CHECK-NEXT:    str r0, [sp, #24] @ 4-byte Spill
-; CHECK-NEXT:    str r4, [sp, #28] @ 4-byte Spill
-; CHECK-NEXT:    eor.w r9, r7, r6
-; CHECK-NEXT:    bic r6, r1, #-1145324613
-; CHECK-NEXT:    bic r1, r1, #2004318071
-; CHECK-NEXT:    str.w r8, [sp, #20] @ 4-byte Spill
-; CHECK-NEXT:    mul r7, r6, r0
-; CHECK-NEXT:    eor.w r9, r9, r7
-; CHECK-NEXT:    mul r7, r1, r4
-; CHECK-NEXT:    eor.w r7, r7, r9
-; CHECK-NEXT:    bic r9, r7, #-572662307
-; CHECK-NEXT:    mul r7, r5, r12
-; CHECK-NEXT:    eor.w r11, r11, r7
-; CHECK-NEXT:    mul r7, r6, r4
-; CHECK-NEXT:    eor.w r11, r11, r7
-; CHECK-NEXT:    mul r7, r1, r8
-; CHECK-NEXT:    eor.w r7, r7, r11
-; CHECK-NEXT:    mul r11, lr, r8
-; CHECK-NEXT:    bic r7, r7, #-286331154
-; CHECK-NEXT:    add r9, r7
-; CHECK-NEXT:    mul r7, r5, r4
-; CHECK-NEXT:    muls r5, r0, r5
-; CHECK-NEXT:    eor.w r11, r11, r7
-; CHECK-NEXT:    mul r7, r6, r12
-; CHECK-NEXT:    eor.w r11, r11, r7
-; CHECK-NEXT:    mul r7, r1, r0
-; CHECK-NEXT:    mul r1, r1, r10
-; CHECK-NEXT:    eor.w r7, r7, r11
-; CHECK-NEXT:    bic r7, r7, #-1145324613
-; CHECK-NEXT:    add.w r12, r9, r7
-; CHECK-NEXT:    mul r7, lr, r4
-; CHECK-NEXT:    eor.w r0, r5, r7
-; CHECK-NEXT:    mul r5, r6, r8
-; CHECK-NEXT:    ldr r7, [sp, #4] @ 4-byte Reload
-; CHECK-NEXT:    bic r11, r7, #-286331154
-; CHECK-NEXT:    bic r10, r7, #-1145324613
-; CHECK-NEXT:    bic r8, r7, #2004318071
-; CHECK-NEXT:    eor.w r4, r0, r5
-; CHECK-NEXT:    bic r5, r3, #-572662307
-; CHECK-NEXT:    eors r1, r4
-; CHECK-NEXT:    bic r1, r1, #2004318071
-; CHECK-NEXT:    mul r6, r11, r5
-; CHECK-NEXT:    add.w r0, r12, r1
-; CHECK-NEXT:    bic r12, r7, #-572662307
+; CHECK-NEXT:    .pad #28
+; CHECK-NEXT:    sub sp, #28
+; CHECK-NEXT:    vmov r5, r9, d1
+; CHECK-NEXT:    vmov r11, r3, d0
+; CHECK-NEXT:    bic lr, r5, #-286331154
+; CHECK-NEXT:    bic r10, r5, #-572662307
+; CHECK-NEXT:    bic r8, r3, #-572662307
 ; CHECK-NEXT:    bic r1, r3, #-286331154
-; CHECK-NEXT:    str r0, [sp, #8] @ 4-byte Spill
-; CHECK-NEXT:    bic r0, r3, #2004318071
-; CHECK-NEXT:    mul r4, r12, r1
-; CHECK-NEXT:    str.w r12, [sp, #12] @ 4-byte Spill
-; CHECK-NEXT:    mul r9, r10, r0
-; CHECK-NEXT:    eors r6, r4
-; CHECK-NEXT:    mul r4, r11, r1
-; CHECK-NEXT:    eor.w r9, r9, r6
-; CHECK-NEXT:    bic r6, r3, #-1145324613
-; CHECK-NEXT:    mov r3, r7
-; CHECK-NEXT:    mul lr, r8, r6
-; CHECK-NEXT:    eor.w r7, r9, lr
-; CHECK-NEXT:    bic lr, r7, #-572662307
-; CHECK-NEXT:    mul r7, r12, r0
-; CHECK-NEXT:    eors r4, r7
-; CHECK-NEXT:    mul r7, r10, r6
-; CHECK-NEXT:    eors r4, r7
-; CHECK-NEXT:    mul r7, r8, r5
-; CHECK-NEXT:    eors r4, r7
-; CHECK-NEXT:    mul r7, r11, r6
-; CHECK-NEXT:    bic r4, r4, #-286331154
-; CHECK-NEXT:    add lr, r4
-; CHECK-NEXT:    mul r4, r12, r5
-; CHECK-NEXT:    mul r6, r12, r6
-; CHECK-NEXT:    eors r4, r7
-; CHECK-NEXT:    mul r7, r10, r1
-; CHECK-NEXT:    mul r1, r8, r1
-; CHECK-NEXT:    eors r4, r7
-; CHECK-NEXT:    mul r7, r8, r0
-; CHECK-NEXT:    mul r0, r11, r0
-; CHECK-NEXT:    eors r4, r7
-; CHECK-NEXT:    bic r4, r4, #-1145324613
-; CHECK-NEXT:    eors r0, r6
-; CHECK-NEXT:    mul r6, r10, r5
-; CHECK-NEXT:    add.w r7, lr, r4
-; CHECK-NEXT:    rbit r4, r3
-; CHECK-NEXT:    bic r5, r4, #-572662307
-; CHECK-NEXT:    eors r0, r6
+; CHECK-NEXT:    bic r7, r5, #2004318071
+; CHECK-NEXT:    bic r0, r5, #-1145324613
+; CHECK-NEXT:    mul r2, r8, lr
+; CHECK-NEXT:    str r7, [sp, #20] @ 4-byte Spill
+; CHECK-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-NEXT:    mul r4, r1, r10
+; CHECK-NEXT:    str.w r10, [sp, #16] @ 4-byte Spill
+; CHECK-NEXT:    str.w lr, [sp, #12] @ 4-byte Spill
+; CHECK-NEXT:    eors r4, r2
+; CHECK-NEXT:    bic r2, r3, #-1145324613
+; CHECK-NEXT:    bic r3, r3, #2004318071
+; CHECK-NEXT:    mul r6, r2, r7
+; CHECK-NEXT:    eors r4, r6
+; CHECK-NEXT:    mul r6, r3, r0
+; CHECK-NEXT:    eors r4, r6
+; CHECK-NEXT:    mul r6, r8, r7
+; CHECK-NEXT:    bic r12, r4, #-572662307
+; CHECK-NEXT:    mov r4, r7
+; CHECK-NEXT:    mul r7, r1, lr
+; CHECK-NEXT:    eors r6, r7
+; CHECK-NEXT:    mul r7, r2, r0
+; CHECK-NEXT:    eors r6, r7
+; CHECK-NEXT:    mul r7, r3, r10
+; CHECK-NEXT:    eors r6, r7
+; CHECK-NEXT:    mul r7, r1, r0
+; CHECK-NEXT:    bic r6, r6, #-286331154
+; CHECK-NEXT:    add r12, r6
+; CHECK-NEXT:    mul r6, r8, r10
+; CHECK-NEXT:    muls r1, r4, r1
+; CHECK-NEXT:    eors r6, r7
+; CHECK-NEXT:    mul r7, r2, lr
+; CHECK-NEXT:    eors r6, r7
+; CHECK-NEXT:    mul r7, r3, r4
+; CHECK-NEXT:    eors r6, r7
+; CHECK-NEXT:    bic r6, r6, #-1145324613
+; CHECK-NEXT:    add.w r7, r12, r6
+; CHECK-NEXT:    mul r6, r8, r0
+; CHECK-NEXT:    bic r12, r11, #-572662307
+; CHECK-NEXT:    str.w r12, [sp] @ 4-byte Spill
+; CHECK-NEXT:    eor.w r0, r1, r6
+; CHECK-NEXT:    mul r1, r2, r10
+; CHECK-NEXT:    bic r2, r9, #-286331154
+; CHECK-NEXT:    mul r4, r12, r2
 ; CHECK-NEXT:    eors r0, r1
-; CHECK-NEXT:    ldr r1, [sp, #8] @ 4-byte Reload
+; CHECK-NEXT:    mul r1, r3, lr
+; CHECK-NEXT:    bic r3, r9, #-572662307
+; CHECK-NEXT:    eors r0, r1
+; CHECK-NEXT:    mov r1, r11
 ; CHECK-NEXT:    bic r0, r0, #2004318071
+; CHECK-NEXT:    bic r11, r11, #-286331154
 ; CHECK-NEXT:    add r0, r7
-; CHECK-NEXT:    rbit r7, r2
-; CHECK-NEXT:    eors r0, r1
+; CHECK-NEXT:    bic r7, r9, #2004318071
+; CHECK-NEXT:    bic r10, r1, #-1145324613
+; CHECK-NEXT:    mul r6, r11, r3
 ; CHECK-NEXT:    str r0, [sp, #8] @ 4-byte Spill
-; CHECK-NEXT:    bic r12, r7, #-286331154
-; CHECK-NEXT:    bic r0, r7, #-572662307
-; CHECK-NEXT:    bic r1, r4, #-286331154
-; CHECK-NEXT:    mul r6, r5, r12
-; CHECK-NEXT:    mul r3, r1, r0
-; CHECK-NEXT:    eor.w lr, r3, r6
-; CHECK-NEXT:    bic r3, r7, #2004318071
-; CHECK-NEXT:    bic r6, r4, #-1145324613
-; CHECK-NEXT:    bic r7, r7, #-1145324613
-; CHECK-NEXT:    bic r4, r4, #2004318071
-; CHECK-NEXT:    mul r9, r6, r3
-; CHECK-NEXT:    mul r2, r4, r7
-; CHECK-NEXT:    eor.w lr, lr, r9
-; CHECK-NEXT:    mul r9, r5, r3
-; CHECK-NEXT:    eor.w r2, r2, lr
-; CHECK-NEXT:    bic lr, r2, #-572662307
-; CHECK-NEXT:    mul r2, r1, r12
-; CHECK-NEXT:    eor.w r9, r9, r2
-; CHECK-NEXT:    mul r2, r6, r7
-; CHECK-NEXT:    eor.w r9, r9, r2
-; CHECK-NEXT:    mul r2, r4, r0
-; CHECK-NEXT:    eor.w r2, r2, r9
-; CHECK-NEXT:    mul r9, r5, r0
-; CHECK-NEXT:    bic r2, r2, #-286331154
-; CHECK-NEXT:    add lr, r2
-; CHECK-NEXT:    mul r2, r1, r7
-; CHECK-NEXT:    muls r7, r5, r7
-; CHECK-NEXT:    muls r1, r3, r1
-; CHECK-NEXT:    eor.w r9, r9, r2
-; CHECK-NEXT:    mul r2, r6, r12
-; CHECK-NEXT:    muls r0, r6, r0
-; CHECK-NEXT:    ldr r6, [sp, #20] @ 4-byte Reload
-; CHECK-NEXT:    eors r1, r7
-; CHECK-NEXT:    ldrd r5, r7, [sp, #12] @ 8-byte Folded Reload
-; CHECK-NEXT:    eor.w r9, r9, r2
-; CHECK-NEXT:    mul r2, r4, r3
-; CHECK-NEXT:    ldr r3, [sp, #24] @ 4-byte Reload
+; CHECK-NEXT:    mul r0, r10, r7
+; CHECK-NEXT:    bic lr, r1, #2004318071
+; CHECK-NEXT:    eors r6, r4
+; CHECK-NEXT:    mov r4, r1
+; CHECK-NEXT:    eors r0, r6
+; CHECK-NEXT:    bic r6, r9, #-1145324613
+; CHECK-NEXT:    mul r9, r11, r2
+; CHECK-NEXT:    mul r8, lr, r6
+; CHECK-NEXT:    mul r1, r10, r6
+; CHECK-NEXT:    eor.w r0, r0, r8
+; CHECK-NEXT:    bic r8, r0, #-572662307
+; CHECK-NEXT:    mul r0, r12, r7
+; CHECK-NEXT:    eor.w r0, r0, r9
 ; CHECK-NEXT:    eors r0, r1
-; CHECK-NEXT:    mul r1, r4, r12
-; CHECK-NEXT:    ldr r4, [sp, #28] @ 4-byte Reload
-; CHECK-NEXT:    eor.w r2, r2, r9
-; CHECK-NEXT:    bic r2, r2, #-1145324613
+; CHECK-NEXT:    mul r1, lr, r3
+; CHECK-NEXT:    eors r0, r1
+; CHECK-NEXT:    mul r1, r12, r3
+; CHECK-NEXT:    bic r0, r0, #-286331154
+; CHECK-NEXT:    add r8, r0
+; CHECK-NEXT:    mul r0, r11, r6
+; CHECK-NEXT:    mul r3, r10, r3
+; CHECK-NEXT:    eors r0, r1
+; CHECK-NEXT:    mul r1, r10, r2
+; CHECK-NEXT:    mul r2, lr, r2
+; CHECK-NEXT:    eors r0, r1
+; CHECK-NEXT:    mul r1, lr, r7
+; CHECK-NEXT:    eors r0, r1
+; CHECK-NEXT:    mul r1, r12, r6
+; CHECK-NEXT:    bic r0, r0, #-1145324613
+; CHECK-NEXT:    mul r6, r11, r7
+; CHECK-NEXT:    add r0, r8
+; CHECK-NEXT:    eors r1, r6
+; CHECK-NEXT:    rbit r6, r4
+; CHECK-NEXT:    eors r1, r3
+; CHECK-NEXT:    bic r3, r6, #-572662307
+; CHECK-NEXT:    eors r1, r2
+; CHECK-NEXT:    bic r7, r6, #-286331154
+; CHECK-NEXT:    bic r1, r1, #2004318071
+; CHECK-NEXT:    add r0, r1
+; CHECK-NEXT:    ldr r1, [sp, #8] @ 4-byte Reload
+; CHECK-NEXT:    eors r0, r1
+; CHECK-NEXT:    rbit r1, r5
+; CHECK-NEXT:    bic r12, r1, #-572662307
+; CHECK-NEXT:    bic r8, r1, #-286331154
+; CHECK-NEXT:    str r0, [sp, #8] @ 4-byte Spill
+; CHECK-NEXT:    mul r0, r3, r8
+; CHECK-NEXT:    mul r4, r7, r12
+; CHECK-NEXT:    eor.w r9, r4, r0
+; CHECK-NEXT:    bic r4, r1, #2004318071
+; CHECK-NEXT:    bic r0, r6, #-1145324613
+; CHECK-NEXT:    bic r1, r1, #-1145324613
+; CHECK-NEXT:    bic r6, r6, #2004318071
+; CHECK-NEXT:    mul r5, r0, r4
+; CHECK-NEXT:    eor.w r9, r9, r5
+; CHECK-NEXT:    mul r5, r6, r1
+; CHECK-NEXT:    eor.w r5, r5, r9
+; CHECK-NEXT:    mul r9, r7, r8
+; CHECK-NEXT:    bic r5, r5, #-572662307
+; CHECK-NEXT:    str r5, [sp, #4] @ 4-byte Spill
+; CHECK-NEXT:    mul r5, r3, r4
+; CHECK-NEXT:    ldr r2, [sp, #4] @ 4-byte Reload
+; CHECK-NEXT:    eor.w r9, r9, r5
+; CHECK-NEXT:    mul r5, r0, r1
+; CHECK-NEXT:    eor.w r9, r9, r5
+; CHECK-NEXT:    mul r5, r6, r12
+; CHECK-NEXT:    eor.w r5, r5, r9
+; CHECK-NEXT:    mul r9, r7, r1
+; CHECK-NEXT:    bic r5, r5, #-286331154
+; CHECK-NEXT:    add r2, r5
+; CHECK-NEXT:    mul r5, r3, r12
+; CHECK-NEXT:    muls r1, r3, r1
+; CHECK-NEXT:    mul r3, r7, r4
+; CHECK-NEXT:    ldr r7, [sp, #24] @ 4-byte Reload
+; CHECK-NEXT:    eor.w r9, r9, r5
+; CHECK-NEXT:    mul r5, r0, r8
+; CHECK-NEXT:    mul r0, r0, r12
+; CHECK-NEXT:    eors r1, r3
+; CHECK-NEXT:    eor.w r9, r9, r5
+; CHECK-NEXT:    mul r5, r6, r4
+; CHECK-NEXT:    ldr r4, [sp, #12] @ 4-byte Reload
+; CHECK-NEXT:    eors r0, r1
+; CHECK-NEXT:    mul r1, r6, r8
+; CHECK-NEXT:    ldr r6, [sp, #20] @ 4-byte Reload
+; CHECK-NEXT:    mul r3, r11, r4
+; CHECK-NEXT:    eor.w r5, r5, r9
+; CHECK-NEXT:    bic r5, r5, #-1145324613
 ; CHECK-NEXT:    eors r0, r1
 ; CHECK-NEXT:    movw r1, #34952
+; CHECK-NEXT:    add r5, r2
 ; CHECK-NEXT:    movt r1, #2184
 ; CHECK-NEXT:    ands r0, r1
-; CHECK-NEXT:    add r2, lr
-; CHECK-NEXT:    ldr r1, [sp, #8] @ 4-byte Reload
-; CHECK-NEXT:    add r0, r2
-; CHECK-NEXT:    mul r2, r11, r6
+; CHECK-NEXT:    ldr r2, [sp] @ 4-byte Reload
+; CHECK-NEXT:    add r0, r5
+; CHECK-NEXT:    ldr r5, [sp, #16] @ 4-byte Reload
 ; CHECK-NEXT:    rbit r0, r0
-; CHECK-NEXT:    eor.w r1, r1, r0, lsr #1
-; CHECK-NEXT:    mul r0, r5, r7
-; CHECK-NEXT:    eors r0, r2
-; CHECK-NEXT:    mul r2, r10, r3
-; CHECK-NEXT:    eors r0, r2
-; CHECK-NEXT:    mul r2, r8, r4
-; CHECK-NEXT:    eors r0, r2
-; CHECK-NEXT:    mul r2, r5, r3
-; CHECK-NEXT:    bic r12, r0, #-572662307
-; CHECK-NEXT:    mov r0, r3
-; CHECK-NEXT:    mul r3, r11, r7
-; CHECK-NEXT:    eors r2, r3
-; CHECK-NEXT:    mul r3, r10, r4
-; CHECK-NEXT:    eors r2, r3
-; CHECK-NEXT:    mul r3, r8, r6
-; CHECK-NEXT:    eors r2, r3
-; CHECK-NEXT:    mul r3, r11, r4
-; CHECK-NEXT:    bic r2, r2, #-286331154
-; CHECK-NEXT:    add r12, r2
-; CHECK-NEXT:    mul r2, r5, r6
-; CHECK-NEXT:    eors r2, r3
+; CHECK-NEXT:    ldr r1, [sp, #8] @ 4-byte Reload
+; CHECK-NEXT:    eor.w r12, r1, r0, lsr #1
+; CHECK-NEXT:    mul r0, r2, r4
+; CHECK-NEXT:    mul r1, r11, r5
+; CHECK-NEXT:    eors r0, r1
+; CHECK-NEXT:    mul r1, r10, r6
+; CHECK-NEXT:    eors r0, r1
+; CHECK-NEXT:    mul r1, lr, r7
+; CHECK-NEXT:    eors r0, r1
+; CHECK-NEXT:    mul r1, r2, r6
+; CHECK-NEXT:    bic r0, r0, #-572662307
+; CHECK-NEXT:    eors r1, r3
 ; CHECK-NEXT:    mul r3, r10, r7
-; CHECK-NEXT:    eors r2, r3
-; CHECK-NEXT:    mul r3, r8, r0
-; CHECK-NEXT:    eors r2, r3
-; CHECK-NEXT:    mul r3, r11, r0
-; CHECK-NEXT:    bic r2, r2, #-1145324613
-; CHECK-NEXT:    add r12, r2
-; CHECK-NEXT:    mul r2, r5, r4
-; CHECK-NEXT:    eors r2, r3
-; CHECK-NEXT:    mul r3, r10, r6
-; CHECK-NEXT:    eors r2, r3
-; CHECK-NEXT:    mul r3, r8, r7
-; CHECK-NEXT:    eors r2, r3
-; CHECK-NEXT:    bic r2, r2, #2004318071
-; CHECK-NEXT:    add.w r0, r12, r2
-; CHECK-NEXT:    add sp, #44
+; CHECK-NEXT:    eors r1, r3
+; CHECK-NEXT:    mul r3, lr, r5
+; CHECK-NEXT:    eors r1, r3
+; CHECK-NEXT:    mul r3, r11, r7
+; CHECK-NEXT:    bic r1, r1, #-286331154
+; CHECK-NEXT:    add r0, r1
+; CHECK-NEXT:    mul r1, r2, r5
+; CHECK-NEXT:    eors r1, r3
+; CHECK-NEXT:    mul r3, r10, r4
+; CHECK-NEXT:    eors r1, r3
+; CHECK-NEXT:    mul r3, lr, r6
+; CHECK-NEXT:    eors r1, r3
+; CHECK-NEXT:    mul r3, r11, r6
+; CHECK-NEXT:    bic r1, r1, #-1145324613
+; CHECK-NEXT:    add r0, r1
+; CHECK-NEXT:    mul r1, r2, r7
+; CHECK-NEXT:    eors r1, r3
+; CHECK-NEXT:    mul r3, r10, r5
+; CHECK-NEXT:    eors r1, r3
+; CHECK-NEXT:    mul r3, lr, r4
+; CHECK-NEXT:    eors r1, r3
+; CHECK-NEXT:    bic r1, r1, #2004318071
+; CHECK-NEXT:    add r0, r1
+; CHECK-NEXT:    vmov d0, r0, r12
+; CHECK-NEXT:    add sp, #28
 ; CHECK-NEXT:    pop.w {r4, r5, r6, r7, r8, r9, r10, r11, pc}
   %a = call <1 x i64> @llvm.clmul.v1i64(<1 x i64> %x, <1 x i64> %y)
   ret <1 x i64> %a
@@ -4797,39 +4576,46 @@ define <1 x i128> @clmul_v1i128(<1 x i128> %x, <1 x i128> %y) {
 define <8 x i16> @clmul_v8i16_zext(<8 x i8> %x, <8 x i8> %y) {
 ; CHECK-LABEL: clmul_v8i16_zext:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    vmovlb.u8 q1, q1
-; CHECK-NEXT:    vmov.i16 q2, #0x2
+; CHECK-NEXT:    .pad #16
+; CHECK-NEXT:    sub sp, #16
+; CHECK-NEXT:    vstr d1, [sp]
+; CHECK-NEXT:    mov r0, sp
+; CHECK-NEXT:    vstr d0, [sp, #8]
+; CHECK-NEXT:    vmov.i16 q1, #0x2
+; CHECK-NEXT:    vldrb.u16 q0, [r0]
+; CHECK-NEXT:    add r0, sp, #8
 ; CHECK-NEXT:    vmov.i16 q3, #0x1
-; CHECK-NEXT:    vand q2, q1, q2
-; CHECK-NEXT:    vmovlb.u8 q0, q0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    vmul.i16 q2, q0, q2
-; CHECK-NEXT:    vmul.i16 q3, q0, q3
+; CHECK-NEXT:    vand q2, q0, q1
+; CHECK-NEXT:    vldrb.u16 q1, [r0]
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    vmul.i16 q2, q1, q2
+; CHECK-NEXT:    vmul.i16 q3, q1, q3
 ; CHECK-NEXT:    veor q2, q3, q2
 ; CHECK-NEXT:    vmov.i16 q3, #0x4
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    vmul.i16 q3, q0, q3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    vmul.i16 q3, q1, q3
 ; CHECK-NEXT:    veor q2, q2, q3
 ; CHECK-NEXT:    vmov.i16 q3, #0x8
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    vmul.i16 q3, q0, q3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    vmul.i16 q3, q1, q3
 ; CHECK-NEXT:    veor q2, q2, q3
 ; CHECK-NEXT:    vmov.i16 q3, #0x10
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    vmul.i16 q3, q0, q3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    vmul.i16 q3, q1, q3
 ; CHECK-NEXT:    veor q2, q2, q3
 ; CHECK-NEXT:    vmov.i16 q3, #0x20
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    vmul.i16 q3, q0, q3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    vmul.i16 q3, q1, q3
 ; CHECK-NEXT:    veor q2, q2, q3
 ; CHECK-NEXT:    vmov.i16 q3, #0x40
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    vmul.i16 q3, q0, q3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    vmul.i16 q3, q1, q3
 ; CHECK-NEXT:    veor q2, q2, q3
 ; CHECK-NEXT:    vmov.i16 q3, #0x80
-; CHECK-NEXT:    vand q1, q1, q3
-; CHECK-NEXT:    vmul.i16 q0, q0, q1
+; CHECK-NEXT:    vand q0, q0, q3
+; CHECK-NEXT:    vmul.i16 q0, q1, q0
 ; CHECK-NEXT:    veor q0, q2, q0
+; CHECK-NEXT:    add sp, #16
 ; CHECK-NEXT:    bx lr
   %zextx = zext <8 x i8> %x to <8 x i16>
   %zexty = zext <8 x i8> %y to <8 x i16>
@@ -4955,81 +4741,83 @@ define <4 x i32> @clmul_v4i32_zext(<4 x i16> %x, <4 x i16> %y) {
 ; CHECK-NEXT:    vpush {d8, d9, d10, d11, d12, d13, d14, d15}
 ; CHECK-NEXT:    .pad #112
 ; CHECK-NEXT:    sub sp, #112
-; CHECK-NEXT:    movw r0, #4369
-; CHECK-NEXT:    vdup.32 q5, r0
-; CHECK-NEXT:    movw r0, #8738
-; CHECK-NEXT:    vdup.32 q3, r0
-; CHECK-NEXT:    vand q2, q1, q5
-; CHECK-NEXT:    vand q4, q0, q3
-; CHECK-NEXT:    vstrw.32 q2, [sp, #32] @ 16-byte Spill
-; CHECK-NEXT:    vmul.i32 q6, q4, q2
-; CHECK-NEXT:    vand q2, q1, q3
-; CHECK-NEXT:    vand q3, q0, q5
-; CHECK-NEXT:    movw r0, #34952
-; CHECK-NEXT:    vmul.i32 q7, q3, q2
-; CHECK-NEXT:    vstrw.32 q3, [sp, #96] @ 16-byte Spill
-; CHECK-NEXT:    vdup.32 q3, r0
-; CHECK-NEXT:    movw r0, #17476
-; CHECK-NEXT:    vstrw.32 q2, [sp, #80] @ 16-byte Spill
-; CHECK-NEXT:    vdup.32 q2, r0
-; CHECK-NEXT:    vstrw.32 q4, [sp, #64] @ 16-byte Spill
-; CHECK-NEXT:    vand q5, q1, q3
-; CHECK-NEXT:    vand q4, q0, q2
-; CHECK-NEXT:    veor q6, q7, q6
-; CHECK-NEXT:    vstrw.32 q4, [sp, #48] @ 16-byte Spill
-; CHECK-NEXT:    vmul.i32 q4, q4, q5
-; CHECK-NEXT:    veor q4, q6, q4
-; CHECK-NEXT:    vand q6, q1, q2
-; CHECK-NEXT:    vand q7, q0, q3
-; CHECK-NEXT:    vmov.i8 q3, #0x22
-; CHECK-NEXT:    vmul.i32 q2, q7, q6
-; CHECK-NEXT:    vstrw.32 q5, [sp, #16] @ 16-byte Spill
-; CHECK-NEXT:    veor q2, q4, q2
-; CHECK-NEXT:    vldrw.u32 q1, [sp, #48] @ 16-byte Reload
-; CHECK-NEXT:    vand q0, q2, q3
-; CHECK-NEXT:    vldrw.u32 q2, [sp, #64] @ 16-byte Reload
-; CHECK-NEXT:    vstrw.32 q0, [sp] @ 16-byte Spill
-; CHECK-NEXT:    vldrw.u32 q0, [sp, #96] @ 16-byte Reload
-; CHECK-NEXT:    vmul.i32 q3, q2, q5
-; CHECK-NEXT:    vldrw.u32 q5, [sp, #32] @ 16-byte Reload
-; CHECK-NEXT:    vmul.i32 q4, q0, q5
-; CHECK-NEXT:    vldrw.u32 q0, [sp, #80] @ 16-byte Reload
-; CHECK-NEXT:    veor q3, q4, q3
-; CHECK-NEXT:    vmul.i32 q4, q1, q6
-; CHECK-NEXT:    veor q3, q3, q4
-; CHECK-NEXT:    vmul.i32 q4, q7, q0
-; CHECK-NEXT:    veor q3, q3, q4
+; CHECK-NEXT:    vstr d1, [sp, #96]
+; CHECK-NEXT:    add r0, sp, #96
+; CHECK-NEXT:    vstr d0, [sp, #104]
 ; CHECK-NEXT:    vmov.i8 q4, #0x11
-; CHECK-NEXT:    vand q3, q3, q4
-; CHECK-NEXT:    vldrw.u32 q4, [sp] @ 16-byte Reload
-; CHECK-NEXT:    vorr q3, q3, q4
+; CHECK-NEXT:    vldrh.u32 q0, [r0]
+; CHECK-NEXT:    add r0, sp, #104
+; CHECK-NEXT:    vldrh.u32 q1, [r0]
+; CHECK-NEXT:    vmov.i8 q5, #0x22
+; CHECK-NEXT:    vand q2, q0, q4
+; CHECK-NEXT:    vand q3, q1, q5
+; CHECK-NEXT:    vstrw.32 q2, [sp, #48] @ 16-byte Spill
+; CHECK-NEXT:    vmul.i32 q6, q3, q2
+; CHECK-NEXT:    vstrw.32 q3, [sp, #32] @ 16-byte Spill
+; CHECK-NEXT:    vand q2, q0, q5
+; CHECK-NEXT:    vand q3, q1, q4
+; CHECK-NEXT:    vstrw.32 q2, [sp, #64] @ 16-byte Spill
+; CHECK-NEXT:    vmul.i32 q7, q3, q2
+; CHECK-NEXT:    vmov.i8 q2, #0x88
+; CHECK-NEXT:    vstrw.32 q3, [sp, #80] @ 16-byte Spill
+; CHECK-NEXT:    veor q3, q7, q6
+; CHECK-NEXT:    vand q6, q0, q2
+; CHECK-NEXT:    vmov.i8 q2, #0x44
+; CHECK-NEXT:    vstrw.32 q6, [sp, #16] @ 16-byte Spill
+; CHECK-NEXT:    vand q7, q1, q2
+; CHECK-NEXT:    vmul.i32 q5, q7, q6
+; CHECK-NEXT:    veor q3, q3, q5
 ; CHECK-NEXT:    vstrw.32 q3, [sp] @ 16-byte Spill
-; CHECK-NEXT:    vmul.i32 q3, q2, q0
-; CHECK-NEXT:    vldrw.u32 q0, [sp, #96] @ 16-byte Reload
-; CHECK-NEXT:    vldrw.u32 q2, [sp, #16] @ 16-byte Reload
-; CHECK-NEXT:    vmul.i32 q4, q0, q6
-; CHECK-NEXT:    veor q3, q4, q3
-; CHECK-NEXT:    vmul.i32 q4, q1, q5
-; CHECK-NEXT:    veor q3, q3, q4
-; CHECK-NEXT:    vmul.i32 q4, q7, q2
-; CHECK-NEXT:    veor q3, q3, q4
-; CHECK-NEXT:    vmov.i8 q4, #0x44
-; CHECK-NEXT:    vldrw.u32 q1, [sp] @ 16-byte Reload
-; CHECK-NEXT:    vand q3, q3, q4
-; CHECK-NEXT:    vorr q4, q1, q3
-; CHECK-NEXT:    vldrw.u32 q1, [sp, #64] @ 16-byte Reload
-; CHECK-NEXT:    vmul.i32 q3, q0, q2
-; CHECK-NEXT:    vldrw.u32 q0, [sp, #80] @ 16-byte Reload
+; CHECK-NEXT:    vand q3, q0, q2
+; CHECK-NEXT:    vmov.i8 q0, #0x88
 ; CHECK-NEXT:    vldrw.u32 q2, [sp, #48] @ 16-byte Reload
-; CHECK-NEXT:    vmul.i32 q1, q1, q6
-; CHECK-NEXT:    veor q1, q3, q1
-; CHECK-NEXT:    vmul.i32 q3, q2, q0
-; CHECK-NEXT:    vmul.i32 q0, q7, q5
-; CHECK-NEXT:    veor q1, q1, q3
-; CHECK-NEXT:    veor q0, q1, q0
+; CHECK-NEXT:    vand q4, q1, q0
+; CHECK-NEXT:    vldrw.u32 q0, [sp] @ 16-byte Reload
+; CHECK-NEXT:    vmul.i32 q5, q4, q3
+; CHECK-NEXT:    vldrw.u32 q1, [sp, #32] @ 16-byte Reload
+; CHECK-NEXT:    veor q5, q0, q5
+; CHECK-NEXT:    vmov.i8 q0, #0x22
+; CHECK-NEXT:    vand q0, q5, q0
+; CHECK-NEXT:    vmul.i32 q6, q1, q6
+; CHECK-NEXT:    vstrw.32 q0, [sp] @ 16-byte Spill
+; CHECK-NEXT:    vldrw.u32 q0, [sp, #80] @ 16-byte Reload
+; CHECK-NEXT:    vmul.i32 q5, q0, q2
+; CHECK-NEXT:    veor q0, q5, q6
+; CHECK-NEXT:    vmul.i32 q5, q7, q3
+; CHECK-NEXT:    veor q6, q0, q5
+; CHECK-NEXT:    vldrw.u32 q0, [sp, #64] @ 16-byte Reload
+; CHECK-NEXT:    vmul.i32 q5, q4, q0
+; CHECK-NEXT:    veor q5, q6, q5
+; CHECK-NEXT:    vmov.i8 q6, #0x11
+; CHECK-NEXT:    vand q5, q5, q6
+; CHECK-NEXT:    vldrw.u32 q6, [sp] @ 16-byte Reload
+; CHECK-NEXT:    vorr q5, q5, q6
+; CHECK-NEXT:    vmul.i32 q6, q1, q0
+; CHECK-NEXT:    vldrw.u32 q0, [sp, #80] @ 16-byte Reload
+; CHECK-NEXT:    vstrw.32 q5, [sp] @ 16-byte Spill
+; CHECK-NEXT:    vmul.i32 q1, q1, q3
+; CHECK-NEXT:    vmul.i32 q5, q0, q3
+; CHECK-NEXT:    veor q6, q5, q6
+; CHECK-NEXT:    vmul.i32 q5, q7, q2
+; CHECK-NEXT:    veor q2, q6, q5
+; CHECK-NEXT:    vldrw.u32 q6, [sp, #16] @ 16-byte Reload
+; CHECK-NEXT:    vmul.i32 q5, q4, q6
+; CHECK-NEXT:    vmul.i32 q3, q0, q6
+; CHECK-NEXT:    veor q5, q2, q5
+; CHECK-NEXT:    vmov.i8 q2, #0x44
+; CHECK-NEXT:    vand q5, q5, q2
+; CHECK-NEXT:    vldrw.u32 q2, [sp] @ 16-byte Reload
+; CHECK-NEXT:    veor q0, q3, q1
+; CHECK-NEXT:    vldrw.u32 q1, [sp, #64] @ 16-byte Reload
+; CHECK-NEXT:    vorr q5, q2, q5
+; CHECK-NEXT:    vmul.i32 q2, q7, q1
+; CHECK-NEXT:    vldrw.u32 q1, [sp, #48] @ 16-byte Reload
+; CHECK-NEXT:    veor q0, q0, q2
+; CHECK-NEXT:    vmul.i32 q1, q4, q1
+; CHECK-NEXT:    veor q0, q0, q1
 ; CHECK-NEXT:    vmov.i8 q1, #0x88
 ; CHECK-NEXT:    vand q0, q0, q1
-; CHECK-NEXT:    vorr q0, q4, q0
+; CHECK-NEXT:    vorr q0, q5, q0
 ; CHECK-NEXT:    add sp, #112
 ; CHECK-NEXT:    vpop {d8, d9, d10, d11, d12, d13, d14, d15}
 ; CHECK-NEXT:    bx lr
@@ -5222,739 +5010,742 @@ define <8 x i32> @clmul_v8i32_zext(<8 x i16> %x, <8 x i16> %y) {
 define <2 x i64> @clmul_v2i64_zext(<2 x i32> %x, <2 x i32> %y) {
 ; CHECK-LABEL: clmul_v2i64_zext:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    .save {r4, r5, r7, lr}
-; CHECK-NEXT:    push {r4, r5, r7, lr}
+; CHECK-NEXT:    .save {r4, r5, r6, r7, lr}
+; CHECK-NEXT:    push {r4, r5, r6, r7, lr}
+; CHECK-NEXT:    vmov r6, r4, d0
+; CHECK-NEXT:    vmov.i64 q3, #0xffffffff
+; CHECK-NEXT:    vmov q1[2], q1[0], r6, r4
+; CHECK-NEXT:    mov.w r12, #0
+; CHECK-NEXT:    vand q1, q1, q3
+; CHECK-NEXT:    vmov r1, s7
+; CHECK-NEXT:    vmov r3, s5
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    lsll r0, r5, #1
+; CHECK-NEXT:    lsll r2, r7, #1
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    vmov r0, r2, d1
+; CHECK-NEXT:    vmov q0[2], q0[0], r0, r2
 ; CHECK-NEXT:    adr.w r0, .LCPI21_0
+; CHECK-NEXT:    vand q0, q0, q3
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
 ; CHECK-NEXT:    movs r2, #0
-; CHECK-NEXT:    vldrw.u32 q2, [r0]
-; CHECK-NEXT:    vmov r12, s2
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q2, q1, q2
-; CHECK-NEXT:    vmov.i32 q3, #0x0
-; CHECK-NEXT:    vmov r0, s8
-; CHECK-NEXT:    movs r1, #0
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    mov r7, r3
 ; CHECK-NEXT:    cmp r0, #0
 ; CHECK-NEXT:    csetm r0, eq
 ; CHECK-NEXT:    bfi r2, r0, #0, #8
-; CHECK-NEXT:    vmov r0, s10
-; CHECK-NEXT:    vmov.i64 q2, #0xffffffff
-; CHECK-NEXT:    vand q2, q0, q2
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x0
 ; CHECK-NEXT:    cmp r0, #0
 ; CHECK-NEXT:    csetm r0, eq
 ; CHECK-NEXT:    bfi r2, r0, #8, #8
-; CHECK-NEXT:    vmov r0, s0
+; CHECK-NEXT:    adr.w r0, .LCPI21_1
 ; CHECK-NEXT:    vmsr p0, r2
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    lsll r2, r3, #1
-; CHECK-NEXT:    vpsel q2, q3, q2
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    lsll r4, r5, #1
-; CHECK-NEXT:    vmov q0[2], q0[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI21_1
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q0[3], q0[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q0, q2, q0
-; CHECK-NEXT:    lsll r4, r5, #2
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #2
-; CHECK-NEXT:    vpsel q0, q2, q0
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI21_2
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #3
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #3
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI21_3
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #4
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #4
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI21_4
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #5
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #5
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI21_5
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #6
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #6
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI21_6
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #7
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #7
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI21_7
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #8
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #8
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI21_8
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #9
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #9
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI21_9
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #10
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #10
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI21_10
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #11
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #11
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI21_11
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #12
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #12
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI21_12
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #13
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #13
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI21_13
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #14
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI21_14
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #15
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #15
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI21_15
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #16
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #16
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI21_16
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #17
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #17
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI21_17
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #18
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #18
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI21_18
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #19
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #19
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI21_19
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #20
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #20
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI21_20
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #21
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #21
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI21_21
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #22
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #22
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI21_22
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #23
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #23
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI21_23
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #24
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #24
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr r2, .LCPI21_24
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #25
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #25
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr r2, .LCPI21_25
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #26
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #26
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr r2, .LCPI21_26
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #27
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #27
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr r2, .LCPI21_27
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #28
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #28
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr r2, .LCPI21_28
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #29
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #29
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr r2, .LCPI21_29
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #30
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #30
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr r2, .LCPI21_30
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    lsll r0, r5, #31
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r12, r3, #31
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r0, r12
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vpsel q1, q3, q1
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #2
+; CHECK-NEXT:    lsll r2, r7, #2
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI21_2
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #3
+; CHECK-NEXT:    lsll r2, r7, #3
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI21_3
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #4
+; CHECK-NEXT:    lsll r2, r7, #4
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI21_4
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #5
+; CHECK-NEXT:    lsll r2, r7, #5
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI21_5
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #6
+; CHECK-NEXT:    lsll r2, r7, #6
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI21_6
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #7
+; CHECK-NEXT:    lsll r2, r7, #7
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI21_7
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #8
+; CHECK-NEXT:    lsll r2, r7, #8
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI21_8
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #9
+; CHECK-NEXT:    lsll r2, r7, #9
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI21_9
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #10
+; CHECK-NEXT:    lsll r2, r7, #10
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI21_10
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #11
+; CHECK-NEXT:    lsll r2, r7, #11
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI21_11
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #12
+; CHECK-NEXT:    lsll r2, r7, #12
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI21_12
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #13
+; CHECK-NEXT:    lsll r2, r7, #13
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI21_13
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #14
+; CHECK-NEXT:    lsll r2, r7, #14
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI21_14
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #15
+; CHECK-NEXT:    lsll r2, r7, #15
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI21_15
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #16
+; CHECK-NEXT:    lsll r2, r7, #16
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI21_16
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #17
+; CHECK-NEXT:    lsll r2, r7, #17
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI21_17
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #18
+; CHECK-NEXT:    lsll r2, r7, #18
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI21_18
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #19
+; CHECK-NEXT:    lsll r2, r7, #19
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI21_19
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #20
+; CHECK-NEXT:    lsll r2, r7, #20
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI21_20
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #21
+; CHECK-NEXT:    lsll r2, r7, #21
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI21_21
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #22
+; CHECK-NEXT:    lsll r2, r7, #22
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI21_22
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #23
+; CHECK-NEXT:    lsll r2, r7, #23
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI21_23
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #24
+; CHECK-NEXT:    lsll r2, r7, #24
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr r0, .LCPI21_24
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #25
+; CHECK-NEXT:    lsll r2, r7, #25
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr r0, .LCPI21_25
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #26
+; CHECK-NEXT:    lsll r2, r7, #26
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr r0, .LCPI21_26
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #27
+; CHECK-NEXT:    lsll r2, r7, #27
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr r0, .LCPI21_27
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #28
+; CHECK-NEXT:    lsll r2, r7, #28
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr r0, .LCPI21_28
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #29
+; CHECK-NEXT:    lsll r2, r7, #29
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr r0, .LCPI21_29
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #30
+; CHECK-NEXT:    lsll r2, r7, #30
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr r0, .LCPI21_30
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r1, #31
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    lsll r6, r3, #31
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
 ; CHECK-NEXT:    adr r0, .LCPI21_31
 ; CHECK-NEXT:    vldrw.u32 q3, [r0]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q1, q1, q3
-; CHECK-NEXT:    vmov r0, s4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
+; CHECK-NEXT:    vand q0, q0, q3
+; CHECK-NEXT:    vmov q2[3], q2[1], r3, r1
+; CHECK-NEXT:    vmov r0, s0
+; CHECK-NEXT:    veor q2, q1, q2
 ; CHECK-NEXT:    cmp r0, #0
 ; CHECK-NEXT:    csetm r0, eq
-; CHECK-NEXT:    bfi r1, r0, #0, #8
-; CHECK-NEXT:    vmov r0, s6
+; CHECK-NEXT:    bfi r12, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s2
 ; CHECK-NEXT:    cmp r0, #0
 ; CHECK-NEXT:    csetm r0, eq
-; CHECK-NEXT:    bfi r1, r0, #8, #8
-; CHECK-NEXT:    vmsr p0, r1
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    pop {r4, r5, r7, pc}
+; CHECK-NEXT:    bfi r12, r0, #8, #8
+; CHECK-NEXT:    vmsr p0, r12
+; CHECK-NEXT:    vpsel q0, q1, q2
+; CHECK-NEXT:    pop {r4, r5, r6, r7, pc}
 ; CHECK-NEXT:    .p2align 4
 ; CHECK-NEXT:  @ %bb.1:
 ; CHECK-NEXT:  .LCPI21_0:
@@ -7810,207 +7601,208 @@ define <1 x i128> @clmul_v1i128_zext(<1 x i64> %x, <1 x i64> %y) {
 ; CHECK-NEXT:    push.w {r4, r5, r6, r7, r8, r9, r10, r11, lr}
 ; CHECK-NEXT:    .pad #92
 ; CHECK-NEXT:    sub sp, #92
-; CHECK-NEXT:    bic lr, r2, #-286331154
-; CHECK-NEXT:    bic r8, r1, #-572662307
-; CHECK-NEXT:    bic r10, r2, #-572662307
-; CHECK-NEXT:    bic r9, r1, #-286331154
-; CHECK-NEXT:    mov r11, r3
-; CHECK-NEXT:    mul r5, r8, lr
-; CHECK-NEXT:    bic r7, r2, #2004318071
-; CHECK-NEXT:    mul r3, r9, r10
-; CHECK-NEXT:    bic r4, r2, #-1145324613
-; CHECK-NEXT:    str r1, [sp, #24] @ 4-byte Spill
-; CHECK-NEXT:    str r7, [sp, #72] @ 4-byte Spill
-; CHECK-NEXT:    str.w r8, [sp, #40] @ 4-byte Spill
-; CHECK-NEXT:    str.w lr, [sp, #64] @ 4-byte Spill
-; CHECK-NEXT:    eor.w r6, r3, r5
-; CHECK-NEXT:    bic r5, r1, #-1145324613
-; CHECK-NEXT:    str.w r9, [sp, #36] @ 4-byte Spill
-; CHECK-NEXT:    mul r3, r5, r7
-; CHECK-NEXT:    str.w r10, [sp, #68] @ 4-byte Spill
-; CHECK-NEXT:    str r5, [sp, #32] @ 4-byte Spill
-; CHECK-NEXT:    str r4, [sp, #76] @ 4-byte Spill
+; CHECK-NEXT:    vmov r12, r11, d1
+; CHECK-NEXT:    vmov r10, r0, d0
 ; CHECK-NEXT:    str.w r11, [sp, #80] @ 4-byte Spill
-; CHECK-NEXT:    eor.w r12, r6, r3
-; CHECK-NEXT:    bic r6, r1, #2004318071
-; CHECK-NEXT:    str r6, [sp, #28] @ 4-byte Spill
-; CHECK-NEXT:    mul r3, r6, r4
-; CHECK-NEXT:    eor.w r1, r12, r3
-; CHECK-NEXT:    mul r3, r8, r7
-; CHECK-NEXT:    bic r12, r1, #-572662307
+; CHECK-NEXT:    bic lr, r12, #-286331154
+; CHECK-NEXT:    bic r8, r12, #-572662307
+; CHECK-NEXT:    bic r9, r0, #-572662307
+; CHECK-NEXT:    bic r5, r0, #-286331154
+; CHECK-NEXT:    bic r7, r12, #2004318071
+; CHECK-NEXT:    bic r6, r0, #-1145324613
+; CHECK-NEXT:    mul r2, r9, lr
+; CHECK-NEXT:    bic r4, r12, #-1145324613
+; CHECK-NEXT:    str r0, [sp, #24] @ 4-byte Spill
+; CHECK-NEXT:    mul r3, r5, r8
+; CHECK-NEXT:    str r7, [sp, #72] @ 4-byte Spill
+; CHECK-NEXT:    str.w r9, [sp, #40] @ 4-byte Spill
+; CHECK-NEXT:    str.w r8, [sp, #68] @ 4-byte Spill
+; CHECK-NEXT:    str r6, [sp, #32] @ 4-byte Spill
+; CHECK-NEXT:    str.w lr, [sp, #64] @ 4-byte Spill
+; CHECK-NEXT:    eor.w r1, r3, r2
+; CHECK-NEXT:    mul r3, r6, r7
+; CHECK-NEXT:    bic r2, r0, #2004318071
+; CHECK-NEXT:    str r5, [sp, #36] @ 4-byte Spill
+; CHECK-NEXT:    str r2, [sp, #28] @ 4-byte Spill
+; CHECK-NEXT:    str r4, [sp, #76] @ 4-byte Spill
+; CHECK-NEXT:    eors r1, r3
+; CHECK-NEXT:    mul r3, r2, r4
+; CHECK-NEXT:    eor.w r0, r1, r3
+; CHECK-NEXT:    mul r3, r9, r7
 ; CHECK-NEXT:    mov r1, r7
-; CHECK-NEXT:    mul r7, r9, lr
-; CHECK-NEXT:    eors r3, r7
-; CHECK-NEXT:    mul r7, r5, r4
-; CHECK-NEXT:    eors r3, r7
-; CHECK-NEXT:    mul r7, r6, r10
-; CHECK-NEXT:    eors r3, r7
-; CHECK-NEXT:    mul r7, r9, r4
-; CHECK-NEXT:    bic r3, r3, #-286331154
-; CHECK-NEXT:    add r12, r3
-; CHECK-NEXT:    mul r3, r8, r10
-; CHECK-NEXT:    eors r3, r7
 ; CHECK-NEXT:    mul r7, r5, lr
-; CHECK-NEXT:    eors r3, r7
-; CHECK-NEXT:    mul r7, r6, r1
-; CHECK-NEXT:    eors r3, r7
-; CHECK-NEXT:    mul r7, r9, r1
-; CHECK-NEXT:    bic r3, r3, #-1145324613
-; CHECK-NEXT:    add r12, r3
-; CHECK-NEXT:    mul r3, r8, r4
-; CHECK-NEXT:    bic r8, r11, #-286331154
-; CHECK-NEXT:    bic r9, r11, #-572662307
-; CHECK-NEXT:    bic r1, r0, #-1145324613
-; CHECK-NEXT:    bic r4, r11, #-1145324613
-; CHECK-NEXT:    str.w r8, [sp, #84] @ 4-byte Spill
-; CHECK-NEXT:    str.w r9, [sp, #88] @ 4-byte Spill
-; CHECK-NEXT:    eors r3, r7
-; CHECK-NEXT:    mul r7, r5, r10
-; CHECK-NEXT:    bic r10, r0, #-286331154
-; CHECK-NEXT:    bic r5, r11, #2004318071
-; CHECK-NEXT:    str r5, [sp, #16] @ 4-byte Spill
-; CHECK-NEXT:    str r1, [sp, #52] @ 4-byte Spill
-; CHECK-NEXT:    str r4, [sp, #20] @ 4-byte Spill
-; CHECK-NEXT:    eors r3, r7
-; CHECK-NEXT:    mul r7, r6, lr
-; CHECK-NEXT:    bic lr, r0, #-572662307
-; CHECK-NEXT:    bic r6, r0, #2004318071
-; CHECK-NEXT:    rbit r0, r0
-; CHECK-NEXT:    str r6, [sp, #48] @ 4-byte Spill
-; CHECK-NEXT:    str.w lr, [sp, #60] @ 4-byte Spill
-; CHECK-NEXT:    eors r3, r7
-; CHECK-NEXT:    mul r7, r10, r9
-; CHECK-NEXT:    bic r3, r3, #2004318071
-; CHECK-NEXT:    add r12, r3
-; CHECK-NEXT:    mul r3, lr, r8
-; CHECK-NEXT:    str.w r10, [sp, #56] @ 4-byte Spill
-; CHECK-NEXT:    eors r3, r7
-; CHECK-NEXT:    mul r7, r1, r5
+; CHECK-NEXT:    bic r0, r0, #-572662307
 ; CHECK-NEXT:    eors r3, r7
 ; CHECK-NEXT:    mul r7, r6, r4
 ; CHECK-NEXT:    eors r3, r7
-; CHECK-NEXT:    mul r7, lr, r5
+; CHECK-NEXT:    mul r7, r2, r8
+; CHECK-NEXT:    eors r3, r7
+; CHECK-NEXT:    mul r7, r5, r4
+; CHECK-NEXT:    bic r3, r3, #-286331154
+; CHECK-NEXT:    add r0, r3
+; CHECK-NEXT:    mul r3, r9, r8
+; CHECK-NEXT:    eors r3, r7
+; CHECK-NEXT:    mul r7, r6, lr
+; CHECK-NEXT:    eors r3, r7
+; CHECK-NEXT:    mul r7, r2, r1
+; CHECK-NEXT:    eors r3, r7
+; CHECK-NEXT:    mul r7, r5, r1
+; CHECK-NEXT:    bic r3, r3, #-1145324613
+; CHECK-NEXT:    add r0, r3
+; CHECK-NEXT:    mul r3, r9, r4
+; CHECK-NEXT:    bic r1, r10, #-572662307
+; CHECK-NEXT:    bic r9, r11, #-572662307
+; CHECK-NEXT:    bic r5, r11, #2004318071
+; CHECK-NEXT:    bic r4, r11, #-1145324613
+; CHECK-NEXT:    str r5, [sp, #16] @ 4-byte Spill
+; CHECK-NEXT:    str r1, [sp, #60] @ 4-byte Spill
+; CHECK-NEXT:    eors r3, r7
+; CHECK-NEXT:    mul r7, r6, r8
+; CHECK-NEXT:    bic r8, r11, #-286331154
+; CHECK-NEXT:    bic r6, r10, #-286331154
+; CHECK-NEXT:    str.w r8, [sp, #84] @ 4-byte Spill
+; CHECK-NEXT:    str.w r9, [sp, #88] @ 4-byte Spill
+; CHECK-NEXT:    str r6, [sp, #56] @ 4-byte Spill
+; CHECK-NEXT:    eors r3, r7
+; CHECK-NEXT:    mul r7, r2, lr
+; CHECK-NEXT:    bic r2, r10, #-1145324613
+; CHECK-NEXT:    str r2, [sp, #52] @ 4-byte Spill
+; CHECK-NEXT:    str r4, [sp, #20] @ 4-byte Spill
+; CHECK-NEXT:    eors r3, r7
+; CHECK-NEXT:    mul r7, r6, r9
+; CHECK-NEXT:    bic r3, r3, #2004318071
+; CHECK-NEXT:    add.w lr, r0, r3
+; CHECK-NEXT:    mul r3, r1, r8
+; CHECK-NEXT:    bic r0, r10, #2004318071
+; CHECK-NEXT:    str r0, [sp, #48] @ 4-byte Spill
+; CHECK-NEXT:    eors r3, r7
+; CHECK-NEXT:    mul r7, r2, r5
+; CHECK-NEXT:    eors r3, r7
+; CHECK-NEXT:    mul r7, r0, r4
+; CHECK-NEXT:    eors r3, r7
+; CHECK-NEXT:    mul r7, r1, r5
 ; CHECK-NEXT:    bic r11, r3, #-572662307
 ; CHECK-NEXT:    mov r3, r5
-; CHECK-NEXT:    mul r5, r10, r8
+; CHECK-NEXT:    mul r5, r6, r8
 ; CHECK-NEXT:    eors r7, r5
-; CHECK-NEXT:    mul r5, r1, r4
+; CHECK-NEXT:    mul r5, r2, r4
 ; CHECK-NEXT:    eors r7, r5
-; CHECK-NEXT:    mul r5, r6, r9
+; CHECK-NEXT:    mul r5, r0, r9
 ; CHECK-NEXT:    eors r7, r5
-; CHECK-NEXT:    mul r5, r10, r4
+; CHECK-NEXT:    mul r5, r6, r4
 ; CHECK-NEXT:    bic r7, r7, #-286331154
 ; CHECK-NEXT:    add r11, r7
-; CHECK-NEXT:    mul r7, lr, r9
+; CHECK-NEXT:    mul r7, r1, r9
 ; CHECK-NEXT:    eors r7, r5
-; CHECK-NEXT:    mul r5, r1, r8
+; CHECK-NEXT:    mul r5, r2, r8
+; CHECK-NEXT:    eors r7, r5
+; CHECK-NEXT:    mul r5, r0, r3
 ; CHECK-NEXT:    eors r7, r5
 ; CHECK-NEXT:    mul r5, r6, r3
-; CHECK-NEXT:    eors r7, r5
-; CHECK-NEXT:    mul r5, r10, r3
 ; CHECK-NEXT:    bic r7, r7, #-1145324613
 ; CHECK-NEXT:    add r11, r7
-; CHECK-NEXT:    mul r7, lr, r4
+; CHECK-NEXT:    mul r7, r1, r4
 ; CHECK-NEXT:    eors r7, r5
-; CHECK-NEXT:    mul r5, r1, r9
-; CHECK-NEXT:    bic r9, r0, #-572662307
+; CHECK-NEXT:    mul r5, r2, r9
+; CHECK-NEXT:    eors r7, r5
+; CHECK-NEXT:    mul r5, r0, r8
+; CHECK-NEXT:    rbit r0, r12
 ; CHECK-NEXT:    bic r1, r0, #-286331154
-; CHECK-NEXT:    eors r7, r5
-; CHECK-NEXT:    mul r5, r6, r8
+; CHECK-NEXT:    bic r8, r0, #-572662307
+; CHECK-NEXT:    bic r4, r0, #2004318071
+; CHECK-NEXT:    str r1, [sp] @ 4-byte Spill
 ; CHECK-NEXT:    eors r7, r5
 ; CHECK-NEXT:    bic r7, r7, #2004318071
 ; CHECK-NEXT:    add.w r3, r11, r7
-; CHECK-NEXT:    rbit r7, r2
-; CHECK-NEXT:    eor.w r12, r12, r3
-; CHECK-NEXT:    bic r3, r7, #-286331154
-; CHECK-NEXT:    bic r8, r7, #-572662307
-; CHECK-NEXT:    bic r4, r7, #2004318071
-; CHECK-NEXT:    mul r2, r9, r3
-; CHECK-NEXT:    bic lr, r7, #-1145324613
-; CHECK-NEXT:    str r3, [sp] @ 4-byte Spill
-; CHECK-NEXT:    mul r6, r1, r8
-; CHECK-NEXT:    mul r7, r1, r3
-; CHECK-NEXT:    eors r6, r2
-; CHECK-NEXT:    bic r2, r0, #-1145324613
-; CHECK-NEXT:    bic r0, r0, #2004318071
-; CHECK-NEXT:    mul r5, r2, r4
+; CHECK-NEXT:    rbit r7, r10
+; CHECK-NEXT:    bic r2, r7, #-286331154
+; CHECK-NEXT:    bic r9, r7, #-572662307
+; CHECK-NEXT:    eor.w r11, r3, lr
+; CHECK-NEXT:    bic lr, r0, #-1145324613
+; CHECK-NEXT:    mul r3, r9, r1
+; CHECK-NEXT:    bic r0, r7, #2004318071
+; CHECK-NEXT:    mul r6, r2, r8
+; CHECK-NEXT:    eors r6, r3
+; CHECK-NEXT:    bic r3, r7, #-1145324613
+; CHECK-NEXT:    mul r7, r2, r1
+; CHECK-NEXT:    mul r5, r3, r4
 ; CHECK-NEXT:    eors r5, r6
 ; CHECK-NEXT:    mul r6, r0, lr
 ; CHECK-NEXT:    eors r5, r6
 ; CHECK-NEXT:    mul r6, r9, r4
 ; CHECK-NEXT:    bic r5, r5, #-572662307
 ; CHECK-NEXT:    eors r6, r7
-; CHECK-NEXT:    mul r7, r2, lr
+; CHECK-NEXT:    mul r7, r3, lr
 ; CHECK-NEXT:    eors r6, r7
 ; CHECK-NEXT:    mul r7, r0, r8
 ; CHECK-NEXT:    eors r6, r7
-; CHECK-NEXT:    mul r7, r1, lr
+; CHECK-NEXT:    mul r7, r2, lr
 ; CHECK-NEXT:    bic r6, r6, #-286331154
 ; CHECK-NEXT:    add r5, r6
 ; CHECK-NEXT:    mul r6, r9, r8
 ; CHECK-NEXT:    eors r6, r7
-; CHECK-NEXT:    mul r7, r2, r3
+; CHECK-NEXT:    mul r7, r3, r1
 ; CHECK-NEXT:    eors r6, r7
 ; CHECK-NEXT:    mul r7, r0, r4
 ; CHECK-NEXT:    eors r6, r7
-; CHECK-NEXT:    mul r7, r1, r4
+; CHECK-NEXT:    mul r7, r2, r4
 ; CHECK-NEXT:    bic r6, r6, #-1145324613
 ; CHECK-NEXT:    add r5, r6
 ; CHECK-NEXT:    mul r6, r9, lr
 ; CHECK-NEXT:    eors r6, r7
-; CHECK-NEXT:    mul r7, r2, r8
+; CHECK-NEXT:    mul r7, r3, r8
 ; CHECK-NEXT:    eors r6, r7
-; CHECK-NEXT:    mul r7, r0, r3
-; CHECK-NEXT:    movw r3, #34952
-; CHECK-NEXT:    movt r3, #2184
+; CHECK-NEXT:    mul r7, r0, r1
+; CHECK-NEXT:    movw r1, #34952
+; CHECK-NEXT:    movt r1, #2184
 ; CHECK-NEXT:    eors r6, r7
-; CHECK-NEXT:    ands r6, r3
-; CHECK-NEXT:    ldr r3, [sp, #80] @ 4-byte Reload
+; CHECK-NEXT:    ands r6, r1
+; CHECK-NEXT:    ldr r1, [sp, #80] @ 4-byte Reload
 ; CHECK-NEXT:    add r5, r6
+; CHECK-NEXT:    rbit r6, r1
 ; CHECK-NEXT:    rbit r5, r5
-; CHECK-NEXT:    rbit r6, r3
-; CHECK-NEXT:    bic r3, r6, #-286331154
-; CHECK-NEXT:    str r3, [sp, #80] @ 4-byte Spill
-; CHECK-NEXT:    eor.w r7, r12, r5, lsr #1
+; CHECK-NEXT:    bic r1, r6, #-286331154
 ; CHECK-NEXT:    bic r12, r6, #-572662307
+; CHECK-NEXT:    eor.w r7, r11, r5, lsr #1
 ; CHECK-NEXT:    str r7, [sp, #44] @ 4-byte Spill
-; CHECK-NEXT:    mul r7, r9, r3
-; CHECK-NEXT:    bic r3, r6, #-1145324613
-; CHECK-NEXT:    mul r11, r1, r12
-; CHECK-NEXT:    str r3, [sp, #12] @ 4-byte Spill
+; CHECK-NEXT:    mul r7, r9, r1
+; CHECK-NEXT:    str r1, [sp, #80] @ 4-byte Spill
+; CHECK-NEXT:    bic r1, r6, #-1145324613
+; CHECK-NEXT:    mul r11, r2, r12
+; CHECK-NEXT:    str r1, [sp, #12] @ 4-byte Spill
 ; CHECK-NEXT:    str.w r12, [sp, #4] @ 4-byte Spill
-; CHECK-NEXT:    mul r5, r0, r3
+; CHECK-NEXT:    mul r5, r0, r1
 ; CHECK-NEXT:    eor.w r7, r7, r11
 ; CHECK-NEXT:    bic r11, r6, #2004318071
 ; CHECK-NEXT:    str.w r11, [sp, #8] @ 4-byte Spill
-; CHECK-NEXT:    mul r10, r2, r11
+; CHECK-NEXT:    mul r10, r3, r11
 ; CHECK-NEXT:    eor.w r7, r7, r10
 ; CHECK-NEXT:    eors r5, r7
 ; CHECK-NEXT:    mul r7, r9, r11
 ; CHECK-NEXT:    bic r10, r5, #-572662307
 ; CHECK-NEXT:    ldr r5, [sp, #80] @ 4-byte Reload
-; CHECK-NEXT:    mul r6, r1, r5
+; CHECK-NEXT:    mul r6, r2, r5
 ; CHECK-NEXT:    eors r6, r7
-; CHECK-NEXT:    mul r7, r2, r3
+; CHECK-NEXT:    mul r7, r3, r1
 ; CHECK-NEXT:    eors r6, r7
 ; CHECK-NEXT:    mul r7, r0, r12
 ; CHECK-NEXT:    eors r6, r7
-; CHECK-NEXT:    mul r7, r1, r3
+; CHECK-NEXT:    mul r7, r2, r1
 ; CHECK-NEXT:    bic r6, r6, #-286331154
 ; CHECK-NEXT:    add r10, r6
 ; CHECK-NEXT:    mul r6, r9, r12
-; CHECK-NEXT:    mul r1, r1, r11
+; CHECK-NEXT:    mul r2, r2, r11
 ; CHECK-NEXT:    eors r6, r7
-; CHECK-NEXT:    mul r7, r2, r5
-; CHECK-NEXT:    mul r2, r2, r12
+; CHECK-NEXT:    mul r7, r3, r5
 ; CHECK-NEXT:    eors r6, r7
 ; CHECK-NEXT:    mul r7, r0, r11
 ; CHECK-NEXT:    muls r0, r5, r0
 ; CHECK-NEXT:    eors r6, r7
-; CHECK-NEXT:    mul r7, r9, r3
+; CHECK-NEXT:    mul r7, r9, r1
 ; CHECK-NEXT:    bic r6, r6, #-1145324613
 ; CHECK-NEXT:    add r6, r10
-; CHECK-NEXT:    eors r1, r7
+; CHECK-NEXT:    eor.w r1, r2, r7
+; CHECK-NEXT:    mul r2, r3, r12
 ; CHECK-NEXT:    eors r1, r2
 ; CHECK-NEXT:    ldr r2, [sp] @ 4-byte Reload
 ; CHECK-NEXT:    eors r0, r1
@@ -9082,40 +8874,50 @@ define <16 x i8> @clmulr_v16i8(<16 x i8> %a, <16 x i8> %b) nounwind {
 define <8 x i8> @clmulr_v8i8(<8 x i8> %a, <8 x i8> %b) nounwind {
 ; CHECK-LABEL: clmulr_v8i8:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    vmovlb.u8 q1, q1
-; CHECK-NEXT:    vmov.i16 q2, #0x2
+; CHECK-NEXT:    .pad #24
+; CHECK-NEXT:    sub sp, #24
+; CHECK-NEXT:    vstr d1, [sp, #8]
+; CHECK-NEXT:    add r0, sp, #8
+; CHECK-NEXT:    vstr d0, [sp, #16]
+; CHECK-NEXT:    vmov.i16 q1, #0x2
+; CHECK-NEXT:    vldrb.u16 q0, [r0]
+; CHECK-NEXT:    add r0, sp, #16
 ; CHECK-NEXT:    vmov.i16 q3, #0x1
-; CHECK-NEXT:    vand q2, q1, q2
-; CHECK-NEXT:    vmovlb.u8 q0, q0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    vmul.i16 q2, q0, q2
-; CHECK-NEXT:    vmul.i16 q3, q0, q3
+; CHECK-NEXT:    vand q2, q0, q1
+; CHECK-NEXT:    vldrb.u16 q1, [r0]
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    mov r0, sp
+; CHECK-NEXT:    vmul.i16 q2, q1, q2
+; CHECK-NEXT:    vmul.i16 q3, q1, q3
 ; CHECK-NEXT:    veor q2, q3, q2
 ; CHECK-NEXT:    vmov.i16 q3, #0x4
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    vmul.i16 q3, q0, q3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    vmul.i16 q3, q1, q3
 ; CHECK-NEXT:    veor q2, q2, q3
 ; CHECK-NEXT:    vmov.i16 q3, #0x8
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    vmul.i16 q3, q0, q3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    vmul.i16 q3, q1, q3
 ; CHECK-NEXT:    veor q2, q2, q3
 ; CHECK-NEXT:    vmov.i16 q3, #0x10
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    vmul.i16 q3, q0, q3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    vmul.i16 q3, q1, q3
 ; CHECK-NEXT:    veor q2, q2, q3
 ; CHECK-NEXT:    vmov.i16 q3, #0x20
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    vmul.i16 q3, q0, q3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    vmul.i16 q3, q1, q3
 ; CHECK-NEXT:    veor q2, q2, q3
 ; CHECK-NEXT:    vmov.i16 q3, #0x40
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    vmul.i16 q3, q0, q3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    vmul.i16 q3, q1, q3
 ; CHECK-NEXT:    veor q2, q2, q3
 ; CHECK-NEXT:    vmov.i16 q3, #0x80
-; CHECK-NEXT:    vand q1, q1, q3
-; CHECK-NEXT:    vmul.i16 q0, q0, q1
+; CHECK-NEXT:    vand q0, q0, q3
+; CHECK-NEXT:    vmul.i16 q0, q1, q0
 ; CHECK-NEXT:    veor q0, q2, q0
 ; CHECK-NEXT:    vshr.u16 q0, q0, #7
+; CHECK-NEXT:    vstrb.16 q0, [r0]
+; CHECK-NEXT:    vldr d0, [sp]
+; CHECK-NEXT:    add sp, #24
 ; CHECK-NEXT:    bx lr
   %a.ext = zext <8 x i8> %a to <8 x i16>
   %b.ext = zext <8 x i8> %b to <8 x i16>
@@ -9195,85 +8997,90 @@ define <4 x i16> @clmulr_v4i16(<4 x i16> %a, <4 x i16> %b) nounwind {
 ; CHECK:       @ %bb.0:
 ; CHECK-NEXT:    .vsave {d8, d9, d10, d11, d12, d13, d14, d15}
 ; CHECK-NEXT:    vpush {d8, d9, d10, d11, d12, d13, d14, d15}
-; CHECK-NEXT:    .pad #112
-; CHECK-NEXT:    sub sp, #112
-; CHECK-NEXT:    movw r0, #4369
-; CHECK-NEXT:    vdup.32 q5, r0
-; CHECK-NEXT:    movw r0, #8738
-; CHECK-NEXT:    vdup.32 q3, r0
-; CHECK-NEXT:    vand q2, q1, q5
-; CHECK-NEXT:    vand q4, q0, q3
-; CHECK-NEXT:    vstrw.32 q2, [sp, #32] @ 16-byte Spill
-; CHECK-NEXT:    vmul.i32 q6, q4, q2
-; CHECK-NEXT:    vand q2, q1, q3
-; CHECK-NEXT:    vand q3, q0, q5
-; CHECK-NEXT:    movw r0, #34952
-; CHECK-NEXT:    vmul.i32 q7, q3, q2
-; CHECK-NEXT:    vstrw.32 q3, [sp, #96] @ 16-byte Spill
-; CHECK-NEXT:    vdup.32 q3, r0
-; CHECK-NEXT:    movw r0, #17476
-; CHECK-NEXT:    vstrw.32 q2, [sp, #80] @ 16-byte Spill
-; CHECK-NEXT:    vdup.32 q2, r0
-; CHECK-NEXT:    vstrw.32 q4, [sp, #64] @ 16-byte Spill
-; CHECK-NEXT:    vand q5, q1, q3
-; CHECK-NEXT:    vand q4, q0, q2
-; CHECK-NEXT:    veor q6, q7, q6
-; CHECK-NEXT:    vstrw.32 q4, [sp, #48] @ 16-byte Spill
-; CHECK-NEXT:    vmul.i32 q4, q4, q5
-; CHECK-NEXT:    veor q4, q6, q4
-; CHECK-NEXT:    vand q6, q1, q2
-; CHECK-NEXT:    vand q7, q0, q3
-; CHECK-NEXT:    vmov.i8 q3, #0x22
-; CHECK-NEXT:    vmul.i32 q2, q7, q6
-; CHECK-NEXT:    vstrw.32 q5, [sp, #16] @ 16-byte Spill
-; CHECK-NEXT:    veor q2, q4, q2
-; CHECK-NEXT:    vldrw.u32 q1, [sp, #48] @ 16-byte Reload
-; CHECK-NEXT:    vand q0, q2, q3
-; CHECK-NEXT:    vldrw.u32 q2, [sp, #64] @ 16-byte Reload
-; CHECK-NEXT:    vstrw.32 q0, [sp] @ 16-byte Spill
-; CHECK-NEXT:    vldrw.u32 q0, [sp, #96] @ 16-byte Reload
-; CHECK-NEXT:    vmul.i32 q3, q2, q5
-; CHECK-NEXT:    vldrw.u32 q5, [sp, #32] @ 16-byte Reload
-; CHECK-NEXT:    vmul.i32 q4, q0, q5
-; CHECK-NEXT:    vldrw.u32 q0, [sp, #80] @ 16-byte Reload
-; CHECK-NEXT:    veor q3, q4, q3
-; CHECK-NEXT:    vmul.i32 q4, q1, q6
-; CHECK-NEXT:    veor q3, q3, q4
-; CHECK-NEXT:    vmul.i32 q4, q7, q0
-; CHECK-NEXT:    veor q3, q3, q4
+; CHECK-NEXT:    .pad #120
+; CHECK-NEXT:    sub sp, #120
+; CHECK-NEXT:    vstr d1, [sp, #104]
+; CHECK-NEXT:    add r0, sp, #104
+; CHECK-NEXT:    vstr d0, [sp, #112]
 ; CHECK-NEXT:    vmov.i8 q4, #0x11
-; CHECK-NEXT:    vand q3, q3, q4
-; CHECK-NEXT:    vldrw.u32 q4, [sp] @ 16-byte Reload
-; CHECK-NEXT:    vorr q3, q3, q4
+; CHECK-NEXT:    vldrh.u32 q0, [r0]
+; CHECK-NEXT:    add r0, sp, #112
+; CHECK-NEXT:    vldrh.u32 q1, [r0]
+; CHECK-NEXT:    vmov.i8 q5, #0x22
+; CHECK-NEXT:    vand q2, q0, q4
+; CHECK-NEXT:    add r0, sp, #96
+; CHECK-NEXT:    vand q3, q1, q5
+; CHECK-NEXT:    vstrw.32 q2, [sp, #48] @ 16-byte Spill
+; CHECK-NEXT:    vmul.i32 q6, q3, q2
+; CHECK-NEXT:    vstrw.32 q3, [sp, #32] @ 16-byte Spill
+; CHECK-NEXT:    vand q2, q0, q5
+; CHECK-NEXT:    vand q3, q1, q4
+; CHECK-NEXT:    vstrw.32 q2, [sp, #64] @ 16-byte Spill
+; CHECK-NEXT:    vmul.i32 q7, q3, q2
+; CHECK-NEXT:    vmov.i8 q2, #0x88
+; CHECK-NEXT:    vstrw.32 q3, [sp, #80] @ 16-byte Spill
+; CHECK-NEXT:    veor q3, q7, q6
+; CHECK-NEXT:    vand q6, q0, q2
+; CHECK-NEXT:    vmov.i8 q2, #0x44
+; CHECK-NEXT:    vstrw.32 q6, [sp, #16] @ 16-byte Spill
+; CHECK-NEXT:    vand q7, q1, q2
+; CHECK-NEXT:    vmul.i32 q5, q7, q6
+; CHECK-NEXT:    veor q3, q3, q5
 ; CHECK-NEXT:    vstrw.32 q3, [sp] @ 16-byte Spill
-; CHECK-NEXT:    vmul.i32 q3, q2, q0
-; CHECK-NEXT:    vldrw.u32 q0, [sp, #96] @ 16-byte Reload
-; CHECK-NEXT:    vldrw.u32 q2, [sp, #16] @ 16-byte Reload
-; CHECK-NEXT:    vmul.i32 q4, q0, q6
-; CHECK-NEXT:    veor q3, q4, q3
-; CHECK-NEXT:    vmul.i32 q4, q1, q5
-; CHECK-NEXT:    veor q3, q3, q4
-; CHECK-NEXT:    vmul.i32 q4, q7, q2
-; CHECK-NEXT:    veor q3, q3, q4
-; CHECK-NEXT:    vmov.i8 q4, #0x44
-; CHECK-NEXT:    vldrw.u32 q1, [sp] @ 16-byte Reload
-; CHECK-NEXT:    vand q3, q3, q4
-; CHECK-NEXT:    vorr q4, q1, q3
-; CHECK-NEXT:    vldrw.u32 q1, [sp, #64] @ 16-byte Reload
-; CHECK-NEXT:    vmul.i32 q3, q0, q2
-; CHECK-NEXT:    vldrw.u32 q0, [sp, #80] @ 16-byte Reload
+; CHECK-NEXT:    vand q3, q0, q2
+; CHECK-NEXT:    vmov.i8 q0, #0x88
 ; CHECK-NEXT:    vldrw.u32 q2, [sp, #48] @ 16-byte Reload
-; CHECK-NEXT:    vmul.i32 q1, q1, q6
-; CHECK-NEXT:    veor q1, q3, q1
-; CHECK-NEXT:    vmul.i32 q3, q2, q0
-; CHECK-NEXT:    vmul.i32 q0, q7, q5
-; CHECK-NEXT:    veor q1, q1, q3
-; CHECK-NEXT:    veor q0, q1, q0
+; CHECK-NEXT:    vand q4, q1, q0
+; CHECK-NEXT:    vldrw.u32 q0, [sp] @ 16-byte Reload
+; CHECK-NEXT:    vmul.i32 q5, q4, q3
+; CHECK-NEXT:    vldrw.u32 q1, [sp, #32] @ 16-byte Reload
+; CHECK-NEXT:    veor q5, q0, q5
+; CHECK-NEXT:    vmov.i8 q0, #0x22
+; CHECK-NEXT:    vand q0, q5, q0
+; CHECK-NEXT:    vmul.i32 q6, q1, q6
+; CHECK-NEXT:    vstrw.32 q0, [sp] @ 16-byte Spill
+; CHECK-NEXT:    vldrw.u32 q0, [sp, #80] @ 16-byte Reload
+; CHECK-NEXT:    vmul.i32 q5, q0, q2
+; CHECK-NEXT:    veor q0, q5, q6
+; CHECK-NEXT:    vmul.i32 q5, q7, q3
+; CHECK-NEXT:    veor q6, q0, q5
+; CHECK-NEXT:    vldrw.u32 q0, [sp, #64] @ 16-byte Reload
+; CHECK-NEXT:    vmul.i32 q5, q4, q0
+; CHECK-NEXT:    veor q5, q6, q5
+; CHECK-NEXT:    vmov.i8 q6, #0x11
+; CHECK-NEXT:    vand q5, q5, q6
+; CHECK-NEXT:    vldrw.u32 q6, [sp] @ 16-byte Reload
+; CHECK-NEXT:    vorr q5, q5, q6
+; CHECK-NEXT:    vmul.i32 q6, q1, q0
+; CHECK-NEXT:    vldrw.u32 q0, [sp, #80] @ 16-byte Reload
+; CHECK-NEXT:    vstrw.32 q5, [sp] @ 16-byte Spill
+; CHECK-NEXT:    vmul.i32 q1, q1, q3
+; CHECK-NEXT:    vmul.i32 q5, q0, q3
+; CHECK-NEXT:    veor q6, q5, q6
+; CHECK-NEXT:    vmul.i32 q5, q7, q2
+; CHECK-NEXT:    veor q2, q6, q5
+; CHECK-NEXT:    vldrw.u32 q6, [sp, #16] @ 16-byte Reload
+; CHECK-NEXT:    vmul.i32 q5, q4, q6
+; CHECK-NEXT:    vmul.i32 q3, q0, q6
+; CHECK-NEXT:    veor q5, q2, q5
+; CHECK-NEXT:    vmov.i8 q2, #0x44
+; CHECK-NEXT:    vand q5, q5, q2
+; CHECK-NEXT:    vldrw.u32 q2, [sp] @ 16-byte Reload
+; CHECK-NEXT:    veor q0, q3, q1
+; CHECK-NEXT:    vldrw.u32 q1, [sp, #64] @ 16-byte Reload
+; CHECK-NEXT:    vorr q5, q2, q5
+; CHECK-NEXT:    vmul.i32 q2, q7, q1
+; CHECK-NEXT:    vldrw.u32 q1, [sp, #48] @ 16-byte Reload
+; CHECK-NEXT:    veor q0, q0, q2
+; CHECK-NEXT:    vmul.i32 q1, q4, q1
+; CHECK-NEXT:    veor q0, q0, q1
 ; CHECK-NEXT:    vmov.i8 q1, #0x88
 ; CHECK-NEXT:    vand q0, q0, q1
-; CHECK-NEXT:    vorr q0, q4, q0
+; CHECK-NEXT:    vorr q0, q5, q0
 ; CHECK-NEXT:    vshr.u32 q0, q0, #15
-; CHECK-NEXT:    add sp, #112
+; CHECK-NEXT:    vstrh.32 q0, [r0]
+; CHECK-NEXT:    vldr d0, [sp, #96]
+; CHECK-NEXT:    add sp, #120
 ; CHECK-NEXT:    vpop {d8, d9, d10, d11, d12, d13, d14, d15}
 ; CHECK-NEXT:    bx lr
   %a.ext = zext <4 x i16> %a to <4 x i32>
@@ -9380,745 +9187,752 @@ define <4 x i32> @clmulr_v4i32(<4 x i32> %a, <4 x i32> %b) nounwind {
 define <2 x i32> @clmulr_v2i32(<2 x i32> %a, <2 x i32> %b) nounwind {
 ; CHECK-LABEL: clmulr_v2i32:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    .save {r4, r5, r7, lr}
-; CHECK-NEXT:    push {r4, r5, r7, lr}
+; CHECK-NEXT:    .save {r4, r5, r6, r7, lr}
+; CHECK-NEXT:    push {r4, r5, r6, r7, lr}
+; CHECK-NEXT:    .pad #12
+; CHECK-NEXT:    sub sp, #12
+; CHECK-NEXT:    vmov r6, r4, d0
+; CHECK-NEXT:    vmov.i64 q3, #0xffffffff
+; CHECK-NEXT:    vmov q1[2], q1[0], r6, r4
+; CHECK-NEXT:    mov.w r12, #0
+; CHECK-NEXT:    vand q1, q1, q3
+; CHECK-NEXT:    vmov r1, s7
+; CHECK-NEXT:    vmov r3, s5
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    lsll r0, r5, #1
+; CHECK-NEXT:    lsll r2, r7, #1
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    vmov r0, r2, d1
+; CHECK-NEXT:    vmov q0[2], q0[0], r0, r2
 ; CHECK-NEXT:    adr.w r0, .LCPI30_0
+; CHECK-NEXT:    vand q0, q0, q3
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
 ; CHECK-NEXT:    movs r2, #0
-; CHECK-NEXT:    vldrw.u32 q2, [r0]
-; CHECK-NEXT:    vmov r12, s2
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q2, q1, q2
-; CHECK-NEXT:    vmov.i32 q3, #0x0
-; CHECK-NEXT:    vmov r0, s8
-; CHECK-NEXT:    movs r1, #0
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    mov r7, r3
 ; CHECK-NEXT:    cmp r0, #0
 ; CHECK-NEXT:    csetm r0, eq
 ; CHECK-NEXT:    bfi r2, r0, #0, #8
-; CHECK-NEXT:    vmov r0, s10
-; CHECK-NEXT:    vmov.i64 q2, #0xffffffff
-; CHECK-NEXT:    vand q2, q0, q2
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x0
 ; CHECK-NEXT:    cmp r0, #0
 ; CHECK-NEXT:    csetm r0, eq
 ; CHECK-NEXT:    bfi r2, r0, #8, #8
-; CHECK-NEXT:    vmov r0, s0
+; CHECK-NEXT:    adr.w r0, .LCPI30_1
 ; CHECK-NEXT:    vmsr p0, r2
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    lsll r2, r3, #1
-; CHECK-NEXT:    vpsel q2, q3, q2
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    lsll r4, r5, #1
-; CHECK-NEXT:    vmov q0[2], q0[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI30_1
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q0[3], q0[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q0, q2, q0
-; CHECK-NEXT:    lsll r4, r5, #2
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #2
-; CHECK-NEXT:    vpsel q0, q2, q0
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI30_2
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #3
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #3
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI30_3
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #4
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #4
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI30_4
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #5
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #5
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI30_5
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #6
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #6
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI30_6
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #7
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #7
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI30_7
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #8
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #8
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI30_8
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #9
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #9
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI30_9
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #10
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #10
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI30_10
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #11
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #11
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI30_11
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #12
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #12
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI30_12
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #13
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #13
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI30_13
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #14
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI30_14
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #15
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #15
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI30_15
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #16
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #16
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI30_16
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #17
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #17
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI30_17
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #18
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #18
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI30_18
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #19
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #19
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI30_19
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #20
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #20
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI30_20
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #21
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #21
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI30_21
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #22
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #22
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI30_22
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #23
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #23
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI30_23
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #24
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #24
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr r2, .LCPI30_24
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #25
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #25
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr r2, .LCPI30_25
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #26
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #26
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr r2, .LCPI30_26
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #27
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #27
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr r2, .LCPI30_27
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #28
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #28
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr r2, .LCPI30_28
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #29
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #29
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr r2, .LCPI30_29
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #30
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #30
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr r2, .LCPI30_30
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    lsll r0, r5, #31
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r12, r3, #31
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r0, r12
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vpsel q1, q3, q1
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #2
+; CHECK-NEXT:    lsll r2, r7, #2
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI30_2
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #3
+; CHECK-NEXT:    lsll r2, r7, #3
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI30_3
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #4
+; CHECK-NEXT:    lsll r2, r7, #4
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI30_4
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #5
+; CHECK-NEXT:    lsll r2, r7, #5
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI30_5
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #6
+; CHECK-NEXT:    lsll r2, r7, #6
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI30_6
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #7
+; CHECK-NEXT:    lsll r2, r7, #7
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI30_7
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #8
+; CHECK-NEXT:    lsll r2, r7, #8
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI30_8
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #9
+; CHECK-NEXT:    lsll r2, r7, #9
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI30_9
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #10
+; CHECK-NEXT:    lsll r2, r7, #10
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI30_10
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #11
+; CHECK-NEXT:    lsll r2, r7, #11
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI30_11
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #12
+; CHECK-NEXT:    lsll r2, r7, #12
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI30_12
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #13
+; CHECK-NEXT:    lsll r2, r7, #13
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI30_13
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #14
+; CHECK-NEXT:    lsll r2, r7, #14
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI30_14
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #15
+; CHECK-NEXT:    lsll r2, r7, #15
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI30_15
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #16
+; CHECK-NEXT:    lsll r2, r7, #16
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI30_16
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #17
+; CHECK-NEXT:    lsll r2, r7, #17
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI30_17
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #18
+; CHECK-NEXT:    lsll r2, r7, #18
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI30_18
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #19
+; CHECK-NEXT:    lsll r2, r7, #19
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI30_19
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #20
+; CHECK-NEXT:    lsll r2, r7, #20
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI30_20
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #21
+; CHECK-NEXT:    lsll r2, r7, #21
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI30_21
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #22
+; CHECK-NEXT:    lsll r2, r7, #22
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI30_22
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #23
+; CHECK-NEXT:    lsll r2, r7, #23
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI30_23
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #24
+; CHECK-NEXT:    lsll r2, r7, #24
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr r0, .LCPI30_24
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #25
+; CHECK-NEXT:    lsll r2, r7, #25
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr r0, .LCPI30_25
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #26
+; CHECK-NEXT:    lsll r2, r7, #26
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr r0, .LCPI30_26
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #27
+; CHECK-NEXT:    lsll r2, r7, #27
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr r0, .LCPI30_27
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #28
+; CHECK-NEXT:    lsll r2, r7, #28
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr r0, .LCPI30_28
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #29
+; CHECK-NEXT:    lsll r2, r7, #29
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr r0, .LCPI30_29
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #30
+; CHECK-NEXT:    lsll r2, r7, #30
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr r0, .LCPI30_30
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r1, #31
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    lsll r6, r3, #31
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
 ; CHECK-NEXT:    adr r0, .LCPI30_31
 ; CHECK-NEXT:    vldrw.u32 q3, [r0]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q1, q1, q3
-; CHECK-NEXT:    vmov r0, s4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
+; CHECK-NEXT:    vand q0, q0, q3
+; CHECK-NEXT:    vmov q2[3], q2[1], r3, r1
+; CHECK-NEXT:    vmov r0, s0
+; CHECK-NEXT:    veor q2, q1, q2
 ; CHECK-NEXT:    cmp r0, #0
 ; CHECK-NEXT:    csetm r0, eq
-; CHECK-NEXT:    bfi r1, r0, #0, #8
-; CHECK-NEXT:    vmov r0, s6
+; CHECK-NEXT:    bfi r12, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s2
 ; CHECK-NEXT:    cmp r0, #0
 ; CHECK-NEXT:    csetm r0, eq
-; CHECK-NEXT:    bfi r1, r0, #8, #8
-; CHECK-NEXT:    vmsr p0, r1
-; CHECK-NEXT:    vpsel q0, q0, q2
+; CHECK-NEXT:    bfi r12, r0, #8, #8
+; CHECK-NEXT:    vmsr p0, r12
+; CHECK-NEXT:    vpsel q0, q1, q2
 ; CHECK-NEXT:    vmov r0, r1, d1
-; CHECK-NEXT:    vmov r2, r3, d0
 ; CHECK-NEXT:    lsrl r0, r1, #31
-; CHECK-NEXT:    lsrl r2, r3, #31
-; CHECK-NEXT:    vmov q0[2], q0[0], r2, r0
-; CHECK-NEXT:    vmov q0[3], q0[1], r3, r1
-; CHECK-NEXT:    pop {r4, r5, r7, pc}
+; CHECK-NEXT:    str r0, [sp, #4]
+; CHECK-NEXT:    vmov r0, r1, d0
+; CHECK-NEXT:    lsrl r0, r1, #31
+; CHECK-NEXT:    str r0, [sp]
+; CHECK-NEXT:    vldr d0, [sp]
+; CHECK-NEXT:    add sp, #12
+; CHECK-NEXT:    pop {r4, r5, r6, r7, pc}
 ; CHECK-NEXT:    .p2align 4
 ; CHECK-NEXT:  @ %bb.1:
 ; CHECK-NEXT:  .LCPI30_0:
@@ -12006,205 +11820,205 @@ define <1 x i64> @clmulr_v1i64(<1 x i64> %a, <1 x i64> %b) nounwind {
 ; CHECK:       @ %bb.0:
 ; CHECK-NEXT:    .save {r4, r5, r6, r7, r8, r9, r10, r11, lr}
 ; CHECK-NEXT:    push.w {r4, r5, r6, r7, r8, r9, r10, r11, lr}
-; CHECK-NEXT:    .pad #44
-; CHECK-NEXT:    sub sp, #44
-; CHECK-NEXT:    rbit r4, r3
-; CHECK-NEXT:    rbit r5, r0
-; CHECK-NEXT:    bic r12, r4, #-286331154
-; CHECK-NEXT:    bic r9, r4, #-572662307
-; CHECK-NEXT:    bic r11, r5, #-286331154
-; CHECK-NEXT:    bic r8, r5, #-572662307
-; CHECK-NEXT:    str r1, [sp, #4] @ 4-byte Spill
-; CHECK-NEXT:    bic r0, r4, #-1145324613
-; CHECK-NEXT:    mul r1, r8, r12
-; CHECK-NEXT:    str r3, [sp, #12] @ 4-byte Spill
-; CHECK-NEXT:    bic r3, r5, #2004318071
-; CHECK-NEXT:    mul r6, r11, r9
-; CHECK-NEXT:    str r0, [sp, #28] @ 4-byte Spill
-; CHECK-NEXT:    rbit r2, r2
-; CHECK-NEXT:    str.w r12, [sp, #16] @ 4-byte Spill
-; CHECK-NEXT:    str.w r9, [sp, #20] @ 4-byte Spill
-; CHECK-NEXT:    eor.w lr, r6, r1
-; CHECK-NEXT:    bic r6, r4, #2004318071
-; CHECK-NEXT:    bic r1, r5, #-1145324613
-; CHECK-NEXT:    mul r5, r3, r0
-; CHECK-NEXT:    str r6, [sp, #24] @ 4-byte Spill
-; CHECK-NEXT:    mul r7, r1, r6
-; CHECK-NEXT:    mul r10, r8, r6
-; CHECK-NEXT:    eor.w r7, r7, lr
-; CHECK-NEXT:    eors r5, r7
-; CHECK-NEXT:    mul r7, r11, r12
-; CHECK-NEXT:    bic lr, r5, #-572662307
-; CHECK-NEXT:    mov r5, r6
-; CHECK-NEXT:    mul r4, r11, r5
-; CHECK-NEXT:    eor.w r6, r7, r10
-; CHECK-NEXT:    mul r7, r1, r0
-; CHECK-NEXT:    eors r6, r7
-; CHECK-NEXT:    mul r7, r3, r9
-; CHECK-NEXT:    eors r6, r7
-; CHECK-NEXT:    mul r7, r11, r0
-; CHECK-NEXT:    bic r6, r6, #-286331154
-; CHECK-NEXT:    add lr, r6
-; CHECK-NEXT:    mul r6, r8, r9
-; CHECK-NEXT:    eors r6, r7
-; CHECK-NEXT:    mul r7, r1, r12
-; CHECK-NEXT:    mul r1, r1, r9
-; CHECK-NEXT:    eors r6, r7
-; CHECK-NEXT:    mul r7, r3, r5
-; CHECK-NEXT:    bic r5, r2, #-572662307
-; CHECK-NEXT:    eors r6, r7
-; CHECK-NEXT:    mul r7, r8, r0
-; CHECK-NEXT:    bic r6, r6, #-1145324613
-; CHECK-NEXT:    add r6, lr
-; CHECK-NEXT:    ldr.w lr, [sp, #4] @ 4-byte Reload
-; CHECK-NEXT:    eors r7, r4
-; CHECK-NEXT:    eor.w r0, r7, r1
-; CHECK-NEXT:    mul r1, r3, r12
-; CHECK-NEXT:    rbit r3, lr
-; CHECK-NEXT:    bic r12, r3, #-572662307
-; CHECK-NEXT:    bic r11, r3, #-286331154
-; CHECK-NEXT:    bic r8, r3, #-1145324613
-; CHECK-NEXT:    str.w r12, [sp, #8] @ 4-byte Spill
-; CHECK-NEXT:    mul r7, r11, r5
-; CHECK-NEXT:    eors r0, r1
-; CHECK-NEXT:    bic r0, r0, #2004318071
-; CHECK-NEXT:    bic r1, r2, #-286331154
-; CHECK-NEXT:    add.w r10, r6, r0
-; CHECK-NEXT:    bic r0, r2, #2004318071
-; CHECK-NEXT:    mul r4, r12, r1
-; CHECK-NEXT:    bic r2, r2, #-1145324613
-; CHECK-NEXT:    mul r9, r8, r0
-; CHECK-NEXT:    eors r4, r7
-; CHECK-NEXT:    mov r7, r12
-; CHECK-NEXT:    eor.w r4, r4, r9
-; CHECK-NEXT:    bic r9, r3, #2004318071
-; CHECK-NEXT:    mul r3, r9, r2
-; CHECK-NEXT:    eors r3, r4
-; CHECK-NEXT:    mul r4, r12, r0
-; CHECK-NEXT:    bic r6, r3, #-572662307
-; CHECK-NEXT:    mul r12, r11, r1
-; CHECK-NEXT:    mul r3, r8, r2
-; CHECK-NEXT:    eor.w r4, r4, r12
-; CHECK-NEXT:    eors r3, r4
-; CHECK-NEXT:    mul r4, r9, r5
-; CHECK-NEXT:    eors r3, r4
-; CHECK-NEXT:    mul r4, r7, r5
-; CHECK-NEXT:    bic r3, r3, #-286331154
-; CHECK-NEXT:    add.w r12, r3, r6
-; CHECK-NEXT:    mul r3, r11, r2
-; CHECK-NEXT:    mov r6, lr
-; CHECK-NEXT:    muls r2, r7, r2
-; CHECK-NEXT:    ldr r7, [sp, #12] @ 4-byte Reload
-; CHECK-NEXT:    eors r3, r4
-; CHECK-NEXT:    mul r4, r8, r1
-; CHECK-NEXT:    mul r1, r9, r1
-; CHECK-NEXT:    eors r3, r4
-; CHECK-NEXT:    mul r4, r9, r0
-; CHECK-NEXT:    mul r0, r11, r0
-; CHECK-NEXT:    eors r3, r4
-; CHECK-NEXT:    bic r3, r3, #-1145324613
-; CHECK-NEXT:    eors r0, r2
-; CHECK-NEXT:    mul r2, r8, r5
-; CHECK-NEXT:    add r3, r12
-; CHECK-NEXT:    bic r12, r7, #-286331154
-; CHECK-NEXT:    bic r5, r7, #-572662307
-; CHECK-NEXT:    eors r0, r2
-; CHECK-NEXT:    bic r2, lr, #-286331154
-; CHECK-NEXT:    eors r0, r1
-; CHECK-NEXT:    bic r1, r6, #-1145324613
-; CHECK-NEXT:    bic r0, r0, #2004318071
-; CHECK-NEXT:    mul r4, r2, r5
-; CHECK-NEXT:    add r0, r3
-; CHECK-NEXT:    bic r3, lr, #-572662307
-; CHECK-NEXT:    eor.w r0, r0, r10
-; CHECK-NEXT:    str r0, [sp] @ 4-byte Spill
-; CHECK-NEXT:    mul r0, r3, r12
-; CHECK-NEXT:    eor.w lr, r4, r0
-; CHECK-NEXT:    bic r4, r7, #2004318071
-; CHECK-NEXT:    mov r0, r6
-; CHECK-NEXT:    mul r6, r1, r4
-; CHECK-NEXT:    bic r0, r0, #2004318071
-; CHECK-NEXT:    eor.w lr, lr, r6
-; CHECK-NEXT:    bic r6, r7, #-1145324613
-; CHECK-NEXT:    mul r10, r0, r6
-; CHECK-NEXT:    eor.w r7, lr, r10
-; CHECK-NEXT:    mul r10, r3, r4
-; CHECK-NEXT:    bic lr, r7, #-572662307
-; CHECK-NEXT:    mul r7, r2, r12
-; CHECK-NEXT:    eor.w r10, r10, r7
-; CHECK-NEXT:    mul r7, r1, r6
-; CHECK-NEXT:    eor.w r10, r10, r7
-; CHECK-NEXT:    mul r7, r0, r5
-; CHECK-NEXT:    eor.w r7, r7, r10
-; CHECK-NEXT:    mul r10, r3, r5
-; CHECK-NEXT:    bic r7, r7, #-286331154
-; CHECK-NEXT:    add lr, r7
-; CHECK-NEXT:    mul r7, r2, r6
-; CHECK-NEXT:    muls r3, r6, r3
-; CHECK-NEXT:    ldr r6, [sp, #20] @ 4-byte Reload
-; CHECK-NEXT:    muls r2, r4, r2
-; CHECK-NEXT:    eor.w r10, r10, r7
-; CHECK-NEXT:    mul r7, r1, r12
-; CHECK-NEXT:    muls r1, r5, r1
-; CHECK-NEXT:    ldr r5, [sp, #8] @ 4-byte Reload
-; CHECK-NEXT:    eors r2, r3
-; CHECK-NEXT:    ldr r3, [sp, #24] @ 4-byte Reload
-; CHECK-NEXT:    eor.w r10, r10, r7
-; CHECK-NEXT:    mul r7, r0, r4
-; CHECK-NEXT:    ldr r4, [sp, #28] @ 4-byte Reload
-; CHECK-NEXT:    mul r0, r0, r12
+; CHECK-NEXT:    .pad #24
+; CHECK-NEXT:    sub sp, #24
+; CHECK-NEXT:    vmov r0, r11, d1
+; CHECK-NEXT:    vmov r1, r12, d0
+; CHECK-NEXT:    str r0, [sp, #4] @ 4-byte Spill
+; CHECK-NEXT:    rbit r7, r11
+; CHECK-NEXT:    rbit r6, r1
+; CHECK-NEXT:    bic r8, r7, #-286331154
+; CHECK-NEXT:    bic r9, r6, #-572662307
+; CHECK-NEXT:    bic r0, r7, #-572662307
+; CHECK-NEXT:    bic r2, r6, #-286331154
+; CHECK-NEXT:    bic r1, r7, #-1145324613
+; CHECK-NEXT:    mul r3, r9, r8
+; CHECK-NEXT:    str r1, [sp, #20] @ 4-byte Spill
+; CHECK-NEXT:    str r0, [sp, #12] @ 4-byte Spill
+; CHECK-NEXT:    mul r5, r2, r0
+; CHECK-NEXT:    str.w r8, [sp, #8] @ 4-byte Spill
+; CHECK-NEXT:    eor.w lr, r5, r3
+; CHECK-NEXT:    bic r5, r7, #2004318071
+; CHECK-NEXT:    bic r3, r6, #-1145324613
+; CHECK-NEXT:    bic r7, r6, #2004318071
+; CHECK-NEXT:    mul r10, r9, r5
+; CHECK-NEXT:    str r5, [sp, #16] @ 4-byte Spill
+; CHECK-NEXT:    mul r4, r3, r5
+; CHECK-NEXT:    mul r6, r7, r1
+; CHECK-NEXT:    eor.w r4, r4, lr
+; CHECK-NEXT:    eors r6, r4
+; CHECK-NEXT:    mul r4, r2, r8
+; CHECK-NEXT:    bic lr, r6, #-572662307
+; CHECK-NEXT:    mov r6, r5
+; CHECK-NEXT:    eor.w r5, r4, r10
+; CHECK-NEXT:    mul r4, r3, r1
+; CHECK-NEXT:    eors r5, r4
+; CHECK-NEXT:    mul r4, r7, r0
+; CHECK-NEXT:    eors r5, r4
+; CHECK-NEXT:    mul r4, r2, r1
+; CHECK-NEXT:    bic r5, r5, #-286331154
+; CHECK-NEXT:    add lr, r5
+; CHECK-NEXT:    mul r5, r9, r0
+; CHECK-NEXT:    muls r2, r6, r2
+; CHECK-NEXT:    eors r5, r4
+; CHECK-NEXT:    mul r4, r3, r8
+; CHECK-NEXT:    eors r5, r4
+; CHECK-NEXT:    mul r4, r7, r6
+; CHECK-NEXT:    eors r5, r4
+; CHECK-NEXT:    bic r5, r5, #-1145324613
+; CHECK-NEXT:    add.w r4, lr, r5
+; CHECK-NEXT:    mul r5, r9, r1
+; CHECK-NEXT:    eor.w r1, r2, r5
+; CHECK-NEXT:    mul r2, r3, r0
+; CHECK-NEXT:    mov r3, r12
 ; CHECK-NEXT:    eors r1, r2
-; CHECK-NEXT:    mul r2, r11, r6
-; CHECK-NEXT:    eor.w r7, r7, r10
-; CHECK-NEXT:    bic r7, r7, #-1145324613
+; CHECK-NEXT:    mul r2, r7, r8
+; CHECK-NEXT:    eors r1, r2
+; CHECK-NEXT:    bic r1, r1, #2004318071
+; CHECK-NEXT:    adds r0, r4, r1
+; CHECK-NEXT:    str r0, [sp] @ 4-byte Spill
+; CHECK-NEXT:    ldr r0, [sp, #4] @ 4-byte Reload
+; CHECK-NEXT:    rbit r1, r12
+; CHECK-NEXT:    bic lr, r1, #-572662307
+; CHECK-NEXT:    bic r8, r1, #-286331154
+; CHECK-NEXT:    rbit r0, r0
+; CHECK-NEXT:    bic r12, r1, #-1145324613
+; CHECK-NEXT:    bic r6, r0, #-286331154
+; CHECK-NEXT:    bic r7, r0, #-572662307
+; CHECK-NEXT:    bic r2, r0, #2004318071
+; CHECK-NEXT:    bic r0, r0, #-1145324613
+; CHECK-NEXT:    mul r4, lr, r6
+; CHECK-NEXT:    str.w lr, [sp, #4] @ 4-byte Spill
+; CHECK-NEXT:    mul r5, r8, r7
+; CHECK-NEXT:    mul r9, r12, r2
+; CHECK-NEXT:    mul r10, r8, r6
+; CHECK-NEXT:    eors r5, r4
+; CHECK-NEXT:    eor.w r5, r5, r9
+; CHECK-NEXT:    bic r9, r1, #2004318071
+; CHECK-NEXT:    mul r1, r9, r0
+; CHECK-NEXT:    eors r1, r5
+; CHECK-NEXT:    mul r5, lr, r2
+; CHECK-NEXT:    bic r4, r1, #-572662307
+; CHECK-NEXT:    mul r1, r12, r0
+; CHECK-NEXT:    eor.w r5, r5, r10
+; CHECK-NEXT:    bic r10, r11, #-286331154
+; CHECK-NEXT:    eors r1, r5
+; CHECK-NEXT:    mul r5, r9, r7
+; CHECK-NEXT:    eors r1, r5
+; CHECK-NEXT:    mul r5, lr, r7
+; CHECK-NEXT:    bic r1, r1, #-286331154
+; CHECK-NEXT:    add r4, r1
+; CHECK-NEXT:    mul r1, r8, r0
+; CHECK-NEXT:    mul r0, lr, r0
+; CHECK-NEXT:    eors r1, r5
+; CHECK-NEXT:    mul r5, r12, r6
+; CHECK-NEXT:    eors r1, r5
+; CHECK-NEXT:    mul r5, r9, r2
+; CHECK-NEXT:    mul r2, r8, r2
+; CHECK-NEXT:    eors r1, r5
+; CHECK-NEXT:    bic r1, r1, #-1145324613
+; CHECK-NEXT:    eors r0, r2
+; CHECK-NEXT:    mul r2, r12, r7
+; CHECK-NEXT:    add r1, r4
+; CHECK-NEXT:    bic r7, r11, #-572662307
+; CHECK-NEXT:    mov r4, r3
+; CHECK-NEXT:    eors r0, r2
+; CHECK-NEXT:    mul r2, r9, r6
+; CHECK-NEXT:    bic r6, r4, #2004318071
+; CHECK-NEXT:    eors r0, r2
+; CHECK-NEXT:    bic r2, r3, #-572662307
+; CHECK-NEXT:    bic r0, r0, #2004318071
+; CHECK-NEXT:    add r0, r1
+; CHECK-NEXT:    ldr r1, [sp] @ 4-byte Reload
+; CHECK-NEXT:    eors r0, r1
+; CHECK-NEXT:    bic r1, r3, #-286331154
+; CHECK-NEXT:    str r0, [sp] @ 4-byte Spill
+; CHECK-NEXT:    mul r0, r2, r10
+; CHECK-NEXT:    mul r5, r1, r7
+; CHECK-NEXT:    eor.w lr, r5, r0
+; CHECK-NEXT:    bic r5, r11, #2004318071
+; CHECK-NEXT:    bic r0, r3, #-1145324613
+; CHECK-NEXT:    mul r3, r0, r5
+; CHECK-NEXT:    eor.w lr, lr, r3
+; CHECK-NEXT:    bic r3, r11, #-1145324613
+; CHECK-NEXT:    mul r11, r6, r3
+; CHECK-NEXT:    eor.w r4, lr, r11
+; CHECK-NEXT:    mul r11, r2, r5
+; CHECK-NEXT:    bic lr, r4, #-572662307
+; CHECK-NEXT:    mul r4, r1, r10
+; CHECK-NEXT:    eor.w r11, r11, r4
+; CHECK-NEXT:    mul r4, r0, r3
+; CHECK-NEXT:    eor.w r11, r11, r4
+; CHECK-NEXT:    mul r4, r6, r7
+; CHECK-NEXT:    eor.w r4, r4, r11
+; CHECK-NEXT:    mul r11, r2, r7
+; CHECK-NEXT:    bic r4, r4, #-286331154
+; CHECK-NEXT:    add lr, r4
+; CHECK-NEXT:    mul r4, r1, r3
+; CHECK-NEXT:    muls r2, r3, r2
+; CHECK-NEXT:    muls r1, r5, r1
+; CHECK-NEXT:    eor.w r11, r11, r4
+; CHECK-NEXT:    mul r4, r0, r10
+; CHECK-NEXT:    muls r0, r7, r0
+; CHECK-NEXT:    ldr r7, [sp, #12] @ 4-byte Reload
+; CHECK-NEXT:    eors r1, r2
+; CHECK-NEXT:    eor.w r11, r11, r4
+; CHECK-NEXT:    mul r4, r6, r5
+; CHECK-NEXT:    ldr r5, [sp, #16] @ 4-byte Reload
+; CHECK-NEXT:    eors r0, r1
+; CHECK-NEXT:    mul r1, r6, r10
+; CHECK-NEXT:    ldrd r6, r3, [sp, #4] @ 8-byte Folded Reload
+; CHECK-NEXT:    mul r2, r8, r3
+; CHECK-NEXT:    eor.w r4, r4, r11
+; CHECK-NEXT:    bic r4, r4, #-1145324613
 ; CHECK-NEXT:    eors r0, r1
 ; CHECK-NEXT:    movw r1, #34952
 ; CHECK-NEXT:    movt r1, #2184
 ; CHECK-NEXT:    ands r0, r1
-; CHECK-NEXT:    add r7, lr
+; CHECK-NEXT:    add r4, lr
 ; CHECK-NEXT:    ldr r1, [sp] @ 4-byte Reload
-; CHECK-NEXT:    add r0, r7
-; CHECK-NEXT:    ldr r7, [sp, #16] @ 4-byte Reload
+; CHECK-NEXT:    add r0, r4
+; CHECK-NEXT:    ldr r4, [sp, #20] @ 4-byte Reload
 ; CHECK-NEXT:    rbit r0, r0
 ; CHECK-NEXT:    eor.w r0, r1, r0, lsr #1
-; CHECK-NEXT:    mul r1, r5, r7
+; CHECK-NEXT:    mul r1, r8, r7
+; CHECK-NEXT:    rbit lr, r0
+; CHECK-NEXT:    mul r0, r6, r3
+; CHECK-NEXT:    eors r0, r1
+; CHECK-NEXT:    mul r1, r12, r5
+; CHECK-NEXT:    eors r0, r1
+; CHECK-NEXT:    mul r1, r9, r4
+; CHECK-NEXT:    eors r0, r1
+; CHECK-NEXT:    mul r1, r6, r5
+; CHECK-NEXT:    bic r0, r0, #-572662307
+; CHECK-NEXT:    eors r1, r2
+; CHECK-NEXT:    mul r2, r12, r4
+; CHECK-NEXT:    eors r1, r2
+; CHECK-NEXT:    mul r2, r9, r7
+; CHECK-NEXT:    eors r1, r2
+; CHECK-NEXT:    mul r2, r8, r4
+; CHECK-NEXT:    bic r1, r1, #-286331154
+; CHECK-NEXT:    add r0, r1
+; CHECK-NEXT:    mul r1, r6, r7
+; CHECK-NEXT:    eors r1, r2
+; CHECK-NEXT:    mul r2, r12, r3
+; CHECK-NEXT:    eors r1, r2
+; CHECK-NEXT:    mul r2, r9, r5
+; CHECK-NEXT:    eors r1, r2
+; CHECK-NEXT:    mul r2, r8, r5
+; CHECK-NEXT:    bic r1, r1, #-1145324613
+; CHECK-NEXT:    add r0, r1
+; CHECK-NEXT:    mul r1, r6, r4
+; CHECK-NEXT:    eors r1, r2
+; CHECK-NEXT:    mul r2, r12, r7
+; CHECK-NEXT:    eors r1, r2
+; CHECK-NEXT:    mul r2, r9, r3
+; CHECK-NEXT:    eors r1, r2
+; CHECK-NEXT:    bic r1, r1, #2004318071
+; CHECK-NEXT:    add r0, r1
 ; CHECK-NEXT:    rbit r0, r0
-; CHECK-NEXT:    eors r1, r2
-; CHECK-NEXT:    mul r2, r8, r3
-; CHECK-NEXT:    eors r1, r2
-; CHECK-NEXT:    mul r2, r9, r4
-; CHECK-NEXT:    eors r1, r2
-; CHECK-NEXT:    mul r2, r5, r3
-; CHECK-NEXT:    bic r12, r1, #-572662307
-; CHECK-NEXT:    mov r1, r3
-; CHECK-NEXT:    mul r3, r11, r7
-; CHECK-NEXT:    eors r2, r3
-; CHECK-NEXT:    mul r3, r8, r4
-; CHECK-NEXT:    eors r2, r3
-; CHECK-NEXT:    mul r3, r9, r6
-; CHECK-NEXT:    eors r2, r3
-; CHECK-NEXT:    mul r3, r11, r4
-; CHECK-NEXT:    bic r2, r2, #-286331154
-; CHECK-NEXT:    add r12, r2
-; CHECK-NEXT:    mul r2, r5, r6
-; CHECK-NEXT:    eors r2, r3
-; CHECK-NEXT:    mul r3, r8, r7
-; CHECK-NEXT:    eors r2, r3
-; CHECK-NEXT:    mul r3, r9, r1
-; CHECK-NEXT:    eors r2, r3
-; CHECK-NEXT:    mul r3, r11, r1
-; CHECK-NEXT:    bic r2, r2, #-1145324613
-; CHECK-NEXT:    add r12, r2
-; CHECK-NEXT:    mul r2, r5, r4
-; CHECK-NEXT:    eors r2, r3
-; CHECK-NEXT:    mul r3, r8, r6
-; CHECK-NEXT:    eors r2, r3
-; CHECK-NEXT:    mul r3, r9, r7
-; CHECK-NEXT:    eors r2, r3
-; CHECK-NEXT:    bic r2, r2, #2004318071
-; CHECK-NEXT:    add.w r1, r12, r2
-; CHECK-NEXT:    rbit r1, r1
-; CHECK-NEXT:    add sp, #44
+; CHECK-NEXT:    vmov d0, lr, r0
+; CHECK-NEXT:    add sp, #24
 ; CHECK-NEXT:    pop.w {r4, r5, r6, r7, r8, r9, r10, r11, pc}
   %a.ext = zext <1 x i64> %a to <1 x i128>
   %b.ext = zext <1 x i64> %b to <1 x i128>
@@ -12252,40 +12066,50 @@ define <16 x i8> @clmulh_v16i8(<16 x i8> %a, <16 x i8> %b) nounwind {
 define <8 x i8> @clmulh_v8i8(<8 x i8> %a, <8 x i8> %b) nounwind {
 ; CHECK-LABEL: clmulh_v8i8:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    vmovlb.u8 q1, q1
-; CHECK-NEXT:    vmov.i16 q2, #0x2
+; CHECK-NEXT:    .pad #24
+; CHECK-NEXT:    sub sp, #24
+; CHECK-NEXT:    vstr d1, [sp, #8]
+; CHECK-NEXT:    add r0, sp, #8
+; CHECK-NEXT:    vstr d0, [sp, #16]
+; CHECK-NEXT:    vmov.i16 q1, #0x2
+; CHECK-NEXT:    vldrb.u16 q0, [r0]
+; CHECK-NEXT:    add r0, sp, #16
 ; CHECK-NEXT:    vmov.i16 q3, #0x1
-; CHECK-NEXT:    vand q2, q1, q2
-; CHECK-NEXT:    vmovlb.u8 q0, q0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    vmul.i16 q2, q0, q2
-; CHECK-NEXT:    vmul.i16 q3, q0, q3
+; CHECK-NEXT:    vand q2, q0, q1
+; CHECK-NEXT:    vldrb.u16 q1, [r0]
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    mov r0, sp
+; CHECK-NEXT:    vmul.i16 q2, q1, q2
+; CHECK-NEXT:    vmul.i16 q3, q1, q3
 ; CHECK-NEXT:    veor q2, q3, q2
 ; CHECK-NEXT:    vmov.i16 q3, #0x4
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    vmul.i16 q3, q0, q3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    vmul.i16 q3, q1, q3
 ; CHECK-NEXT:    veor q2, q2, q3
 ; CHECK-NEXT:    vmov.i16 q3, #0x8
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    vmul.i16 q3, q0, q3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    vmul.i16 q3, q1, q3
 ; CHECK-NEXT:    veor q2, q2, q3
 ; CHECK-NEXT:    vmov.i16 q3, #0x10
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    vmul.i16 q3, q0, q3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    vmul.i16 q3, q1, q3
 ; CHECK-NEXT:    veor q2, q2, q3
 ; CHECK-NEXT:    vmov.i16 q3, #0x20
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    vmul.i16 q3, q0, q3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    vmul.i16 q3, q1, q3
 ; CHECK-NEXT:    veor q2, q2, q3
 ; CHECK-NEXT:    vmov.i16 q3, #0x40
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    vmul.i16 q3, q0, q3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    vmul.i16 q3, q1, q3
 ; CHECK-NEXT:    veor q2, q2, q3
 ; CHECK-NEXT:    vmov.i16 q3, #0x80
-; CHECK-NEXT:    vand q1, q1, q3
-; CHECK-NEXT:    vmul.i16 q0, q0, q1
+; CHECK-NEXT:    vand q0, q0, q3
+; CHECK-NEXT:    vmul.i16 q0, q1, q0
 ; CHECK-NEXT:    veor q0, q2, q0
 ; CHECK-NEXT:    vshr.u16 q0, q0, #8
+; CHECK-NEXT:    vstrb.16 q0, [r0]
+; CHECK-NEXT:    vldr d0, [sp]
+; CHECK-NEXT:    add sp, #24
 ; CHECK-NEXT:    bx lr
   %a.ext = zext <8 x i8> %a to <8 x i16>
   %b.ext = zext <8 x i8> %b to <8 x i16>
@@ -12366,85 +12190,90 @@ define <4 x i16> @clmulh_v4i16(<4 x i16> %a, <4 x i16> %b) nounwind {
 ; CHECK:       @ %bb.0:
 ; CHECK-NEXT:    .vsave {d8, d9, d10, d11, d12, d13, d14, d15}
 ; CHECK-NEXT:    vpush {d8, d9, d10, d11, d12, d13, d14, d15}
-; CHECK-NEXT:    .pad #112
-; CHECK-NEXT:    sub sp, #112
-; CHECK-NEXT:    movw r0, #4369
-; CHECK-NEXT:    vdup.32 q5, r0
-; CHECK-NEXT:    movw r0, #8738
-; CHECK-NEXT:    vdup.32 q3, r0
-; CHECK-NEXT:    vand q2, q1, q5
-; CHECK-NEXT:    vand q4, q0, q3
-; CHECK-NEXT:    vstrw.32 q2, [sp, #32] @ 16-byte Spill
-; CHECK-NEXT:    vmul.i32 q6, q4, q2
-; CHECK-NEXT:    vand q2, q1, q3
-; CHECK-NEXT:    vand q3, q0, q5
-; CHECK-NEXT:    movw r0, #34952
-; CHECK-NEXT:    vmul.i32 q7, q3, q2
-; CHECK-NEXT:    vstrw.32 q3, [sp, #96] @ 16-byte Spill
-; CHECK-NEXT:    vdup.32 q3, r0
-; CHECK-NEXT:    movw r0, #17476
-; CHECK-NEXT:    vstrw.32 q2, [sp, #80] @ 16-byte Spill
-; CHECK-NEXT:    vdup.32 q2, r0
-; CHECK-NEXT:    vstrw.32 q4, [sp, #64] @ 16-byte Spill
-; CHECK-NEXT:    vand q5, q1, q3
-; CHECK-NEXT:    vand q4, q0, q2
-; CHECK-NEXT:    veor q6, q7, q6
-; CHECK-NEXT:    vstrw.32 q4, [sp, #48] @ 16-byte Spill
-; CHECK-NEXT:    vmul.i32 q4, q4, q5
-; CHECK-NEXT:    veor q4, q6, q4
-; CHECK-NEXT:    vand q6, q1, q2
-; CHECK-NEXT:    vand q7, q0, q3
-; CHECK-NEXT:    vmov.i8 q3, #0x22
-; CHECK-NEXT:    vmul.i32 q2, q7, q6
-; CHECK-NEXT:    vstrw.32 q5, [sp, #16] @ 16-byte Spill
-; CHECK-NEXT:    veor q2, q4, q2
-; CHECK-NEXT:    vldrw.u32 q1, [sp, #48] @ 16-byte Reload
-; CHECK-NEXT:    vand q0, q2, q3
-; CHECK-NEXT:    vldrw.u32 q2, [sp, #64] @ 16-byte Reload
-; CHECK-NEXT:    vstrw.32 q0, [sp] @ 16-byte Spill
-; CHECK-NEXT:    vldrw.u32 q0, [sp, #96] @ 16-byte Reload
-; CHECK-NEXT:    vmul.i32 q3, q2, q5
-; CHECK-NEXT:    vldrw.u32 q5, [sp, #32] @ 16-byte Reload
-; CHECK-NEXT:    vmul.i32 q4, q0, q5
-; CHECK-NEXT:    vldrw.u32 q0, [sp, #80] @ 16-byte Reload
-; CHECK-NEXT:    veor q3, q4, q3
-; CHECK-NEXT:    vmul.i32 q4, q1, q6
-; CHECK-NEXT:    veor q3, q3, q4
-; CHECK-NEXT:    vmul.i32 q4, q7, q0
-; CHECK-NEXT:    veor q3, q3, q4
+; CHECK-NEXT:    .pad #120
+; CHECK-NEXT:    sub sp, #120
+; CHECK-NEXT:    vstr d1, [sp, #104]
+; CHECK-NEXT:    add r0, sp, #104
+; CHECK-NEXT:    vstr d0, [sp, #112]
 ; CHECK-NEXT:    vmov.i8 q4, #0x11
-; CHECK-NEXT:    vand q3, q3, q4
-; CHECK-NEXT:    vldrw.u32 q4, [sp] @ 16-byte Reload
-; CHECK-NEXT:    vorr q3, q3, q4
+; CHECK-NEXT:    vldrh.u32 q0, [r0]
+; CHECK-NEXT:    add r0, sp, #112
+; CHECK-NEXT:    vldrh.u32 q1, [r0]
+; CHECK-NEXT:    vmov.i8 q5, #0x22
+; CHECK-NEXT:    vand q2, q0, q4
+; CHECK-NEXT:    add r0, sp, #96
+; CHECK-NEXT:    vand q3, q1, q5
+; CHECK-NEXT:    vstrw.32 q2, [sp, #48] @ 16-byte Spill
+; CHECK-NEXT:    vmul.i32 q6, q3, q2
+; CHECK-NEXT:    vstrw.32 q3, [sp, #32] @ 16-byte Spill
+; CHECK-NEXT:    vand q2, q0, q5
+; CHECK-NEXT:    vand q3, q1, q4
+; CHECK-NEXT:    vstrw.32 q2, [sp, #64] @ 16-byte Spill
+; CHECK-NEXT:    vmul.i32 q7, q3, q2
+; CHECK-NEXT:    vmov.i8 q2, #0x88
+; CHECK-NEXT:    vstrw.32 q3, [sp, #80] @ 16-byte Spill
+; CHECK-NEXT:    veor q3, q7, q6
+; CHECK-NEXT:    vand q6, q0, q2
+; CHECK-NEXT:    vmov.i8 q2, #0x44
+; CHECK-NEXT:    vstrw.32 q6, [sp, #16] @ 16-byte Spill
+; CHECK-NEXT:    vand q7, q1, q2
+; CHECK-NEXT:    vmul.i32 q5, q7, q6
+; CHECK-NEXT:    veor q3, q3, q5
 ; CHECK-NEXT:    vstrw.32 q3, [sp] @ 16-byte Spill
-; CHECK-NEXT:    vmul.i32 q3, q2, q0
-; CHECK-NEXT:    vldrw.u32 q0, [sp, #96] @ 16-byte Reload
-; CHECK-NEXT:    vldrw.u32 q2, [sp, #16] @ 16-byte Reload
-; CHECK-NEXT:    vmul.i32 q4, q0, q6
-; CHECK-NEXT:    veor q3, q4, q3
-; CHECK-NEXT:    vmul.i32 q4, q1, q5
-; CHECK-NEXT:    veor q3, q3, q4
-; CHECK-NEXT:    vmul.i32 q4, q7, q2
-; CHECK-NEXT:    veor q3, q3, q4
-; CHECK-NEXT:    vmov.i8 q4, #0x44
-; CHECK-NEXT:    vldrw.u32 q1, [sp] @ 16-byte Reload
-; CHECK-NEXT:    vand q3, q3, q4
-; CHECK-NEXT:    vorr q4, q1, q3
-; CHECK-NEXT:    vldrw.u32 q1, [sp, #64] @ 16-byte Reload
-; CHECK-NEXT:    vmul.i32 q3, q0, q2
-; CHECK-NEXT:    vldrw.u32 q0, [sp, #80] @ 16-byte Reload
+; CHECK-NEXT:    vand q3, q0, q2
+; CHECK-NEXT:    vmov.i8 q0, #0x88
 ; CHECK-NEXT:    vldrw.u32 q2, [sp, #48] @ 16-byte Reload
-; CHECK-NEXT:    vmul.i32 q1, q1, q6
-; CHECK-NEXT:    veor q1, q3, q1
-; CHECK-NEXT:    vmul.i32 q3, q2, q0
-; CHECK-NEXT:    vmul.i32 q0, q7, q5
-; CHECK-NEXT:    veor q1, q1, q3
-; CHECK-NEXT:    veor q0, q1, q0
+; CHECK-NEXT:    vand q4, q1, q0
+; CHECK-NEXT:    vldrw.u32 q0, [sp] @ 16-byte Reload
+; CHECK-NEXT:    vmul.i32 q5, q4, q3
+; CHECK-NEXT:    vldrw.u32 q1, [sp, #32] @ 16-byte Reload
+; CHECK-NEXT:    veor q5, q0, q5
+; CHECK-NEXT:    vmov.i8 q0, #0x22
+; CHECK-NEXT:    vand q0, q5, q0
+; CHECK-NEXT:    vmul.i32 q6, q1, q6
+; CHECK-NEXT:    vstrw.32 q0, [sp] @ 16-byte Spill
+; CHECK-NEXT:    vldrw.u32 q0, [sp, #80] @ 16-byte Reload
+; CHECK-NEXT:    vmul.i32 q5, q0, q2
+; CHECK-NEXT:    veor q0, q5, q6
+; CHECK-NEXT:    vmul.i32 q5, q7, q3
+; CHECK-NEXT:    veor q6, q0, q5
+; CHECK-NEXT:    vldrw.u32 q0, [sp, #64] @ 16-byte Reload
+; CHECK-NEXT:    vmul.i32 q5, q4, q0
+; CHECK-NEXT:    veor q5, q6, q5
+; CHECK-NEXT:    vmov.i8 q6, #0x11
+; CHECK-NEXT:    vand q5, q5, q6
+; CHECK-NEXT:    vldrw.u32 q6, [sp] @ 16-byte Reload
+; CHECK-NEXT:    vorr q5, q5, q6
+; CHECK-NEXT:    vmul.i32 q6, q1, q0
+; CHECK-NEXT:    vldrw.u32 q0, [sp, #80] @ 16-byte Reload
+; CHECK-NEXT:    vstrw.32 q5, [sp] @ 16-byte Spill
+; CHECK-NEXT:    vmul.i32 q1, q1, q3
+; CHECK-NEXT:    vmul.i32 q5, q0, q3
+; CHECK-NEXT:    veor q6, q5, q6
+; CHECK-NEXT:    vmul.i32 q5, q7, q2
+; CHECK-NEXT:    veor q2, q6, q5
+; CHECK-NEXT:    vldrw.u32 q6, [sp, #16] @ 16-byte Reload
+; CHECK-NEXT:    vmul.i32 q5, q4, q6
+; CHECK-NEXT:    vmul.i32 q3, q0, q6
+; CHECK-NEXT:    veor q5, q2, q5
+; CHECK-NEXT:    vmov.i8 q2, #0x44
+; CHECK-NEXT:    vand q5, q5, q2
+; CHECK-NEXT:    vldrw.u32 q2, [sp] @ 16-byte Reload
+; CHECK-NEXT:    veor q0, q3, q1
+; CHECK-NEXT:    vldrw.u32 q1, [sp, #64] @ 16-byte Reload
+; CHECK-NEXT:    vorr q5, q2, q5
+; CHECK-NEXT:    vmul.i32 q2, q7, q1
+; CHECK-NEXT:    vldrw.u32 q1, [sp, #48] @ 16-byte Reload
+; CHECK-NEXT:    veor q0, q0, q2
+; CHECK-NEXT:    vmul.i32 q1, q4, q1
+; CHECK-NEXT:    veor q0, q0, q1
 ; CHECK-NEXT:    vmov.i8 q1, #0x88
 ; CHECK-NEXT:    vand q0, q0, q1
-; CHECK-NEXT:    vorr q0, q4, q0
+; CHECK-NEXT:    vorr q0, q5, q0
 ; CHECK-NEXT:    vshr.u32 q0, q0, #16
-; CHECK-NEXT:    add sp, #112
+; CHECK-NEXT:    vstrh.32 q0, [r0]
+; CHECK-NEXT:    vldr d0, [sp, #96]
+; CHECK-NEXT:    add sp, #120
 ; CHECK-NEXT:    vpop {d8, d9, d10, d11, d12, d13, d14, d15}
 ; CHECK-NEXT:    bx lr
   %a.ext = zext <4 x i16> %a to <4 x i32>
@@ -12552,743 +12381,750 @@ define <4 x i32> @clmulh_v4i32(<4 x i32> %a, <4 x i32> %b) nounwind {
 define <2 x i32> @clmulh_v2i32(<2 x i32> %a, <2 x i32> %b) nounwind {
 ; CHECK-LABEL: clmulh_v2i32:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    .save {r4, r5, r7, lr}
-; CHECK-NEXT:    push {r4, r5, r7, lr}
+; CHECK-NEXT:    .save {r4, r5, r6, r7, lr}
+; CHECK-NEXT:    push {r4, r5, r6, r7, lr}
+; CHECK-NEXT:    .pad #12
+; CHECK-NEXT:    sub sp, #12
+; CHECK-NEXT:    vmov r6, r4, d0
+; CHECK-NEXT:    vmov.i64 q3, #0xffffffff
+; CHECK-NEXT:    vmov q1[2], q1[0], r6, r4
+; CHECK-NEXT:    mov.w r12, #0
+; CHECK-NEXT:    vand q1, q1, q3
+; CHECK-NEXT:    vmov r1, s7
+; CHECK-NEXT:    vmov r3, s5
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    lsll r0, r5, #1
+; CHECK-NEXT:    lsll r2, r7, #1
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    vmov r0, r2, d1
+; CHECK-NEXT:    vmov q0[2], q0[0], r0, r2
 ; CHECK-NEXT:    adr.w r0, .LCPI38_0
+; CHECK-NEXT:    vand q0, q0, q3
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
 ; CHECK-NEXT:    movs r2, #0
-; CHECK-NEXT:    vldrw.u32 q2, [r0]
-; CHECK-NEXT:    vmov r12, s2
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q2, q1, q2
-; CHECK-NEXT:    vmov.i32 q3, #0x0
-; CHECK-NEXT:    vmov r0, s8
-; CHECK-NEXT:    movs r1, #0
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    mov r7, r3
 ; CHECK-NEXT:    cmp r0, #0
 ; CHECK-NEXT:    csetm r0, eq
 ; CHECK-NEXT:    bfi r2, r0, #0, #8
-; CHECK-NEXT:    vmov r0, s10
-; CHECK-NEXT:    vmov.i64 q2, #0xffffffff
-; CHECK-NEXT:    vand q2, q0, q2
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    vmov.i32 q3, #0x0
 ; CHECK-NEXT:    cmp r0, #0
 ; CHECK-NEXT:    csetm r0, eq
 ; CHECK-NEXT:    bfi r2, r0, #8, #8
-; CHECK-NEXT:    vmov r0, s0
+; CHECK-NEXT:    adr.w r0, .LCPI38_1
 ; CHECK-NEXT:    vmsr p0, r2
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    lsll r2, r3, #1
-; CHECK-NEXT:    vpsel q2, q3, q2
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    lsll r4, r5, #1
-; CHECK-NEXT:    vmov q0[2], q0[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI38_1
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q0[3], q0[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q0, q2, q0
-; CHECK-NEXT:    lsll r4, r5, #2
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #2
-; CHECK-NEXT:    vpsel q0, q2, q0
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI38_2
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #3
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #3
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI38_3
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #4
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #4
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI38_4
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #5
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #5
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI38_5
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #6
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #6
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI38_6
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #7
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #7
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI38_7
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #8
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #8
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI38_8
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #9
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #9
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI38_9
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #10
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #10
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI38_10
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #11
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #11
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI38_11
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #12
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #12
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI38_12
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #13
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #13
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI38_13
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #14
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI38_14
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #15
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #15
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI38_15
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #16
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #16
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI38_16
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #17
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #17
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI38_17
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #18
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #18
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI38_18
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #19
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #19
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI38_19
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #20
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #20
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI38_20
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #21
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #21
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI38_21
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #22
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #22
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI38_22
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #23
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #23
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr.w r2, .LCPI38_23
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #24
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #24
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr r2, .LCPI38_24
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #25
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #25
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr r2, .LCPI38_25
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #26
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #26
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr r2, .LCPI38_26
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #27
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #27
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr r2, .LCPI38_27
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #28
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #28
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr r2, .LCPI38_28
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #29
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #29
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr r2, .LCPI38_29
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    lsll r4, r5, #30
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    mov r2, r12
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r2, r3, #30
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r4, r2
-; CHECK-NEXT:    adr r2, .LCPI38_30
-; CHECK-NEXT:    vldrw.u32 q3, [r2]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vand q3, q1, q3
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vmov r2, s12
-; CHECK-NEXT:    lsll r0, r5, #31
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #0, #8
-; CHECK-NEXT:    vmov r2, s14
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    csetm r2, eq
-; CHECK-NEXT:    bfi r3, r2, #8, #8
-; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    movs r3, #0
-; CHECK-NEXT:    lsll r12, r3, #31
-; CHECK-NEXT:    vpsel q0, q0, q2
-; CHECK-NEXT:    vmov q2[2], q2[0], r0, r12
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vpsel q1, q3, q1
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #2
+; CHECK-NEXT:    lsll r2, r7, #2
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI38_2
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #3
+; CHECK-NEXT:    lsll r2, r7, #3
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI38_3
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #4
+; CHECK-NEXT:    lsll r2, r7, #4
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI38_4
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #5
+; CHECK-NEXT:    lsll r2, r7, #5
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI38_5
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #6
+; CHECK-NEXT:    lsll r2, r7, #6
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI38_6
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #7
+; CHECK-NEXT:    lsll r2, r7, #7
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI38_7
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #8
+; CHECK-NEXT:    lsll r2, r7, #8
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI38_8
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #9
+; CHECK-NEXT:    lsll r2, r7, #9
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI38_9
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #10
+; CHECK-NEXT:    lsll r2, r7, #10
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI38_10
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #11
+; CHECK-NEXT:    lsll r2, r7, #11
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI38_11
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #12
+; CHECK-NEXT:    lsll r2, r7, #12
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI38_12
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #13
+; CHECK-NEXT:    lsll r2, r7, #13
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI38_13
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #14
+; CHECK-NEXT:    lsll r2, r7, #14
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI38_14
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #15
+; CHECK-NEXT:    lsll r2, r7, #15
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI38_15
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #16
+; CHECK-NEXT:    lsll r2, r7, #16
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI38_16
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #17
+; CHECK-NEXT:    lsll r2, r7, #17
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI38_17
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #18
+; CHECK-NEXT:    lsll r2, r7, #18
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI38_18
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #19
+; CHECK-NEXT:    lsll r2, r7, #19
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI38_19
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #20
+; CHECK-NEXT:    lsll r2, r7, #20
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI38_20
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #21
+; CHECK-NEXT:    lsll r2, r7, #21
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI38_21
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #22
+; CHECK-NEXT:    lsll r2, r7, #22
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI38_22
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #23
+; CHECK-NEXT:    lsll r2, r7, #23
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr.w r0, .LCPI38_23
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #24
+; CHECK-NEXT:    lsll r2, r7, #24
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr r0, .LCPI38_24
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #25
+; CHECK-NEXT:    lsll r2, r7, #25
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr r0, .LCPI38_25
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #26
+; CHECK-NEXT:    lsll r2, r7, #26
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr r0, .LCPI38_26
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #27
+; CHECK-NEXT:    lsll r2, r7, #27
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr r0, .LCPI38_27
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #28
+; CHECK-NEXT:    lsll r2, r7, #28
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr r0, .LCPI38_28
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #29
+; CHECK-NEXT:    lsll r2, r7, #29
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr r0, .LCPI38_29
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    mov r7, r3
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    mov r2, r6
+; CHECK-NEXT:    lsll r0, r5, #30
+; CHECK-NEXT:    lsll r2, r7, #30
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r2, r0
+; CHECK-NEXT:    adr r0, .LCPI38_30
+; CHECK-NEXT:    movs r2, #0
+; CHECK-NEXT:    vldrw.u32 q3, [r0]
+; CHECK-NEXT:    vmov q2[3], q2[1], r7, r5
+; CHECK-NEXT:    veor q2, q1, q2
+; CHECK-NEXT:    lsll r4, r1, #31
+; CHECK-NEXT:    vand q3, q0, q3
+; CHECK-NEXT:    lsll r6, r3, #31
+; CHECK-NEXT:    vmov r0, s12
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s14
+; CHECK-NEXT:    cmp r0, #0
+; CHECK-NEXT:    csetm r0, eq
+; CHECK-NEXT:    bfi r2, r0, #8, #8
 ; CHECK-NEXT:    adr r0, .LCPI38_31
 ; CHECK-NEXT:    vldrw.u32 q3, [r0]
-; CHECK-NEXT:    vmov q2[3], q2[1], r5, r3
-; CHECK-NEXT:    veor q2, q0, q2
-; CHECK-NEXT:    vand q1, q1, q3
-; CHECK-NEXT:    vmov r0, s4
+; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov q2[2], q2[0], r6, r4
+; CHECK-NEXT:    vand q0, q0, q3
+; CHECK-NEXT:    vmov q2[3], q2[1], r3, r1
+; CHECK-NEXT:    vmov r0, s0
+; CHECK-NEXT:    veor q2, q1, q2
 ; CHECK-NEXT:    cmp r0, #0
 ; CHECK-NEXT:    csetm r0, eq
-; CHECK-NEXT:    bfi r1, r0, #0, #8
-; CHECK-NEXT:    vmov r0, s6
+; CHECK-NEXT:    bfi r12, r0, #0, #8
+; CHECK-NEXT:    vmov r0, s2
 ; CHECK-NEXT:    cmp r0, #0
 ; CHECK-NEXT:    csetm r0, eq
-; CHECK-NEXT:    bfi r1, r0, #8, #8
-; CHECK-NEXT:    vmsr p0, r1
-; CHECK-NEXT:    vpsel q1, q0, q2
-; CHECK-NEXT:    vldr s1, .LCPI38_32
-; CHECK-NEXT:    vmov.f32 s0, s5
-; CHECK-NEXT:    vmov.f32 s2, s7
-; CHECK-NEXT:    vmov.f32 s3, s1
-; CHECK-NEXT:    pop {r4, r5, r7, pc}
+; CHECK-NEXT:    bfi r12, r0, #8, #8
+; CHECK-NEXT:    vmsr p0, r12
+; CHECK-NEXT:    vpsel q0, q1, q2
+; CHECK-NEXT:    vmov r0, s3
+; CHECK-NEXT:    str r0, [sp, #4]
+; CHECK-NEXT:    vmov r0, s1
+; CHECK-NEXT:    str r0, [sp]
+; CHECK-NEXT:    vldr d0, [sp]
+; CHECK-NEXT:    add sp, #12
+; CHECK-NEXT:    pop {r4, r5, r6, r7, pc}
 ; CHECK-NEXT:    .p2align 4
 ; CHECK-NEXT:  @ %bb.1:
 ; CHECK-NEXT:  .LCPI38_0:
@@ -13451,8 +13287,6 @@ define <2 x i32> @clmulh_v2i32(<2 x i32> %a, <2 x i32> %b) nounwind {
 ; CHECK-NEXT:    .long 0 @ 0x0
 ; CHECK-NEXT:    .long 2147483648 @ 0x80000000
 ; CHECK-NEXT:    .long 0 @ 0x0
-; CHECK-NEXT:  .LCPI38_32:
-; CHECK-NEXT:    .long 0x00000000 @ float 0
   %a.ext = zext <2 x i32> %a to <2 x i64>
   %b.ext = zext <2 x i32> %b to <2 x i64>
   %clmul = call <2 x i64> @llvm.clmul.v2i64(<2 x i64> %a.ext, <2 x i64> %b.ext)
@@ -15186,206 +15020,206 @@ define <1 x i64> @clmulh_v1i64(<1 x i64> %a, <1 x i64> %b) nounwind {
 ; CHECK:       @ %bb.0:
 ; CHECK-NEXT:    .save {r4, r5, r6, r7, r8, r9, r10, r11, lr}
 ; CHECK-NEXT:    push.w {r4, r5, r6, r7, r8, r9, r10, r11, lr}
-; CHECK-NEXT:    .pad #44
-; CHECK-NEXT:    sub sp, #44
-; CHECK-NEXT:    rbit r4, r3
-; CHECK-NEXT:    rbit r5, r0
-; CHECK-NEXT:    bic r12, r4, #-286331154
-; CHECK-NEXT:    bic r9, r4, #-572662307
-; CHECK-NEXT:    bic r11, r5, #-286331154
-; CHECK-NEXT:    bic r8, r5, #-572662307
-; CHECK-NEXT:    str r1, [sp, #4] @ 4-byte Spill
-; CHECK-NEXT:    bic r0, r4, #-1145324613
-; CHECK-NEXT:    mul r1, r8, r12
-; CHECK-NEXT:    str r3, [sp, #12] @ 4-byte Spill
-; CHECK-NEXT:    bic r3, r5, #2004318071
-; CHECK-NEXT:    mul r6, r11, r9
-; CHECK-NEXT:    str r0, [sp, #28] @ 4-byte Spill
-; CHECK-NEXT:    rbit r2, r2
-; CHECK-NEXT:    str.w r12, [sp, #16] @ 4-byte Spill
-; CHECK-NEXT:    str.w r9, [sp, #20] @ 4-byte Spill
-; CHECK-NEXT:    eor.w lr, r6, r1
-; CHECK-NEXT:    bic r6, r4, #2004318071
-; CHECK-NEXT:    bic r1, r5, #-1145324613
-; CHECK-NEXT:    mul r5, r3, r0
-; CHECK-NEXT:    str r6, [sp, #24] @ 4-byte Spill
-; CHECK-NEXT:    mul r7, r1, r6
-; CHECK-NEXT:    mul r10, r8, r6
-; CHECK-NEXT:    eor.w r7, r7, lr
-; CHECK-NEXT:    eors r5, r7
-; CHECK-NEXT:    mul r7, r11, r12
-; CHECK-NEXT:    bic lr, r5, #-572662307
-; CHECK-NEXT:    mov r5, r6
-; CHECK-NEXT:    mul r4, r11, r5
-; CHECK-NEXT:    eor.w r6, r7, r10
-; CHECK-NEXT:    mul r7, r1, r0
-; CHECK-NEXT:    eors r6, r7
-; CHECK-NEXT:    mul r7, r3, r9
-; CHECK-NEXT:    eors r6, r7
-; CHECK-NEXT:    mul r7, r11, r0
-; CHECK-NEXT:    bic r6, r6, #-286331154
-; CHECK-NEXT:    add lr, r6
-; CHECK-NEXT:    mul r6, r8, r9
-; CHECK-NEXT:    eors r6, r7
-; CHECK-NEXT:    mul r7, r1, r12
-; CHECK-NEXT:    mul r1, r1, r9
-; CHECK-NEXT:    eors r6, r7
-; CHECK-NEXT:    mul r7, r3, r5
-; CHECK-NEXT:    bic r5, r2, #-572662307
-; CHECK-NEXT:    eors r6, r7
-; CHECK-NEXT:    mul r7, r8, r0
-; CHECK-NEXT:    bic r6, r6, #-1145324613
-; CHECK-NEXT:    add r6, lr
-; CHECK-NEXT:    ldr.w lr, [sp, #4] @ 4-byte Reload
-; CHECK-NEXT:    eors r7, r4
-; CHECK-NEXT:    eor.w r0, r7, r1
-; CHECK-NEXT:    mul r1, r3, r12
-; CHECK-NEXT:    rbit r3, lr
-; CHECK-NEXT:    bic r12, r3, #-572662307
-; CHECK-NEXT:    bic r11, r3, #-286331154
-; CHECK-NEXT:    bic r8, r3, #-1145324613
-; CHECK-NEXT:    str.w r12, [sp, #8] @ 4-byte Spill
-; CHECK-NEXT:    mul r7, r11, r5
-; CHECK-NEXT:    eors r0, r1
-; CHECK-NEXT:    bic r0, r0, #2004318071
-; CHECK-NEXT:    bic r1, r2, #-286331154
-; CHECK-NEXT:    add.w r10, r6, r0
-; CHECK-NEXT:    bic r0, r2, #2004318071
-; CHECK-NEXT:    mul r4, r12, r1
-; CHECK-NEXT:    bic r2, r2, #-1145324613
-; CHECK-NEXT:    mul r9, r8, r0
-; CHECK-NEXT:    eors r4, r7
-; CHECK-NEXT:    mov r7, r12
-; CHECK-NEXT:    eor.w r4, r4, r9
-; CHECK-NEXT:    bic r9, r3, #2004318071
-; CHECK-NEXT:    mul r3, r9, r2
-; CHECK-NEXT:    eors r3, r4
-; CHECK-NEXT:    mul r4, r12, r0
-; CHECK-NEXT:    bic r6, r3, #-572662307
-; CHECK-NEXT:    mul r12, r11, r1
-; CHECK-NEXT:    mul r3, r8, r2
-; CHECK-NEXT:    eor.w r4, r4, r12
-; CHECK-NEXT:    eors r3, r4
-; CHECK-NEXT:    mul r4, r9, r5
-; CHECK-NEXT:    eors r3, r4
-; CHECK-NEXT:    mul r4, r7, r5
-; CHECK-NEXT:    bic r3, r3, #-286331154
-; CHECK-NEXT:    add.w r12, r3, r6
-; CHECK-NEXT:    mul r3, r11, r2
-; CHECK-NEXT:    mov r6, lr
-; CHECK-NEXT:    muls r2, r7, r2
-; CHECK-NEXT:    ldr r7, [sp, #12] @ 4-byte Reload
-; CHECK-NEXT:    eors r3, r4
-; CHECK-NEXT:    mul r4, r8, r1
-; CHECK-NEXT:    mul r1, r9, r1
-; CHECK-NEXT:    eors r3, r4
-; CHECK-NEXT:    mul r4, r9, r0
-; CHECK-NEXT:    mul r0, r11, r0
-; CHECK-NEXT:    eors r3, r4
-; CHECK-NEXT:    bic r3, r3, #-1145324613
-; CHECK-NEXT:    eors r0, r2
-; CHECK-NEXT:    mul r2, r8, r5
-; CHECK-NEXT:    add r3, r12
-; CHECK-NEXT:    bic r12, r7, #-286331154
-; CHECK-NEXT:    bic r5, r7, #-572662307
-; CHECK-NEXT:    eors r0, r2
-; CHECK-NEXT:    bic r2, lr, #-286331154
-; CHECK-NEXT:    eors r0, r1
-; CHECK-NEXT:    bic r1, r6, #-1145324613
-; CHECK-NEXT:    bic r0, r0, #2004318071
-; CHECK-NEXT:    mul r4, r2, r5
-; CHECK-NEXT:    add r0, r3
-; CHECK-NEXT:    bic r3, lr, #-572662307
-; CHECK-NEXT:    eor.w r0, r0, r10
-; CHECK-NEXT:    str r0, [sp] @ 4-byte Spill
-; CHECK-NEXT:    mul r0, r3, r12
-; CHECK-NEXT:    eor.w lr, r4, r0
-; CHECK-NEXT:    bic r4, r7, #2004318071
-; CHECK-NEXT:    mov r0, r6
-; CHECK-NEXT:    mul r6, r1, r4
-; CHECK-NEXT:    bic r0, r0, #2004318071
-; CHECK-NEXT:    eor.w lr, lr, r6
-; CHECK-NEXT:    bic r6, r7, #-1145324613
-; CHECK-NEXT:    mul r10, r0, r6
-; CHECK-NEXT:    eor.w r7, lr, r10
-; CHECK-NEXT:    mul r10, r3, r4
-; CHECK-NEXT:    bic lr, r7, #-572662307
-; CHECK-NEXT:    mul r7, r2, r12
-; CHECK-NEXT:    eor.w r10, r10, r7
-; CHECK-NEXT:    mul r7, r1, r6
-; CHECK-NEXT:    eor.w r10, r10, r7
-; CHECK-NEXT:    mul r7, r0, r5
-; CHECK-NEXT:    eor.w r7, r7, r10
-; CHECK-NEXT:    mul r10, r3, r5
-; CHECK-NEXT:    bic r7, r7, #-286331154
-; CHECK-NEXT:    add lr, r7
-; CHECK-NEXT:    mul r7, r2, r6
-; CHECK-NEXT:    muls r3, r6, r3
-; CHECK-NEXT:    ldr r6, [sp, #20] @ 4-byte Reload
-; CHECK-NEXT:    muls r2, r4, r2
-; CHECK-NEXT:    eor.w r10, r10, r7
-; CHECK-NEXT:    mul r7, r1, r12
-; CHECK-NEXT:    muls r1, r5, r1
-; CHECK-NEXT:    ldr r5, [sp, #8] @ 4-byte Reload
-; CHECK-NEXT:    eors r2, r3
-; CHECK-NEXT:    ldr r3, [sp, #24] @ 4-byte Reload
-; CHECK-NEXT:    eor.w r10, r10, r7
-; CHECK-NEXT:    mul r7, r0, r4
-; CHECK-NEXT:    ldr r4, [sp, #28] @ 4-byte Reload
-; CHECK-NEXT:    mul r0, r0, r12
+; CHECK-NEXT:    .pad #24
+; CHECK-NEXT:    sub sp, #24
+; CHECK-NEXT:    vmov r0, r11, d1
+; CHECK-NEXT:    vmov r1, r12, d0
+; CHECK-NEXT:    str r0, [sp, #4] @ 4-byte Spill
+; CHECK-NEXT:    rbit r7, r11
+; CHECK-NEXT:    rbit r6, r1
+; CHECK-NEXT:    bic r8, r7, #-286331154
+; CHECK-NEXT:    bic r9, r6, #-572662307
+; CHECK-NEXT:    bic r0, r7, #-572662307
+; CHECK-NEXT:    bic r2, r6, #-286331154
+; CHECK-NEXT:    bic r1, r7, #-1145324613
+; CHECK-NEXT:    mul r3, r9, r8
+; CHECK-NEXT:    str r1, [sp, #20] @ 4-byte Spill
+; CHECK-NEXT:    str r0, [sp, #12] @ 4-byte Spill
+; CHECK-NEXT:    mul r5, r2, r0
+; CHECK-NEXT:    str.w r8, [sp, #8] @ 4-byte Spill
+; CHECK-NEXT:    eor.w lr, r5, r3
+; CHECK-NEXT:    bic r5, r7, #2004318071
+; CHECK-NEXT:    bic r3, r6, #-1145324613
+; CHECK-NEXT:    bic r7, r6, #2004318071
+; CHECK-NEXT:    mul r10, r9, r5
+; CHECK-NEXT:    str r5, [sp, #16] @ 4-byte Spill
+; CHECK-NEXT:    mul r4, r3, r5
+; CHECK-NEXT:    mul r6, r7, r1
+; CHECK-NEXT:    eor.w r4, r4, lr
+; CHECK-NEXT:    eors r6, r4
+; CHECK-NEXT:    mul r4, r2, r8
+; CHECK-NEXT:    bic lr, r6, #-572662307
+; CHECK-NEXT:    mov r6, r5
+; CHECK-NEXT:    eor.w r5, r4, r10
+; CHECK-NEXT:    mul r4, r3, r1
+; CHECK-NEXT:    eors r5, r4
+; CHECK-NEXT:    mul r4, r7, r0
+; CHECK-NEXT:    eors r5, r4
+; CHECK-NEXT:    mul r4, r2, r1
+; CHECK-NEXT:    bic r5, r5, #-286331154
+; CHECK-NEXT:    add lr, r5
+; CHECK-NEXT:    mul r5, r9, r0
+; CHECK-NEXT:    muls r2, r6, r2
+; CHECK-NEXT:    eors r5, r4
+; CHECK-NEXT:    mul r4, r3, r8
+; CHECK-NEXT:    eors r5, r4
+; CHECK-NEXT:    mul r4, r7, r6
+; CHECK-NEXT:    eors r5, r4
+; CHECK-NEXT:    bic r5, r5, #-1145324613
+; CHECK-NEXT:    add.w r4, lr, r5
+; CHECK-NEXT:    mul r5, r9, r1
+; CHECK-NEXT:    eor.w r1, r2, r5
+; CHECK-NEXT:    mul r2, r3, r0
+; CHECK-NEXT:    mov r3, r12
 ; CHECK-NEXT:    eors r1, r2
-; CHECK-NEXT:    mul r2, r11, r6
-; CHECK-NEXT:    eor.w r7, r7, r10
-; CHECK-NEXT:    bic r7, r7, #-1145324613
+; CHECK-NEXT:    mul r2, r7, r8
+; CHECK-NEXT:    eors r1, r2
+; CHECK-NEXT:    bic r1, r1, #2004318071
+; CHECK-NEXT:    adds r0, r4, r1
+; CHECK-NEXT:    str r0, [sp] @ 4-byte Spill
+; CHECK-NEXT:    ldr r0, [sp, #4] @ 4-byte Reload
+; CHECK-NEXT:    rbit r1, r12
+; CHECK-NEXT:    bic lr, r1, #-572662307
+; CHECK-NEXT:    bic r8, r1, #-286331154
+; CHECK-NEXT:    rbit r0, r0
+; CHECK-NEXT:    bic r12, r1, #-1145324613
+; CHECK-NEXT:    bic r6, r0, #-286331154
+; CHECK-NEXT:    bic r7, r0, #-572662307
+; CHECK-NEXT:    bic r2, r0, #2004318071
+; CHECK-NEXT:    bic r0, r0, #-1145324613
+; CHECK-NEXT:    mul r4, lr, r6
+; CHECK-NEXT:    str.w lr, [sp, #4] @ 4-byte Spill
+; CHECK-NEXT:    mul r5, r8, r7
+; CHECK-NEXT:    mul r9, r12, r2
+; CHECK-NEXT:    mul r10, r8, r6
+; CHECK-NEXT:    eors r5, r4
+; CHECK-NEXT:    eor.w r5, r5, r9
+; CHECK-NEXT:    bic r9, r1, #2004318071
+; CHECK-NEXT:    mul r1, r9, r0
+; CHECK-NEXT:    eors r1, r5
+; CHECK-NEXT:    mul r5, lr, r2
+; CHECK-NEXT:    bic r4, r1, #-572662307
+; CHECK-NEXT:    mul r1, r12, r0
+; CHECK-NEXT:    eor.w r5, r5, r10
+; CHECK-NEXT:    bic r10, r11, #-286331154
+; CHECK-NEXT:    eors r1, r5
+; CHECK-NEXT:    mul r5, r9, r7
+; CHECK-NEXT:    eors r1, r5
+; CHECK-NEXT:    mul r5, lr, r7
+; CHECK-NEXT:    bic r1, r1, #-286331154
+; CHECK-NEXT:    add r4, r1
+; CHECK-NEXT:    mul r1, r8, r0
+; CHECK-NEXT:    mul r0, lr, r0
+; CHECK-NEXT:    eors r1, r5
+; CHECK-NEXT:    mul r5, r12, r6
+; CHECK-NEXT:    eors r1, r5
+; CHECK-NEXT:    mul r5, r9, r2
+; CHECK-NEXT:    mul r2, r8, r2
+; CHECK-NEXT:    eors r1, r5
+; CHECK-NEXT:    bic r1, r1, #-1145324613
+; CHECK-NEXT:    eors r0, r2
+; CHECK-NEXT:    mul r2, r12, r7
+; CHECK-NEXT:    add r1, r4
+; CHECK-NEXT:    bic r7, r11, #-572662307
+; CHECK-NEXT:    mov r4, r3
+; CHECK-NEXT:    eors r0, r2
+; CHECK-NEXT:    mul r2, r9, r6
+; CHECK-NEXT:    bic r6, r4, #2004318071
+; CHECK-NEXT:    eors r0, r2
+; CHECK-NEXT:    bic r2, r3, #-572662307
+; CHECK-NEXT:    bic r0, r0, #2004318071
+; CHECK-NEXT:    add r0, r1
+; CHECK-NEXT:    ldr r1, [sp] @ 4-byte Reload
+; CHECK-NEXT:    eors r0, r1
+; CHECK-NEXT:    bic r1, r3, #-286331154
+; CHECK-NEXT:    str r0, [sp] @ 4-byte Spill
+; CHECK-NEXT:    mul r0, r2, r10
+; CHECK-NEXT:    mul r5, r1, r7
+; CHECK-NEXT:    eor.w lr, r5, r0
+; CHECK-NEXT:    bic r5, r11, #2004318071
+; CHECK-NEXT:    bic r0, r3, #-1145324613
+; CHECK-NEXT:    mul r3, r0, r5
+; CHECK-NEXT:    eor.w lr, lr, r3
+; CHECK-NEXT:    bic r3, r11, #-1145324613
+; CHECK-NEXT:    mul r11, r6, r3
+; CHECK-NEXT:    eor.w r4, lr, r11
+; CHECK-NEXT:    mul r11, r2, r5
+; CHECK-NEXT:    bic lr, r4, #-572662307
+; CHECK-NEXT:    mul r4, r1, r10
+; CHECK-NEXT:    eor.w r11, r11, r4
+; CHECK-NEXT:    mul r4, r0, r3
+; CHECK-NEXT:    eor.w r11, r11, r4
+; CHECK-NEXT:    mul r4, r6, r7
+; CHECK-NEXT:    eor.w r4, r4, r11
+; CHECK-NEXT:    mul r11, r2, r7
+; CHECK-NEXT:    bic r4, r4, #-286331154
+; CHECK-NEXT:    add lr, r4
+; CHECK-NEXT:    mul r4, r1, r3
+; CHECK-NEXT:    muls r2, r3, r2
+; CHECK-NEXT:    muls r1, r5, r1
+; CHECK-NEXT:    eor.w r11, r11, r4
+; CHECK-NEXT:    mul r4, r0, r10
+; CHECK-NEXT:    muls r0, r7, r0
+; CHECK-NEXT:    ldr r7, [sp, #12] @ 4-byte Reload
+; CHECK-NEXT:    eors r1, r2
+; CHECK-NEXT:    eor.w r11, r11, r4
+; CHECK-NEXT:    mul r4, r6, r5
+; CHECK-NEXT:    ldr r5, [sp, #16] @ 4-byte Reload
+; CHECK-NEXT:    eors r0, r1
+; CHECK-NEXT:    mul r1, r6, r10
+; CHECK-NEXT:    ldrd r6, r3, [sp, #4] @ 8-byte Folded Reload
+; CHECK-NEXT:    mul r2, r8, r3
+; CHECK-NEXT:    eor.w r4, r4, r11
+; CHECK-NEXT:    bic r4, r4, #-1145324613
 ; CHECK-NEXT:    eors r0, r1
 ; CHECK-NEXT:    movw r1, #34952
 ; CHECK-NEXT:    movt r1, #2184
 ; CHECK-NEXT:    ands r0, r1
-; CHECK-NEXT:    add r7, lr
+; CHECK-NEXT:    add r4, lr
 ; CHECK-NEXT:    ldr r1, [sp] @ 4-byte Reload
-; CHECK-NEXT:    add r0, r7
-; CHECK-NEXT:    ldr r7, [sp, #16] @ 4-byte Reload
+; CHECK-NEXT:    add r0, r4
+; CHECK-NEXT:    ldr r4, [sp, #20] @ 4-byte Reload
 ; CHECK-NEXT:    rbit r0, r0
 ; CHECK-NEXT:    eor.w r0, r1, r0, lsr #1
-; CHECK-NEXT:    mul r1, r5, r7
-; CHECK-NEXT:    rbit r0, r0
+; CHECK-NEXT:    mul r1, r8, r7
+; CHECK-NEXT:    rbit r10, r0
+; CHECK-NEXT:    mul r0, r6, r3
+; CHECK-NEXT:    eors r0, r1
+; CHECK-NEXT:    mul r1, r12, r5
+; CHECK-NEXT:    eors r0, r1
+; CHECK-NEXT:    mul r1, r9, r4
+; CHECK-NEXT:    eors r0, r1
+; CHECK-NEXT:    mul r1, r6, r5
+; CHECK-NEXT:    bic r0, r0, #-572662307
 ; CHECK-NEXT:    eors r1, r2
-; CHECK-NEXT:    mul r2, r8, r3
+; CHECK-NEXT:    mul r2, r12, r4
 ; CHECK-NEXT:    eors r1, r2
-; CHECK-NEXT:    mul r2, r9, r4
+; CHECK-NEXT:    mul r2, r9, r7
 ; CHECK-NEXT:    eors r1, r2
-; CHECK-NEXT:    mul r2, r5, r3
-; CHECK-NEXT:    bic r12, r1, #-572662307
-; CHECK-NEXT:    mov r1, r3
-; CHECK-NEXT:    mul r3, r11, r7
-; CHECK-NEXT:    eors r2, r3
-; CHECK-NEXT:    mul r3, r8, r4
-; CHECK-NEXT:    eors r2, r3
-; CHECK-NEXT:    mul r3, r9, r6
-; CHECK-NEXT:    eors r2, r3
-; CHECK-NEXT:    mul r3, r11, r4
-; CHECK-NEXT:    bic r2, r2, #-286331154
-; CHECK-NEXT:    add r12, r2
-; CHECK-NEXT:    mul r2, r5, r6
-; CHECK-NEXT:    eors r2, r3
-; CHECK-NEXT:    mul r3, r8, r7
-; CHECK-NEXT:    eors r2, r3
-; CHECK-NEXT:    mul r3, r9, r1
-; CHECK-NEXT:    eors r2, r3
-; CHECK-NEXT:    mul r3, r11, r1
-; CHECK-NEXT:    bic r2, r2, #-1145324613
-; CHECK-NEXT:    add r12, r2
-; CHECK-NEXT:    mul r2, r5, r4
-; CHECK-NEXT:    eors r2, r3
-; CHECK-NEXT:    mul r3, r8, r6
-; CHECK-NEXT:    eors r2, r3
-; CHECK-NEXT:    mul r3, r9, r7
-; CHECK-NEXT:    eors r2, r3
-; CHECK-NEXT:    bic r2, r2, #2004318071
-; CHECK-NEXT:    add.w r1, r12, r2
-; CHECK-NEXT:    rbit r1, r1
-; CHECK-NEXT:    lsrl r0, r1, #1
-; CHECK-NEXT:    add sp, #44
+; CHECK-NEXT:    mul r2, r8, r4
+; CHECK-NEXT:    bic r1, r1, #-286331154
+; CHECK-NEXT:    add r0, r1
+; CHECK-NEXT:    mul r1, r6, r7
+; CHECK-NEXT:    eors r1, r2
+; CHECK-NEXT:    mul r2, r12, r3
+; CHECK-NEXT:    eors r1, r2
+; CHECK-NEXT:    mul r2, r9, r5
+; CHECK-NEXT:    eors r1, r2
+; CHECK-NEXT:    mul r2, r8, r5
+; CHECK-NEXT:    bic r1, r1, #-1145324613
+; CHECK-NEXT:    add r0, r1
+; CHECK-NEXT:    mul r1, r6, r4
+; CHECK-NEXT:    eors r1, r2
+; CHECK-NEXT:    mul r2, r12, r7
+; CHECK-NEXT:    eors r1, r2
+; CHECK-NEXT:    mul r2, r9, r3
+; CHECK-NEXT:    eors r1, r2
+; CHECK-NEXT:    bic r1, r1, #2004318071
+; CHECK-NEXT:    add r0, r1
+; CHECK-NEXT:    rbit r1, r0
+; CHECK-NEXT:    lsrl r10, r1, #1
+; CHECK-NEXT:    vmov d0, r10, r1
+; CHECK-NEXT:    add sp, #24
 ; CHECK-NEXT:    pop.w {r4, r5, r6, r7, r8, r9, r10, r11, pc}
   %a.ext = zext <1 x i64> %a to <1 x i128>
   %b.ext = zext <1 x i64> %b to <1 x i128>

@@ -7,6 +7,8 @@ target triple = "thumbv8.1m.main-none-none-eabi"
 define arm_aapcs_vfpcc <2 x half> @complex_mul_v2f16(<2 x half> %a, <2 x half> %b) {
 ; CHECK-LABEL: complex_mul_v2f16:
 ; CHECK:       @ %bb.0: @ %entry
+; CHECK-NEXT:    vmov.32 q0[0], r0
+; CHECK-NEXT:    vmov.32 q1[0], r1
 ; CHECK-NEXT:    vmovx.f16 s2, s4
 ; CHECK-NEXT:    vmovx.f16 s8, s0
 ; CHECK-NEXT:    vmul.f16 s6, s2, s0
@@ -14,7 +16,7 @@ define arm_aapcs_vfpcc <2 x half> @complex_mul_v2f16(<2 x half> %a, <2 x half> %
 ; CHECK-NEXT:    vmul.f16 s8, s8, s2
 ; CHECK-NEXT:    vfnms.f16 s8, s4, s0
 ; CHECK-NEXT:    vins.f16 s8, s6
-; CHECK-NEXT:    vmov q0, q2
+; CHECK-NEXT:    vmov r0, s8
 ; CHECK-NEXT:    bx lr
 entry:
   %a.real   = shufflevector <2 x half> %a, <2 x half> poison, <1 x i32> <i32 0>
@@ -37,24 +39,27 @@ define arm_aapcs_vfpcc <4 x half> @complex_mul_v4f16(<4 x half> %a, <4 x half> %
 ; CHECK:       @ %bb.0: @ %entry
 ; CHECK-NEXT:    .vsave {d8, d9}
 ; CHECK-NEXT:    vpush {d8, d9}
-; CHECK-NEXT:    vmovx.f16 s8, s0
+; CHECK-NEXT:    vmov.f32 s8, s2
+; CHECK-NEXT:    vmovx.f16 s4, s0
+; CHECK-NEXT:    vmov.f32 s9, s3
 ; CHECK-NEXT:    vmovx.f16 s2, s1
-; CHECK-NEXT:    vins.f16 s8, s2
-; CHECK-NEXT:    vmovx.f16 s12, s4
-; CHECK-NEXT:    vmovx.f16 s2, s5
+; CHECK-NEXT:    vins.f16 s4, s2
+; CHECK-NEXT:    vmovx.f16 s12, s8
+; CHECK-NEXT:    vmovx.f16 s2, s9
 ; CHECK-NEXT:    vins.f16 s0, s1
 ; CHECK-NEXT:    vins.f16 s12, s2
-; CHECK-NEXT:    vins.f16 s4, s5
+; CHECK-NEXT:    vins.f16 s8, s9
 ; CHECK-NEXT:    vmul.f16 q4, q3, q0
-; CHECK-NEXT:    vfma.f16 q4, q1, q2
-; CHECK-NEXT:    vmul.f16 q2, q2, q3
-; CHECK-NEXT:    vneg.f16 q2, q2
-; CHECK-NEXT:    vfma.f16 q2, q1, q0
+; CHECK-NEXT:    vfma.f16 q4, q2, q1
+; CHECK-NEXT:    vmul.f16 q1, q1, q3
+; CHECK-NEXT:    vneg.f16 q1, q1
+; CHECK-NEXT:    vfma.f16 q1, q2, q0
 ; CHECK-NEXT:    vmovx.f16 s0, s16
-; CHECK-NEXT:    vmovx.f16 s9, s8
-; CHECK-NEXT:    vins.f16 s8, s16
-; CHECK-NEXT:    vins.f16 s9, s0
-; CHECK-NEXT:    vmov q0, q2
+; CHECK-NEXT:    vmovx.f16 s5, s4
+; CHECK-NEXT:    vins.f16 s4, s16
+; CHECK-NEXT:    vins.f16 s5, s0
+; CHECK-NEXT:    vmov.f32 s0, s4
+; CHECK-NEXT:    vmov.f32 s1, s5
 ; CHECK-NEXT:    vpop {d8, d9}
 ; CHECK-NEXT:    bx lr
 entry:

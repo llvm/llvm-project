@@ -7,11 +7,14 @@ target triple = "thumbv8.1m.main-none-none-eabi"
 define arm_aapcs_vfpcc <2 x float> @complex_mul_v2f32(<2 x float> %a, <2 x float> %b) {
 ; CHECK-LABEL: complex_mul_v2f32:
 ; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    vmul.f32 s9, s5, s0
-; CHECK-NEXT:    vmul.f32 s8, s1, s5
-; CHECK-NEXT:    vfma.f32 s9, s4, s1
-; CHECK-NEXT:    vfnms.f32 s8, s4, s0
-; CHECK-NEXT:    vmov q0, q2
+; CHECK-NEXT:    vmov.f32 s8, s2
+; CHECK-NEXT:    vmov.f32 s9, s3
+; CHECK-NEXT:    vmul.f32 s4, s1, s9
+; CHECK-NEXT:    vmul.f32 s5, s9, s0
+; CHECK-NEXT:    vfnms.f32 s4, s8, s0
+; CHECK-NEXT:    vfma.f32 s5, s8, s1
+; CHECK-NEXT:    vmov.f32 s0, s4
+; CHECK-NEXT:    vmov.f32 s1, s5
 ; CHECK-NEXT:    bx lr
 entry:
   %a.real   = shufflevector <2 x float> %a, <2 x float> poison, <1 x i32> <i32 0>
