@@ -10,40 +10,17 @@
 define void @products_low32(ptr noalias %in, ptr noalias %b, ptr noalias %out, ptr noalias %extraout, ptr noalias %extraout2) {
 ; CHECK-LABEL: define void @products_low32(
 ; CHECK-SAME: ptr noalias [[IN:%.*]], ptr noalias [[B:%.*]], ptr noalias [[OUT:%.*]], ptr noalias [[EXTRAOUT:%.*]], ptr noalias [[EXTRAOUT2:%.*]]) #[[ATTR0:[0-9]+]] {
-; CHECK-NEXT:    [[V0:%.*]] = load i64, ptr [[IN]], align 8
 ; CHECK-NEXT:    [[BP0_0:%.*]] = getelementptr i64, ptr [[B]], i64 0
-; CHECK-NEXT:    [[BV0_0:%.*]] = load i64, ptr [[BP0_0]], align 8
-; CHECK-NEXT:    [[T0_0:%.*]] = mul i64 [[V0]], [[BV0_0]]
-; CHECK-NEXT:    [[ADD0:%.*]] = add i64 [[T0_0]], 1
-; CHECK-NEXT:    [[MASKED0:%.*]] = and i64 [[ADD0]], 4294967295
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr i64, ptr [[IN]], i64 1
-; CHECK-NEXT:    [[V1:%.*]] = load i64, ptr [[P1]], align 8
-; CHECK-NEXT:    [[BP1_0:%.*]] = getelementptr i64, ptr [[B]], i64 1
-; CHECK-NEXT:    [[BV1_0:%.*]] = load i64, ptr [[BP1_0]], align 8
-; CHECK-NEXT:    [[T1_0:%.*]] = mul i64 [[V1]], [[BV1_0]]
-; CHECK-NEXT:    [[ADD1:%.*]] = add i64 [[T1_0]], 1
-; CHECK-NEXT:    [[MASKED1:%.*]] = and i64 [[ADD1]], 4294967295
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr i64, ptr [[IN]], i64 2
-; CHECK-NEXT:    [[V2:%.*]] = load i64, ptr [[P2]], align 8
-; CHECK-NEXT:    [[BP2_0:%.*]] = getelementptr i64, ptr [[B]], i64 2
-; CHECK-NEXT:    [[BV2_0:%.*]] = load i64, ptr [[BP2_0]], align 8
-; CHECK-NEXT:    [[T2_0:%.*]] = mul i64 [[V2]], [[BV2_0]]
-; CHECK-NEXT:    [[ADD2:%.*]] = add i64 [[T2_0]], 1
-; CHECK-NEXT:    [[MASKED2:%.*]] = and i64 [[ADD2]], 4294967295
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr i64, ptr [[IN]], i64 3
-; CHECK-NEXT:    [[V3:%.*]] = load i64, ptr [[P3]], align 8
-; CHECK-NEXT:    [[BP3_0:%.*]] = getelementptr i64, ptr [[B]], i64 3
-; CHECK-NEXT:    [[BV3_0:%.*]] = load i64, ptr [[BP3_0]], align 8
-; CHECK-NEXT:    [[T3_0:%.*]] = mul i64 [[V3]], [[BV3_0]]
-; CHECK-NEXT:    [[ADD3:%.*]] = add i64 [[T3_0]], 1
-; CHECK-NEXT:    [[MASKED3:%.*]] = and i64 [[ADD3]], 4294967295
-; CHECK-NEXT:    store i64 [[MASKED0]], ptr [[OUT]], align 8
-; CHECK-NEXT:    [[Q1:%.*]] = getelementptr i64, ptr [[OUT]], i64 1
-; CHECK-NEXT:    store i64 [[MASKED1]], ptr [[Q1]], align 8
-; CHECK-NEXT:    [[Q2:%.*]] = getelementptr i64, ptr [[OUT]], i64 2
-; CHECK-NEXT:    store i64 [[MASKED2]], ptr [[Q2]], align 8
-; CHECK-NEXT:    [[Q3:%.*]] = getelementptr i64, ptr [[OUT]], i64 3
-; CHECK-NEXT:    store i64 [[MASKED3]], ptr [[Q3]], align 8
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[IN]], align 8
+; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i64>, ptr [[BP0_0]], align 8
+; CHECK-NEXT:    [[TMP3:%.*]] = trunc <4 x i64> [[TMP1]] to <4 x i32>
+; CHECK-NEXT:    [[TMP4:%.*]] = trunc <4 x i64> [[TMP2]] to <4 x i32>
+; CHECK-NEXT:    [[TMP5:%.*]] = mul <4 x i32> [[TMP3]], [[TMP4]]
+; CHECK-NEXT:    [[TMP6:%.*]] = add <4 x i32> [[TMP5]], splat (i32 1)
+; CHECK-NEXT:    [[TMP7:%.*]] = zext <4 x i32> [[TMP6]] to <4 x i64>
+; CHECK-NEXT:    store <4 x i64> [[TMP7]], ptr [[OUT]], align 8
+; CHECK-NEXT:    [[TMP8:%.*]] = extractelement <4 x i32> [[TMP6]], i64 0
+; CHECK-NEXT:    [[ADD0:%.*]] = sext i32 [[TMP8]] to i64
 ; CHECK-NEXT:    [[EXTRA:%.*]] = mul nsw i64 [[ADD0]], 42
 ; CHECK-NEXT:    [[LO:%.*]] = trunc i64 [[EXTRA]] to i32
 ; CHECK-NEXT:    store i32 [[LO]], ptr [[EXTRAOUT]], align 4
@@ -103,40 +80,17 @@ define void @products_low32(ptr noalias %in, ptr noalias %b, ptr noalias %out, p
 define void @products_low16(ptr noalias %in, ptr noalias %b, ptr noalias %out, ptr noalias %extraout, ptr noalias %extraout2) {
 ; CHECK-LABEL: define void @products_low16(
 ; CHECK-SAME: ptr noalias [[IN:%.*]], ptr noalias [[B:%.*]], ptr noalias [[OUT:%.*]], ptr noalias [[EXTRAOUT:%.*]], ptr noalias [[EXTRAOUT2:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[V0:%.*]] = load i64, ptr [[IN]], align 8
 ; CHECK-NEXT:    [[BP0_0:%.*]] = getelementptr i64, ptr [[B]], i64 0
-; CHECK-NEXT:    [[BV0_0:%.*]] = load i64, ptr [[BP0_0]], align 8
-; CHECK-NEXT:    [[T0_0:%.*]] = mul i64 [[V0]], [[BV0_0]]
-; CHECK-NEXT:    [[ADD0:%.*]] = add i64 [[T0_0]], 1
-; CHECK-NEXT:    [[MASKED0:%.*]] = and i64 [[ADD0]], 65535
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr i64, ptr [[IN]], i64 1
-; CHECK-NEXT:    [[V1:%.*]] = load i64, ptr [[P1]], align 8
-; CHECK-NEXT:    [[BP1_0:%.*]] = getelementptr i64, ptr [[B]], i64 1
-; CHECK-NEXT:    [[BV1_0:%.*]] = load i64, ptr [[BP1_0]], align 8
-; CHECK-NEXT:    [[T1_0:%.*]] = mul i64 [[V1]], [[BV1_0]]
-; CHECK-NEXT:    [[ADD1:%.*]] = add i64 [[T1_0]], 1
-; CHECK-NEXT:    [[MASKED1:%.*]] = and i64 [[ADD1]], 65535
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr i64, ptr [[IN]], i64 2
-; CHECK-NEXT:    [[V2:%.*]] = load i64, ptr [[P2]], align 8
-; CHECK-NEXT:    [[BP2_0:%.*]] = getelementptr i64, ptr [[B]], i64 2
-; CHECK-NEXT:    [[BV2_0:%.*]] = load i64, ptr [[BP2_0]], align 8
-; CHECK-NEXT:    [[T2_0:%.*]] = mul i64 [[V2]], [[BV2_0]]
-; CHECK-NEXT:    [[ADD2:%.*]] = add i64 [[T2_0]], 1
-; CHECK-NEXT:    [[MASKED2:%.*]] = and i64 [[ADD2]], 65535
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr i64, ptr [[IN]], i64 3
-; CHECK-NEXT:    [[V3:%.*]] = load i64, ptr [[P3]], align 8
-; CHECK-NEXT:    [[BP3_0:%.*]] = getelementptr i64, ptr [[B]], i64 3
-; CHECK-NEXT:    [[BV3_0:%.*]] = load i64, ptr [[BP3_0]], align 8
-; CHECK-NEXT:    [[T3_0:%.*]] = mul i64 [[V3]], [[BV3_0]]
-; CHECK-NEXT:    [[ADD3:%.*]] = add i64 [[T3_0]], 1
-; CHECK-NEXT:    [[MASKED3:%.*]] = and i64 [[ADD3]], 65535
-; CHECK-NEXT:    store i64 [[MASKED0]], ptr [[OUT]], align 8
-; CHECK-NEXT:    [[Q1:%.*]] = getelementptr i64, ptr [[OUT]], i64 1
-; CHECK-NEXT:    store i64 [[MASKED1]], ptr [[Q1]], align 8
-; CHECK-NEXT:    [[Q2:%.*]] = getelementptr i64, ptr [[OUT]], i64 2
-; CHECK-NEXT:    store i64 [[MASKED2]], ptr [[Q2]], align 8
-; CHECK-NEXT:    [[Q3:%.*]] = getelementptr i64, ptr [[OUT]], i64 3
-; CHECK-NEXT:    store i64 [[MASKED3]], ptr [[Q3]], align 8
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[IN]], align 8
+; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i64>, ptr [[BP0_0]], align 8
+; CHECK-NEXT:    [[TMP3:%.*]] = trunc <4 x i64> [[TMP1]] to <4 x i16>
+; CHECK-NEXT:    [[TMP4:%.*]] = trunc <4 x i64> [[TMP2]] to <4 x i16>
+; CHECK-NEXT:    [[TMP5:%.*]] = mul <4 x i16> [[TMP3]], [[TMP4]]
+; CHECK-NEXT:    [[TMP6:%.*]] = add <4 x i16> [[TMP5]], splat (i16 1)
+; CHECK-NEXT:    [[TMP7:%.*]] = zext <4 x i16> [[TMP6]] to <4 x i64>
+; CHECK-NEXT:    store <4 x i64> [[TMP7]], ptr [[OUT]], align 8
+; CHECK-NEXT:    [[TMP8:%.*]] = extractelement <4 x i16> [[TMP6]], i64 0
+; CHECK-NEXT:    [[ADD0:%.*]] = sext i16 [[TMP8]] to i64
 ; CHECK-NEXT:    [[EXTRA:%.*]] = mul nsw i64 [[ADD0]], 42
 ; CHECK-NEXT:    [[LO:%.*]] = trunc i64 [[EXTRA]] to i16
 ; CHECK-NEXT:    store i16 [[LO]], ptr [[EXTRAOUT]], align 2
@@ -196,47 +150,21 @@ define void @products_low16(ptr noalias %in, ptr noalias %b, ptr noalias %out, p
 define void @products_sum_low32(ptr noalias %in, ptr noalias %b, ptr noalias %out, ptr noalias %extraout, ptr noalias %extraout2) {
 ; CHECK-LABEL: define void @products_sum_low32(
 ; CHECK-SAME: ptr noalias [[IN:%.*]], ptr noalias [[B:%.*]], ptr noalias [[OUT:%.*]], ptr noalias [[EXTRAOUT:%.*]], ptr noalias [[EXTRAOUT2:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[V0:%.*]] = load i64, ptr [[IN]], align 8
 ; CHECK-NEXT:    [[BP0_0:%.*]] = getelementptr i64, ptr [[B]], i64 0
-; CHECK-NEXT:    [[BV0_0:%.*]] = load i64, ptr [[BP0_0]], align 8
-; CHECK-NEXT:    [[T0_0:%.*]] = mul i64 [[V0]], [[BV0_0]]
 ; CHECK-NEXT:    [[BP0_1:%.*]] = getelementptr i64, ptr [[B]], i64 4
-; CHECK-NEXT:    [[BV0_1:%.*]] = load i64, ptr [[BP0_1]], align 8
-; CHECK-NEXT:    [[T0_1:%.*]] = add i64 [[T0_0]], [[BV0_1]]
-; CHECK-NEXT:    [[ADD0:%.*]] = add i64 [[T0_1]], 1
-; CHECK-NEXT:    [[MASKED0:%.*]] = and i64 [[ADD0]], 4294967295
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr i64, ptr [[IN]], i64 1
-; CHECK-NEXT:    [[BP1_0:%.*]] = getelementptr i64, ptr [[B]], i64 1
-; CHECK-NEXT:    [[BP1_1:%.*]] = getelementptr i64, ptr [[B]], i64 5
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr i64, ptr [[IN]], i64 2
-; CHECK-NEXT:    [[BP2_0:%.*]] = getelementptr i64, ptr [[B]], i64 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr i64, ptr [[IN]], i64 3
-; CHECK-NEXT:    [[V3:%.*]] = load i64, ptr [[P3]], align 8
-; CHECK-NEXT:    [[BP3_0:%.*]] = getelementptr i64, ptr [[B]], i64 3
-; CHECK-NEXT:    [[BV3_0:%.*]] = load i64, ptr [[BP3_0]], align 8
-; CHECK-NEXT:    [[T3_0:%.*]] = mul i64 [[V3]], [[BV3_0]]
-; CHECK-NEXT:    [[BP3_1:%.*]] = getelementptr i64, ptr [[B]], i64 7
-; CHECK-NEXT:    [[BV3_1:%.*]] = load i64, ptr [[BP3_1]], align 8
-; CHECK-NEXT:    [[T3_1:%.*]] = add i64 [[T3_0]], [[BV3_1]]
-; CHECK-NEXT:    [[ADD3:%.*]] = add i64 [[T3_1]], 1
-; CHECK-NEXT:    [[MASKED3:%.*]] = and i64 [[ADD3]], 4294967295
-; CHECK-NEXT:    store i64 [[MASKED0]], ptr [[OUT]], align 8
-; CHECK-NEXT:    [[Q1:%.*]] = getelementptr i64, ptr [[OUT]], i64 1
-; CHECK-NEXT:    [[V1:%.*]] = load i64, ptr [[P1]], align 8
-; CHECK-NEXT:    [[BV1_0:%.*]] = load i64, ptr [[BP1_0]], align 8
-; CHECK-NEXT:    [[T1_0:%.*]] = mul i64 [[V1]], [[BV1_0]]
-; CHECK-NEXT:    [[V2:%.*]] = load i64, ptr [[P2]], align 8
-; CHECK-NEXT:    [[BV2_0:%.*]] = load i64, ptr [[BP2_0]], align 8
-; CHECK-NEXT:    [[T2_0:%.*]] = mul i64 [[V2]], [[BV2_0]]
-; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i64>, ptr [[BP1_1]], align 8
-; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x i64> poison, i64 [[T1_0]], i64 0
-; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <2 x i64> [[TMP2]], i64 [[T2_0]], i64 1
-; CHECK-NEXT:    [[TMP4:%.*]] = add <2 x i64> [[TMP3]], [[TMP1]]
-; CHECK-NEXT:    [[TMP5:%.*]] = add <2 x i64> [[TMP4]], splat (i64 1)
-; CHECK-NEXT:    [[TMP6:%.*]] = and <2 x i64> [[TMP5]], splat (i64 4294967295)
-; CHECK-NEXT:    store <2 x i64> [[TMP6]], ptr [[Q1]], align 8
-; CHECK-NEXT:    [[Q3:%.*]] = getelementptr i64, ptr [[OUT]], i64 3
-; CHECK-NEXT:    store i64 [[MASKED3]], ptr [[Q3]], align 8
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[IN]], align 8
+; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i64>, ptr [[BP0_0]], align 8
+; CHECK-NEXT:    [[TMP3:%.*]] = trunc <4 x i64> [[TMP1]] to <4 x i32>
+; CHECK-NEXT:    [[TMP4:%.*]] = trunc <4 x i64> [[TMP2]] to <4 x i32>
+; CHECK-NEXT:    [[TMP5:%.*]] = mul <4 x i32> [[TMP3]], [[TMP4]]
+; CHECK-NEXT:    [[TMP6:%.*]] = load <4 x i64>, ptr [[BP0_1]], align 8
+; CHECK-NEXT:    [[TMP7:%.*]] = trunc <4 x i64> [[TMP6]] to <4 x i32>
+; CHECK-NEXT:    [[TMP8:%.*]] = add <4 x i32> [[TMP5]], [[TMP7]]
+; CHECK-NEXT:    [[TMP9:%.*]] = add <4 x i32> [[TMP8]], splat (i32 1)
+; CHECK-NEXT:    [[TMP10:%.*]] = zext <4 x i32> [[TMP9]] to <4 x i64>
+; CHECK-NEXT:    store <4 x i64> [[TMP10]], ptr [[OUT]], align 8
+; CHECK-NEXT:    [[TMP11:%.*]] = extractelement <4 x i32> [[TMP9]], i64 0
+; CHECK-NEXT:    [[ADD0:%.*]] = sext i32 [[TMP11]] to i64
 ; CHECK-NEXT:    [[EXTRA:%.*]] = mul nsw i64 [[ADD0]], 42
 ; CHECK-NEXT:    [[LO:%.*]] = trunc i64 [[EXTRA]] to i32
 ; CHECK-NEXT:    store i32 [[LO]], ptr [[EXTRAOUT]], align 4
@@ -308,40 +236,17 @@ define void @products_sum_low32(ptr noalias %in, ptr noalias %b, ptr noalias %ou
 define void @products_sub_low32(ptr noalias %in, ptr noalias %b, ptr noalias %out, ptr noalias %extraout, ptr noalias %extraout2) {
 ; CHECK-LABEL: define void @products_sub_low32(
 ; CHECK-SAME: ptr noalias [[IN:%.*]], ptr noalias [[B:%.*]], ptr noalias [[OUT:%.*]], ptr noalias [[EXTRAOUT:%.*]], ptr noalias [[EXTRAOUT2:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[V0:%.*]] = load i64, ptr [[IN]], align 8
 ; CHECK-NEXT:    [[BP0_0:%.*]] = getelementptr i64, ptr [[B]], i64 0
-; CHECK-NEXT:    [[BV0_0:%.*]] = load i64, ptr [[BP0_0]], align 8
-; CHECK-NEXT:    [[T0_0:%.*]] = mul i64 [[V0]], [[BV0_0]]
-; CHECK-NEXT:    [[ADD0:%.*]] = sub i64 [[T0_0]], 1
-; CHECK-NEXT:    [[MASKED0:%.*]] = and i64 [[ADD0]], 4294967295
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr i64, ptr [[IN]], i64 1
-; CHECK-NEXT:    [[V1:%.*]] = load i64, ptr [[P1]], align 8
-; CHECK-NEXT:    [[BP1_0:%.*]] = getelementptr i64, ptr [[B]], i64 1
-; CHECK-NEXT:    [[BV1_0:%.*]] = load i64, ptr [[BP1_0]], align 8
-; CHECK-NEXT:    [[T1_0:%.*]] = mul i64 [[V1]], [[BV1_0]]
-; CHECK-NEXT:    [[ADD1:%.*]] = sub i64 [[T1_0]], 1
-; CHECK-NEXT:    [[MASKED1:%.*]] = and i64 [[ADD1]], 4294967295
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr i64, ptr [[IN]], i64 2
-; CHECK-NEXT:    [[V2:%.*]] = load i64, ptr [[P2]], align 8
-; CHECK-NEXT:    [[BP2_0:%.*]] = getelementptr i64, ptr [[B]], i64 2
-; CHECK-NEXT:    [[BV2_0:%.*]] = load i64, ptr [[BP2_0]], align 8
-; CHECK-NEXT:    [[T2_0:%.*]] = mul i64 [[V2]], [[BV2_0]]
-; CHECK-NEXT:    [[ADD2:%.*]] = sub i64 [[T2_0]], 1
-; CHECK-NEXT:    [[MASKED2:%.*]] = and i64 [[ADD2]], 4294967295
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr i64, ptr [[IN]], i64 3
-; CHECK-NEXT:    [[V3:%.*]] = load i64, ptr [[P3]], align 8
-; CHECK-NEXT:    [[BP3_0:%.*]] = getelementptr i64, ptr [[B]], i64 3
-; CHECK-NEXT:    [[BV3_0:%.*]] = load i64, ptr [[BP3_0]], align 8
-; CHECK-NEXT:    [[T3_0:%.*]] = mul i64 [[V3]], [[BV3_0]]
-; CHECK-NEXT:    [[ADD3:%.*]] = sub i64 [[T3_0]], 1
-; CHECK-NEXT:    [[MASKED3:%.*]] = and i64 [[ADD3]], 4294967295
-; CHECK-NEXT:    store i64 [[MASKED0]], ptr [[OUT]], align 8
-; CHECK-NEXT:    [[Q1:%.*]] = getelementptr i64, ptr [[OUT]], i64 1
-; CHECK-NEXT:    store i64 [[MASKED1]], ptr [[Q1]], align 8
-; CHECK-NEXT:    [[Q2:%.*]] = getelementptr i64, ptr [[OUT]], i64 2
-; CHECK-NEXT:    store i64 [[MASKED2]], ptr [[Q2]], align 8
-; CHECK-NEXT:    [[Q3:%.*]] = getelementptr i64, ptr [[OUT]], i64 3
-; CHECK-NEXT:    store i64 [[MASKED3]], ptr [[Q3]], align 8
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[IN]], align 8
+; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i64>, ptr [[BP0_0]], align 8
+; CHECK-NEXT:    [[TMP3:%.*]] = trunc <4 x i64> [[TMP1]] to <4 x i32>
+; CHECK-NEXT:    [[TMP4:%.*]] = trunc <4 x i64> [[TMP2]] to <4 x i32>
+; CHECK-NEXT:    [[TMP5:%.*]] = mul <4 x i32> [[TMP3]], [[TMP4]]
+; CHECK-NEXT:    [[TMP6:%.*]] = sub <4 x i32> [[TMP5]], splat (i32 1)
+; CHECK-NEXT:    [[TMP7:%.*]] = zext <4 x i32> [[TMP6]] to <4 x i64>
+; CHECK-NEXT:    store <4 x i64> [[TMP7]], ptr [[OUT]], align 8
+; CHECK-NEXT:    [[TMP8:%.*]] = extractelement <4 x i32> [[TMP6]], i64 0
+; CHECK-NEXT:    [[ADD0:%.*]] = sext i32 [[TMP8]] to i64
 ; CHECK-NEXT:    [[EXTRA:%.*]] = mul nsw i64 [[ADD0]], 42
 ; CHECK-NEXT:    [[LO:%.*]] = trunc i64 [[EXTRA]] to i32
 ; CHECK-NEXT:    store i32 [[LO]], ptr [[EXTRAOUT]], align 4
