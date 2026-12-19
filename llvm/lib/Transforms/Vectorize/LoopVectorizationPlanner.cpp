@@ -648,8 +648,7 @@ void VFSelectionContext::collectInLoopReductions() {
     // In-loop AnyOf and FindIV reductions are not yet supported.
     RecurKind Kind = RdxDesc.getRecurrenceKind();
     if (RecurrenceDescriptor::isAnyOfRecurrenceKind(Kind) ||
-        RecurrenceDescriptor::isFindIVRecurrenceKind(Kind) ||
-        RecurrenceDescriptor::isFindLastRecurrenceKind(Kind))
+        RecurrenceDescriptor::isFindIVRecurrenceKind(Kind))
       continue;
 
     // Reductions used on uncountable early exits are computed outside the
@@ -661,6 +660,12 @@ void VFSelectionContext::collectInLoopReductions() {
                  ExitPhi->getIncomingBlock(U) != TheLoop->getLoopLatch();
         }))
       continue;
+
+    if (RecurrenceDescriptor::isFindLastRecurrenceKind(Kind)) {
+      if (Opts.prefer_inloop_reductions)
+        InLoopReductions.insert(Phi);
+      continue;
+    }
 
     // If the target would prefer this reduction to happen "in-loop", then we
     // want to record it as such.
