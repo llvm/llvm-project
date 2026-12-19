@@ -1300,3 +1300,32 @@ define ptr @shl_add_knownbits(ptr %p, i32 %i) {
   %r = getelementptr i8, ptr %p, i32 %shr
   ret ptr %r
 }
+
+define i32 @srai_sh2add(i32 %0, i32 %1) nounwind {
+; CHECK-LABEL: srai_sh2add:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    srai a1, a1, 31
+; CHECK-NEXT:    andi a1, a1, -4
+; CHECK-NEXT:    add a0, a1, a0
+; CHECK-NEXT:    ret
+entry:
+  %2 = ashr i32 %1, 31
+  %3 = and i32 %2, -4
+  %4 = add i32 %3, %0
+  ret i32 %4
+}
+
+; Negative test, (ashr %1, 30) is not all zeros or all ones.
+define i32 @srai_andi_add_not_sign(i32 %0, i32 %1) nounwind {
+; CHECK-LABEL: srai_andi_add_not_sign:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    srai a1, a1, 30
+; CHECK-NEXT:    andi a1, a1, -4
+; CHECK-NEXT:    add a0, a1, a0
+; CHECK-NEXT:    ret
+entry:
+  %2 = ashr i32 %1, 30
+  %3 = and i32 %2, -4
+  %4 = add i32 %3, %0
+  ret i32 %4
+}
