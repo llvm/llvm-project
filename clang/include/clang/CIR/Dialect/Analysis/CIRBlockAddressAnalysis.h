@@ -20,6 +20,11 @@
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SetVector.h"
+#include <memory>
+
+namespace mlir {
+class Pass;
+} // namespace mlir
 
 namespace cir {
 
@@ -66,6 +71,12 @@ public:
 private:
   llvm::SmallSetVector<LabelAttr, 4> labels;
 };
+
+/// Creates a module pass that computes GlobalBlockAddresses and preserves every
+/// analysis. Function passes nested after it in the same pass manager read the
+/// result with getCachedParentAnalysis, without computing module analyses from
+/// several threads.
+std::unique_ptr<mlir::Pass> createGlobalBlockAddressesPass();
 
 } // namespace cir
 

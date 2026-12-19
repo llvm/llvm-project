@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "clang/CIR/Dialect/Analysis/CIRBlockAddressAnalysis.h"
+#include "mlir/Pass/Pass.h"
 
 using namespace cir;
 
@@ -41,4 +42,29 @@ FuncBlockAddresses::FuncBlockAddresses(FuncOp func) {
     });
   });
   labels.insert_range(opLabels);
+}
+
+namespace {
+
+struct GlobalBlockAddressesPass
+    : mlir::PassWrapper<GlobalBlockAddressesPass,
+                        mlir::OperationPass<mlir::ModuleOp>> {
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(GlobalBlockAddressesPass)
+
+  llvm::StringRef getArgument() const final {
+    return "cir-global-block-addresses";
+  }
+  llvm::StringRef getDescription() const final {
+    return "Compute the labels whose address a global takes";
+  }
+  void runOnOperation() override {
+    getAnalysis<GlobalBlockAddresses>();
+    markAllAnalysesPreserved();
+  }
+};
+
+} // namespace
+
+std::unique_ptr<mlir::Pass> cir::createGlobalBlockAddressesPass() {
+  return std::make_unique<GlobalBlockAddressesPass>();
 }

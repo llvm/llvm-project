@@ -11,5 +11,6 @@ add_clang_library(MLIRCIRAnalysis
   MLIRIR
   MLIRAnalysisBase
   MLIRControlFlowInterfaces
+  MLIRPass
   MLIRSideEffectInterfaces
 )

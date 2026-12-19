@@ -13,6 +13,8 @@
 #include "mlir/IR/MLIRContext.h"
 #include "mlir/IR/OwningOpRef.h"
 #include "mlir/Parser/Parser.h"
+#include "mlir/Pass/Pass.h"
+#include "mlir/Pass/PassManager.h"
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/ExprCXX.h"
 #include "clang/Basic/DiagnosticCodeGen.h"
@@ -20,6 +22,7 @@
 #include "clang/Basic/DiagnosticSema.h"
 #include "clang/CIR/CIRGenerator.h"
 #include "clang/CIR/CIRToCIRPasses.h"
+#include "clang/CIR/Dialect/Analysis/CIRBlockAddressAnalysis.h"
 #include "clang/CIR/Dialect/Analysis/CIRFunctionExitAnalysis.h"
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
 #include "clang/CIR/InitAllDialects.h"
@@ -284,8 +287,67 @@ static unsigned getFalloffKind(cir::FuncOp func) {
   return diag::FalloffFunctionKind::Function;
 }
 
-/// Issue -Wreturn-type from ClangIR's function exit analysis.
-static void issueReturnTypeWarnings(CompilerInstance &ci, CIRGenerator &gen) {
+/// Runs `funcPass`, the analysis behind one family of analysis-based
+/// warnings, on every function of `module`.
+///
+/// The functions run in parallel when the context allows threads, each with its
+/// own analysis cache; a module pass first caches the module analyses that
+/// function analyses read. The passes only read the module, so it is not
+/// verified again. Clang diagnostics are not thread-safe, so the pass records
+/// its results and the caller reports them after the run.
+static mlir::LogicalResult
+runAnalysisWarningPass(mlir::ModuleOp module,
+                       std::unique_ptr<mlir::Pass> funcPass) {
+  mlir::PassManager pm(module.getContext());
+  pm.addPass(createGlobalBlockAddressesPass());
+  pm.addNestedPass<cir::FuncOp>(std::move(funcPass));
+  pm.enableVerifier(false);
+  // Fails only when clang did not register the options.
+  (void)mlir::applyPassManagerCLOptions(pm);
+  return pm.run(module);
+}
+
+namespace {
+
+/// Classifies how control can leave the functions -Wreturn-type checks. Each
+/// selected function has a slot in `results`, fixed before the pass manager
+/// runs; an instance writes only the slots of the functions it runs on, so
+/// instances running in parallel share no mutable state.
+class ReturnTypeWarningsPass
+    : public mlir::PassWrapper<ReturnTypeWarningsPass,
+                               mlir::OperationPass<cir::FuncOp>> {
+public:
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(ReturnTypeWarningsPass)
+
+  ReturnTypeWarningsPass(const llvm::DenseMap<cir::FuncOp, unsigned> &slots,
+                         llvm::MutableArrayRef<FunctionExitResult> results)
+      : slots(&slots), results(results) {}
+
+  llvm::StringRef getArgument() const final {
+    return "cir-return-type-warnings";
+  }
+  llvm::StringRef getDescription() const final {
+    return "Analyze the functions -Wreturn-type checks";
+  }
+
+  void runOnOperation() override {
+    auto it = slots->find(getOperation());
+    if (it != slots->end())
+      results[it->second] = getAnalysis<FunctionExitAnalysis>().getResult();
+    markAllAnalysesPreserved();
+  }
+
+private:
+  const llvm::DenseMap<cir::FuncOp, unsigned> *slots;
+  llvm::MutableArrayRef<FunctionExitResult> results;
+};
+
+} // namespace
+
+/// Issue -Wreturn-type from ClangIR's function exit analysis. Fails if the pass
+/// manager does.
+static mlir::LogicalResult issueReturnTypeWarnings(CompilerInstance &ci,
+                                                   CIRGenerator &gen) {
   llvm::TimeTraceScope scope("ClangIR return-type warnings");
   DiagnosticsEngine &diags = ci.getDiagnostics();
   const LangOptions &langOpts = ci.getLangOpts();
@@ -298,9 +360,10 @@ static void issueReturnTypeWarnings(CompilerInstance &ci, CIRGenerator &gen) {
 
   // Like Sema, analyze only the functions that can get the warning. A
   // constructor or destructor may have several CIR functions, so only the
-  // first one is analyzed.
+  // first one is analyzed. Decl lookup and diagnostic state are read here,
+  // before the pass manager runs.
   mlir::ModuleOp module = gen.getModule();
-  llvm::SmallVector<cir::FuncOp> funcs;
+  llvm::DenseMap<cir::FuncOp, unsigned> slots;
   llvm::SmallVector<const FunctionDecl *> decls;
   llvm::SmallPtrSet<const FunctionDecl *, 8> seen;
   for (cir::FuncOp func : module.getOps<cir::FuncOp>()) {
@@ -311,12 +374,17 @@ static void issueReturnTypeWarnings(CompilerInstance &ci, CIRGenerator &gen) {
     if (!fd || diags.isIgnored(getDiagID(func, fd), fd->getLocation()) ||
         endsInThrowingCall(fd) || !seen.insert(fd).second)
       continue;
-    funcs.push_back(func);
+    slots.try_emplace(func, decls.size());
     decls.push_back(fd);
   }
+  if (decls.empty())
+    return mlir::success();
 
-  llvm::SmallVector<FunctionExitResult> results =
-      analyzeFunctionExits(module, funcs);
+  llvm::SmallVector<FunctionExitResult> results(decls.size());
+  if (mlir::failed(runAnalysisWarningPass(
+          module, std::make_unique<ReturnTypeWarningsPass>(slots, results))))
+    return mlir::failure();
+
   for (auto [fd, result] : llvm::zip_equal(decls, results)) {
     if (!result.mayReachEndWithoutValue())
       continue;
@@ -333,6 +401,7 @@ static void issueReturnTypeWarnings(CompilerInstance &ci, CIRGenerator &gen) {
                        : diag::note_template_member_function_here)
           << fd;
   }
+  return mlir::success();
 }
 
 class CIRGenConsumer : public clang::SemaConsumer {
@@ -429,11 +498,18 @@ public:
       }
     }
 
-    // The analysis needs CIRGen output, before passes rewrite it. Like a Sema
-    // error, a warning promoted to an error stops compilation here.
+    // The analyses need CIRGen output, before passes rewrite it, and run even
+    // with -clangir-disable-passes. Each warning family runs its own pass
+    // manager and reports right after it, so analyses cached in one run are
+    // not shared with the next. Like a Sema error, a warning promoted to an
+    // error stops compilation before the next family.
     if (IssuedAnalysisWarnings.contains(ClangIRAnalysisWarning::ReturnType) &&
         !CI.getDiagnostics().hasErrorOccurred()) {
-      issueReturnTypeWarnings(CI, *Gen);
+      if (mlir::failed(issueReturnTypeWarnings(CI, *Gen))) {
+        if (!CI.getDiagnostics().hasErrorOccurred())
+          CI.getDiagnostics().Report(diag::err_cir_analysis_warnings_failed);
+        return;
+      }
       if (CI.getDiagnostics().hasErrorOccurred())
         return;
     }
