@@ -89,6 +89,14 @@ def: Flag<["-"], "x">,
   Alias<no_lldbinit>,
   HelpText<"Alias for --no-lldbinit">;
 
+def quiet: F<"quiet">,
+  HelpText<"Do not show lldb-dap's own messages in the debug console, such "
+    "as the welcome, the program's introduction and the commands it runs. A "
+    "command that fails is still shown.">;
+def: Flag<["-"], "q">,
+  Alias<quiet>,
+  HelpText<"Alias for --quiet">;
+
 def connection_timeout: S<"connection-timeout">,
   MetaVarName<"<timeout>">,
   HelpText<"When using --connection, the number of seconds to wait for new "
