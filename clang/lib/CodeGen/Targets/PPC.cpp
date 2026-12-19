@@ -474,13 +474,15 @@ ABIArgInfo PPC32_SVR4_ABIInfo::classifyComplexType(QualType Ty) const {
   return ABIArgInfo::getDirect(llvm::ArrayType::get(I32, Size / GPRBits));
 }
 
-// An AltiVec vector is passed in a vector register, or on the stack once those
-// run out, and never uses a GPR.
+// An AltiVec or VSX vector is passed in a vector register, or on the stack
+// once those run out, and never uses a GPR. Vectors of 64-bit elements are
+// legal only with VSX.
 bool PPC32_SVR4_ABIInfo::isPassedInVectorRegister(QualType Ty) const {
   const auto *VT = Ty->getAs<VectorType>();
   return VT && getContext().getTypeSize(Ty) == 128 &&
-         getContext().getTypeSize(VT->getElementType()) <= 32 &&
-         getTarget().hasFeature("altivec");
+         getTarget().hasFeature("altivec") &&
+         (getContext().getTypeSize(VT->getElementType()) <= 32 ||
+          getTarget().hasFeature("vsx"));
 }
 
 ABIArgInfo PPC32_SVR4_ABIInfo::classifyArgumentType(QualType Ty,
