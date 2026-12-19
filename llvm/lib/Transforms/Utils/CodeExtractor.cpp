@@ -80,7 +80,8 @@ AggregateArgsOpt("aggregate-extracted-args", cl::Hidden,
 /// Test whether a block is valid for extraction.
 static bool isBlockValidForExtraction(const BasicBlock &BB,
                                       const SetVector<BasicBlock *> &Result,
-                                      bool AllowVarArgs, bool AllowAlloca) {
+                                      bool AllowVarArgs, bool AllowAlloca,
+                                      const BasicBlock *UnwindDest = nullptr) {
   // taking the address of a basic block moved to another function is illegal
   if (BB.hasAddressTaken())
     return false;
@@ -119,7 +120,7 @@ static bool isBlockValidForExtraction(const BasicBlock &BB,
       // Unwind destination (either a landingpad, catchswitch, or cleanuppad)
       // must be a part of the subgraph which is being extracted.
       if (auto *UBB = II->getUnwindDest())
-        if (!Result.count(UBB))
+        if (!Result.count(UBB) && UBB != UnwindDest)
           return false;
       continue;
     }
@@ -200,8 +201,9 @@ static bool isBlockValidForExtraction(const BasicBlock &BB,
 
 /// Build a set of blocks to extract if the input blocks are viable.
 static SetVector<BasicBlock *>
-buildExtractionBlockSet(ArrayRef<BasicBlock *> BBs, DominatorTree *DT,
-                        bool AllowVarArgs, bool AllowAlloca) {
+buildExtractionBlockSet(ArrayRef<BasicBlock *> BBs, const DominatorTree *DT,
+                        bool AllowVarArgs, bool AllowAlloca,
+                        const BasicBlock *UnwindDest = nullptr) {
   assert(!BBs.empty() && "The set of blocks to extract must be non-empty");
   SetVector<BasicBlock *> Result;
 
@@ -220,7 +222,8 @@ buildExtractionBlockSet(ArrayRef<BasicBlock *> BBs, DominatorTree *DT,
                     << '\n');
 
   for (auto *BB : Result) {
-    if (!isBlockValidForExtraction(*BB, Result, AllowVarArgs, AllowAlloca))
+    if (!isBlockValidForExtraction(*BB, Result, AllowVarArgs, AllowAlloca,
+                                   UnwindDest))
       return {};
 
     // Make sure that the first block is not a landing pad.
@@ -246,6 +249,15 @@ buildExtractionBlockSet(ArrayRef<BasicBlock *> BBs, DominatorTree *DT,
   }
 
   return Result;
+}
+
+bool CodeExtractor::isEligibleRegion(ArrayRef<BasicBlock *> BBs,
+                                     const DominatorTree *DT, bool AllowVarArgs,
+                                     bool AllowAlloca,
+                                     const BasicBlock *UnwindDest) {
+  return !buildExtractionBlockSet(BBs, DT, AllowVarArgs, AllowAlloca,
+                                  UnwindDest)
+              .empty();
 }
 
 /// isAlignmentPreservedForAddrCast - Return true if the cast operation

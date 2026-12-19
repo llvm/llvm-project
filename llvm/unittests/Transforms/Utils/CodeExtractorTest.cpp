@@ -482,6 +482,47 @@ TEST(CodeExtractor, StoreOutputInvokeResultInExitStub) {
   EXPECT_FALSE(verifyFunction(*Func));
 }
 
+TEST(CodeExtractor, IsEligibleRegionUnwindDest) {
+  LLVMContext Ctx;
+  SMDiagnostic Err;
+  std::unique_ptr<Module> M(parseAssemblyString(R"ir(
+    declare void @bar()
+    declare i32 @__gxx_personality_v0(...)
+
+    define void @foo(i1 %c) personality ptr @__gxx_personality_v0 {
+    entry:
+      br i1 %c, label %region, label %exit
+
+    region:
+      invoke void @bar()
+              to label %exit unwind label %lpad
+
+    exit:
+      ret void
+
+    lpad:
+      %lp = landingpad { ptr, i32 }
+              cleanup
+      resume { ptr, i32 } %lp
+    }
+  )ir",
+                                                Err, Ctx));
+  ASSERT_TRUE(M);
+
+  Function *Func = M->getFunction("foo");
+  DominatorTree DT(*Func);
+  SmallVector<BasicBlock *, 1> Blocks{getBlockByName(Func, "region")};
+  BasicBlock *LPad = getBlockByName(Func, "lpad");
+
+  // An invoke may unwind out of the blocks only to the block given.
+  EXPECT_FALSE(CodeExtractor::isEligibleRegion(Blocks, &DT, false, false,
+                                               /*UnwindDest=*/nullptr));
+  EXPECT_TRUE(CodeExtractor::isEligibleRegion(Blocks, &DT, false, false, LPad));
+  EXPECT_FALSE(CodeExtractor::isEligibleRegion(Blocks, &DT, false, false,
+                                               getBlockByName(Func, "exit")));
+  EXPECT_FALSE(CodeExtractor(Blocks, &DT).isEligible());
+}
+
 TEST(CodeExtractor, ExtractAndInvalidateAssumptionCache) {
   LLVMContext Ctx;
   SMDiagnostic Err;
