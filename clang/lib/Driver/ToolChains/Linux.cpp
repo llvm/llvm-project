@@ -919,13 +919,26 @@ void Linux::addOffloadRTLibs(unsigned ActiveKinds, const ArgList &Args,
                    options::OPT_fno_offload_via_llvm, false))
     return;
 
+  // Debian multiarch packages install libamdhip64.so under
+  // <rocm>/lib/<multiarch-triple>/ instead of <rocm>/lib/. Use that directory
+  // when the library exists there, so the library path, -L and -rpath point
+  // to a real file.
+  SmallString<0> HIPLibPath;
   llvm::SmallVector<std::pair<StringRef, StringRef>> Libraries;
-  if (ActiveKinds & Action::OFK_HIP)
-    Libraries.emplace_back(RocmInstallation->getLibPath(), "libamdhip64.so");
-  else if ((ActiveKinds & Action::OFK_SYCL) &&
-           !Args.hasArg(options::OPT_nolibsycl))
+  if (ActiveKinds & Action::OFK_HIP) {
+    HIPLibPath = RocmInstallation->getLibPath();
+    std::string MultiarchTriple =
+        getMultiarchTriple(getDriver(), getTriple(), getDriver().SysRoot);
+    SmallString<0> MultiarchProbe = HIPLibPath;
+    llvm::sys::path::append(MultiarchProbe, MultiarchTriple, "libamdhip64.so");
+    if (getVFS().exists(MultiarchProbe))
+      llvm::sys::path::append(HIPLibPath, MultiarchTriple);
+    Libraries.emplace_back(HIPLibPath, "libamdhip64.so");
+  } else if ((ActiveKinds & Action::OFK_SYCL) &&
+             !Args.hasArg(options::OPT_nolibsycl)) {
     Libraries.emplace_back(SYCLInstallation->getSYCLRTLibPath(),
                            "libLLVMSYCL.so");
+  }
 
   for (auto [Path, Library] : Libraries) {
     if (Args.hasFlag(options::OPT_frtlib_add_rpath,
@@ -942,8 +955,7 @@ void Linux::addOffloadRTLibs(unsigned ActiveKinds, const ArgList &Args,
 
   // FIXME: The ROCm builds implicitly depends on this being present.
   if (ActiveKinds & Action::OFK_HIP)
-    CmdArgs.push_back(
-        Args.MakeArgString(StringRef("-L") + RocmInstallation->getLibPath()));
+    CmdArgs.push_back(Args.MakeArgString(StringRef("-L") + HIPLibPath));
 
   // For HIP device PGO, link clang_rt.profile_rocm when available. It is a
   // self-contained superset of clang_rt.profile, emitted first so the base
