@@ -51,11 +51,11 @@ define amdgpu_kernel void @ds2align1(ptr addrspace(3) %in, ptr addrspace(3) %out
 ; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s1, v0
 ; ALIGNED-GISEL-NEXT:    s_lshl_b32 s1, s1, 8
 ; ALIGNED-GISEL-NEXT:    s_or_b32 s0, s1, s0
-; ALIGNED-GISEL-NEXT:    s_and_b32 s1, 0xffff, s0
+; ALIGNED-GISEL-NEXT:    s_and_b32 s1, 0xffff, s1
+; ALIGNED-GISEL-NEXT:    s_lshr_b32 s1, s1, 8
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s0
-; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s1, 8
 ; ALIGNED-GISEL-NEXT:    ds_write_b8 v2, v0
-; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s0
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s1
 ; ALIGNED-GISEL-NEXT:    ds_write_b8 v2, v0 offset:1
 ; ALIGNED-GISEL-NEXT:    s_endpgm
 ;
@@ -132,18 +132,19 @@ define amdgpu_kernel void @ds4align1(ptr addrspace(3) %in, ptr addrspace(3) %out
 ; ALIGNED-GISEL-NEXT:    s_lshl_b32 s4, s4, 24
 ; ALIGNED-GISEL-NEXT:    s_lshl_b32 s3, s3, 16
 ; ALIGNED-GISEL-NEXT:    s_or_b32 s0, s2, s0
-; ALIGNED-GISEL-NEXT:    s_or_b32 s2, s4, s3
-; ALIGNED-GISEL-NEXT:    s_or_b32 s0, s2, s0
-; ALIGNED-GISEL-NEXT:    s_and_b32 s2, 0xffff, s0
+; ALIGNED-GISEL-NEXT:    s_or_b32 s3, s4, s3
+; ALIGNED-GISEL-NEXT:    s_or_b32 s0, s3, s0
+; ALIGNED-GISEL-NEXT:    s_and_b32 s2, 0xffff, s2
 ; ALIGNED-GISEL-NEXT:    s_lshr_b32 s2, s2, 8
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s0
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v1, s1
-; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s0, 24
 ; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0
-; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v2, s2
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s2
+; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0 offset:1
+; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s4, 24
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s3
 ; ALIGNED-GISEL-NEXT:    ds_write_b8_d16_hi v1, v0 offset:2
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s0
-; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v2 offset:1
 ; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0 offset:3
 ; ALIGNED-GISEL-NEXT:    s_endpgm
 ;
@@ -191,8 +192,9 @@ define amdgpu_kernel void @ds4align2(ptr addrspace(3) %in, ptr addrspace(3) %out
 ; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s1, v0
 ; ALIGNED-GISEL-NEXT:    s_lshl_b32 s1, s1, 16
 ; ALIGNED-GISEL-NEXT:    s_or_b32 s0, s1, s0
-; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s0
-; ALIGNED-GISEL-NEXT:    ds_write_b16 v2, v0
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v1, s0
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s1
+; ALIGNED-GISEL-NEXT:    ds_write_b16 v2, v1
 ; ALIGNED-GISEL-NEXT:    ds_write_b16_d16_hi v2, v0 offset:2
 ; ALIGNED-GISEL-NEXT:    s_endpgm
 ;
@@ -272,50 +274,52 @@ define amdgpu_kernel void @ds8align1(ptr addrspace(3) %in, ptr addrspace(3) %out
 ; ALIGNED-GISEL-NEXT:    ds_read_u8 v0, v0 offset:7
 ; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(6)
 ; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s2, v2
+; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(5)
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s3, v3
+; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(4)
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s4, v4
 ; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s0, v1
 ; ALIGNED-GISEL-NEXT:    s_lshl_b32 s2, s2, 8
-; ALIGNED-GISEL-NEXT:    s_or_b32 s0, s2, s0
-; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(5)
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s2, v3
-; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(4)
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s3, v4
-; ALIGNED-GISEL-NEXT:    s_lshl_b32 s3, s3, 24
-; ALIGNED-GISEL-NEXT:    s_lshl_b32 s2, s2, 16
-; ALIGNED-GISEL-NEXT:    s_or_b32 s2, s3, s2
-; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(2)
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s3, v6
-; ALIGNED-GISEL-NEXT:    s_or_b32 s0, s2, s0
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s2, v5
-; ALIGNED-GISEL-NEXT:    s_lshl_b32 s3, s3, 8
-; ALIGNED-GISEL-NEXT:    s_or_b32 s2, s3, s2
-; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(1)
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s3, v7
-; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s4, v0
 ; ALIGNED-GISEL-NEXT:    s_lshl_b32 s4, s4, 24
 ; ALIGNED-GISEL-NEXT:    s_lshl_b32 s3, s3, 16
+; ALIGNED-GISEL-NEXT:    s_or_b32 s0, s2, s0
 ; ALIGNED-GISEL-NEXT:    s_or_b32 s3, s4, s3
-; ALIGNED-GISEL-NEXT:    s_or_b32 s2, s3, s2
-; ALIGNED-GISEL-NEXT:    s_and_b32 s3, 0xffff, s0
+; ALIGNED-GISEL-NEXT:    s_or_b32 s0, s3, s0
+; ALIGNED-GISEL-NEXT:    s_and_b32 s2, 0xffff, s2
+; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(2)
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s6, v6
+; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(1)
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s7, v7
+; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s8, v0
+; ALIGNED-GISEL-NEXT:    s_lshr_b32 s2, s2, 8
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s0
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v1, s1
-; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s0, 24
-; ALIGNED-GISEL-NEXT:    s_lshr_b32 s3, s3, 8
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s5, v5
+; ALIGNED-GISEL-NEXT:    s_lshl_b32 s6, s6, 8
+; ALIGNED-GISEL-NEXT:    s_lshl_b32 s8, s8, 24
+; ALIGNED-GISEL-NEXT:    s_lshl_b32 s7, s7, 16
 ; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s2
+; ALIGNED-GISEL-NEXT:    s_or_b32 s5, s6, s5
+; ALIGNED-GISEL-NEXT:    s_or_b32 s7, s8, s7
+; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0 offset:1
+; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s4, 24
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s3
+; ALIGNED-GISEL-NEXT:    s_or_b32 s5, s7, s5
 ; ALIGNED-GISEL-NEXT:    ds_write_b8_d16_hi v1, v0 offset:2
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s0
-; ALIGNED-GISEL-NEXT:    s_and_b32 s0, 0xffff, s2
-; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v2, s3
-; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s0, 8
-; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v2 offset:1
+; ALIGNED-GISEL-NEXT:    s_and_b32 s0, 0xffff, s6
 ; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0 offset:3
-; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s2
-; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v2, s0
-; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s2, 24
+; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s0, 8
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s5
 ; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0 offset:4
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s0
+; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0 offset:5
+; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s8, 24
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s7
 ; ALIGNED-GISEL-NEXT:    ds_write_b8_d16_hi v1, v0 offset:6
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s0
-; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v2 offset:5
 ; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0 offset:7
 ; ALIGNED-GISEL-NEXT:    s_endpgm
 ;
@@ -371,16 +375,18 @@ define amdgpu_kernel void @ds8align2(ptr addrspace(3) %in, ptr addrspace(3) %out
 ; ALIGNED-GISEL-NEXT:    s_lshl_b32 s2, s2, 16
 ; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
 ; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s4, v0
+; ALIGNED-GISEL-NEXT:    s_or_b32 s0, s2, s0
 ; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s3, v3
 ; ALIGNED-GISEL-NEXT:    s_lshl_b32 s4, s4, 16
-; ALIGNED-GISEL-NEXT:    s_or_b32 s0, s2, s0
-; ALIGNED-GISEL-NEXT:    s_or_b32 s2, s4, s3
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s0
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v1, s1
+; ALIGNED-GISEL-NEXT:    s_or_b32 s3, s4, s3
 ; ALIGNED-GISEL-NEXT:    ds_write_b16 v1, v0
-; ALIGNED-GISEL-NEXT:    ds_write_b16_d16_hi v1, v0 offset:2
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s2
+; ALIGNED-GISEL-NEXT:    ds_write_b16_d16_hi v1, v0 offset:2
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s3
 ; ALIGNED-GISEL-NEXT:    ds_write_b16 v1, v0 offset:4
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s4
 ; ALIGNED-GISEL-NEXT:    ds_write_b16_d16_hi v1, v0 offset:6
 ; ALIGNED-GISEL-NEXT:    s_endpgm
 ;
@@ -481,79 +487,82 @@ define amdgpu_kernel void @ds12align1(ptr addrspace(3) %in, ptr addrspace(3) %ou
 ; ALIGNED-GISEL-NEXT:    ds_read_u8 v6, v0 offset:5
 ; ALIGNED-GISEL-NEXT:    ds_read_u8 v7, v0 offset:6
 ; ALIGNED-GISEL-NEXT:    ds_read_u8 v8, v0 offset:7
+; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(7)
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s0, v1
 ; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(6)
 ; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s0, v1
-; ALIGNED-GISEL-NEXT:    s_lshl_b32 s2, s2, 8
-; ALIGNED-GISEL-NEXT:    s_or_b32 s0, s2, s0
 ; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(5)
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s2, v3
-; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(4)
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s3, v4
-; ALIGNED-GISEL-NEXT:    s_lshl_b32 s3, s3, 24
-; ALIGNED-GISEL-NEXT:    s_lshl_b32 s2, s2, 16
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s3, v3
 ; ALIGNED-GISEL-NEXT:    ds_read_u8 v1, v0 offset:8
 ; ALIGNED-GISEL-NEXT:    ds_read_u8 v2, v0 offset:9
-; ALIGNED-GISEL-NEXT:    s_or_b32 s2, s3, s2
-; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(4)
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s3, v6
-; ALIGNED-GISEL-NEXT:    s_or_b32 s0, s2, s0
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s2, v5
-; ALIGNED-GISEL-NEXT:    s_lshl_b32 s3, s3, 8
 ; ALIGNED-GISEL-NEXT:    ds_read_u8 v3, v0 offset:10
 ; ALIGNED-GISEL-NEXT:    ds_read_u8 v0, v0 offset:11
-; ALIGNED-GISEL-NEXT:    s_or_b32 s2, s3, s2
-; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(5)
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s3, v7
-; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(4)
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s4, v8
+; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(8)
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s4, v4
+; ALIGNED-GISEL-NEXT:    s_lshl_b32 s2, s2, 8
 ; ALIGNED-GISEL-NEXT:    s_lshl_b32 s4, s4, 24
 ; ALIGNED-GISEL-NEXT:    s_lshl_b32 s3, s3, 16
+; ALIGNED-GISEL-NEXT:    s_or_b32 s0, s2, s0
 ; ALIGNED-GISEL-NEXT:    s_or_b32 s3, s4, s3
-; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(2)
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s4, v2
-; ALIGNED-GISEL-NEXT:    s_or_b32 s2, s3, s2
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s3, v1
-; ALIGNED-GISEL-NEXT:    s_lshl_b32 s4, s4, 8
-; ALIGNED-GISEL-NEXT:    s_or_b32 s3, s4, s3
-; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(1)
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s4, v3
+; ALIGNED-GISEL-NEXT:    s_or_b32 s0, s3, s0
+; ALIGNED-GISEL-NEXT:    s_and_b32 s2, 0xffff, s2
+; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(6)
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s6, v6
+; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(5)
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s7, v7
+; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(4)
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s8, v8
+; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(3)
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s9, v1
 ; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s5, v0
-; ALIGNED-GISEL-NEXT:    s_lshl_b32 s5, s5, 24
-; ALIGNED-GISEL-NEXT:    s_lshl_b32 s4, s4, 16
-; ALIGNED-GISEL-NEXT:    s_or_b32 s4, s5, s4
-; ALIGNED-GISEL-NEXT:    s_or_b32 s3, s4, s3
-; ALIGNED-GISEL-NEXT:    s_and_b32 s4, 0xffff, s0
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s12, v0
+; ALIGNED-GISEL-NEXT:    s_lshr_b32 s2, s2, 8
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s0
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v1, s1
-; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s0, 24
-; ALIGNED-GISEL-NEXT:    s_lshr_b32 s4, s4, 8
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s5, v5
+; ALIGNED-GISEL-NEXT:    s_lshl_b32 s6, s6, 8
+; ALIGNED-GISEL-NEXT:    s_lshl_b32 s8, s8, 24
+; ALIGNED-GISEL-NEXT:    s_lshl_b32 s7, s7, 16
 ; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s2
+; ALIGNED-GISEL-NEXT:    s_or_b32 s5, s6, s5
+; ALIGNED-GISEL-NEXT:    s_or_b32 s7, s8, s7
+; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0 offset:1
+; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s4, 24
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s3
+; ALIGNED-GISEL-NEXT:    s_or_b32 s5, s7, s5
 ; ALIGNED-GISEL-NEXT:    ds_write_b8_d16_hi v1, v0 offset:2
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s0
-; ALIGNED-GISEL-NEXT:    s_and_b32 s0, 0xffff, s2
-; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v2, s4
-; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s0, 8
-; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v2 offset:1
+; ALIGNED-GISEL-NEXT:    s_and_b32 s0, 0xffff, s6
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s10, v2
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s11, v3
 ; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0 offset:3
-; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s2
-; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v2, s0
-; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s2, 24
+; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s0, 8
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s5
+; ALIGNED-GISEL-NEXT:    s_lshl_b32 s10, s10, 8
+; ALIGNED-GISEL-NEXT:    s_lshl_b32 s12, s12, 24
+; ALIGNED-GISEL-NEXT:    s_lshl_b32 s11, s11, 16
 ; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0 offset:4
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s0
+; ALIGNED-GISEL-NEXT:    s_or_b32 s9, s10, s9
+; ALIGNED-GISEL-NEXT:    s_or_b32 s11, s12, s11
+; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0 offset:5
+; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s8, 24
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s7
+; ALIGNED-GISEL-NEXT:    s_or_b32 s9, s11, s9
 ; ALIGNED-GISEL-NEXT:    ds_write_b8_d16_hi v1, v0 offset:6
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s0
-; ALIGNED-GISEL-NEXT:    s_and_b32 s0, 0xffff, s3
-; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s0, 8
-; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v2 offset:5
+; ALIGNED-GISEL-NEXT:    s_and_b32 s0, 0xffff, s10
 ; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0 offset:7
-; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s3
-; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v2, s0
-; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s3, 24
+; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s0, 8
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s9
 ; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0 offset:8
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s0
+; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0 offset:9
+; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s12, 24
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s11
 ; ALIGNED-GISEL-NEXT:    ds_write_b8_d16_hi v1, v0 offset:10
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s0
-; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v2 offset:9
 ; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0 offset:11
 ; ALIGNED-GISEL-NEXT:    s_endpgm
 ;
@@ -612,27 +621,30 @@ define amdgpu_kernel void @ds12align2(ptr addrspace(3) %in, ptr addrspace(3) %ou
 ; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(4)
 ; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s2, v2
 ; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s0, v1
+; ALIGNED-GISEL-NEXT:    s_lshl_b32 s2, s2, 16
 ; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(2)
 ; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s4, v4
-; ALIGNED-GISEL-NEXT:    s_lshl_b32 s2, s2, 16
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s3, v3
 ; ALIGNED-GISEL-NEXT:    s_or_b32 s0, s2, s0
-; ALIGNED-GISEL-NEXT:    s_lshl_b32 s2, s4, 16
-; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s4, v0
-; ALIGNED-GISEL-NEXT:    s_or_b32 s2, s2, s3
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s3, v5
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s3, v3
 ; ALIGNED-GISEL-NEXT:    s_lshl_b32 s4, s4, 16
+; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s6, v0
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s0
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v1, s1
 ; ALIGNED-GISEL-NEXT:    s_or_b32 s3, s4, s3
 ; ALIGNED-GISEL-NEXT:    ds_write_b16 v1, v0
-; ALIGNED-GISEL-NEXT:    ds_write_b16_d16_hi v1, v0 offset:2
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s2
-; ALIGNED-GISEL-NEXT:    ds_write_b16 v1, v0 offset:4
-; ALIGNED-GISEL-NEXT:    ds_write_b16_d16_hi v1, v0 offset:6
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s5, v5
+; ALIGNED-GISEL-NEXT:    s_lshl_b32 s6, s6, 16
+; ALIGNED-GISEL-NEXT:    ds_write_b16_d16_hi v1, v0 offset:2
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s3
+; ALIGNED-GISEL-NEXT:    s_or_b32 s5, s6, s5
+; ALIGNED-GISEL-NEXT:    ds_write_b16 v1, v0 offset:4
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s4
+; ALIGNED-GISEL-NEXT:    ds_write_b16_d16_hi v1, v0 offset:6
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s5
 ; ALIGNED-GISEL-NEXT:    ds_write_b16 v1, v0 offset:8
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s6
 ; ALIGNED-GISEL-NEXT:    ds_write_b16_d16_hi v1, v0 offset:10
 ; ALIGNED-GISEL-NEXT:    s_endpgm
 ;
@@ -826,31 +838,20 @@ define amdgpu_kernel void @ds16align1(ptr addrspace(3) %in, ptr addrspace(3) %ou
 ; ALIGNED-GISEL-NEXT:    ds_read_u8 v6, v0 offset:5
 ; ALIGNED-GISEL-NEXT:    ds_read_u8 v7, v0 offset:6
 ; ALIGNED-GISEL-NEXT:    ds_read_u8 v8, v0 offset:7
+; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(7)
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s0, v1
 ; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(6)
 ; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s0, v1
-; ALIGNED-GISEL-NEXT:    s_lshl_b32 s2, s2, 8
-; ALIGNED-GISEL-NEXT:    s_or_b32 s0, s2, s0
 ; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(5)
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s2, v3
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s3, v3
 ; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(4)
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s3, v4
-; ALIGNED-GISEL-NEXT:    s_lshl_b32 s3, s3, 24
-; ALIGNED-GISEL-NEXT:    s_lshl_b32 s2, s2, 16
-; ALIGNED-GISEL-NEXT:    s_or_b32 s2, s3, s2
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s4, v4
+; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(3)
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s5, v5
 ; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(2)
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s3, v6
-; ALIGNED-GISEL-NEXT:    s_or_b32 s0, s2, s0
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s2, v5
-; ALIGNED-GISEL-NEXT:    s_lshl_b32 s3, s3, 8
-; ALIGNED-GISEL-NEXT:    s_or_b32 s2, s3, s2
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s6, v6
 ; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(1)
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s3, v7
-; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s4, v8
-; ALIGNED-GISEL-NEXT:    s_lshl_b32 s4, s4, 24
-; ALIGNED-GISEL-NEXT:    s_lshl_b32 s3, s3, 16
-; ALIGNED-GISEL-NEXT:    s_or_b32 s3, s4, s3
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s7, v7
 ; ALIGNED-GISEL-NEXT:    ds_read_u8 v1, v0 offset:8
 ; ALIGNED-GISEL-NEXT:    ds_read_u8 v2, v0 offset:9
 ; ALIGNED-GISEL-NEXT:    ds_read_u8 v3, v0 offset:10
@@ -859,73 +860,86 @@ define amdgpu_kernel void @ds16align1(ptr addrspace(3) %in, ptr addrspace(3) %ou
 ; ALIGNED-GISEL-NEXT:    ds_read_u8 v6, v0 offset:13
 ; ALIGNED-GISEL-NEXT:    ds_read_u8 v7, v0 offset:14
 ; ALIGNED-GISEL-NEXT:    ds_read_u8 v0, v0 offset:15
-; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(6)
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s4, v2
-; ALIGNED-GISEL-NEXT:    s_or_b32 s2, s3, s2
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s3, v1
-; ALIGNED-GISEL-NEXT:    s_lshl_b32 s4, s4, 8
+; ALIGNED-GISEL-NEXT:    s_lshl_b32 s2, s2, 8
+; ALIGNED-GISEL-NEXT:    s_lshl_b32 s4, s4, 24
+; ALIGNED-GISEL-NEXT:    s_lshl_b32 s3, s3, 16
+; ALIGNED-GISEL-NEXT:    s_or_b32 s0, s2, s0
 ; ALIGNED-GISEL-NEXT:    s_or_b32 s3, s4, s3
-; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(5)
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s4, v3
-; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(4)
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s5, v4
-; ALIGNED-GISEL-NEXT:    s_lshl_b32 s5, s5, 24
-; ALIGNED-GISEL-NEXT:    s_lshl_b32 s4, s4, 16
-; ALIGNED-GISEL-NEXT:    s_or_b32 s4, s5, s4
-; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(2)
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s5, v6
-; ALIGNED-GISEL-NEXT:    s_or_b32 s3, s4, s3
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s4, v5
-; ALIGNED-GISEL-NEXT:    s_lshl_b32 s5, s5, 8
-; ALIGNED-GISEL-NEXT:    s_or_b32 s4, s5, s4
-; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(1)
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s5, v7
+; ALIGNED-GISEL-NEXT:    s_or_b32 s0, s3, s0
+; ALIGNED-GISEL-NEXT:    s_and_b32 s2, 0xffff, s2
+; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(8)
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s8, v8
+; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(7)
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s9, v1
 ; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s6, v0
-; ALIGNED-GISEL-NEXT:    s_lshl_b32 s6, s6, 24
-; ALIGNED-GISEL-NEXT:    s_lshl_b32 s5, s5, 16
-; ALIGNED-GISEL-NEXT:    s_or_b32 s5, s6, s5
-; ALIGNED-GISEL-NEXT:    s_or_b32 s4, s5, s4
-; ALIGNED-GISEL-NEXT:    s_and_b32 s5, 0xffff, s0
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s16, v0
+; ALIGNED-GISEL-NEXT:    s_lshr_b32 s2, s2, 8
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s0
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v1, s1
-; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s0, 24
-; ALIGNED-GISEL-NEXT:    s_lshr_b32 s5, s5, 8
+; ALIGNED-GISEL-NEXT:    s_lshl_b32 s6, s6, 8
+; ALIGNED-GISEL-NEXT:    s_lshl_b32 s8, s8, 24
+; ALIGNED-GISEL-NEXT:    s_lshl_b32 s7, s7, 16
 ; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s2
+; ALIGNED-GISEL-NEXT:    s_or_b32 s5, s6, s5
+; ALIGNED-GISEL-NEXT:    s_or_b32 s7, s8, s7
+; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0 offset:1
+; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s4, 24
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s3
+; ALIGNED-GISEL-NEXT:    s_or_b32 s5, s7, s5
 ; ALIGNED-GISEL-NEXT:    ds_write_b8_d16_hi v1, v0 offset:2
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s0
-; ALIGNED-GISEL-NEXT:    s_and_b32 s0, 0xffff, s2
-; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v2, s5
-; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s0, 8
-; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v2 offset:1
+; ALIGNED-GISEL-NEXT:    s_and_b32 s0, 0xffff, s6
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s10, v2
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s11, v3
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s12, v4
 ; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0 offset:3
-; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s2
-; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v2, s0
-; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s2, 24
+; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s0, 8
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s5
+; ALIGNED-GISEL-NEXT:    s_lshl_b32 s10, s10, 8
+; ALIGNED-GISEL-NEXT:    s_lshl_b32 s12, s12, 24
+; ALIGNED-GISEL-NEXT:    s_lshl_b32 s11, s11, 16
 ; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0 offset:4
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s0
+; ALIGNED-GISEL-NEXT:    s_or_b32 s9, s10, s9
+; ALIGNED-GISEL-NEXT:    s_or_b32 s11, s12, s11
+; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0 offset:5
+; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s8, 24
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s7
+; ALIGNED-GISEL-NEXT:    s_or_b32 s9, s11, s9
 ; ALIGNED-GISEL-NEXT:    ds_write_b8_d16_hi v1, v0 offset:6
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s0
-; ALIGNED-GISEL-NEXT:    s_and_b32 s0, 0xffff, s3
-; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s0, 8
-; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v2 offset:5
+; ALIGNED-GISEL-NEXT:    s_and_b32 s0, 0xffff, s10
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s14, v6
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s15, v7
 ; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0 offset:7
-; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s3
-; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v2, s0
-; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s3, 24
+; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s0, 8
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s9
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s13, v5
+; ALIGNED-GISEL-NEXT:    s_lshl_b32 s14, s14, 8
+; ALIGNED-GISEL-NEXT:    s_lshl_b32 s16, s16, 24
+; ALIGNED-GISEL-NEXT:    s_lshl_b32 s15, s15, 16
 ; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0 offset:8
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s0
+; ALIGNED-GISEL-NEXT:    s_or_b32 s13, s14, s13
+; ALIGNED-GISEL-NEXT:    s_or_b32 s15, s16, s15
+; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0 offset:9
+; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s12, 24
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s11
+; ALIGNED-GISEL-NEXT:    s_or_b32 s13, s15, s13
 ; ALIGNED-GISEL-NEXT:    ds_write_b8_d16_hi v1, v0 offset:10
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s0
-; ALIGNED-GISEL-NEXT:    s_and_b32 s0, 0xffff, s4
-; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s0, 8
-; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v2 offset:9
+; ALIGNED-GISEL-NEXT:    s_and_b32 s0, 0xffff, s14
 ; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0 offset:11
-; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s4
-; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v2, s0
-; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s4, 24
+; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s0, 8
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s13
 ; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0 offset:12
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s0
+; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0 offset:13
+; ALIGNED-GISEL-NEXT:    s_lshr_b32 s0, s16, 24
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s15
 ; ALIGNED-GISEL-NEXT:    ds_write_b8_d16_hi v1, v0 offset:14
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s0
-; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v2 offset:13
 ; ALIGNED-GISEL-NEXT:    ds_write_b8 v1, v0 offset:15
 ; ALIGNED-GISEL-NEXT:    s_endpgm
 ;
@@ -990,34 +1004,37 @@ define amdgpu_kernel void @ds16align2(ptr addrspace(3) %in, ptr addrspace(3) %ou
 ; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s2, v2
 ; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s0, v1
 ; ALIGNED-GISEL-NEXT:    s_lshl_b32 s2, s2, 16
-; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(4)
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s3, v4
 ; ALIGNED-GISEL-NEXT:    s_or_b32 s0, s2, s0
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s2, v3
-; ALIGNED-GISEL-NEXT:    s_lshl_b32 s3, s3, 16
-; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(2)
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s4, v6
-; ALIGNED-GISEL-NEXT:    s_or_b32 s2, s3, s2
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s3, v5
+; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(4)
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s4, v4
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s3, v3
 ; ALIGNED-GISEL-NEXT:    s_lshl_b32 s4, s4, 16
 ; ALIGNED-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s5, v0
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s8, v0
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s0
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v1, s1
 ; ALIGNED-GISEL-NEXT:    s_or_b32 s3, s4, s3
-; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s4, v7
-; ALIGNED-GISEL-NEXT:    s_lshl_b32 s5, s5, 16
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s6, v6
 ; ALIGNED-GISEL-NEXT:    ds_write_b16 v1, v0
-; ALIGNED-GISEL-NEXT:    ds_write_b16_d16_hi v1, v0 offset:2
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s2
-; ALIGNED-GISEL-NEXT:    s_or_b32 s4, s5, s4
-; ALIGNED-GISEL-NEXT:    ds_write_b16 v1, v0 offset:4
-; ALIGNED-GISEL-NEXT:    ds_write_b16_d16_hi v1, v0 offset:6
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s5, v5
+; ALIGNED-GISEL-NEXT:    s_lshl_b32 s6, s6, 16
+; ALIGNED-GISEL-NEXT:    ds_write_b16_d16_hi v1, v0 offset:2
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s3
-; ALIGNED-GISEL-NEXT:    ds_write_b16 v1, v0 offset:8
-; ALIGNED-GISEL-NEXT:    ds_write_b16_d16_hi v1, v0 offset:10
+; ALIGNED-GISEL-NEXT:    s_or_b32 s5, s6, s5
+; ALIGNED-GISEL-NEXT:    ds_write_b16 v1, v0 offset:4
 ; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s4
+; ALIGNED-GISEL-NEXT:    v_readfirstlane_b32 s7, v7
+; ALIGNED-GISEL-NEXT:    s_lshl_b32 s8, s8, 16
+; ALIGNED-GISEL-NEXT:    ds_write_b16_d16_hi v1, v0 offset:6
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s5
+; ALIGNED-GISEL-NEXT:    s_or_b32 s7, s8, s7
+; ALIGNED-GISEL-NEXT:    ds_write_b16 v1, v0 offset:8
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s6
+; ALIGNED-GISEL-NEXT:    ds_write_b16_d16_hi v1, v0 offset:10
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s7
 ; ALIGNED-GISEL-NEXT:    ds_write_b16 v1, v0 offset:12
+; ALIGNED-GISEL-NEXT:    v_mov_b32_e32 v0, s8
 ; ALIGNED-GISEL-NEXT:    ds_write_b16_d16_hi v1, v0 offset:14
 ; ALIGNED-GISEL-NEXT:    s_endpgm
 ;

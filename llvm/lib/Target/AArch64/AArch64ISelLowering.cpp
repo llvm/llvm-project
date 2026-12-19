@@ -20798,6 +20798,33 @@ bool AArch64TargetLowering::isDesirableToCommuteXorWithShift(
   return false;
 }
 
+bool AArch64TargetLowering::isDesirableToCommuteXorWithShift(
+    const MachineInstr &MI) const {
+  assert(MI.getOpcode() == TargetOpcode::G_XOR && "Expected G_XOR");
+  const MachineRegisterInfo &MRI = MI.getMF()->getRegInfo();
+  const MachineInstr *Shift = MRI.getVRegDef(MI.getOperand(1).getReg());
+  assert((Shift->getOpcode() == TargetOpcode::G_SHL ||
+          Shift->getOpcode() == TargetOpcode::G_LSHR) &&
+         "Expected G_XOR(SHIFT) pattern");
+
+  // Only commute scalars whose entire NOT mask is a hidden shifted mask.
+  LLT Ty = MRI.getType(MI.getOperand(0).getReg());
+  if (Ty.isVector())
+    return false;
+  auto XorC =
+      getIConstantVRegValWithLookThrough(MI.getOperand(2).getReg(), MRI);
+  auto ShiftC =
+      getIConstantVRegValWithLookThrough(Shift->getOperand(2).getReg(), MRI);
+  unsigned BitWidth = Ty.getSizeInBits();
+  if (!XorC || !ShiftC || ShiftC->Value.uge(BitWidth))
+    return false;
+  unsigned ShiftAmt = ShiftC->Value.getZExtValue();
+  APInt Ones = APInt::getAllOnes(BitWidth);
+  return XorC->Value == (Shift->getOpcode() == TargetOpcode::G_SHL
+                             ? Ones.shl(ShiftAmt)
+                             : Ones.lshr(ShiftAmt));
+}
+
 // Return true if all users of N are ADDs used by loads/stores of suitable type
 // that can fold a left shift of ShAmt into the addressing mode.
 static bool canFoldLeftShiftIntoUsers(const SDNode *N, unsigned ShAmt,
