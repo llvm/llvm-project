@@ -1503,7 +1503,15 @@ bool AMDGPUCallLowering::lowerTailCall(
 
   // Now we can add the actual call instruction to the correct basic block.
   MIRBuilder.insertInstr(MIB);
-  addCallSiteInfo(*MIB, Info);
+  if (IsDynamicVGPRChainCall) {
+    // The call jumps to its callee or to its fallback callee.
+    MachineFunction::CallSiteInfo CSInfo;
+    SITargetLowering::getDynamicVGPRChainCallees(*Info.CB, CSInfo.Callees);
+    if (MF.needsCallSiteInfo(CSInfo))
+      MF.addCallSiteInfo(MIB.getInstr(), std::move(CSInfo));
+  } else {
+    addCallSiteInfo(*MIB, Info);
+  }
 
   // If this is a whole wave tail call, we need to constrain the register for
   // the original EXEC.
