@@ -1682,6 +1682,12 @@ bool WidenIV::widenLoopCompare(WidenIV::NarrowIVDefUse DU) {
     Value *ExtOp = createExtendInst(Op, WideType, CmpPreferredSign, Cmp);
     DU.NarrowUse->replaceUsesOfWith(Op, ExtOp);
   }
+
+  // If the compare controls an exit of a nested loop, the exit counts of the
+  // nested loop were computed from the narrow compare. Forget them.
+  Loop *CmpLoop = LI->getLoopFor(Cmp->getParent());
+  if (CmpLoop != L && CmpLoop->isLoopExiting(Cmp->getParent()))
+    SE->forgetLoop(CmpLoop);
   return true;
 }
 
