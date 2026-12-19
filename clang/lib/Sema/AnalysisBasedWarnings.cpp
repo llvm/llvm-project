@@ -3096,6 +3096,8 @@ static bool shouldRunUnsafeBufferUsageAnalysis(const Sema &S,
   return !Diags.isIgnored(diag::warn_unsafe_buffer_operation, Loc) ||
          !Diags.isIgnored(diag::warn_unsafe_buffer_variable, Loc) ||
          !Diags.isIgnored(diag::warn_unsafe_buffer_usage_in_container, Loc) ||
+         !Diags.isIgnored(
+             diag::warn_unsafe_buffer_usage_unique_ptr_array_access, Loc) ||
          (S.getLangOpts().CPlusPlus &&
           (llvm::any_of(
                UnsafeLibcCallDiagIDs,
