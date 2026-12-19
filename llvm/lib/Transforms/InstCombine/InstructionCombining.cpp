@@ -4114,7 +4114,7 @@ static Instruction *tryToMoveFreeBeforeNullTest(CallInst &FI,
   if (!match(TI, m_Br(m_ICmp(Pred,
                              m_CombineOr(m_Specific(Op),
                                          m_Specific(Op->stripPointerCasts())),
-                             m_Zero()),
+                             m_NullPtr()),
                       TrueBB, FalseBB)))
     return nullptr;
   if (Pred != ICmpInst::ICMP_EQ && Pred != ICmpInst::ICMP_NE)
