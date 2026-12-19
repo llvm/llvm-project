@@ -1403,15 +1403,17 @@ Value *CodeGenFunction::EmitCommonNeonBuiltinExpr(
   case NEON::BI__builtin_neon_vcvtq_s16_f16:
   case NEON::BI__builtin_neon_vcvtq_u16_f16: {
     Ops[0] = Builder.CreateBitCast(Ops[0], GetFloatNeonType(this, Type));
+    // VCVT (AArch32) and FCVTZ (AArch64) saturate and convert NaN to 0, so use
+    // fptosi.sat/fptoui.sat unless under strict FP, which has no constrained
+    // form of them.
+    if (!Builder.getIsFPConstrained())
+      Int = Usgn ? Intrinsic::fptoui_sat : Intrinsic::fptosi_sat;
     if (Int) {
-      // AArch64: use fptosi.sat/fptoui.sat unless under strict FP.
-      if (!Builder.getIsFPConstrained())
-        Int = Usgn ? Intrinsic::fptoui_sat : Intrinsic::fptosi_sat;
       llvm::Type *Tys[2] = {Ty, Ops[0]->getType()};
       return EmitNeonCall(CGM.getIntrinsic(Int, Tys), Ops, "vcvtz");
     }
-    // FIXME: ARM uses plain fptoui/fptosi which have UB on out-of-range
-    // values. These should also use saturating intrinsics.
+    // AArch32 under strict FP: no target intrinsic, so use the constrained
+    // conversion.
     return Usgn ? Builder.CreateFPToUI(Ops[0], Ty, "vcvt")
                 : Builder.CreateFPToSI(Ops[0], Ty, "vcvt");
   }

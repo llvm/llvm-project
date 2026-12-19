@@ -1768,6 +1768,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - `__ARM_SIZEOF_WCHAR_T` now matches the size of `wchar_t`. It was 4 on Arm and
   AArch64 Windows, where `wchar_t` is 2 bytes.
 
+- On 32-bit Arm, the NEON `vcvt` float-to-integer intrinsics (such as
+  `vcvtq_s32_f32`) now saturate out-of-range inputs and convert NaN to 0,
+  matching the instruction, as they already did on AArch64. Previously the
+  optimizer could fold such conversions to arbitrary values. (#GH192943)
+
 #### Android Support
 
 - Enabled PAC and BTI by default for AArch64 Android targets.
