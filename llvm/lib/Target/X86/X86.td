@@ -372,6 +372,9 @@ def FeatureAVX10_3 : SubtargetFeature<"avx10.3", "HasAVX10_3", "true",
 def FeatureACEV1 : SubtargetFeature<"acev1", "HasACEV1", "true",
                                     "Support ACEV1 (AI Compute Extensions v1) instructions",
                                     [FeatureAVX10_1]>;
+def FeatureACEV2 : SubtargetFeature<"acev2", "HasACEV2", "true",
+                                    "Support ACEV2 (AI Compute Extensions v2) instructions",
+                                    [FeatureACEV1]>;
 def FeatureEGPR : SubtargetFeature<"egpr", "HasEGPR", "true",
                                    "Support extended general purpose register">;
 def FeaturePush2Pop2 : SubtargetFeature<"push2pop2", "HasPush2Pop2", "true",

@@ -503,6 +503,7 @@ Makes programs 10x faster by doing Special New Thing.
   instruction set.
 * Added `avx10.3` target feature and assembler and code generation support for
   the AVX10.3 `VPINTERLEAVE` instructions.
+* Added assembler and code generation support for the ACE v2 instruction set.
 * AMD Bulldozer CPUs (bdver1/2/3/4) now only vectorize to 128-bit vector widths
   by default to improve multi-threaded performance.
 * The AMX intrinsics that name tile registers (`llvm.x86.tileloadd64`,

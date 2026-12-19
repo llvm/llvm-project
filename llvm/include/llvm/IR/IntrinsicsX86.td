@@ -5936,6 +5936,98 @@ let TargetPrefix = "x86" in {
 }
 
 //===----------------------------------------------------------------------===//
+// ACE v2
+
+let TargetPrefix = "x86" in {
+  // ACE v2 - user-facing intrinsics
+  // The MX outer products take the destination tile ID, two ZMM sources and an
+  // immediate selecting the BSR scale groups (and, for the rank-8 forms, the
+  // scale format).
+  def int_x86_acev2_top4mxbsups : ClangBuiltin<"__builtin_ia32_top4mxbsups">,
+              Intrinsic<[], [llvm_i8_ty, llvm_v64i8_ty, llvm_v64i8_ty,
+                             llvm_i8_ty],
+                        [ImmArg<ArgIndex<0>>, ImmArg<ArgIndex<3>>]>;
+  def int_x86_acev2_top4mxbusps : ClangBuiltin<"__builtin_ia32_top4mxbusps">,
+              Intrinsic<[], [llvm_i8_ty, llvm_v64i8_ty, llvm_v64i8_ty,
+                             llvm_i8_ty],
+                        [ImmArg<ArgIndex<0>>, ImmArg<ArgIndex<3>>]>;
+  def int_x86_acev2_top4mxbuups : ClangBuiltin<"__builtin_ia32_top4mxbuups">,
+              Intrinsic<[], [llvm_i8_ty, llvm_v64i8_ty, llvm_v64i8_ty,
+                             llvm_i8_ty],
+                        [ImmArg<ArgIndex<0>>, ImmArg<ArgIndex<3>>]>;
+  def int_x86_acev2_top8fmxbf4ps : ClangBuiltin<"__builtin_ia32_top8fmxbf4ps">,
+              Intrinsic<[], [llvm_i8_ty, llvm_v64i8_ty, llvm_v64i8_ty,
+                             llvm_i8_ty],
+                        [ImmArg<ArgIndex<0>>, ImmArg<ArgIndex<3>>]>;
+  def int_x86_acev2_top8fmxnssps : ClangBuiltin<"__builtin_ia32_top8fmxnssps">,
+              Intrinsic<[], [llvm_i8_ty, llvm_v64i8_ty, llvm_v64i8_ty,
+                             llvm_i8_ty],
+                        [ImmArg<ArgIndex<0>>, ImmArg<ArgIndex<3>>]>;
+  def int_x86_acev2_top8fmxnsups : ClangBuiltin<"__builtin_ia32_top8fmxnsups">,
+              Intrinsic<[], [llvm_i8_ty, llvm_v64i8_ty, llvm_v64i8_ty,
+                             llvm_i8_ty],
+                        [ImmArg<ArgIndex<0>>, ImmArg<ArgIndex<3>>]>;
+  def int_x86_acev2_top8fmxnusps : ClangBuiltin<"__builtin_ia32_top8fmxnusps">,
+              Intrinsic<[], [llvm_i8_ty, llvm_v64i8_ty, llvm_v64i8_ty,
+                             llvm_i8_ty],
+                        [ImmArg<ArgIndex<0>>, ImmArg<ArgIndex<3>>]>;
+  def int_x86_acev2_top8fmxnuups : ClangBuiltin<"__builtin_ia32_top8fmxnuups">,
+              Intrinsic<[], [llvm_i8_ty, llvm_v64i8_ty, llvm_v64i8_ty,
+                             llvm_i8_ty],
+                        [ImmArg<ArgIndex<0>>, ImmArg<ArgIndex<3>>]>;
+
+  // ACE v2 - internal intrinsics
+  def int_x86_acev2_top4mxbsups_internal :
+              ClangBuiltin<"__builtin_ia32_top4mxbsups_internal">,
+              Intrinsic<[llvm_x86amx_ty],
+                        [llvm_i16_ty, llvm_i16_ty, llvm_i8_ty,
+                         llvm_x86amx_ty, llvm_v64i8_ty, llvm_v64i8_ty],
+                        [ImmArg<ArgIndex<2>>]>;
+  def int_x86_acev2_top4mxbusps_internal :
+              ClangBuiltin<"__builtin_ia32_top4mxbusps_internal">,
+              Intrinsic<[llvm_x86amx_ty],
+                        [llvm_i16_ty, llvm_i16_ty, llvm_i8_ty,
+                         llvm_x86amx_ty, llvm_v64i8_ty, llvm_v64i8_ty],
+                        [ImmArg<ArgIndex<2>>]>;
+  def int_x86_acev2_top4mxbuups_internal :
+              ClangBuiltin<"__builtin_ia32_top4mxbuups_internal">,
+              Intrinsic<[llvm_x86amx_ty],
+                        [llvm_i16_ty, llvm_i16_ty, llvm_i8_ty,
+                         llvm_x86amx_ty, llvm_v64i8_ty, llvm_v64i8_ty],
+                        [ImmArg<ArgIndex<2>>]>;
+  def int_x86_acev2_top8fmxbf4ps_internal :
+              ClangBuiltin<"__builtin_ia32_top8fmxbf4ps_internal">,
+              Intrinsic<[llvm_x86amx_ty],
+                        [llvm_i16_ty, llvm_i16_ty, llvm_i8_ty,
+                         llvm_x86amx_ty, llvm_v64i8_ty, llvm_v64i8_ty],
+                        [ImmArg<ArgIndex<2>>]>;
+  def int_x86_acev2_top8fmxnssps_internal :
+              ClangBuiltin<"__builtin_ia32_top8fmxnssps_internal">,
+              Intrinsic<[llvm_x86amx_ty],
+                        [llvm_i16_ty, llvm_i16_ty, llvm_i8_ty,
+                         llvm_x86amx_ty, llvm_v64i8_ty, llvm_v64i8_ty],
+                        [ImmArg<ArgIndex<2>>]>;
+  def int_x86_acev2_top8fmxnsups_internal :
+              ClangBuiltin<"__builtin_ia32_top8fmxnsups_internal">,
+              Intrinsic<[llvm_x86amx_ty],
+                        [llvm_i16_ty, llvm_i16_ty, llvm_i8_ty,
+                         llvm_x86amx_ty, llvm_v64i8_ty, llvm_v64i8_ty],
+                        [ImmArg<ArgIndex<2>>]>;
+  def int_x86_acev2_top8fmxnusps_internal :
+              ClangBuiltin<"__builtin_ia32_top8fmxnusps_internal">,
+              Intrinsic<[llvm_x86amx_ty],
+                        [llvm_i16_ty, llvm_i16_ty, llvm_i8_ty,
+                         llvm_x86amx_ty, llvm_v64i8_ty, llvm_v64i8_ty],
+                        [ImmArg<ArgIndex<2>>]>;
+  def int_x86_acev2_top8fmxnuups_internal :
+              ClangBuiltin<"__builtin_ia32_top8fmxnuups_internal">,
+              Intrinsic<[llvm_x86amx_ty],
+                        [llvm_i16_ty, llvm_i16_ty, llvm_i8_ty,
+                         llvm_x86amx_ty, llvm_v64i8_ty, llvm_v64i8_ty],
+                        [ImmArg<ArgIndex<2>>]>;
+}
+
+//===----------------------------------------------------------------------===//
 let TargetPrefix = "x86" in {
 // CMPCCXADD
 def int_x86_cmpccxadd32

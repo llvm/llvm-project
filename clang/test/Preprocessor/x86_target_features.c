@@ -575,6 +575,30 @@
 // ACEV1-AMX-DAG: #define __ACEV1__ 1
 // ACEV1-AMX-DAG: #define __AMX_TILE__ 1
 
+// RUN: %clang -target x86_64-unknown-linux-gnu -march=x86-64 -macev2 -x c \
+// RUN: -E -dM -o - %s | FileCheck -check-prefix=ACEV2 \
+// RUN: --implicit-check-not=__AVX10_2 --implicit-check-not=__AMX_TILE__ %s
+// ACEV2: #define __ACEV1__ 1
+// ACEV2: #define __ACEV2__ 1
+// ACEV2: #define __AVX10_1__ 1
+// RUN: %clang -target x86_64-unknown-linux-gnu -march=x86-64 -mno-acev2 -x c \
+// RUN: -E -dM -o - %s | FileCheck  -check-prefix=NO-ACEV2 %s
+// NO-ACEV2-NOT: #define __ACEV2__ 1
+
+// Disabling ACE v1 or its AVX10.1 baseline also disables ACE v2.
+// RUN: %clang -target x86_64-unknown-linux-gnu -march=x86-64 -macev2 \
+// RUN: -mno-acev1 -x c -E -dM -o - %s | FileCheck -check-prefix=NO-ACEV2-V1 %s
+// RUN: %clang -target x86_64-unknown-linux-gnu -march=x86-64 -macev2 \
+// RUN: -mno-avx10.1 -x c -E -dM -o - %s | FileCheck -check-prefix=NO-ACEV2-V1 %s
+// NO-ACEV2-V1-NOT: #define __ACEV1__ 1
+// NO-ACEV2-V1-NOT: #define __ACEV2__ 1
+
+// Disabling ACE v2 keeps an explicitly requested ACE v1.
+// RUN: %clang -target x86_64-unknown-linux-gnu -march=x86-64 -macev1 -macev2 \
+// RUN: -mno-acev2 -x c -E -dM -o - %s | FileCheck -check-prefix=ACEV1-ONLY %s
+// ACEV1-ONLY: #define __ACEV1__ 1
+// ACEV1-ONLY-NOT: #define __ACEV2__ 1
+
 // RUN: %clang -target i386-unknown-unknown -march=atom -mavxvnni -x c -E -dM -o - %s | FileCheck -match-full-lines --check-prefix=AVXVNNI %s
 
 // AVXVNNI: #define __AVX2__ 1

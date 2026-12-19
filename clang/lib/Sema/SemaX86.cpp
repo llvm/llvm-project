@@ -482,8 +482,9 @@ enum { TileRegLow = 0, TileRegHigh = 7 };
 enum { TileIndexLow = 0, TileIndexHigh = 15 };
 
 // The ACE scale group selector encodes the A group in bits [1:0] and the B
-// group in bits [4:3]; every other bit is reserved and must be zero.
-enum { ScaleGroupReservedMask = 0xE4 };
+// group in bits [4:3]; every other bit is reserved and must be zero. The ACE v2
+// rank-8 outer products also take the scale format (E8M0 or E5M3) in bit 6.
+enum { ScaleGroupReservedMask = 0xE4, ScaleFormatBit = 0x40 };
 
 bool SemaX86::CheckBuiltinTileArgumentsRange(CallExpr *TheCall,
                                              ArrayRef<int> ArgNums) {
@@ -520,7 +521,8 @@ bool SemaX86::CheckBuiltinTileIndexRange(CallExpr *TheCall, int ArgNum) {
   return false;
 }
 
-bool SemaX86::CheckBuiltinScaleGroup(CallExpr *TheCall, int ArgNum) {
+bool SemaX86::CheckBuiltinScaleGroup(CallExpr *TheCall, int ArgNum,
+                                     bool AllowScaleFormat) {
   Expr *Arg = TheCall->getArg(ArgNum);
   if (Arg->isTypeDependent() || Arg->isValueDependent())
     return false;
@@ -528,10 +530,13 @@ bool SemaX86::CheckBuiltinScaleGroup(CallExpr *TheCall, int ArgNum) {
   llvm::APSInt Result;
   if (SemaRef.BuiltinConstantArg(TheCall, ArgNum, Result))
     return true;
-  if (Result.getExtValue() & ScaleGroupReservedMask)
+  unsigned ReservedMask = ScaleGroupReservedMask;
+  if (AllowScaleFormat)
+    ReservedMask &= ~ScaleFormatBit;
+  if (Result.getExtValue() & ReservedMask)
     return Diag(TheCall->getBeginLoc(),
                 diag::err_x86_builtin_invalid_scale_group)
-           << Arg->getSourceRange();
+           << AllowScaleFormat << Arg->getSourceRange();
   return false;
 }
 
@@ -613,15 +618,35 @@ bool SemaX86::CheckBuiltinTileArguments(unsigned BuiltinID, CallExpr *TheCall) {
   case X86::BI__builtin_ia32_top4mxhbf8ps:
   case X86::BI__builtin_ia32_top4mxbf8ps:
   case X86::BI__builtin_ia32_top4mxbssps:
+  case X86::BI__builtin_ia32_top4mxbsups:
+  case X86::BI__builtin_ia32_top4mxbusps:
+  case X86::BI__builtin_ia32_top4mxbuups:
     return CheckBuiltinTileArgumentsRange(TheCall, 0) ||
            CheckBuiltinScaleGroup(TheCall, 3);
+  // The rank-8 forms also take the scale format.
+  case X86::BI__builtin_ia32_top8fmxbf4ps:
+  case X86::BI__builtin_ia32_top8fmxnssps:
+  case X86::BI__builtin_ia32_top8fmxnsups:
+  case X86::BI__builtin_ia32_top8fmxnusps:
+  case X86::BI__builtin_ia32_top8fmxnuups:
+    return CheckBuiltinTileArgumentsRange(TheCall, 0) ||
+           CheckBuiltinScaleGroup(TheCall, 3, /*AllowScaleFormat=*/true);
   // The internal forms take a tile value, not an ID, so only the group is left.
   case X86::BI__builtin_ia32_top4mxhf8ps_internal:
   case X86::BI__builtin_ia32_top4mxbhf8ps_internal:
   case X86::BI__builtin_ia32_top4mxhbf8ps_internal:
   case X86::BI__builtin_ia32_top4mxbf8ps_internal:
   case X86::BI__builtin_ia32_top4mxbssps_internal:
+  case X86::BI__builtin_ia32_top4mxbsups_internal:
+  case X86::BI__builtin_ia32_top4mxbusps_internal:
+  case X86::BI__builtin_ia32_top4mxbuups_internal:
     return CheckBuiltinScaleGroup(TheCall, 2);
+  case X86::BI__builtin_ia32_top8fmxbf4ps_internal:
+  case X86::BI__builtin_ia32_top8fmxnssps_internal:
+  case X86::BI__builtin_ia32_top8fmxnsups_internal:
+  case X86::BI__builtin_ia32_top8fmxnusps_internal:
+  case X86::BI__builtin_ia32_top8fmxnuups_internal:
+    return CheckBuiltinScaleGroup(TheCall, 2, /*AllowScaleFormat=*/true);
   case X86::BI__builtin_ia32_tdpbssd:
   case X86::BI__builtin_ia32_tdpbsud:
   case X86::BI__builtin_ia32_tdpbusd:

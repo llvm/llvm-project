@@ -141,8 +141,9 @@ multiclass ACE_TOP<bits<8> Opc, string Opstr, Prefix P> {
 }
 
 // The mixed-precision outer products take an immediate selecting the element
-// formats and read the scales from the block scale register.
-multiclass ACE_TOP4MX<bits<8> Opc, string Opstr, Prefix P> {
+// formats and read the scales from the block scale register. Ver names the ACE
+// version whose intrinsics the pseudos select.
+multiclass ACE_TOPMX<bits<8> Opc, string Opstr, Prefix P, string Ver = "v1"> {
   // 4VOp3 takes the EVEX.vvvv source last, so the operand lists read in order.
   let Constraints = "$src1 = $dst", SchedRW = [WriteSystem], Uses = [BSR0],
       OpPrefix = P in
@@ -157,7 +158,7 @@ multiclass ACE_TOP4MX<bits<8> Opc, string Opstr, Prefix P> {
   def "P"#NAME#"trri"
       : PseudoI<(outs),
                 (ins u8imm:$dst, VR512:$src2, VR512:$src3, u8imm:$imm),
-                [(!cast<Intrinsic>("int_x86_acev1_"#Opstr)
+                [(!cast<Intrinsic>("int_x86_ace"#Ver#"_"#Opstr)
                   timm:$dst, VR512:$src2, VR512:$src3, timm:$imm)]>;
 
   let isPseudo = true, hasNoSchedulingInfo = 1, usesCustomInserter = 1,
@@ -167,7 +168,7 @@ multiclass ACE_TOP4MX<bits<8> Opc, string Opstr, Prefix P> {
                 (ins GR16:$row, GR16:$col, u8imm:$imm,
                      TILE:$src1, VR512:$src2, VR512:$src3),
                 [(set TILE:$dst,
-                  (!cast<Intrinsic>("int_x86_acev1_"#Opstr#"_internal")
+                  (!cast<Intrinsic>("int_x86_ace"#Ver#"_"#Opstr#"_internal")
                    GR16:$row, GR16:$col, timm:$imm,
                    TILE:$src1, VR512:$src2, VR512:$src3))]>;
 }
@@ -257,11 +258,11 @@ defm TOP4BSSD : ACE_TOP<0x5E, "top4bssd", XD>;
 defm TOP4BSUD : ACE_TOP<0x5E, "top4bsud", XS>;
 
 // TOP4MX Instructions - Mixed Precision Outer Products with Immediate
-defm TOP4MXHF8PS : ACE_TOP4MX<0x8D, "top4mxhf8ps", PD>;
-defm TOP4MXBHF8PS : ACE_TOP4MX<0x8D, "top4mxbhf8ps", XD>;
-defm TOP4MXHBF8PS : ACE_TOP4MX<0x8D, "top4mxhbf8ps", XS>;
-defm TOP4MXBF8PS : ACE_TOP4MX<0x8D, "top4mxbf8ps", PS>;
-defm TOP4MXBSSPS : ACE_TOP4MX<0x8F, "top4mxbssps", XD>;
+defm TOP4MXHF8PS : ACE_TOPMX<0x8D, "top4mxhf8ps", PD>;
+defm TOP4MXBHF8PS : ACE_TOPMX<0x8D, "top4mxbhf8ps", XD>;
+defm TOP4MXHBF8PS : ACE_TOPMX<0x8D, "top4mxhbf8ps", XS>;
+defm TOP4MXBF8PS : ACE_TOPMX<0x8D, "top4mxbf8ps", PS>;
+defm TOP4MXBSSPS : ACE_TOPMX<0x8F, "top4mxbssps", XD>;
 
 //===----------------------------------------------------------------------===//
 // ACE Pseudo Instructions
@@ -309,3 +310,24 @@ let isPseudo = true, hasNoSchedulingInfo = 1 in {
 }
 
 } // end HasACEV1, In64BitMode
+
+//===----------------------------------------------------------------------===//
+// ACE v2 instructions
+
+let Predicates = [HasACEV2, In64BitMode] in {
+
+// TOP4MXB Instructions - MX INT8 rank-4 outer products, the sign variants
+// that ACE v1 TOP4MXBSSPS lacks.
+defm TOP4MXBSUPS : ACE_TOPMX<0x8F, "top4mxbsups", XS, "v2">;
+defm TOP4MXBUSPS : ACE_TOPMX<0x8F, "top4mxbusps", PD, "v2">;
+defm TOP4MXBUUPS : ACE_TOPMX<0x8F, "top4mxbuups", PS, "v2">;
+
+// TOP8FMX Instructions - MX FP4 and INT4 rank-8 outer products. Bit 6 of the
+// immediate selects the E8M0 or E5M3 scale format.
+defm TOP8FMXBF4PS : ACE_TOPMX<0x8C, "top8fmxbf4ps", XS, "v2">;
+defm TOP8FMXNSSPS : ACE_TOPMX<0x8E, "top8fmxnssps", XD, "v2">;
+defm TOP8FMXNSUPS : ACE_TOPMX<0x8E, "top8fmxnsups", XS, "v2">;
+defm TOP8FMXNUSPS : ACE_TOPMX<0x8E, "top8fmxnusps", PD, "v2">;
+defm TOP8FMXNUUPS : ACE_TOPMX<0x8E, "top8fmxnuups", PS, "v2">;
+
+} // end HasACEV2, In64BitMode

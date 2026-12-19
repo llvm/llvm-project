@@ -323,6 +323,13 @@
 // ACEV1: "-target-feature" "+acev1"
 // NO-ACEV1: "-target-feature" "-acev1"
 
+// RUN: %clang --target=x86_64-unknown-linux-gnu -macev2 %s \
+// RUN: -### -o %t.o 2>&1 | FileCheck -check-prefix=ACEV2 %s
+// RUN: %clang --target=x86_64-unknown-linux-gnu -mno-acev2 %s \
+// RUN: -### -o %t.o 2>&1 | FileCheck -check-prefix=NO-ACEV2 %s
+// ACEV2: "-target-feature" "+acev2"
+// NO-ACEV2: "-target-feature" "-acev2"
+
 // RUN: %clang --target=i386 -march=i386 -mhreset %s -### 2>&1 | FileCheck -check-prefix=HRESET %s
 // RUN: %clang --target=i386 -march=i386 -mno-hreset %s -### 2>&1 | FileCheck -check-prefix=NO-HRESET %s
 // HRESET: "-target-feature" "+hreset"
