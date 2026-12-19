@@ -19,14 +19,83 @@
 #include "src/__support/CPP/bit.h"
 #include "src/__support/CPP/optional.h"
 #include "src/__support/CPP/simd.h"
+#include "src/__support/bytes.h"
 #include "src/__support/common.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"
+#include "src/string/memory_utils/utils.h"
 
 #include <stddef.h>
 
 namespace LIBC_NAMESPACE_DECL {
+namespace internal {
+namespace word {
+
+// Unsigned int is the default size for most processors, and on x86-64 it
+// performs better than larger sizes when the src pointer can't be assumed to
+// be aligned to a word boundary, so it's the size we use for reading the
+// string a block at a time.
+template <typename Comp>
+LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE constexpr int
+inline_strcmp(const char *left, const char *right, Comp &&comp) {
+  using Word = unsigned int;
+  constexpr size_t WORD_SIZE = sizeof(Word);
+
+  /* Compare byte-wise until left is aligned or comp result found. */
+  for (;
+       distance_to_align_down<WORD_SIZE>(left) && *left && !comp(*left, *right);
+       ++left, ++right) {
+  }
+
+  if (*left == '\0' || comp(*left, *right)) {
+    /* End of string found, or they don't match */
+    return comp(*reinterpret_cast<const unsigned char *>(left),
+                *reinterpret_cast<const unsigned char *>(right));
+  }
+
+  /* left is now aligned, check right is too */
+  bool both_aligned = !distance_to_align_down<WORD_SIZE>(right);
+
+  /* Aligning the pointers prevents a read from crossing the page boundary
+     past the string object and into an inaccessible page. */
+  if (both_aligned) {
+    /* If left and right are word-aligned, compare them a word at a time. */
+    const Word *left_word = reinterpret_cast<const Word *>(left);
+    const Word *right_word = reinterpret_cast<const Word *>(right);
+
+    while (*left_word == *right_word) {
+      /* If *left_word and *right_word are equal, and either contains a null
+         character, then we've reached the end and the strings are equal.  */
+      if (internal::has_zeroes<Word>(*left_word))
+        return 0;
+
+      left_word++;
+      right_word++;
+    }
+
+    left = reinterpret_cast<const char *>(left_word);
+    right = reinterpret_cast<const char *>(right_word);
+    /* The last few bytes didn't match, so compare them one byte at a time */
+  }
+
+  for (; *left && !comp(*left, *right); ++left, ++right)
+    ;
+
+  return comp(*reinterpret_cast<const unsigned char *>(left),
+              *reinterpret_cast<const unsigned char *>(right));
+}
+
+LIBC_INLINE int strcmp(const char *left, const char *right) {
+  auto comp = [](char l, char r) -> int {
+    return static_cast<unsigned char>(l) - static_cast<unsigned char>(r);
+  };
+  return inline_strcmp(left, right, comp);
+}
+
+} // namespace word
+
+#if LIBC_HAS_VECTOR_TYPE
 namespace clang_vector {
 
 using vec_ty = cpp::simd<unsigned char>;
@@ -208,6 +277,9 @@ LIBC_NO_SANITIZE_OOB_ACCESS LIBC_ALWAYS_INLINE int strcmp(const char *left,
 }
 
 } // namespace clang_vector
+#endif
+
+} // namespace internal
 } // namespace LIBC_NAMESPACE_DECL
 
 #endif // LLVM_LIBC_SRC_STRING_MEMORY_UTILS_GENERIC_INLINE_STRCMP_H
