@@ -54,6 +54,16 @@ public:
 
   bool emitNowait(mlir::omp::NowaitClauseOps &result) const;
 
+  /// Emit reduction clauses into \p result, and collect the reduction
+  /// variables, in operand order, into \p reductionDecls so the caller can
+  /// rebind them to the directive's reduction block arguments. Only built-in
+  /// reduction identifiers on local scalar integer and floating variables are
+  /// supported; anything else is reported as not-yet-implemented and makes
+  /// this return failure.
+  mlir::LogicalResult
+  emitReduction(mlir::omp::ReductionClauseOps &result,
+                llvm::SmallVectorImpl<const VarDecl *> &reductionDecls) const;
+
   /// Verify the clauses of a directive to make sure all legal cases are either
   /// implemented or give a NYI error. The \p SupportedClauses and \p
   /// NYIClauses type lists must be disjoint and cover all clauses eligible for
