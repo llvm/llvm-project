@@ -180,6 +180,25 @@ func.func @conversion_scalar(%in: f32, %scale: f8E8M0FNU) -> f8E5M2 {
 
 // -----
 
+// CHECK-GFX1100-LABEL: @conversion_0d
+// CHECK-GFX1100: arith.scaling_truncf
+
+// CHECK-LABEL: @conversion_0d
+// CHECK:         %[[SCALE_F32:.+]] = arith.extf %arg1 : vector<f8E8M0FNU> to vector<f32>
+// CHECK-NEXT:    %[[IN_SCALAR:.+]] = vector.extract %arg0[] : f32 from vector<f32>
+// CHECK-NEXT:    %[[SCALE_SCALAR:.+]] = vector.extract %[[SCALE_F32]][] : f32 from vector<f32>
+// CHECK-NEXT:    %[[SPLAT_IN:.+]] = vector.broadcast %[[IN_SCALAR]] : f32 to vector<1xf32>
+// CHECK-NEXT:    %[[PACKED_TRUNC:.+]] = amdgpu.packed_scaled_trunc %[[SPLAT_IN]] into undef[0], %[[SCALE_SCALAR]]
+// CHECK-NEXT:    %[[RESULT:.+]] = vector.extract %[[PACKED_TRUNC]][0]
+// CHECK-NEXT:    return %[[RESULT]] : f8E5M2
+func.func @conversion_0d(%in: vector<f32>, %scale: vector<f8E8M0FNU>) -> f8E5M2 {
+    %trunc = arith.scaling_truncf %in, %scale : vector<f32>, vector<f8E8M0FNU> to vector<f8E5M2>
+    %e = vector.extract %trunc[] : f8E5M2 from vector<f8E5M2>
+    return %e : f8E5M2
+}
+
+// -----
+
 // CHECK-LABEL: @long_fp4_broadcast
 // CHECK-COUNT-4: amdgpu.packed_scaled_trunc %{{.*}} into %{{.+}}[3]
 // CHECK-NOT: amdgpu.packed_scaled_trunc

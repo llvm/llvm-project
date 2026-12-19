@@ -258,6 +258,28 @@ func.func @conversion_scalar(%in: f8E5M2, %scale: f8E8M0FNU) -> f32 {
 
 // -----
 
+// CHECK-GFX1100-LABEL: @conversion_0d
+// CHECK-GFX1100: arith.scaling_extf
+
+// Regression test for https://github.com/llvm/llvm-project/issues/252335:
+// convert-arith-to-amdgpu must not abort on 0-D scaling_extf feeding a
+// vector.extract.
+// CHECK-LABEL: @conversion_0d
+// CHECK:         %[[SCALE_F32:.+]] = arith.extf %arg1 : vector<f8E8M0FNU> to vector<f32>
+// CHECK-NEXT:    %[[IN_SCALAR:.+]] = vector.extract %arg0[] : f8E5M2 from vector<f8E5M2>
+// CHECK-NEXT:    %[[SCALE_SCALAR:.+]] = vector.extract %[[SCALE_F32]][] : f32 from vector<f32>
+// CHECK-NEXT:    %[[SPLAT_IN:.+]] = vector.broadcast %[[IN_SCALAR]] : f8E5M2 to vector<1xf8E5M2>
+// CHECK-NEXT:    %[[PACKED_EXT:.+]] = amdgpu.scaled_ext_packed %[[SPLAT_IN]][0], %[[SCALE_SCALAR]] : vector<1xf8E5M2> to vector<2xf32>
+// CHECK-NEXT:    %[[RESULT:.+]] = vector.extract %[[PACKED_EXT]][0] : f32 from vector<2xf32>
+// CHECK-NEXT:    return %[[RESULT]] : f32
+func.func @conversion_0d(%in: vector<f8E5M2>, %scale: vector<f8E8M0FNU>) -> f32 {
+    %ext = arith.scaling_extf %in, %scale : vector<f8E5M2>, vector<f8E8M0FNU> to vector<f32>
+    %e = vector.extract %ext[] : f32 from vector<f32>
+    return %e : f32
+}
+
+// -----
+
 // CHECK-LABEL: @long_fp4_broadcast
 // CHECK-COUNT-4: amdgpu.scaled_ext_packed %{{.+}}[3]
 // CHECK-NOT: amdgpu.scaled_ext_packed
