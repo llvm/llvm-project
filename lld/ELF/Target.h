@@ -91,7 +91,9 @@ public:
 
   // Scan the relocations of a section. `shard` selects the `relocsVec` shard
   // that discovered dynamic relocations are appended to.
-  virtual void scanSection(InputSection &, unsigned shard) = 0;
+  void scanSection(InputSection &, unsigned shard);
+  virtual void scanSectionImpl(InputSection &, ArrayRef<Elf_Rela>,
+                               unsigned shard) = 0;
 
   // Called after parallel relocation scanning is complete but before
   // postScanRelocations processes symbol flags. Targets may override this to

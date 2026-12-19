@@ -54,8 +54,7 @@ public:
   void relaxCFIJumpTables() const override;
   void applyBranchToBranchOpt() const override;
   void scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
-                       unsigned shard);
-  void scanSection(InputSection &sec, unsigned shard) override;
+                       unsigned shard) override;
 
 private:
   void relaxTlsGdToLe(uint8_t *loc, const Relocation &rel, uint64_t val) const;
@@ -765,10 +764,6 @@ void X86_64::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
   if (ctx.arg.branchToBranch)
     llvm::stable_sort(sec.relocs(),
                       [](auto &l, auto &r) { return l.offset < r.offset; });
-}
-
-void X86_64::scanSection(InputSection &sec, unsigned shard) {
-  elf::scanSection1(*this, sec, shard);
 }
 
 static bool isPltOff64Tls(const uint8_t *loc) {
