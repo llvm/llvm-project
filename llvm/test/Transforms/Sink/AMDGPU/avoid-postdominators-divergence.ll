@@ -24,8 +24,9 @@ merge:
   ret void
 }
 
-; %a and %b are divergent.
+; %a and %b are divergent, and stay in the entry block for their other use.
 define amdgpu_kernel void @no_sink_divergent_operands(ptr addrspace(1) %p,
+                                                      ptr addrspace(1) %q,
                                                       i1 %c) {
 ; CHECK-LABEL: @no_sink_divergent_operands(
 ; CHECK:         %m = mul i32 %a, %b
@@ -36,6 +37,8 @@ define amdgpu_kernel void @no_sink_divergent_operands(ptr addrspace(1) %p,
 entry:
   %a = call i32 @llvm.amdgcn.workitem.id.x()
   %b = call i32 @llvm.amdgcn.workitem.id.y()
+  %ab = add i32 %a, %b
+  store i32 %ab, ptr addrspace(1) %q
   %m = mul i32 %a, %b
   br i1 %c, label %then, label %merge
 

@@ -22,10 +22,11 @@ class Function;
 
 /// Move instructions into successor blocks when possible.
 class SinkingPass : public OptionalPassInfoMixin<SinkingPass> {
-  /// Do not sink an instruction into a block that postdominates it if that
-  /// would keep more operand bits live than it frees. Such a move saves no
-  /// execution and can only increase register pressure. On targets with
-  /// divergent branches, only divergent values are counted.
+  /// Do not sink if that would keep more bits live than it frees: decide for
+  /// groups of instructions that sink to the same block, counting the inputs
+  /// newly live in that block against the results no longer live across. On
+  /// targets with divergent branches, only divergent values are counted.
+  /// (The name dates from when only moves into postdominators were checked.)
   bool AvoidPostDominators;
 
 public:

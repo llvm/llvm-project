@@ -51,14 +51,15 @@ merge:
   ret float %b
 }
 
-; The final destination is a conditional block, so sinking still pays off even
-; though the first step goes through a block that postdominates the entry.
-define float @sink_into_conditional_block(float %x, float %y, i1 %c) {
-; CHECK-LABEL: @sink_into_conditional_block(
+; Moves into conditional blocks are checked too: sinking %m into %then would
+; keep %x and %y live across %if instead of %m.
+define float @no_sink_into_conditional_block(float %x, float %y, i1 %c) {
+; CHECK-LABEL: @no_sink_into_conditional_block(
 ; CHECK-NEXT:  entry:
+; AVOID-NEXT:    %m = fmul float %x, %y
 ; CHECK-NEXT:    br label %if
 ; CHECK:       then:
-; CHECK-NEXT:    %m = fmul float %x, %y
+; DEFAULT-NEXT:  %m = fmul float %x, %y
 ; CHECK-NEXT:    ret float %m
 ;
 entry:
@@ -223,10 +224,9 @@ exit:
   ret void
 }
 
-; A load is only sunk into blocks with a single predecessor, so %v first moves
-; into %node, which postdominates the entry. Each step is checked on its own,
-; so the move into %node is rejected, even though later iterations would have
-; carried %v on into the conditional block %use.
+; A load is only sunk into blocks with a single predecessor, so %v would first
+; move into %node, which postdominates the entry. That keeps %p live instead of
+; %v, so it is rejected.
 define float @no_sink_load_through_postdominator(ptr %p, i1 %c, i1 %d) {
 ; CHECK-LABEL: @no_sink_load_through_postdominator(
 ; CHECK-NEXT:  entry:
@@ -253,16 +253,14 @@ exit:
   ret float 0.0
 }
 
-; %v first moves into the conditional block %a. From there, the next step is
-; into %node, which postdominates %a, so it is rejected and %v stays in %a
-; instead of moving on to %use.
-define float @sink_load_stops_before_postdominator(ptr %p, i1 %b, i1 %c,
-                                                   i1 %d) {
-; CHECK-LABEL: @sink_load_stops_before_postdominator(
+; %v could first move into the conditional block %a, but that would keep the
+; 64-bit %p live instead of the 32-bit %v, so it stays in the entry.
+define float @no_sink_load_wider_address(ptr %p, i1 %b, i1 %c, i1 %d) {
+; CHECK-LABEL: @no_sink_load_wider_address(
 ; CHECK-NEXT:  entry:
+; AVOID-NEXT:    %v = load float, ptr %p
 ; CHECK-NEXT:    br i1 %b, label %a, label %exit
 ; CHECK:       a:
-; AVOID-NEXT:    %v = load float, ptr %p
 ; CHECK-NEXT:    br label %node
 ; CHECK:       use:
 ; DEFAULT-NEXT:  %v = load float, ptr %p
@@ -286,4 +284,63 @@ use:
 
 exit:
   ret float 0.0
+}
+
+; %a, %b and %m only feed each other and the merge block, and their only input
+; is %x. Moving them together keeps %x live instead of %m, which costs nothing,
+; even though moving %m on its own would keep two values live instead of one.
+define float @sink_group_into_postdominator(float %x, i1 %c, ptr %p) {
+; CHECK-LABEL: @sink_group_into_postdominator(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 %c, label %then, label %merge
+; CHECK:       merge:
+; CHECK-NEXT:    %a = fmul float %x, %x
+; CHECK-NEXT:    %b = fadd float %a, 1.000000e+00
+; CHECK-NEXT:    %m = fmul float %a, %b
+; CHECK-NEXT:    ret float %m
+;
+entry:
+  %a = fmul float %x, %x
+  %b = fadd float %a, 1.0
+  %m = fmul float %a, %b
+  br i1 %c, label %then, label %merge
+
+then:
+  store float 0.0, ptr %p
+  br label %merge
+
+merge:
+  ret float %m
+}
+
+; A chain of selects that picks one of several values for a conditional store.
+; Sinking the chain into %store would keep all of its inputs live across the
+; branch instead of one result.
+define void @no_sink_select_chain_into_conditional_block(
+    float %v0, float %v1, float %v2, float %v3, i1 %c0, i1 %c1, i1 %c2,
+    i1 %c, ptr %p) {
+; CHECK-LABEL: @no_sink_select_chain_into_conditional_block(
+; CHECK-NEXT:  entry:
+; AVOID-NEXT:    %s0 = select i1 %c0, float %v0, float %v1
+; AVOID-NEXT:    %s1 = select i1 %c1, float %s0, float %v2
+; AVOID-NEXT:    %s2 = select i1 %c2, float %s1, float %v3
+; CHECK-NEXT:    br i1 %c, label %store, label %exit
+; CHECK:       store:
+; DEFAULT-NEXT:  %s0 = select i1 %c0, float %v0, float %v1
+; DEFAULT-NEXT:  %s1 = select i1 %c1, float %s0, float %v2
+; DEFAULT-NEXT:  %s2 = select i1 %c2, float %s1, float %v3
+; CHECK-NEXT:    store float %s2, ptr %p
+;
+entry:
+  %s0 = select i1 %c0, float %v0, float %v1
+  %s1 = select i1 %c1, float %s0, float %v2
+  %s2 = select i1 %c2, float %s1, float %v3
+  br i1 %c, label %store, label %exit
+
+store:
+  store float %s2, ptr %p
+  br label %exit
+
+exit:
+  ret void
 }
