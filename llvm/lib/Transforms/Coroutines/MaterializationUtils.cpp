@@ -234,7 +234,8 @@ static void rewriteMaterializableInstructions(
 bool llvm::coro::defaultMaterializable(Instruction &V) {
   if (isa<CastInst>(&V) || isa<GetElementPtrInst>(&V) ||
       isa<BinaryOperator>(&V) || isa<UnaryOperator>(&V) || isa<CmpInst>(&V) ||
-      isa<SelectInst>(&V))
+      isa<SelectInst>(&V) || isa<InsertValueInst>(&V) ||
+      isa<InsertElementInst>(&V))
     return true;
 
   if (auto *II = dyn_cast<IntrinsicInst>(&V)) {
@@ -305,6 +306,18 @@ static void dumpRemats(
 }
 #endif
 
+// Rematerialization serves two purposes:
+//
+// 1. Values that are cheap and side-effect free can be recomputed instead of
+//    being spilled. Avoiding the spill keeps the coroutine frame small.
+//
+// 2. LLVM's lifetime markers do not change the address of the alloca.
+//    In particular, an alloca whose lifetime is bounded by lifetime markers
+//    may be kept on the stack, while an SSA address derived from it can still
+//    cross a suspend point and be spilled into the coroutine frame.
+//    Reloading an address computed before the suspend would therefore observe
+//    a stale address. Rematerializing the address computation from
+//    the post-resume frame pointer is required for correctness.
 void coro::doRematerializations(
     Function &F, SuspendCrossingInfo &Checker,
     std::function<bool(Instruction &)> IsMaterializable) {
