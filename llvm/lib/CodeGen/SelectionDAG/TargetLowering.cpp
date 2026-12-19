@@ -7183,6 +7183,10 @@ SDValue TargetLowering::BuildSDIV(SDNode *N, SelectionDAG &DAG,
 
   SmallVector<SDValue, 16> MagicFactors, Factors, Shifts, ShiftMasks;
 
+  // match the widening multiply in DAGCombiner::visitSMUL_LOHI.
+  bool UseInputSign = VT == MVT::i32 && !HasMULHS && HasSMUL_LOHI &&
+                      isOperationLegal(ISD::MUL, MVT::i64);
+
   auto BuildSDIVPattern = [&](ConstantSDNode *C) {
     if (C->isZero())
       return false;
@@ -7206,6 +7210,9 @@ SDValue TargetLowering::BuildSDIV(SDNode *N, SelectionDAG &DAG,
       // If d < 0 and m > 0, subtract the numerator.
       NumeratorFactor = -1;
     }
+
+    UseInputSign &=
+        Divisor.isStrictlyPositive() && magics.Magic.isStrictlyPositive();
 
     MagicFactors.push_back(
         DAG.getConstant(magics.Magic.zext(SVTBits), dl, SVT));
@@ -7280,8 +7287,16 @@ SDValue TargetLowering::BuildSDIV(SDNode *N, SelectionDAG &DAG,
   Q = DAG.getNode(ISD::SRA, dl, VT, Q, Shift);
   Created.push_back(Q.getNode());
 
-  // Extract the sign bit, mask it and add it to the quotient.
   SDValue SignShift = DAG.getConstant(EltBits - 1, dl, ShVT);
+
+  // positive magic and divisor let us extract the sign before the multiply.
+  if (UseInputSign) {
+    SDValue T = DAG.getNode(ISD::SRA, dl, VT, N0, SignShift);
+    Created.push_back(T.getNode());
+    return DAG.getNode(ISD::SUB, dl, VT, Q, T);
+  }
+
+  // Extract the sign bit, mask it and add it to the quotient.
   SDValue T = DAG.getNode(ISD::SRL, dl, VT, Q, SignShift);
   Created.push_back(T.getNode());
   T = DAG.getNode(ISD::AND, dl, VT, T, ShiftMask);
