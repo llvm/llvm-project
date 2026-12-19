@@ -1261,11 +1261,11 @@ behavior of the code has changed, the *guarantees* about its behavior have
 remained the same.
 
 If the loop contains uncontrolled convergent operations, this kind of unrolling
-is forbidden.
+is forbidden, unless the trip count is uniform as described below.
 
 Unrolling a loop with convergent operations that refer to tokens produced
 outside the loop is forbidden when a "tail" or "remainder" would have to
-be introduced. Consider:
+be introduced, unless the trip count is uniform as described below. Consider:
 
 ```llvm
 ; (A)
@@ -1367,6 +1367,35 @@ while (counter > 0) {
 ```
 
 Note again that the loop intrinsic is not duplicated.
+
+A "tail" is also allowed if the trip count is uniform across the threads that
+execute converged dynamic instances of `%outer`. These threads then all execute
+the unrolled loop and the "tail" together, and a thread executes an iteration of
+the original loop in the same static call as every other thread that executes
+that iteration. The set of communicating threads for each iteration is therefore
+unchanged. In the example above, this is the case if `counter` has the same
+value in all of these threads. The "tail" gets its own copy of the loop
+intrinsic that refers to `%outer`. The same reasoning applies to loops with
+uncontrolled convergent operations.
+
+For example, assume that both threads of the example above execute the loop
+with `counter` equal to 3. The labels refer to the original loop and to the
+unrolled loop with a "tail" shown above, respectively. The two threads execute
+the following sequences of blocks:
+
+```text
+Original loop:
+  Thread 1: A  B (iteration 1)  B (iteration 2)  B (iteration 3)  C
+  Thread 2: A  B (iteration 1)  B (iteration 2)  B (iteration 3)  C
+
+Unrolled loop with a "tail":
+  Thread 1: A  B (iterations 1 and 2)  C  D (iteration 3)  E
+  Thread 2: A  B (iterations 1 and 2)  C  D (iteration 3)  E
+```
+
+Both threads execute iterations 1 and 2 in the same static calls in B, and
+iteration 3 in the same static call in D. Every iteration is executed by the
+same set of threads as before.
 
 The
 {ref}`llvm.experimental.convergence.loop <llvm.experimental.convergence.loop>`
