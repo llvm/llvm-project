@@ -5092,11 +5092,12 @@ void VPlanTransforms::optimizeFindIVReductions(VPlan &Plan,
     // select.
     VPValue *BackedgeVal = PhiR->getBackedgeValue();
     auto *FindLastSelect = cast<VPSingleDefRecipe>(BackedgeVal);
+    VPSingleDefRecipe *Inner;
     if (HeaderMask &&
-        !match(BackedgeVal,
-               m_Select(m_Specific(HeaderMask),
-                        m_VPSingleDefRecipe(FindLastSelect), m_Specific(PhiR))))
-      continue;
+        match(BackedgeVal, m_Select(m_Specific(HeaderMask),
+                                    m_VPSingleDefRecipe(Inner),
+                                    m_Specific(PhiR))))
+      FindLastSelect = Inner;
 
     // Get the find-last expression from the find-last select of the reduction
     // phi. The find-last select should be a select between the phi and the
