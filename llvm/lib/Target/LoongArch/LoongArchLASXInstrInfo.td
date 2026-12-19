@@ -2415,6 +2415,10 @@ defm : PatXrXrF<fdiv, "XVFDIV">;
 defm : PatXrXrF<fmaxnum, "XVFMAX">;
 defm : PatXrXrF<fminnum, "XVFMIN">;
 
+// XVFMAXA_{S/D}, XVFMINA_{S/D}
+defm : PatXrXrF<loongarch_vfmaxa, "XVFMAXA">;
+defm : PatXrXrF<loongarch_vfmina, "XVFMINA">;
+
 // XVFMADD_{S/D}
 def : Pat<(fma v8f32:$xj, v8f32:$xk, v8f32:$xa),
           (XVFMADD_S v8f32:$xj, v8f32:$xk, v8f32:$xa)>;
