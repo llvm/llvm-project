@@ -1302,10 +1302,13 @@ void ProfileGeneratorBase::extractProbesFromRange(
   }
 }
 
-static void extractPrefixContextStack(SampleContextFrameVector &ContextStack,
-                                      const SmallVectorImpl<uint64_t> &AddrVec,
-                                      ProfiledBinary *Binary) {
-  SmallVector<const MCDecodedPseudoProbe *, 16> Probes;
+// Collects the call probes of the addresses from the end, in caller-to-callee
+// order. Returns false if cut off at an address without a call probe.
+static bool
+collectPrefixCallProbes(SmallVectorImpl<const MCDecodedPseudoProbe *> &Probes,
+                        const SmallVectorImpl<uint64_t> &AddrVec,
+                        ProfiledBinary *Binary) {
+  bool Complete = true;
   for (auto Address : reverse(AddrVec)) {
     const MCDecodedPseudoProbe *CallProbe =
         Binary->getCallProbeForAddr(Address);
@@ -1317,12 +1320,21 @@ static void extractPrefixContextStack(SampleContextFrameVector &ContextStack,
     // 2. for a merged callsite. Callsite merging may cause the loss of original
     // probe IDs.
     // 3. for an external callsite.
-    if (!CallProbe)
+    if (!CallProbe) {
+      Complete = false;
       break;
+    }
     Probes.push_back(CallProbe);
   }
-
   std::reverse(Probes.begin(), Probes.end());
+  return Complete;
+}
+
+static void extractPrefixContextStack(SampleContextFrameVector &ContextStack,
+                                      const SmallVectorImpl<uint64_t> &AddrVec,
+                                      ProfiledBinary *Binary) {
+  SmallVector<const MCDecodedPseudoProbe *, 16> Probes;
+  collectPrefixCallProbes(Probes, AddrVec, Binary);
 
   // Extract context stack for reusing, leaf context stack will be added
   // compressed while looking up function profile.
@@ -1343,6 +1355,11 @@ void CSProfileGenerator::generateProbeBasedProfile() {
     // Fill in boundary samples for a call probe
     populateBoundarySamplesWithProbes(CI.second.BranchCounter, CtxKey);
   }
+  LeafProbeContextNodes.shrink_and_clear();
+  LeafProbeContextNodesKey = nullptr;
+  HasCallerContext = false;
+  InferredCallers.clear();
+  CallerStack.clear();
 }
 
 void CSProfileGenerator::populateBodySamplesWithProbes(
@@ -1434,26 +1451,70 @@ void CSProfileGenerator::populateBoundarySamplesWithProbes(
 
 ContextTrieNode *CSProfileGenerator::getContextNodeForLeafProbe(
     const AddrBasedCtxKey *CtxKey, const MCDecodedPseudoProbe *LeafProbe) {
+  if (CtxKey != LeafProbeContextNodesKey) {
+    LeafProbeContextNodes.clear();
+    HasCallerContext = false;
+    LeafProbeContextNodesKey = CtxKey;
+  }
+  const BinaryFunction *LeafFunc = nullptr;
+  if (InferMissingFrames && !CtxKey->Context.empty())
+    if (const FuncRange *FRange =
+            Binary->findFuncRange(LeafProbe->getAddress()))
+      LeafFunc = FRange->Func;
+  auto [It, Inserted] = LeafProbeContextNodes.try_emplace(
+      {LeafProbe->getInlineTreeNode(), LeafFunc});
+  if (Inserted)
+    It->second = computeContextNodeForLeafProbe(CtxKey, LeafProbe);
+  return It->second;
+}
 
-  const SmallVectorImpl<uint64_t> *PContext = &CtxKey->Context;
-  SmallVector<uint64_t, 16> NewContext;
-
-  if (InferMissingFrames) {
-    SmallVector<uint64_t, 16> Context = CtxKey->Context;
-    // Append leaf frame for a complete inference.
-    Context.push_back(LeafProbe->getAddress());
-    inferMissingFrames(Context, NewContext);
-    // Pop out the leaf probe that was pushed in above.
-    NewContext.pop_back();
-    PContext = &NewContext;
+ContextTrieNode *CSProfileGenerator::computeContextNodeForLeafProbe(
+    const AddrBasedCtxKey *CtxKey, const MCDecodedPseudoProbe *LeafProbe) {
+  const SmallVectorImpl<uint64_t> &Context = CtxKey->Context;
+  // The inferred calling context is the context with missing frames inferred
+  // between consecutive frames and between the last frame and the leaf. Only
+  // the frames after the last frame of the context depend on the leaf. Missing
+  // frames are inferred for each pair of consecutive frames independently, so
+  // the callers are inferred and expanded once per context and only the last
+  // call is inferred and expanded per leaf.
+  if (!HasCallerContext) {
+    HasCallerContext = true;
+    InferredCallers.clear();
+    CallerStack.clear();
+    if (!Context.empty()) {
+      if (InferMissingFrames) {
+        inferMissingFrames(Context, InferredCallers);
+        InferredCallers.pop_back();
+      } else {
+        InferredCallers.append(Context.begin(), Context.end() - 1);
+      }
+      extractPrefixContextStack(CallerStack, InferredCallers, Binary);
+    }
   }
 
-  SampleContextFrameVector ContextStack;
-  extractPrefixContextStack(ContextStack, *PContext, Binary);
+  SmallVector<uint64_t, 4> Tail;
+  if (!Context.empty()) {
+    if (InferMissingFrames) {
+      // Append leaf frame for a complete inference.
+      SmallVector<uint64_t, 2> LastCall = {Context.back(),
+                                           LeafProbe->getAddress()};
+      inferMissingFrames(LastCall, Tail);
+      // Pop out the leaf probe that was pushed in above.
+      Tail.pop_back();
+    } else {
+      Tail.push_back(Context.back());
+    }
+  }
 
-  // Explicitly copy the context for appending the leaf context
-  SampleContextFrameVector NewContextStack(ContextStack.begin(),
-                                           ContextStack.end());
+  // The callers only belong to the context if the tail was not cut off. Expand
+  // the tail onto them rather than separately, as expanding an unknown call
+  // site clears the stack.
+  SmallVector<const MCDecodedPseudoProbe *, 4> TailProbes;
+  SampleContextFrameVector NewContextStack;
+  if (collectPrefixCallProbes(TailProbes, Tail, Binary))
+    NewContextStack = CallerStack;
+  for (const MCDecodedPseudoProbe *P : TailProbes)
+    Binary->getInlineContextForProbe(P, NewContextStack, true);
   Binary->getInlineContextForProbe(LeafProbe, NewContextStack, true);
   // For leaf inlined context with the top frame, we should strip off the top
   // frame's probe id, like:
