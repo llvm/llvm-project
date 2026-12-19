@@ -124,6 +124,13 @@ static Error verifyOptions(const DsymutilOptions &Options) {
                                    errc::invalid_argument);
   }
 
+  // An update replaces the debug info of the input.
+  if (Options.LinkOpts.Update &&
+      Options.LinkOpts.DWARFLinkerType == DsymutilDWARFLinkerType::Parallel2)
+    return make_error<StringError>(
+        "--update is not yet implemented by --linker=parallel2",
+        errc::invalid_argument);
+
   if (!Options.Flat && Options.OutputFile == "-")
     return make_error<StringError>(
         "cannot emit to standard output without --flat.",
@@ -200,6 +207,10 @@ getDWARFLinkerType(opt::InputArgList &Args) {
       return DsymutilDWARFLinkerType::Classic;
     if (S == "parallel")
       return DsymutilDWARFLinkerType::Parallel;
+    // Not listed below: It doesn't work yet, and will replace 'parallel' once
+    // it does.
+    if (S == "parallel2")
+      return DsymutilDWARFLinkerType::Parallel2;
     return make_error<StringError>("invalid DWARF linker type specified: '" +
                                        S +
                                        "'. Supported values are 'classic', "
@@ -208,6 +219,34 @@ getDWARFLinkerType(opt::InputArgList &Args) {
   }
 
   return DsymutilDWARFLinkerType::Parallel;
+}
+
+/// Warns about the options in \p Args that the DWARF linker has to implement,
+/// at least in part, and that the parallel2 linker does not implement yet. All
+/// other options are handled outside of the DWARF linker.
+static void warnAboutUnimplementedOptions(const opt::InputArgList &Args) {
+  for (const opt::Arg *Arg : Args) {
+    switch (Arg->getOption().getID()) {
+    case OPT_accelerator:
+    case OPT_keep_func_for_static:
+    case OPT_no_odr:
+    case OPT_object_prefix_map:
+    case OPT_statistics:
+    case OPT_threads:
+    case OPT_verbose:
+      break;
+    case OPT_verify_dwarf:
+      // Verifying the output is not up to the DWARF linker.
+      if (StringRef(Arg->getValue()) == "none" ||
+          StringRef(Arg->getValue()) == "output")
+        continue;
+      break;
+    default:
+      continue;
+    }
+    WithColor::warning() << "'" << Arg->getSpelling()
+                         << "' not yet implemented by --linker=parallel2\n";
+  }
 }
 
 static Expected<ReproducerMode> getReproducerMode(opt::InputArgList &Args) {
@@ -308,6 +347,8 @@ static Expected<DsymutilOptions> getOptions(opt::InputArgList &Args) {
   } else {
     return DWARFLinkerType.takeError();
   }
+  if (Options.LinkOpts.DWARFLinkerType == DsymutilDWARFLinkerType::Parallel2)
+    warnAboutUnimplementedOptions(Args);
 
   if (Expected<std::vector<std::string>> InputFiles =
           getInputs(Args, Options.LinkOpts.Update)) {

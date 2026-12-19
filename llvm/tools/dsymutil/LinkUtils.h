@@ -30,8 +30,9 @@ enum class DsymutilAccelTableKind : uint8_t {
 };
 
 enum class DsymutilDWARFLinkerType : uint8_t {
-  Classic, /// Classic implementation of DWARFLinker.
-  Parallel /// Implementation of DWARFLinker heavily using parallel execution.
+  Classic,  /// Classic implementation of DWARFLinker.
+  Parallel, /// Implementation of DWARFLinker heavily using parallel execution.
+  Parallel2 /// In development, to replace Parallel. Does not use DWARFContext.
 };
 
 struct LinkOptions {

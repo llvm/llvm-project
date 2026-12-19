@@ -14,6 +14,7 @@ set(LLVM_LINK_COMPONENTS
   DWARFLinker
   DWARFLinkerClassic
   DWARFLinkerParallel
+  DWARFLinkerParallel2
   DebugInfoDWARF
   DebugInfoDWARFLowLevel
   MC

@@ -1,0 +1,9 @@
+static_library("Parallel2") {
+  output_name = "LLVMDWARFLinkerParallel2"
+  deps = [
+    "//llvm/lib/DWARFLinker",
+    "//llvm/lib/DebugInfo/DWARF",
+    "//llvm/lib/Support",
+  ]
+  sources = [ "DWARFLinker.cpp" ]
+}

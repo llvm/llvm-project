@@ -1,0 +1,58 @@
+REQUIRES: x86-registered-target
+
+## --linker=parallel2 does not link debug info yet. Everything outside of the
+## DWARF linker already works: This writes a dSYM with the symbol table of the
+## binary, but without debug info.
+
+RUN: rm -rf %t.dSYM
+RUN: dsymutil --linker=parallel2 --no-object-timestamp \
+RUN:   --oso-prepend-path=%p/.. %p/../Inputs/basic.macho.x86_64 -o %t.dSYM \
+RUN:   2>&1 | FileCheck %s --check-prefix=LINK --implicit-check-not=warning:
+RUN: llvm-objdump --macho --private-headers --syms \
+RUN:   %t.dSYM/Contents/Resources/DWARF/basic.macho.x86_64 \
+RUN:   | FileCheck %s --check-prefix=DSYM --implicit-check-not=__DWARF
+
+LINK: warning: the parallel2 linker does not link debug info yet
+
+DSYM: SYMBOL TABLE:
+DSYM: _main
+DSYM: MH_MAGIC_64 X86_64 ALL 0x00 DSYM
+DSYM: cmd LC_UUID
+
+## The debug map does not depend on the linker.
+RUN: dsymutil --linker=parallel2 --dump-debug-map \
+RUN:   --oso-prepend-path=%p/.. %p/../Inputs/basic.macho.x86_64 \
+RUN:   | FileCheck %s --check-prefix=MAP
+
+MAP: triple: 'x86_64-apple-darwin'
+MAP: sym: _main
+
+## The linker warns about each option that it does not implement yet, but not
+## about options that are handled outside of the DWARF linker.
+RUN: dsymutil --linker=parallel2 --no-object-timestamp --flat --no-output \
+RUN:   --oso-prepend-path=%p/.. %p/../Inputs/basic.macho.x86_64 \
+RUN:   --arch=x86_64 --accelerator=Dwarf --keep-function-for-static --no-odr \
+RUN:   --object-prefix-map=a=b --statistics -j 2 --verify-dwarf=input \
+RUN:   2>&1 | FileCheck %s --check-prefix=WARN --implicit-check-not=warning:
+
+WARN:      warning: '--accelerator' not yet implemented by --linker=parallel2
+WARN-NEXT: warning: '--keep-function-for-static' not yet implemented by --linker=parallel2
+WARN-NEXT: warning: '--no-odr' not yet implemented by --linker=parallel2
+WARN-NEXT: warning: '--object-prefix-map' not yet implemented by --linker=parallel2
+WARN-NEXT: warning: '--statistics' not yet implemented by --linker=parallel2
+WARN-NEXT: warning: '--num-threads' not yet implemented by --linker=parallel2
+WARN-NEXT: warning: '--verify-dwarf' not yet implemented by --linker=parallel2
+WARN:      warning: the parallel2 linker does not link debug info yet
+
+## An update would replace the debug info with nothing.
+RUN: not dsymutil --linker=parallel2 --update %t.dSYM 2>&1 \
+RUN:   | FileCheck %s --check-prefix=UPDATE
+
+UPDATE: error: --update is not yet implemented by --linker=parallel2
+
+## parallel2 doesn't work yet, and will replace parallel once it does, so it is
+## not listed.
+RUN: not dsymutil --linker=parallel3 %p/../Inputs/basic.macho.x86_64 2>&1 \
+RUN:   | FileCheck %s --check-prefix=INVALID
+
+INVALID: error: invalid DWARF linker type specified: 'parallel3'. Supported values are 'classic', 'parallel'.
