@@ -16,6 +16,7 @@
 #include "src/stdio/scanf_core/parser.h"
 #include "src/stdio/scanf_core/reader.h"
 
+#include "hdr/stdio_macros.h" // For EOF
 #include <stddef.h>
 
 namespace LIBC_NAMESPACE_DECL {
@@ -26,22 +27,32 @@ int scanf_main(Reader<T> *reader, const char *__restrict str,
                internal::ArgList &args) {
   Parser<internal::ArgList> parser(str, args);
   int ret_val = READ_OK;
-  int conversions = 0;
+  int assignments = 0;
+  bool first_conversion_completed = false;
   for (FormatSection cur_section = parser.get_next_section();
        !cur_section.raw_string.empty() && ret_val == READ_OK;
        cur_section = parser.get_next_section()) {
     if (cur_section.has_conv) {
       ret_val = convert(reader, cur_section);
-      // The %n (current position) conversion doesn't increment the number of
-      // assignments.
-      if (cur_section.conv_name != 'n')
-        conversions += ret_val == READ_OK ? 1 : 0;
+      if (ret_val == READ_OK) {
+        // Suppressed conversions still count as completing the first
+        // conversion; %n and %% are not conversions.
+        if (cur_section.conv_name != 'n' && cur_section.conv_name != '%')
+          first_conversion_completed = true;
+        // %n, %% and suppressed assignments do not count toward the result.
+        if (cur_section.conv_name != 'n' &&
+            (cur_section.flags & FormatFlags::NO_WRITE) == 0)
+          ++assignments;
+      }
     } else {
       ret_val = raw_match(reader, cur_section.raw_string);
     }
   }
 
-  return conversions;
+  if (ret_val == INPUT_FAILURE && !first_conversion_completed)
+    return EOF;
+
+  return assignments;
 }
 
 } // namespace scanf_core

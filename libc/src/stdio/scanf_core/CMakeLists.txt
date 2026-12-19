@@ -63,6 +63,7 @@ add_header_library(
     .reader
     .converter
     .core_structs
+    libc.hdr.stdio_macros
     libc.src.__support.arg_list
     ${use_system_file}
 )

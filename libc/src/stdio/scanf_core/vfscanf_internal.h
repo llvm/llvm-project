@@ -86,25 +86,31 @@ namespace scanf_core {
 
 class StreamReader : public Reader<StreamReader> {
   ::FILE *stream;
+  size_t cur_chars_read = 0;
   bool eof = false;
 
 public:
   LIBC_INLINE StreamReader(::FILE *stream) : stream(stream) {}
 
+  LIBC_INLINE size_t chars_read() const { return cur_chars_read; }
   LIBC_INLINE char getc() {
-    int c = internal::getc(stream);
-    if (c == EOF) {
-      eof = true;
+    if (eof)
       return '\0';
-    }
+    int c = internal::getc(stream);
+    eof = c == EOF;
+    if (eof)
+      return '\0';
+    ++cur_chars_read;
     return static_cast<char>(c);
   }
   LIBC_INLINE void ungetc(int c) {
     // Don't ungetc the EOF to prevent clearing EOF indicator on stream.
-    if (!eof)
+    if (!eof && cur_chars_read > 0) {
       internal::ungetc(c, stream);
+      --cur_chars_read;
+    }
   }
-  LIBC_INLINE bool reached_eof() const { return eof; }
+  LIBC_INLINE bool reached_input_end() const { return eof; }
 };
 
 LIBC_INLINE int vfscanf_internal(::FILE *__restrict stream,
@@ -113,8 +119,6 @@ LIBC_INLINE int vfscanf_internal(::FILE *__restrict stream,
   internal::flockfile(stream);
   scanf_core::StreamReader reader(stream);
   int retval = scanf_core::scanf_main(&reader, format, args);
-  if (retval == 0 && reader.reached_eof())
-    retval = EOF;
   internal::funlockfile(stream);
 
   return retval;

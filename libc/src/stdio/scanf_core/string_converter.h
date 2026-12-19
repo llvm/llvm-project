@@ -44,7 +44,7 @@ int convert_string(Reader<T> *reader, const FormatSection &to_conv) {
 
   char cur_char = reader->getc();
   size_t i = 0;
-  for (; i < max_width && cur_char != '\0'; ++i) {
+  for (; i < max_width && !reader->reached_input_end(); ++i) {
     // If this is %s and we've hit a space, or if this is %[] and we've found
     // something not in the scanset.
     if ((to_conv.conv_name == 's' && internal::isspace(cur_char)) ||
@@ -61,6 +61,9 @@ int convert_string(Reader<T> *reader, const FormatSection &to_conv) {
   // last one back.
   reader->ungetc(cur_char);
 
+  if (i == 0)
+    return reader->reached_input_end() ? INPUT_FAILURE : MATCHING_FAILURE;
+
   // If this is %s or %[]
   if (to_conv.conv_name != 'c' && (to_conv.flags & NO_WRITE) == 0) {
     // Always null terminate the string. This may cause a write to the
@@ -70,8 +73,6 @@ int convert_string(Reader<T> *reader, const FormatSection &to_conv) {
     output[i] = '\0';
   }
 
-  if (i == 0)
-    return MATCHING_FAILURE;
   return READ_OK;
 }
 

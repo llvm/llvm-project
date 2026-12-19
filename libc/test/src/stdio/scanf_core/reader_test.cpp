@@ -51,17 +51,30 @@ TEST(LlvmLibcScanfStringReaderTest, ReadAndReverse) {
   reader.ungetc(str[6]);
   reader.ungetc(str[5]);
 
-  for (size_t i = 5; i < 10; ++i) {
+  for (size_t i = 5; i < 9; ++i) {
     ASSERT_EQ(str[i], reader.getc());
   }
 
-  // Move back by 10, which should be back to the start.
-  for (size_t i = 0; i < 10; ++i) {
-    reader.ungetc(str[9 - i]);
+  // Move back by 9, which should be back to the start.
+  for (size_t i = 0; i < 9; ++i) {
+    reader.ungetc(str[8 - i]);
   }
 
   // Check the whole string.
   for (size_t i = 0; i < sizeof("abcDEF123"); ++i) {
     ASSERT_EQ(str[i], reader.getc());
   }
+}
+
+TEST(LlvmLibcScanfStringReaderTest, EndOfInput) {
+  const char str[] = "a\0b";
+  LIBC_NAMESPACE::scanf_core::StringReader reader(str, sizeof(str));
+  reader.ungetc('a');
+  EXPECT_EQ(reader.chars_read(), size_t(0));
+  EXPECT_EQ(reader.getc(), 'a');
+  EXPECT_EQ(reader.getc(), '\0');
+  EXPECT_EQ(reader.getc(), '\0');
+  reader.ungetc('\0');
+  EXPECT_TRUE(reader.reached_input_end());
+  EXPECT_EQ(reader.chars_read(), size_t(1));
 }

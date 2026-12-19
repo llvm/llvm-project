@@ -25,7 +25,7 @@ enum class LengthModifier { hh, h, l, ll, j, z, t, L, NONE };
 
 enum FormatFlags : uint8_t {
   NONE = 0x00,
-  NO_WRITE = 0x01, // *
+  NO_WRITE = 0x01, // * and %
   ALLOCATE = 0x02, // m
 };
 
@@ -61,12 +61,9 @@ struct FormatSection {
             (conv_name == other.conv_name)))
         return false;
 
-      // If the pointers are used, then they should be equal. If the NO_WRITE
-      // flag is set or the conversion is %, then the pointers are not used.
-      // If the pointers are used and they are not equal, return false.
-
-      if (!(((flags & FormatFlags::NO_WRITE) != 0) || (conv_name == '%') ||
-            (output_ptr == other.output_ptr)))
+      // Suppressed conversions and %% do not use the output pointer.
+      if ((flags & FormatFlags::NO_WRITE) == 0 &&
+          output_ptr != other.output_ptr)
         return false;
 
       if (conv_name == '[')
@@ -85,6 +82,7 @@ enum ErrorCodes : int {
   FILE_STATUS_ERROR = -2,
   MATCHING_FAILURE = -3,
   ALLOCATION_FAILURE = -4,
+  INPUT_FAILURE = -5,
 };
 } // namespace scanf_core
 } // namespace LIBC_NAMESPACE_DECL

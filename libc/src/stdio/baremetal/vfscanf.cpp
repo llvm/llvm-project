@@ -8,13 +8,11 @@
 
 #include "src/stdio/vfscanf.h"
 
-#include "hdr/stdio_macros.h" // for EOF.
 #include "hdr/types/FILE.h"
 #include "src/__support/arg_list.h"
 #include "src/__support/macros/config.h"
 #include "src/stdio/baremetal/vfscanf_internal.h"
 
-#include "hdr/types/FILE.h"
 #include <stdarg.h>
 
 namespace LIBC_NAMESPACE_DECL {
@@ -26,10 +24,7 @@ LLVM_LIBC_FUNCTION(int, vfscanf,
                                  // and pointer semantics, as well as handling
                                  // destruction automatically.
 
-  int ret_val = vfscanf_internal(stream, format, args);
-  // This is done to avoid including stdio.h in the internals. On most systems
-  // EOF is -1, so this will be transformed into just "return ret_val".
-  return (ret_val == -1) ? EOF : ret_val;
+  return vfscanf_internal(stream, format, args);
 }
 
 } // namespace LIBC_NAMESPACE_DECL
