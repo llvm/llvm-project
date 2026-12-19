@@ -52,13 +52,17 @@ public:
 
   void ValueUpdated() { m_frozen_sp->ValueUpdated(); }
 
-  RegisterInfo *GetRegisterInfo() {
+  const RegisterDescriptor *GetRegisterInfo() {
     return m_frozen_sp->GetValue().GetRegisterInfo();
   }
 
-  void SetRegisterInfo(const RegisterInfo *reg_info) {
-    return m_frozen_sp->GetValue().SetContext(
-        Value::ContextType::RegisterInfo, const_cast<RegisterInfo *>(reg_info));
+  std::shared_ptr<const RegisterSchema> GetRegisterSchema() {
+    return m_frozen_sp->GetValue().GetRegisterSchema();
+  }
+
+  void SetRegisterInfo(std::shared_ptr<const RegisterSchema> description,
+                       RegisterID id) {
+    m_frozen_sp->GetValue().SetRegister(std::move(description), id);
   }
 
   CompilerType GetCompilerType() { return GetValueObject()->GetCompilerType(); }

@@ -47,7 +47,7 @@ namespace lldb_private {
 class StackFrame;
 }
 namespace lldb_private {
-struct RegisterInfo;
+struct RegisterDescriptor;
 }
 using namespace lldb_private;
 
@@ -398,7 +398,8 @@ bool ValueObjectVariable::GetDeclaration(Declaration &decl) {
 }
 
 const char *ValueObjectVariable::GetLocationAsCString() {
-  if (m_resolved_value.GetContextType() == Value::ContextType::RegisterInfo)
+  if (m_resolved_value.GetContextType() ==
+      Value::ContextType::RegisterDescriptor)
     return GetLocationAsCStringImpl(m_resolved_value, m_data);
   else
     return ValueObject::GetLocationAsCString();
@@ -424,8 +425,9 @@ bool ValueObjectVariable::SetValueFromCString(const char *value_str,
     return false;
   }
 
-  if (m_resolved_value.GetContextType() == Value::ContextType::RegisterInfo) {
-    RegisterInfo *reg_info = m_resolved_value.GetRegisterInfo();
+  if (m_resolved_value.GetContextType() ==
+      Value::ContextType::RegisterDescriptor) {
+    const RegisterDescriptor *reg_info = m_resolved_value.GetRegisterInfo();
     ExecutionContext exe_ctx(GetExecutionContextRef());
     ThreadRegisterContext *reg_ctx = exe_ctx.GetRegisterContext();
     RegisterValue reg_value;
@@ -433,10 +435,12 @@ bool ValueObjectVariable::SetValueFromCString(const char *value_str,
       error = Status::FromErrorString("unable to retrieve register info");
       return false;
     }
-    error = reg_value.SetValueFromString(reg_info, llvm::StringRef(value_str));
+    error = reg_value.SetValueFromString(
+        reg_info->encoding, reg_info->byte_size, llvm::StringRef(value_str));
     if (error.Fail())
       return false;
-    if (reg_ctx->WriteRegister(reg_info, reg_value)) {
+    if (!llvm::errorToBool(reg_ctx->WriteRegister(
+            (reg_info ? reg_info->id : RegisterID::Invalid), reg_value))) {
       SetNeedsUpdate();
       return true;
     } else {
@@ -458,8 +462,9 @@ bool ValueObjectVariable::SetData(DataExtractor &data, Status &error) {
     return false;
   }
 
-  if (m_resolved_value.GetContextType() == Value::ContextType::RegisterInfo) {
-    RegisterInfo *reg_info = m_resolved_value.GetRegisterInfo();
+  if (m_resolved_value.GetContextType() ==
+      Value::ContextType::RegisterDescriptor) {
+    const RegisterDescriptor *reg_info = m_resolved_value.GetRegisterInfo();
     ExecutionContext exe_ctx(GetExecutionContextRef());
     ThreadRegisterContext *reg_ctx = exe_ctx.GetRegisterContext();
     RegisterValue reg_value;
@@ -467,10 +472,12 @@ bool ValueObjectVariable::SetData(DataExtractor &data, Status &error) {
       error = Status::FromErrorString("unable to retrieve register info");
       return false;
     }
-    error = reg_value.SetValueFromData(*reg_info, data, 0, true);
+    error = reg_value.SetValueFromData(reg_info->encoding, reg_info->byte_size,
+                                       data, 0, true);
     if (error.Fail())
       return false;
-    if (reg_ctx->WriteRegister(reg_info, reg_value)) {
+    if (!llvm::errorToBool(reg_ctx->WriteRegister(
+            (reg_info ? reg_info->id : RegisterID::Invalid), reg_value))) {
       SetNeedsUpdate();
       return true;
     } else {

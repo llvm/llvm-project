@@ -314,8 +314,11 @@ bool ValueObjectRegister::UpdateValue() {
         Process *process = exe_ctx.GetProcessPtr();
         if (process)
           m_data.SetAddressByteSize(process->GetAddressByteSize());
-        m_value.SetContext(Value::ContextType::RegisterInfo,
-                           (void *)&m_reg_info);
+        auto schema = m_reg_ctx_sp->GetSchema();
+        const auto *reg = schema ? schema->Find(m_reg_info.name) : nullptr;
+        if (!reg)
+          return false;
+        m_value.SetRegister(schema, reg->id);
         m_value.SetValueType(Value::ValueType::HostAddress);
         m_value.GetScalar() = (uintptr_t)m_data.GetDataStart();
         SetValueIsValid(true);
