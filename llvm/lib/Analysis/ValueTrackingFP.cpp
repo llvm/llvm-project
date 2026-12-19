@@ -1049,8 +1049,10 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       DenormalMode Mode =
           F ? F->getDenormalMode(Flt) : DenormalMode::getDynamic();
 
-      Known = KnownFPClass::ldexp(KnownSrc, ExpKnownRange.getSignedMin(),
-                                  ExpKnownRange.getSignedMax(), Flt, Mode);
+      const bool HasNSZ = cast<FPMathOperator>(II)->hasNoSignedZeros();
+      Known =
+          KnownFPClass::ldexp(KnownSrc, ExpKnownRange.getSignedMin(),
+                              ExpKnownRange.getSignedMax(), Flt, Mode, HasNSZ);
       break;
     }
     case Intrinsic::arithmetic_fence: {

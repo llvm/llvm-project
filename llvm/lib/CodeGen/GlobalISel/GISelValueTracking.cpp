@@ -1989,7 +1989,8 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     LLT ScalarTy = DstTy.getScalarType();
     const fltSemantics &Flt = getFltSemanticForLLT(ScalarTy);
     DenormalMode Mode = MF->getDenormalMode(Flt);
-    Known = KnownFPClass::ldexp(KnownSrc, ExpBits, Flt, Mode);
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+    Known = KnownFPClass::ldexp(KnownSrc, ExpBits, Flt, Mode, HasNSZ);
     break;
   }
   case TargetOpcode::G_FADD:
