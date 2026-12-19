@@ -197,17 +197,10 @@ static LogicalResult transferPreconditions(PatternRewriter &rewriter,
 struct TransferMask {
   // The `vector.mask` op wrapping the transfer, or null if it is not masked.
   vector::MaskingOpInterface maskingOp;
+  // Its mask, or null if the transfer is not masked.
+  Value mask;
   // The memref dimension each mask dimension covers.
-  SmallVector<unsigned> maskDimToMemrefDim;
-
-  // Returns the mask, or null if the transfer is not masked.
-  Value getMask() { return maskingOp ? maskingOp.getMask() : Value(); }
-
-  // Returns the op the lowering replaces: the `vector.mask` op if there is
-  // one, otherwise the transfer itself.
-  Operation *getOpToReplace(VectorTransferOpInterface xferOp) {
-    return maskingOp ? maskingOp.getOperation() : xferOp.getOperation();
-  }
+  SmallVector<unsigned> memrefDimOfMaskDim;
 };
 
 // Returns the `vector.mask` op wrapping `xferOp`, if any, together with the
@@ -218,6 +211,7 @@ static TransferMask getTransferMask(VectorTransferOpInterface xferOp) {
   if (!maskableOp.isMasked())
     return result;
   result.maskingOp = maskableOp.getMaskingOp();
+  result.mask = result.maskingOp.getMask();
 
   // Broadcast results (constant 0) read no memref dimension and have no mask
   // dimension. The mask lists the remaining dimensions in memref order, hence
@@ -225,13 +219,13 @@ static TransferMask getTransferMask(VectorTransferOpInterface xferOp) {
   AffineMap map = xferOp.getPermutationMap();
   for (AffineExpr expr : map.getResults())
     if (auto dim = dyn_cast<AffineDimExpr>(expr))
-      result.maskDimToMemrefDim.push_back(dim.getPosition());
-  llvm::sort(result.maskDimToMemrefDim);
+      result.memrefDimOfMaskDim.push_back(dim.getPosition());
+  llvm::sort(result.memrefDimOfMaskDim);
   // An all-broadcast map reads one element and has a single-element mask.
   // Take it to cover the innermost memref dimension, the one
   // lowerBroadcastRead reads that element along.
-  if (result.maskDimToMemrefDim.empty() && map.getNumInputs() > 0)
-    result.maskDimToMemrefDim.push_back(map.getNumInputs() - 1);
+  if (result.memrefDimOfMaskDim.empty() && map.getNumInputs() > 0)
+    result.memrefDimOfMaskDim.push_back(map.getNumInputs() - 1);
   return result;
 }
 
@@ -287,7 +281,7 @@ static bool isDimCoveredByBlockBoundaryCheck(VectorTransferOpInterface xferOp,
 // exists, pads them.
 static bool isMaskImpliedByBlockBoundaryCheck(VectorTransferOpInterface xferOp,
                                               TransferMask &xferMask) {
-  Value mask = xferMask.getMask();
+  Value mask = xferMask.mask;
   FailureOr<SmallVector<OpFoldResult>> enabledSizes = getMaskEnabledSizes(mask);
   if (failed(enabledSizes))
     return false;
@@ -299,7 +293,7 @@ static bool isMaskImpliedByBlockBoundaryCheck(VectorTransferOpInterface xferOp,
   bindDims(ctx, d0, d1);
   AffineMap diffMap = AffineMap::get(2, 0, d0 - d1);
   for (auto [numEnabled, dimSize, memrefDim] :
-       llvm::zip_equal(*enabledSizes, maskShape, xferMask.maskDimToMemrefDim)) {
+       llvm::zip_equal(*enabledSizes, maskShape, xferMask.memrefDimOfMaskDim)) {
     // The mask keeps the whole dim, so it masks nothing along it.
     std::optional<int64_t> constNumEnabled = getConstantIntValue(numEnabled);
     if (constNumEnabled && *constNumEnabled >= dimSize)
@@ -871,7 +865,7 @@ static LogicalResult lowerToUnitDimRead(vector::TransferReadOp readOp,
 
   // The caller has checked the mask with isMaskReplaceableByBlockBoundaryCheck,
   // which recognizes only masks getMaskEnabledSizes can read.
-  Value mask = xferMask.getMask();
+  Value mask = xferMask.mask;
   FailureOr<SmallVector<OpFoldResult>> enabledSizes;
   if (mask) {
     enabledSizes = getMaskEnabledSizes(mask);
@@ -880,7 +874,7 @@ static LogicalResult lowerToUnitDimRead(vector::TransferReadOp readOp,
   }
 
   Location loc = readOp.getLoc();
-  Operation *opToReplace = xferMask.getOpToReplace(readOp);
+  Operation *opToReplace = vector::getMaskingOpOrSelf(readOp);
   rewriter.setInsertionPoint(opToReplace);
   int64_t numElems = vecTy.getDimSize(0);
   Operation *block = vector::TransferReadOp::create(
@@ -939,7 +933,7 @@ static LogicalResult lowerBroadcastRead(vector::TransferReadOp readOp,
                                         TransferMask &xferMask,
                                         PatternRewriter &rewriter) {
   Location loc = readOp.getLoc();
-  Operation *opToReplace = xferMask.getOpToReplace(readOp);
+  Operation *opToReplace = vector::getMaskingOpOrSelf(readOp);
   rewriter.setInsertionPoint(opToReplace);
   VectorType vecTy = readOp.getVectorType();
   ArrayRef<int64_t> vecShape = vecTy.getShape();
@@ -974,7 +968,7 @@ static LogicalResult lowerBroadcastRead(vector::TransferReadOp readOp,
   auto readTy = VectorType::get(readShape, vecTy.getElementType());
   AffineMap readMap =
       AffineMap::get(map.getNumInputs(), 0, readExprs, map.getContext());
-  Value mask = xferMask.getMask();
+  Value mask = xferMask.mask;
   if (mask &&
       mask.getType() != vector::inferTransferOpMaskType(readTy, readMap))
     return rewriter.notifyMatchFailure(readOp, "Mask does not fit the read");
@@ -1115,7 +1109,7 @@ struct LegalizeColumnMajorTransferRead
       return rewriter.notifyMatchFailure(
           readOp, "Innermost two dims are not column-major");
     TransferMask xferMask = getTransferMask(readOp);
-    Value mask = xferMask.getMask();
+    Value mask = xferMask.mask;
     FailureOr<SmallVector<OpFoldResult>> enabledSizes;
     if (mask) {
       if (xferMask.maskingOp.hasPassthru())
@@ -1133,7 +1127,7 @@ struct LegalizeColumnMajorTransferRead
     AffineMap swapMap =
         AffineMap::getPermutationMap(perm, rewriter.getContext());
     Location loc = readOp.getLoc();
-    Operation *opToReplace = xferMask.getOpToReplace(readOp);
+    Operation *opToReplace = vector::getMaskingOpOrSelf(readOp);
     rewriter.setInsertionPoint(opToReplace);
     Value view = memref::TransposeOp::create(rewriter, loc, readOp.getBase(),
                                              AffineMapAttr::get(swapMap));
@@ -1151,7 +1145,7 @@ struct LegalizeColumnMajorTransferRead
       // The view swaps the innermost two memref dims; when the read covers
       // both, they are the mask's last two dims.
       SmallVector<OpFoldResult> viewSizes = *enabledSizes;
-      ArrayRef<unsigned> dims = xferMask.maskDimToMemrefDim;
+      ArrayRef<unsigned> dims = xferMask.memrefDimOfMaskDim;
       int64_t n = dims.size();
       if (n >= 2 && dims[n - 1] == rank - 1 && dims[n - 2] == rank - 2)
         std::swap(viewSizes[n - 1], viewSizes[n - 2]);
@@ -1264,7 +1258,7 @@ struct TransferReadLowering : public OpRewritePattern<vector::TransferReadOp> {
                                   rewriter, readOp, xferMask)))
       return failure();
     bool isMasked = static_cast<bool>(xferMask.maskingOp);
-    Operation *opToReplace = xferMask.getOpToReplace(readOp);
+    Operation *opToReplace = vector::getMaskingOpOrSelf(readOp);
     // The replacement goes in front of the vector.mask op, not into its body.
     rewriter.setInsertionPoint(opToReplace);
 
@@ -1420,7 +1414,7 @@ struct TransferWriteLowering
                                   rewriter, writeOp, xferMask)))
       return failure();
     bool isMasked = static_cast<bool>(xferMask.maskingOp);
-    Operation *opToReplace = xferMask.getOpToReplace(writeOp);
+    Operation *opToReplace = vector::getMaskingOpOrSelf(writeOp);
     // The replacement goes in front of the vector.mask op, not into its body.
     rewriter.setInsertionPoint(opToReplace);
 
