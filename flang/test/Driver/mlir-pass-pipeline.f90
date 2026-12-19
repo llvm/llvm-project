@@ -132,6 +132,8 @@ end program
 ! ALL-NEXT:   AttachDeclareScope
 
 ! ALL-NEXT: Inliner
+! O2-NEXT: 'func.func' Pipeline
+! O2-NEXT:   SimplifyContiguousArrayCoor
 ! ALL-NEXT: SimplifyRegionLite
 ! ALL-NEXT: CSE
 ! ALL-NEXT:   (S) 0 num-cse'd - Number of operations CSE'd

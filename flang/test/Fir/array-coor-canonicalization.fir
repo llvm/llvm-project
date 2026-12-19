@@ -723,15 +723,18 @@ func.func @test24_rank_reducing_shifted_nonscalar(
   return %ac : !fir.ref<f32>
 }
 
-// Deferred-length character array accessed through box_addr: typeparams on the
-// ref array_coor carry the element LEN, but after pulling the rebox through
-// box_addr the memref becomes a box and must not keep those typeparams.
+// Deferred-length character array accessed through the box_addr of a rebox
+// without a slice: the access moves to the base address of the rebox's input,
+// stays reference-based and keeps the element LEN in typeparams.
 // CHECK-LABEL:   func.func @test25_box_addr_char_typeparams(
 // CHECK-SAME:                      %[[VAL_0:.*]]: !fir.box<!fir.array<?x!fir.char<1,?>>>,
 // CHECK-SAME:                      %[[VAL_1:.*]]: index) -> !fir.ref<!fir.char<1,?>> {
-// CHECK:           %[[VAL_2:.*]] = fir.shape %[[VAL_1]] : (index) -> !fir.shape<1>
-// CHECK:           %[[VAL_3:.*]] = fir.array_coor %[[VAL_0]](%[[VAL_2]]) %[[VAL_1]] : (!fir.box<!fir.array<?x!fir.char<1,?>>>, !fir.shape<1>, index) -> !fir.ref<!fir.char<1,?>>
-// CHECK:           return %[[VAL_3]] : !fir.ref<!fir.char<1,?>>
+// CHECK:           %[[VAL_2:.*]] = fir.rebox %[[VAL_0]] : (!fir.box<!fir.array<?x!fir.char<1,?>>>) -> !fir.box<!fir.array<?x!fir.char<1,?>>>
+// CHECK:           %[[VAL_3:.*]] = fir.box_elesize %[[VAL_2]] : (!fir.box<!fir.array<?x!fir.char<1,?>>>) -> index
+// CHECK:           %[[VAL_4:.*]] = fir.shape %[[VAL_1]] : (index) -> !fir.shape<1>
+// CHECK:           %[[VAL_5:.*]] = fir.box_addr %[[VAL_0]] : (!fir.box<!fir.array<?x!fir.char<1,?>>>) -> !fir.ref<!fir.array<?x!fir.char<1,?>>>
+// CHECK:           %[[VAL_6:.*]] = fir.array_coor %[[VAL_5]](%[[VAL_4]]) %[[VAL_1]] typeparams %[[VAL_3]] : (!fir.ref<!fir.array<?x!fir.char<1,?>>>, !fir.shape<1>, index, index) -> !fir.ref<!fir.char<1,?>>
+// CHECK:           return %[[VAL_6]] : !fir.ref<!fir.char<1,?>>
 // CHECK:         }
 func.func @test25_box_addr_char_typeparams(%arg0: !fir.box<!fir.array<?x!fir.char<1,?>>>, %idx: index) -> !fir.ref<!fir.char<1,?>> {
   %c0 = arith.constant 0 : index
@@ -778,16 +781,17 @@ func.func @test26_box_addr_char_rank_reducing_typeparams(
   return %ac : !fir.ref<!fir.char<1,?>>
 }
 
-// Parametric derived type accessed through box_addr: typeparams on the ref
-// array_coor carry the element LEN, but after pulling the rebox through box_addr
-// the memref becomes a box and must not keep those typeparams.
+// Parametric derived type accessed through the box_addr of a rebox without a
+// slice: the access moves to the base address of the rebox's input, stays
+// reference-based and keeps the element LEN in typeparams.
 // CHECK-LABEL:   func.func @test27_box_addr_derived_typeparams(
 // CHECK-SAME:                      %[[VAL_0:.*]]: !fir.box<!fir.array<?x!fir.type<dt(l:i32){x:i32}>>>,
 // CHECK-SAME:                      %[[VAL_1:.*]]: index,
 // CHECK-SAME:                      %[[VAL_2:.*]]: i32) -> !fir.ref<!fir.type<dt(l:i32){x:i32}>> {
 // CHECK:           %[[VAL_3:.*]] = fir.shape %[[VAL_1]] : (index) -> !fir.shape<1>
-// CHECK:           %[[VAL_4:.*]] = fir.array_coor %[[VAL_0]](%[[VAL_3]]) %[[VAL_1]] : (!fir.box<!fir.array<?x!fir.type<dt(l:i32){x:i32}>>>, !fir.shape<1>, index) -> !fir.ref<!fir.type<dt(l:i32){x:i32}>>
-// CHECK:           return %[[VAL_4]] : !fir.ref<!fir.type<dt(l:i32){x:i32}>>
+// CHECK:           %[[VAL_4:.*]] = fir.box_addr %[[VAL_0]] : (!fir.box<!fir.array<?x!fir.type<dt(l:i32){x:i32}>>>) -> !fir.ref<!fir.array<?x!fir.type<dt(l:i32){x:i32}>>>
+// CHECK:           %[[VAL_5:.*]] = fir.array_coor %[[VAL_4]](%[[VAL_3]]) %[[VAL_1]] typeparams %[[VAL_2]] : (!fir.ref<!fir.array<?x!fir.type<dt(l:i32){x:i32}>>>, !fir.shape<1>, index, i32) -> !fir.ref<!fir.type<dt(l:i32){x:i32}>>
+// CHECK:           return %[[VAL_5]] : !fir.ref<!fir.type<dt(l:i32){x:i32}>>
 // CHECK:         }
 func.func @test27_box_addr_derived_typeparams(
     %arg0: !fir.box<!fir.array<?x!fir.type<dt(l:i32){x:i32}>>>, %idx: index,
@@ -1073,4 +1077,85 @@ func.func @test38_no_fold_array_coor_create_box(%arg0: !fir.ref<!fir.array<?xf32
   %0 = fir.create_box %arg0 lbs(%lb) extents(%ext) strides(%sm) : (!fir.ref<!fir.array<?xf32>>, index, index, index) -> !fir.box<!fir.array<?xf32>>
   %1 = fir.array_coor %0 %idx : (!fir.box<!fir.array<?xf32>>, index) -> !fir.ref<f32>
   return %1 : !fir.ref<f32>
+}
+
+// Rank-reducing slice of a box accessed through fir.box_addr: pull in the
+// slicing rebox and access the original box with its full rank.
+// CHECK-LABEL:   func.func @test39_box_addr_rebox_rank_reducing(
+// CHECK-SAME:                      %[[VAL_0:.*]]: !fir.box<!fir.array<?x?xf32>>,
+// CHECK-SAME:                      %[[VAL_1:.*]]: index, %[[VAL_2:.*]]: index, %[[VAL_3:.*]]: index) -> !fir.ref<f32> {
+// CHECK:           %[[VAL_4:.*]] = arith.constant 0 : index
+// CHECK:           %[[VAL_5:.*]] = arith.constant 1 : index
+// CHECK:           %[[VAL_6:.*]] = fir.undefined index
+// CHECK:           %[[VAL_7:.*]] = fir.slice %[[VAL_5]], %[[VAL_1]], %[[VAL_5]], %[[VAL_2]], %[[VAL_6]], %[[VAL_6]] : (index, index, index, index, index, index) -> !fir.slice<2>
+// CHECK:           %[[VAL_8:.*]]:3 = fir.box_dims %[[VAL_0]], %[[VAL_4]] : (!fir.box<!fir.array<?x?xf32>>, index) -> (index, index, index)
+// CHECK:           %[[VAL_9:.*]]:3 = fir.box_dims %[[VAL_0]], %[[VAL_5]] : (!fir.box<!fir.array<?x?xf32>>, index) -> (index, index, index)
+// CHECK:           %[[VAL_10:.*]] = fir.shape %[[VAL_8]]#1, %[[VAL_9]]#1 : (index, index) -> !fir.shape<2>
+// CHECK:           %[[VAL_11:.*]] = fir.array_coor %[[VAL_0]](%[[VAL_10]]) {{\[}}%[[VAL_7]]] %[[VAL_3]], %[[VAL_2]] : (!fir.box<!fir.array<?x?xf32>>, !fir.shape<2>, !fir.slice<2>, index, index) -> !fir.ref<f32>
+// CHECK:           return %[[VAL_11]] : !fir.ref<f32>
+// CHECK:         }
+func.func @test39_box_addr_rebox_rank_reducing(
+    %arg0: !fir.box<!fir.array<?x?xf32>>, %m: index, %k: index,
+    %i: index) -> !fir.ref<f32> {
+  %c1 = arith.constant 1 : index
+  %u = fir.undefined index
+  %s = fir.slice %c1, %m, %c1, %k, %u, %u : (index, index, index, index, index, index) -> !fir.slice<2>
+  %r = fir.rebox %arg0 [%s] : (!fir.box<!fir.array<?x?xf32>>, !fir.slice<2>) -> !fir.box<!fir.array<?xf32>>
+  %ba = fir.box_addr %r : (!fir.box<!fir.array<?xf32>>) -> !fir.ref<!fir.array<?xf32>>
+  %sh = fir.shape %m : (index) -> !fir.shape<1>
+  %ac = fir.array_coor %ba(%sh) %i : (!fir.ref<!fir.array<?xf32>>, !fir.shape<1>, index) -> !fir.ref<f32>
+  return %ac : !fir.ref<f32>
+}
+
+// The same section behind a rebox without a slice: look through that rebox,
+// then pull in the slicing rebox as above.
+// CHECK-LABEL:   func.func @test40_box_addr_rebox_chain_rank_reducing(
+// CHECK-SAME:                      %[[VAL_0:.*]]: !fir.box<!fir.array<?x?xf32>>,
+// CHECK-SAME:                      %[[VAL_1:.*]]: index, %[[VAL_2:.*]]: index, %[[VAL_3:.*]]: index) -> !fir.ref<f32> {
+// CHECK:           %[[VAL_4:.*]] = arith.constant 0 : index
+// CHECK:           %[[VAL_5:.*]] = arith.constant 1 : index
+// CHECK:           %[[VAL_6:.*]] = fir.undefined index
+// CHECK:           %[[VAL_7:.*]] = fir.slice %[[VAL_5]], %[[VAL_1]], %[[VAL_5]], %[[VAL_2]], %[[VAL_6]], %[[VAL_6]] : (index, index, index, index, index, index) -> !fir.slice<2>
+// CHECK:           %[[VAL_8:.*]]:3 = fir.box_dims %[[VAL_0]], %[[VAL_4]] : (!fir.box<!fir.array<?x?xf32>>, index) -> (index, index, index)
+// CHECK:           %[[VAL_9:.*]]:3 = fir.box_dims %[[VAL_0]], %[[VAL_5]] : (!fir.box<!fir.array<?x?xf32>>, index) -> (index, index, index)
+// CHECK:           %[[VAL_10:.*]] = fir.shape %[[VAL_8]]#1, %[[VAL_9]]#1 : (index, index) -> !fir.shape<2>
+// CHECK:           %[[VAL_11:.*]] = fir.array_coor %[[VAL_0]](%[[VAL_10]]) {{\[}}%[[VAL_7]]] %[[VAL_3]], %[[VAL_2]] : (!fir.box<!fir.array<?x?xf32>>, !fir.shape<2>, !fir.slice<2>, index, index) -> !fir.ref<f32>
+// CHECK:           return %[[VAL_11]] : !fir.ref<f32>
+// CHECK:         }
+func.func @test40_box_addr_rebox_chain_rank_reducing(
+    %arg0: !fir.box<!fir.array<?x?xf32>>, %m: index, %k: index,
+    %i: index) -> !fir.ref<f32> {
+  %c1 = arith.constant 1 : index
+  %u = fir.undefined index
+  %s = fir.slice %c1, %m, %c1, %k, %u, %u : (index, index, index, index, index, index) -> !fir.slice<2>
+  %r = fir.rebox %arg0 [%s] : (!fir.box<!fir.array<?x?xf32>>, !fir.slice<2>) -> !fir.box<!fir.array<?xf32>>
+  %r2 = fir.rebox %r : (!fir.box<!fir.array<?xf32>>) -> !fir.box<!fir.array<?xf32>>
+  %ba = fir.box_addr %r2 : (!fir.box<!fir.array<?xf32>>) -> !fir.ref<!fir.array<?xf32>>
+  %sh = fir.shape %m : (index) -> !fir.shape<1>
+  %ac = fir.array_coor %ba(%sh) %i : (!fir.ref<!fir.array<?xf32>>, !fir.shape<1>, index) -> !fir.ref<f32>
+  return %ac : !fir.ref<f32>
+}
+
+// Rank-reducing slice of a box of deferred-length characters accessed through
+// fir.box_addr: the full-rank access is box-based, so it must not keep the
+// element LEN in typeparams.
+// CHECK-LABEL:   func.func @test41_box_addr_rebox_char_rank_reducing_typeparams(
+// CHECK-SAME:                      %[[VAL_0:.*]]: !fir.box<!fir.array<?x?x!fir.char<1,?>>>,
+// CHECK-SAME:                      %[[VAL_1:.*]]: index, %[[VAL_2:.*]]: index, %[[VAL_3:.*]]: index, %[[VAL_4:.*]]: index) -> !fir.ref<!fir.char<1,?>> {
+// CHECK:           %[[VAL_5:.*]] = fir.slice
+// CHECK:           %[[VAL_6:.*]] = fir.shape
+// CHECK:           %[[VAL_7:.*]] = fir.array_coor %[[VAL_0]](%[[VAL_6]]) {{\[}}%[[VAL_5]]] %[[VAL_3]], %[[VAL_2]] : (!fir.box<!fir.array<?x?x!fir.char<1,?>>>, !fir.shape<2>, !fir.slice<2>, index, index) -> !fir.ref<!fir.char<1,?>>
+// CHECK:           return %[[VAL_7]] : !fir.ref<!fir.char<1,?>>
+// CHECK:         }
+func.func @test41_box_addr_rebox_char_rank_reducing_typeparams(
+    %arg0: !fir.box<!fir.array<?x?x!fir.char<1,?>>>, %m: index, %k: index,
+    %i: index, %len: index) -> !fir.ref<!fir.char<1,?>> {
+  %c1 = arith.constant 1 : index
+  %u = fir.undefined index
+  %s = fir.slice %c1, %m, %c1, %k, %u, %u : (index, index, index, index, index, index) -> !fir.slice<2>
+  %r = fir.rebox %arg0 [%s] : (!fir.box<!fir.array<?x?x!fir.char<1,?>>>, !fir.slice<2>) -> !fir.box<!fir.array<?x!fir.char<1,?>>>
+  %ba = fir.box_addr %r : (!fir.box<!fir.array<?x!fir.char<1,?>>>) -> !fir.ref<!fir.array<?x!fir.char<1,?>>>
+  %sh = fir.shape %m : (index) -> !fir.shape<1>
+  %ac = fir.array_coor %ba(%sh) %i typeparams %len : (!fir.ref<!fir.array<?x!fir.char<1,?>>>, !fir.shape<1>, index, index) -> !fir.ref<!fir.char<1,?>>
+  return %ac : !fir.ref<!fir.char<1,?>>
 }

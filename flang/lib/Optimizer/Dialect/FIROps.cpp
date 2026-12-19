@@ -743,6 +743,27 @@ struct SimplifyArrayCoorOp : public mlir::OpRewritePattern<fir::ArrayCoorOp> {
       if (boxEleTy && (!refEleTy || boxEleTy != refEleTy))
         return mlir::failure();
       defOp = boxAddrOp.getVal().getDefiningOp();
+      // A fir.rebox with neither a shape nor a slice changes neither the base
+      // address nor the extents, so the access can use the base address of
+      // the rebox's input. Pulling the rebox in instead would make the access
+      // box-based without exposing more of the array: its address would then
+      // be computed from the strides of the box instead of the extents of the
+      // shape operand. The producer of the input box is pulled in when the
+      // pattern applies to the updated access.
+      auto reboxOp = mlir::dyn_cast_or_null<fir::ReboxOp>(defOp);
+      if (reboxOp && !reboxOp.getShape() && !reboxOp.getSlice() &&
+          fir::dyn_cast_ptrOrBoxEleTy(reboxOp.getBox().getType()) == boxEleTy &&
+          fir::isa_volatile_type(reboxOp.getBox().getType()) ==
+              fir::isa_volatile_type(reboxOp.getType())) {
+        if (arrayCoorFoldCrossesACCOrCUDABoundary(op, {reboxOp}))
+          return mlir::failure();
+        mlir::Value addr =
+            fir::BoxAddrOp::create(rewriter, boxAddrOp.getLoc(),
+                                   boxAddrOp.getType(), reboxOp.getBox());
+        rewriter.modifyOpInPlace(op,
+                                 [&]() { op.getMemrefMutable().assign(addr); });
+        return mlir::success();
+      }
     }
 
     mlir::Value boxedMemref, boxedShape, boxedSlice;
