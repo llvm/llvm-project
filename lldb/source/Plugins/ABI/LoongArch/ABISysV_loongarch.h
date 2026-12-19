@@ -18,7 +18,7 @@
 #include "lldb/Utility/Flags.h"
 #include "lldb/lldb-private.h"
 
-class ABISysV_loongarch : public lldb_private::RegInfoBasedABI {
+class ABISysV_loongarch : public lldb_private::ABI {
 public:
   ~ABISysV_loongarch() override = default;
 
@@ -44,7 +44,8 @@ public:
 
   lldb::UnwindPlanSP CreateDefaultUnwindPlan() override;
 
-  bool RegisterIsVolatile(const lldb_private::RegisterDescriptor *reg_info) override;
+  bool
+  RegisterIsVolatile(const lldb_private::RegisterDescriptor *reg_info) override;
 
   bool CallFrameAddressIsValid(lldb::addr_t cfa) override {
     // The CFA must be 16 byte aligned.
@@ -60,9 +61,6 @@ public:
 
     return true;
   }
-
-  const lldb_private::RegisterInfo *
-  GetRegisterInfoArray(uint32_t &count) override;
 
   //------------------------------------------------------------------
   // Static Functions
@@ -84,8 +82,8 @@ public:
   llvm::StringRef GetPluginName() override { return GetPluginNameStatic(); }
 
 protected:
-  void AugmentRegisterInfo(
-      std::vector<lldb_private::ParsedRegister> &regs) override;
+  void
+  AugmentRegisterInfo(std::vector<lldb_private::ParsedRegister> &regs) override;
 
   bool RegisterIsCalleeSaved(const lldb_private::RegisterDescriptor *reg_info);
 
@@ -94,8 +92,8 @@ private:
   GetReturnValueObjectSimple(lldb_private::Thread &thread,
                              lldb_private::CompilerType &ast_type) const;
 
-  using lldb_private::RegInfoBasedABI::RegInfoBasedABI; // Call CreateInstance
-                                                        // instead.
+  using lldb_private::ABI::ABI; // Call CreateInstance
+                                // instead.
   bool m_is_la64;
 };
 
