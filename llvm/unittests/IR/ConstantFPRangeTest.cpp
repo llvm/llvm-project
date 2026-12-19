@@ -628,6 +628,45 @@ TEST_F(ConstantFPRangeTest, makeSatisfyingFCmpRegion) {
                 FCmpInst::FCMP_OEQ,
                 ConstantFPRange::getNonNaN(APFloat(1.0), APFloat(1.0))),
             ConstantFPRange::getNonNaN(APFloat(1.0), APFloat(1.0)));
+  EXPECT_EQ(ConstantFPRange::makeSatisfyingFCmpRegion(
+                FCmpInst::FCMP_ONE,
+                ConstantFPRange(APFloat::getInf(Sem, /*Negative=*/false))),
+            ConstantFPRange::getNonNaN(APFloat::getInf(Sem, /*Negative=*/true),
+                                       APFloat::getLargest(Sem)));
+  EXPECT_EQ(ConstantFPRange::makeSatisfyingFCmpRegion(
+                FCmpInst::FCMP_UNE,
+                ConstantFPRange(APFloat::getInf(Sem, /*Negative=*/false))),
+            ConstantFPRange(APFloat::getInf(Sem, /*Negative=*/true),
+                            APFloat::getLargest(Sem), /*MayBeQNaN=*/true,
+                            /*MayBeSNaN=*/true));
+  EXPECT_EQ(
+      ConstantFPRange::makeSatisfyingFCmpRegion(
+          FCmpInst::FCMP_ONE,
+          ConstantFPRange(APFloat::getInf(Sem, /*Negative=*/true))),
+      ConstantFPRange::getNonNaN(APFloat::getLargest(Sem, /*Negative=*/true),
+                                 APFloat::getInf(Sem, /*Negative=*/false)));
+  EXPECT_EQ(ConstantFPRange::makeSatisfyingFCmpRegion(
+                FCmpInst::FCMP_UNE,
+                ConstantFPRange(APFloat::getInf(Sem, /*Negative=*/true))),
+            ConstantFPRange(APFloat::getLargest(Sem, /*Negative=*/true),
+                            APFloat::getInf(Sem, /*Negative=*/false),
+                            /*MayBeQNaN=*/true, /*MayBeSNaN=*/true));
+  EXPECT_EQ(ConstantFPRange::makeExactFCmpRegion(
+                FCmpInst::FCMP_ONE, APFloat::getInf(Sem, /*Negative=*/false)),
+            ConstantFPRange::getNonNaN(APFloat::getInf(Sem, /*Negative=*/true),
+                                       APFloat::getLargest(Sem)));
+  EXPECT_EQ(
+      ConstantFPRange::makeExactFCmpRegion(FCmpInst::FCMP_ONE, APFloat(1.0)),
+      std::nullopt);
+  // ppc_fp128's largest is conservative, so the region would not be exact.
+  EXPECT_EQ(ConstantFPRange::makeExactFCmpRegion(
+                FCmpInst::FCMP_ONE, APFloat::getInf(APFloat::PPCDoubleDouble(),
+                                                    /*Negative=*/false)),
+            std::nullopt);
+  EXPECT_EQ(ConstantFPRange::makeExactFCmpRegion(
+                FCmpInst::FCMP_UNE,
+                APFloat::getInf(APFloat::PPCDoubleDouble(), /*Negative=*/true)),
+            std::nullopt);
 
 #if defined(EXPENSIVE_CHECKS)
   for (auto Pred : FCmpInst::predicates()) {
