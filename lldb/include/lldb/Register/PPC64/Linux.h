@@ -19,7 +19,9 @@ constexpr uint32_t FPRSize = 33 * 8;
 constexpr uint32_t VMXSize = 33 * 16 + 4;
 constexpr uint32_t VSXSize = 32 * 8;
 
-llvm::Expected<RegisterLayout> CreateLayout();
+enum class Presentation { Core, Native };
+llvm::Expected<RegisterLayout>
+CreateLayout(Presentation presentation = Presentation::Core);
 } // namespace lldb_private::registers::ppc64::linux_
 
 #endif

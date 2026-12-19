@@ -21,7 +21,8 @@ constexpr RegisterID SOFTE{cpu::k_num_registers + 1};
 constexpr RegisterID TRAP{cpu::k_num_registers + 2};
 } // namespace id
 
-static llvm::Expected<RegisterSchema::SP> BuildSchema() {
+static llvm::Expected<RegisterSchema::SP>
+BuildSchema(Presentation presentation) {
   auto schema = registers::ppc64::CreateSchema({lldb::eByteOrderLittle});
   if (!schema)
     return schema.takeError();
@@ -40,12 +41,17 @@ static llvm::Expected<RegisterSchema::SP> BuildSchema() {
   insert(40, id::TRAP, "trap", dwarf::elf::trap);
   for (uint32_t i = 0; i < regs.size(); ++i)
     regs[i].numbers[lldb::eRegisterKindLLDB] = i;
+  if (presentation == Presentation::Native)
+    for (auto &group : groups)
+      if (group.short_name == "vmx")
+        group.name = "AltiVec/VMX Registers";
   return RegisterSchema::Create(std::move(regs), std::move(groups));
 }
 
-llvm::Expected<RegisterLayout> CreateLayout() {
-  static const auto core = llvm::cantFail(BuildSchema());
-  const auto &schema = core;
+llvm::Expected<RegisterLayout> CreateLayout(Presentation presentation) {
+  static const auto core = llvm::cantFail(BuildSchema(Presentation::Core));
+  static const auto native = llvm::cantFail(BuildSchema(Presentation::Native));
+  const auto &schema = presentation == Presentation::Native ? native : core;
 
   RegisterLayoutBuilder builder(schema, lldb::eByteOrderLittle);
   builder.AddBuffer(buffer::GPR, GPRSize);
