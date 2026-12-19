@@ -14,6 +14,7 @@
 
 #include "llvm/Transforms/Instrumentation/MemProfUse.h"
 #include "InstrumentationOptions.h"
+#include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
@@ -228,6 +229,59 @@ getStringContentHash(const GlobalVariable &GVar) {
     }
   return std::nullopt;
 }
+
+namespace {
+// The set of data access profile keys that annotateGlobalVariables can query
+// for a module: the (uncanonicalized) names of its non-string globals and the
+// content hashes of its string literals. It is built before the profile is
+// read and handed to the reader as a memprof::DataAccessProfFilter so that the
+// hundreds of thousands of known-cold entries of the profiled binary that this
+// module can never ask about are not materialized. Membership is a strict
+// superset of what annotateGlobalVariables actually queries, so filtered
+// lookups return exactly the same answers as unfiltered ones.
+class DataAccessProfQueryKeys {
+public:
+  DataAccessProfQueryKeys(Module &M, bool AnnotateStaticData)
+      : Shape(NumShapeBuckets) {
+    if (!AnnotateStaticData)
+      return;
+    const bool AnnotateStringLiterals =
+        shouldAnnotateStringLiteralSectionPrefix(M.getContext());
+    for (const GlobalVariable &GVar : M.globals()) {
+      StringRef Name = GVar.getName();
+      if (Name.starts_with(".str")) {
+        if (!AnnotateStringLiterals)
+          continue;
+        if (std::optional<uint64_t> Hash = getStringContentHash(GVar))
+          StrHashes.insert(*Hash);
+        continue;
+      }
+      Names.insert(Name);
+      Shape.set(shapeOf(Name));
+    }
+  }
+
+  bool mayQueryName(StringRef Name) const {
+    // Most profile names differ from every module name already in length or
+    // trailing bytes; reject those without hashing them.
+    return Shape.test(shapeOf(Name)) && Names.contains(Name);
+  }
+  bool mayQueryHash(uint64_t Hash) const { return StrHashes.contains(Hash); }
+
+private:
+  static constexpr unsigned NumShapeBuckets = 1u << 16;
+  static unsigned shapeOf(StringRef S) {
+    unsigned Len = S.size();
+    unsigned Last = Len ? static_cast<unsigned char>(S.back()) : 0;
+    unsigned Prev = Len > 1 ? static_cast<unsigned char>(S[Len - 2]) : 0;
+    return (Len * 7919u + Last * 131u + Prev) & (NumShapeBuckets - 1);
+  }
+
+  DenseSet<StringRef> Names;
+  DenseSet<uint64_t> StrHashes;
+  BitVector Shape;
+};
+} // namespace
 
 // Structure for tracking info about matched allocation contexts for use with
 // -memprof-print-match-info and -memprof-print-matched-alloc-stack.
@@ -856,7 +910,20 @@ PreservedAnalyses MemProfUsePass::run(Module &M, ModuleAnalysisManager &AM) {
 
   LLVM_DEBUG(dbgs() << "Read in memory profile:\n");
   auto &Ctx = M.getContext();
-  auto ReaderOrErr = IndexedInstrProfReader::create(MemoryProfileFileName, *FS);
+  // Let the reader skip the known-cold data access profile entries this
+  // module cannot query (see DataAccessProfQueryKeys).
+  const DataAccessProfQueryKeys QueryKeys(
+      M, Opts.memprof_annotate_static_data_prefix);
+  auto KeepColdSymbol = [&QueryKeys](StringRef Name) {
+    return QueryKeys.mayQueryName(Name);
+  };
+  auto KeepColdHash = [&QueryKeys](uint64_t Hash) {
+    return QueryKeys.mayQueryHash(Hash);
+  };
+  const memprof::DataAccessProfFilter DataAccessFilter{KeepColdSymbol,
+                                                       KeepColdHash};
+  auto ReaderOrErr = IndexedInstrProfReader::create(
+      MemoryProfileFileName, *FS, /*RemappingPath=*/"", &DataAccessFilter);
   if (Error E = ReaderOrErr.takeError()) {
     handleAllErrors(std::move(E), [&](const ErrorInfoBase &EI) {
       Ctx.diagnose(

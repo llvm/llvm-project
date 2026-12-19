@@ -173,6 +173,50 @@ TEST(MemProf, DataAccessProfile) {
                             AllOf(Field(&SourceLocationRef::FileName, "file2"),
                                   Field(&SourceLocationRef::Line, 2)))))));
   }
+
+  // Tests filtered de-serialization: known-cold entries rejected by the filter
+  // are dropped, everything else (in particular the sampled symbol table the
+  // records index into) is unchanged, and the totals remain available.
+  {
+    std::string serializedData;
+    llvm::raw_string_ostream OS(serializedData);
+    EXPECT_FALSE(Data.serialize(OS));
+
+    auto KeepSymbol = [](StringRef Name) { return Name == "sym1"; };
+    auto KeepHash = [](uint64_t Hash) { return Hash == 678; };
+    DataAccessProfFilter Filter{KeepSymbol, KeepHash};
+    DataAccessProfData filteredData;
+    const unsigned char *p =
+        reinterpret_cast<const unsigned char *>(serializedData.data());
+    EXPECT_FALSE(filteredData.deserialize(p, &Filter));
+    EXPECT_TRUE(filteredData.isFiltered());
+
+    // Only the sampled symbols themselves are interned; file names and
+    // known-cold names are not.
+    EXPECT_THAT(
+        llvm::to_vector(
+            llvm::make_first_range(filteredData.getStrToIndexMapRef())),
+        ElementsAre("foo", "bar.__uniq.321"));
+    EXPECT_THAT(filteredData.getKnownColdSymbols(), ElementsAre("sym1"));
+    EXPECT_THAT(filteredData.getKnownColdHashes(), ElementsAre(678));
+    EXPECT_EQ(filteredData.getNumKnownColdSymbols(), 2u);
+    EXPECT_EQ(filteredData.getNumKnownColdHashes(), 2u);
+
+    EXPECT_TRUE(filteredData.isKnownColdSymbol("sym1"));
+    EXPECT_TRUE(filteredData.isKnownColdSymbol((uint64_t)678));
+    EXPECT_FALSE(filteredData.isKnownColdSymbol("sym2"));
+    EXPECT_FALSE(filteredData.isKnownColdSymbol((uint64_t)789));
+
+    EXPECT_THAT(
+        llvm::to_vector(llvm::make_second_range(filteredData.getRecords())),
+        ElementsAre(Field(&DataAccessProfRecordRef::AccessCount, 100),
+                    Field(&DataAccessProfRecordRef::AccessCount, 123),
+                    Field(&DataAccessProfRecordRef::AccessCount, 1000)));
+    EXPECT_THAT(filteredData.getProfileRecord("bar.__uniq.321"),
+                ValueIs(Field(&DataAccessProfRecord::AccessCount, 123)));
+    EXPECT_THAT(filteredData.getProfileRecord((uint64_t)135246),
+                ValueIs(Field(&DataAccessProfRecord::AccessCount, 1000)));
+  }
 }
 } // namespace
 } // namespace memprof

@@ -119,6 +119,7 @@ Error DataAccessProfData::addKnownSymbolWithoutSamples(
 
 void DataAccessProfData::merge(const DataAccessProfData &Other,
                                uint64_t Weight) {
+  assert(!Other.isFiltered() && "Cannot merge a filtered profile");
   for (const auto &[SymHandleRef, RecordRef] : Other.getRecords()) {
     const bool IsStringLiteral = std::holds_alternative<uint64_t>(SymHandleRef);
     uint64_t RecordID;
@@ -163,22 +164,39 @@ void DataAccessProfData::merge(const DataAccessProfData &Other,
   }
 }
 
-Error DataAccessProfData::deserialize(const unsigned char *&Ptr) {
+Error DataAccessProfData::deserialize(const unsigned char *&Ptr,
+                                      const DataAccessProfFilter *Filter) {
+  Filtered |= Filter != nullptr;
   uint64_t NumSampledSymbols =
       support::endian::readNext<uint64_t, llvm::endianness::little>(Ptr);
   uint64_t NumColdKnownSymbols =
       support::endian::readNext<uint64_t, llvm::endianness::little>(Ptr);
-  if (Error E = deserializeSymbolsAndFilenames(Ptr, NumSampledSymbols,
-                                               NumColdKnownSymbols))
+  // With a filter the sampled symbol / file name table is only needed to
+  // resolve the indices in the record payload, so keep it as a plain array
+  // instead of populating StrToIndexMap.
+  SmallVector<StringRef> SampledStrings;
+  if (Error E = deserializeSymbolsAndFilenames(
+          Ptr, NumSampledSymbols, NumColdKnownSymbols, Filter,
+          Filter ? &SampledStrings : nullptr))
     return E;
 
   uint64_t Num =
       support::endian::readNext<uint64_t, llvm::endianness::little>(Ptr);
-  for (uint64_t I = 0; I < Num; ++I)
-    KnownColdHashes.insert(
-        support::endian::readNext<uint64_t, llvm::endianness::little>(Ptr));
+  if (!Filter)
+    KnownColdHashes.reserve(KnownColdHashes.size() + Num);
+  for (uint64_t I = 0; I < Num; ++I) {
+    uint64_t Hash =
+        support::endian::readNext<uint64_t, llvm::endianness::little>(Ptr);
+    if (!Filter || Filter->KeepColdHash(Hash))
+      KnownColdHashes.insert(Hash);
+    else
+      ++NumFilteredColdHashes;
+  }
 
-  return deserializeRecords(Ptr);
+  if (Filter)
+    return deserializeRecords(Ptr, SampledStrings);
+  return deserializeRecords(
+      Ptr, llvm::to_vector(llvm::make_first_range(getStrToIndexMapRef())));
 }
 
 Error DataAccessProfData::serializeSymbolsAndFilenames(raw_ostream &OS) const {
@@ -222,6 +240,7 @@ DataAccessProfData::getEncodedIndex(const SymbolHandleRef SymbolID) const {
 }
 
 Error DataAccessProfData::serialize(raw_ostream &OS) const {
+  assert(!isFiltered() && "Cannot serialize a filtered profile");
   if (Error E = serializeSymbolsAndFilenames(OS))
     return E;
   support::endian::Writer LE(OS, llvm::endianness::little);
@@ -243,6 +262,7 @@ Error DataAccessProfData::serialize(raw_ostream &OS) const {
 }
 
 YamlDataAccessProfData DataAccessProfData::toYaml() const {
+  assert(!isFiltered() && "Cannot convert a filtered profile to YAML");
   YamlDataAccessProfData YamlData;
   YamlData.Records.reserve(Records.size());
   YamlData.KnownColdSymbols.reserve(KnownColdSymbols.size());
@@ -291,33 +311,52 @@ DataAccessProfData::fromYaml(const YamlDataAccessProfData &YamlData) {
 
 Error DataAccessProfData::deserializeSymbolsAndFilenames(
     const unsigned char *&Ptr, const uint64_t NumSampledSymbols,
-    const uint64_t NumColdKnownSymbols) {
+    const uint64_t NumColdKnownSymbols, const DataAccessProfFilter *Filter,
+    SmallVectorImpl<StringRef> *SampledStrings) {
   uint64_t Len =
       support::endian::readNext<uint64_t, llvm::endianness::little>(Ptr);
 
+  // Profiles routinely carry hundreds of thousands of symbol names, so avoid
+  // per-name work: size the tables up front (both are insertion-ordered, so
+  // their iteration order does not depend on the reserved capacity) and keep
+  // the decoded string data in `Allocator` instead of copying every name
+  // through the string saver, which would hash and copy each one a second
+  // time.
+  if (SampledStrings)
+    SampledStrings->reserve(NumSampledSymbols);
+  else
+    StrToIndexMap.reserve(StrToIndexMap.size() + NumSampledSymbols);
+  if (!Filter)
+    KnownColdSymbols.reserve(KnownColdSymbols.size() + NumColdKnownSymbols);
+
   // The first NumSampledSymbols strings are symbols with samples, and next
-  // NumColdKnownSymbols strings are known cold symbols.
+  // NumColdKnownSymbols strings are known cold symbols. Sampled symbols are
+  // always kept because records refer to them by index; known-cold symbols
+  // are subject to the filter.
   uint64_t StringCnt = 0;
   std::function<Error(StringRef)> addName = [&](StringRef Name) {
-    if (StringCnt < NumSampledSymbols)
-      saveStringToMap(StrToIndexMap, Saver, Name);
+    if (StringCnt < NumSampledSymbols) {
+      if (SampledStrings)
+        SampledStrings->push_back(Name);
+      else
+        StrToIndexMap.try_emplace(Name, StrToIndexMap.size());
+    } else if (!Filter || Filter->KeepColdSymbol(Name))
+      KnownColdSymbols.insert(Name);
     else
-      KnownColdSymbols.insert(Saver.save(Name));
+      ++NumFilteredColdSymbols;
     ++StringCnt;
     return Error::success();
   };
-  if (Error E =
-          readAndDecodeStrings(StringRef((const char *)Ptr, Len), addName))
+  if (Error E = readAndDecodeStrings(StringRef((const char *)Ptr, Len),
+                                     addName, &Allocator))
     return E;
 
   Ptr += alignTo(Len, 8);
   return Error::success();
 }
 
-Error DataAccessProfData::deserializeRecords(const unsigned char *&Ptr) {
-  SmallVector<StringRef> Strings =
-      llvm::to_vector(llvm::make_first_range(getStrToIndexMapRef()));
-
+Error DataAccessProfData::deserializeRecords(const unsigned char *&Ptr,
+                                             ArrayRef<StringRef> Strings) {
   uint64_t NumRecords =
       support::endian::readNext<uint64_t, llvm::endianness::little>(Ptr);
 

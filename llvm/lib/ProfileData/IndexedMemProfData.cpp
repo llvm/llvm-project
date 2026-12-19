@@ -277,7 +277,8 @@ Error IndexedMemProfReader::deserializeRadixTreeBased(
     if (DataAccessProfOffset > RecordTableOffset) {
       DataAccessProfileData = std::make_unique<memprof::DataAccessProfData>();
       const unsigned char *DAPPtr = Start + DataAccessProfOffset;
-      if (Error E = DataAccessProfileData->deserialize(DAPPtr))
+      if (Error E = DataAccessProfileData->deserialize(DAPPtr,
+                                                       DataAccessProfFilter))
         return E;
       MemProfSum->buildDataAccessSummary(*DataAccessProfileData);
     }
