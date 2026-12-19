@@ -1,7 +1,8 @@
 ; RUN: llc -mtriple=amdgpu9.00-amd-amdhsa --stress-regalloc=10 < %s | FileCheck -check-prefix=GCN %s
-; RUN: llc -global-isel -mtriple=amdgpu9.00-amd-amdhsa --stress-regalloc=10 < %s | FileCheck -check-prefix=GCN %s
+; RUN: llc -global-isel -mtriple=amdgpu9.00-amd-amdhsa --stress-regalloc=9 < %s | FileCheck -check-prefix=GCN %s
 
 ; Rematerialization test for fp64 constants (w/ intentionally high register pressure).
+; GlobalISel needs a tighter register limit after splitting the global addresses.
 ; Check to make sure we have at least six constant MOVs, not necessarily consecutive, inside the loop.
 
 ; GCN-LABEL: {{^}}test_remat_sgpr:
