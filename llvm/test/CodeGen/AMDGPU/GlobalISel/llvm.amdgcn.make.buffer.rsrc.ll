@@ -663,7 +663,7 @@ define amdgpu_ps float @general_case_load_with_waterfall(ptr %p, i16 %stride, i6
   ; CHECK-NEXT: bb.4:
   ; CHECK-NEXT:   successors: %bb.5(0x80000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   $exec = S_MOV_B64_term [[S_MOV_B64_]]
+  ; CHECK-NEXT:   $exec = S_MOV_B64 [[S_MOV_B64_]]
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.5:
   ; CHECK-NEXT:   $vgpr0 = COPY [[BUFFER_LOAD_DWORD_IDXEN]]
@@ -734,7 +734,7 @@ define amdgpu_ps float @general_case_load_with_waterfall(ptr %p, i16 %stride, i6
   ; CHECK45-NEXT: bb.4:
   ; CHECK45-NEXT:   successors: %bb.5(0x80000000)
   ; CHECK45-NEXT: {{  $}}
-  ; CHECK45-NEXT:   $exec_lo = S_MOV_B32_term [[S_MOV_B32_6]]
+  ; CHECK45-NEXT:   $exec_lo = S_MOV_B32 [[S_MOV_B32_6]]
   ; CHECK45-NEXT: {{  $}}
   ; CHECK45-NEXT: bb.5:
   ; CHECK45-NEXT:   $vgpr0 = COPY [[BUFFER_LOAD_DWORD_VBUFFER_IDXEN]]
