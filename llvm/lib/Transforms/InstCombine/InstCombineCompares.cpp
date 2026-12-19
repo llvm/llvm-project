@@ -1734,6 +1734,22 @@ Instruction *InstCombinerImpl::foldICmpAndShift(ICmpInst &Cmp,
       if (Cmp.getPredicate() == ICmpInst::ICMP_NE)
         return replaceInstUsesWith(Cmp, ConstantInt::getTrue(Cmp.getType()));
     } else {
+      // Only fold when the shift will actually become dead as a result.
+      // Every use of Shift must be an AND whose sole user is an ICmpInst:
+      // such ANDs will themselves fold, and Shift becomes dead.
+      //
+      // If some use is not of this form (e.g. `and %shr, 255` feeding a call
+      // in another block, as in issue #248373), folding here would add a new
+      // AND while keeping the shift alive - a net pessimization that also
+      // blocks CSE of the extracted sub-value across blocks.
+      for (User *U : Shift->users()) {
+        auto *OtherAnd = dyn_cast<BinaryOperator>(U);
+        if (!OtherAnd || OtherAnd->getOpcode() != Instruction::And)
+          return nullptr;
+        if (!OtherAnd->hasOneUse() || !isa<ICmpInst>(OtherAnd->user_back()))
+          return nullptr;
+      }
+
       Value *NewAnd = Builder.CreateAnd(
           Shift->getOperand(0), ConstantInt::get(And->getType(), NewAndCst));
       return new ICmpInst(Cmp.getPredicate(), NewAnd,
