@@ -342,6 +342,8 @@ LineState ContinuationIndenter::getInitialState(unsigned FirstIndent,
        Line->Type == LT_ImportStatement)) {
     State.Column = 0;
   }
+  State.LineIndent = State.Column;
+  State.LambdaSignatureIndent = State.Column;
   State.Line = Line;
   State.NextToken = Line->First;
   State.Stack.push_back(ParenState(/*Tok=*/nullptr, FirstIndent, FirstIndent,
@@ -1201,6 +1203,7 @@ unsigned ContinuationIndenter::addTokenOnNewLine(LineState &State,
 
   const auto [TotalColumn, IndentedFromColumn] = getNewLineColumn(State);
   State.Column = TotalColumn;
+  State.LineIndent = TotalColumn;
 
   // Add Penalty proportional to amount of whitespace away from FirstColumn
   // This tends to penalize several lines that are far-right indented,
@@ -1964,6 +1967,8 @@ unsigned ContinuationIndenter::moveStateToNextToken(LineState &State,
   }
   if (Current.isOneOf(TT_BinaryOperator, TT_ConditionalExpr) && Newline)
     CurrentState.NestedBlockIndent = State.Column + Current.ColumnWidth + 1;
+  if (Current.is(TT_LambdaLSquare))
+    State.LambdaSignatureIndent = State.LineIndent;
   if (Current.isOneOf(TT_LambdaLSquare, TT_LambdaArrow))
     CurrentState.LastSpace = State.Column;
   if (Current.is(TT_RequiresExpression) &&
@@ -2214,6 +2219,8 @@ void ContinuationIndenter::moveStatePastScopeOpener(LineState &State,
   unsigned LastSpace = CurrentState.LastSpace;
   bool AvoidBinPacking;
   bool BreakBeforeParameter = false;
+  const bool NestedBlockIndentIsAlignment =
+      CurrentState.StartOfFunctionCall > CurrentState.NestedBlockIndent;
   unsigned NestedBlockIndent = std::max(CurrentState.StartOfFunctionCall,
                                         CurrentState.NestedBlockIndent);
   if (Current.isOneOf(tok::l_brace, TT_ArrayInitializerLSquare) ||
@@ -2340,6 +2347,7 @@ void ContinuationIndenter::moveStatePastScopeOpener(LineState &State,
       ParenState(&Current, NewIndent, LastSpace, AvoidBinPacking, NoLineBreak));
   auto &NewState = State.Stack.back();
   NewState.NestedBlockIndent = NestedBlockIndent;
+  NewState.NestedBlockIndentIsAlignment = NestedBlockIndentIsAlignment;
   NewState.BreakBeforeParameter = BreakBeforeParameter;
   NewState.HasMultipleNestedBlocks = (Current.BlockParameterCount > 1);
 
@@ -2413,11 +2421,22 @@ void ContinuationIndenter::moveStatePastScopeCloser(LineState &State) {
 }
 
 void ContinuationIndenter::moveStateToNewBlock(LineState &State, bool NewLine) {
-  if (Style.LambdaBodyIndentation == FormatStyle::LBI_OuterScope &&
-      State.NextToken->is(TT_LambdaLBrace) &&
+  const bool IsLambdaLBrace = State.NextToken->is(TT_LambdaLBrace);
+  if (IsLambdaLBrace &&
+      Style.LambdaBodyIndentation == FormatStyle::LBI_OuterScope &&
       !State.Line->MightBeFunctionDecl) {
     const auto Indent = Style.IndentWidth * Style.BraceWrapping.IndentBraces;
     State.Stack.back().NestedBlockIndent = State.FirstIndent + Indent;
+  } else if (IsLambdaLBrace && !NewLine &&
+             Style.LambdaBodyIndentation == FormatStyle::LBI_Signature &&
+             Style.BreakAfterOpenBracketFunction &&
+             State.Stack.back().NestedBlockIndentIsAlignment) {
+    // The enclosing level is indented to the column a call starts its first
+    // argument at, which no line of the construct uses when the style breaks
+    // after the open bracket. Indent the body relative to the line the
+    // signature starts on instead.
+    State.Stack.back().NestedBlockIndent = State.LambdaSignatureIndent;
+    State.Stack.back().NestedBlockIndentIsAlignment = false;
   }
   unsigned NestedBlockIndent = State.Stack.back().NestedBlockIndent;
   // ObjC block sometimes follow special indentation rules.

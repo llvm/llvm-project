@@ -240,9 +240,10 @@ struct ParenState {
         LastOperatorWrapped(true), ContainsLineBreak(false),
         ContainsUnwrappedBuilder(false), AlignColons(true),
         ObjCSelectorNameFound(false), HasMultipleNestedBlocks(false),
-        NestedBlockInlined(false), IsInsideObjCArrayLiteral(false),
-        IsCSharpGenericTypeConstraint(false), IsChainedConditional(false),
-        IsWrappedConditional(false), UnindentOperator(false) {}
+        NestedBlockInlined(false), NestedBlockIndentIsAlignment(false),
+        IsInsideObjCArrayLiteral(false), IsCSharpGenericTypeConstraint(false),
+        IsChainedConditional(false), IsWrappedConditional(false),
+        UnindentOperator(false) {}
 
   /// The token opening this parenthesis level, or nullptr if this level is
   /// opened by fake parenthesis.
@@ -376,6 +377,10 @@ struct ParenState {
   /// "function" in JavaScript) is not wrapped to a new line.
   bool NestedBlockInlined : 1;
 
+  /// \c true if \c NestedBlockIndent is the column a call starts its first
+  /// argument at rather than an indentation level.
+  bool NestedBlockIndentIsAlignment : 1;
+
   /// \c true if the current \c ParenState represents an Objective-C
   /// array literal.
   bool IsInsideObjCArrayLiteral : 1;
@@ -400,6 +405,8 @@ struct ParenState {
       return LastSpace < Other.LastSpace;
     if (NestedBlockIndent != Other.NestedBlockIndent)
       return NestedBlockIndent < Other.NestedBlockIndent;
+    if (NestedBlockIndentIsAlignment != Other.NestedBlockIndentIsAlignment)
+      return NestedBlockIndentIsAlignment;
     if (FirstLessLess != Other.FirstLessLess)
       return FirstLessLess < Other.FirstLessLess;
     if (AlignedTo != Other.AlignedTo)
@@ -496,6 +503,13 @@ struct LineState {
   /// The indent of the first token.
   unsigned FirstIndent;
 
+  /// The indentation of the current line, i.e. the column its first token was
+  /// placed in.
+  unsigned LineIndent;
+
+  /// The indentation of the line the current lambda signature starts on.
+  unsigned LambdaSignatureIndent;
+
   /// The line that is being formatted.
   ///
   /// Does not need to be considered for memoization because it doesn't change.
@@ -507,6 +521,10 @@ struct LineState {
       return NextToken < Other.NextToken;
     if (Column != Other.Column)
       return Column < Other.Column;
+    if (LineIndent != Other.LineIndent)
+      return LineIndent < Other.LineIndent;
+    if (LambdaSignatureIndent != Other.LambdaSignatureIndent)
+      return LambdaSignatureIndent < Other.LambdaSignatureIndent;
     if (NoContinuation != Other.NoContinuation)
       return NoContinuation;
     if (StartOfLineLevel != Other.StartOfLineLevel)
