@@ -3887,7 +3887,7 @@ void elf::splitSections(Ctx &ctx) {
   // splitIntoPieces needs to be called on each MergeInputSection
   // before calling finalizeContents().
   const bool isLE = ctx.arg.isLE;
-  parallelForEachFineGrained(ctx.objectFiles, [isLE](ELFFileBase *file) {
+  auto split = [isLE](ELFFileBase *file) {
     for (InputSection *sec : file->getSections()) {
       if (!sec)
         continue;
@@ -3923,6 +3923,11 @@ void elf::splitSections(Ctx &ctx) {
     for (Symbol *sym : file->getGlobalSymbols())
       if (auto *d = dyn_cast<Defined>(sym); d && d->file == file)
         resolve(d);
+  };
+  parallelForEachFineGrained(ctx.objectFiles, [&](ELFFileBase *file) {
+    split(file);
+    if (file->dynDbgObj)
+      split(file->dynDbgObj.get());
   });
 }
 
