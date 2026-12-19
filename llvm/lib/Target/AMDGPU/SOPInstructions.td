@@ -1602,7 +1602,8 @@ defm S_CBRANCH_SCC1 : SOPP_With_Relaxation <
 >;
 } // End Uses = [SCC]
 
-let Uses = [VCC] in {
+// The post-isel hook makes these use VCC_LO in wave32 mode.
+let Uses = [VCC], hasPostISelHook = 1 in {
 defm S_CBRANCH_VCCZ : SOPP_With_Relaxation <
   "s_cbranch_vccz" , (ins SOPPBrTarget:$simm16),
   "$simm16"
@@ -1611,7 +1612,7 @@ defm S_CBRANCH_VCCNZ : SOPP_With_Relaxation <
   "s_cbranch_vccnz" , (ins SOPPBrTarget:$simm16),
   "$simm16"
 >;
-} // End Uses = [VCC]
+} // End Uses = [VCC], hasPostISelHook = 1
 
 let Uses = [EXEC] in {
 defm S_CBRANCH_EXECZ : SOPP_With_Relaxation <

@@ -20453,6 +20453,12 @@ void SITargetLowering::AdjustInstrPostInstrSelection(MachineInstr &MI,
   MachineFunction *MF = MI.getMF();
   MachineRegisterInfo &MRI = MF->getRegInfo();
 
+  // Use VCC_LO instead of VCC in wave32 mode.
+  if (MI.isConditionalBranch()) {
+    TII->fixImplicitOperands(MI);
+    return;
+  }
+
   if (TII->isVOP3(MI.getOpcode())) {
     // Make sure constant bus requirements are respected.
     TII->legalizeOperandsVOP3(MRI, MI);
