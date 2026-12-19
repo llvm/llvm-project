@@ -1,8 +1,6 @@
 # REQUIRES: x86
-## RelocScan::scanEhSection maps .eh_frame relocation offsets to the merged
-## output section. Check that the dynamic relocations it creates are not mapped
-## a second time. Two files are needed: the first record lands at output offset
-## 0, where a second mapping is a no-op.
+## Check that dynamic relocation offsets in .eh_frame are mapped only once.
+## The first record lands at output offset 0, where a second mapping is a no-op.
 
 # RUN: rm -rf %t && split-file %s %t && cd %t
 ## lld only emits dynamic relocations into a writable .eh_frame.
@@ -39,6 +37,12 @@
 # EMIT: Relocation section '.rela.eh_frame'
 # EMIT: {{0*}}[[#%x,EH+0x32]] {{.*}} R_X86_64_64 {{.*}} ext1 + 10
 # EMIT: {{0*}}[[#%x,EH+0x72]] {{.*}} R_X86_64_64 {{.*}} ext2 + 20
+
+## Diagnostics refer to offsets in the input .eh_frame section.
+# RUN: not ld.lld a.o b.o 2>&1 | FileCheck %s --check-prefix=ERR
+
+# ERR:      error: undefined symbol: ext2
+# ERR-NEXT: >>> referenced by b.o:(.eh_frame+0x46)
 
 #--- a.s
 .set pers1, ext1+0x10

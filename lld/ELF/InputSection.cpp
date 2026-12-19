@@ -256,12 +256,6 @@ uint64_t InputSection::getVA(uint64_t offset) const {
   return (out ? out->addr : 0) + getOffset(offset);
 }
 
-uint64_t InputSection::getRelocVA(uint64_t offset) const {
-  if (isa<EhInputSection>(this))
-    return getCtx().in.ehFrame->getVA(offset);
-  return getVA(offset);
-}
-
 OutputSection *InputSection::getOutputSection() const {
   const InputSection *sec = this;
   if (auto *ms = dyn_cast<MergeInputSection>(this))
@@ -490,8 +484,7 @@ void InputSection::copyRelocations(Ctx &ctx, uint8_t *buf) {
   (void)sec->contentMaybeDecompress(); // uncompress if needed
 
   if (auto *eh = dyn_cast<EhInputSection>(sec)) {
-    // sec->relocs() uses output offsets and may omit relocations handled
-    // entirely by the dynamic loader.
+    // sec->relocs() may omit relocations handled entirely by the loader.
     uint64_t addr = ctx.in.ehFrame->getVA();
     for (const EhSectionPiece &p :
          llvm::concat<const EhSectionPiece>(eh->cies, eh->fdes)) {
