@@ -173,7 +173,7 @@ module ieee_arithmetic
 
 ! Note that a REAL kind can be disabled using -fdisable-real-N even though the
 ! platform supports it. The intrinsic module must make the definitions
-! available if enabled but also not error it disabled. Flang has an exception
+! available if enabled but also not error if disabled. Flang has an exception
 ! for this ieee_arithmetic that ignores the error for disabled kinds.
 #if __x86_64__
 #define SPECIFICS_R(G) \
