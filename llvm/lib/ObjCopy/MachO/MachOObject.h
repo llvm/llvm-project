@@ -184,6 +184,10 @@ struct RelocationInfo {
   bool Extern;
   MachO::any_relocation_info Info;
 
+  int32_t getAddress() const {
+    return Scattered ? Info.r_word0 & 0xffffff : Info.r_word0;
+  }
+
   unsigned getPlainRelocationSymbolNum(bool IsLittleEndian) {
     if (IsLittleEndian)
       return Info.r_word1 & 0xffffff;
@@ -369,6 +373,14 @@ struct Object {
   }
 
   uint64_t nextAvailableSegmentAddress() const;
+
+private:
+  /// Returns the address that ExternalRelocations and LocalRelocations are
+  /// relative to, or std::nullopt if the segment that defines it is missing.
+  std::optional<uint64_t> getDynamicRelocationBase() const;
+
+  /// Removes the external and local relocations located in \p Removed.
+  Error removeDynamicRelocations(ArrayRef<std::unique_ptr<Section>> Removed);
 };
 
 } // end namespace macho

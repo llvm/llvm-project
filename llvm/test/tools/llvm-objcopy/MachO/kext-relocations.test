@@ -123,6 +123,18 @@
 # LOCAL-NEXT: address  pcrel length extern type    scattered symbolnum/value
 # LOCAL-NEXT: 00001000 False quad   False  UNSIGND False     1 (__TEXT,__text)
 
+## Relocation addresses in other x86_64 images are relative to the first
+## writable segment.
+# RUN: yaml2obj --docnum=3 -DFILETYPE=0x8 -DRELADDR=00000000 %s -o %t3.bundle
+# RUN: llvm-objdump --macho -r %t3.bundle | FileCheck %s --check-prefix=BUNDLE
+# RUN: llvm-objcopy --remove-section __DATA,__data %t3.bundle %t3.nodata
+# RUN: llvm-objdump --macho --private-headers %t3.nodata | \
+# RUN:   FileCheck %s --check-prefix=BUNDLE-HDR
+# BUNDLE: 00000000 False quad   False  UNSIGND False     1 (__TEXT,__text)
+# BUNDLE-HDR: filetype
+# BUNDLE-HDR-NEXT: BUNDLE
+# BUNDLE-HDR: nlocrel 0
+
 --- !mach-o
 IsLittleEndian:  true
 FileHeader:
@@ -360,7 +372,7 @@ FileHeader:
   magic:           0xFEEDFACF
   cputype:         0x1000007
   cpusubtype:      0x3
-  filetype:        0xB
+  filetype:        [[FILETYPE=0xB]]
   ncmds:           6
   sizeofcmds:      504
   flags:           0x85
@@ -456,5 +468,5 @@ LoadCommands:
   - cmd:             LC_UUID
     cmdsize:         24
     uuid:            4C4C4439-5555-3144-A139-67AF8B9E0B12
-__LINKEDIT:      0010000001000006020000000E01000039020000000000000C0000000F01000038020000000000000F0000000F020000001000000000000020005F6C6F63616C5F666E005F66005F7000000000000000
+__LINKEDIT:      [[RELADDR=00100000]]01000006020000000E01000039020000000000000C0000000F01000038020000000000000F0000000F020000001000000000000020005F6C6F63616C5F666E005F66005F7000000000000000
 ...

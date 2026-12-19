@@ -111,9 +111,55 @@ Error Object::removeLoadCommands(
   return Error::success();
 }
 
+std::optional<uint64_t> Object::getDynamicRelocationBase() const {
+  // x86_64 images other than kexts use the first writable segment even without
+  // MH_SPLIT_SEGS.
+  const bool UseWritable =
+      (Header.Flags & MachO::MH_SPLIT_SEGS) ||
+      (Header.CPUType == MachO::CPU_TYPE_X86_64 &&
+       Header.FileType != MachO::HeaderFileType::MH_KEXT_BUNDLE);
+  for (const LoadCommand &LC : LoadCommands) {
+    std::optional<uint64_t> VMAddr = LC.getSegmentVMAddr();
+    if (!VMAddr)
+      continue;
+    const MachO::macho_load_command &MLC = LC.MachOLoadCommand;
+    const uint32_t InitProt =
+        MLC.load_command_data.cmd == MachO::LC_SEGMENT_64
+            ? MLC.segment_command_64_data.initprot
+            : MLC.segment_command_data.initprot;
+    if (!UseWritable || (InitProt & MachO::VM_PROT_WRITE))
+      return VMAddr;
+  }
+  return std::nullopt;
+}
+
+Error Object::removeDynamicRelocations(
+    ArrayRef<std::unique_ptr<Section>> Removed) {
+  if (Removed.empty() ||
+      (ExternalRelocations.empty() && LocalRelocations.empty()))
+    return Error::success();
+
+  std::optional<uint64_t> Base = getDynamicRelocationBase();
+  if (!Base)
+    return createStringError(std::errc::invalid_argument,
+                             "cannot remove sections: no segment defines the "
+                             "base address of the dynamic relocations");
+
+  auto IsInRemovedSection = [&](const RelocationInfo &R) {
+    const uint64_t Addr = *Base + R.getAddress();
+    return any_of(Removed, [&](const std::unique_ptr<Section> &Sec) {
+      return Addr >= Sec->Addr && Addr - Sec->Addr < Sec->Size;
+    });
+  };
+  erase_if(ExternalRelocations, IsInRemovedSection);
+  erase_if(LocalRelocations, IsInRemovedSection);
+  return Error::success();
+}
+
 Error Object::removeSections(
     function_ref<bool(const std::unique_ptr<Section> &)> ToRemove) {
   DenseMap<uint32_t, const Section *> OldIndexToSection;
+  std::vector<std::unique_ptr<Section>> RemovedSections;
   uint32_t NextSectionIndex = 1;
   for (LoadCommand &LC : LoadCommands) {
     auto It = std::stable_partition(
@@ -130,8 +176,12 @@ Error Object::removeSections(
                                    "section '%s' cannot be removed because it "
                                    "is referenced by a local relocation",
                                    (*I)->CanonicalName.c_str());
+    std::move(It, LC.Sections.end(), std::back_inserter(RemovedSections));
     LC.Sections.erase(It, LC.Sections.end());
   }
+
+  if (Error E = removeDynamicRelocations(RemovedSections))
+    return E;
 
   auto IsDead = [&](const std::unique_ptr<SymbolEntry> &S) -> bool {
     std::optional<uint32_t> Section = S->section();
