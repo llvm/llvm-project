@@ -120,7 +120,7 @@ static size_t getNewCapacity(size_t MinSize, size_t TSize, size_t OldCapacity) {
 /// situation does occur.
 static void *replaceAllocation(void *NewElts, size_t TSize, size_t NewCapacity,
                                size_t VSize = 0) {
-  void *NewEltsReplace = llvm::safe_malloc(NewCapacity * TSize);
+  void *NewEltsReplace = llvm::safe_malloc_array(NewCapacity, TSize);
   if (VSize)
     memcpy(NewEltsReplace, NewElts, VSize * TSize);
   free(NewElts);
@@ -135,7 +135,7 @@ void *SmallVectorBase<Size_T>::mallocForGrow(void *FirstEl, size_t MinSize,
   NewCapacity = getNewCapacity<Size_T>(MinSize, TSize, this->capacity());
   // Even if capacity is not 0 now, if the vector was originally created with
   // capacity 0, it's possible for the malloc to return FirstEl.
-  void *NewElts = llvm::safe_malloc(NewCapacity * TSize);
+  void *NewElts = llvm::safe_malloc_array(NewCapacity, TSize);
   if (NewElts == FirstEl)
     NewElts = replaceAllocation(NewElts, TSize, NewCapacity);
   return NewElts;
@@ -148,7 +148,7 @@ void SmallVectorBase<Size_T>::grow_pod(void *FirstEl, size_t MinSize,
   size_t NewCapacity = getNewCapacity<Size_T>(MinSize, TSize, this->capacity());
   void *NewElts;
   if (BeginX == FirstEl) {
-    NewElts = llvm::safe_malloc(NewCapacity * TSize);
+    NewElts = llvm::safe_malloc_array(NewCapacity, TSize);
     if (NewElts == FirstEl)
       NewElts = replaceAllocation(NewElts, TSize, NewCapacity);
 
@@ -156,7 +156,7 @@ void SmallVectorBase<Size_T>::grow_pod(void *FirstEl, size_t MinSize,
     memcpy(NewElts, this->BeginX, size() * TSize);
   } else {
     // If this wasn't grown from the inline copy, grow the allocated space.
-    NewElts = llvm::safe_realloc(this->BeginX, NewCapacity * TSize);
+    NewElts = llvm::safe_realloc_array(this->BeginX, NewCapacity, TSize);
     if (NewElts == FirstEl)
       NewElts = replaceAllocation(NewElts, TSize, NewCapacity, size());
   }

@@ -19,6 +19,7 @@
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/ErrorHandling.h"
 #include <cstdlib>
+#include <limits>
 
 namespace llvm {
 
@@ -49,6 +50,15 @@ LLVM_ATTRIBUTE_RETURNS_NONNULL inline void *safe_calloc(size_t Count,
   return Result;
 }
 
+/// Allocate an array of \p Count elements of \p Sz bytes each, crashing on
+/// allocation failure or if the total size would overflow size_t.
+LLVM_ATTRIBUTE_RETURNS_NONNULL inline void *safe_malloc_array(size_t Count,
+                                                              size_t Sz) {
+  if (Sz != 0 && Count > std::numeric_limits<size_t>::max() / Sz)
+    report_bad_alloc_error("Allocation size overflow");
+  return safe_malloc(Count * Sz);
+}
+
 LLVM_ATTRIBUTE_RETURNS_NONNULL inline void *safe_realloc(void *Ptr, size_t Sz) {
   void *Result = std::realloc(Ptr, Sz);
   if (Result == nullptr) {
@@ -60,6 +70,16 @@ LLVM_ATTRIBUTE_RETURNS_NONNULL inline void *safe_realloc(void *Ptr, size_t Sz) {
     report_bad_alloc_error("Allocation failed");
   }
   return Result;
+}
+
+/// Resize an allocation to hold an array of \p Count elements of \p Sz
+/// bytes each, crashing on allocation failure or if the total size would
+/// overflow size_t.
+LLVM_ATTRIBUTE_RETURNS_NONNULL inline void *
+safe_realloc_array(void *Ptr, size_t Count, size_t Sz) {
+  if (Sz != 0 && Count > std::numeric_limits<size_t>::max() / Sz)
+    report_bad_alloc_error("Allocation size overflow");
+  return safe_realloc(Ptr, Count * Sz);
 }
 
 /// Allocate a buffer of memory with the given size and alignment.
