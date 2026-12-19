@@ -221,9 +221,14 @@ static TransferMask getTransferMask(VectorTransferOpInterface xferOp) {
     if (auto dim = dyn_cast<AffineDimExpr>(expr))
       result.memrefDimOfMaskDim.push_back(dim.getPosition());
   llvm::sort(result.memrefDimOfMaskDim);
-  // An all-broadcast map reads one element and has a single-element mask.
-  // Take it to cover the innermost memref dimension, the one
-  // lowerBroadcastRead reads that element along.
+  // An all-broadcast map reads a single element, e.g.
+  //
+  //   vector.transfer_read %src[%i, %j], %pad
+  //     {permutation_map = affine_map<(d0, d1) -> (0, 0)>}
+  //     : memref<?x?xf32>, vector<4x8xf32>
+  //
+  // reads %src[%i, %j] and has a vector<1xi1> mask. lowerBroadcastRead reads
+  // that element as a vector<1xf32> along d1, so the mask covers d1.
   if (result.memrefDimOfMaskDim.empty() && map.getNumInputs() > 0)
     result.memrefDimOfMaskDim.push_back(map.getNumInputs() - 1);
   return result;
@@ -233,7 +238,7 @@ static TransferMask getTransferMask(VectorTransferOpInterface xferOp) {
 // Only masks that enable a leading box of lanes are recognized:
 // vector.create_mask, vector.constant_mask, and an all-true constant. Returns
 // failure for any other mask.
-static FailureOr<SmallVector<OpFoldResult>> getMaskEnabledSizes(Value mask) {
+static FailureOr<SmallVector<OpFoldResult>> getMaskDimSizes(Value mask) {
   auto maskTy = cast<VectorType>(mask.getType());
   if (auto createMask = mask.getDefiningOp<vector::CreateMaskOp>())
     return getAsOpFoldResult(createMask.getOperands());
@@ -282,7 +287,7 @@ static bool isDimCoveredByBlockBoundaryCheck(VectorTransferOpInterface xferOp,
 static bool isMaskImpliedByBlockBoundaryCheck(VectorTransferOpInterface xferOp,
                                               TransferMask &xferMask) {
   Value mask = xferMask.mask;
-  FailureOr<SmallVector<OpFoldResult>> enabledSizes = getMaskEnabledSizes(mask);
+  FailureOr<SmallVector<OpFoldResult>> enabledSizes = getMaskDimSizes(mask);
   if (failed(enabledSizes))
     return false;
 
@@ -864,11 +869,11 @@ static LogicalResult lowerToUnitDimRead(vector::TransferReadOp readOp,
         readOp, "1D transfer does not run along the innermost dimension");
 
   // The caller has checked the mask with isMaskReplaceableByBlockBoundaryCheck,
-  // which recognizes only masks getMaskEnabledSizes can read.
+  // which recognizes only masks getMaskDimSizes can read.
   Value mask = xferMask.mask;
   FailureOr<SmallVector<OpFoldResult>> enabledSizes;
   if (mask) {
-    enabledSizes = getMaskEnabledSizes(mask);
+    enabledSizes = getMaskDimSizes(mask);
     if (failed(enabledSizes))
       return rewriter.notifyMatchFailure(readOp, "Unrecognized mask");
   }
@@ -1115,7 +1120,7 @@ struct LegalizeColumnMajorTransferRead
       if (xferMask.maskingOp.hasPassthru())
         return rewriter.notifyMatchFailure(
             readOp, "vector.mask with a passthru is not supported");
-      enabledSizes = getMaskEnabledSizes(mask);
+      enabledSizes = getMaskDimSizes(mask);
       if (failed(enabledSizes))
         return rewriter.notifyMatchFailure(readOp, "Unrecognized mask");
     }
