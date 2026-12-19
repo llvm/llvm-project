@@ -14,6 +14,7 @@
 #if SANITIZER_APPLE
 #  include "interception/interception.h"
 #  include "sanitizer_mac.h"
+#  include "sanitizer_mac_crashreport.h"
 
 // Use 64-bit inodes in file operations. ASan does not support OS X 10.5, so
 // the clients will most certainly use 64-bit ones as well.
@@ -1062,6 +1063,9 @@ void InitializePlatformEarly() {
   MonotonicNanoTime();  // Call to initialize mach_timebase_info
   VerifyInterceptorsWorking();
   StripEnv();
+
+  static DarwinCrashReportReceiver crash_report_receiver;
+  SetReportReceiver(&crash_report_receiver);
 #  endif
 }
 
