@@ -23,6 +23,7 @@
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
 #include "llvm/IR/Module.h"
 #include "llvm/MC/TargetRegistry.h"
+#include "llvm/PassRegistry.h"
 #include <optional>
 
 using namespace llvm;
@@ -120,7 +121,7 @@ void CSKYPassConfig::addIRPasses() {
 }
 
 bool CSKYPassConfig::addInstSelector() {
-  addPass(createCSKYISelDag(getCSKYTargetMachine(), getOptLevel()));
+  addPass(createCSKYISelDagLegacyPass(getCSKYTargetMachine(), getOptLevel()));
 
   return false;
 }

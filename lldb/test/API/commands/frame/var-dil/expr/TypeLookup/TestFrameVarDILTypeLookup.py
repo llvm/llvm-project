@@ -16,7 +16,7 @@ class TestTypeLookup(TestBase):
     @expectedFailureAll(debug_info=["dsym"])
     def test_typelookup(self):
         self.build()
-        (target, process, thread, bkpt) = lldbutil.run_to_source_breakpoint(
+        target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
             self, "Set a breakpoint here", lldb.SBFileSpec("main.cpp")
         )
 

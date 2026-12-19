@@ -346,9 +346,7 @@ public:
   bool isXNACKEnabled() const { return TargetID.isXnackOnOrAny(); }
 
   bool needsAsyncBarrierArriveReplayWorkaround() const {
-    // Generic 12.5 code has no explicit XNACK setting; keep the workaround.
-    return hasAsyncBarrierArriveReplayBug() &&
-           TargetID.getXnackSetting() != AMDGPU::TargetIDSetting::Off;
+    return hasAsyncBarrierArriveReplayBug() && isXNACKEnabled();
   }
 
   bool hasRelaxedBufferOOBMode() const { return BufferOOBRelaxed; }
@@ -562,6 +560,12 @@ public:
   }
 
   bool hasFmaakFmamkF64Insts() const { return hasGFX1250Insts(); }
+
+  bool hasXor3Insts() const { return getGeneration() >= GFX10; }
+
+  /// \returns true if a 32-bit 2-op bitop3 with truth table \p TTbl has an
+  /// equivalent non-bitop3 VALU instruction.
+  bool hasNonBitOp3Equivalent(uint8_t TTbl) const;
 
   bool hasNonNSAEncoding() const { return getGeneration() < GFX12; }
 
