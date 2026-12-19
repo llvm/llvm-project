@@ -24,6 +24,19 @@
 // LINK_STDCXX: "-cc1" {{.*}} "-o" "[[temp:[^"]*]]"
 // LINK_STDCXX: wasm-ld{{.*}}" "-L/foo/lib" "crt1.o" "[[temp]]" "-lstdc++" "-lc" "{{.*[/\\]}}libclang_rt.builtins.a" "-o" "a.out"
 
+// RUN: %clangxx -### -static-libstdc++ --target=wasm32-unknown-unknown --sysroot=/foo --stdlib=libc++ %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=LINK_STATIC_LIBCXX %s
+// LINK_STATIC_LIBCXX: wasm-ld{{.*}}" "-L/foo/lib" "crt1.o" "[[temp:[^"]*]]" "-Bstatic" "-lc++" "-lc++abi" "-Bdynamic" "-lc"
+
+// RUN: %clangxx -### -static-libstdc++ --target=wasm32-unknown-unknown --sysroot=/foo --stdlib=libstdc++ %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=LINK_STATIC_STDCXX %s
+// LINK_STATIC_STDCXX: wasm-ld{{.*}}" "-L/foo/lib" "crt1.o" "[[temp:[^"]*]]" "-Bstatic" "-lstdc++" "-Bdynamic" "-lc"
+
+// RUN: %clangxx -### -static -static-libstdc++ --target=wasm32-unknown-unknown --sysroot=/foo --stdlib=libc++ %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=LINK_STATIC_BOTH %s
+// LINK_STATIC_BOTH: wasm-ld{{.*}}" "-L/foo/lib" "crt1.o" "-static" "[[temp:[^"]*]]" "-lc++" "-lc++abi" "-lc"
+// LINK_STATIC_BOTH-NOT: "-Bdynamic"
+
 // A basic C++ link command-line with optimization with unknown OS.
 
 // RUN: %clangxx -### -O2 --target=wasm32-unknown-unknown --sysroot=/foo %s --stdlib=libc++ 2>&1 \
