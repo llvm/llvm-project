@@ -420,9 +420,14 @@ void TargetLoweringObjectFileELF::emitPersonalityValue(
       static_cast<MCSymbolELF *>(getContext().getOrCreateSymbol(NameData));
   Streamer.emitSymbolAttribute(Label, MCSA_Hidden);
   Streamer.emitSymbolAttribute(Label, MCSA_Weak);
-  unsigned Flags = ELF::SHF_ALLOC | ELF::SHF_WRITE | ELF::SHF_GROUP;
-  MCSection *Sec = getContext().getELFNamedSection(".data", Label->getName(),
-                                                   ELF::SHT_PROGBITS, Flags, 0);
+  // The stub is only ever written by the dynamic linker's relocation of the
+  // personality address, so it can be read-only after relocation.
+  const auto *RelRO = static_cast<const MCSectionELF *>(DataRelROSection);
+  MCSection *Sec = getContext().getELFSection(
+      TM->getUniqueSectionNames() ? RelRO->getName() + "." + Label->getName()
+                                  : RelRO->getName(),
+      RelRO->getType(), RelRO->getFlags() | ELF::SHF_GROUP, /*EntrySize=*/0,
+      Label->getName(), /*IsComdat=*/true);
   unsigned Size = DL.getPointerSize();
   Streamer.switchSection(Sec);
   Streamer.emitValueToAlignment(DL.getPointerABIAlignment(0));
@@ -508,8 +513,11 @@ static SectionKind getELFKindForNamedSection(StringRef Name, SectionKind K) {
 }
 
 static bool hasPrefix(StringRef SectionName, StringRef Prefix) {
+  // The LTO ModuleID marker is also a valid boundary after special section
+  // names such as .init_array.
   return SectionName.consume_front(Prefix) &&
-         (SectionName.empty() || SectionName[0] == '.');
+         (SectionName.empty() || SectionName[0] == '.' ||
+          SectionName.starts_with("^^"));
 }
 
 static unsigned getELFSectionType(StringRef Name, SectionKind K) {
@@ -2971,13 +2979,22 @@ MCSection *TargetLoweringObjectFileGOFF::SelectSectionForGlobal(
     const GlobalObject *GO, SectionKind Kind, const TargetMachine &TM) const {
   auto *Symbol = TM.getSymbol(GO);
 
+  // The storage of a thread-local variable x is emitted as a separate local
+  // part x@tls@. The descriptor x is a regular data object.
+  bool IsTLSStorage = Kind.isThreadLocal();
+
   // Read-only data stays in the code section only if it is local: references
   // from other translation units are always parts in the WSA.
-  if (Kind.isBSS() || Kind.isData() || Kind.isReadOnlyWithRel() ||
+  if (Kind.isBSS() || Kind.isData() || IsTLSStorage ||
+      Kind.isReadOnlyWithRel() ||
       (Kind.isReadOnly() && !GO->hasLocalLinkage())) {
+    std::string Name = Symbol->getName().str();
+    if (IsTLSStorage)
+      Name += "@tls@";
     GOFF::ESDBindingScope PRBindingScope =
         (GO->hasExternalLinkage() || GO->hasWeakLinkage() ||
-         GO->hasLinkOnceLinkage())
+         GO->hasLinkOnceLinkage()) &&
+                !IsTLSStorage
             ? (GO->hasDefaultVisibility() ? GOFF::ESD_BSC_ImportExport
                                           : GOFF::ESD_BSC_Library)
             : GOFF::ESD_BSC_Section;
@@ -2990,7 +3007,7 @@ MCSection *TargetLoweringObjectFileGOFF::SelectSectionForGlobal(
     else if (auto *V = dyn_cast<GlobalVariable>(GO))
       Alignment = V->getAlign();
     MCSectionGOFF *SD = getContext().getGOFFSection(
-        SectionKind::getMetadata(), Symbol->getName(),
+        SectionKind::getMetadata(), Name,
         GOFF::SDAttr{GOFF::ESD_TA_Unspecified, SDBindingScope});
     MCSectionGOFF *ED = getContext().getGOFFSection(
         SectionKind::getMetadata(), GOFF::CLASS_WSA,
@@ -3000,7 +3017,7 @@ MCSection *TargetLoweringObjectFileGOFF::SelectSectionForGlobal(
         SD);
     ED->setAlignment(Alignment.value_or(llvm::Align(8)));
     MCSectionGOFF *PR = getContext().getGOFFSection(
-        Kind, Symbol->getName(),
+        Kind, Name,
         GOFF::PRAttr{false, GOFF::ESD_EXE_DATA, GOFF::ESD_BST_Strong,
                      GOFF::ESD_LT_XPLink, PRBindingScope, 0},
         ED);

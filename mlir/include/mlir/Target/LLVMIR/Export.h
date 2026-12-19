@@ -14,8 +14,10 @@
 #include <memory>
 
 namespace llvm {
+class DataLayout;
 class LLVMContext;
 class Module;
+class Triple;
 } // namespace llvm
 
 namespace mlir {
@@ -29,11 +31,16 @@ class Operation;
 /// An optional \p fs can be provided to avoid direct filesystem access (e.g.,
 /// to comply with the IO sandbox in clang -cc1). When null, the real filesystem
 /// is used.
+/// When non-null, \p dataLayout and \p targetTriple are set on the LLVM IR
+/// module before any operation is translated, by default these are loaded from
+/// the `llvm.data_layout` attribute looked up on `module`.
 std::unique_ptr<llvm::Module>
 translateModuleToLLVMIR(Operation *module, llvm::LLVMContext &llvmContext,
                         llvm::StringRef name = "LLVMDialectModule",
                         bool disableVerification = false,
-                        llvm::vfs::FileSystem *fs = nullptr);
+                        llvm::vfs::FileSystem *fs = nullptr,
+                        const llvm::DataLayout *dataLayout = nullptr,
+                        const llvm::Triple *targetTriple = nullptr);
 } // namespace mlir
 
 #endif // MLIR_TARGET_LLVMIR_EXPORT_H
