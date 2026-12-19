@@ -6147,6 +6147,10 @@ void AMDGPUTargetLowering::computeKnownBitsForTargetNode(
     Known.Zero.setHighBits(16);
     break;
   }
+  case AMDGPUISD::BUFFER_LOAD_UBYTE_D16: {
+    Known.Zero.setHighBits(8);
+    break;
+  }
   case AMDGPUISD::LDS: {
     auto *GA = cast<GlobalAddressSDNode>(Op.getOperand(0).getNode());
     Align Alignment = GA->getGlobal()->getPointerAlignment(DAG.getDataLayout());
@@ -6239,6 +6243,10 @@ unsigned AMDGPUTargetLowering::ComputeNumSignBitsForTargetNode(
   case AMDGPUISD::BUFFER_LOAD_USHORT:
   case AMDGPUISD::SBUFFER_LOAD_USHORT:
     return 16;
+  case AMDGPUISD::BUFFER_LOAD_SBYTE_D16:
+    return 9;
+  case AMDGPUISD::BUFFER_LOAD_UBYTE_D16:
+    return 8;
   case AMDGPUISD::FP_TO_FP16:
     return 16;
   case AMDGPUISD::SMIN3:
