@@ -9,49 +9,14 @@
 #ifndef LLDB_SOURCE_PLUGINS_PROCESS_ELF_CORE_REGISTERCONTEXTELFCORE_RISCV64_H
 #define LLDB_SOURCE_PLUGINS_PROCESS_ELF_CORE_REGISTERCONTEXTELFCORE_RISCV64_H
 
-#include "Plugins/Register/Core/RegisterContextCore_riscv64.h"
-#include "Register/Common/RegisterInfo_riscv64.h"
-
 #include "Plugins/Process/elf-core/RegisterUtilities.h"
-#include "lldb/Target/Thread.h"
-#include "lldb/Utility/DataExtractor.h"
-#include "lldb/Register/RegisterValue.h"
+#include "lldb/Target/ThreadRegisterContext.h"
 
-#include <memory>
-
-class RegisterContextELFCore_riscv64 : public RegisterContextCore_riscv64 {
-public:
-  static std::unique_ptr<RegisterContextELFCore_riscv64>
-  Create(lldb_private::Thread &thread, const lldb_private::ArchSpec &arch,
-         const lldb_private::DataExtractor &gpregset,
-         llvm::ArrayRef<lldb_private::CoreNote> notes);
-
-  ~RegisterContextELFCore_riscv64() override;
-
-  bool ReadRegister(const lldb_private::RegisterInfo *reg_info,
-                    lldb_private::RegisterValue &value) override;
-
-  bool WriteRegister(const lldb_private::RegisterInfo *reg_info,
-                     const lldb_private::RegisterValue &value) override;
-
-protected:
-  RegisterContextELFCore_riscv64(
-      lldb_private::Thread &thread,
-      std::unique_ptr<RegisterInfo_riscv64> register_info,
-      const lldb_private::DataExtractor &gpregset,
-      llvm::ArrayRef<lldb_private::CoreNote> notes);
-
-  bool ReadGPR() override;
-
-  bool ReadFPR() override;
-
-  bool WriteGPR() override;
-
-  bool WriteFPR() override;
-
-private:
-  lldb_private::DataExtractor m_gpr;
-  lldb_private::DataExtractor m_fpr;
-};
+namespace lldb_private {
+llvm::Expected<std::unique_ptr<ThreadRegisterContext>>
+CreateRISCV64CoreContext(Thread &thread, const ArchSpec &arch,
+                         const DataExtractor &gpregset,
+                         llvm::ArrayRef<CoreNote> notes);
+} // namespace lldb_private
 
 #endif // LLDB_SOURCE_PLUGINS_PROCESS_ELF_CORE_REGISTERCONTEXTELFCORE_RISCV64_H

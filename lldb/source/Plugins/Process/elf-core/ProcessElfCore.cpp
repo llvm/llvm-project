@@ -16,6 +16,7 @@
 #include "lldb/Core/ModuleSpec.h"
 #include "lldb/Core/PluginManager.h"
 #include "lldb/Core/Section.h"
+#include "lldb/Register/RISCV/Linux.h"
 #include "lldb/Target/DynamicLoader.h"
 #include "lldb/Target/MemoryRegionInfo.h"
 #include "lldb/Target/Target.h"
@@ -582,7 +583,7 @@ size_t ProcessElfCore::DoReadMemory(const ProcessAddress &process_addr,
   const lldb::addr_t file_start = address_range->data.GetRangeBase();
   const lldb::addr_t file_end = address_range->data.GetRangeEnd();
   size_t bytes_to_read = size; // Number of bytes to read from the core file
-  size_t bytes_copied = 0;   // Number of bytes actually read from the core file
+  size_t bytes_copied = 0; // Number of bytes actually read from the core file
   lldb::addr_t bytes_left =
       0; // Number of bytes available in the core file from the given address
 
@@ -670,8 +671,7 @@ lldb::addr_t ProcessElfCore::GetImageInfoAddress() {
 
 // Parse a FreeBSD NT_PRSTATUS note - see FreeBSD sys/procfs.h for details.
 static void ParseFreeBSDPrStatus(ThreadData &thread_data,
-                                 const DataExtractor &data,
-                                 bool lp64) {
+                                 const DataExtractor &data, bool lp64) {
   lldb::offset_t offset = 0;
   int pr_version = data.GetU32(&offset);
 
@@ -696,8 +696,7 @@ static void ParseFreeBSDPrStatus(ThreadData &thread_data,
 
 // Parse a FreeBSD NT_PRPSINFO note - see FreeBSD sys/procfs.h for details.
 static void ParseFreeBSDPrPsInfo(ProcessElfCore &process,
-                                 const DataExtractor &data,
-                                 bool lp64) {
+                                 const DataExtractor &data, bool lp64) {
   lldb::offset_t offset = 0;
   int pr_version = data.GetU32(&offset);
 
@@ -714,8 +713,7 @@ static void ParseFreeBSDPrPsInfo(ProcessElfCore &process,
 }
 
 static llvm::Error ParseNetBSDProcInfo(const DataExtractor &data,
-                                       uint32_t &cpi_nlwps,
-                                       uint32_t &cpi_signo,
+                                       uint32_t &cpi_nlwps, uint32_t &cpi_signo,
                                        uint32_t &cpi_siglwp,
                                        uint32_t &cpi_pid) {
   lldb::offset_t offset = 0;
@@ -879,8 +877,8 @@ llvm::Error ProcessElfCore::parseNetBSDNotes(llvm::ArrayRef<CoreNote> notes) {
 
     if (name == "NetBSD-CORE") {
       if (note.info.n_type == NETBSD::NT_PROCINFO) {
-        llvm::Error error = ParseNetBSDProcInfo(note.data, nlwps, signo,
-                                                siglwp, pr_pid);
+        llvm::Error error =
+            ParseNetBSDProcInfo(note.data, nlwps, signo, siglwp, pr_pid);
         if (error)
           return error;
         SetID(pr_pid);
@@ -1037,39 +1035,6 @@ static DataExtractor ConvertOpenBSDAuxv(const DataExtractor &data) {
                        data.GetAddressByteSize());
 }
 
-/// OpenBSD/riscv64's struct reg holds ra, sp, gp, tp, t0-t6, s0-s11, a0-a7,
-/// sepc and sstatus. The riscv64 register context expects the layout of the
-/// Linux registers, pc followed by x1-x31, so convert the registers.
-static DataExtractor ConvertOpenBSDRISCV64Regs(const DataExtractor &data) {
-  enum { RA, SP, GP, TP, T0, S0 = T0 + 7, A0 = S0 + 12, SEPC = A0 + 8 };
-  if (!data.ValidOffsetForDataOfSize(0, (SEPC + 1) * 8))
-    return DataExtractor(data);
-
-  uint64_t regs[SEPC + 1];
-  lldb::offset_t offset = 0;
-  for (uint64_t &reg : regs)
-    reg = data.GetU64(&offset);
-
-  DataEncoder encoder(data.GetByteOrder(), data.GetAddressByteSize());
-  encoder.AppendU64(regs[SEPC]);
-  for (int reg : {RA, SP, GP, TP})
-    encoder.AppendU64(regs[reg]);
-  for (int i = 0; i < 3; i++) // t0-t2
-    encoder.AppendU64(regs[T0 + i]);
-  for (int i = 0; i < 2; i++) // s0-s1
-    encoder.AppendU64(regs[S0 + i]);
-  for (int i = 0; i < 8; i++) // a0-a7
-    encoder.AppendU64(regs[A0 + i]);
-  for (int i = 2; i < 12; i++) // s2-s11
-    encoder.AppendU64(regs[S0 + i]);
-  for (int i = 3; i < 7; i++) // t3-t6
-    encoder.AppendU64(regs[T0 + i]);
-
-  lldb::DataBufferSP buffer_sp = encoder.GetDataBuffer();
-  return DataExtractor(buffer_sp, data.GetByteOrder(),
-                       data.GetAddressByteSize());
-}
-
 llvm::Error ProcessElfCore::parseOpenBSDNotes(llvm::ArrayRef<CoreNote> notes) {
   int signo = 0;
   for (const auto &note : notes) {
@@ -1110,10 +1075,7 @@ llvm::Error ProcessElfCore::parseOpenBSDNotes(llvm::ArrayRef<CoreNote> notes) {
     ThreadData &thread_data = m_thread_data.back();
     switch (note.info.n_type) {
     case OPENBSD::NT_REGS:
-      if (GetArchitecture().GetMachine() == llvm::Triple::riscv64)
-        thread_data.gpregset = ConvertOpenBSDRISCV64Regs(note.data);
-      else
-        thread_data.gpregset = note.data;
+      thread_data.gpregset = note.data;
       break;
     default:
       thread_data.notes.push_back(note);
@@ -1179,6 +1141,12 @@ llvm::Error ProcessElfCore::parseLinuxNotes(llvm::ArrayRef<CoreNote> notes) {
       thread_data.tid = prstatus.pr_pid;
       uint32_t header_size = ELFLinuxPrStatus::GetSize(arch);
       size_t len = note.data.GetByteSize() - header_size;
+      if (arch.GetMachine() == llvm::Triple::riscv64) {
+        // Exclude pr_fpvalid and any trailing alignment bytes.
+        if (len < registers::riscv::linux_::GPRSize)
+          return llvm::createStringError("truncated Linux RV64 NT_PRSTATUS");
+        len = registers::riscv::linux_::GPRSize;
+      }
       thread_data.gpregset = DataExtractor(note.data, header_size, len);
       break;
     }
@@ -1188,7 +1156,9 @@ llvm::Error ProcessElfCore::parseLinuxNotes(llvm::ArrayRef<CoreNote> notes) {
       Status status = prpsinfo.Parse(note.data, arch);
       if (status.Fail())
         return status.ToError();
-      thread_data.name.assign (prpsinfo.pr_fname, strnlen (prpsinfo.pr_fname, sizeof (prpsinfo.pr_fname)));
+      thread_data.name.assign(
+          prpsinfo.pr_fname,
+          strnlen(prpsinfo.pr_fname, sizeof(prpsinfo.pr_fname)));
       SetID(prpsinfo.pr_pid);
       m_executable_name = thread_data.name;
       auto core_arg = llvm::StringRef(prpsinfo.pr_psargs,
@@ -1255,7 +1225,7 @@ llvm::Error ProcessElfCore::ParseThreadContextsFromNoteSegment(
   assert(segment_header.p_type == llvm::ELF::PT_NOTE);
 
   auto notes_or_error = parseSegment(segment_data);
-  if(!notes_or_error)
+  if (!notes_or_error)
     return notes_or_error.takeError();
   switch (GetArchitecture().GetTriple().getOS()) {
   case llvm::Triple::FreeBSD:

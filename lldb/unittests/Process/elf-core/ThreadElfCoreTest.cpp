@@ -8,15 +8,20 @@
 //===----------------------------------------------------------------------===//
 #include "Plugins/Process/elf-core/ThreadElfCore.h"
 #include "Plugins/Platform/Linux/PlatformLinux.h"
+#include "Plugins/Process/elf-core/RegisterContextELFCore_riscv64.h"
 #include "TestingSupport/TestUtilities.h"
 #include "lldb/Core/Debugger.h"
 #include "lldb/Host/FileSystem.h"
 #include "lldb/Host/HostInfo.h"
+#include "lldb/Register/RISCV/Schema.h"
+#include "lldb/Register/RegisterValue.h"
 #include "lldb/Target/Process.h"
 #include "lldb/Target/Target.h"
 #include "lldb/Target/Thread.h"
+#include "lldb/Utility/ArchSpec.h"
 #include "lldb/Utility/Listener.h"
 #include "llvm/TargetParser/Triple.h"
+#include "llvm/Testing/Support/Error.h"
 #include "gtest/gtest.h"
 
 #include <memory>
@@ -77,7 +82,9 @@ struct DummyThread : public Thread {
 
   void RefreshStateAfterStop() override {}
 
-  lldb::ThreadRegisterContextSP GetRegisterContext() override { return nullptr; }
+  lldb::ThreadRegisterContextSP GetRegisterContext() override {
+    return nullptr;
+  }
 
   lldb::ThreadRegisterContextSP
   CreateRegisterContextForFrame(StackFrame *frame) override {
@@ -197,4 +204,32 @@ TEST_F(ElfCoreTest, NoStopReasonWhenNoPrStatus) {
   lldb::ThreadSP thread_sp = CreateThread(process_sp);
   ASSERT_TRUE(thread_sp);
   ASSERT_FALSE(thread_sp->ThreadStoppedForAReason());
+}
+
+TEST_F(ElfCoreTest, LinuxRISCV64ChecksEachFPRegisterAgainstItsNote) {
+  ArchSpec arch("riscv64-unknown-linux");
+  auto debugger = Debugger::CreateInstance();
+  ASSERT_TRUE(debugger);
+  auto target = CreateTarget(debugger, arch);
+  ASSERT_TRUE(target);
+  lldb::ProcessSP process = std::make_shared<DummyProcess>(
+      target, Listener::MakeListener("riscv64-core-no-fp"));
+  auto thread = CreateThread(process);
+  ASSERT_TRUE(thread);
+  std::vector<uint8_t> gp(256, 0), fp(264, 0);
+  DataExtractor general(gp.data(), gp.size(), lldb::eByteOrderLittle, 8);
+  for (size_t size : {0u, 7u, 8u, 15u, 16u, 263u}) {
+    CoreNote note{};
+    note.info.n_type = llvm::ELF::NT_FPREGSET;
+    note.data = DataExtractor(fp.data(), size, lldb::eByteOrderLittle, 8);
+    auto result = CreateRISCV64CoreContext(*thread, arch, general, {note});
+    ASSERT_THAT_EXPECTED(result, llvm::Succeeded());
+    auto &context = *result;
+    EXPECT_EQ(context->GetSchema()->FindGroup("fpr") != nullptr, size >= 8);
+    auto value = context->ReadRegister(registers::riscv::id::F(1));
+    if (size < 16)
+      EXPECT_THAT_EXPECTED(value, llvm::Failed());
+    else
+      EXPECT_THAT_EXPECTED(value, llvm::Succeeded());
+  }
 }

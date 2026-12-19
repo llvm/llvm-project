@@ -58,7 +58,8 @@ ThreadElfCore::ThreadElfCore(Process &process, const ThreadData &td)
 ThreadElfCore::~ThreadElfCore() { DestroyThread(); }
 
 void ThreadElfCore::RefreshStateAfterStop() {
-  GetRegisterContext()->InvalidateIfNeeded(false);
+  if (auto context = GetRegisterContext())
+    context->InvalidateIfNeeded(false);
 }
 
 ThreadRegisterContextSP ThreadElfCore::GetRegisterContext() {
@@ -205,8 +206,11 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
           *this, arch, m_gpregset_data, m_notes);
       break;
     case llvm::Triple::riscv64:
-      m_thread_reg_ctx_sp = RegisterContextELFCore_riscv64::Create(
-          *this, arch, m_gpregset_data, m_notes);
+      if (auto context = CreateRISCV64CoreContext(
+              *this, arch, m_gpregset_data, m_notes))
+        m_thread_reg_ctx_sp = std::move(*context);
+      else
+        llvm::consumeError(context.takeError());
       break;
     case llvm::Triple::ppc:
     case llvm::Triple::ppc64:
