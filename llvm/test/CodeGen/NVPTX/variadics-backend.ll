@@ -11,8 +11,8 @@
 define dso_local i32 @variadics1(i32 noundef %first, ...) {
 ; CHECK-PTX-LABEL: variadics1(
 ; CHECK-PTX:       {
-; CHECK-PTX-NEXT:    .reg .b32 %r<11>;
-; CHECK-PTX-NEXT:    .reg .b64 %rd<17>;
+; CHECK-PTX-NEXT:    .reg .b32 %r<12>;
+; CHECK-PTX-NEXT:    .reg .b64 %rd<14>;
 ; CHECK-PTX-EMPTY:
 ; CHECK-PTX-NEXT:  // %bb.0: // %entry
 ; CHECK-PTX-NEXT:    ld.param.b32 %r1, [variadics1_param_0];
@@ -25,23 +25,21 @@ define dso_local i32 @variadics1(i32 noundef %first, ...) {
 ; CHECK-PTX-NEXT:    add.s32 %r7, %r5, %r6;
 ; CHECK-PTX-NEXT:    add.s64 %rd2, %rd1, 19;
 ; CHECK-PTX-NEXT:    and.b64 %rd3, %rd2, -8;
-; CHECK-PTX-NEXT:    ld.local.b64 %rd4, [%rd3];
-; CHECK-PTX-NEXT:    cvt.u64.u32 %rd5, %r7;
-; CHECK-PTX-NEXT:    add.s64 %rd6, %rd5, %rd4;
-; CHECK-PTX-NEXT:    cvt.u32.u64 %r8, %rd6;
-; CHECK-PTX-NEXT:    add.s64 %rd7, %rd3, 15;
-; CHECK-PTX-NEXT:    and.b64 %rd8, %rd7, -8;
-; CHECK-PTX-NEXT:    ld.local.b64 %rd9, [%rd8];
-; CHECK-PTX-NEXT:    cvt.rn.f64.s32 %rd10, %r8;
-; CHECK-PTX-NEXT:    add.rn.f64 %rd11, %rd10, %rd9;
-; CHECK-PTX-NEXT:    cvt.rzi.s32.f64 %r9, %rd11;
-; CHECK-PTX-NEXT:    add.s64 %rd12, %rd8, 15;
-; CHECK-PTX-NEXT:    and.b64 %rd13, %rd12, -8;
-; CHECK-PTX-NEXT:    ld.local.b64 %rd14, [%rd13];
-; CHECK-PTX-NEXT:    cvt.rn.f64.s32 %rd15, %r9;
-; CHECK-PTX-NEXT:    add.rn.f64 %rd16, %rd15, %rd14;
-; CHECK-PTX-NEXT:    cvt.rzi.s32.f64 %r10, %rd16;
-; CHECK-PTX-NEXT:    st.param.b32 [func_retval0], %r10;
+; CHECK-PTX-NEXT:    ld.local.b32 %r8, [%rd3];
+; CHECK-PTX-NEXT:    add.s32 %r9, %r7, %r8;
+; CHECK-PTX-NEXT:    add.s64 %rd4, %rd3, 15;
+; CHECK-PTX-NEXT:    and.b64 %rd5, %rd4, -8;
+; CHECK-PTX-NEXT:    ld.local.b64 %rd6, [%rd5];
+; CHECK-PTX-NEXT:    cvt.rn.f64.s32 %rd7, %r9;
+; CHECK-PTX-NEXT:    add.rn.f64 %rd8, %rd7, %rd6;
+; CHECK-PTX-NEXT:    cvt.rzi.s32.f64 %r10, %rd8;
+; CHECK-PTX-NEXT:    add.s64 %rd9, %rd5, 15;
+; CHECK-PTX-NEXT:    and.b64 %rd10, %rd9, -8;
+; CHECK-PTX-NEXT:    ld.local.b64 %rd11, [%rd10];
+; CHECK-PTX-NEXT:    cvt.rn.f64.s32 %rd12, %r10;
+; CHECK-PTX-NEXT:    add.rn.f64 %rd13, %rd12, %rd11;
+; CHECK-PTX-NEXT:    cvt.rzi.s32.f64 %r11, %rd13;
+; CHECK-PTX-NEXT:    st.param.b32 [func_retval0], %r11;
 ; CHECK-PTX-NEXT:    ret;
 entry:
   %vlist = alloca ptr, align 8
@@ -141,8 +139,8 @@ define dso_local i32 @variadics2(i32 noundef %first, ...) {
 ; CHECK-PTX-NEXT:    .reg .b64 %SP;
 ; CHECK-PTX-NEXT:    .reg .b64 %SPL;
 ; CHECK-PTX-NEXT:    .reg .b16 %rs<6>;
-; CHECK-PTX-NEXT:    .reg .b32 %r<6>;
-; CHECK-PTX-NEXT:    .reg .b64 %rd<7>;
+; CHECK-PTX-NEXT:    .reg .b32 %r<8>;
+; CHECK-PTX-NEXT:    .reg .b64 %rd<4>;
 ; CHECK-PTX-EMPTY:
 ; CHECK-PTX-NEXT:  // %bb.0: // %entry
 ; CHECK-PTX-NEXT:    mov.b64 %SPL, __local_depot2;
@@ -159,12 +157,11 @@ define dso_local i32 @variadics2(i32 noundef %first, ...) {
 ; CHECK-PTX-NEXT:    shl.b16 %rs4, %rs3, 8;
 ; CHECK-PTX-NEXT:    or.b16 %rs5, %rs4, %rs2;
 ; CHECK-PTX-NEXT:    st.local.b16 [%SPL], %rs5;
-; CHECK-PTX-NEXT:    ld.local.b64 %rd4, [%rd3+8];
-; CHECK-PTX-NEXT:    add.s32 %r4, %r1, %r2;
-; CHECK-PTX-NEXT:    add.s32 %r5, %r4, %r3;
-; CHECK-PTX-NEXT:    cvt.u64.u32 %rd5, %r5;
-; CHECK-PTX-NEXT:    add.s64 %rd6, %rd5, %rd4;
-; CHECK-PTX-NEXT:    st.param.b32 [func_retval0], %rd6;
+; CHECK-PTX-NEXT:    ld.local.b32 %r4, [%rd3+8];
+; CHECK-PTX-NEXT:    add.s32 %r5, %r1, %r2;
+; CHECK-PTX-NEXT:    add.s32 %r6, %r5, %r3;
+; CHECK-PTX-NEXT:    add.s32 %r7, %r6, %r4;
+; CHECK-PTX-NEXT:    st.param.b32 [func_retval0], %r7;
 ; CHECK-PTX-NEXT:    ret;
 entry:
   %vlist = alloca ptr, align 8
@@ -306,18 +303,19 @@ entry:
 define dso_local i32 @variadics4(ptr noundef byval(%struct.S2) align 8 %first, ...) {
 ; CHECK-PTX-LABEL: variadics4(
 ; CHECK-PTX:       {
-; CHECK-PTX-NEXT:    .reg .b64 %rd<9>;
+; CHECK-PTX-NEXT:    .reg .b32 %r<6>;
+; CHECK-PTX-NEXT:    .reg .b64 %rd<4>;
 ; CHECK-PTX-EMPTY:
 ; CHECK-PTX-NEXT:  // %bb.0: // %entry
 ; CHECK-PTX-NEXT:    ld.param.b64 %rd1, [variadics4_param_1];
 ; CHECK-PTX-NEXT:    add.s64 %rd2, %rd1, 7;
 ; CHECK-PTX-NEXT:    and.b64 %rd3, %rd2, -8;
-; CHECK-PTX-NEXT:    ld.local.b64 %rd4, [%rd3];
-; CHECK-PTX-NEXT:    ld.param.b64 %rd5, [variadics4_param_0];
-; CHECK-PTX-NEXT:    ld.param.b64 %rd6, [variadics4_param_0+8];
-; CHECK-PTX-NEXT:    add.s64 %rd7, %rd5, %rd6;
-; CHECK-PTX-NEXT:    add.s64 %rd8, %rd7, %rd4;
-; CHECK-PTX-NEXT:    st.param.b32 [func_retval0], %rd8;
+; CHECK-PTX-NEXT:    ld.local.b32 %r1, [%rd3];
+; CHECK-PTX-NEXT:    ld.param.b32 %r2, [variadics4_param_0];
+; CHECK-PTX-NEXT:    ld.param.b32 %r3, [variadics4_param_0+8];
+; CHECK-PTX-NEXT:    add.s32 %r4, %r2, %r3;
+; CHECK-PTX-NEXT:    add.s32 %r5, %r4, %r1;
+; CHECK-PTX-NEXT:    st.param.b32 [func_retval0], %r5;
 ; CHECK-PTX-NEXT:    ret;
 entry:
   %vlist = alloca ptr, align 8

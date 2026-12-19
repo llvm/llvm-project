@@ -899,6 +899,7 @@ NVPTXTargetLowering::NVPTXTargetLowering(const NVPTXTargetMachine &TM,
                        ISD::SELECT,
                        ISD::SHL,
                        ISD::SREM,
+                       ISD::TRUNCATE,
                        ISD::UREM,
                        ISD::VSELECT,
                        ISD::BUILD_VECTOR,
@@ -6494,16 +6495,46 @@ static SDValue combinePackingMovIntoStore(SDNode *N,
                                      ST->getMemoryVT(), ST->getMemOperand());
 }
 
+static SDValue narrowBinOp(SDValue Op, EVT VT,
+                           TargetLowering::DAGCombinerInfo &DCI) {
+  // Give earlier combines a chance to recognize wide idioms such as funnel
+  // shifts before splitting their operands.
+  SelectionDAG &DAG = DCI.DAG;
+  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
+  EVT SrcVT = Op.getValueType();
+  if (!DCI.isAfterLegalizeDAG() || DAG.getOptLevel() == CodeGenOptLevel::None ||
+      !Op.hasOneUse() || !TLI.isTruncateFree(SrcVT, VT) ||
+      !TLI.isNarrowingProfitable(Op.getNode(), SrcVT, VT))
+    return SDValue();
+
+  unsigned Opc = Op.getOpcode();
+  if (Opc != ISD::ADD && Opc != ISD::SUB && Opc != ISD::MUL &&
+      !ISD::isBitwiseLogicOp(Opc))
+    return SDValue();
+
+  SDLoc DL(Op);
+  SDValue LHS = DAG.getNode(ISD::TRUNCATE, DL, VT, Op.getOperand(0));
+  SDValue RHS = DAG.getNode(ISD::TRUNCATE, DL, VT, Op.getOperand(1));
+  return DAG.getNode(Opc, DL, VT, LHS, RHS);
+}
+
 static SDValue combineSTORE(SDNode *N, TargetLowering::DAGCombinerInfo &DCI,
                             const NVPTXSubtarget &STI) {
 
-  if (DCI.isBeforeLegalize() && N->getOpcode() == ISD::STORE) {
+  if (N->getOpcode() == ISD::STORE) {
     // Here is our chance to custom lower a store with a non-simple type.
     // Unfortunately, we can't do this in the legalizer because there is no
     // way to setOperationAction for an non-simple type.
     StoreSDNode *ST = cast<StoreSDNode>(N);
-    if (!ST->getValue().getValueType().isSimple())
+    if (DCI.isBeforeLegalize() && !ST->getValue().getValueType().isSimple())
       return lowerSTOREVector(SDValue(ST, 0), DCI.DAG, STI);
+
+    // DAGCombiner may already have folded the truncate into the store.
+    if (ST->isTruncatingStore() && ST->isUnindexed()) {
+      if (SDValue V = narrowBinOp(ST->getValue(), ST->getMemoryVT(), DCI))
+        return DCI.DAG.getStore(ST->getChain(), SDLoc(ST), V, ST->getBasePtr(),
+                                ST->getMemOperand());
+    }
   }
 
   return combinePackingMovIntoStore(N, DCI, 1, 2);
@@ -7798,6 +7829,8 @@ SDValue NVPTXTargetLowering::PerformDAGCombine(SDNode *N,
     return combineSTORE(N, DCI, STI);
   case ISD::SELECT:
     return PerformSELECTShiftCombine(N, DCI);
+  case ISD::TRUNCATE:
+    return narrowBinOp(N->getOperand(0), N->getValueType(0), DCI);
   case ISD::VSELECT:
     return PerformVSELECTCombine(N, DCI);
   case ISD::INTRINSIC_WO_CHAIN:

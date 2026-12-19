@@ -6782,9 +6782,13 @@ SDValue DAGCombiner::hoistLogicOpWithSameOpcodeHands(SDNode *N) {
     // Don't create an illegal op during or after legalization.
     if (LegalOperations && !TLI.isOperationLegal(LogicOpcode, XVT))
       return SDValue();
-    // Be extra careful sinking truncate. If it's free, there's no benefit in
-    // widening a binop. Also, don't create a logic op on an illegal type.
-    if (TLI.isZExtFree(VT, XVT) && TLI.isTruncateFree(XVT, VT))
+    // Avoid widening when both casts are free. After legalization, also
+    // avoid undoing a profitable i64-to-i32 target combine. Extending this
+    // to smaller types can introduce partial register writes on X86.
+    if ((TLI.isZExtFree(VT, XVT) ||
+         (LegalDAG && XVT == MVT::i64 && VT == MVT::i32 &&
+          TLI.isNarrowingProfitable(N, XVT, VT))) &&
+        TLI.isTruncateFree(XVT, VT))
       return SDValue();
     if (!TLI.isTypeLegal(XVT))
       return SDValue();
