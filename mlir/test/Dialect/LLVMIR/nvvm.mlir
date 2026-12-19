@@ -735,3 +735,28 @@ func.func @wgmma_f16_bf16_bf16(%descA : i64, %descB : i64) {
       -> !llvm.struct<(f16, f16, f16, f16)>
   return
 }
+
+// -----
+
+// CHECK-LABEL: llvm.func @laneid_range_i32
+llvm.func @laneid_range_i32() -> i32 {
+  // CHECK: nvvm.read.ptx.sreg.laneid range <i32, 0, 16> : i32
+  %id = nvvm.read.ptx.sreg.laneid range <i32, 0, 16> : i32
+  llvm.return %id : i32
+}
+
+// -----
+
+llvm.func @laneid_range_i16() -> i32 {
+  // expected-error @+1 {{range attribute bit width (16) must match result bit width (32)}}
+  %id = nvvm.read.ptx.sreg.laneid range <i16, 0, 16> : i32
+  llvm.return %id : i32
+}
+
+// -----
+
+llvm.func @laneid_range_i64() -> i32 {
+  // expected-error @+1 {{range attribute bit width (64) must match result bit width (32)}}
+  %id = nvvm.read.ptx.sreg.laneid range <i64, 0, 16> : i32
+  llvm.return %id : i32
+}

@@ -13,6 +13,7 @@
 #include "mlir/Dialect/LLVMIR/NVVMIndexSRegOps.h"
 
 #include "IR/NVVMOps.h"
+#include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/Diagnostics.h"
 #include "mlir/IR/Operation.h"
 #include "llvm/ADT/StringExtras.h"
@@ -46,8 +47,8 @@ static void nvvmInferResultRanges(std::optional<LLVM::ConstantRangeAttr> range,
   setResultRanges(result, IntegerValueRange::getMaxRange(result).getValue());
 }
 
-/// Verify the range attribute satisfies LLVM ConstantRange constructor
-/// requirements for NVVM SpecialRangeableRegisterOp.
+/// Verify the range attribute matches the result bit width and satisfies
+/// LLVM ConstantRange constructor requirements.
 static LogicalResult
 verifyConstantRangeAttr(Operation *op,
                         std::optional<LLVM::ConstantRangeAttr> rangeAttr) {
@@ -57,11 +58,18 @@ verifyConstantRangeAttr(Operation *op,
   const llvm::APInt &lower = rangeAttr->getLower();
   const llvm::APInt &upper = rangeAttr->getUpper();
 
+  unsigned rangeBitWidth = lower.getBitWidth();
+  unsigned resultBitWidth =
+      cast<IntegerType>(op->getResult(0).getType()).getWidth();
+  if (rangeBitWidth != resultBitWidth)
+    return op->emitOpError("range attribute bit width (")
+           << rangeBitWidth << ") must match result bit width ("
+           << resultBitWidth << ")";
+
   // Check LLVM ConstantRange constructor condition
   if (lower == upper && !lower.isMaxValue() && !lower.isMinValue()) {
-    unsigned bitWidth = lower.getBitWidth();
-    llvm::APInt minVal = llvm::APInt::getMinValue(bitWidth);
-    llvm::APInt maxVal = llvm::APInt::getMaxValue(bitWidth);
+    llvm::APInt minVal = llvm::APInt::getMinValue(rangeBitWidth);
+    llvm::APInt maxVal = llvm::APInt::getMaxValue(rangeBitWidth);
     return op->emitOpError(
                "invalid range attribute: Lower == Upper, but they aren't min (")
            << llvm::toString(minVal, 10, false) << ") or max ("
