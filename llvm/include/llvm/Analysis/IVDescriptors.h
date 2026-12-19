@@ -254,6 +254,13 @@ public:
            Kind == RecurKind::SMin || Kind == RecurKind::SMax;
   }
 
+  /// Returns true for fp min/max kinds that are associative without requiring
+  /// fast-math flags.
+  static bool isAssociativeFPMinMaxRecurrenceKind(RecurKind Kind) {
+    return Kind == RecurKind::FMaximum || Kind == RecurKind::FMinimum ||
+           Kind == RecurKind::FMaximumNum || Kind == RecurKind::FMinimumNum;
+  }
+
   /// Returns true if the recurrence kind is a floating-point minnum/maxnum
   /// kind.
   static bool isFPMinMaxNumRecurrenceKind(RecurKind Kind) {
