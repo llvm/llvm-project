@@ -366,8 +366,13 @@ Fortran::lower::CallerInterface::characterize() const {
           characteristic->dummyArguments.emplace_back(
               Fortran::evaluate::characteristics::AlternateReturn{});
         } else {
-          // Argument cannot be optional with implicit interface
-          const Fortran::lower::SomeExpr *expr = arg.value().UnwrapExpr();
+          // Argument cannot be optional with implicit interface. Semantics
+          // only accepts a conditional argument (F2023 R1526) if the
+          // interface is explicit, but one gets here when an external
+          // procedure references itself. Its consequent-args all have the
+          // same declared type, kind type parameters, and rank (F2023 C1538
+          // and C1539), so the first one characterizes it.
+          const Fortran::lower::SomeExpr *expr = arg.value().GetArgExpr();
           assert(expr && "argument in call with implicit interface cannot be "
                          "assumed type");
           std::optional<Fortran::evaluate::characteristics::DummyArgument>

@@ -54,7 +54,7 @@ status of all important Fortran 2023 features. The table entries are based on th
 | Allow longer statement lines and overall statement length  | Y      | |
 | Automatic allocation of lengths of character variables     | N      | |
 | The specifiers typeof and classof                          | Y      | |
-| Conditional expressions and arguments                      | N      | |
+| Conditional expressions and arguments                      | P      | Conditional arguments are only supported for scalars of numeric or logical type that are not POINTER, ALLOCATABLE, or coindexed. They are not yet supported in references to some intrinsic functions (for example INT, or MAX with arguments of different kinds), as an operand of an OpenMP ATOMIC UPDATE operation, and, inside WHERE, with a reference to a non-elemental function in a consequent |
 | More use of boz constants                                  | P      | All usages other than enum are supported |
 | Intrinsics for extracting tokens from a string             | Y      | |
 | Intrinsics for Trig functions that work in degrees         | Y      | |

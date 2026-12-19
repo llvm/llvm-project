@@ -461,6 +461,19 @@ genAtomicUpdate(lower::AbstractConverter &converter,
   auto [opcode, args] = evaluate::GetTopLevelOperationIgnoreResizing(input);
   assert(!args.empty() && "Update operation without arguments");
 
+  // The operands of the update operation are evaluated here, before the
+  // atomic region, and only the operation itself is lowered inside it. A
+  // conditional argument (F2023 R1526) isn't an expression, so it isn't one
+  // of `args`: the fir.if chain that chooses the actual argument would be
+  // created inside the region, which can have only one block.
+  // TODO: evaluate a conditional argument of the operation before the region.
+  const evaluate::ProcedureRef *call = evaluate::UnwrapProcedureRef(input);
+  if (call && llvm::any_of(call->arguments(), [](const auto &arg) {
+        return arg && arg->isConditionalArg();
+      }))
+    TODO(loc, "conditional argument as an operand of an ATOMIC UPDATE "
+              "operation");
+
   for (auto &arg : args) {
     if (!evaluate::IsSameOrConvertOf(arg, atom)) {
       mlir::Value val = fir::getBase(converter.genExprValue(arg, naCtx, &loc));
