@@ -22,6 +22,15 @@
 #include "llvm/IR/DataLayout.h"
 #include "llvm/Target/TargetMachine.h"
 
+namespace llvm {
+// -loongarch-materialize-float-imm: the maximum number of instructions used to
+// materialize a floating-point immediate.
+enum class MaterializeFPImm { None = 0, Ins2 = 2, Ins3, Ins4, Ins5, Ins6 };
+} // namespace llvm
+
+#define OPTIONS_STRUCT_DECL
+#include "LoongArchOptions.inc"
+
 #define GET_SUBTARGETINFO_HEADER
 #include "LoongArchGenSubtargetInfo.inc"
 
@@ -29,6 +38,8 @@ namespace llvm {
 class StringRef;
 
 class LoongArchSubtarget : public LoongArchGenSubtargetInfo {
+  const LoongArchOptions &CLOpts;
+
   virtual void anchor();
 
 #define GET_SUBTARGETINFO_MACRO(ATTRIBUTE, DEFAULT, GETTER)                    \
@@ -93,6 +104,8 @@ public:
   const SelectionDAGTargetInfo *getSelectionDAGInfo() const override;
 
   void mirFileLoaded(MachineFunction &MF) const override;
+
+  const LoongArchOptions &getCLOpts() const { return CLOpts; }
 
 #define GET_SUBTARGETINFO_MACRO(ATTRIBUTE, DEFAULT, GETTER)                    \
   bool GETTER() const { return ATTRIBUTE; }

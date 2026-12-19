@@ -291,12 +291,13 @@ inline bool embedsVirtualArchByDefault(OffloadKind Kind) {
 }
 
 /// Returns true if an image built for target \p Provided can provide the device
-/// code for a request for target \p Requested. This is directional: a
-/// feature-unspecified or generic image serves a more specific request (e.g. a
-/// generic static-archive member pulled into a specific device-image group),
-/// but not vice versa. Unless \p Provided is generic, both must also have
-/// identical "code" lists. For AMDGPU a target id is a string conforming to the
-/// following BNF syntax:
+/// code for a request for target \p Requested. The "code" lists must be
+/// identical. For AMDGPU, an image with unspecified features serves a request
+/// with specific features, but not the other way round. For other targets, the
+/// triples must be compatible and the arch must be the same, e.g. arch=generic
+/// matches only arch=generic.
+///
+/// An AMDGPU target id is a string conforming to the following BNF syntax:
 ///
 ///  target-id ::= '<arch> ( : <feature> ( '+' | '-' ) )*'
 ///

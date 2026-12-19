@@ -1527,10 +1527,10 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
   case Builtin::BI__builtin_expect:
   case Builtin::BI__builtin_expect_with_probability: {
     mlir::Value argValue = emitScalarExpr(e->getArg(0));
+    // The expected value can have side effects even when we omit the hint.
+    mlir::Value expectedValue = emitScalarExpr(e->getArg(1));
     if (cgm.getCodeGenOpts().OptimizationLevel == 0)
       return RValue::get(argValue);
-
-    mlir::Value expectedValue = emitScalarExpr(e->getArg(1));
 
     mlir::FloatAttr probAttr;
     if (builtinIDIfNoAsmLabel == Builtin::BI__builtin_expect_with_probability) {
@@ -2125,8 +2125,9 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
   case Builtin::BI__builtin_elementwise_bitreverse:
   case Builtin::BI__builtin_elementwise_popcount:
   case Builtin::BI__builtin_elementwise_canonicalize:
-  case Builtin::BI__builtin_elementwise_copysign:
     return errorBuiltinNYI(*this, e, builtinID);
+  case Builtin::BI__builtin_elementwise_copysign:
+    return emitBinaryFPBuiltin<cir::CopysignOp>(*this, *e);
   case Builtin::BI__builtin_elementwise_fshl:
     return emitTernarySameTypeBuiltin<cir::FshlOp>(*this, *e);
   case Builtin::BI__builtin_elementwise_fshr:
@@ -2669,7 +2670,7 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
 
     cir::ClearPaddingOp::create(
         builder, loc, addr.getPointer(),
-        builder.getI64IntegerAttr(addr.getAlignment().getQuantity()),
+        builder.getAlignmentAttr(addr.getAlignment()),
         mlir::ArrayAttr::get(&getMLIRContext(), paddingLocs));
     return RValue::get(nullptr);
   }
@@ -3274,9 +3275,10 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
   case Builtin::BI__builtin_printf:
   case Builtin::BIprintf:
     if (getTarget().getTriple().isNVPTX() ||
-        getTarget().getTriple().isAMDGCN() ||
-        (getTarget().getTriple().isSPIRV() &&
-         getTarget().getTriple().getVendor() == llvm::Triple::AMD))
+        ((getTarget().getTriple().isAMDGCN() ||
+          (getTarget().getTriple().isSPIRV() &&
+           getTarget().getTriple().getVendor() == llvm::Triple::AMD)) &&
+         getLangOpts().HIP))
       return RValue::get(emitDevicePrintfCallExpr(e));
     break;
   case Builtin::BI__builtin_canonicalize:

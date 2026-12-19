@@ -14,10 +14,8 @@
 #include "mlir/Pass/Pass.h"
 #include "llvm/ADT/SmallPtrSet.h"
 
-namespace fir {
 #define GEN_PASS_DEF_CUFPREDEFINEDVARTOGPU
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 using namespace mlir;
 

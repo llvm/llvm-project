@@ -92,6 +92,7 @@
 ; CHECK-NEXT:     riscv-dead-defs
 ; CHECK-NEXT:     greedy<all>
 ; CHECK-NEXT:     virt-reg-rewriter
+; CHECK-NEXT:     regalloc-scoring
 ; CHECK-NEXT:     stack-slot-coloring
 ; CHECK-NEXT:     machine-cp
 ; CHECK-NEXT:     machinelicm
@@ -109,7 +110,7 @@
 ; CHECK-NEXT:     riscv-expand-pseudo-post-ra
 ; CHECK-NEXT:     kcfi
 ; CHECK-NEXT:     riscv-load-store-opt
-; CHECK-NEXT:     post-RA-sched
+; CHECK-NEXT:     post-mi-sched
 ; CHECK-NEXT:     block-placement
 ; CHECK-NEXT:     fentry-insert
 ; CHECK-NEXT:     xray-instrumentation

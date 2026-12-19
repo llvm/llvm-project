@@ -1174,7 +1174,8 @@ linearFunctionTestReplace(Loop *L, BasicBlock *ExitingBB,
 /// exit block to reduce register pressure in the loop.
 bool IndVarSimplify::sinkUnusedInvariants(Loop *L) {
   BasicBlock *ExitBlock = L->getExitBlock();
-  if (!ExitBlock) return false;
+  if (!ExitBlock || !ExitBlock->hasInsertionPt())
+    return false;
 
   BasicBlock *Preheader = L->getLoopPreheader();
   if (!Preheader) return false;
