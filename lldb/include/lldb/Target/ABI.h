@@ -11,7 +11,6 @@
 
 #include "lldb/Core/PluginInterface.h"
 #include "lldb/Register/ParsedRegister.h"
-#include "lldb/Utility/RegisterInfo.h"
 #include "lldb/Symbol/UnwindPlan.h"
 #include "lldb/Utility/Status.h"
 #include "lldb/lldb-forward.h"
@@ -201,18 +200,6 @@ protected:
 private:
   ABI(const ABI &) = delete;
   const ABI &operator=(const ABI &) = delete;
-};
-
-class RegInfoBasedABI : public ABI {
-public:
-  void AugmentRegisterInfo(std::vector<ParsedRegister> &regs) override;
-
-protected:
-  using ABI::ABI;
-
-  bool GetRegisterInfoByName(llvm::StringRef name, RegisterInfo &info);
-
-  virtual const RegisterInfo *GetRegisterInfoArray(uint32_t &count) = 0;
 };
 
 class MCBasedABI : public ABI {

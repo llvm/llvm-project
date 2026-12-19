@@ -34,30 +34,6 @@ ABI::FindPlugin(lldb::ProcessSP process_sp, const ArchSpec &arch) {
 
 ABI::~ABI() = default;
 
-bool RegInfoBasedABI::GetRegisterInfoByName(llvm::StringRef name,
-                                            RegisterInfo &info) {
-  uint32_t count = 0;
-  const RegisterInfo *register_info_array = GetRegisterInfoArray(count);
-  if (register_info_array) {
-    uint32_t i;
-    for (i = 0; i < count; ++i) {
-      const char *reg_name = register_info_array[i].name;
-      if (reg_name == name) {
-        info = register_info_array[i];
-        return true;
-      }
-    }
-    for (i = 0; i < count; ++i) {
-      const char *reg_alt_name = register_info_array[i].alt_name;
-      if (reg_alt_name == name) {
-        info = register_info_array[i];
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
 ValueObjectSP ABI::GetReturnValueObject(Thread &thread, CompilerType &ast_type,
                                         bool persistent) const {
   if (!ast_type.IsValid())
@@ -237,25 +213,6 @@ std::unique_ptr<llvm::MCRegisterInfo> ABI::MakeMCRegisterInfo(const ArchSpec &ar
       target->createMCRegInfo(triple));
   assert(info_up);
   return info_up;
-}
-
-void RegInfoBasedABI::AugmentRegisterInfo(std::vector<ParsedRegister> &regs) {
-  for (ParsedRegister &info : regs) {
-    if (info.regnum_ehframe != LLDB_INVALID_REGNUM &&
-        info.regnum_dwarf != LLDB_INVALID_REGNUM)
-      continue;
-
-    RegisterInfo abi_info;
-    if (!GetRegisterInfoByName(info.name, abi_info))
-      continue;
-
-    if (info.regnum_ehframe == LLDB_INVALID_REGNUM)
-      info.regnum_ehframe = abi_info.kinds[eRegisterKindEHFrame];
-    if (info.regnum_dwarf == LLDB_INVALID_REGNUM)
-      info.regnum_dwarf = abi_info.kinds[eRegisterKindDWARF];
-    if (info.regnum_generic == LLDB_INVALID_REGNUM)
-      info.regnum_generic = abi_info.kinds[eRegisterKindGeneric];
-  }
 }
 
 void ABI::AugmentRegisterInfoFromSchema(std::vector<ParsedRegister> &regs,
