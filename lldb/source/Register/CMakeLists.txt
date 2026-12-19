@@ -11,7 +11,6 @@ add_lldb_library(lldbRegister NO_PLUGIN_DEPENDENCIES
   ARM64/OpenBSD.cpp
   ARM64/Schema.cpp
   DumpRegisterInfo.cpp
-  LegacyRegisterTable.cpp
   Hexagon/Schema.cpp
   LoongArch/Linux.cpp
   LoongArch/Schema.cpp
