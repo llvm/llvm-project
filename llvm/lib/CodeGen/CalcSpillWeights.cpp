@@ -325,11 +325,7 @@ float VirtRegAuxInfo::weightCalcHelper(LiveInterval &LI) {
 
     // Force Weight onto the stack so that x86 doesn't add hidden precision.
     stack_float_t Weight = 1.0f;
-    // An inline asm that can access the register in its stack slot needs no
-    // reload or spill for it, so it doesn't add to the spill weight. That makes
-    // the register a better choice to spill than the asm's other operands,
-    // which need registers.
-    if (IsSpillable && !canMemFoldInlineAsm(*MI, LI.reg())) {
+    if (IsSpillable) {
       // Get loop info for mi.
       if (MI->getParent() != MBB) {
         MBB = MI->getParent();
@@ -346,6 +342,14 @@ float VirtRegAuxInfo::weightCalcHelper(LiveInterval &LI) {
       // Give extra weight to what looks like a loop induction variable update.
       if (Writes && IsExiting && LIS.isLiveOutOfMBB(LI, MBB))
         Weight *= 3;
+
+      // An inline asm that can access the register in its stack slot needs no
+      // reload or spill instruction for it, only a memory operand, so it counts
+      // for half. That makes the register a better choice to spill than the
+      // asm's other operands, which need registers, while a use in a hot loop
+      // still outweighs one that runs less often.
+      if (canMemFoldInlineAsm(*MI, LI.reg()))
+        Weight *= 0.5f;
 
       TotalWeight += Weight;
     }
