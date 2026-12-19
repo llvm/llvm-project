@@ -179,13 +179,18 @@ runCIRToCIRPasses(mlir::ModuleOp theModule, mlir::MLIRContext &mlirContext,
 
 namespace mlir {
 
-void populateCIRPreLoweringPasses(OpPassManager &pm) {
+void populateCIRPreLoweringPasses(OpPassManager &pm,
+                                  cir::OptimizationFlags opts) {
   pm.addPass(createHoistAllocasPass());
   pm.addPass(createCIRFlattenCFGPass());
   pm.addPass(createCIREHABILoweringPass());
   pm.addPass(createGotoSolverPass());
   pm.addPass(createCIRFoldEmptyBranchesPass());
   pm.addNestedPass<cir::FuncOp>(createCIRForwardReturnSlotPass());
+  // Promote flat allocas before conversion so the LLVM optimizer gets less
+  // stack traffic as input. Runs last so it sees the final CFG shape.
+  if (any(opts & cir::OptimizationFlags::Mem2Reg))
+    pm.addNestedPass<cir::FuncOp>(createCIRMem2RegPass());
 }
 
 } // namespace mlir

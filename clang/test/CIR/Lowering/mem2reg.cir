@@ -1,0 +1,29 @@
+// RUN: cir-opt %s --cir-to-llvm=enable-optimizations | FileCheck %s --check-prefix=ON
+// RUN: cir-opt %s --cir-to-llvm | FileCheck %s --check-prefix=OFF
+
+!s32i = !cir.int<s, 32>
+
+module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
+  // The slot is only promotable once cir.if is flattened.
+  // ON-LABEL: llvm.func @select(
+  // ON-NOT: llvm.alloca
+  // ON: llvm.br ^[[MERGE:bb[0-9]+]](%{{.+}} : i32)
+  // ON: llvm.br ^[[MERGE]](%{{.+}} : i32)
+  // ON: ^[[MERGE]](%[[V:.+]]: i32):
+  // ON-NEXT: llvm.return %[[V]] : i32
+
+  // OFF-LABEL: llvm.func @select(
+  // OFF: llvm.alloca
+  cir.func @select(%c: !cir.bool) -> !s32i {
+    %0 = cir.alloca "x" align(4) : !cir.ptr<!s32i>
+    cir.if %c {
+      %a = cir.const #cir.int<1> : !s32i
+      cir.store %a, %0 : !s32i, !cir.ptr<!s32i>
+    } else {
+      %b = cir.const #cir.int<2> : !s32i
+      cir.store %b, %0 : !s32i, !cir.ptr<!s32i>
+    }
+    %v = cir.load %0 : !cir.ptr<!s32i>, !s32i
+    cir.return %v : !s32i
+  }
+}

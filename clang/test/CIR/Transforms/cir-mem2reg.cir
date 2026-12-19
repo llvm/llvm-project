@@ -1,0 +1,117 @@
+// RUN: cir-opt %s -cir-flatten-cfg -cir-mem2reg -o - | FileCheck %s
+
+!s32i = !cir.int<s, 32>
+!u64i = !cir.int<u, 64>
+!rec_S = !cir.struct<"S" {data !s32i, data !s32i}>
+!rec_U = !cir.union<"U" {data !s32i, data !s32i}>
+
+module {
+  // CHECK-LABEL: cir.func @promote_scalar
+  // CHECK-SAME: (%[[C:.*]]: !cir.bool)
+  cir.func @promote_scalar(%c: !cir.bool) -> !s32i {
+    // CHECK-NOT: cir.alloca
+    // CHECK: %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
+    // CHECK: cir.br ^[[MERGE:bb[0-9]+]](%[[ONE]] : !s32i)
+    // CHECK: %[[TWO:.*]] = cir.const #cir.int<2> : !s32i
+    // CHECK: cir.br ^[[MERGE]](%[[TWO]] : !s32i)
+    // CHECK: ^[[MERGE]](%[[V:.*]]: !s32i):
+    // CHECK: cir.return %[[V]] : !s32i
+    %0 = cir.alloca "x" align(4) : !cir.ptr<!s32i>
+    cir.if %c {
+      %a = cir.const #cir.int<1> : !s32i
+      cir.store %a, %0 : !s32i, !cir.ptr<!s32i>
+    } else {
+      %b = cir.const #cir.int<2> : !s32i
+      cir.store %b, %0 : !s32i, !cir.ptr<!s32i>
+    }
+    %v = cir.load %0 : !cir.ptr<!s32i>, !s32i
+    cir.return %v : !s32i
+  }
+
+  // CHECK-LABEL: cir.func @promote_scalar_types
+  // CHECK-SAME: (%[[B:[^:]+]]: !cir.bool, %[[P:[^:]+]]: !cir.ptr<!s32i>, %[[V:[^:]+]]: !cir.vector<4 x !s32i>)
+  cir.func @promote_scalar_types(%b: !cir.bool, %p: !cir.ptr<!s32i>, %v: !cir.vector<4 x !s32i>) -> !cir.bool {
+    // CHECK-NEXT: cir.call @use_ptr(%[[P]])
+    // CHECK-NEXT: cir.call @use_vec(%[[V]])
+    // CHECK-NEXT: cir.return %[[B]] : !cir.bool
+    %0 = cir.alloca "b" align(1) : !cir.ptr<!cir.bool>
+    %1 = cir.alloca "p" align(8) : !cir.ptr<!cir.ptr<!s32i>>
+    %2 = cir.alloca "v" align(16) : !cir.ptr<!cir.vector<4 x !s32i>>
+    cir.store %b, %0 : !cir.bool, !cir.ptr<!cir.bool>
+    cir.store %p, %1 : !cir.ptr<!s32i>, !cir.ptr<!cir.ptr<!s32i>>
+    cir.store %v, %2 : !cir.vector<4 x !s32i>, !cir.ptr<!cir.vector<4 x !s32i>>
+    %3 = cir.load %1 : !cir.ptr<!cir.ptr<!s32i>>, !cir.ptr<!s32i>
+    cir.call @use_ptr(%3) : (!cir.ptr<!s32i>) -> ()
+    %4 = cir.load %2 : !cir.ptr<!cir.vector<4 x !s32i>>, !cir.vector<4 x !s32i>
+    cir.call @use_vec(%4) : (!cir.vector<4 x !s32i>) -> ()
+    %5 = cir.load %0 : !cir.ptr<!cir.bool>, !cir.bool
+    cir.return %5 : !cir.bool
+  }
+  cir.func private @use_ptr(!cir.ptr<!s32i>)
+  cir.func private @use_vec(!cir.vector<4 x !s32i>)
+
+  // Aggregate slots are left for LLVM's SROA.
+  // CHECK-LABEL: cir.func @keep_aggregates
+  cir.func @keep_aggregates(%s: !rec_S, %u: !rec_U, %a: !cir.array<!s32i x 2>, %c: !cir.complex<!s32i>) {
+    // CHECK: %[[S:.*]] = cir.alloca "s" align(4) : !cir.ptr<!rec_S>
+    // CHECK: %[[U:.*]] = cir.alloca "u" align(4) : !cir.ptr<!rec_U>
+    // CHECK: %[[A:.*]] = cir.alloca "a" align(4) : !cir.ptr<!cir.array<!s32i x 2>>
+    // CHECK: %[[C:.*]] = cir.alloca "c" align(4) : !cir.ptr<!cir.complex<!s32i>>
+    // CHECK: cir.store %{{.+}}, %[[S]] : !rec_S, !cir.ptr<!rec_S>
+    // CHECK: cir.store %{{.+}}, %[[U]] : !rec_U, !cir.ptr<!rec_U>
+    // CHECK: cir.store %{{.+}}, %[[A]] : !cir.array<!s32i x 2>, !cir.ptr<!cir.array<!s32i x 2>>
+    // CHECK: cir.store %{{.+}}, %[[C]] : !cir.complex<!s32i>, !cir.ptr<!cir.complex<!s32i>>
+    %0 = cir.alloca "s" align(4) : !cir.ptr<!rec_S>
+    %1 = cir.alloca "u" align(4) : !cir.ptr<!rec_U>
+    %2 = cir.alloca "a" align(4) : !cir.ptr<!cir.array<!s32i x 2>>
+    %3 = cir.alloca "c" align(4) : !cir.ptr<!cir.complex<!s32i>>
+    cir.store %s, %0 : !rec_S, !cir.ptr<!rec_S>
+    cir.store %u, %1 : !rec_U, !cir.ptr<!rec_U>
+    cir.store %a, %2 : !cir.array<!s32i x 2>, !cir.ptr<!cir.array<!s32i x 2>>
+    cir.store %c, %3 : !cir.complex<!s32i>, !cir.ptr<!cir.complex<!s32i>>
+    cir.return
+  }
+
+  // A dynamically sized slot is promoted when every access is to its first
+  // element, and kept once an access goes through cir.ptr_stride.
+  // CHECK-LABEL: cir.func @dyn_size_first_element
+  // CHECK-SAME: (%{{.+}}: !u64i, %[[X:.*]]: !s32i)
+  cir.func @dyn_size_first_element(%n: !u64i, %x: !s32i) -> !s32i {
+    // CHECK-NOT: cir.alloca
+    // CHECK: cir.return %[[X]] : !s32i
+    %0 = cir.alloca "d" align(4) size(%n) : !cir.ptr<!s32i>
+    cir.store %x, %0 : !s32i, !cir.ptr<!s32i>
+    %1 = cir.load %0 : !cir.ptr<!s32i>, !s32i
+    cir.return %1 : !s32i
+  }
+
+  // CHECK-LABEL: cir.func @dyn_size_stride
+  cir.func @dyn_size_stride(%n: !u64i, %x: !s32i) -> !s32i {
+    // CHECK: %[[D:.*]] = cir.alloca "d" align(4) size(%{{.+}}) : !cir.ptr<!s32i>
+    // CHECK: cir.store %{{.+}}, %[[D]] : !s32i, !cir.ptr<!s32i>
+    // CHECK: cir.ptr_stride %[[D]], %{{.+}} : (!cir.ptr<!s32i>, !u64i) -> !cir.ptr<!s32i>
+    %0 = cir.alloca "d" align(4) size(%n) : !cir.ptr<!s32i>
+    cir.store %x, %0 : !s32i, !cir.ptr<!s32i>
+    %1 = cir.const #cir.int<1> : !u64i
+    %2 = cir.ptr_stride %0, %1 : (!cir.ptr<!s32i>, !u64i) -> !cir.ptr<!s32i>
+    %3 = cir.load %2 : !cir.ptr<!s32i>, !s32i
+    cir.return %3 : !s32i
+  }
+
+  // Like LLVM's SROA and mem2reg, optnone functions are left alone.
+  // CHECK-LABEL: cir.func @keep_optnone
+  cir.func @keep_optnone() -> !s32i attributes {optnone} {
+    // CHECK: %[[X:.*]] = cir.alloca "x" align(4) : !cir.ptr<!s32i>
+    // CHECK: cir.store %{{.+}}, %[[X]] : !s32i, !cir.ptr<!s32i>
+    // CHECK: cir.load %[[X]] : !cir.ptr<!s32i>, !s32i
+    %0 = cir.alloca "x" align(4) : !cir.ptr<!s32i>
+    %1 = cir.const #cir.int<42> : !s32i
+    cir.store %1, %0 : !s32i, !cir.ptr<!s32i>
+    %2 = cir.load %0 : !cir.ptr<!s32i>, !s32i
+    cir.return %2 : !s32i
+  }
+
+  // Aliases have no body.
+  // CHECK: cir.func @alias() -> !s32i alias(@keep_optnone)
+  cir.func @alias() -> !s32i alias(@keep_optnone)
+}

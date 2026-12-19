@@ -156,6 +156,10 @@ void registerToLLVMTranslation() {
       "disable-cc-lowering",
       llvm::cl::desc("Disable calling convention lowering pass"),
       llvm::cl::init(false));
+  static llvm::cl::opt<bool> enableOptimizations(
+      "enable-optimizations",
+      llvm::cl::desc("Add all optional lowering optimizations"),
+      llvm::cl::init(false));
 
   mlir::TranslateFromMLIRRegistration registration(
       "cir-to-llvmir", "Translate CIR to LLVMIR",
@@ -168,8 +172,11 @@ void registerToLLVMTranslation() {
         llvm::LLVMContext llvmContext;
         const bool enableOpenMP = mlir::omp::isOpenMPModule(cirModule);
         std::unique_ptr<llvm::Module> llvmModule =
-            cir::direct::lowerDirectlyFromCIRToLLVMIR(cirModule, llvmContext,
-                                                      enableOpenMP);
+            cir::direct::lowerDirectlyFromCIRToLLVMIR(
+                cirModule, llvmContext, enableOpenMP,
+                /*mlirSaveTempsOutFile=*/{}, /*fs=*/nullptr,
+                enableOptimizations ? cir::OptimizationFlags::All
+                                    : cir::OptimizationFlags::None);
         if (!llvmModule)
           return mlir::failure();
         llvmModule->renumberMetadataForAssembly();
