@@ -21,6 +21,7 @@
 #include "llvm/Analysis/LoopAccessAnalysis.h"
 #include "llvm/Analysis/ScalarEvolution.h"
 #include "llvm/Analysis/ScalarEvolutionExpressions.h"
+#include "llvm/Analysis/ScalarEvolutionPatternMatch.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/Constants.h"
@@ -650,6 +651,19 @@ bool clusterSortPtrAccesses(ArrayRef<Value *> VL, ArrayRef<BasicBlock *> BBs,
   assert(SortedIndices.size() == VL.size() &&
          "Expected SortedIndices to be the size of VL");
   return true;
+}
+
+std::optional<int64_t> getConstantLoopStrideInBytes(Value *Ptr, const Loop *L,
+                                                    ScalarEvolution &SE) {
+  using namespace SCEVPatternMatch;
+  const SCEV *PtrSCEV = SE.getSCEV(Ptr);
+  if (SE.isLoopInvariant(PtrSCEV, L))
+    return 0;
+  const APInt *Step;
+  if (!match(PtrSCEV, m_scev_AffineAddRec(m_SCEV(), m_scev_APInt(Step),
+                                          m_SpecificLoop(L))))
+    return std::nullopt;
+  return Step->trySExtValue();
 }
 
 } // namespace llvm::slpvectorizer
