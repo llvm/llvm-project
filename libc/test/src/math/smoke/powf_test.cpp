@@ -224,6 +224,17 @@ public:
       if (ROUNDING_MODES[i] != RoundingMode::Upward) {
         EXPECT_FP_EQ_WITH_EXCEPTION(0.0f, func(3.1f, -201.0f), FE_UNDERFLOW);
       }
+
+      // Negative output near a float rounding boundary under directed rounding:
+      if (tolerance == 0) {
+        volatile float vx = -0x1.00001ap+0f;
+        volatile float vy = 0x1.74e656p+23f;
+        float expected = (ROUNDING_MODES[i] == RoundingMode::Upward ||
+                          ROUNDING_MODES[i] == RoundingMode::TowardZero)
+                             ? -0x1.3f6b4ep+27f
+                             : -0x1.3f6b5p+27f;
+        EXPECT_FP_EQ(expected, func(vx, vy));
+      }
     }
 
     EXPECT_FP_EQ(-0.0f, func(-0.015625f, 25.0f));
