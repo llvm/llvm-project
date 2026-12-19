@@ -55936,10 +55936,125 @@ combineMaskedLoadConstantMask(MaskedLoadSDNode *ML, SelectionDAG &DAG,
   return DCI.CombineTo(ML, Blend, NewML.getValue(1), true);
 }
 
+/// Widen the narrow mask \p V to \p VT, with arbitrary upper elements, if it
+/// is only made of compares combined with AND/OR/XOR and at least one of them
+/// is the low part of a wider compare of type \p VT. Nothing else may use the
+/// compares. Returns an empty value otherwise.
+static SDValue widenMaskOfCompares(SDValue V, EVT VT, const SDLoc &DL,
+                                   SelectionDAG &DAG, bool &SawWideCompare,
+                                   bool IsRoot, unsigned Depth = 0) {
+  if (Depth > 4 || (!IsRoot && !V.hasOneUse()))
+    return SDValue();
+
+  switch (V.getOpcode()) {
+  case ISD::EXTRACT_SUBVECTOR: {
+    SDValue Cmp = V.getOperand(0);
+    if (!isNullConstant(V.getOperand(1)) || Cmp.getOpcode() != ISD::SETCC ||
+        Cmp.getValueType() != VT || !Cmp.hasOneUse())
+      return SDValue();
+    SawWideCompare = true;
+    return Cmp;
+  }
+  case ISD::SETCC:
+    // A compare of the right width already zeroes the upper elements.
+    return DAG.getNode(ISD::INSERT_SUBVECTOR, DL, VT,
+                       DAG.getConstant(0, DL, VT), V,
+                       DAG.getVectorIdxConstant(0, DL));
+  case ISD::AND:
+  case ISD::OR:
+  case ISD::XOR: {
+    SDValue Op0 = widenMaskOfCompares(V.getOperand(0), VT, DL, DAG,
+                                      SawWideCompare, false, Depth + 1);
+    if (!Op0)
+      return SDValue();
+    SDValue Op1 = widenMaskOfCompares(V.getOperand(1), VT, DL, DAG,
+                                      SawWideCompare, false, Depth + 1);
+    if (!Op1)
+      return SDValue();
+    return DAG.getNode(V.getOpcode(), DL, VT, Op0, Op1);
+  }
+  default:
+    return SDValue();
+  }
+}
+
+/// Widening a narrow masked load/store can leave its mask as the low elements
+/// of wider compares, padded with zeros. Clearing the upper elements of a mask
+/// register takes a pair of KSHIFTs, so AND with a constant instead. Isel then
+/// folds that into the compares as a write-mask.
+/// This needs VLX, otherwise the compare is widened to 512 bits and its upper
+/// elements still have to be shifted out.
+static SDValue
+combineZeroPaddedCompareMask(SDValue Mask, const SDLoc &DL, SelectionDAG &DAG,
+                             TargetLowering::DAGCombinerInfo &DCI,
+                             const X86Subtarget &Subtarget) {
+  EVT VT = Mask.getValueType();
+  if (!Subtarget.hasVLX() || !DCI.isBeforeLegalizeOps() ||
+      Mask.getOpcode() != ISD::CONCAT_VECTORS ||
+      VT.getVectorElementType() != MVT::i1 ||
+      !DAG.getTargetLoweringInfo().isTypeLegal(VT))
+    return SDValue();
+
+  if (!all_of(drop_begin(Mask->ops()),
+              [](SDValue Op) { return ISD::isBuildVectorAllZeros(Op); }))
+    return SDValue();
+
+  // With 8 or more elements, a single KMOV can clear the upper elements.
+  SDValue Lo = Mask.getOperand(0);
+  unsigned NumElts = VT.getVectorNumElements();
+  unsigned NumLoElts = Lo.getValueType().getVectorNumElements();
+  if (NumLoElts >= 8)
+    return SDValue();
+
+  bool SawWideCompare = false;
+  SDValue WideLo =
+      widenMaskOfCompares(Lo, VT, DL, DAG, SawWideCompare, /*IsRoot=*/true);
+  if (!WideLo || !SawWideCompare)
+    return SDValue();
+
+  // Other users that pad the low elements can use the masked compares too,
+  // instead of also needing the unmasked ones. Any other user would.
+  SmallVector<SDNode *, 4> Padded;
+  for (SDNode *User : Lo->users()) {
+    if (User == Mask.getNode())
+      continue;
+    if (User->getOpcode() != ISD::CONCAT_VECTORS || User->getOperand(0) != Lo ||
+        User->getValueType(0).getVectorNumElements() > NumElts ||
+        !all_of(drop_begin(User->ops()), [](SDValue Op) {
+          return Op.isUndef() || ISD::isBuildVectorAllZeros(Op);
+        }))
+      return SDValue();
+    Padded.push_back(User);
+  }
+
+  SmallVector<SDValue, 16> Elts(NumElts, DAG.getConstant(0, DL, MVT::i8));
+  std::fill_n(Elts.begin(), NumLoElts, DAG.getConstant(1, DL, MVT::i8));
+  SDValue Wide =
+      DAG.getNode(ISD::AND, DL, VT, WideLo, DAG.getBuildVector(VT, DL, Elts));
+
+  for (SDNode *User : Padded)
+    DCI.CombineTo(User,
+                  DAG.getNode(ISD::EXTRACT_SUBVECTOR, DL, User->getValueType(0),
+                              Wide, DAG.getVectorIdxConstant(0, DL)));
+
+  // Other masked memops may share this mask, so change it for all of them
+  // together. They would not find single-use compares any more otherwise.
+  DCI.CombineTo(Mask.getNode(), Wide);
+  return Wide;
+}
+
 static SDValue combineMaskedLoad(SDNode *N, SelectionDAG &DAG,
                                  TargetLowering::DAGCombinerInfo &DCI,
                                  const X86Subtarget &Subtarget) {
   auto *Mld = cast<MaskedLoadSDNode>(N);
+
+  if (SDValue NewMask = combineZeroPaddedCompareMask(Mld->getMask(), SDLoc(N),
+                                                     DAG, DCI, Subtarget))
+    return DAG.getMaskedLoad(Mld->getValueType(0), SDLoc(N), Mld->getChain(),
+                             Mld->getBasePtr(), Mld->getOffset(), NewMask,
+                             Mld->getPassThru(), Mld->getMemoryVT(),
+                             Mld->getMemOperand(), Mld->getAddressingMode(),
+                             Mld->getExtensionType(), Mld->isExpandingLoad());
 
   // TODO: Expanding load with constant mask may be optimized as well.
   if (Mld->isExpandingLoad())
@@ -56038,6 +56153,15 @@ static SDValue combineMaskedStore(SDNode *N, SelectionDAG &DAG,
                                   TargetLowering::DAGCombinerInfo &DCI,
                                   const X86Subtarget &Subtarget) {
   MaskedStoreSDNode *Mst = cast<MaskedStoreSDNode>(N);
+
+  if (SDValue NewMask = combineZeroPaddedCompareMask(Mst->getMask(), SDLoc(N),
+                                                     DAG, DCI, Subtarget))
+    return DAG.getMaskedStore(
+        Mst->getChain(), SDLoc(N), Mst->getValue(), Mst->getBasePtr(),
+        Mst->getOffset(), NewMask, Mst->getMemoryVT(), Mst->getMemOperand(),
+        Mst->getAddressingMode(), Mst->isTruncatingStore(),
+        Mst->isCompressingStore());
+
   if (Mst->isCompressingStore())
     return SDValue();
 
