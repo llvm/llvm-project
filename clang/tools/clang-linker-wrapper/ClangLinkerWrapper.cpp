@@ -67,6 +67,9 @@ static const char *LinkerExecutable;
 /// Save intermediary results.
 static bool SaveTemps = false;
 
+/// Flavor of the host linker, from '--linker-flavor='.
+static clang::LinkerFlavor HostLinkerFlavor = clang::LinkerFlavor::GNU;
+
 /// Print arguments without executing.
 static bool DryRun = false;
 
@@ -165,10 +168,10 @@ void printCommands(ArrayRef<StringRef> CmdArgs) {
   exit(EXIT_FAILURE);
 }
 
-/// Return the option visibility for the last '--linker-flavor=' (default
-/// 'gnu'), so that only options valid for that linker flavor are parsed. The
-/// flavor must be known before parsing, so read it from the raw arguments.
-static unsigned getFlavorVisibility(ArrayRef<const char *> ArgStrings) {
+/// Return the linker flavor named by the last '--linker-flavor=' (default
+/// 'gnu'). The flavor decides which options are parsed, so it must be known
+/// before parsing; read it from the raw arguments.
+static clang::LinkerFlavor getLinkerFlavor(ArrayRef<const char *> ArgStrings) {
   StringRef Name = clang::getLinkerFlavorName(clang::LinkerFlavor::GNU);
   for (StringRef Arg : ArgStrings)
     if (Arg.consume_front("--linker-flavor="))
@@ -181,8 +184,12 @@ static unsigned getFlavorVisibility(ArrayRef<const char *> ArgStrings) {
         "invalid linker flavor '" + Name.str() + "'; expected '" +
         clang::getLinkerFlavorName(clang::LinkerFlavor::GNU) + "' or '" +
         clang::getLinkerFlavorName(clang::LinkerFlavor::MSVC) + "'"));
+  return *Flavor;
+}
 
-  switch (*Flavor) {
+/// Return the option visibility of \p Flavor.
+static unsigned getFlavorVisibility(clang::LinkerFlavor Flavor) {
+  switch (Flavor) {
   case clang::LinkerFlavor::GNU:
     return GNUFlavor;
   case clang::LinkerFlavor::MSVC:
@@ -192,26 +199,27 @@ static unsigned getFlavorVisibility(ArrayRef<const char *> ArgStrings) {
 }
 
 /// Return the visibility mask to parse with: shared options plus the options
-/// of the linker flavor.
-Visibility getWrapperVisibility(ArrayRef<const char *> ArgStrings) {
-  return Visibility(DefaultVis | getFlavorVisibility(ArgStrings));
+/// of \p Flavor.
+Visibility getWrapperVisibility(clang::LinkerFlavor Flavor) {
+  return Visibility(DefaultVis | getFlavorVisibility(Flavor));
 }
 
 /// Parse the wrapper's command line. Expanded response file strings are owned
-/// by \p Saver, which must outlive the returned list. If \p VisibilityOut is
-/// set, it receives the visibility mask used for parsing.
+/// by \p Saver, which must outlive the returned list. If \p FlavorOut is set,
+/// it receives the linker flavor used for parsing.
 InputArgList parseWrapperArgs(int Argc, char **Argv, StringSaver &Saver,
-                              Visibility *VisibilityOut = nullptr) {
+                              clang::LinkerFlavor *FlavorOut = nullptr) {
   SmallVector<const char *, 0> ArgStrings;
   cl::expandResponseFiles(Argc, Argv, /*EnvVar=*/nullptr, Saver, ArgStrings);
 
-  Visibility VisibilityMask = getWrapperVisibility(ArgStrings);
-  if (VisibilityOut)
-    *VisibilityOut = VisibilityMask;
+  clang::LinkerFlavor Flavor = getLinkerFlavor(ArgStrings);
+  if (FlavorOut)
+    *FlavorOut = Flavor;
 
   unsigned MissingArgIndex, MissingArgCount;
-  InputArgList Args = getOptTable().ParseArgs(ArgStrings, MissingArgIndex,
-                                              MissingArgCount, VisibilityMask);
+  InputArgList Args =
+      getOptTable().ParseArgs(ArgStrings, MissingArgIndex, MissingArgCount,
+                              getWrapperVisibility(Flavor));
   if (MissingArgCount)
     reportError(createStringError(Twine(Args.getArgString(MissingArgIndex)) +
                                   ": missing argument"));
@@ -243,10 +251,19 @@ Expected<StringRef> createOutputFile(const Twine &Prefix, StringRef Extension) {
   return TempFiles.back();
 }
 
+/// How a tool splits a response file into arguments.
+enum class RspQuoting {
+  POSIX,
+  Windows,
+};
+
 /// Execute the command \p ExecutablePath with the arguments \p Args.
 /// If \p Proc is set, launch without waiting and store the process handle.
+/// If the arguments are too long for the command line, they are passed in a
+/// response file written with \p Quoting.
 Error executeCommands(StringRef ExecutablePath, ArrayRef<StringRef> Args,
-                      sys::ProcessInfo *Proc = nullptr) {
+                      sys::ProcessInfo *Proc = nullptr,
+                      RspQuoting Quoting = RspQuoting::POSIX) {
   if (Verbose || DryRun)
     printCommands(Args);
 
@@ -281,7 +298,10 @@ Error executeCommands(StringRef ExecutablePath, ArrayRef<StringRef> Args,
   SmallString<256> Contents;
   raw_svector_ostream OS(Contents);
   for (StringRef Arg : llvm::drop_begin(Args)) {
-    sys::printArg(OS, Arg, /*Quote=*/true);
+    if (Quoting == RspQuoting::Windows)
+      sys::printWindowsArg(OS, Arg);
+    else
+      sys::printArg(OS, Arg, /*Quote=*/true);
     OS << " ";
   }
 
@@ -399,7 +419,12 @@ Error runLinker(ArrayRef<StringRef> Files, const ArgList &Args) {
   SmallVector<StringRef> LinkerArgs({LinkerPath});
   for (StringRef Arg : NewLinkerArgs)
     LinkerArgs.push_back(Arg);
-  if (Error Err = executeCommands(LinkerPath, LinkerArgs))
+  // MSVC-style linkers read response files with Windows quoting rules.
+  RspQuoting Quoting = HostLinkerFlavor == clang::LinkerFlavor::MSVC
+                           ? RspQuoting::Windows
+                           : RspQuoting::POSIX;
+  if (Error Err =
+          executeCommands(LinkerPath, LinkerArgs, /*Proc=*/nullptr, Quoting))
     return Err;
 
   if (Args.hasArg(OPT_relocatable))
@@ -1102,14 +1127,12 @@ bundleLinkedOutput(ArrayRef<OffloadingImage> Images, const ArgList &Args,
 static Error checkEmbedVirtualArch(ArrayRef<OffloadFile> Input) {
   for (const OffloadFile &File : Input) {
     const OffloadBinary &Image = *File.getBinary();
-    // getString() can't tell a missing entry from an empty value.
-    auto Entry = llvm::find_if(Image.strings(), [](const auto &KeyAndValue) {
-      return KeyAndValue.first == "embed-virtual-arch";
-    });
-    if (Entry == Image.strings().end() || Entry->second == "0" ||
-        Entry->second == "1")
+    if (!Image.hasString("embed-virtual-arch"))
       continue;
-    std::string Msg = ("invalid 'embed-virtual-arch' value '" + Entry->second +
+    StringRef Embed = Image.getString("embed-virtual-arch");
+    if (Embed == "0" || Embed == "1")
+      continue;
+    std::string Msg = ("invalid 'embed-virtual-arch' value '" + Embed +
                        "' in a device image for '" + Image.getArch() + "'")
                           .str();
     if (StringRef Code = Image.getString("code"); !Code.empty())
@@ -1152,12 +1175,10 @@ DerivedArgList getLinkerArgs(ArrayRef<OffloadFile> Input,
     if (Image.getArch() == "generic")
       continue;
     ++NumNonGenericImages;
-    // checkEmbedVirtualArch() already rejected an empty value, so an empty
-    // string here means the image has no entry.
-    StringRef Embed = Image.getString("embed-virtual-arch");
     bool KeepsVirtualArch =
-        Embed.empty() ? embedsVirtualArchByDefault(Image.getOffloadKind())
-                      : Embed != "0";
+        Image.hasString("embed-virtual-arch")
+            ? Image.getString("embed-virtual-arch") != "0"
+            : embedsVirtualArchByDefault(Image.getOffloadKind());
     if (!KeepsVirtualArch)
       ++NumNonGenericAskingToDrop;
   }
@@ -1714,8 +1735,7 @@ int main(int Argc, char **Argv) {
   const OptTable &Tbl = getOptTable();
   BumpPtrAllocator Alloc;
   StringSaver Saver(Alloc);
-  Visibility VisibilityMask;
-  auto Args = parseWrapperArgs(Argc, Argv, Saver, &VisibilityMask);
+  auto Args = parseWrapperArgs(Argc, Argv, Saver, &HostLinkerFlavor);
 
   if (Args.hasArg(OPT_help) || Args.hasArg(OPT_help_hidden)) {
     Tbl.printHelp(
@@ -1726,7 +1746,7 @@ int main(int Argc, char **Argv) {
         "It will then transparently pass all arguments and input to the\n"
         "specified host linker to create the final binary.\n",
         Args.hasArg(OPT_help_hidden), Args.hasArg(OPT_help_hidden),
-        Visibility(VisibilityMask | LLVMOption));
+        Visibility(getWrapperVisibility(HostLinkerFlavor) | LLVMOption));
     return EXIT_SUCCESS;
   }
   if (Args.hasArg(OPT_version)) {

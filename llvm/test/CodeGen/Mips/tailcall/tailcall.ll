@@ -13,21 +13,19 @@
 ; RUN: llc -mtriple=mipsel -relocation-model=pic -mattr=+micromips -verify-machineinstrs \
 ; RUN:     -mips-tail-calls=1 < %s | FileCheck %s -check-prefixes=ALL,PIC32MM
 ; RUN: llc -mtriple=mipsel -relocation-model=static -mattr=+micromips -verify-machineinstrs \
-; RUN:     -mips-tail-calls=1 < %s | FileCheck %s -check-prefixes=ALL,STATIC32
+; RUN:     -mips-tail-calls=1 < %s | FileCheck %s -check-prefixes=ALL,STATIC32MM
 
 ; RUN: llc -mtriple=mipsel -relocation-model=pic -mcpu=mips32r6 -verify-machineinstrs \
 ; RUN:     -mips-tail-calls=1 < %s | FileCheck %s -check-prefixes=ALL,PIC32R6
-; RUN: llc -mtriple=mipsel -relocation-model=static -mcpu=mips32r2 -verify-machineinstrs \
-; RUN:     -mips-tail-calls=1 < %s | FileCheck %s -check-prefixes=ALL,STATIC32
-; RUN: llc -mtriple=mips64el -relocation-model=pic -mcpu=mips64r2 -verify-machineinstrs \
-; RUN:     -mips-tail-calls=1 < %s | FileCheck %s -check-prefix=PIC64
+; RUN: llc -mtriple=mipsel -relocation-model=static -mcpu=mips32r6 -verify-machineinstrs \
+; RUN:     -mips-tail-calls=1 < %s | FileCheck %s -check-prefixes=ALL,STATIC32R6
 ; RUN: llc -mtriple=mips64el -relocation-model=pic -mcpu=mips64r6 -verify-machineinstrs \
-; RUN:     -mips-tail-calls=1 < %s | FileCheck %s -check-prefix=STATIC64
+; RUN:     -mips-tail-calls=1 < %s | FileCheck %s -check-prefixes=ALL,PIC64R6
 
 ; RUN: llc -mtriple=mipsel -relocation-model=pic -mcpu=mips32r6 -mattr=+micromips -verify-machineinstrs \
 ; RUN:      -mips-tail-calls=1 < %s | FileCheck %s -check-prefixes=ALL,PIC32MMR6
 ; RUN: llc -mtriple=mipsel -relocation-model=static -mcpu=mips32r6 -verify-machineinstrs \
-; RUN:     -mattr=+micromips -mips-tail-calls=1 < %s | FileCheck %s -check-prefixes=ALL,STATIC32MMR6
+; RUN:     -mattr=+micromips -mips-tail-calls=1 < %s | FileCheck %s -check-prefixes=ALL,STATIC32R6
 
 @g0 = common global i32 0, align 4
 @g1 = common global i32 0, align 4
@@ -44,13 +42,15 @@ define i32 @caller1(i32 %a0) nounwind {
 entry:
 ; ALL-LABEL: caller1:
 ; PIC32: jalr $25
+; PIC32R6: jalr $25
 ; PIC32MM: jalrs16 $25
 ; PIC32MMR6: jalr $25
-; PIC32R6: jalr $25
-; STATIC32: jal
-; STATIC32MMR6: balc
-; N64: jalr $25
-; N64R6: jalr $25
+; STATIC32: jal callee1
+; STATIC32MM: jals callee1
+; STATIC32R6: balc callee1
+; PIC64: jalr $25
+; PIC64R6: jalr $25
+; STATIC64: jal callee1
 ; PIC16: jalrc
 
   %call = tail call i32 @callee1(i32 1, i32 1, i32 1, i32 %a0) nounwind
@@ -61,15 +61,17 @@ declare i32 @callee1(i32, i32, i32, i32)
 
 define i32 @caller2(i32 %a0, i32 %a1, i32 %a2, i32 %a3) nounwind {
 entry:
-; ALL-LABEL: caller2
+; ALL-LABEL: caller2:
 ; PIC32: jalr $25
+; PIC32R6: jalr $25
 ; PIC32MM: jalr $25
 ; PIC32MMR6: jalr $25
-; PIC32R6: jalr $25
-; STATIC32: jal
-; STATIC32MMR6: balc
-; N64: jalr $25
-; N64R6: jalr $25
+; STATIC32: jal callee2
+; STATIC32MM: jal callee2
+; STATIC32R6: balc callee2
+; PIC64: jalr $25
+; PIC64R6: jalr $25
+; STATIC64: jal callee2
 ; PIC16: jalrc
 
   %call = tail call i32 @callee2(i32 1, i32 %a0, i32 %a1, i32 %a2, i32 %a3) nounwind
@@ -85,10 +87,12 @@ entry:
 ; PIC32R6: jalr $25
 ; PIC32MM: jalr $25
 ; PIC32MMR6: jalr $25
-; STATIC32: jal
-; STATIC32MMR6: balc
-; N64: jalr $25
-; N64R6: jalr $25
+; STATIC32: jal callee3
+; STATIC32MM: jal callee3
+; STATIC32R6: balc callee3
+; PIC64: jalr $25
+; PIC64R6: jalr $25
+; STATIC64: jal callee3
 ; PIC16: jalrc
 
   %call = tail call i32 @callee3(i32 1, i32 1, i32 1, i32 %a0, i32 %a1, i32 %a2, i32 %a3, i32 %a4) nounwind
@@ -104,11 +108,12 @@ entry:
 ; PIC32R6: jalr $25
 ; PIC32MM: jalr $25
 ; PIC32MMR6: jalr $25
-; STATIC32: jal
-; SATATIC32MMR6: jal
+; STATIC32: jal callee4
+; STATIC32MM: jal callee4
+; STATIC32R6: balc callee4
 ; PIC64: jalr $25
-; STATIC64: jal
-; N64R6: jalr $25
+; PIC64R6: jalr $25
+; STATIC64: jal callee4
 ; PIC16: jalrc
 
   %call = tail call i32 @callee4(i32 1, i32 %a0, i32 %a1, i32 %a2, i32 %a3, i32 %a4, i32 %a5, i32 %a6, i32 %a7) nounwind
@@ -122,12 +127,14 @@ entry:
 ; ALL-LABEL: caller5:
 ; PIC32: jr $25
 ; PIC32R6: jr $25
-; PIC32MM: jr
-; PIC32MMR6: jr
-; STATIC32: j
-; STATIC32MMR6: bc
+; PIC32MM: jr $25
+; PIC32MMR6: jrc $25
+; STATIC32: j callee5
+; STATIC32MM: j callee5
+; STATIC32R6: bc callee5
 ; PIC64: jr $25
-; STATIC64: j
+; PIC64R6: jr $25
+; STATIC64: j callee5
 ; PIC16: jalrc
 
   %0 = load i32, ptr @g0, align 4
@@ -166,12 +173,13 @@ entry:
 ; PIC32: jr $25
 ; PIC32R6: jrc $25
 ; PIC32MM: jr $25
-; PIC32MMR6: jrc
-; STATIC32: j
-; STATIC32MMR6: bc
+; PIC32MMR6: jrc $25
+; STATIC32: j caller8_1
+; STATIC32MM: j caller8_1
+; STATIC32R6: bc caller8_1
 ; PIC64: jr $25
 ; PIC64R6: jrc $25
-; STATIC64: j
+; STATIC64: j caller8_1
 ; PIC16: jalrc
 
   %call = tail call fastcc i32 @caller8_1()
@@ -185,10 +193,12 @@ entry:
 ; PIC32R6: jalr $25
 ; PIC32MM: jalrs16 $25
 ; PIC32MMR6: jalr $25
-; STATIC32: jal
-; STATIC32MMR6: balc
+; STATIC32: jal callee8
+; STATIC32MM: jals callee8
+; STATIC32R6: balc callee8
 ; PIC64: jalr $25
-; STATIC64: jal
+; PIC64R6: jalr $25
+; STATIC64: jal callee8
 ; PIC16: jalrc
 
   %call = tail call i32 (i32, ...) @callee8(i32 2, i32 1) nounwind
@@ -207,12 +217,13 @@ entry:
 ; PIC32: jr $25
 ; PIC32R6: jrc $25
 ; PIC32MM: jr $25
-; PIC32MMR6: jrc
-; STATIC32: j
-; STATIC32MMR6: bc
+; PIC32MMR6: jrc $25
+; STATIC32: j caller9_1
+; STATIC32MM: j caller9_1
+; STATIC32R6: bc caller9_1
 ; PIC64: jr $25
-; STATIC64: j
 ; PIC64R6: jrc $25
+; STATIC64: j caller9_1
 ; PIC16: jalrc
   %call = tail call fastcc i32 @caller9_1()
   ret i32 %call
@@ -225,11 +236,12 @@ entry:
 ; PIC32R6: jalrc $25
 ; PIC32MM: jalr $25
 ; PIC32MMR6: jalr $25
-; STATIC32: jal
-; STATIC32MMR6: balc
-; STATIC64: jal
+; STATIC32: jal callee9
+; STATIC32MM: jal callee9
+; STATIC32R6: balc callee9
 ; PIC64: jalr $25
 ; PIC64R6: jalrc $25
+; STATIC64: jal callee9
 ; PIC16: jalrc
 
   %call = tail call i32 @callee9(ptr byval(%struct.S) @gs1) nounwind
@@ -245,11 +257,12 @@ entry:
 ; PIC32R6: jalr $25
 ; PIC32MM: jalr $25
 ; PIC32MMR6: jalr $25
-; STATIC32: jal
-; STATIC32MMR6: balc
-; STATIC64: jal
+; STATIC32: jal callee10
+; STATIC32MM: jal callee10
+; STATIC32R6: balc callee10
 ; PIC64: jalr $25
 ; PIC64R6: jalr $25
+; STATIC64: jal callee10
 ; PIC16: jalrc
 
   %call = tail call i32 @callee10(i32 %a8, i32 %a0, i32 %a1, i32 %a2, i32 %a3, i32 %a4, i32 %a5, i32 %a6, i32 %a7) nounwind
@@ -265,11 +278,12 @@ entry:
 ; PIC32R6: jalrc $25
 ; PIC32MM: jalr $25
 ; PIC32MMR6: jalr $25
-; STATIC32: jal
-; STATIC32MMR6: balc
-; STATIC64: jal
+; STATIC32: jal callee11
+; STATIC32MM: jal callee11
+; STATIC32R6: balc callee11
 ; PIC64: jalr $25
 ; PIC64R6: jalrc $25
+; STATIC64: jal callee11
 ; PIC16: jalrc
 
   %call = tail call i32 @callee11(ptr byval(%struct.S) @gs1) nounwind
@@ -287,11 +301,12 @@ entry:
 ; PIC32R6: jalrc $25
 ; PIC32MM: jalr $25
 ; PIC32MMR6: jalr $25
-; STATIC32: jal
-; STATIC32MMR6: balc
-; STATIC64: jal
+; STATIC32: jal callee12
+; STATIC32MM: jal callee12
+; STATIC32R6: balc callee12
 ; PIC64: jalr $25
 ; PIC64R6: jalrc $25
+; STATIC64: jal callee12
 ; PIC16: jalrc
 
   tail call void @llvm.memcpy.p0.p0.i32(ptr align 4 @gs1, ptr align 4 %a0, i32 8, i1 false)
@@ -308,11 +323,12 @@ entry:
 ; PIC32R6: jalr $25
 ; PIC32MM: jalrs16 $25
 ; PIC32MMR6: jalr $25
-; STATIC32: jal
-; STATIC32MMR6: balc
-; STATIC64: jal
-; PIC64R6: jalr $25
+; STATIC32: jal callee13
+; STATIC32MM: jals callee13
+; STATIC32R6: balc callee13
 ; PIC64: jalr $25
+; PIC64R6: jalr $25
+; STATIC64: jal callee13
 ; PIC16: jalrc
 
   %call = tail call i32 (i32, ...) @callee13(i32 1, i32 2) nounwind

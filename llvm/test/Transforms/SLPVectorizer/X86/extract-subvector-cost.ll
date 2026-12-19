@@ -3,12 +3,14 @@
 
 define void @extract_1reg_high_splat_f64(<4 x double> %a, <4 x double> %b, ptr %out) {
 ; CHECK-LABEL: @extract_1reg_high_splat_f64(
-; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <4 x double> [[A:%.*]], <4 x double> poison, <2 x i32> <i32 2, i32 2>
-; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <4 x double> [[B:%.*]], <4 x double> poison, <2 x i32> <i32 2, i32 2>
-; CHECK-NEXT:    [[TMP6:%.*]] = fadd <2 x double> [[TMP3]], [[TMP5]]
-; CHECK-NEXT:    [[TMP7:%.*]] = fsub <2 x double> [[TMP3]], [[TMP5]]
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <2 x double> [[TMP6]], <2 x double> [[TMP7]], <2 x i32> <i32 0, i32 3>
-; CHECK-NEXT:    [[TMP4:%.*]] = fadd <2 x double> [[TMP2]], [[TMP3]]
+; CHECK-NEXT:    [[A2:%.*]] = extractelement <4 x double> [[B:%.*]], i64 2
+; CHECK-NEXT:    [[B2:%.*]] = extractelement <4 x double> [[B1:%.*]], i64 2
+; CHECK-NEXT:    [[S0:%.*]] = fadd double [[A2]], [[B2]]
+; CHECK-NEXT:    [[S1:%.*]] = fsub double [[A2]], [[B2]]
+; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x double> poison, double [[S0]], i64 0
+; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x double> [[TMP1]], double [[S1]], i64 1
+; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <4 x double> [[B]], <4 x double> poison, <2 x i32> <i32 2, i32 2>
+; CHECK-NEXT:    [[TMP4:%.*]] = fadd <2 x double> [[TMP2]], [[TMP5]]
 ; CHECK-NEXT:    store <2 x double> [[TMP4]], ptr [[OUT:%.*]], align 8
 ; CHECK-NEXT:    ret void
 ;
@@ -26,10 +28,15 @@ define void @extract_1reg_high_splat_f64(<4 x double> %a, <4 x double> %b, ptr %
 
 define void @extract_2reg_cross_lane_f64(<4 x double> %a, <4 x double> %b, ptr %out) {
 ; CHECK-LABEL: @extract_2reg_cross_lane_f64(
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <4 x double> [[A:%.*]], <4 x double> poison, <2 x i32> <i32 0, i32 2>
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <4 x double> [[B:%.*]], <4 x double> poison, <2 x i32> <i32 0, i32 2>
-; CHECK-NEXT:    [[TMP3:%.*]] = fadd <2 x double> [[TMP1]], [[TMP2]]
-; CHECK-NEXT:    store <2 x double> [[TMP3]], ptr [[OUT:%.*]], align 8
+; CHECK-NEXT:    [[A0:%.*]] = extractelement <4 x double> [[A:%.*]], i64 0
+; CHECK-NEXT:    [[A2:%.*]] = extractelement <4 x double> [[A]], i64 2
+; CHECK-NEXT:    [[B0:%.*]] = extractelement <4 x double> [[B:%.*]], i64 0
+; CHECK-NEXT:    [[B2:%.*]] = extractelement <4 x double> [[B]], i64 2
+; CHECK-NEXT:    [[R0:%.*]] = fadd double [[A0]], [[B0]]
+; CHECK-NEXT:    [[R1:%.*]] = fadd double [[A2]], [[B2]]
+; CHECK-NEXT:    store double [[R0]], ptr [[OUT:%.*]], align 8
+; CHECK-NEXT:    [[OUT1:%.*]] = getelementptr inbounds double, ptr [[OUT]], i64 1
+; CHECK-NEXT:    store double [[R1]], ptr [[OUT1]], align 8
 ; CHECK-NEXT:    ret void
 ;
   %a0 = extractelement <4 x double> %a, i64 0
@@ -46,10 +53,15 @@ define void @extract_2reg_cross_lane_f64(<4 x double> %a, <4 x double> %b, ptr %
 
 define void @extract_2reg_cross_lane_reversed_f64(<4 x double> %a, <4 x double> %b, ptr %out) {
 ; CHECK-LABEL: @extract_2reg_cross_lane_reversed_f64(
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <4 x double> [[A:%.*]], <4 x double> poison, <2 x i32> <i32 2, i32 0>
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <4 x double> [[B:%.*]], <4 x double> poison, <2 x i32> <i32 2, i32 0>
-; CHECK-NEXT:    [[TMP3:%.*]] = fadd <2 x double> [[TMP1]], [[TMP2]]
-; CHECK-NEXT:    store <2 x double> [[TMP3]], ptr [[OUT:%.*]], align 8
+; CHECK-NEXT:    [[A2:%.*]] = extractelement <4 x double> [[A:%.*]], i64 2
+; CHECK-NEXT:    [[A0:%.*]] = extractelement <4 x double> [[A]], i64 0
+; CHECK-NEXT:    [[B2:%.*]] = extractelement <4 x double> [[B:%.*]], i64 2
+; CHECK-NEXT:    [[B0:%.*]] = extractelement <4 x double> [[B]], i64 0
+; CHECK-NEXT:    [[R0:%.*]] = fadd double [[A2]], [[B2]]
+; CHECK-NEXT:    [[R1:%.*]] = fadd double [[A0]], [[B0]]
+; CHECK-NEXT:    store double [[R0]], ptr [[OUT:%.*]], align 8
+; CHECK-NEXT:    [[OUT1:%.*]] = getelementptr inbounds double, ptr [[OUT]], i64 1
+; CHECK-NEXT:    store double [[R1]], ptr [[OUT1]], align 8
 ; CHECK-NEXT:    ret void
 ;
   %a2 = extractelement <4 x double> %a, i64 2
@@ -66,10 +78,15 @@ define void @extract_2reg_cross_lane_reversed_f64(<4 x double> %a, <4 x double> 
 
 define void @extract_2src_same_base_f64(<4 x double> %a, <4 x double> %b, <4 x double> %c, <4 x double> %d, ptr %out) {
 ; CHECK-LABEL: @extract_2src_same_base_f64(
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <4 x double> [[A:%.*]], <4 x double> [[B:%.*]], <2 x i32> <i32 2, i32 6>
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <4 x double> [[C:%.*]], <4 x double> [[D:%.*]], <2 x i32> <i32 2, i32 6>
-; CHECK-NEXT:    [[TMP3:%.*]] = fadd <2 x double> [[TMP1]], [[TMP2]]
-; CHECK-NEXT:    store <2 x double> [[TMP3]], ptr [[OUT:%.*]], align 8
+; CHECK-NEXT:    [[A2:%.*]] = extractelement <4 x double> [[A:%.*]], i64 2
+; CHECK-NEXT:    [[B2:%.*]] = extractelement <4 x double> [[B:%.*]], i64 2
+; CHECK-NEXT:    [[C2:%.*]] = extractelement <4 x double> [[C:%.*]], i64 2
+; CHECK-NEXT:    [[D2:%.*]] = extractelement <4 x double> [[D:%.*]], i64 2
+; CHECK-NEXT:    [[R0:%.*]] = fadd double [[A2]], [[C2]]
+; CHECK-NEXT:    [[R1:%.*]] = fadd double [[B2]], [[D2]]
+; CHECK-NEXT:    store double [[R0]], ptr [[OUT:%.*]], align 8
+; CHECK-NEXT:    [[OUT1:%.*]] = getelementptr inbounds double, ptr [[OUT]], i64 1
+; CHECK-NEXT:    store double [[R1]], ptr [[OUT1]], align 8
 ; CHECK-NEXT:    ret void
 ;
   %a2 = extractelement <4 x double> %a, i64 2
@@ -88,10 +105,15 @@ define void @extract_nonpow2_v7f64(ptr %pa, ptr %pb, ptr %out) {
 ; CHECK-LABEL: @extract_nonpow2_v7f64(
 ; CHECK-NEXT:    [[A:%.*]] = load <7 x double>, ptr [[PA:%.*]], align 8
 ; CHECK-NEXT:    [[B:%.*]] = load <7 x double>, ptr [[PB:%.*]], align 8
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <7 x double> [[A]], <7 x double> poison, <2 x i32> <i32 6, i32 0>
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <7 x double> [[B]], <7 x double> poison, <2 x i32> <i32 6, i32 0>
-; CHECK-NEXT:    [[TMP3:%.*]] = fadd <2 x double> [[TMP1]], [[TMP2]]
-; CHECK-NEXT:    store <2 x double> [[TMP3]], ptr [[OUT:%.*]], align 8
+; CHECK-NEXT:    [[A6:%.*]] = extractelement <7 x double> [[A]], i64 6
+; CHECK-NEXT:    [[A0:%.*]] = extractelement <7 x double> [[A]], i64 0
+; CHECK-NEXT:    [[B6:%.*]] = extractelement <7 x double> [[B]], i64 6
+; CHECK-NEXT:    [[B0:%.*]] = extractelement <7 x double> [[B]], i64 0
+; CHECK-NEXT:    [[R0:%.*]] = fadd double [[A6]], [[B6]]
+; CHECK-NEXT:    [[R1:%.*]] = fadd double [[A0]], [[B0]]
+; CHECK-NEXT:    store double [[R0]], ptr [[OUT:%.*]], align 8
+; CHECK-NEXT:    [[OUT1:%.*]] = getelementptr inbounds double, ptr [[OUT]], i64 1
+; CHECK-NEXT:    store double [[R1]], ptr [[OUT1]], align 8
 ; CHECK-NEXT:    ret void
 ;
   %a = load <7 x double>, ptr %pa, align 8
@@ -107,3 +129,4 @@ define void @extract_nonpow2_v7f64(ptr %pa, ptr %pb, ptr %out) {
   store double %r1, ptr %out1, align 8
   ret void
 }
+

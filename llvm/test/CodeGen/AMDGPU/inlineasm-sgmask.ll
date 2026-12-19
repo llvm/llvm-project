@@ -166,6 +166,60 @@ if.end:                                           ; preds = %if.then, %entry
   ret void
 }
 
+; The rounding mode def that strictfp adds to the asm is not an asm operand, so
+; the asm still counts as VALU.
+define void @test_strictfp(i32 inreg %k, ptr addrspace(1) %p, ptr addrspace(1) %q, float %x, float %y) #5 {
+; CHECK-LABEL: test_strictfp:
+; CHECK: ;;#ASMSTART
+; CHECK-NEXT: v_add_f32_e32
+; CHECK-NEXT: ;;#ASMEND
+; CHECK-NEXT: s_mul_i32
+  %a = call float asm "v_add_f32_e32 $0, $1, $2", "=v,v,v"(float %x, float %y)
+  %m = mul i32 %k, 3
+  store i32 %m, ptr addrspace(1) %q
+  store float %a, ptr addrspace(1) %p
+  call void @llvm.amdgcn.sched.group.barrier(i32 2, i32 1, i32 0)
+  call void @llvm.amdgcn.sched.group.barrier(i32 4, i32 1, i32 0)
+  ret void
+}
+
+; A physical register output is an implicit operand inside its group, and
+; still counts.
+define void @test_strictfp_physreg(i32 inreg %k, ptr addrspace(1) %p, ptr addrspace(1) %q) #5 {
+; CHECK-LABEL: test_strictfp_physreg:
+; CHECK: ;;#ASMSTART
+; CHECK-NEXT: v_mov_b32_e32 v10, 1.0
+; CHECK-NEXT: ;;#ASMEND
+; CHECK-NEXT: s_mul_i32
+  %a = call float asm "v_mov_b32_e32 v10, 1.0", "={v10}"()
+  %m = mul i32 %k, 3
+  store i32 %m, ptr addrspace(1) %q
+  store float %a, ptr addrspace(1) %p
+  call void @llvm.amdgcn.sched.group.barrier(i32 2, i32 1, i32 0)
+  call void @llvm.amdgcn.sched.group.barrier(i32 4, i32 1, i32 0)
+  ret void
+}
+
+; sched_barrier and iglp_opt classify the asm through the same code.
+define void @test_strictfp_sched_barrier(ptr addrspace(1) %p, float %x, float %y) #5 {
+; CHECK-LABEL: test_strictfp_sched_barrier:
+; CHECK: v_add_f32_e32
+  %a = call float asm "v_add_f32_e32 $0, $1, $2", "=v,v,v"(float %x, float %y)
+  store float %a, ptr addrspace(1) %p
+  call void @llvm.amdgcn.sched.barrier(i32 1)
+  ret void
+}
+
+define void @test_strictfp_iglp_opt(ptr addrspace(1) %p, <4 x float> %c, float %x, float %y) #5 {
+; CHECK-LABEL: test_strictfp_iglp_opt:
+; CHECK: v_add_f32_e32
+  %a = call float asm "v_add_f32_e32 $0, $1, $2", "=v,v,v"(float %x, float %y)
+  %r = call <4 x float> @llvm.amdgcn.mfma.f32.4x4x1f32(float %a, float %y, <4 x float> %c, i32 0, i32 0, i32 0)
+  store <4 x float> %r, ptr addrspace(1) %p
+  call void @llvm.amdgcn.iglp.opt(i32 0)
+  ret void
+}
+
 declare noundef i32 @llvm.amdgcn.workgroup.id.x() #1
 
 declare noundef range(i32 0, 1024) i32 @llvm.amdgcn.workitem.id.x() #1
@@ -177,3 +231,4 @@ attributes #1 = { nocallback nofree nosync nounwind speculatable willreturn memo
 attributes #2 = { convergent nocallback nofree nounwind willreturn }
 attributes #3 = { convergent nounwind memory(none) }
 attributes #4 = { convergent nounwind }
+attributes #5 = { strictfp }

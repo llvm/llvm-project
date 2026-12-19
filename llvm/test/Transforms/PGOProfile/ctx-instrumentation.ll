@@ -340,6 +340,45 @@ define void @unreachable() {
   unreachable
 }
 
+define void @presplit_coro(i1 %cond) presplitcoroutine {
+; INSTRUMENT-LABEL: define void @presplit_coro(
+; INSTRUMENT-SAME: i1 [[COND:%.*]]) #[[ATTR1:[0-9]+]] {
+; INSTRUMENT-NEXT:  entry:
+; INSTRUMENT-NEXT:    call void @llvm.instrprof.increment(ptr @presplit_coro, i64 146835647075900052, i32 2, i32 0)
+; INSTRUMENT-NEXT:    br i1 [[COND]], label [[YES:%.*]], label [[NO:%.*]]
+; INSTRUMENT:       yes:
+; INSTRUMENT-NEXT:    call void @llvm.instrprof.callsite(ptr @presplit_coro, i64 146835647075900052, i32 1, i32 0, ptr @bar)
+; INSTRUMENT-NEXT:    call void @bar()
+; INSTRUMENT-NEXT:    br label [[EXIT:%.*]]
+; INSTRUMENT:       no:
+; INSTRUMENT-NEXT:    call void @llvm.instrprof.increment(ptr @presplit_coro, i64 146835647075900052, i32 2, i32 1)
+; INSTRUMENT-NEXT:    br label [[EXIT]]
+; INSTRUMENT:       exit:
+; INSTRUMENT-NEXT:    ret void
+;
+; LOWERING-LABEL: define void @presplit_coro(
+; LOWERING-SAME: i1 [[COND:%.*]]) #[[ATTR1:[0-9]+]] !guid [[META10:![0-9]+]] {
+; LOWERING-NEXT:  entry:
+; LOWERING-NEXT:    br i1 [[COND]], label [[YES:%.*]], label [[NO:%.*]]
+; LOWERING:       yes:
+; LOWERING-NEXT:    call void @bar()
+; LOWERING-NEXT:    br label [[EXIT:%.*]]
+; LOWERING:       no:
+; LOWERING-NEXT:    br label [[EXIT]]
+; LOWERING:       exit:
+; LOWERING-NEXT:    ret void
+;
+entry:
+  br i1 %cond, label %yes, label %no
+yes:
+  call void @bar()
+  br label %exit
+no:
+  br label %exit
+exit:
+  ret void
+}
+
 @foo_alias = weak_odr unnamed_addr alias void (i32, ptr), ptr @foo
 
 define void @call_alias(ptr %a) {
@@ -352,7 +391,7 @@ define void @call_alias(ptr %a) {
 ; INSTRUMENT-NEXT:    ret void
 ;
 ; LOWERING-LABEL: define void @call_alias(
-; LOWERING-SAME: ptr [[A:%.*]]) !guid [[META10:![0-9]+]] {
+; LOWERING-SAME: ptr [[A:%.*]]) !guid [[META11:![0-9]+]] {
 ; LOWERING-NEXT:  entry:
 ; LOWERING-NEXT:    [[TMP0:%.*]] = call ptr @__llvm_ctx_profile_get_context(ptr @[[GLOB8]], ptr @call_alias, i64 2172368043968427688, i32 1, i32 1)
 ; LOWERING-NEXT:    [[TMP1:%.*]] = ptrtoint ptr [[TMP0]] to i64
@@ -376,11 +415,13 @@ entry:
 }
 ;.
 ; LOWERING: attributes #[[ATTR0]] = { noreturn }
-; LOWERING: attributes #[[ATTR1:[0-9]+]] = { nounwind }
-; LOWERING: attributes #[[ATTR2:[0-9]+]] = { nocallback nofree nosync nounwind speculatable willreturn memory(none) }
+; LOWERING: attributes #[[ATTR1]] = { presplitcoroutine }
+; LOWERING: attributes #[[ATTR2:[0-9]+]] = { nounwind }
+; LOWERING: attributes #[[ATTR3:[0-9]+]] = { nocallback nofree nosync nounwind speculatable willreturn memory(none) }
 ;.
 ; INSTRUMENT: attributes #[[ATTR0]] = { noreturn }
-; INSTRUMENT: attributes #[[ATTR1:[0-9]+]] = { nounwind }
+; INSTRUMENT: attributes #[[ATTR1]] = { presplitcoroutine }
+; INSTRUMENT: attributes #[[ATTR2:[0-9]+]] = { nounwind }
 ;.
 ; LOWERING: [[META0]] = !{i64 6699318081062747564}
 ; LOWERING: [[META1]] = !{i64 4909520559318251808}
@@ -392,5 +433,6 @@ entry:
 ; LOWERING: [[META7]] = !{i64 -4680624981836544329}
 ; LOWERING: [[META8]] = !{i64 5519225910966780583}
 ; LOWERING: [[META9]] = !{i64 -565652589829076809}
-; LOWERING: [[META10]] = !{i64 2172368043968427688}
+; LOWERING: [[META10]] = !{i64 -172550376271580673}
+; LOWERING: [[META11]] = !{i64 2172368043968427688}
 ;.

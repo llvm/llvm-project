@@ -179,9 +179,9 @@ bool RegBankLegalizeHelper::executeInWaterfallLoop(MachineIRBuilder &B,
   // | SI_WATERFALL_LOOP LoopBB                                          |-----|
   // +----------------|--------------------------------------------------+
   //                  V
-  // +-RestoreExecBB--------------------------+
-  // | $exec_lo = S_MOV_B32_term %SaveExecReg |
-  // +----------------|-----------------------+
+  // +-RestoreExecBB---------------------+
+  // | $exec_lo = S_MOV_B32 %SaveExecReg |
+  // +----------------|------------------+
   //                  V
   // +-RemainderBB:----------------------+
   // | %1 = G_INST_2                     |
@@ -373,9 +373,11 @@ bool RegBankLegalizeHelper::executeInWaterfallLoop(MachineIRBuilder &B,
   B.setInsertPt(MBB, MBB.end());
   B.buildInstr(LMC.MovOpc).addDef(SaveExecReg).addReg(LMC.ExecReg);
 
-  // Restore the EXEC mask after the loop.
+  // Restore the EXEC mask after the loop. Not a terminator: the loop leaves
+  // EXEC zero, and register allocation puts spill and split code before a
+  // block's terminators.
   B.setInsertPt(*RestoreExecBB, RestoreExecBB->begin());
-  B.buildInstr(LMC.MovTermOpc).addDef(LMC.ExecReg).addReg(SaveExecReg);
+  B.buildInstr(LMC.MovOpc).addDef(LMC.ExecReg).addReg(SaveExecReg);
 
   // Set the insert point after the original instruction, so any new
   // instructions will be in the remainder.
