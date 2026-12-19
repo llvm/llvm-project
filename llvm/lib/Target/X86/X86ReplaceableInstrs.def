@@ -259,6 +259,15 @@ ENTRY(VBLENDPSYrri, VBLENDPDYrri, VPBLENDDYrri)
 
 #undef ENTRY
 #define ENTRY(A, B, C, D) {X86::A, X86::B, X86::C, X86::D},
+static const uint16_t ReplaceableInstrsAVX2Masked[][4] = {
+// Two integer columns for 64-bit and 32-bit elements.
+// PackedSingle, PackedDouble, PackedInt, PackedInt
+ENTRY(VMASKMOVPSrm, VMASKMOVPDrm, VPMASKMOVQrm, VPMASKMOVDrm)
+ENTRY(VMASKMOVPSYrm, VMASKMOVPDYrm, VPMASKMOVQYrm, VPMASKMOVDYrm)
+ENTRY(VMASKMOVPSmr, VMASKMOVPDmr, VPMASKMOVQmr, VPMASKMOVDmr)
+ENTRY(VMASKMOVPSYmr, VMASKMOVPDYmr, VPMASKMOVQYmr, VPMASKMOVDYmr)
+};
+
 static const uint16_t ReplaceableInstrsAVX512[][4] = {
 // Two integer columns for 64-bit and 32-bit elements.
 //PackedSingle, PackedDouble, PackedInt, PackedInt
