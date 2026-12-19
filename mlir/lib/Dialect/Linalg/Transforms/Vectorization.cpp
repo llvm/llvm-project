@@ -3813,6 +3813,8 @@ public:
     bindShapeDims(rhsShapedType, kwSize, cSize);
     if (ShapedType::isDynamic(cSize)) {
       assert(channelDimVecSize != 0 && "Channel dim vec size must be > 0");
+      assert(!flatten && "Unsupported flattened conv with dynamic shapes");
+
       cSize = channelDimVecSize;
       // Scalable vectors are only used when both conditions are met:
       //  1. channel dim is dynamic
@@ -3938,9 +3940,7 @@ public:
     // Its possible we failed to create the Fma.
     if (!llvm::all_of(resVals, [](Value v) { return v; })) {
       // Manually revert (in reverse order) to avoid leaving a bad IR state.
-      Value zero = arith::ConstantIndexOp::create(rewriter, loc, 0);
-      for (auto &collection :
-           {resVals, rhsVals, lhsVals, {res, rhs, lhs, zero}})
+      for (auto &collection : {resVals, rhsVals, lhsVals, {res, rhs, lhs}})
         for (Value v : collection)
           rewriter.eraseOp(v.getDefiningOp());
       return rewriter.notifyMatchFailure(op, "failed to create FMA");
