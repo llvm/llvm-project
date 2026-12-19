@@ -652,7 +652,7 @@ SectionClassDesc *ScriptParser::readSectionClassDescription() {
   while (auto tok = till("}")) {
     if (tok == "(" || tok == ")") {
       setError("expected filename pattern");
-    } else if (peek() == "(") {
+    } else if (tok == "EXCLUDE_FILE" || peek() == "(") {
       InputSectionDescription *isd = readInputSectionDescription(tok);
       if (!isd->classRef.empty())
         setError("section class '" + name + "' references class '" +
@@ -827,6 +827,9 @@ SmallVector<SectionPattern, 0> ScriptParser::readInputSectionsList() {
         break;
       }
       SectionMatcher.addPattern(readName());
+      // An inner EXCLUDE_FILE applies only to the next section pattern.
+      if (!excludeFilePat.empty())
+        break;
     }
 
     if (!SectionMatcher.empty())
@@ -842,6 +845,7 @@ SmallVector<SectionPattern, 0> ScriptParser::readInputSectionsList() {
 // Reads contents of "SECTIONS" directive. That directive contains a
 // list of glob patterns for input sections. The grammar is as follows.
 //
+// <rule>     ::= <exclude>? <glob-pattern> "(" <patterns>+ ")"
 // <patterns> ::= <section-list>
 //              | <sort> "(" <section-list> ")"
 //              | <sort> "(" <sort> "(" <section-list> ")" ")"
@@ -853,8 +857,19 @@ SmallVector<SectionPattern, 0> ScriptParser::readInputSectionsList() {
 InputSectionDescription *
 ScriptParser::readInputSectionRules(StringRef filePattern, uint64_t withFlags,
                                     uint64_t withoutFlags) {
+  StringMatcher excludedFilePat;
+  if (filePattern == "EXCLUDE_FILE") {
+    expect("(");
+    excludedFilePat = readFilePatterns();
+    filePattern = next();
+    if (excludedFilePat.empty() || filePattern.empty() ||
+        filePattern == "EXCLUDE_FILE" || strchr("(){}", filePattern.front()))
+      setError("expected filename pattern");
+  }
+
   auto *cmd =
       make<InputSectionDescription>(filePattern, withFlags, withoutFlags);
+  cmd->excludedFilePat = std::move(excludedFilePat);
   expect("(");
 
   while (peek() != ")" && !atEOF()) {
@@ -1119,7 +1134,7 @@ void ScriptParser::readOutputSectionStmt(OutputSection &osec, StringRef tok) {
     });
   } else if (tok == "(" || tok == ")") {
     setError("expected filename pattern");
-  } else if (peek() == "(") {
+  } else if (tok == "EXCLUDE_FILE" || peek() == "(") {
     osec.commands.push_back(readInputSectionDescription(tok));
   } else {
     // We have a file name and no input sections description. It is not a
