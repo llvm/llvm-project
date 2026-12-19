@@ -1143,6 +1143,93 @@ static Instruction *foldLoadOfSelectOfConstPtrs(LoadInst &LI,
                             cast<Instruction>(Base));
 }
 
+/// Folds a load whose address, after stripping trailing constant offsets
+/// (accumulated in Offset), is one of:
+///
+/// - Case 1, PHI as the address:
+///     %p = phi ptr [ @A, %bb0 ], [ @B, %bb1 ], ...
+///     %q = getelementptr i8, ptr %p, i64 Offset   ; optional
+///     %v = load T, ptr %q
+///
+/// - Case 2, PHI as the index of a GEP with a constant base:
+///     %idx = phi i64 [ 0, %bb0 ], [ 1, %bb1 ], ...
+///     %p = getelementptr i8, ptr @A, i64 %idx
+///     %q = getelementptr i8, ptr %p, i64 Offset   ; optional
+///     %v = load T, ptr %q
+///
+/// In both cases every incoming value of the PHI gives a constant address. If
+/// the load folds to a constant at each of these addresses, the load is
+/// replaced with a PHI of those constants:
+///     %v = phi T [ load T (...), %bb0 ], [ load T (...), %bb1 ], ...
+static Instruction *foldLoadOfPhiOfConsts(InstCombinerImpl &IC, LoadInst &LI,
+                                          const DataLayout &DL) {
+  Value *Ptr = LI.getPointerOperand();
+  APInt Offset(DL.getIndexTypeSizeInBits(Ptr->getType()), 0);
+  Value *Inner = Ptr->stripAndAccumulateConstantOffsets(
+      DL, Offset, /*AllowNonInbounds=*/true);
+
+  // Stripping an addrspacecast may have changed the index width.
+  if (DL.getIndexTypeSizeInBits(Inner->getType()) != Offset.getBitWidth())
+    return nullptr;
+
+  // The PHI that chooses the address or index.
+  PHINode *PN = nullptr;
+
+  // The constant address (before adding Offset) for each of its incoming
+  // values, in the same order.
+  SmallVector<Constant *> Addrs;
+
+  if (auto *AddrPN = dyn_cast<PHINode>(Inner)) {
+    // Case 1: PHI as the address. Each incoming value is the address.
+    PN = AddrPN;
+    for (Value *InV : PN->incoming_values()) {
+      auto *Addr = dyn_cast<Constant>(InV);
+      if (!Addr)
+        return nullptr;
+      Addrs.push_back(Addr);
+    }
+  } else if (auto *GEP = dyn_cast<GetElementPtrInst>(Inner)) {
+    // Case 2: PHI as the GEP index. Each address is the GEP constant-folded
+    // with the incoming value as the index.
+    Constant *Base;
+    if (GEP->getNumIndices() != 1 ||
+        !match(GEP->getPointerOperand(), m_Constant(Base)))
+      return nullptr;
+    PN = dyn_cast<PHINode>(GEP->getOperand(1));
+    if (!PN)
+      return nullptr;
+    for (Value *InV : PN->incoming_values()) {
+      auto *Idx = dyn_cast<Constant>(InV);
+      if (!Idx)
+        return nullptr;
+      Constant *Addr = ConstantFoldInstOperands(GEP, {Base, Idx}, DL);
+      if (!Addr)
+        return nullptr;
+      Addrs.push_back(Addr);
+    }
+  } else {
+    return nullptr;
+  }
+
+  // Load a constant from each address, then replace the load with a PHI of the
+  // loaded constants.
+  SmallVector<Constant *> NewVals;
+  for (Constant *Addr : Addrs) {
+    Constant *V = ConstantFoldLoadFromConstPtr(Addr, LI.getType(), Offset, DL);
+    if (!V)
+      return nullptr;
+    NewVals.push_back(V);
+  }
+
+  PHINode *NewPN = PHINode::Create(LI.getType(), PN->getNumIncomingValues());
+  for (auto [V, BB] : zip_equal(NewVals, PN->blocks()))
+    NewPN->addIncoming(V, BB);
+  IC.InsertNewInstBefore(NewPN, PN->getIterator());
+  NewPN->takeName(&LI);
+  NewPN->setDebugLoc(PN->getDebugLoc());
+  return IC.replaceInstUsesWith(LI, NewPN);
+}
+
 Instruction *InstCombinerImpl::visitLoadInst(LoadInst &LI) {
   Value *Op = LI.getOperand(0);
   if (Value *Res = simplifyLoadInst(&LI, Op, SQ.getWithInstruction(&LI)))
@@ -1238,6 +1325,9 @@ Instruction *InstCombinerImpl::visitLoadInst(LoadInst &LI) {
   }
 
   if (Instruction *Res = foldLoadOfSelectOfConstPtrs(LI, DL))
+    return Res;
+
+  if (Instruction *Res = foldLoadOfPhiOfConsts(*this, LI, DL))
     return Res;
 
   if (!NullPointerIsDefined(LI.getFunction(), LI.getPointerAddressSpace()))
