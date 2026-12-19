@@ -177,7 +177,7 @@ public:
   bool isEnd() const { return NodePtr ? NodePtr->isSentinel() : false; }
 
   /// Get the node's parent. Only available when \a ilist_parent is set.
-  template <typename T = OptionsT, typename ParentTy = typename T::parent_ty,
+  template <typename ParentTy = typename OptionsT::parent_ty,
             typename = std::enable_if_t<!std::is_void_v<ParentTy>>>
   std::conditional_t<IsConst, const ParentTy *, ParentTy *>
   getNodeParent() const {
@@ -343,7 +343,7 @@ public:
   void setTailBit(bool SetBit) const { TailInclusiveBit = SetBit; }
 
   /// Get the node's parent. Only available when \a ilist_parent is set.
-  template <typename T = OptionsT, typename ParentTy = typename T::parent_ty,
+  template <typename ParentTy = typename OptionsT::parent_ty,
             typename = std::enable_if_t<!std::is_void_v<ParentTy>>>
   std::conditional_t<IsConst, const ParentTy *, ParentTy *>
   getNodeParent() const {
