@@ -192,7 +192,7 @@ static inline EVT getPromotedVTForPredicate(EVT VT) {
 ///
 /// For example, nxv2f16, nxv4f16 and nxv8f16 are legal types that belong to the
 /// same register class, but only nxv8f16 can be treated as a packed vector.
-static inline bool isPackedVectorType(EVT VT, SelectionDAG &DAG) {
+bool AArch64::isPackedVectorType(EVT VT, SelectionDAG &DAG) {
   assert(VT.isVector() && DAG.getTargetLoweringInfo().isTypeLegal(VT) &&
          "Expected legal vector type!");
   return VT.isFixedLengthVector() ||
@@ -213,7 +213,8 @@ static inline bool isPackedPredicateType(EVT VT, SelectionDAG &DAG) {
 ///
 ///\pre VT is a legal type.
 static inline bool isUnpackedType(EVT VT, SelectionDAG &DAG) {
-  bool Res = !isPackedVectorType(VT, DAG) && !isPackedPredicateType(VT, DAG);
+  bool Res =
+      !AArch64::isPackedVectorType(VT, DAG) && !isPackedPredicateType(VT, DAG);
   assert((!Res || VT.isScalableVector()) &&
          "Unexpected fixed-size unpacked type.");
   return Res;
@@ -2089,27 +2090,25 @@ AArch64TargetLowering::AArch64TargetLowering(const TargetMachine &TM,
         (Subtarget->hasSVE2p1() ||
          (Subtarget->hasSME2() && Subtarget->isStreaming()))) {
 
-      for (unsigned Opcode : {ISD::LOAD, ISD::STORE}) {
-        // 2x multi-vector load/stores
-        setOperationAction(Opcode, MVT::nxv32i8, Custom);
-        setOperationAction(Opcode, MVT::nxv16i16, Custom);
-        setOperationAction(Opcode, MVT::nxv8i32, Custom);
-        setOperationAction(Opcode, MVT::nxv4i64, Custom);
-        setOperationAction(Opcode, MVT::nxv16f16, Custom);
-        setOperationAction(Opcode, MVT::nxv8f32, Custom);
-        setOperationAction(Opcode, MVT::nxv4f64, Custom);
-        setOperationAction(Opcode, MVT::nxv16bf16, Custom);
+      // 2x multi-vector stores
+      setOperationAction(ISD::STORE, MVT::nxv32i8, Custom);
+      setOperationAction(ISD::STORE, MVT::nxv16i16, Custom);
+      setOperationAction(ISD::STORE, MVT::nxv8i32, Custom);
+      setOperationAction(ISD::STORE, MVT::nxv4i64, Custom);
+      setOperationAction(ISD::STORE, MVT::nxv16f16, Custom);
+      setOperationAction(ISD::STORE, MVT::nxv8f32, Custom);
+      setOperationAction(ISD::STORE, MVT::nxv4f64, Custom);
+      setOperationAction(ISD::STORE, MVT::nxv16bf16, Custom);
 
-        // 4x multi-vector load/stores
-        setOperationAction(Opcode, MVT::nxv64i8, Custom);
-        setOperationAction(Opcode, MVT::nxv32i16, Custom);
-        setOperationAction(Opcode, MVT::nxv16i32, Custom);
-        setOperationAction(Opcode, MVT::nxv8i64, Custom);
-        setOperationAction(Opcode, MVT::nxv32f16, Custom);
-        setOperationAction(Opcode, MVT::nxv16f32, Custom);
-        setOperationAction(Opcode, MVT::nxv8f64, Custom);
-        setOperationAction(Opcode, MVT::nxv32bf16, Custom);
-      }
+      // 4x multi-vector stores
+      setOperationAction(ISD::STORE, MVT::nxv64i8, Custom);
+      setOperationAction(ISD::STORE, MVT::nxv32i16, Custom);
+      setOperationAction(ISD::STORE, MVT::nxv16i32, Custom);
+      setOperationAction(ISD::STORE, MVT::nxv8i64, Custom);
+      setOperationAction(ISD::STORE, MVT::nxv32f16, Custom);
+      setOperationAction(ISD::STORE, MVT::nxv16f32, Custom);
+      setOperationAction(ISD::STORE, MVT::nxv8f64, Custom);
+      setOperationAction(ISD::STORE, MVT::nxv32bf16, Custom);
     }
   }
 
@@ -5885,7 +5884,7 @@ SDValue AArch64TargetLowering::LowerBITCAST(SDValue Op,
       return Op;
 
     // getSVESafeBitCast does not support casting between unpacked types.
-    if (!isPackedVectorType(OpVT, DAG))
+    if (!AArch64::isPackedVectorType(OpVT, DAG))
       return SDValue();
 
     return getSVESafeBitCast(OpVT, Op.getOperand(0), DAG);
@@ -6366,7 +6365,7 @@ static inline SDValue getPTrue(SelectionDAG &DAG, SDLoc DL, EVT VT,
                      DAG.getTargetConstant(Pattern, DL, MVT::i32));
 }
 
-static inline SDValue getPTrueAsCounter(SelectionDAG &DAG, SDLoc DL, EVT VT) {
+SDValue AArch64::getPTrueAsCounter(SelectionDAG &DAG, SDLoc DL, EVT VT) {
   Intrinsic::ID IID;
 
   switch (VT.getScalarSizeInBits()) {
@@ -8005,7 +8004,6 @@ static SDValue LowerNTStore(StoreSDNode *StoreNode, EVT VT, EVT MemVT,
 struct SVEMultiVectorInfo {
   MVT RegVT;
   unsigned NumVecs;
-  Intrinsic::ID LoadIntID;
   Intrinsic::ID StoreIntID;
 };
 
@@ -8021,11 +8019,9 @@ static SVEMultiVectorInfo getSVEMultiVectorInfo(MVT VT) {
   Info.RegVT = getPackedSVEVectorVT(VT.getVectorElementType()).getSimpleVT();
 
   if (Size == TypeSize::getScalable(2 * 128)) {
-    Info.LoadIntID = Intrinsic::aarch64_sve_ld1_pn_x2;
     Info.StoreIntID = Intrinsic::aarch64_sve_st1_pn_x2;
     Info.NumVecs = 2;
   } else {
-    Info.LoadIntID = Intrinsic::aarch64_sve_ld1_pn_x4;
     Info.StoreIntID = Intrinsic::aarch64_sve_st1_pn_x4;
     Info.NumVecs = 4;
   }
@@ -8056,7 +8052,7 @@ static SDValue tryLowerMultiVectorStore(StoreSDNode *StoreNode,
   SVEMultiVectorInfo MultiVecInfo = getSVEMultiVectorInfo(StoreVT);
 
   SDLoc DL(StoreNode);
-  SDValue PNg = getPTrueAsCounter(DAG, DL, VT);
+  SDValue PNg = AArch64::getPTrueAsCounter(DAG, DL, VT);
 
   SmallVector<SDValue, 8> Ops;
   Ops.push_back(StoreNode->getChain());
@@ -8073,37 +8069,6 @@ static SDValue tryLowerMultiVectorStore(StoreSDNode *StoreNode,
   return DAG.getMemIntrinsicNode(
       ISD::INTRINSIC_VOID, DL, DAG.getVTList(MVT::Other), Ops,
       StoreNode->getMemoryVT(), StoreNode->getMemOperand());
-}
-
-static bool tryLowerMultiVectorLoad(LoadSDNode *LoadNode,
-                                    SmallVectorImpl<SDValue> &Results,
-                                    SelectionDAG &DAG) {
-  EVT VT = LoadNode->getValueType(0);
-
-  if (!isSimpleScalableLoadOrStore(LoadNode, VT))
-    return false;
-
-  MVT LoadVT = VT.getSimpleVT();
-  SVEMultiVectorInfo MultiVecInfo = getSVEMultiVectorInfo(LoadVT);
-
-  SDLoc DL(LoadNode);
-  SDValue PNg = getPTrueAsCounter(DAG, DL, VT);
-
-  SmallVector<EVT, 5> ResultVTs(MultiVecInfo.NumVecs, MultiVecInfo.RegVT);
-  ResultVTs.push_back(MVT::Other);
-
-  SDValue NewLoad =
-      DAG.getNode(ISD::INTRINSIC_W_CHAIN, DL, ResultVTs,
-                  {LoadNode->getChain(),
-                   DAG.getConstant(MultiVecInfo.LoadIntID, DL, MVT::i64), PNg,
-                   LoadNode->getBasePtr()});
-
-  SmallVector<SDValue, 4> ResultOps;
-  for (unsigned I = 0; I != MultiVecInfo.NumVecs; ++I)
-    ResultOps.push_back(NewLoad.getValue(I));
-  Results.push_back(DAG.getNode(ISD::CONCAT_VECTORS, DL, VT, ResultOps));
-  Results.push_back(NewLoad.getValue(MultiVecInfo.NumVecs) /* Chain */);
-  return true;
 }
 
 // Custom lowering for any store, vector or scalar and/or default or with
@@ -18150,7 +18115,7 @@ SDValue AArch64TargetLowering::LowerINSERT_SUBVECTOR(SDValue Op,
     return getSVESafeBitCast(VT, Narrow, DAG);
   }
 
-  if (Idx == 0 && isPackedVectorType(VT, DAG)) {
+  if (Idx == 0 && AArch64::isPackedVectorType(VT, DAG)) {
     // This will be matched by custom code during ISelDAGToDAG.
     if (Vec0.isUndef())
       return Op;
@@ -28978,7 +28943,7 @@ static SDValue performLegalizedInterleavedStoreCombine(
   bool IsScalable = SubVecTy.isScalableVector();
   bool UseSVE = IsScalable || Subtarget.useSVEForFixedLengthVectors(SubVecTy);
   if (UseSVE) {
-    if (!isPackedVectorType(SubVecTy, DAG))
+    if (!AArch64::isPackedVectorType(SubVecTy, DAG))
       return SDValue();
   } else if (!SubVecTy.is64BitVector() && !SubVecTy.is128BitVector()) {
     return SDValue();
@@ -32287,7 +32252,7 @@ static SDValue tryPartialSVEDeinterleave(SDNode *N,
   EVT VT = N->getValueType(0);
   EVT FullVecType = VT.getDoubleNumVectorElementsVT(*DAG.getContext());
   if (FullVecType.isFixedLengthVector() || !TLI.isTypeLegal(FullVecType) ||
-      !isPackedVectorType(FullVecType, DAG))
+      !AArch64::isPackedVectorType(FullVecType, DAG))
     return SDValue();
 
   // Ensure each extract is consecutive and from the same widevec
@@ -32348,7 +32313,7 @@ static SDValue performLegalizedVectorDeinterleaveCombine(
   bool IsScalable = SubVecTy.isScalableVector();
   bool UseSVE = IsScalable || Subtarget.useSVEForFixedLengthVectors(SubVecTy);
   if (UseSVE) {
-    if (!isPackedVectorType(SubVecTy, DAG))
+    if (!AArch64::isPackedVectorType(SubVecTy, DAG))
       return SDValue();
   } else if (!SubVecTy.is64BitVector() && !SubVecTy.is128BitVector()) {
     return SDValue();
@@ -33971,10 +33936,6 @@ void AArch64TargetLowering::ReplaceNodeResults(
       Results.append({Pair, Result.getValue(2) /* Chain */});
       return;
     }
-
-    if (auto *Load = dyn_cast<LoadSDNode>(N))
-      if (tryLowerMultiVectorLoad(Load, Results, DAG))
-        return;
 
     if ((!LoadNode->isVolatile() && !LoadNode->isAtomic()) ||
         LoadNode->getMemoryVT() != MVT::i128) {
@@ -36549,7 +36510,7 @@ SDValue AArch64TargetLowering::LowerVECTOR_INTERLEAVE(SDValue Op,
   // If so, use them for packed types. Interleaves of unpacked types can be
   // selected using trn1.
   if (Subtarget->hasSME2() && Subtarget->isStreaming() &&
-      OpVT.isScalableVector() && isPackedVectorType(OpVT, DAG)) {
+      OpVT.isScalableVector() && AArch64::isPackedVectorType(OpVT, DAG)) {
     Intrinsic::ID IntID;
     switch (Op->getNumOperands()) {
     default:
