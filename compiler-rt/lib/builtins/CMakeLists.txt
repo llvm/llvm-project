@@ -977,6 +977,8 @@ set(mips64_SOURCES ${GENERIC_TF_SOURCES}
                    ${mips_SOURCES})
 set(mips64el_SOURCES ${GENERIC_TF_SOURCES}
                      ${mips_SOURCES})
+set(mipsn32_SOURCES ${mips64_SOURCES})
+set(mipsn32el_SOURCES ${mips64_SOURCES})
 
 set(nvptx64_SOURCES ${GENERIC_SOURCES})
 
