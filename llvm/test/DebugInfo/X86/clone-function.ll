@@ -1,6 +1,7 @@
 ; RUN: opt -S -passes="ipsccp<func-spec>" -funcspec-for-literal-constant=true \
 ; RUN:     -force-specialization < %s -o %t
-; RUN: FileCheck %s < %t --implicit-check-not="base_f{{.*}}DISPFlagDefinition"
+; RUN: FileCheck %s < %t
+; RUN: FileCheck %s < %t --check-prefix=BASEF
 ; RUN: opt -passes=verify %t -disable-output -auto-upgrade-debug-info=false
 
 ; Check that when a function ("foo") is cloned, local types are cloned along
@@ -8,7 +9,8 @@
 ; "isccp<func-spec>" is run for the sole purpose of triggering "foo" function
 ; cloning.
 
-; Derived from the following C++ snippet:
+; Derived from the following C++ snippet.
+; Compiled with `clang test.cpp -emit-llvm -o test.ll -S -g -O2`, then reduced.
 ;
 ; void external();
 ; __attribute__((always_inline)) void f() {
@@ -111,11 +113,12 @@
 ; CHECK-DAG: ![[Z_COPY]] = !DIDerivedType(tag: DW_TAG_member, name: "z", scope: ![[INNER_TYPE_COPY]],
 
 ; LocalType::base_f() declaration should be cloned, while only single
-; definition exists (--implicit-check-not checks for possible extra
-; definitions).
+; definition exists (BASEF checks for that).
 ; CHECK-DAG: ![[BASE_F_ORIG]] = !DISubprogram(name: "base_f", scope: ![[LOCAL_TYPE_ORIG]]
 ; CHECK-DAG: ![[BASE_F_COPY]] = !DISubprogram(name: "base_f", scope: ![[LOCAL_TYPE_COPY]]
 ; CHECK-DAG: ![[BASE_F_DEF:[0-9]+]] = distinct !DISubprogram(name: "base_f", {{.*}}, scope: ![[LOCAL_TYPE_ORIG]],{{.*}}DISPFlagDefinition
+; BASEF:     base_f{{.*}}DISPFlagDefinition
+; BASEF-NOT: base_f{{.*}}DISPFlagDefinition
 
 ; Derived type whose base type is cloned (pointer to LocalType::NestedType)
 ; should be cloned too (even though it is scopeless).

@@ -19,6 +19,7 @@
 #include "llvm/Analysis/DomTreeUpdater.h"
 #include "llvm/Analysis/InstructionSimplify.h"
 #include "llvm/Analysis/LoopInfo.h"
+#include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/IR/AttributeMask.h"
 #include "llvm/IR/CFG.h"
 #include "llvm/IR/Constants.h"
@@ -74,6 +75,8 @@ static void collectDebugInfoFromInstructions(const Function &F,
     DIFinder.processInstruction(*M, I);
 }
 
+namespace {
+
 class GlobalChangesIdentityPredicate {
   DenseMap<const DIType *, bool> ShouldKeepScopedType;
   const DISubprogram *SPClonedWithinModule;
@@ -121,6 +124,12 @@ class GlobalChangesIdentityPredicate {
   bool checkAndCacheType(const DIType *Type) {
     DIScope *Scope = Type->getScope();
     if (!Scope) {
+      // May need to clone array type if its base type is cloned.
+      if (auto *CTy = dyn_cast<DICompositeType>(Type);
+          CTy && CTy->getTag() == dwarf::DW_TAG_array_type) {
+        DIType *BaseTy = CTy->getBaseType();
+        return !BaseTy || checkAndCacheType(BaseTy);
+      }
       // Scopeless types may be derived from local types (e.g. pointers to
       // local types). They may need cloning.
       return !isa<DIDerivedType>(Type);
@@ -169,6 +178,8 @@ public:
     return false;
   }
 };
+
+} // namespace
 
 // Create a predicate that matches the metadata that should be identity mapped
 // during function cloning.
