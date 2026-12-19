@@ -552,7 +552,8 @@ Error InstrProfSymtab::addVTableWithName(GlobalVariable &VTable,
 }
 
 Error readAndDecodeStrings(StringRef NameStrings,
-                           std::function<Error(StringRef)> NameCallback) {
+                           std::function<Error(StringRef)> NameCallback,
+                           BumpPtrAllocator *StringStorage) {
   const uint8_t *P = NameStrings.bytes_begin();
   const uint8_t *EndP = NameStrings.bytes_end();
   while (P < EndP) {
@@ -568,17 +569,34 @@ Error readAndDecodeStrings(StringRef NameStrings,
       if (!llvm::compression::zlib::isAvailable())
         return make_error<InstrProfError>(instrprof_error::zlib_unavailable);
 
-      if (Error E = compression::zlib::decompress(ArrayRef(P, CompressedSize),
-                                                  UncompressedNameStrings,
-                                                  UncompressedSize)) {
-        consumeError(std::move(E));
-        return make_error<InstrProfError>(instrprof_error::uncompress_failed);
+      if (StringStorage) {
+        // Decompress straight into caller-owned storage so the substrings
+        // handed to the callback stay valid after we return.
+        uint8_t *Dst = StringStorage->Allocate<uint8_t>(UncompressedSize);
+        size_t Size = UncompressedSize;
+        if (Error E = compression::zlib::decompress(
+                ArrayRef(P, CompressedSize), Dst, Size)) {
+          consumeError(std::move(E));
+          return make_error<InstrProfError>(
+              instrprof_error::uncompress_failed);
+        }
+        NameStrings = StringRef(reinterpret_cast<const char *>(Dst), Size);
+      } else {
+        if (Error E = compression::zlib::decompress(
+                ArrayRef(P, CompressedSize), UncompressedNameStrings,
+                UncompressedSize)) {
+          consumeError(std::move(E));
+          return make_error<InstrProfError>(
+              instrprof_error::uncompress_failed);
+        }
+        NameStrings = toStringRef(UncompressedNameStrings);
       }
       P += CompressedSize;
-      NameStrings = toStringRef(UncompressedNameStrings);
     } else {
       NameStrings =
           StringRef(reinterpret_cast<const char *>(P), UncompressedSize);
+      if (StringStorage)
+        NameStrings = NameStrings.copy(*StringStorage);
       P += UncompressedSize;
     }
     // Now parse the name strings.
