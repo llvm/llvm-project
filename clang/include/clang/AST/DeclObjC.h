@@ -947,6 +947,32 @@ public:
   static bool classofKind(Kind K) { return K == ObjCProperty; }
 };
 
+/// What an Objective-C lookup walk does after visiting a container, see
+/// ObjCInterfaceDecl::lookupInContainers().
+enum class ObjCLookupAction {
+  /// Keep searching, including the protocols that this container adopts or
+  /// inherits.
+  Continue,
+  /// Keep searching, but skip the protocols that this container adopts or
+  /// inherits when the walk gets to them, which can be after other containers.
+  SkipProtocols,
+  /// Stop searching.
+  Stop,
+};
+
+/// Function type used by ObjCInterfaceDecl::lookupInContainers() and
+/// ObjCProtocolDecl::lookupInContainers() to search a container.
+///
+/// \param Container the class, category, class extension, or protocol to
+/// search.
+///
+/// \param Category the category or class extension being searched, or the one
+/// that adopts the protocol being searched; null otherwise.
+///
+/// \returns what the walk should do next.
+using ObjCContainerVisitor = llvm::function_ref<ObjCLookupAction(
+    const ObjCContainerDecl *Container, const ObjCCategoryDecl *Category)>;
+
 /// ObjCContainerDecl - Represents a container for method declarations.
 /// Current sub-classes are ObjCInterfaceDecl, ObjCCategoryDecl,
 /// ObjCProtocolDecl, and ObjCImplDecl.
@@ -1066,16 +1092,14 @@ public:
   }
 
   // Get the local instance/class method declared in this interface.
-  ObjCMethodDecl *getMethod(Selector Sel, bool isInstance,
-                            bool AllowHidden = false) const;
+  ObjCMethodDecl *getMethod(Selector Sel, bool isInstance) const;
 
-  ObjCMethodDecl *getInstanceMethod(Selector Sel,
-                                    bool AllowHidden = false) const {
-    return getMethod(Sel, true/*isInstance*/, AllowHidden);
+  ObjCMethodDecl *getInstanceMethod(Selector Sel) const {
+    return getMethod(Sel, true /*isInstance*/);
   }
 
-  ObjCMethodDecl *getClassMethod(Selector Sel, bool AllowHidden = false) const {
-    return getMethod(Sel, false/*isInstance*/, AllowHidden);
+  ObjCMethodDecl *getClassMethod(Selector Sel) const {
+    return getMethod(Sel, false /*isInstance*/);
   }
 
   bool HasUserDeclaredSetterMethod(const ObjCPropertyDecl *P) const;
@@ -1083,6 +1107,34 @@ public:
 
   ObjCPropertyDecl *getProperty(const IdentifierInfo *Id,
                                 bool IsInstance) const;
+
+  /// Look up a property declared directly in this container (and not in any
+  /// of its extensions, categories, protocols or superclasses). If
+  /// \p QueryKind is unknown, an instance property is preferred over a class
+  /// property.
+  ObjCPropertyDecl *
+  findLocalPropertyDecl(const IdentifierInfo *PropertyId,
+                        ObjCPropertyQueryKind QueryKind) const;
+
+  /// Visit the containers that an Objective-C property lookup in this
+  /// container searches, in the order that it searches them, until \p Visit
+  /// returns ObjCLookupAction::Stop. For a class, and then each of its
+  /// superclasses:
+  ///
+  /// 1. its class extensions;
+  /// 2. the class itself;
+  /// 3. each of its categories, followed by the protocols that category adopts
+  ///    and the protocols they inherit;
+  /// 4. the protocols the class and its class extensions adopt, and the
+  ///    protocols they inherit.
+  ///
+  /// For a category, the category and then the protocols it adopts. For a
+  /// class extension, just the extension; the protocols it adopts are visited
+  /// as part of its class. For a protocol, the protocol and then the protocols
+  /// it inherits.
+  ///
+  /// \returns true if \p Visit returned ObjCLookupAction::Stop.
+  bool lookupPropertyInContainers(ObjCContainerVisitor Visit) const;
 
   ObjCPropertyDecl *
   FindPropertyDeclaration(const IdentifierInfo *PropertyId,
@@ -1503,6 +1555,14 @@ public:
   /// objc_runtime_name attribute or class name.
   StringRef getObjCRuntimeNameAsString() const;
 
+  /// Visit the interface that declares the designated initializers of this
+  /// interface (this one, or the superclass it inherits them from), and then
+  /// its class extensions.
+  ///
+  /// \returns true if \p Visit returned ObjCLookupAction::Stop.
+  bool
+  lookupInDesignatedInitializerContainers(ObjCContainerVisitor Visit) const;
+
   /// Returns the designated initializers for the interface.
   ///
   /// If this declaration does not have methods marked as designated
@@ -1642,42 +1702,6 @@ public:
   };
 
 private:
-  /// Test whether the given category is visible.
-  ///
-  /// Used in the \c visible_categories_iterator.
-  static bool isVisibleCategory(ObjCCategoryDecl *Cat);
-
-public:
-  /// Iterator that walks over the list of categories and extensions
-  /// that are visible, i.e., not hidden in a non-imported submodule.
-  using visible_categories_iterator =
-      filtered_category_iterator<isVisibleCategory>;
-
-  using visible_categories_range =
-      llvm::iterator_range<visible_categories_iterator>;
-
-  visible_categories_range visible_categories() const {
-    return visible_categories_range(visible_categories_begin(),
-                                    visible_categories_end());
-  }
-
-  /// Retrieve an iterator to the beginning of the visible-categories
-  /// list.
-  visible_categories_iterator visible_categories_begin() const {
-    return visible_categories_iterator(getCategoryListRaw());
-  }
-
-  /// Retrieve an iterator to the end of the visible-categories list.
-  visible_categories_iterator visible_categories_end() const {
-    return visible_categories_iterator();
-  }
-
-  /// Determine whether the visible-categories list is empty.
-  bool visible_categories_empty() const {
-    return visible_categories_begin() == visible_categories_end();
-  }
-
-private:
   /// Test whether the given category... is a category.
   ///
   /// Used in the \c known_categories_iterator.
@@ -1709,42 +1733,6 @@ public:
   /// Determine whether the known-categories list is empty.
   bool known_categories_empty() const {
     return known_categories_begin() == known_categories_end();
-  }
-
-private:
-  /// Test whether the given category is a visible extension.
-  ///
-  /// Used in the \c visible_extensions_iterator.
-  static bool isVisibleExtension(ObjCCategoryDecl *Cat);
-
-public:
-  /// Iterator that walks over all of the visible extensions, skipping
-  /// any that are known but hidden.
-  using visible_extensions_iterator =
-      filtered_category_iterator<isVisibleExtension>;
-
-  using visible_extensions_range =
-      llvm::iterator_range<visible_extensions_iterator>;
-
-  visible_extensions_range visible_extensions() const {
-    return visible_extensions_range(visible_extensions_begin(),
-                                    visible_extensions_end());
-  }
-
-  /// Retrieve an iterator to the beginning of the visible-extensions
-  /// list.
-  visible_extensions_iterator visible_extensions_begin() const {
-    return visible_extensions_iterator(getCategoryListRaw());
-  }
-
-  /// Retrieve an iterator to the end of the visible-extensions list.
-  visible_extensions_iterator visible_extensions_end() const {
-    return visible_extensions_iterator();
-  }
-
-  /// Determine whether the visible-extensions list is empty.
-  bool visible_extensions_empty() const {
-    return visible_extensions_begin() == visible_extensions_end();
   }
 
 private:
@@ -1841,6 +1829,23 @@ public:
   }
 
   ObjCProtocolDecl *lookupNestedProtocol(IdentifierInfo *Name);
+
+  /// Visit the containers that an Objective-C method lookup in this class
+  /// searches, in the order that it searches them, until \p Visit returns
+  /// ObjCLookupAction::Stop. For this class and then each of its superclasses:
+  ///
+  /// 1. the class itself;
+  /// 2. its categories and class extensions;
+  /// 3. the protocols the class adopts, and the protocols they inherit;
+  /// 4. unless \p ShallowCategoryLookup, the protocols the categories and class
+  ///    extensions adopt, and the protocols they inherit.
+  ///
+  /// The superclasses are only visited if \p FollowSuper.
+  ///
+  /// \returns true if \p Visit returned ObjCLookupAction::Stop.
+  bool lookupInContainers(ObjCContainerVisitor Visit,
+                          bool ShallowCategoryLookup = false,
+                          bool FollowSuper = true) const;
 
   // Lookup a method. First, we search locally. If a method isn't
   // found, we search referenced protocols and class categories.
@@ -2227,6 +2232,15 @@ public:
   void getImpliedProtocols(llvm::DenseSet<const ObjCProtocolDecl *> &IPs) const;
 
   ObjCProtocolDecl *lookupProtocolNamed(IdentifierInfo *PName);
+
+  /// Visit this protocol and then the protocols it inherits, until \p Visit
+  /// returns ObjCLookupAction::Stop, see
+  /// ObjCInterfaceDecl::lookupInContainers(). \p Category is passed through to
+  /// \p Visit.
+  ///
+  /// \returns true if \p Visit returned ObjCLookupAction::Stop.
+  bool lookupInContainers(ObjCContainerVisitor Visit,
+                          const ObjCCategoryDecl *Category = nullptr) const;
 
   // Lookup a method. First, we search locally. If a method isn't
   // found, we search referenced protocols and class categories.

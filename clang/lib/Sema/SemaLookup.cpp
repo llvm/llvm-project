@@ -34,6 +34,7 @@
 #include "clang/Sema/ScopeInfo.h"
 #include "clang/Sema/Sema.h"
 #include "clang/Sema/SemaInternal.h"
+#include "clang/Sema/SemaObjC.h"
 #include "clang/Sema/SemaRISCV.h"
 #include "clang/Sema/TemplateDeduction.h"
 #include "clang/Sema/TypoCorrection.h"
@@ -1408,9 +1409,8 @@ bool Sema::CppLookupName(LookupResult &R, Scope *S) {
             if (Method->isInstanceMethod() && Name.getAsIdentifierInfo())
               if (ObjCInterfaceDecl *Class = Method->getClassInterface()) {
                 ObjCInterfaceDecl *ClassDeclared;
-                if (ObjCIvarDecl *Ivar = Class->lookupInstanceVariable(
-                                                 Name.getAsIdentifierInfo(),
-                                                             ClassDeclared)) {
+                if (ObjCIvarDecl *Ivar = ObjC().LookupInstanceVariable(
+                        Class, Name.getAsIdentifierInfo(), ClassDeclared)) {
                   if (NamedDecl *ND = R.getAcceptableDecl(Ivar)) {
                     R.addDecl(ND);
                     R.resolveKind();
@@ -4339,7 +4339,7 @@ private:
     // Traverse the contexts of Objective-C classes.
     if (ObjCInterfaceDecl *IFace = dyn_cast<ObjCInterfaceDecl>(Ctx)) {
       // Traverse categories.
-      for (auto *Cat : IFace->visible_categories()) {
+      for (auto *Cat : Result.getSema().ObjC().VisibleCategories(IFace)) {
         ShadowContextRAII Shadow(Visited);
         lookupInDeclContext(Cat, Result, QualifiedNameLookup,
                             /*InBaseClass=*/false);
@@ -5153,15 +5153,16 @@ static void LookupPotentialTypoResult(Sema &SemaRef,
   if (MemberContext) {
     if (ObjCInterfaceDecl *Class = dyn_cast<ObjCInterfaceDecl>(MemberContext)) {
       if (isObjCIvarLookup) {
-        if (ObjCIvarDecl *Ivar = Class->lookupInstanceVariable(Name)) {
+        if (ObjCIvarDecl *Ivar =
+                SemaRef.ObjC().LookupInstanceVariable(Class, Name)) {
           Res.addDecl(Ivar);
           Res.resolveKind();
           return;
         }
       }
 
-      if (ObjCPropertyDecl *Prop = Class->FindPropertyDeclaration(
-              Name, ObjCPropertyQueryKind::OBJC_PR_query_instance)) {
+      if (ObjCPropertyDecl *Prop = SemaRef.ObjC().FindPropertyDeclaration(
+              Class, Name, ObjCPropertyQueryKind::OBJC_PR_query_instance)) {
         Res.addDecl(Prop);
         Res.resolveKind();
         return;
@@ -5183,11 +5184,11 @@ static void LookupPotentialTypoResult(Sema &SemaRef,
         (Res.empty() ||
          (Res.isSingleResult() &&
           Res.getFoundDecl()->isDefinedOutsideFunctionOrMethod()))) {
-       if (ObjCIvarDecl *IV
-             = Method->getClassInterface()->lookupInstanceVariable(Name)) {
-         Res.addDecl(IV);
-         Res.resolveKind();
-       }
+      if (ObjCIvarDecl *IV = SemaRef.ObjC().LookupInstanceVariable(
+              Method->getClassInterface(), Name)) {
+        Res.addDecl(IV);
+        Res.resolveKind();
+      }
      }
   }
 }
