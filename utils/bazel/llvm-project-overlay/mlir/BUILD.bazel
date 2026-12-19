@@ -9180,6 +9180,7 @@ cc_library(
         ":TransformUtils",
         ":Transforms",
         ":UBDialect",
+        ":ValueBoundsOpInterface",
         ":VectorDialect",
         ":VectorToGPU",
         ":VectorUtils",

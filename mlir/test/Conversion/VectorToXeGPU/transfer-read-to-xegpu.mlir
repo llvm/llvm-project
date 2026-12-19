@@ -1023,3 +1023,322 @@ gpu.func @no_load_masked(%source : memref<4xf32>,
 // CHECK:        vector.mask
 // CHECK:          vector.transfer_read
 }
+
+// -----
+// A mask that only disables out-of-bounds lanes asks for what the boundary check
+// of an nd block load does on its own, so it is dropped. Without block-load
+// support the read has no other lowering that takes a mask yet.
+gpu.module @xevm_module {
+gpu.func @load_masked_out_of_bounds(%source: memref<64x?xf32>,
+    %i: index, %j: index) -> vector<8x16xf32> {
+  %c1 = arith.constant 1 : index
+  %c8 = arith.constant 8 : index
+  %cst = arith.constant 0.0 : f32
+  %dim = memref.dim %source, %c1 : memref<64x?xf32>
+  %rem = arith.subi %dim, %j : index
+  %mask = vector.create_mask %c8, %rem : vector<8x16xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%i, %j], %cst {in_bounds = [true, true]}
+      : memref<64x?xf32>, vector<8x16xf32>
+  } : vector<8x16xi1> -> vector<8x16xf32>
+  gpu.return %0 : vector<8x16xf32>
+}
+
+// LOAD-ND-LABEL:  @load_masked_out_of_bounds(
+// LOAD-ND-SAME:   %[[SRC:.+]]: memref<64x?xf32>, %[[I:.+]]: index, %[[J:.+]]: index
+// LOAD-ND-NOT:    vector.mask
+// LOAD-ND:        %[[DESC:.+]] = xegpu.create_nd_tdesc %[[SRC]]
+// LOAD-ND-SAME:     -> !xegpu.tensor_desc<8x16xf32>{{$}}
+// LOAD-ND:        %[[VEC:.+]] = xegpu.load_nd %[[DESC]][%[[I]], %[[J]]]{{.*}}-> vector<8x16xf32>
+// LOAD-ND:        return %[[VEC]]
+
+// LOAD-GATHER-LABEL:  @load_masked_out_of_bounds(
+// LOAD-GATHER:        vector.mask
+// LOAD-GATHER:          vector.transfer_read
+}
+
+// -----
+// The tile of a tiled loop, read at index 0 of a subview sized by the tile, with
+// a mask of the same sizes.
+gpu.module @xevm_module {
+gpu.func @load_masked_tile(%source: memref<?x?xf32>,
+    %i: index, %j: index) -> vector<8x16xf32> {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %cst = arith.constant 0.0 : f32
+  %d0 = memref.dim %source, %c0 : memref<?x?xf32>
+  %d1 = memref.dim %source, %c1 : memref<?x?xf32>
+  %sz0 = affine.min affine_map<(d0)[s0] -> (8, s0 - d0)>(%i)[%d0]
+  %sz1 = affine.min affine_map<(d0)[s0] -> (16, s0 - d0)>(%j)[%d1]
+  %tile = memref.subview %source[%i, %j] [%sz0, %sz1] [1, 1]
+    : memref<?x?xf32> to memref<?x?xf32, strided<[?, 1], offset: ?>>
+  %mask = vector.create_mask %sz0, %sz1 : vector<8x16xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %tile[%c0, %c0], %cst {in_bounds = [true, true]}
+      : memref<?x?xf32, strided<[?, 1], offset: ?>>, vector<8x16xf32>
+  } : vector<8x16xi1> -> vector<8x16xf32>
+  gpu.return %0 : vector<8x16xf32>
+}
+
+// LOAD-ND-LABEL:  @load_masked_tile(
+// LOAD-ND:        %[[TILE:.+]] = memref.subview
+// LOAD-ND-NOT:    vector.mask
+// LOAD-ND:        %[[DESC:.+]] = xegpu.create_nd_tdesc %[[TILE]]
+// LOAD-ND-SAME:     -> !xegpu.tensor_desc<8x16xf32>{{$}}
+// LOAD-ND:        xegpu.load_nd %[[DESC]]{{.*}}-> vector<8x16xf32>
+
+// LOAD-GATHER-LABEL:  @load_masked_tile(
+// LOAD-GATHER:        vector.mask
+// LOAD-GATHER:          vector.transfer_read
+}
+
+// -----
+// The mask of a transposing read has the dimensions in memref order, not in
+// vector order: the 16 columns of the vector read the outer memref dimension,
+// the one that can run out of bounds, so its bound is the first size of the
+// mask.
+gpu.module @xevm_module {
+gpu.func @load_masked_transposed(%source: memref<?x64xf32>,
+    %i: index, %j: index) -> vector<8x16xf32> {
+  %c0 = arith.constant 0 : index
+  %c8 = arith.constant 8 : index
+  %cst = arith.constant 0.0 : f32
+  %dim = memref.dim %source, %c0 : memref<?x64xf32>
+  %rem = arith.subi %dim, %i : index
+  %mask = vector.create_mask %rem, %c8 : vector<16x8xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%i, %j], %cst
+      {permutation_map = affine_map<(d0, d1) -> (d1, d0)>,
+       in_bounds = [true, true]} : memref<?x64xf32>, vector<8x16xf32>
+  } : vector<16x8xi1> -> vector<8x16xf32>
+  gpu.return %0 : vector<8x16xf32>
+}
+
+// LOAD-ND-LABEL:  @load_masked_transposed(
+// LOAD-ND-SAME:   %[[SRC:.+]]: memref<?x64xf32>, %[[I:.+]]: index, %[[J:.+]]: index
+// LOAD-ND-NOT:    vector.mask
+// LOAD-ND:        %[[DESC:.+]] = xegpu.create_nd_tdesc %[[SRC]]
+// LOAD-ND-SAME:     -> !xegpu.tensor_desc<16x8xf32>{{$}}
+// LOAD-ND:        %[[VEC:.+]] = xegpu.load_nd %[[DESC]][%[[I]], %[[J]]]{{.*}}-> vector<16x8xf32>
+// LOAD-ND:        %[[TR:.+]] = vector.transpose %[[VEC]], [1, 0] : vector<16x8xf32> to vector<8x16xf32>
+// LOAD-ND:        return %[[TR]]
+
+// LOAD-GATHER-LABEL:  @load_masked_transposed(
+// LOAD-GATHER:        vector.mask
+}
+
+// -----
+// Read in vector order, the mask of the previous test bounds the wrong memref
+// dimension.
+gpu.module @xevm_module {
+gpu.func @no_load_masked_wrong_dim(%source: memref<?x?xf32>,
+    %i: index, %j: index) -> vector<8x16xf32> {
+  %c1 = arith.constant 1 : index
+  %c16 = arith.constant 16 : index
+  %cst = arith.constant 0.0 : f32
+  %dim = memref.dim %source, %c1 : memref<?x?xf32>
+  %rem = arith.subi %dim, %j : index
+  %mask = vector.create_mask %rem, %c16 : vector<16x8xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%i, %j], %cst
+      {permutation_map = affine_map<(d0, d1) -> (d1, d0)>,
+       in_bounds = [true, true]} : memref<?x?xf32>, vector<8x16xf32>
+  } : vector<16x8xi1> -> vector<8x16xf32>
+  gpu.return %0 : vector<8x16xf32>
+}
+
+// CHECK-LABEL:  @no_load_masked_wrong_dim(
+// CHECK-NOT:    xegpu.load_nd
+// CHECK:        vector.mask
+// CHECK:          vector.transfer_read
+}
+
+// -----
+// The mask disables lanes that may be in bounds, which an nd load would read.
+gpu.module @xevm_module {
+gpu.func @no_load_masked_in_bounds_lanes(%source: memref<64x64xf32>,
+    %i: index, %j: index) -> vector<8x16xf32> {
+  %c4 = arith.constant 4 : index
+  %c16 = arith.constant 16 : index
+  %cst = arith.constant 0.0 : f32
+  %mask = vector.create_mask %c4, %c16 : vector<8x16xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%i, %j], %cst {in_bounds = [true, true]}
+      : memref<64x64xf32>, vector<8x16xf32>
+  } : vector<8x16xi1> -> vector<8x16xf32>
+  gpu.return %0 : vector<8x16xf32>
+}
+
+// CHECK-LABEL:  @no_load_masked_in_bounds_lanes(
+// CHECK-NOT:    xegpu.load_nd
+// CHECK:        vector.mask
+// CHECK:          vector.transfer_read
+}
+
+// -----
+// The masked-off lanes take the padding, which an nd load fills with zero.
+gpu.module @xevm_module {
+gpu.func @no_load_masked_non_zero_pad(%source: memref<64x?xf32>,
+    %i: index, %j: index) -> vector<8x16xf32> {
+  %c1 = arith.constant 1 : index
+  %c8 = arith.constant 8 : index
+  %cst = arith.constant 1.0 : f32
+  %dim = memref.dim %source, %c1 : memref<64x?xf32>
+  %rem = arith.subi %dim, %j : index
+  %mask = vector.create_mask %c8, %rem : vector<8x16xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%i, %j], %cst {in_bounds = [true, true]}
+      : memref<64x?xf32>, vector<8x16xf32>
+  } : vector<8x16xi1> -> vector<8x16xf32>
+  gpu.return %0 : vector<8x16xf32>
+}
+
+// CHECK-LABEL:  @no_load_masked_non_zero_pad(
+// CHECK-NOT:    xegpu.load_nd
+// CHECK:        vector.mask
+// CHECK:          vector.transfer_read
+}
+
+// -----
+// The masked-off lanes take the passthru, which an nd load fills with zero.
+gpu.module @xevm_module {
+gpu.func @no_load_masked_passthru(%source: memref<64x?xf32>,
+    %i: index, %j: index, %pt: vector<8x16xf32>) -> vector<8x16xf32> {
+  %c1 = arith.constant 1 : index
+  %c8 = arith.constant 8 : index
+  %cst = arith.constant 0.0 : f32
+  %dim = memref.dim %source, %c1 : memref<64x?xf32>
+  %rem = arith.subi %dim, %j : index
+  %mask = vector.create_mask %c8, %rem : vector<8x16xi1>
+  %0 = vector.mask %mask, %pt {
+    vector.transfer_read %source[%i, %j], %cst {in_bounds = [true, true]}
+      : memref<64x?xf32>, vector<8x16xf32>
+  } : vector<8x16xi1> -> vector<8x16xf32>
+  gpu.return %0 : vector<8x16xf32>
+}
+
+// CHECK-LABEL:  @no_load_masked_passthru(
+// CHECK-NOT:    xegpu.load_nd
+// CHECK:        vector.mask
+// CHECK:          vector.transfer_read
+}
+
+// -----
+// A masked read from SLM has no lowering that takes the mask yet.
+gpu.module @xevm_module {
+gpu.func @no_load_masked_addrspace3(%source: memref<64x64xf32, 3>,
+    %i: index, %j: index) -> vector<8x16xf32> {
+  %c8 = arith.constant 8 : index
+  %c16 = arith.constant 16 : index
+  %cst = arith.constant 0.0 : f32
+  %mask = vector.create_mask %c8, %c16 : vector<8x16xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%i, %j], %cst {in_bounds = [true, true]}
+      : memref<64x64xf32, 3>, vector<8x16xf32>
+  } : vector<8x16xi1> -> vector<8x16xf32>
+  gpu.return %0 : vector<8x16xf32>
+}
+
+// CHECK-LABEL:  @no_load_masked_addrspace3(
+// CHECK-NOT:    xegpu.load_matrix
+// CHECK:        vector.mask
+// CHECK:          vector.transfer_read
+}
+
+// -----
+// A masked 1D read gets the leading unit dimension of an nd block load, and a
+// mask that only disables out-of-bounds lanes is then dropped like a 2D one.
+gpu.module @xevm_module {
+gpu.func @load_masked_1D_vector(%source: memref<8x?xf32>,
+    %i: index, %j: index) -> vector<16xf32> {
+  %c1 = arith.constant 1 : index
+  %cst = arith.constant 0.0 : f32
+  %dim = memref.dim %source, %c1 : memref<8x?xf32>
+  %rem = arith.subi %dim, %j : index
+  %mask = vector.create_mask %rem : vector<16xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%i, %j], %cst {in_bounds = [true]}
+      : memref<8x?xf32>, vector<16xf32>
+  } : vector<16xi1> -> vector<16xf32>
+  gpu.return %0 : vector<16xf32>
+}
+
+// LOAD-ND-LABEL:  @load_masked_1D_vector(
+// LOAD-ND-SAME:   %[[SRC:.+]]: memref<8x?xf32>, %[[I:.+]]: index, %[[J:.+]]: index
+// LOAD-ND-NOT:    vector.mask
+// LOAD-ND:        %[[DESC:.+]] = xegpu.create_nd_tdesc %[[SRC]]
+// LOAD-ND-SAME:     -> !xegpu.tensor_desc<1x16xf32>{{$}}
+// LOAD-ND:        %[[VEC:.+]] = xegpu.load_nd %[[DESC]][%[[I]], %[[J]]]{{.*}}-> vector<1x16xf32>
+// LOAD-ND:        %[[RES:.+]] = vector.shape_cast %[[VEC]] : vector<1x16xf32> to vector<16xf32>
+// LOAD-ND:        return %[[RES]]
+
+// LOAD-GATHER-LABEL:  @load_masked_1D_vector(
+// LOAD-GATHER:        vector.mask
+// LOAD-GATHER:          vector.transfer_read {{.*}} : memref<8x?xf32>, vector<16xf32>
+}
+
+// -----
+// A masked broadcast read keeps the mask on the smaller read of the data, which
+// the mask already fits: it has no dimension for the broadcast result.
+gpu.module @xevm_module {
+gpu.func @load_masked_broadcast(%source: memref<256x32x?xf16>,
+    %e: index, %g: index, %n: index) -> vector<64x64xf16> {
+  %c2 = arith.constant 2 : index
+  %cst = arith.constant 0.0 : f16
+  %dim = memref.dim %source, %c2 : memref<256x32x?xf16>
+  %rem = arith.subi %dim, %n : index
+  %mask = vector.create_mask %rem : vector<64xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%e, %g, %n], %cst
+      {permutation_map = affine_map<(d0, d1, d2) -> (d2, 0)>,
+      in_bounds = [true, true]} : memref<256x32x?xf16>, vector<64x64xf16>
+  } : vector<64xi1> -> vector<64x64xf16>
+  gpu.return %0 : vector<64x64xf16>
+}
+
+// LOAD-ND-LABEL:  @load_masked_broadcast(
+// LOAD-ND-SAME:   %[[SRC:.+]]: memref<256x32x?xf16>,
+// LOAD-ND-SAME:   %[[E:.+]]: index, %[[G:.+]]: index, %[[N:.+]]: index
+// LOAD-ND-NOT:    vector.mask
+// LOAD-ND:        %[[COLLAPSED:.+]] = memref.subview %[[SRC]][%[[E]], 0, 0]
+// LOAD-ND:        %[[DESC:.+]] = xegpu.create_nd_tdesc %[[COLLAPSED]]
+// LOAD-ND-SAME:     -> !xegpu.tensor_desc<1x64xf16>{{$}}
+// LOAD-ND:        %[[VEC:.+]] = xegpu.load_nd %[[DESC]][%[[G]], %[[N]]]{{.*}}-> vector<1x64xf16>
+// LOAD-ND:        %[[TRANS:.+]] = vector.transpose %[[VEC]], [1, 0] : vector<1x64xf16> to vector<64x1xf16>
+// LOAD-ND:        %[[BCAST:.+]] = vector.broadcast %[[TRANS]] : vector<64x1xf16> to vector<64x64xf16>
+// LOAD-ND:        return %[[BCAST]]
+
+// LOAD-GATHER-LABEL:  @load_masked_broadcast(
+// LOAD-GATHER:        %[[MASK:.+]] = vector.create_mask {{.*}} : vector<64xi1>
+// LOAD-GATHER:        %[[READ:.+]] = vector.mask %[[MASK]] {
+// LOAD-GATHER-SAME:     vector.transfer_read {{.*}} : memref<256x32x?xf16>, vector<64xf16>
+// LOAD-GATHER:        %[[CAST:.+]] = vector.shape_cast %[[READ]] : vector<64xf16> to vector<1x64xf16>
+// LOAD-GATHER:        %[[TRANS:.+]] = vector.transpose %[[CAST]], [1, 0] : vector<1x64xf16> to vector<64x1xf16>
+// LOAD-GATHER:        vector.broadcast %[[TRANS]] : vector<64x1xf16> to vector<64x64xf16>
+}
+
+// -----
+// An all-broadcast map reads a single element, and its single-element mask fits
+// that read too. The masked one-element read has no lowering yet.
+gpu.module @xevm_module {
+gpu.func @load_masked_all_broadcast(%source: memref<32x?xf16>,
+    %i: index, %j: index) -> vector<8x16xf16> {
+  %c1 = arith.constant 1 : index
+  %cst = arith.constant 0.0 : f16
+  %dim = memref.dim %source, %c1 : memref<32x?xf16>
+  %rem = arith.subi %dim, %j : index
+  %mask = vector.create_mask %rem : vector<1xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%i, %j], %cst
+      {permutation_map = affine_map<(d0, d1) -> (0, 0)>,
+      in_bounds = [true, true]} : memref<32x?xf16>, vector<8x16xf16>
+  } : vector<1xi1> -> vector<8x16xf16>
+  gpu.return %0 : vector<8x16xf16>
+}
+
+// CHECK-LABEL:  @load_masked_all_broadcast(
+// CHECK:        %[[MASK:.+]] = vector.create_mask {{.*}} : vector<1xi1>
+// CHECK:        %[[READ:.+]] = vector.mask %[[MASK]] {
+// CHECK-SAME:     vector.transfer_read {{.*}} : memref<32x?xf16>, vector<1xf16>
+// CHECK:        vector.broadcast %[[READ]] : vector<1xf16> to vector<8x16xf16>
+}

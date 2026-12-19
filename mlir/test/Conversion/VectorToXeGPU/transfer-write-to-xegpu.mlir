@@ -487,3 +487,139 @@ gpu.func @store_0D_vector_unsupported(%vec: vector<f32>,
 // CHECK-LABEL: @store_0D_vector_unsupported
 // CHECK: vector.transfer_write
 }
+
+// -----
+// A mask that only disables out-of-bounds lanes asks for what the boundary check
+// of an nd block store does on its own, so it is dropped. Without block-store
+// support the write has no other lowering that takes a mask yet.
+gpu.module @xevm_module {
+gpu.func @store_masked_out_of_bounds(%vec: vector<8x16xf32>,
+    %source: memref<64x?xf32>, %i: index, %j: index) {
+  %c1 = arith.constant 1 : index
+  %c8 = arith.constant 8 : index
+  %dim = memref.dim %source, %c1 : memref<64x?xf32>
+  %rem = arith.subi %dim, %j : index
+  %mask = vector.create_mask %c8, %rem : vector<8x16xi1>
+  vector.mask %mask {
+    vector.transfer_write %vec, %source[%i, %j] {in_bounds = [true, true]}
+      : vector<8x16xf32>, memref<64x?xf32>
+  } : vector<8x16xi1>
+  gpu.return
+}
+
+// STORE-ND-LABEL:  @store_masked_out_of_bounds(
+// STORE-ND-SAME:   %[[VEC:.+]]: vector<8x16xf32>,
+// STORE-ND-SAME:   %[[SRC:.+]]: memref<64x?xf32>, %[[I:.+]]: index, %[[J:.+]]: index
+// STORE-ND-NOT:    vector.mask
+// STORE-ND:        %[[DESC:.+]] = xegpu.create_nd_tdesc %[[SRC]]
+// STORE-ND-SAME:     -> !xegpu.tensor_desc<8x16xf32>{{$}}
+// STORE-ND:        xegpu.store_nd %[[VEC]], %[[DESC]][%[[I]], %[[J]]]
+// STORE-ND-NOT:    vector.mask
+
+// STORE-SCATTER-LABEL:  @store_masked_out_of_bounds(
+// STORE-SCATTER:        vector.mask
+// STORE-SCATTER:          vector.transfer_write
+}
+
+// -----
+// The tile of a tiled loop, written at index 0 of a subview sized by the tile,
+// with a mask of the same sizes.
+gpu.module @xevm_module {
+gpu.func @store_masked_tile(%vec: vector<8x16xf32>,
+    %source: memref<?x?xf32>, %i: index, %j: index) {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %d0 = memref.dim %source, %c0 : memref<?x?xf32>
+  %d1 = memref.dim %source, %c1 : memref<?x?xf32>
+  %sz0 = affine.min affine_map<(d0)[s0] -> (8, s0 - d0)>(%i)[%d0]
+  %sz1 = affine.min affine_map<(d0)[s0] -> (16, s0 - d0)>(%j)[%d1]
+  %tile = memref.subview %source[%i, %j] [%sz0, %sz1] [1, 1]
+    : memref<?x?xf32> to memref<?x?xf32, strided<[?, 1], offset: ?>>
+  %mask = vector.create_mask %sz0, %sz1 : vector<8x16xi1>
+  vector.mask %mask {
+    vector.transfer_write %vec, %tile[%c0, %c0] {in_bounds = [true, true]}
+      : vector<8x16xf32>, memref<?x?xf32, strided<[?, 1], offset: ?>>
+  } : vector<8x16xi1>
+  gpu.return
+}
+
+// STORE-ND-LABEL:  @store_masked_tile(
+// STORE-ND-SAME:   %[[VEC:.+]]: vector<8x16xf32>,
+// STORE-ND:        %[[TILE:.+]] = memref.subview
+// STORE-ND-NOT:    vector.mask
+// STORE-ND:        %[[DESC:.+]] = xegpu.create_nd_tdesc %[[TILE]]
+// STORE-ND-SAME:     -> !xegpu.tensor_desc<8x16xf32>{{$}}
+// STORE-ND:        xegpu.store_nd %[[VEC]], %[[DESC]][0, 0]
+// STORE-ND-NOT:    vector.mask
+
+// STORE-SCATTER-LABEL:  @store_masked_tile(
+// STORE-SCATTER:        vector.mask
+// STORE-SCATTER:          vector.transfer_write
+}
+
+// -----
+// The mask disables lanes that may be in bounds, which an nd store would write.
+gpu.module @xevm_module {
+gpu.func @no_store_masked_in_bounds_lanes(%vec: vector<8x16xf32>,
+    %source: memref<64x64xf32>, %i: index, %j: index) {
+  %c4 = arith.constant 4 : index
+  %c16 = arith.constant 16 : index
+  %mask = vector.create_mask %c4, %c16 : vector<8x16xi1>
+  vector.mask %mask {
+    vector.transfer_write %vec, %source[%i, %j] {in_bounds = [true, true]}
+      : vector<8x16xf32>, memref<64x64xf32>
+  } : vector<8x16xi1>
+  gpu.return
+}
+
+// CHECK-LABEL:  @no_store_masked_in_bounds_lanes(
+// CHECK-NOT:    xegpu.store_nd
+// CHECK:        vector.mask
+// CHECK:          vector.transfer_write
+}
+
+// -----
+// An nd block store cannot transpose, and the scattered store does not take a
+// mask yet.
+gpu.module @xevm_module {
+gpu.func @no_store_masked_transposed(%vec: vector<8x16xf32>,
+    %source: memref<?x64xf32>, %i: index, %j: index) {
+  %c0 = arith.constant 0 : index
+  %c8 = arith.constant 8 : index
+  %dim = memref.dim %source, %c0 : memref<?x64xf32>
+  %rem = arith.subi %dim, %i : index
+  %mask = vector.create_mask %rem, %c8 : vector<16x8xi1>
+  vector.mask %mask {
+    vector.transfer_write %vec, %source[%i, %j]
+      {permutation_map = affine_map<(d0, d1) -> (d1, d0)>,
+       in_bounds = [true, true]} : vector<8x16xf32>, memref<?x64xf32>
+  } : vector<16x8xi1>
+  gpu.return
+}
+
+// CHECK-LABEL:  @no_store_masked_transposed(
+// CHECK-NOT:    xegpu.store
+// CHECK:        vector.mask
+// CHECK:          vector.transfer_write
+}
+
+// -----
+// A masked write to SLM has no lowering that takes the mask yet.
+gpu.module @xevm_module {
+gpu.func @no_store_masked_addrspace3(%vec: vector<8x16xf32>,
+    %source: memref<64x64xf32, 3>, %i: index, %j: index) {
+  %c8 = arith.constant 8 : index
+  %c16 = arith.constant 16 : index
+  %mask = vector.create_mask %c8, %c16 : vector<8x16xi1>
+  vector.mask %mask {
+    vector.transfer_write %vec, %source[%i, %j] {in_bounds = [true, true]}
+      : vector<8x16xf32>, memref<64x64xf32, 3>
+  } : vector<8x16xi1>
+  gpu.return
+}
+
+// CHECK-LABEL:  @no_store_masked_addrspace3(
+// CHECK-NOT:    xegpu.store_matrix
+// CHECK:        vector.mask
+// CHECK:          vector.transfer_write
+}
