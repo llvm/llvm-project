@@ -822,17 +822,17 @@ define { i32, i32 } @or_sext_bool_divergent_cond_shared(i32 %x, i32 %y) {
 ; GFX6-LABEL: or_sext_bool_divergent_cond_shared:
 ; GFX6:       ; %bb.0:
 ; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX6-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v0
-; GFX6-NEXT:    v_cndmask_b32_e64 v0, v1, -1, vcc
-; GFX6-NEXT:    v_cndmask_b32_e64 v1, 0, 1, vcc
+; GFX6-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v0
+; GFX6-NEXT:    v_cndmask_b32_e32 v0, -1, v1, vcc
+; GFX6-NEXT:    v_cndmask_b32_e64 v1, 1, 0, vcc
 ; GFX6-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX8-LABEL: or_sext_bool_divergent_cond_shared:
 ; GFX8:       ; %bb.0:
 ; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX8-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v0
-; GFX8-NEXT:    v_cndmask_b32_e64 v0, v1, -1, vcc
-; GFX8-NEXT:    v_cndmask_b32_e64 v1, 0, 1, vcc
+; GFX8-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v0
+; GFX8-NEXT:    v_cndmask_b32_e32 v0, -1, v1, vcc
+; GFX8-NEXT:    v_cndmask_b32_e64 v1, 1, 0, vcc
 ; GFX8-NEXT:    s_setpc_b64 s[30:31]
   %cmp = icmp eq i32 %x, 0
   %ext = sext i1 %cmp to i32

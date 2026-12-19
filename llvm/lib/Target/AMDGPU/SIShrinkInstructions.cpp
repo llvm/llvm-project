@@ -21,6 +21,8 @@ STATISTIC(NumInstructionsShrunk,
           "Number of 64-bit instruction reduced to 32-bit.");
 STATISTIC(NumLiteralConstantsFolded,
           "Number of literal constants folded into 32-bit instructions.");
+STATISTIC(NumCndMaskConditionsInverted,
+          "Number of V_CMPs inverted to swap the sources of V_CNDMASKs.");
 
 using namespace llvm;
 
@@ -46,6 +48,7 @@ class SIShrinkInstructions {
   bool shrinkMadFma(MachineInstr &MI) const;
   ChangeKind shrinkScalarLogicOp(MachineInstr &MI) const;
   bool tryReplaceDeadSDST(MachineInstr &MI) const;
+  bool tryInvertCndMaskCondition(MachineInstr &MI) const;
   bool instAccessReg(MachineInstr::filtered_const_mop_range &&R, Register Reg,
                      unsigned SubReg) const;
   bool instReadsReg(const MachineInstr *MI, unsigned Reg,
@@ -878,6 +881,101 @@ bool SIShrinkInstructions::tryReplaceDeadSDST(MachineInstr &MI) const {
   return true;
 }
 
+/// V_CNDMASK is not commutable, but its sources can be swapped by inverting
+/// its condition. The VOPD and VOP2 forms of V_CNDMASK need src1 to be a VGPR,
+/// while src0 can also be a constant or an SGPR, so this increases the number
+/// of VOPD pairs that can be formed. If the condition of \p MI is
+/// computed by a V_CMP which can be inverted for free and whose only uses are
+/// V_CNDMASKs, invert it and swap the sources of all of those V_CNDMASKs,
+/// provided that this gives more of them a VGPR in src1.
+bool SIShrinkInstructions::tryInvertCndMaskCondition(MachineInstr &MI) const {
+  assert(!IsPostRA && MRI->isSSA() &&
+         MI.getOpcode() == AMDGPU::V_CNDMASK_B32_e64);
+
+  const MachineOperand *Cond = TII->getNamedOperand(MI, AMDGPU::OpName::src2);
+  if (!Cond->isReg() || !Cond->getReg().isVirtual() || Cond->getSubReg())
+    return false;
+  Register CondReg = Cond->getReg();
+  MachineInstr *CmpMI = MRI->getUniqueVRegDef(CondReg);
+  if (!CmpMI)
+    return false;
+
+  MachineOperand *ClassMask = nullptr;
+  int64_t NewClassMask = 0;
+  int NewCmpOpc = -1;
+  switch (CmpMI->getOpcode()) {
+  case AMDGPU::V_CMP_CLASS_F16_e64:
+  case AMDGPU::V_CMP_CLASS_F16_t16_e64:
+  case AMDGPU::V_CMP_CLASS_F16_fake16_e64:
+  case AMDGPU::V_CMP_CLASS_F32_e64:
+  case AMDGPU::V_CMP_CLASS_F64_e64: {
+    // Invert a class test by complementing its mask. Do not turn an inline
+    // constant mask into a literal.
+    ClassMask = TII->getNamedOperand(*CmpMI, AMDGPU::OpName::src1);
+    if (!ClassMask->isImm())
+      return false;
+    int64_t OldClassMask = ClassMask->getImm();
+    NewClassMask = ~OldClassMask & ((SIInstrFlags::P_INFINITY << 1) - 1);
+    if (AMDGPU::isInlinableIntLiteral(OldClassMask) &&
+        !AMDGPU::isInlinableIntLiteral(NewClassMask))
+      return false;
+    break;
+  }
+  default:
+    NewCmpOpc = TII->getInvertedVCmpOpcode(CmpMI->getOpcode());
+    if (NewCmpOpc == -1)
+      return false;
+    break;
+  }
+
+  // Every use of the condition must be a V_CNDMASK whose sources can be
+  // swapped. Count how many of them gain or lose a VGPR in src1. Ignore those
+  // with source modifiers, which have no VOP2 or VOPD form either way.
+  auto IsVGPR = [this](const MachineOperand &MO) {
+    return MO.isReg() && TRI->isVGPR(*MRI, MO.getReg());
+  };
+  SmallVector<MachineInstr *, 4> CndMasks;
+  int Gain = 0;
+  for (MachineOperand &Use : MRI->use_operands(CondReg)) {
+    MachineInstr &UseMI = *Use.getParent();
+    unsigned Opc = UseMI.getOpcode();
+    if (Opc != AMDGPU::V_CNDMASK_B32_e64 || Use.getSubReg() ||
+        &Use != TII->getNamedOperand(UseMI, AMDGPU::OpName::src2))
+      return false;
+    int Src0Idx = AMDGPU::getNamedOperandIdx(Opc, AMDGPU::OpName::src0);
+    int Src1Idx = AMDGPU::getNamedOperandIdx(Opc, AMDGPU::OpName::src1);
+    const MachineOperand &Src0 = UseMI.getOperand(Src0Idx);
+    const MachineOperand &Src1 = UseMI.getOperand(Src1Idx);
+    if (!TII->isLegalToSwap(UseMI, Src0Idx, Src1Idx))
+      return false;
+    if (!TII->hasModifiersSet(UseMI, AMDGPU::OpName::src0_modifiers) &&
+        !TII->hasModifiersSet(UseMI, AMDGPU::OpName::src1_modifiers))
+      Gain += IsVGPR(Src0) - IsVGPR(Src1);
+    CndMasks.push_back(&UseMI);
+  }
+  if (Gain <= 0)
+    return false;
+
+  LLVM_DEBUG(dbgs() << "Inverting " << *CmpMI);
+  if (ClassMask)
+    ClassMask->setImm(NewClassMask);
+  else
+    CmpMI->setDesc(TII->get(NewCmpOpc));
+
+  for (MachineInstr *CndMask : CndMasks) {
+    unsigned Opc = CndMask->getOpcode();
+    CndMask->swapOperands(AMDGPU::getNamedOperandIdx(Opc, AMDGPU::OpName::src0),
+                          AMDGPU::getNamedOperandIdx(Opc, AMDGPU::OpName::src1),
+                          MRI);
+    CndMask->swapOperands(
+        AMDGPU::getNamedOperandIdx(Opc, AMDGPU::OpName::src0_modifiers),
+        AMDGPU::getNamedOperandIdx(Opc, AMDGPU::OpName::src1_modifiers), MRI);
+    LLVM_DEBUG(dbgs() << "  and swapping sources of " << *CndMask);
+  }
+  ++NumCndMaskConditionsInverted;
+  return true;
+}
+
 bool SIShrinkInstructions::run(MachineFunction &MF) {
   MRI = &MF.getRegInfo();
   ST = &MF.getSubtarget<GCNSubtarget>();
@@ -1032,6 +1130,10 @@ bool SIShrinkInstructions::run(MachineFunction &MF) {
       Changed |= tryReplaceDeadSDST(MI);
       if (!TII->hasVALU32BitEncoding(MI.getOpcode()))
         continue;
+
+      if (!IsPostRA && MI.getOpcode() == AMDGPU::V_CNDMASK_B32_e64 &&
+          !TII->canShrink(MI, *MRI))
+        Changed |= tryInvertCndMaskCondition(MI);
 
       if (!TII->canShrink(MI, *MRI)) {
         // Try commuting the instruction and see if that enables us to shrink

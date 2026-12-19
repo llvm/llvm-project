@@ -69,10 +69,10 @@ define i32 @frexp_exp_select_isfinite_zero(float %x) {
 ; TOPOLOGICAL-NEXT:    s_wait_bvhcnt 0x0
 ; TOPOLOGICAL-NEXT:    s_wait_kmcnt 0x0
 ; TOPOLOGICAL-NEXT:    v_frexp_exp_i32_f32_e32 v1, v0
-; TOPOLOGICAL-NEXT:    v_cmp_class_f32_e64 s0, v0, 0x1f8
-; TOPOLOGICAL-NEXT:    s_wait_alu depctr_va_sdst(0)
-; TOPOLOGICAL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; TOPOLOGICAL-NEXT:    v_cndmask_b32_e64 v0, v1, 0, s0
+; TOPOLOGICAL-NEXT:    v_cmp_class_f32_e64 vcc_lo, v0, 0x207
+; TOPOLOGICAL-NEXT:    s_wait_alu depctr_va_vcc(0)
+; TOPOLOGICAL-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; TOPOLOGICAL-NEXT:    v_cndmask_b32_e32 v0, 0, v1, vcc_lo
 ; TOPOLOGICAL-NEXT:    s_setpc_b64 s[30:31]
   %frexp = call { float, i32 } @llvm.frexp.f32.i32(float %x)
   %exp = extractvalue { float, i32 } %frexp, 1

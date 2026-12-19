@@ -321,31 +321,18 @@ define amdgpu_ps float @bitop3_umax_and_not_v2(i32 %wi, i32 %v) {
 ; select(y >s x, 0, y & x), where x = ~(fshl & mask), y = sum ^ x
 ; x is shared across the XOR, AND, and signed compare feeding the select.
 define amdgpu_ps float @bitop3_fshl_select_shared(i32 %n, i32 %wi, i32 %sum) {
-; SDAG-LABEL: bitop3_fshl_select_shared:
-; SDAG:       ; %bb.0:
-; SDAG-NEXT:    v_alignbit_b32 v0, v0, v0, 18
-; SDAG-NEXT:    v_add_u32_e32 v1, 32, v1
-; SDAG-NEXT:    v_and_b32_e32 v0, v0, v1
-; SDAG-NEXT:    v_not_b32_e32 v1, v0
-; SDAG-NEXT:    v_xnor_b32_e32 v0, v0, v2
-; SDAG-NEXT:    v_and_b32_e32 v2, v0, v1
-; SDAG-NEXT:    v_cmp_le_i32_e32 vcc, v0, v1
-; SDAG-NEXT:    s_nop 1
-; SDAG-NEXT:    v_cndmask_b32_e32 v0, 0, v2, vcc
-; SDAG-NEXT:    ; return to shader part epilog
-;
-; GISEL-LABEL: bitop3_fshl_select_shared:
-; GISEL:       ; %bb.0:
-; GISEL-NEXT:    v_alignbit_b32 v0, v0, v0, 18
-; GISEL-NEXT:    v_add_u32_e32 v1, 32, v1
-; GISEL-NEXT:    v_and_b32_e32 v0, v0, v1
-; GISEL-NEXT:    v_not_b32_e32 v1, v0
-; GISEL-NEXT:    v_xnor_b32_e32 v0, v0, v2
-; GISEL-NEXT:    v_and_b32_e32 v2, v0, v1
-; GISEL-NEXT:    v_cmp_gt_i32_e32 vcc, v0, v1
-; GISEL-NEXT:    s_nop 1
-; GISEL-NEXT:    v_cndmask_b32_e64 v0, v2, 0, vcc
-; GISEL-NEXT:    ; return to shader part epilog
+; GCN-LABEL: bitop3_fshl_select_shared:
+; GCN:       ; %bb.0:
+; GCN-NEXT:    v_alignbit_b32 v0, v0, v0, 18
+; GCN-NEXT:    v_add_u32_e32 v1, 32, v1
+; GCN-NEXT:    v_and_b32_e32 v0, v0, v1
+; GCN-NEXT:    v_not_b32_e32 v1, v0
+; GCN-NEXT:    v_xnor_b32_e32 v0, v0, v2
+; GCN-NEXT:    v_and_b32_e32 v2, v0, v1
+; GCN-NEXT:    v_cmp_le_i32_e32 vcc, v0, v1
+; GCN-NEXT:    s_nop 1
+; GCN-NEXT:    v_cndmask_b32_e32 v0, 0, v2, vcc
+; GCN-NEXT:    ; return to shader part epilog
 ;
 ; O0-LABEL: bitop3_fshl_select_shared:
 ; O0:       ; %bb.0:
