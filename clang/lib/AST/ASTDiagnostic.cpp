@@ -1472,8 +1472,8 @@ class TemplateDiff {
                               const TemplateSpecializationType *&ToTST) {
     // Dependent template names have no TemplateDecl, so we cannot retrieve a
     // template parameter list to diff their arguments.
-    if (!FromTST->getTemplateName().getAsTemplateDecl(true) ||
-        !ToTST->getTemplateName().getAsTemplateDecl(true))
+    if (!FromTST->getTemplateName().getAsTemplateDecl(/*IgnoreDeduced=*/true) ||
+        !ToTST->getTemplateName().getAsTemplateDecl(/*IgnoreDeduced=*/true))
       return false;
 
     // Check the top templates if they are the same.
