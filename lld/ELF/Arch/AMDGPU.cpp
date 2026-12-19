@@ -35,10 +35,7 @@ public:
   RelExpr getRelExpr(RelType type, const Symbol &s,
                      const uint8_t *loc) const override;
   void scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
-                       unsigned shard);
-  void scanSection(InputSection &sec, unsigned shard) override {
-    elf::scanSection1(*this, sec, shard);
-  }
+                       unsigned shard) override;
   RelType getDynRel(RelType type) const override;
   int64_t getImplicitAddend(const uint8_t *buf, RelType type) const override;
 };

@@ -35,8 +35,7 @@ public:
   void writePlt(uint8_t *buf, const Symbol &sym,
                 uint64_t pltEntryAddr) const override;
   void scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
-                       unsigned shard);
-  void scanSection(InputSection &sec, unsigned shard) override;
+                       unsigned shard) override;
   RelExpr adjustGotPcExpr(RelType type, int64_t addend,
                           const uint8_t *loc) const override;
   bool relaxOnce(int pass) const override;
@@ -357,10 +356,6 @@ void SystemZ::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
     }
     rs.process(expr, type, offset, sym, addend);
   }
-}
-
-void SystemZ::scanSection(InputSection &sec, unsigned shard) {
-  elf::scanSection1(*this, sec, shard);
 }
 
 RelType SystemZ::getDynRel(RelType type) const {

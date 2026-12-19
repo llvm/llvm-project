@@ -37,8 +37,7 @@ public:
   void relocate(uint8_t *loc, const Relocation &rel,
                 uint64_t val) const override;
   void scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
-                       unsigned shard);
-  void scanSection(InputSection &sec, unsigned shard) override;
+                       unsigned shard) override;
   void relocateAlloc(InputSection &sec, uint8_t *buf) const override;
 
 private:
@@ -289,10 +288,6 @@ void X86::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
     }
     rs.process(expr, type, offset, sym, addend);
   }
-}
-
-void X86::scanSection(InputSection &sec, unsigned shard) {
-  elf::scanSection1(*this, sec, shard);
 }
 
 int64_t X86::getImplicitAddend(const uint8_t *buf, RelType type) const {
