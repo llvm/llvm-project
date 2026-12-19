@@ -789,6 +789,8 @@ def LLVM_InvokeOp
                    UnitAttr:$noreturn,
                    OptionalAttr<DictionaryAttr>:$default_func_attrs,
                    UnitAttr:$uniform_work_group_size,
+                   UnitAttr:$no_inline, UnitAttr:$always_inline,
+                   UnitAttr:$inline_hint,
                    UnitAttr:$strictfp,
                    VariadicOfVariadic<LLVM_Type,
                                       "op_bundle_sizes">:$op_bundle_operands,

@@ -3436,6 +3436,11 @@ LogicalResult ModuleImport::convertInvokeAttributes(llvm::InvokeInst *inst,
   op.setWillReturn(
       invokeAttrs.getFnAttr(llvm::Attribute::WillReturn).isValid());
   op.setNoreturn(invokeAttrs.getFnAttr(llvm::Attribute::NoReturn).isValid());
+  op.setNoInline(invokeAttrs.getFnAttr(llvm::Attribute::NoInline).isValid());
+  op.setAlwaysInline(
+      invokeAttrs.getFnAttr(llvm::Attribute::AlwaysInline).isValid());
+  op.setInlineHint(
+      invokeAttrs.getFnAttr(llvm::Attribute::InlineHint).isValid());
 
   // Only set the attribute when it does not match the default value.
   if (MemoryEffectsAttr memAttr =
