@@ -1069,9 +1069,20 @@ CGOpenMPRuntime::CGOpenMPRuntime(CodeGenModule &CGM)
 
   // The user forces the compiler to behave as if omp requires
   // unified_shared_memory was given.
-  if (CGM.getLangOpts().OpenMPForceUSM) {
-    HasRequiresUnifiedSharedMemory = true;
-    OMPBuilder.Config.setHasRequiresUnifiedSharedMemory(true);
+  if (CGM.getLangOpts().OpenMPForceUSM)
+    setRequiresUnifiedSharedMemory();
+}
+
+void CGOpenMPRuntime::setRequiresUnifiedSharedMemory() {
+  HasRequiresUnifiedSharedMemory = true;
+  OMPBuilder.Config.setHasRequiresUnifiedSharedMemory(true);
+  // Device code may then access host memory, which can be fine-grained or
+  // remote, with atomics.
+  if (CGM.getLangOpts().OpenMPIsTargetDevice) {
+    AtomicOptions AO = CGM.getAtomicOpts();
+    AO.setOption(AtomicOptionKind::FineGrainedMemory, true);
+    AO.setOption(AtomicOptionKind::RemoteMemory, true);
+    CGM.setAtomicOpts(AO);
   }
 }
 
@@ -11865,8 +11876,7 @@ void CGOpenMPRuntime::adjustTargetSpecificDataForLambdas(
 void CGOpenMPRuntime::processRequiresDirective(const OMPRequiresDecl *D) {
   for (const OMPClause *Clause : D->clauselists()) {
     if (Clause->getClauseKind() == OMPC_unified_shared_memory) {
-      HasRequiresUnifiedSharedMemory = true;
-      OMPBuilder.Config.setHasRequiresUnifiedSharedMemory(true);
+      setRequiresUnifiedSharedMemory();
     } else if (const auto *AC =
                    dyn_cast<OMPAtomicDefaultMemOrderClause>(Clause)) {
       switch (AC->getAtomicDefaultMemOrderKind()) {
