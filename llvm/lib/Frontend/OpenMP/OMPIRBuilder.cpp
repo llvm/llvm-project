@@ -7897,6 +7897,26 @@ OpenMPIRBuilder::fuseLoops(DebugLoc DL, ArrayRef<CanonicalLoopInfo *> Loops) {
   return fused;
 }
 
+CanonicalLoopInfo *OpenMPIRBuilder::reverseLoop(DebugLoc DL,
+                                                CanonicalLoopInfo *Loop) {
+  assert(Loop->isValid() && "Expecting a valid CanonicalLoopInfo");
+
+  // The body only executes for IV < TripCount, so neither subtraction can
+  // wrap.
+  Value *TripCount = Loop->getTripCount();
+  Loop->mapIndVar([&](Instruction *OldIV) -> Value * {
+    Builder.SetInsertPoint(Loop->getBody()->getFirstInsertionPt());
+    Builder.SetCurrentDebugLocation(DL);
+    Value *LastIter =
+        Builder.CreateSub(TripCount, ConstantInt::get(TripCount->getType(), 1),
+                          "omp_reverse.last", /*HasNUW=*/true);
+    return Builder.CreateSub(LastIter, OldIV, "omp_reverse.iv",
+                             /*HasNUW=*/true);
+  });
+
+  return Loop;
+}
+
 void OpenMPIRBuilder::addUnrollMetadata(CanonicalLoopInfo *Loop,
                                         ArrayRef<Metadata *> Properties) {
   assert(Loop->isValid() && "Expecting a valid CanonicalLoopInfo");

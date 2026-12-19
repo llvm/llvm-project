@@ -6396,6 +6396,30 @@ static LogicalResult applyFuse(omp::FuseOp op, llvm::IRBuilderBase &builder,
   return success();
 }
 
+/// Apply a `#pragma omp reverse` / `!$omp reverse` transformation using the
+/// OpenMPIRBuilder.
+static LogicalResult applyReverse(omp::ReverseOp op,
+                                  llvm::IRBuilderBase &builder,
+                                  LLVM::ModuleTranslation &moduleTranslation) {
+  llvm::OpenMPIRBuilder *ompBuilder = getOpenMPBuilder(moduleTranslation);
+  llvm::OpenMPIRBuilder::LocationDescription loc(builder);
+
+  Value applyee = op.getApplyees().front();
+  llvm::CanonicalLoopInfo *consBuilderCLI =
+      lookupOMPLoop(moduleTranslation, applyee);
+
+  llvm::CanonicalLoopInfo *reversedLoop =
+      ompBuilder->reverseLoop(loc.DL, consBuilderCLI);
+
+  // CLIs can only be consumed once
+  invalidateOmpLoop(moduleTranslation, applyee);
+
+  if (!op.getGeneratees().empty())
+    mapOmpLoop(moduleTranslation, op.getGeneratees().front(), reversedLoop);
+
+  return success();
+}
+
 /// Convert an Atomic Ordering attribute to llvm::AtomicOrdering.
 static llvm::AtomicOrdering
 convertAtomicOrdering(std::optional<omp::ClauseMemoryOrderKind> ao) {
@@ -12061,6 +12085,9 @@ LogicalResult OpenMPDialectLLVMIRTranslationInterface::convertOperation(
           })
           .Case([&](omp::FuseOp op) {
             return applyFuse(op, builder, moduleTranslation);
+          })
+          .Case([&](omp::ReverseOp op) {
+            return applyReverse(op, builder, moduleTranslation);
           })
           .Case([&](omp::TargetAllocMemOp) {
             return convertTargetAllocMemOp(*op, builder, moduleTranslation);
