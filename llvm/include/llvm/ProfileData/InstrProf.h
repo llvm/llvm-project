@@ -260,7 +260,8 @@ getParsedIRPGOName(StringRef IRPGOName);
 /// (returned by \c getIRPGOObjectName) for LLVM IR instrumentation and PGO
 /// function name (returned by \c getPGOFuncName) for front-end instrumentation.
 LLVM_ABI std::string getPGOFuncNameVarName(StringRef FuncName,
-                                           GlobalValue::LinkageTypes Linkage);
+                                           GlobalValue::LinkageTypes Linkage,
+                                           const Triple &TT);
 
 /// Create and return the global variable for function name used in PGO
 /// instrumentation. \c FuncName is the IRPGO function name (returned by

@@ -18,7 +18,10 @@
 
 #include "NVPTX.h"
 #include "NVPTXUtilities.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/IR/Function.h"
+#include "llvm/IR/GlobalAlias.h"
+#include "llvm/IR/GlobalValue.h"
 #include "llvm/IR/GlobalVariable.h"
 #include "llvm/IR/LegacyPassManager.h"
 #include "llvm/IR/Module.h"
@@ -53,10 +56,10 @@ static bool assignValidGlobalNames(Module &M) {
       Changed |= assignValidName(GV);
   }
 
-  // Do the same for local functions.
-  for (Function &F : M.functions())
-    if (F.hasLocalLinkage())
-      Changed |= assignValidName(F);
+  // Do the same for local functions and aliases.
+  for (GlobalValue &GV : concat<GlobalValue>(M.functions(), M.aliases()))
+    if (GV.hasLocalLinkage())
+      Changed |= assignValidName(GV);
 
   return Changed;
 }
