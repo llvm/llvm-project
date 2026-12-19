@@ -5237,6 +5237,11 @@ LegalizerHelper::lower(MachineInstr &MI, unsigned TypeIdx, LLT LowerHintTy) {
   case G_SMULFIXSAT:
   case G_UMULFIXSAT:
     return lowerMulfix(MI);
+  case G_SDIVFIX:
+  case G_UDIVFIX:
+  case G_SDIVFIXSAT:
+  case G_UDIVFIXSAT:
+    return lowerDivfix(MI);
   case G_DEBUGTRAP:
   case G_UBSANTRAP:
     MIRBuilder.buildTrap().setMIFlags(MI.getFlags());
@@ -11297,6 +11302,118 @@ LegalizerHelper::LegalizeResult LegalizerHelper::lowerMulfix(MachineInstr &MI) {
     MIRBuilder.buildTruncSSatS(Dst, Shift);
   else
     MIRBuilder.buildTruncUSatU(Dst, Shift);
+
+  MI.eraseFromParent();
+  return Legalized;
+}
+
+Register LegalizerHelper::buildFloorSDiv(const DstOp &Dst, Register LHS,
+                                         Register RHS) {
+  LLT Ty = MRI.getType(LHS);
+  LLT BoolTy = Ty.changeElementType(LLT::integer(1));
+
+  Register Quot, Rem;
+  if (LI.isLegalOrCustom({TargetOpcode::G_SDIVREM, {Ty}})) {
+    auto DivRem = MIRBuilder.buildSDivRem(Ty, Ty, LHS, RHS);
+    Quot = DivRem.getReg(0);
+    Rem = DivRem.getReg(1);
+  } else {
+    Quot = MIRBuilder.buildSDiv(Ty, LHS, RHS).getReg(0);
+    Rem = MIRBuilder.buildSRem(Ty, LHS, RHS).getReg(0);
+  }
+
+  // If the quotient is negative and the remainder is nonzero, subtract 1 to
+  // round towards negative infinity.
+  auto Zero = MIRBuilder.buildConstant(Ty, 0);
+  auto RemNonZero = MIRBuilder.buildICmp(CmpInst::ICMP_NE, BoolTy, Rem, Zero);
+  auto LHSNeg = MIRBuilder.buildICmp(CmpInst::ICMP_SLT, BoolTy, LHS, Zero);
+  auto RHSNeg = MIRBuilder.buildICmp(CmpInst::ICMP_SLT, BoolTy, RHS, Zero);
+  auto QuotNeg = MIRBuilder.buildXor(BoolTy, LHSNeg, RHSNeg);
+  auto NeedsAdjust = MIRBuilder.buildAnd(BoolTy, RemNonZero, QuotNeg);
+  auto One = MIRBuilder.buildConstant(Ty, 1);
+  auto QuotMinusOne = MIRBuilder.buildSub(Ty, Quot, One);
+  return MIRBuilder.buildSelect(Dst, NeedsAdjust, QuotMinusOne, Quot).getReg(0);
+}
+
+LegalizerHelper::LegalizeResult LegalizerHelper::lowerDivfix(MachineInstr &MI) {
+  unsigned OpCode = MI.getOpcode();
+  assert((OpCode == TargetOpcode::G_SDIVFIX ||
+          OpCode == TargetOpcode::G_UDIVFIX ||
+          OpCode == TargetOpcode::G_SDIVFIXSAT ||
+          OpCode == TargetOpcode::G_UDIVFIXSAT) &&
+         "Operator must be either G_SDIVFIX[SAT] or G_UDIVFIX[SAT]!");
+  auto [Dst, LHS, RHS] = MI.getFirst3Regs();
+  LLT Ty = MRI.getType(Dst);
+  unsigned Scale = MI.getOperand(3).getImm();
+
+  bool Saturating = (OpCode == TargetOpcode::G_SDIVFIXSAT ||
+                     OpCode == TargetOpcode::G_UDIVFIXSAT);
+  bool IsSigned = (OpCode == TargetOpcode::G_SDIVFIX ||
+                   OpCode == TargetOpcode::G_SDIVFIXSAT);
+
+  unsigned LHSLead = 0, RHSTrail = 0;
+  if (VT) {
+    LHSLead = IsSigned ? VT->computeNumSignBits(LHS) - 1
+                       : VT->getKnownBits(LHS).countMinLeadingZeros();
+    // LHS must be shifted by less than the bit width.
+    LHSLead = std::min(LHSLead, Ty.getScalarSizeInBits() - 1);
+    RHSTrail = VT->getKnownBits(RHS).countMinTrailingZeros();
+  }
+
+  // If LHS and RHS have enough known zero/sign bits,
+  // we can divide in the original type without widening.
+  if (LHSLead + RHSTrail >= Scale + (IsSigned && Saturating)) {
+    unsigned LHSShift = std::min(LHSLead, Scale);
+    unsigned RHSShift = Scale - LHSShift;
+
+    Register L = LHS, R = RHS;
+    if (LHSShift) {
+      auto ShiftAmt = MIRBuilder.buildConstant(Ty, LHSShift);
+      L = MIRBuilder.buildShl(Ty, LHS, ShiftAmt).getReg(0);
+    }
+    if (RHSShift) {
+      auto ShiftAmt = MIRBuilder.buildConstant(Ty, RHSShift);
+      R = IsSigned ? MIRBuilder.buildAShr(Ty, RHS, ShiftAmt).getReg(0)
+                   : MIRBuilder.buildLShr(Ty, RHS, ShiftAmt).getReg(0);
+    }
+
+    if (IsSigned)
+      buildFloorSDiv(Dst, L, R);
+    else
+      MIRBuilder.buildUDiv(Dst, L, R);
+
+    MI.eraseFromParent();
+    return Legalized;
+  }
+
+  // Otherwise, widen to twice the width.
+  LLT WideTy = Ty.changeElementSize(Ty.getScalarSizeInBits() * 2);
+  Register WideLHS, WideRHS;
+  if (IsSigned) {
+    WideLHS = MIRBuilder.buildSExt(WideTy, LHS).getReg(0);
+    WideRHS = MIRBuilder.buildSExt(WideTy, RHS).getReg(0);
+  } else {
+    WideLHS = MIRBuilder.buildZExt(WideTy, LHS).getReg(0);
+    WideRHS = MIRBuilder.buildZExt(WideTy, RHS).getReg(0);
+  }
+
+  if (Scale) {
+    auto ShiftAmt = MIRBuilder.buildConstant(WideTy, Scale);
+    WideLHS = MIRBuilder.buildShl(WideTy, WideLHS, ShiftAmt).getReg(0);
+  }
+
+  Register Quot;
+  if (IsSigned)
+    Quot = buildFloorSDiv(WideTy, WideLHS, WideRHS);
+  else
+    Quot = MIRBuilder.buildUDiv(WideTy, WideLHS, WideRHS).getReg(0);
+
+  if (!Saturating)
+    MIRBuilder.buildTrunc(Dst, Quot);
+  else if (IsSigned)
+    MIRBuilder.buildTruncSSatS(Dst, Quot);
+  else
+    MIRBuilder.buildTruncUSatU(Dst, Quot);
 
   MI.eraseFromParent();
   return Legalized;

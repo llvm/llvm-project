@@ -1923,11 +1923,38 @@ public:
     return buildInstr(TargetOpcode::G_SMULH, {Dst}, {Src0, Src1}, Flags);
   }
 
+  /// Build and insert \p Res = G_SDIV \p Op0, \p Op1
+  MachineInstrBuilder buildSDiv(const DstOp &Dst, const SrcOp &Src0,
+                                const SrcOp &Src1,
+                                std::optional<unsigned> Flags = std::nullopt) {
+    return buildInstr(TargetOpcode::G_SDIV, {Dst}, {Src0, Src1}, Flags);
+  }
+
+  /// Build and insert \p Res = G_UDIV \p Op0, \p Op1
+  MachineInstrBuilder buildUDiv(const DstOp &Dst, const SrcOp &Src0,
+                                const SrcOp &Src1,
+                                std::optional<unsigned> Flags = std::nullopt) {
+    return buildInstr(TargetOpcode::G_UDIV, {Dst}, {Src0, Src1}, Flags);
+  }
+
+  /// Build and insert \p Res = G_SREM \p Op0, \p Op1
+  MachineInstrBuilder buildSRem(const DstOp &Dst, const SrcOp &Src0,
+                                const SrcOp &Src1,
+                                std::optional<unsigned> Flags = std::nullopt) {
+    return buildInstr(TargetOpcode::G_SREM, {Dst}, {Src0, Src1}, Flags);
+  }
+
   /// Build and insert \p Res = G_UREM \p Op0, \p Op1
   MachineInstrBuilder buildURem(const DstOp &Dst, const SrcOp &Src0,
                                 const SrcOp &Src1,
                                 std::optional<unsigned> Flags = std::nullopt) {
     return buildInstr(TargetOpcode::G_UREM, {Dst}, {Src0, Src1}, Flags);
+  }
+
+  /// Build and insert \p Quot, \p Rem = G_SDIVREM \p Op0, \p Op1
+  MachineInstrBuilder buildSDivRem(const DstOp &Quot, const DstOp &Rem,
+                                   const SrcOp &Src0, const SrcOp &Src1) {
+    return buildInstr(TargetOpcode::G_SDIVREM, {Quot, Rem}, {Src0, Src1});
   }
 
   MachineInstrBuilder buildFMul(const DstOp &Dst, const SrcOp &Src0,

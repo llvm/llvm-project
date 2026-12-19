@@ -310,6 +310,9 @@ private:
                          ArrayRef<Register> Src1Regs,
                          ArrayRef<Register> Src2Regs, LLT NarrowTy);
 
+  /// Emit \p LHS / \p RHS to \p Dst rounded toward negative infinity.
+  Register buildFloorSDiv(const DstOp &Dst, Register LHS, Register RHS);
+
   void changeOpcode(MachineInstr &MI, unsigned NewOpcode);
 
   LegalizeResult tryNarrowPow2Reduction(MachineInstr &MI, Register SrcReg,
@@ -599,6 +602,7 @@ public:
                                             unsigned MaxLen = 0);
   LLVM_ABI LegalizeResult lowerVAArg(MachineInstr &MI);
   LLVM_ABI LegalizeResult lowerMulfix(MachineInstr &MI);
+  LLVM_ABI LegalizeResult lowerDivfix(MachineInstr &MI);
 };
 
 } // End namespace llvm.
