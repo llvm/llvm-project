@@ -88,6 +88,22 @@ inline const char* __get_locale_encoding(__locale_t __loc) { return ::nl_langinf
 //
 
 struct __ctype_base {
+#ifdef _LIBCPP_LIBC_PICOLIBC
+  // Same type as Picolibc's _ctype_wide array in picolibc/libc/include/ctype.h.
+  using mask                         = short;
+  using __regex_mask _LIBCPP_NODEBUG = mask;
+  static const mask space            = __CTYPE_SPACE;
+  static const mask print            = __CTYPE_PUNCT | __CTYPE_UPPER | __CTYPE_LOWER | __CTYPE_DIGIT | __CTYPE_BLANK;
+  static const mask cntrl            = __CTYPE_CNTRL;
+  static const mask upper            = __CTYPE_UPPER;
+  static const mask lower            = __CTYPE_LOWER;
+  static const mask alpha            = __CTYPE_UPPER | __CTYPE_LOWER;
+  static const mask digit            = __CTYPE_DIGIT;
+  static const mask punct            = __CTYPE_PUNCT;
+  static const mask xdigit           = __CTYPE_HEX | __CTYPE_DIGIT;
+  static const mask blank            = __CTYPE_BLANK | __CTYPE_TAB;
+  static const __regex_mask __regex_word = 0x200;
+#else
   // Same type as Newlib's _ctype_ array in newlib/libc/include/ctype.h.
   using mask                         = char;
   using __regex_mask _LIBCPP_NODEBUG = uint16_t;
@@ -105,6 +121,7 @@ struct __ctype_base {
   static const mask blank  = static_cast<mask>(_B);
   // mask is already fully saturated, use a different type in regex_type_traits.
   static const __regex_mask __regex_word = 0x100;
+#endif
 #define _LIBCPP_CTYPE_MASK_IS_COMPOSITE_PRINT
 #define _LIBCPP_CTYPE_MASK_IS_COMPOSITE_ALPHA
 #define _LIBCPP_CTYPE_MASK_IS_COMPOSITE_XDIGIT
@@ -112,8 +129,15 @@ struct __ctype_base {
 
 #ifdef _LIBCPP_BUILDING_LIBRARY
 inline const __ctype_base::mask* __classic_table() noexcept {
+#  if _LIBCPP_LIBC_PICOLIBC
+  // Picolibc has a 257-entry table in ctype_wide.c, where char(0) starts at [1].
+  // Picolibc also includes Newlib's _ctype_ table, but _ctype_wide is intended
+  // for use with C++.
+  return _ctype_wide + 1;
+#  else
   // Newlib has a 257-entry table in ctype_.c, where (char)0 starts at [1].
   return _ctype_ + 1;
+#  endif
 }
 #endif
 
