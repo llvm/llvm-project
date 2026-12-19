@@ -400,7 +400,9 @@ def ZnVer4PfmCounters : ProcPfmCounters {
     PfmIssueCounter<"Zn4Divider", "div_op_count">,
     PfmIssueCounter<"Zn4AGU", "ls_dispatch:ld_st_dispatch + ls_dispatch:ld_dispatch + ls_dispatch:store_dispatch">
   ];
-  let ValidationCounters = DefaultAMDPfmValidationCounters;
+  let ValidationCounters = !listconcat(
+      DefaultAMDPfmValidationCounters,
+      [PfmValidationCounter<SMTContention, "DISPATCH_STALLS_1:SMT_CONTENTION">]);
 }
 def : PfmCountersBinding<"znver4", ZnVer4PfmCounters>;
 def : PfmCountersBinding<"znver5", ZnVer4PfmCounters>;
