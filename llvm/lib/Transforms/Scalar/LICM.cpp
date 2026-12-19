@@ -2185,7 +2185,23 @@ static bool pointerInvalidatedByLoop(const SinkAndHoistDependencies &Deps,
     // if the memory loaded is the phi node
 
     BatchAAResults BAA(MSSA->getAA(), &Deps.EEA);
-    MemoryAccess *Source = getClobberingMemoryAccess(*MSSA, BAA, Flags, MU);
+    MemoryAccess *Source;
+
+    if (InvariantGroup) {
+      if (Flags.tooManyClobberingCalls())
+        return true;
+
+      // Invariant group metadata guarantees equality between annotated
+      // accesses, but does not guarantee that memory contains the same
+      // value at the hoisting destination.
+      Source = MSSA->getWalker()->getClobberingMemoryAccess(
+          MU->getDefiningAccess(), MemoryLocation::get(cast<LoadInst>(&I)),
+          BAA);
+      Flags.incrementClobberingCalls();
+    } else {
+      Source = getClobberingMemoryAccess(*MSSA, BAA, Flags, MU);
+    }
+
     return !MSSA->isLiveOnEntryDef(Source) &&
            CurLoop->contains(Source->getBlock()) &&
            !(InvariantGroup && Source->getBlock() == CurLoop->getHeader() && isa<MemoryPhi>(Source));
