@@ -459,6 +459,11 @@ private:
   /// Is the register \p Reg a non-allocatable physical register?
   bool isNAPhysCopy(Register Reg);
 
+  /// Drop tracked non-allocatable copies that overlap \p Reg.
+  void
+  invalidateNAPhysCopies(Register Reg, MachineInstr &MI,
+                         DenseMap<Register, MachineInstr *> &NAPhysToVirtMIs);
+
   /// If copy instruction \p MI is a non-allocatable virtual<->physical
   /// register copy, track it in the \p NAPhysToVirtMIs map. If this
   /// non-allocatable physical register was previously copied to a virtual
@@ -1558,6 +1563,19 @@ bool PeepholeOptimizer::isNAPhysCopy(Register Reg) {
   return Reg.isPhysical() && !MRI->isAllocatable(Reg);
 }
 
+void PeepholeOptimizer::invalidateNAPhysCopies(
+    Register Reg, MachineInstr &MI,
+    DenseMap<Register, MachineInstr *> &NAPhysToVirtMIs) {
+  if (!Reg.isPhysical())
+    return;
+  NAPhysToVirtMIs.remove_if([&](const auto &RegMI) {
+    if (!TRI->regsOverlap(Reg, RegMI.first))
+      return false;
+    LLVM_DEBUG(dbgs() << "NAPhysCopy: invalidating because of " << MI);
+    return true;
+  });
+}
+
 bool PeepholeOptimizer::foldRedundantNAPhysCopy(
     MachineInstr &MI, DenseMap<Register, MachineInstr *> &NAPhysToVirtMIs) {
   assert(MI.isCopy() && "expected a COPY machine instruction");
@@ -1575,34 +1593,24 @@ bool PeepholeOptimizer::foldRedundantNAPhysCopy(
     return false;
   }
 
-  if (!(SrcReg.isVirtual() && isNAPhysCopy(DstReg)))
-    return false;
-
   // $physreg = COPY %vreg
-  auto PrevCopy = NAPhysToVirtMIs.find(DstReg);
-  if (PrevCopy == NAPhysToVirtMIs.end()) {
-    // We can't remove the copy: there was an intervening clobber of the
-    // non-allocatable physical register after the copy to virtual.
-    LLVM_DEBUG(dbgs() << "NAPhysCopy: intervening clobber forbids erasing "
-                      << MI);
-    return false;
+  if (SrcReg.isVirtual() && isNAPhysCopy(DstReg)) {
+    auto PrevCopy = NAPhysToVirtMIs.find(DstReg);
+    if (PrevCopy != NAPhysToVirtMIs.end() &&
+        PrevCopy->second->getOperand(0).getReg() == SrcReg) {
+      LLVM_DEBUG(dbgs() << "NAPhysCopy: erasing " << MI);
+      ++NumNAPhysCopies;
+      return true;
+    }
+    if (PrevCopy == NAPhysToVirtMIs.end())
+      LLVM_DEBUG(dbgs() << "NAPhysCopy: intervening clobber forbids erasing "
+                        << MI);
+    else
+      LLVM_DEBUG(dbgs() << "NAPhysCopy: missed opportunity " << MI);
   }
 
-  Register PrevDstReg = PrevCopy->second->getOperand(0).getReg();
-  if (PrevDstReg == SrcReg) {
-    // Remove the virt->phys copy: we saw the virtual register definition, and
-    // the non-allocatable physical register's state hasn't changed since then.
-    LLVM_DEBUG(dbgs() << "NAPhysCopy: erasing " << MI);
-    ++NumNAPhysCopies;
-    return true;
-  }
-
-  // Potential missed optimization opportunity: we saw a different virtual
-  // register get a copy of the non-allocatable physical register, and we only
-  // track one such copy. Avoid getting confused by this new non-allocatable
-  // physical register definition, and remove it from the tracked copies.
-  LLVM_DEBUG(dbgs() << "NAPhysCopy: missed opportunity " << MI);
-  NAPhysToVirtMIs.erase(PrevCopy);
+  if (DstReg.isPhysical())
+    invalidateNAPhysCopies(DstReg, MI, NAPhysToVirtMIs);
   return false;
 }
 
@@ -1804,18 +1812,10 @@ bool PeepholeOptimizer::run(MachineFunction &MF) {
       if (!MI->isCopy()) {
         for (const MachineOperand &MO : MI->operands()) {
           // Visit all operands: definitions can be implicit or explicit.
-          if (MO.isReg()) {
-            Register Reg = MO.getReg();
-            if (MO.isDef() && isNAPhysCopy(Reg)) {
-              const auto &Def = NAPhysToVirtMIs.find(Reg);
-              if (Def != NAPhysToVirtMIs.end()) {
-                // A new definition of the non-allocatable physical register
-                // invalidates previous copies.
-                LLVM_DEBUG(dbgs()
-                           << "NAPhysCopy: invalidating because of " << *MI);
-                NAPhysToVirtMIs.erase(Def);
-              }
-            }
+          if (MO.isReg() && MO.isDef()) {
+            // $esp and $rsp are different regs, but a def of one clobbers the
+            // other.
+            invalidateNAPhysCopies(MO.getReg(), *MI, NAPhysToVirtMIs);
           } else if (MO.isRegMask()) {
             const uint32_t *RegMask = MO.getRegMask();
             NAPhysToVirtMIs.remove_if([&](const auto &RegMI) {
