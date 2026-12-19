@@ -230,3 +230,10 @@ struct on_void_ty {
   // expected-error@+1{{field has incomplete type 'void'}}
   void wrong_ty __counted_by_or_null(count);
 };
+
+struct on_pointer_decl_spec_pos {
+  int n;
+  __counted_by_or_null(n) int *before;
+  // immediate-error@+1{{'counted_by_or_null' only applies to pointers}}
+  int __counted_by_or_null(n) *after;
+};
