@@ -16,7 +16,6 @@
 
 #include "llvm/ADT/PointerUnion.h"
 #include "llvm/CodeGen/LiveIntervals.h"
-#include "llvm/CodeGen/LiveRangeEdit.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
@@ -87,11 +86,15 @@ namespace llvm {
 /// Throughout its lifetime, the rematerializer tracks new registers it creates
 /// (which are rematerializable by construction) and their relations to other
 /// registers. It performs DAG and live interval updates immediately on
-/// rematerialization and/or user transfer. Importantly, missing dead flags on
-/// partial definitions of unrematerializable registers can yield dead
-/// definitions when rematerializing their users. They are deleted to preserve
-/// live interval validity. These deletions can cascade to other
-/// (un)rematerializable registers that also become dead as a result.
+/// rematerialization and/or user transfer. Rematerializations never delete
+/// unrematerializable instructions; during analysis, the rematerializer moves
+/// definitions of unrematerializable dependencies whose value is never read
+/// (but which the live interval does not yet reflect as dead) to fresh
+/// registers, so that these definitions cannot be revealed as dead when
+/// rematerializations shrink the dependency's live interval. Registers that
+/// depend on unrematerializable registers whose unread values cannot be
+/// removed this way (tied definitions and PHI values) are not
+/// rematerializable.
 ///
 /// In its nomenclature, the rematerializer differentiates between "original
 /// registers" (registers that were present when it analyzed the function) and
@@ -100,9 +103,6 @@ namespace llvm {
 /// rematerialized from (transitivity applies; a rematerialization and all of
 /// its own rematerializations have the same origin). Semantically, only
 /// original registers have rematerializations.
-///
-/// Dealing with sub-registers is complicated, we have to handle dead-defs,
-/// undef flags, and connected components
 class Rematerializer {
 public:
   /// Index type for rematerializable registers.
@@ -206,12 +206,6 @@ public:
     rematerializerNoteRegWillBeDeleted(const Rematerializer &Remater,
                                        RegisterIdx RegIdx) {}
 
-    /// Called just before unrematerializable instruction \p MI is deleted from
-    /// the MIR because it has become a dead definition.
-    virtual void
-    rematerializerNoteMIWillBeDeleted(const Rematerializer &Remater,
-                                      MachineInstr &MI) {}
-
     virtual ~Listener() = default;
 
   private:
@@ -242,6 +236,8 @@ public:
 
   /// Goes through the whole MF and identifies all rematerializable registers.
   /// Returns whether there is any rematerializable register in regions.
+  /// Definitions of unrematerializable dependencies whose value is never read
+  /// are moved to fresh registers.
   LLVM_ABI bool analyze();
 
   /// Adds a new listener to the rematerializer.
@@ -266,14 +262,6 @@ public:
   };
   ArrayRef<Reg> getRegs() const { return Regs; };
   unsigned getNumRegs() const { return Regs.size(); };
-
-  /// Determines whether register \p RegIdx fully disappeared from the MIR. This
-  /// may happen when it was only used by instructions which became dead during
-  /// the rematerializer's lifetime.
-  bool isPermanentlyDead(RegisterIdx RegIdx) const {
-    RegisterIdx OrigIdx = getOriginOrSelf(RegIdx);
-    return !getReg(OrigIdx).isAlive() && !Rematerializations.contains(OrigIdx);
-  }
 
   const RegionBoundaries &getRegion(RegisterIdx RegionIdx) const {
     assert(RegionIdx < Regions.size() && "out of bounds");
@@ -468,12 +456,6 @@ public:
             std::optional<unsigned> UseRegion = std::nullopt) const;
 
 private:
-  struct LLVM_ABI DeadDefDelegate : LiveRangeEdit::Delegate {
-    Rematerializer &Remater;
-    DeadDefDelegate(Rematerializer &Remater) : Remater(Remater) {}
-    void LRE_WillEraseInstruction(MachineInstr *MI) override;
-  };
-
   MachineRegisterInfo &MRI;
   LiveIntervals &LIS;
   const TargetInstrInfo &TII;
@@ -488,11 +470,6 @@ private:
   void noteRegWillBeDeleted(RegisterIdx RegIdx) const {
     for (Listener *Listen : Listeners)
       Listen->rematerializerNoteRegWillBeDeleted(*this, RegIdx);
-  }
-
-  void noteMIWillBeDeleted(MachineInstr &MI) const {
-    for (Listener *Listen : Listeners)
-      Listen->rematerializerNoteMIWillBeDeleted(*this, MI);
   }
 
   /// Rematerializable registers identified since the rematerializer's creation,
@@ -532,8 +509,6 @@ private:
     MachineBasicBlock *MBB = nullptr;
     /// Index of previous region in the block, if any.
     unsigned Prev = NoRegion;
-    /// Index of next region in the block, if any.
-    unsigned Next = NoRegion;
 
     RematRegion(RegionBoundaries &Bounds) : Bounds(Bounds) {}
   };
@@ -545,12 +520,6 @@ private:
   /// old bound. Returns the index of the earliest region whose bounds changed.
   unsigned changeRegionBegin(unsigned RegionIdx,
                              MachineBasicBlock::iterator NewBound);
-
-  /// Changes the ending of region \p RegionIdx to \p NewBound. This also
-  /// updates the next region(s) in the same block when they share the same
-  /// old bound. Returns the index of the latest region whose bounds changed.
-  unsigned changeRegionEnd(unsigned RegionIdx,
-                           MachineBasicBlock::iterator NewBound);
 
   /// Common post-processing step after creating a new register \p RematRegIdx
   /// at \p InsertPos based on register \p ModelRegIdx.
@@ -577,19 +546,28 @@ private:
   /// registers in its dependency DAG that no longer have users as a result.
   void shrinkToUses(RegisterIdx RegIdx);
 
-  /// Shrinks the live interval of unrematerializable register \p Reg to its
-  /// current uses. The interval is split if necessary, creating new
-  /// unrematerializable registers and updating register dependencies as needed.
-  void shrinkToUsesUnremat(Register Reg);
-
   /// During the analysis phase, creates a \ref Rematerializer::Reg object for
   /// virtual register \p VirtRegIdx if it is rematerializable. \p MIRegion maps
   /// all MIs to their parent region. Set bits in \p SeenRegs indicate virtual
-  /// register indices that have already been visited.
+  /// register indices that have already been visited. Set bits in \p
+  /// ValidUnrematDeps and \p InvalidUnrematDeps indicate indices of
+  /// unrematerializable registers that have been determined to be,
+  /// respectively, valid and invalid dependencies.
   void
   addRegIfRematerializable(unsigned VirtRegIdx,
                            const DenseMap<MachineInstr *, unsigned> &MIRegion,
-                           BitVector &SeenRegs);
+                           BitVector &SeenRegs, BitVector &ValidUnrematDeps,
+                           BitVector &InvalidUnrematDeps);
+
+  /// During the analysis phase, checks which definitions of unrematerializable
+  /// register \p Reg can be revealed as dead when its live interval is shrunk
+  /// after rematerializations. This can happen when liveness flags on
+  /// sub-register definitions are updated without updating the main range.
+  /// Returns whether all unread definitions can be renamed and the register
+  /// interval's safely recomputed, in which case definitions which need to be
+  /// renamed are added to \p UnreadDefs.
+  bool canRenameUnreadDefs(Register Reg,
+                           SmallVector<MachineInstr *, 1> &UnreadDefs) const;
 
   /// Determines whether \p MI is considered rematerializable. This further
   /// restricts constraints imposed by the TII on rematerializable instructions,
@@ -625,9 +603,6 @@ public:
 
   void rematerializerNoteRegWillBeDeleted(const Rematerializer &Remater,
                                           RegisterIdx RegIdx) override;
-
-  void rematerializerNoteMIWillBeDeleted(const Rematerializer &Remater,
-                                         MachineInstr &MI) override;
 
 private:
   struct DeadReg {
@@ -682,8 +657,8 @@ private:
 
   /// Switches all positions that point to \p MI to \p It in the \ref Positions
   /// vector, and updates \ref PosToIdx accordingly. This is used when it
-  /// becomes known that \p MI is about to be permanently deleted from the MIR
-  /// and thus becomes an invalid re-creation position.
+  /// becomes known that \p MI is about to be deleted from the MIR and thus
+  /// becomes an invalid re-creation position.
   void invalidatePosition(MachineInstr *MI, MachineBasicBlock::iterator It);
 };
 
