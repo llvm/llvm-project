@@ -69,12 +69,26 @@ SmallVector<Value> x86::avx512::MaskCompressOp::getIntrinsicOperands(
   return SmallVector<Value>{adaptor.getA(), src, adaptor.getK()};
 }
 
+SmallVector<Value> x86::avx512::MaskRndScaleOp::getIntrinsicOperands(
+    ArrayRef<Value> operands, const LLVMTypeConverter &typeConverter,
+    RewriterBase &rewriter) {
+  Location loc = getLoc();
+  Adaptor adaptor(operands, *this);
+  Type i32 = rewriter.getI32Type();
+  // The intrinsic takes the input before the pass-through value.
+  return {adaptor.getA(),
+          LLVM::ConstantOp::create(rewriter, loc, i32, getKAttr()),
+          adaptor.getSrc(), adaptor.getImm(),
+          LLVM::ConstantOp::create(rewriter, loc, i32, getRoundingAttr())};
+}
+
 SmallVector<Value> x86::avx512::MaskScaleFOp::getIntrinsicOperands(
     ArrayRef<Value> operands, const LLVMTypeConverter &typeConverter,
     RewriterBase &rewriter) {
   Adaptor adaptor(operands, *this);
   return {adaptor.getA(), adaptor.getB(), adaptor.getSrc(), adaptor.getK(),
-          adaptor.getRounding()};
+          LLVM::ConstantOp::create(rewriter, getLoc(), rewriter.getI32Type(),
+                                   getRoundingAttr())};
 }
 
 SmallVector<Value>

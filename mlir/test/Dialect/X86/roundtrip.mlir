@@ -1,24 +1,24 @@
 // RUN: mlir-opt -verify-diagnostics %s | mlir-opt | FileCheck %s
 
 // CHECK-LABEL: func @avx512_mask_rndscale
-func.func @avx512_mask_rndscale(%a: vector<16xf32>, %b: vector<8xf64>, %i32: i32, %i16: i16, %i8: i8)
+func.func @avx512_mask_rndscale(%a: vector<16xf32>, %b: vector<8xf64>, %i16: i16, %i8: i8)
   -> (vector<16xf32>, vector<8xf64>)
 {
-  // CHECK: x86.avx512.mask.rndscale {{.*}}: vector<16xf32>
-  %0 = x86.avx512.mask.rndscale %a, %i32, %a, %i16, %i32 : vector<16xf32>
-  // CHECK: x86.avx512.mask.rndscale {{.*}}: vector<8xf64>
-  %1 = x86.avx512.mask.rndscale %b, %i32, %b, %i8, %i32 : vector<8xf64>
+  // CHECK: x86.avx512.mask.rndscale %{{.*}}, 15, %{{.*}}, %{{.*}} : vector<16xf32>
+  %0 = x86.avx512.mask.rndscale %a, 15, %a, %i16, 4 : vector<16xf32>
+  // CHECK: x86.avx512.mask.rndscale %{{.*}}, 1, %{{.*}}, %{{.*}}, 8 : vector<8xf64>
+  %1 = x86.avx512.mask.rndscale %b, 1, %b, %i8, 8 : vector<8xf64>
   return %0, %1: vector<16xf32>, vector<8xf64>
 }
 
 // CHECK-LABEL: func @avx512_scalef
-func.func @avx512_scalef(%a: vector<16xf32>, %b: vector<8xf64>, %i32: i32, %i16: i16, %i8: i8)
+func.func @avx512_scalef(%a: vector<16xf32>, %b: vector<8xf64>, %i16: i16, %i8: i8)
   -> (vector<16xf32>, vector<8xf64>)
 {
-  // CHECK: x86.avx512.mask.scalef {{.*}}: vector<16xf32>
-  %0 = x86.avx512.mask.scalef %a, %a, %a, %i16, %i32: vector<16xf32>
-  // CHECK: x86.avx512.mask.scalef {{.*}}: vector<8xf64>
-  %1 = x86.avx512.mask.scalef %b, %b, %b, %i8, %i32 : vector<8xf64>
+  // CHECK: x86.avx512.mask.scalef %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}} : vector<16xf32>
+  %0 = x86.avx512.mask.scalef %a, %a, %a, %i16 : vector<16xf32>
+  // CHECK: x86.avx512.mask.scalef %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, 9 : vector<8xf64>
+  %1 = x86.avx512.mask.scalef %b, %b, %b, %i8, 9 : vector<8xf64>
   return %0, %1: vector<16xf32>, vector<8xf64>
 }
 
