@@ -7308,6 +7308,43 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
   }
   }
 
+  // AIX libc does not provide the fortified *_chk functions. Any call to one of
+  // these builtins that was not folded above is lowered to the plain library
+  // function (e.g. strcpy) with the trailing object-size argument dropped; no
+  // runtime check is performed.
+  if (getTarget().getTriple().isOSAIX()) {
+    switch (BuiltinID) {
+    case Builtin::BI__builtin___memccpy_chk:
+    case Builtin::BI__builtin___memcpy_chk:
+    case Builtin::BI__builtin___memmove_chk:
+    case Builtin::BI__builtin___memset_chk:
+    case Builtin::BI__builtin___stpcpy_chk:
+    case Builtin::BI__builtin___stpncpy_chk:
+    case Builtin::BI__builtin___strcat_chk:
+    case Builtin::BI__builtin___strcpy_chk:
+    case Builtin::BI__builtin___strncat_chk:
+    case Builtin::BI__builtin___strncpy_chk: {
+      // The builtin is named "__builtin___<name>_chk"; recover "<name>".
+      // getName() returns a std::string by value, so keep it alive.
+      std::string BuiltinName = getContext().BuiltinInfo.getName(BuiltinID);
+      StringRef Name = StringRef(BuiltinName)
+                           .drop_front(StringRef("__builtin___").size())
+                           .drop_back(StringRef("_chk").size());
+      CallArgList Args;
+      for (const Expr *Arg : llvm::drop_end(E->arguments()))
+        Args.add(RValue::get(EmitScalarExpr(Arg)), Arg->getType());
+      const CGFunctionInfo &FuncInfo =
+          CGM.getTypes().arrangeBuiltinFunctionCall(E->getType(), Args);
+      llvm::FunctionType *FTy = CGM.getTypes().GetFunctionType(FuncInfo);
+      llvm::FunctionCallee Func = CGM.CreateRuntimeFunction(FTy, Name);
+      return EmitCall(FuncInfo, CGCallee::forDirect(Func), ReturnValueSlot(),
+                      Args);
+    }
+    default:
+      break;
+    }
+  }
+
   // If this is an alias for a lib function (e.g. __builtin_sin), emit
   // the call using the normal call path, but using the unmangled
   // version of the function name.
