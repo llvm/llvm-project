@@ -130,6 +130,15 @@ struct InitReferenceFromExpected {
   const int &x;
 };
 
+// Accesses inside macros are reported where the macro is used.
+
+#define DEREF(x) *x
+
+void access_in_macro(std::expected<int, int> e) {
+  DEREF(e);
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: unchecked access to 'std::expected' value
+}
+
 // Lambdas are not analyzed yet.
 
 void lambda(std::expected<int, int> e) {
