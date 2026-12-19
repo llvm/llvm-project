@@ -1,12 +1,16 @@
-; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_long_vector %s -o - | FileCheck %s
-; spirv-val doesn't implement validation for fma with OpTypeVectorIdEXT results, it only allows vectors with 2, 3, 4, 8, 16 elements.
-; TODO: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_long_vector %s -o - -filetype=obj | spirv-val %}
+; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_long_vector %s -o - | FileCheck %s --check-prefixes=CHECK,CL-FMA
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_long_vector %s -o - -filetype=obj | spirv-val %}
+; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_long_vector,+SPV_KHR_fma %s -o - | FileCheck %s --check-prefixes=CHECK,KHR-FMA
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_long_vector,+SPV_KHR_fma %s -o - -filetype=obj | spirv-val %}
+
+; OpenCL.std fma accepts at most 16 components, so it is split without SPV_KHR_fma.
 
 ; CHECK-DAG: OpName %[[#main:]] "main"
 ; CHECK-DAG: %[[#float:]] = OpTypeFloat 32
 ; CHECK-DAG: %[[#int:]] = OpTypeInt 32 0
 ; CHECK-DAG: %[[#c17:]] = OpConstant %[[#int]] 17
 ; CHECK-DAG: %[[#v17f32:]] = OpTypeVectorIdEXT %[[#float]] %[[#c17]]
+; CL-FMA-DAG: %[[#v16f32:]] = OpTypeVector %[[#float]] 16
 ; CHECK-DAG: %[[#v17i32:]] = OpTypeVectorIdEXT %[[#int]] %[[#c17]]
 ; CHECK-DAG: %[[#ptr_v17i32:]] = OpTypePointer CrossWorkgroup %[[#v17i32]]
 
@@ -95,7 +99,9 @@ entry:
   ; CHECK: %[[#FRem1:]] = OpFRem %[[#v17f32]] %[[#FDiv1]]
     %7 = frem reassoc nnan ninf nsz arcp afn <17 x float> %6, splat (float 3.000000e+00)
 
-  ; CHECK: %[[#Fma1:]] = OpExtInst %[[#v17f32]] {{.*}} fma {{.*}} %[[#FDiv1]] %[[#FRem1]]
+  ; CL-FMA-COUNT-2: OpExtInst %[[#v16f32]] %[[#]] fma
+  ; CL-FMA: %[[#Fma1:]] = OpCompositeConstruct %[[#v17f32]]
+  ; KHR-FMA: %[[#Fma1:]] = OpFmaKHR %[[#v17f32]] %[[#]] %[[#FDiv1]] %[[#FRem1]]
   %8 = call reassoc nnan ninf nsz arcp afn <17 x float> @llvm.fma.v16f32(<17 x float> %5, <17 x float> %6, <17 x float> %7)
 
   ; CHECK: OpStore {{.*}} %[[#Fma1]]
@@ -116,7 +122,9 @@ entry:
   %6 = getelementptr [4 x [17 x float] ], ptr addrspace(1) @f1, i32 0, i32 2
   %7 = load <17 x float>, ptr addrspace(1) %6, align 4
 
-  ; CHECK: %[[#Fma2:]] = OpExtInst %[[#v17f32]] {{.*}} fma
+  ; CL-FMA-COUNT-2: OpExtInst %[[#v16f32]] %[[#]] fma
+  ; CL-FMA: %[[#Fma2:]] = OpCompositeConstruct %[[#v17f32]]
+  ; KHR-FMA: %[[#Fma2:]] = OpFmaKHR %[[#v17f32]]
   %8 = call <17 x float> @llvm.experimental.constrained.fma.v16f32(<17 x float> %3, <17 x float> %5, <17 x float> %7, metadata !"round.dynamic", metadata !"fpexcept.strict")
 
   ; CHECK: OpStore {{.*}} %[[#Fma2]]
