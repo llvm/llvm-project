@@ -2656,6 +2656,19 @@ Instruction *InstCombinerImpl::commonIRemTransforms(BinaryOperator &I) {
   if (Instruction *R = simplifyIRemMulShl(I, *this))
     return R;
 
+  // (X rem C1) rem C2 -> X rem C2, if C1 is a multiple of C2.
+  bool IsSigned = I.getOpcode() == Instruction::SRem;
+  Value *RemInput;
+  const APInt *C1, *C2;
+  if (match(Op1, m_APInt(C2)) &&
+      ((IsSigned && match(Op0, m_SRem(m_Value(RemInput), m_APInt(C1)))) ||
+       (!IsSigned && match(Op0, m_URem(m_Value(RemInput), m_APInt(C1))))) &&
+      !C1->isZero()) {
+    APInt Quotient(C2->getBitWidth(), 0ULL, IsSigned);
+    if (isMultiple(*C1, *C2, Quotient, IsSigned))
+      return replaceOperand(I, 0, RemInput);
+  }
+
   return nullptr;
 }
 
