@@ -276,8 +276,8 @@ away. But it has some consequences you should be aware of.
 ### Overloading Based on `__host__` and `__device__` Attributes
 
 Let "H", "D", and "HD" stand for "`__host__` functions", "`__device__`
-functions", and "`__host__ __device__` functions", respectively. Functions
-with no attributes behave the same as H.
+functions", and "`__host__ __device__` functions", respectively. In the
+examples below, functions with no attributes behave the same as H.
 
 nvcc does not allow you to create H and D functions with the same signature:
 
@@ -320,10 +320,11 @@ __host__ __device__ void bar(int) {}
 __device__ void bar() {}
 ```
 
-When resolving an overloaded function, clang considers the host/device
-attributes of the caller and callee. These are used as a tiebreaker during
-overload resolution. See [IdentifyCUDAPreference](https://clang.llvm.org/doxygen/SemaCUDA_8cpp.html) for the full set of rules,
-but at a high level they are:
+When resolving an overloaded function, clang uses the host/device attributes
+of the caller and callee to break ties. The usual preferences are summarized
+below. See `IdentifyPreference` in
+[SemaCUDA](https://clang.llvm.org/doxygen/classclang_1_1SemaCUDA.html)
+for implementation details.
 
 - D functions prefer to call other Ds. HDs are given lower priority.
 
@@ -338,6 +339,13 @@ but at a high level they are:
   "wrong-side rule", see example below.
 
   The rules are symmetrical when compiling for host.
+
+An explicitly deleted function participates in overload resolution on both
+sides. For example, a deleted H overload can make a call from a D function
+ambiguous even when a D overload is an equally good match. See
+[Deleted Functions](https://clang.llvm.org/docs/HIPSupport.html#deleted-functions)
+for the rules shared by CUDA and HIP, including the exception for separate
+H and D overloads with the same signature in the same scope.
 
 Some examples:
 

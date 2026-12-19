@@ -1849,6 +1849,15 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   link-time failures. `dynamic_cast<void*>` is still allowed because it does not
   use RTTI.
 
+- In HIP and CUDA, Clang now treats a deleted function with no explicit or
+  inferred execution space as a host function for declaration matching.
+  Such a member hides a matching host member imported by a using-declaration.
+  After `void f(int) = delete;`, Clang accepts a separate device overload
+  but rejects `__host__ __device__ void f(int);`. Explicitly deleted
+  overloads participate on both host and device even when marked only
+  `__host__` or only `__device__`. See
+  [Deleted Functions](HIPSupport.md#deleted-functions).
+
 #### CUDA Support
 
 - `--[no-]offload-embed-virtual-arch` now also controls PTX, behaving like
