@@ -1303,7 +1303,10 @@ def LLVM_vector_reduce_fmul : LLVM_VecReductionAccF<"fmul">;
 /// isVolatile - True if the load operation is marked as volatile.
 /// columns    - Number of columns in matrix (must be a constant)
 /// stride     - Space between columns
-def LLVM_MatrixColumnMajorLoadOp : LLVM_OneResultIntrOp<"matrix.column.major.load"> {
+def LLVM_MatrixColumnMajorLoadOp
+    : LLVM_OneResultIntrOp<
+          "matrix.column.major.load", [], [],
+          [DeclareOpInterfaceMethods<MemoryEffectsOpInterface>]> {
   let arguments = (ins LLVM_AnyPointer:$data, AnySignlessInteger:$stride, I1Attr:$isVolatile,
                    I32Attr:$rows, I32Attr:$columns);
   let results = (outs LLVM_AnyFixedVector:$res);
@@ -1340,7 +1343,10 @@ def LLVM_MatrixColumnMajorLoadOp : LLVM_OneResultIntrOp<"matrix.column.major.loa
 /// rows       - Number of rows in matrix (must be a constant)
 /// columns    - Number of columns in matrix (must be a constant)
 /// stride     - Space between columns
-def LLVM_MatrixColumnMajorStoreOp : LLVM_ZeroResultIntrOp<"matrix.column.major.store"> {
+def LLVM_MatrixColumnMajorStoreOp
+    : LLVM_ZeroResultIntrOp<
+          "matrix.column.major.store", [],
+          [DeclareOpInterfaceMethods<MemoryEffectsOpInterface>]> {
   let arguments = (ins LLVM_AnyFixedVector:$matrix, LLVM_AnyPointer:$data,
                    AnySignlessInteger:$stride, I1Attr:$isVolatile, I32Attr:$rows,
                    I32Attr:$columns);
