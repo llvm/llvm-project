@@ -118,6 +118,10 @@ class LiveIntervals {
   /// interference.
   SmallVector<LiveRange *, 0> RegUnitRanges;
 
+  /// The entry block and the EH pads, where a register can be live in without
+  /// a def.
+  SmallVector<const MachineBasicBlock *, 1> ABIBlocks;
+
   // Can only be created from pass manager.
   LiveIntervals() = default;
   LiveIntervals(MachineFunction &MF, SlotIndexes &SI, MachineDominatorTree &DT)
