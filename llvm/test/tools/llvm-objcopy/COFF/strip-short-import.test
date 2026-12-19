@@ -1,0 +1,8 @@
+# RUN: echo -e "EXPORTS\nMyFunc" > %t.def
+# RUN: llvm-dlltool -m i386:x86-64 -D test.dll -d %t.def -l %t.a
+# RUN: llvm-strip -o %t.stripped.a %t.a
+# RUN: llvm-readobj %t.stripped.a | FileCheck %s
+
+# CHECK:      Format: COFF-import-file
+# CHECK:      Symbol: __imp_MyFunc
+# CHECK-NEXT: Symbol: MyFunc
