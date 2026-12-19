@@ -33,6 +33,7 @@ add_lldb_library(lldbRegister NO_PLUGIN_DEPENDENCIES
   RegisterValue.cpp
   Windows/RegisterInfoWindows_i386.cpp
   Windows/RegisterInfoWindows_x86_64.cpp
+  X86/XState.cpp
   X86_32/Schema.cpp
   X86_64/Schema.cpp
 
