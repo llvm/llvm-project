@@ -136,6 +136,8 @@ void Parsing::EmitPreprocessedSource(
   bool ompConditionalLine{false};
   bool inContinuation{false};
   bool lineWasBlankBefore{true};
+  bool atStatementStart{true};
+  bool inIncludeLine{false};
   const AllSources &allSources{allCooked().allSources()};
   // We need to know the current directive in order to provide correct
   // continuation for the directive.  The sentinel is accumulated until the
@@ -153,6 +155,8 @@ void Parsing::EmitPreprocessedSource(
       ompConditionalLine = false;
       inContinuation = false;
       lineWasBlankBefore = true;
+      atStatementStart = true;
+      inIncludeLine = false;
       ++sourceLine;
       directive.clear();
       inDirectiveSentinelRegion = false;
@@ -180,6 +184,7 @@ void Parsing::EmitPreprocessedSource(
         inDirective = true;
         inDirectiveSentinel = true;
         inDirectiveSentinelRegion = true;
+        atStatementStart = false;
       } else if (inDirective && !ompConditionalLine &&
           inDirectiveSentinelRegion) {
         if (IsLetter(ch) || ch == '$' || ch == '@') {
@@ -191,6 +196,9 @@ void Parsing::EmitPreprocessedSource(
           if (directive == "$"s) {
             ompConditionalLine = true;
           }
+          // A conditional compilation line can hold an INCLUDE line.
+          atStatementStart = directive == "$"s || directive == "@acc"s ||
+              directive == "@cuf"s;
         }
       }
 
@@ -219,7 +227,13 @@ void Parsing::EmitPreprocessedSource(
         sourcePath = &*position->path;
         sourceLine = position->line;
       }
-      if (column > 72) {
+      if (atStatementStart && ch != ' ') {
+        // An INCLUDE line shall not be continued (F2023 6.4 p4).
+        inIncludeLine =
+            Prescanner::IsIncludeLineText(&atChar, false).has_value();
+        atStatementStart = false;
+      }
+      if (column > 72 && !inIncludeLine) {
         // Wrap long lines in a portable fashion that works in both
         // of the Fortran source forms. The first free-form continuation
         // marker ("&") lands in column 73, which begins the card commentary
