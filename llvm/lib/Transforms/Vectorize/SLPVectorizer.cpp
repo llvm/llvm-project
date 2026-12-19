@@ -14992,15 +14992,17 @@ bool BoUpSLP::matchesShlZExt(const TreeEntry &TE, OrdersType &Order,
           Instruction::ZExt, VecTy,
           getWidenedType(SrcScalarTy, LhsTE->getVectorFactor()), CastCtx,
           CostKind, LhsTE->getMainOp());
-  InstructionCost BitcastCost = TTI->getCastInstrCost(
-      Instruction::BitCast, SrcType, SrcVecTy, CastCtx, CostKind);
+  SmallVector<int> Mask;
   if (!Order.empty()) {
     fixupOrderingIndices(Order);
-    SmallVector<int> Mask;
     inversePermutation(Order, Mask);
+  }
+  InstructionCost BitcastCost = TTI->getCastInstrCost(
+      Instruction::BitCast, SrcType, SrcVecTy,
+      TTI::getShuffledCastContextHint(CastCtx, Mask, Mask.size()), CostKind);
+  if (!Mask.empty())
     BitcastCost += getShuffleCost(*TTI, TTI::SK_PermuteSingleSrc, SrcVecTy,
                                   CostKind, Mask);
-  }
   // Check if the combination can be modeled as a bitcast+byteswap operation.
   constexpr unsigned ByteSize = 8;
   if (!Order.empty() && isReverseOrder(Order) &&
@@ -15054,10 +15056,10 @@ bool BoUpSLP::matchesShlZExt(const TreeEntry &TE, OrdersType &Order,
       ForLoads = true;
     }
   }
-  if (SrcType != ScalarTy) {
-    BitcastCost += TTI->getCastInstrCost(Instruction::ZExt, ScalarTy, SrcType,
-                                         CastCtx, CostKind);
-  }
+  if (SrcType != ScalarTy)
+    BitcastCost += TTI->getCastInstrCost(
+        Instruction::ZExt, ScalarTy, SrcType,
+        TTI::getPermutedCastContextHint(CastCtx, Order, IsBSwap), CostKind);
   return BitcastCost < VecCost;
 }
 
@@ -17128,7 +17130,8 @@ public:
     if (!ScalarTy->isIntegerTy(FieldWidth))
       Cost += TTI.getCastInstrCost(
           Instruction::ZExt, getWidenedType(ScalarTy, Mask.size()),
-          getWidenedType(FieldTy, Mask.size()), CCH, CostKind);
+          getWidenedType(FieldTy, Mask.size()),
+          TTI::getShuffledCastContextHint(CCH, Mask, NumFields), CostKind);
     // The extraction instructions and their chains of single-use operands die
     // once the fields are emitted from the source scalar; their scalar cost is
     // credited back for the gathers directly feeding the reduction.
@@ -17294,6 +17297,32 @@ const BoUpSLP::TreeEntry *BoUpSLP::getOperandEntry(const TreeEntry *E,
 }
 
 TTI::CastContextHint BoUpSLP::getCastContextHint(const TreeEntry &TE) const {
+  // A gather of extracted sub-fields inherits the context of the entry
+  // vectorizing the common source scalar, or of the source scalar load. The
+  // scalars erased by the vectorization have no operands to match.
+  if (TE.isGather() || Shared.TransformedToGatherNodes.contains(&TE)) {
+    if (none_of(make_isa_range<Instruction>(TE.Scalars),
+                [&](Instruction *I) { return isDeleted(I); }))
+      if (std::optional<std::tuple<Value *, unsigned, SmallVector<int>>>
+              Fields = matchGatheredExtractedFields(TE.Scalars, *DL)) {
+        Value *Src = std::get<0>(*Fields);
+        TTI::CastContextHint CCH = TTI::CastContextHint::None;
+        ArrayRef<TreeEntry *> TEs = getTreeEntries(Src);
+        const auto *It = find_if_not(TEs, [&](const TreeEntry *E) {
+          return Shared.TransformedToGatherNodes.contains(E) ||
+                 Shared.DeletedNodes.contains(E);
+        });
+        if (It != TEs.end())
+          CCH = getCastContextHint(**It);
+        else if (auto *LI = dyn_cast<LoadInst>(Src);
+                 LI && (!LI->isAtomic() || LI->isUnordered()))
+          CCH = TTI::CastContextHint::Normal;
+        if (TE.CombinedOp == TreeEntry::ExtractedFieldsBSwap)
+          return TTI::getReversedCastContextHint(CCH);
+        return CCH;
+      }
+    return TTI::CastContextHint::None;
+  }
   if (TE.State == TreeEntry::ScatterVectorize ||
       TE.State == TreeEntry::StridedVectorize)
     return TTI::CastContextHint::GatherScatter;
@@ -17301,27 +17330,9 @@ TTI::CastContextHint BoUpSLP::getCastContextHint(const TreeEntry &TE) const {
       TE.State == TreeEntry::BlendedLoadVectorize)
     return TTI::CastContextHint::Masked;
   if (TE.State == TreeEntry::Vectorize && TE.getOpcode() == Instruction::Load &&
-      !TE.isAltShuffle()) {
-    if (TE.ReorderIndices.empty())
-      return TTI::CastContextHint::Normal;
-    SmallVector<int> Mask;
-    inversePermutation(TE.ReorderIndices, Mask);
-    if (ShuffleVectorInst::isReverseMask(Mask, Mask.size()))
-      return TTI::CastContextHint::Reversed;
-  }
-  // A gather of extracted sub-fields inherits the context of the entry
-  // vectorizing the common source scalar, or of the source scalar load. The
-  // scalars erased by the vectorization have no operands to match.
-  if (TE.isGather() && none_of(make_isa_range<Instruction>(TE.Scalars),
-                               [&](Instruction *I) { return isDeleted(I); }))
-    if (std::optional<std::tuple<Value *, unsigned, SmallVector<int>>> Fields =
-            matchGatheredExtractedFields(TE.Scalars, *DL)) {
-      Value *Src = std::get<0>(*Fields);
-      if (ArrayRef<TreeEntry *> TEs = getTreeEntries(Src); !TEs.empty())
-        return getCastContextHint(*TEs.front());
-      if (isa<LoadInst>(Src))
-        return TTI::CastContextHint::Normal;
-    }
+      !TE.isAltShuffle())
+    return TTI::getPermutedCastContextHint(TTI::CastContextHint::Normal,
+                                           TE.ReorderIndices);
   return TTI::CastContextHint::None;
 }
 
@@ -18727,25 +18738,25 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
     };
     auto GetVectorCost = [&, &TTI = *TTI](InstructionCost CommonCost) {
       const TreeEntry *LhsTE = getOperandEntry(E, /*Idx=*/0);
-      TTI::CastContextHint CastCtx =
-          getCastContextHint(*getOperandEntry(LhsTE, /*Idx=*/0));
+      TTI::CastContextHint CastCtx = TTI::getPermutedCastContextHint(
+          getCastContextHint(*getOperandEntry(LhsTE, /*Idx=*/0)),
+          E->ReorderIndices);
       Type *SrcScalarTy = cast<ZExtInst>(LhsTE->getMainOp())->getSrcTy();
-      auto *SrcVecTy = getWidenedType(SrcScalarTy, LhsTE->getVectorFactor());
+      auto *SrcVecTy = getWidenedType(SrcScalarTy, EntryVF);
+      auto *SrcType = IntegerType::getIntNTy(
+          ScalarTy->getContext(), DL->getTypeSizeInBits(SrcScalarTy) * EntryVF);
       InstructionCost BitcastCost = TTI.getCastInstrCost(
-          Instruction::BitCast, ScalarTy, SrcVecTy, CastCtx, CostKind);
-      if (ShuffleOrOp == TreeEntry::ReducedBitcastBSwap) {
-        auto *SrcType = IntegerType::getIntNTy(
-            ScalarTy->getContext(),
-            DL->getTypeSizeInBits(SrcScalarTy) * EntryVF);
+          Instruction::BitCast, SrcType, SrcVecTy, CastCtx, CostKind);
+      bool IsBSwap = ShuffleOrOp == TreeEntry::ReducedBitcastBSwap;
+      if (IsBSwap) {
         IntrinsicCostAttributes CostAttrs(Intrinsic::bswap, SrcType, {SrcType});
-        InstructionCost IntrinsicCost =
-            TTI.getIntrinsicInstrCost(CostAttrs, CostKind);
-        BitcastCost += IntrinsicCost;
-        if (SrcType != ScalarTy) {
-          BitcastCost += TTI.getCastInstrCost(Instruction::ZExt, ScalarTy,
-                                              SrcType, CastCtx, CostKind);
-        }
+        BitcastCost += TTI.getIntrinsicInstrCost(CostAttrs, CostKind);
       }
+      if (SrcType != OrigScalarTy)
+        BitcastCost += TTI.getCastInstrCost(
+            Instruction::ZExt, OrigScalarTy, SrcType,
+            IsBSwap ? TTI::getReversedCastContextHint(CastCtx) : CastCtx,
+            CostKind);
       return BitcastCost + CommonCost;
     };
     return GetCostDiff(GetScalarCost, GetVectorCost);

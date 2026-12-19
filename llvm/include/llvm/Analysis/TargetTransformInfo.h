@@ -1711,6 +1711,23 @@ public:
   /// or if it's another type of cast.
   LLVM_ABI static CastContextHint getCastContextHint(const Instruction *I);
 
+  /// \returns the CastContextHint after reversing a value with context \p CCH.
+  LLVM_ABI static CastContextHint
+  getReversedCastContextHint(CastContextHint CCH);
+
+  /// \returns the CastContextHint after applying shuffle \p Mask over a source
+  /// with \p NumElements elements and context \p CCH. An empty \p Mask means no
+  /// shuffle.
+  LLVM_ABI static CastContextHint
+  getShuffledCastContextHint(CastContextHint CCH, ArrayRef<int> Mask,
+                             unsigned NumElements);
+
+  /// \returns the CastContextHint after applying permutation \p Order and
+  /// optional reversal \p IsReversed to a source with context \p CCH.
+  LLVM_ABI static CastContextHint
+  getPermutedCastContextHint(CastContextHint CCH, ArrayRef<unsigned> Order,
+                             bool IsReversed = false);
+
   /// \return The expected cost of cast instructions, such as bitcast, trunc,
   /// zext, etc. If there is an existing instruction that holds Opcode, it
   /// may be passed in the 'I' parameter.
