@@ -918,6 +918,11 @@ void CodeGenPGO::assignRegionCounters(GlobalDecl GD, llvm::Function *Fn) {
       D->hasAttr<CUDAGlobalAttr>())
     return;
 
+  // Skip naked functions (which lack prologues) as instrumentation counters
+  // may interfere with the function body.
+  if (D->hasAttr<NakedAttr>())
+    return;
+
   bool InstrumentRegions = CGM.getCodeGenOpts().hasProfileClangInstr();
   llvm::IndexedInstrProfReader *PGOReader = CGM.getPGOReader();
   if (!InstrumentRegions && !PGOReader)
