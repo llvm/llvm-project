@@ -538,6 +538,7 @@ static std::vector<std::string> getDefaultSPIRVExtensions(StringRef chip) {
       "SPV_INTEL_variable_length_array",
       "SPV_EXT_bfloat16_arithmetic",
       "SPV_INTEL_subgroups",
+      "SPV_INTEL_split_barrier",
       "SPV_EXT_shader_atomic_float_add",
       "SPV_EXT_shader_atomic_float_min_max",
   };
