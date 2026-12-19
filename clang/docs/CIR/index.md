@@ -40,6 +40,7 @@ ABILowering
 AnalysisBasedWarnings
 CleanupAndEHDesign
 CodeDuplication
+DebugInfo
 EmitPoints
 PointsToAnalysis
 ```
