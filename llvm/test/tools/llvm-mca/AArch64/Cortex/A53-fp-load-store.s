@@ -43,6 +43,16 @@
 #   2 st1 2q post-indexed, chained base   8
 #   ldr q post-indexed, sub of the base  4
 #   ld1 q post-indexed, sub of the base  5
+#   ldr q, umov .d[0] into the base      7
+#   ldr q, umov .d[1] into the base      8
+#   ldp q, umov first .d[0] into base    8
+#   ldp q, umov first .d[1] into base    8
+#   ldp q, umov second .d[0] into base   9
+#   ldp q, umov second .d[1] into base   10
+#   ldr q, umov .s[1] into the base      7
+#   ldr q, umov .s[2] into the base      8
+#   ldr q, smov .h[3] into the base      7
+#   ldr q, smov .h[4] into the base      8
 #   4 fmla .4s + 4 fadd .4s              12
 #
 # In the last region every fadd waits for the results of the fmlas issued
@@ -228,6 +238,56 @@ sub x0, x0, #16
 # LLVM-MCA-BEGIN ld1-q-post-sub
 ld1 {v16.2d}, [x0], #16
 sub x0, x0, #16
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ldr-q-umov-d0
+ldr q0, [x1]
+umov x1, v0.d[0]
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ldr-q-umov-d1
+ldr q0, [x1]
+umov x1, v0.d[1]
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ldp-q-first-umov-d0
+ldp q0, q1, [x1]
+umov x1, v0.d[0]
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ldp-q-first-umov-d1
+ldp q0, q1, [x1]
+umov x1, v0.d[1]
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ldp-q-second-umov-d0
+ldp q0, q1, [x1]
+umov x1, v1.d[0]
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ldp-q-second-umov-d1
+ldp q0, q1, [x1]
+umov x1, v1.d[1]
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ldr-q-umov-s1
+ldr q0, [x1]
+umov w1, v0.s[1]
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ldr-q-umov-s2
+ldr q0, [x1]
+umov w1, v0.s[2]
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ldr-q-smov-h3
+ldr q0, [x1]
+smov x1, v0.h[3]
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ldr-q-smov-h4
+ldr q0, [x1]
+smov x1, v0.h[4]
 # LLVM-MCA-END
 
 # LLVM-MCA-BEGIN fmla-fadd
@@ -697,7 +757,127 @@ fadd v23.4s, v1.4s, v2.4s
 # CHECK-NEXT: IPC:               0.40
 # CHECK-NEXT: Block RThroughput: 2.0
 
-# CHECK:      [38] Code Region - fmla-fadd
+# CHECK:      [38] Code Region - ldr-q-umov-d0
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      701
+# CHECK-NEXT: Total uOps:        400
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.57
+# CHECK-NEXT: IPC:               0.29
+# CHECK-NEXT: Block RThroughput: 2.0
+
+# CHECK:      [39] Code Region - ldr-q-umov-d1
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      801
+# CHECK-NEXT: Total uOps:        400
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.50
+# CHECK-NEXT: IPC:               0.25
+# CHECK-NEXT: Block RThroughput: 2.0
+
+# CHECK:      [40] Code Region - ldp-q-first-umov-d0
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      801
+# CHECK-NEXT: Total uOps:        800
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    1.00
+# CHECK-NEXT: IPC:               0.25
+# CHECK-NEXT: Block RThroughput: 4.0
+
+# CHECK:      [41] Code Region - ldp-q-first-umov-d1
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      801
+# CHECK-NEXT: Total uOps:        800
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    1.00
+# CHECK-NEXT: IPC:               0.25
+# CHECK-NEXT: Block RThroughput: 4.0
+
+# CHECK:      [42] Code Region - ldp-q-second-umov-d0
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      901
+# CHECK-NEXT: Total uOps:        800
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.89
+# CHECK-NEXT: IPC:               0.22
+# CHECK-NEXT: Block RThroughput: 4.0
+
+# CHECK:      [43] Code Region - ldp-q-second-umov-d1
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      1001
+# CHECK-NEXT: Total uOps:        800
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.80
+# CHECK-NEXT: IPC:               0.20
+# CHECK-NEXT: Block RThroughput: 4.0
+
+# CHECK:      [44] Code Region - ldr-q-umov-s1
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      701
+# CHECK-NEXT: Total uOps:        400
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.57
+# CHECK-NEXT: IPC:               0.29
+# CHECK-NEXT: Block RThroughput: 2.0
+
+# CHECK:      [45] Code Region - ldr-q-umov-s2
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      801
+# CHECK-NEXT: Total uOps:        400
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.50
+# CHECK-NEXT: IPC:               0.25
+# CHECK-NEXT: Block RThroughput: 2.0
+
+# CHECK:      [46] Code Region - ldr-q-smov-h3
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      701
+# CHECK-NEXT: Total uOps:        400
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.57
+# CHECK-NEXT: IPC:               0.29
+# CHECK-NEXT: Block RThroughput: 2.0
+
+# CHECK:      [47] Code Region - ldr-q-smov-h4
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      801
+# CHECK-NEXT: Total uOps:        400
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.50
+# CHECK-NEXT: IPC:               0.25
+# CHECK-NEXT: Block RThroughput: 2.0
+
+# CHECK:      [48] Code Region - fmla-fadd
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      800

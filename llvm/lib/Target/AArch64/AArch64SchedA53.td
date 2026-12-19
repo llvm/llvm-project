@@ -1026,7 +1026,23 @@ def : InstRW<[A53WriteF2R, A53ReadLate],
       (instrs FMOVSWr, FMOVDXr, FMOVDXHighr, FMOVHWr, FMOVHXr)>;
 def : InstRW<[A53WriteR2F, A53ReadR2F],
       (instrs FMOVWSr, FMOVXDr, FMOVXDHighr, FMOVWHr, FMOVXHr)>;
-def : InstRW<[A53WriteF2R, A53ReadEarly], (instregex "^[SU]MOVvi.*$")>;
+// SMOV/UMOV of a lane in the low 64 bits read A53ReadVLo: after a load that
+// delivers the low half first, that lane is ready one cycle sooner.
+def A53LaneLT8 : MCSchedPredicate<CheckImmOperandLT<2, 8>>;
+def A53LaneLT4 : MCSchedPredicate<CheckImmOperandLT<2, 4>>;
+def A53LaneLT2 : MCSchedPredicate<CheckImmOperandLT<2, 2>>;
+def A53LaneLT1 : MCSchedPredicate<CheckImmOperandLT<2, 1>>;
+foreach N = [8, 4, 2, 1] in
+def A53ReadMovLane#N : SchedReadVariant<[
+  SchedVar<!cast<SchedPredicateBase>("A53LaneLT"#N), [A53ReadVLo]>,
+  SchedVar<NoSchedPred, [A53ReadEarly]>]>;
+def : InstRW<[A53WriteF2R, A53ReadVLo], (instregex "^[SU]MOVvi.*_idx0$")>;
+def : InstRW<[A53WriteF2R, A53ReadMovLane8],
+      (instrs UMOVvi8, SMOVvi8to32, SMOVvi8to64)>;
+def : InstRW<[A53WriteF2R, A53ReadMovLane4],
+      (instrs UMOVvi16, SMOVvi16to32, SMOVvi16to64)>;
+def : InstRW<[A53WriteF2R, A53ReadMovLane2], (instrs UMOVvi32, SMOVvi32to64)>;
+def : InstRW<[A53WriteF2R, A53ReadMovLane1], (instrs UMOVvi64)>;
 def : InstRW<[A53WriteIVecD_2, A53ReadIns], (instregex "^DUPv.*gpr$")>;
 // INS reads the tied vector, then the GPR. The GPR is listed twice: the
 // scheduler counts the register operands only (index 1), llvm-mca also counts
