@@ -15,9 +15,8 @@
 
 namespace clang::tidy::bugprone {
 
-/// Warns when the code is accessing the value (or error) of a
-/// `std::expected<T, E>` or `tl::expected<T, E>` object without assuring that
-/// it contains a value (or error).
+/// Identifies unsafe accesses to values and errors contained in
+/// `std::expected<T, E>` or `tl::expected<T, E>` objects.
 ///
 /// For the user-facing documentation see:
 /// https://clang.llvm.org/extra/clang-tidy/checks/bugprone/unchecked-expected-access.html

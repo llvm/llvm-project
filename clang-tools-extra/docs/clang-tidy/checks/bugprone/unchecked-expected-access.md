@@ -7,7 +7,7 @@
 results. Therefore, it may be more resource intensive (RAM, CPU) than the
 average clang-tidy check.
 
-This check identifies unsafe accesses to values and errors contained in
+Identifies unsafe accesses to values and errors contained in
 `std::expected<T, E>` or `tl::expected<T, E>`
 ([TartanLlama/expected](https://github.com/TartanLlama/expected)) objects.
 Below we will refer to both types as `expected<T, E>`. The `map` and
