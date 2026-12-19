@@ -415,8 +415,11 @@ public:
     SetHelpLong(R"(
 Children of aggregate variables can be specified such as 'var->child.x'.  In
 'frame variable', the operators -> and [] do not invoke operator overloads if
-they exist, but directly access the specified element.  If you want to trigger
-operator overloads use the expression command to print the variable instead.
+they exist, but directly access the specified element.  Operators such as +
+and == fail if the operand types may overload them, unless
+--ignore-operator-overloading is given to apply the built-in operator.  If you
+want to trigger operator overloads use the expression command to print the
+variable instead.
 
 It is worth noting that except for overloaded operators, when printing local
 variables 'expr local_var' and 'frame var local_var' produce the same results.
@@ -729,6 +732,9 @@ protected:
                 StackFrame::eExpressionPathOptionsAllowDirectIVarAccess |
                 StackFrame::eExpressionPathOptionsInspectAnonymousUnions |
                 StackFrame::eExpressionPathOptionsAllowVarUpdates;
+            if (m_option_variable.ignore_operator_overloading)
+              expr_path_options |=
+                  StackFrame::eExpressionPathOptionsIgnoreOperatorOverloading;
             lldb::VariableSP var_sp;
             valobj_sp = frame->GetValueForVariableExpressionPath(
                 entry.ref(), m_varobj_options.use_dynamic, expr_path_options,

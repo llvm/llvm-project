@@ -105,6 +105,30 @@ Interpreter::GetTypeSystem(CompilerType compiler_type, uint32_t location) {
                                               location);
 }
 
+llvm::Error
+Interpreter::CheckOverloadedOperator(llvm::StringRef spelling, CompilerType lhs,
+                                     std::optional<CompilerType> rhs,
+                                     uint32_t location) {
+  if (m_ignore_operator_overloading)
+    return llvm::Error::success();
+
+  llvm::Expected<lldb::LanguageType> language = GetPreferredSourceLanguage();
+  if (!language)
+    return llvm::make_error<DILDiagnosticError>(
+        m_expr, llvm::toString(language.takeError()), location);
+
+  if (!lhs.IsOverloadedOperator(spelling, rhs, SourceLanguage(*language),
+                                m_exe_ctx.GetBestExecutionContextScope()))
+    return llvm::Error::success();
+
+  std::string operands = lhs.TypeDescription();
+  if (rhs)
+    operands += " and " + rhs->TypeDescription();
+  std::string message = llvm::formatv("operator{0} may be overloaded for {1}",
+                                      spelling, operands);
+  return llvm::make_error<DILDiagnosticError>(m_expr, message, location);
+}
+
 // DIL normally treats '.' as member access, but register names may contain
 // periods. Reconstruct the candidate so an exact register name takes
 // precedence.
@@ -525,11 +549,15 @@ Interpreter::Interpreter(ExecutionContext &exe_ctx, llvm::StringRef expr,
       (options & StackFrame::eExpressionPathOptionsAllowVarUpdates) != 0;
   const bool disallow_globals =
       (options & StackFrame::eExpressionPathOptionsDisallowGlobals) != 0;
+  const bool ignore_operator_overloading =
+      (options & StackFrame::eExpressionPathOptionsIgnoreOperatorOverloading) !=
+      0;
 
   m_use_synthetic = !no_synth_child;
   m_check_ptr_vs_member = check_ptr_vs_member;
   m_allow_var_updates = allow_var_updates;
   m_allow_globals = !disallow_globals;
+  m_ignore_operator_overloading = ignore_operator_overloading;
 }
 
 llvm::Expected<lldb::ValueObjectSP>
@@ -679,6 +707,9 @@ Interpreter::Visit(const UnaryOpNode &node) {
       if (error.Fail())
         return error.ToError();
     }
+    if (llvm::Error err = CheckOverloadedOperator(
+            "-", operand->GetCompilerType(), std::nullopt, node.GetLocation()))
+      return err;
     llvm::Expected<lldb::ValueObjectSP> conv_op =
         UnaryConversion(operand, node.GetOperand().GetLocation());
     if (!conv_op)
@@ -709,6 +740,9 @@ Interpreter::Visit(const UnaryOpNode &node) {
       if (error.Fail())
         return error.ToError();
     }
+    if (llvm::Error err = CheckOverloadedOperator(
+            "+", operand->GetCompilerType(), std::nullopt, node.GetLocation()))
+      return err;
     llvm::Expected<lldb::ValueObjectSP> conv_op =
         UnaryConversion(operand, node.GetOperand().GetLocation());
     if (!conv_op)
@@ -732,6 +766,9 @@ Interpreter::Visit(const UnaryOpNode &node) {
       if (error.Fail())
         return error.ToError();
     }
+    if (llvm::Error err = CheckOverloadedOperator(
+            "~", operand->GetCompilerType(), std::nullopt, node.GetLocation()))
+      return err;
     llvm::Expected<lldb::ValueObjectSP> conv_op =
         UnaryConversion(operand, node.GetLocation());
     if (!conv_op)
@@ -767,6 +804,9 @@ Interpreter::Visit(const UnaryOpNode &node) {
         return error.ToError();
     }
     CompilerType operand_type = operand->GetCompilerType();
+    if (llvm::Error err = CheckOverloadedOperator(
+            "!", operand_type, std::nullopt, node.GetLocation()))
+      return err;
     if (!operand_type.IsContextuallyConvertibleToBool()) {
       std::string errMsg =
           llvm::formatv("invalid argument type '{0}' to unary expression",
@@ -1306,6 +1346,70 @@ Interpreter::ValidateComparison(BinaryOpKind kind, lldb::ValueObjectSP &lhs,
   return llvm::make_error<DILDiagnosticError>(m_expr, errMsg, location);
 }
 
+static llvm::StringRef GetSpelling(BinaryOpKind kind) {
+  switch (kind) {
+  case BinaryOpKind::Assign:
+    return "=";
+  case BinaryOpKind::Add:
+    return "+";
+  case BinaryOpKind::Sub:
+    return "-";
+  case BinaryOpKind::Mul:
+    return "*";
+  case BinaryOpKind::Div:
+    return "/";
+  case BinaryOpKind::Rem:
+    return "%";
+  case BinaryOpKind::And:
+    return "&";
+  case BinaryOpKind::Xor:
+    return "^";
+  case BinaryOpKind::Or:
+    return "|";
+  case BinaryOpKind::Shl:
+    return "<<";
+  case BinaryOpKind::Shr:
+    return ">>";
+  case BinaryOpKind::AddAssign:
+    return "+=";
+  case BinaryOpKind::SubAssign:
+    return "-=";
+  case BinaryOpKind::MulAssign:
+    return "*=";
+  case BinaryOpKind::DivAssign:
+    return "/=";
+  case BinaryOpKind::RemAssign:
+    return "%=";
+  case BinaryOpKind::AndAssign:
+    return "&=";
+  case BinaryOpKind::XorAssign:
+    return "^=";
+  case BinaryOpKind::OrAssign:
+    return "|=";
+  case BinaryOpKind::ShlAssign:
+    return "<<=";
+  case BinaryOpKind::ShrAssign:
+    return ">>=";
+  case BinaryOpKind::LAnd:
+    return "&&";
+  case BinaryOpKind::LOr:
+    return "||";
+  case BinaryOpKind::LT:
+    return "<";
+  case BinaryOpKind::GT:
+    return ">";
+  case BinaryOpKind::LE:
+    return "<=";
+  case BinaryOpKind::GE:
+    return ">=";
+  case BinaryOpKind::EQ:
+    return "==";
+  case BinaryOpKind::NE:
+    return "!=";
+  }
+  llvm_unreachable("did you add an element to BinaryOpKind?");
+}
+
 llvm::Expected<lldb::ValueObjectSP>
 Interpreter::EvaluateComparison(BinaryOpKind kind, lldb::ValueObjectSP lhs,
                                 lldb::ValueObjectSP rhs, bool lhs_is_literal,
@@ -1398,13 +1502,27 @@ llvm::Expected<lldb::ValueObjectSP>
 Interpreter::EvaluateLogical(const BinaryOpNode &node) {
   // Operations {'&&', '||'} work for:
   //  {IsContextuallyConvertibleToBool} <-> {IsContextuallyConvertibleToBool}
-  // Note: These operators will not evaluate or check the type of RHS
-  // if the result is determined after evaluating LHS.
+  // Note: These operators will not check the type of RHS if the result is
+  // determined after evaluating LHS.
   auto lhs_or_err = EvaluateAndDereference(node.GetLHS());
   if (!lhs_or_err)
     return lhs_or_err;
   lldb::ValueObjectSP lhs = *lhs_or_err;
   auto lhs_type = lhs->GetCompilerType();
+  // An overloaded operator takes both operands without a short circuit, so
+  // evaluate the RHS before it. A DIL operand has no side effects.
+  lldb::ValueObjectSP rhs;
+  if (!m_ignore_operator_overloading) {
+    if (auto rhs_or_err = EvaluateAndDereference(node.GetRHS())) {
+      rhs = *rhs_or_err;
+      if (llvm::Error err = CheckOverloadedOperator(
+              GetSpelling(node.GetKind()), lhs_type, rhs->GetCompilerType(),
+              node.GetLocation()))
+        return err;
+    } else {
+      llvm::consumeError(rhs_or_err.takeError());
+    }
+  }
   if (!lhs_type.IsContextuallyConvertibleToBool()) {
     std::string errMsg = llvm::formatv(
         "value of type {0} is not contextually convertible to 'bool'",
@@ -1428,11 +1546,12 @@ Interpreter::EvaluateLogical(const BinaryOpNode &node) {
     return ValueObject::CreateValueObjectFromBool(m_exe_ctx, *type_system,
                                                   lhs_val, "result");
 
-  // If the result is to be determined, evaluate the RHS.
-  auto rhs_or_err = EvaluateAndDereference(node.GetRHS());
-  if (!rhs_or_err)
-    return rhs_or_err;
-  lldb::ValueObjectSP rhs = *rhs_or_err;
+  if (!rhs) {
+    auto rhs_or_err = EvaluateAndDereference(node.GetRHS());
+    if (!rhs_or_err)
+      return rhs_or_err;
+    rhs = *rhs_or_err;
+  }
   auto rhs_type = rhs->GetCompilerType();
   if (!rhs_type.IsContextuallyConvertibleToBool()) {
     std::string errMsg = llvm::formatv(
@@ -1480,6 +1599,13 @@ Interpreter::Visit(const BinaryOpNode &node) {
     return llvm::make_error<DILDiagnosticError>(
         m_expr, "operands have different type systems", node.GetLocation());
   }
+
+  // Ask before DIL's type checks: the type system knows which operand types
+  // can have an operator function. `a @= b` asks about `@=` only.
+  if (llvm::Error err = CheckOverloadedOperator(
+          GetSpelling(node.GetKind()), lhs->GetCompilerType(),
+          rhs->GetCompilerType(), node.GetLocation()))
+    return err;
 
   switch (node.GetKind()) {
   case BinaryOpKind::Assign:

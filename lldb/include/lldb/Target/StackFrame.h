@@ -56,7 +56,8 @@ public:
     eExpressionPathOptionsAllowDirectIVarAccess = (1u << 2),
     eExpressionPathOptionsInspectAnonymousUnions = (1u << 3),
     eExpressionPathOptionsAllowVarUpdates = (1u << 4),
-    eExpressionPathOptionsDisallowGlobals = (1u << 5)
+    eExpressionPathOptionsDisallowGlobals = (1u << 5),
+    eExpressionPathOptionsIgnoreOperatorOverloading = (1u << 6)
   };
 
   enum class Kind {
