@@ -38,6 +38,10 @@ int recv(int, char *, int, int);
 int recvfrom(int, char *, int, int, struct sockaddr *, int *);
 int send(int, const char *, int, int);
 int sendto(int, const char *, int, int, const struct sockaddr *, int);
+// Windows winsock2.h gethostname and Darwin/FreeBSD getdomainname take int.
+int gethostname(char *, int);
+int getdomainname(char *, int);
+typedef unsigned short gid_t;
 typedef unsigned int nfds_t;
 #else
 void *memcpy(void *dst, const void *src, size_t c);
@@ -58,8 +62,12 @@ ssize_t sendto(int, const void *, size_t, int, __CONST_SOCKADDR_ARG, socklen_t);
 ssize_t sendto(int, const void *, size_t, int, const struct sockaddr *,
                socklen_t);
 #endif
+int gethostname(char *, size_t);
+int getdomainname(char *, size_t);
+typedef unsigned int gid_t;
 typedef unsigned long nfds_t;
 #endif
+int getgroups(int, gid_t *);
 int poll(struct pollfd *, nfds_t, int);
 int ppoll(struct pollfd *, nfds_t, const struct timespec *, const sigset_t *);
 int ppoll64(struct pollfd *, nfds_t, const struct timespec *,
@@ -510,6 +518,56 @@ void call_poll_runtime(nfds_t n) {
   poll(fds, n, 0);
   ppoll(fds, n, (const struct timespec *)0, (const sigset_t *)0);
   ppoll64(fds, n, (const struct timespec *)0, (const sigset64_t *)0);
+}
+
+void call_gethostname_getdomainname(int runtime_n) {
+  char buf[10];
+  gethostname(buf, 0);
+  gethostname(buf, 10);
+  gethostname(buf, 11); // expected-warning {{'gethostname' size argument is too large; destination buffer has size 10, but size argument is 11}}
+  gethostname((char *)0, 0);
+  gethostname(buf, runtime_n);
+
+  getdomainname(buf, 0);
+  getdomainname(buf, 10);
+  getdomainname(buf, 11); // expected-warning {{'getdomainname' size argument is too large; destination buffer has size 10, but size argument is 11}}
+  getdomainname((char *)0, 0);
+  getdomainname(buf, runtime_n);
+
+#if defined(USE_BUILTINS)
+  gethostname(buf, -1); // expected-warning {{'gethostname' size argument is negative}}
+  getdomainname(buf, -1); // expected-warning {{'getdomainname' size argument is negative}}
+#else
+  gethostname(buf, -1); // expected-warning {{'gethostname' size argument is too large; destination buffer has size 10, but size argument is 18446744073709551615}}
+  getdomainname(buf, -1); // expected-warning {{'getdomainname' size argument is too large; destination buffer has size 10, but size argument is 18446744073709551615}}
+#endif
+
+  struct {
+    char first[10];
+    char second[20];
+  } s;
+  gethostname(s.first, 35); // expected-warning {{'gethostname' size argument is too large; destination buffer has size 30, but size argument is 35}}
+}
+
+void call_getgroups(int runtime_n) {
+  gid_t list[2];
+  gid_t single;
+  getgroups(0, (gid_t *)0);
+  getgroups(0, list);
+  getgroups(2, (gid_t *)0);
+  getgroups(2, list);
+  getgroups(1, &single);
+  getgroups(runtime_n, list);
+  getgroups(-1, list); // expected-warning {{'getgroups' size argument is negative}}
+#if defined(USE_BUILTINS)
+  getgroups(3, list); // expected-warning {{'getgroups' size argument is too large; destination buffer has size 4, but size argument is 6}}
+  getgroups(0x40000001, list); // expected-warning {{'getgroups' size argument is too large; destination buffer has size 4, but size argument is 2147483650}}
+  getgroups(2, &single); // expected-warning {{'getgroups' size argument is too large; destination buffer has size 2, but size argument is 4}}
+#else
+  getgroups(3, list); // expected-warning {{'getgroups' size argument is too large; destination buffer has size 8, but size argument is 12}}
+  getgroups(0x40000001, list); // expected-warning {{'getgroups' size argument is too large; destination buffer has size 8, but size argument is 4294967300}}
+  getgroups(2, &single); // expected-warning {{'getgroups' size argument is too large; destination buffer has size 4, but size argument is 8}}
+#endif
 }
 
 #ifdef __cplusplus

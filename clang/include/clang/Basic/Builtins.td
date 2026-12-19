@@ -3979,6 +3979,8 @@ def StrnCaseCmp : GNULibBuiltin<"strings.h"> {
   let RequiresUndef = 1;
 }
 
+// POSIX unistd.h
+
 def GNU_Exit : GNULibBuiltin<"unistd.h"> {
   let Spellings = ["_exit"];
   let Attributes = [NoReturn];
@@ -3989,6 +3991,27 @@ def VFork : LibBuiltin<"unistd.h"> {
   let Spellings = ["vfork"];
   let Attributes = [ReturnsTwice, IgnoreSignature];
   let Prototype = "pid_t()";
+}
+
+def GetHostName : LibBuiltin<"unistd.h"> {
+  let Spellings = ["gethostname"];
+  let Attributes = [IgnoreSignature];
+  // int(char*, size_t) on POSIX; second parameter is int on Windows winsock2.h
+  let Prototype = "";
+}
+
+def GetDomainName : LibBuiltin<"unistd.h"> {
+  let Spellings = ["getdomainname"];
+  let Attributes = [IgnoreSignature];
+  // int(char*, size_t) on Linux; second parameter is int on Darwin/FreeBSD
+  let Prototype = "";
+}
+
+def GetGroups : LibBuiltin<"unistd.h"> {
+  let Spellings = ["getgroups"];
+  let Attributes = [IgnoreSignature];
+  // int(int, gid_t[]); gid_t is target-specific
+  let Prototype = "";
 }
 
 // POSIX sys/stat.h
