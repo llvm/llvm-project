@@ -56,7 +56,15 @@ Error AttachRequestHandler::Run(const AttachRequestArguments &args) const {
   lldb::SBError error;
   // Attach by name passes a process name as program, so this can fail.
   lldb::SBError create_error;
-  lldb::SBTarget target = dap.CreateTarget(create_error);
+  lldb::SBTarget target =
+      dap.CreateTarget(dap.configuration.program, create_error);
+  // Otherwise attach with an empty target, which the attach fills in.
+  // `attachCommands` create or select their own.
+  if (!target.IsValid() && args.attachCommands.empty()) {
+    target = dap.CreateTarget(/*program=*/"", create_error);
+    if (create_error.Fail())
+      return ToError(create_error);
+  }
   if (target.IsValid())
     dap.SetTarget(target);
 
@@ -122,8 +130,7 @@ Error AttachRequestHandler::Run(const AttachRequestArguments &args) const {
         attach_info.SetExecutable(dap.configuration.program.data());
       attach_info.SetWaitForLaunch(args.waitFor, /*async=*/false);
       auto process = dap.target.Attach(attach_info, error);
-      // If we attached by name then we were using the 'Dummy' target, ensure
-      // we update to the real target.
+      // Use the target the process was attached to.
       if (process.IsValid())
         dap.SetTarget(process.GetTarget());
     }

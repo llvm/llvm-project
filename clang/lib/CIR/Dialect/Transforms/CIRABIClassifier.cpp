@@ -137,7 +137,8 @@ static bool isSupportedType(mlir::Type ty, const DataLayout &dl,
     assert(!cir::MissingFeatures::addressSpace());
     return true;
   }
-  if (isa<cir::VoidType, cir::BoolType, cir::MFloat8Type>(ty))
+  if (isa<cir::VoidType, cir::BoolType, cir::MFloat8Type, cir::SveCountType,
+          cir::SveTupleType>(ty))
     return true;
   // Every CIR floating-point type carries the semantics the classifier
   // switches on, so all of them are handled.
@@ -288,6 +289,9 @@ static mlir::Type abiTypeToCIR(const llvm::abi::Type *ty, MLIRContext *ctx) {
       .Case([&](const llvm::abi::FloatType *fltTy) {
         return cir::getFloatingPointType(*fltTy->getSemantics(), ctx);
       })
+      .Case([&](const llvm::abi::SveCountType *) {
+        return cir::SveCountType::get(ctx);
+      })
       .Case([&](const llvm::abi::PointerType *ptrTy) {
         auto voidTy = cir::VoidType::get(ctx);
         if (unsigned as = ptrTy->getAddrSpace())
@@ -403,6 +407,10 @@ static const llvm::abi::Type *mapCIRType(mlir::Type type,
         return tb.getOpaqueFloat8Type(
             llvm::Align(cirDL.getTypeLanguageAlignment(type)));
       })
+      .Case([&](cir::SveCountType) {
+        return tb.getSveCountType(
+            llvm::Align(cirDL.getTypeLanguageAlignment(type)));
+      })
       .Case([&](cir::ComplexType complexTy) {
         return tb.getComplexType(
             mapCIRType(complexTy.getElementType(), typeMapper, dl, cirDL,
@@ -436,6 +444,11 @@ static const llvm::abi::Type *mapCIRType(mlir::Type type,
             elemAbi, vecTy.getSize(),
             llvm::Align(cirDL.getTypeLanguageAlignment(type)),
             cirVectorKindToABI(vecTy.getKind()));
+      })
+      .Case([&](cir::SveTupleType tupleTy) {
+        const auto *vecAbi = cast<llvm::abi::VectorType>(
+            mapCIRType(tupleTy.getVectorType(), typeMapper, dl, cirDL, modOp));
+        return tb.getTupleType(vecAbi, tupleTy.getNumVectors());
       })
       .Case([&](cir::ArrayType arrTy) {
         const llvm::abi::Type *elemAbi =
@@ -613,10 +626,11 @@ static bool coerceKeepsScalarValue(mlir::Type origTy,
 
 /// Convert a Direct llvm::abi::ArgInfo.  A null coercedType in the result
 /// means the value is passed unchanged in its own type.  Otherwise the
-/// rewriter converts the value to coercedType, and when that is a struct and
+/// rewriter converts the value to coercedType. When that is a struct and
 /// canFlatten is set, passes each field of the struct as a separate argument.
-/// When the classifier names no coerce type, a struct or _Complex that can be
-/// flattened is coerced to a struct of its own fields.
+/// When the classifier names no coerce type, a record that can be flattened is
+/// coerced to its own type, a _Complex to its {real, imag} pair, and any other
+/// value, including an SVE tuple, passes unchanged.
 static mlir::FailureOr<ArgClassification>
 convertDirectArgInfo(const llvm::abi::ArgInfo &info, MLIRContext *ctx,
                      mlir::Type origTy) {
@@ -630,7 +644,7 @@ convertDirectArgInfo(const llvm::abi::ArgInfo &info, MLIRContext *ctx,
   auto passCoerced = [&](mlir::Type coerced, unsigned coercedOffset) {
     ArgClassification classified =
         ArgClassification::getDirect(coerced, coercedOffset, align);
-    classified.canFlatten = info.getCanBeFlattened();
+    classified.setCanFlatten(info.getCanBeFlattened());
     return classified;
   };
 
@@ -639,10 +653,8 @@ convertDirectArgInfo(const llvm::abi::ArgInfo &info, MLIRContext *ctx,
     // A record the classifier allows to be flattened is coerced to its own
     // type, so that its fields are passed as separate arguments.  A union is
     // flattened as its LLVM type, the storage member and the tail padding.
-    auto recTy = dyn_cast<cir::RecordType>(origTy);
-    if (recTy && (recTy.isStruct() || recTy.isUnion()) &&
-        info.getCanBeFlattened())
-      return passCoerced(recTy, /*offset=*/0);
+    if (isa<cir::RecordType>(origTy) && info.getCanBeFlattened())
+      return passCoerced(origTy, /*offset=*/0);
     // A _Complex is flattened the same way, as its {real, imag} pair.
     if (auto complexTy = dyn_cast<cir::ComplexType>(origTy);
         complexTy && info.getCanBeFlattened()) {
@@ -653,6 +665,9 @@ convertDirectArgInfo(const llvm::abi::ArgInfo &info, MLIRContext *ctx,
                                cir::RecordType::getAllDataKinds(parts)),
           /*offset=*/0);
     }
+    // An SVE tuple passes unchanged here. For a Direct SVE tuple argument,
+    // classifySignature sets the tuple as its own coerce type with canFlatten,
+    // so that the rewriter passes each vector as a separate argument.
     return passUnchanged();
   }
 
@@ -802,7 +817,9 @@ CIRABIClassifierCommon::classifySignature(
 
   auto reject = [&](mlir::Type t) -> bool {
     auto vecTy = dyn_cast<cir::VectorType>(t);
-    if (vecTy && vecTy.isScalable() && !targetSupportsScalableVectors()) {
+    if (((vecTy && vecTy.isScalable()) ||
+         isa<cir::SveCountType, cir::SveTupleType>(t)) &&
+        !targetSupportsScalableVectors()) {
       emitError() << "scalable vector type " << t
                   << " is not supported by the target";
       return true;
@@ -861,12 +878,21 @@ CIRABIClassifierCommon::classifySignature(
     // names no coerce type when it passes that member as its own type.  The
     // union is then left unchanged or coerced to itself above.
     auto recTy = dyn_cast<cir::RecordType>(origArg);
-    if (ac->kind == ArgKind::Direct && recTy &&
-        (!ac->coercedType || ac->coercedType == recTy) &&
+    if (ac->getKind() == ArgKind::Direct && recTy &&
+        (!ac->getCoercedType() || ac->getCoercedType() == recTy) &&
         recordIsTransparentUnion(modOp, recTy))
-      ac->coercedType = recTy.getMembers().front();
-    ac->neededIntRegs = argInfo.getNeededIntRegs();
-    ac->neededSseRegs = argInfo.getNeededSseRegs();
+      ac->setCoercedType(recTy.getMembers().front());
+    // A Direct SVE tuple argument is passed as one argument per vector, which
+    // the rewriter does when the tuple is coerced to itself with canFlatten
+    // set.
+    auto tupleTy = dyn_cast<cir::SveTupleType>(origArg);
+    if (ac->getKind() == ArgKind::Direct && tupleTy &&
+        argInfo.getCanBeFlattened()) {
+      assert(!ac->getCoercedType() && "an SVE tuple has no coerce type");
+      ac->setCoercedType(tupleTy);
+      ac->setCanFlatten(true);
+    }
+    ac->setNeededRegs(argInfo.getNeededIntRegs(), argInfo.getNeededSseRegs());
     fc.argInfos.push_back(*ac);
   }
   return fc;

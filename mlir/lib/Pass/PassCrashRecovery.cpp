@@ -19,6 +19,7 @@
 #include "llvm/ADT/StringMap.h"
 #include "llvm/Support/CrashRecoveryContext.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/IOSandbox.h"
 #include "llvm/Support/ManagedStatic.h"
 #include "llvm/Support/Mutex.h"
 #include "llvm/Support/Signals.h"
@@ -478,6 +479,9 @@ LogicalResult PassManager::runWithCrashRecovery(Operation *op,
 /// `filename.N` for the following uses, skipping the files that already exist.
 static std::unique_ptr<llvm::ToolOutputFile>
 openNumberedReproducerFile(StringRef filename, std::string &error) {
+  // The caller explicitly requested this on-disk debugging output, including
+  // when running inside a compiler's I/O sandbox.
+  auto allowOutputFile = llvm::sys::sandbox::scopedDisable();
   struct Numbering {
     std::mutex mutex;
     llvm::StringMap<uint64_t> nextSuffix;

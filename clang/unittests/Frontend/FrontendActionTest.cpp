@@ -259,4 +259,14 @@ TEST(ASTFrontendAction, ExternalSemaSource) {
   EXPECT_EQ("This is a note", std::string(TDC->Note));
 }
 
+TEST(ASTFrontendAction, SetCurrentInputWithoutASTUnit) {
+  // Verify the single-argument overload works without including ASTUnit.h.
+  SyntaxOnlyAction Action;
+  Action.setCurrentInput(FrontendInputFile("test.cc", Language::CXX));
+  EXPECT_EQ("test.cc", Action.getCurrentFile());
+  EXPECT_FALSE(Action.isCurrentFileAST());
+  Action.setCurrentInput(FrontendInputFile());
+  EXPECT_TRUE(Action.getCurrentInput().isEmpty());
+}
+
 } // anonymous namespace

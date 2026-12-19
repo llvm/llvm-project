@@ -17,6 +17,7 @@
 #include "mlir/IR/Types.h"
 #include "clang/AST/VTTBuilder.h"
 #include "clang/AST/VTableBuilder.h"
+#include "clang/CodeGenUtils/ClassUtils.h"
 #include "llvm/ADT/SmallVector.h"
 
 using namespace llvm;
@@ -311,6 +312,15 @@ void CIRGenVTables::createVTableInitializer(cir::GlobalOp &vtableOp,
   cgm.setInitializer(vtableOp, vtableAttr);
 }
 
+void CIRGenVTables::removeHwasanMetadata(cir::GlobalOp gv) const {
+  if (cgm.getLangOpts().Sanitize.has(SanitizerKind::HWAddress)) {
+    cir::SanitizerMetadataAttr meta = gv.getSanitizerMetadataAttr();
+    gv.setSanitizerMetadataAttr(cir::SanitizerMetadataAttr::get(
+        &cgm.getMLIRContext(), meta && meta.getNoAddress(),
+        /*no_hw_address=*/true));
+  }
+}
+
 cir::GlobalOp CIRGenVTables::generateConstructionVTable(
     const CXXRecordDecl *rd, const BaseSubobject &base, bool baseIsVirtual,
     cir::GlobalLinkageKind linkage, VTableAddressPointsMapTy &addressPoints) {
@@ -371,6 +381,9 @@ cir::GlobalOp CIRGenVTables::generateConstructionVTable(
   cgm.setGVProperties(vtable, rd);
 
   cgm.emitVTableTypeMetadata(rd, vtable, *vtLayout);
+
+  if (cir::usesRelativeVTables(cgm.getModule()))
+    removeHwasanMetadata(vtable);
 
   return vtable;
 }
@@ -567,6 +580,8 @@ void CIRGenVTables::emitVTTDefinition(cir::GlobalOp vttOp,
 
   if (cgm.supportsCOMDAT() && vttOp.isWeakForLinker())
     vttOp.setSelfComdat();
+
+  cgm.setGVProperties(vttOp, rd);
 }
 
 uint64_t CIRGenVTables::getSubVTTIndex(const CXXRecordDecl *rd,
@@ -1214,6 +1229,27 @@ void CIRGenModule::emitVTableTypeMetadata(const CXXRecordDecl *rd,
   if (!entries.empty())
     vtable.setTypeMetadataAttr(builder.getArrayAttr(entries));
 
-  // TODO(cir): !vcall_visibility.
-  assert(!cir::MissingFeatures::vtableEmitMetadata());
+  if (codeGenOpts.VirtualFunctionElimination ||
+      codeGenOpts.WholeProgramVTables) {
+    llvm::DenseSet<const CXXRecordDecl *> visited;
+    cir::VCallVisibility typeVis;
+    switch (CodeGenUtils::getVCallVisibilityLevel(rd, codeGenOpts, getTriple(),
+                                                  visited)) {
+    case CodeGenUtils::VCallVisibility::Public:
+      typeVis = cir::VCallVisibility::Public;
+      break;
+    case CodeGenUtils::VCallVisibility::LinkageUnit:
+      typeVis = cir::VCallVisibility::LinkageUnit;
+      break;
+    case CodeGenUtils::VCallVisibility::TranslationUnit:
+      typeVis = cir::VCallVisibility::TranslationUnit;
+      break;
+    }
+    vtable.setVcallVisibilityAttr(
+        cir::VCallVisibilityAttr::get(&getMLIRContext(), typeVis));
+  }
+}
+
+bool CIRGenModule::hasHiddenLTOVisibility(const CXXRecordDecl *rd) const {
+  return CodeGenUtils::hasHiddenLTOVisibility(rd, codeGenOpts, getTriple());
 }
