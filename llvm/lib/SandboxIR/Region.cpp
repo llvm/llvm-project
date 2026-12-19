@@ -50,6 +50,24 @@ void Region::setAux(ArrayRef<Instruction *> Aux) {
   }
 }
 
+std::string Region::getName() const {
+  if (!Insts.empty()) {
+    auto *LLVMI = cast<llvm::Instruction>(Insts.back()->Val);
+    std::string Str;
+    raw_string_ostream SS(Str);
+    LLVMI->getMetadata(MDKind)->printAsOperand(SS);
+    return Str;
+  }
+  if (!Aux.empty()) {
+    auto *LLVMI = cast<llvm::Instruction>(Aux.back()->Val);
+    std::string Str;
+    raw_string_ostream SS(Str);
+    LLVMI->getMetadata(MDKind)->printAsOperand(SS);
+    return Str;
+  }
+  llvm_unreachable("Expected non-empty Insts or Aux!");
+}
+
 void Region::setAux(unsigned Idx, Instruction *I) {
   assert((Idx >= Aux.size() || Aux[Idx] == nullptr) &&
          "There is already an Instruction at Idx in Aux!");
