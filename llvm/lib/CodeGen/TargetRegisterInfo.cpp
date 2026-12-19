@@ -395,6 +395,11 @@ float TargetRegisterInfo::getSpillWeightScaleFactor(
   return 1.0;
 }
 
+float TargetRegisterInfo::getVirtRegSpillWeightScaleFactor(
+    Register VirtReg, const MachineFunction &MF) const {
+  return getSpillWeightScaleFactor(MF.getRegInfo().getRegClass(VirtReg));
+}
+
 // Compute target-independent register allocator hints to help eliminate copies.
 bool TargetRegisterInfo::getRegAllocationHints(
     Register VirtReg, ArrayRef<MCPhysReg> Order,

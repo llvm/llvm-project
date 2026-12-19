@@ -1403,6 +1403,8 @@ enum Register_Flag : uint8_t {
   WWM_REG = 1 << 0,
   // Scratch register written under a widened EXEC mask for an LDS flush.
   LDS_FLUSH_SCRATCH = 1 << 1,
+  // WMMA accumulator carried around a loop that needs more than v0-v255.
+  LOOP_CARRIED_ACC = 1 << 2,
 };
 
 } // namespace VirtRegFlag

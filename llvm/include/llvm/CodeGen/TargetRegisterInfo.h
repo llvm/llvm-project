@@ -810,6 +810,13 @@ public:
   /// Get the scale factor of spill weight for this register class.
   virtual float getSpillWeightScaleFactor(const TargetRegisterClass *RC) const;
 
+  /// Get the scale factor of spill weight for the virtual register \p VirtReg.
+  /// This lets a target weight individual live ranges it knows are expensive
+  /// to spill. The default uses the factor for the register's class.
+  virtual float
+  getVirtRegSpillWeightScaleFactor(Register VirtReg,
+                                   const MachineFunction &MF) const;
+
   /// Returns the preferred order for allocating registers from this register
   /// class in MF. The raw order comes directly from the .td file and may
   /// include reserved registers that are not allocatable.

@@ -28,17 +28,26 @@
 /// and a VGPR_16. If we use the VGPR_16 that corresponds to the lo16 bits of
 /// the VGPR_32, the COPY can be completely eliminated.
 ///
+/// On gfx1250 the pass also flags the accumulators of WMMAs that are carried
+/// around a loop, so that SIRegisterInfo can raise their spill weight.
+///
 //===----------------------------------------------------------------------===//
 
 #include "GCNPreRAOptimizations.h"
 #include "AMDGPU.h"
 #include "GCNPreRAAntiHints.h"
+#include "GCNRegPressure.h"
 #include "GCNSubtarget.h"
 #include "MCTargetDesc/AMDGPUMCTargetDesc.h"
 #include "SIInstrInfo.h"
+#include "SIMachineFunctionInfo.h"
 #include "SIRegisterInfo.h"
+#include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/MapVector.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/CodeGen/LiveIntervals.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
+#include "llvm/CodeGen/MachineLoopInfo.h"
 #include "llvm/CodeGen/Register.h"
 #include "llvm/CodeGen/TargetSchedule.h"
 #include "llvm/InitializePasses.h"
@@ -55,14 +64,18 @@ private:
   const SIRegisterInfo *TRI;
   MachineRegisterInfo *MRI;
   LiveIntervals *LIS;
+  const MachineLoopInfo *MLI;
   TargetSchedModel SchedModel;
 
   bool processReg(Register Reg);
   void hintTrue16Copy(const MachineInstr &MI);
   bool optimizeBVHStack(MachineInstr &MI);
+  bool isCarriedAround(const LiveInterval &LI, const MachineLoop &L) const;
+  void markLoopCarriedAccumulators(MachineFunction &MF);
 
 public:
-  GCNPreRAOptimizationsImpl(LiveIntervals *LS) : LIS(LS) {}
+  GCNPreRAOptimizationsImpl(LiveIntervals *LS, const MachineLoopInfo *LI)
+      : LIS(LS), MLI(LI) {}
   bool run(MachineFunction &MF);
 };
 
@@ -80,6 +93,7 @@ public:
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.addRequired<LiveIntervalsWrapperPass>();
+    AU.addRequired<MachineLoopInfoWrapperPass>();
     AU.setPreservesAll();
     MachineFunctionPass::getAnalysisUsage(AU);
   }
@@ -89,6 +103,7 @@ public:
 INITIALIZE_PASS_BEGIN(GCNPreRAOptimizationsLegacy, DEBUG_TYPE,
                       "AMDGPU Pre-RA optimizations", false, false)
 INITIALIZE_PASS_DEPENDENCY(LiveIntervalsWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(MachineLoopInfoWrapperPass)
 INITIALIZE_PASS_END(GCNPreRAOptimizationsLegacy, DEBUG_TYPE,
                     "Pre-RA optimizations", false, false)
 
@@ -230,15 +245,114 @@ bool GCNPreRAOptimizationsLegacy::runOnMachineFunction(MachineFunction &MF) {
   if (skipFunction(MF.getFunction()))
     return false;
   LiveIntervals *LIS = &getAnalysis<LiveIntervalsWrapperPass>().getLIS();
-  return GCNPreRAOptimizationsImpl(LIS).run(MF);
+  const MachineLoopInfo *MLI =
+      &getAnalysis<MachineLoopInfoWrapperPass>().getLI();
+  return GCNPreRAOptimizationsImpl(LIS, MLI).run(MF);
 }
 
 PreservedAnalyses
 GCNPreRAOptimizationsPass::run(MachineFunction &MF,
                                MachineFunctionAnalysisManager &MFAM) {
   LiveIntervals *LIS = &MFAM.getResult<LiveIntervalsAnalysis>(MF);
-  GCNPreRAOptimizationsImpl(LIS).run(MF);
+  const MachineLoopInfo *MLI = &MFAM.getResult<MachineLoopAnalysis>(MF);
+  GCNPreRAOptimizationsImpl(LIS, MLI).run(MF);
   return PreservedAnalyses::all();
+}
+
+// True if LI is live into the header of L and out of one of its latches, i.e.
+// it is live around the back edge. The spill weight applies to the whole
+// interval, so it does not matter which of its values is carried.
+bool GCNPreRAOptimizationsImpl::isCarriedAround(const LiveInterval &LI,
+                                                const MachineLoop &L) const {
+  if (!LIS->isLiveInToMBB(LI, L.getHeader()))
+    return false;
+  SmallVector<MachineBasicBlock *, 4> Latches;
+  L.getLoopLatches(Latches);
+  return any_of(Latches, [&](const MachineBasicBlock *Latch) {
+    return LIS->isLiveOutOfMBB(LI, Latch);
+  });
+}
+
+// Flag the accumulators of WMMAs that are carried around a loop, so that
+// SIRegisterInfo can raise their spill weight. Flags propagate to split
+// products, so no later pass has to repeat this.
+void GCNPreRAOptimizationsImpl::markLoopCarriedAccumulators(
+    MachineFunction &MF) {
+  // Accumulators of different loops in one nest can be live at the same
+  // time, so they are gated together, per outermost loop.
+  // TODO: Investigate a tighter per-loop check.
+  struct LoopNest {
+    SmallSetVector<Register, 32> Accs;
+    // Loops that some accumulator is carried around.
+    SmallSetVector<const MachineLoop *, 4> Loops;
+  };
+  MapVector<const MachineLoop *, LoopNest> Nests;
+  // A register is checked once per innermost loop that it has WMMAs in.
+  SmallDenseSet<std::pair<Register, const MachineLoop *>, 32> Seen;
+  for (MachineBasicBlock &MBB : MF) {
+    const MachineLoop *Loop = MLI->getLoopFor(&MBB);
+    if (!Loop)
+      continue;
+    for (const MachineInstr &MI : MBB) {
+      if (!SIInstrInfo::isWMMA(MI))
+        continue;
+      // A WMMA that writes part of a larger tuple is left alone, since only
+      // some lanes of the interval would be its accumulator.
+      const MachineOperand &Dst = MI.getOperand(0);
+      if (!Dst.isReg() || !Dst.isTied() || Dst.getSubReg() ||
+          !Dst.getReg().isVirtual() || !LIS->hasInterval(Dst.getReg()) ||
+          !Seen.insert({Dst.getReg(), Loop}).second)
+        continue;
+      const LiveInterval &LI = LIS->getInterval(Dst.getReg());
+      LoopNest *Nest = nullptr;
+      for (const MachineLoop *L = Loop; L; L = L->getParentLoop()) {
+        if (!isCarriedAround(LI, *L))
+          continue;
+        if (!Nest)
+          Nest = &Nests[Loop->getOutermostLoop()];
+        Nest->Loops.insert(L);
+      }
+      if (Nest)
+        Nest->Accs.insert(Dst.getReg());
+    }
+  }
+
+  const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
+  SIMachineFunctionInfo *MFI = MF.getInfo<SIMachineFunctionInfo>();
+  unsigned BlockSize = MFI->getDynamicVGPRBlockSize();
+  unsigned LoVGPRs = AMDGPU::VGPR_32_Lo256RegClass.getNumRegs();
+  for (const auto &[Outermost, Nest] : Nests) {
+    // The weight only matters once the nest needs more than the low registers,
+    // v0-v255, since only those can hold Lo256 operands such as WMMA scales.
+    // Every carried accumulator is live into the header of the loops it is
+    // carried around, so the highest pressure at those headers is a lower bound
+    // on what the nest needs. The nest is flagged only if keeping all of its
+    // accumulators live next to a full v0-v255 still gives the occupancy the
+    // loop has as is.
+    unsigned Pressure = 0;
+    for (const MachineLoop *L : Nest.Loops)
+      Pressure = std::max(
+          Pressure,
+          getRegPressure(*MRI, getLiveRegs(LIS->getMBBStartIdx(L->getHeader()),
+                                           *LIS, *MRI))
+              .getArchVGPRNum());
+    unsigned AccVGPRs = 0;
+    for (Register Reg : Nest.Accs)
+      AccVGPRs += TRI->getRegSizeInBits(*MRI->getRegClass(Reg)) / 32;
+    bool Flag = Pressure > LoVGPRs &&
+                ST.getOccupancyWithNumVGPRs(LoVGPRs + AccVGPRs, BlockSize) >=
+                    ST.getOccupancyWithNumVGPRs(Pressure, BlockSize);
+    LLVM_DEBUG(dbgs() << (Flag ? "Flagging" : "Not flagging") << ' '
+                      << Nest.Accs.size()
+                      << " loop-carried accumulators in the loop nest at "
+                      << printMBBReference(*Outermost->getHeader()) << " ("
+                      << AccVGPRs << " VGPRs, header pressure " << Pressure
+                      << ")\n");
+    if (!Flag)
+      continue;
+    for (Register Reg : Nest.Accs)
+      MFI->setFlag(Reg, AMDGPU::VirtRegFlag::LOOP_CARRIED_ACC);
+  }
 }
 
 void GCNPreRAOptimizationsImpl::hintTrue16Copy(const MachineInstr &MI) {
@@ -315,6 +429,10 @@ bool GCNPreRAOptimizationsImpl::run(MachineFunction &MF) {
   }
 
   bool Changed = false;
+
+  // Like the anti-hints above, these flags only adjust spill weights.
+  if (ST.getCLOpts().loop_carried_acc && ST.hasGFX1250Insts())
+    markLoopCarriedAccumulators(MF);
 
   for (unsigned I = 0, E = MRI->getNumVirtRegs(); I != E; ++I) {
     Register Reg = Register::index2VirtReg(I);
