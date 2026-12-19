@@ -1170,9 +1170,12 @@ struct LegalizeColumnMajorTransferRead
 //  - the element type is a scalar int or float;
 //  - every dim the read may go out of bounds along is covered by the block
 //    boundary check, and its padding matches load_nd's zero fill;
+//  - the block boundary check can stand in for a mask (see
+//    isMaskReplaceableByBlockBoundaryCheck);
 //  - the block load can access the tile shape.
-// A mask is checked separately (see isMaskReplaceableByBlockBoundaryCheck).
-static bool is2DBlockLoadable(vector::TransferReadOp readOp,
+static bool is2DBlockLoadable(PatternRewriter &rewriter,
+                              vector::TransferReadOp readOp,
+                              TransferMask &xferMask,
                               ArrayRef<int64_t> tileShape,
                               bool hasTranspose = false) {
   auto readMemTy = cast<MemRefType>(readOp.getShapedType());
@@ -1186,11 +1189,44 @@ static bool is2DBlockLoadable(vector::TransferReadOp readOp,
         !isDimCoveredByBlockBoundaryCheck(
             readOp, cast<AffineDimExpr>(map.getResult(v)).getPosition()))
       return false;
+  if (xferMask.maskingOp &&
+      failed(isMaskReplaceableByBlockBoundaryCheck(rewriter, readOp, xferMask)))
+    return false;
   const xegpu::uArch::uArch *uArch =
       xegpu::uArch::getUArch(xegpu::getChipStr(readOp).value_or(""));
   return isSupportedBlockShape(
       uArch, xegpu::uArch::InstructionKind::Subgroup2DBlockLoad, tileShape,
       readOp.getVectorType().getElementType(), hasTranspose);
+}
+
+// Returns true if the target's 2D block store can write the tile of a non-SLM
+// transfer_write:
+//  - the element type is a scalar int or float;
+//  - every dim the write may go out of bounds along is covered by the block
+//    boundary check;
+//  - the block boundary check can stand in for a mask (see
+//    isMaskReplaceableByBlockBoundaryCheck);
+//  - the block store can access the tile shape.
+static bool is2DBlockStorable(PatternRewriter &rewriter,
+                              vector::TransferWriteOp writeOp,
+                              TransferMask &xferMask) {
+  VectorType vecTy = writeOp.getVectorType();
+  if (!vecTy.getElementType().isIntOrFloat())
+    return false;
+  AffineMap map = writeOp.getPermutationMap();
+  for (unsigned v : llvm::seq<unsigned>(vecTy.getRank()))
+    if (!writeOp.isDimInBounds(v) &&
+        !isDimCoveredByBlockBoundaryCheck(
+            writeOp, cast<AffineDimExpr>(map.getResult(v)).getPosition()))
+      return false;
+  if (xferMask.maskingOp && failed(isMaskReplaceableByBlockBoundaryCheck(
+                                rewriter, writeOp, xferMask)))
+    return false;
+  const xegpu::uArch::uArch *uArch =
+      xegpu::uArch::getUArch(xegpu::getChipStr(writeOp).value_or(""));
+  return isSupportedBlockShape(
+      uArch, xegpu::uArch::InstructionKind::Subgroup2DBlockStore,
+      vecTy.getShape(), vecTy.getElementType());
 }
 
 // Gives a 1D transfer_read the leading unit dimension an nd block load needs
@@ -1219,12 +1255,9 @@ struct PromoteTransferReadToUnitDim
     // A single element only extracted to a scalar becomes a scalar load.
     if (vecTy.getNumElements() == 1 && isUsedAsScalar(readOp.getResult()))
       return rewriter.notifyMatchFailure(readOp, "Used as a scalar");
-    // Masked reads end up as nd block loads, so only take a mask they can drop.
     TransferMask xferMask = getTransferMask(readOp);
-    if (xferMask.maskingOp && failed(isMaskReplaceableByBlockBoundaryCheck(
-                                  rewriter, readOp, xferMask)))
-      return failure();
-    if (!is2DBlockLoadable(readOp, {1, vecTy.getDimSize(0)}))
+    if (!is2DBlockLoadable(rewriter, readOp, xferMask,
+                           {1, vecTy.getDimSize(0)}))
       return rewriter.notifyMatchFailure(
           readOp, "<1xN> tile is not accessible by a 2D block load");
 
@@ -1248,12 +1281,7 @@ struct TransferReadLowering : public OpRewritePattern<vector::TransferReadOp> {
       return rewriter.notifyMatchFailure(
           readOp, "Broadcast permutation map must be legalized first");
 
-    // A masked read is only lowered to an nd block load, whose boundary check
-    // takes the place of the mask (see isMaskReplaceableByBlockBoundaryCheck).
     TransferMask xferMask = getTransferMask(readOp);
-    if (xferMask.maskingOp && failed(isMaskReplaceableByBlockBoundaryCheck(
-                                  rewriter, readOp, xferMask)))
-      return failure();
     bool isMasked = static_cast<bool>(xferMask.maskingOp);
     Operation *opToReplace = vector::getMaskingOpOrSelf(readOp);
     // The replacement goes in front of the vector.mask op, not into its body.
@@ -1262,23 +1290,59 @@ struct TransferReadLowering : public OpRewritePattern<vector::TransferReadOp> {
     auto readMemTy = cast<MemRefType>(readOp.getShapedType());
     VectorType loadedVecTy = readOp.getVectorType();
     bool needsBoundaryCheck = readOp.hasOutOfBoundsDim() || isMasked;
-    // Check if the memref has address space 3 (shared local memory)
     bool isSharedMemory = xegpu::XeGPUDialect::isSharedMemory(readMemTy);
+
+    // An nd block load can realize a minor-identity map directly, or an
+    // innermost-two-dims transpose via a trailing vector.transpose. Any other
+    // permutation (e.g. a mid-vector transpose of a high-dim load) is left to
+    // the scattered path, which permutes strides explicitly.
+    AffineMap readMap = readOp.getPermutationMap();
+    bool isTransposeLoad = isInnermostTwoDimsTransposed(readMap);
+
+    // A block load transfers the tile as it is laid out in memory, so a
+    // transposing read describes a tile whose innermost two dims are swapped.
+    Type elementType = loadedVecTy.getElementType();
+    SmallVector<int64_t> descShape(loadedVecTy.getShape());
+    if (isTransposeLoad) {
+      size_t rank = descShape.size();
+      assert(rank >= 2 && "Transpose requires at least 2 dimensions");
+      std::swap(descShape[rank - 1], descShape[rank - 2]);
+    }
+    // Swapping a unit dimension moves no data - e.g. a <1x64> tile read as
+    // <64x1> - so the tile is loaded as is and the trailing vector.transpose is
+    // only a reshape, with no need for the transposing block load variant.
+    bool needsTransposedBlockLoad = isTransposeLoad &&
+                                    descShape[descShape.size() - 1] != 1 &&
+                                    descShape[descShape.size() - 2] != 1;
+
+    // Prefer an nd block load. It requires a non-SLM vector of rank >= 2, a
+    // map the block load can realize, and a read the target's 2D block load
+    // can fetch (see is2DBlockLoadable). 1D vectors use the scattered
+    // xegpu.load path instead, which has a richer interface (e.g. layout
+    // capabilities).
+    bool canLowerToLoadNd =
+        !isSharedMemory && loadedVecTy.getRank() > 1 &&
+        (readMap.isMinorIdentity() || isTransposeLoad) &&
+        is2DBlockLoadable(rewriter, readOp, xferMask, descShape,
+                          /*hasTranspose=*/needsTransposedBlockLoad);
+
+    // The block boundary check takes the place of the mask; no other path
+    // takes one.
+    if (isMasked && !canLowerToLoadNd)
+      return rewriter.notifyMatchFailure(
+          readOp, "Masked read can only be lowered to an nd block load");
+
     // Handle the SLM case.
     if (isSharedMemory) {
       // load_matrix supports 1D and 2D loads from SLM.
       if (loadedVecTy.getRank() != 1 && loadedVecTy.getRank() != 2)
         return rewriter.notifyMatchFailure(
             readOp, "Only 1D and 2D vector loads are supported for SLM");
-      AffineMap readMap = readOp.getPermutationMap();
       if (!readMap.isMinorIdentity())
         return rewriter.notifyMatchFailure(
             readOp,
             "Non identity transposition is not supported for SLM loads.");
       // Out of bounds case is not supported for SLM loads.
-      if (isMasked)
-        return rewriter.notifyMatchFailure(
-            readOp, "Masked access is not supported for SLM loads");
       if (needsBoundaryCheck)
         return rewriter.notifyMatchFailure(
             readOp, "Out-of-bounds access is not supported for SLM loads");
@@ -1308,41 +1372,6 @@ struct TransferReadLowering : public OpRewritePattern<vector::TransferReadOp> {
     if (!isMasked && loadedVecTy.getNumElements() == 1 &&
         isUsedAsScalar(readOp.getResult()))
       return lowerToScalarLoadOp(readOp, rewriter);
-
-    // An nd block load can realize a minor-identity map directly, or an
-    // innermost-two-dims transpose via a trailing vector.transpose. Any other
-    // permutation (e.g. a mid-vector transpose of a high-dim load) is left to
-    // the scattered path, which permutes strides explicitly.
-    AffineMap readMap = readOp.getPermutationMap();
-    bool isTransposeLoad = isInnermostTwoDimsTransposed(readMap);
-
-    // A block load transfers the tile as it is laid out in memory, so a
-    // transposing read describes a tile whose innermost two dims are swapped.
-    Type elementType = loadedVecTy.getElementType();
-    SmallVector<int64_t> descShape(loadedVecTy.getShape());
-    if (isTransposeLoad) {
-      size_t rank = descShape.size();
-      assert(rank >= 2 && "Transpose requires at least 2 dimensions");
-      std::swap(descShape[rank - 1], descShape[rank - 2]);
-    }
-    // Swapping a unit dimension moves no data - e.g. a <1x64> tile read as
-    // <64x1> - so the tile is loaded as is and the trailing vector.transpose is
-    // only a reshape, with no need for the transposing block load variant.
-    bool needsTransposedBlockLoad = isTransposeLoad &&
-                                    descShape[descShape.size() - 1] != 1 &&
-                                    descShape[descShape.size() - 2] != 1;
-
-    // Prefer an nd block load. It requires a vector of rank >= 2 backed by a
-    // scalar-element memref, a map the block load can realize, and a tile shape
-    // the target's 2D block load can access. 1D vectors use the scattered
-    // xegpu.load path instead, which has a richer interface (e.g. layout
-    // capabilities). Out-of-bounds and masked reads are allowed as long as
-    // load_nd handles them the same way (see is2DBlockLoadable).
-    bool canLowerToLoadNd =
-        loadedVecTy.getRank() > 1 &&
-        (readMap.isMinorIdentity() || isTransposeLoad) &&
-        is2DBlockLoadable(readOp, descShape,
-                          /*hasTranspose=*/needsTransposedBlockLoad);
 
     if (canLowerToLoadNd) {
       // The load produces the memory-ordered tile; the transpose below restores
@@ -1380,12 +1409,6 @@ struct TransferReadLowering : public OpRewritePattern<vector::TransferReadOp> {
       return success();
     }
 
-    // The paths below would have to combine the mask with their own handling
-    // of the bounds, which is not supported yet.
-    if (isMasked)
-      return rewriter.notifyMatchFailure(
-          readOp, "Masked read can only be lowered to an nd block load");
-
     // Fall back to a scattered load. It supports arbitrary permutations and any
     // rank, and masks off the out-of-bounds elements.
     return lowerToScatteredLoadOp(readOp, rewriter);
@@ -1403,13 +1426,7 @@ struct TransferWriteLowering
     if (failed(transferPreconditions(rewriter, writeOp)))
       return failure();
 
-    // A masked write is only lowered to an nd block store, whose boundary
-    // check takes the place of the mask (see
-    // isMaskReplaceableByBlockBoundaryCheck).
     TransferMask xferMask = getTransferMask(writeOp);
-    if (xferMask.maskingOp && failed(isMaskReplaceableByBlockBoundaryCheck(
-                                  rewriter, writeOp, xferMask)))
-      return failure();
     bool isMasked = static_cast<bool>(xferMask.maskingOp);
     Operation *opToReplace = vector::getMaskingOpOrSelf(writeOp);
     // The replacement goes in front of the vector.mask op, not into its body.
@@ -1418,8 +1435,22 @@ struct TransferWriteLowering
     // Perform common data transfer checks.
     VectorType vecTy = writeOp.getVectorType();
     auto writeMemTy = cast<MemRefType>(writeOp.getShapedType());
-    // Check if the memref has address space 3 (shared local memory)
     bool isSharedMemory = xegpu::XeGPUDialect::isSharedMemory(writeMemTy);
+
+    // Prefer an nd block store. It requires a non-SLM vector of rank >= 2, a
+    // minor-identity map (block stores have no transpose support), and a write
+    // the target's 2D block store can make (see is2DBlockStorable). 1D vectors
+    // use the scattered xegpu.store path instead, which has a richer interface.
+    AffineMap map = writeOp.getPermutationMap();
+    bool canLowerToStoreNd = !isSharedMemory && vecTy.getRank() > 1 &&
+                             map.isMinorIdentity() &&
+                             is2DBlockStorable(rewriter, writeOp, xferMask);
+
+    // The block boundary check takes the place of the mask; no other path
+    // takes one.
+    if (isMasked && !canLowerToStoreNd)
+      return rewriter.notifyMatchFailure(
+          writeOp, "Masked write can only be lowered to an nd block store");
 
     // For shared local memory (address space 3), use create_mem_desc +
     // store_matrix
@@ -1436,9 +1467,6 @@ struct TransferWriteLowering
             writeOp,
             "Non identity transposition is not supported for SLM stores.");
       // Out of bounds case is not supported for SLM stores.
-      if (isMasked)
-        return rewriter.notifyMatchFailure(
-            writeOp, "Masked access is not supported for SLM stores");
       if (writeOp.hasOutOfBoundsDim())
         return rewriter.notifyMatchFailure(
             writeOp, "Out-of-bounds access is not supported for SLM stores");
@@ -1463,23 +1491,6 @@ struct TransferWriteLowering
       return success();
     }
 
-    const xegpu::uArch::uArch *uArch =
-        xegpu::uArch::getUArch(xegpu::getChipStr(writeOp).value_or(""));
-
-    // Prefer an nd block store. It requires a vector of rank >= 2 backed by a
-    // scalar-element memref, a minor-identity map (block stores have no
-    // transpose support), and a tile shape the target's 2D block store can
-    // access. 1D vectors use the scattered xegpu.store path instead, which has
-    // a richer interface. Out-of-bounds and masked writes are handled by the
-    // descriptor's boundary check.
-    AffineMap map = writeOp.getPermutationMap();
-    bool canLowerToStoreNd =
-        vecTy.getRank() > 1 && map.isMinorIdentity() &&
-        writeMemTy.getElementType().isIntOrFloat() &&
-        isSupportedBlockShape(
-            uArch, xegpu::uArch::InstructionKind::Subgroup2DBlockStore,
-            vecTy.getShape(), vecTy.getElementType());
-
     if (canLowerToStoreNd) {
       auto [src, indices] = convertMemrefAndOffsetsToTargetRank(
           rewriter, loc, writeOp.getBase(),
@@ -1503,12 +1514,6 @@ struct TransferWriteLowering
       rewriter.replaceOp(opToReplace, storeOp);
       return success();
     }
-
-    // The scattered path would have to combine the mask with its own handling
-    // of the bounds, which is not supported yet.
-    if (isMasked)
-      return rewriter.notifyMatchFailure(
-          writeOp, "Masked write can only be lowered to an nd block store");
 
     // Fall back to a scattered store. It supports arbitrary permutations and
     // any rank, and masks off the out-of-bounds elements.

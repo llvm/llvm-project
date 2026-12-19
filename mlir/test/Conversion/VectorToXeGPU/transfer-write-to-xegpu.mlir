@@ -669,3 +669,41 @@ gpu.func @store_masked_high_dim_column_tail(%vec: vector<1x8x16xf32>,
 // STORE-ND:        xegpu.store_nd {{.*}} : vector<1x8x16xf32>, !xegpu.tensor_desc<1x8x16xf32
 // STORE-SCATTER:   vector.mask
 }
+
+// -----
+// A high-D descriptor's surface stacks the planes, so the block boundary check
+// would not stop this write at the bottom of plane 0: it takes the scattered
+// path, which masks the rows past it.
+gpu.module @xevm_module {
+gpu.func @no_store_nd_high_dim_row_tail(%vec: vector<1x16x32xf16>,
+    %dst: memref<2x24x32xf16>) {
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  vector.transfer_write %vec, %dst[%c0, %c16, %c0]
+    {in_bounds = [true, false, true]}
+    : vector<1x16x32xf16>, memref<2x24x32xf16>
+  gpu.return
+}
+
+// CHECK-LABEL:  @no_store_nd_high_dim_row_tail(
+// CHECK-NOT:    xegpu.store_nd
+// CHECK:        xegpu.store {{.*}} : vector<1x16x32xf16>, i64, vector<1x16x32xindex>, vector<1x16x32xi1>
+}
+
+// -----
+// A high-D write past a plane's columns still takes store_nd.
+gpu.module @xevm_module {
+gpu.func @store_nd_high_dim_column_tail(%vec: vector<1x16x32xf16>,
+    %dst: memref<2x24x32xf16>) {
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  vector.transfer_write %vec, %dst[%c0, %c0, %c16]
+    {in_bounds = [true, true, false]}
+    : vector<1x16x32xf16>, memref<2x24x32xf16>
+  gpu.return
+}
+
+// CHECK-LABEL:     @store_nd_high_dim_column_tail(
+// STORE-ND:        xegpu.store_nd {{.*}}[0, 0, 16] : vector<1x16x32xf16>, !xegpu.tensor_desc<1x16x32xf16>
+// STORE-SCATTER:   xegpu.store {{.*}} : vector<1x16x32xf16>
+}
