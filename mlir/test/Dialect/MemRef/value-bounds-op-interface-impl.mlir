@@ -166,3 +166,41 @@ func.func @memref_subview(%m: memref<?xf32>, %sz: index) -> index {
   %1 = "test.reify_bound"(%0) {dim = 0} : (memref<?xf32, strided<[1], offset: 2>>) -> (index)
   return %1 : index
 }
+
+// -----
+
+// CHECK-LABEL: func @memref_transpose(
+//  CHECK-SAME:     %[[m:.*]]: memref<?x10xf32>
+//   CHECK-DAG:   %[[c0:.*]] = arith.constant 0 : index
+//   CHECK-DAG:   %[[c10:.*]] = arith.constant 10 : index
+//       CHECK:   %[[dim:.*]] = memref.dim %[[m]], %[[c0]]
+//       CHECK:   return %[[c10]], %[[dim]]
+func.func @memref_transpose(%m: memref<?x10xf32>) -> (index, index) {
+  %0 = memref.transpose %m (d0, d1) -> (d1, d0)
+      : memref<?x10xf32> to memref<10x?xf32, strided<[1, 10]>>
+  %1 = "test.reify_bound"(%0) {dim = 0} : (memref<10x?xf32, strided<[1, 10]>>) -> (index)
+  %2 = "test.reify_bound"(%0) {dim = 1} : (memref<10x?xf32, strided<[1, 10]>>) -> (index)
+  return %1, %2 : index, index
+}
+
+// -----
+
+// Result dim i of the transpose is source dim perm(i).
+
+// CHECK-LABEL: func @memref_transpose_3d(
+//  CHECK-SAME:     %[[m:.*]]: memref<?x?x?xf32>
+//   CHECK-DAG:   %[[c0:.*]] = arith.constant 0 : index
+//   CHECK-DAG:   %[[c1:.*]] = arith.constant 1 : index
+//   CHECK-DAG:   %[[c2:.*]] = arith.constant 2 : index
+//   CHECK-DAG:   %[[dim2:.*]] = memref.dim %[[m]], %[[c2]]
+//   CHECK-DAG:   %[[dim0:.*]] = memref.dim %[[m]], %[[c0]]
+//   CHECK-DAG:   %[[dim1:.*]] = memref.dim %[[m]], %[[c1]]
+//       CHECK:   return %[[dim2]], %[[dim0]], %[[dim1]]
+func.func @memref_transpose_3d(%m: memref<?x?x?xf32>) -> (index, index, index) {
+  %0 = memref.transpose %m (d0, d1, d2) -> (d2, d0, d1)
+      : memref<?x?x?xf32> to memref<?x?x?xf32, strided<[1, ?, ?]>>
+  %1 = "test.reify_bound"(%0) {dim = 0} : (memref<?x?x?xf32, strided<[1, ?, ?]>>) -> (index)
+  %2 = "test.reify_bound"(%0) {dim = 1} : (memref<?x?x?xf32, strided<[1, ?, ?]>>) -> (index)
+  %3 = "test.reify_bound"(%0) {dim = 2} : (memref<?x?x?xf32, strided<[1, ?, ?]>>) -> (index)
+  return %1, %2, %3 : index, index, index
+}
