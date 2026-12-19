@@ -255,8 +255,16 @@ TEST(Remarks, LinkingError) {
         "REMARKS\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0badfile.opt.yaml", 40));
     EXPECT_TRUE(static_cast<bool>(E));
     std::string ErrorMessage = toString(std::move(E));
+#if defined(__MVS__)
+    EXPECT_EQ(
+        StringRef(ErrorMessage).lower(),
+        StringRef(
+            "'/baddir/badfile.opt.yaml': EDC5129I No such file or directory.")
+            .lower());
+#else
     EXPECT_EQ(StringRef(ErrorMessage).lower(),
               StringRef("'/baddir/badfile.opt.yaml': No such file or directory")
                   .lower());
+#endif
   }
 }
