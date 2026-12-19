@@ -542,7 +542,7 @@ void AMDGPUTargetCodeGenInfo::setTargetAtomicMetadata(
   auto *RMW = dyn_cast<llvm::AtomicRMWInst>(&AtomicInst);
   auto *CmpX = dyn_cast<llvm::AtomicCmpXchgInst>(&AtomicInst);
 
-  // OpenCL and old style HIP atomics consider atomics targeting thread private
+  // OpenCL considers atomics targeting thread private
   // memory to be undefined.
   //
   // TODO: This is probably undefined for atomic load/store, but there's not

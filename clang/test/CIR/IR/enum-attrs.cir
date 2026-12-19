@@ -73,9 +73,9 @@ cir.func @mem_order_attr() {
 
 // CHECK-LABEL: cir.func @sync_scope_attr() {
 cir.func @sync_scope_attr() {
-  // CHECK: cir.return {cir.test = [#cir.sync_scope<single_thread>, #cir.sync_scope<hip_workgroup>, #cir.sync_scope<opencl_all_svm_devices>]}
+  // CHECK: cir.return {cir.test = [#cir.sync_scope<single_thread>, #cir.sync_scope<workgroup>, #cir.sync_scope<opencl_all_svm_devices>]}
   cir.return {cir.test = [#cir.sync_scope<single_thread>,
-                          #cir.sync_scope<hip_workgroup>,
+                          #cir.sync_scope<workgroup>,
                           #cir.sync_scope<opencl_all_svm_devices>]}
 }
 

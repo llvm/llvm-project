@@ -1839,6 +1839,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 #### CUDA/HIP Language Changes
 
+- Support for the `__hip_atomic_*` family of  builtins has been removed.
+  Clang now gives a hard error and diagnoses which `__scoped_atomic_*`
+  builtin to use instead. The legacy HIP memory scopes remain defined
+  so that old calls can be diagnosed, but should not be used in place of
+  the generic memory scopes.
+
 - HIP compilations now search `include/hipccl` and `include/libhipcxx` in the selected
   ROCm installation when those directories exist. This allows headers such
   as `<cuda/std/atomic>` to be found in either layout. Use `-nogpuinc` to omit

@@ -1580,25 +1580,19 @@ getLLVMMemOrder(std::optional<cir::MemOrder> memorder) {
 static llvm::AtomicScope getAtomicScope(cir::SyncScopeKind syncScope) {
   switch (syncScope) {
   case cir::SyncScopeKind::SingleThread:
-  case cir::SyncScopeKind::HIPSingleThread:
     return llvm::AtomicScope::Single;
   case cir::SyncScopeKind::Wavefront:
-  case cir::SyncScopeKind::HIPWavefront:
   case cir::SyncScopeKind::OpenCLSubGroup:
     return llvm::AtomicScope::Wavefront;
   case cir::SyncScopeKind::Workgroup:
-  case cir::SyncScopeKind::HIPWorkgroup:
   case cir::SyncScopeKind::OpenCLWorkGroup:
     return llvm::AtomicScope::Workgroup;
   case cir::SyncScopeKind::Cluster:
-  case cir::SyncScopeKind::HIPCluster:
     return llvm::AtomicScope::Cluster;
   case cir::SyncScopeKind::Device:
-  case cir::SyncScopeKind::HIPAgent:
   case cir::SyncScopeKind::OpenCLDevice:
     return llvm::AtomicScope::Device;
   case cir::SyncScopeKind::System:
-  case cir::SyncScopeKind::HIPSystem:
   case cir::SyncScopeKind::OpenCLAllSVMDevices:
     return llvm::AtomicScope::System;
   }

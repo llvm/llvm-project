@@ -7102,10 +7102,8 @@ public:
   bool isCmpXChg() const {
     return getOp() == AO__c11_atomic_compare_exchange_strong ||
            getOp() == AO__c11_atomic_compare_exchange_weak ||
-           getOp() == AO__hip_atomic_compare_exchange_strong ||
            getOp() == AO__opencl_atomic_compare_exchange_strong ||
            getOp() == AO__opencl_atomic_compare_exchange_weak ||
-           getOp() == AO__hip_atomic_compare_exchange_weak ||
            getOp() == AO__atomic_compare_exchange ||
            getOp() == AO__atomic_compare_exchange_n ||
            getOp() == AO__scoped_atomic_compare_exchange ||
@@ -7118,7 +7116,6 @@ public:
     case AO__scoped_atomic_load_n:
     case AO__c11_atomic_load:
     case AO__opencl_atomic_load:
-    case AO__hip_atomic_load:
     case AO__atomic_test_and_set:
     case AO__atomic_clear:
       return false;
@@ -7132,16 +7129,9 @@ public:
            getOp() <= AO__opencl_atomic_store;
   }
 
-  bool isHIP() const {
-    return Op >= AO__hip_atomic_compare_exchange_strong &&
-           Op <= AO__hip_atomic_store;
-  }
-
   /// Return true if atomics operations targeting allocations in private memory
   /// are undefined.
-  bool threadPrivateMemoryAtomicsAreUndefined() const {
-    return isOpenCL() || isHIP();
-  }
+  bool threadPrivateMemoryAtomicsAreUndefined() const { return isOpenCL(); }
 
   SourceLocation getBuiltinLoc() const { return BuiltinLoc; }
   SourceLocation getRParenLoc() const { return RParenLoc; }
@@ -7169,9 +7159,6 @@ public:
     if (Op >= AO__opencl_atomic_compare_exchange_strong &&
         Op <= AO__opencl_atomic_store && Op != AO__opencl_atomic_init)
       return AtomicScopeModel::create(AtomicScopeModelKind::OpenCL);
-    if (Op >= AO__hip_atomic_compare_exchange_strong &&
-        Op <= AO__hip_atomic_store)
-      return AtomicScopeModel::create(AtomicScopeModelKind::HIP);
     if (Op >= AO__scoped_atomic_add_fetch && Op <= AO__scoped_atomic_xor_fetch)
       return AtomicScopeModel::create(AtomicScopeModelKind::Generic);
     return AtomicScopeModel::create(AtomicScopeModelKind::None);
