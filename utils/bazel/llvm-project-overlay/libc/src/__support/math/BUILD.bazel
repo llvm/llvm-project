@@ -1115,6 +1115,17 @@ libc_support_library(
 )
 
 libc_support_library(
+    name = "ceilf80",
+    hdrs = ["ceilf80.h"],
+    deps = [
+        "//libc/src/__support/FPUtil:float80",
+        "//libc/src/__support/FPUtil:cast",
+        "//libc/src/__support/FPUtil:nearest_integer_operations",
+        "//libc/src/__support/macros:config",
+    ],
+)
+
+libc_support_library(
     name = "ceill",
     hdrs = ["ceill.h"],
     deps = [

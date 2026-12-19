@@ -285,6 +285,14 @@ math_test(
 )
 
 math_test(
+    name = "ceilf80",
+    hdrs = ["CeilTest.h"],
+    deps = [
+        "//libc/src/__support/FPUtil:float80",
+    ],
+)
+
+math_test(
     name = "copysign",
     hdrs = ["CopySignTest.h"],
 )
