@@ -1278,6 +1278,46 @@ void ASTContext::InitBuiltinType(CanQualType &R, BuiltinType::Kind K) {
   addType(Ty);
 }
 
+using WidthAndAlignment = std::pair<uint8_t, uint8_t>;
+
+static WidthAndAlignment
+getBuiltinIntegerWidthAndAlign(const TargetInfo &Target, BuiltinType::Kind K) {
+  switch (K) {
+  case BuiltinType::Bool:
+    return {Target.getBoolWidth(), Target.getBoolAlign()};
+  case BuiltinType::Char_S:
+  case BuiltinType::Char_U:
+  case BuiltinType::UChar:
+  case BuiltinType::SChar:
+  case BuiltinType::Char8:
+    return {Target.getCharWidth(), Target.getCharAlign()};
+  case BuiltinType::WChar_S:
+  case BuiltinType::WChar_U:
+    return {Target.getWCharWidth(), Target.getWCharAlign()};
+  case BuiltinType::Char16:
+    return {Target.getChar16Width(), Target.getChar16Align()};
+  case BuiltinType::Char32:
+    return {Target.getChar32Width(), Target.getChar32Align()};
+  case BuiltinType::UShort:
+  case BuiltinType::Short:
+    return {Target.getShortWidth(), Target.getShortAlign()};
+  case BuiltinType::UInt:
+  case BuiltinType::Int:
+    return {Target.getIntWidth(), Target.getIntAlign()};
+  case BuiltinType::ULong:
+  case BuiltinType::Long:
+    return {Target.getLongWidth(), Target.getLongAlign()};
+  case BuiltinType::ULongLong:
+  case BuiltinType::LongLong:
+    return {Target.getLongLongWidth(), Target.getLongLongAlign()};
+  case BuiltinType::Int128:
+  case BuiltinType::UInt128:
+    return {128, Target.getInt128Align()};
+  default:
+    llvm_unreachable("not a builtin integer type");
+  }
+}
+
 void ASTContext::InitBuiltinTypes(const TargetInfo &Target,
                                   const TargetInfo *AuxTarget) {
   assert((!this->Target || this->Target == &Target) &&
@@ -1286,6 +1326,15 @@ void ASTContext::InitBuiltinTypes(const TargetInfo &Target,
 
   this->Target = &Target;
   this->AuxTarget = AuxTarget;
+
+  for (unsigned I = 0; I != std::size(BuiltinIntegerLayout); ++I) {
+    auto K = static_cast<BuiltinType::Kind>(BuiltinType::Bool + I);
+    auto [Width, Align] = getBuiltinIntegerWidthAndAlign(Target, K);
+
+    assert(Width && Width <= UINT8_MAX && Align && Align <= UINT8_MAX &&
+           "integer width/align out of range");
+    BuiltinIntegerLayout[I] = {(uint8_t)Width, (uint8_t)Align};
+  }
 
   ABI.reset(createCXXABI(Target));
   AddrSpaceMapMangling = isAddrSpaceMapManglingEnabled(Target, LangOpts);
@@ -2220,55 +2269,29 @@ TypeInfo ASTContext::getTypeInfoImpl(const Type *T) const {
       Align = 8;
       break;
     case BuiltinType::Bool:
-      Width = Target->getBoolWidth();
-      Align = Target->getBoolAlign();
-      break;
     case BuiltinType::Char_S:
     case BuiltinType::Char_U:
     case BuiltinType::UChar:
     case BuiltinType::SChar:
     case BuiltinType::Char8:
-      Width = Target->getCharWidth();
-      Align = Target->getCharAlign();
-      break;
     case BuiltinType::WChar_S:
     case BuiltinType::WChar_U:
-      Width = Target->getWCharWidth();
-      Align = Target->getWCharAlign();
-      break;
     case BuiltinType::Char16:
-      Width = Target->getChar16Width();
-      Align = Target->getChar16Align();
-      break;
     case BuiltinType::Char32:
-      Width = Target->getChar32Width();
-      Align = Target->getChar32Align();
-      break;
     case BuiltinType::UShort:
     case BuiltinType::Short:
-      Width = Target->getShortWidth();
-      Align = Target->getShortAlign();
-      break;
     case BuiltinType::UInt:
     case BuiltinType::Int:
-      Width = Target->getIntWidth();
-      Align = Target->getIntAlign();
-      break;
     case BuiltinType::ULong:
     case BuiltinType::Long:
-      Width = Target->getLongWidth();
-      Align = Target->getLongAlign();
-      break;
     case BuiltinType::ULongLong:
     case BuiltinType::LongLong:
-      Width = Target->getLongLongWidth();
-      Align = Target->getLongLongAlign();
-      break;
     case BuiltinType::Int128:
-    case BuiltinType::UInt128:
-      Width = 128;
-      Align = Target->getInt128Align();
+    case BuiltinType::UInt128: {
+      size_t Idx = cast<BuiltinType>(T)->getKind() - BuiltinType::Bool;
+      std::tie(Width, Align) = BuiltinIntegerLayout[Idx];
       break;
+    }
     case BuiltinType::ShortAccum:
     case BuiltinType::UShortAccum:
     case BuiltinType::SatShortAccum:
@@ -12899,14 +12922,20 @@ QualType ASTContext::mergeObjCGCQualifiers(QualType LHS, QualType RHS) {
 //===----------------------------------------------------------------------===//
 
 unsigned ASTContext::getIntWidth(QualType T) const {
-  if (const auto *ED = T->getAsEnumDecl())
-    T = ED->getIntegerType();
-  if (T->isBooleanType())
-    return 1;
-  if (const auto *EIT = T->getAs<BitIntType>())
-    return EIT->getNumBits();
-  // For builtin types, just use the standard type sizing method
-  return (unsigned)getTypeSize(T);
+  const Type *CT = T->getCanonicalTypeInternal().getTypePtr();
+
+  if (const auto *BT = dyn_cast<BuiltinType>(CT)) {
+    unsigned Idx = BT->getKind() - BuiltinType::Bool;
+    if (Idx < std::size(BuiltinIntegerLayout))
+      return Idx == 0 /*bool*/ ? 1 : BuiltinIntegerLayout[Idx].first;
+  } else {
+    if (const auto *ET = dyn_cast<EnumType>(CT))
+      return getIntWidth(
+          ET->getDecl()->getDefinitionOrSelf()->getIntegerType());
+    if (const auto *EIT = dyn_cast<BitIntType>(CT))
+      return EIT->getNumBits();
+  }
+  return (unsigned)getTypeSize(CT);
 }
 
 QualType ASTContext::getCorrespondingUnsignedType(QualType T) const {
