@@ -5110,6 +5110,16 @@ SDValue AMDGPUTargetLowering::performSelectCombine(SDNode *N,
     return Folded;
 
   SDValue Cond = N->getOperand(0);
+  SDValue True = N->getOperand(1);
+  SDValue False = N->getOperand(2);
+
+  // select c, (clamp x), (clamp y) -> clamp (select c, x, y)
+  if (True.getOpcode() == AMDGPUISD::CLAMP &&
+      False.getOpcode() == AMDGPUISD::CLAMP && True.hasOneUse() &&
+      False.hasOneUse())
+    return distributeOpThroughSelect(DCI, AMDGPUISD::CLAMP, SDLoc(N), Cond,
+                                     True, False);
+
   if (Cond.getOpcode() != ISD::SETCC)
     return SDValue();
 
@@ -5117,9 +5127,6 @@ SDValue AMDGPUTargetLowering::performSelectCombine(SDNode *N,
   SDValue LHS = Cond.getOperand(0);
   SDValue RHS = Cond.getOperand(1);
   SDValue CC = Cond.getOperand(2);
-
-  SDValue True = N->getOperand(1);
-  SDValue False = N->getOperand(2);
 
   if (Cond.hasOneUse()) { // TODO: Look for multiple select uses.
     SelectionDAG &DAG = DCI.DAG;
