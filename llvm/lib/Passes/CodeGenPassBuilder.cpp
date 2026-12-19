@@ -732,7 +732,7 @@ Error CodeGenPassBuilder::addMachinePasses(PassManagerWrapper &PMW) {
   // Let Target optionally insert this pass by itself at some other
   // point.
   if (getOptLevel() != CodeGenOptLevel::None &&
-      !TM.targetSchedulesPostRAScheduling()) {
+      !TM.targetSchedulesPostRAScheduling() && !Opt.DisablePostRAScheduler) {
     if (Opt.MISchedPostRA)
       addMachineFunctionPass(PostMachineSchedulerPass(&TM), PMW);
     else
