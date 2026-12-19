@@ -3661,7 +3661,11 @@ bool ScopeHandler::ImplicitlyTypeForwardRef(Symbol &symbol) {
 // the INTRINSIC attribute.  Also set SIMPLE, PURE &/or ELEMENTAL as
 // appropriate.
 void ScopeHandler::AcquireIntrinsicProcedureFlags(Symbol &symbol) {
-  SetImplicitAttr(symbol, Attr::INTRINSIC);
+  if (!symbol.attrs().test(Attr::INTRINSIC)) {
+    // Keep an explicit INTRINSIC explicit so that AddUseForPublicSymbols
+    // still imports this procedure into scopes that use the module.
+    SetImplicitAttr(symbol, Attr::INTRINSIC);
+  }
   switch (context().intrinsics().GetIntrinsicClass(symbol.name().ToString())) {
   case evaluate::IntrinsicClass::elementalFunction:
   case evaluate::IntrinsicClass::elementalSubroutine:
