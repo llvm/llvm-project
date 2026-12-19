@@ -1474,3 +1474,60 @@ define <8 x i8> @dontcrashonnvcasts() {
   %shuffle.i = shufflevector <8 x i8> %vrhadd_v.i, <8 x i8> <i8 0, i8 poison, i8 0, i8 poison, i8 0, i8 poison, i8 0, i8 poison>, <8 x i32> <i32 0, i32 2, i32 4, i32 6, i32 8, i32 10, i32 12, i32 14>
   ret <8 x i8> %shuffle.i
 }
+
+; a - ~b == a + b + 1
+define <8 x i16> @urhadd_subnot_v8i16(<8 x i16> %a, <8 x i16> %b) {
+; CHECK-SD-LABEL: urhadd_subnot_v8i16:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    urhadd v0.8h, v0.8h, v1.8h
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: urhadd_subnot_v8i16:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    ushll v2.4s, v1.4h, #0
+; CHECK-GI-NEXT:    ushll v3.4s, v0.4h, #0
+; CHECK-GI-NEXT:    ushll2 v1.4s, v1.8h, #0
+; CHECK-GI-NEXT:    ushll2 v0.4s, v0.8h, #0
+; CHECK-GI-NEXT:    mvn v2.16b, v2.16b
+; CHECK-GI-NEXT:    mvn v1.16b, v1.16b
+; CHECK-GI-NEXT:    sub v2.4s, v3.4s, v2.4s
+; CHECK-GI-NEXT:    sub v1.4s, v0.4s, v1.4s
+; CHECK-GI-NEXT:    shrn v0.4h, v2.4s, #1
+; CHECK-GI-NEXT:    shrn2 v0.8h, v1.4s, #1
+; CHECK-GI-NEXT:    ret
+  %za = zext <8 x i16> %a to <8 x i32>
+  %zb = zext <8 x i16> %b to <8 x i32>
+  %nb = xor <8 x i32> %zb, splat (i32 -1)
+  %sub = sub <8 x i32> %za, %nb
+  %lshr = lshr <8 x i32> %sub, splat (i32 1)
+  %res = trunc <8 x i32> %lshr to <8 x i16>
+  ret <8 x i16> %res
+}
+
+define <8 x i16> @srhadd_subnot_v8i16(<8 x i16> %a, <8 x i16> %b) {
+; CHECK-SD-LABEL: srhadd_subnot_v8i16:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    srhadd v0.8h, v0.8h, v1.8h
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: srhadd_subnot_v8i16:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    sshll v2.4s, v1.4h, #0
+; CHECK-GI-NEXT:    sshll v3.4s, v0.4h, #0
+; CHECK-GI-NEXT:    sshll2 v1.4s, v1.8h, #0
+; CHECK-GI-NEXT:    sshll2 v0.4s, v0.8h, #0
+; CHECK-GI-NEXT:    mvn v2.16b, v2.16b
+; CHECK-GI-NEXT:    mvn v1.16b, v1.16b
+; CHECK-GI-NEXT:    sub v2.4s, v3.4s, v2.4s
+; CHECK-GI-NEXT:    sub v1.4s, v0.4s, v1.4s
+; CHECK-GI-NEXT:    shrn v0.4h, v2.4s, #1
+; CHECK-GI-NEXT:    shrn2 v0.8h, v1.4s, #1
+; CHECK-GI-NEXT:    ret
+  %sa = sext <8 x i16> %a to <8 x i32>
+  %sb = sext <8 x i16> %b to <8 x i32>
+  %nb = xor <8 x i32> %sb, splat (i32 -1)
+  %sub = sub <8 x i32> %sa, %nb
+  %ashr = ashr <8 x i32> %sub, splat (i32 1)
+  %res = trunc <8 x i32> %ashr to <8 x i16>
+  ret <8 x i16> %res
+}
