@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "lldb/Register/PPC32/ID.h"
 #include "lldb/Register/PPC32/FreeBSD.h"
 #include "lldb/Register/PPC32/Schema.h"
 #include "lldb/Register/PPC64/FreeBSD.h"
@@ -178,4 +179,17 @@ TEST(RegisterLayout_ppcTest, OpenBSDSavedFields) {
     EXPECT_EQ(pc->byte_size, is_64 ? 8u : 4u);
     EXPECT_NE(layout->Find(pc->id), nullptr);
   }
+}
+
+TEST(RegisterLayout_ppcTest, FreeBSDNativePPC32ExposesOnlySavedGroups) {
+  auto native = llvm::cantFail(registers::ppc32::freebsd::CreateLayout(
+      {lldb::eByteOrderBig, 8,
+       registers::ppc32::freebsd::Presentation::Native}));
+  auto schema = native.GetSchema();
+  ASSERT_EQ(schema->GetGroups().size(), 2u);
+  EXPECT_NE(schema->FindGroup("gpr"), nullptr);
+  EXPECT_NE(schema->FindGroup("fpr"), nullptr);
+  EXPECT_EQ(schema->FindGroup("vmx"), nullptr);
+  EXPECT_FALSE(llvm::is_contained(schema->GetUserRegisters(),
+                                  registers::ppc32::id::VR(0)));
 }

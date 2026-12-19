@@ -14,10 +14,12 @@
 namespace lldb_private::registers::ppc32::freebsd {
 namespace buffer = registers::ppc::buffer;
 
+enum class Presentation { Core, Native };
 struct Config {
   lldb::ByteOrder order;
   // A 64-bit tracer supplies 8-byte slots even for a 32-bit inferior.
   uint32_t slot_size = 4;
+  Presentation presentation = Presentation::Core;
 };
 llvm::Expected<RegisterLayout> CreateLayout(const Config &config);
 } // namespace lldb_private::registers::ppc32::freebsd
