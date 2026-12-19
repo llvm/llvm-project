@@ -102,6 +102,20 @@ namespace CallScope {
                                                // both-note {{member call on object outside its lifetime}}
 }
 
+/// Binding a reference to an object whose lifetime has ended used to crash
+/// when formatting the diagnostic.
+/// FIXME: The bytecode interpreter does not diagnose this.
+namespace GH250977 {
+  constexpr int *out_of_lifetime() { int x = 0; return &x; } // both-warning {{address of stack}} \
+                                                              // ref-note {{declared here}}
+  constexpr bool bind_ref() {
+    int &r = *out_of_lifetime(); // ref-note {{read of object outside its lifetime}}
+    return true;
+  }
+  constexpr bool b = bind_ref(); // ref-error {{must be initialized by a constant expression}} \
+                                 // ref-note {{in call to}}
+}
+
 namespace ExprDoubleDestroy {
   template <typename T>
   constexpr bool test() {
