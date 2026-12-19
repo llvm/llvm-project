@@ -256,6 +256,11 @@ struct GenELF64DeviceTy : public GenericDeviceTy {
     return false;
   }
 
+  /// Everything issued on a queue runs as it is issued, transfers included.
+  ol_queued_copy_host_access_t getQueuedCopyHostAccess() const override {
+    return OL_QUEUED_COPY_HOST_ACCESS_ALWAYS;
+  }
+
   /// Submit data to the device (host to device transfer).
   Error dataSubmitImpl(void *TgtPtr, const void *HstPtr, int64_t Size,
                        AsyncInfoWrapperTy &AsyncInfoWrapper,
