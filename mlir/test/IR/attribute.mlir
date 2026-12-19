@@ -742,6 +742,16 @@ func.func @dense_array_attr() attributes {
 // CHECK-SAME: emptyattr = []
                emptyattr = []
 
+// Float elements round-trip in the custom form, as in the generic form.
+// CHECK:  test.dense_array_attr
+  test.dense_array_attr i1attr = [] i8attr = [] i16attr = [] i32attr = []
+                        i64attr = []
+// CHECK-SAME: f32attr = [1.00000012, 0x7F800000]
+               f32attr = [1.00000012, 0x7F800000]
+// CHECK-SAME: f64attr = [1234.5678, 1.000000e-50, 1.000000e+300, 0x7FF0000000000000]
+               f64attr = [1234.5678, 1.0e-50, 1.0e+300, 0x7FF0000000000000]
+               emptyattr = []
+
   // CHECK: array.sizes
   // CHECK-SAME: i0 = array<i0: 0, 0>
   // CHECK-SAME: ui0 = array<ui0: 0, 0>
@@ -770,6 +780,19 @@ func.func @dense_array_attr() attributes {
 func.func @test_invalid_bitwidth_type() {
   // expected-error @below{{element type bitwidth must be a multiple of 8}}
   "foo"() {tf32attr = array<tf32: 1024.0>} : () -> ()
+  return
+}
+
+// -----
+
+// Check that we report a single error when a hexadecimal f32 element in the
+// custom form does not fit into 32 bits.
+func.func @dense_array_attr_hex_f32_too_wide() {
+  test.dense_array_attr i1attr = [] i8attr = [] i16attr = [] i32attr = []
+                        i64attr = []
+  // expected-error @below {{hexadecimal float constant out of range for type}}
+                        f32attr = [0x7FF0000000000000]
+                        f64attr = [] emptyattr = []
   return
 }
 
