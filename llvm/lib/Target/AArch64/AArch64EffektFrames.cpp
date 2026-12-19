@@ -29,11 +29,11 @@
 //  - removes CFI, which would describe the native stack,
 //  - checks the limit before each prologue, for the frame and the return
 //    address that the calls in it push, and before each call that no check
-//    dominates, for its return address. If they do not fit, it calls
-//    effekt_grow_stack with their size in x16 and the link register saved in
-//    x17; effekt_grow_stack moves the stack (x20, x21) and preserves every
-//    other register but the flags. x16 and x17 are reserved in effektcc
-//    functions.
+//    dominates, for its return address. If they do not fit, it saves the
+//    registers live there that C does not preserve on the native stack, calls
+//    the C function effektGrowStack(stack, stack pointer, size), which moves
+//    the stack, takes the new x20 and x21 from its result and restores them.
+//    x16 and x17 are reserved in effektcc functions.
 //
 //===----------------------------------------------------------------------===//
 
@@ -89,18 +89,39 @@ void materialize(MachineBasicBlock &MBB, MachineBasicBlock::iterator I,
           .addImm(Shift);
 }
 
-// What effekt_grow_stack preserves: everything but the link register, the flags
-// and the stack registers x20 and x21.
-const uint32_t *growStackMask(MachineFunction &MF,
-                              const TargetRegisterInfo &TRI) {
-  uint32_t *Mask = MF.allocateRegMask();
-  for (unsigned Reg = 1, E = TRI.getNumRegs(); Reg < E; ++Reg)
-    Mask[Reg / 32] |= 1u << (Reg % 32);
-  for (MCRegister Clobbered :
-       {AArch64::LR, AArch64::NZCV, AArch64::X20, AArch64::X21})
-    for (MCRegAliasIterator A(Clobbered, &TRI, true); A.isValid(); ++A)
-      Mask[(*A).id() / 32] &= ~(1u << ((*A).id() % 32));
-  return Mask;
+// The registers live before Start that a C call does not preserve (all of the
+// vector registers, as C preserves only the low halves of v8-v15).
+void liveAcrossGrow(MachineInstr &Start, const TargetRegisterInfo &TRI,
+                    SmallVectorImpl<MCRegister> &GPRs,
+                    SmallVectorImpl<MCRegister> &FPRs) {
+  MachineBasicBlock &MBB = *Start.getParent();
+  const MachineRegisterInfo &MRI = MBB.getParent()->getRegInfo();
+  LivePhysRegs Live(TRI);
+  Live.addLiveOuts(MBB);
+  for (MachineInstr &MI : llvm::reverse(MBB)) {
+    Live.stepBackward(MI);
+    if (&MI == &Start)
+      break;
+  }
+  static const MCPhysReg Integer[] = {
+      AArch64::X0,  AArch64::X1,  AArch64::X2,  AArch64::X3,  AArch64::X4,
+      AArch64::X5,  AArch64::X6,  AArch64::X7,  AArch64::X8,  AArch64::X9,
+      AArch64::X10, AArch64::X11, AArch64::X12, AArch64::X13, AArch64::X14,
+      AArch64::X15, AArch64::LR};
+  static const MCPhysReg Vector[] = {
+      AArch64::Q0,  AArch64::Q1,  AArch64::Q2,  AArch64::Q3,  AArch64::Q4,
+      AArch64::Q5,  AArch64::Q6,  AArch64::Q7,  AArch64::Q8,  AArch64::Q9,
+      AArch64::Q10, AArch64::Q11, AArch64::Q12, AArch64::Q13, AArch64::Q14,
+      AArch64::Q15, AArch64::Q16, AArch64::Q17, AArch64::Q18, AArch64::Q19,
+      AArch64::Q20, AArch64::Q21, AArch64::Q22, AArch64::Q23, AArch64::Q24,
+      AArch64::Q25, AArch64::Q26, AArch64::Q27, AArch64::Q28, AArch64::Q29,
+      AArch64::Q30, AArch64::Q31};
+  for (MCPhysReg Reg : Integer)
+    if (!Live.available(MRI, Reg))
+      GPRs.push_back(Reg);
+  for (MCPhysReg Reg : Vector)
+    if (!Live.available(MRI, Reg))
+      FPRs.push_back(Reg);
 }
 
 // Splits MBB before Start: MBB checks that FrameSize bytes fit below x21 and
@@ -143,19 +164,74 @@ void insertLimitCheck(MachineFunction &MF, MachineBasicBlock &MBB,
   MBB.addSuccessor(Rest);
   MBB.addSuccessor(Grow);
 
-  // mov x16, #FrameSize; mov x17, lr; bl effekt_grow_stack; mov lr, x17; b Rest
-  materialize(*Grow, Grow->end(), TII, AArch64::X16, FrameSize);
-  BuildMI(Grow, DL, TII.get(AArch64::ORRXrs), AArch64::X17)
+  // Save the live registers C does not preserve on the native stack, in pairs:
+  // stp xA, xB, [sp, #-16]!; stp qA, qB, [sp, #-32]! (or str for the last one)
+  SmallVector<MCRegister, 16> GPRs, FPRs;
+  liveAcrossGrow(Start, TRI, GPRs, FPRs);
+  auto Save = [&](ArrayRef<MCRegister> Regs, bool Vector) {
+    for (size_t I = 0; I < Regs.size(); I += 2) {
+      if (I + 1 < Regs.size())
+        BuildMI(Grow, DL, TII.get(Vector ? AArch64::STPQpre : AArch64::STPXpre),
+                AArch64::SP)
+            .addReg(Regs[I])
+            .addReg(Regs[I + 1])
+            .addReg(AArch64::SP)
+            .addImm(-2);
+      else
+        BuildMI(Grow, DL, TII.get(Vector ? AArch64::STRQpre : AArch64::STRXpre),
+                AArch64::SP)
+            .addReg(Regs[I])
+            .addReg(AArch64::SP)
+            .addImm(-16);
+    }
+  };
+  auto Restore = [&](ArrayRef<MCRegister> Regs, bool Vector) {
+    size_t Last = Regs.size() % 2 ? Regs.size() - 1 : Regs.size();
+    if (Last != Regs.size())
+      BuildMI(Grow, DL, TII.get(Vector ? AArch64::LDRQpost : AArch64::LDRXpost),
+              AArch64::SP)
+          .addReg(Regs[Last], RegState::Define)
+          .addReg(AArch64::SP)
+          .addImm(16);
+    for (size_t I = Last; I > 0; I -= 2)
+      BuildMI(Grow, DL, TII.get(Vector ? AArch64::LDPQpost : AArch64::LDPXpost),
+              AArch64::SP)
+          .addReg(Regs[I - 2], RegState::Define)
+          .addReg(Regs[I - 1], RegState::Define)
+          .addReg(AArch64::SP)
+          .addImm(2);
+  };
+  Save(GPRs, false);
+  Save(FPRs, true);
+  // mov x0, x20; mov x1, x21; mov x2, #FrameSize; bl effektGrowStack;
+  // mov x20, x0; mov x21, x1
+  BuildMI(Grow, DL, TII.get(AArch64::ORRXrs), AArch64::X0)
       .addReg(AArch64::XZR)
-      .addReg(AArch64::LR)
+      .addReg(AArch64::X20)
       .addImm(0);
+  BuildMI(Grow, DL, TII.get(AArch64::ORRXrs), AArch64::X1)
+      .addReg(AArch64::XZR)
+      .addReg(AArch64::X21)
+      .addImm(0);
+  materialize(*Grow, Grow->end(), TII, AArch64::X2, FrameSize);
   BuildMI(Grow, DL, TII.get(AArch64::BL))
-      .addExternalSymbol("effekt_grow_stack")
-      .addRegMask(growStackMask(MF, TRI));
-  BuildMI(Grow, DL, TII.get(AArch64::ORRXrs), AArch64::LR)
+      .addExternalSymbol("effektGrowStack")
+      .addRegMask(TRI.getCallPreservedMask(MF, CallingConv::C))
+      .addReg(AArch64::X0, RegState::Implicit)
+      .addReg(AArch64::X1, RegState::Implicit)
+      .addReg(AArch64::X2, RegState::Implicit)
+      .addReg(AArch64::X0, RegState::ImplicitDefine)
+      .addReg(AArch64::X1, RegState::ImplicitDefine);
+  BuildMI(Grow, DL, TII.get(AArch64::ORRXrs), AArch64::X20)
       .addReg(AArch64::XZR)
-      .addReg(AArch64::X17)
+      .addReg(AArch64::X0)
       .addImm(0);
+  BuildMI(Grow, DL, TII.get(AArch64::ORRXrs), AArch64::X21)
+      .addReg(AArch64::XZR)
+      .addReg(AArch64::X1)
+      .addImm(0);
+  Restore(FPRs, true);
+  Restore(GPRs, false);
   BuildMI(Grow, DL, TII.get(AArch64::B)).addMBB(Rest);
   Grow->addSuccessor(Rest);
 
