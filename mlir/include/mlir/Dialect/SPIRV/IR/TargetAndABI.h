@@ -70,8 +70,14 @@ private:
   llvm::SmallSet<Capability, 8> givenCapabilities; /// Allowed capabilities
 };
 
-/// Returns the attribute name for specifying function parameter alignment.
-StringRef getFuncParamAlignmentAttrName();
+/// Returns `spirv.` followed by the snake_case name of `decoration`.
+std::string getFuncParamDecorationAttrName(Decoration decoration);
+
+/// Returns the decoration `attrName` represents, if any.
+std::optional<Decoration> getFuncParamDecoration(StringRef attrName);
+
+/// Returns true if `decoration` is supported on parameters as an i32 literal.
+bool isFuncParamLiteralDecoration(Decoration decoration);
 
 /// Returns the attribute name for specifying function parameter and result
 /// attributes.
