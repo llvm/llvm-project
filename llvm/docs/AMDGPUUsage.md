@@ -4595,7 +4595,7 @@ if needed.
     - 8B symbol ref; resource dependency edge
   * - 8
     - `INFO_CALL`
-    - 8B symbol ref; direct call edge
+    - 8B symbol ref; call edge
   * - 9
     - `INFO_INDIRECT_CALL`
     - u32 strtab offset; indirect call type-ID
@@ -4626,6 +4626,10 @@ if needed.
   `R_AMDGPU_ABS64` relocations in `.rela.amdgpu.info`. String payloads
   (`INFO_INDIRECT_CALL`, `INFO_TYPEID`) store a `u32` offset into
   the companion `.amdgpu.strtab` section.
+
+  An indirect call with `!callees` metadata can only call the listed
+  functions, so it gets an `INFO_CALL` edge to each of them instead of an
+  `INFO_INDIRECT_CALL` entry.
 
   See {ref}`amdgpu-assembler-directive-amdgpu-info` for the assembly syntax.
 
@@ -18134,7 +18138,7 @@ The following sub-directives may appear inside the block:
 * - `.amdgpu_use` *symbol*
   - Resource dependency (LDS or barrier)
 * - `.amdgpu_call` *symbol*
-  - Direct call edge to *symbol*
+  - Call edge to *symbol*
 * - `.amdgpu_indirect_call` *"type-id"*
   - Indirect call with given type-ID string
 * - `.amdgpu_typeid` *"type-id"*
