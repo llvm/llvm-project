@@ -718,6 +718,11 @@ public:
   /// keep a set of them here.
   SmallSet<Register, 8> SPAliases;
 
+  /// Tracked register locations (excluding SP aliases) as (LocIdx, RegID)
+  /// pairs, allowing register-mask clobbering to avoid scanning spill slots
+  /// and repeatedly checking SPAliases.
+  SmallVector<std::pair<LocIdx, unsigned>, 64> TrackedNonSPRegs;
+
   /// Unique-ification of spill. Used to number them -- their LocID number is
   /// the index in SpillLocs minus one plus NumRegs.
   UniqueVector<SpillLoc> SpillLocs;
@@ -878,6 +883,7 @@ public:
     LocIDToLocIdx.clear();
     LocIdxToLocID.clear();
     LocIdxToIDNum.clear();
+    TrackedNonSPRegs.clear();
     // SpillLocs.reset(); XXX UniqueVector::reset assumes a SpillLoc casts from
     // 0
     SpillLocs = decltype(SpillLocs)();
@@ -919,11 +925,12 @@ public:
   /// Record a definition of the specified register at the given block / inst.
   /// This doesn't take a ValueIDNum, because the definition and its location
   /// are synonymous.
-  void defReg(Register R, unsigned BB, unsigned Inst) {
+  LocIdx defReg(Register R, unsigned BB, unsigned Inst) {
     unsigned ID = getLocID(R);
     LocIdx Idx = lookupOrTrackRegister(ID);
     ValueIDNum ValueID = {BB, Inst, Idx};
     LocIdxToIDNum[Idx] = ValueID;
+    return Idx;
   }
 
   /// Set a register to a value number. To be used if the value number is
