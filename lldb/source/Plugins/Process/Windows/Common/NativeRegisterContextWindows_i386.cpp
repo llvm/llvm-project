@@ -9,18 +9,19 @@
 #if defined(__i386__) || defined(_M_IX86)
 
 #include "NativeRegisterContextWindows_i386.h"
+
 #include "lldb/Register/X86_32/ID.h"
 
 #include "NativeThreadWindows.h"
 #include "ProcessWindowsLog.h"
-#include "Register/Windows/RegisterInfoWindows_i386.h"
+#include "RegisterLayoutWindows_x86.h"
 #include "lldb/Host/HostInfo.h"
 #include "lldb/Host/HostThread.h"
 #include "lldb/Host/windows/HostThreadWindows.h"
 #include "lldb/Host/windows/windows.h"
 
-#include "lldb/Utility/Log.h"
 #include "lldb/Register/RegisterValue.h"
+#include "lldb/Utility/Log.h"
 #include "llvm/ADT/STLExtras.h"
 
 namespace reg_ids = lldb_private::registers::x86_32::id;
@@ -29,29 +30,11 @@ using namespace lldb_private;
 
 #define REG_CONTEXT_SIZE sizeof(::CONTEXT)
 
-namespace {
-static const uint32_t g_gpr_regnums_i386[] = {
-    reg_ids::eax,       reg_ids::ebx,    reg_ids::ecx, reg_ids::edx,
-    reg_ids::edi,       reg_ids::esi,    reg_ids::ebp, reg_ids::esp,
-    reg_ids::eip,       reg_ids::eflags, reg_ids::cs,  reg_ids::fs,
-    reg_ids::gs,        reg_ids::ss,     reg_ids::ds,  reg_ids::es,
-    LLDB_INVALID_REGNUM // Register sets must be terminated with this flag.
-};
-
-static const RegisterSet g_reg_sets_i386[] = {
-    {"General Purpose Registers", "gpr", std::size(g_gpr_regnums_i386) - 1,
-     g_gpr_regnums_i386},
-};
-
-enum { k_num_register_sets = 1 };
-
-} // namespace
-
-static RegisterInfoInterface *
-CreateRegisterInfoInterface(const ArchSpec &target_arch) {
+static RegisterLayout CreateRegisterLayout(const ArchSpec &target_arch) {
   assert((HostInfo::GetArchitecture().GetAddressByteSize() == 4) &&
          "Register setting path assumes this is a 32-bit host");
-  return new RegisterInfoWindows_i386(target_arch);
+  return llvm::cantFail(registers::x86::windows::CreateLayout(
+      target_arch, registers::x86::windows::Mode::X86));
 }
 
 static Status GetThreadContextHelper(lldb::thread_t thread_handle,
@@ -94,8 +77,8 @@ NativeRegisterContextWindows::CreateHostNativeRegisterContextWindows(
 
 NativeRegisterContextWindows_i386::NativeRegisterContextWindows_i386(
     const ArchSpec &target_arch, NativeThreadProtocol &native_thread)
-    : NativeRegisterContext(native_thread), NativeRegisterContextRegisterInfo(
-          native_thread, CreateRegisterInfoInterface(target_arch)) {}
+    : NativeRegisterContext(native_thread, target_arch,
+                            CreateRegisterLayout(target_arch)) {}
 
 bool NativeRegisterContextWindows_i386::IsGPR(uint32_t reg_index) const {
   return (reg_index < reg_ids::k_first_alias);
@@ -103,17 +86,6 @@ bool NativeRegisterContextWindows_i386::IsGPR(uint32_t reg_index) const {
 
 bool NativeRegisterContextWindows_i386::IsDR(uint32_t reg_index) const {
   return (reg_index >= reg_ids::dr0 && reg_index <= reg_ids::dr7);
-}
-
-uint32_t NativeRegisterContextWindows_i386::GetRegisterSetCount() const {
-  return k_num_register_sets;
-}
-
-const RegisterSet *
-NativeRegisterContextWindows_i386::GetRegisterSet(uint32_t set_index) const {
-  if (set_index >= k_num_register_sets)
-    return nullptr;
-  return &g_reg_sets_i386[set_index];
 }
 
 Status NativeRegisterContextWindows_i386::GPRRead(const uint32_t reg,
@@ -320,63 +292,75 @@ NativeRegisterContextWindows_i386::DRWrite(const uint32_t reg,
   return SetThreadContextHelper(thread_handle, &tls_context);
 }
 
-Status
-NativeRegisterContextWindows_i386::ReadRegister(const RegisterInfo *reg_info,
-                                                RegisterValue &reg_value) {
+llvm::Expected<RegisterValue>
+NativeRegisterContextWindows_i386::ReadRegister(RegisterID id) {
+  RegisterValue reg_value;
+  auto description = GetSchema();
+  const auto *descriptor = description ? description->Find(id) : nullptr;
   Status error;
 
-  if (!reg_info) {
-    error = Status::FromErrorString("reg_info NULL");
-    return error;
+  if (!descriptor) {
+    error = Status::FromErrorString("unknown register");
+    return error.ToError();
   }
 
-  const uint32_t reg = reg_info->kinds[lldb::eRegisterKindLLDB];
+  const uint32_t reg = descriptor->numbers[lldb::eRegisterKindLLDB];
   if (reg == LLDB_INVALID_REGNUM) {
     // This is likely an internal register for lldb use only and should not be
     // directly queried.
     error = Status::FromErrorStringWithFormat(
         "register \"%s\" is an internal-only lldb "
         "register, cannot read directly",
-        reg_info->name);
-    return error;
+        descriptor->name.c_str());
+    return error.ToError();
   }
 
-  if (IsGPR(reg))
-    return GPRRead(reg, reg_value);
+  if (IsGPR(reg)) {
+    if (Status status = GPRRead(reg, reg_value); status.Fail())
+      return status.ToError();
 
-  if (IsDR(reg))
-    return DRRead(reg, reg_value);
+    return reg_value;
+  }
 
-  return Status::FromErrorString("unimplemented");
+  if (IsDR(reg)) {
+    if (Status status = DRRead(reg, reg_value); status.Fail())
+      return status.ToError();
+
+    return reg_value;
+  }
+
+  return Status::FromErrorString("unimplemented").ToError();
 }
 
-Status NativeRegisterContextWindows_i386::WriteRegister(
-    const RegisterInfo *reg_info, const RegisterValue &reg_value) {
+llvm::Error NativeRegisterContextWindows_i386::WriteRegister(
+    RegisterID id, const RegisterValue &reg_value) {
+  auto description = GetSchema();
+  const auto *descriptor = description ? description->Find(id) : nullptr;
   Status error;
 
-  if (!reg_info) {
-    error = Status::FromErrorString("reg_info NULL");
-    return error;
+  if (!descriptor) {
+    error = Status::FromErrorString("unknown register");
+    return error.ToError();
   }
 
-  const uint32_t reg = reg_info->kinds[lldb::eRegisterKindLLDB];
+  const uint32_t reg = descriptor->numbers[lldb::eRegisterKindLLDB];
   if (reg == LLDB_INVALID_REGNUM) {
     // This is likely an internal register for lldb use only and should not be
     // directly written.
     error = Status::FromErrorStringWithFormat(
         "register \"%s\" is an internal-only lldb "
         "register, cannot write directly",
-        reg_info->name);
-    return error;
+        descriptor->name.c_str());
+    return error.ToError();
   }
 
   if (IsGPR(reg))
-    return GPRWrite(reg, reg_value);
+    return GPRWrite(reg, reg_value).ToError();
 
   if (IsDR(reg))
-    return DRWrite(reg, reg_value);
+    return DRWrite(reg, reg_value).ToError();
 
-  return Status::FromErrorString("unimplemented");
+  return Status::FromErrorString("unimplemented").ToError();
 }
 
 Status NativeRegisterContextWindows_i386::ReadAllRegisterValues(

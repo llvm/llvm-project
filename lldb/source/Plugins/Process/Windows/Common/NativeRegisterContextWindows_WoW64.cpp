@@ -9,18 +9,19 @@
 #if defined(__x86_64__) || defined(_M_X64)
 
 #include "NativeRegisterContextWindows_WoW64.h"
+
 #include "lldb/Register/X86_32/ID.h"
 
 #include "NativeThreadWindows.h"
 #include "ProcessWindowsLog.h"
-#include "Register/Windows/RegisterInfoWindows_i386.h"
+#include "RegisterLayoutWindows_x86.h"
 #include "lldb/Host/HostInfo.h"
 #include "lldb/Host/HostThread.h"
 #include "lldb/Host/windows/HostThreadWindows.h"
 #include "lldb/Host/windows/windows.h"
 
-#include "lldb/Utility/Log.h"
 #include "lldb/Register/RegisterValue.h"
+#include "lldb/Utility/Log.h"
 #include "llvm/ADT/STLExtras.h"
 
 namespace reg_ids = lldb_private::registers::x86_32::id;
@@ -30,32 +31,18 @@ using namespace lldb_private;
 #define REG_CONTEXT_SIZE sizeof(::WOW64_CONTEXT)
 
 namespace {
-static const uint32_t g_gpr_regnums_WoW64[] = {
-    reg_ids::eax,       reg_ids::ebx,    reg_ids::ecx, reg_ids::edx,
-    reg_ids::edi,       reg_ids::esi,    reg_ids::ebp, reg_ids::esp,
-    reg_ids::eip,       reg_ids::eflags, reg_ids::cs,  reg_ids::fs,
-    reg_ids::gs,        reg_ids::ss,     reg_ids::ds,  reg_ids::es,
-    LLDB_INVALID_REGNUM // Register set must be terminated with this flag.
-};
-
-static const RegisterSet g_reg_sets_WoW64[] = {
-    {"General Purpose Registers", "gpr", std::size(g_gpr_regnums_WoW64) - 1,
-     g_gpr_regnums_WoW64},
-};
-enum { k_num_register_sets = 1 };
-
 static const DWORD kWoW64ContextFlags =
     WOW64_CONTEXT_CONTROL | WOW64_CONTEXT_INTEGER | WOW64_CONTEXT_SEGMENTS;
 
 } // namespace
 
-static RegisterInfoInterface *
-CreateRegisterInfoInterface(const ArchSpec &target_arch) {
+static RegisterLayout CreateRegisterLayout(const ArchSpec &target_arch) {
   // i686 32bit instruction set.
   assert((target_arch.GetAddressByteSize() == 4 &&
           HostInfo::GetArchitecture().GetAddressByteSize() == 8) &&
          "Register setting path assumes this is a 64-bit host");
-  return new RegisterInfoWindows_i386(target_arch);
+  return llvm::cantFail(registers::x86::windows::CreateLayout(
+      target_arch, registers::x86::windows::Mode::X86));
 }
 
 static Status
@@ -90,8 +77,8 @@ static Status SetWoW64ThreadContextHelper(lldb::thread_t thread_handle,
 
 NativeRegisterContextWindows_WoW64::NativeRegisterContextWindows_WoW64(
     const ArchSpec &target_arch, NativeThreadProtocol &native_thread)
-    : NativeRegisterContext(native_thread), NativeRegisterContextRegisterInfo(
-          native_thread, CreateRegisterInfoInterface(target_arch)) {}
+    : NativeRegisterContext(native_thread, target_arch,
+                            CreateRegisterLayout(target_arch)) {}
 
 bool NativeRegisterContextWindows_WoW64::IsGPR(uint32_t reg_index) const {
   return (reg_index >= reg_ids::k_first_gpr &&
@@ -100,17 +87,6 @@ bool NativeRegisterContextWindows_WoW64::IsGPR(uint32_t reg_index) const {
 
 bool NativeRegisterContextWindows_WoW64::IsDR(uint32_t reg_index) const {
   return (reg_index >= reg_ids::dr0 && reg_index <= reg_ids::dr7);
-}
-
-uint32_t NativeRegisterContextWindows_WoW64::GetRegisterSetCount() const {
-  return k_num_register_sets;
-}
-
-const RegisterSet *
-NativeRegisterContextWindows_WoW64::GetRegisterSet(uint32_t set_index) const {
-  if (set_index >= k_num_register_sets)
-    return nullptr;
-  return &g_reg_sets_WoW64[set_index];
 }
 
 Status NativeRegisterContextWindows_WoW64::GPRRead(const uint32_t reg,
@@ -313,62 +289,74 @@ NativeRegisterContextWindows_WoW64::DRWrite(const uint32_t reg,
   return SetWoW64ThreadContextHelper(thread_handle, &tls_context);
 }
 
-Status
-NativeRegisterContextWindows_WoW64::ReadRegister(const RegisterInfo *reg_info,
-                                                 RegisterValue &reg_value) {
+llvm::Expected<RegisterValue>
+NativeRegisterContextWindows_WoW64::ReadRegister(RegisterID id) {
+  RegisterValue reg_value;
+  auto description = GetSchema();
+  const auto *descriptor = description ? description->Find(id) : nullptr;
   Status error;
-  if (!reg_info) {
-    error = Status::FromErrorString("reg_info NULL");
-    return error;
+  if (!descriptor) {
+    error = Status::FromErrorString("unknown register");
+    return error.ToError();
   }
 
-  const uint32_t reg = reg_info->kinds[lldb::eRegisterKindLLDB];
+  const uint32_t reg = descriptor->numbers[lldb::eRegisterKindLLDB];
   if (reg == LLDB_INVALID_REGNUM) {
     // This is likely an internal register for lldb use only and should not be
     // directly queried.
     error = Status::FromErrorStringWithFormat(
         "register \"%s\" is an internal-only lldb "
         "register, cannot read directly",
-        reg_info->name);
-    return error;
+        descriptor->name.c_str());
+    return error.ToError();
   }
 
-  if (IsGPR(reg))
-    return GPRRead(reg, reg_value);
+  if (IsGPR(reg)) {
+    if (Status status = GPRRead(reg, reg_value); status.Fail())
+      return status.ToError();
 
-  if (IsDR(reg))
-    return DRRead(reg, reg_value);
+    return reg_value;
+  }
 
-  return Status::FromErrorString("unimplemented");
+  if (IsDR(reg)) {
+    if (Status status = DRRead(reg, reg_value); status.Fail())
+      return status.ToError();
+
+    return reg_value;
+  }
+
+  return Status::FromErrorString("unimplemented").ToError();
 }
 
-Status NativeRegisterContextWindows_WoW64::WriteRegister(
-    const RegisterInfo *reg_info, const RegisterValue &reg_value) {
+llvm::Error NativeRegisterContextWindows_WoW64::WriteRegister(
+    RegisterID id, const RegisterValue &reg_value) {
+  auto description = GetSchema();
+  const auto *descriptor = description ? description->Find(id) : nullptr;
   Status error;
 
-  if (!reg_info) {
-    error = Status::FromErrorString("reg_info NULL");
-    return error;
+  if (!descriptor) {
+    error = Status::FromErrorString("unknown register");
+    return error.ToError();
   }
 
-  const uint32_t reg = reg_info->kinds[lldb::eRegisterKindLLDB];
+  const uint32_t reg = descriptor->numbers[lldb::eRegisterKindLLDB];
   if (reg == LLDB_INVALID_REGNUM) {
     // This is likely an internal register for lldb use only and should not be
     // directly written.
     error = Status::FromErrorStringWithFormat(
         "register \"%s\" is an internal-only lldb "
         "register, cannot write directly",
-        reg_info->name);
-    return error;
+        descriptor->name.c_str());
+    return error.ToError();
   }
 
   if (IsGPR(reg))
-    return GPRWrite(reg, reg_value);
+    return GPRWrite(reg, reg_value).ToError();
 
   if (IsDR(reg))
-    return DRWrite(reg, reg_value);
+    return DRWrite(reg, reg_value).ToError();
 
-  return Status::FromErrorString("unimplemented");
+  return Status::FromErrorString("unimplemented").ToError();
 }
 
 Status NativeRegisterContextWindows_WoW64::ReadAllRegisterValues(

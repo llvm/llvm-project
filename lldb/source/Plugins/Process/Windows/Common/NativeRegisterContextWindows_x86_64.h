@@ -13,28 +13,23 @@
 #include "lldb/Register/X86_32/ID.h"
 
 #include "NativeRegisterContextWindows.h"
-#include "Plugins/Register/Native/NativeRegisterContextRegisterInfo.h"
 
 namespace lldb_private {
 
 class NativeThreadWindows;
 
 class NativeRegisterContextWindows_x86_64
-    : public NativeRegisterContextWindows,
-      public virtual NativeRegisterContextRegisterInfo {
+    : public NativeRegisterContextWindows {
 public:
   NativeRegisterContextWindows_x86_64(const ArchSpec &target_arch,
                                       NativeThreadProtocol &native_thread);
 
-  uint32_t GetRegisterSetCount() const override;
+  llvm::Expected<lldb_private::RegisterValue>
+  ReadRegister(lldb_private::RegisterID id) override;
 
-  const RegisterSet *GetRegisterSet(uint32_t set_index) const override;
-
-  Status ReadRegister(const RegisterInfo *reg_info,
-                      RegisterValue &reg_value) override;
-
-  Status WriteRegister(const RegisterInfo *reg_info,
-                       const RegisterValue &reg_value) override;
+  llvm::Error
+  WriteRegister(lldb_private::RegisterID id,
+                const lldb_private::RegisterValue &reg_value) override;
 
   Status ReadAllRegisterValues(lldb::WritableDataBufferSP &data_sp) override;
 
