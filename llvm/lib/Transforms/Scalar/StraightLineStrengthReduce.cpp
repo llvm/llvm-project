@@ -1385,7 +1385,11 @@ void StraightLineStrengthReduce::rewriteCandidate(const Candidate &C) {
       break;
     }
     case Candidate::GEP: {
-      bool InBounds = cast<GetElementPtrInst>(C.Ins)->isInBounds();
+      // The reduced GEP uses Basis.Ins as its base pointer, which is only
+      // known to be in bounds if the basis GEP is inbounds as well. This is
+      // checked after Basis.DropList has been applied above.
+      bool InBounds = cast<GetElementPtrInst>(C.Ins)->isInBounds() &&
+                      cast<GetElementPtrInst>(Basis.Ins)->isInBounds();
       // C = (char *)Basis + Bump
       Reduced = Builder.CreatePtrAdd(Basis.Ins, Bump, "", InBounds);
       break;

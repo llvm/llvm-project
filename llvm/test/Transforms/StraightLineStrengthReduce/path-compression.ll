@@ -12,8 +12,8 @@ define void @path_compression(i32 %a, ptr %base, i16 %r, i1 %cond) {
 ; CHECK: br
 ; CHECK-LABEL: next
 ; compress the path to use GEP1 as the Basis instead of GEP2
-; CHECK: [[GEP2:%.*]] = getelementptr inbounds i8, ptr [[GEP1]], i64 2
-; CHECK: [[GEP3:%.*]] = getelementptr inbounds i8, ptr [[GEP1]], i64 4
+; CHECK: [[GEP2:%.*]] = getelementptr i8, ptr [[GEP1]], i64 2
+; CHECK: [[GEP3:%.*]] = getelementptr i8, ptr [[GEP1]], i64 4
 
 
   %1 = sext i32 %a to i64
