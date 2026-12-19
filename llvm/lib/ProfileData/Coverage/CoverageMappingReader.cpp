@@ -1344,8 +1344,19 @@ BinaryCoverageReader::create(
       auto ChildReadersOrErr = BinaryCoverageReader::create(
           ChildBufOrErr.get(), Arch, ObjectFileBuffers, CompilationDir,
           BinaryIDs);
-      if (!ChildReadersOrErr)
-        return ChildReadersOrErr.takeError();
+      if (!ChildReadersOrErr) {
+        // Skip members without coverage data, such as objects built without
+        // instrumentation.
+        Error E = handleErrors(
+            ChildReadersOrErr.takeError(), [](const CoverageMapError &CME) {
+              if (CME.get() == coveragemap_error::no_data_found)
+                return static_cast<Error>(Error::success());
+              return make_error<CoverageMapError>(CME.get(), CME.getMessage());
+            });
+        if (E)
+          return std::move(E);
+        continue;
+      }
       for (auto &Reader : ChildReadersOrErr.get())
         Readers.push_back(std::move(Reader));
     }
