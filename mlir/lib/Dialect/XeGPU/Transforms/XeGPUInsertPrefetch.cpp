@@ -100,9 +100,7 @@ struct PrefetchCandidate {
 
 /// Checks whether the target can assign a workgroup prefetch layout.
 static bool isPrefetchable(xegpu::LoadNdOp load) {
-  std::optional<std::string> chip = xegpu::getChipStr(load);
-  const xegpu::uArch::uArch *uArch =
-      chip ? xegpu::uArch::getUArch(*chip) : nullptr;
+  const xegpu::uArch::uArch *uArch = xegpu::getUArch(load);
   xegpu::TensorDescType tdescTy = load.getTensorDescType();
   if (!uArch || tdescTy.getRank() < 2)
     return false;
