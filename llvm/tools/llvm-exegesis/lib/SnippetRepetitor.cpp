@@ -28,7 +28,10 @@ public:
                       bool CleanupMemory) const override {
     return [this, Instructions, MinInstructions,
             CleanupMemory](FunctionFiller &Filler) {
+      const auto &ET = State.getExegesisTarget();
       auto Entry = Filler.getEntry();
+      for (const MCInst &Inst : ET.generatePipelineFlush())
+        Entry.addInstruction(Inst);
       if (!Instructions.empty()) {
         const unsigned NumRepetitions =
             divideCeil(MinInstructions, Instructions.size());
@@ -36,7 +39,7 @@ public:
           Entry.addInstructions(Instructions);
         }
       }
-      Entry.addReturn(State.getExegesisTarget(), CleanupMemory);
+      Entry.addReturn(ET, CleanupMemory);
     };
   }
 
@@ -91,6 +94,8 @@ public:
       assert(LoopCount.uge(1) && "Trip count should be at least 1.");
       for (const MCInst &Inst :
            ET.setRegTo(State.getSubtargetInfo(), LoopCounter, LoopCount))
+        Entry.addInstruction(Inst);
+      for (const MCInst &Inst : ET.generatePipelineFlush())
         Entry.addInstruction(Inst);
 
       // Set up the loop basic block.
