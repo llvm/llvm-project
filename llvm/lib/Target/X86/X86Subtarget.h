@@ -453,6 +453,8 @@ public:
   AntiDepBreakMode getAntiDepBreakMode() const override {
     return TargetSubtargetInfo::ANTIDEP_CRITICAL;
   }
+
+  unsigned getCacheLineSize() const override { return is64Bit() ? 64 : 0; }
 };
 
 } // end namespace llvm
