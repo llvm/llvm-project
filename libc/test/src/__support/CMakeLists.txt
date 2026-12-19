@@ -231,6 +231,18 @@ add_libc_test(
 )
 
 add_libc_test(
+  float_to_string_test
+  SUITE
+    libc-support-tests
+  SRCS
+    float_to_string_test.cpp
+  COMPILE_OPTIONS
+    -DLIBC_COPT_FLOAT_TO_STR_USE_MEGA_LONG_DOUBLE_TABLE
+  DEPENDS
+    libc.src.__support.float_to_string
+)
+
+add_libc_test(
   arg_list_test
   SUITE
     libc-support-tests
