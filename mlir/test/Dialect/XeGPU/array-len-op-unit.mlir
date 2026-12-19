@@ -412,3 +412,39 @@ func.func @test_compatible_layouts(%arg0: memref<4096x4096xf16>)
   return %e : vector<16x16xf16>
 }
 }
+
+// -----
+
+#lane = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 2]>
+
+gpu.module @test {
+  // CHECK-LABEL: func.func @fp8_array_width_follows_lane_data
+  func.func @fp8_array_width_follows_lane_data(%src: memref<256x256xf8E5M2>) -> (vector<8x32xf8E5M2>, vector<8x32xf8E5M2>) {
+    // CHECK: %[[TD:.*]] = xegpu.create_nd_tdesc
+    // CHECK-SAME: -> !xegpu.tensor_desc<32x32xf8E5M2, #xegpu.block_tdesc_attr<array_length = 2 : i64>, #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 2]>>
+    %td = xegpu.create_nd_tdesc %src : memref<256x256xf8E5M2> -> !xegpu.tensor_desc<32x64xf8E5M2, #lane>
+    // CHECK: %[[V:.*]] = xegpu.load_nd %[[TD]]
+    // CHECK-SAME: -> vector<64x32xf8E5M2>
+    %v = xegpu.load_nd %td[0, 0] <{layout = #lane}> : !xegpu.tensor_desc<32x64xf8E5M2, #lane> -> vector<32x64xf8E5M2>
+    // CHECK: %[[LO:.*]] = vector.extract_strided_slice %[[V]] offsets = [8, 0], sizes = [8, 32]
+    %lo = vector.extract_strided_slice %v offsets = [8, 0], sizes = [8, 32], strides = [1, 1] : vector<32x64xf8E5M2> to vector<8x32xf8E5M2>
+    // CHECK: %[[HI:.*]] = vector.extract_strided_slice %[[V]] offsets = [40, 0], sizes = [8, 32]
+    %hi = vector.extract_strided_slice %v offsets = [8, 32], sizes = [8, 32], strides = [1, 1] : vector<32x64xf8E5M2> to vector<8x32xf8E5M2>
+    // CHECK: return %[[LO]], %[[HI]]
+    return %lo, %hi : vector<8x32xf8E5M2>, vector<8x32xf8E5M2>
+  }
+
+  // Plain byte loads do not support four 32-column array blocks.
+  // CHECK-LABEL: func.func @fp8_unsupported_array_count
+  func.func @fp8_unsupported_array_count(%src: memref<256x256xf8E5M2>) -> vector<8x32xf8E5M2> {
+    // CHECK: %[[TD:.*]] = xegpu.create_nd_tdesc
+    // CHECK-SAME: -> !xegpu.tensor_desc<32x128xf8E5M2, #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 2]>>
+    %td = xegpu.create_nd_tdesc %src : memref<256x256xf8E5M2> -> !xegpu.tensor_desc<32x128xf8E5M2, #lane>
+    // CHECK: %[[V:.*]] = xegpu.load_nd %[[TD]]
+    // CHECK-SAME: -> vector<32x128xf8E5M2>
+    %v = xegpu.load_nd %td[0, 0] <{layout = #lane}> : !xegpu.tensor_desc<32x128xf8E5M2, #lane> -> vector<32x128xf8E5M2>
+    // CHECK: vector.extract_strided_slice %[[V]] offsets = [8, 96], sizes = [8, 32]
+    %last = vector.extract_strided_slice %v offsets = [8, 96], sizes = [8, 32], strides = [1, 1] : vector<32x128xf8E5M2> to vector<8x32xf8E5M2>
+    return %last : vector<8x32xf8E5M2>
+  }
+}
