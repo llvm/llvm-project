@@ -40,11 +40,17 @@ static cl::opt<RegAllocEvictionAdvisorAnalysisLegacy::AdvisorMode> Mode(
             RegAllocEvictionAdvisorAnalysisLegacy::AdvisorMode::Development,
             "development", "for training")));
 
-static cl::opt<bool> EnableLocalReassignment(
+static cl::opt<cl::boolOrDefault> EnableLocalReassignment(
     "enable-local-reassign", cl::Hidden,
     cl::desc("Local reassignment can yield better allocation decisions, but "
-             "may be compile time intensive"),
-    cl::init(false));
+             "may be compile time intensive"));
+
+static cl::opt<float> MinWeightRatioNeededToEvict(
+    "min-weight-ratio-needed-to-evict-hint", cl::Hidden,
+    cl::desc("if evictee B breaks a hint and evictor A is not itself being "
+             "assigned to its hint, require A's weight to exceed B's weight by "
+             "at least this ratio"),
+    cl::init(1.0));
 
 namespace llvm {
 cl::opt<unsigned> EvictInterferenceCutoff(
@@ -123,17 +129,15 @@ void RegAllocEvictionAdvisorAnalysis::initializeProvider(
         new DefaultEvictionAdvisorProvider(/*NotAsRequested=*/false, Ctx));
     return;
   case RegAllocEvictionAdvisorAnalysisLegacy::AdvisorMode::Development:
-#if defined(LLVM_HAVE_TFLITE)
     Provider.reset(createDevelopmentModeAdvisorProvider(Ctx));
-#else
-    Provider.reset(
-        new DefaultEvictionAdvisorProvider(/*NotAsRequested=*/true, Ctx));
-#endif
-    return;
+    break;
   case RegAllocEvictionAdvisorAnalysisLegacy::AdvisorMode::Release:
     Provider.reset(createReleaseModeAdvisorProvider(Ctx));
-    return;
+    break;
   }
+  if (!Provider)
+    Provider.reset(
+        new DefaultEvictionAdvisorProvider(/*NotAsRequested=*/true, Ctx));
 }
 
 RegAllocEvictionAdvisorAnalysis::Result
@@ -184,9 +188,11 @@ RegAllocEvictionAdvisor::RegAllocEvictionAdvisor(const MachineFunction &MF,
       LIS(RA.getLiveIntervals()), VRM(RA.getVirtRegMap()),
       MRI(&VRM->getRegInfo()), TRI(MF.getSubtarget().getRegisterInfo()),
       RegClassInfo(RA.getRegClassInfo()), RegCosts(TRI->getRegisterCosts(MF)),
-      EnableLocalReassign(EnableLocalReassignment ||
-                          MF.getSubtarget().enableRALocalReassignment(
-                              MF.getTarget().getOptLevel())) {}
+      EnableLocalReassign(
+          EnableLocalReassignment == cl::boolOrDefault::BOU_TRUE ||
+          (EnableLocalReassignment != cl::boolOrDefault::BOU_FALSE &&
+           MF.getSubtarget().enableRALocalReassignment(
+               MF.getTarget().getOptLevel()))) {}
 
 /// isUrgentEviction - Returns true if this is an urgent eviction. Once a live
 /// range becomes small enough, it is urgent that we find a register for it.
@@ -226,7 +232,9 @@ bool DefaultEvictionAdvisor::shouldEvict(const LiveInterval &A, bool IsHint,
   if (CanSplit && IsHint && !BreaksHint)
     return true;
 
-  if (A.weight() > B.weight()) {
+  float RatioNeeded =
+      (!IsHint && BreaksHint) ? MinWeightRatioNeededToEvict : 1.0f;
+  if (A.weight() > RatioNeeded * B.weight()) {
     LLVM_DEBUG(dbgs() << "should evict: " << B << '\n');
     return true;
   }
@@ -358,7 +366,7 @@ MCRegister DefaultEvictionAdvisor::tryFindEvictionCandidate(
        ++I) {
     MCRegister PhysReg = *I;
     assert(PhysReg);
-    if (!canAllocatePhysReg(CostPerUseLimit, PhysReg) ||
+    if (!canAllocatePhysReg(VirtReg, CostPerUseLimit, PhysReg) ||
         !canEvictInterferenceBasedOnCost(VirtReg, PhysReg, false, BestCost,
                                          FixedRegisters))
       continue;

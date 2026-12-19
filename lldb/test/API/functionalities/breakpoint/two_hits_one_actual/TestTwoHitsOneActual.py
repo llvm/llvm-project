@@ -1,5 +1,5 @@
 """
-Test that if we hit a breakpoint on two threads at the 
+Test that if we hit a breakpoint on two threads at the
 same time, one of which passes the condition, one not,
 we only have a breakpoint stop reason for the one that
 passed the condition.
@@ -15,7 +15,8 @@ from lldbsuite.test.lldbtest import *
 class TestTwoHitsOneActual(TestBase):
     NO_DEBUG_INFO_TESTCASE = True
 
-    @skipIf(oslist=["linux"], archs=["arm$", "aarch64"])
+    # Flakey on Windows and Linux: https://github.com/llvm/llvm-project/issues/220945
+    @skipIf(oslist=["linux", "windows"], archs=["arm$", "aarch64"])
     def test_two_hits_one_actual(self):
         """There can be many tests in a test case - describe this test here."""
         self.build()
@@ -25,7 +26,7 @@ class TestTwoHitsOneActual(TestBase):
     def sample_test(self):
         """You might use the test implementation in several ways, say so here."""
 
-        (target, process, main_thread, _) = lldbutil.run_to_source_breakpoint(
+        target, process, main_thread, _ = lldbutil.run_to_source_breakpoint(
             self, "Set bkpt here to get started", self.main_source_file
         )
         # This is working around a separate bug.  If you hit a breakpoint and

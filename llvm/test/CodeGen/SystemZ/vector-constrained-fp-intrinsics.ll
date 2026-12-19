@@ -574,7 +574,7 @@ define <1 x float> @constrained_vector_fmul_v1f32() #0 {
 ; SZ13-NEXT:    br %r14
 entry:
   %mul = call <1 x float> @llvm.experimental.constrained.fmul.v1f32(
-           <1 x float> <float 0x7FF0000000000000>,
+           <1 x float> <float +inf>,
            <1 x float> <float 2.000000e+00>,
            metadata !"round.dynamic",
            metadata !"fpexcept.strict") #0
@@ -641,8 +641,8 @@ define <3 x float> @constrained_vector_fmul_v3f32() #0 {
 ; SZ13-NEXT:    br %r14
 entry:
   %mul = call <3 x float> @llvm.experimental.constrained.fmul.v3f32(
-           <3 x float> <float 0x7FF0000000000000, float 0x7FF0000000000000,
-                        float 0x7FF0000000000000>,
+           <3 x float> <float +inf, float +inf,
+                        float +inf>,
            <3 x float> <float 1.000000e+00, float 1.000000e+01, float 1.000000e+02>,
            metadata !"round.dynamic",
            metadata !"fpexcept.strict") #0
@@ -746,7 +746,7 @@ define <1 x float> @constrained_vector_fadd_v1f32() #0 {
 ; SZ13-NEXT:    br %r14
 entry:
   %add = call <1 x float> @llvm.experimental.constrained.fadd.v1f32(
-           <1 x float> <float 0x7FF0000000000000>,
+           <1 x float> <float +inf>,
            <1 x float> <float 1.0>,
            metadata !"round.dynamic",
            metadata !"fpexcept.strict") #0
@@ -916,7 +916,7 @@ define <1 x float> @constrained_vector_fsub_v1f32() #0 {
 ; SZ13-NEXT:    br %r14
 entry:
   %sub = call <1 x float> @llvm.experimental.constrained.fsub.v1f32(
-           <1 x float> <float 0x7FF0000000000000>,
+           <1 x float> <float +inf>,
            <1 x float> <float 1.000000e+00>,
            metadata !"round.dynamic",
            metadata !"fpexcept.strict") #0
@@ -6943,15 +6943,15 @@ define void @constrained_vector_atan2_v3f64(ptr %a, ptr %b) #0 {
 ; SZ13-NEXT:    ld %f8, 16(%r2)
 ; SZ13-NEXT:    ld %f9, 16(%r3)
 ; SZ13-NEXT:    lgr %r13, %r2
-; SZ13-NEXT:    vst %v0, 176(%r15), 3 # 16-byte Spill
-; SZ13-NEXT:    vst %v2, 192(%r15), 3 # 16-byte Spill
+; SZ13-NEXT:    vst %v0, 192(%r15), 3 # 16-byte Spill
+; SZ13-NEXT:    vst %v2, 176(%r15), 3 # 16-byte Spill
 ; SZ13-NEXT:    # kill: def $f0d killed $f0d killed $v0
 ; SZ13-NEXT:    # kill: def $f2d killed $f2d killed $v2
 ; SZ13-NEXT:    brasl %r14, atan2@PLT
 ; SZ13-NEXT:    # kill: def $f0d killed $f0d def $v0
 ; SZ13-NEXT:    vst %v0, 160(%r15), 3 # 16-byte Spill
-; SZ13-NEXT:    vl %v0, 176(%r15), 3 # 16-byte Reload
-; SZ13-NEXT:    vl %v1, 192(%r15), 3 # 16-byte Reload
+; SZ13-NEXT:    vl %v0, 192(%r15), 3 # 16-byte Reload
+; SZ13-NEXT:    vl %v1, 176(%r15), 3 # 16-byte Reload
 ; SZ13-NEXT:    vrepg %v0, %v0, 1
 ; SZ13-NEXT:    vrepg %v2, %v1, 1
 ; SZ13-NEXT:    # kill: def $f0d killed $f0d killed $v0

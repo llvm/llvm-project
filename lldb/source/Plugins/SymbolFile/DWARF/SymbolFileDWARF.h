@@ -53,13 +53,12 @@ class DWARFCompileUnit;
 class DWARFDebugAranges;
 class DWARFDebugInfo;
 class DWARFDebugInfoEntry;
-class DWARFDebugLine;
 class DWARFDeclContext;
 class DWARFFormValue;
 class DWARFTypeUnit;
 class SymbolFileDWARFDebugMap;
 class SymbolFileDWARFDwo;
-class SymbolFileDWARFDwp;
+struct StandaloneDWARFLineTableInfo;
 
 #define DIE_IS_BEING_PARSED ((lldb_private::Type *)1)
 
@@ -82,6 +81,7 @@ public:
   friend class DWARFCompileUnit;
   friend class DWARFDIE;
   friend class DWARFASTParser;
+  friend struct StandaloneDWARFLineTableInfo;
 
   // Static Functions
   static void Initialize();
@@ -112,7 +112,7 @@ public:
 
   lldb::LanguageType ParseLanguage(CompileUnit &comp_unit) override;
 
-  XcodeSDK ParseXcodeSDK(CompileUnit &comp_unit) override;
+  XcodeSDKAndSysroot ParseXcodeSDK(CompileUnit &comp_unit) override;
 
   size_t ParseFunctions(CompileUnit &comp_unit) override;
 
@@ -300,6 +300,13 @@ public:
 
   FileSpec GetFile(DWARFUnit &unit, size_t file_idx);
 
+  /// Remap \p path from this symbol file's debug info with the source
+  /// mappings of its object file's module. For an object file in a debug map,
+  /// that module has the compilation-prefix-map.json closest to the object
+  /// file, and the mappings of the debug map's module apply to the paths it
+  /// doesn't remap.
+  std::optional<std::string> RemapSourceFile(llvm::StringRef path);
+
   static llvm::Expected<lldb::TypeSystemSP> GetTypeSystem(DWARFUnit &unit);
 
   static DWARFASTParser *GetDWARFParser(DWARFUnit &unit);
@@ -319,11 +326,13 @@ public:
   static lldb::LanguageType GetLanguageFamily(DWARFUnit &unit);
 
   StatsDuration::Duration GetDebugInfoParseTime() override {
-    return m_parse_time;
+    return GetDebugInfoParseTimeRef();
   }
   StatsDuration::Duration GetDebugInfoIndexTime() override;
 
-  StatsDuration &GetDebugInfoParseTimeRef() { return m_parse_time; }
+  /// The timer that parsing this file's debug info adds to. For a .dwo or
+  /// .dwp file, this is the timer of the module's symbol file.
+  virtual StatsDuration &GetDebugInfoParseTimeRef() { return m_parse_time; }
 
   void ResetStatistics() override;
 
@@ -380,6 +389,8 @@ public:
   /// Returns the DWARFIndex for this symbol, if it exists.
   DWARFIndex *getIndex() { return m_index.get(); }
 
+  lldb::TypeSP GetTypeEnclosingVariableUID(lldb::user_id_t uid) override;
+
 private:
   /// Find the definition DIE for the specified \c label in this
   /// SymbolFile.
@@ -423,8 +434,7 @@ protected:
   lldb::TypeSP ParseType(const SymbolContext &sc, const DWARFDIE &die,
                          bool *type_is_new);
 
-  bool ParseSupportFiles(DWARFUnit &dwarf_cu, const lldb::ModuleSP &module,
-                         SupportFileList &support_files);
+  bool ParseSupportFiles(DWARFUnit &dwarf_cu, SupportFileList &support_files);
 
   lldb::VariableSP ParseVariableDIE(const SymbolContext &sc,
                                     const DWARFDIE &die,
@@ -516,6 +526,13 @@ protected:
   void BuildCuTranslationTable();
   std::optional<uint32_t> GetDWARFUnitIndex(uint32_t cu_idx);
 
+  bool MissingDebugInfo();
+
+  /// Return standalone line-table information when there is a .debug_line
+  /// section without a .debug_info section. Returns nullptr when .debug_info
+  /// is present.
+  StandaloneDWARFLineTableInfo *GetStandaloneLineTableInfo();
+
   void FindDwpSymbolFile();
 
   const SupportFileList *GetTypeUnitSupportFiles(DWARFTypeUnit &tu);
@@ -537,6 +554,9 @@ protected:
 
   llvm::once_flag m_info_once_flag;
   std::unique_ptr<DWARFDebugInfo> m_info;
+
+  llvm::once_flag m_standalone_line_table_once_flag;
+  std::unique_ptr<StandaloneDWARFLineTableInfo> m_standalone_line_table_info;
 
   std::unique_ptr<llvm::DWARFDebugAbbrev> m_abbr;
   std::unique_ptr<GlobalVariableMap> m_global_aranges_up;

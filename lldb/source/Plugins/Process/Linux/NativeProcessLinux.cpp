@@ -82,6 +82,13 @@
 #define PTRACE_SETREGSET 0x4205
 #endif
 
+// glibc declares ptrace taking enum __ptrace_request (which requires a cast in
+// C++), whereas bionic and musl declare it taking int and do not define
+// __ptrace_request.
+#ifndef __GLIBC__
+typedef int __ptrace_request;
+#endif
+
 using namespace lldb;
 using namespace lldb_private;
 using namespace lldb_private::process_linux;
@@ -396,7 +403,10 @@ void NativeProcessLinux::Manager::SigchldHandler() {
     // vice-versa. This means that if the child event arrives first, it may not
     // be handled by any process (because it doesn't know the thread belongs to
     // it).
-    bool handled = llvm::any_of(m_processes, [&](NativeProcessLinux *process) {
+    // The loop below may modify m_processes (create or delete entries), so
+    // operate on a temporary copy.
+    auto processes = llvm::to_vector(m_processes);
+    bool handled = llvm::any_of(processes, [&](NativeProcessLinux *process) {
       return process->TryHandleWaitStatus(pid, status);
     });
     if (!handled) {
@@ -757,7 +767,7 @@ void NativeProcessLinux::MonitorSIGTRAP(const siginfo_t &info,
                "received error while checking for watchpoint hits, pid = "
                "{0}, error = {1}",
                thread.GetID(), error);
-    if (wp_index != LLDB_INVALID_INDEX32) {
+    if (error.Success() && wp_index != LLDB_INVALID_INDEX32) {
       MonitorWatchpoint(thread, wp_index);
       break;
     }
@@ -770,7 +780,7 @@ void NativeProcessLinux::MonitorSIGTRAP(const siginfo_t &info,
       LLDB_LOG(log, "received error while checking for hardware "
                     "breakpoint hits, pid = {0}, error = {1}",
                thread.GetID(), error);
-    if (bp_index != LLDB_INVALID_INDEX32) {
+    if (error.Success() && bp_index != LLDB_INVALID_INDEX32) {
       MonitorBreakpoint(thread);
       break;
     }
@@ -1032,6 +1042,10 @@ Status NativeProcessLinux::Resume(const ResumeActionList &resume_actions) {
     if (action == nullptr) {
       LLDB_LOG(log, "no action specified for pid {0} tid {1}", GetID(),
                thread->GetID());
+      // The thread stays stopped, but its stop reason belongs to the stop that
+      // this resume ends. Clear it, as resuming a thread clears its own, so
+      // that every stop reason comes from the current stop.
+      static_cast<NativeThreadLinux &>(*thread).ClearStopInfo();
       continue;
     }
 
@@ -1056,6 +1070,7 @@ Status NativeProcessLinux::Resume(const ResumeActionList &resume_actions) {
 
     case eStateSuspended:
     case eStateStopped:
+      static_cast<NativeThreadLinux &>(*thread).ClearStopInfo();
       break;
 
     default:
@@ -1139,6 +1154,18 @@ Status NativeProcessLinux::Interrupt() {
   }
 
   if (!running_thread && !stopped_thread) {
+    // If no thread is tracked, the process is exiting. Other threads stop
+    // being tracked once they have exited. The main thread stops being
+    // tracked at its PTRACE_EVENT_EXIT, before it has finished exiting, but
+    // the process's exit is reported only after the main thread has finished
+    // exiting. That can take a while, for example while a device driver
+    // releases the process's resources. Nothing is left to stop, and the
+    // process's exit will answer the interrupt.
+    if (m_threads.empty()) {
+      LLDB_LOG(log, "pid {0} has no thread left to stop, its exit will follow",
+               GetID());
+      return Status();
+    }
     Status error("found no running/stepping or live stopped threads as target "
                  "for interrupt");
     LLDB_LOG(log, "skipping due to error: {0}", error);
@@ -1351,6 +1378,16 @@ NativeProcessLinux::Syscall(llvm::ArrayRef<uint64_t> args) {
     return std::move(Err);
   llvm::scope_exit restore_regs(
       [&] { reg_ctx.WriteAllRegisterValues(registers_sp); });
+
+  // Running the syscall changes the siginfo of the thread. Restore it
+  // afterwards, as it describes the signal that the thread stopped with (and
+  // the one that gets delivered if the thread is resumed with that signal).
+  siginfo_t siginfo;
+  bool have_siginfo = GetSignalInfo(thread.GetID(), &siginfo).Success();
+  llvm::scope_exit restore_siginfo([&] {
+    if (have_siginfo)
+      PtraceWrapper(PTRACE_SETSIGINFO, thread.GetID(), nullptr, &siginfo);
+  });
 
   llvm::SmallVector<uint8_t, 8> memory(syscall_data.Insn.size());
   size_t bytes_read;
@@ -1944,6 +1981,44 @@ void NativeProcessLinux::SignalIfAllThreadsStopped() {
 
   // We have a pending notification and all threads have stopped.
   Log *log = GetLog(LLDBLog::Process | LLDBLog::Breakpoints);
+
+  // The thread to report the stop for may have exited instead of stopping:
+  // Interrupt picks a running thread, and that thread, or the whole process,
+  // may be exiting. If so, report the stop for a thread that is still alive.
+  // If no thread is alive, report no stop: the process is exiting, and its
+  // exit, reported once its last thread is gone, answers the interrupt.
+  if (!GetThreadByID(m_pending_notification_tid)) {
+    NativeThreadLinux *alive_thread = nullptr;
+    for (const auto &thread_up : m_threads) {
+      // m_threads keeps a thread until its exit is reported. ptrace fails
+      // with ESRCH for the threads of a killed process, except in the
+      // PTRACE_EVENT_EXIT stop that each makes on its way out.
+      siginfo_t info;
+      Status error = GetSignalInfo(thread_up->GetID(), &info);
+      if (error.GetError() == ESRCH ||
+          (error.Success() &&
+           info.si_code == (SIGTRAP | (PTRACE_EVENT_EXIT << 8))))
+        continue;
+      alive_thread = static_cast<NativeThreadLinux *>(thread_up.get());
+      break;
+    }
+    if (!alive_thread) {
+      LLDB_LOG(log, "pid {0}: tid {1} and all other threads exited", GetID(),
+               m_pending_notification_tid);
+      m_pending_notification_tid = LLDB_INVALID_THREAD_ID;
+      return;
+    }
+    LLDB_LOG(log, "pid {0}: tid {1} exited, reporting the stop for tid {2}",
+             GetID(), m_pending_notification_tid, alive_thread->GetID());
+    // Don't replace a stop reason that the thread already has, such as a
+    // breakpoint that it hit before Interrupt picked another thread.
+    ThreadStopInfo stop_info;
+    std::string description;
+    if (alive_thread->GetStopReason(stop_info, description) &&
+        stop_info.reason == eStopReasonNone)
+      alive_thread->SetStoppedBySignal(SIGSTOP);
+    m_pending_notification_tid = alive_thread->GetID();
+  }
 
   // Clear any temporary breakpoints we used to implement software single
   // stepping.

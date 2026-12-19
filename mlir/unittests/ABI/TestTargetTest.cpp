@@ -36,16 +36,16 @@ protected:
 TEST_F(TestTargetClassifyTest, IgnoresNoneType) {
   auto noneTy = NoneType::get(&context);
   FunctionClassification fc = classify({}, noneTy, dl);
-  EXPECT_EQ(fc.returnInfo.kind, ArgKind::Ignore);
+  EXPECT_EQ(fc.returnInfo.getKind(), ArgKind::Ignore);
 }
 
 TEST_F(TestTargetClassifyTest, ExtendsNarrowSignedInteger) {
   auto i8 = IntegerType::get(&context, 8, IntegerType::Signed);
   FunctionClassification fc = classify({i8}, NoneType::get(&context), dl);
   ASSERT_EQ(fc.argInfos.size(), 1u);
-  EXPECT_EQ(fc.argInfos[0].kind, ArgKind::Extend);
-  EXPECT_TRUE(fc.argInfos[0].signExtend);
-  auto coerced = dyn_cast<IntegerType>(fc.argInfos[0].coercedType);
+  EXPECT_EQ(fc.argInfos[0].getKind(), ArgKind::Extend);
+  EXPECT_TRUE(fc.argInfos[0].isSignExtend());
+  auto coerced = dyn_cast<IntegerType>(fc.argInfos[0].getCoercedType());
   ASSERT_TRUE(coerced);
   EXPECT_EQ(coerced.getWidth(), 32u);
 }
@@ -54,8 +54,8 @@ TEST_F(TestTargetClassifyTest, ExtendsNarrowSignlessIntegerAsZeroExt) {
   auto i8 = IntegerType::get(&context, 8);
   FunctionClassification fc = classify({i8}, NoneType::get(&context), dl);
   ASSERT_EQ(fc.argInfos.size(), 1u);
-  EXPECT_EQ(fc.argInfos[0].kind, ArgKind::Extend);
-  EXPECT_FALSE(fc.argInfos[0].signExtend);
+  EXPECT_EQ(fc.argInfos[0].getKind(), ArgKind::Extend);
+  EXPECT_FALSE(fc.argInfos[0].isSignExtend());
 }
 
 TEST_F(TestTargetClassifyTest, RegisterSizedIntegerIsDirect) {
@@ -63,8 +63,8 @@ TEST_F(TestTargetClassifyTest, RegisterSizedIntegerIsDirect) {
   auto i64 = IntegerType::get(&context, 64);
   FunctionClassification fc = classify({i32, i64}, NoneType::get(&context), dl);
   ASSERT_EQ(fc.argInfos.size(), 2u);
-  EXPECT_EQ(fc.argInfos[0].kind, ArgKind::Direct);
-  EXPECT_EQ(fc.argInfos[1].kind, ArgKind::Direct);
+  EXPECT_EQ(fc.argInfos[0].getKind(), ArgKind::Direct);
+  EXPECT_EQ(fc.argInfos[1].getKind(), ArgKind::Direct);
 }
 
 TEST_F(TestTargetClassifyTest, IndexTypeIsDirect) {
@@ -72,26 +72,26 @@ TEST_F(TestTargetClassifyTest, IndexTypeIsDirect) {
   // the extension threshold and should classify as Direct.
   auto idx = IndexType::get(&context);
   FunctionClassification fc = classify({idx}, idx, dl);
-  EXPECT_EQ(fc.returnInfo.kind, ArgKind::Direct);
+  EXPECT_EQ(fc.returnInfo.getKind(), ArgKind::Direct);
   ASSERT_EQ(fc.argInfos.size(), 1u);
-  EXPECT_EQ(fc.argInfos[0].kind, ArgKind::Direct);
+  EXPECT_EQ(fc.argInfos[0].getKind(), ArgKind::Direct);
 }
 
 TEST_F(TestTargetClassifyTest, FloatIsDirect) {
   auto f32 = Float32Type::get(&context);
   FunctionClassification fc = classify({f32}, f32, dl);
-  EXPECT_EQ(fc.returnInfo.kind, ArgKind::Direct);
-  EXPECT_EQ(fc.argInfos[0].kind, ArgKind::Direct);
+  EXPECT_EQ(fc.returnInfo.getKind(), ArgKind::Direct);
+  EXPECT_EQ(fc.argInfos[0].getKind(), ArgKind::Direct);
 }
 
 TEST_F(TestTargetClassifyTest, FunctionLevelReturnAndArgsClassifiedTogether) {
   auto i32 = IntegerType::get(&context, 32);
   auto f64 = Float64Type::get(&context);
   FunctionClassification fc = classify({i32, f64}, i32, dl);
-  EXPECT_EQ(fc.returnInfo.kind, ArgKind::Direct);
+  EXPECT_EQ(fc.returnInfo.getKind(), ArgKind::Direct);
   ASSERT_EQ(fc.argInfos.size(), 2u);
-  EXPECT_EQ(fc.argInfos[0].kind, ArgKind::Direct);
-  EXPECT_EQ(fc.argInfos[1].kind, ArgKind::Direct);
+  EXPECT_EQ(fc.argInfos[0].getKind(), ArgKind::Direct);
+  EXPECT_EQ(fc.argInfos[1].getKind(), ArgKind::Direct);
 }
 
 TEST_F(TestTargetClassifyTest,
@@ -103,7 +103,7 @@ TEST_F(TestTargetClassifyTest,
   auto i32 = IntegerType::get(&context, 32);
   auto fnTy = FunctionType::get(&context, {i32}, {i32});
   FunctionClassification fc = classify({}, fnTy, dl);
-  EXPECT_EQ(fc.returnInfo.kind, ArgKind::Ignore);
+  EXPECT_EQ(fc.returnInfo.getKind(), ArgKind::Ignore);
 }
 
 class TestTargetParseTest : public ::testing::Test {
@@ -122,7 +122,7 @@ protected:
     auto loc = UnknownLoc::get(&context);
     auto result =
         parseClassificationAttr(attr, [&]() { return mlir::emitError(loc); });
-    EXPECT_TRUE(result.has_value())
+    EXPECT_TRUE(succeeded(result))
         << "parseClassificationAttr failed: " << lastError;
     return result.value_or(FunctionClassification{});
   }
@@ -133,7 +133,7 @@ protected:
     lastError.clear();
     auto result =
         parseClassificationAttr(attr, [&]() { return mlir::emitError(loc); });
-    EXPECT_FALSE(result.has_value());
+    EXPECT_TRUE(failed(result));
     EXPECT_NE(lastError.find(expectedSubstr.str()), std::string::npos)
         << "expected error containing '" << expectedSubstr << "' but got '"
         << lastError << "'";
@@ -148,6 +148,40 @@ protected:
   std::string lastError;
 };
 
+TEST_F(TestTargetParseTest, ParsesDirectAlign) {
+  auto aligned = makeArg({
+      builder.getNamedAttr("kind", builder.getStringAttr("direct")),
+      builder.getNamedAttr("direct_align", builder.getI64IntegerAttr(8)),
+  });
+  auto direct =
+      makeArg({builder.getNamedAttr("kind", builder.getStringAttr("direct"))});
+  auto attr = builder.getDictionaryAttr({
+      builder.getNamedAttr("return", direct),
+      builder.getNamedAttr("args", builder.getArrayAttr({aligned})),
+  });
+
+  auto fc = parseOk(attr);
+  ASSERT_EQ(fc.argInfos.size(), 1u);
+  EXPECT_EQ(fc.argInfos[0].getKind(), ArgKind::Direct);
+  ASSERT_TRUE(fc.argInfos[0].getDirectAlign());
+  EXPECT_EQ(*fc.argInfos[0].getDirectAlign(), llvm::Align(8));
+  EXPECT_FALSE(fc.returnInfo.getDirectAlign());
+}
+
+TEST_F(TestTargetParseTest, RejectsDirectWithNonPowerOfTwoAlign) {
+  auto bad = makeArg({
+      builder.getNamedAttr("kind", builder.getStringAttr("direct")),
+      builder.getNamedAttr("direct_align", builder.getI64IntegerAttr(7)),
+  });
+  auto direct =
+      makeArg({builder.getNamedAttr("kind", builder.getStringAttr("direct"))});
+  auto attr = builder.getDictionaryAttr({
+      builder.getNamedAttr("return", direct),
+      builder.getNamedAttr("args", builder.getArrayAttr({bad})),
+  });
+  parseError(attr, "'direct_align' must be a positive power of 2");
+}
+
 TEST_F(TestTargetParseTest, ParsesDirectReturnAndOneDirectArg) {
   auto direct =
       makeArg({builder.getNamedAttr("kind", builder.getStringAttr("direct"))});
@@ -157,9 +191,9 @@ TEST_F(TestTargetParseTest, ParsesDirectReturnAndOneDirectArg) {
   });
 
   auto fc = parseOk(attr);
-  EXPECT_EQ(fc.returnInfo.kind, ArgKind::Direct);
+  EXPECT_EQ(fc.returnInfo.getKind(), ArgKind::Direct);
   ASSERT_EQ(fc.argInfos.size(), 1u);
-  EXPECT_EQ(fc.argInfos[0].kind, ArgKind::Direct);
+  EXPECT_EQ(fc.argInfos[0].getKind(), ArgKind::Direct);
 }
 
 TEST_F(TestTargetParseTest, ParsesExtendWithCoercedTypeAndSignExtend) {
@@ -178,9 +212,9 @@ TEST_F(TestTargetParseTest, ParsesExtendWithCoercedTypeAndSignExtend) {
 
   auto fc = parseOk(attr);
   ASSERT_EQ(fc.argInfos.size(), 1u);
-  EXPECT_EQ(fc.argInfos[0].kind, ArgKind::Extend);
-  EXPECT_TRUE(fc.argInfos[0].signExtend);
-  EXPECT_EQ(fc.argInfos[0].coercedType, i32);
+  EXPECT_EQ(fc.argInfos[0].getKind(), ArgKind::Extend);
+  EXPECT_TRUE(fc.argInfos[0].isSignExtend());
+  EXPECT_EQ(fc.argInfos[0].getCoercedType(), i32);
 }
 
 TEST_F(TestTargetParseTest, ParsesIndirectWithAlignAndByval) {
@@ -198,9 +232,73 @@ TEST_F(TestTargetParseTest, ParsesIndirectWithAlignAndByval) {
 
   auto fc = parseOk(attr);
   ASSERT_EQ(fc.argInfos.size(), 1u);
-  EXPECT_EQ(fc.argInfos[0].kind, ArgKind::Indirect);
-  EXPECT_EQ(fc.argInfos[0].indirectAlign, llvm::Align(16));
-  EXPECT_FALSE(fc.argInfos[0].byVal);
+  EXPECT_EQ(fc.argInfos[0].getKind(), ArgKind::Indirect);
+  EXPECT_EQ(fc.argInfos[0].getIndirectAlign(), llvm::Align(16));
+  EXPECT_FALSE(fc.argInfos[0].isByVal());
+  EXPECT_EQ(fc.argInfos[0].getIndirectAddrSpace(), 0u);
+}
+
+TEST_F(TestTargetParseTest, ParsesIndirectAddrSpace) {
+  auto indirect = makeArg({
+      builder.getNamedAttr("kind", builder.getStringAttr("indirect")),
+      builder.getNamedAttr("indirect_align", builder.getI64IntegerAttr(8)),
+      builder.getNamedAttr("indirect_addr_space", builder.getI64IntegerAttr(5)),
+  });
+  auto attr = builder.getDictionaryAttr({
+      builder.getNamedAttr("return", indirect),
+      builder.getNamedAttr("args", builder.getArrayAttr({})),
+  });
+
+  auto fc = parseOk(attr);
+  EXPECT_EQ(fc.returnInfo.getKind(), ArgKind::Indirect);
+  EXPECT_EQ(fc.returnInfo.getIndirectAddrSpace(), 5u);
+}
+
+TEST_F(TestTargetParseTest, ParsesIndirectAliased) {
+  auto direct =
+      makeArg({builder.getNamedAttr("kind", builder.getStringAttr("direct"))});
+  auto aliased = makeArg({
+      builder.getNamedAttr("kind", builder.getStringAttr("indirect_aliased")),
+      builder.getNamedAttr("indirect_align", builder.getI64IntegerAttr(8)),
+      builder.getNamedAttr("indirect_addr_space", builder.getI64IntegerAttr(4)),
+  });
+  auto attr = builder.getDictionaryAttr({
+      builder.getNamedAttr("return", direct),
+      builder.getNamedAttr("args", builder.getArrayAttr({aliased})),
+  });
+
+  auto fc = parseOk(attr);
+  ASSERT_EQ(fc.argInfos.size(), 1u);
+  EXPECT_EQ(fc.argInfos[0].getKind(), ArgKind::IndirectAliased);
+  EXPECT_EQ(fc.argInfos[0].getIndirectAlign(), llvm::Align(8));
+  EXPECT_EQ(fc.argInfos[0].getIndirectAddrSpace(), 4u);
+}
+
+TEST_F(TestTargetParseTest, RejectsIndirectAliasedWithoutAlign) {
+  auto badAliased = makeArg({builder.getNamedAttr(
+      "kind", builder.getStringAttr("indirect_aliased"))});
+  auto direct =
+      makeArg({builder.getNamedAttr("kind", builder.getStringAttr("direct"))});
+  auto attr = builder.getDictionaryAttr({
+      builder.getNamedAttr("return", direct),
+      builder.getNamedAttr("args", builder.getArrayAttr({badAliased})),
+  });
+  parseError(attr, "kind='indirect_aliased' requires 'indirect_align'");
+}
+
+TEST_F(TestTargetParseTest, RejectsIndirectAliasedWithByval) {
+  auto badAliased = makeArg({
+      builder.getNamedAttr("kind", builder.getStringAttr("indirect_aliased")),
+      builder.getNamedAttr("indirect_align", builder.getI64IntegerAttr(8)),
+      builder.getNamedAttr("byval", builder.getBoolAttr(true)),
+  });
+  auto direct =
+      makeArg({builder.getNamedAttr("kind", builder.getStringAttr("direct"))});
+  auto attr = builder.getDictionaryAttr({
+      builder.getNamedAttr("return", direct),
+      builder.getNamedAttr("args", builder.getArrayAttr({badAliased})),
+  });
+  parseError(attr, "kind='indirect_aliased' does not take 'byval'");
 }
 
 TEST_F(TestTargetParseTest, ParsesIgnoreAndExpand) {
@@ -214,10 +312,10 @@ TEST_F(TestTargetParseTest, ParsesIgnoreAndExpand) {
   });
 
   auto fc = parseOk(attr);
-  EXPECT_EQ(fc.returnInfo.kind, ArgKind::Ignore);
+  EXPECT_EQ(fc.returnInfo.getKind(), ArgKind::Ignore);
   ASSERT_EQ(fc.argInfos.size(), 2u);
-  EXPECT_EQ(fc.argInfos[0].kind, ArgKind::Expand);
-  EXPECT_EQ(fc.argInfos[1].kind, ArgKind::Ignore);
+  EXPECT_EQ(fc.argInfos[0].getKind(), ArgKind::Expand);
+  EXPECT_EQ(fc.argInfos[1].getKind(), ArgKind::Ignore);
 }
 
 TEST_F(TestTargetParseTest, RejectsMissingReturn) {
@@ -301,6 +399,22 @@ TEST_F(TestTargetParseTest, RejectsIndirectWithNonPowerOfTwoAlign) {
   parseError(attr, "must be a positive power of 2");
 }
 
+TEST_F(TestTargetParseTest, RejectsNegativeIndirectAddrSpace) {
+  auto badIndirect = makeArg({
+      builder.getNamedAttr("kind", builder.getStringAttr("indirect")),
+      builder.getNamedAttr("indirect_align", builder.getI64IntegerAttr(8)),
+      builder.getNamedAttr("indirect_addr_space",
+                           builder.getI64IntegerAttr(-1)),
+  });
+  auto direct =
+      makeArg({builder.getNamedAttr("kind", builder.getStringAttr("direct"))});
+  auto attr = builder.getDictionaryAttr({
+      builder.getNamedAttr("return", direct),
+      builder.getNamedAttr("args", builder.getArrayAttr({badIndirect})),
+  });
+  parseError(attr, "'indirect_addr_space' must be non-negative");
+}
+
 TEST_F(TestTargetParseTest, RejectsUnknownKind) {
   auto bad = makeArg(
       {builder.getNamedAttr("kind", builder.getStringAttr("invalid_kind"))});
@@ -311,6 +425,26 @@ TEST_F(TestTargetParseTest, RejectsUnknownKind) {
       builder.getNamedAttr("args", builder.getArrayAttr({bad})),
   });
   parseError(attr, "unknown kind='invalid_kind'");
+}
+
+TEST_F(TestTargetParseTest, ParsesDirectInReg) {
+  auto directInReg = makeArg({
+      builder.getNamedAttr("kind", builder.getStringAttr("direct")),
+      builder.getNamedAttr("inreg", builder.getBoolAttr(true)),
+  });
+  auto direct =
+      makeArg({builder.getNamedAttr("kind", builder.getStringAttr("direct"))});
+  auto attr = builder.getDictionaryAttr({
+      builder.getNamedAttr("return", direct),
+      builder.getNamedAttr("args", builder.getArrayAttr({directInReg})),
+  });
+
+  auto fc = parseOk(attr);
+  EXPECT_FALSE(fc.returnInfo.isInReg());
+  ASSERT_EQ(fc.argInfos.size(), 1u);
+  EXPECT_EQ(fc.argInfos[0].getKind(), ArgKind::Direct);
+  EXPECT_TRUE(fc.argInfos[0].isInReg());
+  EXPECT_FALSE(fc.argInfos[0].isPassThrough());
 }
 
 TEST_F(TestTargetParseTest, RejectsMissingKind) {

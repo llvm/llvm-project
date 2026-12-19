@@ -300,7 +300,6 @@ struct DataRecordHandle {
     LayoutFlags Flags;
     uint64_t DataSize = 0;
     uint32_t NumRefs = 0;
-    int64_t RefsRelOffset = 0;
     int64_t DataRelOffset = 0;
     uint64_t getTotalSize() const {
       return DataRecordHandle::getTotalSize(DataRelOffset, DataSize);
@@ -324,12 +323,9 @@ struct DataRecordHandle {
                     getDataSize());
   }
 
-  static DataRecordHandle create(function_ref<char *(size_t Size)> Alloc,
-                                 const Input &I);
   static Expected<DataRecordHandle>
   createWithError(function_ref<Expected<char *>(size_t Size)> Alloc,
                   const Input &I);
-  static DataRecordHandle construct(char *Mem, const Input &I);
 
   static DataRecordHandle get(const char *Mem) {
     return DataRecordHandle(
@@ -830,7 +826,6 @@ DataRecordHandle::Layout::Layout(const Input &I) {
       GrowSizeFieldsBy4B();
 
     assert(isAligned(Align(8), RelOffset));
-    RefsRelOffset = RelOffset;
     RelOffset += 8 * NumRefs;
   } else {
     // The array of 4B refs doesn't need 8B alignment, but the data will need
@@ -842,7 +837,6 @@ DataRecordHandle::Layout::Layout(const Input &I) {
     uint64_t RefListSize = 4 * NumRefs;
     if (!isAligned(Align(8), RelOffset + RefListSize))
       GrowSizeFieldsBy4B();
-    RefsRelOffset = RelOffset;
     RelOffset += RefListSize;
   }
 
@@ -1348,6 +1342,11 @@ OnDiskGraphDB::load(ObjectID ExternalRef) {
     break;
   }
 
+  // Search in StandaloneMap to see if data is already loaded.
+  auto *StandaloneMap = static_cast<StandaloneDataMapTy *>(StandaloneData);
+  if (const StandaloneDataInMemory *SDIM = StandaloneMap->lookup(I->Hash))
+    return ObjectHandle::fromMemory(reinterpret_cast<uintptr_t>(SDIM));
+
   // Load it from disk.
   //
   // Note: Creation logic guarantees that data that needs null-termination is
@@ -1365,19 +1364,18 @@ OnDiskGraphDB::load(ObjectID ExternalRef) {
 
   llvm::scope_exit CloseFile([&]() { sys::fs::closeFile(*File); });
 
-  sys::fs::file_status Status;
-  if (std::error_code EC = sys::fs::status(*File, Status))
+  ErrorOr<uint64_t> FileSize = sys::fs::file_size(*File);
+  if (!FileSize)
     return createCorruptObjectError(getDigest(*I));
 
   std::error_code EC;
   auto Region = std::make_unique<sys::fs::mapped_file_region>(
-      *File, sys::fs::mapped_file_region::readonly, Status.getSize(), 0, EC);
+      *File, sys::fs::mapped_file_region::readonly, *FileSize, 0, EC);
   if (EC)
     return createCorruptObjectError(getDigest(*I));
 
   return ObjectHandle::fromMemory(
-      static_cast<StandaloneDataMapTy *>(StandaloneData)
-          ->insert(I->Hash, Object.SK, std::move(Region), I->Offset));
+      StandaloneMap->insert(I->Hash, Object.SK, std::move(Region), I->Offset));
 }
 
 Expected<bool> OnDiskGraphDB::isMaterialized(ObjectID Ref) {

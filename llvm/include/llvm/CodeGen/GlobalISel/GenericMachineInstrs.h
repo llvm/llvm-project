@@ -26,10 +26,6 @@ namespace llvm {
 
 /// A base class for all GenericMachineInstrs.
 class GenericMachineInstr : public MachineInstr {
-  constexpr static unsigned PoisonFlags =
-      NoUWrap | NoSWrap | NoUSWrap | IsExact | Disjoint | NonNeg | FmNoNans |
-      FmNoInfs | SameSign | InBounds;
-
 public:
   GenericMachineInstr() = delete;
 
@@ -41,10 +37,12 @@ public:
     return isPreISelGenericOpcode(MI->getOpcode());
   }
 
-  bool hasPoisonGeneratingFlags() const { return getFlags() & PoisonFlags; }
+  bool hasPoisonGeneratingFlags() const {
+    return getFlags() & getPoisonGeneratingFlags();
+  }
 
   void dropPoisonGeneratingFlags() {
-    clearFlags(PoisonFlags);
+    clearFlags(getPoisonGeneratingFlags());
     assert(!hasPoisonGeneratingFlags());
   }
 };
@@ -73,6 +71,9 @@ public:
   LocationSize getMemSize() const { return getMMO().getSize(); }
   /// Returns the size in bits of the memory access.
   LocationSize getMemSizeInBits() const { return getMMO().getSizeInBits(); }
+
+  /// Returns the cache hint metadata for this memory access.
+  const MDNode *getMemCacheHint() const { return getMMO().getMemCacheHint(); }
 
   static bool classof(const MachineInstr *MI) {
     return GenericMachineInstr::classof(MI) && MI->hasOneMemOperand();
@@ -193,9 +194,6 @@ public:
   const MDNode *getRanges() const {
     return getMMO().getRanges();
   }
-
-  /// Returns the cache hint metadata for this load.
-  const MDNode *getMemCacheHint() const { return getMMO().getMemCacheHint(); }
 
   static bool classof(const MachineInstr *MI) {
     switch (MI->getOpcode()) {

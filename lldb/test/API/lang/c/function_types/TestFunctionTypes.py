@@ -1,6 +1,5 @@
 """Test variable with function ptr type and that break on the function works."""
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -49,10 +48,11 @@ class FunctionTypesTestCase(TestBase):
         self.build()
         self.runToBreakpoint()
 
-        self.expect(
-            "expr string_not_empty",
-            substrs=["(int (*)(const char *)) $0 = ", "a.out`"],
-        )
+        if self.getArchitecture().startswith("arm64e"):
+            substrs = ["(int (*)(const char *)) $0 = ", "(actual=0x", "a.out`"]
+        else:
+            substrs = ["(int (*)(const char *)) $0 = ", "a.out`"]
+        self.expect("expr string_not_empty", substrs=substrs)
 
         if self.platformIsDarwin():
             regexps = [r"lib.*\.dylib`printf"]

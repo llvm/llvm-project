@@ -18,6 +18,7 @@
 #include <string>
 #include <vector>
 
+#include "llvm/Frontend/OpenMP/OMPVersion.h"
 #include "llvm/TargetParser/Triple.h"
 
 namespace Fortran::common {
@@ -55,6 +56,13 @@ public:
     FPE_Inexact = 32,
   };
 
+  enum FortranStandardTy {
+    FortranUnspecified, // default
+    Fortran2018,
+    Fortran2023,
+    Fortran2028,
+  };
+
 #define LANGOPT(Name, Bits, Default) unsigned Name : Bits;
 #define ENUM_LANGOPT(Name, Type, Bits, Default)
 #include "LangOptions.def"
@@ -86,6 +94,10 @@ public:
 
   /// List of triples passed in using -fopenmp-targets.
   std::vector<llvm::Triple> OMPTargetTriples;
+
+  llvm::omp::Version getOpenMPVersion() const {
+    return llvm::omp::Version(OpenMPVersion);
+  }
 
   LangOptions();
 };

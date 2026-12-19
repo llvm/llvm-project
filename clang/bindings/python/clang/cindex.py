@@ -43,6 +43,7 @@ The major indexing objects are:
 Most object information is exposed using properties, when the underlying API
 call is efficient.
 """
+
 from __future__ import annotations
 
 # TODO
@@ -71,6 +72,7 @@ from ctypes import (
     byref,
     c_char_p,
     c_int,
+    c_long,
     c_longlong,
     c_uint,
     c_ulong,
@@ -82,6 +84,7 @@ from ctypes import (
 )
 
 import os
+import platform
 import sys
 from enum import Enum
 import warnings
@@ -122,11 +125,9 @@ if TYPE_CHECKING:
     TSeq = TypeVar("TSeq", covariant=True)
 
     class NoSliceSequence(Protocol[TSeq]):
-        def __len__(self) -> int:
-            ...
+        def __len__(self) -> int: ...
 
-        def __getitem__(self, key: int) -> TSeq:
-            ...
+        def __getitem__(self, key: int) -> TSeq: ...
 
 
 # Python 3 strings are unicode, translate them to/from utf8 for C-interop.
@@ -422,7 +423,24 @@ class SourceRange(Structure):
         return "<SourceRange start %r, end %r>" % (self.start, self.end)
 
 
-class Diagnostic:
+class OpaqueClangObject:
+    """
+    A helper for Python objects that mirror opaque types of the C API.
+    It stores an opaque pointer returned by the C API, and implements a
+    `from_param` method, allowing Python objects to be implicitly converted
+    to the stored opaque pointer when it is passed as an argument to the
+    C API.
+    """
+
+    def __init__(self, obj):
+        assert isinstance(obj, c_object_p) and obj
+        self.obj = self._as_parameter_ = obj
+
+    def from_param(self):
+        return self._as_parameter_
+
+
+class Diagnostic(OpaqueClangObject):
     """
     A Diagnostic is a single instance of a Clang diagnostic. It includes the
     diagnostic severity, the message, the location the diagnostic occurred, as
@@ -442,9 +460,6 @@ class Diagnostic:
     DisplayCategoryId = 0x10
     DisplayCategoryName = 0x20
     _FormatOptionsMask = 0x3F
-
-    def __init__(self, ptr):
-        self.ptr = ptr
 
     def __del__(self):
         conf.lib.clang_disposeDiagnostic(self)
@@ -558,9 +573,6 @@ class Diagnostic:
     def __str__(self):
         return self.format()
 
-    def from_param(self):
-        return self.ptr
-
 
 class FixIt:
     """
@@ -638,7 +650,6 @@ class BaseEnumeration(Enum):
     """
     Common base class for named enumerations held in sync with Index.h values.
     """
-
 
     def from_param(self):
         return self.value
@@ -1459,6 +1470,12 @@ class CursorKind(BaseEnumeration):
     # OpenMP ordered-blockassoc directive.
     OMP_ORDERED_BLOCK_ASSOC_DIRECTIVE = 313
 
+    # OpenMP flatten directive.
+    OMP_FLATTEN_DIRECTIVE = 314
+
+    # OpenMP target loop directive.
+    OMP_TARGET_GENERIC_LOOP_DIRECTIVE = 315
+
     # OpenACC Compute Construct.
     OPEN_ACC_COMPUTE_DIRECTIVE = 320
 
@@ -1585,6 +1602,7 @@ class CursorKind(BaseEnumeration):
     # A code completion overload candidate.
     OVERLOAD_CANDIDATE = 700
 
+
 ### Template Argument Kinds ###
 class TemplateArgumentKind(BaseEnumeration):
     """
@@ -1603,6 +1621,7 @@ class TemplateArgumentKind(BaseEnumeration):
     PACK = 8
     INVALID = 9
 
+
 ### Exception Specification Kinds ###
 class ExceptionSpecificationKind(BaseEnumeration):
     """
@@ -1620,6 +1639,7 @@ class ExceptionSpecificationKind(BaseEnumeration):
     UNINSTANTIATED = 7
     UNPARSED = 8
     NOTHROW = 9
+
 
 ### Cursors ###
 
@@ -2038,6 +2058,16 @@ class Cursor(Structure):
 
     @property
     @cursor_null_guard
+    def unary_operator(self) -> UnaryOperator:
+        """Retrieves the unary operator if this cursor has one."""
+
+        if not hasattr(self, "_unopcode"):
+            self._unopcode = conf.lib.clang_getCursorUnaryOperatorKind(self)
+
+        return UnaryOperator.from_id(self._unopcode)
+
+    @property
+    @cursor_null_guard
     def access_specifier(self) -> AccessSpecifier:
         """
         Retrieves the access specifier (if any) of the entity pointed at by the
@@ -2147,6 +2177,7 @@ class Cursor(Structure):
             if underlying_type.kind == TypeKind.ENUM:
                 underlying_type = underlying_type.get_declaration().enum_type
             if underlying_type.kind in (
+                TypeKind.BOOL,
                 TypeKind.CHAR_U,
                 TypeKind.UCHAR,
                 TypeKind.CHAR16,
@@ -2474,6 +2505,32 @@ class BinaryOperator(BaseEnumeration):
     Comma = 33
 
 
+class UnaryOperator(BaseEnumeration):
+    """Describes the kind of unary operators."""
+
+    def is_postfix(self):
+        return self in {
+            UnaryOperator.PostDec,
+            UnaryOperator.PostInc,
+        }
+
+    Invalid = 0
+    PostInc = 1
+    PostDec = 2
+    PreInc = 3
+    PreDec = 4
+    AddrOf = 5
+    Deref = 6
+    Plus = 7
+    Minus = 8
+    Not = 9
+    LNot = 10
+    Real = 11
+    Imag = 12
+    Extension = 13
+    Coawait = 14
+
+
 class StorageClass(BaseEnumeration):
     """
     Describes the storage class of a declaration
@@ -2488,6 +2545,7 @@ class StorageClass(BaseEnumeration):
     AUTO = 6
     REGISTER = 7
 
+
 ### Availability Kinds ###
 
 
@@ -2501,6 +2559,7 @@ class AvailabilityKind(BaseEnumeration):
     NOT_AVAILABLE = 2
     NOT_ACCESSIBLE = 3
 
+
 ### C++ access specifiers ###
 
 
@@ -2513,6 +2572,7 @@ class AccessSpecifier(BaseEnumeration):
     PUBLIC = 1
     PROTECTED = 2
     PRIVATE = 3
+
 
 ### Type Kinds ###
 
@@ -2657,6 +2717,7 @@ class TypeKind(BaseEnumeration):
     HLSLATTRIBUTEDRESOURCE = 180
     HLSLINLINESPIRV = 181
     PREDEFINEDSUGAR = 182
+
 
 class RefQualifierKind(BaseEnumeration):
     """Describes a specific ref-qualifier of a type."""
@@ -3008,25 +3069,7 @@ class Type(Structure):
         return not self.__eq__(other)
 
 
-## CIndex Objects ##
-
-# CIndex objects (derived from ClangObject) are essentially lightweight
-# wrappers attached to some underlying object, which is exposed via CIndex as
-# a void*.
-
-
-class ClangObject:
-    """
-    A helper for Clang objects. This class helps act as an intermediary for
-    the ctypes library and the Clang CIndex library.
-    """
-
-    def __init__(self, obj):
-        assert isinstance(obj, c_object_p) and obj
-        self.obj = self._as_parameter_ = obj
-
-    def from_param(self):
-        return self._as_parameter_
+## Opaque Clang Objects ##
 
 
 ### Completion Chunk Kinds ###
@@ -3142,7 +3185,7 @@ class CompletionChunk:
         return CompletionString(res)
 
 
-class CompletionString(ClangObject):
+class CompletionString(OpaqueClangObject):
     def __len__(self) -> int:
         return self.num_chunks
 
@@ -3199,11 +3242,11 @@ class CodeCompletionResult(Structure):
         return CompletionString(self.completionString)
 
 
-class CCRStructure(Structure):
+class CodeCompletionResults(Structure):
     _fields_ = [("results", POINTER(CodeCompletionResult)), ("numResults", c_uint)]
 
-    results: NoSliceSequence[CodeCompletionResult]
-    numResults: int
+    def __del__(self) -> None:
+        conf.lib.clang_disposeCodeCompleteResults(byref(self))
 
     def __len__(self) -> int:
         return self.numResults
@@ -3214,40 +3257,6 @@ class CCRStructure(Structure):
 
         return self.results[key]
 
-
-class CodeCompletionResults(ClangObject):
-    def __init__(self, ptr: _Pointer[CCRStructure]):
-        assert isinstance(ptr, POINTER(CCRStructure)) and ptr
-        self.ptr = self._as_parameter_ = ptr
-
-    def from_param(self) -> _Pointer[CCRStructure]:
-        return self._as_parameter_
-
-    def __del__(self) -> None:
-        conf.lib.clang_disposeCodeCompleteResults(self)
-
-    def __len__(self) -> int:
-        return self.ptr.contents.numResults
-
-    def __getitem__(self, key: int) -> CodeCompletionResult:
-        if len(self) <= key:
-            raise IndexError
-
-        return self.ptr.contents.results[key]
-
-    @property
-    def results(self) -> CCRStructure:
-        warnings.warn(
-            "'CodeCompletionResults.results' will become an implementation detail "
-            "with changed behavior in a future release and should not be used directly. "
-            "Existing uses of 'CodeCompletionResults.results' should be changed "
-            "to directly use 'CodeCompletionResults': it nows supports '__len__' "
-            "and '__getitem__', so it can be used the same as "
-            "'CodeCompletionResults.results'.",
-            DeprecationWarning,
-        )
-        return self.ptr.contents
-
     @property
     def diagnostics(self) -> NoSliceSequence[Diagnostic]:
         class DiagnosticsItr:
@@ -3255,15 +3264,17 @@ class CodeCompletionResults(ClangObject):
                 self.ccr = ccr
 
             def __len__(self) -> int:
-                return int(conf.lib.clang_codeCompleteGetNumDiagnostics(self.ccr))
+                return int(
+                    conf.lib.clang_codeCompleteGetNumDiagnostics(byref(self.ccr))
+                )
 
             def __getitem__(self, key: int) -> Diagnostic:
-                return conf.lib.clang_codeCompleteGetDiagnostic(self.ccr, key)  # type: ignore [no-any-return]
+                return conf.lib.clang_codeCompleteGetDiagnostic(byref(self.ccr), key)  # type: ignore [no-any-return]
 
         return DiagnosticsItr(self)
 
 
-class Index(ClangObject):
+class Index(OpaqueClangObject):
     """
     The Index type provides the primary interface to the Clang CIndex library,
     primarily by providing an interface for reading and parsing translation
@@ -3302,7 +3313,7 @@ class Index(ClangObject):
         return TranslationUnit.from_source(path, args, unsaved_files, options, self)
 
 
-class TranslationUnit(ClangObject):
+class TranslationUnit(OpaqueClangObject):
     """Represents a source code translation unit.
 
     This is one of the main types in the API. Any time you wish to interact
@@ -3470,7 +3481,7 @@ class TranslationUnit(ClangObject):
         """
         assert isinstance(index, Index)
         self.index = index
-        ClangObject.__init__(self, ptr)
+        OpaqueClangObject.__init__(self, ptr)
 
     def __del__(self) -> None:
         conf.lib.clang_disposeTranslationUnit(self)
@@ -3696,7 +3707,7 @@ class TranslationUnit(ClangObject):
             options,
         )
         if ptr:
-            return CodeCompletionResults(ptr)
+            return ptr.contents
         return None
 
     def get_tokens(
@@ -3723,7 +3734,7 @@ class TranslationUnit(ClangObject):
         return TokenGroup.get_tokens(self, extent)
 
 
-class File(ClangObject):
+class File(OpaqueClangObject):
     """
     The File class represents a particular source file that is part of a
     translation unit.
@@ -3884,7 +3895,7 @@ class CompileCommands:
         return CompileCommands(res)
 
 
-class CompilationDatabase(ClangObject):
+class CompilationDatabase(OpaqueClangObject):
     """
     The CompilationDatabase is a wrapper class around
     clang::tooling::CompilationDatabase
@@ -3986,7 +3997,7 @@ class Token(Structure):
         return cursor
 
 
-class Rewriter(ClangObject):
+class Rewriter(OpaqueClangObject):
     """
     The Rewriter is a wrapper class around clang::Rewriter
 
@@ -4001,9 +4012,6 @@ class Rewriter(ClangObject):
         tu -- The translation unit for the target AST.
         """
         return Rewriter(conf.lib.clang_CXRewriter_create(tu))
-
-    def __init__(self, ptr):
-        ClangObject.__init__(self, ptr)
 
     def __del__(self):
         conf.lib.clang_CXRewriter_dispose(self)
@@ -4046,7 +4054,6 @@ class Rewriter(ClangObject):
 
 
 class PrintingPolicyProperty(BaseEnumeration):
-
     """
     A PrintingPolicyProperty identifies a property of a PrintingPolicy.
     """
@@ -4079,7 +4086,7 @@ class PrintingPolicyProperty(BaseEnumeration):
     FullyQualifiedName = 25
 
 
-class PrintingPolicy(ClangObject):
+class PrintingPolicy(OpaqueClangObject):
     """
     The PrintingPolicy is a wrapper class around clang::PrintingPolicy
 
@@ -4095,9 +4102,6 @@ class PrintingPolicy(ClangObject):
         cursor -- Any cursor for a translation unit.
         """
         return PrintingPolicy(conf.lib.clang_getCursorPrintingPolicy(cursor))
-
-    def __init__(self, ptr):
-        ClangObject.__init__(self, ptr)
 
     def __del__(self):
         conf.lib.clang_PrintingPolicy_dispose(self)
@@ -4117,8 +4121,16 @@ class PrintingPolicy(ClangObject):
 translation_unit_includes_callback = CFUNCTYPE(
     None, c_object_p, POINTER(SourceLocation), c_uint, py_object
 )
-cursor_visit_callback = CFUNCTYPE(c_int, Cursor, Cursor, py_object)
-fields_visit_callback = CFUNCTYPE(c_int, Cursor, py_object)
+# On s390x the visitor callbacks must return a full register word (c_long)
+# rather than c_int. ctypes does not sign/zero-extend a narrow closure return
+# to the full 64-bit return register the s390x ELF ABI requires, leaving
+# garbage in the high bytes. libclang reads the full register and faults with
+# a SIGFPE.
+# TODO: Remove once the ctypes fix (https://github.com/python/cpython/issues/156933)
+# has propagated.
+_visitor_result = c_long if platform.machine() == "s390x" else c_int
+cursor_visit_callback = CFUNCTYPE(_visitor_result, Cursor, Cursor, py_object)
+fields_visit_callback = CFUNCTYPE(_visitor_result, Cursor, py_object)
 
 # Functions strictly alphabetical order.
 FUNCTION_LIST: list[LibFunc] = [
@@ -4148,10 +4160,14 @@ FUNCTION_LIST: list[LibFunc] = [
     (
         "clang_codeCompleteAt",
         [TranslationUnit, c_interop_string, c_int, c_int, c_void_p, c_int, c_int],
-        POINTER(CCRStructure),
+        POINTER(CodeCompletionResults),
     ),
-    ("clang_codeCompleteGetDiagnostic", [CodeCompletionResults, c_int], Diagnostic),
-    ("clang_codeCompleteGetNumDiagnostics", [CodeCompletionResults], c_int),
+    (
+        "clang_codeCompleteGetDiagnostic",
+        [POINTER(CodeCompletionResults), c_int],
+        Diagnostic,
+    ),
+    ("clang_codeCompleteGetNumDiagnostics", [POINTER(CodeCompletionResults)], c_int),
     ("clang_createIndex", [c_int, c_int], c_object_p),
     ("clang_createTranslationUnit", [Index, c_interop_string], c_object_p),
     ("clang_CXRewriter_create", [TranslationUnit], c_object_p),
@@ -4179,7 +4195,7 @@ FUNCTION_LIST: list[LibFunc] = [
     ("clang_EnumDecl_isScoped", [Cursor], c_uint),
     ("clang_defaultDiagnosticDisplayOptions", [], c_uint),
     ("clang_defaultSaveOptions", [TranslationUnit], c_uint),
-    ("clang_disposeCodeCompleteResults", [CodeCompletionResults]),
+    ("clang_disposeCodeCompleteResults", [POINTER(CodeCompletionResults)]),
     # ("clang_disposeCXTUResourceUsage",
     #  [CXTUResourceUsage]),
     ("clang_disposeDiagnostic", [Diagnostic]),
@@ -4345,6 +4361,7 @@ FUNCTION_LIST: list[LibFunc] = [
     ("clang_Cursor_getTemplateArgumentValue", [Cursor, c_uint], c_longlong),
     ("clang_Cursor_getTemplateArgumentUnsignedValue", [Cursor, c_uint], c_ulonglong),
     ("clang_getCursorBinaryOperatorKind", [Cursor], c_int),
+    ("clang_getCursorUnaryOperatorKind", [Cursor], c_int),
     ("clang_Cursor_getBriefCommentText", [Cursor], _CXString),
     ("clang_Cursor_getRawCommentText", [Cursor], _CXString),
     ("clang_Cursor_getOffsetOfField", [Cursor], c_longlong),
@@ -4517,6 +4534,7 @@ class Config:
         """
         return _CXString.from_result(self.lib.clang_getClangVersion())
 
+
 conf = Config()
 
 __all__ = [
@@ -4550,4 +4568,5 @@ __all__ = [
     "TranslationUnit",
     "TypeKind",
     "Type",
+    "UnaryOperator",
 ]

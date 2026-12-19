@@ -20,11 +20,10 @@ class TestFrameVarDILMemberOf(TestBase):
 
     def test_frame_var(self):
         self.build()
-        (target, process, thread, bkpt) = lldbutil.run_to_source_breakpoint(
+        target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
             self, "Set a breakpoint here", lldb.SBFileSpec("main.cpp")
         )
 
-        self.expect("settings set target.experimental.use-DIL true", substrs=[""])
         self.expect_var_path("s.x", value="1")
         self.expect_var_path("s.r", type="int &")
         self.expect_var_path("sr.x", value="1")
@@ -52,13 +51,13 @@ class TestFrameVarDILMemberOf(TestBase):
 
         # Check that '.' is allowed in both simple and legacy modes
         frame = thread.GetFrameAtIndex(0)
-        simple = frame.GetValueForVariablePath("s.x", lldb.eDILModeSimple)
-        legacy = frame.GetValueForVariablePath("s.x", lldb.eDILModeLegacy)
+        simple = frame.GetValueForVariablePathWithMode("s.x", lldb.eDILModeSimple)
+        legacy = frame.GetValueForVariablePathWithMode("s.x", lldb.eDILModeLegacy)
         self.assertSuccess(simple.GetError())
         self.assertSuccess(legacy.GetError())
 
         # Check that '->' is not allowed in simple mode, but allowed in legacy mode
-        simple = frame.GetValueForVariablePath("sp->x", lldb.eDILModeSimple)
-        legacy = frame.GetValueForVariablePath("sp->x", lldb.eDILModeLegacy)
+        simple = frame.GetValueForVariablePathWithMode("sp->x", lldb.eDILModeSimple)
+        legacy = frame.GetValueForVariablePathWithMode("sp->x", lldb.eDILModeLegacy)
         self.assertFailure(simple.GetError())
         self.assertSuccess(legacy.GetError())

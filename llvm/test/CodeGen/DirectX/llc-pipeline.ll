@@ -9,10 +9,11 @@
 ; CHECK-LABEL: Pass Arguments:
 ; CHECK-NEXT: Target Library Information
 ; CHECK-NEXT: Runtime Library Function Analysis
+; CHECK-NEXT: Target Pass Configuration
+; CHECK-NEXT: Machine Module Information
 ; CHECK-NEXT: Target Transform Information
 ; CHECK-NEXT: DXIL Resource Type Analysis
 ; CHECK-O1-NEXT: Assumption Cache Tracker
-; CHECK-OBJ-NEXT: Machine Module Information
 ; CHECK-OBJ-NEXT: Machine Branch Probability Analysis
 ; CHECK-OBJ-NEXT: Create Garbage Collector Module Metadata
 
@@ -27,7 +28,7 @@
 ; CHECK-NEXT:     DXIL Remove Unused Resources
 ; CHECK-NEXT:     DXIL Resource Access
 ; CHECK-NEXT:   DXIL Intrinsic Expansion
-; CHECK-NEXT:   DXIL Data Scalarization
+; CHECK-SCALAR-NEXT:   DXIL Data Scalarization
 ; CHECK-SCALAR-NEXT: FunctionPass Manager
 ; CHECK-SCALAR-NEXT:   Dominator Tree Construction
 ; CHECK-SCALAR-NEXT:   Scalarize vector operations
@@ -48,12 +49,14 @@
 ; CHECK-NEXT:   DXIL Resource Implicit Binding
 ; CHECK-NEXT:   DXIL Resources Analysis
 ; CHECK-NEXT:   DXIL Module Metadata analysis
+; CHECK-NEXT:   DXIL Semantic Signature Analysis
 ; CHECK-NEXT:   DXIL Shader Flag Analysis
 ; CHECK-NEXT:   DXIL Root Signature Analysis
 ; CHECK-NEXT:   DXIL Translate Metadata
 ; CHECK-NEXT:   DXIL Post Optimization Validation
 ; CHECK-NEXT:   DXIL Op Lowering
 ; CHECK-NEXT:   DXIL Prepare Module
+; CHECK-NEXT:   DXIL Debug Info
 
 ; CHECK-ASM-NEXT: DXIL Pretty Printer
 

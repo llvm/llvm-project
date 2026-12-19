@@ -128,7 +128,7 @@ class TestFrameVar(TestBase):
 
         # We have to set a named breakpoint because we don't have any debug info
         # because we deleted the main.o file.
-        (target, process, thread, bkpt) = lldbutil.run_to_name_breakpoint(self, "main")
+        target, process, thread, bkpt = lldbutil.run_to_name_breakpoint(self, "main")
         error_strings = [
             'debug map object file "',
             'main.o" containing debug info does not exist, debug info will not be loaded',
@@ -158,7 +158,7 @@ class TestFrameVar(TestBase):
         # We have to set a named breakpoint because we don't have any debug info
         # because we deleted the main.o file since the mod times don't match
         # and debug info won't be loaded
-        (target, process, thread, bkpt) = lldbutil.run_to_name_breakpoint(self, "main")
+        target, process, thread, bkpt = lldbutil.run_to_name_breakpoint(self, "main")
 
         error_strings = [
             'debug map object file "',
@@ -170,7 +170,7 @@ class TestFrameVar(TestBase):
 
     @skipIfRemote
     @skipIfWindows  # Windows can't set breakpoints by name 'main' in this case.
-    @skipIf(compiler=no_match("clang"))
+    @requireClang
     def test_gline_tables_only(self):
         """
         Test that if we build a binary with "-gline-tables-only" that we can
@@ -178,13 +178,13 @@ class TestFrameVar(TestBase):
         letting us know that this build option was enabled when trying to
         read variables.
         """
-        self.build(dictionary={"CFLAGS_EXTRAS": "-gline-tables-only"})
+        self.build(dictionary={"TEST_CFLAGS_EXTRAS": "-gline-tables-only"})
         exe = self.getBuildArtifact("a.out")
 
         # We have to set a named breakpoint because we don't have any debug info
         # because we deleted the main.o file since the mod times don't match
         # and debug info won't be loaded
-        (target, process, thread, bkpt) = lldbutil.run_to_name_breakpoint(self, "main")
+        target, process, thread, bkpt = lldbutil.run_to_name_breakpoint(self, "main")
         error_strings = [
             "no variable information is available in debug info for this compile unit"
         ]
@@ -198,7 +198,7 @@ class TestFrameVar(TestBase):
         set a file and line breakpoint successfully, and get an error
         letting us know we were unable to load the .dwo file.
         """
-        self.build(dictionary={"CFLAGS_EXTRAS": "-gsplit-dwarf"})
+        self.build(dictionary={"TEST_CFLAGS_EXTRAS": "-gsplit-dwarf"})
         exe = self.getBuildArtifact("a.out")
         main_dwo = self.getBuildArtifact("main.dwo")
 
@@ -212,7 +212,7 @@ class TestFrameVar(TestBase):
         # We have to set a named breakpoint because we don't have any debug info
         # because we deleted the main.o file since the mod times don't match
         # and debug info won't be loaded
-        (target, process, thread, bkpt) = lldbutil.run_to_name_breakpoint(self, "main")
+        target, process, thread, bkpt = lldbutil.run_to_name_breakpoint(self, "main")
         error_strings = [
             'unable to locate .dwo debug file "',
             'main.dwo" for skeleton DIE 0x',
@@ -228,7 +228,7 @@ class TestFrameVar(TestBase):
         letting us know we were unable to load the .dwo file because it
         existed, but it wasn't a valid object file.
         """
-        self.build(dictionary={"CFLAGS_EXTRAS": "-gsplit-dwarf"})
+        self.build(dictionary={"TEST_CFLAGS_EXTRAS": "-gsplit-dwarf"})
         exe = self.getBuildArtifact("a.out")
         main_dwo = self.getBuildArtifact("main.dwo")
 
@@ -243,7 +243,7 @@ class TestFrameVar(TestBase):
         # We have to set a named breakpoint because we don't have any debug info
         # because we deleted the main.o file since the mod times don't match
         # and debug info won't be loaded
-        (target, process, thread, bkpt) = lldbutil.run_to_name_breakpoint(self, "main")
+        target, process, thread, bkpt = lldbutil.run_to_name_breakpoint(self, "main")
         error_strings = [
             'unable to load object file for .dwo debug file "'
             'main.dwo" for unit DIE 0x',

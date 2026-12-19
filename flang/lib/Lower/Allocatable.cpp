@@ -24,6 +24,7 @@
 #include "flang/Lower/StatementContext.h"
 #include "flang/Optimizer/Builder/CUFCommon.h"
 #include "flang/Optimizer/Builder/FIRBuilder.h"
+#include "flang/Optimizer/Builder/MutableBox.h"
 #include "flang/Optimizer/Builder/Runtime/RTBuilder.h"
 #include "flang/Optimizer/Builder/Todo.h"
 #include "flang/Optimizer/Dialect/CUF/CUFOps.h"
@@ -285,6 +286,52 @@ genMutableBoxValue(Fortran::lower::AbstractConverter &converter,
   return converter.genExprMutableBox(loc, *expr);
 }
 
+/// Search a DataRef for a symbol with CUDA attributes. Returns true and
+/// sets \p sym if found.
+static bool findCUDAAttrInDataRef(const Fortran::parser::DataRef &ref,
+                                  const Fortran::semantics::Symbol *&sym) {
+  return Fortran::common::visit(
+      Fortran::common::visitors{
+          [&](const Fortran::parser::Name &name) {
+            if (name.symbol && Fortran::semantics::HasCUDAAttr(*name.symbol)) {
+              sym = name.symbol;
+              return true;
+            }
+            return false;
+          },
+          [&](const Fortran::common::Indirection<
+              Fortran::parser::StructureComponent> &sc) {
+            if (sc.value().Component().symbol &&
+                Fortran::semantics::HasCUDAAttr(
+                    *sc.value().Component().symbol)) {
+              sym = sc.value().Component().symbol;
+              return true;
+            }
+            return findCUDAAttrInDataRef(sc.value().Base(), sym);
+          },
+          [&](const Fortran::common::Indirection<Fortran::parser::ArrayElement>
+                  &ae) {
+            return findCUDAAttrInDataRef(ae.value().Base(), sym);
+          },
+          [&](const Fortran::common::Indirection<
+              Fortran::parser::CoindexedNamedObject> &) { return false; },
+      },
+      ref.u);
+}
+
+/// When \p allocObj is a structure component (e.g. a%b%c), return the first
+/// parent carrying CUDA attributes, or nullptr when there is none.
+static const Fortran::semantics::Symbol *
+getCUDAAttrParentSymbol(const Fortran::parser::AllocateObject &allocObj) {
+  if (const auto *sc =
+          std::get_if<Fortran::parser::StructureComponent>(&allocObj.u)) {
+    const Fortran::semantics::Symbol *sym = nullptr;
+    if (findCUDAAttrInDataRef(sc->Base(), sym))
+      return sym;
+  }
+  return nullptr;
+}
+
 /// Implement Allocate statement lowering.
 class AllocateStmtHelper {
 public:
@@ -327,7 +374,10 @@ private:
       return unwrapSymbol(getAllocObj());
     }
     const std::list<Fortran::parser::AllocateShapeSpec> &getShapeSpecs() const {
-      return std::get<std::list<Fortran::parser::AllocateShapeSpec>>(alloc.t);
+      // Semantics does not yet accept an AllocateShapeBoundsSpec, so only
+      // an allocate-shape-spec-list can appear here.
+      return std::get<std::list<Fortran::parser::AllocateShapeSpec>>(
+          std::get<Fortran::parser::AllocateShapeSpecListOrBounds>(alloc.t).u);
     }
   };
 
@@ -431,6 +481,22 @@ private:
         extents.emplace_back(ub);
       }
     }
+    // F2023 9.7.1.3: ALLOCATE of an already allocated allocatable is an error.
+    if (converter.getLoweringOptions().getCheckAlreadyAllocated()) {
+      // For `x%c`, the allocation symbol is the component `c`, so report it as
+      // a component rather than as an object. Symbol names cannot contain
+      // `%`, so there is no need to escape them for the fir.assert message.
+      const Fortran::semantics::Symbol &sym = alloc.getSymbol();
+      llvm::StringRef kind =
+          sym.owner().IsDerivedType() ? "component" : "object";
+      fir::AssertOp::create(
+          builder, loc,
+          fir::factory::genIsNotAllocatedOrAssociatedTest(builder, loc, box),
+          fir::RuntimeCheckKind::status,
+          "The " + kind.str() + " '" + sym.name().ToString() +
+              "' is already allocated",
+          mlir::ValueRange{}, mlir::ValueRange{});
+    }
     fir::factory::genInlinedAllocation(builder, loc, box, lbounds, extents,
                                        lenParams, mangleAlloc(alloc),
                                        /*mustBeHeap=*/true);
@@ -438,9 +504,9 @@ private:
 
   void postAllocationAction(const Allocation &alloc,
                             const fir::MutableBoxValue &box) {
-    if (alloc.getSymbol().test(Fortran::semantics::Symbol::Flag::AccDeclare))
-      Fortran::lower::attachDeclarePostAllocAction(converter, builder,
-                                                   alloc.getSymbol());
+    auto &ult = alloc.getSymbol().GetUltimate();
+    if (ult.test(Fortran::semantics::Symbol::Flag::AccDeclare))
+      Fortran::lower::attachDeclarePostAllocAction(converter, builder, ult);
   }
 
   void setPinnedToFalse() {
@@ -456,49 +522,17 @@ private:
     fir::StoreOp::create(builder, loc, falseConv, pinned);
   }
 
-  /// Search a DataRef for a symbol with CUDA attributes. Returns true and
-  /// sets \p sym if found.
-  static bool findCUDAAttrInDataRef(const Fortran::parser::DataRef &ref,
-                                    const Fortran::semantics::Symbol *&sym) {
-    return Fortran::common::visit(
-        Fortran::common::visitors{
-            [&](const Fortran::parser::Name &name) {
-              if (name.symbol &&
-                  Fortran::semantics::HasCUDAAttr(*name.symbol)) {
-                sym = name.symbol;
-                return true;
-              }
-              return false;
-            },
-            [&](const Fortran::common::Indirection<
-                Fortran::parser::StructureComponent> &sc) {
-              if (sc.value().Component().symbol &&
-                  Fortran::semantics::HasCUDAAttr(
-                      *sc.value().Component().symbol)) {
-                sym = sc.value().Component().symbol;
-                return true;
-              }
-              return findCUDAAttrInDataRef(sc.value().Base(), sym);
-            },
-            [&](const Fortran::common::Indirection<
-                Fortran::parser::ArrayElement> &ae) {
-              return findCUDAAttrInDataRef(ae.value().Base(), sym);
-            },
-            [&](const Fortran::common::Indirection<
-                Fortran::parser::CoindexedNamedObject> &) { return false; },
-        },
-        ref.u);
-  }
-
   /// When the allocate object is a structure component (e.g.,
   /// managed_var(1)%component or a%b%c), walk the DataRef chain and check
   /// whether any parent has CUDA attributes. If so, update \p sym to that
   /// symbol and return true so allocations use its memory space.
   bool propagateCUDAAttrsFromParent(const Allocation &alloc,
                                     const Fortran::semantics::Symbol *&sym) {
-    if (const auto *sc = std::get_if<Fortran::parser::StructureComponent>(
-            &alloc.getAllocObj().u))
-      return findCUDAAttrInDataRef(sc->Base(), sym);
+    if (const Fortran::semantics::Symbol *parent =
+            getCUDAAttrParentSymbol(alloc.getAllocObj())) {
+      sym = parent;
+      return true;
+    }
     return false;
   }
 
@@ -510,6 +544,21 @@ private:
     const Fortran::semantics::Symbol *cudaSymForAlloc = &alloc.getSymbol();
     if (!isCudaAllocate)
       isCudaAllocate = propagateCUDAAttrsFromParent(alloc, cudaSymForAlloc);
+
+    const auto *details{
+        alloc.getSymbol()
+            .GetUltimate()
+            .detailsIf<Fortran::semantics::ObjectEntityDetails>()};
+    const bool attrIsImplicit{details && details->cudaDataAttrIsImplicit()};
+
+    // An enclosing object that did ask for a memory space of its own takes
+    // precedence over implicit an attribute.
+    if (attrIsImplicit) {
+      // The result is deliberately unused: reaching here means the object
+      // carries an attribute, so isCudaAllocate is already true. Only the
+      // symbol the allocator is taken from needs to change.
+      propagateCUDAAttrsFromParent(alloc, cudaSymForAlloc);
+    }
 
     bool isCudaDeviceContext = cuf::isCUDADeviceContext(builder.getRegion());
     unsigned allocatorIdx = Fortran::lower::getAllocatorIdx(*cudaSymForAlloc);
@@ -915,16 +964,18 @@ static void preDeallocationAction(Fortran::lower::AbstractConverter &converter,
                                   fir::FirOpBuilder &builder,
                                   mlir::Value beginOpValue,
                                   const Fortran::semantics::Symbol &sym) {
-  if (sym.test(Fortran::semantics::Symbol::Flag::AccDeclare))
+  auto &ult = sym.GetUltimate();
+  if (ult.test(Fortran::semantics::Symbol::Flag::AccDeclare))
     Fortran::lower::attachDeclarePreDeallocAction(converter, builder,
-                                                  beginOpValue, sym);
+                                                  beginOpValue, ult);
 }
 
 static void postDeallocationAction(Fortran::lower::AbstractConverter &converter,
                                    fir::FirOpBuilder &builder,
                                    const Fortran::semantics::Symbol &sym) {
-  if (sym.test(Fortran::semantics::Symbol::Flag::AccDeclare))
-    Fortran::lower::attachDeclarePostDeallocAction(converter, builder, sym);
+  auto &ult = sym.GetUltimate();
+  if (ult.test(Fortran::semantics::Symbol::Flag::AccDeclare))
+    Fortran::lower::attachDeclarePostDeallocAction(converter, builder, ult);
 }
 
 static mlir::Value genCudaDeallocate(fir::FirOpBuilder &builder,
@@ -957,8 +1008,14 @@ genDeallocate(fir::FirOpBuilder &builder,
               Fortran::lower::AbstractConverter &converter, mlir::Location loc,
               const fir::MutableBoxValue &box, ErrorManager &errorManager,
               mlir::Value declaredTypeDesc = {},
-              const Fortran::semantics::Symbol *symbol = nullptr) {
-  bool isCudaSymbol = symbol && Fortran::semantics::HasCUDAAttr(*symbol);
+              const Fortran::semantics::Symbol *symbol = nullptr,
+              const Fortran::semantics::Symbol *cudaSymbol = nullptr) {
+  // A component inherits its parent's memory space at ALLOCATE, so the
+  // deallocation must use the parent's attribute too.
+  if (!cudaSymbol)
+    cudaSymbol = symbol;
+  bool isCudaSymbol =
+      cudaSymbol && Fortran::semantics::HasCUDAAttr(*cudaSymbol);
   bool isCudaDeviceContext = cuf::isCUDADeviceContext(builder.getRegion());
   // A plain allocatable/pointer under -gpu=mem:unified was given the unified
   // allocator index at ALLOCATE, so its deallocation must go through the
@@ -1002,7 +1059,7 @@ genDeallocate(fir::FirOpBuilder &builder,
     stat =
         genRuntimeDeallocate(builder, loc, box, errorManager, declaredTypeDesc);
   else
-    stat = genCudaDeallocate(builder, loc, box, errorManager, *symbol);
+    stat = genCudaDeallocate(builder, loc, box, errorManager, *cudaSymbol);
   fir::factory::syncMutableBoxFromIRBox(builder, loc, box);
   if (symbol)
     postDeallocationAction(converter, builder, *symbol);
@@ -1080,8 +1137,21 @@ void Fortran::lower::genDeallocateStmt(
               Fortran::lower::getTypeDescAddr(converter, loc, *derivedTypeSpec);
         }
     }
-    mlir::Value beginOpValue = genDeallocate(
-        builder, converter, loc, box, errorManager, declaredTypeDesc, &symbol);
+
+    const auto *details{
+        symbol.GetUltimate()
+            .detailsIf<Fortran::semantics::ObjectEntityDetails>()};
+    // An enclosing object that did ask for a memory space of its own takes
+    // precedence over implicit an attribute.
+    const bool attrIsImplicit{details && details->cudaDataAttrIsImplicit()};
+
+    const Fortran::semantics::Symbol *cudaSymbol = nullptr;
+    if ((!Fortran::semantics::HasCUDAAttr(symbol) || attrIsImplicit) &&
+        !Fortran::semantics::HasCUDAComponent(symbol))
+      cudaSymbol = getCUDAAttrParentSymbol(allocateObject);
+    mlir::Value beginOpValue =
+        genDeallocate(builder, converter, loc, box, errorManager,
+                      declaredTypeDesc, &symbol, cudaSymbol);
     preDeallocationAction(converter, builder, beginOpValue, symbol);
   }
   builder.restoreInsertionPoint(insertPt);
@@ -1123,12 +1193,12 @@ void Fortran::lower::associateMutableBox(
   fir::FirOpBuilder &builder = converter.getFirOpBuilder();
   if (Fortran::evaluate::UnwrapExpr<Fortran::evaluate::NullPointer>(source)) {
     fir::factory::disassociateMutableBox(builder, loc, box);
-    cuf::genPointerSync(box.getAddr(), builder);
+    cuf::genPointerSync(loc, box.getAddr(), builder);
     return;
   }
   fir::ExtendedValue rhs = converter.genExprAddr(loc, source, stmtCtx);
   fir::factory::associateMutableBox(builder, loc, box, rhs, lbounds);
-  cuf::genPointerSync(box.getAddr(), builder);
+  cuf::genPointerSync(loc, box.getAddr(), builder);
 }
 
 bool Fortran::lower::isWholeAllocatable(const Fortran::lower::SomeExpr &expr) {

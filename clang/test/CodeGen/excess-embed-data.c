@@ -44,10 +44,10 @@ void cases(int x) {
 // CHECK:  %[[S1:.*]] = alloca %struct.S1
 // CHECK:  %[[LX:.*]] = load i32, ptr %[[X]].addr
 // CHECK:  store i32 %[[LX]], ptr %[[A]]
-// CHECK:  %[[GEP1:.*]] = getelementptr inbounds i32, ptr %[[A]], i64 1
+// CHECK:  %[[GEP1:.*]] = getelementptr inbounds i8, ptr %[[A]], i64 4
 // CHECK:  %[[LX1:.*]] = load i32, ptr %[[X]].addr
 // CHECK:  store i32 %1, ptr %arrayinit.element
-// CHECK:  %[[GEP1:.*]] = getelementptr inbounds i32, ptr %[[A]], i64 2
+// CHECK:  %[[GEP1:.*]] = getelementptr inbounds i8, ptr %[[A]], i64 8
 // CHECK:  store i32 47, ptr %[[GEP1]]
 // CHECK:  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[B]], ptr align 4 @[[BConst]], i64 8, i1 false)
 // CHECK:  call void @llvm.memcpy.p0.p0.i64(ptr align 1 %[[D]], ptr align 1 @[[DConst]], i64 2, i1 false)

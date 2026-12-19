@@ -192,9 +192,8 @@ bool LiveRangeEdit::foldAsLoad(LiveInterval *LI,
   return true;
 }
 
-bool LiveRangeEdit::useIsKill(const LiveInterval &LI,
+bool LiveRangeEdit::useIsKill(const LiveInterval &LI, const MachineInstr &MI,
                               const MachineOperand &MO) const {
-  const MachineInstr &MI = *MO.getParent();
   SlotIndex Idx = LIS.getInstructionIndex(MI).getRegSlot();
   if (LI.Query(Idx).isKill())
     return true;
@@ -283,7 +282,7 @@ void LiveRangeEdit::eliminateDeadDef(MachineInstr *MI, ToShrinkSet &ToShrink) {
     // Always shrink COPY uses that probably come from live range splitting.
     if ((MI->readsVirtualRegister(Reg) &&
          (MO.isDef() || TII.isCopyInstr(*MI))) ||
-        (MO.readsReg() && (MRI.hasOneNonDBGUse(Reg) || useIsKill(LI, MO))))
+        (MO.readsReg() && (MRI.hasOneNonDBGUse(Reg) || useIsKill(LI, *MI, MO))))
       ToShrink.insert(&LI);
     else if (MO.readsReg())
       HasLiveVRegUses = true;
@@ -312,15 +311,16 @@ void LiveRangeEdit::eliminateDeadDef(MachineInstr *MI, ToShrinkSet &ToShrink) {
       TII.isReMaterializable(*MI)) {
     LiveInterval &NewLI = createEmptyIntervalFrom(Dest, false);
     VNInfo::Allocator &Alloc = LIS.getVNInfoAllocator();
-    VNInfo *VNI = NewLI.getNextValue(Idx, Alloc);
-    NewLI.addSegment(LiveInterval::Segment(Idx, Idx.getDeadSlot(), VNI));
+    SlotIndex DefIdx = Idx.getRegSlot(MI->getOperand(0).isEarlyClobber());
+    VNInfo *VNI = NewLI.getNextValue(DefIdx, Alloc);
+    NewLI.addSegment(LiveInterval::Segment(DefIdx, DefIdx.getDeadSlot(), VNI));
 
     if (DestSubReg) {
       const TargetRegisterInfo *TRI = MRI.getTargetRegisterInfo();
       auto *SR =
           NewLI.createSubRange(Alloc, TRI->getSubRegIndexLaneMask(DestSubReg));
-      SR->addSegment(LiveInterval::Segment(Idx, Idx.getDeadSlot(),
-                                           SR->getNextValue(Idx, Alloc)));
+      SR->addSegment(LiveInterval::Segment(DefIdx, DefIdx.getDeadSlot(),
+                                           SR->getNextValue(DefIdx, Alloc)));
     }
 
     pop_back();

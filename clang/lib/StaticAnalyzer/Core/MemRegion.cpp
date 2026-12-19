@@ -76,12 +76,12 @@ RegionTy* MemRegionManager::getSubRegion(const Arg1Ty arg1,
                                          const SuperTy *superRegion) {
   llvm::FoldingSetNodeID ID;
   RegionTy::ProfileRegion(ID, arg1, superRegion);
-  void *InsertPos;
-  auto *R = cast_or_null<RegionTy>(Regions.FindNodeOrInsertPos(ID, InsertPos));
+  llvm::FoldingSetInsertToken InsertToken;
+  auto *R = cast_or_null<RegionTy>(Regions.lookup(ID, InsertToken));
 
   if (!R) {
     R = new (A) RegionTy(arg1, superRegion);
-    Regions.InsertNode(R, InsertPos);
+    Regions.insert(R, InsertToken);
     assert(!isAReferenceTypedValueRegion(superRegion));
   }
 
@@ -93,12 +93,12 @@ RegionTy* MemRegionManager::getSubRegion(const Arg1Ty arg1, const Arg2Ty arg2,
                                          const SuperTy *superRegion) {
   llvm::FoldingSetNodeID ID;
   RegionTy::ProfileRegion(ID, arg1, arg2, superRegion);
-  void *InsertPos;
-  auto *R = cast_or_null<RegionTy>(Regions.FindNodeOrInsertPos(ID, InsertPos));
+  llvm::FoldingSetInsertToken InsertToken;
+  auto *R = cast_or_null<RegionTy>(Regions.lookup(ID, InsertToken));
 
   if (!R) {
     R = new (A) RegionTy(arg1, arg2, superRegion);
-    Regions.InsertNode(R, InsertPos);
+    Regions.insert(R, InsertToken);
     assert(!isAReferenceTypedValueRegion(superRegion));
   }
 
@@ -112,12 +112,12 @@ RegionTy* MemRegionManager::getSubRegion(const Arg1Ty arg1, const Arg2Ty arg2,
                                          const SuperTy *superRegion) {
   llvm::FoldingSetNodeID ID;
   RegionTy::ProfileRegion(ID, arg1, arg2, arg3, superRegion);
-  void *InsertPos;
-  auto *R = cast_or_null<RegionTy>(Regions.FindNodeOrInsertPos(ID, InsertPos));
+  llvm::FoldingSetInsertToken InsertToken;
+  auto *R = cast_or_null<RegionTy>(Regions.lookup(ID, InsertToken));
 
   if (!R) {
     R = new (A) RegionTy(arg1, arg2, arg3, superRegion);
-    Regions.InsertNode(R, InsertPos);
+    Regions.insert(R, InsertToken);
     assert(!isAReferenceTypedValueRegion(superRegion));
   }
 
@@ -1260,13 +1260,13 @@ MemRegionManager::getElementRegion(QualType elementType, NonLoc Idx,
   llvm::FoldingSetNodeID ID;
   ElementRegion::ProfileRegion(ID, T, Idx, superRegion);
 
-  void *InsertPos;
-  MemRegion* data = Regions.FindNodeOrInsertPos(ID, InsertPos);
+  llvm::FoldingSetInsertToken InsertToken;
+  MemRegion *data = Regions.lookup(ID, InsertToken);
   auto *R = cast_or_null<ElementRegion>(data);
 
   if (!R) {
     R = new (A) ElementRegion(T, Idx, superRegion);
-    Regions.InsertNode(R, InsertPos);
+    Regions.insert(R, InsertToken);
   }
 
   return R;
@@ -1345,12 +1345,9 @@ static bool isValidBaseClass(const CXXRecordDecl *BaseClass,
   if (IsVirtual)
     return Class->isVirtuallyDerivedFrom(BaseClass);
 
-  for (const auto &I : Class->bases()) {
-    if (I.getType()->getAsCXXRecordDecl()->getCanonicalDecl() == BaseClass)
-      return true;
-  }
-
-  return false;
+  return llvm::any_of(Class->bases(), [BaseClass](const CXXBaseSpecifier &I) {
+    return I.getType()->getAsCXXRecordDecl()->getCanonicalDecl() == BaseClass;
+  });
 }
 
 const CXXBaseObjectRegion *
@@ -1565,12 +1562,9 @@ static bool isImmediateBase(const CXXRecordDecl *Child,
   // Note that we do NOT canonicalize the base class here, because
   // ASTRecordLayout doesn't either. If that leads us down the wrong path,
   // so be it; at least we won't crash.
-  for (const auto &I : Child->bases()) {
-    if (I.getType()->getAsCXXRecordDecl() == Base)
-      return true;
-  }
-
-  return false;
+  return llvm::any_of(Child->bases(), [Base](const CXXBaseSpecifier &I) {
+    return I.getType()->getAsCXXRecordDecl() == Base;
+  });
 }
 
 static RegionOffset calculateOffset(const MemRegion *R) {
@@ -1756,9 +1750,11 @@ static RegionOffset calculateOffset(const MemRegion *R) {
 }
 
 RegionOffset MemRegion::getAsOffset() const {
-  if (!cachedOffset)
+  if (!cachedOffset.isValid()) {
     cachedOffset = calculateOffset(this);
-  return *cachedOffset;
+    assert(cachedOffset.isValid());
+  }
+  return cachedOffset;
 }
 
 //===----------------------------------------------------------------------===//

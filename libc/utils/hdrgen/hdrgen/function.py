@@ -10,7 +10,6 @@ import re
 from hdrgen.symbol import Symbol
 from hdrgen.type import Type
 
-
 # These are the keywords that appear in C type syntax but are not part of the
 # include file name.  This is all of the modifiers, qualifiers, and base types,
 # but not "struct".
@@ -35,6 +34,7 @@ KEYWORDS = [
     "volatile",
 ]
 NONIDENTIFIER = re.compile("[^a-zA-Z0-9_]+")
+TYPE_SEPARATOR = re.compile("[(),]+")
 
 
 class Function(Symbol):
@@ -63,7 +63,12 @@ class Function(Symbol):
                 if word and not word.isdecimal() and word not in KEYWORDS
             )
 
-        all_types = [self.return_type] + self.arguments
+        all_types = [
+            sub_type
+            for t in [self.return_type] + self.arguments
+            for sub_type in TYPE_SEPARATOR.split(t)
+            if sub_type
+        ]
         return {
             Type(string) for string in filter(None, (collapse(t) for t in all_types))
         }

@@ -22,6 +22,7 @@ name: skip_kill
 machineFunctionInfo:
 body: |
   bb.0:
+    liveins: $sgpr0
     KILL $sgpr0
 ...
 ---
@@ -32,6 +33,7 @@ name: skip_cfi
 machineFunctionInfo:
 body: |
   bb.0:
+    liveins: $sgpr0
     CFI_INSTRUCTION undefined $sgpr0
 ...
 ---

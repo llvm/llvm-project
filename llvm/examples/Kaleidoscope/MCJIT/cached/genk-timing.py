@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 
 from __future__ import print_function
 
@@ -272,7 +272,7 @@ dataSets = [
 ]
 
 # Generate the code
-for (numFuncs, elementsPerFunc, funcsBetweenExec, callWeighting) in dataSets:
+for numFuncs, elementsPerFunc, funcsBetweenExec, callWeighting in dataSets:
     filename = "test-%d-%d-%d-%d.k" % (
         numFuncs,
         elementsPerFunc,

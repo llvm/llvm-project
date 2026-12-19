@@ -25,19 +25,18 @@ define <4 x i32> @test_api(i32 %0, i16 signext %1, i16 signext %2, <4 x i32> %xm
 ; AVX512-NEXT:    ldtilecfg -{{[0-9]+}}(%rsp)
 ; AVX512-NEXT:    je .LBB0_2
 ; AVX512-NEXT:  # %bb.1:
-; AVX512-NEXT:    movl $buf, %ecx
+; AVX512-NEXT:    movl $buf, %eax
 ; AVX512-NEXT:    jmp .LBB0_3
 ; AVX512-NEXT:  .LBB0_2:
-; AVX512-NEXT:    movl $buf2, %ecx
+; AVX512-NEXT:    movl $buf2, %eax
 ; AVX512-NEXT:  .LBB0_3:
-; AVX512-NEXT:    movl $32, %edi
-; AVX512-NEXT:    tileloadd (%rcx,%rdi), %tmm0
-; AVX512-NEXT:    tileloadd (%rcx,%rdi), %tmm2
-; AVX512-NEXT:    tileloadd (%rcx,%rdi), %tmm1
+; AVX512-NEXT:    movl $32, %ecx
+; AVX512-NEXT:    tileloadd (%rax,%rcx), %tmm0
+; AVX512-NEXT:    tileloadd (%rax,%rcx), %tmm2
+; AVX512-NEXT:    tileloadd (%rax,%rcx), %tmm1
 ; AVX512-NEXT:    tdpbssd %tmm2, %tmm0, %tmm1
-; AVX512-NEXT:    movl $buf, %ecx
-; AVX512-NEXT:    movl $32, %esi
-; AVX512-NEXT:    tilestored %tmm1, (%rcx,%rsi)
+; AVX512-NEXT:    movl $buf, %eax
+; AVX512-NEXT:    tilestored %tmm1, (%rax,%rcx)
 ; AVX512-NEXT:    tilerelease
 ; AVX512-NEXT:    vzeroupper
 ; AVX512-NEXT:    retq
@@ -59,19 +58,18 @@ define <4 x i32> @test_api(i32 %0, i16 signext %1, i16 signext %2, <4 x i32> %xm
 ; AVX2-NEXT:    ldtilecfg -{{[0-9]+}}(%rsp)
 ; AVX2-NEXT:    je .LBB0_2
 ; AVX2-NEXT:  # %bb.1:
-; AVX2-NEXT:    movl $buf, %ecx
+; AVX2-NEXT:    movl $buf, %eax
 ; AVX2-NEXT:    jmp .LBB0_3
 ; AVX2-NEXT:  .LBB0_2:
-; AVX2-NEXT:    movl $buf2, %ecx
+; AVX2-NEXT:    movl $buf2, %eax
 ; AVX2-NEXT:  .LBB0_3:
-; AVX2-NEXT:    movl $32, %edi
-; AVX2-NEXT:    tileloadd (%rcx,%rdi), %tmm0
-; AVX2-NEXT:    tileloadd (%rcx,%rdi), %tmm2
-; AVX2-NEXT:    tileloadd (%rcx,%rdi), %tmm1
+; AVX2-NEXT:    movl $32, %ecx
+; AVX2-NEXT:    tileloadd (%rax,%rcx), %tmm0
+; AVX2-NEXT:    tileloadd (%rax,%rcx), %tmm2
+; AVX2-NEXT:    tileloadd (%rax,%rcx), %tmm1
 ; AVX2-NEXT:    tdpbssd %tmm2, %tmm0, %tmm1
-; AVX2-NEXT:    movl $buf, %ecx
-; AVX2-NEXT:    movl $32, %esi
-; AVX2-NEXT:    tilestored %tmm1, (%rcx,%rsi)
+; AVX2-NEXT:    movl $buf, %eax
+; AVX2-NEXT:    tilestored %tmm1, (%rax,%rcx)
 ; AVX2-NEXT:    tilerelease
 ; AVX2-NEXT:    vzeroupper
 ; AVX2-NEXT:    retq
@@ -95,19 +93,18 @@ define <4 x i32> @test_api(i32 %0, i16 signext %1, i16 signext %2, <4 x i32> %xm
 ; AVX1-NEXT:    ldtilecfg -{{[0-9]+}}(%rsp)
 ; AVX1-NEXT:    je .LBB0_2
 ; AVX1-NEXT:  # %bb.1:
-; AVX1-NEXT:    movl $buf, %ecx
+; AVX1-NEXT:    movl $buf, %eax
 ; AVX1-NEXT:    jmp .LBB0_3
 ; AVX1-NEXT:  .LBB0_2:
-; AVX1-NEXT:    movl $buf2, %ecx
+; AVX1-NEXT:    movl $buf2, %eax
 ; AVX1-NEXT:  .LBB0_3:
-; AVX1-NEXT:    movl $32, %edi
-; AVX1-NEXT:    tileloadd (%rcx,%rdi), %tmm0
-; AVX1-NEXT:    tileloadd (%rcx,%rdi), %tmm2
-; AVX1-NEXT:    tileloadd (%rcx,%rdi), %tmm1
+; AVX1-NEXT:    movl $32, %ecx
+; AVX1-NEXT:    tileloadd (%rax,%rcx), %tmm0
+; AVX1-NEXT:    tileloadd (%rax,%rcx), %tmm2
+; AVX1-NEXT:    tileloadd (%rax,%rcx), %tmm1
 ; AVX1-NEXT:    tdpbssd %tmm2, %tmm0, %tmm1
-; AVX1-NEXT:    movl $buf, %ecx
-; AVX1-NEXT:    movl $32, %esi
-; AVX1-NEXT:    tilestored %tmm1, (%rcx,%rsi)
+; AVX1-NEXT:    movl $buf, %eax
+; AVX1-NEXT:    tilestored %tmm1, (%rax,%rcx)
 ; AVX1-NEXT:    tilerelease
 ; AVX1-NEXT:    retq
 ;
@@ -130,19 +127,18 @@ define <4 x i32> @test_api(i32 %0, i16 signext %1, i16 signext %2, <4 x i32> %xm
 ; SSE2-NEXT:    ldtilecfg -{{[0-9]+}}(%rsp)
 ; SSE2-NEXT:    je .LBB0_2
 ; SSE2-NEXT:  # %bb.1:
-; SSE2-NEXT:    movl $buf, %ecx
+; SSE2-NEXT:    movl $buf, %eax
 ; SSE2-NEXT:    jmp .LBB0_3
 ; SSE2-NEXT:  .LBB0_2:
-; SSE2-NEXT:    movl $buf2, %ecx
+; SSE2-NEXT:    movl $buf2, %eax
 ; SSE2-NEXT:  .LBB0_3:
-; SSE2-NEXT:    movl $32, %edi
-; SSE2-NEXT:    tileloadd (%rcx,%rdi), %tmm0
-; SSE2-NEXT:    tileloadd (%rcx,%rdi), %tmm2
-; SSE2-NEXT:    tileloadd (%rcx,%rdi), %tmm1
+; SSE2-NEXT:    movl $32, %ecx
+; SSE2-NEXT:    tileloadd (%rax,%rcx), %tmm0
+; SSE2-NEXT:    tileloadd (%rax,%rcx), %tmm2
+; SSE2-NEXT:    tileloadd (%rax,%rcx), %tmm1
 ; SSE2-NEXT:    tdpbssd %tmm2, %tmm0, %tmm1
-; SSE2-NEXT:    movl $buf, %ecx
-; SSE2-NEXT:    movl $32, %esi
-; SSE2-NEXT:    tilestored %tmm1, (%rcx,%rsi)
+; SSE2-NEXT:    movl $buf, %eax
+; SSE2-NEXT:    tilestored %tmm1, (%rax,%rcx)
 ; SSE2-NEXT:    tilerelease
 ; SSE2-NEXT:    retq
   %4 = icmp eq i32 %0, 0

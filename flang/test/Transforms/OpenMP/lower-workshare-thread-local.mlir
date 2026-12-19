@@ -42,7 +42,7 @@ func.func @thread_local_alloca_store() {
 func.func @thread_local_with_declare() {
   omp.parallel {
     %alloca = fir.alloca i32
-    %declare = fir.declare %alloca {uniq_name = "local_var"} : (!fir.ref<i32>) -> !fir.ref<i32>
+    %declare = fir.declare %alloca uniq_name("local_var") : (!fir.ref<i32>) -> !fir.ref<i32>
     omp.workshare {
       %c42 = arith.constant 42 : i32
       // Store through declare should still be recognized as thread-local
@@ -98,7 +98,7 @@ func.func @private_clause_thread_local(%arg0: !fir.ref<i32>) {
 // CHECK-LABEL: func.func @hlfir_assign_private_clause
 func.func @hlfir_assign_private_clause(%arg0: !fir.ref<i32>) {
   omp.parallel private(@x_private %arg0 -> %priv_arg : !fir.ref<i32>) {
-    %decl:2 = hlfir.declare %priv_arg {uniq_name = "x"} : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
+    %decl:2 = hlfir.declare %priv_arg uniq_name("x") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
     omp.workshare {
       %c1 = arith.constant 1 : i32
       // hlfir.assign to private variable should NOT be in omp.single
@@ -130,7 +130,7 @@ omp.private {type = private} @y_private : i32
 // CHECK-LABEL: func.func @hlfir_assign_shared_to_private
 func.func @hlfir_assign_shared_to_private(%arg0: !fir.ref<i32>, %shared: !fir.ref<i32>) {
   omp.parallel private(@y_private %arg0 -> %priv_arg : !fir.ref<i32>) {
-    %decl:2 = hlfir.declare %priv_arg {uniq_name = "x"} : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
+    %decl:2 = hlfir.declare %priv_arg uniq_name("x") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
     omp.workshare {
       // hlfir.assign with a shared RHS variable should stay in omp.single
       hlfir.assign %shared to %decl#0 : !fir.ref<i32>, !fir.ref<i32>
@@ -388,7 +388,7 @@ func.func @forall_pattern_in_workshare(%shared: !fir.ref<i32>) {
 // thread-local store is also cloned inside the single, but a parallel copy
 // is placed after it so all threads update their own alloca.
 // CHECK:       omp.parallel {
-// CHECK:         %[[IDX:.*]] = fir.alloca i32 {bindc_name = "i", pinned}
+// CHECK:         %[[IDX:.*]] = fir.alloca i32 <{bindc_name = "i", pinned}>
 // CHECK:         fir.do_loop
 // The single contains the shared load, thread-local load, and side effect.
 // The thread-local store is also cloned inside (harmless, one thread runs it).
@@ -422,9 +422,11 @@ func.func @forall_pattern_in_workshare(%shared: !fir.ref<i32>) {
 // so the counter must be broadcast with copyprivate. Otherwise the threads
 // which did not execute the omp.single keep a stale counter and fetch the
 // wrong element on the following iterations. See issue #209942.
+// Use a store with known effects to consume the fetched index, so unknown
+// effects cannot independently force the counter to be broadcast.
 
 // CHECK-LABEL: func.func @forall_fetch_counter_in_workshare
-func.func @forall_fetch_counter_in_workshare(%stack: !fir.ref<i32>) {
+func.func @forall_fetch_counter_in_workshare(%stack: !fir.ref<i64>, %output: !fir.ref<!fir.array<4xi64>>) {
   omp.parallel {
     %counter = fir.alloca i64 {pinned}
     omp.workshare {
@@ -437,10 +439,12 @@ func.func @forall_fetch_counter_in_workshare(%stack: !fir.ref<i32>) {
         %idx = fir.load %counter : !fir.ref<i64>
         %next = arith.addi %idx, %c1_i64 : i64
         fir.store %next to %counter : !fir.ref<i64>
-        "test.fetch"(%stack, %idx) : (!fir.ref<i32>, i64) -> ()
+        fir.store %idx to %stack : !fir.ref<i64>
         omp.workshare.loop_wrapper {
           omp.loop_nest (%j) : index = (%c1) to (%c3) inclusive step (%c1) {
-            "test.inner"(%j) : (index) -> ()
+            %element = fir.coordinate_of %output, %j : (!fir.ref<!fir.array<4xi64>>, index) -> !fir.ref<i64>
+            %value = fir.convert %j : (index) -> i64
+            fir.store %value to %element : !fir.ref<i64>
             omp.yield
           }
         }
@@ -453,7 +457,7 @@ func.func @forall_fetch_counter_in_workshare(%stack: !fir.ref<i32>) {
 }
 
 // CHECK:       omp.parallel {
-// CHECK:         %[[COUNTER:.*]] = fir.alloca i64 {pinned}
+// CHECK:         %[[COUNTER:.*]] = fir.alloca i64 <{pinned}>
 // The reset of the counter is a write to thread-local memory whose operands
 // are all available, so it is parallelized and all threads run it.
 // CHECK:         fir.store %{{.*}} to %[[COUNTER]] : !fir.ref<i64>
@@ -462,7 +466,7 @@ func.func @forall_fetch_counter_in_workshare(%stack: !fir.ref<i32>) {
 // CHECK:             %[[IDX:.*]] = fir.load %[[COUNTER]] : !fir.ref<i64>
 // CHECK:             %[[NEXT:.*]] = arith.addi %[[IDX]], %{{.*}} : i64
 // CHECK:             fir.store %[[NEXT]] to %[[COUNTER]] : !fir.ref<i64>
-// CHECK:             "test.fetch"
+// CHECK:             fir.store %[[IDX]] to %{{.*}} : !fir.ref<i64>
 // CHECK:             omp.terminator
 // CHECK-NEXT:      }
 // The increment must not be repeated outside the single.
@@ -545,7 +549,7 @@ func.func @written_then_read_thread_local_is_broadcast(%shared: !fir.ref<i32>, %
 func.func @broadcast_when_read_through_declare(%shared: !fir.ref<i32>, %sink: !fir.ref<i32>) {
   omp.parallel {
     %tl = fir.alloca i32
-    %d = fir.declare %tl {uniq_name = "tl"} : (!fir.ref<i32>) -> !fir.ref<i32>
+    %d = fir.declare %tl uniq_name("tl") : (!fir.ref<i32>) -> !fir.ref<i32>
     omp.workshare {
       %v = fir.load %shared : !fir.ref<i32>
       fir.store %v to %tl : !fir.ref<i32>
@@ -571,7 +575,7 @@ func.func @broadcast_when_read_through_declare(%shared: !fir.ref<i32>, %sink: !f
 func.func @broadcast_when_written_through_declare(%shared: !fir.ref<i32>, %sink: !fir.ref<i32>) {
   omp.parallel {
     %tl = fir.alloca i32
-    %d = fir.declare %tl {uniq_name = "tl"} : (!fir.ref<i32>) -> !fir.ref<i32>
+    %d = fir.declare %tl uniq_name("tl") : (!fir.ref<i32>) -> !fir.ref<i32>
     omp.workshare {
       %v = fir.load %shared : !fir.ref<i32>
       fir.store %v to %d : !fir.ref<i32>
@@ -602,7 +606,7 @@ omp.private {type = private} @z_private : i32
 func.func @broadcast_private_write_through_declare_read_direct(
     %arg0: !fir.ref<i32>, %shared: !fir.ref<i32>, %sink: !fir.ref<i32>) {
   omp.parallel private(@z_private %arg0 -> %priv_arg : !fir.ref<i32>) {
-    %decl:2 = hlfir.declare %priv_arg {uniq_name = "z"} : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
+    %decl:2 = hlfir.declare %priv_arg uniq_name("z") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
     omp.workshare {
       // The value comes from a shared load, so the store stays in the single.
       %v = fir.load %shared : !fir.ref<i32>
@@ -651,3 +655,234 @@ func.func @opaque_call_forces_broadcast(%shared: !fir.ref<i32>) {
 // CHECK:       %[[TL:.*]] = fir.alloca i32
 // CHECK:         omp.single copyprivate(%[[TL]] -> @_workshare_copy_i32 : !fir.ref<i32>) {
 // CHECK:           fir.store %{{.*}} to %[[TL]] : !fir.ref<i32>
+
+// -----
+
+// Privatising %mold which is written to inside the omp.workshare must cause it
+// to be broadcast.
+
+omp.private {type = private} @private_i32 : i32
+
+// CHECK-LABEL: func.func @broadcast_private_clause_operand
+func.func @broadcast_private_clause_operand(%shared: !fir.ref<i32>) {
+  omp.parallel {
+    %mold = fir.alloca i32
+    %unused = fir.alloca i32
+    omp.workshare {
+      %v = fir.load %shared : !fir.ref<i32>
+      fir.store %v to %mold : !fir.ref<i32>
+      fir.store %v to %unused : !fir.ref<i32>
+      omp.terminator
+    }
+    omp.single nowait private(@private_i32 %mold -> %priv : !fir.ref<i32>) {
+      omp.terminator
+    } <{private_assume_bounded_recipe_effects}>
+    omp.terminator
+  }
+  return
+}
+
+// CHECK:       %[[MOLD:.*]] = fir.alloca i32
+// CHECK-NEXT:  %[[UNUSED:.*]] = fir.alloca i32
+// CHECK:       omp.single copyprivate(%[[MOLD]] -> @_workshare_copy_i32 : !fir.ref<i32>) {
+// CHECK:         fir.store %[[V:.*]] to %[[MOLD]] : !fir.ref<i32>
+// CHECK-NEXT:    fir.store %[[V]] to %[[UNUSED]] : !fir.ref<i32>
+// CHECK:       omp.single nowait private(@private_i32 %[[MOLD]] ->
+
+// -----
+
+// omp.threadprivate reads its source address, so only the store to that
+// allocation needs to be broadcast.
+
+func.func @broadcast_threadprivate_operand(%shared: !fir.ref<i32>) {
+  omp.parallel {
+    %source = fir.alloca i32
+    %unused = fir.alloca i32
+    omp.workshare {
+      %v = fir.load %shared : !fir.ref<i32>
+      fir.store %v to %source : !fir.ref<i32>
+      fir.store %v to %unused : !fir.ref<i32>
+      omp.terminator
+    }
+    %tls = omp.threadprivate %source : !fir.ref<i32> -> !fir.ref<i32>
+    omp.terminator
+  }
+  return
+}
+
+// CHECK-LABEL: func.func @broadcast_threadprivate_operand
+// CHECK:       %[[SOURCE:.*]] = fir.alloca i32
+// CHECK-NEXT:  %[[UNUSED:.*]] = fir.alloca i32
+// CHECK:       omp.single copyprivate(%[[SOURCE]] -> @_workshare_copy_i32 : !fir.ref<i32>) {
+// CHECK:         fir.store %[[V:.*]] to %[[SOURCE]] : !fir.ref<i32>
+// CHECK-NEXT:    fir.store %[[V]] to %[[UNUSED]] : !fir.ref<i32>
+// CHECK:       omp.threadprivate %[[SOURCE]] : !fir.ref<i32> -> !fir.ref<i32>
+
+// -----
+
+omp.declare_reduction @add_reduction_i32 : i32 init {
+^bb0(%arg0: i32):
+  %c0 = arith.constant 0 : i32
+  omp.yield(%c0 : i32)
+} combiner {
+^bb0(%arg0: i32, %arg1: i32):
+  %0 = arith.addi %arg0, %arg1 : i32
+  omp.yield(%0 : i32)
+}
+
+// A sections reduction reads its original operand. Use nowait so an
+// implicit barrier cannot independently force both allocations to be broadcast.
+
+// CHECK-LABEL: func.func @broadcast_sections_reduction_operand
+func.func @broadcast_sections_reduction_operand(%shared: !fir.ref<i32>) {
+  omp.parallel {
+    %sum = fir.alloca i32
+    %unused = fir.alloca i32
+    omp.workshare {
+      %v = fir.load %shared : !fir.ref<i32>
+      fir.store %v to %sum : !fir.ref<i32>
+      fir.store %v to %unused : !fir.ref<i32>
+      omp.terminator
+    }
+    omp.sections nowait reduction(@add_reduction_i32 %sum -> %priv : !fir.ref<i32>) {
+      omp.terminator
+    } <{reduction_assume_bounded_recipe_effects}>
+    omp.terminator
+  }
+  return
+}
+
+// CHECK:       %[[SUM:.*]] = fir.alloca i32
+// CHECK-NEXT:  %[[UNUSED:.*]] = fir.alloca i32
+// CHECK:       omp.single copyprivate(%[[SUM]] -> @_workshare_copy_i32 : !fir.ref<i32>) {
+// CHECK:         fir.store %[[V:.*]] to %[[SUM]] : !fir.ref<i32>
+// CHECK-NEXT:    fir.store %[[V]] to %[[UNUSED]] : !fir.ref<i32>
+// CHECK:       omp.sections nowait reduction(@add_reduction_i32 %[[SUM]] ->
+
+// -----
+
+// The scheduling point at the end of omp.taskgroup indicates the executing
+// thread my switch to a different task, so even an empty taskgroup forces the
+// thread-local write to be broadcast.
+
+// CHECK-LABEL: func.func @taskgroup_forces_broadcast
+func.func @taskgroup_forces_broadcast(%shared: !fir.ref<i32>) {
+  omp.parallel {
+    %local = fir.alloca i32
+    omp.workshare {
+      %v = fir.load %shared : !fir.ref<i32>
+      fir.store %v to %local : !fir.ref<i32>
+      omp.terminator
+    }
+    omp.taskgroup {
+      omp.terminator
+    }
+    omp.terminator
+  }
+  return
+}
+
+// CHECK:       %[[LOCAL:.*]] = fir.alloca i32
+// CHECK:       omp.single copyprivate(%[[LOCAL]] -> @_workshare_copy_i32 : !fir.ref<i32>) {
+// CHECK:         fir.store %{{.*}} to %[[LOCAL]] : !fir.ref<i32>
+// CHECK:       omp.taskgroup {
+
+
+// -----
+
+// An unregistered operation has unknown effects and may read any thread-local
+// value, a copyprivate clause must be emitted and all values broadcast.
+
+// CHECK-LABEL: func.func @unknown_effects_force_broadcast
+func.func @unknown_effects_force_broadcast(%shared: !fir.ref<i32>) {
+  omp.parallel {
+    %local = fir.alloca i32
+    %local2 = fir.alloca i32
+    omp.workshare {
+      %v = fir.load %shared : !fir.ref<i32>
+      fir.store %v to %local : !fir.ref<i32>
+      fir.store %v to %local2 : !fir.ref<i32>
+      omp.terminator
+    }
+    "test.unknown_effects"() : () -> ()
+    omp.terminator
+  }
+  return
+}
+
+// CHECK:       omp.parallel {
+// CHECK-NEXT:    %[[LOCAL:.*]] = fir.alloca i32
+// CHECK-NEXT:    %[[LOCAL2:.*]] = fir.alloca i32
+// CHECK-NEXT:    omp.single copyprivate(%[[LOCAL]] -> @_workshare_copy_i32 : !fir.ref<i32>, %[[LOCAL2]] -> @_workshare_copy_i32 : !fir.ref<i32>) {
+// CHECK-NEXT:      %[[V:.*]] = fir.load %{{.*}} : !fir.ref<i32>
+// CHECK-NEXT:      fir.store %[[V]] to %[[LOCAL]] : !fir.ref<i32>
+// CHECK-NEXT:      fir.store %[[V]] to %[[LOCAL2]] : !fir.ref<i32>
+// CHECK-NEXT:      omp.terminator
+// CHECK-NEXT:    }
+// CHECK-NEXT:    omp.barrier
+// CHECK-NEXT:    "test.unknown_effects"() : () -> ()
+// CHECK-NEXT:    omp.terminator
+
+
+// -----
+
+// A barrier synchronises memory but does not represent a thread local read.
+// A copyprivate clause need not be emitted.
+
+// CHECK-LABEL: func.func @barrier_does_not_force_broadcast
+func.func @barrier_does_not_force_broadcast(%shared: !fir.ref<i32>) {
+  omp.parallel {
+    %local = fir.alloca i32
+    omp.workshare {
+      %v = fir.load %shared : !fir.ref<i32>
+      fir.store %v to %local : !fir.ref<i32>
+      omp.terminator
+    }
+    omp.barrier
+    omp.terminator
+  }
+  return
+}
+
+// CHECK:       omp.parallel {
+// CHECK-NEXT:    %[[LOCAL:.*]] = fir.alloca i32
+// CHECK-NEXT:    omp.single nowait {
+// CHECK-NEXT:      %[[V:.*]] = fir.load %{{.*}} : !fir.ref<i32>
+// CHECK-NEXT:      fir.store %[[V]] to %[[LOCAL]] : !fir.ref<i32>
+// CHECK-NEXT:      omp.terminator
+// CHECK-NEXT:    }
+// CHECK-NEXT:    omp.barrier
+// CHECK-NEXT:    omp.barrier
+// CHECK-NEXT:    omp.terminator
+
+
+// -----
+
+// A flush synchronises memory but does not represent a thread local read.
+// A copyprivate clause need not be emitted.
+
+// CHECK-LABEL: func.func @flush_does_not_force_broadcast
+func.func @flush_does_not_force_broadcast(%shared: !fir.ref<i32>) {
+  omp.parallel {
+    %local = fir.alloca i32
+    omp.workshare {
+      %v = fir.load %shared : !fir.ref<i32>
+      fir.store %v to %local : !fir.ref<i32>
+      omp.terminator
+    }
+    omp.flush
+    omp.terminator
+  }
+  return
+}
+
+// CHECK:       omp.parallel {
+// CHECK-NEXT:    %[[LOCAL:.*]] = fir.alloca i32
+// CHECK-NEXT:    omp.single nowait {
+// CHECK-NEXT:      %[[V:.*]] = fir.load %{{.*}} : !fir.ref<i32>
+// CHECK-NEXT:      fir.store %[[V]] to %[[LOCAL]] : !fir.ref<i32>
+// CHECK-NEXT:      omp.terminator
+// CHECK-NEXT:    }
+// CHECK-NEXT:    omp.barrier
+// CHECK-NEXT:    omp.flush
+// CHECK-NEXT:    omp.terminator

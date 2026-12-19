@@ -13,11 +13,9 @@ class TestFrameVarDILExprSizeOf(TestBase):
 
     def test_sizeof(self):
         self.build()
-        (target, process, thread, bkpt) = lldbutil.run_to_source_breakpoint(
+        target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
             self, "Set a breakpoint here", lldb.SBFileSpec("main.cpp")
         )
-
-        self.runCmd("settings set target.experimental.use-DIL true")
 
         frame = thread.GetFrameAtIndex(0)
         int_size = frame.GetValueForVariablePath("int_size").GetValue()

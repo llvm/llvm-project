@@ -47,9 +47,12 @@ AVRTargetLowering::AVRTargetLowering(const AVRTargetMachine &TM,
   setSchedulingPreference(Sched::RegPressure);
   setStackPointerRegisterToSaveRestore(AVR::SP);
   setSupportsUnalignedAtomics(true);
+  setMaxAtomicSizeInBitsSupported(16);
 
   setOperationAction(ISD::GlobalAddress, MVT::i16, Custom);
   setOperationAction(ISD::BlockAddress, MVT::i16, Custom);
+  setOperationAction(ISD::FRAMEADDR, MVT::i16, Custom);
+  setOperationAction(ISD::RETURNADDR, MVT::i16, Custom);
 
   setOperationAction(ISD::STACKSAVE, MVT::Other, Expand);
   setOperationAction(ISD::STACKRESTORE, MVT::Other, Expand);
@@ -135,17 +138,6 @@ AVRTargetLowering::AVRTargetLowering(const AVRTargetMachine &TM,
   setOperationAction(ISD::VAARG, MVT::Other, Expand);
   setOperationAction(ISD::VACOPY, MVT::Other, Expand);
 
-  // Atomic operations which must be lowered to rtlib calls
-  for (MVT VT : MVT::integer_valuetypes()) {
-    setOperationAction(ISD::ATOMIC_SWAP, VT, Expand);
-    setOperationAction(ISD::ATOMIC_CMP_SWAP, VT, Expand);
-    setOperationAction(ISD::ATOMIC_LOAD_NAND, VT, Expand);
-    setOperationAction(ISD::ATOMIC_LOAD_MAX, VT, Expand);
-    setOperationAction(ISD::ATOMIC_LOAD_MIN, VT, Expand);
-    setOperationAction(ISD::ATOMIC_LOAD_UMAX, VT, Expand);
-    setOperationAction(ISD::ATOMIC_LOAD_UMIN, VT, Expand);
-  }
-
   // Division/remainder
   setOperationAction(ISD::UDIV, MVT::i8, Expand);
   setOperationAction(ISD::UDIV, MVT::i16, Expand);
@@ -193,9 +185,9 @@ AVRTargetLowering::AVRTargetLowering(const AVRTargetMachine &TM,
   for (MVT VT : MVT::integer_valuetypes()) {
     setOperationAction(ISD::SIGN_EXTEND_INREG, VT, Expand);
     // TODO: The generated code is pretty poor. Investigate using the
-    // same "shift and subtract with carry" trick that we do for
-    // extending 8-bit to 16-bit. This may require infrastructure
-    // improvements in how we treat 16-bit "registers" to be feasible.
+    //       same "shift and subtract with carry" trick that we do for
+    //       extending 8-bit to 16-bit. This may require infrastructure
+    //       improvements in how we treat 16-bit "registers" to be feasible.
   }
 
   setMinFunctionAlignment(Align(2));
@@ -233,7 +225,7 @@ SDValue AVRTargetLowering::LowerShifts(SDValue Op, SelectionDAG &DAG) const {
     if (ShiftAmount == 16) {
       // Special case these two operations because they appear to be used by the
       // generic codegen parts to lower 32-bit numbers.
-      // TODO: perhaps we can lower shift amounts bigger than 16 to a 16-bit
+      // TODO: Perhaps we can lower shift amounts bigger than 16 to a 16-bit
       // shift of a part of the 32-bit value?
       switch (Op.getOpcode()) {
       case ISD::SHL: {
@@ -828,7 +820,7 @@ SDValue AVRTargetLowering::getAVRCmp(SDValue LHS, SDValue RHS, ISD::CondCode CC,
 
 SDValue AVRTargetLowering::LowerBR_CC(SDValue Op, SelectionDAG &DAG) const {
   SDValue Chain = Op.getOperand(0);
-  ISD::CondCode CC = cast<CondCodeSDNode>(Op.getOperand(1))->get();
+  ISD::CondCode CC = Op.getOperandCondCode(1);
   SDValue LHS = Op.getOperand(2);
   SDValue RHS = Op.getOperand(3);
   SDValue Dest = Op.getOperand(4);
@@ -846,7 +838,7 @@ SDValue AVRTargetLowering::LowerSELECT_CC(SDValue Op, SelectionDAG &DAG) const {
   SDValue RHS = Op.getOperand(1);
   SDValue TrueV = Op.getOperand(2);
   SDValue FalseV = Op.getOperand(3);
-  ISD::CondCode CC = cast<CondCodeSDNode>(Op.getOperand(4))->get();
+  ISD::CondCode CC = Op.getOperandCondCode(4);
   SDLoc dl(Op);
 
   SDValue TargetCC;
@@ -860,7 +852,7 @@ SDValue AVRTargetLowering::LowerSELECT_CC(SDValue Op, SelectionDAG &DAG) const {
 SDValue AVRTargetLowering::LowerSETCC(SDValue Op, SelectionDAG &DAG) const {
   SDValue LHS = Op.getOperand(0);
   SDValue RHS = Op.getOperand(1);
-  ISD::CondCode CC = cast<CondCodeSDNode>(Op.getOperand(2))->get();
+  ISD::CondCode CC = Op.getOperandCondCode(2);
   SDLoc DL(Op);
 
   SDValue TargetCC;
@@ -961,9 +953,98 @@ SDValue AVRTargetLowering::LowerOperation(SDValue Op, SelectionDAG &DAG) const {
     return LowerDivRem(Op, DAG);
   case ISD::INLINEASM:
     return LowerINLINEASM(Op, DAG);
+  case ISD::FRAMEADDR:
+    return LowerFRAMEADDR(Op, DAG);
+  case ISD::RETURNADDR:
+    return LowerRETURNADDR(Op, DAG);
   }
 
   return SDValue();
+}
+
+SDValue AVRTargetLowering::LowerFRAMEADDR(SDValue Op, SelectionDAG &DAG) const {
+  // The frame pointer (Y = r29:r28) is set up to contain the stack pointer
+  // *after* the frame has been allocated, i.e. Y == SP_entry - StackSize,
+  // which means it points to the lowest address of the frame: it is really a
+  // frame *base* rather than the canonical frame address. The slot holding the
+  // caller's Y therefore sits at a function dependent offset (the frame size)
+  // above it. Walking the frame chain is only possible for the current frame.
+  //
+  // This is also what avr-gcc returns for __builtin_frame_address(0).
+  if (Op.getConstantOperandVal(0) > 0)
+    // Use the legalizer's default expansion, which is to return 0 (what this
+    // function is documented to do).
+    return SDValue();
+
+  MachineFrameInfo &MFI = DAG.getMachineFunction().getFrameInfo();
+  // Mark frame address as taken, so that during frame lowering we're forced to
+  // emit frame pointer register (R29R28) we rely on here.
+  MFI.setFrameAddressIsTaken(true);
+
+  // Return the frame pointer register (R29R28).
+  const TargetRegisterInfo *TRI = Subtarget.getRegisterInfo();
+  Register FP = TRI->getFrameRegister(DAG.getMachineFunction());
+  return DAG.getCopyFromReg(DAG.getEntryNode(), SDLoc(Op), FP,
+                            Op.getValueType());
+}
+
+SDValue AVRTargetLowering::LowerRETURNADDR(SDValue Op,
+                                           SelectionDAG &DAG) const {
+  // AVR has no link register: the return address is pushed onto the stack by
+  // the call instruction. The stack pointer always points at the first free
+  // byte, so the pushed return address ends up right below the local area (the
+  // incoming stack arguments), which starts at SP_entry + 3, or SP_entry + 4
+  // with a 22-bit PC.
+  //
+  // The return address is pushed most significant byte first, hence it is
+  // stored big-endian: [SP_entry + 1] is the high byte and [SP_entry + 2] the
+  // low byte. This is why avr-gcc has to swap the two bytes it reads for
+  // __builtin_return_address(0).
+  //
+  // Walking the frame chain is not possible, because the distance between the
+  // frame base and the slot holding the caller's return address depends on the
+  // caller's frame size, which is not known here. This is also what avr-gcc
+  // does for __builtin_return_address(1), which returns zero.
+  if (Op.getConstantOperandVal(0) > 0)
+    // Use the legalizer's default expansion, which is to return 0 (what this
+    // function is documented to do).
+    return SDValue();
+
+  MachineFunction &MF = DAG.getMachineFunction();
+  MachineFrameInfo &MFI = MF.getFrameInfo();
+  // Mark return address as taken, so that during frame lowering we're forced to
+  // emit frame pointer register (R29R28) we rely on here.
+  MFI.setReturnAddressIsTaken(true);
+
+  SDLoc DL(Op);
+  EVT PtrVT = getPointerTy(DAG.getDataLayout());
+
+  // A call pushes as many bytes as the program counter is wide: three on
+  // devices with a 22-bit PC (the ones providing EIJMP/EICALL), two elsewhere.
+  // Only the two low bytes of the return address are returned, so on the former
+  // they are found one byte higher up.
+  //
+  // A fixed object at offset N is located at SP_entry + N + 3, or at
+  // SP_entry + N + 4 with a 22-bit PC (see AVRFrameLowering), so the two low
+  // bytes of the return address are the fixed object at offset -2 on both.
+  // Note that a frame index can only be referenced through Y, so taking the
+  // return address forces the function to have a frame pointer (see
+  // AVRFrameLowering::hasFPImpl).
+  int FI = MFI.CreateFixedObject(2, -2, true);
+  SDValue Addr = DAG.getFrameIndex(FI, PtrVT);
+
+  // Load the two bytes separately and put them in the right halves of the
+  // result, which is cheaper than loading a word and byte swapping it.
+  SDValue Hi = DAG.getLoad(MVT::i8, DL, DAG.getEntryNode(), Addr,
+                           MachinePointerInfo::getFixedStack(MF, FI));
+  SDValue Lo =
+      DAG.getLoad(MVT::i8, DL, DAG.getEntryNode(),
+                  DAG.getObjectPtrOffset(DL, Addr, TypeSize::getFixed(1)),
+                  MachinePointerInfo::getFixedStack(MF, FI, 1));
+
+  SDValue Res = DAG.getTargetInsertSubreg(AVR::sub_lo, DL, MVT::i16,
+                                          DAG.getUNDEF(MVT::i16), Lo);
+  return DAG.getTargetInsertSubreg(AVR::sub_hi, DL, MVT::i16, Res, Hi);
 }
 
 /// Replace a node with an illegal result type
@@ -1154,6 +1235,25 @@ bool AVRTargetLowering::getPostIndexedAddressParts(SDNode *N, SDNode *Op,
 bool AVRTargetLowering::isOffsetFoldingLegal(
     const GlobalAddressSDNode *GA) const {
   return true;
+}
+
+void AVRTargetLowering::AdjustInstrPostInstrSelection(MachineInstr &MI,
+                                                      SDNode *Node) const {
+  switch (MI.getOpcode()) {
+  // They may be expanded into a sequence that computes the new SP in R31R30
+  // (see AVRFrameLowering::eliminateCallFramePseudoInstr). If this
+  // happens, we need to add R31R30 into this instruction's defs, so that the
+  // register allocator doesn't keep any value in it across this instruction.
+  case AVR::ADJCALLSTACKDOWN:
+  case AVR::ADJCALLSTACKUP:
+    if (MI.getOperand(0).getImm() != 0)
+      MI.addOperand(MachineOperand::CreateReg(AVR::R31R30, /*isDef=*/true,
+                                              /*isImp=*/true, /*isKill=*/false,
+                                              /*isDead=*/true));
+    break;
+  default:
+    assert(false && "Unexpected instruction with a post-isel hook");
+  }
 }
 
 //===----------------------------------------------------------------------===//
@@ -2178,8 +2278,9 @@ AVRTargetLowering::insertWideShift(MachineInstr &MI,
   //   - lshr prefers starting from the least significant byte (1st case).
   //   - for ashr it depends on the number of shifted bytes.
   // Some shift operations still don't get the most optimal mov sequences even
-  // with this distinction. TODO: figure out why and try to fix it (but we're
-  // already equal to or faster than avr-gcc in all cases except ashr 8).
+  // with this distinction.
+  // TODO: Figure out why and try to fix it (but we're
+  //       already equal to or faster than avr-gcc in all cases except ashr 8).
   if (Opc != ISD::SHL &&
       (Opc != ISD::SRA || (ShiftAmt < 16 || ShiftAmt >= 22))) {
     // Use the resulting registers starting with the least significant byte.
@@ -2305,6 +2406,76 @@ MachineBasicBlock *AVRTargetLowering::insertAtomicArithmeticOp(
   return BB;
 }
 
+// Lower cmpxchg to disable interrupts, store the new value if the loaded value
+// matches the expected value, and restore interrupts. AVR has no compare and
+// swap instruction, but this works because all AVR microcontrollers are single
+// core.
+//
+//   in r0, SREG
+//   cli
+//   ld r24, X
+//   cp r24, r22
+//   brne done
+//   st X, r20
+// done:
+//   out SREG, r0
+MachineBasicBlock *AVRTargetLowering::insertAtomicCmpSwap(MachineInstr &MI,
+                                                          MachineBasicBlock *BB,
+                                                          int Width) const {
+  const AVRInstrInfo &TII = *Subtarget.getInstrInfo();
+  MachineBasicBlock::iterator I(MI);
+  const DebugLoc &dl = MI.getDebugLoc();
+
+  unsigned LoadOpcode = Width == 8 ? AVR::LDRdPtr : AVR::LDWRdPtr;
+  unsigned StoreOpcode = Width == 8 ? AVR::STPtrRr : AVR::STWPtrRr;
+  unsigned CmpOpcode = Width == 8 ? AVR::CPRdRr : AVR::CPWRdRr;
+
+  // Save the status register, which holds the global interrupt enable flag.
+  BuildMI(*BB, I, dl, TII.get(AVR::INRdA), Subtarget.getTmpRegister())
+      .addImm(Subtarget.getIORegSREG());
+
+  // Disable interrupts by clearing the global interrupt enable flag (cli).
+  BuildMI(*BB, I, dl, TII.get(AVR::BCLRs)).addImm(7);
+
+  BuildMI(*BB, I, dl, TII.get(LoadOpcode), MI.getOperand(0).getReg())
+      .add(MI.getOperand(1));
+  BuildMI(*BB, I, dl, TII.get(CmpOpcode))
+      .addReg(MI.getOperand(0).getReg())
+      .add(MI.getOperand(2));
+  MachineInstrBuilder Branch = BuildMI(*BB, I, dl, TII.get(AVR::BRNEk));
+  MachineInstrBuilder Store = BuildMI(*BB, I, dl, TII.get(StoreOpcode))
+                                  .add(MI.getOperand(1))
+                                  .add(MI.getOperand(3));
+
+  // Restore the saved status register, which reenables interrupts if they were
+  // enabled before.
+  BuildMI(*BB, I, dl, TII.get(AVR::OUTARr))
+      .addImm(Subtarget.getIORegSREG())
+      .addReg(Subtarget.getTmpRegister());
+
+  MI.eraseFromParent();
+
+  MachineBasicBlock *StoreBB = BB->splitAt(*Branch, /*UpdateLiveIns=*/false);
+  MachineBasicBlock *DoneBB = StoreBB->splitAt(*Store, /*UpdateLiveIns=*/false);
+  Branch.addMBB(DoneBB);
+  BB->addSuccessor(DoneBB);
+  return DoneBB;
+}
+
+TargetLowering::AtomicExpansionKind
+AVRTargetLowering::shouldExpandAtomicRMWInIR(const AtomicRMWInst *RMW) const {
+  switch (RMW->getOperation()) {
+  case AtomicRMWInst::Add:
+  case AtomicRMWInst::Sub:
+  case AtomicRMWInst::And:
+  case AtomicRMWInst::Or:
+  case AtomicRMWInst::Xor:
+    return AtomicExpansionKind::None;
+  default:
+    return AtomicExpansionKind::CmpXChg;
+  }
+}
+
 MachineBasicBlock *
 AVRTargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
                                                MachineBasicBlock *MBB) const {
@@ -2354,6 +2525,10 @@ AVRTargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
     return insertAtomicArithmeticOp(MI, MBB, AVR::EORRdRr, 8);
   case AVR::AtomicLoadXor16:
     return insertAtomicArithmeticOp(MI, MBB, AVR::EORWRdRr, 16);
+  case AVR::AtomicCmpSwap8:
+    return insertAtomicCmpSwap(MI, MBB, 8);
+  case AVR::AtomicCmpSwap16:
+    return insertAtomicCmpSwap(MI, MBB, 16);
   }
 
   assert((Opc == AVR::Select16 || Opc == AVR::Select8) &&

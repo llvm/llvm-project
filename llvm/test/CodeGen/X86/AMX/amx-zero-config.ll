@@ -15,11 +15,9 @@ define void @foo(ptr %buf) nounwind {
 ; AVX512-NEXT:    movb $8, -{{[0-9]+}}(%rsp)
 ; AVX512-NEXT:    movw $32, -{{[0-9]+}}(%rsp)
 ; AVX512-NEXT:    ldtilecfg -{{[0-9]+}}(%rsp)
-; AVX512-NEXT:    movw $32, %ax
-; AVX512-NEXT:    movw $8, %cx
 ; AVX512-NEXT:    tilezero %tmm0
-; AVX512-NEXT:    movl $1024, %edx # imm = 0x400
-; AVX512-NEXT:    tilestored %tmm0, (%rdi,%rdx)
+; AVX512-NEXT:    movl $1024, %eax # imm = 0x400
+; AVX512-NEXT:    tilestored %tmm0, (%rdi,%rax)
 ; AVX512-NEXT:    tilerelease
 ; AVX512-NEXT:    vzeroupper
 ; AVX512-NEXT:    retq
@@ -33,11 +31,9 @@ define void @foo(ptr %buf) nounwind {
 ; AVX2-NEXT:    movb $8, -{{[0-9]+}}(%rsp)
 ; AVX2-NEXT:    movw $32, -{{[0-9]+}}(%rsp)
 ; AVX2-NEXT:    ldtilecfg -{{[0-9]+}}(%rsp)
-; AVX2-NEXT:    movw $32, %ax
-; AVX2-NEXT:    movw $8, %cx
 ; AVX2-NEXT:    tilezero %tmm0
-; AVX2-NEXT:    movl $1024, %edx # imm = 0x400
-; AVX2-NEXT:    tilestored %tmm0, (%rdi,%rdx)
+; AVX2-NEXT:    movl $1024, %eax # imm = 0x400
+; AVX2-NEXT:    tilestored %tmm0, (%rdi,%rax)
 ; AVX2-NEXT:    tilerelease
 ; AVX2-NEXT:    vzeroupper
 ; AVX2-NEXT:    retq
@@ -53,11 +49,9 @@ define void @foo(ptr %buf) nounwind {
 ; SSE2-NEXT:    movb $8, -{{[0-9]+}}(%rsp)
 ; SSE2-NEXT:    movw $32, -{{[0-9]+}}(%rsp)
 ; SSE2-NEXT:    ldtilecfg -{{[0-9]+}}(%rsp)
-; SSE2-NEXT:    movw $32, %ax
-; SSE2-NEXT:    movw $8, %cx
 ; SSE2-NEXT:    tilezero %tmm0
-; SSE2-NEXT:    movl $1024, %edx # imm = 0x400
-; SSE2-NEXT:    tilestored %tmm0, (%rdi,%rdx)
+; SSE2-NEXT:    movl $1024, %eax # imm = 0x400
+; SSE2-NEXT:    tilestored %tmm0, (%rdi,%rax)
 ; SSE2-NEXT:    tilerelease
 ; SSE2-NEXT:    retq
 ;
@@ -66,7 +60,7 @@ define void @foo(ptr %buf) nounwind {
 ; AVX512-O0-NEXT:    pushq %rbp
 ; AVX512-O0-NEXT:    movq %rsp, %rbp
 ; AVX512-O0-NEXT:    andq $-1024, %rsp # imm = 0xFC00
-; AVX512-O0-NEXT:    subq $3072, %rsp # imm = 0xC00
+; AVX512-O0-NEXT:    subq $2048, %rsp # imm = 0x800
 ; AVX512-O0-NEXT:    vxorps %xmm0, %xmm0, %xmm0
 ; AVX512-O0-NEXT:    # kill: def $zmm0 killed $xmm0
 ; AVX512-O0-NEXT:    vmovups %zmm0, {{[0-9]+}}(%rsp)
@@ -107,7 +101,7 @@ define void @foo(ptr %buf) nounwind {
 ; AVX2-O0-NEXT:    pushq %rbp
 ; AVX2-O0-NEXT:    movq %rsp, %rbp
 ; AVX2-O0-NEXT:    andq $-1024, %rsp # imm = 0xFC00
-; AVX2-O0-NEXT:    subq $3072, %rsp # imm = 0xC00
+; AVX2-O0-NEXT:    subq $2048, %rsp # imm = 0x800
 ; AVX2-O0-NEXT:    vxorps %xmm0, %xmm0, %xmm0
 ; AVX2-O0-NEXT:    # kill: def $ymm0 killed $xmm0
 ; AVX2-O0-NEXT:    vmovups %ymm0, {{[0-9]+}}(%rsp)
@@ -149,7 +143,7 @@ define void @foo(ptr %buf) nounwind {
 ; SSE2-O0-NEXT:    pushq %rbp
 ; SSE2-O0-NEXT:    movq %rsp, %rbp
 ; SSE2-O0-NEXT:    andq $-1024, %rsp # imm = 0xFC00
-; SSE2-O0-NEXT:    subq $3072, %rsp # imm = 0xC00
+; SSE2-O0-NEXT:    subq $2048, %rsp # imm = 0x800
 ; SSE2-O0-NEXT:    xorps %xmm0, %xmm0
 ; SSE2-O0-NEXT:    movups %xmm0, {{[0-9]+}}(%rsp)
 ; SSE2-O0-NEXT:    movups %xmm0, {{[0-9]+}}(%rsp)

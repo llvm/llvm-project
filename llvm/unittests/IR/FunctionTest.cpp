@@ -578,6 +578,73 @@ TEST(FunctionTest, BasicBlockNumbers) {
   EXPECT_EQ(Func->getMaxBlockNumber(), 7u);
 }
 
+TEST(FunctionTest, InstructionNumbers) {
+  LLVMContext C;
+  std::unique_ptr<Module> M = parseIR(C, R"(
+    define void @f() {
+    entry:
+      %x = add i32 0, 1
+      br label %exit
+    exit:
+      %y = add i32 %x, 1
+      ret void
+    }
+    define void @g() {
+      ret void
+    }
+  )");
+  Function *F = M->getFunction("f");
+  Function *G = M->getFunction("g");
+  BasicBlock *Entry = &F->getEntryBlock();
+  BasicBlock *Exit = getBBWithName(F, "exit");
+  Instruction *X = &Entry->front();
+  Instruction *Y = &Exit->front();
+  EXPECT_EQ(X->getNumber(), 0u);
+  EXPECT_EQ(Y->getNumber(), 2u);
+  EXPECT_EQ(F->getMaxInstructionNumber(), 4u);
+
+  // Moving an instruction within the function keeps its number.
+  Y->moveBefore(Entry->getTerminator()->getIterator());
+  EXPECT_EQ(Y->getNumber(), 2u);
+
+  // Inserting assigns the next number, even to a removed instruction.
+  Y->removeFromParent();
+  Y->insertBefore(Exit->getTerminator()->getIterator());
+  EXPECT_EQ(Y->getNumber(), 4u);
+  EXPECT_EQ(F->getMaxInstructionNumber(), 5u);
+
+  // Moving instructions to another function, or from outside any function,
+  // assigns its numbers, whether the instructions or their block move.
+  BasicBlock &GEntry = G->getEntryBlock();
+  GEntry.splice(GEntry.begin(), Exit, Y->getIterator());
+  EXPECT_EQ(Y->getNumber(), 1u);
+  G->splice(G->end(), F, Exit->getIterator());
+  EXPECT_EQ(Exit->getTerminator()->getNumber(), 2u);
+  BasicBlock *Detached = BasicBlock::Create(C);
+  Instruction *Z1 = X->clone();
+  Instruction *Z2 = X->clone();
+  Z1->insertInto(Detached, Detached->end());
+  Z2->insertInto(Detached, Detached->end());
+  GEntry.splice(GEntry.begin(), Detached, Z1->getIterator());
+  EXPECT_EQ(Z1->getNumber(), 3u);
+  Detached->insertInto(G);
+  EXPECT_EQ(Z2->getNumber(), 4u);
+
+  // Renumbering makes the numbers dense in layout order and changes the epoch.
+  // F has X and its branch, with numbers below 5.
+  unsigned Epoch = F->getInstructionNumberEpoch();
+  F->renumberInstructions();
+  EXPECT_NE(F->getInstructionNumberEpoch(), Epoch);
+  EXPECT_EQ(F->getMaxInstructionNumber(), 2u);
+  EXPECT_EQ(X->getNumber(), 0u);
+
+#if defined(GTEST_HAS_DEATH_TEST) && !defined(NDEBUG)
+  Y->removeFromParent();
+  EXPECT_DEATH((void)Y->getNumber(), "instruction is not in a function");
+  Y->deleteValue();
+#endif
+}
+
 TEST(FunctionTest, UWTable) {
   LLVMContext Ctx;
   std::unique_ptr<Module> M = parseIR(Ctx, R"(
@@ -655,6 +722,47 @@ TEST(FunctionTest, NoIPAInterposable) {
   EXPECT_TRUE(M->getFunction("foo")->isDefinitionExact());
   EXPECT_TRUE(M->getFunction("bar")->isInterposable());
   EXPECT_FALSE(M->getFunction("bar")->isDefinitionExact());
+}
+
+TEST(FunctionTest, HasAddressTakenAssumeLikeCalls) {
+  LLVMContext Ctx;
+  std::unique_ptr<Module> M = parseIR(Ctx, R"(
+    @str = private constant [2 x i8] c"a\00"
+
+    define internal void @assume_use() { ret void }
+    define internal void @cast_assume_use() addrspace(1) { ret void }
+    define internal void @ptr_annot_unused() { ret void }
+    define internal void @ptr_annot_used() { ret void }
+    define internal void @var_annot() { ret void }
+    define internal void @objectsize_used() { ret void }
+
+    define i64 @user() {
+      call void @llvm.assume(i1 true) ["nonnull"(ptr @assume_use)]
+      call void @llvm.assume(i1 true) ["nonnull"(ptr addrspacecast (ptr addrspace(1) @cast_assume_use to ptr))]
+      %a = call ptr @llvm.ptr.annotation.p0.p0(ptr @ptr_annot_unused, ptr @str, ptr @str, i32 0, ptr null)
+      %b = call ptr @llvm.ptr.annotation.p0.p0(ptr @ptr_annot_used, ptr @str, ptr @str, i32 0, ptr null)
+      call void %b()
+      call void @llvm.var.annotation.p0.p0(ptr @var_annot, ptr @str, ptr @str, i32 0, ptr null)
+      %e = call i64 @llvm.objectsize.i64.p0(ptr @objectsize_used, i1 false, i1 false, i1 false)
+      ret i64 %e
+    }
+  )");
+  ASSERT_TRUE(M);
+
+  // Uses in llvm.assume are ignored, also through a pointer cast.
+  Function *AssumeUse = M->getFunction("assume_use");
+  EXPECT_FALSE(AssumeUse->hasAddressTaken());
+  EXPECT_FALSE(M->getFunction("cast_assume_use")->hasAddressTaken());
+  EXPECT_TRUE(AssumeUse->hasAddressTaken(/*PutOffender=*/nullptr,
+                                         /*IgnoreCallbackUses=*/false,
+                                         /*IgnoreAssumeLikeCalls=*/false));
+
+  // Uses in other assume-like calls take the address. For example,
+  // llvm.ptr.annotation returns its pointer operand.
+  EXPECT_TRUE(M->getFunction("ptr_annot_unused")->hasAddressTaken());
+  EXPECT_TRUE(M->getFunction("ptr_annot_used")->hasAddressTaken());
+  EXPECT_TRUE(M->getFunction("var_annot")->hasAddressTaken());
+  EXPECT_TRUE(M->getFunction("objectsize_used")->hasAddressTaken());
 }
 
 } // end namespace

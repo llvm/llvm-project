@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 
 # Given a -print-before-all and/or -print-after-all -print-module-scope log from
 # an opt invocation, chunk it into a series of individual IR files, one for each
@@ -11,6 +11,7 @@ import re
 
 chunk_id = 0
 pass_regex = re.compile(r"\(([\w-]+)\)")
+
 
 # This function gets the pass name from the following line:
 # *** IR Dump Before/After PASS_NAME... ***

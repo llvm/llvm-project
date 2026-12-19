@@ -24,6 +24,14 @@
 #    error "__cpp_lib_addressof_constexpr should not be defined before c++17"
 #  endif
 
+#  ifdef __cpp_lib_algorithm_default_value_type
+#    error "__cpp_lib_algorithm_default_value_type should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_algorithm_iterator_requirements
+#    error "__cpp_lib_algorithm_iterator_requirements should not be defined before c++23"
+#  endif
+
 #  ifdef __cpp_lib_allocate_at_least
 #    error "__cpp_lib_allocate_at_least should not be defined before c++23"
 #  endif
@@ -48,8 +56,20 @@
 #    error "__cpp_lib_constexpr_memory should not be defined before c++20"
 #  endif
 
+#  ifdef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should not be defined before c++20"
+#  endif
+
 #  ifdef __cpp_lib_enable_shared_from_this
 #    error "__cpp_lib_enable_shared_from_this should not be defined before c++17"
+#  endif
+
+#  ifdef __cpp_lib_hardened_shared_ptr_array
+#    error "__cpp_lib_hardened_shared_ptr_array should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_indirect
+#    error "__cpp_lib_indirect should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_is_sufficiently_aligned
@@ -62,6 +82,14 @@
 
 #  ifdef __cpp_lib_out_ptr
 #    error "__cpp_lib_out_ptr should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_pointer_tag_pair
+#    error "__cpp_lib_pointer_tag_pair should not be defined before c++29"
+#  endif
+
+#  ifdef __cpp_lib_polymorphic
+#    error "__cpp_lib_polymorphic should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_ranges
@@ -88,6 +116,14 @@
 #    error "__cpp_lib_smart_ptr_owner_equality should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_start_lifetime
+#    error "__cpp_lib_start_lifetime should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_start_lifetime_as
+#    error "__cpp_lib_start_lifetime_as should not be defined before c++23"
+#  endif
+
 #  ifdef __cpp_lib_to_address
 #    error "__cpp_lib_to_address should not be defined before c++20"
 #  endif
@@ -100,6 +136,14 @@
 
 #  ifdef __cpp_lib_addressof_constexpr
 #    error "__cpp_lib_addressof_constexpr should not be defined before c++17"
+#  endif
+
+#  ifdef __cpp_lib_algorithm_default_value_type
+#    error "__cpp_lib_algorithm_default_value_type should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_algorithm_iterator_requirements
+#    error "__cpp_lib_algorithm_iterator_requirements should not be defined before c++23"
 #  endif
 
 #  ifdef __cpp_lib_allocate_at_least
@@ -126,8 +170,20 @@
 #    error "__cpp_lib_constexpr_memory should not be defined before c++20"
 #  endif
 
+#  ifdef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should not be defined before c++20"
+#  endif
+
 #  ifdef __cpp_lib_enable_shared_from_this
 #    error "__cpp_lib_enable_shared_from_this should not be defined before c++17"
+#  endif
+
+#  ifdef __cpp_lib_hardened_shared_ptr_array
+#    error "__cpp_lib_hardened_shared_ptr_array should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_indirect
+#    error "__cpp_lib_indirect should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_is_sufficiently_aligned
@@ -145,6 +201,14 @@
 #    error "__cpp_lib_out_ptr should not be defined before c++23"
 #  endif
 
+#  ifdef __cpp_lib_pointer_tag_pair
+#    error "__cpp_lib_pointer_tag_pair should not be defined before c++29"
+#  endif
+
+#  ifdef __cpp_lib_polymorphic
+#    error "__cpp_lib_polymorphic should not be defined before c++26"
+#  endif
+
 #  ifdef __cpp_lib_ranges
 #    error "__cpp_lib_ranges should not be defined before c++20"
 #  endif
@@ -167,6 +231,14 @@
 
 #  ifdef __cpp_lib_smart_ptr_owner_equality
 #    error "__cpp_lib_smart_ptr_owner_equality should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_start_lifetime
+#    error "__cpp_lib_start_lifetime should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_start_lifetime_as
+#    error "__cpp_lib_start_lifetime_as should not be defined before c++23"
 #  endif
 
 #  ifdef __cpp_lib_to_address
@@ -187,6 +259,14 @@
 #  endif
 #  if __cpp_lib_addressof_constexpr != 201603L
 #    error "__cpp_lib_addressof_constexpr should have the value 201603L in c++17"
+#  endif
+
+#  ifdef __cpp_lib_algorithm_default_value_type
+#    error "__cpp_lib_algorithm_default_value_type should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_algorithm_iterator_requirements
+#    error "__cpp_lib_algorithm_iterator_requirements should not be defined before c++23"
 #  endif
 
 #  ifdef __cpp_lib_allocate_at_least
@@ -216,11 +296,23 @@
 #    error "__cpp_lib_constexpr_memory should not be defined before c++20"
 #  endif
 
+#  ifdef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should not be defined before c++20"
+#  endif
+
 #  ifndef __cpp_lib_enable_shared_from_this
 #    error "__cpp_lib_enable_shared_from_this should be defined in c++17"
 #  endif
 #  if __cpp_lib_enable_shared_from_this != 201603L
 #    error "__cpp_lib_enable_shared_from_this should have the value 201603L in c++17"
+#  endif
+
+#  ifdef __cpp_lib_hardened_shared_ptr_array
+#    error "__cpp_lib_hardened_shared_ptr_array should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_indirect
+#    error "__cpp_lib_indirect should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_is_sufficiently_aligned
@@ -236,6 +328,14 @@
 
 #  ifdef __cpp_lib_out_ptr
 #    error "__cpp_lib_out_ptr should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_pointer_tag_pair
+#    error "__cpp_lib_pointer_tag_pair should not be defined before c++29"
+#  endif
+
+#  ifdef __cpp_lib_polymorphic
+#    error "__cpp_lib_polymorphic should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_ranges
@@ -271,6 +371,14 @@
 #    error "__cpp_lib_smart_ptr_owner_equality should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_start_lifetime
+#    error "__cpp_lib_start_lifetime should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_start_lifetime_as
+#    error "__cpp_lib_start_lifetime_as should not be defined before c++23"
+#  endif
+
 #  ifdef __cpp_lib_to_address
 #    error "__cpp_lib_to_address should not be defined before c++20"
 #  endif
@@ -289,6 +397,14 @@
 #  endif
 #  if __cpp_lib_addressof_constexpr != 201603L
 #    error "__cpp_lib_addressof_constexpr should have the value 201603L in c++20"
+#  endif
+
+#  ifdef __cpp_lib_algorithm_default_value_type
+#    error "__cpp_lib_algorithm_default_value_type should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_algorithm_iterator_requirements
+#    error "__cpp_lib_algorithm_iterator_requirements should not be defined before c++23"
 #  endif
 
 #  ifdef __cpp_lib_allocate_at_least
@@ -330,11 +446,26 @@
 #    error "__cpp_lib_constexpr_memory should have the value 201811L in c++20"
 #  endif
 
+#  ifndef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should be defined in c++20"
+#  endif
+#  if __cpp_lib_destroy_at != 202611L
+#    error "__cpp_lib_destroy_at should have the value 202611L in c++20"
+#  endif
+
 #  ifndef __cpp_lib_enable_shared_from_this
 #    error "__cpp_lib_enable_shared_from_this should be defined in c++20"
 #  endif
 #  if __cpp_lib_enable_shared_from_this != 201603L
 #    error "__cpp_lib_enable_shared_from_this should have the value 201603L in c++20"
+#  endif
+
+#  ifdef __cpp_lib_hardened_shared_ptr_array
+#    error "__cpp_lib_hardened_shared_ptr_array should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_indirect
+#    error "__cpp_lib_indirect should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_is_sufficiently_aligned
@@ -350,6 +481,14 @@
 
 #  ifdef __cpp_lib_out_ptr
 #    error "__cpp_lib_out_ptr should not be defined before c++23"
+#  endif
+
+#  ifdef __cpp_lib_pointer_tag_pair
+#    error "__cpp_lib_pointer_tag_pair should not be defined before c++29"
+#  endif
+
+#  ifdef __cpp_lib_polymorphic
+#    error "__cpp_lib_polymorphic should not be defined before c++26"
 #  endif
 
 #  ifndef __cpp_lib_ranges
@@ -391,6 +530,14 @@
 #    error "__cpp_lib_smart_ptr_owner_equality should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_start_lifetime
+#    error "__cpp_lib_start_lifetime should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_start_lifetime_as
+#    error "__cpp_lib_start_lifetime_as should not be defined before c++23"
+#  endif
+
 #  ifndef __cpp_lib_to_address
 #    error "__cpp_lib_to_address should be defined in c++20"
 #  endif
@@ -412,6 +559,23 @@
 #  endif
 #  if __cpp_lib_addressof_constexpr != 201603L
 #    error "__cpp_lib_addressof_constexpr should have the value 201603L in c++23"
+#  endif
+
+#  ifdef __cpp_lib_algorithm_default_value_type
+#    error "__cpp_lib_algorithm_default_value_type should not be defined before c++26"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_algorithm_iterator_requirements
+#      error "__cpp_lib_algorithm_iterator_requirements should be defined in c++23"
+#    endif
+#    if __cpp_lib_algorithm_iterator_requirements != 202207L
+#      error "__cpp_lib_algorithm_iterator_requirements should have the value 202207L in c++23"
+#    endif
+#  else
+#    ifdef __cpp_lib_algorithm_iterator_requirements
+#      error "__cpp_lib_algorithm_iterator_requirements should not be defined because it is unimplemented in libc++!"
+#    endif
 #  endif
 
 #  ifndef __cpp_lib_allocate_at_least
@@ -456,11 +620,26 @@
 #    error "__cpp_lib_constexpr_memory should have the value 202202L in c++23"
 #  endif
 
+#  ifndef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should be defined in c++23"
+#  endif
+#  if __cpp_lib_destroy_at != 202611L
+#    error "__cpp_lib_destroy_at should have the value 202611L in c++23"
+#  endif
+
 #  ifndef __cpp_lib_enable_shared_from_this
 #    error "__cpp_lib_enable_shared_from_this should be defined in c++23"
 #  endif
 #  if __cpp_lib_enable_shared_from_this != 201603L
 #    error "__cpp_lib_enable_shared_from_this should have the value 201603L in c++23"
+#  endif
+
+#  ifdef __cpp_lib_hardened_shared_ptr_array
+#    error "__cpp_lib_hardened_shared_ptr_array should not be defined before c++26"
+#  endif
+
+#  ifdef __cpp_lib_indirect
+#    error "__cpp_lib_indirect should not be defined before c++26"
 #  endif
 
 #  ifdef __cpp_lib_is_sufficiently_aligned
@@ -479,6 +658,14 @@
 #  endif
 #  if __cpp_lib_out_ptr != 202106L
 #    error "__cpp_lib_out_ptr should have the value 202106L in c++23"
+#  endif
+
+#  ifdef __cpp_lib_pointer_tag_pair
+#    error "__cpp_lib_pointer_tag_pair should not be defined before c++29"
+#  endif
+
+#  ifdef __cpp_lib_polymorphic
+#    error "__cpp_lib_polymorphic should not be defined before c++26"
 #  endif
 
 #  ifndef __cpp_lib_ranges
@@ -520,6 +707,23 @@
 #    error "__cpp_lib_smart_ptr_owner_equality should not be defined before c++26"
 #  endif
 
+#  ifdef __cpp_lib_start_lifetime
+#    error "__cpp_lib_start_lifetime should not be defined before c++26"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_start_lifetime_as
+#      error "__cpp_lib_start_lifetime_as should be defined in c++23"
+#    endif
+#    if __cpp_lib_start_lifetime_as != 202207L
+#      error "__cpp_lib_start_lifetime_as should have the value 202207L in c++23"
+#    endif
+#  else
+#    ifdef __cpp_lib_start_lifetime_as
+#      error "__cpp_lib_start_lifetime_as should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
 #  ifndef __cpp_lib_to_address
 #    error "__cpp_lib_to_address should be defined in c++23"
 #  endif
@@ -541,6 +745,32 @@
 #  endif
 #  if __cpp_lib_addressof_constexpr != 201603L
 #    error "__cpp_lib_addressof_constexpr should have the value 201603L in c++26"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_algorithm_default_value_type
+#      error "__cpp_lib_algorithm_default_value_type should be defined in c++26"
+#    endif
+#    if __cpp_lib_algorithm_default_value_type != 202603L
+#      error "__cpp_lib_algorithm_default_value_type should have the value 202603L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_algorithm_default_value_type
+#      error "__cpp_lib_algorithm_default_value_type should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_algorithm_iterator_requirements
+#      error "__cpp_lib_algorithm_iterator_requirements should be defined in c++26"
+#    endif
+#    if __cpp_lib_algorithm_iterator_requirements != 202207L
+#      error "__cpp_lib_algorithm_iterator_requirements should have the value 202207L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_algorithm_iterator_requirements
+#      error "__cpp_lib_algorithm_iterator_requirements should not be defined because it is unimplemented in libc++!"
+#    endif
 #  endif
 
 #  ifndef __cpp_lib_allocate_at_least
@@ -585,11 +815,44 @@
 #    error "__cpp_lib_constexpr_memory should have the value 202202L in c++26"
 #  endif
 
+#  ifndef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should be defined in c++26"
+#  endif
+#  if __cpp_lib_destroy_at != 202611L
+#    error "__cpp_lib_destroy_at should have the value 202611L in c++26"
+#  endif
+
 #  ifndef __cpp_lib_enable_shared_from_this
 #    error "__cpp_lib_enable_shared_from_this should be defined in c++26"
 #  endif
 #  if __cpp_lib_enable_shared_from_this != 201603L
 #    error "__cpp_lib_enable_shared_from_this should have the value 201603L in c++26"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_shared_ptr_array
+#      error "__cpp_lib_hardened_shared_ptr_array should be defined in c++26"
+#    endif
+#    if __cpp_lib_hardened_shared_ptr_array != 202506L
+#      error "__cpp_lib_hardened_shared_ptr_array should have the value 202506L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_shared_ptr_array
+#      error "__cpp_lib_hardened_shared_ptr_array should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_indirect
+#      error "__cpp_lib_indirect should be defined in c++26"
+#    endif
+#    if __cpp_lib_indirect != 202502L
+#      error "__cpp_lib_indirect should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_indirect
+#      error "__cpp_lib_indirect should not be defined because it is unimplemented in libc++!"
+#    endif
 #  endif
 
 #  ifndef __cpp_lib_is_sufficiently_aligned
@@ -611,6 +874,23 @@
 #  endif
 #  if __cpp_lib_out_ptr != 202311L
 #    error "__cpp_lib_out_ptr should have the value 202311L in c++26"
+#  endif
+
+#  ifdef __cpp_lib_pointer_tag_pair
+#    error "__cpp_lib_pointer_tag_pair should not be defined before c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_polymorphic
+#      error "__cpp_lib_polymorphic should be defined in c++26"
+#    endif
+#    if __cpp_lib_polymorphic != 202502L
+#      error "__cpp_lib_polymorphic should have the value 202502L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_polymorphic
+#      error "__cpp_lib_polymorphic should not be defined because it is unimplemented in libc++!"
+#    endif
 #  endif
 
 #  ifndef __cpp_lib_ranges
@@ -655,6 +935,32 @@
 #    error "__cpp_lib_smart_ptr_owner_equality should have the value 202306L in c++26"
 #  endif
 
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_start_lifetime
+#      error "__cpp_lib_start_lifetime should be defined in c++26"
+#    endif
+#    if __cpp_lib_start_lifetime != 202603L
+#      error "__cpp_lib_start_lifetime should have the value 202603L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_start_lifetime
+#      error "__cpp_lib_start_lifetime should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_start_lifetime_as
+#      error "__cpp_lib_start_lifetime_as should be defined in c++26"
+#    endif
+#    if __cpp_lib_start_lifetime_as != 202207L
+#      error "__cpp_lib_start_lifetime_as should have the value 202207L in c++26"
+#    endif
+#  else
+#    ifdef __cpp_lib_start_lifetime_as
+#      error "__cpp_lib_start_lifetime_as should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
 #  ifndef __cpp_lib_to_address
 #    error "__cpp_lib_to_address should be defined in c++26"
 #  endif
@@ -676,6 +982,32 @@
 #  endif
 #  if __cpp_lib_addressof_constexpr != 201603L
 #    error "__cpp_lib_addressof_constexpr should have the value 201603L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_algorithm_default_value_type
+#      error "__cpp_lib_algorithm_default_value_type should be defined in c++29"
+#    endif
+#    if __cpp_lib_algorithm_default_value_type != 202603L
+#      error "__cpp_lib_algorithm_default_value_type should have the value 202603L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_algorithm_default_value_type
+#      error "__cpp_lib_algorithm_default_value_type should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_algorithm_iterator_requirements
+#      error "__cpp_lib_algorithm_iterator_requirements should be defined in c++29"
+#    endif
+#    if __cpp_lib_algorithm_iterator_requirements != 202207L
+#      error "__cpp_lib_algorithm_iterator_requirements should have the value 202207L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_algorithm_iterator_requirements
+#      error "__cpp_lib_algorithm_iterator_requirements should not be defined because it is unimplemented in libc++!"
+#    endif
 #  endif
 
 #  ifndef __cpp_lib_allocate_at_least
@@ -720,11 +1052,44 @@
 #    error "__cpp_lib_constexpr_memory should have the value 202202L in c++29"
 #  endif
 
+#  ifndef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should be defined in c++29"
+#  endif
+#  if __cpp_lib_destroy_at != 202611L
+#    error "__cpp_lib_destroy_at should have the value 202611L in c++29"
+#  endif
+
 #  ifndef __cpp_lib_enable_shared_from_this
 #    error "__cpp_lib_enable_shared_from_this should be defined in c++29"
 #  endif
 #  if __cpp_lib_enable_shared_from_this != 201603L
 #    error "__cpp_lib_enable_shared_from_this should have the value 201603L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_hardened_shared_ptr_array
+#      error "__cpp_lib_hardened_shared_ptr_array should be defined in c++29"
+#    endif
+#    if __cpp_lib_hardened_shared_ptr_array != 202506L
+#      error "__cpp_lib_hardened_shared_ptr_array should have the value 202506L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_hardened_shared_ptr_array
+#      error "__cpp_lib_hardened_shared_ptr_array should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_indirect
+#      error "__cpp_lib_indirect should be defined in c++29"
+#    endif
+#    if __cpp_lib_indirect != 202502L
+#      error "__cpp_lib_indirect should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_indirect
+#      error "__cpp_lib_indirect should not be defined because it is unimplemented in libc++!"
+#    endif
 #  endif
 
 #  ifndef __cpp_lib_is_sufficiently_aligned
@@ -746,6 +1111,32 @@
 #  endif
 #  if __cpp_lib_out_ptr != 202311L
 #    error "__cpp_lib_out_ptr should have the value 202311L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_pointer_tag_pair
+#      error "__cpp_lib_pointer_tag_pair should be defined in c++29"
+#    endif
+#    if __cpp_lib_pointer_tag_pair != 202606L
+#      error "__cpp_lib_pointer_tag_pair should have the value 202606L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_pointer_tag_pair
+#      error "__cpp_lib_pointer_tag_pair should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_polymorphic
+#      error "__cpp_lib_polymorphic should be defined in c++29"
+#    endif
+#    if __cpp_lib_polymorphic != 202502L
+#      error "__cpp_lib_polymorphic should have the value 202502L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_polymorphic
+#      error "__cpp_lib_polymorphic should not be defined because it is unimplemented in libc++!"
+#    endif
 #  endif
 
 #  ifndef __cpp_lib_ranges
@@ -788,6 +1179,32 @@
 #  endif
 #  if __cpp_lib_smart_ptr_owner_equality != 202306L
 #    error "__cpp_lib_smart_ptr_owner_equality should have the value 202306L in c++29"
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_start_lifetime
+#      error "__cpp_lib_start_lifetime should be defined in c++29"
+#    endif
+#    if __cpp_lib_start_lifetime != 202603L
+#      error "__cpp_lib_start_lifetime should have the value 202603L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_start_lifetime
+#      error "__cpp_lib_start_lifetime should not be defined because it is unimplemented in libc++!"
+#    endif
+#  endif
+
+#  if !defined(_LIBCPP_VERSION)
+#    ifndef __cpp_lib_start_lifetime_as
+#      error "__cpp_lib_start_lifetime_as should be defined in c++29"
+#    endif
+#    if __cpp_lib_start_lifetime_as != 202207L
+#      error "__cpp_lib_start_lifetime_as should have the value 202207L in c++29"
+#    endif
+#  else
+#    ifdef __cpp_lib_start_lifetime_as
+#      error "__cpp_lib_start_lifetime_as should not be defined because it is unimplemented in libc++!"
+#    endif
 #  endif
 
 #  ifndef __cpp_lib_to_address

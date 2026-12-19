@@ -18,6 +18,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/iterator_range.h"
+#include "llvm/Object/OffloadBinary.h"
 #include <string>
 
 namespace llvm {
@@ -71,7 +72,6 @@ public:
     VerifyDebugInfoJobClass,
     VerifyPCHJobClass,
     OffloadBundlingJobClass,
-    OffloadUnbundlingJobClass,
     OffloadPackagerJobClass,
     LinkerWrapperJobClass,
     StaticLibJobClass,
@@ -190,6 +190,10 @@ public:
 
   /// Return a string containing a offload kind name.
   static StringRef GetOffloadKindName(OffloadKind Kind);
+
+  /// Return the offload binary kind for \p Kind, e.g. llvm::object::OFK_Cuda
+  /// for OFK_Cuda.
+  static llvm::object::OffloadKind GetObjectOffloadKind(OffloadKind Kind);
 
   /// Set the device offload info of this action and propagate it to its
   /// dependences.
@@ -584,55 +588,6 @@ public:
 
   static bool classof(const Action *A) {
     return A->getKind() == OffloadBundlingJobClass;
-  }
-};
-
-class OffloadUnbundlingJobAction final : public JobAction {
-  void anchor() override;
-
-public:
-  /// Type that provides information about the actions that depend on this
-  /// unbundling action.
-  struct DependentActionInfo final {
-    /// The tool chain of the dependent action.
-    const ToolChain *DependentToolChain = nullptr;
-
-    /// The bound architecture of the dependent action.
-    BoundArch DependentBoundArch;
-
-    /// The offload kind of the dependent action.
-    const OffloadKind DependentOffloadKind = OFK_None;
-
-    DependentActionInfo(const ToolChain *DependentToolChain,
-                        BoundArch DependentBoundArch,
-                        const OffloadKind DependentOffloadKind)
-        : DependentToolChain(DependentToolChain),
-          DependentBoundArch(DependentBoundArch),
-          DependentOffloadKind(DependentOffloadKind) {}
-  };
-
-private:
-  /// Container that keeps information about each dependence of this unbundling
-  /// action.
-  SmallVector<DependentActionInfo, 6> DependentActionInfoArray;
-
-public:
-  // Offloading unbundling doesn't change the type of output.
-  OffloadUnbundlingJobAction(Action *Input);
-
-  /// Register information about a dependent action.
-  void registerDependentActionInfo(const ToolChain *TC, BoundArch BA,
-                                   OffloadKind Kind) {
-    DependentActionInfoArray.push_back({TC, BA, Kind});
-  }
-
-  /// Return the information about all depending actions.
-  ArrayRef<DependentActionInfo> getDependentActionsInfo() const {
-    return DependentActionInfoArray;
-  }
-
-  static bool classof(const Action *A) {
-    return A->getKind() == OffloadUnbundlingJobClass;
   }
 };
 

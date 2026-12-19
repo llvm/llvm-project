@@ -60,7 +60,7 @@ void MCGOFFStreamer::emitLabel(MCSymbol *Symbol, SMLoc Loc) {
   if (Section->isPR()) {
     if (Section->getBeginSymbol() == nullptr)
       Section->setBeginSymbol(Symbol);
-    else
+    else if (!Symbol->isTemporary())
       getContext().reportError(
           Loc, "only one symbol can be defined in a PR section.");
   }
@@ -69,6 +69,10 @@ void MCGOFFStreamer::emitLabel(MCSymbol *Symbol, SMLoc Loc) {
 
 bool MCGOFFStreamer::emitSymbolAttribute(MCSymbol *Sym,
                                          MCSymbolAttr Attribute) {
+  // Adding a symbol attribute always introduces the symbol, so register it with
+  // the assembler. Otherwise a symbol that is never referenced (e.g. an unused
+  // external declaration) would not be written to the object file.
+  getAssembler().registerSymbol(*Sym);
   return static_cast<MCSymbolGOFF *>(Sym)->setSymbolAttribute(Attribute);
 }
 

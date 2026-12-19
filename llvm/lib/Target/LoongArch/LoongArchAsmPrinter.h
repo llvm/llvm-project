@@ -14,6 +14,7 @@
 #define LLVM_LIB_TARGET_LOONGARCH_LOONGARCHASMPRINTER_H
 
 #include "LoongArchSubtarget.h"
+#include "MCTargetDesc/LoongArchMCOptions.h"
 #include "MCTargetDesc/LoongArchTargetStreamer.h"
 #include "llvm/CodeGen/AsmPrinter.h"
 #include "llvm/CodeGen/StackMaps.h"
@@ -27,21 +28,23 @@ public:
   static char ID;
 
 private:
-  const MCSubtargetInfo *STI;
+  const LoongArchMCOptions &MCCLOpts;
 
   LoongArchTargetStreamer &getTargetStreamer() const;
 
 public:
   explicit LoongArchAsmPrinter(TargetMachine &TM,
                                std::unique_ptr<MCStreamer> Streamer)
-      : AsmPrinter(TM, std::move(Streamer), ID), STI(&TM.getMCSubtargetInfo()) {
-  }
+      : AsmPrinter(TM, std::move(Streamer), ID),
+        MCCLOpts(LoongArch_MC::getCLOpts(TM.Options.MCOptions)) {}
 
   StringRef getPassName() const override {
     return "LoongArch Assembly Printer";
   }
 
   bool runOnMachineFunction(MachineFunction &MF) override;
+
+  void emitStartOfAsmFile(Module &M) override;
 
   void emitInstruction(const MachineInstr *MI) override;
 
@@ -65,6 +68,25 @@ public:
   }
   void emitJumpTableInfo() override;
   void emitDebugValue(const MCExpr *Value, unsigned Size) const override;
+};
+
+class LoongArchAsmPrinterBeginPass
+    : public RequiredPassInfoMixin<LoongArchAsmPrinterBeginPass> {
+public:
+  PreservedAnalyses run(Module &M, ModuleAnalysisManager &MFAM);
+};
+
+class LoongArchAsmPrinterPass
+    : public RequiredPassInfoMixin<LoongArchAsmPrinterPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+class LoongArchAsmPrinterEndPass
+    : public RequiredPassInfoMixin<LoongArchAsmPrinterEndPass> {
+public:
+  PreservedAnalyses run(Module &M, ModuleAnalysisManager &MFAM);
 };
 
 } // end namespace llvm
