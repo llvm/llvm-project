@@ -398,9 +398,11 @@ public:
 
     Hashes.emplace_back(F.isVarArg());
     Hashes.emplace_back(F.arg_size());
-    if (DetailedHash)
+    if (DetailedHash) {
       Hashes.emplace_back(
           hashABI(F.getFunctionType(), F.getCallingConv(), F.getAttributes()));
+      Hashes.emplace_back(F.hasMinSize() ? 2 : F.hasOptSize() ? 1 : 0);
+    }
 
     SmallVector<const BasicBlock *, 8> BBs;
     SmallPtrSet<const BasicBlock *, 16> VisitedBBs;
