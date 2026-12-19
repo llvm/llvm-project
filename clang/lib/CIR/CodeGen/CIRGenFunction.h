@@ -3117,6 +3117,7 @@ public:
   emitOMPParallelSectionsDirective(const OMPParallelSectionsDirective &s);
   mlir::LogicalResult emitOMPTaskDirective(const OMPTaskDirective &s);
   mlir::LogicalResult emitOMPTaskgroupDirective(const OMPTaskgroupDirective &s);
+  mlir::LogicalResult emitOMPTaskgraphDirective(const OMPTaskgraphDirective &s);
   mlir::LogicalResult emitOMPFlushDirective(const OMPFlushDirective &s);
   mlir::LogicalResult emitOMPDepobjDirective(const OMPDepobjDirective &s);
   mlir::LogicalResult emitOMPScanDirective(const OMPScanDirective &s);
