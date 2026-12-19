@@ -42,8 +42,7 @@ define i32 @dec_and_pow2_const(i32 %x) {
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[CTPOP]], 1
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[IF_TRUE:.*]], label %[[IF_FALSE:.*]]
 ; CHECK:       [[IF_TRUE]]:
-; CHECK-NEXT:    [[ULE:%.*]] = icmp ult i32 [[X]], 16
-; CHECK-NEXT:    call void @llvm.assume(i1 [[ULE]])
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "range"(i32 [[X]], i32 0, i32 16) ]
 ; CHECK-NEXT:    ret i32 0
 ; CHECK:       [[IF_FALSE]]:
 ; CHECK-NEXT:    ret i32 0

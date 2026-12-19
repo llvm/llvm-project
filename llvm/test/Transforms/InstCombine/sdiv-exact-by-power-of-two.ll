@@ -184,10 +184,9 @@ define i32 @odd_minus_one_div_by_two(i32 %n) {
 define i32 @even_minus_one_div_by_two(i32 %n) {
 ; CHECK-LABEL: @even_minus_one_div_by_two(
 ; CHECK-NEXT:    [[A:%.*]] = and i32 [[N:%.*]], 1
-; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[A]], 0
-; CHECK-NEXT:    tail call void @llvm.assume(i1 [[CMP]])
-; CHECK-NEXT:    [[MINUS_ONE:%.*]] = add i32 [[N]], -2
-; CHECK-NEXT:    [[DIV_BY_TWO:%.*]] = lshr exact i32 [[MINUS_ONE]], 1
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "range"(i32 [[A]], i32 0, i32 1) ]
+; CHECK-NEXT:    [[MINUS_ONE:%.*]] = add i32 [[N]], -1
+; CHECK-NEXT:    [[DIV_BY_TWO:%.*]] = lshr i32 [[MINUS_ONE]], 1
 ; CHECK-NEXT:    ret i32 [[DIV_BY_TWO]]
 ;
   %a = and i32 %n, 1

@@ -4,8 +4,7 @@
 define i32 @ret_1_udiv_exact_from_zero_remainder(i32 %x) {
 ; CHECK-LABEL: define i32 @ret_1_udiv_exact_from_zero_remainder(
 ; CHECK-SAME: i32 [[X:%.*]]) {
-; CHECK-NEXT:    [[DOTNOT:%.*]] = icmp eq i32 [[X]], 1
-; CHECK-NEXT:    call void @llvm.assume(i1 [[DOTNOT]])
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "range"(i32 [[X]], i32 1, i32 2) ]
 ; CHECK-NEXT:    ret i32 1
 ;
   %rem = urem i32 1, %x
@@ -20,8 +19,7 @@ define i32 @ret_pos_1_sdiv_exact_from_zero_remainder(i32 %x) {
 ; CHECK-SAME: i32 [[X:%.*]]) {
 ; CHECK-NEXT:    [[X_FR:%.*]] = freeze i32 [[X]]
 ; CHECK-NEXT:    [[REM:%.*]] = srem i32 1, [[X_FR]]
-; CHECK-NEXT:    [[IS_ZERO:%.*]] = icmp eq i32 [[REM]], 0
-; CHECK-NEXT:    call void @llvm.assume(i1 [[IS_ZERO]])
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "range"(i32 [[REM]], i32 0, i32 1) ]
 ; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[X_FR]], 1
 ; CHECK-NEXT:    [[TMP2:%.*]] = icmp ult i32 [[TMP1]], 3
 ; CHECK-NEXT:    [[QUOT:%.*]] = select i1 [[TMP2]], i32 [[X_FR]], i32 0
@@ -38,9 +36,8 @@ define i32 @ret_neg_1_sdiv_exact_from_zero_remainder(i32 %x) {
 ; CHECK-LABEL: define i32 @ret_neg_1_sdiv_exact_from_zero_remainder(
 ; CHECK-SAME: i32 [[X:%.*]]) {
 ; CHECK-NEXT:    [[REM:%.*]] = srem i32 -1, [[X]]
-; CHECK-NEXT:    [[IS_ZERO:%.*]] = icmp eq i32 [[REM]], 0
-; CHECK-NEXT:    call void @llvm.assume(i1 [[IS_ZERO]])
-; CHECK-NEXT:    [[QUOT:%.*]] = sdiv exact i32 -1, [[X]]
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "range"(i32 [[REM]], i32 0, i32 1) ]
+; CHECK-NEXT:    [[QUOT:%.*]] = sdiv i32 -1, [[X]]
 ; CHECK-NEXT:    ret i32 [[QUOT]]
 ;
   %rem = srem i32 -1, %x
@@ -55,9 +52,8 @@ define i32 @ret_intmin_sdiv_exact_from_zero_remainder(i32 %x) {
 ; CHECK-LABEL: define i32 @ret_intmin_sdiv_exact_from_zero_remainder(
 ; CHECK-SAME: i32 [[X:%.*]]) {
 ; CHECK-NEXT:    [[REM:%.*]] = srem i32 -2147483648, [[X]]
-; CHECK-NEXT:    [[IS_ZERO:%.*]] = icmp eq i32 [[REM]], 0
-; CHECK-NEXT:    call void @llvm.assume(i1 [[IS_ZERO]])
-; CHECK-NEXT:    [[QUOT:%.*]] = sdiv exact i32 -2147483648, [[X]]
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "range"(i32 [[REM]], i32 0, i32 1) ]
+; CHECK-NEXT:    [[QUOT:%.*]] = sdiv i32 -2147483648, [[X]]
 ; CHECK-NEXT:    ret i32 [[QUOT]]
 ;
   %rem = srem i32 -2147483648, %x
@@ -72,9 +68,8 @@ define i32 @ret_105_udiv_exact_from_zero_remainder(i32 %x) {
 ; CHECK-LABEL: define i32 @ret_105_udiv_exact_from_zero_remainder(
 ; CHECK-SAME: i32 [[X:%.*]]) {
 ; CHECK-NEXT:    [[REM:%.*]] = urem i32 105, [[X]]
-; CHECK-NEXT:    [[IS_ZERO:%.*]] = icmp eq i32 [[REM]], 0
-; CHECK-NEXT:    call void @llvm.assume(i1 [[IS_ZERO]])
-; CHECK-NEXT:    [[QUOT:%.*]] = udiv exact i32 105, [[X]]
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "range"(i32 [[REM]], i32 0, i32 1) ]
+; CHECK-NEXT:    [[QUOT:%.*]] = udiv i32 105, [[X]]
 ; CHECK-NEXT:    ret i32 [[QUOT]]
 ;
   %rem = urem i32 105, %x
@@ -89,9 +84,8 @@ define i32 @ret_11_udiv_exact_from_zero_remainder(i32 %x) {
 ; CHECK-LABEL: define i32 @ret_11_udiv_exact_from_zero_remainder(
 ; CHECK-SAME: i32 [[X:%.*]]) {
 ; CHECK-NEXT:    [[REM:%.*]] = urem i32 11, [[X]]
-; CHECK-NEXT:    [[IS_ZERO:%.*]] = icmp eq i32 [[REM]], 0
-; CHECK-NEXT:    call void @llvm.assume(i1 [[IS_ZERO]])
-; CHECK-NEXT:    [[QUOT:%.*]] = udiv exact i32 11, [[X]]
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "range"(i32 [[REM]], i32 0, i32 1) ]
+; CHECK-NEXT:    [[QUOT:%.*]] = udiv i32 11, [[X]]
 ; CHECK-NEXT:    ret i32 [[QUOT]]
 ;
   %rem = urem i32 11, %x
