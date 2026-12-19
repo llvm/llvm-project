@@ -1071,6 +1071,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed diagnostic source ranges for empty delimited escape sequences and
   incomplete named universal character names.
 
+- `-Wunsafe-buffer-usage-in-libc-call-printf` no longer warns on non-libc
+  functions whose names start with `v` and end with `printf` (such as
+  `vpi_printf`).
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
