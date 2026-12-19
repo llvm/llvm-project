@@ -2747,11 +2747,21 @@ void CodeGenModule::UpdateMultiVersionNames(GlobalDecl GD,
   }
 }
 
-StringRef CodeGenModule::getMangledName(GlobalDecl GD) {
-  GlobalDecl CanonicalGD = GD.getCanonicalDecl();
+static bool mayMatchDeferredCXXMangledName(StringRef Name) {
+  if (Name.starts_with("?"))
+    return true;
+  if (!Name.starts_with("_Z"))
+    return false;
+  // VTables (_ZTV), VTTs (_ZTT), TypeInfos (_ZTI), and TypeInfo names (_ZTS)
+  // cannot be FunctionDecls or VarDecls.
+  return !(Name.starts_with("_ZTV") || Name.starts_with("_ZTT") ||
+           Name.starts_with("_ZTI") || Name.starts_with("_ZTS"));
+}
 
+GlobalDecl CodeGenModule::getCanonicalGlobalDecl(GlobalDecl GD) const {
+  GlobalDecl CanonicalGD = GD.getCanonicalDecl();
   // Some ABIs don't have constructor variants.  Make sure that base and
-  // complete constructors get mangled the same.
+  // complete constructors map to the same canonical GlobalDecl.
   if (const auto *CD = dyn_cast<CXXConstructorDecl>(CanonicalGD.getDecl())) {
     if (!getTarget().getCXXABI().hasConstructorVariants()) {
       CXXCtorType OrigCtorType = GD.getCtorType();
@@ -2760,6 +2770,48 @@ StringRef CodeGenModule::getMangledName(GlobalDecl GD) {
         CanonicalGD = GlobalDecl(CD, Ctor_Complete);
     }
   }
+  return CanonicalGD;
+}
+
+bool CodeGenModule::canDeferMangling(GlobalDecl GD, const ValueDecl *Global,
+                                     bool MustEmit) const {
+  if (!getLangOpts().CPlusPlus || LangOpts.CUDAIsDevice || LangOpts.OpenMP)
+    return false;
+  if (!getTarget().getCXXABI().isItaniumFamily())
+    return false;
+  if (MustEmit || HasRawMangledGlobal || !Aliases.empty())
+    return false;
+  if (Global->hasAttr<AsmLabelAttr>())
+    return false;
+  if (const auto *FD = dyn_cast<FunctionDecl>(Global)) {
+    if (FD->isMultiVersion())
+      return false;
+  }
+  return getCXXABI().getMangleContext().shouldMangleDeclName(Global);
+}
+
+void CodeGenModule::materializeDeferredDecls() {
+  if (DeferredDeclsByCanonical.empty())
+    return;
+  SmallVector<std::pair<unsigned, GlobalDecl>, 64> Ordered;
+  Ordered.reserve(DeferredDeclsByCanonical.size());
+  for (const auto &Entry : DeferredDeclsByCanonical)
+    Ordered.emplace_back(Entry.second.second, Entry.second.first);
+  DeferredDeclsByCanonical.clear();
+  llvm::sort(Ordered, [](const auto &A, const auto &B) {
+    return A.first < B.first;
+  });
+  for (const auto &[Seq, GD] : Ordered) {
+    StringRef MangledName = getMangledName(GD);
+    if (GetGlobalValue(MangledName) != nullptr)
+      addDeferredDeclToEmit(GD);
+    else
+      DeferredDecls[MangledName] = GD;
+  }
+}
+
+StringRef CodeGenModule::getMangledName(GlobalDecl GD) {
+  GlobalDecl CanonicalGD = getCanonicalGlobalDecl(GD);
 
   // In CUDA/HIP device compilation with -fgpu-rdc, the mangled name of a
   // static device variable depends on whether the variable is referenced by
@@ -5060,7 +5112,8 @@ void CodeGenModule::EmitGlobal(GlobalDecl GD) {
   // Defer code generation to first use when possible, e.g. if this is an inline
   // function. If the global must always be emitted, do it eagerly if possible
   // to benefit from cache locality.
-  if (MustBeEmitted(Global) && MayBeEmittedEagerly(Global)) {
+  bool MustEmit = MustBeEmitted(Global);
+  if (MustEmit && MayBeEmittedEagerly(Global)) {
     // Emit the definition if it can't be deferred.
     EmitGlobalDefinition(GD);
     addEmittedDeferredDecl(GD);
@@ -5075,11 +5128,19 @@ void CodeGenModule::EmitGlobal(GlobalDecl GD) {
     CXXGlobalInits.push_back(nullptr);
   }
 
+  if (canDeferMangling(GD, Global, MustEmit)) {
+    GlobalDecl CanonicalGD = getCanonicalGlobalDecl(GD);
+    if (!MangledDeclNames.contains(CanonicalGD)) {
+      DeferredDeclsByCanonical[CanonicalGD] = {GD, DeferredDeclSeq++};
+      return;
+    }
+  }
+
   StringRef MangledName = getMangledName(GD);
   if (GetGlobalValue(MangledName) != nullptr) {
     // The value has already been used and should therefore be emitted.
     addDeferredDeclToEmit(GD);
-  } else if (MustBeEmitted(Global)) {
+  } else if (MustEmit) {
     // The value must be emitted, but cannot be emitted eagerly.
     assert(!MayBeEmittedEagerly(Global));
     addDeferredDeclToEmit(GD);
@@ -5937,6 +5998,15 @@ llvm::Constant *CodeGenModule::GetOrCreateLLVMFunction(
     F->addFnAttrs(B);
   }
 
+  if (mayMatchDeferredCXXMangledName(MangledName)) {
+    const auto *ND = dyn_cast_or_null<NamedDecl>(D);
+    if (!ND || ND->hasAttr<AsmLabelAttr>() ||
+        !getCXXABI().getMangleContext().shouldMangleDeclName(ND)) {
+      HasRawMangledGlobal = true;
+      materializeDeferredDecls();
+    }
+  }
+
   if (!DontDefer) {
     // All MSVC dtors other than the base dtor are linkonce_odr and delegate to
     // each other bottoming out with the base dtor.  Therefore we emit non-base
@@ -5949,6 +6019,16 @@ llvm::Constant *CodeGenModule::GetOrCreateLLVMFunction(
     // This is the first use or definition of a mangled name.  If there is a
     // deferred decl with this name, remember that we need to emit it at the end
     // of the file.
+    bool FoundDeferred = false;
+    if (D && !DeferredDeclsByCanonical.empty()) {
+      auto CDDI = DeferredDeclsByCanonical.find(getCanonicalGlobalDecl(GD));
+      if (CDDI != DeferredDeclsByCanonical.end()) {
+        addDeferredDeclToEmit(CDDI->second.first);
+        DeferredDeclsByCanonical.erase(CDDI);
+        FoundDeferred = true;
+      }
+    }
+    if (!FoundDeferred) {
     auto DDI = DeferredDecls.find(MangledName);
     if (DDI != DeferredDecls.end()) {
       // Move the potentially referenced deferred decl to the
@@ -5956,19 +6036,10 @@ llvm::Constant *CodeGenModule::GetOrCreateLLVMFunction(
       // don't need it anymore).
       addDeferredDeclToEmit(DDI->second);
       DeferredDecls.erase(DDI);
-
-      // Otherwise, there are cases we have to worry about where we're
-      // using a declaration for which we must emit a definition but where
-      // we might not find a top-level definition:
-      //   - member functions defined inline in their classes
-      //   - friend functions defined inline in some class
-      //   - special member functions with implicit definitions
-      // If we ever change our AST traversal to walk into class methods,
-      // this will be unnecessary.
-      //
-      // We also don't emit a definition for a function if it's going to be an
-      // entry in a vtable, unless it's already marked as used.
-    } else if (getLangOpts().CPlusPlus && D) {
+        FoundDeferred = true;
+      }
+    }
+    if (!FoundDeferred && getLangOpts().CPlusPlus && D) {
       // Look for a declaration that's lexically in a record.
       for (const auto *FD = cast<FunctionDecl>(D)->getMostRecentDecl(); FD;
            FD = FD->getPreviousDecl()) {
@@ -6246,12 +6317,31 @@ CodeGenModule::GetOrCreateLLVMGlobal(StringRef MangledName, llvm::Type *Ty,
   // This is the first use or definition of a mangled name.  If there is a
   // deferred decl with this name, remember that we need to emit it at the end
   // of the file.
+  bool FoundDeferred = false;
+  if (mayMatchDeferredCXXMangledName(MangledName)) {
+    const auto *ND = dyn_cast_or_null<NamedDecl>(D);
+    if (!ND || ND->hasAttr<AsmLabelAttr>() ||
+        !getCXXABI().getMangleContext().shouldMangleDeclName(ND)) {
+      HasRawMangledGlobal = true;
+      materializeDeferredDecls();
+    }
+  }
+  if (D && !DeferredDeclsByCanonical.empty()) {
+    auto CDDI = DeferredDeclsByCanonical.find(GlobalDecl(D).getCanonicalDecl());
+    if (CDDI != DeferredDeclsByCanonical.end()) {
+      addDeferredDeclToEmit(CDDI->second.first);
+      DeferredDeclsByCanonical.erase(CDDI);
+      FoundDeferred = true;
+    }
+  }
+  if (!FoundDeferred) {
   auto DDI = DeferredDecls.find(MangledName);
   if (DDI != DeferredDecls.end()) {
     // Move the potentially referenced deferred decl to the DeferredDeclsToEmit
     // list, and remove it from DeferredDecls (since we don't need it anymore).
     addDeferredDeclToEmit(DDI->second);
     DeferredDecls.erase(DDI);
+  }
   }
 
   // Handle things which are present even on external declarations.
@@ -7297,6 +7387,8 @@ void CodeGenModule::EmitGlobalFunctionDefinition(GlobalDecl GD,
 }
 
 void CodeGenModule::EmitAliasDefinition(GlobalDecl GD) {
+  HasRawMangledGlobal = true;
+  materializeDeferredDecls();
   const auto *D = cast<ValueDecl>(GD.getDecl());
   const AliasAttr *AA = D->getAttr<AliasAttr>();
   assert(AA && "Not an alias?");
@@ -7384,6 +7476,8 @@ void CodeGenModule::EmitAliasDefinition(GlobalDecl GD) {
 }
 
 void CodeGenModule::emitIFuncDefinition(GlobalDecl GD) {
+  HasRawMangledGlobal = true;
+  materializeDeferredDecls();
   const auto *D = cast<ValueDecl>(GD.getDecl());
   const IFuncAttr *IFA = D->getAttr<IFuncAttr>();
   assert(IFA && "Not an ifunc?");
@@ -9114,6 +9208,11 @@ void CodeGenModule::moveLazyEmissionStates(CodeGenModule *NewBuilder) {
   assert(NewBuilder->DeferredDecls.empty() &&
          "Newly created module should not have deferred decls");
   NewBuilder->DeferredDecls = std::move(DeferredDecls);
+  assert(NewBuilder->DeferredDeclsByCanonical.empty() &&
+         "Newly created module should not have canonical deferred decls");
+  NewBuilder->DeferredDeclsByCanonical = std::move(DeferredDeclsByCanonical);
+  NewBuilder->DeferredDeclSeq = DeferredDeclSeq;
+  NewBuilder->HasRawMangledGlobal = HasRawMangledGlobal;
   assert(EmittedDeferredDecls.empty() &&
          "Still have (unmerged) EmittedDeferredDecls deferred decls");
 
