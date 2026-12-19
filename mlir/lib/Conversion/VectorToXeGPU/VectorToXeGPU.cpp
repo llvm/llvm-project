@@ -1175,7 +1175,8 @@ struct LegalizeColumnMajorTransferRead
 
 // Returns true if the target's 2D block load can fetch the `tileShape` tile of
 // a non-SLM transfer_read: a scalar int/float element type, a tile shape the
-// block load can access, and, if `needsBoundaryCheck` (the read may go out of
+// block load can access, a boundary check that covers every dim the read may
+// go out of bounds along, and, if `needsBoundaryCheck` (the read may go out of
 // bounds), a padding that matches load_nd's zero fill.
 static bool is2DBlockLoadable(vector::TransferReadOp readOp,
                               ArrayRef<int64_t> tileShape,
@@ -1186,23 +1187,17 @@ static bool is2DBlockLoadable(vector::TransferReadOp readOp,
     return false;
   if (needsBoundaryCheck && !isZeroOrPoisonPadding(readOp.getPadding()))
     return false;
+  AffineMap map = readOp.getPermutationMap();
+  for (unsigned v : llvm::seq<unsigned>(readOp.getVectorType().getRank()))
+    if (!readOp.isDimInBounds(v) &&
+        !isDimBoundaryChecked(
+            readOp, cast<AffineDimExpr>(map.getResult(v)).getPosition()))
+      return false;
   const xegpu::uArch::uArch *uArch =
       xegpu::uArch::getUArch(xegpu::getChipStr(readOp).value_or(""));
   return isSupportedBlockShape(
       uArch, xegpu::uArch::InstructionKind::Subgroup2DBlockLoad, tileShape,
       readOp.getVectorType().getElementType(), hasTranspose);
-}
-
-// Returns true if the boundary check of an nd block access covers every dim
-// `xferOp` may run out of bounds along (see isDimBoundaryChecked).
-static bool isBoundaryCheckSufficient(VectorTransferOpInterface xferOp) {
-  AffineMap map = xferOp.getPermutationMap();
-  return llvm::all_of(
-      llvm::seq<unsigned>(xferOp.getVectorType().getRank()), [&](unsigned v) {
-        return xferOp.isDimInBounds(v) ||
-               isDimBoundaryChecked(
-                   xferOp, cast<AffineDimExpr>(map.getResult(v)).getPosition());
-      });
 }
 
 // Gives a 1D transfer_read the leading unit dimension an nd block load needs
@@ -1350,13 +1345,11 @@ struct TransferReadLowering : public OpRewritePattern<vector::TransferReadOp> {
     // scalar-element memref, a map the block load can realize, and a tile shape
     // the target's 2D block load can access. 1D vectors use the scattered
     // xegpu.load path instead, which has a richer interface (e.g. layout
-    // capabilities). Out-of-bounds and masked reads are allowed as long as the
-    // padding matches load_nd's implicit zero padding and the boundary check
-    // catches the out-of-bounds lanes.
+    // capabilities). Out-of-bounds and masked reads are allowed as long as
+    // load_nd handles them the same way (see is2DBlockLoadable).
     bool canLowerToLoadNd =
         loadedVecTy.getRank() > 1 &&
         (readMap.isMinorIdentity() || isTransposeLoad) &&
-        isBoundaryCheckSufficient(readOp) &&
         is2DBlockLoadable(readOp, descShape, needsBoundaryCheck,
                           /*hasTranspose=*/needsTransposedBlockLoad);
 
