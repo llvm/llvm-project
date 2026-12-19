@@ -21,6 +21,7 @@
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/FPUtil/double_double.h"
+#include "src/__support/FPUtil/dyadic_float.h"
 #include "src/__support/FPUtil/except_value_utils.h"
 #include "src/__support/FPUtil/is_integer.h"
 #include "src/__support/FPUtil/nearest_integer.h"
@@ -354,7 +355,7 @@ LIBC_ALWAYS_INLINE cpp::optional<float> check_special_inputs(float x, float y) {
     bool out_is_neg = x_sign && fputil::is_odd_integer(y);
     if (y_sign) {
       // pow(0, negative number) = Inf
-      fputil::set_errno_if_required(EDOM);
+      fputil::set_errno_if_required(ERANGE);
       fputil::raise_except_if_required(FE_DIVBYZERO);
       return out_is_neg ? FPBits::inf(Sign::NEG).get_val()
                         : FPBits::inf(Sign::POS).get_val();
@@ -366,8 +367,22 @@ LIBC_ALWAYS_INLINE cpp::optional<float> check_special_inputs(float x, float y) {
   if (y == 1.0f)
     return x;
 
-  if (y == 2.0f)
-    return x * x;
+  if (y == 2.0f) {
+    uint32_t x_a = x_abs.uintval();
+    // 2^-63 <= |x| < 2^64 (never overflows or underflows) or +-Inf / qNaN:
+    if (LIBC_LIKELY((x_a - 0x2000'0000U) < (0x5f80'0000U - 0x2000'0000U) ||
+                    x_a >= FPBits::inf().uintval()))
+      return x * x;
+    if (x_a >= 0x5f80'0000U)
+      return fputil::set_overflow<float>();
+    // |x| < 2^-75 => x^2 < 2^-150 strictly underflows:
+    if (x_a < 0x1a00'0000U)
+      return fputil::set_underflow<float>();
+    // 2^-75 <= |x| < 2^-63: exact 48-bit product in DyadicFloat<64> resolves
+    // exact vs inexact subnormals, ERANGE, and underflow boundary.
+    fputil::DyadicFloat<64> xf(x);
+    return static_cast<float>(fputil::quick_mul(xf, xf));
+  }
 
 #ifdef LIBC_TARGET_CPU_HAS_FPU_FLOAT
   if (y == 0.5f && !x_sign)
@@ -472,6 +487,16 @@ check_exceptional_cases(float &x, float &y, int &ex, SignType &sign) {
     if (y_abs.is_inf() || x_a == FloatBits::inf().uintval())
       return is_overflow ? FloatBits::inf().get_val() : 0.0f;
 
+    // Finite |y| >= Y_UPPER_BOUND is an even integer.
+    if (x == 0.0f) {
+      if (y_sign) {
+        fputil::set_errno_if_required(ERANGE);
+        fputil::raise_except_if_required(FE_DIVBYZERO);
+        return FloatBits::inf().get_val();
+      }
+      return 0.0f;
+    }
+
     return is_overflow ? fputil::set_overflow<float>()
                        : fputil::set_underflow<float>();
   }
@@ -516,7 +541,7 @@ check_exceptional_cases(float &x, float &y, int &ex, SignType &sign) {
 
   if (x == 0.0f) {
     if (y_sign) {
-      fputil::set_errno_if_required(EDOM);
+      fputil::set_errno_if_required(ERANGE);
       fputil::raise_except_if_required(FE_DIVBYZERO);
       return (sign != 0) ? FloatBits::inf(Sign::NEG).get_val()
                          : FloatBits::inf(Sign::POS).get_val();

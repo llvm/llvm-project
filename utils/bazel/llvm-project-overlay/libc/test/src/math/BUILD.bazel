@@ -1076,7 +1076,13 @@ math_mpfr_test(
     hdrs = ["NextAfterTest.h"],
 )
 
-math_mpfr_test(name = "pow")
+math_mpfr_test(
+    name = "pow",
+    deps = [
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/math:pow_double_eval",
+    ],
+)
 
 math_mpfr_test(
     name = "powf",
