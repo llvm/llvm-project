@@ -1718,6 +1718,26 @@ static bool allSGPRSpillsAreDead(const MachineFunction &MF) {
 }
 #endif
 
+// The FP of an entry function is the stack base, so instead of preserving it
+// across calls that may clobber it, just recompute it right after them, before
+// any spill code or frame index can use it.
+static void recomputeEntryFPAfterCalls(MachineFunction &MF) {
+  const SIInstrInfo *TII = MF.getSubtarget<GCNSubtarget>().getInstrInfo();
+  Register FPReg = MF.getInfo<SIMachineFunctionInfo>()->getFrameOffsetReg();
+  for (MachineBasicBlock &MBB : MF) {
+    for (MachineInstr &MI : MBB) {
+      if (!MI.isCall() || MI.isReturn() ||
+          none_of(MI.operands(), [&](const MachineOperand &MO) {
+            return MO.isRegMask() && MO.clobbersPhysReg(FPReg);
+          }))
+        continue;
+
+      BuildMI(MBB, std::next(MI.getIterator()), MI.getDebugLoc(),
+              TII->get(AMDGPU::GET_STACK_BASE), FPReg);
+    }
+  }
+}
+
 StackOffset SIFrameLowering::getFrameIndexReference(const MachineFunction &MF,
                                                     int FI,
                                                     Register &FrameReg) const {
@@ -1837,6 +1857,9 @@ void SIFrameLowering::processFunctionBeforeFrameIndicesReplaced(
   const SIRegisterInfo *TRI = ST.getRegisterInfo();
   MachineRegisterInfo &MRI = MF.getRegInfo();
   SIMachineFunctionInfo *FuncInfo = MF.getInfo<SIMachineFunctionInfo>();
+
+  if (FuncInfo->isEntryFunction() && MF.getFrameInfo().hasCalls() && hasFP(MF))
+    recomputeEntryFPAfterCalls(MF);
 
   if (ST.hasMAIInsts() && !ST.hasGFX90AInsts()) {
     // On gfx908, we had initially reserved highest available VGPR for AGPR
