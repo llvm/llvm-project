@@ -436,7 +436,8 @@ static Type parseUniformType(DialectAsmParser &parser) {
         });
     SmallVector<APInt> apIntZeroPoints =
         llvm::map_to_vector(zeroPoints, [&](int64_t zeroPoint) -> APInt {
-          return APInt(storageType.getIntOrFloatBitWidth(), zeroPoint);
+          return APInt(storageType.getIntOrFloatBitWidth(), zeroPoint,
+                       (typeFlags & QuantizationFlags::Signed) != 0);
         });
     auto scalesRef = mlir::DenseElementsAttr::get(
         RankedTensorType::get(dims, expressedType), apFloatScales);
@@ -649,6 +650,7 @@ static void printUniformQuantizedPerAxisType(UniformQuantizedPerAxisType type,
 static void printDenseQuantizationParameters(ArrayRef<APFloat> scales,
                                              ArrayRef<APInt> zeroPoints,
                                              ArrayRef<int64_t> shape,
+                                             bool isSigned,
                                              DialectAsmPrinter &out) {
   int64_t rank = shape.size();
   SmallVector<unsigned, 4> counter(rank, 0);
@@ -674,7 +676,8 @@ static void printDenseQuantizationParameters(ArrayRef<APFloat> scales,
     openBrackets = rank;
     out << scales[idx];
     if (zeroPoints[idx] != 0) {
-      out << ":" << zeroPoints[idx];
+      out << ":";
+      zeroPoints[idx].print(out.getStream(), isSigned);
     }
     incrementCounterAndDelimit();
   }
@@ -697,7 +700,8 @@ printUniformQuantizedSubChannelType(UniformQuantizedSubChannelType type,
   SmallVector<APFloat> scales(scalesItr.begin(), scalesItr.end());
   SmallVector<APInt> zeroPoints(zeroPointsItr.begin(), zeroPointsItr.end());
   printDenseQuantizationParameters(scales, zeroPoints,
-                                   type.getScales().getType().getShape(), out);
+                                   type.getScales().getType().getShape(),
+                                   type.isSigned(), out);
   out << ">";
 }
 
