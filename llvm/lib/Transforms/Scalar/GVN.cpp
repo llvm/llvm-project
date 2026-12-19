@@ -696,11 +696,17 @@ GVNValueTable::Expression GVNValueTable::createGEPExpr(GetElementPtrInst *GEP) {
   SmallMapVector<Value *, APInt, 4> VariableOffsets;
   APInt ConstantOffset(BitWidth, 0);
   if (GEP->collectOffset(DL, BitWidth, VariableOffsets, ConstantOffset)) {
+    // collectOffset drops the indices that do not change the offset, but they
+    // can still make the GEP poison.
+    for (Value *Idx : GEP->indices())
+      if (!isa<ConstantInt>(Idx))
+        VariableOffsets.try_emplace(Idx, BitWidth, 0);
     // Convert into offset representation, to recognize equivalent address
-    // calculations that use different type encoding.
+    // calculations that use different type encoding. The type tells vector and
+    // scalar GEPs apart.
     LLVMContext &Context = GEP->getContext();
     E.Opcode = GEP->getOpcode();
-    E.Ty = nullptr;
+    E.Ty = GEP->getType();
     E.VarArgs.push_back(lookupOrAdd(GEP->getPointerOperand()));
     for (const auto &[V, Scale] : VariableOffsets) {
       E.VarArgs.push_back(lookupOrAdd(V));
