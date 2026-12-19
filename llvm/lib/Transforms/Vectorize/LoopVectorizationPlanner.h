@@ -852,6 +852,11 @@ public:
   bool isLegalGatherOrScatter(bool IsLoad, Type *ScalarTy, Align Alignment,
                               ElementCount VF) const;
 
+  /// Returns true if the load or store \p MemI can be vectorized as a masked
+  /// consecutive access, independent of VF. Non-consecutive accesses are not
+  /// considered maskable. Assumes \p MemI is not a compressed access.
+  bool canMaskAccess(const VPInstruction &MemI) const;
+
   /// Split reductions into those that happen in the loop, and those that
   /// happen outside. In-loop reductions are collected into InLoopReductions.
   void collectInLoopReductions();

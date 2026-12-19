@@ -113,6 +113,21 @@ bool VFSelectionContext::isLegalGatherOrScatter(bool IsLoad, Type *ScalarTy,
                  : TTI.isLegalMaskedScatter(VectorTy, Alignment));
 }
 
+bool VFSelectionContext::canMaskAccess(const VPInstruction &MemI) const {
+  assert(!Legal->getCompressedPtrInfo(
+             getLoadStorePointerOperand(MemI.getUnderlyingInstr())) &&
+         "compressed accesses are not supported");
+  bool IsLoad = MemI.getOpcode() == Instruction::Load;
+  VPValue *Addr = MemI.getOperand(IsLoad ? 0 : 1);
+  Type *ScalarTy = vputils::getLoadStoreValueType(&MemI);
+  std::optional<int64_t> Stride =
+      vputils::getConstantStride(Addr, ScalarTy, PSE, TheLoop);
+  return (Stride == 1 || Stride == -1) &&
+         isLegalMaskedLoadOrStore(
+             IsLoad, ScalarTy, getLoadStoreAlignment(MemI.getUnderlyingInstr()),
+             Addr->getScalarType()->getPointerAddressSpace());
+}
+
 bool VFSelectionContext::supportsScalableVectors() const {
   return TTI.supportsScalableVectors() ||
          Opts.force_target_supports_scalable_vectors ||
