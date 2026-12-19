@@ -1,6 +1,8 @@
 add_lldb_library(lldbRegister NO_PLUGIN_DEPENDENCIES
+  ARM32/FreeBSD.cpp
   ARM32/Linux.cpp
   ARM32/Schema.cpp
+  ARM64/FreeBSD.cpp
   ARM64/Linux.cpp
   ARM64/Schema.cpp
   Arch/RegisterContext_x86.cpp

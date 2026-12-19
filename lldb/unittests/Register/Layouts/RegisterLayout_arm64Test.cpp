@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "lldb/Register/ARM64/FreeBSD.h"
 #include "lldb/Register/ARM64/ID.h"
 #include "lldb/Register/ARM64/Linux.h"
 #include "lldb/Register/ARM64/Schema.h"
@@ -77,6 +78,32 @@ TEST(RegisterLayout_arm64Test, TypeAttachmentsSurviveReconfiguration) {
   auto *control = info.GetSchema()->Find("mte_ctrl");
   ASSERT_NE(control, nullptr);
   EXPECT_NE(control->type, nullptr);
+}
+
+TEST(RegisterLayout_arm64Test, OSDecodersBuildOwnedTypes) {
+  const uint64_t hwcap = (1ULL << 9) | (1ULL << 10) | (1ULL << 32);
+  const uint64_t hwcap2 = (1ULL << 18) | (1ULL << 20);
+  auto fbsd = registers::arm64::freebsd::DecodeRegisterFeatures(hwcap, hwcap2);
+  auto linux_features =
+      registers::arm64::linux_::DecodeRegisterFeatures(hwcap, hwcap2);
+  EXPECT_EQ(fbsd.fp16, linux_features.fp16);
+  EXPECT_TRUE(fbsd.fp16);
+  EXPECT_TRUE(fbsd.afp);
+  auto model = llvm::cantFail(registers::arm64::freebsd::CreateLayout(
+      {ArchSpec("aarch64-unknown-freebsd").GetByteOrder(), hwcap, hwcap2}));
+  EXPECT_NE(model.GetSchema()->Find("fpcr")->type, nullptr);
+  EXPECT_EQ(model.GetSchema()->Find("mte_ctrl"), nullptr);
+  registers::arm64::linux_::Config config{registers::arm64::eRegsetMaskGCS |
+                                              registers::arm64::eRegsetMaskMTE,
+                                          hwcap, hwcap2, 1ULL << 1};
+  auto info = llvm::cantFail(registers::arm64::linux_::CreateLayout(config));
+  auto *control = info.GetSchema()->Find("mte_ctrl");
+  ASSERT_NE(control, nullptr);
+  auto *type = llvm::cast<RegisterTypeFlags>(control->type);
+  EXPECT_TRUE(llvm::any_of(type->GetFields(), [](const auto &field) {
+    return field.GetName() == "STORE_ONLY";
+  }));
+  EXPECT_NE(info.GetSchema()->Find("gcs_features_enabled")->type, nullptr);
 }
 
 TEST(RegisterLayout_arm64Test, LinuxControlNumberingPreservesPresentation) {
