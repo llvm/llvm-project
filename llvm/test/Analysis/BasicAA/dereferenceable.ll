@@ -147,3 +147,155 @@ bb:
   %tmp = load i32, ptr %obj, align 4
   ret i32 %tmp
 }
+
+; The pointer arguments below have an sret, byref, inalloca, byval or
+; preallocated type. https://github.com/llvm/llvm-project/issues/249758
+
+declare ptr @id(ptr)
+
+; The accesses overlap at byte 1, within the dereferenceable bytes of %p.
+define void @sret_deref_arg(ptr noalias sret(i32) dereferenceable(8) %p) {
+; CHECK:     Function: sret_deref_arg: 2 pointers, 0 call sites
+; CHECK-NEXT:  PartialAlias (off 1):	i16* %p, i8* %q
+  %q = getelementptr inbounds i8, ptr %p, i64 1
+  load i16, ptr %p
+  load i8, ptr %q
+  ret void
+}
+
+define void @byref_deref_arg(ptr noalias byref(i32) dereferenceable(8) %p) {
+; CHECK:     Function: byref_deref_arg: 2 pointers, 0 call sites
+; CHECK-NEXT:  PartialAlias (off 1):	i16* %p, i8* %q
+  %q = getelementptr inbounds i8, ptr %p, i64 1
+  load i16, ptr %p
+  load i8, ptr %q
+  ret void
+}
+
+define void @inalloca_deref_arg(ptr noalias inalloca(i32) dereferenceable(8) %p) {
+; CHECK:     Function: inalloca_deref_arg: 2 pointers, 0 call sites
+; CHECK-NEXT:  PartialAlias (off 1):	i16* %p, i8* %q
+  %q = getelementptr inbounds i8, ptr %p, i64 1
+  load i16, ptr %p
+  load i8, ptr %q
+  ret void
+}
+
+; The access through %p is larger than the type of %p.
+define void @sret_larger_access(ptr noalias sret(i32) %p) {
+; CHECK:     Function: sret_larger_access: 2 pointers, 0 call sites
+; CHECK-NEXT:  PartialAlias (off 1):	i64* %p, i8* %q
+  %q = getelementptr inbounds i8, ptr %p, i64 1
+  load i64, ptr %p
+  load i8, ptr %q
+  ret void
+}
+
+define void @byval_larger_access(ptr byval(i32) %p) {
+; CHECK:     Function: byval_larger_access: 2 pointers, 0 call sites
+; CHECK-NEXT:  NoAlias:	i64* %p, i8* %q
+  %q = getelementptr inbounds i8, ptr %p, i64 1
+  load i64, ptr %p
+  load i8, ptr %q
+  ret void
+}
+
+define void @preallocated_larger_access(ptr noalias preallocated(i32) %p) {
+; CHECK:     Function: preallocated_larger_access: 2 pointers, 0 call sites
+; CHECK-NEXT:  NoAlias:	i64* %p, i8* %q
+  %q = getelementptr inbounds i8, ptr %p, i64 1
+  load i64, ptr %p
+  load i8, ptr %q
+  ret void
+}
+
+; %r is %p passed through a call, through memory or through inttoptr, and
+; has more dereferenceable bytes than the type of %p. The accesses through %p
+; and %r are at the same address.
+define void @sret_call_deref(ptr noalias sret(i32) %p) {
+; CHECK:     Function: sret_call_deref: 2 pointers, 1 call sites
+; CHECK-NEXT:  MayAlias:	i8* %p, i8* %r
+  %r = call dereferenceable(16) ptr @id(ptr %p)
+  load i8, ptr %r
+  load i8, ptr %p
+  ret void
+}
+
+define void @sret_load_deref(ptr noalias sret(i32) %p, ptr %slot) {
+; CHECK:     Function: sret_load_deref: 3 pointers, 0 call sites
+; CHECK-NEXT:  MayAlias:	i8* %r, ptr* %slot
+; CHECK-NEXT:  NoAlias:	i8* %p, ptr* %slot
+; CHECK-NEXT:  MayAlias:	i8* %p, i8* %r
+  store ptr %p, ptr %slot
+  %r = load ptr, ptr %slot, !dereferenceable !0
+  load i8, ptr %r
+  load i8, ptr %p
+  ret void
+}
+
+define void @sret_inttoptr_deref(ptr noalias sret(i32) %p) {
+; CHECK:     Function: sret_inttoptr_deref: 2 pointers, 0 call sites
+; CHECK-NEXT:  MayAlias:	i8* %p, i8* %r
+  %a = ptrtoint ptr %p to i64
+  %r = inttoptr i64 %a to ptr, !dereferenceable !0
+  load i8, ptr %r
+  load i8, ptr %p
+  ret void
+}
+
+define void @byref_call_deref(ptr noalias byref(i32) %p) {
+; CHECK:     Function: byref_call_deref: 2 pointers, 1 call sites
+; CHECK-NEXT:  MayAlias:	i8* %p, i8* %r
+  %r = call dereferenceable(16) ptr @id(ptr %p)
+  load i8, ptr %r
+  load i8, ptr %p
+  ret void
+}
+
+define void @inalloca_call_deref(ptr noalias inalloca(i32) %p) {
+; CHECK:     Function: inalloca_call_deref: 2 pointers, 1 call sites
+; CHECK-NEXT:  MayAlias:	i8* %p, i8* %r
+  %r = call dereferenceable(16) ptr @id(ptr %p)
+  load i8, ptr %r
+  load i8, ptr %p
+  ret void
+}
+
+define void @byval_call_deref(ptr byval(i32) %p) {
+; CHECK:     Function: byval_call_deref: 2 pointers, 1 call sites
+; CHECK-NEXT:  NoAlias:	i8* %p, i8* %r
+  %r = call dereferenceable(16) ptr @id(ptr %p)
+  load i8, ptr %r
+  load i8, ptr %p
+  ret void
+}
+
+define void @preallocated_call_deref(ptr noalias preallocated(i32) %p) {
+; CHECK:     Function: preallocated_call_deref: 2 pointers, 1 call sites
+; CHECK-NEXT:  NoAlias:	i8* %p, i8* %r
+  %r = call dereferenceable(16) ptr @id(ptr %p)
+  load i8, ptr %r
+  load i8, ptr %p
+  ret void
+}
+
+; The access through %p has the size of the type of %p.
+define void @sret_type_size_access(ptr sret(i32) %p, i64 %i) {
+; CHECK:     Function: sret_type_size_access: 2 pointers, 0 call sites
+; CHECK-NEXT:  MayAlias:	i32* %p, i8* %q
+  %q = getelementptr inbounds i8, ptr %p, i64 %i
+  load i32, ptr %p
+  load i8, ptr %q
+  ret void
+}
+
+define void @byval_type_size_access(ptr byval(i32) %p, i64 %i) {
+; CHECK:     Function: byval_type_size_access: 2 pointers, 0 call sites
+; CHECK-NEXT:  PartialAlias:	i32* %p, i8* %q
+  %q = getelementptr inbounds i8, ptr %p, i64 %i
+  load i32, ptr %p
+  load i8, ptr %q
+  ret void
+}
+
+!0 = !{i64 16}
