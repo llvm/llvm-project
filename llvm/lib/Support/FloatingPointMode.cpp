@@ -108,19 +108,22 @@ raw_ostream &llvm::operator<<(raw_ostream &OS, FPClassTest Mask) {
 }
 
 void DenormalFPEnv::print(raw_ostream &OS, bool OmitIfSame) const {
-  if (F32Mode == DefaultMode) {
+  bool Printed = false;
+  if ((F32Mode == DefaultMode && F16Mode == DefaultMode) ||
+      DefaultMode != DenormalMode::getDefault()) {
     DefaultMode.print(OS, /*Legacy=*/false, OmitIfSame);
-    return;
+    Printed = true;
   }
-
-  // Omit printing the base mode if only the f32 mode isn't the default.
-  if (DefaultMode != DenormalMode::getDefault()) {
-    DefaultMode.print(OS, /*Legacy=*/false, OmitIfSame);
-    OS << ", ";
+  for (auto [Name, Mode] :
+       {std::pair{"half", F16Mode}, std::pair{"float", F32Mode}}) {
+    if (Mode == DefaultMode)
+      continue;
+    if (Printed)
+      OS << ", ";
+    OS << Name << ": ";
+    Mode.print(OS, /*Legacy=*/false, OmitIfSame);
+    Printed = true;
   }
-
-  OS << "float: ";
-  F32Mode.print(OS, /*Legacy=*/false, OmitIfSame);
 }
 
 static bool cannotOrderStrictlyGreaterImpl(FPClassTest LHS, FPClassTest RHS,
