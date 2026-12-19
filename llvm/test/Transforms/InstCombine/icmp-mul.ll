@@ -1733,3 +1733,54 @@ entry:
   %cmp = icmp slt i64 %mul1, %mul2
   ret i1 %cmp
 }
+
+; icmp samesign uP is equivalent to icmp sP, so nsw flags can be used to remove
+; a common factor of known sign, producing the signed predicate.
+
+define i1 @icmp_samesign_ult_mul_nsw_common_pos(i8 %a, i8 %c, i8 %z) {
+; CHECK-LABEL: @icmp_samesign_ult_mul_nsw_common_pos(
+; CHECK-NEXT:    [[ZPOS:%.*]] = icmp sgt i8 [[Z:%.*]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[ZPOS]])
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i8 [[A:%.*]], [[C:%.*]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %zpos = icmp sgt i8 %z, 0
+  call void @llvm.assume(i1 %zpos)
+  %x = mul nsw i8 %a, %z
+  %y = mul nsw i8 %c, %z
+  %r = icmp samesign ult i8 %x, %y
+  ret i1 %r
+}
+
+define i1 @icmp_samesign_ult_mul_nsw_common_neg(i8 %a, i8 %c, i8 %z) {
+; CHECK-LABEL: @icmp_samesign_ult_mul_nsw_common_neg(
+; CHECK-NEXT:    [[ZNEG:%.*]] = icmp slt i8 [[Z:%.*]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[ZNEG]])
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i8 [[C:%.*]], [[A:%.*]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %zneg = icmp slt i8 %z, 0
+  call void @llvm.assume(i1 %zneg)
+  %x = mul nsw i8 %a, %z
+  %y = mul nsw i8 %c, %z
+  %r = icmp samesign ult i8 %x, %y
+  ret i1 %r
+}
+
+; Negative test: the sign of the common factor is unknown.
+define i1 @icmp_samesign_ult_mul_nsw_common_unknown_sign(i8 %a, i8 %c, i8 %z) {
+; CHECK-LABEL: @icmp_samesign_ult_mul_nsw_common_unknown_sign(
+; CHECK-NEXT:    [[ZNZ:%.*]] = icmp ne i8 [[Z:%.*]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[ZNZ]])
+; CHECK-NEXT:    [[X:%.*]] = mul nsw i8 [[A:%.*]], [[Z]]
+; CHECK-NEXT:    [[Y:%.*]] = mul nsw i8 [[C:%.*]], [[Z]]
+; CHECK-NEXT:    [[R:%.*]] = icmp samesign ult i8 [[X]], [[Y]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %znz = icmp ne i8 %z, 0
+  call void @llvm.assume(i1 %znz)
+  %x = mul nsw i8 %a, %z
+  %y = mul nsw i8 %c, %z
+  %r = icmp samesign ult i8 %x, %y
+  ret i1 %r
+}

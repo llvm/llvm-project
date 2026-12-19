@@ -3602,3 +3602,142 @@ entry:
   %result = select i1 %eq, i1 %v1_lt_v3, i1 %less_than
   ret i1 %result
 }
+
+; icmp samesign uP is equivalent to icmp sP, so nsw flags can be used to remove
+; a common operand, producing the signed predicate.
+
+define i1 @icmp_samesign_ult_add_nsw_common_op(i8 %a, i8 %b, i8 %c) {
+; CHECK-LABEL: @icmp_samesign_ult_add_nsw_common_op(
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i8 [[A:%.*]], [[B:%.*]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %x = add nsw i8 %a, %c
+  %y = add nsw i8 %b, %c
+  %r = icmp samesign ult i8 %x, %y
+  ret i1 %r
+}
+
+define i1 @icmp_samesign_ule_add_nsw_common_op(i8 %a, i8 %b, i8 %c) {
+; CHECK-LABEL: @icmp_samesign_ule_add_nsw_common_op(
+; CHECK-NEXT:    [[R:%.*]] = icmp sle i8 [[A:%.*]], [[B:%.*]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %x = add nsw i8 %a, %c
+  %y = add nsw i8 %b, %c
+  %r = icmp samesign ule i8 %x, %y
+  ret i1 %r
+}
+
+define i1 @icmp_samesign_ugt_add_nsw_common_op_commuted(i8 %a, i8 %b, i8 %c) {
+; CHECK-LABEL: @icmp_samesign_ugt_add_nsw_common_op_commuted(
+; CHECK-NEXT:    [[R:%.*]] = icmp sgt i8 [[A:%.*]], [[B:%.*]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %x = add nsw i8 %a, %c
+  %y = add nsw i8 %c, %b
+  %r = icmp samesign ugt i8 %x, %y
+  ret i1 %r
+}
+
+define i1 @icmp_samesign_uge_add_nsw_common_op(i8 %a, i8 %b, i8 %c) {
+; CHECK-LABEL: @icmp_samesign_uge_add_nsw_common_op(
+; CHECK-NEXT:    [[R:%.*]] = icmp sge i8 [[A:%.*]], [[B:%.*]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %x = add nsw i8 %a, %c
+  %y = add nsw i8 %b, %c
+  %r = icmp samesign uge i8 %x, %y
+  ret i1 %r
+}
+
+define i1 @icmp_samesign_ugt_add_nsw_common_const(i64 %a, i64 %b) {
+; CHECK-LABEL: @icmp_samesign_ugt_add_nsw_common_const(
+; CHECK-NEXT:    [[R:%.*]] = icmp sgt i64 [[A:%.*]], [[B:%.*]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %x = add nsw i64 %a, -1
+  %y = add nsw i64 %b, -1
+  %r = icmp samesign ugt i64 %x, %y
+  ret i1 %r
+}
+
+define <2 x i1> @icmp_samesign_ult_add_nsw_common_op_vec(<2 x i8> %a, <2 x i8> %b, <2 x i8> %c) {
+; CHECK-LABEL: @icmp_samesign_ult_add_nsw_common_op_vec(
+; CHECK-NEXT:    [[R:%.*]] = icmp slt <2 x i8> [[A:%.*]], [[B:%.*]]
+; CHECK-NEXT:    ret <2 x i1> [[R]]
+;
+  %x = add nsw <2 x i8> %a, %c
+  %y = add nsw <2 x i8> %b, %c
+  %r = icmp samesign ult <2 x i8> %x, %y
+  ret <2 x i1> %r
+}
+
+; Negative test: one add may wrap.
+define i1 @icmp_samesign_ult_add_nsw_common_op_missing_nsw(i8 %a, i8 %b, i8 %c) {
+; CHECK-LABEL: @icmp_samesign_ult_add_nsw_common_op_missing_nsw(
+; CHECK-NEXT:    [[X:%.*]] = add nsw i8 [[A:%.*]], [[C:%.*]]
+; CHECK-NEXT:    [[Y:%.*]] = add i8 [[B:%.*]], [[C]]
+; CHECK-NEXT:    [[R:%.*]] = icmp samesign ult i8 [[X]], [[Y]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %x = add nsw i8 %a, %c
+  %y = add i8 %b, %c
+  %r = icmp samesign ult i8 %x, %y
+  ret i1 %r
+}
+
+; Negative test: no samesign.
+define i1 @icmp_ult_add_nsw_common_op_no_samesign(i8 %a, i8 %b, i8 %c) {
+; CHECK-LABEL: @icmp_ult_add_nsw_common_op_no_samesign(
+; CHECK-NEXT:    [[X:%.*]] = add nsw i8 [[A:%.*]], [[C:%.*]]
+; CHECK-NEXT:    [[Y:%.*]] = add nsw i8 [[B:%.*]], [[C]]
+; CHECK-NEXT:    [[R:%.*]] = icmp ult i8 [[X]], [[Y]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %x = add nsw i8 %a, %c
+  %y = add nsw i8 %b, %c
+  %r = icmp ult i8 %x, %y
+  ret i1 %r
+}
+
+; nuw is sufficient for the unsigned predicate, which is kept.
+define i1 @icmp_samesign_ult_add_nuw_nsw_common_op(i8 %a, i8 %b, i8 %c) {
+; CHECK-LABEL: @icmp_samesign_ult_add_nuw_nsw_common_op(
+; CHECK-NEXT:    [[R:%.*]] = icmp ult i8 [[A:%.*]], [[B:%.*]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %x = add nuw nsw i8 %a, %c
+  %y = add nuw nsw i8 %b, %c
+  %r = icmp samesign ult i8 %x, %y
+  ret i1 %r
+}
+
+; Reduced from Julia's `v[2:end]`: CVP turns the signed comparison into a
+; samesign unsigned one and infers nsw on %b from the dominating condition.
+define i1 @icmp_samesign_ugt_add_nsw_smax_dom_cond(i64 %n) {
+; CHECK-LABEL: @icmp_samesign_ugt_add_nsw_smax_dom_cond(
+; CHECK-NEXT:    [[M:%.*]] = call i64 @llvm.smax.i64(i64 [[N:%.*]], i64 1)
+; CHECK-NEXT:    [[A:%.*]] = add nsw i64 [[M]], -1
+; CHECK-NEXT:    call void @use64(i64 [[A]])
+; CHECK-NEXT:    [[C:%.*]] = icmp slt i64 [[N]], 2
+; CHECK-NEXT:    br i1 [[C]], label [[F:%.*]], label [[T:%.*]]
+; CHECK:       t:
+; CHECK-NEXT:    ret i1 false
+; CHECK:       f:
+; CHECK-NEXT:    ret i1 false
+;
+  %m = call i64 @llvm.smax.i64(i64 %n, i64 1)
+  %a = add nsw i64 %m, -1
+  call void @use64(i64 %a)
+  %c = icmp slt i64 %n, 2
+  br i1 %c, label %f, label %t
+t:
+  %b = add nsw i64 %n, -1
+  %r = icmp samesign ugt i64 %a, %b
+  ret i1 %r
+f:
+  ret i1 false
+}
+
+declare void @use64(i64)
+declare i64 @llvm.smax.i64(i64, i64)
