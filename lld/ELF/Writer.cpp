@@ -1579,17 +1579,21 @@ void Writer::finalizeAddressDependentContent() {
     // during RelocationScanner::processAux, but the target VA for some of
     // them might be wider than 32 bits. We can only know the final VA at this
     // point, so move relocations with large values from .relr.auth.dyn to
-    // .rela.dyn. See also AArch64::relocate.
-    if (ctx.in.relrAuthDyn) {
+    // .rela.dyn (only when using RELA, since REL cannot represent >32-bit
+    // addends either). See also AArch64::relocate.
+    if (ctx.in.relrAuthDyn && ctx.arg.isRela) {
       auto it = llvm::remove_if(
           ctx.in.relrAuthDyn->relocs, [this](const RelativeReloc &elem) {
             Relocation &reloc = elem.inputSec->relocs()[elem.relocIdx];
             if (isInt<32>(reloc.sym->getVA(ctx, reloc.addend)))
               return false;
-            reloc.expr = R_NONE;
             ctx.in.relaDyn->addReloc({R_AARCH64_AUTH_RELATIVE, elem.inputSec,
                                       reloc.offset, false, *reloc.sym,
                                       reloc.addend, R_ABS});
+            // Clear bits [31:0] so any non-zero input low bits (e.g. from
+            // SHT_REL inputs) do not remain in RELA output.
+            reloc.expr = R_ADDEND;
+            reloc.addend = 0;
             return true;
           });
       changed |= (it != ctx.in.relrAuthDyn->relocs.end());
@@ -3030,7 +3034,8 @@ template <class ELFT> void Writer::writeSections() {
   }
 
   // Finally, check that all dynamic relocation addends were written correctly.
-  if (ctx.arg.checkDynamicRelocs && ctx.arg.writeAddends) {
+  if (ctx.arg.checkDynamicRelocs && ctx.arg.writeAddends && !errCount(ctx) &&
+      !ctx.arg.noinhibitExec) {
     for (OutputSection *sec : ctx.outputSections)
       if (isStaticRelSecType(sec->type))
         sec->checkDynRelAddends(ctx);

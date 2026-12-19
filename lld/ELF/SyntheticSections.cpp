@@ -587,7 +587,6 @@ void GotSection::writeTo(uint8_t *buf) {
   if (size == 0)
     return;
   ctx.target->writeGotHeader(buf);
-  ctx.target->relocateAlloc(*this, buf);
   for (const AuthEntryInfo &authEntry : authEntries) {
     uint8_t *dest = buf + authEntry.offset;
 
@@ -608,6 +607,7 @@ void GotSection::writeTo(uint8_t *buf) {
     uint64_t addrDiversity = 1;
     write64(ctx, dest, (addrDiversity << 63) | (key << 60));
   }
+  ctx.target->relocateAlloc(*this, buf);
 }
 
 static uint64_t getMipsPageCount(uint64_t size) {

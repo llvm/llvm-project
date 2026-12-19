@@ -726,8 +726,6 @@ static void addRelativeReloc(Ctx &ctx, InputSection &isec, uint64_t offsetInSec,
   RelType relativeType = ctx.target->relativeRel;
   if (isAArch64Auth)
     relativeType = R_AARCH64_AUTH_RELATIVE;
-  ctx.in.relaDyn->addRelativeReloc<concurrent>(relativeType, isec, offsetInSec,
-                                               sym, addend, type, expr, shard);
   // With MTE globals, we always want to derive the address tag by `ldg`-ing
   // the symbol. When we have a RELATIVE relocation though, we no longer have
   // a reference to the symbol. Because of this, when we have an addend that
@@ -737,8 +735,14 @@ static void addRelativeReloc(Ctx &ctx, InputSection &isec, uint64_t offsetInSec,
   // field. This is described in further detail in:
   // https://github.com/ARM-software/abi-aa/blob/main/memtagabielf64/memtagabielf64.rst#841extended-semantics-of-r_aarch64_relative
   if (sym.isTagged() &&
-      (addend < 0 || static_cast<uint64_t>(addend) >= sym.getSize()))
+      (addend < 0 || static_cast<uint64_t>(addend) >= sym.getSize())) {
+    ctx.in.relaDyn->addReloc<concurrent>(
+        {relativeType, &isec, offsetInSec, false, sym, addend, expr}, shard);
     isec.addReloc({R_ADDEND_NEG, type, offsetInSec, addend, &sym});
+    return;
+  }
+  ctx.in.relaDyn->addRelativeReloc<concurrent>(relativeType, isec, offsetInSec,
+                                               sym, addend, type, expr, shard);
 }
 
 template <class PltSection, class GotPltSection>
@@ -794,8 +798,8 @@ static void addGotAuthEntry(Ctx &ctx, Symbol &sym) {
   // Signed GOT requires dynamic relocation unless the symbol is
   // non-preemptible and undefined.
   if (!sym.isUndefined())
-    ctx.in.relaDyn->addReloc(
-        {R_AARCH64_AUTH_RELATIVE, ctx.in.got.get(), off, false, sym, 0, R_ABS});
+    ctx.in.relaDyn->addRelativeReloc(R_AARCH64_AUTH_RELATIVE, *ctx.in.got, off,
+                                     sym, 0, R_AARCH64_AUTH_ABS64, R_ABS);
 }
 
 static void addTpOffsetGotEntry(Ctx &ctx, Symbol &sym) {

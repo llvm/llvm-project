@@ -413,9 +413,10 @@ int64_t AArch64::getImplicitAddend(const uint8_t *buf, RelType type) const {
   switch (type) {
   case R_AARCH64_TLSDESC:
     return read64(ctx, buf + 8);
+  case R_AARCH64_AUTH_TLSDESC:
+    return SignExtend64<32>(read64(ctx, buf + 8));
   case R_AARCH64_NONE:
   case R_AARCH64_GLOB_DAT:
-  case R_AARCH64_AUTH_GLOB_DAT:
   case R_AARCH64_JUMP_SLOT:
     return 0;
   case R_AARCH64_ABS16:
@@ -424,6 +425,10 @@ int64_t AArch64::getImplicitAddend(const uint8_t *buf, RelType type) const {
   case R_AARCH64_ABS32:
   case R_AARCH64_PREL32:
     return SignExtend64<32>(read32(ctx, buf));
+  case R_AARCH64_AUTH_ABS64:
+  case R_AARCH64_AUTH_RELATIVE:
+  case R_AARCH64_AUTH_GLOB_DAT:
+    return SignExtend64<32>(read64(ctx, buf));
   case R_AARCH64_ABS64:
   case R_AARCH64_PREL64:
   case R_AARCH64_RELATIVE:
@@ -675,11 +680,12 @@ void AArch64::relocate(uint8_t *loc, const Relocation &rel,
       // schema encoding is needed.
       write64(ctx, loc, val);
     } else {
-      // This is used for the addend of a .relr.auth.dyn entry,
-      // which is a 32-bit value; the upper 32 bits are used to
-      // encode the schema.
+      // This is used for the implicit addend of a .relr.auth.dyn or -z rel
+      // entry, zeroing bits [31:0] for RELA output, or a MemtagABI addend
+      // correction. Bits [31:0] hold a signed 32-bit value and bits [63:32]
+      // hold the signing schema.
       checkInt(ctx, loc, val, 32, rel);
-      write32(ctx, loc, val);
+      write32(ctx, loc + (ctx.arg.isLE ? 0 : 4), val);
     }
     break;
   case R_AARCH64_TLS_DTPREL64:
@@ -855,6 +861,13 @@ void AArch64::relocate(uint8_t *loc, const Relocation &rel,
   case R_AARCH64_TLSDESC:
     // For R_AARCH64_TLSDESC the addend is stored in the second 64-bit word.
     write64(ctx, loc + 8, val);
+    break;
+  case R_AARCH64_AUTH_TLSDESC:
+    // For R_AARCH64_AUTH_TLSDESC under -z rel, the signed 32-bit addend is
+    // stored in bits [31:0] of the second 64-bit word; bits [63:32] hold the
+    // signing schema.
+    checkInt(ctx, loc, val, 32, rel);
+    write32(ctx, loc + 8 + (ctx.arg.isLE ? 0 : 4), val);
     break;
   default:
     llvm_unreachable("unknown relocation");
@@ -1150,8 +1163,6 @@ void AArch64::relocateAlloc(InputSection &sec, uint8_t *buf) const {
   AArch64Relaxer relaxer(ctx, relocs, secAddr, buf);
   for (size_t i = 0, size = relocs.size(); i != size; ++i) {
     const Relocation &rel = relocs[i];
-    if (rel.expr == R_NONE) // See finalizeAddressDependentContent()
-      continue;
     uint8_t *loc = buf + rel.offset;
     const uint64_t val = sec.getRelocTargetVA(ctx, rel, secAddr + rel.offset);
 

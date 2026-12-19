@@ -466,6 +466,15 @@ private:
   std::vector<std::pair<int32_t, uint64_t>> computeContents();
 };
 
+// True if type is an AArch64 PAuth dynamic relocation.
+inline bool isAArch64AuthDynRel(const Ctx &ctx, RelType type) {
+  return ctx.arg.emachine == llvm::ELF::EM_AARCH64 &&
+         (type == llvm::ELF::R_AARCH64_AUTH_ABS64 ||
+          type == llvm::ELF::R_AARCH64_AUTH_RELATIVE ||
+          type == llvm::ELF::R_AARCH64_AUTH_GLOB_DAT ||
+          type == llvm::ELF::R_AARCH64_AUTH_TLSDESC);
+}
+
 class RelocationBaseSection : public SyntheticSection {
 public:
   RelocationBaseSection(Ctx &, StringRef name, uint32_t type,
@@ -511,10 +520,25 @@ public:
   void addReloc(bool isAgainstSymbol, RelType dynType, InputSection &sec,
                 uint64_t offsetInSec, Symbol &sym, int64_t addend, RelExpr expr,
                 RelType addendRelType, unsigned shard = 0) {
-    // Write the addends to the relocated address if required. We skip
-    // it if the written value would be zero.
-    if (ctx.arg.writeAddends && (expr != R_ADDEND || addend != 0))
+    if (isAArch64AuthDynRel(ctx, dynType)) {
+      // Per the AArch64 PAuth ABI (pauthabielf64), bits [63:32] hold the
+      // signing schema and bits [31:0] must be 0 when not holding an implicit
+      // addend (or MemtagABI addend correction). GotSection::writeTo already
+      // zeroes bits [31:0]; for input sections, zero bits [31:0] in RELA
+      // output (even without --apply-dynamic-relocs) and always write the
+      // implicit addend in REL output so non-zero input low bits (e.g. from
+      // SHT_REL inputs) cannot remain in the output.
+      if (ctx.arg.isRela) {
+        if (&sec != ctx.in.got.get())
+          sec.addReloc({R_ADDEND, addendRelType, offsetInSec, 0, &sym});
+      } else if (expr != R_ADDEND || addend != 0 || &sec != ctx.in.got.get()) {
+        sec.addReloc({expr, addendRelType, offsetInSec, addend, &sym});
+      }
+    } else if (ctx.arg.writeAddends && (expr != R_ADDEND || addend != 0)) {
+      // Write the addends to the relocated address if required. We skip
+      // it if the written value would be zero.
       sec.addReloc({expr, addendRelType, offsetInSec, addend, &sym});
+    }
     addReloc<concurrent>(
         {dynType, &sec, offsetInSec, isAgainstSymbol, sym, addend, expr},
         shard);
