@@ -987,7 +987,7 @@ static bool legalizeSpvInsertElt(LegalizerHelper &Helper, MachineInstr &MI,
         .addUse(IdxReg);
 
     MachinePointerInfo EltPtrInfo = MachinePointerInfo(PtrTy.getAddressSpace());
-    Align EltAlign = Helper.getStackTemporaryAlignment(EltTy);
+    Align EltAlign = commonAlignment(VecAlign, EltTy.getSizeInBytes());
     MIRBuilder.buildStore(ValReg, EltPtr, EltPtrInfo, EltAlign);
 
     MIRBuilder.buildLoad(DstReg, StackTemp, PtrInfo, VecAlign);
@@ -1052,7 +1052,7 @@ static bool legalizeSpvExtractElt(LegalizerHelper &Helper, MachineInstr &MI,
         .addUse(IdxReg);
 
     MachinePointerInfo EltPtrInfo = MachinePointerInfo(PtrTy.getAddressSpace());
-    Align EltAlign = Helper.getStackTemporaryAlignment(EltTy);
+    Align EltAlign = commonAlignment(VecAlign, EltTy.getSizeInBytes());
     MIRBuilder.buildLoad(DstReg, EltPtr, EltPtrInfo, EltAlign);
 
     MI.eraseFromParent();

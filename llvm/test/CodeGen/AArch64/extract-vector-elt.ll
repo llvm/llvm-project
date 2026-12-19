@@ -966,22 +966,15 @@ define i32 @extract_v8i32_vector_non_half_non_zero_insert(<8 x i32> %a, <2 x i32
 ;
 ; CHECK-GI-LABEL: extract_v8i32_vector_non_half_non_zero_insert:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    stp x29, x30, [sp, #-16]! // 16-byte Folded Spill
-; CHECK-GI-NEXT:    sub x9, sp, #48
-; CHECK-GI-NEXT:    mov x29, sp
-; CHECK-GI-NEXT:    and sp, x9, #0xffffffffffffffe0
-; CHECK-GI-NEXT:    .cfi_def_cfa w29, 16
-; CHECK-GI-NEXT:    .cfi_offset w30, -8
-; CHECK-GI-NEXT:    .cfi_offset w29, -16
 ; CHECK-GI-NEXT:    // kill: def $d2 killed $d2 def $q2
 ; CHECK-GI-NEXT:    mov v0.d[1], v2.d[0]
 ; CHECK-GI-NEXT:    mov w8, w0
+; CHECK-GI-NEXT:    stp q0, q1, [sp, #-32]!
+; CHECK-GI-NEXT:    .cfi_def_cfa_offset 32
 ; CHECK-GI-NEXT:    mov x9, sp
 ; CHECK-GI-NEXT:    and x8, x8, #0x7
-; CHECK-GI-NEXT:    stp q0, q1, [sp]
 ; CHECK-GI-NEXT:    ldr w0, [x9, x8, lsl #2]
-; CHECK-GI-NEXT:    mov sp, x29
-; CHECK-GI-NEXT:    ldp x29, x30, [sp], #16 // 16-byte Folded Reload
+; CHECK-GI-NEXT:    add sp, sp, #32
 ; CHECK-GI-NEXT:    ret
 entry:
   %vector = call <8 x i32> @llvm.vector.insert.v4i32.v2i32(<8 x i32> %a, <2 x i32> %b, i64 2)

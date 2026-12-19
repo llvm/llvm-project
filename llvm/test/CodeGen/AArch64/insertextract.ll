@@ -105,28 +105,20 @@ define <3 x double> @insert_v3f64_c(<3 x double> %a, double %b, i32 %c) {
 ;
 ; CHECK-GI-LABEL: insert_v3f64_c:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    stp x29, x30, [sp, #-16]! // 16-byte Folded Spill
-; CHECK-GI-NEXT:    sub x9, sp, #48
-; CHECK-GI-NEXT:    mov x29, sp
-; CHECK-GI-NEXT:    and sp, x9, #0xffffffffffffffe0
-; CHECK-GI-NEXT:    .cfi_def_cfa w29, 16
-; CHECK-GI-NEXT:    .cfi_offset w30, -8
-; CHECK-GI-NEXT:    .cfi_offset w29, -16
 ; CHECK-GI-NEXT:    // kill: def $d0 killed $d0 def $q0
 ; CHECK-GI-NEXT:    // kill: def $d1 killed $d1 def $q1
-; CHECK-GI-NEXT:    mov w8, w0
-; CHECK-GI-NEXT:    mov x9, sp
 ; CHECK-GI-NEXT:    // kill: def $d2 killed $d2 def $q2
+; CHECK-GI-NEXT:    mov w8, w0
 ; CHECK-GI-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-GI-NEXT:    stp q0, q2, [sp, #-32]!
+; CHECK-GI-NEXT:    .cfi_def_cfa_offset 32
+; CHECK-GI-NEXT:    mov x9, sp
 ; CHECK-GI-NEXT:    and x8, x8, #0x3
-; CHECK-GI-NEXT:    stp q0, q2, [sp]
 ; CHECK-GI-NEXT:    str d3, [x9, x8, lsl #3]
-; CHECK-GI-NEXT:    ldp q0, q2, [sp]
-; CHECK-GI-NEXT:    // kill: def $d2 killed $d2 killed $q2
+; CHECK-GI-NEXT:    ldp q0, q2, [sp], #32
 ; CHECK-GI-NEXT:    mov d1, v0.d[1]
 ; CHECK-GI-NEXT:    // kill: def $d0 killed $d0 killed $q0
-; CHECK-GI-NEXT:    mov sp, x29
-; CHECK-GI-NEXT:    ldp x29, x30, [sp], #16 // 16-byte Folded Reload
+; CHECK-GI-NEXT:    // kill: def $d2 killed $d2 killed $q2
 ; CHECK-GI-NEXT:    ret
 entry:
   %d = insertelement <3 x double> %a, double %b, i32 %c
@@ -169,21 +161,13 @@ define <4 x double> @insert_v4f64_c(<4 x double> %a, double %b, i32 %c) {
 ;
 ; CHECK-GI-LABEL: insert_v4f64_c:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    stp x29, x30, [sp, #-16]! // 16-byte Folded Spill
-; CHECK-GI-NEXT:    sub x9, sp, #48
-; CHECK-GI-NEXT:    mov x29, sp
-; CHECK-GI-NEXT:    and sp, x9, #0xffffffffffffffe0
-; CHECK-GI-NEXT:    .cfi_def_cfa w29, 16
-; CHECK-GI-NEXT:    .cfi_offset w30, -8
-; CHECK-GI-NEXT:    .cfi_offset w29, -16
+; CHECK-GI-NEXT:    stp q0, q1, [sp, #-32]!
+; CHECK-GI-NEXT:    .cfi_def_cfa_offset 32
 ; CHECK-GI-NEXT:    mov w8, w0
 ; CHECK-GI-NEXT:    mov x9, sp
-; CHECK-GI-NEXT:    stp q0, q1, [sp]
 ; CHECK-GI-NEXT:    and x8, x8, #0x3
 ; CHECK-GI-NEXT:    str d2, [x9, x8, lsl #3]
-; CHECK-GI-NEXT:    ldp q0, q1, [sp]
-; CHECK-GI-NEXT:    mov sp, x29
-; CHECK-GI-NEXT:    ldp x29, x30, [sp], #16 // 16-byte Folded Reload
+; CHECK-GI-NEXT:    ldp q0, q1, [sp], #32
 ; CHECK-GI-NEXT:    ret
 entry:
   %d = insertelement <4 x double> %a, double %b, i32 %c
@@ -396,21 +380,13 @@ define <8 x float> @insert_v8f32_c(<8 x float> %a, float %b, i32 %c) {
 ;
 ; CHECK-GI-LABEL: insert_v8f32_c:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    stp x29, x30, [sp, #-16]! // 16-byte Folded Spill
-; CHECK-GI-NEXT:    sub x9, sp, #48
-; CHECK-GI-NEXT:    mov x29, sp
-; CHECK-GI-NEXT:    and sp, x9, #0xffffffffffffffe0
-; CHECK-GI-NEXT:    .cfi_def_cfa w29, 16
-; CHECK-GI-NEXT:    .cfi_offset w30, -8
-; CHECK-GI-NEXT:    .cfi_offset w29, -16
+; CHECK-GI-NEXT:    stp q0, q1, [sp, #-32]!
+; CHECK-GI-NEXT:    .cfi_def_cfa_offset 32
 ; CHECK-GI-NEXT:    mov w8, w0
 ; CHECK-GI-NEXT:    mov x9, sp
-; CHECK-GI-NEXT:    stp q0, q1, [sp]
 ; CHECK-GI-NEXT:    and x8, x8, #0x7
 ; CHECK-GI-NEXT:    str s2, [x9, x8, lsl #2]
-; CHECK-GI-NEXT:    ldp q0, q1, [sp]
-; CHECK-GI-NEXT:    mov sp, x29
-; CHECK-GI-NEXT:    ldp x29, x30, [sp], #16 // 16-byte Folded Reload
+; CHECK-GI-NEXT:    ldp q0, q1, [sp], #32
 ; CHECK-GI-NEXT:    ret
 entry:
   %d = insertelement <8 x float> %a, float %b, i32 %c
@@ -561,21 +537,13 @@ define <16 x half> @insert_v16f16_c(<16 x half> %a, half %b, i32 %c) {
 ;
 ; CHECK-GI-LABEL: insert_v16f16_c:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    stp x29, x30, [sp, #-16]! // 16-byte Folded Spill
-; CHECK-GI-NEXT:    sub x9, sp, #48
-; CHECK-GI-NEXT:    mov x29, sp
-; CHECK-GI-NEXT:    and sp, x9, #0xffffffffffffffe0
-; CHECK-GI-NEXT:    .cfi_def_cfa w29, 16
-; CHECK-GI-NEXT:    .cfi_offset w30, -8
-; CHECK-GI-NEXT:    .cfi_offset w29, -16
+; CHECK-GI-NEXT:    stp q0, q1, [sp, #-32]!
+; CHECK-GI-NEXT:    .cfi_def_cfa_offset 32
 ; CHECK-GI-NEXT:    mov w8, w0
 ; CHECK-GI-NEXT:    mov x9, sp
-; CHECK-GI-NEXT:    stp q0, q1, [sp]
 ; CHECK-GI-NEXT:    and x8, x8, #0xf
 ; CHECK-GI-NEXT:    str h2, [x9, x8, lsl #1]
-; CHECK-GI-NEXT:    ldp q0, q1, [sp]
-; CHECK-GI-NEXT:    mov sp, x29
-; CHECK-GI-NEXT:    ldp x29, x30, [sp], #16 // 16-byte Folded Reload
+; CHECK-GI-NEXT:    ldp q0, q1, [sp], #32
 ; CHECK-GI-NEXT:    ret
 entry:
   %d = insertelement <16 x half> %a, half %b, i32 %c
@@ -724,21 +692,13 @@ define <32 x i8> @insert_v32i8_c(<32 x i8> %a, i8 %b, i32 %c) {
 ;
 ; CHECK-GI-LABEL: insert_v32i8_c:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    stp x29, x30, [sp, #-16]! // 16-byte Folded Spill
-; CHECK-GI-NEXT:    sub x9, sp, #48
-; CHECK-GI-NEXT:    mov x29, sp
-; CHECK-GI-NEXT:    and sp, x9, #0xffffffffffffffe0
-; CHECK-GI-NEXT:    .cfi_def_cfa w29, 16
-; CHECK-GI-NEXT:    .cfi_offset w30, -8
-; CHECK-GI-NEXT:    .cfi_offset w29, -16
+; CHECK-GI-NEXT:    stp q0, q1, [sp, #-32]!
+; CHECK-GI-NEXT:    .cfi_def_cfa_offset 32
 ; CHECK-GI-NEXT:    mov w8, w1
 ; CHECK-GI-NEXT:    mov x9, sp
-; CHECK-GI-NEXT:    stp q0, q1, [sp]
 ; CHECK-GI-NEXT:    and x8, x8, #0x1f
 ; CHECK-GI-NEXT:    strb w0, [x9, x8]
-; CHECK-GI-NEXT:    ldp q0, q1, [sp]
-; CHECK-GI-NEXT:    mov sp, x29
-; CHECK-GI-NEXT:    ldp x29, x30, [sp], #16 // 16-byte Folded Reload
+; CHECK-GI-NEXT:    ldp q0, q1, [sp], #32
 ; CHECK-GI-NEXT:    ret
 entry:
   %d = insertelement <32 x i8> %a, i8 %b, i32 %c
@@ -883,21 +843,13 @@ define <16 x i16> @insert_v16i16_c(<16 x i16> %a, i16 %b, i32 %c) {
 ;
 ; CHECK-GI-LABEL: insert_v16i16_c:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    stp x29, x30, [sp, #-16]! // 16-byte Folded Spill
-; CHECK-GI-NEXT:    sub x9, sp, #48
-; CHECK-GI-NEXT:    mov x29, sp
-; CHECK-GI-NEXT:    and sp, x9, #0xffffffffffffffe0
-; CHECK-GI-NEXT:    .cfi_def_cfa w29, 16
-; CHECK-GI-NEXT:    .cfi_offset w30, -8
-; CHECK-GI-NEXT:    .cfi_offset w29, -16
+; CHECK-GI-NEXT:    stp q0, q1, [sp, #-32]!
+; CHECK-GI-NEXT:    .cfi_def_cfa_offset 32
 ; CHECK-GI-NEXT:    mov w8, w1
 ; CHECK-GI-NEXT:    mov x9, sp
-; CHECK-GI-NEXT:    stp q0, q1, [sp]
 ; CHECK-GI-NEXT:    and x8, x8, #0xf
 ; CHECK-GI-NEXT:    strh w0, [x9, x8, lsl #1]
-; CHECK-GI-NEXT:    ldp q0, q1, [sp]
-; CHECK-GI-NEXT:    mov sp, x29
-; CHECK-GI-NEXT:    ldp x29, x30, [sp], #16 // 16-byte Folded Reload
+; CHECK-GI-NEXT:    ldp q0, q1, [sp], #32
 ; CHECK-GI-NEXT:    ret
 entry:
   %d = insertelement <16 x i16> %a, i16 %b, i32 %c
@@ -1102,21 +1054,13 @@ define <8 x i32> @insert_v8i32_c(<8 x i32> %a, i32 %b, i32 %c) {
 ;
 ; CHECK-GI-LABEL: insert_v8i32_c:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    stp x29, x30, [sp, #-16]! // 16-byte Folded Spill
-; CHECK-GI-NEXT:    sub x9, sp, #48
-; CHECK-GI-NEXT:    mov x29, sp
-; CHECK-GI-NEXT:    and sp, x9, #0xffffffffffffffe0
-; CHECK-GI-NEXT:    .cfi_def_cfa w29, 16
-; CHECK-GI-NEXT:    .cfi_offset w30, -8
-; CHECK-GI-NEXT:    .cfi_offset w29, -16
+; CHECK-GI-NEXT:    stp q0, q1, [sp, #-32]!
+; CHECK-GI-NEXT:    .cfi_def_cfa_offset 32
 ; CHECK-GI-NEXT:    mov w8, w1
 ; CHECK-GI-NEXT:    mov x9, sp
-; CHECK-GI-NEXT:    stp q0, q1, [sp]
 ; CHECK-GI-NEXT:    and x8, x8, #0x7
 ; CHECK-GI-NEXT:    str w0, [x9, x8, lsl #2]
-; CHECK-GI-NEXT:    ldp q0, q1, [sp]
-; CHECK-GI-NEXT:    mov sp, x29
-; CHECK-GI-NEXT:    ldp x29, x30, [sp], #16 // 16-byte Folded Reload
+; CHECK-GI-NEXT:    ldp q0, q1, [sp], #32
 ; CHECK-GI-NEXT:    ret
 entry:
   %d = insertelement <8 x i32> %a, i32 %b, i32 %c
@@ -1223,28 +1167,20 @@ define <3 x i64> @insert_v3i64_c(<3 x i64> %a, i64 %b, i32 %c) {
 ;
 ; CHECK-GI-LABEL: insert_v3i64_c:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    stp x29, x30, [sp, #-16]! // 16-byte Folded Spill
-; CHECK-GI-NEXT:    sub x9, sp, #48
-; CHECK-GI-NEXT:    mov x29, sp
-; CHECK-GI-NEXT:    and sp, x9, #0xffffffffffffffe0
-; CHECK-GI-NEXT:    .cfi_def_cfa w29, 16
-; CHECK-GI-NEXT:    .cfi_offset w30, -8
-; CHECK-GI-NEXT:    .cfi_offset w29, -16
 ; CHECK-GI-NEXT:    // kill: def $d0 killed $d0 def $q0
 ; CHECK-GI-NEXT:    // kill: def $d1 killed $d1 def $q1
-; CHECK-GI-NEXT:    mov w8, w1
-; CHECK-GI-NEXT:    mov x9, sp
 ; CHECK-GI-NEXT:    // kill: def $d2 killed $d2 def $q2
+; CHECK-GI-NEXT:    mov w8, w1
 ; CHECK-GI-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-GI-NEXT:    stp q0, q2, [sp, #-32]!
+; CHECK-GI-NEXT:    .cfi_def_cfa_offset 32
+; CHECK-GI-NEXT:    mov x9, sp
 ; CHECK-GI-NEXT:    and x8, x8, #0x3
-; CHECK-GI-NEXT:    stp q0, q2, [sp]
 ; CHECK-GI-NEXT:    str x0, [x9, x8, lsl #3]
-; CHECK-GI-NEXT:    ldp q0, q2, [sp]
-; CHECK-GI-NEXT:    // kill: def $d2 killed $d2 killed $q2
+; CHECK-GI-NEXT:    ldp q0, q2, [sp], #32
 ; CHECK-GI-NEXT:    mov d1, v0.d[1]
 ; CHECK-GI-NEXT:    // kill: def $d0 killed $d0 killed $q0
-; CHECK-GI-NEXT:    mov sp, x29
-; CHECK-GI-NEXT:    ldp x29, x30, [sp], #16 // 16-byte Folded Reload
+; CHECK-GI-NEXT:    // kill: def $d2 killed $d2 killed $q2
 ; CHECK-GI-NEXT:    ret
 entry:
   %d = insertelement <3 x i64> %a, i64 %b, i32 %c
@@ -1285,21 +1221,13 @@ define <4 x i64> @insert_v4i64_c(<4 x i64> %a, i64 %b, i32 %c) {
 ;
 ; CHECK-GI-LABEL: insert_v4i64_c:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    stp x29, x30, [sp, #-16]! // 16-byte Folded Spill
-; CHECK-GI-NEXT:    sub x9, sp, #48
-; CHECK-GI-NEXT:    mov x29, sp
-; CHECK-GI-NEXT:    and sp, x9, #0xffffffffffffffe0
-; CHECK-GI-NEXT:    .cfi_def_cfa w29, 16
-; CHECK-GI-NEXT:    .cfi_offset w30, -8
-; CHECK-GI-NEXT:    .cfi_offset w29, -16
+; CHECK-GI-NEXT:    stp q0, q1, [sp, #-32]!
+; CHECK-GI-NEXT:    .cfi_def_cfa_offset 32
 ; CHECK-GI-NEXT:    mov w8, w1
 ; CHECK-GI-NEXT:    mov x9, sp
-; CHECK-GI-NEXT:    stp q0, q1, [sp]
 ; CHECK-GI-NEXT:    and x8, x8, #0x3
 ; CHECK-GI-NEXT:    str x0, [x9, x8, lsl #3]
-; CHECK-GI-NEXT:    ldp q0, q1, [sp]
-; CHECK-GI-NEXT:    mov sp, x29
-; CHECK-GI-NEXT:    ldp x29, x30, [sp], #16 // 16-byte Folded Reload
+; CHECK-GI-NEXT:    ldp q0, q1, [sp], #32
 ; CHECK-GI-NEXT:    ret
 entry:
   %d = insertelement <4 x i64> %a, i64 %b, i32 %c
@@ -1376,13 +1304,6 @@ define <2 x i128> @insert_v2i128_c(<2 x i128> %a, i128 %b, i32 %c) {
 ;
 ; CHECK-GI-LABEL: insert_v2i128_c:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    stp x29, x30, [sp, #-16]! // 16-byte Folded Spill
-; CHECK-GI-NEXT:    sub x9, sp, #48
-; CHECK-GI-NEXT:    mov x29, sp
-; CHECK-GI-NEXT:    and sp, x9, #0xffffffffffffffe0
-; CHECK-GI-NEXT:    .cfi_def_cfa w29, 16
-; CHECK-GI-NEXT:    .cfi_offset w30, -8
-; CHECK-GI-NEXT:    .cfi_offset w29, -16
 ; CHECK-GI-NEXT:    adds x8, x0, x0
 ; CHECK-GI-NEXT:    mov v2.d[0], x4
 ; CHECK-GI-NEXT:    adc x9, x1, x1
@@ -1392,21 +1313,20 @@ define <2 x i128> @insert_v2i128_c(<2 x i128> %a, i128 %b, i32 %c) {
 ; CHECK-GI-NEXT:    adc x8, x3, x3
 ; CHECK-GI-NEXT:    mov v2.d[1], x5
 ; CHECK-GI-NEXT:    mov v0.d[1], x9
-; CHECK-GI-NEXT:    mov x9, sp
 ; CHECK-GI-NEXT:    mov v1.d[1], x8
 ; CHECK-GI-NEXT:    mov w8, w6
+; CHECK-GI-NEXT:    stp q0, q1, [sp, #-32]!
+; CHECK-GI-NEXT:    .cfi_def_cfa_offset 32
+; CHECK-GI-NEXT:    mov x9, sp
 ; CHECK-GI-NEXT:    and x8, x8, #0x1
-; CHECK-GI-NEXT:    stp q0, q1, [sp]
 ; CHECK-GI-NEXT:    str q2, [x9, x8, lsl #4]
-; CHECK-GI-NEXT:    ldp q0, q1, [sp]
+; CHECK-GI-NEXT:    ldp q0, q1, [sp], #32
 ; CHECK-GI-NEXT:    mov d2, v0.d[1]
 ; CHECK-GI-NEXT:    mov d3, v1.d[1]
 ; CHECK-GI-NEXT:    fmov x0, d0
 ; CHECK-GI-NEXT:    fmov x2, d1
 ; CHECK-GI-NEXT:    fmov x1, d2
 ; CHECK-GI-NEXT:    fmov x3, d3
-; CHECK-GI-NEXT:    mov sp, x29
-; CHECK-GI-NEXT:    ldp x29, x30, [sp], #16 // 16-byte Folded Reload
 ; CHECK-GI-NEXT:    ret
 entry:
   %aa = add <2 x i128> %a, %a
@@ -1522,34 +1442,29 @@ define <2 x fp128> @insert_v2fp128_c(<2 x fp128> %a, fp128 %b, i32 %c) {
 ;
 ; CHECK-GI-LABEL: insert_v2fp128_c:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    stp x29, x30, [sp, #-32]! // 16-byte Folded Spill
-; CHECK-GI-NEXT:    sub x9, sp, #96
-; CHECK-GI-NEXT:    str x19, [sp, #16] // 8-byte Spill
-; CHECK-GI-NEXT:    mov x29, sp
-; CHECK-GI-NEXT:    and sp, x9, #0xffffffffffffffe0
-; CHECK-GI-NEXT:    .cfi_def_cfa w29, 32
-; CHECK-GI-NEXT:    .cfi_offset w19, -16
-; CHECK-GI-NEXT:    .cfi_offset w30, -24
-; CHECK-GI-NEXT:    .cfi_offset w29, -32
-; CHECK-GI-NEXT:    stp q1, q2, [sp, #32] // 32-byte Folded Spill
+; CHECK-GI-NEXT:    sub sp, sp, #96
+; CHECK-GI-NEXT:    stp x30, x19, [sp, #80] // 16-byte Folded Spill
+; CHECK-GI-NEXT:    .cfi_def_cfa_offset 96
+; CHECK-GI-NEXT:    .cfi_offset w19, -8
+; CHECK-GI-NEXT:    .cfi_offset w30, -16
+; CHECK-GI-NEXT:    stp q1, q2, [sp, #16] // 32-byte Folded Spill
 ; CHECK-GI-NEXT:    mov v1.16b, v0.16b
 ; CHECK-GI-NEXT:    mov w19, w0
 ; CHECK-GI-NEXT:    bl __addtf3
-; CHECK-GI-NEXT:    str q0, [sp, #16] // 16-byte Spill
-; CHECK-GI-NEXT:    ldr q0, [sp, #32] // 16-byte Reload
+; CHECK-GI-NEXT:    str q0, [sp] // 16-byte Spill
+; CHECK-GI-NEXT:    ldr q0, [sp, #16] // 16-byte Reload
 ; CHECK-GI-NEXT:    mov v1.16b, v0.16b
 ; CHECK-GI-NEXT:    bl __addtf3
-; CHECK-GI-NEXT:    ldr q1, [sp, #16] // 16-byte Reload
+; CHECK-GI-NEXT:    ldr q1, [sp] // 16-byte Reload
 ; CHECK-GI-NEXT:    mov w8, w19
-; CHECK-GI-NEXT:    add x9, sp, #64
+; CHECK-GI-NEXT:    add x9, sp, #48
 ; CHECK-GI-NEXT:    and x8, x8, #0x1
-; CHECK-GI-NEXT:    stp q1, q0, [sp, #64]
-; CHECK-GI-NEXT:    ldr q0, [sp, #48] // 16-byte Reload
+; CHECK-GI-NEXT:    stp q1, q0, [sp, #48]
+; CHECK-GI-NEXT:    ldr q0, [sp, #32] // 16-byte Reload
 ; CHECK-GI-NEXT:    str q0, [x9, x8, lsl #4]
-; CHECK-GI-NEXT:    ldp q0, q1, [sp, #64]
-; CHECK-GI-NEXT:    mov sp, x29
-; CHECK-GI-NEXT:    ldr x19, [sp, #16] // 8-byte Reload
-; CHECK-GI-NEXT:    ldp x29, x30, [sp], #32 // 16-byte Folded Reload
+; CHECK-GI-NEXT:    ldp q0, q1, [sp, #48]
+; CHECK-GI-NEXT:    ldp x30, x19, [sp, #80] // 16-byte Folded Reload
+; CHECK-GI-NEXT:    add sp, sp, #96
 ; CHECK-GI-NEXT:    ret
 entry:
   %aa = fadd <2 x fp128> %a, %a
@@ -1643,24 +1558,17 @@ define double @extract_v3f64_c(<3 x double> %a, i32 %c) {
 ;
 ; CHECK-GI-LABEL: extract_v3f64_c:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    stp x29, x30, [sp, #-16]! // 16-byte Folded Spill
-; CHECK-GI-NEXT:    sub x9, sp, #48
-; CHECK-GI-NEXT:    mov x29, sp
-; CHECK-GI-NEXT:    and sp, x9, #0xffffffffffffffe0
-; CHECK-GI-NEXT:    .cfi_def_cfa w29, 16
-; CHECK-GI-NEXT:    .cfi_offset w30, -8
-; CHECK-GI-NEXT:    .cfi_offset w29, -16
 ; CHECK-GI-NEXT:    // kill: def $d0 killed $d0 def $q0
 ; CHECK-GI-NEXT:    // kill: def $d1 killed $d1 def $q1
-; CHECK-GI-NEXT:    mov w8, w0
 ; CHECK-GI-NEXT:    // kill: def $d2 killed $d2 def $q2
-; CHECK-GI-NEXT:    mov x9, sp
+; CHECK-GI-NEXT:    mov w8, w0
 ; CHECK-GI-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-GI-NEXT:    stp q0, q2, [sp, #-32]!
+; CHECK-GI-NEXT:    .cfi_def_cfa_offset 32
+; CHECK-GI-NEXT:    mov x9, sp
 ; CHECK-GI-NEXT:    and x8, x8, #0x3
-; CHECK-GI-NEXT:    stp q0, q2, [sp]
 ; CHECK-GI-NEXT:    ldr d0, [x9, x8, lsl #3]
-; CHECK-GI-NEXT:    mov sp, x29
-; CHECK-GI-NEXT:    ldp x29, x30, [sp], #16 // 16-byte Folded Reload
+; CHECK-GI-NEXT:    add sp, sp, #32
 ; CHECK-GI-NEXT:    ret
 entry:
   %d = extractelement <3 x double> %a, i32 %c
@@ -1702,20 +1610,13 @@ define double @extract_v4f64_c(<4 x double> %a, i32 %c) {
 ;
 ; CHECK-GI-LABEL: extract_v4f64_c:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    stp x29, x30, [sp, #-16]! // 16-byte Folded Spill
-; CHECK-GI-NEXT:    sub x9, sp, #48
-; CHECK-GI-NEXT:    mov x29, sp
-; CHECK-GI-NEXT:    and sp, x9, #0xffffffffffffffe0
-; CHECK-GI-NEXT:    .cfi_def_cfa w29, 16
-; CHECK-GI-NEXT:    .cfi_offset w30, -8
-; CHECK-GI-NEXT:    .cfi_offset w29, -16
+; CHECK-GI-NEXT:    stp q0, q1, [sp, #-32]!
+; CHECK-GI-NEXT:    .cfi_def_cfa_offset 32
 ; CHECK-GI-NEXT:    mov w8, w0
-; CHECK-GI-NEXT:    stp q0, q1, [sp]
 ; CHECK-GI-NEXT:    mov x9, sp
 ; CHECK-GI-NEXT:    and x8, x8, #0x3
 ; CHECK-GI-NEXT:    ldr d0, [x9, x8, lsl #3]
-; CHECK-GI-NEXT:    mov sp, x29
-; CHECK-GI-NEXT:    ldp x29, x30, [sp], #16 // 16-byte Folded Reload
+; CHECK-GI-NEXT:    add sp, sp, #32
 ; CHECK-GI-NEXT:    ret
 entry:
   %d = extractelement <4 x double> %a, i32 %c
@@ -1910,20 +1811,13 @@ define float @extract_v8f32_c(<8 x float> %a, i32 %c) {
 ;
 ; CHECK-GI-LABEL: extract_v8f32_c:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    stp x29, x30, [sp, #-16]! // 16-byte Folded Spill
-; CHECK-GI-NEXT:    sub x9, sp, #48
-; CHECK-GI-NEXT:    mov x29, sp
-; CHECK-GI-NEXT:    and sp, x9, #0xffffffffffffffe0
-; CHECK-GI-NEXT:    .cfi_def_cfa w29, 16
-; CHECK-GI-NEXT:    .cfi_offset w30, -8
-; CHECK-GI-NEXT:    .cfi_offset w29, -16
+; CHECK-GI-NEXT:    stp q0, q1, [sp, #-32]!
+; CHECK-GI-NEXT:    .cfi_def_cfa_offset 32
 ; CHECK-GI-NEXT:    mov w8, w0
-; CHECK-GI-NEXT:    stp q0, q1, [sp]
 ; CHECK-GI-NEXT:    mov x9, sp
 ; CHECK-GI-NEXT:    and x8, x8, #0x7
 ; CHECK-GI-NEXT:    ldr s0, [x9, x8, lsl #2]
-; CHECK-GI-NEXT:    mov sp, x29
-; CHECK-GI-NEXT:    ldp x29, x30, [sp], #16 // 16-byte Folded Reload
+; CHECK-GI-NEXT:    add sp, sp, #32
 ; CHECK-GI-NEXT:    ret
 entry:
   %d = extractelement <8 x float> %a, i32 %c
@@ -2069,20 +1963,13 @@ define half @extract_v16f16_c(<16 x half> %a, i32 %c) {
 ;
 ; CHECK-GI-LABEL: extract_v16f16_c:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    stp x29, x30, [sp, #-16]! // 16-byte Folded Spill
-; CHECK-GI-NEXT:    sub x9, sp, #48
-; CHECK-GI-NEXT:    mov x29, sp
-; CHECK-GI-NEXT:    and sp, x9, #0xffffffffffffffe0
-; CHECK-GI-NEXT:    .cfi_def_cfa w29, 16
-; CHECK-GI-NEXT:    .cfi_offset w30, -8
-; CHECK-GI-NEXT:    .cfi_offset w29, -16
+; CHECK-GI-NEXT:    stp q0, q1, [sp, #-32]!
+; CHECK-GI-NEXT:    .cfi_def_cfa_offset 32
 ; CHECK-GI-NEXT:    mov w8, w0
-; CHECK-GI-NEXT:    stp q0, q1, [sp]
 ; CHECK-GI-NEXT:    mov x9, sp
 ; CHECK-GI-NEXT:    and x8, x8, #0xf
 ; CHECK-GI-NEXT:    ldr h0, [x9, x8, lsl #1]
-; CHECK-GI-NEXT:    mov sp, x29
-; CHECK-GI-NEXT:    ldp x29, x30, [sp], #16 // 16-byte Folded Reload
+; CHECK-GI-NEXT:    add sp, sp, #32
 ; CHECK-GI-NEXT:    ret
 entry:
   %d = extractelement <16 x half> %a, i32 %c
@@ -2223,20 +2110,13 @@ define i8 @extract_v32i8_c(<32 x i8> %a, i32 %c) {
 ;
 ; CHECK-GI-LABEL: extract_v32i8_c:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    stp x29, x30, [sp, #-16]! // 16-byte Folded Spill
-; CHECK-GI-NEXT:    sub x9, sp, #48
-; CHECK-GI-NEXT:    mov x29, sp
-; CHECK-GI-NEXT:    and sp, x9, #0xffffffffffffffe0
-; CHECK-GI-NEXT:    .cfi_def_cfa w29, 16
-; CHECK-GI-NEXT:    .cfi_offset w30, -8
-; CHECK-GI-NEXT:    .cfi_offset w29, -16
+; CHECK-GI-NEXT:    stp q0, q1, [sp, #-32]!
+; CHECK-GI-NEXT:    .cfi_def_cfa_offset 32
 ; CHECK-GI-NEXT:    mov w8, w0
-; CHECK-GI-NEXT:    stp q0, q1, [sp]
 ; CHECK-GI-NEXT:    mov x9, sp
 ; CHECK-GI-NEXT:    and x8, x8, #0x1f
 ; CHECK-GI-NEXT:    ldrb w0, [x9, x8]
-; CHECK-GI-NEXT:    mov sp, x29
-; CHECK-GI-NEXT:    ldp x29, x30, [sp], #16 // 16-byte Folded Reload
+; CHECK-GI-NEXT:    add sp, sp, #32
 ; CHECK-GI-NEXT:    ret
 entry:
   %d = extractelement <32 x i8> %a, i32 %c
@@ -2377,20 +2257,13 @@ define i16 @extract_v16i16_c(<16 x i16> %a, i32 %c) {
 ;
 ; CHECK-GI-LABEL: extract_v16i16_c:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    stp x29, x30, [sp, #-16]! // 16-byte Folded Spill
-; CHECK-GI-NEXT:    sub x9, sp, #48
-; CHECK-GI-NEXT:    mov x29, sp
-; CHECK-GI-NEXT:    and sp, x9, #0xffffffffffffffe0
-; CHECK-GI-NEXT:    .cfi_def_cfa w29, 16
-; CHECK-GI-NEXT:    .cfi_offset w30, -8
-; CHECK-GI-NEXT:    .cfi_offset w29, -16
+; CHECK-GI-NEXT:    stp q0, q1, [sp, #-32]!
+; CHECK-GI-NEXT:    .cfi_def_cfa_offset 32
 ; CHECK-GI-NEXT:    mov w8, w0
-; CHECK-GI-NEXT:    stp q0, q1, [sp]
 ; CHECK-GI-NEXT:    mov x9, sp
 ; CHECK-GI-NEXT:    and x8, x8, #0xf
 ; CHECK-GI-NEXT:    ldrh w0, [x9, x8, lsl #1]
-; CHECK-GI-NEXT:    mov sp, x29
-; CHECK-GI-NEXT:    ldp x29, x30, [sp], #16 // 16-byte Folded Reload
+; CHECK-GI-NEXT:    add sp, sp, #32
 ; CHECK-GI-NEXT:    ret
 entry:
   %d = extractelement <16 x i16> %a, i32 %c
@@ -2610,20 +2483,13 @@ define i32 @extract_v8i32_c(<8 x i32> %a, i32 %c) {
 ;
 ; CHECK-GI-LABEL: extract_v8i32_c:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    stp x29, x30, [sp, #-16]! // 16-byte Folded Spill
-; CHECK-GI-NEXT:    sub x9, sp, #48
-; CHECK-GI-NEXT:    mov x29, sp
-; CHECK-GI-NEXT:    and sp, x9, #0xffffffffffffffe0
-; CHECK-GI-NEXT:    .cfi_def_cfa w29, 16
-; CHECK-GI-NEXT:    .cfi_offset w30, -8
-; CHECK-GI-NEXT:    .cfi_offset w29, -16
+; CHECK-GI-NEXT:    stp q0, q1, [sp, #-32]!
+; CHECK-GI-NEXT:    .cfi_def_cfa_offset 32
 ; CHECK-GI-NEXT:    mov w8, w0
-; CHECK-GI-NEXT:    stp q0, q1, [sp]
 ; CHECK-GI-NEXT:    mov x9, sp
 ; CHECK-GI-NEXT:    and x8, x8, #0x7
 ; CHECK-GI-NEXT:    ldr w0, [x9, x8, lsl #2]
-; CHECK-GI-NEXT:    mov sp, x29
-; CHECK-GI-NEXT:    ldp x29, x30, [sp], #16 // 16-byte Folded Reload
+; CHECK-GI-NEXT:    add sp, sp, #32
 ; CHECK-GI-NEXT:    ret
 entry:
   %d = extractelement <8 x i32> %a, i32 %c
@@ -2735,24 +2601,17 @@ define i64 @extract_v3i64_c(<3 x i64> %a, i32 %c) {
 ;
 ; CHECK-GI-LABEL: extract_v3i64_c:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    stp x29, x30, [sp, #-16]! // 16-byte Folded Spill
-; CHECK-GI-NEXT:    sub x9, sp, #48
-; CHECK-GI-NEXT:    mov x29, sp
-; CHECK-GI-NEXT:    and sp, x9, #0xffffffffffffffe0
-; CHECK-GI-NEXT:    .cfi_def_cfa w29, 16
-; CHECK-GI-NEXT:    .cfi_offset w30, -8
-; CHECK-GI-NEXT:    .cfi_offset w29, -16
 ; CHECK-GI-NEXT:    // kill: def $d0 killed $d0 def $q0
 ; CHECK-GI-NEXT:    // kill: def $d1 killed $d1 def $q1
-; CHECK-GI-NEXT:    mov w8, w0
 ; CHECK-GI-NEXT:    // kill: def $d2 killed $d2 def $q2
-; CHECK-GI-NEXT:    mov x9, sp
+; CHECK-GI-NEXT:    mov w8, w0
 ; CHECK-GI-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-GI-NEXT:    stp q0, q2, [sp, #-32]!
+; CHECK-GI-NEXT:    .cfi_def_cfa_offset 32
+; CHECK-GI-NEXT:    mov x9, sp
 ; CHECK-GI-NEXT:    and x8, x8, #0x3
-; CHECK-GI-NEXT:    stp q0, q2, [sp]
 ; CHECK-GI-NEXT:    ldr x0, [x9, x8, lsl #3]
-; CHECK-GI-NEXT:    mov sp, x29
-; CHECK-GI-NEXT:    ldp x29, x30, [sp], #16 // 16-byte Folded Reload
+; CHECK-GI-NEXT:    add sp, sp, #32
 ; CHECK-GI-NEXT:    ret
 entry:
   %d = extractelement <3 x i64> %a, i32 %c
@@ -2793,20 +2652,13 @@ define i64 @extract_v4i64_c(<4 x i64> %a, i32 %c) {
 ;
 ; CHECK-GI-LABEL: extract_v4i64_c:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    stp x29, x30, [sp, #-16]! // 16-byte Folded Spill
-; CHECK-GI-NEXT:    sub x9, sp, #48
-; CHECK-GI-NEXT:    mov x29, sp
-; CHECK-GI-NEXT:    and sp, x9, #0xffffffffffffffe0
-; CHECK-GI-NEXT:    .cfi_def_cfa w29, 16
-; CHECK-GI-NEXT:    .cfi_offset w30, -8
-; CHECK-GI-NEXT:    .cfi_offset w29, -16
+; CHECK-GI-NEXT:    stp q0, q1, [sp, #-32]!
+; CHECK-GI-NEXT:    .cfi_def_cfa_offset 32
 ; CHECK-GI-NEXT:    mov w8, w0
-; CHECK-GI-NEXT:    stp q0, q1, [sp]
 ; CHECK-GI-NEXT:    mov x9, sp
 ; CHECK-GI-NEXT:    and x8, x8, #0x3
 ; CHECK-GI-NEXT:    ldr x0, [x9, x8, lsl #3]
-; CHECK-GI-NEXT:    mov sp, x29
-; CHECK-GI-NEXT:    ldp x29, x30, [sp], #16 // 16-byte Folded Reload
+; CHECK-GI-NEXT:    add sp, sp, #32
 ; CHECK-GI-NEXT:    ret
 entry:
   %d = extractelement <4 x i64> %a, i32 %c
@@ -2866,13 +2718,6 @@ define i128 @extract_v2i128_c(<2 x i128> %a, i32 %c) {
 ;
 ; CHECK-GI-LABEL: extract_v2i128_c:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    stp x29, x30, [sp, #-16]! // 16-byte Folded Spill
-; CHECK-GI-NEXT:    sub x9, sp, #48
-; CHECK-GI-NEXT:    mov x29, sp
-; CHECK-GI-NEXT:    and sp, x9, #0xffffffffffffffe0
-; CHECK-GI-NEXT:    .cfi_def_cfa w29, 16
-; CHECK-GI-NEXT:    .cfi_offset w30, -8
-; CHECK-GI-NEXT:    .cfi_offset w29, -16
 ; CHECK-GI-NEXT:    adds x8, x0, x0
 ; CHECK-GI-NEXT:    adc x9, x1, x1
 ; CHECK-GI-NEXT:    mov v0.d[0], x8
@@ -2880,17 +2725,17 @@ define i128 @extract_v2i128_c(<2 x i128> %a, i32 %c) {
 ; CHECK-GI-NEXT:    mov v1.d[0], x8
 ; CHECK-GI-NEXT:    adc x8, x3, x3
 ; CHECK-GI-NEXT:    mov v0.d[1], x9
-; CHECK-GI-NEXT:    mov x9, sp
 ; CHECK-GI-NEXT:    mov v1.d[1], x8
 ; CHECK-GI-NEXT:    mov w8, w4
+; CHECK-GI-NEXT:    stp q0, q1, [sp, #-32]!
+; CHECK-GI-NEXT:    .cfi_def_cfa_offset 32
+; CHECK-GI-NEXT:    mov x9, sp
 ; CHECK-GI-NEXT:    and x8, x8, #0x1
-; CHECK-GI-NEXT:    stp q0, q1, [sp]
 ; CHECK-GI-NEXT:    ldr q0, [x9, x8, lsl #4]
 ; CHECK-GI-NEXT:    mov d1, v0.d[1]
 ; CHECK-GI-NEXT:    fmov x0, d0
 ; CHECK-GI-NEXT:    fmov x1, d1
-; CHECK-GI-NEXT:    mov sp, x29
-; CHECK-GI-NEXT:    ldp x29, x30, [sp], #16 // 16-byte Folded Reload
+; CHECK-GI-NEXT:    add sp, sp, #32
 ; CHECK-GI-NEXT:    ret
 entry:
   %b = add <2 x i128> %a, %a
@@ -2931,20 +2776,13 @@ define fp128 @extract_v2fp128_c(<2 x fp128> %a, i32 %c) {
 ;
 ; CHECK-GI-LABEL: extract_v2fp128_c:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    stp x29, x30, [sp, #-16]! // 16-byte Folded Spill
-; CHECK-GI-NEXT:    sub x9, sp, #48
-; CHECK-GI-NEXT:    mov x29, sp
-; CHECK-GI-NEXT:    and sp, x9, #0xffffffffffffffe0
-; CHECK-GI-NEXT:    .cfi_def_cfa w29, 16
-; CHECK-GI-NEXT:    .cfi_offset w30, -8
-; CHECK-GI-NEXT:    .cfi_offset w29, -16
+; CHECK-GI-NEXT:    stp q0, q1, [sp, #-32]!
+; CHECK-GI-NEXT:    .cfi_def_cfa_offset 32
 ; CHECK-GI-NEXT:    mov w8, w0
-; CHECK-GI-NEXT:    stp q0, q1, [sp]
 ; CHECK-GI-NEXT:    mov x9, sp
 ; CHECK-GI-NEXT:    and x8, x8, #0x1
 ; CHECK-GI-NEXT:    ldr q0, [x9, x8, lsl #4]
-; CHECK-GI-NEXT:    mov sp, x29
-; CHECK-GI-NEXT:    ldp x29, x30, [sp], #16 // 16-byte Folded Reload
+; CHECK-GI-NEXT:    add sp, sp, #32
 ; CHECK-GI-NEXT:    ret
 entry:
   %d = extractelement <2 x fp128> %a, i32 %c
