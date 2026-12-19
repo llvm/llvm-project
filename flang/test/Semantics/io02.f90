@@ -12,7 +12,8 @@
   close(unit=unit11, err=9, iomsg=msg, iostat=stat1)
   close(12, status='Keep')
 
-  close(iostat=stat8, 11) ! nonstandard
+  !ERROR: A unit without UNIT= must be the first specifier
+  close(iostat=stat8, 11)
 
   !ERROR: CLOSE statement must have a UNIT number specifier
   close(iostat=stat1)
