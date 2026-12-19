@@ -15,6 +15,7 @@
 #include "AMDGPUELFStreamer.h"
 #include "AMDGPUInstPrinter.h"
 #include "AMDGPUMCAsmInfo.h"
+#include "AMDGPUMCOptions.h"
 #include "AMDGPUTargetStreamer.h"
 #include "R600InstPrinter.h"
 #include "R600MCTargetDesc.h"
@@ -31,6 +32,7 @@
 #include "llvm/MC/MCStreamer.h"
 #include "llvm/MC/MCSubtargetInfo.h"
 #include "llvm/MC/TargetRegistry.h"
+#include "llvm/Option/LibraryOptions.h"
 #include "llvm/Support/Compiler.h"
 
 using namespace llvm;
@@ -52,6 +54,9 @@ using namespace llvm;
 
 #define GET_REGINFO_MC_DESC
 #include "R600GenRegisterInfo.inc"
+
+#define OPTIONS_STRUCT_DEFS
+#include "AMDGPUMCOptions.inc"
 
 static MCInstrInfo *createAMDGPUMCInstrInfo() {
   MCInstrInfo *X = new MCInstrInfo();
@@ -213,6 +218,7 @@ static MCInstrAnalysis *createAMDGPUMCInstrAnalysis(const MCInstrInfo *Info) {
 
 extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void
 LLVMInitializeAMDGPUTargetMC() {
+  static opt::RegisterLibraryOptions<AMDGPUMCOptions> O;
 
   TargetRegistry::RegisterMCInstrInfo(getTheGCNTarget(), createAMDGPUMCInstrInfo);
   TargetRegistry::RegisterMCInstrInfo(getTheGCNLegacyTarget(),
