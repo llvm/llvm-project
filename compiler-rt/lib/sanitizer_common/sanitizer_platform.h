@@ -217,10 +217,16 @@
 #    define SANITIZER_MIPS32 1
 #    define SANITIZER_MIPS64 0
 #  endif
+#  if defined(_ABIN32) && _MIPS_SIM == _ABIN32
+#    define SANITIZER_MIPS_N32 1
+#  else
+#    define SANITIZER_MIPS_N32 0
+#  endif
 #else
 #  define SANITIZER_MIPS 0
 #  define SANITIZER_MIPS32 0
 #  define SANITIZER_MIPS64 0
+#  define SANITIZER_MIPS_N32 0
 #endif
 
 #if defined(__s390__)
