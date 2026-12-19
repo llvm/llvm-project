@@ -553,14 +553,66 @@ define i1 @offset_larger_than_stride(i32 %idx) {
 
 define i1 @load_size_larger_stride(i32 %idx) {
 ; CHECK-LABEL: @load_size_larger_stride(
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr @g_i16_1, i32 [[IDX:%.*]]
-; CHECK-NEXT:    [[LOAD:%.*]] = load i16, ptr [[GEP]], align 2
-; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i16 [[LOAD]], 0
+; CHECK-NEXT:    [[TMP1:%.*]] = lshr i32 25057, [[IDX:%.*]]
+; CHECK-NEXT:    [[CMP:%.*]] = trunc i32 [[TMP1]] to i1
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %gep = getelementptr i8, ptr @g_i16_1, i32 %idx
   %load = load i16, ptr %gep
   %cmp = icmp eq i16 %load, 0
+  ret i1 %cmp
+}
+
+define i1 @load_size_larger_stride_inbounds(i32 %idx) {
+; CHECK-LABEL: @load_size_larger_stride_inbounds(
+; CHECK-NEXT:    [[TMP1:%.*]] = lshr i32 25057, [[IDX:%.*]]
+; CHECK-NEXT:    [[CMP:%.*]] = trunc i32 [[TMP1]] to i1
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %gep = getelementptr inbounds i8, ptr @g_i16_1, i32 %idx
+  %load = load i16, ptr %gep
+  %cmp = icmp eq i16 %load, 0
+  ret i1 %cmp
+}
+
+; Stride 2 without nusw/nuw, so the index needs to be masked.
+define i1 @load_size_larger_stride_masked(i32 %idx) {
+; CHECK-LABEL: @load_size_larger_stride_masked(
+; CHECK-NEXT:    [[TMP1:%.*]] = and i32 [[IDX:%.*]], 2147483647
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[TMP1]], 3
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %gep = getelementptr i16, ptr @g_i16_1, i32 %idx
+  %load = load i32, ptr %gep
+  %cmp = icmp eq i32 %load, 0
+  ret i1 %cmp
+}
+
+@g_i8_2 = internal constant [2 x i8] c"\01\02"
+
+; The only element starts in bounds but ends past the end of the global, so the
+; load is always UB.
+define i1 @load_first_element_partially_out_of_bounds(i32 %idx) {
+; CHECK-LABEL: @load_first_element_partially_out_of_bounds(
+; CHECK-NEXT:    ret i1 false
+;
+  %gep = getelementptr [4 x i8], ptr @g_i8_2, i32 %idx, i32 1
+  %load = load i16, ptr %gep
+  %cmp = icmp eq i16 %load, 2
+  ret i1 %cmp
+}
+
+@g_i16_3 = internal constant [3 x i16] [i16 1, i16 0, i16 7]
+
+; The element at offset 4 starts in bounds but ends past the end of the global,
+; so it can't be loaded.
+define i1 @load_last_element_partially_out_of_bounds(i32 %idx) {
+; CHECK-LABEL: @load_last_element_partially_out_of_bounds(
+; CHECK-NEXT:    ret i1 false
+;
+  %gep = getelementptr [4 x i8], ptr @g_i16_3, i32 %idx
+  %load = load i32, ptr %gep
+  %cmp = icmp eq i32 %load, 7
   ret i1 %cmp
 }
 
@@ -598,9 +650,9 @@ define i1 @cmp_diff_load_constant_array_messy0(i32 %x){
 ; Load size larger than store size currently not supported.
 define i1 @cmp_diff_load_constant_array_messy1(i32 %x){
 ; CHECK-LABEL: @cmp_diff_load_constant_array_messy1(
-; CHECK-NEXT:    [[ISOK_PTR:%.*]] = getelementptr i8, ptr @CG_MESSY, i32 [[X:%.*]]
-; CHECK-NEXT:    [[ISOK:%.*]] = load i16, ptr [[ISOK_PTR]], align 2
-; CHECK-NEXT:    [[COND:%.*]] = icmp slt i16 [[ISOK]], 5
+; CHECK-NEXT:    [[TMP1:%.*]] = zext nneg i32 [[X:%.*]] to i64
+; CHECK-NEXT:    [[TMP2:%.*]] = lshr i64 31800649703, [[TMP1]]
+; CHECK-NEXT:    [[COND:%.*]] = trunc i64 [[TMP2]] to i1
 ; CHECK-NEXT:    ret i1 [[COND]]
 ;
   %isOK_ptr = getelementptr i6, ptr @CG_MESSY, i32 %x
