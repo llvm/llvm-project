@@ -4,6 +4,7 @@ add_clang_unittest(LexTests
   HeaderSearchTest.cpp
   LexerTest.cpp
   LexHLSLRootSignatureTest.cpp
+  LiteralSupportTest.cpp
   ModuleDeclStateTest.cpp
   ModuleMapTest.cpp
   NoTrivialPPDirectiveTracerTest.cpp
