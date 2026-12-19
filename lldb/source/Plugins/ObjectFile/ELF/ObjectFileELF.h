@@ -522,17 +522,25 @@ private:
   /// symbol table is calculated by looking at the DT_HASH or DT_GNU_HASH
   /// values as the symbol count isn't stored in the .dynamic section.
   ///
+  /// \param[out] read_failed
+  ///     If not null, set to true if a read failed (e.g. unreadable memory),
+  ///     which can leave the number of symbols too small.
+  ///
   /// \return The bytes that represent the symbol table data from the .dynamic
   ///         section or section headers or \c std::nullopt if an error
   ///         occurred or if there is no dynamic symbol data available.
   std::optional<lldb_private::DataExtractor>
-  GetDynsymDataFromDynamic(uint32_t &num_symbols);
+  GetDynsymDataFromDynamic(uint32_t &num_symbols, bool *read_failed = nullptr);
 
-  /// Get the number of symbols from the DT_HASH dynamic entry.
-  std::optional<uint32_t> GetNumSymbolsFromDynamicHash();
+  /// Get the number of symbols from the DT_HASH dynamic entry. \a read_failed
+  /// is as for GetDynsymDataFromDynamic().
+  std::optional<uint32_t>
+  GetNumSymbolsFromDynamicHash(bool *read_failed = nullptr);
 
   /// Get the number of symbols from the DT_GNU_HASH dynamic entry.
-  std::optional<uint32_t> GetNumSymbolsFromDynamicGnuHash();
+  /// \a read_failed is as for GetDynsymDataFromDynamic().
+  std::optional<uint32_t>
+  GetNumSymbolsFromDynamicGnuHash(bool *read_failed = nullptr);
 };
 
 #endif // LLDB_SOURCE_PLUGINS_OBJECTFILE_ELF_OBJECTFILEELF_H
