@@ -15,6 +15,7 @@
 #include <bsm/audit.h>
 #include <bsm/audit_session.h>
 #include <cerrno>
+#include <charconv>
 #include <csignal>
 #include <libproc.h>
 #include <mach-o/loader.h>
@@ -171,18 +172,31 @@ static uint64_t decode_uint64(const char *p, int base, char **end = nullptr,
   return addr;
 }
 
-/// Attempts to parse a prefix of `number_str` as a uint64_t. If
-/// successful, the number is returned and the prefix is dropped from
-/// `number_str`.
-static std::optional<uint64_t> extract_u64(std::string_view &number_str) {
-  char *str_end = nullptr;
-  errno = 0;
-  uint64_t number = strtoull(number_str.data(), &str_end, 16);
-  if (errno != 0)
+/// Parses all of `str` as an unsigned number in `base`. Fails if `str` is
+/// empty, has a sign, prefix or trailing characters, or overflows.
+static std::optional<uint64_t> parse_u64(std::string_view str, int base) {
+  uint64_t value;
+  const char *end = str.data() + str.size();
+  auto [ptr, ec] = std::from_chars(str.data(), end, value, base);
+  if (ec != std::errc() || ptr != end)
     return std::nullopt;
-  assert(str_end);
-  number_str.remove_prefix(str_end - number_str.data());
-  return number;
+  return value;
+}
+
+/// Decodes `hex`, two hex characters per byte. Fails on an odd length or a
+/// non-hex character.
+static std::optional<std::string> parse_hex_bytes(std::string_view hex) {
+  if (hex.size() % 2 != 0)
+    return std::nullopt;
+  std::string bytes;
+  bytes.reserve(hex.size() / 2);
+  for (size_t i = 0; i < hex.size(); i += 2) {
+    int byte = decoded_hex_ascii_char(hex.data() + i);
+    if (byte == -1)
+      return std::nullopt;
+    bytes.push_back(byte);
+  }
+  return bytes;
 }
 
 static void append_hex_value(std::ostream &ostrm, const void *buf,
@@ -225,10 +239,13 @@ static bool starts_with(std::string_view str, std::string_view prefix) {
 }
 
 /// Splits `list_str` into multiple string_views separated by `,`.
+/// Empty fields are kept, so "a,,b," has four fields; "" has none.
 static std::vector<std::string_view>
 parse_comma_separated_list(std::string_view list_str) {
   std::vector<std::string_view> list;
-  while (!list_str.empty()) {
+  if (list_str.empty())
+    return list;
+  while (true) {
     auto pos = list_str.find(',');
     list.push_back(list_str.substr(0, pos));
     if (pos == list_str.npos)
@@ -1517,70 +1534,34 @@ rnb_err_t RNBRemote::HandlePacket_A(const char *p) {
     return HandlePacket_ILLFORMED(__FILE__, __LINE__, p,
                                   "Null packet for 'A' pkt");
   }
-  p++;
-  if (*p == '\0' || !isdigit(*p)) {
+
+  std::vector<std::string_view> fields = parse_comma_separated_list(p + 1);
+  if (fields.empty() || fields.size() % 3 != 0) {
     return HandlePacket_ILLFORMED(__FILE__, __LINE__, p,
-                                  "arglen not specified on 'A' pkt");
+                                  "wrong number of fields in 'A' pkt");
   }
 
-  /* I promise I don't modify it anywhere in this function.  strtoul()'s
-   2nd arg has to be non-const which makes it problematic to step
-   through the string easily.  */
-  char *buf = const_cast<char *>(p);
-
   RNBContext &ctx = Context();
-
-  while (*buf != '\0') {
-    unsigned long arglen, argnum;
-    std::string arg;
-    char *c;
-
-    errno = 0;
-    arglen = strtoul(buf, &c, 10);
-    if (errno != 0 && arglen == 0) {
+  for (size_t i = 0; i < fields.size(); i += 3) {
+    std::optional<uint64_t> arglen = parse_u64(fields[i], 10);
+    if (!arglen) {
       return HandlePacket_ILLFORMED(__FILE__, __LINE__, p,
                                     "arglen not a number on 'A' pkt");
     }
-    if (*c != ',') {
-      return HandlePacket_ILLFORMED(__FILE__, __LINE__, p,
-                                    "arglen not followed by comma on 'A' pkt");
-    }
-    buf = c + 1;
-
-    errno = 0;
-    argnum = strtoul(buf, &c, 10);
-    if (errno != 0 && argnum == 0) {
+    if (!parse_u64(fields[i + 1], 10)) {
       return HandlePacket_ILLFORMED(__FILE__, __LINE__, p,
                                     "argnum not a number on 'A' pkt");
     }
-    if (*c != ',') {
+    if (*arglen != fields[i + 2].size()) {
       return HandlePacket_ILLFORMED(__FILE__, __LINE__, p,
-                                    "arglen not followed by comma on 'A' pkt");
+                                    "arglen doesn't match arg on 'A' pkt");
     }
-    buf = c + 1;
-
-    c = buf;
-    buf = buf + arglen;
-    while (c < buf && *c != '\0' && c + 1 < buf && *(c + 1) != '\0') {
-      char smallbuf[3];
-      smallbuf[0] = *c;
-      smallbuf[1] = *(c + 1);
-      smallbuf[2] = '\0';
-
-      errno = 0;
-      int ch = static_cast<int>(strtoul(smallbuf, NULL, 16));
-      if (errno != 0 && ch == 0) {
-        return HandlePacket_ILLFORMED(__FILE__, __LINE__, p,
-                                      "non-hex char in arg on 'A' pkt");
-      }
-
-      arg.push_back(ch);
-      c += 2;
+    std::optional<std::string> arg = parse_hex_bytes(fields[i + 2]);
+    if (!arg) {
+      return HandlePacket_ILLFORMED(__FILE__, __LINE__, p,
+                                    "invalid hex arg on 'A' pkt");
     }
-
-    ctx.PushArgument(arg.c_str());
-    if (*buf == ',')
-      buf++;
+    ctx.PushArgument(arg->c_str());
   }
   SendPacket("OK");
 
@@ -3345,6 +3326,9 @@ rnb_err_t RNBRemote::HandlePacket_MultiMemRead(const char *p) {
   std::vector<std::string_view> numbers_list =
       parse_comma_separated_list(packet.substr(0, end_of_ranges_pos));
   packet.remove_prefix(end_of_ranges_pos + 1);
+  // A trailing comma before the ';' is accepted.
+  if (!numbers_list.empty() && numbers_list.back().empty())
+    numbers_list.pop_back();
 
   // Ranges are pairs, so the number of elements must be even.
   if (numbers_list.size() % 2 == 1)
@@ -3353,8 +3337,8 @@ rnb_err_t RNBRemote::HandlePacket_MultiMemRead(const char *p) {
         "MultiMemRead has an odd number of numbers for the ranges");
 
   for (unsigned idx = 0; idx < numbers_list.size(); idx += 2) {
-    std::optional<uint64_t> maybe_addr = extract_u64(numbers_list[idx]);
-    std::optional<uint64_t> maybe_length = extract_u64(numbers_list[idx + 1]);
+    std::optional<uint64_t> maybe_addr = parse_u64(numbers_list[idx], 16);
+    std::optional<uint64_t> maybe_length = parse_u64(numbers_list[idx + 1], 16);
     if (!maybe_addr || !maybe_length)
       return HandlePacket_ILLFORMED(__FILE__, __LINE__, packet.data(),
                                     "Invalid MultiMemRead range");
