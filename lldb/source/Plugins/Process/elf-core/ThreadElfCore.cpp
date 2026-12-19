@@ -6,19 +6,20 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "lldb/Target/ThreadRegisterContext.h"
+#include "lldb/Register/ARM32/FreeBSD.h"
+#include "lldb/Register/ARM32/Linux.h"
 #include "lldb/Target/StopInfo.h"
 #include "lldb/Target/Target.h"
+#include "lldb/Target/ThreadRegisterContext.h"
 #include "lldb/Target/UnixSignals.h"
 #include "lldb/Target/Unwind.h"
+#include "lldb/Utility/ArchSpec.h"
 #include "lldb/Utility/DataExtractor.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
 #include "lldb/Utility/ProcessInfo.h"
 
 #include "ProcessElfCore.h"
-#include "Register/Common/RegisterInfo_arm.h"
-#include "Register/Common/RegisterInfo_arm64.h"
 #include "Register/Common/RegisterInfo_ppc64.h"
 #include "Register/Common/RegisterInfo_ppc64le.h"
 #include "Register/FreeBSD/RegisterInfoFreeBSD_i386.h"
@@ -31,18 +32,19 @@
 #include "Register/NetBSD/RegisterInfoNetBSD_x86_64.h"
 #include "Register/OpenBSD/RegisterInfoOpenBSD_i386.h"
 #include "Register/OpenBSD/RegisterInfoOpenBSD_x86_64.h"
+#include "RegisterContextELFCore_powerpc.h"
+#include "RegisterContextLinuxCore_x86.h"
+#include "RegisterContextOpenBSDCore_powerpc.h"
 #include "RegisterContextELFCore_arm.h"
 #include "RegisterContextELFCore_arm64.h"
 #include "RegisterContextELFCore_loongarch64.h"
-#include "RegisterContextELFCore_powerpc.h"
 #include "RegisterContextELFCore_ppc64le.h"
 #include "RegisterContextELFCore_riscv32.h"
 #include "RegisterContextELFCore_riscv64.h"
 #include "RegisterContextELFCore_s390x.h"
 #include "RegisterContextELFCore_x86.h"
-#include "RegisterContextLinuxCore_x86.h"
-#include "RegisterContextOpenBSDCore_powerpc.h"
 #include "ThreadElfCore.h"
+#include "lldb/Register/ARM32/OpenBSD.h"
 
 #include <memory>
 
@@ -78,8 +80,6 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
   if (frame)
     concrete_frame_idx = frame->GetConcreteFrameIndex();
 
-  bool is_linux = false;
-  bool is_openbsd = false;
   if (concrete_frame_idx == 0) {
     if (m_thread_reg_ctx_sp)
       return m_thread_reg_ctx_sp;
@@ -87,12 +87,25 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
     ProcessElfCore *process = static_cast<ProcessElfCore *>(GetProcess().get());
     ArchSpec arch = process->GetArchitecture();
     RegisterInfoInterface *reg_interface = nullptr;
+    std::optional<RegisterLayout> model;
+    auto set_layout = [&](llvm::Expected<RegisterLayout> layout) {
+      if (!layout) {
+        LLDB_LOG_ERROR(log, layout.takeError(), "elf-core: {0}");
+        return false;
+      }
+      model.emplace(std::move(*layout));
+      return true;
+    };
 
     switch (arch.GetTriple().getOS()) {
     case llvm::Triple::FreeBSD: {
       switch (arch.GetMachine()) {
       case llvm::Triple::aarch64:
+        break;
       case llvm::Triple::arm:
+        if (!set_layout(
+                registers::arm32::freebsd::CreateLayout({arch.GetByteOrder()})))
+          return nullptr;
         break;
       case llvm::Triple::ppc:
         reg_interface = new RegisterInfoFreeBSD_powerpc32(arch);
@@ -130,9 +143,13 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
     }
 
     case llvm::Triple::Linux: {
-      is_linux = true;
       switch (arch.GetMachine()) {
       case llvm::Triple::aarch64:
+        break;
+      case llvm::Triple::arm:
+        if (!set_layout(
+                registers::arm32::linux_::CreateLayout({arch.GetByteOrder()})))
+          return nullptr;
         break;
       case llvm::Triple::ppc64le:
         reg_interface = new RegisterInfo_ppc64le(arch);
@@ -153,13 +170,16 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
     }
 
     case llvm::Triple::OpenBSD: {
-      is_openbsd = true;
       switch (arch.GetMachine()) {
-      case llvm::Triple::aarch64:
+      case llvm::Triple::arm:
+        if (!set_layout(registers::arm32::openbsd::CreateLayout()))
+          return nullptr;
         break;
       case llvm::Triple::ppc:
       case llvm::Triple::ppc64:
         reg_interface = new RegisterInfo_ppc64(arch);
+        break;
+      case llvm::Triple::aarch64:
         break;
       case llvm::Triple::x86:
         reg_interface = new RegisterInfoOpenBSD_i386(arch);
@@ -173,29 +193,47 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
       break;
     }
 
+    case llvm::Triple::UnknownOS:
+      if (arch.GetMachine() == llvm::Triple::riscv32)
+        break;
+      [[fallthrough]];
     default:
-      break;
+      LLDB_LOGF(log, "elf-core::%s:: OS(%d) not supported", __FUNCTION__,
+                arch.GetTriple().getOS());
+
+      return nullptr;
     }
 
-    if (!reg_interface && arch.GetMachine() != llvm::Triple::aarch64 &&
-        arch.GetMachine() != llvm::Triple::arm &&
+    if (!model && !reg_interface && arch.GetMachine() != llvm::Triple::aarch64 &&
         arch.GetMachine() != llvm::Triple::loongarch64 &&
         arch.GetMachine() != llvm::Triple::riscv64 &&
         arch.GetMachine() != llvm::Triple::riscv32) {
       LLDB_LOGF(log, "elf-core::%s:: Architecture(%d) or OS(%d) not supported",
                 __FUNCTION__, arch.GetMachine(), arch.GetTriple().getOS());
-      assert(false && "Architecture or OS not supported");
+
+      return nullptr;
     }
+
+    auto set_context = [&](auto context) {
+      if (!context) {
+        LLDB_LOG_ERROR(log, context.takeError(), "elf-core: {0}");
+        return false;
+      }
+
+      m_thread_reg_ctx_sp = std::move(*context);
+
+      return true;
+    };
 
     switch (arch.GetMachine()) {
     case llvm::Triple::aarch64:
-      m_thread_reg_ctx_sp = RegisterContextELFCore_arm64::Create(
-          *this, arch, m_gpregset_data, m_notes);
+      if (!set_context(RegisterContextELFCore_arm64::Create(
+              *this, arch, m_gpregset_data, m_notes)))
+        return nullptr;
       break;
     case llvm::Triple::arm:
       m_thread_reg_ctx_sp = std::make_shared<RegisterContextELFCore_arm>(
-          *this, std::make_unique<RegisterInfo_arm>(arch), m_gpregset_data,
-          m_notes);
+          *this, std::move(*model), m_gpregset_data, m_notes);
       break;
     case llvm::Triple::loongarch64:
       m_thread_reg_ctx_sp = RegisterContextELFCore_loongarch64::Create(
@@ -206,15 +244,13 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
           *this, arch, m_gpregset_data, m_notes);
       break;
     case llvm::Triple::riscv64:
-      if (auto context = CreateRISCV64CoreContext(
-              *this, arch, m_gpregset_data, m_notes))
-        m_thread_reg_ctx_sp = std::move(*context);
-      else
-        llvm::consumeError(context.takeError());
+      if (!set_context(
+              CreateRISCV64CoreContext(*this, arch, m_gpregset_data, m_notes)))
+        return nullptr;
       break;
     case llvm::Triple::ppc:
     case llvm::Triple::ppc64:
-      if (is_openbsd)
+      if (arch.GetTriple().isOSOpenBSD())
         m_thread_reg_ctx_sp =
             std::make_shared<RegisterContextOpenBSDCore_powerpc>(
                 *this, reg_interface, m_gpregset_data, m_notes);
@@ -232,7 +268,7 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
       break;
     case llvm::Triple::x86:
     case llvm::Triple::x86_64:
-      if (is_linux) {
+      if (arch.GetTriple().isOSLinux()) {
         m_thread_reg_ctx_sp = std::make_shared<RegisterContextLinuxCore_x86>(
               *this, reg_interface, m_gpregset_data, m_notes);
       } else {
