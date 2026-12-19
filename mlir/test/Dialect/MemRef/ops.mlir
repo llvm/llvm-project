@@ -669,3 +669,35 @@ func.func @memref_transpose_map_with_memory_space(%src : memref<?x?xf32, 1>) -> 
   %dst = memref.transpose %src (i, j) -> (j, i) : memref<?x?xf32, 1> to memref<?x?xf32, affine_map<(d0, d1)[s0] -> (d1 * s0 + d0)>, 1>
   return %dst : memref<?x?xf32, affine_map<(d0, d1)[s0] -> (d1 * s0 + d0)>, 1>
 }
+
+// CHECK-LABEL: func @memref_transpose_identity_dynamic
+func.func @memref_transpose_identity_dynamic(%src : memref<?x?xf32>) -> memref<?x?xf32> {
+  %dst = memref.transpose %src (i, j) -> (i, j) : memref<?x?xf32> to memref<?x?xf32>
+  return %dst : memref<?x?xf32>
+}
+
+// CHECK-LABEL: func @memref_transpose_identity_1d
+func.func @memref_transpose_identity_1d(%src : memref<?xf32>) -> memref<?xf32> {
+  %dst = memref.transpose %src (i) -> (i) : memref<?xf32> to memref<?xf32>
+  return %dst : memref<?xf32>
+}
+
+// CHECK-LABEL: func @memref_transpose_unit_dims_dynamic
+func.func @memref_transpose_unit_dims_dynamic(%src : memref<?x?x1x1xf32>) -> memref<?x?x1x1xf32> {
+  %dst = memref.transpose %src (i, j, k, l) -> (i, j, l, k) : memref<?x?x1x1xf32> to memref<?x?x1x1xf32>
+  return %dst : memref<?x?x1x1xf32>
+}
+
+// CHECK-LABEL: func @memref_transpose_0d
+func.func @memref_transpose_0d(
+    %src0 : memref<f32>,
+    %src1 : memref<f32, strided<[], offset: 4>>,
+    %src2 : memref<f32, strided<[], offset: ?>>) {
+  // CHECK: memref.transpose %{{.*}} () -> () : memref<f32, strided<[], offset: 4>> to memref<f32, #{{.*}}>
+  %0 = memref.transpose %src1 () -> () : memref<f32, strided<[], offset: 4>> to memref<f32, affine_map<() -> (4)>>
+  // CHECK: memref.transpose %{{.*}} () -> () : memref<f32, strided<[], offset: ?>> to memref<f32, #{{.*}}>
+  %1 = memref.transpose %src2 () -> () : memref<f32, strided<[], offset: ?>> to memref<f32, affine_map<()[s0] -> (s0)>>
+  // CHECK: memref.transpose %{{.*}} () -> () : memref<f32> to memref<f32, #{{.*}}>
+  %2 = memref.transpose %src0 () -> () : memref<f32> to memref<f32, affine_map<()[s0] -> ((s0 + 1) * 2 - s0 * 2 - 2)>>
+  return
+}
