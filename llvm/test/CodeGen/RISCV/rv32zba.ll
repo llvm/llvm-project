@@ -1300,3 +1300,44 @@ define ptr @shl_add_knownbits(ptr %p, i32 %i) {
   %r = getelementptr i8, ptr %p, i32 %shr
   ret ptr %r
 }
+
+define i32 @srai_sh2add(i32 %0, i32 %1) nounwind {
+; RV32I-LABEL: srai_sh2add:
+; RV32I:       # %bb.0: # %entry
+; RV32I-NEXT:    srai a1, a1, 31
+; RV32I-NEXT:    andi a1, a1, -4
+; RV32I-NEXT:    add a0, a1, a0
+; RV32I-NEXT:    ret
+;
+; RV32ZBA-LABEL: srai_sh2add:
+; RV32ZBA:       # %bb.0: # %entry
+; RV32ZBA-NEXT:    srai a1, a1, 31
+; RV32ZBA-NEXT:    sh2add a0, a1, a0
+; RV32ZBA-NEXT:    ret
+;
+; RV32XANDESPERF-LABEL: srai_sh2add:
+; RV32XANDESPERF:       # %bb.0: # %entry
+; RV32XANDESPERF-NEXT:    srai a1, a1, 31
+; RV32XANDESPERF-NEXT:    nds.lea.w a0, a0, a1
+; RV32XANDESPERF-NEXT:    ret
+entry:
+  %2 = ashr i32 %1, 31
+  %3 = and i32 %2, -4
+  %4 = add i32 %3, %0
+  ret i32 %4
+}
+
+; Negative test, (ashr %1, 30) is not all zeros or all ones.
+define i32 @srai_andi_add_not_sign(i32 %0, i32 %1) nounwind {
+; CHECK-LABEL: srai_andi_add_not_sign:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    srai a1, a1, 30
+; CHECK-NEXT:    andi a1, a1, -4
+; CHECK-NEXT:    add a0, a1, a0
+; CHECK-NEXT:    ret
+entry:
+  %2 = ashr i32 %1, 30
+  %3 = and i32 %2, -4
+  %4 = add i32 %3, %0
+  ret i32 %4
+}
