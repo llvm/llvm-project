@@ -724,3 +724,426 @@ x:                                                ; preds = %x, %0
 BB:                                               ; preds = %x
   ret void
 }
+
+; Preserve the relational predicate for a sole self-retention carry.
+define void @self_retention_duplicate(i32 %start, i32 %end, i64 %initial) {
+; CHECK-LABEL: @self_retention_duplicate(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[ENTER:%.*]] = icmp slt i32 [[START:%.*]], [[END:%.*]]
+; CHECK-NEXT:    br i1 [[ENTER]], label [[LOOP_PREHEADER:%.*]], label [[EXIT:%.*]]
+; CHECK:       loop.preheader:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IDX:%.*]] = phi i32 [ [[NEXT:%.*]], [[LOOP]] ], [ [[START]], [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[TILE:%.*]] = phi i64 [ [[CARRY:%.*]], [[LOOP]] ], [ [[INITIAL:%.*]], [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[NEXT]] = add nsw i32 [[IDX]], 1
+; CHECK-NEXT:    [[PREFETCHED:%.*]] = call i64 @prefetch(i32 [[NEXT]])
+; CHECK-NEXT:    call void @consume(i64 [[TILE]])
+; CHECK-NEXT:    [[HASNEXT:%.*]] = icmp slt i32 [[NEXT]], [[END]]
+; CHECK-NEXT:    [[CARRY]] = select i1 [[HASNEXT]], i64 [[PREFETCHED]], i64 [[TILE]]
+; CHECK-NEXT:    [[CONTINUE:%.*]] = icmp slt i32 [[NEXT]], [[END]]
+; CHECK-NEXT:    br i1 [[CONTINUE]], label [[LOOP]], label [[EXIT_LOOPEXIT:%.*]]
+; CHECK:       exit.loopexit:
+; CHECK-NEXT:    br label [[EXIT]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %enter = icmp slt i32 %start, %end
+  br i1 %enter, label %loop, label %exit
+loop:
+  %idx = phi i32 [ %start, %entry ], [ %next, %loop ]
+  %tile = phi i64 [ %initial, %entry ], [ %carry, %loop ]
+  %next = add nsw i32 %idx, 1
+  %prefetched = call i64 @prefetch(i32 %next)
+  call void @consume(i64 %tile)
+  %hasnext = icmp slt i32 %next, %end
+  %carry = select i1 %hasnext, i64 %prefetched, i64 %tile
+  %continue = icmp slt i32 %next, %end
+  br i1 %continue, label %loop, label %exit
+exit:
+  ret void
+}
+
+; Preserve the relational predicate for a sole self-retention carry.
+define void @self_retention_swapped_inverse(i32 %start, i32 %end, i64 %initial) {
+; CHECK-LABEL: @self_retention_swapped_inverse(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[ENTER:%.*]] = icmp slt i32 [[START:%.*]], [[END:%.*]]
+; CHECK-NEXT:    br i1 [[ENTER]], label [[LOOP_PREHEADER:%.*]], label [[EXIT:%.*]]
+; CHECK:       loop.preheader:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IDX:%.*]] = phi i32 [ [[NEXT:%.*]], [[LOOP]] ], [ [[START]], [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[TILE:%.*]] = phi i64 [ [[CARRY:%.*]], [[LOOP]] ], [ [[INITIAL:%.*]], [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[NEXT]] = add nsw i32 [[IDX]], 1
+; CHECK-NEXT:    [[PREFETCHED:%.*]] = call i64 @prefetch(i32 [[NEXT]])
+; CHECK-NEXT:    call void @consume(i64 [[TILE]])
+; CHECK-NEXT:    [[HASNEXT:%.*]] = icmp sle i32 [[END]], [[NEXT]]
+; CHECK-NEXT:    [[CARRY]] = select i1 [[HASNEXT]], i64 [[TILE]], i64 [[PREFETCHED]]
+; CHECK-NEXT:    [[CONTINUE:%.*]] = icmp slt i32 [[NEXT]], [[END]]
+; CHECK-NEXT:    br i1 [[CONTINUE]], label [[LOOP]], label [[EXIT_LOOPEXIT:%.*]]
+; CHECK:       exit.loopexit:
+; CHECK-NEXT:    br label [[EXIT]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %enter = icmp slt i32 %start, %end
+  br i1 %enter, label %loop, label %exit
+loop:
+  %idx = phi i32 [ %start, %entry ], [ %next, %loop ]
+  %tile = phi i64 [ %initial, %entry ], [ %carry, %loop ]
+  %next = add nsw i32 %idx, 1
+  %prefetched = call i64 @prefetch(i32 %next)
+  call void @consume(i64 %tile)
+  %hasnext = icmp sle i32 %end, %next
+  %carry = select i1 %hasnext, i64 %tile, i64 %prefetched
+  %continue = icmp slt i32 %next, %end
+  br i1 %continue, label %loop, label %exit
+exit:
+  ret void
+}
+
+; Preserve the relational predicate for a sole self-retention carry.
+define void @self_retention_reversed(i32 %start, i32 %end, i64 %initial) {
+; CHECK-LABEL: @self_retention_reversed(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[ENTER:%.*]] = icmp slt i32 [[START:%.*]], [[END:%.*]]
+; CHECK-NEXT:    br i1 [[ENTER]], label [[LOOP_PREHEADER:%.*]], label [[EXIT:%.*]]
+; CHECK:       loop.preheader:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IDX:%.*]] = phi i32 [ [[NEXT:%.*]], [[LOOP]] ], [ [[START]], [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[TILE:%.*]] = phi i64 [ [[CARRY:%.*]], [[LOOP]] ], [ [[INITIAL:%.*]], [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[NEXT]] = add nsw i32 [[IDX]], 1
+; CHECK-NEXT:    [[PREFETCHED:%.*]] = call i64 @prefetch(i32 [[NEXT]])
+; CHECK-NEXT:    call void @consume(i64 [[TILE]])
+; CHECK-NEXT:    [[HASNEXT:%.*]] = icmp slt i32 [[NEXT]], [[END]]
+; CHECK-NEXT:    [[CARRY]] = select i1 [[HASNEXT]], i64 [[PREFETCHED]], i64 [[TILE]]
+; CHECK-NEXT:    [[CONTINUE:%.*]] = icmp sge i32 [[NEXT]], [[END]]
+; CHECK-NEXT:    br i1 [[CONTINUE]], label [[EXIT_LOOPEXIT:%.*]], label [[LOOP]]
+; CHECK:       exit.loopexit:
+; CHECK-NEXT:    br label [[EXIT]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %enter = icmp slt i32 %start, %end
+  br i1 %enter, label %loop, label %exit
+loop:
+  %idx = phi i32 [ %start, %entry ], [ %next, %loop ]
+  %tile = phi i64 [ %initial, %entry ], [ %carry, %loop ]
+  %next = add nsw i32 %idx, 1
+  %prefetched = call i64 @prefetch(i32 %next)
+  call void @consume(i64 %tile)
+  %hasnext = icmp slt i32 %next, %end
+  %carry = select i1 %hasnext, i64 %prefetched, i64 %tile
+  %continue = icmp sge i32 %next, %end
+  br i1 %continue, label %exit, label %loop
+exit:
+  ret void
+}
+
+; Keep LFTR eligible when the narrow self-retention requirements do not hold.
+define void @self_retention_wrong_arm(i32 %start, i32 %end, i64 %initial) {
+; CHECK-LABEL: @self_retention_wrong_arm(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[ENTER:%.*]] = icmp slt i32 [[START:%.*]], [[END:%.*]]
+; CHECK-NEXT:    br i1 [[ENTER]], label [[LOOP_PREHEADER:%.*]], label [[EXIT:%.*]]
+; CHECK:       loop.preheader:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IDX:%.*]] = phi i32 [ [[NEXT:%.*]], [[LOOP]] ], [ [[START]], [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[TILE:%.*]] = phi i64 [ [[CARRY:%.*]], [[LOOP]] ], [ [[INITIAL:%.*]], [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[NEXT]] = add nsw i32 [[IDX]], 1
+; CHECK-NEXT:    [[PREFETCHED:%.*]] = call i64 @prefetch(i32 [[NEXT]])
+; CHECK-NEXT:    call void @consume(i64 [[TILE]])
+; CHECK-NEXT:    [[HASNEXT:%.*]] = icmp slt i32 [[NEXT]], [[END]]
+; CHECK-NEXT:    [[CARRY]] = select i1 [[HASNEXT]], i64 [[PREFETCHED]], i64 [[INITIAL]]
+; CHECK-NEXT:    [[EXITCOND:%.*]] = icmp ne i32 [[NEXT]], [[END]]
+; CHECK-NEXT:    br i1 [[EXITCOND]], label [[LOOP]], label [[EXIT_LOOPEXIT:%.*]]
+; CHECK:       exit.loopexit:
+; CHECK-NEXT:    br label [[EXIT]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %enter = icmp slt i32 %start, %end
+  br i1 %enter, label %loop, label %exit
+loop:
+  %idx = phi i32 [ %start, %entry ], [ %next, %loop ]
+  %tile = phi i64 [ %initial, %entry ], [ %carry, %loop ]
+  %next = add nsw i32 %idx, 1
+  %prefetched = call i64 @prefetch(i32 %next)
+  call void @consume(i64 %tile)
+  %hasnext = icmp slt i32 %next, %end
+  %carry = select i1 %hasnext, i64 %prefetched, i64 %initial
+  %continue = icmp slt i32 %next, %end
+  br i1 %continue, label %loop, label %exit
+exit:
+  ret void
+}
+
+; Keep LFTR eligible when the narrow self-retention requirements do not hold.
+define void @self_retention_flags_mismatch(i32 %start, i32 %end, i64 %initial) {
+; CHECK-LABEL: @self_retention_flags_mismatch(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[ENTER:%.*]] = icmp slt i32 [[START:%.*]], [[END:%.*]]
+; CHECK-NEXT:    br i1 [[ENTER]], label [[LOOP_PREHEADER:%.*]], label [[EXIT:%.*]]
+; CHECK:       loop.preheader:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IDX:%.*]] = phi i32 [ [[NEXT:%.*]], [[LOOP]] ], [ [[START]], [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[TILE:%.*]] = phi i64 [ [[CARRY:%.*]], [[LOOP]] ], [ [[INITIAL:%.*]], [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[NEXT]] = add nsw i32 [[IDX]], 1
+; CHECK-NEXT:    [[PREFETCHED:%.*]] = call i64 @prefetch(i32 [[NEXT]])
+; CHECK-NEXT:    call void @consume(i64 [[TILE]])
+; CHECK-NEXT:    [[HASNEXT:%.*]] = icmp samesign slt i32 [[NEXT]], [[END]]
+; CHECK-NEXT:    [[CARRY]] = select i1 [[HASNEXT]], i64 [[PREFETCHED]], i64 [[TILE]]
+; CHECK-NEXT:    [[EXITCOND:%.*]] = icmp ne i32 [[NEXT]], [[END]]
+; CHECK-NEXT:    br i1 [[EXITCOND]], label [[LOOP]], label [[EXIT_LOOPEXIT:%.*]]
+; CHECK:       exit.loopexit:
+; CHECK-NEXT:    br label [[EXIT]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %enter = icmp slt i32 %start, %end
+  br i1 %enter, label %loop, label %exit
+loop:
+  %idx = phi i32 [ %start, %entry ], [ %next, %loop ]
+  %tile = phi i64 [ %initial, %entry ], [ %carry, %loop ]
+  %next = add nsw i32 %idx, 1
+  %prefetched = call i64 @prefetch(i32 %next)
+  call void @consume(i64 %tile)
+  %hasnext = icmp samesign slt i32 %next, %end
+  %carry = select i1 %hasnext, i64 %prefetched, i64 %tile
+  %continue = icmp slt i32 %next, %end
+  br i1 %continue, label %loop, label %exit
+exit:
+  ret void
+}
+
+; Keep LFTR eligible when the narrow self-retention requirements do not hold.
+define void @self_retention_changed_limit(i32 %start, i32 %end, i64 %initial) {
+; CHECK-LABEL: @self_retention_changed_limit(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[ENTER:%.*]] = icmp ult i32 0, 100
+; CHECK-NEXT:    br i1 [[ENTER]], label [[LOOP_PREHEADER:%.*]], label [[EXIT:%.*]]
+; CHECK:       loop.preheader:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IDX:%.*]] = phi i32 [ [[NEXT:%.*]], [[LOOP]] ], [ 0, [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[TILE:%.*]] = phi i64 [ [[CARRY:%.*]], [[LOOP]] ], [ [[INITIAL:%.*]], [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[NEXT]] = add nuw nsw i32 [[IDX]], 1
+; CHECK-NEXT:    [[PREFETCHED:%.*]] = call i64 @prefetch(i32 [[NEXT]])
+; CHECK-NEXT:    call void @consume(i64 [[TILE]])
+; CHECK-NEXT:    [[HASNEXT:%.*]] = icmp samesign ule i32 [[NEXT]], 100
+; CHECK-NEXT:    [[CARRY]] = select i1 [[HASNEXT]], i64 [[PREFETCHED]], i64 [[TILE]]
+; CHECK-NEXT:    [[EXITCOND:%.*]] = icmp ne i32 [[NEXT]], 101
+; CHECK-NEXT:    br i1 [[EXITCOND]], label [[LOOP]], label [[EXIT_LOOPEXIT:%.*]]
+; CHECK:       exit.loopexit:
+; CHECK-NEXT:    br label [[EXIT]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %enter = icmp ult i32 0, 100
+  br i1 %enter, label %loop, label %exit
+loop:
+  %idx = phi i32 [ 0, %entry ], [ %next, %loop ]
+  %tile = phi i64 [ %initial, %entry ], [ %carry, %loop ]
+  %next = add nuw i32 %idx, 1
+  %prefetched = call i64 @prefetch(i32 %next)
+  call void @consume(i64 %tile)
+  %hasnext = icmp ule i32 %next, 100
+  %carry = select i1 %hasnext, i64 %prefetched, i64 %tile
+  %continue = icmp ule i32 %next, 100
+  br i1 %continue, label %loop, label %exit
+exit:
+  ret void
+}
+
+declare void @consume(i64)
+declare i64 @prefetch(i32)
+
+; An additional exit use excludes the sole-use carry pattern.
+define void @self_retention_exit_use(i32 %start, i32 %end, i64 %initial) {
+; CHECK-LABEL: @self_retention_exit_use(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[ENTER:%.*]] = icmp slt i32 [[START:%.*]], [[END:%.*]]
+; CHECK-NEXT:    br i1 [[ENTER]], label [[LOOP_PREHEADER:%.*]], label [[EXIT:%.*]]
+; CHECK:       loop.preheader:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IDX:%.*]] = phi i32 [ [[NEXT:%.*]], [[LOOP]] ], [ [[START]], [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[TILE:%.*]] = phi i64 [ [[CARRY:%.*]], [[LOOP]] ], [ [[INITIAL:%.*]], [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[NEXT]] = add nsw i32 [[IDX]], 1
+; CHECK-NEXT:    [[PREFETCHED:%.*]] = call i64 @prefetch(i32 [[NEXT]])
+; CHECK-NEXT:    call void @consume(i64 [[TILE]])
+; CHECK-NEXT:    [[HASNEXT:%.*]] = icmp slt i32 [[NEXT]], [[END]]
+; CHECK-NEXT:    [[CARRY]] = select i1 [[HASNEXT]], i64 [[PREFETCHED]], i64 [[TILE]]
+; CHECK-NEXT:    [[EXITCOND:%.*]] = icmp ne i32 [[NEXT]], [[END]]
+; CHECK-NEXT:    br i1 [[EXITCOND]], label [[LOOP]], label [[EXIT_LOOPEXIT:%.*]]
+; CHECK:       exit.loopexit:
+; CHECK-NEXT:    [[CARRY_LCSSA:%.*]] = phi i64 [ [[CARRY]], [[LOOP]] ]
+; CHECK-NEXT:    br label [[EXIT]]
+; CHECK:       exit:
+; CHECK-NEXT:    [[OUT:%.*]] = phi i64 [ [[INITIAL]], [[ENTRY:%.*]] ], [ [[CARRY_LCSSA]], [[EXIT_LOOPEXIT]] ]
+; CHECK-NEXT:    call void @consume(i64 [[OUT]])
+; CHECK-NEXT:    ret void
+;
+entry:
+  %enter = icmp slt i32 %start, %end
+  br i1 %enter, label %loop, label %exit
+loop:
+  %idx = phi i32 [ %start, %entry ], [ %next, %loop ]
+  %tile = phi i64 [ %initial, %entry ], [ %carry, %loop ]
+  %next = add nsw i32 %idx, 1
+  %prefetched = call i64 @prefetch(i32 %next)
+  call void @consume(i64 %tile)
+  %hasnext = icmp slt i32 %next, %end
+  %carry = select i1 %hasnext, i64 %prefetched, i64 %tile
+  %continue = icmp slt i32 %next, %end
+  br i1 %continue, label %loop, label %exit
+exit:
+  %out = phi i64 [ %initial, %entry ], [ %carry, %loop ]
+  call void @consume(i64 %out)
+  ret void
+}
+
+; Non-latch exit replacement is not vetoed even with a matching carry.
+define void @self_retention_non_latch(i32 %start, i32 %end, i64 %initial) {
+; CHECK-LABEL: @self_retention_non_latch(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[ENTER:%.*]] = icmp slt i32 [[START:%.*]], [[END:%.*]]
+; CHECK-NEXT:    br i1 [[ENTER]], label [[LOOP_PREHEADER:%.*]], label [[EXIT:%.*]]
+; CHECK:       loop.preheader:
+; CHECK-NEXT:    [[TMP0:%.*]] = add i32 [[END]], -1
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IDX:%.*]] = phi i32 [ [[NEXT:%.*]], [[LATCH:%.*]] ], [ [[START]], [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[TILE:%.*]] = phi i64 [ [[CARRY:%.*]], [[LATCH]] ], [ [[INITIAL:%.*]], [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[NEXT]] = add nsw i32 [[IDX]], 1
+; CHECK-NEXT:    [[PREFETCHED:%.*]] = call i64 @prefetch(i32 [[NEXT]])
+; CHECK-NEXT:    call void @consume(i64 [[TILE]])
+; CHECK-NEXT:    [[HASNEXT:%.*]] = icmp slt i32 [[NEXT]], [[END]]
+; CHECK-NEXT:    [[CARRY]] = select i1 [[HASNEXT]], i64 [[PREFETCHED]], i64 [[TILE]]
+; CHECK-NEXT:    [[EXITCOND:%.*]] = icmp ne i32 [[IDX]], [[TMP0]]
+; CHECK-NEXT:    br i1 [[EXITCOND]], label [[LATCH]], label [[EXIT_LOOPEXIT:%.*]]
+; CHECK:       latch:
+; CHECK-NEXT:    br label [[LOOP]]
+; CHECK:       exit.loopexit:
+; CHECK-NEXT:    br label [[EXIT]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %enter = icmp slt i32 %start, %end
+  br i1 %enter, label %loop, label %exit
+loop:
+  %idx = phi i32 [ %start, %entry ], [ %next, %latch ]
+  %tile = phi i64 [ %initial, %entry ], [ %carry, %latch ]
+  %next = add nsw i32 %idx, 1
+  %prefetched = call i64 @prefetch(i32 %next)
+  call void @consume(i64 %tile)
+  %hasnext = icmp slt i32 %next, %end
+  %carry = select i1 %hasnext, i64 %prefetched, i64 %tile
+  %continue = icmp slt i32 %next, %end
+  br i1 %continue, label %latch, label %exit
+latch:
+  br label %loop
+exit:
+  ret void
+}
+
+; LFTR requiring a truncated counter remains eligible.
+define void @self_retention_changed_width(i32 %start, i32 %end, i64 %initial) {
+; CHECK-LABEL: @self_retention_changed_width(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[ENTER:%.*]] = icmp slt i32 [[START:%.*]], [[END:%.*]]
+; CHECK-NEXT:    br i1 [[ENTER]], label [[LOOP_PREHEADER:%.*]], label [[EXIT:%.*]]
+; CHECK:       loop.preheader:
+; CHECK-NEXT:    [[UMAX:%.*]] = call i32 @llvm.umax.i32(i32 [[END]], i32 1)
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IDX:%.*]] = phi i64 [ [[WIDE_NEXT:%.*]], [[LOOP]] ], [ 68719476736, [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[TILE:%.*]] = phi i64 [ [[CARRY:%.*]], [[LOOP]] ], [ [[INITIAL:%.*]], [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[WIDE_NEXT]] = add nuw nsw i64 [[IDX]], 1
+; CHECK-NEXT:    [[NEXT:%.*]] = trunc i64 [[WIDE_NEXT]] to i32
+; CHECK-NEXT:    [[PREFETCHED:%.*]] = call i64 @prefetch(i32 [[NEXT]])
+; CHECK-NEXT:    call void @consume(i64 [[TILE]])
+; CHECK-NEXT:    [[HASNEXT:%.*]] = icmp ult i32 [[NEXT]], [[END]]
+; CHECK-NEXT:    [[CARRY]] = select i1 [[HASNEXT]], i64 [[PREFETCHED]], i64 [[TILE]]
+; CHECK-NEXT:    [[LFTR_WIDEIV:%.*]] = trunc i64 [[WIDE_NEXT]] to i32
+; CHECK-NEXT:    [[EXITCOND:%.*]] = icmp ne i32 [[LFTR_WIDEIV]], [[UMAX]]
+; CHECK-NEXT:    br i1 [[EXITCOND]], label [[LOOP]], label [[EXIT_LOOPEXIT:%.*]]
+; CHECK:       exit.loopexit:
+; CHECK-NEXT:    br label [[EXIT]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %enter = icmp slt i32 %start, %end
+  br i1 %enter, label %loop, label %exit
+loop:
+  %idx = phi i64 [ 68719476736, %entry ], [ %wide_next, %loop ]
+  %tile = phi i64 [ %initial, %entry ], [ %carry, %loop ]
+  %wide_next = add i64 %idx, 1
+  %next = trunc i64 %wide_next to i32
+  %prefetched = call i64 @prefetch(i32 %next)
+  call void @consume(i64 %tile)
+  %hasnext = icmp ult i32 %next, %end
+  %carry = select i1 %hasnext, i64 %prefetched, i64 %tile
+  %continue = icmp ult i32 %next, %end
+  br i1 %continue, label %loop, label %exit
+exit:
+  ret void
+}
+
+; Switching from a non-unit-stride IV to a unit-stride counter remains eligible.
+define void @self_retention_changed_counter(i32 %start, i32 %end, i64 %initial) {
+; CHECK-LABEL: @self_retention_changed_counter(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[ENTER:%.*]] = icmp slt i32 [[START:%.*]], [[END:%.*]]
+; CHECK-NEXT:    br i1 [[ENTER]], label [[LOOP_PREHEADER:%.*]], label [[EXIT:%.*]]
+; CHECK:       loop.preheader:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IDX:%.*]] = phi i32 [ [[NEXT:%.*]], [[LOOP]] ], [ 0, [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[COUNTER:%.*]] = phi i32 [ [[COUNTER_NEXT:%.*]], [[LOOP]] ], [ 0, [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[TILE:%.*]] = phi i64 [ [[CARRY:%.*]], [[LOOP]] ], [ [[INITIAL:%.*]], [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[NEXT]] = add nuw nsw i32 [[IDX]], 2
+; CHECK-NEXT:    [[COUNTER_NEXT]] = add nuw nsw i32 [[COUNTER]], 1
+; CHECK-NEXT:    call void @bar(i32 [[COUNTER_NEXT]])
+; CHECK-NEXT:    [[PREFETCHED:%.*]] = call i64 @prefetch(i32 [[NEXT]])
+; CHECK-NEXT:    call void @consume(i64 [[TILE]])
+; CHECK-NEXT:    [[HASNEXT:%.*]] = icmp samesign ult i32 [[NEXT]], 100
+; CHECK-NEXT:    [[CARRY]] = select i1 [[HASNEXT]], i64 [[PREFETCHED]], i64 [[TILE]]
+; CHECK-NEXT:    [[EXITCOND:%.*]] = icmp ne i32 [[COUNTER_NEXT]], 50
+; CHECK-NEXT:    br i1 [[EXITCOND]], label [[LOOP]], label [[EXIT_LOOPEXIT:%.*]]
+; CHECK:       exit.loopexit:
+; CHECK-NEXT:    br label [[EXIT]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %enter = icmp slt i32 %start, %end
+  br i1 %enter, label %loop, label %exit
+loop:
+  %idx = phi i32 [ 0, %entry ], [ %next, %loop ]
+  %counter = phi i32 [ 0, %entry ], [ %counter_next, %loop ]
+  %tile = phi i64 [ %initial, %entry ], [ %carry, %loop ]
+  %next = add nuw nsw i32 %idx, 2
+  %counter_next = add nuw nsw i32 %counter, 1
+  call void @bar(i32 %counter_next)
+  %prefetched = call i64 @prefetch(i32 %next)
+  call void @consume(i64 %tile)
+  %hasnext = icmp ult i32 %next, 100
+  %carry = select i1 %hasnext, i64 %prefetched, i64 %tile
+  %continue = icmp ult i32 %next, 100
+  br i1 %continue, label %loop, label %exit
+exit:
+  ret void
+}
