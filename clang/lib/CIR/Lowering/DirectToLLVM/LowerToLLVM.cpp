@@ -6172,6 +6172,31 @@ void ConvertCIRToLLVMPass::runOnOperation() {
   mlir::LLVMTypeConverter converter(&getContext());
   prepareTypeConverter(converter, dl, usesRelativeVTables(module));
 
+  // OpenMP map type attributes describe storage, not SSA values. Lower them
+  // before the generic OpenMP conversion uses the value type converter: a
+  // wide _BitInt can occupy a byte array smaller than LLVM's allocation of
+  // its value type (for example, 24 bytes for _BitInt(129) on x86-64).
+  auto mapTypeConversion = module.walk([&](mlir::omp::MapInfoOp mapOp) {
+    mlir::Type varType =
+        convertTypeForMemory(converter, dl, mapOp.getVarPtrType());
+    mlir::Type ptrPtrType;
+    if (auto type = mapOp.getVarPtrPtrType())
+      ptrPtrType = convertTypeForMemory(converter, dl, *type);
+    if (!varType || (mapOp.getVarPtrPtrType() && !ptrPtrType)) {
+      mapOp.emitError(
+          "NYI: lowering OpenMP map of a type with no memory representation");
+      return mlir::WalkResult::interrupt();
+    }
+    mapOp.setVarPtrType(varType);
+    if (ptrPtrType)
+      mapOp.setVarPtrPtrType(ptrPtrType);
+    return mlir::WalkResult::advance();
+  });
+  if (mapTypeConversion.wasInterrupted()) {
+    signalPassFailure();
+    return;
+  }
+
   /// Tracks the state required to lower CIR `LabelOp` and `BlockAddressOp`.
   /// Maps labels to their corresponding `BlockTagOp` and keeps bookkeeping
   /// of unresolved `BlockAddressOp`s until they are matched with the

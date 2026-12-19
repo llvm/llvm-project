@@ -7890,12 +7890,13 @@ static TargetDirectiveEnumTy getTargetDirectiveEnumTyFromOp(Operation *op) {
 }
 } // namespace
 
-static uint64_t getArrayElementSizeInBits(LLVM::LLVMArrayType arrTy,
-                                          DataLayout &dl) {
-  if (auto nestedArrTy = llvm::dyn_cast_if_present<LLVM::LLVMArrayType>(
-          arrTy.getElementType()))
-    return getArrayElementSizeInBits(nestedArrTy, dl);
-  return dl.getTypeSizeInBits(arrTy.getElementType());
+static uint64_t getElementAllocationSize(llvm::Type *type,
+                                         const llvm::DataLayout &dl) {
+  while (auto *arrayTy = llvm::dyn_cast<llvm::ArrayType>(type))
+    type = arrayTy->getElementType();
+  // Adjacent elements are separated by their allocation size, including any
+  // ABI padding (for example, x86_fp80 occupies 16 bytes rather than 10).
+  return dl.getTypeAllocSize(type);
 }
 
 // The intent is to verify if the mapped data being passed is a
@@ -7939,10 +7940,8 @@ static bool isPrivatizeableAttachMap(omp::ClauseMapFlags mapType) {
 // structures.
 // This function is somewhat equivalent to Clang's getExprTypeSize inside of
 // CGOpenMPRuntime.cpp.
-static llvm::Value *getSizeInBytes(DataLayout &dl, const mlir::Type &type,
+static llvm::Value *getSizeInBytes(const llvm::DataLayout &dl, llvm::Type *type,
                                    Operation *clauseOp,
-                                   llvm::Value *basePointer,
-                                   llvm::Type *baseType,
                                    llvm::IRBuilderBase &builder,
                                    LLVM::ModuleTranslation &moduleTranslation) {
   if (auto memberClause =
@@ -7970,11 +7969,8 @@ static llvm::Value *getSizeInBytes(DataLayout &dl, const mlir::Type &type,
         }
       }
 
-      // utilising getTypeSizeInBits instead of getTypeSize as getTypeSize gives
-      // the size in inconsistent byte or bit format.
-      uint64_t underlyingTypeSzInBits = dl.getTypeSizeInBits(type);
-      if (auto arrTy = llvm::dyn_cast_if_present<LLVM::LLVMArrayType>(type))
-        underlyingTypeSzInBits = getArrayElementSizeInBits(arrTy, dl);
+      // Bounds count array elements, whose storage includes ABI padding.
+      uint64_t elementSize = getElementAllocationSize(type, dl);
 
       // The size in bytes x number of elements, the sizeInBytes stored is
       // the underyling types size, e.g. if ptr<i32>, it'll be the i32's
@@ -7982,8 +7978,7 @@ static llvm::Value *getSizeInBytes(DataLayout &dl, const mlir::Type &type,
       // bytes from the extent (ub - lb) * sizeInBytes. NOTE: This may need
       // some adjustment for members with more complex types.
       llvm::Value *sizeCalc = builder.CreateMul(
-          elementCount, builder.getInt64(underlyingTypeSzInBits / 8),
-          "element_count");
+          elementCount, builder.getInt64(elementSize), "element_count");
 
       // This is a part of a "complicated" bit of size calculation logic that is
       // in place to handle a couple of scenarios, one specific to Fortran and
@@ -8029,7 +8024,9 @@ static llvm::Value *getSizeInBytes(DataLayout &dl, const mlir::Type &type,
     }
   }
 
-  return builder.getInt64(dl.getTypeSizeInBits(type) / 8);
+  // A scalar occupies storage even when its value has fewer than eight bits.
+  // Use its allocation size, including ABI padding, just as for bounded maps.
+  return builder.getInt64(dl.getTypeAllocSize(type));
 }
 
 // Convert the MLIR map flag set to the runtime map flag set for embedding
@@ -8172,10 +8169,12 @@ static void collectMapDataFromMapOperands(
     mlir::Type sizeType = (isAttachStyleMap || !mapOp.getVarPtrPtr())
                               ? mapOp.getVarPtrType()
                               : mapOp.getVarPtrPtrType().value();
+    // Use the emitted module's layout, which may come from llvm.data_layout
+    // rather than DLTI, so map sizes agree with LLVM allocations and GEPs.
     mapData.Sizes.push_back(getSizeInBytes(
-        dl, sizeType, isAttachStyleMap ? nullptr : mapOp,
-        mapData.Pointers.back(), moduleTranslation.convertType(sizeType),
-        builder, moduleTranslation));
+        moduleTranslation.getLLVMModule()->getDataLayout(),
+        moduleTranslation.convertType(sizeType),
+        isAttachStyleMap ? nullptr : mapOp, builder, moduleTranslation));
     mapData.MapClause.push_back(mapOp.getOperation());
     mapData.Types.push_back(convertClauseMapFlags(mapOp.getMapType()));
     // TODO: set HasAttachPtr from Flang for pointee-storage entries.
@@ -9392,15 +9391,14 @@ emitUserDefinedMapper(Operation *op, llvm::IRBuilderBase &builder,
           yieldOp.getResults()[0].getDefiningOp<mlir::omp::MapInfoOp>();
       assert(mapInfoOp && "expected an omp.map.info in the map_iterated body");
 
-      mlir::Type varPtrMlirTy = mapInfoOp.getVarPtrType();
+      llvm::Type *varPtrType =
+          moduleTranslation.convertType(mapInfoOp.getVarPtrType());
       // Byte size of one element of the locator's innermost dimension; the
       // bounds supply the (runtime) element count per iteration.
-      uint64_t elemSizeInBits = dl.getTypeSizeInBits(varPtrMlirTy);
-      if (auto arrTy = mlir::dyn_cast<mlir::LLVM::LLVMArrayType>(varPtrMlirTy))
-        elemSizeInBits = getArrayElementSizeInBits(arrTy, dl);
+      uint64_t elementSize = getElementAllocationSize(
+          varPtrType, moduleTranslation.getLLVMModule()->getDataLayout());
       iteratedEntries.push_back(
-          {itersOp, mapInfoOp, moduleTranslation.convertType(varPtrMlirTy),
-           builder.getInt64(elemSizeInBits / 8),
+          {itersOp, mapInfoOp, varPtrType, builder.getInt64(elementSize),
            IteratorInfo(itersOp, moduleTranslation, builder)});
     }
 
