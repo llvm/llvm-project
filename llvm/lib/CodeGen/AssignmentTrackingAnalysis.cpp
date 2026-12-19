@@ -1751,9 +1751,9 @@ void AssignmentTrackingLowering::processUnknownStoreToVariable(
 
   // Get DILocation for this assignment.
   DebugVariable V = FnVarLocs->getVariable(Var);
-  DILocation *InlinedAt = const_cast<DILocation *>(V.getInlinedAt());
-  const DILocation *DILoc = DILocation::get(
-      Fn.getContext(), 0, 0, V.getVariable()->getScope(), InlinedAt);
+  DebugLoc InlinedAt = const_cast<DILocation *>(V.getInlinedAt());
+  DebugLoc DILoc = DebugLoc::get(Fn.getContext(), 0, 0,
+                                 V.getVariable()->getScope(), InlinedAt);
 
   VarLocInfo VarLoc;
   VarLoc.VariableID = Var;
@@ -1831,9 +1831,9 @@ void AssignmentTrackingLowering::processUntaggedInstruction(
     assert(InsertBefore && "Shouldn't be inserting after a terminator");
 
     // Get DILocation for this unrecorded assignment.
-    DILocation *InlinedAt = const_cast<DILocation *>(V.getInlinedAt());
-    const DILocation *DILoc = DILocation::get(
-        Fn.getContext(), 0, 0, V.getVariable()->getScope(), InlinedAt);
+    DebugLoc InlinedAt = const_cast<DILocation *>(V.getInlinedAt());
+    DebugLoc DILoc = DebugLoc::get(Fn.getContext(), 0, 0,
+                                   V.getVariable()->getScope(), InlinedAt);
 
     VarLocInfo VarLoc;
     VarLoc.VariableID = static_cast<VariableID>(Var);
@@ -1888,9 +1888,9 @@ void AssignmentTrackingLowering::processEscapingCall(
     auto InsertBefore = getNextNode(&I);
     assert(InsertBefore && "Shouldn't be inserting after a terminator");
 
-    DILocation *InlinedAt = const_cast<DILocation *>(V.getInlinedAt());
-    const DILocation *DILoc = DILocation::get(
-        Fn.getContext(), 0, 0, V.getVariable()->getScope(), InlinedAt);
+    DebugLoc InlinedAt = const_cast<DILocation *>(V.getInlinedAt());
+    DebugLoc DILoc = DebugLoc::get(Fn.getContext(), 0, 0,
+                                   V.getVariable()->getScope(), InlinedAt);
 
     VarLocInfo VarLoc;
     VarLoc.VariableID = Var;

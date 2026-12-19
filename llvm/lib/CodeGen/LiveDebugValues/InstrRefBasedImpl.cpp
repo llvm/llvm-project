@@ -715,7 +715,7 @@ public:
   /// Change a variable value after encountering a DBG_VALUE inside a block.
   void redefVar(const MachineInstr &MI) {
     DebugVariable Var(MI.getDebugVariable(), MI.getDebugExpression(),
-                      MI.getDebugLoc()->getInlinedAt());
+                      MI.getDebugLoc().getInlinedAt());
     DbgValueProperties Properties(MI);
     DebugVariableID VarID = DVMap.getDVID(Var);
 
@@ -755,7 +755,7 @@ public:
   void redefVar(const MachineInstr &MI, const DbgValueProperties &Properties,
                 SmallVectorImpl<ResolvedDbgOp> &NewLocs) {
     DebugVariable Var(MI.getDebugVariable(), MI.getDebugExpression(),
-                      MI.getDebugLoc()->getInlinedAt());
+                      MI.getDebugLoc().getInlinedAt());
     DebugVariableID VarID = DVMap.getDVID(Var);
     // Any use-before-defs no longer apply.
     UseBeforeDefVariables.erase(VarID);
@@ -973,9 +973,9 @@ public:
   MachineInstrBuilder emitMOLoc(const MachineOperand &MO,
                                 const DebugVariable &Var,
                                 const DbgValueProperties &Properties) {
-    DebugLoc DL = DILocation::get(Var.getVariable()->getContext(), 0, 0,
-                                  Var.getVariable()->getScope(),
-                                  const_cast<DILocation *>(Var.getInlinedAt()));
+    DebugLoc DL = DebugLoc::get(Var.getVariable()->getContext(), 0, 0,
+                                Var.getVariable()->getScope(),
+                                const_cast<DILocation *>(Var.getInlinedAt()));
     auto MIB = BuildMI(MF, DL, TII->get(TargetOpcode::DBG_VALUE));
     MIB.add(MO);
     if (Properties.Indirect)
@@ -1213,7 +1213,7 @@ LLVM_DUMP_METHOD void MLocTracker::dump_mloc_map() {
 
 MachineInstrBuilder
 MLocTracker::emitLoc(const SmallVectorImpl<ResolvedDbgOp> &DbgOps,
-                     const DebugVariable &Var, const DILocation *DILoc,
+                     const DebugVariable &Var, DebugLoc DILoc,
                      const DbgValueProperties &Properties) {
   DebugLoc DL = DebugLoc(DILoc);
 
@@ -1457,7 +1457,7 @@ bool InstrRefBasedLDV::transferDebugValue(const MachineInstr &MI) {
 
   // If there are no instructions in this lexical scope, do no location tracking
   // at all, this variable shouldn't get a legitimate location range.
-  auto *Scope = LS.findLexicalScope(MI.getDebugLoc().get());
+  auto *Scope = LS.findLexicalScope(MI.getDebugLoc());
   if (Scope == nullptr)
     return true; // handled it; by doing nothing
 
@@ -1658,14 +1658,14 @@ bool InstrRefBasedLDV::transferDebugInstrRef(MachineInstr &MI,
 
   const DILocalVariable *Var = MI.getDebugVariable();
   const DIExpression *Expr = MI.getDebugExpression();
-  const DILocation *DbgLoc = MI.getDebugLoc();
-  const DILocation *InlinedAt = DbgLoc->getInlinedAt();
+  DebugLoc DbgLoc = MI.getDebugLoc();
+  DebugLoc InlinedAt = DbgLoc.getInlinedAt();
   assert(Var->isValidLocationForIntrinsic(DbgLoc) &&
          "Expected inlined-at fields to agree");
 
   DebugVariable V(Var, Expr, InlinedAt);
 
-  auto *Scope = LS.findLexicalScope(MI.getDebugLoc().get());
+  auto *Scope = LS.findLexicalScope(MI.getDebugLoc());
   if (Scope == nullptr)
     return true; // Handled by doing nothing. This variable is never in scope.
 
@@ -1782,7 +1782,7 @@ bool InstrRefBasedLDV::transferDebugInstrRef(MachineInstr &MI,
       LastUseBeforeDef = std::max(LastUseBeforeDef, NewID.getInst());
     }
     if (IsValidUseBeforeDef) {
-      DebugVariableID VID = DVMap.insertDVID(V, MI.getDebugLoc().get());
+      DebugVariableID VID = DVMap.insertDVID(V, MI.getDebugLoc());
       TTracker->addUseBeforeDef(VID, {MI.getDebugExpression(), false, true},
                                 DbgOps, LastUseBeforeDef);
     }
@@ -1793,7 +1793,7 @@ bool InstrRefBasedLDV::transferDebugInstrRef(MachineInstr &MI,
   // FoundLoc is illegal.
   // (XXX -- could morph the DBG_INSTR_REF in the future).
   MachineInstr *DbgMI =
-      MTracker->emitLoc(NewLocs, V, MI.getDebugLoc().get(), Properties);
+      MTracker->emitLoc(NewLocs, V, MI.getDebugLoc(), Properties);
   DebugVariableID ID = DVMap.getDVID(V);
 
   TTracker->PendingDbgValues.push_back(std::make_pair(ID, DbgMI));
@@ -2275,7 +2275,7 @@ bool InstrRefBasedLDV::transferRegisterCopy(MachineInstr &MI) {
 void InstrRefBasedLDV::accumulateFragmentMap(MachineInstr &MI) {
   assert(MI.isDebugValueLike());
   DebugVariable MIVar(MI.getDebugVariable(), MI.getDebugExpression(),
-                      MI.getDebugLoc()->getInlinedAt());
+                      MI.getDebugLoc().getInlinedAt());
   FragmentInfo ThisFragment = MIVar.getFragmentOrDefault();
 
   // If this is the first sighting of this variable, then we are guaranteed
@@ -3108,8 +3108,7 @@ bool InstrRefBasedLDV::vlocJoin(
 }
 
 void InstrRefBasedLDV::getBlocksForScope(
-    const DILocation *DILoc,
-    SmallPtrSetImpl<const MachineBasicBlock *> &BlocksToExplore,
+    DebugLoc DILoc, SmallPtrSetImpl<const MachineBasicBlock *> &BlocksToExplore,
     const SmallPtrSetImpl<MachineBasicBlock *> &AssignBlocks) {
   // Get the set of "normal" in-lexical-scope blocks.
   LS.getMachineBasicBlocks(DILoc, BlocksToExplore);
@@ -3171,8 +3170,7 @@ void InstrRefBasedLDV::getBlocksForScope(
 }
 
 void InstrRefBasedLDV::buildVLocValueMap(
-    const DILocation *DILoc,
-    const SmallSet<DebugVariableID, 4> &VarsWeCareAbout,
+    DebugLoc DILoc, const SmallSet<DebugVariableID, 4> &VarsWeCareAbout,
     SmallPtrSetImpl<MachineBasicBlock *> &AssignBlocks, LiveInsT &Output,
     FuncValueTable &MOutLocs, FuncValueTable &MInLocs,
     SmallVectorImpl<VLocTracker> &AllTheVLocs) {
@@ -3639,7 +3637,7 @@ bool InstrRefBasedLDV::depthFirstVLocAndEmit(
     // assignments in that scope.
     auto DILocIt = ScopeToDILocation.find(WS);
     if (HighestDFSIn <= WS->getDFSIn() && DILocIt != ScopeToDILocation.end()) {
-      const DILocation *DILoc = DILocIt->second;
+      DebugLoc DILoc = DILocIt->second;
       auto &VarsWeCareAbout = ScopeToVars.find(WS)->second;
       auto &BlocksInScope = ScopeToAssignBlocks.find(WS)->second;
 
@@ -3844,7 +3842,7 @@ bool InstrRefBasedLDV::ExtendRanges(MachineFunction &MF,
     // Collect each variable with a DBG_VALUE in this block.
     for (auto &idx : VTracker->Vars) {
       DebugVariableID VarID = idx.first;
-      const DILocation *ScopeLoc = VTracker->Scopes[VarID];
+      DebugLoc ScopeLoc = VTracker->Scopes[VarID];
       assert(ScopeLoc != nullptr);
       auto *Scope = LS.findLexicalScope(ScopeLoc);
 

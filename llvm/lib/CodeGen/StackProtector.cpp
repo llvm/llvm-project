@@ -746,8 +746,7 @@ BasicBlock *CreateFailBB(Function *F, const LibcallLoweringInfo &Libcalls) {
   BasicBlock *FailBB = BasicBlock::Create(Context, "CallStackCheckFailBlk", F);
   IRBuilder<> B(FailBB);
   if (F->getSubprogram())
-    B.SetCurrentDebugLocation(
-        DILocation::get(Context, 0, 0, F->getSubprogram()));
+    B.SetCurrentDebugLocation(DebugLoc::get(Context, 0, 0, F->getSubprogram()));
   bool IsSmashHandler = false;
   RTLIB::LibcallImpl ChkFailImpl =
       Libcalls.getLibcallImpl(RTLIB::STACKPROTECTOR_CHECK_FAIL);
