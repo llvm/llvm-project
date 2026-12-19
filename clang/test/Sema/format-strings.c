@@ -81,15 +81,19 @@ void check_string_literal8( const char* s, char *buf ) {
 void check_string_literal9( const char* s, char *buf, ... ) {
   va_list ap;
   va_start(ap,buf);
+#ifndef _AIX // AIX does not provide the __builtin___*_chk builtins.
   __builtin___sprintf_chk(buf,0,-1,s); // expected-warning {{format string is not a string literal}}
   // expected-note@-1{{treat the string as an argument to avoid this}}
+#endif
 }
 
 void check_string_literal10( const char* s, char *buf, ... ) {
   va_list ap;
   va_start(ap,buf);
+#ifndef _AIX // AIX does not provide the __builtin___*_chk builtins.
   __builtin___snprintf_chk(buf,2,0,-1,s); // expected-warning {{format string is not a string lit}}
   // expected-note@-1{{treat the string as an argument to avoid this}}
+#endif
 }
 
 void check_string_literal11( const char* s, char *buf, ... ) { // #check_string_literal11
@@ -115,14 +119,18 @@ void check_string_literal13( char *buf, ... ) {
 void check_string_literal14( FILE* fp, const char* s, char *buf, ... ) { // #check_string_literal14
   va_list ap;
   va_start(ap,buf);
+#ifndef _AIX // AIX does not provide the __builtin___*_chk builtins.
   __builtin___vsnprintf_chk(buf,2,0,-1,s,ap); // expected-warning {{diagnostic behavior may be improved by adding the 'format(printf, 2, 4)' attribute to the declaration of 'check_string_literal14'}}
   // expected-note@#check_string_literal14 {{'check_string_literal14' declared here}}
+#endif
 }
 
 void check_string_literal15( FILE* fp, const char* s, char *buf, ... ) {
   va_list ap;
   va_start(ap,buf);
+#ifndef _AIX // AIX does not provide the __builtin___*_chk builtins.
   __builtin___vsnprintf_chk(buf,2,0,-1,global_fmt,ap); // expected-warning {{format string is not a string literal}}
+#endif
 }
 
 void check_string_literal16(const char* s, ... ) { // #check_string_literal16
@@ -170,7 +178,9 @@ void check_string_literal18( FILE* fp, const char* s, char *buf, ... ) {
   // expected-note@-1{{treat the string as an argument to avoid this}}
   snprintf(buf,2,s); // expected-warning {{format string is not a string lit}}
   // expected-note@-1{{treat the string as an argument to avoid this}}
+#ifndef _AIX // AIX does not provide the __builtin___*_chk builtins.
   __builtin___vsnprintf_chk(buf,2,0,-1,s,ap); // no-warning
+#endif
 
   vscanf(s, ap); // expected-warning {{passing 'printf' format string where 'scanf' format string is expected}}
 }

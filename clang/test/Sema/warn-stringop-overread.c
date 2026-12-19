@@ -138,6 +138,7 @@ void test_bcopy_no_warning(void) {
   bcopy(src, dst, 10); // no warning
 }
 
+#ifndef _AIX // AIX does not provide the __builtin___*_chk builtins.
 void test_memcpy_chk_overread(void) {
   char dst[100];
   char src[4];
@@ -149,6 +150,7 @@ void test_memmove_chk_overread(void) {
   char src[4];
   __builtin___memmove_chk(dst, src, 8, sizeof(dst)); // expected-warning {{'memmove' reading 8 bytes from a region of size 4}}
 }
+#endif
 
 #ifdef __cplusplus
 

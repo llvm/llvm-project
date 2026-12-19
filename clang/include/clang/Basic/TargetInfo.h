@@ -737,6 +737,11 @@ public:
   /// Determine whether constrained floating point is supported on this target.
   virtual bool hasStrictFP() const { return HasStrictFP; }
 
+  /// Whether the target's libc provides the fortified `__*_chk` functions
+  /// (e.g. `__memcpy_chk`). When false, the `__builtin___*_chk` builtins are
+  /// not exposed.
+  virtual bool hasFortifyChkFunctions() const { return true; }
+
   /// Return the alignment that is the largest alignment ever used for any
   /// scalar/SIMD data type on the target machine you are compiling for
   /// (including types with an extended alignment requirement).

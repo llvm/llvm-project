@@ -1,3 +1,5 @@
+// AIX does not provide the __builtin___*_chk builtins.
+// UNSUPPORTED: target={{.*}}-aix{{.*}}
 // RUN: %clang_cc1 -fsyntax-only -verify %s
 // RUN: %clang_cc1 -fsyntax-only -triple x86_64-apple-darwin9 -verify %s
 // RUN: %clang_cc1 -DDYNAMIC -fsyntax-only -triple x86_64-apple-darwin9 -verify %s
