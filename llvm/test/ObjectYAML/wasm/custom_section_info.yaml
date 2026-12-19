@@ -1,0 +1,31 @@
+# RUN: yaml2obj %s | obj2yaml | FileCheck %s
+--- !WASM
+FileHeader:
+  Version:         0x00000001
+Sections:
+  - Type:            CUSTOM
+    Name:            foo
+    Payload:         '00'
+  - Type:            CUSTOM
+    Name:            bar
+    Payload:         '01'
+  - Type:            CUSTOM
+    Name:            linking
+    Version:         2
+    CustomSectionInfo:
+      - Index:           1
+        Flags:           [ EXCLUDE ]
+...
+# CHECK:        - Type:            CUSTOM
+# CHECK-NEXT:     Name:            foo
+# CHECK-NEXT:     Payload:         '00'
+# CHECK-NEXT:   - Type:            CUSTOM
+# CHECK-NEXT:     Name:            bar
+# CHECK-NEXT:     Payload:         '01'
+# CHECK-NEXT:   - Type:            CUSTOM
+# CHECK-NEXT:     Name:            linking
+# CHECK-NEXT:     Version:         2
+# CHECK-NEXT:     CustomSectionInfo:
+# CHECK-NEXT:       - Index:           1
+# CHECK-NEXT:         Flags:           [ EXCLUDE ]
+# CHECK-NEXT: ...
