@@ -15,7 +15,7 @@
 #include "lldb/Host/common/NativeRegisterContext.h"
 
 namespace lldb_private {
-class NativeRegisterContextRegisterInfo : public NativeRegisterContext {
+class NativeRegisterContextRegisterInfo : public virtual NativeRegisterContext {
 public:
   ///
   /// Construct a NativeRegisterContextRegisterInfo, taking ownership

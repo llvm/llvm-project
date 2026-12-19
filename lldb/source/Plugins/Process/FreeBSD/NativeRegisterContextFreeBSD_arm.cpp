@@ -35,7 +35,7 @@ NativeRegisterContextFreeBSD::CreateHostNativeRegisterContextFreeBSD(
 
 NativeRegisterContextFreeBSD_arm::NativeRegisterContextFreeBSD_arm(
     const ArchSpec &target_arch, NativeThreadFreeBSD &native_thread)
-    : NativeRegisterContextRegisterInfo(native_thread,
+    : NativeRegisterContext(native_thread), NativeRegisterContextRegisterInfo(native_thread,
                                         new RegisterInfo_arm(target_arch)) {}
 
 RegisterInfo_arm &NativeRegisterContextFreeBSD_arm::GetRegisterInfo() const {

@@ -325,7 +325,7 @@ NativeRegisterContextLinux::DetermineArchitecture(lldb::tid_t tid) {
 NativeRegisterContextLinux_arm64::NativeRegisterContextLinux_arm64(
     const ArchSpec &target_arch, NativeThreadProtocol &native_thread,
     std::unique_ptr<RegisterInfo_arm64> register_info_up)
-    : NativeRegisterContextRegisterInfo(native_thread,
+    : NativeRegisterContext(native_thread), NativeRegisterContextRegisterInfo(native_thread,
                                         register_info_up.release()),
       NativeRegisterContextLinux(native_thread) {
   g_register_type_detector.UpdateRegisterInfo(

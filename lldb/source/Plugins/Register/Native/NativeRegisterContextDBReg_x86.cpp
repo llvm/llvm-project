@@ -83,14 +83,13 @@ static constexpr uint64_t watchpoint_all_control_bit_mask = 0xFFFF00FF;
 
 const RegisterInfo *NativeRegisterContextDBReg_x86::GetDR(int num) const {
   assert(num >= 0 && num <= 7);
-  switch (GetRegisterInfoInterface().GetTargetArchitecture().GetMachine()) {
-  case llvm::Triple::x86:
-    return GetRegisterInfoAtIndex(registers::x86_32::id::dr0 + num);
-  case llvm::Triple::x86_64:
-    return GetRegisterInfoAtIndex(registers::x86_64::id::dr0 + num);
-  default:
-    llvm_unreachable("Unhandled target architecture.");
+  auto name = "dr" + std::to_string(num);
+  for (uint32_t i = 0; i < GetRegisterCount(); ++i) {
+    const auto *info = GetRegisterInfoAtIndex(i);
+    if (info && info->name && name == info->name)
+      return info;
   }
+  return nullptr;
 }
 
 Status NativeRegisterContextDBReg_x86::IsWatchpointHit(uint32_t wp_index,
