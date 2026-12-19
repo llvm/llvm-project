@@ -20,9 +20,11 @@
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Analysis/CFG.h"
 #include "llvm/Analysis/DependenceAnalysis.h"
 #include "llvm/Analysis/LoopCacheAnalysis.h"
 #include "llvm/Analysis/LoopInfo.h"
+#include "llvm/Analysis/LoopIterator.h"
 #include "llvm/Analysis/LoopNestAnalysis.h"
 #include "llvm/Analysis/LoopPass.h"
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"
@@ -418,6 +420,27 @@ static bool isComputableLoopNest(ScalarEvolution *SE,
   return true;
 }
 
+/// Return true if the loop nest rooted at \p OuterLoop contains an irreducible
+/// cycle. LoopInfo has no loop for such a cycle, so there is no backedge-taken
+/// count for isComputableLoopNest() to check, and the cycle may not terminate.
+/// Interchanging the loops could then execute iterations that the original
+/// loop nest never reaches.
+static bool containsIrreducibleCycle(Loop *OuterLoop, const LoopInfo &LI,
+                                     OptimizationRemarkEmitter &ORE) {
+  LoopBlocksRPO RPOT(OuterLoop);
+  RPOT.perform(&LI);
+  if (!containsIrreducibleCFG<const BasicBlock *>(RPOT, LI))
+    return false;
+  LLVM_DEBUG(dbgs() << "Loop nest contains irreducible control flow\n");
+  ORE.emit([&]() {
+    return OptimizationRemarkMissed(DEBUG_TYPE, "IrreducibleCFG",
+                                    OuterLoop->getStartLoc(),
+                                    OuterLoop->getHeader())
+           << "Loop nest contains irreducible control flow.";
+  });
+  return true;
+}
+
 namespace {
 
 /// LoopInterchangeLegality checks if it is legal to interchange the loop.
@@ -717,6 +740,8 @@ struct LoopInterchange {
         LLVM_DEBUG(dbgs() << "Not valid loop candidate for interchange\n");
         continue;
       }
+      if (containsIrreducibleCycle(LoopList.front(), *LI, *ORE))
+        continue;
       Changed |= processLoopList(LoopList);
     }
     return Changed;
