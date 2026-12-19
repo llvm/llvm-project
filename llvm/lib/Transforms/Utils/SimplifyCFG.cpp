@@ -3073,7 +3073,8 @@ static Value *isSafeToSpeculateStore(Instruction *I, BasicBlock *BrBB,
 /// Estimate the cost of the insertion(s) and check that the PHI nodes can be
 /// converted to selects.
 static bool validateAndCostRequiredSelects(BasicBlock *BB, BasicBlock *ThenBB,
-                                           BasicBlock *EndBB,
+                                           BasicBlock *EndBB, Value *BrCond,
+                                           bool Invert,
                                            unsigned &SpeculatedInstructions,
                                            InstructionCost &Cost,
                                            const TargetTransformInfo &TTI) {
@@ -3081,6 +3082,7 @@ static bool validateAndCostRequiredSelects(BasicBlock *BB, BasicBlock *ThenBB,
     BB->getParent()->hasMinSize()
     ? TargetTransformInfo::TCK_CodeSize
     : TargetTransformInfo::TCK_SizeAndLatency;
+  SimplifyQuery SQ(BB->getDataLayout());
 
   bool HaveRewritablePHIs = false;
   for (PHINode &PN : EndBB->phis()) {
@@ -3092,9 +3094,15 @@ static bool validateAndCostRequiredSelects(BasicBlock *BB, BasicBlock *ThenBB,
     if (ThenV == OrigV)
       continue;
 
-    Cost += TTI.getCmpSelInstrCost(Instruction::Select, PN.getType(),
-                                   Type::getInt1Ty(PN.getContext()),
-                                   CmpInst::BAD_ICMP_PREDICATE, CostKind);
+    // A select that simplifies away, e.g. `select %c, true, false`, is free.
+    Value *TrueV = ThenV, *FalseV = OrigV;
+    if (Invert)
+      std::swap(TrueV, FalseV);
+    if (!simplifySelectInst(BrCond, TrueV, FalseV, PN.getFastMathFlagsOrNone(),
+                            SQ))
+      Cost += TTI.getCmpSelInstrCost(Instruction::Select, PN.getType(),
+                                     Type::getInt1Ty(PN.getContext()),
+                                     CmpInst::BAD_ICMP_PREDICATE, CostKind);
 
     // Don't convert to selects if we could remove undefined behavior instead.
     if (passingValueIsAlwaysUndefined(OrigV, &PN) ||
@@ -3299,8 +3307,9 @@ bool SimplifyCFGOpt::speculativelyExecuteBB(CondBrInst *BI,
   bool Convert =
       SpeculatedStore != nullptr || !SpeculatedConditionalLoadsStores.empty();
   InstructionCost Cost = 0;
-  Convert |= validateAndCostRequiredSelects(BB, ThenBB, EndBB,
-                                            SpeculatedInstructions, Cost, TTI);
+  Convert |=
+      validateAndCostRequiredSelects(BB, ThenBB, EndBB, BI->getCondition(),
+                                     Invert, SpeculatedInstructions, Cost, TTI);
   if (!Convert || Cost > Budget)
     return false;
 
