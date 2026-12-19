@@ -766,7 +766,8 @@ public:
   /// Return a heuristic for the machine scheduler to compare the profitability
   /// of increasing one register pressure set versus another.  The scheduler
   /// will prefer increasing the register pressure of the set which returns
-  /// the largest value for this function.
+  /// the largest value for this function. Changes to sets with equal scores
+  /// are compared by their size.
   virtual unsigned getRegPressureSetScore(const MachineFunction &MF,
                                           unsigned PSetID) const {
     return PSetID;
