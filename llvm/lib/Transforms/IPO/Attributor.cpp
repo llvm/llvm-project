@@ -3315,7 +3315,10 @@ void InformationCache::collectAssumeOnlyValues(FunctionInfo &FI) {
       if (!NumUses)
         NumUses = I->getNumUses();
       NumUses = *NumUses - /* this assume */ 1;
-      if (*NumUses != 0)
+      // An instruction with side effects, e.g., a call that writes memory, is
+      // needed even if its result only feeds assumes. Neither it nor the values
+      // it uses are only used by assumes.
+      if (*NumUses != 0 || I->mayHaveSideEffects())
         continue;
       AssumeOnlyValues.insert(I);
       for (const Instruction *OpI : make_isa_range<Instruction>(I->operands()))
