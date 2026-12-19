@@ -1,9 +1,13 @@
 // RUN: %clang_cc1 -triple dxil-pc-shadermodel6.6-library -finclude-default-header \
+// RUN:   -DWITH_VALUE -emit-llvm -disable-llvm-passes -o - %s | llvm-cxxfilt | FileCheck %s --check-prefixes=CHECK,CHECK-WITH-VALUE
+// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.6-library -finclude-default-header \
 // RUN:   -emit-llvm -disable-llvm-passes -o - %s | llvm-cxxfilt | FileCheck %s
 
 struct S {
   RWBuffer<float> Buf;
+#ifdef WITH_VALUE
   float Value;
+#endif
 };
 
 S Globals[2];
@@ -41,16 +45,16 @@ ResourceArray GlobalResourceArrays[2];
 // CHECK: [[LOCAL_0_PTR:%.*]] = getelementptr inbounds i8, ptr %Local, i32 0
 // CHECK: [[LOCAL_0_BUF_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_0_PTR]], i32 0
 // CHECK: store ptr @Globals.0.Buf, ptr [[LOCAL_0_BUF_PTR]], align 4
-// CHECK: [[LOCAL_0_VALUE_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_0_PTR]], i32 4
-// CHECK: [[GLOBAL_0_VALUE:%.*]] = load float, ptr addrspace(2) @Globals, align 4
-// CHECK: store float [[GLOBAL_0_VALUE]], ptr [[LOCAL_0_VALUE_PTR]], align 4
+// CHECK-WITH-VALUE: [[LOCAL_0_VALUE_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_0_PTR]], i32 4
+// CHECK-WITH-VALUE: [[GLOBAL_0_VALUE:%.*]] = load float, ptr addrspace(2) @Globals, align 4
+// CHECK-WITH-VALUE: store float [[GLOBAL_0_VALUE]], ptr [[LOCAL_0_VALUE_PTR]], align 4
 
-// CHECK: [[LOCAL_1_PTR:%.*]] = getelementptr inbounds i8, ptr %Local, i32 8
+// CHECK: [[LOCAL_1_PTR:%.*]] = getelementptr inbounds i8, ptr %Local, i32 {{(4|8)}}
 // CHECK: [[LOCAL_1_BUF_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_1_PTR]], i32 0
 // CHECK: store ptr @Globals.1.Buf, ptr [[LOCAL_1_BUF_PTR]], align 4
-// CHECK: [[LOCAL_1_VALUE_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_1_PTR]], i32 4
-// CHECK: [[GLOBAL_1_VALUE:%.*]] = load float, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @Globals, i32 16), align 4
-// CHECK: store float [[GLOBAL_1_VALUE]], ptr [[LOCAL_1_VALUE_PTR]], align 4
+// CHECK-WITH-VALUE: [[LOCAL_1_VALUE_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_1_PTR]], i32 4
+// CHECK-WITH-VALUE: [[GLOBAL_1_VALUE:%.*]] = load float, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @Globals, i32 16), align 4
+// CHECK-WITH-VALUE: store float [[GLOBAL_1_VALUE]], ptr [[LOCAL_1_VALUE_PTR]], align 4
 
 // CHECK-NOT: arrayinit.body
 // CHECK: ret void
@@ -65,31 +69,31 @@ void case1() {
 // CHECK: [[LOCAL_0_0_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_0_PTR]], i32 0
 // CHECK: [[LOCAL_0_0_BUF_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_0_0_PTR]], i32 0
 // CHECK: store ptr @GlobalWrapper.Elements.0.0.Buf, ptr [[LOCAL_0_0_BUF_PTR]], align 4
-// CHECK: [[LOCAL_0_0_VALUE_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_0_0_PTR]], i32 4
-// CHECK: [[GLOBAL_0_0_VALUE:%.*]] = load float, ptr addrspace(2) @GlobalWrapper, align 4
-// CHECK: store float [[GLOBAL_0_0_VALUE]], ptr [[LOCAL_0_0_VALUE_PTR]], align 4
+// CHECK-WITH-VALUE: [[LOCAL_0_0_VALUE_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_0_0_PTR]], i32 4
+// CHECK-WITH-VALUE: [[GLOBAL_0_0_VALUE:%.*]] = load float, ptr addrspace(2) @GlobalWrapper, align 4
+// CHECK-WITH-VALUE: store float [[GLOBAL_0_0_VALUE]], ptr [[LOCAL_0_0_VALUE_PTR]], align 4
 
-// CHECK: [[LOCAL_0_1_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_0_PTR]], i32 8
+// CHECK: [[LOCAL_0_1_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_0_PTR]], i32 {{(4|8)}}
 // CHECK: [[LOCAL_0_1_BUF_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_0_1_PTR]], i32 0
 // CHECK: store ptr @GlobalWrapper.Elements.0.1.Buf, ptr [[LOCAL_0_1_BUF_PTR]], align 4
-// CHECK: [[LOCAL_0_1_VALUE_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_0_1_PTR]], i32 4
-// CHECK: [[GLOBAL_0_1_VALUE:%.*]] = load float, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @GlobalWrapper, i32 16), align 4
-// CHECK: store float [[GLOBAL_0_1_VALUE]], ptr [[LOCAL_0_1_VALUE_PTR]], align 4
+// CHECK-WITH-VALUE: [[LOCAL_0_1_VALUE_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_0_1_PTR]], i32 4
+// CHECK-WITH-VALUE: [[GLOBAL_0_1_VALUE:%.*]] = load float, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @GlobalWrapper, i32 16), align 4
+// CHECK-WITH-VALUE: store float [[GLOBAL_0_1_VALUE]], ptr [[LOCAL_0_1_VALUE_PTR]], align 4
 
-// CHECK: [[LOCAL_1_PTR:%.*]] = getelementptr inbounds i8, ptr %Local, i32 16
+// CHECK: [[LOCAL_1_PTR:%.*]] = getelementptr inbounds i8, ptr %Local, i32 {{(8|16)}}
 // CHECK: [[LOCAL_1_0_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_1_PTR]], i32 0
 // CHECK: [[LOCAL_1_0_BUF_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_1_0_PTR]], i32 0
 // CHECK: store ptr @GlobalWrapper.Elements.1.0.Buf, ptr [[LOCAL_1_0_BUF_PTR]], align 4
-// CHECK: [[LOCAL_1_0_VALUE_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_1_0_PTR]], i32 4
-// CHECK: [[GLOBAL_1_0_VALUE:%.*]] = load float, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @GlobalWrapper, i32 32), align 4
-// CHECK: store float [[GLOBAL_1_0_VALUE]], ptr [[LOCAL_1_0_VALUE_PTR]], align 4
+// CHECK-WITH-VALUE: [[LOCAL_1_0_VALUE_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_1_0_PTR]], i32 4
+// CHECK-WITH-VALUE: [[GLOBAL_1_0_VALUE:%.*]] = load float, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @GlobalWrapper, i32 32), align 4
+// CHECK-WITH-VALUE: store float [[GLOBAL_1_0_VALUE]], ptr [[LOCAL_1_0_VALUE_PTR]], align 4
 
-// CHECK: [[LOCAL_1_1_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_1_PTR]], i32 8
+// CHECK: [[LOCAL_1_1_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_1_PTR]], i32 {{(4|8)}}
 // CHECK: [[LOCAL_1_1_BUF_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_1_1_PTR]], i32 0
 // CHECK: store ptr @GlobalWrapper.Elements.1.1.Buf, ptr [[LOCAL_1_1_BUF_PTR]], align 4
-// CHECK: [[LOCAL_1_1_VALUE_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_1_1_PTR]], i32 4
-// CHECK: [[GLOBAL_1_1_VALUE:%.*]] = load float, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @GlobalWrapper, i32 48), align 4
-// CHECK: store float [[GLOBAL_1_1_VALUE]], ptr [[LOCAL_1_1_VALUE_PTR]], align 4
+// CHECK-WITH-VALUE: [[LOCAL_1_1_VALUE_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_1_1_PTR]], i32 4
+// CHECK-WITH-VALUE: [[GLOBAL_1_1_VALUE:%.*]] = load float, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @GlobalWrapper, i32 48), align 4
+// CHECK-WITH-VALUE: store float [[GLOBAL_1_1_VALUE]], ptr [[LOCAL_1_1_VALUE_PTR]], align 4
 
 // CHECK-NOT: arrayinit.body
 // CHECK: ret void
@@ -103,16 +107,16 @@ void case2() {
 // CHECK: [[LOCAL_0_PTR:%.*]] = getelementptr inbounds i8, ptr %Local, i32 0
 // CHECK: [[LOCAL_0_BUF_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_0_PTR]], i32 0
 // CHECK: store ptr @GlobalWrapper.Elements.1.0.Buf, ptr [[LOCAL_0_BUF_PTR]], align 4
-// CHECK: [[LOCAL_0_VALUE_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_0_PTR]], i32 4
-// CHECK: [[GLOBAL_0_VALUE:%.*]] = load float, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @GlobalWrapper, i32 32), align 4
-// CHECK: store float [[GLOBAL_0_VALUE]], ptr [[LOCAL_0_VALUE_PTR]], align 4
+// CHECK-WITH-VALUE: [[LOCAL_0_VALUE_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_0_PTR]], i32 4
+// CHECK-WITH-VALUE: [[GLOBAL_0_VALUE:%.*]] = load float, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @GlobalWrapper, i32 32), align 4
+// CHECK-WITH-VALUE: store float [[GLOBAL_0_VALUE]], ptr [[LOCAL_0_VALUE_PTR]], align 4
 
-// CHECK: [[LOCAL_1_PTR:%.*]] = getelementptr inbounds i8, ptr %Local, i32 8
+// CHECK: [[LOCAL_1_PTR:%.*]] = getelementptr inbounds i8, ptr %Local, i32 {{(4|8)}}
 // CHECK: [[LOCAL_1_BUF_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_1_PTR]], i32 0
 // CHECK: store ptr @GlobalWrapper.Elements.1.1.Buf, ptr [[LOCAL_1_BUF_PTR]], align 4
-// CHECK: [[LOCAL_1_VALUE_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_1_PTR]], i32 4
-// CHECK: [[GLOBAL_1_VALUE:%.*]] = load float, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @GlobalWrapper, i32 48), align 4
-// CHECK: store float [[GLOBAL_1_VALUE]], ptr [[LOCAL_1_VALUE_PTR]], align 4
+// CHECK-WITH-VALUE: [[LOCAL_1_VALUE_PTR:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_1_PTR]], i32 4
+// CHECK-WITH-VALUE: [[GLOBAL_1_VALUE:%.*]] = load float, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @GlobalWrapper, i32 48), align 4
+// CHECK-WITH-VALUE: store float [[GLOBAL_1_VALUE]], ptr [[LOCAL_1_VALUE_PTR]], align 4
 
 // CHECK-NOT: arrayinit.body
 // CHECK: ret void

@@ -258,9 +258,11 @@ void AggExprEmitter::EmitAggLoadOfLValue(const Expr *E) {
     return;
   }
 
-  if (E->getType().getAddressSpace() == LangAS::hlsl_constant)
-    if (CGF.CGM.getHLSLRuntime().emitBufferCopy(CGF, E, LV, Dest))
+  if (CGF.getLangOpts().HLSL &&
+      CGF.CGM.getHLSLRuntime().mayNeedHLSLAggregateCopy(E)) {
+    if (CGF.CGM.getHLSLRuntime().emitAggregateCopy(CGF, E, LV, Dest))
       return;
+  }
 
   EmitFinalDestCopy(E->getType(), LV);
 }
@@ -1812,9 +1814,9 @@ void AggExprEmitter::DoZeroInitPadding(uint64_t &PaddingStart,
 void AggExprEmitter::VisitArrayInitLoopExpr(const ArrayInitLoopExpr *E,
                                             llvm::Value *outerBegin) {
   const Expr *Source = E->getCommonExpr()->getSourceExpr();
-  QualType SourceTy = Source->getType();
-  if (SourceTy.getAddressSpace() == LangAS::hlsl_constant &&
-      SourceTy->isHLSLIntangibleType()) {
+
+  if (CGF.getLangOpts().HLSL &&
+      CGF.CGM.getHLSLRuntime().mayNeedHLSLAggregateCopy(E)) {
     // Initialization of array of structs with resources:
     // Copy the whole array so resource lookup uses constant element indices
     // rather than the initialization loop's opaque value and runtime index.

@@ -20,6 +20,42 @@ using namespace clang;
 namespace clang {
 namespace hlsl {
 
+#ifndef NDEBUG
+// Return true if the type is a struct that contains only HLSL resources
+// or if it an arrays of such structs. Empty structs and arrays are ignored.
+bool isStructOrArrayOfWithResourcesDeepScan(QualType Ty) {
+  assert(!Ty->isHLSLResourceRecord() && !Ty->isHLSLResourceRecordArray() &&
+         "expecting user-defined struct or array of user-defined structs");
+
+  while (auto *ATy = dyn_cast<ArrayType>(Ty)) {
+    if (const auto *CAT = dyn_cast<ConstantArrayType>(ATy))
+      if (CAT->isZeroSize())
+        return true;
+    Ty = ATy->getElementType();
+  }
+
+  if (!Ty->isRecordType() || Ty->isHLSLResourceRecord())
+    return false;
+
+  const CXXRecordDecl *RD = Ty->getAsCXXRecordDecl();
+  for (const CXXBaseSpecifier &Base : RD->bases()) {
+    if (isStructOrArrayOfWithResourcesDeepScan(Base.getType()))
+      continue;
+    return false;
+  }
+
+  for (const FieldDecl *Field : RD->fields()) {
+    QualType FTy = Field->getType();
+    if (FTy->isHLSLResourceRecord() || FTy->isHLSLResourceRecordArray())
+      continue;
+    if (isStructOrArrayOfWithResourcesDeepScan(FTy))
+      continue;
+    return false;
+  }
+  return true;
+}
+#endif
+
 void EmbeddedResourceNameBuilder::pushBaseName(llvm::StringRef N) {
   pushName(N, FieldDelim);
   Name.append(BaseClassDelim);
