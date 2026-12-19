@@ -54,14 +54,24 @@ using namespace lldb;
 
 LLDB_PLUGIN_DEFINE(ABISysV_ppc64)
 
+bool ABISysV_ppc64::UsesELFRegisterNumbers() const {
+  // FreeBSD uses the ELF register numbers on both endian variants.
+  const auto &arch = GetProcessSP()->GetTarget().GetArchitecture();
+  return GetByteOrder() == lldb::eByteOrderLittle ||
+         arch.GetTriple().isOSFreeBSD();
+}
+
 void ABISysV_ppc64::AugmentRegisterInfo(std::vector<ParsedRegister> &regs) {
-  static const auto big = llvm::cantFail(registers::ppc64::CreateSchema(
-      {lldb::eByteOrderBig, registers::ppc64::Numbering::AIX}));
-  static const auto little =
-      llvm::cantFail(registers::ppc64::CreateSchema({lldb::eByteOrderLittle}));
-  const auto &description =
-      GetByteOrder() == lldb::eByteOrderLittle ? little : big;
-  AugmentRegisterInfoFromSchema(regs, *description);
+  using namespace registers::ppc64;
+  auto schema =
+      CreateSchema({GetByteOrder(), UsesELFRegisterNumbers() ? Numbering::ELF
+                                                             : Numbering::AIX});
+  if (!schema) {
+    LLDB_LOG_ERROR(GetLog(LLDBLog::Expressions), schema.takeError(),
+                   "Cannot augment PowerPC64 registers: {0}");
+    return;
+  }
+  AugmentRegisterInfoFromSchema(regs, **schema);
 }
 
 size_t ABISysV_ppc64::GetRedZoneSize() const { return 224; }
@@ -972,7 +982,7 @@ UnwindPlanSP ABISysV_ppc64::CreateFunctionEntryUnwindPlan() {
   uint32_t sp_reg_num;
   uint32_t pc_reg_num;
 
-  if (GetByteOrder() == lldb::eByteOrderLittle) {
+  if (UsesELFRegisterNumbers()) {
     lr_reg_num = registers::ppc64::dwarf::elf::lr;
     sp_reg_num = registers::ppc64::dwarf::elf::r1;
     pc_reg_num = registers::ppc64::dwarf::elf::pc;
@@ -1002,7 +1012,7 @@ UnwindPlanSP ABISysV_ppc64::CreateDefaultUnwindPlan() {
   uint32_t pc_reg_num;
   uint32_t cr_reg_num;
 
-  if (GetByteOrder() == lldb::eByteOrderLittle) {
+  if (UsesELFRegisterNumbers()) {
     sp_reg_num = registers::ppc64::dwarf::elf::r1;
     pc_reg_num = registers::ppc64::dwarf::elf::lr;
     cr_reg_num = registers::ppc64::dwarf::elf::cr;
