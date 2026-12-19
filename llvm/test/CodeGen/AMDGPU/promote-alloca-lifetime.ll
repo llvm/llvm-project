@@ -18,6 +18,21 @@ bb:
   ret void
 }
 
+; OPT-LABEL: @use_lifetime_vgpr(
+; OPT: %tmp = alloca i32, align 4, addrspace(13)
+; OPT: call void @llvm.lifetime.start.p13(ptr addrspace(13) %tmp)
+; OPT: store i32 %tmp3, ptr addrspace(13) %tmp
+define amdgpu_kernel void @use_lifetime_vgpr(ptr addrspace(1) %arg) #2 {
+bb:
+  %tmp = alloca i32, align 4, addrspace(13)
+  call void @llvm.lifetime.start.p13(ptr addrspace(13) %tmp)
+  %tmp2 = getelementptr inbounds i32, ptr addrspace(1) %arg, i64 1
+  %tmp3 = load i32, ptr addrspace(1) %tmp2
+  store i32 %tmp3, ptr addrspace(13) %tmp
+  call void @llvm.lifetime.end.p13(ptr addrspace(13) %tmp)
+  ret void
+}
+
 ; After handling the alloca, the lifetime was erased. This was the
 ; next iterator to be checked as an alloca, crashing.
 

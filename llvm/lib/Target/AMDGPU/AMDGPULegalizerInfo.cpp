@@ -955,11 +955,7 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
       .clampMaxNumElements(0, S32, 16)
       .scalarize(0);
 
-  // An alloca in the VGPR ("as memory") address space is diagnosed; see
-  // legalizeFrameIndexVGPR.
-  getActionDefinitionsBuilder(G_FRAME_INDEX)
-      .legalFor({PrivatePtr})
-      .customFor({VGPRPtr});
+  getActionDefinitionsBuilder(G_FRAME_INDEX).legalFor({PrivatePtr, VGPRPtr});
 
   // If the amount is divergent, we have to do a wave reduction to get the
   // maximum value, so this is expanded during RegBankSelect.
@@ -2390,8 +2386,6 @@ bool AMDGPULegalizerInfo::legalizeCustom(
   switch (MI.getOpcode()) {
   case TargetOpcode::G_ADDRSPACE_CAST:
     return legalizeAddrSpaceCast(MI, MRI, B);
-  case TargetOpcode::G_FRAME_INDEX:
-    return legalizeFrameIndexVGPR(MI, B);
   case TargetOpcode::G_INTRINSIC_ROUNDEVEN:
     return legalizeFroundeven(MI, MRI, B);
   case TargetOpcode::G_FCEIL:
@@ -3535,24 +3529,6 @@ static LLT widenToNextPowerOf2(LLT Ty) {
     return Ty.changeElementCount(
         ElementCount::getFixed(PowerOf2Ceil(Ty.getNumElements())));
   return Ty.changeElementSize(PowerOf2Ceil(Ty.getSizeInBits()));
-}
-
-// An alloca in the VGPR ("as memory") address space has no registers to live
-// in. Parallels SITargetLowering::lowerFrameIndex.
-bool AMDGPULegalizerInfo::legalizeFrameIndexVGPR(MachineInstr &MI,
-                                                 MachineIRBuilder &B) const {
-  MachineFunction &MF = B.getMF();
-  int FI = MI.getOperand(1).getIndex();
-  const AllocaInst *Alloca = MF.getFrameInfo().getObjectAllocation(FI);
-  assert(Alloca && Alloca->getAddressSpace() == AMDGPUAS::VGPR);
-
-  MF.getFunction().getContext().diagnose(DiagnosticInfoUnsupported(
-      MF.getFunction(),
-      "unsupported alloca in VGPR 'as memory' address space (13)",
-      Alloca->getDebugLoc()));
-  B.buildUndef(MI.getOperand(0));
-  MI.eraseFromParent();
-  return true;
 }
 
 // The widest part of a VGPR access of type \p Ty that a VGPR tuple holds, in

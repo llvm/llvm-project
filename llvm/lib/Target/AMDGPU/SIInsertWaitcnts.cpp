@@ -108,10 +108,13 @@ static const unsigned
 
 // ASYNCMARK and WAIT_ASYNCMARK are meta instructions that emit no hardware
 // code but still need to be processed by this pass for async vmcnt tracking.
+// VGPR_LIFETIME_START emits nothing either, but the indexed moves after it
+// write the registers it defines without naming them.
 static bool isNonWaitcntMetaInst(const MachineInstr &MI) {
   switch (MI.getOpcode()) {
   case AMDGPU::ASYNCMARK:
   case AMDGPU::WAIT_ASYNCMARK:
+  case AMDGPU::VGPR_LIFETIME_START:
     return false;
   default:
     return MI.isMetaInstruction();
@@ -2605,8 +2608,10 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
           // super-register liveness.
           // TODO: Most of the other instructions also have implicit uses
           // for the liveness accounting only.
-          if (Op.isImplicit() && MI.mayLoadOrStore())
+          if (Op.isImplicit() && MI.mayLoadOrStore() &&
+              Opc != AMDGPU::VGPR_LIFETIME_START) {
             continue;
+          }
 
           ScoreBrackets.determineWaitForPhysReg(AMDGPU::VA_VDST_WR, Reg, Wait,
                                                 MI);
@@ -3256,6 +3261,9 @@ bool SIInsertWaitcnts::insertWaitcntInBlock(MachineFunction &MF,
                                               Inst.getOperand(0).getImm()));
       continue;
     }
+
+    if (Inst.getOpcode() == AMDGPU::VGPR_LIFETIME_START)
+      continue;
 
     if (TII.isSMRD(Inst)) {
       for (const MachineMemOperand *Memop : Inst.memoperands()) {

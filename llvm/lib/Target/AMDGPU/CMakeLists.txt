@@ -46,6 +46,7 @@ add_llvm_target(AMDGPUCodeGen
   AMDGPUSim/MIRAdapter.cpp
   AMDGPUAliasAnalysis.cpp
   AMDGPUAlignWideVALURuns.cpp
+  AMDGPUAllocateVGPRObjects.cpp
   AMDGPUAlwaysInlinePass.cpp
   AMDGPUAnnotateUniformValues.cpp
   AMDGPUArgumentUsageInfo.cpp
@@ -107,6 +108,7 @@ add_llvm_target(AMDGPUCodeGen
   AMDGPUPreloadKernArgProlog.cpp
   AMDGPUPreloadKernelArguments.cpp
   AMDGPUPrintfRuntimeBinding.cpp
+  AMDGPUPrivateObjectVGPRs.cpp
   AMDGPUPromoteAlloca.cpp
   AMDGPUPromoteKernelArguments.cpp
   AMDGPURegBankCombiner.cpp

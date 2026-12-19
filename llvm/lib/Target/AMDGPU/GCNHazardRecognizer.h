@@ -207,6 +207,7 @@ private:
   int checkRWLaneHazards(MachineInstr *RWLane) const;
   int checkRFEHazards(MachineInstr *RFE) const;
   int checkInlineAsmHazards(MachineInstr *IA) const;
+  int checkVGPRLifetimeStartHazards(MachineInstr *MI) const;
   int checkReadM0Hazards(MachineInstr *SMovRel) const;
   int checkNSAtoVMEMHazard(MachineInstr *MI) const;
   int checkFPAtomicToDenormModeHazard(MachineInstr *MI) const;

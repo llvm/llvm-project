@@ -294,9 +294,6 @@ SITargetLowering::SITargetLowering(const TargetMachine &TM,
   setTruncStoreAction(MVT::v16i64, MVT::v16i32, Expand);
 
   setOperationAction(ISD::GlobalAddress, {MVT::i32, MVT::i64}, Custom);
-
-  // Only for an alloca in the VGPR ("as memory") address space.
-  setOperationAction(ISD::FrameIndex, MVT::i32, Custom);
   setOperationAction(ISD::BlockAddress, {MVT::i32, MVT::i64}, Custom);
   setOperationAction(ISD::ExternalSymbol, {MVT::i32, MVT::i64}, Custom);
 
@@ -7779,8 +7776,6 @@ SDValue SITargetLowering::LowerOperation(SDValue Op, SelectionDAG &DAG) const {
     return LowerBRCOND(Op, DAG);
   case ISD::RETURNADDR:
     return LowerRETURNADDR(Op, DAG);
-  case ISD::FrameIndex:
-    return lowerFrameIndex(Op, DAG);
   case ISD::SPONENTRY:
     return LowerSPONENTRY(Op, DAG);
   case ISD::LOAD: {
@@ -10352,23 +10347,6 @@ SDValue SITargetLowering::LowerGlobalAddress(AMDGPUMachineFunctionInfo *MFI,
   return DAG.getLoad(PtrVT, DL, DAG.getEntryNode(), GOTAddr, PtrInfo, Alignment,
                      MachineMemOperand::MODereferenceable |
                          MachineMemOperand::MOInvariant);
-}
-
-// An alloca in the VGPR ("as memory") address space has no registers to live
-// in, so its stack offset must not be taken for a register address. Every
-// other frame index keeps its default lowering.
-SDValue SITargetLowering::lowerFrameIndex(SDValue Op, SelectionDAG &DAG) const {
-  MachineFunction &MF = DAG.getMachineFunction();
-  int FI = cast<FrameIndexSDNode>(Op)->getIndex();
-  const AllocaInst *Alloca = MF.getFrameInfo().getObjectAllocation(FI);
-  if (!Alloca || Alloca->getAddressSpace() != AMDGPUAS::VGPR)
-    return SDValue();
-
-  DAG.getContext()->diagnose(DiagnosticInfoUnsupported(
-      MF.getFunction(),
-      "unsupported alloca in VGPR 'as memory' address space (13)",
-      Alloca->getDebugLoc()));
-  return DAG.getPOISON(MVT::i32);
 }
 
 SDValue SITargetLowering::LowerExternalSymbol(SDValue Op,

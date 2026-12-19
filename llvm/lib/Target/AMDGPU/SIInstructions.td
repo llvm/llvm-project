@@ -1180,6 +1180,19 @@ foreach vt = !listconcat(
     Reg512Types.types, Reg1024Types.types) in
 defm : VRegIdxLoadStorePat<vt>;
 
+// The live range of an object in the VGPR ("as memory") address space, the
+// $size bytes from byte address $offset. AMDGPUPrivateObjectVGPRs gives the
+// start an implicit def and the end an implicit use of each register the
+// object occupies, so register allocation leaves them alone in between. They
+// count as stores to the object, which keeps its accesses, and the moves those
+// expand to, between them.
+let hasSideEffects = 0, mayStore = 1, isMeta = 1, maybeAtomic = 0 in {
+def VGPR_LIFETIME_START
+    : SPseudoInstSI<(outs), (ins i32imm:$offset, i32imm:$size)>;
+def VGPR_LIFETIME_END
+    : SPseudoInstSI<(outs), (ins i32imm:$offset, i32imm:$size)>;
+}
+
 // This is a pseudo variant of the v_movreld_b32 instruction in which the
 // vector operand appears only twice, once as def and once as use. Using this
 // pseudo avoids problems with the Two Address instructions pass.
@@ -2699,15 +2712,17 @@ foreach vt = Reg32Types.types in {
 // FIXME: The register bank of the frame index should depend on the
 // users, and transitive users of the add. We may require an
 // unnecessary copy from SGPR to VGPR.
+foreach vt = [p5, p13] in {
 def : GCNPat <
-  (VGPRImm<(p5 frameindex)>:$fi),
-  (V_MOV_B32_e32 (p5 (to_tframeindex $fi)))
+  (VGPRImm<(vt frameindex)>:$fi),
+  (V_MOV_B32_e32 (vt (to_tframeindex $fi)))
 >;
 
 def : GCNPat <
-  (p5 frameindex:$fi),
-  (S_MOV_B32 (p5 (to_tframeindex $fi)))
+  (vt frameindex:$fi),
+  (S_MOV_B32 (vt (to_tframeindex $fi)))
 >;
+}
 
 def : GCNPat <
   (VGPRImm<(SIlds tglobaladdr:$ga)>),

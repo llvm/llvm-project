@@ -1,5 +1,6 @@
 ; RUN: not llc -global-isel=0 -mtriple=amdgpu12.00-- -filetype=null < %s 2>&1 | FileCheck %s --implicit-check-not=error:
 ; RUN: not llc -global-isel=1 -mtriple=amdgpu12.00-- -filetype=null < %s 2>&1 | FileCheck %s --implicit-check-not=error:
+; RUN: not llc -global-isel=0 -mtriple=amdgpu9.42-- -filetype=null < %s 2>&1 | FileCheck -check-prefix=GFX942 %s
 
 ; Unimplemented accesses get a clean diagnostic on both selectors, not a
 ; selection or legalization failure, or wrong code.
@@ -71,31 +72,71 @@ define void @store_i32_align1(ptr addrspace(13) inreg %p, i32 %v) {
   ret void
 }
 
-; An alloca in VGPR "as memory" has no registers to live in, so one that
-; reaches instruction selection is diagnosed rather than given a stack slot
-; whose offset would be taken for a register address.
-; CHECK: error: {{.*}}in function alloca_vgpr {{.*}}: unsupported alloca in VGPR 'as memory' address space (13)
-define void @alloca_vgpr(ptr addrspace(1) %out, i32 %v) {
-  %a = alloca i32, align 4, addrspace(13)
-  store i32 %v, ptr addrspace(13) %a, align 4
-  %x = load i32, ptr addrspace(13) %a, align 4
-  store i32 %x, ptr addrspace(1) %out
+; An object that does not fit the registers the function can have is an
+; error, like too much LDS.
+; CHECK: error: {{.*}}vector registers for address space 13 objects (2049) exceeds limit (192) in function 'too_big'
+define void @too_big(i32 inreg %i, i32 %v) {
+  %obj = alloca [2048 x i32], align 4, addrspace(13)
+  %p = getelementptr i32, ptr addrspace(13) %obj, i32 %i
+  store i32 %v, ptr addrspace(13) %p
   ret void
 }
 
-declare void @use(ptr addrspace(13))
+; Sizes and offsets past 32 bits do not wrap around.
+; CHECK: error: {{.*}}vector registers for address space 13 objects (1073741825) exceeds limit (192) in function 'huge_size'
+define i32 @huge_size(i32 inreg %i, i32 %v) {
+  %obj = alloca [1073741824 x i32], align 4, addrspace(13)
+  %p = getelementptr i32, ptr addrspace(13) %obj, i32 %i
+  store i32 7, ptr addrspace(13) %p
+  %r = add i32 %v, 1
+  ret i32 %r
+}
 
-; CHECK: error: {{.*}}in function alloca_vgpr_escapes {{.*}}: unsupported alloca in VGPR 'as memory' address space (13)
-define void @alloca_vgpr_escapes() {
-  %a = alloca [4 x i32], align 4, addrspace(13)
-  call void @use(ptr addrspace(13) %a)
+; The only offset with this alignment that fits, 0, holds the argument.
+; CHECK: error: {{.*}}vector registers for address space 13 objects (1073741825) exceeds limit (192) in function 'huge_align'
+define void @huge_align(i32 %v) {
+  %obj = alloca i32, align 4294967296, addrspace(13)
+  store i32 %v, ptr addrspace(13) %obj
   ret void
 }
 
-declare void @use_private(ptr addrspace(5))
+; Without optimization the lifetime markers are dropped, so objects live through
+; the whole function and cannot share registers. These two fit when optimized.
+; CHECK: error: {{.*}}vector registers for address space 13 objects (241) exceeds limit (192) in function 'disjoint_lifetimes_optnone'
+define void @disjoint_lifetimes_optnone(i32 inreg %i, i32 %v) noinline optnone {
+  %a = alloca [120 x i32], align 4, addrspace(13)
+  %b = alloca [120 x i32], align 4, addrspace(13)
+  call void @llvm.lifetime.start.p13(ptr addrspace(13) %a)
+  %pa = getelementptr i32, ptr addrspace(13) %a, i32 %i
+  store i32 %v, ptr addrspace(13) %pa
+  call void @llvm.lifetime.end.p13(ptr addrspace(13) %a)
+  call void @llvm.lifetime.start.p13(ptr addrspace(13) %b)
+  %pb = getelementptr i32, ptr addrspace(13) %b, i32 %i
+  store i32 %v, ptr addrspace(13) %pb
+  call void @llvm.lifetime.end.p13(ptr addrspace(13) %b)
+  ret void
+}
 
-define void @alloca_private() {
-  %a = alloca [4 x i32], align 4, addrspace(5)
-  call void @use_private(ptr addrspace(5) %a)
+; The count covers every object, including those that do not fit.
+; CHECK: error: {{.*}}vector registers for address space 13 objects (361) exceeds limit (192) in function 'three_too_many'
+define void @three_too_many(i32 inreg %i, i32 %v) {
+  %a = alloca [120 x i32], align 4, addrspace(13)
+  %b = alloca [120 x i32], align 4, addrspace(13)
+  %c = alloca [120 x i32], align 4, addrspace(13)
+  %pa = getelementptr i32, ptr addrspace(13) %a, i32 %i
+  store i32 %v, ptr addrspace(13) %pa
+  %pb = getelementptr i32, ptr addrspace(13) %b, i32 %i
+  store i32 %v, ptr addrspace(13) %pb
+  %pc = getelementptr i32, ptr addrspace(13) %c, i32 %i
+  store i32 %v, ptr addrspace(13) %pc
+  ret void
+}
+
+; Where the register file is shared with AGPRs, half of it is for VGPRs unless
+; the function asks otherwise.
+; GFX942: error: {{.*}}vector registers for address space 13 objects (65) exceeds limit (64) in function 'too_big_for_vgpr_half'
+define amdgpu_kernel void @too_big_for_vgpr_half(i32 %v) {
+  %obj = alloca [65 x i32], align 4, addrspace(13)
+  store i32 %v, ptr addrspace(13) %obj
   ret void
 }

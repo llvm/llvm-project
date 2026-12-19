@@ -512,6 +512,12 @@ static bool isLdsDma(const MachineInstr &MI) {
   return SIInstrInfo::isLDSDMA(MI);
 }
 
+// The indexed moves after a VGPR_LIFETIME_START write the registers it defines
+// without naming them, so it is checked as a VALU writing those registers.
+static bool isVGPRLifetimeStart(const MachineInstr &MI) {
+  return MI.getOpcode() == AMDGPU::VGPR_LIFETIME_START;
+}
+
 static unsigned getHWReg(const SIInstrInfo *TII, const MachineInstr &RegInstr) {
   const MachineOperand *RegOp = TII->getNamedOperand(RegInstr,
                                                      AMDGPU::OpName::simm16);
@@ -745,6 +751,9 @@ unsigned GCNHazardRecognizer::PreEmitNoopsCommon(MachineInstr *MI) const {
 
   if (MI->isInlineAsm())
     return std::max(WaitStates, checkInlineAsmHazards(MI));
+
+  if (isVGPRLifetimeStart(*MI))
+    return std::max(WaitStates, checkVGPRLifetimeStartHazards(MI));
 
   if (isSGetReg(MI->getOpcode()))
     return std::max(WaitStates, checkGetRegHazards(MI));
@@ -1878,6 +1887,21 @@ int GCNHazardRecognizer::checkInlineAsmHazards(MachineInstr *IA) const {
   return WaitStatesNeeded;
 }
 
+int GCNHazardRecognizer::checkVGPRLifetimeStartHazards(MachineInstr *MI) const {
+  int WaitStatesNeeded =
+      std::max(checkVALUHazards(MI), checkMAIVALUHazards(MI));
+  if (!ST.has12DWordStoreHazard())
+    return WaitStatesNeeded;
+
+  // checkVALUHazards() only looks at explicit defs.
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  for (const MachineOperand &Def : MI->all_defs()) {
+    WaitStatesNeeded =
+        std::max(WaitStatesNeeded, checkVALUHazardsHelper(Def, MRI));
+  }
+  return WaitStatesNeeded;
+}
+
 int GCNHazardRecognizer::checkRWLaneHazards(MachineInstr *RWLane) const {
   const SIInstrInfo *TII = ST.getInstrInfo();
   const SIRegisterInfo *TRI = ST.getRegisterInfo();
@@ -2649,7 +2673,8 @@ bool GCNHazardRecognizer::fixReturnToEpilogVALUHazards(MachineInstr *MI) {
 
 bool GCNHazardRecognizer::fixVALUTransCoexecutionHazards(MachineInstr *MI) {
   if (!ST.hasTransCoexecutionHazard() || // Coexecution disabled.
-      !SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/true) ||
+      !(SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/true) ||
+        isVGPRLifetimeStart(*MI)) ||
       SIInstrInfo::isTRANS(*MI))
     return false;
 
@@ -2830,8 +2855,10 @@ int GCNHazardRecognizer::checkWMMACoexecutionHazards(MachineInstr *MI) const {
     return 0;
 
   const SIInstrInfo *TII = ST.getInstrInfo();
-  if (!TII->isXDLWMMA(*MI) && !isCoexecutableVALUInst(*MI))
+  if (!TII->isXDLWMMA(*MI) && !isCoexecutableVALUInst(*MI) &&
+      !isVGPRLifetimeStart(*MI)) {
     return 0;
+  }
 
   // WaitStates here is the number of V_NOPs or unrelated VALU instructions must
   // be in between the first WMMA and the second instruction to cover the hazard
@@ -2896,7 +2923,10 @@ bool GCNHazardRecognizer::hasWMMAToVALURegOverlap(
   if (Src2->isReg())
     WMMARegs.push_back(Src2->getReg());
 
-  for (const MachineOperand &ValuDef : MI.defs()) {
+  const bool IsLifetimeStart = isVGPRLifetimeStart(MI);
+  for (const MachineOperand &ValuDef : MI.all_defs()) {
+    if (ValuDef.isImplicit() && !IsLifetimeStart)
+      continue;
     Register VDstReg = ValuDef.getReg();
     for (Register WMMAReg : WMMARegs) {
       if (TRI.regsOverlap(VDstReg, WMMAReg))
@@ -2916,7 +2946,7 @@ bool GCNHazardRecognizer::isCoexecutionHazardFor(const MachineInstr &I,
   // Dispatch based on MI type
   if (TII.isXDLWMMA(MI))
     return hasWMMAToWMMARegOverlap(I, MI);
-  if (isCoexecutableVALUInst(MI))
+  if (isCoexecutableVALUInst(MI) || isVGPRLifetimeStart(MI))
     return hasWMMAToVALURegOverlap(I, MI);
 
   return false;
@@ -3783,7 +3813,9 @@ int GCNHazardRecognizer::checkMAIVALUHazards(MachineInstr *MI) const {
 
   bool IsMem = SIInstrInfo::isVMEM(*MI) || SIInstrInfo::isDS(*MI);
   bool IsMemOrExport = IsMem || SIInstrInfo::isEXP(*MI);
-  bool IsVALU = SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/false);
+  bool IsLifetimeStart = isVGPRLifetimeStart(*MI);
+  bool IsVALU =
+      SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/false) || IsLifetimeStart;
 
   unsigned Reg;
   auto IsMFMAWriteFn = [&Reg, this](const MachineInstr &MI) {
@@ -3951,7 +3983,10 @@ int GCNHazardRecognizer::checkMAIVALUHazards(MachineInstr *MI) const {
   if (!IsVALU && !IsMemOrExport)
     return WaitStatesNeeded;
 
-  for (const MachineOperand &Def : MI->defs()) {
+  for (const MachineOperand &Def : MI->all_defs()) {
+    if (Def.isImplicit() && !IsLifetimeStart)
+      continue;
+
     const int SMFMA4x4WriteVgprVALUWawWaitStates = 5;
     const int SMFMA16x16WriteVgprVALUWawWaitStates = 11;
     const int SMFMA32x32WriteVgprVALUWawWaitStates = 19;

@@ -60,6 +60,7 @@
 ; GCN-O0-NEXT:   function
 ; GCN-O0-NEXT:     machine-function
 ; GCN-O0-NEXT:       amdgpu-isel
+; GCN-O0-NEXT:       amdgpu-allocate-vgpr-objects
 ; GCN-O0-NEXT:       si-fix-sgpr-copies
 ; GCN-O0-NEXT:       si-i1-copies
 ; GCN-O0-NEXT:       finalize-isel
@@ -71,6 +72,7 @@
 ; GCN-O0-NEXT:       reg-usage-propagation
 ; GCN-O0-NEXT:       phi-node-elimination
 ; GCN-O0-NEXT:       si-lower-control-flow
+; GCN-O0-NEXT:       amdgpu-private-object-vgprs
 ; GCN-O0-NEXT:       two-address-instruction
 ; GCN-O0-NEXT:       si-wqm
 ; GCN-O0-NEXT:       amdgpu-pre-ra-hazard-recognizer
@@ -191,6 +193,7 @@
 ; GCN-O2-NEXT:   function
 ; GCN-O2-NEXT:     machine-function
 ; GCN-O2-NEXT:       amdgpu-isel
+; GCN-O2-NEXT:       amdgpu-allocate-vgpr-objects
 ; GCN-O2-NEXT:       si-fix-sgpr-copies
 ; GCN-O2-NEXT:       si-i1-copies
 ; GCN-O2-NEXT:       finalize-isel
@@ -229,6 +232,7 @@
 ; GCN-O2-NEXT:       si-opt-vgpr-liverange
 ; GCN-O2-NEXT:       phi-node-elimination
 ; GCN-O2-NEXT:       si-lower-control-flow
+; GCN-O2-NEXT:       amdgpu-private-object-vgprs
 ; GCN-O2-NEXT:       two-address-instruction
 ; GCN-O2-NEXT:       register-coalescer
 ; GCN-O2-NEXT:       rename-independent-subregs
@@ -383,6 +387,7 @@
 ; GCN-O3-NEXT:   function
 ; GCN-O3-NEXT:     machine-function
 ; GCN-O3-NEXT:       amdgpu-isel
+; GCN-O3-NEXT:       amdgpu-allocate-vgpr-objects
 ; GCN-O3-NEXT:       si-fix-sgpr-copies
 ; GCN-O3-NEXT:       si-i1-copies
 ; GCN-O3-NEXT:       finalize-isel
@@ -421,6 +426,7 @@
 ; GCN-O3-NEXT:       si-opt-vgpr-liverange
 ; GCN-O3-NEXT:       phi-node-elimination
 ; GCN-O3-NEXT:       si-lower-control-flow
+; GCN-O3-NEXT:       amdgpu-private-object-vgprs
 ; GCN-O3-NEXT:       two-address-instruction
 ; GCN-O3-NEXT:       register-coalescer
 ; GCN-O3-NEXT:       rename-independent-subregs

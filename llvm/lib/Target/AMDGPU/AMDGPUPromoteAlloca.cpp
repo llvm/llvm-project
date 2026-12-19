@@ -180,8 +180,8 @@ public:
   }
 };
 
-static unsigned getMaxVGPRs(unsigned LDSBytes, const TargetMachine &TM,
-                            const Function &F) {
+static unsigned computeMaxVGPRs(unsigned LDSBytes, const TargetMachine &TM,
+                                const Function &F) {
   const GCNSubtarget &ST = TM.getSubtarget<GCNSubtarget>(F);
 
   unsigned DynamicVGPRBlockSize = AMDGPU::getDynamicVGPRBlockSize(F);
@@ -200,7 +200,20 @@ static unsigned getMaxVGPRs(unsigned LDSBytes, const TargetMachine &TM,
   if (!F.hasFnAttribute(Attribute::AlwaysInline) &&
       !AMDGPU::isEntryFunctionCC(F.getCallingConv()))
     MaxVGPRs = std::min(MaxVGPRs, 32u);
-  return MaxVGPRs;
+
+  // Leave the objects in the VGPR address space their registers, counted as if
+  // none shared any.
+  const DataLayout &DL = F.getDataLayout();
+  uint64_t ObjectBytes = 0;
+  for (const Instruction &I : F.getEntryBlock()) {
+    const auto *AI = dyn_cast<AllocaInst>(&I);
+    if (!AI || AI->getAddressSpace() != AMDGPUAS::VGPR)
+      continue;
+    std::optional<TypeSize> Size = AI->getAllocationSize(DL);
+    if (Size && !Size->isScalable())
+      ObjectBytes += alignTo(Size->getFixedValue(), 4);
+  }
+  return MaxVGPRs - std::min<uint64_t>(MaxVGPRs, ObjectBytes / 4);
 }
 
 } // end anonymous namespace
@@ -340,7 +353,7 @@ bool AMDGPUPromoteAllocaImpl::run(Function &F, bool PromoteToLDS) {
     return false;
 
   bool SufficientLDS = PromoteToLDS && hasSufficientLocalMem(F);
-  MaxVGPRs = IsAMDGCN ? getMaxVGPRs(CurrentLocalMemUsage, TM, F) : 128;
+  MaxVGPRs = IsAMDGCN ? computeMaxVGPRs(CurrentLocalMemUsage, TM, F) : 128;
   setFunctionLimits(F);
 
   unsigned VectorizationBudget =
@@ -355,6 +368,11 @@ bool AMDGPUPromoteAllocaImpl::run(Function &F, bool PromoteToLDS) {
       // Array allocations are probably not worth handling, since an allocation
       // of the array type is the canonical form.
       if (!AI->isStaticAlloca() || AI->isArrayAllocation())
+        continue;
+
+      // An alloca in another address space, such as an object in the VGPR
+      // one, is not in scratch to begin with.
+      if (AI->getAddressSpace() != AMDGPUAS::PRIVATE_ADDRESS)
         continue;
 
       LLVM_DEBUG(dbgs() << "Analyzing: " << *AI << '\n');
