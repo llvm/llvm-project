@@ -25,13 +25,18 @@ using dataflow::UncheckedExpectedAccessModel;
 
 static constexpr StringRef FuncID = "fun";
 
+namespace {
+AST_MATCHER(Decl, isTemplated) { return Node.isTemplated(); }
+} // namespace
+
 void UncheckedExpectedAccessCheck::registerMatchers(MatchFinder *Finder) {
   using namespace ast_matchers;
 
   const auto HasExpectedCallDescendant =
       hasDescendant(UncheckedExpectedAccessModel::callToExpectedClass());
   Finder->addMatcher(
-      decl(anyOf(functionDecl(
+      decl(unless(isTemplated()),
+           anyOf(functionDecl(
                      // FIXME: Remove the filter below when lambdas are
                      // well supported by the dataflow framework.
                      unless(hasDeclContext(cxxRecordDecl(isLambda()))),
@@ -48,9 +53,6 @@ void UncheckedExpectedAccessCheck::check(
     return;
 
   const auto *FuncDecl = Result.Nodes.getNodeAs<FunctionDecl>(FuncID);
-  if (FuncDecl->isTemplated())
-    return;
-
   UncheckedExpectedAccessDiagnoser Diagnoser(ModelOptions);
   if (llvm::Expected<SmallVector<UncheckedExpectedAccessDiagnostic>> Diags =
           dataflow::diagnoseFunction<UncheckedExpectedAccessModel,
