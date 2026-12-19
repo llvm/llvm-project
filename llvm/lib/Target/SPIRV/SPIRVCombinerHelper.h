@@ -29,12 +29,14 @@ public:
                       MachineDominatorTree *MDT, const LegalizerInfo *LI,
                       const SPIRVSubtarget &STI);
 
-  bool matchLengthToDistance(MachineInstr &MI) const;
-  void applySPIRVDistance(MachineInstr &MI) const;
   bool matchFDivToNormalize(MachineInstr &MI) const;
   void applySPIRVNormalize(MachineInstr &MI) const;
-  bool matchSelectToFaceForward(MachineInstr &MI) const;
-  void applySPIRVFaceForward(MachineInstr &MI) const;
+  bool matchSelectToFaceForward(
+      MachineInstr &MI,
+      std::tuple<Register, Register, Register> &MatchInfo) const;
+  void applySPIRVFaceForward(
+      MachineInstr &MI,
+      const std::tuple<Register, Register, Register> &MatchInfo) const;
   void applyMatrixTranspose(MachineInstr &MI) const;
   void applyMatrixMultiply(MachineInstr &MI) const;
 

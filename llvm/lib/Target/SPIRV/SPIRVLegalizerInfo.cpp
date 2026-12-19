@@ -24,6 +24,7 @@
 #include "llvm/IR/IntrinsicsSPIRV.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/MathExtras.h"
+#include "llvm/Support/SPIRVAddrSpace.h"
 
 using namespace llvm;
 using namespace llvm::LegalizeActions;
@@ -43,6 +44,16 @@ LegalityPredicate typeOfLongVectors(unsigned TypeIdx, bool IsLongVecs) {
     const LLT Ty = Query.Types[TypeIdx];
     return IsLongVecs && Ty.isValid() && Ty.isVector();
   };
+}
+
+static bool needsVectorLegalization(const LLT &Ty, const SPIRVSubtarget &ST) {
+  if (!Ty.isVector() ||
+      ST.canUseExtension(SPIRV::Extension::SPV_EXT_long_vector))
+    return false;
+  unsigned NumElements = Ty.getNumElements();
+  unsigned MaxVectorSize = ST.isShader() ? 4 : 16;
+  return (NumElements > 4 && !isPowerOf2_32(NumElements)) ||
+         NumElements > MaxVectorSize;
 }
 
 SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
@@ -89,22 +100,20 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
   const LLT v2s1 = LLT::fixed_vector(2, 1);
 
   const unsigned PSize = ST.getPointerSize();
-  const LLT p0 = LLT::pointer(0, PSize); // Function
-  const LLT p1 = LLT::pointer(1, PSize); // CrossWorkgroup
-  const LLT p2 = LLT::pointer(2, PSize); // UniformConstant
-  const LLT p3 = LLT::pointer(3, PSize); // Workgroup
-  const LLT p4 = LLT::pointer(4, PSize); // Generic
-  const LLT p5 =
-      LLT::pointer(5, PSize); // Input, SPV_INTEL_usm_storage_classes (Device)
-  const LLT p6 = LLT::pointer(6, PSize); // SPV_INTEL_usm_storage_classes (Host)
-  const LLT p7 = LLT::pointer(7, PSize); // Input
-  const LLT p8 = LLT::pointer(8, PSize); // Output
-  const LLT p9 =
-      LLT::pointer(9, PSize); // CodeSectionINTEL, SPV_INTEL_function_pointers
-  const LLT p10 = LLT::pointer(10, PSize); // Private
-  const LLT p11 = LLT::pointer(11, PSize); // StorageBuffer
-  const LLT p12 = LLT::pointer(12, PSize); // Uniform
-  const LLT p13 = LLT::pointer(13, PSize); // PushConstant
+  const LLT p0 = LLT::pointer(SPIRVAS::Function, PSize);
+  const LLT p1 = LLT::pointer(SPIRVAS::CrossWorkgroup, PSize);
+  const LLT p2 = LLT::pointer(SPIRVAS::UniformConstant, PSize);
+  const LLT p3 = LLT::pointer(SPIRVAS::Workgroup, PSize);
+  const LLT p4 = LLT::pointer(SPIRVAS::Generic, PSize);
+  const LLT p5 = LLT::pointer(SPIRVAS::DeviceOnlyINTEL, PSize);
+  const LLT p6 = LLT::pointer(SPIRVAS::HostOnlyINTEL, PSize);
+  const LLT p7 = LLT::pointer(SPIRVAS::Input, PSize);
+  const LLT p8 = LLT::pointer(SPIRVAS::Output, PSize);
+  const LLT p9 = LLT::pointer(SPIRVAS::CodeSectionINTEL, PSize);
+  const LLT p10 = LLT::pointer(SPIRVAS::Private, PSize);
+  const LLT p11 = LLT::pointer(SPIRVAS::StorageBuffer, PSize);
+  const LLT p12 = LLT::pointer(SPIRVAS::Uniform, PSize);
+  const LLT p13 = LLT::pointer(SPIRVAS::PushConstant, PSize);
 
   // TODO: remove copy-pasting here by using concatenation in some way.
   auto allPtrsScalarsAndVectors = {
@@ -226,6 +235,7 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
     case G_UDIV:
     case G_SDIV:
     case G_FREM:
+    case G_SELECT:
       break;
     default:
       getActionDefinitionsBuilder(Opc)
@@ -246,6 +256,15 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
       .customFor(allowedVectorTypes)
       .customIf(typeOfLongVectors(0, IsLongVecs))
       .scalarizeIf(numElementsNotPow2(0), 0)
+      .fewerElementsIf(vectorElementCountIsGreaterThan(0, MaxVectorSize),
+                       LegalizeMutations::changeElementCountTo(
+                           0, ElementCount::getFixed(MaxVectorSize)))
+      .custom();
+
+  getActionDefinitionsBuilder(G_SELECT)
+      .customFor(allScalars)
+      .customFor(allowedVectorTypes)
+      .customIf(typeOfLongVectors(0, IsLongVecs))
       .fewerElementsIf(vectorElementCountIsGreaterThan(0, MaxVectorSize),
                        LegalizeMutations::changeElementCountTo(
                            0, ElementCount::getFixed(MaxVectorSize)))
@@ -305,6 +324,10 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
   // potential machine verifier failures.
   getActionDefinitionsBuilder(G_BITCAST)
       .customIf(typeOfLongVectors(0, IsLongVecs))
+      .customIf([&ST](const LegalityQuery &Query) {
+        return !needsVectorLegalization(Query.Types[0], ST) &&
+               !needsVectorLegalization(Query.Types[1], ST);
+      })
       .moreElementsToNextPow2(0)
       .moreElementsToNextPow2(1)
       .fewerElementsIf(vectorElementCountIsGreaterThan(0, MaxVectorSize),
@@ -353,10 +376,6 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
       .unsupportedIf(LegalityPredicates::any(typeIs(0, p9), typeIs(1, p9)))
       .legalIf(all(typeInSet(0, allPtrs), typeInSet(1, allPtrs)));
 
-  getActionDefinitionsBuilder({G_MEMSET, G_MEMSET_INLINE})
-      .unsupportedIf(typeIs(0, p9))
-      .legalIf(all(typeInSet(0, allPtrs), typeInSet(1, allIntScalars)));
-
   getActionDefinitionsBuilder(G_ADDRSPACE_CAST)
       .legalForCartesianProduct(allPtrs, allPtrs);
 
@@ -372,7 +391,7 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
 
   getActionDefinitionsBuilder({G_SMIN, G_SMAX, G_UMIN, G_UMAX, G_ABS,
                                G_BITREVERSE, G_SADDSAT, G_UADDSAT, G_SSUBSAT,
-                               G_USUBSAT, G_SCMP, G_UCMP})
+                               G_USUBSAT})
       .legalFor(allIntScalars)
       .legalFor(allowedIntVectorTypes)
       .legalIf(ExtendedIntScalarsAndVectors)
@@ -384,14 +403,23 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
                            0, ElementCount::getFixed(MaxVectorSize)))
       .moreElementsToNextPow2(0);
 
+  // Lowering emits relational compares, which SPIR-V lacks for bool operands.
+  getActionDefinitionsBuilder({G_SCMP, G_UCMP})
+      .customIf(scalarOrEltNarrowerThan(1, 2))
+      .lower();
+
   getActionDefinitionsBuilder({G_SSHLSAT, G_USHLSAT}).lower();
 
   getActionDefinitionsBuilder({G_FLDEXP, G_STRICT_FLDEXP})
-      .legalForCartesianProduct(allFloatScalarsAndVectors, allIntScalars);
+      .legalForCartesianProduct(allFloatScalarsAndVectors,
+                                allIntScalarsAndVectors);
 
   getActionDefinitionsBuilder({G_FPTOSI, G_FPTOUI})
       .legalForCartesianProduct(allIntScalarsAndVectors,
-                                allFloatScalarsAndVectors);
+                                allFloatScalarsAndVectors)
+      // LLVM i1 maps to OpTypeBool, not OpTypeInt.
+      .widenScalarIf(typeInSet(0, allBoolScalarsAndVectors),
+                     LegalizeMutations::changeElementTo(0, s32));
 
   getActionDefinitionsBuilder({G_FPTOSI_SAT, G_FPTOUI_SAT})
       .legalForCartesianProduct(allIntScalarsAndVectors,
@@ -430,6 +458,9 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
                            0, ElementCount::getFixed(MaxVectorSize)))
       .legalFor(allPtrsScalarsAndVectors)
       .legalIf(ExtendedPtrsScalarsAndVectors)
+      .legalIf([](const LegalityQuery &Query) {
+        return Query.Types[0].isPointerVector();
+      })
       .moreElementsToNextPow2(0);
 
   getActionDefinitionsBuilder(G_BITCAST).legalIf(
@@ -496,22 +527,29 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
       .unsupportedIf(LegalityPredicates::any(
           all(typeIs(0, p9), typeInSet(1, allPtrs), typeIsNot(1, p9)),
           all(typeInSet(0, allPtrs), typeIsNot(0, p9), typeIs(1, p9))))
+      .legalIf(
+          all(typeOfLongVectors(1, IsLongVecs), predNot(isPointerVector(1))))
       .fewerElementsIf(vectorElementCountIsGreaterThan(1, MaxVectorSize),
                        LegalizeMutations::changeElementCountTo(
                            1, ElementCount::getFixed(MaxVectorSize)))
-      .legalIf([IsExtendedInts](const LegalityQuery &Query) {
+      .legalIf([IsExtendedInts, &ST](const LegalityQuery &Query) {
         const LLT Ty = Query.Types[1];
-        return IsExtendedInts && Ty.isValid() && !Ty.isPointerOrPointerVector();
+        return IsExtendedInts && Ty.isValid() &&
+               !Ty.isPointerOrPointerVector() &&
+               !needsVectorLegalization(Ty, ST);
       })
       .customIf(all(typeInSet(0, allBoolScalarsAndVectors),
-                    typeInSet(1, allPtrsScalarsAndVectors)));
+                    typeInSet(1, allPtrsScalarsAndVectors)))
+      .moreElementsToNextPow2(1);
 
   getActionDefinitionsBuilder(G_FCMP)
+      .legalIf(typeOfLongVectors(1, IsLongVecs))
       .fewerElementsIf(vectorElementCountIsGreaterThan(1, MaxVectorSize),
                        LegalizeMutations::changeElementCountTo(
                            1, ElementCount::getFixed(MaxVectorSize)))
       .legalIf(all(typeInSet(0, allBoolScalarsAndVectors),
-                   typeInSet(1, allFloatScalarsAndVectors)));
+                   typeInSet(1, allFloatScalarsAndVectors)))
+      .moreElementsToNextPow2(1);
 
   getActionDefinitionsBuilder({G_ATOMICRMW_OR, G_ATOMICRMW_ADD, G_ATOMICRMW_AND,
                                G_ATOMICRMW_MAX, G_ATOMICRMW_MIN,
@@ -539,14 +577,19 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
 
   // Lowering widens s64 to s128, which needs
   // SPV_ALTERA_arbitrary_precision_integers. Mark s64 unsupported otherwise.
-  auto &MulFix = getActionDefinitionsBuilder({G_SMULFIX, G_UMULFIX});
+  auto &MulFix = getActionDefinitionsBuilder(
+      {G_SMULFIX, G_UMULFIX, G_SMULFIXSAT, G_UMULFIXSAT});
   if (!HasArbitraryPrecisionInts)
     MulFix.unsupportedFor({s64});
   MulFix.lower();
 
+  getActionDefinitionsBuilder({G_TRUNC_SSAT_S, G_TRUNC_USAT_U}).lower();
+
   getActionDefinitionsBuilder({G_LROUND, G_LLROUND})
       .legalForCartesianProduct(allIntScalarsAndVectors,
                                 allFloatScalarsAndVectors);
+
+  getActionDefinitionsBuilder({G_INTRINSIC_LRINT, G_INTRINSIC_LLRINT}).lower();
 
   // FP conversions.
   getActionDefinitionsBuilder({G_FPTRUNC, G_FPEXT})
@@ -599,8 +642,6 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
                                G_FNEARBYINT,
                                G_INTRINSIC_ROUND,
                                G_INTRINSIC_TRUNC,
-                               G_FMINIMUM,
-                               G_FMAXIMUM,
                                G_INTRINSIC_ROUNDEVEN})
       .legalFor(allFloatScalars)
       .legalFor(allowedFloatVectorTypes)
@@ -612,7 +653,11 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
 
   getActionDefinitionsBuilder(G_FCOPYSIGN)
       .legalForCartesianProduct(allFloatScalarsAndVectors,
-                                allFloatScalarsAndVectors);
+                                allFloatScalarsAndVectors)
+      .fewerElementsIf(vectorElementCountIsGreaterThan(0, MaxVectorSize),
+                       LegalizeMutations::changeElementCountTo(
+                           0, ElementCount::getFixed(MaxVectorSize)))
+      .moreElementsToNextPow2(0);
 
   getActionDefinitionsBuilder(G_FPOWI).legalForCartesianProduct(
       allFloatScalarsAndVectors, allIntScalarsAndVectors);
@@ -627,7 +672,7 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
     getActionDefinitionsBuilder({G_SMULH, G_UMULH}).alwaysLegal();
   }
 
-  getActionDefinitionsBuilder(G_IS_FPCLASS).custom();
+  getActionDefinitionsBuilder(G_IS_FPCLASS).lower();
 
   getActionDefinitionsBuilder({G_INTRINSIC, G_INTRINSIC_CONVERGENT,
                                G_INTRINSIC_CONVERGENT_W_SIDE_EFFECTS})
@@ -669,6 +714,18 @@ static bool legalizeInsertVectorElt(LegalizerHelper &Helper, MachineInstr &MI) {
   return true;
 }
 
+static bool legalizeBoolThreewayCompare(LegalizerHelper &Helper,
+                                        MachineInstr &MI) {
+  LLT DstTy = Helper.MIRBuilder.getMRI()->getType(MI.getOperand(0).getReg());
+  unsigned ExtOpc =
+      cast<GSUCmp>(MI).isSigned() ? TargetOpcode::G_SEXT : TargetOpcode::G_ZEXT;
+  Helper.Observer.changingInstr(MI);
+  Helper.widenScalarSrc(MI, DstTy, 1, ExtOpc);
+  Helper.widenScalarSrc(MI, DstTy, 2, ExtOpc);
+  Helper.Observer.changedInstr(MI);
+  return true;
+}
+
 static Register convertPtrToInt(Register Reg, LLT ConvTy, SPIRVTypeInst SpvType,
                                 LegalizerHelper &Helper,
                                 MachineRegisterInfo &MRI,
@@ -680,16 +737,6 @@ static Register convertPtrToInt(Register Reg, LLT ConvTy, SPIRVTypeInst SpvType,
       .addDef(ConvReg)
       .addUse(Reg);
   return ConvReg;
-}
-
-static bool needsVectorLegalization(const LLT &Ty, const SPIRVSubtarget &ST) {
-  if (!Ty.isVector() ||
-      ST.canUseExtension(SPIRV::Extension::SPV_EXT_long_vector))
-    return false;
-  unsigned NumElements = Ty.getNumElements();
-  unsigned MaxVectorSize = ST.isShader() ? 4 : 16;
-  return (NumElements > 4 && !isPowerOf2_32(NumElements)) ||
-         NumElements > MaxVectorSize;
 }
 
 static bool legalizeLoad(LegalizerHelper &Helper, MachineInstr &MI,
@@ -808,8 +855,9 @@ bool SPIRVLegalizerInfo::legalizeCustom(
   case TargetOpcode::G_INTRINSIC:
   case TargetOpcode::G_INTRINSIC_W_SIDE_EFFECTS:
     return legalizeIntrinsic(Helper, MI);
-  case TargetOpcode::G_IS_FPCLASS:
-    return legalizeIsFPClass(Helper, MI, LocObserver);
+  case TargetOpcode::G_SCMP:
+  case TargetOpcode::G_UCMP:
+    return legalizeBoolThreewayCompare(Helper, MI);
   case TargetOpcode::G_ICMP: {
     auto &Op0 = MI.getOperand(2);
     auto &Op1 = MI.getOperand(3);
@@ -1051,6 +1099,102 @@ static bool legalizeSpvConstComposite(LegalizerHelper &Helper, MachineInstr &MI,
   return true;
 }
 
+static SmallVector<Register, 16> unmergeToScalars(Register Reg,
+                                                  MachineIRBuilder &MIRBuilder,
+                                                  SPIRVGlobalRegistry *GR) {
+  LLT Ty = MIRBuilder.getMRI()->getType(Reg);
+  if (!Ty.isVector())
+    return {Reg};
+  SPIRVTypeInst EltSpvTy =
+      GR->getScalarOrVectorComponentType(GR->getSPIRVTypeForVReg(Reg));
+  unsigned NumElts = Ty.getNumElements();
+  SmallVector<Register, 16> Elts;
+  for (unsigned I = 0; I < NumElts; ++I)
+    Elts.push_back(createVirtualRegister(EltSpvTy, GR, MIRBuilder));
+  MIRBuilder.buildUnmerge(Elts, Reg);
+  return Elts;
+}
+
+static Register buildVectorPart(ArrayRef<Register> Elts,
+                                MachineIRBuilder &MIRBuilder,
+                                SPIRVGlobalRegistry *GR) {
+  if (Elts.size() == 1)
+    return Elts[0];
+  SPIRVTypeInst PartSpvTy =
+      GR->getOrCreateSPIRVVectorType(GR->getSPIRVTypeForVReg(Elts[0]),
+                                     Elts.size(), MIRBuilder, /*EmitIR=*/true);
+  Register Part = createVirtualRegister(PartSpvTy, GR, MIRBuilder);
+  MIRBuilder.buildBuildVector(Part, Elts);
+  return Part;
+}
+
+// Split an elementwise intrinsic with an illegal vector width into intrinsics
+// on legal vector widths.
+static bool legalizeElementwiseIntrinsic(LegalizerHelper &Helper,
+                                         GIntrinsic &MI,
+                                         SPIRVGlobalRegistry *GR) {
+  MachineIRBuilder &MIRBuilder = Helper.MIRBuilder;
+  MachineRegisterInfo &MRI = *MIRBuilder.getMRI();
+  const SPIRVSubtarget &ST = MI.getMF()->getSubtarget<SPIRVSubtarget>();
+
+  if (!Intrinsic::isTriviallyScalarizable(MI.getIntrinsicID()))
+    return true;
+  Register DstReg = MI.getReg(0);
+  LLT DstTy = MRI.getType(DstReg);
+  if (!needsVectorLegalization(DstTy, ST))
+    return true;
+
+  unsigned NumElts = DstTy.getNumElements();
+  unsigned MaxVectorSize = ST.isShader() ? 4 : 16;
+  unsigned PartSize = NumElts > MaxVectorSize ? MaxVectorSize : 4;
+
+  SmallDenseMap<Register, SmallVector<Register, 16>, 4> OpElts;
+  for (const MachineOperand &MO : drop_begin(MI.explicit_uses())) {
+    if (!MO.isReg() || !MRI.getType(MO.getReg()).isVector())
+      continue;
+    auto [It, Inserted] = OpElts.try_emplace(MO.getReg());
+    if (Inserted)
+      It->second = unmergeToScalars(MO.getReg(), MIRBuilder, GR);
+  }
+
+  SPIRVTypeInst DstEltSpvTy =
+      GR->getScalarOrVectorComponentType(GR->getSPIRVTypeForVReg(DstReg));
+  SmallVector<Register, 16> DstElts;
+  for (unsigned Offset = 0; Offset < NumElts; Offset += PartSize) {
+    unsigned Size = std::min(PartSize, NumElts - Offset);
+    SPIRVTypeInst PartSpvTy =
+        Size == 1 ? DstEltSpvTy
+                  : GR->getOrCreateSPIRVVectorType(DstEltSpvTy, Size,
+                                                   MIRBuilder, /*EmitIR=*/true);
+    SmallDenseMap<Register, Register, 4> PartRegs;
+    SmallVector<MachineOperand> PartOps;
+    for (const MachineOperand &MO : drop_begin(MI.explicit_uses())) {
+      auto EltsIt = MO.isReg() ? OpElts.find(MO.getReg()) : OpElts.end();
+      if (EltsIt == OpElts.end()) {
+        PartOps.push_back(MO);
+        continue;
+      }
+      auto [It, Inserted] = PartRegs.try_emplace(MO.getReg());
+      if (Inserted)
+        It->second = buildVectorPart(
+            ArrayRef(EltsIt->second).slice(Offset, Size), MIRBuilder, GR);
+      PartOps.push_back(MachineOperand::CreateReg(It->second, /*isDef=*/false));
+    }
+    Register PartDst = createVirtualRegister(PartSpvTy, GR, MIRBuilder);
+    auto Part = MIRBuilder.buildIntrinsic(
+        MI.getIntrinsicID(), ArrayRef<Register>{PartDst}, MI.hasSideEffects(),
+        MI.isConvergent());
+    for (const MachineOperand &MO : PartOps)
+      Part.add(MO);
+    Part->setFlags(MI.getFlags());
+    append_range(DstElts, unmergeToScalars(PartDst, MIRBuilder, GR));
+  }
+
+  MIRBuilder.buildBuildVector(DstReg, DstElts);
+  MI.eraseFromParent();
+  return true;
+}
+
 bool SPIRVLegalizerInfo::legalizeIntrinsic(LegalizerHelper &Helper,
                                            MachineInstr &MI) const {
   LLVM_DEBUG(dbgs() << "legalizeIntrinsic: " << MI);
@@ -1065,7 +1209,7 @@ bool SPIRVLegalizerInfo::legalizeIntrinsic(LegalizerHelper &Helper,
   case Intrinsic::spv_const_composite:
     return legalizeSpvConstComposite(Helper, MI, GR);
   }
-  return true;
+  return legalizeElementwiseIntrinsic(Helper, cast<GIntrinsic>(MI), GR);
 }
 
 bool SPIRVLegalizerInfo::legalizeBitcast(LegalizerHelper &Helper,
@@ -1079,240 +1223,6 @@ bool SPIRVLegalizerInfo::legalizeBitcast(LegalizerHelper &Helper,
   Register SrcReg = MI.getOperand(1).getReg();
   SmallVector<Register, 1> DstRegs = {DstReg};
   MIRBuilder.buildIntrinsic(Intrinsic::spv_bitcast, DstRegs).addUse(SrcReg);
-  MI.eraseFromParent();
-  return true;
-}
-
-// Note this code was copied from LegalizerHelper::lowerISFPCLASS and adjusted
-// to ensure that all instructions created during the lowering have SPIR-V types
-// assigned to them.
-bool SPIRVLegalizerInfo::legalizeIsFPClass(
-    LegalizerHelper &Helper, MachineInstr &MI,
-    LostDebugLocObserver &LocObserver) const {
-  auto [DstReg, DstTy, SrcReg, SrcTy] = MI.getFirst2RegLLTs();
-  FPClassTest Mask = static_cast<FPClassTest>(MI.getOperand(2).getImm());
-
-  auto &MIRBuilder = Helper.MIRBuilder;
-  auto &MF = MIRBuilder.getMF();
-  MachineRegisterInfo &MRI = MF.getRegInfo();
-
-  Type *LLVMDstTy =
-      IntegerType::get(MIRBuilder.getContext(), DstTy.getScalarSizeInBits());
-  if (DstTy.isVector())
-    LLVMDstTy = VectorType::get(LLVMDstTy, DstTy.getElementCount());
-  SPIRVTypeInst SPIRVDstTy = GR->getOrCreateSPIRVType(
-      LLVMDstTy, MIRBuilder, SPIRV::AccessQualifier::ReadWrite,
-      /*EmitIR*/ true);
-
-  unsigned BitSize = SrcTy.getScalarSizeInBits();
-  const fltSemantics &Semantics = getFltSemanticForLLT(SrcTy.getScalarType());
-
-  LLT IntTy = LLT::scalar(BitSize);
-  Type *LLVMIntTy = IntegerType::get(MIRBuilder.getContext(), BitSize);
-  if (SrcTy.isVector()) {
-    IntTy = LLT::vector(SrcTy.getElementCount(), IntTy);
-    LLVMIntTy = VectorType::get(LLVMIntTy, SrcTy.getElementCount());
-  }
-  SPIRVTypeInst SPIRVIntTy = GR->getOrCreateSPIRVType(
-      LLVMIntTy, MIRBuilder, SPIRV::AccessQualifier::ReadWrite,
-      /*EmitIR*/ true);
-
-  // Clang doesn't support capture of structured bindings:
-  LLT DstTyCopy = DstTy;
-  const auto assignSPIRVTy = [&](MachineInstrBuilder &&MI) {
-    // Assign this MI's (assumed only) destination to one of the two types we
-    // expect: either the G_IS_FPCLASS's destination type, or the integer type
-    // bitcast from the source type.
-    LLT MITy = MRI.getType(MI.getReg(0));
-    assert((MITy == IntTy || MITy == DstTyCopy) &&
-           "Unexpected LLT type while lowering G_IS_FPCLASS");
-    SPIRVTypeInst SPVTy = MITy == IntTy ? SPIRVIntTy : SPIRVDstTy;
-    GR->assignSPIRVTypeToVReg(SPVTy, MI.getReg(0), MF);
-    return MI;
-  };
-
-  // Helper to build and assign a constant in one go
-  const auto buildSPIRVConstant = [&](LLT Ty, auto &&C) -> MachineInstrBuilder {
-    if (!Ty.isFixedVector())
-      return assignSPIRVTy(MIRBuilder.buildConstant(Ty, C));
-    auto ScalarC = MIRBuilder.buildConstant(Ty.getScalarType(), C);
-    assert((Ty == IntTy || Ty == DstTyCopy) &&
-           "Unexpected LLT type while lowering constant for G_IS_FPCLASS");
-    SPIRVTypeInst VecEltTy = GR->getOrCreateSPIRVType(
-        (Ty == IntTy ? LLVMIntTy : LLVMDstTy)->getScalarType(), MIRBuilder,
-        SPIRV::AccessQualifier::ReadWrite,
-        /*EmitIR*/ true);
-    GR->assignSPIRVTypeToVReg(VecEltTy, ScalarC.getReg(0), MF);
-    return assignSPIRVTy(MIRBuilder.buildSplatBuildVector(Ty, ScalarC));
-  };
-
-  if (Mask == fcNone) {
-    MIRBuilder.buildCopy(DstReg, buildSPIRVConstant(DstTy, 0));
-    MI.eraseFromParent();
-    return true;
-  }
-  if (Mask == fcAllFlags) {
-    MIRBuilder.buildCopy(DstReg, buildSPIRVConstant(DstTy, 1));
-    MI.eraseFromParent();
-    return true;
-  }
-
-  // Note that rather than creating a COPY here (between a floating-point and
-  // integer type of the same size) we create a SPIR-V bitcast immediately. We
-  // can't create a G_BITCAST because the LLTs are the same, and we can't seem
-  // to correctly lower COPYs to SPIR-V bitcasts at this moment.
-  Register ResVReg = MRI.createGenericVirtualRegister(IntTy);
-  MRI.setRegClass(ResVReg, GR->getRegClass(SPIRVIntTy));
-  GR->assignSPIRVTypeToVReg(SPIRVIntTy, ResVReg, Helper.MIRBuilder.getMF());
-  auto AsInt = MIRBuilder.buildInstr(SPIRV::OpBitcast)
-                   .addDef(ResVReg)
-                   .addUse(GR->getSPIRVTypeID(SPIRVIntTy))
-                   .addUse(SrcReg);
-  AsInt = assignSPIRVTy(std::move(AsInt));
-
-  // Various masks.
-  APInt SignBit = APInt::getSignMask(BitSize);
-  APInt ValueMask = APInt::getSignedMaxValue(BitSize);     // All bits but sign.
-  APInt Inf = APFloat::getInf(Semantics).bitcastToAPInt(); // Exp and int bit.
-  APInt ExpMask = Inf;
-  APInt AllOneMantissa = APFloat::getLargest(Semantics).bitcastToAPInt() & ~Inf;
-  APInt QNaNBitMask =
-      APInt::getOneBitSet(BitSize, AllOneMantissa.getActiveBits() - 1);
-  APInt InversionMask = APInt::getAllOnes(DstTy.getScalarSizeInBits());
-
-  auto SignBitC = buildSPIRVConstant(IntTy, SignBit);
-  auto ValueMaskC = buildSPIRVConstant(IntTy, ValueMask);
-  auto InfC = buildSPIRVConstant(IntTy, Inf);
-  auto ExpMaskC = buildSPIRVConstant(IntTy, ExpMask);
-  auto ZeroC = buildSPIRVConstant(IntTy, 0);
-
-  auto Abs = assignSPIRVTy(MIRBuilder.buildAnd(IntTy, AsInt, ValueMaskC));
-  auto Sign = assignSPIRVTy(
-      MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_NE, DstTy, AsInt, Abs));
-
-  auto Res = buildSPIRVConstant(DstTy, 0);
-
-  const auto appendToRes = [&](MachineInstrBuilder &&ToAppend) {
-    Res = assignSPIRVTy(
-        MIRBuilder.buildOr(DstTyCopy, Res, assignSPIRVTy(std::move(ToAppend))));
-  };
-
-  // Tests that involve more than one class should be processed first.
-  if ((Mask & fcFinite) == fcFinite) {
-    // finite(V) ==> abs(V) u< exp_mask
-    appendToRes(MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_ULT, DstTy, Abs,
-                                     ExpMaskC));
-    Mask &= ~fcFinite;
-  } else if ((Mask & fcFinite) == fcPosFinite) {
-    // finite(V) && V > 0 ==> V u< exp_mask
-    appendToRes(MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_ULT, DstTy, AsInt,
-                                     ExpMaskC));
-    Mask &= ~fcPosFinite;
-  } else if ((Mask & fcFinite) == fcNegFinite) {
-    // finite(V) && V < 0 ==> abs(V) u< exp_mask && signbit == 1
-    auto Cmp = assignSPIRVTy(MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_ULT,
-                                                  DstTy, Abs, ExpMaskC));
-    appendToRes(MIRBuilder.buildAnd(DstTy, Cmp, Sign));
-    Mask &= ~fcNegFinite;
-  }
-
-  if (FPClassTest PartialCheck = Mask & (fcZero | fcSubnormal)) {
-    // fcZero | fcSubnormal => test all exponent bits are 0
-    // TODO: Handle sign bit specific cases
-    // TODO: Handle inverted case
-    if (PartialCheck == (fcZero | fcSubnormal)) {
-      auto ExpBits = assignSPIRVTy(MIRBuilder.buildAnd(IntTy, AsInt, ExpMaskC));
-      appendToRes(MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_EQ, DstTy,
-                                       ExpBits, ZeroC));
-      Mask &= ~PartialCheck;
-    }
-  }
-
-  // Check for individual classes.
-  if (FPClassTest PartialCheck = Mask & fcZero) {
-    if (PartialCheck == fcPosZero)
-      appendToRes(MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_EQ, DstTy,
-                                       AsInt, ZeroC));
-    else if (PartialCheck == fcZero)
-      appendToRes(
-          MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_EQ, DstTy, Abs, ZeroC));
-    else // fcNegZero
-      appendToRes(MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_EQ, DstTy,
-                                       AsInt, SignBitC));
-  }
-
-  if (FPClassTest PartialCheck = Mask & fcSubnormal) {
-    // issubnormal(V) ==> unsigned(abs(V) - 1) u< (all mantissa bits set)
-    // issubnormal(V) && V>0 ==> unsigned(V - 1) u< (all mantissa bits set)
-    auto V = (PartialCheck == fcPosSubnormal) ? AsInt : Abs;
-    auto OneC = buildSPIRVConstant(IntTy, 1);
-    auto VMinusOne = MIRBuilder.buildSub(IntTy, V, OneC);
-    auto SubnormalRes = assignSPIRVTy(
-        MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_ULT, DstTy, VMinusOne,
-                             buildSPIRVConstant(IntTy, AllOneMantissa)));
-    if (PartialCheck == fcNegSubnormal)
-      SubnormalRes = MIRBuilder.buildAnd(DstTy, SubnormalRes, Sign);
-    appendToRes(std::move(SubnormalRes));
-  }
-
-  if (FPClassTest PartialCheck = Mask & fcInf) {
-    if (PartialCheck == fcPosInf)
-      appendToRes(MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_EQ, DstTy,
-                                       AsInt, InfC));
-    else if (PartialCheck == fcInf)
-      appendToRes(
-          MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_EQ, DstTy, Abs, InfC));
-    else { // fcNegInf
-      APInt NegInf = APFloat::getInf(Semantics, true).bitcastToAPInt();
-      auto NegInfC = buildSPIRVConstant(IntTy, NegInf);
-      appendToRes(MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_EQ, DstTy,
-                                       AsInt, NegInfC));
-    }
-  }
-
-  if (FPClassTest PartialCheck = Mask & fcNan) {
-    auto InfWithQnanBitC =
-        buildSPIRVConstant(IntTy, std::move(Inf) | QNaNBitMask);
-    if (PartialCheck == fcNan) {
-      // isnan(V) ==> abs(V) u> int(inf)
-      appendToRes(
-          MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_UGT, DstTy, Abs, InfC));
-    } else if (PartialCheck == fcQNan) {
-      // isquiet(V) ==> abs(V) u>= (unsigned(Inf) | quiet_bit)
-      appendToRes(MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_UGE, DstTy, Abs,
-                                       InfWithQnanBitC));
-    } else { // fcSNan
-      // issignaling(V) ==> abs(V) u> unsigned(Inf) &&
-      //                    abs(V) u< (unsigned(Inf) | quiet_bit)
-      auto IsNan = assignSPIRVTy(
-          MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_UGT, DstTy, Abs, InfC));
-      auto IsNotQnan = assignSPIRVTy(MIRBuilder.buildICmp(
-          CmpInst::Predicate::ICMP_ULT, DstTy, Abs, InfWithQnanBitC));
-      appendToRes(MIRBuilder.buildAnd(DstTy, IsNan, IsNotQnan));
-    }
-  }
-
-  if (FPClassTest PartialCheck = Mask & fcNormal) {
-    // isnormal(V) ==> (0 u< exp u< max_exp) ==> (unsigned(exp-1) u<
-    // (max_exp-1))
-    APInt ExpLSB = ExpMask & ~(ExpMask.shl(1));
-    auto ExpMinusOne = assignSPIRVTy(
-        MIRBuilder.buildSub(IntTy, Abs, buildSPIRVConstant(IntTy, ExpLSB)));
-    APInt MaxExpMinusOne = std::move(ExpMask) - ExpLSB;
-    auto NormalRes = assignSPIRVTy(
-        MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_ULT, DstTy, ExpMinusOne,
-                             buildSPIRVConstant(IntTy, MaxExpMinusOne)));
-    if (PartialCheck == fcNegNormal)
-      NormalRes = MIRBuilder.buildAnd(DstTy, NormalRes, Sign);
-    else if (PartialCheck == fcPosNormal) {
-      auto PosSign = assignSPIRVTy(MIRBuilder.buildXor(
-          DstTy, Sign, buildSPIRVConstant(DstTy, InversionMask)));
-      NormalRes = MIRBuilder.buildAnd(DstTy, NormalRes, PosSign);
-    }
-    appendToRes(std::move(NormalRes));
-  }
-
-  MIRBuilder.buildCopy(DstReg, Res);
   MI.eraseFromParent();
   return true;
 }

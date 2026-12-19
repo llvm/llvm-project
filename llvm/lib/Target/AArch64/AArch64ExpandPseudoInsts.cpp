@@ -110,6 +110,11 @@ public:
 
   bool runOnMachineFunction(MachineFunction &MF) override;
 
+  void getAnalysisUsage(AnalysisUsage &AU) const override {
+    AU.addPreserved<MachineRegisterClassInfoWrapperPass>();
+    MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
   StringRef getPassName() const override { return AARCH64_EXPAND_PSEUDO_NAME; }
 };
 
@@ -899,10 +904,14 @@ static MachineInstr *createCallWithOps(MachineBasicBlock &MBB,
                                        unsigned Opcode,
                                        ArrayRef<MachineOperand> ExplicitOps,
                                        unsigned RegMaskStartIdx) {
-  // Build the MI, with explicit operands first (including the call target).
-  MachineInstr *Call = BuildMI(MBB, MBBI, MBBI->getDebugLoc(), TII->get(Opcode))
-                           .add(ExplicitOps)
-                           .getInstr();
+  // Be careful not to duplicate the LR def which the original instruction
+  // already carries.
+  MachineFunction &MF = *MBB.getParent();
+  MachineInstr *Call =
+      MF.CreateMachineInstr(TII->get(Opcode), MBBI->getDebugLoc(),
+                            /*NoImplicit=*/true);
+  MBB.insert(MBBI, Call);
+  MachineInstrBuilder(MF, Call).add(ExplicitOps);
 
   // Register arguments are added during ISel, but cannot be added as explicit
   // operands of the branch as it expects to be B <target> which is only one
@@ -1081,8 +1090,7 @@ AArch64ExpandPseudoImpl::ConditionalBlocks
 AArch64ExpandPseudoImpl::expandConditionalPseudo(
     MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI, DebugLoc DL,
     MachineInstrBuilder &Branch) {
-  assert((std::next(MBBI) != MBB.end() ||
-          MBB.successors().begin() != MBB.successors().end()) &&
+  assert((next_nodbg(MBBI, MBB.end()) != MBB.end() || !MBB.succ_empty()) &&
          "Unexpected unreachable in block");
 
   // Split MBB and create two new blocks:
@@ -1091,6 +1099,12 @@ AArch64ExpandPseudoImpl::expandConditionalPseudo(
   //  - EndBB contains all instructions after the conditional pseudo.
   MachineInstr &PrevMI = *std::prev(MBBI);
   MachineBasicBlock *CondBB = MBB.splitAt(PrevMI, /*UpdateLiveIns*/ true);
+  // Move any trailing debug instructions before the conditional branch in MBB.
+  // This preserves semantics and ensures the pseudo is the last instruction in
+  // CondBB so we do not split off an extra debug-only block.
+  if (next_nodbg(MBBI, CondBB->end()) == CondBB->end())
+    MBB.splice(Branch->getIterator(), CondBB, std::next(MBBI), CondBB->end());
+
   MachineBasicBlock *EndBB =
       std::next(MBBI) == CondBB->end()
           ? *CondBB->successors().begin()
@@ -1183,9 +1197,7 @@ AArch64ExpandPseudoImpl::expandCondSMToggle(MachineBasicBlock &MBB,
   // seems unnecessary to restore pstate.sm when that happens. Note that it is
   // not just an optimisation, the code below expects a successor instruction/block
   // in order to split the block at MBBI.
-  if (std::next(MBBI) == MBB.end() &&
-      MI.getParent()->successors().begin() ==
-          MI.getParent()->successors().end()) {
+  if (next_nodbg(MBBI, MBB.end()) == MBB.end() && MBB.succ_empty()) {
     MI.eraseFromParent();
     return &MBB;
   }
@@ -1352,6 +1364,7 @@ bool AArch64ExpandPseudoImpl::expandMI(MachineBasicBlock &MBB,
       transferImpOps(MI, I, I);
     } else {
       // Expand to BSL, use additional move if required
+      const auto &ST = MBB.getParent()->getSubtarget<AArch64Subtarget>();
       if (DstReg == MI.getOperand(1).getReg()) {
         auto I =
             BuildMI(MBB, MBBI, MI.getDebugLoc(),
@@ -1362,9 +1375,50 @@ bool AArch64ExpandPseudoImpl::expandMI(MachineBasicBlock &MBB,
                 .add(MI.getOperand(2))
                 .add(MI.getOperand(3));
         transferImpOps(MI, I, I);
+      } else if (Opcode == AArch64::BSPv16i8 &&
+                 ST.isSVEorStreamingSVEAvailable() &&
+                 (ST.hasSVE2() || ST.hasSME())) {
+        // Expand BSPv16i8 with MOVPRFX + BSL. Don't expand BSPv8i8 as FPR64
+        // defs are assumed to zero the upper bits.
+        const TargetRegisterInfo &TRI = TII->getRegisterInfo();
+        auto getZReg = [&TRI](const MachineOperand &MO) -> Register {
+          return TRI.getMatchingSuperReg(MO.getReg(), AArch64::zsub,
+                                         &AArch64::ZPRRegClass);
+        };
+        const MachineOperand &Dst = MI.getOperand(0);
+        const MachineOperand &Mask = MI.getOperand(1);
+        const MachineOperand &TVal = MI.getOperand(2);
+        const MachineOperand &FVal = MI.getOperand(3);
+        Register DOPReg = getZReg(Dst);
+        auto PRFX =
+            BuildMI(MBB, MBBI, MI.getDebugLoc(), TII->get(AArch64::MOVPRFX_ZZ))
+                .addDef(DOPReg, getRenamableRegState(Dst.isRenamable()))
+                .addReg(getZReg(TVal),
+                        getRenamableRegState(TVal.isRenamable()) |
+                            getUndefRegState(TVal.isUndef()) |
+                            getKillRegState(TVal.isKill() &&
+                                            TVal.getReg() != Mask.getReg() &&
+                                            TVal.getReg() != FVal.getReg()));
+        auto DOP =
+            BuildMI(MBB, MBBI, MI.getDebugLoc(), TII->get(AArch64::BSL_ZZZZ))
+                .addDef(DOPReg, getDeadRegState(Dst.isDead()) |
+                                    getRenamableRegState(Dst.isRenamable()))
+                .addReg(DOPReg, RegState::Kill |
+                                    getRenamableRegState(Dst.isRenamable()))
+                .addReg(getZReg(FVal),
+                        getRenamableRegState(FVal.isRenamable()) |
+                            getUndefRegState(FVal.isUndef()) |
+                            getKillRegState(FVal.isKill()))
+                .addReg(getZReg(Mask),
+                        getRenamableRegState(Mask.isRenamable()) |
+                            getUndefRegState(Mask.isUndef()) |
+                            getKillRegState(Mask.isKill()));
+        transferImpOps(MI, PRFX, DOP);
+        finalizeBundle(MBB, PRFX->getIterator(), MBBI->getIterator());
       } else {
         RegState RegState =
             getRenamableRegState(MI.getOperand(1).isRenamable()) |
+            getUndefRegState(MI.getOperand(1).isUndef()) |
             getKillRegState(
                 MI.getOperand(1).isKill() &&
                 MI.getOperand(1).getReg() != MI.getOperand(2).getReg() &&

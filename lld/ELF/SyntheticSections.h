@@ -41,11 +41,6 @@ class Defined;
 struct PhdrEntry;
 class SymbolTableBaseSection;
 
-struct CieRecord {
-  EhSectionPiece *cie = nullptr;
-  SmallVector<EhSectionPiece *, 0> fdes;
-};
-
 // Section for .eh_frame.
 class EhFrameSection final : public SyntheticSection {
 public:
@@ -55,40 +50,20 @@ public:
   bool isNeeded() const override { return isLive() && !sections.empty(); }
   size_t getSize() const override { return size; }
 
-  static bool classof(const SectionBase *d) {
+  static bool classof(const InputSectionBase *d) {
     return SyntheticSection::classof(d) && d->name == ".eh_frame";
   }
 
   SmallVector<EhInputSection *, 0> sections;
   size_t numFdes = 0;
+  SmallVector<size_t, 0> firstFdes;
+  // FDE pointer encoding of each output CIE, keyed by its output offset.
+  llvm::DenseMap<uint32_t, uint8_t> fdeEncodings;
 
-  struct FdeData {
-    int64_t pcRel;
-    int64_t fdeVARel;
-  };
-
-  ArrayRef<CieRecord *> getCieRecords() const { return cieRecords; }
-  template <class ELFT>
   void iterateFDEWithLSDA(llvm::function_ref<void(InputSection &)> fn);
 
 private:
-  // This is used only when parsing EhInputSection. We keep it here to avoid
-  // allocating one for each EhInputSection.
-  llvm::DenseMap<size_t, CieRecord *> offsetToCie;
-
-  template <llvm::endianness E> void addRecords(EhInputSection *s);
-  template <class ELFT>
-  void iterateFDEWithLSDAAux(EhInputSection &sec,
-                             llvm::DenseSet<size_t> &ciesWithLSDA,
-                             llvm::function_ref<void(InputSection &)> fn);
-
-  CieRecord *addCie(EhSectionPiece &piece, ArrayRef<Relocation> rels);
   Defined *isFdeLive(EhSectionPiece &piece, ArrayRef<Relocation> rels);
-
-  SmallVector<CieRecord *, 0> cieRecords;
-
-  // CIE records are uniquified by their contents and personality functions.
-  llvm::DenseMap<std::pair<ArrayRef<uint8_t>, Symbol *>, CieRecord *> cieMap;
 };
 
 // .eh_frame_hdr contains a binary search table for .eh_frame FDEs. The section
@@ -103,11 +78,16 @@ public:
   void finalizeContents() override;
   bool updateAllocSize(Ctx &) override;
 
-  // Cached FDE data computed by updateAllocSize, used by
-  // EhFrameSection::writeTo.
-  SmallVector<EhFrameSection::FdeData, 0> fdes;
   bool large = false; // Whether to use sdata8 encoding.
   size_t size = 0;
+
+private:
+  struct FdeData {
+    int64_t pcRel;
+    int64_t fdeVARel;
+  };
+  template <class Fn> void forEachFde(Fn fn);
+  SmallVector<FdeData, 0> getFdeData();
 };
 
 class GotSection final : public SyntheticSection {
@@ -122,7 +102,7 @@ public:
   void addEntry(const Symbol &sym);
   void addAuthEntry(const Symbol &sym);
   bool addTlsDescEntry(const Symbol &sym);
-  void addTlsDescAuthEntry();
+  void addTlsDescAuthEntry(const Symbol &sym);
   bool addDynTlsEntry(const Symbol &sym);
   bool addTlsIndex();
   uint32_t getTlsDescOffset(const Symbol &sym) const;
@@ -136,6 +116,8 @@ public:
   // Flag to force GOT to be in output if we have relocations
   // that relies on its address.
   std::atomic<bool> hasGotOffRel = false;
+  // Set if relaxOnce may add entries after removeUnusedSyntheticSections.
+  std::atomic<bool> hasDeferredEntries = false;
 
 protected:
   size_t numEntries = 0;
@@ -143,6 +125,7 @@ protected:
   struct AuthEntryInfo {
     size_t offset;
     bool isSymbolFunc;
+    bool isUndefinedNonPreemptible;
   };
   SmallVector<AuthEntryInfo, 0> authEntries;
 };
@@ -191,7 +174,7 @@ public:
   bool isNeeded() const override { return size != 0; }
   size_t getSize() const override { return size; }
 
-  static bool classof(const SectionBase *s) {
+  static bool classof(const InputSectionBase *s) {
     return isa<SyntheticSection>(s) && cast<SyntheticSection>(s)->bss;
   }
 };
@@ -454,7 +437,7 @@ public:
   RelType type;
   uint32_t r_sym;
   // Initially input addend, then the output addend after
-  // RelocationSection<ELFT>::writeTo.
+  // RelocationSection::writeTo.
   int64_t addend;
 
 private:
@@ -472,9 +455,7 @@ private:
   RelExpr expr;
 };
 
-template <class ELFT> class DynamicSection final : public SyntheticSection {
-  LLVM_ELF_IMPORT_TYPES_ELFT(ELFT)
-
+class DynamicSection final : public SyntheticSection {
 public:
   DynamicSection(Ctx &);
   void finalizeContents() override;
@@ -482,6 +463,7 @@ public:
   size_t getSize() const override { return size; }
 
 private:
+  template <class ELFT> void writeToImpl(uint8_t *buf);
   std::vector<std::pair<int32_t, uint64_t>> computeContents();
 };
 
@@ -566,22 +548,17 @@ protected:
   bool combreloc;
 };
 
-template <class ELFT>
 class RelocationSection final : public RelocationBaseSection {
-  using Elf_Rel = typename ELFT::Rel;
-  using Elf_Rela = typename ELFT::Rela;
-
 public:
   RelocationSection(Ctx &, StringRef name, bool combreloc,
                     unsigned concurrency);
   void writeTo(uint8_t *buf) override;
+
+private:
+  template <class ELFT> void writeToImpl(uint8_t *buf);
 };
 
-template <class ELFT>
 class AndroidPackedRelocationSection final : public RelocationBaseSection {
-  using Elf_Rel = typename ELFT::Rel;
-  using Elf_Rela = typename ELFT::Rela;
-
 public:
   AndroidPackedRelocationSection(Ctx &, StringRef name, unsigned concurrency);
 
@@ -636,20 +613,16 @@ protected:
 // Proposal for adding SHT_RELR sections to generic-abi is here:
 //   https://groups.google.com/forum/#!topic/generic-abi/bX460iggiKg
 // For more details, see the comment in RelrSection::updateAllocSize(Ctx &ctx).
-template <class ELFT> class RelrSection final : public RelrBaseSection {
-  using Elf_Relr = typename ELFT::Relr;
-
+class RelrSection final : public RelrBaseSection {
 public:
   RelrSection(Ctx &, unsigned concurrency, bool isAArch64Auth = false);
 
   bool updateAllocSize(Ctx &) override;
   size_t getSize() const override { return relrRelocs.size() * this->entsize; }
-  void writeTo(uint8_t *buf) override {
-    memcpy(buf, relrRelocs.data(), getSize());
-  }
+  void writeTo(uint8_t *buf) override;
 
 private:
-  SmallVector<Elf_Relr, 0> relrRelocs;
+  SmallVector<uint64_t, 0> relrRelocs;
 };
 
 struct SymbolTableEntry {
@@ -665,7 +638,7 @@ public:
   void addSymbol(Symbol *sym);
   void maybeAddSttFile();
   void markGlobalPart() { firstGlobalIdx = symbols.size(); }
-  unsigned getNumSymbols() const { return symbols.size() + 1; }
+  size_t getNumSymbols() const { return symbols.size() + 1; }
   size_t getSymbolIndex(const Symbol &sym);
   ArrayRef<SymbolTableEntry> getSymbols() const { return symbols; }
 
@@ -690,13 +663,13 @@ protected:
   llvm::DenseMap<OutputSection *, size_t> sectionIndexMap;
 };
 
-template <class ELFT>
 class SymbolTableSection final : public SymbolTableBaseSection {
-  using Elf_Sym = typename ELFT::Sym;
-
 public:
   SymbolTableSection(Ctx &, StringTableSection &strTabSec);
   void writeTo(uint8_t *buf) override;
+
+private:
+  template <class ELFT> void writeToImpl(uint8_t *buf);
 };
 
 class SymtabShndxSection final : public SyntheticSection {
@@ -884,7 +857,7 @@ public:
   // InputChunk instances will be discarded after `init` completes.
   struct InputChunk {
     uint32_t baseCuIdx;
-    LLDDWARFSection section;
+    InputSectionBase *sec;
     SmallVector<NameData, 0> nameData;
     std::optional<llvm::DWARFDebugNames> llvmDebugNames;
   };
@@ -946,10 +919,8 @@ public:
   void finalizeContents() override;
   void writeTo(uint8_t *buf) override;
 
-  template <class RelTy>
-  void getNameRelocs(const InputFile &file,
-                     llvm::DenseMap<uint32_t, uint32_t> &relocs,
-                     Relocs<RelTy> rels);
+  void getNameRelocs(const InputSection &sec,
+                     llvm::DenseMap<uint32_t, uint32_t> &relocs);
 
 private:
   static void readOffsets(InputChunk &inputChunk, OutputChunk &chunk,
@@ -1195,7 +1166,7 @@ public:
   void finalizeContents() override;
   InputSection *getLinkOrderDep() const;
 
-  static bool classof(const SectionBase *sec) {
+  static bool classof(const InputSectionBase *sec) {
     return sec->kind() == InputSectionBase::Synthetic &&
            sec->type == llvm::ELF::SHT_ARM_EXIDX;
   }
@@ -1344,7 +1315,8 @@ template <typename ELFT> void writeEhdr(Ctx &, uint8_t *buf);
 template <typename ELFT> void writePhdrs(Ctx &, uint8_t *buf);
 
 Defined *addSyntheticLocal(Ctx &ctx, StringRef name, uint8_t type,
-                           uint64_t value, uint64_t size, SectionBase &section);
+                           uint64_t value, uint64_t size,
+                           InputSectionBase &section);
 
 void addVerneed(Ctx &, Symbol &ss);
 

@@ -515,6 +515,50 @@ define float @fadd_fmul_common_op_use(float %x) {
   ret float %a
 }
 
+; An extra use keeps the multiply alive, but its coefficient is still rewritten,
+; so it needs 'reassoc' too.
+
+define float @fadd_fmul_common_op_use_wrong_fmf_mul(float %x) {
+; CHECK-LABEL: @fadd_fmul_common_op_use_wrong_fmf_mul(
+; CHECK-NEXT:    [[M:%.*]] = fmul float [[X:%.*]], 4.200000e+01
+; CHECK-NEXT:    call void @use(float [[M]])
+; CHECK-NEXT:    [[A:%.*]] = fadd reassoc nsz float [[M]], [[X]]
+; CHECK-NEXT:    ret float [[A]]
+;
+  %m = fmul float %x, 42.0
+  call void @use(float %m)
+  %a = fadd reassoc nsz float %m, %x
+  ret float %a
+}
+
+; 'reassoc' on the add alone is not enough: rewriting the multiply into the add
+; needs it on the multiply too.
+
+define float @fadd_fmul_common_op_wrong_fmf_mul(float %x) {
+; CHECK-LABEL: @fadd_fmul_common_op_wrong_fmf_mul(
+; CHECK-NEXT:    [[M:%.*]] = fmul nsz float [[X:%.*]], 4.200000e+01
+; CHECK-NEXT:    [[A:%.*]] = fadd reassoc nsz float [[M]], [[X]]
+; CHECK-NEXT:    ret float [[A]]
+;
+  %m = fmul nsz float %x, 42.0
+  %a = fadd reassoc nsz float %m, %x
+  ret float %a
+}
+
+; Same, with the constant from the reported miscompile: the fold turns
+; +Inf * 0.0 + +Inf (NaN) into +Inf.
+
+define float @fadd_fmul_common_op_wrong_fmf_mul_zero(float %x) {
+; CHECK-LABEL: @fadd_fmul_common_op_wrong_fmf_mul_zero(
+; CHECK-NEXT:    [[M:%.*]] = fmul float [[X:%.*]], 0.000000e+00
+; CHECK-NEXT:    [[A:%.*]] = fadd reassoc nsz float [[M]], [[X]]
+; CHECK-NEXT:    ret float [[A]]
+;
+  %m = fmul float %x, 0.0
+  %a = fadd reassoc nsz float %m, %x
+  ret float %a
+}
+
 ; Negative test - must have 'reassoc' FMF
 
 define float @fadd_fmul_common_op_wrong_fmf(float %x) {
@@ -829,13 +873,11 @@ define float @fadd_reduce_sqr_sum_varA_not_one_use1(float %a, float %b) {
 
 define float @fadd_reduce_sqr_sum_varA_not_one_use2(float %a, float %b) {
 ; CHECK-LABEL: @fadd_reduce_sqr_sum_varA_not_one_use2(
-; CHECK-NEXT:    [[A_SQ:%.*]] = fmul float [[A:%.*]], [[A]]
-; CHECK-NEXT:    [[TWO_A:%.*]] = fmul float [[A]], 2.000000e+00
-; CHECK-NEXT:    [[TWO_A_PLUS_B:%.*]] = fadd float [[TWO_A]], [[B:%.*]]
-; CHECK-NEXT:    [[MUL:%.*]] = fmul float [[TWO_A_PLUS_B]], [[B]]
-; CHECK-NEXT:    [[ADD:%.*]] = fadd reassoc nsz float [[MUL]], [[A_SQ]]
-; CHECK-NEXT:    tail call void @fake_func(float [[A_SQ]])
-; CHECK-NEXT:    ret float [[ADD]]
+; CHECK-NEXT:    [[A_SQ:%.*]] = fmul float [[A:%.*]], [[A:%.*]]
+; CHECK-NEXT:    [[AB:%.*]] = fadd reassoc nsz float [[A:%.*]], [[B:%.*]]
+; CHECK-NEXT:    [[AB_SQ:%.*]] = fmul reassoc nsz float [[AB:%.*]], [[AB:%.*]]
+; CHECK-NEXT:    tail call void @fake_func(float [[A_SQ:%.*]])
+; CHECK-NEXT:    ret float [[AB_SQ:%.*]]
 ;
   %a_sq = fmul float %a, %a
   %two_a = fmul float %a, 2.0
@@ -1194,7 +1236,7 @@ define <2 x i1> @fadd_vector_neg_normal_not_zero_or_subnormal(<2 x float> %a) {
 define i1 @fadd_unknown_lhs_normal_rhs(float %a) {
 ; CHECK-LABEL: @fadd_unknown_lhs_normal_rhs(
 ; CHECK-NEXT:    [[ADD:%.*]] = fadd float [[A:%.*]], 1.000000e+00
-; CHECK-NEXT:    [[CLASS:%.*]] = call i1 @llvm.is.fpclass.f32(float [[ADD]], /* (pzero sub) */ i32 208)
+; CHECK-NEXT:    [[CLASS:%.*]] = call i1 @llvm.is.fpclass.f32(float [[ADD]], /* (pzero) */ i32 64)
 ; CHECK-NEXT:    ret i1 [[CLASS]]
 ;
   %add = fadd float %a, 1.0
@@ -1208,7 +1250,7 @@ define i1 @fadd_pos_lhs_negative_rhs(float %a) {
 ; CHECK-LABEL: @fadd_pos_lhs_negative_rhs(
 ; CHECK-NEXT:    [[ABS:%.*]] = call float @llvm.fabs.f32(float [[A:%.*]])
 ; CHECK-NEXT:    [[ADD:%.*]] = fadd float [[ABS]], -1.000000e+00
-; CHECK-NEXT:    [[CLASS:%.*]] = call i1 @llvm.is.fpclass.f32(float [[ADD]], /* (pzero sub) */ i32 208)
+; CHECK-NEXT:    [[CLASS:%.*]] = call i1 @llvm.is.fpclass.f32(float [[ADD]], /* (pzero) */ i32 64)
 ; CHECK-NEXT:    ret i1 [[CLASS]]
 ;
   %abs = call float @llvm.fabs.f32(float %a)

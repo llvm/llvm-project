@@ -4,7 +4,7 @@
 ; RUN: llc < %s -mtriple=riscv64 -mattr=+m,+zba,+zbb,+zbkb,+f,+zknh,+v -target-abi=lp64f \
 ; RUN:   | FileCheck %s --check-prefixes=CHECK,RV64ZBB
 ; RUN: llc < %s -mtriple=riscv64 -mattr=+m,+zba,+zbb,+zbkb,+f,+zknh,+v -target-abi=lp64f \
-; RUN:   -riscv-disable-sextw-removal | FileCheck %s --check-prefix=NOREMOVAL
+; RUN:   -riscv-sextw-removal=0 | FileCheck %s --check-prefix=NOREMOVAL
 
 define void @test1(i32 signext %arg, i32 signext %arg1) nounwind {
 ; CHECK-LABEL: test1:
@@ -1692,4 +1692,178 @@ define signext i32 @test_volatile_ld(ptr %p) {
   %1 = load volatile i64, ptr %p, align 8
   %2 = trunc i64 %1 to i32
   ret i32 %2
+}
+
+; Arithmetic right shifts preserve a sign-extended seed through a loop PHI.
+; The full-width shift count must retain its six-bit semantics.
+define signext i32 @sra_loop(i32 signext %x, i64 %sh, i64 %n) {
+; CHECK-LABEL: sra_loop:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    li a3, 0
+; CHECK-NEXT:    andi a1, a1, 63
+; CHECK-NEXT:  .LBB28_1: # %loop
+; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    addi a3, a3, 1
+; CHECK-NEXT:    sra a0, a0, a1
+; CHECK-NEXT:    bltu a3, a2, .LBB28_1
+; CHECK-NEXT:  # %bb.2: # %exit
+; CHECK-NEXT:    ret
+;
+; NOREMOVAL-LABEL: sra_loop:
+; NOREMOVAL:       # %bb.0: # %entry
+; NOREMOVAL-NEXT:    li a3, 0
+; NOREMOVAL-NEXT:    andi a1, a1, 63
+; NOREMOVAL-NEXT:  .LBB28_1: # %loop
+; NOREMOVAL-NEXT:    # =>This Inner Loop Header: Depth=1
+; NOREMOVAL-NEXT:    addi a3, a3, 1
+; NOREMOVAL-NEXT:    sra a0, a0, a1
+; NOREMOVAL-NEXT:    bltu a3, a2, .LBB28_1
+; NOREMOVAL-NEXT:  # %bb.2: # %exit
+; NOREMOVAL-NEXT:    sext.w a0, a0
+; NOREMOVAL-NEXT:    ret
+entry:
+  %wide = sext i32 %x to i64
+  %amount = and i64 %sh, 63
+  br label %loop
+loop:
+  %v = phi i64 [%wide, %entry], [%s, %loop]
+  %i = phi i64 [0, %entry], [%next, %loop]
+  %s = ashr i64 %v, %amount
+  %next = add i64 %i, 1
+  %c = icmp ult i64 %next, %n
+  br i1 %c, label %loop, label %exit
+exit:
+  %r = trunc i64 %s to i32
+  ret i32 %r
+}
+
+; A sign-extending load also provides a valid seed.
+define signext i32 @sra_loaded_loop(ptr %p, i64 %sh, i64 %n) {
+; CHECK-LABEL: sra_loaded_loop:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    li a3, 0
+; CHECK-NEXT:    lw a0, 0(a0)
+; CHECK-NEXT:    andi a1, a1, 63
+; CHECK-NEXT:  .LBB29_1: # %loop
+; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    addi a3, a3, 1
+; CHECK-NEXT:    sra a0, a0, a1
+; CHECK-NEXT:    bltu a3, a2, .LBB29_1
+; CHECK-NEXT:  # %bb.2: # %exit
+; CHECK-NEXT:    ret
+;
+; NOREMOVAL-LABEL: sra_loaded_loop:
+; NOREMOVAL:       # %bb.0: # %entry
+; NOREMOVAL-NEXT:    li a3, 0
+; NOREMOVAL-NEXT:    lw a0, 0(a0)
+; NOREMOVAL-NEXT:    andi a1, a1, 63
+; NOREMOVAL-NEXT:  .LBB29_1: # %loop
+; NOREMOVAL-NEXT:    # =>This Inner Loop Header: Depth=1
+; NOREMOVAL-NEXT:    addi a3, a3, 1
+; NOREMOVAL-NEXT:    sra a0, a0, a1
+; NOREMOVAL-NEXT:    bltu a3, a2, .LBB29_1
+; NOREMOVAL-NEXT:  # %bb.2: # %exit
+; NOREMOVAL-NEXT:    sext.w a0, a0
+; NOREMOVAL-NEXT:    ret
+entry:
+  %x = load i32, ptr %p
+  %wide = sext i32 %x to i64
+  %amount = and i64 %sh, 63
+  br label %loop
+loop:
+  %v = phi i64 [%wide, %entry], [%s, %loop]
+  %i = phi i64 [0, %entry], [%next, %loop]
+  %s = ashr i64 %v, %amount
+  %next = add i64 %i, 1
+  %c = icmp ult i64 %next, %n
+  br i1 %c, label %loop, label %exit
+exit:
+  %r = trunc i64 %s to i32
+  ret i32 %r
+}
+
+; A sign-extended shift count does not make unrestricted data sign-extended.
+define signext i32 @sra_wide_data_loop(i64 %x, i32 signext %sh, i64 %n) {
+; CHECK-LABEL: sra_wide_data_loop:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    li a3, 0
+; CHECK-NEXT:    andi a1, a1, 63
+; CHECK-NEXT:  .LBB30_1: # %loop
+; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    addi a3, a3, 1
+; CHECK-NEXT:    sra a0, a0, a1
+; CHECK-NEXT:    bltu a3, a2, .LBB30_1
+; CHECK-NEXT:  # %bb.2: # %exit
+; CHECK-NEXT:    sext.w a0, a0
+; CHECK-NEXT:    ret
+;
+; NOREMOVAL-LABEL: sra_wide_data_loop:
+; NOREMOVAL:       # %bb.0: # %entry
+; NOREMOVAL-NEXT:    li a3, 0
+; NOREMOVAL-NEXT:    andi a1, a1, 63
+; NOREMOVAL-NEXT:  .LBB30_1: # %loop
+; NOREMOVAL-NEXT:    # =>This Inner Loop Header: Depth=1
+; NOREMOVAL-NEXT:    addi a3, a3, 1
+; NOREMOVAL-NEXT:    sra a0, a0, a1
+; NOREMOVAL-NEXT:    bltu a3, a2, .LBB30_1
+; NOREMOVAL-NEXT:  # %bb.2: # %exit
+; NOREMOVAL-NEXT:    sext.w a0, a0
+; NOREMOVAL-NEXT:    ret
+entry:
+  %extended = sext i32 %sh to i64
+  %amount = and i64 %extended, 63
+  br label %loop
+loop:
+  %v = phi i64 [%x, %entry], [%s, %loop]
+  %i = phi i64 [0, %entry], [%next, %loop]
+  %s = ashr i64 %v, %amount
+  %next = add i64 %i, 1
+  %c = icmp ult i64 %next, %n
+  br i1 %c, label %loop, label %exit
+exit:
+  %r = trunc i64 %s to i32
+  ret i32 %r
+}
+
+; A logical shift can destroy sign extension for negative inputs.
+define signext i32 @srl_loop(i32 signext %x, i64 %sh, i64 %n) {
+; CHECK-LABEL: srl_loop:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    li a3, 0
+; CHECK-NEXT:    andi a1, a1, 63
+; CHECK-NEXT:  .LBB31_1: # %loop
+; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    addi a3, a3, 1
+; CHECK-NEXT:    srl a0, a0, a1
+; CHECK-NEXT:    bltu a3, a2, .LBB31_1
+; CHECK-NEXT:  # %bb.2: # %exit
+; CHECK-NEXT:    sext.w a0, a0
+; CHECK-NEXT:    ret
+;
+; NOREMOVAL-LABEL: srl_loop:
+; NOREMOVAL:       # %bb.0: # %entry
+; NOREMOVAL-NEXT:    li a3, 0
+; NOREMOVAL-NEXT:    andi a1, a1, 63
+; NOREMOVAL-NEXT:  .LBB31_1: # %loop
+; NOREMOVAL-NEXT:    # =>This Inner Loop Header: Depth=1
+; NOREMOVAL-NEXT:    addi a3, a3, 1
+; NOREMOVAL-NEXT:    srl a0, a0, a1
+; NOREMOVAL-NEXT:    bltu a3, a2, .LBB31_1
+; NOREMOVAL-NEXT:  # %bb.2: # %exit
+; NOREMOVAL-NEXT:    sext.w a0, a0
+; NOREMOVAL-NEXT:    ret
+entry:
+  %wide = sext i32 %x to i64
+  %amount = and i64 %sh, 63
+  br label %loop
+loop:
+  %v = phi i64 [%wide, %entry], [%s, %loop]
+  %i = phi i64 [0, %entry], [%next, %loop]
+  %s = lshr i64 %v, %amount
+  %next = add i64 %i, 1
+  %c = icmp ult i64 %next, %n
+  br i1 %c, label %loop, label %exit
+exit:
+  %r = trunc i64 %s to i32
+  ret i32 %r
 }

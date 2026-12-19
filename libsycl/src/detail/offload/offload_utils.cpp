@@ -9,6 +9,7 @@
 #include <detail/offload/offload_utils.hpp>
 
 #include <cassert>
+#include <cstdint>
 #include <limits>
 
 _LIBSYCL_BEGIN_NAMESPACE_SYCL
@@ -54,12 +55,18 @@ backend convertBackend(ol_platform_backend_t Backend) {
   switch (Backend) {
   case OL_PLATFORM_BACKEND_LEVEL_ZERO:
     return backend::level_zero;
-  case OL_PLATFORM_BACKEND_CUDA:
-    return backend::cuda;
-  case OL_PLATFORM_BACKEND_AMDGPU:
-    return backend::hip;
   default:
     throw exception(make_error_code(errc::runtime), "Unsupported backend");
+  }
+}
+
+bool isBackendSupported(ol_platform_backend_t Backend) {
+  switch (Backend) {
+  case OL_PLATFORM_BACKEND_LEVEL_ZERO:
+  case OL_PLATFORM_BACKEND_HOST:
+    return true;
+  default:
+    return false;
   }
 }
 
@@ -89,6 +96,35 @@ info::device_type convertDeviceTypeToSYCL(ol_device_type_t DeviceType) {
     throw exception(sycl::make_error_code(sycl::errc::runtime),
                     "Device type is not supported");
   }
+}
+
+std::vector<info::fp_config>
+convertFPConfigToSYCL(ol_device_fp_capability_flags_t Flags,
+                      bool AllowCorrectlyRoundedDivideSqrt) {
+  if (!AllowCorrectlyRoundedDivideSqrt)
+    Flags &= ~OL_DEVICE_FP_CAPABILITY_FLAG_CORRECTLY_ROUNDED_DIVIDE_SQRT;
+
+  constexpr std::pair<ol_device_fp_capability_flag_t, info::fp_config>
+      FlagMap[] = {
+          {OL_DEVICE_FP_CAPABILITY_FLAG_DENORM, info::fp_config::denorm},
+          {OL_DEVICE_FP_CAPABILITY_FLAG_INF_NAN, info::fp_config::inf_nan},
+          {OL_DEVICE_FP_CAPABILITY_FLAG_ROUND_TO_NEAREST,
+           info::fp_config::round_to_nearest},
+          {OL_DEVICE_FP_CAPABILITY_FLAG_ROUND_TO_ZERO,
+           info::fp_config::round_to_zero},
+          {OL_DEVICE_FP_CAPABILITY_FLAG_ROUND_TO_INF,
+           info::fp_config::round_to_inf},
+          {OL_DEVICE_FP_CAPABILITY_FLAG_FMA, info::fp_config::fma},
+          {OL_DEVICE_FP_CAPABILITY_FLAG_CORRECTLY_ROUNDED_DIVIDE_SQRT,
+           info::fp_config::correctly_rounded_divide_sqrt},
+          {OL_DEVICE_FP_CAPABILITY_FLAG_SOFT_FLOAT,
+           info::fp_config::soft_float}};
+
+  std::vector<info::fp_config> Result;
+  for (const auto &[OLFlag, SYCLFlag] : FlagMap)
+    if (Flags & OLFlag)
+      Result.push_back(SYCLFlag);
+  return Result;
 }
 
 ol_alloc_type_t getOlAllocType(usm::alloc USMKind) {

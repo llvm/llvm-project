@@ -19,6 +19,9 @@
 #include <optional>
 
 namespace llvm {
+namespace cl {
+class LibraryOptionsContext;
+} // namespace cl
 
 class CtxProfAnalysis;
 
@@ -124,6 +127,10 @@ public:
 
   LLVM_ABI PGOContextualProfile run(Module &M, ModuleAnalysisManager &MAM);
 
+  /// Return -use-ctx-profile.
+  LLVM_ABI static StringRef
+  getUseCtxProfile(const cl::LibraryOptionsContext &LibraryOptions);
+
   /// Get the instruction instrumenting a callsite, or nullptr if that cannot be
   /// found.
   LLVM_ABI static InstrProfCallsite *getCallsiteInstrumentation(CallBase &CB);
@@ -144,14 +151,12 @@ public:
 class CtxProfAnalysisPrinterPass
     : public RequiredPassInfoMixin<CtxProfAnalysisPrinterPass> {
 public:
-  enum class PrintMode { Everything, YAML };
   LLVM_ABI explicit CtxProfAnalysisPrinterPass(raw_ostream &OS);
 
   LLVM_ABI PreservedAnalyses run(Module &M, ModuleAnalysisManager &MAM);
 
 private:
   raw_ostream &OS;
-  const PrintMode Mode;
 };
 
 /// Utility that propagates counter values to each basic block and to each edge

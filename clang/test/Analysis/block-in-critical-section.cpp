@@ -34,6 +34,11 @@ struct scoped_lock {
   explicit scoped_lock(MutexTypes&...) {}
   ~scoped_lock() {}
 };
+
+struct weak_ptr {
+  // Naive mock: this should have a proper return type but the test doesn't depend on it.
+  void lock();
+};
 } // namespace std
 
 struct FILE;
@@ -50,8 +55,10 @@ int pthread_mutex_trylock(pthread_mutex_t *mutex);
 int pthread_mutex_unlock(pthread_mutex_t *mutex);
 
 struct mtx_t;
+struct timespec;
 int mtx_lock(mtx_t *mutex);
-int mtx_timedlock(mtx_t *mutex);
+int mtx_timedlock(mtx_t *mutex,
+                  const timespec *timepoint);
 int mtx_trylock(mtx_t *mutex);
 int mtx_unlock(mtx_t *mutex);
 
@@ -123,7 +130,7 @@ void testBlockInCriticalSectionC11Locks(mtx_t *mutex) {
           // expected-note@-1 {{Call to blocking function 'recv' inside of critical section}}
   mtx_unlock(mutex);
 
-  mtx_timedlock(mutex); // expected-note 5{{Entering critical section here}}
+  mtx_timedlock(mutex, nullptr); // expected-note 5{{Entering critical section here}}
   sleep(3); // expected-warning {{Call to blocking function 'sleep' inside of critical section}}
             // expected-note@-1 {{Call to blocking function 'sleep' inside of critical section}}
   getc(stream); // expected-warning {{Call to blocking function 'getc' inside of critical section}}
@@ -336,4 +343,17 @@ void testBlockInCriticalSectionUniqueLockWithDeferLock() {
   std::mutex g_mutex;
   std::unique_lock<std::mutex> lock(g_mutex, std::defer_lock);
   sleep(1); // no-warning
+}
+
+void testBlockInCriticalSectionUniqueLockWithDeferLockVariable() {
+  std::mutex g_mutex;
+  std::defer_lock_t tag;
+  std::unique_lock<std::mutex> lock(g_mutex, tag);
+  sleep(1); // no-warning
+}
+
+void testBlockInCriticalSectionDistinguishWeakPtrLock() {
+  std::weak_ptr ptr;
+  ptr.lock();
+  fgets(str, stream); // no-warning: weak_ptr::lock does no locking
 }

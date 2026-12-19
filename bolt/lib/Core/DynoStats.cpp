@@ -33,7 +33,6 @@ extern cl::OptionCategory BoltCategory;
 static cl::opt<uint32_t>
 DynoStatsScale("dyno-stats-scale",
   cl::desc("scale to be applied while reporting dyno stats"),
-  cl::Optional,
   cl::init(1),
   cl::Hidden,
   cl::cat(BoltCategory));
@@ -69,6 +68,17 @@ bool DynoStats::lessThan(const DynoStats &Other,
       [this, &Other](const Category A, const Category) {
         return Stats[A] < Other.Stats[A];
       });
+}
+
+json::Object DynoStats::toJSON() const {
+  json::Object Obj;
+  for (auto Stat = DynoStats::FIRST_DYNO_STAT + 1;
+       Stat < DynoStats::LAST_DYNO_STAT; ++Stat) {
+    if (!PrintAArch64Stats && Stat == DynoStats::VENEER_CALLS_AARCH64)
+      continue;
+    Obj[StringRef(Names[Stat]).lower()] = Stats[Stat] * opts::DynoStatsScale;
+  }
+  return Obj;
 }
 
 void DynoStats::print(raw_ostream &OS, const DynoStats *Other,

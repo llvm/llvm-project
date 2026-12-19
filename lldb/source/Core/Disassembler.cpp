@@ -388,8 +388,7 @@ VariableAnnotator::AnnotateStructured(Instruction &inst) {
     if (!v || v->IsArtificial())
       continue;
 
-    const char *nm = v->GetName().AsCString(nullptr);
-    llvm::StringRef name = nm ? nm : "<anon>";
+    llvm::StringRef name = v->GetName().nonEmptyOr("<anon>");
 
     DWARFExpressionList &exprs = v->LocationExpressionList();
     if (!exprs.IsValid())
@@ -420,8 +419,8 @@ VariableAnnotator::AnnotateStructured(Instruction &inst) {
     }
 
     if (Type *type = v->GetType())
-      if (const char *type_str = type->GetName().AsCString(nullptr))
-        type_name = type_str;
+      if (std::string type_str = type->GetName(); !type_str.empty())
+        type_name = std::move(type_str);
 
     current_vars.try_emplace(
         v->GetID(),
@@ -1314,7 +1313,9 @@ uint32_t InstructionList::GetIndexOfNextBranchInstruction(
     *found_calls = false;
   for (size_t i = start; i < num_instructions; i++) {
     if (m_instructions[i]->DoesBranch()) {
-      if (ignore_calls && m_instructions[i]->IsCall()) {
+      // A call that is a barrier, like a Wasm return_call, never returns here.
+      if (ignore_calls && m_instructions[i]->IsCall() &&
+          !m_instructions[i]->IsBarrier()) {
         if (found_calls)
           *found_calls = true;
         continue;
@@ -1340,9 +1341,8 @@ InstructionList::GetIndexOfInstructionAtAddress(const Address &address) {
   return index;
 }
 
-uint32_t
-InstructionList::GetIndexOfInstructionAtLoadAddress(lldb::addr_t load_addr,
-                                                    Target &target) {
+uint32_t InstructionList::GetIndexOfInstructionAtLoadAddress(
+    const ProcessAddress &load_addr, Target &target) {
   Address address;
   address.SetLoadAddress(load_addr, &target);
   return GetIndexOfInstructionAtAddress(address);
@@ -1495,10 +1495,10 @@ void PseudoInstruction::SetDescription(llvm::StringRef description) {
   m_description = std::string(description);
 }
 
-Instruction::Operand Instruction::Operand::BuildRegister(ConstString &r) {
+Instruction::Operand Instruction::Operand::BuildRegister(llvm::StringRef r) {
   Operand ret;
   ret.m_type = Type::Register;
-  ret.m_register = r;
+  ret.m_register = r.str();
   return ret;
 }
 
@@ -1573,13 +1573,13 @@ std::function<bool(const Instruction::Operand &)>
 lldb_private::OperandMatchers::MatchRegOp(const RegisterInfo &info) {
   return [&info](const Instruction::Operand &op) {
     return (op.m_type == Instruction::Operand::Type::Register &&
-            (op.m_register == ConstString(info.name) ||
-             op.m_register == ConstString(info.alt_name)));
+            (llvm::StringRef(op.m_register) == info.name ||
+             llvm::StringRef(op.m_register) == info.alt_name));
   };
 }
 
 std::function<bool(const Instruction::Operand &)>
-lldb_private::OperandMatchers::FetchRegOp(ConstString &reg) {
+lldb_private::OperandMatchers::FetchRegOp(std::string &reg) {
   return [&reg](const Instruction::Operand &op) {
     if (op.m_type != Instruction::Operand::Type::Register) {
       return false;

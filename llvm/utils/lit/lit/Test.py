@@ -160,7 +160,7 @@ class Result:
         elapsed=None,
         attempts=1,
         max_allowed_attempts=None,
-        test_updater_outputs=[],
+        test_updater_outputs=None,
     ):
         # The result code.
         self.code = code
@@ -179,7 +179,9 @@ class Result:
         # How many attempts were allowed for this test
         self.max_allowed_attempts = max_allowed_attempts
         # Outputs from test updaters. One entry per attempt, or empty if disabled.
-        self.test_updater_outputs = test_updater_outputs
+        self.test_updater_outputs = (
+            [] if test_updater_outputs is None else test_updater_outputs
+        )
 
     def addMetric(self, name, value):
         """
@@ -312,16 +314,6 @@ class Test:
                 elif result.code is FAIL:
                     result.code = XFAIL
         self.result = result
-
-    def resetResult(self, result=None):
-        """Replace the result of this test and return the previous one.
-
-        Clearing the result is what allows a test to be run a second time,
-        and passing the previous result back in undoes that second run.
-        """
-        previous = self.result
-        self.result = result
-        return previous
 
     def isFailure(self):
         assert self.result

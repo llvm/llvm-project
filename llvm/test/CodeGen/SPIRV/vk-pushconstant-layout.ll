@@ -1,4 +1,5 @@
 ; RUN: llc -O0 -verify-machineinstrs -mtriple=spirv-vulkan-unknown %s -o - | FileCheck %s
+; RUN: %if spirv-tools %{ llc -O0 -verify-machineinstrs -mtriple=spirv-vulkan-unknown %s -o - -filetype=obj | spirv-val --target-env vulkan1.3 %}
 
 %struct.T = type { [3 x <2 x float>] }
 %struct.S = type { float, <3 x float>, %struct.T }
@@ -22,7 +23,7 @@
 ; CHECK-DAG: OpDecorate %[[#S_S]] Block
 ; CHECK-DAG: OpDecorate %[[#ARR]] ArrayStride 8
 
-; CHECK-DAG: %[[#PTR_PCS:]] = OpTypePointer PushConstant %[[#S_S:]]
+; CHECK-DAG: %[[#PTR_PCS:]] = OpTypePointer PushConstant %[[#S_S]]
 
 @pcs = external hidden addrspace(13) externally_initialized global %struct.S, align 1
 ; CHECK: %[[#PCS:]] = OpVariable %[[#PTR_PCS]] PushConstant

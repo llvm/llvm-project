@@ -1,6 +1,9 @@
 # RUN: not llc -mtriple=x86_64-pc-windows-msvc -o /dev/null %s \
 # RUN:    -run-pass=x86-wineh-unwindv3 2>&1 | FileCheck %s
 
+# RUN: not llc -mtriple=x86_64-pc-windows-msvc -o /dev/null %s \
+# RUN:    -passes=x86-wineh-unwindv3 2>&1 | FileCheck %s
+
 # Exceeding the V3 prolog op limit (31) is a recoverable diagnostic - llc
 # exits non-zero but does not crash or produce a stack trace.
 
@@ -53,7 +56,7 @@ body:             |
     frame-setup SEH_StackAlloc 8
     frame-setup SEH_StackAlloc 8
     frame-setup SEH_EndPrologue
-    SEH_BeginEpilogue
-    SEH_EndEpilogue
+    frame-destroy SEH_BeginEpilogue
+    frame-destroy SEH_EndEpilogue
     RET64
 ...

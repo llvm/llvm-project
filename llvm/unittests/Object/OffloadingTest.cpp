@@ -1,7 +1,13 @@
 #include "llvm/Object/OffloadBinary.h"
 
+#include "llvm/ADT/SmallString.h"
+#include "llvm/ADT/SmallVector.h"
+#include "llvm/Support/Compression.h"
+#include "llvm/Support/MathExtras.h"
+#include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Testing/Support/Error.h"
 #include "gtest/gtest.h"
+#include <optional>
 #include <random>
 
 using namespace llvm;
@@ -272,4 +278,156 @@ TEST(OffloadingTest, checkEdgeCases) {
     EXPECT_EQ(Binaries[0]->getString("large_key"), LargeValue);
     EXPECT_EQ(Binaries[0]->getString("large_key").size(), 4096u);
   }
+}
+
+TEST(OffloadingTest, checkCompressedRoundTrip) {
+  std::optional<compression::Params> Params;
+  if (compression::zstd::isAvailable())
+    Params = compression::Params(compression::Format::Zstd);
+  else if (compression::zlib::isAvailable())
+    Params = compression::Params(compression::Format::Zlib);
+  else
+    GTEST_SKIP() << "compression is unsupported";
+
+  std::string ImageContent(4096, 'A');
+  ImageContent += std::string(4096, 'B');
+
+  OffloadBinary::OffloadingImage Data;
+  Data.TheImageKind = IMG_Object;
+  Data.TheOffloadKind = OFK_HIP;
+  Data.Flags = 7;
+  Data.StringData["triple"] = "amdgcn-amd-amdhsa";
+  Data.StringData["arch"] = "gfx90a";
+  Data.Image = MemoryBuffer::getMemBuffer(ImageContent, "", false);
+
+  SmallString<0> Uncompressed = OffloadBinary::write(Data);
+  Expected<SmallString<0>> CompressedOrErr =
+      OffloadBinary::write(Data, *Params);
+  ASSERT_THAT_EXPECTED(CompressedOrErr, Succeeded());
+  SmallString<0> &Compressed = *CompressedOrErr;
+  EXPECT_LT(Compressed.size(), Uncompressed.size());
+
+  // Verify that the uncompressed and compressed versions are identical.
+  MemoryBufferRef CompressedBuf(StringRef(Compressed.data(), Compressed.size()),
+                                "compressed");
+  auto HeaderOrErr = OffloadBinary::extractHeader(CompressedBuf);
+  ASSERT_THAT_EXPECTED(HeaderOrErr, Succeeded());
+  EXPECT_EQ(Compressed.size(),
+            alignTo((*HeaderOrErr)->Size, OffloadBinary::getAlignment()));
+  EXPECT_EQ((*HeaderOrErr)->InflatedSize, Uncompressed.size());
+  EXPECT_TRUE(OffloadBinary::isCompressed(CompressedBuf));
+  EXPECT_FALSE(OffloadBinary::isCompressed(MemoryBufferRef(
+      StringRef(Uncompressed.data(), Uncompressed.size()), "uncompressed")));
+  EXPECT_FALSE(OffloadBinary::isCompressed(
+      MemoryBufferRef(StringRef("not a package"), "garbage")));
+
+  auto BinaryBuffer = MemoryBuffer::getMemBufferCopy(Compressed);
+  auto BinariesOrErr = OffloadBinary::create(*BinaryBuffer);
+  ASSERT_THAT_EXPECTED(BinariesOrErr, Succeeded());
+  ASSERT_EQ(BinariesOrErr->size(), 1u);
+
+  OffloadBinary &Binary = *(*BinariesOrErr)[0];
+  EXPECT_EQ(Binary.getImageKind(), IMG_Object);
+  EXPECT_EQ(Binary.getOffloadKind(), OFK_HIP);
+  EXPECT_EQ(Binary.getFlags(), 7u);
+  EXPECT_EQ(Binary.getTriple(), "amdgcn-amd-amdhsa");
+  EXPECT_EQ(Binary.getArch(), "gfx90a");
+  EXPECT_EQ(Binary.getImage(), ImageContent);
+  EXPECT_EQ(Binary.getSize(), Uncompressed.size());
+
+  // Two compressed binaries should extract across the first binary's padding.
+  OffloadBinary::OffloadingImage SecondData;
+  SecondData.TheImageKind = IMG_Bitcode;
+  SecondData.TheOffloadKind = OFK_OpenMP;
+  SecondData.Image = MemoryBuffer::getMemBuffer(
+      "SecondImage", "", /*RequiresNullTerminator=*/false);
+  Expected<SmallString<0>> SecondCompressedOrErr =
+      OffloadBinary::write(SecondData, *Params);
+  ASSERT_THAT_EXPECTED(SecondCompressedOrErr, Succeeded());
+
+  SmallString<0> Concat = Compressed;
+  Concat.append(*SecondCompressedOrErr);
+  SmallVector<OffloadFile> Files;
+  ASSERT_THAT_ERROR(
+      extractOffloadBinaries(
+          MemoryBufferRef(StringRef(Concat.data(), Concat.size()), "concat"),
+          Files),
+      Succeeded());
+  ASSERT_EQ(Files.size(), 2u);
+  EXPECT_EQ(Files[0].getBinary()->getImage(), ImageContent);
+  EXPECT_EQ(Files[1].getBinary()->getImage(), "SecondImage");
+}
+
+TEST(OffloadingTest, checkTargetsWithCode) {
+  using TargetID = OffloadFile::TargetID;
+  TargetID U{"spirv64-unknown-unknown", "igca_30r", "xe-mtl-u"};
+  TargetID HU{"spirv64-unknown-unknown", "igca_30r", "xe-mtl-h,xe-mtl-u"};
+  TargetID NoCode{"spirv64-unknown-unknown", "igca_30r", ""};
+  TargetID Generic{"spirv64-unknown-unknown", "generic", ""};
+
+  // A target given without "code" lists no real devices.
+  EXPECT_EQ(TargetID("spirv64-unknown-unknown", "igca_30r"), NoCode);
+
+  // Device images that list the same real devices are linked together.
+  EXPECT_TRUE(areTargetsEquivalent(U, U));
+  EXPECT_TRUE(areTargetsCompatible(U, U));
+
+  // Device images that list different real devices are linked separately.
+  EXPECT_FALSE(areTargetsEquivalent(U, HU));
+  EXPECT_FALSE(areTargetsEquivalent(U, NoCode));
+  EXPECT_FALSE(areTargetsCompatible(U, HU));
+  EXPECT_FALSE(areTargetsCompatible(NoCode, U));
+
+  // A generic device image is linked only with other generic device images,
+  // e.g. not with device images for an IGCA target or for sm_70.
+  EXPECT_FALSE(areTargetsCompatible(Generic, U));
+  EXPECT_FALSE(areTargetsCompatible(U, Generic));
+  EXPECT_FALSE(areTargetsCompatible(Generic, NoCode));
+  EXPECT_FALSE(areTargetsCompatible(NoCode, Generic));
+  EXPECT_TRUE(areTargetsCompatible(Generic, Generic));
+  TargetID GenericNV{"nvptx64-nvidia-cuda", "generic", ""};
+  TargetID SM70{"nvptx64-nvidia-cuda", "sm_70", ""};
+  EXPECT_FALSE(areTargetsCompatible(GenericNV, SM70));
+  EXPECT_FALSE(areTargetsCompatible(SM70, GenericNV));
+}
+
+TEST(OffloadingTest, checkEmbedsVirtualArchByDefault) {
+  // Only SYCL keeps the virtual architecture code by default.
+  EXPECT_TRUE(embedsVirtualArchByDefault(OFK_SYCL));
+  EXPECT_FALSE(embedsVirtualArchByDefault(OFK_Cuda));
+  EXPECT_FALSE(embedsVirtualArchByDefault(OFK_HIP));
+  EXPECT_FALSE(embedsVirtualArchByDefault(OFK_OpenMP));
+}
+
+TEST(OffloadingTest, malformedHeaderCountAndAlignment) {
+  auto checkInvalid = [](const OffloadBinary::Header &Hdr,
+                         const OffloadBinary::Entry &Ent, size_t PadBytes = 0) {
+    SmallString<128> Data;
+    Data.append(StringRef(reinterpret_cast<const char *>(&Hdr), sizeof(Hdr)));
+    Data.append(StringRef(reinterpret_cast<const char *>(&Ent), sizeof(Ent)));
+    Data.append(PadBytes, '\0');
+    auto Buf = MemoryBuffer::getMemBufferCopy(Data, "malformed");
+    EXPECT_THAT_EXPECTED(OffloadBinary::create(*Buf), Failed());
+  };
+
+  OffloadBinary::Header Hdr{};
+  Hdr.Version = 3;
+  Hdr.EntriesOffset = sizeof(OffloadBinary::Header);
+  Hdr.EntriesCount = uint64_t{1} << 61; // 40 * 2^61 wraps to 0 mod 2^64.
+  Hdr.Size = sizeof(OffloadBinary::Header) + sizeof(OffloadBinary::Entry);
+  checkInvalid(Hdr, OffloadBinary::Entry{});
+
+  Hdr.EntriesCount = 1;
+  Hdr.EntriesOffset = sizeof(OffloadBinary::Header) + 1;
+  Hdr.Size = sizeof(OffloadBinary::Header) + sizeof(OffloadBinary::Entry) + 8;
+  checkInvalid(Hdr, OffloadBinary::Entry{}, 8);
+
+  Hdr.EntriesOffset = sizeof(OffloadBinary::Header);
+  Hdr.Size = sizeof(OffloadBinary::Header) + sizeof(OffloadBinary::Entry) +
+             sizeof(OffloadBinary::StringEntry) + 8;
+  OffloadBinary::Entry Ent{};
+  Ent.StringOffset =
+      sizeof(OffloadBinary::Header) + sizeof(OffloadBinary::Entry) + 1;
+  Ent.NumStrings = 1;
+  checkInvalid(Hdr, Ent, sizeof(OffloadBinary::StringEntry) + 8);
 }

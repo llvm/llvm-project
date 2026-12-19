@@ -41,6 +41,23 @@ find_library(LIBXML2_STATIC_LIBRARY NAMES
   ${PC_LIBXML_LIBRARY_DIRS}
 )
 
+# On Windows, the LibXml2 libraries installed by the vcpkg tool have the identical
+# file names for the static and dynamic revisions. Try to figure out which one we got
+# by examining the library for references to the appropriate .dll file.
+if(MSVC AND LIBXML2_LIBRARY)
+  # CMAKE_AR automatically resolves to lib.exe (or llvm-lib.exe) on MSVC
+  execute_process(
+    COMMAND "${CMAKE_AR}" /nologo /list "${LIBXML2_LIBRARY}"
+    OUTPUT_VARIABLE _LIB_LIST_OUTPUT
+    RESULT_VARIABLE _LIB_LIST_RESULT
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+  )
+  if(_LIB_LIST_RESULT EQUAL 0
+     AND _LIB_LIST_OUTPUT MATCHES "libxml2\\.dll")
+      set(LIBXML2_IS_SHARED TRUE)
+  endif()
+endif()
+
 include(FindPackageHandleStandardArgs)
 
 # When pkg-config is unavailable or has no .pc file for libxml2 (e.g. when
@@ -55,6 +72,9 @@ if(NOT PC_LIBXML_VERSION AND LIBXML2_INCLUDE_DIR AND
   if(_libxml2_version_str)
     string(REGEX REPLACE "^#define[\t ]+LIBXML_DOTTED_VERSION[\t ]+\"([^\"]*)\".*" "\\1"
            PC_LIBXML_VERSION "${_libxml2_version_str}")
+  if(LIBXML2_IS_SHARED)
+    set(PC_LIBXML_VERSION "${PC_LIBXML_VERSION} (dll)")
+  endif()
   endif()
   unset(_libxml2_version_str)
 endif()
@@ -75,29 +95,52 @@ find_package_handle_standard_args(LibXml2
 )
 
 if(LibXml2_FOUND)
+  # Static libraries need their transitive dependencies for linking.
+  set(LIBXML2_STATIC_DEPS)
+  foreach(lib IN LISTS PC_LIBXML_STATIC_LIBRARIES)
+    if(NOT lib STREQUAL "xml2")
+      list(APPEND LIBXML2_STATIC_DEPS ${lib})
+    endif()
+  endforeach()
+
   if(NOT TARGET LibXml2::LibXml2)
     add_library(LibXml2::LibXml2 UNKNOWN IMPORTED)
     set_target_properties(LibXml2::LibXml2 PROPERTIES
         INTERFACE_INCLUDE_DIRECTORIES "${LIBXML2_INCLUDE_DIR}"
         INTERFACE_COMPILE_OPTIONS "${LIBXML2_DEFINITIONS}"
         IMPORTED_LOCATION "${LIBXML2_LIBRARY}")
+    # A prefix containing only a static libxml2 also supplies the default target.
+    if(LIBXML2_LIBRARY STREQUAL LIBXML2_STATIC_LIBRARY
+       AND NOT LIBXML2_IS_SHARED)
+       if(LIBXML2_STATIC_DEPS)
+         set_property(TARGET LibXml2::LibXml2 APPEND PROPERTY
+           INTERFACE_LINK_LIBRARIES "${LIBXML2_STATIC_DEPS}")
+       endif()
+       set_property(TARGET LibXml2::LibXml2 APPEND PROPERTY
+           INTERFACE_COMPILE_DEFINITIONS LIBXML_STATIC)
+       if(WIN32)
+         # On Windows, static libxml2 requires bcrypt.lib.
+         set_property(TARGET LibXml2::LibXml2 APPEND PROPERTY
+             INTERFACE_LINK_LIBRARIES "$<LINK_ONLY:bcrypt>")
+       endif()
+    endif()
   endif()
-  if(LIBXML2_STATIC_LIBRARY AND NOT TARGET LibXml2::LibXml2Static)
+  if(LIBXML2_STATIC_LIBRARY AND NOT LIBXML2_IS_SHARED
+     AND NOT TARGET LibXml2::LibXml2Static)
     add_library(LibXml2::LibXml2Static STATIC IMPORTED)
     set_target_properties(LibXml2::LibXml2Static PROPERTIES
         INTERFACE_INCLUDE_DIRECTORIES "${LIBXML2_INCLUDE_DIR}"
         INTERFACE_COMPILE_OPTIONS "${LIBXML2_DEFINITIONS}"
+        INTERFACE_COMPILE_DEFINITIONS LIBXML_STATIC
         IMPORTED_LOCATION "${LIBXML2_STATIC_LIBRARY}")
-    # Static libraries need their transitive dependencies for linking.
-    set(LIBXML2_STATIC_DEPS)
-    foreach(lib IN LISTS PC_LIBXML_STATIC_LIBRARIES)
-      if(NOT lib STREQUAL "xml2")
-        list(APPEND LIBXML2_STATIC_DEPS ${lib})
-      endif()
-    endforeach()
     if(LIBXML2_STATIC_DEPS)
       set_target_properties(LibXml2::LibXml2Static PROPERTIES
           INTERFACE_LINK_LIBRARIES "${LIBXML2_STATIC_DEPS}")
+    endif()
+    if(WIN32)
+        # On Windows, static libxml2 requires bcrypt.lib.
+        set_property(TARGET LibXml2::LibXml2Static APPEND PROPERTY
+            INTERFACE_LINK_LIBRARIES "$<LINK_ONLY:bcrypt>")
     endif()
   endif()
 endif()

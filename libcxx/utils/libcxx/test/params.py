@@ -13,6 +13,10 @@ from pathlib import Path
 from libcxx.test.dsl import *
 from libcxx.test.features.compiler import _isClang, _isAppleClang, _isGCC, _isMSVC
 
+# Whether the Standard Library being tested is a flavor of libc++. This relies on the 'stdlib'
+# parameter, which defines the 'stdlib=libc++' feature, having been processed already.
+_isLibcxx = lambda cfg: "stdlib=libc++" in cfg.available_features
+
 
 _warningFlags = [
     "-Wall",
@@ -365,11 +369,13 @@ DEFAULT_PARAMETERS = [
         ]
         if experimental
         else [
-            AddFeature("libcpp-has-no-incomplete-pstl"),
-            AddFeature("libcpp-has-no-experimental-optional-iterator"),
-            AddFeature("libcpp-has-no-experimental-tzdb"),
-            AddFeature("libcpp-has-no-experimental-syncstream"),
-            AddFeature("libcpp-has-no-experimental-hardening-observe-semantic"),
+            # These features are internal to libc++ itself, so they are not applied when testing other implementations.
+            AddFeature(lambda cfg: "libcpp-has-no-incomplete-pstl" if _isLibcxx(cfg) else None),
+            AddFeature(lambda cfg: "libcpp-has-no-experimental-optional-iterator" if _isLibcxx(cfg) else None),
+            AddFeature(lambda cfg: "libcpp-has-no-experimental-tzdb" if _isLibcxx(cfg) else None),
+            AddFeature(lambda cfg: "libcpp-has-no-experimental-syncstream" if _isLibcxx(cfg) else None),
+            AddFeature(lambda cfg: "libcpp-has-no-experimental-hardening-observe-semantic" if _isLibcxx(cfg) else None),
+            AddFeature(lambda cfg: "libcpp-has-no-experimental-rcu" if _isLibcxx(cfg) else None),
         ],
     ),
     # TODO: This can be improved once we use a version of GoogleBenchmark that supports the dry-run mode.
@@ -501,6 +507,33 @@ DEFAULT_PARAMETERS = [
                 AddCompileFlag("-D_LIBCPP_ASSERTION_SEMANTIC=_LIBCPP_ASSERTION_SEMANTIC_ENFORCE")       if assertion_semantic == "enforce" else None,
             ],
         ),
+    ),
+    Parameter(
+        name="cmake",
+        type=str,
+        default="cmake",
+        help="The path of the CMake binary to use when performing CMake builds inside the test suite.",
+        actions=lambda cmake: [
+            AddSubstitution("%{cmake}", shlex.quote(cmake)),
+        ],
+    ),
+    Parameter(
+        name="cmake_make_program",
+        type=str,
+        default="ninja",
+        help="The CMAKE_MAKE_PROGRAM to use when performing CMake builds inside the test suite.",
+        actions=lambda make_program: [
+            AddSubstitution("%{cmake_make_program}", shlex.quote(make_program)),
+        ],
+    ),
+    Parameter(
+        name="cmake_generator",
+        type=str,
+        default="Ninja",
+        help="The CMake generator to use when performing CMake builds inside the test suite.",
+        actions=lambda generator: [
+            AddSubstitution("%{cmake_generator}", generator),
+        ],
     ),
 ]
 # fmt: on

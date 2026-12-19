@@ -19,12 +19,11 @@
 #include "mlir/Transforms/DialectConversion.h"
 #include "llvm/ADT/SmallVectorExtras.h"
 
-namespace mlir {
-namespace quant {
-
 #define GEN_PASS_DEF_NORMALIZEQUANTTYPES
 #include "mlir/Dialect/Quant/Transforms/Passes.h.inc"
 
+namespace mlir {
+namespace quant {
 namespace {
 
 /// Returns true if the given sub-channel quantized type is convertible to a
@@ -123,9 +122,10 @@ public:
     if (failed(typeConverter->convertTypes(op->getResultTypes(), resultTypes)))
       return failure();
 
-    auto *newOp = Operation::create(
-        op->getLoc(), op->getName(), resultTypes, operands, op->getAttrs(),
-        op->getPropertiesStorage(), op->getSuccessors(), op->getNumRegions());
+    auto *newOp = Operation::create(op->getLoc(), op->getName(), resultTypes,
+                                    operands, op->getRawDictionaryAttrs(),
+                                    op->getPropertiesStorage(),
+                                    op->getSuccessors(), op->getNumRegions());
     for (auto regions : llvm::zip(op->getRegions(), newOp->getRegions())) {
       Region &before = std::get<0>(regions);
       Region &parent = std::get<1>(regions);
@@ -174,6 +174,5 @@ public:
 };
 
 } // namespace
-
 } // namespace quant
 } // namespace mlir

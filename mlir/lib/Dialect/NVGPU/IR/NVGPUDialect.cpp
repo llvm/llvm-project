@@ -17,11 +17,10 @@
 #include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/Diagnostics.h"
-#include "mlir/IR/DialectImplementation.h"
 #include "mlir/IR/TypeUtilities.h"
 #include "mlir/IR/Verifier.h"
+#include "mlir/Interfaces/SideEffectInterfaces.h"
 #include "llvm/ADT/STLExtras.h"
-#include "llvm/ADT/TypeSwitch.h"
 
 using namespace mlir;
 using namespace mlir::nvgpu;
@@ -29,18 +28,6 @@ using namespace mlir::nvgpu;
 #include "mlir/Dialect/NVGPU/IR/NVGPUDialect.cpp.inc"
 
 void NVGPUDialect::initialize() {
-  addTypes<
-#define GET_TYPEDEF_LIST
-#include "mlir/Dialect/NVGPU/IR/NVGPUTypeDefs.cpp.inc"
-      >();
-  addAttributes<
-#define GET_ATTRDEF_LIST
-#include "mlir/Dialect/NVGPU/IR/NVGPUAttrDefs.cpp.inc"
-      >();
-  addOperations<
-#define GET_OP_LIST
-#include "mlir/Dialect/NVGPU/IR/NVGPUOps.cpp.inc"
-      >();
   declarePromisedInterfaces<memref::IndexedAccessOpInterface, LdMatrixOp>();
   declarePromisedInterfaces<memref::IndexedMemCopyOpInterface,
                             DeviceAsyncCopyOp>();
@@ -275,6 +262,13 @@ LogicalResult MmaSyncOp::verify() {
                          getTf32Enabled().value_or(false));
 }
 
+Speculation::Speculatability MmaSyncOp::getSpeculatability() {
+  // A warp-level MMA requires all threads of the warp to execute it together;
+  // speculating it across control flow can change the set of active threads
+  // and therefore the result.
+  return Speculation::NotSpeculatable;
+}
+
 //===----------------------------------------------------------------------===//
 // NVGPU_MmaSparseSyncOp
 //===----------------------------------------------------------------------===//
@@ -297,6 +291,12 @@ LogicalResult MmaSparseSyncOp::verify() {
   return verifyMmaSyncOp(this->getOperation(), getMatrixA(), getMatrixB(),
                          getMatrixC(), getMmaShapeAsArray(),
                          getTf32Enabled().value_or(false), true);
+}
+
+Speculation::Speculatability MmaSparseSyncOp::getSpeculatability() {
+  // A sparse warp-level MMA has the same convergence requirements as the dense
+  // variant above.
+  return Speculation::NotSpeculatable;
 }
 
 //===----------------------------------------------------------------------===//
@@ -539,7 +539,7 @@ LogicalResult isAllowedWGMMADataType(Type typeD, Type typeA, Type typeB) {
   if (typeA.isTF32() && typeD.isF32() && typeB.isTF32())
     return success();
   // s32 += i8 + i8
-  if (typeA.isInteger(16) && typeB.isInteger(16) && typeD.isInteger(32))
+  if (typeA.isInteger(8) && typeB.isInteger(8) && typeD.isInteger(32))
     return success();
   // s32 += i1 + i1
   if (typeA.isInteger(1) && typeB.isInteger(1) && typeD.isInteger(32))
@@ -815,6 +815,35 @@ LogicalResult ExtfOp::verify() {
 
   return success();
 }
+
+//===----------------------------------------------------------------------===//
+// NVGPU_AddFOp / NVGPU_SubFOp
+//===----------------------------------------------------------------------===//
+
+template <typename OpType>
+static LogicalResult verifyFloatBinaryOp(OpType op) {
+  Type elemType = getElementTypeOrSelf(op.getType());
+  NVVM::FPRoundingMode rnd = op.getRnd();
+  bool hasSatOrFtz = op.getSat() != NVVM::SaturationMode::NONE || op.getFtz();
+
+  if (elemType.isF64() && hasSatOrFtz)
+    return op.emitOpError("ftz and saturation are not supported for f64");
+
+  if (elemType.isF16() || elemType.isBF16()) {
+    if (rnd != NVVM::FPRoundingMode::NONE && rnd != NVVM::FPRoundingMode::RN)
+      return op.emitOpError("only RN rounding mode is supported for ")
+             << elemType << ", but got " << op.getRndAttr();
+  }
+
+  if (elemType.isBF16() && hasSatOrFtz)
+    return op.emitOpError("ftz and saturation are not supported for bf16");
+
+  return success();
+}
+
+LogicalResult AddFOp::verify() { return verifyFloatBinaryOp(*this); }
+
+LogicalResult SubFOp::verify() { return verifyFloatBinaryOp(*this); }
 
 //===----------------------------------------------------------------------===//
 // TableGen'd dialect, type, and op definitions

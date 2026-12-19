@@ -405,6 +405,11 @@ constexpr int strMinus() {
 static_assert(strMinus() == 0, ""); // expected-error {{not an integral constant expression}} \
                                     // expected-note {{in call to}}
 
+constexpr const char *p = getStr();
+constexpr const char *q = getStr();
+static_assert(p == q, ""); // expected-error {{not an integral constant expression}} \
+                           // expected-note {{comparison of addresses of potentially overlapping literals has unspecified value}}
+
 constexpr int a = 0;
 constexpr int b = 1;
 constexpr int n = &b - &a; // expected-error {{must be initialized by a constant expression}} \
@@ -2746,4 +2751,12 @@ namespace GH154567 {
 
   constexpr S s{};
   static_assert(s.val.i == 0, "");
+}
+
+namespace GH111378 {
+  void f() {
+    int &b = 0;
+    // expected-error@-1 {{non-const lvalue reference to type 'int' cannot bind to a temporary of type 'int'}}
+    auto &&L = [&]() { return b; };
+  }
 }

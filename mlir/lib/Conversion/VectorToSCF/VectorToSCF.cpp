@@ -28,10 +28,8 @@
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 #include "llvm/ADT/STLExtras.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTVECTORTOSCF
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 using vector::TransferReadOp;
@@ -52,6 +50,15 @@ static bool isTensorOp(VectorTransferOpInterface xferOp) {
     return true;
   }
   return false;
+}
+
+/// Fail to match if the transfer op is masked by a vector.mask.
+template <typename OpTy>
+static LogicalResult checkNotMasked(OpTy xferOp, PatternRewriter &rewriter) {
+  if (xferOp.isMasked())
+    return rewriter.notifyMatchFailure(
+        xferOp, "masked by vector.mask, lower the mask first");
+  return success();
 }
 
 /// Patterns that inherit from this struct have access to
@@ -201,8 +208,12 @@ static Value generateInBoundsCheck(
     Value base = xferOp.getIndices()[*dim];
     Value memrefIdx =
         affine::makeComposedAffineApply(b, loc, d0 + d1, {base, iv});
-    cond = arith::CmpIOp::create(lb, arith::CmpIPredicate::sgt, memrefDim,
-                                 memrefIdx);
+    Value zero = arith::ConstantIndexOp::create(lb, 0);
+    Value nonNegative =
+        arith::CmpIOp::create(lb, arith::CmpIPredicate::sge, memrefIdx, zero);
+    Value inRange = arith::CmpIOp::create(lb, arith::CmpIPredicate::slt,
+                                          memrefIdx, memrefDim);
+    cond = arith::AndIOp::create(lb, nonNegative, inRange);
   }
 
   // Condition check 2: Masked in?
@@ -553,6 +564,8 @@ static LogicalResult checkPrepareXferOp(OpTy xferOp, PatternRewriter &rewriter,
   if (xferOp->hasDiscardableAttr(kPassLabel))
     return rewriter.notifyMatchFailure(
         xferOp, "kPassLabel is present (vector-to-scf lowering in progress)");
+  if (failed(checkNotMasked(xferOp, rewriter)))
+    return failure();
   if (xferOp.getVectorType().getRank() <= options.targetRank)
     return rewriter.notifyMatchFailure(
         xferOp, "xferOp vector rank <= transformation target rank");
@@ -1080,6 +1093,8 @@ struct ScalableTransposeTransferWriteConversion
                                 PatternRewriter &rewriter) const override {
     if (failed(checkLowerTensors(writeOp, rewriter)))
       return failure();
+    if (failed(checkNotMasked(writeOp, rewriter)))
+      return failure();
 
     VectorType vectorType = writeOp.getVectorType();
 
@@ -1134,10 +1149,15 @@ struct ScalableTransposeTransferWriteConversion
 
     // Loop bounds and step.
     auto lb = arith::ConstantIndexOp::create(rewriter, loc, 0);
-    auto ub =
+    // The mask size may exceed the vector dim size, so clamp it here.
+    Value vecDimSize = createVscaleMultiple(vectorType.getDimSize(0));
+    Value ub =
         maskDims->empty()
-            ? Value(createVscaleMultiple(vectorType.getDimSize(0)))
-            : vector::getAsValues(rewriter, loc, maskDims->front()).front();
+            ? vecDimSize
+            : arith::MinSIOp::create(
+                  rewriter, loc,
+                  vector::getAsValues(rewriter, loc, maskDims->front()).front(),
+                  vecDimSize);
     auto step = arith::ConstantIndexOp::create(rewriter, loc, 1);
 
     // Generate a new mask for the slice.
@@ -1306,6 +1326,8 @@ struct UnrollTransferReadConversion
           xferOp, "vector rank is less or equal to target rank");
     if (failed(checkLowerTensors(xferOp, rewriter)))
       return failure();
+    if (failed(checkNotMasked(xferOp, rewriter)))
+      return failure();
     if (xferOp.getVectorType().getElementType() !=
         xferOp.getShapedType().getElementType())
       return rewriter.notifyMatchFailure(
@@ -1451,6 +1473,8 @@ struct UnrollTransferWriteConversion
       return failure();
 
     if (failed(checkLowerTensors(xferOp, rewriter)))
+      return failure();
+    if (failed(checkNotMasked(xferOp, rewriter)))
       return failure();
     // Transfer ops that modify the element type are not supported atm.
     if (inputVectorTy.getElementType() !=
@@ -1661,6 +1685,8 @@ struct TransferOp1dConversion : public VectorToSCFPattern<OpTy> {
                                 PatternRewriter &rewriter) const override {
     // TODO: support 0-d corner case.
     if (xferOp.getTransferRank() == 0)
+      return failure();
+    if (failed(checkNotMasked(xferOp, rewriter)))
       return failure();
     auto map = xferOp.getPermutationMap();
     auto memRefType = dyn_cast<MemRefType>(xferOp.getShapedType());

@@ -1,0 +1,43 @@
+# RUN: llc -mtriple=amdgpu9.50-amd-amdhsa -start-before=amdgpu-align-wide-valu-runs -amdgpu-align-wide-valu-runs-min=4 %s -o - | FileCheck %s
+
+# The loop head keeps its capped alignment on an empty block before it. Both
+# paddings precede the label that the back edge targets.
+
+# CHECK-LABEL: run_at_capped_loop_head:
+# CHECK:         s_mov_b32 s1, 0
+# CHECK-NEXT:    .p2align 5, , 4
+# CHECK-NEXT:  ; %bb.1:
+# CHECK-NEXT:    .p2align 3
+# CHECK-NEXT:  [[HEAD:.LBB[0-9_]+]]:
+# CHECK-NEXT:    v_fma_f32
+# CHECK:         s_cbranch_scc1 [[HEAD]]
+
+--- |
+  define void @run_at_capped_loop_head() {
+    ret void
+  }
+...
+---
+name: run_at_capped_loop_head
+tracksRegLiveness: true
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $vgpr0, $vgpr1, $sgpr0
+
+    $sgpr1 = S_MOV_B32 0
+
+  bb.1 (align 32, max-bytes-for-alignment 4):
+    successors: %bb.1, %bb.2
+    liveins: $vgpr0, $vgpr1, $sgpr0
+
+    $vgpr0 = V_FMA_F32_e64 0, $vgpr0, 0, $vgpr1, 0, $vgpr1, 0, 0, implicit $mode, implicit $exec
+    $vgpr0 = V_FMA_F32_e64 0, $vgpr0, 0, $vgpr1, 0, $vgpr1, 0, 0, implicit $mode, implicit $exec
+    $vgpr0 = V_FMA_F32_e64 0, $vgpr0, 0, $vgpr1, 0, $vgpr1, 0, 0, implicit $mode, implicit $exec
+    $vgpr0 = V_FMA_F32_e64 0, $vgpr0, 0, $vgpr1, 0, $vgpr1, 0, 0, implicit $mode, implicit $exec
+    $sgpr0 = S_ADD_I32 $sgpr0, -1, implicit-def $scc
+    S_CBRANCH_SCC1 %bb.1, implicit $scc
+
+  bb.2:
+    S_ENDPGM 0
+...
