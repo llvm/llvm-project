@@ -15,11 +15,17 @@ define <4 x double> @fadd_multipart_extract(<4 x double> %a, <4 x double> %b, pt
 ; CHECK-NEXT:    store double [[B0]], ptr [[P4:%.*]], align 8
 ; CHECK-NEXT:    store double [[B1]], ptr [[P5:%.*]], align 8
 ; CHECK-NEXT:    store double [[B2]], ptr [[P6:%.*]], align 8
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <4 x double> [[A]], <4 x double> poison, <4 x i32> <i32 1, i32 0, i32 3, i32 0>
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <4 x double> [[B]], <4 x double> poison, <4 x i32> <i32 0, i32 2, i32 1, i32 2>
-; CHECK-NEXT:    [[V31:%.*]] = fadd <4 x double> [[TMP1]], [[TMP2]]
-; CHECK-NEXT:    [[TMP7:%.*]] = fadd double [[A0]], [[B2]]
+; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <4 x double> [[A]], <4 x double> poison, <2 x i32> <i32 0, i32 1>
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <4 x double> [[B]], <4 x double> poison, <2 x i32> <i32 2, i32 0>
+; CHECK-NEXT:    [[TMP3:%.*]] = fadd <2 x double> [[TMP1]], [[TMP2]]
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <4 x double> [[A]], <4 x double> poison, <2 x i32> <i32 3, i32 0>
+; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <4 x double> [[B]], <4 x double> poison, <2 x i32> <i32 1, i32 2>
+; CHECK-NEXT:    [[TMP6:%.*]] = fadd <2 x double> [[TMP4]], [[TMP5]]
+; CHECK-NEXT:    [[TMP7:%.*]] = extractelement <2 x double> [[TMP3]], i64 0
 ; CHECK-NEXT:    store double [[TMP7]], ptr [[OUT:%.*]], align 8
+; CHECK-NEXT:    [[TMP8:%.*]] = shufflevector <2 x double> [[TMP3]], <2 x double> poison, <4 x i32> <i32 1, i32 0, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP9:%.*]] = shufflevector <2 x double> [[TMP6]], <2 x double> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
+; CHECK-NEXT:    [[V31:%.*]] = shufflevector <4 x double> [[TMP8]], <4 x double> [[TMP9]], <4 x i32> <i32 0, i32 1, i32 4, i32 5>
 ; CHECK-NEXT:    ret <4 x double> [[V31]]
 ;
   %a0 = extractelement <4 x double> %a, i64 0
@@ -60,13 +66,16 @@ define <4 x i64> @add_multipart_extract(<4 x i64> %a, <4 x i64> %b, ptr %p1, ptr
 ; CHECK-NEXT:    store i64 [[B0]], ptr [[P4:%.*]], align 8
 ; CHECK-NEXT:    store i64 [[B1]], ptr [[P5:%.*]], align 8
 ; CHECK-NEXT:    store i64 [[B2]], ptr [[P6:%.*]], align 8
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <4 x i64> [[A]], <4 x i64> poison, <4 x i32> <i32 1, i32 0, i32 3, i32 0>
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <4 x i64> [[B]], <4 x i64> poison, <4 x i32> <i32 0, i32 2, i32 1, i32 2>
-; CHECK-NEXT:    [[V3:%.*]] = add <4 x i64> [[TMP1]], [[TMP2]]
-; CHECK-NEXT:    [[R1:%.*]] = extractelement <4 x i64> [[V3]], i64 1
+; CHECK-NEXT:    [[R1:%.*]] = add i64 [[A0]], [[B2]]
+; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <4 x i64> [[A]], <4 x i64> poison, <2 x i32> <i32 1, i32 3>
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <4 x i64> [[B]], <4 x i64> poison, <2 x i32> <i32 0, i32 1>
+; CHECK-NEXT:    [[TMP3:%.*]] = add <2 x i64> [[TMP1]], [[TMP2]]
+; CHECK-NEXT:    [[R3:%.*]] = add i64 [[A0]], [[B2]]
 ; CHECK-NEXT:    store i64 [[R1]], ptr [[O1:%.*]], align 8
-; CHECK-NEXT:    [[R3:%.*]] = extractelement <4 x i64> [[V3]], i64 3
 ; CHECK-NEXT:    store i64 [[R3]], ptr [[O2:%.*]], align 8
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <2 x i64> [[TMP3]], <2 x i64> poison, <4 x i32> <i32 0, i32 poison, i32 1, i32 poison>
+; CHECK-NEXT:    [[V1:%.*]] = insertelement <4 x i64> [[TMP4]], i64 [[R1]], i64 1
+; CHECK-NEXT:    [[V3:%.*]] = insertelement <4 x i64> [[V1]], i64 [[R3]], i64 3
 ; CHECK-NEXT:    ret <4 x i64> [[V3]]
 ;
   %a0 = extractelement <4 x i64> %a, i64 0

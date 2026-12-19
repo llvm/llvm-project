@@ -1703,7 +1703,6 @@ bool AndroidPackedRelocationSection::updateAllocSize(Ctx &ctx) {
   add(0);
 
   SymbolTableBaseSection *symTab = ctx.in.dynSymTab.get();
-  using Elf_Rela = ELF64LE::Rela;
   auto makeRela = [&](const DynamicReloc &rel) {
     uint64_t sym = rel.getSymIndex(symTab);
     int64_t addend = ctx.arg.isRela ? rel.computeAddend(ctx) : 0;
@@ -3126,8 +3125,8 @@ DebugNamesSection::DebugNamesSection(Ctx &ctx) : DebugNamesBaseSection(ctx) {
 
 void DebugNamesSection::getNameRelocs(const InputSection &sec,
                                       DenseMap<uint32_t, uint32_t> &relocs) {
-  SmallVector<ELF64LE::Rela, 0> storage;
-  for (const ELF64LE::Rela &rel : sec.relas(storage)) {
+  SmallVector<Elf_Rela, 0> storage;
+  for (const Elf_Rela &rel : sec.relas(storage)) {
     Symbol &sym = sec.file->getRelocTargetSym(rel);
     relocs[rel.r_offset] = sym.getVA(ctx, rel.r_addend);
   }

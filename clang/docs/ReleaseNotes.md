@@ -1068,6 +1068,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   definition when a directive such as `#include` on the next line triggers
   a stringization error. (#GH97482)
 
+- Fixed diagnostic source ranges for empty delimited escape sequences and
+  incomplete named universal character names.
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
@@ -2138,6 +2141,8 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   but not by `collapse`. (#GH199449)
 - Fixed a crash when a non-static data member appears in a `lastprivate` clause
   inside a member function template of a non-template class. (#GH144302)
+- Fixed a crash on an OpenMP directive inside the trailing return type of a
+  lambda. (#GH210261)
 - Fixed a crash when a `linear` clause with the `uval` modifier names a
   reference without an initializer, such as a reference parameter. (#GH108166)
 - Loop-transforming constructs such as `tile` and `unroll` are now allowed
@@ -2193,6 +2198,9 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
 - On a target device, a `declare variant` with `adjust_args` using
   `need_device_ptr` or `need_device_addr` is no longer used to replace a call,
   as required by OpenMP 6.0.
+- Added parsing and semantic analysis support for the optional
+  `do_not_synchronize` argument of the OpenMP 6.0 `nogroup` clause. Code
+  generation does not support the argument yet and reports an error.
 
 ### SYCL Support
 

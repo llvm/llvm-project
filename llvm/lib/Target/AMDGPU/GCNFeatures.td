@@ -525,6 +525,10 @@ defm BufferInvInst : AMDGPUSubtargetFeature<"buffer-inv-inst",
   "Has buffer_inv instruction"
 >;
 
+defm BufferWbinvl1Insts : AMDGPUSubtargetFeature<"buffer-wbinvl1-insts",
+  "Has buffer_wbinvl1, buffer_wbinvl1_sc and buffer_wbinvl1_vol instructions"
+>;
+
 defm Permlane16Insts : AMDGPUSubtargetFeature<"permlane16-insts",
   "Has v_permlane16_b32/v_permlanex16_b32 instructions"
 >;
@@ -1023,8 +1027,15 @@ defm WMMA128bInsts : AMDGPUSubtargetFeature<"wmma-128b-insts",
   "Has WMMA instructions where A and B matrices do not have duplicated data"
 >;
 
+defm WMMA16x16x4F32Insts : AMDGPUSubtargetFeature<"wmma-16x16x4-f32-insts",
+  "Has v_wmma_f32_16x16x4_f32 instruction"
+>;
+
 defm WMMAN16Insts : AMDGPUSubtargetFeature<"wmma-n16-insts",
-  "Has WMMA instructions with N = 16"
+  "Has WMMA instructions with N = 16",
+  /*GenPredicate=*/1,
+  /*GenAssemblerPredicate=*/1,
+  [FeatureWMMA16x16x4F32Insts]
 >;
 
 defm WMMAF4Insts : AMDGPUSubtargetFeature<"wmma-f4-insts",
@@ -1809,6 +1820,7 @@ def FeatureSouthernIslands : GCNSubtargetFeatureGeneration<"SOUTHERN_ISLANDS",
   FeatureSadInsts, FeatureMsadInsts, FeatureMqsadPkInsts,
   FeatureCvtPkNormVOP2Insts, FeatureDX10ClampAndIEEEMode, FeatureMTBUFInsts,
   FeatureFormattedMUBUFInsts, Feature32BitNumRecordsBufferResource,
+  FeatureBufferWbinvl1Insts,
   FeatureMaxWavesPerEU10
   ]
 >;
@@ -1832,6 +1844,7 @@ def FeatureSeaIslands : GCNSubtargetFeatureGeneration<"SEA_ISLANDS",
   FeatureDX10ClampAndIEEEMode, FeatureInstCacheLineSize64,
   FeatureMTBUFInsts, FeatureFormattedMUBUFInsts,
   Feature32BitNumRecordsBufferResource,
+  FeatureBufferWbinvl1Insts,
   FeatureMaxWavesPerEU10
   ]
 >;
@@ -1858,6 +1871,7 @@ def FeatureVolcanicIslands : GCNSubtargetFeatureGeneration<"VOLCANIC_ISLANDS",
    FeatureCvtPkNormVOP2Insts, FeatureDX10ClampAndIEEEMode,
    FeatureInstCacheLineSize64, FeatureMTBUFInsts, FeatureFormattedMUBUFInsts,
    Feature32BitNumRecordsBufferResource,
+   FeatureBufferWbinvl1Insts,
    FeatureMaxWavesPerEU10
   ]
 >;
@@ -2104,7 +2118,8 @@ def FeatureISAVersion9_0_Common : FeatureSet<
    FeatureLDSEncodingGranularity512,
    FeatureLDSBankCount32,
    FeatureImageInsts,
-   FeatureMadMacF32Insts]>;
+   FeatureMadMacF32Insts,
+   FeatureBufferWbinvl1Insts]>;
 
 def FeatureISAVersion9_0_Consumer_Common : FeatureSet<
   !listconcat(FeatureISAVersion9_0_Common.Features,
@@ -2807,7 +2822,8 @@ def FeatureISAVersion12_Generic: FeatureSet<
   !listconcat(FeatureISAVersion12.Features,
     [FeatureRequiresCOV6])>;
 
-def FeatureISAVersion12_5_Generic: FeatureSet<
+// Features shared by gfx12-5-generic and gfx1260.
+def FeatureISAVersion12_5_Generic_Common : FeatureSet<
   !listconcat(FeatureISAVersion12_50_Common.Features,
   [FeatureVOPD3F64OPYSrcHazard,
    FeatureVOPD3OPYSGPRPairHazard,
@@ -2818,7 +2834,6 @@ def FeatureISAVersion12_5_Generic: FeatureSet<
    FeatureBlock16ConversionScaleInsts,
    FeatureFP8E5M3Insts,
    FeatureSetregVGPRMSBFixup,
-   FeatureRequiresCOV6,
    FeatureGFX125xLowestRateWMMA,
    FeatureTransCoexecutionHazard,
    FeatureGFX1250VALUBlockingCycles,
@@ -2836,10 +2851,18 @@ def FeatureISAVersion12_5_Generic: FeatureSet<
    FeatureWMMA16x16x128FP8Insts,
    ])>;
 
-// Initially identical to gfx12-5-generic.
+// Generic code may run on gfx1250 and gfx1251 with xnack replay
+// enabled, so it must be compiled as-if xnack is on. It cannot accept
+// xnack on/off modes since gfx1260 does not support xnack replay, so
+// it has xnack support without on/off modes. This behaves like xnack
+// any.
+def FeatureISAVersion12_5_Generic : FeatureSet<
+  !listconcat(FeatureISAVersion12_5_Generic_Common.Features,
+    [FeatureRequiresCOV6,
+     FeatureSupportsXNACK])>;
+
 def FeatureISAVersion12_60 : FeatureSet<
-  !listconcat(
-    !listremove(FeatureISAVersion12_5_Generic.Features, [FeatureRequiresCOV6]),
+  !listconcat(FeatureISAVersion12_5_Generic_Common.Features,
     [FeatureGFX1260Insts])>;
 
 def FeatureISAVersion13 : FeatureSet<
@@ -2941,6 +2964,7 @@ def AMDGPUFrontendVisibleFeatures {
   FeatureBF16ConversionInsts,
   FeatureBF16PackedInsts, FeatureBF16TransInsts, FeatureBF8ConversionScaleInsts,
   FeatureBVHRayTracingInsts, FeatureBitOp3Insts, FeatureBufferInvInst,
+  FeatureBufferWbinvl1Insts,
   FeatureCIInsts,
   FeatureClusters, FeatureCubeInsts, FeatureCvtPkNormVOP2Insts,
   FeatureCvtSrPkBF16F32Inst, FeatureDLInsts, FeatureDPP,
@@ -2969,7 +2993,8 @@ def AMDGPUFrontendVisibleFeatures {
   FeatureTDMInsts, FeatureTanhInsts, FeatureTensorCvtLutInsts,
   FeatureTransposeLoadF4F6Insts, FeatureVMemToLDSLoad, FeatureVmemPrefInsts,
   FeatureWaveMatchInsts, FeatureWMMA128bInsts, FeatureWMMA256bInsts,
-  FeatureWMMAN16Insts, FeatureWMMAF4Insts, FeatureWMMA16x16x128FP8Insts, FeatureXF32Insts,
+  FeatureWMMAN16Insts, FeatureWMMA16x16x4F32Insts, FeatureWMMAF4Insts,
+  FeatureWMMA16x16x128FP8Insts, FeatureXF32Insts,
   FeatureWavefrontSize32, FeatureWavefrontSize64, FeatureSupportsWGP,
   FeatureSupportsWave32, FeatureFastFMAF32, FeatureFastDenormalF32,
   FeatureSupportsXNACK, FeatureSupportsSRAMECC, FeatureXNACKOnOffModes,

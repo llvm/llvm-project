@@ -1488,13 +1488,13 @@ static void collectSupportedLoops(const VectorizeOptions &Opts, Loop &L,
 /// whether the induction variable might overflow in the vectorized loop. If not,
 /// then we know a runtime overflow check always evaluates to false and can be
 /// removed.
-static bool isIndvarOverflowCheckKnownFalse(
-    const VectorizeOptions &Opts, const LoopVectorizationCostModel *Cost,
-    ElementCount VF, std::optional<unsigned> UF = std::nullopt) {
-  // Always be conservative if we don't know the exact unroll factor.
-  uint64_t MaxUF = UF ? *UF
-                      : std::max(Cost->TTI.getMaxInterleaveFactor(VF, false),
-                                 Cost->TTI.getMaxInterleaveFactor(VF, true));
+static bool
+isIndvarOverflowCheckKnownFalse(const VectorizeOptions &Opts,
+                                const LoopVectorizationCostModel *Cost,
+                                ElementCount VF) {
+  // The exact unroll factor is not known yet, so be conservative.
+  uint64_t MaxUF = std::max(Cost->TTI.getMaxInterleaveFactor(VF, false),
+                            Cost->TTI.getMaxInterleaveFactor(VF, true));
 
   IntegerType *IdxTy = Cost->Legal->getWidestInductionType();
   APInt MaxUIntTripCount = IdxTy->getMask();

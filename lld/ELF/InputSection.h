@@ -217,7 +217,7 @@ public:
   // Return the relocations of this section in the ELF64LE RELA layout: in
   // place for an ELF64LE SHT_RELA section, otherwise decoded into `storage`.
   // r_addend is 0 for SHT_REL relocations.
-  ArrayRef<Rela> relas(llvm::SmallVectorImpl<Rela> &storage) const;
+  ArrayRef<Elf_Rela> relas(llvm::SmallVectorImpl<Elf_Rela> &storage) const;
 
   // Returns the size of this section (even if this is a common or BSS.)
   size_t getSize() const;

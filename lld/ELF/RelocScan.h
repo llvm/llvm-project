@@ -169,22 +169,6 @@ public:
     }
   }
 };
-
-// Call the target-specific scanSectionImpl with the relocations of `sec`, REL
-// implicit addends included.
-template <class Target>
-void scanSection1(Target &target, InputSection &sec, unsigned shard) {
-  // Reused across sections to avoid an allocation per section.
-  static thread_local SmallVector<ELF64LE::Rela, 0> storage;
-  ArrayRef<ELF64LE::Rela> rels = sec.relas(storage);
-  if (sec.implicitAddends) {
-    Ctx &ctx = target.ctx;
-    for (ELF64LE::Rela &r : storage)
-      r.r_addend = ctx.target->getImplicitAddend(
-          sec.content().data() + r.r_offset, r.getType(ctx.arg.isMips64EL));
-  }
-  target.scanSectionImpl(sec, rels, shard);
-}
 } // namespace lld::elf
 
 #endif

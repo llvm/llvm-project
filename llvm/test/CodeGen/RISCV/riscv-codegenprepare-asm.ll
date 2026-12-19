@@ -162,7 +162,7 @@ loop:
   %evl = call i32 @llvm.experimental.get.vector.length(i64 %avl, i32 4, i1 true)
 
   %gep = getelementptr i32, ptr %p, i64 %iv
-  %x = call <vscale x 4 x i32> @llvm.vp.load(ptr %gep, <vscale x 4 x i1> splat (i1 true), i32 %evl)
+  %x = call <vscale x 4 x i32> @llvm.vp.load(ptr align 4 %gep, <vscale x 4 x i1> splat (i1 true), i32 %evl)
   %cmp = icmp ne <vscale x 4 x i32> %x, zeroinitializer
   %rec = call <vscale x 4 x i1> @llvm.vp.merge(<vscale x 4 x i1> %cmp, <vscale x 4 x i1> splat (i1 true), <vscale x 4 x i1> %phi, i32 %evl)
 
@@ -211,7 +211,7 @@ loop:
   %evl = call i32 @llvm.experimental.get.vector.length(i64 %avl, i32 4, i1 true)
 
   %gep = getelementptr i32, ptr %p, i64 %iv
-  %x = call <vscale x 4 x i32> @llvm.vp.load(ptr %gep, <vscale x 4 x i1> splat (i1 true), i32 %evl)
+  %x = call <vscale x 4 x i32> @llvm.vp.load(ptr align 4 %gep, <vscale x 4 x i1> splat (i1 true), i32 %evl)
   %cmp = icmp ne <vscale x 4 x i32> %x, zeroinitializer
   %rec = call <vscale x 4 x i1> @llvm.vp.merge(<vscale x 4 x i1> %cmp, <vscale x 4 x i1> splat (i1 true), <vscale x 4 x i1> %phi, i32 %evl)
 
@@ -262,7 +262,7 @@ loop:
   %evl = call i32 @llvm.experimental.get.vector.length(i64 %avl, i32 4, i1 true)
 
   %gep = getelementptr i32, ptr %p, i64 %iv
-  %x = call <vscale x 4 x i32> @llvm.vp.load(ptr %gep, <vscale x 4 x i1> splat (i1 true), i32 %evl)
+  %x = call <vscale x 4 x i32> @llvm.vp.load(ptr align 4 %gep, <vscale x 4 x i1> splat (i1 true), i32 %evl)
   %cmp = icmp ne <vscale x 4 x i32> %x, zeroinitializer
   %rec = call <vscale x 4 x i1> @llvm.vp.merge(<vscale x 4 x i1> %cmp, <vscale x 4 x i1> splat (i1 true), <vscale x 4 x i1> %phi, i32 %evl)
 

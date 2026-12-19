@@ -399,6 +399,29 @@ TEST(OffloadingTest, checkEmbedsVirtualArchByDefault) {
   EXPECT_FALSE(embedsVirtualArchByDefault(OFK_OpenMP));
 }
 
+TEST(OffloadingTest, checkHasString) {
+  // An entry with an empty value is still there, e.g. "embed-virtual-arch=".
+  OffloadBinary::OffloadingImage Data;
+  Data.TheImageKind = IMG_Object;
+  Data.TheOffloadKind = OFK_SYCL;
+  Data.StringData["arch"] = "igca_30r";
+  Data.StringData["embed-virtual-arch"] = "";
+  Data.Image = MemoryBuffer::getMemBuffer("Image", "", false);
+
+  auto BinaryBuffer =
+      MemoryBuffer::getMemBufferCopy(OffloadBinary::write(Data));
+  auto BinariesOrErr = OffloadBinary::create(*BinaryBuffer);
+  ASSERT_THAT_EXPECTED(BinariesOrErr, Succeeded());
+  ASSERT_EQ(BinariesOrErr->size(), 1u);
+  const OffloadBinary &Binary = *(*BinariesOrErr)[0];
+
+  EXPECT_TRUE(Binary.hasString("arch"));
+  EXPECT_TRUE(Binary.hasString("embed-virtual-arch"));
+  EXPECT_EQ(Binary.getString("embed-virtual-arch"), "");
+  EXPECT_FALSE(Binary.hasString("code"));
+  EXPECT_EQ(Binary.getString("code"), "");
+}
+
 TEST(OffloadingTest, malformedHeaderCountAndAlignment) {
   auto checkInvalid = [](const OffloadBinary::Header &Hdr,
                          const OffloadBinary::Entry &Ent, size_t PadBytes = 0) {

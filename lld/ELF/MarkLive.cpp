@@ -332,8 +332,8 @@ void MarkLive<TrackWhyLive>::markSymbol(Symbol *sym, StringRef reason) {
 // invoke this only when .symtab filtering is active (--discard-* or
 // --retain-symbols-file); otherwise .symtab keeps every symbol anyway.
 static void markUsedSymbols(InputSection &sec) {
-  SmallVector<ELF64LE::Rela, 0> storage;
-  for (const ELF64LE::Rela &rel : sec.relas(storage))
+  SmallVector<Elf_Rela, 0> storage;
+  for (const Elf_Rela &rel : sec.relas(storage))
     sec.file->getRelocTargetSym(rel).setFlags(USED);
 }
 
@@ -467,8 +467,8 @@ template <bool TrackWhyLive> void MarkLive<TrackWhyLive>::mark() {
   while (!queue.empty()) {
     InputSection &sec = *queue.pop_back_val();
 
-    SmallVector<ELF64LE::Rela, 0> storage;
-    for (const ELF64LE::Rela &rel : sec.relas(storage))
+    SmallVector<Elf_Rela, 0> storage;
+    for (const Elf_Rela &rel : sec.relas(storage))
       resolveReloc(sec, rel, false);
 
     for (InputSection *isec : sec.dependentSections())
@@ -497,7 +497,7 @@ void MarkLive<TrackWhyLive>::visit(InputSection &sec,
     if (target->isDirectToOS())
       stack.push_back(target);
   };
-  auto resolveEdge = [&](const ELF64LE::Rela &rel) {
+  auto resolveEdge = [&](const Elf_Rela &rel) {
     Symbol &sym = sec.file->getRelocTargetSym(rel);
     if (!sym.hasFlag(USED))
       sym.setFlags(USED);
@@ -524,8 +524,8 @@ void MarkLive<TrackWhyLive>::visit(InputSection &sec,
       mark(csec);
   };
   // Reused across sections to avoid an allocation per section.
-  static thread_local SmallVector<ELF64LE::Rela, 0> storage;
-  for (const ELF64LE::Rela &rel : sec.relas(storage))
+  static thread_local SmallVector<Elf_Rela, 0> storage;
+  for (const Elf_Rela &rel : sec.relas(storage))
     resolveEdge(rel);
   for (InputSection *isec : sec.dependentSections())
     mark(isec);

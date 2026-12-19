@@ -9,6 +9,7 @@
 #include "Clang.h"
 #include "Arch/AArch64.h"
 #include "Arch/ARM.h"
+#include "Arch/CSKY.h"
 #include "Arch/LoongArch.h"
 #include "Arch/Mips.h"
 #include "Arch/PPC.h"
@@ -1622,6 +1623,16 @@ void Clang::AddAMDGPUTargetArgs(const ArgList &Args,
     A->render(Args, CmdArgs);
 }
 
+void Clang::AddCSKYTargetArgs(const ArgList &Args,
+                              ArgStringList &CmdArgs) const {
+  // softfp uses floating point instructions with the soft float calling
+  // convention, so it is passed as soft.
+  csky::FloatABI FloatABI =
+      csky::getCSKYFloatABI(getToolChain().getDriver(), Args);
+  CmdArgs.push_back("-mfloat-abi");
+  CmdArgs.push_back(FloatABI == csky::FloatABI::Hard ? "hard" : "soft");
+}
+
 void Clang::RenderTargetOptions(const llvm::Triple &EffectiveTriple,
                                 const ArgList &Args, bool KernelOrKext,
                                 ArgStringList &CmdArgs) const {
@@ -1651,6 +1662,10 @@ void Clang::RenderTargetOptions(const llvm::Triple &EffectiveTriple,
 
   case llvm::Triple::amdgpu:
     AddAMDGPUTargetArgs(Args, CmdArgs);
+    break;
+
+  case llvm::Triple::csky:
+    AddCSKYTargetArgs(Args, CmdArgs);
     break;
 
   case llvm::Triple::loongarch32:
@@ -2846,9 +2861,9 @@ static void CollectArgsForIntegratedAssembler(Compilation &C,
         SparcTargetFeatures =
             llvm::StringSwitch<llvm::SmallVector<const char *>>(Value)
                 // The architectures GNU as accepts for -A. LLVM has no
-                // features for IMA, FJFMAU or the M7 and M8 additions, so those
-                // get the nearest set of features. -Aleon leaves out leonstbar,
-                // since it changes how fences are emitted on other LEON CPUs.
+                // features for the M7 and M8 additions, so those get the
+                // nearest set of features. -Aleon leaves out leonstbar, since
+                // it changes how fences are emitted on other LEON CPUs.
                 .Cases({"-Av6", "-Av7"}, {"-v8plus", "-v8", "-mul"})
                 .Cases({"-Av8", "-Av8a"}, {"-v8plus", "-v9", "+v8"})
                 .Case("-Aleon", {"-v8plus", "-v9", "+v8", "+leon",
@@ -2864,23 +2879,28 @@ static void CollectArgsForIntegratedAssembler(Compilation &C,
                       {"+v8plus", "+v9", "+vis", "+vis2", "+ua2005"})
                 .Case("-Av8plusd", {"+v8plus", "+v9", "+vis", "+vis2", "+vis3",
                                     "+ua2005", "+ua2007"})
-                .Cases({"-Av8pluse", "-Av8plusv", "-Av8plusm", "-Av8plusm8"},
+                .Case("-Av8pluse",
+                      {"+v8plus", "+v9", "+vis", "+vis2", "+vis3", "+ua2005",
+                       "+ua2007", "+osa2011", "+crypto"})
+                .Cases({"-Av8plusv", "-Av8plusm", "-Av8plusm8"},
                        {"+v8plus", "+v9", "+vis", "+vis2", "+vis3", "+ua2005",
-                        "+ua2007", "+osa2011", "+crypto"})
+                        "+ua2007", "+osa2011", "+crypto", "+ima", "+fjfmau"})
                 .Cases({"-Av9", "-Asparc"}, {"+v9"})
                 .Cases({"-Av9a", "-Asparcvis"}, {"+v9", "+vis"})
-                .Cases({"-Av9b", "-Asparcvis2"}, {"+v9", "+vis", "+vis2"})
+                // GNU as accepts only the -Av9b instructions for -Asparcfmaf,
+                // -Asparcima, -Asparcvis3 and -Asparcvis3r.
+                .Cases({"-Av9b", "-Asparcvis2", "-Asparcfmaf", "-Asparcima",
+                        "-Asparcvis3", "-Asparcvis3r"},
+                       {"+v9", "+vis", "+vis2"})
                 .Case("-Av9c", {"+v9", "+vis", "+vis2", "+ua2005"})
                 .Case("-Av9d",
                       {"+v9", "+vis", "+vis2", "+vis3", "+ua2005", "+ua2007"})
-                .Cases({"-Av9e", "-Av9v", "-Av9m", "-Av9m8", "-Asparc4",
-                        "-Asparc5", "-Asparc6"},
+                .Case("-Av9e", {"+v9", "+vis", "+vis2", "+vis3", "+ua2005",
+                                "+ua2007", "+osa2011", "+crypto"})
+                .Cases({"-Av9v", "-Av9m", "-Av9m8", "-Asparc4", "-Asparc5",
+                        "-Asparc6"},
                        {"+v9", "+vis", "+vis2", "+vis3", "+ua2005", "+ua2007",
-                        "+osa2011", "+crypto"})
-                .Cases({"-Asparcfmaf", "-Asparcima"},
-                       {"+v9", "+vis", "+vis2", "+ua2007"})
-                .Cases({"-Asparcvis3", "-Asparcvis3r"},
-                       {"+v9", "+vis", "+vis2", "+vis3", "+ua2007"})
+                        "+osa2011", "+crypto", "+ima", "+fjfmau"})
                 .Default({});
         // As in GNU as, -Asparc and the other V9 based -Asparc* names select
         // the -Av8plus* environment when the word size is 32-bit.
@@ -9892,7 +9912,8 @@ void OffloadPackager::ConstructJob(Compilation &C, const JobAction &JA,
         !TCArgs.hasFlag(options::OPT_offload_embed_virtual_arch,
                         options::OPT_no_offload_embed_virtual_arch,
                         llvm::object::embedsVirtualArchByDefault(
-                            llvm::object::getOffloadKind(Kind)));
+                            Action::GetObjectOffloadKind(
+                                OffloadAction->getOffloadingDeviceKind())));
     if (DropVirtualArch)
       Parts.emplace_back("embed-virtual-arch=0");
 

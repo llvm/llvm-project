@@ -33,8 +33,8 @@ public:
   void writePltHeader(uint8_t *buf) const override;
   void writePlt(uint8_t *buf, const Symbol &sym,
                 uint64_t pltEntryAddr) const override;
-  void scanSectionImpl(InputSection &, ArrayRef<ELF64LE::Rela>, unsigned shard);
-  void scanSection(InputSection &, unsigned shard) override;
+  void scanSectionImpl(InputSection &, ArrayRef<Elf_Rela>,
+                       unsigned shard) override;
   bool needsThunk(RelExpr expr, RelType type, const InputFile *file,
                   uint64_t branchAddr, const Symbol &s,
                   int64_t a) const override;
@@ -662,13 +662,13 @@ static RelType getMipsPairType(RelType type, bool isLocal) {
   }
 }
 
-void MIPS::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
+void MIPS::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
                            unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
   RelType type;
   for (auto it = rels.begin(); it != rels.end();) {
-    const ELF64LE::Rela &rel = *it;
+    const Elf_Rela &rel = *it;
     uint64_t offset = rel.r_offset;
     if (ctx.arg.is64) {
       type = it->getType(ctx.arg.isMips64EL);
@@ -732,10 +732,6 @@ void MIPS::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
       rs.process(expr, type, offset, sym, addend);
     }
   }
-}
-
-void MIPS::scanSection(InputSection &sec, unsigned shard) {
-  elf::scanSection1(*this, sec, shard);
 }
 
 void MIPS::relocate(uint8_t *loc, const Relocation &rel, uint64_t val) const {

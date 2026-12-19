@@ -917,6 +917,20 @@ FileID SourceManager::getFileIDLoaded(SourceLocation::UIntTy SLocOffset) const {
   return FileID::get(ExternalSLocEntries->getSLocEntryID(SLocOffset));
 }
 
+FileIDAndOffset
+SourceManager::getDecomposedLocSlow(SourceLocation::UIntTy SLocOffset) const {
+  FileID FID = getFileIDSlow(SLocOffset);
+  if (FID.ID > 0) {
+    assert(LastFileIDLookup == FID &&
+           LastLookupStartOffset == LocalLocOffsetTable[FID.ID]);
+    return std::make_pair(FID, SLocOffset - LastLookupStartOffset);
+  }
+  auto *Entry = getSLocEntryOrNull(FID);
+  if (!Entry)
+    return std::make_pair(FileID(), 0);
+  return std::make_pair(FID, SLocOffset - Entry->getOffset());
+}
+
 SourceLocation SourceManager::
 getExpansionLocSlowCase(SourceLocation Loc) const {
   do {

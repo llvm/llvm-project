@@ -233,7 +233,8 @@ def ACCLegalizeSerial : OpenACCPass<"acc-legalize-serial", "mlir::func::FuncOp">
   let dependentDialects = ["mlir::arith::ArithDialect"];
 }
 
-def ACCEmitRemarksLoop : OpenACCPass<"acc-emit-remarks-loop", "mlir::func::FuncOp"> {
+def ACCEmitRemarksLoop
+    : OpenACCInterfacePass<"acc-emit-remarks-loop", "mlir::FunctionOpInterface"> {
   let summary = "Emit OpenACC loop parallelism mapping remarks";
   let description = [{
     This pass emits optimization remarks describing how loops inside OpenACC
@@ -251,7 +252,8 @@ def ACCEmitRemarksLoop : OpenACCPass<"acc-emit-remarks-loop", "mlir::func::FuncO
 }
 
 def ACCEmitRemarksPrivate
-    : OpenACCPass<"acc-emit-remarks-private", "mlir::func::FuncOp"> {
+    : OpenACCInterfacePass<"acc-emit-remarks-private",
+                           "mlir::FunctionOpInterface"> {
   let summary = "Emit OpenACC private and firstprivate remarks";
   let description = [{
     This pass emits optimization remarks describing the private and firstprivate
@@ -263,7 +265,8 @@ def ACCEmitRemarksPrivate
   }];
 }
 
-def ACCEmitRemarksData : OpenACCPass<"acc-emit-remarks-data", "mlir::func::FuncOp"> {
+def ACCEmitRemarksData
+    : OpenACCInterfacePass<"acc-emit-remarks-data", "mlir::FunctionOpInterface"> {
   let summary = "Emit OpenACC data-mapping remarks";
   let description = [{
     This pass emits remarks describing the data clauses associated
