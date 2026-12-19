@@ -1208,6 +1208,10 @@ public:
   OMPClause *ActOnOpenMPSelfMapsClause(SourceLocation StartLoc,
                                        SourceLocation EndLoc);
 
+  /// Called on well-formed 'ompx_untracked_self_maps' clause.
+  OMPClause *ActOnOpenMPXUntrackedSelfMapsClause(SourceLocation StartLoc,
+                                                 SourceLocation EndLoc);
+
   /// Called on well-formed 'at' clause.
   OMPClause *ActOnOpenMPAtClause(OpenMPAtClauseKind Kind,
                                  SourceLocation KindLoc,

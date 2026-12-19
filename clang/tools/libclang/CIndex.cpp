@@ -2550,6 +2550,9 @@ void OMPClauseEnqueue::VisitOMPAtomicDefaultMemOrderClause(
 
 void OMPClauseEnqueue::VisitOMPSelfMapsClause(const OMPSelfMapsClause *) {}
 
+void OMPClauseEnqueue::VisitOMPXUntrackedSelfMapsClause(
+    const OMPXUntrackedSelfMapsClause *) {}
+
 void OMPClauseEnqueue::VisitOMPAtClause(const OMPAtClause *) {}
 
 void OMPClauseEnqueue::VisitOMPSeverityClause(const OMPSeverityClause *) {}

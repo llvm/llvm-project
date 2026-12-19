@@ -441,6 +441,9 @@ def OMPC_OMPX_DynCGroupMem : Clause<[Spelling<"ompx_dyn_cgroup_mem">]> {
   let clangClass = "OMPXDynCGroupMemClause";
   let flangClass = "ScalarIntExpr";
 }
+def OMPC_OMPX_UntrackedSelfMaps : Clause<[Spelling<"ompx_untracked_self_maps">]> {
+  let clangClass = "OMPXUntrackedSelfMapsClause";
+}
 def OMP_ORDER_concurrent : EnumVal<"concurrent",1,1> {}
 def OMP_ORDER_unknown : EnumVal<"unknown",2,0> { let isDefault = 1; }
 def OMPC_Order : Clause<[Spelling<"order">]> {
@@ -1180,6 +1183,7 @@ def OMP_Requires : Directive<[Spelling<"requires">]> {
     VersionedClause<OMPC_DynamicAllocators>,
     VersionedClause<OMPC_ReverseOffload>,
     VersionedClause<OMPC_SelfMaps>,
+    VersionedClause<OMPC_OMPX_UntrackedSelfMaps>,
     VersionedClause<OMPC_UnifiedAddress>,
     VersionedClause<OMPC_UnifiedSharedMemory>,
   ];

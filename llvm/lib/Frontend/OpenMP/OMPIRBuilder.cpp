@@ -511,7 +511,9 @@ enum OpenMPOffloadingRequiresDirFlags {
   // 0x020 is OMPX_REQ_AUTO_ZERO_COPY, which only the runtime sets.
   /// self_maps clause.
   OMP_REQ_SELF_MAPS = 0x040,
-  LLVM_MARK_AS_BITMASK_ENUM(/*LargestValue=*/OMP_REQ_SELF_MAPS)
+  /// ompx_untracked_self_maps clause.
+  OMPX_REQ_UNTRACKED_SELF_MAPS = 0x080,
+  LLVM_MARK_AS_BITMASK_ENUM(/*LargestValue=*/OMPX_REQ_UNTRACKED_SELF_MAPS)
 };
 
 class OMPCodeExtractor : public CodeExtractor {
@@ -613,6 +615,10 @@ bool OpenMPIRBuilderConfig::hasRequiresSelfMaps() const {
   return RequiresFlags & OMP_REQ_SELF_MAPS;
 }
 
+bool OpenMPIRBuilderConfig::hasRequiresUntrackedSelfMaps() const {
+  return RequiresFlags & OMPX_REQ_UNTRACKED_SELF_MAPS;
+}
+
 int64_t OpenMPIRBuilderConfig::getRequiresFlags() const {
   return hasRequiresFlags() ? RequiresFlags
                             : static_cast<int64_t>(OMP_REQ_NONE);
@@ -651,6 +657,13 @@ void OpenMPIRBuilderConfig::setHasRequiresSelfMaps(bool Value) {
     RequiresFlags |= OMP_REQ_SELF_MAPS;
   else
     RequiresFlags &= ~OMP_REQ_SELF_MAPS;
+}
+
+void OpenMPIRBuilderConfig::setHasRequiresUntrackedSelfMaps(bool Value) {
+  if (Value)
+    RequiresFlags |= OMPX_REQ_UNTRACKED_SELF_MAPS;
+  else
+    RequiresFlags &= ~OMPX_REQ_UNTRACKED_SELF_MAPS;
 }
 
 //===----------------------------------------------------------------------===//
