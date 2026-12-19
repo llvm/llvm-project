@@ -92,12 +92,34 @@ struct ERAttr {
   GOFF::ESDBindingScope BindingScope = GOFF::ESD_BSC_Unspecified;
 };
 
-// Predefined GOFF class names.
+// Predefined GOFF class names for 64-bit XPLINK.
 constexpr StringLiteral CLASS_CODE = "C_CODE64";
 constexpr StringLiteral CLASS_WSA = "C_WSA64";
 constexpr StringLiteral CLASS_DATA = "C_DATA64";
 constexpr StringLiteral CLASS_PPA2 = "C_@@QPPA2";
 constexpr StringLiteral CLASS_SINIT = "C_@@SQINIT";
+
+// Predefined GOFF class names for 32-bit XPLINK.
+constexpr StringLiteral CLASS_CODE_32 = "C_CODE";
+constexpr StringLiteral CLASS_WSA_32 = "C_WSA";
+constexpr StringLiteral CLASS_PPA2_32 = "C_@@PPA2";
+constexpr StringLiteral CLASS_SINIT_32 = "C_@@SINIT";
+
+constexpr StringLiteral getCodeClass(bool Is64Bit) {
+  return Is64Bit ? GOFF::CLASS_CODE : GOFF::CLASS_CODE_32;
+}
+
+constexpr StringLiteral getWSAClass(bool Is64Bit) {
+  return Is64Bit ? GOFF::CLASS_WSA : GOFF::CLASS_WSA_32;
+}
+
+constexpr StringLiteral getPPA2Class(bool Is64Bit) {
+  return Is64Bit ? GOFF::CLASS_PPA2 : GOFF::CLASS_PPA2_32;
+}
+
+constexpr StringLiteral getSInitClass(bool Is64Bit) {
+  return Is64Bit ? GOFF::CLASS_SINIT : GOFF::CLASS_SINIT_32;
+}
 
 } // namespace GOFF
 } // namespace llvm
