@@ -1052,15 +1052,52 @@ template <> struct llvm::DenseMapInfo<LoweredPHIRecord> {
   }
 };
 
-/// This is an integer PHI and we know that it has an illegal type: see if it is
-/// only used by trunc or trunc(lshr) operations. If so, we split the PHI into
-/// the various pieces being extracted. This sort of thing is introduced when
-/// SROA promotes an aggregate to large integer values.
+/// Check whether an integer PHI carries two FP values that are unpacked again.
+static bool isPackedFPPair(PHINode &PN) {
+  unsigned Width = PN.getType()->getIntegerBitWidth();
+  if (Width % 2 || !PN.hasNUses(2))
+    return false;
+
+  // Match bitcast(trunc(PN)) and bitcast(trunc(lshr(PN, Half))).
+  unsigned Half = Width / 2;
+  Type *Types[2] = {};
+  for (User *U : PN.users()) {
+    bool High =
+        match(U, m_OneUse(m_LShr(m_Specific(&PN), m_SpecificInt(Half))));
+    if (High)
+      U = U->user_back();
+    if (!isa<TruncInst>(U) || !U->getType()->isIntegerTy(Half) ||
+        !U->hasOneUse() || !isa<BitCastInst>(U->user_back()))
+      return false;
+    Types[High] = U->user_back()->getType();
+  }
+  Type *LaneTy = Types[0];
+  if (!LaneTy || LaneTy != Types[1] || !LaneTy->isFloatingPointTy())
+    return false;
+
+  // The pack may also be needed on loop exit, so allow other uses.
+  bool HasPack = false;
+  for (Value *V : PN.incoming_values()) {
+    if (isa<ConstantInt>(V))
+      continue;
+    Value *Lo, *Hi;
+    if (!match(V, m_c_Or(m_Shl(m_ZExt(m_BitCast(m_Value(Hi))),
+                               m_SpecificInt(Half)),
+                         m_ZExt(m_BitCast(m_Value(Lo))))) ||
+        Lo->getType() != LaneTy || Hi->getType() != LaneTy)
+      return false;
+    HasPack = true;
+  }
+  return HasPack;
+}
+
+/// Split an integer PHI used only by trunc or trunc(lshr) into the extracted
+/// pieces. SROA can produce such PHIs when promoting aggregates.
 ///
 /// TODO: The user of the trunc may be an bitcast to float/double/vector or an
 /// inttoptr.  We should produce new PHIs in the right type.
 ///
-Instruction *InstCombinerImpl::SliceUpIllegalIntegerPHI(PHINode &FirstPhi) {
+Instruction *InstCombinerImpl::sliceUpIntegerPHI(PHINode &FirstPhi) {
   // PHIUsers - Keep track of all of the truncated values extracted from a set
   // of PHIs, along with their offset.  These are the things we want to rewrite.
   SmallVector<PHIUsageRecord, 16> PHIUsers;
@@ -1577,13 +1614,11 @@ Instruction *InstCombinerImpl::visitPHINode(PHINode &PN) {
     return replaceInstUsesWith(PN, &IdenticalPN);
   }
 
-  // If this is an integer PHI and we know that it has an illegal type, see if
-  // it is only used by trunc or trunc(lshr) operations.  If so, we split the
-  // PHI into the various pieces being extracted.  This sort of thing is
-  // introduced when SROA promotes an aggregate to a single large integer type.
+  // For packed FP pairs, the extracts can fold even if the integer is legal.
   if (PN.getType()->isIntegerTy() &&
-      !DL.isLegalInteger(PN.getType()->getPrimitiveSizeInBits()))
-    if (Instruction *Res = SliceUpIllegalIntegerPHI(PN))
+      (!DL.isLegalInteger(PN.getType()->getPrimitiveSizeInBits()) ||
+       isPackedFPPair(PN)))
+    if (Instruction *Res = sliceUpIntegerPHI(PN))
       return Res;
 
   // Ultimately, try to replace this Phi with a dominating condition.
