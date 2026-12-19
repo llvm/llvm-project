@@ -78,7 +78,6 @@ static void collectDebugInfoFromInstructions(const Function &F,
 namespace {
 
 class GlobalChangesIdentityPredicate {
-  DenseMap<const DIType *, bool> ShouldKeepScopedType;
   const DISubprogram *SPClonedWithinModule;
 
   bool shouldKeepDefinitionSubprogram(const DISubprogram *SP) {
@@ -110,45 +109,36 @@ class GlobalChangesIdentityPredicate {
     return shouldKeepSubprogram(LScope->getSubprogram());
   }
 
-  bool checkTypeScope(const DIScope *Scope) {
-    // Clone types that are local to subprograms being cloned.
-    if (auto *LScope = dyn_cast<DILocalScope>(Scope))
-      return shouldKeepLocalScope(LScope);
-    // Traverse the scope chain. If a type is cloned, clone types within its
-    // scope. Avoid cloning other types.
-    if (auto *TypeScope = dyn_cast<DIType>(Scope))
-      return checkAndCacheType(TypeScope);
-    return true;
-  }
-
-  bool checkAndCacheType(const DIType *Type) {
-    DIScope *Scope = Type->getScope();
-    if (!Scope) {
-      // May need to clone array type if its base type is cloned.
-      if (auto *CTy = dyn_cast<DICompositeType>(Type);
-          CTy && CTy->getTag() == dwarf::DW_TAG_array_type) {
-        DIType *BaseTy = CTy->getBaseType();
-        return !BaseTy || checkAndCacheType(BaseTy);
-      }
-      // Scopeless types may be derived from local types (e.g. pointers to
-      // local types). They may need cloning.
-      return !isa<DIDerivedType>(Type);
-    }
-
-    if (auto It = ShouldKeepScopedType.find(Type);
-        It != ShouldKeepScopedType.end())
-      return It->second;
-
-    bool Result = checkTypeScope(Scope);
-    ShouldKeepScopedType[Type] = Result;
-    return Result;
-  }
-
   bool shouldKeepType(const DIType *Type) {
     // No need to clone types if subprograms are not cloned.
     if (SPClonedWithinModule == nullptr)
       return true;
-    return checkAndCacheType(Type);
+
+    // Traverse the scope chain. If a type is cloned, clone types within its
+    // scope.
+    while (Type) {
+      DIScope *Scope = Type->getScope();
+      if (!Scope) {
+        // May need to clone array type if its base type is cloned.
+        if (auto *CTy = dyn_cast<DICompositeType>(Type);
+            CTy && CTy->getTag() == dwarf::DW_TAG_array_type) {
+          Type = CTy->getBaseType();
+          continue;
+        }
+
+        // Scopeless types may be derived from local types (e.g. pointers to
+        // local types). They may need cloning.
+        return !isa<DIDerivedType>(Type);
+      }
+
+      // Clone types that are local to subprograms being cloned.
+      if (auto *LScope = dyn_cast<DILocalScope>(Scope))
+        return shouldKeepLocalScope(LScope);
+      Type = dyn_cast<DIType>(Scope);
+    }
+
+    // Avoid cloning other types.
+    return true;
   }
 
 public:
