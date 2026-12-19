@@ -3513,6 +3513,11 @@ StmtResult Sema::ActOnContinueStmt(SourceLocation ContinueLoc, Scope *CurScope,
     return StmtError(Diag(ContinueLoc, diag::err_continue_not_in_loop));
   }
 
+  // A 'continue' of an OpenMP loop that precedes its 'scan' directive branches
+  // out of the structured block sequence it is in.
+  if (S->isOpenMPLoopScope() && OpenMP().isOpenMPLoopBeforeScanDirective())
+    return StmtError(Diag(ContinueLoc, diag::err_omp_scan_loop_continue));
+
   // A 'continue' that would normally have execution continue on a block outside
   // of a compute construct counts as 'branching out of' the compute construct,
   // so diagnose here.

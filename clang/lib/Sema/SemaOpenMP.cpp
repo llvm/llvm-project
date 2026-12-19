@@ -211,6 +211,7 @@ private:
     bool LoopStart = false;
     bool BodyComplete = false;
     SourceLocation PrevScanLocation;
+    bool HasInscanReduction = false;
     SourceLocation PrevOrderedLocation;
     SourceLocation InnerTeamsRegionLoc;
     /// Reference to the taskgroup task_reduction reference expression.
@@ -998,6 +999,17 @@ public:
   SourceLocation getParentScanDirectiveLoc() const {
     const SharingMapTy *Top = getSecondOnStackOrNull();
     return Top ? Top->PrevScanLocation : SourceLocation();
+  }
+  /// Mark that current region has a reduction clause with 'inscan' modifier.
+  void setHasInscanReduction() {
+    if (SharingMapTy *Top = getTopOfStackOrNull())
+      Top->HasInscanReduction = true;
+  }
+  /// Return true if current region has a reduction clause with 'inscan'
+  /// modifier and its scan directive is not found yet.
+  bool isBeforeScanDirective() const {
+    const SharingMapTy *Top = getTopOfStackOrNull();
+    return Top && Top->HasInscanReduction && Top->PrevScanLocation.isInvalid();
   }
   /// Mark that parent region already has ordered directive.
   void setParentHasOrderedDirective(SourceLocation Loc) {
@@ -10379,6 +10391,11 @@ void SemaOpenMP::ActOnOpenMPLoopInitialization(SourceLocation ForLoc,
     }
   }
   DSAStack->setAssociatedLoops(AssociatedLoops - 1);
+}
+
+bool SemaOpenMP::isOpenMPLoopBeforeScanDirective() const {
+  assert(getLangOpts().OpenMP && "OpenMP is not active.");
+  return DSAStack->isBeforeScanDirective();
 }
 
 namespace {
@@ -23444,6 +23461,8 @@ OMPClause *SemaOpenMP::ActOnOpenMPReductionClause(
     Diag(ModifierLoc, diag::err_omp_wrong_inscan_reduction);
     return nullptr;
   }
+  if (Modifier == OMPC_REDUCTION_inscan)
+    DSAStack->setHasInscanReduction();
   ReductionData RD(VarList.size(), Modifier, OriginalSharingModifier);
   if (actOnOMPReductionKindClause(SemaRef, DSAStack, OMPC_reduction, VarList,
                                   StartLoc, LParenLoc, ColonLoc, EndLoc,
