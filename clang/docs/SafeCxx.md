@@ -191,11 +191,6 @@ parameter, and adding an outlives constraint.
   context, and an exception that reaches a `safe` function from the code it
   calls ends the program, as it does for a `noexcept` function. A panic also
   ends the program and can't be caught.
-- A defaulted or implicitly defined special member function declared `safe`
-  is not checked, nor is the element copy of a range-based `for` over a
-  built-in array.
-- A borrow of a conditional expression (`^(c ? x : y)`) is not tracked to
-  its operands.
 - A user-defined `operator rel` is not supported in code generation;
   relocation is always bitwise.
 - Overflow checks other than division by zero are not implemented.

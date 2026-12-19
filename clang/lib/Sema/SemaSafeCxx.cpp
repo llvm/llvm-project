@@ -429,6 +429,15 @@ public:
     exemptUnsafeParamInits(FD, CE->arguments(),
                            isa<CXXOperatorCallExpr>(CE) &&
                                isa_and_nonnull<CXXMethodDecl>(FD));
+    // A defaulted assignment copies an array of trivially copyable elements
+    // with a memory builtin; the copy is the compiler's and stays within
+    // the two members.
+    if (unsigned ID = FD ? FD->getBuiltinID() : 0;
+        TrustedParamsOf && TrustedParamsOf->isDefaulted() &&
+        (ID == Builtin::BI__builtin_memcpy ||
+         ID == Builtin::BI__builtin_memmove ||
+         ID == Builtin::BI__builtin_objc_memmove_collectable))
+      return;
     // A call recovered from an error has already been diagnosed.
     if (!CE->containsErrors() && !isSafeCallee(CE)) {
       if (ExemptInits.count(CE) || isExemptCall(CE))
@@ -902,6 +911,12 @@ getUnsafeBlockFixIt(Sema &S, const ParentMap &Parents, const Stmt *Op,
 
 void Sema::CheckSafeFunctionBody(FunctionDecl *FD, Stmt *Body) {
   UnsafeOperationFinder Finder(Context, /*StopAtFirst=*/false);
+  // The definition of a defaulted function is the compiler's: its reference
+  // parameters name the objects it copies, moves or compares, and it has no
+  // statement that could be wrapped in an unsafe-block.
+  bool Defaulted = FD->isDefaulted();
+  if (Defaulted)
+    Finder.TrustedParamsOf = FD;
   findUnsafeOperationsInDefinition(Finder, Context, FD, Body);
 
   // Each statement is offered an unsafe-block once, however many unsafe
@@ -909,7 +924,7 @@ void Sema::CheckSafeFunctionBody(FunctionDecl *FD, Stmt *Body) {
   std::unique_ptr<ParentMap> Parents;
   llvm::SmallPtrSet<const Stmt *, 8> Wrapped;
   auto SuggestUnsafeBlock = [&](const UnsafeOp &Op) {
-    if (!Op.S || !Body)
+    if (!Op.S || !Body || Defaulted)
       return;
     if (!Parents)
       Parents = std::make_unique<ParentMap>(Body);

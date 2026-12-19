@@ -9518,6 +9518,21 @@ void Sema::DeclareImplicitEqualityComparison(CXXRecordDecl *RD,
 /// Define a defaulted function whose body is synthesized by \p BuildBody: a
 /// defaulted comparison operator function or a defaulted postfix increment or
 /// decrement operator function.
+/// Safe C++: checks the definition just built for \p FD, a function declared
+/// '= default' and 'safe'. Safe code calls such a function on the strength
+/// of its type, so the definition must perform only safe operations. A
+/// function the feature is off for is trusted, as a written definition is.
+static void checkSafeCxxDefaultedDefinition(Sema &S, FunctionDecl *FD) {
+  if (FD->isImplicit() || FD->isInvalidDecl() || !FD->getBody())
+    return;
+  const auto *FPT = FD->getType()->getAs<FunctionProtoType>();
+  if (!FPT || !FPT->isSafe() ||
+      !S.PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
+                                    FD->getLocation()))
+    return;
+  S.CheckSafeFunctionBody(FD, FD->getBody());
+}
+
 static void defineDefaultedFunctionWithSynthesizedBody(
     Sema &S, SourceLocation UseLoc, FunctionDecl *FD,
     llvm::function_ref<StmtResult(SourceLocation BodyLoc)> BuildBody) {
@@ -9549,6 +9564,8 @@ static void defineDefaultedFunctionWithSynthesizedBody(
   // The exception specification is needed because we are defining the
   // function. Note that this will reuse the body we just built.
   S.ResolveExceptionSpec(UseLoc, FD->getType()->castAs<FunctionProtoType>());
+
+  checkSafeCxxDefaultedDefinition(S, FD);
 
   if (ASTMutationListener *L = S.getASTMutationListener())
     L->CompletedImplicitDefinition(FD);
@@ -15229,6 +15246,8 @@ void Sema::DefineImplicitDefaultConstructor(SourceLocation CurrentLocation,
   Constructor->setBody(new (Context) CompoundStmt(Loc));
   Constructor->markUsed(Context);
 
+  checkSafeCxxDefaultedDefinition(*this, Constructor);
+
   if (ASTMutationListener *L = getASTMutationListener()) {
     L->CompletedImplicitDefinition(Constructor);
   }
@@ -15528,6 +15547,8 @@ void Sema::DefineImplicitDestructor(SourceLocation CurrentLocation,
                            : Destructor->getLocation();
   Destructor->setBody(new (Context) CompoundStmt(Loc));
   Destructor->markUsed(Context);
+
+  checkSafeCxxDefaultedDefinition(*this, Destructor);
 
   if (ASTMutationListener *L = getASTMutationListener()) {
     L->CompletedImplicitDefinition(Destructor);
@@ -16450,6 +16471,8 @@ void Sema::DefineImplicitCopyAssignment(SourceLocation CurrentLocation,
   CopyAssignOperator->setBody(Body.getAs<Stmt>());
   CopyAssignOperator->markUsed(Context);
 
+  checkSafeCxxDefaultedDefinition(*this, CopyAssignOperator);
+
   if (ASTMutationListener *L = getASTMutationListener()) {
     L->CompletedImplicitDefinition(CopyAssignOperator);
   }
@@ -16876,6 +16899,8 @@ void Sema::DefineImplicitMoveAssignment(SourceLocation CurrentLocation,
   MoveAssignOperator->setBody(Body.getAs<Stmt>());
   MoveAssignOperator->markUsed(Context);
 
+  checkSafeCxxDefaultedDefinition(*this, MoveAssignOperator);
+
   if (ASTMutationListener *L = getASTMutationListener()) {
     L->CompletedImplicitDefinition(MoveAssignOperator);
   }
@@ -17027,6 +17052,8 @@ void Sema::DefineImplicitCopyConstructor(SourceLocation CurrentLocation,
     CopyConstructor->markUsed(Context);
   }
 
+  checkSafeCxxDefaultedDefinition(*this, CopyConstructor);
+
   if (ASTMutationListener *L = getASTMutationListener()) {
     L->CompletedImplicitDefinition(CopyConstructor);
   }
@@ -17158,6 +17185,8 @@ void Sema::DefineImplicitMoveConstructor(SourceLocation CurrentLocation,
         ActOnCompoundStmt(Loc, Loc, {}, /*isStmtExpr=*/false).getAs<Stmt>());
     MoveConstructor->markUsed(Context);
   }
+
+  checkSafeCxxDefaultedDefinition(*this, MoveConstructor);
 
   if (ASTMutationListener *L = getASTMutationListener()) {
     L->CompletedImplicitDefinition(MoveConstructor);

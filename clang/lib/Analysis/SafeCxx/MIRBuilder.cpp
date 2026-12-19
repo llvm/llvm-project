@@ -143,8 +143,15 @@ private:
   llvm::DenseMap<const AbstractConditionalOperator *, bool>
       GlvalueConditionals;
   /// The glvalue conditional operators whose result is only read, as a
-  /// value of a type that can carry lifetimes.
-  llvm::DenseSet<const AbstractConditionalOperator *> ReadConditionals;
+  /// value of a type that can carry lifetimes, and whether a mutable borrow
+  /// read this way is converted straight to a shared one. The read is made
+  /// in each arm, of the operand that arm names, and the result holds the
+  /// value read: a loan of the operand would tie the value's lifetimes to
+  /// the operand's storage.
+  llvm::DenseMap<const AbstractConditionalOperator *, bool> ReadConditionals;
+  /// Records \p E, if it is a glvalue conditional operator, and the
+  /// conditional operators among its arms, as read by a load.
+  void markReadConditional(const Expr *E, bool Shared);
   /// Records \p E, if it is a glvalue conditional operator, and the
   /// conditional operators among its arms.
   void markGlvalueConditional(const Expr *E, bool Mutable);
@@ -279,6 +286,7 @@ LocalId Builder::conditionalResult(const AbstractConditionalOperator *CO) {
     return It->second;
   QualType T = OrBindings.count(CO) || GlvalueConditionals.count(CO)
                    ? Ctx.getBorrowType(CO->getType())
+               : ReadConditionals.count(CO) ? CO->getType().getUnqualifiedType()
                : CO->isGLValue() ? referenceTo(CO)
                                  : CO->getType();
   LocalId L = newTemp(T, CO);
@@ -408,6 +416,21 @@ void Builder::markGlvalueConditional(const Expr *E, bool Mutable) {
   }
 }
 
+void Builder::markReadConditional(const Expr *E, bool Shared) {
+  llvm::SmallVector<const Expr *, 4> Work{E};
+  while (!Work.empty()) {
+    const auto *CO = dyn_cast_or_null<AbstractConditionalOperator>(
+        Work.pop_back_val()->IgnoreParens());
+    if (!CO || !CO->isGLValue() || OrBindings.count(CO) ||
+        GlvalueConditionals.count(CO))
+      continue;
+    if (!ReadConditionals.try_emplace(CO, Shared).second)
+      continue;
+    Work.push_back(CO->getTrueExpr());
+    Work.push_back(CO->getFalseExpr());
+  }
+}
+
 void Builder::prepareVar(const VarDecl *VD) {
   if (!VD->hasLocalStorage() || !VD->getInit())
     return;
@@ -493,13 +516,14 @@ void Builder::prepare(const Stmt *S) {
   else if (const auto *Load = dyn_cast<ImplicitCastExpr>(S);
            Load && Load->getCastKind() == CK_LValueToRValue) {
     // A value that carries lifetimes (a borrow read out of one of two
-    // variables) is not tied to the variable it was read from: such a read
-    // goes through the operand's address.
+    // variables) is not tied to the variable it was read from: each arm
+    // reads its own operand. A conversion to a shared borrow is the load's
+    // parent, so it has been recorded by now.
     const auto *CO = dyn_cast<AbstractConditionalOperator>(
         Load->getSubExpr()->IgnoreParens());
     if (CO && CO->isGLValue() && !CO->getType()->isArithmeticType() &&
         !CO->getType()->isEnumeralType())
-      ReadConditionals.insert(CO);
+      markReadConditional(CO, SharedReborrowLoads.count(Load));
     else
       markGlvalueConditional(Load->getSubExpr(), /*Mutable=*/false);
   }
@@ -713,6 +737,23 @@ void Builder::deliverArm(const Expr *E, const Value &V) {
     RV.LoanRegion = B.newRegion();
     RV.Origin = E;
     emitAssign(Place(R), std::move(RV), E->getExprLoc(), E);
+  } else if (auto Read = ReadConditionals.find(CO);
+             Read != ReadConditionals.end()) {
+    // The read of the result is a read of the operand this arm names, so it
+    // is checked against the loans of that operand. Reading a mutable
+    // borrow reborrows what it refers to, as a load of the operand does.
+    Place P = toPlace(V, E);
+    QualType T = E->getType();
+    if (T->isBorrowType() && !T->getPointeeType().isConstQualified()) {
+      Rvalue RV;
+      RV.K = Read->second ? Rvalue::SharedBorrow : Rvalue::Borrow;
+      RV.P = P.project(Projection::deref());
+      RV.LoanRegion = B.newRegion();
+      RV.Origin = E;
+      emitAssign(Place(R), std::move(RV), E->getExprLoc(), E);
+    } else
+      emitAssign(Place(R), useOf(Operand::copy(std::move(P)), E),
+                 E->getExprLoc(), E);
   } else if (CO->isGLValue())
     emitAssign(Place(R),
                [&] {
@@ -923,6 +964,9 @@ Value Builder::lowerImpl(const Expr *E) {
       if (Arms.count(Arm->IgnoreParens()))
         lower(Arm->IgnoreParens());
     LocalId R = conditionalResult(CO);
+    // A result that is only read holds the value its arm read.
+    if (ReadConditionals.count(CO))
+      return Value::place(Place(R));
     if (CO->isGLValue())
       return Value::place(Place(R).project(Projection::deref()));
     return finishPrvalue(E, useOf(Operand::move(Place(R)), E));
