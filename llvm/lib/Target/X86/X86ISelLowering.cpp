@@ -2556,6 +2556,7 @@ X86TargetLowering::X86TargetLowering(const X86TargetMachine &TM,
       Subtarget.useAVX512Regs()) {
     addRegisterClass(MVT::v32bf16, &X86::VR512RegClass);
     setF16Action(MVT::v32bf16, Expand);
+    setOperationAction(ISD::FCANONICALIZE, MVT::v32bf16, Custom);
     setOperationAction(ISD::BUILD_VECTOR, MVT::v32bf16, Custom);
     setOperationAction(ISD::VECTOR_SHUFFLE, MVT::v32bf16, Custom);
     setOperationAction(ISD::VECTOR_SHUFFLE_VAR, MVT::v32bf16, Custom);
@@ -35284,11 +35285,32 @@ static SDValue LowerPARTIAL_REDUCE_MLA(SDValue Op,
   return DAG.getNode(Opc, DL, VT, Acc, LHS, RHS);
 }
 
+static SDValue lowerV32BF16Canonicalize(SDValue Op, SelectionDAG &DAG) {
+  SDLoc DL(Op);
+  MVT VT = MVT::v16i32;
+  SDValue X = DAG.getBitcast(VT, Op.getOperand(0));
+  SDValue Amt = DAG.getShiftAmountConstant(16, VT, DL);
+  auto Canonicalize = [&](SDValue Bits) {
+    SDValue F = DAG.getBitcast(MVT::v16f32, Bits);
+    return DAG.getBitcast(VT, DAG.getNode(ISD::FCANONICALIZE, DL, MVT::v16f32,
+                                          F, Op->getFlags()));
+  };
+  // Promote even and odd lanes separately. Canonicalization leaves the low
+  // 16 bits clear, so we can repack without flushing subnormals to zero.
+  SDValue Even = DAG.getNode(ISD::SHL, DL, VT, X, Amt);
+  SDValue Odd =
+      DAG.getNode(ISD::AND, DL, VT, X, DAG.getConstant(0xffff0000, DL, VT));
+  Even = DAG.getNode(ISD::SRL, DL, VT, Canonicalize(Even), Amt);
+  return DAG.getBitcast(MVT::v32bf16,
+                        DAG.getNode(ISD::OR, DL, VT, Even, Canonicalize(Odd)));
+}
+
 /// Provide custom lowering hooks for some operations.
 SDValue X86TargetLowering::LowerOperation(SDValue Op, SelectionDAG &DAG) const {
   switch (Op.getOpcode()) {
   // clang-format off
   default: llvm_unreachable("Should not custom lower this!");
+  case ISD::FCANONICALIZE:      return lowerV32BF16Canonicalize(Op, DAG);
   case ISD::ATOMIC_FENCE:       return LowerATOMIC_FENCE(Op, Subtarget, DAG);
   case ISD::ATOMIC_CMP_SWAP_WITH_SUCCESS:
     return LowerCMP_SWAP(Op, Subtarget, DAG);
