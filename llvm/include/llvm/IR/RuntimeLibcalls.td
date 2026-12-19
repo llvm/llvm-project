@@ -831,6 +831,12 @@ def MEMSET_CHK : RuntimeLibcall<Ptr, [Ptr, Int, SizeT, SizeT]> {
   let ParamAttrs = [[WriteOnly]];
 }
 
+def WMEMSET : RuntimeLibcall<Ptr, [Ptr, WChar, SizeT]> {
+  let FnAttrs = CommonFnAttrs;
+  let Memory = ArgMemWriteOnly;
+  let ParamAttrs = [[Returned, WriteOnly]];
+}
+
 class PtrAlignAttrs<int alignment> {
   list<Attr> ret = !if(!gt(alignment, 0), [AlignAttr<alignment>], []<Attr>);
 }
@@ -2996,6 +3002,7 @@ defset list<RuntimeLibcallImpl> LibcCoreImpls = {
 def memcpy : RuntimeLibcallImpl<MEMCPY>;
 def memmove : RuntimeLibcallImpl<MEMMOVE>;
 def memset : RuntimeLibcallImpl<MEMSET>;
+def wmemset : RuntimeLibcallImpl<WMEMSET>;
 
 def __memcpy_chk : RuntimeLibcallImpl<MEMCPY_CHK>;
 def __memmove_chk : RuntimeLibcallImpl<MEMMOVE_CHK>;

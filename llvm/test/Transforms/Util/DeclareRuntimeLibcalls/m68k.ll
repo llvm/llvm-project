@@ -391,6 +391,7 @@
 ; M68K-NEXT: declare float @tgammaf(float) [[ERRNO_ATTRS]]
 ; M68K-NEXT: declare double @trunc(double) [[NOMEM_ATTRS]]
 ; M68K-NEXT: declare float @truncf(float) [[NOMEM_ATTRS]]
+; M68K-NEXT: declare ptr @wmemset(ptr returned writeonly, i32, i32) [[ARGMEM_WRITE_ATTRS]]
 ; M68K-NEXT: attributes [[NORETURN_ONLY_ATTRS]] = { noreturn }
 ; M68K-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
 ; M68K-NEXT: attributes [[ATOMIC_ATTRS]] = { nocallback nofree nounwind willreturn }

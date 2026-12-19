@@ -438,6 +438,7 @@
 ; LINUX-NEXT: declare double @trunc(double) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare float @truncf(float) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare fp128 @truncl(fp128) [[NOMEM_ATTRS]]
+; LINUX-NEXT: declare ptr @wmemset(ptr returned writeonly, i32 signext, i64) [[ARGMEM_WRITE_ATTRS]]
 ; LINUX-NEXT: attributes [[NORETURN_ONLY_ATTRS]] = { noreturn }
 ; LINUX-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
 ; LINUX-NEXT: attributes [[NOUNWIND_ATTRS]] = { nounwind }
@@ -971,6 +972,7 @@
 ; ZOS-NEXT: declare double @trunc(double) [[NOMEM_ATTRS]]
 ; ZOS-NEXT: declare float @truncf(float) [[NOMEM_ATTRS]]
 ; ZOS-NEXT: declare fp128 @truncl(fp128) [[NOMEM_ATTRS]]
+; ZOS-NEXT: declare ptr @wmemset(ptr returned writeonly, i32 zeroext, i64) [[ARGMEM_WRITE_ATTRS]]
 ; ZOS-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
 ; ZOS-NEXT: attributes [[ERRNO_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(errnomem: write) }
 ; ZOS-NEXT: attributes [[ARGMEM_WRITE_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: write) }

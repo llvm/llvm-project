@@ -481,6 +481,7 @@
 ; SJLJ-NEXT: declare arm_aapcscc float @tgammaf(float) [[ERRNO_ATTRS]]
 ; SJLJ-NEXT: declare arm_aapcscc double @trunc(double) [[NOMEM_ATTRS]]
 ; SJLJ-NEXT: declare arm_aapcscc float @truncf(float) [[NOMEM_ATTRS]]
+; SJLJ-NEXT: declare arm_aapcscc ptr @wmemset(ptr returned writeonly, i32, i32) [[ARGMEM_WRITE_ATTRS]]
 ; SJLJ-NEXT: attributes [[NOUNWIND_ATTRS]] = { nounwind }
 ; SJLJ-NEXT: attributes [[NORETURN_ONLY_ATTRS]] = { noreturn }
 ; SJLJ-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
@@ -972,6 +973,7 @@
 ; DWARF-NEXT: declare arm_aapcscc float @tgammaf(float) [[ERRNO_ATTRS]]
 ; DWARF-NEXT: declare arm_aapcscc double @trunc(double) [[NOMEM_ATTRS]]
 ; DWARF-NEXT: declare arm_aapcscc float @truncf(float) [[NOMEM_ATTRS]]
+; DWARF-NEXT: declare arm_aapcscc ptr @wmemset(ptr returned writeonly, i32, i32) [[ARGMEM_WRITE_ATTRS]]
 ; DWARF-NEXT: attributes [[NORETURN_ONLY_ATTRS]] = { noreturn }
 ; DWARF-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
 ; DWARF-NEXT: attributes [[ARGMEM_READ_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: read) }

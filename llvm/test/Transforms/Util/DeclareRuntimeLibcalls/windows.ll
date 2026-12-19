@@ -395,6 +395,7 @@
 ; MSVC-NEXT: declare float @tgammaf(float) [[ERRNO_ATTRS]]
 ; MSVC-NEXT: declare double @trunc(double) [[NOMEM_ATTRS]]
 ; MSVC-NEXT: declare float @truncf(float) [[NOMEM_ATTRS]]
+; MSVC-NEXT: declare ptr @wmemset(ptr returned writeonly, i16, i64) [[ARGMEM_WRITE_ATTRS]]
 ; MSVC-NEXT: attributes [[NORETURN_ONLY_ATTRS]] = { noreturn }
 ; MSVC-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
 ; MSVC-NEXT: attributes [[NOUNWIND_ATTRS]] = { nounwind }
@@ -1314,6 +1315,7 @@
 ; MINGW-NEXT: declare float @truncf(float) [[NOMEM_ATTRS]]
 ; MINGW-NEXT: declare fp128 @truncf128(fp128) [[NOMEM_ATTRS]]
 ; MINGW-NEXT: declare x86_fp80 @truncl(x86_fp80) [[NOMEM_ATTRS]]
+; MINGW-NEXT: declare ptr @wmemset(ptr returned writeonly, i16, i64) [[ARGMEM_WRITE_ATTRS]]
 ; MINGW-NEXT: attributes [[NORETURN_ONLY_ATTRS]] = { noreturn }
 ; MINGW-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
 ; MINGW-NEXT: attributes [[NOUNWIND_ATTRS]] = { nounwind }
@@ -1763,6 +1765,7 @@
 ; CYGWIN-NEXT: declare double @trunc(double) [[NOMEM_ATTRS]]
 ; CYGWIN-NEXT: declare float @truncf(float) [[NOMEM_ATTRS]]
 ; CYGWIN-NEXT: declare x86_fp80 @truncl(x86_fp80) [[NOMEM_ATTRS]]
+; CYGWIN-NEXT: declare ptr @wmemset(ptr returned writeonly, i16, i64) [[ARGMEM_WRITE_ATTRS]]
 ; CYGWIN-NEXT: attributes [[NORETURN_ONLY_ATTRS]] = { noreturn }
 ; CYGWIN-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
 ; CYGWIN-NEXT: attributes [[ATOMIC_ATTRS]] = { nocallback nofree nounwind willreturn }
@@ -2154,6 +2157,7 @@
 ; UEFI-NEXT: declare float @tgammaf(float) [[ERRNO_ATTRS]]
 ; UEFI-NEXT: declare double @trunc(double) [[NOMEM_ATTRS]]
 ; UEFI-NEXT: declare float @truncf(float) [[NOMEM_ATTRS]]
+; UEFI-NEXT: declare ptr @wmemset(ptr returned writeonly, i16, i64) [[ARGMEM_WRITE_ATTRS]]
 ; UEFI-NEXT: attributes [[NORETURN_ONLY_ATTRS]] = { noreturn }
 ; UEFI-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
 ; UEFI-NEXT: attributes [[ATOMIC_ATTRS]] = { nocallback nofree nounwind willreturn }
