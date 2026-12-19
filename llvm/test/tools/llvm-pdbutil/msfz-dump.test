@@ -1,0 +1,26 @@
+# REQUIRES: zstd
+# RUN: llvm-pdbutil dump --summary --types --publics --symbols \
+# RUN:   --string-table %p/Inputs/SimpleTest.pdz | FileCheck %s
+# RUN: not llvm-pdbutil bytes --block-range=0 \
+# RUN:   %p/Inputs/SimpleTest.pdz 2>&1 | FileCheck %s --check-prefix=BLOCKS
+# RUN: not llvm-pdbutil bytes --fpm \
+# RUN:   %p/Inputs/SimpleTest.pdz 2>&1 | FileCheck %s --check-prefix=BLOCKS
+# RUN: not llvm-pdbutil explain --offset=0 \
+# RUN:   %p/Inputs/SimpleTest.pdz 2>&1 | FileCheck %s --check-prefix=OFFSETS
+# RUN: not llvm-pdbutil pdb2yaml --all \
+# RUN:   %p/Inputs/SimpleTest.pdz 2>&1 | FileCheck %s --check-prefix=YAML
+
+# CHECK: Container: MSFZ
+# CHECK: Number of streams: 16
+# CHECK: String Table
+# CHECK: SimpleTest.cpp
+# CHECK: Types (TPI Stream)
+# CHECK: 0x1000 | LF_ARGLIST
+# CHECK: Public Symbols
+# CHECK: S_PUB32 {{.*}} `main`
+# CHECK: Symbols
+# CHECK: S_GPROC32 {{.*}} `main`
+
+# BLOCKS: MSFZ files do not expose MSF blocks
+# OFFSETS: MSFZ files do not expose MSF block offsets
+# YAML: pdb2yaml requires an MSF block layout and does not support MSFZ
