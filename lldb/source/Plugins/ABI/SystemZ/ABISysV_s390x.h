@@ -12,7 +12,7 @@
 #include "lldb/Target/ABI.h"
 #include "lldb/lldb-private.h"
 
-class ABISysV_s390x : public lldb_private::RegInfoBasedABI {
+class ABISysV_s390x : public lldb_private::ABI {
 public:
   ~ABISysV_s390x() override = default;
 
@@ -38,7 +38,8 @@ public:
 
   lldb::UnwindPlanSP CreateDefaultUnwindPlan() override;
 
-  bool RegisterIsVolatile(const lldb_private::RegisterDescriptor *reg_info) override;
+  bool
+  RegisterIsVolatile(const lldb_private::RegisterDescriptor *reg_info) override;
 
   bool GetFallbackRegisterLocation(
       const lldb_private::RegisterDescriptor *reg_info,
@@ -59,8 +60,8 @@ public:
     return (pc & 1ull) == 0;
   }
 
-  const lldb_private::RegisterInfo *
-  GetRegisterInfoArray(uint32_t &count) override;
+  void
+  AugmentRegisterInfo(std::vector<lldb_private::ParsedRegister> &regs) override;
 
   // Static Functions
 
@@ -86,7 +87,8 @@ protected:
   bool RegisterIsCalleeSaved(const lldb_private::RegisterDescriptor *reg_info);
 
 private:
-  using lldb_private::RegInfoBasedABI::RegInfoBasedABI; // Call CreateInstance instead.
+  using lldb_private::ABI::ABI; // Call CreateInstance
+                                // instead.
 };
 
 #endif // LLDB_SOURCE_PLUGINS_ABI_SYSTEMZ_ABISYSV_S390X_H
