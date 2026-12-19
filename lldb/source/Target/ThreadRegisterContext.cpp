@@ -19,13 +19,66 @@
 #include "lldb/Utility/Endian.h"
 #include "lldb/Register/RegisterValue.h"
 #include "lldb/Utility/Scalar.h"
+#include "llvm/ADT/SmallVector.h"
 
 using namespace lldb;
 using namespace lldb_private;
 
-ThreadRegisterContext::ThreadRegisterContext(Thread &thread, uint32_t concrete_frame_idx)
+ThreadRegisterContext::ThreadRegisterContext(Thread &thread,
+                                             uint32_t concrete_frame_idx)
     : m_thread(thread), m_concrete_frame_idx(concrete_frame_idx),
       m_stop_id(thread.GetProcess()->GetStopID()) {}
+
+ThreadRegisterContext::ThreadRegisterContext(Thread &thread, uint32_t frame,
+                                             RegisterLayout layout)
+    : ThreadRegisterContext(thread, frame) {
+  SetRegisterLayout(std::move(layout));
+}
+
+ThreadRegisterContext::ThreadRegisterContext(
+    Thread &thread, uint32_t frame,
+    std::shared_ptr<const RegisterSchema> description)
+    : ThreadRegisterContext(thread, frame) {
+  SetRegisterSchema(std::move(description));
+}
+
+void ThreadRegisterContext::SetRegisterSchema(
+    std::shared_ptr<const RegisterSchema> description) {
+  m_schema = std::move(description);
+  m_layout.reset();
+}
+
+void ThreadRegisterContext::SetRegisterLayout(RegisterLayout layout) {
+  m_schema = layout.GetSchema();
+  m_layout = std::make_shared<RegisterLayout>(std::move(layout));
+}
+
+std::shared_ptr<const RegisterSchema> ThreadRegisterContext::GetSchema() const {
+  return m_schema;
+}
+
+const RegisterLayout &ThreadRegisterContext::GetLayout() const {
+  assert(m_layout && "context has no saved-register layout");
+  return *m_layout;
+}
+
+const ArchSpec &ThreadRegisterContext::GetTargetArchitecture() const {
+  return m_thread.GetProcess()->GetTarget().GetArchitecture();
+}
+
+size_t ThreadRegisterContext::GetBufferSize(RegisterBufferID id) const {
+  const auto *buffer = m_layout ? m_layout->FindBuffer(id) : nullptr;
+  return buffer ? buffer->byte_size : 0;
+}
+
+llvm::Expected<RegisterValue> ThreadRegisterContext::ReadMappedRegister(
+    RegisterID id, llvm::ArrayRef<RegisterBuffer> candidates) const {
+  llvm::SmallVector<RegisterBuffer, 5> buffers;
+  for (const auto &buffer : candidates)
+    if (GetLayout().FindBuffer(buffer.buffer))
+      buffers.push_back(buffer);
+  return GetLayout().Read(id, buffers);
+}
 
 ThreadRegisterContext::~ThreadRegisterContext() = default;
 
@@ -466,4 +519,182 @@ bool ThreadRegisterContext::ConvertBetweenRegisterKinds(lldb::RegisterKind sourc
     }
   }
   return false;
+}
+
+const LegacyRegisterTable *ThreadRegisterContext::GetLegacyTable() const {
+  auto schema = GetSchema();
+  if (!schema)
+    return nullptr;
+  if (!m_records || m_records->GetSchema() != schema) {
+    std::vector<uint32_t> offsets = {};
+    if (offsets.size() != schema->GetRegisters().size()) {
+      offsets.clear();
+      uint32_t offset = 0;
+      for (const auto &reg : schema->GetRegisters()) {
+        auto *location = m_layout ? m_layout->Find(reg.id) : nullptr;
+        offsets.push_back(location && !location->GetMappings().empty()
+                              ? location->GetMappings().front().byte_offset
+                              : offset);
+        offset += reg.byte_size;
+      }
+    }
+    m_records.emplace(llvm::cantFail(LegacyRegisterTable::Create(schema, offsets)));
+  }
+  return &*m_records;
+}
+
+size_t ThreadRegisterContext::GetRegisterCount() {
+  return GetSchemaOrEmpty()->GetRegisters().size();
+}
+
+const RegisterInfo *ThreadRegisterContext::GetRegisterInfoAtIndex(size_t index) {
+  auto *table = GetLegacyTable();
+  return table && index < table->GetRegisters().size()
+             ? &table->GetRegisters()[index] : nullptr;
+}
+
+size_t ThreadRegisterContext::GetRegisterSetCount() {
+  return GetSchemaOrEmpty()->GetGroups().size();
+}
+
+const RegisterSet *ThreadRegisterContext::GetRegisterSet(size_t index) {
+  auto *table = GetLegacyTable();
+  return table && index < table->GetSets().size() ? &table->GetSets()[index] : nullptr;
+}
+
+bool ThreadRegisterContext::ReadRegister(const RegisterInfo *info, RegisterValue &value) {
+  auto schema = GetSchema();
+  auto *reg = info && schema
+      ? schema->FindByNumber(eRegisterKindLLDB, info->kinds[eRegisterKindLLDB])
+      : nullptr;
+  if (!reg)
+    return false;
+  auto result = ReadRegister(reg->id);
+  if (!result) {
+    llvm::consumeError(result.takeError());
+    return false;
+  }
+  value = std::move(*result);
+  return true;
+}
+
+bool ThreadRegisterContext::WriteRegister(const RegisterInfo *info, const RegisterValue &value) {
+  auto schema = GetSchema();
+  auto *reg = info && schema
+      ? schema->FindByNumber(eRegisterKindLLDB, info->kinds[eRegisterKindLLDB])
+      : nullptr;
+  if (!reg)
+    return false;
+  auto error = WriteRegister(reg->id, value);
+  if (!error)
+    return true;
+  llvm::consumeError(std::move(error));
+  return false;
+}
+
+Status ThreadRegisterContext::ReadRegisterValueFromMemory(
+    const RegisterDescriptor *reg_info, lldb::addr_t src_addr, uint32_t src_len,
+    RegisterValue &reg_value) {
+  Status error;
+  if (!reg_info)
+    return Status::FromErrorString("invalid register info argument.");
+
+  // Moving from addr into a register
+  //
+  // Case 1: src_len == dst_len
+  //
+  //   |AABBCCDD| Address contents
+  //   |AABBCCDD| Register contents
+  //
+  // Case 2: src_len > dst_len
+  //
+  //   Status!  (The register should always be big enough to hold the data)
+  //
+  // Case 3: src_len < dst_len
+  //
+  //   |AABB| Address contents
+  //   |AABB0000| Register contents [on little-endian hardware]
+  //   |0000AABB| Register contents [on big-endian hardware]
+  const uint32_t dst_len = reg_info->byte_size;
+
+  if (src_len > dst_len) {
+    return Status::FromErrorStringWithFormat(
+        "%u bytes is too big to store in register %s (%u bytes)", src_len,
+        reg_info->name.c_str(), dst_len);
+    return error;
+  }
+
+  ProcessSP process_sp(m_thread.GetProcess());
+  if (process_sp) {
+    RegisterValue::BytesContainer src(src_len);
+
+    // Read the memory
+    const uint32_t bytes_read =
+        process_sp->ReadMemory(src_addr, src.data(), src_len, error);
+
+    // Make sure the memory read succeeded...
+    if (bytes_read != src_len) {
+      if (error.Success()) {
+        // This might happen if we read _some_ bytes but not all
+        return Status::FromErrorStringWithFormat("read %u of %u bytes",
+                                                 bytes_read, src_len);
+      }
+      return error;
+    }
+
+    // We now have a memory buffer that contains the part or all of the
+    // register value. Set the register value using this memory data.
+    // TODO: we might need to add a parameter to this function in case the byte
+    // order of the memory data doesn't match the process. For now we are
+    // assuming they are the same.
+    reg_value.SetFromMemoryData(reg_info->encoding, reg_info->byte_size,
+                                src.data(), src_len, process_sp->GetByteOrder(),
+                                error, reg_info->name);
+  } else
+    return Status::FromErrorString("invalid process");
+
+  return error;
+}
+
+Status ThreadRegisterContext::WriteRegisterValueToMemory(
+    const RegisterDescriptor *reg_info, lldb::addr_t dst_addr, uint32_t dst_len,
+    const RegisterValue &reg_value) {
+  Status error;
+  ProcessSP process_sp(m_thread.GetProcess());
+
+  if (!process_sp) {
+    return Status::FromErrorString("invalid process");
+    return error;
+  }
+
+  if (reg_info == nullptr) {
+    return Status::FromErrorString("Invalid register info argument.");
+    return error;
+  }
+
+  // TODO: we might need to add a parameter to this function in case the byte
+  // order of the memory data doesn't match the process. For now we are
+  // assuming they are the same.
+  RegisterValue::BytesContainer dst(dst_len);
+  const uint32_t bytes_copied = reg_value.GetAsMemoryData(
+      reg_info->byte_size, dst.data(), dst_len, process_sp->GetByteOrder(),
+      error, reg_info->name);
+
+  if (error.Success()) {
+    if (bytes_copied == 0) {
+      return Status::FromErrorString("byte copy failed.");
+    } else {
+      const uint32_t bytes_written =
+          process_sp->WriteMemory(dst_addr, dst.data(), bytes_copied, error);
+      if (bytes_written != bytes_copied) {
+        if (error.Success()) {
+          // This might happen if we read _some_ bytes but not all
+          return Status::FromErrorStringWithFormat("only wrote %u of %u bytes",
+                                                   bytes_written, bytes_copied);
+        }
+      }
+    }
+  }
+
+  return error;
 }

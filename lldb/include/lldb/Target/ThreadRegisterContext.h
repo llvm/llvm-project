@@ -11,39 +11,63 @@
 
 #include "lldb/Target/ExecutionContextScope.h"
 #include "lldb/Utility/ProcessAddress.h"
-#include "lldb/Utility/RegisterInfo.h"
+#include "lldb/Register/LegacyRegisterTable.h"
+#include "lldb/Register/RegisterContext.h"
+#include "lldb/Register/RegisterLayout.h"
+#include "lldb/Utility/ArchSpec.h"
 #include "lldb/lldb-private.h"
 
 namespace lldb_private {
 
-class ThreadRegisterContext : public std::enable_shared_from_this<ThreadRegisterContext>,
+class ThreadRegisterContext : public RegisterContext, public std::enable_shared_from_this<ThreadRegisterContext>,
                         public ExecutionContextScope {
 public:
   // Constructors and Destructors
   ThreadRegisterContext(Thread &thread, uint32_t concrete_frame_idx);
+  ThreadRegisterContext(Thread &thread, uint32_t concrete_frame_idx,
+                        RegisterLayout layout);
+  ThreadRegisterContext(Thread &thread, uint32_t concrete_frame_idx,
+                        std::shared_ptr<const RegisterSchema> description);
 
   ~ThreadRegisterContext() override;
 
   void InvalidateIfNeeded(bool force);
 
   // Subclasses must override these functions
-  virtual void InvalidateAllRegisters() = 0;
 
-  virtual size_t GetRegisterCount() = 0;
 
-  virtual const RegisterInfo *GetRegisterInfoAtIndex(size_t reg) = 0;
+  // Bank-backed contexts use the layout for metadata and byte decoding.
+  void InvalidateAllRegisters() override {}
 
-  virtual size_t GetRegisterSetCount() = 0;
+  std::shared_ptr<const RegisterSchema> GetSchema() const override;
+  const RegisterLayout &GetLayout() const;
+  const ArchSpec &GetTargetArchitecture() const;
+  size_t GetBufferSize(RegisterBufferID buffer) const;
 
-  virtual const RegisterSet *GetRegisterSet(size_t reg_set) = 0;
+
+
+  llvm::Expected<RegisterValue> ReadRegister(RegisterID) override {
+    return llvm::createStringError("register schema unavailable");
+  }
+  llvm::Error WriteRegister(RegisterID, const RegisterValue &) override {
+    return llvm::createStringError("register schema unavailable");
+  }
+
+  virtual size_t GetRegisterCount();
+
+  virtual const RegisterInfo *GetRegisterInfoAtIndex(size_t reg);
+
+  virtual size_t GetRegisterSetCount();
+
+  virtual const RegisterSet *GetRegisterSet(size_t reg_set);
 
   virtual lldb::ByteOrder GetByteOrder();
 
   virtual bool ReadRegister(const RegisterInfo *reg_info,
-                            RegisterValue &reg_value) = 0;
+                            RegisterValue &reg_value);
 
   virtual bool WriteRegister(const RegisterInfo *reg_info,
-                             const RegisterValue &reg_value) = 0;
+                             const RegisterValue &reg_value);
 
   virtual bool ReadAllRegisterValues(lldb::WritableDataBufferSP &data_sp) {
     return false;
@@ -57,7 +81,8 @@ public:
     return false;
   }
 
-  virtual bool ReconfigureRegisterInfo() { return false; }
+  virtual bool ReconfigureRegisterLayout() { return false; }
+  virtual bool ReconfigureRegisterInfo() { return ReconfigureRegisterLayout(); }
 
   // These two functions are used to implement "push" and "pop" of register
   // states.  They are used primarily for expression evaluation, where we need
@@ -136,6 +161,16 @@ public:
 
   virtual Status
   WriteRegisterValueToMemory(const lldb_private::RegisterInfo *reg_info,
+                             lldb::addr_t dst_addr, uint32_t dst_len,
+                             const RegisterValue &reg_value);
+
+  virtual Status
+  ReadRegisterValueFromMemory(const lldb_private::RegisterDescriptor *reg_info,
+                              lldb::addr_t src_addr, uint32_t src_len,
+                              RegisterValue &reg_value);
+
+  virtual Status
+  WriteRegisterValueToMemory(const lldb_private::RegisterDescriptor *reg_info,
                              lldb::addr_t dst_addr, uint32_t dst_len,
                              const RegisterValue &reg_value);
 
@@ -239,6 +274,12 @@ public:
   void SetStopID(uint32_t stop_id) { m_stop_id = stop_id; }
 
 protected:
+  void SetRegisterLayout(RegisterLayout layout);
+  void SetRegisterSchema(std::shared_ptr<const RegisterSchema> description);
+  llvm::Expected<RegisterValue>
+  ReadMappedRegister(RegisterID id,
+                     llvm::ArrayRef<RegisterBuffer> buffers) const;
+
   /// Indicates that this frame is currently executing code,
   /// that the PC value is not a return-pc but an actual executing
   /// instruction.  Some places in lldb will treat a return-pc
@@ -258,6 +299,11 @@ protected:
                                  // context
   uint32_t m_stop_id; // The stop ID that any data in this context is valid for
 private:
+  const LegacyRegisterTable *GetLegacyTable() const;
+  mutable std::optional<LegacyRegisterTable> m_records;
+  std::shared_ptr<const RegisterSchema> m_schema;
+  std::shared_ptr<const RegisterLayout> m_layout;
+
   // For ThreadRegisterContext only
   ThreadRegisterContext(const ThreadRegisterContext &) = delete;
   const ThreadRegisterContext &operator=(const ThreadRegisterContext &) = delete;
