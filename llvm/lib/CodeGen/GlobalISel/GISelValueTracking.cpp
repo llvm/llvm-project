@@ -1977,14 +1977,10 @@ void GISelValueTracking::computeKnownFPClass(Register R,
                         Depth + 1);
 
     // Can refine inf/zero handling based on the exponent operand.
-    const FPClassTest ExpInfoMask = fcZero | fcSubnormal | fcInf;
-    KnownBits ExpBits;
-    if ((KnownSrc.getKnownFPClasses() & ExpInfoMask) != fcNone) {
-      Register ExpReg = MI.getOperand(2).getReg();
-      LLT ExpTy = MRI.getType(ExpReg);
-      ExpBits = getKnownBits(
-          ExpReg, ExpTy.isVector() ? DemandedElts : APInt(1, 1), Depth + 1);
-    }
+    Register ExpReg = MI.getOperand(2).getReg();
+    LLT ExpTy = MRI.getType(ExpReg);
+    KnownBits ExpBits = getKnownBits(
+        ExpReg, ExpTy.isVector() ? DemandedElts : APInt(1, 1), Depth + 1);
 
     LLT ScalarTy = DstTy.getScalarType();
     const fltSemantics &Flt = getFltSemanticForLLT(ScalarTy);
