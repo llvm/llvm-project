@@ -4171,9 +4171,33 @@ MachineBasicBlock::iterator X86FrameLowering::eliminateCallFramePseudoInstr(
 
       if (StackAdjustment) {
         if (!(F.hasMinSize() &&
-              adjustStackWithPops(MBB, InsertPos, DL, StackAdjustment)))
-          BuildStackAdjustment(MBB, InsertPos, DL, StackAdjustment,
-                               /*InEpilogue=*/false);
+              adjustStackWithPops(MBB, InsertPos, DL, StackAdjustment))) {
+          // The prologue did not allocate this call frame, so probe each full
+          // page of it. As for a dynamic alloca, touch SP first, because the
+          // prologue leaves up to a page below its last probe unprobed.
+          int64_t Unprobed = StackAdjustment;
+          const X86TargetLowering &TLI = *STI.getTargetLowering();
+          const int64_t ProbeSize = TLI.getStackProbeSize(MF);
+          if (Unprobed <= -ProbeSize && TLI.hasInlineStackProbe(MF)) {
+            const unsigned XorMIOpc = Is64Bit ? X86::XOR64mi32 : X86::XOR32mi;
+            addRegOffset(BuildMI(MBB, InsertPos, DL, TII.get(XorMIOpc)),
+                         StackPtr, 0)
+                .addImm(0);
+            NumFrameExtraProbe++;
+            const unsigned MovMIOpc = Is64Bit ? X86::MOV64mi32 : X86::MOV32mi;
+            for (; Unprobed <= -ProbeSize; Unprobed += ProbeSize) {
+              BuildStackAdjustment(MBB, InsertPos, DL, -ProbeSize,
+                                   /*InEpilogue=*/false);
+              addRegOffset(BuildMI(MBB, InsertPos, DL, TII.get(MovMIOpc)),
+                           StackPtr, 0)
+                  .addImm(0);
+              NumFrameExtraProbe++;
+            }
+          }
+          if (Unprobed)
+            BuildStackAdjustment(MBB, InsertPos, DL, Unprobed,
+                                 /*InEpilogue=*/false);
+        }
       }
     }
 
