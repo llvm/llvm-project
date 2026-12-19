@@ -196,3 +196,195 @@ class V3 {
 };
 
 } // namespace GH36907
+
+namespace ArrayFiller {
+
+struct PlacementTag {};
+} // namespace ArrayFiller
+
+void *operator new[](__SIZE_TYPE__, ArrayFiller::PlacementTag) noexcept;
+
+namespace ArrayFiller {
+
+struct ThrowCtor {
+  ThrowCtor() noexcept(false);
+  ThrowCtor(int) noexcept;
+};
+
+struct NoThrowCtor {
+  NoThrowCtor() noexcept;
+  NoThrowCtor(int) noexcept;
+};
+
+struct ArgDtor {
+  ArgDtor() noexcept;
+  ~ArgDtor() noexcept(false);
+};
+
+struct TakesTemp {
+  TakesTemp(const ArgDtor & = ArgDtor()) noexcept;
+  TakesTemp(int) noexcept;
+};
+
+struct DefaultArgThrow {
+  DefaultArgThrow(int = (throw 1, 0)) noexcept;
+  DefaultArgThrow(int, int) noexcept;
+};
+
+struct InnerNSDMIThrow {
+  int x = (throw 1, 0);
+};
+
+template <typename T, unsigned N>
+struct ArrayWrapper {
+  T elems[N];
+};
+
+struct AggArr {
+  ThrowCtor a[2];
+};
+
+struct AggNested {
+  InnerNSDMIThrow a[2];
+};
+
+using Arr2 = ThrowCtor[2];
+using Arr0 = ThrowCtor[0];
+using Arr2x2 = ThrowCtor[2][2];
+using Arr0x2 = ThrowCtor[0][2];
+using Arr2x0 = ThrowCtor[2][0];
+using NTArr2 = NoThrowCtor[2];
+using TakesTempArr2 = TakesTemp[2];
+using DefaultArgArr2 = DefaultArgThrow[2];
+using ArrayOfAgg = ArrayWrapper<ThrowCtor, 2>[2];
+
+// InitListExpr with empty/partial array initialization uses array_filler.
+static_assert(!noexcept(Arr2{}));
+static_assert(!noexcept(Arr2{1}));
+static_assert(noexcept(Arr2{1, 2}));
+static_assert(noexcept(NTArr2{}));
+static_assert(noexcept(NTArr2{1}));
+
+static_assert(!noexcept(AggArr{}));
+static_assert(!noexcept(AggArr{{1}}));
+static_assert(noexcept(AggArr{{1, 2}}));
+static_assert(!noexcept(ArrayWrapper<ThrowCtor, 2>{}));
+static_assert(!noexcept(ArrayWrapper<ThrowCtor, 2>{1}));
+static_assert(noexcept(ArrayWrapper<ThrowCtor, 2>{1, 2}));
+
+// Zero-length arrays have no array_filler and must remain noexcept.
+static_assert(noexcept(Arr0{}));
+static_assert(noexcept(Arr0x2{}));
+static_assert(noexcept(Arr2x0{}));
+
+// Multi-dimensional arrays have nested InitListExpr array_fillers.
+static_assert(!noexcept(Arr2x2{}));
+static_assert(!noexcept(Arr2x2{{1, 2}}));
+static_assert(!noexcept(Arr2x2{{1, 2}, {3}}));
+static_assert(noexcept(Arr2x2{{1, 2}, {3, 4}}));
+
+// Nested aggregate default member initializers inside array_filler.
+static_assert(!noexcept(AggNested{}));
+static_assert(!noexcept(AggNested{{{1}}}));
+static_assert(noexcept(AggNested{{{1}, {2}}}));
+
+// Throwing default arguments and temporary destructors inside array_filler.
+static_assert(!noexcept(TakesTempArr2{}));
+static_assert(!noexcept(TakesTempArr2{1}));
+static_assert(noexcept(TakesTempArr2{1, 2}));
+static_assert(!noexcept(DefaultArgArr2{}));
+static_assert(!noexcept(DefaultArgArr2{{1, 2}}));
+static_assert(noexcept(DefaultArgArr2{{1, 2}, {3, 4}}));
+
+// C++20 CXXParenListInitExpr with array_filler.
+static_assert(!noexcept(Arr2(1)));
+static_assert(noexcept(NTArr2(1)));
+static_assert(!__is_nothrow_constructible(Arr2, int));
+static_assert(__is_nothrow_constructible(Arr2, int, int));
+static_assert(__is_nothrow_constructible(NTArr2, int));
+static_assert(!__is_nothrow_constructible(TakesTempArr2, int));
+static_assert(__is_nothrow_constructible(TakesTempArr2, int, int));
+static_assert(!__is_nothrow_constructible(ArrayOfAgg, ArrayWrapper<ThrowCtor, 2>));
+static_assert(__is_nothrow_constructible(ArrayOfAgg, ArrayWrapper<ThrowCtor, 2>,
+                                         ArrayWrapper<ThrowCtor, 2>));
+
+// C++20 compound requirements using canThrow().
+static_assert(!requires { { Arr2{} } noexcept; });
+static_assert(!requires { { Arr2{1} } noexcept; });
+static_assert(requires { { Arr2{1, 2} } noexcept; });
+static_assert(!requires { { Arr2(1) } noexcept; });
+static_assert(requires { { NTArr2(1) } noexcept; });
+
+// Unions reuse ArrayFillerOrUnionFieldInit for the initialized FieldDecl.
+union UnionWithArray {
+  ThrowCtor a[2];
+  int y;
+};
+static_assert(!noexcept(UnionWithArray{}));
+static_assert(!noexcept(UnionWithArray{{1}}));
+static_assert(noexcept(UnionWithArray{{1, 2}}));
+static_assert(noexcept(UnionWithArray{.y = 1}));
+
+// DesignatedInitUpdateExpr uses NoInitExpr as array_filler.
+struct Outer {
+  ThrowCtor a[2];
+  int y;
+};
+struct Wrap {
+  Outer o;
+};
+Outer make_outer() noexcept;
+static_assert(noexcept(Wrap{.o = make_outer(), .o.a[0] = 1}));
+// expected-warning@-1 {{nested designators are a C99 extension}}
+// expected-warning@-2 {{array designators are a C99 extension}}
+// expected-warning@-3 {{initializer partially overrides prior initialization of this subobject}}
+// expected-note@-4 {{previous initialization is here}}
+static_assert(!noexcept(Wrap{.o = make_outer(), .o.a[0] = ThrowCtor()}));
+// expected-warning@-1 {{nested designators are a C99 extension}}
+// expected-warning@-2 {{array designators are a C99 extension}}
+// expected-warning@-3 {{initializer partially overrides prior initialization of this subobject}}
+// expected-note@-4 {{previous initialization is here}}
+
+// Placement array new-expressions (constant, zero, and dynamic bounds).
+void test_array_new(__SIZE_TYPE__ n) {
+  static_assert(!noexcept(new (PlacementTag{}) ThrowCtor[2]{}));
+  static_assert(!noexcept(new (PlacementTag{}) ThrowCtor[2]{1}));
+  static_assert(noexcept(new (PlacementTag{}) ThrowCtor[2]{1, 2}));
+  static_assert(noexcept(new (PlacementTag{}) ThrowCtor[0]{}));
+  static_assert(!noexcept(new (PlacementTag{}) ThrowCtor[n]{}));
+  static_assert(!noexcept(new (PlacementTag{}) ThrowCtor[n]{1}));
+  static_assert(noexcept(new (PlacementTag{}) NoThrowCtor[n]{}));
+
+  static_assert(!noexcept(new (PlacementTag{}) ThrowCtor[2](1)));
+  static_assert(noexcept(new (PlacementTag{}) ThrowCtor[2](1, 2)));
+  static_assert(!noexcept(new (PlacementTag{}) ThrowCtor[n](1)));
+  static_assert(noexcept(new (PlacementTag{}) NoThrowCtor[n](1)));
+}
+
+// Dependent contexts and template instantiations.
+template <typename T, unsigned N>
+constexpr bool dep_brace() {
+  using A = T[N];
+  return noexcept(A{});
+}
+static_assert(!dep_brace<ThrowCtor, 2>());
+static_assert(dep_brace<ThrowCtor, 0>());
+static_assert(dep_brace<NoThrowCtor, 2>());
+
+template <typename T, unsigned N>
+constexpr bool dep_paren() {
+  using A = T[N];
+  return noexcept(A(1));
+}
+static_assert(!dep_paren<ThrowCtor, 2>());
+static_assert(dep_paren<ThrowCtor, 1>());
+static_assert(dep_paren<NoThrowCtor, 2>());
+
+template <unsigned N>
+constexpr bool dep_new_brace() {
+  return noexcept(new (PlacementTag{}) ThrowCtor[N]{});
+}
+static_assert(dep_new_brace<0>());
+static_assert(!dep_new_brace<2>());
+
+} // namespace ArrayFiller

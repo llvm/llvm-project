@@ -1207,7 +1207,6 @@ CanThrowResult Sema::canThrow(const Stmt *S) {
   case Expr::ExprWithCleanupsClass:
   case Expr::ExtVectorElementExprClass:
   case Expr::MatrixElementExprClass:
-  case Expr::InitListExprClass:
   case Expr::ArrayInitLoopExprClass:
   case Expr::MemberExprClass:
   case Expr::ObjCIsaExprClass:
@@ -1218,9 +1217,23 @@ CanThrowResult Sema::canThrow(const Stmt *S) {
   case Expr::StmtExprClass:
   case Expr::ConvertVectorExprClass:
   case Expr::VAArgExprClass:
-  case Expr::CXXParenListInitExprClass:
   case Expr::CXXExpansionSelectExprClass:
     return canSubStmtsThrow(*this, S);
+
+  case Expr::InitListExprClass:
+  case Expr::CXXParenListInitExprClass: {
+    CanThrowResult CT = canSubStmtsThrow(*this, S);
+    if (CT == CT_Can)
+      return CT;
+    // InitListExpr::children() and CXXParenListInitExpr::children() do not
+    // include the array filler expression.
+    const Expr *Filler = isa<InitListExpr>(S)
+                             ? cast<InitListExpr>(S)->getArrayFiller()
+                             : cast<CXXParenListInitExpr>(S)->getArrayFiller();
+    if (Filler)
+      return mergeCanThrow(CT, canThrow(Filler));
+    return CT;
+  }
 
   case Expr::CompoundLiteralExprClass:
   case Expr::CXXConstCastExprClass:

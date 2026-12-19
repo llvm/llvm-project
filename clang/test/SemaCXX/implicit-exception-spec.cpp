@@ -150,3 +150,72 @@ namespace PotentiallyConstructed {
   Cfalse::Cfalse(const Cfalse&) noexcept = default;
   Cfalse::Cfalse(Cfalse&&) noexcept = default;
 }
+
+namespace ArrayFillerInNSDMI {
+  struct ThrowCtor {
+    ThrowCtor() noexcept(false);
+    ThrowCtor(int) noexcept;
+  };
+
+  struct NoThrowCtor {
+    NoThrowCtor() noexcept;
+  };
+
+  struct ThrowDtor {
+    ThrowDtor() noexcept;
+    ~ThrowDtor() noexcept(false);
+  };
+
+  template<typename T, unsigned N> struct ArrayWrapper {
+    T elems[N];
+  };
+
+  struct HolderWrapper { ArrayWrapper<ThrowCtor, 2> a = {}; };
+  struct HolderEmpty { ThrowCtor a[2] = {}; };
+  struct HolderPartial { ThrowCtor a[2] = {1}; };
+  struct HolderFull { ThrowCtor a[2] = {1, 2}; };
+  struct HolderNoNSDMI { ThrowCtor a[2]; };
+  struct HolderNoThrow { ArrayWrapper<NoThrowCtor, 2> a = {}; };
+  struct HolderZero { ThrowCtor a[0] = {}; };
+  struct HolderDefaulted {
+    ThrowCtor a[2] = {};
+    HolderDefaulted() = default;
+  };
+  struct HolderDtor { ThrowDtor a[2] = {}; };
+  struct HolderDtorNoThrowDtor {
+    ThrowDtor a[2] = {};
+    ~HolderDtorNoThrowDtor() noexcept;
+  };
+
+  static_assert(!noexcept(HolderWrapper()), "");
+  static_assert(!noexcept(HolderEmpty()), "");
+  static_assert(!noexcept(HolderPartial()), "");
+  static_assert(noexcept(HolderFull()), "");
+  static_assert(!noexcept(HolderNoNSDMI()), "");
+  static_assert(noexcept(HolderNoThrow()), "");
+  static_assert(noexcept(HolderZero()), "");
+  static_assert(!noexcept(HolderDefaulted()), "");
+  // Destroying a temporary HolderDtor can throw, whereas the implicit default
+  // constructor itself is noexcept because ThrowDtor's default constructor is
+  // noexcept.
+  static_assert(!noexcept(HolderDtor()), "");
+  static_assert(noexcept(HolderDtorNoThrowDtor()), "");
+  static_assert(__is_nothrow_constructible(HolderDtorNoThrowDtor), "");
+
+  static_assert(!__is_nothrow_constructible(HolderWrapper), "");
+  static_assert(!__is_nothrow_constructible(HolderEmpty), "");
+  static_assert(!__is_nothrow_constructible(HolderPartial), "");
+  static_assert(__is_nothrow_constructible(HolderFull), "");
+  static_assert(!__is_nothrow_constructible(HolderNoNSDMI), "");
+  static_assert(__is_nothrow_constructible(HolderNoThrow), "");
+  static_assert(__is_nothrow_constructible(HolderZero), "");
+  static_assert(!__is_nothrow_constructible(HolderDefaulted), "");
+
+  template<typename T, unsigned N>
+  struct DepHolder {
+    T a[N] = {};
+  };
+  static_assert(!noexcept(DepHolder<ThrowCtor, 2>()), "");
+  static_assert(noexcept(DepHolder<ThrowCtor, 0>()), "");
+  static_assert(noexcept(DepHolder<NoThrowCtor, 2>()), "");
+}
