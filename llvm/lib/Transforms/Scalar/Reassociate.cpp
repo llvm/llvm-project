@@ -33,6 +33,7 @@
 #include "llvm/Analysis/ConstantFolding.h"
 #include "llvm/Analysis/GlobalsModRef.h"
 #include "llvm/Analysis/ValueTracking.h"
+#include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/IR/Argument.h"
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/CFG.h"
@@ -2450,6 +2451,13 @@ void ReassociatePass::ReassociateExpression(BinaryOperator *I) {
   SmallVector<RepeatedValue, 8> Tree;
   OverflowTracking Flags;
   MadeChange |= LinearizeExprTree(I, Tree, RedoInsts, Flags);
+
+  // Rewriting an nsw add tree keeps nsw only if nuw is present or all leaves
+  // are known non-negative. Otherwise nsw would be dropped; targets that
+  // prefer to keep it opt out of the reassociation instead.
+  if (PreferNoWrap && I->getOpcode() == Instruction::Add && Flags.HasNSW &&
+      !Flags.HasNUW && !Flags.AllKnownNonNegative)
+    return;
   SmallVector<ValueEntry, 8> Ops;
   Ops.reserve(Tree.size());
   for (const RepeatedValue &E : Tree)
@@ -2735,11 +2743,15 @@ PreservedAnalyses ReassociatePass::run(Function &F,
   // UniformityInfo is empty (and cheap) on targets without branch divergence,
   // so request it unconditionally.
   UniformityInfo &UI = AM.getResult<UniformityInfoAnalysis>(F);
-  return runImpl(F, UI);
+  TargetTransformInfo &TTI = AM.getResult<TargetIRAnalysis>(F);
+  return runImpl(F, UI, TTI);
 }
 
-PreservedAnalyses ReassociatePass::runImpl(Function &F, UniformityInfo &UI) {
+PreservedAnalyses ReassociatePass::runImpl(Function &F, UniformityInfo &UI,
+                                           TargetTransformInfo &TTI) {
   UA = &UI;
+  PreferNoWrap = valueOr(getScalarOptions(F).prefer_nowrap_over_reassociation,
+                         TTI.preferNoWrapOverReassociation());
   UseCSELocal = getScalarOptions(F).reassociate_use_cse_local;
 
   // Get the functions basic blocks in Reverse Post Order. This order is used by
@@ -2839,13 +2851,17 @@ public:
     UniformityInfo &UI =
         getAnalysis<UniformityInfoWrapperPass>().getUniformityInfo();
 
-    PreservedAnalyses PA = Impl.runImpl(F, UI);
+    TargetTransformInfo &TTI =
+        getAnalysis<TargetTransformInfoWrapperPass>().getTTI(F);
+
+    PreservedAnalyses PA = Impl.runImpl(F, UI, TTI);
     return !PA.areAllPreserved();
   }
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.setPreservesCFG();
     AU.addRequired<UniformityInfoWrapperPass>();
+    AU.addRequired<TargetTransformInfoWrapperPass>();
     AU.addPreserved<AAResultsWrapperPass>();
     AU.addPreserved<GlobalsAAWrapperPass>();
   }
@@ -2858,6 +2874,7 @@ char ReassociateLegacyPass::ID = 0;
 INITIALIZE_PASS_BEGIN(ReassociateLegacyPass, "reassociate",
                       "Reassociate expressions", false, false)
 INITIALIZE_PASS_DEPENDENCY(UniformityInfoWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(TargetTransformInfoWrapperPass)
 INITIALIZE_PASS_END(ReassociateLegacyPass, "reassociate",
                     "Reassociate expressions", false, false)
 

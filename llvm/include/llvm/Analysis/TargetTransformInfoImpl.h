@@ -487,6 +487,8 @@ public:
 
   virtual bool useAA() const { return false; }
 
+  virtual bool preferNoWrapOverReassociation() const { return false; }
+
   virtual bool isTypeLegal(Type *Ty) const { return false; }
 
   virtual unsigned getRegUsageForType(Type *Ty) const { return 1; }
