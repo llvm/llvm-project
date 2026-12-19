@@ -190,6 +190,7 @@ bool AArch64ExpandPseudoImpl::expandMOVImm(MachineBasicBlock &MBB,
                 .addImm(*I->Op2));
       }
       break;
+    case AArch64::BICXrs:
     case AArch64::EONXrs:
     case AArch64::EORXrs:
     case AArch64::ORRWrs:

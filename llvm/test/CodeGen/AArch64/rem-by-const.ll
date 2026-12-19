@@ -549,13 +549,12 @@ define i128 @ui128_100(i128 %a, i128 %b) {
 ; CHECK-GI-LABEL: ui128_100:
 ; CHECK-GI:       // %bb.0: // %entry
 ; CHECK-GI-NEXT:    mov x8, #23593 // =0x5c29
-; CHECK-GI-NEXT:    mov x10, #62914 // =0xf5c2
+; CHECK-GI-NEXT:    mov x10, #-2622 // =0xfffffffffffff5c2
 ; CHECK-GI-NEXT:    movk x8, #49807, lsl #16
 ; CHECK-GI-NEXT:    movk x10, #23592, lsl #16
 ; CHECK-GI-NEXT:    movk x8, #10485, lsl #32
-; CHECK-GI-NEXT:    movk x10, #49807, lsl #32
+; CHECK-GI-NEXT:    bic x10, x10, x10, lsl #30
 ; CHECK-GI-NEXT:    movk x8, #36700, lsl #48
-; CHECK-GI-NEXT:    movk x10, #10485, lsl #48
 ; CHECK-GI-NEXT:    umulh x9, x0, x8
 ; CHECK-GI-NEXT:    mul x11, x0, x10
 ; CHECK-GI-NEXT:    mul x12, x1, x8
@@ -2826,14 +2825,13 @@ define <2 x i128> @uv2i128_100(<2 x i128> %d, <2 x i128> %e) {
 ; CHECK-GI-LABEL: uv2i128_100:
 ; CHECK-GI:       // %bb.0: // %entry
 ; CHECK-GI-NEXT:    mov x8, #23593 // =0x5c29
-; CHECK-GI-NEXT:    mov x10, #62914 // =0xf5c2
+; CHECK-GI-NEXT:    mov x10, #-2622 // =0xfffffffffffff5c2
 ; CHECK-GI-NEXT:    umulh x18, x0, xzr
 ; CHECK-GI-NEXT:    movk x8, #49807, lsl #16
 ; CHECK-GI-NEXT:    movk x10, #23592, lsl #16
 ; CHECK-GI-NEXT:    movk x8, #10485, lsl #32
-; CHECK-GI-NEXT:    movk x10, #49807, lsl #32
+; CHECK-GI-NEXT:    bic x10, x10, x10, lsl #30
 ; CHECK-GI-NEXT:    movk x8, #36700, lsl #48
-; CHECK-GI-NEXT:    movk x10, #10485, lsl #48
 ; CHECK-GI-NEXT:    umulh x9, x0, x8
 ; CHECK-GI-NEXT:    mul x11, x0, x10
 ; CHECK-GI-NEXT:    mul x12, x1, x8
