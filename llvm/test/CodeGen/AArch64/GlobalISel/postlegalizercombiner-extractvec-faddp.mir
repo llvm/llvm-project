@@ -199,11 +199,11 @@ body:             |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: %x:_(<4 x f32>) = COPY $q0
     ; CHECK-NEXT: %lo:_(<2 x f32>), %hi:_(<2 x f32>) = G_UNMERGE_VALUES %x(<4 x f32>)
+    ; CHECK-NEXT: %undef:_(<2 x f32>) = G_IMPLICIT_DEF
     ; CHECK-NEXT: %zero:_(i64) = G_CONSTANT i64 0
-    ; CHECK-NEXT: [[EVEC:%[0-9]+]]:_(f32) = G_EXTRACT_VECTOR_ELT %lo(<2 x f32>), %zero(i64)
-    ; CHECK-NEXT: [[C:%[0-9]+]]:_(i64) = G_CONSTANT i64 1
-    ; CHECK-NEXT: [[EVEC1:%[0-9]+]]:_(f32) = G_EXTRACT_VECTOR_ELT %lo(<2 x f32>), [[C]](i64)
-    ; CHECK-NEXT: %extract:_(f32) = G_FADD [[EVEC]], [[EVEC1]]
+    ; CHECK-NEXT: %shuf:_(<2 x f32>) = G_SHUFFLE_VECTOR %lo(<2 x f32>), %undef, shufflemask(1, undef)
+    ; CHECK-NEXT: %fadd:_(<2 x f32>) = G_FADD %hi, %shuf
+    ; CHECK-NEXT: %extract:_(f32) = G_EXTRACT_VECTOR_ELT %fadd(<2 x f32>), %zero(i64)
     ; CHECK-NEXT: $s0 = COPY %extract(f32)
     ; CHECK-NEXT: RET_ReallyLR implicit $s0
     %x:_(<4 x f32>) = COPY $q0
@@ -231,9 +231,9 @@ body:             |
     ; CHECK-NEXT: %x:_(<4 x f32>) = COPY $q0
     ; CHECK-NEXT: %lo:_(<2 x f32>), %hi:_(<2 x f32>) = G_UNMERGE_VALUES %x(<4 x f32>)
     ; CHECK-NEXT: %zero:_(i64) = G_CONSTANT i64 0
-    ; CHECK-NEXT: [[EVEC:%[0-9]+]]:_(f32) = G_EXTRACT_VECTOR_ELT %lo(<2 x f32>), %zero(i64)
+    ; CHECK-NEXT: [[EVEC:%[0-9]+]]:_(f32) = G_EXTRACT_VECTOR_ELT %hi(<2 x f32>), %zero(i64)
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i64) = G_CONSTANT i64 1
-    ; CHECK-NEXT: [[EVEC1:%[0-9]+]]:_(f32) = G_EXTRACT_VECTOR_ELT %lo(<2 x f32>), [[C]](i64)
+    ; CHECK-NEXT: [[EVEC1:%[0-9]+]]:_(f32) = G_EXTRACT_VECTOR_ELT %hi(<2 x f32>), [[C]](i64)
     ; CHECK-NEXT: %extract:_(f32) = G_FADD [[EVEC]], [[EVEC1]]
     ; CHECK-NEXT: $s0 = COPY %extract(f32)
     ; CHECK-NEXT: RET_ReallyLR implicit $s0

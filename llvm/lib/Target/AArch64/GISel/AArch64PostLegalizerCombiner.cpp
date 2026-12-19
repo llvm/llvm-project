@@ -93,18 +93,18 @@ bool matchExtractVecEltPairwiseAdd(
   Register Src1Op2 = FAddMI->getOperand(2).getReg();
   MachineInstr *Shuffle =
       getOpcodeDef(TargetOpcode::G_SHUFFLE_VECTOR, Src1Op2, MRI);
-  MachineInstr *Other = MRI.getVRegDef(Src1Op1);
+  Register Other = Src1Op1;
   if (!Shuffle) {
     Shuffle = getOpcodeDef(TargetOpcode::G_SHUFFLE_VECTOR, Src1Op1, MRI);
-    Other = MRI.getVRegDef(Src1Op2);
+    Other = Src1Op2;
   }
 
   // We're looking for a shuffle that moves the second element to index 0.
   if (Shuffle && Shuffle->getOperand(3).getShuffleMask()[0] == 1 &&
-      Other == MRI.getVRegDef(Shuffle->getOperand(1).getReg())) {
+      Other == Shuffle->getOperand(1).getReg()) {
     std::get<0>(MatchInfo) = TargetOpcode::G_FADD;
     std::get<1>(MatchInfo) = DstTy;
-    std::get<2>(MatchInfo) = Other->getOperand(0).getReg();
+    std::get<2>(MatchInfo) = Other;
     return true;
   }
   return false;
