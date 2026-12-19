@@ -3497,7 +3497,6 @@ void ObjectFileELF::ParseSymtab(Symtab &lldb_symtab) {
 
   Progress progress("Parsing symbol table",
                     m_file.GetFilename().nonEmptyOr("<Unknown>").str());
-  ElapsedTime elapsed(module_sp->GetSymtabParseTime());
 
   // We always want to use the main object file so we (hopefully) only have one
   // cached copy of our symtab, dynamic sections, etc.

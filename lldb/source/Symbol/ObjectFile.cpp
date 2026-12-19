@@ -806,15 +806,7 @@ Symtab *ObjectFile::GetSymtab(bool can_create) {
       Symtab *symtab = new Symtab(this);
       std::lock_guard<std::recursive_mutex> symtab_guard(symtab->GetMutex());
       delete m_symtab.exchange(symtab);
-      if (!symtab->LoadFromCache()) {
-        ElapsedTime elapsed(module_sp->GetSymtabParseTime());
-        ParseSymtab(*symtab);
-        symtab->SetWasParsedFromObjectFile();
-        symtab->Finalize();
-        // Not in Finalize(): symbol files call that after adding symbols,
-        // which must not be saved under the object file's cache key.
-        symtab->SaveToCache();
-      }
+      symtab->LoadSymbols();
     });
   }
   return m_symtab.load();

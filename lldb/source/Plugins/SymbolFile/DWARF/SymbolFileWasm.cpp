@@ -74,6 +74,7 @@ bool SymbolFileWasm::AddOrModifySymbols(Symtab &symtab) {
 
   // The object file already has data symbols for exported variables. A
   // variable that DWARF describes too must not get a second symbol.
+  symtab.LoadSymbolsIfDeferred();
   llvm::DenseSet<std::pair<ConstString, addr_t>> existing_data_symbols;
   for (size_t i = 0, n = symtab.GetNumSymbols(); i < n; ++i) {
     Symbol *symbol = symtab.SymbolAtIndex(i);
