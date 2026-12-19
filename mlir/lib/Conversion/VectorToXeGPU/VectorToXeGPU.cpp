@@ -137,7 +137,8 @@ static bool isSupportedBlockShape(const xegpu::uArch::uArch *uArch,
 
 // Checks the properties every transfer lowering relies on. A transfer with a
 // mask operand is rejected. A transfer wrapped in a `vector.mask` op is left to
-// the caller, which checks that it can lower the mask (see getDroppableMask).
+// the caller, which checks that it can lower the mask (see
+// isMaskReplaceableByBoundaryCheck).
 static LogicalResult transferPreconditions(PatternRewriter &rewriter,
                                            VectorTransferOpInterface xferOp) {
   if (xferOp.getMask())
@@ -284,8 +285,8 @@ static bool isDimBoundaryChecked(VectorTransferOpInterface xferOp,
 // isDimBoundaryChecked). Elements the mask keeps past the bounds need no check:
 // the transfer guarantees there are none, or, while `in_bounds` exists, pads
 // them.
-static bool disablesSameLanesAsBoundaryCheck(VectorTransferOpInterface xferOp,
-                                             TransferMask &xferMask) {
+static bool isMaskImpliedByBoundaryCheck(VectorTransferOpInterface xferOp,
+                                         TransferMask &xferMask) {
   Value mask = xferMask.getMask();
   FailureOr<SmallVector<OpFoldResult>> enabledSizes = getMaskEnabledSizes(mask);
   if (failed(enabledSizes))
@@ -305,30 +306,25 @@ static bool disablesSameLanesAsBoundaryCheck(VectorTransferOpInterface xferOp,
       continue;
     if (!isDimBoundaryChecked(xferOp, memrefDim))
       return false;
-    VBCS::Variable numInBoundsLanes(
+    VBCS::Variable numInBounds(
         diffMap, {VBCS::Variable(xferOp.getBase(), memrefDim),
                   VBCS::Variable(xferOp.getIndices()[memrefDim])});
-    if (!VBCS::compare(VBCS::Variable(numEnabled), VBCS::GE, numInBoundsLanes))
+    if (!VBCS::compare(VBCS::Variable(numEnabled), VBCS::GE, numInBounds))
       return false;
   }
   return true;
 }
 
-// Returns the `vector.mask` op wrapping `xferOp` if the boundary check of an
-// nd block access can replace its mask, a null op if `xferOp` is not masked,
-// and failure otherwise.
-//
-// Two things must hold:
-//  - Same lanes: the mask disables the lanes the boundary check skips (see
-//    disablesSameLanesAsBoundaryCheck).
-//  - Same values: the disabled lanes of a read take its padding, or the
-//    passthru of the `vector.mask` op, while an nd load fills them with zero.
-//    So the padding must be zero or poison, and there must be no passthru.
-static FailureOr<TransferMask>
-getDroppableMask(PatternRewriter &rewriter, VectorTransferOpInterface xferOp) {
-  TransferMask xferMask = getTransferMask(xferOp);
-  if (!xferMask.maskingOp)
-    return xferMask;
+// Succeeds if the boundary check of an nd block access can stand in for the
+// mask of `xferMask`: the boundary check masks the same elements (see
+// isMaskImpliedByBoundaryCheck), and they get the same value. A masked read's
+// masked elements take its padding, or the passthru of the `vector.mask` op,
+// while an nd load fills them with zero, so the padding must be zero or poison
+// and there must be no passthru.
+static LogicalResult
+isMaskReplaceableByBoundaryCheck(PatternRewriter &rewriter,
+                                 VectorTransferOpInterface xferOp,
+                                 TransferMask &xferMask) {
   if (xferMask.maskingOp.hasPassthru())
     return rewriter.notifyMatchFailure(
         xferOp, "vector.mask with a passthru is not supported");
@@ -336,10 +332,10 @@ getDroppableMask(PatternRewriter &rewriter, VectorTransferOpInterface xferOp) {
     if (!isZeroOrPoisonPadding(readOp.getPadding()))
       return rewriter.notifyMatchFailure(
           xferOp, "Masked read needs a zero or poison padding");
-  if (!disablesSameLanesAsBoundaryCheck(xferOp, xferMask))
+  if (!isMaskImpliedByBoundaryCheck(xferOp, xferMask))
     return rewriter.notifyMatchFailure(
-        xferOp, "Mask may disable lanes the boundary check does not skip");
-  return xferMask;
+        xferOp, "The boundary check does not imply the mask");
+  return success();
 }
 
 // Returns the memref strides in vector-dimension order: the stride at vector
@@ -873,8 +869,8 @@ static LogicalResult lowerToUnitDimRead(vector::TransferReadOp readOp,
     return rewriter.notifyMatchFailure(
         readOp, "1D transfer does not run along the innermost dimension");
 
-  // The caller has checked the mask with getDroppableMask, which recognizes
-  // only masks getMaskEnabledSizes can read.
+  // The caller has checked the mask with isMaskReplaceableByBoundaryCheck,
+  // which recognizes only masks getMaskEnabledSizes can read.
   Value mask = xferMask.getMask();
   FailureOr<SmallVector<OpFoldResult>> enabledSizes;
   if (mask) {
@@ -1063,10 +1059,11 @@ struct LegalizeBroadcastTransferRead
     if (failed(transferPreconditions(rewriter, readOp)))
       return failure();
     // Masked reads end up as nd block loads, so only take a mask they can drop.
-    FailureOr<TransferMask> xferMask = getDroppableMask(rewriter, readOp);
-    if (failed(xferMask))
+    TransferMask xferMask = getTransferMask(readOp);
+    if (xferMask.maskingOp &&
+        failed(isMaskReplaceableByBoundaryCheck(rewriter, readOp, xferMask)))
       return failure();
-    return lowerBroadcastRead(readOp, *xferMask, rewriter);
+    return lowerBroadcastRead(readOp, xferMask, rewriter);
   }
 };
 
@@ -1094,7 +1091,8 @@ struct LegalizeBroadcastTransferRead
 // order (see vector::inferTransferOpMaskType), so the swap reorders them, e.g.
 // `vector.create_mask %r, %c256 : vector<32x256xi1>` becomes
 // `vector.create_mask %c256, %r : vector<256x32xi1>`. It is rebuilt as a
-// create_mask rather than transposed, which getDroppableMask can still read.
+// create_mask rather than transposed, which isMaskReplaceableByBoundaryCheck
+// can still read.
 struct LegalizeColumnMajorTransferRead
     : public OpRewritePattern<vector::TransferReadOp> {
   using Base::Base;
@@ -1234,16 +1232,17 @@ struct PromoteTransferReadToUnitDim
     if (vecTy.getNumElements() == 1 && isUsedAsScalar(readOp.getResult()))
       return rewriter.notifyMatchFailure(readOp, "Used as a scalar");
     // Masked reads end up as nd block loads, so only take a mask they can drop.
-    FailureOr<TransferMask> xferMask = getDroppableMask(rewriter, readOp);
-    if (failed(xferMask))
+    TransferMask xferMask = getTransferMask(readOp);
+    if (xferMask.maskingOp &&
+        failed(isMaskReplaceableByBoundaryCheck(rewriter, readOp, xferMask)))
       return failure();
-    bool needsBoundaryCheck = readOp.hasOutOfBoundsDim() || xferMask->maskingOp;
+    bool needsBoundaryCheck = readOp.hasOutOfBoundsDim() || xferMask.maskingOp;
     if (!is2DBlockLoadable(readOp, {1, vecTy.getDimSize(0)},
                            needsBoundaryCheck))
       return rewriter.notifyMatchFailure(
           readOp, "<1xN> tile is not accessible by a 2D block load");
 
-    return lowerToUnitDimRead(readOp, *xferMask, rewriter);
+    return lowerToUnitDimRead(readOp, xferMask, rewriter);
   }
 };
 
@@ -1264,12 +1263,13 @@ struct TransferReadLowering : public OpRewritePattern<vector::TransferReadOp> {
           readOp, "Broadcast permutation map must be legalized first");
 
     // A masked read is only lowered to an nd block load, whose boundary check
-    // takes the place of the mask (see getDroppableMask).
-    FailureOr<TransferMask> xferMask = getDroppableMask(rewriter, readOp);
-    if (failed(xferMask))
+    // takes the place of the mask (see isMaskReplaceableByBoundaryCheck).
+    TransferMask xferMask = getTransferMask(readOp);
+    if (xferMask.maskingOp &&
+        failed(isMaskReplaceableByBoundaryCheck(rewriter, readOp, xferMask)))
       return failure();
-    bool isMasked = static_cast<bool>(xferMask->maskingOp);
-    Operation *opToReplace = xferMask->getOpToReplace(readOp);
+    bool isMasked = static_cast<bool>(xferMask.maskingOp);
+    Operation *opToReplace = xferMask.getOpToReplace(readOp);
     // The replacement goes in front of the vector.mask op, not into its body.
     rewriter.setInsertionPoint(opToReplace);
 
@@ -1420,12 +1420,13 @@ struct TransferWriteLowering
       return failure();
 
     // A masked write is only lowered to an nd block store, whose boundary
-    // check takes the place of the mask (see getDroppableMask).
-    FailureOr<TransferMask> xferMask = getDroppableMask(rewriter, writeOp);
-    if (failed(xferMask))
+    // check takes the place of the mask (see isMaskReplaceableByBoundaryCheck).
+    TransferMask xferMask = getTransferMask(writeOp);
+    if (xferMask.maskingOp &&
+        failed(isMaskReplaceableByBoundaryCheck(rewriter, writeOp, xferMask)))
       return failure();
-    bool isMasked = static_cast<bool>(xferMask->maskingOp);
-    Operation *opToReplace = xferMask->getOpToReplace(writeOp);
+    bool isMasked = static_cast<bool>(xferMask.maskingOp);
+    Operation *opToReplace = xferMask.getOpToReplace(writeOp);
     // The replacement goes in front of the vector.mask op, not into its body.
     rewriter.setInsertionPoint(opToReplace);
 
