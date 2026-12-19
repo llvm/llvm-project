@@ -102,7 +102,7 @@ class DocgenTest(unittest.TestCase):
         self.assertTrue(Header("stdio.h").implements_type("FILE"))
         self.assertTrue(Header("time.h").implements_type("struct tm"))
         self.assertTrue(Header("setjmp.h").implements_type("sigjmp_buf"))
-        self.assertFalse(Header("wctype.h").implements_type("wctrans_t"))
+        self.assertTrue(Header("wctype.h").implements_type("wctrans_t"))
         self.assertFalse(Header("monetary.h").implements_type("size_t"))
 
     def test_implements_object(self):

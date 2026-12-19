@@ -166,3 +166,29 @@ add_libc_test(
     libc.src.wctype.towupper
     libc.src.__support.wctype_utils
 )
+
+add_libc_test(
+  wctrans_test
+  SUITE
+    libc-wctype-tests
+  SRCS
+    wctrans_test.cpp
+  DEPENDS
+    libc.hdr.types.wctrans_t
+    libc.src.wctype.wctrans
+)
+
+add_libc_test(
+  towctrans_test
+  SUITE
+    libc-wctype-tests
+  SRCS
+    towctrans_test.cpp
+  DEPENDS
+    libc.hdr.types.wctrans_t
+    libc.hdr.types.wint_t
+    libc.hdr.wchar_macros
+    libc.src.__support.wctype_utils
+    libc.src.wctype.towctrans
+    libc.src.wctype.wctrans
+)

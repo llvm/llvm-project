@@ -1507,3 +1507,11 @@ add_proxy_header_library(
   HDRS
     cap_user_data_t.h
 )
+
+add_proxy_header_library(
+  wctrans_t
+  HDRS
+    wctrans_t.h
+  FULL_BUILD_DEPENDS
+    libc.include.llvm-libc-types.wctrans_t
+)
