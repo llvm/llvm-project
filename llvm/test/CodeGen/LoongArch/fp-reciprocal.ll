@@ -3,6 +3,7 @@
 ; RUN: llc --mtriple=loongarch32 --mattr=+d < %s | FileCheck %s --check-prefix=LA32D
 ; RUN: llc --mtriple=loongarch64 --mattr=+f,-d < %s | FileCheck %s --check-prefix=LA64F
 ; RUN: llc --mtriple=loongarch64 --mattr=+d < %s | FileCheck %s --check-prefix=LA64D
+; RUN: llc --mtriple=loongarch64 --mattr=+d,-lsx < %s | FileCheck %s --check-prefix=LA64NOSIMD
 
 
 define float @f32_reciprocal(float %a) nounwind {
@@ -25,6 +26,11 @@ define float @f32_reciprocal(float %a) nounwind {
 ; LA64D:       # %bb.0:
 ; LA64D-NEXT:    frecip.s $fa0, $fa0
 ; LA64D-NEXT:    ret
+;
+; LA64NOSIMD-LABEL: f32_reciprocal:
+; LA64NOSIMD:       # %bb.0:
+; LA64NOSIMD-NEXT:    frecip.s $fa0, $fa0
+; LA64NOSIMD-NEXT:    ret
   %1 = fdiv float 1.0, %a
   ret float %1
 }
@@ -64,6 +70,99 @@ define double @f64_reciprocal(double %a) nounwind {
 ; LA64D:       # %bb.0:
 ; LA64D-NEXT:    frecip.d $fa0, $fa0
 ; LA64D-NEXT:    ret
+;
+; LA64NOSIMD-LABEL: f64_reciprocal:
+; LA64NOSIMD:       # %bb.0:
+; LA64NOSIMD-NEXT:    frecip.d $fa0, $fa0
+; LA64NOSIMD-NEXT:    ret
   %1 = fdiv double 1.0, %a
   ret double %1
+}
+
+declare float @llvm.sqrt.f32(float)
+
+define float @f32_shared_numerator(float %a, float %b) nounwind {
+; LA32F-LABEL: f32_shared_numerator:
+; LA32F:       # %bb.0:
+; LA32F-NEXT:    frecip.s $fa0, $fa0
+; LA32F-NEXT:    frsqrt.s $fa1, $fa1
+; LA32F-NEXT:    fadd.s $fa0, $fa0, $fa1
+; LA32F-NEXT:    ret
+;
+; LA32D-LABEL: f32_shared_numerator:
+; LA32D:       # %bb.0:
+; LA32D-NEXT:    frecip.s $fa0, $fa0
+; LA32D-NEXT:    frsqrt.s $fa1, $fa1
+; LA32D-NEXT:    fadd.s $fa0, $fa0, $fa1
+; LA32D-NEXT:    ret
+;
+; LA64F-LABEL: f32_shared_numerator:
+; LA64F:       # %bb.0:
+; LA64F-NEXT:    frecip.s $fa0, $fa0
+; LA64F-NEXT:    frsqrt.s $fa1, $fa1
+; LA64F-NEXT:    fadd.s $fa0, $fa0, $fa1
+; LA64F-NEXT:    ret
+;
+; LA64D-LABEL: f32_shared_numerator:
+; LA64D:       # %bb.0:
+; LA64D-NEXT:    frecip.s $fa0, $fa0
+; LA64D-NEXT:    frsqrt.s $fa1, $fa1
+; LA64D-NEXT:    fadd.s $fa0, $fa0, $fa1
+; LA64D-NEXT:    ret
+;
+; LA64NOSIMD-LABEL: f32_shared_numerator:
+; LA64NOSIMD:       # %bb.0:
+; LA64NOSIMD-NEXT:    frecip.s $fa0, $fa0
+; LA64NOSIMD-NEXT:    frsqrt.s $fa1, $fa1
+; LA64NOSIMD-NEXT:    fadd.s $fa0, $fa0, $fa1
+; LA64NOSIMD-NEXT:    ret
+  %recip = fdiv float 1.0, %a
+  %sqrt = call float @llvm.sqrt.f32(float %b)
+  %rsqrt = fdiv float 1.0, %sqrt
+  %sum = fadd float %recip, %rsqrt
+  ret float %sum
+}
+
+define float @f32_mixed_uses(float %a) nounwind {
+; LA32F-LABEL: f32_mixed_uses:
+; LA32F:       # %bb.0:
+; LA32F-NEXT:    frecip.s $fa0, $fa0
+; LA32F-NEXT:    lu12i.w $a0, 260096
+; LA32F-NEXT:    movgr2fr.w $fa1, $a0
+; LA32F-NEXT:    fadd.s $fa0, $fa0, $fa1
+; LA32F-NEXT:    ret
+;
+; LA32D-LABEL: f32_mixed_uses:
+; LA32D:       # %bb.0:
+; LA32D-NEXT:    frecip.s $fa0, $fa0
+; LA32D-NEXT:    lu12i.w $a0, 260096
+; LA32D-NEXT:    movgr2fr.w $fa1, $a0
+; LA32D-NEXT:    fadd.s $fa0, $fa0, $fa1
+; LA32D-NEXT:    ret
+;
+; LA64F-LABEL: f32_mixed_uses:
+; LA64F:       # %bb.0:
+; LA64F-NEXT:    frecip.s $fa0, $fa0
+; LA64F-NEXT:    lu12i.w $a0, 260096
+; LA64F-NEXT:    movgr2fr.w $fa1, $a0
+; LA64F-NEXT:    fadd.s $fa0, $fa0, $fa1
+; LA64F-NEXT:    ret
+;
+; LA64D-LABEL: f32_mixed_uses:
+; LA64D:       # %bb.0:
+; LA64D-NEXT:    frecip.s $fa0, $fa0
+; LA64D-NEXT:    vldi $vr1, -1168
+; LA64D-NEXT:    fadd.s $fa0, $fa0, $fa1
+; LA64D-NEXT:    ret
+;
+; LA64NOSIMD-LABEL: f32_mixed_uses:
+; LA64NOSIMD:       # %bb.0:
+; LA64NOSIMD-NEXT:    frecip.s $fa0, $fa0
+; LA64NOSIMD-NEXT:    lu12i.w $a0, 260096
+; LA64NOSIMD-NEXT:    movgr2fr.w $fa1, $a0
+; LA64NOSIMD-NEXT:    fadd.s $fa0, $fa0, $fa1
+; LA64NOSIMD-NEXT:    ret
+  %recip = fdiv float 1.0, %a
+  %sum = fadd float %recip, 1.0
+  ret float %sum
 }

@@ -1026,6 +1026,19 @@ SDValue LoongArchTargetLowering::lowerConstantFP(SDValue Op,
   if (FPVal.isZero())
     return SDValue();
 
+  // Keep a 1.0 numerator for scalar FRECIP and FRSQRT selection.
+  if (Subtarget.is64Bit() && FPVal.isOne()) {
+    auto IsNumerator = [Op](const SDUse &Use) {
+      const SDNode *User = Use.getUser();
+      return User->getOpcode() == ISD::FDIV && User->getOperand(0) == Op;
+    };
+    // For mixed f32 uses, MOVGR2FR_W_LA64 is cheaper to materialize and
+    // still matches the single-precision reciprocal patterns.
+    if (VT == MVT::f32 ? llvm::all_of(CFP->uses(), IsNumerator)
+                       : llvm::any_of(CFP->uses(), IsNumerator))
+      return Op;
+  }
+
   // If lsx enabled, use cheaper 'vldi' instruction if possible.
   if (isFPImmVLDILegal(FPVal, VT))
     return SDValue();
