@@ -22,6 +22,7 @@
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/BinaryFormat/Dwarf.h"
+#include "llvm/BinaryFormat/GOFF.h"
 #include "llvm/DebugInfo/CodeView/SymbolRecord.h"
 #include "llvm/MC/MCAsmInfo.h"
 #include "llvm/MC/MCCodeView.h"
@@ -29,6 +30,7 @@
 #include "llvm/MC/MCDirectives.h"
 #include "llvm/MC/MCDwarf.h"
 #include "llvm/MC/MCExpr.h"
+#include "llvm/MC/MCGOFFAttributes.h"
 #include "llvm/MC/MCInstPrinter.h"
 #include "llvm/MC/MCInstrDesc.h"
 #include "llvm/MC/MCInstrInfo.h"
@@ -41,11 +43,14 @@
 #include "llvm/MC/MCParser/MCTargetAsmParser.h"
 #include "llvm/MC/MCRegisterInfo.h"
 #include "llvm/MC/MCSection.h"
+#include "llvm/MC/MCSectionGOFF.h"
 #include "llvm/MC/MCStreamer.h"
 #include "llvm/MC/MCSymbol.h"
+#include "llvm/MC/MCSymbolGOFF.h"
 #include "llvm/MC/MCSymbolMachO.h"
 #include "llvm/MC/MCTargetOptions.h"
 #include "llvm/MC/MCValue.h"
+#include "llvm/MC/SectionKind.h"
 #include "llvm/Support/Base64.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/ErrorHandling.h"
@@ -734,9 +739,26 @@ private:
       Lexer.Lex();
   }
 
-  bool parseAsHLASMLabel(ParseStatementInfo &Info, MCAsmParserSemaCallback *SI);
-  bool parseAsMachineInstruction(ParseStatementInfo &Info,
-                                 MCAsmParserSemaCallback *SI);
+  /// Discards the rest of the statement. The operand field ends at the first
+  /// blank; what follows it are remarks.
+  void skipRemarks() {
+    while (Lexer.isNot(AsmToken::EndOfStatement) && Lexer.isNot(AsmToken::Eof))
+      Lex();
+  }
+
+  /// Returns true if the operand field has ended, either because the statement
+  /// ended or because a blank starts the remarks (in HLASM the first blank
+  /// after the operands separates them from the remarks).
+  bool isEndOfOperands() {
+    return Lexer.is(AsmToken::EndOfStatement) || Lexer.is(AsmToken::Space);
+  }
+
+  bool parseAsHLASMLabel(StringRef &LabelVal, SMLoc &LabelLoc);
+
+  bool parseDirectiveCSECT(StringRef SDName, SMLoc Loc);
+  bool parseDirectiveEXTRN(StringRef Directive, SMLoc Loc);
+  bool parseDirectiveENTRY(SMLoc Loc);
+  bool parseDirectiveEND();
 
 public:
   HLASMAsmParser(SourceMgr &SM, MCContext &Ctx, MCStreamer &Out,
@@ -6494,30 +6516,26 @@ bool AsmParser::parseMSInlineAsm(
   return false;
 }
 
-bool HLASMAsmParser::parseAsHLASMLabel(ParseStatementInfo &Info,
-                                       MCAsmParserSemaCallback *SI) {
+bool HLASMAsmParser::parseAsHLASMLabel(StringRef &LabelVal, SMLoc &LabelLoc) {
   AsmToken LabelTok = getTok();
-  SMLoc LabelLoc = LabelTok.getLoc();
-  StringRef LabelVal;
+  LabelLoc = LabelTok.getLoc();
 
   // An HLASM label starts at column 1 and spans all adjacent name tokens
-  // up to the first whitespace (e.g. "zos_ada#C", "L#PPA2").
-  const char *Start = getLexer().getLoc().getPointer();
-  const char *End = Start;
-  while (isHLASMNameToken(getLexer().getKind())) {
-    const char *TokPtr = getLexer().getLoc().getPointer();
-    if (TokPtr != End)
-      break;
-    End = TokPtr + getTok().getString().size();
-    Lex();
-  }
-  if (End == Start)
+  // up to the first whitespace (e.g. "zos_ada#C", "L#PPA2"). Names in the
+  // operand field are parsed the same way, by parseIdentifier().
+  StringRef RawLabelVal;
+  if (parseIdentifier(RawLabelVal))
     return Error(LabelLoc, "The HLASM Label has to be an Identifier");
-  LabelVal = StringRef(Start, End - Start);
+
+  // A name field starting with a period is a sequence symbol: a period
+  // followed by an ordinary symbol. It does not define a label.
+  bool IsSequenceSymbol = RawLabelVal.starts_with(".");
 
   // We have validated whether the token is an Identifier.
   // Now we have to validate whether the token is a valid HLASM Label.
-  AsmToken LabelValTok(AsmToken::Identifier, LabelVal);
+  AsmToken LabelValTok(AsmToken::Identifier, IsSequenceSymbol
+                                                 ? RawLabelVal.drop_front()
+                                                 : RawLabelVal);
   if (!getTargetParser().isLabel(LabelValTok) || checkForValidSection())
     return true;
 
@@ -6530,39 +6548,11 @@ bool HLASMAsmParser::parseAsHLASMLabel(ParseStatementInfo &Info,
     return Error(LabelLoc,
                  "Cannot have just a label for an HLASM inline asm statement");
 
-  MCSymbol *Sym = getContext().parseSymbol(
-      getContext().getAsmInfo().isHLASM()
-          ? getContext().getCanonicalHLASMName(LabelVal)
-          : LabelVal);
+  if (IsSequenceSymbol)
+    return false;
 
-  // Emit the label.
-  Out.emitLabel(Sym, LabelLoc);
-
-  // If we are generating dwarf for assembly source files then gather the
-  // info to make a dwarf label entry for this label if needed.
-  if (enabledGenDwarfForAssembly())
-    MCGenDwarfLabelEntry::Make(Sym, &getStreamer(), getSourceManager(),
-                               LabelLoc);
-
+  LabelVal = getContext().getCanonicalHLASMName(RawLabelVal);
   return false;
-}
-
-bool HLASMAsmParser::parseAsMachineInstruction(ParseStatementInfo &Info,
-                                               MCAsmParserSemaCallback *SI) {
-  AsmToken OperationEntryTok = Lexer.getTok();
-  SMLoc OperationEntryLoc = OperationEntryTok.getLoc();
-  StringRef OperationEntryVal;
-
-  // Attempt to parse the first token as an Identifier
-  if (parseIdentifier(OperationEntryVal))
-    return Error(OperationEntryLoc, "unexpected token at start of statement");
-
-  // Once we've parsed the operation entry successfully, lex
-  // any spaces to get to the OperandEntries.
-  lexLeadingSpaces();
-
-  return parseAndMatchAndEmitTargetInstruction(
-      Info, OperationEntryVal, OperationEntryTok, OperationEntryLoc);
 }
 
 bool HLASMAsmParser::parseStatement(ParseStatementInfo &Info,
@@ -6609,12 +6599,16 @@ bool HLASMAsmParser::parseStatement(ParseStatementInfo &Info,
     }
   }
 
-  // Handle the label first if we have to before processing the rest
-  // of the tokens as a machine instruction.
+  StringRef LabelVal;
+  SMLoc LabelLoc;
+
+  // Parse the name entry first if there is one. This only parses and validates
+  // the name; the label is emitted later, once we know whether the statement is
+  // a machine instruction (or a directive, which decides for itself what to do
+  // with the name).
   if (ShouldParseAsHLASMLabel) {
-    // If there were any errors while handling and emitting the label,
-    // early return.
-    if (parseAsHLASMLabel(Info, SI)) {
+    // If the name entry is not valid, early return.
+    if (parseAsHLASMLabel(LabelVal, LabelLoc)) {
       // If we know we've failed in parsing, simply eat until end of the
       // statement. This ensures that we don't process any other statements.
       eatToEndOfStatement();
@@ -6622,7 +6616,200 @@ bool HLASMAsmParser::parseStatement(ParseStatementInfo &Info,
     }
   }
 
-  return parseAsMachineInstruction(Info, SI);
+  // The operation entry follows the name entry.
+  AsmToken OperationEntryTok = Lexer.getTok();
+  SMLoc OperationEntryLoc = OperationEntryTok.getLoc();
+  StringRef OperationEntryVal;
+
+  // Attempt to parse the first token as an Identifier.
+  if (parseIdentifier(OperationEntryVal))
+    return Error(OperationEntryLoc, "unexpected token at start of statement");
+
+  // Once we've parsed the operation entry successfully, lex
+  // any spaces to get to the OperandEntries.
+  lexLeadingSpaces();
+
+  // Assembler directives. The name entry of CSECT is the name of the control
+  // section; it is optional, and if it is omitted or is a sequence symbol,
+  // LabelVal is empty. The name entry of the other directives is an optional
+  // sequence symbol, which does not set LabelVal, so an ordinary symbol is not
+  // allowed.
+  std::string OpU = OperationEntryVal.upper();
+  if (OpU == "CSECT")
+    return parseDirectiveCSECT(
+        LabelVal, LabelLoc.isValid() ? LabelLoc : OperationEntryLoc);
+
+  if (!LabelVal.empty() &&
+      (OpU == "EXTRN" || OpU == "WXTRN" || OpU == "ENTRY" || OpU == "END"))
+    return Error(LabelLoc, "the name entry of " + OpU +
+                               " must be empty or a sequence symbol");
+  if (OpU == "EXTRN" || OpU == "WXTRN")
+    return parseDirectiveEXTRN(OpU, OperationEntryLoc);
+  if (OpU == "ENTRY")
+    return parseDirectiveENTRY(OperationEntryLoc);
+  if (OpU == "END")
+    return parseDirectiveEND();
+
+  // If there was a label on a regular machine instruction, emit it now.
+  if (!LabelVal.empty()) {
+    MCSymbol *Sym = getContext().parseSymbol(LabelVal);
+    Out.emitLabel(Sym, LabelLoc);
+    if (enabledGenDwarfForAssembly())
+      MCGenDwarfLabelEntry::Make(Sym, &getStreamer(), getSourceManager(),
+                                 LabelLoc);
+  }
+
+  return parseAndMatchAndEmitTargetInstruction(
+      Info, OperationEntryVal, OperationEntryTok, OperationEntryLoc);
+}
+
+bool HLASMAsmParser::parseDirectiveCSECT(StringRef SDName, SMLoc Loc) {
+  // If the name field is empty or holds a sequence symbol, SDName is empty and
+  // the statement starts or continues the unnamed control section.
+  MCContext &Ctx = getContext();
+
+  // Create (or resume) the SD.
+  MCSectionGOFF *SD = Ctx.getGOFFSection(
+      SectionKind::getText(), SDName,
+      GOFF::SDAttr{GOFF::ESD_TA_Unspecified, GOFF::ESD_BSC_Unspecified});
+
+  // Create the default C_CODE64 ED (readonly, RMODE(64)) under the SD.
+  GOFF::EDAttr EDAttr;
+  EDAttr.IsReadOnly = true;
+  EDAttr.Rmode = GOFF::ESD_RMODE_64;
+  EDAttr.NameSpace = GOFF::ESD_NS_NormalName;
+  EDAttr.TextStyle = GOFF::ESD_TS_ByteOriented;
+  EDAttr.BindAlgorithm = GOFF::ESD_BA_Concatenate;
+  EDAttr.LoadBehavior = GOFF::ESD_LB_Initial;
+  MCSectionGOFF *ED =
+      Ctx.getGOFFSection(SectionKind::getText(), GOFF::CLASS_CODE, EDAttr, SD);
+  ED->setAlignment(Align(8));
+
+  getStreamer().switchSection(ED);
+
+  // Define a label for the SD name at the start of the section, so that
+  // references to the section name (e.g. in ENTRY or END) resolve to a defined
+  // symbol. The unnamed control section has no name symbol. Resuming the CSECT
+  // later must not define the label again.
+  if (!SDName.empty()) {
+    MCSymbol *Sym = Ctx.getOrCreateSymbol(SDName);
+    // Mark the symbol as redefinable so that a repeated CSECT (resuming the
+    // same section later in the file) does not produce a "symbol already
+    // defined" error.
+    Sym->setRedefinable(true);
+    if (!Sym->isDefined())
+      getStreamer().emitLabel(Sym, Loc);
+  }
+
+  // CSECT has no operands; anything after the operation field is remarks.
+  skipRemarks();
+  return false;
+}
+
+bool HLASMAsmParser::parseDirectiveEXTRN(StringRef Directive, SMLoc Loc) {
+  // Directive is either EXTRN or WXTRN (in upper case).
+  bool IsWeak = Directive == "WXTRN";
+  lexLeadingSpaces();
+
+  // Declares one external symbol. If InPart is set, the symbol is an external
+  // part reference, which is a DATA reference.
+  auto ParseSymbol = [&](bool InPart) {
+    StringRef SymName;
+    SMLoc SymLoc = Lexer.getLoc();
+    if (parseIdentifier(SymName))
+      return Error(SymLoc, "expected symbol name in " + Directive);
+
+    // HLASM is case-insensitive — use the spelling of the first occurrence.
+    MCSymbol *Sym = getContext().getOrCreateSymbol(
+        getContext().getCanonicalHLASMName(SymName));
+    auto *GOFFSym = static_cast<MCSymbolGOFF *>(Sym);
+    GOFFSym->setExternal(true);
+    if (IsWeak)
+      GOFFSym->setWeak(true);
+
+    if (InPart) {
+      // The writer and the HLASM streamer derive the class (ED) of the
+      // external PR from the parent of the symbol's ADA section.
+      auto *CurGOFF =
+          static_cast<MCSectionGOFF *>(getStreamer().getCurrentSectionOnly());
+      if (!CurGOFF || !CurGOFF->isPR())
+        return Error(SymLoc, Directive + " PART(" + SymName +
+                                 ") must follow a CATTR with PART(...)");
+      GOFFSym->setCodeData(GOFF::ESD_EXE_DATA);
+      GOFFSym->setADA(CurGOFF);
+    }
+
+    getStreamer().emitSymbolAttribute(Sym, IsWeak ? MCSA_Weak : MCSA_Global);
+    return false;
+  };
+
+  // operand1[,operand2...]: every comma must be followed by another operand.
+  // An operand is either a symbol or PART(symbol[,symbol...]), and there may
+  // be any number of PART operands. Blanks are not skipped, since a blank ends
+  // the operand field.
+  while (true) {
+    if (Lexer.is(AsmToken::Identifier) &&
+        getTok().getString().upper() == "PART" &&
+        Lexer.peekTok().is(AsmToken::LParen)) {
+      Lex(); // Consume PART.
+      Lex(); // Consume '('.
+      while (true) {
+        if (ParseSymbol(/*InPart=*/true))
+          return true;
+        if (Lexer.isNot(AsmToken::Comma))
+          break;
+        Lex(); // Consume ','.
+      }
+      if (Lexer.isNot(AsmToken::RParen))
+        return TokError("expected ')' after PART symbol list");
+      Lex(); // Consume ')'.
+    } else if (ParseSymbol(/*InPart=*/false)) {
+      return true;
+    }
+
+    if (Lexer.isNot(AsmToken::Comma))
+      break;
+    Lex(); // Consume ','.
+  }
+
+  if (!isEndOfOperands())
+    return TokError("unexpected token in " + Directive + " directive");
+  skipRemarks();
+  return false;
+}
+
+bool HLASMAsmParser::parseDirectiveENTRY(SMLoc Loc) {
+  if (isEndOfOperands())
+    return Error(Loc, "ENTRY requires a symbol name");
+
+  // entry_point[,entry_point...]: every comma must be followed by another
+  // entry point. Blanks are not skipped, since a blank ends the operand field.
+  while (true) {
+    StringRef EntryName;
+    if (parseIdentifier(EntryName))
+      return TokError("expected symbol name in ENTRY directive");
+
+    MCSymbol *Sym = getContext().getOrCreateSymbol(
+        getContext().getCanonicalHLASMName(EntryName));
+    getStreamer().emitSymbolAttribute(Sym, MCSA_Global);
+
+    if (Lexer.isNot(AsmToken::Comma))
+      break;
+    Lex(); // Consume ','.
+  }
+
+  if (!isEndOfOperands())
+    return TokError("unexpected token in ENTRY directive");
+  skipRemarks();
+  return false;
+}
+
+bool HLASMAsmParser::parseDirectiveEND() {
+  // END [expression[,language]]: the expression specifies the point to which
+  // control is transferred when loading completes. It is ignored when the
+  // GOFF option is in effect, so the operands are skipped like remarks.
+  skipRemarks();
+  return false;
 }
 
 bool llvm::MCParserUtils::parseAssignmentExpression(StringRef Name,
