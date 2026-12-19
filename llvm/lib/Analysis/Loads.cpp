@@ -1134,9 +1134,10 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   if (!StrideIsValid)
     return std::nullopt;
 
+  uint64_t Offset = ConstOffset.getZExtValue();
+  uint64_t Size = GlobalSize.getFixedValue();
   uint64_t ArrayElementCount =
-      divideCeil((GlobalSize.getFixedValue() - ConstOffset.getZExtValue()),
-                 Stride.getZExtValue());
+      Offset < Size ? divideCeil(Size - Offset, Stride.getZExtValue()) : 0;
 
   return ConstGlobalLoad(DL, Expr, ArrayElementCount, GV, EltTy);
 }
