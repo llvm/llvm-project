@@ -10,8 +10,7 @@
 // RUN:   | FileCheck -check-prefix=CHECK-MD %s
 // CHECK-MD: "-cc1"
 // CHECK-MD: "--dependent-lib=LLVMSYCL"
-// CHECK-MD: clang-linker-wrapper"
-// CHECK-MD-SAME: "-libpath:{{.*}}{{[/\\]+}}lib"
+// CHECK-MD: clang-linker-wrapper"{{.*}} "-libpath:{{.*}}{{[/\\]+}}lib"
 
 /// Test 2: /MT is rejected with clear error
 // RUN: not %clang_cl -fsycl /MT --target=x86_64-pc-windows-msvc -- %s 2>&1 \
