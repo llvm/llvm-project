@@ -572,6 +572,43 @@ int PluginManager::loadImagesOntoDevice(DeviceTy &Device) {
         assert(CurrDeviceEntry->Size == CurrHostEntry->Size &&
                "data size mismatch");
 
+        // Under unified shared memory a declare-target variable is represented
+        // on the device by a reference pointer to the host storage, so the
+        // entry for it describes that pointer. Code generation records the
+        // size of the variable itself in Data; register its storage as well,
+        // so that it is reported as present and a mapping of it, or of part of
+        // it, is recognized as referring to storage already on the device.
+        // DeviceTy::unloadProgram() removes it again.
+        //
+        // This is done before the duplicate check on the reference pointer
+        // below: a program that registered the same weak symbol earlier may
+        // not have recorded the variable's size.
+        //
+        // The host copy of the reference pointer holds the variable's address,
+        // so no device read is needed to find it.
+        if ((getRequirements() & OMP_REQ_UNIFIED_SHARED_MEMORY ||
+             getRequirements() & OMPX_REQ_AUTO_ZERO_COPY) &&
+            CurrHostEntry->Data) {
+          void *HostVar = *reinterpret_cast<void **>(CurrHostEntry->Address);
+          uint64_t VarSize = CurrHostEntry->Data;
+          if (!Device.getMappingInfo().getTgtPtrBegin(HDTTMap, HostVar,
+                                                      VarSize)) {
+            ODBG(ODT_Mapping)
+                << "Add mapping from host " << HostVar << " to device "
+                << HostVar << " with size " << VarSize << ", name \""
+                << CurrDeviceEntry->SymbolName << "\" (declare-target storage)";
+            auto *Storage = new HostDataToTargetTy(
+                (uintptr_t)HostVar, (uintptr_t)HostVar,
+                (uintptr_t)HostVar + VarSize, (uintptr_t)HostVar,
+                (uintptr_t)HostVar, false /*UseHoldRefCount*/,
+                CurrHostEntry->SymbolName, true /*IsRefCountINF*/);
+            if (!HDTTMap->emplace(Storage).second)
+              delete Storage;
+            else if (Device.notifyDataMapped(HostVar, VarSize))
+              return OFFLOAD_FAIL;
+          }
+        }
+
         // Fortran may use multiple weak declarations for the same symbol,
         // therefore we must allow for multiple weak symbols to be loaded from
         // the fat binary. Treat these mappings as any other "regular"

@@ -58,12 +58,8 @@ int main(void) {
   // A declare-target variable's storage is present for the whole program, and an
   // ordinary one's is not.
   //
-  // FIXME: expected "1 0". The entry registered for a declare-target variable
-  // under unified shared memory describes the device reference pointer rather
-  // than the variable, so a query about the variable finds nothing. A later
-  // change in this series communicates the variable's own extent.
-  // PLAIN: present before mapping: 0 0
-  // CLOSE: present before mapping: 0 0
+  // PLAIN: present before mapping: 1 0
+  // CLOSE: present before mapping: 1 0
   printf("present before mapping: %d %d\n", present(&declare_target_arr[1]),
          present(&ordinary_arr[1]));
 
@@ -76,8 +72,10 @@ int main(void) {
 
   void *after_map = omp_get_mapped_ptr(&declare_target_arr[1], dev);
 
-  // FIXME: expected "1 1" in both variations, for the same reason.
-  // PLAIN: present after mapping: 0 0
+  // FIXME: PLAIN expects "1 1". A mapping on the unified-shared-memory host path
+  // is not recorded yet, so a query about the ordinary variable finds nothing; the
+  // change that records it comes later in this series.
+  // PLAIN: present after mapping: 1 0
   // CLOSE: present after mapping: 1 1
   printf("present after mapping: %d %d\n", present(&declare_target_arr[1]),
          present(&ordinary_arr[1]));
@@ -85,21 +83,16 @@ int main(void) {
   // Whether an address was found at all, reported separately: comparing two
   // addresses that are both absent would otherwise look like agreement.
   //
-  // FIXME: expected "yes yes" in both variations, for the same reason.
-  // PLAIN: addresses found before/after: no no
-  // CLOSE: addresses found before/after: no yes
+  // PLAIN: addresses found before/after: yes yes
+  // CLOSE: addresses found before/after: yes yes
   printf("addresses found before/after: %s %s\n", before_map ? "yes" : "no",
          after_map ? "yes" : "no");
 
   // The map should refer to the storage that is already on the device, so the
   // address should not change.
   //
-  // FIXME: for CLOSE the expected value is "yes". The mapping does not overlap
-  // the entry registered for the variable, so it allocates a second copy of the
-  // storage and the address moves. PLAIN reports "yes" only because neither
-  // address was found, which the line above distinguishes.
   // PLAIN: declare-target address unchanged by the map: yes
-  // CLOSE: declare-target address unchanged by the map: no
+  // CLOSE: declare-target address unchanged by the map: yes
   printf("declare-target address unchanged by the map: %s\n",
          before_map == after_map ? "yes" : "no");
 
@@ -107,9 +100,8 @@ int main(void) {
 
   // The declare-target storage stays present, the ordinary one does not.
   //
-  // FIXME: expected "1 0" in both variations, for the same reason.
-  // PLAIN: present after unmapping: 0 0
-  // CLOSE: present after unmapping: 0 0
+  // PLAIN: present after unmapping: 1 0
+  // CLOSE: present after unmapping: 1 0
   printf("present after unmapping: %d %d\n", present(&declare_target_arr[1]),
          present(&ordinary_arr[1]));
 

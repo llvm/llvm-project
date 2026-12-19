@@ -31,6 +31,7 @@
 
 #pragma omp begin declare target
 double base[10] = {0};
+long double ld = 1.0L;
 #pragma omp end declare target
 
 int main() {
@@ -48,14 +49,9 @@ int main() {
     base[3] = 5.0;
   }
 #pragma omp target update from(base)
-  // A close mapping of a declare-target array should reuse the storage that is
-  // already device-resident for it, so the write is visible afterwards.
-  //
-  // FIXME: the entry registered under unified shared memory describes the device
-  // reference pointer rather than the array, so the mapping does not overlap it
-  // and allocates again; the write goes there and is lost. Expected 5.0, fixed by
-  // a later change in this series.
-  // CHECK: close whole-array map: base[3] = 0.000000
+  // A close mapping of a declare-target array reuses the storage that is already
+  // device-resident for it, so the write is visible afterwards.
+  // CHECK: close whole-array map: base[3] = 5.000000
   printf("close whole-array map: base[3] = %f\n", base[3]);
 
   // A close map of a subsection that starts at the beginning of the array, so
@@ -65,9 +61,17 @@ int main() {
     base[1] = 99.0;
   }
 #pragma omp target update from(base)
-  // FIXME: expected 99.0, for the same reason.
-  // CHECK: close leading subsection: base[1] = 0.000000
+  // CHECK: close leading subsection: base[1] = 99.000000
   printf("close leading subsection: base[1] = %f\n", base[1]);
+
+  // The registered extent is sizeof(ld), which on x86_64 is 16 bytes although
+  // only 10 of them are stored.
+#pragma omp target map(close, tofrom : ld)
+  {
+    ld = 3.0L;
+  }
+  // CHECK: close whole long double: ld = 3.0
+  printf("close whole long double: ld = %.1Lf\n", ld);
 
   // CHECK: Done!
   printf("Done!\n");

@@ -266,6 +266,23 @@ void DeviceTy::unloadProgram(
       const llvm::offloading::EntryTy &HostEntry = HostEntries[I];
       if (Entry.Kind != llvm::object::OffloadKind::OFK_OpenMP || !Entry.Size)
         continue;
+      // The variable's own storage, registered under unified shared memory
+      // next to its reference pointer by PluginManager::loadImagesOntoDevice().
+      // It is this program's if it carries this program's symbol name. As for
+      // the reference pointer, a weak global that another live library also
+      // defines is then left unmapped (not supported).
+      if (HostEntry.Data) {
+        void *HostVar = *reinterpret_cast<void *const *>(HostEntry.Address);
+        auto SIt = HDTTMap->find(HostVar);
+        if (SIt != HDTTMap->end() &&
+            SIt->HDTT->TgtPtrBegin == uintptr_t(HostVar) &&
+            SIt->HDTT->HstPtrName == HostEntry.SymbolName) {
+          HostDataToTargetTy *Storage = SIt->HDTT;
+          HDTTMap->erase(SIt);
+          delete Storage;
+          notifyDataUnmapped(HostVar);
+        }
+      }
       auto It = HDTTMap->find(HostEntry.Address);
       if (It == HDTTMap->end())
         continue;

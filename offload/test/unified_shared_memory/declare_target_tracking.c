@@ -44,18 +44,12 @@ int main() {
   }
 
   // A declare-target variable's storage is present for the whole program, so
-  // omp_target_is_present should say so.
-  //
-  // FIXME: under unified shared memory the entry registered for such a variable
-  // describes the device reference pointer rather than the variable, so a query
-  // about the variable finds nothing. The expected value is 1, and a later change
-  // in this series communicates the variable's own extent.
-  // CHECK: scalar present: 0
+  // omp_target_is_present says so.
+  // CHECK: scalar present: 1
   printf("scalar present: %d\n", present(&scalar));
 
   // Every element of a declare-target array is present, including the last one.
-  // FIXME: expected "1 1 1", for the same reason.
-  // CHECK: arr present first/mid/last: 0 0 0
+  // CHECK: arr present first/mid/last: 1 1 1
   printf("arr present first/mid/last: %d %d %d\n", present(&arr[0]),
          present(&arr[32]), present(&arr[63]));
 
@@ -63,8 +57,7 @@ int main() {
   for (int i = 0; i < 64; ++i)
     if (!present(&arr[i]))
       fails++;
-  // FIXME: expected "Succeeded", for the same reason.
-  // CHECK: arr present for all elements: Failed
+  // CHECK: arr present for all elements: Succeeded
   printf("arr present for all elements: %s\n",
          (fails == 0) ? "Succeeded" : "Failed");
 
