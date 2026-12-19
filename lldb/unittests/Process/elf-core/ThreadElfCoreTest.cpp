@@ -12,6 +12,7 @@
 #include "Plugins/Process/elf-core/RegisterContextELFCore_loongarch64.h"
 #include "Plugins/Process/elf-core/RegisterContextELFCore_riscv32.h"
 #include "Plugins/Process/elf-core/RegisterContextELFCore_riscv64.h"
+#include "Plugins/Process/elf-core/RegisterContextELFCore_x86.h"
 #include "TestingSupport/TestUtilities.h"
 #include "lldb/Core/Debugger.h"
 #include "lldb/Host/FileSystem.h"
@@ -20,6 +21,7 @@
 #include "lldb/Register/RISCV/ID.h"
 #include "lldb/Register/RISCV/Schema.h"
 #include "lldb/Register/RegisterValue.h"
+#include "lldb/Register/X86_64/Linux.h"
 #include "lldb/Target/Process.h"
 #include "lldb/Target/Target.h"
 #include "lldb/Target/Thread.h"
@@ -42,6 +44,7 @@ pid_t gettid() { return ((pid_t)syscall(SYS_gettid)); }
 
 namespace reg_ids = lldb_private::registers::riscv::id;
 using namespace lldb_private;
+using FXSAVE = registers::x86::FXSAVE;
 
 namespace {
 
@@ -211,6 +214,97 @@ TEST_F(ElfCoreTest, NoStopReasonWhenNoPrStatus) {
   lldb::ThreadSP thread_sp = CreateThread(process_sp);
   ASSERT_TRUE(thread_sp);
   ASSERT_FALSE(thread_sp->ThreadStoppedForAReason());
+}
+
+TEST_F(ElfCoreTest, RegisterLayoutsPreserveX86GroupsAndUnavailableBanks) {
+  ArchSpec arch("x86_64-pc-linux");
+  auto debugger = Debugger::CreateInstance();
+  ASSERT_TRUE(debugger);
+  auto target = CreateTarget(debugger, arch);
+  ASSERT_TRUE(target);
+  lldb::ProcessSP process = std::make_shared<DummyProcess>(
+      target, Listener::MakeListener("register-model"));
+  auto thread = CreateThread(process);
+  ASSERT_TRUE(thread);
+
+  auto model = llvm::cantFail(registers::x86_64::linux_::CreateLayout());
+  auto description = model.GetSchema();
+  std::vector<uint8_t> gp(
+      model.FindBuffer(registers::x86::buffer::GPR)->byte_size, 0);
+  const auto *rax = description->Find("rax");
+  ASSERT_NE(rax, nullptr);
+  ASSERT_THAT_ERROR(model.Write(rax->id,
+                                RegisterValue(uint64_t(0x123456789abcdef0)),
+                                {{registers::x86::buffer::GPR, gp}}),
+                    llvm::Succeeded());
+  DataExtractor general(gp.data(), gp.size(), lldb::eByteOrderLittle, 8);
+  RegisterContextELFCore_x86 context(*thread, std::move(model), general, {});
+
+  // The context publishes its own presentation with unavailable groups hidden.
+  // Logical register identities and definitions remain those of the layout.
+  ASSERT_EQ(context.GetSchema()->GetRegisters().size(),
+            description->GetRegisters().size());
+  for (const auto &reg : description->GetRegisters()) {
+    const auto *actual = context.GetSchema()->Find(reg.id);
+    ASSERT_NE(actual, nullptr);
+    EXPECT_EQ(actual->name, reg.name);
+    EXPECT_EQ(actual->byte_size, reg.byte_size);
+    EXPECT_EQ(actual->numbers, reg.numbers);
+  }
+  EXPECT_EQ(context.GetSchema()->GetGroups().size(), 2u);
+  EXPECT_EQ(context.GetSchema()->GetGroupAtIndex(2), nullptr);
+  EXPECT_EQ(context.GetSchema()->GetUserRegisters().size(),
+            description->GetGroups()[0].registers.size() +
+                description->GetGroups()[1].registers.size());
+  // Use the model's Linux numbering, including FS/GS base registers.
+  const auto *base = context.GetSchema()->FindByName("fs_base");
+  ASSERT_NE(base, nullptr);
+  EXPECT_EQ(base->numbers[lldb::eRegisterKindLLDB],
+            description->Find("fs_base")->numbers[lldb::eRegisterKindLLDB]);
+  RegisterValue value;
+  ASSERT_TRUE(!llvm::errorToBool(
+      context
+          .ReadRegister((context.GetSchema()->FindByName("eax")
+                             ? (context.GetSchema()->FindByName("eax"))->id
+                             : RegisterID::Invalid))
+          .moveInto(value)));
+  EXPECT_EQ(value.GetAsUInt32(), 0x9abcdef0u);
+  EXPECT_FALSE(!llvm::errorToBool(
+      context
+          .ReadRegister((context.GetSchema()->FindByName("xmm0")
+                             ? (context.GetSchema()->FindByName("xmm0"))->id
+                             : RegisterID::Invalid))
+          .moveInto(value)));
+  EXPECT_FALSE(!llvm::errorToBool(
+      context.WriteRegister((context.GetSchema()->FindByName("rax")
+                                 ? (context.GetSchema()->FindByName("rax"))->id
+                                 : RegisterID::Invalid),
+                            value)));
+
+  // An FXSAVE note restores the historical AVX group exposure. Values whose
+  // additional bank was not saved remain unavailable to the shared codec.
+  std::vector<uint8_t> fp(sizeof(FXSAVE), 0);
+  CoreNote note;
+  note.info.n_type = llvm::ELF::NT_FPREGSET;
+  note.data = DataExtractor(fp.data(), fp.size(), lldb::eByteOrderLittle, 8);
+  RegisterContextELFCore_x86 with_fp(
+      *thread, llvm::cantFail(registers::x86_64::linux_::CreateLayout()),
+      general, {note});
+  EXPECT_EQ(with_fp.GetSchema()->GetGroups().size(), 3u);
+  EXPECT_STREQ(with_fp.GetSchema()->GetGroupAtIndex(2)->short_name.c_str(),
+               "avx");
+  EXPECT_TRUE(!llvm::errorToBool(
+      with_fp
+          .ReadRegister((with_fp.GetSchema()->FindByName("xmm0")
+                             ? (with_fp.GetSchema()->FindByName("xmm0"))->id
+                             : RegisterID::Invalid))
+          .moveInto(value)));
+  EXPECT_FALSE(!llvm::errorToBool(
+      with_fp
+          .ReadRegister((with_fp.GetSchema()->FindByName("ymm0")
+                             ? (with_fp.GetSchema()->FindByName("ymm0"))->id
+                             : RegisterID::Invalid))
+          .moveInto(value)));
 }
 
 TEST_F(ElfCoreTest, RejectsUnsupportedRegisterOperatingSystems) {

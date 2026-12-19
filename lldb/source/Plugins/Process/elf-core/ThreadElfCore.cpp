@@ -20,15 +20,6 @@
 #include "lldb/Utility/ProcessInfo.h"
 
 #include "ProcessElfCore.h"
-#include "Register/FreeBSD/RegisterInfoFreeBSD_i386.h"
-#include "Register/FreeBSD/RegisterInfoFreeBSD_x86_64.h"
-#include "Register/Linux/RegisterInfoLinux_i386.h"
-#include "Register/Linux/RegisterInfoLinux_x86_64.h"
-#include "Register/NetBSD/RegisterInfoNetBSD_i386.h"
-#include "Register/NetBSD/RegisterInfoNetBSD_x86_64.h"
-#include "Register/OpenBSD/RegisterInfoOpenBSD_i386.h"
-#include "Register/OpenBSD/RegisterInfoOpenBSD_x86_64.h"
-#include "RegisterContextLinuxCore_x86.h"
 #include "RegisterContextELFCore_arm.h"
 #include "RegisterContextELFCore_arm64.h"
 #include "RegisterContextELFCore_loongarch64.h"
@@ -46,6 +37,14 @@
 #include "lldb/Register/PPC64/Linux.h"
 #include "lldb/Register/PPC64/OpenBSD.h"
 #include "lldb/Register/S390X/Linux.h"
+#include "lldb/Register/X86_32/FreeBSD.h"
+#include "lldb/Register/X86_32/Linux.h"
+#include "lldb/Register/X86_32/NetBSD.h"
+#include "lldb/Register/X86_32/OpenBSD.h"
+#include "lldb/Register/X86_64/FreeBSD.h"
+#include "lldb/Register/X86_64/Linux.h"
+#include "lldb/Register/X86_64/NetBSD.h"
+#include "lldb/Register/X86_64/OpenBSD.h"
 
 #include <memory>
 
@@ -87,7 +86,6 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
 
     ProcessElfCore *process = static_cast<ProcessElfCore *>(GetProcess().get());
     ArchSpec arch = process->GetArchitecture();
-    RegisterInfoInterface *reg_interface = nullptr;
     std::optional<RegisterLayout> model;
     auto set_layout = [&](llvm::Expected<RegisterLayout> layout) {
       if (!layout) {
@@ -119,10 +117,14 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
             registers::ppc64::freebsd::CreateLayout({arch.GetByteOrder()}));
         break;
       case llvm::Triple::x86:
-        reg_interface = new RegisterInfoFreeBSD_i386(arch);
+        if (!set_layout(registers::x86_32::freebsd::CreateLayout(
+                {registers::x86::TagWordView::Abridged})))
+          return nullptr;
         break;
       case llvm::Triple::x86_64:
-        reg_interface = new RegisterInfoFreeBSD_x86_64(arch);
+        if (!set_layout(registers::x86_64::freebsd::CreateLayout(
+                {registers::x86::TagWordView::Abridged})))
+          return nullptr;
         break;
       default:
         break;
@@ -135,10 +137,14 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
       case llvm::Triple::aarch64:
         break;
       case llvm::Triple::x86:
-        reg_interface = new RegisterInfoNetBSD_i386(arch);
+        if (!set_layout(registers::x86_32::netbsd::CreateLayout(
+                {registers::x86::TagWordView::Abridged})))
+          return nullptr;
         break;
       case llvm::Triple::x86_64:
-        reg_interface = new RegisterInfoNetBSD_x86_64(arch);
+        if (!set_layout(registers::x86_64::netbsd::CreateLayout(
+                {registers::x86::TagWordView::Abridged})))
+          return nullptr;
         break;
       default:
         break;
@@ -164,10 +170,14 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
           return nullptr;
         break;
       case llvm::Triple::x86:
-        reg_interface = new RegisterInfoLinux_i386(arch);
+        if (!set_layout(registers::x86_32::linux_::CreateLayout(
+                {registers::x86::TagWordView::Abridged})))
+          return nullptr;
         break;
       case llvm::Triple::x86_64:
-        reg_interface = new RegisterInfoLinux_x86_64(arch);
+        if (!set_layout(registers::x86_64::linux_::CreateLayout(
+                {registers::x86::TagWordView::Abridged})))
+          return nullptr;
         break;
       default:
         break;
@@ -190,10 +200,14 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
       case llvm::Triple::aarch64:
         break;
       case llvm::Triple::x86:
-        reg_interface = new RegisterInfoOpenBSD_i386(arch);
+        if (!set_layout(registers::x86_32::openbsd::CreateLayout(
+                {registers::x86::TagWordView::Abridged})))
+          return nullptr;
         break;
       case llvm::Triple::x86_64:
-        reg_interface = new RegisterInfoOpenBSD_x86_64(arch);
+        if (!set_layout(registers::x86_64::openbsd::CreateLayout(
+                {registers::x86::TagWordView::Abridged})))
+          return nullptr;
         break;
       default:
         break;
@@ -212,7 +226,7 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
       return nullptr;
     }
 
-    if (!model && !reg_interface && arch.GetMachine() != llvm::Triple::aarch64 &&
+    if (!model && arch.GetMachine() != llvm::Triple::aarch64 &&
         arch.GetMachine() != llvm::Triple::loongarch64 &&
         arch.GetMachine() != llvm::Triple::riscv64 &&
         arch.GetMachine() != llvm::Triple::riscv32) {
@@ -276,13 +290,8 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
       break;
     case llvm::Triple::x86:
     case llvm::Triple::x86_64:
-      if (arch.GetTriple().isOSLinux()) {
-        m_thread_reg_ctx_sp = std::make_shared<RegisterContextLinuxCore_x86>(
-              *this, reg_interface, m_gpregset_data, m_notes);
-      } else {
-        m_thread_reg_ctx_sp = std::make_shared<RegisterContextELFCore_x86>(
-            *this, reg_interface, m_gpregset_data, m_notes);
-      }
+      m_thread_reg_ctx_sp = std::make_shared<RegisterContextELFCore_x86>(
+          *this, std::move(*model), m_gpregset_data, m_notes);
       break;
     default:
       break;

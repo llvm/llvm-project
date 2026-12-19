@@ -1,7 +1,6 @@
 add_lldb_library(lldbPluginProcessElfCore PLUGIN
   ProcessElfCore.cpp
   ThreadElfCore.cpp
-  RegisterContextLinuxCore_x86.cpp
   RegisterContextELFCore_arm.cpp
   RegisterContextELFCore_arm64.cpp
   RegisterContextELFCore_ppc.cpp
@@ -14,16 +13,16 @@ add_lldb_library(lldbPluginProcessElfCore PLUGIN
   RegisterContextELFCore_loongarch64.cpp
   RegisterUtilities.cpp
 
+
   LINK_COMPONENTS
     BinaryFormat
     Support
   LINK_LIBS
     lldbCore
+    lldbPluginDynamicLoaderPosixDYLD
+    lldbPluginObjectFileELF
+    lldbPluginObjectFilePlaceholder
+    lldbPluginProcessUtility
     lldbRegister
     lldbTarget
-    lldbPluginDynamicLoaderPosixDYLD
-    lldbPluginObjectFilePlaceholder
-    lldbPluginObjectFileELF
-    lldbPluginProcessUtility
-    lldbPluginRegisterCore
   )

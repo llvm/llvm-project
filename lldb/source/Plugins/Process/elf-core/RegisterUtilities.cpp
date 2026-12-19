@@ -13,7 +13,6 @@
 #include "lldb/Register/LoongArch/Linux.h"
 #include "lldb/Register/PPC64/Linux.h"
 #include "lldb/Register/RISCV/Linux.h"
-#include "lldb/Register/RegisterValue.h"
 #include "lldb/Register/S390X/Linux.h"
 #include "lldb/Register/X86_64/Linux.h"
 #include "lldb/Utility/Status.h"
@@ -103,16 +102,4 @@ DataExtractor lldb_private::getRegset(llvm::ArrayRef<CoreNote> notes,
     if (const auto *note = find(*rule->CompatibleNote))
       return DataExtractor(note->data);
   return {};
-}
-
-bool lldb_private::ReadRegisterFromNote(const DataExtractor &note,
-                                        lldb::offset_t offset, uint32_t size,
-                                        const RegisterInfo &reg_info,
-                                        RegisterValue &value) {
-  const uint8_t *src = note.PeekData(offset, size);
-  if (!src)
-    return false;
-  Status error;
-  value.SetFromMemoryData(reg_info, src, size, lldb::eByteOrderLittle, error);
-  return error.Success();
 }

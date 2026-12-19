@@ -7,11 +7,31 @@
 //===----------------------------------------------------------------------===//
 
 #include "Plugins/Process/elf-core/RegisterUtilities.h"
+#include "Plugins/Process/elf-core/ELFCoreRegisterContext.h"
 #include "llvm/Testing/Support/Error.h"
 #include "gtest/gtest.h"
 
 using namespace lldb_private;
 using namespace llvm;
+
+TEST(RegisterUtilitiesTest, RetainsBorrowedCoreData) {
+  RegisterID id{5};
+  RegisterBufferID gp{9};
+  RegisterDescriptor reg{id, "r", "", 4, lldb::eEncodingUint, lldb::eFormatHex};
+  RegisterLayoutBuilder builder(cantFail(RegisterSchema::Create({reg})),
+                                lldb::eByteOrderLittle);
+  builder.AddBuffer(gp, 4);
+  builder.Map(id, gp, 0);
+  uint8_t bytes[] = {1, 2, 3, 4};
+  lldb_private::DataExtractor data(bytes, 4, lldb::eByteOrderLittle, 8);
+  ELFCoreRegisterContext context(cantFail(std::move(builder).Build()),
+                                 {{gp, data}});
+  bytes[0] = 0;
+  RegisterContext &values = context;
+  auto value = cantFail(values.ReadRegister(id));
+  EXPECT_EQ(value.GetAsUInt32(), 0x04030201u);
+  EXPECT_THAT_ERROR(values.WriteRegister(id, value), Failed());
+}
 
 TEST(RegisterUtilitiesTest, LinuxStatusExcludesFPValidAndPadding) {
   struct Case {
