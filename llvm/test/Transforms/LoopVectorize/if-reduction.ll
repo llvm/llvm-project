@@ -1782,6 +1782,175 @@ for.end:
   ret i32 %1
 }
 
+
+; Not a reduction: the select's false value is %v, a PHI from the loop body,
+; rather than the reduction PHI %rdx, so each iteration overwrites rdx.
+; Must not be vectorized as an add reduction.
+;
+; uint32_t rdx = 0;
+; for (i = 0; i < n; ++i) {
+;   uint32_t v = 5;
+;   if (a[i] > 10) v = b[i];
+;   rdx = (a[i] == 1) ? (rdx + k - v) : v;
+; }
+define i32 @cond_rdx_select_passes_other_phi(ptr noalias readonly %a, ptr noalias readonly align 4 dereferenceable(256) %b, i32 %k, i64 %n) {
+; CHECK-LABEL: define i32 @cond_rdx_select_passes_other_phi(
+; CHECK-SAME: ptr noalias readonly [[A:%.*]], ptr noalias readonly align 4 dereferenceable(256) [[B:%.*]], i32 [[K:%.*]], i64 [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[U:%.*]] = add i64 [[N]], -1
+; CHECK-NEXT:    [[OK:%.*]] = icmp ult i64 [[U]], 64
+; CHECK-NEXT:    br i1 [[OK]], label %[[SCALAR_PH:.*]], label %[[EXIT:.*]]
+; CHECK:       [[SCALAR_PH]]:
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[RDX:%.*]] = phi i32 [ [[RDX_NEXT:%.*]], %[[LATCH:.*]] ], [ 0, %[[SCALAR_PH]] ]
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[IV_NEXT:%.*]], %[[LATCH]] ], [ 0, %[[SCALAR_PH]] ]
+; CHECK-NEXT:    [[PA:%.*]] = getelementptr inbounds nuw i32, ptr [[A]], i64 [[IV]]
+; CHECK-NEXT:    [[AI:%.*]] = load i32, ptr [[PA]], align 4
+; CHECK-NEXT:    [[GT10:%.*]] = icmp sgt i32 [[AI]], 10
+; CHECK-NEXT:    br i1 [[GT10]], label %[[IF_THEN:.*]], label %[[LATCH]]
+; CHECK:       [[IF_THEN]]:
+; CHECK-NEXT:    [[PB:%.*]] = getelementptr inbounds nuw i32, ptr [[B]], i64 [[IV]]
+; CHECK-NEXT:    [[BI:%.*]] = load i32, ptr [[PB]], align 4
+; CHECK-NEXT:    br label %[[LATCH]]
+; CHECK:       [[LATCH]]:
+; CHECK-NEXT:    [[V:%.*]] = phi i32 [ [[BI]], %[[IF_THEN]] ], [ 5, %[[LOOP]] ]
+; CHECK-NEXT:    [[STEP:%.*]] = add i32 [[RDX]], [[K]]
+; CHECK-NEXT:    [[EQ1:%.*]] = icmp eq i32 [[AI]], 1
+; CHECK-NEXT:    [[DIFF:%.*]] = sub i32 [[STEP]], [[V]]
+; CHECK-NEXT:    [[RDX_NEXT]] = select i1 [[EQ1]], i32 [[DIFF]], i32 [[V]]
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT_LOOPEXIT:.*]], label %[[LOOP]]
+; CHECK:       [[EXIT_LOOPEXIT]]:
+; CHECK-NEXT:    [[RDX_NEXT_LCSSA:%.*]] = phi i32 [ [[RDX_NEXT]], %[[LATCH]] ]
+; CHECK-NEXT:    br label %[[EXIT]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[RES:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[RDX_NEXT_LCSSA]], %[[EXIT_LOOPEXIT]] ]
+; CHECK-NEXT:    ret i32 [[RES]]
+;
+entry:
+  %u = add i64 %n, -1
+  %ok = icmp ult i64 %u, 64
+  br i1 %ok, label %loop, label %exit
+
+loop:
+  %rdx = phi i32 [ %rdx.next, %latch ], [ 0, %entry ]
+  %iv = phi i64 [ %iv.next, %latch ], [ 0, %entry ]
+  %pa = getelementptr inbounds nuw i32, ptr %a, i64 %iv
+  %ai = load i32, ptr %pa, align 4
+  %gt10 = icmp sgt i32 %ai, 10
+  br i1 %gt10, label %if.then, label %latch
+
+if.then:
+  %pb = getelementptr inbounds nuw i32, ptr %b, i64 %iv
+  %bi = load i32, ptr %pb, align 4
+  br label %latch
+
+latch:
+  %v = phi i32 [ %bi, %if.then ], [ 5, %loop ]
+  %step = add i32 %rdx, %k
+  %eq1 = icmp eq i32 %ai, 1
+  %diff = sub i32 %step, %v
+  %rdx.next = select i1 %eq1, i32 %diff, i32 %v
+  %iv.next = add nuw nsw i64 %iv, 1
+  %done = icmp eq i64 %iv.next, %n
+  br i1 %done, label %exit, label %loop
+
+exit:
+  %res = phi i32 [ 0, %entry ], [ %rdx.next, %latch ]
+  ret i32 %res
+}
+
+; Not a reduction: the reduction PHI is the right-hand operand of the sub
+; (rdx = c ? b[i] - rdx : rdx).
+define i32 @cond_rdx_sub_phi_rhs(ptr noalias readonly %a, ptr noalias readonly %b, i64 %n) {
+; CHECK-LABEL: define i32 @cond_rdx_sub_phi_rhs(
+; CHECK-SAME: ptr noalias readonly [[A:%.*]], ptr noalias readonly [[B:%.*]], i64 [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[RDX:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[RDX_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[PA:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IV]]
+; CHECK-NEXT:    [[AI:%.*]] = load i32, ptr [[PA]], align 4
+; CHECK-NEXT:    [[PB:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IV]]
+; CHECK-NEXT:    [[BI:%.*]] = load i32, ptr [[PB]], align 4
+; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[AI]], 0
+; CHECK-NEXT:    [[SUB:%.*]] = sub i32 [[BI]], [[RDX]]
+; CHECK-NEXT:    [[RDX_NEXT]] = select i1 [[CMP]], i32 [[SUB]], i32 [[RDX]]
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[RDX_NEXT_LCSSA:%.*]] = phi i32 [ [[RDX_NEXT]], %[[LOOP]] ]
+; CHECK-NEXT:    ret i32 [[RDX_NEXT_LCSSA]]
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %rdx = phi i32 [ 0, %entry ], [ %rdx.next, %loop ]
+  %pa = getelementptr inbounds i32, ptr %a, i64 %iv
+  %ai = load i32, ptr %pa, align 4
+  %pb = getelementptr inbounds i32, ptr %b, i64 %iv
+  %bi = load i32, ptr %pb, align 4
+  %cmp = icmp sgt i32 %ai, 0
+  %sub = sub i32 %bi, %rdx
+  %rdx.next = select i1 %cmp, i32 %sub, i32 %rdx
+  %iv.next = add nuw nsw i64 %iv, 1
+  %done = icmp eq i64 %iv.next, %n
+  br i1 %done, label %exit, label %loop
+
+exit:
+  ret i32 %rdx.next
+}
+
+; The reduction PHI is the select's true value
+; (rdx = c ? rdx : rdx + b[i]). Not matched as a conditional reduction.
+define i32 @cond_rdx_phi_in_true_position(ptr noalias readonly %a, ptr noalias readonly %b, i64 %n) {
+; CHECK-LABEL: define i32 @cond_rdx_phi_in_true_position(
+; CHECK-SAME: ptr noalias readonly [[A:%.*]], ptr noalias readonly [[B:%.*]], i64 [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[RDX:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[RDX_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[PA:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IV]]
+; CHECK-NEXT:    [[AI:%.*]] = load i32, ptr [[PA]], align 4
+; CHECK-NEXT:    [[PB:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IV]]
+; CHECK-NEXT:    [[BI:%.*]] = load i32, ptr [[PB]], align 4
+; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[AI]], 0
+; CHECK-NEXT:    [[ADD:%.*]] = add i32 [[RDX]], [[BI]]
+; CHECK-NEXT:    [[RDX_NEXT]] = select i1 [[CMP]], i32 [[RDX]], i32 [[ADD]]
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[RDX_NEXT_LCSSA:%.*]] = phi i32 [ [[RDX_NEXT]], %[[LOOP]] ]
+; CHECK-NEXT:    ret i32 [[RDX_NEXT_LCSSA]]
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %rdx = phi i32 [ 0, %entry ], [ %rdx.next, %loop ]
+  %pa = getelementptr inbounds i32, ptr %a, i64 %iv
+  %ai = load i32, ptr %pa, align 4
+  %pb = getelementptr inbounds i32, ptr %b, i64 %iv
+  %bi = load i32, ptr %pb, align 4
+  %cmp = icmp sgt i32 %ai, 0
+  %add = add i32 %rdx, %bi
+  %rdx.next = select i1 %cmp, i32 %rdx, i32 %add
+  %iv.next = add nuw nsw i64 %iv, 1
+  %done = icmp eq i64 %iv.next, %n
+  br i1 %done, label %exit, label %loop
+
+exit:
+  ret i32 %rdx.next
+}
 ;.
 ; CHECK: [[LOOP0]] = distinct !{[[LOOP0]], [[META1:![0-9]+]], [[META2:![0-9]+]]}
 ; CHECK: [[META1]] = !{!"llvm.loop.isvectorized", i32 1}
