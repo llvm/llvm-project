@@ -3548,6 +3548,34 @@ static SDValue performBitcastCombine(SDNode *N,
   EVT VT = N->getValueType(0);
   EVT SrcVT = Src.getValueType();
 
+  // Wasm has no scalar bswap. Some engines recognize the expanded shifts,
+  // masks and ORs as a native byte swap, while others execute the full
+  // sequence. For an f64 result, a shuffle can leave the value in an FP
+  // register. For an i64 result, moving it back to an integer register can
+  // make the shuffle more expensive than a native byte swap.
+  if (DCI.isBeforeLegalize() && VT == MVT::f64 && SrcVT == MVT::i64 &&
+      Src.getOpcode() == ISD::BSWAP && Src.hasOneUse()) {
+    SDValue Input = Src.getOperand(0);
+    auto *LN = dyn_cast<LoadSDNode>(Input);
+    // Only loads from linear memory can fold into v128.load64_zero.
+    if (LN && ISD::isNormalLoad(LN) && LN->isSimple() &&
+        WebAssembly::isDefaultAddressSpace(LN->getAddressSpace()) &&
+        Input.hasOneUse()) {
+      SDValue V = DAG.getNode(ISD::SCALAR_TO_VECTOR, DL, MVT::v2i64, Input);
+      SDValue Ops[18];
+      Ops[0] = DAG.getBitcast(MVT::v16i8, V);
+      // Use an explicit zero operand to avoid a v128 local for undef.
+      Ops[1] = DAG.getConstant(0, DL, MVT::v16i8);
+      // Reverse both lanes so engines can match a vector byte reversal.
+      for (unsigned I = 0; I != 16; ++I)
+        Ops[I + 2] = DAG.getConstant(I ^ 7, DL, MVT::i32);
+      V = DAG.getNode(WebAssemblyISD::SHUFFLE, DL, MVT::v16i8, Ops);
+      return DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL, VT,
+                         DAG.getBitcast(MVT::v2f64, V),
+                         DAG.getConstant(0, DL, MVT::i32));
+    }
+  }
+
   if (!(DCI.isBeforeLegalize() && VT.isScalarInteger() &&
         SrcVT.isFixedLengthVectorOf(MVT::i1)))
     return SDValue();
