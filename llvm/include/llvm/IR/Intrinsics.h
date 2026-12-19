@@ -35,6 +35,7 @@ class LLVMContext;
 class Module;
 class raw_ostream;
 class Type;
+class GuardedIntrinsicInfo;
 
 /// This namespace contains an enum with a value for every intrinsic/builtin
 /// function known by LLVM. The enum values are returned by
@@ -299,6 +300,19 @@ LLVM_ABI bool hasStructReturnType(ID id);
 /// consumed and not a part of the returned ArrayRef.
 LLVM_ABI std::tuple<ArrayRef<IITDescriptor>, unsigned, bool>
 getIntrinsicInfoTableEntries(ID id, SmallVectorImpl<IITDescriptor> &T);
+
+/// IITDecoder is a class to guard `decodeConcreteTypes` so that it is only
+/// used by classes that are guaranteed to use the same encoding. For example,
+/// we know that GuardedIntrinsicInfo uses the same TableGen logic for its
+/// encodings.
+class IITDecoder {
+  friend class ::llvm::GuardedIntrinsicInfo;
+
+  /// Append the types in a sequence of concrete IIT type encodings to Types.
+  LLVM_ABI static void decodeConcreteTypes(LLVMContext &Context,
+                                           ArrayRef<unsigned char> Encoding,
+                                           SmallVectorImpl<Type *> &Types);
+};
 
 /// Returns true if \p FT is a valid function type for intrinsic \p ID. If
 /// `ID` is an overloaded intrinsic, the overload types are pushed into the
