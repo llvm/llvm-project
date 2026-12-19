@@ -816,6 +816,7 @@ private:
                                Stmt *S);
   void addFullExprCleanupMarker(TempDtorContext &Context,
                                 const ExprWithCleanups *CleanupExpr);
+  CFGBlock *createVABlock(const Type *type);
   CFGBlock *createScopeChangesHandlingBlock(LocalScope::const_iterator SrcPos,
                                             CFGBlock *SrcBlk,
                                             LocalScope::const_iterator DstPost,
@@ -1510,18 +1511,24 @@ bool CFGBuilder::alwaysAdd(const Stmt *stmt) {
   return true;
 }
 
-// FIXME: Add support for dependent-sized array types in C++?
-// Does it even make sense to build a CFG for an uninstantiated template?
-static const VariableArrayType *FindVA(const Type *t) {
-  while (const ArrayType *vt = dyn_cast<ArrayType>(t)) {
-    if (const VariableArrayType *vat = dyn_cast<VariableArrayType>(vt))
-      if (vat->getSizeExpr())
-        return vat;
-
-    t = vt->getElementType().getTypePtr();
+CFGBlock *CFGBuilder::createVABlock(const Type *type) {
+  CFGBlock *lastBlock = nullptr;
+  while (type) {
+    if (const auto *varArrayTy = dyn_cast<VariableArrayType>(type)) {
+      type = varArrayTy->getElementType().getTypePtr();
+      if (varArrayTy->getSizeExpr()) {
+        lastBlock = addStmt(varArrayTy->getSizeExpr());
+      }
+    } else if (const auto *arrayTy = dyn_cast<ArrayType>(type)) {
+      type = arrayTy->getElementType().getTypePtr();
+    } else if (const auto *pointerTy = type->getAs<clang::PointerType>()) {
+      type = pointerTy->getPointeeType().getTypePtr();
+    } else if (const auto *parenTy = dyn_cast<ParenType>(type)) {
+      type = parenTy->getInnerType().getTypePtr();
+    } else
+      break;
   }
-
-  return nullptr;
+  return lastBlock;
 }
 
 void CFGBuilder::consumeConstructionContext(
@@ -3112,10 +3119,8 @@ CFGBlock *CFGBuilder::VisitDeclSubExpr(DeclStmt *DS) {
     appendStmt(Block, DS);
 
     CFGBlock *LastBlock = Block;
-    for (const VariableArrayType *VA = FindVA(T); VA != nullptr;
-         VA = FindVA(VA->getElementType().getTypePtr())) {
-      if (CFGBlock *NewBlock = addStmt(VA->getSizeExpr()))
-        LastBlock = NewBlock;
+    if (auto block = createVABlock(T)) {
+      LastBlock = block;
     }
     return LastBlock;
   }
@@ -3207,13 +3212,8 @@ CFGBlock *CFGBuilder::VisitDeclSubExpr(DeclStmt *DS) {
     }
   }
 
-  // If the type of VD is a VLA, then we must process its size expressions.
-  // FIXME: This does not find the VLA if it is embedded in other types,
-  // like here: `int (*p_vla)[x];`
-  for (const VariableArrayType* VA = FindVA(VD->getType().getTypePtr());
-       VA != nullptr; VA = FindVA(VA->getElementType().getTypePtr())) {
-    if (CFGBlock *newBlock = addStmt(VA->getSizeExpr()))
-      LastBlock = newBlock;
+  if (auto block = createVABlock(VD->getType().getTypePtr())) {
+    LastBlock = block;
   }
 
   maybeAddScopeBeginForVarDecl(Block, VD, DS);
@@ -4479,9 +4479,9 @@ CFGBlock *CFGBuilder::VisitUnaryExprOrTypeTraitExpr(UnaryExprOrTypeTraitExpr *E,
   CFGBlock *lastBlock = Block;
 
   if (E->isArgumentType()) {
-    for (const VariableArrayType *VA =FindVA(E->getArgumentType().getTypePtr());
-         VA != nullptr; VA = FindVA(VA->getElementType().getTypePtr()))
-      lastBlock = addStmt(VA->getSizeExpr());
+    if (auto block = createVABlock(E->getArgumentType().getTypePtr())) {
+      lastBlock = block;
+    }
   }
   return lastBlock;
 }
