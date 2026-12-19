@@ -54,6 +54,7 @@ class DiagnosticsEngine;
 class LangOptions;
 class CodeGenOptions;
 class MacroBuilder;
+class OffloadArch;
 
 /// Contains information gathered from parsing the contents of TargetAttr.
 struct ParsedTargetAttr {
@@ -1424,6 +1425,13 @@ public:
   virtual bool isValidTuneCPUName(StringRef Name) const {
     return isValidCPUName(Name);
   }
+
+  /// Returns the OffloadArch selected for this target.
+  ///
+  /// \returns the selected OffloadArch, or OffloadArch::getUnused() if no
+  /// OffloadArch was selected, or if this target does not expose an OffloadArch
+  /// through this interface.
+  virtual OffloadArch getOffloadArch() const;
 
   virtual ParsedTargetAttr parseTargetAttr(StringRef Str) const;
 
