@@ -1,0 +1,104 @@
+## Check that --strip-debug preserves x86 SafeSEH handler references.
+## .sxdata contains raw COFF symbol-table indices, not relocations.
+## Removing the .debug$S updates the symbol section, _handler1 + 2
+## move up from 7 & 8 -> 5 & 6
+
+# RUN: yaml2obj %s -DSXDATA=0700000008000000 -o %t.o
+# RUN: llvm-objcopy --strip-debug %t.o %t.stripped.o
+# RUN: llvm-objdump --syms --full-contents %t.stripped.o | FileCheck %s
+
+# CHECK: [{{ *}}5]{{.*}} _handler1
+# CHECK-NEXT: [{{ *}}6]{{.*}} _handler2
+# CHECK: Contents of section .sxdata:
+# CHECK-NEXT: 0000 05000000 06000000
+
+## The section size must be a multiple of 4, as each entry is a 32-bit index.
+# RUN: yaml2obj %s -DSXDATA=0200000003 -o %t.size.o
+# RUN: not llvm-objcopy --strip-unneeded %t.size.o %t.size.out 2>&1 | \
+# RUN: FileCheck %s -DFILE=%t.size.o --check-prefix=SIZE
+# SIZE: error: '[[FILE]]': section '.sxdata' has invalid size
+
+## Index 9 is out of range of the symbol table
+# RUN: yaml2obj %s -DSXDATA=09000000 -o %t.range.o
+# RUN: not llvm-objcopy --strip-unneeded %t.range.o %t.range.out 2>&1 | \
+# RUN: FileCheck %s -DFILE=%t.range.o -DIDX=9 --check-prefix=INDEX
+
+## Index 5 exists, but is the auxiliary record for sxdata, not a primary symbol
+# RUN: yaml2obj %s -DSXDATA=05000000 -o %t.aux.o
+# RUN: not llvm-objcopy --strip-unneeded %t.aux.o %t.aux.out 2>&1 | \
+# RUN: FileCheck %s -DFILE=%t.aux.o -DIDX=5 --check-prefix=INDEX
+# INDEX: error: '[[FILE]]': .sxdata symbol index [[IDX]] is invalid
+
+--- !COFF
+header:
+  Machine: IMAGE_FILE_MACHINE_I386
+  Characteristics: []
+sections:
+  - Name: '.debug$S'
+    Characteristics: [ IMAGE_SCN_CNT_INITIALIZED_DATA, IMAGE_SCN_MEM_READ, IMAGE_SCN_MEM_DISCARDABLE ]
+    Alignment: 4
+    SectionData: '04000000'
+  - Name: .text
+    Characteristics: [ IMAGE_SCN_CNT_CODE, IMAGE_SCN_MEM_EXECUTE, IMAGE_SCN_MEM_READ ]
+    Alignment: 1
+    SectionData: 'C3C3'
+  - Name: .sxdata
+    Characteristics: [ IMAGE_SCN_LNK_INFO ]
+    Alignment: 4
+    SectionData: '[[SXDATA]]'
+symbols:
+  - Name: '.debug$S'
+    Value: 0
+    SectionNumber: 1
+    SimpleType: IMAGE_SYM_TYPE_NULL
+    ComplexType: IMAGE_SYM_DTYPE_NULL
+    StorageClass: IMAGE_SYM_CLASS_STATIC
+    SectionDefinition:
+      Length: 4
+      NumberOfRelocations: 0
+      NumberOfLinenumbers: 0
+      CheckSum: 0
+      Number: 1
+  - Name: .text
+    Value: 0
+    SectionNumber: 2
+    SimpleType: IMAGE_SYM_TYPE_NULL
+    ComplexType: IMAGE_SYM_DTYPE_NULL
+    StorageClass: IMAGE_SYM_CLASS_STATIC
+    SectionDefinition:
+      Length: 2
+      NumberOfRelocations: 0
+      NumberOfLinenumbers: 0
+      CheckSum: 0
+      Number: 2
+  - Name: .sxdata
+    Value: 0
+    SectionNumber: 3
+    SimpleType: IMAGE_SYM_TYPE_NULL
+    ComplexType: IMAGE_SYM_DTYPE_NULL
+    StorageClass: IMAGE_SYM_CLASS_STATIC
+    SectionDefinition:
+      Length: 8
+      NumberOfRelocations: 0
+      NumberOfLinenumbers: 0
+      CheckSum: 0
+      Number: 3
+  - Name: '@feat.00'
+    Value: 1
+    SectionNumber: -1
+    SimpleType: IMAGE_SYM_TYPE_NULL
+    ComplexType: IMAGE_SYM_DTYPE_NULL
+    StorageClass: IMAGE_SYM_CLASS_STATIC
+  - Name: _handler1
+    Value: 0
+    SectionNumber: 2
+    SimpleType: IMAGE_SYM_TYPE_NULL
+    ComplexType: IMAGE_SYM_DTYPE_FUNCTION
+    StorageClass: IMAGE_SYM_CLASS_EXTERNAL
+  - Name: _handler2
+    Value: 1
+    SectionNumber: 2
+    SimpleType: IMAGE_SYM_TYPE_NULL
+    ComplexType: IMAGE_SYM_DTYPE_FUNCTION
+    StorageClass: IMAGE_SYM_CLASS_STATIC
+...
