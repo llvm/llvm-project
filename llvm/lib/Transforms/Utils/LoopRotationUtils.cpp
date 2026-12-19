@@ -631,12 +631,14 @@ bool LoopRotate::rotateLoop(Loop *L, bool SimplifiedLatch) {
       auto Range = C->cloneDebugInfoFrom(Inst, NextDbgInsts.begin());
       RemapDbgRecordRange(M, Range, ValueMap,
                           RF_NoModuleLevelChanges | RF_IgnoreMissingLocals);
-      NextDbgInsts = DbgMarker::getEmptyDbgRecordRange();
       // Erase anything we've seen before.
       for (DbgVariableRecord &DVR : make_early_inc_range(filterDbgVars(Range)))
         if (DbgRecords.count(makeHash(&DVR)))
           DVR.eraseFromParent();
     }
+
+    NextDbgInsts =
+        (I != E) ? I->getDbgRecordRange() : DbgMarker::getEmptyDbgRecordRange();
 
     // Eagerly remap the operands of the instruction.
     RemapInstruction(C, ValueMap,
