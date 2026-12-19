@@ -10,7 +10,8 @@
 // This tool combines a host CIR module and its device CIR modules into a
 // single module marked as an offload container (carrying the
 // `cir.offload.container` unit attribute), and splits such a module back into
-// its nested modules.
+// its nested modules. Both can run in a single invocation, which keeps the
+// container in memory.
 //
 //===----------------------------------------------------------------------===//
 
@@ -209,30 +210,34 @@ static std::string getOutputBaseName(mlir::ModuleOp moduleOp, bool isHost,
   return baseName.str().str();
 }
 
-// Writes each nested module of the container to its own file. Modules that
-// would get the same name, e.g. devices that only differ in their arch, get
-// their index among those modules appended.
-static int splitInput(llvm::StringRef inputFileName,
-                      llvm::StringRef outputPrefix,
-                      mlir::MLIRContext &context) {
+static mlir::OwningOpRef<mlir::ModuleOp>
+parseContainer(mlir::MLIRContext &context, llvm::StringRef inputFileName) {
   mlir::OwningOpRef<mlir::ModuleOp> container =
       mlir::parseSourceFile<mlir::ModuleOp>(inputFileName,
                                             mlir::ParserConfig(&context));
   if (!container) {
     mlir::emitError(mlir::UnknownLoc::get(&context))
         << "failed to parse input file '" << inputFileName << "'";
-    return 1;
+    return {};
   }
   if (!(*container)->hasAttr(cir::CIRDialect::getOffloadContainerAttrName())) {
     mlir::emitError(container->getLoc(),
                     "expected input to be an offload container");
-    return 1;
+    return {};
   }
+  return container;
+}
 
+// Writes each nested module of the container to its own file. Modules that
+// would get the same name, e.g. devices that only differ in their arch, get
+// their index among those modules appended.
+static int splitContainer(mlir::ModuleOp container,
+                          llvm::StringRef inputFileName,
+                          llvm::StringRef outputPrefix) {
   // The container verifier guarantees the host module comes first.
   llvm::SmallVector<std::pair<mlir::ModuleOp, std::string>> outputs;
   llvm::StringMap<unsigned> numUses;
-  for (mlir::ModuleOp nestedModule : container->getOps<mlir::ModuleOp>()) {
+  for (mlir::ModuleOp nestedModule : container.getOps<mlir::ModuleOp>()) {
     std::string baseName = getOutputBaseName(nestedModule, outputs.empty(),
                                              inputFileName, outputPrefix);
     ++numUses[baseName];
@@ -279,8 +284,8 @@ int main(int argc, char **argv) {
   context.loadDialect<cir::CIRDialect>();
   mlir::Location unknownLoc = mlir::UnknownLoc::get(&context);
 
-  if (Opts.combine == Opts.split) {
-    mlir::emitError(unknownLoc, "expected exactly one of -combine or -split");
+  if (!Opts.combine && !Opts.split) {
+    mlir::emitError(unknownLoc, "expected -combine or -split");
     return 1;
   }
   if (InputFileNames.empty()) {
@@ -288,22 +293,27 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  if (Opts.split) {
-    if (InputFileNames.size() != 1) {
-      mlir::emitError(unknownLoc, "split mode expects exactly one input");
-      return 1;
-    }
-    return splitInput(InputFileNames.front(), Opts.o, context);
+  if (!Opts.combine && InputFileNames.size() != 1) {
+    mlir::emitError(unknownLoc, "split mode expects exactly one input");
+    return 1;
+  }
+  // The default names could overwrite the inputs.
+  if (Opts.combine && Opts.split && Opts.o.empty()) {
+    mlir::emitError(unknownLoc, "-combine with -split requires -o");
+    return 1;
   }
 
   mlir::OwningOpRef<mlir::ModuleOp> container =
-      combineInputs(context, InputFileNames);
+      Opts.combine ? combineInputs(context, InputFileNames)
+                   : parseContainer(context, InputFileNames.front());
   if (!container)
     return 1;
-  if (mlir::failed(mlir::verify(*container))) {
+  if (Opts.combine && mlir::failed(mlir::verify(*container))) {
     mlir::emitError(container->getLoc(), "failed to verify combined module");
     return 1;
   }
 
+  if (Opts.split)
+    return splitContainer(*container, InputFileNames.front(), Opts.o);
   return writeModuleToOutput(*container, Opts.o.empty() ? "-" : Opts.o);
 }
