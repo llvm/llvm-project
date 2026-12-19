@@ -48,10 +48,7 @@ public:
 
   bool WriteAllRegisterValues(const lldb::DataBufferSP &data_sp) override;
 
-  bool ReadAllRegisterValues(RegisterCheckpoint &reg_checkpoint) override;
-
-  bool
-  WriteAllRegisterValues(const RegisterCheckpoint &reg_checkpoint) override;
+  llvm::Expected<RegisterCheckpoint> SaveCheckpoint() override;
 
   bool RegisterWriteCausesReconfigure(const llvm::StringRef name) override;
 
@@ -105,6 +102,13 @@ protected:
   bool m_gpacket_cached;
 
 private:
+  // A per-register read can leave holes in the saved image. Never restore
+  // uninitialized bytes for a register the server could not supply.
+  bool ReadRegisterImage(lldb::WritableDataBufferSP &data,
+                         std::vector<RegisterID> &unavailable);
+  bool WriteRegisterImage(const lldb::DataBufferSP &data,
+                          llvm::ArrayRef<RegisterID> unavailable);
+
   LazyBool GetRegisterValidState(uint32_t reg) const;
   void SetAllRegistersValidState(LazyBool valid);
   void SetRegisterIsValidState(const RegisterDescriptor *reg_info,

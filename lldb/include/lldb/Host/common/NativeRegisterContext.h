@@ -82,6 +82,8 @@ public:
   virtual Status WriteRegister(const RegisterInfo *reg_info,
                                const RegisterValue &reg_value);
 
+  llvm::Expected<RegisterCheckpoint> SaveCheckpoint() override;
+
   virtual Status ReadAllRegisterValues(lldb::WritableDataBufferSP &data_sp) = 0;
 
   virtual Status WriteAllRegisterValues(const lldb::DataBufferSP &data_sp) = 0;

@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "lldb/Host/common/NativeRegisterContext.h"
+#include "lldb/Utility/DataBuffer.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Register/RegisterValue.h"
 
@@ -593,3 +594,21 @@ Status NativeRegisterContext::WriteRegister(const RegisterInfo *info, const Regi
 }
 
 uint32_t NativeRegisterContext::GetUserRegisterCount() const { return GetSchemaOrEmpty()->GetUserRegisters().size(); }
+
+llvm::Expected<RegisterCheckpoint> NativeRegisterContext::SaveCheckpoint() {
+  WritableDataBufferSP data;
+  if (auto error = ReadAllRegisterValues(data); error.Fail())
+    return error.ToError();
+
+  auto description = GetSchema();
+
+  return CreateCheckpoint(
+      [this, data = std::move(data), description]() -> llvm::Error {
+        auto &context = *this;
+        if (context.GetSchema() != description)
+          return llvm::createStringError(
+              "native register configuration changed since checkpoint");
+
+        return context.WriteAllRegisterValues(data).ToError();
+      });
+}

@@ -111,3 +111,33 @@ class TestGdbRemoteRegisterState(gdbremote_testcase.GdbRemoteTestCaseBase):
         self.build()
         self.set_inferior_startup_launch()
         self.grp_register_save_restore_works(USE_THREAD_SUFFIX)
+
+    @llgs_test
+    @requireThreadSupport
+    def test_failed_restore_keeps_save_id(self):
+        self.build()
+        self.set_inferior_startup_launch()
+        _, threads = self.launch_with_threads(2)
+        owner, other = threads[:2]
+        self.reset_test_sequence()
+        self.add_thread_suffix_request_packets()
+        self.add_QSaveRegisterState_packets(owner)
+        ok, save_id = self.parse_QSaveRegisterState_response(
+            self.expect_gdbremote_sequence()
+        )
+        self.assertTrue(ok)
+
+        def reject(tid):
+            self.test_sequence.add_log_lines(
+                [
+                    f"read packet: $QRestoreRegisterState:{save_id};thread:{tid:x}#00",
+                    "send packet: $E77#00",
+                ],
+                True,
+            )
+
+        self.reset_test_sequence()
+        reject(other)
+        self.add_QRestoreRegisterState_packets(save_id, owner)
+        reject(owner)
+        self.expect_gdbremote_sequence()

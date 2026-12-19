@@ -472,14 +472,27 @@ lldb::ByteOrder ThreadRegisterContext::GetByteOrder() {
   return byte_order;
 }
 
-bool ThreadRegisterContext::ReadAllRegisterValues(
-    lldb_private::RegisterCheckpoint &reg_checkpoint) {
-  return ReadAllRegisterValues(reg_checkpoint.GetData());
-}
+llvm::Expected<RegisterCheckpoint> ThreadRegisterContext::SaveCheckpoint() {
+  WritableDataBufferSP data;
+  if (!ReadAllRegisterValues(data))
+    return llvm::createStringError("could not capture register state");
 
-bool ThreadRegisterContext::WriteAllRegisterValues(
-    const lldb_private::RegisterCheckpoint &reg_checkpoint) {
-  return WriteAllRegisterValues(reg_checkpoint.GetData());
+  auto description = GetSchema();
+
+  return CreateCheckpoint(
+      [source =
+           std::static_pointer_cast<ThreadRegisterContext>(shared_from_this()),
+       data = std::move(data), description]() -> llvm::Error {
+        auto &context = *source;
+        if (context.GetSchema() != description)
+          return llvm::createStringError(
+              "register configuration changed since checkpoint");
+
+        if (!context.WriteAllRegisterValues(data))
+          return llvm::createStringError("could not restore register state");
+
+        return llvm::Error::success();
+      });
 }
 
 TargetSP ThreadRegisterContext::CalculateTarget() {

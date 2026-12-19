@@ -14,6 +14,7 @@
 #ifndef LLDB_REGISTER_REGISTERCONTEXT_H
 #define LLDB_REGISTER_REGISTERCONTEXT_H
 
+#include "lldb/Register/RegisterCheckpoint.h"
 #include "lldb/Register/RegisterSchema.h"
 #include "lldb/Register/RegisterValue.h"
 
@@ -67,6 +68,38 @@ public:
   /// Discard cached state so subsequent reads reacquire it. The default
   /// implementation has no cache to invalidate.
   virtual void InvalidateAllRegisters() {}
+
+  virtual llvm::Expected<RegisterCheckpoint> SaveCheckpoint() {
+    return llvm::createStringError("register checkpoints are unavailable");
+  }
+
+  bool OwnsCheckpoint(const RegisterCheckpoint &checkpoint) const {
+    auto owner = checkpoint.m_owner.lock();
+    return owner && owner == m_identity && checkpoint.m_restore;
+  }
+
+  /// Only the capturing context can invoke a restore. A successful restore
+  /// consumes the checkpoint. Failed restores may be retried by the caller.
+  llvm::Error RestoreCheckpoint(RegisterCheckpoint &checkpoint) {
+    if (!OwnsCheckpoint(checkpoint))
+      return llvm::createStringError("invalid or foreign register checkpoint");
+    if (auto error = checkpoint.m_restore())
+      return error;
+    checkpoint.m_restore = nullptr;
+    return llvm::Error::success();
+  }
+
+protected:
+  RegisterCheckpoint
+  CreateCheckpoint(llvm::unique_function<llvm::Error()> restore) {
+    if (!m_identity)
+      m_identity = std::make_shared<char>();
+    return RegisterCheckpoint(m_identity, std::move(restore));
+  }
+
+private:
+  // Allocate an identity only for backends that actually save registers.
+  std::shared_ptr<const void> m_identity;
 };
 } // namespace lldb_private
 #endif

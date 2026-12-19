@@ -30,6 +30,13 @@ public:
     return Error::success();
   }
   void InvalidateAllRegisters() override {}
+  Expected<RegisterCheckpoint> SaveCheckpoint() override {
+    return CreateCheckpoint([this, saved = schema, image = value]() -> Error {
+      schema = saved;
+      value = image;
+      return Error::success();
+    });
+  }
 
 private:
   RegisterSchema::SP schema;
@@ -49,4 +56,46 @@ TEST(RegisterContextTest, UnavailableMetadataCanBeEnumerated) {
   EXPECT_TRUE(empty->GetGroups().empty());
   EXPECT_THAT_EXPECTED(
       context.ResolveRegisterNumber(lldb::eRegisterKindDWARF, 0), Failed());
+}
+
+TEST(RegisterContextTest, RestoreOwnerAndConfiguration) {
+  TestContext context, other;
+  auto checkpoint = cantFail(context.SaveCheckpoint());
+  auto original = context.GetSchema();
+  context.SetWidth(8);
+  cantFail(context.WriteRegister(RegisterID{0}, RegisterValue(uint64_t(80))));
+  EXPECT_EQ(original->GetRegisters().front().byte_size, 4u);
+  EXPECT_EQ(context.GetSchema()->GetRegisters().front().byte_size, 8u);
+  EXPECT_THAT_ERROR(other.RestoreCheckpoint(checkpoint), Failed());
+  EXPECT_THAT_ERROR(context.RestoreCheckpoint(checkpoint), Succeeded());
+  EXPECT_EQ(context.GetSchema(), original);
+  EXPECT_EQ(cantFail(context.ReadRegister(RegisterID{0})).GetAsUInt32(), 17u);
+  EXPECT_THAT_ERROR(context.RestoreCheckpoint(checkpoint), Failed());
+}
+
+TEST(RegisterContextTest, ExpiredOwner) {
+  auto checkpoint = cantFail(TestContext().SaveCheckpoint());
+  TestContext replacement;
+  EXPECT_THAT_ERROR(replacement.RestoreCheckpoint(checkpoint), Failed());
+}
+
+TEST(RegisterContextTest, FailedRestoreCanBeRetriedByOwner) {
+  struct Backend : TestContext {
+    unsigned attempts = 0;
+    Expected<RegisterCheckpoint> SaveCheckpoint() override {
+      return CreateCheckpoint([this]() -> Error {
+        if (++attempts == 1)
+          return createStringError("temporarily unavailable");
+        return Error::success();
+      });
+    }
+  };
+  Backend owner, other;
+  auto saved = cantFail(owner.SaveCheckpoint());
+  EXPECT_FALSE(other.OwnsCheckpoint(saved));
+  EXPECT_THAT_ERROR(owner.RestoreCheckpoint(saved), Failed());
+  EXPECT_TRUE(owner.OwnsCheckpoint(saved));
+  EXPECT_THAT_ERROR(owner.RestoreCheckpoint(saved), Succeeded());
+  EXPECT_FALSE(owner.OwnsCheckpoint(saved));
+  EXPECT_EQ(owner.attempts, 2u);
 }

@@ -317,55 +317,99 @@ bool GDBRemoteRegisterContext::SetPrimordialRegister(
        reg_info->byte_size});
 }
 
-bool GDBRemoteRegisterContext::ReadAllRegisterValues(
-    RegisterCheckpoint &reg_checkpoint) {
-  ExecutionContext exe_ctx(CalculateThread());
-
-  Process *process = exe_ctx.GetProcessPtr();
-  Thread *thread = exe_ctx.GetThreadPtr();
-  if (process == nullptr || thread == nullptr)
-    return false;
-
-  GDBRemoteCommunicationClient &gdb_comm(
-      ((ProcessGDBRemote *)process)->GetGDBRemote());
+llvm::Expected<RegisterCheckpoint> GDBRemoteRegisterContext::SaveCheckpoint() {
+  auto process = std::static_pointer_cast<ProcessGDBRemote>(CalculateProcess());
+  if (!process)
+    return llvm::createStringError("process is unavailable");
 
   uint32_t save_id = 0;
-  if (gdb_comm.SaveRegisterState(thread->GetProtocolID(), save_id)) {
-    reg_checkpoint.SetID(save_id);
-    reg_checkpoint.GetData().reset();
-    return true;
-  } else {
-    reg_checkpoint.SetID(0); // Invalid save ID is zero
-    return ReadAllRegisterValues(reg_checkpoint.GetData());
+  if (!process->GetGDBRemote().SaveRegisterState(m_thread.GetProtocolID(),
+                                                 save_id)) {
+    WritableDataBufferSP data;
+    std::vector<RegisterID> unavailable;
+    if (!ReadRegisterImage(data, unavailable))
+      return llvm::createStringError(
+          "could not capture remote register values");
+
+    auto layout = m_register_layout_sp;
+    auto description = GetSchema();
+    std::vector<std::pair<RegisterID, RegisterValue>> controls;
+
+    for (const auto &reg : layout->GetSchema()->GetRegisters()) {
+      if (!RegisterWriteCausesReconfigure(reg.name) ||
+          llvm::is_contained(unavailable, reg.id))
+        continue;
+
+      auto value = layout->Read(
+          reg.id,
+          {{RegisterImageBuffer, {data->GetBytes(), data->GetByteSize()}}});
+      if (value)
+        controls.emplace_back(reg.id, std::move(*value));
+      else
+        llvm::consumeError(value.takeError());
+    }
+
+    return CreateCheckpoint(
+        [source = std::static_pointer_cast<GDBRemoteRegisterContext>(
+             shared_from_this()),
+         data = std::move(data), layout, description,
+         unavailable = std::move(unavailable),
+         controls = std::move(controls)]() -> llvm::Error {
+          auto &context = *source;
+          if (!layout->HasSameStorage(*context.m_register_layout_sp))
+            for (const auto &[id, value] : controls)
+              if (auto error = context.WriteRegister(id, value))
+                return error;
+
+          if (!layout->HasSameStorage(*context.m_register_layout_sp))
+            return llvm::createStringError(
+                "remote register format changed since checkpoint");
+
+          if (!context.WriteRegisterImage(data, unavailable))
+            return llvm::createStringError(
+                "could not restore remote register values");
+
+          context.SetRegisterSchema(description);
+
+          return llvm::Error::success();
+        });
   }
-}
 
-bool GDBRemoteRegisterContext::WriteAllRegisterValues(
-    const RegisterCheckpoint &reg_checkpoint) {
-  uint32_t save_id = reg_checkpoint.GetID();
-  if (save_id != 0) {
-    ExecutionContext exe_ctx(CalculateThread());
+  auto layout = m_register_layout_sp;
+  auto description = GetSchema();
 
-    Process *process = exe_ctx.GetProcessPtr();
-    Thread *thread = exe_ctx.GetThreadPtr();
-    if (process == nullptr || thread == nullptr)
-      return false;
+  return CreateCheckpoint(
+      [source = std::static_pointer_cast<GDBRemoteRegisterContext>(
+           shared_from_this()),
+       save_id, layout, description]() -> llvm::Error {
+        auto &context = *source;
+        auto process = std::static_pointer_cast<ProcessGDBRemote>(
+            context.CalculateProcess());
+        if (!process || !process->GetGDBRemote().RestoreRegisterState(
+                            context.m_thread.GetProtocolID(), save_id))
+          return llvm::createStringError(
+              "could not restore remote register state");
 
-    GDBRemoteCommunicationClient &gdb_comm(
-        ((ProcessGDBRemote *)process)->GetGDBRemote());
+        process->BumpRegisterID();
+        context.m_register_layout_sp = layout;
+        context.SetRegisterSchema(description);
+        context.m_reg_valid.resize(layout->GetSchema()->GetRegisters().size());
+        context.m_reg_data.SetData(std::make_shared<DataBufferHeap>(
+            layout->GetBufferSize(RegisterImageBuffer), 0));
+        context.InvalidateAllRegisters();
 
-    if (!gdb_comm.RestoreRegisterState(m_thread.GetProtocolID(), save_id))
-      return false;
-    process->BumpRegisterID();
-    InvalidateAllRegisters();
-    return true;
-  } else {
-    return WriteAllRegisterValues(reg_checkpoint.GetData());
-  }
+        return llvm::Error::success();
+      });
 }
 
 bool GDBRemoteRegisterContext::ReadAllRegisterValues(
     lldb::WritableDataBufferSP &data_sp) {
+  std::vector<RegisterID> unavailable;
+  return ReadRegisterImage(data_sp, unavailable);
+}
+
+bool GDBRemoteRegisterContext::ReadRegisterImage(
+    lldb::WritableDataBufferSP &data_sp, std::vector<RegisterID> &unavailable) {
   ExecutionContext exe_ctx(CalculateThread());
 
   Process *process = exe_ctx.GetProcessPtr();
@@ -392,15 +436,20 @@ bool GDBRemoteRegisterContext::ReadAllRegisterValues(
       }
     }
 
-    // Each successful read populates the corresponding bytes in m_reg_data.
+    bool captured = false;
     auto layout = m_register_layout_sp;
     for (const auto &reg : layout->GetSchema()->GetRegisters()) {
       if (!reg.value_registers.empty())
         continue;
-      ReadRegisterBytes(*layout, reg.id);
+      if (ReadRegisterBytes(*layout, reg.id))
+        captured = true;
+      else
+        unavailable.push_back(reg.id);
       if (layout != m_register_layout_sp)
         return false;
     }
+    if (!captured)
+      return false;
     data_sp = std::make_shared<DataBufferHeap>(
         m_reg_data.GetDataStart(),
         m_register_layout_sp->GetBufferSize(RegisterImageBuffer));
@@ -429,6 +478,11 @@ bool GDBRemoteRegisterContext::ReadAllRegisterValues(
 
 bool GDBRemoteRegisterContext::WriteAllRegisterValues(
     const lldb::DataBufferSP &data_sp) {
+  return WriteRegisterImage(data_sp, {});
+}
+
+bool GDBRemoteRegisterContext::WriteRegisterImage(
+    const lldb::DataBufferSP &data_sp, llvm::ArrayRef<RegisterID> unavailable) {
   if (!data_sp || data_sp->GetBytes() == nullptr || data_sp->GetByteSize() == 0)
     return false;
 
@@ -447,165 +501,83 @@ bool GDBRemoteRegisterContext::WriteAllRegisterValues(
 
   GDBRemoteClientBase::Lock lock(gdb_comm);
   if (lock) {
-    // The data_sp contains the G response packet.
-    if (use_g_packet) {
-      if (gdb_comm.WriteAllRegisters(
-              m_thread.GetProtocolID(),
-              {data_sp->GetBytes(), size_t(data_sp->GetByteSize())})) {
-        process->BumpRegisterID();
-        InvalidateAllRegisters();
-        return true;
-      }
-
-      uint32_t num_restored = 0;
-      // We need to manually go through all of the registers and restore them
-      // manually
-      DataExtractor restore_data(data_sp, m_reg_data.GetByteOrder(),
-                                 m_reg_data.GetAddressByteSize());
-
-      const RegisterDescriptor *reg_info;
-
-      // The g packet contents may either include the slice registers
-      // (registers defined in terms of other registers, e.g. eax is a subset
-      // of rax) or not.  The slice registers should NOT be in the g packet,
-      // but some implementations may incorrectly include them.
-      //
-      // If the slice registers are included in the packet, we must step over
-      // the slice registers when parsing the packet -- relying on the
-      // RegisterDescriptor byte_offset field would be incorrect. If the slice
-      // registers are not included, then using the byte_offset values into the
-      // data buffer is the best way to find individual register values.
-
-      uint64_t size_including_slice_registers = 0;
-      uint64_t size_not_including_slice_registers = 0;
-      uint64_t size_by_highest_offset = 0;
-
-      for (uint32_t reg_idx = 0;
-           (reg_info = GetSchema()->GetRegisterAtIndex(reg_idx)) != nullptr;
-           ++reg_idx) {
-        size_including_slice_registers += reg_info->byte_size;
-        if (reg_info->value_registers.empty())
-          size_not_including_slice_registers += reg_info->byte_size;
-        uint64_t offset =
-            GetRegisterImageOffset(*m_register_layout_sp, reg_info->id);
-        if (offset != LLDB_INVALID_INDEX32)
-          size_by_highest_offset =
-              std::max(size_by_highest_offset, offset + reg_info->byte_size);
-      }
-
-      bool use_byte_offset_into_buffer;
-      if (size_by_highest_offset == restore_data.GetByteSize()) {
-        // The size of the packet agrees with the highest offset: + size in the
-        // register file
-        use_byte_offset_into_buffer = true;
-      } else if (size_not_including_slice_registers ==
-                 restore_data.GetByteSize()) {
-        // The size of the packet is the same as concatenating all of the
-        // registers sequentially, skipping the slice registers
-        use_byte_offset_into_buffer = true;
-      } else if (size_including_slice_registers == restore_data.GetByteSize()) {
-        // The slice registers are present in the packet (when they shouldn't
-        // be). Don't try to use the RegisterDescriptor byte_offset into the
-        // restore_data, it will point to the wrong place.
-        use_byte_offset_into_buffer = false;
-      } else {
-        // None of our expected sizes match the actual g packet data we're
-        // looking at. The most conservative approach here is to use the
-        // running total byte offset.
-        use_byte_offset_into_buffer = false;
-      }
-
-      // In case our register definitions don't include the correct offsets,
-      // keep track of the size of each reg & compute offset based on that.
-      uint32_t running_byte_offset = 0;
-      for (uint32_t reg_idx = 0;
-           (reg_info = GetSchema()->GetRegisterAtIndex(reg_idx)) != nullptr;
-           ++reg_idx, running_byte_offset += reg_info->byte_size) {
-        // Skip composite aka slice registers (e.g. eax is a slice of rax).
-        if (!reg_info->value_registers.empty())
-          continue;
-
-        const uint32_t reg =
-            *m_register_layout_sp->GetSchema()->GetIndex(reg_info->id);
-
-        uint32_t register_offset;
-        if (use_byte_offset_into_buffer) {
-          register_offset =
-              GetRegisterImageOffset(*m_register_layout_sp, reg_info->id);
-        } else {
-          register_offset = running_byte_offset;
-        }
-
-        const uint32_t reg_byte_size = reg_info->byte_size;
-
-        const uint8_t *restore_src =
-            restore_data.PeekData(register_offset, reg_byte_size);
-        if (restore_src) {
-          SetRegisterIsUnfetched(reg);
-          if (gdb_comm.WriteRegister(
-                  m_thread.GetProtocolID(),
-                  reg_info->numbers[eRegisterKindProcessPlugin],
-                  {restore_src, reg_byte_size}))
-            ++num_restored;
-        }
-      }
-      if (num_restored > 0) {
-        process->BumpRegisterID();
-        InvalidateAllRegisters();
-      }
-      return num_restored > 0;
-    } else {
-      // For the use_g_packet == false case, we're going to write each register
-      // individually.  The data buffer is binary data in this case, instead of
-      // ascii characters.
-
-      // The buffer is only valid for the register layout it was saved with.
-      if (data_sp->GetByteSize() !=
-          m_register_layout_sp->GetBufferSize(RegisterImageBuffer))
-        return false;
-
-      bool arm64_debugserver = false;
-      if (m_thread.GetProcess().get()) {
-        const ArchSpec &arch =
-            m_thread.GetProcess()->GetTarget().GetArchitecture();
-        if (arch.IsValid() && (arch.GetMachine() == llvm::Triple::aarch64 ||
-                               arch.GetMachine() == llvm::Triple::aarch64_32) &&
-            arch.GetTriple().getVendor() == llvm::Triple::Apple &&
-            arch.GetTriple().getOS() == llvm::Triple::IOS) {
-          arm64_debugserver = true;
-        }
-      }
-      uint32_t num_restored = 0;
-      const RegisterDescriptor *reg_info;
-      for (uint32_t i = 0;
-           (reg_info = GetSchema()->GetRegisterAtIndex(i)) != nullptr; i++) {
-        if (!reg_info->value_registers.empty()) // skip registers that are
-                                                // slices of real registers
-          continue;
-        // Skip the fpsr and fpcr floating point status/control register
-        // writing to work around a bug in an older version of debugserver that
-        // would lead to register context corruption when writing fpsr/fpcr.
-        if (arm64_debugserver &&
-            (strcmp(reg_info->name.c_str(), "fpsr") == 0 ||
-             strcmp(reg_info->name.c_str(), "fpcr") == 0)) {
-          continue;
-        }
-
-        SetRegisterIsUnfetched(reg_info);
-        if (gdb_comm.WriteRegister(
-                m_thread.GetProtocolID(),
-                reg_info->numbers[eRegisterKindProcessPlugin],
-                {data_sp->GetBytes() + GetRegisterImageOffset(
-                                           *m_register_layout_sp, reg_info->id),
-                 reg_info->byte_size}))
-          ++num_restored;
-      }
-      if (num_restored > 0) {
-        process->BumpRegisterID();
-        InvalidateAllRegisters();
-      }
-      return num_restored > 0;
+    // An image with holes must be restored one register at a time. A bulk
+    // write would overwrite values that were unavailable during capture.
+    const auto layout = m_register_layout_sp;
+    const bool bulk = use_g_packet && unavailable.empty();
+    if (bulk && gdb_comm.WriteAllRegisters(
+                    m_thread.GetProtocolID(),
+                    {data_sp->GetBytes(), size_t(data_sp->GetByteSize())})) {
+      process->BumpRegisterID();
+      InvalidateAllRegisters();
+      return true;
     }
+
+    const auto registers = layout->GetSchema()->GetRegisters();
+    const auto size = data_sp->GetByteSize();
+    // A few stubs include slices in g. Others concatenate just the primary
+    // registers, omitting the padding described by qRegisterInfo.
+    enum class Packing { Layout, Primaries, All };
+    Packing packing = Packing::Layout;
+    if (size != layout->GetBufferSize(RegisterImageBuffer)) {
+      if (!bulk)
+        return false;
+      uint64_t all = 0, primary = 0;
+      for (const auto &reg : registers) {
+        all += reg.byte_size;
+        if (reg.value_registers.empty())
+          primary += reg.byte_size;
+      }
+      if (size == primary)
+        packing = Packing::Primaries;
+      else if (size == all)
+        packing = Packing::All;
+      else
+        return false;
+    }
+
+    // Older iOS debugservers corrupt the register context on individual
+    // writes to fpsr and fpcr. Preserve the existing workaround.
+    const auto &arch = process->GetTarget().GetArchitecture();
+    const bool skip_fp_controls =
+        !use_g_packet &&
+        (arch.GetMachine() == llvm::Triple::aarch64 ||
+         arch.GetMachine() == llvm::Triple::aarch64_32) &&
+        arch.GetTriple().getVendor() == llvm::Triple::Apple &&
+        arch.GetTriple().getOS() == llvm::Triple::IOS;
+
+    size_t next = 0;
+    bool wrote = false, complete = true;
+    for (const auto &reg : registers) {
+      const size_t offset = packing == Packing::Layout
+                                ? GetRegisterImageOffset(*layout, reg.id)
+                                : next;
+      if (packing == Packing::All || reg.value_registers.empty())
+        next += reg.byte_size;
+      if (!reg.value_registers.empty() ||
+          llvm::is_contained(unavailable, reg.id) ||
+          (skip_fp_controls && (reg.name == "fpsr" || reg.name == "fpcr")))
+        continue;
+
+      if (offset > size || reg.byte_size > size - offset) {
+        complete = false;
+        continue;
+      }
+      SetRegisterIsUnfetched(&reg);
+      if (gdb_comm.WriteRegister(m_thread.GetProtocolID(),
+                                 reg.numbers[eRegisterKindProcessPlugin],
+                                 {data_sp->GetBytes() + offset, reg.byte_size}))
+        wrote = true;
+      else
+        complete = false;
+    }
+    // A partial write invalidates cached values too, but the checkpoint
+    // remains live so that its owner can retry.
+    if (wrote) {
+      process->BumpRegisterID();
+      InvalidateAllRegisters();
+    }
+    return wrote && complete;
   } else {
     Log *log(GetLog(GDBRLog::Thread | GDBRLog::Packets));
     if (log) {

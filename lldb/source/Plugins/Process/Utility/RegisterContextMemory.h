@@ -40,6 +40,7 @@ public:
   WriteRegister(lldb_private::RegisterID id,
                 const lldb_private::RegisterValue &reg_value) override;
 
+  llvm::Expected<lldb_private::RegisterCheckpoint> SaveCheckpoint() override;
 
   bool ReadAllRegisterValues(lldb::WritableDataBufferSP &data_sp) override;
 
