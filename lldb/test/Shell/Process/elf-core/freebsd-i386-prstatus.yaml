@@ -1,0 +1,34 @@
+## FreeBSD ILP32 has a 28-byte status prefix. The three segment
+## registers precede edi and the trap fields precede eip.
+# RUN: yaml2obj %s -o %t
+# RUN: %lldb -b -c %t -o "thread list" -o "register read edi eax eip esp" | FileCheck %s
+# CHECK: thread #1: tid = 991
+# CHECK: edi = 0x12340003
+# CHECK-NEXT: eax = 0x1234000a
+# CHECK-NEXT: eip = 0x1234000d
+# CHECK-NEXT: esp = 0x12340010
+
+## Keep the advertised sizes but truncate the mandatory register image.
+# RUN: yaml2obj -DGPRS=78563412 %s -o %t.short
+# RUN: not %lldb -b -c %t.short -o "thread list" 2>&1 | FileCheck %s --check-prefix=SHORT
+# SHORT: invalid FreeBSD NT_PRSTATUS register size
+
+--- !ELF
+FileHeader:
+  Class: ELFCLASS32
+  Data: ELFDATA2LSB
+  OSABI: ELFOSABI_FREEBSD
+  Type: ET_CORE
+  Machine: EM_386
+ProgramHeaders:
+  - Type: PT_NOTE
+    FirstSec: .note
+    LastSec: .note
+Sections:
+  - Name: .note
+    Type: SHT_NOTE
+    Notes:
+      - Name: FreeBSD
+        Type: NT_PRSTATUS
+        Desc: "01000000680000004c0000000000000060e316000b000000df030000[[GPRS=000034120100341202003412030034120400341205003412060034120700341208003412090034120a0034120b0034120c0034120d0034120e0034120f003412100034121100341212003412]]"
+...

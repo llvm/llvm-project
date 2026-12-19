@@ -669,28 +669,30 @@ lldb::addr_t ProcessElfCore::GetImageInfoAddress() {
 }
 
 // Parse a FreeBSD NT_PRSTATUS note - see FreeBSD sys/procfs.h for details.
-static void ParseFreeBSDPrStatus(ThreadData &thread_data,
-                                 const DataExtractor &data, bool lp64) {
+llvm::Error ThreadData::ParseFreeBSDPrStatus(const DataExtractor &data) {
+  const uint32_t word = data.GetAddressByteSize();
+  const uint32_t prefix = word == 8 ? 48 : 28;
+  if ((word != 4 && word != 8) || data.GetByteSize() < prefix)
+    return llvm::createStringError("truncated FreeBSD NT_PRSTATUS header");
+
   lldb::offset_t offset = 0;
-  int pr_version = data.GetU32(&offset);
+  if (data.GetU32(&offset) != 1)
+    return llvm::createStringError("unsupported FreeBSD NT_PRSTATUS version");
 
-  Log *log = GetLog(LLDBLog::Process);
-  if (pr_version > 1)
-    LLDB_LOGF(log, "FreeBSD PRSTATUS unexpected version %d", pr_version);
+  offset = word; // Align the first size_t.
+  uint64_t status_size = data.GetAddress(&offset);
+  uint64_t gpr_size = data.GetAddress(&offset);
+  // Some writers omit trailing fields of prstatus. Require the register
+  // region to fit both the declared structure and the actual descriptor.
+  if (!gpr_size || status_size < prefix || gpr_size > status_size - prefix ||
+      gpr_size > data.GetByteSize() - prefix)
+    return llvm::createStringError("invalid FreeBSD NT_PRSTATUS register size");
 
-  // Skip padding, pr_statussz, pr_gregsetsz, pr_fpregsetsz, pr_osreldate
-  if (lp64)
-    offset += 32;
-  else
-    offset += 16;
-
-  thread_data.signo = data.GetU32(&offset); // pr_cursig
-  thread_data.tid = data.GetU32(&offset);   // pr_pid
-  if (lp64)
-    offset += 4;
-
-  size_t len = data.GetByteSize() - offset;
-  thread_data.gpregset = DataExtractor(data, offset, len);
+  offset += word + 4;           // pr_fpregsetsz and pr_osreldate
+  signo = data.GetU32(&offset); // pr_cursig
+  tid = data.GetU32(&offset);   // pr_pid
+  gpregset = DataExtractor(data, prefix, gpr_size);
+  return llvm::Error::success();
 }
 
 // Parse a FreeBSD NT_PRPSINFO note - see FreeBSD sys/procfs.h for details.
@@ -786,10 +788,6 @@ ProcessElfCore::parseSegment(const DataExtractor &segment) {
 }
 
 llvm::Error ProcessElfCore::parseFreeBSDNotes(llvm::ArrayRef<CoreNote> notes) {
-  ArchSpec arch = GetArchitecture();
-  bool lp64 = (arch.GetMachine() == llvm::Triple::aarch64 ||
-               arch.GetMachine() == llvm::Triple::ppc64 ||
-               arch.GetMachine() == llvm::Triple::x86_64);
   bool have_prstatus = false;
   bool have_prpsinfo = false;
   ThreadData thread_data;
@@ -810,11 +808,13 @@ llvm::Error ProcessElfCore::parseFreeBSDNotes(llvm::ArrayRef<CoreNote> notes) {
     switch (note.info.n_type) {
     case ELF::NT_PRSTATUS:
       have_prstatus = true;
-      ParseFreeBSDPrStatus(thread_data, note.data, lp64);
+      if (auto error = thread_data.ParseFreeBSDPrStatus(note.data))
+        return error;
       break;
     case ELF::NT_PRPSINFO:
       have_prpsinfo = true;
-      ParseFreeBSDPrPsInfo(*this, note.data, lp64);
+      ParseFreeBSDPrPsInfo(*this, note.data,
+                           note.data.GetAddressByteSize() == 8);
       break;
     case ELF::NT_FREEBSD_THRMISC: {
       lldb::offset_t offset = 0;

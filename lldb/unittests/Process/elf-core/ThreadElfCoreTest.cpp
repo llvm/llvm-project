@@ -502,3 +502,32 @@ TEST_F(ElfCoreTest, LinuxRISCV64ChecksEachFPRegisterAgainstItsNote) {
       EXPECT_THAT_EXPECTED(value, llvm::Succeeded());
   }
 }
+
+TEST(FreeBSDPrStatusTest, WordSizeAndDeclaredExtent) {
+  for (unsigned word : {4u, 8u}) {
+    const unsigned prefix = word == 8 ? 48 : 28;
+    std::vector<uint8_t> bytes(prefix + 12);
+    bytes[0] = 1;
+    bytes[word] = bytes.size();
+    bytes[word * 2] = 8;
+    bytes[word * 4 + 4] = 11;
+    bytes[word * 4 + 8] = 99;
+    bytes[prefix] = 0xab;
+    DataExtractor data(bytes.data(), bytes.size(), lldb::eByteOrderLittle,
+                       word);
+    ThreadData thread;
+    ASSERT_THAT_ERROR(thread.ParseFreeBSDPrStatus(data), llvm::Succeeded());
+    EXPECT_EQ(thread.signo, 11);
+    EXPECT_EQ(thread.tid, 99u);
+    ASSERT_EQ(thread.gpregset.GetByteSize(), 8u);
+    EXPECT_EQ(thread.gpregset.GetData().front(), 0xab);
+
+    bytes[word] = prefix + 7;
+    EXPECT_THAT_ERROR(thread.ParseFreeBSDPrStatus(data), llvm::Failed());
+    bytes[word] = prefix + 16;
+    bytes[word * 2] = 16;
+    EXPECT_THAT_ERROR(thread.ParseFreeBSDPrStatus(data), llvm::Failed());
+    bytes[0] = 2;
+    EXPECT_THAT_ERROR(thread.ParseFreeBSDPrStatus(data), llvm::Failed());
+  }
+}

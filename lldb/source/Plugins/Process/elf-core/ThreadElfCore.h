@@ -80,6 +80,8 @@ static_assert(sizeof(ELFLinuxPrStatus) == 112,
               "sizeof ELFLinuxPrStatus is not correct!");
 
 struct ThreadData {
+  llvm::Error ParseFreeBSDPrStatus(const lldb_private::DataExtractor &data);
+
   lldb_private::DataExtractor gpregset;
   std::vector<lldb_private::CoreNote> notes;
   lldb::tid_t tid;
