@@ -9,6 +9,8 @@
   define void @test_invariant_load() { ret void }
   define void @test_narrow_load() { ret void }
   define void @test_undef_uses() { ret void }
+  define void @test_memory_clobber() { ret void }
+  define void @test_asm_goto() { ret void }
 ...
 ---
 # Check that instructions with MI.isBitcast() are only replaced by COPY if there
@@ -66,14 +68,21 @@ body: |
 # The peephole optimizer folds a load from a stack slot into a foldable ("rm")
 # inline asm operand that reads the loaded value, so that the asm reads the
 # slot itself.
+#
+#   long x;
+#   asm volatile("" : "=m"(x));
+#   asm volatile("" : : "rm"(x), "rm"(x));
+#
 name: test_fold_load
 stack:
   - { id: 0, size: 8, alignment: 8 }
 body: |
   bb.0:
     ; CHECK-LABEL: name: test_fold_load
-    ; CHECK: INLINEASM &"", sideeffect mayload attdialect, mem:m ops:5, %stack.0, 1, $noreg, 0, $noreg, mem:m ops:5, %stack.0, 1, $noreg, 0, $noreg :: (load (s64) from %stack.0)
+    ; CHECK: INLINEASM &"", sideeffect maystore attdialect, mem:m ops:5, %stack.0, 1, $noreg, 0, $noreg
+    ; CHECK-NEXT: INLINEASM &"", sideeffect mayload attdialect, mem:m ops:5, %stack.0, 1, $noreg, 0, $noreg, mem:m ops:5, %stack.0, 1, $noreg, 0, $noreg :: (load (s64) from %stack.0)
     ; CHECK-NEXT: RET 0
+    INLINEASM &"", sideeffect maystore attdialect, mem:m ops:5, %stack.0, 1, $noreg, 0, $noreg
     %0:gr64 = MOV64rm %stack.0, 1, $noreg, 0, $noreg :: (load (s64) from %stack.0)
     INLINEASM &"", sideeffect attdialect, reguse:GR64 foldable, %0, reguse:GR64 foldable, %0
     RET 0
@@ -105,6 +114,12 @@ body: |
 # An asm that stores can't write an invariant slot, such as an incoming
 # argument's.
 #
+#   void test_invariant_load(long a, long b, long c, long d, long e, long f,
+#                            long g) {
+#     long x;
+#     asm volatile("" : "=m"(x) : "rm"(g));
+#   }
+#
 name: test_invariant_load
 fixedStack:
   - { id: 0, size: 8, alignment: 16, isImmutable: true }
@@ -123,7 +138,8 @@ body: |
 ---
 # A load that fills only part of the register (here the low 4 bytes of an
 # XMM register, with the rest zeroed) isn't folded, since the asm would read
-# the whole register's width from the slot.
+# the whole register's width from the slot. (There is no C source: instruction
+# selection gives a vector "xm" operand memory, not a foldable register.)
 #
 name: test_narrow_load
 fixedStack:
@@ -155,5 +171,73 @@ body: |
     ; CHECK-NEXT: RET 0
     %0:gr64 = MOV64rm %stack.0, 1, $noreg, 0, $noreg :: (load (s64) from %stack.0)
     INLINEASM &"", sideeffect attdialect, reguse:GR64 foldable, undef %0, reguse:GR64 foldable, undef %0
+    RET 0
+...
+
+---
+# An asm with a "memory" clobber might write the slot before it reads the
+# operand, so the load isn't folded.
+#
+#   long x;
+#   asm volatile("" : "=m"(x));
+#   asm volatile("" : : "rm"(x) : "memory");
+#
+name: test_memory_clobber
+stack:
+  - { id: 0, size: 8, alignment: 8 }
+body: |
+  bb.0:
+    ; CHECK-LABEL: name: test_memory_clobber
+    ; CHECK: INLINEASM &"", sideeffect maystore attdialect, mem:m ops:5, %stack.0, 1, $noreg, 0, $noreg
+    ; CHECK-NEXT: [[MOV64rm:%[0-9]+]]:gr64 = MOV64rm %stack.0, 1, $noreg, 0, $noreg :: (load (s64) from %stack.0)
+    ; CHECK-NEXT: INLINEASM &"", sideeffect mayload maystore attdialect, reguse:GR64 foldable, [[MOV64rm]]
+    ; CHECK-NEXT: RET 0
+    INLINEASM &"", sideeffect maystore attdialect, mem:m ops:5, %stack.0, 1, $noreg, 0, $noreg
+    %0:gr64 = MOV64rm %stack.0, 1, $noreg, 0, $noreg :: (load (s64) from %stack.0)
+    INLINEASM &"", sideeffect mayload maystore attdialect, reguse:GR64 foldable, %0
+    RET 0
+...
+
+---
+# A load is folded into an asm goto as into any other asm.
+#
+#   long x;
+#   asm volatile("" : "=m"(x));
+#   asm goto("" : : "rm"(x) : : l);
+#   return;
+# l:
+#   asm volatile("");
+#
+name: test_asm_goto
+stack:
+  - { id: 0, size: 8, alignment: 8 }
+body: |
+  ; CHECK-LABEL: name: test_asm_goto
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.2(0x40000000), %bb.1(0x40000000)
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   INLINEASM &"", sideeffect maystore attdialect, mem:m ops:5, %stack.0, 1, $noreg, 0, $noreg
+  ; CHECK-NEXT:   INLINEASM_BR &"", sideeffect mayload attdialect, mem:m ops:5, %stack.0, 1, $noreg, 0, $noreg, imm, %bb.1 :: (load (s64) from %stack.0)
+  ; CHECK-NEXT:   JMP_1 %bb.2
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1 (inlineasm-br-indirect-target):
+  ; CHECK-NEXT:   successors: %bb.2(0x80000000)
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   INLINEASM &"", sideeffect attdialect
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.2:
+  ; CHECK-NEXT:   RET 0
+  bb.0:
+    successors: %bb.2, %bb.1
+    INLINEASM &"", sideeffect maystore attdialect, mem:m ops:5, %stack.0, 1, $noreg, 0, $noreg
+    %0:gr64 = MOV64rm %stack.0, 1, $noreg, 0, $noreg :: (load (s64) from %stack.0)
+    INLINEASM_BR &"", sideeffect attdialect, reguse:GR64 foldable, %0, imm, %bb.1
+    JMP_1 %bb.2
+
+  bb.1 (inlineasm-br-indirect-target):
+    successors: %bb.2
+    INLINEASM &"", sideeffect attdialect
+
+  bb.2:
     RET 0
 ...
