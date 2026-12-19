@@ -69,6 +69,7 @@ cc_library(
         "//conditions:default": ["GTEST_USE_OWN_TR1_TUPLE=1"],
     }),
     features = ["-parse_headers"],
+    implementation_deps = [":gtest_internal_headers"],
     includes = [
         "googletest/include",
         "include",
@@ -76,10 +77,7 @@ cc_library(
     textual_hdrs = [
         "googletest/include/gtest/gtest_pred_impl.h",
     ],
-    deps = [
-        ":gtest_internal_headers",
-        "//llvm:Support",
-    ],
+    deps = ["//llvm:Support"],
 )
 
 cc_library(

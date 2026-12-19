@@ -117,8 +117,8 @@ clang_tidy_library(
 
 clang_tidy_library(
     name = "misc",
+    implementation_deps = [":confusables"],
     deps = [
-        ":confusables",
         ":lib",
         ":utils",
         "//clang:analysis",

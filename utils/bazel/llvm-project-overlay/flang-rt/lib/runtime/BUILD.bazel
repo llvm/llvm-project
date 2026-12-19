@@ -97,12 +97,14 @@ cc_library(
             "$(location :stl-overrides.h)",
         ],
     }),
-    deps = [
+    implementation_deps = [
         ":runtime_config",
+        "//flang-rt:LibcSharedHeaders",
+    ],
+    deps = [
         "//flang:CommonHeaders",
         "//flang:DecimalHeaders",
         "//flang:RuntimeHeaders",
-        "//flang-rt:LibcSharedHeaders",
         "//flang-rt:RuntimeHeaders",
     ],
 )

@@ -5578,9 +5578,9 @@ cc_library(
     hdrs = glob([
         "include/mlir/AsmParser/*.h",
     ]),
+    implementation_deps = [":AsmParserTokenKinds"],
     includes = ["include"],
     deps = [
-        ":AsmParserTokenKinds",
         ":IR",
         ":Support",
         "//llvm:Support",
