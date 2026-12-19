@@ -2525,6 +2525,29 @@ Instruction *InstCombinerImpl::foldSelectInstWithICmp(SelectInst &SI,
   if (Instruction *NewSel = foldSelectICmpEq(SI, ICI, *this))
     return NewSel;
 
+  // select (icmp Pred X, C), (sext X), (zext X) --> sext X, if every X for
+  // which the zext arm is selected is non-negative (e.g. X <s C with C >= 0).
+  // The range below is computed for the zext arm. On that arm zext X equals
+  // sext X (and a zext nneg flag holds), and select does not propagate poison
+  // from the unselected arm.
+  const APInt *C;
+  if (match(CmpRHS, m_APIntForbidPoison(C))) {
+    auto IsSExtX = [&](Value *V) {
+      return match(V, m_SExt(m_Specific(CmpLHS)));
+    };
+    auto IsZExtX = [&](Value *V) {
+      return match(V, m_ZExt(m_Specific(CmpLHS)));
+    };
+    if (IsSExtX(TrueVal) && IsZExtX(FalseVal) &&
+        ConstantRange::makeExactICmpRegion(ICmpInst::getInversePredicate(Pred),
+                                           *C)
+            .isAllNonNegative())
+      return replaceInstUsesWith(SI, TrueVal);
+    if (IsZExtX(TrueVal) && IsSExtX(FalseVal) &&
+        ConstantRange::makeExactICmpRegion(Pred, *C).isAllNonNegative())
+      return replaceInstUsesWith(SI, FalseVal);
+  }
+
   // Canonicalize a signbit condition to use zero constant by swapping:
   // (CmpLHS > -1) ? TV : FV --> (CmpLHS < 0) ? FV : TV
   // To avoid conflicts (infinite loops) with other canonicalizations, this is
