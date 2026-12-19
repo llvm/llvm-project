@@ -319,9 +319,16 @@ void coro::doRematerializations(
   for (Instruction &I : instructions(F)) {
     if (!IsMaterializable(I))
       continue;
-    for (Instruction *U : I.users())
+    for (Instruction *U : I.users()) {
+      // Multi-edge PHIs (such as cleanuppad dispatcher PHIs created by
+      // rewritePHIsForCleanupPad) cannot be rewritten in-place by
+      // rematerialization; let spill insertion reload the value in the
+      // dedicated case block instead.
+      if (auto *PN = dyn_cast<PHINode>(U); PN && PN->getNumIncomingValues() > 1)
+        continue;
       if (Checker.isDefinitionAcrossSuspend(I, U))
         Spills[&I].push_back(U);
+    }
   }
 
   // Process each of the identified rematerializable instructions

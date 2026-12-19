@@ -99,14 +99,26 @@ public:
   LLVM_ABI bool hasPathOrLoopCrossingSuspendPoint(BasicBlock *From,
                                                   BasicBlock *To) const;
 
-  bool isDefinitionAcrossSuspend(BasicBlock *DefBB, User *U) const {
+  bool isDefinitionAcrossSuspend(BasicBlock *DefBB, User *U,
+                                 const Value *Def = nullptr) const {
     auto *I = cast<Instruction>(U);
 
-    // We rewrote PHINodes, so that only the ones with exactly one incoming
-    // value need to be analyzed.
-    if (auto *PN = dyn_cast<PHINode>(I))
-      if (PN->getNumIncomingValues() > 1)
+    // We rewrote PHINodes, so that normally only single-incoming PHIs can
+    // carry a value across a suspend point. The one exception is a cleanuppad
+    // dispatcher PHI created by rewritePHIsForCleanupPad, which may carry a
+    // non-dominating value directly on an unwind edge; check the incoming
+    // block(s) carrying Def.
+    if (auto *PN = dyn_cast<PHINode>(I)) {
+      if (PN->getNumIncomingValues() > 1) {
+        if (!Def)
+          return false;
+        for (unsigned Idx = 0, E = PN->getNumIncomingValues(); Idx != E; ++Idx)
+          if (PN->getIncomingValue(Idx) == Def &&
+              hasPathCrossingSuspendPoint(DefBB, PN->getIncomingBlock(Idx)))
+            return true;
         return false;
+      }
+    }
 
     BasicBlock *UseBB = I->getParent();
 
@@ -122,7 +134,7 @@ public:
   }
 
   bool isDefinitionAcrossSuspend(Argument &A, User *U) const {
-    return isDefinitionAcrossSuspend(&A.getParent()->getEntryBlock(), U);
+    return isDefinitionAcrossSuspend(&A.getParent()->getEntryBlock(), U, &A);
   }
 
   bool isDefinitionAcrossSuspend(Instruction &I, User *U) const {
@@ -136,7 +148,7 @@ public:
       assert(DefBB && "should have split coro.suspend into its own block");
     }
 
-    return isDefinitionAcrossSuspend(DefBB, U);
+    return isDefinitionAcrossSuspend(DefBB, U, &I);
   }
 
   bool isDefinitionAcrossSuspend(Value &V, User *U) const {
