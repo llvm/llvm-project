@@ -451,6 +451,19 @@ TEST(DataLayoutTest, ParseNativeIntegersSpec) {
         FailedWithMessage("size must be a non-zero 24-bit integer"));
 }
 
+TEST(DataLayoutTest, WideNativeIntegerWidths) {
+  DataLayout DL("n8:256:257");
+  EXPECT_TRUE(DL.isLegalInteger(256));
+  EXPECT_TRUE(DL.isLegalInteger(257));
+  EXPECT_FALSE(DL.isLegalInteger(0));
+  EXPECT_FALSE(DL.isLegalInteger(1));
+  EXPECT_EQ(DL.getLargestLegalIntTypeSizeInBits(), 257u);
+
+  DataLayout MaxDL("n16777215");
+  EXPECT_TRUE(MaxDL.isLegalInteger(16777215));
+  EXPECT_EQ(MaxDL.getLargestLegalIntTypeSizeInBits(), 16777215u);
+}
+
 TEST(DataLayout, ParseNonIntegralAddrSpace) {
   for (StringRef Str : {"ni:1", "ni:16777215", "ni:1:16777215"})
     EXPECT_THAT_EXPECTED(DataLayout::parse(Str), Succeeded());
