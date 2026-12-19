@@ -268,6 +268,8 @@ static std::optional<Type> convertRuntimeArrayType(spirv::RuntimeArrayType type,
   if (type.getArrayStride() != 0)
     return std::nullopt;
   auto elementType = converter.convertType(type.getElementType());
+  if (!elementType)
+    return std::nullopt;
   return LLVM::LLVMArrayType::get(elementType, 0);
 }
 

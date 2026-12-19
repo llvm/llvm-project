@@ -7858,7 +7858,7 @@ static Instruction *foldICmpInvariantGroup(ICmpInst &I) {
   Value *Ptr;
   if (match(I.getOperand(0),
             m_Intrinsic<Intrinsic::launder_invariant_group>(m_Value(Ptr))) &&
-      match(I.getOperand(1), m_Zero())) {
+      match(I.getOperand(1), m_NullPtr())) {
     return ICmpInst::Create(Instruction::ICmp, I.getPredicate(), Ptr,
                             I.getOperand(1));
   }

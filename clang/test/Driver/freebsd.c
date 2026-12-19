@@ -83,17 +83,21 @@
 // RUN:   | FileCheck --check-prefix=CHECK-MIPSN32EL-LD %s
 // CHECK-MIPSN32EL-LD: ld{{.*}}" {{.*}} "-m" "elf32ltsmipn32_fbsd"
 //
-// Check that RISC-V passes the correct linker emulation.
+// Check that RISC-V does not force a linker emulation
 //
 // RUN: %clang --target=riscv64-freebsd -### %s %s 2>&1 \
 // RUN:   | FileCheck --check-prefix=CHECK-RV64I-LD %s
-// CHECK-RV64I-LD: ld{{.*}}" {{.*}} "-m" "elf64lriscv"
+// CHECK-RV64I-LD: ld{{.*}}" "--eh-frame-hdr"
+// CHECK-RV64I-LD-NOT: "-m"
+// CHECK-RV64I-LD-SAME: "-X"
 //
-// Check that LoongArch passes the correct linker emulation.
+// Check that LoongArch does not force a linker emulation
 //
 // RUN: %clang --target=loongarch64-freebsd -### %s %s 2>&1 \
 // RUN:   | FileCheck --check-prefix=CHECK-LA64-LD %s
-// CHECK-LA64-LD: ld{{.*}}" {{.*}} "-m" "elf64loongarch"
+// CHECK-LA64-LD: ld{{.*}}" "--eh-frame-hdr"
+// CHECK-LA64-LD-NOT: "-m"
+// CHECK-LA64-LD-SAME: "-X"
 //
 // Check options passed to the linker on LoongArch
 //

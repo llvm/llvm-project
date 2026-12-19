@@ -517,6 +517,10 @@ public:
   // XXX - Why is this here if it isn't in the default pass set?
   bool enableEarlyIfConversion() const override { return true; }
 
+  // A spill in a loop costs more than the instructions that MachineLICM leaves
+  // in the loop to prevent it.
+  bool enableMachineLICMPeakPressureTracking() const override { return true; }
+
   void overrideSchedPolicy(MachineSchedPolicy &Policy,
                            const SchedRegion &Region) const override;
 

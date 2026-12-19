@@ -738,6 +738,10 @@ def SchedWriteVecTruncate
 def SchedWriteShuffle
  : X86SchedWriteWidths<WriteShuffle, WriteShuffleX,
                        WriteShuffleY, WriteShuffleZ>;
+// Shuffles that cross 128-bit lanes at 256/512-bit widths.
+def SchedWriteShuffle256
+ : X86SchedWriteWidths<WriteShuffle, WriteShuffleX,
+                       WriteShuffle256, WriteShuffle256>;
 def SchedWriteVarShuffle
  : X86SchedWriteWidths<WriteVarShuffle, WriteVarShuffleX,
                        WriteVarShuffleY, WriteVarShuffleZ>;
