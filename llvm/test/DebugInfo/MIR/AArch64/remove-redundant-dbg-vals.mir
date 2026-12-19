@@ -1,0 +1,100 @@
+# RUN: llc %s -o - -run-pass=removeredundantdebugvalues | FileCheck --implicit-check-not=DBG_VALUE %s
+# RUN: llc %s -o - -passes=remove-redundant-debug-values | FileCheck --implicit-check-not=DBG_VALUE %s
+# REQUIRES: aarch64-registered-target
+
+## Check AArch64 sub/super-register overlap ($x0/$w0) and AAPCS RegMask handling
+## ($x19 preserved, $x2 clobbered).
+
+# CHECK-DAG: ![[VAR_A:[0-9]+]] = !DILocalVariable(name: "a",
+# CHECK-DAG: ![[VAR_B:[0-9]+]] = !DILocalVariable(name: "b",
+# CHECK-DAG: ![[VAR_C:[0-9]+]] = !DILocalVariable(name: "c",
+# CHECK-DAG: ![[VAR_D:[0-9]+]] = !DILocalVariable(name: "d",
+
+# CHECK-LABEL: name: subreg_and_superreg_aarch64
+# CHECK-LABEL: bb.0.entry:
+# CHECK:       DBG_VALUE $x0, $noreg, ![[VAR_A]], !DIExpression()
+# CHECK-NEXT:  $w0 = MOVZWi 1, 0
+# CHECK-NEXT:  DBG_VALUE $x0, $noreg, ![[VAR_A]], !DIExpression()
+# CHECK-NEXT:  DBG_VALUE $w1, $noreg, ![[VAR_B]], !DIExpression()
+# CHECK-NEXT:  $x1 = MOVZXi 2, 0
+# CHECK-NEXT:  DBG_VALUE $w1, $noreg, ![[VAR_B]], !DIExpression()
+
+# CHECK-LABEL: name: aapcs_regmask
+# CHECK-LABEL: bb.0.entry:
+# CHECK:       DBG_VALUE $x19, $noreg, ![[VAR_C]], !DIExpression()
+# CHECK-NEXT:  DBG_VALUE $x2, $noreg, ![[VAR_D]], !DIExpression()
+# CHECK-NEXT:  BL @bar, csr_aarch64_aapcs
+# CHECK-NEXT:  DBG_VALUE $x2, $noreg, ![[VAR_D]], !DIExpression()
+# CHECK-NEXT:  RET undef $lr
+
+--- |
+  target datalayout = "e-m:e-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32"
+  target triple = "aarch64-unknown-linux-gnu"
+
+  declare void @bar()
+
+  define void @subreg_and_superreg_aarch64() !dbg !8 {
+  entry:
+    ret void, !dbg !15
+  }
+
+  define void @aapcs_regmask() !dbg !16 {
+  entry:
+    call void @bar(), !dbg !19
+    ret void, !dbg !19
+  }
+
+  !llvm.dbg.cu = !{!0}
+  !llvm.module.flags = !{!3, !4}
+  !llvm.ident = !{!7}
+
+  !0 = distinct !DICompileUnit(language: DW_LANG_C99, file: !1, producer: "clang", isOptimized: true, runtimeVersion: 0, emissionKind: FullDebug, enums: !2)
+  !1 = !DIFile(filename: "test.c", directory: "/")
+  !2 = !{}
+  !3 = !{i32 7, !"Dwarf Version", i32 4}
+  !4 = !{i32 2, !"Debug Info Version", i32 3}
+  !7 = !{!"clang"}
+  !8 = distinct !DISubprogram(name: "subreg_and_superreg_aarch64", scope: !1, file: !1, line: 1, type: !9, scopeLine: 1, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !0, retainedNodes: !12)
+  !9 = !DISubroutineType(types: !10)
+  !10 = !{null, !11}
+  !11 = !DIBasicType(name: "int", size: 32, encoding: DW_ATE_signed)
+  !12 = !{!13, !14}
+  !13 = !DILocalVariable(name: "a", scope: !8, file: !1, line: 1, type: !11)
+  !14 = !DILocalVariable(name: "b", scope: !8, file: !1, line: 1, type: !11)
+  !15 = !DILocation(line: 1, scope: !8)
+  !16 = distinct !DISubprogram(name: "aapcs_regmask", scope: !1, file: !1, line: 2, type: !9, scopeLine: 2, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !0, retainedNodes: !20)
+  !17 = !DILocalVariable(name: "c", scope: !16, file: !1, line: 2, type: !11)
+  !18 = !DILocalVariable(name: "d", scope: !16, file: !1, line: 2, type: !11)
+  !19 = !DILocation(line: 2, scope: !16)
+  !20 = !{!17, !18}
+
+...
+---
+name:            subreg_and_superreg_aarch64
+body:             |
+  bb.0.entry:
+    liveins: $x0, $x1
+
+    DBG_VALUE $x0, $noreg, !13, !DIExpression(), debug-location !15
+    $w0 = MOVZWi 1, 0
+    DBG_VALUE $x0, $noreg, !13, !DIExpression(), debug-location !15
+    DBG_VALUE $w1, $noreg, !14, !DIExpression(), debug-location !15
+    $x1 = MOVZXi 2, 0
+    DBG_VALUE $w1, $noreg, !14, !DIExpression(), debug-location !15
+    RET undef $lr
+
+...
+---
+name:            aapcs_regmask
+body:             |
+  bb.0.entry:
+    liveins: $x19, $x2
+
+    DBG_VALUE $x19, $noreg, !17, !DIExpression(), debug-location !19
+    DBG_VALUE $x2, $noreg, !18, !DIExpression(), debug-location !19
+    BL @bar, csr_aarch64_aapcs, implicit-def dead $lr, implicit $sp, implicit-def $sp, debug-location !19
+    DBG_VALUE $x19, $noreg, !17, !DIExpression(), debug-location !19
+    DBG_VALUE $x2, $noreg, !18, !DIExpression(), debug-location !19
+    RET undef $lr
+
+...
