@@ -417,34 +417,47 @@ void ComputeOffsetsHelper::DoEquivalenceSet(const EquivalenceSet &set) {
   }
   CHECK(representative);
   const SymbolAndOffset &base{symbolOffsets[*representative]};
+  // Two objects of one variable that the set puts at one storage unit.
+  auto sameFirstStorageUnit{[&](const Symbol &symbol, std::size_t offset1,
+                                const EquivalenceObject &object1,
+                                std::size_t offset2,
+                                const EquivalenceObject &object2) {
+    auto x{evaluate::OffsetToDesignator(
+        context_.foldingContext(), symbol, offset1, 1)};
+    auto y{evaluate::OffsetToDesignator(
+        context_.foldingContext(), symbol, offset2, 1)};
+    if (x && y) {
+      context_
+          .Say(object1.source,
+              "'%s' and '%s' cannot have the same first storage unit"_err_en_US,
+              x->AsFortran(), y->AsFortran())
+          .Attach(object2.source, "Incompatible reference to '%s'"_en_US,
+              y->AsFortran());
+    } else { // error recovery
+      context_
+          .Say(object1.source,
+              "'%s' (offset %zd bytes and %zd bytes) cannot have the same first storage unit"_err_en_US,
+              symbol.name(), offset1, offset2)
+          .Attach(object2.source,
+              "Incompatible reference to '%s' offset %zd bytes"_en_US,
+              symbol.name(), offset2);
+    }
+  }};
   for (const auto &[symbol, offset, object, offsetOverflow] : symbolOffsets) {
     if (symbol == base.symbol) {
       if (offset != base.offset) {
-        auto x{evaluate::OffsetToDesignator(
-            context_.foldingContext(), *symbol, base.offset, 1)};
-        auto y{evaluate::OffsetToDesignator(
-            context_.foldingContext(), *symbol, offset, 1)};
-        if (x && y) {
-          context_
-              .Say(base.object->source,
-                  "'%s' and '%s' cannot have the same first storage unit"_err_en_US,
-                  x->AsFortran(), y->AsFortran())
-              .Attach(object->source, "Incompatible reference to '%s'"_en_US,
-                  y->AsFortran());
-        } else { // error recovery
-          context_
-              .Say(base.object->source,
-                  "'%s' (offset %zd bytes and %zd bytes) cannot have the same first storage unit"_err_en_US,
-                  symbol->name(), base.offset, offset)
-              .Attach(object->source,
-                  "Incompatible reference to '%s' offset %zd bytes"_en_US,
-                  symbol->name(), offset);
-        }
+        sameFirstStorageUnit(
+            *symbol, base.offset, *base.object, offset, *object);
       }
     } else {
       SymbolAndOffset dependent{*base.symbol, base.offset - offset, *object};
       dependent.offsetOverflow = base.offsetOverflow || offsetOverflow;
-      dependents_.emplace(*symbol, dependent);
+      auto [iter, inserted]{dependents_.emplace(*symbol, dependent)};
+      if (!inserted && iter->second.offset != dependent.offset) {
+        // The same variable is at two offsets from the base in this set.
+        sameFirstStorageUnit(*symbol, base.offset - iter->second.offset,
+            *iter->second.object, offset, *object);
+      }
     }
   }
 }
