@@ -1568,6 +1568,13 @@ void ASTWriter::WriteControlBlock(Preprocessor &PP, StringRef isysroot) {
     BaseDirectory.assign(BaseDir.begin(), BaseDir.end());
   }
 
+  // -fmodule-serialization-prefix-map may produce relative paths, which only
+  // resolve correctly if the reader has no base directory. Clang modules and
+  // relocatable PCH files have one, and their own relocation scheme.
+  ApplySerializationPrefixMap =
+      isysroot.empty() &&
+      !(WritingModule && WritingModule->Kind == Module::ModuleMapModule);
+
   // Module map file
   if (WritingModule && WritingModule->Kind == Module::ModuleMapModule) {
     Record.clear();
@@ -1670,7 +1677,9 @@ void ASTWriter::WriteControlBlock(Preprocessor &PP, StringRef isysroot) {
 
         llvm::append_range(Blob, M.Signature);
 
-        AddPathBlob(M.FileName, Record, Blob);
+        // This names a module file rather than a source file, and the reader
+        // has to find it, so it is not subject to the prefix map.
+        AddPathBlob(M.FileName, Record, Blob, /*IsSourcePath=*/false);
       }
 
       Stream.EmitRecordWithBlob(AbbrevCode, Record, Blob);
@@ -5596,7 +5605,8 @@ void ASTWriter::AddStringBlob(StringRef Str, RecordDataImpl &Record,
   llvm::append_range(Blob, Str);
 }
 
-bool ASTWriter::PreparePathForOutput(SmallVectorImpl<char> &Path) {
+bool ASTWriter::PreparePathForOutput(SmallVectorImpl<char> &Path,
+                                     bool IsSourcePath) {
   assert(WritingAST && "can't prepare path for output when not writing AST");
 
   // Leave special file names as they are.
@@ -5607,7 +5617,21 @@ bool ASTWriter::PreparePathForOutput(SmallVectorImpl<char> &Path) {
   bool Changed =
       PP->getFileManager().makeAbsolutePath(Path, /*Canonicalize=*/true);
   // Remove a prefix to make the path relative, if relevant.
-  Changed |= adjustFilenameForRelocatableAST(Path, BaseDirectory);
+  if (adjustFilenameForRelocatableAST(Path, BaseDirectory))
+    return true;
+
+  if (!IsSourcePath || !ApplySerializationPrefixMap)
+    return Changed;
+
+  // Otherwise, apply -fmodule-serialization-prefix-map so the AST file does not
+  // depend on the directory it was built in. If multiple entries match, the
+  // last one wins.
+  for (const auto &[From, To] :
+       llvm::reverse(PP->getHeaderSearchInfo()
+                         .getHeaderSearchOpts()
+                         .ModuleSerializationPrefixMap))
+    if (llvm::sys::path::replace_path_prefix(Path, From, To))
+      return true;
 
   return Changed;
 }
@@ -5619,9 +5643,9 @@ void ASTWriter::AddPath(StringRef Path, RecordDataImpl &Record) {
 }
 
 void ASTWriter::AddPathBlob(StringRef Path, RecordDataImpl &Record,
-                            SmallVectorImpl<char> &Blob) {
+                            SmallVectorImpl<char> &Blob, bool IsSourcePath) {
   SmallString<128> FilePath(Path);
-  PreparePathForOutput(FilePath);
+  PreparePathForOutput(FilePath, IsSourcePath);
   AddStringBlob(FilePath, Record, Blob);
 }
 
@@ -5728,6 +5752,7 @@ ASTWriter::WriteAST(llvm::PointerUnion<Sema *, Preprocessor *> Subject,
   PP = nullptr;
   this->WritingModule = nullptr;
   this->BaseDirectory.clear();
+  ApplySerializationPrefixMap = false;
 
   WritingAST = false;
 

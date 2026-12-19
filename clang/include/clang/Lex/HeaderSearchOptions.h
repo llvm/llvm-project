@@ -123,6 +123,14 @@ public:
   /// The directories used to load prebuilt module files.
   std::vector<std::string> PrebuiltModulePaths;
 
+  /// Path prefix remappings (from -fmodule-serialization-prefix-map, which the
+  /// driver derives from -ffile-prefix-map) applied to absolute paths
+  /// written into AST files (precompiled headers, C++20 named modules and
+  /// header units). Clang modules and relocatable PCH files, whose paths are
+  /// relative to a base directory, are not affected. If multiple entries match
+  /// a path, the last one wins.
+  std::vector<std::pair<std::string, std::string>> ModuleSerializationPrefixMap;
+
   /// The module/pch container format.
   std::string ModuleFormat;
 

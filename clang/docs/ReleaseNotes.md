@@ -583,6 +583,13 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   collected with these flags by older compilers may no longer match such
   functions.
 
+- `-ffile-prefix-map` is now also applied to the source file paths recorded in
+  precompiled headers and in the BMIs of C++20 named modules and header units.
+  This lets BMIs built in different build directories be bit-identical. Map the
+  build directory to `.` to have the recorded paths resolved against the
+  importer's working directory. Clang modules (built from a module map) and
+  relocatable precompiled headers are not affected.
+
 ### Removed Compiler Flags
 
 ### Attribute Changes in Clang

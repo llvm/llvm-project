@@ -5334,7 +5334,14 @@ def fcoverage_prefix_map_EQ
 def ffile_prefix_map_EQ
   : Joined<["-"], "ffile-prefix-map=">, Group<f_Group>,
     HelpText<"remap file source paths in debug info, coverage mapping, predefined preprocessor "
-             "macros and __builtin_FILE(). Implies -ffile-reproducible.">;
+             "macros, __builtin_FILE(), precompiled headers and C++20 modules. "
+             "Implies -ffile-reproducible.">;
+def fmodule_serialization_prefix_map_EQ
+  : Joined<["-"], "fmodule-serialization-prefix-map=">,
+    Visibility<[CC1Option]>,
+    MetaVarName<"<old>=<new>">,
+    HelpText<"remap file source paths <old> to <new> in precompiled headers and "
+             "C++20 modules. If multiple options match a path, the last option wins">;
 def fmacro_prefix_map_EQ
   : Joined<["-"], "fmacro-prefix-map=">, Group<f_Group>,
   Visibility<[ClangOption, CLOption, CC1Option]>,
