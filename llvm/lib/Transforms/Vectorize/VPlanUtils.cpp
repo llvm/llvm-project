@@ -408,16 +408,106 @@ const SCEV *vputils::getSCEVExprForVPValue(const VPValue *V,
 }
 
 std::optional<int64_t>
-vputils::getConstantStride(VPValue *Addr, Type *AccessTy,
+vputils::getConstantStride(const SCEV *AddrSCEV, Type *AccessTy,
                            PredicatedScalarEvolution &PSE, const Loop *L) {
   if (hasIrregularType(AccessTy, L->getHeader()->getDataLayout()))
     return {};
-  const SCEV *AddrSCEV = getSCEVExprForVPValue(Addr, PSE, L);
   auto *AddRec = dyn_cast<SCEVAddRecExpr>(AddrSCEV);
   if (!AddRec)
     return {};
-
   return getStrideFromAddRec(AddRec, L, AccessTy, /*Ptr=*/nullptr, PSE);
+}
+
+std::optional<int64_t>
+vputils::getConstantStride(VPValue *Addr, Type *AccessTy,
+                           PredicatedScalarEvolution &PSE, const Loop *L) {
+  return getConstantStride(getSCEVExprForVPValue(Addr, PSE, L), AccessTy, PSE,
+                           L);
+}
+
+/// Like ScalarEvolution::removePointerBase, but on the recipes of an address:
+/// returns the SCEV of \p V, sign-extended to \p SExtTy if set, with the terms
+/// that are the same for all lanes of \p L but have no SCEV (single scalars,
+/// see vputils::isSingleScalar) replaced by zero. Only terms reached through
+/// adds, subs, GEPs and sign extensions are replaced, as they add the same
+/// amount to the address of every lane; otherwise returns SCEVCouldNotCompute.
+/// The result is only valid for distances between lanes.
+static const SCEV *stripLaneInvariantTerms(VPValue *V, Type *SExtTy,
+                                           PredicatedScalarEvolution &PSE,
+                                           const Loop *L) {
+  ScalarEvolution &SE = *PSE.getSE();
+  const SCEV *S = vputils::getSCEVExprForVPValue(V, PSE, L);
+  if (!isa<SCEVCouldNotCompute>(S)) {
+    if (SExtTy)
+      return SE.getSignExtendExpr(S, SExtTy);
+    return S;
+  }
+  // VPInstructions with an underlying instruction are not converted to recipes
+  // yet. Loads and phis among them generate one scalar per lane, so
+  // isSingleScalar does not tell whether all lanes agree on them or on values
+  // computed from them.
+  if (auto *VPI = dyn_cast<VPInstruction>(V); VPI && VPI->getUnderlyingValue())
+    return SE.getCouldNotCompute();
+  // A widened cast of a single scalar is the same for all lanes as well.
+  // TODO: Remove once vputils::isSingleScalar looks through widened casts.
+  if (vputils::isSingleScalar(V) ||
+      (isa<VPWidenCastRecipe>(V) &&
+       vputils::isSingleScalar(V->getDefiningRecipe()->getOperand(0)))) {
+    Type *Ty = SExtTy ? SExtTy : V->getScalarType();
+    if (auto *PtrTy = dyn_cast<PointerType>(Ty))
+      return SE.getSCEV(ConstantPointerNull::get(PtrTy));
+    return SE.getZero(Ty);
+  }
+  auto Strip = [&](VPValue *Op, Type *OpSExtTy) {
+    return stripLaneInvariantTerms(Op, OpSExtTy, PSE, L);
+  };
+  const SCEV *CNC = SE.getCouldNotCompute();
+
+  Type *SrcTy;
+  ArrayRef<VPValue *> Ops;
+  if (!SExtTy && match(V, m_GetElementPtr(SrcTy, Ops))) {
+    // Indices of another type are implicitly extended or truncated, which
+    // getGEPExpr handles for indices with a SCEV. Others are not looked
+    // through yet.
+    Type *IdxTy = SE.getEffectiveSCEVType(Ops[0]->getScalarType());
+    SmallVector<SCEVUse> SCEVOps;
+    for (VPValue *Op : Ops) {
+      const SCEV *OpS = Op == Ops[0] || Op->getScalarType() == IdxTy
+                            ? Strip(Op, nullptr)
+                            : vputils::getSCEVExprForVPValue(Op, PSE, L);
+      if (isa<SCEVCouldNotCompute>(OpS))
+        return CNC;
+      SCEVOps.push_back(OpS);
+    }
+    return SE.getGEPExpr(SCEVOps[0], drop_begin(SCEVOps), SrcTy);
+  }
+
+  VPValue *A, *B;
+  if (match(V, m_CombineOr(m_Add(m_VPValue(A), m_VPValue(B)),
+                           m_Sub(m_VPValue(A), m_VPValue(B))))) {
+    // A sext distributes over an add or sub with nsw. A violated flag makes the
+    // address of this unmasked access poison, which is UB.
+    if (SExtTy &&
+        !cast<VPRecipeWithIRFlags>(V->getDefiningRecipe())->hasNoSignedWrap())
+      return CNC;
+    const SCEV *SA = Strip(A, SExtTy);
+    if (isa<SCEVCouldNotCompute>(SA))
+      return CNC;
+    const SCEV *SB = Strip(B, SExtTy);
+    if (isa<SCEVCouldNotCompute>(SB))
+      return CNC;
+    if (vputils::getOpcode(V) == Instruction::Add)
+      return SE.getAddExpr(SA, SB);
+    return SE.getMinusSCEV(SA, SB);
+  }
+  if (!SExtTy && match(V, m_SExt(m_VPValue(A))))
+    return Strip(A, V->getScalarType());
+  return CNC;
+}
+
+const SCEV *vputils::getAddressSCEVForLaneDistance(
+    VPValue *Addr, PredicatedScalarEvolution &PSE, const Loop *L) {
+  return stripLaneInvariantTerms(Addr, /*SExtTy=*/nullptr, PSE, L);
 }
 
 bool vputils::isAddressSCEVForCost(const SCEV *Addr, ScalarEvolution &SE,

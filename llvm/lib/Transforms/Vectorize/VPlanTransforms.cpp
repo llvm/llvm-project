@@ -96,7 +96,9 @@ bool VPlanTransforms::tryToConvertVPInstructionsToVPRecipes(
   // Returns true if the access of \p AccessTy at \p Addr can be widened to a
   // consecutive vector access.
   auto IsConsecutiveAccess = [&](VPValue *Addr, Type *AccessTy) {
-    return vputils::getConstantStride(Addr, AccessTy, PSE, OuterLoop) == 1;
+    const SCEV *AddrSCEV =
+        vputils::getAddressSCEVForLaneDistance(Addr, PSE, OuterLoop);
+    return vputils::getConstantStride(AddrSCEV, AccessTy, PSE, OuterLoop) == 1;
   };
 
   ReversePostOrderTraversal<VPBlockDeepTraversalWrapper<VPBlockBase *>> RPOT(
