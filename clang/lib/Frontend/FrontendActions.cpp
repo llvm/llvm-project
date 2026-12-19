@@ -706,28 +706,28 @@ void DumpModuleInfoAction::ExecuteAction() {
         continue;
       if (M->Name == LO.CurrentModule) {
         Primary = M;
-        Out << "  " << ModuleKindName(M->Kind) << " '" << LO.CurrentModule
+        Out << "  " << ModuleKindName(M->getKind()) << " '" << LO.CurrentModule
             << "' is the Primary Module at index #" << Idx << "\n";
-        SubModMap.insert({M->Name, {Idx, M, M->Kind, M->Name, true}});
+        SubModMap.insert({M->Name, {Idx, M, M->getKind(), M->Name, true}});
       } else
-        SubModMap.insert({M->Name, {Idx, M, M->Kind, M->Name, false}});
+        SubModMap.insert({M->Name, {Idx, M, M->getKind(), M->Name, false}});
     }
     if (Primary) {
       if (!Primary->submodules().empty())
         Out << "   Sub Modules:\n";
       for (Module *MI : Primary->submodules()) {
-        PrintSubMapEntry(MI->Name, MI->Kind);
+        PrintSubMapEntry(MI->Name, MI->getKind());
       }
       if (!Primary->Imports.empty())
         Out << "   Imports:\n";
       for (Module *IMP : Primary->Imports) {
-        PrintSubMapEntry(IMP->Name, IMP->Kind);
+        PrintSubMapEntry(IMP->Name, IMP->getKind());
       }
       if (!Primary->Exports.empty())
         Out << "   Exports:\n";
       for (unsigned MN = 0, N = Primary->Exports.size(); MN != N; ++MN) {
         if (Module *M = Primary->Exports[MN].first) {
-          PrintSubMapEntry(M->Name, M->Kind);
+          PrintSubMapEntry(M->Name, M->getKind());
         }
       }
     }

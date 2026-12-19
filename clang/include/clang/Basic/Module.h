@@ -346,6 +346,11 @@ public:
   /// The location of the module definition.
   SourceLocation DefinitionLoc;
 
+private:
+  /// The ID used when referencing this module within a VisibleModuleSet.
+  unsigned VisibilityID;
+
+public:
   // FIXME: Consider if reducing the size of this enum (having Partition and
   // Named modules only) then representing interface/implementation separately
   // is more efficient.
@@ -382,9 +387,6 @@ public:
     ImplicitGlobalModuleFragment,
   };
 
-  /// The kind of this module.
-  ModuleKind Kind = ModuleMapModule;
-
   /// The parent of this module. This will be NULL for the top-level
   /// module.
   Module *Parent;
@@ -394,9 +396,12 @@ public:
   /// are found.
   OptionalDirectoryEntryRef Directory;
 
+  /// The kind of this module.
+  ModuleKind getKind() const { return static_cast<ModuleKind>(Kind); }
+
   /// Does this Module is a named module of a standard named module?
   bool isNamedModule() const {
-    switch (Kind) {
+    switch (getKind()) {
     case ModuleInterfaceUnit:
     case ModuleImplementationUnit:
     case ModulePartitionInterface:
@@ -437,9 +442,6 @@ private:
 
   /// Cache of modules visible to lookup in this module.
   mutable llvm::DenseSet<const Module*> VisibleModulesCache;
-
-  /// The ID used when referencing this module within a VisibleModuleSet.
-  unsigned VisibilityID;
 
 public:
   enum HeaderKind {
@@ -594,6 +596,15 @@ public:
   LLVM_PREFERRED_TYPE(bool)
   unsigned UnresolvedWildcardExport : 1;
 
+  /// The kind of this module.
+  LLVM_PREFERRED_TYPE(ModuleKind)
+  unsigned Kind : 4;
+
+  /// Autolinking uses the framework name for linking purposes
+  /// when this is false and the export_as name otherwise.
+  LLVM_PREFERRED_TYPE(bool)
+  unsigned UseExportAsModuleLinkName : 1;
+
   /// Describes the visibility of the various names within a
   /// particular module.
   enum NameVisibilityKind {
@@ -650,10 +661,6 @@ public:
     /// Whether this is a framework rather than a library.
     bool IsFramework = false;
   };
-
-  /// Autolinking uses the framework name for linking purposes
-  /// when this is false and the export_as name otherwise.
-  bool UseExportAsModuleLinkName = false;
 
   /// An unresolved conflict with another module.
   struct UnresolvedConflict {
