@@ -2378,7 +2378,9 @@ define void @f() "no-sse" { ... }
     - `none`: No reads or writes to the location are observed outside the
       function. It is always valid to read and write allocas, and to read global
       constants, even if `memory(none)` is used, as these effects are not
-      externally observable.
+      externally observable. Reading a non-constant global is not permitted,
+      even if it has internal linkage and is never written; the global must be
+      explicitly declared `constant`.
 
     The supported memory location kinds are:
 
