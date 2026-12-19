@@ -1750,8 +1750,9 @@ static DecodeStatus DecodeT2MiscInstruction(MCInst &Inst, unsigned Insn,
     return MCDisassembler::Fail;
   if (!Check(S, DecoderGPRRegisterClass(Inst, Rm, Address, Decoder)))
     return MCDisassembler::Fail;
+  if (!Check(S, DecodePredicateOperand(Inst, Decoder)))
+    return MCDisassembler::Fail;
 
-  DecodePredicateOperand(Inst, Decoder);
   return S;
 }
 
