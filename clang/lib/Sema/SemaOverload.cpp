@@ -7689,7 +7689,8 @@ void Sema::AddFunctionCandidates(const UnresolvedSetImpl &Fns,
     FunctionDecl *FD =
         FunTmpl ? FunTmpl->getTemplatedDecl() : cast<FunctionDecl>(D);
 
-    if (isa<CXXMethodDecl>(FD) && !cast<CXXMethodDecl>(FD)->isStatic()) {
+    if (!isa<CXXConstructorDecl>(FD) && isa<CXXMethodDecl>(FD) &&
+        !cast<CXXMethodDecl>(FD)->isStatic()) {
       QualType ObjectType;
       Expr::Classification ObjectClassification;
       if (Args.size() > 0) {
@@ -7719,13 +7720,17 @@ void Sema::AddFunctionCandidates(const UnresolvedSetImpl &Fns,
                            SuppressUserConversions, PartialOverloading);
       }
     } else {
-      // This branch handles both standalone functions and static methods.
+      // This branch handles standalone functions, static methods, and
+      // constructors.
 
-      // Slice the first argument (which is the base) when we access
-      // static method as non-static.
-      if (Args.size() > 0 &&
-          (!Args[0] || (FirstArgumentIsBase && isa<CXXMethodDecl>(FD) &&
-                        !isa<CXXConstructorDecl>(FD)))) {
+      if (isa<CXXConstructorDecl>(FD)) {
+        // Constructors have an implicit `this` as the first argument; drop it.
+        if (Args.size() > 0)
+          FunctionArgs = Args.slice(1);
+      } else if (Args.size() > 0 && (!Args[0] || (FirstArgumentIsBase &&
+                                                  isa<CXXMethodDecl>(FD)))) {
+        // Slice the first argument (which is the base) when we access static
+        // method as non-static.
         assert(cast<CXXMethodDecl>(FD)->isStatic());
         FunctionArgs = Args.slice(1);
       }
