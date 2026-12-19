@@ -2721,7 +2721,9 @@ LongDoubleFormat Triple::getDefaultLongDoubleFormat() const {
   case ppc64le:
     // PowerPC uses IBM double-double, except with SPE, musl and a handful of
     // OSes that use plain IEEE double. NetBSD only switches to IEEE double on
-    // 32-bit PowerPC.
+    // 32-bit PowerPC. FreeBSD 16+ on ppc64le uses IEEE quad.
+    if (getArch() == ppc64le && isOSFreeBSD() && getOSMajorVersion() >= 16)
+      return LongDoubleFormat::IEEEquad;
     if (isOSAIX() || isOSFreeBSD() || isOSOpenBSD() ||
         getSubArch() == PPCSubArch_spe || isMusl() ||
         (isOSNetBSD() && isPPC32()))
