@@ -500,6 +500,30 @@ TEST(SetTest, divisionsDefByEq) {
   expectEqual(evens, PresburgerSet(evensDefByIneq));
 }
 
+TEST(SetTest, divisionsDefByTightInequalities) {
+  // evens = {x : exists q, 0 <= x - 2q <= 0}. The inequality pair defines
+  // q = x floordiv 2 but also constrains x to be even.
+  PresburgerSet evens{parseIntegerPolyhedronAndMakeLocals(
+      "(x, y) : (x - 2 * y >= 0, -x + 2 * y >= 0)", /*numLocals=*/1)};
+  PresburgerSet odds{
+      parseIntegerPolyhedron("(x) : (x - 2 * (x floordiv 2) - 1 == 0)")};
+  expectEqual(evens.complement(), odds);
+
+  PresburgerSet zeroToNine{
+      parseIntegerPolyhedron("(x) : (x >= 0, 9 - x >= 0)")};
+  EXPECT_FALSE(zeroToNine.isSubsetOf(evens));
+  expectEqual(zeroToNine.subtract(evens), zeroToNine.intersect(odds));
+
+  // {x : exists q, 0 <= x - 4q <= 1} contains 0, 1, 4, 5, ... but not 2, 3.
+  PresburgerSet lowHalves{parseIntegerPolyhedronAndMakeLocals(
+      "(x, y) : (x - 4 * y >= 0, -x + 4 * y + 1 >= 0)", /*numLocals=*/1)};
+  PresburgerSet difference = zeroToNine.subtract(lowHalves);
+  EXPECT_TRUE(difference.containsPoint({2}));
+  EXPECT_TRUE(difference.containsPoint({3}));
+  EXPECT_FALSE(difference.containsPoint({4}));
+  EXPECT_FALSE(difference.containsPoint({5}));
+}
+
 TEST(SetTest, divisionNonDivLocals) {
   // This is a tetrahedron with vertices at
   // (1/3, 0, 0), (2/3, 0, 0), (2/3, 0, 1000), and (1000, 1000, 1000).
