@@ -406,6 +406,13 @@ static ScopeRecord *getSymbolScopeFields(void *sym) {
                                          sizeof(RecordPrefix));
 }
 
+/// Return true if the given symbol record opens a scope but is too short to
+/// hold the scope fields that are updated when the scope is closed.
+static bool isTruncatedScopeRecord(const CVSymbol &sym) {
+  return symbolOpensScope(sym.kind()) &&
+         sym.length() < sizeof(RecordPrefix) + sizeof(ScopeRecord);
+}
+
 // To open a scope, push the offset of the current symbol record onto the
 // stack.
 static void scopeStackOpen(SmallVectorImpl<uint32_t> &stack,
@@ -593,6 +600,9 @@ void PDBLinker::analyzeSymbolSubsection(
 
   Error ec = forEachCodeViewRecord<CVSymbol>(
       symsBuffer, [&](CVSymbol sym) -> llvm::Error {
+        if (isTruncatedScopeRecord(sym))
+          return make_error<CodeViewError>(cv_error_code::corrupt_record);
+
         // Track the current scope.
         if (symbolOpensScope(sym.kind()))
           ++scopeLevel;
@@ -672,6 +682,10 @@ Error PDBLinker::writeAllModuleSymbolRecords(ObjFile *file,
       cantFail(sr.readBytes(0, sr.getLength(), symsBuffer));
       auto ec = forEachCodeViewRecord<CVSymbol>(
           symsBuffer, [&](CVSymbol sym) -> llvm::Error {
+            // Reject the same records as the first pass did.
+            if (isTruncatedScopeRecord(sym))
+              return make_error<CodeViewError>(cv_error_code::corrupt_record);
+
             // Track the current scope. Only update records in the postmerge
             // pass.
             if (symbolOpensScope(sym.kind()))
