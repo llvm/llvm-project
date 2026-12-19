@@ -579,7 +579,7 @@ namespace std {
     class Allocator {};
 
   public:
-    basic_string() : basic_string(Allocator()) {}
+    basic_string();
     explicit basic_string(const Allocator &alloc);
     basic_string(size_type count, CharT ch,
                  const Allocator &alloc = Allocator());
