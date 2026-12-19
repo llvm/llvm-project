@@ -211,6 +211,9 @@ protected:
   /// Called to account for a load relative intrinsic.
   virtual void onLoadRelativeIntrinsic() {}
 
+  /// Called to account for an atomic RMW instruction expanded to a loop.
+  virtual void onAtomicRMWLoop(InstructionCost RMWCost) {}
+
   /// Called to account for a lowered call.
   virtual void onLoweredCall(Function *F, CallBase &Call, bool IsIndirectCall) {
   }
@@ -382,6 +385,7 @@ protected:
   bool visitFNeg(UnaryOperator &I);
   bool visitLoad(LoadInst &I);
   bool visitStore(StoreInst &I);
+  bool visitAtomicRMWInst(AtomicRMWInst &I);
   bool visitExtractValue(ExtractValueInst &I);
   bool visitInsertValue(InsertValueInst &I);
   bool visitCallBase(CallBase &Call);
@@ -604,6 +608,13 @@ class InlineCostCallAnalyzer final : public CallAnalyzer {
   void onLoadRelativeIntrinsic() override {
     // This is normally lowered to 4 LLVM instructions.
     addCost(3 * Opts.inline_instr_cost);
+  }
+  void onAtomicRMWLoop(InstructionCost RMWCost) override {
+    // onMissedSimplification() adds 1 * inline_instr_cost for the base op.
+    InstructionCost ExtraCost = RMWCost - TargetTransformInfo::TCC_Basic;
+    addCost((ExtraCost * Opts.inline_instr_cost).getValue());
+    if (CandidateCall.getFunction()->hasMinSize())
+      addCost(InlineConstants::LoopPenalty);
   }
   void onLoweredCall(Function *F, CallBase &Call,
                      bool IsIndirectCall) override {
@@ -2264,6 +2275,17 @@ bool CallAnalyzer::visitStore(StoreInst &I) {
   disableLoadElimination();
 
   onMemAccess();
+  return false;
+}
+
+bool CallAnalyzer::visitAtomicRMWInst(AtomicRMWInst &I) {
+  // Delegate first to honor TCC_Free and disable SROA on operands.
+  if (visitInstruction(I))
+    return true;
+  InstructionCost Cost =
+      TTI.getAtomicRMWInstrCost(&I, TargetTransformInfo::TCK_SizeAndLatency);
+  if (Cost.isValid() && Cost > TargetTransformInfo::TCC_Basic)
+    onAtomicRMWLoop(Cost);
   return false;
 }
 
