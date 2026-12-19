@@ -429,6 +429,8 @@ private:
   int getStackSpaceFor(Register VirtReg);
   void spill(MachineBasicBlock::iterator Before, Register VirtReg,
              MCRegister AssignedReg, bool Kill, bool LiveOut);
+  bool placeSpilledDbgValue(MachineInstr &DBG, MCRegister Reg, int FI,
+                            const MachineInstr &SlotDV);
   void reload(MachineBasicBlock::iterator Before, Register VirtReg,
               MCRegister PhysReg);
 
@@ -641,6 +643,60 @@ bool RegAllocFastImpl::mayLiveIn(Register VirtReg) {
   return false;
 }
 
+/// \p DBG describes a variable with \p Reg, whose value is also spilled to
+/// stack slot \p FI. Keep \p Reg as the location while the code reads the
+/// value from it, so that a debugger that changes the variable changes the
+/// value the code uses, and insert a copy of \p SlotDV after the last read so
+/// that the stack slot, which later reloads read, takes over. Return false if
+/// nothing reads \p Reg after \p DBG and DBG should use the slot instead.
+bool RegAllocFastImpl::placeSpilledDbgValue(MachineInstr &DBG, MCRegister Reg,
+                                            int FI,
+                                            const MachineInstr &SlotDV) {
+  const DILocalVariable *Var = DBG.getDebugVariable();
+  const DILocation *InlinedAt = DBG.getDebugLoc()->getInlinedAt();
+  auto StoresToSlot = [&](const MachineInstr &MI) {
+    int StoreFI;
+    return TII->isStoreToStackSlot(MI, StoreFI) && StoreFI == FI;
+  };
+
+  MachineBasicBlock::iterator LastRead = MBB->end();
+  MachineBasicBlock::iterator FirstTerm = MBB->getFirstTerminator();
+  for (MachineBasicBlock::iterator I = std::next(DBG.getIterator());
+       I != FirstTerm; ++I) {
+    if (I->isDebugInstr()) {
+      // A later dbg_value for the variable replaces DBG.
+      if (I->isDebugValue() && I->getDebugVariable() == Var &&
+          I->getDebugLoc()->getInlinedAt() == InlinedAt)
+        break;
+      continue;
+    }
+    // The value is defined again and spilled. The slot only holds the value
+    // DBG describes until then, so leave DBG on the register, whose location
+    // ends at the new def.
+    if (StoresToSlot(*I))
+      return true;
+    if (I->readsRegister(Reg, TRI))
+      LastRead = I;
+    if (I->modifiesRegister(Reg, TRI)) {
+      MachineBasicBlock::iterator Next =
+          skipDebugInstructionsForward(std::next(I), MBB->end());
+      if (Next != MBB->end() && StoresToSlot(*Next))
+        return true;
+      break;
+    }
+  }
+
+  if (LastRead == MBB->end())
+    return false;
+
+  MachineInstr *NewDV = MBB->getParent()->CloneMachineInstr(&SlotDV);
+  MBB->insertAfter(LastRead, NewDV);
+  LLVM_DEBUG(dbgs() << "Inserting debug info after the last read of "
+                    << printReg(Reg, TRI) << ":\n"
+                    << *NewDV);
+  return true;
+}
+
 /// Insert spill instruction for \p AssignedReg before \p Before. Update
 /// DBG_VALUEs with \p VirtReg operands with the stack slot.
 void RegAllocFastImpl::spill(MachineBasicBlock::iterator Before,
@@ -686,16 +742,17 @@ void RegAllocFastImpl::spill(MachineBasicBlock::iterator Before,
       LLVM_DEBUG(dbgs() << "Cloning debug info due to live out spill\n");
     }
 
-    // Rewrite the dbg_values to use the stack slot too, whether or not they
-    // were assigned a register. They all come after the spill, so the slot
-    // holds the value wherever they are, but the register can be clobbered
-    // before the end of the block. A dbg_value left on the register would
-    // also override the one inserted above, leaving a hole in the variable's
-    // location from the clobber until the clone before the terminator.
+    // A dbg_value that was assigned a register keeps it while the code reads
+    // the value from the register, and the stack slot takes over after that.
+    // The register can be clobbered before the end of the block, and a
+    // dbg_value left on it would also override the one inserted above. Rewrite
+    // the others to use the stack slot.
     // TODO We can potentially do this for list debug values as well.
     if (DBG.isNonListDebugValue()) {
       MachineOperand &MO = DBG.getDebugOperand(0);
-      if (MO.isReg())
+      if (MO.isReg() &&
+          (!MO.getReg() ||
+           !placeSpilledDbgValue(DBG, MO.getReg().asMCReg(), FI, *NewDV)))
         updateDbgValueForSpill(DBG, FI, MO.getReg());
     }
   }
