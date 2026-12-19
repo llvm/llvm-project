@@ -3216,15 +3216,14 @@ bool VectorCombine::foldShuffleOfCastops(Instruction &I) {
   else
     Shuf = Builder.CreateShuffleVector(C0->getOperand(0), NewMask);
 
-  Value *Cast = Builder.CreateCast(Opcode, Shuf, ShuffleDstTy);
+  Instruction *Cast = CastInst::Create(Opcode, Shuf, ShuffleDstTy);
 
   // Intersect flags from the old casts.
-  if (auto *NewInst = dyn_cast<Instruction>(Cast)) {
-    NewInst->copyIRFlags(C0);
-    if (IsBinaryShuffle)
-      NewInst->andIRFlags(C1);
-  }
+  Cast->copyIRFlags(C0);
+  if (IsBinaryShuffle)
+    Cast->andIRFlags(C1);
 
+  Builder.Insert(Cast);
   replaceValue(I, *Cast);
   return true;
 }
@@ -3965,7 +3964,8 @@ generateNewInstTree(ArrayRef<InstLane> Item, Use *From,
     return Value;
   }
   if (auto *CI = dyn_cast<CastInst>(I)) {
-    auto *Value = Builder.CreateCast(CI->getOpcode(), Ops[0], DstTy);
+    auto *Value =
+        Builder.Insert(CastInst::Create(CI->getOpcode(), Ops[0], DstTy));
     propagateIRFlags(Value, ValueList);
     return Value;
   }
@@ -6429,8 +6429,10 @@ static Value *createWideInstruction(Instruction *NarrowInst,
                                     IRBuilderBase &Builder) {
   if (isa<BinaryOperator, UnaryOperator>(NarrowInst))
     return Builder.CreateNAryOp(NarrowInst->getOpcode(), NewOperands);
-  if (auto *Cast = dyn_cast<CastInst>(NarrowInst))
-    return Builder.CreateCast(Cast->getOpcode(), NewOperands[0], WideResultTy);
+  if (auto *Cast = dyn_cast<CastInst>(NarrowInst)) {
+    return Builder.Insert(
+        CastInst::Create(Cast->getOpcode(), NewOperands[0], WideResultTy));
+  }
   if (auto *Cmp = dyn_cast<CmpInst>(NarrowInst))
     return Builder.CreateCmp(Cmp->getPredicate(), NewOperands[0],
                              NewOperands[1]);
