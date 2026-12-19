@@ -62,6 +62,9 @@ from the [LLVM releases web site](https://llvm.org/releases/).
 * Added `--icf=relaxed_thunks` on arm64, which allows direct calls to bypass
   thunks and branch directly to the function body. This mode may affect debugger
   and tooling assumptions about function entry addresses.
+* `-segalign <boundary>` is now implemented: it aligns the address, size and
+  file offset of every segment to `<boundary>`, a power of 2 of at least the
+  page size. Previously the option was accepted but ignored with a warning.
 * `-objc_category_merging` now implies `--check-category-conflicts`, reporting
   conflicting Objective-C category and class methods.
 * Added `--pass-plugin-arg=<plugin>,<arg>`, as in ELF.
