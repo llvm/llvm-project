@@ -283,6 +283,21 @@ func.func @vector_transfer_read_i2_dynamic_indexing_near_end(%idx: index) -> vec
 
 // -----
 
+func.func @vector_transfer_read_i2_dynamic_indexing_no_mask(%idx: index) -> vector<5xi2> {
+  %0 = memref.alloc() : memref<8xi2>
+  %pad = arith.constant 0 : i2
+  %1 = vector.transfer_read %0[%idx], %pad {in_bounds = [true]} : memref<8xi2>, vector<5xi2>
+  return %1 : vector<5xi2>
+}
+
+// CHECK-LABEL: func @vector_transfer_read_i2_dynamic_indexing_no_mask(
+// CHECK-NOT: vector.create_mask
+// CHECK-NOT: vector.mask
+// CHECK: %[[READ:.+]] = vector.transfer_read %{{.+}}[%{{.+}}], %{{.+}} : memref<2xi8>, vector<2xi8>
+// CHECK: vector.bitcast %[[READ]] : vector<2xi8> to vector<8xi2>
+
+// -----
+
 func.func @vector_maskedload_i2_dynamic_indexing_mixed(%passthru: vector<3xi2>, %idx: index) -> vector<3xi2> {
   %0 = memref.alloc() : memref<3x3xi2>
   %cst = arith.constant dense<0> : vector<3x3xi2>

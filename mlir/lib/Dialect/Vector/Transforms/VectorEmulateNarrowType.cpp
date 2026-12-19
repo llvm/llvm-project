@@ -1373,7 +1373,10 @@ struct ConvertVectorTransferRead final
         newPadding);
 
     Value readResult = newRead.getResult();
-    if (!foldedIntraVectorOffset) {
+    // With `origElements % emulatedPerContainerElem == 1`, even offset 0 needs
+    // all `numElements` container elements, so there is nothing to mask.
+    if (!foldedIntraVectorOffset &&
+        origElements % emulatedPerContainerElem != 1) {
       // `numElements` covers the largest intra offset. Mask off the container
       // elements that hold no original element, as they may be out of bounds.
       AffineExpr s0;
