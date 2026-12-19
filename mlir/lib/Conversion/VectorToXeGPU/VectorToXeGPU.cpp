@@ -1627,6 +1627,9 @@ struct ConvertVectorToXeGPUPass
     RewritePatternSet patterns(&getContext());
     populateVectorToXeGPUConversionPatterns(patterns);
     populatePrepareVectorToMMAPatterns(patterns);
+    // Propagate static strides and offsets extracted for vector accesses.
+    memref::ExtractStridedMetadataOp::getCanonicalizationPatterns(
+        patterns, &getContext());
     if (failed(applyPatternsGreedily(getOperation(), std::move(patterns))))
       return signalPassFailure();
   }

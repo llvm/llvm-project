@@ -1080,6 +1080,7 @@ def MemRef_ExtractStridedMetadataOp : MemRef_Op<"extract_strided_metadata", [
     ::mlir::Value getViewSource() { return getSource(); }
   }];
 
+  let hasCanonicalizeMethod = 1;
   let hasFolder = 1;
 }
 
