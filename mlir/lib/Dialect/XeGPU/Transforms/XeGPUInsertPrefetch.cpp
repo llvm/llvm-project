@@ -7,14 +7,15 @@
 //===----------------------------------------------------------------------===//
 //
 // Prefetches the tiles read by xegpu.load_nd ops inside an scf.for loop a
-// user-chosen number of iterations ahead. The distance is given by the
-// discardable attribute `xegpu.prefetch_distance` on the loop, optionally
-// overridden per load_nd.
+// user-chosen number of iterations ahead. The discardable attribute
+// `xegpu.prefetch`, a #xegpu.prefetch_policy, configures the prefetches on
+// the loop. A load_nd may carry its own policy to override the loop's.
 //
 //===----------------------------------------------------------------------===//
 
 #include "mlir/Analysis/SliceAnalysis.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
+#include "mlir/Dialect/GPU/IR/GPUDialect.h"
 #include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/Dialect/Utils/StaticValueUtils.h"
 #include "mlir/Dialect/XeGPU/IR/XeGPU.h"
@@ -39,24 +40,38 @@
 
 using namespace mlir;
 
-static constexpr llvm::StringLiteral kPrefetchDistanceAttr =
-    "xegpu.prefetch_distance";
+static constexpr llvm::StringLiteral kPrefetchPolicyAttr = "xegpu.prefetch";
 
-/// Reads and removes the `xegpu.prefetch_distance` attribute of `op`.
-/// Returns `fallback` if the attribute is absent, and emits an error if it is
-/// not a non-negative i64.
-static FailureOr<int64_t> consumePrefetchDistance(Operation *op,
-                                                  int64_t fallback = 0) {
-  Attribute attr = op->getAttr(kPrefetchDistanceAttr);
+namespace {
+/// The effective policy of one load: the loop's policy with the load's fields
+/// applied on top.
+struct PrefetchPolicy {
+  int64_t distance = 0;
+  xegpu::PrefetchPlacement placement = xegpu::PrefetchPlacement::NearLoad;
+  /// Workgroup layout of the prefetches. If null, layout propagation assigns
+  /// one.
+  xegpu::LayoutAttr layout;
+};
+} // namespace
+
+/// Reads and removes the `xegpu.prefetch` attribute of `op` and applies its
+/// fields on top of `policy`. Returns `policy` if the attribute is absent.
+static FailureOr<PrefetchPolicy>
+consumePrefetchPolicy(Operation *op, PrefetchPolicy policy = {}) {
+  Attribute attr = op->removeAttr(kPrefetchPolicyAttr);
   if (!attr)
-    return fallback;
-  auto distance = dyn_cast<IntegerAttr>(attr);
-  if (!distance || !distance.getType().isSignlessInteger(64) ||
-      distance.getInt() < 0)
-    return op->emitError() << "expected " << kPrefetchDistanceAttr
-                           << " to be a non-negative i64";
-  op->removeAttr(kPrefetchDistanceAttr);
-  return distance.getInt();
+    return policy;
+  auto explicitPolicy = dyn_cast<xegpu::PrefetchPolicyAttr>(attr);
+  if (!explicitPolicy)
+    return op->emitOpError() << "expected " << kPrefetchPolicyAttr
+                             << " to be a #xegpu.prefetch_policy";
+  if (isa<scf::ForOp>(op) && explicitPolicy.getLayout())
+    return op->emitOpError() << "expected the " << kPrefetchPolicyAttr
+                             << " layout on a load_nd, not on the loop";
+  policy.distance = explicitPolicy.getDistance().value_or(policy.distance);
+  policy.placement = explicitPolicy.getPlacement().value_or(policy.placement);
+  policy.layout = explicitPolicy.getLayout();
+  return policy;
 }
 
 /// Secondary induction variables of `forOp`: iter_args whose yielded value is
@@ -85,12 +100,17 @@ static DenseMap<Value, Value> findSecondaryIVs(scf::ForOp forOp,
 }
 
 namespace {
-/// Offset computation of one load_nd, in a form that can be replayed for any
-/// iteration.
+/// Offset computation of one load_nd, in a form that can be recomputed for
+/// any iteration.
 struct PrefetchCandidate {
   xegpu::LoadNdOp load;
   xegpu::CreateNdDescOp desc;
-  int64_t distance;
+  /// Layout-free copy of `desc` that the prefetches use.
+  Value prefetchDesc;
+  PrefetchPolicy policy;
+  /// If the policy layout covers fewer subgroups than execute the load, the
+  /// `[start, end)` subgroup ids that issue the prefetches.
+  std::optional<std::pair<int64_t, int64_t>> issuingSubgroups;
   /// Loop-body ops computing the dynamic offsets, in topological order.
   SetVector<Operation *> slice;
   /// Induction variables (primary or secondary) the offsets depend on.
@@ -98,8 +118,22 @@ struct PrefetchCandidate {
 };
 } // namespace
 
-/// Checks whether the target can assign a workgroup prefetch layout.
-static bool isPrefetchable(xegpu::LoadNdOp load) {
+/// Returns the `[start, end)` ids of the subgroups that execute `op`: the
+/// enclosing `sg_id_range` if there is one, otherwise all subgroups of the
+/// kernel.
+static std::pair<int64_t, int64_t> getExecutingSubgroups(Operation *op,
+                                                         int64_t numSg) {
+  if (xegpu::RangeAttr range = xegpu::getEnclosingSgIdRange(op))
+    return {range.getStart().getInt(), range.getEnd().getInt()};
+  return {0, numSg};
+}
+
+/// Checks whether the tile read by `load` can be block prefetched: with
+/// `layout` if given, otherwise with a layout the target can infer. Sets
+/// `issuingSubgroups` if `layout` covers only some of the executing subgroups.
+static bool
+isPrefetchable(xegpu::LoadNdOp load, xegpu::LayoutAttr layout,
+               std::optional<std::pair<int64_t, int64_t>> &issuingSubgroups) {
   std::optional<std::string> chip = xegpu::getChipStr(load);
   const xegpu::uArch::uArch *uArch =
       chip ? xegpu::uArch::getUArch(*chip) : nullptr;
@@ -108,33 +142,52 @@ static bool isPrefetchable(xegpu::LoadNdOp load) {
     return false;
   FailureOr<int64_t> numSg =
       xegpu::getNumSubgroupsFromBlockSize(load, uArch->getSubgroupSize());
-  return succeeded(numSg) &&
-         xegpu::setupPrefetchNdAnchorLayout(
-             xegpu::LayoutKind::Subgroup, tdescTy.dropLayouts(), *numSg, uArch);
+  if (failed(numSg))
+    return false;
+  if (!layout)
+    return static_cast<bool>(xegpu::setupPrefetchNdAnchorLayout(
+        xegpu::LayoutKind::Subgroup, tdescTy.dropLayouts(), *numSg, uArch));
+
+  // The layout may cover fewer subgroups than execute the load. The first ones
+  // then issue the prefetches, so that no two subgroups repeat a prefetch.
+  auto [start, end] = getExecutingSubgroups(load, *numSg);
+  int64_t layoutSg = layout.getNumSubgroups();
+  if (layoutSg > end - start || layout.getRank() != tdescTy.getRank() ||
+      !cast<xegpu::DistributeLayoutAttr>(layout).isDistributable(
+          llvm::to_vector(tdescTy.getShape())))
+    return false;
+  issuingSubgroups.reset();
+  if (layoutSg < end - start)
+    issuingSubgroups = std::make_pair(start, start + layoutSg);
+  return true;
 }
 
-/// Checks whether the offsets of `load` can be recomputed for an arbitrary
-/// iteration and fills `cand` if so.
+/// Checks whether the tile read by `load` can be prefetched with `layout`
+/// (null to let layout propagation pick one) and its offsets recomputed for an
+/// arbitrary iteration, and fills `cand` if so. If `reportFailure` is set,
+/// emits an error on `load` explaining why not.
 static bool analyzeLoad(scf::ForOp forOp, xegpu::LoadNdOp load,
+                        xegpu::LayoutAttr layout,
                         const DenseMap<Value, Value> &secondaryIVs,
-                        DominanceInfo &dom, PrefetchCandidate &cand) {
-  if (load.getMixedOffsets().empty()) {
-    LLVM_DEBUG(DBGS() << "skip, load has no offsets: " << load << "\n");
+                        DominanceInfo &dom, PrefetchCandidate &cand,
+                        bool reportFailure = false) {
+  auto skip = [&](const Twine &reason) {
+    if (reportFailure)
+      load.emitOpError("cannot be prefetched: ") << reason;
+    LLVM_DEBUG(DBGS() << "skip, " << reason << ": " << load << "\n");
     return false;
-  }
+  };
+  if (load.getMixedOffsets().empty())
+    return skip("load has no offsets");
   auto desc = load.getTensorDesc().getDefiningOp<xegpu::CreateNdDescOp>();
-  if (!desc || !dom.properlyDominates(desc.getResult(), forOp)) {
-    LLVM_DEBUG(DBGS() << "skip, descriptor is not a loop-invariant "
-                         "create_nd_tdesc: "
-                      << load << "\n");
-    return false;
-  }
+  if (!desc || !dom.properlyDominates(desc.getResult(), forOp))
+    return skip("descriptor is not a loop-invariant create_nd_tdesc");
 
-  if (!isPrefetchable(load)) {
-    LLVM_DEBUG(DBGS() << "skip, tile cannot be block prefetched: " << load
-                      << "\n");
-    return false;
-  }
+  if (!isPrefetchable(load, layout, cand.issuingSubgroups))
+    return skip(layout ? "the prefetch layout does not match the tile or the "
+                         "available subgroups"
+                       : "no block prefetch layout for the tile on the target "
+                         "and kernel known_block_size");
 
   // Collect the loop-body ops the dynamic offsets are computed from, in
   // topological order. The slice stops at block arguments (the induction
@@ -147,27 +200,23 @@ static bool analyzeLoad(scf::ForOp forOp, xegpu::LoadNdOp load,
   SetVector<Operation *> slice;
   for (Value offset : load.getOffsets())
     if (failed(getBackwardSlice(offset, &slice, options)))
-      return false;
+      return skip("offsets cannot be recomputed for a later iteration");
 
   // Every leaf of the offset computation must be the induction variable, a
   // secondary induction variable, a value from the slice, or loop invariant.
-  auto isReplayable = [&](Value v) {
+  auto isRecomputable = [&](Value v) {
     if (v == forOp.getInductionVar() || secondaryIVs.contains(v))
       return true;
     if (Operation *def = v.getDefiningOp(); def && slice.contains(def))
       return true;
     return dom.properlyDominates(v, forOp);
   };
-  for (Operation *op : slice) {
+  for (Operation *op : slice)
     if (!isPure(op) || op->getNumRegions() != 0 ||
-        !llvm::all_of(op->getOperands(), isReplayable)) {
-      LLVM_DEBUG(DBGS() << "skip, offset computation not replayable: " << *op
-                        << "\n");
-      return false;
-    }
-  }
-  if (!llvm::all_of(load.getOffsets(), isReplayable))
-    return false;
+        !llvm::all_of(op->getOperands(), isRecomputable))
+      return skip("offsets cannot be recomputed for a later iteration");
+  if (!llvm::all_of(load.getOffsets(), isRecomputable))
+    return skip("offsets cannot be recomputed for a later iteration");
 
   SetVector<Value> ivs;
   auto collectIVs = [&](ValueRange values) {
@@ -179,10 +228,8 @@ static bool analyzeLoad(scf::ForOp forOp, xegpu::LoadNdOp load,
   for (Operation *op : slice)
     collectIVs(op->getOperands());
   // A tile that does not move with the loop is in cache after the first load.
-  if (ivs.empty()) {
-    LLVM_DEBUG(DBGS() << "skip, offsets are loop invariant: " << load << "\n");
-    return false;
-  }
+  if (ivs.empty())
+    return skip("offsets are loop invariant");
 
   cand.load = load;
   cand.desc = desc;
@@ -196,7 +243,8 @@ bool xegpu::canPrefetchAhead(scf::ForOp forOp, xegpu::LoadNdOp load) {
     return false;
   DominanceInfo dom;
   PrefetchCandidate cand;
-  return analyzeLoad(forOp, load, findSecondaryIVs(forOp, dom), dom, cand);
+  return analyzeLoad(forOp, load, /*layout=*/nullptr,
+                     findSecondaryIVs(forOp, dom), dom, cand);
 }
 
 /// Returns `base + k * inc`. Folds to a single constant when `base` and `inc`
@@ -245,7 +293,7 @@ private:
 /// Emits a prefetch_nd for `cand` with its induction variables taken from
 /// `iteration`.
 static void emitPrefetch(OpBuilder &b, PrefetchCandidate &cand,
-                         Value prefetchDesc, IterationValues &iteration) {
+                         IterationValues &iteration) {
   IRMapping mapping;
   iteration.mapInto(mapping, cand.ivs);
   for (Operation *op : cand.slice)
@@ -258,28 +306,61 @@ static void emitPrefetch(OpBuilder &b, PrefetchCandidate &cand,
       getMixedValues(cand.load.getConstOffsets(), dynOffsets, b.getContext());
   auto cached =
       xegpu::CachePolicyAttr::get(b.getContext(), xegpu::CachePolicy::CACHED);
-  xegpu::PrefetchNdOp::create(b, cand.load.getLoc(), prefetchDesc, offsets,
-                              cached, cached, cached, /*layout=*/nullptr);
+  Location loc = cand.load.getLoc();
+  if (!cand.issuingSubgroups) {
+    xegpu::PrefetchNdOp::create(b, loc, cand.prefetchDesc, offsets, cached,
+                                cached, cached, cand.policy.layout);
+    return;
+  }
+
+  // Only the issuing subgroups prefetch. The offsets are computed outside the
+  // guard, since later prefetches may reuse the induction variable values.
+  // Subgroups below `start` do not execute the load, so checking the upper
+  // bound is enough.
+  auto [start, end] = *cand.issuingSubgroups;
+  Value sgId = gpu::SubgroupIdOp::create(b, loc, /*upper_bound=*/nullptr);
+  Value issues =
+      arith::CmpIOp::create(b, loc, arith::CmpIPredicate::ult, sgId,
+                            arith::ConstantIndexOp::create(b, loc, end));
+  auto guard = scf::IfOp::create(b, loc, issues, /*withElseRegion=*/false);
+  guard->setDiscardableAttr("sg_id_range",
+                            xegpu::RangeAttr::get(b.getContext(),
+                                                  b.getI64IntegerAttr(start),
+                                                  b.getI64IntegerAttr(end)));
+  OpBuilder::InsertionGuard insertionGuard(b);
+  b.setInsertionPointToStart(guard.thenBlock());
+  xegpu::PrefetchNdOp::create(b, loc, cand.prefetchDesc, offsets, cached,
+                              cached, cached, cand.policy.layout);
 }
 
 static LogicalResult insertPrefetches(scf::ForOp forOp, DominanceInfo &dom) {
-  FailureOr<int64_t> loopDistance = consumePrefetchDistance(forOp);
-  if (failed(loopDistance))
+  FailureOr<PrefetchPolicy> loopPolicy = consumePrefetchPolicy(forOp);
+  if (failed(loopPolicy))
     return failure();
 
   DenseMap<Value, Value> secondaryIVs = findSecondaryIVs(forOp, dom);
 
   SmallVector<PrefetchCandidate> candidates;
   for (auto load : forOp.getBody()->getOps<xegpu::LoadNdOp>()) {
-    FailureOr<int64_t> distance = consumePrefetchDistance(load, *loopDistance);
-    if (failed(distance))
+    // A load that asks for a prefetch itself, by a distance or a layout, must
+    // get one; an inherited loop policy only applies where it can.
+    auto loadPolicy =
+        load->getAttrOfType<xegpu::PrefetchPolicyAttr>(kPrefetchPolicyAttr);
+    bool required =
+        loadPolicy && (loadPolicy.getDistance() || loadPolicy.getLayout());
+    FailureOr<PrefetchPolicy> policy = consumePrefetchPolicy(load, *loopPolicy);
+    if (failed(policy))
       return failure();
-    if (*distance <= 0)
+    if (policy->distance == 0)
       continue;
     PrefetchCandidate cand;
-    if (!analyzeLoad(forOp, load, secondaryIVs, dom, cand))
+    if (!analyzeLoad(forOp, load, policy->layout, secondaryIVs, dom, cand,
+                     required)) {
+      if (required)
+        return failure();
       continue;
-    cand.distance = *distance;
+    }
+    cand.policy = *policy;
     candidates.push_back(std::move(cand));
   }
   std::optional<APInt> tripCount = forOp.getStaticTripCount();
@@ -304,13 +385,12 @@ static LogicalResult insertPrefetches(scf::ForOp forOp, DominanceInfo &dom) {
     bodyValues[arg] = arg;
   }
 
-  // A separate descriptor without layout per prefetched load, so layout
-  // propagation can give the prefetch its own layout instead of the load's.
-  SmallVector<Value> prefetchDescs;
+  // A separate descriptor without layout per prefetched load, so the prefetch
+  // gets its own layout instead of the load's.
   for (PrefetchCandidate &cand : candidates) {
     auto desc = cast<xegpu::CreateNdDescOp>(b.clone(*cand.desc.getOperation()));
     desc.getResult().setType(cand.desc.getType().dropLayouts());
-    prefetchDescs.push_back(desc.getResult());
+    cand.prefetchDesc = desc.getResult();
   }
 
   // Prologue: iterations 0 .. distance-1, iteration by iteration. With a
@@ -318,29 +398,44 @@ static LogicalResult insertPrefetches(scf::ForOp forOp, DominanceInfo &dom) {
   // prefetched.
   int64_t maxDistance = 0;
   for (PrefetchCandidate &cand : candidates)
-    maxDistance = std::max(maxDistance, cand.distance);
+    maxDistance = std::max(maxDistance, cand.policy.distance);
   if (tripCount)
     maxDistance = tripCount->getLimitedValue(maxDistance);
   for (int64_t j = 0; j < maxDistance; ++j) {
     IterationValues iteration(b, loc, entryValues, incs, j);
-    for (auto [cand, desc] : llvm::zip_equal(candidates, prefetchDescs))
-      if (j < cand.distance)
-        emitPrefetch(b, cand, desc, iteration);
+    for (PrefetchCandidate &cand : candidates)
+      if (j < cand.policy.distance)
+        emitPrefetch(b, cand, iteration);
   }
 
-  // Steady state: iteration `iv + distance`, right before the load. Loads are
-  // visited in program order, so values materialized for one load dominate
-  // the later loads that reuse them.
-  DenseMap<int64_t, std::unique_ptr<IterationValues>> ahead;
-  for (auto [cand, desc] : llvm::zip_equal(candidates, prefetchDescs)) {
-    if (tripCount && tripCount->ule(cand.distance))
+  // Steady state: iteration `iv + distance`, at the start of the loop body or
+  // right before the load. Induction variable values are materialized once
+  // per distance and reused, so all loop-start prefetches are emitted first,
+  // then the near-load ones in program order.
+  SmallVector<PrefetchCandidate *> loopStart, nearLoad;
+  for (PrefetchCandidate &cand : candidates) {
+    if (tripCount && tripCount->ule(cand.policy.distance))
       continue;
-    b.setInsertionPoint(cand.load);
-    auto &iteration = ahead[cand.distance];
+    if (cand.policy.placement == xegpu::PrefetchPlacement::LoopStart)
+      loopStart.push_back(&cand);
+    else
+      nearLoad.push_back(&cand);
+  }
+  DenseMap<int64_t, std::unique_ptr<IterationValues>> ahead;
+  auto emitAhead = [&](PrefetchCandidate &cand) {
+    int64_t distance = cand.policy.distance;
+    auto &iteration = ahead[distance];
     if (!iteration)
-      iteration = std::make_unique<IterationValues>(b, loc, bodyValues, incs,
-                                                    cand.distance);
-    emitPrefetch(b, cand, desc, *iteration);
+      iteration =
+          std::make_unique<IterationValues>(b, loc, bodyValues, incs, distance);
+    emitPrefetch(b, cand, *iteration);
+  };
+  b.setInsertionPointToStart(forOp.getBody());
+  for (PrefetchCandidate *cand : loopStart)
+    emitAhead(*cand);
+  for (PrefetchCandidate *cand : nearLoad) {
+    b.setInsertionPoint(cand->load);
+    emitAhead(*cand);
   }
   return success();
 }
@@ -351,25 +446,25 @@ struct XeGPUInsertPrefetchPass final
   void runOnOperation() override {
     SmallVector<scf::ForOp> loops;
     getOperation()->walk([&](scf::ForOp forOp) {
-      if (forOp->hasAttr(kPrefetchDistanceAttr) ||
+      if (forOp->hasAttr(kPrefetchPolicyAttr) ||
           llvm::any_of(
               forOp.getBody()->getOps<xegpu::LoadNdOp>(),
-              [](auto load) { return load->hasAttr(kPrefetchDistanceAttr); }))
+              [](auto load) { return load->hasAttr(kPrefetchPolicyAttr); }))
         loops.push_back(forOp);
     });
     DominanceInfo dom(getOperation());
     for (scf::ForOp forOp : loops)
       if (failed(insertPrefetches(forOp, dom)))
         return signalPassFailure();
-    // Distances on loads outside the direct body of an scf.for, e.g. inside an
+    // Policies on loads outside the direct body of an scf.for, e.g. inside an
     // scf.if, are not consumed above.
     getOperation()->walk([](xegpu::LoadNdOp load) {
-      if (!load->hasAttr(kPrefetchDistanceAttr))
+      if (!load->hasAttr(kPrefetchPolicyAttr))
         return;
-      load->emitWarning() << kPrefetchDistanceAttr
+      load->emitWarning() << kPrefetchPolicyAttr
                           << " is ignored: the load is not directly in the "
                              "body of an scf.for";
-      load->removeAttr(kPrefetchDistanceAttr);
+      load->removeAttr(kPrefetchPolicyAttr);
     });
   }
 };

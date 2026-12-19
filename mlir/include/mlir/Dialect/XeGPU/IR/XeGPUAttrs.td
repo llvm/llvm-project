@@ -149,6 +149,18 @@ def XeGPU_LaneShuffleModeAttr:
                     subgroup size.}];
 }
 
+//===----------------------------------------------------------------------===//
+// XeGPU Prefetch Placement Enums.
+//===----------------------------------------------------------------------===//
+def XeGPU_PrefetchPlacementNearLoad: I32EnumAttrCase<"NearLoad", 0, "near_load">;
+def XeGPU_PrefetchPlacementLoopStart: I32EnumAttrCase<"LoopStart", 1, "loop_start">;
+def XeGPU_PrefetchPlacement: I32EnumAttr<"PrefetchPlacement",
+      "Where xegpu-insert-prefetch places an in-loop prefetch.",
+      [XeGPU_PrefetchPlacementNearLoad, XeGPU_PrefetchPlacementLoopStart]> {
+  let genSpecializedAttr = 0;
+  let cppNamespace = "::mlir::xegpu";
+}
+
 def DistributeLayoutAttr: AttrInterface<"DistributeLayoutAttr"> {
   let cppNamespace = "::mlir::xegpu";
   let description = [{
@@ -962,6 +974,46 @@ def XeGPU_RangeAttr : XeGPUAttr<"Range", "range"> {
   ];
 
   let assemblyFormat = "`<` `[`$start `,` $end `]` `>`";
+  let genVerifyDecl = 1;
+}
+
+def XeGPU_PrefetchPolicyAttr : XeGPUAttr<"PrefetchPolicy", "prefetch_policy"> {
+  let summary = [{Specifies how to prefetch the tiles read by loads in a loop}];
+  let description = [{
+    `PrefetchPolicyAttr` configures the `xegpu-insert-prefetch` pass. It is
+    attached as the discardable attribute `xegpu.prefetch` to an `scf.for`,
+    where it sets the defaults for the `xegpu.load_nd` ops in the loop body,
+    or to one of these loads, where it overrides the loop's fields.
+
+    All parameters are optional:
+      - `distance`: how many iterations ahead to prefetch. 0 disables
+        prefetching. Defaults to 0.
+      - `placement`: where the in-loop prefetch goes. `near_load` (default)
+        places it right before its load, `loop_start` at the start of the
+        loop body.
+      - `layout`: the workgroup layout of the inserted prefetches,
+        independent of the load's layout. It may cover fewer subgroups than
+        execute the load, in which case only that many subgroups prefetch.
+        Only valid on a load.
+
+    Example:
+    ```mlir
+    scf.for %iv = %lb to %ub step %step {
+      %a = xegpu.load_nd %desc_a[0, %iv] : ...
+      %b = xegpu.load_nd %desc_b[0, %iv] {xegpu.prefetch =
+          #xegpu.prefetch_policy<distance = 3, layout = #xegpu.layout<
+              sg_layout = [8, 1], sg_data = [4, 32]>>} : ...
+    } {xegpu.prefetch = #xegpu.prefetch_policy<distance = 2, placement = loop_start>}
+    ```
+  }];
+
+  let parameters = (ins
+    OptionalParameter<"std::optional<int64_t>">:$distance,
+    OptionalParameter<"std::optional<PrefetchPlacement>">:$placement,
+    OptionalParameter<"LayoutAttr">:$layout
+  );
+
+  let assemblyFormat = "`<` struct(params) `>`";
   let genVerifyDecl = 1;
 }
 
