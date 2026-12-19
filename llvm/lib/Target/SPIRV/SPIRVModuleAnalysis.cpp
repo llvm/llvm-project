@@ -246,10 +246,11 @@ void SPIRVModuleAnalysisImpl::setBaseInfo(const Module &M) {
   }
 }
 
-// Appends the signature of the decoration instructions that decorate R to
-// Signature.
-static void appendDecorationsForReg(const MachineRegisterInfo &MRI, Register R,
-                                    InstrSignature &Signature) {
+// Collects the decorations of R: appends to Decorations the non-register
+// operands of every OpDecorate and OpMemberDecorate that targets R.
+static void
+collectDecorationOperands(const MachineRegisterInfo &MRI, Register R,
+                          SmallVectorImpl<MachineOperand> &Decorations) {
   for (MachineInstr &UseMI : MRI.use_instructions(R)) {
     // We don't handle OpDecorateId because getting the register alias for the
     // ID can cause problems, and we do not need it for now.
@@ -261,7 +262,7 @@ static void appendDecorationsForReg(const MachineRegisterInfo &MRI, Register R,
       const MachineOperand &MO = UseMI.getOperand(I);
       if (MO.isReg())
         continue;
-      Signature.push_back(hash_value(MO));
+      Decorations.push_back(MO);
     }
   }
 }
@@ -270,11 +271,25 @@ static void appendDecorationsForReg(const MachineRegisterInfo &MRI, Register R,
 // hash values, see llvm::hash_value(const MachineOperand &MO) for details.
 // This creates a signature of the instruction with the same content
 // that MachineOperand::isIdenticalTo uses for comparison.
+static InstrSignature
+operandsToSignature(unsigned Opcode, ArrayRef<MachineOperand> Operands,
+                    ArrayRef<MachineOperand> Decorations) {
+  InstrSignature Signature{Opcode};
+  for (const MachineOperand &MO : Operands)
+    Signature.push_back(hash_value(MO));
+  // Decorations change the semantics of the current instruction. So two
+  // identical instruction with different decorations cannot be merged. That
+  // is why we add the decorations to the signature.
+  for (const MachineOperand &MO : Decorations)
+    Signature.push_back(hash_value(MO));
+  return Signature;
+}
+
 static InstrSignature instrToSignature(const MachineInstr &MI,
                                        SPIRV::ModuleAnalysisInfo &MAI,
                                        bool UseDefReg) {
   Register DefReg;
-  InstrSignature Signature{MI.getOpcode()};
+  SmallVector<MachineOperand> Operands;
   for (unsigned i = 0; i < MI.getNumOperands(); ++i) {
     // The only decorations that can be applied more than once to a given <id>
     // or structure member are FuncParamAttr (38), UserSemantic (5635),
@@ -294,7 +309,6 @@ static InstrSignature instrToSignature(const MachineInstr &MI,
         continue;
     }
     const MachineOperand &MO = MI.getOperand(i);
-    size_t h;
     if (MO.isReg()) {
       if (!UseDefReg && MO.isDef()) {
         assert(!DefReg.isValid() && "Multiple def registers.");
@@ -312,22 +326,19 @@ static InstrSignature instrToSignature(const MachineInstr &MI,
         });
         report_fatal_error("All v-regs must have been mapped to global id's");
       }
-      // mimic llvm::hash_value(const MachineOperand &MO)
-      h = hash_combine(MO.getType(), (unsigned)RegAlias, MO.getSubReg(),
-                       MO.isDef());
+      // The operand as it is in the module, where it holds the global ID.
+      MachineOperand GlobalMO = MachineOperand::CreateReg(RegAlias, MO.isDef());
+      GlobalMO.setSubReg(MO.getSubReg());
+      Operands.push_back(GlobalMO);
     } else {
-      h = hash_value(MO);
+      Operands.push_back(MO);
     }
-    Signature.push_back(h);
   }
 
-  if (DefReg.isValid()) {
-    // Decorations change the semantics of the current instruction. So two
-    // identical instruction with different decorations cannot be merged. That
-    // is why we add the decorations to the signature.
-    appendDecorationsForReg(MI.getMF()->getRegInfo(), DefReg, Signature);
-  }
-  return Signature;
+  SmallVector<MachineOperand> Decorations;
+  if (DefReg.isValid())
+    collectDecorationOperands(MI.getMF()->getRegInfo(), DefReg, Decorations);
+  return operandsToSignature(MI.getOpcode(), Operands, Decorations);
 }
 
 // Operand index of Invoke in device enqueue instructions, 0 if none.
