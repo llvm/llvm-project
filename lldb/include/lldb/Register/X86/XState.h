@@ -103,6 +103,8 @@ const RegisterConversion &GetX87TagConversion();
 /// Native 32-bit slots or the corresponding fields of a 64-bit GPR buffer.
 enum class GPRMode { Native, Compat64 };
 
+enum class Presentation { Core, Native };
+
 using GPRLookup =
     llvm::function_ref<std::optional<RegisterByteMapping>(RegisterID)>;
 
