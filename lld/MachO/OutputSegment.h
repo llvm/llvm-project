@@ -12,6 +12,8 @@
 #include "OutputSection.h"
 #include "Symbols.h"
 #include "lld/Common/LLVM.h"
+#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/TinyPtrVector.h"
 
 #include <limits>
@@ -37,12 +39,35 @@ constexpr const char text[] = "__TEXT";
 
 class OutputSection;
 class InputSection;
+struct CallChunk;
+
+struct OutputSectionAttributes {
+  // Defined where CallChunk is complete.
+  OutputSectionAttributes();
+  OutputSectionAttributes(OutputSectionAttributes &&);
+  OutputSectionAttributes &operator=(OutputSectionAttributes &&);
+  ~OutputSectionAttributes();
+
+  uint64_t size = 0;
+  // Whether this section contains branches that may need extensions. Only such
+  // sections can host extenders; their input-section boundaries are eligible
+  // insertion points. __objc_stubs never set this flag by design.
+  bool containsBranchSource = false;
+  // The section's calls, by chunk of inputs.
+  std::vector<CallChunk> callChunks;
+};
+using OutputSectionAttributesMap =
+    llvm::DenseMap<const OutputSection *, OutputSectionAttributes>;
 
 class OutputSegment {
 public:
+  void computeOsecAttrs(OutputSectionAttributesMap &osecAttrs);
+  // Pass nullptr for __LINKEDIT, which cannot host branch extensions.
+  void finalize(const OutputSectionAttributesMap *osecAttrs);
   void addOutputSection(OutputSection *os);
   void sortOutputSections();
   void assignAddressesToStartEndSymbols();
+  bool needsBranchExtension(const OutputSectionAttributesMap &osecAttrs) const;
 
   const std::vector<OutputSection *> &getSections() const { return sections; }
   size_t numNonHiddenSections() const;
@@ -57,12 +82,15 @@ public:
   uint32_t initProt = 0;
   uint32_t flags = 0;
   uint8_t index;
-  bool needsThunks = false;
-
   llvm::TinyPtrVector<Defined *> segmentStartSymbols;
   llvm::TinyPtrVector<Defined *> segmentEndSymbols;
 
 private:
+  bool
+  codeSpanExceedsBranchRange(const OutputSectionAttributesMap &osecAttrs,
+                             llvm::function_ref<bool(const OutputSection *)>
+                                 containsBranchTarget) const;
+
   std::vector<OutputSection *> sections;
 };
 

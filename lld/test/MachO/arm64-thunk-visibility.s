@@ -15,14 +15,14 @@
 
 ## Thunks get local symbols, aside from those that jump to linker-private labels.
 # CHECK-LABEL: SYMBOL TABLE:
-# CHECK: l F __TEXT,__text _some_late_external.thunk.0
-# CHECK-NEXT: l F __TEXT,__text _late_landing_local_fn.thunk.0
-# CHECK-NEXT: l F __TEXT,__text _some_early_external.thunk.0
-# CHECK-NEXT: l F __TEXT,__text _early_landing_local_fn.thunk.0
-# CHECK-NEXT: l F __TEXT,__text _some_other_late_external.thunk.0
-# CHECK-NEXT: l F __TEXT,__text _late_landing_local_fn.thunk.0
-# CHECK-NEXT: l F __TEXT,__text _some_other_early_external.thunk.0
-# CHECK-NEXT: l F __TEXT,__text _early_landing_local_fn.thunk.0
+# CHECK: l F __TEXT,__text _some_late_external.island.0
+# CHECK-NEXT: l F __TEXT,__text _late_landing_local_fn.island.0
+# CHECK-NEXT: l F __TEXT,__text _some_early_external.island.0
+# CHECK-NEXT: l F __TEXT,__text _early_landing_local_fn.island.0
+# CHECK-NEXT: l F __TEXT,__text _some_other_late_external.island.0
+# CHECK-NEXT: l F __TEXT,__text _late_landing_local_fn.island.0
+# CHECK-NEXT: l F __TEXT,__text _some_other_early_external.island.0
+# CHECK-NEXT: l F __TEXT,__text _early_landing_local_fn.island.0
 # CHECK-NEXT: g F __TEXT,__text _main
 
 #--- foo.s
