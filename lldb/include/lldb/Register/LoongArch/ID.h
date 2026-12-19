@@ -14,6 +14,8 @@
 #ifndef LLDB_REGISTER_LOONGARCH_ID_H
 #define LLDB_REGISTER_LOONGARCH_ID_H
 
+#include "lldb/Register/RegisterSchema.h"
+#include <cassert>
 #include <cstdint>
 
 namespace lldb_private::registers::loongarch::id {
@@ -262,6 +264,30 @@ enum : uint32_t {
 
   k_num_registers
 };
+
+constexpr RegisterID R(unsigned index) {
+  assert(index < 32);
+  return RegisterID{gpr_r0 + index};
+}
+constexpr RegisterID F(unsigned index) {
+  assert(index < 32);
+  return RegisterID{fpr_f0 + index};
+}
+constexpr RegisterID FCC(unsigned index) {
+  assert(index < 8);
+  return RegisterID{fpr_fcc0 + index};
+}
+constexpr RegisterID VR(unsigned index) {
+  assert(index < 32);
+  return RegisterID{lsx_vr0 + index};
+}
+constexpr RegisterID XR(unsigned index) {
+  assert(index < 32);
+  return RegisterID{lasx_xr0 + index};
+}
+constexpr RegisterID PC{gpr_pc};
+constexpr RegisterID BADV{gpr_badv};
+constexpr RegisterID FCSR{fpr_fcsr};
 
 } // namespace lldb_private::registers::loongarch::id
 

@@ -19,6 +19,7 @@ add_lldb_library(lldbRegister NO_PLUGIN_DEPENDENCIES
   Linux/RegisterInfoLinux_i386.cpp
   Linux/RegisterInfoLinux_s390x.cpp
   Linux/RegisterInfoLinux_x86_64.cpp
+  LoongArch/Schema.cpp
   NetBSD/RegisterInfoNetBSD_i386.cpp
   NetBSD/RegisterInfoNetBSD_x86_64.cpp
   OpenBSD/RegisterInfoOpenBSD_i386.cpp
