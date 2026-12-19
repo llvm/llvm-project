@@ -935,7 +935,7 @@ def LLVM_ThreadlocalAddressOp : LLVM_OneResultIntrOp<"threadlocal.address", [],
 //
 
 let partition = LLVM_CoroIntrinsicPartition in {
-def LLVM_CoroIdOp : LLVM_IntrOp<"coro.id", [], [], [TokenProducerTrait], 1> {
+def LLVM_CoroIdOp : LLVM_IntrOp<"coro.id", [], [1], [TokenProducerTrait], 1> {
   let arguments = (ins I32:$align,
                        LLVM_AnyPointer:$promise,
                        LLVM_AnyPointer:$coroaddr,
@@ -945,7 +945,7 @@ def LLVM_CoroIdOp : LLVM_IntrOp<"coro.id", [], [], [TokenProducerTrait], 1> {
 }
 
 def LLVM_CoroBeginOp
-    : LLVM_IntrOp<"coro.begin", [], [], [], 1> {
+    : LLVM_IntrOp<"coro.begin", [0], [], [], 1> {
   let arguments = (ins Token:$token,
                        LLVM_AnyPointer:$mem);
   let assemblyFormat = "$token `,` $mem attr-dict `:` functional-type(operands, results)";
@@ -966,7 +966,7 @@ def LLVM_CoroAlignOp : LLVM_IntrOp<"coro.align", [0], [], [], 1> {
 }
 
 def LLVM_CoroSaveOp
-    : LLVM_IntrOp<"coro.save", [], [], [TokenProducerTrait], 1> {
+    : LLVM_IntrOp<"coro.save", [], [0], [TokenProducerTrait], 1> {
   let arguments = (ins LLVM_AnyPointer:$handle);
   let assemblyFormat = "$handle attr-dict `:` functional-type(operands, results)";
 }
@@ -979,7 +979,7 @@ def LLVM_CoroSuspendOp
 }
 
 def LLVM_CoroEndOp
-    : LLVM_IntrOp<"coro.end", [], [], [], 1> {
+    : LLVM_IntrOp<"coro.end", [], [0], [], 1> {
   let arguments = (ins LLVM_AnyPointer:$handle,
                        I1:$unwind,
                        Token:$retvals);
@@ -987,18 +987,18 @@ def LLVM_CoroEndOp
 }
 
 def LLVM_CoroFreeOp
-    : LLVM_IntrOp<"coro.free", [], [], [], 1> {
+    : LLVM_IntrOp<"coro.free", [0], [], [], 1> {
   let arguments = (ins Token:$id,
                        LLVM_AnyPointer:$handle);
   let assemblyFormat = "$id `,` $handle attr-dict `:` functional-type(operands, results)";
 }
 
-def LLVM_CoroResumeOp : LLVM_IntrOp<"coro.resume", [], [], [], 0> {
+def LLVM_CoroResumeOp : LLVM_IntrOp<"coro.resume", [], [0], [], 0> {
   let arguments = (ins LLVM_AnyPointer:$handle);
   let assemblyFormat = "$handle attr-dict `:` qualified(type($handle))";
 }
 
-def LLVM_CoroPromiseOp : LLVM_IntrOp<"coro.promise", [], [], [], 1> {
+def LLVM_CoroPromiseOp : LLVM_IntrOp<"coro.promise", [0], [], [], 1> {
   let arguments = (ins LLVM_AnyPointer:$handle,
                        I32:$align,
                        I1:$from);
@@ -1006,22 +1006,22 @@ def LLVM_CoroPromiseOp : LLVM_IntrOp<"coro.promise", [], [], [], 1> {
   let assemblyFormat = "$handle `,` $align `,` $from attr-dict `:` functional-type(operands, results)";
 }
 
-def LLVM_CoroFrameOp : LLVM_IntrOp<"coro.frame", [], [], [], 1> {
+def LLVM_CoroFrameOp : LLVM_IntrOp<"coro.frame", [0], [], [], 1> {
   let results = (outs LLVM_AnyPointer:$res);
   let assemblyFormat = "attr-dict `:` type($res)";
 }
 
-def LLVM_CoroNoopOp : LLVM_IntrOp<"coro.noop", [], [], [], 1> {
+def LLVM_CoroNoopOp : LLVM_IntrOp<"coro.noop", [0], [], [], 1> {
   let results = (outs LLVM_AnyPointer:$res);
   let assemblyFormat = "attr-dict `:` type($res)";
 }
 
-def LLVM_CoroDestroyOp : LLVM_IntrOp<"coro.destroy", [], [], [], 0> {
+def LLVM_CoroDestroyOp : LLVM_IntrOp<"coro.destroy", [], [0], [], 0> {
   let arguments = (ins LLVM_AnyPointer:$handle);
   let assemblyFormat = "$handle attr-dict `:` qualified(type($handle))";
 }
 
-def LLVM_CoroDoneOp : LLVM_IntrOp<"coro.done", [], [], [], 1> {
+def LLVM_CoroDoneOp : LLVM_IntrOp<"coro.done", [], [0], [], 1> {
   let arguments = (ins LLVM_AnyPointer:$handle);
   let assemblyFormat = "$handle attr-dict `:` functional-type(operands, results)";
 }
@@ -1030,13 +1030,13 @@ def LLVM_CoroIsInRampOp : LLVM_IntrOp<"coro.is_in_ramp", [], [], [], 1> {
   let assemblyFormat = "attr-dict `:` type($res)";
 }
 
-def LLVM_CoroDeadOp : LLVM_IntrOp<"coro.dead", [], [], [], 0> {
+def LLVM_CoroDeadOp : LLVM_IntrOp<"coro.dead", [], [0], [], 0> {
   let arguments = (ins LLVM_AnyPointer:$handle);
   let assemblyFormat = "$handle attr-dict `:` qualified(type($handle))";
 }
 
 def LLVM_CoroAwaitSuspendVoidOp
-    : LLVM_IntrOp<"coro.await.suspend.void", [], [], [], 0> {
+    : LLVM_IntrOp<"coro.await.suspend.void", [], [0, 1], [], 0> {
   let arguments = (ins LLVM_AnyPointer:$awaiter,
                        LLVM_AnyPointer:$frame,
                        LLVM_AnyPointer:$wrapper);
@@ -1048,7 +1048,7 @@ def LLVM_CoroAwaitSuspendVoidOp
 }
 
 def LLVM_CoroAwaitSuspendBoolOp
-    : LLVM_IntrOp<"coro.await.suspend.bool", [], [], [], 1> {
+    : LLVM_IntrOp<"coro.await.suspend.bool", [], [0, 1], [], 1> {
   let arguments = (ins LLVM_AnyPointer:$awaiter,
                        LLVM_AnyPointer:$frame,
                        LLVM_AnyPointer:$wrapper);
@@ -1059,7 +1059,7 @@ def LLVM_CoroAwaitSuspendBoolOp
 }
 
 def LLVM_CoroAwaitSuspendHandleOp
-    : LLVM_IntrOp<"coro.await.suspend.handle", [], [], [], 0> {
+    : LLVM_IntrOp<"coro.await.suspend.handle", [], [0, 1], [], 0> {
   let arguments = (ins LLVM_AnyPointer:$awaiter,
                        LLVM_AnyPointer:$frame,
                        LLVM_AnyPointer:$wrapper);
@@ -1306,12 +1306,14 @@ def LLVM_vector_reduce_fmul : LLVM_VecReductionAccF<"fmul">;
 def LLVM_MatrixColumnMajorLoadOp : LLVM_OneResultIntrOp<"matrix.column.major.load"> {
   let arguments = (ins LLVM_AnyPointer:$data, AnySignlessInteger:$stride, I1Attr:$isVolatile,
                    I32Attr:$rows, I32Attr:$columns);
-  let results = (outs LLVM_AnyVector:$res);
+  let results = (outs LLVM_AnyFixedVector:$res);
   let builders = [LLVM_OneResultOpBuilder];
   let assemblyFormat = "$data `,` `<` `stride` `=` $stride `>` `,` "
     "`is_volatile` `=` $isVolatile `,` `rows` `=` $rows `,` "
     "`columns` `=` $columns attr-dict `:` type($res) `from` "
     "qualified(type($data)) `stride` type($stride)";
+
+  let hasVerifier = 1;
 
   string llvmBuilder = [{
     llvm::MatrixBuilder mb(builder);
@@ -1339,7 +1341,7 @@ def LLVM_MatrixColumnMajorLoadOp : LLVM_OneResultIntrOp<"matrix.column.major.loa
 /// columns    - Number of columns in matrix (must be a constant)
 /// stride     - Space between columns
 def LLVM_MatrixColumnMajorStoreOp : LLVM_ZeroResultIntrOp<"matrix.column.major.store"> {
-  let arguments = (ins LLVM_AnyVector:$matrix, LLVM_AnyPointer:$data,
+  let arguments = (ins LLVM_AnyFixedVector:$matrix, LLVM_AnyPointer:$data,
                    AnySignlessInteger:$stride, I1Attr:$isVolatile, I32Attr:$rows,
                    I32Attr:$columns);
   let builders = [LLVM_VoidResultTypeOpBuilder, LLVM_ZeroResultOpBuilder];
@@ -1347,6 +1349,8 @@ def LLVM_MatrixColumnMajorStoreOp : LLVM_ZeroResultIntrOp<"matrix.column.major.s
     "`is_volatile` `=` $isVolatile `,` `rows` `=` $rows `,` "
     "`columns` `=` $columns attr-dict `:` type($matrix) `to` "
     "qualified(type($data)) `stride` type($stride)";
+
+  let hasVerifier = 1;
 
   string llvmBuilder = [{
     llvm::MatrixBuilder mb(builder);
@@ -1369,14 +1373,17 @@ def LLVM_MatrixColumnMajorStoreOp : LLVM_ZeroResultIntrOp<"matrix.column.major.s
 /// specified in the LLVM MatrixBuilder.
 def LLVM_MatrixMultiplyOp
     : LLVM_OneResultIntrOp<"matrix.multiply", [], [], [Pure]> {
-  let arguments = (ins LLVM_AnyVector:$lhs, LLVM_AnyVector:$rhs, I32Attr:$lhs_rows,
-                   I32Attr:$lhs_columns, I32Attr:$rhs_columns);
-  let results = (outs LLVM_AnyVector:$res);
+  let arguments = (ins LLVM_AnyFixedVector:$lhs, LLVM_AnyFixedVector:$rhs,
+                   I32Attr:$lhs_rows, I32Attr:$lhs_columns,
+                   I32Attr:$rhs_columns);
+  let results = (outs LLVM_AnyFixedVector:$res);
   let builders = [LLVM_OneResultOpBuilder];
   let assemblyFormat = "$lhs `,` $rhs `,` "
     "`lhs_rows` `=` $lhs_rows `,` `lhs_columns` `=` $lhs_columns `,` "
     "`rhs_columns` `=` $rhs_columns attr-dict "
     "`:` `(` type($lhs) `,` type($rhs) `)` `->` type($res)";
+
+  let hasVerifier = 1;
 
   string llvmBuilder = [{
     llvm::MatrixBuilder mb(builder);
@@ -1395,11 +1402,14 @@ def LLVM_MatrixMultiplyOp
 /// `matrix`, as specified in the LLVM MatrixBuilder.
 def LLVM_MatrixTransposeOp
     : LLVM_OneResultIntrOp<"matrix.transpose", [], [], [Pure]> {
-  let arguments = (ins LLVM_AnyVector:$matrix, I32Attr:$rows, I32Attr:$columns);
-  let results = (outs LLVM_AnyVector:$res);
+  let arguments = (ins LLVM_AnyFixedVector:$matrix, I32Attr:$rows,
+                   I32Attr:$columns);
+  let results = (outs LLVM_AnyFixedVector:$res);
   let builders = [LLVM_OneResultOpBuilder];
   let assemblyFormat = "$matrix `,` `rows` `=` $rows `,` `columns` `=` $columns "
     "attr-dict `:` type($matrix) `into` type($res)";
+
+  let hasVerifier = 1;
 
   string llvmBuilder = [{
     llvm::MatrixBuilder mb(builder);

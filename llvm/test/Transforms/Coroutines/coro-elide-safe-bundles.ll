@@ -47,9 +47,9 @@ define ptr @callee(i8 %arg) {
 ; CHECK-SAME: i8 [[ARG:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[TASK:%.*]] = alloca [[STRUCT_TASK:%.*]], align 8
-; CHECK-NEXT:    [[ID:%.*]] = call token @llvm.coro.id(i32 0, ptr null, ptr @callee, ptr @callee.resumers)
+; CHECK-NEXT:    [[ID:%.*]] = call token @llvm.coro.id.p0(i32 0, ptr null, ptr @callee, ptr @callee.resumers)
 ; CHECK-NEXT:    [[ALLOC:%.*]] = call i1 @llvm.coro.alloc(token [[ID]])
-; CHECK-NEXT:    [[HDL:%.*]] = call ptr @llvm.coro.begin(token [[ID]], ptr null)
+; CHECK-NEXT:    [[HDL:%.*]] = call ptr @llvm.coro.begin.p0(token [[ID]], ptr null)
 ; CHECK-NEXT:    store ptr [[HDL]], ptr [[TASK]], align 8
 ; CHECK-NEXT:    ret ptr [[TASK]]
 ;
@@ -69,8 +69,8 @@ define ptr @callee.noalloc(i8 %arg, ptr dereferenceable(32) align(8) %frame) {
 ; CHECK-SAME: i8 [[ARG:%.*]], ptr align 8 dereferenceable(32) [[FRAME:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[TASK:%.*]] = alloca [[STRUCT_TASK:%.*]], align 8
-; CHECK-NEXT:    [[ID:%.*]] = call token @llvm.coro.id(i32 0, ptr null, ptr @callee, ptr @callee.resumers)
-; CHECK-NEXT:    [[HDL:%.*]] = call ptr @llvm.coro.begin(token [[ID]], ptr null)
+; CHECK-NEXT:    [[ID:%.*]] = call token @llvm.coro.id.p0(i32 0, ptr null, ptr @callee, ptr @callee.resumers)
+; CHECK-NEXT:    [[HDL:%.*]] = call ptr @llvm.coro.begin.p0(token [[ID]], ptr null)
 ; CHECK-NEXT:    call void @print(i32 3) [ "deopt"(i32 5) ]
 ; CHECK-NEXT:    store ptr [[HDL]], ptr [[TASK]], align 8
 ; CHECK-NEXT:    ret ptr [[TASK]]
@@ -93,8 +93,8 @@ define ptr @caller_call() #0 {
 ; CHECK-NEXT:    [[TASK_I:%.*]] = alloca [[STRUCT_TASK:%.*]], align 8
 ; CHECK-NEXT:    [[TMP0:%.*]] = alloca [32 x i8], align 8
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[TASK_I]])
-; CHECK-NEXT:    [[ID_I:%.*]] = call token @llvm.coro.id(i32 0, ptr null, ptr @callee, ptr @callee.resumers)
-; CHECK-NEXT:    [[HDL_I:%.*]] = call ptr @llvm.coro.begin(token [[ID_I]], ptr null)
+; CHECK-NEXT:    [[ID_I:%.*]] = call token @llvm.coro.id.p0(i32 0, ptr null, ptr @callee, ptr @callee.resumers)
+; CHECK-NEXT:    [[HDL_I:%.*]] = call ptr @llvm.coro.begin.p0(token [[ID_I]], ptr null)
 ; CHECK-NEXT:    call void @print(i32 3) [ "deopt"(i32 1234, i32 5) ]
 ; CHECK-NEXT:    store ptr [[HDL_I]], ptr [[TASK_I]], align 8
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr [[TASK_I]])
@@ -112,8 +112,8 @@ define ptr @caller_invoke() #0 personality ptr @__gxx_personality_v0 {
 ; CHECK-NEXT:    [[TASK_I:%.*]] = alloca [[STRUCT_TASK:%.*]], align 8
 ; CHECK-NEXT:    [[TMP0:%.*]] = alloca [32 x i8], align 8
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[TASK_I]])
-; CHECK-NEXT:    [[ID_I:%.*]] = call token @llvm.coro.id(i32 0, ptr null, ptr @callee, ptr @callee.resumers)
-; CHECK-NEXT:    [[HDL_I:%.*]] = call ptr @llvm.coro.begin(token [[ID_I]], ptr null)
+; CHECK-NEXT:    [[ID_I:%.*]] = call token @llvm.coro.id.p0(i32 0, ptr null, ptr @callee, ptr @callee.resumers)
+; CHECK-NEXT:    [[HDL_I:%.*]] = call ptr @llvm.coro.begin.p0(token [[ID_I]], ptr null)
 ; CHECK-NEXT:    call void @print(i32 3) [ "deopt"(i32 1234, i32 5) ]
 ; CHECK-NEXT:    store ptr [[HDL_I]], ptr [[TASK_I]], align 8
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr [[TASK_I]])

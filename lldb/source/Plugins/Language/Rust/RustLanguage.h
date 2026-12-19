@@ -40,7 +40,7 @@ public:
   /// Rust has no null literal, so null pointers print like in C.
   llvm::StringRef GetNilReferenceSummaryString() override { return "NULL"; }
 
-  DemangledName DemangleSymbol(ConstString mangled,
+  DemangledName DemangleSymbol(llvm::StringRef mangled,
                                Mangled::ManglingScheme scheme,
                                const DemangleOptions &options) const override;
 

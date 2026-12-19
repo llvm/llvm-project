@@ -1808,12 +1808,14 @@ bool InstCombinerImpl::mergeStoreIntoSuccessor(StoreInst &SI) {
   DebugLoc MergedLoc =
       DebugLoc::getMergedLocation(SI.getDebugLoc(), OtherStore->getDebugLoc());
   if (MergedVal != SI.getValueOperand()) {
-    PHINode *PN =
-        PHINode::Create(SI.getValueOperand()->getType(), 2, "storemerge");
-    PN->addIncoming(SI.getValueOperand(), SI.getParent());
+    Type *PhiTy = getLosslessMergedType(SI.getValueOperand()->getType(),
+                                        MergedVal->getType(), DL);
+    PHINode *PN = PHINode::Create(PhiTy, 2, "storemerge");
+    Builder.SetInsertPoint(&SI);
+    PN->addIncoming(Builder.CreateBitCast(SI.getValueOperand(), PhiTy),
+                    SI.getParent());
     Builder.SetInsertPoint(OtherStore);
-    PN->addIncoming(Builder.CreateBitOrPointerCast(MergedVal, PN->getType()),
-                    OtherBB);
+    PN->addIncoming(Builder.CreateBitCast(MergedVal, PhiTy), OtherBB);
     MergedVal = InsertNewInstBefore(PN, DestBB->begin());
     PN->setDebugLoc(MergedLoc);
   }

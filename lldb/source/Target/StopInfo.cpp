@@ -94,7 +94,7 @@ void StopInfo::SkipOverTrapInstruction() {
   std::array<uint8_t, 4> bytes_at_pc = {0, 0, 0, 0};
   auto reg_ctx_sp = GetThread()->GetRegisterContext();
   auto process_sp = GetThread()->GetProcess();
-  addr_t pc = reg_ctx_sp->GetPC();
+  ProcessAddress pc = reg_ctx_sp->GetPCProcessAddress();
   if (!process_sp->ReadMemory(pc, bytes_at_pc.data(), bytes_at_pc.size(),
                               error)) {
     // If this fails, we simply don't handle the step-over-break logic.
@@ -105,8 +105,8 @@ void StopInfo::SkipOverTrapInstruction() {
 
   auto &target = process_sp->GetTarget();
   auto platform_sp = target.GetPlatform();
-  size_t size_hint =
-      platform_sp->GetTrapOpcodeSizeHint(target, Address(pc), bytes_at_pc);
+  size_t size_hint = platform_sp->GetTrapOpcodeSizeHint(
+      target, Address(pc.GetValue()), bytes_at_pc);
   llvm::ArrayRef<uint8_t> platform_opcode =
       platform_sp->SoftwareTrapOpcodeBytes(target.GetArchitecture(), size_hint);
 
@@ -116,7 +116,8 @@ void StopInfo::SkipOverTrapInstruction() {
       arch_plugin->IsValidTrapInstruction(platform_opcode, inst_bytes)) {
     LLDB_LOG(log, "stepping over breakpoint in inferior to new pc: {}",
              pc + platform_opcode.size());
-    reg_ctx_sp->SetPC(pc + platform_opcode.size());
+    // A register holds a bare address.
+    reg_ctx_sp->SetPC((pc + platform_opcode.size()).GetValue());
   }
 }
 
@@ -173,7 +174,7 @@ public:
             }
           }
         }
-        m_address = bp_site_sp->GetLoadAddress();
+        m_address = bp_site_sp->GetProcessAddress();
       }
     }
   }
@@ -276,14 +277,14 @@ public:
                 strm.Printf("breakpoint %d which has been deleted.",
                             m_break_id);
             }
-          } else if (m_address == LLDB_INVALID_ADDRESS)
+          } else if (m_address.GetValue() == LLDB_INVALID_ADDRESS)
             strm.Printf("breakpoint site %" PRIi64
                         " which has been deleted - unknown address",
                         m_value);
           else
             strm.Printf("breakpoint site %" PRIi64
                         " which has been deleted - was at 0x%" PRIx64,
-                        m_value, m_address);
+                        m_value, m_address.GetValue());
 
           m_description = std::string(strm.GetString());
         }
@@ -736,8 +737,8 @@ private:
                                 // of the system even if we run functions
   // etc. behind the users backs, we need to make sure we only REALLY perform
   // the action once.
-  lldb::addr_t m_address; // We use this to capture the breakpoint site address
-                          // when we create the StopInfo,
+  ProcessAddress m_address; // We use this to capture the breakpoint site
+                            // address when we create the StopInfo,
   // in case somebody deletes it between the time the StopInfo is made and the
   // description is asked for.
   lldb::break_id_t m_break_id;

@@ -9,6 +9,7 @@
 #include "llvm/Analysis/InlineCost.h"
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/InlineModelFeatureMaps.h"
+#include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/AsmParser/Parser.h"
 #include "llvm/IR/InstIterator.h"
@@ -149,6 +150,82 @@ declare void @prevent_sroa(ptr)
     ASSERT_EQ(GetFeature(InlineCostFeatureIndex::sroa_savings), Savings[i]);
     ASSERT_EQ(GetFeature(InlineCostFeatureIndex::sroa_losses), Losses[i]);
   }
+}
+
+TEST(InlineCostTest, IntrinsicUserNotRecursive) {
+  const auto *const IR = R"IR(
+declare void @llvm.instrprof.increment(ptr, i64, i32, i32)
+declare void @escape(ptr)
+
+define void @callee() {
+  %buf = alloca [2048 x i8]
+  call void @escape(ptr %buf)
+  ret void
+}
+
+define void @caller() {
+  call void @llvm.instrprof.increment(ptr @caller, i64 0, i32 1, i32 0)
+  call void @callee()
+  ret void
+}
+
+define void @recursive_caller(i1 %c) {
+  br i1 %c, label %rec, label %done
+rec:
+  call void @recursive_caller(i1 false)
+  br label %done
+done:
+  call void @callee()
+  ret void
+}
+)IR";
+
+  LLVMContext C;
+  SMDiagnostic Err;
+  std::unique_ptr<Module> M = parseAssemblyString(IR, Err, C);
+  ASSERT_TRUE(M);
+
+  auto EvalCost = [&](StringRef CallerName) {
+    Function *Caller = M->getFunction(CallerName);
+    EXPECT_NE(Caller, nullptr);
+    CallBase *TargetCB = nullptr;
+    for (auto &I : instructions(Caller)) {
+      if (auto *CB = dyn_cast<CallBase>(&I)) {
+        if (CB->getCalledFunction() &&
+            CB->getCalledFunction()->getName() == "callee") {
+          TargetCB = CB;
+          break;
+        }
+      }
+    }
+    EXPECT_NE(TargetCB, nullptr);
+    ModuleAnalysisManager MAM;
+    FunctionAnalysisManager FAM;
+    FAM.registerPass([&] { return TargetIRAnalysis(); });
+    FAM.registerPass([&] { return TargetLibraryAnalysis(); });
+    FAM.registerPass([&] { return ModuleAnalysisManagerFunctionProxy(MAM); });
+    FAM.registerPass([&] { return AssumptionAnalysis(); });
+    MAM.registerPass([&] { return FunctionAnalysisManagerModuleProxy(FAM); });
+    MAM.registerPass([&] { return PassInstrumentationAnalysis(); });
+    FAM.registerPass([&] { return PassInstrumentationAnalysis(); });
+    ModulePassManager MPM;
+    MPM.run(*M, MAM);
+    auto GetAssumptionCache = [&](Function &F) -> AssumptionCache & {
+      return FAM.getResult<AssumptionAnalysis>(F);
+    };
+    auto GetTLI = [&](Function &F) -> const TargetLibraryInfo & {
+      return FAM.getResult<TargetLibraryAnalysis>(F);
+    };
+    auto &TTI = FAM.getResult<TargetIRAnalysis>(*Caller);
+    return getInlineCost(*TargetCB, getInlineParams(C), TTI, GetAssumptionCache,
+                         GetTLI);
+  };
+
+  InlineCost NonRecCost = EvalCost("caller");
+  EXPECT_FALSE(NonRecCost.isNever());
+
+  InlineCost RecCost = EvalCost("recursive_caller");
+  EXPECT_TRUE(RecCost.isNever());
 }
 
 } // namespace

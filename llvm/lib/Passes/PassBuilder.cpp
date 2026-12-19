@@ -82,6 +82,7 @@
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/TypeBasedAliasAnalysis.h"
 #include "llvm/Analysis/UniformityAnalysis.h"
+#include "llvm/CodeGen/AssignSectionsToGlobals.h"
 #include "llvm/CodeGen/AssignmentTrackingAnalysis.h"
 #include "llvm/CodeGen/AtomicExpand.h"
 #include "llvm/CodeGen/BasicBlockSectionsProfileReader.h"
@@ -978,6 +979,11 @@ Expected<bool> parseGlobalDCEPassOptions(StringRef Params) {
       Params, "vfe-linkage-unit-visibility", "GlobalDCE");
 }
 
+Expected<bool> parseDeclareRuntimeLibcallsPassOptions(StringRef Params) {
+  return PassBuilder::parseSinglePassOption(Params, "all",
+                                            "DeclareRuntimeLibcallsPass");
+}
+
 Expected<bool> parseCGProfilePassOptions(StringRef Params) {
   return PassBuilder::parseSinglePassOption(Params, "in-lto-post-link",
                                             "CGProfile");
@@ -1000,6 +1006,11 @@ Expected<bool> parsePostOrderFunctionAttrsPassOptions(StringRef Params) {
 
 Expected<bool> parseEarlyCSEPassOptions(StringRef Params) {
   return PassBuilder::parseSinglePassOption(Params, "memssa", "EarlyCSE");
+}
+
+Expected<bool> parseSinkingPassOptions(StringRef Params) {
+  return PassBuilder::parseSinglePassOption(Params, "avoid-post-dominators",
+                                            "SinkingPass");
 }
 
 Expected<bool> parseEntryExitInstrumenterPassOptions(StringRef Params) {
