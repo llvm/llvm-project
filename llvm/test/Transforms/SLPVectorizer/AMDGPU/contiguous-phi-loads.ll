@@ -8,25 +8,16 @@ define void @pack_i8(i1 %read_data, ptr %src, ptr %dst) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    br i1 [[READ_DATA]], label %[[READ:.*]], label %[[MERGE:.*]]
 ; CHECK:       [[READ]]:
-; CHECK-NEXT:    [[X0:%.*]] = load i8, ptr [[SRC]], align 1
-; CHECK-NEXT:    [[SRC1:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 1
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr [[SRC]], align 1
+; CHECK-NEXT:    [[SRC1:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 4
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr [[SRC1]], align 1
-; CHECK-NEXT:    [[SRC5:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 5
-; CHECK-NEXT:    [[X5:%.*]] = load i8, ptr [[SRC5]], align 1
-; CHECK-NEXT:    [[SRC6:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 6
-; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i8>, ptr [[SRC6]], align 1
 ; CHECK-NEXT:    br label %[[MERGE]]
 ; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    [[P5:%.*]] = phi i8 [ 0, %[[ENTRY]] ], [ [[X5]], %[[READ]] ]
-; CHECK-NEXT:    [[P0:%.*]] = phi i8 [ 0, %[[ENTRY]] ], [ [[X0]], %[[READ]] ]
-; CHECK-NEXT:    [[TMP2:%.*]] = phi <4 x i8> [ zeroinitializer, %[[ENTRY]] ], [ [[TMP0]], %[[READ]] ]
-; CHECK-NEXT:    [[TMP3:%.*]] = phi <2 x i8> [ zeroinitializer, %[[ENTRY]] ], [ [[TMP1]], %[[READ]] ]
-; CHECK-NEXT:    [[V0:%.*]] = insertelement <8 x i8> poison, i8 [[P0]], i32 0
+; CHECK-NEXT:    [[TMP2:%.*]] = phi <4 x i8> [ zeroinitializer, %[[ENTRY]] ], [ [[TMP1]], %[[READ]] ]
+; CHECK-NEXT:    [[TMP3:%.*]] = phi <4 x i8> [ zeroinitializer, %[[ENTRY]] ], [ [[TMP0]], %[[READ]] ]
 ; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <4 x i8> [[TMP2]], <4 x i8> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
-; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <8 x i8> [[V0]], <8 x i8> [[TMP4]], <8 x i32> <i32 0, i32 8, i32 9, i32 10, i32 11, i32 poison, i32 poison, i32 poison>
-; CHECK-NEXT:    [[V5:%.*]] = insertelement <8 x i8> [[TMP5]], i8 [[P5]], i32 5
-; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <2 x i8> [[TMP3]], <2 x i8> poison, <8 x i32> <i32 0, i32 1, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
-; CHECK-NEXT:    [[V71:%.*]] = shufflevector <8 x i8> [[V5]], <8 x i8> [[TMP6]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 8, i32 9>
+; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <4 x i8> [[TMP3]], <4 x i8> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[V71:%.*]] = shufflevector <4 x i8> [[TMP2]], <4 x i8> [[TMP3]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
 ; CHECK-NEXT:    store <8 x i8> [[V71]], ptr [[DST]], align 8
 ; CHECK-NEXT:    ret void
 ;
@@ -78,20 +69,16 @@ define void @pack_i16(i1 %read_data, ptr %src, ptr %dst) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    br i1 [[READ_DATA]], label %[[READ:.*]], label %[[MERGE:.*]]
 ; CHECK:       [[READ]]:
-; CHECK-NEXT:    [[X0:%.*]] = load i16, ptr [[SRC]], align 2
-; CHECK-NEXT:    [[SRC1:%.*]] = getelementptr inbounds i16, ptr [[SRC]], i64 1
+; CHECK-NEXT:    [[TMP4:%.*]] = load <2 x i16>, ptr [[SRC]], align 2
+; CHECK-NEXT:    [[SRC1:%.*]] = getelementptr inbounds i16, ptr [[SRC]], i64 2
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i16>, ptr [[SRC1]], align 2
-; CHECK-NEXT:    [[SRC3:%.*]] = getelementptr inbounds i16, ptr [[SRC]], i64 3
-; CHECK-NEXT:    [[X3:%.*]] = load i16, ptr [[SRC3]], align 2
 ; CHECK-NEXT:    br label %[[MERGE]]
 ; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    [[P3:%.*]] = phi i16 [ 0, %[[ENTRY]] ], [ [[X3]], %[[READ]] ]
-; CHECK-NEXT:    [[P0:%.*]] = phi i16 [ 0, %[[ENTRY]] ], [ [[X0]], %[[READ]] ]
-; CHECK-NEXT:    [[TMP1:%.*]] = phi <2 x i16> [ zeroinitializer, %[[ENTRY]] ], [ [[TMP0]], %[[READ]] ]
-; CHECK-NEXT:    [[V0:%.*]] = insertelement <4 x i16> poison, i16 [[P0]], i32 0
+; CHECK-NEXT:    [[TMP1:%.*]] = phi <2 x i16> [ zeroinitializer, %[[ENTRY]] ], [ [[TMP4]], %[[READ]] ]
+; CHECK-NEXT:    [[TMP3:%.*]] = phi <2 x i16> [ zeroinitializer, %[[ENTRY]] ], [ [[TMP0]], %[[READ]] ]
 ; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <2 x i16> [[TMP1]], <2 x i16> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
-; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <4 x i16> [[V0]], <4 x i16> [[TMP2]], <4 x i32> <i32 0, i32 4, i32 5, i32 poison>
-; CHECK-NEXT:    [[V3:%.*]] = insertelement <4 x i16> [[TMP3]], i16 [[P3]], i32 3
+; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <2 x i16> [[TMP3]], <2 x i16> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
+; CHECK-NEXT:    [[V3:%.*]] = shufflevector <2 x i16> [[TMP1]], <2 x i16> [[TMP3]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
 ; CHECK-NEXT:    store <4 x i16> [[V3]], ptr [[DST]], align 8
 ; CHECK-NEXT:    ret void
 ;
@@ -118,5 +105,52 @@ merge:
   %v2 = insertelement <4 x i16> %v1, i16 %p2, i32 2
   %v3 = insertelement <4 x i16> %v2, i16 %p3, i32 3
   store <4 x i16> %v3, ptr %dst, align 8
+  ret void
+}
+
+; The two pairs have a common underlying object but their relative offset is
+; unknown. Order the loads within each pair before choosing the PHI bundles.
+define void @pack_two_groups(i1 %read_data, ptr %src, ptr %dst, i64 %idx) {
+; CHECK-LABEL: define void @pack_two_groups(
+; CHECK-SAME: i1 [[READ_DATA:%.*]], ptr [[SRC:%.*]], ptr [[DST:%.*]], i64 [[IDX:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br i1 [[READ_DATA]], label %[[READ:.*]], label %[[MERGE:.*]]
+; CHECK:       [[READ]]:
+; CHECK-NEXT:    [[OFF:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 [[IDX]]
+; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i16>, ptr [[SRC]], align 1
+; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i16>, ptr [[OFF]], align 1
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    [[TMP2:%.*]] = phi <2 x i16> [ zeroinitializer, %[[ENTRY]] ], [ [[TMP0]], %[[READ]] ]
+; CHECK-NEXT:    [[TMP3:%.*]] = phi <2 x i16> [ zeroinitializer, %[[ENTRY]] ], [ [[TMP1]], %[[READ]] ]
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <2 x i16> [[TMP2]], <2 x i16> poison, <4 x i32> <i32 1, i32 poison, i32 0, i32 poison>
+; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <2 x i16> [[TMP3]], <2 x i16> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <4 x i16> [[TMP4]], <4 x i16> [[TMP5]], <4 x i32> <i32 0, i32 5, i32 2, i32 4>
+; CHECK-NEXT:    store <4 x i16> [[TMP6]], ptr [[DST]], align 1
+; CHECK-NEXT:    ret void
+;
+entry:
+  br i1 %read_data, label %read, label %merge
+
+read:
+  %off = getelementptr inbounds i8, ptr %src, i64 %idx
+  %x0 = load i16, ptr %src, align 1
+  %s1 = getelementptr inbounds i16, ptr %src, i64 1
+  %x1 = load i16, ptr %s1, align 1
+  %x2 = load i16, ptr %off, align 1
+  %s3 = getelementptr inbounds i16, ptr %off, i64 1
+  %x3 = load i16, ptr %s3, align 1
+  br label %merge
+
+merge:
+  %p1 = phi i16 [ 0, %entry ], [ %x1, %read ]
+  %p2 = phi i16 [ 0, %entry ], [ %x2, %read ]
+  %p3 = phi i16 [ 0, %entry ], [ %x3, %read ]
+  %p0 = phi i16 [ 0, %entry ], [ %x0, %read ]
+  %v0 = insertelement <4 x i16> poison, i16 %p1, i32 0
+  %v1 = insertelement <4 x i16> %v0, i16 %p3, i32 1
+  %v2 = insertelement <4 x i16> %v1, i16 %p0, i32 2
+  %v3 = insertelement <4 x i16> %v2, i16 %p2, i32 3
+  store <4 x i16> %v3, ptr %dst, align 1
   ret void
 }
