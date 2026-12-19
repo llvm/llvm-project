@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/BasicBlock.h"
@@ -60,6 +61,18 @@ public:
 };
 
 } // end anonymous namespace
+
+/// Weights for a branch on b1 && b2. Index 0 is the true edge, index 1 the
+/// false edge.
+static SmallVector<uint64_t, 2>
+getConjunctionWeights(const SmallVector<uint32_t, 2> &B1,
+                      const SmallVector<uint32_t, 2> &B2) {
+  uint64_t TrueWeight = static_cast<uint64_t>(B1[0]) * B2[0];
+  uint64_t FalseWeight =
+      static_cast<uint64_t>(B1[1]) * (static_cast<uint64_t>(B2[0]) + B2[1]) +
+      static_cast<uint64_t>(B1[0]) * B2[1];
+  return {TrueWeight, FalseWeight};
+}
 
 /// If \param [in] BB has more than one predecessor that is a conditional
 /// branch, attempt to use parallel and/or for the branch condition. \returns
@@ -268,6 +281,10 @@ bool FlattenCFGOpt::FlattenParallelAndOr(BasicBlock *BB, IRBuilder<> &Builder) {
   // Do the transformation.
   BasicBlock *CB;
   CondBrInst *PBI = cast<CondBrInst>(FirstCondBlock->getTerminator());
+  SmallVector<uint32_t, 2> FirstWeights;
+  bool HasFirstWeights = extractBranchWeights(*PBI, FirstWeights);
+  MDNode *FirstProfile = PBI->getMetadata(LLVMContext::MD_prof);
+  MDNode *FirstUnpredictable = PBI->getMetadata(LLVMContext::MD_unpredictable);
   bool Iteration = true;
   IRBuilder<>::InsertPointGuard Guard(Builder);
   Value *PC = PBI->getCondition();
@@ -279,6 +296,9 @@ bool FlattenCFGOpt::FlattenParallelAndOr(BasicBlock *BB, IRBuilder<> &Builder) {
     FirstCondBlock->splice(FirstCondBlock->end(), CB);
     PBI = cast<CondBrInst>(FirstCondBlock->getTerminator());
     Value *CC = PBI->getCondition();
+    SmallVector<uint32_t, 2> NextWeights;
+    bool HasNextWeights = extractBranchWeights(*PBI, NextWeights);
+    MDNode *NextProfile = PBI->getMetadata(LLVMContext::MD_prof);
     // Merge conditions.
     Builder.SetInsertPoint(PBI);
     Value *NC;
@@ -289,10 +309,34 @@ bool FlattenCFGOpt::FlattenParallelAndOr(BasicBlock *BB, IRBuilder<> &Builder) {
       // Case 1, use parallel and.
       NC = Builder.CreateLogicalAnd(PC, CC);
 
-    if (SelectInst *SI = dyn_cast<SelectInst>(NC))
-      setExplicitlyUnknownBranchWeightsIfProfiled(*SI, DEBUG_TYPE);
+    // Usually a select on the earlier condition, unless it folded away.
+    if (SelectInst *SI = dyn_cast<SelectInst>(NC)) {
+      if (!ProfcheckDisableMetadataFixes) {
+        // Keep the earlier condition's profile, even when it is unknown.
+        if (FirstProfile)
+          SI->setMetadata(LLVMContext::MD_prof, FirstProfile);
+        // The select still tests the first condition.
+        if (FirstUnpredictable)
+          SI->setMetadata(LLVMContext::MD_unpredictable, FirstUnpredictable);
+      } else {
+        setExplicitlyUnknownBranchWeightsIfProfiled(*SI, DEBUG_TYPE);
+      }
+    }
 
     PBI->replaceUsesOfWith(CC, NC);
+    if (HasFirstWeights && HasNextWeights) {
+      SmallVector<uint64_t, 2> CombinedWeights =
+          Idx == 0 ? getDisjunctionWeights(FirstWeights, NextWeights)
+                   : getConjunctionWeights(FirstWeights, NextWeights);
+      setFittedBranchWeights(*PBI, CombinedWeights, /*IsExpected=*/false);
+      FirstWeights = fitWeights(CombinedWeights);
+      FirstProfile = PBI->getMetadata(LLVMContext::MD_prof);
+    } else if (FirstProfile || NextProfile) {
+      // No weight on one side, so leave the branch unknown.
+      setExplicitlyUnknownBranchWeights(*PBI, DEBUG_TYPE);
+      HasFirstWeights = false;
+      FirstProfile = PBI->getMetadata(LLVMContext::MD_prof);
+    }
     PC = NC;
     if (CB == LastCondBlock)
       Iteration = false;
@@ -477,17 +521,37 @@ bool FlattenCFGOpt::MergeIfRegion(BasicBlock *BB, IRBuilder<> &Builder) {
   }
 
   // Merge \param SecondEntryBlock into \param FirstEntryBlock.
+  auto *FirstBranch = cast<CondBrInst>(FirstEntryBlock->getTerminator());
+  SmallVector<uint32_t, 2> FirstWeights;
+  bool HasFirstWeights = extractBranchWeights(*FirstBranch, FirstWeights);
+  bool FirstWasProfiled = hasProfMD(*FirstBranch);
   FirstEntryBlock->back().eraseFromParent();
   FirstEntryBlock->splice(FirstEntryBlock->end(), SecondEntryBlock);
   CondBrInst *PBI = cast<CondBrInst>(FirstEntryBlock->getTerminator());
   assert(PBI->getCondition() == CInst2);
+  SmallVector<uint32_t, 2> SecondWeights;
+  bool HasSecondWeights = extractBranchWeights(*PBI, SecondWeights);
+  bool SecondWasProfiled = hasProfMD(*PBI);
   BasicBlock::iterator SaveInsertPt = Builder.GetInsertPoint();
   Builder.SetInsertPoint(PBI);
   if (InvertCond2) {
     InvertBranch(PBI, Builder);
+    // Weights were read before the edges were swapped.
+    if (HasSecondWeights)
+      std::swap(SecondWeights[0], SecondWeights[1]);
   }
   Value *NC = Builder.CreateBinOp(CombineOp, CInst1, PBI->getCondition());
   PBI->replaceUsesOfWith(PBI->getCondition(), NC);
+  if (HasFirstWeights && HasSecondWeights) {
+    SmallVector<uint64_t, 2> CombinedWeights =
+        CombineOp == BinaryOperator::Or
+            ? getDisjunctionWeights(FirstWeights, SecondWeights)
+            : getConjunctionWeights(FirstWeights, SecondWeights);
+    setFittedBranchWeights(*PBI, CombinedWeights, /*IsExpected=*/false);
+  } else if (FirstWasProfiled || SecondWasProfiled) {
+    // No weight on one side, so leave the branch unknown.
+    setExplicitlyUnknownBranchWeights(*PBI, DEBUG_TYPE);
+  }
   Builder.SetInsertPoint(SaveInsertPt);
 
   // Remove IfTrue1
