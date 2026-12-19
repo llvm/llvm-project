@@ -40,18 +40,11 @@
 using namespace mlir;
 
 namespace {
-// Return true if value represents a zero constant, scalar or splat.
-static bool isZeroConstant(Value val) {
-  return matchPattern(val, m_Zero()) || matchPattern(val, m_AnyZeroFloat());
-}
-
-// Return true if the value a transfer fills elements with, its padding or a
-// passthru, is compatible with the implicit padding of an nd block load.
-// LoadNdOp fills out-of-bounds elements with zero, so a zero constant matches
-// its semantics exactly. A poison padding means the out-of-bounds elements are
-// "don't care", so any implicit padding (including zero) is also acceptable.
-static bool isZeroOrPoisonPadding(Value val) {
-  return isZeroConstant(val) || val.getDefiningOp<ub::PoisonOp>();
+// Returns true if `val` is a zero or poison constant, scalar or splat. An nd
+// block load fills out-of-bounds elements with zero, which either matches.
+static bool isZeroOrPoison(Value val) {
+  return matchPattern(val, m_Zero()) || matchPattern(val, m_AnyZeroFloat()) ||
+         val.getDefiningOp<ub::PoisonOp>();
 }
 
 // Return true if the permutation map keeps every dimension in place except the
@@ -128,10 +121,6 @@ static bool isSupportedBlockShape(const xegpu::uArch::uArch *uArch,
          fitsBlockShapes(/*hasTransform=*/true);
 }
 
-// Checks the properties every transfer lowering relies on. A transfer with a
-// mask operand is rejected. A transfer wrapped in a `vector.mask` op is left to
-// the caller, which checks that it can lower the mask (see
-// isMaskReplaceableByBlockBoundaryCheck).
 static LogicalResult transferPreconditions(PatternRewriter &rewriter,
                                            VectorTransferOpInterface xferOp) {
   if (xferOp.getMask())
@@ -206,9 +195,8 @@ static TransferMask getTransferMask(VectorTransferOpInterface xferOp) {
   result.maskingOp = maskableOp.getMaskingOp();
   result.mask = result.maskingOp.getMask();
 
-  // Broadcast results (constant 0) read no memref dimension and have no mask
-  // dimension. The mask lists the remaining dimensions in memref order, hence
-  // the sort.
+  // The mask lists the memref dims the map reads, in memref order; e.g. for
+  // (d0, d1, d2) -> (d2, 0, d1), they are [d1, d2].
   AffineMap map = xferOp.getPermutationMap();
   for (AffineExpr expr : map.getResults())
     if (auto dim = dyn_cast<AffineDimExpr>(expr))
@@ -227,10 +215,9 @@ static TransferMask getTransferMask(VectorTransferOpInterface xferOp) {
   return result;
 }
 
-// Returns, for each mask dimension, how many leading lanes `mask` enables.
-// Only masks that enable a leading box of lanes are recognized:
-// vector.create_mask, vector.constant_mask, and an all-true constant. Returns
-// failure for any other mask.
+// Returns the size `mask` keeps along each dim, e.g. [%m, 16] for
+// `vector.create_mask %m, %c16`. Fails unless `mask` is a create_mask, a
+// constant_mask, or an all-true constant.
 static FailureOr<SmallVector<OpFoldResult>> getMaskDimSizes(Value mask) {
   auto maskTy = cast<VectorType>(mask.getType());
   if (auto createMask = mask.getDefiningOp<vector::CreateMaskOp>())
@@ -321,7 +308,7 @@ isMaskReplaceableByBlockBoundaryCheck(PatternRewriter &rewriter,
     Value fill = xferMask.maskingOp.hasPassthru()
                      ? xferMask.maskingOp.getPassthru()
                      : readOp.getPadding();
-    if (!isZeroOrPoisonPadding(fill))
+    if (!isZeroOrPoison(fill))
       return rewriter.notifyMatchFailure(
           xferOp, "Masked read needs a zero or poison fill value");
   }
@@ -851,13 +838,15 @@ static LogicalResult lowerToScatteredLoadOp(vector::TransferReadOp readOp,
 //   %v = vector.shape_cast %b : vector<1x16xf32> to vector<16xf32>
 //
 // A masked transfer gets a masked block read, its mask keeping the first `size`
-// elements as a `1 x size` box:
+// elements as a `1 x size` box, and its zero passthru rebuilt at the new type:
 //
 //   %m = vector.create_mask %n : vector<16xi1>
-//   %v = vector.mask %m { vector.transfer_read ... vector<16xf32> }
+//   %pt = arith.constant dense<0.0> : vector<16xf32>
+//   %v = vector.mask %m, %pt { vector.transfer_read ... vector<16xf32> }
 // becomes
 //   %m2 = vector.create_mask %c1, %n : vector<1x16xi1>
-//   %b = vector.mask %m2 { vector.transfer_read ... vector<1x16xf32> }
+//   %pt2 = arith.constant dense<0.0> : vector<1x16xf32>
+//   %b = vector.mask %m2, %pt2 { vector.transfer_read ... vector<1x16xf32> }
 //   %v = vector.shape_cast %b : vector<1x16xf32> to vector<16xf32>
 static LogicalResult lowerToUnitDimRead(vector::TransferReadOp readOp,
                                         TransferMask &xferMask,
@@ -1181,7 +1170,7 @@ static bool is2DBlockLoadable(PatternRewriter &rewriter,
   auto readMemTy = cast<MemRefType>(readOp.getShapedType());
   if (!readMemTy.getElementType().isIntOrFloat())
     return false;
-  if (readOp.hasOutOfBoundsDim() && !isZeroOrPoisonPadding(readOp.getPadding()))
+  if (readOp.hasOutOfBoundsDim() && !isZeroOrPoison(readOp.getPadding()))
     return false;
   AffineMap map = readOp.getPermutationMap();
   for (unsigned v : llvm::seq<unsigned>(readOp.getVectorType().getRank()))
