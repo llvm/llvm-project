@@ -1789,6 +1789,25 @@ public:
     return IndirectBranchType::UNKNOWN;
   }
 
+  /// If the target of indirect branch \p Instruction is loaded from a GOT
+  /// entry by instructions in [\p Begin, \p End), return the address of that
+  /// entry.
+  virtual std::optional<uint64_t>
+  getIndirectBranchGOTEntry(const MCInst &Instruction,
+                            InstructionIterator Begin,
+                            InstructionIterator End) const {
+    return std::nullopt;
+  }
+
+  /// Return true if the link register holds the return address of the
+  /// function at instruction \p Inst of \p BB on every path from an entry
+  /// point. The target of an indirect branch at \p Inst then returns to the
+  /// caller of the function and not into the function.
+  virtual bool isReturnAddressInLR(const BinaryBasicBlock &BB,
+                                   const MCInst &Inst) const {
+    return false;
+  }
+
   /// Analyze branch \p Instruction in PLT section and try to determine
   /// associated got entry address.
   virtual uint64_t analyzePLTEntry(MCInst &Instruction,
