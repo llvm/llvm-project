@@ -10,10 +10,8 @@
 #define LLDB_SOURCE_REGISTER_COMMON_REGISTERINFO_RISCV64_H
 
 #include "Register/RegisterInfoAndSetInterface.h"
-#include "lldb/Target/ThreadRegisterContext.h"
+#include "lldb/Register/LegacyRegisterTable.h"
 #include "lldb/Utility/Flags.h"
-#include "lldb/lldb-private.h"
-#include <map>
 
 class RegisterInfo_riscv64 : public lldb_private::RegisterInfoAndSetInterface {
 public:
@@ -44,9 +42,9 @@ public:
   RegisterInfo_riscv64(const lldb_private::ArchSpec &target_arch,
                        lldb_private::Flags opt_regsets);
 
-  void AddRegSetGP();
-
-  void AddRegSetFP();
+  lldb_private::RegisterSchema::SP GetSchema() const {
+    return m_table.GetSchema();
+  }
 
   size_t GetGPRSize() const override;
 
@@ -63,23 +61,12 @@ public:
 
   size_t GetRegisterSetFromRegisterIndex(uint32_t reg_index) const override;
 
-  bool IsFPPresent() const { return m_opt_regsets.AnySet(eRegsetMaskFP); }
+  bool IsFPPresent() const { return GetRegisterSetCount() == 2; }
 
   bool IsFPReg(unsigned reg) const;
 
 private:
-  std::vector<lldb_private::RegisterInfo> m_register_infos;
-
-  std::vector<lldb_private::RegisterSet> m_register_sets;
-
-  // Contains pair of [start, end] register numbers of a register set with start
-  // and end included.
-  std::map<uint32_t, std::pair<uint32_t, uint32_t>> m_per_regset_regnum_range;
-
-  // Register collections to be stored as reference for m_register_sets items
-  std::vector<uint32_t> m_fp_regnum_collection;
-
-  lldb_private::Flags m_opt_regsets;
+  lldb_private::LegacyRegisterTable m_table;
 };
 
 #endif
