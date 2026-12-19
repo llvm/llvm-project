@@ -16,7 +16,7 @@ declare fastcc void @"bar.cleanup"(ptr align 8 dereferenceable(24))
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[FRAME:%.*]] = alloca [24 x i8], align 8, addrspace(5)
 ; CHECK-NEXT:    [[VFRAME:%.*]] = addrspacecast ptr addrspace(5) [[FRAME]] to ptr
-; CHECK-NEXT:    [[ID:%.*]] = call token @llvm.coro.id(i32 16, ptr null, ptr @bar, ptr @bar.resumers)
+; CHECK-NEXT:    [[ID:%.*]] = call token @llvm.coro.id.p0(i32 16, ptr null, ptr @bar, ptr @bar.resumers)
 ; CHECK-NEXT:    call fastcc void @bar.resume(ptr [[VFRAME]])
 ; CHECK-NEXT:    call fastcc void @bar.cleanup(ptr [[VFRAME]])
 ; CHECK-NEXT:    ret void
