@@ -1,5 +1,5 @@
-; RUN: llc < %s -stop-after=WebAssembly-globals-tagging | FileCheck %s --check-prefix=IR
-; RUN: llc < %s -asm-verbose=false | FileCheck %s --check-prefix=ASM
+; RUN: llc < %s -mattr=+memory-tagging -stop-after=WebAssembly-globals-tagging | FileCheck %s --check-prefix=IR
+; RUN: llc < %s -mattr=+memory-tagging -asm-verbose=false | FileCheck %s --check-prefix=ASM
 
 target triple = "wasm32-unknown-unknown"
 

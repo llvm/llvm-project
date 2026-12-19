@@ -12,6 +12,7 @@
 #include "clang/Driver/CommonArgs.h"
 #include "clang/Driver/Compilation.h"
 #include "clang/Driver/Driver.h"
+#include "clang/Driver/SanitizerArgs.h"
 #include "clang/Options/Options.h"
 #include "llvm/Config/llvm-config.h" // for LLVM_VERSION_STRING
 #include "llvm/Option/ArgList.h"
@@ -398,6 +399,14 @@ void WebAssembly::addClangTargetOptions(const ArgList &DriverArgs,
       CC1Args.push_back("-target-feature");
       CC1Args.push_back("+mutable-globals");
     }
+  }
+
+  // The WebAssembly memory tagging sanitizer instruments memory accesses in
+  // the backend using the memory tagging instructions, which are guarded by
+  // the memory-tagging target feature.
+  if (getSanitizerArgs(DriverArgs).hasMemTag()) {
+    CC1Args.push_back("-target-feature");
+    CC1Args.push_back("+memory-tagging");
   }
 
   bool HasBannedIncompatibleOptionsForWasmEHSjLj = false;

@@ -64,7 +64,7 @@ def HasMultiMemory :
 
 def HasMemtag :
     Predicate<"Subtarget->hasMemtag()">,
-    AssemblerPredicate<(all_of FeatureMemtag), "memtag">;
+    AssemblerPredicate<(all_of FeatureMemtag), "memory-tagging">;
 def HasMultivalue :
     Predicate<"Subtarget->hasMultivalue()">,
     AssemblerPredicate<(all_of FeatureMultivalue), "multivalue">;

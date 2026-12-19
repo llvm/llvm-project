@@ -98,7 +98,7 @@ def FeatureTailCall :
                        "Enable tail call instructions">;
 
 def FeatureMemtag :
-      SubtargetFeature<"memtag", "HasMemtag", "true",
+      SubtargetFeature<"memory-tagging", "HasMemtag", "true",
                        "Enable memory tagging">;
 
 def FeatureWideArithmetic :

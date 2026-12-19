@@ -44,6 +44,7 @@ class LLVM_LIBRARY_VISIBILITY WebAssemblyTargetInfo : public TargetInfo {
   bool HasFP16 = false;
   bool HasGC = false;
   bool HasLibcallThreadContext = false;
+  bool HasMemoryTagging = false;
   bool HasMultiMemory = false;
   bool HasMultivalue = false;
   bool HasMutableGlobals = false;

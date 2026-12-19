@@ -1,4 +1,4 @@
-; RUN: llc < %s -asm-verbose=false | FileCheck %s
+; RUN: llc < %s -mattr=+memory-tagging -asm-verbose=false | FileCheck %s
 
 target triple = "wasm32-unknown-unknown"
 

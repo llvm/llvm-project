@@ -13,6 +13,8 @@
 
 multiclass MemoryTaggingOps<WebAssemblyRegClass rc, string B> {
 
+let Predicates = [HasMemtag] in {
+
 defm MEMTAG_STATUS_A#B: I<(outs rc:$statuscode), (ins i32imm:$tableidx),
                     (outs), (ins i32imm:$tableidx),
                     [(set rc:$statuscode,
@@ -180,6 +182,8 @@ defm MEMTAG_HINTSTOREZ_A#B: I<(outs rc:$dst), (ins i32imm:$tableidx, rc:$src, rc
                     "memtag.hintstorez\t$dst, $tableidx, $src, $b16, $hintaddr, $index",
                     "memtag.hintstorez\t$tableidx",
                     0xfc38>;
+
+} // Predicates = [HasMemtag]
 
 }
 
