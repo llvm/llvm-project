@@ -15,6 +15,7 @@
 #include "BPFSubtarget.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
+#include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/IR/DebugLoc.h"
 #include "llvm/Support/ErrorHandling.h"
@@ -27,7 +28,45 @@
 using namespace llvm;
 
 BPFInstrInfo::BPFInstrInfo(const BPFSubtarget &STI)
-    : BPFGenInstrInfo(STI, RI, BPF::ADJCALLSTACKDOWN, BPF::ADJCALLSTACKUP) {}
+    : BPFGenInstrInfo(STI, RI, BPF::ADJCALLSTACKDOWN, BPF::ADJCALLSTACKUP),
+      STI(STI) {}
+
+// Each pair is a conditional branch and its inverse. JSET has no inverse.
+static constexpr unsigned InverseBranches[][2] = {
+    {BPF::JEQ_rr, BPF::JNE_rr},         {BPF::JEQ_ri, BPF::JNE_ri},
+    {BPF::JEQ_rr_32, BPF::JNE_rr_32},   {BPF::JEQ_ri_32, BPF::JNE_ri_32},
+    {BPF::JUGT_rr, BPF::JULE_rr},       {BPF::JUGT_ri, BPF::JULE_ri},
+    {BPF::JUGT_rr_32, BPF::JULE_rr_32}, {BPF::JUGT_ri_32, BPF::JULE_ri_32},
+    {BPF::JUGE_rr, BPF::JULT_rr},       {BPF::JUGE_ri, BPF::JULT_ri},
+    {BPF::JUGE_rr_32, BPF::JULT_rr_32}, {BPF::JUGE_ri_32, BPF::JULT_ri_32},
+    {BPF::JSGT_rr, BPF::JSLE_rr},       {BPF::JSGT_ri, BPF::JSLE_ri},
+    {BPF::JSGT_rr_32, BPF::JSLE_rr_32}, {BPF::JSGT_ri_32, BPF::JSLE_ri_32},
+    {BPF::JSGE_rr, BPF::JSLT_rr},       {BPF::JSGE_ri, BPF::JSLT_ri},
+    {BPF::JSGE_rr_32, BPF::JSLT_rr_32}, {BPF::JSGE_ri_32, BPF::JSLT_ri_32},
+};
+
+// Return the inverse of a conditional branch, or 0 if there is none.
+static unsigned getInverseBranchOpcode(unsigned Opcode) {
+  for (auto [A, B] : InverseBranches) {
+    if (Opcode == A)
+      return B;
+    if (Opcode == B)
+      return A;
+  }
+  return 0;
+}
+
+static bool isCondBranch(unsigned Opcode) {
+  return getInverseBranchOpcode(Opcode) || Opcode == BPF::JSET_rr ||
+         Opcode == BPF::JSET_ri || Opcode == BPF::JSET_rr_32 ||
+         Opcode == BPF::JSET_ri_32;
+}
+
+bool BPFInstrInfo::canAnalyzeConditionalBranches(
+    const MachineFunction &MF) const {
+  // Before RA, splitting critical edges can spill past the stack limit.
+  return MF.getProperties().hasNoVRegs() && STI.getHasJmp32();
+}
 
 void BPFInstrInfo::copyPhysReg(MachineBasicBlock &MBB,
                                MachineBasicBlock::iterator I,
@@ -170,6 +209,9 @@ bool BPFInstrInfo::analyzeBranch(MachineBasicBlock &MBB,
                                  MachineBasicBlock *&FBB,
                                  SmallVectorImpl<MachineOperand> &Cond,
                                  bool AllowModify) const {
+  TBB = FBB = nullptr;
+  Cond.clear();
+
   // Start from the bottom of the block and work up, examining the
   // terminator instructions.
   MachineBasicBlock::iterator I = MBB.end();
@@ -195,6 +237,9 @@ bool BPFInstrInfo::analyzeBranch(MachineBasicBlock &MBB,
 
     // Handle unconditional branches.
     if (I->getOpcode() == BPF::JMP) {
+      // Anything after a J is dead.
+      Cond.clear();
+      FBB = nullptr;
       if (!AllowModify) {
         TBB = I->getOperand(0).getMBB();
         continue;
@@ -202,8 +247,6 @@ bool BPFInstrInfo::analyzeBranch(MachineBasicBlock &MBB,
 
       // If the block has any instructions after a J, delete them.
       MBB.erase(std::next(I), MBB.end());
-      Cond.clear();
-      FBB = nullptr;
 
       // Delete the J if it's equivalent to a fall-through.
       if (MBB.isLayoutSuccessor(I->getOperand(0).getMBB())) {
@@ -217,8 +260,16 @@ bool BPFInstrInfo::analyzeBranch(MachineBasicBlock &MBB,
       TBB = I->getOperand(0).getMBB();
       continue;
     }
-    // Cannot handle conditional branches
-    return true;
+
+    if (!isCondBranch(I->getOpcode()) || !Cond.empty() ||
+        !canAnalyzeConditionalBranches(*MBB.getParent()))
+      return true;
+
+    FBB = TBB;
+    TBB = I->getOperand(2).getMBB();
+    Cond.push_back(MachineOperand::CreateImm(I->getOpcode()));
+    Cond.push_back(I->getOperand(0));
+    Cond.push_back(I->getOperand(1));
   }
 
   return false;
@@ -242,7 +293,14 @@ unsigned BPFInstrInfo::insertBranch(MachineBasicBlock &MBB,
     return 1;
   }
 
-  llvm_unreachable("Unexpected conditional branch");
+  BuildMI(&MBB, DL, get(Cond[0].getImm()))
+      .add(Cond[1])
+      .add(Cond[2])
+      .addMBB(TBB);
+  if (!FBB)
+    return 1;
+  BuildMI(&MBB, DL, get(BPF::JMP)).addMBB(FBB);
+  return 2;
 }
 
 unsigned BPFInstrInfo::removeBranch(MachineBasicBlock &MBB,
@@ -256,7 +314,7 @@ unsigned BPFInstrInfo::removeBranch(MachineBasicBlock &MBB,
     --I;
     if (I->isDebugInstr())
       continue;
-    if (I->getOpcode() != BPF::JMP)
+    if (I->getOpcode() != BPF::JMP && !isCondBranch(I->getOpcode()))
       break;
     // Remove the branch.
     I->eraseFromParent();
@@ -265,6 +323,15 @@ unsigned BPFInstrInfo::removeBranch(MachineBasicBlock &MBB,
   }
 
   return Count;
+}
+
+bool BPFInstrInfo::reverseBranchCondition(
+    SmallVectorImpl<MachineOperand> &Cond) const {
+  unsigned Opcode = getInverseBranchOpcode(Cond[0].getImm());
+  if (!Opcode)
+    return true;
+  Cond[0].setImm(Opcode);
+  return false;
 }
 
 int BPFInstrInfo::getJumpTableIndex(const MachineInstr &MI) const {
