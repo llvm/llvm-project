@@ -529,6 +529,10 @@ infrastructure are described first, followed by tool-specific sections.
     `decltype((x))` and in the initializers and return statements of
     `decltype(auto)` declarations.
 
+- Improved {doc}`readability-redundant-smartptr-get
+  <clang-tidy/checks/readability/redundant-smartptr-get>` check by diagnosing
+  redundant `get()` calls on smart pointers returned through type aliases.
+
 - Improved {doc}`readability-simplify-boolean-expr
   <clang-tidy/checks/readability/simplify-boolean-expr>` check:
 

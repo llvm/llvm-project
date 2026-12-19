@@ -10,6 +10,8 @@ template <typename T, typename A = allocator<T>>
 class vector {
 public:
   typedef T value_type;
+  typedef value_type &reference;
+  typedef const value_type &const_reference;
   typedef size_t size_type;
   typedef T *iterator;
   typedef const T *const_iterator;
@@ -37,11 +39,15 @@ public:
   template <typename... Args>
   iterator emplace(const_iterator pos, Args &&...args);
 
-  T &operator[](size_type pos);
-  const T &operator[](size_type pos) const;
+  reference operator[](size_type pos);
+  const_reference operator[](size_type pos) const;
+  reference at(size_type pos);
+  const_reference at(size_type pos) const;
 
-  T &front();
-  T &back();
+  reference front();
+  reference back();
+  const_reference front() const;
+  const_reference back() const;
   T *data();
   const T *data() const;
 

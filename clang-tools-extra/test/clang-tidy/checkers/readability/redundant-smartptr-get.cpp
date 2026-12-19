@@ -228,6 +228,38 @@ void test_redundant_get() {
   }
 }
 
+struct Item {
+  void Relinearize();
+};
+
+using ItemPtr = std::unique_ptr<Item>;
+
+void test(const std::vector<ItemPtr> &queue, ItemPtr &ptr) {
+  ptr.get()->Relinearize();
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: redundant get() call
+  // CHECK-FIXES: ptr->Relinearize();
+  queue[0].get()->Relinearize();
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: redundant get() call
+  // CHECK-FIXES: queue[0]->Relinearize();
+  queue.back().get()->Relinearize();
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: redundant get() call
+  // CHECK-FIXES: queue.back()->Relinearize();
+
+  {
+    ItemPtr *pp{&ptr};
+    (*pp->get()).Relinearize();
+    // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: redundant get() call
+    // CHECK-FIXES: (**pp).Relinearize();
+  }
+  {
+    using ItemPtrPtr = const ItemPtr *;
+    ItemPtrPtr pp{&ptr};
+    (*pp->get()).Relinearize();
+    // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: redundant get() call
+    // CHECK-FIXES: (**pp).Relinearize();
+  }
+}
+
 struct Inner {
   int a;
   int *getValue()  { return &a; }
