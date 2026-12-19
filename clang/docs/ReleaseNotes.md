@@ -249,6 +249,12 @@ features cannot lower the translation-unit ABI level;
   `-Xclang -faddress-space-map-mangling=yes` in the device compilation keeps
   the old names.
 
+- Clang now correctly mangles `__real__` and `__imag__` operators in template
+  definitions. Previously these operators were simply dropped from the mangled
+  expressions. This is technically an ABI break, however the specific
+  requirements needed to encounter this change are extremely unlikely to exist
+  in any real world code.
+
 ### AST Dumping Potentially Breaking Changes
 
 - The AST printer (`-ast-print`) now prints a floating-point literal as the
