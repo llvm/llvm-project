@@ -7,6 +7,8 @@
 // RUN: %run %t 2>&1 | FileCheck %s --implicit-check-not Assertion{{.*}}failed
 
 // UNSUPPORTED: rtsan
+// The stack grows up on PA-RISC, so the lowest sp is not the deepest.
+// UNSUPPORTED: target=hppa{{.*}}
 
 #include <cstdint>
 #include <cstdio>
