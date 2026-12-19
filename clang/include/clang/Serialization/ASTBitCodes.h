@@ -2117,6 +2117,9 @@ enum StmtCode {
   EXPR_HLSL_OUT_ARG,
 
   STMT_DEFER,
+
+  /// An OverflowGotoExpr record.
+  EXPR_OVERFLOW_GOTO,
 };
 
 /// The kinds of designators that can occur in a
