@@ -704,7 +704,7 @@ def VMOVLPSmr : VPSI<0x13, MRMDestMem, (outs), (ins f64mem:$dst, VR128:$src),
 def VMOVLPDmr : VPDI<0x13, MRMDestMem, (outs), (ins f64mem:$dst, VR128:$src),
                      "movlpd\t{$src, $dst|$dst, $src}",
                      [(store (f64 (extractelt (v2f64 VR128:$src),
-                                   (iPTR 0))), addr:$dst)]>,
+                                   (iVecIdx 0))), addr:$dst)]>,
                      VEX, WIG;
 }// UseAVX
 let mayStore = 1, hasSideEffects = 0 in
@@ -714,7 +714,7 @@ def MOVLPSmr : PSI<0x13, MRMDestMem, (outs), (ins f64mem:$dst, VR128:$src),
 def MOVLPDmr : PDI<0x13, MRMDestMem, (outs), (ins f64mem:$dst, VR128:$src),
                    "movlpd\t{$src, $dst|$dst, $src}",
                    [(store (f64 (extractelt (v2f64 VR128:$src),
-                                 (iPTR 0))), addr:$dst)]>;
+                                 (iVecIdx 0))), addr:$dst)]>;
 } // SchedRW
 
 let Predicates = [UseSSE1] in {
@@ -751,7 +751,7 @@ def VMOVHPDmr : VPDI<0x17, MRMDestMem, (outs), (ins f64mem:$dst, VR128:$src),
                    "movhpd\t{$src, $dst|$dst, $src}",
                    [(store (f64 (extractelt
                                  (v2f64 (X86Unpckh VR128:$src, VR128:$src)),
-                                 (iPTR 0))), addr:$dst)]>, VEX, WIG;
+                                 (iVecIdx 0))), addr:$dst)]>, VEX, WIG;
 } // UseAVX
 let mayStore = 1, hasSideEffects = 0 in
 def MOVHPSmr : PSI<0x17, MRMDestMem, (outs), (ins f64mem:$dst, VR128:$src),
@@ -761,7 +761,7 @@ def MOVHPDmr : PDI<0x17, MRMDestMem, (outs), (ins f64mem:$dst, VR128:$src),
                    "movhpd\t{$src, $dst|$dst, $src}",
                    [(store (f64 (extractelt
                                  (v2f64 (X86Unpckh VR128:$src, VR128:$src)),
-                                 (iPTR 0))), addr:$dst)]>;
+                                 (iVecIdx 0))), addr:$dst)]>;
 } // SchedRW
 
 let Predicates = [UseAVX] in {
@@ -771,7 +771,7 @@ let Predicates = [UseAVX] in {
 
   def : Pat<(store (f64 (extractelt
                           (v2f64 (X86VPermilpi VR128:$src, (i8 1))),
-                          (iPTR 0))), addr:$dst),
+                          (iVecIdx 0))), addr:$dst),
             (VMOVHPDmr addr:$dst, VR128:$src)>;
 
   // MOVLPD patterns
@@ -800,7 +800,7 @@ let Predicates = [UseSSE2] in {
 
   def : Pat<(store (f64 (extractelt
                           (v2f64 (X86Shufp VR128:$src, VR128:$src, (i8 1))),
-                          (iPTR 0))), addr:$dst),
+                          (iVecIdx 0))), addr:$dst),
             (MOVHPDmr addr:$dst, VR128:$src)>;
 
   // MOVLPD patterns
@@ -1465,13 +1465,13 @@ let Predicates = [UseAVX] in {
 def : Pat<(v4f32 (X86Movss
                    (v4f32 VR128:$dst),
                    (v4f32 (scalar_to_vector
-                     (f32 (any_fpround (f64 (extractelt VR128:$src, (iPTR 0))))))))),
+                     (f32 (any_fpround (f64 (extractelt VR128:$src, (iVecIdx 0))))))))),
           (VCVTSD2SSrr_Int VR128:$dst, VR128:$src)>;
 
 def : Pat<(v2f64 (X86Movsd
                    (v2f64 VR128:$dst),
                    (v2f64 (scalar_to_vector
-                     (f64 (any_fpextend (f32 (extractelt VR128:$src, (iPTR 0))))))))),
+                     (f64 (any_fpextend (f32 (extractelt VR128:$src, (iVecIdx 0))))))))),
           (VCVTSS2SDrr_Int VR128:$dst, VR128:$src)>;
 
 def : Pat<(v4f32 (X86Movss
@@ -1519,13 +1519,13 @@ let Predicates = [UseSSE2] in {
 def : Pat<(v4f32 (X86Movss
                    (v4f32 VR128:$dst),
                    (v4f32 (scalar_to_vector
-                     (f32 (any_fpround (f64 (extractelt VR128:$src, (iPTR 0))))))))),
+                     (f32 (any_fpround (f64 (extractelt VR128:$src, (iVecIdx 0))))))))),
           (CVTSD2SSrr_Int VR128:$dst, VR128:$src)>;
 
 def : Pat<(v2f64 (X86Movsd
                    (v2f64 VR128:$dst),
                    (v2f64 (scalar_to_vector
-                     (f64 (any_fpextend (f32 (extractelt VR128:$src, (iPTR 0))))))))),
+                     (f64 (any_fpextend (f32 (extractelt VR128:$src, (iVecIdx 0))))))))),
           (CVTSS2SDrr_Int VR128:$dst, VR128:$src)>;
 
 def : Pat<(v2f64 (X86Movsd
@@ -2844,13 +2844,15 @@ multiclass scalar_math_patterns<SDPatternOperator Op, string OpcPrefix, SDNode M
     // extracted scalar math op with insert via movss/movsd
     def : Pat<(VT (Move (VT VR128:$dst),
                         (VT (scalar_to_vector
-                             (Op (EltTy (extractelt (VT VR128:$dst), (iPTR 0))),
+                             (Op (EltTy (extractelt (VT VR128:$dst),
+                                                    (iVecIdx 0))),
                                  RC:$src))))),
               (!cast<Instruction>(OpcPrefix#rr_Int) VT:$dst,
                (VT (COPY_TO_REGCLASS RC:$src, VR128)))>;
     def : Pat<(VT (Move (VT VR128:$dst),
                         (VT (scalar_to_vector
-                             (Op (EltTy (extractelt (VT VR128:$dst), (iPTR 0))),
+                             (Op (EltTy (extractelt (VT VR128:$dst),
+                                                    (iVecIdx 0))),
                                  (ld_frag addr:$src)))))),
               (!cast<Instruction>(OpcPrefix#rm_Int) VT:$dst, addr:$src)>;
   }
@@ -2860,13 +2862,15 @@ multiclass scalar_math_patterns<SDPatternOperator Op, string OpcPrefix, SDNode M
     // extracted scalar math op with insert via movss/movsd
     def : Pat<(VT (Move (VT VR128:$dst),
                         (VT (scalar_to_vector
-                             (Op (EltTy (extractelt (VT VR128:$dst), (iPTR 0))),
+                             (Op (EltTy (extractelt (VT VR128:$dst),
+                                                    (iVecIdx 0))),
                                  RC:$src))))),
               (!cast<Instruction>("V"#OpcPrefix#rr_Int) VT:$dst,
                (VT (COPY_TO_REGCLASS RC:$src, VR128)))>;
     def : Pat<(VT (Move (VT VR128:$dst),
                         (VT (scalar_to_vector
-                             (Op (EltTy (extractelt (VT VR128:$dst), (iPTR 0))),
+                             (Op (EltTy (extractelt (VT VR128:$dst),
+                                                    (iVecIdx 0))),
                                  (ld_frag addr:$src)))))),
               (!cast<Instruction>("V"#OpcPrefix#rm_Int) VT:$dst, addr:$src)>;
   }
@@ -4223,23 +4227,23 @@ let ExeDomain = SSEPackedInt in {
 def VMOVPDI2DIrr  : VS2I<0x7E, MRMDestReg, (outs GR32:$dst), (ins VR128:$src),
                          "movd\t{$src, $dst|$dst, $src}",
                          [(set GR32:$dst, (extractelt (v4i32 VR128:$src),
-                                          (iPTR 0)))]>, VEX,
+                                          (iVecIdx 0)))]>, VEX,
                          Sched<[WriteVecMoveToGpr]>;
 def VMOVPDI2DImr  : VS2I<0x7E, MRMDestMem, (outs),
                          (ins i32mem:$dst, VR128:$src),
                          "movd\t{$src, $dst|$dst, $src}",
                          [(any_store_32 (i32 (extractelt (v4i32 VR128:$src),
-                                          (iPTR 0))), addr:$dst)]>,
+                                          (iVecIdx 0))), addr:$dst)]>,
                          VEX, Sched<[WriteVecStore]>;
 def MOVPDI2DIrr  : S2I<0x7E, MRMDestReg, (outs GR32:$dst), (ins VR128:$src),
                        "movd\t{$src, $dst|$dst, $src}",
                        [(set GR32:$dst, (extractelt (v4i32 VR128:$src),
-                                        (iPTR 0)))]>,
+                                        (iVecIdx 0)))]>,
                    Sched<[WriteVecMoveToGpr]>;
 def MOVPDI2DImr  : S2I<0x7E, MRMDestMem, (outs), (ins i32mem:$dst, VR128:$src),
                        "movd\t{$src, $dst|$dst, $src}",
                        [(any_store_32 (i32 (extractelt (v4i32 VR128:$src),
-                                        (iPTR 0))), addr:$dst)]>,
+                                        (iVecIdx 0))), addr:$dst)]>,
                        Sched<[WriteVecStore]>;
 } // ExeDomain = SSEPackedInt
 
@@ -4251,13 +4255,13 @@ let SchedRW = [WriteVecMoveToGpr] in {
 def VMOVPQIto64rr : VRS2I<0x7E, MRMDestReg, (outs GR64:$dst), (ins VR128:$src),
                           "movq\t{$src, $dst|$dst, $src}",
                           [(set GR64:$dst, (extractelt (v2i64 VR128:$src),
-                                                        (iPTR 0)))]>,
+                                                        (iVecIdx 0)))]>,
                       VEX;
 
 def MOVPQIto64rr : RS2I<0x7E, MRMDestReg, (outs GR64:$dst), (ins VR128:$src),
                         "movq\t{$src, $dst|$dst, $src}",
                         [(set GR64:$dst, (extractelt (v2i64 VR128:$src),
-                                                         (iPTR 0)))]>;
+                                                         (iVecIdx 0)))]>;
 } //SchedRW
 
 let isCodeGenOnly = 1, ForceDisassemble = 1, hasSideEffects = 0, mayStore = 1 in
@@ -4275,11 +4279,11 @@ def MOVPQIto64mr : RS2I<0x7E, MRMDestMem, (outs), (ins i64mem:$dst, VR128:$src),
 // If the upper 32 bits of v2i64 elements are zero, we can use (v)movd instead.
 let AddedComplexity = 10 in {
   let Predicates = [UseAVX] in {
-    def : Pat<(i64 (extractelt (X86upperzero<v2i64, VR128>:$src), (iPTR 0))),
+    def : Pat<(i64 (extractelt (X86upperzero<v2i64, VR128>:$src), (iVecIdx 0))),
               (SUBREG_TO_REG (VMOVPDI2DIrr VR128:$src), sub_32bit)>;
   }
   let Predicates = [UseSSE2] in {
-    def : Pat<(i64 (extractelt (X86upperzero<v2i64, VR128>:$src), (iPTR 0))),
+    def : Pat<(i64 (extractelt (X86upperzero<v2i64, VR128>:$src), (iVecIdx 0))),
               (SUBREG_TO_REG (MOVPDI2DIrr VR128:$src), sub_32bit)>;
   }
 }
@@ -4396,12 +4400,12 @@ let ExeDomain = SSEPackedInt, SchedRW = [WriteVecStore] in {
 def VMOVPQI2QImr : VS2I<0xD6, MRMDestMem, (outs), (ins i64mem:$dst, VR128:$src),
                         "movq\t{$src, $dst|$dst, $src}",
                         [(any_store_64 (i64 (extractelt (v2i64 VR128:$src),
-                                         (iPTR 0))), addr:$dst)]>,
+                                         (iVecIdx 0))), addr:$dst)]>,
                         VEX, WIG;
 def MOVPQI2QImr : S2I<0xD6, MRMDestMem, (outs), (ins i64mem:$dst, VR128:$src),
                       "movq\t{$src, $dst|$dst, $src}",
                       [(any_store_64 (i64 (extractelt (v2i64 VR128:$src),
-                                       (iPTR 0))), addr:$dst)]>;
+                                       (iVecIdx 0))), addr:$dst)]>;
 } // ExeDomain, SchedRW
 
 // For disassembler only
@@ -5760,7 +5764,7 @@ multiclass scalar_unary_math_patterns_with_immediate<
     SDPatternOperator OpNode, string OpcPrefix, SDNode Move, ValueType VT> {
   let Predicates = [UseSSE41] in {
     def : Pat<(VT(Move VT:$dst, (scalar_to_vector(OpNode
-                                    (extractelt VT:$src, (i64 0)),
+                                    (extractelt VT:$src, (iVecIdx 0)),
                                     i32:$imm)))),
               (!cast<Instruction>(OpcPrefix#ri_Int) VT:$dst, VT:$src,
                   i32:$imm)>;
@@ -5769,7 +5773,7 @@ multiclass scalar_unary_math_patterns_with_immediate<
   // Repeat for AVX versions of the instructions.
   let Predicates = [UseAVX] in {
     def : Pat<(VT(Move VT:$dst, (scalar_to_vector(OpNode
-                                    (extractelt VT:$src, (i64 0)),
+                                    (extractelt VT:$src, (iVecIdx 0)),
                                     i32:$imm)))),
               (!cast<Instruction>("V"#OpcPrefix#ri_Int) VT:$dst, VT:$src,
                   i32:$imm)>;
@@ -7655,11 +7659,11 @@ let Predicates = [HasF16C, NoVLX] in {
 
   def : Pat<(store (f64 (extractelt
                          (bc_v2f64 (v8i16 (X86any_cvtps2ph VR128:$src1, timm:$src2))),
-                         (iPTR 0))), addr:$dst),
+                         (iVecIdx 0))), addr:$dst),
             (VCVTPS2PHmr addr:$dst, VR128:$src1, timm:$src2)>;
   def : Pat<(store (i64 (extractelt
                          (bc_v2i64 (v8i16 (X86any_cvtps2ph VR128:$src1, timm:$src2))),
-                         (iPTR 0))), addr:$dst),
+                         (iVecIdx 0))), addr:$dst),
             (VCVTPS2PHmr addr:$dst, VR128:$src1, timm:$src2)>;
   def : Pat<(store (v8i16 (X86any_cvtps2ph VR256:$src1, timm:$src2)), addr:$dst),
             (VCVTPS2PHYmr addr:$dst, VR256:$src1, timm:$src2)>;

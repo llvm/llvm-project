@@ -10,21 +10,11 @@
 ; CHECK-GI-NEXT:  warning: Instruction selection used fallback path for extract_vscale_16_i8_zero
 
 define <vscale x 2 x i64> @insert_vscale_2_i64_zero(<vscale x 2 x i64> %vec, i64 %elt) {
-; CHECK-SD-LABEL: insert_vscale_2_i64_zero:
-; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    ptrue p0.d, vl1
-; CHECK-SD-NEXT:    mov z0.d, p0/m, x0
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: insert_vscale_2_i64_zero:
-; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    mov x8, xzr
-; CHECK-GI-NEXT:    index z1.d, #0, #1
-; CHECK-GI-NEXT:    ptrue p0.d
-; CHECK-GI-NEXT:    mov z2.d, x8
-; CHECK-GI-NEXT:    cmpeq p1.d, p0/z, z1.d, z2.d
-; CHECK-GI-NEXT:    mov z0.d, p1/m, x0
-; CHECK-GI-NEXT:    ret
+; CHECK-LABEL: insert_vscale_2_i64_zero:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    ptrue p0.d, vl1
+; CHECK-NEXT:    mov z0.d, p0/m, x0
+; CHECK-NEXT:    ret
 entry:
   %d = insertelement <vscale x 2 x i64> %vec, i64 %elt, i64 0
   ret <vscale x 2 x i64> %d
@@ -45,21 +35,11 @@ entry:
 }
 
 define <vscale x 4 x i32> @insert_vscale_4_i32_zero(<vscale x 4 x i32> %vec, i32 %elt) {
-; CHECK-SD-LABEL: insert_vscale_4_i32_zero:
-; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    ptrue p0.s, vl1
-; CHECK-SD-NEXT:    mov z0.s, p0/m, w0
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: insert_vscale_4_i32_zero:
-; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    mov w8, wzr
-; CHECK-GI-NEXT:    index z1.s, #0, #1
-; CHECK-GI-NEXT:    ptrue p0.s
-; CHECK-GI-NEXT:    mov z2.s, w8
-; CHECK-GI-NEXT:    cmpeq p1.s, p0/z, z1.s, z2.s
-; CHECK-GI-NEXT:    mov z0.s, p1/m, w0
-; CHECK-GI-NEXT:    ret
+; CHECK-LABEL: insert_vscale_4_i32_zero:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    ptrue p0.s, vl1
+; CHECK-NEXT:    mov z0.s, p0/m, w0
+; CHECK-NEXT:    ret
 entry:
   %d = insertelement <vscale x 4 x i32> %vec, i32 %elt, i64 0
   ret <vscale x 4 x i32> %d

@@ -3879,13 +3879,13 @@ let ExeDomain = SSEPackedInt in {
 def VMOVPDI2DIZrr  : AVX512BI<0x7E, MRMDestReg, (outs GR32:$dst), (ins VR128X:$src),
                        "vmovd\t{$src, $dst|$dst, $src}",
                        [(set GR32:$dst, (extractelt (v4i32 VR128X:$src),
-                                        (iPTR 0)))]>,
+                                        (iVecIdx 0)))]>,
                        EVEX, Sched<[WriteVecMoveToGpr]>;
 def VMOVPDI2DIZmr  : AVX512BI<0x7E, MRMDestMem, (outs),
                        (ins i32mem:$dst, VR128X:$src),
                        "vmovd\t{$src, $dst|$dst, $src}",
                        [(any_store_32 (i32 (extractelt (v4i32 VR128X:$src),
-                                        (iPTR 0))), addr:$dst)]>,
+                                        (iVecIdx 0))), addr:$dst)]>,
                        EVEX, EVEX_CD8<32, CD8VT1>, Sched<[WriteVecStore]>;
 } // ExeDomain = SSEPackedInt
 
@@ -3895,7 +3895,7 @@ let ExeDomain = SSEPackedInt in {
 def VMOVPQIto64Zrr : I<0x7E, MRMDestReg, (outs GR64:$dst), (ins VR128X:$src),
                       "vmovq\t{$src, $dst|$dst, $src}",
                       [(set GR64:$dst, (extractelt (v2i64 VR128X:$src),
-                                                   (iPTR 0)))]>,
+                                                   (iVecIdx 0)))]>,
                       TB, PD, EVEX, REX_W, Sched<[WriteVecMoveToGpr]>,
                       Requires<[HasAVX512]>;
 
@@ -3908,7 +3908,8 @@ def VMOVPQIto64Zmr : I<0x7E, MRMDestMem, (outs), (ins i64mem:$dst, VR128X:$src),
 def VMOVPQI2QIZmr : I<0xD6, MRMDestMem, (outs),
                       (ins i64mem:$dst, VR128X:$src),
                       "vmovq\t{$src, $dst|$dst, $src}",
-                      [(any_store_64 (extractelt (v2i64 VR128X:$src), (iPTR 0)),
+                      [(any_store_64 (extractelt (v2i64 VR128X:$src),
+                                                 (iVecIdx 0)),
                                  addr:$dst)]>,
                       EVEX, TB, PD, REX_W, EVEX_CD8<64, CD8VT1>,
                       Sched<[WriteVecStore]>, Requires<[HasAVX512]>;
@@ -3932,7 +3933,8 @@ let Predicates = [HasAVX512] in {
 // If the upper 32 bits of v2i64 elements are zero, we can use (v)movd instead.
 let AddedComplexity = 10 in {
   let Predicates = [HasAVX512] in {
-    def : Pat<(i64 (extractelt (X86upperzero<v2i64, VR128X>:$src), (iPTR 0))),
+    def : Pat<(i64 (extractelt (X86upperzero<v2i64, VR128X>:$src),
+                               (iVecIdx 0))),
               (SUBREG_TO_REG (VMOVPDI2DIZrr VR128:$src), sub_32bit)>;
   }
 }
@@ -6562,7 +6564,7 @@ def VMOVHPDZ128mr : AVX512PDI<0x17, MRMDestMem, (outs),
                        "vmovhpd\t{$src, $dst|$dst, $src}",
                        [(store (f64 (extractelt
                                      (v2f64 (X86Unpckh VR128X:$src, VR128X:$src)),
-                                     (iPTR 0))), addr:$dst)]>,
+                                     (iVecIdx 0))), addr:$dst)]>,
                        EVEX, EVEX_CD8<64, CD8VT1>, REX_W;
 let mayStore = 1, hasSideEffects = 0 in
 def VMOVLPSZ128mr : AVX512PSI<0x13, MRMDestMem, (outs),
@@ -6573,7 +6575,7 @@ def VMOVLPDZ128mr : AVX512PDI<0x13, MRMDestMem, (outs),
                        (ins f64mem:$dst, VR128X:$src),
                        "vmovlpd\t{$src, $dst|$dst, $src}",
                        [(store (f64 (extractelt (v2f64 VR128X:$src),
-                                     (iPTR 0))), addr:$dst)]>,
+                                     (iVecIdx 0))), addr:$dst)]>,
                        EVEX, EVEX_CD8<64, CD8VT1>, REX_W;
 } // SchedRW
 
@@ -6581,7 +6583,7 @@ let Predicates = [HasAVX512] in {
   // VMOVHPD patterns
   def : Pat<(store (f64 (extractelt
                            (v2f64 (X86VPermilpi VR128X:$src, (i8 1))),
-                           (iPTR 0))), addr:$dst),
+                           (iVecIdx 0))), addr:$dst),
            (VMOVHPDZ128mr addr:$dst, VR128X:$src)>;
 }
 //===----------------------------------------------------------------------===//
@@ -7010,7 +7012,7 @@ multiclass avx512_scalar_fma_patterns<SDPatternOperator Op, SDNode MaskedOp,
   let Predicates = [prd] in {
     def : Pat<(_.VT (Move (_.VT VR128X:$src1), (_.VT (scalar_to_vector
                 (Op _.FRC:$src2,
-                    (_.EltVT (extractelt (_.VT VR128X:$src1), (iPTR 0))),
+                    (_.EltVT (extractelt (_.VT VR128X:$src1), (iVecIdx 0))),
                     _.FRC:$src3))))),
               (!cast<I>(Prefix#"213"#Suffix#"Zr_Int")
                VR128X:$src1, (_.VT (COPY_TO_REGCLASS _.FRC:$src2, VR128X)),
@@ -7018,21 +7020,22 @@ multiclass avx512_scalar_fma_patterns<SDPatternOperator Op, SDNode MaskedOp,
 
     def : Pat<(_.VT (Move (_.VT VR128X:$src1), (_.VT (scalar_to_vector
                 (Op _.FRC:$src2, _.FRC:$src3,
-                    (_.EltVT (extractelt (_.VT VR128X:$src1), (iPTR 0)))))))),
+                    (_.EltVT (extractelt (_.VT VR128X:$src1),
+                                         (iVecIdx 0)))))))),
               (!cast<I>(Prefix#"231"#Suffix#"Zr_Int")
                VR128X:$src1, (_.VT (COPY_TO_REGCLASS _.FRC:$src2, VR128X)),
                (_.VT (COPY_TO_REGCLASS _.FRC:$src3, VR128X)))>;
 
     def : Pat<(_.VT (Move (_.VT VR128X:$src1), (_.VT (scalar_to_vector
                 (Op _.FRC:$src2,
-                    (_.EltVT (extractelt (_.VT VR128X:$src1), (iPTR 0))),
+                    (_.EltVT (extractelt (_.VT VR128X:$src1), (iVecIdx 0))),
                     (_.ScalarLdFrag addr:$src3)))))),
               (!cast<I>(Prefix#"213"#Suffix#"Zm_Int")
                VR128X:$src1, (_.VT (COPY_TO_REGCLASS _.FRC:$src2, VR128X)),
                addr:$src3)>;
 
     def : Pat<(_.VT (Move (_.VT VR128X:$src1), (_.VT (scalar_to_vector
-                (Op (_.EltVT (extractelt (_.VT VR128X:$src1), (iPTR 0))),
+                (Op (_.EltVT (extractelt (_.VT VR128X:$src1), (iVecIdx 0))),
                     (_.ScalarLdFrag addr:$src3), _.FRC:$src2))))),
               (!cast<I>(Prefix#"132"#Suffix#"Zm_Int")
                VR128X:$src1, (_.VT (COPY_TO_REGCLASS _.FRC:$src2, VR128X)),
@@ -7040,7 +7043,8 @@ multiclass avx512_scalar_fma_patterns<SDPatternOperator Op, SDNode MaskedOp,
 
     def : Pat<(_.VT (Move (_.VT VR128X:$src1), (_.VT (scalar_to_vector
                 (Op _.FRC:$src2, (_.ScalarLdFrag addr:$src3),
-                    (_.EltVT (extractelt (_.VT VR128X:$src1), (iPTR 0)))))))),
+                    (_.EltVT (extractelt (_.VT VR128X:$src1),
+                                         (iVecIdx 0)))))))),
               (!cast<I>(Prefix#"231"#Suffix#"Zm_Int")
                VR128X:$src1, (_.VT (COPY_TO_REGCLASS _.FRC:$src2, VR128X)),
                addr:$src3)>;
@@ -7048,9 +7052,9 @@ multiclass avx512_scalar_fma_patterns<SDPatternOperator Op, SDNode MaskedOp,
     def : Pat<(_.VT (Move (_.VT VR128X:$src1), (_.VT (scalar_to_vector
                (X86selects_mask VK1WM:$mask,
                 (MaskedOp _.FRC:$src2,
-                    (_.EltVT (extractelt (_.VT VR128X:$src1), (iPTR 0))),
+                    (_.EltVT (extractelt (_.VT VR128X:$src1), (iVecIdx 0))),
                     _.FRC:$src3),
-                (_.EltVT (extractelt (_.VT VR128X:$src1), (iPTR 0)))))))),
+                (_.EltVT (extractelt (_.VT VR128X:$src1), (iVecIdx 0)))))))),
               (!cast<I>(Prefix#"213"#Suffix#"Zrk_Int")
                VR128X:$src1, VK1WM:$mask,
                (_.VT (COPY_TO_REGCLASS _.FRC:$src2, VR128X)),
@@ -7059,18 +7063,19 @@ multiclass avx512_scalar_fma_patterns<SDPatternOperator Op, SDNode MaskedOp,
     def : Pat<(_.VT (Move (_.VT VR128X:$src1), (_.VT (scalar_to_vector
                (X86selects_mask VK1WM:$mask,
                 (MaskedOp _.FRC:$src2,
-                    (_.EltVT (extractelt (_.VT VR128X:$src1), (iPTR 0))),
+                    (_.EltVT (extractelt (_.VT VR128X:$src1), (iVecIdx 0))),
                     (_.ScalarLdFrag addr:$src3)),
-                (_.EltVT (extractelt (_.VT VR128X:$src1), (iPTR 0)))))))),
+                (_.EltVT (extractelt (_.VT VR128X:$src1), (iVecIdx 0)))))))),
               (!cast<I>(Prefix#"213"#Suffix#"Zmk_Int")
                VR128X:$src1, VK1WM:$mask,
                (_.VT (COPY_TO_REGCLASS _.FRC:$src2, VR128X)), addr:$src3)>;
 
     def : Pat<(_.VT (Move (_.VT VR128X:$src1), (_.VT (scalar_to_vector
                (X86selects_mask VK1WM:$mask,
-                (MaskedOp (_.EltVT (extractelt (_.VT VR128X:$src1), (iPTR 0))),
+                (MaskedOp (_.EltVT (extractelt (_.VT VR128X:$src1),
+                                               (iVecIdx 0))),
                           (_.ScalarLdFrag addr:$src3), _.FRC:$src2),
-                (_.EltVT (extractelt (_.VT VR128X:$src1), (iPTR 0)))))))),
+                (_.EltVT (extractelt (_.VT VR128X:$src1), (iVecIdx 0)))))))),
               (!cast<I>(Prefix#"132"#Suffix#"Zmk_Int")
                VR128X:$src1, VK1WM:$mask,
                (_.VT (COPY_TO_REGCLASS _.FRC:$src2, VR128X)), addr:$src3)>;
@@ -7078,8 +7083,9 @@ multiclass avx512_scalar_fma_patterns<SDPatternOperator Op, SDNode MaskedOp,
     def : Pat<(_.VT (Move (_.VT VR128X:$src1), (_.VT (scalar_to_vector
                (X86selects_mask VK1WM:$mask,
                 (MaskedOp _.FRC:$src2, _.FRC:$src3,
-                          (_.EltVT (extractelt (_.VT VR128X:$src1), (iPTR 0)))),
-                (_.EltVT (extractelt (_.VT VR128X:$src1), (iPTR 0)))))))),
+                          (_.EltVT (extractelt (_.VT VR128X:$src1),
+                                               (iVecIdx 0)))),
+                (_.EltVT (extractelt (_.VT VR128X:$src1), (iVecIdx 0)))))))),
               (!cast<I>(Prefix#"231"#Suffix#"Zrk_Int")
                VR128X:$src1, VK1WM:$mask,
                (_.VT (COPY_TO_REGCLASS _.FRC:$src2, VR128X)),
@@ -7088,8 +7094,9 @@ multiclass avx512_scalar_fma_patterns<SDPatternOperator Op, SDNode MaskedOp,
     def : Pat<(_.VT (Move (_.VT VR128X:$src1), (_.VT (scalar_to_vector
                (X86selects_mask VK1WM:$mask,
                 (MaskedOp _.FRC:$src2, (_.ScalarLdFrag addr:$src3),
-                          (_.EltVT (extractelt (_.VT VR128X:$src1), (iPTR 0)))),
-                (_.EltVT (extractelt (_.VT VR128X:$src1), (iPTR 0)))))))),
+                          (_.EltVT (extractelt (_.VT VR128X:$src1),
+                                               (iVecIdx 0)))),
+                (_.EltVT (extractelt (_.VT VR128X:$src1), (iVecIdx 0)))))))),
               (!cast<I>(Prefix#"231"#Suffix#"Zmk_Int")
                VR128X:$src1, VK1WM:$mask,
                (_.VT (COPY_TO_REGCLASS _.FRC:$src2, VR128X)), addr:$src3)>;
@@ -7097,7 +7104,8 @@ multiclass avx512_scalar_fma_patterns<SDPatternOperator Op, SDNode MaskedOp,
     def : Pat<(_.VT (Move (_.VT VR128X:$src1), (_.VT (scalar_to_vector
                (X86selects_mask VK1WM:$mask,
                 (MaskedOp _.FRC:$src2,
-                          (_.EltVT (extractelt (_.VT VR128X:$src1), (iPTR 0))),
+                          (_.EltVT (extractelt (_.VT VR128X:$src1),
+                                               (iVecIdx 0))),
                           _.FRC:$src3),
                 (_.EltVT ZeroFP)))))),
               (!cast<I>(Prefix#"213"#Suffix#"Zrkz_Int")
@@ -7108,7 +7116,8 @@ multiclass avx512_scalar_fma_patterns<SDPatternOperator Op, SDNode MaskedOp,
     def : Pat<(_.VT (Move (_.VT VR128X:$src1), (_.VT (scalar_to_vector
                (X86selects_mask VK1WM:$mask,
                 (MaskedOp _.FRC:$src2, _.FRC:$src3,
-                          (_.EltVT (extractelt (_.VT VR128X:$src1), (iPTR 0)))),
+                          (_.EltVT (extractelt (_.VT VR128X:$src1),
+                                               (iVecIdx 0)))),
                 (_.EltVT ZeroFP)))))),
               (!cast<I>(Prefix#"231"#Suffix#"Zrkz_Int")
                VR128X:$src1, VK1WM:$mask,
@@ -7118,7 +7127,8 @@ multiclass avx512_scalar_fma_patterns<SDPatternOperator Op, SDNode MaskedOp,
     def : Pat<(_.VT (Move (_.VT VR128X:$src1), (_.VT (scalar_to_vector
                (X86selects_mask VK1WM:$mask,
                 (MaskedOp _.FRC:$src2,
-                          (_.EltVT (extractelt (_.VT VR128X:$src1), (iPTR 0))),
+                          (_.EltVT (extractelt (_.VT VR128X:$src1),
+                                               (iVecIdx 0))),
                           (_.ScalarLdFrag addr:$src3)),
                 (_.EltVT ZeroFP)))))),
               (!cast<I>(Prefix#"213"#Suffix#"Zmkz_Int")
@@ -7127,7 +7137,8 @@ multiclass avx512_scalar_fma_patterns<SDPatternOperator Op, SDNode MaskedOp,
 
     def : Pat<(_.VT (Move (_.VT VR128X:$src1), (_.VT (scalar_to_vector
                (X86selects_mask VK1WM:$mask,
-                (MaskedOp (_.EltVT (extractelt (_.VT VR128X:$src1), (iPTR 0))),
+                (MaskedOp (_.EltVT (extractelt (_.VT VR128X:$src1),
+                                               (iVecIdx 0))),
                           _.FRC:$src2, (_.ScalarLdFrag addr:$src3)),
                 (_.EltVT ZeroFP)))))),
               (!cast<I>(Prefix#"132"#Suffix#"Zmkz_Int")
@@ -7137,7 +7148,8 @@ multiclass avx512_scalar_fma_patterns<SDPatternOperator Op, SDNode MaskedOp,
     def : Pat<(_.VT (Move (_.VT VR128X:$src1), (_.VT (scalar_to_vector
                (X86selects_mask VK1WM:$mask,
                 (MaskedOp _.FRC:$src2, (_.ScalarLdFrag addr:$src3),
-                          (_.EltVT (extractelt (_.VT VR128X:$src1), (iPTR 0)))),
+                          (_.EltVT (extractelt (_.VT VR128X:$src1),
+                                               (iVecIdx 0)))),
                 (_.EltVT ZeroFP)))))),
               (!cast<I>(Prefix#"231"#Suffix#"Zmkz_Int")
                VR128X:$src1, VK1WM:$mask,
@@ -7146,7 +7158,7 @@ multiclass avx512_scalar_fma_patterns<SDPatternOperator Op, SDNode MaskedOp,
     // Patterns with rounding mode.
     def : Pat<(_.VT (Move (_.VT VR128X:$src1), (_.VT (scalar_to_vector
                 (RndOp _.FRC:$src2,
-                       (_.EltVT (extractelt (_.VT VR128X:$src1), (iPTR 0))),
+                       (_.EltVT (extractelt (_.VT VR128X:$src1), (iVecIdx 0))),
                        _.FRC:$src3, (i32 timm:$rc)))))),
               (!cast<I>(Prefix#"213"#Suffix#"Zrb_Int")
                VR128X:$src1, (_.VT (COPY_TO_REGCLASS _.FRC:$src2, VR128X)),
@@ -7154,7 +7166,7 @@ multiclass avx512_scalar_fma_patterns<SDPatternOperator Op, SDNode MaskedOp,
 
     def : Pat<(_.VT (Move (_.VT VR128X:$src1), (_.VT (scalar_to_vector
                 (RndOp _.FRC:$src2, _.FRC:$src3,
-                       (_.EltVT (extractelt (_.VT VR128X:$src1), (iPTR 0))),
+                       (_.EltVT (extractelt (_.VT VR128X:$src1), (iVecIdx 0))),
                        (i32 timm:$rc)))))),
               (!cast<I>(Prefix#"231"#Suffix#"Zrb_Int")
                VR128X:$src1, (_.VT (COPY_TO_REGCLASS _.FRC:$src2, VR128X)),
@@ -7163,9 +7175,9 @@ multiclass avx512_scalar_fma_patterns<SDPatternOperator Op, SDNode MaskedOp,
     def : Pat<(_.VT (Move (_.VT VR128X:$src1), (_.VT (scalar_to_vector
                (X86selects_mask VK1WM:$mask,
                 (RndOp _.FRC:$src2,
-                       (_.EltVT (extractelt (_.VT VR128X:$src1), (iPTR 0))),
+                       (_.EltVT (extractelt (_.VT VR128X:$src1), (iVecIdx 0))),
                        _.FRC:$src3, (i32 timm:$rc)),
-                (_.EltVT (extractelt (_.VT VR128X:$src1), (iPTR 0)))))))),
+                (_.EltVT (extractelt (_.VT VR128X:$src1), (iVecIdx 0)))))))),
               (!cast<I>(Prefix#"213"#Suffix#"Zrbk_Int")
                VR128X:$src1, VK1WM:$mask,
                (_.VT (COPY_TO_REGCLASS _.FRC:$src2, VR128X)),
@@ -7174,9 +7186,9 @@ multiclass avx512_scalar_fma_patterns<SDPatternOperator Op, SDNode MaskedOp,
     def : Pat<(_.VT (Move (_.VT VR128X:$src1), (_.VT (scalar_to_vector
                (X86selects_mask VK1WM:$mask,
                 (RndOp _.FRC:$src2, _.FRC:$src3,
-                       (_.EltVT (extractelt (_.VT VR128X:$src1), (iPTR 0))),
+                       (_.EltVT (extractelt (_.VT VR128X:$src1), (iVecIdx 0))),
                        (i32 timm:$rc)),
-                (_.EltVT (extractelt (_.VT VR128X:$src1), (iPTR 0)))))))),
+                (_.EltVT (extractelt (_.VT VR128X:$src1), (iVecIdx 0)))))))),
               (!cast<I>(Prefix#"231"#Suffix#"Zrbk_Int")
                VR128X:$src1, VK1WM:$mask,
                (_.VT (COPY_TO_REGCLASS _.FRC:$src2, VR128X)),
@@ -7185,7 +7197,7 @@ multiclass avx512_scalar_fma_patterns<SDPatternOperator Op, SDNode MaskedOp,
     def : Pat<(_.VT (Move (_.VT VR128X:$src1), (_.VT (scalar_to_vector
                (X86selects_mask VK1WM:$mask,
                 (RndOp _.FRC:$src2,
-                       (_.EltVT (extractelt (_.VT VR128X:$src1), (iPTR 0))),
+                       (_.EltVT (extractelt (_.VT VR128X:$src1), (iVecIdx 0))),
                        _.FRC:$src3, (i32 timm:$rc)),
                 (_.EltVT ZeroFP)))))),
               (!cast<I>(Prefix#"213"#Suffix#"Zrbkz_Int")
@@ -7196,7 +7208,7 @@ multiclass avx512_scalar_fma_patterns<SDPatternOperator Op, SDNode MaskedOp,
     def : Pat<(_.VT (Move (_.VT VR128X:$src1), (_.VT (scalar_to_vector
                (X86selects_mask VK1WM:$mask,
                 (RndOp _.FRC:$src2, _.FRC:$src3,
-                       (_.EltVT (extractelt (_.VT VR128X:$src1), (iPTR 0))),
+                       (_.EltVT (extractelt (_.VT VR128X:$src1), (iVecIdx 0))),
                        (i32 timm:$rc)),
                 (_.EltVT ZeroFP)))))),
               (!cast<I>(Prefix#"231"#Suffix#"Zrbkz_Int")
@@ -7881,14 +7893,14 @@ def : Pat<(f16 (any_fpround FR64X:$src)),
 def : Pat<(v4f32 (X86Movss
                    (v4f32 VR128X:$dst),
                    (v4f32 (scalar_to_vector
-                     (f32 (any_fpround (f64 (extractelt VR128X:$src, (iPTR 0))))))))),
+                     (f32 (any_fpround (f64 (extractelt VR128X:$src, (iVecIdx 0))))))))),
           (VCVTSD2SSZrr_Int VR128X:$dst, VR128X:$src)>,
           Requires<[HasAVX512]>;
 
 def : Pat<(v2f64 (X86Movsd
                    (v2f64 VR128X:$dst),
                    (v2f64 (scalar_to_vector
-                     (f64 (any_fpextend (f32 (extractelt VR128X:$src, (iPTR 0))))))))),
+                     (f64 (any_fpextend (f32 (extractelt VR128X:$src, (iVecIdx 0))))))))),
           (VCVTSS2SDZrr_Int VR128X:$dst, VR128X:$src)>,
           Requires<[HasAVX512]>;
 
@@ -9182,11 +9194,11 @@ let Predicates = [HasVLX] in {
 
   def : Pat<(store (f64 (extractelt
                          (bc_v2f64 (v8i16 (X86any_cvtps2ph VR128X:$src1, timm:$src2))),
-                         (iPTR 0))), addr:$dst),
+                         (iVecIdx 0))), addr:$dst),
             (VCVTPS2PHZ128mr addr:$dst, VR128X:$src1, timm:$src2)>;
   def : Pat<(store (i64 (extractelt
                          (bc_v2i64 (v8i16 (X86any_cvtps2ph VR128X:$src1, timm:$src2))),
-                         (iPTR 0))), addr:$dst),
+                         (iVecIdx 0))), addr:$dst),
             (VCVTPS2PHZ128mr addr:$dst, VR128X:$src1, timm:$src2)>;
   def : Pat<(store (v8i16 (X86any_cvtps2ph VR256X:$src1, timm:$src2)), addr:$dst),
             (VCVTPS2PHZ256mr addr:$dst, VR256X:$src1, timm:$src2)>;
@@ -9795,13 +9807,13 @@ multiclass avx512_masked_scalar<SDNode OpNode, string OpcPrefix, SDNode Move,
                                 dag OutMask, Predicate BasePredicate> {
   let Predicates = [BasePredicate] in {
     def : Pat<(Move _.VT:$src1, (scalar_to_vector (X86selects_mask Mask,
-               (OpNode (extractelt _.VT:$src2, (iPTR 0))),
-               (extractelt _.VT:$dst, (iPTR 0))))),
+               (OpNode (extractelt _.VT:$src2, (iVecIdx 0))),
+               (extractelt _.VT:$dst, (iVecIdx 0))))),
               (!cast<Instruction>("V"#OpcPrefix#rk_Int)
                _.VT:$dst, OutMask, _.VT:$src2, _.VT:$src1)>;
 
     def : Pat<(Move _.VT:$src1, (scalar_to_vector (X86selects_mask Mask,
-               (OpNode (extractelt _.VT:$src2, (iPTR 0))),
+               (OpNode (extractelt _.VT:$src2, (iVecIdx 0))),
                ZeroFP))),
               (!cast<Instruction>("V"#OpcPrefix#rkz_Int)
                OutMask, _.VT:$src2, _.VT:$src1)>;
@@ -12306,14 +12318,16 @@ multiclass AVX512_scalar_math_fp_patterns<SDPatternOperator Op, SDNode MaskedOp,
     def : Pat<(MoveNode
                (_.VT VR128X:$dst),
                (_.VT (scalar_to_vector
-                      (Op (_.EltVT (extractelt (_.VT VR128X:$dst), (iPTR 0))),
+                      (Op (_.EltVT (extractelt (_.VT VR128X:$dst),
+                                               (iVecIdx 0))),
                           _.FRC:$src)))),
               (!cast<Instruction>("V"#OpcPrefix#"Zrr_Int") _.VT:$dst,
                (_.VT (COPY_TO_REGCLASS _.FRC:$src, VR128X)))>;
     def : Pat<(MoveNode
                (_.VT VR128X:$dst),
                (_.VT (scalar_to_vector
-                      (Op (_.EltVT (extractelt (_.VT VR128X:$dst), (iPTR 0))),
+                      (Op (_.EltVT (extractelt (_.VT VR128X:$dst),
+                                               (iVecIdx 0))),
                           (_.ScalarLdFrag addr:$src))))),
               (!cast<Instruction>("V"#OpcPrefix#"Zrm_Int") _.VT:$dst, addr:$src)>;
 
@@ -12322,7 +12336,7 @@ multiclass AVX512_scalar_math_fp_patterns<SDPatternOperator Op, SDNode MaskedOp,
                (scalar_to_vector
                 (X86selects_mask VK1WM:$mask,
                             (MaskedOp (_.EltVT
-                                       (extractelt (_.VT VR128X:$src1), (iPTR 0))),
+                                       (extractelt (_.VT VR128X:$src1), (iVecIdx 0))),
                                       _.FRC:$src2),
                             _.FRC:$src0))),
               (!cast<Instruction>("V"#OpcPrefix#"Zrrk_Int")
@@ -12333,7 +12347,7 @@ multiclass AVX512_scalar_math_fp_patterns<SDPatternOperator Op, SDNode MaskedOp,
                (scalar_to_vector
                 (X86selects_mask VK1WM:$mask,
                             (MaskedOp (_.EltVT
-                                       (extractelt (_.VT VR128X:$src1), (iPTR 0))),
+                                       (extractelt (_.VT VR128X:$src1), (iVecIdx 0))),
                                       (_.ScalarLdFrag addr:$src2)),
                             _.FRC:$src0))),
               (!cast<Instruction>("V"#OpcPrefix#"Zrmk_Int")
@@ -12345,7 +12359,7 @@ multiclass AVX512_scalar_math_fp_patterns<SDPatternOperator Op, SDNode MaskedOp,
                (scalar_to_vector
                 (X86selects_mask VK1WM:$mask,
                             (MaskedOp (_.EltVT
-                                       (extractelt (_.VT VR128X:$src1), (iPTR 0))),
+                                       (extractelt (_.VT VR128X:$src1), (iVecIdx 0))),
                                       _.FRC:$src2), (_.EltVT ZeroFP)))),
       (!cast<I>("V"#OpcPrefix#"Zrrkz_Int")
           VK1WM:$mask, _.VT:$src1,
@@ -12354,7 +12368,7 @@ multiclass AVX512_scalar_math_fp_patterns<SDPatternOperator Op, SDNode MaskedOp,
                (scalar_to_vector
                 (X86selects_mask VK1WM:$mask,
                             (MaskedOp (_.EltVT
-                                       (extractelt (_.VT VR128X:$src1), (iPTR 0))),
+                                       (extractelt (_.VT VR128X:$src1), (iVecIdx 0))),
                                       (_.ScalarLdFrag addr:$src2)), (_.EltVT ZeroFP)))),
       (!cast<I>("V"#OpcPrefix#"Zrmkz_Int") VK1WM:$mask, _.VT:$src1, addr:$src2)>;
   }
@@ -12393,7 +12407,7 @@ multiclass AVX512_scalar_unary_math_patterns_with_immediate<
     X86VectorVTInfo _> {
   let Predicates = [HasAVX512] in {
     def : Pat<(_.VT(Move _.VT:$dst, (scalar_to_vector(OpNode
-                                        (extractelt _.VT:$src, (i64 0)),
+                                        (extractelt _.VT:$src, (iVecIdx 0)),
                                         i32:$imm)))),
               (!cast<Instruction>("V"#OpcPrefix#"Zrri_Int") _.VT:$dst,
                   _.VT:$src, i32:$imm)>;
@@ -13274,14 +13288,14 @@ def VMOVWmr  : AVX512<0x7E, MRMDestMem, (outs),
                        (ins i16mem:$dst, VR128X:$src),
                        "vmovw\t{$src, $dst|$dst, $src}",
                        [(store (i16 (extractelt (v8i16 VR128X:$src),
-                                     (iPTR 0))), addr:$dst)]>,
+                                     (iVecIdx 0))), addr:$dst)]>,
                        T_MAP5, PD, EVEX, EVEX_CD8<16, CD8VT1>, Sched<[WriteFStore]>;
 
 def : Pat<(i16 (bitconvert FR16X:$src)),
           (i16 (EXTRACT_SUBREG
                 (VMOVSH2Wrr (COPY_TO_REGCLASS FR16X:$src, VR128X)),
                 sub_16bit))>;
-def : Pat<(i16 (extractelt (v8i16 VR128X:$src), (iPTR 0))),
+def : Pat<(i16 (extractelt (v8i16 VR128X:$src), (iVecIdx 0))),
           (i16 (EXTRACT_SUBREG (VMOVSH2Wrr VR128X:$src), sub_16bit))>;
 
 // Allow "vmovw" to use GR64

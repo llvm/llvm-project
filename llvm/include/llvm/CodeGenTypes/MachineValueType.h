@@ -391,6 +391,7 @@ namespace llvm {
       case Other:
         llvm_unreachable("Value type is non-standard value, Other.");
       case iPTR:
+      case iVecIdx:
         llvm_unreachable("Value type size is target-dependent. Ask TLI.");
       case pAny:
       case iAny:

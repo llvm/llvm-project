@@ -233,14 +233,20 @@ void SDNodeInfo::verifyNode(const SelectionDAG &DAG, const SDNode *N) const {
       EVT ExpectedVT = GetConstraintVT(C);
 
       bool IsPtr = ExpectedVT == MVT::iPTR;
+      bool IsVecIdx = ExpectedVT == MVT::iVecIdx;
       if (IsPtr)
         ExpectedVT =
             DAG.getTargetLoweringInfo().getPointerTy(DAG.getDataLayout());
+      else if (IsVecIdx)
+        ExpectedVT =
+            DAG.getTargetLoweringInfo().getVectorIdxTy(DAG.getDataLayout());
 
       if (VT != ExpectedVT) {
         SS << Val << " must have type " << ExpectedVT;
         if (IsPtr)
           SS << " (iPTR)";
+        else if (IsVecIdx)
+          SS << " (iVecIdx)";
         SS << ", but has type " << VT;
         reportNodeError(DAG, N, SS.str());
       }
@@ -255,6 +261,16 @@ void SDNodeInfo::verifyNode(const SelectionDAG &DAG, const SDNode *N) const {
       if (VT != PtrVT) {
         SS << Val << " must have pointer type " << PtrVT << ", but has type "
            << VT;
+        reportNodeError(DAG, N, SS.str());
+      }
+      break;
+    }
+    case SDTCisVecIdxTy: {
+      EVT IdxVT =
+          DAG.getTargetLoweringInfo().getVectorIdxTy(DAG.getDataLayout());
+      if (VT != IdxVT) {
+        SS << Val << " must have vector index type " << IdxVT
+           << ", but has type " << VT;
         reportNodeError(DAG, N, SS.str());
       }
       break;

@@ -36,7 +36,7 @@ using namespace llvm;
 #define DEBUG_TYPE "dag-patterns"
 
 static inline bool isIntegerOrPtr(MVT VT) {
-  return VT.isInteger() || VT == MVT::iPTR;
+  return VT.isInteger() || VT == MVT::iPTR || VT == MVT::iVecIdx;
 }
 static inline bool isFloatingPoint(MVT VT) { return VT.isFloatingPoint(); }
 static inline bool isVector(MVT VT) { return VT.isVector(); }
@@ -262,23 +262,31 @@ LLVM_DUMP_METHOD
 void TypeSetByHwMode::dump() const { dbgs() << *this << '\n'; }
 
 bool TypeSetByHwMode::intersect(SetType &Out, const SetType &In) {
-  auto IntersectP = [&](std::optional<MVT> WildVT, function_ref<bool(MVT)> P) {
+  auto IntersectP = [&](ArrayRef<MVT> WildVTs, function_ref<bool(MVT)> P) {
     // Complement of In within this partition.
     auto CompIn = [&](MVT T) -> bool { return !In.count(T) && P(T); };
 
-    if (!WildVT)
-      return berase_if(Out, CompIn);
+    // Wildcards present in only one of the sets.
+    SetType OutWild, InWild;
+    for (MVT W : WildVTs) {
+      if (Out.count(W) && !In.count(W))
+        OutWild.insert(W);
+      else if (In.count(W) && !Out.count(W))
+        InWild.insert(W);
+    }
 
-    bool OutW = Out.count(*WildVT), InW = In.count(*WildVT);
+    // If neither set or both sets have a wildcard missing in the other one,
+    // there is nothing to resolve, e.g. { iPTR } * { iVecIdx } -> { }.
+    bool OutW = !OutWild.empty(), InW = !InWild.empty();
     if (OutW == InW)
       return berase_if(Out, CompIn);
 
     // Compute the intersection of scalars separately to account for only one
-    // set containing WildVT.
-    // The intersection of WildVT with a set of corresponding types that does
-    // not include WildVT will result in the most specific type:
-    // - WildVT is more specific than any set with two elements or more
-    // - WildVT is less specific than any single type.
+    // set containing the wildcard.
+    // The intersection of a wildcard with a set of corresponding types that
+    // does not include it will result in the most specific type:
+    // - the wildcard is more specific than any set with two elements or more
+    // - the wildcard is less specific than any single type.
     // For example, for iPTR and scalar integer types
     // { iPTR } * { i32 }     -> { i32 }
     // { iPTR } * { i32 i64 } -> { iPTR }
@@ -290,53 +298,61 @@ bool TypeSetByHwMode::intersect(SetType &Out, const SetType &In) {
     // Looking at just this partition, let In' = elements only in In,
     // Out' = elements only in Out, and IO = elements common to both. Normally
     // IO would be returned as the result of the intersection, but we need to
-    // account for WildVT being a "wildcard" of sorts. Since elements in IO are
-    // those that match both sets exactly, they will all belong to the output.
-    // If any of the "leftovers" (i.e. In' or Out') contain WildVT, it means
-    // that the other set doesn't have it, but it could have (1) a more
-    // specific type, or (2) a set of types that is less specific. The
-    // "leftovers" from the other set is what we want to examine more closely.
+    // account for the wildcard. Since elements in IO are those that match both
+    // sets exactly, they will all belong to the output. If any of the
+    // "leftovers" (i.e. In' or Out') contain the wildcard, it means that the
+    // other set doesn't have it, but it could have (1) a more specific type,
+    // or (2) a set of types that is less specific. The concrete "leftovers"
+    // from the other set is what we want to examine more closely.
 
     auto Leftovers = [&](const SetType &A, const SetType &B) {
       SetType Diff = A;
-      berase_if(Diff, [&](MVT T) { return B.count(T) || !P(T); });
+      berase_if(Diff, [&](MVT T) {
+        return B.count(T) || !P(T) || is_contained(WildVTs, T);
+      });
       return Diff;
     };
 
     if (InW) {
       SetType OutLeftovers = Leftovers(Out, In);
       if (OutLeftovers.size() < 2) {
-        // WildVT not added to Out. Keep the possible single leftover.
+        // The wildcard is not added to Out. Keep the possible single leftover.
         return false;
       }
-      // WildVT replaces the leftovers.
+      // The wildcard replaces the leftovers.
       berase_if(Out, CompIn);
-      Out.insert(*WildVT);
+      Out.insert(InWild);
       return true;
     }
 
     // OutW == true
     SetType InLeftovers = Leftovers(In, Out);
     unsigned SizeOut = Out.size();
-    berase_if(Out, CompIn); // This will remove at least the WildVT.
+    berase_if(Out, CompIn); // This will remove at least the wildcard.
     if (InLeftovers.size() < 2) {
-      // WildVT deleted from Out. Add back the possible single leftover.
+      // The wildcard is deleted from Out. Add back the possible single
+      // leftover.
       Out.insert(InLeftovers);
       return true;
     }
 
-    // Keep the WildVT in Out.
-    Out.insert(*WildVT);
-    // If WildVT was the only element initially removed from Out, then Out
-    // has not changed.
+    // Keep the wildcard in Out.
+    Out.insert(OutWild);
+    // If the wildcard was the only element initially removed from Out, then
+    // Out has not changed.
     return SizeOut != Out.size();
   };
 
   // Note: must be non-overlapping
-  using WildPartT = std::pair<MVT, std::function<bool(MVT)>>;
+  static const MVT IntWildVTs[] = {MVT::iPTR, MVT::iVecIdx};
+  static const MVT CapWildVTs[] = {MVT::cPTR};
+  using WildPartT = std::pair<ArrayRef<MVT>, std::function<bool(MVT)>>;
   static const WildPartT WildParts[] = {
-      {MVT::iPTR, [](MVT T) { return T.isScalarInteger() || T == MVT::iPTR; }},
-      {MVT::cPTR,
+      {IntWildVTs,
+       [](MVT T) {
+         return T.isScalarInteger() || is_contained(IntWildVTs, T);
+       }},
+      {CapWildVTs,
        [](MVT T) { return T.isCheriCapability() || T == MVT::cPTR; }},
   };
 
@@ -344,7 +360,7 @@ bool TypeSetByHwMode::intersect(SetType &Out, const SetType &In) {
   for (const auto &I : WildParts)
     Changed |= IntersectP(I.first, I.second);
 
-  Changed |= IntersectP(std::nullopt, [&](MVT T) {
+  Changed |= IntersectP({}, [&](MVT T) {
     return !any_of(WildParts, [=](const WildPartT &I) { return I.second(T); });
   });
 
@@ -1595,6 +1611,8 @@ SDTypeConstraint::SDTypeConstraint(const Record *R, const CodeGenHwModes &CGH) {
         PrintFatalError(R->getLoc(), "Cannot use 'Void' as type to SDTCisVT");
   } else if (R->isSubClassOf("SDTCisPtrTy")) {
     ConstraintType = SDTCisPtrTy;
+  } else if (R->isSubClassOf("SDTCisVecIdxTy")) {
+    ConstraintType = SDTCisVecIdxTy;
   } else if (R->isSubClassOf("SDTCisInt")) {
     ConstraintType = SDTCisInt;
   } else if (R->isSubClassOf("SDTCisFP")) {
@@ -1684,6 +1702,9 @@ bool SDTypeConstraint::ApplyTypeConstraint(TreePatternNode &N,
     const TypeSetByHwMode &PtrTys = TP.getDAGPatterns().getLegalPtrTypes();
     return NodeToApply.UpdateNodeType(ResNo, PtrTys, TP);
   }
+  case SDTCisVecIdxTy:
+    // Operand must be the vector index type.
+    return NodeToApply.UpdateNodeType(ResNo, MVT::iVecIdx, TP);
   case SDTCisInt:
     // Require it to be one of the legal integer VTs.
     return TI.EnforceInteger(NodeToApply.getExtType(ResNo));
@@ -1781,6 +1802,7 @@ bool llvm::operator==(const SDTypeConstraint &LHS,
   case SDTypeConstraint::SDTCVecEltisVT:
     return LHS.VVT == RHS.VVT;
   case SDTypeConstraint::SDTCisPtrTy:
+  case SDTypeConstraint::SDTCisVecIdxTy:
   case SDTypeConstraint::SDTCisInt:
   case SDTypeConstraint::SDTCisFP:
   case SDTypeConstraint::SDTCisVec:
@@ -1807,6 +1829,7 @@ bool llvm::operator<(const SDTypeConstraint &LHS, const SDTypeConstraint &RHS) {
   case SDTypeConstraint::SDTCVecEltisVT:
     return LHS.VVT < RHS.VVT;
   case SDTypeConstraint::SDTCisPtrTy:
+  case SDTypeConstraint::SDTCisVecIdxTy:
   case SDTypeConstraint::SDTCisInt:
   case SDTypeConstraint::SDTCisFP:
   case SDTypeConstraint::SDTCisVec:
@@ -1971,6 +1994,8 @@ MVT SDNodeInfo::getKnownType(unsigned ResNo) const {
       break;
     case SDTypeConstraint::SDTCisPtrTy:
       return MVT::iPTR;
+    case SDTypeConstraint::SDTCisVecIdxTy:
+      return MVT::iVecIdx;
     }
   }
   return MVT::Other;
@@ -2616,7 +2641,7 @@ bool TreePatternNode::ApplyTypeConstraints(TreePattern &TP, bool NotRegisters) {
       for (auto &P : VVT) {
         MVT VT = P.second;
         // Can only check for types of a known size
-        if (VT == MVT::iPTR)
+        if (VT == MVT::iPTR || VT == MVT::iVecIdx)
           continue;
 
         // Check that the value doesn't use more bits than we have. It must

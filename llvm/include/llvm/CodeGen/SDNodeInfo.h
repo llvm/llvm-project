@@ -42,6 +42,7 @@ enum SDTC : uint8_t {
   SDTCVecEltisVT,
   SDTCisSameNumEltsAs,
   SDTCisSameSizeAs,
+  SDTCisVecIdxTy,
 };
 
 enum SDNF {

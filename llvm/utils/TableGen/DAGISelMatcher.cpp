@@ -294,12 +294,15 @@ static bool TypesAreContradictory(MVT T1, MVT T2) {
     return TypesAreContradictory(T1, MVT::iPTR) &&
            TypesAreContradictory(T1, MVT::cPTR);
 
-  // If either type is about iPtr, then they don't conflict unless the other
-  // one is not a scalar integer type.
-  if (T1 == MVT::iPTR)
-    return !T2.isInteger() || T2.isVector();
+  // If either type is about iPtr/iVecIdx, then they don't conflict unless the
+  // other one is not a scalar integer type.
+  auto IsIntWildcard = [](MVT T) {
+    return T == MVT::iPTR || T == MVT::iVecIdx;
+  };
+  if (IsIntWildcard(T1))
+    return !IsIntWildcard(T2) && (!T2.isInteger() || T2.isVector());
 
-  if (T2 == MVT::iPTR)
+  if (IsIntWildcard(T2))
     return !T1.isInteger() || T1.isVector();
 
   if (T1 == MVT::cPTR)
@@ -308,7 +311,7 @@ static bool TypesAreContradictory(MVT T1, MVT T2) {
   if (T2 == MVT::cPTR)
     return !T1.isCheriCapability() || T1.isVector();
 
-  // Otherwise, they are two different non-iPTR/cPTR types, they conflict.
+  // Otherwise, they are two different non-wildcard types, they conflict.
   return true;
 }
 
