@@ -275,45 +275,61 @@ void DenormalMode::print(raw_ostream &OS, bool Legacy, bool OmitIfSame) const {
 }
 
 /// Represents the full denormal controls for a function, including the default
-/// mode and the f32 specific override.
+/// mode and the f16 and f32 specific overrides.
 struct DenormalFPEnv {
 private:
   static constexpr unsigned BitsPerEntry = 2;
   static constexpr unsigned BitsPerMode = 4;
   static constexpr unsigned ModeMask = (1 << BitsPerMode) - 1;
+  static constexpr unsigned F16ModePresent = 1u << (3 * BitsPerMode);
 
 public:
   DenormalMode DefaultMode;
   DenormalMode F32Mode;
+  DenormalMode F16Mode;
 
   constexpr DenormalFPEnv(DenormalMode BaseMode,
-                          DenormalMode FloatMode = DenormalMode::getInvalid())
+                          DenormalMode FloatMode = DenormalMode::getInvalid(),
+                          DenormalMode HalfMode = DenormalMode::getInvalid())
       : DefaultMode(BaseMode),
         F32Mode(FloatMode.Output == DenormalMode::Invalid ? BaseMode.Output
                                                           : FloatMode.Output,
                 FloatMode.Input == DenormalMode::Invalid ? BaseMode.Input
-                                                         : FloatMode.Input) {}
+                                                         : FloatMode.Input),
+        F16Mode(HalfMode.Output == DenormalMode::Invalid ? BaseMode.Output
+                                                         : HalfMode.Output,
+                HalfMode.Input == DenormalMode::Invalid ? BaseMode.Input
+                                                        : HalfMode.Input) {}
 
   static constexpr DenormalFPEnv getDefault() {
     return DenormalFPEnv(DenormalMode::getIEEE(), DenormalMode::getIEEE());
   }
 
   constexpr uint32_t toIntValue() const {
-    assert(DefaultMode.isValid() && F32Mode.isValid());
+    assert(DefaultMode.isValid() && F32Mode.isValid() && F16Mode.isValid());
     uint32_t Data =
         DefaultMode.toIntValue() | (F32Mode.toIntValue() << BitsPerMode);
 
-    assert(isUInt<8>(Data));
+    // A presence bit distinguishes an IEEE half override from old bitcode,
+    // where half inherits the default mode. Preserve the old encoding when
+    // there is no override.
+    if (F16Mode != DefaultMode)
+      Data |= F16ModePresent | (F16Mode.toIntValue() << (2 * BitsPerMode));
+    assert(isUInt<13>(Data));
     return Data;
   }
 
   static constexpr DenormalFPEnv createFromIntValue(uint32_t Data) {
     return {DenormalMode::createFromIntValue(Data),
-            DenormalMode::createFromIntValue(Data >> BitsPerMode)};
+            DenormalMode::createFromIntValue(Data >> BitsPerMode),
+            Data & F16ModePresent
+                ? DenormalMode::createFromIntValue(Data >> (2 * BitsPerMode))
+                : DenormalMode::getInvalid()};
   }
 
   constexpr bool operator==(DenormalFPEnv Other) const {
-    return DefaultMode == Other.DefaultMode && F32Mode == Other.F32Mode;
+    return DefaultMode == Other.DefaultMode && F32Mode == Other.F32Mode &&
+           F16Mode == Other.F16Mode;
   }
 
   constexpr bool operator!=(DenormalFPEnv Other) const {
@@ -324,7 +340,8 @@ public:
 
   DenormalFPEnv mergeCalleeMode(DenormalFPEnv Callee) const {
     return DenormalFPEnv{DefaultMode.mergeCalleeMode(Callee.DefaultMode),
-                         F32Mode.mergeCalleeMode(Callee.F32Mode)};
+                         F32Mode.mergeCalleeMode(Callee.F32Mode),
+                         F16Mode.mergeCalleeMode(Callee.F16Mode)};
   }
 };
 
