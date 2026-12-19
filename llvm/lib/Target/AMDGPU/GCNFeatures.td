@@ -2815,7 +2815,8 @@ def FeatureISAVersion12_Generic: FeatureSet<
   !listconcat(FeatureISAVersion12.Features,
     [FeatureRequiresCOV6])>;
 
-def FeatureISAVersion12_5_Generic: FeatureSet<
+// Features shared by gfx12-5-generic and gfx1260.
+def FeatureISAVersion12_5_Generic_Common : FeatureSet<
   !listconcat(FeatureISAVersion12_50_Common.Features,
   [FeatureVOPD3F64OPYSrcHazard,
    FeatureVOPD3OPYSGPRPairHazard,
@@ -2826,7 +2827,6 @@ def FeatureISAVersion12_5_Generic: FeatureSet<
    FeatureBlock16ConversionScaleInsts,
    FeatureFP8E5M3Insts,
    FeatureSetregVGPRMSBFixup,
-   FeatureRequiresCOV6,
    FeatureGFX125xLowestRateWMMA,
    FeatureTransCoexecutionHazard,
    FeatureGFX1250VALUBlockingCycles,
@@ -2844,10 +2844,18 @@ def FeatureISAVersion12_5_Generic: FeatureSet<
    FeatureWMMA16x16x128FP8Insts,
    ])>;
 
-// Initially identical to gfx12-5-generic.
+// Generic code may run on gfx1250 and gfx1251 with xnack replay
+// enabled, so it must be compiled as-if xnack is on. It cannot accept
+// xnack on/off modes since gfx1260 does not support xnack replay, so
+// it has xnack support without on/off modes. This behaves like xnack
+// any.
+def FeatureISAVersion12_5_Generic : FeatureSet<
+  !listconcat(FeatureISAVersion12_5_Generic_Common.Features,
+    [FeatureRequiresCOV6,
+     FeatureSupportsXNACK])>;
+
 def FeatureISAVersion12_60 : FeatureSet<
-  !listconcat(
-    !listremove(FeatureISAVersion12_5_Generic.Features, [FeatureRequiresCOV6]),
+  !listconcat(FeatureISAVersion12_5_Generic_Common.Features,
     [FeatureGFX1260Insts])>;
 
 def FeatureISAVersion13 : FeatureSet<
