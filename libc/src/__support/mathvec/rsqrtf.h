@@ -26,6 +26,18 @@ namespace mathvec {
 
 template <size_t N>
 LIBC_INLINE cpp::simd<float, N> rsqrtf(cpp::simd<float, N> x) {
+#if __has_builtin(__builtin_elementwise_sqrt)
+  using U = cpp::simd<uint32_t, N>;
+  const U bits = cpp::bit_cast<U>(x);
+  if (cpp::all_of(bits == 0x7f80'0000U))
+    return 0.0f;
+  if (cpp::all_of((bits > 0U) & (bits < 0x7f80'0000U))) {
+    const auto d = cpp::simd_cast<double, float, N>(x);
+    return cpp::simd_cast<float, double, N>(1.0 /
+                                            __builtin_elementwise_sqrt(d));
+  }
+#endif
+
   return cpp::map(x, [](float a) { return math::rsqrtf(a); });
 }
 

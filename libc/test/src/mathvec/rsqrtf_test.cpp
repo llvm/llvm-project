@@ -45,6 +45,16 @@ TEST_F(LlvmLibcVecRsqrtfTest, SpecialNumbers) {
   EXPECT_SIMD_EQ(splat(aNaN), wrap_vector<RsqrtfOp>(-1.0f));
 }
 
+TEST_F(LlvmLibcVecRsqrtfTest, MixedLanes) {
+  // Exercise both the all-positive calculation and the exceptional fallback.
+  EXPECT_SIMD_EQ(wrap_ref<RsqrtfOp>(0x1p-149f, 0x1.fffffep127f),
+                 wrap_vector<RsqrtfOp>(0x1p-149f, 0x1.fffffep127f));
+  EXPECT_SIMD_EQ(wrap_ref<RsqrtfOp>(4.0f, -0.0f),
+                 wrap_vector<RsqrtfOp>(4.0f, -0.0f));
+  EXPECT_SIMD_EQ(wrap_ref<RsqrtfOp>(inf, 4.0f),
+                 wrap_vector<RsqrtfOp>(inf, 4.0f));
+}
+
 TEST_F(LlvmLibcVecRsqrtfTest, InFloatRange) {
   TEST_MATHVEC_FLOAT_RANGE(RsqrtfOp);
 }
