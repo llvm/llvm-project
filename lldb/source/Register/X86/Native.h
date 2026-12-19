@@ -57,5 +57,27 @@ BuildLinuxSchema(const RegisterSchema &cpu, NativeFeatures features,
   return std::make_shared<const RegisterSchema>(std::move(*visible));
 }
 
+/// FreeBSD and NetBSD list debug registers before extended state.
+inline llvm::Expected<RegisterSchema::SP>
+BuildBSDSchema(const RegisterSchema &cpu) {
+  std::vector<RegisterGroup> groups;
+  for (auto name : {"gpr", "fpu", "dbr", "avx", "mpx"}) {
+    const auto *group = cpu.FindGroup(name);
+    if (!group)
+      continue;
+    groups.push_back(*group);
+    if (group->short_name == "dbr")
+      groups.back().name = "Debug Registers";
+  }
+  auto schema = RegisterSchema::Build(
+      cpu.GetRegisters().vec(), std::move(groups), cpu.GetOwnedTypes().vec());
+  if (!schema)
+    return schema.takeError();
+  auto visible = schema->WithUserRegisters(cpu.GetUserRegisters());
+  if (!visible)
+    return visible.takeError();
+  return std::make_shared<const RegisterSchema>(std::move(*visible));
+}
+
 } // namespace lldb_private::registers::x86
 #endif

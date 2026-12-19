@@ -17,6 +17,8 @@ constexpr uint32_t GPRSize = 76;
 struct Config {
   registers::x86::TagWordView tag_word = registers::x86::TagWordView::Full;
   registers::x86::GPRMode mode = registers::x86::GPRMode::Native;
+  registers::x86::Presentation presentation =
+      registers::x86::Presentation::Core;
 };
 llvm::Expected<RegisterLayout> CreateLayout(const Config &config = {});
 } // namespace lldb_private::registers::x86_32::freebsd

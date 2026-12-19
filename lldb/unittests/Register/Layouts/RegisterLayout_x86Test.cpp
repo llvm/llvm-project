@@ -195,3 +195,18 @@ TEST(RegisterLayout_x86Test, LinuxNativePresentationTracksXState) {
   EXPECT_EQ(all.GetSchema()->FindGroup("dbr"), nullptr);
   EXPECT_NE(all.GetSchema()->Find("dr0"), nullptr);
 }
+
+TEST(RegisterLayout_x86Test, BSDNativeDebugGroupPrecedesAVX) {
+  auto check = [](const RegisterLayout &layout) {
+    auto schema = layout.GetSchema();
+    ASSERT_EQ(schema->GetGroups().size(), 5u);
+    EXPECT_EQ(schema->GetGroups()[2].name, "Debug Registers");
+    EXPECT_EQ(schema->GetGroups()[3].short_name, "avx");
+    auto *dr0 = schema->Find("dr0");
+    ASSERT_NE(dr0, nullptr);
+    EXPECT_FALSE(llvm::is_contained(schema->GetUserRegisters(), dr0->id));
+  };
+  registers::x86_32::freebsd::Config config;
+  config.presentation = registers::x86::Presentation::Native;
+  check(cantFail(registers::x86_32::freebsd::CreateLayout(config)));
+}

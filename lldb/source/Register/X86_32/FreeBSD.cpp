@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "../X86/Native.h"
 #include "lldb/Register/X86_32/FreeBSD.h"
 #include "lldb/Register/X86_32/Schema.h"
 #include "lldb/Register/X86_64/FreeBSD.h"
@@ -117,6 +118,11 @@ registers::x86_32::freebsd::CreateLayout(const Config &options) {
       GetGPRWidths(reg_ids::k_num_registers, get_field));
   if (!schema)
     return schema.takeError();
+  if (options.presentation == Presentation::Native) {
+    schema = BuildBSDSchema(**schema);
+    if (!schema)
+      return schema.takeError();
+  }
   RegisterLayoutBuilder builder(*schema, lldb::eByteOrderLittle);
 
   builder.AddBuffer(buffer::GPR, gpr_size);
