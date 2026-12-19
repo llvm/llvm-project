@@ -1540,12 +1540,106 @@ static void InitializePredefinedMacros(const TargetInfo &TI,
   if (LangOpts.Sanitize.hasOneOf(SanitizerKind::HWAddress |
                                  SanitizerKind::KernelHWAddress))
     Builder.defineMacro("__SANITIZE_HWADDRESS__");
+  if (LangOpts.Sanitize.has(SanitizerKind::Leak))
+    Builder.defineMacro("__SANITIZE_LEAK__");
+  if (LangOpts.Sanitize.hasOneOf(SanitizerKind::Memory |
+                                 SanitizerKind::KernelMemory))
+    Builder.defineMacro("__SANITIZE_MEMORY__");
   if (LangOpts.Sanitize.has(SanitizerKind::Thread))
     Builder.defineMacro("__SANITIZE_THREAD__");
   if (LangOpts.Sanitize.has(SanitizerKind::Concurrency))
     Builder.defineMacro("__SANITIZE_CONCURRENCY__");
+  if (LangOpts.Sanitize.has(SanitizerKind::DataFlow))
+    Builder.defineMacro("__SANITIZE_DATAFLOW__");
+  if (LangOpts.Sanitize.has(SanitizerKind::Type))
+    Builder.defineMacro("__SANITIZE_TYPE__");
+  if (LangOpts.Sanitize.has(SanitizerKind::Realtime))
+    Builder.defineMacro("__SANITIZE_REALTIME__");
+  if (LangOpts.Sanitize.has(SanitizerKind::NumericalStability))
+    Builder.defineMacro("__SANITIZE_NUMERICAL__");
   if (LangOpts.Sanitize.has(SanitizerKind::AllocToken))
     Builder.defineMacro("__SANITIZE_ALLOC_TOKEN__");
+  if (LangOpts.Sanitize.has(SanitizerKind::Scudo))
+    Builder.defineMacro("__SANITIZE_SCUDO__");
+  if (LangOpts.Sanitize.has(SanitizerKind::SafeStack))
+    Builder.defineMacro("__SANITIZE_SAFE_STACK__");
+  if (LangOpts.Sanitize.has(SanitizerKind::ShadowCallStack))
+    Builder.defineMacro("__SANITIZE_SHADOW_CALL_STACK__");
+  if (LangOpts.SanitizeCoverage)
+    Builder.defineMacro("__SANITIZE_COVERAGE__");
+
+  if (LangOpts.Sanitize.hasOneOf(SanitizerKind::MemTag))
+    Builder.defineMacro("__SANITIZE_MEMTAG__");
+  if (LangOpts.Sanitize.has(SanitizerKind::MemtagStack))
+    Builder.defineMacro("__SANITIZE_MEMTAG_STACK__");
+  if (LangOpts.Sanitize.has(SanitizerKind::MemtagHeap))
+    Builder.defineMacro("__SANITIZE_MEMTAG_HEAP__");
+  if (LangOpts.Sanitize.has(SanitizerKind::MemtagGlobals))
+    Builder.defineMacro("__SANITIZE_MEMTAG_GLOBALS__");
+
+  if (LangOpts.Sanitize.hasOneOf(SanitizerKind::CFI))
+    Builder.defineMacro("__SANITIZE_CFI__");
+  if (LangOpts.Sanitize.has(SanitizerKind::CFICastStrict))
+    Builder.defineMacro("__SANITIZE_CFI_CAST_STRICT__");
+  if (LangOpts.Sanitize.has(SanitizerKind::CFIDerivedCast))
+    Builder.defineMacro("__SANITIZE_CFI_DERIVED_CAST__");
+  if (LangOpts.Sanitize.has(SanitizerKind::CFIICall))
+    Builder.defineMacro("__SANITIZE_CFI_ICALL__");
+  if (LangOpts.Sanitize.has(SanitizerKind::CFIMFCall))
+    Builder.defineMacro("__SANITIZE_CFI_MFCALL__");
+  if (LangOpts.Sanitize.has(SanitizerKind::CFIUnrelatedCast))
+    Builder.defineMacro("__SANITIZE_CFI_UNRELATED_CAST__");
+  if (LangOpts.Sanitize.has(SanitizerKind::CFINVCall))
+    Builder.defineMacro("__SANITIZE_CFI_NVCALL__");
+  if (LangOpts.Sanitize.has(SanitizerKind::CFIVCall))
+    Builder.defineMacro("__SANITIZE_CFI_VCALL__");
+
+  if (LangOpts.Sanitize.has(SanitizerKind::KCFI))
+    Builder.defineMacro("__SANITIZE_KCFI__");
+
+  if (LangOpts.Sanitize.hasOneOf(SanitizerKind::Undefined &
+                                 ~LangOpts.UBSanFeatureIgnoredSanitize.Mask))
+    Builder.defineMacro("__SANITIZE_UNDEFINED__");
+  if (LangOpts.Sanitize.has(SanitizerKind::Alignment))
+    Builder.defineMacro("__SANITIZE_ALIGNMENT__");
+  if (LangOpts.Sanitize.has(SanitizerKind::Bool))
+    Builder.defineMacro("__SANITIZE_BOOL__");
+  if (LangOpts.Sanitize.has(SanitizerKind::Builtin))
+    Builder.defineMacro("__SANITIZE_BUILTIN__");
+  if (LangOpts.Sanitize.has(SanitizerKind::ArrayBounds))
+    Builder.defineMacro("__SANITIZE_ARRAY_BOUNDS__");
+  if (LangOpts.Sanitize.has(SanitizerKind::Enum))
+    Builder.defineMacro("__SANITIZE_ENUM__");
+  if (LangOpts.Sanitize.has(SanitizerKind::FloatCastOverflow))
+    Builder.defineMacro("__SANITIZE_FLOAT_CAST_OVERFLOW__");
+  if (LangOpts.Sanitize.has(SanitizerKind::IntegerDivideByZero))
+    Builder.defineMacro("__SANITIZE_INTEGER_DIVIDE_BY_ZERO__");
+  if (LangOpts.Sanitize.has(SanitizerKind::NonnullAttribute))
+    Builder.defineMacro("__SANITIZE_NONNULL_ATTRIBUTE__");
+  if (LangOpts.Sanitize.has(SanitizerKind::Null))
+    Builder.defineMacro("__SANITIZE_NULL__");
+  if (LangOpts.Sanitize.has(SanitizerKind::ObjectSize))
+    Builder.defineMacro("__SANITIZE_OBJECT_SIZE__");
+  if (LangOpts.Sanitize.has(SanitizerKind::PointerOverflow))
+    Builder.defineMacro("__SANITIZE_POINTER_OVERFLOW__");
+  if (LangOpts.Sanitize.has(SanitizerKind::Return))
+    Builder.defineMacro("__SANITIZE_RETURN__");
+  if (LangOpts.Sanitize.has(SanitizerKind::ReturnsNonnullAttribute))
+    Builder.defineMacro("__SANITIZE_RETURNS_NONNULL_ATTRIBUTE__");
+  if (LangOpts.Sanitize.has(SanitizerKind::ShiftBase))
+    Builder.defineMacro("__SANITIZE_SHIFT_BASE__");
+  if (LangOpts.Sanitize.has(SanitizerKind::ShiftExponent))
+    Builder.defineMacro("__SANITIZE_SHIFT_EXPONENT__");
+  if (LangOpts.Sanitize.hasOneOf(SanitizerKind::Shift))
+    Builder.defineMacro("__SANITIZE_SHIFT__");
+  if (LangOpts.Sanitize.has(SanitizerKind::SignedIntegerOverflow))
+    Builder.defineMacro("__SANITIZE_SIGNED_INTEGER_OVERFLOW__");
+  if (LangOpts.Sanitize.has(SanitizerKind::Unreachable))
+    Builder.defineMacro("__SANITIZE_UNREACHABLE__");
+  if (LangOpts.Sanitize.has(SanitizerKind::VLABound))
+    Builder.defineMacro("__SANITIZE_VLA_BOUND__");
+  if (LangOpts.Sanitize.has(SanitizerKind::Function))
+    Builder.defineMacro("__SANITIZE_FUNCTION__");
 
   if (LangOpts.PointerFieldProtectionABI)
     Builder.defineMacro("__POINTER_FIELD_PROTECTION_ABI__");

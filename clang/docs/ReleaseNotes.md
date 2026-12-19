@@ -2060,6 +2060,13 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   normalize `cfi-icall` and `kcfi` function type metadata, leaving C++ class
   vtable, member-pointer, and `-fexperimental-call-graph-section` metadata
   canonical so whole-program devirtualization works reliably. (#GH242466)
+- Clang now predefines `__SANITIZE_*__` macros for all sanitizers that have
+  `__has_feature` checks (including `__SANITIZE_KCFI__`, `__SANITIZE_MEMORY__`,
+  `__SANITIZE_UNDEFINED__`, CFI, MemTag, and fine-grained UBSan checks),
+  extending `__SANITIZE_ADDRESS__`, `__SANITIZE_HWADDRESS__`, and
+  `__SANITIZE_THREAD__`. Existing `__has_feature` checks for sanitizers are
+  deprecated in favor of `__SANITIZE_*__` macros and kept for backward
+  compatibility.
 
 ### Python Binding Changes
 

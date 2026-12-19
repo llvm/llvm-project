@@ -263,18 +263,16 @@ extern "C" const char *__asan_default_suppressions() {
 }
 ```
 
-### Conditional Compilation with `__has_feature(address_sanitizer)`
+### Conditional Compilation with `__SANITIZE_ADDRESS__`
 
 In some cases one may need to execute different code depending on whether
-AddressSanitizer is enabled.
-{ref}`__has_feature <langext-__has_feature-__has_extension>` can be used for
-this purpose.
+AddressSanitizer is enabled. The predefined macro `__SANITIZE_ADDRESS__` can
+be used for this purpose (the older `__has_feature(address_sanitizer)` check
+is deprecated and kept for backward compatibility).
 
 ```c
-#if defined(__has_feature)
-#  if __has_feature(address_sanitizer)
+#if defined(__SANITIZE_ADDRESS__)
 // code that builds only under AddressSanitizer
-#  endif
 #endif
 ```
 
@@ -286,7 +284,7 @@ deprecated synonyms `no_sanitize_address` and
 `no_address_safety_analysis`) to disable instrumentation of a
 particular function. This attribute may not be supported by other
 compilers, so we suggest to use it together with
-`__has_feature(address_sanitizer)`.
+`defined(__SANITIZE_ADDRESS__)`.
 
 The same attribute used on a global variable prevents AddressSanitizer
 from adding redzones around it and detecting out of bounds accesses.
@@ -303,8 +301,8 @@ prevents instrumentation performed by other sanitizers.
 - Forcibly combining `no_sanitize` and `__attribute__((always_inline))` is not supported, and will often lead to unexpected results. To avoid mixing these attributes, use:
 
 ```c
-// Note, __has_feature test for sanitizers is deprecated, and Clang will support __SANITIZE_<sanitizer>__ similar to GCC.
-#if __has_feature(address_sanitizer) || defined(__SANITIZE_ADDRESS__) || ... <other sanitizers>
+// Note, __has_feature test for sanitizers is deprecated; Clang supports __SANITIZE_<sanitizer>__ similar to GCC.
+#if defined(__SANITIZE_ADDRESS__) || ... <other sanitizers>
 #define ALWAYS_INLINE_IF_UNINSTRUMENTED
 #else
 #define ALWAYS_INLINE_IF_UNINSTRUMENTED __attribute__((always_inline))
@@ -371,7 +369,7 @@ The recommended form is
 // include the sanitizer common interfaces
 #include <sanitizer/common_interface_defs.h>
 
-#if __has_feature(address_sanitizer)
+#if defined(__SANITIZE_ADDRESS__)
 // Container overflow detection enabled - include annotations
 __sanitizer_annotate_contiguous_container(beg, end, old_mid, new_mid);
 #endif

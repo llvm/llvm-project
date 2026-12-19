@@ -2720,7 +2720,8 @@ def fsanitize_ignore_for_ubsan_feature_EQ
       Group<f_clang_Group>,
       MetaVarName<"<check>">,
       HelpText<
-          "Prevents `__has_feature(undefined_behavior_sanitizer)` from "
+          "Prevents `__SANITIZE_UNDEFINED__` and "
+          "`__has_feature(undefined_behavior_sanitizer)` from "
           "evaluating true for "
           "these UBSan checks. See user manual for available UBSan checks">;
 

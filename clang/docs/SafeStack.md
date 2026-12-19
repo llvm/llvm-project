@@ -115,14 +115,15 @@ SafeStack was tested on Linux, NetBSD, FreeBSD and macOS.
 
 ### Low-level API
 
-#### `__has_feature(safe_stack)`
+#### `__SANITIZE_SAFE_STACK__`
 
 In some rare cases one may need to execute different code depending on
-whether SafeStack is enabled. The macro `__has_feature(safe_stack)` can
-be used for this purpose.
+whether SafeStack is enabled. The predefined macro `__SANITIZE_SAFE_STACK__`
+can be used for this purpose (the older `__has_feature(safe_stack)` check is
+deprecated and kept for backward compatibility).
 
 ```c
-#if __has_feature(safe_stack)
+#if defined(__SANITIZE_SAFE_STACK__)
 // code that builds only under SafeStack
 #endif
 ```

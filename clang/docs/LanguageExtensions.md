@@ -5746,20 +5746,24 @@ in the analyzer's {doc}`list of annotations for analysis <analyzer/user-docs/Ann
 
 ## Extensions for Dynamic Analysis
 
-Use `__has_feature(address_sanitizer)` to check if the code is being built
-with {doc}`AddressSanitizer`.
+Clang predefines `__SANITIZE_*__` macros when sanitizers are enabled.
+The older `__has_feature(...)` checks for sanitizers are deprecated and kept
+only for backward compatibility.
 
-Use `__has_feature(thread_sanitizer)` to check if the code is being built
-with {doc}`ThreadSanitizer`.
+Use `defined(__SANITIZE_ADDRESS__)` (or deprecated `__has_feature(address_sanitizer)`)
+to check if the code is being built with {doc}`AddressSanitizer`.
 
-Use `__has_feature(memory_sanitizer)` to check if the code is being built
-with {doc}`MemorySanitizer`.
+Use `defined(__SANITIZE_THREAD__)` (or deprecated `__has_feature(thread_sanitizer)`)
+to check if the code is being built with {doc}`ThreadSanitizer`.
 
-Use `__has_feature(dataflow_sanitizer)` to check if the code is being built
-with {doc}`DataFlowSanitizer`.
+Use `defined(__SANITIZE_MEMORY__)` (or deprecated `__has_feature(memory_sanitizer)`)
+to check if the code is being built with {doc}`MemorySanitizer`.
 
-Use `__has_feature(safe_stack)` to check if the code is being built
-with {doc}`SafeStack`.
+Use `defined(__SANITIZE_DATAFLOW__)` (or deprecated `__has_feature(dataflow_sanitizer)`)
+to check if the code is being built with {doc}`DataFlowSanitizer`.
+
+Use `defined(__SANITIZE_SAFE_STACK__)` (or deprecated `__has_feature(safe_stack)`)
+to check if the code is being built with {doc}`SafeStack`.
 
 ## Extensions for selectively disabling optimization
 
