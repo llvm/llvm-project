@@ -26,9 +26,9 @@
 #include "lld/Common/Filesystem.h"
 #include "lld/Common/Parallel.h"
 #include "lld/Common/Strings.h"
-#include "lld/Common/Utils.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/Support/BLAKE3.h"
 #include "llvm/Support/Parallel.h"
@@ -1089,6 +1089,23 @@ static void maybeShuffle(Ctx &ctx,
   }
 }
 
+// Strip a trailing ".llvm.<hash>" ThinLTO promotion suffix when nothing follows
+// the hash. Leaving trailing suffixes such as ".cold" or ".__part.<N>" intact
+// keeps split cold sections out of the hot ordered region, and preserving
+// ".__uniq.<hash>" avoids colliding distinct static functions.
+static StringRef stripLlvmSuffix(StringRef name) {
+  size_t i = name.size();
+  while (i > 0 && llvm::isHexDigit(name[i - 1]))
+    --i;
+  constexpr StringLiteral llvmSuffix = ".llvm.";
+  if (i == name.size() || i <= llvmSuffix.size())
+    return name;
+  StringRef prefix = name.take_front(i);
+  if (prefix.consume_back(llvmSuffix))
+    return prefix;
+  return name;
+}
+
 // Return section order within an InputSectionDescription.
 // If both --symbol-ordering-file and call graph profile are present, the order
 // file takes precedence, but the call graph profile is still used for symbols
@@ -1125,9 +1142,9 @@ static DenseMap<const InputSectionBase *, int> buildSectionOrder(Ctx &ctx) {
   // Build a map from symbols to their priorities. Symbols that didn't
   // appear in the symbol ordering file have the lowest priority 0.
   // All explicitly mentioned symbols have negative (higher) priorities.
-  // Also link each entry into a per-root fallback chain (stripping LLVM
-  // compiler/LTO suffixes such as ".__uniq.<hash>", ".llvm.<hash>", and
-  // ".Tgm") inside the same map so lookups avoid probing a second hash table.
+  // Also link each entry into a per-root fallback chain (stripping trailing
+  // ".llvm.<hash>" ThinLTO promotion suffixes) inside the same map so lookups
+  // avoid probing a second hash table.
   SmallVector<SymbolOrderEntry, 0> entries;
   entries.reserve(ctx.arg.symbolOrderingFile.size());
   DenseMap<CachedHashStringRef, SymbolOrderSlot> symbolOrder;
@@ -1137,15 +1154,11 @@ static DenseMap<const InputSectionBase *, int> buildSectionOrder(Ctx &ctx) {
     SymbolOrderSlot &slot = symbolOrder[CachedHashStringRef(s)];
     assert(slot.exactIdx == -1);
     slot.exactIdx = idx;
-    StringRef root = utils::getRootSymbol(s);
-    int nextFallback = -1;
-    if (!root.empty()) {
-      SymbolOrderSlot &rootSlot =
-          root == s ? slot : symbolOrder[CachedHashStringRef(root)];
-      nextFallback = rootSlot.fallbackHead;
-      rootSlot.fallbackHead = idx;
-    }
-    entries.push_back({nextFallback, false, false});
+    StringRef root = stripLlvmSuffix(s);
+    SymbolOrderSlot &rootSlot =
+        root == s ? slot : symbolOrder[CachedHashStringRef(root)];
+    entries.push_back({rootSlot.fallbackHead, false, false});
+    rootSlot.fallbackHead = idx;
   }
 
   // We want both global and local symbols. We get the global ones from the
@@ -1182,8 +1195,8 @@ static DenseMap<const InputSectionBase *, int> buildSectionOrder(Ctx &ctx) {
           item.fallbackMatches.emplace_back(sym, it->second.fallbackHead);
         continue;
       }
-      StringRef root = utils::getRootSymbol(name);
-      if (root == name || root.empty())
+      StringRef root = stripLlvmSuffix(name);
+      if (root == name)
         continue;
       if (auto it = symbolOrder.find(CachedHashStringRef(root));
           it != symbolOrder.end() && it->second.fallbackHead != -1)
