@@ -577,6 +577,10 @@ bool TargetTransformInfo::enableOrderedReductions() const {
   return TTIImpl->enableOrderedReductions();
 }
 
+bool TargetTransformInfo::preferLatencyCostForOrderedReductions() const {
+  return TTIImpl->preferLatencyCostForOrderedReductions();
+}
+
 bool TargetTransformInfo::hasDivRemOp(Type *DataType, bool IsSigned) const {
   return TTIImpl->hasDivRemOp(DataType, IsSigned);
 }

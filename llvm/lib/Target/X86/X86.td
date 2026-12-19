@@ -833,6 +833,15 @@ def TuningFastDPWSSD
           "Prefer vpdpwssd instruction over vpmaddwd+vpaddd instruction sequence",
           [], InlineIgnore>;
 
+// Let the loop vectorizer consider strict (in-order) FP reductions by default.
+// Only takes effect together with AVX2; whether a loop is vectorized is still
+// decided by the cost model.
+def TuningFastOrderedReductions
+    : SubtargetFeature<"fast-ordered-reductions", "HasFastOrderedReductions",
+                       "true",
+                       "Vectorize strict FP reductions by default (needs AVX2)",
+                       [], InlineIgnore>;
+
 def TuningPreferNoGather
     : SubtargetFeature<"prefer-no-gather", "PreferGather", "false",
                        "Prefer no gather instructions",
@@ -1032,7 +1041,8 @@ def ProcessorFeatures {
     TuningTZCNTFalseDeps,
     TuningInsertVZEROUPPER,
     TuningAllowLight256Bit,
-    TuningSlowVecMaskStore
+    TuningSlowVecMaskStore,
+    TuningFastOrderedReductions
   ];
 
   list<SubtargetFeature> X86_64V4Features = !listconcat(X86_64V3Features, [
@@ -1053,7 +1063,8 @@ def ProcessorFeatures {
     TuningFastGather,
     TuningPOPCNTFalseDeps,
     TuningInsertVZEROUPPER,
-    TuningAllowLight256Bit
+    TuningAllowLight256Bit,
+    TuningFastOrderedReductions
   ];
 
   // Nehalem
@@ -1116,7 +1127,8 @@ def ProcessorFeatures {
                                       TuningInsertVZEROUPPER,
                                       TuningAllowLight256Bit,
                                       TuningNoDomainDelayMov,
-                                      TuningNoDomainDelayShuffle];
+                                      TuningNoDomainDelayShuffle,
+                                      TuningFastOrderedReductions];
   list<SubtargetFeature> HSWFeatures =
     !listconcat(IVBFeatures, HSWAdditionalFeatures);
 
@@ -1147,7 +1159,8 @@ def ProcessorFeatures {
                                       TuningAllowLight256Bit,
                                       TuningNoDomainDelayMov,
                                       TuningNoDomainDelayShuffle,
-                                      TuningNoDomainDelayBlend];
+                                      TuningNoDomainDelayBlend,
+                                      TuningFastOrderedReductions];
   list<SubtargetFeature> SKLFeatures =
     !listconcat(BDWFeatures, SKLAdditionalFeatures);
 
@@ -1180,7 +1193,8 @@ def ProcessorFeatures {
                                       TuningNoDomainDelayMov,
                                       TuningNoDomainDelayShuffle,
                                       TuningNoDomainDelayBlend,
-                                      TuningFastImmVectorShift];
+                                      TuningFastImmVectorShift,
+                                      TuningFastOrderedReductions];
   list<SubtargetFeature> SKXFeatures =
     !listconcat(BDWFeatures, SKXAdditionalFeatures);
 
@@ -1222,7 +1236,8 @@ def ProcessorFeatures {
                                       TuningNoDomainDelayShuffle,
                                       TuningNoDomainDelayBlend,
                                       TuningFastImmVectorShift,
-                                      TuningSlowPMULLQ];
+                                      TuningSlowPMULLQ,
+                                      TuningFastOrderedReductions];
   list<SubtargetFeature> CNLFeatures =
     !listconcat(SKLFeatures, CNLAdditionalFeatures);
 
@@ -1251,7 +1266,8 @@ def ProcessorFeatures {
                                       TuningNoDomainDelayShuffle,
                                       TuningNoDomainDelayBlend,
                                       TuningFastImmVectorShift,
-                                      TuningSlowPMULLQ];
+                                      TuningSlowPMULLQ,
+                                      TuningFastOrderedReductions];
   list<SubtargetFeature> ICLFeatures =
     !listconcat(CNLFeatures, ICLAdditionalFeatures);
 
@@ -1524,6 +1540,8 @@ def ProcessorFeatures {
                                                   FeatureUSERMSR];
   list<SubtargetFeature> CWFFeatures =
     !listremove(!listconcat(SRFFeatures, CWFAdditionalFeatures), [FeatureWIDEKL]);
+  list<SubtargetFeature> CWFTuning =
+    !listremove(ADLTuning, [TuningFastOrderedReductions]);
 
   // Knights Landing
   list<SubtargetFeature> KNLFeatures = [FeatureX87,
@@ -1750,7 +1768,8 @@ def ProcessorFeatures {
                                                   FeatureRDPID,
                                                   FeatureRDPRU,
                                                   FeatureWBNOINVD];
-  list<SubtargetFeature> ZN2Tuning = ZNTuning;
+  list<SubtargetFeature> ZN2Tuning =
+    !listconcat(ZNTuning, [TuningFastOrderedReductions]);
   list<SubtargetFeature> ZN2Features =
     !listconcat(ZNFeatures, ZN2AdditionalFeatures);
   list<SubtargetFeature> ZN3AdditionalFeatures = [FeatureFSRM,
@@ -1939,7 +1958,8 @@ def : ProcModel<"generic", SandyBridgeModel,
                  TuningMacroFusion,
                  TuningFastScalarFSQRT,
                  TuningFast15ByteNOP,
-                 TuningInsertVZEROUPPER]>;
+                 TuningInsertVZEROUPPER,
+                 TuningFastOrderedReductions]>;
 
 def : Proc<"i386",            [FeatureX87],
                               [TuningSlowUAMem16, TuningInsertVZEROUPPER]>;
@@ -2175,7 +2195,7 @@ foreach P = ["novalake", "razorlake"] in {
                   ProcessorFeatures.NVLTuning>;
 }
 def : ProcModel<"clearwaterforest", AlderlakePModel,
-                ProcessorFeatures.CWFFeatures, ProcessorFeatures.ADLTuning>;
+                ProcessorFeatures.CWFFeatures, ProcessorFeatures.CWFTuning>;
 def : ProcModel<"emeraldrapids", SapphireRapidsModel,
                 ProcessorFeatures.SPRFeatures, ProcessorFeatures.SPRTuning>;
 def : ProcModel<"graniterapids", SapphireRapidsModel,
