@@ -36,6 +36,8 @@ public:
 
   bool hasReservedCallFrame(const MachineFunction &MF) const override;
 
+  bool mayUseStackFrame(const MachineInstr &MI) const override;
+
   void determineCalleeSaves(MachineFunction &MF, BitVector &SavedRegs,
                             RegScavenger *RS) const override;
 
