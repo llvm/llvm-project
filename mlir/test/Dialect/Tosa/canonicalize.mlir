@@ -771,6 +771,18 @@ func.func @reshape_canonicalize_const() -> tensor<1x5xi32> {
 
 // -----
 
+// CHECK-LABEL: @reshape_canonicalize_const_inferred_dim
+func.func @reshape_canonicalize_const_inferred_dim() -> tensor<2x2xi32> {
+  // CHECK: %[[VAR0:.+]] = tosa.const values(dense<{{\[\[}}0, 1], [2, 3]]> : tensor<2x2xi32>)
+  // CHECK: return %[[VAR0]]
+  %0 = "tosa.const"() <{values = dense<[0, 1, 2, 3]> : tensor<4xi32>}> : () -> tensor<4xi32>
+  %1 = "tosa.const_shape"() <{values = dense<[-1, 2]> : tensor<2xindex>}> : () -> !tosa.shape<2>
+  %2 = tosa.reshape %0, %1 : (tensor<4xi32>, !tosa.shape<2>) -> tensor<2x2xi32>
+  return %2 : tensor<2x2xi32>
+}
+
+// -----
+
 // CHECK-LABEL: @reshape_canonicalize_const_dynamic
 func.func @reshape_canonicalize_const_dynamic() -> tensor<1x?xi32> {
   // CHECK: tosa.reshape
