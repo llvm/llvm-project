@@ -488,4 +488,10 @@
 #  define _LIBCPP_WARN_UNUSED
 #endif
 
+#if _LIBCPP_STD_VER >= 26 && __has_cpp_attribute(__gnu__::__structural_type__)
+#  define _LIBCPP_STRUCTURAL_TYPE_SINCE_CXX26 [[__gnu__::__structural_type__]]
+#else
+#  define _LIBCPP_STRUCTURAL_TYPE_SINCE_CXX26
+#endif
+
 #endif // _LIBCPP___CONFIGURATION_ATTRIBUTES_H

@@ -340,7 +340,7 @@ swap(const __tuple_leaf<_Ip, _Hp, _Ep>& __x,
 }
 
 template <size_t _Ip, class _Hp, bool>
-class __tuple_leaf {
+class _LIBCPP_STRUCTURAL_TYPE_SINCE_CXX26 __tuple_leaf {
   _Hp __value_;
 
 public:
@@ -480,7 +480,7 @@ struct __value_init {};
 struct __from_tuple {};
 
 template <size_t... _Indx, class... _Tp>
-struct _LIBCPP_DECLSPEC_EMPTY_BASES
+struct _LIBCPP_STRUCTURAL_TYPE_SINCE_CXX26 _LIBCPP_DECLSPEC_EMPTY_BASES
     __tuple_impl<__index_sequence<_Indx...>, _Tp...> : public __tuple_leaf<_Indx, _Tp>... {
   constexpr __tuple_impl() noexcept(__all<is_nothrow_default_constructible<_Tp>::value...>::value) {}
 
@@ -542,7 +542,7 @@ __memberwise_forward_assign(_Dest& __dest, _Source&& __source, __type_list<_Up..
 }
 
 template <class... _Tp>
-class _LIBCPP_NO_SPECIALIZATIONS tuple {
+class _LIBCPP_STRUCTURAL_TYPE_SINCE_CXX26 _LIBCPP_NO_SPECIALIZATIONS tuple {
   typedef __tuple_impl<__index_sequence_for<_Tp...>, _Tp...> _BaseT;
 
   _BaseT __base_;
@@ -988,7 +988,7 @@ _LIBCPP_DIAGNOSTIC_PUSH
 _LIBCPP_CLANG_DIAGNOSTIC_IGNORED("-Winvalid-specialization")
 #    endif
 template <>
-class tuple<> {
+class _LIBCPP_STRUCTURAL_TYPE_SINCE_CXX26 tuple<> {
 public:
   constexpr tuple() noexcept = default;
   template <class _Alloc>

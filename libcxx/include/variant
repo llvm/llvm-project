@@ -508,7 +508,7 @@ struct __variant {
 
 namespace __visitation {
 
-struct __base {
+struct _LIBCPP_STRUCTURAL_TYPE_SINCE_CXX26 __base {
   template <class _Visitor, class... _Vs>
   static constexpr decltype(auto) __visit_alt_at(size_t __index, _Visitor&& __visitor, _Vs&&... __vs) {
     constexpr auto __fdiagonal = __make_fdiagonal<_Visitor&&, decltype(std::forward<_Vs>(__vs).__as_base())...>();
@@ -690,14 +690,14 @@ struct __alt {
 };
 
 template <_Trait _DestructibleTrait, size_t _Index, class... _Types>
-union __union;
+union _LIBCPP_STRUCTURAL_TYPE_SINCE_CXX26 __union;
 
 template <_Trait _DestructibleTrait, size_t _Index>
-union __union<_DestructibleTrait, _Index> {};
+union _LIBCPP_STRUCTURAL_TYPE_SINCE_CXX26 __union<_DestructibleTrait, _Index> {};
 
 #    define _LIBCPP_VARIANT_UNION(destructible_trait, destructor_definition)                                           \
       template <size_t _Index, class _Tp, class... _Types>                                                             \
-      union __union<destructible_trait, _Index, _Tp, _Types...> {                                                      \
+      union _LIBCPP_STRUCTURAL_TYPE_SINCE_CXX26 __union<destructible_trait, _Index, _Tp, _Types...> {                  \
       public:                                                                                                          \
         explicit constexpr __union(__valueless_t) noexcept : __dummy{} {}                                              \
                                                                                                                        \
@@ -730,7 +730,7 @@ _LIBCPP_VARIANT_UNION(_Trait::_Unavailable, _LIBCPP_CONSTEXPR_SINCE_CXX20 ~__uni
 #    undef _LIBCPP_VARIANT_UNION
 
 template <_Trait _DestructibleTrait, class... _Types>
-class __base {
+class _LIBCPP_STRUCTURAL_TYPE_SINCE_CXX26 __base {
 public:
   using __index_t _LIBCPP_NODEBUG = __variant_index_t<sizeof...(_Types)>;
 
@@ -763,7 +763,7 @@ protected:
 };
 
 template <class _Traits, _Trait = _Traits::__destructible_trait>
-class __dtor;
+class _LIBCPP_STRUCTURAL_TYPE_SINCE_CXX26 __dtor;
 
 #    define _LIBCPP_VARIANT_DESTRUCTOR(destructible_trait, destructor_definition, destroy)                             \
       template <class... _Types>                                                                                       \
@@ -813,7 +813,7 @@ _LIBCPP_VARIANT_DESTRUCTOR(_Trait::_Unavailable,
 #    undef _LIBCPP_VARIANT_DESTRUCTOR
 
 template <class _Traits>
-class __ctor : public __dtor<_Traits> {
+class _LIBCPP_STRUCTURAL_TYPE_SINCE_CXX26 __ctor : public __dtor<_Traits> {
   using __base_type _LIBCPP_NODEBUG = __dtor<_Traits>;
 
 public:
@@ -840,7 +840,7 @@ protected:
 };
 
 template <class _Traits, _Trait = _Traits::__move_constructible_trait>
-class __move_constructor;
+class _LIBCPP_STRUCTURAL_TYPE_SINCE_CXX26 __move_constructor;
 
 #    define _LIBCPP_VARIANT_MOVE_CONSTRUCTOR(move_constructible_trait, move_constructor_definition)                    \
       template <class... _Types>                                                                                       \
@@ -875,7 +875,7 @@ _LIBCPP_VARIANT_MOVE_CONSTRUCTOR(_Trait::_Unavailable,
 #    undef _LIBCPP_VARIANT_MOVE_CONSTRUCTOR
 
 template <class _Traits, _Trait = _Traits::__copy_constructible_trait>
-class __copy_constructor;
+class _LIBCPP_STRUCTURAL_TYPE_SINCE_CXX26 __copy_constructor;
 
 #    define _LIBCPP_VARIANT_COPY_CONSTRUCTOR(copy_constructible_trait, copy_constructor_definition)                    \
       template <class... _Types>                                                                                       \
@@ -911,7 +911,7 @@ _LIBCPP_VARIANT_COPY_CONSTRUCTOR(_Trait::_Unavailable,
 #    undef _LIBCPP_VARIANT_COPY_CONSTRUCTOR
 
 template <class _Traits>
-class __assignment : public __copy_constructor<_Traits> {
+class _LIBCPP_STRUCTURAL_TYPE_SINCE_CXX26 __assignment : public __copy_constructor<_Traits> {
   using __base_type _LIBCPP_NODEBUG = __copy_constructor<_Traits>;
 
 public:
@@ -957,7 +957,7 @@ protected:
 };
 
 template <class _Traits, _Trait = _Traits::__move_assignable_trait>
-class __move_assignment;
+class _LIBCPP_STRUCTURAL_TYPE_SINCE_CXX26 __move_assignment;
 
 #    define _LIBCPP_VARIANT_MOVE_ASSIGNMENT(move_assignable_trait, move_assignment_definition)                         \
       template <class... _Types>                                                                                       \
@@ -994,7 +994,7 @@ _LIBCPP_VARIANT_MOVE_ASSIGNMENT(
 #    undef _LIBCPP_VARIANT_MOVE_ASSIGNMENT
 
 template <class _Traits, _Trait = _Traits::__copy_assignable_trait>
-class __copy_assignment;
+class _LIBCPP_STRUCTURAL_TYPE_SINCE_CXX26 __copy_assignment;
 
 #    define _LIBCPP_VARIANT_COPY_ASSIGNMENT(copy_assignable_trait, copy_assignment_definition)                         \
       template <class... _Types>                                                                                       \
@@ -1030,7 +1030,7 @@ _LIBCPP_VARIANT_COPY_ASSIGNMENT(
 #    undef _LIBCPP_VARIANT_COPY_ASSIGNMENT
 
 template <class... _Types>
-class __impl : public __copy_assignment<__traits<_Types...>> {
+class _LIBCPP_STRUCTURAL_TYPE_SINCE_CXX26 __impl : public __copy_assignment<__traits<_Types...>> {
   using __base_type _LIBCPP_NODEBUG = __copy_assignment<__traits<_Types...>>;
 
 public:
@@ -1155,7 +1155,7 @@ constexpr _Rp visit(_Visitor&& __visitor, _Vs&&... __vs);
 #    endif
 
 template <class... _Types>
-class _LIBCPP_DECLSPEC_EMPTY_BASES _LIBCPP_NO_SPECIALIZATIONS variant
+class _LIBCPP_STRUCTURAL_TYPE_SINCE_CXX26 _LIBCPP_DECLSPEC_EMPTY_BASES _LIBCPP_NO_SPECIALIZATIONS variant
     : private __sfinae_ctor_base< __all<is_copy_constructible_v<_Types>...>::value,
                                   __all<is_move_constructible_v<_Types>...>::value>,
       private __sfinae_assign_base<
