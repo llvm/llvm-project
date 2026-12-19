@@ -472,10 +472,8 @@ uptr internal_stat(const char *path, void *buf) {
                              (uptr)&buf64, 0);
   kernel_stat_to_stat(&buf64, (struct stat*)buf);
   return res;
-#      elif (                                                                 \
-          SANITIZER_WORDSIZE == 64 || SANITIZER_X32 ||                        \
-          (defined(__mips__) && defined(_ABIN32) && _MIPS_SIM == _ABIN32)) && \
-          !SANITIZER_SPARC
+#      elif SANITIZER_WORDSIZE == 64 || SANITIZER_X32 || \
+          (defined(__mips__) && defined(_ABIN32) && _MIPS_SIM == _ABIN32)
   return internal_syscall(SYSCALL(newfstatat), AT_FDCWD, (uptr)path, (uptr)buf,
                           0);
 #      else
@@ -511,10 +509,8 @@ uptr internal_lstat(const char *path, void *buf) {
                              (uptr)&buf64, AT_SYMLINK_NOFOLLOW);
   kernel_stat_to_stat(&buf64, (struct stat*)buf);
   return res;
-#      elif (                                                                 \
-          defined(_LP64) || SANITIZER_X32 ||                                  \
-          (defined(__mips__) && defined(_ABIN32) && _MIPS_SIM == _ABIN32)) && \
-          !SANITIZER_SPARC
+#      elif defined(_LP64) || SANITIZER_X32 || \
+          (defined(__mips__) && defined(_ABIN32) && _MIPS_SIM == _ABIN32)
   return internal_syscall(SYSCALL(newfstatat), AT_FDCWD, (uptr)path, (uptr)buf,
                           AT_SYMLINK_NOFOLLOW);
 #      else
