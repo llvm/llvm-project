@@ -8751,9 +8751,61 @@ bool SITargetLowering::shouldUseLDSConstAddress(const GlobalValue *GV) const {
   return OS == Triple::AMDHSA || OS == Triple::AMDPAL;
 }
 
+static SDValue lowerDebuggingEnabledBRCOND(SDValue BRCOND, SelectionDAG &DAG,
+                                           const GCNSubtarget &ST) {
+  SDValue Cond = BRCOND.getOperand(1);
+  SDValue Inner;
+  bool HasNot = sd_match(Cond, m_OneUse(m_Not(m_Value(Inner))));
+  SDValue SetCC = HasNot ? Inner : Cond;
+
+  SDValue Read;
+  ISD::CondCode CC;
+  if (!sd_match(SetCC, m_OneUse(m_SetCC(CC, m_Value(Read), m_Zero()))) ||
+      !ISD::isIntEqualitySetCC(CC))
+    return SDValue();
+
+  auto DebugRead =
+      m_Node(ISD::INTRINSIC_W_CHAIN, m_Value(),
+             m_SpecificInt(Intrinsic::amdgcn_s_getreg),
+             m_SpecificInt(AMDGPU::Hwreg::getDebuggingEnabledHwregImm(ST)));
+  if (!sd_match(Read, m_OneUse(DebugRead)))
+    return SDValue();
+
+  // Fusion moves the debugging-state observation to the branch.
+  if (!BRCOND.getOperand(0).reachesChainWithoutSideEffects(Read.getValue(1)))
+    return SDValue();
+
+  SDLoc DL(BRCOND);
+  SDValue Target = BRCOND.getOperand(2);
+  bool Negated = HasNot != (CC == ISD::SETEQ);
+  if (Negated) {
+    SDNode *BR = findUser(BRCOND, ISD::BR);
+    if (!BR)
+      return SDValue();
+    Target = BR->getOperand(1);
+
+    SDValue NewBR = DAG.getNode(ISD::BR, DL, BR->getVTList(),
+                                {BR->getOperand(0), BRCOND.getOperand(2)});
+    DAG.ReplaceAllUsesWith(BR, NewBR.getNode());
+  }
+
+  DAG.ReplaceAllUsesOfValueWith(Read.getValue(1), Read.getOperand(0));
+
+  MachineSDNode *CDBGBranch =
+      DAG.getMachineNode(AMDGPU::S_CBRANCH_CDBGSYS_OR_USER, DL, MVT::Other,
+                         Target, BRCOND.getOperand(0));
+  DAG.addNoMergeSiteInfo(CDBGBranch, true);
+  return SDValue(CDBGBranch, 0);
+}
+
 /// This transforms the control flow intrinsics to get the branch destination as
 /// last parameter, also switches branch target with BR if the need arise
 SDValue SITargetLowering::LowerBRCOND(SDValue BRCOND, SelectionDAG &DAG) const {
+  if (Subtarget->hasDebuggingEnabledQuery()) {
+    if (SDValue V = lowerDebuggingEnabledBRCOND(BRCOND, DAG, *Subtarget))
+      return V;
+  }
+
   SDLoc DL(BRCOND);
 
   SDNode *Intr = BRCOND.getOperand(1).getNode();
