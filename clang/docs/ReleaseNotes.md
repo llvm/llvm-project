@@ -434,6 +434,13 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - `break label;` and `continue label;` are available in older C languages modes
   in addition to C2y, controlled by `-Wc2y-extensions` and `-Wpre-c2y-compat`.
 
+- Implemented [N3693](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n3693.htm),
+  which makes a `const` integer object with no linkage or internal linkage
+  that is initialized with an integer constant expression a named constant in
+  C2y. For example, after `const int n = 3;`, `n` can be used in
+  `static_assert`, as a `case` label, and as an array size without creating a
+  variable length array.
+
 #### C23 Feature Support
 
 ### Objective-C Language Changes
