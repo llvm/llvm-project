@@ -44,7 +44,7 @@ public:
 
   void InvalidateAllRegisters() override;
 
-  std::vector<uint32_t>
+  std::vector<RegisterID>
   GetExpeditedRegisters(ExpeditedRegs expType) const override;
 
   bool RegisterOffsetIsDynamic() const override { return true; }

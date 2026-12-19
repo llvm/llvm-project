@@ -141,6 +141,10 @@ TEST(NativeRegisterContextTest, ValueAccessUsesIDsAndPropagatesErrors) {
       context.RegisterContext::ReadRegisterAsUnsigned(RegisterID{500}, 123),
       123u);
   EXPECT_EQ(context.GetSP(), 0xaaaaaaaaaaaaaaaaULL);
+  EXPECT_EQ(context.GetExpeditedRegisters(ExpeditedRegs::Minimal),
+            (std::vector<RegisterID>{RegisterID{90}}));
+  EXPECT_EQ(context.GetExpeditedRegisters(ExpeditedRegs::Full),
+            (std::vector<RegisterID>{RegisterID{90}, RegisterID{7}}));
 
   ASSERT_THAT_ERROR(context.SetSP(0x12345678).ToError(), Succeeded());
   EXPECT_EQ(context.GetSP(), 0x12345678u);

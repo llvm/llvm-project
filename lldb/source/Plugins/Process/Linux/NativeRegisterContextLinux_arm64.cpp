@@ -1829,7 +1829,7 @@ Status NativeRegisterContextLinux_arm64::ReadSMESVG() {
   return error;
 }
 
-std::vector<uint32_t> NativeRegisterContextLinux_arm64::GetExpeditedRegisters(
+std::vector<RegisterID> NativeRegisterContextLinux_arm64::GetExpeditedRegisters(
     ExpeditedRegs expType) const {
   auto ids = NativeRegisterContext::GetExpeditedRegisters(expType);
   auto description = GetSchema();
@@ -1838,12 +1838,12 @@ std::vector<uint32_t> NativeRegisterContextLinux_arm64::GetExpeditedRegisters(
   if (m_sve_state == OSLayout::SVEState::FPSIMD ||
       m_sve_state == OSLayout::SVEState::Full)
     if (const auto *vg = description->Find("vg"))
-      ids.push_back(vg->numbers[lldb::eRegisterKindLLDB]);
+      ids.push_back(vg->id);
 
   // SME's streaming vector length is available outside streaming mode too.
   if (m_register_config.features.AnySet(registers::arm64::eRegsetMaskSSVE))
     if (const auto *svg = description->Find("svg"))
-      ids.push_back(svg->numbers[lldb::eRegisterKindLLDB]);
+      ids.push_back(svg->id);
 
   return ids;
 }

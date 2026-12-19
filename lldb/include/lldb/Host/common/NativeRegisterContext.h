@@ -149,7 +149,7 @@ public:
 
   virtual NativeThreadProtocol &GetThread() { return m_thread; }
 
-  virtual std::vector<uint32_t>
+  virtual std::vector<RegisterID>
   GetExpeditedRegisters(ExpeditedRegs expType) const;
 
   virtual bool RegisterOffsetIsDynamic() const { return false; }

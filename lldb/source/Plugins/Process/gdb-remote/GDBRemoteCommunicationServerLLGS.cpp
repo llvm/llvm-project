@@ -726,29 +726,11 @@ static void CollectRegNums(llvm::ArrayRef<uint32_t> numbers,
   }
 }
 
-static void WriteRegisterValueInHexFixedWidth(
-    StreamString &response, NativeRegisterContext &reg_ctx,
-    const RegisterInfo &reg_info, const RegisterValue *reg_value_p,
-    lldb::ByteOrder byte_order) {
-  RegisterValue reg_value;
-  if (!reg_value_p) {
-    Status error = reg_ctx.ReadRegister(&reg_info, reg_value);
-    if (error.Success())
-      reg_value_p = &reg_value;
-    // else log.
-  }
-
-  if (reg_value_p) {
-    AppendHexValue(response, (const uint8_t *)reg_value_p->GetBytes(),
-                   reg_value_p->GetByteSize(),
-                   byte_order == lldb::eByteOrderLittle);
-  } else {
-    // Zero-out any unreadable values.
-    if (reg_info.byte_size > 0) {
-      std::vector<uint8_t> zeros(reg_info.byte_size, '\0');
-      AppendHexValue(response, zeros.data(), zeros.size(), false);
-    }
-  }
+static void WriteRegisterValueInHexFixedWidth(StreamString &response,
+                                              const RegisterValue &value,
+                                              lldb::ByteOrder byte_order) {
+  AppendHexValue(response, static_cast<const uint8_t *>(value.GetBytes()),
+                 value.GetByteSize(), byte_order == lldb::eByteOrderLittle);
 }
 
 static std::optional<json::Object>
@@ -769,35 +751,26 @@ GetRegistersAsJSON(NativeThreadProtocol &thread) {
   if (expedited_regs.empty())
     return std::nullopt;
 
-  for (auto &reg_num : expedited_regs) {
-    const RegisterInfo *const reg_info_p =
-        reg_ctx.GetRegisterInfoAtIndex(reg_num);
-    if (reg_info_p == nullptr) {
-      LLDB_LOGF(log,
-                "%s failed to get register info for register index %" PRIu32,
-                __FUNCTION__, reg_num);
+  auto schema = reg_ctx.GetSchema();
+  if (!schema)
+    return std::nullopt;
+
+  for (RegisterID id : expedited_regs) {
+    const auto *reg = schema->Find(id);
+    auto wire_number = schema->GetUserRegisterIndex(id);
+    if (!reg || !wire_number || !reg->value_registers.empty())
       continue;
-    }
 
-    if (reg_info_p->value_regs != nullptr)
-      continue; // Only expedite registers that are not contained in other
-                // registers.
-
-    RegisterValue reg_value;
-    Status error = reg_ctx.ReadRegister(reg_info_p, reg_value);
-    if (error.Fail()) {
-      LLDB_LOGF(log, "%s failed to read register '%s' index %" PRIu32 ": %s",
-                __FUNCTION__,
-                reg_info_p->name ? reg_info_p->name : "<unnamed-register>",
-                reg_num, error.AsCString());
+    auto value = reg_ctx.ReadRegister(id);
+    if (!value) {
+      LLDB_LOG_ERROR(log, value.takeError(), "failed to read {1}: {0}",
+                     reg->name);
       continue;
     }
 
     StreamString stream;
-    WriteRegisterValueInHexFixedWidth(stream, reg_ctx, *reg_info_p,
-                                      &reg_value, lldb::eByteOrderBig);
-
-    register_object.try_emplace(llvm::to_string(reg_num),
+    WriteRegisterValueInHexFixedWidth(stream, *value, lldb::eByteOrderBig);
+    register_object.try_emplace(llvm::to_string(*wire_number),
                                 stream.GetString().str());
   }
 
@@ -1008,25 +981,22 @@ GDBRemoteCommunicationServerLLGS::PrepareStopReplyPacketForThread(
     for (NativeThreadProtocol &thread : process.Threads()) {
       NativeRegisterContext &reg_ctx = thread.GetRegisterContext();
 
-      uint32_t reg_to_read = reg_ctx.ConvertRegisterKindToRegisterNumber(
-          eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC);
-      const RegisterInfo *const reg_info_p =
-          reg_ctx.GetRegisterInfoAtIndex(reg_to_read);
-
-      RegisterValue reg_value;
-      Status error = reg_ctx.ReadRegister(reg_info_p, reg_value);
-      if (error.Fail()) {
-        LLDB_LOGF(log, "%s failed to read register '%s' index %" PRIu32 ": %s",
-                  __FUNCTION__,
-                  reg_info_p->name ? reg_info_p->name : "<unnamed-register>",
-                  reg_to_read, error.AsCString());
+      auto description = reg_ctx.GetSchema();
+      const auto *pc = description
+                           ? description->FindByNumber(eRegisterKindGeneric,
+                                                       LLDB_REGNUM_GENERIC_PC)
+                           : nullptr;
+      if (!pc)
+        continue;
+      auto value = reg_ctx.ReadRegister(pc->id);
+      if (!value) {
+        LLDB_LOG_ERROR(log, value.takeError(), "failed to read PC: {0}");
         continue;
       }
-
       response.PutChar(delimiter);
       delimiter = ',';
-      WriteRegisterValueInHexFixedWidth(response, reg_ctx, *reg_info_p,
-                                        &reg_value, endian::InlHostByteOrder());
+      WriteRegisterValueInHexFixedWidth(response, *value,
+                                        endian::InlHostByteOrder());
     }
 
     response.PutChar(';');
@@ -1041,26 +1011,21 @@ GDBRemoteCommunicationServerLLGS::PrepareStopReplyPacketForThread(
   const auto expedited_regs =
       reg_ctx.GetExpeditedRegisters(ExpeditedRegs::Full);
 
-  for (auto &reg_num : expedited_regs) {
-    const RegisterInfo *const reg_info_p =
-        reg_ctx.GetRegisterInfoAtIndex(reg_num);
-    // Only expediate registers that are not contained in other registers.
-    if (reg_info_p != nullptr && reg_info_p->value_regs == nullptr) {
-      RegisterValue reg_value;
-      Status error = reg_ctx.ReadRegister(reg_info_p, reg_value);
-      if (error.Success()) {
-        response.Printf("%.02x:", reg_num);
-        WriteRegisterValueInHexFixedWidth(response, reg_ctx, *reg_info_p,
-                                          &reg_value, lldb::eByteOrderBig);
-        response.PutChar(';');
-      } else {
-        LLDB_LOGF(log,
-                  "GDBRemoteCommunicationServerLLGS::%s failed to read "
-                  "register '%s' index %" PRIu32 ": %s",
-                  __FUNCTION__,
-                  reg_info_p->name ? reg_info_p->name : "<unnamed-register>",
-                  reg_num, error.AsCString());
+  if (auto schema = reg_ctx.GetSchema()) {
+    for (RegisterID id : expedited_regs) {
+      const auto *reg = schema->Find(id);
+      auto wire_number = schema->GetUserRegisterIndex(id);
+      if (!reg || !wire_number || !reg->value_registers.empty())
+        continue;
+      auto value = reg_ctx.ReadRegister(id);
+      if (!value) {
+        LLDB_LOG_ERROR(log, value.takeError(), "failed to read {1}: {0}",
+                       reg->name);
+        continue;
       }
+      response.Printf("%.02zx:", *wire_number);
+      WriteRegisterValueInHexFixedWidth(response, *value, lldb::eByteOrderBig);
+      response.PutChar(';');
     }
   }
 
