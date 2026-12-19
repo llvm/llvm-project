@@ -292,6 +292,7 @@ bool MIRProfileLoader::doInitialization(Module &M) {
   }
 
   Reader = std::move(ReaderOrErr.get());
+  Reader->setSkipProfileSymbolList(true);
   Reader->setModule(&M);
   ProfileIsValid = (Reader->read() == sampleprof_error::success);
 
