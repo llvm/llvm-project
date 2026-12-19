@@ -2119,6 +2119,13 @@ math_test(
 )
 
 math_test(
+    name = "pownbf16",
+    deps = [
+        "//libc/src/__support/FPUtil:bfloat16",
+    ],
+)
+
+math_test(
     name = "remquo",
     hdrs = ["RemQuoTest.h"],
 )

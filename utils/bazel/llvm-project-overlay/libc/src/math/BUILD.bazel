@@ -2883,6 +2883,14 @@ libc_math_function(
 )
 
 libc_math_function(
+    name = "pownbf16",
+    additional_deps = [
+        "//libc/hdr:stdint_proxy",
+        "//libc/src/__support/math:pownbf16",
+    ],
+)
+
+libc_math_function(
     name = "remainder",
     additional_deps = [
         "//libc/src/__support/math:remainder",
