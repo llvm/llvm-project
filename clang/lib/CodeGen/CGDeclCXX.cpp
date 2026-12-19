@@ -196,7 +196,8 @@ void CodeGenFunction::EmitCXXGlobalVarDeclInit(const VarDecl &D,
   // For example, in the above CUDA code, the static local variable s has a
   // "shared" address space qualifier, but the constructor of StructWithCtor
   // expects "this" in the "generic" address space.
-  unsigned ExpectedAddrSpace = getTypes().getTargetAddressSpace(T);
+  unsigned ExpectedAddrSpace = getContext().getTargetAddressSpace(
+      CGM.GetGlobalVarPointerAddressSpace(D));
   unsigned ActualAddrSpace = GV->getAddressSpace();
   llvm::Constant *DeclPtr = GV;
   if (ActualAddrSpace != ExpectedAddrSpace) {
