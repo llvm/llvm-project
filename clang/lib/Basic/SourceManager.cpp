@@ -916,8 +916,8 @@ FileID SourceManager::getFileIDLoaded(SourceLocation::UIntTy SLocOffset) const {
   return FileID::get(ExternalSLocEntries->getSLocEntryID(SLocOffset));
 }
 
-FileIDAndOffset SourceManager::getDecomposedLocSlow(
-    SourceLocation::UIntTy SLocOffset) const {
+FileIDAndOffset
+SourceManager::getDecomposedLocSlow(SourceLocation::UIntTy SLocOffset) const {
   FileID FID = getFileIDSlow(SLocOffset);
   if (FID.ID > 0) {
     assert(LastFileIDLookup == FID &&
