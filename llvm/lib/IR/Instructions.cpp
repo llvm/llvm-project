@@ -628,10 +628,24 @@ CallBase *CallBase::removeOperandBundleAt(CallBase *CB, size_t Offset,
   return Create(CB, Bundles, InsertPt);
 }
 
+bool CallBase::isEffektFrameCall() const {
+  return getCallingConv() == CallingConv::Effekt && !isMustTailCall();
+}
+
 bool CallBase::hasReadingOperandBundles() const {
   // Implementation note: this is a conservative implementation of operand
   // bundle semantics, where *any* non-assume operand bundle (other than
   // ptrauth) forces a callsite to be at least readonly.
+  //
+  // The deopt bundle of an Effekt call lists the objects of the frame it
+  // returns to, which are captured (see getCaptureInfo): they are values, and
+  // the bundle reads no memory.
+  if (getCallingConv() == CallingConv::Effekt)
+    return hasOperandBundlesOtherThan({LLVMContext::OB_ptrauth,
+                                       LLVMContext::OB_kcfi,
+                                       LLVMContext::OB_convergencectrl,
+                                       LLVMContext::OB_deactivation_symbol,
+                                       LLVMContext::OB_deopt});
   return hasOperandBundlesOtherThan({LLVMContext::OB_ptrauth,
                                      LLVMContext::OB_kcfi,
                                      LLVMContext::OB_convergencectrl,
@@ -640,10 +654,6 @@ bool CallBase::hasReadingOperandBundles() const {
 }
 
 bool CallBase::hasClobberingOperandBundles() const {
-  // The frame an Effekt call returns to may be shared and erased.
-  if (getCallingConv() == CallingConv::Effekt &&
-      getOperandBundle(LLVMContext::OB_deopt))
-    return true;
   return hasOperandBundlesOtherThan(
              {LLVMContext::OB_deopt, LLVMContext::OB_funclet,
               LLVMContext::OB_ptrauth, LLVMContext::OB_kcfi,
@@ -665,6 +675,11 @@ MemoryEffects CallBase::getMemoryEffects() const {
     }
     if (isVolatile()) {
       // Volatile operations also access inaccessible memory.
+      FnME |= MemoryEffects::inaccessibleMemOnly();
+    }
+    if (isEffektFrameCall()) {
+      // The callee may grow and move Effekt's stack, whose registers the
+      // llvm.aarch64.effekt intrinsics model as inaccessible memory.
       FnME |= MemoryEffects::inaccessibleMemOnly();
     }
     ME &= FnME;

@@ -1155,7 +1155,8 @@ void SelectionDAGBuilder::LowerCallSiteWithDeoptBundleImpl(
   if (!VarArgDisallowed)
     SI.CLI.IsVarArg = Call->getFunctionType()->isVarArg();
 
-  auto DeoptBundle = *Call->getOperandBundle(LLVMContext::OB_deopt);
+  // An Effekt call that returns to a frame without objects has no bundle.
+  auto DeoptBundle = Call->getOperandBundle(LLVMContext::OB_deopt);
 
   unsigned DefaultID = StatepointDirectives::DeoptBundleStatepointID;
 
@@ -1163,8 +1164,9 @@ void SelectionDAGBuilder::LowerCallSiteWithDeoptBundleImpl(
   SI.ID = SD.StatepointID.value_or(DefaultID);
   SI.NumPatchBytes = SD.NumPatchBytes.value_or(0);
 
-  SI.DeoptState =
-      ArrayRef<const Use>(DeoptBundle.Inputs.begin(), DeoptBundle.Inputs.end());
+  if (DeoptBundle)
+    SI.DeoptState = ArrayRef<const Use>(DeoptBundle->Inputs.begin(),
+                                        DeoptBundle->Inputs.end());
   SI.StatepointFlags = static_cast<uint64_t>(StatepointFlags::None);
   SI.EHPadBB = EHPadBB;
 

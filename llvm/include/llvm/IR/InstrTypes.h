@@ -2372,9 +2372,17 @@ public:
   LLVM_ABI op_iterator populateBundleOperandInfos(
       ArrayRef<OperandBundleDef> Bundles, const unsigned BeginIndex);
 
-  /// Return true if the call has deopt state bundle.
+  /// Return true if this is an effektcc call that is not a tail call: it
+  /// returns to a frame of the caller on Effekt's stack, whose objects its
+  /// "deopt" bundle lists (no bundle: none). Its callee may grow and move that
+  /// stack in its prologue, which the callee's IR does not show.
+  LLVM_ABI bool isEffektFrameCall() const;
+
+  /// Return true if the call has deopt state bundle, or is an Effekt call
+  /// that returns to a frame (whose deopt state may be left out when empty).
   bool hasDeoptState() const {
-    return getOperandBundle(LLVMContext::OB_deopt).has_value();
+    return getOperandBundle(LLVMContext::OB_deopt).has_value() ||
+           isEffektFrameCall();
   }
 
 public:

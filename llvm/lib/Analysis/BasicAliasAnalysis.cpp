@@ -855,6 +855,11 @@ MemoryEffects BasicAAResult::getMemoryEffects(const CallBase *Call,
       // Volatile operations also access inaccessible memory.
       FuncME |= MemoryEffects::inaccessibleMemOnly();
     }
+    if (Call->isEffektFrameCall()) {
+      // The callee may grow and move Effekt's stack (see
+      // CallBase::getMemoryEffects).
+      FuncME |= MemoryEffects::inaccessibleMemOnly();
+    }
     Min &= FuncME;
   }
 
