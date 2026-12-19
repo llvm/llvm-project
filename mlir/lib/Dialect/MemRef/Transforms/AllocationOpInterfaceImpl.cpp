@@ -21,6 +21,9 @@ namespace {
 struct DefaultAllocationInterface
     : public bufferization::AllocationOpInterface::ExternalModel<
           DefaultAllocationInterface, memref::AllocOp> {
+  static bool supportsBufferType(Type type) {
+    return isa<BaseMemRefType>(type);
+  }
   static std::optional<Operation *> buildDealloc(OpBuilder &builder,
                                                  Value alloc) {
     if (!isa<BaseMemRefType>(alloc.getType()))
@@ -124,11 +127,17 @@ struct DefaultAutomaticAllocationHoistingInterface
     : public bufferization::AllocationOpInterface::ExternalModel<
           DefaultAutomaticAllocationHoistingInterface, memref::AllocaOp> {
   static ::mlir::HoistingKind getHoistingKind() { return HoistingKind::Loop; }
+  static bool supportsBufferType(Type type) {
+    return isa<BaseMemRefType>(type);
+  }
 };
 
 struct DefaultReallocationInterface
     : public bufferization::AllocationOpInterface::ExternalModel<
           DefaultReallocationInterface, memref::ReallocOp> {
+  static bool supportsBufferType(Type type) {
+    return isa<BaseMemRefType>(type);
+  }
   static std::optional<Operation *> buildDealloc(OpBuilder &builder,
                                                  Value realloc) {
     return memref::DeallocOp::create(builder, realloc.getLoc(), realloc)

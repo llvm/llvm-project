@@ -61,8 +61,8 @@ struct ReduceReturnOpInterface
   FailureOr<Operation *> process(Operation *op, DeallocationState &state,
                                  const DeallocationOptions &options) const {
     auto reduceReturnOp = cast<scf::ReduceReturnOp>(op);
-    if (isa<BaseMemRefType>(reduceReturnOp.getOperand().getType()))
-      return op->emitError("only supported when operand is not a MemRef");
+    if (state.isSupportedBuffer(reduceReturnOp.getOperand()))
+      return op->emitError("only supported when operand is not a buffer");
 
     SmallVector<Value> updatedOperandOwnership;
     return deallocation_impl::insertDeallocOpForReturnLike(
