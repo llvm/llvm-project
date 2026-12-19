@@ -96,6 +96,7 @@ private:
   void addSections();
 
   void createCustomSections();
+  void createCodeMetaDataSections();
   void createSyntheticSections();
   void createSyntheticSectionsPostLayout();
   void finalizeSections();
@@ -111,6 +112,8 @@ private:
 
   std::vector<WasmInitEntry> initFunctions;
   llvm::MapVector<StringRef, std::vector<InputChunk *>> customSectionMapping;
+  llvm::MapVector<StringRef, std::vector<InputChunk *>>
+      codeMetadataSectionMapping;
 
   // Stable storage for command export wrapper function name strings.
   std::list<std::string> commandExportWrapperNames;
@@ -165,6 +168,12 @@ void Writer::calculateCustomSections() {
       // Strip debug section in that option was specified.
       if (stripDebug && name.starts_with(".debug_"))
         continue;
+      // Code metadata sections are handled separately and placed before the
+      // code section.
+      if (name.starts_with("metadata.code.")) {
+        codeMetadataSectionMapping[name].push_back(section);
+        continue;
+      }
       // Otherwise include custom sections by default and concatenate their
       // contents.
       customSectionMapping[name].push_back(section);
@@ -179,6 +188,22 @@ void Writer::createCustomSections() {
     LLVM_DEBUG(dbgs() << "createCustomSection: " << name << "\n");
 
     OutputSection *sec = make<CustomSection>(std::string(name), pair.second);
+    if (ctx.arg.relocatable || ctx.arg.emitRelocs) {
+      auto *sym = make<OutputSectionSymbol>(sec);
+      out.linkingSec->addToSymtab(sym);
+      sec->sectionSym = sym;
+    }
+    addSection(sec);
+  }
+}
+
+void Writer::createCodeMetaDataSections() {
+  log("createCodeMetaDataSections");
+  for (auto &pair : codeMetadataSectionMapping) {
+    StringRef name = pair.first;
+    LLVM_DEBUG(dbgs() << "createCodeMetaDataSection: " << name << "\n");
+    OutputSection *sec =
+        make<CodeMetaDataOutputSection>(std::string(name), pair.second);
     if (ctx.arg.relocatable || ctx.arg.emitRelocs) {
       auto *sym = make<OutputSectionSymbol>(sec);
       out.linkingSec->addToSymtab(sym);
@@ -569,6 +594,9 @@ void Writer::addSections() {
   addSection(out.startSec);
   addSection(out.elemSec);
   addSection(out.dataCountSec);
+
+  // Code metadata custom sections must be placed before the code section.
+  createCodeMetaDataSections();
 
   addSection(make<CodeSection>(out.functionSec->inputFunctions));
   addSection(make<DataSection>(segments));

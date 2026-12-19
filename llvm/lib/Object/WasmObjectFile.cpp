@@ -1074,6 +1074,45 @@ Error WasmObjectFile::parseTargetFeaturesSection(ReadContext &Ctx) {
   return Error::success();
 }
 
+Error WasmObjectFile::parseCodeMetadataSection(StringRef Name,
+                                               ReadContext &Ctx) {
+  StringRef HintTypeName = Name;
+  HintTypeName.consume_front("metadata.code.");
+  if (HintTypeName == "branch_hint")
+    return parseBranchHintSection(Ctx);
+  return Error::success(); // Ignore unknown code metadata sections.
+}
+
+Error WasmObjectFile::parseBranchHintSection(ReadContext &Ctx) {
+  const uint32_t NumFuncs = readVaruint32(Ctx);
+  BranchHints.reserve(NumFuncs);
+  for (size_t i = 0; i < NumFuncs; ++i) {
+    wasm::WasmFunctionBranchHints FuncEntry;
+    FuncEntry.FuncIdx = readVaruint32(Ctx);
+    const uint32_t NumHints = readVaruint32(Ctx);
+    for (size_t j = 0; j < NumHints; ++j) {
+      wasm::WasmBranchHint Hint;
+      Hint.Offset = readVaruint32(Ctx);
+      uint32_t Size = readVaruint32(Ctx);
+      if (Size != 1)
+        return make_error<GenericBinaryError>(
+            "invalid branch hint size; expected 1", object_error::parse_failed);
+      uint8_t Data = readUint8(Ctx);
+      if (Data > 0x1)
+        return make_error<GenericBinaryError>(
+            "invalid branch hint data; hint out of range [0, 1]",
+            object_error::parse_failed);
+      Hint.Data = static_cast<wasm::WasmCodeMetadataBranchHint>(Data);
+      FuncEntry.Hints.push_back(Hint);
+    }
+    BranchHints.emplace_back(std::move(FuncEntry));
+  }
+  if (Ctx.Ptr != Ctx.End)
+    return make_error<GenericBinaryError>(
+        "branch hint section ended prematurely", object_error::parse_failed);
+  return Error::success();
+}
+
 Error WasmObjectFile::parseRelocSection(StringRef Name, ReadContext &Ctx) {
   uint32_t SectionIndex = readVaruint32(Ctx);
   if (SectionIndex >= Sections.size())
@@ -1232,6 +1271,9 @@ Error WasmObjectFile::parseCustomSection(WasmSection &Sec, ReadContext &Ctx) {
       return Err;
   } else if (Sec.Name == "target_features") {
     if (Error Err = parseTargetFeaturesSection(Ctx))
+      return Err;
+  } else if (Sec.Name.starts_with("metadata.code.")) {
+    if (Error Err = parseCodeMetadataSection(Sec.Name, Ctx))
       return Err;
   } else if (Sec.Name.starts_with("reloc.")) {
     if (Error Err = parseRelocSection(Sec.Name, Ctx))

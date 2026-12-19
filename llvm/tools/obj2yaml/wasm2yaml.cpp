@@ -196,6 +196,12 @@ WasmDumper::dumpCustomSection(const WasmSection &WasmSec) {
       TargetFeaturesSec->Features.push_back(Feature);
     }
     CustomSec = std::move(TargetFeaturesSec);
+  } else if (WasmSec.Name == "metadata.code.branch_hint") {
+    std::unique_ptr<WasmYAML::BranchHintSection> BranchHintSec =
+        std::make_unique<WasmYAML::BranchHintSection>();
+    ArrayRef<wasm::WasmFunctionBranchHints> Hints = Obj.getBranchHints();
+    BranchHintSec->Entries.assign(Hints.begin(), Hints.end());
+    CustomSec = std::move(BranchHintSec);
   } else {
     CustomSec = std::make_unique<WasmYAML::CustomSection>(WasmSec.Name);
   }
