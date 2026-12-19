@@ -156,3 +156,340 @@ latch:
 exit:
   ret void
 }
+
+; Only the store in the else block is marked as not aliasing the load. The
+; store in the then block needs a runtime check against the load.
+define void @predicated_stores_same_ptr_different_alias_metadata(ptr %dst, ptr %src, i1 %c) {
+; CHECK-LABEL: 'predicated_stores_same_ptr_different_alias_metadata'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Memory dependences are safe with run-time checks
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        Forward:
+; CHECK-NEXT:            store i32 %l, ptr %gep.dst, align 4, !noalias !25 ->
+; CHECK-NEXT:            store i32 %l, ptr %gep.dst, align 4
+; CHECK-EMPTY:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Check 0:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP1:
+; CHECK-NEXT:          %gep.src = getelementptr inbounds i32, ptr %src, i64 %iv
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %dst High: (128 + %dst))
+; CHECK-NEXT:            Member: {%dst,+,4}<nw><%loop>
+; CHECK-NEXT:        Group GRP1:
+; CHECK-NEXT:          (Low: %src High: (128 + %src))
+; CHECK-NEXT:            Member: {%src,+,4}<nuw><%loop>
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %latch ]
+  %gep.src = getelementptr inbounds i32, ptr %src, i64 %iv
+  %l = load i32, ptr %gep.src, align 4, !alias.scope !0
+  %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %iv
+  br i1 %c, label %then, label %else
+
+then:
+  store i32 %l, ptr %gep.dst, align 4
+  br label %latch
+
+else:
+  store i32 %l, ptr %gep.dst, align 4, !noalias !0
+  br label %latch
+
+latch:
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 32
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; The same with the two stores swapped.
+define void @predicated_stores_same_ptr_different_alias_metadata_swapped(ptr %dst, ptr %src, i1 %c) {
+; CHECK-LABEL: 'predicated_stores_same_ptr_different_alias_metadata_swapped'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Memory dependences are safe with run-time checks
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        Forward:
+; CHECK-NEXT:            store i32 %l, ptr %gep.dst, align 4 ->
+; CHECK-NEXT:            store i32 %l, ptr %gep.dst, align 4, !noalias !25
+; CHECK-EMPTY:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Check 0:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP1:
+; CHECK-NEXT:          %gep.src = getelementptr inbounds i32, ptr %src, i64 %iv
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %dst High: (128 + %dst))
+; CHECK-NEXT:            Member: {%dst,+,4}<nw><%loop>
+; CHECK-NEXT:        Group GRP1:
+; CHECK-NEXT:          (Low: %src High: (128 + %src))
+; CHECK-NEXT:            Member: {%src,+,4}<nuw><%loop>
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %latch ]
+  %gep.src = getelementptr inbounds i32, ptr %src, i64 %iv
+  %l = load i32, ptr %gep.src, align 4, !alias.scope !0
+  %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %iv
+  br i1 %c, label %then, label %else
+
+then:
+  store i32 %l, ptr %gep.dst, align 4, !noalias !0
+  br label %latch
+
+else:
+  store i32 %l, ptr %gep.dst, align 4
+  br label %latch
+
+latch:
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 32
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; The load is not aliasing either store, so no runtime check is needed.
+define void @predicated_stores_same_ptr_different_scopes(ptr %dst, ptr %src, i1 %c) {
+; CHECK-LABEL: 'predicated_stores_same_ptr_different_scopes'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Memory dependences are safe
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        Forward:
+; CHECK-NEXT:            store i32 %l, ptr %gep.dst, align 4, !alias.scope !28 ->
+; CHECK-NEXT:            store i32 %l, ptr %gep.dst, align 4, !alias.scope !25
+; CHECK-EMPTY:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %latch ]
+  %gep.src = getelementptr inbounds i32, ptr %src, i64 %iv
+  %l = load i32, ptr %gep.src, align 4, !noalias !5
+  %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %iv
+  br i1 %c, label %then, label %else
+
+then:
+  store i32 %l, ptr %gep.dst, align 4, !alias.scope !0
+  br label %latch
+
+else:
+  store i32 %l, ptr %gep.dst, align 4, !alias.scope !3
+  br label %latch
+
+latch:
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 32
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; The load is marked as not aliasing only the store in the else block.
+define void @predicated_stores_same_ptr_different_scopes_load_in_else(ptr %dst, ptr %src, i1 %c) {
+; CHECK-LABEL: 'predicated_stores_same_ptr_different_scopes_load_in_else'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Memory dependences are safe with run-time checks
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        Forward:
+; CHECK-NEXT:            store i32 %l, ptr %gep.dst, align 4, !alias.scope !28 ->
+; CHECK-NEXT:            store i32 0, ptr %gep.dst, align 4, !alias.scope !25
+; CHECK-EMPTY:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Check 0:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP1:
+; CHECK-NEXT:          %gep.src = getelementptr inbounds i32, ptr %src, i64 %iv
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %dst High: (128 + %dst))
+; CHECK-NEXT:            Member: {%dst,+,4}<nw><%loop>
+; CHECK-NEXT:        Group GRP1:
+; CHECK-NEXT:          (Low: %src High: (128 + %src))
+; CHECK-NEXT:            Member: {%src,+,4}<nw><%loop>
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %latch ]
+  %gep.src = getelementptr inbounds i32, ptr %src, i64 %iv
+  %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %iv
+  br i1 %c, label %then, label %else
+
+then:
+  store i32 0, ptr %gep.dst, align 4, !alias.scope !0
+  br label %latch
+
+else:
+  %l = load i32, ptr %gep.src, align 4, !noalias !3
+  store i32 %l, ptr %gep.dst, align 4, !alias.scope !3
+  br label %latch
+
+latch:
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 32
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; Only the load in the else block is marked as not aliasing the store.
+define void @predicated_loads_same_ptr_different_alias_metadata(ptr %dst, ptr %src, i1 %c) {
+; CHECK-LABEL: 'predicated_loads_same_ptr_different_alias_metadata'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Memory dependences are safe with run-time checks
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Check 0:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP1:
+; CHECK-NEXT:          %gep.src = getelementptr inbounds i32, ptr %src, i64 %iv
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %dst High: (128 + %dst))
+; CHECK-NEXT:            Member: {%dst,+,4}<nw><%loop>
+; CHECK-NEXT:        Group GRP1:
+; CHECK-NEXT:          (Low: %src High: (128 + %src))
+; CHECK-NEXT:            Member: {%src,+,4}<nw><%loop>
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %latch ]
+  %gep.src = getelementptr inbounds i32, ptr %src, i64 %iv
+  %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %iv
+  br i1 %c, label %then, label %else
+
+then:
+  %l.then = load i32, ptr %gep.src, align 4
+  br label %latch
+
+else:
+  %l.else = load i32, ptr %gep.src, align 4, !noalias !0
+  br label %latch
+
+latch:
+  %l = phi i32 [ %l.then, %then ], [ %l.else, %else ]
+  store i32 %l, ptr %gep.dst, align 4, !alias.scope !0
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 32
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; Both stores to %gep.a have the same TBAA and one of them is unconditional.
+define void @unconditional_and_predicated_stores_same_ptr_same_tbaa(ptr %a, ptr %b, ptr %c, i64 %n) {
+; CHECK-LABEL: 'unconditional_and_predicated_stores_same_ptr_same_tbaa'
+; CHECK-NEXT:    loop.header:
+; CHECK-NEXT:      Memory dependences are safe with run-time checks
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        Forward:
+; CHECK-NEXT:            store i32 0, ptr %gep.a, align 4, !tbaa !16 ->
+; CHECK-NEXT:            store i32 %x, ptr %gep.a, align 4, !tbaa !16
+; CHECK-EMPTY:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Check 0:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv
+; CHECK-NEXT:        Against group GRP1:
+; CHECK-NEXT:          %gep.c = getelementptr inbounds i32, ptr %c, i64 %iv
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %a High: ((4 * %n) + %a))
+; CHECK-NEXT:            Member: {%a,+,4}<nuw><%loop.header>
+; CHECK-NEXT:        Group GRP1:
+; CHECK-NEXT:          (Low: %c High: ((4 * %n) + %c))
+; CHECK-NEXT:            Member: {%c,+,4}<nuw><%loop.header>
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop.header
+
+loop.header:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop.latch ]
+  %gep.b = getelementptr inbounds float, ptr %b, i64 %iv
+  %f = load float, ptr %gep.b, align 4, !tbaa !10
+  %x = fptosi float %f to i32
+  %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv
+  store i32 0, ptr %gep.a, align 4, !tbaa !7
+  %gep.c = getelementptr inbounds i32, ptr %c, i64 %iv
+  %cv = load i32, ptr %gep.c, align 4, !tbaa !7
+  %cc = icmp ne i32 %cv, 0
+  br i1 %cc, label %then, label %loop.latch
+
+then:
+  store i32 %x, ptr %gep.a, align 4, !tbaa !7
+  br label %loop.latch
+
+loop.latch:
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop.header
+
+exit:
+  ret void
+}
+
+!0 = !{!1}
+!1 = distinct !{!1, !2}
+!2 = distinct !{!2}
+!3 = !{!4}
+!4 = distinct !{!4, !2}
+!5 = !{!1, !4}
+!6 = !{!"Simple C/C++ TBAA"}
+!7 = !{!8, !8, i64 0}
+!8 = !{!"int", !9, i64 0}
+!9 = !{!"omnipotent char", !6, i64 0}
+!10 = !{!11, !11, i64 0}
+!11 = !{!"float", !9, i64 0}

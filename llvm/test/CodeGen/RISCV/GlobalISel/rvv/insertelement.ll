@@ -274,3 +274,211 @@ define <vscale x 16 x i32> @insertelt_nxv16i32_idx(<vscale x 16 x i32> %v, i32 %
   %r = insertelement <vscale x 16 x i32> %v, i32 %elt, i32 %idx
   ret <vscale x 16 x i32> %r
 }
+
+define <vscale x 8 x i1> @insertelt_nxv8i1_0(<vscale x 8 x i1> %v, i1 %elt) {
+; CHECK-LABEL: insertelt_nxv8i1_0:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a1, zero, e8, m1, ta, ma
+; CHECK-NEXT:    vmv.v.i v8, 0
+; CHECK-NEXT:    vmerge.vim v8, v8, 1, v0
+; CHECK-NEXT:    vsetvli zero, zero, e8, m1, tu, ma
+; CHECK-NEXT:    vmv.s.x v8, a0
+; CHECK-NEXT:    vsetvli zero, zero, e8, m1, ta, ma
+; CHECK-NEXT:    vand.vi v8, v8, 1
+; CHECK-NEXT:    vmsne.vi v0, v8, 0
+; CHECK-NEXT:    ret
+  %r = insertelement <vscale x 8 x i1> %v, i1 %elt, i32 0
+  ret <vscale x 8 x i1> %r
+}
+
+define <vscale x 8 x i1> @insertelt_nxv8i1_imm(<vscale x 8 x i1> %v, i1 %elt) {
+; CHECK-LABEL: insertelt_nxv8i1_imm:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a1, zero, e8, m1, ta, ma
+; CHECK-NEXT:    vmv.v.i v8, 0
+; CHECK-NEXT:    vmerge.vim v8, v8, 1, v0
+; CHECK-NEXT:    vmv.s.x v9, a0
+; CHECK-NEXT:    vsetivli zero, 4, e8, m1, tu, ma
+; CHECK-NEXT:    vslideup.vi v8, v9, 3
+; CHECK-NEXT:    vsetvli a0, zero, e8, m1, ta, ma
+; CHECK-NEXT:    vand.vi v8, v8, 1
+; CHECK-NEXT:    vmsne.vi v0, v8, 0
+; CHECK-NEXT:    ret
+  %r = insertelement <vscale x 8 x i1> %v, i1 %elt, i32 3
+  ret <vscale x 8 x i1> %r
+}
+
+define <vscale x 8 x i1> @insertelt_nxv8i1_idx(<vscale x 8 x i1> %v, i1 %elt, i32 %idx) {
+; RV32-LABEL: insertelt_nxv8i1_idx:
+; RV32:       # %bb.0:
+; RV32-NEXT:    vsetvli a2, zero, e8, m1, ta, ma
+; RV32-NEXT:    vmv.v.i v8, 0
+; RV32-NEXT:    vmerge.vim v8, v8, 1, v0
+; RV32-NEXT:    vmv.s.x v9, a0
+; RV32-NEXT:    addi a0, a1, 1
+; RV32-NEXT:    vsetvli zero, a0, e8, m1, tu, ma
+; RV32-NEXT:    vslideup.vx v8, v9, a1
+; RV32-NEXT:    vsetvli a0, zero, e8, m1, ta, ma
+; RV32-NEXT:    vand.vi v8, v8, 1
+; RV32-NEXT:    vmsne.vi v0, v8, 0
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: insertelt_nxv8i1_idx:
+; RV64:       # %bb.0:
+; RV64-NEXT:    vsetvli a2, zero, e8, m1, ta, ma
+; RV64-NEXT:    vmv.v.i v8, 0
+; RV64-NEXT:    vmerge.vim v8, v8, 1, v0
+; RV64-NEXT:    vmv.s.x v9, a0
+; RV64-NEXT:    slli a1, a1, 32
+; RV64-NEXT:    srli a1, a1, 32
+; RV64-NEXT:    addi a0, a1, 1
+; RV64-NEXT:    vsetvli zero, a0, e8, m1, tu, ma
+; RV64-NEXT:    vslideup.vx v8, v9, a1
+; RV64-NEXT:    vsetvli a0, zero, e8, m1, ta, ma
+; RV64-NEXT:    vand.vi v8, v8, 1
+; RV64-NEXT:    vmsne.vi v0, v8, 0
+; RV64-NEXT:    ret
+  %r = insertelement <vscale x 8 x i1> %v, i1 %elt, i32 %idx
+  ret <vscale x 8 x i1> %r
+}
+
+define <vscale x 1 x i1> @insertelt_nxv1i1_imm(<vscale x 1 x i1> %v, i1 %elt) {
+; CHECK-LABEL: insertelt_nxv1i1_imm:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a1, zero, e8, mf8, ta, ma
+; CHECK-NEXT:    vmv.v.i v8, 0
+; CHECK-NEXT:    vmerge.vim v8, v8, 1, v0
+; CHECK-NEXT:    vmv.s.x v9, a0
+; CHECK-NEXT:    vsetivli zero, 2, e8, mf8, tu, ma
+; CHECK-NEXT:    vslideup.vi v8, v9, 1
+; CHECK-NEXT:    vsetvli a0, zero, e8, mf8, ta, ma
+; CHECK-NEXT:    vand.vi v8, v8, 1
+; CHECK-NEXT:    vmsne.vi v0, v8, 0
+; CHECK-NEXT:    ret
+  %r = insertelement <vscale x 1 x i1> %v, i1 %elt, i32 1
+  ret <vscale x 1 x i1> %r
+}
+
+define <vscale x 64 x i1> @insertelt_nxv64i1_imm(<vscale x 64 x i1> %v, i1 %elt) {
+; CHECK-LABEL: insertelt_nxv64i1_imm:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a1, zero, e8, m8, ta, ma
+; CHECK-NEXT:    vmv.v.i v8, 0
+; CHECK-NEXT:    vmerge.vim v8, v8, 1, v0
+; CHECK-NEXT:    vmv.s.x v16, a0
+; CHECK-NEXT:    vsetivli zero, 4, e8, m1, tu, ma
+; CHECK-NEXT:    vslideup.vi v8, v16, 3
+; CHECK-NEXT:    vsetvli a0, zero, e8, m8, ta, ma
+; CHECK-NEXT:    vand.vi v8, v8, 1
+; CHECK-NEXT:    vmsne.vi v0, v8, 0
+; CHECK-NEXT:    ret
+  %r = insertelement <vscale x 64 x i1> %v, i1 %elt, i32 3
+  ret <vscale x 64 x i1> %r
+}
+
+define <vscale x 1 x i64> @insertelt_nxv1i64_0(<vscale x 1 x i64> %v, i64 %elt) {
+; RV32-LABEL: insertelt_nxv1i64_0:
+; RV32:       # %bb.0:
+; RV32-NEXT:    vsetivli zero, 2, e32, m1, tu, ma
+; RV32-NEXT:    vslide1down.vx v8, v8, a0
+; RV32-NEXT:    vslide1down.vx v8, v8, a1
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: insertelt_nxv1i64_0:
+; RV64:       # %bb.0:
+; RV64-NEXT:    vsetvli a1, zero, e64, m1, tu, ma
+; RV64-NEXT:    vmv.s.x v8, a0
+; RV64-NEXT:    ret
+  %r = insertelement <vscale x 1 x i64> %v, i64 %elt, i32 0
+  ret <vscale x 1 x i64> %r
+}
+
+define <vscale x 1 x i64> @insertelt_nxv1i64_imm(<vscale x 1 x i64> %v, i64 %elt) {
+; RV32-LABEL: insertelt_nxv1i64_imm:
+; RV32:       # %bb.0:
+; RV32-NEXT:    vsetivli zero, 2, e32, m1, ta, ma
+; RV32-NEXT:    vslide1down.vx v9, v8, a0
+; RV32-NEXT:    vslide1down.vx v9, v9, a1
+; RV32-NEXT:    vsetivli zero, 2, e64, m1, tu, ma
+; RV32-NEXT:    vslideup.vi v8, v9, 1
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: insertelt_nxv1i64_imm:
+; RV64:       # %bb.0:
+; RV64-NEXT:    vsetivli zero, 2, e64, m1, tu, ma
+; RV64-NEXT:    vmv.s.x v9, a0
+; RV64-NEXT:    vslideup.vi v8, v9, 1
+; RV64-NEXT:    ret
+  %r = insertelement <vscale x 1 x i64> %v, i64 %elt, i32 1
+  ret <vscale x 1 x i64> %r
+}
+
+define <vscale x 1 x i64> @insertelt_nxv1i64_idx(<vscale x 1 x i64> %v, i64 %elt, i32 %idx) {
+; RV32-LABEL: insertelt_nxv1i64_idx:
+; RV32:       # %bb.0:
+; RV32-NEXT:    vsetivli zero, 2, e32, m1, ta, ma
+; RV32-NEXT:    vslide1down.vx v9, v8, a0
+; RV32-NEXT:    vslide1down.vx v9, v9, a1
+; RV32-NEXT:    addi a0, a2, 1
+; RV32-NEXT:    vsetvli zero, a0, e64, m1, tu, ma
+; RV32-NEXT:    vslideup.vx v8, v9, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: insertelt_nxv1i64_idx:
+; RV64:       # %bb.0:
+; RV64-NEXT:    vsetvli a2, zero, e64, m1, ta, ma
+; RV64-NEXT:    vmv.s.x v9, a0
+; RV64-NEXT:    slli a1, a1, 32
+; RV64-NEXT:    srli a1, a1, 32
+; RV64-NEXT:    addi a0, a1, 1
+; RV64-NEXT:    vsetvli zero, a0, e64, m1, tu, ma
+; RV64-NEXT:    vslideup.vx v8, v9, a1
+; RV64-NEXT:    ret
+  %r = insertelement <vscale x 1 x i64> %v, i64 %elt, i32 %idx
+  ret <vscale x 1 x i64> %r
+}
+
+define <vscale x 8 x i64> @insertelt_nxv8i64_imm(<vscale x 8 x i64> %v, i64 %elt) {
+; RV32-LABEL: insertelt_nxv8i64_imm:
+; RV32:       # %bb.0:
+; RV32-NEXT:    vsetivli zero, 2, e32, m4, ta, ma
+; RV32-NEXT:    vslide1down.vx v16, v8, a0
+; RV32-NEXT:    vslide1down.vx v16, v16, a1
+; RV32-NEXT:    vsetivli zero, 6, e64, m4, tu, ma
+; RV32-NEXT:    vslideup.vi v8, v16, 5
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: insertelt_nxv8i64_imm:
+; RV64:       # %bb.0:
+; RV64-NEXT:    vsetivli zero, 6, e64, m4, tu, ma
+; RV64-NEXT:    vmv.s.x v16, a0
+; RV64-NEXT:    vslideup.vi v8, v16, 5
+; RV64-NEXT:    ret
+  %r = insertelement <vscale x 8 x i64> %v, i64 %elt, i32 5
+  ret <vscale x 8 x i64> %r
+}
+
+define <vscale x 8 x i64> @insertelt_nxv8i64_idx(<vscale x 8 x i64> %v, i64 %elt, i32 %idx) {
+; RV32-LABEL: insertelt_nxv8i64_idx:
+; RV32:       # %bb.0:
+; RV32-NEXT:    vsetivli zero, 2, e32, m8, ta, ma
+; RV32-NEXT:    vslide1down.vx v16, v8, a0
+; RV32-NEXT:    vslide1down.vx v16, v16, a1
+; RV32-NEXT:    addi a0, a2, 1
+; RV32-NEXT:    vsetvli zero, a0, e64, m8, tu, ma
+; RV32-NEXT:    vslideup.vx v8, v16, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: insertelt_nxv8i64_idx:
+; RV64:       # %bb.0:
+; RV64-NEXT:    vsetvli a2, zero, e64, m1, ta, ma
+; RV64-NEXT:    vmv.s.x v16, a0
+; RV64-NEXT:    slli a1, a1, 32
+; RV64-NEXT:    srli a1, a1, 32
+; RV64-NEXT:    addi a0, a1, 1
+; RV64-NEXT:    vsetvli zero, a0, e64, m8, tu, ma
+; RV64-NEXT:    vslideup.vx v8, v16, a1
+; RV64-NEXT:    ret
+  %r = insertelement <vscale x 8 x i64> %v, i64 %elt, i32 %idx
+  ret <vscale x 8 x i64> %r
+}

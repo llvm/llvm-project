@@ -22,6 +22,7 @@
 #include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SmallBitVector.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/Twine.h"
 #include "llvm/Analysis/MemoryLocation.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/IR/Intrinsics.h"
@@ -42,6 +43,7 @@ class Constant;
 class DataLayout;
 class DebugLoc;
 class DominatorTree;
+class Function;
 class InsertElementInst;
 class Instruction;
 class IRBuilderBase;
@@ -643,6 +645,11 @@ SmallVector<SiblingLoopRegions> collectSiblingLoopRegions(const LoopInfo &LI,
 bool areTwoInsertFromSameBuildVector(
     InsertElementInst *VU, InsertElementInst *V,
     function_ref<Value *(InsertElementInst *)> GetBaseOperand);
+
+/// Emits a freeze of \p V right after its definition, or at the entry block of
+/// \p F for non-instructions, preserving \p Builder's insert point.
+Value *createFreezeAfterDef(IRBuilderBase &Builder, Value *V, Function &F,
+                            const Twine &Name = "");
 
 } // namespace llvm::slpvectorizer
 

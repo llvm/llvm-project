@@ -430,6 +430,9 @@ MemoryLocation MemoryLocation::getForArgument(const CallBase *Call,
     case LibFunc_modf:
     case LibFunc_modff:
       assert(ArgIdx != 0 && "Invalid argument index for sincos/modf");
+      if (Call->isPassPointeeByValueArgument(ArgIdx) ||
+          Call->paramHasAttr(ArgIdx, Attribute::ByRef))
+        return MemoryLocation::getBeforeOrAfter(Arg, AATags);
       // Each pointer argument receives one value of the first argument type.
       return MemoryLocation(
           Arg,

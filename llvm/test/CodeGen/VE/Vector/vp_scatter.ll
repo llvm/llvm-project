@@ -11,7 +11,7 @@ define fastcc void @vp_mscatter_v256i64(<256 x i64> %V, <256 x ptr> %P, <256 x i
 ; CHECK-NEXT:    lvl %s0
 ; CHECK-NEXT:    vsc %v0, %v1, 0, 0, %vm1
 ; CHECK-NEXT:    b.l.t (, %s10)
-  call void @llvm.vp.scatter.v256i64.v256p0(<256 x i64> %V, <256 x ptr> %P, <256 x i1> %M, i32 %avl)
+  call void @llvm.vp.scatter.v256i64.v256p0(<256 x i64> %V, <256 x ptr> align 8 %P, <256 x i1> %M, i32 %avl)
   ret void
 }
 
@@ -25,7 +25,7 @@ define fastcc void @vp_mscatter_v256f64(<256 x double> %V, <256 x ptr> %P, <256 
 ; CHECK-NEXT:    lvl %s0
 ; CHECK-NEXT:    vsc %v0, %v1, 0, 0, %vm1
 ; CHECK-NEXT:    b.l.t (, %s10)
-  call void @llvm.vp.scatter.v256f64.v256p0(<256 x double> %V, <256 x ptr> %P, <256 x i1> %M, i32 %avl)
+  call void @llvm.vp.scatter.v256f64.v256p0(<256 x double> %V, <256 x ptr> align 8 %P, <256 x i1> %M, i32 %avl)
   ret void
 }
 
@@ -39,7 +39,7 @@ define fastcc void @vp_mscatter_v256f32(<256 x float> %V, <256 x ptr> %P, <256 x
 ; CHECK-NEXT:    lvl %s0
 ; CHECK-NEXT:    vscu %v0, %v1, 0, 0, %vm1
 ; CHECK-NEXT:    b.l.t (, %s10)
-  call void @llvm.vp.scatter.v256f32.v256p0(<256 x float> %V, <256 x ptr> %P, <256 x i1> %M, i32 %avl)
+  call void @llvm.vp.scatter.v256f32.v256p0(<256 x float> %V, <256 x ptr> align 4 %P, <256 x i1> %M, i32 %avl)
   ret void
 }
 
@@ -53,7 +53,7 @@ define fastcc void @vp_mscatter_v256i32(<256 x i32> %V, <256 x ptr> %P, <256 x i
 ; CHECK-NEXT:    lvl %s0
 ; CHECK-NEXT:    vscl %v0, %v1, 0, 0, %vm1
 ; CHECK-NEXT:    b.l.t (, %s10)
-  call void @llvm.vp.scatter.v256i32.v256p0(<256 x i32> %V, <256 x ptr> %P, <256 x i1> %M, i32 %avl)
+  call void @llvm.vp.scatter.v256i32.v256p0(<256 x i32> %V, <256 x ptr> align 4 %P, <256 x i1> %M, i32 %avl)
   ret void
 }
 

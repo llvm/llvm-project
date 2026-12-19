@@ -59,8 +59,8 @@ struct CachedFileContents {
 /// - filesystem error.
 ///
 /// Single instance of this class can be shared across different filenames (e.g.
-/// a regular file and a symlink). For this reason the status filename is empty
-/// and is only materialized by \c EntryRef that knows the requested filename.
+/// a regular file and a symlink). For this reason the cached status filename is
+/// empty, and \c getStatus() takes the filename the caller looked it up with.
 class CachedFileSystemEntry {
 public:
   /// Creates an entry without contents: either a filesystem error or
@@ -71,9 +71,11 @@ public:
   }
 
   /// Creates an entry representing a file with contents.
-  CachedFileSystemEntry(llvm::ErrorOr<llvm::vfs::Status> Stat,
-                        CachedFileContents *Contents)
-      : MaybeStat(std::move(Stat)), Contents(std::move(Contents)) {
+  CachedFileSystemEntry(llvm::vfs::Status Stat, CachedFileContents *Contents)
+      : MaybeStat(std::move(Stat)), Contents(Contents) {
+    assert(Contents && "file entry without contents");
+    assert(MaybeStat->getSize() == Contents->Original->getBufferSize() &&
+           "status size must match contents size");
     clearStatName();
   }
 
@@ -108,8 +110,14 @@ public:
   /// \returns The error.
   std::error_code getError() const { return MaybeStat.getError(); }
 
-  /// \returns The entry status with empty filename.
-  llvm::vfs::Status getStatus() const {
+  /// \returns The entry status, named \p Filename.
+  llvm::vfs::Status getStatus(StringRef Filename) const {
+    return llvm::vfs::Status::copyWithNewName(getNamelessStatus(), Filename);
+  }
+
+  /// \returns The entry status as it was cached: with an empty filename. Prefer
+  /// \c getStatus().
+  const llvm::vfs::Status &getNamelessStatus() const {
     assert(!isError() && "error");
     assert(MaybeStat->getName().empty() && "stat name must be empty");
     return *MaybeStat;
@@ -135,7 +143,7 @@ private:
   }
 
   /// Either the filesystem error or status of the entry.
-  /// The filename is empty and only materialized by \c EntryRef.
+  /// The filename is empty and only materialized by \c getStatus().
   llvm::ErrorOr<llvm::vfs::Status> MaybeStat;
 
   /// Non-owning pointer to the file contents.
@@ -265,50 +273,6 @@ private:
   unsigned NumShards;
 };
 
-/// Reference to a CachedFileSystemEntry.
-/// If the underlying entry is an opened file, this wrapper returns the file
-/// contents and the scanned preprocessor directives.
-///
-/// Doesn't own the filename, so it must not outlive the string passed to
-/// \c DependencyScanningWorkerFilesystem::getOrCreateFileSystemEntry().
-class EntryRef {
-  /// The filename used to access this entry.
-  StringRef Filename;
-
-  /// The underlying cached entry.
-  const CachedFileSystemEntry &Entry;
-
-  friend class DependencyScanningWorkerFilesystem;
-
-public:
-  EntryRef(StringRef Name, const CachedFileSystemEntry &Entry)
-      : Filename(Name), Entry(Entry) {}
-
-  llvm::vfs::Status getStatus() const {
-    llvm::vfs::Status Stat = Entry.getStatus();
-    if (!Stat.isDirectory())
-      Stat = llvm::vfs::Status::copyWithNewSize(Stat, getContents().size());
-    return llvm::vfs::Status::copyWithNewName(Stat, Filename);
-  }
-
-  bool isError() const { return Entry.isError(); }
-  bool isDirectory() const { return Entry.isDirectory(); }
-
-  /// If the cached entry represents an error, promotes it into `ErrorOr`.
-  llvm::ErrorOr<EntryRef> unwrapError() const {
-    if (isError())
-      return Entry.getError();
-    return *this;
-  }
-
-  StringRef getContents() const { return Entry.getOriginalContents(); }
-
-  std::optional<ArrayRef<dependency_directives_scan::Directive>>
-  getDirectiveTokens() const {
-    return Entry.getDirectiveTokens();
-  }
-};
-
 /// A virtual file system optimized for the dependency discovery.
 ///
 /// It is primarily designed to work with source files whose contents was
@@ -342,17 +306,14 @@ public:
   ///
   /// Attempts to use the local and shared caches first, then falls back to
   /// using the underlying filesystem.
-  ///
-  /// The returned \c EntryRef refers to \p Filename without copying it, so the
-  /// caller must keep the underlying string alive for as long as the
-  /// \c EntryRef is in use.
-  llvm::ErrorOr<EntryRef> getOrCreateFileSystemEntry(StringRef Filename);
+  llvm::ErrorOr<const CachedFileSystemEntry &>
+  getOrCreateFileSystemEntry(StringRef Filename);
 
   /// Ensure the directive tokens are populated for this file entry.
   ///
   /// Returns true if the directive tokens are populated for this file entry,
   /// false if not (i.e. this entry is not a file or its scan fails).
-  bool ensureDirectiveTokensArePopulated(EntryRef Entry);
+  bool ensureDirectiveTokensArePopulated(const CachedFileSystemEntry &Entry);
 
   /// \returns The scanned preprocessor directive tokens of the file that are
   /// used to speed up preprocessing, if available.
@@ -360,7 +321,8 @@ public:
   getDirectiveTokens(const Twine &Path) {
     SmallString<256> OwnedFilename;
     StringRef Filename = Path.toStringRef(OwnedFilename);
-    if (llvm::ErrorOr<EntryRef> Entry = getOrCreateFileSystemEntry(Filename))
+    if (llvm::ErrorOr<const CachedFileSystemEntry &> Entry =
+            getOrCreateFileSystemEntry(Filename))
       if (ensureDirectiveTokensArePopulated(*Entry))
         return Entry->getDirectiveTokens();
     return std::nullopt;

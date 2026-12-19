@@ -36,7 +36,9 @@ class Module {
 
   Module(llvm::Module &LLVMM, Context &Ctx)
       : LLVMM(LLVMM), Ctx(Ctx), LLVMIRBuilder(LLVMM) {
+    LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_PUSH
     LLVMIRBuilder.disableGEPCanonicalization();
+    LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_POP
   }
   friend class Context; // For constructor.
 

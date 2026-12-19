@@ -1,4 +1,4 @@
-// RUN: mlir-opt %s -acc-emit-remarks-data --remarks-filter="(open)?acc.*" 2>&1 | FileCheck %s
+// RUN: mlir-opt %s --pass-pipeline="builtin.module(func.func(acc-emit-remarks-data))" --remarks-filter="(open)?acc.*" 2>&1 | FileCheck %s
 
 // Remarks are emitted in function order, and within a data construct they are
 // ordered by data clause, then by implicitness, then by variable name.

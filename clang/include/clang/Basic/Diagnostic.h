@@ -175,16 +175,19 @@ struct DiagnosticStorage {
 
   /// The values for the various substitution positions that have
   /// string arguments.
-  std::string DiagArgumentsStr[MaxArguments];
+  SmallVector<std::string, 2> DiagArgumentsStr;
 
   /// The list of ranges added to this diagnostic.
-  SmallVector<CharSourceRange, 8> DiagRanges;
+  SmallVector<CharSourceRange, 2> DiagRanges;
 
   /// If valid, provides a hint with some code to insert, remove, or
   /// modify at a particular position.
-  SmallVector<FixItHint, 6> FixItHints;
+  SmallVector<FixItHint, 1> FixItHints;
 
   DiagnosticStorage() = default;
+  DiagnosticStorage(const DiagnosticStorage &);
+  DiagnosticStorage &operator=(const DiagnosticStorage &);
+  ~DiagnosticStorage();
 };
 
 /// An allocator for DiagnosticStorage objects, which uses a small cache to
@@ -206,6 +209,7 @@ public:
 
     DiagnosticStorage *Result = FreeList[--NumFreeListEntries];
     Result->NumDiagArgs = 0;
+    Result->DiagArgumentsStr.clear();
     Result->DiagRanges.clear();
     Result->FixItHints.clear();
     return Result;
@@ -1258,16 +1262,9 @@ public:
     DiagStorage->DiagArgumentsVal[DiagStorage->NumDiagArgs++] = V;
   }
 
-  void AddString(StringRef V) const {
-    if (!DiagStorage)
-      DiagStorage = getStorage();
-
-    assert(DiagStorage->NumDiagArgs < DiagnosticStorage::MaxArguments &&
-           "Too many arguments to diagnostic!");
-    DiagStorage->DiagArgumentsKind[DiagStorage->NumDiagArgs] =
-        DiagnosticsEngine::ak_std_string;
-    DiagStorage->DiagArgumentsStr[DiagStorage->NumDiagArgs++] = std::string(V);
-  }
+  void AddString(StringRef V) const;
+  void AddString(std::string &&V) const;
+  void AddString(const char *V) const { AddString(StringRef(V)); }
 
   void AddSourceRange(const CharSourceRange &R) const {
     if (!DiagStorage)
@@ -1469,6 +1466,12 @@ inline const StreamingDiagnostic &operator<<(const StreamingDiagnostic &DB,
 inline const StreamingDiagnostic &operator<<(const StreamingDiagnostic &DB,
                                              const std::string &S) {
   DB.AddString(S);
+  return DB;
+}
+
+inline const StreamingDiagnostic &operator<<(const StreamingDiagnostic &DB,
+                                             std::string &&S) {
+  DB.AddString(std::move(S));
   return DB;
 }
 
@@ -1721,7 +1724,7 @@ public:
   const std::string &getArgStdStr(unsigned Idx) const {
     assert(getArgKind(Idx) == DiagnosticsEngine::ak_std_string &&
            "invalid argument accessor!");
-    return DiagStorage.DiagArgumentsStr[Idx];
+    return DiagStorage.DiagArgumentsStr[DiagStorage.DiagArgumentsVal[Idx]];
   }
 
   /// Return the specified C string argument.

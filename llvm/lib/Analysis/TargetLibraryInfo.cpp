@@ -12,6 +12,7 @@
 
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/Sequence.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/StringTable.h"
 #include "llvm/IR/Module.h"
@@ -1041,10 +1042,24 @@ LibFunc TargetLibraryInfoImpl::getLibFunc(StringRef funcName) const {
   return NotLibFunc;
 }
 
+// Return the address space of data pointers in the C library ABI of M's target.
+static unsigned getLibCallAddressSpace(const Module &M) {
+  const Triple &T = M.getTargetTriple();
+  if (T.isRISCV()) {
+    StringRef ABIName = M.getTargetABIFromMD();
+    // CHERI purecap uses the capability address space here. The globals,
+    // alloca and program address spaces are all set to it, so query one.
+    if (ABIName.starts_with("il32pc64") || ABIName.starts_with("l64pc128") ||
+        ABIName.starts_with("cheriot"))
+      return M.getDataLayout().getDefaultGlobalsAddressSpace();
+  }
+  return 0;
+}
+
 // Return true if ArgTy matches Ty.
 
 static bool matchType(FuncArgTypeID ArgTy, const Type *Ty, unsigned IntBits,
-                      unsigned SizeTBits) {
+                      unsigned SizeTBits, const Module &M) {
   switch (ArgTy) {
   case Void:
     return Ty->isVoidTy();
@@ -1080,7 +1095,11 @@ static bool matchType(FuncArgTypeID ArgTy, const Type *Ty, unsigned IntBits,
   case Floating:
     return Ty->isFloatingPointTy();
   case Ptr:
-    return Ty->isPointerTy();
+    return Ty->isPointerTy() &&
+           Ty->getPointerAddressSpace() == getLibCallAddressSpace(M);
+  case FuncPtr:
+    return Ty->isPointerTy() && Ty->getPointerAddressSpace() ==
+                                    M.getDataLayout().getProgramAddressSpace();
   case Struct:
     return Ty->isStructTy();
   default:
@@ -1127,7 +1146,7 @@ static bool isValidProtoForSizeReturningNew(const FunctionType &FTy, LibFunc F,
   }
 
   auto &Context = M.getContext();
-  PointerType *PtrTy = PointerType::get(Context, 0);
+  PointerType *PtrTy = PointerType::get(Context, getLibCallAddressSpace(M));
   Type *SizeTTy = Type::getIntNTy(Context, SizeTSizeBits);
   Type *RetTy = FTy.getReturnType();
   // Return type struct __sized_ptr_t { void*, size_t } is lowered to
@@ -1228,7 +1247,7 @@ bool TargetLibraryInfoImpl::isValidProtoForLibFunc(const FunctionType &FTy,
       if (Ty != LastTy)
         return false;
     } else {
-      if (!Ty || !matchType(TyID, Ty, IntBits, SizeTBits))
+      if (!Ty || !matchType(TyID, Ty, IntBits, SizeTBits, M))
         return false;
       LastTy = Ty;
     }
@@ -1532,7 +1551,7 @@ TargetLibraryInfo::getScalarizedMappingInfo(const CallBase &CB) const {
     return nullptr;
   const Function *Callee = CB.getCalledFunction();
   if (!Callee || Callee->isIntrinsic() || Callee->hasLocalLinkage() ||
-      CB.isNoBuiltin() || CB.getCallingConv() != Callee->getCallingConv())
+      CB.getCallingConv() != Callee->getCallingConv() || CB.isNoBuiltin())
     return nullptr;
   StringRef F = sanitizeFunctionName(Callee->getName());
   if (F.empty())
@@ -1551,6 +1570,18 @@ TargetLibraryInfo::getScalarizedMappingInfo(const CallBase &CB) const {
     return isa<FixedVectorType>(Ty) || VectorType::isValidElementType(Ty);
   });
   if (!ValidReturnTy || !ValidParamTys)
+    return nullptr;
+  // ABI-altering parameter attributes change the call convention and memory
+  // semantics of the vector function.
+  if (any_of(seq<unsigned>(FTy->getNumParams()), [&](unsigned Idx) {
+        return CB.isPassPointeeByValueArgument(Idx) ||
+               CB.paramHasAttr(Idx, Attribute::ByRef) ||
+               CB.paramHasAttr(Idx, Attribute::StructRet) ||
+               CB.paramHasAttr(Idx, Attribute::Nest) ||
+               CB.paramHasAttr(Idx, Attribute::SwiftSelf) ||
+               CB.paramHasAttr(Idx, Attribute::SwiftError) ||
+               CB.paramHasAttr(Idx, Attribute::SwiftAsync);
+      }))
     return nullptr;
   // The scalarized call must match the prototypes of all the library functions,
   // mapped to the vector function. Only they validate the types of the call.

@@ -1,4 +1,4 @@
-// RUN: mlir-opt %s -split-input-file -verify-diagnostics -tosa-attach-target="specification_version=1.1.draft profiles=pro_int,pro_fp extensions=int16,int4,bf16,fp8e4m3,fp8e5m2,fft,variable,controlflow,doubleround,inexactround,mxfp,int64,mxfp_conv,shape,mx_common,mx_fp4e2m1,mx_fp6e2m3,mx_fp6e3m2,mx_fp8e4m3,mx_fp8e5m2,mx_int8" -tosa-validate="strict-op-spec-alignment" | FileCheck %s
+// RUN: mlir-opt %s -split-input-file -verify-diagnostics -tosa-attach-target="specification_version=1.1.draft profiles=pro_int,pro_fp extensions=int16,int4,bf16,fp8e4m3,fp8e5m2,fft,variable,controlflow,doubleround,inexactround,mxfp,int64,mxfp_conv,shape,mx_common,mx_fp4e2m1,mx_fp6e2m3,mx_fp6e3m2,mx_fp8e4m3,mx_fp8e5m2,mx_int8,argmin" -tosa-validate="strict-op-spec-alignment" | FileCheck %s
 
 // -----
 
@@ -199,6 +199,30 @@ func.func @test_matmul_t_block_scaled_fp6e2m3(%arg0: tensor<4x8x32xf6E2M3FN>, %a
 // CHECK-LABEL: test_argmax_int64
 func.func @test_argmax_int64(%arg0: tensor<1x13x13x5xf32>) -> tensor<1x13x13xi64> {
   %0 = tosa.argmax %arg0 axis(3) : (tensor<1x13x13x5xf32>) -> tensor<1x13x13xi64>
+  return %0 : tensor<1x13x13xi64>
+}
+
+// -----
+
+// CHECK-LABEL: test_argmin_i8_i32
+func.func @test_argmin_i8_i32(%arg0: tensor<1x13x13x5xi8>) -> tensor<1x13x13xi32> {
+  %0 = tosa.argmin %arg0 axis(3) : (tensor<1x13x13x5xi8>) -> tensor<1x13x13xi32>
+  return %0 : tensor<1x13x13xi32>
+}
+
+// -----
+
+// CHECK-LABEL: test_argmin_fp32_i32
+func.func @test_argmin_fp32_i32(%arg0: tensor<1x13x13x5xf32>) -> tensor<1x13x13xi32> {
+  %0 = tosa.argmin %arg0 axis(3) : (tensor<1x13x13x5xf32>) -> tensor<1x13x13xi32>
+  return %0 : tensor<1x13x13xi32>
+}
+
+// -----
+
+// CHECK-LABEL: test_argmin_i8_i64
+func.func @test_argmin_i8_i64(%arg0: tensor<1x13x13x5xi8>) -> tensor<1x13x13xi64> {
+  %0 = tosa.argmin %arg0 axis(3) : (tensor<1x13x13x5xi8>) -> tensor<1x13x13xi64>
   return %0 : tensor<1x13x13xi64>
 }
 

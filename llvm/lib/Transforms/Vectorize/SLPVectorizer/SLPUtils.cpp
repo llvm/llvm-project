@@ -203,7 +203,8 @@ Intrinsic::ID isEquivalentIntrinsicID(Intrinsic::ID LHS, Intrinsic::ID RHS) {
 
 bool isVectorizableArgMemCall(const CallInst *CI, const TargetLibraryInfo &TLI,
                               bool ReVec) {
-  return !isa<IntrinsicInst>(CI) && CI->onlyAccessesArgMemory() &&
+  return !isa<IntrinsicInst>(CI) && !CI->isMustTailCall() &&
+         CI->onlyAccessesArgMemory() &&
          (CI->hasFnAttr(VFABI::MappingsAttrName) ||
           (ReVec && TLI.getScalarizedMappingInfo(*CI)));
 }
@@ -242,11 +243,11 @@ static bool isLinearVariant(const VFInfo &Info, ArrayRef<Value *> VL,
     if (!SE.isSCEVable(Lane0Arg->getType()))
       return false;
     const SCEV *Lane0SCEV = SE.getSCEV(Lane0Arg);
+    int64_t Step = static_cast<int64_t>(LaneVF) * P.LinearStepOrPos;
     for (auto [Lane, V] : drop_begin(enumerate(VL))) {
       std::optional<APInt> Diff = SE.computeConstantDifference(
           SE.getSCEV(cast<CallInst>(V)->getArgOperand(P.ParamPos)), Lane0SCEV);
-      if (!Diff || Diff->trySExtValue() !=
-                       static_cast<int64_t>(Lane) * LaneVF * P.LinearStepOrPos)
+      if (!Diff || Diff->trySExtValue() != static_cast<int64_t>(Lane) * Step)
         return false;
     }
   }
@@ -296,40 +297,46 @@ std::optional<VFInfo> getCallVectorVariant(const CallInst *CI, unsigned VF,
   if (const VecDesc *VD = TLI.getScalarizedMappingInfo(*CI)) {
     HasScalarizedMapping = true;
     LaneVF = VD->getVectorizationFactor().getFixedValue();
+    if (VF <= LaneVF || VF % LaneVF != 0)
+      return std::nullopt;
     const VecDesc *WideVD =
-        VF > LaneVF && VF % LaneVF == 0
-            ? TLI.getVectorMappingInfo(VD->getScalarFnName(), EC,
-                                       /*Masked=*/false)
-            : nullptr;
-    if (WideVD) {
-      FunctionType *ScalarFTy = toScalarizedFunctionTy(CI->getFunctionType());
-      if (std::optional<VFInfo> Info = VFABI::tryDemangleForVFABI(
-              WideVD->getVectorFunctionABIVariantString(), ScalarFTy)) {
-        // The wider vector function, if declared, must be the external function
-        // matching the variant and its calling convention. Its name must not be
-        // taken by another global.
-        const GlobalValue *WideGV =
-            CI->getModule()->getNamedValue(Info->VectorName);
-        const auto *WideF = dyn_cast_if_present<Function>(WideGV);
-        CallingConv::ID WideCC =
-            WideVD->getCallingConv().value_or(CallingConv::C);
-        if (!WideGV ? CI->getCalledFunction()->getCallingConv() == WideCC
-                    : (WideF && !WideF->hasLocalLinkage() &&
-                       WideF->getCallingConv() == WideCC &&
-                       WideF->getFunctionType() ==
-                           VFABI::createFunctionType(*Info, ScalarFTy)))
-          Mappings.push_back(*Info);
-      }
-    }
+        TLI.getVectorMappingInfo(VD->getScalarFnName(), EC, /*Masked=*/false);
+    if (!WideVD)
+      return std::nullopt;
+    FunctionType *ScalarFTy = toScalarizedFunctionTy(CI->getFunctionType());
+    std::optional<VFInfo> Info = VFABI::tryDemangleForVFABI(
+        WideVD->getVectorFunctionABIVariantString(), ScalarFTy);
+    if (!Info)
+      return std::nullopt;
+    // The wider vector function, if declared, must be the external function
+    // matching the variant and its calling convention. Its name must not be
+    // taken by another global.
+    const GlobalValue *WideGV =
+        CI->getModule()->getNamedValue(Info->VectorName);
+    const auto *WideF = dyn_cast_if_present<Function>(WideGV);
+    CallingConv::ID WideCC = WideVD->getCallingConv().value_or(CallingConv::C);
+    if (!WideGV ? CI->getCalledFunction()->getCallingConv() != WideCC
+                : (!WideF || WideF->hasLocalLinkage() ||
+                   WideF->getCallingConv() != WideCC ||
+                   WideF->getFunctionType() !=
+                       VFABI::createFunctionType(*Info, ScalarFTy)))
+      return std::nullopt;
+    Mappings.push_back(*Info);
   } else if (CI->hasFnAttr(VFABI::MappingsAttrName) &&
-             canVectorizeTy(CI->getType()) &&
-             all_of(CI->getFunctionType()->params(),
-                    VectorType::isValidElementType)) {
+             (CI->getType()->isVoidTy() ||
+              isValidElementType(CI->getType(), /*ReVec=*/false)) &&
+             all_of(CI->getFunctionType()->params(), [](Type *Ty) {
+               return VectorType::isValidElementType(Ty) &&
+                      isValidElementType(Ty, /*ReVec=*/false);
+             })) {
     // The vector variants are defined for the scalar functions of the
     // vectorizable types only.
     Mappings = VFDatabase::getMappings(*CI);
   }
-  if (Mappings.empty())
+  if (Mappings.empty() || any_of(VL, [](Value *V) {
+        auto *Call = dyn_cast<CallInst>(V);
+        return Call && Call->isNoBuiltin();
+      }))
     return std::nullopt;
   auto IsValidMapping = [&](const VFInfo &Info) {
     return HasScalarizedMapping || hasMatchingVectorDecl(Info, CI);
@@ -359,12 +366,17 @@ std::optional<VFInfo> getCallVectorVariant(const CallInst *CI, unsigned VF,
     return *It;
   // The non-power-of-2 lanes of the calls without memory accesses are padded
   // up to the narrowest wider variant with all the arguments vectorized. The
-  // padded lanes repeat a lane, so none of the calls may access memory.
+  // padded lanes repeat a lane, so none of the calls may access memory or be
+  // non-duplicable.
+  auto CanPadCall = [](const CallInst *Call) {
+    return Call->doesNotAccessMemory() && !Call->cannotDuplicate() &&
+           !Call->isConvergent();
+  };
   if (!HasScalarizedMapping && !has_single_bit(VF) &&
-      !CI->getType()->isStructTy() && CI->doesNotAccessMemory() &&
-      all_of(VL, [](Value *V) {
+      !CI->getType()->isStructTy() && CanPadCall(CI) &&
+      all_of(VL, [&](Value *V) {
         auto *Call = dyn_cast<CallInst>(V);
-        return !Call || Call->doesNotAccessMemory();
+        return !Call || CanPadCall(Call);
       })) {
     if (const VFInfo *Padded = getPaddedVariant(Mappings, CI, VF))
       return *Padded;
@@ -2155,6 +2167,16 @@ bool areTwoInsertFromSameBuildVector(
     }
   } while (!IsReusedIdx && (IE1 || IE2));
   return false;
+}
+
+Value *createFreezeAfterDef(IRBuilderBase &Builder, Value *V, Function &F,
+                            const Twine &Name) {
+  IRBuilderBase::InsertPointGuard Guard(Builder);
+  if (auto *I = dyn_cast<Instruction>(V))
+    Builder.SetInsertPoint(*I->getInsertionPointAfterDef());
+  else
+    Builder.SetInsertPoint(F.getEntryBlock().getFirstInsertionPt());
+  return Builder.CreateFreeze(V, Name);
 }
 
 } // namespace llvm::slpvectorizer

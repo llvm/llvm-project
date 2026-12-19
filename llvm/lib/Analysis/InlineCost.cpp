@@ -2822,7 +2822,8 @@ InlineResult CallAnalyzer::analyze() {
   // Check if the caller function is recursive itself.
   for (User *U : Caller->users()) {
     CallBase *Call = dyn_cast<CallBase>(U);
-    if (Call && Call->getFunction() == Caller) {
+    if (Call && !isa<IntrinsicInst>(Call) && Call->getFunction() == Caller &&
+        Call->getCalledFunction() == Caller) {
       IsCallerRecursive = true;
       break;
     }
@@ -2980,6 +2981,12 @@ void InlineCostCallAnalyzer::print(raw_ostream &OS) {
 LLVM_DUMP_METHOD void InlineCostCallAnalyzer::dump() { print(dbgs()); }
 #endif
 
+/// Test that two functions have matching output sections.
+static bool functionsHaveMatchingOutputSections(Function *F1, Function *F2) {
+  return F1->getFnAttribute("linker_output_section") ==
+         F2->getFnAttribute("linker_output_section");
+}
+
 /// Test that there are no attribute conflicts between Caller and Callee
 ///        that prevent inlining.
 static bool functionsHaveCompatibleAttributes(
@@ -3123,6 +3130,12 @@ std::optional<InlineResult> llvm::getAttributeBasedInliningDecision(
       return InlineResult::success();
     return InlineResult::failure(IsViable.getFailureReason());
   }
+
+  // With a linker script, only inline functions into call sites within the same
+  // output section (unless callee has always-inline attribute).
+  if (Opts.inline_only_within_section &&
+      !functionsHaveMatchingOutputSections(Call.getCaller(), Callee))
+    return InlineResult::failure("caller and callee in different sections");
 
   // Never inline functions with conflicting attributes (unless callee has
   // always-inline attribute).

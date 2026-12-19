@@ -686,9 +686,9 @@ getVectorCallCosts(CallInst *CI, Type *VecTy, const TargetTransformInfo &TTI,
   // The demoted calls and the intrinsics with scalar operands are vectorized
   // as intrinsics, not as vector function calls.
   std::optional<VFInfo> Variant;
-  if ((!CI->getType()->isIntOrIntVectorTy() ||
-       VecTy->getScalarType() == CI->getType()->getScalarType()) &&
-      (ID == Intrinsic::not_intrinsic ||
+  if (ID == Intrinsic::not_intrinsic ||
+      ((!CI->getType()->isIntOrIntVectorTy() ||
+        VecTy->getScalarType() == CI->getType()->getScalarType()) &&
        none_of(seq<unsigned>(CI->arg_size()), [&](unsigned Idx) {
          return isVectorIntrinsicWithScalarOpAtArg(ID, Idx, &TTI);
        })))

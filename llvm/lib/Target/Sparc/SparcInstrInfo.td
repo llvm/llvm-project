@@ -83,6 +83,16 @@ def HasOSA2011 : Predicate<"Subtarget->isOSA2011()">,
 def HasCrypto : Predicate<"Subtarget->isCrypto()">,
                 AssemblerPredicate<(all_of FeatureCrypto)>;
 
+// HasIMA - This is true when the target processor has the integer multiply-add
+// instructions.
+def HasIMA : Predicate<"Subtarget->hasIMA()">,
+             AssemblerPredicate<(all_of FeatureIMA)>;
+
+// HasFJFMAU - This is true when the target processor has the Fujitsu unfused
+// multiply-add instructions.
+def HasFJFMAU : Predicate<"Subtarget->hasFJFMAU()">,
+                AssemblerPredicate<(all_of FeatureFJFMAU)>;
+
 // HasHardQuad - This is true when the target processor supports quad floating
 // point instructions.
 def HasHardQuad : Predicate<"Subtarget->hasHardQuad()">;
@@ -245,9 +255,47 @@ def imm22Op : Operand<i32> {
   let EncoderMethod = "getImm22OpValue";
 }
 
+// The trap number of Tcc is 7 bits in SPARC V8 and V9, and nonprivileged
+// software is limited to traps 0-127. The UltraSPARC Architecture 2005
+// widened the field to 8 bits, bits 7:0 of the instruction, for privileged
+// and hyperprivileged software, which use traps 128-255 (Linux on sun4v uses
+// ta 0x80 and ta 0xff). Bits 10:8 must be zero.
+//
+// The trap number is the low bits of rs1 plus the immediate, so in the rs1 +
+// imm form the immediate may also be negative: trapnum takes [-128, 255].
+// Without a register, rs1 is %g0 and the immediate is the trap number itself:
+// utrapnum takes [0, 255].
+def TrapNumAsmOperand : AsmOperandClass {
+  let Name = "TrapNum";
+  let RenderMethod = "addImmOperands";
+  let DiagnosticType = "InvalidTrapNum";
+  let DiagnosticString = "trap number must be in the range [-128, 255]";
+}
+
+def UTrapNumAsmOperand : AsmOperandClass {
+  let Name = "UTrapNum";
+  let RenderMethod = "addImmOperands";
+  let DiagnosticType = "InvalidUTrapNum";
+  let DiagnosticString = "trap number must be in the range [0, 255]";
+}
+
 def trapnum : Operand<i32> {
   let OperandType = "OPERAND_IMMEDIATE";
   let EncoderMethod = "getTrapNumOpValue";
+  let ParserMatchClass = TrapNumAsmOperand;
+}
+
+def utrapnum : Operand<i32> {
+  let OperandType = "OPERAND_IMMEDIATE";
+  let EncoderMethod = "getTrapNumOpValue";
+  let ParserMatchClass = UTrapNumAsmOperand;
+  // Print %g0 + imm without the register only when imm can be read back.
+  let MCOperandPredicate = [{
+    int64_t Imm;
+    if (MCOp.evaluateAsConstantImm(Imm))
+      return isUInt<8>(Imm);
+    return MCOp.isExpr();
+  }];
 }
 
 def MEMrr : Operand<iPTR> {
@@ -864,6 +912,13 @@ let Defs = [FSR] in {
 		   "ldx [$addr], %fsr", []>, Requires<[HasV9]>;
     def LDXFSRri : F3_2<3, 0b100001, (outs), (ins (MEMri $rs1, $simm13):$addr),
 		   "ldx [$addr], %fsr", []>, Requires<[HasV9]>;
+  }
+  // Load the entire %fsr.
+  let rd = 3, Predicates = [HasVIS3] in {
+    def LDXEFSRrr : F3_1<3, 0b100001, (outs), (ins (MEMrr $rs1, $rs2):$addr),
+                         "ldx [$addr], %efsr", []>;
+    def LDXEFSRri : F3_2<3, 0b100001, (outs), (ins (MEMri $rs1, $simm13):$addr),
+                         "ldx [$addr], %efsr", []>;
   }
 }
 

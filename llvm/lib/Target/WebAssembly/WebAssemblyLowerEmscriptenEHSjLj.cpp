@@ -925,7 +925,7 @@ bool WebAssemblyLowerEmscriptenEHSjLjImpl::runOnModule(Module &M) {
   // You can't mix Wasm EH with Emscripten SjLj.
   if (EH == ExceptionHandling::Wasm && EnableEmSjLj)
     reportFatalUsageError(
-        "'wasm' exception model is not allowed with -wasm-enable-sjlj");
+        "'wasm' exception model is not allowed with -enable-emscripten-sjlj");
 
   bool Changed = false;
 
