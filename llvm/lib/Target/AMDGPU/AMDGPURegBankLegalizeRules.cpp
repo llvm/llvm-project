@@ -1639,6 +1639,11 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
   addRulesForGOpcs({G_AMDGPU_S_BUFFER_PREFETCH})
       .Any({{}, {{}, {SgprV4S32_ReadFirstLane, Imm, SgprB32_ReadFirstLane}}});
 
+  addRulesForGOpcs({G_AMDGPU_FLAT_PREFETCH}).Any({{}, {{}, {VgprPtr64}}});
+
+  addRulesForGOpcs({G_AMDGPU_S_PREFETCH})
+      .Any({{}, {{}, {SgprB64_ReadFirstLane, SgprB32_ReadFirstLane}}});
+
   Predicate IsDataPF([](const MachineInstr &MI) -> bool {
     // prefetch cache type: 0 == instruction (I$) prefetch, 1 == data prefetch.
     return MI.getOperand(3).getImm() != 0;
@@ -1883,15 +1888,6 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
   addRulesForIOpcs(
       {amdgcn_s_get_named_barrier_state, amdgcn_s_get_barrier_state}, Standard)
       .Uni(S32, {{Sgpr32}, {IntrId, SgprB32_M0}});
-
-  addRulesForIOpcs({amdgcn_flat_prefetch}).Any({{}, {{}, {IntrId, VgprP0}}});
-
-  addRulesForIOpcs({amdgcn_global_prefetch}).Any({{}, {{}, {IntrId, VgprP1}}});
-
-  addRulesForIOpcs({amdgcn_s_prefetch_data, amdgcn_s_prefetch_inst})
-      .Any({{_, Ptr32}, {{}, {}, DeletePrefetch}})
-      .Any({{_, P8}, {{}, {}, DeletePrefetch}})
-      .Any({{}, {{}, {IntrId, SgprB64_ReadFirstLane, SgprB32_ReadFirstLane}}});
 
   addRulesForIOpcs({amdgcn_class})
       .Any({{UniS1, _, S16}, {{UniInVcc}, {IntrId, Vgpr16, Vgpr32}}})

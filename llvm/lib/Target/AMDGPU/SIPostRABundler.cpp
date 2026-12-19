@@ -128,8 +128,9 @@ bool SIPostRABundler::canBundle(const MachineInstr &MI,
                                 const MachineInstr &NextMI) const {
   return isMemoryInst(MI) && MI.mayLoadOrStore() && !NextMI.isBundled() &&
          NextMI.mayLoad() == MI.mayLoad() &&
-         NextMI.mayStore() == MI.mayStore() && hasSameMemFormat(MI, NextMI) &&
-         !isDependentLoad(NextMI);
+         NextMI.mayStore() == MI.mayStore() &&
+         SIInstrInfo::isPrefetch(NextMI) == SIInstrInfo::isPrefetch(MI) &&
+         hasSameMemFormat(MI, NextMI) && !isDependentLoad(NextMI);
 }
 
 bool SIPostRABundlerLegacy::runOnMachineFunction(MachineFunction &MF) {

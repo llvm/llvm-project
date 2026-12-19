@@ -156,3 +156,35 @@ entry:
   %ret = load float, ptr addrspace(1) %ptr, align 4
   ret float %ret
 }
+
+; The given cache policy is kept, even with nontemporal or last-use metadata.
+define amdgpu_ps void @global_prefetch_nontemporal(ptr addrspace(1) %ptr) {
+; GCN-LABEL: global_prefetch_nontemporal:
+; GCN:       ; %bb.0: ; %entry
+; GCN-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
+; GCN-NEXT:    s_mov_b64 s[64:65], 0
+; GCN-NEXT:    v_nop
+; GCN-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GCN-NEXT:    global_prefetch_b8 v[0:1], off th:TH_LOAD_HT scope:SCOPE_DEV
+; GCN-NEXT:    s_endpgm
+entry:
+  tail call void @llvm.amdgcn.global.prefetch(ptr addrspace(1) %ptr, i32 18), !nontemporal !0
+  ret void
+}
+
+define amdgpu_ps void @global_prefetch_last_use(ptr addrspace(1) %ptr) {
+; GCN-LABEL: global_prefetch_last_use:
+; GCN:       ; %bb.0: ; %entry
+; GCN-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
+; GCN-NEXT:    s_mov_b64 s[64:65], 0
+; GCN-NEXT:    v_nop
+; GCN-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GCN-NEXT:    global_prefetch_b8 v[0:1], off th:TH_LOAD_HT scope:SCOPE_DEV
+; GCN-NEXT:    s_endpgm
+entry:
+  tail call void @llvm.amdgcn.global.prefetch(ptr addrspace(1) %ptr, i32 18), !amdgpu.last.use !1
+  ret void
+}
+
+!0 = !{i32 1}
+!1 = !{}

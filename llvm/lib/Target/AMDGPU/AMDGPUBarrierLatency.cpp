@@ -115,8 +115,8 @@ void BarrierLatency::apply(ScheduleDAGInstrs *DAG) {
           continue;
         SUnit *PredSU = PredDep.getSUnit();
         MachineInstr *MI = PredSU->getInstr();
-        // Only consider memory loads
-        if (!MI->mayLoad() || MI->mayStore())
+        // Only consider memory loads. A fence does not wait for a prefetch.
+        if (!MI->mayLoad() || MI->mayStore() || SIInstrInfo::isPrefetch(*MI))
           continue;
 
         addLatencyToEdge(PredDep, SU,
