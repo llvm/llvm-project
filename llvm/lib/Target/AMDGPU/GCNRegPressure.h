@@ -289,13 +289,6 @@ struct GCNBankedVGPRPeaks {
 
   /// Clears the peaks, keeping the limits.
   void clear() { ArchVGPRs = AGPRs = PointUnifiedVGPRs = 0; }
-
-  /// \returns the combined-file pressure of the two peaks. The banks use
-  /// separate ranges of the file, so this is the sum of both peaks, which can
-  /// exceed PointUnifiedVGPRs.
-  unsigned getUnifiedVGPRNum() const {
-    return GCNRegPressure::getBankedUnifiedVGPRNum(ArchVGPRs, AGPRs);
-  }
 };
 
 /// The banked peaks of two pressures compared by GCNRegPressure::less(), and

@@ -143,22 +143,21 @@ struct RegExcess {
     AGPR = std::max(static_cast<int>(RP.getAGPRNum() - ArchVGPRLimit), 0);
   }
 
-  /// Measures the vector register excess from the banked \p Peaks instead.
-  RegExcess(const MachineFunction &MF, const GCNRegPressure &RP,
-            const GCNBankedVGPRPeaks &Peaks, const GCNBankedComparison &Limits)
-      : RegExcess(MF, RP) {
-    unsigned VGPRForSGPRSpills =
-        divideCeil(SGPR, MF.getSubtarget<GCNSubtarget>().getWavefrontSize());
-    VGPR =
-        std::max(static_cast<int>(Peaks.getUnifiedVGPRNum() +
-                                  VGPRForSGPRSpills - Limits.UnifiedVGPRLimit),
-                 0);
-    ArchVGPR = std::max(static_cast<int>(Peaks.ArchVGPRs + VGPRForSGPRSpills -
-                                         Limits.ArchVGPRLimit),
-                        0);
-    AGPR = std::max(static_cast<int>(Peaks.AGPRs - Limits.AGPRLimit), 0);
-  }
 };
+
+/// \returns the combined-file excess of the banked \p Peaks of \p RP, at the
+/// worst single point.
+unsigned getBankedVGPRExcess(const MachineFunction &MF,
+                             const GCNRegPressure &RP,
+                             const GCNBankedVGPRPeaks &Peaks,
+                             const GCNBankedComparison &Limits) {
+  unsigned VGPRForSGPRSpills =
+      divideCeil(RegExcess(MF, RP).SGPR,
+                 MF.getSubtarget<GCNSubtarget>().getWavefrontSize());
+  return std::max(static_cast<int>(Peaks.PointUnifiedVGPRs + VGPRForSGPRSpills -
+                                   Limits.UnifiedVGPRLimit),
+                  0);
+}
 } // namespace
 
 bool GCNRegPressure::less(const MachineFunction &MF, const GCNRegPressure &O,
@@ -187,12 +186,24 @@ bool GCNRegPressure::less(const MachineFunction &MF, const GCNRegPressure &O,
   if (Occ != OtherOcc)
     return Occ > OtherOcc;
 
+  // The allocator can move excess in one bank into free registers of the
+  // other, so only a single point can overflow the combined file. Prefer the
+  // banked pressure with less excess at its worst point, and otherwise compare
+  // the unbanked pressure.
+  if (Banked) {
+    unsigned VGPRExcess =
+        getBankedVGPRExcess(MF, *this, Banked->Peaks, *Banked);
+    unsigned OtherVGPRExcess =
+        getBankedVGPRExcess(MF, O, Banked->OtherPeaks, *Banked);
+    if (VGPRExcess != OtherVGPRExcess)
+      return VGPRExcess < OtherVGPRExcess;
+    return less(MF, O, MaxOccupancy);
+  }
+
   unsigned MaxVGPRs = ST.getMaxNumVGPRs(MF);
 
-  RegExcess Excess = Banked ? RegExcess(MF, *this, Banked->Peaks, *Banked)
-                            : RegExcess(MF, *this);
-  RegExcess OtherExcess =
-      Banked ? RegExcess(MF, O, Banked->OtherPeaks, *Banked) : RegExcess(MF, O);
+  RegExcess Excess(MF, *this);
+  RegExcess OtherExcess(MF, O);
 
   unsigned MaxArchVGPRs = ST.getAddressableNumArchVGPRs();
 
@@ -202,11 +213,6 @@ bool GCNRegPressure::less(const MachineFunction &MF, const GCNRegPressure &O,
   // Give second precedence to the reduced number of spills to hold the register
   // pressure.
   if (ExcessRP || OtherExcessRP) {
-    // The allocator can move excess in one bank into free registers of the
-    // other, so only excess in the combined file is sure to spill.
-    if (Banked && Excess.VGPR != OtherExcess.VGPR)
-      return Excess.VGPR < OtherExcess.VGPR;
-
     // The difference in excess VGPR pressure, after including VGPRs used for
     // SGPR spills
     int VGPRDiff =
