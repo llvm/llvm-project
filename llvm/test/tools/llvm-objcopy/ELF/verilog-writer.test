@@ -1,0 +1,198 @@
+# RUN: yaml2obj %p/Inputs/ihex-elf-sections.yaml -o %t.sections
+# RUN: llvm-objcopy -O verilog %t.sections %t.v
+# RUN: FileCheck %s --input-file=%t.v --check-prefix=SECTIONS \
+# RUN:   --match-full-lines --strict-whitespace --implicit-check-not={{.}}
+# RUN: llvm-objcopy --output-target=verilog %t.sections %t.long.v
+# RUN: cmp %t.v %t.long.v
+
+# SECTIONS:@00000000
+# SECTIONS-NEXT:00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F
+# SECTIONS-NEXT:10 11 12 13 14
+# SECTIONS-NEXT:@0000FFF8
+# SECTIONS-NEXT:30 31 32 33 34 35 36 37 38 39 40
+# SECTIONS-NEXT:@00010100
+# SECTIONS-NEXT:40 41 42 43
+# SECTIONS-NEXT:@0010FFF8
+# SECTIONS-NEXT:50 51 52 53 54 55 56 57 58 59 60
+
+## Use PT_LOAD physical addresses and offsets.
+# RUN: yaml2obj %p/Inputs/ihex-elf-segments.yaml -o %t.segments
+# RUN: llvm-objcopy -O verilog %t.segments - | \
+# RUN:   FileCheck %s --check-prefix=SEGMENTS --match-full-lines \
+# RUN:     --strict-whitespace --implicit-check-not={{.}}
+
+# SEGMENTS:@00100000
+# SEGMENTS-NEXT:00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F
+# SEGMENTS-NEXT:10 11 12 13 14
+# SEGMENTS-NEXT:@00100018
+# SEGMENTS-NEXT:30 31 32 33 34 35 36 37 38 39 40
+# SEGMENTS-NEXT:@00100028
+# SEGMENTS-NEXT:40 41 42 43
+# SEGMENTS-NEXT:@00100030
+# SEGMENTS-NEXT:50 51 52 53 54 55 56 57 58 59 60
+# SEGMENTS-NEXT:@0020FFF8
+# SEGMENTS-NEXT:00 00 00
+
+## Ignore PT_NULL physical addresses.
+# RUN: yaml2obj %p/Inputs/ihex-elf-pt-null.yaml -o %t.null
+# RUN: llvm-objcopy -O verilog %t.null - | \
+# RUN:   FileCheck %s --check-prefix=NULL --match-full-lines \
+# RUN:     --strict-whitespace --implicit-check-not={{.}}
+
+# NULL:@00000000
+# NULL-NEXT:00 01 02 03 04
+
+## Check sorting with empty sections.
+# RUN: yaml2obj %s --docnum=1 -DCLASS=ELFCLASS32 -DDATA=ELFDATA2LSB -o %t.32le
+# RUN: llvm-objcopy -O verilog %t.32le - | \
+# RUN:   FileCheck %s --check-prefix=SORTED --match-full-lines \
+# RUN:     --strict-whitespace --implicit-check-not={{.}}
+# RUN: yaml2obj %s --docnum=1 -DCLASS=ELFCLASS32 -DDATA=ELFDATA2MSB -o %t.32be
+# RUN: llvm-objcopy -O verilog %t.32be - | \
+# RUN:   FileCheck %s --check-prefix=SORTED --match-full-lines \
+# RUN:     --strict-whitespace --implicit-check-not={{.}}
+# RUN: yaml2obj %s --docnum=1 -DCLASS=ELFCLASS64 -DDATA=ELFDATA2LSB -o %t.64le
+# RUN: llvm-objcopy -O verilog %t.64le - | \
+# RUN:   FileCheck %s --check-prefix=SORTED --match-full-lines \
+# RUN:     --strict-whitespace --implicit-check-not={{.}}
+# RUN: yaml2obj %s --docnum=1 -DCLASS=ELFCLASS64 -DDATA=ELFDATA2MSB -o %t.64be
+# RUN: llvm-objcopy -O verilog %t.64be - | \
+# RUN:   FileCheck %s --check-prefix=SORTED --match-full-lines \
+# RUN:     --strict-whitespace --implicit-check-not={{.}}
+
+# SORTED:@00000000
+# SORTED-NEXT:01 23 45 67
+# SORTED-NEXT:@0000FE30
+# SORTED-NEXT:89 AB CD EF
+
+--- !ELF
+FileHeader:
+  Class:   [[CLASS]]
+  Data:    [[DATA]]
+  Type:    ET_REL
+  Machine: EM_X86_64
+Sections:
+  - Name:    .data
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_ALLOC ]
+    Address: 0xFE30
+    Content: "89ABCDEF"
+  - Name:    .empty
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_ALLOC ]
+    Address: 0
+    Size:    0
+  - Name:    .text
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_ALLOC ]
+    Address: 0
+    Content: "01234567"
+Symbols:
+  - Name:  foo
+    Index: SHN_ABS
+
+## Verilog has no entry point record.
+# RUN: llvm-objcopy -O verilog --remove-section=.data \
+# RUN:   --set-start=0xFFFFFFFFFFFFFFFF %t.64le - | \
+# RUN:   FileCheck %s --check-prefix=TEXT --match-full-lines \
+# RUN:     --strict-whitespace --implicit-check-not={{.}}
+# RUN: llvm-objcopy -O verilog --only-section=.missing %t.64le - | count 0
+# RUN: llvm-objcopy -O verilog --only-section=.bss %t.sections - | count 0
+
+# TEXT:@00000000
+# TEXT-NEXT:01 23 45 67
+
+# RUN: printf '\252\273\314' > %t.bytes
+# RUN: llvm-objcopy -O verilog --update-section=.text=%t.bytes %t.64le - | \
+# RUN:   FileCheck %s --check-prefixes=UPDATED,UPDATED-OBJECT \
+# RUN:     --match-full-lines --strict-whitespace --implicit-check-not={{.}}
+# RUN: llvm-objcopy -O verilog --only-section=.missing \
+# RUN:   --add-section=.extra=%t.bytes --set-section-flags=.extra=alloc,load \
+# RUN:   %t.64le - | \
+# RUN:   FileCheck %s --check-prefix=UPDATED --match-full-lines \
+# RUN:     --strict-whitespace --implicit-check-not={{.}}
+# RUN: llvm-objcopy -O verilog --only-section=.text \
+# RUN:   --update-section=.text=%t.bytes %t.segments - | \
+# RUN:   FileCheck %s --check-prefix=UPDATED-SEGMENT --match-full-lines \
+# RUN:     --strict-whitespace --implicit-check-not={{.}}
+
+# UPDATED:@00000000
+# UPDATED-NEXT:AA BB CC
+# UPDATED-OBJECT-NEXT:@0000FE30
+# UPDATED-OBJECT-NEXT:89 AB CD EF
+# UPDATED-SEGMENT:@00100000
+# UPDATED-SEGMENT-NEXT:AA BB CC
+
+# RUN: llvm-objcopy -O verilog --only-section=.strtab --only-section=.symtab \
+# RUN:   --set-section-flags=.strtab=alloc,load %t.64le - | \
+# RUN:   FileCheck %s --check-prefix=STRTAB --match-full-lines \
+# RUN:     --strict-whitespace --implicit-check-not={{.}}
+
+# STRTAB:@00000000
+# STRTAB-NEXT:00 66 6F 6F 00
+
+# RUN: yaml2obj %p/dynamic-relocations.test -o %t.relocs
+# RUN: llvm-objcopy -O verilog %t.relocs - | \
+# RUN:   FileCheck %s --check-prefix=RELOCS --match-full-lines \
+# RUN:     --strict-whitespace --implicit-check-not={{.}}
+
+# RELOCS:@00200220
+# RELOCS-NEXT:18 20 20 00 00 00 00 00 07 00 00 00 01 00 00 00
+# RELOCS-NEXT:00 00 00 00 00 00 00 00
+
+## Preserve all 64 address bits.
+# RUN: yaml2obj %p/Inputs/ihex-elf-sections2.yaml -o %t.high
+# RUN: llvm-objcopy -O verilog %t.high - | \
+# RUN:   FileCheck %s --check-prefix=HIGH --match-full-lines \
+# RUN:     --strict-whitespace --implicit-check-not={{.}}
+
+# HIGH:@FFFFFFF8
+# HIGH-NEXT:00 01 02 03 04 05 06 07 08
+# HIGH-NEXT:@0000000FFFFFFFF0
+# HIGH-NEXT:00 01 02 03 04
+# HIGH-NEXT:@FFFFFFFF80001000
+# HIGH-NEXT:00 01 02 03 04
+
+## Check 64-bit segment addresses and overflow.
+# RUN: yaml2obj %s --docnum=2 -DPADDR=0x100000000 -o %t.high-segment
+# RUN: llvm-objcopy -O verilog %t.high-segment - | \
+# RUN:   FileCheck %s --check-prefix=HIGH-SEGMENT --match-full-lines \
+# RUN:     --strict-whitespace --implicit-check-not={{.}}
+# RUN: yaml2obj %s --docnum=2 -DPADDR=0xFFFFFFFFFFFFFFFF -o %t.overflow
+# RUN: not llvm-objcopy -O verilog %t.overflow - 2>&1 | \
+# RUN:   FileCheck %s --check-prefix=OVERFLOW
+
+# HIGH-SEGMENT:@0000000100000000
+# HIGH-SEGMENT-NEXT:01 23
+# OVERFLOW: section '.text' address range overflows 64 bits
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_EXEC
+  Machine: EM_X86_64
+Sections:
+  - Name:    .text
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_ALLOC ]
+    Address: 0
+    Content: "0123"
+ProgramHeaders:
+  - Type:     PT_LOAD
+    PAddr:    [[PADDR]]
+    VAddr:    0
+    FirstSec: .text
+    LastSec:  .text
+
+# RUN: yaml2obj %s --docnum=3 -o %t.coff
+# RUN: not llvm-objcopy -O verilog %t.coff - 2>&1 | \
+# RUN:   FileCheck %s --check-prefix=NON-ELF
+
+# NON-ELF: Verilog output is only supported for ELF input
+
+--- !COFF
+header:
+  Machine: IMAGE_FILE_MACHINE_I386
+sections: []
+symbols: []

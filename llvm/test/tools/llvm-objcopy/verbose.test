@@ -25,6 +25,11 @@
 # RUN:     -DIN=%t/input.o -DOUT=%t/output.bin
 # BINARY: copy from '[[IN]]' [elf64-x86-64] to '[[OUT]]' [binary]
 
+# RUN: llvm-objcopy --verbose -O verilog %t/input.o %t/output.v 2>/dev/null \
+# RUN:   | FileCheck %s --check-prefix=VERILOG --implicit-check-not={{.}} \
+# RUN:     -DIN=%t/input.o -DOUT=%t/output.v
+# VERILOG: copy from '[[IN]]' [elf64-x86-64] to '[[OUT]]' [verilog]
+
 ## Explicit input/output formats (-I ihex -O srec): both format names come
 ## from the command-line flags rather than the file content.
 # RUN: printf ':0100000001FE\n:00000001FF\n' > %t/input.hex
