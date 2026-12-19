@@ -194,6 +194,8 @@ class Preprocessor {
   friend class VariadicMacroScopeGuard;
 
   llvm::unique_function<void(const clang::Token &)> OnToken;
+  llvm::unique_function<void(SourceLocation, unsigned, SourceLocation)>
+      OnTokenSplit;
   /// Functor for getting the dependency preprocessor directives of a file.
   ///
   /// These are directives derived from a special form of lexing where the
@@ -1420,6 +1422,16 @@ public:
   /// This also reports annotation tokens produced by the parser.
   void setTokenWatcher(llvm::unique_function<void(const clang::Token &)> F) {
     OnToken = std::move(F);
+  }
+
+  /// Register a function that is called each time SplitToken() splits a
+  /// token. It receives the arguments of SplitToken() and the location it
+  /// returned.
+  void setTokenSplitWatcher(
+      llvm::unique_function<void(SourceLocation TokLoc, unsigned Length,
+                                 SourceLocation SplitLoc)>
+          F) {
+    OnTokenSplit = std::move(F);
   }
 
   void setDependencyDirectivesGetter(DependencyDirectivesGetter &Get) {
