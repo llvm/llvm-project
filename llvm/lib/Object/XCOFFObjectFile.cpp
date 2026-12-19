@@ -214,12 +214,22 @@ XCOFFObjectFile::sectionHeaderTable64() const {
 }
 
 void XCOFFObjectFile::moveSymbolNext(DataRefImpl &Symb) const {
-  uintptr_t NextSymbolAddr = getAdvancedSymbolEntryAddress(
-      Symb.p, toSymbolRef(Symb).getNumberOfAuxEntries() + 1);
+  const uintptr_t EndOfSymTab = getEndOfSymbolTableAddress();
+  if (Symb.p >= EndOfSymTab) {
+    Symb.p = EndOfSymTab;
+    return;
+  }
+  const size_t StepBytes =
+      static_cast<size_t>(toSymbolRef(Symb).getNumberOfAuxEntries() + 1) *
+      XCOFF::SymbolTableEntrySize;
+  uintptr_t NextSymbolAddr =
+      (StepBytes < EndOfSymTab - Symb.p)
+          ? getWithOffset(Symb.p, static_cast<ptrdiff_t>(StepBytes))
+          : EndOfSymTab;
 #ifndef NDEBUG
   // This function is used by basic_symbol_iterator, which allows to
   // point to the end-of-symbol-table address.
-  if (NextSymbolAddr != getEndOfSymbolTableAddress())
+  if (NextSymbolAddr != EndOfSymTab)
     checkSymbolEntryPointer(NextSymbolAddr);
 #endif
   Symb.p = NextSymbolAddr;
@@ -1229,6 +1239,20 @@ XCOFFObjectFile::create(unsigned Type, MemoryBufferRef MBR) {
     return std::move(E);
   Obj->StringTable = StringTableOrErr.get();
 
+  for (uint64_t SymIdx = 0; SymIdx < NumberOfSymbolTableEntries;) {
+    DataRefImpl SymDRI;
+    SymDRI.p = Obj->getSymbolEntryAddressByIndex(static_cast<uint32_t>(SymIdx));
+    uint8_t NumAux = Obj->toSymbolRef(SymDRI).getNumberOfAuxEntries();
+    if (SymIdx + NumAux >= NumberOfSymbolTableEntries)
+      return createError(
+          "symbol at index " + Twine(SymIdx) + " has " +
+          Twine(static_cast<uint32_t>(NumAux)) +
+          " auxiliary entries, which exceeds the remaining symbol table "
+          "entries (" +
+          Twine(NumberOfSymbolTableEntries - 1 - SymIdx) + ")");
+    SymIdx += 1 + static_cast<uint64_t>(NumAux);
+  }
+
   return std::move(Obj);
 }
 
@@ -1325,6 +1349,15 @@ Expected<XCOFFCsectAuxRef> XCOFFSymbolRef::getXCOFFCsectAuxRef() const {
     return std::move(Err);
 
   uint32_t SymbolIdx = getObject()->getSymbolIndex(getEntryAddress());
+  const uint64_t NumberOfSymTableEntries =
+      getObject()->getNumberOfSymbolTableEntries();
+  if (static_cast<uint64_t>(SymbolIdx) + NumberOfAuxEntries >=
+      NumberOfSymTableEntries) {
+    return createError("csect symbol \"" + *NameOrErr + "\" with index " +
+                       Twine(SymbolIdx) + " has " +
+                       Twine(static_cast<uint32_t>(NumberOfAuxEntries)) +
+                       " auxiliary entries, which exceeds the symbol table");
+  }
   if (!NumberOfAuxEntries) {
     return createError("csect symbol \"" + *NameOrErr + "\" with index " +
                        Twine(SymbolIdx) + " contains no auxiliary entry");

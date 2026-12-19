@@ -601,3 +601,304 @@ TEST(XCOFFObjectFileTest, XCOFFTracebackTableHasVectorInfoWithoutVectorParms) {
   EXPECT_TRUE(VecExt.hasVMXInstruction());
   EXPECT_EQ(VecExt.getNumberOfVRSaved(), 0);
 }
+
+TEST(XCOFFObjectFileTest, RejectOutOfBoundsAuxEntriesInCreate64) {
+  auto MakeSingleSym64 = [](uint8_t StorageClass, uint8_t NumAux) {
+    // 24-byte XCOFF64 header (f_symptr=24, f_nsyms=1) + 18-byte symbol +
+    // 4-byte empty string table.
+    std::vector<uint8_t> Buf = {
+        0x01,         0xf7,   0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00,         0x00,   0x00, 0x00, 0x00, 0x18, 0x00, 0x00, 0x00, 0x00,
+        0x00,         0x00,   0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00,         0x00,   0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        StorageClass, NumAux, 0x00, 0x00, 0x00, 0x04};
+    return Buf;
+  };
+
+  // Off-by-one (NumAux=1), mid-range (NumAux=63), and max uint8_t (NumAux=255).
+  for (uint8_t NumAux : {uint8_t(1), uint8_t(63), uint8_t(255)}) {
+    std::vector<uint8_t> Buf = MakeSingleSym64(XCOFF::C_EXT, NumAux);
+    MemoryBufferRef MBR(toStringRef(Buf), "xcoff64-oob");
+    Expected<std::unique_ptr<ObjectFile>> ObjOrErr =
+        ObjectFile::createObjectFile(MBR, file_magic::xcoff_object_64);
+    EXPECT_THAT_ERROR(
+        ObjOrErr.takeError(),
+        FailedWithMessage(
+            ("symbol at index 0 has " + Twine(static_cast<uint32_t>(NumAux)) +
+             " auxiliary entries, which exceeds the remaining symbol table "
+             "entries (0)")
+                .str()));
+
+    Expected<std::unique_ptr<Binary>> BinOrErr = createBinary(MBR);
+    EXPECT_THAT_ERROR(
+        BinOrErr.takeError(),
+        FailedWithMessage(
+            ("symbol at index 0 has " + Twine(static_cast<uint32_t>(NumAux)) +
+             " auxiliary entries, which exceeds the remaining symbol table "
+             "entries (0)")
+                .str()));
+  }
+
+  // Non-csect storage classes must also be rejected at creation time.
+  for (uint8_t SC :
+       {uint8_t(XCOFF::C_FILE), uint8_t(XCOFF::C_STAT), uint8_t(XCOFF::C_DWARF),
+        uint8_t(XCOFF::C_BLOCK), uint8_t(XCOFF::C_FCN), uint8_t(0xff)}) {
+    std::vector<uint8_t> Buf = MakeSingleSym64(SC, 1);
+    MemoryBufferRef MBR(toStringRef(Buf), "xcoff64-noncsect-oob");
+    Expected<std::unique_ptr<Binary>> BinOrErr = createBinary(MBR);
+    EXPECT_THAT_ERROR(
+        BinOrErr.takeError(),
+        FailedWithMessage("symbol at index 0 has 1 auxiliary entries, which "
+                          "exceeds the remaining symbol table entries (0)"));
+  }
+
+  // Multi-symbol table where symbol 0 (NumAux=1) is valid, but symbol 2
+  // declares NumAux=2 with only 1 entry remaining (off-by-one: 2 + 2 >= 4).
+  uint8_t MultiSym64[] = {
+      // File header (f_symptr=24, f_nsyms=4).
+      0x01, 0xf7, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x18, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04,
+      // Symbol 0: C_FILE, NumAux=1.
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0xff, 0xfe, 0x00, 0x02, 0x67, 0x01,
+      // Slot 1: File aux entry.
+      0x61, 0x2e, 0x63, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x00, 0x00, 0xfc,
+      // Symbol 2: C_HIDEXT, NumAux=2 (exceeds 1 remaining slot).
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x00, 0x6b, 0x02,
+      // Slot 3: Csect aux entry.
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x21, 0x05,
+      0x00, 0x00, 0x00, 0x00, 0x00, 0xfb};
+  MemoryBufferRef MultiMBR(toStringRef(ArrayRef(MultiSym64)),
+                           "xcoff64-multi-oob");
+  Expected<std::unique_ptr<Binary>> MultiOrErr = createBinary(MultiMBR);
+  EXPECT_THAT_ERROR(
+      MultiOrErr.takeError(),
+      FailedWithMessage("symbol at index 2 has 2 auxiliary entries, which "
+                        "exceeds the remaining symbol table entries (1)"));
+}
+
+TEST(XCOFFObjectFileTest, RejectOutOfBoundsAuxEntriesInCreate32) {
+  auto MakeSingleSym32 = [](uint8_t NumAux) {
+    // 20-byte XCOFF32 header (f_symptr=20, f_nsyms=1) + 18-byte symbol +
+    // 4-byte empty string table.
+    std::vector<uint8_t> Buf = {
+        0x01, 0xdf, 0x00, 0x00, 0x00,   0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x14, 0x00, 0x00, 0x00, 0x01,   0x00, 0x00, 0x00, 0x00, 0x66, 0x6f,
+        0x6f, 0x00, 0x00, 0x00, 0x00,   0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x02, NumAux, 0x00, 0x00, 0x00, 0x04};
+    return Buf;
+  };
+
+  for (uint8_t NumAux : {uint8_t(1), uint8_t(255)}) {
+    std::vector<uint8_t> Buf = MakeSingleSym32(NumAux);
+    MemoryBufferRef MBR(toStringRef(Buf), "xcoff32-oob");
+    Expected<std::unique_ptr<Binary>> BinOrErr = createBinary(MBR);
+    EXPECT_THAT_ERROR(
+        BinOrErr.takeError(),
+        FailedWithMessage(
+            ("symbol at index 0 has " + Twine(static_cast<uint32_t>(NumAux)) +
+             " auxiliary entries, which exceeds the remaining symbol table "
+             "entries (0)")
+                .str()));
+  }
+
+  // Multi-symbol XCOFF32 table (4 entries) where symbol 2 declares NumAux=2.
+  uint8_t MultiSym32[] = {
+      0x01, 0xdf, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x14,
+      0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00,
+      // Symbol 0: C_FILE, NumAux=1.
+      0x2e, 0x66, 0x69, 0x6c, 0x65, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0xff, 0xfe, 0x00, 0x03, 0x67, 0x01,
+      // Slot 1: File aux entry.
+      0x61, 0x2e, 0x63, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      // Symbol 2: C_HIDEXT, NumAux=2 (exceeds 1 remaining slot).
+      0x2e, 0x64, 0x61, 0x74, 0x61, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x00, 0x6b, 0x02,
+      // Slot 3: Csect aux entry.
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x21, 0x05,
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+  MemoryBufferRef MultiMBR(toStringRef(ArrayRef(MultiSym32)),
+                           "xcoff32-multi-oob");
+  Expected<std::unique_ptr<Binary>> MultiOrErr = createBinary(MultiMBR);
+  EXPECT_THAT_ERROR(
+      MultiOrErr.takeError(),
+      FailedWithMessage("symbol at index 2 has 2 auxiliary entries, which "
+                        "exceeds the remaining symbol table entries (1)"));
+}
+
+TEST(XCOFFObjectFileTest, GuardCsectAuxRefAndMoveSymbolNextOnAuxSlot) {
+  // Valid-chain XCOFF64 object: 1 section (.text) with 1 relocation targeting
+  // symbol table index 1 (an auxiliary slot whose bytes 16..17 mimic C_EXT and
+  // NumAux). XCOFFObjectFile::create() accepts the file because symbol 0 has
+  // NumAux=1 inside the 2-entry table; getRelocationSymbol() yields slot 1.
+  auto TestRelocAuxSlot64 = [](uint8_t AuxByte17) {
+    // Offsets: FileHdr64=0..23 (24B), SecHdr64=24..95 (72B), Reloc64=96..109
+    // (14B), SymTbl=110..145 (36B, 2 entries), StrTbl=146..149 (4B).
+    uint8_t Buf[] = {
+        // XCOFFFileHeader64: Magic=0x01f7, NumSec=1, Time=0, SymOff=110 (0x6e),
+        // AuxHdr=0, Flags=0, NumSyms=2.
+        0x01, 0xf7, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x6e, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02,
+        // XCOFFSectionHeader64 (72 bytes): ".text", RelocOff=96 (0x60),
+        // NumReloc=1, Flags=STYP_TEXT (0x20).
+        0x2e, 0x74, 0x65, 0x78, 0x74, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x60,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00,
+        // XCOFFRelocation64 (14 bytes): VAddr=0, SymbolIndex=1, Info=0, Type=0.
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
+        0x00, 0x00,
+        // Symbol 0: C_EXT, NumAux=1.
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x01, 0x00, 0x00, 0x02, 0x01,
+        // Slot 1 (aux entry): byte 16 = 0x02 (C_EXT), byte 17 = AuxByte17.
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x01, 0x00, 0x00, 0x02, AuxByte17,
+        // Empty string table (size 4).
+        0x00, 0x00, 0x00, 0x04};
+    Expected<std::unique_ptr<Binary>> BinOrErr = createBinary(
+        MemoryBufferRef(toStringRef(ArrayRef(Buf)), "xcoff64-reloc-aux"));
+    ASSERT_THAT_EXPECTED(BinOrErr, Succeeded());
+    const auto &Obj = *cast<XCOFFObjectFile>(BinOrErr->get());
+
+    auto SecIt = Obj.section_begin();
+    ASSERT_NE(SecIt, Obj.section_end());
+    auto RelIt = SecIt->relocation_begin();
+    ASSERT_NE(RelIt, SecIt->relocation_end());
+    symbol_iterator SymIt = RelIt->getSymbol();
+    ASSERT_NE(SymIt, Obj.symbol_end());
+
+    EXPECT_THAT_ERROR(
+        SymIt->getFlags().takeError(),
+        FailedWithMessage(("csect symbol \"\" with index 1 has " +
+                           Twine(static_cast<uint32_t>(AuxByte17)) +
+                           " auxiliary entries, which exceeds the symbol table")
+                              .str()));
+
+    ++SymIt;
+    EXPECT_EQ(SymIt, Obj.symbol_end());
+
+    // Calling moveSymbolNext at symbol_end() must stay clamped at symbol_end().
+    DataRefImpl EndDRI = Obj.symbol_end()->getRawDataRefImpl();
+    Obj.moveSymbolNext(EndDRI);
+    EXPECT_EQ(EndDRI.p, Obj.symbol_end()->getRawDataRefImpl().p);
+  };
+
+  // AUX_CSECT (0xfb == 251) and exact off-by-one (1 + 1 == 2 >= 2).
+  TestRelocAuxSlot64(static_cast<uint8_t>(XCOFF::AUX_CSECT));
+  TestRelocAuxSlot64(1);
+
+  // Valid-chain XCOFF32 object with relocation targeting auxiliary slot 1
+  // whose byte 16 is C_EXT and byte 17 is 1 (exact off-by-one: 1 + 1 >= 2).
+  // Offsets: FileHdr32=0..19 (20B), SecHdr32=20..59 (40B), Reloc32=60..69
+  // (10B), SymTbl=70..105 (36B, 2 entries), StrTbl=106..109 (4B).
+  uint8_t Buf32[] = {
+      // XCOFFFileHeader32: Magic=0x01df, NumSec=1, Time=0, SymOff=70 (0x46),
+      // NumSyms=2, AuxHdr=0, Flags=0.
+      0x01, 0xdf, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46,
+      0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00,
+      // XCOFFSectionHeader32 (40 bytes): ".text", RelocOff=60 (0x3c),
+      // NumReloc=1, Flags=STYP_TEXT (0x20).
+      0x2e, 0x74, 0x65, 0x78, 0x74, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x3c, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x20,
+      // XCOFFRelocation32 (10 bytes): VAddr=0, SymbolIndex=1, Info=0, Type=0.
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
+      // Symbol 0: "foo", C_EXT, NumAux=1.
+      0x66, 0x6f, 0x6f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x00, 0x01, 0x00, 0x00, 0x02, 0x01,
+      // Slot 1 (aux entry): bytes 0..7 "bar", byte 16 = C_EXT, byte 17 = 1.
+      0x62, 0x61, 0x72, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x00, 0x01, 0x00, 0x00, 0x02, 0x01,
+      // Empty string table (size 4) plus trailing padding.
+      0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x00};
+  Expected<std::unique_ptr<Binary>> Bin32OrErr = createBinary(
+      MemoryBufferRef(toStringRef(ArrayRef(Buf32)), "xcoff32-reloc-aux"));
+  ASSERT_THAT_EXPECTED(Bin32OrErr, Succeeded());
+  const auto &Obj32 = *cast<XCOFFObjectFile>(Bin32OrErr->get());
+
+  auto Sec32It = Obj32.section_begin();
+  ASSERT_NE(Sec32It, Obj32.section_end());
+  auto Rel32It = Sec32It->relocation_begin();
+  ASSERT_NE(Rel32It, Sec32It->relocation_end());
+  symbol_iterator Sym32It = Rel32It->getSymbol();
+  ASSERT_NE(Sym32It, Obj32.symbol_end());
+
+  EXPECT_THAT_ERROR(
+      Sym32It->getFlags().takeError(),
+      FailedWithMessage("csect symbol \"bar\" with index 1 has 1 auxiliary "
+                        "entries, which exceeds the symbol table"));
+
+  ++Sym32It;
+  EXPECT_EQ(Sym32It, Obj32.symbol_end());
+
+  // A past-end DataRefImpl inside trailing file bytes must also clamp cleanly
+  // without unsigned subtraction underflow in moveSymbolNext().
+  DataRefImpl PastEndDRI = Obj32.symbol_end()->getRawDataRefImpl();
+  PastEndDRI.p += XCOFF::SymbolTableEntrySize;
+  Obj32.moveSymbolNext(PastEndDRI);
+  EXPECT_EQ(PastEndDRI.p, Obj32.symbol_end()->getRawDataRefImpl().p);
+}
+
+TEST(XCOFFObjectFileTest, AcceptValidAuxEntryBoundaries) {
+  // Valid XCOFF64 with zero symbol table entries.
+  uint8_t ZeroSyms64[24] = {0x01, 0xf7};
+  Expected<std::unique_ptr<Binary>> ZeroOrErr = createBinary(
+      MemoryBufferRef(toStringRef(ArrayRef(ZeroSyms64)), "xcoff64-zero"));
+  ASSERT_THAT_EXPECTED(ZeroOrErr, Succeeded());
+  const auto &ZeroObj = *cast<XCOFFObjectFile>(ZeroOrErr->get());
+  EXPECT_EQ(ZeroObj.symbol_begin(), ZeroObj.symbol_end());
+
+  // Valid XCOFF64 exact boundary: 2 entries, symbol 0 with NumAux=1 (0 + 1 < 2)
+  // and AUX_CSECT at slot 1.
+  uint8_t Exact64[] = {0x01, 0xf7, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x18, 0x00, 0x00,
+                       0x00, 0x00, 0x00, 0x00, 0x00, 0x02,
+                       // Symbol 0: C_EXT, NumAux=1.
+                       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x01,
+                       // Slot 1: AUX_CSECT (0xfb).
+                       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                       0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xfb};
+  Expected<std::unique_ptr<Binary>> Exact64OrErr = createBinary(
+      MemoryBufferRef(toStringRef(ArrayRef(Exact64)), "xcoff64-exact"));
+  ASSERT_THAT_EXPECTED(Exact64OrErr, Succeeded());
+  const auto &Exact64Obj = *cast<XCOFFObjectFile>(Exact64OrErr->get());
+  unsigned Count64 = 0;
+  for (const SymbolRef &Sym : Exact64Obj.symbols()) {
+    ASSERT_THAT_EXPECTED(Sym.getFlags(), Succeeded());
+    ++Count64;
+  }
+  EXPECT_EQ(Count64, 1u);
+
+  // Valid XCOFF32 multi-symbol exact boundary: 4 entries (C_FILE + aux,
+  // C_HIDEXT + csect aux).
+  uint8_t Exact32[] = {
+      0x01, 0xdf, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x14,
+      0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x2e, 0x66, 0x69, 0x6c,
+      0x65, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0xfe, 0x00, 0x03,
+      0x67, 0x01, 0x61, 0x2e, 0x63, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x2e, 0x64, 0x61, 0x74,
+      0x61, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x6b, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x21, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+  Expected<std::unique_ptr<Binary>> Exact32OrErr = createBinary(
+      MemoryBufferRef(toStringRef(ArrayRef(Exact32)), "xcoff32-exact"));
+  ASSERT_THAT_EXPECTED(Exact32OrErr, Succeeded());
+  const auto &Exact32Obj = *cast<XCOFFObjectFile>(Exact32OrErr->get());
+  unsigned Count32 = 0;
+  for (const SymbolRef &Sym : Exact32Obj.symbols()) {
+    ASSERT_THAT_EXPECTED(Sym.getFlags(), Succeeded());
+    ++Count32;
+  }
+  EXPECT_EQ(Count32, 2u);
+}
