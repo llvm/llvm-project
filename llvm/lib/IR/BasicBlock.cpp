@@ -262,7 +262,7 @@ const CallInst *BasicBlock::getTerminatingMustTailCall() const {
     return nullptr;
 
   if (Value *RV = RI->getReturnValue()) {
-    if (RV != Prev)
+    if (RV != Prev && !isa<UndefValue>(RV))
       return nullptr;
   }
 
