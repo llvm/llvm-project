@@ -13529,10 +13529,6 @@ ScalarEvolution::ExitLimit ScalarEvolution::howManyLessThans(
 
   // Avoid negative or zero stride values.
   if (!PositiveStride) {
-    // FIXME: Generalize the unknown-stride analysis to decreasing IVs.
-    if (Invert)
-      return getCouldNotCompute();
-
     // We can compute the correct backedge taken count for loops with unknown
     // strides if we can prove that the loop is not an infinite loop with side
     // effects. Here's the loop structure we are trying to handle -
@@ -13551,7 +13547,6 @@ ScalarEvolution::ExitLimit ScalarEvolution::howManyLessThans(
     //
     // a) IV is either nuw or nsw depending upon signedness (indicated by the
     //    NoWrap flag).
-    // b) the loop is guaranteed to be finite (e.g. is mustprogress and has
     // b) the loop is guaranteed to be finite (e.g. is mustprogress and has
     //    no side effects within the loop) or a predicate is added to ensure
     //    stride is positive.
