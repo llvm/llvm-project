@@ -1,6 +1,7 @@
 add_clang_library(MLIRCIRAnalysis
   CIRAliasAnalysis.cpp
   CIRBasicAliasAnalysis.cpp
+  CIRBlockAddressAnalysis.cpp
   CIRConstantFolding.cpp
   CIRFunctionExitAnalysis.cpp
   CIRPointsToAnalysis.cpp
