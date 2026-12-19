@@ -2673,7 +2673,7 @@ void DXILBitcodeWriter::writeFunction(const Function &F) {
 
   bool NeedsMetadataAttachment = F.hasMetadata();
 
-  DILocation *LastDL = nullptr;
+  DebugLoc LastDL = nullptr;
 
   // Finally, emit all the instructions, in order.
   for (Function::const_iterator BB = F.begin(), E = F.end(); BB != E; ++BB)
@@ -2690,7 +2690,7 @@ void DXILBitcodeWriter::writeFunction(const Function &F) {
       NeedsMetadataAttachment |= I.hasMetadataOtherThanDebugLoc();
 
       // If the instruction has a debug location, emit it.
-      DILocation *DL = I.getDebugLoc();
+      DebugLoc DL = I.getDebugLoc();
       if (!DL)
         continue;
 
@@ -2700,10 +2700,10 @@ void DXILBitcodeWriter::writeFunction(const Function &F) {
         continue;
       }
 
-      Vals.push_back(DL->getLine());
-      Vals.push_back(DL->getColumn());
-      Vals.push_back(VE.getMetadataOrNullID(DL->getScope()));
-      Vals.push_back(VE.getMetadataOrNullID(DL->getInlinedAt()));
+      Vals.push_back(DL.getLine());
+      Vals.push_back(DL.getColumn());
+      Vals.push_back(VE.getMetadataOrNullID(DL.getScope()));
+      Vals.push_back(VE.getMetadataOrNullID(DL.getInlinedAt()));
       Stream.EmitRecord(bitc::FUNC_CODE_DEBUG_LOC, Vals);
       Vals.clear();
 
