@@ -204,6 +204,12 @@ public:
 /// Checks if \p I is a call to llvm.fma or llvm.fmuladd.
 bool isFMAOrFMulAdd(const Instruction *I);
 
+/// Checks if \p I is a call to llvm.sadd_sat or llvm.uadd_sat.
+bool isSatAdd(const Instruction *I);
+
+/// Checks if \p I is a call to llvm.usub_sat or llvm.ssub_sat.
+bool isSatSub(const Instruction *I);
+
 /// How the FP identity ops of the copyable lanes produce the lane values:
 /// exactly, inexactly (a NaN may be quieted and a subnormal flushed, so the
 /// vector is valid only for FP math) or with the original values blended in.
@@ -257,7 +263,7 @@ class InstructionsState {
 
   /// Returns the initial operand mask of the copyable values for \p MainOp.
   static uint8_t getDefaultCopyableOpMask(const Instruction *MainOp) {
-    if (isa<SelectInst>(MainOp))
+    if (isa<SelectInst>(MainOp) || isSatAdd(MainOp))
       return 1u << 1;
     if (isFMAOrFMulAdd(MainOp))
       return 1u << 2;

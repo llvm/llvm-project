@@ -10887,7 +10887,7 @@ class InstructionsCompatibilityAnalysis {
   static bool isSupportedMainOp(Instruction *I) {
     return isSupportedOpcode(I->getOpcode()) ||
            isa<MinMaxIntrinsic, FreezeInst, SelectInst>(I) ||
-           isFMAOrFMulAdd(I) ||
+           isFMAOrFMulAdd(I) || isSatAdd(I) || isSatSub(I) ||
            (isa<ExtractElementInst>(I) && isVectorLikeInstWithConstOps(I) &&
             isa<FixedVectorType>(I->getOperand(0)->getType())) ||
            (isa<GetElementPtrInst>(I) && I->getNumOperands() == 2 &&
@@ -11153,6 +11153,20 @@ class InstructionsCompatibilityAnalysis {
         return {V, ConstantFP::get(Ty, 1.0), ConstantFP::getNegativeZero(Ty)};
       // fmuladd(0.0, -0.0, V) == V.
       return {ConstantFP::getZero(Ty), ConstantFP::getNegativeZero(Ty), V};
+    }
+    if (isSatAdd(MainOp)) {
+      Type *Ty = MainOp->getType();
+      // sadd.sat(V, 0) = V.
+      if (S.hasCopyableOp(0))
+        return {V, ConstantInt::get(Ty, 0)};
+      // sadd.sat(0, V) = V.
+      return {ConstantInt::get(Ty, 0), V};
+    }
+    if (isSatSub(MainOp)) {
+      Type *Ty = MainOp->getType();
+      // ssub.sat(V, 0) = V.
+      // uusub.sat(V, 0) = V.
+      return {V, ConstantInt::get(Ty, 0)};
     }
     // gep V, 0 == V.
     if (MainOpcode == Instruction::GetElementPtr)
@@ -12161,10 +12175,13 @@ public:
     if (MainOpcode == Instruction::Select)
       return S;
     // Check the operand holding the copyable values.
-    if (!CheckOperand(Operands[S.hasCopyableOp(2) ? 2 : 0])) {
-      if (!isFMAOrFMulAdd(MainOp))
+    unsigned const CopyableOpIdx =
+        S.hasCopyableOp(2) ? 2 : (S.hasCopyableOp(1) ? 1 : 0);
+    if (!CheckOperand(Operands[CopyableOpIdx])) {
+      if (!isFMAOrFMulAdd(MainOp) && !isSatAdd(MainOp))
         return OrigS;
-      // Retry with the copyable modeled as the first multiplicand.
+      // Retry with the copyable modeled as the first multiplicand or the first
+      // operand of sat.add.
       S.setCopyableOpMask(1u << 0);
       Operands = buildOperands(S, VL, R);
       if (!CheckOperand(Operands[0]))
