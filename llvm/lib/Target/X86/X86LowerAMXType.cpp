@@ -41,6 +41,7 @@
 #include "X86.h"
 #include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/CodeGen/Passes.h"
@@ -137,13 +138,21 @@ static bool isACEOnlyIntrinsic(Instruction *I) {
   }
 }
 
-// Check if PHI node has any ACE-only intrinsic as incoming value.
+// Check if PHI node has any ACE-only intrinsic as incoming value, looking
+// through other PHI nodes.
 static bool hasACEIncomingValue(PHINode *PHI) {
-  for (unsigned I = 0, E = PHI->getNumIncomingValues(); I != E; ++I) {
-    Value *Op = PHI->getIncomingValue(I);
-    if (auto *Inst = dyn_cast<Instruction>(Op)) {
-      if (isACEOnlyIntrinsic(Inst))
-        return true;
+  SmallPtrSet<PHINode *, 4> Visited;
+  SmallVector<PHINode *, 4> Worklist = {PHI};
+  while (!Worklist.empty()) {
+    PHINode *Cur = Worklist.pop_back_val();
+    if (!Visited.insert(Cur).second)
+      continue;
+    for (Value *Op : Cur->incoming_values()) {
+      if (auto *InnerPHI = dyn_cast<PHINode>(Op))
+        Worklist.push_back(InnerPHI);
+      else if (auto *Inst = dyn_cast<Instruction>(Op))
+        if (isACEOnlyIntrinsic(Inst))
+          return true;
     }
   }
   return false;
@@ -252,47 +261,7 @@ std::pair<Value *, Value *> getShape(IntrinsicInst *II, unsigned OpNo) {
   case Intrinsic::x86_tcvtrowps2bf16l_internal:
   case Intrinsic::x86_tcvtrowps2phh_internal:
   case Intrinsic::x86_tcvtrowps2phl_internal:
-  case Intrinsic::x86_tilemovrow_internal:
-  case Intrinsic::x86_acev1_tcvtrowps2bf16h_internal:
-  case Intrinsic::x86_acev1_tcvtrowps2bf16l_internal:
-  case Intrinsic::x86_acev1_tcvtrowps2phh_internal:
-  case Intrinsic::x86_acev1_tcvtrowps2phl_internal:
-  case Intrinsic::x86_acev1_tcvtrowd2ps_internal:
-  case Intrinsic::x86_acev1_tilemovrowextract_internal: {
-    assert(OpNo == 2 && "Illegal Operand Number.");
-    Row = II->getArgOperand(0);
-    Col = II->getArgOperand(1);
-    break;
-  }
-  // ACE internal intrinsics - outer products with ZMM sources
-  // Pattern: (m, n, acc_tile, zmm1, zmm2) -> acc_tile += zmm1 * zmm2
-  // The accumulator is the only tile, so it is the only operand a shape can be
-  // asked for; the sources are ZMMs of a fixed size.
-  case Intrinsic::x86_acev1_top2bf16ps_internal:
-  case Intrinsic::x86_acev1_top4buud_internal:
-  case Intrinsic::x86_acev1_top4busd_internal:
-  case Intrinsic::x86_acev1_top4bssd_internal:
-  case Intrinsic::x86_acev1_top4bsud_internal: {
-    assert(OpNo == 2 && "Illegal Operand Number.");
-    Row = II->getArgOperand(0);
-    Col = II->getArgOperand(1);
-    break;
-  }
-  // ACE TOP4MX intrinsics - mixed precision with BSR index
-  case Intrinsic::x86_acev1_top4mxhf8ps_internal:
-  case Intrinsic::x86_acev1_top4mxbhf8ps_internal:
-  case Intrinsic::x86_acev1_top4mxhbf8ps_internal:
-  case Intrinsic::x86_acev1_top4mxbf8ps_internal:
-  case Intrinsic::x86_acev1_top4mxbssps_internal: {
-    assert(OpNo == 3 && "Illegal Operand Number.");
-    Row = II->getArgOperand(0);
-    Col = II->getArgOperand(1);
-    break;
-  }
-  // ACE TILEMOV intrinsics - move ZMM into one row or column of a tile
-  // Pattern: (m, n, tile, zmm_src, idx) -> tile
-  case Intrinsic::x86_acev1_tilemovcolinsert_internal:
-  case Intrinsic::x86_acev1_tilemovrowinsert_internal: {
+  case Intrinsic::x86_tilemovrow_internal: {
     assert(OpNo == 2 && "Illegal Operand Number.");
     Row = II->getArgOperand(0);
     Col = II->getArgOperand(1);
@@ -335,48 +304,38 @@ static IntrinsicInst *getTileConsumer(PHINode *Phi, unsigned &OpNo) {
   return nullptr;
 }
 
-// Which tilezero spelling to synthesize follows from the intrinsic that will
-// consume the tile, not from the subtarget: a function built for an ACE target
-// can still contain plain AMX code, which needs palette 1.
-static Intrinsic::ID getTilezeroIntrinsic(IntrinsicInst *Consumer) {
-  return Consumer && isACEOnlyIntrinsic(Consumer)
-             ? Intrinsic::x86_acev1_tilezero_internal
-             : Intrinsic::x86_tilezero_internal;
-}
-
 // A palette 2 tile is 16 rows of 64 bytes, which is 16 lanes of i32 per row.
 static constexpr unsigned ACENumTileRows = 16;
 static constexpr unsigned ACERowNumElts = 16;
 
 // Palette 2 has no TILELOADD, so build the tile a row at a time.
-static Value *createACETileFromVector(IRBuilder<> &Builder, Value *Vec,
-                                      Value *Row, Value *Col) {
+static Value *createACETileFromVector(IRBuilder<> &Builder, Value *Vec) {
   Type *RowsTy = FixedVectorType::get(Builder.getInt32Ty(),
                                       ACENumTileRows * ACERowNumElts);
   Value *Rows = Builder.CreateBitCast(Vec, RowsTy);
   // The first write's source is dead, but a constant cannot be an argument.
-  Value *Tile = Builder.CreateIntrinsic(Intrinsic::x86_acev1_tilezero_internal,
-                                        {}, {Row, Col});
+  Value *Tile =
+      Builder.CreateIntrinsic(Type::getX86_AMXTy(Builder.getContext()),
+                              Intrinsic::x86_acev1_tilezero_internal, {});
   for (unsigned R = 0; R != ACENumTileRows; ++R) {
     SmallVector<int, ACERowNumElts> Mask;
     for (unsigned E = 0; E != ACERowNumElts; ++E)
       Mask.push_back(R * ACERowNumElts + E);
     Tile = Builder.CreateIntrinsic(
         Intrinsic::x86_acev1_tilemovrowinsert_internal, {},
-        {Row, Col, Tile, Builder.CreateShuffleVector(Rows, Mask),
-         Builder.getInt32(R)});
+        {Tile, Builder.CreateShuffleVector(Rows, Mask), Builder.getInt32(R)});
   }
   return Tile;
 }
 
 // Palette 2 has no TILESTORED, so read the tile back a row at a time.
 static Value *createVectorFromACETile(IRBuilder<> &Builder, Value *Tile,
-                                      Value *Row, Value *Col, Type *VecTy) {
+                                      Type *VecTy) {
   SmallVector<Value *, ACENumTileRows> Rows;
   for (unsigned R = 0; R != ACENumTileRows; ++R)
     Rows.push_back(
         Builder.CreateIntrinsic(Intrinsic::x86_acev1_tilemovrowextract_internal,
-                                {}, {Row, Col, Tile, Builder.getInt32(R)}));
+                                {}, {Tile, Builder.getInt32(R)}));
 
   // Join the rows in pairs, so the shuffles form a tree and not a chain.
   for (unsigned Width = ACENumTileRows; Width != 1; Width /= 2) {
@@ -494,6 +453,11 @@ bool X86LowerAMXType::transformBitcast(BitCastInst *Bitcast) {
     auto *II = dyn_cast<IntrinsicInst>(U.getUser());
     if (!II)
       return false; // May be bitcast from x86amx to <256 x i32>.
+    if (isACEOnlyIntrinsic(II)) {
+      Value *NewInst = createACETileFromVector(Builder, Src);
+      Bitcast->replaceAllUsesWith(NewInst);
+      return true;
+    }
     Prepare(Bitcast->getOperand(0)->getType());
     Builder.CreateStore(Src, AllocaAddr);
     // TODO we can pick an constant operand for the shape.
@@ -514,6 +478,12 @@ bool X86LowerAMXType::transformBitcast(BitCastInst *Bitcast) {
     auto *II = dyn_cast<IntrinsicInst>(Src);
     if (!II)
       return false; // May be bitcast from <256 x i32> to x86amx.
+    if (isACEOnlyIntrinsic(II)) {
+      Value *NewInst =
+          createVectorFromACETile(Builder, Src, Bitcast->getType());
+      Bitcast->replaceAllUsesWith(NewInst);
+      return true;
+    }
     Prepare(Bitcast->getType());
     Value *Row = II->getOperand(0);
     Value *Col = II->getOperand(1);
@@ -543,7 +513,8 @@ bool X86LowerAMXType::visit() {
           continue;
         }
         LoadInst *LD = dyn_cast<LoadInst>(Src);
-        if (!LD) {
+        if (!LD ||
+            isACEOnlyIntrinsic(cast<Instruction>(*Bitcast->user_begin()))) {
           if (transformBitcast(Bitcast))
             DeadInsts.push_back(Bitcast);
           continue;
@@ -579,7 +550,7 @@ bool X86LowerAMXType::visit() {
           if (ST)
             break;
         }
-        if (!ST) {
+        if (!ST || isACEOnlyIntrinsic(cast<Instruction>(Src))) {
           if (transformBitcast(Bitcast))
             DeadInsts.push_back(Bitcast);
           continue;
@@ -968,17 +939,24 @@ bool X86LowerAMXCast::optimizeAMXCastFromPhi(
         Value *Row = nullptr, *Col = nullptr;
         unsigned ConsumerOpNo = 0;
         IntrinsicInst *Consumer = getTileConsumer(OldPN, ConsumerOpNo);
-        if (Consumer)
+        bool IsACEConsumer = Consumer && isACEOnlyIntrinsic(Consumer);
+        if (Consumer && !IsACEConsumer)
           std::tie(Row, Col) = getShape(Consumer, ConsumerOpNo);
         // TODO: If it is not constant the Row and Col must domoniate tilezero
         // that we are going to create.
-        if (!Row || !Col || !isa<Constant>(Row) || !isa<Constant>(Col))
+        if (!IsACEConsumer &&
+            (!Row || !Col || !isa<Constant>(Row) || !isa<Constant>(Col)))
           return false;
         // Create tilezero at the end of incoming block.
         auto *Block = OldPN->getIncomingBlock(I);
         BasicBlock::iterator Iter = Block->getTerminator()->getIterator();
-        Instruction *NewInst = Builder.CreateIntrinsicWithoutFolding(
-            getTilezeroIntrinsic(Consumer), {}, {Row, Col});
+        Instruction *NewInst =
+            IsACEConsumer
+                ? Builder.CreateIntrinsicWithoutFolding(
+                      Type::getX86_AMXTy(Builder.getContext()),
+                      Intrinsic::x86_acev1_tilezero_internal, {})
+                : Builder.CreateIntrinsicWithoutFolding(
+                      Intrinsic::x86_tilezero_internal, {}, {Row, Col});
         NewInst->moveBefore(Iter);
         NewInst = Builder.CreateIntrinsicWithoutFolding(
             Intrinsic::x86_cast_tile_to_vector, {IncValue->getType()},
@@ -1194,11 +1172,19 @@ bool X86LowerAMXCast::combineTilezero(IntrinsicInst *Cast) {
   if (!isAMXIntrinsic(II))
     return false;
 
+  IRBuilder<> Builder(Cast);
+  if (isACEOnlyIntrinsic(II)) {
+    Value *NewInst =
+        Builder.CreateIntrinsic(Type::getX86_AMXTy(Builder.getContext()),
+                                Intrinsic::x86_acev1_tilezero_internal, {});
+    Cast->replaceAllUsesWith(NewInst);
+    return true;
+  }
+
   std::tie(Row, Col) = getShape(II, OpNo);
 
-  IRBuilder<> Builder(Cast);
   Value *NewInst =
-      Builder.CreateIntrinsic(getTilezeroIntrinsic(II), {}, {Row, Col});
+      Builder.CreateIntrinsic(Intrinsic::x86_tilezero_internal, {}, {Row, Col});
   Cast->replaceAllUsesWith(NewInst);
   return true;
 }
@@ -1386,9 +1372,7 @@ bool X86LowerAMXCast::transformAMXCast(IntrinsicInst *AMXCast) {
     if (!II)
       return false; // May be bitcast from x86amx to <256 x i32>.
     if (isACEOnlyIntrinsic(II)) {
-      Value *Row = nullptr, *Col = nullptr;
-      std::tie(Row, Col) = getShape(II, OpNo);
-      Value *NewInst = createACETileFromVector(Builder, Src, Row, Col);
+      Value *NewInst = createACETileFromVector(Builder, Src);
       AMXCast->replaceAllUsesWith(NewInst);
       AMXCast->eraseFromParent();
       return true;
@@ -1417,8 +1401,7 @@ bool X86LowerAMXCast::transformAMXCast(IntrinsicInst *AMXCast) {
       return false; // May be bitcast from <256 x i32> to x86amx.
     if (isACEOnlyIntrinsic(II)) {
       Value *NewInst =
-          createVectorFromACETile(Builder, Src, II->getOperand(0),
-                                  II->getOperand(1), AMXCast->getType());
+          createVectorFromACETile(Builder, Src, AMXCast->getType());
       AMXCast->replaceAllUsesWith(NewInst);
       AMXCast->eraseFromParent();
       return true;

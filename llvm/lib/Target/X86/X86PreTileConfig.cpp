@@ -102,6 +102,7 @@ class X86PreTileConfigImpl {
   std::function<MachineLoopInfo *()> GetMLI;
   MachineRegisterInfo *MRI = nullptr;
   const MachineLoopInfo *MLI = nullptr;
+  bool IsACE = false;
   SmallPtrSet<MachineInstr *, 8> DefVisited;
   DenseMap<MachineBasicBlock *, BBInfo> BBVisitedInfo;
   DenseMap<MachineBasicBlock *, SmallVector<MIRef, 8>> ShapeBBs;
@@ -118,7 +119,7 @@ class X86PreTileConfigImpl {
 
   /// Check if MI is AMX pseudo instruction.
   bool isAMXInstruction(MachineInstr &MI) {
-    if (MI.isPHI() || MI.isDebugInstr() || MI.getNumOperands() < 3)
+    if (MI.isPHI() || MI.isDebugInstr() || MI.getNumOperands() < 1)
       return false;
     switch (MI.getOpcode()) {
     case X86::PTILESTOREDV:
@@ -156,6 +157,14 @@ class X86PreTileConfigImpl {
       return false;
 
     if (MRI->getRegClass(MO.getReg())->getID() != X86::TILERegClassID)
+      return false;
+
+    // Palette 2 fixes the ACE tile shape, so ACE pseudos carry no shape
+    // operands and there is nothing to collect.
+    if (IsACE)
+      return true;
+
+    if (MI.getNumOperands() < 3)
       return false;
 
     collectShapeInfo(MI);
@@ -286,6 +295,8 @@ bool X86PreTileConfigImpl::runOnMachineFunction(MachineFunction &MF) {
   if (X86FI->getAMXProgModel() != AMXProgModelEnum::ManagedRA &&
       X86FI->getACEProgModel() != ACEProgModelEnum::ACE_ManagedRA)
     return false;
+
+  IsACE = X86FI->getACEProgModel() == ACEProgModelEnum::ACE_ManagedRA;
 
   const X86Subtarget &ST = MF.getSubtarget<X86Subtarget>();
   const TargetInstrInfo *TII = ST.getInstrInfo();

@@ -621,7 +621,7 @@ bool SemaX86::CheckBuiltinTileArguments(unsigned BuiltinID, CallExpr *TheCall) {
   case X86::BI__builtin_ia32_top4mxhbf8ps_internal:
   case X86::BI__builtin_ia32_top4mxbf8ps_internal:
   case X86::BI__builtin_ia32_top4mxbssps_internal:
-    return CheckBuiltinScaleGroup(TheCall, 2);
+    return CheckBuiltinScaleGroup(TheCall, 0);
   case X86::BI__builtin_ia32_tdpbssd:
   case X86::BI__builtin_ia32_tdpbsud:
   case X86::BI__builtin_ia32_tdpbusd:
