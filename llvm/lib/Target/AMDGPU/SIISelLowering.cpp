@@ -16697,6 +16697,12 @@ bool SITargetLowering::isCanonicalized(Register Reg, const MachineFunction &MF,
   case AMDGPU::G_FABS:
   case AMDGPU::G_FCOPYSIGN:
     return isCanonicalized(MI->getOperand(1).getReg(), MF, MaxDepth - 1);
+  case AMDGPU::G_BITCAST: {
+    Register Src = MI->getOperand(1).getReg();
+    if (!MRI.getType(Reg).isScalar(32) || !MRI.getType(Src).isScalar(32))
+      return false;
+    return isCanonicalized(Src, MF, MaxDepth - 1);
+  }
   case AMDGPU::G_FMINNUM:
   case AMDGPU::G_FMAXNUM:
   case AMDGPU::G_FMINNUM_IEEE:
@@ -16720,6 +16726,20 @@ bool SITargetLowering::isCanonicalized(Register Reg, const MachineFunction &MF,
   case AMDGPU::G_INTRINSIC:
   case AMDGPU::G_INTRINSIC_CONVERGENT:
     switch (cast<GIntrinsic>(MI)->getIntrinsicID()) {
+    case Intrinsic::amdgcn_permlane16_swap:
+    case Intrinsic::amdgcn_permlane32_swap: {
+      enum OperandIdx { OldDst = 3, OldSrc, FetchInactive, BoundCtrl };
+
+      if (!MRI.getType(Reg).isScalar(32) ||
+          MI->getOperand(FetchInactive).getImm() ||
+          MI->getOperand(BoundCtrl).getImm())
+        return false;
+
+      // Either result can contain values from either input.
+      return isCanonicalized(MI->getOperand(OldDst).getReg(), MF,
+                             MaxDepth - 1) &&
+             isCanonicalized(MI->getOperand(OldSrc).getReg(), MF, MaxDepth - 1);
+    }
     case Intrinsic::amdgcn_update_dpp: {
       enum OperandIdx { Old = 2, Src, DppCtrl, RowMask, BankMask, BoundCtrl };
 
