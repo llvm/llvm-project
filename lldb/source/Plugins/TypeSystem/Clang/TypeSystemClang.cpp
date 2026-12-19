@@ -1160,7 +1160,7 @@ CompilerType TypeSystemClang::GetBuiltinTypeForDWARFEncodingAndBitSize(
     }
     // We weren't able to match up a type name, just search by size
     if (QualTypeMatchesBitSize(bit_size, ast, ast.CharTy))
-      return GetType(ast.CharTy);
+      return GetType(ast.SignedCharTy);
     if (QualTypeMatchesBitSize(bit_size, ast, ast.ShortTy))
       return GetType(ast.ShortTy);
     if (QualTypeMatchesBitSize(bit_size, ast, ast.IntTy))
