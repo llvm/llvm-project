@@ -2213,7 +2213,7 @@ define <2 x i32> @test_pssla_w(<2 x i32> %a, <2 x i32> %b) {
 ; RV64-NEXT:    pack a1, a1, a3
 ; RV64-NEXT:    lui a3, 524288
 ; RV64-NEXT:    pmsltz.w a4, a0
-; RV64-NEXT:    addiw a3, a3, -1
+; RV64-NEXT:    addi a3, a3, -1
 ; RV64-NEXT:    pmv.ws a3, a3
 ; RV64-NEXT:    plui.w a5, -512
 ; RV64-NEXT:    pmseq.w a0, a0, a1
@@ -10385,4 +10385,63 @@ define <8 x i8> @mm_pusati_v8i8_neg(<8 x i8> %x) {
   %a = call <8 x i8> @llvm.smin.v8i8(<8 x i8> %x, <8 x i8> splat (i8 15))
   %b = call <8 x i8> @llvm.smax.v8i8(<8 x i8> %a, <8 x i8> zeroinitializer)
   ret <8 x i8> %b
+}
+
+define <8 x i8> @test_padd_bs_ashr(<8 x i8> %a, i32 %b) {
+; RV32-LABEL: test_padd_bs_ashr:
+; RV32:       # %bb.0:
+; RV32-NEXT:    srai a2, a2, 25
+; RV32-NEXT:    padd.dbs a0, a0, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_padd_bs_ashr:
+; RV64:       # %bb.0:
+; RV64-NEXT:    sraiw a1, a1, 25
+; RV64-NEXT:    padd.bs a0, a0, a1
+; RV64-NEXT:    ret
+  %shift = ashr i32 %b, 25
+  %scalar = trunc i32 %shift to i8
+  %insert = insertelement <8 x i8> poison, i8 %scalar, i32 0
+  %splat = shufflevector <8 x i8> %insert, <8 x i8> poison, <8 x i32> zeroinitializer
+  %res = add <8 x i8> %a, %splat
+  ret <8 x i8> %res
+}
+
+define <4 x i16> @test_padd_hs_ashr(<4 x i16> %a, i32 %b) {
+; RV32-LABEL: test_padd_hs_ashr:
+; RV32:       # %bb.0:
+; RV32-NEXT:    srai a2, a2, 17
+; RV32-NEXT:    padd.dhs a0, a0, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_padd_hs_ashr:
+; RV64:       # %bb.0:
+; RV64-NEXT:    sraiw a1, a1, 17
+; RV64-NEXT:    padd.hs a0, a0, a1
+; RV64-NEXT:    ret
+  %shift = ashr i32 %b, 17
+  %scalar = trunc i32 %shift to i16
+  %insert = insertelement <4 x i16> poison, i16 %scalar, i32 0
+  %splat = shufflevector <4 x i16> %insert, <4 x i16> poison, <4 x i32> zeroinitializer
+  %res = add <4 x i16> %a, %splat
+  ret <4 x i16> %res
+}
+
+define <2 x i32> @test_padd_ws_ashr(<2 x i32> %a, i32 %b) {
+; RV32-LABEL: test_padd_ws_ashr:
+; RV32:       # %bb.0:
+; RV32-NEXT:    srai a2, a2, 1
+; RV32-NEXT:    padd.dws a0, a0, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_padd_ws_ashr:
+; RV64:       # %bb.0:
+; RV64-NEXT:    sraiw a1, a1, 1
+; RV64-NEXT:    padd.ws a0, a0, a1
+; RV64-NEXT:    ret
+  %shift = ashr i32 %b, 1
+  %insert = insertelement <2 x i32> poison, i32 %shift, i32 0
+  %splat = shufflevector <2 x i32> %insert, <2 x i32> poison, <2 x i32> zeroinitializer
+  %res = add <2 x i32> %a, %splat
+  ret <2 x i32> %res
 }
