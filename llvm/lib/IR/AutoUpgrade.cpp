@@ -7564,6 +7564,22 @@ bool llvm::UpgradeModuleFlags(Module &M) {
         Changed = true;
       }
     }
+
+    // PAuthABI platform and version are now i64. Upgrade
+    // old modules with i32 to i64, zero extending.
+    if (ID->getString() == "aarch64-elf-pauthabi-platform" ||
+        ID->getString() == "aarch64-elf-pauthabi-version") {
+      if (auto *Value =
+              mdconst::dyn_extract_or_null<ConstantInt>(Op->getOperand(2));
+          Value && Value->getType()->isIntegerTy(32)) {
+        Metadata *Ops[3] = {
+            Op->getOperand(0), Op->getOperand(1),
+            ConstantAsMetadata::get(ConstantInt::get(
+                Type::getInt64Ty(M.getContext()), Value->getZExtValue()))};
+        ModFlags->setOperand(I, MDNode::get(M.getContext(), Ops));
+        Changed = true;
+      }
+    }
   }
 
   // "Objective-C Class Properties" is recently added for Objective-C. We
