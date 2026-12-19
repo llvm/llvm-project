@@ -730,13 +730,75 @@ bool RegAllocPBQP::mapPBQPToRegAlloc(const PBQPRAGraph &G,
   // Clear the existing allocation.
   VRM.clearAllVirt();
 
+  // The solver's heuristic can choose to spill a register that can't be
+  // spilled, such as an inline asm's dead def, having given the registers it
+  // needs to registers that interfere with it. Spill those instead, choosing
+  // the allowed register that's cheapest to free, and allocate this one in
+  // the next round. Each such round spills at least one register that can be
+  // spilled.
+  DenseSet<PBQPRAGraph::NodeId> SpilledInstead, Deferred;
+  for (auto NId : G.nodeIds()) {
+    const LiveInterval &LI = LIS.getInterval(G.getNodeMetadata(NId).getVReg());
+    if (Solution.getSelection(NId) != PBQP::RegAlloc::getSpillOptionIdx() ||
+        LI.isSpillable())
+      continue;
+
+    const PBQP::RegAlloc::AllowedRegVector &Allowed =
+        G.getNodeMetadata(NId).getAllowedRegs();
+    SmallVector<PBQPRAGraph::NodeId, 4> Holders, BestHolders;
+    float BestCost = std::numeric_limits<float>::infinity();
+    for (unsigned I = 0, E = Allowed.size(); I != E; ++I) {
+      Holders.clear();
+      float Cost = 0;
+      for (auto MId : G.nodeIds()) {
+        unsigned Opt = Solution.getSelection(MId);
+        if (Opt == PBQP::RegAlloc::getSpillOptionIdx() ||
+            SpilledInstead.contains(MId))
+          continue;
+
+        const LiveInterval &MLI =
+            LIS.getInterval(G.getNodeMetadata(MId).getVReg());
+        if (!TRI.regsOverlap(
+                Allowed[I], G.getNodeMetadata(MId).getAllowedRegs()[Opt - 1]) ||
+            !MLI.overlaps(LI))
+          continue;
+
+        if (!MLI.isSpillable()) {
+          Cost = std::numeric_limits<float>::infinity();
+          break;
+        }
+
+        Cost += MLI.weight();
+        Holders.push_back(MId);
+      }
+
+      // A register that no interfering register holds is blocked by the costs
+      // of nodes the solver reduced away, which spilling can't free.
+      if (!Holders.empty() && Cost < BestCost) {
+        BestCost = Cost;
+        BestHolders = Holders;
+      }
+    }
+
+    if (BestHolders.empty())
+      continue;
+
+    SpilledInstead.insert_range(BestHolders);
+    Deferred.insert(NId);
+  }
+
   // Iterate over the nodes mapping the PBQP solution to a register
   // assignment.
   for (auto NId : G.nodeIds()) {
     Register VReg = G.getNodeMetadata(NId).getVReg();
     unsigned AllocOpt = Solution.getSelection(NId);
 
-    if (AllocOpt != PBQP::RegAlloc::getSpillOptionIdx()) {
+    if (Deferred.contains(NId)) {
+      LLVM_DEBUG(dbgs() << "VREG " << printReg(VReg, &TRI)
+                        << " -> DEFERRED (can't be spilled)\n");
+      AnotherRoundNeeded = true;
+    } else if (AllocOpt != PBQP::RegAlloc::getSpillOptionIdx() &&
+               !SpilledInstead.contains(NId)) {
       MCRegister PReg = G.getNodeMetadata(NId).getAllowedRegs()[AllocOpt - 1];
       LLVM_DEBUG(dbgs() << "VREG " << printReg(VReg, &TRI) << " -> "
                         << TRI.getName(PReg) << "\n");
