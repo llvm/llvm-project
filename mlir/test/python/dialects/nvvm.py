@@ -390,3 +390,14 @@ def testSpecialRegisterInferredResults():
     nvvm.Clock64Op()
     # CHECK: %{{.*}} = nvvm.read.ptx.sreg.globaltimer : i64
     nvvm.GlobalTimerOp()
+
+
+# CHECK-LABEL: TEST: test_confined_enum_attr
+@constructAndPrintInModule
+def test_confined_enum_attr():
+    @func.FuncOp.from_py_func(T.f32())
+    def sqrt(x):
+        # `rnd` is a named `ConfinedAttr` of `FPRoundingModeAttr` and is built
+        # with the builder of the latter.
+        # CHECK: nvvm.sqrt %{{.*}}, rnd = <rn> : f32
+        nvvm.sqrt(x, nvvm.FPRoundingMode.RN)
