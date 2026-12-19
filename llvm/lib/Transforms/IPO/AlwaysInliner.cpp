@@ -122,6 +122,13 @@ bool AlwaysInlineImpl(
       if (F.hasComdat()) {
         InlinedComdatFunctions.push_back(&F);
       } else {
+        // F is about to be freed, and a dead function needs no flattening:
+        // pop it from the flatten worklist, where this iteration pushed it.
+        if (F.hasFnAttribute(Attribute::Flatten)) {
+          assert(!NeedFlattening.empty() && NeedFlattening.back() == &F &&
+                 "flatten function not last in the worklist");
+          NeedFlattening.pop_back();
+        }
         if (FAM)
           FAM->clear(F, F.getName());
         M.getFunctionList().erase(F);
