@@ -2601,10 +2601,14 @@ bool X86AsmParser::ParseIntelDotOperator(IntelExprStateMachine &SM,
     return Error(Tok.getLoc(), "Unexpected token type!");
   }
 
-  // Eat the DotExpression and update End
+  // Eat the DotExpression and update End. Stop at a token outside it, which
+  // may be in another buffer (e.g. after the end of a text macro's
+  // expansion).
   End = SMLoc::getFromPointer(DotDispStr.data());
+  const char *DotExprStartLoc = Tok.getLoc().getPointer();
   const char *DotExprEndLoc = DotDispStr.data() + DotDispStr.size();
-  while (Tok.getLoc().getPointer() < DotExprEndLoc)
+  while (Tok.getLoc().getPointer() >= DotExprStartLoc &&
+         Tok.getLoc().getPointer() < DotExprEndLoc)
     Lex();
   if (TrailingDot)
     getLexer().UnLex(AsmToken(AsmToken::Dot, "."));
