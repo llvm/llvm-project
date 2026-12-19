@@ -6561,7 +6561,8 @@ void VPlanTransforms::convertToStridedAccesses(VPlan &Plan,
         const InstructionCost CurrentCost = MemR->computeCost(VF, Ctx);
         const InstructionCost StridedLoadStoreCost =
             VPWidenMemIntrinsicRecipe::computeMemIntrinsicCost(
-                IntrinID, VectorTy, MemR->isMasked(), Alignment, Ctx);
+                IntrinID, VectorTy, MemR->isMasked(), Alignment, Ctx,
+                StoredValue ? Step->getValue() : nullptr);
         return StridedLoadStoreCost < CurrentCost;
       };
 
