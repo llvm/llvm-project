@@ -2221,6 +2221,16 @@ void OmpStructureChecker::Leave(const parser::OmpThreadprivateDirective &x) {
           dirSpec.source, *object, llvm::omp::Directive::OMPD_threadprivate);
       CheckVarIsNotPartOfAnotherVar(dirSpec.source, *object);
       CheckThreadprivateOrDeclareTargetVar(*object);
+      // A !DIR$ ALIGN alignment holds for the storage of the variable
+      // itself. The OpenMP runtime allocates the copies of the threads, and
+      // it is not told about the alignment. A variable gets one warning.
+      if (const Symbol *symbol{GetObjectSymbol(*object, /*ultimate=*/true)};
+          symbol && GetAlignment(*symbol) &&
+          alignedThreadprivateVars_.insert(symbol).second) {
+        context_.Warn(common::UsageWarning::IgnoredDirective, arg.source,
+            "!DIR$ ALIGN is ignored for the THREADPRIVATE copies of '%s'"_warn_en_US,
+            symbol->name());
+      }
     }
   }
 }

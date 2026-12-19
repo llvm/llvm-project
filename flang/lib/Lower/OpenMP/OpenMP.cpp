@@ -2874,13 +2874,11 @@ allocateRequiresInitOrFinalization(const semantics::Symbol &ultimate) {
          semantics::MayRequireFinalization(*derivedTypeSpec);
 }
 
-static void genAllocateDirOp(lower::AbstractConverter &converter,
-                             semantics::SemanticsContext &semaCtx,
-                             lower::StatementContext &stmtCtx,
-                             lower::pft::Evaluation &eval, mlir::Location loc,
-                             const ObjectList &objects,
-                             const ConstructQueue &queue,
-                             ConstructQueue::const_iterator item) {
+static void genAllocateDirOp(
+    lower::AbstractConverter &converter, semantics::SemanticsContext &semaCtx,
+    lower::StatementContext &stmtCtx, lower::pft::Evaluation &eval,
+    mlir::Location loc, parser::CharBlock source, const ObjectList &objects,
+    const ConstructQueue &queue, ConstructQueue::const_iterator item) {
   ObjectList supportedObjects;
   supportedObjects.reserve(objects.size());
   for (const Object &object : objects) {
@@ -2923,6 +2921,26 @@ static void genAllocateDirOp(lower::AbstractConverter &converter,
   mlir::omp::AllocateDirOperands clauseOps;
   genAllocateClauses(converter, semaCtx, stmtCtx, supportedObjects,
                      item->clauses, loc, operandRange, clauseOps);
+
+  using parser::literals::operator""_warn_en_US;
+  // The allocation that the directive makes replaces the storage of the
+  // variable, so a !DIR$ ALIGN alignment has no effect on it. Only the ALIGN
+  // clause of the directive sets the alignment of the allocation.
+  for (const Object &object : supportedObjects) {
+    const semantics::Symbol &sym = object.sym()->GetUltimate();
+    std::optional<std::uint64_t> alignment = semantics::GetAlignment(sym);
+    if (!alignment)
+      continue;
+    if (clauseOps.align &&
+        static_cast<std::uint64_t>(clauseOps.align.getInt()) >= *alignment)
+      continue;
+    converter.getLoweringMessages().Warn(
+        /*isInModuleFile=*/false,
+        converter.getFoldingContext().languageFeatures(),
+        common::UsageWarning::IgnoredDirective, source,
+        "!DIR$ ALIGN is ignored for '%s' because the OpenMP ALLOCATE directive allocates it; use its ALIGN clause"_warn_en_US,
+        sym.name());
+  }
 
   mlir::omp::AllocateDirOp::create(converter.getFirOpBuilder(), loc,
                                    operandRange, clauseOps.align,
@@ -6201,8 +6219,8 @@ static void genOMP(lower::AbstractConverter &converter, lower::SymMap &symTable,
       converter.getFirOpBuilder().getModule(), semaCtx, eval, allocate.source,
       llvm::omp::Directive::OMPD_allocate, clauses)};
 
-  genAllocateDirOp(converter, semaCtx, stmtCtx, eval, loc, objects, queue,
-                   queue.begin());
+  genAllocateDirOp(converter, semaCtx, stmtCtx, eval, loc, allocate.source,
+                   objects, queue, queue.begin());
 }
 
 static void genOMP(lower::AbstractConverter &converter, lower::SymMap &symTable,
