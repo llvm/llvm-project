@@ -658,6 +658,9 @@ public:
   // Shared local pullup engine used by localPullup (HVXMode=false) and
   // localPullupHVX (HVXMode=true).
   void localPullupImpl(MachineBasicBlock *SR, bool HVXMode);
+  MachineInstr *removeFromSrcBundle(MachineInstr *SrcMI, MIIterType &SrcBundle,
+                                    MIIterType &NextBI, bool IsNextBISrc,
+                                    MIIterType &Next);
   // Pullup HLX instructions to eliminate copies inserted for
   // .new HLX store and .tmp HLX load
   void localPullupHLX(MachineBasicBlock *SR);
@@ -3531,20 +3534,12 @@ bool GlobalScheduler::tryTwoLoadCurBypass(
   }
 
   if (CanBeMoved) {
-    // Keep NextBI/SrcBundle valid across the move.
-    bool FixNextBI = false;
-    if (SrcMII->isBundled()) {
+    // lastChanceGlobalPullup may have rebuilt the destination bundle.
+    BI = DestBundle;
+    if (SrcMII->isBundled())
       SrcBundle = getBundleStart(SrcMII);
-      if (&*SrcBundle == &*NextBI)
-        FixNextBI = true;
-    } else if (&*SrcMII == &*NextBI) {
-      NextBI = DestBundle;
-    }
-
-    MachineInstr *SingleInstr = nullptr;
-    MachineInstr *Instr = removeMI(&*SrcMII, QII, nullptr, &SingleInstr);
-    if (SingleInstr && FixNextBI)
-      NextBI = SingleInstr->getIterator();
+    MachineInstr *Instr =
+        removeFromSrcBundle(&*SrcMII, SrcBundle, NextBI, IsNextBISrc, Next);
 
     if (GenCur)
       genLoadBypass(const_cast<MachineInstr *>(DepTrue), Instr);
@@ -3573,6 +3568,38 @@ bool GlobalScheduler::tryTwoLoadCurBypass(
 // @note: Only speculated instructions can be done here.
 void GlobalScheduler::localPullup(MachineBasicBlock *SR) {
   localPullupImpl(SR, /*HVXMode=*/false);
+}
+
+// Removes SrcMI from SrcBundle for a local pullup and keeps the caller's
+// iterators valid: removeMI erases the header of a source bundle left with
+// fewer than two instructions. With sparse pullup, the instructions left
+// behind are rebundled; otherwise they stay single instructions.
+MachineInstr *GlobalScheduler::removeFromSrcBundle(MachineInstr *SrcMI,
+                                                   MIIterType &SrcBundle,
+                                                   MIIterType &NextBI,
+                                                   bool IsNextBISrc,
+                                                   MIIterType &Next) {
+  // A single-instruction bundle here means sparse pullup is enabled.
+  if (!SrcBundle->isBundled() || SrcBundle->getBundleSize() == 1) {
+    if (IsNextBISrc)
+      NextBI = std::next(SrcBundle);
+    Next = std::next(SrcBundle);
+  }
+  SmallVector<MachineInstr *, 4> UnbundledMIs;
+  MachineInstr *InstrToMove = removeMI(SrcMI, QII, &UnbundledMIs);
+  if (UnbundledMIs.empty())
+    return InstrToMove;
+  MIInstIterType UnbundledII = UnbundledMIs.front()->getIterator();
+  if (EnableSparsePullup && !IsTinyCore) {
+    finalizeBundle(*UnbundledII->getParent(), UnbundledII,
+                   std::next(UnbundledMIs.back()->getIterator()));
+    --UnbundledII;
+  }
+  if (IsNextBISrc)
+    NextBI = UnbundledII;
+  SrcBundle = UnbundledII;
+  Next = UnbundledII;
+  return InstrToMove;
 }
 
 // Shared local pullup engine. When HVXMode is set, plain HVX vector ops are
@@ -3896,16 +3923,8 @@ void GlobalScheduler::localPullupImpl(MachineBasicBlock *SR, bool HVXMode) {
         // All legality checks passed. Now physically move the cluster.
         LLVM_DEBUG(dbgs() << "[Can add to packet]";);
         for (auto *SrcMI : ClusterSet) {
-          // If we have a single instruction bundle here, it means sparse
-          // pullup is enabled
-          if (!SrcBundle->isBundled() || SrcBundle->getBundleSize() == 1) {
-            if (IsNextBISrc)
-              NextBI = std::next(SrcBundle);
-            Next = std::next(SrcBundle);
-          }
-
-          SmallVector<MachineInstr *, 4> UnbundledMIs;
-          MachineInstr *InstrToMove = removeMI(SrcMI, QII, &UnbundledMIs);
+          MachineInstr *InstrToMove =
+              removeFromSrcBundle(SrcMI, SrcBundle, NextBI, IsNextBISrc, Next);
           MIBundleBuilder Bundle(&*DestBundle);
 
           // .cur load bypass: rewrite the load to .cur and let genLoadBypass
@@ -3938,23 +3957,6 @@ void GlobalScheduler::localPullupImpl(MachineBasicBlock *SR, bool HVXMode) {
           ++LocalPullups;
           PulledUpSet.insert(InstrToMove);
           LLVM_DEBUG(dbgs() << "\nSpeculated Local MI:\t" << *InstrToMove);
-
-          // Handle unbundled instructions left behind after removing SrcMI.
-          // If sparse pullup is enabled, rebundle them; otherwise track them
-          // for iteration control.
-          if (UnbundledMIs.empty())
-            continue;
-          MIInstIterType UnbundledII = UnbundledMIs.front()->getIterator();
-          if (AllowSparsePullup) {
-            MIInstIterType LastUnbundledII = UnbundledMIs.back()->getIterator();
-            finalizeBundle(*(UnbundledII->getParent()), UnbundledII,
-                           std::next(LastUnbundledII));
-            --UnbundledII;
-          }
-          if (IsNextBISrc)
-            NextBI = UnbundledII;
-          SrcBundle = UnbundledII;
-          Next = UnbundledII;
         } // end for
         LLVM_DEBUG(dbgs() << "\nMBB: "; DestBundle->getParent()->dump());
         HLV->updateLocalLiveness(SR, true);
