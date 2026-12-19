@@ -3825,8 +3825,6 @@ public:
     // out{n, w, c}
     bindShapeDims(resShapedType, nSize, wSize);
 
-    vector::TransferWriteOp write;
-
     // w is unrolled (i.e. wSizeStep == 1) iff strideW > 1.
     // When strideW == 1, we can batch the contiguous loads and avoid
     // unrolling
@@ -3959,10 +3957,9 @@ public:
     //===------------------------------------------------------------------===//
 
     // Write back res slice of size {n, w, c} @ [0, 0, 0].
-    Operation *resOut =
-        vector::createWriteOrMaskedWrite(rewriter, loc, res, resShaped, {},
-                                         /*useInBoundsInsteadOfMasking=*/false);
-    return resOut;
+    return vector::createWriteOrMaskedWrite(
+        rewriter, loc, res, resShaped, {},
+        /*useInBoundsInsteadOfMasking=*/false);
   }
 
   /// Lower:
