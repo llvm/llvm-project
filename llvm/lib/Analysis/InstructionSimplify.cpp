@@ -4363,48 +4363,12 @@ static Value *simplifyFCmpInst(CmpPredicate Pred, Value *LHS, Value *RHS,
     bool IsMax = match(LHS, m_FMaxNum_or_FMaximumNum(m_Value(), m_APFloat(C2)));
     bool IsMin = match(LHS, m_FMinNum_or_FMinimumNum(m_Value(), m_APFloat(C2)));
     if ((IsMax && *C2 > *C) || (IsMin && *C2 < *C)) {
-      // The ordered relationship and min/maxnum or min/maximumnum guarantee
-      // that we do not have NaN constants, so ordered/unordered preds are
-      // handled the same.
-      // FIXME: minnum/maxnum may return a NaN for an sNaN operand, so these
-      // folds may be inconsistent with other uses of the minnum/maxnum.
-      switch (Pred) {
-      case FCmpInst::FCMP_OEQ:
-      case FCmpInst::FCMP_UEQ:
-        // minnum(X, LesserC)  == C --> false
-        // maxnum(X, GreaterC) == C --> false
-        return getFalse(RetTy);
-      case FCmpInst::FCMP_ONE:
-      case FCmpInst::FCMP_UNE:
-        // minnum(X, LesserC)  != C --> true
-        // maxnum(X, GreaterC) != C --> true
-        return getTrue(RetTy);
-      case FCmpInst::FCMP_OGE:
-      case FCmpInst::FCMP_UGE:
-      case FCmpInst::FCMP_OGT:
-      case FCmpInst::FCMP_UGT:
-        // minnum(X, LesserC)  >= C --> false
-        // minnum(X, LesserC)  >  C --> false
-        // maxnum(X, GreaterC) >= C --> true
-        // maxnum(X, GreaterC) >  C --> true
-        return ConstantInt::get(RetTy, IsMax);
-      case FCmpInst::FCMP_OLE:
-      case FCmpInst::FCMP_ULE:
-      case FCmpInst::FCMP_OLT:
-      case FCmpInst::FCMP_ULT:
-        // minnum(X, LesserC)  <= C --> true
-        // minnum(X, LesserC)  <  C --> true
-        // maxnum(X, GreaterC) <= C --> false
-        // maxnum(X, GreaterC) <  C --> false
-        return ConstantInt::get(RetTy, !IsMax);
-      case FCmpInst::FCMP_ORD:
-      case FCmpInst::FCMP_UNO:
-        // Reachable because minnum/maxnum may return a NaN for an sNaN operand.
-        break;
-      default:
-        // TRUE/FALSE should be handled before this.
-        llvm_unreachable("Unexpected fcmp predicate");
-      }
+      // Any numeric result compares the same way as C2. For an sNaN input,
+      // minnum/maxnum may also return NaN. All uses must agree on that choice.
+      bool Result = FCmpInst::compare(*C2, *C, Pred);
+      if (Result == CmpInst::isUnordered(Pred) || FMF.noNaNs() ||
+          computeLHSClass(fcNan).isKnownNeverNaN())
+        return ConstantInt::get(RetTy, Result);
     }
   }
 
