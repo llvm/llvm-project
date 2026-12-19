@@ -114,8 +114,8 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
         break;
       case llvm::Triple::ppc64:
       case llvm::Triple::ppc64le:
-        model = llvm::cantFail(
-            registers::ppc64::freebsd::CreateLayout({arch.GetByteOrder()}));
+        model = llvm::cantFail(registers::ppc64::freebsd::CreateLayout(
+            registers::ppc64::freebsd::CoreConfig{arch.GetByteOrder()}));
         break;
       case llvm::Triple::x86:
         if (!set_layout(registers::x86_32::freebsd::CreateLayout(

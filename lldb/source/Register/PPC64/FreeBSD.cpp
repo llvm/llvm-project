@@ -12,7 +12,7 @@
 
 using namespace lldb_private;
 llvm::Expected<RegisterLayout>
-registers::ppc64::freebsd::CreateLayout(const Config &config) {
+registers::ppc64::freebsd::CreateLayout(const CoreConfig &config) {
   const auto order = config.order;
   const bool has_vsx = config.vsx;
   auto schema = registers::ppc64::CreateSchema({order});
@@ -33,4 +33,18 @@ registers::ppc64::freebsd::CreateLayout(const Config &config) {
   }
   return registers::ppc::freebsd::MapPowerPC<8>(*schema, order, 8, true,
                                                 has_vsx);
+}
+
+llvm::Expected<RegisterLayout>
+registers::ppc64::freebsd::CreateLayout(const Config &config) {
+  const auto order = config.order;
+  const auto vectors = config.vectors;
+  const auto presentation = config.presentation;
+  using namespace registers::ppc64;
+  auto schema = CreateSchema({order, Numbering::ELF, vectors, presentation});
+  if (!schema)
+    return schema.takeError();
+  return registers::ppc::freebsd::MapPowerPC<8>(
+      *schema, order, 8, (*schema)->FindGroup("vmx") != nullptr,
+      (*schema)->FindGroup("vsx") != nullptr);
 }
