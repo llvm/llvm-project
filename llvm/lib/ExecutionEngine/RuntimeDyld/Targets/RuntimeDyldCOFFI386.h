@@ -102,7 +102,8 @@ public:
                       << TargetName << " Addend " << Addend << "\n");
 
     if (IsExtern) {
-      RelocationEntry RE(SectionID, Offset, RelType, 0, -1, 0, 0, 0, false, 0);
+      RelocationEntry RE(SectionID, Offset, RelType, Addend, -1, 0, 0, 0, false,
+                         0);
       addRelocationForSymbol(RE, TargetName);
     } else {
 
@@ -151,7 +152,7 @@ public:
       // The target's 32-bit VA.
       uint64_t Result =
           RE.Sections.SectionA == static_cast<uint32_t>(-1)
-              ? Value
+              ? Value + RE.Addend
               : Sections[RE.Sections.SectionA].getLoadAddressWithOffset(
                     RE.Addend);
       assert(Result <= UINT32_MAX && "relocation overflow");
