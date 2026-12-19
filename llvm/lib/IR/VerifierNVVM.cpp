@@ -249,15 +249,35 @@ static bool isSupportedFPArith(Intrinsic::ID ID, Type *Ty,
 
 static void verifyFPArith(VerifierSupport &VS, Intrinsic::ID ID,
                           CallBase &Call) {
-  // The rounding mode is the trailing operand of all these intrinsics.
+  // The rounding mode follows the value operands. fadd and fmul also take a
+  // trailing contractable flag.
+  const bool HasContractable = !nvvm::FPArithIsFMA(ID);
+  const unsigned RoundingModeIdx = HasContractable ? 2 : 3;
   const APFloat::roundingMode RoundingMode =
-      nvvm::GetRoundingModeFromImmArg(Call.getArgOperand(Call.arg_size() - 1));
+      nvvm::GetRoundingModeFromImmArg(Call.getArgOperand(RoundingModeIdx));
   Type *Ty = Call.getType();
   Check(isSupportedFPArith(ID, Ty, RoundingMode),
         formatv("{} with rounding mode {} and operand type {} is not supported",
                 Intrinsic::getBaseName(ID),
                 nvvm::GetRoundingModeName(RoundingMode), *Ty),
         &Call);
+  // Without ftz, a contractable call would be equivalent to an fadd or fmul
+  // instruction with the contract flag.
+  if (HasContractable && cast<ConstantInt>(Call.getArgOperand(3))->isOne()) {
+    Check(nvvm::FPArithShouldFTZ(ID),
+          formatv("{} can only be contractable with ftz",
+                  Intrinsic::getBaseName(ID)),
+          &Call);
+    Check(RoundingMode == APFloat::rmNearestTiesToEven,
+          formatv("{} can only be contractable with rounding mode rn",
+                  Intrinsic::getBaseName(ID)),
+          &Call);
+    // TODO: Support contractable sat calls by fusing them into fma with sat.
+    Check(!nvvm::FPArithIsSaturating(ID),
+          formatv("{} cannot be contractable with sat",
+                  Intrinsic::getBaseName(ID)),
+          &Call);
+  }
 }
 
 static void verifyCompareAndSet(VerifierSupport &VS, CallBase &Call) {
