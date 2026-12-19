@@ -2455,6 +2455,30 @@ LogicalResult spirv::CLPownOp::verify() {
 }
 
 //===----------------------------------------------------------------------===//
+// spirv.CL.prefetch
+//===----------------------------------------------------------------------===//
+
+LogicalResult spirv::CLPrefetchOp::verify() {
+  if (cast<spirv::PointerType>(getPtr().getType()).getStorageClass() !=
+      spirv::StorageClass::CrossWorkgroup)
+    return emitOpError("ptr must point to CrossWorkgroup storage");
+
+  auto moduleOp = (*this)->getParentOfType<spirv::ModuleOp>();
+  if (!moduleOp)
+    return success();
+  spirv::AddressingModel model = moduleOp.getAddressingModel();
+  if (model != spirv::AddressingModel::Physical32 &&
+      model != spirv::AddressingModel::Physical64)
+    return emitOpError("requires Physical32 or Physical64 addressing model");
+  // num_elements is a size_t.
+  unsigned width = model == spirv::AddressingModel::Physical32 ? 32 : 64;
+  if (getNumElements().getType().getIntOrFloatBitWidth() != width)
+    return emitOpError("num_elements must be ")
+           << width << "-bit for the module addressing model";
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
 // spirv.CL.rootn
 //===----------------------------------------------------------------------===//
 

@@ -1754,4 +1754,44 @@ def SPIRV_CLPrintfOp : SPIRV_CLOp<"printf", 184, []> {
 
   let hasVerifier = 0;
 }
+
+// -----
+
+def SPIRV_CLPrefetchOp : SPIRV_CLOp<"prefetch", 185, []> {
+  let summary = "Prefetch memory into the global cache.";
+
+  let description = [{
+    Prefetch num_elements * size in bytes of the type pointed by ptr, into the
+    global cache. The prefetch instruction is applied to an invocation in a
+    workgroup and does not affect the functionality of the kernel.
+
+    The ptr operand must be a pointer in the CrossWorkgroup storage class to
+    a scalar or vector whose component type is integer or floating-point.
+
+    The num_elements operand must be a 32-bit integer under the Physical32
+    addressing model and a 64-bit integer under Physical64.
+
+    #### Example:
+
+    ```mlir
+    spirv.CL.prefetch %ptr, %num : !spirv.ptr<f32, CrossWorkgroup>, i64
+    ```
+  }];
+
+  let arguments = (ins
+    ContainerType<SPIRV_ScalarOrVectorOf<SPIRV_Numerical>, SPIRV_IsPtrType,
+                  "::llvm::cast<::mlir::spirv::PointerType>($_self)"
+                  ".getPointeeType()",
+                  "pointer to scalar or vector">:$ptr,
+    SignlessOrUnsignedIntOfWidths<[32, 64]>:$num_elements
+  );
+
+  let results = (outs);
+
+  let assemblyFormat = [{
+    $ptr `,` $num_elements attr-dict `:` type($ptr) `,` type($num_elements)
+  }];
+
+  let hasVerifier = 1;
+}
 #endif // MLIR_DIALECT_SPIRV_IR_CL_OPS

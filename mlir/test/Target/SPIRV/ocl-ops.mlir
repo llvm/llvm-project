@@ -5,7 +5,7 @@
 // RUN: %if spirv-tools %{ mlir-translate --no-implicit-module --serialize-spirv --split-input-file --spirv-save-validation-files-with-prefix=%t/module %s %}
 // RUN: %if spirv-tools %{ spirv-val %t %}
 
-spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Vector16, Linkage], []> {
+spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Vector16, Linkage, Int64], []> {
   spirv.func @float_insts(%arg0 : f32) "None" {
     // CHECK: {{%.*}} = spirv.CL.exp {{%.*}} : f32
     %0 = spirv.CL.exp %arg0 : f32
@@ -194,6 +194,12 @@ spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Vec
     %2 = spirv.CL.s_sub_sat %arg0, %arg1 : i32
     // CHECK: {{%.*}} = spirv.CL.u_sub_sat {{%.*}}, {{%.*}} : i32
     %3 = spirv.CL.u_sub_sat %arg0, %arg1 : i32
+    spirv.Return
+  }
+
+  spirv.func @prefetch(%arg0 : !spirv.ptr<f32, CrossWorkgroup>, %arg1 : i64) "None" {
+    // CHECK: spirv.CL.prefetch {{%.*}}, {{%.*}} : !spirv.ptr<f32, CrossWorkgroup>, i64
+    spirv.CL.prefetch %arg0, %arg1 : !spirv.ptr<f32, CrossWorkgroup>, i64
     spirv.Return
   }
 }
