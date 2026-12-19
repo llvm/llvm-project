@@ -163,6 +163,7 @@ private:
   bool shrinkLoadForShuffles(Instruction &I);
   bool shrinkPhiOfShuffles(Instruction &I);
   bool foldInterleaveOfDeinterleaveChains(Instruction &I);
+  bool foldDuplicateInsertElements(Instruction &I);
 
   void replaceValue(Instruction &Old, Value &New, bool Erase = true) {
     LLVM_DEBUG(dbgs() << "VC: Replacing: " << Old << '\n');
@@ -6285,6 +6286,95 @@ bool VectorCombine::foldInsertScalarPartsToShuffle(Instruction &I) {
   return true;
 }
 
+bool VectorCombine::foldDuplicateInsertElements(Instruction &I) {
+  auto *VecTy = dyn_cast<FixedVectorType>(I.getType());
+  if (!VecTy)
+    return false;
+
+  unsigned RegBits =
+      TTI.getRegisterBitWidth(TargetTransformInfo::RGK_FixedWidthVector);
+  if (RegBits && VecTy->getPrimitiveSizeInBits() > RegBits)
+    return false;
+
+  if (I.hasOneUse() && isa<InsertElementInst>(I.user_back()))
+    return false;
+
+  unsigned NumElts = VecTy->getNumElements();
+
+  SmallVector<std::pair<InsertElementInst *, uint64_t>, 8> Chain;
+  DenseMap<uint64_t, InsertElementInst *> LastWriter;
+  Value *Vec = &I;
+  while (auto *Ins = dyn_cast<InsertElementInst>(Vec)) {
+    if (Ins != &I && !Ins->hasOneUse())
+      break;
+    Value *Scalar = Ins->getOperand(1);
+    // Defer to vectorizeLoadInsert / foldInsertScalarPartsToShuffle.
+    if (isa<LoadInst>(Scalar) ||
+        match(peekThroughBitcasts(Scalar), m_Trunc(m_Value())))
+      return false;
+    uint64_t Idx;
+    if (!match(Ins->getOperand(2), m_ConstantInt(Idx)))
+      break;
+    if (Idx >= NumElts)
+      return false;
+    Chain.push_back({Ins, Idx});
+    LastWriter.try_emplace(Idx, Ins);
+    Vec = Ins->getOperand(0);
+  }
+  if (Chain.size() < 2)
+    return false;
+
+  // Defer to foldInsertElementsToStores.
+  if (TTI.allowVectorElementIndexingUsingGEP() && I.hasOneUse() &&
+      isa<StoreInst>(I.user_back()))
+    return false;
+
+  DenseMap<Value *, unsigned> NumLanes;
+  for (auto [Idx, Ins] : LastWriter)
+    ++NumLanes[Ins->getOperand(1)];
+
+  Value *DupScalar = I.getOperand(1);
+  if (NumLanes.lookup(DupScalar) < 2)
+    return false;
+
+  InsertElementInst *KeptIns = nullptr;
+  uint64_t KeptIdx = InvalidIndex;
+  for (auto [Ins, Idx] : reverse(Chain))
+    if (Ins->getOperand(1) == DupScalar && LastWriter[Idx] == Ins) {
+      KeptIns = Ins;
+      KeptIdx = Idx;
+      break;
+    }
+
+  SmallVector<int, 16> Mask(NumElts);
+  std::iota(Mask.begin(), Mask.end(), 0);
+  InstructionCost OldCost = 0;
+  for (auto [Ins, Idx] : Chain) {
+    if (Ins->getOperand(1) != DupScalar || Ins == KeptIns)
+      continue;
+    OldCost += TTI.getVectorInstrCost(*Ins, VecTy, CostKind, Idx);
+    if (Idx != KeptIdx && LastWriter[Idx] == Ins)
+      Mask[Idx] = KeptIdx;
+  }
+  InstructionCost NewCost = TTI.getShuffleCost(
+      TargetTransformInfo::SK_PermuteSingleSrc, VecTy, VecTy, CostKind, Mask);
+  if (OldCost <= NewCost || !NewCost.isValid())
+    return false;
+
+  for (auto &[Ins, Idx] : Chain)
+    if (Ins->getOperand(1) == DupScalar && Ins != KeptIns && Ins != &I) {
+      Ins->replaceAllUsesWith(Ins->getOperand(0));
+      Worklist.push(Ins);
+    }
+
+  Value *ShuffleSrc = I.getOperand(0);
+  Builder.SetInsertPoint(&I);
+  Value *Shuf =
+      Builder.CreateShuffleVector(ShuffleSrc, PoisonValue::get(VecTy), Mask);
+  replaceValue(I, *Shuf);
+  return true;
+}
+
 /// Return the number of data operands of \p Inst.
 static unsigned getNumDataOperands(const Instruction *Inst) {
   if (auto *CB = dyn_cast<CallBase>(Inst))
@@ -7453,6 +7543,8 @@ bool VectorCombine::run() {
         if (foldInsExtVectorToShuffle(I))
           return true;
         if (foldInsertScalarPartsToShuffle(I))
+          return true;
+        if (foldDuplicateInsertElements(I))
           return true;
         break;
       case Instruction::ShuffleVector:
