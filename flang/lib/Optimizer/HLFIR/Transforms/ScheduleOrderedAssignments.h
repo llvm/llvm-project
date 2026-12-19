@@ -46,6 +46,9 @@ private:
 /// by this region will use the value that was saved.
 struct SaveEntity {
   mlir::Region *yieldRegion;
+  /// The region evaluation writes to variables that are not local to the
+  /// region, so it must only be evaluated for the active iterations.
+  bool anyWrite = false;
   /// Returns the hlfir.yield op argument.
   mlir::Value getSavedValue();
 };
