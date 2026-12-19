@@ -31170,6 +31170,8 @@ static SDValue performDUPCombine(SDNode *N,
     if (Op.getOpcode() == AArch64ISD::FCMEQ ||
         Op.getOpcode() == AArch64ISD::FCMGE ||
         Op.getOpcode() == AArch64ISD::FCMGT ||
+        Op.getOpcode() == AArch64ISD::FACGE ||
+        Op.getOpcode() == AArch64ISD::FACGT ||
         (Op.getOpcode() == ISD::BITCAST &&
          Op->getOperand(0).getValueType().isFloatingPoint())) {
       EVT ElemVT = VT.getVectorElementType();
