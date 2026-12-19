@@ -2971,14 +2971,12 @@ define <2 x i32> @test_pssha_s_i32x2_neg_imm_max(<2 x i32> %a) {
 define <2 x i32> @test_pssha_s_i32x2_neg_imm_too_large(<2 x i32> %a) {
 ; RV32-LABEL: test_pssha_s_i32x2_neg_imm_too_large:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    li a2, -32
-; RV32-NEXT:    pssha.dws a0, a0, a2
+; RV32-NEXT:    psrai.dw a0, a0, 31
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: test_pssha_s_i32x2_neg_imm_too_large:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    li a1, -32
-; RV64-NEXT:    pssha.ws a0, a0, a1
+; RV64-NEXT:    psrai.w a0, a0, 31
 ; RV64-NEXT:    ret
   %res = call <2 x i32> @llvm.riscv.pssha.v2i32.i32(<2 x i32> %a, i32 -32)
   ret <2 x i32> %res
@@ -6866,6 +6864,36 @@ define i64 @test_pabdsumau_u8x8_u64(i64 %rd, <8 x i8> %a, <8 x i8> %b) {
 }
 
 ; Packed Saturating Absolute Value
+define <8 x i8> @sat_abs_v8i8(<8 x i8> %x) {
+; RV32-LABEL: sat_abs_v8i8:
+; RV32:       # %bb.0:
+; RV32-NEXT:    psabs.db a0, a0
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: sat_abs_v8i8:
+; RV64:       # %bb.0:
+; RV64-NEXT:    psabs.b a0, a0
+; RV64-NEXT:    ret
+  %neg = call <8 x i8> @llvm.ssub.sat.v8i8(<8 x i8> zeroinitializer, <8 x i8> %x)
+  %abs = call <8 x i8> @llvm.smax.v8i8(<8 x i8> %x, <8 x i8> %neg)
+  ret <8 x i8> %abs
+}
+
+define <4 x i16> @sat_abs_v4i16(<4 x i16> %x) {
+; RV32-LABEL: sat_abs_v4i16:
+; RV32:       # %bb.0:
+; RV32-NEXT:    psabs.dh a0, a0
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: sat_abs_v4i16:
+; RV64:       # %bb.0:
+; RV64-NEXT:    psabs.h a0, a0
+; RV64-NEXT:    ret
+  %neg = call <4 x i16> @llvm.ssub.sat.v4i16(<4 x i16> zeroinitializer, <4 x i16> %x)
+  %abs = call <4 x i16> @llvm.smax.v4i16(<4 x i16> %neg, <4 x i16> %x)
+  ret <4 x i16> %abs
+}
+
 define <8 x i8> @test_psabs_v8i8(<8 x i8> %a) {
 ; RV32-LABEL: test_psabs_v8i8:
 ; RV32:       # %bb.0:

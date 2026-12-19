@@ -24,7 +24,7 @@
 
 _LIBCPP_BEGIN_NAMESPACE_STD
 
-#if _LIBCPP_STD_VER >= 26 && _LIBCPP_HAS_THREADS && _LIBCPP_HAS_EXPERIMENTAL_RCU
+#if _LIBCPP_STD_VER >= 26 && _LIBCPP_HAS_RCU
 
 // Tp must be thread-safe itself between
 // - the operation that is done by the object from get_current_thread_instance calls
@@ -94,7 +94,7 @@ public:
   static void set_pre_destroy_callback(function_ref<void(Tp&) noexcept> cb) { pre_dtor_callback_ = cb; }
 };
 
-#endif // _LIBCPP_STD_VER >= 26 && _LIBCPP_HAS_THREADS && _LIBCPP_HAS_EXPERIMENTAL_RCU
+#endif // _LIBCPP_STD_VER >= 26 && _LIBCPP_HAS_RCU
 
 _LIBCPP_END_NAMESPACE_STD
 

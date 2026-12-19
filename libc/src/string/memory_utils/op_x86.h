@@ -226,51 +226,19 @@ template <> LIBC_INLINE uint32_t neq<__m256i>(CPtr p1, CPtr p2, size_t offset) {
 LIBC_INLINE __m256i bytewise_max(__m256i a, __m256i b) {
   return _mm256_max_epu8(a, b);
 }
-LIBC_INLINE uint32_t big_endian_cmp_mask(__m256i max, __m256i value) {
-  // Bytewise comparison of 'max' and 'value'.
-  const __m256i little_endian_byte_mask = _mm256_cmpeq_epi8(max, value);
-  // Because x86 is little endian, bytes in the vector must be reversed before
-  // using movemask.
-#if defined(__AVX512VBMI__) && defined(__AVX512VL__)
-  // When AVX512BMI is available we can completely reverse the vector through
-  // VPERMB __m256i _mm256_permutexvar_epi8( __m256i idx, __m256i a);
-  const __m256i big_endian_byte_mask =
-      _mm256_permutexvar_epi8(_mm256_set_epi8(0, 1, 2, 3, 4, 5, 6, 7,         //
-                                              8, 9, 10, 11, 12, 13, 14, 15,   //
-                                              16, 17, 18, 19, 20, 21, 22, 23, //
-                                              24, 25, 26, 27, 28, 29, 30, 31),
-                              little_endian_byte_mask);
-  // And turn the byte vector mask into an 'uint32_t' for direct scalar
-  // comparison.
-  return _mm256_movemask_epi8(big_endian_byte_mask);
-#else
-  // We can't byte-reverse '__m256i' in a single instruction with AVX2.
-  // '_mm256_shuffle_epi8' can only shuffle within each 16-byte lane
-  // leading to:
-  // ymm = ymm[15,14,13,12,11,10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0,
-  //           31,30,29,28,27,26,25,24,23,22,21,20,19,18,17,16]
-  // So we first shuffle each 16-byte lane leading to half-reversed vector mask.
-  const __m256i half_reversed = _mm256_shuffle_epi8(
-      little_endian_byte_mask, _mm256_set_epi8(0, 1, 2, 3, 4, 5, 6, 7,       //
-                                               8, 9, 10, 11, 12, 13, 14, 15, //
-                                               0, 1, 2, 3, 4, 5, 6, 7,       //
-                                               8, 9, 10, 11, 12, 13, 14, 15));
-  // Then we turn the vector into an uint32_t.
-  const uint32_t half_reversed_scalar = _mm256_movemask_epi8(half_reversed);
-  // And swap the lower and upper parts. This is optimized into a single `rorx`
-  // instruction.
-  return (half_reversed_scalar << 16) | (half_reversed_scalar >> 16);
-#endif
-}
 template <>
 LIBC_INLINE MemcmpReturnType cmp_neq<__m256i>(CPtr p1, CPtr p2, size_t offset) {
+  // Isolate the lowest differing byte position using diff & -diff (compiles
+  // to blsil if we have BMI) and test whether a is greater at that lane.
   const auto a = load<__m256i>(p1, offset);
   const auto b = load<__m256i>(p2, offset);
-  const auto vmax = bytewise_max(a, b);
-  const auto le = big_endian_cmp_mask(vmax, b);
-  const auto ge = big_endian_cmp_mask(vmax, a);
-  static_assert(cpp::is_same_v<cpp::remove_cv_t<decltype(le)>, uint32_t>);
-  return cmp_neq_uint64_t(ge, le);
+  const uint32_t eq =
+      static_cast<uint32_t>(_mm256_movemask_epi8(_mm256_cmpeq_epi8(a, b)));
+  const uint32_t diff = ~eq;
+  const uint32_t lsb = diff & (0u - diff);
+  const uint32_t gt = static_cast<uint32_t>(
+      _mm256_movemask_epi8(_mm256_cmpeq_epi8(bytewise_max(a, b), a)));
+  return int32_t((gt & lsb) ? 1 : -1);
 }
 #endif // __AVX2__
 

@@ -369,6 +369,8 @@ def OMPC_Message : Clause<[Spelling<"message">]> {
 }
 def OMPC_NoOpenMP : Clause<[Spelling<"no_openmp">]> {
   let clangClass = "OMPNoOpenMPClause";
+  let flangClass = "OmpNoOpenMPClause";
+  let isValueOptional = true;
 }
 def OMPC_NoOpenMPConstructs : Clause<[Spelling<"no_openmp_constructs">]> {
   let clangClass = "OMPNoOpenMPConstructsClause";
@@ -387,6 +389,7 @@ def OMPC_Nocontext : Clause<[Spelling<"nocontext">]> {
 }
 def OMPC_NoGroup : Clause<[Spelling<"nogroup">]> {
   let clangClass = "OMPNogroupClause";
+  let isValueOptional = true;
 }
 def OMPC_NonTemporal : Clause<[Spelling<"nontemporal">]> {
   let clangClass = "OMPNontemporalClause";
