@@ -165,7 +165,7 @@ static void diagnoseBadTypeAttribute(Sema &S, const ParsedAttr &attr,
   case ParsedAttr::AT_ArmInOut:                                                \
   case ParsedAttr::AT_ArmAgnostic:                                             \
   case ParsedAttr::AT_AnyX86NoCallerSavedRegisters:                            \
-  case ParsedAttr::AT_AnyX86NoCfCheck:                                         \
+  case ParsedAttr::AT_NoCfCheck:                                               \
   case ParsedAttr::AT_RISCVIn:                                                 \
   case ParsedAttr::AT_RISCVOut:                                                \
   case ParsedAttr::AT_RISCVInOut:                                              \
@@ -8407,7 +8407,7 @@ static bool handleFunctionTypeAttr(TypeProcessingState &state, ParsedAttr &attr,
     return true;
   }
 
-  if (attr.getKind() == ParsedAttr::AT_AnyX86NoCfCheck) {
+  if (attr.getKind() == ParsedAttr::AT_NoCfCheck) {
     if (!S.getLangOpts().CFProtectionBranch) {
       S.Diag(attr.getLoc(), diag::warn_nocf_check_attribute_ignored);
       attr.setInvalid();

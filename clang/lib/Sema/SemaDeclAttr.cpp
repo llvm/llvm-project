@@ -2256,7 +2256,7 @@ static void handleNoCfCheckAttr(Sema &S, Decl *D, const ParsedAttr &Attrs) {
   if (!S.getLangOpts().CFProtectionBranch)
     S.Diag(Attrs.getLoc(), diag::warn_nocf_check_attribute_ignored);
   else
-    handleSimpleAttribute<AnyX86NoCfCheckAttr>(S, D, Attrs);
+    handleSimpleAttribute<NoCfCheckAttr>(S, D, Attrs);
 }
 
 bool Sema::CheckAttrNoArgs(const ParsedAttr &Attrs) {
@@ -8040,7 +8040,7 @@ ProcessDeclAttribute(Sema &S, Decl *D, const ParsedAttr &AL,
   case ParsedAttr::AT_CXX11NoReturn:
     handleStandardNoReturnAttr(S, D, AL);
     break;
-  case ParsedAttr::AT_AnyX86NoCfCheck:
+  case ParsedAttr::AT_NoCfCheck:
     handleNoCfCheckAttr(S, D, AL);
     break;
   case ParsedAttr::AT_NoThrow:
