@@ -8472,6 +8472,12 @@ SIInstrInfo::legalizeOperands(MachineInstr &MI,
     MachineBasicBlock &MBB = *MI.getParent();
 
     MachineOperand *VAddr = getNamedOperand(MI, AMDGPU::OpName::vaddr);
+    // Some OFFSET instructions, including exact stores, have no ADDR64
+    // mapping. Fall back to a waterfall for those opcodes.
+    int Addr64Opcode = -1;
+    if (!VAddr && ST.hasAddr64())
+      Addr64Opcode = AMDGPU::getAddr64Inst(MI.getOpcode());
+
     if (VAddr && AMDGPU::getIfAddr64Inst(MI.getOpcode()) != -1) {
       // This is already an ADDR64 instruction so we need to add the pointer
       // extracted from the resource descriptor to the current value of VAddr.
@@ -8511,9 +8517,8 @@ SIInstrInfo::legalizeOperands(MachineInstr &MI,
 
       VAddr->setReg(NewVAddr);
       Rsrc->setReg(NewSRsrc);
-    } else if (!VAddr && ST.hasAddr64()) {
-      // This instructions is the _OFFSET variant, so we need to convert it to
-      // ADDR64.
+    } else if (Addr64Opcode != -1) {
+      // Convert the OFFSET instruction to ADDR64.
       assert(ST.getGeneration() < AMDGPUSubtarget::VOLCANIC_ISLANDS &&
              "FIXME: Need to emit flat atomics here");
 
@@ -8524,7 +8529,6 @@ SIInstrInfo::legalizeOperands(MachineInstr &MI,
       MachineOperand *VData = getNamedOperand(MI, AMDGPU::OpName::vdata);
       MachineOperand *Offset = getNamedOperand(MI, AMDGPU::OpName::offset);
       MachineOperand *SOffset = getNamedOperand(MI, AMDGPU::OpName::soffset);
-      unsigned Addr64Opcode = AMDGPU::getAddr64Inst(MI.getOpcode());
 
       // Atomics with return have an additional tied operand and are
       // missing some of the special bits.
@@ -8532,7 +8536,7 @@ SIInstrInfo::legalizeOperands(MachineInstr &MI,
       MachineInstr *Addr64;
 
       if (!VDataIn) {
-        // Regular buffer load / store.
+        // Regular buffer load/store or atomic without a return value.
         MachineInstrBuilder MIB =
             BuildMI(MBB, MI, MI.getDebugLoc(), get(Addr64Opcode))
                 .add(*VData)
@@ -8551,7 +8555,9 @@ SIInstrInfo::legalizeOperands(MachineInstr &MI,
           MIB.addImm(TFE->getImm());
         }
 
-        MIB.addImm(getNamedImmOperand(MI, AMDGPU::OpName::swz));
+        if (const MachineOperand *Swz =
+                getNamedOperand(MI, AMDGPU::OpName::swz))
+          MIB.addImm(Swz->getImm());
 
         MIB.cloneMemRefs(MI);
         Addr64 = MIB;
@@ -8577,6 +8583,13 @@ SIInstrInfo::legalizeOperands(MachineInstr &MI,
           .addImm(AMDGPU::sub0)
           .addReg(RsrcPtr, {}, AMDGPU::sub1)
           .addImm(AMDGPU::sub1);
+
+      // The original instruction is detached. Legalize the offset on the
+      // replacement, whose operand indices also differ from the original.
+      if (!isSoffsetLegal)
+        return generateWaterFallLoop(
+            *this, *Addr64, {getNamedOperand(*Addr64, AMDGPU::OpName::soffset)},
+            MDT);
     } else {
       // Legalize a VGPR Rsrc and soffset together.
       if (!isSoffsetLegal) {
