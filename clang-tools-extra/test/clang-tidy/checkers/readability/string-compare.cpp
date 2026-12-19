@@ -75,6 +75,17 @@ void Test() {
   // CHECK-MESSAGES: [[@LINE-2]]:7: warning: do not use 'compare' to test equality of strings; use the string equality operator instead [readability-string-compare]
 }
 
+struct ArrowOnly {
+  const std::string *operator->() const;
+};
+
+bool compareThroughOverloadedArrow(const ArrowOnly &left,
+                                   const std::string &right) {
+  return left->compare(right) == 0;
+  // CHECK-MESSAGES: [[@LINE-1]]:10: warning: do not use 'compare' to test equality of strings;
+  // CHECK-FIXES: return left->compare(right) == 0;
+}
+
 struct DerivedFromStdString : std::string {};
 
 void TestDerivedClass() {
