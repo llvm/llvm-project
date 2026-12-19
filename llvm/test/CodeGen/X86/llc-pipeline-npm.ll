@@ -10,6 +10,24 @@
 ; RUN: llc -enable-new-pm -mtriple=x86_64-windows -O3 -print-pipeline-passes=tree < %s 2>&1 \
 ; RUN:   | FileCheck -check-prefix=O3-WINDOWS %s
 
+; RUN: llc -enable-new-pm -mtriple=x86_64 -O2 -enable-machine-outliner -verify-machineinstrs -print-pipeline-passes < %s \
+; RUN:   | FileCheck -check-prefix=VERIFY-EACH %s
+; RUN: llc -enable-new-pm -mtriple=x86_64 -O2 -global-isel -verify-machineinstrs -print-pipeline-passes < %s \
+; RUN:   | FileCheck -check-prefix=VERIFY-EACH-GISEL %s
+; RUN: llc -enable-new-pm -mtriple=x86_64 -O2 -enable-ipra -print-regusage -verify-machineinstrs -print-pipeline-passes < %s \
+; RUN:   | FileCheck -check-prefix=VERIFY-EACH-IPRA %s
+
+; VERIFY-EACH: machine-function(x86-isel,x86-cleanup-local-dynamic-tls,x86-global-base-reg,x86-argument-stack-slot,finalize-isel,verify,
+; VERIFY-EACH: MachineOutlinerPass,function(machine-function(verify)),
+; VERIFY-EACH-SAME: stack-frame-layout,x86-seses,verify,
+; VERIFY-EACH-SAME: unpack-mi-bundles,verify,x86-asm-printer),free-machine-function)
+
+; VERIFY-EACH-GISEL: ir-translator,verify,
+; VERIFY-EACH-GISEL: instruction-select,verify,x86-global-base-reg,verify,reset-machine-function,finalize-isel,verify,
+
+; VERIFY-EACH-IPRA: verify)),require<reg-usage>,function(machine-function(reg-usage-propagation,verify,
+; VERIFY-EACH-IPRA-SAME: reg-usage-collector,verify)),print<reg-usage>,function(machine-function(funclet-layout,verify,
+
 ; O0: require<MachineModuleAnalysis>
 ; O0-NEXT: require<profile-summary>
 ; O0-NEXT: require<collector-metadata>

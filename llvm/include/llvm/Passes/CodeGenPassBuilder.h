@@ -18,6 +18,7 @@
 #include "llvm/ADT/STLForwardCompat.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/Twine.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/IR/PassManager.h"
@@ -134,6 +135,8 @@ protected:
     if (!Force && !runBeforeAdding(Name))
       return;
     PMW.MPM.addPass(std::forward<PassT>(Pass));
+    addMachinePostPasses(Name, PMW.MFPM);
+    flushFPMsToMPM(PMW);
   }
 
   template <typename PassT>
@@ -146,6 +149,7 @@ protected:
     if (!Force && !runBeforeAdding(Name))
       return;
     PMW.MFPM.addPass(std::forward<PassT>(Pass));
+    addMachinePostPasses(Name, PMW.MFPM);
     for (auto &C : AfterCallbacks)
       C(Name, PMW.MFPM);
   }
@@ -391,6 +395,7 @@ protected:
           if (Name == TargetPassT::name() &&
               runBeforeAdding(InsertedPassT::name())) {
             MFPM.addPass(std::forward<InsertedPassT>(Pass));
+            addMachinePostPasses(InsertedPassT::name(), MFPM);
           }
         });
   }
@@ -415,6 +420,11 @@ private:
 
   void setStartStopPasses(const TargetPassConfig::StartStopInfo &Info);
 
+  /// Add a verifier under MachineVerifierMode::Each.
+  void addVerifyPass(const Twine &Banner, MachineFunctionPassManager &MFPM);
+  /// Add passes to run after machine pass \p Name.
+  void addMachinePostPasses(StringRef Name, MachineFunctionPassManager &MFPM);
+
   Error verifyStartStop(const TargetPassConfig::StartStopInfo &Info) const;
 
   SmallVector<llvm::unique_function<bool(StringRef)>, 4> BeforeCallbacks;
@@ -426,6 +436,8 @@ private:
   bool Started = true;
   bool Stopped = true;
   bool AddInCGSCCOrder = false;
+  /// Verify after each machine pass added while set.
+  bool AddingMachinePasses = false;
 };
 
 } // namespace llvm

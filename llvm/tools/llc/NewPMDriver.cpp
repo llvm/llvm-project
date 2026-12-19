@@ -105,8 +105,10 @@ int llvm::compileModuleWithNewPM(
   // Fetch options from TargetPassConfig
   CGPassBuilderOption Opt = getCGPassBuilderOption(*Target);
   Opt.DisableVerify = VK != VerifierKind::InputOutput;
+  // StandardInstrumentations already verifies after every machine function
+  // pass.
   if (VK == VerifierKind::EachPass)
-    Opt.VerifyMachineCode = MachineVerifierMode::Each;
+    Opt.VerifyMachineCode = MachineVerifierMode::None;
   Opt.DebugPM = DebugPM;
   Opt.RegAlloc = RegAlloc;
 
@@ -164,7 +166,7 @@ int llvm::compileModuleWithNewPM(
 
     // FIXME: verify that there are no IR passes.
     ExitOnErr(PB.parsePassPipeline(MPM, PassPipeline));
-    if (Opt.VerifyMachineCode == MachineVerifierMode::End)
+    if (Opt.VerifyMachineCode != MachineVerifierMode::None)
       MPM.addPass(createModuleToFunctionPassAdaptor(
           createFunctionToMachineFunctionPassAdaptor(MachineVerifierPass())));
     MPM.addPass(PrintMIRPass(*OS));
