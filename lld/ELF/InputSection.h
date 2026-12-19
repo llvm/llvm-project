@@ -189,11 +189,6 @@ public:
 
   uint64_t getVA(uint64_t offset = 0) const;
 
-  // Translate an offset in relocations to an address. RelocScan::scanEhSection
-  // has already mapped .eh_frame offsets to the merged output section, so they
-  // must not be translated a second time.
-  uint64_t getRelocVA(uint64_t offset) const;
-
   uint32_t addralign() const { return uint32_t(1) << p2align; }
   void setAddralign(uint32_t v) { p2align = llvm::Log2_32(v); }
 
@@ -407,6 +402,18 @@ public:
   // Splittable sections are handled as a sequence of data
   // rather than a single large blob of data.
   SmallVector<EhSectionPiece, 0> cies, fdes;
+
+  // Visit records in input order so that relocations can be consumed in order.
+  template <class Fn> void forEachPiece(Fn fn) const {
+    auto it = cies.begin();
+    for (const EhSectionPiece &fde : fdes) {
+      while (it != cies.end() && it->inputOff < fde.inputOff)
+        fn(*it++);
+      fn(fde);
+    }
+    while (it != cies.end())
+      fn(*it++);
+  }
 
   uint64_t getParentOffset(uint64_t offset) const;
 

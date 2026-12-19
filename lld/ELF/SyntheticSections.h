@@ -572,7 +572,7 @@ private:
 
 struct RelativeReloc {
   uint64_t getOffset() const {
-    return inputSec->getRelocVA(inputSec->relocs()[relocIdx].offset);
+    return inputSec->getVA(inputSec->relocs()[relocIdx].offset);
   }
 
   InputSection *inputSec;
