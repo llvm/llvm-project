@@ -669,7 +669,7 @@ bool MachineBasicBlock::isLiveIn(MCRegister Reg, LaneBitmask LaneMask) const {
 }
 
 bool MachineBasicBlock::isLiveInRegUnit(MCRegUnit Unit,
-                                       const TargetRegisterInfo &TRI) const {
+                                        const TargetRegisterInfo &TRI) const {
   return any_of(LiveIns, [&](const RegisterMaskPair &LI) {
     if (LI.LaneMask.all())
       return TRI.hasRegUnit(LI.PhysReg, Unit);

@@ -194,10 +194,9 @@ public:
   /// non-overlapping, call reset before each. Set @p RepairLiveInUnit only
   /// when extending a formerly reserved physical register unit: its uses
   /// may have moved across blocks without updating their live-in lists.
-  LLVM_ABI void reset(
-      const MachineFunction *mf, SlotIndexes *SI, MachineDominatorTree *MDT,
-      VNInfo::Allocator *VNIA,
-      std::optional<MCRegUnit> RepairLiveInUnit = std::nullopt);
+  LLVM_ABI void reset(const MachineFunction *mf, SlotIndexes *SI,
+                      MachineDominatorTree *MDT, VNInfo::Allocator *VNIA,
+                      std::optional<MCRegUnit> RepairLiveInUnit = std::nullopt);
 
   //===--------------------------------------------------------------------===//
   // Mid-level interface.

@@ -629,7 +629,8 @@ bool SILowerSGPRSpills::run(MachineFunction &MF) {
 
   // The old EXEC-copy register may overlap an input SGPR. If the register
   // still has uses, rebuild its liveness under the new reservation.
-  if (LIS && OldExecCopyReg && OldExecCopyReg != FuncInfo->getSGPRForEXECCopy()) {
+  if (LIS && OldExecCopyReg &&
+      OldExecCopyReg != FuncInfo->getSGPRForEXECCopy()) {
     for (MCRegAliasIterator Alias(OldExecCopyReg, TRI, /*IncludeSelf=*/true);
          Alias.isValid(); ++Alias) {
       if (MRI.use_nodbg_empty(*Alias))

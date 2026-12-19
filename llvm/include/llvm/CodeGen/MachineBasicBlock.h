@@ -515,7 +515,7 @@ public:
 
   /// Return whether the live-in list covers this register unit.
   LLVM_ABI bool isLiveInRegUnit(MCRegUnit Unit,
-                               const TargetRegisterInfo &TRI) const;
+                                const TargetRegisterInfo &TRI) const;
 
   /// Return true if any part of \p Reg is live in, accounting for live-ins of
   /// overlapping registers and their lane masks.

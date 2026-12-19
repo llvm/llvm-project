@@ -373,7 +373,7 @@ void LiveIntervals::insertMBBInMapsImpl(
 /// aliasing registers.  The range should be empty, or contain only dead
 /// phi-defs from ABI blocks.
 void LiveIntervals::computeRegUnitRange(LiveRange &LR, MCRegUnit Unit,
-                                       bool UpdatePhysRegLiveIns) {
+                                        bool UpdatePhysRegLiveIns) {
   // The physregs aliasing Unit are the roots and their super-registers.
   // Create all values as dead defs before extending to uses. Note that roots
   // may share super-registers. That's OK because createDeadDef() is
