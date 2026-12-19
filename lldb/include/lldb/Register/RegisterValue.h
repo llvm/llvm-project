@@ -15,7 +15,6 @@
 #define LLDB_REGISTER_REGISTERVALUE_H
 
 #include "lldb/Utility/Endian.h"
-#include "lldb/Utility/RegisterInfo.h"
 #include "lldb/Utility/Scalar.h"
 #include "lldb/Utility/Status.h"
 #include "lldb/lldb-enumerations.h"
@@ -294,37 +293,6 @@ public:
   Status SetValueFromData(lldb::Encoding encoding, uint32_t byte_size,
                           DataExtractor &data, lldb::offset_t offset,
                           bool partial_data_ok, llvm::StringRef name = {});
-
-  // Compatibility overloads for providers which still use RegisterInfo.
-  Type SetType(const RegisterInfo &info) {
-    return SetType(info.encoding, info.byte_size);
-  }
-
-  uint32_t GetAsMemoryData(const RegisterInfo &info, void *dst, uint32_t len,
-                           lldb::ByteOrder order, Status &error) const {
-    return GetAsMemoryData(info.byte_size, dst, len, order, error,
-                           info.name ? info.name : "");
-  }
-
-  uint32_t SetFromMemoryData(const RegisterInfo &info, const void *src,
-                             uint32_t len, lldb::ByteOrder order,
-                             Status &error) {
-    return SetFromMemoryData(info.encoding, info.byte_size, src, len, order,
-                             error, info.name ? info.name : "");
-  }
-
-  Status SetValueFromString(const RegisterInfo *info, llvm::StringRef value) {
-    if (!info)
-      return Status::FromErrorString("Invalid register info argument.");
-    return SetValueFromString(info->encoding, info->byte_size, value);
-  }
-  Status SetValueFromString(const RegisterInfo *, const char *) = delete;
-
-  Status SetValueFromData(const RegisterInfo &info, DataExtractor &data,
-                          lldb::offset_t offset, bool partial_data_ok) {
-    return SetValueFromData(info.encoding, info.byte_size, data, offset,
-                            partial_data_ok, info.name ? info.name : "");
-  }
 
   /// Return borrowed representation bytes, or nullptr for an invalid value.
   /// Interpret these bytes using GetByteOrder(), not necessarily target byte

@@ -1,9 +1,14 @@
-//===-- RegisterValue.cpp -------------------------------------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Byte-order conversion, parsing, and storage for owned register values.
+///
 //===----------------------------------------------------------------------===//
 
 #include "lldb/Register/RegisterValue.h"
@@ -201,7 +206,7 @@ Status RegisterValue::SetValueFromData(lldb::Encoding encoding,
   }
 
   if (byte_size == 0) {
-    error = Status::FromErrorString("invalid register info.");
+    error = Status::FromErrorString("invalid register byte size.");
     return error;
   }
 
