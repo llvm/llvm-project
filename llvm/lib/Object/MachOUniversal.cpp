@@ -148,11 +148,12 @@ MachOUniversalBinary::MachOUniversalBinary(MemoryBufferRef Source, Error &Err)
     Err = malformedError("contains zero architecture types");
     return;
   }
-  uint32_t MinSize = sizeof(MachO::fat_header);
+  uint64_t MinSize = sizeof(MachO::fat_header);
   if (Magic == MachO::FAT_MAGIC)
-    MinSize += sizeof(MachO::fat_arch) * NumberOfObjects;
+    MinSize += static_cast<uint64_t>(sizeof(MachO::fat_arch)) * NumberOfObjects;
   else if (Magic == MachO::FAT_MAGIC_64)
-    MinSize += sizeof(MachO::fat_arch_64) * NumberOfObjects;
+    MinSize +=
+        static_cast<uint64_t>(sizeof(MachO::fat_arch_64)) * NumberOfObjects;
   else {
     Err = malformedError("bad magic number");
     return;
@@ -165,9 +166,8 @@ MachOUniversalBinary::MachOUniversalBinary(MemoryBufferRef Source, Error &Err)
   }
   for (uint32_t i = 0; i < NumberOfObjects; i++) {
     ObjectForArch A(this, i);
-    uint64_t bigSize = A.getOffset();
-    bigSize += A.getSize();
-    if (bigSize > Buf.size()) {
+    if (A.getOffset() > Buf.size() ||
+        A.getSize() > Buf.size() - A.getOffset()) {
       Err = malformedError("offset plus size of cputype (" +
         Twine(A.getCPUType()) + ") cpusubtype (" +
         Twine(A.getCPUSubType() & ~MachO::CPU_SUBTYPE_MASK) +
