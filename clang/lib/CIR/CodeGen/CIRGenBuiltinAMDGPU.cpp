@@ -926,11 +926,12 @@ CIRGenFunction::emitAMDGPUBuiltinExpr(unsigned builtinId,
     return mlir::Value{};
   }
   case AMDGPU::BI__builtin_amdgcn_get_fpenv:
+    return builder.emitIntrinsicCallOp(getLoc(expr->getExprLoc()), "get.fpenv",
+                                       builder.getUInt64Ty());
   case AMDGPU::BI__builtin_amdgcn_set_fpenv: {
-    cgm.errorNYI(expr->getSourceRange(),
-                 std::string("unimplemented AMDGPU builtin call: ") +
-                     getContext().BuiltinInfo.getName(builtinId));
-    return mlir::Value{};
+    mlir::Value env = emitScalarExpr(expr->getArg(0));
+    return builder.emitIntrinsicCallOp(getLoc(expr->getExprLoc()), "set.fpenv",
+                                       builder.getVoidTy(), env);
   }
   case AMDGPU::BI__builtin_amdgcn_processor_is: {
     assert(cgm.getTriple().isSPIRV() &&
