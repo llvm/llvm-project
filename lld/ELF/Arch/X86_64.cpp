@@ -53,7 +53,7 @@ public:
   bool relaxOnce(int pass) const override;
   void relaxCFIJumpTables() const override;
   void applyBranchToBranchOpt() const override;
-  void scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
+  void scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
                        unsigned shard);
   void scanSection(InputSection &sec, unsigned shard) override;
 
@@ -639,13 +639,13 @@ RelType X86_64::getDynRel(RelType type) const {
   return R_X86_64_NONE;
 }
 
-void X86_64::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
+void X86_64::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
                              unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
 
   for (auto it = rels.begin(); it != rels.end(); ++it) {
-    const ELF64LE::Rela &rel = *it;
+    const Elf_Rela &rel = *it;
     uint32_t symIdx = rel.getSymbol(false);
     Symbol &sym = sec.file->getSymbol(symIdx);
     uint64_t offset = rel.r_offset;

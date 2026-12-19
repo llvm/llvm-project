@@ -34,7 +34,7 @@ public:
                 uint64_t val) const override;
   RelExpr getRelExpr(RelType type, const Symbol &s,
                      const uint8_t *loc) const override;
-  void scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
+  void scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
                        unsigned shard);
   void scanSection(InputSection &sec, unsigned shard) override {
     elf::scanSection1(*this, sec, shard);
@@ -196,12 +196,12 @@ RelExpr AMDGPU::getRelExpr(RelType type, const Symbol &s,
   }
 }
 
-void AMDGPU::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
+void AMDGPU::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
                              unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
   for (auto it = rels.begin(); it != rels.end(); ++it) {
-    const ELF64LE::Rela &rel = *it;
+    const Elf_Rela &rel = *it;
     uint32_t symIdx = rel.getSymbol(false);
     Symbol &sym = sec.file->getSymbol(symIdx);
     uint64_t offset = rel.r_offset;
