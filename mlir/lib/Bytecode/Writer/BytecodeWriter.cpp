@@ -131,7 +131,7 @@ BytecodeWriterConfig::getDialectVersionMap() const {
 
 void BytecodeWriterConfig::setDialectVersion(
     llvm::StringRef dialectName,
-    std::unique_ptr<DialectVersion> dialectVersion) const {
+    std::unique_ptr<DialectVersion> &&dialectVersion) const {
   assert(!impl->dialectVersionMap.contains(dialectName) &&
          "cannot override a previously set dialect version");
   impl->dialectVersionMap.insert({dialectName, std::move(dialectVersion)});
