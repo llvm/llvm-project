@@ -66,8 +66,8 @@ PhysicalRegisterInfo::PhysicalRegisterInfo(const TargetRegisterInfo &tri,
     }
   }
 
-  for (const uint32_t *RM : TRI.getRegMasks())
-    RegMasks.insert(RM);
+  for (unsigned I = 0, E = TRI.getNumRegMasks(); I != E; ++I)
+    RegMasks.insert(TRI.getRegMask(I));
   for (const MachineBasicBlock &B : mf)
     for (const MachineInstr &In : B)
       for (const MachineOperand &Op : In.operands())

@@ -134,9 +134,8 @@ static DenseMap<const uint32_t *, unsigned>
 initRegisterMaskIds(const MachineFunction &MF) {
   DenseMap<const uint32_t *, unsigned> RegisterMaskIds;
   const auto *TRI = MF.getSubtarget().getRegisterInfo();
-  unsigned I = 0;
-  for (const uint32_t *Mask : TRI->getRegMasks())
-    RegisterMaskIds.insert(std::make_pair(Mask, I++));
+  for (unsigned I = 0, N = TRI->getNumRegMasks(); I != N; I++)
+    RegisterMaskIds.insert({TRI->getRegMask(I), I});
   return RegisterMaskIds;
 }
 
@@ -1062,7 +1061,7 @@ static void printMIOperand(raw_ostream &OS, MFPrintState &State,
     const auto &RegisterMaskIds = State.RegisterMaskIds;
     auto RegMaskInfo = RegisterMaskIds.find(Op.getRegMask());
     if (RegMaskInfo != RegisterMaskIds.end())
-      OS << StringRef(TRI->getRegMaskNames()[RegMaskInfo->second]).lower();
+      OS << TRI->getRegMaskName(RegMaskInfo->second);
     else
       printCustomRegMask(Op.getRegMask(), OS, TRI);
     break;
