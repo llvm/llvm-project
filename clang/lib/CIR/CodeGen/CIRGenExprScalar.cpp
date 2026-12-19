@@ -723,6 +723,7 @@ public:
               cir::MemOrder::SequentiallyConsistent, cir::SyncScopeKind::System,
               builder.getAlignmentAttr(lv.getAlignment()),
               lv.isVolatileQualified(), /*fetch_first=*/true);
+          cgf.getTargetHooks().setTargetAtomicMetadata(cgf, rmw);
           mlir::Value oldVal = rmw->getResult(0);
           if (isPre)
             return isInc ? builder.createFAdd(loc, oldVal, amt)
