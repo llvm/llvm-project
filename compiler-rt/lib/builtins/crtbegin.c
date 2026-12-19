@@ -16,7 +16,15 @@
 #include <ptrauth.h>
 #endif
 
-__attribute__((visibility("hidden"))) void *__dso_handle = &__dso_handle;
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wcast-qual"
+#endif
+__attribute__((visibility("hidden"))) void *const __dso_handle =
+    (void *)&__dso_handle;
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 
 #ifdef EH_USE_FRAME_REGISTRY
 __extension__ static void *const __EH_FRAME_LIST__[]

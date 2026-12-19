@@ -820,6 +820,18 @@ if os.path.exists(sancovcc_path):
     config.available_features.add("has_sancovcc")
     config.substitutions.append(("%sancovcc ", sancovcc_path))
 
+objdump_candidates = ["llvm-objdump"]
+clang_ver_match = re.search(r"clang-(\d+)$", os.path.basename(config.clang.strip()))
+if clang_ver_match:
+    objdump_candidates.append("llvm-objdump-" + clang_ver_match.group(1))
+objdump_candidates.append("objdump")
+for tool in objdump_candidates:
+    objdump_path = lit.util.which(tool, config.environment["PATH"])
+    if objdump_path:
+        config.available_features.add("objdump")
+        config.substitutions.append(("%objdump", '"%s"' % objdump_path))
+        break
+
 
 def liblto_path():
     return os.path.join(config.llvm_shlib_dir, "libLTO.dylib")
