@@ -1191,6 +1191,19 @@ public:
            (!getLangOpts().isTargetDevice() || !getTriple().isGPU());
   }
 
+  // Return whether an @llvm.launder.invariant.group needs to be emitted
+  // for a given type.
+  bool shouldEmitLaunder(QualType type) const {
+    if (!getCodeGenOpts().StrictVTablePointers)
+      return false;
+
+    const QualType Base = getContext().getBaseElementType(type);
+    assert(!Base->isIncompleteType() &&
+           "Incomplete types cannot be evaluated for laundering");
+    const CXXRecordDecl *Record = Base->getAsCXXRecordDecl();
+    return Record && Record->requiresBuiltinLaunder();
+  }
+
   /// Get the address of the RTTI descriptor for the given type.
   llvm::Constant *GetAddrOfRTTIDescriptor(QualType Ty, bool ForEH = false);
 

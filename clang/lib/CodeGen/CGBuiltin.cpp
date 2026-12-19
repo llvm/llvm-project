@@ -2469,14 +2469,6 @@ EmitCheckedMixedSignMultiply(CodeGenFunction &CGF, const clang::Expr *Op1,
   return RValue::get(Overflow);
 }
 
-/// Determine if the specified type requires laundering by checking if it is a
-/// dynamic class type or contains a subobject which is a dynamic class type.
-static bool TypeRequiresBuiltinLaunder(CodeGenModule &CGM, QualType Ty) {
-  if (!CGM.getCodeGenOpts().StrictVTablePointers)
-    return false;
-  return Ty.requiresBuiltinLaunder(CGM.getContext());
-}
-
 RValue CodeGenFunction::emitRotate(const CallExpr *E, bool IsRotateRight) {
   llvm::Value *Src = EmitScalarExpr(E->getArg(0));
   llvm::Value *ShiftAmt = EmitScalarExpr(E->getArg(1));
@@ -5738,7 +5730,7 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
     const Expr *Arg = E->getArg(0);
     QualType ArgTy = Arg->getType()->getPointeeType();
     Value *Ptr = EmitScalarExpr(Arg);
-    if (TypeRequiresBuiltinLaunder(CGM, ArgTy))
+    if (CGM.shouldEmitLaunder(ArgTy))
       Ptr = Builder.CreateLaunderInvariantGroup(Ptr);
 
     return RValue::get(Ptr);

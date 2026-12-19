@@ -2648,8 +2648,7 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
     QualType argTy = arg->getType()->getPointeeType();
     mlir::Value ptr = emitScalarExpr(arg);
 
-    if (cgm.getCodeGenOpts().StrictVTablePointers &&
-        argTy.requiresBuiltinLaunder(cgm.getASTContext())) {
+    if (cgm.shouldEmitLaunder(argTy)) {
       mlir::Location loc = getLoc(e->getExprLoc());
       ptr = cir::LaunderOp::create(builder, loc, ptr).getResult();
     }

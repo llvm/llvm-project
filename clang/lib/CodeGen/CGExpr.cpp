@@ -5971,25 +5971,6 @@ static Address emitPreserveStructAccess(CodeGenFunction &CGF, LValue base,
                                                      DbgInfo);
 }
 
-static bool hasAnyVptr(const QualType Type, const ASTContext &Context) {
-  const auto *RD = Type.getTypePtr()->getAsCXXRecordDecl();
-  if (!RD)
-    return false;
-
-  if (RD->isDynamicClass())
-    return true;
-
-  for (const auto &Base : RD->bases())
-    if (hasAnyVptr(Base.getType(), Context))
-      return true;
-
-  for (const FieldDecl *Field : RD->fields())
-    if (hasAnyVptr(Field->getType(), Context))
-      return true;
-
-  return false;
-}
-
 LValue CodeGenFunction::EmitLValueForField(LValue base, const FieldDecl *field,
                                            bool IsInBounds) {
   LValueBaseInfo BaseInfo = base.getBaseInfo();
@@ -6090,8 +6071,7 @@ LValue CodeGenFunction::EmitLValueForField(LValue base, const FieldDecl *field,
   unsigned RecordCVR = base.getVRQualifiers();
   if (rec->isUnion()) {
     // For unions, there is no pointer adjustment.
-    if (CGM.getCodeGenOpts().StrictVTablePointers &&
-        hasAnyVptr(FieldType, getContext()))
+    if (CGM.shouldEmitLaunder(FieldType))
       // Because unions can easily skip invariant.barriers, we need to add
       // a barrier every time CXXRecord field with vptr is referenced.
       addr = Builder.CreateLaunderInvariantGroup(addr);
