@@ -47,6 +47,7 @@ private:
   bool visitCvtScale(IntrinsicInst &I);
   bool visitUnscaledWMMA(IntrinsicInst &I);
   bool visitMcastLoad(IntrinsicInst &I);
+  bool visitIsDebuggingEnabled(IntrinsicInst &I);
 };
 
 class AMDGPULowerIntrinsicsLegacy : public ModulePass {
@@ -129,6 +130,11 @@ bool AMDGPULowerIntrinsicsImpl::run() {
         break;
       forEachCall(F,
                   [&](IntrinsicInst *II) { Changed |= visitMcastLoad(*II); });
+      break;
+    case Intrinsic::is_debugging_enabled:
+      forEachCall(F, [&](IntrinsicInst *II) {
+        Changed |= visitIsDebuggingEnabled(*II);
+      });
       break;
     }
   }
@@ -421,6 +427,24 @@ bool AMDGPULowerIntrinsicsImpl::visitMcastLoad(IntrinsicInst &I) {
   if (IsTensor)
     NewMask = B.CreateInsertElement(MaskOp, NewMask, uint64_t(0));
   I.setArgOperand(MaskIdx, NewMask);
+  return true;
+}
+
+bool AMDGPULowerIntrinsicsImpl::visitIsDebuggingEnabled(IntrinsicInst &I) {
+  assert(I.getIntrinsicID() == Intrinsic::is_debugging_enabled);
+
+  const GCNSubtarget &ST = TM.getSubtarget<GCNSubtarget>(*I.getFunction());
+  if (!ST.hasDebuggingEnabledQuery())
+    return false;
+
+  IRBuilder<> B(&I);
+  Value *Bits = B.CreateIntrinsicWithoutFolding(
+      B.getInt32Ty(), Intrinsic::amdgcn_s_getreg,
+      {B.getInt32(AMDGPU::Hwreg::getDebuggingEnabledHwregImm(ST))});
+  Value *Enabled = B.CreateICmpNE(Bits, B.getInt32(0));
+  Enabled->takeName(&I);
+  I.replaceAllUsesWith(Enabled);
+  I.eraseFromParent();
   return true;
 }
 
