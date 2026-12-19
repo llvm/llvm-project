@@ -276,25 +276,58 @@ def A53WriteFRecpEstQ  : SchedWriteRes<[A53UnitFPALU, A53UnitFPALU]> {
   let RetireOOO = 1;
 }
 // Integer Advanced SIMD multiply-accumulate. The result latency is 4, but the
-// MAC unit forwards one accumulate result straight into the next MAC's
-// accumulator with no interlock, so a dependent accumulator chain recurs every
-// cycle. Only the accumulator forwards; the multiplicands do not. The
-// saturating doubling forms (SQDML[AS]L) do not use this path.
-def A53WriteIMACD : SchedWriteRes<[A53UnitFPALU]> {
+// multiplier can forward a result into the accumulator of the next
+// multiply-accumulate in one cycle. Only the accumulator (the tied operand)
+// forwards; the multiplicands do not. The producer must be of the same family:
+// - an MLA, MLS or MUL, by element or not, to an MLA or MLS with the same
+//   element size; a 64-bit producer only to a 64-bit consumer;
+// - a non-saturating widening multiply-accumulate or SMULL/UMULL, any element
+//   size, signedness or half, to a non-saturating widening multiply-accumulate.
+// The saturating doubling forms (SQDML[AS]L, SQDMULL) neither forward nor take
+// a forwarded result.
+// FIXME: the forwarding only works when the consumer issues in the cycle after
+// the producer: an instruction that dual issues with either of them does not
+// break it, two more issue cycles do, and then the dependency takes 4 cycles.
+// Between 64-bit operations it also needs both to use the same FP/ASIMD lane.
+// A SchedReadAdvance cannot express this, so the model always gives 1 cycle to
+// a compatible producer.
+class A53WriteIMul<list<ProcResourceKind> Res> : SchedWriteRes<Res> {
   let Latency = 4;
   let RetireOOO = 1;
 }
-def A53WriteIMACIdx : SchedWriteRes<[A53UnitFPALU, A53UnitFPRestricted]> {
-  let Latency = 4;
-  let RetireOOO = 1;
-}
-def A53WriteIMACQ : SchedWriteRes<[A53UnitFPALU, A53UnitFPALU]> {
-  let Latency = 4;
-  let RetireOOO = 1;
-}
+def A53WriteIMACD8   : A53WriteIMul<[A53UnitFPALU]>;
+def A53WriteIMACD16  : A53WriteIMul<[A53UnitFPALU]>;
+def A53WriteIMACD32  : A53WriteIMul<[A53UnitFPALU]>;
+def A53WriteIMACIdx16 : A53WriteIMul<[A53UnitFPALU, A53UnitFPRestricted]>;
+def A53WriteIMACIdx32 : A53WriteIMul<[A53UnitFPALU, A53UnitFPRestricted]>;
+def A53WriteIMulD8   : A53WriteIMul<[A53UnitFPALU]>;
+def A53WriteIMulD16  : A53WriteIMul<[A53UnitFPALU]>;
+def A53WriteIMulD32  : A53WriteIMul<[A53UnitFPALU]>;
+def A53WriteIMulIdx16 : A53WriteIMul<[A53UnitFPALU, A53UnitFPRestricted]>;
+def A53WriteIMulIdx32 : A53WriteIMul<[A53UnitFPALU, A53UnitFPRestricted]>;
+def A53WriteIMACQ8   : A53WriteIMul<[A53UnitFPALU, A53UnitFPALU]>;
+def A53WriteIMACQ16  : A53WriteIMul<[A53UnitFPALU, A53UnitFPALU]>;
+def A53WriteIMACQ32  : A53WriteIMul<[A53UnitFPALU, A53UnitFPALU]>;
+def A53WriteIMACL    : A53WriteIMul<[A53UnitFPALU, A53UnitFPALU]>;
+def A53WriteIMulQ8   : A53WriteIMul<[A53UnitFPALU, A53UnitFPALU]>;
+def A53WriteIMulQ16  : A53WriteIMul<[A53UnitFPALU, A53UnitFPALU]>;
+def A53WriteIMulQ32  : A53WriteIMul<[A53UnitFPALU, A53UnitFPALU]>;
+def A53WriteIMulL    : A53WriteIMul<[A53UnitFPALU, A53UnitFPALU]>;
 def A53ReadIMACM  : SchedReadAdvance<0>;
-def A53ReadIMACA3 : SchedReadAdvance<3, [A53WriteIMACD, A53WriteIMACIdx,
-                                         A53WriteIMACQ]>;
+def A53ReadIMACA8  : SchedReadAdvance<3, [A53WriteIMACQ8, A53WriteIMulQ8]>;
+def A53ReadIMACA16 : SchedReadAdvance<3, [A53WriteIMACQ16, A53WriteIMulQ16]>;
+def A53ReadIMACA32 : SchedReadAdvance<3, [A53WriteIMACQ32, A53WriteIMulQ32]>;
+def A53ReadIMACA8D : SchedReadAdvance<3, [A53WriteIMACQ8, A53WriteIMulQ8,
+                                          A53WriteIMACD8, A53WriteIMulD8]>;
+def A53ReadIMACA16D
+    : SchedReadAdvance<3, [A53WriteIMACQ16, A53WriteIMulQ16, A53WriteIMACD16,
+                           A53WriteIMACIdx16, A53WriteIMulD16,
+                           A53WriteIMulIdx16]>;
+def A53ReadIMACA32D
+    : SchedReadAdvance<3, [A53WriteIMACQ32, A53WriteIMulQ32, A53WriteIMACD32,
+                           A53WriteIMACIdx32, A53WriteIMulD32,
+                           A53WriteIMulIdx32]>;
+def A53ReadIMACAL  : SchedReadAdvance<3, [A53WriteIMACL, A53WriteIMulL]>;
 
 // Bitwise Advanced SIMD logic: 2 cycles to an early reader, 1 to a late one
 // such as another logic operation (see A53ReadLate).
@@ -418,7 +451,13 @@ def A53ReadFPMA
                            WriteF, WriteFMul, WriteFCvt, A53WriteFMulIdx,
                            A53WriteFMulIdxQ, A53WriteVecRst_4, A53WriteVecD_4,
                            A53WriteVecQ_4, A53WriteFRecpEst, A53WriteFRecpEstQ,
-                           A53WriteIMACD, A53WriteIMACIdx, A53WriteIMACQ,
+                           A53WriteIMACD8, A53WriteIMACD16, A53WriteIMACD32,
+                           A53WriteIMACIdx16, A53WriteIMACIdx32,
+                           A53WriteIMulD8, A53WriteIMulD16, A53WriteIMulD32,
+                           A53WriteIMulIdx16, A53WriteIMulIdx32, A53WriteIMACQ8,
+                           A53WriteIMACQ16, A53WriteIMACQ32, A53WriteIMACL,
+                           A53WriteIMulQ8, A53WriteIMulQ16, A53WriteIMulQ32,
+                           A53WriteIMulL,
                            A53WriteFDivSP, A53WriteFDivDP, A53WriteFSqrtSP,
                            A53WriteFSqrtDP],
                        [1, 1, 1, 1, 1, -1, -1, -1, -1, -1,
@@ -645,9 +684,12 @@ def : InstRW<[A53WriteVecD_4],
                  "^([SU]CVTF|FCVT[AMNPZ][SU])(v2f32|v4f16)$",
                  "^([SU]CVTF|FCVT[AMNPZ][SU])(v2i32|v4i16)_shift$",
                  "^FABD(16|32|64)$", "^FMULX(16|32|64)$",
-                 "^(FCVTZ[SU]|[SU]CVTF)[hsd]$",
-                 "^MULv(2i32|4i16|8i8)$")>;
-def : InstRW<[A53WriteVecRst_4], (instregex "^MULv(2i32|4i16)_indexed$")>;
+                 "^(FCVTZ[SU]|[SU]CVTF)[hsd]$")>;
+def : InstRW<[A53WriteIMulD8], (instrs MULv8i8)>;
+def : InstRW<[A53WriteIMulD16], (instrs MULv4i16)>;
+def : InstRW<[A53WriteIMulD32], (instrs MULv2i32)>;
+def : InstRW<[A53WriteIMulIdx16], (instrs MULv4i16_indexed)>;
+def : InstRW<[A53WriteIMulIdx32], (instrs MULv2i32_indexed)>;
 def : InstRW<[A53WriteVecRst_4],
       (instregex "^F(MAX|MIN|MAXNM|MINNM)Vv(4i16|4i32|8i16)v$", "^FCVTXNv1i64$")>;
 def : InstRW<[A53WriteVecQ_4],
@@ -657,8 +699,10 @@ def : InstRW<[A53WriteVecQ_4],
                  "^([SU]CVTF|FCVT[AMNPZ][SU])(v2f64|v4f32|v8f16)$",
                  "^([SU]CVTF|FCVT[AMNPZ][SU])(v2i64|v4i32|v8i16)_shift$",
                  "^FCVT(L|N)2?v(2i32|4i16|4i32|8i16)$",
-                 "^FCVTXN2?v(2f32|4f32)$",
-                 "^MULv(4i32|8i16|16i8)$", "^MULv(4i32|8i16)_indexed$")>;
+                 "^FCVTXN2?v(2f32|4f32)$")>;
+def : InstRW<[A53WriteIMulQ8], (instrs MULv16i8)>;
+def : InstRW<[A53WriteIMulQ16], (instrs MULv8i16, MULv8i16_indexed)>;
+def : InstRW<[A53WriteIMulQ32], (instrs MULv4i32, MULv4i32_indexed)>;
 
 // Bitwise ASIMD logic. It reads late, including the tied destination of the
 // immediate ORR/BIC forms.
@@ -784,9 +828,9 @@ def : InstRW<[A53WriteVecQ_4, A53ReadLate, A53ReadLate],
 // forms take both lanes. The narrows only take one, even when they read 128 bits
 // or write the upper half of a Q register. The scalar SQDMULL/SQDML[AS]L,
 // by-element or not, issue at most one per cycle.
+def : InstRW<[A53WriteIMulL], (instregex "^[SU]MULLv.*$")>;
 def : InstRW<[A53WriteVecQ_4],
-      (instregex "^[SU]MULLv.*$",
-                 "^SQDMULLv[248]i.*$",
+      (instregex "^SQDMULLv[248]i.*$",
                  "^SQDML[AS]Lv[248]i.*$")>;
 def : InstRW<[A53WriteVecD_4], (instregex "^([SU]QXTN|SQXTUN)v.*$")>;
 def : InstRW<[A53WriteVecRst_4],
@@ -799,13 +843,19 @@ def : InstRW<[A53WriteIVecQ_3, A53ReadLate, A53ReadEarly],
       (instregex "^[SU](ADD|SUB)Wv.*$")>;
 // Integer multiply-accumulate: the accumulator is the tied destination, so it
 // is the first read and the only one that forwards.
-def : InstRW<[A53WriteIMACD, A53ReadIMACA3],
-      (instregex "^ML[AS]v(2i32|4i16|8i8)$")>;
-def : InstRW<[A53WriteIMACIdx, A53ReadIMACA3],
-      (instregex "^ML[AS]v(2i32|4i16)_indexed$")>;
-def : InstRW<[A53WriteIMACQ, A53ReadIMACA3],
-      (instregex "^ML[AS]v(4i32|8i16|16i8)$", "^ML[AS]v(4i32|8i16)_indexed$",
-                 "^[SU]ML[AS]Lv.*$")>;
+def : InstRW<[A53WriteIMACD8, A53ReadIMACA8D], (instrs MLAv8i8, MLSv8i8)>;
+def : InstRW<[A53WriteIMACD16, A53ReadIMACA16D], (instrs MLAv4i16, MLSv4i16)>;
+def : InstRW<[A53WriteIMACD32, A53ReadIMACA32D], (instrs MLAv2i32, MLSv2i32)>;
+def : InstRW<[A53WriteIMACIdx16, A53ReadIMACA16D],
+      (instrs MLAv4i16_indexed, MLSv4i16_indexed)>;
+def : InstRW<[A53WriteIMACIdx32, A53ReadIMACA32D],
+      (instrs MLAv2i32_indexed, MLSv2i32_indexed)>;
+def : InstRW<[A53WriteIMACQ8, A53ReadIMACA8], (instrs MLAv16i8, MLSv16i8)>;
+def : InstRW<[A53WriteIMACQ16, A53ReadIMACA16],
+      (instrs MLAv8i16, MLSv8i16, MLAv8i16_indexed, MLSv8i16_indexed)>;
+def : InstRW<[A53WriteIMACQ32, A53ReadIMACA32],
+      (instrs MLAv4i32, MLSv4i32, MLAv4i32_indexed, MLSv4i32_indexed)>;
+def : InstRW<[A53WriteIMACL, A53ReadIMACAL], (instregex "^[SU]ML[AS]Lv.*$")>;
 def : InstRW<[A53WriteIVecQ_3], (instregex "^(ADD|SUB)HNv.*$")>;
 
 // ASIMD shifts. Plain shifts -- by immediate or by register, including the
