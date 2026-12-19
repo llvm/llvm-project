@@ -11,8 +11,10 @@
 //
 //===----------------------------------------------------------------------===//
 #include "mlir/ExecutionEngine/ExecutionEngine.h"
+#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
 #include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
 #include "mlir/IR/BuiltinOps.h"
+#include "mlir/Interfaces/DataLayoutInterfaces.h"
 #include "mlir/Support/FileUtilities.h"
 #include "mlir/Target/LLVMIR/Export.h"
 
@@ -129,10 +131,18 @@ void ExecutionEngine::registerSymbols(
           mainJitDylib.getExecutionSession(), jit->getDataLayout())))));
 }
 
-void ExecutionEngine::setupTargetTripleAndDataLayout(Module *llvmModule,
+static std::string getTargetDataLayout(llvm::TargetMachine *tm) {
+  return tm->getTargetTriple().computeDataLayout(
+      tm->Options.MCOptions.getABIName());
+}
+
+void ExecutionEngine::setupTargetTripleAndDataLayout(Operation *module,
                                                      llvm::TargetMachine *tm) {
-  llvmModule->setDataLayout(tm->getTargetTriple().computeDataLayout());
-  llvmModule->setTargetTriple(tm->getTargetTriple());
+  MLIRContext *ctx = module->getContext();
+  module->setDiscardableAttr(LLVM::LLVMDialect::getDataLayoutAttrName(),
+                             StringAttr::get(ctx, getTargetDataLayout(tm)));
+  module->setDiscardableAttr(LLVM::LLVMDialect::getTargetTripleAttrName(),
+                             StringAttr::get(ctx, tm->getTargetTriple().str()));
 }
 
 static std::string makePackedFunctionName(StringRef name) {
@@ -243,14 +253,6 @@ ExecutionEngine::create(Operation *m, const ExecutionEngineOptions &options,
     }
   }
 
-  std::unique_ptr<llvm::LLVMContext> ctx(
-      new llvm::LLVMContext(options.libraryOptions));
-  auto llvmModule = options.llvmModuleBuilder
-                        ? options.llvmModuleBuilder(m, *ctx)
-                        : translateModuleToLLVMIR(m, *ctx);
-  if (!llvmModule)
-    return makeStringError("could not convert to LLVM IR");
-
   // Create a target machine for the host if the caller did not supply one.
   if (!tm) {
     auto tmBuilderOrError = llvm::orc::JITTargetMachineBuilder::detectHost();
@@ -267,12 +269,43 @@ ExecutionEngine::create(Operation *m, const ExecutionEngineOptions &options,
     tm = std::move(tmOrError.get());
   }
 
-  // TODO: Currently, the LLVM module created above has no triple associated
-  // with it. Instead, the triple is extracted from the TargetMachine, which is
-  // either based on the host defaults or command line arguments when specified
-  // (set-up by callers of this method). It could also be passed to the
-  // translation or dialect conversion instead of this.
-  setupTargetTripleAndDataLayout(llvmModule.get(), tm.get());
+  // The translation to LLVM IR depends on the data layout, so it must be
+  // performed against the data layout of the target machine. If the module
+  // does not specify a triple or data layout, use the ones of the target
+  // machine. Otherwise, they are checked to match after translation.
+  MLIRContext *mlirCtx = m->getContext();
+  auto dlOp = dyn_cast<DataLayoutOpInterface>(m);
+  if (!m->hasDiscardableAttr(LLVM::LLVMDialect::getDataLayoutAttrName()) &&
+      !(dlOp && dlOp.getDataLayoutSpec()))
+    m->setDiscardableAttr(
+        LLVM::LLVMDialect::getDataLayoutAttrName(),
+        StringAttr::get(mlirCtx, getTargetDataLayout(tm.get())));
+  if (!m->hasDiscardableAttr(LLVM::LLVMDialect::getTargetTripleAttrName()))
+    m->setDiscardableAttr(
+        LLVM::LLVMDialect::getTargetTripleAttrName(),
+        StringAttr::get(mlirCtx, tm->getTargetTriple().str()));
+
+  std::unique_ptr<llvm::LLVMContext> ctx(
+      new llvm::LLVMContext(options.libraryOptions));
+  auto llvmModule = options.llvmModuleBuilder
+                        ? options.llvmModuleBuilder(m, *ctx)
+                        : translateModuleToLLVMIR(m, *ctx);
+  if (!llvmModule)
+    return makeStringError("could not convert to LLVM IR");
+
+  // Make sure that a triple and data layout specified by the module match the
+  // target machine.
+  if (llvmModule->getTargetTriple() != tm->getTargetTriple())
+    return makeStringError("target triple of the module (" +
+                           llvmModule->getTargetTriple().str() +
+                           ") does not match the target machine (" +
+                           tm->getTargetTriple().str() + ")");
+  std::string targetDataLayout = getTargetDataLayout(tm.get());
+  if (llvmModule->getDataLayout() != llvm::DataLayout(targetDataLayout))
+    return makeStringError(
+        "data layout of the module (" + llvmModule->getDataLayoutStr() +
+        ") does not match the target machine (" + targetDataLayout + ")");
+
   packFunctionArguments(llvmModule.get());
 
   auto dataLayout = llvmModule->getDataLayout();
