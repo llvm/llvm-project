@@ -21,6 +21,8 @@
 ///         jump per EFLAGS def instruction.
 ///      b. Consider them as candidates only if all are profitable to be
 ///         converted (assume that one bad conversion may cause a degradation).
+///      c. Skip the group if its condition depends on a call in the loop, as
+///         the condition may be unpredictable.
 ///   3. Apply conversion only for loops that are found profitable and only for
 ///      CMOV candidates that were found profitable.
 ///      a. A loop is considered profitable only if conversion will reduce its
@@ -116,6 +118,10 @@ private:
   bool collectCmovCandidates(ArrayRef<MachineBasicBlock *> Blocks,
                              CmovGroups &CmovInstGroups,
                              bool IncludeLoads = false);
+
+  /// Remove CMOV groups whose condition depends on a call in the loop.
+  void filterCallDependentCmovGroups(ArrayRef<MachineBasicBlock *> Blocks,
+                                     CmovGroups &CmovInstGroups);
 
   /// Check if it is profitable to transform each CMOV-group-candidates into
   /// branch. Remove all groups that are not profitable from \p CmovInstGroups.
@@ -420,8 +426,97 @@ static unsigned getDepthOfOptCmov(unsigned TrueOpDepth, unsigned FalseOpDepth) {
       divideCeil(FalseOpDepth * 3 + TrueOpDepth, 4));
 }
 
+void X86CmovConversionImpl::filterCallDependentCmovGroups(
+    ArrayRef<MachineBasicBlock *> Blocks, CmovGroups &CmovInstGroups) {
+  SmallPtrSet<const MachineInstr *, 32> CallDependentMIs;
+  SmallVector<MachineInstr *, 16> Worklist;
+  for (MachineBasicBlock *MBB : Blocks) {
+    for (MachineInstr &MI : *MBB) {
+      if (MI.isCall() && CallDependentMIs.insert(&MI).second)
+        Worklist.push_back(&MI);
+    }
+  }
+  if (Worklist.empty())
+    return;
+
+  SmallPtrSet<const MachineBasicBlock *, 8> LoopBlocks(llvm::from_range,
+                                                       Blocks);
+  const X86RegisterInfo *TRI = STI->getRegisterInfo();
+  Register StackReg = TRI->getStackRegister();
+  auto MarkDependent = [&](MachineInstr &MI) {
+    if (CallDependentMIs.insert(&MI).second)
+      Worklist.push_back(&MI);
+  };
+
+  while (!Worklist.empty()) {
+    MachineInstr *MI = Worklist.pop_back_val();
+    SmallVector<MCRegister, 4> LivePhysDefs;
+    for (const MachineOperand &MO : MI->operands()) {
+      if (!MO.isReg() || !MO.isDef() || MO.isDead())
+        continue;
+      Register Reg = MO.getReg();
+      if (Reg.isVirtual()) {
+        for (MachineInstr &UseMI : MRI->use_nodbg_instructions(Reg)) {
+          if (LoopBlocks.contains(UseMI.getParent()))
+            MarkDependent(UseMI);
+        }
+      } else if (Reg.isPhysical()) {
+        if (TRI->regsOverlap(Reg, StackReg) || Reg == X86::SSP)
+          continue;
+        if (MI->isCall() && Reg == X86::EFLAGS)
+          continue;
+        LivePhysDefs.push_back(Reg.asMCReg());
+      }
+    }
+    if (LivePhysDefs.empty())
+      continue;
+    for (MachineInstr &NextMI :
+         llvm::make_range(std::next(MachineBasicBlock::iterator(MI)),
+                          MI->getParent()->end())) {
+      if (NextMI.isDebugInstr())
+        continue;
+      for (const MachineOperand &MO : NextMI.uses()) {
+        if (!MO.isReg() || !MO.isUse() || MO.isUndef() ||
+            !MO.getReg().isPhysical())
+          continue;
+        if (llvm::any_of(LivePhysDefs, [&](MCRegister PhysReg) {
+              return TRI->regsOverlap(MO.getReg(), PhysReg);
+            })) {
+          MarkDependent(NextMI);
+          break;
+        }
+      }
+      llvm::erase_if(LivePhysDefs, [&](MCRegister PhysReg) {
+        return NextMI.modifiesRegister(PhysReg, TRI);
+      });
+      if (LivePhysDefs.empty())
+        break;
+    }
+  }
+
+  auto FindEFLAGSDef = [](const MachineInstr *CMOV) -> const MachineInstr * {
+    const MachineBasicBlock *MBB = CMOV->getParent();
+    for (MachineBasicBlock::const_iterator It(CMOV), Begin = MBB->begin();
+         It != Begin;) {
+      --It;
+      if (!It->isDebugInstr() &&
+          It->definesRegister(X86::EFLAGS, /*TRI=*/nullptr))
+        return &*It;
+    }
+    return nullptr;
+  };
+
+  llvm::erase_if(CmovInstGroups, [&](const CmovGroup &Group) {
+    const MachineInstr *FlagDef = FindEFLAGSDef(Group.front());
+    return FlagDef && CallDependentMIs.contains(FlagDef);
+  });
+}
+
 bool X86CmovConversionImpl::checkForProfitableCmovCandidates(
     ArrayRef<MachineBasicBlock *> Blocks, CmovGroups &CmovInstGroups) {
+  filterCallDependentCmovGroups(Blocks, CmovInstGroups);
+  if (CmovInstGroups.empty())
+    return false;
   struct DepthInfo {
     /// Depth of original loop.
     unsigned Depth;
