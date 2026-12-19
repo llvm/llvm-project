@@ -160,6 +160,52 @@ static void emitARMTargetDef(const RecordKeeper &RK, raw_ostream &OS) {
      << "#endif // EMIT_EXTENSIONS\n"
      << "\n";
 
+  OS << "#ifdef EMIT_ASM_PARSER_EXTENSIONS\n"
+     << "struct Extension {\n"
+     << "  FeatureBitset Features;\n"
+     << "  bool AllowInDirective;\n"
+     << "};\n"
+     << "constexpr EnumStringDef<Extension> ExtensionDefs[] = {\n";
+  for (const Record *Rec : SortedExtensions) {
+    bool AllowInDirective = Rec->getValueAsBit("AllowInAsmDirective");
+    auto ExtraFeatures = Rec->getValueAsListOfDefs("AsmParserExtraFeatures");
+    auto EmitEntry = [&](StringRef Name) {
+      if (Name.empty())
+        return;
+      OS << "  {{\"" << Name << "\"}, {{AArch64::" << Rec->getName();
+      for (const Record *Extra : ExtraFeatures)
+        OS << ", AArch64::" << Extra->getName();
+      OS << "}, " << (AllowInDirective ? "true" : "false") << "}},\n";
+    };
+
+    // Emit entries as:
+    //   {{"Name"}, {{AArch64::Feature, ...}, AllowInDirective}},
+    //
+    // The order is relevant for diagnostics: setRequiredFeatureString scans
+    // ExtensionMap in order and reports the first matching spellings first.
+    // Prefer the legacy asm parser spelling when one exists, then add the
+    // target parser's user-visible name/alias as accepted alternate spellings.
+    // If there is no public spelling, fall back to the raw TableGen name.
+    StringRef PrimaryName = Rec->getValueAsString("AsmParserPrimaryName");
+    if (PrimaryName.empty())
+      PrimaryName = Rec->getValueAsString("UserVisibleName");
+    if (PrimaryName.empty())
+      PrimaryName = Rec->getValueAsString("Name");
+    EmitEntry(PrimaryName);
+
+    if (auto Name = Rec->getValueAsString("UserVisibleName");
+        !Name.empty() && Name != PrimaryName)
+      EmitEntry(Name);
+    if (auto Alias = Rec->getValueAsString("UserVisibleAlias");
+        !Alias.empty() && Alias != PrimaryName)
+      EmitEntry(Alias);
+  }
+  OS << "};\n"
+     << "constexpr auto ExtensionMap = BUILD_ENUM_STRINGS(ExtensionDefs);\n"
+     << "#undef EMIT_ASM_PARSER_EXTENSIONS\n"
+     << "#endif // EMIT_ASM_PARSER_EXTENSIONS\n"
+     << "\n";
+
   // Emit FMV information
   auto FMVExts = RK.getAllDerivedDefinitionsIfDefined("FMVExtension");
   OS << "#ifdef EMIT_FMV_INFO\n"
