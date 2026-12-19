@@ -152,6 +152,15 @@ struct timespec {
   uint64_t tv_nsec; /* nanoseconds */
 };
 
+/// Normalize Linux raw mmap errors to MAP_FAILED.
+void *mmapResult(void *Ret) {
+#if defined(__linux__)
+  if (reinterpret_cast<uint64_t>(Ret) >= static_cast<uint64_t>(-4095))
+    return MAP_FAILED;
+#endif
+  return Ret;
+}
+
 #if defined(__aarch64__) || defined(__arm64__)
 #if defined(__ANDROID__)
 #define ANDROID_AARCH64
