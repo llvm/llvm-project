@@ -2115,8 +2115,14 @@ void CompilerInvocation::setDefaultPredefinitions() {
     fortranOptions.predefinitions.emplace_back("__linux__", "1");
   } else if (targetTriple.isOSAIX()) {
     fortranOptions.predefinitions.emplace_back("_AIX", "1");
+  } else if (targetTriple.isOSDarwin()) {
+    fortranOptions.predefinitions.emplace_back("__APPLE__", "1");
   } else if (targetTriple.isOSWindows()) {
     fortranOptions.predefinitions.emplace_back("_WIN32", "1");
+    if (targetTriple.isWindowsGNUEnvironment()) {
+      fortranOptions.predefinitions.emplace_back("__MINGW32__", "1");
+      fortranOptions.predefinitions.emplace_back("__MINGW64__", "1");
+    }
   }
 
   switch (targetTriple.getArch()) {

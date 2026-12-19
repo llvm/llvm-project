@@ -82,14 +82,22 @@ module iso_c_binding
   integer, parameter, public :: &
     c_float = 4, &
     c_double = 8, &
-#if defined(__x86_64__)
-    c_long_double = merge(10, merge(-1, -3, hasReal16), hasReal10)
-#elif defined(_WIN32) && defined(__aarch64__)
+#if defined(__MINGW32__) && defined(__aarch64__)
+    ! On ARM, mingw uses long double = double even though gcc uses binary128
+    c_long_double = 8
+#elif defined(_WIN32) && !defined(__MINGW32__)
+    ! msvc uses long double = double for all 64-bit targets, but mingw follows
+    ! gcc's notion for long double
+    ! TODO: 32-bit targets once Flang supports it
     c_long_double = 8
 #elif defined(_AIX)
     c_long_double = 8
+#elif defined(__APPLE__) && defined(__aarch64__)
+    c_long_double = 8
+#elif defined(__x86_64__)
+    c_long_double = merge(10, merge(-1, -3, hasReal16), hasReal10)
 #else
-    c_long_double = merge(16, merge(-1, -3, hasReal10), hasReal16)
+    c_long_double = merge(16, -3, hasReal16)
 #endif
 
   integer, parameter, public :: &
