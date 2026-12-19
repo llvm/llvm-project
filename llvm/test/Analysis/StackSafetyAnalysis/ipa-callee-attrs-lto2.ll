@@ -1,9 +1,11 @@
 ; REQUIRES: aarch64-registered-target
 
-; The summary of a callee in another module is only used if it says that the
-; callee is dso_local. The parameter accesses are recorded in it even for
-; functions that may be replaced for another reason than their linkage: noipa
-; functions.
+; The summary of a callee in another module is not used if the function may be
+; replaced for another reason than its linkage: noipa functions. No parameter
+; accesses are recorded in the summary of those. nobuiltin functions are used
+; like any other (unlike what hasExactDefinition would do, which we intentionally
+; do not use). For semantic interposition see
+; ipa-callee-semantic-interposition-lto2.ll.
 
 ; RUN: rm -rf %t && split-file %s %t
 ; RUN: opt -module-summary -stack-safety-run %t/caller.ll -o %t/caller.bc
@@ -33,7 +35,7 @@ declare void @NoIPALocal(ptr)
 declare void @NoBuiltin(ptr)
 declare void @NoBuiltinLocal(ptr)
 
-; Not used, as the definition is not dso_local.
+; Not used, as the function is noipa.
 define void @CallNoIPA() {
 ; CHECK-LABEL: @CallNoIPA dso_preemptable{{$}}
 ; CHECK: [1]: full-set, @NoIPA(arg0, [0,1)){{$}}
@@ -51,10 +53,11 @@ define void @CallNoIPALocal() {
   ret void
 }
 
-; Not used, as the definition is not dso_local.
+; Used, even though the function is nobuiltin: that is intentionally not looked at
+; (see isEligibleCallee).
 define void @CallNoBuiltin() {
 ; CHECK-LABEL: @CallNoBuiltin dso_preemptable{{$}}
-; CHECK: [1]: full-set, @NoBuiltin(arg0, [0,1)){{$}}
+; CHECK: [1]: [0,1), @NoBuiltin(arg0, [0,1)){{$}}
   %x = alloca i8
   call void @NoBuiltin(ptr %x)
   ret void
