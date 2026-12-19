@@ -4092,8 +4092,6 @@ public:
 class ShadowContextRAII {
   VisibleDeclsRecord &Visible;
 
-  typedef VisibleDeclsRecord::ShadowMap ShadowMap;
-
 public:
   ShadowContextRAII(VisibleDeclsRecord &Visible) : Visible(Visible) {
     Visible.ShadowMaps.emplace_back();
