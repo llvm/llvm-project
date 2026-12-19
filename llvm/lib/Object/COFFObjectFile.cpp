@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/ADT/iterator_range.h"
@@ -516,10 +517,26 @@ Error COFFObjectFile::getRvaAndSizeAsBytes(uint32_t RVA, uint32_t Size,
     uint32_t OffsetIntoSection = RVA - SectionStart;
     if (SectionStart <= RVA && OffsetIntoSection < Section->VirtualSize &&
         Size <= Section->VirtualSize - OffsetIntoSection) {
-      uintptr_t Begin = reinterpret_cast<uintptr_t>(base()) +
-                        Section->PointerToRawData + OffsetIntoSection;
-      Contents =
-          ArrayRef<uint8_t>(reinterpret_cast<const uint8_t *>(Begin), Size);
+      if (Size == 0) {
+        Contents = {};
+        return Error::success();
+      }
+      if (Section->PointerToRawData == 0)
+        return createStringError(object_error::parse_failed,
+                                 "section has no raw data in the file");
+      if (OffsetIntoSection > Section->SizeOfRawData ||
+          Size > Section->SizeOfRawData - OffsetIntoSection)
+        return createStringError(object_error::parse_failed,
+                                 "data extends beyond raw section data");
+      StringRef Data = getData();
+      size_t FileOffset = Section->PointerToRawData;
+      if (FileOffset >= Data.size() ||
+          OffsetIntoSection >= Data.size() - FileOffset ||
+          Size > Data.size() - FileOffset - OffsetIntoSection)
+        return createStringError(object_error::parse_failed,
+                                 "data extends beyond file contents");
+      FileOffset += OffsetIntoSection;
+      Contents = arrayRefFromStringRef(Data).slice(FileOffset, Size);
       return Error::success();
     }
   }
@@ -547,6 +564,10 @@ Error COFFObjectFile::getHintName(uint32_t Rva, uint16_t &Hint,
 Error COFFObjectFile::getDebugPDBInfo(const debug_directory *DebugDir,
                                       const codeview::DebugInfo *&PDBInfo,
                                       StringRef &PDBFileName) const {
+  // Resolve the CodeView payload through its RVA rather than its file offset.
+  // This uses the section table to translate the RVA to a file location and
+  // validate that the payload is backed by the section's raw data. A file
+  // offset can become stale when a tool changes the file layout.
   ArrayRef<uint8_t> InfoBytes;
   if (Error E =
           getRvaAndSizeAsBytes(DebugDir->AddressOfRawData, DebugDir->SizeOfData,
