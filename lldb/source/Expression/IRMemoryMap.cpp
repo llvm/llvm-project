@@ -196,6 +196,62 @@ lldb::addr_t IRMemoryMap::FindSpace(size_t size) {
   return ret;
 }
 
+lldb::addr_t IRMemoryMap::FindSpaceBelow(size_t size,
+                                         lldb::addr_t max_address) {
+  // Like FindSpace, but for host-only memory that must lie at or below
+  // max_address, e.g. memory that has to be addressable by 32-bit pointers.
+  // Start where FindSpace starts for 32-bit targets, and skip our own
+  // allocations and, if the process reports them, its mapped regions.
+  if (size == 0)
+    return LLDB_INVALID_ADDRESS;
+
+  lldb::ProcessSP process_sp = m_process_wp.lock();
+  const bool process_is_alive = process_sp && process_sp->IsAlive();
+  const uint64_t align = 4096;
+
+  auto find = [&](bool avoid_process_regions) -> lldb::addr_t {
+    lldb::addr_t ret = 0xee000000ull;
+    // Bound the walk in case the process reports unusual regions.
+    for (unsigned i = 0; i < 4096; ++i) {
+      if (ret > max_address || size - 1 > max_address - ret)
+        return LLDB_INVALID_ADDRESS;
+
+      auto overlap = llvm::find_if(m_allocations, [&](const auto &entry) {
+        return AllocationsIntersect(ret, size, entry.first,
+                                    entry.second.m_size);
+      });
+      if (overlap != m_allocations.end()) {
+        ret = llvm::alignTo(overlap->first + overlap->second.m_size, align);
+        continue;
+      }
+
+      if (avoid_process_regions) {
+        MemoryRegionInfo region_info;
+        if (process_sp->GetMemoryRegionInfo(ret, region_info).Success()) {
+          const lldb::addr_t region_end = region_info.GetRange().GetRangeEnd();
+          const bool mapped = region_info.GetReadable() != eLazyBoolNo ||
+                              region_info.GetWritable() != eLazyBoolNo ||
+                              region_info.GetExecutable() != eLazyBoolNo;
+          if (region_end > ret && (mapped || region_end - ret < size)) {
+            ret = llvm::alignTo(region_end, align);
+            continue;
+          }
+        }
+      }
+      return ret;
+    }
+    return LLDB_INVALID_ADDRESS;
+  };
+
+  lldb::addr_t ret = LLDB_INVALID_ADDRESS;
+  if (process_is_alive)
+    ret = find(/*avoid_process_regions=*/true);
+  // As in FindSpace, fall back to only avoiding our own allocations.
+  if (ret == LLDB_INVALID_ADDRESS)
+    ret = find(/*avoid_process_regions=*/false);
+  return ret;
+}
+
 IRMemoryMap::AllocationMap::iterator
 IRMemoryMap::FindAllocation(lldb::addr_t addr, size_t size) {
   if (addr == LLDB_INVALID_ADDRESS)
@@ -323,8 +379,14 @@ IRMemoryMap::Allocation::Allocation(lldb::addr_t process_alloc,
 llvm::Expected<lldb::addr_t>
 IRMemoryMap::Malloc(size_t size, uint8_t alignment, uint32_t permissions,
                     AllocationPolicy policy, bool zero_memory,
-                    AllocationPolicy *used_policy) {
+                    AllocationPolicy *used_policy, lldb::addr_t max_address) {
   lldb_private::Log *log(GetLog(LLDBLog::Expressions));
+
+  if (max_address != LLDB_INVALID_ADDRESS &&
+      policy != eAllocationPolicyHostOnly)
+    return llvm::createStringError(
+        llvm::inconvertibleErrorCode(),
+        "Couldn't malloc: an address limit requires a host-only allocation");
 
   lldb::ProcessSP process_sp;
   lldb::addr_t allocation_address = LLDB_INVALID_ADDRESS;
@@ -352,7 +414,9 @@ IRMemoryMap::Malloc(size_t size, uint8_t alignment, uint32_t permissions,
         llvm::inconvertibleErrorCode(),
         "Couldn't malloc: invalid allocation policy");
   case eAllocationPolicyHostOnly:
-    allocation_address = FindSpace(allocation_size);
+    allocation_address = max_address == LLDB_INVALID_ADDRESS
+                             ? FindSpace(allocation_size)
+                             : FindSpaceBelow(allocation_size, max_address);
     if (allocation_address == LLDB_INVALID_ADDRESS)
       return llvm::createStringError(llvm::inconvertibleErrorCode(),
                                      "Couldn't malloc: address space is full");
