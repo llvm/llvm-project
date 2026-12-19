@@ -491,9 +491,20 @@ define double @pow_exp_nobuiltin(double %x, double %y) {
 ; CHECK-NEXT:    [[CALL:%.*]] = call fast double @exp(double [[X:%.*]]) #[[NOBUILTIN:[0-9]+]]
 ; CHECK-NEXT:    [[POW:%.*]] = call fast double @pow(double [[CALL]], double [[Y:%.*]])
 ; CHECK-NEXT:    ret double [[POW]]
-; CHECK: attributes #[[NOBUILTIN]] = { nobuiltin }
 ;
   %call = call fast double @exp(double %x) nobuiltin
+  %pow = call fast double @pow(double %call, double %y)
+  ret double %pow
+}
+
+define double @pow_exp2_nobuiltin(double %x, double %y) {
+; CHECK-LABEL: @pow_exp2_nobuiltin(
+; CHECK-NEXT:    [[CALL:%.*]] = call fast double @exp2(double [[X:%.*]]) #[[NOBUILTIN]]
+; CHECK-NEXT:    [[POW:%.*]] = call fast double @pow(double [[CALL]], double [[Y:%.*]])
+; CHECK-NEXT:    ret double [[POW]]
+; CHECK: attributes #[[NOBUILTIN]] = { nobuiltin }
+;
+  %call = call fast double @exp2(double %x) nobuiltin
   %pow = call fast double @pow(double %call, double %y)
   ret double %pow
 }

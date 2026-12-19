@@ -3073,8 +3073,7 @@ Value *LibCallSimplifier::optimizeTrigInversionPairs(CallInst *CI,
   // sinh(asinh(x)) -> x
   // asinh(sinh(x)) -> x
   // cosh(acosh(x)) -> x
-  Function *F = OpC->getCalledFunction();
-  LibFunc Func = F ? TLI->getLibFunc(F->getName()) : NotLibFunc;
+  LibFunc Func = TLI->getLibFunc(*OpC);
   if (isLibFuncEmittable(M, TLI, Func)) {
     LibFunc inverseFunc = llvm::StringSwitch<LibFunc>(Callee->getName())
                               .Case("tan", LibFunc_atan)
