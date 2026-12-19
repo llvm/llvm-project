@@ -11,11 +11,16 @@
 #include "src/__support/macros/attributes.h"   // LIBC_INLINE
 #include "src/__support/macros/config.h"       // LIBC_NAMESPACE_DECL
 #include "src/__support/macros/optimization.h" // LIBC_UNLIKELY
+#include "src/__support/macros/properties/cpu_features.h"
 #include "src/string/memory_utils/op_aarch64.h"
 #include "src/string/memory_utils/op_generic.h"
 #include "src/string/memory_utils/utils.h" // Ptr, CPtr
 
 #include <stddef.h> // size_t
+
+#if defined(LIBC_TARGET_CPU_HAS_SVE)
+#include <arm_sve.h>
+#endif
 
 namespace LIBC_NAMESPACE_DECL {
 
@@ -56,6 +61,19 @@ inline_bcmp_aarch64_no_fp(CPtr p1, CPtr p2, size_t count) {
 #ifdef __ARM_NEON
 [[maybe_unused]] LIBC_INLINE BcmpReturnType
 inline_bcmp_aarch64_with_fp(CPtr p1, CPtr p2, size_t count) {
+#ifdef LIBC_TARGET_CPU_HAS_SVE
+  // Use predicated loads on SVE available targets to avoid branching on count:
+  // one vector covers every count up to the vector length.
+  if (LIBC_LIKELY(count <= svcntb())) {
+    const svbool_t mask = svwhilelt_b8_u64(0, count);
+    const svuint8_t a = svld1_u8(mask, reinterpret_cast<const uint8_t *>(p1));
+    const svuint8_t b = svld1_u8(mask, reinterpret_cast<const uint8_t *>(p2));
+    return static_cast<uint32_t>(svptest_any(mask, svcmpne_u8(mask, a, b)));
+  }
+  // The vector length is at least 16 bytes, so count > 16 from here on.
+  if (count <= 32)
+    return aarch64::Bcmp<16>::head_tail(p1, p2, count);
+#else
   if (LIBC_LIKELY(count <= 32)) {
     if (LIBC_UNLIKELY(count >= 16)) {
       return aarch64::Bcmp<16>::head_tail(p1, p2, count);
@@ -87,6 +105,7 @@ inline_bcmp_aarch64_with_fp(CPtr p1, CPtr p2, size_t count) {
       return generic::Bcmp<uint64_t>::head_tail(p1, p2, count);
     }
   }
+#endif // LIBC_TARGET_CPU_HAS_SVE
 
   if (count <= 64)
     return aarch64::Bcmp<32>::head_tail(p1, p2, count);
