@@ -1093,6 +1093,12 @@ struct LegalizeBroadcastTransferRead
 // Both read the same elements into the same vector. The block load needs a
 // contiguous innermost dim, so it can only fetch the tile in its memory order;
 // in the second form TransferReadLowering loads that tile and transposes it.
+//
+// A masked read keeps its mask. The mask lists the dims it covers in memref
+// order (see vector::inferTransferOpMaskType), so the swap reorders them, e.g.
+// `vector.create_mask %r, %c256 : vector<32x256xi1>` becomes
+// `vector.create_mask %c256, %r : vector<256x32xi1>`. It is rebuilt as a
+// create_mask rather than transposed, which getDroppableMask can still read.
 struct LegalizeColumnMajorTransferRead
     : public OpRewritePattern<vector::TransferReadOp> {
   using Base::Base;
@@ -1102,9 +1108,9 @@ struct LegalizeColumnMajorTransferRead
     auto srcTy = dyn_cast<MemRefType>(readOp.getShapedType());
     if (!srcTy || srcTy.getRank() < 2)
       return rewriter.notifyMatchFailure(readOp, "Expects a memref of rank 2+");
-    if (readOp.getMask() || readOp.isMasked())
+    if (readOp.getMask())
       return rewriter.notifyMatchFailure(readOp,
-                                         "Masked transfer is not supported");
+                                         "Mask operand is not supported");
     SmallVector<int64_t> strides;
     int64_t offset;
     if (failed(srcTy.getStridesAndOffset(strides, offset)))
@@ -1114,6 +1120,17 @@ struct LegalizeColumnMajorTransferRead
     if (strides[rank - 1] == 1 || strides[rank - 2] != 1)
       return rewriter.notifyMatchFailure(
           readOp, "Innermost two dims are not column-major");
+    TransferMask xferMask = getTransferMask(readOp);
+    Value mask = xferMask.getMask();
+    FailureOr<SmallVector<OpFoldResult>> enabledSizes;
+    if (mask) {
+      if (xferMask.maskingOp.hasPassthru())
+        return rewriter.notifyMatchFailure(
+            readOp, "vector.mask with a passthru is not supported");
+      enabledSizes = getMaskEnabledSizes(mask);
+      if (failed(enabledSizes))
+        return rewriter.notifyMatchFailure(readOp, "Unrecognized mask");
+    }
 
     // Swap the innermost two memref dims, then remap the indices and the
     // permutation map onto the swapped dims.
@@ -1122,6 +1139,8 @@ struct LegalizeColumnMajorTransferRead
     AffineMap swapMap =
         AffineMap::getPermutationMap(perm, rewriter.getContext());
     Location loc = readOp.getLoc();
+    Operation *opToReplace = xferMask.getOpToReplace(readOp);
+    rewriter.setInsertionPoint(opToReplace);
     Value view = memref::TransposeOp::create(rewriter, loc, readOp.getBase(),
                                              AffineMapAttr::get(swapMap));
     SmallVector<Value> indices(readOp.getIndices());
@@ -1133,7 +1152,29 @@ struct LegalizeColumnMajorTransferRead
         AffineMapAttr::get(permMap), readOp.getPadding(), /*mask=*/Value(),
         readOp.getInBoundsAttr());
     newRead->setDiscardableAttrs(readOp->getDiscardableAttrDictionary());
-    rewriter.replaceOp(readOp, newRead.getResult());
+    Operation *readOrMask = newRead;
+    if (mask) {
+      // The view swaps the innermost two memref dims; when the read covers
+      // both, they are the mask's last two dims.
+      SmallVector<OpFoldResult> viewSizes = *enabledSizes;
+      ArrayRef<unsigned> dims = xferMask.maskDimToMemrefDim;
+      int64_t n = dims.size();
+      if (n >= 2 && dims[n - 1] == rank - 1 && dims[n - 2] == rank - 2)
+        std::swap(viewSizes[n - 1], viewSizes[n - 2]);
+      SmallVector<Value> sizes;
+      for (OpFoldResult size : viewSizes)
+        sizes.push_back(isa<Value>(size)
+                            ? cast<Value>(size)
+                            : arith::ConstantIndexOp::create(
+                                  rewriter, loc, *getConstantIntValue(size))
+                                  .getResult());
+      Value viewMask = vector::CreateMaskOp::create(
+          rewriter, loc,
+          vector::inferTransferOpMaskType(readOp.getVectorType(), permMap),
+          sizes);
+      readOrMask = vector::maskOperation(rewriter, newRead, viewMask);
+    }
+    rewriter.replaceOp(opToReplace, readOrMask->getResult(0));
     return success();
   }
 };

@@ -1531,3 +1531,65 @@ gpu.func @load_gather_negative_start(%source: memref<2x24x32xf16>,
 // CHECK:        arith.select %[[MASK_B]], %[[VEC]], %{{.+}} : vector<1x16x32xi1>, vector<1x16x32xf16>
 }
 
+// -----
+// A masked read from a column-major memref keeps its mask on the read of the
+// row-major view, with the mask dims swapped to the view's memref order. This
+// mask disables only the rows past the end, so it is then dropped.
+gpu.module @xevm_module {
+gpu.func @load_masked_column_major(
+    %source: memref<48x512xf16, strided<[1, 48]>>, %j: index)
+    -> vector<32x256xf16> {
+  %c32 = arith.constant 32 : index
+  %cst = arith.constant 0.0 : f16
+  %mask = vector.constant_mask [16, 256] : vector<32x256xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%c32, %j], %cst {in_bounds = [true, true]}
+      : memref<48x512xf16, strided<[1, 48]>>, vector<32x256xf16>
+  } : vector<32x256xi1> -> vector<32x256xf16>
+  gpu.return %0 : vector<32x256xf16>
+}
+
+// CHECK-LABEL:  @load_masked_column_major(
+// CHECK-SAME:   %[[SRC:.+]]: memref<48x512xf16, strided<[1, 48]>>, %[[J:.+]]: index
+// CHECK:        %[[VIEW:.+]] = memref.transpose %[[SRC]] (d0, d1) -> (d1, d0)
+// LOAD-ND-NOT:  vector.mask
+// LOAD-ND:      %[[DESC:.+]] = xegpu.create_nd_tdesc %[[VIEW]]
+// LOAD-ND-SAME:   -> !xegpu.tensor_desc<256x32xf16
+// LOAD-ND:      %[[VEC:.+]] = xegpu.load_nd %[[DESC]][%[[J]], 32]{{.*}}-> vector<256x32xf16>
+// LOAD-ND:      vector.transpose %[[VEC]], [1, 0] : vector<256x32xf16> to vector<32x256xf16>
+// LOAD-GATHER:  vector.create_mask {{.*}} : vector<256x32xi1>
+// LOAD-GATHER:  vector.mask
+}
+
+// -----
+// The mask dims swap with the memref dims they cover. Proving this mask drops
+// only out-of-bounds lanes needs dim(view, 1) == dim(source, 0), which
+// ValueBounds does not derive through memref.transpose, so it is kept.
+gpu.module @xevm_module {
+gpu.func @no_load_masked_column_major_dynamic(
+    %source: memref<?x?xf16, strided<[1, ?]>>, %i: index, %j: index)
+    -> vector<32x256xf16> {
+  %c0 = arith.constant 0 : index
+  %c256 = arith.constant 256 : index
+  %cst = arith.constant 0.0 : f16
+  %dim = memref.dim %source, %c0 : memref<?x?xf16, strided<[1, ?]>>
+  %rows = arith.subi %dim, %i : index
+  %mask = vector.create_mask %rows, %c256 : vector<32x256xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%i, %j], %cst {in_bounds = [true, true]}
+      : memref<?x?xf16, strided<[1, ?]>>, vector<32x256xf16>
+  } : vector<32x256xi1> -> vector<32x256xf16>
+  gpu.return %0 : vector<32x256xf16>
+}
+
+// CHECK-LABEL:  @no_load_masked_column_major_dynamic(
+// CHECK-SAME:   %[[SRC:.+]]: memref<?x?xf16, strided<[1, ?]>>, %[[I:.+]]: index, %[[J:.+]]: index
+// CHECK-DAG:    %[[C256:.+]] = arith.constant 256 : index
+// CHECK:        %[[ROWS:.+]] = arith.subi %{{.+}}, %[[I]] : index
+// CHECK:        %[[VIEW:.+]] = memref.transpose %[[SRC]] (d0, d1) -> (d1, d0)
+// CHECK:        %[[MASK:.+]] = vector.create_mask %[[C256]], %[[ROWS]] : vector<256x32xi1>
+// CHECK:        vector.mask %[[MASK]] {
+// CHECK:          vector.transfer_read %[[VIEW]][%[[J]], %[[I]]]
+// CHECK-SAME:       permutation_map = #{{.+}}
+// CHECK-NOT:    xegpu.load_nd
+}
