@@ -175,6 +175,8 @@ const SCEV *MVETailPredication::IsSafeActiveMask(IntrinsicInst *ActiveLaneMask,
       Mode == TailPredication::ForceEnabled;
 
   Value *ElemCount = ActiveLaneMask->getOperand(1);
+  if (!ElemCount->getType()->isIntegerTy(32))
+    return nullptr;
   bool Changed = false;
   if (!L->makeLoopInvariant(ElemCount, Changed))
     return nullptr;
