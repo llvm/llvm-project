@@ -945,8 +945,7 @@ ObjectFileMachO::ObjectFileMachO(const lldb::ModuleSP &module_sp,
     : ObjectFile(module_sp, file, file_offset, length, extractor_sp,
                  data_offset),
       m_mach_sections(), m_entry_point_address(), m_thread_context_offsets(),
-      m_thread_context_offsets_valid(false), m_reexported_dylibs(),
-      m_allow_assembly_emulation_unwind_plans(true) {
+      m_thread_context_offsets_valid(false) {
   ::memset(&m_header, 0, sizeof(m_header));
   ::memset(&m_dysymtab, 0, sizeof(m_dysymtab));
 }
@@ -958,8 +957,7 @@ ObjectFileMachO::ObjectFileMachO(const lldb::ModuleSP &module_sp,
     : ObjectFile(module_sp, process_sp, header_addr,
                  std::make_shared<DataExtractor>(header_data_sp)),
       m_mach_sections(), m_entry_point_address(), m_thread_context_offsets(),
-      m_thread_context_offsets_valid(false), m_reexported_dylibs(),
-      m_allow_assembly_emulation_unwind_plans(true) {
+      m_thread_context_offsets_valid(false) {
   ::memset(&m_header, 0, sizeof(m_header));
   ::memset(&m_dysymtab, 0, sizeof(m_dysymtab));
 }
@@ -2181,10 +2179,6 @@ void ObjectFileMachO::ParseSymtab(Symtab &symtab) {
         if (path->starts_with("@"))
           file_spec.ClearDirectory();
 
-        if (lc.cmd == LC_REEXPORT_DYLIB) {
-          m_reexported_dylibs.AppendIfUnique(file_spec);
-        }
-
         dylib_files.Append(file_spec);
       }
     } break;
@@ -2217,6 +2211,12 @@ void ObjectFileMachO::ParseSymtab(Symtab &symtab) {
     }
     offset = cmd_offset + lc.cmdsize;
   }
+
+  // The load commands say whether there are function starts even if there is no
+  // symbol table to parse. Below, this is replaced by whether there are any
+  // function starts after the eh_frame ones are added.
+  symtab.SetHasFunctionStarts(function_starts_load_command.cmd != 0 &&
+                              function_starts_load_command.datasize != 0);
 
   if (!symtab_load_command.cmd)
     return;
@@ -2491,17 +2491,15 @@ void ObjectFileMachO::ParseSymtab(Symtab &symtab) {
 
   const size_t function_starts_count = function_starts.GetSize();
 
+  // Kept in the symbol table, which the index cache saves, for
+  // AllowAssemblyEmulationUnwindPlans().
+  symtab.SetHasFunctionStarts(function_starts_count != 0);
+
   // For user process binaries (executables, dylibs, frameworks, bundles), if
   // we don't have LC_FUNCTION_STARTS/eh_frame section in this binary, we're
-  // going to assume the binary has been stripped.  Don't allow assembly
-  // language instruction emulation because we don't know proper function
-  // start boundaries.
-  //
-  // For all other types of binaries (kernels, stand-alone bare board
-  // binaries, kexts), they may not have LC_FUNCTION_STARTS / eh_frame
-  // sections - we should not make any assumptions about them based on that.
+  // going to assume the binary has been stripped, see
+  // AllowAssemblyEmulationUnwindPlans().
   if (function_starts_count == 0 && CalculateStrata() == eStrataUser) {
-    m_allow_assembly_emulation_unwind_plans = false;
     Log *unwind_or_symbol_log(GetLog(LLDBLog::Symbols | LLDBLog::Unwind));
 
     if (unwind_or_symbol_log)
@@ -4021,13 +4019,45 @@ ArchSpec ObjectFileMachO::GetArchitecture(
 }
 
 UUID ObjectFileMachO::GetUUID() {
-  ModuleSP module_sp(GetModule());
-  if (module_sp) {
-    std::lock_guard<std::recursive_mutex> guard(module_sp->GetMutex());
+  // No module mutex: ObjectFile::GetSymtab() calls this for the cache keys
+  // with the symbol table's mutex held, which threads that hold the module's
+  // mutex wait for. The header and load commands never change.
+  lldb::offset_t offset = MachHeaderSizeFromMagic(m_header.magic);
+  return GetUUID(m_header, *m_data_nsp, offset);
+}
+
+FileSpecList ObjectFileMachO::GetReExportedLibraries() {
+  // Read the load commands, as ParseSymtab() doesn't run when the symbols come
+  // from the index cache or are deferred.
+  ModuleSP module_sp = GetModule();
+  if (!module_sp)
+    return {};
+  std::lock_guard<std::recursive_mutex> guard(module_sp->GetMutex());
+  if (!m_reexported_dylibs) {
+    FileSpecList reexported_dylibs;
     lldb::offset_t offset = MachHeaderSizeFromMagic(m_header.magic);
-    return GetUUID(m_header, *m_data_nsp, offset);
+    for (uint32_t i = 0; i < m_header.ncmds; ++i) {
+      const lldb::offset_t cmd_offset = offset;
+      llvm::MachO::load_command lc;
+      if (!ReadMachOCommand(*m_data_nsp, offset, lc))
+        break;
+      if (lc.cmd == LC_REEXPORT_DYLIB) {
+        const uint32_t name_offset = cmd_offset + m_data_nsp->GetU32(&offset);
+        if (std::optional<llvm::StringRef> path =
+                m_data_nsp->PeekCStr(name_offset)) {
+          FileSpec file_spec(*path);
+          // Strip the path if there is @rpath, @executable, etc so we just use
+          // the basename
+          if (path->starts_with("@"))
+            file_spec.ClearDirectory();
+          reexported_dylibs.AppendIfUnique(file_spec);
+        }
+      }
+      offset = cmd_offset + lc.cmdsize;
+    }
+    m_reexported_dylibs = std::move(reexported_dylibs);
   }
-  return UUID();
+  return *m_reexported_dylibs;
 }
 
 uint32_t ObjectFileMachO::GetDependentModules(FileSpecList &files) {
@@ -5103,7 +5133,20 @@ bool ObjectFileMachO::CanTrustAddressRanges() {
 }
 
 bool ObjectFileMachO::AllowAssemblyEmulationUnwindPlans() {
-  return m_allow_assembly_emulation_unwind_plans;
+  // Don't create the symbol table here: until it exists nothing is known.
+  Symtab *symtab = GetSymtab(/*can_create=*/false);
+  if (!symtab || symtab->HasFunctionStarts())
+    return true;
+  // For user process binaries (executables, dylibs, frameworks, bundles), if
+  // we don't have LC_FUNCTION_STARTS/eh_frame section in this binary, we're
+  // going to assume the binary has been stripped.  Don't allow assembly
+  // language instruction emulation because we don't know proper function
+  // start boundaries.
+  //
+  // For all other types of binaries (kernels, stand-alone bare board
+  // binaries, kexts), they may not have LC_FUNCTION_STARTS / eh_frame
+  // sections - we should not make any assumptions about them based on that.
+  return CalculateStrata() != eStrataUser;
 }
 
 Section *ObjectFileMachO::GetMachHeaderSection() {

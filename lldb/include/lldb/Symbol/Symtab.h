@@ -84,6 +84,28 @@ public:
   ///   True if any symbol is an eSymbolTypeSourceFile symbol, false otherwise.
   bool HasSourceFiles() const;
 
+  /// Set by ObjectFile plug-ins when they parse the symbol table, if they used
+  /// the object file's list of function starts to give every function a symbol
+  /// at its start: where the object file has no symbol for a function, because
+  /// it was stripped, the plug-in adds a synthetic one. ObjectFileMachO does
+  /// this with LC_FUNCTION_STARTS and eh_frame. ObjectFileELF adds synthetic
+  /// symbols for eh_frame functions as well, but doesn't set this: nothing
+  /// needs to know, so false doesn't mean that there are no such symbols.
+  void SetHasFunctionStarts(bool has_function_starts);
+
+  /// See SetHasFunctionStarts().
+  bool HasFunctionStarts() const;
+
+  /// Set whether a non-synthetic symbol contains the executable's entry point:
+  /// one that the object file defines, as opposed to a synthetic symbol or one
+  /// that a symbol file adds later. Only ObjectFileELF sets this, for ET_EXEC
+  /// files, so false doesn't mean that there is no such symbol.
+  void
+  SetEntryPointHasNonSyntheticSymbol(bool entry_point_has_non_synthetic_symbol);
+
+  /// See SetEntryPointHasNonSyntheticSymbol().
+  bool EntryPointHasNonSyntheticSymbol() const;
+
   void SectionFileAddressesChanged();
   void
   Dump(Stream *s, Target *target, SortOrder sort_type,
@@ -216,6 +238,10 @@ public:
   /// This means we might have two symbol tables cached in the index cache, one
   /// for the main executable and one for the symbol file.
   ///
+  /// The key has the symbol table cache file format version after "-symtab-v",
+  /// so LLDBs with different versions use different cache files, rather than
+  /// removing each other's.
+  ///
   /// The key ends with a hash of the names of the enabled language plugins,
   /// as they determine how symbol names are demangled and indexed. An LLDB
   /// with different language plugins, for example one that supports Swift,
@@ -332,6 +358,9 @@ protected:
 
   /// Set by the object file plug-in, see SetHasDebugMap().
   bool m_has_debug_map = false;
+
+  bool m_has_function_starts = false;
+  bool m_entry_point_has_non_synthetic_symbol = false;
 
   /// Set by the object file plug-in, or calculated and cached by
   /// HasSourceFiles(). Unset when neither has happened yet.

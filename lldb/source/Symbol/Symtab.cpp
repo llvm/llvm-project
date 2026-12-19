@@ -116,6 +116,27 @@ bool Symtab::HasSourceFiles() const {
   return *m_has_source_files;
 }
 
+void Symtab::SetHasFunctionStarts(bool has_function_starts) {
+  std::lock_guard<std::recursive_mutex> guard(m_mutex);
+  m_has_function_starts = has_function_starts;
+}
+
+bool Symtab::HasFunctionStarts() const {
+  std::lock_guard<std::recursive_mutex> guard(m_mutex);
+  return m_has_function_starts;
+}
+
+void Symtab::SetEntryPointHasNonSyntheticSymbol(
+    bool entry_point_has_non_synthetic_symbol) {
+  std::lock_guard<std::recursive_mutex> guard(m_mutex);
+  m_entry_point_has_non_synthetic_symbol = entry_point_has_non_synthetic_symbol;
+}
+
+bool Symtab::EntryPointHasNonSyntheticSymbol() const {
+  std::lock_guard<std::recursive_mutex> guard(m_mutex);
+  return m_entry_point_has_non_synthetic_symbol;
+}
+
 void Symtab::SectionFileAddressesChanged() {
   m_file_addr_to_index.Clear();
   m_file_addr_to_index_computed = false;
@@ -1167,17 +1188,28 @@ static uint32_t GetLanguagePluginsHash() {
   return llvm::djbHash(llvm::join(names, ","));
 }
 
+// The version of the symbol table cache file's format. It is in the cache key,
+// so LLDBs with different versions don't remove each other's files.
+constexpr uint32_t CURRENT_CACHE_VERSION = 6;
+
 std::string Symtab::GetCacheKey() {
   std::string key;
   llvm::raw_string_ostream strm(key);
   // Symbol table can come from different object files for the same module. A
   // module can have one object file as the main executable and might have
   // another object file in a separate symbol file.
-  strm << m_objfile->GetModule()->GetCacheKey() << "-symtab-"
+  strm << m_objfile->GetModule()->GetCacheKey() << "-symtab-v"
+       << CURRENT_CACHE_VERSION << "-"
        << llvm::format_hex(m_objfile->GetCacheHash(), 10) << "-"
        << llvm::format_hex(GetLanguagePluginsHash(), 10);
   return key;
 }
+
+// Flags in the encoded symbol table and in the Bloom filter cache file.
+constexpr uint32_t kSymtabFlagHasDebugMap = 1u << 0;
+constexpr uint32_t kSymtabFlagHasSourceFiles = 1u << 1;
+constexpr uint32_t kSymtabFlagHasFunctionStarts = 1u << 2;
+constexpr uint32_t kSymtabFlagEntryPointHasNonSyntheticSymbol = 1u << 3;
 
 void Symtab::SaveToCache() {
   Module::LLDBIndexType type = Module::LLDBIndexType::eLLDBIndexTypeSymtab;
@@ -1248,11 +1280,6 @@ bool DecodeCStrMap(const DataExtractor &data, lldb::offset_t *offset_ptr,
 }
 
 constexpr llvm::StringLiteral kIdentifierSymbolTable("SYMB");
-constexpr uint32_t CURRENT_CACHE_VERSION = 5;
-
-// Bits in the flags byte of the encoded symbol table.
-constexpr uint8_t kSymtabFlagHasDebugMap = 1u << 0;
-constexpr uint8_t kSymtabFlagHasSourceFiles = 1u << 1;
 
 // If the size of the Symbol object changes, the serialized
 // format likely also needs to change so the
@@ -1269,7 +1296,9 @@ static_assert(
 /// ConstStringTable strtab;
 /// Identifier four character code: 'SYMB'
 /// uint32_t version;
-/// uint8_t flags; // kSymtabFlagHasDebugMap, kSymtabFlagHasSourceFiles
+/// uint32_t flags; // kSymtabFlagHasDebugMap, kSymtabFlagHasSourceFiles,
+///                 // kSymtabFlagHasFunctionStarts,
+///                 // kSymtabFlagEntryPointHasNonSyntheticSymbol
 /// uint32_t num_symbols;
 /// Symbol symbols[num_symbols];
 /// uint8_t num_cstr_maps;
@@ -1294,12 +1323,16 @@ bool Symtab::Encode(DataEncoder &encoder) const {
   symtab_encoder.AppendU32(CURRENT_CACHE_VERSION);
   // Encode the values the object file plug-in found when it parsed the symbol
   // table, so they don't need to be calculated after decoding.
-  uint8_t symtab_flags = 0;
+  uint32_t symtab_flags = 0;
   if (m_has_debug_map)
     symtab_flags |= kSymtabFlagHasDebugMap;
   if (HasSourceFiles())
     symtab_flags |= kSymtabFlagHasSourceFiles;
-  symtab_encoder.AppendU8(symtab_flags);
+  if (m_has_function_starts)
+    symtab_flags |= kSymtabFlagHasFunctionStarts;
+  if (m_entry_point_has_non_synthetic_symbol)
+    symtab_flags |= kSymtabFlagEntryPointHasNonSyntheticSymbol;
+  symtab_encoder.AppendU32(symtab_flags);
   // Encode the number of symbols.
   symtab_encoder.AppendU32(m_symbols.size());
   // Encode the symbol data for all symbols.
@@ -1329,36 +1362,55 @@ bool Symtab::Encode(DataEncoder &encoder) const {
   return true;
 }
 
-bool Symtab::Decode(const DataExtractor &data, lldb::offset_t *offset_ptr) {
+/// The signature must match \a objfile, and the symbol table's version must be
+/// current. The string table's strings aren't read.
+static bool
+DecodeSymtabCacheHeader(ObjectFile *objfile, const DataExtractor &data,
+                        lldb::offset_t *offset_ptr, StringTableReader &strtab,
+                        uint32_t &symtab_flags, uint32_t &num_symbols) {
   CacheSignature signature;
+  if (!signature.Decode(data, offset_ptr))
+    return false;
+  if (CacheSignature(objfile) != signature)
+    return false;
+  if (!strtab.Decode(data, offset_ptr))
+    return false;
+
+  llvm::StringRef identifier((const char *)data.GetData(offset_ptr, 4), 4);
+  if (identifier != kIdentifierSymbolTable)
+    return false;
+  if (data.GetU32(offset_ptr) != CURRENT_CACHE_VERSION)
+    return false;
+  symtab_flags = data.GetU32(offset_ptr);
+  num_symbols = data.GetU32(offset_ptr);
+  return true;
+}
+
+bool Symtab::Decode(const DataExtractor &data, lldb::offset_t *offset_ptr) {
   StringTableReader strtab;
   // Only set these once the symbol table has been decoded successfully.
   bool has_debug_map = false;
   bool has_source_files = false;
+  bool has_function_starts = false;
+  bool entry_point_has_non_synthetic_symbol = false;
   { // Scope for "elapsed" object below so it can measure the time parse.
     ElapsedTime elapsed(m_objfile->GetModule()->GetSymtabParseTime());
-    if (!signature.Decode(data, offset_ptr))
+    uint32_t symtab_flags = 0;
+    uint32_t num_symbols = 0;
+    if (!DecodeSymtabCacheHeader(m_objfile, data, offset_ptr, strtab,
+                                 symtab_flags, num_symbols))
       return false;
-    if (CacheSignature(m_objfile) != signature)
-      return false;
-    // We now decode the string table for all strings in the data cache file.
-    if (!strtab.Decode(data, offset_ptr))
-      return false;
-
-    // And now we can decode the symbol table with string table we just decoded.
-    llvm::StringRef identifier((const char *)data.GetData(offset_ptr, 4), 4);
-    if (identifier != kIdentifierSymbolTable)
-      return false;
-    const uint32_t version = data.GetU32(offset_ptr);
-    if (version != CURRENT_CACHE_VERSION)
-      return false;
-    const uint8_t symtab_flags = data.GetU8(offset_ptr);
     has_debug_map = (symtab_flags & kSymtabFlagHasDebugMap) != 0;
     has_source_files = (symtab_flags & kSymtabFlagHasSourceFiles) != 0;
-    const uint32_t num_symbols = data.GetU32(offset_ptr);
+    has_function_starts = (symtab_flags & kSymtabFlagHasFunctionStarts) != 0;
+    entry_point_has_non_synthetic_symbol =
+        (symtab_flags & kSymtabFlagEntryPointHasNonSyntheticSymbol) != 0;
     if (num_symbols == 0) {
       m_has_debug_map = has_debug_map;
       m_has_source_files = has_source_files;
+      m_has_function_starts = has_function_starts;
+      m_entry_point_has_non_synthetic_symbol =
+          entry_point_has_non_synthetic_symbol;
       return true;
     }
     m_symbols.resize(num_symbols);
@@ -1394,6 +1446,8 @@ bool Symtab::Decode(const DataExtractor &data, lldb::offset_t *offset_ptr) {
   }
   m_has_debug_map = has_debug_map;
   m_has_source_files = has_source_files;
+  m_has_function_starts = has_function_starts;
+  m_entry_point_has_non_synthetic_symbol = entry_point_has_non_synthetic_symbol;
   return true;
 }
 
