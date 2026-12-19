@@ -2529,7 +2529,7 @@ bool CallAnalyzer::visitSelectInst(SelectInst &SI) {
   }
 
   // Condition is either all 1s or all 0s. SI can be simplified.
-  if (Constant *SelectedC = dyn_cast<Constant>(SelectedV)) {
+  if (Constant *SelectedC = SelectedV == TrueVal ? TrueC : FalseC) {
     SimplifiedValues[&SI] = SelectedC;
     return true;
   }
