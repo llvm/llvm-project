@@ -1671,26 +1671,64 @@ Status Process::DisableBreakpointSiteByID(lldb::user_id_t break_id) {
   return error;
 }
 
+Process::BreakpointUpdateBatch::BreakpointUpdateBatch(ProcessSP process_sp)
+    : m_process_sp(std::move(process_sp)) {
+  if (!m_process_sp)
+    return;
+  std::lock_guard<std::recursive_mutex> guard(
+      m_process_sp->m_delayed_breakpoints_mutex);
+  ++m_process_sp->m_breakpoint_batch_count;
+}
+
+Process::BreakpointUpdateBatch::~BreakpointUpdateBatch() {
+  if (!m_process_sp)
+    return;
+  std::unique_lock<std::recursive_mutex> guard(
+      m_process_sp->m_delayed_breakpoints_mutex);
+  assert(m_process_sp->m_breakpoint_batch_count != 0);
+  if (--m_process_sp->m_breakpoint_batch_count != 0)
+    return;
+  guard.unlock();
+  // A stopped process applies the collected updates when it resumes, if the
+  // delay is allowed. Otherwise, apply them now, all at once.
+  if (m_process_sp->ShouldUseDelayedBreakpoints() &&
+      !StateIsRunningState(m_process_sp->GetPrivateState()))
+    return;
+  if (llvm::Error error = m_process_sp->FlushDelayedBreakpoints())
+    LLDB_LOG_ERROR(GetLog(LLDBLog::Breakpoints), std::move(error),
+                   "failed to apply batched breakpoint updates: {0}");
+}
+
 llvm::Error Process::ExecuteBreakpointSiteAction(BreakpointSite &site,
                                                  BreakpointAction action,
                                                  bool forbid_delay) {
-  // Breakpoints immediately affect running processes, so do not delay them.
-  forbid_delay |= StateIsRunningState(GetPrivateState());
+  auto site_sp = site.shared_from_this();
+  // Keep the lock while deciding whether to enqueue the action, so that a batch
+  // cannot end in between and leave the action unsent.
+  std::unique_lock<std::recursive_mutex> guard(m_delayed_breakpoints_mutex);
+  bool in_batch = m_breakpoint_batch_count != 0;
 
-  if (forbid_delay)
+  // Breakpoints immediately affect running processes, so do not delay them,
+  // unless inside a batch, which applies all collected updates at once when it
+  // ends.
+  if (!in_batch && StateIsRunningState(GetPrivateState()))
+    forbid_delay = true;
+
+  if (forbid_delay) {
+    // Do not hold the lock while the updates are sent to the inferior.
+    guard.unlock();
     if (llvm::Error E = FlushDelayedBreakpoints())
       LLDB_LOG_ERROR(
           GetLog(LLDBLog::Breakpoints), std::move(E),
           "eager breakpoint requested, but failed to flush breakpoints: {0}");
-
-  auto site_sp = site.shared_from_this();
-  std::unique_lock<std::recursive_mutex> guard(m_delayed_breakpoints_mutex);
+    guard.lock();
+  }
 
   // Ignore requests that won't change the Site status.
   if (IsBreakpointSiteEnabled(*site_sp) == (action == BreakpointAction::Enable))
     return llvm::Error::success();
 
-  if (!forbid_delay && ShouldUseDelayedBreakpoints()) {
+  if (!forbid_delay && (in_batch || ShouldUseDelayedBreakpoints())) {
     m_delayed_breakpoints.Enqueue(site_sp, action);
     return llvm::Error::success();
   }
@@ -1819,7 +1857,19 @@ llvm::Error Process::FlushDelayedBreakpoints() {
 
   guard.unlock();
   // Use a copy of the cache so that iteration is safe.
-  return UpdateBreakpointSites(site_to_action);
+  llvm::Error error = UpdateBreakpointSites(site_to_action);
+
+  // Remove the sites that lost their last constituent while their disabling
+  // was delayed; see RemoveConstituentFromBreakpointSite().
+  for (auto &[site, action] : site_to_action) {
+    if (action == BreakpointAction::Disable &&
+        site->GetNumberOfConstituents() == 0) {
+      lldb::addr_t addr = site->GetLoadAddress();
+      if (m_breakpoint_site_list.FindByAddress(addr) == site)
+        m_breakpoint_site_list.RemoveByAddress(addr);
+    }
+  }
+  return error;
 }
 
 llvm::Error Process::UpdateBreakpointSites(
@@ -1847,6 +1897,14 @@ Process::CreateBreakpointSite(const BreakpointLocationSP &constituent,
   // constituent, otherwise create a new breakpoint site and add it.
   if (BreakpointSiteSP bp_site_sp =
           m_breakpoint_site_list.FindByAddress(load_addr)) {
+    // A site without constituents is kept only until its delayed disabling is
+    // sent to the inferior; cancel that.
+    if (bp_site_sp->GetNumberOfConstituents() == 0) {
+      if (llvm::Error error = ExecuteBreakpointSiteAction(
+              *bp_site_sp, BreakpointAction::Enable, /*forbid_delay=*/false))
+        LLDB_LOG_ERROR(GetLog(LLDBLog::Breakpoints), std::move(error),
+                       "failed to re-enable breakpoint site: {0}");
+    }
     bp_site_sp->AddConstituent(constituent);
     constituent->SetBreakpointSite(bp_site_sp);
     return bp_site_sp->GetID();
@@ -1889,7 +1947,17 @@ void Process::RemoveConstituentFromBreakpointSite(
     if (IsAlive())
       llvm::consumeError(ExecuteBreakpointSiteAction(
           *bp_site_sp, BreakpointAction::Disable, /*forbid_delay=*/false));
-    m_breakpoint_site_list.RemoveByAddress(bp_site_sp->GetProcessAddress());
+    // If the process is running and disabling the site was delayed, the
+    // inferior may still hit the trap. Keep the site until
+    // FlushDelayedBreakpoints() removes it: a site without constituents is not
+    // valid for any thread, so the thread gets no stop reason and the process
+    // resumes. For a stopped process, remove the site from the list
+    // immediately; this helps to generate correct descriptions for one-shot
+    // breakpoints (see StopInfoBreakpoint::GetDescription()).
+    bool disable_was_delayed = IsBreakpointSitePhysicallyEnabled(*bp_site_sp) &&
+                               !IsBreakpointSiteEnabled(*bp_site_sp);
+    if (!disable_was_delayed || !StateIsRunningState(GetPrivateState()))
+      m_breakpoint_site_list.RemoveByAddress(bp_site_sp->GetProcessAddress());
   }
 }
 

@@ -56,6 +56,18 @@ def escape_binary(message):
     return out
 
 
+def unescape_binary(message):
+    """
+    Reverse the escaping described in the GDB server protocol documentation:
+    each } is dropped and the byte that follows it is XORed with 0x20.
+    """
+    out = ""
+    chars = iter(message)
+    for c in chars:
+        out += chr(ord(next(chars)) ^ 0x20) if c == "}" else c
+    return out
+
+
 def hex_encode_bytes(message):
     """
     Encode the binary message by converting each byte into a two-character

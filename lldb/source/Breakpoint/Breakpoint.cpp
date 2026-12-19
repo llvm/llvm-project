@@ -369,10 +369,8 @@ void Breakpoint::SetEnabled(bool enable) {
     return;
 
   m_options.SetEnabled(enable);
-  ProcessSP process = m_target.GetProcessSP();
-  Process::InferiorInterruptGuard guard = process && m_locations.GetSize() > 1
-                                              ? process->InterruptInferior()
-                                              : nullptr;
+  Process::BreakpointUpdateBatch batch(
+      m_locations.GetSize() > 1 ? m_target.GetProcessSP() : nullptr);
   if (enable)
     m_locations.ResolveAllBreakpointSites();
   else
@@ -521,13 +519,11 @@ const BreakpointOptions &Breakpoint::GetOptions() const { return m_options; }
 void Breakpoint::ResolveBreakpoint() {
   if (m_resolver_sp) {
     ElapsedTime elapsed(m_resolve_time);
-    ProcessSP process = m_target.GetProcessSP();
     const bool may_resolve_multiple_locations =
         m_resolver_sp->GetResolverTy() !=
         BreakpointResolver::ResolverTy::AddressResolver;
-    Process::InferiorInterruptGuard guard =
-        process && may_resolve_multiple_locations ? process->InterruptInferior()
-                                                  : nullptr;
+    Process::BreakpointUpdateBatch batch(
+        may_resolve_multiple_locations ? m_target.GetProcessSP() : nullptr);
     m_resolver_sp->ResolveBreakpoint(*m_filter_sp);
   }
 }

@@ -3751,24 +3751,6 @@ llvm::Error ProcessGDBRemote::DoDisableBreakpointSite(BreakpointSite &bp_site) {
   return llvm::Error::success();
 }
 
-Process::InferiorInterruptGuard ProcessGDBRemote::InterruptInferior() {
-  if (!StateIsRunningState(GetPrivateState()))
-    return {};
-
-  struct Guard {
-    Guard(ProcessGDBRemote &remote)
-        : process(remote.shared_from_this()),
-          lock(remote.m_gdb_comm, remote.GetInterruptTimeout()) {}
-
-    // The lock references the process's transport. Keep it alive until the
-    // lock is destroyed.
-    ProcessSP process;
-    GDBRemoteClientBase::Lock lock;
-  };
-
-  return std::make_shared<Guard>(*this);
-}
-
 Status ProcessGDBRemote::EnableBreakpointSite(BreakpointSite *bp_site) {
   assert(bp_site != nullptr);
 
@@ -7435,6 +7417,11 @@ void ProcessGDBRemote::DidExec() {
 
 llvm::Error ProcessGDBRemote::UpdateBreakpointSitesNotBatched(
     const BreakpointSiteToActionMap &site_to_action) {
+  // Interrupt a running inferior only once for all updates. The nested locks
+  // taken for the individual packets reuse this interruption.
+  std::optional<GDBRemoteClientBase::Lock> lock;
+  if (site_to_action.size() > 1)
+    lock.emplace(m_gdb_comm, GetInterruptTimeout());
   llvm::Error joined = llvm::Error::success();
   for (auto &[site, action] : site_to_action) {
     llvm::Error error = action == Process::BreakpointAction::Enable
