@@ -4419,6 +4419,16 @@ private:
 };
 } // end anonymous namespace
 
+/// Add \p Offset to \p BaseOffs, wrapping at the bit width of \p Offset.
+/// Returns std::nullopt if the result does not fit in int64_t.
+static std::optional<int64_t> addToBaseOffs(int64_t BaseOffs,
+                                            const APInt &Offset) {
+  APInt Sum(Offset.getBitWidth(), BaseOffs, /*isSigned=*/true,
+            /*implicitTrunc=*/true);
+  Sum += Offset;
+  return Sum.trySExtValue();
+}
+
 /// Try adding ScaleReg*Scale to the current addressing mode.
 /// Return true and update AddrMode if this addr mode is legal for the target,
 /// false if not.
@@ -4461,19 +4471,27 @@ bool AddressingModeMatcher::matchScaledValue(Value *ScaleReg, int64_t Scale,
   if (isa<Instruction>(ScaleReg) && // not a constant expr.
       match(ScaleReg, m_Add(m_Value(AddLHS), m_ConstantInt(CI))) &&
       !isIVIncrement(ScaleReg, &LI) && CI->getValue().isSignedIntN(64)) {
-    TestAddrMode.InBounds = false;
-    TestAddrMode.ScaledReg = AddLHS;
-    TestAddrMode.BaseOffs += CI->getSExtValue() * TestAddrMode.Scale;
+    // Address arithmetic wraps at the index width.
+    unsigned IndexWidth = DL.getIndexSizeInBits(AddrSpace);
+    APInt ScaledOffset = CI->getValue().sextOrTrunc(IndexWidth) *
+                         APInt(IndexWidth, TestAddrMode.Scale,
+                               /*isSigned=*/true, /*implicitTrunc=*/true);
+    if (std::optional<int64_t> NewBaseOffs =
+            addToBaseOffs(TestAddrMode.BaseOffs, ScaledOffset)) {
+      TestAddrMode.InBounds = false;
+      TestAddrMode.ScaledReg = AddLHS;
+      TestAddrMode.BaseOffs = *NewBaseOffs;
 
-    // If this addressing mode is legal, commit it and remember that we folded
-    // this instruction.
-    if (TLI.isLegalAddressingMode(DL, TestAddrMode, AccessTy, AddrSpace)) {
-      AddrModeInsts.push_back(cast<Instruction>(ScaleReg));
-      AddrMode = TestAddrMode;
-      return true;
+      // If this addressing mode is legal, commit it and remember that we folded
+      // this instruction.
+      if (TLI.isLegalAddressingMode(DL, TestAddrMode, AccessTy, AddrSpace)) {
+        AddrModeInsts.push_back(cast<Instruction>(ScaleReg));
+        AddrMode = TestAddrMode;
+        return true;
+      }
+      // Restore status quo.
+      TestAddrMode = AddrMode;
     }
-    // Restore status quo.
-    TestAddrMode = AddrMode;
   }
 
   // If this is an add recurrence with a constant step, return the increment
@@ -5139,7 +5157,9 @@ bool AddressingModeMatcher::matchOperationAddr(User *AddrInst, unsigned Opcode,
     int VariableOperand = -1;
     unsigned VariableScale = 0;
 
-    int64_t ConstantOffset = 0;
+    // GEP offset arithmetic wraps at the index width.
+    unsigned IndexWidth = DL.getIndexSizeInBits(AddrSpace);
+    APInt ConstantOffset(IndexWidth, 0);
     gep_type_iterator GTI = gep_type_begin(AddrInst);
     for (unsigned i = 1, e = AddrInst->getNumOperands(); i != e; ++i, ++GTI) {
       if (StructType *STy = GTI.getStructTypeOrNull()) {
@@ -5156,11 +5176,8 @@ bool AddressingModeMatcher::matchOperationAddr(User *AddrInst, unsigned Opcode,
           int64_t TypeSize = TS.getFixedValue();
           if (ConstantInt *CI =
                   dyn_cast<ConstantInt>(AddrInst->getOperand(i))) {
-            const APInt &CVal = CI->getValue();
-            if (CVal.getSignificantBits() <= 64) {
-              ConstantOffset += CVal.getSExtValue() * TypeSize;
-              continue;
-            }
+            ConstantOffset += CI->getValue().sextOrTrunc(IndexWidth) * TypeSize;
+            continue;
           }
           // We only allow one variable index at the moment.
           if (VariableOperand != -1)
@@ -5173,20 +5190,26 @@ bool AddressingModeMatcher::matchOperationAddr(User *AddrInst, unsigned Opcode,
       }
     }
 
+    std::optional<int64_t> NewBaseOffs =
+        addToBaseOffs(AddrMode.BaseOffs, ConstantOffset);
+    if (!NewBaseOffs)
+      return false;
+
     // A common case is for the GEP to only do a constant offset.  In this case,
     // just add it to the disp field and check validity.
     if (VariableOperand == -1) {
-      AddrMode.BaseOffs += ConstantOffset;
+      int64_t OldBaseOffs = AddrMode.BaseOffs;
+      AddrMode.BaseOffs = *NewBaseOffs;
       if (matchAddr(AddrInst->getOperand(0), Depth + 1)) {
-          if (!cast<GEPOperator>(AddrInst)->isInBounds())
-            AddrMode.InBounds = false;
-          return true;
+        if (!cast<GEPOperator>(AddrInst)->isInBounds())
+          AddrMode.InBounds = false;
+        return true;
       }
-      AddrMode.BaseOffs -= ConstantOffset;
+      AddrMode.BaseOffs = OldBaseOffs;
 
       if (Opts.cgp_split_large_offset_gep && isa<GetElementPtrInst>(AddrInst) &&
           TLI.shouldConsiderGEPOffsetSplit() && Depth == 0 &&
-          ConstantOffset != 0) {
+          !ConstantOffset.isZero() && ConstantOffset.isSignedIntN(64)) {
         // Record GEPs with non-zero offsets as candidates for splitting in
         // the event that the offset cannot fit into the r+i addressing mode.
         // Simple and common case that only one GEP is used in calculating the
@@ -5202,7 +5225,7 @@ bool AddressingModeMatcher::matchOperationAddr(User *AddrInst, unsigned Opcode,
           BasicBlock *Parent =
               BaseI ? BaseI->getParent() : &GEP->getFunction()->getEntryBlock();
           if (!Parent->getTerminator()->isEHPad())
-            LargeOffsetGEP = std::make_pair(GEP, ConstantOffset);
+            LargeOffsetGEP = std::make_pair(GEP, ConstantOffset.getSExtValue());
         }
       }
 
@@ -5214,7 +5237,7 @@ bool AddressingModeMatcher::matchOperationAddr(User *AddrInst, unsigned Opcode,
     unsigned OldSize = AddrModeInsts.size();
 
     // See if the scale and offset amount is valid for this target.
-    AddrMode.BaseOffs += ConstantOffset;
+    AddrMode.BaseOffs = *NewBaseOffs;
     if (!cast<GEPOperator>(AddrInst)->isInBounds())
       AddrMode.InBounds = false;
 
@@ -5241,7 +5264,7 @@ bool AddressingModeMatcher::matchOperationAddr(User *AddrInst, unsigned Opcode,
         return false;
       AddrMode.HasBaseReg = true;
       AddrMode.BaseReg = AddrInst->getOperand(0);
-      AddrMode.BaseOffs += ConstantOffset;
+      AddrMode.BaseOffs = *NewBaseOffs;
       if (!matchScaledValue(AddrInst->getOperand(VariableOperand),
                             VariableScale, Depth)) {
         // If even that didn't work, bail.
