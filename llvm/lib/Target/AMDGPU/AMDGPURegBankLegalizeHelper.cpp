@@ -1843,8 +1843,27 @@ bool RegBankLegalizeHelper::lower(MachineInstr &MI,
     }));
     return true;
   }
-  case VerifyAllSgprOrVgprGPHI: {
+  case CopySingleUseCstToVgprGPHI: {
     assert(MRI.getRegBankOrNull(MI.getOperand(0).getReg()) == VgprRB);
+
+    for (unsigned i = 1; i < MI.getNumOperands(); i += 2) {
+      MachineOperand &Op = MI.getOperand(i);
+      Register Reg = Op.getReg();
+      auto Opcode = MRI.getVRegDef(Op.getReg())->getOpcode();
+      if ((Opcode == AMDGPU::G_CONSTANT || Opcode == AMDGPU::G_FCONSTANT) &&
+          MRI.hasOneNonDBGUse(Op.getReg()) &&
+          MRI.getRegBankOrNull(Op.getReg()) == SgprRB) {
+
+        auto DefMI = MRI.getVRegDef(Op.getReg())->getIterator();
+        LLT Ty = MRI.getType(Reg);
+        Register NewReg = MRI.createVirtualRegister({VgprRB, Ty});
+        MachineBasicBlock *DefMBB = DefMI->getParent();
+
+        Op.setReg(NewReg);
+        B.setInsertPt(*DefMBB, DefMBB->SkipPHIsAndLabels(std::next(DefMI)));
+        B.buildCopy(NewReg, Reg);
+      }
+    }
     assert(llvm::all_of(MI.operands(), [&](const MachineOperand &Op) {
       if (Op.isMBB())
         return true;

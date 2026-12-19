@@ -338,7 +338,7 @@ enum LoweringMethodID {
   UnmergeToShiftTrunc,
   AextToS32InIncomingBlockGPHI,
   VerifyAllSgprGPHI,
-  VerifyAllSgprOrVgprGPHI,
+  CopySingleUseCstToVgprGPHI,
   ApplyINTRIN_IMAGE,
   ApplyBVH_INTERSECT_RAY,
   SplitBitCount64To32,

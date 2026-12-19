@@ -778,7 +778,7 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
       .Any({{UniS1}, {{}, {}, AextToS32InIncomingBlockGPHI}})
       .Any({{UniS16}, {{}, {}, VerifyAllSgprGPHI}})
       .Any({{UniBRC}, {{}, {}, VerifyAllSgprGPHI}})
-      .Any({{DivBRC}, {{}, {}, VerifyAllSgprOrVgprGPHI}});
+      .Any({{DivBRC}, {{}, {}, CopySingleUseCstToVgprGPHI}});
 
   addRulesForGOpcs({G_EXTRACT_VECTOR_ELT})
       .Any({{UniB32, UniBRC, UniS32}, {{SgprB32}, {SgprBRC, Sgpr32}}})
