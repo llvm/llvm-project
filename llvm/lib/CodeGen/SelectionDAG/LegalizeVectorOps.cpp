@@ -1279,7 +1279,9 @@ void VectorLegalizer::Expand(SDNode *Node, SmallVectorImpl<SDValue> &Results) {
     break;
   case ISD::LRINT:
   case ISD::LLRINT:
-    if (SDValue Expanded = TLI.expandXRINT(Node, DAG)) {
+  case ISD::LROUND:
+  case ISD::LLROUND:
+    if (SDValue Expanded = TLI.expandXRINT_XROUND(Node, DAG)) {
       Results.push_back(Expanded);
       return;
     }
