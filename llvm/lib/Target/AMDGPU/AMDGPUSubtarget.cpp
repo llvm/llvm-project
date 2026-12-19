@@ -210,6 +210,16 @@ std::pair<unsigned, unsigned> AMDGPUSubtarget::getEffectiveWavesPerEU(
   // We cannot exceed maximum occupancy implied by flat workgroup size and LDS.
   RequestedWavesPerEU.second =
       std::min(RequestedWavesPerEU.second, Default.second);
+
+  // No function can exceed the occupancy that the subtarget's fixed per-wave
+  // allocations allow, such as the SGPRs allocated to every wave on targets
+  // with the SGPR init bug. Lower a requested minimum above it to that
+  // occupancy: aiming higher would only limit the registers of the function
+  // without raising its occupancy. Do not go below what the flat workgroup size
+  // requires, which a smaller request would not be allowed to either.
+  RequestedWavesPerEU.first = std::max(
+      std::min(RequestedWavesPerEU.first, getMaxAchievableWavesPerEU()),
+      Default.first);
   return RequestedWavesPerEU;
 }
 
