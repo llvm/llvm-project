@@ -23,7 +23,7 @@
 #include "test_macros.h"
 
 template <class CharT>
-void test() {
+TEST_CONSTEXPR_CXX26 bool test() {
   using Context = std::basic_format_context<CharT*, CharT>;
   {
     std::basic_format_arg<Context> format_arg{};
@@ -32,12 +32,23 @@ void test() {
     ASSERT_NOEXCEPT(static_cast<bool>(format_arg));
     assert(!static_cast<bool>(format_arg));
   }
+  return true;
 }
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   test<char>();
 #ifndef TEST_HAS_NO_WIDE_CHARACTERS
   test<wchar_t>();
+#endif
+
+  return true;
+}
+
+int main(int, char**) {
+  test();
+
+#if TEST_STD_VER >= 26
+  static_assert(test());
 #endif
 
   return 0;
