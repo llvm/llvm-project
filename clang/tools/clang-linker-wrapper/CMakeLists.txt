@@ -31,15 +31,19 @@ add_clang_tool(clang-linker-wrapper
 
   DEPENDS
   ${tablegen_deps}
+  GENERATE_DRIVER
   )
 
 set(CLANG_LINKER_WRAPPER_LIB_DEPS
   clangBasic
   )
 
-target_link_libraries(clang-linker-wrapper
+clang_target_link_libraries(clang-linker-wrapper
   PRIVATE
   ${CLANG_LINKER_WRAPPER_LIB_DEPS}
   )
 
-export_executable_symbols_for_plugins(clang-linker-wrapper)
+get_property(LLVM_DRIVER_TOOLS GLOBAL PROPERTY LLVM_DRIVER_TOOLS)
+if(NOT clang-linker-wrapper IN_LIST LLVM_DRIVER_TOOLS)
+  export_executable_symbols_for_plugins(clang-linker-wrapper)
+endif()

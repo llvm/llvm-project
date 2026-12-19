@@ -37,15 +37,14 @@
 #include "llvm/Option/OptTable.h"
 #include "llvm/Option/Option.h"
 #include "llvm/Support/CommandLine.h"
+#include "llvm/Support/Driver.h"
 #include "llvm/Support/FileOutputBuffer.h"
 #include "llvm/Support/FileSystem.h"
-#include "llvm/Support/InitLLVM.h"
 #include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Parallel.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/Program.h"
-#include "llvm/Support/Signals.h"
 #include "llvm/Support/SmallVectorMemoryBuffer.h"
 #include "llvm/Support/SourceMgr.h"
 #include "llvm/Support/StringSaver.h"
@@ -61,7 +60,7 @@ using namespace llvm;
 using namespace llvm::opt;
 using namespace llvm::object;
 
-/// Path of the current binary.
+/// Name of the linker wrapper for diagnostics.
 static const char *LinkerExecutable;
 
 /// Save intermediary results.
@@ -91,8 +90,8 @@ static std::mutex WarningMutex;
 /// Temporary files created by the linker wrapper.
 static std::list<SmallString<128>> TempFiles;
 
-/// Whether or not to look through symlinks when resolving binaries.
-static bool CanonicalPrefixes = true;
+/// The executable path as invoked when --no-canonical-prefixes is set.
+static const char *NonCanonicalPath;
 
 using OffloadingImage = OffloadBinary::OffloadingImage;
 
@@ -227,8 +226,8 @@ InputArgList parseWrapperArgs(int Argc, char **Argv, StringSaver &Saver,
 }
 
 std::string getExecutableDir(const char *Name) {
-  if (!CanonicalPrefixes)
-    return sys::path::parent_path(LinkerExecutable).str();
+  if (NonCanonicalPath)
+    return sys::path::parent_path(NonCanonicalPath).str();
   void *Ptr = reinterpret_cast<void *>(&getExecutableDir);
   return sys::path::parent_path(sys::fs::getMainExecutable(Name, Ptr)).str();
 }
@@ -1721,8 +1720,8 @@ getDeviceInput(const ArgList &Args) {
 
 } // namespace
 
-int main(int Argc, char **Argv) {
-  InitLLVM X(Argc, Argv);
+int clang_linker_wrapper_main(int Argc, char **Argv,
+                              const llvm::ToolContext &ToolContext) {
   InitializeAllTargetInfos();
   InitializeAllTargets();
   InitializeAllTargetMCs();
@@ -1730,7 +1729,6 @@ int main(int Argc, char **Argv) {
   InitializeAllAsmPrinters();
 
   LinkerExecutable = Argv[0];
-  sys::PrintStackTraceOnErrorSignal(Argv[0]);
 
   const OptTable &Tbl = getOptTable();
   BumpPtrAllocator Alloc;
@@ -1776,7 +1774,8 @@ int main(int Argc, char **Argv) {
   DryRun = Args.hasArg(OPT_dry_run);
   SaveTemps = Args.hasArg(OPT_save_temps);
   CudaBinaryPath = Args.getLastArgValue(OPT_cuda_path_EQ).str();
-  CanonicalPrefixes = !Args.hasArg(OPT_no_canonical_prefixes);
+  NonCanonicalPath =
+      Args.hasArg(OPT_no_canonical_prefixes) ? ToolContext.Path : nullptr;
 
   llvm::Triple Triple(
       Args.getLastArgValue(OPT_host_triple_EQ, sys::getDefaultTargetTriple()));
@@ -1849,6 +1848,7 @@ int main(int Argc, char **Argv) {
     for (const auto &TempFile : TempFiles)
       if (std::error_code EC = sys::fs::remove(TempFile))
         reportError(createFileError(TempFile, EC));
+  TempFiles.clear();
 
   return EXIT_SUCCESS;
 }
