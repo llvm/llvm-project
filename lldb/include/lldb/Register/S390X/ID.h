@@ -14,6 +14,8 @@
 #ifndef LLDB_REGISTER_S390X_ID_H
 #define LLDB_REGISTER_S390X_ID_H
 
+#include "lldb/Register/RegisterSchema.h"
+#include <cassert>
 #include <cstdint>
 
 namespace lldb_private::registers::s390x::id {
@@ -100,6 +102,22 @@ enum : uint32_t {
   k_num_linux_registers = k_last_linux - k_first_linux + 1,
   k_num_user_registers = k_num_gpr_registers + k_num_fpr_registers,
 };
+
+constexpr RegisterID R(unsigned index) {
+  assert(index < 16);
+  return RegisterID{r0 + index};
+}
+constexpr RegisterID F(unsigned index) {
+  assert(index < 16);
+  return RegisterID{f0 + index};
+}
+constexpr RegisterID ACR(unsigned index) {
+  assert(index < 16);
+  return RegisterID{acr0 + index};
+}
+constexpr RegisterID PSWM{pswm};
+constexpr RegisterID PSWA{pswa};
+constexpr RegisterID FPC{fpc};
 
 } // namespace lldb_private::registers::s390x::id
 
