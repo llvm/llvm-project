@@ -290,20 +290,26 @@ add_generic_entrypoint_object(
     libc.src.__support.File.platform_file
 )
 
-add_generic_entrypoint_object(
-  perror
-  SRCS
-    perror.cpp
-  HDRS
-    ../perror.h
-  DEPENDS
-    libc.src.errno.errno
-    libc.src.__support.StringUtil.error_to_string
-    libc.src.__support.CPP.string_view
-    libc.src.__support.File.file
-    libc.src.__support.File.platform_file
-    libc.src.stdio.stderr
-)
+if(NOT TARGET libc.src.stdio.${LIBC_TARGET_OS}.perror_internal AND
+    TARGET libc.src.__support.File.file AND
+    TARGET libc.src.__support.File.platform_file AND
+    "libc.src.stdio.stderr" IN_LIST TARGET_LLVMLIBC_ENTRYPOINTS)
+  add_object_library(
+    perror_internal
+    SRCS
+      perror_internal.cpp
+    HDRS
+      ../perror_internal.h
+    DEPENDS
+      libc.src.__support.CPP.span
+      libc.src.__support.CPP.string_view
+      libc.src.__support.File.file
+      libc.src.__support.File.file_io_result
+      libc.src.__support.File.platform_file
+      libc.src.__support.macros.config
+      libc.src.stdio.stderr
+  )
+endif()
 
 add_generic_entrypoint_object(
   fputs
