@@ -3147,14 +3147,29 @@ bool IVChain::isProfitableIncrement(const SCEV *OperExpr,
   return !isHighCostExpansion(IncExpr, Processed, SE);
 }
 
-/// Return true if the number of registers needed for the chain is estimated to
-/// be less than the number required for the individual IV users. First prohibit
-/// any IV users that keep the IV live across increments (the Users set should
-/// be empty). Next count the number and type of increments in the chain.
+static InstructionCost getProductSavings(Value *V,
+                                         const TargetTransformInfo &TTI) {
+  auto *Mul = dyn_cast_or_null<BinaryOperator>(V);
+  if (!Mul || Mul->getOpcode() != Instruction::Mul ||
+      !Mul->getType()->isIntegerTy() || !Mul->hasOneUse())
+    return InstructionCost::getInvalid();
+
+  return TTI.getInstructionCost(Mul, TTI::TCK_RecipThroughput) -
+         TTI.getArithmeticInstrCost(Instruction::Add, Mul->getType(),
+                                    TTI::TCK_RecipThroughput);
+}
+
+/// Return true if chaining is profitable. First prohibit any IV users that
+/// keep the IV live across increments (the Users set should be empty).
 ///
+/// When register count is the major cost, count the number and type of
+/// increments in the chain to estimate the register savings.
 /// Chaining IVs can lead to considerable code bloat if ISEL doesn't
-/// effectively use postinc addressing modes. Only consider it profitable it the
+/// effectively use postinc addressing modes. Only consider it profitable if the
 /// increments can be computed in fewer registers when chained.
+///
+/// When register count is not the major cost, only chain repeated-stride
+/// products if the arithmetic savings exceed the cost of the shared step.
 ///
 /// TODO: Consider IVInc free if it's already used in another chains.
 static bool isProfitableChain(IVChain &Chain,
@@ -3171,6 +3186,26 @@ static bool isProfitableChain(IVChain &Chain,
     return false;
   }
   assert(!Chain.Incs.empty() && "empty IV chains are not allowed");
+
+  if (!TTI.isNumRegsMajorCostOfLSR()) {
+    // Require an arithmetic saving on the non-head links. A shared step
+    // can be materialized once outside the loop.
+    const SCEV *Step = Chain.Incs[1].IncExpr;
+    if (Step->isZero())
+      return false;
+    InstructionCost Saved = 0;
+    for (const IVInc &Inc : Chain) {
+      if (Inc.IncExpr != Step)
+        return false;
+      Saved += getProductSavings(Inc.IVOperand, TTI);
+      if (!Saved.isValid())
+        return false;
+    }
+    // Charge one multiply for forming the common scaled step.
+    auto Setup = TTI.getInstructionCost(
+        cast<Instruction>(Chain.Incs[1].IVOperand), TTI::TCK_RecipThroughput);
+    return Setup.isValid() && Saved > Setup;
+  }
 
   // The chain itself may require a register, so initialize cost to 1.
   int cost = 1;
@@ -6402,13 +6437,23 @@ LSRInstance::LSRInstance(const ScalarOptions &Opts, Loop *L, IVUsers &IU,
     return;
   }
 
+  auto MayBenefitFromArithmeticChains = [&]() {
+    return llvm::any_of(IU, [&](const IVStrideUse &U) {
+      auto Savings = getProductSavings(U.getOperandValToReplace(), TTI);
+      return Savings.isValid() && Savings > 0;
+    });
+  };
+
   // Start collecting data and preparing for the solver.
-  // If number of registers is not the major cost, we cannot benefit from the
-  // current profitable chain optimization which is based on number of
-  // registers.
+  // If the number of registers is not the major cost, we cannot use
+  // register savings alone to decide whether chaining is profitable.
+  // We can still reduce arithmetic cost by replacing multiplies with adds.
+  // In this case, collect chains only if a known IV user has a single-use
+  // integer multiply that costs more than an add.
   // FIXME: add profitable chain optimization for other kinds major cost, for
   // example number of instructions.
-  if (TTI.isNumRegsMajorCostOfLSR() || stressIVChain(Opts))
+  if (TTI.isNumRegsMajorCostOfLSR() || MayBenefitFromArithmeticChains() ||
+      stressIVChain(Opts))
     CollectChains();
   CollectInterestingTypesAndFactors();
   CollectFixupsAndInitialFormulae();
