@@ -36,7 +36,9 @@
 #define LLVM_ANALYSIS_IR2VEC_H
 
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/IR/Function.h"
 #include "llvm/IR/Instructions.h"
+#include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/IR/Type.h"
 #include "llvm/Support/Compiler.h"
@@ -151,11 +153,20 @@ using BBEmbeddingsMap = DenseMap<const BasicBlock *, Embedding>;
 
 /// Generic storage class for section-based vocabularies.
 /// VocabStorage provides a generic foundation for storing and accessing
-/// embeddings organized into sections.
+/// embeddings organized into sections. Dense sections come first and hold an
+/// embedding for every local index. Sparse sections follow and hold embeddings
+/// only for some local indices.
 class VocabStorage {
+public:
+  /// Embeddings of a sparse section keyed by local index.
+  using SparseSection = std::map<unsigned, Embedding>;
+
 private:
   /// Section-based storage
   std::vector<std::vector<Embedding>> Sections;
+
+  /// Sorted local indices of each sparse section, parallel to its embeddings.
+  std::vector<std::vector<unsigned>> SparseKeys;
 
   // Fixme: Check if these members can be made const (and delete move
   // assignment) after changing Vocabulary creation by using static factory
@@ -163,12 +174,17 @@ private:
   size_t TotalSize = 0;
   unsigned Dimension = 0;
 
+  unsigned getNumDenseSections() const {
+    return static_cast<unsigned>(Sections.size() - SparseKeys.size());
+  }
+
 public:
   /// Default constructor creates empty storage (invalid state)
   VocabStorage() = default;
 
   /// Create a VocabStorage with pre-organized section data
-  LLVM_ABI VocabStorage(std::vector<std::vector<Embedding>> &&SectionData);
+  LLVM_ABI VocabStorage(std::vector<std::vector<Embedding>> &&SectionData,
+                        std::vector<SparseSection> &&SparseSectionData = {});
 
   VocabStorage(VocabStorage &&) = default;
   VocabStorage &operator=(VocabStorage &&) = default;
@@ -184,11 +200,15 @@ public:
     return static_cast<unsigned>(Sections.size());
   }
 
-  /// Section-based access: Storage[sectionId][localIndex]
+  /// Section-based access: Storage[sectionId][localIndex]. Embeddings of a
+  /// sparse section are in local index order but not at their local index.
   const std::vector<Embedding> &operator[](unsigned SectionId) const {
     assert(SectionId < Sections.size() && "Invalid section ID");
     return Sections[SectionId];
   }
+
+  /// Returns the embedding at LocalIndex of a section, or null if absent.
+  LLVM_ABI const Embedding *find(unsigned SectionId, unsigned LocalIndex) const;
 
   /// Get vocabulary dimension
   unsigned getDimension() const { return Dimension; }
@@ -206,6 +226,9 @@ public:
     const_iterator(const VocabStorage *Storage, unsigned SectionId,
                    size_t LocalIndex)
         : Storage(Storage), SectionId(SectionId), LocalIndex(LocalIndex) {}
+
+    unsigned getSectionId() const { return SectionId; }
+    LLVM_ABI unsigned getLocalIndex() const;
 
     LLVM_ABI const Embedding &operator*() const;
     LLVM_ABI const_iterator &operator++();
@@ -252,7 +275,8 @@ class Vocabulary {
   // +----------------+------------------------------------------------------+
   // | Opcodes        | [0 .. (MaxOpcodes-1)]                                |
   // | Canonical Types| [MaxOpcodes .. (MaxOpcodes+MaxCanonicalTypeIDs-1)]   |
-  // | Operands       | [(MaxOpcodes+MaxCanonicalTypeIDs) .. NumCanEntries]  |
+  // | Operands       | [(MaxOpcodes+MaxCanonicalTypeIDs) .. NumCanEntries-1]|
+  // | Intrinsics     | [NumCanEntries .. (NumEntities-1)]                   |
   // +----------------+------------------------------------------------------+
   // Note: MaxOpcodes is the number of unique opcodes supported by LLVM IR.
   //       MaxCanonicalTypeIDs is the number of canonicalized type IDs.
@@ -267,6 +291,7 @@ class Vocabulary {
     CanonicalTypes = 1,
     Operands = 2,
     Predicates = 3,
+    Intrinsics = 4,
     MaxSections
   };
 
@@ -323,6 +348,7 @@ public:
   // empty slots.
   static constexpr unsigned MaxPredicateKinds =
       NumICmpPredicates + NumFCmpPredicates;
+  static constexpr unsigned MaxIntrinsics = Intrinsic::num_intrinsics - 1;
 
   Vocabulary() = default;
   Vocabulary(VocabStorage &&Storage) : Storage(std::move(Storage)) {}
@@ -347,7 +373,13 @@ public:
   LLVM_ABI static Expected<Vocabulary> fromFile(StringRef VocabFilePath,
                                                 const LLVMContext &C);
 
-  bool isValid() const { return Storage.size() == NumCanonicalEntries; }
+  bool isValid() const {
+    return Storage.getNumSections() ==
+               static_cast<unsigned>(Section::MaxSections) &&
+           Storage.size() ==
+               NumCanonicalEntries +
+                   Storage[static_cast<unsigned>(Section::Intrinsics)].size();
+  }
 
   unsigned getDimension() const {
     assert(isValid() && "IR2Vec Vocabulary is invalid");
@@ -357,6 +389,8 @@ public:
   /// Total number of entries (opcodes + canonicalized types + operand kinds +
   /// predicates)
   static constexpr size_t getCanonicalSize() { return NumCanonicalEntries; }
+
+  static constexpr size_t getNumEntities() { return NumEntities; }
 
   /// Function to get vocabulary key for a given Opcode
   LLVM_ABI static StringRef getVocabKeyForOpcode(unsigned Opcode);
@@ -390,6 +424,8 @@ public:
   }
 
   static unsigned getIndex(const Value &Op) {
+    if (Intrinsic::ID IID = getIntrinsicID(Op))
+      return IntrinsicBaseOffset + IID - 1;
     unsigned Index = static_cast<unsigned>(getOperandKind(&Op));
     assert(Index < MaxOperandKinds && "Invalid OperandKind");
     return OperandBaseOffset + Index;
@@ -411,6 +447,10 @@ public:
   }
 
   const ir2vec::Embedding &operator[](const Value &Arg) const {
+    if (Intrinsic::ID IID = getIntrinsicID(Arg))
+      if (const Embedding *Emb =
+              Storage.find(static_cast<unsigned>(Section::Intrinsics), IID - 1))
+        return *Emb;
     unsigned LocalIndex = static_cast<unsigned>(getOperandKind(&Arg));
     assert(LocalIndex < MaxOperandKinds && "Invalid OperandKind");
     return Storage[static_cast<unsigned>(Section::Operands)][LocalIndex];
@@ -438,6 +478,9 @@ public:
 
   const_iterator cend() const { return end(); }
 
+  /// Returns the flat index of the entry an iterator points to.
+  LLVM_ABI static unsigned getIndex(const const_iterator &It);
+
   /// Returns the string key for a given index position in the vocabulary.
   /// This is useful for debugging or printing the vocabulary. Do not use this
   /// for embedding generation as string based lookups are inefficient.
@@ -458,6 +501,13 @@ private:
       MaxOpcodes + MaxCanonicalTypeIDs;
   constexpr static unsigned PredicateBaseOffset =
       OperandBaseOffset + MaxOperandKinds;
+  constexpr static unsigned IntrinsicBaseOffset = NumCanonicalEntries;
+  constexpr static unsigned NumEntities = IntrinsicBaseOffset + MaxIntrinsics;
+
+  static Intrinsic::ID getIntrinsicID(const Value &Op) {
+    const auto *F = dyn_cast<Function>(&Op);
+    return F ? F->getIntrinsicID() : Intrinsic::not_intrinsic;
+  }
 
   /// Functions for predicate index calculations
   LLVM_ABI static unsigned getPredicateLocalIndex(CmpInst::Predicate P);

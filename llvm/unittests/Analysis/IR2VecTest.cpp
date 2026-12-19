@@ -10,6 +10,7 @@
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Instructions.h"
+#include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/Type.h"
@@ -577,6 +578,14 @@ TEST(IR2VecVocabularyTest, SlotIdxMapping) {
             EXPECTED_VOCAB_OPERAND_SLOT(Vocabulary::OperandKind::LabelID));
 #undef EXPECTED_VOCAB_OPERAND_SLOT
 
+  Function *Smax = Intrinsic::getOrInsertDeclaration(&M, Intrinsic::smax,
+                                                     {Type::getInt32Ty(Ctx)});
+  unsigned SmaxIdx = Vocabulary::getCanonicalSize() + Intrinsic::smax - 1;
+  EXPECT_EQ(Vocabulary::getIndex(*Smax), SmaxIdx);
+  EXPECT_EQ(Vocabulary::getStringKey(SmaxIdx), "llvm.smax");
+  EXPECT_EQ(Vocabulary::getNumEntities(),
+            Vocabulary::getCanonicalSize() + Intrinsic::num_intrinsics - 1);
+
   // Test getIndex for predicates
 #define EXPECTED_VOCAB_PREDICATE_SLOT(X)                                       \
   MaxOpcodes + MaxCanonicalTypeIDs + MaxOperands + static_cast<unsigned>(X)
@@ -1013,6 +1022,39 @@ TEST(VocabStorageTest, IteratorComparison) {
   EXPECT_EQ(it1, end);
   EXPECT_EQ(it2, end);
   EXPECT_EQ(it1, it2);
+}
+
+TEST(VocabStorageTest, SparseSections) {
+  std::vector<std::vector<Embedding>> SectionData;
+  std::vector<Embedding> Section0;
+  Section0.emplace_back(std::vector<double>{1.0});
+  SectionData.push_back(std::move(Section0));
+
+  std::vector<VocabStorage::SparseSection> SparseData(2);
+  SparseData[0].try_emplace(7, std::vector<double>{3.0});
+  SparseData[0].try_emplace(2, std::vector<double>{2.0});
+
+  VocabStorage Storage(std::move(SectionData), std::move(SparseData));
+
+  EXPECT_EQ(Storage.getNumSections(), 3u);
+  EXPECT_EQ(Storage.size(), 3u);
+  ASSERT_NE(Storage.find(0, 0), nullptr);
+  EXPECT_THAT(Storage.find(0, 0)->getData(), ElementsAre(1.0));
+  EXPECT_EQ(Storage.find(0, 1), nullptr);
+  ASSERT_NE(Storage.find(1, 7), nullptr);
+  EXPECT_THAT(Storage.find(1, 7)->getData(), ElementsAre(3.0));
+  EXPECT_EQ(Storage.find(1, 3), nullptr);
+  EXPECT_EQ(Storage.find(2, 0), nullptr);
+
+  std::vector<std::pair<unsigned, unsigned>> Keys;
+  std::vector<double> Values;
+  for (auto It = Storage.begin(), End = Storage.end(); It != End; ++It) {
+    Keys.emplace_back(It.getSectionId(), It.getLocalIndex());
+    Values.push_back((*It)[0]);
+  }
+  EXPECT_THAT(Keys, ElementsAre(std::pair(0u, 0u), std::pair(1u, 2u),
+                                std::pair(1u, 7u)));
+  EXPECT_THAT(Values, ElementsAre(1.0, 2.0, 3.0));
 }
 
 // Helper class for creating temporary vocabulary files for testing
