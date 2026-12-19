@@ -193,13 +193,6 @@ Path where built libc++ libraries should be installed. If a relative path,
 relative to `CMAKE_INSTALL_PREFIX`.
 :::
 
-:::{option} LIBCXX_INSTALL_INCLUDE_DIR:PATH
-**Default**: `include/c++/v1`
-
-Path where target-agnostic libc++ headers should be installed. If a relative
-path, relative to `CMAKE_INSTALL_PREFIX`.
-:::
-
 :::{option} LIBCXX_INSTALL_INCLUDE_TARGET_DIR:PATH
 **Default**: `include/c++/v1` or
 `include/${LLVM_DEFAULT_TARGET_TRIPLE}/c++/v1`
