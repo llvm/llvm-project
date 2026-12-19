@@ -177,3 +177,119 @@ define <2 x i64> @udiv_v2i64(<2 x i64> %a) {
   %r = udiv <2 x i64> %a, splat (i64 7)
   ret <2 x i64> %r
 }
+
+define <2 x i64> @udiv_v2i64_nonuniform(<2 x i64> %a) {
+; CHECK-LABEL: udiv_v2i64_nonuniform:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    mov x8, #9363 // =0x2493
+; CHECK-NEXT:    fmov x9, d0
+; CHECK-NEXT:    mov x10, v0.d[1]
+; CHECK-NEXT:    movk x8, #37449, lsl #16
+; CHECK-NEXT:    mov x11, #-6148914691236517206 // =0xaaaaaaaaaaaaaaaa
+; CHECK-NEXT:    movk x8, #18724, lsl #32
+; CHECK-NEXT:    movk x11, #43691
+; CHECK-NEXT:    movk x8, #9362, lsl #48
+; CHECK-NEXT:    umulh x8, x9, x8
+; CHECK-NEXT:    umulh x10, x10, x11
+; CHECK-NEXT:    sub x9, x9, x8
+; CHECK-NEXT:    add x8, x8, x9, lsr #1
+; CHECK-NEXT:    lsr x9, x10, #2
+; CHECK-NEXT:    lsr x8, x8, #2
+; CHECK-NEXT:    fmov d0, x8
+; CHECK-NEXT:    mov v0.d[1], x9
+; CHECK-NEXT:    ret
+  %r = udiv <2 x i64> %a, <i64 7, i64 6>
+  ret <2 x i64> %r
+}
+
+define <2 x i64> @udiv_v2i64_nonuniform_one(<2 x i64> %a) {
+; CHECK-LABEL: udiv_v2i64_nonuniform_one:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    mov x8, #9363 // =0x2493
+; CHECK-NEXT:    fmov x9, d0
+; CHECK-NEXT:    movk x8, #37449, lsl #16
+; CHECK-NEXT:    movk x8, #18724, lsl #32
+; CHECK-NEXT:    movk x8, #9362, lsl #48
+; CHECK-NEXT:    umulh x8, x9, x8
+; CHECK-NEXT:    sub x9, x9, x8
+; CHECK-NEXT:    add x8, x8, x9, lsr #1
+; CHECK-NEXT:    lsr x8, x8, #2
+; CHECK-NEXT:    fmov d1, x8
+; CHECK-NEXT:    mov v1.d[1], v0.d[1]
+; CHECK-NEXT:    mov v0.16b, v1.16b
+; CHECK-NEXT:    ret
+  %r = udiv <2 x i64> %a, <i64 7, i64 1>
+  ret <2 x i64> %r
+}
+
+define <2 x i64> @udiv_v2i64_zero(<2 x i64> %a) {
+; CHECK-SD-LABEL: udiv_v2i64_zero:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: udiv_v2i64_zero:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    mov x9, v0.d[1]
+; CHECK-GI-NEXT:    mov x8, #9363 // =0x2493
+; CHECK-GI-NEXT:    fmov x10, d0
+; CHECK-GI-NEXT:    movk x8, #37449, lsl #16
+; CHECK-GI-NEXT:    movk x8, #18724, lsl #32
+; CHECK-GI-NEXT:    movk x8, #9362, lsl #48
+; CHECK-GI-NEXT:    udiv x9, x9, xzr
+; CHECK-GI-NEXT:    umulh x8, x10, x8
+; CHECK-GI-NEXT:    sub x10, x10, x8
+; CHECK-GI-NEXT:    add x8, x8, x10, lsr #1
+; CHECK-GI-NEXT:    lsr x8, x8, #2
+; CHECK-GI-NEXT:    fmov d0, x8
+; CHECK-GI-NEXT:    mov v0.d[1], x9
+; CHECK-GI-NEXT:    ret
+  %r = udiv <2 x i64> %a, <i64 7, i64 0>
+  ret <2 x i64> %r
+}
+
+define <2 x i64> @urem_v2i64_zero(<2 x i64> %a) {
+; CHECK-SD-LABEL: urem_v2i64_zero:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: urem_v2i64_zero:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    mov x8, #9363 // =0x2493
+; CHECK-GI-NEXT:    fmov x9, d0
+; CHECK-GI-NEXT:    movk x8, #37449, lsl #16
+; CHECK-GI-NEXT:    movk x8, #18724, lsl #32
+; CHECK-GI-NEXT:    movk x8, #9362, lsl #48
+; CHECK-GI-NEXT:    umulh x8, x9, x8
+; CHECK-GI-NEXT:    sub x9, x9, x8
+; CHECK-GI-NEXT:    add x8, x8, x9, lsr #1
+; CHECK-GI-NEXT:    lsr x8, x8, #2
+; CHECK-GI-NEXT:    lsl x9, x8, #3
+; CHECK-GI-NEXT:    sub x8, x9, x8
+; CHECK-GI-NEXT:    fmov d1, x8
+; CHECK-GI-NEXT:    mov v1.d[1], xzr
+; CHECK-GI-NEXT:    sub v0.2d, v0.2d, v1.2d
+; CHECK-GI-NEXT:    ret
+  %r = urem <2 x i64> %a, <i64 7, i64 0>
+  ret <2 x i64> %r
+}
+
+define <2 x i64> @udiv_v2i64_mixed_pow2(<2 x i64> %a) {
+; CHECK-LABEL: udiv_v2i64_mixed_pow2:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    mov x8, #9363 // =0x2493
+; CHECK-NEXT:    fmov x9, d0
+; CHECK-NEXT:    mov x10, v0.d[1]
+; CHECK-NEXT:    movk x8, #37449, lsl #16
+; CHECK-NEXT:    movk x8, #18724, lsl #32
+; CHECK-NEXT:    movk x8, #9362, lsl #48
+; CHECK-NEXT:    umulh x8, x9, x8
+; CHECK-NEXT:    sub x9, x9, x8
+; CHECK-NEXT:    add x8, x8, x9, lsr #1
+; CHECK-NEXT:    lsr x9, x10, #3
+; CHECK-NEXT:    lsr x8, x8, #2
+; CHECK-NEXT:    fmov d0, x8
+; CHECK-NEXT:    mov v0.d[1], x9
+; CHECK-NEXT:    ret
+  %r = udiv <2 x i64> %a, <i64 7, i64 8>
+  ret <2 x i64> %r
+}
