@@ -300,6 +300,10 @@ namespace CallingConv {
     /// Used for PISA kernel functions.
     PISA_KERNEL = 128,
 
+    /// Calling convention for WebAssembly that takes advantage of the
+    /// multivalue proposal.
+    WASM_Multivalue = 129,
+
     /// The highest possible ID. Must be some 2^k - 1.
     MaxID = 1023
   };
