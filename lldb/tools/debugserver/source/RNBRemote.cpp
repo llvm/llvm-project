@@ -3704,6 +3704,11 @@ static bool GetProcessNameFrom_vAttach(const char *&p,
                                        std::string &attach_name) {
   bool return_val = true;
   while (*p != '\0') {
+    // An odd number of hex characters.
+    if (*(p + 1) == '\0') {
+      return_val = false;
+      break;
+    }
     char smallbuf[3];
     smallbuf[0] = *p;
     smallbuf[1] = *(p + 1);
