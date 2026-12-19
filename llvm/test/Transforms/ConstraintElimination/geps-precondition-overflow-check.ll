@@ -59,8 +59,68 @@ else:
   ret i1 true
 }
 
+define i1 @overflow_check_2_and_noundef(ptr noundef %dst) {
+; CHECK-LABEL: @overflow_check_2_and_noundef(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[DST_5:%.*]] = getelementptr i32, ptr [[DST:%.*]], i64 5
+; CHECK-NEXT:    [[DST_5_UGE:%.*]] = icmp uge ptr [[DST_5]], [[DST]]
+; CHECK-NEXT:    br i1 [[DST_5_UGE]], label [[THEN:%.*]], label [[ELSE:%.*]]
+; CHECK:       then:
+; CHECK-NEXT:    [[DST_4:%.*]] = getelementptr i32, ptr [[DST]], i64 4
+; CHECK-NEXT:    [[TRUE_DST_4_UGE:%.*]] = icmp uge ptr [[DST_4]], [[DST]]
+; CHECK-NEXT:    ret i1 [[TRUE_DST_4_UGE]]
+; CHECK:       else:
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %dst.5 = getelementptr i32, ptr %dst, i64 5
+  %dst.5.uge = icmp uge ptr %dst.5, %dst
+  %and = and i1 %dst.5.uge, %dst.5.uge
+  br i1 %and, label %then, label %else
+
+then:
+  %dst.4 = getelementptr i32, ptr %dst, i64 4
+  %true.dst.4.uge = icmp uge ptr %dst.4, %dst
+  ret i1 %true.dst.4.uge
+
+else:
+  ret i1 true
+}
+
 define i1 @overflow_check_3_and(ptr %dst) {
 ; CHECK-LABEL: @overflow_check_3_and(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[DST_5:%.*]] = getelementptr i32, ptr [[DST:%.*]], i64 5
+; CHECK-NEXT:    [[DST_5_UGE:%.*]] = icmp uge ptr [[DST_5]], [[DST]]
+; CHECK-NEXT:    br i1 [[DST_5_UGE]], label [[THEN:%.*]], label [[ELSE:%.*]]
+; CHECK:       then:
+; CHECK-NEXT:    [[DST_4:%.*]] = getelementptr i32, ptr [[DST]], i64 4
+; CHECK-NEXT:    [[DST_4_UGE:%.*]] = icmp uge ptr [[DST_4]], [[DST]]
+; CHECK-NEXT:    ret i1 [[DST_4_UGE]]
+; CHECK:       else:
+; CHECK-NEXT:    [[ELSE_DST_4:%.*]] = getelementptr i32, ptr [[DST]], i64 4
+; CHECK-NEXT:    [[ELSE_DST_4_UGE:%.*]] = icmp uge ptr [[ELSE_DST_4]], [[DST]]
+; CHECK-NEXT:    ret i1 [[ELSE_DST_4_UGE]]
+;
+entry:
+  %dst.5 = getelementptr i32, ptr %dst, i64 5
+  %dst.5.uge = icmp uge ptr %dst.5, %dst
+  %and = and i1 %dst.5.uge, %dst.5.uge
+  br i1 %and, label %then, label %else
+
+then:
+  %dst.4 = getelementptr i32, ptr %dst, i64 4
+  %dst.4.uge = icmp uge ptr %dst.4, %dst
+  ret i1 %dst.4.uge
+
+else:
+  %else.dst.4 = getelementptr i32, ptr %dst, i64 4
+  %else.dst.4.uge = icmp uge ptr %else.dst.4, %dst
+  ret i1 %else.dst.4.uge
+}
+
+define i1 @overflow_check_3_and_noundef(ptr noundef %dst) {
+; CHECK-LABEL: @overflow_check_3_and_noundef(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[DST_5:%.*]] = getelementptr i32, ptr [[DST:%.*]], i64 5
 ; CHECK-NEXT:    [[DST_5_UGE:%.*]] = icmp uge ptr [[DST_5]], [[DST]]
@@ -144,8 +204,89 @@ else:
   ret i1 %else.res.0
 }
 
+define i1 @overflow_check_4_and_noundef(ptr noundef %dst) {
+; CHECK-LABEL: @overflow_check_4_and_noundef(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[DST_5:%.*]] = getelementptr i32, ptr [[DST:%.*]], i64 5
+; CHECK-NEXT:    [[DST_5_UGE:%.*]] = icmp uge ptr [[DST_5]], [[DST]]
+; CHECK-NEXT:    br i1 [[DST_5_UGE]], label [[THEN:%.*]], label [[ELSE:%.*]]
+; CHECK:       then:
+; CHECK-NEXT:    [[DST_4:%.*]] = getelementptr i32, ptr [[DST]], i64 4
+; CHECK-NEXT:    [[TRUE_DST_4_UGE:%.*]] = icmp uge ptr [[DST_4]], [[DST]]
+; CHECK-NEXT:    [[DST_5_2:%.*]] = getelementptr i32, ptr [[DST]], i64 5
+; CHECK-NEXT:    [[TRUE_DST_5_UGE:%.*]] = icmp uge ptr [[DST_5_2]], [[DST]]
+; CHECK-NEXT:    [[RES_0:%.*]] = xor i1 [[TRUE_DST_4_UGE]], [[TRUE_DST_5_UGE]]
+; CHECK-NEXT:    [[DST_6:%.*]] = getelementptr i32, ptr [[DST]], i64 6
+; CHECK-NEXT:    [[C_DST_6_UGE:%.*]] = icmp uge ptr [[DST_6]], [[DST]]
+; CHECK-NEXT:    [[RES_1:%.*]] = xor i1 [[RES_0]], [[C_DST_6_UGE]]
+; CHECK-NEXT:    ret i1 [[RES_1]]
+; CHECK:       else:
+; CHECK-NEXT:    [[ELSE_DST_4:%.*]] = getelementptr i32, ptr [[DST]], i64 4
+; CHECK-NEXT:    [[ELSE_DST_4_UGE:%.*]] = icmp uge ptr [[ELSE_DST_4]], [[DST]]
+; CHECK-NEXT:    [[ELSE_DST_6:%.*]] = getelementptr i32, ptr [[DST]], i64 6
+; CHECK-NEXT:    [[ELSE_DST_6_UGE:%.*]] = icmp uge ptr [[ELSE_DST_6]], [[DST]]
+; CHECK-NEXT:    [[ELSE_RES_0:%.*]] = xor i1 [[ELSE_DST_4_UGE]], [[ELSE_DST_6_UGE]]
+; CHECK-NEXT:    ret i1 [[ELSE_RES_0]]
+;
+entry:
+  %dst.5 = getelementptr i32, ptr %dst, i64 5
+  %dst.5.uge = icmp uge ptr %dst.5, %dst
+  %and = and i1 %dst.5.uge, %dst.5.uge
+  br i1 %and, label %then, label %else
+
+then:
+  %dst.4 = getelementptr i32, ptr %dst, i64 4
+  %true.dst.4.uge = icmp uge ptr %dst.4, %dst
+  %dst.5.2 = getelementptr i32, ptr %dst, i64 5
+  %true.dst.5.uge = icmp uge ptr %dst.5.2, %dst
+  %res.0 = xor i1 %true.dst.4.uge, %true.dst.5.uge
+
+  %dst.6 = getelementptr i32, ptr %dst, i64 6
+  %c.dst.6.uge = icmp uge ptr %dst.6, %dst
+  %res.1 = xor i1 %res.0, %c.dst.6.uge
+
+  ret i1 %res.1
+
+else:
+  %else.dst.4 = getelementptr i32, ptr %dst, i64 4
+  %else.dst.4.uge = icmp uge ptr %else.dst.4, %dst
+  %else.dst.6 = getelementptr i32, ptr %dst, i64 6
+  %else.dst.6.uge = icmp uge ptr %else.dst.6, %dst
+  %else.res.0 = xor i1 %else.dst.4.uge, %else.dst.6.uge
+
+  ret i1 %else.res.0
+}
+
 define i1 @overflow_check_3_or(ptr %dst) {
 ; CHECK-LABEL: @overflow_check_3_or(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[DST_5:%.*]] = getelementptr i32, ptr [[DST:%.*]], i64 5
+; CHECK-NEXT:    [[DST_5_UGE:%.*]] = icmp uge ptr [[DST_5]], [[DST]]
+; CHECK-NEXT:    br i1 [[DST_5_UGE]], label [[THEN:%.*]], label [[ELSE:%.*]]
+; CHECK:       then:
+; CHECK-NEXT:    [[DST_4:%.*]] = getelementptr i32, ptr [[DST]], i64 4
+; CHECK-NEXT:    [[TRUE_DST_4_UGE:%.*]] = icmp uge ptr [[DST_4]], [[DST]]
+; CHECK-NEXT:    ret i1 [[TRUE_DST_4_UGE]]
+; CHECK:       else:
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  %dst.5 = getelementptr i32, ptr %dst, i64 5
+  %dst.5.uge = icmp uge ptr %dst.5, %dst
+  %or = or i1 %dst.5.uge, %dst.5.uge
+  br i1 %or, label %then, label %else
+
+then:
+  %dst.4 = getelementptr i32, ptr %dst, i64 4
+  %true.dst.4.uge = icmp uge ptr %dst.4, %dst
+  ret i1 %true.dst.4.uge
+
+else:
+  ret i1 0
+}
+
+define i1 @overflow_check_3_or_noundef(ptr noundef %dst) {
+; CHECK-LABEL: @overflow_check_3_or_noundef(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[DST_5:%.*]] = getelementptr i32, ptr [[DST:%.*]], i64 5
 ; CHECK-NEXT:    [[DST_5_UGE:%.*]] = icmp uge ptr [[DST_5]], [[DST]]
