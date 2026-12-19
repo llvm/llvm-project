@@ -14,7 +14,6 @@ lldb_tablegen(TargetProperties.json -dump-json
 add_lldb_library(lldbTarget
   ABI.cpp
   AssertFrameRecognizer.cpp
-  DynamicRegisterInfo.cpp
   CoreFileMemoryRanges.cpp
   ExecutionContext.cpp
   InstrumentationRuntime.cpp
@@ -102,6 +101,7 @@ add_lldb_library(lldbTarget
     lldbExpression
     lldbHost
     lldbInterpreter
+    lldbRegister
     lldbSymbol
     lldbUtility
     lldbValueObject

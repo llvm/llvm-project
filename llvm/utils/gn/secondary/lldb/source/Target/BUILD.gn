@@ -37,7 +37,6 @@ static_library("Target") {
     "AssertFrameRecognizer.cpp",
     "BorrowedStackFrame.cpp",
     "CoreFileMemoryRanges.cpp",
-    "DynamicRegisterInfo.cpp",
     "ExecutionContext.cpp",
     "InstrumentationRuntime.cpp",
     "InstrumentationRuntimeStopInfo.cpp",
