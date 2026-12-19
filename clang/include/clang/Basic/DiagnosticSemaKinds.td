@@ -14731,6 +14731,8 @@ def warn_amdgpu_av_requires_atomic : Warning<
 def err_amdgcn_dmask_has_too_many_bits_set
     : Error<"dmask argument cannot have more bits set than there are elements "
             "in return type">;
+def err_amdgcn_sleep_forever_unsupported
+    : Error<"sleep forever is not supported on this target">;
 def err_amdgcn_prefetch_reserved_th
     : Error<"cache policy uses the reserved th value 7">;
 
