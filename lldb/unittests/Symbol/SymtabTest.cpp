@@ -6,8 +6,10 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "Plugins/Language/CPlusPlus/CPlusPlusLanguage.h"
 #include "Plugins/ObjectFile/ELF/ObjectFileELF.h"
 #include "Plugins/ObjectFile/Mach-O/ObjectFileMachO.h"
+#include "Plugins/ObjectFile/wasm/ObjectFileWasm.h"
 #include "Plugins/SymbolFile/DWARF/SymbolFileDWARF.h"
 #include "Plugins/SymbolFile/Symtab/SymbolFileSymtab.h"
 #include "Plugins/TypeSystem/Clang/TypeSystemClang.h"
@@ -63,8 +65,23 @@ class SymtabTester : public Symtab {
 public:
   using Symtab::Symtab;
   bool HasSourceFilesIsKnown() const { return m_has_source_files.has_value(); }
+
+  /// Builds the name indexes first if they need to be.
+  size_t GetNameIndexSize(lldb::FunctionNameType type) {
+    InitNameIndexes();
+    return m_name_to_symbol_indices[type].GetSize();
+  }
 };
 } // namespace
+
+/// Make an external code symbol with no address.
+static Symbol MakeCodeSymbol(uint32_t id, llvm::StringRef name) {
+  return Symbol(id, name, eSymbolTypeCode, /*external=*/true,
+                /*is_debug=*/false, /*is_trampoline=*/false,
+                /*is_artificial=*/false, /*section_sp=*/SectionSP(),
+                /*value=*/0, /*size=*/0, /*size_is_valid=*/false,
+                /*contains_linker_annotations=*/false, /*flags=*/0);
+}
 
 static Symbol MakeSymbol(uint32_t id, SymbolType type, uint32_t flags) {
   return Symbol(id, "symbol", type, /*external=*/false, /*is_debug=*/true,
@@ -502,6 +519,122 @@ Symbols:
 }
 
 namespace {
+/// Gives an existing symbol a mangled name in place, like SymbolFileWasm. It
+/// walks the symbols, so it doesn't build the name indexes itself.
+class SymbolFileRenamingSymbol : public SymbolFileSymtab {
+public:
+  using SymbolFileSymtab::SymbolFileSymtab;
+  bool AddOrModifySymbols(Symtab &symtab) override {
+    for (size_t i = 0, n = symtab.GetNumSymbols(); i < n; ++i) {
+      Symbol *symbol = symtab.SymbolAtIndex(i);
+      if (symbol && symbol->GetName() == m_name) {
+        symbol->GetMangled().SetMangledName(m_mangled_name);
+        return true;
+      }
+    }
+    return false;
+  }
+  ConstString m_name;
+  ConstString m_mangled_name;
+};
+} // namespace
+
+// The name indexes may be built before the symbol file runs, e.g. when the
+// symbol table cache saved or loaded them, so renaming symbols must rebuild
+// them.
+TEST_F(SymtabTest, TestSymbolFileRenamingSymbolsRebuildsNameIndexes) {
+  auto ExpectedFile = TestFile::fromYaml(R"(
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2LSB
+  Type:            ET_EXEC
+  Machine:         EM_X86_64
+  Entry:           0x0000000000400180
+Sections:
+  - Name:            .text
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:         0x0000000000400180
+    AddressAlign:    0x0000000000000010
+    Content:         554889E58B042500106000890425041060005DC3
+Symbols:
+  - Name:            foo
+    Type:            STT_FUNC
+    Section:         .text
+    Value:           0x0000000000400180
+    Size:            0x0000000000000014
+    Binding:         STB_GLOBAL
+...
+)");
+  ASSERT_THAT_EXPECTED(ExpectedFile, llvm::Succeeded());
+  auto module_sp = std::make_shared<Module>(ExpectedFile->moduleSpec());
+  ObjectFile *objfile = module_sp->GetObjectFile();
+  ASSERT_NE(objfile, nullptr);
+  Symtab *symtab = objfile->GetSymtab();
+  ASSERT_NE(symtab, nullptr);
+
+  // Looking up a name builds the name indexes.
+  Symbol *symbol = symtab->FindFirstSymbolWithNameAndType(
+      ConstString("foo"), eSymbolTypeCode, Symtab::eDebugAny,
+      Symtab::eVisibilityAny);
+  ASSERT_NE(symbol, nullptr);
+
+  const ConstString mangled("_Z3foov");
+  SymbolFileRenamingSymbol symbol_file(objfile->shared_from_this());
+  symbol_file.m_name = ConstString("foo");
+  symbol_file.m_mangled_name = mangled;
+  ASSERT_EQ(symbol_file.GetSymtab(), symtab);
+  EXPECT_TRUE(symtab->GetState() & eSymtabStateSymbolFileAddedSymbols);
+  EXPECT_EQ(symtab->FindFirstSymbolWithNameAndType(mangled, eSymbolTypeCode,
+                                                   Symtab::eDebugAny,
+                                                   Symtab::eVisibilityAny),
+            symbol);
+  std::vector<uint32_t> indexes;
+  EXPECT_EQ(symtab->AppendSymbolIndexesWithName(mangled, indexes), 1u);
+}
+
+TEST_F(SymtabTest, TestAddSymbolRebuildsNameIndexes) {
+  // The C++ plug-in adds base names and method names to the name indexes.
+  SubsystemRAII<CPlusPlusLanguage> languages;
+  auto ExpectedFile = TestFile::fromYaml(R"(
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2LSB
+  Type:            ET_EXEC
+  Machine:         EM_X86_64
+...
+)");
+  ASSERT_THAT_EXPECTED(ExpectedFile, llvm::Succeeded());
+  auto module_sp = std::make_shared<Module>(ExpectedFile->moduleSpec());
+  ObjectFile *objfile = module_sp->GetObjectFile();
+  ASSERT_NE(objfile, nullptr);
+
+  // A function and a method.
+  const Symbol bar = MakeCodeSymbol(0, "_Z3barv");
+  const Symbol foo = MakeCodeSymbol(1, "_ZN1A3fooEv");
+
+  SymtabTester expected(objfile);
+  expected.AddSymbol(bar);
+  expected.AddSymbol(foo);
+
+  // Add a symbol after the name indexes are built, as a symbol file's
+  // AddOrModifySymbols() does.
+  SymtabTester symtab(objfile);
+  symtab.AddSymbol(bar);
+  EXPECT_GT(symtab.GetNameIndexSize(lldb::eFunctionNameTypeBase), 0u);
+  symtab.AddSymbol(foo);
+
+  for (lldb::FunctionNameType type :
+       {lldb::eFunctionNameTypeNone, lldb::eFunctionNameTypeBase,
+        lldb::eFunctionNameTypeMethod, lldb::eFunctionNameTypeSelector})
+    EXPECT_EQ(symtab.GetNameIndexSize(type), expected.GetNameIndexSize(type))
+        << "name index for name type " << type;
+  EXPECT_GT(expected.GetNameIndexSize(lldb::eFunctionNameTypeMethod), 0u);
+}
+
+namespace {
 /// A temporary object file from YAML, with an index cache of its own, so that
 /// no other test's cache files are involved. It restores the settings when it
 /// is destroyed.
@@ -616,6 +749,68 @@ private:
   bool m_saved_symbol_table_cache = false;
 };
 } // namespace
+
+// ObjectFileWasm used to build its symbols once, with the sections, and hand
+// them over to the first symbol table, so a symbol table parsed again after
+// ObjectFile::ClearSymtab() had none.
+TEST_F(SymtabTest, TestWasmSymbolTableCanBeParsedAgain) {
+  SubsystemRAII<wasm::ObjectFileWasm> plugins;
+  llvm::Expected<TestFile> file = TestFile::fromYaml(R"(
+--- !WASM
+FileHeader:
+  Version: 0x1
+Sections:
+  - Type: TYPE
+    Signatures:
+      - Index: 0
+        ParamTypes: []
+        ReturnTypes:
+          - I32
+  - Type: FUNCTION
+    FunctionTypes: [ 0 ]
+  - Type: GLOBAL
+    Globals:
+      - Index: 0
+        Type: I32
+        Mutable: false
+        InitExpr:
+          Opcode: I32_CONST
+          Value: 42
+  - Type: CODE
+    Functions:
+      - Index: 0
+        Locals: []
+        Body: 412A0F0B
+  - Type: CUSTOM
+    Name: name
+    FunctionNames:
+      - Index: 0
+        Name: get_42
+    GlobalNames:
+      - Index: 0
+        Name: g_answer
+...
+)");
+  ASSERT_THAT_EXPECTED(file, llvm::Succeeded());
+  auto module_sp = std::make_shared<Module>(file->moduleSpec());
+  ObjectFile *objfile = module_sp->GetObjectFile();
+  ASSERT_NE(objfile, nullptr);
+  auto find = [](Symtab &symtab, const char *name) {
+    return symtab.FindFirstSymbolWithNameAndType(
+        ConstString(name), eSymbolTypeAny, Symtab::eDebugAny,
+        Symtab::eVisibilityAny);
+  };
+  for (int parse = 0; parse < 2; ++parse) {
+    SCOPED_TRACE(parse == 0 ? "first parse" : "parsed again");
+    if (parse)
+      objfile->ClearSymtab();
+    Symtab *symtab = objfile->GetSymtab();
+    ASSERT_NE(symtab, nullptr);
+    EXPECT_EQ(symtab->GetNumSymbols(), 2u);
+    EXPECT_NE(find(*symtab, "get_42"), nullptr);
+    EXPECT_NE(find(*symtab, "g_answer"), nullptr);
+  }
+}
 
 // An arm64 Mach-O dylib with four symbols, three of them in __text, and
 // neither LC_FUNCTION_STARTS nor eh_frame, like a stripped binary. It
