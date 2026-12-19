@@ -60,17 +60,18 @@ void UncheckedExpectedAccessCheck::storeOptions(
 void UncheckedExpectedAccessCheck::registerMatchers(MatchFinder *Finder) {
   using namespace ast_matchers;
 
-  const auto HasExpectedCallDescendant =
-      hasDescendant(UncheckedExpectedAccessModel::callToExpectedClass());
+  const auto ExpectedCall = UncheckedExpectedAccessModel::callToExpectedClass();
+  const auto HasExpectedCallDescendant = hasDescendant(ExpectedCall);
   Finder->addMatcher(
-      decl(unless(isTemplated()),
-           anyOf(functionDecl(
-                     // FIXME: Remove the filter below when lambdas are
-                     // well supported by the dataflow framework.
-                     unless(hasDeclContext(cxxRecordDecl(isLambda()))),
-                     hasBody(HasExpectedCallDescendant)),
-                 cxxConstructorDecl(hasAnyConstructorInitializer(
-                     withInitializer(HasExpectedCallDescendant)))))
+      decl(
+          unless(isTemplated()),
+          anyOf(functionDecl(
+                    // FIXME: Remove the filter below when lambdas are
+                    // well supported by the dataflow framework.
+                    unless(hasDeclContext(cxxRecordDecl(isLambda()))),
+                    hasBody(HasExpectedCallDescendant)),
+                cxxConstructorDecl(hasAnyConstructorInitializer(withInitializer(
+                    expr(anyOf(ExpectedCall, HasExpectedCallDescendant)))))))
           .bind(FuncID),
       this);
 }

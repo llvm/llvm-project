@@ -124,6 +124,12 @@ struct InitFromExpected {
   int x;
 };
 
+struct InitReferenceFromExpected {
+  InitReferenceFromExpected(const std::expected<int, int> &e) : x(e.error()) {}
+  // CHECK-MESSAGES: :[[@LINE-1]]:69: warning: unchecked access to 'std::expected' error
+  const int &x;
+};
+
 // Lambdas are not analyzed yet.
 
 void lambda(std::expected<int, int> e) {
