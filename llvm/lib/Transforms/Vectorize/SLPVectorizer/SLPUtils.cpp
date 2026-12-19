@@ -1922,4 +1922,297 @@ Value *createFreezeAfterDef(IRBuilderBase &Builder, Value *V, Function &F,
   return Builder.CreateFreeze(V, Name);
 }
 
+static std::pair<Type *, unsigned> getHomogeneousElementInfo(Type *Ty) {
+  constexpr unsigned MaxLeaves = 64;
+  if (auto *AT = dyn_cast<ArrayType>(Ty)) {
+    uint64_t NumElts = AT->getNumElements();
+    if (NumElts > 0 && NumElts <= MaxLeaves)
+      return {AT->getElementType(), static_cast<unsigned>(NumElts)};
+    return {nullptr, 0};
+  }
+  if (auto *ST = dyn_cast<StructType>(Ty)) {
+    unsigned NumElts = ST->getNumElements();
+    if (NumElts <= MaxLeaves && ST->containsHomogeneousTypes())
+      return {ST->getElementType(0), NumElts};
+    return {nullptr, 0};
+  }
+  if (auto *VT = dyn_cast<FixedVectorType>(Ty)) {
+    unsigned NumElts = VT->getNumElements();
+    if (NumElts <= MaxLeaves)
+      return {VT->getElementType(), NumElts};
+  }
+  return {nullptr, 0};
+}
+
+PHINode *getExtractRootPHI(Value *V) {
+  Value *Cur = V;
+  while (isa<ExtractValueInst, ExtractElementInst>(Cur))
+    Cur = cast<Instruction>(Cur)->getOperand(0);
+  return dyn_cast<PHINode>(Cur);
+}
+
+std::optional<PHIExtractInfo> getPHIExtractInfo(Value *V) {
+  if (!isa<ExtractValueInst, ExtractElementInst>(V))
+    return std::nullopt;
+  Type *LeafTy = V->getType();
+  if (LeafTy->isAggregateType() || LeafTy->isVectorTy())
+    return std::nullopt;
+
+  constexpr unsigned MaxExtractDepth = 16;
+  constexpr unsigned MaxLeaves = 64;
+  PHIExtractInfo Info;
+  Value *Cur = V;
+  while (auto *I = dyn_cast<Instruction>(Cur)) {
+    if (auto *EV = dyn_cast<ExtractValueInst>(I)) {
+      if (Info.Indices.size() + EV->getNumIndices() > MaxExtractDepth)
+        return std::nullopt;
+      append_range(Info.Indices, reverse(EV->getIndices()));
+      Cur = EV->getAggregateOperand();
+    } else if (auto *EE = dyn_cast<ExtractElementInst>(I)) {
+      if (Info.Indices.size() >= MaxExtractDepth)
+        return std::nullopt;
+      std::optional<unsigned> Idx = getElementIndex(EE);
+      if (!Idx)
+        return std::nullopt;
+      Info.Indices.push_back(*Idx);
+      Cur = EE->getVectorOperand();
+    } else {
+      break;
+    }
+    if (I != V)
+      Info.IntermediateExtracts.push_back(I);
+  }
+
+  auto *PN = dyn_cast<PHINode>(Cur);
+  if (!PN || Info.Indices.empty())
+    return std::nullopt;
+
+  std::reverse(Info.Indices.begin(), Info.Indices.end());
+
+  Type *T = PN->getType();
+  unsigned TotalLeaves = 1;
+  unsigned FlatLane = 0;
+  for (unsigned Idx : Info.Indices) {
+    auto [ChildTy, NumElts] = getHomogeneousElementInfo(T);
+    if (!ChildTy || Idx >= NumElts || TotalLeaves * NumElts > MaxLeaves)
+      return std::nullopt;
+    FlatLane = FlatLane * NumElts + Idx;
+    TotalLeaves *= NumElts;
+    T = ChildTy;
+  }
+  if (T != LeafTy || TotalLeaves < 2)
+    return std::nullopt;
+
+  Info.RootPHI = PN;
+  Info.FlatLane = FlatLane;
+  Info.TotalLeaves = TotalLeaves;
+  return Info;
+}
+
+void collectPHIExtractsInBB(PHINode *PN, BasicBlock *BB,
+                            function_ref<bool(Instruction *)> IsDeleted,
+                            SmallVectorImpl<Value *> &Out) {
+  SmallVector<Instruction *> Worklist(1, PN);
+  SmallPtrSet<Instruction *, 8> Seen;
+  SmallVector<Value *> ByLane;
+  while (!Worklist.empty()) {
+    Instruction *I = Worklist.pop_back_val();
+    if (I == PN || I->getType()->isAggregateType() ||
+        I->getType()->isVectorTy()) {
+      if (I->hasNUsesOrMore(UsesLimit))
+        continue;
+      for (User *U : I->users()) {
+        if (!isa<ExtractValueInst, ExtractElementInst>(U))
+          continue;
+        auto *UI = cast<Instruction>(U);
+        if (UI->getParent() == BB && !IsDeleted(UI) && Seen.insert(UI).second)
+          Worklist.push_back(UI);
+      }
+      continue;
+    }
+    auto Info = getPHIExtractInfo(I);
+    if (!Info || Info->RootPHI != PN)
+      continue;
+    if (ByLane.empty())
+      ByLane.assign(Info->TotalLeaves, nullptr);
+    if (Info->FlatLane < ByLane.size() && !ByLane[Info->FlatLane])
+      ByLane[Info->FlatLane] = I;
+  }
+  for (Value *V : ByLane)
+    if (V)
+      Out.push_back(V);
+}
+
+void collectExtractedPHIOpcodes(Value *V, const DominatorTree &DT,
+                                function_ref<bool(Instruction *)> IsDeleted,
+                                SmallVectorImpl<Value *> &Opcodes) {
+  SmallVector<std::pair<Value *, PHIExtractInfo>> Nodes;
+  if (auto Info = getPHIExtractInfo(V))
+    Nodes.emplace_back(V, std::move(*Info));
+  SmallPtrSet<Value *, 4> Visited;
+  while (!Nodes.empty()) {
+    auto [Cur, Info] = Nodes.pop_back_val();
+    if (!Visited.insert(Cur).second)
+      continue;
+    PHINode *PN = Info.RootPHI;
+    for (unsigned E : seq<unsigned>(PN->getNumIncomingValues())) {
+      BasicBlock *IBB = PN->getIncomingBlock(E);
+      if (!DT.isReachableFromEntry(IBB))
+        continue;
+      Value *Scalar = resolveScalarAtPath(PN->getIncomingValue(E), Info.Indices,
+                                          V->getType(), IBB, DT, IsDeleted);
+      if (!Scalar)
+        continue;
+      if (auto ScalarInfo = getPHIExtractInfo(Scalar))
+        Nodes.emplace_back(Scalar, std::move(*ScalarInfo));
+      else
+        Opcodes.push_back(Scalar);
+    }
+  }
+}
+
+Value *resolveScalarAtPath(Value *Agg, ArrayRef<unsigned> Indices, Type *LeafTy,
+                           BasicBlock *IBB, const DominatorTree &DT,
+                           function_ref<bool(Instruction *)> IsDeleted,
+                           function_ref<void(Instruction *)> RecordChainInst,
+                           unsigned Depth) {
+  constexpr unsigned MaxResolveDepth = 16;
+  ArrayRef<unsigned> CurPath = Indices;
+  unsigned ShuffledIdx = 0;
+  for (; Depth <= MaxResolveDepth; ++Depth) {
+    if (CurPath.empty())
+      return Agg->getType() == LeafTy ? Agg : nullptr;
+
+    if (auto *C = dyn_cast<Constant>(Agg)) {
+      for (unsigned Idx : CurPath) {
+        C = C->getAggregateElement(Idx);
+        if (!C)
+          return nullptr;
+      }
+      return C->getType() == LeafTy ? C : nullptr;
+    }
+
+    if (auto *IV = dyn_cast<InsertValueInst>(Agg)) {
+      ArrayRef<unsigned> IVIdxs = IV->getIndices();
+      unsigned CommonLen = std::min(IVIdxs.size(), CurPath.size());
+      if (IVIdxs.take_front(CommonLen) != CurPath.take_front(CommonLen)) {
+        if (RecordChainInst)
+          RecordChainInst(IV);
+        Agg = IV->getAggregateOperand();
+        continue;
+      }
+      if (IVIdxs.size() > CurPath.size())
+        return nullptr;
+      if (RecordChainInst)
+        RecordChainInst(IV);
+      Agg = IV->getInsertedValueOperand();
+      CurPath = CurPath.drop_front(IVIdxs.size());
+      continue;
+    }
+
+    if (auto *IE = dyn_cast<InsertElementInst>(Agg)) {
+      if (CurPath.size() != 1)
+        return nullptr;
+      std::optional<unsigned> InsIdx = getElementIndex(IE);
+      if (!InsIdx)
+        return nullptr;
+      if (RecordChainInst)
+        RecordChainInst(IE);
+      if (*InsIdx == CurPath[0])
+        return IE->getOperand(1)->getType() == LeafTy ? IE->getOperand(1)
+                                                      : nullptr;
+      Agg = IE->getOperand(0);
+      continue;
+    }
+
+    if (auto *SV = dyn_cast<ShuffleVectorInst>(Agg)) {
+      if (CurPath.size() != 1)
+        return nullptr;
+      auto *SrcVT = dyn_cast<FixedVectorType>(SV->getOperand(0)->getType());
+      if (!SrcVT)
+        return nullptr;
+      int MaskVal = SV->getMaskValue(CurPath[0]);
+      if (RecordChainInst)
+        RecordChainInst(SV);
+      if (MaskVal == PoisonMaskElem)
+        return PoisonValue::get(LeafTy);
+      assert(MaskVal >= 0 && "Unexpected negative shuffle mask element.");
+      unsigned SrcNumElts = SrcVT->getNumElements();
+      unsigned Idx = static_cast<unsigned>(MaskVal);
+      bool FromFirst = Idx < SrcNumElts;
+      Agg = SV->getOperand(FromFirst ? 0 : 1);
+      ShuffledIdx = FromFirst ? Idx : Idx - SrcNumElts;
+      CurPath = ShuffledIdx;
+      continue;
+    }
+
+    if (!Agg->hasNUsesOrMore(UsesLimit)) {
+      Instruction *Term = IBB->getTerminator();
+      for (User *U : Agg->users()) {
+        if (auto *EV = dyn_cast<ExtractValueInst>(U)) {
+          ArrayRef<unsigned> EVIdxs = EV->getIndices();
+          if (EVIdxs.size() <= CurPath.size() &&
+              CurPath.take_front(EVIdxs.size()) == EVIdxs && !IsDeleted(EV) &&
+              DT.dominates(EV, Term)) {
+            if (Value *Res = resolveScalarAtPath(
+                    EV, CurPath.drop_front(EVIdxs.size()), LeafTy, IBB, DT,
+                    IsDeleted, /*RecordChainInst=*/nullptr, Depth + 1))
+              return Res;
+          }
+        } else if (auto *EE = dyn_cast<ExtractElementInst>(U)) {
+          if (CurPath.size() == 1 && getElementIndex(EE) == CurPath[0] &&
+              EE->getType() == LeafTy && !IsDeleted(EE) &&
+              DT.dominates(EE, Term))
+            return EE;
+        }
+      }
+    }
+    return nullptr;
+  }
+  return nullptr;
+}
+
+Value *emitExtractFromPath(IRBuilderBase &Builder, Value *Agg,
+                           ArrayRef<unsigned> Indices) {
+  Value *Cur = Agg;
+  unsigned I = 0;
+  while (I < Indices.size()) {
+    if (isa<FixedVectorType>(Cur->getType())) {
+      Cur = Builder.CreateExtractElement(Cur, Builder.getInt32(Indices[I++]));
+      continue;
+    }
+    unsigned Start = I;
+    Type *CurTy = Cur->getType();
+    while (I < Indices.size() && isa<StructType, ArrayType>(CurTy))
+      CurTy = ExtractValueInst::getIndexedType(CurTy, Indices[I++]);
+    assert(I > Start && "Expected aggregate or fixed-vector type.");
+    Cur = Builder.CreateExtractValue(Cur, Indices.slice(Start, I - Start));
+  }
+  return Cur;
+}
+
+void propagateDeadInsts(ArrayRef<Instruction *> Candidates,
+                        const SmallPtrSetImpl<const Value *> &LiveRootUsers,
+                        function_ref<bool(Instruction *)> IsDeleted,
+                        function_ref<bool(Instruction *)> CanKill,
+                        SmallSetVector<Instruction *, 16> &Dead) {
+  bool Changed = true;
+  while (Changed) {
+    Changed = false;
+    for (Instruction *I : Candidates) {
+      if (Dead.contains(I) || IsDeleted(I) || (CanKill && !CanKill(I)))
+        continue;
+      if (all_of(I->users(), [&](User *U) {
+            if (LiveRootUsers.contains(U))
+              return true;
+            auto *UI = dyn_cast<Instruction>(U);
+            return UI && (Dead.contains(UI) || IsDeleted(UI));
+          })) {
+        Dead.insert(I);
+        Changed = true;
+      }
+    }
+  }
+}
+
 } // namespace llvm::slpvectorizer

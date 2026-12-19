@@ -7,11 +7,13 @@
 //===----------------------------------------------------------------------===//
 
 #include "SLPCompatibilityAnalysis.h"
+#include "SLPTypeUtils.h"
 #include "SLPUtils.h"
 
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/Sequence.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
@@ -22,6 +24,7 @@
 #include "llvm/Analysis/VectorUtils.h"
 #include "llvm/IR/CFG.h"
 #include "llvm/IR/Constants.h"
+#include "llvm/IR/DataLayout.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/Dominators.h"
 #include "llvm/IR/InstrTypes.h"
@@ -1391,6 +1394,155 @@ bool checkEVsForVecCalls(ArrayRef<Value *> VL, const InstructionsState &S,
     return true;
   }
   return false;
+}
+
+bool checkExtractsFromPHIs(
+    ArrayRef<Value *> VL, const InstructionsState &S, const DataLayout &DL,
+    const DominatorTree &DT, bool ReVec, unsigned MaxVecRegSize,
+    unsigned MaxPHINumOperands, unsigned PHIVectorizationBudget,
+    function_ref<bool(Instruction *)> IsDeleted,
+    function_ref<bool(Value *)> IsVectorized,
+    function_ref<bool(const PHINode *)> IsCoveredTreePHI,
+    SmallVectorImpl<SmallVector<Value *>> &OperandsOut,
+    DenseMap<unsigned, SmallVector<OpaquePHIIncoming>> &OpaqueEdgesOut) {
+  if (S.isAltShuffle() || S.areInstructionsWithCopyableElements())
+    return false;
+  Instruction *MainOp = S.getMainOp();
+  Type *ScalarTy = MainOp->getType();
+  if (ScalarTy->isVectorTy() || !isValidElementType(ScalarTy, ReVec))
+    return false;
+  std::optional<PHIExtractInfo> MainInfo = getPHIExtractInfo(MainOp);
+  if (!MainInfo)
+    return false;
+
+  PHINode *MainPHI = MainInfo->RootPHI;
+  BasicBlock *PhiBB = MainPHI->getParent();
+  unsigned NumIncoming = MainPHI->getNumIncomingValues();
+  if (NumIncoming == 0 || NumIncoming > MaxPHINumOperands ||
+      static_cast<uint64_t>(VL.size()) * NumIncoming > PHIVectorizationBudget ||
+      PhiBB->isEHPad() ||
+      isa<UnreachableInst, CatchSwitchInst>(PhiBB->getTerminator()) ||
+      IsDeleted(MainPHI) || IsVectorized(MainPHI) ||
+      !DT.isReachableFromEntry(PhiBB))
+    return false;
+
+  SmallVector<std::optional<PHIExtractInfo>> Infos;
+  Infos.reserve(VL.size());
+  SmallPtrSet<PHINode *, 4> RootPHIs;
+  SmallSetVector<Instruction *, 8> IntermediateExtracts;
+  bool AllFixedVecPHIs = true;
+
+  for (Value *V : VL) {
+    if (isa<PoisonValue>(V)) {
+      Infos.push_back(std::nullopt);
+      continue;
+    }
+    std::optional<PHIExtractInfo> Info =
+        V == MainOp ? MainInfo : getPHIExtractInfo(V);
+    if (!Info)
+      return false;
+    PHINode *PN = Info->RootPHI;
+    if (RootPHIs.insert(PN).second) {
+      if (PN != MainPHI &&
+          (PN->getParent() != PhiBB || IsDeleted(PN) || IsVectorized(PN)))
+        return false;
+
+      Type *PNTy = PN->getType();
+      if (auto *VT = dyn_cast<FixedVectorType>(PNTy)) {
+        // Require strict widening over the source vector width.
+        if (ReVec || VL.size() <= VT->getNumElements())
+          return false;
+      } else if (isa<StructType, ArrayType>(PNTy)) {
+        AllFixedVecPHIs = false;
+        if (DL.getTypeStoreSizeInBits(
+                getWidenedType(ScalarTy, Info->TotalLeaves)) > MaxVecRegSize)
+          return false;
+      } else {
+        return false;
+      }
+    }
+    IntermediateExtracts.insert_range(Info->IntermediateExtracts);
+    Infos.push_back(std::move(Info));
+  }
+
+  // A single fixed-vector PHI is already handled by extract reuse.
+  if (AllFixedVecPHIs && RootPHIs.size() < 2)
+    return false;
+
+  // Every covered PHI must lose all users so no duplicate PHI survives.
+  SmallPtrSet<const Value *, 8> VLSet(VL.begin(), VL.end());
+  SmallSetVector<Instruction *, 16> DeadIntermediates;
+  if (!IntermediateExtracts.empty())
+    propagateDeadInsts(IntermediateExtracts.getArrayRef(), VLSet, IsDeleted,
+                       /*CanKill=*/nullptr, DeadIntermediates);
+  for (PHINode *PN : RootPHIs) {
+    if (!all_of(PN->users(), [&](User *U) {
+          if (VLSet.contains(U))
+            return true;
+          auto *UI = dyn_cast<Instruction>(U);
+          if (!UI)
+            return false;
+          if ((!DeadIntermediates.empty() && DeadIntermediates.contains(UI)) ||
+              IsDeleted(UI))
+            return true;
+          if (auto *UPN = dyn_cast<PHINode>(UI))
+            return IsCoveredTreePHI(UPN);
+          return false;
+        }))
+      return false;
+  }
+
+  SmallVector<SmallVector<Value *>> Ops(
+      NumIncoming, SmallVector<Value *>(VL.size(), nullptr));
+  DenseMap<unsigned, SmallVector<OpaquePHIIncoming>> OpaqueEdges;
+  bool AnyResolved = false;
+  for (unsigned E : seq<unsigned>(NumIncoming)) {
+    BasicBlock *IBB = MainPHI->getIncomingBlock(E);
+    if (!DT.isReachableFromEntry(IBB)) {
+      Ops[E].assign(VL.size(), PoisonValue::get(ScalarTy));
+      continue;
+    }
+    SmallVector<OpaquePHIIncoming> EdgeOpaque(VL.size());
+    bool EdgeHasOpaque = false;
+    for (auto [Idx, Info] : enumerate(Infos)) {
+      if (!Info) {
+        Ops[E][Idx] = PoisonValue::get(ScalarTy);
+        continue;
+      }
+      PHINode *PN = Info->RootPHI;
+      Value *Inc = PN->getIncomingBlock(E) == IBB
+                       ? PN->getIncomingValue(E)
+                       : PN->getIncomingValueForBlock(IBB);
+      Value *Scalar =
+          resolveScalarAtPath(Inc, Info->Indices, ScalarTy, IBB, DT, IsDeleted);
+      if (Scalar) {
+        if (auto *SI = dyn_cast<Instruction>(Scalar); SI && SI->isTerminator())
+          return false;
+        Ops[E][Idx] = Scalar;
+        EdgeOpaque[Idx] = {Scalar, {}};
+        continue;
+      }
+      if (isa<PHINode>(Inc) || isa<CatchSwitchInst>(IBB->getTerminator()) ||
+          !isa<StructType, ArrayType, FixedVectorType>(Inc->getType()))
+        return false;
+      if (auto *IncI = dyn_cast<Instruction>(Inc);
+          IncI && (IncI->isTerminator() || IsVectorized(IncI)))
+        return false;
+      EdgeHasOpaque = true;
+      EdgeOpaque[Idx] = {Inc, Info->Indices};
+      Ops[E][Idx] = PoisonValue::get(ScalarTy);
+    }
+    if (EdgeHasOpaque)
+      OpaqueEdges.try_emplace(E, std::move(EdgeOpaque));
+    else
+      AnyResolved = true;
+  }
+  if (!AnyResolved)
+    return false;
+
+  OperandsOut.swap(Ops);
+  OpaqueEdgesOut.swap(OpaqueEdges);
+  return true;
 }
 
 } // namespace llvm::slpvectorizer
