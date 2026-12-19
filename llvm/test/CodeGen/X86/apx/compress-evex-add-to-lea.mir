@@ -1,0 +1,60 @@
+# RUN: llc %s -mtriple=x86_64-unknown -mattr=+ndd -start-before=x86-compress-evex -verify-machineinstrs -o - | FileCheck %s
+# RUN: llc %s -mtriple=x86_64-unknown -mattr=+ndd -start-before=x86-compress-evex -verify-machineinstrs -stop-after=x86-compress-evex -o - | FileCheck --check-prefix=MIR %s
+
+# RSP cannot be encoded as an index register, so it has to go in the base slot.
+---
+name:            rsp_as_index
+body:             |
+  bb.0:
+    liveins: $rdi, $rsp
+    ; CHECK-LABEL: rsp_as_index:
+    ; CHECK: leaq    (%rsp,%rdi), %rax
+    renamable $rax = ADD64rr_ND killed renamable $rdi, $rsp, implicit-def dead $eflags
+    RET64 $rax
+...
+
+# Both addends are RSP, so no LEA can express the addition.
+---
+name:            rsp_as_both_addends
+body:             |
+  bb.0:
+    liveins: $rsp
+    ; CHECK-LABEL: rsp_as_both_addends:
+    ; CHECK-NOT: lea
+    ; CHECK: addq    %rsp, %rsp, %rax
+    renamable $rax = ADD64rr_ND $rsp, $rsp, implicit-def dead $eflags
+    RET64 $rax
+...
+
+# The undef and kill flags of the addends must survive the rewrite.
+---
+name:            keep_undef_flag
+body:             |
+  bb.0:
+    liveins: $rsi
+    ; MIR-LABEL: name: keep_undef_flag
+    ; MIR: $rax = LEA64r undef $rdi, 1, killed renamable $rsi, 0, $noreg
+    renamable $rax = ADD64rr_ND undef $rdi, killed renamable $rsi, implicit-def dead $eflags
+    RET64 $rax
+...
+
+---
+name:            keep_undef_flag_32
+body:             |
+  bb.0:
+    liveins: $edi
+    ; MIR-LABEL: name: keep_undef_flag_32
+    ; MIR: $eax = LEA64_32r killed $rdi, 1, undef $rsi, 0, $noreg
+    renamable $eax = ADD32rr_ND killed renamable $edi, undef $esi, implicit-def dead $eflags
+    RET64 $eax
+...
+
+---
+name:            keep_undef_flag_imm
+body:             |
+  bb.0:
+    ; MIR-LABEL: name: keep_undef_flag_imm
+    ; MIR: $rax = LEA64r undef $rdi, 1, $noreg, 7, $noreg
+    renamable $rax = ADD64ri32_ND undef $rdi, 7, implicit-def dead $eflags
+    RET64 $rax
+...
