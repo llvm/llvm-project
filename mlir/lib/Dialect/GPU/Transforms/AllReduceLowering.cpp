@@ -157,12 +157,11 @@ private:
 
   /// Adds type to funcOp's workgroup attributions.
   Value createWorkgroupBuffer() {
-    // TODO: Pick a proper location for the attribution.
     auto workgroupMemoryAddressSpace = gpu::AddressSpaceAttr::get(
         funcOp->getContext(), gpu::GPUDialect::getWorkgroupAddressSpace());
     auto bufferType = MemRefType::get({kSubgroupSize}, valueType, AffineMap{},
                                       workgroupMemoryAddressSpace);
-    return funcOp.addWorkgroupAttribution(bufferType, rewriter.getUnknownLoc());
+    return funcOp.addWorkgroupAttribution(bufferType, loc);
   }
 
   /// Returns an accumulator factory using either the op attribute or the body

@@ -700,8 +700,11 @@ static bool hasReductionIterator(LinalgOp &op) {
 static Value buildVectorWrite(RewriterBase &rewriter, Value value,
                               OpOperand *outputOperand,
                               VectorizationState &state) {
-  Location loc = value.getLoc();
   auto linalgOp = cast<LinalgOp>(outputOperand->getOwner());
+  // Fall back to the op's location, e.g. for a folded constant.
+  Location loc = value.getLoc();
+  if (isa<UnknownLoc>(loc))
+    loc = linalgOp.getLoc();
   AffineMap opOperandMap = linalgOp.getMatchingIndexingMap(outputOperand);
 
   // Compute the vector type of the value to store. This type should be an
