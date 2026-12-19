@@ -555,7 +555,16 @@ def CC_AArch64_Effekt : CallingConv<[
     CCIfType<[i32], CCAssignToReg<[W15]>>>,
   CCIf<"!State.getMachineFunction().getSubtarget<AArch64Subtarget>().isTargetWindows()",
     CCIfType<[i64], CCAssignToReg<[X15]>>>,
-  // floating point and vectors as in AAPCS
+  // floating point in all 32 registers: an effektcc function saves none
+  CCIfType<[f32], CCAssignToReg<[S0, S1, S2, S3, S4, S5, S6, S7,
+                                 S16, S17, S18, S19, S20, S21, S22, S23,
+                                 S24, S25, S26, S27, S28, S29, S30, S31,
+                                 S8, S9, S10, S11, S12, S13, S14, S15]>>,
+  CCIfType<[f64], CCAssignToReg<[D0, D1, D2, D3, D4, D5, D6, D7,
+                                 D16, D17, D18, D19, D20, D21, D22, D23,
+                                 D24, D25, D26, D27, D28, D29, D30, D31,
+                                 D8, D9, D10, D11, D12, D13, D14, D15]>>,
+  // vectors as in AAPCS
   CCDelegateTo<CC_AArch64_AAPCS>
 ]>;
 
