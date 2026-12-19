@@ -225,6 +225,11 @@ TypeSystem::DeclContextGetCompilerContext(void *opaque_decl_ctx) {
   return {};
 }
 
+std::vector<lldb_private::CompilerContext>
+TypeSystem::GetCompilerContext(lldb::opaque_compiler_type_t type) {
+  return {};
+}
+
 std::vector<CompilerDecl> TypeSystem::DeclContextFindDeclByName(
     void *opaque_decl_ctx, llvm::StringRef name, bool ignore_imported_decls,
     CompilerContextKind kinds) {

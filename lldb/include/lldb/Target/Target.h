@@ -1554,6 +1554,14 @@ public:
       lldb_private::TypeSummaryImpl &summary_provider);
   lldb_private::SummaryStatisticsCache &GetSummaryStatisticsCache();
 
+  /// Return \a type with the forcefully completed class it names, as
+  /// reported by CompilerType::IsForcefullyCompletedType(), replaced by a
+  /// complete definition from a module of this target. Every typedef,
+  /// qualifier, array, pointer and reference around the class is kept, and
+  /// the returned type may be from another type system. Returns an invalid
+  /// type if no module defines the class.
+  CompilerType FindCompleteDefinition(const CompilerType &type);
+
   /// Set the \a Trace object containing processor trace information of this
   /// target.
   ///
@@ -2240,6 +2248,19 @@ protected:
   lldb::SearchFilterSP m_search_filter_sp;
   PathMappingList m_image_search_paths;
   TypeSystemMap m_scratch_type_system_map;
+
+  struct CompilerContextsLess {
+    bool operator()(const std::vector<CompilerContext> &lhs,
+                    const std::vector<CompilerContext> &rhs) const;
+  };
+  CompilerType
+  FindCompleteDefinitionForContext(const std::vector<CompilerContext> &context);
+  void ClearCompleteDefinitions();
+  /// Complete class definitions found by FindCompleteDefinition(), by the
+  /// compiler context of the class.
+  std::map<std::vector<CompilerContext>, CompilerType, CompilerContextsLess>
+      m_complete_definitions;
+  std::mutex m_complete_definitions_mutex;
 
   /// Map of scripted frame provider descriptors for this target.
   /// Keys are the provider descriptor IDs, values are the descriptors.

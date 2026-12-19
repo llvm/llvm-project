@@ -10,3 +10,5 @@ result::One::~One() = default;
 void func_shadow::One(int) {}
 func_shadow::One::~One() = default;
 void func_shadow::One(float) {}
+
+template struct tmpl::Box<int>;
