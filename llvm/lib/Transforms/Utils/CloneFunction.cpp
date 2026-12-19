@@ -440,6 +440,23 @@ Function *llvm::CloneFunction(Function *F, ValueToValueMapTy &VMap,
   return NewF;
 }
 
+/// Record in \p CodeInfo that \p OrigCall is in the new function as
+/// \p NewCall. \p WasIndirect is whether it was an indirect call originally.
+static void recordInlinedCall(ClonedCodeInfo &CodeInfo,
+                              const CallBase &OrigCall, Instruction *NewCall,
+                              bool WasIndirect) {
+  CodeInfo.ContainsCalls = true;
+  if (WasIndirect)
+    CodeInfo.OriginallyIndirectCalls.insert(NewCall);
+  if (OrigCall.hasOperandBundles())
+    CodeInfo.OperandBundleCallSites.push_back(NewCall);
+  if (!CodeInfo.ContainsMemProfMetadata) {
+    CodeInfo.ContainsMemProfMetadata =
+        OrigCall.hasMetadata(LLVMContext::MD_memprof) ||
+        OrigCall.hasMetadata(LLVMContext::MD_callsite);
+  }
+}
+
 namespace {
 /// This is a private class used to implement CloneAndPruneFunctionInto.
 struct PruningFunctionCloner {
@@ -520,8 +537,9 @@ PruningFunctionCloner::cloneInstruction(BasicBlock::const_iterator II) {
 
 /// Return the only successor of the conditional branch or switch \p TI if its
 /// condition is a constant, either directly or as mapped by \p VMap.
-static BasicBlock *getConstantSuccessor(const Instruction &TI,
-                                        const ValueToValueMapTy &VMap) {
+static BasicBlock *
+getConstantSuccessor(const Instruction &TI,
+                     const ValueToValueMapTy *VMap = nullptr) {
   Value *CondV;
   if (const CondBrInst *BI = dyn_cast<CondBrInst>(&TI))
     CondV = BI->getCondition();
@@ -531,8 +549,8 @@ static BasicBlock *getConstantSuccessor(const Instruction &TI,
     return nullptr;
 
   ConstantInt *Cond = dyn_cast<ConstantInt>(CondV);
-  if (!Cond)
-    Cond = dyn_cast_or_null<ConstantInt>(VMap.lookup(CondV));
+  if (!Cond && VMap)
+    Cond = dyn_cast_or_null<ConstantInt>(VMap->lookup(CondV));
   if (!Cond)
     return nullptr;
 
@@ -629,8 +647,7 @@ void PruningFunctionCloner::CloneBlock(
     VMap[OldBBAddr] = BlockAddress::get(NewFunc, NewBB);
   }
 
-  bool hasCalls = false, hasDynamicAllocas = false, hasStaticAllocas = false;
-  bool hasMemProfMetadata = CodeInfo.ContainsMemProfMetadata;
+  bool hasDynamicAllocas = false, hasStaticAllocas = false;
 
   // Keep a cursor pointing at the last place we cloned debug-info records from.
   BasicBlock::const_iterator DbgCursor = StartingInst;
@@ -685,29 +702,18 @@ void PruningFunctionCloner::CloneBlock(
       }
     }
 
-    if (auto *CB = dyn_cast<CallBase>(II); CB && CB->isIndirectCall())
-      CodeInfo.OriginallyIndirectCalls.insert(NewInst);
-
     if (II->hasName())
       NewInst->setName(II->getName() + NameSuffix);
     VMap[&*II] = NewInst; // Add instruction map to value.
-    if (isa<CallInst>(II)) {
-      hasCalls = true;
-      if (!hasMemProfMetadata) {
-        hasMemProfMetadata = II->hasMetadata(LLVMContext::MD_memprof) ||
-                             II->hasMetadata(LLVMContext::MD_callsite);
-      }
-    }
 
     CloneDbgRecordsToHere(NewInst, II);
 
     CodeInfo.OrigVMap[&*II] = NewInst;
     if (auto *CB = dyn_cast<CallBase>(&*II))
-      if (CB->hasOperandBundles())
-        CodeInfo.OperandBundleCallSites.push_back(NewInst);
+      recordInlinedCall(CodeInfo, *CB, NewInst, CB->isIndirectCall());
 
     if (const AllocaInst *AI = dyn_cast<AllocaInst>(NewInst)) {
-      if (isa<ConstantInt>(AI->getArraySize()) && !AI->isUsedWithInAlloca())
+      if (isa<Constant>(AI->getArraySize()) && !AI->isUsedWithInAlloca())
         hasStaticAllocas = true;
       else
         hasDynamicAllocas = true;
@@ -717,7 +723,7 @@ void PruningFunctionCloner::CloneBlock(
   // Finally, clone over the terminator.
   const Instruction *OldTI = BB->getTerminator();
   bool TerminatorDone = false;
-  if (BasicBlock *Dest = getConstantSuccessor(*OldTI, VMap)) {
+  if (BasicBlock *Dest = getConstantSuccessor(*OldTI, &VMap)) {
     // Constant fold to uncond branch!
     auto *NewBI = UncondBrInst::Create(Dest, NewBB);
     NewBI->setDebugLoc(OldTI->getDebugLoc());
@@ -737,17 +743,8 @@ void PruningFunctionCloner::CloneBlock(
     VMap[OldTI] = NewInst; // Add instruction map to value.
 
     CodeInfo.OrigVMap[OldTI] = NewInst;
-    if (auto *CB = dyn_cast<CallBase>(OldTI)) {
-      hasCalls = true;
-      if (CB->isIndirectCall())
-        CodeInfo.OriginallyIndirectCalls.insert(NewInst);
-      if (CB->hasOperandBundles())
-        CodeInfo.OperandBundleCallSites.push_back(NewInst);
-      if (!hasMemProfMetadata) {
-        hasMemProfMetadata = CB->hasMetadata(LLVMContext::MD_memprof) ||
-                             CB->hasMetadata(LLVMContext::MD_callsite);
-      }
-    }
+    if (auto *CB = dyn_cast<CallBase>(OldTI))
+      recordInlinedCall(CodeInfo, *CB, NewInst, CB->isIndirectCall());
 
     // Recursively clone any reachable successor blocks.
     append_range(ToClone, successors(BB->getTerminator()));
@@ -759,16 +756,14 @@ void PruningFunctionCloner::CloneBlock(
     CloneDbgRecordsToHere(NewInst, OldTI->getIterator());
   }
 
-  CodeInfo.ContainsCalls |= hasCalls;
-  CodeInfo.ContainsMemProfMetadata |= hasMemProfMetadata;
   CodeInfo.ContainsDynamicAllocas |= hasDynamicAllocas;
   CodeInfo.ContainsDynamicAllocas |=
       hasStaticAllocas && BB != &BB->getParent()->front();
 }
 
-static void foldPrunedTerminatorsAndMergeBlocks(Function *NewFunc,
-                                                Function::iterator Begin,
-                                                ClonedCodeInfo &CodeInfo) {
+static void foldPrunedTerminatorsAndMergeBlocks(
+    Function *NewFunc, Function::iterator Begin, ClonedCodeInfo &CodeInfo,
+    function_ref<void(BasicBlock *, BasicBlock *)> OnBlockMerged = nullptr) {
   // Simplify conditional branches and switches with a constant operand. We try
   // to prune these out when cloning, but if the simplification required
   // looking through PHI nodes, those are only available after forming the full
@@ -830,6 +825,9 @@ static void foldPrunedTerminatorsAndMergeBlocks(Function *NewFunc,
 
     // Move all the instructions in the succ to the pred.
     I->splice(I->end(), Dest);
+
+    if (OnBlockMerged)
+      OnBlockMerged(Dest, &*I);
 
     // Remove the dest block.
     Dest->eraseFromParent();
@@ -1024,6 +1022,188 @@ void llvm::CloneAndPruneFunctionInto(Function *NewFunc, const Function *OldFunc,
                                      ClonedCodeInfo &CodeInfo) {
   CloneAndPruneIntoFromInst(NewFunc, OldFunc, &OldFunc->front().front(), VMap,
                             ModuleLevelChanges, Returns, NameSuffix, CodeInfo);
+}
+
+/// Compute the blocks reachable from \p Entry, indexed by block number. \p
+/// Visit is called on each reachable block before its successors are
+/// enumerated, and may change the block's terminator.
+static SmallVector<bool>
+visitReachableBlocks(BasicBlock &Entry,
+                     function_ref<void(BasicBlock &)> Visit) {
+  SmallVector<bool> Reachable(Entry.getParent()->getMaxBlockNumber());
+  Reachable[Entry.getNumber()] = true;
+
+  SmallVector<BasicBlock *, 16> Worklist = {&Entry};
+
+  while (!Worklist.empty()) {
+    BasicBlock *BB = Worklist.pop_back_val();
+    Visit(*BB);
+    for (BasicBlock *Succ : successors(BB)) {
+      if (!Reachable[Succ->getNumber()]) {
+        Reachable[Succ->getNumber()] = true;
+        Worklist.push_back(Succ);
+      }
+    }
+  }
+
+  return Reachable;
+}
+
+static void dropCalleeTypeOfDirectCall(CallBase &Call) {
+  if (Call.hasMetadata(LLVMContext::MD_callee_type) && !Call.isIndirectCall())
+    Call.setMetadata(LLVMContext::MD_callee_type, nullptr);
+}
+
+void llvm::moveAndPruneFunctionInto(
+    Function *NewFunc, Function *OldFunc, ArrayRef<Value *> ArgValues,
+    SmallVectorImpl<ReturnInst *> &Returns, ClonedCodeInfo &CodeInfo,
+    function_ref<void(BasicBlock *, BasicBlock *)> OnBlockMerged) {
+  assert(NewFunc != OldFunc && "cannot move a function into itself");
+  assert(!NewFunc->hasFnAttribute(Attribute::StrictFP) &&
+         "strictfp callers require rewriting the inlined instructions");
+
+  const DataLayout &DL = NewFunc->getDataLayout();
+  LLVMContext &Ctx = NewFunc->getContext();
+  BasicBlock *OldEntry = &OldFunc->getEntryBlock();
+
+  // The cloner classifies calls by their original callee, so record the calls
+  // through a value before it is replaced.
+  auto ReplaceUses = [&](Value *Old, Value *New) {
+    if (Old->hasValueHandle())
+      ValueHandleBase::ValueIsRAUWd(Old, New);
+    if (Old->isUsedByMetadata())
+      ValueAsMetadata::handleRAUW(Old, New);
+
+    while (!Old->use_empty()) {
+      Use &U = *Old->use_begin();
+      CallBase *Call = dyn_cast<CallBase>(U.getUser());
+      if (Call && Call->isCallee(&U))
+        CodeInfo.OriginallyIndirectCalls.insert(Call);
+      U.set(New);
+    }
+  };
+
+  // RAUW drops metadata references to a function-local value when the
+  // replacement is local to a different function, so rewrite them directly.
+  SmallVector<DbgVariableRecord *, 4> DbgUsers;
+  for (Argument &Arg : OldFunc->args()) {
+    Value *New = ArgValues[Arg.getArgNo()];
+    DbgUsers.clear();
+    findDbgUsers(&Arg, DbgUsers);
+    for (DbgVariableRecord *DVR : DbgUsers)
+      DVR->replaceVariableLocationOp(&Arg, New, /*AllowEmpty=*/true);
+
+    if (LocalAsMetadata *ArgMD = LocalAsMetadata::getIfExists(&Arg)) {
+      if (MetadataAsValue *ArgMDV = MetadataAsValue::getIfExists(Ctx, ArgMD)) {
+        ArgMDV->replaceAllUsesWith(
+            MetadataAsValue::get(Ctx, ValueAsMetadata::get(New)));
+      }
+    }
+
+    ReplaceUses(&Arg, New);
+  }
+
+  auto RecordCall = [&](CallBase &Call) {
+    recordInlinedCall(CodeInfo, Call, &Call, Call.isIndirectCall());
+    dropCalleeTypeOfDirectCall(Call);
+  };
+
+  auto VisitBlock = [&](BasicBlock &BB) {
+    Instruction *OldTI = BB.getTerminator();
+    for (Instruction &I : make_early_inc_range(
+             make_range(BB.getFirstNonPHIIt(), OldTI->getIterator()))) {
+      if (AllocaInst *AI = dyn_cast<AllocaInst>(&I)) {
+        CodeInfo.ContainsDynamicAllocas |= &BB != OldEntry ||
+                                           !isa<Constant>(AI->getArraySize()) ||
+                                           AI->isUsedWithInAlloca();
+        continue;
+      }
+
+      CallInst *Call = dyn_cast<CallInst>(&I);
+      if (Call && Call->getIntrinsicID() == Intrinsic::fake_use) {
+        I.eraseFromParent();
+        continue;
+      }
+
+      if (Constant *C = ConstantFoldInstruction(&I, DL)) {
+        if (wouldInstructionBeTriviallyDead(&I)) {
+          ReplaceUses(&I, C);
+          CodeInfo.removeOriginallyIndirectCall(&I);
+          I.eraseFromParent();
+          continue;
+        }
+      }
+
+      if (Call)
+        RecordCall(*Call);
+    }
+
+    if (BasicBlock *Dest = getConstantSuccessor(*OldTI)) {
+      UncondBrInst *NewBI = UncondBrInst::Create(Dest, &BB);
+      NewBI->setDebugLoc(OldTI->getDebugLoc());
+      OldTI->eraseFromParent();
+    } else if (CallBase *Call = dyn_cast<CallBase>(OldTI)) {
+      RecordCall(*Call);
+    }
+  };
+
+  SmallVector<bool> Live = visitReachableBlocks(*OldEntry, VisitBlock);
+
+  for (BasicBlock &BB : make_early_inc_range(*OldFunc)) {
+    if (Live[BB.getNumber()])
+      NewFunc->splice(NewFunc->end(), OldFunc, BB.getIterator());
+  }
+
+  // Detach the unreached blocks left behind from the moved blocks. Kill the
+  // location of debug records in the moved blocks that refer to their
+  // values, like the cloner does for unmapped values.
+  for (BasicBlock &BB : *OldFunc) {
+    for (Instruction &I : BB) {
+      CodeInfo.removeOriginallyIndirectCall(&I);
+      if (I.isUsedByMetadata())
+        I.replaceAllUsesWith(PoisonValue::get(I.getType()));
+    }
+  }
+
+  for (BasicBlock &BB : *OldFunc)
+    BB.dropAllReferences();
+
+  Function::iterator Begin = OldEntry->getIterator();
+  for (BasicBlock &BB : make_range(Begin, NewFunc->end())) {
+    PHINode *PN = dyn_cast<PHINode>(BB.begin());
+    if (!PN)
+      continue;
+
+    removePrunedPHIEntries(BB);
+    assert(PN->getNumIncomingValues() != 0 &&
+           "moved block with PHIs has no predecessors left");
+  }
+
+  for (BasicBlock &BB : make_early_inc_range(*OldFunc))
+    BB.eraseFromParent();
+  new UnreachableInst(Ctx, BasicBlock::Create(Ctx, "", OldFunc));
+
+  AttributeList Attrs = dropIncompatibleRetAttrs(NewFunc, OldFunc);
+
+  for (BasicBlock &BB : make_range(Begin, NewFunc->end())) {
+    for (Instruction &I : make_early_inc_range(BB)) {
+      if (Value *V = simplifyInstruction(&I, DL)) {
+        I.replaceAllUsesWith(V);
+        if (isInstructionTriviallyDead(&I)) {
+          CodeInfo.removeOriginallyIndirectCall(&I);
+          I.eraseFromParent();
+        }
+      }
+    }
+  }
+
+  NewFunc->setAttributes(Attrs);
+
+  foldPrunedTerminatorsAndMergeBlocks(NewFunc, Begin, CodeInfo, OnBlockMerged);
+
+  for (BasicBlock &BB : make_range(Begin, NewFunc->end()))
+    if (ReturnInst *RI = dyn_cast<ReturnInst>(BB.getTerminator()))
+      Returns.push_back(RI);
 }
 
 /// Remaps instructions in \p Blocks using the mapping in \p VMap.
