@@ -200,6 +200,12 @@ infrastructure are described first, followed by tool-specific sections.
   Finds calls to `value_or` (and alternative spellings `valueOr`,
   `ValueOr`) on optional types where the return type is expensive to copy.
 
+- New {doc}`performance-unnecessary-const-ref-param
+  <clang-tidy/checks/performance/unnecessary-const-ref-param>` check.
+
+  Flags const reference parameters of cheap to copy types that could be passed
+  by value instead.
+
 - New {doc}`portability-avoid-pragma-comment
   <clang-tidy/checks/portability/avoid-pragma-comment>` check.
 
