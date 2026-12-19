@@ -3417,10 +3417,26 @@ void CodeGenModule::ConstructAttributeList(StringRef Name,
       break;
 
     case ParameterABI::SwiftIndirectResult: {
+      auto PTy = ParamType->getPointeeType();
+      bool HasKnownSize = !PTy->isIncompleteType() && PTy->isConstantSizeType();
+
       // Add 'sret' if we haven't already used it for something, but
       // only if the result is void.
       if (!hasUsedSRet && RetTy->isVoidType()) {
-        Attrs.addStructRetAttr(getTypes().ConvertTypeForMem(ParamType));
+        // The sret type is the in-memory type of the result, and optimizations
+        // may derive facts about the argument's memory from its size. If the
+        // result has no known size, use an opaque type, which has no size.
+        llvm::Type *SRetTy;
+        if (HasKnownSize) {
+          SRetTy = getTypes().ConvertTypeForMem(PTy);
+        } else {
+          auto *Opaque =
+              llvm::StructType::getTypeByName(getLLVMContext(), "swift.opaque");
+          if (!Opaque || !Opaque->isOpaque())
+            Opaque = llvm::StructType::create(getLLVMContext(), "swift.opaque");
+          SRetTy = Opaque;
+        }
+        Attrs.addStructRetAttr(SRetTy);
         hasUsedSRet = true;
       }
 
@@ -3428,8 +3444,7 @@ void CodeGenModule::ConstructAttributeList(StringRef Name,
       Attrs.addAttribute(llvm::Attribute::NoAlias);
 
       // Add 'dereferenceable' and 'alignment'.
-      auto PTy = ParamType->getPointeeType();
-      if (!PTy->isIncompleteType() && PTy->isConstantSizeType()) {
+      if (HasKnownSize) {
         auto info = getContext().getTypeInfoInChars(PTy);
         Attrs.addDereferenceableAttr(info.Width.getQuantity());
         Attrs.addAlignmentAttr(info.Align.getAsAlign());
