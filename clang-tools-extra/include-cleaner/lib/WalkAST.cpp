@@ -530,6 +530,17 @@ public:
   }
 
   bool VisitCastExpr(CastExpr *E) {
+    // Converting to a base class needs the derived class to be complete, e.g.
+    // to pass `*Ptr` to a `Base &` parameter. The derived class may be named
+    // nowhere else, or only through a header that forward-declares it, so
+    // treat the conversion as an implicit use of the derived class.
+    if (E->getCastKind() == CK_DerivedToBase ||
+        E->getCastKind() == CK_UncheckedDerivedToBase) {
+      const Expr *Converted = E->getSubExpr();
+      report(Converted->getExprLoc(), getMemberProvider(Converted->getType()),
+             RefType::Implicit);
+    }
+
     // Handle implicit or explicit casts between Objective-C object pointers
     // aimed towards protocol-qualification (e.g., `ClassName *` to
     // `id<Proto>`), as well as C-pointer-to-ObjC and id-to-ObjC pointer casts.
