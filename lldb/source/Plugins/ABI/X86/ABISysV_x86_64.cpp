@@ -131,17 +131,18 @@ bool ABISysV_x86_64::PrepareTrivialCall(Thread &thread, addr_t sp,
   if (!reg_ctx)
     return false;
 
-  const RegisterInfo *reg_info = nullptr;
+  const RegisterDescriptor *reg_info = nullptr;
 
   if (args.size() > 6) // TODO handle more than 6 arguments
     return false;
 
   for (size_t i = 0; i < args.size(); ++i) {
-    reg_info = reg_ctx->GetRegisterInfo(eRegisterKindGeneric,
-                                        LLDB_REGNUM_GENERIC_ARG1 + i);
+    reg_info = reg_ctx->GetSchemaOrEmpty()->FindByNumber(
+        eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1 + i);
     LLDB_LOGF(log, "About to write arg%" PRIu64 " (0x%" PRIx64 ") into %s",
-              static_cast<uint64_t>(i + 1), args[i], reg_info->name);
-    if (!reg_ctx->WriteRegisterFromUnsigned(reg_info, args[i]))
+              static_cast<uint64_t>(i + 1), args[i], reg_info->name.c_str());
+    if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+            (reg_info ? reg_info->id : RegisterID::Invalid), args[i])))
       return false;
   }
 
@@ -155,10 +156,12 @@ bool ABISysV_x86_64::PrepareTrivialCall(Thread &thread, addr_t sp,
   sp -= 8;
 
   Status error;
-  const RegisterInfo *pc_reg_info =
-      reg_ctx->GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC);
-  const RegisterInfo *sp_reg_info =
-      reg_ctx->GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_SP);
+  const RegisterDescriptor *pc_reg_info =
+      reg_ctx->GetSchemaOrEmpty()->FindByNumber(eRegisterKindGeneric,
+                                                LLDB_REGNUM_GENERIC_PC);
+  const RegisterDescriptor *sp_reg_info =
+      reg_ctx->GetSchemaOrEmpty()->FindByNumber(eRegisterKindGeneric,
+                                                LLDB_REGNUM_GENERIC_SP);
   ProcessSP process_sp(thread.GetProcess());
 
   RegisterValue reg_value;
@@ -175,14 +178,16 @@ bool ABISysV_x86_64::PrepareTrivialCall(Thread &thread, addr_t sp,
 
   LLDB_LOGF(log, "Writing SP: 0x%" PRIx64, (uint64_t)sp);
 
-  if (!reg_ctx->WriteRegisterFromUnsigned(sp_reg_info, sp))
+  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+          (sp_reg_info ? sp_reg_info->id : RegisterID::Invalid), sp)))
     return false;
 
   // %rip is set to the address of the called function.
 
   LLDB_LOGF(log, "Writing IP: 0x%" PRIx64, (uint64_t)func_addr);
 
-  if (!reg_ctx->WriteRegisterFromUnsigned(pc_reg_info, func_addr))
+  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+          (pc_reg_info ? pc_reg_info->id : RegisterID::Invalid), func_addr)))
     return false;
 
   return true;
@@ -190,14 +195,14 @@ bool ABISysV_x86_64::PrepareTrivialCall(Thread &thread, addr_t sp,
 
 static bool ReadIntegerArgument(Scalar &scalar, unsigned int bit_width,
                                 bool is_signed, Thread &thread,
-                                uint32_t *argument_register_ids,
+                                RegisterID *argument_register_ids,
                                 unsigned int &current_argument_register,
                                 addr_t &current_stack_argument) {
   if (bit_width > 64)
     return false; // Scalar can't hold large integer arguments
 
   if (current_argument_register < 6) {
-    scalar = thread.GetRegisterContext()->ReadRegisterAsUnsigned(
+    scalar = thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(
         argument_register_ids[current_argument_register], 0);
     current_argument_register++;
     if (is_signed)
@@ -237,26 +242,32 @@ bool ABISysV_x86_64::GetArgumentValues(Thread &thread,
 
   addr_t current_stack_argument = sp + 8; // jump over return address
 
-  uint32_t argument_register_ids[6];
+  RegisterID argument_register_ids[6];
 
   argument_register_ids[0] =
-      reg_ctx->GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1)
-          ->kinds[eRegisterKindLLDB];
+      reg_ctx->GetSchemaOrEmpty()
+          ->FindByNumber(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1)
+          ->id;
   argument_register_ids[1] =
-      reg_ctx->GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG2)
-          ->kinds[eRegisterKindLLDB];
+      reg_ctx->GetSchemaOrEmpty()
+          ->FindByNumber(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG2)
+          ->id;
   argument_register_ids[2] =
-      reg_ctx->GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG3)
-          ->kinds[eRegisterKindLLDB];
+      reg_ctx->GetSchemaOrEmpty()
+          ->FindByNumber(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG3)
+          ->id;
   argument_register_ids[3] =
-      reg_ctx->GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG4)
-          ->kinds[eRegisterKindLLDB];
+      reg_ctx->GetSchemaOrEmpty()
+          ->FindByNumber(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG4)
+          ->id;
   argument_register_ids[4] =
-      reg_ctx->GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG5)
-          ->kinds[eRegisterKindLLDB];
+      reg_ctx->GetSchemaOrEmpty()
+          ->FindByNumber(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG5)
+          ->id;
   argument_register_ids[5] =
-      reg_ctx->GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG6)
-          ->kinds[eRegisterKindLLDB];
+      reg_ctx->GetSchemaOrEmpty()
+          ->FindByNumber(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG6)
+          ->id;
 
   unsigned int current_argument_register = 0;
 
@@ -312,7 +323,8 @@ Status ABISysV_x86_64::SetReturnValueObject(lldb::StackFrameSP &frame_sp,
   bool set_it_simple = false;
   if (compiler_type.IsIntegerOrEnumerationType(is_signed) ||
       compiler_type.IsPointerType()) {
-    const RegisterInfo *reg_info = reg_ctx->GetRegisterInfoByName("rax", 0);
+    const RegisterDescriptor *reg_info =
+        reg_ctx->GetSchemaOrEmpty()->FindByName("rax", 0);
 
     DataExtractor data;
     Status data_error;
@@ -327,7 +339,9 @@ Status ABISysV_x86_64::SetReturnValueObject(lldb::StackFrameSP &frame_sp,
     if (num_bytes <= 8) {
       uint64_t raw_value = data.GetMaxU64(&offset, num_bytes);
 
-      if (reg_ctx->WriteRegisterFromUnsigned(reg_info, raw_value))
+      if (!llvm::errorToBool(
+              reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+                  (reg_info ? reg_info->id : RegisterID::Invalid), raw_value)))
         set_it_simple = true;
     } else {
       error = Status::FromErrorString(
@@ -342,7 +356,8 @@ Status ABISysV_x86_64::SetReturnValueObject(lldb::StackFrameSP &frame_sp,
       return error;
     }
     if (*bit_width <= 64) {
-      const RegisterInfo *xmm0_info = reg_ctx->GetRegisterInfoByName("xmm0", 0);
+      const RegisterDescriptor *xmm0_info =
+          reg_ctx->GetSchemaOrEmpty()->FindByName("xmm0", 0);
       RegisterValue xmm0_value;
       DataExtractor data;
       Status data_error;
@@ -359,7 +374,8 @@ Status ABISysV_x86_64::SetReturnValueObject(lldb::StackFrameSP &frame_sp,
 
       data.CopyByteOrderedData(0, num_bytes, buffer, 16, byte_order);
       xmm0_value.SetBytes(buffer, 16, byte_order);
-      reg_ctx->WriteRegister(xmm0_info, xmm0_value);
+      llvm::consumeError(reg_ctx->WriteRegister(
+          (xmm0_info ? xmm0_info->id : RegisterID::Invalid), xmm0_value));
       set_it_simple = true;
     } else {
       // FIXME - don't know how to do 80 bit long doubles yet.
@@ -407,8 +423,9 @@ ValueObjectSP ABISysV_x86_64::GetReturnValueObjectSimple(
           llvm::expectedToOptional(return_compiler_type.GetByteSize(&thread));
       if (!byte_size)
         return return_valobj_sp;
-      uint64_t raw_value = thread.GetRegisterContext()->ReadRegisterAsUnsigned(
-          reg_ctx->GetRegisterInfoByName("rax", 0), 0);
+      uint64_t raw_value =
+          thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(
+              (reg_ctx->GetSchemaOrEmpty()->FindByName("rax", 0))->id, 0);
       const bool is_signed = (type_flags & eTypeIsSigned) != 0;
       switch (*byte_size) {
       default:
@@ -453,10 +470,14 @@ ValueObjectSP ABISysV_x86_64::GetReturnValueObjectSimple(
         std::optional<uint64_t> byte_size =
             llvm::expectedToOptional(return_compiler_type.GetByteSize(&thread));
         if (byte_size && *byte_size <= sizeof(long double)) {
-          const RegisterInfo *xmm0_info =
-              reg_ctx->GetRegisterInfoByName("xmm0", 0);
+          const RegisterDescriptor *xmm0_info =
+              reg_ctx->GetSchemaOrEmpty()->FindByName("xmm0", 0);
           RegisterValue xmm0_value;
-          if (reg_ctx->ReadRegister(xmm0_info, xmm0_value)) {
+          if (!llvm::errorToBool(
+                  reg_ctx
+                      ->ReadRegister(
+                          (xmm0_info ? xmm0_info->id : RegisterID::Invalid))
+                      .moveInto(xmm0_value))) {
             DataExtractor data;
             if (xmm0_value.GetData(data)) {
               lldb::offset_t offset = 0;
@@ -480,10 +501,9 @@ ValueObjectSP ABISysV_x86_64::GetReturnValueObjectSimple(
       return_valobj_sp = ValueObjectConstResult::Create(
           thread.GetStackFrameAtIndex(0).get(), value, "");
   } else if (type_flags & eTypeIsPointer) {
-    unsigned rax_id =
-        reg_ctx->GetRegisterInfoByName("rax", 0)->kinds[eRegisterKindLLDB];
+    RegisterID rax_id = reg_ctx->GetSchemaOrEmpty()->FindByName("rax", 0)->id;
     value.GetScalar() =
-        (uint64_t)thread.GetRegisterContext()->ReadRegisterAsUnsigned(rax_id,
+        (uint64_t)thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(rax_id,
                                                                       0);
     value.SetValueType(Value::ValueType::Scalar);
     return_valobj_sp = ValueObjectConstResult::Create(
@@ -492,10 +512,10 @@ ValueObjectSP ABISysV_x86_64::GetReturnValueObjectSimple(
     std::optional<uint64_t> byte_size =
         llvm::expectedToOptional(return_compiler_type.GetByteSize(&thread));
     if (byte_size && *byte_size > 0) {
-      const RegisterInfo *altivec_reg =
-          reg_ctx->GetRegisterInfoByName("xmm0", 0);
+      const RegisterDescriptor *altivec_reg =
+          reg_ctx->GetSchemaOrEmpty()->FindByName("xmm0", 0);
       if (altivec_reg == nullptr)
-        altivec_reg = reg_ctx->GetRegisterInfoByName("mm0", 0);
+        altivec_reg = reg_ctx->GetSchemaOrEmpty()->FindByName("mm0", 0);
 
       if (altivec_reg) {
         if (*byte_size <= altivec_reg->byte_size) {
@@ -505,10 +525,14 @@ ValueObjectSP ABISysV_x86_64::GetReturnValueObjectSimple(
                 new DataBufferHeap(*byte_size, 0));
             const ByteOrder byte_order = process_sp->GetByteOrder();
             RegisterValue reg_value;
-            if (reg_ctx->ReadRegister(altivec_reg, reg_value)) {
+            if (!llvm::errorToBool(
+                    reg_ctx
+                        ->ReadRegister((altivec_reg ? altivec_reg->id
+                                                    : RegisterID::Invalid))
+                        .moveInto(reg_value))) {
               Status error;
               if (reg_value.GetAsMemoryData(
-                      *altivec_reg, heap_data_up->GetBytes(),
+                      altivec_reg->byte_size, heap_data_up->GetBytes(),
                       heap_data_up->GetByteSize(), byte_order, error)) {
                 DataExtractor data(DataBufferSP(heap_data_up.release()),
                                    byte_order,
@@ -521,8 +545,8 @@ ValueObjectSP ABISysV_x86_64::GetReturnValueObjectSimple(
             }
           }
         } else if (*byte_size <= altivec_reg->byte_size * 2) {
-          const RegisterInfo *altivec_reg2 =
-              reg_ctx->GetRegisterInfoByName("xmm1", 0);
+          const RegisterDescriptor *altivec_reg2 =
+              reg_ctx->GetSchemaOrEmpty()->FindByName("xmm1", 0);
           if (altivec_reg2) {
             ProcessSP process_sp(thread.GetProcess());
             if (process_sp) {
@@ -531,15 +555,23 @@ ValueObjectSP ABISysV_x86_64::GetReturnValueObjectSimple(
               const ByteOrder byte_order = process_sp->GetByteOrder();
               RegisterValue reg_value;
               RegisterValue reg_value2;
-              if (reg_ctx->ReadRegister(altivec_reg, reg_value) &&
-                  reg_ctx->ReadRegister(altivec_reg2, reg_value2)) {
+              if (!llvm::errorToBool(
+                      reg_ctx
+                          ->ReadRegister((altivec_reg ? altivec_reg->id
+                                                      : RegisterID::Invalid))
+                          .moveInto(reg_value)) &&
+                  !llvm::errorToBool(
+                      reg_ctx
+                          ->ReadRegister((altivec_reg2 ? altivec_reg2->id
+                                                       : RegisterID::Invalid))
+                          .moveInto(reg_value2))) {
 
                 Status error;
                 if (reg_value.GetAsMemoryData(
-                        *altivec_reg, heap_data_up->GetBytes(),
+                        altivec_reg->byte_size, heap_data_up->GetBytes(),
                         altivec_reg->byte_size, byte_order, error) &&
                     reg_value2.GetAsMemoryData(
-                        *altivec_reg2,
+                        altivec_reg2->byte_size,
                         heap_data_up->GetBytes() + altivec_reg->byte_size,
                         heap_data_up->GetByteSize() - altivec_reg->byte_size,
                         byte_order, error)) {
@@ -646,20 +678,32 @@ ValueObjectSP ABISysV_x86_64::GetReturnValueObjectImpl(
       DataExtractor return_ext(data_sp, byte_order,
                                target->GetArchitecture().GetAddressByteSize());
 
-      const RegisterInfo *rax_info =
-          reg_ctx_sp->GetRegisterInfoByName("rax", 0);
-      const RegisterInfo *rdx_info =
-          reg_ctx_sp->GetRegisterInfoByName("rdx", 0);
-      const RegisterInfo *xmm0_info =
-          reg_ctx_sp->GetRegisterInfoByName("xmm0", 0);
-      const RegisterInfo *xmm1_info =
-          reg_ctx_sp->GetRegisterInfoByName("xmm1", 0);
+      const RegisterDescriptor *rax_info =
+          reg_ctx_sp->GetSchemaOrEmpty()->FindByName("rax", 0);
+      const RegisterDescriptor *rdx_info =
+          reg_ctx_sp->GetSchemaOrEmpty()->FindByName("rdx", 0);
+      const RegisterDescriptor *xmm0_info =
+          reg_ctx_sp->GetSchemaOrEmpty()->FindByName("xmm0", 0);
+      const RegisterDescriptor *xmm1_info =
+          reg_ctx_sp->GetSchemaOrEmpty()->FindByName("xmm1", 0);
 
       RegisterValue rax_value, rdx_value, xmm0_value, xmm1_value;
-      reg_ctx_sp->ReadRegister(rax_info, rax_value);
-      reg_ctx_sp->ReadRegister(rdx_info, rdx_value);
-      reg_ctx_sp->ReadRegister(xmm0_info, xmm0_value);
-      reg_ctx_sp->ReadRegister(xmm1_info, xmm1_value);
+      llvm::consumeError(
+          reg_ctx_sp
+              ->ReadRegister((rax_info ? rax_info->id : RegisterID::Invalid))
+              .moveInto(rax_value));
+      llvm::consumeError(
+          reg_ctx_sp
+              ->ReadRegister((rdx_info ? rdx_info->id : RegisterID::Invalid))
+              .moveInto(rdx_value));
+      llvm::consumeError(
+          reg_ctx_sp
+              ->ReadRegister((xmm0_info ? xmm0_info->id : RegisterID::Invalid))
+              .moveInto(xmm0_value));
+      llvm::consumeError(
+          reg_ctx_sp
+              ->ReadRegister((xmm1_info ? xmm1_info->id : RegisterID::Invalid))
+              .moveInto(xmm1_value));
 
       DataExtractor rax_data, rdx_data, xmm0_data, xmm1_data;
 
@@ -834,10 +878,10 @@ ValueObjectSP ABISysV_x86_64::GetReturnValueObjectImpl(
     // only return the memory return value if we know it is valid.
 
     if (is_memory) {
-      unsigned rax_id =
-          reg_ctx_sp->GetRegisterInfoByName("rax", 0)->kinds[eRegisterKindLLDB];
+      RegisterID rax_id =
+          reg_ctx_sp->GetSchemaOrEmpty()->FindByName("rax", 0)->id;
       lldb::addr_t storage_addr =
-          (uint64_t)thread.GetRegisterContext()->ReadRegisterAsUnsigned(rax_id,
+          (uint64_t)thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(rax_id,
                                                                         0);
       return_valobj_sp = ValueObjectMemory::Create(
           &thread, "", Address(storage_addr), return_compiler_type);

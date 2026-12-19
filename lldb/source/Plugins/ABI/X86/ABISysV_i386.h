@@ -40,7 +40,8 @@ public:
 
   lldb::UnwindPlanSP CreateDefaultUnwindPlan() override;
 
-  bool RegisterIsVolatile(const lldb_private::RegisterDescriptor *reg_info) override {
+  bool RegisterIsVolatile(
+      const lldb_private::RegisterDescriptor *reg_info) override {
     return !RegisterIsCalleeSaved(reg_info);
   }
 

@@ -18,8 +18,8 @@ public:
   static void Terminate();
 
 protected:
-  void AugmentRegisterInfo(
-      std::vector<lldb_private::ParsedRegister> &regs) override;
+  void
+  AugmentRegisterInfo(std::vector<lldb_private::ParsedRegister> &regs) override;
 
   virtual bool Is64Bit() const = 0;
 
