@@ -397,7 +397,7 @@ public:
   void setDebugLoc(const DebugLoc &DL) { this->State.DL = DL; }
 
   /// Get the current instruction's debug location.
-  const DebugLoc &getDebugLoc() { return State.DL; }
+  DebugLoc getDebugLoc() { return State.DL; }
 
   /// Set the PC sections metadata to \p MD for all the next build instructions.
   void setPCSections(MDNode *MD) { State.PCSections = MD; }
