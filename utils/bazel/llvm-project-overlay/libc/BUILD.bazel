@@ -815,6 +815,7 @@ alias(
         "ldexpl",
         "ldexpf128",
         "ldexpf16",
+        "lgammabf16",
         "lgammaf",
         "lgammaf16",
         "llogb",
