@@ -29,4 +29,24 @@ define void @prefetch_write(ptr %ptr) {
   ret void
 }
 
+define void @prefetch_alias_metadata(ptr %ptr) {
+  ; CHECK-LABEL: name: prefetch_alias_metadata
+  ; CHECK: bb.1 (%ir-block.0):
+  ; CHECK-NEXT:   liveins: $vgpr0, $vgpr1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:_(i32) = COPY $vgpr0
+  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:_(i32) = COPY $vgpr1
+  ; CHECK-NEXT:   [[MV:%[0-9]+]]:_(p0) = G_MERGE_VALUES [[COPY]](i32), [[COPY1]](i32)
+  ; CHECK-NEXT:   G_PREFETCH [[MV]](p0), 0, 0, 0 :: (load unknown-size from %ir.ptr, align 1, !alias.scope !0, !noalias !3)
+  ; CHECK-NEXT:   SI_RETURN
+  call void @llvm.prefetch.p0(ptr %ptr, i32 0, i32 0, i32 0), !alias.scope !0, !noalias !3
+  ret void
+}
+
 declare void @llvm.prefetch.p0(ptr, i32, i32, i32)
+
+!0 = !{!1}
+!1 = distinct !{!1, !2, !"a"}
+!2 = distinct !{!2, !"domain"}
+!3 = !{!4}
+!4 = distinct !{!4, !2, !"b"}
