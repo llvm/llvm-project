@@ -1859,6 +1859,42 @@ getUnmaskedDivRemOpcode(Intrinsic::ID ID) {
   }
 }
 
+/// Replace \p WidePhi, if it is a single-scalar header phi of a nested loop
+/// (see vputils::isSingleScalar), and its increment by scalar recipes. The
+/// start must already be scalar.
+static void narrowNestedHeaderPhi(VPWidenPHIRecipe *WidePhi) {
+  if (!vputils::isSingleScalar(WidePhi))
+    return;
+  // The VPPhi reads its incoming values as scalars; a widened start would need
+  // an extract among the phis.
+  auto IsScalar = [](VPValue *V) {
+    auto *Rep = dyn_cast<VPReplicateRecipe>(V);
+    auto *VPI = dyn_cast<VPInstruction>(V);
+    return !V->getDefiningRecipe() || (Rep && Rep->isSingleScalar()) ||
+           (VPI && VPI->doesGenerateSingleScalar());
+  };
+  if (!IsScalar(WidePhi->getOperand(0)))
+    return;
+  auto *WideInc = dyn_cast<VPWidenRecipe>(WidePhi->getOperand(1));
+  if (WideInc ? !WideInc->getUnderlyingValue()
+              : !IsScalar(WidePhi->getOperand(1)))
+    return;
+  auto *Phi = new VPPhi(WidePhi->operands(), {}, WidePhi->getDebugLoc(),
+                        WidePhi->getName());
+  Phi->insertBefore(WidePhi);
+  WidePhi->replaceAllUsesWith(Phi);
+  WidePhi->eraseFromParent();
+  if (!WideInc)
+    return;
+  auto *Inc = VPBuilder::createSingleScalarOp(
+      Instruction::Add, WideInc->operands(), /*Mask=*/nullptr,
+      VPIRFlags(*WideInc), getMetadataOf(WideInc), WideInc->getDebugLoc(),
+      WideInc->getScalarType(), WideInc->getUnderlyingInstr());
+  Inc->insertBefore(WideInc);
+  WideInc->replaceAllUsesWith(Inc);
+  WideInc->eraseFromParent();
+}
+
 static void narrowToSingleScalarRecipes(VPlan &Plan) {
   if (Plan.hasScalarVFOnly())
     return;
@@ -1866,6 +1902,10 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
   for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(
            vp_depth_first_deep(Plan.getEntry()))) {
     for (VPRecipeBase &R : make_early_inc_range(reverse(*VPBB))) {
+      if (auto *WidePhi = dyn_cast<VPWidenPHIRecipe>(&R)) {
+        narrowNestedHeaderPhi(WidePhi);
+        continue;
+      }
       if (!isa<VPWidenRecipe, VPWidenGEPRecipe, VPReplicateRecipe,
                VPWidenIntrinsicRecipe, VPWidenLoadRecipe>(&R))
         continue;

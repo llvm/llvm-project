@@ -491,6 +491,42 @@ bool vputils::isElementwise(const VPValue *V) {
   return Instruction::isUnaryOp(Opcode) || Instruction::isBinaryOp(Opcode);
 }
 
+/// Returns true if \p V is defined outside the loop region \p R.
+static bool isDefinedOutsideRegion(const VPValue *V, const VPRegionBlock *R) {
+  const VPBlockBase *VPB;
+  if (auto *RV = dyn_cast<VPRegionValue>(V))
+    VPB = RV->getDefiningRegion();
+  else if (const VPRecipeBase *DefR = V->getDefiningRecipe())
+    VPB = DefR->getParent();
+  else
+    return true;
+  for (; VPB; VPB = VPB->getParent())
+    if (VPB == R)
+      return false;
+  return true;
+}
+
+/// Returns true if \p Phi is the header phi of a loop nested in the
+/// vector loop region, with a single-scalar start, and a backedge
+/// value add(Phi, Step), with Step single-scalar and defined outside
+/// the nested loop.  Such a phi has the same value in all lanes:
+/// outer-loop legality requires uniform branches in the loop nest, so
+/// all lanes run the same iterations of the nested loop.
+static bool isSingleScalarNestedHeaderPhi(const VPWidenPHIRecipe *Phi) {
+  const VPBasicBlock *VPBB = Phi->getParent();
+  const VPRegionBlock *Region = VPBB ? VPBB->getParent() : nullptr;
+  if (!Region || Region->isReplicator() || Region->getEntry() != VPBB ||
+      Region == VPBB->getPlan()->getVectorLoopRegion() ||
+      Phi->getNumOperands() != 2)
+    return false;
+  VPValue *Step;
+  if (!match(Phi->getOperand(1), m_c_Add(m_Specific(Phi), m_VPValue(Step))))
+    return false;
+  return isDefinedOutsideRegion(Step, Region) &&
+         vputils::isSingleScalar(Step) &&
+         vputils::isSingleScalar(Phi->getOperand(0));
+}
+
 bool vputils::isSingleScalar(const VPValue *VPV) {
   // Live-in, symbolic and canonical-IV region values are single-scalar.
   if (auto *RV = dyn_cast<VPRegionValue>(VPV))
@@ -517,6 +553,8 @@ bool vputils::isSingleScalar(const VPValue *VPV) {
     return preservesUniformity(WidenR->getOpcode()) &&
            all_of(WidenR->operands(), isSingleScalar);
   }
+  if (auto *PhiR = dyn_cast<VPWidenPHIRecipe>(VPV))
+    return isSingleScalarNestedHeaderPhi(PhiR);
   if (auto *VPI = dyn_cast<VPInstruction>(VPV))
     return VPI->doesGenerateSingleScalar() || VPI->isVectorToScalar() ||
            (preservesUniformity(VPI->getOpcode()) &&
