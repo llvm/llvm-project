@@ -7372,16 +7372,26 @@ def no_xcselect : Flag<["--"], "no-xcselect">,
 //===----------------------------------------------------------------------===//
 let Visibility = [ClangOption, FlangOption] in {
 
-def fPIC : Flag<["-"], "fPIC">, Group<f_Group>;
-def fno_PIC : Flag<["-"], "fno-PIC">, Group<f_Group>;
-def fPIE : Flag<["-"], "fPIE">, Group<f_Group>;
-def fno_PIE : Flag<["-"], "fno-PIE">, Group<f_Group>;
-def fpic : Flag<["-"], "fpic">, Group<f_Group>;
-def fno_pic : Flag<["-"], "fno-pic">, Group<f_Group>;
-def fpie : Flag<["-"], "fpie">, Group<f_Group>;
-def fno_pie : Flag<["-"], "fno-pie">, Group<f_Group>;
-def pie : Flag<["-"], "pie">, Group<Link_Group>;
-def no_pie : Flag<["-"], "no-pie">, Group<Link_Group>;
+def fPIC : Flag<["-"], "fPIC">, Group<f_Group>,
+  HelpText<"Generate position-independent code (PIC) (unsupported on Windows x86-64 MSVC)">;
+def fno_PIC : Flag<["-"], "fno-PIC">, Group<f_Group>,
+  HelpText<"Suppress position-independent code (PIC) generation (no effect on Windows x86-64)">;
+def fPIE : Flag<["-"], "fPIE">, Group<f_Group>,
+  HelpText<"Generate position-independent executable (PIE) code (unsupported on Windows x86-64 MSVC)">;
+def fno_PIE : Flag<["-"], "fno-PIE">, Group<f_Group>,
+  HelpText<"Suppress position-independent executable (PIE) code generation (no effect on Windows x86-64)">;
+def fpic : Flag<["-"], "fpic">, Group<f_Group>,
+  HelpText<"Generate position-independent code (PIC) (unsupported on Windows x86-64 MSVC)">;
+def fno_pic : Flag<["-"], "fno-pic">, Group<f_Group>,
+  HelpText<"Suppress position-independent code (PIC) generation (no effect on Windows x86-64)">;
+def fpie : Flag<["-"], "fpie">, Group<f_Group>,
+  HelpText<"Generate position-independent executable (PIE) code (unsupported on Windows x86-64 MSVC)">;
+def fno_pie : Flag<["-"], "fno-pie">, Group<f_Group>,
+  HelpText<"Suppress position-independent executable (PIE) code generation (no effect on Windows x86-64)">;
+def pie : Flag<["-"], "pie">, Group<Link_Group>,
+  HelpText<"Create a position-independent executable (PIE) (unused on Windows x86-64)">;
+def no_pie : Flag<["-"], "no-pie">, Group<Link_Group>,
+  HelpText<"Do not create a position-independent executable (PIE) (unused on Windows x86-64)">;
 
 } // let Vis = [Default, FlangOption]
 
