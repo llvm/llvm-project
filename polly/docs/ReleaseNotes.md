@@ -36,6 +36,11 @@ branch.
   `-polly-isolate-complete-tiles-2nd-level` and
   `-polly-isolate-complete-register-tiles` do the same for the second level
   of tiling and for register tiling.
+- With `-polly-parallel` and an explicit `-polly-num-threads` greater than one,
+  Polly can collapse a perfectly nested prefix of independent, constant-bound
+  loops when the outermost parallel loop has too few iterations to occupy the
+  requested threads. Set `-polly-parallel-force` to let Polly include the
+  innermost loop in the collapse.
 - Polly now distributes the innermost point loop of a tile over its statements
   if this makes the loop of every statement parallel, so that the loop
   vectorizer can vectorize each of them. This mainly affects time-iterated
