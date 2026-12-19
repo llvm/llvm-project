@@ -493,6 +493,20 @@ bool llvm::isLegalToPromote(const CallBase &CB, Function *Callee,
     }
   }
 
+  // If the indirect call has a kcfi operand bundle, only promote to a callee
+  // with matching !kcfi_type metadata so promotion does not bypass the KCFI
+  // check on the direct-call fast path.
+  if (auto Bundle = CB.getOperandBundle(LLVMContext::OB_kcfi)) {
+    MDNode *MD = Callee->getMetadata(LLVMContext::MD_kcfi_type);
+    if (!MD ||
+        mdconst::extract<ConstantInt>(MD->getOperand(0))->getZExtValue() !=
+            cast<ConstantInt>(Bundle->Inputs[0])->getZExtValue()) {
+      if (FailureReason)
+        *FailureReason = "KCFI type mismatch";
+      return false;
+    }
+  }
+
   return true;
 }
 
