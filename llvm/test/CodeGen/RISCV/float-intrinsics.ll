@@ -818,12 +818,7 @@ define float @minnum_f32(float %a, float %b) nounwind {
 ;
 ; RV32I-LABEL: minnum_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call fminf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail fminf
 ;
 ; RV64I-LABEL: minnum_f32:
 ; RV64I:       # %bb.0:
@@ -865,12 +860,7 @@ define float @maxnum_f32(float %a, float %b) nounwind {
 ;
 ; RV32I-LABEL: maxnum_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call fmaxf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail fmaxf
 ;
 ; RV64I-LABEL: maxnum_f32:
 ; RV64I:       # %bb.0:

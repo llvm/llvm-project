@@ -33,11 +33,11 @@ class LLVM_LIBRARY_VISIBILITY WebAssemblyTargetInfo : public TargetInfo {
     RelaxedSIMD,
   } SIMDLevel = NoSIMD;
 
+  bool HasAcquireReleaseAtomics = false;
   bool HasAtomics = false;
   bool HasBulkMemory = false;
   bool HasBulkMemoryOpt = false;
   bool HasCallIndirectOverlong = false;
-  bool HasCooperativeThreading = false;
   bool HasCompactImports = false;
   bool HasExceptionHandling = false;
   bool HasExtendedConst = false;
@@ -49,7 +49,6 @@ class LLVM_LIBRARY_VISIBILITY WebAssemblyTargetInfo : public TargetInfo {
   bool HasMutableGlobals = false;
   bool HasNontrappingFPToInt = false;
   bool HasReferenceTypes = false;
-  bool HasRelaxedAtomics = false;
   bool HasSignExt = false;
   bool HasTailCall = false;
   bool HasWideArithmetic = false;
@@ -86,10 +85,8 @@ public:
       PtrDiffType = SignedLong;
       IntPtrType = SignedLong;
     }
-    if (T.getOS() == llvm::Triple::WASIp3) {
+    if (T.getOS() == llvm::Triple::WASIp3)
       HasLibcallThreadContext = true;
-      HasCooperativeThreading = true;
-    }
   }
 
   StringRef getABI() const override;

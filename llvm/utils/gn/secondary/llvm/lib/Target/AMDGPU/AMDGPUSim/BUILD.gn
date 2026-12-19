@@ -1,0 +1,14 @@
+static_library("AMDGPUSim") {
+  output_name = "LLVMAMDGPUSim"
+  deps = [
+    "//llvm/lib/Support",
+    "//llvm/lib/Target/AMDGPU/MCTargetDesc",
+    "//llvm/lib/Target/AMDGPU/Utils",
+    "//llvm/lib/TargetParser",
+  ]
+  include_dirs = [ ".." ]
+  sources = [
+    "HWModel.cpp",
+    "Simulator.cpp",
+  ]
+}

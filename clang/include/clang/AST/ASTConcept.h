@@ -18,6 +18,7 @@
 #include "clang/AST/NestedNameSpecifierBase.h"
 #include "clang/AST/TemplateBase.h"
 #include "clang/Basic/OptionalUnsigned.h"
+#include "clang/Basic/PartialDiagnostic.h"
 #include "clang/Basic/SourceLocation.h"
 #include "llvm/ADT/FoldingSet.h"
 #include "llvm/ADT/PointerUnion.h"
@@ -40,35 +41,20 @@ struct PrintingPolicy;
 using ConstraintSubstitutionDiagnostic = std::pair<SourceLocation, StringRef>;
 using UnsatisfiedConstraintRecord =
     llvm::PointerUnion<const Expr *, const ConceptReference *,
-                       const ConstraintSubstitutionDiagnostic *>;
+                       const ConstraintSubstitutionDiagnostic *,
+                       const PartialDiagnosticAt *>;
 
 /// The result of a constraint satisfaction check, containing the necessary
 /// information to diagnose an unsatisfied constraint.
-class ConstraintSatisfaction : public llvm::FoldingSetNode {
-  // The template-like entity that 'owns' the constraint checked here (can be a
-  // constrained entity or a concept).
-  const NamedDecl *ConstraintOwner = nullptr;
-  llvm::SmallVector<TemplateArgument, 4> TemplateArgs;
-
+class ConstraintSatisfaction {
 public:
-
-  ConstraintSatisfaction() = default;
-
-  ConstraintSatisfaction(const NamedDecl *ConstraintOwner,
-                         ArrayRef<TemplateArgument> TemplateArgs)
-      : ConstraintOwner(ConstraintOwner), TemplateArgs(TemplateArgs) {}
-
   bool IsSatisfied = false;
   bool ContainsErrors = false;
 
   /// \brief The substituted constraint expr, if the template arguments could be
   /// substituted into them, or a diagnostic if substitution resulted in an
   /// invalid expression.
-  llvm::SmallVector<UnsatisfiedConstraintRecord, 4> Details;
-
-  void Profile(llvm::FoldingSetNodeID &ID, const ASTContext &C) {
-    Profile(ID, C, ConstraintOwner, TemplateArgs);
-  }
+  llvm::SmallVector<UnsatisfiedConstraintRecord, 1> Details;
 
   static void Profile(llvm::FoldingSetNodeID &ID, const ASTContext &C,
                       const NamedDecl *ConstraintOwner,
@@ -76,7 +62,8 @@ public:
 
   bool HasSubstitutionFailure() {
     for (const auto &Detail : Details)
-      if (dyn_cast<const ConstraintSubstitutionDiagnostic *>(Detail))
+      if (isa<const ConstraintSubstitutionDiagnostic *,
+              const PartialDiagnosticAt *>(Detail))
         return true;
     return false;
   }
@@ -86,13 +73,21 @@ public:
 /// necessary information to diagnose an unsatisfied constraint.
 ///
 /// This is safe to store in an AST node, as opposed to ConstraintSatisfaction.
-struct ASTConstraintSatisfaction final :
-    llvm::TrailingObjects<ASTConstraintSatisfaction,
-                          UnsatisfiedConstraintRecord> {
-  std::size_t NumRecords;
+class ASTConstraintSatisfaction final
+    : llvm::TrailingObjects<ASTConstraintSatisfaction,
+                            UnsatisfiedConstraintRecord> {
+  friend TrailingObjects;
+  friend class ASTStmtWriter;
+  friend class ASTStmtReader;
+
+  unsigned NumRecords : 30;
   bool IsSatisfied : 1;
   bool ContainsErrors : 1;
 
+  explicit ASTConstraintSatisfaction(
+      const ConstraintSatisfaction &Satisfaction);
+
+public:
   const UnsatisfiedConstraintRecord *begin() const {
     return getTrailingObjects();
   }
@@ -105,15 +100,17 @@ struct ASTConstraintSatisfaction final :
     return {begin(), end()};
   }
 
-  ASTConstraintSatisfaction(const ASTContext &C,
-                            const ConstraintSatisfaction &Satisfaction);
-  ASTConstraintSatisfaction(const ASTContext &C,
-                            const ASTConstraintSatisfaction &Satisfaction);
+  bool isSatisfied() const { return IsSatisfied; }
 
+  bool containsErrors() const { return ContainsErrors; }
+
+  unsigned record_size() const { return NumRecords; }
+
+  /// Allocate an ASTConstraintSatisfaction in \p C sharing the records in
+  /// \p Satisfaction. All records (including any substitution diagnostics) must
+  /// already be owned by \p C.
   static ASTConstraintSatisfaction *
   Create(const ASTContext &C, const ConstraintSatisfaction &Satisfaction);
-  static ASTConstraintSatisfaction *
-  Rebuild(const ASTContext &C, const ASTConstraintSatisfaction &Satisfaction);
 };
 
 /// A reference to a concept and its template args, as it appears in the code.

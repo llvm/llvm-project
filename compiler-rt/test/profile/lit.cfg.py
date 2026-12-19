@@ -2,6 +2,7 @@
 
 import os
 import re
+import shlex
 
 
 def get_required_attr(config, attr_name):
@@ -50,6 +51,16 @@ config.suffixes = [".c", ".cpp", ".m", ".mm", ".ll", ".test"]
 # What to exclude.
 config.excludes = ["Inputs"]
 
+# Compiler-only GPU tests require a registered backend, independently of HIP
+# runtime and GPU availability.
+registered_targets = lit_config.run_command_cached(
+    shlex.split(config.clang) + ["--print-targets"], allow_failure=True, text=True
+)
+if registered_targets and re.search(
+    r"^\s*(?:amdgpu|amdgcn)\s+-", registered_targets, re.MULTILINE
+):
+    config.available_features.add("amdgpu-registered-target")
+
 # Clang flags.
 target_cflags = [get_required_attr(config, "target_cflags")]
 clang_cflags = target_cflags + extra_link_flags
@@ -83,7 +94,7 @@ def exclude_unsupported_files_for_aix(dirname):
         try:
             data = f.read()
             # rpath is not supported on AIX, exclude all tests with them.
-            if ( "-rpath" in data ):
+            if "-rpath" in data:
                 config.excludes += [filename]
         finally:
             f.close()

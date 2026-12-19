@@ -9,7 +9,6 @@ from lldbsuite.test import lldbutil
 
 
 class StdVariantDataFormatterTestCase(TestBase):
-    TEST_WITH_PDB_DEBUG_INFO = True
     SHARED_BUILD_TESTCASE = False
 
     def do_test(self):
@@ -24,7 +23,7 @@ class StdVariantDataFormatterTestCase(TestBase):
         # Execute the cleanup function during test case tear down.
         self.addTearDownHook(cleanup)
 
-        (self.target, self.process, _, bkpt) = lldbutil.run_to_source_breakpoint(
+        self.target, self.process, _, bkpt = lldbutil.run_to_source_breakpoint(
             self, "// break here", lldb.SBFileSpec("main.cpp", False)
         )
 

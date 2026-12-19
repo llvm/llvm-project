@@ -36,7 +36,6 @@ import github
 import sys
 from textwrap import dedent
 
-
 # This is a tuple of sections of download links. Each section then contains
 # an entry for each line in that section. Each line entry contains:
 # * A unique tag to go in "<!-- <tag>" so we can find it later in the release
@@ -194,8 +193,7 @@ def create_release(repo, release, tag=None, name=None, message=None):
         # assumes that should be how it is laid out on the page. We want GitHub to
         # do the reflowing for us instead.
         download_links = generate_download_links(release)
-        message = dedent(
-            f"""\
+        message = dedent(f"""\
 ## LLVM {release} Release
 
 {download_links}
@@ -229,8 +227,7 @@ $ gh attestation verify --repo llvm/llvm-project <package file name>
 (if you are able to connect to GitHub)
 $ gh attestation verify --repo llvm/llvm-project <package file name> --bundle <package file name>.jsonl
 (using attestation file on disk)
-```"""
-        )
+```""")
 
     prerelease = True if "rc" in release else False
 
@@ -239,8 +236,19 @@ $ gh attestation verify --repo llvm/llvm-project <package file name> --bundle <p
     )
 
 
-def upload_files(repo, release, files):
-    release = repo.get_release("llvmorg-{}".format(release))
+# The repo.get_release function does not work for draft releases, so we need to
+# fetch all the releases and manually search for the one that we want.
+def get_release(repo, release):
+    return next(
+        (r for r in repo.get_releases() if r.tag_name == f"llvmorg-{release}"), False
+    )
+
+
+def upload_files(repo, release_version, files):
+    release = get_release(repo, release_version)
+    if not release:
+        print(f"Error: could not find release {release_version}")
+        sys.exit(1)
     for f in files:
         print("Uploading {}".format(f))
         release.upload_asset(f)
@@ -248,7 +256,10 @@ def upload_files(repo, release, files):
 
 
 def uncomment_download_links(repo, release_version):
-    release = repo.get_release(f"llvmorg-{release_version}")
+    release = get_release(repo, release_version)
+    if not release:
+        print(f"Error: could not find release {release_version}")
+        sys.exit(1)
 
     # At this point any automatic builds have finished and if
     # they succeeded, uploaded files to the release assets.

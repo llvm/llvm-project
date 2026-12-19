@@ -58,15 +58,6 @@ static cl::opt<unsigned, false, MFMAPaddingRatioParser>
                      cl::desc("Fill a percentage of the latency between "
                               "neighboring MFMA with s_nops."));
 
-// This is intended for debugging purposes only.
-static cl::opt<unsigned>
-    NopPadding("amdgpu-snop-padding", cl::init(0), cl::Hidden,
-               cl::desc("Insert a s_nop x before every instruction"));
-
-static cl::opt<bool> EnableWMMAVnopHoisting(
-    "amdgpu-wmma-vnop-hoisting", cl::init(true), cl::Hidden,
-    cl::desc("Hoist WMMA hazard V_NOPs from loops to preheaders"));
-
 //===----------------------------------------------------------------------===//
 // Hazard Recognizer Implementation
 //===----------------------------------------------------------------------===//
@@ -123,7 +114,6 @@ void GCNHazardRecognizer::schedulerReset() {
              << CyclesUntilTRANS << ", VALU=" << CyclesUntilVALU << "\n";
   });
   CurrentCoExecStage = std::nullopt;
-  CoExecWindowStartCycle = 0;
   CyclesUntilTRANS = 0;
   CyclesUntilVALU = 0;
   ActiveCoExecInfo = AMDGPU::CoExecInfo();
@@ -220,8 +210,8 @@ bool GCNHazardRecognizer::hasCoExecWindowModel() const {
       AMDGPU::isGFX1250(ST))
     return true;
 
-  if (ST.hasGFX950Insts() &&
-      AMDGPU::getSchedStrategy(MF.getFunction()) == "coexec")
+  if (ST.hasGFX940Insts() &&
+      AMDGPU::getSchedStrategy(ST.getCLOpts(), MF.getFunction()) == "coexec")
     return true;
 
   return false;
@@ -279,7 +269,8 @@ void GCNHazardRecognizer::updateTRANSState(const MachineInstr &MI) {
 void GCNHazardRecognizer::updateMultiCycleVALUState(const MachineInstr &MI) {
   if (!hasCoExecWindowModel())
     return;
-  // Multi-cycle VALU (CVT, etc.) blocks subsequent VALU for repeat rate cycles.
+  // Multi-cycle VALU (CVT, etc.) blocks subsequent VALU for BlockingCycles
+  // cycles.
   if (!SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/true))
     return;
 
@@ -288,13 +279,14 @@ void GCNHazardRecognizer::updateMultiCycleVALUState(const MachineInstr &MI) {
       SIInstrInfo::isMFMA(MI) || SIInstrInfo::isTRANS(MI))
     return;
 
-  unsigned RepeatRate = TII.getRepeatRate(MI);
-  if (RepeatRate > 1) {
+  unsigned BlockingCycles = TII.getBlockingCycles(MI);
+  if (BlockingCycles > 1) {
     // bumpCycle's AdvanceCycle decrements once before the next pick's
     // hazard check (same convention as CyclesUntilTRANS), so to expose
-    // RepeatRate-1 cycles of shadow we must seed with RepeatRate.
-    CyclesUntilVALU = RepeatRate;
-    LLVM_DEBUG(dbgs() << "    Multi-cycle VALU: repeat=" << RepeatRate
+    // BlockingCycles-1 cycles of shadow we must seed with BlockingCycles.
+    CyclesUntilVALU = BlockingCycles;
+    LLVM_DEBUG(dbgs() << "    Multi-cycle VALU: BlockingCycles="
+                      << BlockingCycles
                       << ", CyclesUntilVALU=" << CyclesUntilVALU << "\n");
   }
 }
@@ -315,7 +307,7 @@ unsigned GCNHazardRecognizer::checkTRANSHazard(const MachineInstr &MI) const {
 
   if (SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/true) &&
       !SIInstrInfo::isWMMA(MI) && !SIInstrInfo::isSWMMAC(MI) &&
-      TII.getRepeatRate(MI) > 1)
+      TII.getBlockingCycles(MI) > 1)
     return CyclesUntilTRANS;
 
   return 0;
@@ -327,7 +319,7 @@ GCNHazardRecognizer::checkMultiCycleVALUHazard(const MachineInstr &MI) const {
     return 0;
 
   // Multi-cycle VALU blocks anything on the VALU pipe - VALU, WMMA, SWMMAC,
-  // and TRANS - for RepeatRate-1 cycles. Only off-pipe instructions (MEM,
+  // and TRANS - for BlockingCycles-1 cycles. Only off-pipe instructions (MEM,
   // SALU, control) can fill the shadow.
   if (!SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/true) &&
       !SIInstrInfo::isWMMA(MI) && !SIInstrInfo::isSWMMAC(MI) &&
@@ -389,8 +381,7 @@ GCNHazardRecognizer::checkMultiShadowHazard(const MachineInstr &MI) const {
   if (!CyclesUntilTRANS)
     return 0;
 
-  if (!SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/true) ||
-      SIInstrInfo::isLDSDMA(MI))
+  if (!SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/false))
     return 0;
 
   // We have a VALU instruction that is under both a TRANS and WMMA shadow.
@@ -451,17 +442,6 @@ static bool isDivFMas(unsigned Opcode) {
 
 static bool isSGetReg(unsigned Opcode) {
   return Opcode == AMDGPU::S_GETREG_B32 || Opcode == AMDGPU::S_GETREG_B32_const;
-}
-
-static bool isSSetReg(unsigned Opcode) {
-  switch (Opcode) {
-  case AMDGPU::S_SETREG_B32:
-  case AMDGPU::S_SETREG_B32_mode:
-  case AMDGPU::S_SETREG_IMM32_B32:
-  case AMDGPU::S_SETREG_IMM32_B32_mode:
-    return true;
-  }
-  return false;
 }
 
 static bool isRWLane(unsigned Opcode) {
@@ -599,7 +579,7 @@ GCNHazardRecognizer::getHazardType(SUnit *SU, int Stalls) {
   if (isRWLane(MI->getOpcode()) && checkRWLaneHazards(MI) > 0)
     return HazardType;
 
-  if ((SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/true) ||
+  if ((SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/false) ||
        SIInstrInfo::isVMEM(*MI) || SIInstrInfo::isDS(*MI) ||
        SIInstrInfo::isEXP(*MI)) &&
       checkMAIVALUHazards(MI) > 0)
@@ -608,7 +588,7 @@ GCNHazardRecognizer::getHazardType(SUnit *SU, int Stalls) {
   if (isSGetReg(MI->getOpcode()) && checkGetRegHazards(MI) > 0)
     return HazardType;
 
-  if (isSSetReg(MI->getOpcode()) && checkSetRegHazards(MI) > 0)
+  if (SIInstrInfo::isSSetReg(MI->getOpcode()) && checkSetRegHazards(MI) > 0)
     return HazardType;
 
   if (isRFE(MI->getOpcode()) && checkRFEHazards(MI) > 0)
@@ -706,7 +686,7 @@ unsigned GCNHazardRecognizer::PreEmitNoops(MachineInstr *MI) {
   unsigned W = PreEmitNoopsCommon(MI);
   fixHazards(MI);
   CurrCycleInstr = nullptr;
-  return std::max(W, NopPadding.getValue());
+  return std::max(W, ST.getCLOpts().snop_padding);
 }
 
 unsigned GCNHazardRecognizer::getHazardWaitStates(MachineInstr *MI) const {
@@ -758,7 +738,7 @@ unsigned GCNHazardRecognizer::PreEmitNoopsCommon(MachineInstr *MI) const {
   if (isRWLane(MI->getOpcode()))
     WaitStates = std::max(WaitStates, checkRWLaneHazards(MI));
 
-  if (SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/true) ||
+  if (SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/false) ||
       SIInstrInfo::isVMEM(*MI) || SIInstrInfo::isDS(*MI) ||
       SIInstrInfo::isEXP(*MI))
     WaitStates = std::max(WaitStates, checkMAIVALUHazards(MI));
@@ -769,7 +749,7 @@ unsigned GCNHazardRecognizer::PreEmitNoopsCommon(MachineInstr *MI) const {
   if (isSGetReg(MI->getOpcode()))
     return std::max(WaitStates, checkGetRegHazards(MI));
 
-  if (isSSetReg(MI->getOpcode()))
+  if (SIInstrInfo::isSSetReg(MI->getOpcode()))
     return std::max(WaitStates, checkSetRegHazards(MI));
 
   if (isRFE(MI->getOpcode()))
@@ -885,7 +865,7 @@ hasHazard(StateT InitialState,
           MachineBasicBlock::const_reverse_instr_iterator InitialI) {
   struct StateMapKey {
     SmallVectorImpl<StateT> *States;
-    unsigned Idx;
+    size_t Idx;
     static bool isEqual(const StateMapKey &LHS, const StateMapKey &RHS) {
       return LHS.States == RHS.States && LHS.Idx == RHS.Idx;
     }
@@ -905,14 +885,14 @@ hasHazard(StateT InitialState,
     }
   };
 
-  SmallDenseMap<StateMapKey, unsigned, 8, StateMapKeyTraits> StateMap;
+  SmallDenseMap<StateMapKey, size_t, 8, StateMapKeyTraits> StateMap;
   SmallVector<StateT, 8> States;
 
   MachineBasicBlock::const_reverse_instr_iterator I = InitialI;
   const MachineBasicBlock *MBB = InitialMBB;
   StateT State = InitialState;
 
-  SmallSetVector<std::pair<const MachineBasicBlock *, unsigned>, 16> Worklist;
+  SmallSetVector<std::pair<const MachineBasicBlock *, size_t>, 16> Worklist;
   unsigned WorkIdx = 0;
   for (;;) {
     bool Expired = false;
@@ -936,7 +916,7 @@ hasHazard(StateT InitialState,
     }
 
     if (!Expired) {
-      unsigned StateIdx = States.size();
+      size_t StateIdx = States.size();
       StateMapKey Key = {&States, StateIdx};
       auto Insertion = StateMap.insert_as(std::pair(Key, StateIdx), State);
       if (Insertion.second) {
@@ -951,7 +931,7 @@ hasHazard(StateT InitialState,
     if (WorkIdx == Worklist.size())
       break;
 
-    unsigned StateIdx;
+    size_t StateIdx;
     std::tie(MBB, StateIdx) = Worklist[WorkIdx++];
     State = States[StateIdx];
     I = MBB->instr_rbegin();
@@ -981,22 +961,27 @@ static unsigned countUnexecutedTerminators(const MachineBasicBlock &Pred,
 
 // Wait states \p MI adds to a distance. Inline asm may be empty, so it adds
 // none, which is the worst case.
-static unsigned getCountedWaitStates(const MachineInstr &MI) {
-  return MI.isInlineAsm() ? 0 : SIInstrInfo::getNumWaitStates(MI);
+static unsigned
+getCountedWaitStates(const MachineInstr &MI,
+                     GCNHazardRecognizer::GetNumWaitStatesFn GetNumWaitStates) {
+  return MI.isInlineAsm() ? 0 : GetNumWaitStates(MI);
 }
 
 namespace {
 
-// Answers GCNHazardRecognizer::getMaxWindowDeficit, which documents the result,
-// by walking the CFG backwards from the instruction being checked. That needs
-// the instruction in its final place, so hazard recognizer mode only. Each
-// object answers one query.
+// Answers GCNHazardRecognizer::getMax*WindowDeficit, which documents the
+// result, by walking the CFG backwards from the instruction being checked,
+// counting distances with GetNumWaitStates. That needs the instruction in its
+// final place, so hazard recognizer mode only. Each object answers one query.
 class WindowDeficitSearch {
 public:
   WindowDeficitSearch(
       function_ref<std::optional<int>(const MachineInstr &)> WindowFor,
-      int MaxWindow)
-      : WindowFor(WindowFor), MaxWindow(MaxWindow) {}
+      int MaxWindow,
+      GCNHazardRecognizer::GetNumWaitStatesFn GetNumWaitStates =
+          SIInstrInfo::getNumWaitStates)
+      : WindowFor(WindowFor), GetNumWaitStates(GetNumWaitStates),
+        MaxWindow(MaxWindow) {}
 
   int run(const MachineInstr &MI);
 
@@ -1016,6 +1001,7 @@ private:
   void scan(Arrival A);
 
   const function_ref<std::optional<int>(const MachineInstr &)> WindowFor;
+  const GCNHazardRecognizer::GetNumWaitStatesFn GetNumWaitStates;
   const int MaxWindow;
   int Deficit = 0;
   // Pending[D] holds the arrivals at distance D, and Best the smallest distance
@@ -1067,7 +1053,7 @@ void WindowDeficitSearch::scan(Arrival A) {
       Deficit = std::max(Deficit, *Window - Distance);
     }
 
-    Distance += getCountedWaitStates(*I);
+    Distance += getCountedWaitStates(*I, GetNumWaitStates);
 
     if (Distance >= MaxWindow)
       return;
@@ -1081,7 +1067,7 @@ void WindowDeficitSearch::scan(Arrival A) {
     int Executed = 0;
     for (; Start != End && Start->isTerminator(); ++Start) {
       assert(!WindowFor(*Start) && "terminators must not ask for a window");
-      Executed += getCountedWaitStates(*Start);
+      Executed += getCountedWaitStates(*Start, GetNumWaitStates);
     }
 
     arrive(Pred, Start, Distance + Executed);
@@ -1119,6 +1105,9 @@ getWaitStatesSince(GCNHazardRecognizer::IsHazardFn IsHazard,
   for (auto E = MBB->instr_rend(); I != E; ++I) {
     // Don't add WaitStates for parent BUNDLE instructions.
     if (I->isBundle())
+      continue;
+
+    if (I->isMetaInstruction())
       continue;
 
     if (IsHazard(*I))
@@ -1175,7 +1164,8 @@ int GCNHazardRecognizer::getMaxWindowDeficit(int MaxWindow,
       }
     }
 
-    Distance += MI ? getCountedWaitStates(*MI) : 1;
+    Distance +=
+        MI ? getCountedWaitStates(*MI, SIInstrInfo::getNumWaitStates) : 1;
 
     if (Distance >= MaxWindow)
       break;
@@ -1215,33 +1205,36 @@ int GCNHazardRecognizer::getWaitStatesSince(IsHazardFn IsHazard,
   return getWaitStatesSince(IsHazard, Limit, SIInstrInfo::getNumWaitStates);
 }
 
-int GCNHazardRecognizer::getWaitStatesSinceVALU(IsHazardFn IsHazard,
-                                                int Limit) const {
+int GCNHazardRecognizer::getMaxVALUWindowDeficit(int MaxWindow,
+                                                 WindowForFn WindowFor) const {
   if (isHazardRecognizerMode()) {
     auto GetVALUWaitStates = [](const MachineInstr &MI) -> unsigned {
       return SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/true) ? 1 : 0;
     };
-    return getWaitStatesSince(IsHazard, Limit, GetVALUWaitStates);
+    return WindowDeficitSearch(WindowFor, MaxWindow, GetVALUWaitStates)
+        .run(*CurrCycleInstr);
   }
 
-  // EmittedVALUInstrs is capped at MaxVALULookAhead, so a Limit beyond that
+  // EmittedVALUInstrs is capped at MaxVALULookAhead, so a MaxWindow beyond that
   // window could miss a hazard. Keep the cap in sync with the wait-state
   // tables.
-  assert(Limit <= (int)MaxVALULookAhead &&
-         "Limit exceeds the EmittedVALUInstrs lookahead window");
+  assert(MaxWindow <= static_cast<int>(MaxVALULookAhead) &&
+         "MaxWindow exceeds the EmittedVALUInstrs lookahead window");
   int WaitStates = 0;
   for (MachineInstr *MI : EmittedVALUInstrs) {
     if (MI) {
-      if (IsHazard(*MI))
-        return WaitStates;
+      if (std::optional<int> Window = WindowFor(*MI)) {
+        assert(*Window >= 0 && *Window <= MaxWindow && "window out of bounds");
+        return *Window - WaitStates;
+      }
     }
 
     ++WaitStates;
 
-    if (WaitStates >= Limit)
+    if (WaitStates >= MaxWindow)
       break;
   }
-  return std::numeric_limits<int>::max();
+  return 0;
 }
 
 int GCNHazardRecognizer::getWaitStatesSinceDef(unsigned Reg,
@@ -1259,7 +1252,7 @@ int GCNHazardRecognizer::getWaitStatesSinceDef(unsigned Reg,
 int GCNHazardRecognizer::getWaitStatesSinceSetReg(IsHazardFn IsHazard,
                                                   int Limit) const {
   auto IsHazardFn = [IsHazard](const MachineInstr &MI) {
-    return isSSetReg(MI.getOpcode()) && IsHazard(MI);
+    return SIInstrInfo::isSSetReg(MI.getOpcode()) && IsHazard(MI);
   };
 
   return getWaitStatesSince(IsHazardFn, Limit);
@@ -1357,7 +1350,7 @@ int GCNHazardRecognizer::checkSMRDHazards(MachineInstr *SMRD) const {
   // SGPR was written by a VALU instruction.
   int SmrdSgprWaitStates = 4;
   auto IsHazardDefFn = [this](const MachineInstr &MI) {
-    return TII.isVALU(MI, /*AllowLDSDMA=*/true);
+    return TII.isVALU(MI, /*AllowLDSDMA=*/false);
   };
   auto IsBufferHazardDefFn = [this](const MachineInstr &MI) {
     return TII.isSALU(MI);
@@ -1402,7 +1395,7 @@ int GCNHazardRecognizer::checkVMEMHazards(MachineInstr *VMEM) const {
   // SGPR was written by a VALU Instruction.
   const int VmemSgprWaitStates = 5;
   auto IsHazardDefFn = [this](const MachineInstr &MI) {
-    return TII.isVALU(MI, /*AllowLDSDMA=*/true);
+    return TII.isVALU(MI, /*AllowLDSDMA=*/false);
   };
   for (const MachineOperand &Use : VMEM->uses()) {
     if (!Use.isReg() || TRI.isVectorRegister(MF.getRegInfo(), Use.getReg()))
@@ -1425,7 +1418,7 @@ int GCNHazardRecognizer::checkDPPHazards(MachineInstr *DPP) const {
   int DppExecWaitStates = 5;
   int WaitStatesNeeded = 0;
   auto IsHazardDefFn = [TII](const MachineInstr &MI) {
-    return TII->isVALU(MI, /*AllowLDSDMA=*/true);
+    return TII->isVALU(MI, /*AllowLDSDMA=*/false);
   };
 
   for (const MachineOperand &Use : DPP->uses()) {
@@ -1454,7 +1447,7 @@ int GCNHazardRecognizer::checkDivFMasHazards(MachineInstr *DivFMas) const {
   // instruction.
   const int DivFMasWaitStates = 4;
   auto IsHazardDefFn = [TII](const MachineInstr &MI) {
-    return TII->isVALU(MI, /*AllowLDSDMA=*/true);
+    return TII->isVALU(MI, /*AllowLDSDMA=*/false);
   };
   int WaitStatesNeeded = getWaitStatesSinceDef(AMDGPU::VCC, IsHazardDefFn,
                                                DivFMasWaitStates);
@@ -1759,7 +1752,7 @@ int GCNHazardRecognizer::checkVALUHazards(MachineInstr *VALU) const {
     const MachineRegisterInfo &MRI = MF.getRegInfo();
     Register UseReg;
     auto IsVALUDefSGPRFn = [&UseReg, TRI](const MachineInstr &MI) {
-      if (!SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/true))
+      if (!SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/false))
         return false;
       return MI.modifiesRegister(UseReg, TRI);
     };
@@ -1898,7 +1891,7 @@ int GCNHazardRecognizer::checkRWLaneHazards(MachineInstr *RWLane) const {
 
   Register LaneSelectReg = LaneSelectOp->getReg();
   auto IsHazardFn = [TII](const MachineInstr &MI) {
-    return TII->isVALU(MI, /*AllowLDSDMA=*/true);
+    return TII->isVALU(MI, /*AllowLDSDMA=*/false);
   };
 
   const int RWLaneWaitStates = 4;
@@ -1950,6 +1943,7 @@ void GCNHazardRecognizer::fixHazards(MachineInstr *MI) {
   }
   fixVALUPartialForwardingHazard(MI);
   fixVALUTransUseHazard(MI);
+  fixReturnToEpilogVALUHazards(MI);
   fixVALUTransCoexecutionHazards(MI);
   fixWMMAHazards(MI); // fall-through if co-execution is enabled.
   fixWMMACoexecutionHazards(MI);
@@ -1962,12 +1956,18 @@ void GCNHazardRecognizer::fixHazards(MachineInstr *MI) {
     fixGetRegWaitIdle(MI);
   if (ST.hasDsAtomicAsyncBarrierArriveB64PipeBug())
     fixDsAtomicAsyncBarrierArriveB64(MI);
+  if (ST.hasBarrierJoinCompletionBug())
+    fixBarrierJoinCompletion(MI);
   if (ST.hasScratchBaseForwardingHazard())
     fixScratchBaseForwardingHazard(MI);
   if (ST.setRegModeNeedsVNOPs())
     fixSetRegMode(MI);
   if (ST.hasNeedsTDMDrain())
     fixTDM(MI);
+  if (ST.hasTransF16ToPartialVGPRWriteHazard())
+    fixTransF16ToPartialVGPRWriteHazard(MI);
+  if (ST.hasTDMContextSaveHazard())
+    fixTDMContextSaveHazard(MI);
 }
 
 static bool isVCmpXWritesExec(const SIInstrInfo &TII, const SIRegisterInfo &TRI,
@@ -2044,7 +2044,8 @@ bool GCNHazardRecognizer::fixVMEMtoScalarWriteHazards(MachineInstr *MI) {
            (MI.getOpcode() == AMDGPU::S_WAITCNT &&
             !MI.getOperand(0).getImm()) ||
            (MI.getOpcode() == AMDGPU::S_WAITCNT_DEPCTR &&
-            AMDGPU::DepCtr::decodeFieldVmVsrc(MI.getOperand(0).getImm()) == 0);
+            AMDGPU::DepCtr::decodeFieldVmVsrc(
+                static_cast<unsigned>(MI.getOperand(0).getImm())) == 0);
   };
 
   if (::getWaitStatesSince(IsHazardFn, MI, IsExpiredFn) ==
@@ -2063,7 +2064,7 @@ bool GCNHazardRecognizer::fixSMEMtoVectorWriteHazards(MachineInstr *MI) {
     return false;
   assert(!ST.hasExtendedWaitCounts());
 
-  if (!SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/true))
+  if (!SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/false))
     return false;
 
   AMDGPU::OpName SDSTName;
@@ -2114,7 +2115,8 @@ bool GCNHazardRecognizer::fixSMEMtoVectorWriteHazards(MachineInstr *MI) {
                (MI.getOperand(0).getReg() == AMDGPU::SGPR_NULL);
       case AMDGPU::S_WAITCNT: {
         const int64_t Imm = MI.getOperand(0).getImm();
-        AMDGPU::Waitcnt Decoded = AMDGPU::decodeWaitcnt(IV, Imm);
+        AMDGPU::Waitcnt Decoded =
+            AMDGPU::decodeWaitcnt(IV, static_cast<unsigned>(Imm));
         // DsCnt corresponds to LGKMCnt here.
         return Decoded.get(AMDGPU::DS_CNT) == 0;
       }
@@ -2153,7 +2155,7 @@ bool GCNHazardRecognizer::fixVcmpxExecWARHazard(MachineInstr *MI) {
     return false;
   assert(!ST.hasExtendedWaitCounts());
 
-  if (!SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/true))
+  if (!SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/false))
     return false;
 
   const SIRegisterInfo *TRI = ST.getRegisterInfo();
@@ -2168,7 +2170,7 @@ bool GCNHazardRecognizer::fixVcmpxExecWARHazard(MachineInstr *MI) {
 
   const SIInstrInfo *TII = ST.getInstrInfo();
   auto IsExpiredFn = [TII, TRI](const MachineInstr &MI, int) {
-    if (SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/true)) {
+    if (SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/false)) {
       if (TII->getNamedOperand(MI, AMDGPU::OpName::sdst))
         return true;
       for (auto MO : MI.implicit_operands())
@@ -2176,7 +2178,8 @@ bool GCNHazardRecognizer::fixVcmpxExecWARHazard(MachineInstr *MI) {
           return true;
     }
     if (MI.getOpcode() == AMDGPU::S_WAITCNT_DEPCTR &&
-        AMDGPU::DepCtr::decodeFieldSaSdst(MI.getOperand(0).getImm()) == 0)
+        AMDGPU::DepCtr::decodeFieldSaSdst(
+            static_cast<unsigned>(MI.getOperand(0).getImm())) == 0)
       return true;
     return false;
   };
@@ -2338,7 +2341,8 @@ bool GCNHazardRecognizer::fixLdsDirectVMEMHazard(MachineInstr *MI) {
            SIInstrInfo::isEXP(I) ||
            (I.getOpcode() == AMDGPU::S_WAITCNT && !I.getOperand(0).getImm()) ||
            (I.getOpcode() == AMDGPU::S_WAITCNT_DEPCTR &&
-            AMDGPU::DepCtr::decodeFieldVmVsrc(I.getOperand(0).getImm()) == 0) ||
+            AMDGPU::DepCtr::decodeFieldVmVsrc(
+                static_cast<unsigned>(I.getOperand(0).getImm())) == 0) ||
            (LdsdirCanWait && SIInstrInfo::isLDSDIR(I) &&
             !TII.getNamedOperand(I, AMDGPU::OpName::waitvsrc)->getImm());
   };
@@ -2363,7 +2367,7 @@ bool GCNHazardRecognizer::fixVALUPartialForwardingHazard(MachineInstr *MI) {
     return false;
   assert(!ST.hasExtendedWaitCounts());
 
-  if (!ST.isWave64() || !SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/true))
+  if (!ST.isWave64() || !SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/false))
     return false;
 
   SmallSetVector<Register, 4> SrcVGPRs;
@@ -2406,7 +2410,7 @@ bool GCNHazardRecognizer::fixVALUPartialForwardingHazard(MachineInstr *MI) {
       hash_code H = hash_combine(State.ExecPos, State.VALUs);
       for (const auto &[Reg, Pos] : State.DefPos)
         H = hash_combine(H, Reg, Pos);
-      return H;
+      return static_cast<unsigned>(H);
     }
     static bool isEqual(const StateType &LHS, const StateType &RHS) {
       return LHS.DefPos == RHS.DefPos && LHS.ExecPos == RHS.ExecPos &&
@@ -2426,12 +2430,13 @@ bool GCNHazardRecognizer::fixVALUPartialForwardingHazard(MachineInstr *MI) {
     if (SIInstrInfo::isVMEM(I) || SIInstrInfo::isDS(I) ||
         SIInstrInfo::isEXP(I) ||
         (I.getOpcode() == AMDGPU::S_WAITCNT_DEPCTR &&
-         AMDGPU::DepCtr::decodeFieldVaVdst(I.getOperand(0).getImm()) == 0))
+         AMDGPU::DepCtr::decodeFieldVaVdst(
+             static_cast<unsigned>(I.getOperand(0).getImm())) == 0))
       return HazardExpired;
 
     // Track registers writes
     bool Changed = false;
-    if (SIInstrInfo::isVALU(I, /*AllowLDSDMA=*/true)) {
+    if (SIInstrInfo::isVALU(I, /*AllowLDSDMA=*/false)) {
       for (Register Src : SrcVGPRs) {
         if (!State.DefPos.count(Src) && I.modifiesRegister(Src, &TRI)) {
           State.DefPos[Src] = State.VALUs;
@@ -2502,7 +2507,7 @@ bool GCNHazardRecognizer::fixVALUPartialForwardingHazard(MachineInstr *MI) {
     return HazardFound;
   };
   auto UpdateStateFn = [](StateType &State, const MachineInstr &MI) {
-    if (SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/true))
+    if (SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/false))
       State.VALUs += 1;
   };
 
@@ -2522,7 +2527,7 @@ bool GCNHazardRecognizer::fixVALUTransUseHazard(MachineInstr *MI) {
     return false;
   assert(!ST.hasExtendedWaitCounts());
 
-  if (!SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/true))
+  if (!SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/false))
     return false;
 
   SmallSet<Register, 4> SrcVGPRs;
@@ -2550,7 +2555,7 @@ bool GCNHazardRecognizer::fixVALUTransUseHazard(MachineInstr *MI) {
     int TRANS = 0;
 
     static unsigned getHashValue(const StateType &State) {
-      return hash_combine(State.VALUs, State.TRANS);
+      return static_cast<unsigned>(hash_combine(State.VALUs, State.TRANS));
     }
     static bool isEqual(const StateType &LHS, const StateType &RHS) {
       return LHS.VALUs == RHS.VALUs && LHS.TRANS == RHS.TRANS;
@@ -2569,7 +2574,8 @@ bool GCNHazardRecognizer::fixVALUTransUseHazard(MachineInstr *MI) {
     if (SIInstrInfo::isVMEM(I) || SIInstrInfo::isDS(I) ||
         SIInstrInfo::isEXP(I) ||
         (I.getOpcode() == AMDGPU::S_WAITCNT_DEPCTR &&
-         AMDGPU::DepCtr::decodeFieldVaVdst(I.getOperand(0).getImm()) == 0))
+         AMDGPU::DepCtr::decodeFieldVaVdst(
+             static_cast<unsigned>(I.getOperand(0).getImm())) == 0))
       return HazardExpired;
 
     // Track registers writes
@@ -2584,7 +2590,7 @@ bool GCNHazardRecognizer::fixVALUTransUseHazard(MachineInstr *MI) {
     return NoHazardFound;
   };
   auto UpdateStateFn = [](StateType &State, const MachineInstr &MI) {
-    if (SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/true))
+    if (SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/false))
       State.VALUs += 1;
     if (SIInstrInfo::isTRANS(MI))
       State.TRANS += 1;
@@ -2600,6 +2606,44 @@ bool GCNHazardRecognizer::fixVALUTransUseHazard(MachineInstr *MI) {
           TII.get(AMDGPU::S_WAITCNT_DEPCTR))
       .addImm(AMDGPU::DepCtr::encodeFieldVaVdst(0, ST));
 
+  return true;
+}
+
+// The shader part after SI_RETURN_TO_EPILOG is compiled separately and assumes
+// no VALU writes are outstanding.
+bool GCNHazardRecognizer::fixReturnToEpilogVALUHazards(MachineInstr *MI) {
+  if (MI->getOpcode() != AMDGPU::SI_RETURN_TO_EPILOG)
+    return false;
+
+  if (!ST.hasVALUTransUseHazard() && !ST.hasVALUPartialForwardingHazard())
+    return false;
+
+  // va_vdst only tracks VGPR writes.
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  auto IsHazardFn = [this, &MRI](const MachineInstr &I) {
+    if (!SIInstrInfo::isVALU(I, /*AllowLDSDMA=*/false))
+      return false;
+    return llvm::any_of(I.all_defs(), [&](const MachineOperand &Def) {
+      return TRI.isVGPR(MRI, Def.getReg());
+    });
+  };
+
+  // Instructions which cause va_vdst==0 expire the hazard.
+  auto IsExpiredFn = [](const MachineInstr &I, int) {
+    return SIInstrInfo::isVMEM(I) || SIInstrInfo::isDS(I) ||
+           SIInstrInfo::isEXP(I) || I.getOpcode() == AMDGPU::S_WAIT_IDLE ||
+           (I.getOpcode() == AMDGPU::S_WAITCNT_DEPCTR &&
+            AMDGPU::DepCtr::decodeFieldVaVdst(
+                static_cast<unsigned>(I.getOperand(0).getImm())) == 0);
+  };
+
+  if (::getWaitStatesSince(IsHazardFn, MI, IsExpiredFn) ==
+      std::numeric_limits<int>::max())
+    return false;
+
+  BuildMI(*MI->getParent(), MI, MI->getDebugLoc(),
+          TII.get(AMDGPU::S_WAITCNT_DEPCTR))
+      .addImm(AMDGPU::DepCtr::encodeFieldVaVdst(0, ST));
   return true;
 }
 
@@ -2623,14 +2667,10 @@ bool GCNHazardRecognizer::fixVALUTransCoexecutionHazards(MachineInstr *MI) {
         return true;
     }
 
-    auto *ValuDst = TII->getNamedOperand(*MI, AMDGPU::OpName::vdst);
-    if (!ValuDst || !ValuDst->isReg())
-      return false;
-
-    // WAR: Trans(I) reads, VALU(MI) writes.
-    Register ValuDef = ValuDst->getReg();
+    // WAR: Trans(I) reads, VALU(MI) writes. Use modifiesRegister for
+    // multi-dest VALUs.
     for (const MachineOperand &TransUse : I.explicit_uses()) {
-      if (TransUse.isReg() && TRI->regsOverlap(ValuDef, TransUse.getReg()))
+      if (TransUse.isReg() && MI->modifiesRegister(TransUse.getReg(), TRI))
         return true;
     }
 
@@ -2780,6 +2820,11 @@ static unsigned getWMMAHazardInstInCategory(const MachineInstr &MI,
   return Category;
 }
 
+unsigned
+GCNHazardRecognizer::getMaxWMMACoexecutionWaitStates(const GCNSubtarget &ST) {
+  return ST.hasGFX125xLowestRateWMMA() ? 17 : 9;
+}
+
 int GCNHazardRecognizer::checkWMMACoexecutionHazards(MachineInstr *MI) const {
   if (!ST.hasWMMACoexecutionHazards())
     return 0;
@@ -2795,47 +2840,24 @@ int GCNHazardRecognizer::checkWMMACoexecutionHazards(MachineInstr *MI) const {
   // numbers, which depends on the category of the first WMMA.
   const int WMMAWaitStates[] = {5, 9, 3, 5, 9, 17, 2};
   const int VALUWaitStates[] = {4, 8, 2, 4, 8, 16, 1};
-  unsigned Category = 0;
+  const bool IsWMMA = TII->isXDLWMMA(*MI);
+  const bool IsLowestRateWMMA = ST.hasGFX125xLowestRateWMMA();
+  ArrayRef<int> RequiredWaitStates =
+      IsWMMA ? ArrayRef<int>(WMMAWaitStates) : ArrayRef<int>(VALUWaitStates);
+  const int MaxWaitStates = IsWMMA ? getMaxWMMACoexecutionWaitStates(ST)
+                                   : (IsLowestRateWMMA ? 16 : 8);
 
-  auto IsWMMAHazardFn = [MI, TII, &Category, this](const MachineInstr &I) {
+  auto WindowFor = [=](const MachineInstr &I) -> std::optional<int> {
     if (!TII->isXDLWMMA(I))
-      return false;
-
-    Category = getWMMAHazardInstInCategory(I, TII, TSchedModel, ST);
-    return hasWMMAToWMMARegOverlap(I, *MI);
+      return std::nullopt;
+    if (IsWMMA ? !hasWMMAToWMMARegOverlap(I, *MI)
+               : !hasWMMAToVALURegOverlap(I, *MI))
+      return std::nullopt;
+    return RequiredWaitStates[getWMMAHazardInstInCategory(I, TII, TSchedModel,
+                                                          ST)];
   };
 
-  auto IsVALUHazardFn = [MI, TII, &Category, this](const MachineInstr &I) {
-    if (!TII->isXDLWMMA(I))
-      return false;
-
-    Category = getWMMAHazardInstInCategory(I, TII, TSchedModel, ST);
-    return hasWMMAToVALURegOverlap(I, *MI);
-  };
-
-  int WaitStatesNeeded = -1;
-  int ExistingVALUs = 0; // Existing number of VALU ops in between.
-  bool IsLowestRateWMMA = ST.hasGFX125xLowestRateWMMA();
-
-  // getWaitStatesSinceVALU checks for a hazard between instruction 'I' and
-  // 'MI':
-  // - If a hazard exists: returns the number of VALUs in between and sets
-  //   'Category' via IsWMMAHazardFn/IsVALUHazardFn for instruction 'I'.
-  // - If no hazard exists: returns INT_MAX, making WaitStatesNeeded negative,
-  //   so no V_NOP insertion is needed.
-  if (TII->isXDLWMMA(*MI)) {
-    // Maximum of MMAWaitStates.
-    const int WMMAWaitsLimit = IsLowestRateWMMA ? 17 : 9;
-    ExistingVALUs = getWaitStatesSinceVALU(IsWMMAHazardFn, WMMAWaitsLimit);
-    WaitStatesNeeded = WMMAWaitStates[Category] - ExistingVALUs;
-  } else { // Must be a co-executable VALU.
-           // Maximum of VALUWaitStates.
-    const int VALUWaitsLimit = IsLowestRateWMMA ? 16 : 8;
-    ExistingVALUs = getWaitStatesSinceVALU(IsVALUHazardFn, VALUWaitsLimit);
-    WaitStatesNeeded = VALUWaitStates[Category] - ExistingVALUs;
-  }
-
-  return WaitStatesNeeded;
+  return getMaxVALUWindowDeficit(MaxWaitStates, WindowFor);
 }
 
 bool GCNHazardRecognizer::hasWMMAToWMMARegOverlap(
@@ -2870,10 +2892,9 @@ bool GCNHazardRecognizer::hasWMMAToVALURegOverlap(
   Register B0 = TII.getNamedOperand(WMMA, AMDGPU::OpName::src1)->getReg();
   SmallVector<Register, 4> WMMARegs({D0, A0, B0});
 
-  if (SIInstrInfo::isSWMMAC(WMMA)) {
-    Register Idx0 = TII.getNamedOperand(WMMA, AMDGPU::OpName::src2)->getReg();
-    WMMARegs.push_back(Idx0);
-  }
+  const MachineOperand *Src2 = TII.getNamedOperand(WMMA, AMDGPU::OpName::src2);
+  if (Src2->isReg())
+    WMMARegs.push_back(Src2->getReg());
 
   for (const MachineOperand &ValuDef : MI.defs()) {
     Register VDstReg = ValuDef.getReg();
@@ -2965,7 +2986,8 @@ bool GCNHazardRecognizer::fixWMMACoexecutionHazards(MachineInstr *MI) {
   if (WaitStatesNeeded <= 0)
     return false;
 
-  if (EnableWMMAVnopHoisting && tryHoistWMMAVnopsFromLoop(MI, WaitStatesNeeded))
+  if (ST.getCLOpts().wmma_vnop_hoisting &&
+      tryHoistWMMAVnopsFromLoop(MI, WaitStatesNeeded))
     return true;
 
   emitVNops(*MI->getParent(), MI->getIterator(), WaitStatesNeeded);
@@ -3183,7 +3205,7 @@ int GCNHazardRecognizer::checkMAIHazards908(MachineInstr *MI) const {
   unsigned Opc = MI->getOpcode();
 
   auto IsVALUFn = [](const MachineInstr &MI) {
-    return SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/true) || MI.isInlineAsm();
+    return SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/false) || MI.isInlineAsm();
   };
 
   if (Opc != AMDGPU::V_ACCVGPR_READ_B32_e64) { // MFMA or v_accvgpr_write
@@ -3563,12 +3585,12 @@ int GCNHazardRecognizer::checkMAIHazards90A(MachineInstr *MI) const {
   unsigned Opc = MI->getOpcode();
 
   auto IsLegacyVALUFn = [](const MachineInstr &MI) {
-    return SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/true) &&
+    return SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/false) &&
            !SIInstrInfo::isMFMA(MI);
   };
 
   auto IsLegacyVALUNotDotFn = [](const MachineInstr &MI) {
-    return SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/true) &&
+    return SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/false) &&
            !SIInstrInfo::isMFMA(MI) && !SIInstrInfo::isDOT(MI);
   };
 
@@ -3652,7 +3674,7 @@ int GCNHazardRecognizer::checkMAILdStHazards(MachineInstr *MI) const {
           MI.getOpcode() != AMDGPU::V_ACCVGPR_WRITE_B32_e64)
         return false;
       auto IsVALUFn = [](const MachineInstr &MI) {
-        return SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/true) &&
+        return SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/false) &&
                !SIInstrInfo::isMAI(MI);
       };
       return getWaitStatesSinceDef(Reg, IsVALUFn, 2 /*MaxWaitStates*/) <
@@ -3678,7 +3700,7 @@ int GCNHazardRecognizer::checkPermlaneHazards(MachineInstr *MI) const {
   };
 
   auto IsVALUFn = [](const MachineInstr &MI) {
-    return SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/true);
+    return SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/false);
   };
 
   const int VCmpXWritesExecWaitStates = 4;
@@ -3761,7 +3783,7 @@ int GCNHazardRecognizer::checkMAIVALUHazards(MachineInstr *MI) const {
 
   bool IsMem = SIInstrInfo::isVMEM(*MI) || SIInstrInfo::isDS(*MI);
   bool IsMemOrExport = IsMem || SIInstrInfo::isEXP(*MI);
-  bool IsVALU = SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/true);
+  bool IsVALU = SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/false);
 
   unsigned Reg;
   auto IsMFMAWriteFn = [&Reg, this](const MachineInstr &MI) {
@@ -3788,7 +3810,7 @@ int GCNHazardRecognizer::checkMAIVALUHazards(MachineInstr *MI) const {
 
     // Only hazard if register is defined by a VALU and a DGEMM is found after
     // after the def.
-    if (!TII.isVALU(MI, /*AllowLDSDMA=*/true) || !DGEMMAfterVALUWrite)
+    if (!TII.isVALU(MI, /*AllowLDSDMA=*/false) || !DGEMMAfterVALUWrite)
       return false;
 
     return true;
@@ -4112,7 +4134,7 @@ bool GCNHazardRecognizer::fixVALUMaskWriteHazard(MachineInstr *MI) {
     return false;
 
   const bool IsSALU = SIInstrInfo::isSALU(*MI);
-  const bool IsVALU = SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/true);
+  const bool IsVALU = SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/false);
   if (!IsSALU && !IsVALU)
     return false;
 
@@ -4150,14 +4172,13 @@ bool GCNHazardRecognizer::fixVALUMaskWriteHazard(MachineInstr *MI) {
     SmallSet<Register, 2> HazardSGPRs;
 
     static unsigned getHashValue(const StateType &State) {
-      return hash_combine_range(State.HazardSGPRs);
+      return static_cast<unsigned>(hash_combine_range(State.HazardSGPRs));
     }
     static bool isEqual(const StateType &LHS, const StateType &RHS) {
       return LHS.HazardSGPRs == RHS.HazardSGPRs;
     }
   };
 
-  SmallVector<const MachineInstr *> WaitInstrs;
   StateType InitialState;
 
   // Look for SGPR write.
@@ -4287,13 +4308,12 @@ bool GCNHazardRecognizer::fixVALUMaskWriteHazard(MachineInstr *MI) {
 static bool ensureEntrySetPrio(MachineFunction *MF, int Priority,
                                const SIInstrInfo &TII) {
   MachineBasicBlock &EntryMBB = MF->front();
-  if (EntryMBB.begin() != EntryMBB.end()) {
-    auto &EntryMI = *EntryMBB.begin();
-    if (EntryMI.getOpcode() == AMDGPU::S_SETPRIO &&
-        EntryMI.getOperand(0).getImm() >= Priority)
-      return false;
-  }
+  auto EntryI = skipMetaInstructionsForward(EntryMBB.begin(), EntryMBB.end());
+  if (EntryI != EntryMBB.end() && EntryI->getOpcode() == AMDGPU::S_SETPRIO &&
+      EntryI->getOperand(0).getImm() >= Priority)
+    return false;
 
+  // Insert at the start of the block, before any meta instructions.
   BuildMI(EntryMBB, EntryMBB.begin(), DebugLoc(), TII.get(AMDGPU::S_SETPRIO))
       .addImm(Priority);
   return true;
@@ -4336,9 +4356,11 @@ bool GCNHazardRecognizer::fixRequiredExportPriority(MachineInstr *MI) {
   case AMDGPU::S_SETPRIO: {
     // Raise minimum priority unless in workaround.
     auto &PrioOp = MI->getOperand(0);
-    int Prio = PrioOp.getImm();
-    bool InWA = (Prio == PostExportPriority) &&
-                (It != MBB->begin() && TII.isEXP(*std::prev(It)));
+    int Prio = static_cast<int>(PrioOp.getImm());
+    bool InWA =
+        (Prio == PostExportPriority) &&
+        (It != MBB->instr_begin() && TII.isEXP(*skipMetaInstructionsBackward(
+                                         std::prev(It), MBB->instr_begin())));
     if (InWA || Prio >= NormalPriority)
       return false;
     PrioOp.setImm(std::min(Prio + NormalPriority, MaxPriority));
@@ -4356,9 +4378,10 @@ bool GCNHazardRecognizer::fixRequiredExportPriority(MachineInstr *MI) {
   if (CC != CallingConv::AMDGPU_Gfx && CC != CallingConv::AMDGPU_Gfx_WholeWave)
     Changed = ensureEntrySetPrio(MF, NormalPriority, TII);
 
-  auto NextMI = std::next(It);
+  auto InsertPt = std::next(It);
+  auto NextMI = skipMetaInstructionsForward(InsertPt, MBB->instr_end());
   bool EndOfShader = false;
-  if (NextMI != MBB->end()) {
+  if (NextMI != MBB->instr_end()) {
     // Only need WA at end of sequence of exports.
     if (TII.isEXP(*NextMI))
       return Changed;
@@ -4372,37 +4395,26 @@ bool GCNHazardRecognizer::fixRequiredExportPriority(MachineInstr *MI) {
   const DebugLoc &DL = MI->getDebugLoc();
 
   // Lower priority.
-  BuildMI(*MBB, NextMI, DL, TII.get(AMDGPU::S_SETPRIO))
+  BuildMI(*MBB, InsertPt, DL, TII.get(AMDGPU::S_SETPRIO))
       .addImm(PostExportPriority);
 
   if (!EndOfShader) {
     // Wait for exports to complete.
-    BuildMI(*MBB, NextMI, DL, TII.get(AMDGPU::S_WAITCNT_EXPCNT))
+    BuildMI(*MBB, InsertPt, DL, TII.get(AMDGPU::S_WAITCNT_EXPCNT))
         .addReg(AMDGPU::SGPR_NULL)
         .addImm(0);
   }
 
-  BuildMI(*MBB, NextMI, DL, TII.get(AMDGPU::S_NOP)).addImm(0);
-  BuildMI(*MBB, NextMI, DL, TII.get(AMDGPU::S_NOP)).addImm(0);
+  BuildMI(*MBB, InsertPt, DL, TII.get(AMDGPU::S_NOP)).addImm(0);
+  BuildMI(*MBB, InsertPt, DL, TII.get(AMDGPU::S_NOP)).addImm(0);
 
   if (!EndOfShader) {
     // Return to normal (higher) priority.
-    BuildMI(*MBB, NextMI, DL, TII.get(AMDGPU::S_SETPRIO))
+    BuildMI(*MBB, InsertPt, DL, TII.get(AMDGPU::S_SETPRIO))
         .addImm(NormalPriority);
   }
 
   return true;
-}
-
-// Advance past meta instructions (debug values, labels, CFI, KILL, etc.) to the
-// next instruction that actually issues. Unlike skipDebugInstructionsForward /
-// next_nodbg, this skips the full isMetaInstruction() set.
-static MachineBasicBlock::iterator
-skipMetaInstructionsForward(MachineBasicBlock::iterator I,
-                            MachineBasicBlock::iterator End) {
-  while (I != End && I->isMetaInstruction())
-    ++I;
-  return I;
 }
 
 bool GCNHazardRecognizer::fixVPermPk16Hazard(MachineInstr *MI) {
@@ -4420,8 +4432,8 @@ bool GCNHazardRecognizer::fixVPermPk16Hazard(MachineInstr *MI) {
 
   // Requirement #2 of 2:
   // V_PERM_PK16 must be immediately followed by a safe instruction.
-  MachineBasicBlock::iterator NextI =
-      skipMetaInstructionsForward(std::next(MI->getIterator()), MBB->end());
+  auto NextI = skipMetaInstructionsForward(
+      std::next(MachineBasicBlock::iterator(MI)), MBB->end());
   if (NextI != MBB->end() && TII.isVPermPk16SafeInstr(*NextI))
     return false;
 
@@ -4468,6 +4480,20 @@ bool GCNHazardRecognizer::fixDsAtomicAsyncBarrierArriveB64(MachineInstr *MI) {
   return true;
 }
 
+bool GCNHazardRecognizer::fixBarrierJoinCompletion(MachineInstr *MI) {
+  if (MI->getOpcode() != AMDGPU::S_BARRIER_JOIN_IMM &&
+      MI->getOpcode() != AMDGPU::S_BARRIER_JOIN_M0)
+    return false;
+
+  // A singular S_BARRIER_JOIN may observe spurious barrier completions, so
+  // issue it twice in a row. Insert it before the MI; the block is walked
+  // forwards so if we inserted it after, we'd duplicate the copy again and
+  // never terminate.
+  MachineBasicBlock &MBB = *MI->getParent();
+  MBB.insert(MI->getIterator(), MBB.getParent()->CloneMachineInstr(MI));
+  return true;
+}
+
 bool GCNHazardRecognizer::fixScratchBaseForwardingHazard(MachineInstr *MI) {
   // No reason to check this in pre-RA scheduling, SGPRs have to be allocated
   // for hazard to trigger.
@@ -4507,7 +4533,7 @@ bool GCNHazardRecognizer::fixScratchBaseForwardingHazard(MachineInstr *MI) {
     // This literally abuses the idea of waitstates. Instead of waitstates it
     // returns 1 for SGPR written and 0 otherwise.
     auto IsSGPRDef = [TII, TRI, &MRI](const MachineInstr &MI) -> unsigned {
-      if (!TII->isSALU(MI) && !TII->isVALU(MI, /*AllowLDSDMA=*/true))
+      if (!TII->isSALU(MI) && !TII->isVALU(MI, /*AllowLDSDMA=*/false))
         return 0;
       for (const MachineOperand &MO : MI.all_defs()) {
         if (TRI->isSGPRReg(MRI, MO.getReg()))
@@ -4518,7 +4544,7 @@ bool GCNHazardRecognizer::fixScratchBaseForwardingHazard(MachineInstr *MI) {
 
     auto IsExpiredFn = [=](const MachineInstr &MI, int SgprWrites) {
       if (MI.getOpcode() == AMDGPU::S_WAITCNT_DEPCTR) {
-        unsigned Wait = MI.getOperand(0).getImm();
+        unsigned Wait = static_cast<unsigned>(MI.getOperand(0).getImm());
         if (AMDGPU::DepCtr::decodeFieldSaSdst(Wait) == 0 &&
             AMDGPU::DepCtr::decodeFieldVaSdst(Wait) == 0)
           return true;
@@ -4545,7 +4571,7 @@ bool GCNHazardRecognizer::fixScratchBaseForwardingHazard(MachineInstr *MI) {
 }
 
 bool GCNHazardRecognizer::fixSetRegMode(MachineInstr *MI) {
-  if (!isSSetReg(MI->getOpcode()) ||
+  if (!SIInstrInfo::isSSetReg(MI->getOpcode()) ||
       MI->getOperand(1).getImm() != AMDGPU::Hwreg::ID_MODE)
     return false;
 
@@ -4576,5 +4602,103 @@ bool GCNHazardRecognizer::fixTDM(MachineInstr *MI) {
   BuildMI(*MI->getParent(), MI, MI->getDebugLoc(),
           TII.get(AMDGPU::S_WAIT_TENSORCNT))
       .addImm(10);
+  return true;
+}
+
+bool GCNHazardRecognizer::fixTransF16ToPartialVGPRWriteHazard(
+    MachineInstr *MI) {
+  if (!SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/false))
+    return false;
+
+  const int NumVALUNeeded = 4;
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+
+  struct StateType {
+    int VALUs = 0;
+
+    static unsigned getHashValue(const StateType &State) { return State.VALUs; }
+    static bool isEqual(const StateType &LHS, const StateType &RHS) {
+      return LHS.VALUs == RHS.VALUs;
+    }
+  };
+
+  StateType State;
+
+  auto IsHazardFn = [&](StateType &State, const MachineInstr &I) {
+    // Too many VALU states have passed
+    if (State.VALUs >= NumVALUNeeded)
+      return HazardExpired;
+
+    // Instructions which cause va_vdst==0 expire hazard
+    if (I.getOpcode() == AMDGPU::S_WAITCNT_DEPCTR &&
+        AMDGPU::DepCtr::decodeFieldVaVdst(
+            static_cast<unsigned>(I.getOperand(0).getImm())) == 0)
+      return HazardExpired;
+
+    // Track registers writes
+    if (!SIInstrInfo::isTRANS(I))
+      return NoHazardFound;
+
+    MCRegister Def = I.getOperand(0).getReg();
+    if (!TRI.isVGPR(MRI, Def))
+      return NoHazardFound;
+
+    unsigned Opc = I.getOpcode();
+    const MCInstrDesc &Desc = TII.get(Opc);
+    switch (Desc.operands()[0].OperandType) {
+    case AMDGPU::OPERAND_REG_BF16:
+    case AMDGPU::OPERAND_REG_FP16:
+      break;
+    default:
+      return NoHazardFound;
+    }
+
+    if (TRI.getRegSizeInBits(Def, MRI) == 16) {
+      // Real True16 case.
+      const auto Sub = AMDGPU::isHi16Reg(Def, TRI)
+                           ? std::make_pair(AMDGPU::hi16, AMDGPU::lo16)
+                           : std::make_pair(AMDGPU::lo16, AMDGPU::hi16);
+      MCRegister Def32 =
+          TRI.getMatchingSuperReg(Def, Sub.first, &AMDGPU::VGPR_32RegClass);
+      MCRegister OffendingDef = TRI.getSubReg(Def32, Sub.second);
+      // Only interested in partial 16-bit write, not any wider register.
+      return MI->modifiesRegister(OffendingDef, nullptr) ? HazardFound
+                                                         : NoHazardFound;
+    }
+
+    // Fake16 case is suboptimal as it checks the whole 32-bit def overlap w/o
+    // analyzing OPSEL bits.
+    return MI->modifiesRegister(Def, nullptr) ? HazardFound : NoHazardFound;
+  };
+
+  auto UpdateStateFn = [](StateType &State, const MachineInstr &MI) {
+    if (SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/true))
+      ++State.VALUs;
+  };
+
+  if (!hasHazard<StateType>(State, IsHazardFn, UpdateStateFn, MI->getParent(),
+                            std::next(MI->getReverseIterator())))
+    return false;
+
+  BuildMI(*MI->getParent(), MI, MI->getDebugLoc(),
+          TII.get(AMDGPU::S_WAITCNT_DEPCTR))
+      .addImm(AMDGPU::DepCtr::encodeFieldVaVdst(0, ST));
+
+  return true;
+}
+
+bool GCNHazardRecognizer::fixTDMContextSaveHazard(MachineInstr *MI) {
+  if (!SIInstrInfo::usesTENSOR_CNT(*MI))
+    return false;
+
+  // The V_NOP has to be the very next instruction that issues, also when
+  // that would be another tensor instruction, a branch or s_endpgm.
+  MachineBasicBlock *MBB = MI->getParent();
+  auto NextI = skipMetaInstructionsForward(
+      std::next(MachineBasicBlock::iterator(MI)), MBB->end());
+  if (NextI != MBB->end() && NextI->getOpcode() == AMDGPU::V_NOP_e32)
+    return false;
+
+  BuildMI(*MBB, NextI, MI->getDebugLoc(), TII.get(AMDGPU::V_NOP_e32));
   return true;
 }

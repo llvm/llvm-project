@@ -37,8 +37,7 @@ class SubProcessSpawner(Protocol):
         extra_env: list[str] | None = None,
         install_remote: bool = True,
         **kwargs,
-    ) -> subprocess.Popen[bytes]:
-        ...
+    ) -> subprocess.Popen[bytes]: ...
 
 
 @dataclass(frozen=True)
@@ -344,6 +343,7 @@ class EventHistory:
             after: The prior event or response. Only events whose `seq`
                 is strictly greater are considered.
             timeout: Override the history's default timeout, in seconds.
+                With 0, only the events already recorded are checked.
             timeout_msg: Extra context appended to the `TimeoutError`
                 message if the wait times out.
 
@@ -429,7 +429,7 @@ class EventHistory:
             matches = until(evt)
             return matches
 
-        timeout = timeout or self._timeout
+        timeout = self._timeout if timeout is None else timeout
         try:
             event = self.__wait_until(
                 is_event_and_matches_condition, after_seq=after_seq, timeout=timeout
@@ -556,14 +556,11 @@ class Transport(Protocol):
             adapter is already running and exposes connection URI.
     """
 
-    def write(self, data: bytes):
-        ...
+    def write(self, data: bytes): ...
 
-    def read(self, n: int) -> bytes:
-        ...
+    def read(self, n: int) -> bytes: ...
 
-    def readline(self) -> bytes:
-        ...
+    def readline(self) -> bytes: ...
 
     def close(self):
         """Close the transport.
@@ -648,7 +645,9 @@ class DAPConnection:
         self._is_ready.set()
         error = None
         try:
-            while self.is_alive():
+            # Read until EOF, so messages the adapter sent right before closing
+            # the connection are not lost.
+            while True:
                 message = DAPConnection.read_message(self._transport)
                 if not message:
                     break

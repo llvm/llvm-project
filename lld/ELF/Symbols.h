@@ -25,8 +25,7 @@ namespace lld::elf {
 class CommonSymbol;
 class Defined;
 class OutputSection;
-class SectionBase;
-class InputSectionBase;
+class InputSection;
 class SharedSymbol;
 class Symbol;
 class Undefined;
@@ -145,6 +144,10 @@ public:
   LLVM_PREFERRED_TYPE(bool)
   uint8_t hasVersionSuffix : 1;
 
+  // True if the symbol is in SymbolTable::getSymbols().
+  LLVM_PREFERRED_TYPE(bool)
+  uint8_t inserted : 1;
+
   // Symbol visibility. This is the computed minimum visibility of all
   // observed non-DSO symbols.
   uint8_t visibility() const { return stOther & 3; }
@@ -242,10 +245,10 @@ protected:
       : file(file), nameData(name.data()), nameSize(name.size()), type(type),
         binding(binding), stOther(stOther), symbolKind(k), isPreemptible(false),
         isUsedInRegularObj(false), isExported(false), ltoCanOmit(false),
-        traced(false), hasVersionSuffix(false), isInIplt(false),
-        gotInIgot(false), folded(false), archSpecificBit(false),
-        scriptDefined(false), dsoDefined(false), dsoProtected(false),
-        versionScriptAssigned(false), thunkAccessed(false),
+        traced(false), hasVersionSuffix(false), inserted(false),
+        isInIplt(false), gotInIgot(false), folded(false),
+        archSpecificBit(false), scriptDefined(false), dsoDefined(false),
+        dsoProtected(false), versionScriptAssigned(false), thunkAccessed(false),
         inDynamicList(false), referenced(false), referencedAfterWrap(false) {}
 
   void overwrite(Symbol &sym, Kind k) const {
@@ -380,19 +383,17 @@ public:
 // Represents a symbol that is defined in the current output file.
 class Defined : public Symbol {
 public:
-  Defined(Ctx &ctx, InputFile *file, StringRef name, uint8_t binding,
-          uint8_t stOther, uint8_t type, uint64_t value, uint64_t size,
-          SectionBase *section)
+  Defined(InputFile *file, StringRef name, uint8_t binding, uint8_t stOther,
+          uint8_t type, uint64_t value, uint64_t size, InputSection *section)
       : Symbol(DefinedKind, file, name, binding, stOther, type), value(value),
-        size(size), section(section) {
-  }
+        size(size), section(section) {}
   void overwrite(Symbol &sym) const;
 
   static bool classof(const Symbol *s) { return s->isDefined(); }
 
   uint64_t value;
   uint64_t size;
-  SectionBase *section;
+  InputSection *section;
 };
 
 // Represents a common symbol.
@@ -418,11 +419,10 @@ public:
 // section. (Therefore, the later passes don't see any CommonSymbols.)
 class CommonSymbol : public Symbol {
 public:
-  CommonSymbol(Ctx &ctx, InputFile *file, StringRef name, uint8_t binding,
+  CommonSymbol(InputFile *file, StringRef name, uint8_t binding,
                uint8_t stOther, uint8_t type, uint64_t alignment, uint64_t size)
       : Symbol(CommonKind, file, name, binding, stOther, type),
-        alignment(alignment), size(size) {
-  }
+        alignment(alignment), size(size) {}
   void overwrite(Symbol &sym) const {
     Symbol::overwrite(sym, CommonKind);
     auto &s = static_cast<CommonSymbol &>(sym);
@@ -540,7 +540,7 @@ template <typename... T> Defined *makeDefined(T &&...args) {
 }
 
 void reportDuplicate(Ctx &, const Symbol &sym, const InputFile *newFile,
-                     InputSectionBase *errSec, uint64_t errOffset);
+                     InputSection *errSec, uint64_t errOffset);
 void maybeWarnUnorderableSymbol(Ctx &, const Symbol *sym);
 bool computeIsPreemptible(Ctx &, const Symbol &sym);
 void parseVersionAndComputeIsPreemptible(Ctx &);

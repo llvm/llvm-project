@@ -9,6 +9,12 @@ set(LLVM_TARGET_DEFINITIONS FIRDialect.td)
 mlir_tablegen(FIRDialect.h.inc -gen-dialect-decls -dialect=fir)
 mlir_tablegen(FIRDialect.cpp.inc -gen-dialect-defs -dialect=fir)
 
+# The FIR codegen dialect is declared alongside the FIR dialect, in
+# FIRDialect.h.
+set(LLVM_TARGET_DEFINITIONS FIRCG/CGOps.td)
+mlir_tablegen(FIRCodeGenDialect.h.inc -gen-dialect-decls -dialect=fircg)
+mlir_tablegen(FIRCodeGenDialect.cpp.inc -gen-dialect-defs -dialect=fircg)
+
 set(LLVM_TARGET_DEFINITIONS FIRAttr.td)
 mlir_tablegen(FIREnumAttr.h.inc -gen-enum-decls)
 mlir_tablegen(FIREnumAttr.cpp.inc -gen-enum-defs)
@@ -47,14 +53,16 @@ add_flang_tablegen_target(CUDAKernelOpInterfaceIncGen)
 
 set(LLVM_TARGET_DEFINITIONS CanonicalizationPatterns.td)
 mlir_tablegen(CanonicalizationPatterns.inc -gen-rewriters)
-add_flang_tablegen_target(CanonicalizationPatternsIncGen)
+add_private_tablegen_target(CanonicalizationPatternsIncGen)
+# flang-headers feeds only the header install, which copies every .inc.
+add_dependencies(flang-headers CanonicalizationPatternsIncGen)
 
 add_custom_target(flang-doc)
 set_target_properties(flang-doc PROPERTIES FOLDER "Flang/Docs")
 set(dialect_doc_filename "FIRLangRef")
 
 set(LLVM_TARGET_DEFINITIONS FIROps.td)
-tablegen(MLIR ${dialect_doc_filename}.md -gen-op-doc -dialect=fir)
+mlir_tablegen(${dialect_doc_filename}.md -gen-op-doc -dialect=fir)
 set(GEN_DOC_FILE ${FLANG_BINARY_DIR}/docs/Dialect/${dialect_doc_filename}.md)
 add_custom_command(
         OUTPUT ${GEN_DOC_FILE}

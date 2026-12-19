@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/Scalar/RewriteStatepointsForGC.h"
+#include "ScalarOptions.h"
 
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
@@ -76,39 +77,6 @@
 #define DEBUG_TYPE "rewrite-statepoints-for-gc"
 
 using namespace llvm;
-
-// Print the liveset found at the insert location
-static cl::opt<bool> PrintLiveSet("spp-print-liveset", cl::Hidden,
-                                  cl::init(false));
-static cl::opt<bool> PrintLiveSetSize("spp-print-liveset-size", cl::Hidden,
-                                      cl::init(false));
-
-// Print out the base pointers for debugging
-static cl::opt<bool> PrintBasePointers("spp-print-base-pointers", cl::Hidden,
-                                       cl::init(false));
-
-// Cost threshold measuring when it is profitable to rematerialize value instead
-// of relocating it
-static cl::opt<unsigned>
-RematerializationThreshold("spp-rematerialization-threshold", cl::Hidden,
-                           cl::init(6));
-
-#ifdef EXPENSIVE_CHECKS
-static bool ClobberNonLive = true;
-#else
-static bool ClobberNonLive = false;
-#endif
-
-static cl::opt<bool, true> ClobberNonLiveOverride("rs4gc-clobber-non-live",
-                                                  cl::location(ClobberNonLive),
-                                                  cl::Hidden);
-
-static cl::opt<bool>
-    AllowStatepointWithNoDeoptInfo("rs4gc-allow-statepoint-with-no-deopt-info",
-                                   cl::Hidden, cl::init(true));
-
-static cl::opt<bool> RematDerivedAtUses("rs4gc-remat-derived-at-uses",
-                                        cl::Hidden, cl::init(true));
 
 /// The IR fed into RewriteStatepointsForGC may have had attributes and
 /// metadata implying dereferenceability that are no longer valid/correct after
@@ -227,12 +195,13 @@ using RematCandTy = MapVector<Value *, RematerizlizationCandidateRecord>;
 
 } // end anonymous namespace
 
-static ArrayRef<Use> GetDeoptBundleOperands(const CallBase *Call) {
+static ArrayRef<Use> getDeoptBundleOperands(const ScalarOptions &Opts,
+                                            const CallBase *Call) {
   std::optional<OperandBundleUse> DeoptBundle =
       Call->getOperandBundle(LLVMContext::OB_deopt);
 
   if (!DeoptBundle) {
-    assert(AllowStatepointWithNoDeoptInfo &&
+    assert(Opts.rs4gc_allow_statepoint_with_no_deopt_info &&
            "Found non-leaf call without deopt info!");
     return {};
   }
@@ -311,17 +280,18 @@ static std::string suffixed_name_or(Value *V, StringRef Suffix,
 // given instruction. Values defined by that instruction are not considered
 // live.  Values used by that instruction are considered live.
 static void analyzeParsePointLiveness(
-    DominatorTree &DT, GCPtrLivenessData &OriginalLivenessData, CallBase *Call,
+    const ScalarOptions &Opts, DominatorTree &DT,
+    GCPtrLivenessData &OriginalLivenessData, CallBase *Call,
     PartiallyConstructedSafepointRecord &Result, GCStrategy *GC) {
   StatepointLiveSetTy LiveSet;
   findLiveSetAtInst(Call, OriginalLivenessData, LiveSet, GC);
 
-  if (PrintLiveSet) {
+  if (Opts.spp_print_liveset) {
     dbgs() << "Live Variables:\n";
     for (Value *V : LiveSet)
       dbgs() << " " << V->getName() << " " << *V << "\n";
   }
-  if (PrintLiveSetSize) {
+  if (Opts.spp_print_liveset_size) {
     dbgs() << "Safepoint For: " << Call->getCalledOperand()->getName() << "\n";
     dbgs() << "Number live values: " << LiveSet.size() << "\n";
   }
@@ -1515,39 +1485,15 @@ static void CreateGCRelocates(ArrayRef<Value *> LiveVariables,
   };
   Module *M = StatepointToken->getModule();
 
-  // All gc_relocate are generated as i8 addrspace(1)* (or a vector type whose
-  // element type is i8 addrspace(1)*). We originally generated unique
-  // declarations for each pointer type, but this proved problematic because
-  // the intrinsic mangling code is incomplete and fragile.  Since we're moving
-  // towards a single unified pointer type anyways, we can just cast everything
-  // to an i8* of the right address space.  A bitcast is added later to convert
-  // gc_relocate to the actual value's type.
-  auto getGCRelocateDecl = [&](Type *Ty) {
-    assert(isHandledGCPointerType(Ty, GC));
-    auto AS = Ty->getScalarType()->getPointerAddressSpace();
-    Type *NewTy = PointerType::get(M->getContext(), AS);
-    if (auto *VT = dyn_cast<VectorType>(Ty))
-      NewTy = FixedVectorType::get(NewTy,
-                                   cast<FixedVectorType>(VT)->getNumElements());
-    return Intrinsic::getOrInsertDeclaration(
-        M, Intrinsic::experimental_gc_relocate, {NewTy});
-  };
-
-  // Lazily populated map from input types to the canonicalized form mentioned
-  // in the comment above.  This should probably be cached somewhere more
-  // broadly.
-  DenseMap<Type *, Function *> TypeToDeclMap;
-
   for (unsigned i = 0; i < LiveVariables.size(); i++) {
     // Generate the gc.relocate call and save the result
     Value *BaseIdx = Builder.getInt32(FindIndex(LiveVariables, BasePtrs[i]));
     Value *LiveIdx = Builder.getInt32(i);
 
     Type *Ty = LiveVariables[i]->getType();
-    auto [It, Inserted] = TypeToDeclMap.try_emplace(Ty);
-    if (Inserted)
-      It->second = getGCRelocateDecl(Ty);
-    Function *GCRelocateDecl = It->second;
+    assert(isHandledGCPointerType(Ty, GC));
+    Function *GCRelocateDecl = Intrinsic::getOrInsertDeclaration(
+        M, Intrinsic::experimental_gc_relocate, {Ty});
 
     // only specify a debug name if we can give a useful one
     CallInst *Reloc = Builder.CreateCall(
@@ -2014,9 +1960,10 @@ static void insertRematerializationStores(
 }
 
 /// Do all the relocation update via allocas and mem2reg
-static void relocationViaAlloca(
-    Function &F, DominatorTree &DT, ArrayRef<Value *> Live,
-    ArrayRef<PartiallyConstructedSafepointRecord> Records) {
+static void
+relocationViaAlloca(const ScalarOptions &Opts, Function &F, DominatorTree &DT,
+                    ArrayRef<Value *> Live,
+                    ArrayRef<PartiallyConstructedSafepointRecord> Records) {
 #ifndef NDEBUG
   // record initial number of (static) allocas; we'll check we have the same
   // number when we get done.
@@ -2028,7 +1975,7 @@ static void relocationViaAlloca(
 
   // TODO-PERF: change data structures, reserve
   DenseMap<Value *, AllocaInst *> AllocaMap;
-  SmallVector<AllocaInst *, 200> PromotableAllocas;
+  SmallVector<Instruction *, 200> PromotableAllocas;
   // Used later to chack that we have enough allocas to store all values
   std::size_t NumRematerializedValues = 0;
   PromotableAllocas.reserve(Live.size());
@@ -2088,7 +2035,12 @@ static void relocationViaAlloca(
     insertRematerializationStores(Info.RematerializedValues, AllocaMap,
                                   VisitedLiveValues);
 
-    if (ClobberNonLive) {
+#ifdef EXPENSIVE_CHECKS
+    constexpr bool ClobberNonLiveDefault = true;
+#else
+    constexpr bool ClobberNonLiveDefault = false;
+#endif
+    if (valueOr(Opts.rs4gc_clobber_non_live, ClobberNonLiveDefault)) {
       // As a debugging aid, pretend that an unrelocated pointer becomes null at
       // the gc.statepoint.  This will turn some subtle GC problems into
       // slightly easier to debug SEGVs.  Note that on large IR files with
@@ -2243,14 +2195,16 @@ static void insertUseHolderAfter(CallBase *Call, const ArrayRef<Value *> Values,
 }
 
 static void findLiveReferences(
-    Function &F, DominatorTree &DT, ArrayRef<CallBase *> toUpdate,
+    const ScalarOptions &Opts, Function &F, DominatorTree &DT,
+    ArrayRef<CallBase *> toUpdate,
     MutableArrayRef<struct PartiallyConstructedSafepointRecord> records,
     GCStrategy *GC) {
   GCPtrLivenessData OriginalLivenessData;
   computeLiveInValues(DT, F, OriginalLivenessData, GC);
   for (size_t i = 0; i < records.size(); i++) {
     struct PartiallyConstructedSafepointRecord &info = records[i];
-    analyzeParsePointLiveness(DT, OriginalLivenessData, toUpdate[i], info, GC);
+    analyzeParsePointLiveness(Opts, DT, OriginalLivenessData, toUpdate[i], info,
+                              GC);
   }
 }
 
@@ -2411,10 +2365,10 @@ findRematerializationCandidates(PointerToBaseTy PointerToBase,
 // This can be beneficial when derived pointer is live across many
 // statepoints, but uses are rare.
 static void rematerializeLiveValuesAtUses(
-    RematCandTy &RematerizationCandidates,
+    const ScalarOptions &Opts, RematCandTy &RematerizationCandidates,
     MutableArrayRef<PartiallyConstructedSafepointRecord> Records,
     PointerToBaseTy &PointerToBase) {
-  if (!RematDerivedAtUses)
+  if (!Opts.rs4gc_remat_derived_at_uses)
     return;
 
   SmallVector<Instruction *, 32> LiveValuesToBeDeleted;
@@ -2426,7 +2380,7 @@ static void rematerializeLiveValuesAtUses(
     Instruction *Cand = cast<Instruction>(It.first);
     auto &Record = It.second;
 
-    if (Record.Cost >= RematerializationThreshold)
+    if (Record.Cost >= Opts.spp_rematerialization_threshold)
       continue;
 
     if (Cand->user_empty())
@@ -2492,7 +2446,7 @@ static void rematerializeLiveValuesAtUses(
     //   place (first use in block, but after Def) and analyze if there is
     //   statepoint between uses in the block.
     while (!Cand->user_empty()) {
-      Instruction *UserI = cast<Instruction>(*Cand->user_begin());
+      Instruction *UserI = *Cand->user_begin();
       Instruction *RematChain =
           rematerializeChain(Record.ChainToBase, UserI->getIterator(),
                              Record.RootOfChain, PointerToBase[Cand]);
@@ -2531,7 +2485,7 @@ static void rematerializeLiveValuesAtUses(
 // to relocate. Remove this values from the live set, rematerialize them after
 // statepoint and record them in "Info" structure. Note that similar to
 // relocated values we don't do any user adjustments here.
-static void rematerializeLiveValues(CallBase *Call,
+static void rematerializeLiveValues(const ScalarOptions &Opts, CallBase *Call,
                                     PartiallyConstructedSafepointRecord &Info,
                                     PointerToBaseTy &PointerToBase,
                                     RematCandTy &RematerizationCandidates,
@@ -2554,7 +2508,7 @@ static void rematerializeLiveValues(CallBase *Call,
       Cost *= 2;
 
     // If it's too expensive - skip it.
-    if (Cost >= RematerializationThreshold)
+    if (Cost >= Opts.spp_rematerialization_threshold)
       continue;
 
     // Remove value from the live set
@@ -2645,8 +2599,8 @@ static bool inlineGetBaseAndOffset(Function &F,
   return Changed;
 }
 
-static bool insertParsePoints(Function &F, DominatorTree &DT,
-                              TargetTransformInfo &TTI,
+static bool insertParsePoints(const ScalarOptions &Opts, Function &F,
+                              DominatorTree &DT, TargetTransformInfo &TTI,
                               SmallVectorImpl<CallBase *> &ToUpdate,
                               DefiningValueMapTy &DVCache,
                               IsKnownBaseMapTy &KnownBases) {
@@ -2682,7 +2636,7 @@ static bool insertParsePoints(Function &F, DominatorTree &DT,
   for (CallBase *Call : ToUpdate) {
     SmallVector<Value *, 64> DeoptValues;
 
-    for (Value *Arg : GetDeoptBundleOperands(Call)) {
+    for (Value *Arg : getDeoptBundleOperands(Opts, Call)) {
       assert(!isUnhandledGCPointerType(Arg->getType(), GC.get()) &&
              "support for FCA unimplemented");
       if (isHandledGCPointerType(Arg->getType(), GC.get()))
@@ -2696,7 +2650,7 @@ static bool insertParsePoints(Function &F, DominatorTree &DT,
 
   // A) Identify all gc pointers which are statically live at the given call
   // site.
-  findLiveReferences(F, DT, ToUpdate, Records, GC.get());
+  findLiveReferences(Opts, F, DT, ToUpdate, Records, GC.get());
 
   /// Global mapping from live pointers to a base-defining-value.
   PointerToBaseTy PointerToBase;
@@ -2706,7 +2660,7 @@ static bool insertParsePoints(Function &F, DominatorTree &DT,
     PartiallyConstructedSafepointRecord &info = Records[i];
     findBasePointers(DT, DVCache, ToUpdate[i], info, PointerToBase, KnownBases);
   }
-  if (PrintBasePointers) {
+  if (Opts.spp_print_base_pointers) {
     errs() << "Base Pairs (w/o Relocation):\n";
     for (auto &Pair : PointerToBase) {
       errs() << " derived ";
@@ -2749,7 +2703,7 @@ static bool insertParsePoints(Function &F, DominatorTree &DT,
   // not the key issue.
   recomputeLiveInValues(F, DT, ToUpdate, Records, PointerToBase, GC.get());
 
-  if (PrintBasePointers) {
+  if (Opts.spp_print_base_pointers) {
     errs() << "Base Pairs: (w/Relocation)\n";
     for (auto Pair : PointerToBase) {
       errs() << " derived ";
@@ -2788,10 +2742,10 @@ static bool insertParsePoints(Function &F, DominatorTree &DT,
   // some values instead of relocating them. This is purely an optimization and
   // does not influence correctness.
   // First try rematerialization at uses, then after statepoints.
-  rematerializeLiveValuesAtUses(RematerizationCandidates, Records,
+  rematerializeLiveValuesAtUses(Opts, RematerizationCandidates, Records,
                                 PointerToBase);
   for (size_t i = 0; i < Records.size(); i++)
-    rematerializeLiveValues(ToUpdate[i], Records[i], PointerToBase,
+    rematerializeLiveValues(Opts, ToUpdate[i], Records[i], PointerToBase,
                             RematerizationCandidates, TTI);
 
   // We need this to safely RAUW and delete call or invoke return values that
@@ -2867,7 +2821,7 @@ static bool insertParsePoints(Function &F, DominatorTree &DT,
            "must be a gc pointer type");
 #endif
 
-  relocationViaAlloca(F, DT, Live.getArrayRef(), Records);
+  relocationViaAlloca(Opts, F, DT, Live.getArrayRef(), Records);
   return !Records.empty();
 }
 
@@ -3030,8 +2984,9 @@ bool RewriteStatepointsForGC::runOnFunction(Function &F, DominatorTree &DT,
   assert(!F.isDeclaration() && !F.empty() &&
          "need function body to rewrite statepoints in");
   assert(shouldRewriteStatepointsIn(F) && "mismatch in rewrite decision");
+  const ScalarOptions &Opts = getScalarOptions(F);
 
-  auto NeedsRewrite = [&TLI](Instruction &I) {
+  auto NeedsRewrite = [&](Instruction &I) {
     if (const auto *Call = dyn_cast<CallBase>(&I)) {
       if (isa<GCStatepointInst>(Call))
         return false;
@@ -3045,7 +3000,8 @@ bool RewriteStatepointsForGC::runOnFunction(Function &F, DominatorTree &DT,
       // which doesn't know how to produce a proper deopt state. So if we see a
       // non-leaf memcpy/memmove without deopt state just treat it as a leaf
       // copy and don't produce a statepoint.
-      if (!AllowStatepointWithNoDeoptInfo && !Call->hasDeoptState()) {
+      if (!Opts.rs4gc_allow_statepoint_with_no_deopt_info &&
+          !Call->hasDeoptState()) {
         assert(isa<AnyMemTransferInst>(Call) &&
                cast<AnyMemTransferInst>(Call)->isAtomic() &&
                "Don't expect any other calls here!");
@@ -3171,8 +3127,8 @@ bool RewriteStatepointsForGC::runOnFunction(Function &F, DominatorTree &DT,
     MadeChange |= inlineGetBaseAndOffset(F, Intrinsics, DVCache, KnownBases);
 
   if (!ParsePointNeeded.empty())
-    MadeChange |=
-        insertParsePoints(F, DT, TTI, ParsePointNeeded, DVCache, KnownBases);
+    MadeChange |= insertParsePoints(Opts, F, DT, TTI, ParsePointNeeded, DVCache,
+                                    KnownBases);
 
   return MadeChange;
 }

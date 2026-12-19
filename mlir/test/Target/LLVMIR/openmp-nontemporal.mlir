@@ -56,7 +56,7 @@ llvm.func @_QPtest(%arg0: !llvm.ptr {fir.bindc_name = "n"}, %arg1: !llvm.ptr {fi
         %22 = llvm.mul %21, %3 overflow<nsw> : i64
         %23 = llvm.add %22,%19 overflow<nsw> : i64
         %24 = llvm.mul %3, %16 overflow<nsw> : i64
-        // CHECK:  %[[VAL1:.*]] = getelementptr float, ptr {{.*}}, i64 %{{.*}}
+        // CHECK:  %[[VAL1:.*]] = getelementptr [4 x i8], ptr {{.*}}, i64 %{{.*}}
         // CHECK:  %[[LOAD_A:.*]] = load float, ptr %[[VAL1]], align 4, !nontemporal 
         // CHECK:  %[[RES:.*]] = fadd contract float %[[LOAD_A]], 2.000000e+01
         %25 = llvm.getelementptr %11[%23] : (!llvm.ptr, i64) -> !llvm.ptr, f32
@@ -82,7 +82,7 @@ llvm.func @_QPtest(%arg0: !llvm.ptr {fir.bindc_name = "n"}, %arg1: !llvm.ptr {fi
         %43 = llvm.mul %42, %3 overflow<nsw> : i64
         %44 = llvm.add %43,%19 overflow<nsw> : i64
         %45 = llvm.mul %3, %38 overflow<nsw> : i64
-        // CHECK:  %[[VAL2:.*]] = getelementptr float, ptr %{{.*}}, i64 %{{.*}}
+        // CHECK:  %[[VAL2:.*]] = getelementptr [4 x i8], ptr %{{.*}}, i64 %{{.*}}
         // CHECK:  store float %[[RES]], ptr %[[VAL2]], align 4, !nontemporal 
         %46 = llvm.getelementptr %33[%44] : (!llvm.ptr, i64) -> !llvm.ptr, f32
         llvm.store %28, %46 <nontemporal> : f32, !llvm.ptr

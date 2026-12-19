@@ -19,6 +19,7 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseMapInfo.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/IR/BundleAttributes.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/IR/ValueHandle.h"
 #include "llvm/Pass.h"
@@ -27,12 +28,14 @@
 
 namespace llvm {
 
+struct AnalysisOptions;
 class AssumeInst;
 struct OperandBundleUse;
 class Function;
 class raw_ostream;
 class TargetTransformInfo;
 class Value;
+class DominatorTree;
 
 /// A cache of \@llvm.assume calls within a function.
 ///
@@ -57,6 +60,8 @@ public:
   };
 
 private:
+  const AnalysisOptions &Opts;
+
   /// The function for which this cache is handling assumptions.
   ///
   /// We track this to lazily populate our assumptions.
@@ -111,8 +116,7 @@ private:
 public:
   /// Construct an AssumptionCache from a function by scanning all of
   /// its instructions.
-  AssumptionCache(Function &F, TargetTransformInfo *TTI = nullptr)
-      : F(F), TTI(TTI) {}
+  LLVM_ABI AssumptionCache(Function &F, TargetTransformInfo *TTI = nullptr);
 
   /// This cache is designed to be self-updating and so it should never be
   /// invalidated.
@@ -175,6 +179,17 @@ public:
 
     return AVI->second;
   }
+
+  /// Access the list of assume bundles which affect V.
+  LLVM_ABI bool assumeBundlesFor(
+      const Value *V,
+      function_ref<bool(BundleAttr, OperandBundleUse, AssumeInst *)>);
+
+  /// Access all assume bundles of type Bundle which affect V.
+  LLVM_ABI bool validAssumeBundlesOfKind(BundleAttr Bundle, const Value *V,
+                                         function_ref<bool(OperandBundleUse)>,
+                                         const Instruction *CtxI,
+                                         const DominatorTree *DT);
 
   /// Determine which values are affected by this assume operand bundle.
   LLVM_ABI static void

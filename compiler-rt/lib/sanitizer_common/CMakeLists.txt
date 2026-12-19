@@ -26,6 +26,7 @@ set(SANITIZER_SOURCES_NOTERMINATION
   sanitizer_platform_limits_solaris.cpp
   sanitizer_posix.cpp
   sanitizer_printf.cpp
+  sanitizer_procmaps_aix.cpp
   sanitizer_procmaps_common.cpp
   sanitizer_procmaps_bsd.cpp
   sanitizer_procmaps_fuchsia.cpp
@@ -52,12 +53,6 @@ set(SANITIZER_SOURCES
   sanitizer_termination.cpp
   )
 
-# Libc functions stubs. These sources should be linked instead of
-# SANITIZER_LIBCDEP_SOURCES when sanitizer_common library must not depend on
-# libc.
-set(SANITIZER_NOLIBC_SOURCES
-  sanitizer_common_nolibc.cpp
-  )
 
 set(SANITIZER_LIBCDEP_SOURCES
   sanitizer_common_libcdep.cpp
@@ -80,6 +75,7 @@ set(SANITIZER_COVERAGE_SOURCES
 set(SANITIZER_SYMBOLIZER_SOURCES
   sanitizer_allocator_report.cpp
   sanitizer_chained_origin_depot.cpp
+  sanitizer_report_receiver.cpp
   sanitizer_stack_store.cpp
   sanitizer_stackdepot.cpp
   sanitizer_stacktrace.cpp
@@ -110,6 +106,7 @@ set(SANITIZER_IMPL_HEADERS
   sancov_flags.h
   sancov_flags.inc
   sanitizer_addrhashmap.h
+  sanitizer_aix.h
   sanitizer_allocator.h
   sanitizer_allocator_checks.h
   sanitizer_allocator_combined.h
@@ -169,6 +166,7 @@ set(SANITIZER_IMPL_HEADERS
   sanitizer_lzw.h
   sanitizer_mac.h
   sanitizer_malloc_mac.inc
+  sanitizer_mem_inline.h
   sanitizer_mutex.h
   sanitizer_new_handler.h
   sanitizer_new_operators.inc
@@ -189,6 +187,7 @@ set(SANITIZER_IMPL_HEADERS
   sanitizer_range.h
   sanitizer_redefine_builtins.h
   sanitizer_report_decorator.h
+  sanitizer_report_receiver.h
   sanitizer_ring_buffer.h
   sanitizer_signal_interceptors.inc
   sanitizer_stack_store.h
@@ -266,13 +265,6 @@ add_compiler_rt_object_libraries(RTSanitizerCommonNoTermination
   ${OS_OPTION}
   ARCHS ${SANITIZER_COMMON_SUPPORTED_ARCH}
   SOURCES ${SANITIZER_SOURCES_NOTERMINATION}
-  ADDITIONAL_HEADERS ${SANITIZER_IMPL_HEADERS}
-  CFLAGS ${SANITIZER_CFLAGS}
-  DEFS ${SANITIZER_COMMON_DEFINITIONS})
-add_compiler_rt_object_libraries(RTSanitizerCommonNoLibc
-  ${OS_OPTION}
-  ARCHS ${SANITIZER_COMMON_SUPPORTED_ARCH}
-  SOURCES ${SANITIZER_NOLIBC_SOURCES}
   ADDITIONAL_HEADERS ${SANITIZER_IMPL_HEADERS}
   CFLAGS ${SANITIZER_CFLAGS}
   DEFS ${SANITIZER_COMMON_DEFINITIONS})

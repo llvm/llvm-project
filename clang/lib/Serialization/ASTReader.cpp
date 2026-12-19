@@ -718,8 +718,7 @@ static Module *getTopImportImplicitModule(ModuleManager &ModuleMgr,
   StringRef ModuleName = TopImport->ModuleName;
   assert(!ModuleName.empty() && "diagnostic options read before module name");
 
-  Module *M =
-      PP.getHeaderSearchInfo().lookupModule(ModuleName, TopImport->ImportLoc);
+  Module *M = PP.getHeaderSearchInfo().lookupModule(ModuleName);
   assert(M && "missing module");
   return M;
 }
@@ -1264,6 +1263,11 @@ IdentifierInfo *ASTIdentifierLookupTrait::ReadData(const internal_key_type& k,
   if (!IsInteresting) {
     // For uninteresting identifiers, there's nothing else to do. Just notify
     // the reader that we've finished loading this identifier.
+    // A module file (e.g., a C++20 named module) can emit an uninteresting
+    // entry for an identifier whose macro definitions live in dependency
+    // modules, so do not prune dependency lookups.
+    if (F.isModule())
+      HasMoreInformationInDependencies = true;
     Reader.SetIdentifierInfo(ID, II);
     return II;
   }
@@ -1276,6 +1280,7 @@ IdentifierInfo *ASTIdentifierLookupTrait::ReadData(const internal_key_type& k,
   bool Poisoned = readBit(Bits);
   bool ExtensionToken = readBit(Bits);
   bool HasMacroDefinition = readBit(Bits);
+  bool HasMacroDefinitionInDeps = readBit(Bits);
 
   assert(Bits == 0 && "Extra bits in the identifier?");
   DataLen -= sizeof(uint16_t) * 2;
@@ -1284,8 +1289,20 @@ IdentifierInfo *ASTIdentifierLookupTrait::ReadData(const internal_key_type& k,
   // Token IDs are read-only.
   if (HasRevertedTokenIDToIdentifier && II->getTokenID() != tok::identifier)
     II->revertTokenIDToIdentifier();
-  if (!F.isModule())
+  if (!F.isModule()) {
+    // Restore the Objective-C keyword or notable identifier ID, but not the
+    // builtin ID: the identifier table assigns builtin IDs based on this
+    // compilation's target and language options, which may disable builtins
+    // differently from the AST file's (-fno-builtin-foo isn't validated).
+    // TODO: Simplify this to: if the identifier has no builtin ID, restore
+    // ObjCOrBuiltinID, then clear it if it's a builtin ID.
+    unsigned BuiltinID = II->getBuiltinID();
     II->setObjCOrBuiltinID(ObjCOrBuiltinID);
+    if (BuiltinID != Builtin::NotBuiltin)
+      II->setBuiltinID(BuiltinID);
+    else if (II->getBuiltinID() != Builtin::NotBuiltin)
+      II->clearBuiltinID();
+  }
   assert(II->isExtensionToken() == ExtensionToken &&
          "Incorrect extension token flag");
   (void)ExtensionToken;
@@ -1304,8 +1321,14 @@ IdentifierInfo *ASTIdentifierLookupTrait::ReadData(const internal_key_type& k,
 
     if (MacroDirectivesOffset)
       Reader.addPendingMacro(II, &F, MacroDirectivesOffset);
-    else
-      hasMacroDefinitionInDependencies = true;
+    if (!MacroDirectivesOffset || HasMacroDefinitionInDeps)
+      HasMoreInformationInDependencies = true;
+  } else if (F.isModule()) {
+    // A module file can serialize an interesting identifier without running
+    // WritePreprocessor on it (e.g., an identifier that was poisoned or had
+    // its keyword status reverted while still out-of-date with respect to an
+    // imported module), so dependency modules may still hold macro definitions.
+    HasMoreInformationInDependencies = true;
   }
 
   Reader.SetIdentifierInfo(ID, II);
@@ -2194,7 +2217,6 @@ Token ASTReader::ReadToken(ModuleFile &M, const RecordDataImpl &Record,
     case tok::annot_pragma_unused:
     case tok::annot_pragma_openacc:
     case tok::annot_pragma_openacc_end:
-    case tok::annot_repl_input_end:
       break;
     default:
       llvm_unreachable("missing deserialization code for annotation token");
@@ -2403,14 +2425,21 @@ HeaderFileInfoTrait::ReadKeyDataLength(const unsigned char*& d) {
 }
 
 HeaderFileInfoTrait::internal_key_type
-HeaderFileInfoTrait::ReadKey(const unsigned char *d, unsigned) {
+HeaderFileInfoTrait::ReadKey(const unsigned char *d, unsigned KeyLen) {
   using namespace llvm::support;
 
   internal_key_type ikey;
+  assert(KeyLen >= 8 && "invalid HeaderFileInfo key length");
   ikey.Size = off_t(endian::readNext<uint64_t, llvm::endianness::little>(d));
+  KeyLen -= 8;
+  assert(KeyLen >= 8 && "invalid HeaderFileInfo key length");
   ikey.ModTime =
       time_t(endian::readNext<uint64_t, llvm::endianness::little>(d));
-  ikey.Filename = (const char *)d;
+  KeyLen -= 8;
+  // KeyLen includes the trailing NUL terminator written by ASTWriter.
+  assert(KeyLen >= 1 && d[KeyLen - 1] == '\0' &&
+         "invalid HeaderFileInfo filename key");
+  ikey.Filename = StringRef((const char *)d, KeyLen - 1);
   ikey.Imported = true;
   return ikey;
 }
@@ -2652,7 +2681,7 @@ void ASTReader::resolvePendingMacro(IdentifierInfo *II,
   }
 
   struct ModuleMacroRecord {
-    SubmoduleID SubModID;
+    Module *Owner;
     MacroInfo *MI;
     SmallVector<SubmoduleID, 8> Overrides;
   };
@@ -2687,10 +2716,17 @@ void ASTReader::resolvePendingMacro(IdentifierInfo *II,
       break;
 
     case PP_MODULE_MACRO: {
+      unsigned Idx = 0;
+      SubmoduleID SubModID = getGlobalSubmoduleID(M, Record[Idx++]);
+      Module *Owner = getSubmodule(SubModID);
+      // If this (Owner, II) module macro was already loaded from another AST
+      // file (or created locally), PP.addModuleMacro would ignore it; skip
+      // deserializing its MacroInfo and override list.
+      if (Owner && PP.getModuleMacro(Owner, II))
+        continue;
       ModuleMacros.push_back(ModuleMacroRecord());
       auto &Info = ModuleMacros.back();
-      unsigned Idx = 0;
-      Info.SubModID = getGlobalSubmoduleID(M, Record[Idx++]);
+      Info.Owner = Owner;
       Info.MI = getMacro(ReadMacroID(M, Record, Idx));
       for (int I = Idx, N = Record.size(); I != N; ++I)
         Info.Overrides.push_back(getGlobalSubmoduleID(M, Record[I]));
@@ -2721,8 +2757,10 @@ void ASTReader::resolvePendingMacro(IdentifierInfo *II,
       }
 
       bool Inserted = false;
-      Module *Owner = getSubmodule(MMR.SubModID);
-      PP.addModuleMacro(Owner, II, MMR.MI, Overrides, Inserted);
+      ModuleMacro *MM =
+          PP.addModuleMacro(MMR.Owner, II, MMR.MI, Overrides, Inserted);
+      if (Inserted && MM)
+        MM->setFromAST(true);
     }
   }
 
@@ -3262,8 +3300,7 @@ ASTReader::getModuleForRelocationChecks(ModuleFile &F, bool DirectoryCheck) {
   // have a better path for it (relative to the current build if doing directory
   // check).
   Module *M = PP.getHeaderSearchInfo().lookupModule(
-      F.ModuleName, DirectoryCheck ? SourceLocation() : F.ImportLoc,
-      /*AllowSearch=*/true,
+      F.ModuleName, /*AllowSearch=*/true,
       /*AllowExtraModuleMapSearch=*/DirectoryCheck);
 
   return {M, IgnoreError};
@@ -3350,6 +3387,21 @@ ASTReader::ReadControlBlock(ModuleFile &F,
               ForceValidateUserInputs
                   ? InputFilesValidation::UserFiles
                   : InputFilesValidation::SkippedInBuildSession;
+        }
+
+        // Unlike a changed input, different keys don't prove that the module is
+        // out of date, so they are ignored when it can't be rebuilt.
+        if (!WasValidated && !Complain && F.Kind == MK_ImplicitModule &&
+            F.ImplicitModulesValidationKeys !=
+                HSOpts.ImplicitModulesValidationKeys) {
+          auto Quote = [](ArrayRef<std::string> Keys) {
+            return Keys.empty() ? std::string("none")
+                                : "'" + llvm::join(Keys, "', '") + "'";
+          };
+          Diag(diag::remark_module_validation_keys_changed)
+              << F.ModuleName << Quote(F.ImplicitModulesValidationKeys)
+              << Quote(HSOpts.ImplicitModulesValidationKeys);
+          return OutOfDate;
         }
 
         if (N != 0)
@@ -3539,6 +3591,7 @@ ASTReader::ReadControlBlock(ModuleFile &F,
       StringRef ImportedName = ReadStringBlob(Record, Idx, Blob);
 
       bool IsImportingStdCXXModule = Record[Idx++];
+      bool IsCXX20ModuleOrPrebuiltHeaderUnit = Record[Idx++];
 
       off_t StoredSize = 0;
       time_t StoredModTime = 0;
@@ -3558,12 +3611,12 @@ ASTReader::ReadControlBlock(ModuleFile &F,
         ImportedFile = PP.getHeaderSearchInfo().getPrebuiltModuleFileName(
             ImportedName, /*FileMapOnly*/ !IsImportingStdCXXModule);
 
-      if (IsImportingStdCXXModule && ImportedFile.empty()) {
+      if (IsCXX20ModuleOrPrebuiltHeaderUnit && ImportedFile.empty()) {
         Diag(diag::err_failed_to_find_module_file) << ImportedName;
         return Missing;
       }
 
-      if (!IsImportingStdCXXModule) {
+      if (!IsCXX20ModuleOrPrebuiltHeaderUnit) {
         StoredSize = (off_t)Record[Idx++];
         StoredModTime = (time_t)Record[Idx++];
         FileNameKind = (unsigned)Record[Idx++];
@@ -3605,10 +3658,12 @@ ASTReader::ReadControlBlock(ModuleFile &F,
                                 Loaded, StoredSize, StoredModTime,
                                 StoredSignature, Capabilities);
 
-      // Check the AST we just read from ImportedFile contains a different
-      // module than we expected (ImportedName). This can occur for C++20
-      // Modules when given a mismatch via -fmodule-file=<name>=<file>
-      if (IsImportingStdCXXModule) {
+      // Check whether the AST we just read from ImportedFile contains a
+      // different module than we expected (ImportedName).
+      //
+      // This can occur for C++20 Modules (including explicitly mapped header
+      // units) when given a mismatch in -fmodule-file=<name>=<file>.
+      if (IsCXX20ModuleOrPrebuiltHeaderUnit) {
         if (const auto *Imported =
                 getModuleManager().lookupByFileName(ImportedFile);
             Imported != nullptr && Imported->ModuleName != ImportedName) {
@@ -4079,8 +4134,7 @@ llvm::Error ASTReader::ReadASTBlock(ModuleFile &F,
     case MODULAR_CODEGEN_DECLS:
       // FIXME: Skip reading this record if our ASTConsumer doesn't care about
       // them (ie: if we're not codegenerating this module).
-      if (F.Kind == MK_MainFile ||
-          getContext().getLangOpts().BuildingPCHWithObjectFile)
+      if (isCompilingObjectFileFor(F))
         for (unsigned I = 0, N = Record.size(); I != N; /*in loop*/)
           EagerlyDeserializedDecls.push_back(ReadDeclID(F, Record, I));
       break;
@@ -4487,10 +4541,16 @@ llvm::Error ASTReader::ReadASTBlock(ModuleFile &F,
       F.HeaderFileInfoTableData = Blob.data();
       F.LocalNumHeaderFileInfos = Record[1];
       if (Record[0]) {
-        F.HeaderFileInfoTable = HeaderFileInfoLookupTable::Create(
+        auto *Table = HeaderFileInfoLookupTable::Create(
             (const unsigned char *)F.HeaderFileInfoTableData + Record[0],
+            (const unsigned char *)F.HeaderFileInfoTableData + sizeof(uint32_t),
             (const unsigned char *)F.HeaderFileInfoTableData,
             HeaderFileInfoTrait(*this, F));
+        F.HeaderFileInfoTable = Table;
+        if (Table->getNumEntries() > 0) {
+          UnindexedHeaderFileInfoModules.push_back(&F);
+          NegativeHeaderFileInfoCache.clear();
+        }
 
         PP.getHeaderSearchInfo().SetExternalSource(this);
         if (!PP.getHeaderSearchInfo().getExternalLookup())
@@ -4511,6 +4571,19 @@ llvm::Error ASTReader::ReadASTBlock(ModuleFile &F,
     case OMP_REQUIRES_DECLS:
       for (unsigned I = 0, N = Record.size(); I != N; /*in loop*/)
         OpenMPRequiresDecls.push_back(ReadDeclID(F, Record, I));
+      break;
+
+    case OMP_DEFERRED_OFFLOAD_VTABLES:
+      if (Record.size() % 2 != 0)
+        return llvm::createStringError(
+            std::errc::illegal_byte_sequence,
+            "Invalid OMP_DEFERRED_OFFLOAD_VTABLES record");
+      for (unsigned I = 0, N = Record.size(); I != N; /*in loop*/) {
+        GlobalDeclID ID = ReadDeclID(F, Record, I);
+        SourceLocation::UIntTy RawLoc =
+            ReadSourceLocation(F, Record, I).getRawEncoding();
+        OpenMPDeferredOffloadVTables.emplace_back(ID, RawLoc);
+      }
       break;
 
     case OPENCL_EXTENSIONS:
@@ -4561,8 +4634,7 @@ llvm::Error ASTReader::ReadASTBlock(ModuleFile &F,
       break;
 
     case VTABLES_TO_EMIT:
-      if (F.Kind == MK_MainFile ||
-          getContext().getLangOpts().BuildingPCHWithObjectFile)
+      if (isCompilingObjectFileFor(F))
         for (unsigned I = 0, N = Record.size(); I != N;)
           VTablesToEmit.push_back(ReadDeclID(F, Record, I));
       break;
@@ -4881,8 +4953,13 @@ void ASTReader::ReadDirectoryDependencies(const RecordData &Record,
   unsigned Idx = 0;
   unsigned N = Record[Idx++];
   F.DirectoryDependencies.reserve(N);
-  for (unsigned I = 0; I != N; ++I)
-    F.DirectoryDependencies.push_back(ReadPath(F, Record, Idx));
+  for (unsigned I = 0; I != N; ++I) {
+    // The base directory is relative if the module was found through a
+    // relative search path, and empty with -fmodule-file-home-is-cwd.
+    SmallString<256> Dir(ReadPath(F, Record, Idx));
+    ModuleMap::canonicalizeDirectoryDependency(FileMgr, Dir);
+    F.DirectoryDependencies.push_back(std::string(Dir));
+  }
 }
 
 bool ASTReader::isDirectoryDependencyOutOfDate(ModuleFile &F, bool Complain) {
@@ -4897,7 +4974,23 @@ bool ASTReader::isDirectoryDependencyOutOfDate(ModuleFile &F, bool Complain) {
            llvm::sys::toTimeT(Status->getLastModificationTime()) > F.ModTime;
   };
 
+  ModuleCache &ModCache = getModuleManager().getModuleCache();
+  const HeaderSearchOptions &HSOpts =
+      PP.getHeaderSearchInfo().getHeaderSearchOpts();
   for (StringRef Dir : F.DirectoryDependencies) {
+    if (std::optional<bool> Invalidated =
+            ModCache.isDirectoryInvalidated(Dir)) {
+      // The build system reports paths as changed before the build session
+      // started, so a module built during it is newer than them.
+      if (!*Invalidated ||
+          static_cast<uint64_t>(F.ModTime) >= HSOpts.BuildSessionTimestamp)
+        continue;
+      Diag(diag::remark_module_path_invalidated) << F.ModuleName << Dir;
+      if (Complain)
+        Diag(diag::err_module_path_invalidated) << F.ModuleName << Dir;
+      return true;
+    }
+
     std::optional<std::string> Changed;
     if (IsNewer(Dir)) {
       Changed = Dir.str();
@@ -5233,8 +5326,8 @@ ASTReader::ASTReadResult ASTReader::ReadAST(ModuleFileName FileName,
     }
   }
 
-  // Builtins and library builtins have already been initialized. Mark all
-  // identifiers as out-of-date, so that they are deserialized on first use.
+  // Mark all identifiers as out-of-date, so that they are deserialized on
+  // first use.
   if (Type == MK_PCH || Type == MK_Preamble || Type == MK_MainFile)
     for (auto &Id : PP.getIdentifierTable())
       Id.second->setOutOfDate(true);
@@ -5420,7 +5513,7 @@ ASTReader::ASTReadResult ASTReader::ReadASTCore(
   });
   ModuleFile &F = *M;
   BitstreamCursor &Stream = F.Stream;
-  Stream = BitstreamCursor(PCHContainerRdr.ExtractPCH(*F.Buffer));
+  Stream = BitstreamCursor(F.Buffer->getBuffer());
   F.SizeInBits = F.Buffer->getBufferSize() * 8;
 
   // Sniff for the signature.
@@ -5657,6 +5750,13 @@ ASTReader::ASTReadResult ASTReader::readUnhashedControlBlockImpl(
     case VFS_USAGE:
       if (F)
         F->VFSUsage = ReadBitVector(Record, Blob);
+      break;
+    case IMPLICIT_MODULES_VALIDATION_KEYS:
+      if (F) {
+        F->ImplicitModulesValidationKeys.clear();
+        for (unsigned Idx = 0; Idx < Record.size();)
+          F->ImplicitModulesValidationKeys.push_back(ReadString(Record, Idx));
+      }
       break;
     }
   }
@@ -5954,7 +6054,9 @@ std::string ASTReader::getOriginalSourceFile(
   }
 
   // Initialize the stream
-  BitstreamCursor Stream(PCHContainerRdr.ExtractPCH(**Buffer));
+  std::unique_ptr<llvm::MemoryBuffer> ASTBuffer =
+      PCHContainerRdr.ExtractPCH(std::move(*Buffer));
+  BitstreamCursor Stream(ASTBuffer->getBuffer());
 
   // Sniff for the signature.
   if (llvm::Error Err = doesntStartWithASTFileMagic(Stream)) {
@@ -6105,12 +6207,12 @@ bool ASTReader::readASTFileControlBlock(
                                  /*IsText=*/false);
     if (!BufferOrErr)
       return true;
-    OwnedBuffer = std::move(*BufferOrErr);
+    OwnedBuffer = PCHContainerRdr.ExtractPCH(std::move(*BufferOrErr));
     Buffer = OwnedBuffer.get();
   }
 
   // Initialize the stream
-  StringRef Bytes = PCHContainerRdr.ExtractPCH(*Buffer);
+  StringRef Bytes = Buffer->getBuffer();
   BitstreamCursor Stream(Bytes);
 
   // Sniff for the signature.
@@ -6309,11 +6411,12 @@ bool ASTReader::readASTFileControlBlock(
 
       StringRef ModuleName = ReadStringBlob(Record, Idx, Blob);
 
-      bool IsStandardCXXModule = Record[Idx++];
+      ++Idx; // Standard C++ module
+      bool IsCXX20ModuleOrPrebuiltHeaderUnit = Record[Idx++];
 
-      // In C++20 Modules, we don't record the path to imported
-      // modules in the BMI files.
-      if (IsStandardCXXModule) {
+      // For C++20 Modules (including explicitly mapped header units),
+      // we don't record the path to imported modules in the BMI files.
+      if (IsCXX20ModuleOrPrebuiltHeaderUnit) {
         Listener.visitImport(ModuleName, /*Filename=*/"");
         continue;
       }
@@ -7292,12 +7395,65 @@ namespace {
 
 } // namespace
 
+void ASTReader::updateHeaderFileInfoIndex() {
+  HeaderFileInfoIndexBuilt = true;
+  for (ModuleFile *M : UnindexedHeaderFileInfoModules) {
+    auto *Table =
+        static_cast<HeaderFileInfoLookupTable *>(M->HeaderFileInfoTable);
+    for (auto It = Table->key_begin(), End = Table->key_end(); It != End;
+         ++It) {
+      auto Key = It.getInternalKey();
+      uint64_t Size = static_cast<uint64_t>(Key.Size);
+      uint64_t ModTime = static_cast<uint64_t>(Key.ModTime);
+      if (ModTime != 0)
+        HasTimestampedHeaderFileInfo = true;
+      auto &Vec = HeaderFileInfoIndex[{Size, ModTime}];
+      if (Vec.empty() || Vec.back() != M)
+        Vec.push_back(M);
+    }
+  }
+  UnindexedHeaderFileInfoModules.clear();
+}
+
 HeaderFileInfo ASTReader::GetHeaderFileInfo(FileEntryRef FE) {
+  if (NegativeHeaderFileInfoCache.contains(&FE.getFileEntry()))
+    return HeaderFileInfo();
+
+  if (HeaderFileInfoIndexBuilt ||
+      UnindexedHeaderFileInfoModules.size() > HeaderFileInfoIndexThreshold) {
+    if (!UnindexedHeaderFileInfoModules.empty())
+      updateHeaderFileInfoIndex();
+
+    uint64_t Size = static_cast<uint64_t>(FE.getSize());
+    uint64_t ModTime = static_cast<uint64_t>(FE.getModificationTime());
+    llvm::SmallVector<ModuleFile *, 4> Candidates;
+    if (auto It = HeaderFileInfoIndex.find({Size, 0});
+        It != HeaderFileInfoIndex.end())
+      Candidates.append(It->second.begin(), It->second.end());
+    if (HasTimestampedHeaderFileInfo && ModTime != 0) {
+      if (auto It = HeaderFileInfoIndex.find({Size, ModTime});
+          It != HeaderFileInfoIndex.end())
+        Candidates.append(It->second.begin(), It->second.end());
+    }
+
+    if (Candidates.empty())
+      return HeaderFileInfo();
+
+    HeaderFileInfoVisitor Visitor(FE);
+    ModuleMgr.visitSubset(Candidates, Visitor);
+    if (std::optional<HeaderFileInfo> HFI = Visitor.getHeaderFileInfo())
+      return *HFI;
+
+    NegativeHeaderFileInfoCache.insert(&FE.getFileEntry());
+    return HeaderFileInfo();
+  }
+
   HeaderFileInfoVisitor Visitor(FE);
   ModuleMgr.visit(Visitor);
   if (std::optional<HeaderFileInfo> HFI = Visitor.getHeaderFileInfo())
-      return *HFI;
+    return *HFI;
 
+  NegativeHeaderFileInfoCache.insert(&FE.getFileEntry());
   return HeaderFileInfo();
 }
 
@@ -7382,8 +7538,8 @@ void ASTReader::ReadPragmaDiagnosticMappings(DiagnosticsEngine &Diag) {
       // Set up the root buffer of the module to start with the initial
       // diagnostic state of the module itself, to cover files that contain no
       // explicit transitions (for which we did not serialize anything).
-      Diag.DiagStatesByLoc.Files[F.OriginalSourceFileID]
-          .StateTransitions.push_back({FirstState, 0});
+      Diag.DiagStatesByLoc.getOrInsertFile(F.OriginalSourceFileID)
+          .first->StateTransitions.push_back({FirstState, 0});
     } else {
       // For prefix ASTs, start with whatever the user configured on the
       // command line.
@@ -7404,7 +7560,7 @@ void ASTReader::ReadPragmaDiagnosticMappings(DiagnosticsEngine &Diag) {
       // we won't be changing the diagnostic state within imported FileIDs
       // (other than perhaps appending to the main source file, which has no
       // parent).
-      auto &F = Diag.DiagStatesByLoc.Files[FID];
+      auto &F = *Diag.DiagStatesByLoc.getOrInsertFile(FID).first;
       F.StateTransitions.reserve(F.StateTransitions.size() + Transitions);
       for (unsigned I = 0; I != Transitions; ++I) {
         unsigned Offset = Record[Idx++];
@@ -7426,7 +7582,8 @@ void ASTReader::ReadPragmaDiagnosticMappings(DiagnosticsEngine &Diag) {
       // Preserve the property that the imaginary root file describes the
       // current state.
       FileID NullFile;
-      auto &T = Diag.DiagStatesByLoc.Files[NullFile].StateTransitions;
+      auto &T = Diag.DiagStatesByLoc.getOrInsertFile(NullFile)
+                    .first->StateTransitions;
       if (T.empty())
         T.push_back({CurState, 0});
       else
@@ -7650,19 +7807,25 @@ void TypeLocReader::VisitDependentAddressSpaceTypeLoc(
 void TypeLocReader::VisitDependentSizedExtVectorTypeLoc(
                                         DependentSizedExtVectorTypeLoc TL) {
   TL.setNameLoc(readSourceLocation());
+  TL.setAttrNameLoc(readSourceLocation());
+  TL.setSizeExpr(Reader.readExpr());
 }
 
 void TypeLocReader::VisitVectorTypeLoc(VectorTypeLoc TL) {
   TL.setNameLoc(readSourceLocation());
+  TL.setAttrNameLoc(readSourceLocation());
+  TL.setSizeExpr(Reader.readExpr());
 }
 
 void TypeLocReader::VisitDependentVectorTypeLoc(
     DependentVectorTypeLoc TL) {
   TL.setNameLoc(readSourceLocation());
+  TL.setAttrNameLoc(readSourceLocation());
+  TL.setSizeExpr(Reader.readExpr());
 }
 
 void TypeLocReader::VisitExtVectorTypeLoc(ExtVectorTypeLoc TL) {
-  TL.setNameLoc(readSourceLocation());
+  VisitVectorTypeLoc(TL);
 }
 
 void TypeLocReader::VisitConstantMatrixTypeLoc(ConstantMatrixTypeLoc TL) {
@@ -7670,6 +7833,15 @@ void TypeLocReader::VisitConstantMatrixTypeLoc(ConstantMatrixTypeLoc TL) {
   TL.setAttrOperandParensRange(readSourceRange());
   TL.setAttrRowOperand(Reader.readExpr());
   TL.setAttrColumnOperand(Reader.readExpr());
+}
+
+void TypeLocReader::VisitCooperativeMatrixTypeLoc(CooperativeMatrixTypeLoc TL) {
+  TL.setAttrNameLoc(readSourceLocation());
+  TL.setAttrOperandParensRange(readSourceRange());
+  TL.setAttrScopeOperand(Reader.readExpr());
+  TL.setAttrRowOperand(Reader.readExpr());
+  TL.setAttrColumnOperand(Reader.readExpr());
+  TL.setAttrUseOperand(Reader.readExpr());
 }
 
 void TypeLocReader::VisitDependentSizedMatrixTypeLoc(
@@ -9386,6 +9558,12 @@ void ASTReader::UpdateSema() {
     SemaObj->OpenMP().addRequiresDecl(cast<OMPRequiresDecl>(GetDecl(ID)));
   OpenMPRequiresDecls.clear();
 
+  for (auto [ID, RawLoc] : OpenMPDeferredOffloadVTables)
+    if (auto *RD = dyn_cast_or_null<CXXRecordDecl>(GetDecl(ID)))
+      SemaObj->OpenMP().addDeferredOffloadVTable(
+          RD, SourceLocation::getFromRawEncoding(RawLoc));
+  OpenMPDeferredOffloadVTables.clear();
+
   // Load the offsets of the declarations that Sema references.
   // They will be lazily deserialized when needed.
   if (!SemaDeclRefs.empty()) {
@@ -10240,6 +10418,18 @@ ExternalASTSource::ExtKind ASTReader::hasExternalDefinitions(const Decl *FD) {
   return I->second ? EK_Never : EK_Always;
 }
 
+bool ASTReader::isCompilingObjectFileFor(const ModuleFile &F) {
+  if (F.Kind == MK_MainFile)
+    return true;
+
+  // With -building-pch-with-obj, this compilation produces the object file for
+  // the PCH named by -include-pch. It does not produce the object files for the
+  // PCHs that PCH is chained on, or for any modules it imports. Those are
+  // provided separately.
+  return F.Kind == MK_PCH && F.isDirectlyImported() &&
+         getContext().getLangOpts().BuildingPCHWithObjectFile;
+}
+
 bool ASTReader::wasThisDeclarationADefinition(const FunctionDecl *FD) {
   return ThisDeclarationWasADefinitionSet.contains(FD);
 }
@@ -10514,8 +10704,10 @@ ASTRecordReader::readNestedNameSpecifierLoc() {
       break;
     }
 
-    case NestedNameSpecifier::Kind::Null:
-      llvm_unreachable("unexpected null nested name specifier");
+    default:
+      // Null is not valid here, and any other value is not a kind at all;
+      // either means the AST file is malformed.
+      reportFatalError("invalid serialized NestedNameSpecifier::Kind");
     }
   }
 
@@ -10829,18 +11021,52 @@ void ASTReader::finishPendingActions() {
       SmallVector<PendingMacroInfo, 2> GlobalIDs;
       GlobalIDs.swap(PendingMacroIDs.begin()[I].second);
       // Initialize the macro history from chained-PCHs ahead of module imports.
-      for (unsigned IDIdx = 0, NumIDs = GlobalIDs.size(); IDIdx != NumIDs;
-           ++IDIdx) {
-        const PendingMacroInfo &Info = GlobalIDs[IDIdx];
-        if (!Info.M->isModule())
+      unsigned NumPendingModules = 0;
+      PendingMacroInfo *SingleModule = nullptr;
+      for (PendingMacroInfo &Info : GlobalIDs) {
+        if (!Info.M->isModule()) {
           resolvePendingMacro(II, Info);
+          Info.M = nullptr;
+        } else {
+          ++NumPendingModules;
+          SingleModule = &Info;
+        }
       }
-      // Handle module imports.
-      for (unsigned IDIdx = 0, NumIDs = GlobalIDs.size(); IDIdx != NumIDs;
-           ++IDIdx) {
-        const PendingMacroInfo &Info = GlobalIDs[IDIdx];
-        if (Info.M->isModule())
-          resolvePendingMacro(II, Info);
+      // Handle module imports in forward visitation order (preserving sibling
+      // order for ambiguous macros), while resolving any pending transitive
+      // dependencies of a module before resolving that module itself so
+      // overridden module macros exist before their overrides. Note that
+      // ModuleManager::visit appends entries in reverse-dependency order
+      // (importers before dependencies), so we cannot simply iterate in
+      // reverse without also flipping sibling order for ambiguous macros (or
+      // breaking across multiple visits accumulated during nested
+      // deserialization).
+      if (NumPendingModules == 1) {
+        resolvePendingMacro(II, *SingleModule);
+      } else if (NumPendingModules > 1) {
+        llvm::SmallDenseMap<ModuleFile *, PendingMacroInfo *, 8> PendingByMod;
+        for (PendingMacroInfo &Info : GlobalIDs) {
+          if (Info.M)
+            PendingByMod.try_emplace(Info.M, &Info);
+        }
+        auto ResolveRec = [&](auto &&Self, PendingMacroInfo &Info) -> void {
+          if (!Info.M)
+            return;
+          PendingMacroInfo Saved = Info;
+          Info.M = nullptr;
+          if (!Saved.M->ModuleOffsetMap.empty())
+            ReadModuleOffsetMap(*Saved.M);
+          for (ModuleFile *Dep : Saved.M->TransitiveImports) {
+            auto It = PendingByMod.find(Dep);
+            if (It != PendingByMod.end() && It->second->M)
+              Self(Self, *It->second);
+          }
+          resolvePendingMacro(II, Saved);
+        };
+        for (PendingMacroInfo &Info : GlobalIDs) {
+          if (Info.M)
+            ResolveRec(ResolveRec, Info);
+        }
       }
     }
     PendingMacroIDs.clear();
@@ -11032,6 +11258,70 @@ void ASTReader::finishPendingActions() {
 
   // Inform any classes that had members added that they now have more members.
   for (auto [RD, MD] : PendingAddedClassMembers) {
+    // The module we just imported added MD to RD so we should do the same, but
+    // only RD doesn't already contain the same member. This can happen when two
+    // modules independent add and serialize the same implicit member.
+
+    // Fast path: we can check for the presence of implicit special members
+    // (default/copy/move constructors + copy/move assignments + destructors)
+    // with RD's needsImplicit*() methods (which are constant time).
+    if (const auto *Ctor = dyn_cast<CXXConstructorDecl>(MD)) {
+      if (!Ctor->isInheritingConstructor()) {
+        if (Ctor->isDefaultConstructor()) {
+          if (RD->needsImplicitDefaultConstructor())
+            RD->addHiddenDecl(MD);
+          continue;
+        }
+        if (Ctor->isCopyConstructor()) {
+          if (RD->needsImplicitCopyConstructor())
+            RD->addHiddenDecl(MD);
+          continue;
+        }
+        if (Ctor->isMoveConstructor()) {
+          if (RD->needsImplicitMoveConstructor())
+            RD->addHiddenDecl(MD);
+          continue;
+        }
+      }
+    } else if (const auto *Mthd = dyn_cast<CXXMethodDecl>(MD)) {
+      if (isa<CXXDestructorDecl>(Mthd)) {
+        if (RD->needsImplicitDestructor())
+          RD->addHiddenDecl(MD);
+        continue;
+      }
+      if (Mthd->isCopyAssignmentOperator()) {
+        if (RD->needsImplicitCopyAssignment())
+          RD->addHiddenDecl(MD);
+        continue;
+      }
+      if (Mthd->isMoveAssignmentOperator()) {
+        if (RD->needsImplicitMoveAssignment())
+          RD->addHiddenDecl(MD);
+        continue;
+      }
+    }
+
+    if (auto *FD = dyn_cast<FunctionDecl>(MD)) {
+      // Slow path: this is some other implicit added member (e.g., inherited
+      // constructor). We need iterate through all of RD's members and compare
+      // their ODR hash against MD's.
+      auto needToAddMD = true;
+      for (auto *RDD : RD->noload_decls()) {
+        if (auto *RDFD = dyn_cast<FunctionDecl>(RDD)) {
+          if (FD->getODRHash() == RDFD->getODRHash()) {
+            needToAddMD = false;
+            break;
+          }
+        }
+      }
+      if (needToAddMD)
+        RD->addHiddenDecl(MD);
+      continue;
+    }
+
+    // This branch is only reachable if MD is not a function decl (which means
+    // it doesn't have an ODR hash to compare). Call addedMember() to preserve
+    // historical behavior.
     RD->addedMember(MD);
   }
   PendingAddedClassMembers.clear();
@@ -11488,9 +11778,8 @@ ASTReader::ASTReader(Preprocessor &PP, ModuleCache &ModCache,
                    ? cast<ASTReaderListener>(new SimpleASTReaderListener(PP))
                    : cast<ASTReaderListener>(new PCHValidator(PP, *this))),
       SourceMgr(PP.getSourceManager()), FileMgr(PP.getFileManager()),
-      PCHContainerRdr(PCHContainerRdr), Diags(PP.getDiagnostics()),
-      StackHandler(Diags), PP(PP), ContextObj(Context),
-      CodeGenOpts(CodeGenOpts),
+      Diags(PP.getDiagnostics()), StackHandler(Diags), PP(PP),
+      ContextObj(Context), CodeGenOpts(CodeGenOpts),
       ModuleMgr(PP.getFileManager(), ModCache, PCHContainerRdr,
                 PP.getHeaderSearchInfo()),
       DummyIdResolver(PP), ReadTimer(std::move(ReadTimer)), isysroot(isysroot),
@@ -11736,6 +12025,9 @@ OMPClause *OMPClauseReader::readClause() {
     break;
   case llvm::omp::OMPC_severity:
     C = new (Context) OMPSeverityClause();
+    break;
+  case llvm::omp::OMPC_memscope:
+    C = new (Context) OMPMemscopeClause();
     break;
   case llvm::omp::OMPC_message:
     C = new (Context) OMPMessageClause();
@@ -12218,7 +12510,11 @@ void OMPClauseReader::VisitOMPThreadsClause(OMPThreadsClause *) {}
 
 void OMPClauseReader::VisitOMPSIMDClause(OMPSIMDClause *) {}
 
-void OMPClauseReader::VisitOMPNogroupClause(OMPNogroupClause *) {}
+void OMPClauseReader::VisitOMPNogroupClause(OMPNogroupClause *C) {
+  VisitOMPClauseWithPreInit(C);
+  C->setCondition(Record.readSubExpr());
+  C->setLParenLoc(Record.readSourceLocation());
+}
 
 void OMPClauseReader::VisitOMPInitClause(OMPInitClause *C) {
   unsigned NumVars = C->varlist_size();
@@ -12302,6 +12598,12 @@ void OMPClauseReader::VisitOMPSeverityClause(OMPSeverityClause *C) {
   C->setSeverityKind(static_cast<OpenMPSeverityClauseKind>(Record.readInt()));
   C->setLParenLoc(Record.readSourceLocation());
   C->setSeverityKindKwLoc(Record.readSourceLocation());
+}
+
+void OMPClauseReader::VisitOMPMemscopeClause(OMPMemscopeClause *C) {
+  C->setMemscopeKind(static_cast<OpenMPMemscopeClauseKind>(Record.readInt()));
+  C->setLParenLoc(Record.readSourceLocation());
+  C->setMemscopeKindKwLoc(Record.readSourceLocation());
 }
 
 void OMPClauseReader::VisitOMPMessageClause(OMPMessageClause *C) {

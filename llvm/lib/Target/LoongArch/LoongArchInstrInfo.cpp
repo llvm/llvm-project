@@ -14,20 +14,18 @@
 #include "LoongArch.h"
 #include "LoongArchMachineFunctionInfo.h"
 #include "LoongArchRegisterInfo.h"
+#include "MCTargetDesc/LoongArchBaseInfo.h"
 #include "MCTargetDesc/LoongArchMCTargetDesc.h"
 #include "MCTargetDesc/LoongArchMatInt.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/CodeGen/RegisterScavenging.h"
 #include "llvm/CodeGen/StackMaps.h"
 #include "llvm/MC/MCContext.h"
 #include "llvm/MC/MCInstBuilder.h"
-#include "llvm/Support/CommandLine.h"
+#include <cassert>
+#include <optional>
 
 using namespace llvm;
-
-static cl::opt<bool> DisableRelocSched(
-    "loongarch-disable-reloc-sched",
-    cl::desc("Disable scheduling of instructions with target flags"),
-    cl::init(false), cl::Hidden);
 
 #define GET_INSTRINFO_CTOR_DTOR
 #include "LoongArchGenInstrInfo.inc"
@@ -291,6 +289,7 @@ void LoongArchInstrInfo::movImm(MachineBasicBlock &MBB,
     case LoongArch::ORI:
     case LoongArch::LU32I_D: // "rj" is needed due to InstrInfo pattern
     case LoongArch::LU52I_D:
+    case LoongArch::SLLI_D:
       BuildMI(MBB, MBBI, DL, get(Inst.Opc), DstReg)
           .addReg(SrcReg, RegState::Kill)
           .addImm(Inst.Imm)
@@ -402,7 +401,7 @@ static int getJumpTableIndexFromReg(const MachineRegisterInfo &MRI,
     return -1;
   case LoongArch::LDX_D:
   case LoongArch::LDX_W:
-    // Normally, NonFIBaseAddr is corresponding to register $rj.
+    // Check both $rj and $rk since AddrRegReg may swap them.
     JTI = getJumpTableIndexFromReg(MRI, MI->getOperand(1).getReg());
     if (JTI >= 0)
       return JTI;
@@ -487,6 +486,189 @@ int LoongArchInstrInfo::getJumpTableIndex(const MachineInstr &MI) const {
   }
 
   return getJumpTableIndexFromReg(MRI, Reg);
+}
+
+bool LoongArchInstrInfo::isAssociativeAndCommutative(const MachineInstr &Inst,
+                                                     bool Invert) const {
+  unsigned Opc = Inst.getOpcode();
+  if (Invert) {
+    auto InverseOpcode = getInverseOpcode(Opc);
+    if (!InverseOpcode)
+      return false;
+    Opc = *InverseOpcode;
+  }
+
+  switch (Opc) {
+  default:
+    return false;
+  case LoongArch::FADD_S:
+  case LoongArch::FADD_D:
+  case LoongArch::FMUL_S:
+  case LoongArch::FMUL_D:
+  case LoongArch::VFADD_S:
+  case LoongArch::VFADD_D:
+  case LoongArch::VFMUL_S:
+  case LoongArch::VFMUL_D:
+  case LoongArch::XVFADD_S:
+  case LoongArch::XVFADD_D:
+  case LoongArch::XVFMUL_S:
+  case LoongArch::XVFMUL_D:
+    return Inst.getFlag(MachineInstr::MIFlag::FmReassoc) &&
+           Inst.getFlag(MachineInstr::MIFlag::FmNsz);
+  // IEEE 754-2008 minNum/maxNum: an sNaN operand yields qNaN, which breaks
+  // associativity (min(min(3,sNaN),1) = 1 but min(3,min(sNaN,1)) = 3).
+  // Signed zeros are ordered (-0 < +0) and the result is exact, so no
+  // reassoc/nsz requirement.
+  case LoongArch::FMIN_S:
+  case LoongArch::FMIN_D:
+  case LoongArch::FMAX_S:
+  case LoongArch::FMAX_D:
+  case LoongArch::VFMIN_S:
+  case LoongArch::VFMIN_D:
+  case LoongArch::VFMAX_S:
+  case LoongArch::VFMAX_D:
+  case LoongArch::XVFMIN_S:
+  case LoongArch::XVFMIN_D:
+  case LoongArch::XVFMAX_S:
+  case LoongArch::XVFMAX_D:
+    return Inst.getFlag(MachineInstr::MIFlag::FmNoNans);
+  case LoongArch::ADD_D:
+  case LoongArch::ADD_W:
+  case LoongArch::AND:
+  case LoongArch::OR:
+  case LoongArch::XOR:
+  case LoongArch::MUL_D:
+  case LoongArch::MUL_W:
+  case LoongArch::VADD_B:
+  case LoongArch::VADD_H:
+  case LoongArch::VADD_W:
+  case LoongArch::VADD_D:
+  case LoongArch::VMUL_B:
+  case LoongArch::VMUL_H:
+  case LoongArch::VMUL_W:
+  case LoongArch::VMUL_D:
+  case LoongArch::VAND_V:
+  case LoongArch::VOR_V:
+  case LoongArch::VXOR_V:
+  case LoongArch::VMIN_B:
+  case LoongArch::VMIN_H:
+  case LoongArch::VMIN_W:
+  case LoongArch::VMIN_D:
+  case LoongArch::VMIN_BU:
+  case LoongArch::VMIN_HU:
+  case LoongArch::VMIN_WU:
+  case LoongArch::VMIN_DU:
+  case LoongArch::VMAX_B:
+  case LoongArch::VMAX_H:
+  case LoongArch::VMAX_W:
+  case LoongArch::VMAX_D:
+  case LoongArch::VMAX_BU:
+  case LoongArch::VMAX_HU:
+  case LoongArch::VMAX_WU:
+  case LoongArch::VMAX_DU:
+  case LoongArch::XVADD_B:
+  case LoongArch::XVADD_H:
+  case LoongArch::XVADD_W:
+  case LoongArch::XVADD_D:
+  case LoongArch::XVMUL_B:
+  case LoongArch::XVMUL_H:
+  case LoongArch::XVMUL_W:
+  case LoongArch::XVMUL_D:
+  case LoongArch::XVAND_V:
+  case LoongArch::XVOR_V:
+  case LoongArch::XVXOR_V:
+  case LoongArch::XVMIN_B:
+  case LoongArch::XVMIN_H:
+  case LoongArch::XVMIN_W:
+  case LoongArch::XVMIN_D:
+  case LoongArch::XVMIN_BU:
+  case LoongArch::XVMIN_HU:
+  case LoongArch::XVMIN_WU:
+  case LoongArch::XVMIN_DU:
+  case LoongArch::XVMAX_B:
+  case LoongArch::XVMAX_H:
+  case LoongArch::XVMAX_W:
+  case LoongArch::XVMAX_D:
+  case LoongArch::XVMAX_BU:
+  case LoongArch::XVMAX_HU:
+  case LoongArch::XVMAX_WU:
+  case LoongArch::XVMAX_DU:
+    return true;
+  }
+
+  return false;
+}
+
+std::optional<unsigned>
+LoongArchInstrInfo::getInverseOpcode(unsigned Opcode) const {
+  switch (Opcode) {
+  default:
+    return std::nullopt;
+  case LoongArch::ADD_W:
+    return LoongArch::SUB_W;
+  case LoongArch::ADD_D:
+    return LoongArch::SUB_D;
+  case LoongArch::SUB_W:
+    return LoongArch::ADD_W;
+  case LoongArch::SUB_D:
+    return LoongArch::ADD_D;
+  case LoongArch::FADD_S:
+    return LoongArch::FSUB_S;
+  case LoongArch::FADD_D:
+    return LoongArch::FSUB_D;
+  case LoongArch::FSUB_S:
+    return LoongArch::FADD_S;
+  case LoongArch::FSUB_D:
+    return LoongArch::FADD_D;
+  case LoongArch::VADD_B:
+    return LoongArch::VSUB_B;
+  case LoongArch::VADD_H:
+    return LoongArch::VSUB_H;
+  case LoongArch::VADD_W:
+    return LoongArch::VSUB_W;
+  case LoongArch::VADD_D:
+    return LoongArch::VSUB_D;
+  case LoongArch::VSUB_B:
+    return LoongArch::VADD_B;
+  case LoongArch::VSUB_H:
+    return LoongArch::VADD_H;
+  case LoongArch::VSUB_W:
+    return LoongArch::VADD_W;
+  case LoongArch::VSUB_D:
+    return LoongArch::VADD_D;
+  case LoongArch::VFADD_S:
+    return LoongArch::VFSUB_S;
+  case LoongArch::VFADD_D:
+    return LoongArch::VFSUB_D;
+  case LoongArch::VFSUB_S:
+    return LoongArch::VFADD_S;
+  case LoongArch::VFSUB_D:
+    return LoongArch::VFADD_D;
+  case LoongArch::XVADD_B:
+    return LoongArch::XVSUB_B;
+  case LoongArch::XVADD_H:
+    return LoongArch::XVSUB_H;
+  case LoongArch::XVADD_W:
+    return LoongArch::XVSUB_W;
+  case LoongArch::XVADD_D:
+    return LoongArch::XVSUB_D;
+  case LoongArch::XVSUB_B:
+    return LoongArch::XVADD_B;
+  case LoongArch::XVSUB_H:
+    return LoongArch::XVADD_H;
+  case LoongArch::XVSUB_W:
+    return LoongArch::XVADD_W;
+  case LoongArch::XVSUB_D:
+    return LoongArch::XVADD_D;
+  case LoongArch::XVFADD_S:
+    return LoongArch::XVFSUB_S;
+  case LoongArch::XVFADD_D:
+    return LoongArch::XVFSUB_D;
+  case LoongArch::XVFSUB_S:
+    return LoongArch::XVFADD_S;
+  case LoongArch::XVFSUB_D:
+    return LoongArch::XVFADD_D;
+  }
 }
 
 MachineBasicBlock *
@@ -595,7 +777,7 @@ bool LoongArchInstrInfo::isBranchOffsetInRange(unsigned BranchOp,
 bool LoongArchInstrInfo::isSafeToMove(const MachineInstr &MI,
                                       const MachineBasicBlock *MBB,
                                       const MachineFunction &MF) const {
-  if (DisableRelocSched) {
+  if (!STI.getCLOpts().reloc_sched) {
     for (const MachineOperand &MO : MI.operands())
       if (MO.getTargetFlags())
         return false;
@@ -1154,6 +1336,468 @@ LoongArchInstrInfo::emitLdStWithAddr(MachineInstr &MemI,
         .addImm(MemI.getOperand(3).getImm())
         .setMemRefs(MemI.memoperands())
         .setMIFlags(MemI.getFlags());
+  }
+}
+
+std::optional<int64_t>
+LoongArchInstrInfo::getDefinedConstant(const MachineInstr &MI) const {
+  switch (MI.getOpcode()) {
+  default:
+    return std::nullopt;
+  case LoongArch::COPY: {
+    if (!MI.getOperand(0).isReg())
+      return std::nullopt;
+    const MachineOperand &Rj = MI.getOperand(1);
+    if (!Rj.isReg() || Rj.getReg() != LoongArch::R0)
+      return std::nullopt;
+    return 0;
+  }
+  case LoongArch::ORI:
+  case LoongArch::ADDI_W:
+  case LoongArch::ADDI_D: {
+    if (!MI.getOperand(0).isReg())
+      return std::nullopt;
+    const MachineOperand &Rj = MI.getOperand(1);
+    if (!Rj.isReg() || Rj.getReg() != LoongArch::R0)
+      return std::nullopt;
+    if (!MI.getOperand(2).isImm() ||
+        MI.getOperand(2).getTargetFlags() != LoongArchII::MO_None)
+      return std::nullopt;
+    return MI.getOperand(2).getImm();
+  }
+  case LoongArch::LU12I_W:
+    if (!MI.getOperand(0).isReg())
+      return std::nullopt;
+    if (!MI.getOperand(1).isImm() ||
+        MI.getOperand(1).getTargetFlags() != LoongArchII::MO_None)
+      return std::nullopt;
+    return SignExtend64<32>(static_cast<uint64_t>(MI.getOperand(1).getImm())
+                            << 12);
+  }
+}
+
+bool LoongArchInstrInfo::getConstValDefinedInReg(const MachineInstr &MI,
+                                                 const Register Reg,
+                                                 int64_t &ImmVal) const {
+  if (MI.getNumDefs() != 1 || MI.getNumExplicitDefs() != 1 ||
+      !MI.getOperand(0).isReg() || MI.getOperand(0).getReg() != Reg)
+    return false;
+  if (std::optional<int64_t> C = getDefinedConstant(MI)) {
+    ImmVal = *C;
+    return true;
+  }
+  return false;
+}
+
+bool LoongArchInstrInfo::foldZeroIntoR0(MachineInstr &MI, Register Reg) const {
+  // AM* instructions have different behaviors per register encoding
+  // combination.
+  if (LoongArchII::isSubjectToAMORdConstraint(MI.getDesc().TSFlags))
+    return false;
+
+  // It's unlikely that there will be 4+ replaceable operands in one
+  // instruction.
+  SmallVector<unsigned, 4> Replaceables;
+
+  for (const auto &[Idx, Op] : enumerate(MI.operands())) {
+    if (!Op.isReg() || Op.getReg() != Reg)
+      continue;
+    if (Op.isDef() || MI.isRegTiedToDefOperand(static_cast<unsigned>(Idx)))
+      continue;
+    const TargetRegisterClass *RC =
+        getRegClass(MI.getDesc(), static_cast<unsigned>(Idx));
+    if (!RC || !RC->contains(LoongArch::R0))
+      continue;
+    Replaceables.emplace_back(Idx);
+  }
+  if (Replaceables.empty())
+    return false;
+
+  for (unsigned Idx : Replaceables)
+    MI.getOperand(Idx).setReg(LoongArch::R0);
+  return true;
+}
+
+bool LoongArchInstrInfo::foldConstantIntoImm(MachineInstr &MI, Register Reg,
+                                             int64_t C) const {
+  const auto foldRjRkCommutativeTo = [&](unsigned NewOpc) {
+    MachineOperand &Rj = MI.getOperand(1);
+    MachineOperand &Rk = MI.getOperand(2);
+    assert(Rj.isReg() && Rk.isReg());
+    if (Rj.getReg() == Reg) {
+      if (!commuteInstruction(MI, /*NewMI=*/false, 1, 2))
+        return false;
+    } else if (Rk.getReg() != Reg) {
+      return false;
+    }
+    MI.setDesc(get(NewOpc));
+    Rk.ChangeToImmediate(C);
+    return true;
+  };
+  const auto foldRjRkIndexedMemTo = [&](unsigned NewOpc) {
+    MachineOperand &Rj = MI.getOperand(1);
+    MachineOperand &Rk = MI.getOperand(2);
+    assert(Rj.isReg() && Rk.isReg());
+    if (Rj.getReg() == Reg) {
+      // Put Rk into Rj to commute. We can't use commuteInstruction() here
+      // because the LDX and STX family are not commutable in the arithmetic
+      // sense. Their Rj and Rk may behave differently in performance. So we
+      // roll our own poor people's version.
+      Rj.setReg(Rk.getReg());
+      Rj.setSubReg(Rk.getSubReg());
+      Rj.setIsKill(Rk.isKill());
+      Rj.setIsUndef(Rk.isUndef());
+      Rj.setIsInternalRead(Rk.isInternalRead());
+      if (Rk.getReg().isPhysical())
+        Rj.setIsRenamable(Rk.isRenamable());
+    } else if (Rk.getReg() != Reg) {
+      return false;
+    }
+    MI.setDesc(get(NewOpc));
+    Rk.ChangeToImmediate(C);
+    return true;
+  };
+  const auto foldRkTo = [&](unsigned NewOpc) {
+    MachineOperand &Rk = MI.getOperand(2);
+    assert(Rk.isReg());
+    if (Rk.getReg() != Reg)
+      return false;
+    MI.setDesc(get(NewOpc));
+    Rk.ChangeToImmediate(C);
+    return true;
+  };
+
+  switch (MI.getOpcode()) {
+  default:
+    return false;
+  case LoongArch::ADD_D:
+    if (!isInt<12>(C))
+      return false;
+    return foldRjRkCommutativeTo(LoongArch::ADDI_D);
+  case LoongArch::ADD_W:
+    if (!isInt<12>(C))
+      return false;
+    return foldRjRkCommutativeTo(LoongArch::ADDI_W);
+  case LoongArch::AND:
+    if (!isUInt<12>(C))
+      return false;
+    return foldRjRkCommutativeTo(LoongArch::ANDI);
+  case LoongArch::OR:
+    if (!isUInt<12>(C))
+      return false;
+    return foldRjRkCommutativeTo(LoongArch::ORI);
+  case LoongArch::XOR:
+    if (!isUInt<12>(C))
+      return false;
+    return foldRjRkCommutativeTo(LoongArch::XORI);
+  case LoongArch::SLT:
+    if (!isInt<12>(C))
+      return false;
+    return foldRkTo(LoongArch::SLTI);
+  case LoongArch::SLTU:
+    if (!isInt<12>(C))
+      return false;
+    return foldRkTo(LoongArch::SLTUI);
+  case LoongArch::SLL_D:
+    if (!isUInt<6>(C))
+      return false;
+    return foldRkTo(LoongArch::SLLI_D);
+  case LoongArch::SLL_W:
+    if (!isUInt<5>(C))
+      return false;
+    return foldRkTo(LoongArch::SLLI_W);
+  case LoongArch::SRL_D:
+    if (!isUInt<6>(C))
+      return false;
+    return foldRkTo(LoongArch::SRLI_D);
+  case LoongArch::SRL_W:
+    if (!isUInt<5>(C))
+      return false;
+    return foldRkTo(LoongArch::SRLI_W);
+  case LoongArch::SRA_D:
+    if (!isUInt<6>(C))
+      return false;
+    return foldRkTo(LoongArch::SRAI_D);
+  case LoongArch::SRA_W:
+    if (!isUInt<5>(C))
+      return false;
+    return foldRkTo(LoongArch::SRAI_W);
+  case LoongArch::ROTR_D:
+    if (!isUInt<6>(C))
+      return false;
+    return foldRkTo(LoongArch::ROTRI_D);
+  case LoongArch::ROTR_W:
+    if (!isUInt<5>(C))
+      return false;
+    return foldRkTo(LoongArch::ROTRI_W);
+  case LoongArch::LDX_B:
+    if (!isInt<12>(C))
+      return false;
+    return foldRjRkIndexedMemTo(LoongArch::LD_B);
+  case LoongArch::LDX_H:
+    if (!isInt<12>(C))
+      return false;
+    return foldRjRkIndexedMemTo(LoongArch::LD_H);
+  case LoongArch::LDX_W:
+    if (!isInt<12>(C))
+      return false;
+    return foldRjRkIndexedMemTo(LoongArch::LD_W);
+  case LoongArch::LDX_D:
+    if (!isInt<12>(C))
+      return false;
+    return foldRjRkIndexedMemTo(LoongArch::LD_D);
+  case LoongArch::LDX_BU:
+    if (!isInt<12>(C))
+      return false;
+    return foldRjRkIndexedMemTo(LoongArch::LD_BU);
+  case LoongArch::LDX_HU:
+    if (!isInt<12>(C))
+      return false;
+    return foldRjRkIndexedMemTo(LoongArch::LD_HU);
+  case LoongArch::LDX_WU:
+    if (!isInt<12>(C))
+      return false;
+    return foldRjRkIndexedMemTo(LoongArch::LD_WU);
+  case LoongArch::STX_B:
+    if (!isInt<12>(C))
+      return false;
+    return foldRjRkIndexedMemTo(LoongArch::ST_B);
+  case LoongArch::STX_H:
+    if (!isInt<12>(C))
+      return false;
+    return foldRjRkIndexedMemTo(LoongArch::ST_H);
+  case LoongArch::STX_W:
+    if (!isInt<12>(C))
+      return false;
+    return foldRjRkIndexedMemTo(LoongArch::ST_W);
+  case LoongArch::STX_D:
+    if (!isInt<12>(C))
+      return false;
+    return foldRjRkIndexedMemTo(LoongArch::ST_D);
+  case LoongArch::FLDX_S:
+    if (!isInt<12>(C))
+      return false;
+    return foldRjRkIndexedMemTo(LoongArch::FLD_S);
+  case LoongArch::FLDX_D:
+    if (!isInt<12>(C))
+      return false;
+    return foldRjRkIndexedMemTo(LoongArch::FLD_D);
+  case LoongArch::FSTX_S:
+    if (!isInt<12>(C))
+      return false;
+    return foldRjRkIndexedMemTo(LoongArch::FST_S);
+  case LoongArch::FSTX_D:
+    if (!isInt<12>(C))
+      return false;
+    return foldRjRkIndexedMemTo(LoongArch::FST_D);
+  case LoongArch::VLDX:
+    if (!isInt<12>(C))
+      return false;
+    return foldRjRkIndexedMemTo(LoongArch::VLD);
+  case LoongArch::VSTX:
+    if (!isInt<12>(C))
+      return false;
+    return foldRjRkIndexedMemTo(LoongArch::VST);
+  case LoongArch::XVLDX:
+    if (!isInt<12>(C))
+      return false;
+    return foldRjRkIndexedMemTo(LoongArch::XVLD);
+  case LoongArch::XVSTX:
+    if (!isInt<12>(C))
+      return false;
+    return foldRjRkIndexedMemTo(LoongArch::XVST);
+  }
+}
+
+bool LoongArchInstrInfo::foldImmediate(MachineInstr &UseMI, MachineInstr &DefMI,
+                                       Register Reg,
+                                       MachineRegisterInfo *MRI) const {
+  int64_t C;
+  if (!getConstValDefinedInReg(DefMI, Reg, C))
+    return false;
+
+  bool Folded = foldConstantIntoImm(UseMI, Reg, C);
+  if (C == 0)
+    Folded |= foldZeroIntoR0(UseMI, Reg);
+  if (!Folded)
+    return false;
+
+  if (Reg.isVirtual() && MRI->use_nodbg_empty(Reg))
+    DefMI.eraseFromBundle();
+  return true;
+}
+
+bool LoongArchInstrInfo::optimizeCondBranch(MachineInstr &MI) const {
+  switch (MI.getOpcode()) {
+  default:
+    return false;
+  case LoongArch::BEQZ:
+  case LoongArch::BNEZ:
+    break;
+  }
+
+  const MachineOperand &Cond = MI.getOperand(0);
+  if (!Cond.isReg() || !Cond.getReg().isVirtual())
+    return false;
+
+  MachineBasicBlock *MBB = MI.getParent();
+  const MachineRegisterInfo &MRI = MBB->getParent()->getRegInfo();
+  if (!MRI.hasOneNonDBGUse(Cond.getReg()))
+    return false;
+
+  MachineInstr *DefMI = MRI.getVRegDef(Cond.getReg());
+  if (!DefMI || DefMI->getParent() != MBB)
+    return false;
+
+  unsigned NewOpc;
+  switch (DefMI->getOpcode()) {
+  default:
+    return false;
+  case LoongArch::SLT:
+    NewOpc =
+        MI.getOpcode() == LoongArch::BNEZ ? LoongArch::BLT : LoongArch::BGE;
+    break;
+  case LoongArch::SLTU:
+    NewOpc =
+        MI.getOpcode() == LoongArch::BNEZ ? LoongArch::BLTU : LoongArch::BGEU;
+    break;
+  }
+
+  MachineOperand &LHS = DefMI->getOperand(1);
+  MachineOperand &RHS = DefMI->getOperand(2);
+  Register LHSReg = LHS.getReg();
+  Register RHSReg = RHS.getReg();
+
+  if (!((LHSReg.isVirtual() && MRI.getVRegDef(LHSReg)) ||
+        RegInfo.isConstantPhysReg(LHSReg)) ||
+      !((RHSReg.isVirtual() && MRI.getVRegDef(RHSReg)) ||
+        RegInfo.isConstantPhysReg(RHSReg)))
+    return false;
+
+  BuildMI(*MBB, MI, MI.getDebugLoc(), get(NewOpc))
+      .addReg(LHSReg)
+      .addReg(RHSReg)
+      .addMBB(MI.getOperand(1).getMBB());
+  MI.eraseFromParent();
+  return true;
+}
+
+std::optional<DestSourcePair>
+LoongArchInstrInfo::isCopyInstrImpl(const MachineInstr &MI) const {
+  const bool Is64 = STI.is64Bit();
+
+  const auto isImm = [&](unsigned Idx, int64_t Value) {
+    const MachineOperand &Operand = MI.getOperand(Idx);
+    return Operand.isImm() &&
+           Operand.getTargetFlags() == LoongArchII::MO_None &&
+           Operand.getImm() == Value;
+  };
+  const auto isR0 = [&](unsigned Idx) {
+    const MachineOperand &Operand = MI.getOperand(Idx);
+    return Operand.isReg() && Operand.getReg() == LoongArch::R0;
+  };
+
+  if (MI.getNumOperands() == 0)
+    return std::nullopt;
+
+  // TableGen-classified moves.
+  if (MI.isMoveReg())
+    return DestSourcePair{MI.getOperand(0), MI.getOperand(1)};
+
+  const MachineOperand &Rd = MI.getOperand(0);
+
+  switch (MI.getOpcode()) {
+  default:
+    return std::nullopt;
+  case LoongArch::OR: {
+    const MachineOperand &Rj = MI.getOperand(1);
+    const MachineOperand &Rk = MI.getOperand(2);
+    if (Rj.isReg() && isR0(2))
+      return DestSourcePair{Rd, Rj};
+    if (isR0(1) && Rk.isReg())
+      return DestSourcePair{Rd, Rk};
+    return std::nullopt;
+  }
+  case LoongArch::ORI:
+  case LoongArch::XORI:
+  case LoongArch::VORI_B:
+  case LoongArch::XVORI_B: {
+    const MachineOperand &Rj = MI.getOperand(1);
+    if (Rj.isReg() && isImm(2, 0))
+      return DestSourcePair{Rd, Rj};
+    return std::nullopt;
+  }
+  case LoongArch::ADDI_D:
+  case LoongArch::ADDU16I_D:
+  case LoongArch::SLLI_D:
+  case LoongArch::SRLI_D:
+  case LoongArch::SRAI_D:
+  case LoongArch::ROTRI_D: {
+    const MachineOperand &Rj = MI.getOperand(1);
+    if (!Is64)
+      return std::nullopt;
+    if (Rj.isReg() && isImm(2, 0))
+      return DestSourcePair{Rd, Rj};
+    return std::nullopt;
+  }
+  case LoongArch::ADDI_W:
+  case LoongArch::SLLI_W:
+  case LoongArch::SRLI_W:
+  case LoongArch::SRAI_W:
+  case LoongArch::ROTRI_W: {
+    const MachineOperand &Rj = MI.getOperand(1);
+    if (Is64)
+      return std::nullopt;
+    if (Rj.isReg() && isImm(2, 0))
+      return DestSourcePair{Rd, Rj};
+    return std::nullopt;
+  }
+  case LoongArch::ADD_D: {
+    const MachineOperand &Rj = MI.getOperand(1);
+    const MachineOperand &Rk = MI.getOperand(2);
+    if (!Is64)
+      return std::nullopt;
+    if (Rj.isReg() && isR0(2))
+      return DestSourcePair{Rd, Rj};
+    if (isR0(1) && Rk.isReg())
+      return DestSourcePair{Rd, Rk};
+    return std::nullopt;
+  }
+  case LoongArch::SUB_D:
+  case LoongArch::SLL_D:
+  case LoongArch::SRL_D:
+  case LoongArch::SRA_D:
+  case LoongArch::ROTR_D: {
+    const MachineOperand &Rj = MI.getOperand(1);
+    if (!Is64)
+      return std::nullopt;
+    if (Rj.isReg() && isR0(2))
+      return DestSourcePair{Rd, Rj};
+    return std::nullopt;
+  }
+  case LoongArch::ADD_W: {
+    const MachineOperand &Rj = MI.getOperand(1);
+    const MachineOperand &Rk = MI.getOperand(2);
+    if (Is64)
+      return std::nullopt;
+    if (Rj.isReg() && isR0(2))
+      return DestSourcePair{Rd, Rj};
+    if (isR0(1) && Rk.isReg())
+      return DestSourcePair{Rd, Rk};
+    return std::nullopt;
+  }
+  case LoongArch::SUB_W:
+  case LoongArch::SLL_W:
+  case LoongArch::SRL_W:
+  case LoongArch::SRA_W:
+  case LoongArch::ROTR_W: {
+    const MachineOperand &Rj = MI.getOperand(1);
+    if (Is64)
+      return std::nullopt;
+    if (Rj.isReg() && isR0(2))
+      return DestSourcePair{Rd, Rj};
+    return std::nullopt;
+  }
   }
 }
 

@@ -222,14 +222,14 @@ ObjCLanguage::GetMethodNameVariants(llvm::StringRef method_name) const {
   return variant_names;
 }
 
-std::pair<FunctionNameType, std::optional<ConstString>>
-ObjCLanguage::GetFunctionNameInfo(ConstString name) const {
+std::pair<FunctionNameType, std::optional<std::string>>
+ObjCLanguage::GetFunctionNameInfo(llvm::StringRef name) const {
   FunctionNameType func_name_type = eFunctionNameTypeNone;
 
-  if (ObjCLanguage::IsPossibleObjCMethodName(name.GetCString()))
+  if (ObjCLanguage::IsPossibleObjCMethodName(name))
     func_name_type = eFunctionNameTypeFull;
 
-  if (ObjCLanguage::IsPossibleObjCSelector(name.GetCString()))
+  if (ObjCLanguage::IsPossibleObjCSelector(name))
     func_name_type |= eFunctionNameTypeSelector;
 
   return {func_name_type, std::nullopt};
@@ -949,13 +949,34 @@ ObjCLanguage::GetPossibleFormattersMatches(ValueObject &valobj,
         break;
       if (ConstString name = objc_class_sp->GetClassName())
         result.push_back(
-            {name, valobj.GetTargetSP()->GetDebugger().GetScriptInterpreter(),
+            {name.GetStringRef().str(),
+             valobj.GetTargetSP()->GetDebugger().GetScriptInterpreter(),
              TypeImpl(objc_class_sp->GetType()),
              FormattersMatchCandidate::Flags{}});
     } while (false);
   }
 
   return result;
+}
+
+std::vector<lldb::LanguageType>
+ObjCLanguage::GetFormatterLanguages(lldb::LanguageType language) const {
+  // The Objective-C formatters also apply to C and C++ values, for example to
+  // those of Core Foundation types.
+  if (language == lldb::eLanguageTypeObjC || Language::LanguageIsC(language) ||
+      (Language::LanguageIsCPlusPlus(language) &&
+       language != lldb::eLanguageTypeObjC_plus_plus))
+    return {lldb::eLanguageTypeObjC};
+  return {};
+}
+
+bool ObjCLanguage::IsCategoryApplicable(
+    lldb::LanguageType category_language,
+    lldb::LanguageType valobj_language) const {
+  if (category_language != lldb::eLanguageTypeObjC)
+    return Language::IsCategoryApplicable(category_language, valobj_language);
+  return Language::LanguageIsC(valobj_language) ||
+         valobj_language == lldb::eLanguageTypeObjC;
 }
 
 std::unique_ptr<Language::TypeScavenger> ObjCLanguage::GetTypeScavenger() {
