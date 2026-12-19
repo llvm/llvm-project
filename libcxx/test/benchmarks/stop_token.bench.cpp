@@ -8,11 +8,17 @@
 
 // UNSUPPORTED: c++03, c++11, c++14, c++17
 
+// This benchmark is very expensive and we don't want to run it on a regular basis,
+// only to ensure the code doesn't rot.
+// REQUIRES: enable-benchmarks=dry-run
+
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <stop_token>
 #include <thread>
 
+#include "atomic_wait_helper.h"
 #include "benchmark/benchmark.h"
 #include "make_test_thread.h"
 #include "test_macros.h"
@@ -134,7 +140,8 @@ TEST_ALIGN_BENCHMARK void BM_stop_token_async_reg_unreg_callback(benchmark::Stat
     void operator()() const noexcept {}
   };
 
-  constexpr size_t thread_count             = 20;
+  std::array<HighPrioTask, 20> tasks{};
+  constexpr size_t thread_count             = 4;
   constexpr size_t concurrent_request_count = 1000;
   std::atomic<bool> start{false};
 
