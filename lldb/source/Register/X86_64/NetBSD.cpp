@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "../X86/Native.h"
 #include "lldb/Register/X86_64/NetBSD.h"
 #include "lldb/Register/X86_64/Schema.h"
 
@@ -132,6 +133,11 @@ registers::x86_64::netbsd::CreateLayout(const Config &options) {
       GetGPRWidths(reg_ids::k_num_registers, GetGPRField));
   if (!schema)
     return schema.takeError();
+  if (options.presentation == Presentation::Native) {
+    schema = BuildBSDSchema(**schema);
+    if (!schema)
+      return schema.takeError();
+  }
   RegisterLayoutBuilder builder(*schema, lldb::eByteOrderLittle);
 
   builder.AddBuffer(buffer::GPR, GPRSize);

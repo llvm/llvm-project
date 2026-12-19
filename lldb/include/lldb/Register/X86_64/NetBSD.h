@@ -16,6 +16,8 @@ constexpr uint32_t GPRSize = 208;
 
 struct Config {
   registers::x86::TagWordView tag_word = registers::x86::TagWordView::Full;
+  registers::x86::Presentation presentation =
+      registers::x86::Presentation::Core;
 };
 llvm::Expected<RegisterLayout> CreateLayout(const Config &config = {});
 

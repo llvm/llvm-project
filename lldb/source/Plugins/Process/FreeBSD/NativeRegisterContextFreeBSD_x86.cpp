@@ -325,7 +325,7 @@ llvm::Error NativeRegisterContextFreeBSD_x86::CopyHardwareWatchpointsFrom(
     NativeRegisterContextFreeBSD &source) {
   auto &r_source = static_cast<NativeRegisterContextFreeBSD_x86 &>(source);
   // NB: This implicitly reads the whole dbreg set.
-  auto dr7 = r_source.ReadRegister(r_source.GetRegisterByName("dr7")->id);
+  auto dr7 = r_source.ReadRegister(r_source.GetDR(7));
   if (!dr7)
     return dr7.takeError();
 

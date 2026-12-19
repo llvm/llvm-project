@@ -209,4 +209,8 @@ TEST(RegisterLayout_x86Test, BSDNativeDebugGroupPrecedesAVX) {
   registers::x86_32::freebsd::Config config;
   config.presentation = registers::x86::Presentation::Native;
   check(cantFail(registers::x86_32::freebsd::CreateLayout(config)));
+
+  registers::x86_64::netbsd::Config netbsd;
+  netbsd.presentation = registers::x86::Presentation::Native;
+  check(cantFail(registers::x86_64::netbsd::CreateLayout(netbsd)));
 }
