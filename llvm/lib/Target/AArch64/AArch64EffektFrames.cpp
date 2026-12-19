@@ -28,8 +28,8 @@
 //  - replaces sp by x21 in every explicit operand,
 //  - removes CFI, which would describe the native stack,
 //  - checks the limit before each prologue, for the frame and the return
-//    address that the calls in it push, and before each call that no check
-//    dominates, for its return address. If they do not fit, it saves the
+//    addresses that the calls in it push (two words, see below), and before
+//    each call that no check dominates, for them. If they do not fit, it saves the
 //    registers live there that C does not preserve on the native stack, calls
 //    the C function effektGrowStack(stack, stack pointer, size), which moves
 //    the stack, takes the new x20 and x21 from its result and restores them.
@@ -284,12 +284,6 @@ SmallVector<uint32_t, 8> llvm::effektFrameDescriptor(const MachineInstr &MI) {
     if (!IsConstant)
       report_fatal_error("effektcc: the kind of a deopt operand is not a constant");
     int64_t Offset = Next(IsConstant);
-    if (Kind == 0) {
-      if (!IsConstant)
-        report_fatal_error("effektcc: the mark of an abortive reset is not a constant");
-      Entries.push_back(EffektAbortiveEntry);
-      continue;
-    }
     // a constant value is null: nothing to share or erase
     Entries.push_back(IsConstant ? 0
                                  : uint32_t(((Offset + (Kind >> 2)) << 2) |
@@ -354,7 +348,9 @@ bool AArch64EffektFrames::runOnMachineFunction(MachineFunction &MF) {
       HasCalls |= isEffektStatepoint(MI);
     }
   uint64_t FrameSize = MFI.getStackSize();
-  uint64_t ReturnAddress = HasCalls ? 8 : 0;
+  // a call pushes its return address; a call of Effekt's runtime function
+  // effekt_try also pushes the return address of the frame of an abortive reset
+  uint64_t ReturnAddress = HasCalls ? 16 : 0;
   if (FrameSize > 0)
     for (MachineInstr *Start : Prologues)
       Checks.push_back({Start, FrameSize + ReturnAddress});

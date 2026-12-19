@@ -54,12 +54,8 @@ FunctionPass *createAArch64EffektFramesPass();
 bool isEffektStatepoint(const MachineInstr &MI);
 /// The entries of the frame descriptor of an effekt statepoint, after prologue
 /// and epilogue insertion: per pair of deopt operands, the offset of a value in
-/// the frame and its kind, as (offset << 2) | kind, or EffektAbortiveEntry for
-/// the pair (0, 0), which marks the call of the body of an abortive reset.
+/// the frame and its kind, as (offset << 2) | kind.
 SmallVector<uint32_t, 8> effektFrameDescriptor(const MachineInstr &MI);
-/// The entry that marks the call of the body of an abortive reset: the eraser
-/// of the frame it returns to stops where an abort to that reset stops (x19).
-constexpr uint32_t EffektAbortiveEntry = 0xffffffff;
 /// The size of an effekt statepoint: its call sequence, and the offsets of the
 /// sharer and eraser of the frame it returns to.
 unsigned effektStatepointSize(const MachineInstr &MI);

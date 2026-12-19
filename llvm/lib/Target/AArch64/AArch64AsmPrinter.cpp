@@ -1170,37 +1170,14 @@ void AArch64AsmPrinter::emitFunctionBodyEnd() {
 // convention: it receives the start of the frame, shares (or erases) the
 // values the layout lists, and tail calls the sharer (or eraser) of the next
 // frame, named right before its return address. The one at the bottom of a
-// stack returns. x19 is the same in all of them: the runtime sets it to where
-// an abort stops erasing, the start of the frame of an abortive reset, whose
-// eraser returns right away if it is its own start.
+// stack returns.
 void AArch64AsmPrinter::emitEffektFrameRoutine(MCSymbol *Symbol,
                                                ArrayRef<uint64_t> Layout,
                                                bool Share) {
-  SmallVector<uint64_t, 8> Entries;
-  bool Abortive = false;
-  for (uint64_t Entry : Layout.drop_back()) {
-    if (Entry == EffektAbortiveEntry)
-      Abortive = true;
-    else
-      Entries.push_back(Entry);
-  }
+  ArrayRef<uint64_t> Entries = Layout.drop_back();
   uint64_t Size = Layout.back();
   OutStreamer->emitCodeAlignment(Align(4), getSubtargetInfo());
   OutStreamer->emitLabel(Symbol);
-  if (Abortive && !Share) {
-    // cmp x0, x19; b.ne Erase; ret; Erase:
-    MCSymbol *Erase = OutContext.createTempSymbol();
-    EmitToStreamer(MCInstBuilder(AArch64::SUBSXrs)
-                       .addReg(AArch64::XZR)
-                       .addReg(AArch64::X0)
-                       .addReg(AArch64::X19)
-                       .addImm(0));
-    EmitToStreamer(MCInstBuilder(AArch64::Bcc)
-                       .addImm(AArch64CC::NE)
-                       .addExpr(MCSymbolRefExpr::create(Erase, OutContext)));
-    EmitToStreamer(MCInstBuilder(AArch64::RET).addReg(AArch64::LR));
-    OutStreamer->emitLabel(Erase);
-  }
   bool Calls = !Entries.empty();
   if (Calls) {
     // stp x19, x30, [sp, #-16]!; mov x19, x0
