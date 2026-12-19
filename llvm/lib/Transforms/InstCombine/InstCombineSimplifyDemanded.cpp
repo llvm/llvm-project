@@ -1240,6 +1240,92 @@ Value *InstCombinerImpl::SimplifyDemandedUseBits(Instruction *I,
   return nullptr;
 }
 
+/// Return true if \p V is a tree of 'or', constant 'shl' and 'zext' whose
+/// leaves are at least two simple loads from the same base pointer, i.e. a
+/// value assembled from loaded pieces that later passes can turn into a single
+/// wide load. The loads must read one range of memory without gaps, their bits
+/// must be packed in \p V without gaps, and they must be in the target's byte
+/// order unless they are single bytes. Every node below \p V must have one
+/// use; otherwise the loads cannot be combined anyway.
+static bool isOrOfConsecutiveLoads(Value *V, const DataLayout &DL) {
+  // Bound the walk to keep compile time in check on large or-trees.
+  constexpr unsigned MaxNodesToVisit = 32;
+  struct LoadPiece {
+    uint64_t Shift; // Position of the lowest bit of the load in V.
+    int64_t Offset; // Byte offset from the common base pointer.
+    int64_t Size;   // Size in bytes.
+  };
+  // The loads found so far, ordered by their position in V.
+  SmallVector<LoadPiece, 8> Loads;
+  // Each worklist entry is a node and the position of its lowest bit in V.
+  SmallVector<std::pair<Value *, uint64_t>, 8> Worklist = {{V, 0}};
+  const Value *Base = nullptr;
+  unsigned NumVisited = 0;
+  while (!Worklist.empty()) {
+    auto [Cur, Shift] = Worklist.pop_back_val();
+    if (++NumVisited > MaxNodesToVisit)
+      return false;
+    if (Cur != V && !Cur->hasOneUse())
+      return false;
+    Value *A, *B;
+    uint64_t ShAmt;
+    if (match(Cur, m_Or(m_Value(A), m_Value(B)))) {
+      Worklist.push_back({A, Shift});
+      Worklist.push_back({B, Shift});
+      continue;
+    }
+    if (match(Cur, m_Shl(m_Value(A), m_ConstantInt(ShAmt)))) {
+      Worklist.push_back({A, Shift + ShAmt});
+      continue;
+    }
+    if (match(Cur, m_ZExt(m_Value(A)))) {
+      Worklist.push_back({A, Shift});
+      continue;
+    }
+    auto *LI = dyn_cast<LoadInst>(Cur);
+    if (!LI || !LI->isSimple())
+      return false;
+    Value *Ptr = LI->getPointerOperand();
+    APInt Offset(DL.getIndexTypeSizeInBits(Ptr->getType()), 0);
+    const Value *LoadBase = Ptr->stripAndAccumulateConstantOffsets(
+        DL, Offset, /*AllowNonInbounds=*/true);
+    if (Base && LoadBase != Base)
+      return false;
+    Base = LoadBase;
+    // Record where this load's bits sit in V, where it reads from in memory
+    // and how many bytes it reads. Loads are kept sorted by their position in
+    // V, lowest bits first, so the new load is inserted in front of the first
+    // load that sits higher in V. The tree can be visited in any order, e.g.
+    // for (p[0] << 24) | (p[1] << 16) | (p[2] << 8) | p[3] the loads always
+    // end up ordered as p[3] (bits 0-7), p[2] (bits 8-15), p[1] (bits 16-23),
+    // p[0] (bits 24-31).
+    auto *It = llvm::partition_point(
+        Loads, [Shift](const LoadPiece &L) { return L.Shift < Shift; });
+    Loads.insert(It, {Shift, Offset.getSExtValue(),
+                      (int64_t)DL.getTypeStoreSize(LI->getType())});
+  }
+  if (Loads.size() < 2)
+    return false;
+
+  for (unsigned I = 1, E = Loads.size(); I != E; ++I) {
+    const LoadPiece &Lo = Loads[I - 1], &Hi = Loads[I];
+    // Hi must sit in V right above Lo.
+    if (Hi.Shift != Lo.Shift + Lo.Size * 8)
+      return false;
+    // Hi and Lo must be next to each other in memory. In the target's byte
+    // order, the loads form one wide load. In the opposite order, they form a
+    // wide load plus a byte swap, but only if both are single bytes: a byte
+    // swap also reverses the bytes inside each wider load.
+    bool Native = Hi.Offset == Lo.Offset + Lo.Size;
+    bool Swapped = Lo.Offset == Hi.Offset + Hi.Size;
+    if (DL.isBigEndian())
+      std::swap(Native, Swapped);
+    if (!Native && !(Swapped && Lo.Size == 1 && Hi.Size == 1))
+      return false;
+  }
+  return true;
+}
+
 /// Helper routine of SimplifyDemandedUseBits. It computes Known
 /// bits. It also tries to handle simplifications that can be done based on
 /// DemandedMask, but without modifying the Instruction.
@@ -1294,12 +1380,21 @@ Value *InstCombinerImpl::SimplifyMultipleUseDemandedBits(
     // only bits from X or Y are demanded.
     // If all of the demanded bits are known zero on one side, return the other.
     // These bits cannot contribute to the result of the 'or' in this context.
+    unsigned OpNo;
     if (DemandedMask.isSubsetOf(LHSKnown.One | RHSKnown.Zero))
-      return I->getOperand(0);
-    if (DemandedMask.isSubsetOf(RHSKnown.One | LHSKnown.Zero))
-      return I->getOperand(1);
+      OpNo = 0;
+    else if (DemandedMask.isSubsetOf(RHSKnown.One | LHSKnown.Zero))
+      OpNo = 1;
+    else
+      break;
 
-    break;
+    // If the user of this 'or' reads part of the value assembled from the
+    // loads, then that part will have more than one use. This stops the loads
+    // from being combined into a wide load, which costs far more than the
+    // savings here.
+    if (isOrOfConsecutiveLoads(I, DL))
+      break;
+    return I->getOperand(OpNo);
   }
   case Instruction::Xor: {
     llvm::computeKnownBits(I->getOperand(1), RHSKnown, Q, Depth + 1);
