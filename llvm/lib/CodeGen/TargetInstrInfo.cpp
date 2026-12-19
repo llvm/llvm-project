@@ -951,7 +951,9 @@ TargetInstrInfo::foldMemoryOperand(MachineInstr &MI, ArrayRef<unsigned> Ops,
     // The asm reads the stack slot in place of the loaded register, so the
     // load must fill the register, and the slot must still hold the value when
     // the asm reads it. An asm that stores might write the slot first (e.g.
-    // through an early-clobber "=&m" output), unless it's invariant.
+    // through an early-clobber "=&m" output), unless it's invariant. A target
+    // that doesn't report how many bytes the load reads (MemBytes stays zero)
+    // gets no fold, which only costs a register.
     if (Ops.empty() ||
         MemBytes * 8 != TRI.getRegSizeInBits(MI.getOperand(Ops[0]).getReg(),
                                              MF.getRegInfo()) ||
