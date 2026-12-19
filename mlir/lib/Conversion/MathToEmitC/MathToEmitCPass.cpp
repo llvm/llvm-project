@@ -36,7 +36,7 @@ public:
 
 void ConvertMathToEmitC::runOnOperation() {
   ConversionTarget target(getContext());
-  target.addLegalOp<emitc::CallOpaqueOp>();
+  target.addLegalOp<emitc::CallOpaqueOp, emitc::IncludeOp>();
 
   target.addIllegalOp<
       math::FloorOp, math::ExpOp, math::RoundOp, math::CosOp, math::SinOp,
@@ -49,7 +49,8 @@ void ConvertMathToEmitC::runOnOperation() {
       math::IsNormalOp>();
 
   RewritePatternSet patterns(&getContext());
-  populateConvertMathToEmitCPatterns(patterns, languageTarget);
+  populateConvertMathToEmitCPatterns(patterns, languageTarget,
+                                     isa<ModuleOp>(getOperation()));
 
   if (failed(
           applyPartialConversion(getOperation(), target, std::move(patterns))))

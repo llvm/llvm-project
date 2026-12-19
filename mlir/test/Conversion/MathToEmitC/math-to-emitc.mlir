@@ -1,9 +1,13 @@
-// RUN: mlir-opt -convert-math-to-emitc=language-target=c99 %s | FileCheck %s --check-prefix=c99
-// RUN: mlir-opt -convert-math-to-emitc=language-target=cpp11 %s | FileCheck %s --check-prefix=cpp11
-// RUN: mlir-opt -convert-math-to-emitc %s | FileCheck %s --check-prefix=cpp11
-// RUN: mlir-opt -convert-to-emitc="filter-dialects=math lower-to-cpp=false" %s | FileCheck %s --check-prefix=c99
-// RUN: mlir-opt -convert-to-emitc="filter-dialects=math" %s | FileCheck %s --check-prefix=cpp11
+// RUN: mlir-opt -split-input-file -convert-math-to-emitc=language-target=c99 %s | FileCheck %s --check-prefixes=CHECK,c99
+// RUN: mlir-opt -split-input-file -convert-math-to-emitc=language-target=cpp11 %s | FileCheck %s --check-prefixes=CHECK,cpp11
+// RUN: mlir-opt -split-input-file -convert-math-to-emitc %s | FileCheck %s --check-prefixes=CHECK,cpp11
+// RUN: mlir-opt -split-input-file -convert-to-emitc="filter-dialects=math lower-to-cpp=false" %s | FileCheck %s --check-prefixes=CHECK,c99
+// RUN: mlir-opt -split-input-file -convert-to-emitc="filter-dialects=math" %s | FileCheck %s --check-prefixes=CHECK,cpp11
 
+// CHECK-NOT:  emitc.include
+// c99:        emitc.include <"math.h"> {emitc.generated}
+// cpp11:      emitc.include <"cmath"> {emitc.generated}
+// CHECK-NEXT: func.func @absf
 func.func @absf(%arg0: f32, %arg1: f64) {
     // c99: emitc.call_opaque "fabsf"
     // c99-NEXT: emitc.call_opaque "fabs"
@@ -122,16 +126,6 @@ func.func @round(%arg0: f32, %arg1: f64) {
     %0 = math.round %arg0 : f32
     %1 = math.round %arg1 : f64
     return
-}
-
-func.func @roundeven(%arg0: f32, %arg1: f64) {
-  // c99: emitc.call_opaque "__builtin_roundevenf"
-  // c99-NEXT: emitc.call_opaque "__builtin_roundeven"
-  // cpp11: emitc.call_opaque "__builtin_roundevenf"
-  // cpp11-NEXT: emitc.call_opaque "__builtin_roundeven"
-  %0 = math.roundeven %arg0 : f32
-  %1 = math.roundeven %arg1 : f64
-  return
 }
 
 func.func @tan(%arg0: f32, %arg1: f64) {
@@ -372,4 +366,17 @@ func.func @isnormal(%arg0: f32, %arg1: f64) {
     %0 = math.isnormal %arg0 : f32
     %1 = math.isnormal %arg1 : f64
     return
+}
+
+// -----
+
+// A compiler builtin needs no math header.
+// CHECK-NOT:   emitc.include
+// CHECK-LABEL: func.func @roundeven
+func.func @roundeven(%arg0: f32, %arg1: f64) {
+  // CHECK: emitc.call_opaque "__builtin_roundevenf"
+  // CHECK-NEXT: emitc.call_opaque "__builtin_roundeven"
+  %0 = math.roundeven %arg0 : f32
+  %1 = math.roundeven %arg1 : f64
+  return
 }

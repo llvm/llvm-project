@@ -9553,6 +9553,7 @@ cc_library(
         ":ConvertToEmitCInterface",
         ":EmitCCommon",
         ":EmitCDialect",
+        ":EmitCTransforms",
         ":MathDialect",
         ":Pass",
         ":TransformUtils",

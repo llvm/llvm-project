@@ -18,8 +18,11 @@ enum class LanguageTarget { c99, cpp11 };
 
 } // namespace emitc
 
+/// Populate patterns that lower Math operations to EmitC. A caller running on a
+/// module can enable insertion of the required standard headers.
 void populateConvertMathToEmitCPatterns(RewritePatternSet &patterns,
-                                        emitc::LanguageTarget languageTarget);
+                                        emitc::LanguageTarget languageTarget,
+                                        bool insertHeaders = false);
 
 void registerConvertMathToEmitCInterface(DialectRegistry &registry);
 } // namespace mlir
