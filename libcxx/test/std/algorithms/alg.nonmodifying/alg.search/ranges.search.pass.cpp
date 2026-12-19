@@ -339,6 +339,15 @@ constexpr bool test() {
     }
   }
 
+  { // check that elements are compared without converting them first
+    unsigned char a[] = {1, 255, 2};
+    assert(std::ranges::search(a, std::array{-1}).begin() == a + 3);
+    assert(std::ranges::search(a, std::array{-1, 2}).begin() == a + 3);
+    assert(std::ranges::search(a, std::array{255}).begin() == a + 1);
+    assert(std::ranges::search(a, std::array{255, 2}).begin() == a + 1);
+    assert(std::ranges::search(a, std::array{255, 2 + 256}).begin() == a + 3);
+  }
+
   { // check that std::ranges::dangling is returned
     [[maybe_unused]] std::same_as<std::ranges::dangling> decltype(auto) ret =
         std::ranges::search(std::array {1, 2, 3, 4}, std::array {2, 3});

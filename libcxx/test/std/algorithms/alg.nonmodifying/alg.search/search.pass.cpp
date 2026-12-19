@@ -19,7 +19,9 @@
 
 #include <algorithm>
 #include <cassert>
+#include <deque>
 #include <iterator>
+#include <vector>
 
 #include "test_macros.h"
 #include "test_iterators.h"
@@ -105,7 +107,87 @@ void adl_test() {
   assert(std::search(Iter(ua), Iter(ua), Iter(ua), Iter(ua)) == Iter(ua));
 }
 
+// Elements must be compared without converting them to the other range's value type.
+TEST_CONSTEXPR_CXX20 bool test_mixed_types() {
+  {
+    char a[] = {'a', 'b', 'c'};
+    int b[]  = {'b'};
+    int c[]  = {'b' + 256};
+    int d[]  = {'b', 'c'};
+    int e[]  = {'b', 'c' + 256};
+    assert(std::search(a, a + 3, b, b + 1) == a + 1);
+    assert(std::search(a, a + 3, c, c + 1) == a + 3);
+    assert(std::search(a, a + 3, d, d + 2) == a + 1);
+    assert(std::search(a, a + 3, e, e + 2) == a + 3);
+  }
+  {
+    unsigned char a[] = {1, 255, 2};
+    int b[]           = {-1, 2};
+    int c[]           = {255, 2};
+    assert(std::search(a, a + 3, b, b + 1) == a + 3);
+    assert(std::search(a, a + 3, b, b + 2) == a + 3);
+    assert(std::search(a, a + 3, c, c + 1) == a + 1);
+    assert(std::search(a, a + 3, c, c + 2) == a + 1);
+  }
+  {
+    bool a[] = {false, true, false};
+    int b[]  = {2};
+    int c[]  = {1, 0};
+    assert(std::search(a, a + 3, b, b + 1) == a + 3);
+    assert(std::search(a, a + 3, c, c + 2) == a + 1);
+  }
+  return true;
+}
+
+void test_volatile() {
+  volatile int a[]  = {1, 2, 3};
+  int b[]           = {2, 3};
+  volatile char c[] = {1, 2, 3};
+  char d[]          = {2, 3};
+  assert(std::search(a, a + 3, b, b + 2) == a + 1);
+  assert(std::search(b, b + 2, a + 1, a + 3) == b);
+  assert(std::search(c, c + 3, d, d + 2) == c + 1);
+}
+
+void test_vector_bool() {
+  std::vector<bool> a(200);
+  for (int i = 0; i != 200; ++i)
+    a[i] = i % 3 == 0 || i % 7 == 0;
+
+  int two[] = {2};
+  assert(std::search(a.begin(), a.end(), two, two + 1) == a.end());
+
+  // Cover different bit offsets and multi-word lengths
+  for (int offset = 0; offset != 21; ++offset) {
+    for (int size = 21; size != 150; ++size) {
+      std::vector<bool> b(a.begin() + offset, a.begin() + offset + size);
+      assert(std::search(a.begin(), a.end(), b.begin(), b.end()) == a.begin() + offset);
+    }
+  }
+}
+
+// Matches can span multiple segments.
+void test_deque() {
+  std::deque<int> a;
+  for (int i = 0; i != 5000; ++i)
+    a.push_back(i);
+
+  for (int offset = 0; offset <= 3000; offset += 500) {
+    std::deque<int> b(a.begin() + offset, a.begin() + offset + 2000);
+    std::vector<int> c(b.begin(), b.end());
+    assert(std::search(a.begin(), a.end(), b.begin(), b.end()) == a.begin() + offset);
+    assert(std::search(a.begin(), a.end(), c.begin(), c.end()) == a.begin() + offset);
+    b.back() = -1;
+    c.back() = -1;
+    assert(std::search(a.begin(), a.end(), b.begin(), b.end()) == a.end());
+    assert(std::search(a.begin(), a.end(), c.begin(), c.end()) == a.end());
+  }
+}
+
 int main(int, char**) {
+  test<const int*, const int*>();
+  test<const int*, forward_iterator<const int*> >();
+  test<forward_iterator<const int*>, const int*>();
   test<forward_iterator<const int*>, forward_iterator<const int*> >();
   test<forward_iterator<const int*>, bidirectional_iterator<const int*> >();
   test<forward_iterator<const int*>, random_access_iterator<const int*> >();
@@ -118,6 +200,11 @@ int main(int, char**) {
 
   adl_test<forward_iterator<User::S*> >();
   adl_test<random_access_iterator<User::S*> >();
+
+  test_mixed_types();
+  test_volatile();
+  test_vector_bool();
+  test_deque();
 
 #if TEST_STD_VER > 14
   {
@@ -132,6 +219,7 @@ int main(int, char**) {
 
 #if TEST_STD_VER > 17
   static_assert(test_constexpr());
+  static_assert(test_mixed_types());
 #endif
 
   return 0;
