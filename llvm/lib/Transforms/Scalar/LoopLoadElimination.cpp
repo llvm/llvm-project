@@ -40,6 +40,7 @@
 #include "llvm/Analysis/ScalarEvolutionExpressions.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
+#include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/DataLayout.h"
 #include "llvm/IR/Dominators.h"
 #include "llvm/IR/Instructions.h"
@@ -150,9 +151,11 @@ static bool doesStoreDominatesAllLatches(BasicBlock *StoreBlock, Loop *L,
   });
 }
 
-/// Return true if the load is not executed on all paths in the loop.
+/// Return true if the load is not executed on all paths in the loop. This
+/// includes a load in the header that follows an instruction which may not
+/// transfer execution to its successor.
 static bool isLoadConditional(LoadInst *Load, Loop *L) {
-  return Load->getParent() != L->getHeader();
+  return !isGuaranteedToExecuteForEveryIteration(Load, L);
 }
 
 namespace {
