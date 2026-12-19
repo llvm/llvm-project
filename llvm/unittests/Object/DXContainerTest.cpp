@@ -1873,3 +1873,24 @@ TEST(RootSignature, TruncatedParameterHeaders) {
   }
   EXPECT_EQ(Visited, 0u);
 }
+
+TEST(RootSignature, InflatedStaticSamplersOffset) {
+  // A DescriptorTable parameter far outside the part must be rejected even
+  // when NumStaticSamplers is nonzero and StaticSamplersOffset is inflated:
+  // the offset is file-controlled and cannot serve as the bounds check.
+  BlobBuilder B;
+  B.u32(1)            // Version
+      .u32(1)         // NumParameters
+      .u32(24)        // RootParametersOffset
+      .u32(1)         // NumStaticSamplers
+      .u32(0xFFFFFFF0) // StaticSamplersOffset
+      .u32(0)         // Flags
+      .u32(0)         // ParameterType (DescriptorTable)
+      .u32(0)         // ShaderVisibility
+      .u32(0x10000000); // ParameterOffset
+  DirectX::RootSignature RS(B.data());
+  ASSERT_THAT_ERROR(RS.parse(), Succeeded());
+  auto Header = *RS.param_headers().begin();
+  EXPECT_THAT_ERROR(RS.getParameter(Header).takeError(),
+                    FailedWithMessage("Reading structure out of file bounds"));
+}
