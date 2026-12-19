@@ -154,14 +154,15 @@ void TargetCharacteristics::set_roundingMode(Rounding rounding) {
 }
 
 // SELECTED_INT_KIND() -- F'2018 16.9.169
-// and SELECTED_UNSIGNED_KIND() extension (same results)
-class SelectedIntKindVisitor {
+// and SELECTED_UNSIGNED_KIND() extension (same results, unless an UNSIGNED kind
+// is enabled differently from its INTEGER kind)
+template <typename TYPES = IntegerTypes> class SelectedIntKindVisitor {
 public:
   SelectedIntKindVisitor(
       const TargetCharacteristics &targetCharacteristics, std::int64_t p)
       : targetCharacteristics_{targetCharacteristics}, precision_{p} {}
   using Result = std::optional<int>;
-  using Types = IntegerTypes;
+  using Types = TYPES;
   template <typename T> Result Test(int kind) const {
     if (Scalar<T>::RANGE(kind) >= precision_ &&
         targetCharacteristics_.IsTypeEnabled(T::category, kind)) {
@@ -178,6 +179,15 @@ private:
 
 int TargetCharacteristics::SelectedIntKind(std::int64_t precision) const {
   if (auto kind{SearchTypes(SelectedIntKindVisitor{*this, precision})}) {
+    return *kind;
+  } else {
+    return -1;
+  }
+}
+
+int TargetCharacteristics::SelectedUnsignedKind(std::int64_t precision) const {
+  if (auto kind{SearchTypes(
+          SelectedIntKindVisitor<UnsignedTypes>{*this, precision})}) {
     return *kind;
   } else {
     return -1;
