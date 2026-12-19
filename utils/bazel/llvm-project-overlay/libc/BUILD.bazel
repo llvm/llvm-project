@@ -1624,6 +1624,11 @@ alias(
 )
 
 alias(
+    name = "setns",
+    actual = "//libc/src/sched:setns",
+)
+
+alias(
     name = "fchown",
     actual = "//libc/src/unistd:fchown",
 )
