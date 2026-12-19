@@ -65,6 +65,10 @@ struct VectorizerParams {
 /// invariant, which collectStridedAccess checks before inserting.
 using SymbolicStrideMap = DenseMap<Value *, const SCEVUnknown *>;
 
+/// Maps a compressed pointer to an over-approximation that assumes that the
+/// corresponding conditional induction increments on each loop iteration.
+using CompressedPtrMap = DenseMap<Value *, const SCEVAddRecExpr *>;
+
 /// Checks memory dependences among accesses to the same underlying
 /// object to determine whether there vectorization is legal or not (and at
 /// which vectorization factor).
@@ -581,14 +585,17 @@ public:
     bool NeedsFreeze;
     /// True if this entry represents one arm of a forked pointer.
     bool IsForked;
+    /// True if this entry represents a compressed pointer.
+    bool IsCompressed;
 
     PointerInfo(Value *PointerValue, const SCEV *Start, const SCEV *End,
                 bool IsWritePtr, unsigned DependencySetId, unsigned AliasSetId,
-                const SCEV *Expr, bool NeedsFreeze, bool IsForked)
+                const SCEV *Expr, bool NeedsFreeze, bool IsForked,
+                bool IsCompressed)
         : PointerValue(PointerValue), Start(Start), End(End),
           IsWritePtr(IsWritePtr), DependencySetId(DependencySetId),
           AliasSetId(AliasSetId), Expr(Expr), NeedsFreeze(NeedsFreeze),
-          IsForked(IsForked) {}
+          IsForked(IsForked), IsCompressed(IsCompressed) {}
   };
 
   LLVM_ABI RuntimePointerChecking(MemoryDepChecker &DC, ScalarEvolution *SE,
@@ -615,7 +622,7 @@ public:
   LLVM_ABI bool insert(Loop *Lp, Value *Ptr, const SCEV *PtrExpr,
                        Type *AccessTy, bool WritePtr, unsigned DepSetId,
                        unsigned ASId, PredicatedScalarEvolution &PSE,
-                       bool NeedsFreeze, bool IsForked);
+                       bool NeedsFreeze, bool IsForked, bool IsCompressed);
 
   /// Generate the checks and store it.  This also performs the grouping
   /// of pointers to reduce the number of memchecks necessary.
@@ -689,6 +696,14 @@ public:
   }
 
   ScalarEvolution *getSE() const { return SE; }
+
+  /// Returns true if the runtime checks contain compressed ptrs. If this is the
+  /// case we need to conservatively freeze SCEV predicates, which could be
+  /// poison/undef if they include a compressed ptr value.
+  bool hasCompressedPtrs() const {
+    return any_of(Pointers,
+                  [](const PointerInfo &P) { return P.IsCompressed; });
+  }
 
 private:
   /// Groups pointers such that a single memcheck is required
@@ -873,6 +888,10 @@ private:
   /// invariant.
   void collectStridedAccess(Value *LoadOrStoreInst);
 
+  /// If \p PN is a conditional induction, collect compressed memory accesses
+  /// that are derived from it into the CompressedPtrMap.
+  void collectCompressedAccesses(PHINode *PN);
+
   // Emits the first unsafe memory dependence in a loop.
   // Emits nothing if there are no unsafe dependences
   // or if the dependences were not recorded.
@@ -926,6 +945,11 @@ private:
   /// If an access has a symbolic strides, this maps the pointer value to
   /// the stride symbol.
   SymbolicStrideMap SymbolicStrides;
+
+  /// If an access is compressed, this maps the pointer value to an
+  /// over-approximation that assumes the corresponding conditional induction
+  /// always increments.
+  CompressedPtrMap CompressedPtrs;
 };
 
 /// Return the SCEV corresponding to a pointer with the symbolic stride
