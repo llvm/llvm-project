@@ -150,11 +150,20 @@ public:
   llvm::SmallVector<FixItHint, 8> Fixits;
   FixItHint ToremoveTF = {}; // use for remove true/false section in case the
   int HasSideEffect = false; // applied only for true and false
-  void includeRemoveTFFixIt() {
+  void includeRemoveTFFixIt(const SourceManager& SM) {
     std::swap(ToremoveTF,
               Fixits[0]); // NOTE: in getFixItsinExpr the property always
     // maintained that False or True replacement remain at start of
     // SmallVector. if edit in future do not alter the property.
+    const CharSourceRange OuterRg = Fixits[0].RemoveRange;
+    auto Inside= [&](const FixItHint& FixIt){
+      const CharSourceRange InnerRg=FixIt.RemoveRange;
+      return !SM.isBeforeInTranslationUnit(InnerRg.getBegin(), OuterRg.getBegin())
+      && !SM.isBeforeInTranslationUnit(OuterRg.getEnd(),InnerRg.getEnd());
+    };
+    // remove fixIts contained inside this True/false block.
+    auto Tail = llvm::drop_begin(Fixits);
+    Fixits.erase(llvm::remove_if(Tail, Inside), Fixits.end());
   }
 };
 } // namespace
@@ -499,9 +508,11 @@ void RedundantBranchConditionCheck::check(
     }
   }
   if (IsTransformValid) {
-    FixItResult.includeRemoveTFFixIt();
+    FixItResult.includeRemoveTFFixIt(SM);
     for (const auto &FixIts : IfBodyFixIts)
       Diag << FixIts;
+    if(!FixItResult.HasSideEffect)
+       return;
   }
   for (const auto &FixIts : FixItResult.Fixits)
     Diag << FixIts;
