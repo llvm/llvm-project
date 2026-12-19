@@ -1208,6 +1208,97 @@ def X86vmcvtph2hf8 : SDNode<"X86ISD::VMCVTPH2HF8",
 def X86vmcvtph2hf8s : SDNode<"X86ISD::VMCVTPH2HF8S",
                         SDTAVX10CONVERT_I8F16_MASK>;
 
+// AVX10.3 BF16 converts
+def SDTAVX10CONVERT_I8BF16 : SDTypeProfile<1, 1, [
+  SDTCVecEltisVT<0, i8>, SDTCVecEltisVT<1, bf16>
+]>;
+
+def SDTAVX10CONVERT_I82BF16 : SDTypeProfile<1, 2, [
+  SDTCVecEltisVT<0, i8>, SDTCVecEltisVT<1, bf16>, SDTCisSameAs<1, 2>
+]>;
+
+def SDTAVX10CONVERT_I8BF16_MASK : SDTypeProfile<1, 3, [
+  SDTCVecEltisVT<0, i8>, SDTCVecEltisVT<1, bf16>,
+  SDTCisSameAs<0, 2>, SDTCVecEltisVT<3, i1>,
+  SDTCisSameNumEltsAs<1, 3>
+]>;
+
+def X86vcvt2bf162bf8 : SDNode<"X86ISD::VCVT2BF162BF8",
+                              SDTAVX10CONVERT_I82BF16>;
+def X86vcvt2bf162bf8s : SDNode<"X86ISD::VCVT2BF162BF8S",
+                               SDTAVX10CONVERT_I82BF16>;
+def X86vcvt2bf162hf8 : SDNode<"X86ISD::VCVT2BF162HF8",
+                              SDTAVX10CONVERT_I82BF16>;
+def X86vcvt2bf162hf8s : SDNode<"X86ISD::VCVT2BF162HF8S",
+                               SDTAVX10CONVERT_I82BF16>;
+def X86vcvt2bf162uf8 : SDNode<"X86ISD::VCVT2BF162UF8",
+                              SDTAVX10CONVERT_I82BF16>;
+def X86vcvt2bf162uf8s : SDNode<"X86ISD::VCVT2BF162UF8S",
+                               SDTAVX10CONVERT_I82BF16>;
+
+def X86vcvtbf162bf8 : SDNode<"X86ISD::VCVTBF162BF8",
+                             SDTAVX10CONVERT_I8BF16>;
+def X86vcvtbf162bf8s : SDNode<"X86ISD::VCVTBF162BF8S",
+                              SDTAVX10CONVERT_I8BF16>;
+def X86vcvtbf162hf8 : SDNode<"X86ISD::VCVTBF162HF8",
+                             SDTAVX10CONVERT_I8BF16>;
+def X86vcvtbf162hf8s : SDNode<"X86ISD::VCVTBF162HF8S",
+                              SDTAVX10CONVERT_I8BF16>;
+def X86vcvtbf162uf8 : SDNode<"X86ISD::VCVTBF162UF8",
+                             SDTAVX10CONVERT_I8BF16>;
+def X86vcvtbf162uf8s : SDNode<"X86ISD::VCVTBF162UF8S",
+                              SDTAVX10CONVERT_I8BF16>;
+
+def X86vmcvtbf162bf8 : SDNode<"X86ISD::VMCVTBF162BF8",
+                              SDTAVX10CONVERT_I8BF16_MASK>;
+def X86vmcvtbf162bf8s : SDNode<"X86ISD::VMCVTBF162BF8S",
+                               SDTAVX10CONVERT_I8BF16_MASK>;
+def X86vmcvtbf162hf8 : SDNode<"X86ISD::VMCVTBF162HF8",
+                              SDTAVX10CONVERT_I8BF16_MASK>;
+def X86vmcvtbf162hf8s : SDNode<"X86ISD::VMCVTBF162HF8S",
+                               SDTAVX10CONVERT_I8BF16_MASK>;
+def X86vmcvtbf162uf8 : SDNode<"X86ISD::VMCVTBF162UF8",
+                              SDTAVX10CONVERT_I8BF16_MASK>;
+def X86vmcvtbf162uf8s : SDNode<"X86ISD::VMCVTBF162UF8S",
+                               SDTAVX10CONVERT_I8BF16_MASK>;
+
+def SDTAVX10CONVERT_BF16I8 : SDTypeProfile<1, 1, [
+  SDTCVecEltisVT<0, bf16>, SDTCVecEltisVT<1, i8>
+]>;
+
+def X86vcvtbf82bf16 : SDNode<"X86ISD::VCVTBF82BF16",
+                             SDTAVX10CONVERT_BF16I8>;
+def X86vcvthf82bf16 : SDNode<"X86ISD::VCVTHF82BF16",
+                             SDTAVX10CONVERT_BF16I8>;
+
+def SDTAVX10CONVERT_I8I16BF16 : SDTypeProfile<1, 2, [
+  SDTCVecEltisVT<0, i8>, SDTCVecEltisVT<1, i16>, SDTCVecEltisVT<2, bf16>
+]>;
+
+def SDTAVX10CONVERT_I8I16BF16_MASK : SDTypeProfile<1, 4, [
+  SDTCVecEltisVT<0, i8>, SDTCVecEltisVT<1, i16>,
+  SDTCVecEltisVT<2, bf16>, SDTCisSameAs<0, 3>, SDTCVecEltisVT<4, i1>,
+  SDTCisSameNumEltsAs<2, 4>
+]>;
+
+def X86vcvtbiasbf162bf8 : SDNode<"X86ISD::VCVTBIASBF162BF8",
+                                 SDTAVX10CONVERT_I8I16BF16>;
+def X86vcvtbiasbf162bf8s : SDNode<"X86ISD::VCVTBIASBF162BF8S",
+                                  SDTAVX10CONVERT_I8I16BF16>;
+def X86vcvtbiasbf162hf8 : SDNode<"X86ISD::VCVTBIASBF162HF8",
+                                 SDTAVX10CONVERT_I8I16BF16>;
+def X86vcvtbiasbf162hf8s : SDNode<"X86ISD::VCVTBIASBF162HF8S",
+                                  SDTAVX10CONVERT_I8I16BF16>;
+
+def X86vmcvtbiasbf162bf8 : SDNode<"X86ISD::VMCVTBIASBF162BF8",
+                                  SDTAVX10CONVERT_I8I16BF16_MASK>;
+def X86vmcvtbiasbf162bf8s : SDNode<"X86ISD::VMCVTBIASBF162BF8S",
+                                   SDTAVX10CONVERT_I8I16BF16_MASK>;
+def X86vmcvtbiasbf162hf8 : SDNode<"X86ISD::VMCVTBIASBF162HF8",
+                                  SDTAVX10CONVERT_I8I16BF16_MASK>;
+def X86vmcvtbiasbf162hf8s : SDNode<"X86ISD::VMCVTBIASBF162HF8S",
+                                   SDTAVX10CONVERT_I8I16BF16_MASK>;
+
 // AVX10.3 VPINTERLEAVE
 def X86vpinterleavehb : SDNode<"X86ISD::VPINTERLEAVEHB", SDTShuff2Op>;
 def X86vpinterleavelb : SDNode<"X86ISD::VPINTERLEAVELB", SDTShuff2Op>;

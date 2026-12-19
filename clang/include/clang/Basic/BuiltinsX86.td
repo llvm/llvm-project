@@ -5346,6 +5346,80 @@ let Features = "avx512bmm,avx512vl", Attributes = [NoThrow, Const, Constexpr, Re
   def bmacxor16x16x16_v16hi : X86Builtin<"_Vector<16, short>(_Vector<16, short>, _Vector<16, short>, _Vector<16, short>)">;
 }
 
+// AVX10.3 BF16 converts
+let Features = "avx10.3", Attributes = [NoThrow, Const, RequiredVectorWidth<128>] in {
+  def vcvtbf162bf8_128_mask : X86Builtin<"_Vector<16, char>(_Vector<8, __bf16>, _Vector<16, char>, unsigned char)">;
+  def vcvtbf162hf8_128_mask : X86Builtin<"_Vector<16, char>(_Vector<8, __bf16>, _Vector<16, char>, unsigned char)">;
+  def vcvtbf162uf8_128_mask : X86Builtin<"_Vector<16, char>(_Vector<8, __bf16>, _Vector<16, char>, unsigned char)">;
+  def vcvtbf162bf8s_128_mask : X86Builtin<"_Vector<16, char>(_Vector<8, __bf16>, _Vector<16, char>, unsigned char)">;
+  def vcvtbf162hf8s_128_mask : X86Builtin<"_Vector<16, char>(_Vector<8, __bf16>, _Vector<16, char>, unsigned char)">;
+  def vcvtbf162uf8s_128_mask : X86Builtin<"_Vector<16, char>(_Vector<8, __bf16>, _Vector<16, char>, unsigned char)">;
+
+  def vcvt2bf162bf8_128 : X86Builtin<"_Vector<16, char>(_Vector<8, __bf16>, _Vector<8, __bf16>)">;
+  def vcvt2bf162hf8_128 : X86Builtin<"_Vector<16, char>(_Vector<8, __bf16>, _Vector<8, __bf16>)">;
+  def vcvt2bf162uf8_128 : X86Builtin<"_Vector<16, char>(_Vector<8, __bf16>, _Vector<8, __bf16>)">;
+  def vcvt2bf162bf8s_128 : X86Builtin<"_Vector<16, char>(_Vector<8, __bf16>, _Vector<8, __bf16>)">;
+  def vcvt2bf162hf8s_128 : X86Builtin<"_Vector<16, char>(_Vector<8, __bf16>, _Vector<8, __bf16>)">;
+  def vcvt2bf162uf8s_128 : X86Builtin<"_Vector<16, char>(_Vector<8, __bf16>, _Vector<8, __bf16>)">;
+
+  def vcvtbf82bf16_128 : X86Builtin<"_Vector<8, __bf16>(_Vector<16, char>)">;
+  def vcvthf82bf16_128 : X86Builtin<"_Vector<8, __bf16>(_Vector<16, char>)">;
+
+  // The bias is typed as 16-bit lanes; the instruction uses only the low
+  // byte of each lane (src1.byte[2*i]).
+  def vcvtbiasbf162bf8_128_mask : X86Builtin<"_Vector<16, char>(_Vector<8, unsigned short>, _Vector<8, __bf16>, _Vector<16, char>, unsigned char)">;
+  def vcvtbiasbf162bf8s_128_mask : X86Builtin<"_Vector<16, char>(_Vector<8, unsigned short>, _Vector<8, __bf16>, _Vector<16, char>, unsigned char)">;
+  def vcvtbiasbf162hf8_128_mask : X86Builtin<"_Vector<16, char>(_Vector<8, unsigned short>, _Vector<8, __bf16>, _Vector<16, char>, unsigned char)">;
+  def vcvtbiasbf162hf8s_128_mask : X86Builtin<"_Vector<16, char>(_Vector<8, unsigned short>, _Vector<8, __bf16>, _Vector<16, char>, unsigned char)">;
+}
+
+let Features = "avx10.3", Attributes = [NoThrow, Const, RequiredVectorWidth<256>] in {
+  def vcvtbf162bf8_256 : X86Builtin<"_Vector<16, char>(_Vector<16, __bf16>)">;
+  def vcvtbf162hf8_256 : X86Builtin<"_Vector<16, char>(_Vector<16, __bf16>)">;
+  def vcvtbf162uf8_256 : X86Builtin<"_Vector<16, char>(_Vector<16, __bf16>)">;
+  def vcvtbf162bf8s_256 : X86Builtin<"_Vector<16, char>(_Vector<16, __bf16>)">;
+  def vcvtbf162hf8s_256 : X86Builtin<"_Vector<16, char>(_Vector<16, __bf16>)">;
+  def vcvtbf162uf8s_256 : X86Builtin<"_Vector<16, char>(_Vector<16, __bf16>)">;
+
+  def vcvt2bf162bf8_256 : X86Builtin<"_Vector<32, char>(_Vector<16, __bf16>, _Vector<16, __bf16>)">;
+  def vcvt2bf162hf8_256 : X86Builtin<"_Vector<32, char>(_Vector<16, __bf16>, _Vector<16, __bf16>)">;
+  def vcvt2bf162uf8_256 : X86Builtin<"_Vector<32, char>(_Vector<16, __bf16>, _Vector<16, __bf16>)">;
+  def vcvt2bf162bf8s_256 : X86Builtin<"_Vector<32, char>(_Vector<16, __bf16>, _Vector<16, __bf16>)">;
+  def vcvt2bf162hf8s_256 : X86Builtin<"_Vector<32, char>(_Vector<16, __bf16>, _Vector<16, __bf16>)">;
+  def vcvt2bf162uf8s_256 : X86Builtin<"_Vector<32, char>(_Vector<16, __bf16>, _Vector<16, __bf16>)">;
+
+  def vcvtbf82bf16_256 : X86Builtin<"_Vector<16, __bf16>(_Vector<16, char>)">;
+  def vcvthf82bf16_256 : X86Builtin<"_Vector<16, __bf16>(_Vector<16, char>)">;
+
+  def vcvtbiasbf162bf8_256 : X86Builtin<"_Vector<16, char>(_Vector<16, unsigned short>, _Vector<16, __bf16>)">;
+  def vcvtbiasbf162bf8s_256 : X86Builtin<"_Vector<16, char>(_Vector<16, unsigned short>, _Vector<16, __bf16>)">;
+  def vcvtbiasbf162hf8_256 : X86Builtin<"_Vector<16, char>(_Vector<16, unsigned short>, _Vector<16, __bf16>)">;
+  def vcvtbiasbf162hf8s_256 : X86Builtin<"_Vector<16, char>(_Vector<16, unsigned short>, _Vector<16, __bf16>)">;
+}
+
+let Features = "avx10.3", Attributes = [NoThrow, Const, RequiredVectorWidth<512>] in {
+  def vcvtbf162bf8_512 : X86Builtin<"_Vector<32, char>(_Vector<32, __bf16>)">;
+  def vcvtbf162hf8_512 : X86Builtin<"_Vector<32, char>(_Vector<32, __bf16>)">;
+  def vcvtbf162uf8_512 : X86Builtin<"_Vector<32, char>(_Vector<32, __bf16>)">;
+  def vcvtbf162bf8s_512 : X86Builtin<"_Vector<32, char>(_Vector<32, __bf16>)">;
+  def vcvtbf162hf8s_512 : X86Builtin<"_Vector<32, char>(_Vector<32, __bf16>)">;
+  def vcvtbf162uf8s_512 : X86Builtin<"_Vector<32, char>(_Vector<32, __bf16>)">;
+
+  def vcvt2bf162bf8_512 : X86Builtin<"_Vector<64, char>(_Vector<32, __bf16>, _Vector<32, __bf16>)">;
+  def vcvt2bf162hf8_512 : X86Builtin<"_Vector<64, char>(_Vector<32, __bf16>, _Vector<32, __bf16>)">;
+  def vcvt2bf162uf8_512 : X86Builtin<"_Vector<64, char>(_Vector<32, __bf16>, _Vector<32, __bf16>)">;
+  def vcvt2bf162bf8s_512 : X86Builtin<"_Vector<64, char>(_Vector<32, __bf16>, _Vector<32, __bf16>)">;
+  def vcvt2bf162hf8s_512 : X86Builtin<"_Vector<64, char>(_Vector<32, __bf16>, _Vector<32, __bf16>)">;
+  def vcvt2bf162uf8s_512 : X86Builtin<"_Vector<64, char>(_Vector<32, __bf16>, _Vector<32, __bf16>)">;
+
+  def vcvtbf82bf16_512 : X86Builtin<"_Vector<32, __bf16>(_Vector<32, char>)">;
+  def vcvthf82bf16_512 : X86Builtin<"_Vector<32, __bf16>(_Vector<32, char>)">;
+
+  def vcvtbiasbf162bf8_512 : X86Builtin<"_Vector<32, char>(_Vector<32, unsigned short>, _Vector<32, __bf16>)">;
+  def vcvtbiasbf162bf8s_512 : X86Builtin<"_Vector<32, char>(_Vector<32, unsigned short>, _Vector<32, __bf16>)">;
+  def vcvtbiasbf162hf8_512 : X86Builtin<"_Vector<32, char>(_Vector<32, unsigned short>, _Vector<32, __bf16>)">;
+  def vcvtbiasbf162hf8s_512 : X86Builtin<"_Vector<32, char>(_Vector<32, unsigned short>, _Vector<32, __bf16>)">;
+}
 // AVX10.3 VPINTERLEAVE
 let Features = "avx10.3", Attributes = [NoThrow, Const, RequiredVectorWidth<128>] in {
   def vpinterleavehb128 : X86Builtin<"_Vector<16, char>(_Vector<16, char>, _Vector<16, char>)">;
