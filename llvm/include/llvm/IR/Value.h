@@ -181,7 +181,7 @@ protected:
     using value_type = UserTy *;
     using difference_type = std::ptrdiff_t;
     using pointer = value_type *;
-    using reference = value_type &;
+    using reference = value_type;
 
     user_iterator_impl() = default;
 
