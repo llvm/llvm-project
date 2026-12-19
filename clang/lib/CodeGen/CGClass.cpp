@@ -1519,11 +1519,6 @@ void CodeGenFunction::EmitDestructorBody(FunctionArgList &Args) {
       assert(Dtor->isImplicit() && "bodyless dtor not implicit");
       // nothing to do besides what's in the epilogue
     }
-    // -fapple-kext must inline any call to this dtor into
-    // the caller's body.
-    if (getLangOpts().AppleKext)
-      CurFn->addFnAttr(llvm::Attribute::AlwaysInline);
-
     break;
   }
 
@@ -2959,11 +2954,7 @@ void CodeGenFunction::EmitVTableCheck(CFITypeCheckKind TCK, CanQualType T,
     return;
   }
 
-  llvm::Constant *StaticData[] = {
-      llvm::ConstantInt::get(Int8Ty, TCK),
-      EmitCheckSourceLocation(Loc),
-      EmitCheckTypeDescriptor(T),
-  };
+  auto StaticData = EmitCFICheckFailStaticArgs(TCK, Loc, T);
 
   if (CrossDsoTypeId) {
     EmitCfiSlowPathCheck(M, TypeTest, CrossDsoTypeId, VTable, StaticData);
@@ -3000,11 +2991,7 @@ bool CodeGenFunction::ShouldEmitVTableTypeCheckedLoad(const CXXRecordDecl *RD) {
 
   // GlobalDCE's virtual function elimination only treats vtable slots as live
   // if they are loaded via llvm.type.checked.load, so it must always be used.
-  if (CGM.getCodeGenOpts().VirtualFunctionElimination)
-    return true;
-
-  return ShouldEmitCFICheck &&
-         CGM.getCodeGenOpts().SanitizeTrap.has(SanitizerKind::CFIVCall);
+  return CGM.getCodeGenOpts().VirtualFunctionElimination || ShouldEmitCFICheck;
 }
 
 llvm::Value *CodeGenFunction::EmitVTableTypeCheckedLoad(
@@ -3225,9 +3212,8 @@ void CodeGenFunction::EmitLambdaInAllocaImplFn(
     CGM.SetInternalFunctionAttributes(CallOp, Fn, **ImplFnInfo);
 
     const GlobalDecl &GD = GlobalDecl(CallOp);
-    const auto *D = cast<FunctionDecl>(GD.getDecl());
     CodeGenFunction(CGM).GenerateCode(GD, Fn, **ImplFnInfo);
-    CGM.SetLLVMFunctionAttributesForDefinition(D, Fn);
+    CGM.SetLLVMFunctionAttributesForDefinition(GD, Fn);
   }
   *ImplFn = Fn;
 }

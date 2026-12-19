@@ -50,6 +50,30 @@
 // #define _LIBCPP_ALL_MASK       /* implementation-defined */
 // #define _LIBCPP_LC_ALL         /* implementation-defined */
 //
+//
+// ctype masks
+// -----------
+//
+// // required by the headers
+// struct __ctype_base { // may be an alias instead
+//   using mask = /* implementation-defined */
+//   using __regex_mask = /* implementation-defined */
+//
+//   static const mask space                = /* implementation-defined */
+//   static const mask print                = /* implementation-defined */
+//   static const mask cntrl                = /* implementation-defined */
+//   static const mask upper                = /* implementation-defined */
+//   static const mask lower                = /* implementation-defined */
+//   static const mask alpha                = /* implementation-defined */
+//   static const mask digit                = /* implementation-defined */
+//   static const mask punct                = /* implementation-defined */
+//   static const mask xdigit               = /* implementation-defined */
+//   static const mask blank                = /* implementation-defined */
+//   static const __regex_mask __regex_word = /* implementation-defined */
+// };
+//
+// const mask* __classic_table() noexcept;
+//
 // Strtonum functions
 // ------------------
 // namespace __locale {
@@ -104,8 +128,6 @@
 //
 //  const char* __get_locale_encoding(__locale_t);
 //
-// #define _LIBCPP_PROVIDES_DEFAULT_RUNE_TABLE /* 0 or 1 depending on whether a rune table has to be provided */
-//
 // }
 
 #if _LIBCPP_HAS_LOCALIZATION
@@ -124,7 +146,7 @@
 #    include <__locale_dir/support/fuchsia.h>
 #  elif _LIBCPP_LIBC_LLVM_LIBC
 #    include <__locale_dir/support/llvm_libc.h>
-#  elif defined(__linux__)
+#  elif defined(__linux__) || defined(__GLIBC__)
 #    include <__locale_dir/support/linux.h>
 #  elif _LIBCPP_LIBC_NEWLIB
 #    include <__locale_dir/support/newlib.h>

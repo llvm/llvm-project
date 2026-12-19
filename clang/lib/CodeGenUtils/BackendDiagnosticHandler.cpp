@@ -28,7 +28,7 @@ namespace {
 /// Forwards llvm::DiagnosticHandler callbacks into a BackendDiagnosticConsumer.
 class BackendDiagnosticHandlerImpl final : public DiagnosticHandler {
 public:
-  BackendDiagnosticHandlerImpl(const CodeGenOptions &CGOpts,
+  BackendDiagnosticHandlerImpl(const clang::CodeGenOptions &CGOpts,
                                BackendDiagnosticConsumer *Consumer)
       : CodeGenOpts(CGOpts), Consumer(Consumer) {}
 
@@ -54,7 +54,7 @@ public:
   }
 
 private:
-  const CodeGenOptions &CodeGenOpts;
+  const clang::CodeGenOptions &CodeGenOpts;
   BackendDiagnosticConsumer *Consumer;
 };
 
@@ -273,14 +273,14 @@ bool BackendDiagnosticConsumer::InlineAsmDiagHandler(
   SourceLocation LocCookie =
       SourceLocation::getFromRawEncoding(D.getLocCookie());
   if (LocCookie.isValid())
-    Diags.Report(LocCookie, DiagID).AddString(Message);
+    Diags.Report(LocCookie, DiagID).AddString(std::move(Message));
   else {
     // Otherwise, report the backend diagnostic as occurring in the generated
     // .s file.
     // If Loc is invalid, we still need to report the diagnostic, it just gets
     // no location info.
     FullSourceLoc Loc;
-    Diags.Report(Loc, DiagID).AddString(Message);
+    Diags.Report(Loc, DiagID).AddString(std::move(Message));
   }
   // We handled all the possible severities.
   return true;
@@ -659,13 +659,14 @@ void BackendDiagnosticConsumer::handleDiagnostics(const DiagnosticInfo &DI) {
 
   if (DI.getKind() == DK_Linker) {
     assert(CurLinkModule && "CurLinkModule must be set for linker diagnostics");
-    Diags.Report(DiagID) << CurLinkModule->getModuleIdentifier() << MsgStorage;
+    Diags.Report(DiagID) << CurLinkModule->getModuleIdentifier()
+                         << std::move(MsgStorage);
     return;
   }
 
   // Report the backend message using the usual diagnostic mechanism.
   FullSourceLoc Loc;
-  Diags.Report(Loc, DiagID).AddString(MsgStorage);
+  Diags.Report(Loc, DiagID).AddString(std::move(MsgStorage));
 }
 
 #undef ComputeDiagID

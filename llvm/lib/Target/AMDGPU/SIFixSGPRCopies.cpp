@@ -68,6 +68,7 @@
 #include "AMDGPU.h"
 #include "AMDGPULaneMaskUtils.h"
 #include "GCNSubtarget.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Target/TargetMachine.h"
@@ -926,25 +927,13 @@ bool SIFixSGPRCopies::lowerSpecialCase(MachineInstr &MI,
   Register DstReg = MI.getOperand(0).getReg();
   Register SrcReg = MI.getOperand(1).getReg();
   if (!DstReg.isVirtual()) {
-    // If the destination register is a physical register there isn't
-    // really much we can do to fix this.
-    // Some special instructions use M0 as an input. Some even only use
-    // the first lane. Insert a readfirstlane and hope for the best.
+    // moveToVALU lowers a VGPR copied into M0: each movrel access that reads it
+    // gets a waterfall loop, and every other reader the first lane.
     const TargetRegisterClass *SrcRC = MRI->getRegClass(SrcReg);
     if (DstReg == AMDGPU::M0 && TRI->hasVectorRegisters(SrcRC)) {
-      Register TmpReg =
-          MRI->createVirtualRegister(&AMDGPU::SReg_32_XM0RegClass);
-
-      const MCInstrDesc &ReadFirstLaneDesc =
-          TII->get(AMDGPU::V_READFIRSTLANE_B32);
-      BuildMI(*MI.getParent(), MI, MI.getDebugLoc(), ReadFirstLaneDesc, TmpReg)
-          .add(MI.getOperand(1));
-
+      const TargetRegisterClass *OpRC =
+          TII->getRegClass(TII->get(AMDGPU::V_READFIRSTLANE_B32), 1);
       unsigned SubReg = MI.getOperand(1).getSubReg();
-      MI.getOperand(1).setReg(TmpReg);
-      MI.getOperand(1).setSubReg(AMDGPU::NoSubRegister);
-
-      const TargetRegisterClass *OpRC = TII->getRegClass(ReadFirstLaneDesc, 1);
       const TargetRegisterClass *ConstrainRC =
           SubReg == AMDGPU::NoSubRegister
               ? OpRC
@@ -952,7 +941,7 @@ bool SIFixSGPRCopies::lowerSpecialCase(MachineInstr &MI,
 
       if (!MRI->constrainRegClass(SrcReg, ConstrainRC))
         llvm_unreachable("failed to constrain register");
-      return true;
+      return false;
     }
 
     if (tryMoveVGPRConstToSGPR(MI.getOperand(1), DstReg, MI.getParent(), MI,
@@ -1142,7 +1131,8 @@ void SIFixSGPRCopies::lowerVGPR2SGPRCopies(MachineFunction &MF) {
                       << " is being turned to v_readfirstlane_b32"
                       << " Score: " << C.second.Score << "\n");
     Register DstReg = MI->getOperand(0).getReg();
-    MRI->constrainRegClass(DstReg, &AMDGPU::SReg_32_XM0RegClass);
+    const TargetRegisterClass *DstRC =
+        MRI->constrainRegClass(DstReg, &AMDGPU::SReg_32_XM0RegClass);
 
     Register SrcReg = MI->getOperand(1).getReg();
     unsigned SubReg = MI->getOperand(1).getSubReg();
@@ -1153,14 +1143,24 @@ void SIFixSGPRCopies::lowerVGPR2SGPRCopies(MachineFunction &MF) {
       assert(MF.getSubtarget<GCNSubtarget>().useRealTrue16Insts() &&
              "We do not expect to see 16-bit copies from VGPR to SGPR unless "
              "we have 16-bit VGPRs");
-      assert(MRI->getRegClass(DstReg) == &AMDGPU::SReg_32RegClass ||
-             MRI->getRegClass(DstReg) == &AMDGPU::SReg_32_XM0RegClass);
       // There is no V_READFIRSTLANE_B16, so legalize the dst/src reg to 32 bits
-      MRI->setRegClass(DstReg, &AMDGPU::SReg_32_XM0RegClass);
+      Register ReadReg = DstReg;
+      if (!DstRC) {
+        const TargetRegisterClass *ReadRC = TRI->getMatchingSuperRegClass(
+            &AMDGPU::SReg_32_XM0RegClass, MRI->getRegClass(DstReg),
+            AMDGPU::lo16);
+        assert(ReadRC && "VGPR to SGPR copy destination cannot hold lo16");
+        ReadReg = MRI->createVirtualRegister(ReadRC);
+      }
+
       const DebugLoc &DL = MI->getDebugLoc();
       Register VReg32 = TII->buildVGPR32FromLo16(*MBB, MI, DL, SrcReg, SubReg);
-      BuildMI(*MBB, MI, DL, TII->get(AMDGPU::V_READFIRSTLANE_B32), DstReg)
+      BuildMI(*MBB, MI, DL, TII->get(AMDGPU::V_READFIRSTLANE_B32), ReadReg)
           .addReg(VReg32);
+      if (!DstRC) {
+        BuildMI(*MBB, MI, DL, TII->get(AMDGPU::COPY), DstReg)
+            .addReg(ReadReg, {}, AMDGPU::lo16);
+      }
     } else if (SrcSize == 32) {
       const MCInstrDesc &ReadFirstLaneDesc =
           TII->get(AMDGPU::V_READFIRSTLANE_B32);

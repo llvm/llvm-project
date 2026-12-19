@@ -7,6 +7,7 @@ from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
 from lldbsuite.test import lldbutil
 
+
 # Flaky on buildbot, https://github.com/llvm/llvm-project/issues/206141.
 @skipIf(oslist=["windows"], archs=["aarch64"])
 class BreakpointConditionsTestCase(TestBase):
@@ -253,7 +254,6 @@ class BreakpointConditionsTestCase(TestBase):
         exe = self.getBuildArtifact("a.out")
         self.runCmd("file " + exe, CURRENT_EXECUTABLE_SET)
         target = self.dbg.CreateTarget(exe)
-        self.runCmd("settings set target.experimental.use-DIL true")
 
         def break_on_symbol_with_condition(symbol, condition, mode=""):
             if mode:

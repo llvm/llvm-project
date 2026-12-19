@@ -31,6 +31,8 @@ class SCEV;
 class SCEVPredicate;
 class StoreInst;
 enum class SCEVFlags;
+template <typename SCEVPtrT> struct SCEVUseT;
+using SCEVUse = SCEVUseT<const SCEV *>;
 
 /// These are the kinds of recurrences that we support.
 enum class RecurKind {
@@ -60,7 +62,7 @@ enum class RecurKind {
   FMinimumNum, ///< FP min with llvm.minimumnum semantics
   FMaximumNum, ///< FP max with llvm.maximumnum semantics
   FMulAdd,  ///< Sum of float products with llvm.fmuladd(a * b + sum).
-  AnyOf,    ///< AnyOf reduction with select(cmp(),x,y) where one of (x,y) is
+  AnyOf,    ///< AnyOf reduction with select(cond,x,y) where one of (x,y) is
             ///< loop invariant, and both x and y are integer type.
   FindIV,   ///< FindIV reduction with select(icmp(),x,y) where one of (x,y) is
             ///< a loop induction variable (increasing or decreasing), and both
@@ -92,29 +94,24 @@ public:
 
   RecurrenceDescriptor(Value *Start, Instruction *Exit, StoreInst *Store,
                        RecurKind K, FastMathFlags FMF, Instruction *ExactFP,
-                       Type *RT, bool Signed, bool Ordered,
-                       SmallPtrSetImpl<Instruction *> &CI,
-                       Type *MinWidthCastToRecurTy,
-                       bool PhiHasUsesOutsideReductionChain = false)
+                       Type *RT, bool PhiHasUsesOutsideReductionChain = false,
+                       bool Signed = false, bool Ordered = false,
+                       SmallPtrSetImpl<Instruction *> *CI = nullptr,
+                       Type *MinWidthCastToRecurTy = nullptr)
       : IntermediateStore(Store), StartValue(Start), LoopExitInstr(Exit),
         Kind(K), FMF(FMF), ExactFPMathInst(ExactFP), RecurrenceType(RT),
         IsSigned(Signed), IsOrdered(Ordered),
         PhiHasUsesOutsideReductionChain(PhiHasUsesOutsideReductionChain),
         MinWidthCastToRecurrenceType(MinWidthCastToRecurTy) {
-    CastInsts.insert_range(CI);
+    if (CI)
+      CastInsts.insert_range(*CI);
     assert(
         (!PhiHasUsesOutsideReductionChain || isMinMaxRecurrenceKind(K)) &&
         "Only min/max recurrences are allowed to have multiple uses currently");
+    assert((!Exit == PhiHasUsesOutsideReductionChain) &&
+           "A recurrence lacks an exit instruction iff it has uses "
+           "outside the chain");
   }
-
-  /// Simpler constructor for min/max recurrences that don't track cast
-  /// instructions.
-  RecurrenceDescriptor(Value *Start, Instruction *Exit, StoreInst *Store,
-                       RecurKind K, FastMathFlags FMF, Instruction *ExactFP,
-                       Type *RT, bool IsMultiUse = false)
-      : IntermediateStore(Store), StartValue(Start), LoopExitInstr(Exit),
-        Kind(K), FMF(FMF), ExactFPMathInst(ExactFP), RecurrenceType(RT),
-        PhiHasUsesOutsideReductionChain(IsMultiUse) {}
 
   /// This POD struct holds information about a potential recurrence operation.
   class InstDesc {
@@ -169,9 +166,8 @@ public:
   LLVM_ABI static bool areAllUsesIn(Instruction *I,
                                     SmallPtrSetImpl<Instruction *> &Set);
 
-  /// Returns a struct describing whether the instruction is either a
-  ///   Select(ICmp(A, B), X, Y), or
-  ///   Select(FCmp(A, B), X, Y)
+  /// Returns a struct describing whether the instruction is a
+  ///   Select(Cond, X, Y)
   /// where one of (X, Y) is a loop invariant integer and the other is a PHI
   /// value. \p Prev specifies the description of an already processed select
   /// instruction, so its corresponding cmp can be matched to it.
@@ -278,7 +274,7 @@ public:
   }
 
   /// Returns true if the recurrence kind is of the form
-  ///   select(cmp(),x,y) where one of (x,y) is loop invariant.
+  ///   select(cond,x,y) where one of (x,y) is loop invariant.
   static bool isAnyOfRecurrenceKind(RecurKind Kind) {
     return Kind == RecurKind::AnyOf;
   }
@@ -521,8 +517,8 @@ public:
   /// Returns an over-approximation of the conditional induction as a SCEVAddRec
   /// assuming the condition is always true. The loop \p L must be the loop
   /// containing the conditional induction.
-  LLVM_ABI const SCEV *getUnconditionalAddRec(ScalarEvolution &SE,
-                                              const Loop &L) const;
+  LLVM_ABI SCEVUse getUnconditionalAddRec(ScalarEvolution &SE,
+                                          const Loop &L) const;
 
 private:
   ConditionalInductionDescriptor(PHINode *HeaderPHI, PHINode *BackedgePHI,

@@ -26,6 +26,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "InputFiles.h"
+#include "RelocScan.h"
 #include "Symbols.h"
 #include "Target.h"
 #include "Thunks.h"
@@ -46,6 +47,11 @@ public:
   uint32_t calcEFlags() const override;
   RelExpr getRelExpr(RelType type, const Symbol &s,
                      const uint8_t *loc) const override;
+  void scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
+                       unsigned shard);
+  void scanSection(InputSection &sec, unsigned shard) override {
+    elf::scanSection1(*this, sec, shard);
+  }
   bool needsThunk(RelExpr expr, RelType type, const InputFile *file,
                   uint64_t branchAddr, const Symbol &s,
                   int64_t a) const override;
@@ -54,39 +60,14 @@ public:
 };
 } // namespace
 
+// Only needed to support relocations used by relocateNonAlloc.
 RelExpr AVR::getRelExpr(RelType type, const Symbol &s,
                         const uint8_t *loc) const {
   switch (type) {
-  case R_AVR_6:
-  case R_AVR_6_ADIW:
-  case R_AVR_8:
-  case R_AVR_8_LO8:
-  case R_AVR_8_HI8:
-  case R_AVR_8_HLO8:
+  case R_AVR_NONE:
+    return R_NONE;
   case R_AVR_16:
-  case R_AVR_16_PM:
   case R_AVR_32:
-  case R_AVR_LDI:
-  case R_AVR_LO8_LDI:
-  case R_AVR_LO8_LDI_NEG:
-  case R_AVR_HI8_LDI:
-  case R_AVR_HI8_LDI_NEG:
-  case R_AVR_HH8_LDI_NEG:
-  case R_AVR_HH8_LDI:
-  case R_AVR_MS8_LDI_NEG:
-  case R_AVR_MS8_LDI:
-  case R_AVR_LO8_LDI_GS:
-  case R_AVR_LO8_LDI_PM:
-  case R_AVR_LO8_LDI_PM_NEG:
-  case R_AVR_HI8_LDI_GS:
-  case R_AVR_HI8_LDI_PM:
-  case R_AVR_HI8_LDI_PM_NEG:
-  case R_AVR_HH8_LDI_PM:
-  case R_AVR_HH8_LDI_PM_NEG:
-  case R_AVR_LDS_STS_16:
-  case R_AVR_PORT5:
-  case R_AVR_PORT6:
-  case R_AVR_CALL:
     return R_ABS;
   case R_AVR_7_PCREL:
   case R_AVR_13_PCREL:
@@ -95,6 +76,72 @@ RelExpr AVR::getRelExpr(RelType type, const Symbol &s,
     Err(ctx) << getErrorLoc(ctx, loc) << "unknown relocation (" << type.v
              << ") against symbol " << &s;
     return R_NONE;
+  }
+}
+
+void AVR::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
+                          unsigned shard) {
+  RelocScan rs(ctx, &sec, shard);
+  sec.relocations.reserve(rels.size());
+  for (const Elf_Rela &rel : rels) {
+    uint32_t symIdx = rel.getSymbol(false);
+    Symbol &sym = sec.file->getSymbol(symIdx);
+    uint64_t offset = rel.r_offset;
+    RelType type = rel.getType(false);
+    if (sym.isUndefined() && symIdx != 0 &&
+        rs.maybeReportUndefined(cast<Undefined>(sym), offset))
+      continue;
+    int64_t addend = rel.r_addend;
+    switch (type) {
+    case R_AVR_NONE:
+      continue;
+
+    // PC-relative relocations:
+    case R_AVR_7_PCREL:
+    case R_AVR_13_PCREL:
+      rs.processR_PC(type, offset, addend, sym);
+      continue;
+
+    // Absolute relocations:
+    case R_AVR_6:
+    case R_AVR_6_ADIW:
+    case R_AVR_8:
+    case R_AVR_8_LO8:
+    case R_AVR_8_HI8:
+    case R_AVR_8_HLO8:
+    case R_AVR_16:
+    case R_AVR_16_PM:
+    case R_AVR_32:
+    case R_AVR_LDI:
+    case R_AVR_LO8_LDI:
+    case R_AVR_LO8_LDI_NEG:
+    case R_AVR_HI8_LDI:
+    case R_AVR_HI8_LDI_NEG:
+    case R_AVR_HH8_LDI_NEG:
+    case R_AVR_HH8_LDI:
+    case R_AVR_MS8_LDI_NEG:
+    case R_AVR_MS8_LDI:
+    case R_AVR_LO8_LDI_GS:
+    case R_AVR_LO8_LDI_PM:
+    case R_AVR_LO8_LDI_PM_NEG:
+    case R_AVR_HI8_LDI_GS:
+    case R_AVR_HI8_LDI_PM:
+    case R_AVR_HI8_LDI_PM_NEG:
+    case R_AVR_HH8_LDI_PM:
+    case R_AVR_HH8_LDI_PM_NEG:
+    case R_AVR_LDS_STS_16:
+    case R_AVR_PORT5:
+    case R_AVR_PORT6:
+    case R_AVR_CALL:
+      rs.process(R_ABS, type, offset, sym, addend);
+      continue;
+
+    default:
+      Err(ctx) << getErrorLoc(ctx, sec.content().data() + offset)
+               << "unknown relocation (" << type.v << ") against symbol "
+               << &sym;
+      continue;
+    }
   }
 }
 
@@ -268,18 +315,14 @@ void AVR::relocate(uint8_t *loc, const Relocation &rel, uint64_t val) const {
 
 void elf::setAVRTargetInfo(Ctx &ctx) { ctx.target.reset(new AVR(ctx)); }
 
-static uint32_t getEFlags(InputFile *file) {
-  return cast<ObjFile<ELF32LE>>(file)->getObj().getHeader().e_flags;
-}
-
 uint32_t AVR::calcEFlags() const {
   assert(!ctx.objectFiles.empty());
 
-  uint32_t flags = getEFlags(ctx.objectFiles[0]);
+  uint32_t flags = ctx.objectFiles[0]->eflags;
   bool hasLinkRelaxFlag = flags & EF_AVR_LINKRELAX_PREPARED;
 
   for (InputFile *f : ArrayRef(ctx.objectFiles).slice(1)) {
-    uint32_t objFlags = getEFlags(f);
+    uint32_t objFlags = f->eflags;
     if ((objFlags & EF_AVR_ARCH_MASK) != (flags & EF_AVR_ARCH_MASK))
       ErrAlways(ctx)
           << f << ": cannot link object files with incompatible target ISA";

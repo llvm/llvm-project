@@ -45,6 +45,10 @@ class HexagonMachineFunctionInfo : public MachineFunctionInfo {
   DenseMap<int, int> VTCMMap;
   // Size of the largest outgoing HLX argument area on the VTCM stack.
   unsigned MaxVTCMCallFrameSize = 0;
+  // Scalar stack alignment required by outgoing stack arguments. These
+  // requests are not tied to a frame object; see
+  // HexagonFrameLowering::getMaxStackAlign.
+  Align OutgoingArgAlign;
   // Scalar stack slot holding the caller's VSP, or -1.
   int VSPFrameIndex = -1;
   std::map<const MachineInstr*, unsigned> PacketInfo;
@@ -124,6 +128,11 @@ public:
   void reserveVTCMCallFrame(unsigned Size) {
     MaxVTCMCallFrameSize = std::max(MaxVTCMCallFrameSize, Size);
   }
+
+  Align getOutgoingArgAlign() const { return OutgoingArgAlign; }
+  void ensureOutgoingArgAlign(Align A) {
+    OutgoingArgAlign = std::max(OutgoingArgAlign, A);
+  }
 };
 
 namespace yaml {
@@ -132,6 +141,7 @@ namespace yaml {
 struct HexagonFunctionInfo final : public yaml::MachineFunctionInfo {
   StringValue StackAlignBaseReg;
   unsigned MaxVTCMCallFrameSize = 0;
+  Align OutgoingArgAlign;
 
   HexagonFunctionInfo() = default;
   HexagonFunctionInfo(const llvm::HexagonMachineFunctionInfo &MFI,
@@ -145,6 +155,7 @@ template <> struct MappingTraits<HexagonFunctionInfo> {
   static void mapping(IO &YamlIO, HexagonFunctionInfo &MFI) {
     YamlIO.mapOptional("stackAlignBaseReg", MFI.StackAlignBaseReg);
     YamlIO.mapOptional("maxVTCMCallFrameSize", MFI.MaxVTCMCallFrameSize, 0u);
+    YamlIO.mapOptional("outgoingArgAlign", MFI.OutgoingArgAlign, Align());
   }
 };
 

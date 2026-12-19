@@ -18,6 +18,7 @@
 #include "mlir/Dialect/OpenMP/OpenMPDialect.h"
 #include "mlir/Dialect/OpenMP/OpenMPInterfaces.h"
 #include "mlir/Dialect/OpenMP/Utils/Utils.h"
+#include "mlir/IR/Dominance.h"
 #include "mlir/IR/Operation.h"
 #include "mlir/Interfaces/SideEffectInterfaces.h"
 #include "mlir/Support/LLVM.h"
@@ -27,6 +28,7 @@
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/TypeSwitch.h"
+#include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Frontend/OpenMP/OMPConstants.h"
 #include "llvm/Frontend/OpenMP/OMPIRBuilder.h"
 #include "llvm/IR/Constants.h"
@@ -45,6 +47,8 @@
 #include "llvm/TargetParser/Triple.h"
 #include "llvm/Transforms/Utils/ModuleUtils.h"
 
+#include <cassert>
+#include <cstddef>
 #include <cstdint>
 #include <iterator>
 #include <numeric>
@@ -99,6 +103,10 @@ public:
       : allocBlock(allocBlock), deallocBlocks(deallocBlocks) {}
   llvm::BasicBlock *allocBlock;
   llvm::SmallVector<llvm::BasicBlock *> deallocBlocks;
+  /// Set to true when this alloca frame encloses an omp.parallel operation.
+  /// The alloca insertion point of a function in which a parallel op is
+  /// defined may be used to allocate the temporary buffer for scan reductions.
+  bool containsParallelOp = false;
 };
 
 /// Stack frame to hold a \see llvm::CanonicalLoopInfo representing the
@@ -108,7 +116,17 @@ class OpenMPLoopInfoStackFrame
     : public StateStackFrameBase<OpenMPLoopInfoStackFrame> {
 public:
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(OpenMPLoopInfoStackFrame)
+  /// For constructs like `scan`, a single `omp.loop_nest` is split into an
+  /// input loop and a scan loop. In that case `loopInfo` holds the input loop
+  /// info and `scanloopInfo` holds the scan loop info.
   llvm::CanonicalLoopInfo *loopInfo = nullptr;
+  llvm::CanonicalLoopInfo *scanloopInfo = nullptr;
+  llvm::ScanInfo *scanInfo = nullptr;
+  /// Map reduction variables to their LLVM types. Populated when the reduction
+  /// clause is processed and used when a `scan` directive is encountered in the
+  /// loop body.
+  std::unique_ptr<llvm::DenseMap<llvm::Value *, llvm::Type *>>
+      reductionVarToType = nullptr;
 };
 
 /// OpenMP state that lives as long as the module translation: the
@@ -549,6 +567,10 @@ static LogicalResult checkImplementationStatus(Operation &op) {
         !op.getDependIterated().empty() || op.getDependIteratedKinds())
       result = todo("depend");
   };
+  auto checkExclusive = [&todo](auto op, LogicalResult &result) {
+    if (!op.getExclusiveVars().empty())
+      result = todo("exclusive");
+  };
   auto checkHint = [](auto op, LogicalResult &) {
     if (op.getHint())
       op.emitWarning("hint clause discarded");
@@ -610,16 +632,52 @@ static LogicalResult checkImplementationStatus(Operation &op) {
       omp::ReductionModifier mod = op.getReductionModifier(i);
       if (mod == omp::ReductionModifier::defaultmod)
         continue;
-      // Task modifiers are supported only on parallel and worksharing
-      // constructs, and only for non-byref reduction variables.
+      // The `task` reduction modifier is supported on the parallel and
+      // worksharing (do/for and sections) constructs, and only for non-byref
+      // reduction variables. The `inscan` modifier is supported on the
+      // worksharing-loop construct (it is translated as a scan reduction).
+      // Other modifiers, and these modifiers on other constructs, are not yet
+      // implemented.
       bool taskModifierSupported =
           mod == omp::ReductionModifier::task &&
           isa<omp::ParallelOp, omp::WsloopOp, omp::SectionsOp>(op);
-      if (!taskModifierSupported) {
+      bool inscanModifierSupported =
+          mod == omp::ReductionModifier::inscan && isa<omp::WsloopOp>(op);
+      if (!taskModifierSupported && !inscanModifierSupported) {
         result = todo("reduction with modifier");
-      } else if (auto byref = op.getReductionByref()) {
-        if ((*byref)[i])
-          result = todo("task reduction modifier with by-ref reduction");
+      } else if (taskModifierSupported) {
+        // The task reduction modifier lowering only handles non-byref
+        // reductions for now.
+        if (auto byref = op.getReductionByref())
+          if ((*byref)[i])
+            result = todo("task reduction modifier with by-ref reduction");
+      } else if (inscanModifierSupported) {
+        // Scan reductions (inscan modifier) only support by-value (scalar)
+        // reductions for now.
+        if (auto byref = op.getReductionByref())
+          if ((*byref)[i])
+            result = todo("inscan reduction modifier with by-ref reduction");
+      }
+    }
+    if (auto wsloopOp = dyn_cast<omp::WsloopOp>(op.getOperation())) {
+      if (!wsloopOp.hasReductionModifier(omp::ReductionModifier::inscan))
+        return;
+      // Scan reductions allocate a shared temporary buffer in the alloca
+      // frame of the enclosing parallel region. An orphaned worksharing loop
+      // has no such frame in its own function, so the buffer would be
+      // allocated per-thread and produce wrong results.
+      if (!op->template getParentOfType<omp::ParallelOp>())
+        result = todo("inscan reduction on an orphaned worksharing loop "
+                      "(no enclosing parallel region)");
+      if (!wsloopOp.getLinearVars().empty())
+        result = todo("inscan reduction with linear clause");
+      if (auto loopNest =
+              dyn_cast_or_null<omp::LoopNestOp>(wsloopOp.getWrappedLoop())) {
+        if (loopNest.getNumLoops() > 1)
+          result = todo("inscan reduction on a collapsed "
+                        "(multi-dimensional) loop nest");
+        if (loopNest.getTileSizes())
+          result = todo("inscan reduction on a tiled loop nest");
       }
     }
   };
@@ -662,12 +720,42 @@ static LogicalResult checkImplementationStatus(Operation &op) {
       result = todo("dyn_groupprivate");
   };
 
+  // `declare_mapper.info` supports a single-dimension iterator whose region
+  // (which may itself span several blocks) yields one member-free omp.map.info
+  // for a locator described by var_ptr + bounds. Descriptor-indirect
+  // (var_ptr_ptr) locators aren't handled yet. Anything else falls back to the
+  // generic (not yet implemented) diagnostic above.
+  auto checkDeclareMapperMap = [&todo](omp::DeclareMapperInfoOp op,
+                                       LogicalResult &result) {
+    for (Value iterVal : op.getMapIterated()) {
+      auto itersOp = iterVal.getDefiningOp<omp::IteratorOp>();
+      bool supported = itersOp && itersOp.getLoopLowerBounds().size() == 1;
+      if (supported) {
+        omp::YieldOp yieldOp = itersOp.getYieldOp();
+        supported = yieldOp && yieldOp.getResults().size() == 1;
+        if (supported) {
+          auto mapInfoOp =
+              yieldOp.getResults()[0].getDefiningOp<omp::MapInfoOp>();
+          supported =
+              mapInfoOp && !mapInfoOp.getVarPtrPtr() &&
+              mapInfoOp.getMembers().empty() &&
+              mapInfoOp.getMapCaptureType() == omp::VariableCaptureKind::ByRef;
+        }
+      }
+      if (!supported) {
+        result = todo("map/motion clause with iterator modifier");
+        return;
+      }
+    }
+  };
+
   LogicalResult result = success();
   llvm::TypeSwitch<Operation &>(op)
       .Case([&](omp::DistributeOp op) {
         checkAllocate(op, result);
         checkOrder(op, result);
       })
+      .Case([&](omp::ScanOp op) { checkExclusive(op, result); })
       .Case([&](omp::SectionsOp op) {
         checkAllocate(op, result);
         checkPrivate(op, result);
@@ -750,7 +838,9 @@ static LogicalResult checkImplementationStatus(Operation &op) {
         checkThreadLimit(op, result);
       })
       .Case([&](omp::TargetDataOp op) { checkMap(op, result); })
-      .Case([&](omp::DeclareMapperInfoOp op) { checkMap(op, result); })
+      .Case([&](omp::DeclareMapperInfoOp op) {
+        checkDeclareMapperMap(op, result);
+      })
       .Default([](Operation &) {
         // Assume all clauses for an operation can be translated unless they are
         // checked above.
@@ -858,6 +948,96 @@ findCurrentLoopInfo(LLVM::ModuleTranslation &moduleTranslation) {
   return loopInfo;
 }
 
+/// Find the scan loop information structure for the scan loop nest being
+/// translated. It will return a `null` value unless called from the
+/// translation function for a loop wrapper operation after successfully
+/// translating its body.
+static llvm::CanonicalLoopInfo *
+findCurrentScanLoopInfo(LLVM::ModuleTranslation &moduleTranslation) {
+  llvm::CanonicalLoopInfo *scanLoopInfo = nullptr;
+  moduleTranslation.stackWalk<OpenMPLoopInfoStackFrame>(
+      [&](OpenMPLoopInfoStackFrame &frame) {
+        scanLoopInfo = frame.scanloopInfo;
+        return WalkResult::interrupt();
+      });
+  return scanLoopInfo;
+}
+
+/// Find the `ScanInfo` stored on the loop stack frame. Upon encountering an
+/// `inscan` reduction modifier, `scanInfoInitialize` initializes the
+/// `ScanInfo`, which is then used when a `scan` directive is encountered in the
+/// body of the loop nest.
+static llvm::ScanInfo *
+findScanInfo(LLVM::ModuleTranslation &moduleTranslation) {
+  llvm::ScanInfo *scanInfo = nullptr;
+  moduleTranslation.stackWalk<OpenMPLoopInfoStackFrame>(
+      [&](OpenMPLoopInfoStackFrame &frame) {
+        scanInfo = frame.scanInfo;
+        return WalkResult::interrupt();
+      });
+  return scanInfo;
+}
+
+/// The types of reduction variables are used for lowering a `scan` directive
+/// that appears in the body of the loop. The types are stored in the loop frame
+/// when the reduction clause is encountered and used when the `scan` directive
+/// is encountered.
+static llvm::DenseMap<llvm::Value *, llvm::Type *> *
+findReductionVarTypes(LLVM::ModuleTranslation &moduleTranslation) {
+  llvm::DenseMap<llvm::Value *, llvm::Type *> *reductionVarToType = nullptr;
+  moduleTranslation.stackWalk<OpenMPLoopInfoStackFrame>(
+      [&](OpenMPLoopInfoStackFrame &frame) {
+        if (!frame.reductionVarToType)
+          frame.reductionVarToType =
+              std::make_unique<llvm::DenseMap<llvm::Value *, llvm::Type *>>();
+        reductionVarToType = frame.reductionVarToType.get();
+        return WalkResult::interrupt();
+      });
+  return reductionVarToType;
+}
+
+/// Scan reduction requires a shared buffer to be allocated to perform the
+/// reduction. The allocation needs to be done outside the parallel region in
+/// which the scan operation is used.
+static llvm::OpenMPIRBuilder::InsertPointTy
+findParallelAllocaIP(llvm::IRBuilderBase &builder,
+                     LLVM::ModuleTranslation &moduleTranslation) {
+  // If there is an alloca insertion point on the stack belonging to a frame
+  // that encloses a parallel op, use it.
+  llvm::OpenMPIRBuilder::InsertPointTy allocaInsertPoint;
+  WalkResult walkResult = moduleTranslation.stackWalk<OpenMPAllocStackFrame>(
+      [&](OpenMPAllocStackFrame &frame) {
+        if (frame.containsParallelOp) {
+          allocaInsertPoint = frame.allocBlock->getFirstInsertionPt();
+          return WalkResult::interrupt();
+        }
+        return WalkResult::skip();
+      });
+  if (walkResult.wasInterrupted())
+    return allocaInsertPoint;
+  // Otherwise, insert into the entry block of the surrounding function.
+  // If the current IRBuilder InsertPoint is the function's entry, it cannot
+  // also be used for alloca insertion which would result in insertion order
+  // confusion. Create a new BasicBlock for the Builder and use the entry block
+  // for the allocs.
+  // TODO: Create a dedicated alloca BasicBlock at function creation such that
+  // we do not need to move the current InsertPoint here.
+  if (builder.GetInsertBlock() ==
+      &builder.GetInsertBlock()->getParent()->getEntryBlock()) {
+    assert(builder.GetInsertPoint() == builder.GetInsertBlock()->end() &&
+           "Assuming end of basic block");
+    llvm::BasicBlock *entryBB = llvm::BasicBlock::Create(
+        builder.getContext(), "entry", builder.GetInsertBlock()->getParent(),
+        builder.GetInsertBlock()->getNextNode());
+    builder.CreateBr(entryBB);
+    builder.SetInsertPoint(entryBB);
+  }
+
+  llvm::BasicBlock &funcEntryBlock =
+      builder.GetInsertBlock()->getParent()->getEntryBlock();
+  return funcEntryBlock.getFirstInsertionPt();
+}
+
 /// Converts the given region that appears within an OpenMP dialect operation to
 /// LLVM IR, creating a branch from the `sourceBlock` to the entry block of the
 /// region, and a branch from any block with an successor-less OpenMP terminator
@@ -877,7 +1057,7 @@ static llvm::Expected<llvm::BasicBlock *> convertOmpOpRegions(
   for (Block &bb : region) {
     llvm::BasicBlock *llvmBB = llvm::BasicBlock::Create(
         llvmContext, blockName, builder.GetInsertBlock()->getParent(),
-        builder.GetInsertBlock()->getNextNode());
+        continuationBlock);
     moduleTranslation.mapBlock(&bb, llvmBB);
   }
 
@@ -1551,6 +1731,7 @@ struct ReductionVarsInfo {
     mlir::Value mlirVar;
     omp::DeclareReductionOp decl;
     bool byRef;
+    omp::ReductionModifier modifier;
     llvm::Value *privateVar = nullptr;
     llvm::Value *storage = nullptr;
   };
@@ -1574,9 +1755,9 @@ struct ReductionVarsInfo {
     ArrayRef<bool> byRefs = attr ? *attr : ArrayRef<bool>();
 
     vars.reserve(blockArgs.size());
-    for (auto [blockArg, mlirVar, decl, byRef] :
-         llvm::zip_equal(blockArgs, op.getReductionVars(), decls, byRefs))
-      vars.push_back({blockArg, mlirVar, decl, byRef});
+    for (unsigned i = 0, e = blockArgs.size(); i != e; ++i)
+      vars.push_back({blockArgs[i], op.getReductionVars()[i], decls[i],
+                      byRefs[i], op.getReductionModifier(i)});
   }
 
   SmallVector<VarInfo> vars;
@@ -1761,11 +1942,18 @@ initReductionVars(Operation &op, llvm::IRBuilderBase &builder,
   for (auto [data, addr] : redInfo.deferredStores)
     builder.CreateStore(data, addr);
 
+  llvm::DenseMap<llvm::Value *, llvm::Type *> *reductionVarToType =
+      findReductionVarTypes(moduleTranslation);
   // Before the loop, store the initial values of reductions into reduction
   // variables. Although this could be done after allocas, we don't want to mess
   // up with the alloca insertion point.
-  for (auto [var, byRefVar] : llvm::zip_equal(redInfo.vars, byRefVars)) {
+  for (auto [i, var] : llvm::enumerate(redInfo.vars)) {
     SmallVector<llvm::Value *, 1> phis;
+    llvm::Type *reductionType =
+        moduleTranslation.convertType(var.decl.getType());
+    if (var.modifier == omp::ReductionModifier::inscan &&
+        reductionVarToType != nullptr)
+      (*reductionVarToType)[var.privateVar] = reductionType;
 
     // map block argument to initializer region
     mapInitializationArgs(moduleTranslation, builder, var);
@@ -1795,8 +1983,8 @@ initReductionVars(Operation &op, llvm::IRBuilderBase &builder,
 
       // Store the result of the inlined region to the allocated reduction var
       // ptr
-      builder.CreateStore(phis[0], byRefVar);
-      var.privateVar = byRefVar;
+      builder.CreateStore(phis[0], byRefVars[i]);
+      var.privateVar = byRefVars[i];
 
       moduleTranslation.mapValue(var.blockArg, phis[0]);
       var.storage = phis[0];
@@ -1910,7 +2098,8 @@ createReductionsAndCleanup(Operation &op, llvm::IRBuilderBase &builder,
                            LLVM::ModuleTranslation &moduleTranslation,
                            llvm::OpenMPIRBuilder::InsertPointTy &allocaIP,
                            ReductionVarsInfo &redInfo, bool isNowait = false,
-                           bool isTeamsReduction = false) {
+                           bool isTeamsReduction = false,
+                           bool excludeInscan = false) {
   // Process the reductions if required.
   if (redInfo.size() == 0)
     return success();
@@ -1928,6 +2117,23 @@ createReductionsAndCleanup(Operation &op, llvm::IRBuilderBase &builder,
                        owningAtomicReductionGens,
                        owningReductionGenRefDataPtrGens, reductionInfos);
 
+  SmallVector<llvm::OpenMPIRBuilder::ReductionInfo, 2> selectedInfos;
+  SmallVector<bool> selectedByRef;
+  SmallVector<Region *> selectedRegions;
+  SmallVector<llvm::Value *> selectedVariables;
+  SmallVector<ReductionVarsInfo::VarInfo *> selectedVars;
+  for (auto [i, var] : llvm::enumerate(redInfo.vars)) {
+    if (excludeInscan && var.modifier == omp::ReductionModifier::inscan)
+      continue;
+    selectedInfos.push_back(reductionInfos[i]);
+    selectedByRef.push_back(var.byRef);
+    selectedRegions.push_back(&var.decl.getCleanupRegion());
+    selectedVariables.push_back(var.privateVar);
+    selectedVars.push_back(&var);
+  }
+  if (selectedInfos.empty())
+    return success();
+
   // The call to createReductions below expects the block to have a
   // terminator. Create an unreachable instruction to serve as terminator
   // and remove it later.
@@ -1935,9 +2141,8 @@ createReductionsAndCleanup(Operation &op, llvm::IRBuilderBase &builder,
   builder.SetInsertPoint(tempTerminator);
   llvm::DebugLoc reductionLoc = builder.getCurrentDebugLocation();
   llvm::OpenMPIRBuilder::InsertPointOrErrorTy contInsertPoint =
-      ompBuilder->createReductions(builder, allocaIP, reductionInfos,
-                                   redInfo.getIsByRef(), isNowait,
-                                   isTeamsReduction);
+      ompBuilder->createReductions(builder, allocaIP, selectedInfos,
+                                   selectedByRef, isNowait, isTeamsReduction);
 
   if (failed(handleError(contInsertPoint, op)))
     return failure();
@@ -1960,21 +2165,16 @@ createReductionsAndCleanup(Operation &op, llvm::IRBuilderBase &builder,
   builder.restoreIP(afterIP);
 
   // after the construct, deallocate private reduction variables
-  SmallVector<Region *> reductionRegions;
-  llvm::transform(redInfo.vars, std::back_inserter(reductionRegions),
-                  [](ReductionVarsInfo::VarInfo &var) {
-                    return &var.decl.getCleanupRegion();
-                  });
   LogicalResult result = inlineOmpRegionCleanup(
-      reductionRegions, redInfo.getPrivateReductionVariables(),
-      moduleTranslation, builder, "omp.reduction.cleanup");
+      selectedRegions, selectedVariables, moduleTranslation, builder,
+      "omp.reduction.cleanup");
 
   bool useDeviceSharedMem = omp::opInSharedDeviceContext(op);
   if (useDeviceSharedMem) {
-    for (ReductionVarsInfo::VarInfo &var : redInfo.vars)
+    for (ReductionVarsInfo::VarInfo *var : selectedVars)
       ompBuilder->createOMPFreeShared(
-          builder, var.privateVar,
-          moduleTranslation.convertType(var.decl.getType()));
+          builder, var->privateVar,
+          moduleTranslation.convertType(var->decl.getType()));
   }
 
   return result;
@@ -3782,7 +3982,7 @@ convertOmpTaskOp(omp::TaskOp taskOp, llvm::IRBuilderBase &builder,
                 llvm::dyn_cast<llvm::PointerType>(lookupPtr->getType());
             origPtrTy && origPtrTy->getAddressSpace() != 0)
           lookupPtr = builder.CreateAddrSpaceCast(lookupPtr, ptrTy);
-        llvm::Value *priv = builder.CreateCall(
+        llvm::Value *priv = ompB.createRuntimeFunctionCall(
             getThData, {bodyGtid, nullDesc, lookupPtr}, "omp.inred.priv");
         if (auto *argPtrTy = llvm::dyn_cast<llvm::PointerType>(
                 moduleTranslation.convertType(blockArg.getType()));
@@ -4102,8 +4302,7 @@ convertOmpTaskloopContextOp(omp::TaskloopContextOp contextOp,
 
     llvmFirstPrivateVars[i] = privateVarOrErr.get();
 
-    llvm::IRBuilderBase::InsertPointGuard guard(builder);
-    builder.SetInsertPoint(builder.GetInsertBlock()->getTerminator());
+    setInsertPointForPossiblyEmptyBlock(builder);
 
     [[maybe_unused]] llvm::Value *llvmPrivateVar = llvmPrivateVarAlloc;
     if ((privateVarOrErr.get() != llvmPrivateVarAlloc) &&
@@ -4178,7 +4377,7 @@ convertOmpTaskloopContextOp(omp::TaskloopContextOp contextOp,
     llvm::Value *outerGtid = ompBuilderRef.getOrCreateThreadID(ident);
     llvm::FunctionCallee taskgroupFn = ompBuilderRef.getOrCreateRuntimeFunction(
         *module, llvm::omp::OMPRTL___kmpc_taskgroup);
-    builder.CreateCall(taskgroupFn, {ident, outerGtid});
+    ompBuilderRef.createRuntimeFunctionCall(taskgroupFn, {ident, outerGtid});
 
     redDesc = emitTaskReductionInitCall(redDecls, redOrigPtrs,
                                         "__omp_taskloop_taskred_", builder,
@@ -4298,8 +4497,8 @@ convertOmpTaskloopContextOp(omp::TaskloopContextOp contextOp,
                 llvm::dyn_cast<llvm::PointerType>(origPtr->getType());
             origPtrTy && origPtrTy->getAddressSpace() != 0)
           origPtr = builder.CreateAddrSpaceCast(origPtr, ptrTy);
-        llvm::Value *priv =
-            builder.CreateCall(getThData, {bodyGtid, desc, origPtr}, name);
+        llvm::Value *priv = ompB.createRuntimeFunctionCall(
+            getThData, {bodyGtid, desc, origPtr}, name);
         if (auto *argPtrTy = llvm::dyn_cast<llvm::PointerType>(
                 moduleTranslation.convertType(blockArg.getType()));
             argPtrTy && argPtrTy->getAddressSpace() != 0)
@@ -4492,7 +4691,7 @@ convertOmpTaskloopContextOp(omp::TaskloopContextOp contextOp,
     llvm::FunctionCallee endTgFn = ompBuilder.getOrCreateRuntimeFunction(
         *moduleTranslation.getLLVMModule(),
         llvm::omp::OMPRTL___kmpc_end_taskgroup);
-    builder.CreateCall(endTgFn, {ident, outerGtid});
+    ompBuilder.createRuntimeFunctionCall(endTgFn, {ident, outerGtid});
   }
   return success();
 }
@@ -4700,17 +4899,17 @@ static llvm::Value *emitTaskReductionInitCall(
     // task-reduction scope for the enclosing parallel/worksharing region.
     llvm::FunctionCallee modInit = ompBuilder->getOrCreateRuntimeFunction(
         *llvmModule, llvm::omp::OMPRTL___kmpc_taskred_modifier_init);
-    return builder.CreateCall(modInit,
-                              {ident, gtid,
-                               builder.getInt32(isWorksharing ? 1 : 0),
-                               builder.getInt32(n), arrAlloca},
-                              ".taskred.desc");
+    return ompBuilder->createRuntimeFunctionCall(
+        modInit,
+        {ident, gtid, builder.getInt32(isWorksharing ? 1 : 0),
+         builder.getInt32(n), arrAlloca},
+        ".taskred.desc");
   }
   // __kmpc_taskred_init(gtid, num, &arr).
   llvm::FunctionCallee taskredInit = ompBuilder->getOrCreateRuntimeFunction(
       *llvmModule, llvm::omp::OMPRTL___kmpc_taskred_init);
-  return builder.CreateCall(taskredInit, {gtid, builder.getInt32(n), arrAlloca},
-                            ".taskred.desc");
+  return ompBuilder->createRuntimeFunctionCall(
+      taskredInit, {gtid, builder.getInt32(n), arrAlloca}, ".taskred.desc");
 }
 
 /// Emits `__kmpc_task_reduction_modifier_fini(loc, gtid, is_ws)` at the current
@@ -4730,8 +4929,8 @@ emitTaskReductionModifierFini(bool isWorksharing, llvm::IRBuilderBase &builder,
   llvm::Value *gtid = ompBuilder->getOrCreateThreadID(ident);
   llvm::FunctionCallee fini = ompBuilder->getOrCreateRuntimeFunction(
       *llvmModule, llvm::omp::OMPRTL___kmpc_task_reduction_modifier_fini);
-  builder.CreateCall(fini,
-                     {ident, gtid, builder.getInt32(isWorksharing ? 1 : 0)});
+  ompBuilder->createRuntimeFunctionCall(
+      fini, {ident, gtid, builder.getInt32(isWorksharing ? 1 : 0)});
 }
 
 /// Converts an OpenMP taskgroup construct into LLVM IR using OpenMPIRBuilder.
@@ -5004,6 +5203,8 @@ convertOmpWsloop(Operation &opInst, llvm::IRBuilderBase &builder,
     return failure();
 
   assert(afterAllocas.get()->getSinglePredecessor());
+  bool isInScanRegion =
+      wsloopOp.hasReductionModifier(mlir::omp::ReductionModifier::inscan);
   if (failed(initReductionVars(*wsloopOp, builder, moduleTranslation,
                                afterAllocas.get()->getSinglePredecessor(),
                                reductionInfo)))
@@ -5039,6 +5240,7 @@ convertOmpWsloop(Operation &opInst, llvm::IRBuilderBase &builder,
   SmallVector<llvm::UncondBrInst *> cancelTerminators;
   pushCancelFinalizationCB(cancelTerminators, builder, *ompBuilder, wsloopOp,
                            llvm::omp::Directive::OMPD_for);
+  llvm::BasicBlock *wsloopContinuationBB = nullptr;
 
   llvm::OpenMPIRBuilder::LocationDescription ompLoc(builder);
 
@@ -5067,27 +5269,113 @@ convertOmpWsloop(Operation &opInst, llvm::IRBuilderBase &builder,
   if (failed(handleError(regionBlock, opInst)))
     return failure();
 
+  // Generates the loop body for a worksharing loop, including linear-variable
+  // handling and the call into the OpenMPIRBuilder's worksharing-loop helper.
+  // For scan reductions this lambda is invoked twice: once for the input loop
+  // and once for the scan loop.
+  const auto &&wsloopCodeGen = [&](llvm::CanonicalLoopInfo *loopInfo,
+                                   bool noLoopMode,
+                                   bool inputScanLoop) -> LogicalResult {
+    // Emit Initialization and Update IR for linear variables
+    if (!wsloopOp.getLinearVars().empty()) {
+      if (failed(handleError(
+              linearClauseProcessor.initLinearVar(builder, moduleTranslation,
+                                                  loopInfo->getPreheader()),
+              opInst)))
+        return failure();
+      llvm::OpenMPIRBuilder::InsertPointOrErrorTy afterBarrierIP =
+          getOpenMPBuilder(moduleTranslation)
+              ->createBarrier(builder, llvm::omp::OMPD_barrier);
+      if (failed(handleError(afterBarrierIP, *loopOp)))
+        return failure();
+      builder.restoreIP(*afterBarrierIP);
+      if (failed(handleError(linearClauseProcessor.updateLinearVar(
+                                 builder, moduleTranslation,
+                                 loopInfo->getBody(), loopInfo->getIndVar()),
+                             opInst)))
+        return failure();
+      linearClauseProcessor.splitLinearFiniBB(builder, loopInfo->getExit());
+    }
+
+    builder.SetInsertPoint((*regionBlock)->begin());
+
+    // Scan reductions manage the barriers around the shared temporary buffer
+    // explicitly:
+    //  * The input (first) loop always needs its trailing barrier so that every
+    //    thread has finished writing the buffer before the masked prefix-sum
+    //    reads it; this is required even under `nowait`.
+    //  * The scan (second) loop must not emit its own trailing barrier here.
+    //    `emitScanReduction` emits a barrier *before* the masked region frees
+    //    the buffer (so no thread frees it while another is still reading it)
+    //    and, unless `nowait` is present, a barrier *after* it for
+    //    end-of-construct synchronization.
+    bool needsBarrier = isInScanRegion ? inputScanLoop : loopNeedsBarrier;
+    // Nested regions (e.g. an inner parallel before the scan loop) can move the
+    // instruction referenced by allocaIP, so recompute it from the alloca
+    // block.
+    allocaIP = allocaBlock->getFirstInsertionPt();
+    llvm::OpenMPIRBuilder::InsertPointOrErrorTy wsloopIP =
+        ompBuilder->applyWorkshareLoop(
+            ompLoc.DL, loopInfo, allocaIP, needsBarrier,
+            convertToScheduleKind(schedule), chunk, isSimd,
+            scheduleMod == omp::ScheduleModifier::monotonic,
+            scheduleMod == omp::ScheduleModifier::nonmonotonic, isOrdered,
+            workshareLoopType, noLoopMode, hasDistSchedule, distScheduleChunk,
+            !wsloopOp.getLinearVars().empty());
+
+    if (failed(handleError(wsloopIP, opInst)))
+      return failure();
+
+    // Save the continuation block before linear var finalization, which may
+    // invalidate the wsloopIP iterator.
+    wsloopContinuationBB = wsloopIP->getNodeParent();
+
+    // Emit finalization for linear vars.
+    if (!wsloopOp.getLinearVars().empty()) {
+      llvm::OpenMPIRBuilder::InsertPointTy oldIP = builder.saveIP();
+      assert(loopInfo->getLastIter() &&
+             "`lastiter` in CanonicalLoopInfo is nullptr");
+      llvm::OpenMPIRBuilder::InsertPointOrErrorTy afterBarrierIP =
+          linearClauseProcessor.finalizeLinearVar(builder, moduleTranslation,
+                                                  loopInfo->getLastIter());
+      if (failed(handleError(afterBarrierIP, *loopOp)))
+        return failure();
+
+      builder.restoreIP(oldIP);
+    }
+
+    return success();
+  };
+
   llvm::CanonicalLoopInfo *loopInfo = findCurrentLoopInfo(moduleTranslation);
 
-  // Emit Initialization and Update IR for linear variables
-  if (!wsloopOp.getLinearVars().empty()) {
-    if (failed(handleError(
-            linearClauseProcessor.initLinearVar(builder, moduleTranslation,
-                                                loopInfo->getPreheader()),
-            opInst)))
+  if (isInScanRegion) {
+    // Emit the scan reduction combiner between the input loop and the scan
+    // loop, operating on the per-iteration partial values stored in the shared
+    // buffer.
+    auto inputLoopFinishIp = loopInfo->getAfterIP();
+    builder.restoreIP(inputLoopFinishIp);
+    SmallVector<llvm::OpenMPIRBuilder::ReductionInfo, 2> reductionInfos;
+    SmallVector<OwningReductionGen> owningReductionGens;
+    SmallVector<OwningAtomicReductionGen> owningAtomicReductionGens;
+    SmallVector<OwningDataPtrPtrReductionGen> owningReductionGenRefDataPtrGens;
+    collectReductionInfo(builder, moduleTranslation, reductionInfo,
+                         owningReductionGens, owningAtomicReductionGens,
+                         owningReductionGenRefDataPtrGens, reductionInfos);
+    SmallVector<llvm::OpenMPIRBuilder::ReductionInfo, 2> scanReductionInfos;
+    for (auto [i, var] : llvm::enumerate(reductionInfo.vars))
+      if (var.modifier == omp::ReductionModifier::inscan)
+        scanReductionInfos.push_back(reductionInfos[i]);
+    llvm::BasicBlock *cont = splitBB(builder, false, "omp.scan.loop.cont");
+    llvm::ScanInfo *scanInfo = findScanInfo(moduleTranslation);
+    llvm::OpenMPIRBuilder::InsertPointOrErrorTy redIP =
+        ompBuilder->emitScanReduction(builder, scanReductionInfos, scanInfo,
+                                      wsloopOp.getNowait());
+    if (failed(handleError(redIP, opInst)))
       return failure();
-    llvm::OpenMPIRBuilder::InsertPointOrErrorTy afterBarrierIP =
-        getOpenMPBuilder(moduleTranslation)
-            ->createBarrier(builder, llvm::omp::OMPD_barrier);
-    if (failed(handleError(afterBarrierIP, *loopOp)))
-      return failure();
-    builder.restoreIP(*afterBarrierIP);
-    if (failed(handleError(linearClauseProcessor.updateLinearVar(
-                               builder, moduleTranslation, loopInfo->getBody(),
-                               loopInfo->getIndVar()),
-                           opInst)))
-      return failure();
-    linearClauseProcessor.splitLinearFiniBB(builder, loopInfo->getExit());
+
+    builder.restoreIP(*redIP);
+    builder.CreateBr(cont);
   }
 
   builder.SetInsertPoint((*regionBlock)->begin());
@@ -5106,36 +5394,37 @@ convertOmpWsloop(Operation &opInst, llvm::IRBuilderBase &builder,
       noLoopMode = true;
   }
 
-  // Nested regions can move the instruction referenced by allocaIP.
-  allocaIP = allocaBlock->getFirstInsertionPt();
-  llvm::OpenMPIRBuilder::InsertPointOrErrorTy wsloopIP =
-      ompBuilder->applyWorkshareLoop(
-          ompLoc.DL, loopInfo, allocaIP, loopNeedsBarrier,
-          convertToScheduleKind(schedule), chunk, isSimd,
-          scheduleMod == omp::ScheduleModifier::monotonic,
-          scheduleMod == omp::ScheduleModifier::nonmonotonic, isOrdered,
-          workshareLoopType, noLoopMode, hasDistSchedule, distScheduleChunk,
-          !wsloopOp.getLinearVars().empty());
-
-  if (failed(handleError(wsloopIP, opInst)))
+  // For scan loops, the input loop does not pop the cancellation finalization
+  // callback; that happens after the scan loop is generated below.
+  bool inputScanLoop = isInScanRegion;
+  if (failed(wsloopCodeGen(loopInfo, noLoopMode, inputScanLoop)))
     return failure();
+  inputScanLoop = false;
 
-  // Save the continuation block before linear var finalization, which may
-  // invalidate the wsloopIP iterator.
-  llvm::BasicBlock *wsloopContinuationBB = wsloopIP->getNodeParent();
-
-  // Emit finalization and in-place rewrites for linear vars.
-  if (!wsloopOp.getLinearVars().empty()) {
-    llvm::OpenMPIRBuilder::InsertPointTy oldIP = builder.saveIP();
-    assert(loopInfo->getLastIter() &&
-           "`lastiter` in CanonicalLoopInfo is nullptr");
-    llvm::OpenMPIRBuilder::InsertPointOrErrorTy afterBarrierIP =
-        linearClauseProcessor.finalizeLinearVar(builder, moduleTranslation,
-                                                loopInfo->getLastIter());
-    if (failed(handleError(afterBarrierIP, *loopOp)))
+  if (isInScanRegion) {
+    llvm::CanonicalLoopInfo *scanLoopInfo =
+        findCurrentScanLoopInfo(moduleTranslation);
+    if (failed(wsloopCodeGen(scanLoopInfo, noLoopMode, inputScanLoop)))
       return failure();
-
-    builder.restoreIP(oldIP);
+    SmallVector<Region *> reductionRegions;
+    SmallVector<llvm::Value *> scanVariables;
+    for (ReductionVarsInfo::VarInfo &var : reductionInfo.vars) {
+      if (var.modifier != omp::ReductionModifier::inscan)
+        continue;
+      reductionRegions.push_back(&var.decl.getCleanupRegion());
+      scanVariables.push_back(var.privateVar);
+    }
+    if (failed(inlineOmpRegionCleanup(reductionRegions, scanVariables,
+                                      moduleTranslation, builder,
+                                      "omp.reduction.cleanup")))
+      return failure();
+    if (omp::opInSharedDeviceContext(*wsloopOp)) {
+      for (ReductionVarsInfo::VarInfo &var : reductionInfo.vars)
+        if (var.modifier == omp::ReductionModifier::inscan)
+          ompBuilder->createOMPFreeShared(
+              builder, var.privateVar,
+              moduleTranslation.convertType(var.decl.getType()));
+    }
   }
 
   // Set the correct branch target for task cancellation
@@ -5150,9 +5439,9 @@ convertOmpWsloop(Operation &opInst, llvm::IRBuilderBase &builder,
   if (failed(createReductionsAndCleanup(*wsloopOp, builder, moduleTranslation,
                                         allocaIP, reductionInfo,
                                         wsloopOp.getNowait(),
-                                        /*isTeamsReduction=*/false)))
+                                        /*isTeamsReduction=*/false,
+                                        /*excludeInscan=*/isInScanRegion)))
     return failure();
-
   return cleanupPrivateVars(wsloopOp, builder, moduleTranslation,
                             wsloopOp.getLoc(), privateVarsInfo);
 }
@@ -5182,6 +5471,34 @@ convertOmpParallel(omp::ParallelOp opInst, llvm::IRBuilderBase &builder,
   // skipped, leaving the modifier init unbalanced.
   bool isTaskReductionMod =
       opInst.hasReductionModifier(omp::ReductionModifier::task);
+
+  // Mark the alloca stack frame of the region immediately enclosing this
+  // parallel op as containing a parallel op. Scan reductions allocate a shared
+  // temporary buffer at that frame's alloca insertion point: the buffer must be
+  // shared across this parallel's team (one buffer per team) yet private to
+  // each instance of the enclosing region, so that independent nested parallel
+  // teams do not race on a single buffer. `stackWalk` visits the innermost
+  // frame first, and this parallel op's own frame has not been pushed yet (that
+  // happens later inside `bodyGenCB`), so the first frame visited is exactly
+  // the immediately enclosing region. If there is no enclosing frame (a
+  // top-level parallel), nothing is marked and `findParallelAllocaIP` falls
+  // back to the enclosing function's entry block.
+  //
+  // The mark is scoped to this parallel's conversion and restored below once
+  // the body is translated: otherwise a sibling parallel nested in the same
+  // enclosing region would leave that frame marked, and a later scan in the
+  // region would allocate its shared buffer one level too deep (per-thread in
+  // this parallel's scope) instead of in the enclosing scope, corrupting the
+  // scan and crashing at runtime.
+  OpenMPAllocStackFrame *enclosingAllocFrame = nullptr;
+  bool enclosingFrameWasMarked = false;
+  moduleTranslation.stackWalk<OpenMPAllocStackFrame>(
+      [&](OpenMPAllocStackFrame &frame) {
+        enclosingAllocFrame = &frame;
+        enclosingFrameWasMarked = frame.containsParallelOp;
+        frame.containsParallelOp = true;
+        return WalkResult::interrupt();
+      });
 
   auto bodyGenCB =
       [&](InsertPointTy allocaIP, InsertPointTy codeGenIP,
@@ -5350,6 +5667,11 @@ convertOmpParallel(omp::ParallelOp opInst, llvm::IRBuilderBase &builder,
       ompBuilder->createParallel(ompLoc, allocaIP, deallocBlocks, bodyGenCB,
                                  privCB, finiCB, ifCond, numThreads, pbKind,
                                  isCancellable);
+
+  // This parallel's body (and any scan within it) is now translated, so undo
+  // the enclosing-frame mark to avoid misdirecting a later sibling scan.
+  if (enclosingAllocFrame)
+    enclosingAllocFrame->containsParallelOp = enclosingFrameWasMarked;
 
   if (failed(handleError(afterIP, *opInst)))
     return failure();
@@ -5551,10 +5873,156 @@ convertOmpSimd(Operation &opInst, llvm::IRBuilderBase &builder,
                             privateVarsInfo);
 }
 
-/// Select Virtual only for two constant-count host worksharing loops.
+/// Pre-scan ops whose results are used after `scanOp`, in dominance order.
+static FailureOr<SmallVector<Operation *>>
+collectPreScanValuesUsedAfterScan(omp::ScanOp scanOp) {
+  auto loopOp = scanOp->getParentOfType<omp::LoopNestOp>();
+  Region &body = loopOp.getRegion();
+  DominanceInfo domInfo(loopOp);
+  auto isPreScan = [&](Value v) {
+    if (auto arg = dyn_cast<BlockArgument>(v))
+      if (arg.getOwner() == &body.front())
+        return false;
+    return v.getParentRegion() == &body && domInfo.properlyDominates(v, scanOp);
+  };
+
+  SmallVector<Value> worklist;
+  body.walk([&](Operation *user) {
+    if (!domInfo.properlyDominates(scanOp.getOperation(), user))
+      return;
+    for (Value operand : user->getOperands())
+      if (isPreScan(operand))
+        worklist.push_back(operand);
+  });
+
+  SetVector<Operation *> toRecompute;
+  while (!worklist.empty()) {
+    Value v = worklist.pop_back_val();
+    Operation *def = v.getDefiningOp();
+    // Input and scan phases are sibling blocks, so the value is recomputed.
+    if (!def || def->getNumRegions() != 0 || !isMemoryEffectFree(def))
+      return scanOp.emitError(
+          "not yet implemented: non-recomputable value defined before "
+          "omp.scan and used after it");
+    if (!toRecompute.insert(def))
+      continue;
+    for (Value operand : def->getOperands())
+      if (isPreScan(operand))
+        worklist.push_back(operand);
+  }
+
+  SmallVector<Operation *> ops;
+  for (Block *block : getBlocksSortedByDominance(body))
+    for (Operation &op : *block)
+      if (toRecompute.contains(&op))
+        ops.push_back(&op);
+  return ops;
+}
+
+static LogicalResult
+convertOmpScan(Operation &opInst, llvm::IRBuilderBase &builder,
+               LLVM::ModuleTranslation &moduleTranslation) {
+  if (failed(checkImplementationStatus(opInst)))
+    return failure();
+  auto scanOp = cast<omp::ScanOp>(opInst);
+  FailureOr<SmallVector<Operation *>> preScanOps =
+      collectPreScanValuesUsedAfterScan(scanOp);
+  if (failed(preScanOps))
+    return failure();
+  bool isInclusive = scanOp.hasInclusiveVars();
+  SmallVector<llvm::Value *> llvmScanVars;
+  SmallVector<llvm::Type *> llvmScanVarsType;
+  mlir::OperandRange mlirScanVars = scanOp.getInclusiveVars();
+  if (!isInclusive)
+    mlirScanVars = scanOp.getExclusiveVars();
+
+  llvm::DenseMap<llvm::Value *, llvm::Type *> *reductionVarToType =
+      findReductionVarTypes(moduleTranslation);
+  for (auto val : mlirScanVars) {
+    llvm::Value *llvmVal = moduleTranslation.lookupValue(val);
+    llvmScanVars.push_back(llvmVal);
+    llvmScanVarsType.push_back((*reductionVarToType)[llvmVal]);
+  }
+  llvm::OpenMPIRBuilder::InsertPointTy allocaIP =
+      findParallelAllocaIP(builder, moduleTranslation);
+  llvm::OpenMPIRBuilder::LocationDescription ompLoc(builder);
+  llvm::ScanInfo *scanInfo = findScanInfo(moduleTranslation);
+  llvm::OpenMPIRBuilder::InsertPointOrErrorTy afterIP =
+      getOpenMPBuilder(moduleTranslation)
+          ->createScan(ompLoc, allocaIP, llvmScanVars, llvmScanVarsType,
+                       isInclusive, scanInfo);
+  if (failed(handleError(afterIP, opInst)))
+    return failure();
+  builder.restoreIP(*afterIP);
+
+  for (Operation *op : *preScanOps) {
+    for (Value result : op->getResults())
+      moduleTranslation.forgetMapping(result);
+    if (failed(moduleTranslation.convertOperation(*op, builder)))
+      return failure();
+  }
+  return success();
+}
+
+/// Re-initialize the scan reduction variables to their identity at the start of
+/// each input-loop iteration of a scan reduction. This is required because the
+/// OpenMPIRBuilder stores the per-iteration reduction value into the scan
+/// buffer (`buffer[i] = red`) and `emitScanReduction` then computes the prefix
+/// sum across the buffer. Without resetting `red` to the reduction identity
+/// each iteration, the buffer would hold a running sum and the prefix sum would
+/// be computed twice. This reset only applies to the input loop; in the scan
+/// loop the reduction variable is loaded back from the buffer.
+static LogicalResult
+initScanReductionVars(omp::LoopNestOp loopOp, llvm::IRBuilderBase &builder,
+                      LLVM::ModuleTranslation &moduleTranslation) {
+  auto wsloopOp = loopOp->getParentOfType<omp::WsloopOp>();
+  if (!wsloopOp ||
+      !wsloopOp.hasReductionModifier(omp::ReductionModifier::inscan))
+    return success();
+
+  // Only reset in the input loop; in the scan loop the reduction variable holds
+  // the value loaded from the buffer and must not be overwritten.
+  llvm::ScanInfo *scanInfo = findScanInfo(moduleTranslation);
+  if (!scanInfo || !scanInfo->OMPFirstScanLoop)
+    return success();
+
+  ReductionVarsInfo reductionInfo(wsloopOp);
+  if (reductionInfo.size() == 0)
+    return success();
+
+  for (auto [i, var] : llvm::enumerate(reductionInfo.vars)) {
+    // Scan reductions only support by-value (scalar) reductions.
+    if (var.modifier != omp::ReductionModifier::inscan || var.byRef)
+      continue;
+    var.privateVar = moduleTranslation.lookupValue(var.blockArg);
+    var.storage = var.privateVar;
+    SmallVector<llvm::Value *, 1> phis;
+    mapInitializationArgs(moduleTranslation, builder, var);
+    if (failed(inlineConvertOmpRegions(var.decl.getInitializerRegion(),
+                                       "omp.scan.reduction.init", builder,
+                                       moduleTranslation, &phis)))
+      return failure();
+    assert(phis.size() == 1 &&
+           "expected one value to be yielded from the reduction init region");
+    setInsertPointForPossiblyEmptyBlock(builder);
+
+    // Reset the private reduction variable to the reduction identity at the
+    // start of every input-loop iteration. The original variable's incoming
+    // value (orig-val) must not be folded into any single iteration here: per
+    // the OpenMP scan semantics it is a separate prefix element that is
+    // combined once into the scan buffer (see `emitScanReduction`). Seeding a
+    // particular iteration would be lost whenever the input phase overwrites
+    // the reduction variable (e.g. `x = i`), producing incorrect results.
+    llvm::Value *identity = phis[0];
+    builder.CreateStore(identity, var.privateVar);
+    moduleTranslation.forgetMapping(var.decl.getInitializerRegion());
+  }
+  return success();
+}
+
+/// Select Virtual only for two host worksharing loops.
 static llvm::OpenMPIRBuilder::CollapseIVMapping
-selectCollapseIVMapping(omp::LoopNestOp loopOp, bool isTargetDevice,
-                        ArrayRef<llvm::CanonicalLoopInfo *> loops) {
+selectCollapseIVMapping(omp::LoopNestOp loopOp, bool isTargetDevice) {
   using Mapping = llvm::OpenMPIRBuilder::CollapseIVMapping;
   if (isTargetDevice || loopOp.getCollapseNumLoops() != 2 ||
       disableVirtualCollapse)
@@ -5565,13 +6033,6 @@ selectCollapseIVMapping(omp::LoopNestOp loopOp, bool isTargetDevice,
           omp::ClauseScheduleKind::Static ||
       wsloop.getScheduleChunk() || wsloop.getOrdered().has_value() ||
       !wsloop.getLinearVars().empty())
-    return Mapping::DivMod;
-  // Use the existing normalized counts; the builder also validates direct
-  // API callers.
-  if (llvm::any_of(loops, [](llvm::CanonicalLoopInfo *loop) {
-        auto *count = llvm::dyn_cast<llvm::ConstantInt>(loop->getTripCount());
-        return !count;
-      }))
     return Mapping::DivMod;
   return Mapping::Virtual;
 }
@@ -5608,6 +6069,10 @@ convertOmpLoopNest(Operation &opInst, llvm::IRBuilderBase &builder,
 
     // Convert the body of the loop.
     builder.restoreIP(ip);
+    // For scan reductions, reset the reduction variables to their identity at
+    // the start of each input-loop iteration, before the input phase runs.
+    if (failed(initScanReductionVars(loopOp, builder, moduleTranslation)))
+      return llvm::make_error<PreviouslyReportedError>();
     llvm::Expected<llvm::BasicBlock *> regionBlock = convertOmpOpRegions(
         loopOp.getRegion(), "omp.loop_nest.region", builder, moduleTranslation);
     if (!regionBlock)
@@ -5638,6 +6103,44 @@ convertOmpLoopNest(Operation &opInst, llvm::IRBuilderBase &builder,
       loc = llvm::OpenMPIRBuilder::LocationDescription(bodyInsertPoints.back(),
                                                        ompLoc.DL);
       computeIP = loopInfos.front()->getPreheaderIP();
+    }
+
+    // If this loop is the worksharing loop of a scan reduction, generate a
+    // pair of canonical loops (an input loop and a scan loop) instead of a
+    // single loop. The `scan` directive in the body is translated against the
+    // `ScanInfo` recorded here.
+    bool isInScanRegion = false;
+    if (auto wsloopOp = loopOp->getParentOfType<omp::WsloopOp>())
+      isInScanRegion =
+          wsloopOp.hasReductionModifier(mlir::omp::ReductionModifier::inscan);
+    if (isInScanRegion) {
+      llvm::Expected<llvm::ScanInfo *> res = ompBuilder->scanInfoInitialize();
+      if (failed(handleError(res, *loopOp)))
+        return failure();
+      llvm::ScanInfo *scanInfo = res.get();
+      moduleTranslation.stackWalk<OpenMPLoopInfoStackFrame>(
+          [&](OpenMPLoopInfoStackFrame &frame) {
+            frame.scanInfo = scanInfo;
+            return WalkResult::interrupt();
+          });
+      llvm::Expected<llvm::SmallVector<llvm::CanonicalLoopInfo *>> loopResults =
+          ompBuilder->createCanonicalScanLoops(
+              loc, bodyGen, lowerBound, upperBound, step,
+              /*IsSigned=*/true, loopOp.getLoopInclusive(), computeIP, "loop",
+              scanInfo);
+
+      if (failed(handleError(loopResults, *loopOp)))
+        return failure();
+      llvm::CanonicalLoopInfo *inputLoop = loopResults.get().front();
+      llvm::CanonicalLoopInfo *scanLoop = loopResults.get().back();
+      moduleTranslation.stackWalk<OpenMPLoopInfoStackFrame>(
+          [&](OpenMPLoopInfoStackFrame &frame) {
+            frame.loopInfo = inputLoop;
+            frame.scanloopInfo = scanLoop;
+            return WalkResult::interrupt();
+          });
+      builder.restoreIP(scanLoop->getAfterIP());
+      return success();
     }
 
     llvm::Expected<llvm::CanonicalLoopInfo *> loopResult =
@@ -5686,8 +6189,7 @@ convertOmpLoopNest(Operation &opInst, llvm::IRBuilderBase &builder,
 
   llvm::SaveAndRestore<llvm::OpenMPIRBuilder::CollapseIVMapping> mappingGuard(
       ompBuilder->Config.CollapseMapping,
-      selectCollapseIVMapping(loopOp, ompBuilder->Config.isTargetDevice(),
-                              collapseLoopInfos));
+      selectCollapseIVMapping(loopOp, ompBuilder->Config.isTargetDevice()));
   auto newTopLoopInfo =
       ompBuilder->collapseLoops(ompLoc.DL, collapseLoopInfos, {});
 
@@ -6002,20 +6504,20 @@ static llvm::AtomicRMWInst::BinOp convertBinOpToAtomic(Operation &op) {
       .Default(llvm::AtomicRMWInst::BinOp::BAD_BINOP);
 }
 
-static void extractAtomicControlFlags(omp::AtomicUpdateOp atomicUpdateOp,
-                                      bool &isIgnoreDenormalMode,
-                                      bool &isFineGrainedMemory,
-                                      bool &isRemoteMemory) {
-  isIgnoreDenormalMode = false;
-  isFineGrainedMemory = false;
-  isRemoteMemory = false;
+static llvm::omp::AtomicControl
+extractAtomicControlFlags(omp::AtomicUpdateOp atomicUpdateOp) {
+  llvm::omp::AtomicControl ac;
+  ac.IgnoreDenormalMode = false;
+  ac.FineGrainedMemory = false;
+  ac.RemoteMemory = false;
   if (atomicUpdateOp && atomicUpdateOp.getAtomicControlAttr()) {
     mlir::omp::AtomicControlAttr atomicControlAttr =
         atomicUpdateOp.getAtomicControlAttr();
-    isIgnoreDenormalMode = atomicControlAttr.getIgnoreDenormalMode();
-    isFineGrainedMemory = atomicControlAttr.getFineGrainedMemory();
-    isRemoteMemory = atomicControlAttr.getRemoteMemory();
+    ac.IgnoreDenormalMode = atomicControlAttr.getIgnoreDenormalMode();
+    ac.FineGrainedMemory = atomicControlAttr.getFineGrainedMemory();
+    ac.RemoteMemory = atomicControlAttr.getRemoteMemory();
   }
+  return ac;
 }
 
 /// Converts an OpenMP atomic update operation using OpenMPIRBuilder.
@@ -6082,19 +6584,14 @@ convertOmpAtomicUpdate(omp::AtomicUpdateOp &opInst,
     return moduleTranslation.lookupValue(yieldop.getResults()[0]);
   };
 
-  bool isIgnoreDenormalMode;
-  bool isFineGrainedMemory;
-  bool isRemoteMemory;
-  extractAtomicControlFlags(opInst, isIgnoreDenormalMode, isFineGrainedMemory,
-                            isRemoteMemory);
+  llvm::omp::AtomicControl atomicControl = extractAtomicControlFlags(opInst);
   // Handle ambiguous alloca, if any.
   auto allocaIP = findAllocInsertPoints(builder, moduleTranslation);
   llvm::OpenMPIRBuilder::LocationDescription ompLoc(builder);
   llvm::OpenMPIRBuilder::InsertPointOrErrorTy afterIP =
       ompBuilder->createAtomicUpdate(ompLoc, allocaIP, llvmAtomicX, llvmExpr,
                                      atomicOrdering, binop, updateFn,
-                                     isXBinopExpr, isIgnoreDenormalMode,
-                                     isFineGrainedMemory, isRemoteMemory);
+                                     isXBinopExpr, atomicControl);
 
   if (failed(handleError(afterIP, *opInst)))
     return failure();
@@ -6546,13 +7043,6 @@ convertOmpAtomicCapture(omp::AtomicCaptureOp atomicCaptureOp,
                             llvmAtomicV.IsVolatile);
       }
 
-      // Emit flush after atomic compare if needed (release/acq_rel/seq_cst).
-      if (atomicOrdering == llvm::AtomicOrdering::Release ||
-          atomicOrdering == llvm::AtomicOrdering::AcquireRelease ||
-          atomicOrdering == llvm::AtomicOrdering::SequentiallyConsistent) {
-        llvm::OpenMPIRBuilder::LocationDescription flushLoc(builder);
-        ompBuilder->createFlush(flushLoc);
-      }
       return success();
     }
 
@@ -6809,11 +7299,8 @@ convertOmpAtomicCapture(omp::AtomicCaptureOp atomicCaptureOp,
     return moduleTranslation.lookupValue(yieldop.getResults()[0]);
   };
 
-  bool isIgnoreDenormalMode;
-  bool isFineGrainedMemory;
-  bool isRemoteMemory;
-  extractAtomicControlFlags(atomicUpdateOp, isIgnoreDenormalMode,
-                            isFineGrainedMemory, isRemoteMemory);
+  llvm::omp::AtomicControl atomicControl =
+      extractAtomicControlFlags(atomicUpdateOp);
   // Handle ambiguous alloca, if any.
   auto allocaIP = findAllocInsertPoints(builder, moduleTranslation);
   llvm::OpenMPIRBuilder::LocationDescription ompLoc(builder);
@@ -6821,7 +7308,7 @@ convertOmpAtomicCapture(omp::AtomicCaptureOp atomicCaptureOp,
       ompBuilder->createAtomicCapture(
           ompLoc, allocaIP, llvmAtomicX, llvmAtomicV, llvmExpr, atomicOrdering,
           binop, updateFn, atomicUpdateOp, isPostfixUpdate, isXBinopExpr,
-          isIgnoreDenormalMode, isFineGrainedMemory, isRemoteMemory);
+          atomicControl);
 
   if (failed(handleError(afterIP, *atomicCaptureOp)))
     return failure();
@@ -6986,14 +7473,6 @@ convertOmpAtomicCompare(omp::AtomicCompareOp atomicCompareOp,
     (void)oldComplex;
     (void)cmpOk;
 
-    // Emit flush after atomic compare if needed (for release, acq_rel,
-    // seq_cst orderings).
-    if (atomicOrdering == llvm::AtomicOrdering::Release ||
-        atomicOrdering == llvm::AtomicOrdering::AcquireRelease ||
-        atomicOrdering == llvm::AtomicOrdering::SequentiallyConsistent) {
-      llvm::OpenMPIRBuilder::LocationDescription ompLoc(builder);
-      ompBuilder->createFlush(ompLoc);
-    }
     return success();
   } else {
     AtomicComparePatternInfo patternInfo;
@@ -8119,6 +8598,10 @@ static void addNonContiguousUpdate(LLVM::ModuleTranslation &moduleTranslation,
   // Unknown descriptor strides conservatively use a descriptor. The runtime
   // merges contiguous dimensions from their actual values.
   bool isContiguous = true;
+  // Set when a single-element dimension has a stride that would otherwise
+  // make the item non-contiguous. If the item stays contiguous, its size then
+  // needs the null-base guard that the non-contiguous path applies below.
+  bool skippedStridedElement = false;
   for (auto [dim, bound] : llvm::enumerate(mapOp.getBounds())) {
     auto bounds = cast<omp::MapBoundsOp>(bound.getDefiningOp());
     auto getInt64 = [&](Value value) {
@@ -8128,12 +8611,19 @@ static void addNonContiguousUpdate(LLVM::ModuleTranslation &moduleTranslation,
     llvm::Value *lower = bounds.getLowerBound()
                              ? getInt64(bounds.getLowerBound())
                              : builder.getInt64(0);
-    llvm::Value *count = builder.CreateAdd(
-        builder.CreateSub(getInt64(bounds.getUpperBound()), lower),
-        builder.getInt64(1));
-    count =
-        builder.CreateSelect(builder.CreateICmpSGT(count, builder.getInt64(0)),
-                             count, builder.getInt64(0));
+    // A dimension selecting one element, such as a scalar subscript, only
+    // offsets the data, so it never breaks contiguity whatever its stride.
+    bool isSingleElement = bounds.getLowerBound() &&
+                           bounds.getLowerBound() == bounds.getUpperBound();
+    llvm::Value *count = builder.getInt64(1);
+    if (!isSingleElement) {
+      count = builder.CreateAdd(
+          builder.CreateSub(getInt64(bounds.getUpperBound()), lower),
+          builder.getInt64(1));
+      count = builder.CreateSelect(
+          builder.CreateICmpSGT(count, builder.getInt64(0)), count,
+          builder.getInt64(0));
+    }
     llvm::Value *stride = sourceStride;
     if (bounds.getStrideInBytes() && bounds.getStride())
       stride = getInt64(bounds.getStride());
@@ -8142,8 +8632,12 @@ static void addNonContiguousUpdate(LLVM::ModuleTranslation &moduleTranslation,
     offsets.push_back(builder.CreateMul(lower, stride));
     counts.push_back(count);
     strides.push_back(stride);
-    isContiguous &= stride == contiguousSize;
-    contiguousSize = builder.CreateMul(contiguousSize, count);
+    if (isSingleElement) {
+      skippedStridedElement |= stride != contiguousSize;
+    } else {
+      isContiguous &= stride == contiguousSize;
+      contiguousSize = builder.CreateMul(contiguousSize, count);
+    }
 
     // Static array types carry the full source shape, including dimensions
     // selected with scalar subscripts. Otherwise the frontend supplies the
@@ -8156,12 +8650,20 @@ static void addNonContiguousUpdate(LLVM::ModuleTranslation &moduleTranslation,
       sourceStride =
           builder.CreateMul(sourceStride, getInt64(bounds.getExtent()));
   }
-  if (isContiguous)
+  if (isContiguous && !skippedStridedElement)
     return;
 
   llvm::Value *base = mapData.OriginalValue[mapDataIdx];
   if (mapOp.getVarPtrPtr())
     base = builder.CreateLoad(builder.getPtrTy(), base);
+  if (isContiguous) {
+    // Keep the guard that the descriptor would apply below.
+    combinedInfo.Sizes.back() =
+        builder.CreateSelect(builder.CreateIsNull(base), builder.getInt64(0),
+                             combinedInfo.Sizes.back());
+    return;
+  }
+
   // Absent optional arrays and unallocated descriptors must not issue
   // transfers, including sections with explicit nonempty bounds.
   counts[1] = builder.CreateSelect(builder.CreateIsNull(base),
@@ -8794,6 +9296,23 @@ getOrCreateUserDefinedMapperFunc(Operation *op, llvm::IRBuilderBase &builder,
                                mapperFuncName, targetDirective);
 }
 
+/// The mapper body (and any iterator regions in it) is emitted inside the
+/// mapper's per-element loop, so temporaries Flang allocates in the mapper
+/// region (e.g. the storage for an iterator variable) would be allocated once
+/// per element and grow the stack with every iteration. Move constant-size
+/// allocas to the function's entry block, where a frontend would place them.
+static void hoistMapperAllocasToEntry(llvm::Function &mapperFn) {
+  llvm::BasicBlock &entry = mapperFn.getEntryBlock();
+  llvm::SmallVector<llvm::AllocaInst *> toHoist;
+  for (llvm::BasicBlock &bb : llvm::drop_begin(mapperFn))
+    for (llvm::Instruction &inst : bb)
+      if (auto *alloca = dyn_cast<llvm::AllocaInst>(&inst))
+        if (isa<llvm::ConstantInt>(alloca->getArraySize()))
+          toHoist.push_back(alloca);
+  for (llvm::AllocaInst *alloca : toHoist)
+    alloca->moveBefore(entry.getFirstNonPHIOrAlloca());
+}
+
 static llvm::Expected<llvm::Function *>
 emitUserDefinedMapper(Operation *op, llvm::IRBuilderBase &builder,
                       LLVM::ModuleTranslation &moduleTranslation,
@@ -8829,12 +9348,305 @@ emitUserDefinedMapper(Operation *op, llvm::IRBuilderBase &builder,
     MapInfoData mapData;
     collectMapDataFromMapOperands(mapData, mapVars, moduleTranslation, dl,
                                   builder);
+
+    // Components produced by an `iterator` modifier on the mapper's own map
+    // clause: their count is only known at runtime, so they are recorded as
+    // dynamic segments and pushed one at a time (via
+    // __tgt_push_mapper_component) from a generated loop, mirroring how the
+    // depend/affinity clauses already handle iterator-produced entries. Each
+    // per-iteration locator keeps its array base in var_ptr with bounds
+    // selecting the mapped element, the same shape as an ordinary
+    // array-section map, so the existing calculateBoundsOffset helper
+    // computes its address.
+    //
+    // Like statically-known members (see processMapWithMembersOf), the
+    // iterated elements are grouped under a component for the mapper variable
+    // via MEMBER_OF, so the runtime treats them as sub-ranges of one
+    // allocation rather than independent objects. If the mapper also maps the
+    // variable itself that component is reused. Otherwise a storage-only
+    // parent is synthesized that, like the parent of explicit members, spans
+    // exactly the elements the iterators expand to: its begin/end are the
+    // runtime min/max over all iterations, so it never extends a mapping of
+    // the component the user may have made separately, and it is skipped
+    // altogether when every iterator has a zero trip count (an empty iterator
+    // acts as if the list item were omitted). The parent must precede every
+    // other component: the runtime maps components in order and rejects a
+    // later one that extends an earlier mapping.
+    struct IteratedEntryInfo {
+      mlir::omp::IteratorOp itersOp;
+      mlir::omp::MapInfoOp mapInfoOp;
+      llvm::Type *baseLLVMTy;
+      llvm::Value *elemSizeVal;
+      IteratorInfo iterInfo;
+    };
+    llvm::SmallVector<IteratedEntryInfo, 2> iteratedEntries;
+    for (mlir::Value iterVal : declMapperInfoOp.getMapIterated()) {
+      auto itersOp = iterVal.getDefiningOp<mlir::omp::IteratorOp>();
+      assert(itersOp && "map_iterated value must be defined by omp.iterator");
+      // Lowering the locator's indices (e.g. involving LEN_TRIM) can
+      // introduce control flow inside the iterator, so its `omp.yield` is
+      // not necessarily in the region's first block.
+      mlir::omp::YieldOp yieldOp = itersOp.getYieldOp();
+      assert(yieldOp && "expected exactly one omp.yield in the iterator body");
+      auto mapInfoOp =
+          yieldOp.getResults()[0].getDefiningOp<mlir::omp::MapInfoOp>();
+      assert(mapInfoOp && "expected an omp.map.info in the map_iterated body");
+
+      mlir::Type varPtrMlirTy = mapInfoOp.getVarPtrType();
+      // Byte size of one element of the locator's innermost dimension; the
+      // bounds supply the (runtime) element count per iteration.
+      uint64_t elemSizeInBits = dl.getTypeSizeInBits(varPtrMlirTy);
+      if (auto arrTy = mlir::dyn_cast<mlir::LLVM::LLVMArrayType>(varPtrMlirTy))
+        elemSizeInBits = getArrayElementSizeInBits(arrTy, dl);
+      iteratedEntries.push_back(
+          {itersOp, mapInfoOp, moduleTranslation.convertType(varPtrMlirTy),
+           builder.getInt64(elemSizeInBits / 8),
+           IteratorInfo(itersOp, moduleTranslation, builder)});
+    }
+
+    // Emits the (base, begin, size) of the entry for one iteration, given the
+    // loop's linear induction variable. `info` is taken by value: it holds
+    // the lb/ub/step/trip llvm::Value*s looked up while `declMapperOp`'s
+    // region mapping was still valid, and this may run later (from within
+    // OpenMPIRBuilder::emitUserDefinedMapper), after that mapping has been
+    // dropped via forgetMapping.
+    auto genIteratedEntry = [&moduleTranslation](IteratedEntryInfo info,
+                                                 llvm::IRBuilderBase &b,
+                                                 llvm::Value *linearIV)
+        -> llvm::Expected<llvm::SmallVector<llvm::Value *, 3>> {
+      if (failed(convertIteratorRegion(linearIV, info.iterInfo,
+                                       info.itersOp.getRegion(), b,
+                                       moduleTranslation)))
+        return llvm::make_error<PreviouslyReportedError>();
+      llvm::Value *base =
+          moduleTranslation.lookupValue(info.mapInfoOp.getVarPtr());
+      bool isByteOffset = false;
+      std::vector<llvm::Value *> offsetIdx = calculateBoundsOffset(
+          moduleTranslation, b, info.baseLLVMTy->isArrayTy(),
+          info.mapInfoOp.getBounds(), isByteOffset);
+      llvm::Value *addr = base;
+      if (!offsetIdx.empty())
+        addr = b.CreateInBoundsGEP(
+            isByteOffset ? b.getInt8Ty() : info.baseLLVMTy, base, offsetIdx);
+      // Size = product over dimensions of (ub - lb + 1), times the element
+      // size, the same calculation getSizeInBytes does for static entries.
+      llvm::Value *elementCount = b.getInt64(1);
+      for (mlir::Value bound : info.mapInfoOp.getBounds()) {
+        auto boundOp = bound.getDefiningOp<mlir::omp::MapBoundsOp>();
+        if (!boundOp)
+          continue;
+        llvm::Value *lb =
+            moduleTranslation.lookupValue(boundOp.getLowerBound());
+        llvm::Value *ub =
+            moduleTranslation.lookupValue(boundOp.getUpperBound());
+        elementCount = b.CreateMul(
+            elementCount, b.CreateAdd(b.CreateSub(ub, lb), b.getInt64(1)));
+      }
+      llvm::Value *size = b.CreateMul(elementCount, info.elemSizeVal);
+      moduleTranslation.forgetMapping(info.itersOp.getRegion());
+      // The array base is the component's base pointer, as for a
+      // statically-known member; MEMBER_OF ties it to the parent entry.
+      return llvm::SmallVector<llvm::Value *, 3>{base, addr, size};
+    };
+
+    bool hasIterated = !iteratedEntries.empty();
+    std::optional<unsigned> iteratedParentIdx;
+    // Span of the iterated elements, computed when the mapper does not map
+    // the variable whole; null otherwise.
+    llvm::Value *anyTrips = nullptr;
+    llvm::Value *spanBegin = nullptr;
+    llvm::Value *spanEnd = nullptr;
+    bool hasStaticParent = false;
+    if (hasIterated) {
+      bool mapsWholeVariable = false;
+      for (Value mapVar : mapVars) {
+        auto mapOp = cast<omp::MapInfoOp>(mapVar.getDefiningOp());
+        if (mapOp.getVarPtr() != declMapperOp.getSymVal())
+          continue;
+        // A partial map with a single member is emitted as an individual map
+        // of that member (see processMapWithMembersOf), so there is no parent
+        // component to attach the iterated elements to.
+        if (mapOp.getPartialMap() && mapOp.getMembers().size() == 1)
+          continue;
+        hasStaticParent = true;
+        if (!mapOp.getPartialMap() && mapOp.getBounds().empty())
+          mapsWholeVariable = true;
+      }
+      if (!mapsWholeVariable) {
+        // Span of all iterated elements as [spanBegin, spanEnd) integers,
+        // meaningful only when anyTrips. A pre-pass loop over each segment's
+        // iterations (the same ones the mapper pushes later) accumulates the
+        // min begin / max end in two slots; createIteratorLoop carries no
+        // loop state, so memory is used rather than PHIs. The allocas end
+        // up in the entry block via hoistMapperAllocasToEntry.
+        llvm::Type *i64Ty = builder.getInt64Ty();
+        anyTrips = builder.getFalse();
+        spanBegin = builder.getInt64(0);
+        spanEnd = builder.getInt64(0);
+        llvm::Value *beginSlot =
+            builder.CreateAlloca(i64Ty, nullptr, "omp.iterparent.begin");
+        llvm::Value *endSlot =
+            builder.CreateAlloca(i64Ty, nullptr, "omp.iterparent.end");
+        for (IteratedEntryInfo &info : iteratedEntries) {
+          llvm::Value *trips = info.iterInfo.getTotalTrips();
+          llvm::Value *hasTrips =
+              builder.CreateICmpNE(trips, builder.getInt64(0));
+          builder.CreateStore(builder.getInt64(~0ULL), beginSlot);
+          builder.CreateStore(builder.getInt64(0), endSlot);
+          auto spanBodyGen = [&](InsertPointTy bodyIP,
+                                 llvm::Value *linearIV) -> llvm::Error {
+            builder.restoreIP(bodyIP);
+            llvm::Expected<llvm::SmallVector<llvm::Value *, 3>> entryOrErr =
+                genIteratedEntry(info, builder, linearIV);
+            if (!entryOrErr)
+              return entryOrErr.takeError();
+            llvm::Value *begin =
+                builder.CreatePtrToInt((*entryOrErr)[1], i64Ty);
+            llvm::Value *end = builder.CreateAdd(begin, (*entryOrErr)[2]);
+            builder.CreateStore(builder.CreateBinaryIntrinsic(
+                                    llvm::Intrinsic::umin,
+                                    builder.CreateLoad(i64Ty, beginSlot),
+                                    begin),
+                                beginSlot);
+            builder.CreateStore(builder.CreateBinaryIntrinsic(
+                                    llvm::Intrinsic::umax,
+                                    builder.CreateLoad(i64Ty, endSlot), end),
+                                endSlot);
+            return llvm::Error::success();
+          };
+          llvm::OpenMPIRBuilder::InsertPointOrErrorTy afterIP =
+              ompBuilder->createIteratorLoop(
+                  llvm::OpenMPIRBuilder::LocationDescription(builder), trips,
+                  spanBodyGen, "mapper.iterspan");
+          if (!afterIP)
+            return afterIP.takeError();
+          builder.restoreIP(*afterIP);
+          llvm::Value *segBegin = builder.CreateLoad(i64Ty, beginSlot);
+          llvm::Value *segEnd = builder.CreateLoad(i64Ty, endSlot);
+          // Fold this segment into the overall span unless it is empty.
+          llvm::Value *mergedBegin = builder.CreateSelect(
+              anyTrips,
+              builder.CreateBinaryIntrinsic(llvm::Intrinsic::umin, spanBegin,
+                                            segBegin),
+              segBegin);
+          llvm::Value *mergedEnd =
+              builder.CreateSelect(anyTrips,
+                                   builder.CreateBinaryIntrinsic(
+                                       llvm::Intrinsic::umax, spanEnd, segEnd),
+                                   segEnd);
+          spanBegin = builder.CreateSelect(hasTrips, mergedBegin, spanBegin);
+          spanEnd = builder.CreateSelect(hasTrips, mergedEnd, spanEnd);
+          anyTrips = builder.CreateOr(anyTrips, hasTrips);
+        }
+        // The pre-pass loops split the block emitUserDefinedMapper was
+        // emitting into; move its builder to the continuation as well.
+        ompBuilder->Builder.restoreIP(builder.saveIP());
+
+        if (!hasStaticParent) {
+          // No map clause covers the variable, so synthesize a storage-only
+          // parent for the span, pushed only when there are elements.
+          iteratedParentIdx = 0;
+          combinedInfo.BasePointers.push_back(ptrPHI);
+          combinedInfo.Pointers.push_back(
+              builder.CreateIntToPtr(spanBegin, builder.getPtrTy()));
+          combinedInfo.Sizes.push_back(builder.CreateSub(spanEnd, spanBegin));
+          combinedInfo.Types.push_back(
+              llvm::omp::OpenMPOffloadMappingFlags::OMP_MAP_NONE);
+          combinedInfo.HasAttachPtr.push_back(false);
+          combinedInfo.DevicePointers.push_back(
+              llvm::OpenMPIRBuilder::DeviceInfoTy::None);
+          combinedInfo.Mappers.push_back(nullptr);
+          combinedInfo.Names.push_back(LLVM::createMappingInformation(
+              declMapperOp.getLoc(), *ompBuilder, declMapperOp.getSymName()));
+          combinedInfo.LeadingParentCond = anyTrips;
+        }
+      }
+    }
+
     genMapInfos(builder, moduleTranslation, dl, combinedInfo, mapData,
                 targetDirective);
 
-    // Drop the mapping that is no longer necessary so that the same region
-    // can be processed multiple times.
-    moduleTranslation.forgetMapping(declMapperOp.getRegion());
+    llvm::omp::OpenMPOffloadMappingFlags iteratedMemberOf =
+        llvm::omp::OpenMPOffloadMappingFlags::OMP_MAP_NONE;
+    if (hasIterated) {
+      if (!iteratedParentIdx) {
+        // The component genMapInfos emitted for the variable: the whole
+        // variable, or the partial parent of its statically mapped members.
+        // Members also have the variable as base, but carry MEMBER_OF.
+        for (unsigned i = 0; i < combinedInfo.BasePointers.size(); ++i) {
+          if (combinedInfo.BasePointers[i] == ptrPHI &&
+              (combinedInfo.Types[i] &
+               llvm::omp::OpenMPOffloadMappingFlags::OMP_MAP_MEMBER_OF) ==
+                  llvm::omp::OpenMPOffloadMappingFlags::OMP_MAP_NONE) {
+            iteratedParentIdx = i;
+            break;
+          }
+        }
+      }
+      assert(iteratedParentIdx && "no parent component for iterated entries");
+      if (iteratedParentIdx && spanBegin && hasStaticParent) {
+        // The partial parent spans only the static members. The runtime
+        // rejects a later entry that extends an earlier one, so rather than
+        // adding a second parent, widen this one to also cover the iterated
+        // elements (when there are any).
+        unsigned idx = *iteratedParentIdx;
+        llvm::Type *i64Ty = builder.getInt64Ty();
+        llvm::Value *parentBegin =
+            builder.CreatePtrToInt(combinedInfo.Pointers[idx], i64Ty);
+        llvm::Value *parentEnd =
+            builder.CreateAdd(parentBegin, combinedInfo.Sizes[idx]);
+        llvm::Value *newBegin = builder.CreateSelect(
+            anyTrips,
+            builder.CreateBinaryIntrinsic(llvm::Intrinsic::umin, parentBegin,
+                                          spanBegin),
+            parentBegin, "omp.iterparent.begin.merged");
+        llvm::Value *newEnd =
+            builder.CreateSelect(anyTrips,
+                                 builder.CreateBinaryIntrinsic(
+                                     llvm::Intrinsic::umax, parentEnd, spanEnd),
+                                 parentEnd, "omp.iterparent.end.merged");
+        combinedInfo.Pointers[idx] =
+            builder.CreateIntToPtr(newBegin, builder.getPtrTy());
+        combinedInfo.Sizes[idx] = builder.CreateSub(newEnd, newBegin);
+      }
+      if (iteratedParentIdx)
+        iteratedMemberOf = ompBuilder->getMemberOfFlag(*iteratedParentIdx);
+    }
+
+    for (IteratedEntryInfo &info : iteratedEntries) {
+      llvm::omp::OpenMPOffloadMappingFlags mapType =
+          convertClauseMapFlags(info.mapInfoOp.getMapType());
+      ompBuilder->setCorrectMemberOfFlag(mapType, iteratedMemberOf);
+      bool hasAttachPtr =
+          (mapType & llvm::omp::OpenMPOffloadMappingFlags::OMP_MAP_ATTACH) !=
+          llvm::omp::OpenMPOffloadMappingFlags::OMP_MAP_NONE;
+
+      combinedInfo.DynamicSegments.push_back(MapInfosTy::DynamicSegment{
+          info.iterInfo.getTotalTrips(), {}, mapType, hasAttachPtr});
+      MapInfosTy::DynamicSegment &seg = combinedInfo.DynamicSegments.back();
+      seg.GenEntry = [genIteratedEntry, info](llvm::IRBuilderBase &b,
+                                              llvm::Value *linearIV) {
+        return genIteratedEntry(info, b, linearIV);
+      };
+
+      if (info.mapInfoOp.getMapperId()) {
+        auto childMapperOp =
+            SymbolTable::lookupNearestSymbolFrom<omp::DeclareMapperOp>(
+                info.mapInfoOp, info.mapInfoOp.getMapperIdAttr());
+        // Emitting the child mapper for the first time leaves builder's
+        // insertion point inside the child function; restore it so that
+        // later iterator segments are emitted into this (the parent)
+        // mapper function instead.
+        llvm::IRBuilderBase::InsertPointGuard childMapperIPGuard(builder);
+        llvm::Expected<llvm::Function *> childMapperFn =
+            getOrCreateUserDefinedMapperFunc(
+                childMapperOp, builder, moduleTranslation, targetDirective);
+        if (!childMapperFn)
+          return childMapperFn.takeError();
+        seg.ChildMapperFn = *childMapperFn;
+      }
+    }
+
     return combinedInfo;
   };
 
@@ -8849,8 +9661,14 @@ emitUserDefinedMapper(Operation *op, llvm::IRBuilderBase &builder,
       genMapInfoCB, varType, mapperFuncName, customMapperCB,
       /*PreserveMemberOfFlags=*/true, /*PropagatePresentToPointeeStorage=*/true,
       /*PropagatePresentToNonPointeeStorage=*/true);
+  // Only now that emitUserDefinedMapper has fully finished (including running
+  // any iterator-produced DynamicSegment::GenEntry callbacks, which look up
+  // values defined in declMapperOp's region) is it safe to drop the mapping,
+  // so that the same region can be processed multiple times.
+  moduleTranslation.forgetMapping(declMapperOp.getRegion());
   if (!newFn)
     return newFn.takeError();
+  hoistMapperAllocasToEntry(**newFn);
   if ([[maybe_unused]] llvm::Function *mappedFunc =
           moduleTranslation.lookupFunction(mapperFuncName)) {
     assert(mappedFunc == *newFn &&
@@ -10685,6 +11503,9 @@ static llvm::Function *getOmpTargetAlloc(llvm::IRBuilderBase &builder,
       llvm::FunctionType::get(returnType, {i64Ty, i32Ty}, false);
   llvm::Function *func = cast<llvm::Function>(
       llvmModule->getOrInsertFunction("omp_target_alloc", fnType).getCallee());
+  if (auto ak = llvm::TargetLibraryInfo::getExtAttrForI32Param(
+          llvmModule->getTargetTriple()))
+    func->addParamAttr(1, ak);
   return func;
 }
 
@@ -10886,6 +11707,9 @@ static llvm::Function *getOmpTargetFree(llvm::IRBuilderBase &builder,
       llvm::FunctionType::get(voidTy, {ptrTy, i32Ty}, false);
   llvm::Function *func = dyn_cast<llvm::Function>(
       llvmModule->getOrInsertFunction("omp_target_free", fnType).getCallee());
+  if (auto ak = llvm::TargetLibraryInfo::getExtAttrForI32Param(
+          llvmModule->getTargetTriple()))
+    func->addParamAttr(1, ak);
   return func;
 }
 
@@ -11107,6 +11931,9 @@ LogicalResult OpenMPDialectLLVMIRTranslationInterface::convertOperation(
           })
           .Case([&](omp::WsloopOp) {
             return convertOmpWsloop(*op, builder, moduleTranslation);
+          })
+          .Case([&](omp::ScanOp) {
+            return convertOmpScan(*op, builder, moduleTranslation);
           })
           .Case([&](omp::SimdOp) {
             return convertOmpSimd(*op, builder, moduleTranslation);

@@ -244,6 +244,8 @@ static bool replaceSignedInst(SCCPSolver &Solver,
                                    : Instruction::UIToFP,
                                Op0, Inst.getType(), "", Inst.getIterator());
     NewInst->setNonNeg();
+    if (isa<SIToFPInst>(Inst))
+      NewInst->copyFastMathFlags(&Inst);
     break;
   }
   case Instruction::AShr: {
@@ -540,7 +542,7 @@ static void inferAttribute(Function *F, unsigned AttrIndex,
   }
   // Infer nonnull attribute.
   if (Val.isNotConstant() && Val.getNotConstant()->getType()->isPointerTy() &&
-      Val.getNotConstant()->isNullValue() &&
+      isa<ConstantPointerNull>(Val.getNotConstant()) &&
       !F->hasAttributeAtIndex(AttrIndex, Attribute::NonNull)) {
     F->addAttributeAtIndex(AttrIndex,
                            Attribute::get(F->getContext(), Attribute::NonNull));
@@ -631,8 +633,6 @@ class SCCPInstVisitor : public InstVisitor<SCCPInstVisitor> {
   DenseMap<Function *, std::unique_ptr<PredicateInfo>> FnPredicateInfo;
 
   DenseMap<Value *, SmallSetVector<User *, 2>> AdditionalUsers;
-
-  LLVMContext &Ctx;
 
   BumpPtrAllocator PredicateInfoAllocator;
 
@@ -928,9 +928,8 @@ public:
   }
 
   SCCPInstVisitor(const DataLayout &DL,
-                  std::function<const TargetLibraryInfo &(Function &)> GetTLI,
-                  LLVMContext &Ctx)
-      : DL(DL), GetTLI(GetTLI), Ctx(Ctx) {}
+                  std::function<const TargetLibraryInfo &(Function &)> GetTLI)
+      : DL(DL), GetTLI(GetTLI) {}
 
   void trackValueOfGlobalVariable(GlobalVariable *GV) {
     // We only track the contents of scalar globals.
@@ -1858,7 +1857,8 @@ void SCCPInstVisitor::visitGetElementPtrInst(GetElementPtrInst &I) {
     return;
 
   // gep inbounds/nuw of non-null is non-null.
-  if (PtrState.isNotConstant() && PtrState.getNotConstant()->isNullValue()) {
+  if (PtrState.isNotConstant() &&
+      isa<ConstantPointerNull>(PtrState.getNotConstant())) {
     if (I.hasNoUnsignedWrap() ||
         (I.isInBounds() &&
          !NullPointerIsDefined(I.getFunction(), I.getAddressSpace())))
@@ -2058,9 +2058,9 @@ void SCCPInstVisitor::handleCallArguments(CallBase &CB) {
     auto CAI = CB.arg_begin();
     for (Function::arg_iterator AI = F->arg_begin(), E = F->arg_end(); AI != E;
          ++AI, ++CAI) {
-      // If this argument is byval, and if the function is not readonly, there
-      // will be an implicit copy formed of the input aggregate.
-      if (AI->hasByValAttr() && !F->onlyReadsMemory()) {
+      // If this argument is byval, there will be an implicit copy formed of the
+      // input aggregate, so the callee's pointer is distinct from the caller's.
+      if (AI->hasByValAttr()) {
         markOverdefined(&*AI);
         continue;
       }
@@ -2083,6 +2083,21 @@ void SCCPInstVisitor::handleCallArguments(CallBase &CB) {
 void SCCPInstVisitor::handlePredicate(Instruction *I, Value *CopyOf,
                                       const PredicateBase *PI) {
   ValueLatticeElement CopyOfVal = getValueState(CopyOf);
+
+  if (const auto *PRA = dyn_cast<PredicateBundleAssume>(PI);
+      PRA && PRA->AttrKind == BundleAttr::Range) {
+    auto Range = getAssumeRangeInfo(PRA->OBU).Range;
+    auto CR =
+        CopyOfVal.isUnknown()
+            ? Range
+            : CopyOfVal
+                  .asConstantRange(CopyOf->getType(), /*UndefAllowed=*/true)
+                  .intersectWith(Range);
+    mergeInValue(ValueState[I], I,
+                 ValueLatticeElement::getRange(std::move(CR)));
+    return;
+  }
+
   const std::optional<PredicateConstraint> &Constraint = PI->getConstraint();
   if (!Constraint) {
     mergeInValue(ValueState[I], I, CopyOfVal);
@@ -2141,8 +2156,11 @@ void SCCPInstVisitor::handlePredicate(Instruction *I, Value *CopyOf,
       CondVal.setMayHaveDifferentProvenance(true);
     mergeInValue(IV, I, CondVal);
     return;
-  } else if (Pred == CmpInst::ICMP_NE && CondVal.isConstant()) {
-    // Propagate inequalities.
+  } else if (Pred == CmpInst::ICMP_NE && CondVal.isConstant() &&
+             !CopyOfVal.isUnknown() && !CopyOfVal.isConstant()) {
+    // Propagate inequalities, except for constant inputs, as keeping the
+    // constant is more precise than inequality. Same for unresolved inputs, as
+    // they could become constant later.
     addAdditionalUser(OtherOp, I);
     mergeInValue(IV, I, ValueLatticeElement::getNot(CondVal.getConstant()));
     return;
@@ -2377,7 +2395,7 @@ SCCPSolver::SCCPSolver(
     const DataLayout &DL,
     std::function<const TargetLibraryInfo &(Function &)> GetTLI,
     LLVMContext &Ctx)
-    : Visitor(new SCCPInstVisitor(DL, std::move(GetTLI), Ctx)) {}
+    : Visitor(new SCCPInstVisitor(DL, std::move(GetTLI))) {}
 
 SCCPSolver::~SCCPSolver() = default;
 

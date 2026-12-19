@@ -2,7 +2,6 @@
 Test that the Python operating system plugin works correctly
 """
 
-
 import os
 import lldb
 from lldbsuite.test.decorators import *
@@ -19,7 +18,7 @@ class PluginPythonOSPlugin(TestBase):
         self.run_python_os_funcionality()
 
     @skipIfWindowsAndNoLLDBServer  # This is flaky on Windows
-    @expectedFailureWindowsAndLLDBServer(
+    @skipIfWindowsAndLLDBServer(
         archs=["aarch64"],
         bugnumber="https://github.com/llvm/llvm-project/issues/240868",
     )

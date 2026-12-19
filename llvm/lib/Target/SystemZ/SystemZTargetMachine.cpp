@@ -21,6 +21,7 @@
 #include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/IR/DataLayout.h"
 #include "llvm/MC/TargetRegistry.h"
+#include "llvm/Option/LibraryOptions.h"
 #include "llvm/Support/CodeGen.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Target/TargetLoweringObjectFile.h"
@@ -31,21 +32,13 @@
 
 using namespace llvm;
 
-cl::opt<bool>
-    EnableMachineCombinerPass("systemz-machine-combiner",
-                              cl::desc("Enable the machine combiner pass"),
-                              cl::init(true), cl::Hidden);
-
-static cl::opt<bool> GenericSched(
-    "generic-sched", cl::Hidden, cl::init(false),
-    cl::desc("Run the generic pre-ra scheduler instead of the SystemZ "
-             "scheduler."));
-
 // NOLINTNEXTLINE(readability-identifier-naming)
 extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void
 LLVMInitializeSystemZTarget() {
   // Register the target.
   RegisterTargetMachine<SystemZTargetMachine> X(getTheSystemZTarget());
+  RegisterTargetMachine<SystemZTargetMachine> Y(getTheSystemZ32Target());
+  static opt::RegisterLibraryOptions<SystemZOptions> O;
   auto &PR = *PassRegistry::getPassRegistry();
   initializeSystemZAlignGlobalsLegacyPass(PR);
   initializeSystemZAsmPrinterPass(PR);
@@ -70,6 +63,9 @@ static std::unique_ptr<TargetLoweringObjectFile> createTLOF(const Triple &TT) {
 
 static Reloc::Model getEffectiveRelocModel(const Triple &TT,
                                            std::optional<Reloc::Model> RM) {
+  if (!RM)
+    return TT.getDefaultRelocModel();
+
   if (TT.isOSzOS()) {
     // z/OS code is always position-independent, so -fpic and -fno-pic have
     // no effect. Ignore the relocation model requested by the frontend.
@@ -87,7 +83,7 @@ static Reloc::Model getEffectiveRelocModel(const Triple &TT,
   }
   // For ELF/Linux, static code is suitable for use in a dynamic executable;
   // there is no separate DynamicNoPIC model.
-  if (!RM || *RM == Reloc::DynamicNoPIC)
+  if (*RM == Reloc::DynamicNoPIC)
     return Reloc::Static;
   return *RM;
 }
@@ -146,6 +142,8 @@ SystemZTargetMachine::SystemZTargetMachine(const Target &T, const Triple &TT,
           T, TT, CPU, FS, Options, getEffectiveRelocModel(TT, RM),
           getEffectiveSystemZCodeModel(CM, getEffectiveRelocModel(TT, RM), JIT),
           OL),
+      CLOpts(cl::LibraryOptionsContext::get<SystemZOptions>(
+          Options.MCOptions.LibraryOptions)),
       TLOF(createTLOF(getTargetTriple())) {
   initAsmInfo();
 }
@@ -200,7 +198,7 @@ ScheduleDAGInstrs *
 SystemZTargetMachine::createMachineScheduler(MachineSchedContext *C) const {
   // Use GenericScheduler if requested on CL or for Z10 which has no sched
   // model.
-  if (GenericSched ||
+  if (CLOpts.generic_sched ||
       !C->MF->getSubtarget().getSchedModel().hasInstrSchedModel())
     return nullptr;
 
@@ -261,7 +259,7 @@ bool SystemZPassConfig::addInstSelector() {
 bool SystemZPassConfig::addILPOpts() {
   addPass(&EarlyIfConverterLegacyID);
 
-  if (EnableMachineCombinerPass)
+  if (getSystemZTargetMachine().getCLOpts().machine_combiner)
     addPass(&MachineCombinerID);
 
   return true;

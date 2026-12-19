@@ -4,8 +4,8 @@
 ; CHECK-DAG: %[[#UINT:]] = OpTypeInt 32 0
 ; CHECK-DAG: %[[#C1:]] = OpConstant %[[#UINT]] 1{{$}}
 ; CHECK-DAG: %[[#C4:]] = OpConstant %[[#UINT]] 4{{$}}
-; CHECK-DAG: [[AC:%[0-9]+]] = OpAccessChain {{.*}}
-; CHECK: OpLoad {{.*}} [[AC]]
+; CHECK-DAG: %[[#AC:]] = OpAccessChain {{.*}}
+; CHECK: OpLoad {{.*}} %[[#AC]]
 ; CHECK-NOT: OpTypeVector
 ; CHECK: OpCompositeInsert
 ; CHECK: OpStore {{.*}}

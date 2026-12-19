@@ -16,6 +16,7 @@
 #include "LLVMDialectBytecode.h"
 #include "mlir/Conversion/SCFToControlFlow/SCFToControlFlowDialectInterface.h"
 #include "mlir/Dialect/LLVMIR/LLVMConstantOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMInterfaces.h"
 #include "mlir/IR/DialectImplementation.h"
 #include "mlir/Interfaces/FunctionInterfaces.h"
 #include "mlir/Transforms/InliningUtils.h"
@@ -36,25 +37,19 @@ struct LLVMSCFToControlFlowInterface : SCFToControlFlowDialectInterface {
   using SCFToControlFlowDialectInterface::SCFToControlFlowDialectInterface;
 
   bool shouldPropagateLoopAttribute(NamedAttribute attr) const override {
-    // Preserve the existing policy of forwarding LLVM-valued attributes,
-    // including loop annotations, during SCF-to-CF conversion.
-    return true;
+    return isa<LoopAnnotationAttr>(attr.getValue());
   }
 };
 } // namespace
 
 void LLVMDialect::initialize() {
   addInterfaces<LLVMSCFToControlFlowInterface>();
-  registerAttributes();
 
   // clang-format off
   addTypes<LLVMVoidType,
            LLVMLabelType,
            LLVMMetadataType>();
   // clang-format on
-  registerTypes();
-
-  registerLLVMDialectOperations(this);
 
   // Support unknown operations because not all LLVM operations are registered.
   allowUnknownOperations();
@@ -145,7 +140,6 @@ LogicalResult LLVMDialect::verifyParameterAttribute(Operation *op,
       name == LLVMDialect::getReadnoneAttrName() ||
       name == LLVMDialect::getWriteOnlyAttrName() ||
       name == LLVMDialect::getNestAttrName() ||
-      name == LLVMDialect::getNoCaptureAttrName() ||
       name == LLVMDialect::getNoFreeAttrName() ||
       name == LLVMDialect::getNoFreeObjAttrName() ||
       name == LLVMDialect::getNonNullAttrName()) {
@@ -155,6 +149,11 @@ LogicalResult LLVMDialect::verifyParameterAttribute(Operation *op,
       return failure();
     return success();
   }
+
+  // verifyCaptureAttrs checks the argument dictionary.
+  if (name == LLVMDialect::getCapturesAttrName() ||
+      name == LLVM::detail::kNoCaptureAttrName)
+    return verifyValueType ? checkPointerType() : success();
 
   // Check a type attribute that is attached to a pointer value.
   if (name == LLVMDialect::getStructRetAttrName() ||
@@ -208,6 +207,48 @@ LogicalResult LLVMDialect::verifyParameterAttribute(Operation *op,
   return success();
 }
 
+static LogicalResult verifyCaptureAttrs(Operation *op, DictionaryAttr attrs,
+                                        TypeRange resultTypes) {
+  Attribute attr = attrs.get(LLVMDialect::getCapturesAttrName());
+  if (Attribute legacy = attrs.get(LLVM::detail::kNoCaptureAttrName)) {
+    if (attr)
+      return op->emitOpError("llvm.captures and llvm.nocapture cannot be used "
+                             "on the same argument");
+    if (!llvm::isa<UnitAttr>(legacy))
+      return op->emitError("\"llvm.nocapture\" should be a unit attribute");
+  }
+  if (!attr)
+    return success();
+  auto captures = llvm::dyn_cast<CapturesAttr>(attr);
+  if (!captures)
+    return op->emitError("\"llvm.captures\" should be a captures attribute");
+
+  // LLVM IR requires a pointer result only if 'ret' allows capturing a
+  // component that 'other' does not. For example, 'address' includes
+  // 'address_is_null', so captures(address, ret: address_is_null) is valid
+  // even for a void function.
+  llvm::CaptureComponents returnOnly = captures.getRet() & ~captures.getOther();
+  if (returnOnly == llvm::CaptureComponents::None)
+    return success();
+
+  // Defer the check if the result types still need conversion to LLVM.
+  if (resultTypes.empty() || (resultTypes.size() == 1 &&
+                              LLVMDialect::isCompatibleType(resultTypes[0]) &&
+                              !llvm::isa<LLVMPointerType>(resultTypes[0])))
+    return op->emitOpError(
+        "return-only capture components require a pointer result");
+  return success();
+}
+
+LogicalResult mlir::LLVM::detail::verifyCallCaptureAttrs(Operation *op,
+                                                         ArrayAttr argAttrs) {
+  if (argAttrs)
+    for (auto attrs : argAttrs.getAsRange<DictionaryAttr>())
+      if (failed(verifyCaptureAttrs(op, attrs, op->getResultTypes())))
+        return failure();
+  return success();
+}
+
 /// Verify LLVMIR function argument attributes.
 LogicalResult LLVMDialect::verifyRegionArgAttribute(Operation *op,
                                                     unsigned regionIdx,
@@ -216,6 +257,11 @@ LogicalResult LLVMDialect::verifyRegionArgAttribute(Operation *op,
   auto funcOp = dyn_cast<FunctionOpInterface>(op);
   if (!funcOp)
     return success();
+  if ((argAttr.getName() == getCapturesAttrName() ||
+       argAttr.getName() == LLVM::detail::kNoCaptureAttrName) &&
+      failed(verifyCaptureAttrs(op, funcOp.getArgAttrDict(argIdx),
+                                funcOp.getResultTypes())))
+    return failure();
   Type argType = funcOp.getArgumentTypes()[argIdx];
 
   return verifyParameterAttribute(op, argType, argAttr);
@@ -243,9 +289,10 @@ LogicalResult LLVMDialect::verifyRegionResultAttribute(Operation *op,
       name == LLVMDialect::getAllocatedPointerAttrName() ||
       name == LLVMDialect::getByValAttrName() ||
       name == LLVMDialect::getByRefAttrName() ||
+      name == LLVMDialect::getCapturesAttrName() ||
       name == LLVMDialect::getInAllocaAttrName() ||
       name == LLVMDialect::getNestAttrName() ||
-      name == LLVMDialect::getNoCaptureAttrName() ||
+      name == LLVM::detail::kNoCaptureAttrName ||
       name == LLVMDialect::getNoFreeAttrName() ||
       name == LLVMDialect::getPreallocatedAttrName() ||
       name == LLVMDialect::getReadnoneAttrName() ||

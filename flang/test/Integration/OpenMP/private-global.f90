@@ -24,11 +24,11 @@ End Program
 
 ! check that we use the private copy of table for table/=50
 ! CHECK:       omp.par.region7:
-! CHECK:         %[[ELT_PTR:.*]] = getelementptr {{.*}} i32, ptr %[[PRIV_TABLE]], i64 %{{.*}}
+! CHECK:         %[[ELT_PTR:.*]] = getelementptr {{.*}} [4 x i8], ptr %[[PRIV_TABLE]], i64 %{{.*}}
 ! CHECK:         %[[ELT:.*]] = load i32, ptr %[[ELT_PTR]]
 ! CHECK:         icmp ne i32 %[[ELT]], 50
 
 ! check that the inline assignment loop stores into the private copy of table
 ! CHECK:       omp.par.region3:
-! CHECK:         %[[ASSIGN_ELT_PTR:.*]] = getelementptr {{.*}} i32, ptr %[[PRIV_TABLE]], i64 %{{.*}}
+! CHECK:         %[[ASSIGN_ELT_PTR:.*]] = getelementptr {{.*}} [4 x i8], ptr %[[PRIV_TABLE]], i64 %{{.*}}
 ! CHECK-NEXT:    store i32 50, ptr %[[ASSIGN_ELT_PTR]], align 4
