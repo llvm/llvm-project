@@ -1,4 +1,4 @@
-//===-- RegisterContextDarwin_arm.h -----------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -6,9 +6,10 @@
 //
 //===----------------------------------------------------------------------===//
 
-#ifndef LLDB_SOURCE_PLUGINS_REGISTER_DARWIN_REGISTERCONTEXTDARWIN_ARM_H
-#define LLDB_SOURCE_PLUGINS_REGISTER_DARWIN_REGISTERCONTEXTDARWIN_ARM_H
+#ifndef LLDB_SOURCE_PLUGINS_REGISTER_DARWIN_REGISTERCONTEXTDARWIN_ARM32_H
+#define LLDB_SOURCE_PLUGINS_REGISTER_DARWIN_REGISTERCONTEXTDARWIN_ARM32_H
 
+#include "lldb/Register/ARM32/Darwin.h"
 #include "lldb/Target/ThreadRegisterContext.h"
 #include "lldb/lldb-private.h"
 
@@ -43,35 +44,25 @@
 #define WCR_LOAD ((uint32_t)(1u << 3))
 #define WCR_STORE ((uint32_t)(1u << 4))
 
-class RegisterContextDarwin_arm : public lldb_private::ThreadRegisterContext {
+class RegisterContextDarwin_arm32 : public lldb_private::ThreadRegisterContext {
 public:
-  RegisterContextDarwin_arm(lldb_private::Thread &thread,
-                            uint32_t concrete_frame_idx);
+  RegisterContextDarwin_arm32(lldb_private::Thread &thread,
+                              uint32_t concrete_frame_idx);
 
-  ~RegisterContextDarwin_arm() override;
+  ~RegisterContextDarwin_arm32() override;
 
   void InvalidateAllRegisters() override;
 
-  size_t GetRegisterCount() override;
+  llvm::Expected<lldb_private::RegisterValue>
+  ReadRegister(lldb_private::RegisterID id) override;
 
-  const lldb_private::RegisterInfo *GetRegisterInfoAtIndex(size_t reg) override;
-
-  size_t GetRegisterSetCount() override;
-
-  const lldb_private::RegisterSet *GetRegisterSet(size_t set) override;
-
-  bool ReadRegister(const lldb_private::RegisterInfo *reg_info,
-                    lldb_private::RegisterValue &reg_value) override;
-
-  bool WriteRegister(const lldb_private::RegisterInfo *reg_info,
-                     const lldb_private::RegisterValue &reg_value) override;
+  llvm::Error
+  WriteRegister(lldb_private::RegisterID id,
+                const lldb_private::RegisterValue &reg_value) override;
 
   bool ReadAllRegisterValues(lldb::WritableDataBufferSP &data_sp) override;
 
   bool WriteAllRegisterValues(const lldb::DataBufferSP &data_sp) override;
-
-  uint32_t ConvertRegisterKindToRegisterNumber(lldb::RegisterKind kind,
-                                               uint32_t num) override;
 
   uint32_t NumSupportedHardwareBreakpoints() override;
 
@@ -86,61 +77,21 @@ public:
 
   bool ClearHardwareWatchpoint(uint32_t hw_index) override;
 
-  struct GPR {
-    uint32_t r[16]; // R0-R15
-    uint32_t cpsr;  // CPSR
-  };
-
-  struct QReg {
-    uint8_t bytes[16];
-  };
-
-  struct FPU {
-    union {
-      uint32_t s[32];
-      uint64_t d[32];
-      QReg q[16]; // the 128-bit NEON registers
-    } floats;
-    uint32_t fpscr;
-  };
-
-  //  struct NeonReg
-  //  {
-  //      uint8_t bytes[16];
-  //  };
-  //
-  //  struct VFPv3
-  //  {
-  //      union {
-  //          uint32_t s[32];
-  //          uint64_t d[32];
-  //          NeonReg  q[16];
-  //      } v3;
-  //      uint32_t fpscr;
-  //  };
-
-  struct EXC {
-    uint32_t exception;
-    uint32_t fsr; /* Fault status */
-    uint32_t far; /* Virtual Fault Address */
-  };
-
-  struct DBG {
-    uint32_t bvr[16];
-    uint32_t bcr[16];
-    uint32_t wvr[16];
-    uint32_t wcr[16];
-  };
+  using GPR = lldb_private::registers::arm32::darwin::GPR;
+  using QReg = lldb_private::registers::arm32::darwin::QReg;
+  using FPU = lldb_private::registers::arm32::darwin::FPU;
+  using EXC = lldb_private::registers::arm32::darwin::EXC;
+  using DBG = lldb_private::registers::arm32::darwin::DBG;
 
   static void LogDBGRegisters(lldb_private::Log *log, const DBG &dbg);
 
 protected:
   enum {
-    GPRRegSet = 1,    // ARM_THREAD_STATE
-    GPRAltRegSet = 9, // ARM_THREAD_STATE32
-    FPURegSet = 2,    // ARM_VFP_STATE
-    EXCRegSet = 3,    // ARM_EXCEPTION_STATE
-    DBGRegSet = 4     // ARM_DEBUG_STATE
+    GPRRegSet = lldb_private::registers::arm32::darwin::GPRRegSet,
+    GPRAltRegSet = lldb_private::registers::arm32::darwin::GPRAltRegSet,
+    FPURegSet = lldb_private::registers::arm32::darwin::FPURegSet,
+    EXCRegSet = lldb_private::registers::arm32::darwin::EXCRegSet,
+    DBGRegSet = lldb_private::registers::arm32::darwin::DBGRegSet
   };
 
   enum {
@@ -253,12 +204,6 @@ protected:
   int WriteRegisterSet(uint32_t set);
 
   static uint32_t GetRegisterNumber(uint32_t reg_kind, uint32_t reg_num);
-
-  static int GetSetForNativeRegNum(int reg_num);
-
-  static size_t GetRegisterInfosCount();
-
-  static const lldb_private::RegisterInfo *GetRegisterInfos();
 };
 
-#endif // LLDB_SOURCE_PLUGINS_REGISTER_DARWIN_REGISTERCONTEXTDARWIN_ARM_H
+#endif // LLDB_SOURCE_PLUGINS_REGISTER_DARWIN_REGISTERCONTEXTDARWIN_ARM32_H
