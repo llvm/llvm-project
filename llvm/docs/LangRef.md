@@ -27429,6 +27429,41 @@ attach various forms of information to operands that dominate specific
 uses.  It is not meant for general use, only for building temporary
 renaming forms that require value splits at certain points.
 
+(int_icall_branch_funnel)=
+
+#### '`llvm.icall.branch.funnel`' Intrinsic
+
+##### Syntax:
+
+```
+declare void @llvm.icall.branch.funnel(...)
+```
+
+##### Overview:
+
+The `llvm.icall.branch.funnel` intrinsic dispatches to one of a fixed set of
+targets using direct branches, so that speculative execution is limited to the
+listed targets rather than an indirect branch to an arbitrary address.
+
+##### Arguments:
+
+The first argument is the selector, a pointer. The remaining arguments are one
+or more pairs, each consisting of an address followed by a target. Each address
+must be a constant offset from a global object, and each target must be a
+global value, normally a function.
+
+##### Semantics:
+
+A call to this intrinsic tail-calls the target whose paired address equals the
+selector, forwarding the arguments of the enclosing function. If the selector
+equals none of the addresses, the behavior is undefined.
+
+A call to this intrinsic must be marked `musttail`, so the enclosing function
+must be variadic and return `void`.
+
+Currently, this intrinsic is only supported on x86-64, and code generation
+requires all addresses to be constant offsets from the same global object.
+
 (type.test)=
 
 #### '`llvm.type.test`' Intrinsic

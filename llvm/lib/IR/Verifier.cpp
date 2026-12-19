@@ -6521,6 +6521,30 @@ void Verifier::visitIntrinsicCall(Intrinsic::ID ID, CallBase &Call) {
   switch (ID) {
   default:
     break;
+  case Intrinsic::icall_branch_funnel: {
+    Check(Call.isMustTailCall(),
+          "llvm.icall.branch.funnel must be called with musttail", Call);
+    Check(Call.arg_size() >= 3 && Call.arg_size() % 2 == 1,
+          "llvm.icall.branch.funnel requires a selector and one or more "
+          "address/target pairs",
+          Call);
+    Check(Call.getArgOperand(0)->getType()->isPointerTy(),
+          "llvm.icall.branch.funnel selector must be a pointer", Call);
+    for (unsigned I = 1, E = Call.arg_size(); I != E; I += 2) {
+      const Value *Address = Call.getArgOperand(I);
+      Check(Address->getType()->isPointerTy(),
+            "llvm.icall.branch.funnel address must be a pointer", Call);
+      APInt Offset(DL.getIndexTypeSizeInBits(Address->getType()), 0);
+      Check(isa<GlobalObject>(Address->stripAndAccumulateConstantOffsets(
+                DL, Offset, /*AllowNonInbounds=*/true)),
+            "llvm.icall.branch.funnel address must be a constant offset from "
+            "a global object",
+            Call);
+      Check(isa<GlobalValue>(Call.getArgOperand(I + 1)),
+            "llvm.icall.branch.funnel target must be a global value", Call);
+    }
+    break;
+  }
   case Intrinsic::assume: {
     if (Call.hasOperandBundles()) {
       auto *Cond = dyn_cast<ConstantInt>(Call.getArgOperand(0));
