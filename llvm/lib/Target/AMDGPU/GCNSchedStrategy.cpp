@@ -1543,9 +1543,11 @@ bool GCNSchedStage::initGCNRegion() {
   if (useBankedSpillCheck()) {
     auto [ArchLimit, AccLimit] = getSpillCheckBankLimits();
     BankedPeaksBefore = {ArchLimit, AccLimit};
-    // If no point has AVGPRs beyond the ArchVGPR bank, banking the region
-    // maximum is exact. Otherwise bank each point.
-    if (PressureBefore.getArchVGPRNum() <= ArchLimit)
+    // The VGPRs and AGPRs of the region maximum can be from different points,
+    // so banking it is only exact if no point has AGPRs, or AVGPRs beyond the
+    // ArchVGPR bank. Otherwise bank each point.
+    if (PressureBefore.getArchVGPRNum() <= ArchLimit &&
+        !PressureBefore.getAGPRNum())
       BankedPeaksBefore.add(PressureBefore);
     else
       DAG.getRealRegPressure(RegionIdx, BankedPeaksBefore);
