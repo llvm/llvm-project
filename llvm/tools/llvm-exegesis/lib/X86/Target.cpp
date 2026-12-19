@@ -747,6 +747,10 @@ private:
                                    const MCInstrInfo &MII,
                                    MCRegister LoopRegister) const override;
 
+  std::vector<MCInst> generatePipelineFlush() const override {
+    return {MCInstBuilder(X86::LFENCE)};
+  }
+
   std::vector<MCInst> setRegTo(const MCSubtargetInfo &STI, MCRegister Reg,
                                const APInt &Value) const override;
 
