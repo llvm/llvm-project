@@ -286,8 +286,8 @@ false:
 
 define i32 @sgt_neg_movw(i32 %a) {
 ; CHECK-LABEL: sgt_neg_movw:
-; CHECK: movw    r1, #63371
-; CHECK: movt    r1, #65535
+; CHECK: movw    r1, #2165
+; CHECK: cmn     r0, r1
   %b = icmp sgt i32 %a, -2166
   br i1 %b, label %true, label %false
 

@@ -47,10 +47,11 @@ define i32 @addri2(i32 %a, i32 %b) {
 ;
 ; T2-LABEL: addri2:
 ; T2:       @ %bb.0: @ %entry
+; T2-NEXT:    movs r1, #5
 ; T2-NEXT:    adds r0, #254
-; T2-NEXT:    mov.w r0, #5
 ; T2-NEXT:    it eq
-; T2-NEXT:    moveq r0, #4
+; T2-NEXT:    moveq r1, #4
+; T2-NEXT:    mov r0, r1
 ; T2-NEXT:    bx lr
 entry:
   %c = add i32 %a, 254
