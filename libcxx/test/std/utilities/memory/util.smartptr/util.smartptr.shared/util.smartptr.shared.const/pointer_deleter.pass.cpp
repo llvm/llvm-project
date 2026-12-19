@@ -117,7 +117,8 @@ int main(int, char**)
 
 #if TEST_STD_VER >= 14
     {
-      // LWG 4110
+      // https://cplusplus.github.io/LWG/issue4110
+      // LWG 4110. shared_ptr(nullptr_t, Deleter) is overconstrained, breaking some sensible deleters
       auto deleter = [](auto pointer) { delete pointer; };
       std::shared_ptr<int> p(new int, deleter);
     }
