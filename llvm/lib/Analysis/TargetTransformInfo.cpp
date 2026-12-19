@@ -1043,19 +1043,22 @@ TargetTransformInfo::getOperandInfo(const Value *V) {
     }
   } else if (const auto *CDS = dyn_cast<ConstantDataSequential>(V)) {
     OpInfo = OK_NonUniformConstantValue;
-    bool AllPow2 = true, AllNegPow2 = true;
+    bool AllPow2 = true, AllNegPow2 = true, IsIndexVec = true;
     for (uint64_t I = 0, E = CDS->getNumElements(); I != E; ++I) {
       if (auto *CI = dyn_cast<ConstantInt>(CDS->getElementAsConstant(I))) {
         AllPow2 &= CI->getValue().isPowerOf2();
         AllNegPow2 &= CI->getValue().isNegatedPowerOf2();
-        if (AllPow2 || AllNegPow2)
+        IsIndexVec &= CI->getValue() == I;
+        if (AllPow2 || AllNegPow2 || IsIndexVec)
           continue;
       }
-      AllPow2 = AllNegPow2 = false;
+      AllPow2 = AllNegPow2 = IsIndexVec = false;
       break;
     }
     OpProps = AllPow2 ? OP_PowerOf2 : OpProps;
     OpProps = AllNegPow2 ? OP_NegatedPowerOf2 : OpProps;
+    if (IsIndexVec)
+      OpInfo = OK_IndexVecConstantValue;
   } else if (isa<ConstantVector>(V) || isa<ConstantDataVector>(V)) {
     OpInfo = OK_NonUniformConstantValue;
   }
@@ -1089,10 +1092,19 @@ TargetTransformInfo::getOperandInfo(ArrayRef<Value *> Ops) {
       return CI->getValue().isNegatedPowerOf2();
     return false;
   });
+  const bool IsIndexVec = count_if(Ops, std::not_fn(IsaPred<UndefValue>)) > 1 &&
+                          all_of(enumerate(Ops), [&](const auto &Data) {
+                            if (isa<UndefValue>(Data.value()))
+                              return true;
+                            auto *CI = dyn_cast<ConstantInt>(Data.value());
+                            return CI && CI->getLimitedValue() == Data.index();
+                          });
 
   TTI::OperandValueKind VK = TTI::OK_AnyValue;
   if (IsConstant && IsUniform)
     VK = TTI::OK_UniformConstantValue;
+  else if (IsIndexVec)
+    VK = TTI::OK_IndexVecConstantValue;
   else if (IsConstant)
     VK = TTI::OK_NonUniformConstantValue;
   else if (IsUniform)

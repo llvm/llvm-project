@@ -2658,8 +2658,24 @@ InstructionCost RISCVTTIImpl::getExtendedReductionCost(
          getArithmeticReductionCost(Opcode, ValTy, FMF, CostKind);
 }
 
+std::optional<InstructionCost>
+RISCVTTIImpl::getIndexVectorCost(Type *Ty, std::pair<InstructionCost, MVT> LT,
+                                 TTI::TargetCostKind CostKind) const {
+  if (!isa<VectorType>(Ty) || !ST->hasVInstructions() ||
+      (isa<FixedVectorType>(Ty) && !ST->useRVVForFixedLengthVectors()) ||
+      !Ty->getScalarType()->isIntegerTy() || Ty->getScalarSizeInBits() <= 1 ||
+      Ty->getScalarSizeInBits() > ST->getELen() || !LT.first.isValid() ||
+      !LT.second.isVector())
+    return std::nullopt;
+
+  return getRISCVInstructionCost(RISCV::VID_V, LT.second, CostKind) +
+         (LT.first - 1) *
+             getRISCVInstructionCost(RISCV::VADD_VX, LT.second, CostKind);
+}
+
 InstructionCost
-RISCVTTIImpl::getStoreImmCost(Type *Ty, TTI::OperandValueInfo OpInfo,
+RISCVTTIImpl::getStoreImmCost(Type *Ty, std::pair<InstructionCost, MVT> LT,
+                              TTI::OperandValueInfo OpInfo,
                               TTI::TargetCostKind CostKind) const {
   assert(OpInfo.isConstant() && "non constant operand?");
   if (!isa<VectorType>(Ty))
@@ -2673,6 +2689,11 @@ RISCVTTIImpl::getStoreImmCost(Type *Ty, TTI::OperandValueInfo OpInfo,
     // We ignore the cost of the scalar constant materialization to be consistent
     // with how we treat scalar constants themselves just above.
     return 1;
+
+  std::optional<InstructionCost> Cost;
+  if (OpInfo.isIndexVecConstant() &&
+      (Cost = getIndexVectorCost(Ty, LT, CostKind)))
+    return *Cost;
 
   return getConstantPoolLoadCost(Ty, CostKind);
 }
@@ -2690,11 +2711,10 @@ InstructionCost RISCVTTIImpl::getMemoryOpCost(unsigned Opcode, Type *Src,
     return BaseT::getMemoryOpCost(Opcode, Src, Alignment, AddressSpace,
                                   CostKind, OpInfo, I);
 
+  std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(Src);
   InstructionCost Cost = 0;
   if (Opcode == Instruction::Store && OpInfo.isConstant())
-    Cost += getStoreImmCost(Src, OpInfo, CostKind);
-
-  std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(Src);
+    Cost += getStoreImmCost(Src, LT, OpInfo, CostKind);
 
   InstructionCost BaseCost = [&]() {
     InstructionCost Cost = LT.first;
@@ -2741,12 +2761,18 @@ InstructionCost RISCVTTIImpl::getCmpSelInstrCost(
     return BaseT::getCmpSelInstrCost(Opcode, ValTy, CondTy, VecPred, CostKind,
                                      Op1Info, Op2Info, I);
 
+  std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(ValTy);
   auto GetConstantMatCost =
       [&](TTI::OperandValueInfo OpInfo) -> InstructionCost {
     if (OpInfo.isUniform())
       // We return 0 we currently ignore the cost of materializing scalar
       // constants in GPRs.
       return 0;
+
+    std::optional<InstructionCost> Cost;
+    if (OpInfo.isIndexVecConstant() &&
+        (Cost = getIndexVectorCost(ValTy, LT, CostKind)))
+      return *Cost;
 
     return getConstantPoolLoadCost(ValTy, CostKind);
   };
@@ -2757,7 +2783,6 @@ InstructionCost RISCVTTIImpl::getCmpSelInstrCost(
   if (Op2Info.isConstant())
     ConstantMatCost += GetConstantMatCost(Op2Info);
 
-  std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(ValTy);
   if (Opcode == Instruction::Select && LT.second.isVector()) {
     if (CondTy->isVectorTy()) {
       if (ValTy->getScalarSizeInBits() == 1) {
@@ -3193,6 +3218,11 @@ InstructionCost RISCVTTIImpl::getArithmeticInstrCost(
       // We return 0 for both as we currently ignore the cost of materializing
       // scalar constants in GPRs.
       return 0;
+
+    std::optional<InstructionCost> Cost;
+    if (OpInfo.isIndexVecConstant() &&
+        (Cost = getIndexVectorCost(Ty, LT, CostKind)))
+      return *Cost;
 
     return getConstantPoolLoadCost(Ty, CostKind);
   };
