@@ -1,0 +1,287 @@
+## Verify that DWARF tombstone addresses (0 and 1) from discarded functions
+## are filtered out by executable text section ranges rather than the preferred
+## base address. The test binary has p_vaddr == p_offset, so
+## getPreferredBaseAddress() is 0, and the executable PT_LOAD starts at 0
+## (like -Wl,--no-rosegment), which must not be used as the code range.
+## Symbol loading is independent of the DWARF version, so DWARF v5 covers
+## both .debug_addr and .debug_rnglists tombstones.
+
+# RUN: rm -rf %t
+# RUN: split-file %s %t
+# RUN: yaml2obj %t/v5.yaml -o %t/v5.exe
+# RUN: yaml2obj %t/tombstone-only.yaml -o %t/tombstone-only.exe
+
+## Discarded subprograms must not appear in the profile symbol list and must
+## not trigger duplicate-symbol or missing-function-entry warnings.
+# RUN: llvm-profgen --format=extbinary --populate-profile-symbol-list=1 \
+# RUN:   --use-offset=0 --unsymbolized-profile=%t/comdat.prof \
+# RUN:   --binary=%t/v5.exe --output=%t/v5.symprof --show-detailed-warning \
+# RUN:   2>%t/v5.sym.err
+# RUN: FileCheck %s --allow-empty --input-file=%t/v5.sym.err --check-prefix=ERR
+# RUN: llvm-profdata show --sample --all-functions \
+# RUN:   --show-prof-sym-list %t/v5.symprof | FileCheck %s --check-prefix=SYMLIST \
+# RUN:   --implicit-check-not=dead_zero --implicit-check-not=dead_one
+
+## A COMDAT function with a live range and a discarded LowPC == 0 range must
+## keep only the live range so the tombstone range does not zero-fill untouched
+## functions.
+# RUN: llvm-profgen --format=text --use-offset=0 \
+# RUN:   --unsymbolized-profile=%t/comdat.prof --binary=%t/v5.exe \
+# RUN:   --output=%t/v5.prof --show-detailed-warning 2>%t/v5.err
+# RUN: FileCheck %s --allow-empty --input-file=%t/v5.err --check-prefix=ERR
+# RUN: FileCheck %s --input-file=%t/v5.prof --check-prefix=PROFILE \
+# RUN:   --implicit-check-not=untouched --implicit-check-not=dead_zero \
+# RUN:   --implicit-check-not=dead_one
+
+## When all DWARF subprogram ranges are tombstones, no empty BinaryFunction is
+## created and the empty BinaryFunctions warning is still emitted.
+# RUN: llvm-profgen --binary=%t/tombstone-only.exe --output=/dev/null \
+# RUN:   --show-disassembly-only 2>&1 | FileCheck %s --check-prefix=EMPTY
+
+# ERR-NOT: Duplicated symbol start address
+# ERR-NOT: start addresses with multiple symbols
+# ERR-NOT: Failed to determine function entry
+# ERR-NOT: functions failed to determine function entry
+# ERR-NOT: no binary functions have been retrieved
+
+# SYMLIST: Dump profile symbol list
+# SYMLIST-DAG: comdat
+# SYMLIST-DAG: untouched
+
+# PROFILE:      comdat:40:0
+# PROFILE-NEXT:  0: 10
+
+# EMPTY: warning: Loading of DWARF info completed, but no binary functions have been retrieved.
+
+#--- v5.yaml
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_DYN
+  Machine: EM_X86_64
+  Entry:   0x1000
+Sections:
+  - Name:         .text
+    Type:         SHT_PROGBITS
+    Flags:        [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:      0x1000
+    Offset:       0x1000
+    AddressAlign: 0x10
+    ## 1000: untouched (4B): nop; nop; nop; retq
+    ## 1010: comdat    (4B): nop; nop; nop; retq
+    Content:      909090C3CCCCCCCCCCCCCCCCCCCCCCCC909090C3CCCCCCCCCCCCCCCCCCCCCCCC
+ProgramHeaders:
+  - Type:     PT_LOAD
+    Flags:    [ PF_X, PF_R ]
+    Offset:   0x0
+    VAddr:    0x0
+    Align:    0x1000
+    FirstSec: .text
+    LastSec:  .text
+Symbols:
+  - Name:    untouched
+    Type:    STT_FUNC
+    Section: .text
+    Binding: STB_GLOBAL
+    Value:   0x1000
+    Size:    0x4
+  - Name:    comdat
+    Type:    STT_FUNC
+    Section: .text
+    Binding: STB_GLOBAL
+    Value:   0x1010
+    Size:    0x4
+DWARF:
+  debug_abbrev:
+    - Table:
+        - Code:     1
+          Tag:      DW_TAG_compile_unit
+          Children: DW_CHILDREN_yes
+          Attributes:
+            - Attribute: DW_AT_name
+              Form:      DW_FORM_string
+            - Attribute: DW_AT_stmt_list
+              Form:      DW_FORM_sec_offset
+            - Attribute: DW_AT_addr_base
+              Form:      DW_FORM_sec_offset
+            - Attribute: DW_AT_low_pc
+              Form:      DW_FORM_addr
+            - Attribute: DW_AT_high_pc
+              Form:      DW_FORM_data4
+        - Code:     2
+          Tag:      DW_TAG_subprogram
+          Children: DW_CHILDREN_no
+          Attributes:
+            - Attribute: DW_AT_name
+              Form:      DW_FORM_string
+            - Attribute: DW_AT_decl_line
+              Form:      DW_FORM_data2
+            - Attribute: DW_AT_low_pc
+              Form:      DW_FORM_addrx
+            - Attribute: DW_AT_high_pc
+              Form:      DW_FORM_data4
+        - Code:     3
+          Tag:      DW_TAG_subprogram
+          Children: DW_CHILDREN_no
+          Attributes:
+            - Attribute: DW_AT_name
+              Form:      DW_FORM_string
+            - Attribute: DW_AT_decl_line
+              Form:      DW_FORM_data2
+            - Attribute: DW_AT_ranges
+              Form:      DW_FORM_sec_offset
+  debug_info:
+    - Version:  5
+      UnitType: DW_UT_compile
+      Entries:
+        - AbbrCode: 1
+          Values:
+            - CStr:  test.c
+            - Value: 0x0
+            - Value: 0x8
+            - Value: 0x1000
+            - Value: 0x20
+        - AbbrCode: 2
+          Values:
+            - CStr:  untouched
+            - Value: 100
+            - Value: 2
+            - Value: 0x4
+        - AbbrCode: 2
+          Values:
+            - CStr:  dead_zero
+            - Value: 10
+            - Value: 0
+            - Value: 0x4
+        - AbbrCode: 2
+          Values:
+            - CStr:  dead_one
+            - Value: 20
+            - Value: 1
+            - Value: 0x4
+        - AbbrCode: 3
+          Values:
+            - CStr:  comdat
+            - Value: 110
+            - Value: 0xc
+        - AbbrCode: 0
+  debug_addr:
+    - Version:     5
+      AddressSize: 8
+      Entries:
+        - Address: 0x0
+        - Address: 0x1
+        - Address: 0x1000
+  debug_rnglists:
+    - OffsetEntryCount: 0
+      Lists:
+        - Entries:
+            - Operator: DW_RLE_start_length
+              Values:   [ 0x0, 0x1004 ]
+            - Operator: DW_RLE_start_length
+              Values:   [ 0x1010, 0x4 ]
+            - Operator: DW_RLE_end_of_list
+  debug_line:
+    - Format:               DWARF32
+      Version:              5
+      AddressSize:          8
+      MinInstLength:        1
+      MaxOpsPerInst:        1
+      DefaultIsStmt:        1
+      LineBase:             251
+      LineRange:            14
+      OpcodeBase:           13
+      StandardOpcodeLengths: [ 0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1 ]
+      DirectoryEntryFormat:
+        - ContentType: DW_LNCT_path
+          Form:        DW_FORM_string
+      Directories:
+        - - CStr: "."
+      FileNameEntryFormat:
+        - ContentType: DW_LNCT_path
+          Form:        DW_FORM_string
+      FileNames:
+        - - CStr: "test.c"
+      Opcodes:
+        - Opcode:    DW_LNS_extended_op
+          ExtLen:    9
+          SubOpcode: DW_LNE_set_address
+          Data:      0x1000
+        - Opcode:    DW_LNS_set_file
+          Data:      0
+        - Opcode:    DW_LNS_advance_line
+          SData:     99
+        - Opcode:    DW_LNS_copy
+        - Opcode:    DW_LNS_advance_pc
+          Data:      0x10
+        - Opcode:    DW_LNS_advance_line
+          SData:     10
+        - Opcode:    DW_LNS_copy
+        - Opcode:    DW_LNS_advance_pc
+          Data:      0x10
+        - Opcode:    DW_LNS_extended_op
+          ExtLen:    1
+          SubOpcode: DW_LNE_end_sequence
+
+#--- tombstone-only.yaml
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_DYN
+  Machine: EM_X86_64
+  Entry:   0x1000
+Sections:
+  - Name:         .text
+    Type:         SHT_PROGBITS
+    Flags:        [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:      0x1000
+    Offset:       0x1000
+    AddressAlign: 0x10
+    Content:      90
+ProgramHeaders:
+  - Type:     PT_LOAD
+    Flags:    [ PF_X, PF_R ]
+    Offset:   0x0
+    VAddr:    0x0
+    Align:    0x1000
+    FirstSec: .text
+    LastSec:  .text
+DWARF:
+  debug_abbrev:
+    - Table:
+        - Code:     1
+          Tag:      DW_TAG_compile_unit
+          Children: DW_CHILDREN_yes
+          Attributes:
+            - Attribute: DW_AT_name
+              Form:      DW_FORM_string
+        - Code:     2
+          Tag:      DW_TAG_subprogram
+          Children: DW_CHILDREN_no
+          Attributes:
+            - Attribute: DW_AT_name
+              Form:      DW_FORM_string
+            - Attribute: DW_AT_low_pc
+              Form:      DW_FORM_addr
+            - Attribute: DW_AT_high_pc
+              Form:      DW_FORM_data4
+  debug_info:
+    - Version:  5
+      UnitType: DW_UT_compile
+      Entries:
+        - AbbrCode: 1
+          Values:
+            - CStr:  test.c
+        - AbbrCode: 2
+          Values:
+            - CStr:  dead_zero
+            - Value: 0x0
+            - Value: 0x1
+        - AbbrCode: 0
+
+#--- comdat.prof
+1
+1010-1013:10
+0

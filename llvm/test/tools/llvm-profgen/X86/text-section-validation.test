@@ -1,0 +1,143 @@
+## Verify that function ranges are validated against executable text sections
+## when p_vaddr < p_offset makes getPreferredBaseAddress() underflow. Valid
+## DWARF functions and symbol table functions must still be loaded, while
+## undefined, non-text, and out-of-section symbols are skipped.
+
+# RUN: rm -rf %t
+# RUN: split-file %s %t
+# RUN: yaml2obj %t/binary.yaml -o %t/vaddr_lt_offset.exe
+
+# RUN: llvm-profgen --format=extbinary --populate-profile-symbol-list=1 \
+# RUN:   --use-dwarf-correlation --llvm-sample-profile=%t/sample.prof \
+# RUN:   --binary=%t/vaddr_lt_offset.exe --output=%t/dwarf.prof \
+# RUN:   --show-detailed-warning 2>%t/dwarf.err
+# RUN: FileCheck %s --allow-empty --input-file=%t/dwarf.err --check-prefix=ERR
+# RUN: llvm-profdata show --sample --all-functions \
+# RUN:   --show-prof-sym-list %t/dwarf.prof | FileCheck %s --check-prefix=DWARF-OUT \
+# RUN:   --implicit-check-not=undef_func --implicit-check-not=data_func \
+# RUN:   --implicit-check-not=oob_func
+
+## Probe mode exercises loadSymbolsFromSymtab().
+# RUN: llvm-profgen --format=extbinary --populate-profile-symbol-list=1 \
+# RUN:   --llvm-sample-profile=%t/sample.prof \
+# RUN:   --binary=%t/vaddr_lt_offset.exe --output=%t/probe.prof \
+# RUN:   --show-detailed-warning 2>%t/probe.err
+# RUN: FileCheck %s --allow-empty --input-file=%t/probe.err --check-prefix=ERR
+# RUN: llvm-profdata show --sample --all-functions \
+# RUN:   --show-prof-sym-list %t/probe.prof | FileCheck %s --check-prefix=PROBE-OUT \
+# RUN:   --implicit-check-not=undef_func --implicit-check-not=data_func \
+# RUN:   --implicit-check-not=oob_func
+
+# ERR-NOT: Function range is invalid
+# ERR-NOT: no binary functions have been retrieved
+# ERR-NOT: Failed to determine function entry
+# ERR-NOT: functions failed to determine function entry
+# ERR-NOT: Duplicated symbol start address
+# ERR-NOT: start addresses with multiple symbols
+
+# DWARF-OUT: Dump profile symbol list
+# DWARF-OUT-NEXT: foo
+
+# PROBE-OUT: Dump profile symbol list
+# PROBE-OUT-NEXT: foo
+
+#--- binary.yaml
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_DYN
+  Machine: EM_X86_64
+  Entry:   0x1000
+Sections:
+  - Name:         .text
+    Type:         SHT_PROGBITS
+    Flags:        [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:      0x1000
+    Offset:       0x1000
+    AddressAlign: 0x10
+    ## 1000: foo (4B): nop; nop; nop; retq
+    Content:      909090C3
+  - Name:         .data
+    Type:         SHT_PROGBITS
+    Flags:        [ SHF_ALLOC, SHF_WRITE ]
+    Address:      0x2000
+    Offset:       0x2000
+    AddressAlign: 0x10
+    Content:      '00000000'
+  - Name:         .pseudo_probe_desc
+    Type:         SHT_PROGBITS
+    Flags:        [ ]
+    Size:         0x0
+  - Name:         .pseudo_probe
+    Type:         SHT_PROGBITS
+    Flags:        [ ]
+    Size:         0x0
+ProgramHeaders:
+  - Type:     PT_LOAD
+    Flags:    [ PF_X, PF_R ]
+    Offset:   0x1000
+    VAddr:    0x0
+    Align:    0x1000
+    FirstSec: .text
+    LastSec:  .text
+Symbols:
+  - Name:    foo
+    Type:    STT_FUNC
+    Section: .text
+    Binding: STB_GLOBAL
+    Value:   0x1000
+    Size:    0x4
+  - Name:    undef_func
+    Type:    STT_FUNC
+    Binding: STB_GLOBAL
+    Value:   0x0
+    Size:    0x4
+  - Name:    data_func
+    Type:    STT_FUNC
+    Section: .data
+    Binding: STB_GLOBAL
+    Value:   0x2000
+    Size:    0x4
+  - Name:    oob_func
+    Type:    STT_FUNC
+    Section: .text
+    Binding: STB_GLOBAL
+    Value:   0x3000
+    Size:    0x4
+DWARF:
+  debug_abbrev:
+    - Table:
+        - Code:     1
+          Tag:      DW_TAG_compile_unit
+          Children: DW_CHILDREN_yes
+          Attributes:
+            - Attribute: DW_AT_name
+              Form:      DW_FORM_string
+        - Code:     2
+          Tag:      DW_TAG_subprogram
+          Children: DW_CHILDREN_no
+          Attributes:
+            - Attribute: DW_AT_name
+              Form:      DW_FORM_string
+            - Attribute: DW_AT_low_pc
+              Form:      DW_FORM_addr
+            - Attribute: DW_AT_high_pc
+              Form:      DW_FORM_data4
+  debug_info:
+    - Version: 4
+      AddrSize: 8
+      Entries:
+        - AbbrCode: 1
+          Values:
+            - CStr:  test.c
+        - AbbrCode: 2
+          Values:
+            - CStr:  foo
+            - Value: 0x1000
+            - Value: 0x4
+        - AbbrCode: 0
+
+#--- sample.prof
+foo:10:0
+ 0: 10
