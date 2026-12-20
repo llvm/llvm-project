@@ -236,8 +236,6 @@ add_libc_test(
     libc-support-tests
   SRCS
     float_to_string_test.cpp
-  COMPILE_OPTIONS
-    -DLIBC_COPT_FLOAT_TO_STR_NO_SPECIALIZE_LD
   DEPENDS
     libc.src.__support.float_to_string
     libc.src.__support.macros.properties.types

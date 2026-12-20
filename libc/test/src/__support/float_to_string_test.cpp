@@ -11,8 +11,13 @@
 ///
 //===----------------------------------------------------------------------===//
 
-#include "src/__support/float_to_string.h"
 #include "src/__support/macros/properties/types.h"
+
+#ifdef LIBC_TYPES_LONG_DOUBLE_IS_FLOAT128
+#define LIBC_COPT_FLOAT_TO_STR_NO_SPECIALIZE_LD
+#endif
+
+#include "src/__support/float_to_string.h"
 #include "test/UnitTest/Test.h"
 
 using LIBC_NAMESPACE::BlockInt;
