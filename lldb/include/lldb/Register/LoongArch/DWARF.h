@@ -101,8 +101,8 @@ enum : uint32_t {
   // Floating Point Control and Status Registers.
   fpr_fcsr,
 
-  // LSX Vector Registers.
-  lsx_vr0,
+  // LLVM assigns the FPR, LSX and LASX views the same DWARF numbers.
+  lsx_vr0 = fpr_f0,
   lsx_vr1,
   lsx_vr2,
   lsx_vr3,
@@ -136,7 +136,7 @@ enum : uint32_t {
   lsx_vr31,
 
   // LASX Vector Registers.
-  lasx_xr0,
+  lasx_xr0 = fpr_f0,
   lasx_xr1,
   lasx_xr2,
   lasx_xr3,

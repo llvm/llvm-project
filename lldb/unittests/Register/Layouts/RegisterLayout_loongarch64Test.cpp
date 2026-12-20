@@ -73,3 +73,28 @@ TEST(RegisterLayout_loongarch64Test,
   ASSERT_THAT_EXPECTED(value, Succeeded());
   EXPECT_EQ(value->GetAsUInt64(), 0x0102030405060708ULL);
 }
+
+TEST(RegisterLayout_loongarch64Test, VectorViewsShareFloatingPointNumbers) {
+  auto cpu = cantFail(registers::loongarch::CreateSchema());
+  auto layout = cantFail(registers::loongarch::linux_::CreateLayout(
+      ArchSpec("loongarch64-unknown-linux")));
+  for (const auto &schema : {cpu, layout.GetSchema()}) {
+    for (uint32_t i = 0; i < 32; ++i) {
+      const auto *fp = schema->Find(RegisterID{reg_ids::fpr_f0 + i});
+      const auto *vr = schema->Find(RegisterID{reg_ids::lsx_vr0 + i});
+      const auto *xr = schema->Find(RegisterID{reg_ids::lasx_xr0 + i});
+      ASSERT_NE(fp, nullptr);
+      ASSERT_NE(vr, nullptr);
+      ASSERT_NE(xr, nullptr);
+      EXPECT_EQ(fp->byte_size, 8u);
+      EXPECT_EQ(vr->byte_size, 16u);
+      EXPECT_EQ(xr->byte_size, 32u);
+      for (auto kind : {lldb::eRegisterKindDWARF, lldb::eRegisterKindEHFrame}) {
+        EXPECT_EQ(fp->numbers[kind], 32 + i);
+        EXPECT_EQ(vr->numbers[kind], 32 + i);
+        EXPECT_EQ(xr->numbers[kind], 32 + i);
+        EXPECT_EQ(schema->FindByNumber(kind, 32 + i), fp);
+      }
+    }
+  }
+}
