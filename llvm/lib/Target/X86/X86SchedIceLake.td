@@ -367,8 +367,6 @@ defm : X86WriteRes<WriteVecMove,         [ICXPort05],  1, [1], 1>;
 defm : X86WriteRes<WriteVecMoveX,        [ICXPort015], 1, [1], 1>;
 defm : X86WriteRes<WriteVecMoveY,        [ICXPort015], 1, [1], 1>;
 defm : X86WriteRes<WriteVecMoveZ,        [ICXPort05],  1, [1], 1>;
-defm : X86WriteRes<WriteMaskMovToGpr,    [ICXPort0156], 1, [1], 1>;
-defm : X86WriteRes<WriteMaskMovFromGpr,  [ICXPort05],  1, [1], 1>;
 defm : X86WriteRes<WriteVecMoveToGpr,    [ICXPort0], 2, [1], 1>;
 defm : X86WriteRes<WriteVecMoveFromGpr,  [ICXPort5], 1, [1], 1>;
 

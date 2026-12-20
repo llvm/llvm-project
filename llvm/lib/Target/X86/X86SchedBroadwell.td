@@ -428,8 +428,6 @@ defm : X86WriteRes<WriteVecMove,         [BWPort015], 1, [1], 1>;
 defm : X86WriteRes<WriteVecMoveX,        [BWPort015], 1, [1], 1>;
 defm : X86WriteRes<WriteVecMoveY,        [BWPort015], 1, [1], 1>;
 defm : X86WriteResUnsupported<WriteVecMoveZ>;
-defm : X86WriteResUnsupported<WriteMaskMovToGpr>;
-defm : X86WriteResUnsupported<WriteMaskMovFromGpr>;
 defm : X86WriteRes<WriteVecMoveToGpr,    [BWPort0], 1, [1], 1>;
 defm : X86WriteRes<WriteVecMoveFromGpr,  [BWPort5], 1, [1], 1>;
 

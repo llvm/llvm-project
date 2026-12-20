@@ -493,8 +493,6 @@ def : WriteRes<WriteVecMoveToGpr, [ADLPPort00]> {
 defm : X86WriteRes<WriteVecMoveX, [], 1, [], 0>;
 defm : X86WriteRes<WriteVecMoveY, [], 1, [], 0>;
 defm : X86WriteResUnsupported<WriteVecMoveZ>;
-defm : X86WriteResUnsupported<WriteMaskMovToGpr>;
-defm : X86WriteResUnsupported<WriteMaskMovFromGpr>;
 defm : ADLPWriteResPair<WriteVecShift, [ADLPPort00], 1, [1], 1, 8>;
 def : WriteRes<WriteVecShiftImm, [ADLPPort00]>;
 def : WriteRes<WriteVecShiftImmX, [ADLPPort00_01]>;

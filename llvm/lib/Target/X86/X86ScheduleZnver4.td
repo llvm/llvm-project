@@ -1487,8 +1487,6 @@ defm : Zn4WriteResXMM<WriteVecMove, [Zn4FPFMisc0123], 1, [1], 1>; // MMX
 defm : Zn4WriteResXMM<WriteVecMoveX, [], 0, [], 1>;
 defm : Zn4WriteResYMM<WriteVecMoveY, [], 0, [], 1>;
 defm : Zn4WriteResYMM<WriteVecMoveZ, [], 0, [], 1>;
-defm : Zn4WriteResInt<WriteMaskMovToGpr,   [Zn4ALU0123], 1, [1], 1>;
-defm : Zn4WriteResYMM<WriteMaskMovFromGpr, [], 0, [], 1>;
 
 def : IsOptimizableRegisterMove<[
   InstructionEquivalenceClass<[

@@ -370,8 +370,8 @@ def  WriteVecMoveY        : SchedWrite;
 def  WriteVecMoveZ        : SchedWrite;
 def  WriteVecMoveToGpr    : SchedWrite;
 def  WriteVecMoveFromGpr  : SchedWrite;
-def  WriteMaskMovToGpr    : SchedWrite;
-def  WriteMaskMovFromGpr  : SchedWrite;
+def  WriteMaskMovToGpr    : SchedWriteFallback<WriteMove>;
+def  WriteMaskMovFromGpr  : SchedWriteFallback<WriteVecMoveZ>;
 
 defm WriteVecALU    : X86SchedWritePair<ReadAfterVecLd>;  // Vector integer ALU op, no logicals.
 defm WriteVecALUX   : X86SchedWritePair<ReadAfterVecXLd>; // Vector integer ALU op, no logicals (XMM).

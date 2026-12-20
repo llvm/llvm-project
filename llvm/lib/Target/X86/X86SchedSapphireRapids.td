@@ -502,10 +502,6 @@ def : WriteRes<WriteVecMoveToGpr, [SPRPort00]> {
 defm : X86WriteRes<WriteVecMoveX, [], 1, [], 0>;
 def : WriteRes<WriteVecMoveY, [SPRPort00_01_05]>;
 def : WriteRes<WriteVecMoveZ, [SPRPort00_05]>;
-def : WriteRes<WriteMaskMovToGpr, [SPRPort00]> {
-  let Latency = 3;
-}
-def : WriteRes<WriteMaskMovFromGpr, [SPRPort00_05]>;
 defm : SPRWriteResPair<WriteVecShift, [SPRPort00], 1, [1], 1, 8>;
 def : WriteRes<WriteVecShiftImm, [SPRPort00]>;
 defm : SPRWriteResPair<WriteVecShiftImmX, [SPRPort00_01], 1, [1], 1, 7>;
