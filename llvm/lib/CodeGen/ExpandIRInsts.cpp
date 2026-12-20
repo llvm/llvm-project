@@ -881,14 +881,23 @@ static void expandFPToI(Instruction *FPToI, bool IsSaturating, bool IsSigned) {
 /// Replace integer to fp with generated code.
 static void expandIToFP(Instruction *IToFP) {
   // clang-format on
+  Type *Ty = IToFP->getType();
+  // The expansion assembles a single sign, exponent and fraction bit pattern,
+  // which cannot represent a pair of doubles such as ppc_fp128.
+  if (!Ty->isIEEELikeFPTy() && !Ty->isX86_FP80Ty()) {
+    IToFP->getContext().emitError(
+        IToFP, "unsupported floating-point type in integer to floating-point "
+               "conversion expansion");
+    IToFP->replaceAllUsesWith(PoisonValue::get(Ty));
+    IToFP->eraseFromParent();
+    return;
+  }
+
   IRBuilder<> Builder(IToFP);
   auto *IntVal = IToFP->getOperand(0);
   IntegerType *IntTy = cast<IntegerType>(IntVal->getType());
 
   unsigned BitWidth = IntVal->getType()->getIntegerBitWidth();
-  Type *Ty = IToFP->getType();
-  assert((Ty->isIEEELikeFPTy() || Ty->isX86_FP80Ty()) &&
-         "unsupported floating-point format");
   // The result's bit pattern is assembled directly at its own precision so
   // that the integer is rounded exactly once. Every format is a sign, a biased
   // exponent and a fraction, except x87 extended precision, which stores the
@@ -1151,47 +1160,49 @@ static void expandIToFP(Instruction *IToFP) {
       Or35 = Builder.CreateOr(Or35, SignBits);
     }
   } else {
-    Value *And29 = nullptr;
+    Value *SignBit = nullptr;
     if (FloatWidth > 80) {
       Value *Temp2 = Builder.CreateShl(Builder.getIntN(BitWidth, 1),
                                        Builder.getIntN(BitWidth, 63));
-      And29 = Builder.CreateAnd(Shr, Temp2, "and29");
+      SignBit = Builder.CreateAnd(Shr, Temp2, "and29");
     } else {
       Value *Conv28 = Builder.CreateTrunc(Shr, Builder.getInt32Ty());
       // The sign is at bit PatternWidth - 1 when the pattern fits in the low
       // word; double is assembled from two words, with the sign at bit 31 of
       // the upper one.
-      unsigned SignBit = std::min(PatternWidth, 32u) - 1;
-      And29 = Builder.CreateAnd(Conv28, Builder.getInt32(1u << SignBit));
+      unsigned SignPos = std::min(PatternWidth, 32u) - 1;
+      SignBit = Builder.CreateAnd(Conv28, Builder.getInt32(1u << SignPos));
     }
     unsigned TempMod = FPMantissaWidth % 32;
-    Value *And34 = nullptr;
-    Value *Shl30 = nullptr;
     if (FloatWidth > 80) {
+      // fp128 is assembled as its upper 64 bits, holding the sign and the
+      // biased exponent, or'ed with the fraction below them.
       TempMod += 32;
       uint64_t RoundBits = ((1ull << (62ull - TempMod)) - 1ull) << TempMod;
       Value *Add = Builder.CreateShl(AAddr1Off32, Builder.getInt64(TempMod));
-      Shl30 = Builder.CreateAdd(Add, Builder.getInt64(RoundBits));
-      And34 = Builder.CreateZExt(Shl30, Builder.getInt128Ty());
-    } else {
-      Value *Add = Builder.CreateShl(E0, Builder.getInt32(TempMod));
-      unsigned Bias = (1u << (ExponentWidth - 1)) - 1;
-      Shl30 = Builder.CreateAdd(Add, Builder.getInt32(Bias << TempMod));
-      And34 = Builder.CreateAnd(FloatWidth > 32 ? AAddr1Off32 : AAddr1Off0,
-                                Builder.getInt32((1 << TempMod) - 1));
-    }
-    if (FloatWidth > 80) {
-      Value *And29Trunc = Builder.CreateTrunc(And29, Builder.getInt128Ty());
-      Value *Or31 = Builder.CreateOr(And29Trunc, And34);
-      Value *Or34 = Builder.CreateShl(Or31, Builder.getIntN(128, 64));
+      Value *BiasedExpBits =
+          Builder.CreateAdd(Add, Builder.getInt64(RoundBits));
+      Value *ExpBits128 =
+          Builder.CreateZExt(BiasedExpBits, Builder.getInt128Ty());
+      Value *SignBit128 = Builder.CreateTrunc(SignBit, Builder.getInt128Ty());
+      Value *SignAndExp = Builder.CreateOr(SignBit128, ExpBits128);
+      Value *HighBits = Builder.CreateShl(SignAndExp, Builder.getIntN(128, 64));
       Value *Temp3 = Builder.CreateShl(Builder.getIntN(128, 1),
                                        Builder.getIntN(128, FPMantissaWidth));
       Value *Temp4 = Builder.CreateSub(Temp3, Builder.getIntN(128, 1));
-      Value *A6 = Builder.CreateAnd(AAddr1Off0, Temp4);
-      Or35 = Builder.CreateOr(Or34, A6);
+      Value *FractionBits = Builder.CreateAnd(AAddr1Off0, Temp4);
+      Or35 = Builder.CreateOr(HighBits, FractionBits);
     } else {
-      Value *Or31 = Builder.CreateOr(And34, And29);
-      Or35 = Builder.CreateOr(IsSigned ? Or31 : And34, Shl30);
+      Value *Add = Builder.CreateShl(E0, Builder.getInt32(TempMod));
+      unsigned Bias = (1u << (ExponentWidth - 1)) - 1;
+      Value *BiasedExpBits =
+          Builder.CreateAdd(Add, Builder.getInt32(Bias << TempMod));
+      Value *FractionBits =
+          Builder.CreateAnd(FloatWidth > 32 ? AAddr1Off32 : AAddr1Off0,
+                            Builder.getInt32((1 << TempMod) - 1));
+      Value *SignAndFraction = Builder.CreateOr(FractionBits, SignBit);
+      Or35 = Builder.CreateOr(IsSigned ? SignAndFraction : FractionBits,
+                              BiasedExpBits);
     }
   }
 
