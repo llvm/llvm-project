@@ -23,6 +23,7 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/IntervalMap.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/Sequence.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallBitVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
@@ -19155,8 +19156,8 @@ SDValue DAGCombiner::visitFREEZE(SDNode *N) {
   bool Changed;
   do {
     Changed = false;
-    for (unsigned I = 0; I != NumOps; ++I) {
-      SDValue F = Freeze.getValue().getOperand(0).getOperand(I);
+    for (unsigned OpNo : llvm::seq(NumOps)) {
+      SDValue F = Freeze.getValue().getOperand(0).getOperand(OpNo);
       if (F.getOpcode() != ISD::FREEZE)
         continue;
       SDValue Op = F.getOperand(0);
