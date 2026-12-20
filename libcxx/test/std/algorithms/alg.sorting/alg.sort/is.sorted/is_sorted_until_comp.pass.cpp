@@ -202,8 +202,10 @@ void test() {
   unsigned count = 0;
   auto comp      = [&](int x, int y) { return ++count, x < y; };
   assert(std::is_sorted_until(a, a + n, comp) == a + n && count <= static_cast<unsigned>(n - 1));
+  // In debug mode, libc++ calls the comparator a second time when it returns true, to check for a
+  // strict weak ordering, so the comparator can be called twice here.
   a[1] = a[0] - 1, count = 0;
-  assert(std::is_sorted_until(a, a + n, comp) == a + 1 && count == 1);
+  assert(std::is_sorted_until(a, a + n, comp) == a + 1 && count <= 2);
 }
 #endif
 

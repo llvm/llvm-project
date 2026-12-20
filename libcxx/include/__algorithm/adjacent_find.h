@@ -75,7 +75,7 @@ inline const bool __desugars_to_v<__greater_tag, __flip_comp<_Comp>, _Tp, _Up> =
     __desugars_to_v<__less_tag, _Comp, _Up, _Tp>;
 
 template <class _Pred, class _Tp>
-[[__nodiscard__]] _Tp* __adjacent_find_vectorized(_Tp* __first, _Tp* __last) {
+[[__nodiscard__]] inline _LIBCPP_CONSTEXPR_SINCE_CXX20 _Tp* __adjacent_find_vectorized(_Tp* __first, _Tp* __last) {
   const int __block_size = 32;
   _Tp* __block_end       = __last - 1 - __block_size;
   _Tp* __p               = __first;
