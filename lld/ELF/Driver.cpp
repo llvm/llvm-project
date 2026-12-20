@@ -459,161 +459,44 @@ static const char *getReproduceOption(opt::InputArgList &args) {
   return getenv("LLD_REPRODUCE");
 }
 
-static bool hasZOption(opt::InputArgList &args, StringRef key) {
-  bool ret = false;
-  for (auto *arg : args.filtered(OPT_z))
-    if (key == arg->getValue()) {
-      ret = true;
-      arg->claim();
+// Parse -z <name>. The last one wins.
+template <class T>
+static T getZLast(opt::InputArgList &args, T ret,
+                  std::initializer_list<std::pair<StringRef, T>> names) {
+  for (auto *arg : args.filtered(OPT_z)) {
+    for (const auto &[name, value] : names) {
+      if (name == arg->getValue()) {
+        ret = value;
+        arg->claim();
+      }
     }
+  }
   return ret;
+}
+
+static bool hasZOption(opt::InputArgList &args, StringRef key) {
+  return getZLast(args, false, {{key, true}});
 }
 
 static bool getZFlag(opt::InputArgList &args, StringRef k1, StringRef k2,
                      bool defaultValue) {
+  return getZLast(args, defaultValue, {{k1, true}, {k2, false}});
+}
+
+// Parse -z <key>=<name>. The last valid one wins.
+template <class T>
+static T getZEnum(Ctx &ctx, opt::InputArgList &args, StringRef key, T ret,
+                  std::initializer_list<std::pair<StringRef, T>> names) {
   for (auto *arg : args.filtered(OPT_z)) {
-    StringRef v = arg->getValue();
-    if (k1 == v)
-      defaultValue = true;
-    else if (k2 == v)
-      defaultValue = false;
-    else
+    std::pair<StringRef, StringRef> kv = StringRef(arg->getValue()).split('=');
+    if (kv.first != key)
       continue;
     arg->claim();
-  }
-  return defaultValue;
-}
-
-static SeparateSegmentKind getZSeparate(opt::InputArgList &args) {
-  auto ret = SeparateSegmentKind::None;
-  for (auto *arg : args.filtered(OPT_z)) {
-    StringRef v = arg->getValue();
-    if (v == "noseparate-code")
-      ret = SeparateSegmentKind::None;
-    else if (v == "separate-code")
-      ret = SeparateSegmentKind::Code;
-    else if (v == "separate-loadable-segments")
-      ret = SeparateSegmentKind::Loadable;
+    auto *it = find_if(names, [&](auto &p) { return p.first == kv.second; });
+    if (it != names.end())
+      ret = it->second;
     else
-      continue;
-    arg->claim();
-  }
-  return ret;
-}
-
-static GnuStackKind getZGnuStack(opt::InputArgList &args) {
-  auto ret = GnuStackKind::NoExec;
-  for (auto *arg : args.filtered(OPT_z)) {
-    StringRef v = arg->getValue();
-    if (v == "execstack")
-      ret = GnuStackKind::Exec;
-    else if (v == "noexecstack")
-      ret = GnuStackKind::NoExec;
-    else if (v == "nognustack")
-      ret = GnuStackKind::None;
-    else
-      continue;
-    arg->claim();
-  }
-  return ret;
-}
-
-static uint8_t getZStartStopVisibility(Ctx &ctx, opt::InputArgList &args) {
-  uint8_t ret = STV_PROTECTED;
-  for (auto *arg : args.filtered(OPT_z)) {
-    std::pair<StringRef, StringRef> kv = StringRef(arg->getValue()).split('=');
-    if (kv.first == "start-stop-visibility") {
-      arg->claim();
-      if (kv.second == "default")
-        ret = STV_DEFAULT;
-      else if (kv.second == "internal")
-        ret = STV_INTERNAL;
-      else if (kv.second == "hidden")
-        ret = STV_HIDDEN;
-      else if (kv.second == "protected")
-        ret = STV_PROTECTED;
-      else
-        Err(ctx) << "unknown -z start-stop-visibility= value '"
-                 << StringRef(kv.second) << "'";
-    }
-  }
-  return ret;
-}
-
-static GcsPolicy getZGcs(Ctx &ctx, opt::InputArgList &args) {
-  GcsPolicy ret = GcsPolicy::Implicit;
-  for (auto *arg : args.filtered(OPT_z)) {
-    std::pair<StringRef, StringRef> kv = StringRef(arg->getValue()).split('=');
-    if (kv.first == "gcs") {
-      arg->claim();
-      if (kv.second == "implicit")
-        ret = GcsPolicy::Implicit;
-      else if (kv.second == "never")
-        ret = GcsPolicy::Never;
-      else if (kv.second == "always")
-        ret = GcsPolicy::Always;
-      else
-        Err(ctx) << "unknown -z gcs= value '" << kv.second << "'";
-    }
-  }
-  return ret;
-}
-
-static ZicfilpPolicy getZZicfilp(Ctx &ctx, opt::InputArgList &args) {
-  auto ret = ZicfilpPolicy::Implicit;
-  for (auto *arg : args.filtered(OPT_z)) {
-    std::pair<StringRef, StringRef> kv = StringRef(arg->getValue()).split('=');
-    if (kv.first == "zicfilp") {
-      arg->claim();
-      if (kv.second == "unlabeled")
-        ret = ZicfilpPolicy::Unlabeled;
-      else if (kv.second == "func-sig")
-        ret = ZicfilpPolicy::FuncSig;
-      else if (kv.second == "never")
-        ret = ZicfilpPolicy::Never;
-      else if (kv.second == "implicit")
-        ret = ZicfilpPolicy::Implicit;
-      else
-        Err(ctx) << "unknown -z zicfilp= value '" << kv.second << "'";
-    }
-  }
-  return ret;
-}
-
-static ZicfissPolicy getZZicfiss(Ctx &ctx, opt::InputArgList &args) {
-  auto ret = ZicfissPolicy::Implicit;
-  for (auto *arg : args.filtered(OPT_z)) {
-    std::pair<StringRef, StringRef> kv = StringRef(arg->getValue()).split('=');
-    if (kv.first == "zicfiss") {
-      arg->claim();
-      if (kv.second == "always")
-        ret = ZicfissPolicy::Always;
-      else if (kv.second == "never")
-        ret = ZicfissPolicy::Never;
-      else if (kv.second == "implicit")
-        ret = ZicfissPolicy::Implicit;
-      else
-        Err(ctx) << "unknown -z zicfiss= value '" << kv.second << "'";
-    }
-  }
-  return ret;
-}
-
-static int getZMemtagMode(Ctx &ctx, opt::InputArgList &args) {
-  auto ret = ELF::NT_MEMTAG_LEVEL_NONE;
-  for (auto *arg : args.filtered(OPT_z)) {
-    std::pair<StringRef, StringRef> kv = StringRef(arg->getValue()).split('=');
-    if (kv.first == "memtag-mode") {
-      arg->claim();
-      if (kv.second == "none")
-        ret = ELF::NT_MEMTAG_LEVEL_NONE;
-      else if (kv.second == "sync")
-        ret = ELF::NT_MEMTAG_LEVEL_SYNC;
-      else if (kv.second == "async")
-        ret = ELF::NT_MEMTAG_LEVEL_ASYNC;
-      else
-        Err(ctx) << "unknown -z memtag-mode= value '" << kv.second << "'";
-    }
+      Err(ctx) << "unknown -z " << key << "= value '" << kv.second << "'";
   }
   return ret;
 }
@@ -844,7 +727,11 @@ static StringRef getDynamicLinker(Ctx &ctx, opt::InputArgList &args) {
 }
 
 static int getMemtagMode(Ctx &ctx, opt::InputArgList &args) {
-  auto memtagMode = getZMemtagMode(ctx, args);
+  int memtagMode =
+      getZEnum<int>(ctx, args, "memtag-mode", ELF::NT_MEMTAG_LEVEL_NONE,
+                    {{"none", ELF::NT_MEMTAG_LEVEL_NONE},
+                     {"sync", ELF::NT_MEMTAG_LEVEL_SYNC},
+                     {"async", ELF::NT_MEMTAG_LEVEL_ASYNC}});
   if (memtagMode == ELF::NT_MEMTAG_LEVEL_NONE) {
     if (ctx.arg.memtagStack)
       Warn(ctx) << "-z memtag-mode is none, leaving "
@@ -1334,26 +1221,6 @@ static SmallVector<StringRef, 0> getSymbolOrderingFile(Ctx &ctx,
   return names.takeVector();
 }
 
-static bool getIsRela(Ctx &ctx, opt::InputArgList &args) {
-  // The psABI specifies the default relocation entry format.
-  bool rela =
-      is_contained({EM_AARCH64, EM_AMDGPU, EM_HEXAGON, EM_LOONGARCH, EM_PPC,
-                    EM_PPC64, EM_RISCV, EM_S390, EM_SPARCV9, EM_X86_64},
-                   ctx.arg.emachine);
-  // If -z rel or -z rela is specified, use the last option.
-  for (auto *arg : args.filtered(OPT_z)) {
-    StringRef s(arg->getValue());
-    if (s == "rel")
-      rela = false;
-    else if (s == "rela")
-      rela = true;
-    else
-      continue;
-    arg->claim();
-  }
-  return rela;
-}
-
 static void parseClangOption(Ctx &ctx, StringRef opt, const Twine &msg) {
   std::string err;
   raw_string_ostream os(err);
@@ -1674,11 +1541,24 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
   ctx.arg.zCopyreloc = getZFlag(args, "copyreloc", "nocopyreloc", true);
   ctx.arg.zForceBti = hasZOption(args, "force-bti");
   ctx.arg.zForceIbt = hasZOption(args, "force-ibt");
-  ctx.arg.zZicfilp = getZZicfilp(ctx, args);
-  ctx.arg.zZicfiss = getZZicfiss(ctx, args);
-  ctx.arg.zGcs = getZGcs(ctx, args);
+  ctx.arg.zZicfilp = getZEnum(ctx, args, "zicfilp", ZicfilpPolicy::Implicit,
+                              {{"unlabeled", ZicfilpPolicy::Unlabeled},
+                               {"func-sig", ZicfilpPolicy::FuncSig},
+                               {"never", ZicfilpPolicy::Never},
+                               {"implicit", ZicfilpPolicy::Implicit}});
+  ctx.arg.zZicfiss = getZEnum(ctx, args, "zicfiss", ZicfissPolicy::Implicit,
+                              {{"always", ZicfissPolicy::Always},
+                               {"never", ZicfissPolicy::Never},
+                               {"implicit", ZicfissPolicy::Implicit}});
+  ctx.arg.zGcs = getZEnum(ctx, args, "gcs", GcsPolicy::Implicit,
+                          {{"implicit", GcsPolicy::Implicit},
+                           {"never", GcsPolicy::Never},
+                           {"always", GcsPolicy::Always}});
   ctx.arg.zGlobal = hasZOption(args, "global");
-  ctx.arg.zGnustack = getZGnuStack(args);
+  ctx.arg.zGnustack = getZLast(args, GnuStackKind::NoExec,
+                               {{"execstack", GnuStackKind::Exec},
+                                {"noexecstack", GnuStackKind::NoExec},
+                                {"nognustack", GnuStackKind::None}});
   ctx.arg.zHazardplt = hasZOption(args, "hazardplt");
   ctx.arg.zIfuncNoplt = hasZOption(args, "ifunc-noplt");
   ctx.arg.zInitfirst = hasZOption(args, "initfirst");
@@ -1700,12 +1580,21 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
   ctx.arg.zRelro = getZFlag(args, "relro", "norelro", true);
   ctx.arg.zRetpolineplt = hasZOption(args, "retpolineplt");
   ctx.arg.zRodynamic = hasZOption(args, "rodynamic");
-  ctx.arg.zSeparate = getZSeparate(args);
+  ctx.arg.zSeparate =
+      getZLast(args, SeparateSegmentKind::None,
+               {{"noseparate-code", SeparateSegmentKind::None},
+                {"separate-code", SeparateSegmentKind::Code},
+                {"separate-loadable-segments", SeparateSegmentKind::Loadable}});
   ctx.arg.zShstk = hasZOption(args, "shstk");
   ctx.arg.zStackSize = args::getZOptionValue(args, OPT_z, "stack-size", 0);
   ctx.arg.zStartStopGC =
       getZFlag(args, "start-stop-gc", "nostart-stop-gc", true);
-  ctx.arg.zStartStopVisibility = getZStartStopVisibility(ctx, args);
+  ctx.arg.zStartStopVisibility =
+      getZEnum<uint8_t>(ctx, args, "start-stop-visibility", STV_PROTECTED,
+                        {{"default", STV_DEFAULT},
+                         {"internal", STV_INTERNAL},
+                         {"hidden", STV_HIDDEN},
+                         {"protected", STV_PROTECTED}});
   ctx.arg.zText = getZFlag(args, "text", "notext", true);
   ctx.arg.zWxneeded = hasZOption(args, "wxneeded");
   setUnresolvedSymbolPolicy(ctx, args);
@@ -2070,7 +1959,11 @@ static void setConfigs(Ctx &ctx, opt::InputArgList &args) {
   // We pick the format for dynamic relocations according to the psABI for each
   // processor, but a contrary choice can be made if the dynamic loader
   // supports.
-  ctx.arg.isRela = getIsRela(ctx, args);
+  ctx.arg.isRela = getZFlag(
+      args, "rela", "rel",
+      is_contained({EM_AARCH64, EM_AMDGPU, EM_HEXAGON, EM_LOONGARCH, EM_PPC,
+                    EM_PPC64, EM_RISCV, EM_S390, EM_SPARCV9, EM_X86_64},
+                   ctx.arg.emachine));
 
   // If the output uses REL relocations we must store the dynamic relocation
   // addends to the output sections. We also store addends for RELA relocations
