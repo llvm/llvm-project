@@ -17,13 +17,14 @@ llvm::Expected<RegisterSchema::SP> registers::mips::CreateSchema(ABI abi) {
   std::vector<RegisterDescriptor> regs;
   const bool n64 = abi == ABI::N64;
   const uint32_t width = n64 ? 8 : 4;
-  auto add = [&](uint32_t id, llvm::StringRef name, uint32_t size,
-                 uint32_t number, const char *alias = nullptr,
-                 uint32_t generic = LLDB_INVALID_REGNUM) {
+  auto add =
+      [&](uint32_t id, llvm::StringRef name, uint32_t size,
+          uint32_t number = LLDB_INVALID_REGNUM, const char *alias = nullptr,
+          uint32_t generic = LLDB_INVALID_REGNUM) -> RegisterDescriptor & {
     auto reg = DefineRegister(RegisterID{id}, name, alias, size, number, number,
                               generic);
     reg.numbers[lldb::eRegisterKindLLDB] = LLDB_INVALID_REGNUM;
-    regs.push_back(std::move(reg));
+    return regs.emplace_back(std::move(reg));
   };
 
   // O32 supplies aliases for r8-r11 where N64 uses four more argument
@@ -44,15 +45,33 @@ llvm::Expected<RegisterSchema::SP> registers::mips::CreateSchema(ABI abi) {
         generic);
   }
   add(id::gp, "r28", width, dwarf::gp, "gp");
-  add(id::sp, "r29", width, dwarf::sp, nullptr, LLDB_REGNUM_GENERIC_SP);
-  add(id::r30, "r30", width, dwarf::r30, nullptr, LLDB_REGNUM_GENERIC_FP);
-  add(id::ra, "r31", width, dwarf::ra, nullptr, LLDB_REGNUM_GENERIC_RA);
-  add(id::sr, "sr", 4, dwarf::sr, nullptr, LLDB_REGNUM_GENERIC_FLAGS);
+  add(id::sp, "r29", width, dwarf::sp, "sp", LLDB_REGNUM_GENERIC_SP);
+  add(id::r30, "r30", width, dwarf::r30, "fp", LLDB_REGNUM_GENERIC_FP);
+  add(id::ra, "r31", width, dwarf::ra, "ra", LLDB_REGNUM_GENERIC_RA);
+  add(id::sr, "sr", 4, LLDB_INVALID_REGNUM, nullptr, LLDB_REGNUM_GENERIC_FLAGS);
   add(id::lo, "lo", width, dwarf::lo);
   add(id::hi, "hi", width, dwarf::hi);
-  add(id::bad, "bad", width, dwarf::bad);
-  add(id::cause, "cause", width, dwarf::cause);
-  add(id::pc, "pc", width, dwarf::pc, nullptr, LLDB_REGNUM_GENERIC_PC);
+  add(id::bad, "bad", width);
+  add(id::cause, "cause", width);
+  add(id::pc, "pc", width, LLDB_INVALID_REGNUM, nullptr,
+      LLDB_REGNUM_GENERIC_PC);
 
+  // Numeric lookup selects the scalar view. MSA instructions request the
+  // full vector by logical ID, independently of the ABI's FPR width.
+  for (uint32_t i = 0; i < 32; ++i) {
+    auto &fp = add(id::f0 + i, "f" + std::to_string(i), width, dwarf::f0 + i);
+    fp.invalidate_registers.push_back(RegisterID{id::w0 + i});
+  }
+  add(id::fcsr, "fcsr", 4);
+  add(id::fir, "fir", 4);
+  for (uint32_t i = 0; i < 32; ++i) {
+    auto &vec = add(id::w0 + i, "w" + std::to_string(i), 16, dwarf::w0 + i);
+    vec.encoding = lldb::eEncodingVector;
+    vec.format = lldb::eFormatVectorOfUInt8;
+    vec.invalidate_registers.push_back(RegisterID{id::f0 + i});
+  }
+  add(id::mcsr, "mcsr", 4);
+  add(id::mir, "mir", 4);
+  add(id::config5, "config5", 4);
   return RegisterSchema::Create(std::move(regs));
 }

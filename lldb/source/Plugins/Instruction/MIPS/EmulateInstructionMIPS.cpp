@@ -37,8 +37,11 @@
 
 #include "Plugins/Process/Utility/InstructionUtils.h"
 #include "lldb/Register/MIPS/DWARF.h"
+#include "lldb/Register/MIPS/ID.h"
+#include "lldb/Register/MIPS/Schema.h"
 
 namespace dwarf_regs = lldb_private::registers::mips::dwarf;
+namespace reg_ids = lldb_private::registers::mips::id;
 using namespace lldb;
 using namespace lldb_private;
 
@@ -215,455 +218,22 @@ bool EmulateInstructionMIPS::SetTargetTriple(const ArchSpec &arch) {
          arch.GetTriple().getArch() == llvm::Triple::mipsel;
 }
 
-const char *EmulateInstructionMIPS::GetRegisterName(unsigned reg_num,
-                                                    bool alternate_name) {
-  if (alternate_name) {
-    switch (reg_num) {
-    case dwarf_regs::sp:
-      return "r29";
-    case dwarf_regs::r30:
-      return "r30";
-    case dwarf_regs::ra:
-      return "r31";
-    case dwarf_regs::f0:
-      return "f0";
-    case dwarf_regs::f1:
-      return "f1";
-    case dwarf_regs::f2:
-      return "f2";
-    case dwarf_regs::f3:
-      return "f3";
-    case dwarf_regs::f4:
-      return "f4";
-    case dwarf_regs::f5:
-      return "f5";
-    case dwarf_regs::f6:
-      return "f6";
-    case dwarf_regs::f7:
-      return "f7";
-    case dwarf_regs::f8:
-      return "f8";
-    case dwarf_regs::f9:
-      return "f9";
-    case dwarf_regs::f10:
-      return "f10";
-    case dwarf_regs::f11:
-      return "f11";
-    case dwarf_regs::f12:
-      return "f12";
-    case dwarf_regs::f13:
-      return "f13";
-    case dwarf_regs::f14:
-      return "f14";
-    case dwarf_regs::f15:
-      return "f15";
-    case dwarf_regs::f16:
-      return "f16";
-    case dwarf_regs::f17:
-      return "f17";
-    case dwarf_regs::f18:
-      return "f18";
-    case dwarf_regs::f19:
-      return "f19";
-    case dwarf_regs::f20:
-      return "f20";
-    case dwarf_regs::f21:
-      return "f21";
-    case dwarf_regs::f22:
-      return "f22";
-    case dwarf_regs::f23:
-      return "f23";
-    case dwarf_regs::f24:
-      return "f24";
-    case dwarf_regs::f25:
-      return "f25";
-    case dwarf_regs::f26:
-      return "f26";
-    case dwarf_regs::f27:
-      return "f27";
-    case dwarf_regs::f28:
-      return "f28";
-    case dwarf_regs::f29:
-      return "f29";
-    case dwarf_regs::f30:
-      return "f30";
-    case dwarf_regs::f31:
-      return "f31";
-    case dwarf_regs::o32::w0:
-      return "w0";
-    case dwarf_regs::o32::w1:
-      return "w1";
-    case dwarf_regs::o32::w2:
-      return "w2";
-    case dwarf_regs::o32::w3:
-      return "w3";
-    case dwarf_regs::o32::w4:
-      return "w4";
-    case dwarf_regs::o32::w5:
-      return "w5";
-    case dwarf_regs::o32::w6:
-      return "w6";
-    case dwarf_regs::o32::w7:
-      return "w7";
-    case dwarf_regs::o32::w8:
-      return "w8";
-    case dwarf_regs::o32::w9:
-      return "w9";
-    case dwarf_regs::o32::w10:
-      return "w10";
-    case dwarf_regs::o32::w11:
-      return "w11";
-    case dwarf_regs::o32::w12:
-      return "w12";
-    case dwarf_regs::o32::w13:
-      return "w13";
-    case dwarf_regs::o32::w14:
-      return "w14";
-    case dwarf_regs::o32::w15:
-      return "w15";
-    case dwarf_regs::o32::w16:
-      return "w16";
-    case dwarf_regs::o32::w17:
-      return "w17";
-    case dwarf_regs::o32::w18:
-      return "w18";
-    case dwarf_regs::o32::w19:
-      return "w19";
-    case dwarf_regs::o32::w20:
-      return "w20";
-    case dwarf_regs::o32::w21:
-      return "w21";
-    case dwarf_regs::o32::w22:
-      return "w22";
-    case dwarf_regs::o32::w23:
-      return "w23";
-    case dwarf_regs::o32::w24:
-      return "w24";
-    case dwarf_regs::o32::w25:
-      return "w25";
-    case dwarf_regs::o32::w26:
-      return "w26";
-    case dwarf_regs::o32::w27:
-      return "w27";
-    case dwarf_regs::o32::w28:
-      return "w28";
-    case dwarf_regs::o32::w29:
-      return "w29";
-    case dwarf_regs::o32::w30:
-      return "w30";
-    case dwarf_regs::o32::w31:
-      return "w31";
-    case dwarf_regs::o32::mir:
-      return "mir";
-    case dwarf_regs::o32::mcsr:
-      return "mcsr";
-    case dwarf_regs::o32::config5:
-      return "config5";
-    default:
-      break;
-    }
-    return nullptr;
-  }
+static const RegisterSchema &GetMipsSchema() {
+  static const auto schema =
+      llvm::cantFail(registers::mips::CreateSchema(registers::mips::ABI::O32));
+  return *schema;
+}
 
-  switch (reg_num) {
-  case dwarf_regs::zero:
-    return "r0";
-  case dwarf_regs::r1:
-    return "r1";
-  case dwarf_regs::r2:
-    return "r2";
-  case dwarf_regs::r3:
-    return "r3";
-  case dwarf_regs::r4:
-    return "r4";
-  case dwarf_regs::r5:
-    return "r5";
-  case dwarf_regs::r6:
-    return "r6";
-  case dwarf_regs::r7:
-    return "r7";
-  case dwarf_regs::r8:
-    return "r8";
-  case dwarf_regs::r9:
-    return "r9";
-  case dwarf_regs::r10:
-    return "r10";
-  case dwarf_regs::r11:
-    return "r11";
-  case dwarf_regs::r12:
-    return "r12";
-  case dwarf_regs::r13:
-    return "r13";
-  case dwarf_regs::r14:
-    return "r14";
-  case dwarf_regs::r15:
-    return "r15";
-  case dwarf_regs::r16:
-    return "r16";
-  case dwarf_regs::r17:
-    return "r17";
-  case dwarf_regs::r18:
-    return "r18";
-  case dwarf_regs::r19:
-    return "r19";
-  case dwarf_regs::r20:
-    return "r20";
-  case dwarf_regs::r21:
-    return "r21";
-  case dwarf_regs::r22:
-    return "r22";
-  case dwarf_regs::r23:
-    return "r23";
-  case dwarf_regs::r24:
-    return "r24";
-  case dwarf_regs::r25:
-    return "r25";
-  case dwarf_regs::r26:
-    return "r26";
-  case dwarf_regs::r27:
-    return "r27";
-  case dwarf_regs::gp:
-    return "gp";
-  case dwarf_regs::sp:
-    return "sp";
-  case dwarf_regs::r30:
-    return "fp";
-  case dwarf_regs::ra:
-    return "ra";
-  case dwarf_regs::sr:
-    return "sr";
-  case dwarf_regs::lo:
-    return "lo";
-  case dwarf_regs::hi:
-    return "hi";
-  case dwarf_regs::bad:
-    return "bad";
-  case dwarf_regs::cause:
-    return "cause";
-  case dwarf_regs::pc:
-    return "pc";
-  case dwarf_regs::f0:
-    return "f0";
-  case dwarf_regs::f1:
-    return "f1";
-  case dwarf_regs::f2:
-    return "f2";
-  case dwarf_regs::f3:
-    return "f3";
-  case dwarf_regs::f4:
-    return "f4";
-  case dwarf_regs::f5:
-    return "f5";
-  case dwarf_regs::f6:
-    return "f6";
-  case dwarf_regs::f7:
-    return "f7";
-  case dwarf_regs::f8:
-    return "f8";
-  case dwarf_regs::f9:
-    return "f9";
-  case dwarf_regs::f10:
-    return "f10";
-  case dwarf_regs::f11:
-    return "f11";
-  case dwarf_regs::f12:
-    return "f12";
-  case dwarf_regs::f13:
-    return "f13";
-  case dwarf_regs::f14:
-    return "f14";
-  case dwarf_regs::f15:
-    return "f15";
-  case dwarf_regs::f16:
-    return "f16";
-  case dwarf_regs::f17:
-    return "f17";
-  case dwarf_regs::f18:
-    return "f18";
-  case dwarf_regs::f19:
-    return "f19";
-  case dwarf_regs::f20:
-    return "f20";
-  case dwarf_regs::f21:
-    return "f21";
-  case dwarf_regs::f22:
-    return "f22";
-  case dwarf_regs::f23:
-    return "f23";
-  case dwarf_regs::f24:
-    return "f24";
-  case dwarf_regs::f25:
-    return "f25";
-  case dwarf_regs::f26:
-    return "f26";
-  case dwarf_regs::f27:
-    return "f27";
-  case dwarf_regs::f28:
-    return "f28";
-  case dwarf_regs::f29:
-    return "f29";
-  case dwarf_regs::f30:
-    return "f30";
-  case dwarf_regs::f31:
-    return "f31";
-  case dwarf_regs::fcsr:
-    return "fcsr";
-  case dwarf_regs::fir:
-    return "fir";
-  case dwarf_regs::o32::w0:
-    return "w0";
-  case dwarf_regs::o32::w1:
-    return "w1";
-  case dwarf_regs::o32::w2:
-    return "w2";
-  case dwarf_regs::o32::w3:
-    return "w3";
-  case dwarf_regs::o32::w4:
-    return "w4";
-  case dwarf_regs::o32::w5:
-    return "w5";
-  case dwarf_regs::o32::w6:
-    return "w6";
-  case dwarf_regs::o32::w7:
-    return "w7";
-  case dwarf_regs::o32::w8:
-    return "w8";
-  case dwarf_regs::o32::w9:
-    return "w9";
-  case dwarf_regs::o32::w10:
-    return "w10";
-  case dwarf_regs::o32::w11:
-    return "w11";
-  case dwarf_regs::o32::w12:
-    return "w12";
-  case dwarf_regs::o32::w13:
-    return "w13";
-  case dwarf_regs::o32::w14:
-    return "w14";
-  case dwarf_regs::o32::w15:
-    return "w15";
-  case dwarf_regs::o32::w16:
-    return "w16";
-  case dwarf_regs::o32::w17:
-    return "w17";
-  case dwarf_regs::o32::w18:
-    return "w18";
-  case dwarf_regs::o32::w19:
-    return "w19";
-  case dwarf_regs::o32::w20:
-    return "w20";
-  case dwarf_regs::o32::w21:
-    return "w21";
-  case dwarf_regs::o32::w22:
-    return "w22";
-  case dwarf_regs::o32::w23:
-    return "w23";
-  case dwarf_regs::o32::w24:
-    return "w24";
-  case dwarf_regs::o32::w25:
-    return "w25";
-  case dwarf_regs::o32::w26:
-    return "w26";
-  case dwarf_regs::o32::w27:
-    return "w27";
-  case dwarf_regs::o32::w28:
-    return "w28";
-  case dwarf_regs::o32::w29:
-    return "w29";
-  case dwarf_regs::o32::w30:
-    return "w30";
-  case dwarf_regs::o32::w31:
-    return "w31";
-  case dwarf_regs::o32::mcsr:
-    return "mcsr";
-  case dwarf_regs::o32::mir:
-    return "mir";
-  case dwarf_regs::o32::config5:
-    return "config5";
-  }
-  return nullptr;
+static const RegisterDescriptor &GetMipsRegister(uint32_t id) {
+  return *GetMipsSchema().Find(RegisterID{id});
 }
 
 std::optional<RegisterDescriptor>
 EmulateInstructionMIPS::GetRegisterInfo(RegisterKind reg_kind,
                                         uint32_t reg_num) {
-  if (reg_kind == eRegisterKindGeneric) {
-    switch (reg_num) {
-    case LLDB_REGNUM_GENERIC_PC:
-      reg_kind = eRegisterKindDWARF;
-      reg_num = dwarf_regs::pc;
-      break;
-    case LLDB_REGNUM_GENERIC_SP:
-      reg_kind = eRegisterKindDWARF;
-      reg_num = dwarf_regs::sp;
-      break;
-    case LLDB_REGNUM_GENERIC_FP:
-      reg_kind = eRegisterKindDWARF;
-      reg_num = dwarf_regs::r30;
-      break;
-    case LLDB_REGNUM_GENERIC_RA:
-      reg_kind = eRegisterKindDWARF;
-      reg_num = dwarf_regs::ra;
-      break;
-    case LLDB_REGNUM_GENERIC_FLAGS:
-      reg_kind = eRegisterKindDWARF;
-      reg_num = dwarf_regs::sr;
-      break;
-    default:
-      return {};
-    }
-  }
-
-  if (reg_kind == eRegisterKindDWARF) {
-    RegisterDescriptor reg_info;
-
-    if (reg_num == dwarf_regs::sr || reg_num == dwarf_regs::fcsr ||
-        reg_num == dwarf_regs::fir || reg_num == dwarf_regs::o32::mcsr ||
-        reg_num == dwarf_regs::o32::mir ||
-        reg_num == dwarf_regs::o32::config5) {
-      reg_info.byte_size = 4;
-      reg_info.format = eFormatHex;
-      reg_info.encoding = eEncodingUint;
-    } else if (reg_num <= dwarf_regs::f31) {
-      reg_info.byte_size = 4;
-      reg_info.format = eFormatHex;
-      reg_info.encoding = eEncodingUint;
-    } else if (reg_num >= dwarf_regs::o32::w0 &&
-               reg_num <= dwarf_regs::o32::w31) {
-      reg_info.byte_size = 16;
-      reg_info.format = eFormatVectorOfUInt8;
-      reg_info.encoding = eEncodingVector;
-    } else {
-      return {};
-    }
-
-    reg_info.name = GetRegisterName(reg_num, false);
-    if (const char *alternate = GetRegisterName(reg_num, true))
-      reg_info.alt_name = alternate;
-    reg_info.numbers[eRegisterKindDWARF] = reg_num;
-
-    switch (reg_num) {
-    case dwarf_regs::r30:
-      reg_info.numbers[eRegisterKindGeneric] = LLDB_REGNUM_GENERIC_FP;
-      break;
-    case dwarf_regs::ra:
-      reg_info.numbers[eRegisterKindGeneric] = LLDB_REGNUM_GENERIC_RA;
-      break;
-    case dwarf_regs::sp:
-      reg_info.numbers[eRegisterKindGeneric] = LLDB_REGNUM_GENERIC_SP;
-      break;
-    case dwarf_regs::pc:
-      reg_info.numbers[eRegisterKindGeneric] = LLDB_REGNUM_GENERIC_PC;
-      break;
-    case dwarf_regs::sr:
-      reg_info.numbers[eRegisterKindGeneric] = LLDB_REGNUM_GENERIC_FLAGS;
-      break;
-    default:
-      break;
-    }
-    return reg_info;
-  }
-  return {};
+  if (const auto *reg = GetMipsSchema().FindByNumber(reg_kind, reg_num))
+    return *reg;
+  return std::nullopt;
 }
 
 EmulateInstructionMIPS::MipsOpcode *
@@ -1089,8 +659,8 @@ bool EmulateInstructionMIPS::EvaluateInstruction(uint32_t evaluate_options) {
       evaluate_options & eEmulateInstructionOptionAutoAdvancePC;
 
   if (auto_advance_pc) {
-    old_pc =
-        ReadRegisterUnsigned(eRegisterKindDWARF, dwarf_regs::pc, 0, &success);
+    old_pc = ReadRegisterUnsigned(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC,
+                                  0, &success);
     if (!success)
       return false;
   }
@@ -1101,8 +671,8 @@ bool EmulateInstructionMIPS::EvaluateInstruction(uint32_t evaluate_options) {
     return false;
 
   if (auto_advance_pc) {
-    new_pc =
-        ReadRegisterUnsigned(eRegisterKindDWARF, dwarf_regs::pc, 0, &success);
+    new_pc = ReadRegisterUnsigned(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC,
+                                  0, &success);
     if (!success)
       return false;
 
@@ -1110,8 +680,8 @@ bool EmulateInstructionMIPS::EvaluateInstruction(uint32_t evaluate_options) {
     if (old_pc == new_pc) {
       new_pc += 4;
       Context context;
-      if (!WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::pc,
-                                 new_pc))
+      if (!WriteRegisterUnsigned(context, eRegisterKindGeneric,
+                                 LLDB_REGNUM_GENERIC_PC, new_pc))
         return false;
     }
   }
@@ -1130,9 +700,8 @@ bool EmulateInstructionMIPS::CreateFunctionEntryUnwind(
   // Our previous Call Frame Address is the stack pointer
   row.GetCFAValue().SetIsRegisterPlusOffset(dwarf_regs::sp, 0);
 
-  // Our previous PC is in the RA
-  row.SetRegisterLocationToRegister(dwarf_regs::pc, dwarf_regs::ra,
-                                    can_replace);
+  // The return address column holds the caller's PC at entry.
+  row.SetRegisterLocationToSame(dwarf_regs::ra, can_replace);
 
   unwind_plan.AppendRow(std::move(row));
 
@@ -1247,7 +816,7 @@ bool EmulateInstructionMIPS::Emulate_SW(llvm::MCInst &insn) {
 
   /* Set the bad_vaddr register with base address used in the instruction */
   bad_vaddr_context.type = eContextInvalid;
-  WriteRegisterUnsigned(bad_vaddr_context, eRegisterKindDWARF, dwarf_regs::bad,
+  WriteRegisterUnsigned(bad_vaddr_context, GetMipsRegister(reg_ids::bad),
                         address);
 
   /* We look for sp based non-volatile register stores */
@@ -1306,7 +875,7 @@ bool EmulateInstructionMIPS::Emulate_LW(llvm::MCInst &insn) {
 
   /* Set the bad_vaddr register with base address used in the instruction */
   bad_vaddr_context.type = eContextInvalid;
-  WriteRegisterUnsigned(bad_vaddr_context, eRegisterKindDWARF, dwarf_regs::bad,
+  WriteRegisterUnsigned(bad_vaddr_context, GetMipsRegister(reg_ids::bad),
                         address);
 
   if (nonvolatile_reg_p(src)) {
@@ -1511,7 +1080,7 @@ bool EmulateInstructionMIPS::Emulate_SWSP(llvm::MCInst &insn) {
   // watchpoint Set the bad_vaddr register with base address used in the
   // instruction
   bad_vaddr_context.type = eContextInvalid;
-  WriteRegisterUnsigned(bad_vaddr_context, eRegisterKindDWARF, dwarf_regs::bad,
+  WriteRegisterUnsigned(bad_vaddr_context, GetMipsRegister(reg_ids::bad),
                         address);
 
   // We look for sp based non-volatile register stores.
@@ -1648,7 +1217,7 @@ bool EmulateInstructionMIPS::Emulate_LWSP(llvm::MCInst &insn) {
   // watchpoint Set the bad_vaddr register with base address used in the
   // instruction
   bad_vaddr_context.type = eContextInvalid;
-  WriteRegisterUnsigned(bad_vaddr_context, eRegisterKindDWARF, dwarf_regs::bad,
+  WriteRegisterUnsigned(bad_vaddr_context, GetMipsRegister(reg_ids::bad),
                         base_address);
 
   if (base == dwarf_regs::sp && nonvolatile_reg_p(src)) {
@@ -1757,8 +1326,8 @@ bool EmulateInstructionMIPS::Emulate_JRADDIUSP(llvm::MCInst &insn) {
   Context context;
 
   // Update the PC
-  if (!WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::pc,
-                             ra_val))
+  if (!WriteRegisterUnsigned(context, eRegisterKindGeneric,
+                             LLDB_REGNUM_GENERIC_PC, ra_val))
     return false;
 
   std::optional<RegisterDescriptor> reg_info_sp =
@@ -1794,7 +1363,8 @@ bool EmulateInstructionMIPS::Emulate_BXX_3ops(llvm::MCInst &insn) {
   rt = m_reg_info->getEncodingValue(insn.getOperand(1).getReg());
   offset = insn.getOperand(2).getImm();
 
-  pc = ReadRegisterUnsigned(eRegisterKindDWARF, dwarf_regs::pc, 0, &success);
+  pc = ReadRegisterUnsigned(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC, 0,
+                            &success);
   if (!success)
     return false;
 
@@ -1825,8 +1395,8 @@ bool EmulateInstructionMIPS::Emulate_BXX_3ops(llvm::MCInst &insn) {
   context.type = eContextRelativeBranchImmediate;
   context.SetImmediate(offset);
 
-  return WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::pc,
-                               target);
+  return WriteRegisterUnsigned(context, eRegisterKindGeneric,
+                               LLDB_REGNUM_GENERIC_PC, target);
 }
 
 /*
@@ -1845,7 +1415,8 @@ bool EmulateInstructionMIPS::Emulate_BXX_3ops_C(llvm::MCInst &insn) {
   rt = m_reg_info->getEncodingValue(insn.getOperand(1).getReg());
   offset = insn.getOperand(2).getImm();
 
-  pc = ReadRegisterUnsigned(eRegisterKindDWARF, dwarf_regs::pc, 0, &success);
+  pc = ReadRegisterUnsigned(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC, 0,
+                            &success);
   if (!success)
     return false;
 
@@ -1905,8 +1476,8 @@ bool EmulateInstructionMIPS::Emulate_BXX_3ops_C(llvm::MCInst &insn) {
   context.type = eContextRelativeBranchImmediate;
   context.SetImmediate(current_inst_size + offset);
 
-  return WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::pc,
-                               target);
+  return WriteRegisterUnsigned(context, eRegisterKindGeneric,
+                               LLDB_REGNUM_GENERIC_PC, target);
 }
 
 /*
@@ -1923,7 +1494,8 @@ bool EmulateInstructionMIPS::Emulate_Bcond_Link_C(llvm::MCInst &insn) {
   rs = m_reg_info->getEncodingValue(insn.getOperand(0).getReg());
   offset = insn.getOperand(1).getImm();
 
-  pc = ReadRegisterUnsigned(eRegisterKindDWARF, dwarf_regs::pc, 0, &success);
+  pc = ReadRegisterUnsigned(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC, 0,
+                            &success);
   if (!success)
     return false;
 
@@ -1966,8 +1538,8 @@ bool EmulateInstructionMIPS::Emulate_Bcond_Link_C(llvm::MCInst &insn) {
 
   Context context;
 
-  if (!WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::pc,
-                             target))
+  if (!WriteRegisterUnsigned(context, eRegisterKindGeneric,
+                             LLDB_REGNUM_GENERIC_PC, target))
     return false;
 
   if (!WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::ra,
@@ -1992,7 +1564,8 @@ bool EmulateInstructionMIPS::Emulate_Bcond_Link(llvm::MCInst &insn) {
   rs = m_reg_info->getEncodingValue(insn.getOperand(0).getReg());
   offset = insn.getOperand(1).getImm();
 
-  pc = ReadRegisterUnsigned(eRegisterKindDWARF, dwarf_regs::pc, 0, &success);
+  pc = ReadRegisterUnsigned(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC, 0,
+                            &success);
   if (!success)
     return false;
 
@@ -2017,8 +1590,8 @@ bool EmulateInstructionMIPS::Emulate_Bcond_Link(llvm::MCInst &insn) {
 
   Context context;
 
-  if (!WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::pc,
-                             target))
+  if (!WriteRegisterUnsigned(context, eRegisterKindGeneric,
+                             LLDB_REGNUM_GENERIC_PC, target))
     return false;
 
   if (!WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::ra,
@@ -2043,7 +1616,8 @@ bool EmulateInstructionMIPS::Emulate_BXX_2ops(llvm::MCInst &insn) {
   rs = m_reg_info->getEncodingValue(insn.getOperand(0).getReg());
   offset = insn.getOperand(1).getImm();
 
-  pc = ReadRegisterUnsigned(eRegisterKindDWARF, dwarf_regs::pc, 0, &success);
+  pc = ReadRegisterUnsigned(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC, 0,
+                            &success);
   if (!success)
     return false;
 
@@ -2082,8 +1656,8 @@ bool EmulateInstructionMIPS::Emulate_BXX_2ops(llvm::MCInst &insn) {
   context.type = eContextRelativeBranchImmediate;
   context.SetImmediate(offset);
 
-  return WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::pc,
-                               target);
+  return WriteRegisterUnsigned(context, eRegisterKindGeneric,
+                               LLDB_REGNUM_GENERIC_PC, target);
 }
 
 /*
@@ -2101,7 +1675,8 @@ bool EmulateInstructionMIPS::Emulate_BXX_2ops_C(llvm::MCInst &insn) {
   rs = m_reg_info->getEncodingValue(insn.getOperand(0).getReg());
   offset = insn.getOperand(1).getImm();
 
-  pc = ReadRegisterUnsigned(eRegisterKindDWARF, dwarf_regs::pc, 0, &success);
+  pc = ReadRegisterUnsigned(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC, 0,
+                            &success);
   if (!success)
     return false;
 
@@ -2146,8 +1721,8 @@ bool EmulateInstructionMIPS::Emulate_BXX_2ops_C(llvm::MCInst &insn) {
   context.type = eContextRelativeBranchImmediate;
   context.SetImmediate(current_inst_size + offset);
 
-  return WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::pc,
-                               target);
+  return WriteRegisterUnsigned(context, eRegisterKindGeneric,
+                               LLDB_REGNUM_GENERIC_PC, target);
 }
 
 bool EmulateInstructionMIPS::Emulate_B16_MM(llvm::MCInst &insn) {
@@ -2157,7 +1732,8 @@ bool EmulateInstructionMIPS::Emulate_B16_MM(llvm::MCInst &insn) {
 
   offset = insn.getOperand(0).getImm();
 
-  pc = ReadRegisterUnsigned(eRegisterKindDWARF, dwarf_regs::pc, 0, &success);
+  pc = ReadRegisterUnsigned(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC, 0,
+                            &success);
   if (!success)
     return false;
 
@@ -2168,8 +1744,8 @@ bool EmulateInstructionMIPS::Emulate_B16_MM(llvm::MCInst &insn) {
   context.type = eContextRelativeBranchImmediate;
   context.SetImmediate(current_inst_size + offset);
 
-  return WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::pc,
-                               target);
+  return WriteRegisterUnsigned(context, eRegisterKindGeneric,
+                               LLDB_REGNUM_GENERIC_PC, target);
 }
 
 /*
@@ -2205,8 +1781,8 @@ bool EmulateInstructionMIPS::Emulate_Branch_MM(llvm::MCInst &insn) {
   uint32_t rs = m_reg_info->getEncodingValue(insn.getOperand(0).getReg());
   int32_t offset = insn.getOperand(1).getImm();
 
-  int32_t pc =
-      ReadRegisterUnsigned(eRegisterKindDWARF, dwarf_regs::pc, 0, &success);
+  int32_t pc = ReadRegisterUnsigned(eRegisterKindGeneric,
+                                    LLDB_REGNUM_GENERIC_PC, 0, &success);
   if (!success)
     return false;
 
@@ -2263,8 +1839,8 @@ bool EmulateInstructionMIPS::Emulate_Branch_MM(llvm::MCInst &insn) {
   context.type = eContextRelativeBranchImmediate;
   context.SetImmediate(current_inst_size + offset);
 
-  if (!WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::pc,
-                             target))
+  if (!WriteRegisterUnsigned(context, eRegisterKindGeneric,
+                             LLDB_REGNUM_GENERIC_PC, target))
     return false;
 
   if (update_ra) {
@@ -2285,8 +1861,8 @@ bool EmulateInstructionMIPS::Emulate_JALRx16_MM(llvm::MCInst &insn) {
 
   uint32_t rs = m_reg_info->getEncodingValue(insn.getOperand(0).getReg());
 
-  uint32_t pc =
-      ReadRegisterUnsigned(eRegisterKindDWARF, dwarf_regs::pc, 0, &success);
+  uint32_t pc = ReadRegisterUnsigned(eRegisterKindGeneric,
+                                     LLDB_REGNUM_GENERIC_PC, 0, &success);
   if (!success)
     return false;
 
@@ -2302,8 +1878,8 @@ bool EmulateInstructionMIPS::Emulate_JALRx16_MM(llvm::MCInst &insn) {
 
   Context context;
 
-  if (!WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::pc,
-                             rs_val))
+  if (!WriteRegisterUnsigned(context, eRegisterKindGeneric,
+                             LLDB_REGNUM_GENERIC_PC, rs_val))
     return false;
 
   if (!WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::ra,
@@ -2334,7 +1910,8 @@ bool EmulateInstructionMIPS::Emulate_JALx(llvm::MCInst &insn) {
   */
   offset = insn.getOperand(0).getImm();
 
-  pc = ReadRegisterUnsigned(eRegisterKindDWARF, dwarf_regs::pc, 0, &success);
+  pc = ReadRegisterUnsigned(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC, 0,
+                            &success);
   if (!success)
     return false;
 
@@ -2351,8 +1928,8 @@ bool EmulateInstructionMIPS::Emulate_JALx(llvm::MCInst &insn) {
 
   Context context;
 
-  if (!WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::pc,
-                             target))
+  if (!WriteRegisterUnsigned(context, eRegisterKindGeneric,
+                             LLDB_REGNUM_GENERIC_PC, target))
     return false;
 
   if (!WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::ra,
@@ -2381,14 +1958,15 @@ bool EmulateInstructionMIPS::Emulate_JALRS(llvm::MCInst &insn) {
   if (!success)
     return false;
 
-  pc = ReadRegisterUnsigned(eRegisterKindDWARF, dwarf_regs::pc, 0, &success);
+  pc = ReadRegisterUnsigned(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC, 0,
+                            &success);
   if (!success)
     return false;
 
   Context context;
 
-  if (!WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::pc,
-                             rs_val))
+  if (!WriteRegisterUnsigned(context, eRegisterKindGeneric,
+                             LLDB_REGNUM_GENERIC_PC, rs_val))
     return false;
 
   // This is 4-byte instruction with 2-byte delay slot.
@@ -2411,7 +1989,8 @@ bool EmulateInstructionMIPS::Emulate_BAL(llvm::MCInst &insn) {
   */
   offset = insn.getOperand(0).getImm();
 
-  pc = ReadRegisterUnsigned(eRegisterKindDWARF, dwarf_regs::pc, 0, &success);
+  pc = ReadRegisterUnsigned(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC, 0,
+                            &success);
   if (!success)
     return false;
 
@@ -2419,8 +1998,8 @@ bool EmulateInstructionMIPS::Emulate_BAL(llvm::MCInst &insn) {
 
   Context context;
 
-  if (!WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::pc,
-                             target))
+  if (!WriteRegisterUnsigned(context, eRegisterKindGeneric,
+                             LLDB_REGNUM_GENERIC_PC, target))
     return false;
 
   if (!WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::ra,
@@ -2442,7 +2021,8 @@ bool EmulateInstructionMIPS::Emulate_BALC(llvm::MCInst &insn) {
   */
   offset = insn.getOperand(0).getImm();
 
-  pc = ReadRegisterUnsigned(eRegisterKindDWARF, dwarf_regs::pc, 0, &success);
+  pc = ReadRegisterUnsigned(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC, 0,
+                            &success);
   if (!success)
     return false;
 
@@ -2450,8 +2030,8 @@ bool EmulateInstructionMIPS::Emulate_BALC(llvm::MCInst &insn) {
 
   Context context;
 
-  if (!WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::pc,
-                             target))
+  if (!WriteRegisterUnsigned(context, eRegisterKindGeneric,
+                             LLDB_REGNUM_GENERIC_PC, target))
     return false;
 
   if (!WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::ra,
@@ -2472,7 +2052,8 @@ bool EmulateInstructionMIPS::Emulate_BC(llvm::MCInst &insn) {
   */
   offset = insn.getOperand(0).getImm();
 
-  pc = ReadRegisterUnsigned(eRegisterKindDWARF, dwarf_regs::pc, 0, &success);
+  pc = ReadRegisterUnsigned(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC, 0,
+                            &success);
   if (!success)
     return false;
 
@@ -2480,8 +2061,8 @@ bool EmulateInstructionMIPS::Emulate_BC(llvm::MCInst &insn) {
 
   Context context;
 
-  return WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::pc,
-                               target);
+  return WriteRegisterUnsigned(context, eRegisterKindGeneric,
+                               LLDB_REGNUM_GENERIC_PC, target);
 }
 
 bool EmulateInstructionMIPS::Emulate_J(llvm::MCInst &insn) {
@@ -2495,7 +2076,8 @@ bool EmulateInstructionMIPS::Emulate_J(llvm::MCInst &insn) {
   */
   offset = insn.getOperand(0).getImm();
 
-  pc = ReadRegisterUnsigned(eRegisterKindDWARF, dwarf_regs::pc, 0, &success);
+  pc = ReadRegisterUnsigned(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC, 0,
+                            &success);
   if (!success)
     return false;
 
@@ -2504,7 +2086,8 @@ bool EmulateInstructionMIPS::Emulate_J(llvm::MCInst &insn) {
 
   Context context;
 
-  return WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::pc, pc);
+  return WriteRegisterUnsigned(context, eRegisterKindGeneric,
+                               LLDB_REGNUM_GENERIC_PC, pc);
 }
 
 bool EmulateInstructionMIPS::Emulate_JAL(llvm::MCInst &insn) {
@@ -2518,7 +2101,8 @@ bool EmulateInstructionMIPS::Emulate_JAL(llvm::MCInst &insn) {
   */
   offset = insn.getOperand(0).getImm();
 
-  pc = ReadRegisterUnsigned(eRegisterKindDWARF, dwarf_regs::pc, 0, &success);
+  pc = ReadRegisterUnsigned(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC, 0,
+                            &success);
   if (!success)
     return false;
 
@@ -2527,8 +2111,8 @@ bool EmulateInstructionMIPS::Emulate_JAL(llvm::MCInst &insn) {
 
   Context context;
 
-  if (!WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::pc,
-                             target))
+  if (!WriteRegisterUnsigned(context, eRegisterKindGeneric,
+                             LLDB_REGNUM_GENERIC_PC, target))
     return false;
 
   if (!WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::ra,
@@ -2551,7 +2135,8 @@ bool EmulateInstructionMIPS::Emulate_JALR(llvm::MCInst &insn) {
   rt = m_reg_info->getEncodingValue(insn.getOperand(0).getReg());
   rs = m_reg_info->getEncodingValue(insn.getOperand(1).getReg());
 
-  pc = ReadRegisterUnsigned(eRegisterKindDWARF, dwarf_regs::pc, 0, &success);
+  pc = ReadRegisterUnsigned(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC, 0,
+                            &success);
   if (!success)
     return false;
 
@@ -2562,8 +2147,8 @@ bool EmulateInstructionMIPS::Emulate_JALR(llvm::MCInst &insn) {
 
   Context context;
 
-  if (!WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::pc,
-                             rs_val))
+  if (!WriteRegisterUnsigned(context, eRegisterKindGeneric,
+                             LLDB_REGNUM_GENERIC_PC, rs_val))
     return false;
 
   if (!WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::zero + rt,
@@ -2587,7 +2172,8 @@ bool EmulateInstructionMIPS::Emulate_JIALC(llvm::MCInst &insn) {
   rt = m_reg_info->getEncodingValue(insn.getOperand(0).getReg());
   offset = insn.getOperand(1).getImm();
 
-  pc = ReadRegisterUnsigned(eRegisterKindDWARF, dwarf_regs::pc, 0, &success);
+  pc = ReadRegisterUnsigned(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC, 0,
+                            &success);
   if (!success)
     return false;
 
@@ -2600,8 +2186,8 @@ bool EmulateInstructionMIPS::Emulate_JIALC(llvm::MCInst &insn) {
 
   Context context;
 
-  if (!WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::pc,
-                             target))
+  if (!WriteRegisterUnsigned(context, eRegisterKindGeneric,
+                             LLDB_REGNUM_GENERIC_PC, target))
     return false;
 
   if (!WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::ra,
@@ -2633,8 +2219,8 @@ bool EmulateInstructionMIPS::Emulate_JIC(llvm::MCInst &insn) {
 
   Context context;
 
-  return WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::pc,
-                               target);
+  return WriteRegisterUnsigned(context, eRegisterKindGeneric,
+                               LLDB_REGNUM_GENERIC_PC, target);
 }
 
 bool EmulateInstructionMIPS::Emulate_JR(llvm::MCInst &insn) {
@@ -2655,8 +2241,8 @@ bool EmulateInstructionMIPS::Emulate_JR(llvm::MCInst &insn) {
 
   Context context;
 
-  return WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::pc,
-                               rs_val);
+  return WriteRegisterUnsigned(context, eRegisterKindGeneric,
+                               LLDB_REGNUM_GENERIC_PC, rs_val);
 }
 
 /*
@@ -2673,12 +2259,12 @@ bool EmulateInstructionMIPS::Emulate_FP_branch(llvm::MCInst &insn) {
   cc = m_reg_info->getEncodingValue(insn.getOperand(0).getReg());
   offset = insn.getOperand(1).getImm();
 
-  pc = ReadRegisterUnsigned(eRegisterKindDWARF, dwarf_regs::pc, 0, &success);
+  pc = ReadRegisterUnsigned(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC, 0,
+                            &success);
   if (!success)
     return false;
 
-  fcsr =
-      ReadRegisterUnsigned(eRegisterKindDWARF, dwarf_regs::fcsr, 0, &success);
+  fcsr = ReadRegisterUnsigned(GetMipsRegister(reg_ids::fcsr), 0, &success);
   if (!success)
     return false;
 
@@ -2700,8 +2286,8 @@ bool EmulateInstructionMIPS::Emulate_FP_branch(llvm::MCInst &insn) {
   }
   Context context;
 
-  return WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::pc,
-                               target);
+  return WriteRegisterUnsigned(context, eRegisterKindGeneric,
+                               LLDB_REGNUM_GENERIC_PC, target);
 }
 
 bool EmulateInstructionMIPS::Emulate_BC1EQZ(llvm::MCInst &insn) {
@@ -2720,7 +2306,8 @@ bool EmulateInstructionMIPS::Emulate_BC1EQZ(llvm::MCInst &insn) {
   ft = m_reg_info->getEncodingValue(insn.getOperand(0).getReg());
   offset = insn.getOperand(1).getImm();
 
-  pc = ReadRegisterUnsigned(eRegisterKindDWARF, dwarf_regs::pc, 0, &success);
+  pc = ReadRegisterUnsigned(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC, 0,
+                            &success);
   if (!success)
     return false;
 
@@ -2736,8 +2323,8 @@ bool EmulateInstructionMIPS::Emulate_BC1EQZ(llvm::MCInst &insn) {
 
   Context context;
 
-  return WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::pc,
-                               target);
+  return WriteRegisterUnsigned(context, eRegisterKindGeneric,
+                               LLDB_REGNUM_GENERIC_PC, target);
 }
 
 bool EmulateInstructionMIPS::Emulate_BC1NEZ(llvm::MCInst &insn) {
@@ -2756,7 +2343,8 @@ bool EmulateInstructionMIPS::Emulate_BC1NEZ(llvm::MCInst &insn) {
   ft = m_reg_info->getEncodingValue(insn.getOperand(0).getReg());
   offset = insn.getOperand(1).getImm();
 
-  pc = ReadRegisterUnsigned(eRegisterKindDWARF, dwarf_regs::pc, 0, &success);
+  pc = ReadRegisterUnsigned(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC, 0,
+                            &success);
   if (!success)
     return false;
 
@@ -2772,8 +2360,8 @@ bool EmulateInstructionMIPS::Emulate_BC1NEZ(llvm::MCInst &insn) {
 
   Context context;
 
-  return WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::pc,
-                               target);
+  return WriteRegisterUnsigned(context, eRegisterKindGeneric,
+                               LLDB_REGNUM_GENERIC_PC, target);
 }
 
 /*
@@ -2792,11 +2380,12 @@ bool EmulateInstructionMIPS::Emulate_3D_branch(llvm::MCInst &insn) {
   cc = m_reg_info->getEncodingValue(insn.getOperand(0).getReg());
   offset = insn.getOperand(1).getImm();
 
-  pc = ReadRegisterUnsigned(eRegisterKindDWARF, dwarf_regs::pc, 0, &success);
+  pc = ReadRegisterUnsigned(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC, 0,
+                            &success);
   if (!success)
     return false;
 
-  fcsr = (uint32_t)ReadRegisterUnsigned(eRegisterKindDWARF, dwarf_regs::fcsr, 0,
+  fcsr = (uint32_t)ReadRegisterUnsigned(GetMipsRegister(reg_ids::fcsr), 0,
                                         &success);
   if (!success)
     return false;
@@ -2831,8 +2420,8 @@ bool EmulateInstructionMIPS::Emulate_3D_branch(llvm::MCInst &insn) {
   }
   Context context;
 
-  return WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::pc,
-                               target);
+  return WriteRegisterUnsigned(context, eRegisterKindGeneric,
+                               LLDB_REGNUM_GENERIC_PC, target);
 }
 
 bool EmulateInstructionMIPS::Emulate_BNZB(llvm::MCInst &insn) {
@@ -2872,21 +2461,21 @@ bool EmulateInstructionMIPS::Emulate_MSA_Branch_DF(llvm::MCInst &insn,
                                                    bool bnz) {
   bool success = false, branch_hit = true;
   int32_t target = 0;
-  RegisterValue reg_value;
-  const uint8_t *ptr = nullptr;
 
   uint32_t wt = m_reg_info->getEncodingValue(insn.getOperand(0).getReg());
   int32_t offset = insn.getOperand(1).getImm();
 
-  int32_t pc =
-      ReadRegisterUnsigned(eRegisterKindDWARF, dwarf_regs::pc, 0, &success);
+  int32_t pc = ReadRegisterUnsigned(eRegisterKindGeneric,
+                                    LLDB_REGNUM_GENERIC_PC, 0, &success);
   if (!success)
     return false;
 
-  if (ReadRegister(eRegisterKindDWARF, dwarf_regs::o32::w0 + wt, reg_value))
-    ptr = (const uint8_t *)reg_value.GetBytes();
-  else
+  if (wt >= 32)
     return false;
+  auto value = ReadRegister(GetMipsRegister(reg_ids::w0 + wt));
+  if (!value || value->GetByteSize() != 16)
+    return false;
+  const auto *ptr = static_cast<const uint8_t *>(value->GetBytes());
 
   for (int i = 0; i < 16 / element_byte_size; i++) {
     switch (element_byte_size) {
@@ -2923,8 +2512,8 @@ bool EmulateInstructionMIPS::Emulate_MSA_Branch_DF(llvm::MCInst &insn,
   Context context;
   context.type = eContextRelativeBranchImmediate;
 
-  return WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::pc,
-                               target);
+  return WriteRegisterUnsigned(context, eRegisterKindGeneric,
+                               LLDB_REGNUM_GENERIC_PC, target);
 }
 
 bool EmulateInstructionMIPS::Emulate_BNZV(llvm::MCInst &insn) {
@@ -2939,23 +2528,23 @@ bool EmulateInstructionMIPS::Emulate_MSA_Branch_V(llvm::MCInst &insn,
                                                   bool bnz) {
   bool success = false;
   int32_t target = 0;
-  llvm::APInt wr_val = llvm::APInt::getZero(128);
   llvm::APInt fail_value = llvm::APInt::getMaxValue(128);
   llvm::APInt zero_value = llvm::APInt::getZero(128);
-  RegisterValue reg_value;
 
   uint32_t wt = m_reg_info->getEncodingValue(insn.getOperand(0).getReg());
   int32_t offset = insn.getOperand(1).getImm();
 
-  int32_t pc =
-      ReadRegisterUnsigned(eRegisterKindDWARF, dwarf_regs::pc, 0, &success);
+  int32_t pc = ReadRegisterUnsigned(eRegisterKindGeneric,
+                                    LLDB_REGNUM_GENERIC_PC, 0, &success);
   if (!success)
     return false;
 
-  if (ReadRegister(eRegisterKindDWARF, dwarf_regs::o32::w0 + wt, reg_value))
-    wr_val = reg_value.GetAsUInt128(fail_value);
-  else
+  if (wt >= 32)
     return false;
+  auto value = ReadRegister(GetMipsRegister(reg_ids::w0 + wt));
+  if (!value || value->GetByteSize() != 16)
+    return false;
+  llvm::APInt wr_val = value->GetAsUInt128(fail_value);
 
   if ((llvm::APInt::isSameValue(zero_value, wr_val) && !bnz) ||
       (!llvm::APInt::isSameValue(zero_value, wr_val) && bnz))
@@ -2966,8 +2555,8 @@ bool EmulateInstructionMIPS::Emulate_MSA_Branch_V(llvm::MCInst &insn,
   Context context;
   context.type = eContextRelativeBranchImmediate;
 
-  return WriteRegisterUnsigned(context, eRegisterKindDWARF, dwarf_regs::pc,
-                               target);
+  return WriteRegisterUnsigned(context, eRegisterKindGeneric,
+                               LLDB_REGNUM_GENERIC_PC, target);
 }
 
 bool EmulateInstructionMIPS::Emulate_LDST_Imm(llvm::MCInst &insn) {
@@ -2995,7 +2584,7 @@ bool EmulateInstructionMIPS::Emulate_LDST_Imm(llvm::MCInst &insn) {
 
   /* Set the bad_vaddr register with base address used in the instruction */
   bad_vaddr_context.type = eContextInvalid;
-  WriteRegisterUnsigned(bad_vaddr_context, eRegisterKindDWARF, dwarf_regs::bad,
+  WriteRegisterUnsigned(bad_vaddr_context, GetMipsRegister(reg_ids::bad),
                         address);
 
   return true;
@@ -3036,7 +2625,7 @@ bool EmulateInstructionMIPS::Emulate_LDST_Reg(llvm::MCInst &insn) {
 
   /* Set the bad_vaddr register with base address used in the instruction */
   bad_vaddr_context.type = eContextInvalid;
-  WriteRegisterUnsigned(bad_vaddr_context, eRegisterKindDWARF, dwarf_regs::bad,
+  WriteRegisterUnsigned(bad_vaddr_context, GetMipsRegister(reg_ids::bad),
                         address);
 
   return true;

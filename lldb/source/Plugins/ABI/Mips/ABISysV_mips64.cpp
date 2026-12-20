@@ -14,7 +14,6 @@
 #include "lldb/Core/Module.h"
 #include "lldb/Core/PluginManager.h"
 #include "lldb/Core/Value.h"
-#include "lldb/Register/MIPS/DWARF.h"
 #include "lldb/Register/MIPS/Schema.h"
 #include "lldb/Register/RegisterValue.h"
 #include "lldb/Symbol/UnwindPlan.h"
@@ -36,8 +35,6 @@ using namespace lldb;
 using namespace lldb_private;
 
 LLDB_PLUGIN_DEFINE(ABISysV_mips64)
-
-namespace dwarf = lldb_private::registers::mips::dwarf;
 
 void ABISysV_mips64::AugmentRegisterInfo(std::vector<ParsedRegister> &regs) {
   static const auto schema =
@@ -686,16 +683,17 @@ UnwindPlanSP ABISysV_mips64::CreateFunctionEntryUnwindPlan() {
   UnwindPlan::Row row;
 
   // Our Call Frame Address is the stack pointer value
-  row.GetCFAValue().SetIsRegisterPlusOffset(dwarf::sp, 0);
+  row.GetCFAValue().SetIsRegisterPlusOffset(LLDB_REGNUM_GENERIC_SP, 0);
 
   // The previous PC is in the RA, all other registers are the same.
-  row.SetRegisterLocationToRegister(dwarf::pc, dwarf::ra, true);
+  row.SetRegisterLocationToRegister(LLDB_REGNUM_GENERIC_PC,
+                                    LLDB_REGNUM_GENERIC_RA, true);
 
-  auto plan_sp = std::make_shared<UnwindPlan>(eRegisterKindDWARF);
+  auto plan_sp = std::make_shared<UnwindPlan>(eRegisterKindGeneric);
   plan_sp->AppendRow(std::move(row));
   plan_sp->SetSourceName("mips64 at-func-entry default");
   plan_sp->SetSourcedFromCompiler(eLazyBoolNo);
-  plan_sp->SetReturnAddressRegister(dwarf::ra);
+  plan_sp->SetReturnAddressRegister(LLDB_REGNUM_GENERIC_RA);
   return plan_sp;
 }
 
@@ -703,11 +701,12 @@ UnwindPlanSP ABISysV_mips64::CreateDefaultUnwindPlan() {
   UnwindPlan::Row row;
 
   row.SetUnspecifiedRegistersAreUndefined(true);
-  row.GetCFAValue().SetIsRegisterPlusOffset(dwarf::sp, 0);
+  row.GetCFAValue().SetIsRegisterPlusOffset(LLDB_REGNUM_GENERIC_SP, 0);
 
-  row.SetRegisterLocationToRegister(dwarf::pc, dwarf::ra, true);
+  row.SetRegisterLocationToRegister(LLDB_REGNUM_GENERIC_PC,
+                                    LLDB_REGNUM_GENERIC_RA, true);
 
-  auto plan_sp = std::make_shared<UnwindPlan>(eRegisterKindDWARF);
+  auto plan_sp = std::make_shared<UnwindPlan>(eRegisterKindGeneric);
   plan_sp->AppendRow(std::move(row));
   plan_sp->SetSourceName("mips64 default unwind plan");
   plan_sp->SetSourcedFromCompiler(eLazyBoolNo);

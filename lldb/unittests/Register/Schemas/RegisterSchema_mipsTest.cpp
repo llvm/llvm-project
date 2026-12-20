@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "lldb/Register/MIPS/ID.h"
 #include "lldb/Register/MIPS/Schema.h"
 #include "gtest/gtest.h"
 
@@ -30,6 +31,46 @@ TEST(RegisterSchemaMIPS, ABIDefaults) {
     ASSERT_NE(schema->Find("sr"), nullptr);
     EXPECT_EQ(schema->Find("sr")->byte_size, 4u);
     ASSERT_NE(schema->Find("pc"), nullptr);
-    EXPECT_EQ(schema->Find("pc")->numbers[lldb::eRegisterKindDWARF], 37u);
+    EXPECT_EQ(schema->FindByNumber(lldb::eRegisterKindGeneric,
+                                   LLDB_REGNUM_GENERIC_PC),
+              schema->Find("pc"));
+    EXPECT_EQ(schema->FindByNumber(lldb::eRegisterKindGeneric,
+                                   LLDB_REGNUM_GENERIC_RA),
+              schema->Find("r31"));
+    for (auto kind : {lldb::eRegisterKindDWARF, lldb::eRegisterKindEHFrame}) {
+      EXPECT_EQ(schema->FindByNumber(kind, 64), schema->Find("hi"));
+      EXPECT_EQ(schema->FindByNumber(kind, 65), schema->Find("lo"));
+      for (auto name : {"sr", "bad", "cause", "pc", "fcsr", "fir", "mcsr",
+                        "mir", "config5"}) {
+        ASSERT_NE(schema->Find(name), nullptr);
+        EXPECT_EQ(schema->Find(name)->numbers[kind], LLDB_INVALID_REGNUM);
+      }
+    }
+  }
+}
+
+TEST(RegisterSchemaMIPS, MSAAndFloatingPointShareUnwindNumbers) {
+  namespace mips = registers::mips;
+  for (auto abi : {mips::ABI::O32, mips::ABI::N64}) {
+    auto schema = llvm::cantFail(mips::CreateSchema(abi));
+    for (uint32_t i = 0; i < 32; ++i) {
+      const auto *fp = schema->Find(RegisterID{mips::id::f0 + i});
+      const auto *vec = schema->Find(RegisterID{mips::id::w0 + i});
+      ASSERT_NE(fp, nullptr);
+      ASSERT_NE(vec, nullptr);
+      EXPECT_NE(fp->id, vec->id);
+      EXPECT_EQ(fp->name, "f" + std::to_string(i));
+      EXPECT_EQ(vec->name, "w" + std::to_string(i));
+      EXPECT_EQ(fp->byte_size, abi == mips::ABI::O32 ? 4u : 8u);
+      EXPECT_EQ(vec->byte_size, 16u);
+      EXPECT_EQ(vec->encoding, lldb::eEncodingVector);
+      EXPECT_EQ(fp->invalidate_registers, std::vector<RegisterID>{vec->id});
+      EXPECT_EQ(vec->invalidate_registers, std::vector<RegisterID>{fp->id});
+      for (auto kind : {lldb::eRegisterKindDWARF, lldb::eRegisterKindEHFrame}) {
+        EXPECT_EQ(fp->numbers[kind], 32 + i);
+        EXPECT_EQ(vec->numbers[kind], 32 + i);
+        EXPECT_EQ(schema->FindByNumber(kind, 32 + i), fp);
+      }
+    }
   }
 }
