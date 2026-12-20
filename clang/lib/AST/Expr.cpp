@@ -437,15 +437,44 @@ APValue ConstantExpr::getAPValueResult() const {
   llvm_unreachable("invalid ResultKind");
 }
 
+static bool needsTrailingDNLoc(DeclarationName Name,
+                               const DeclarationNameLoc &DNLoc) {
+  switch (Name.getNameKind()) {
+  case DeclarationName::CXXConstructorName:
+  case DeclarationName::CXXDestructorName:
+  case DeclarationName::CXXConversionFunctionName:
+    return DNLoc.getNamedTypeInfo() != nullptr;
+  case DeclarationName::CXXOperatorName:
+    return DNLoc.getCXXOperatorNameBeginLoc().isValid() ||
+           DNLoc.getCXXOperatorNameEndLoc().isValid();
+  case DeclarationName::CXXLiteralOperatorName:
+    return DNLoc.getCXXLiteralOperatorNameLoc().isValid();
+  case DeclarationName::Identifier:
+  case DeclarationName::ObjCZeroArgSelector:
+  case DeclarationName::ObjCOneArgSelector:
+  case DeclarationName::ObjCMultiArgSelector:
+  case DeclarationName::CXXUsingDirective:
+  case DeclarationName::CXXDeductionGuideName:
+    return false;
+  }
+  llvm_unreachable("Unknown DeclarationName::NameKind");
+}
+
+static_assert(sizeof(DeclRefExpr) == sizeof(Expr) + sizeof(ValueDecl *),
+              "DeclRefExpr should not store DeclarationNameLoc inline");
+
 DeclRefExpr::DeclRefExpr(const ASTContext &Ctx, ValueDecl *D,
                          bool RefersToEnclosingVariableOrCapture, QualType T,
                          ExprValueKind VK, SourceLocation L,
                          const DeclarationNameLoc &LocInfo,
                          NonOdrUseReason NOUR)
-    : Expr(DeclRefExprClass, T, VK, OK_Ordinary), D(D), DNLoc(LocInfo) {
+    : Expr(DeclRefExprClass, T, VK, OK_Ordinary), D(D) {
+  assert(!needsTrailingDNLoc(D->getDeclName(), LocInfo) &&
+         "Use DeclRefExpr::Create for non-empty DeclarationNameLoc");
   DeclRefExprBits.HasQualifier = false;
   DeclRefExprBits.HasTemplateKWAndArgsInfo = false;
   DeclRefExprBits.HasFoundDecl = false;
+  DeclRefExprBits.HasDNLoc = false;
   DeclRefExprBits.HadMultipleCandidates = false;
   DeclRefExprBits.RefersToEnclosingVariableOrCapture =
       RefersToEnclosingVariableOrCapture;
@@ -460,25 +489,32 @@ DeclRefExpr::DeclRefExpr(const ASTContext &Ctx,
                          NestedNameSpecifierLoc QualifierLoc,
                          SourceLocation TemplateKWLoc, ValueDecl *D,
                          bool RefersToEnclosingVariableOrCapture,
-                         const DeclarationNameInfo &NameInfo, NamedDecl *FoundD,
+                         const DeclarationNameInfo &NameInfo, bool HasDNLoc,
+                         NamedDecl *FoundD,
                          const TemplateArgumentListInfo *TemplateArgs,
                          QualType T, ExprValueKind VK, NonOdrUseReason NOUR)
-    : Expr(DeclRefExprClass, T, VK, OK_Ordinary), D(D),
-      DNLoc(NameInfo.getInfo()) {
+    : Expr(DeclRefExprClass, T, VK, OK_Ordinary), D(D) {
   DeclRefExprBits.Loc = NameInfo.getLoc();
   DeclRefExprBits.HasQualifier = QualifierLoc ? 1 : 0;
-  if (QualifierLoc)
-    new (getTrailingObjects<NestedNameSpecifierLoc>())
-        NestedNameSpecifierLoc(QualifierLoc);
   DeclRefExprBits.HasFoundDecl = FoundD ? 1 : 0;
-  if (FoundD)
-    *getTrailingObjects<NamedDecl *>() = FoundD;
-  DeclRefExprBits.HasTemplateKWAndArgsInfo
-    = (TemplateArgs || TemplateKWLoc.isValid()) ? 1 : 0;
+  DeclRefExprBits.HasDNLoc = HasDNLoc ? 1 : 0;
+  DeclRefExprBits.HasTemplateKWAndArgsInfo =
+      (TemplateArgs || TemplateKWLoc.isValid()) ? 1 : 0;
   DeclRefExprBits.RefersToEnclosingVariableOrCapture =
       RefersToEnclosingVariableOrCapture;
   DeclRefExprBits.CapturedByCopyInLambdaWithExplicitObjectParameter = false;
   DeclRefExprBits.NonOdrUseReason = NOUR;
+  DeclRefExprBits.IsImmediateEscalating = false;
+  DeclRefExprBits.HadMultipleCandidates = 0;
+
+  if (QualifierLoc)
+    new (getTrailingObjects<NestedNameSpecifierLoc>())
+        NestedNameSpecifierLoc(QualifierLoc);
+  if (FoundD)
+    *getTrailingObjects<NamedDecl *>() = FoundD;
+  if (HasDNLoc)
+    new (getTrailingObjects<DeclarationNameLoc>())
+        DeclarationNameLoc(NameInfo.getInfo());
   if (TemplateArgs) {
     getTrailingObjects<ASTTemplateKWAndArgsInfo>()->initializeFrom(
         TemplateKWLoc, *TemplateArgs,
@@ -494,8 +530,6 @@ DeclRefExpr::DeclRefExpr(const ASTContext &Ctx,
     getTrailingObjects<ASTTemplateKWAndArgsInfo>()->initializeFrom(
         TemplateKWLoc);
   }
-  DeclRefExprBits.IsImmediateEscalating = false;
-  DeclRefExprBits.HadMultipleCandidates = 0;
   setDependence(computeDependence(this, Ctx));
 }
 
@@ -507,10 +541,11 @@ DeclRefExpr *DeclRefExpr::Create(const ASTContext &Context,
                                  ExprValueKind VK, NamedDecl *FoundD,
                                  const TemplateArgumentListInfo *TemplateArgs,
                                  NonOdrUseReason NOUR) {
-  return Create(Context, QualifierLoc, TemplateKWLoc, D,
-                RefersToEnclosingVariableOrCapture,
-                DeclarationNameInfo(D->getDeclName(), NameLoc),
-                T, VK, FoundD, TemplateArgs, NOUR);
+  return Create(
+      Context, QualifierLoc, TemplateKWLoc, D,
+      RefersToEnclosingVariableOrCapture,
+      DeclarationNameInfo(D->getDeclName(), NameLoc, DeclarationNameLoc()), T,
+      VK, FoundD, TemplateArgs, NOUR);
 }
 
 DeclRefExpr *DeclRefExpr::Create(const ASTContext &Context,
@@ -522,35 +557,36 @@ DeclRefExpr *DeclRefExpr::Create(const ASTContext &Context,
                                  NamedDecl *FoundD,
                                  const TemplateArgumentListInfo *TemplateArgs,
                                  NonOdrUseReason NOUR) {
-  // Filter out cases where the found Decl is the same as the value refenenced.
+  // Filter out cases where the found Decl is the same as the value referenced.
   if (D == FoundD)
     FoundD = nullptr;
 
+  bool HasDNLoc = needsTrailingDNLoc(D->getDeclName(), NameInfo.getInfo());
   bool HasTemplateKWAndArgsInfo = TemplateArgs || TemplateKWLoc.isValid();
   std::size_t Size =
-      totalSizeToAlloc<NestedNameSpecifierLoc, NamedDecl *,
+      totalSizeToAlloc<NestedNameSpecifierLoc, NamedDecl *, DeclarationNameLoc,
                        ASTTemplateKWAndArgsInfo, TemplateArgumentLoc>(
-          QualifierLoc ? 1 : 0, FoundD ? 1 : 0,
+          QualifierLoc ? 1 : 0, FoundD ? 1 : 0, HasDNLoc ? 1 : 0,
           HasTemplateKWAndArgsInfo ? 1 : 0,
           TemplateArgs ? TemplateArgs->size() : 0);
 
   void *Mem = Context.Allocate(Size, alignof(DeclRefExpr));
   return new (Mem) DeclRefExpr(Context, QualifierLoc, TemplateKWLoc, D,
                                RefersToEnclosingVariableOrCapture, NameInfo,
-                               FoundD, TemplateArgs, T, VK, NOUR);
+                               HasDNLoc, FoundD, TemplateArgs, T, VK, NOUR);
 }
 
 DeclRefExpr *DeclRefExpr::CreateEmpty(const ASTContext &Context,
-                                      bool HasQualifier,
-                                      bool HasFoundDecl,
+                                      bool HasQualifier, bool HasFoundDecl,
+                                      bool HasDNLoc,
                                       bool HasTemplateKWAndArgsInfo,
                                       unsigned NumTemplateArgs) {
   assert(NumTemplateArgs == 0 || HasTemplateKWAndArgsInfo);
   std::size_t Size =
-      totalSizeToAlloc<NestedNameSpecifierLoc, NamedDecl *,
+      totalSizeToAlloc<NestedNameSpecifierLoc, NamedDecl *, DeclarationNameLoc,
                        ASTTemplateKWAndArgsInfo, TemplateArgumentLoc>(
-          HasQualifier ? 1 : 0, HasFoundDecl ? 1 : 0, HasTemplateKWAndArgsInfo,
-          NumTemplateArgs);
+          HasQualifier ? 1 : 0, HasFoundDecl ? 1 : 0, HasDNLoc ? 1 : 0,
+          HasTemplateKWAndArgsInfo, NumTemplateArgs);
   void *Mem = Context.Allocate(Size, alignof(DeclRefExpr));
   return new (Mem) DeclRefExpr(EmptyShell());
 }
@@ -560,12 +596,6 @@ void DeclRefExpr::setDecl(ValueDecl *NewD) {
   if (getType()->isUndeducedType())
     setType(NewD->getType());
   setDependence(computeDependence(this, NewD->getASTContext()));
-}
-
-SourceLocation DeclRefExpr::getEndLoc() const {
-  if (hasExplicitTemplateArgs())
-    return getRAngleLoc();
-  return getNameInfo().getEndLoc();
 }
 
 SYCLUniqueStableNameExpr::SYCLUniqueStableNameExpr(SourceLocation OpLoc,

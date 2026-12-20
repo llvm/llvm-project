@@ -440,6 +440,8 @@ protected:
     LLVM_PREFERRED_TYPE(bool)
     unsigned HasFoundDecl : 1;
     LLVM_PREFERRED_TYPE(bool)
+    unsigned HasDNLoc : 1;
+    LLVM_PREFERRED_TYPE(bool)
     unsigned HadMultipleCandidates : 1;
     LLVM_PREFERRED_TYPE(bool)
     unsigned RefersToEnclosingVariableOrCapture : 1;

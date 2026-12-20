@@ -1302,6 +1302,10 @@ public:
 ///       Specifies when this declaration reference expression has a record of
 ///       a NamedDecl (different from the referenced ValueDecl) which was found
 ///       during name lookup and/or overload resolution.
+///   DeclRefExprBits.HasDNLoc:
+///       Specifies when this declaration reference expression has non-empty
+///       DeclarationNameLoc information (for constructors, destructors,
+///       conversion functions, operators, or literal operators).
 ///   DeclRefExprBits.HasTemplateKWAndArgsInfo:
 ///       Specifies when this declaration reference expression has an explicit
 ///       C++ template keyword and/or template argument list.
@@ -1310,9 +1314,9 @@ public:
 ///       refers to an enclosed local or a captured variable.
 class DeclRefExpr final
     : public Expr,
-      private llvm::TrailingObjects<DeclRefExpr, NestedNameSpecifierLoc,
-                                    NamedDecl *, ASTTemplateKWAndArgsInfo,
-                                    TemplateArgumentLoc> {
+      private llvm::TrailingObjects<
+          DeclRefExpr, NestedNameSpecifierLoc, NamedDecl *, DeclarationNameLoc,
+          ASTTemplateKWAndArgsInfo, TemplateArgumentLoc> {
   friend class ASTStmtReader;
   friend class ASTStmtWriter;
   friend TrailingObjects;
@@ -1320,16 +1324,16 @@ class DeclRefExpr final
   /// The declaration that we are referencing.
   ValueDecl *D;
 
-  /// Provides source/type location info for the declaration name
-  /// embedded in D.
-  DeclarationNameLoc DNLoc;
-
   size_t numTrailingObjects(OverloadToken<NestedNameSpecifierLoc>) const {
     return hasQualifier();
   }
 
   size_t numTrailingObjects(OverloadToken<NamedDecl *>) const {
     return hasFoundDecl();
+  }
+
+  size_t numTrailingObjects(OverloadToken<DeclarationNameLoc>) const {
+    return hasDNLoc();
   }
 
   size_t numTrailingObjects(OverloadToken<ASTTemplateKWAndArgsInfo>) const {
@@ -1340,12 +1344,21 @@ class DeclRefExpr final
   /// this DRE.
   bool hasFoundDecl() const { return DeclRefExprBits.HasFoundDecl; }
 
+  /// Test whether there is a non-empty DeclarationNameLoc attached to the end
+  /// of this DRE.
+  bool hasDNLoc() const { return DeclRefExprBits.HasDNLoc; }
+
+  DeclarationNameLoc getDNLoc() const {
+    return hasDNLoc() ? *getTrailingObjects<DeclarationNameLoc>()
+                      : DeclarationNameLoc();
+  }
+
   DeclRefExpr(const ASTContext &Ctx, NestedNameSpecifierLoc QualifierLoc,
               SourceLocation TemplateKWLoc, ValueDecl *D,
               bool RefersToEnclosingVariableOrCapture,
-              const DeclarationNameInfo &NameInfo, NamedDecl *FoundD,
-              const TemplateArgumentListInfo *TemplateArgs, QualType T,
-              ExprValueKind VK, NonOdrUseReason NOUR);
+              const DeclarationNameInfo &NameInfo, bool HasDNLoc,
+              NamedDecl *FoundD, const TemplateArgumentListInfo *TemplateArgs,
+              QualType T, ExprValueKind VK, NonOdrUseReason NOUR);
 
   /// Construct an empty declaration reference expression.
   explicit DeclRefExpr(EmptyShell Empty) : Expr(DeclRefExprClass, Empty) {}
@@ -1376,7 +1389,7 @@ public:
 
   /// Construct an empty declaration reference expression.
   static DeclRefExpr *CreateEmpty(const ASTContext &Context, bool HasQualifier,
-                                  bool HasFoundDecl,
+                                  bool HasFoundDecl, bool HasDNLoc,
                                   bool HasTemplateKWAndArgsInfo,
                                   unsigned NumTemplateArgs);
 
@@ -1385,7 +1398,8 @@ public:
   void setDecl(ValueDecl *NewD);
 
   DeclarationNameInfo getNameInfo() const {
-    return DeclarationNameInfo(getDecl()->getDeclName(), getLocation(), DNLoc);
+    return DeclarationNameInfo(getDecl()->getDeclName(), getLocation(),
+                               getDNLoc());
   }
 
   SourceLocation getLocation() const { return DeclRefExprBits.Loc; }
@@ -1397,7 +1411,13 @@ public:
     return DeclRefExprBits.Loc;
   }
 
-  SourceLocation getEndLoc() const LLVM_READONLY;
+  SourceLocation getEndLoc() const LLVM_READONLY {
+    if (hasExplicitTemplateArgs())
+      return getRAngleLoc();
+    if (!hasDNLoc())
+      return getLocation();
+    return getNameInfo().getEndLoc();
+  }
 
   /// Determine whether this declaration reference was preceded by a
   /// C++ nested-name-specifier, e.g., \c N::foo.
