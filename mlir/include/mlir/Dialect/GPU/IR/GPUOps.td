@@ -1647,7 +1647,9 @@ def GPU_GPUModuleOp : GPU_Op<"module", [
     void setTargets(ArrayRef<TargetAttrInterface> targets);
   }];
 
-  let hasVerifier = 1;
+  // Verify the targets after the nested ops: a target check may query their
+  // attributes, which are only valid once the ops themselves are verified.
+  let hasRegionVerifier = 1;
 }
 
 def GPU_BinaryOp
