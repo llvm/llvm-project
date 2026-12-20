@@ -228,7 +228,7 @@ SarifDocumentWriter::createPhysicalLocation(const CharSourceRange &R) {
     uint32_t Idx = static_cast<uint32_t>(CurrentArtifacts.size());
     const auto Location = SarifArtifactLocation::create(FileURI).setIndex(Idx);
 
-    // TODO: clang-tidy doesn't set the main file in its SourceManager, 
+    // TODO: clang-tidy doesn't set the main file in its SourceManager,
     //       because it can be requested to analyze multiple source files.
     //       See #254559.
     const char *Role = SourceMgr.getMainFileID().isValid() &&
@@ -236,9 +236,9 @@ SarifDocumentWriter::createPhysicalLocation(const CharSourceRange &R) {
                            ? "analysisTarget"
                            : "resultFile";
     const auto Artifact = SarifArtifact::create(Location)
-                                        .setRoles({Role})
-                                        .setLength(FE->getSize())
-                                        .setMimeType("text/plain");
+                              .setRoles({Role})
+                              .setLength(FE->getSize())
+                              .setMimeType("text/plain");
     auto StatusIter = CurrentArtifacts.insert({FileURI, Artifact});
     // If inserted, ensure the original iterator points to the newly inserted
     // element, so it can be used downstream.
