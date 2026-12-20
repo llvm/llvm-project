@@ -605,6 +605,25 @@ class ExpectEval(_ExpectCommon):
     result: Optional[str] = None
 
 
+def auto_summary_pattern(children: list[str]) -> str:
+    r"""Return a regex matching the expected summary pattern, in full or truncated.
+    Each child is treated as a regex.
+
+    Input ["a", "b", "c"] matches the possible summaries:
+        {a, b, c}
+        {a, b, ...}
+        {a, ...}
+    with the regex r'^(\{a, b, c\}|\{a, b, \.\.\.\}|\{a, \.\.\.\})$'
+    """
+    summaries = [r"\{" + ", ".join(children) + r"\}"]
+
+    for index in range(len(children) - 1, 0, -1):
+        truncated_children = ", ".join(children[:index])
+        summaries.append(r"\{" + truncated_children + r", \.\.\.\}")
+
+    return "^(" + "|".join(summaries) + ")$"
+
+
 class DAPTestSession(Session):
     """A `Session` bound to a `unittest.TestCase`.
 

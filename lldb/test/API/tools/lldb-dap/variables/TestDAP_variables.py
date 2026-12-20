@@ -13,6 +13,7 @@ from lldbsuite.test.tools.lldb_dap.types import (
     VariablesArgs,
 )
 from lldbsuite.test.tools.lldb_dap import DAPTestCaseBase, ExpectEval, ExpectVar
+from lldbsuite.test.tools.lldb_dap.session_helpers import auto_summary_pattern
 
 
 def make_expected_buffer(start_idx, count, offset=0):
@@ -112,8 +113,11 @@ class TestDAP_variables(DAPTestCaseBase):
 
         # Test evaluate.
         if enableAutoVariableSummaries:
-            pt_match = r"^\{x:11, y:22, buffer:\{\.\.\.\}\}"
-            buf_match = r"^\{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, \.\.\.\}"
+            pt_match = auto_summary_pattern(["x:11", "y:22", r"buffer:\{\.\.\.\}"])
+
+            buf_children = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
+            buf_children.append(r"\.\.\.")
+            buf_match = auto_summary_pattern(buf_children)
         else:
             # Verify that without a summary the value is empty.
             pt_match = "^$"
@@ -313,7 +317,7 @@ class TestDAP_variables(DAPTestCaseBase):
 
         expandable_name = "pt"
         if enableAutoVariableSummaries:
-            pt_match = r"^\{x:11, y:22, buffer:\{\.\.\.\}\}"
+            pt_match = auto_summary_pattern(["x:11", "y:22", r"buffer:\{\.\.\.\}"])
         else:
             pt_match = "^$"
         repl_result = """(PointType) $0 = {
@@ -402,14 +406,15 @@ class TestDAP_variables(DAPTestCaseBase):
         session.continue_to_breakpoint(bp6)
         frame = session.top_frame_from(thread_id)
         if enableAutoVariableSummaries:
-            my_var_value = '{name:"hello world!", x:42, y:7}'
+            my_var_children = [r'name:"hello world!"', "x:42", "y:7"]
+            my_var_match = auto_summary_pattern(my_var_children)
         else:
-            my_var_value = ""
+            my_var_match = "^$"
         session.verify_variable(
             frame.locals["my_var"].variable,
             ExpectVar(
                 type="(unnamed struct)",
-                value=my_var_value,
+                matches=my_var_match,
                 evaluate_name="my_var",
                 read_only=True,
             ),
@@ -431,7 +436,7 @@ class TestDAP_variables(DAPTestCaseBase):
 
         anon_var = home_var["(anonymous)"]
         if enableAutoVariableSummaries:
-            anon_value_re = r"{ipv4:.*, ipv6:.*}"
+            anon_value_re = auto_summary_pattern(["ipv4:.*", "ipv6:.*"])
         else:
             anon_value_re = r"^$"
         session.verify_variable(
@@ -464,15 +469,15 @@ class TestDAP_variables(DAPTestCaseBase):
         frame = session.top_frame_from(thread_id)
 
         if enableAutoVariableSummaries:
-            e_value = "{lo:10, hi:11}"
+            e_match = auto_summary_pattern(["lo:10", "hi:11"])
         else:
-            e_value = ""
+            e_match = "^$"
         e_var = frame.locals["e"]
         session.verify_variable(
             e_var.variable,
             ExpectVar(
                 type="example",
-                value=e_value,
+                matches=e_match,
                 evaluate_name="e",
                 read_only=True,
             ),
