@@ -76,13 +76,19 @@ add_header_library(
   HDRS
     nearest_integer_operations.h
   DEPENDS
-    .fp_bits
     .fenv_impl
+    .fp_bits
+    .rounding_builtins
     .rounding_mode
     libc.hdr.errno_macros
     libc.hdr.math_macros
     libc.src.__support.CPP.type_traits
     libc.src.__support.common
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+    libc.src.__support.macros.properties.cpu_features
+    libc.src.__support.macros.properties.types
 )
 
 add_header_library(

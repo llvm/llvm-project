@@ -1,9 +1,14 @@
-//===-- Implementation header for roundf16 ----------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Implementation header for roundf16.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_ROUNDF16_H
@@ -13,22 +18,13 @@
 
 #ifdef LIBC_TYPES_HAS_FLOAT16
 
-#include "src/__support/FPUtil/cast.h"
 #include "src/__support/FPUtil/nearest_integer_operations.h"
 #include "src/__support/macros/config.h"
-#include "src/__support/macros/properties/cpu_features.h"
 
 namespace LIBC_NAMESPACE_DECL {
 namespace math {
 
-LIBC_INLINE LIBC_CONSTEXPR float16 roundf16(float16 x) {
-#if defined(__LIBC_USE_BUILTIN_ROUND) &&                                       \
-    defined(LIBC_TARGET_CPU_HAS_FLOAT16_CVT) && !defined(LIBC_USE_CONSTEXPR)
-  return fputil::cast<float16>(__builtin_roundf(x));
-#else
-  return fputil::round(x);
-#endif
-}
+LIBC_INLINE constexpr float16 roundf16(float16 x) { return fputil::round(x); }
 
 } // namespace math
 } // namespace LIBC_NAMESPACE_DECL
