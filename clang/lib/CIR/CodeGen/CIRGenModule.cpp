@@ -68,6 +68,7 @@ static CIRGenCXXABI *createCXXABI(CIRGenModule &cgm) {
   case TargetCXXABI::iOS:
   case TargetCXXABI::WatchOS:
   case TargetCXXABI::Fuchsia:
+  case TargetCXXABI::GenericMIPS:
     // CreateCIRGenItaniumCXXABI switches also based on the CXXABIKind to get
     // the correct ABI type, which will be a sub-class of CIRGenCXXABI (or more
     // correctly, CIRGenItaniuMCXXABI).
@@ -75,7 +76,6 @@ static CIRGenCXXABI *createCXXABI(CIRGenModule &cgm) {
   case TargetCXXABI::Microsoft:
     return CreateCIRGenMicrosoftCXXABI(cgm);
 
-  case TargetCXXABI::GenericMIPS:
   case TargetCXXABI::WebAssembly:
   case TargetCXXABI::XL:
     cgm.errorNYI("createCXXABI: C++ ABI kind");
@@ -3305,7 +3305,10 @@ static bool shouldAssumeDSOLocal(const CIRGenModule &cgm,
     // (and this actually happens in the public interface of libstdc++), so
     // such variables can't be marked as DSO local. (Native TLS variables
     // can't be dllimported at all, though.)
-    cgm.errorNYI("shouldAssumeDSOLocal: MinGW");
+    if (auto globalOp = dyn_cast<cir::GlobalOp>(gv.getOperation());
+        globalOp && gv.isDeclarationForLinker() && !globalOp.getAliasee() &&
+        (!globalOp.getTlsModel() || cgOpts.EmulatedTLS) && cgOpts.AutoImport)
+      return false;
   }
 
   // On COFF, don't mark 'extern_weak' symbols as DSO local. If these symbols
@@ -3360,11 +3363,9 @@ static bool shouldAssumeDSOLocal(const CIRGenModule &cgm,
     // executable, a copy relocation will be needed at link time. dso_local is
     // excluded for thread-local variables because they generally don't support
     // copy relocations.
-    if (auto globalOp = dyn_cast<cir::GlobalOp>(gv.getOperation())) {
-      // Assume variables are not thread-local until that support is added.
-      assert(!cir::MissingFeatures::opGlobalThreadLocal());
-      return true;
-    }
+    if (auto globalOp = dyn_cast<cir::GlobalOp>(gv.getOperation()))
+      if (!globalOp.getTlsModel())
+        return true;
 
     // -fno-pic sets dso_local on a function declaration to allow direct
     // accesses when taking its address (similar to a data symbol). If the
@@ -4327,6 +4328,11 @@ void CIRGenModule::release() {
     getModule()->setAttr(
         cir::CIRDialect::getModuleFramePointerAttrName(),
         cir::FramePointerKindAttr::get(&getMLIRContext(), *kind));
+
+  if (codeGenOpts.WholeProgramVTables)
+    getModule()->setAttr(
+        cir::CIRDialect::getVirtualFunctionElimAttrName(),
+        builder.getBoolAttr(codeGenOpts.VirtualFunctionElimination));
 
   // Lowered to the "Code Model" and "Large Data Threshold" module flags, which
   // classic codegen sets with setCodeModel and setLargeDataThreshold.

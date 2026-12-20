@@ -336,7 +336,27 @@ bool InlineAsmLowering::lowerInlineAsm(
 
     switch (OpInfo.Type) {
     case InlineAsm::isOutput:
+      // An address constraint (e.g. "p") passes an address to the asm, which
+      // only an input has.
+      if (OpInfo.ConstraintType == TargetLowering::C_Address) {
+        emitInlineAsmError(MIRBuilder, Call,
+                           "cannot handle address constraint '" +
+                               Twine(OpInfo.ConstraintCode) + "' for an output",
+                           GetOrCreateVRegs(Call));
+        return true;
+      }
+
       if (OpInfo.ConstraintType == TargetLowering::C_Memory) {
+        // A direct output is the call's result, with no address to write to.
+        if (!OpInfo.isIndirect) {
+          emitInlineAsmError(MIRBuilder, Call,
+                             "cannot handle direct memory outputs for "
+                             "constraint '" +
+                                 Twine(OpInfo.ConstraintCode) + "'",
+                             GetOrCreateVRegs(Call));
+          return true;
+        }
+
         const InlineAsm::ConstraintCode ConstraintID =
             TLI->getInlineAsmMemConstraint(OpInfo.ConstraintCode);
         assert(ConstraintID != InlineAsm::ConstraintCode::Unknown &&
@@ -579,6 +599,15 @@ bool InlineAsmLowering::lowerInlineAsm(
     }
 
     case InlineAsm::isClobber: {
+      // A clobber picks an address constraint if one of its alternatives is
+      // "p" (e.g. "~{cc}p"), but there's no address to pass to the asm.
+      if (OpInfo.ConstraintType == TargetLowering::C_Address) {
+        emitInlineAsmError(MIRBuilder, Call,
+                           "cannot handle address constraint '" +
+                               Twine(OpInfo.ConstraintCode) + "' for a clobber",
+                           GetOrCreateVRegs(Call));
+        return true;
+      }
 
       const unsigned NumRegs = OpInfo.Regs.size();
       if (NumRegs > 0) {

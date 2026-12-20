@@ -27,12 +27,14 @@ entry:
 ; CHECK-LABEL: f.1:
 ; CHECK: [[REG9:(r[0-9]+)]] = and([[REG9]],##16843009)
 ; CHECK: [[REG10:(r[0-9]+)]] = and([[REG10]],##16843009)
-; CHECK-64: [[REG3:(q[0-9]+)]] = vand(v0,r{{[0-9]+}})
-; CHECK-64: [[REG4:(v[0-9]+)]] = vand([[REG3]],r{{[0-9]+}})
-; CHECK-64: r{{[0-9]+}} = vextract([[REG4]],r{{[0-9]+}})
-; CHECK-128: [[REG6:(q[0-9]+)]] = vand(v0,r{{[0-9]+}})
-; CHECK-128: [[REG7:(v[0-9]+)]] = vand([[REG6]],r{{[0-9]+}})
-; CHECK-128: r{{[0-9]+}} = vextract([[REG7]],r{{[0-9]+}})
+; CHECK-64: [[REG3:(v[0-9]+)]].h = vasl(v0.h,r{{[0-9]+}})
+; CHECK-64: [[REG4:(q[0-9]+)]] = vcmp.gt([[REG3]].uh,v{{[0-9]+}}.uh)
+; CHECK-64: [[REG5:(v[0-9]+)]] = vand([[REG4]],r{{[0-9]+}})
+; CHECK-64: r{{[0-9]+}} = vextract([[REG5]],r{{[0-9]+}})
+; CHECK-128: [[REG6:(v[0-9]+)]].w = vasl(v0.w,r{{[0-9]+}})
+; CHECK-128: [[REG7:(q[0-9]+)]] = vcmp.gt([[REG6]].uw,v{{[0-9]+}}.uw)
+; CHECK-128: [[REG8:(v[0-9]+)]] = vand([[REG7]],r{{[0-9]+}})
+; CHECK-128: r{{[0-9]+}} = vextract([[REG8]],r{{[0-9]+}})
 
 define i32 @f.1(<32 x i1> %vec) {
   %element = extractelement <32 x i1> %vec, i32 6

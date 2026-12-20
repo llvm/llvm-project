@@ -38,42 +38,48 @@ public:
     }
     EXPECT_MATH_ERRNO(0);
 
-    EXPECT_FP_EQ_ALL_ROUNDING(aNaN, func(aNaN));
+    EXPECT_FP_EQ_WITH_EXCEPTION_ALL_ROUNDING(aNaN, func(aNaN), 0);
     EXPECT_MATH_ERRNO(0);
 
-    EXPECT_FP_EQ_ALL_ROUNDING(1.0, func(inf));
+    EXPECT_FP_EQ_WITH_EXCEPTION_ALL_ROUNDING(1.0, func(inf), 0);
     EXPECT_MATH_ERRNO(0);
 
-    EXPECT_FP_EQ_ALL_ROUNDING(-1.0, func(neg_inf));
+    EXPECT_FP_EQ_WITH_EXCEPTION_ALL_ROUNDING(-1.0, func(neg_inf), 0);
     EXPECT_MATH_ERRNO(0);
 
-    EXPECT_FP_EQ_ALL_ROUNDING(0.0, func(0.0));
+    EXPECT_FP_EQ_WITH_EXCEPTION_ALL_ROUNDING(0.0, func(0.0), 0);
     EXPECT_MATH_ERRNO(0);
 
-    EXPECT_FP_EQ_ALL_ROUNDING(-0.0, func(-0.0));
+    EXPECT_FP_EQ_WITH_EXCEPTION_ALL_ROUNDING(-0.0, func(-0.0), 0);
     EXPECT_MATH_ERRNO(0);
   }
 
   void test_saturation(double (*func)(double)) {
-    // x = 0x1.fffffffffffffp+1023 (max_normal)
-    EXPECT_FP_EQ_ALL_ROUNDING(
-        1.0, 1.0, 0x1.fffffffffffffp-1, 0x1.fffffffffffffp-1,
-        func(FPBits(uint64_t(0x7fef'ffff'ffff'ffff)).get_val()));
-    EXPECT_MATH_ERRNO(0);
+    [[maybe_unused]] constexpr double ONE_MINUS_HALF_ULP = 0x1.fffffffffffffp-1;
+    const double pos_inputs[2] = {
+        // x = 0x1.fffffffffffffp+1023 (max_normal)
+        FPBits(uint64_t(0x7fef'ffff'ffff'ffff)).get_val(),
+        // x = 0x1.30fc1931f09cap+4 (smallest positive input that saturates to
+        // 1.0 in FE_TONEAREST)
+        FPBits(uint64_t(0x4033'0fc1'931f'09ca)).get_val(),
+    };
+    for (double x : pos_inputs) {
+      EXPECT_FP_EQ_WITH_EXCEPTION_ROUNDING_NEAREST(1.0, func(x), FE_INEXACT);
+      EXPECT_FP_EQ_WITH_EXCEPTION_ROUNDING_UPWARD(1.0, func(x), FE_INEXACT);
+      EXPECT_FP_EQ_WITH_EXCEPTION_ROUNDING_DOWNWARD(ONE_MINUS_HALF_ULP, func(x),
+                                                    FE_INEXACT);
+      EXPECT_FP_EQ_WITH_EXCEPTION_ROUNDING_TOWARD_ZERO(ONE_MINUS_HALF_ULP,
+                                                       func(x), FE_INEXACT);
+      EXPECT_MATH_ERRNO(0);
 
-    // x = 0x1.30fc1931f09cap+4 (smallest positive input that saturates to 1.0
-    // in FE_TONEAREST)
-    EXPECT_FP_EQ_ALL_ROUNDING(
-        1.0, 1.0, 0x1.fffffffffffffp-1, 0x1.fffffffffffffp-1,
-        func(FPBits(uint64_t(0x4033'0fc1'931f'09ca)).get_val()));
-    EXPECT_MATH_ERRNO(0);
-
-    // x = -0x1.30fc1931f09cap+4 (largest negative input that saturates to -1.0
-    // in FE_TONEAREST)
-    EXPECT_FP_EQ_ALL_ROUNDING(
-        -1.0, -0x1.fffffffffffffp-1, -1.0, -0x1.fffffffffffffp-1,
-        func(FPBits(uint64_t(0xc033'0fc1'931f'09ca)).get_val()));
-    EXPECT_MATH_ERRNO(0);
+      EXPECT_FP_EQ_WITH_EXCEPTION_ROUNDING_NEAREST(-1.0, func(-x), FE_INEXACT);
+      EXPECT_FP_EQ_WITH_EXCEPTION_ROUNDING_UPWARD(-ONE_MINUS_HALF_ULP, func(-x),
+                                                  FE_INEXACT);
+      EXPECT_FP_EQ_WITH_EXCEPTION_ROUNDING_DOWNWARD(-1.0, func(-x), FE_INEXACT);
+      EXPECT_FP_EQ_WITH_EXCEPTION_ROUNDING_TOWARD_ZERO(-ONE_MINUS_HALF_ULP,
+                                                       func(-x), FE_INEXACT);
+      EXPECT_MATH_ERRNO(0);
+    }
   }
 
   void test_underflow(double (*func)(double)) {
