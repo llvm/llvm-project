@@ -85,8 +85,11 @@ add_fp_unittest(
   DEPENDS
     libc.src.__support.FPUtil.double_double
     libc.src.__support.FPUtil.dyadic_float
+    libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.multiply_add
     libc.src.__support.frac128
+    libc.src.__support.macros.properties.types
+    libc.src.__support.sign
 )
 
 add_fp_unittest(

@@ -359,17 +359,8 @@ LIBC_INLINE LIBC_CONSTEXPR_DEFAULT T set_underflow(Sign sign = Sign::POS) {
 
 namespace internal {
 
-template <typename T> LIBC_INLINE_VAR constexpr bool HAS_FMA = false;
 template <typename T> LIBC_INLINE_VAR constexpr T SMALL_SCALE_UP = T(0);
 template <typename T> LIBC_INLINE_VAR constexpr T SMALL_SCALE_DOWN = T(0);
-
-#ifdef LIBC_TARGET_CPU_HAS_FMA_FLOAT
-template <> LIBC_INLINE_VAR constexpr bool HAS_FMA<float> = true;
-#endif // LIBC_TARGET_CPU_HAS_FMA_FLOAT
-
-#ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
-template <> LIBC_INLINE_VAR constexpr bool HAS_FMA<double> = true;
-#endif // LIBC_TARGET_CPU_HAS_FMA_DOUBLE
 
 // Scale factors 2^(FRACTION_LEN + 3) and 2^-(FRACTION_LEN + 3):
 template <> LIBC_INLINE_VAR constexpr float SMALL_SCALE_UP<float> = 0x1.0p+26f;
@@ -425,8 +416,8 @@ LIBC_INLINE T round_small_add(T x, [[maybe_unused]] Sign s) {
 #else
   T res;
 
-  if constexpr (internal::HAS_FMA<T> && (!UnderflowAfterRounding ||
-                                         TARGET_CPU_UNDERFLOW_AFTER_ROUNDING)) {
+  if constexpr (HAS_FMA<T> && (!UnderflowAfterRounding ||
+                               TARGET_CPU_UNDERFLOW_AFTER_ROUNDING)) {
     // Hardware FMA evaluates x + (-1)^s * x * 2^-(FRACTION_LEN + 3) in one
     // rounding. Skip when requesting after-rounding on before-rounding hardware
     // so FMA does not raise a spurious FE_UNDERFLOW at |x| == min_normal:
@@ -485,9 +476,8 @@ LIBC_INLINE T round_small_add(T x, [[maybe_unused]] Sign s) {
     if (underflow) {
       if constexpr (SetErrno)
         set_errno_if_required(ERANGE);
-      if constexpr (!internal::HAS_FMA<T> ||
-                    (UnderflowAfterRounding !=
-                     TARGET_CPU_UNDERFLOW_AFTER_ROUNDING))
+      if constexpr (!HAS_FMA<T> || (UnderflowAfterRounding !=
+                                    TARGET_CPU_UNDERFLOW_AFTER_ROUNDING))
         raise_underflow_except_if_required<T>();
     }
   }

@@ -1,9 +1,14 @@
-//===-- Implementation header for erff16 ------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Implementation header for erff16.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_ERFF16_H
@@ -19,6 +24,7 @@
 #include "src/__support/FPUtil/multiply_add.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h" // LIBC_UNLIKELY
+#include "src/__support/macros/properties/cpu_features.h"
 
 namespace LIBC_NAMESPACE_DECL {
 
@@ -97,20 +103,20 @@ LIBC_INLINE float16 erff16(float16 x) {
       {0x1.983ceep-1f, -0x1.eacc78p-4f, 0x1.c74418p-7f, -0x1.1756ap-10f,
        0x1.bff366p-15f, -0x1.c56c02p-20f, 0x1.07b492p-25f, -0x1.0d4be8p-32f},
   };
-#ifndef LIBC_TARGET_CPU_HAS_FMA
+#ifndef LIBC_TARGET_CPU_HAS_FMA_FLOAT
   constexpr size_t N_ERFF16_EXCEPTS = 5;
 #else
   constexpr size_t N_ERFF16_EXCEPTS = 4;
-#endif
+#endif // !LIBC_TARGET_CPU_HAS_FMA_FLOAT
 
   constexpr fputil::ExceptValues<float16, N_ERFF16_EXCEPTS> ERFF16_EXCEPTS{{
       {0x1612, 0x16D9, 1, 0, 0},
       {0x165C, 0x172C, 1, 0, 1},
       {0x16F0, 0x17D3, 1, 0, 1},
       {0x3BF2, 0x3AB7, 1, 0, 1},
-#ifndef LIBC_TARGET_CPU_HAS_FMA
+#ifndef LIBC_TARGET_CPU_HAS_FMA_FLOAT
       {0x3FF6, 0x3BF5, 1, 0, 1},
-#endif
+#endif // !LIBC_TARGET_CPU_HAS_FMA_FLOAT
   }};
   using FPBits = typename fputil::FPBits<float16>;
   FPBits xbits(x);

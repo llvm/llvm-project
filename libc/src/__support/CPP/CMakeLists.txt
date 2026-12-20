@@ -322,6 +322,7 @@ add_header_library(
     libc.src.__support.common
     libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.cpu_features
+    libc.src.__support.macros.properties.types
     .bit
     .utility
     .tuple

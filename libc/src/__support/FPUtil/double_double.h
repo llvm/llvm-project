@@ -7,7 +7,7 @@
 //===----------------------------------------------------------------------===//
 ///
 /// \file
-/// Utilities for double-double data type.
+/// Utilities for double-double and float-float arithmetic.
 ///
 //===----------------------------------------------------------------------===//
 
@@ -325,15 +325,16 @@ LIBC_INLINE constexpr NumberPair<T> div(const NumberPair<T> &a,
   r.hi = a.hi * q;
   LIBC_DO_NOT_OPTIMIZE_ROUNDING(r.hi);
 
-#ifdef LIBC_TARGET_CPU_HAS_FMA
-  T e_hi = fputil::sub_multiply(a.hi, b.hi, r.hi);
-  T e_lo = fputil::sub_multiply(a.lo, b.lo, r.hi);
-#else
-  NumberPair<T> b_hi_r_hi = fputil::exact_mult(b.hi, -r.hi);
-  NumberPair<T> b_lo_r_hi = fputil::exact_mult(b.lo, -r.hi);
-  T e_hi = (a.hi + b_hi_r_hi.hi) + b_hi_r_hi.lo;
-  T e_lo = (a.lo + b_lo_r_hi.hi) + b_lo_r_hi.lo;
-#endif // LIBC_TARGET_CPU_HAS_FMA
+  T e_hi, e_lo;
+  if constexpr (TargetCpuHasFma<T>::VALUE) {
+    e_hi = fputil::sub_multiply(a.hi, b.hi, r.hi);
+    e_lo = fputil::sub_multiply(a.lo, b.lo, r.hi);
+  } else {
+    NumberPair<T> b_hi_r_hi = fputil::exact_mult(b.hi, -r.hi);
+    NumberPair<T> b_lo_r_hi = fputil::exact_mult(b.lo, -r.hi);
+    e_hi = (a.hi + b_hi_r_hi.hi) + b_hi_r_hi.lo;
+    e_lo = (a.lo + b_lo_r_hi.hi) + b_lo_r_hi.lo;
+  }
 
   r.lo = q * (e_hi + e_lo);
   return r;

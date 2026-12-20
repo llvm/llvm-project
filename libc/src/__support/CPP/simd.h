@@ -1,16 +1,15 @@
-//===-- Portable SIMD library similar to stdx::simd -------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
-//
-// This file provides a generic interface into fixed-size SIMD instructions
-// using the clang vector type. The API shares some similarities with the
-// stdx::simd proposal, but instead chooses to use vectors as primitive types
-// with several extra helper functions.
-//
+///
+/// \file
+/// Portable SIMD library using Clang vector types, providing a generic
+/// interface to fixed-size SIMD instructions.
+///
 //===----------------------------------------------------------------------===//
 
 #include "hdr/stdint_proxy.h"
@@ -25,6 +24,7 @@
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"
 #include "src/__support/macros/properties/cpu_features.h"
+#include "src/__support/macros/properties/types.h"
 
 #include <stddef.h>
 
@@ -250,6 +250,11 @@ template <typename T, size_t N>
 LIBC_INLINE constexpr static simd<T, N> multiply_add(simd<T, N> x, simd<T, N> y,
                                                      simd<T, N> z) {
 #if __has_builtin(__builtin_elementwise_fma)
+#if defined(LIBC_TYPES_HAS_FLOAT16) && defined(LIBC_TARGET_CPU_HAS_FMA_HALF)
+  if constexpr (cpp::is_same_v<T, float16>)
+    return __builtin_elementwise_fma(x, y, z);
+#endif // LIBC_TYPES_HAS_FLOAT16 && LIBC_TARGET_CPU_HAS_FMA_HALF
+
 #ifdef LIBC_TARGET_CPU_HAS_FMA_FLOAT
   if constexpr (cpp::is_same_v<T, float>)
     return __builtin_elementwise_fma(x, y, z);

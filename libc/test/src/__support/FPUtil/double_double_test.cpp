@@ -21,6 +21,7 @@
 #include "test/UnitTest/Test.h"
 
 using LIBC_NAMESPACE::fputil::DoubleDouble;
+using LIBC_NAMESPACE::fputil::FloatFloat;
 using LIBC_NAMESPACE::fputil::testing::ForceRoundingMode;
 using LIBC_NAMESPACE::fputil::testing::RoundingMode;
 
@@ -110,7 +111,7 @@ TEST_F(LlvmLibcDoubleDoubleTest, MulDdAllRoundingModes) {
       RoundingMode::Upward,
       RoundingMode::Downward,
       RoundingMode::TowardZero,
-#endif
+#endif // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
   };
 
   for (RoundingMode mode : MODES) {
@@ -187,4 +188,77 @@ TEST_F(LlvmLibcDoubleDoubleTest, MulDdAllRoundingModes) {
     double ffast_bound = -fneg_exact * 0x1.0p-33;
     EXPECT_TRUE(ffast_err >= -ffast_bound && ffast_err <= ffast_bound);
   }
+}
+
+TEST_F(LlvmLibcDoubleDoubleTest, DivFloatAndDouble) {
+  constexpr RoundingMode MODES[] = {
+      RoundingMode::Nearest,
+#ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+      RoundingMode::Upward,
+      RoundingMode::Downward,
+      RoundingMode::TowardZero,
+#endif // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+  };
+
+  auto check_div_double = [&](DoubleDouble a, DoubleDouble b,
+                              DoubleDouble expected, double tol) {
+    for (RoundingMode mode : MODES) {
+      ForceRoundingMode r(mode);
+      if (!r.success)
+        continue;
+      LIBC_DO_NOT_OPTIMIZE(a.hi);
+      LIBC_DO_NOT_OPTIMIZE(a.lo);
+      LIBC_DO_NOT_OPTIMIZE(b.hi);
+      LIBC_DO_NOT_OPTIMIZE(b.lo);
+      DoubleDouble q = LIBC_NAMESPACE::fputil::div(a, b);
+      // Compare (q.hi + q.lo) against (expected.hi + expected.lo).
+      double diff_hi = q.hi - expected.hi;
+      double diff_lo = q.lo - expected.lo;
+      double err = diff_hi + diff_lo;
+      if (err < 0.0)
+        err = -err;
+      EXPECT_TRUE(err < tol);
+    }
+  };
+
+  auto check_div_float = [&](FloatFloat a, FloatFloat b, FloatFloat expected,
+                             float tol) {
+    for (RoundingMode mode : MODES) {
+      ForceRoundingMode r(mode);
+      if (!r.success)
+        continue;
+      LIBC_DO_NOT_OPTIMIZE(a.hi);
+      LIBC_DO_NOT_OPTIMIZE(a.lo);
+      LIBC_DO_NOT_OPTIMIZE(b.hi);
+      LIBC_DO_NOT_OPTIMIZE(b.lo);
+      FloatFloat q = LIBC_NAMESPACE::fputil::div(a, b);
+      float diff_hi = q.hi - expected.hi;
+      float diff_lo = q.lo - expected.lo;
+      float err = diff_hi + diff_lo;
+      if (err < 0.0f)
+        err = -err;
+      EXPECT_TRUE(err < tol);
+    }
+  };
+
+  // Full-mantissa inputs with same-sign and opposite-sign low limbs.
+  check_div_double({0x1.1a62633145c07p-53, 0x1.921fb54442d18p+1},
+                   {0x1.4d57ee2b1013ap-53, 0x1.5bf0a8b145769p+1},
+                   {-0x1.023c476cc3361p-56, 0x1.27ddbf6271dbep+0}, 0x1.0p-98);
+  check_div_double({-0x1.23456789abcdep-55, 0x1.fedcba9876543p+0},
+                   {0x1.fedcba9876543p-55, 0x1.123456789abcdp+0},
+                   {-0x1.f942beaee7640p-55, 0x1.dcf230dcf230fp+0}, 0x1.0p-98);
+  check_div_double({-0x1.fffffffffffffp-54, -0x1.fffffffffffffp+0},
+                   {-0x1.0000000000001p-54, 0x1.0000000000001p+0},
+                   {-0x1.bfffffffffffep-104, -0x1.ffffffffffffep+0}, 0x1.0p-98);
+
+  check_div_float({-0x1.777a5cp-24f, 0x1.921fb6p+1f},
+                  {0x1.628afep-24f, 0x1.5bf0a8p+1f},
+                  {-0x1.3b1c56p-25f, 0x1.27ddc0p+0f}, 0x1.0p-40f);
+  check_div_float({-0x1.234568p-26f, 0x1.fedcbap+0f},
+                  {0x1.fedcbap-26f, 0x1.123456p+0f},
+                  {-0x1.bf1c2ep-32f, 0x1.dcf230p+0f}, 0x1.0p-40f);
+  check_div_float({-0x1.fffffep-25f, -0x1.fffffep+0f},
+                  {-0x1.000002p-25f, 0x1.000002p+0f},
+                  {-0x1.bffffcp-46f, -0x1.fffffcp+0f}, 0x1.0p-40f);
 }

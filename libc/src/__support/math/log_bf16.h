@@ -1,9 +1,14 @@
-//===-- Implementation header for log_bf16 ----------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Implementation header for log_bf16.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_LOG_BF16_H
@@ -104,12 +109,12 @@ LIBC_INLINE bfloat16 log_bf16(bfloat16 x) {
     return FPBits::inf().get_val();
   }
 
-#ifndef LIBC_TARGET_CPU_HAS_FMA
+#ifndef LIBC_TARGET_CPU_HAS_FMA_FLOAT
   // log(0.00000000000000171390679426508540927898138761520386)
   //     ~= -34.00000095
   if (LIBC_UNLIKELY(x_u == 0x26F7U))
     return bfloat16(-34.0000009);
-#endif // LIBC_TARGET_CPU_HAS_FMA
+#endif // !LIBC_TARGET_CPU_HAS_FMA_FLOAT
 
   int e = -FPBits::EXP_BIAS;
 
