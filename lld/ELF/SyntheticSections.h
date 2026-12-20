@@ -466,11 +466,10 @@ private:
   std::vector<std::pair<int32_t, uint64_t>> computeContents();
 };
 
-class RelocationBaseSection : public SyntheticSection {
+class RelocationSection : public SyntheticSection {
 public:
-  RelocationBaseSection(Ctx &, StringRef name, uint32_t type,
-                        int32_t dynamicTag, int32_t sizeDynamicTag,
-                        bool combreloc, unsigned concurrency);
+  RelocationSection(Ctx &, StringRef name, bool combreloc,
+                    unsigned concurrency);
   /// Add a dynamic relocation without writing an addend to the output section.
   /// This overload can be used if the addends are written directly instead of
   /// using relocations on the input section (e.g. MipsGotSection::writeTo()).
@@ -531,13 +530,15 @@ public:
   }
   size_t getRelativeRelocCount() const { return numRelativeRelocs; }
   void finalizeContents() override;
+  void writeTo(uint8_t *buf) override;
 
   int32_t dynamicTag, sizeDynamicTag;
   SmallVector<DynamicReloc, 0> relocs, relativeRelocs;
 
-protected:
+private:
   void mergeRels();
   void computeRels();
+  template <class ELFT> void writeToImpl(uint8_t *buf);
   // Used when parallel relocation scanning adds relocations. The elements
   // will be classified into relativeRelocs or relocs by mergeRels().
   SmallVector<SmallVector<DynamicReloc, 0>, 0> relocsVec;
@@ -546,17 +547,7 @@ protected:
   bool combreloc;
 };
 
-class RelocationSection final : public RelocationBaseSection {
-public:
-  RelocationSection(Ctx &, StringRef name, bool combreloc,
-                    unsigned concurrency);
-  void writeTo(uint8_t *buf) override;
-
-private:
-  template <class ELFT> void writeToImpl(uint8_t *buf);
-};
-
-class AndroidPackedRelocationSection final : public RelocationBaseSection {
+class AndroidPackedRelocationSection final : public RelocationSection {
 public:
   AndroidPackedRelocationSection(Ctx &, StringRef name, unsigned concurrency);
 
