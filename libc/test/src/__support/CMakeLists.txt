@@ -237,9 +237,10 @@ add_libc_test(
   SRCS
     float_to_string_test.cpp
   COMPILE_OPTIONS
-    -DLIBC_COPT_FLOAT_TO_STR_USE_MEGA_LONG_DOUBLE_TABLE
+    -DLIBC_COPT_FLOAT_TO_STR_NO_SPECIALIZE_LD
   DEPENDS
     libc.src.__support.float_to_string
+    libc.src.__support.macros.properties.types
 )
 
 add_libc_test(
