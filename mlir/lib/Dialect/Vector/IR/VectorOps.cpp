@@ -1916,7 +1916,7 @@ static Value foldExtractFromBroadcast(ExtractOp extractOp) {
 static Value foldExtractFromShuffle(ExtractOp extractOp) {
   // Dynamic positions are not folded as the resulting code would be more
   // complex than the input code.
-  if (extractOp.hasDynamicPosition() || extractOp.getStaticPosition().empty())
+  if (extractOp.hasDynamicPosition())
     return Value();
 
   auto shuffleOp = extractOp.getSource().getDefiningOp<ShuffleOp>();
@@ -1925,28 +1925,13 @@ static Value foldExtractFromShuffle(ExtractOp extractOp) {
 
   auto shuffleMask = shuffleOp.getMask();
   int64_t extractIdx = extractOp.getStaticPosition()[0];
-  if (extractIdx < 0 || extractIdx >= static_cast<int64_t>(shuffleMask.size()))
-    return Value();
-
   int64_t shuffleIdx = shuffleMask[extractIdx];
   if (shuffleIdx == ShuffleOp::kPoisonIndex)
     return Value();
 
-  if (shuffleOp.getV1VectorType().getRank() == 0) {
-    if (shuffleIdx == 0) {
-      extractOp.setOperand(0, shuffleOp.getV1());
-      extractOp.setStaticPosition({});
-      return extractOp.getResult();
-    }
-    if (shuffleIdx == 1) {
-      extractOp.setOperand(0, shuffleOp.getV2());
-      extractOp.setStaticPosition({});
-      return extractOp.getResult();
-    }
-    return Value();
-  }
-
-  int64_t inputVecSize = shuffleOp.getV1VectorType().getDimSize(0);
+  int64_t v1Rank = shuffleOp.getV1VectorType().getRank();
+  int64_t inputVecSize =
+      v1Rank == 0 ? 1 : shuffleOp.getV1VectorType().getDimSize(0);
   SmallVector<int64_t> newPositions =
       llvm::to_vector(extractOp.getStaticPosition());
   if (shuffleIdx < inputVecSize) {
@@ -1956,6 +1941,8 @@ static Value foldExtractFromShuffle(ExtractOp extractOp) {
     extractOp.setOperand(0, shuffleOp.getV2());
     newPositions[0] = shuffleIdx - inputVecSize;
   }
+  if (v1Rank == 0)
+    newPositions.clear();
   extractOp.setStaticPosition(newPositions);
   return extractOp.getResult();
 }
