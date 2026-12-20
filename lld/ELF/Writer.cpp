@@ -1579,8 +1579,9 @@ void Writer::finalizeAddressDependentContent() {
     // during RelocationScanner::processAux, but the target VA for some of
     // them might be wider than 32 bits. We can only know the final VA at this
     // point, so move relocations with large values from .relr.auth.dyn to
-    // .rela.dyn (only when using RELA, since REL cannot represent >32-bit
-    // addends either). See also AArch64::relocate.
+    // .rela.dyn. Only do this when using RELA, since REL cannot represent
+    // >32-bit addends either; leaving them in .relr.auth.dyn lets
+    // AArch64::relocate report the out-of-range error.
     if (ctx.in.relrAuthDyn && ctx.arg.isRela) {
       auto it = llvm::remove_if(
           ctx.in.relrAuthDyn->relocs, [this](const RelativeReloc &elem) {

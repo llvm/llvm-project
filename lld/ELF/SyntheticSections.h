@@ -520,19 +520,7 @@ public:
                 uint64_t offsetInSec, Symbol &sym, int64_t addend, RelExpr expr,
                 RelType addendRelType, unsigned shard = 0) {
     if (isAArch64AuthDynRel(ctx, dynType)) {
-      // Per the AArch64 PAuth ABI (pauthabielf64), bits [63:32] hold the
-      // signing schema and bits [31:0] must be 0 when not holding an implicit
-      // addend (or MemtagABI addend correction). GotSection::writeTo already
-      // zeroes bits [31:0]; for input sections, zero bits [31:0] in RELA
-      // output (even without --apply-dynamic-relocs) and always write the
-      // implicit addend in REL output so non-zero input low bits (e.g. from
-      // SHT_REL inputs) cannot remain in the output.
-      if (ctx.arg.isRela) {
-        if (&sec != ctx.in.got.get())
-          sec.addReloc({R_ADDEND, addendRelType, offsetInSec, 0, &sym});
-      } else if (expr != R_ADDEND || addend != 0 || &sec != ctx.in.got.get()) {
-        sec.addReloc({expr, addendRelType, offsetInSec, addend, &sym});
-      }
+      addAArch64AuthAddend(sec, offsetInSec, sym, addend, expr, addendRelType);
     } else if (ctx.arg.writeAddends && (expr != R_ADDEND || addend != 0)) {
       // Write the addends to the relocated address if required. We skip
       // it if the written value would be zero.
@@ -560,6 +548,9 @@ public:
   SmallVector<DynamicReloc, 0> relocs, relativeRelocs;
 
 private:
+  void addAArch64AuthAddend(InputSection &sec, uint64_t offsetInSec,
+                            Symbol &sym, int64_t addend, RelExpr expr,
+                            RelType addendRelType) const;
   void mergeRels();
   void computeRels();
   template <class ELFT> void writeToImpl(uint8_t *buf);

@@ -736,6 +736,9 @@ static void addRelativeReloc(Ctx &ctx, InputSection &isec, uint64_t offsetInSec,
   // https://github.com/ARM-software/abi-aa/blob/main/memtagabielf64/memtagabielf64.rst#841extended-semantics-of-r_aarch64_relative
   if (sym.isTagged() &&
       (addend < 0 || static_cast<uint64_t>(addend) >= sym.getSize())) {
+    // Use addReloc directly instead of addRelativeReloc so no static
+    // addend/zeroing relocation is scheduled at offsetInSec before
+    // R_ADDEND_NEG writes the MemtagABI offset to the same slot.
     ctx.in.relaDyn->addReloc<concurrent>(
         {relativeType, &isec, offsetInSec, false, sym, addend, expr}, shard);
     isec.addReloc({R_ADDEND_NEG, type, offsetInSec, addend, &sym});
