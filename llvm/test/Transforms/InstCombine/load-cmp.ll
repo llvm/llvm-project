@@ -1080,6 +1080,21 @@ define i1 @cmp_load_shifted_index_sign_bit_stride_i64(i64 %X) {
   ret i1 %cmp
 }
 
+; Same as @cmp_load_shifted_index_sign_bit_stride, with a constant offset of 4.
+; Even %X reads offset 4 (G16[2] = 69), odd %X reads offset 2^31 + 4, which is
+; out of bounds.
+define i1 @cmp_load_shifted_index_sign_bit_stride_offset(i32 %X) {
+; CHECK-LABEL: @cmp_load_shifted_index_sign_bit_stride_offset(
+; CHECK-NEXT:    ret i1 true
+;
+  %shl = shl i32 %X, 30
+  %gep = getelementptr [10 x i16], ptr @G16, i32 0, i32 %shl
+  %gep2 = getelementptr i8, ptr %gep, i32 4
+  %load = load i16, ptr %gep2
+  %cmp = icmp eq i16 %load, 69
+  ret i1 %cmp
+}
+
 define i1 @cmp_load_multiplied_index_non_const(i32 %X, i32 %fac) {
 ; CHECK-LABEL: @cmp_load_multiplied_index_non_const(
 ; CHECK-NEXT:    [[MUL:%.*]] = mul nuw nsw i32 [[X:%.*]], [[FAC:%.*]]

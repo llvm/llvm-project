@@ -1117,7 +1117,7 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   //   enumeration over ArrayElementCount is valid so long as the stride is
   //   positive.
   // - Without nusw or nuw: `Idx * Stride` is computed modulo 2^N (see
-  //   getIndex), and the masking we may do in buildCanonicalIndex is only
+  //   getIndex), and the masking we may do in `buildCanonicalIndex` is only
   //   exact when the stride is a power of two.
   bool StrideIsValid =
       Expr.Flags.hasNoUnsignedWrap() ||
@@ -1126,48 +1126,22 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   if (!StrideIsValid)
     return std::nullopt;
 
-  /*
-  Positive stride examples:
-  - Offset = -11, stride =  5 ==> index = -3, offset =  4 (RoundingSDiv, round down), or
-                                  index = -2, offset = -1
-  - Offset = -10, stride =  5 ==> index = -2, offset =  0
-  - Offset =  -9, stride =  5 ==> index = -2, offset =  1 (RoundingSDiv, round down), or
-                                  index = -1, offset = -4
+  // We'll treat the stride as unsigned to keep things simple:
+  // - With nuw the arithmetic is unsigned, so it's fine to treat stride as
+  //   unsigned regardless of the value.
+  // - With nusw the stride is non-negative, so both signed and unsigned are the
+  //   same.
+  // - Without flags the arithmetic is modulo 2^N, so e.g. 0b1000_0000 in i8
+  //   is 128 unsigned and -128 signed, and we can pick either.
+  // We do the arithmetic in `int64_t`, so bail out if stride doesn't fit as
+  // unsigned.
+  if (Stride.getActiveBits() > 63)
+    return std::nullopt;
 
-  - Offset =  11, stride =  5 ==> index =  2, offset = 1
-  - Offset =  10, stride =  5 ==> index =  2, offset = 0
-  - Offset =   9, stride =  5 ==> index =  1, offset = 4
-
-  Negative stride examples:
-  - Offset = -11, stride = -5 ==> index =  3, offset = 4, or
-                                  index =  2, offset = -1 (RoundingSDiv, round down)
-  - Offset = -10, stride = -5 ==> index =  2, offset = 0
-  - Offset =  -9, stride = -5 ==> index =  2, offset = 1, or
-                                  index =  1, offset = -4 (RoundingSDiv, round down)
-
-  - Offset =  11, stride = -5 ==> index = -2, offset = 1, or
-                                  index = -3, offset = -4 (RoundingSDiv, round down)
-  - Offset =  10, stride = -5 ==> index = -2, offset = 0
-  - Offset =   9, stride = -5 ==> index = -1, offset = 4, or
-                                  index = -2, offset = -1 (RoundingSDiv, round down)
-
-  With RoundingSDiv rounding down, the offset is negative when stride (divisor)
-  is negative. `srem` gives us the same sign as the original offset (dividend).
-  So when the signs differ we need to adjust the `srem` return value as follows:
-  - Offset = positive, stride = positive ==> no updates
-  - Offset = positive, stride = negative ==> update as `offset += stride`
-  - Offset = negative, stride = positive ==> update as `offset += stride`
-  - Offset = negative, stride = negative ==> no updates
-  */
-
-  APInt StartIdx =
-      APIntOps::RoundingSDiv(Expr.Offset, Stride, APInt::Rounding::DOWN);
-
-  int64_t Offset = Expr.Offset.srem(Stride).getSExtValue();
-
-  if ((Offset > 0 && Stride.isNegative()) ||
-      (Offset < 0 && Stride.isNonNegative()))
-    Offset += Stride.getSExtValue();
+  int64_t StrideZeroExt = Stride.getZExtValue();
+  int64_t ExprOffset = Expr.Offset.getSExtValue();
+  int64_t StartIdx = divideFloorSigned(ExprOffset, StrideZeroExt);
+  int64_t Offset = ExprOffset - (StartIdx * StrideZeroExt);
 
   // Count number of Is satisfying:
   //   0 <= ((StartIdx + I) * Stride) + Offset <= GlobalSize - LoadSize
@@ -1183,29 +1157,17 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   // outs() << "Offset=" << Offset << "\n";
   // outs() << "Stride=" << Stride << "\n";
 
-  // We'll treat the stride as unsigned.
-  // - With nuw the arithmetic is unsigned.
-  // - With nusw the stride is non-negative, so both signed and unsigned are the
-  //   same.
-  // - Without flags the arithmetic is modulo 2^N, so e.g. 0b1000_0000 in i8
-  //   is 128 unsigned and -128 signed, and we can pick either.
-  // Bail out if it doesn't fit in int64_t.
-  if (Stride.getActiveBits() > 63)
-    return std::nullopt;
-
-  int64_t S = Stride.getZExtValue();
-
   int64_t I1 = divideFloorSigned(int64_t(GlobalSize.getFixedValue()) -
                                      int64_t(EltSize.getFixedValue()) - Offset,
-                                 S);
+                                 StrideZeroExt);
 
-  int64_t I2 = divideCeilSigned(-Offset, S);
+  int64_t I2 = divideCeilSigned(-Offset, StrideZeroExt);
 
   // outs() << "I1=" << I1 << "\n";
   // outs() << "I2=" << I2 << "\n";
 
   int64_t ElementCount = std::max<int64_t>(0, I1 - I2 + 1);
-  int64_t EndIdx = StartIdx.getSExtValue() + ElementCount;
+  int64_t EndIdx = StartIdx + ElementCount;
 
   // outs() << "ElementCount=" << ElementCount << "\n";
   // outs() << "EndIdx=" << EndIdx << "\n";
@@ -1224,7 +1186,7 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   // that may be defined.
   Align OffsetAlign = std::min(LI->getAlign(), GV->getPointerAlignment(DL));
 
-  return ConstGlobalLoad(DL, Expr, StartIdx.getSExtValue(), EndIdx, GV, EltTy,
+  return ConstGlobalLoad(DL, Expr, StartIdx, EndIdx, GV, EltTy,
                          OffsetAlign);
 }
 
