@@ -1605,6 +1605,84 @@ bool MemCpyOptPass::performMemCpyToMemSetOptzn(MemCpyInst *MemCpy,
   return true;
 }
 
+/// Reuse the hidden copy of a byval argument for a local copy passed to a
+/// call. Unlike a source alloca, the byval slot cannot grow or be realigned.
+bool MemCpyOptPass::performByValStackMove(Argument &Src) {
+  if (!Src.hasOneUse() || Src.hasAttribute(Attribute::Initializes) ||
+      Src.hasAttribute(Attribute::ReadNone) ||
+      Src.hasAttribute(Attribute::WriteOnly))
+    return false;
+
+  auto *M = dyn_cast<MemCpyInst>(*Src.user_begin());
+  if (!M || M->getRawSource() != &Src || M->isVolatile() ||
+      M->hasOperandBundles() || !M->getParent()->isEntryBlock())
+    return false;
+
+  auto *Dest = dyn_cast<AllocaInst>(M->getRawDest());
+  Align SrcAlign = Src.getParamAlign().valueOrOne();
+  if (!Dest || !Dest->isStaticAlloca() || Src.getType() != Dest->getType() ||
+      SrcAlign < Dest->getAlign())
+    return false;
+
+  const DataLayout &DL = M->getDataLayout();
+  uint64_t Size = Src.getPassPointeeByValueCopySize(DL);
+  auto *Len = dyn_cast<ConstantInt>(M->getLength());
+  if (!Len || !Size || Len->getValue() != Size ||
+      Dest->getAllocationSize(DL) != TypeSize::getFixed(Size))
+    return false;
+
+  // Allow one use as a call argument after the copy, optionally bracketed by
+  // lifetime markers. Require that even the address is not captured, as
+  // the byval copy may later be elided during inlining.
+  CallInst *Call = nullptr;
+  LifetimeIntrinsic *Start = nullptr, *End = nullptr;
+  for (Use &U : Dest->uses()) {
+    if (U.getUser() == M)
+      continue;
+    auto *CI = dyn_cast<CallInst>(U.getUser());
+    if (!CI || CI->getParent() != M->getParent() || !CI->isArgOperand(&U) ||
+        CI->hasOperandBundles())
+      return false;
+    if (auto *LT = dyn_cast<LifetimeIntrinsic>(CI)) {
+      if (LT->getIntrinsicID() == Intrinsic::lifetime_start) {
+        if (Start || !LT->comesBefore(M))
+          return false;
+        Start = LT;
+      } else {
+        if (End)
+          return false;
+        End = LT;
+      }
+      continue;
+    }
+    if (Call || !M->comesBefore(CI) || CI->isTailCall() || CI->isInlineAsm() ||
+        isa<IntrinsicInst>(CI))
+      return false;
+    // Both the call site and the callee can require stronger alignment
+    // than the alloca specifies. Only handle direct calls here.
+    const Function *Callee = CI->getCalledFunction();
+    unsigned ArgNo = CI->getArgOperandNo(&U);
+    if (!Callee || !CI->doesNotCapture(ArgNo) ||
+        SrcAlign < CI->getParamAlign(ArgNo).valueOrOne() ||
+        SrcAlign < Callee->getParamAlign(ArgNo).valueOrOne())
+      return false;
+    Call = CI;
+  }
+  if (!Call || (End && !Call->comesBefore(End)))
+    return false;
+
+  if (Start)
+    eraseInstruction(Start);
+  if (End)
+    eraseInstruction(End);
+  eraseInstruction(M);
+  Dest->replaceAllUsesWith(&Src);
+  eraseInstruction(Dest);
+  ++NumStackMove;
+  ++NumMemCpyInstr;
+  return true;
+}
+
 // Attempts to optimize the pattern whereby memory is copied from an alloca to
 // another alloca, where the two allocas don't have conflicting mod/ref. If
 // successful, the two allocas can be merged into one and the transfer can be
@@ -2382,6 +2460,32 @@ bool MemCpyOptPass::runImpl(Function &F, TargetLibraryInfo *TLI_,
   MSSAU = &MSSAU_;
   EarliestEscapeAnalysis EEA_(*DT);
   EEA = &EEA_;
+
+  // A second execution of the copy could observe a write to the byval
+  // slot. Exclude longjmp re-entry as well as ordinary loops. Only allow
+  // the new writes if the function's argument memory effects permit them.
+  if (F.getAttributes().hasAttrSomewhere(Attribute::ByVal) &&
+      F.getMemoryEffects().getModRef(IRMemLocation::ArgMem) ==
+          ModRefInfo::ModRef &&
+      !F.callsFunctionThatReturnsTwice()) {
+    // The consumer may write the private copy. Drop readonly on the
+    // affected parameters, rebuilding the immutable attribute list once.
+    SmallVector<AttributeSet> Params;
+    Params.reserve(F.arg_size());
+    for (Argument &Arg : F.args()) {
+      AttributeSet Attrs = Arg.getAttributes();
+      if (Arg.hasByValAttr() && performByValStackMove(Arg)) {
+        Attrs = Attrs.removeAttribute(F.getContext(), Attribute::ReadOnly);
+        MadeChange = true;
+      }
+      Params.push_back(Attrs);
+    }
+    if (MadeChange) {
+      AttributeList Attrs = F.getAttributes();
+      F.setAttributes(AttributeList::get(F.getContext(), Attrs.getFnAttrs(),
+                                         Attrs.getRetAttrs(), Params));
+    }
+  }
 
   while (true) {
     if (!iterateOnFunction(F))

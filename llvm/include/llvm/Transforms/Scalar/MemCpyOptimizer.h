@@ -22,6 +22,7 @@ namespace llvm {
 
 class AAResults;
 class BatchAAResults;
+class Argument;
 class AssumptionCache;
 class CallBase;
 class CallInst;
@@ -79,6 +80,7 @@ private:
                                      BatchAAResults &BAA);
   bool performMemCpyToMemSetOptzn(MemCpyInst *MemCpy, MemSetInst *MemSet,
                                   BatchAAResults &BAA);
+  bool performByValStackMove(Argument &Src);
   bool processByValArgument(CallBase &CB, unsigned ArgNo);
   bool processImmutArgument(CallBase &CB, unsigned ArgNo);
   Instruction *tryMergingIntoMemset(Instruction *I, Value *StartPtr,
