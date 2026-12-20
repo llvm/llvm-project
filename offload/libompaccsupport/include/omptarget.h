@@ -139,9 +139,6 @@ private:
   /// See getKernelLaunchEnvironment().
   KernelLaunchEnvironmentTy KernelLaunchEnvironment;
 
-  /// Create the liboffload queue. On failure, Queue remains nullptr.
-  void createQueue();
-
 public:
   /// Synchronization method to be used.
   SyncTy SyncType;
@@ -231,6 +228,9 @@ private:
   ///
   /// \returns true if empty, false otherwise.
   bool isQueueEmpty() const;
+
+  /// Create the liboffload queue. On failure, Queue remains nullptr.
+  void createQueue();
 };
 
 // Wrapper for task stored async info objects.
