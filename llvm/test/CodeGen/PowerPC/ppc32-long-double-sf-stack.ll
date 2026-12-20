@@ -3,7 +3,8 @@
 
 ; With soft float, a long double that does not fit in the GPRs goes on the
 ; stack aligned to a word, as GCC does, not to a doubleword like a long long.
-; Here %c is at 12(1), right after the int at 8(1).
+; Here %c is at 12(1), right after the int at 8(1). With hard float, the fifth
+; long double in @callee_hf, past f1-f8, stays doubleword aligned at 16(1).
 
 declare void @g(ppc_fp128, ppc_fp128, i32, ppc_fp128)
 
@@ -43,6 +44,75 @@ define ppc_fp128 @callee(ppc_fp128 %a, ppc_fp128 %b, i32 %i, ppc_fp128 %c) #0 {
 ; CHECK-NEXT:    lwz 6, 24(1)
 ; CHECK-NEXT:    blr
   ret ppc_fp128 %c
+}
+
+declare void @g_hf(ppc_fp128, ppc_fp128, ppc_fp128, ppc_fp128, i32, i32, i32, i32, i32, i32, i32, i32, i32, ppc_fp128)
+
+define void @call_hf(ppc_fp128 %a, i32 %i) {
+; CHECK-LABEL: call_hf:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    mflr 0
+; CHECK-NEXT:    stwu 1, -64(1)
+; CHECK-NEXT:    stw 0, 68(1)
+; CHECK-NEXT:    .cfi_def_cfa_offset 64
+; CHECK-NEXT:    .cfi_offset lr, 4
+; CHECK-NEXT:    stfd 1, 40(1)
+; CHECK-NEXT:    mr 8, 3
+; CHECK-NEXT:    stfd 2, 32(1)
+; CHECK-NEXT:    mr 9, 3
+; CHECK-NEXT:    lwz 4, 44(1)
+; CHECK-NEXT:    mr 10, 3
+; CHECK-NEXT:    lwz 5, 40(1)
+; CHECK-NEXT:    lwz 6, 36(1)
+; CHECK-NEXT:    lwz 7, 32(1)
+; CHECK-NEXT:    stw 4, 60(1)
+; CHECK-NEXT:    stw 5, 56(1)
+; CHECK-NEXT:    stw 6, 52(1)
+; CHECK-NEXT:    stw 7, 48(1)
+; CHECK-NEXT:    lfd 1, 56(1)
+; CHECK-NEXT:    lfd 2, 48(1)
+; CHECK-NEXT:    stw 6, 28(1)
+; CHECK-NEXT:    fmr 3, 1
+; CHECK-NEXT:    stw 7, 24(1)
+; CHECK-NEXT:    fmr 4, 2
+; CHECK-NEXT:    stw 4, 20(1)
+; CHECK-NEXT:    fmr 5, 1
+; CHECK-NEXT:    stw 5, 16(1)
+; CHECK-NEXT:    fmr 6, 2
+; CHECK-NEXT:    fmr 7, 1
+; CHECK-NEXT:    fmr 8, 2
+; CHECK-NEXT:    mr 4, 3
+; CHECK-NEXT:    mr 5, 3
+; CHECK-NEXT:    mr 6, 3
+; CHECK-NEXT:    mr 7, 3
+; CHECK-NEXT:    stw 3, 8(1)
+; CHECK-NEXT:    bl g_hf
+; CHECK-NEXT:    lwz 0, 68(1)
+; CHECK-NEXT:    addi 1, 1, 64
+; CHECK-NEXT:    mtlr 0
+; CHECK-NEXT:    blr
+  call void @g_hf(ppc_fp128 %a, ppc_fp128 %a, ppc_fp128 %a, ppc_fp128 %a, i32 %i, i32 %i, i32 %i, i32 %i, i32 %i, i32 %i, i32 %i, i32 %i, i32 %i, ppc_fp128 %a)
+  ret void
+}
+
+define ppc_fp128 @callee_hf(ppc_fp128 %a, ppc_fp128 %b, ppc_fp128 %c, ppc_fp128 %d, i32 %i0, i32 %i1, i32 %i2, i32 %i3, i32 %i4, i32 %i5, i32 %i6, i32 %i7, i32 %i8, ppc_fp128 %e) {
+; CHECK-LABEL: callee_hf:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    stwu 1, -32(1)
+; CHECK-NEXT:    .cfi_def_cfa_offset 32
+; CHECK-NEXT:    lwz 3, 56(1)
+; CHECK-NEXT:    lwz 4, 60(1)
+; CHECK-NEXT:    lwz 5, 52(1)
+; CHECK-NEXT:    lwz 6, 48(1)
+; CHECK-NEXT:    stw 5, 20(1)
+; CHECK-NEXT:    stw 6, 16(1)
+; CHECK-NEXT:    stw 4, 28(1)
+; CHECK-NEXT:    stw 3, 24(1)
+; CHECK-NEXT:    lfd 1, 16(1)
+; CHECK-NEXT:    lfd 2, 24(1)
+; CHECK-NEXT:    addi 1, 1, 32
+; CHECK-NEXT:    blr
+  ret ppc_fp128 %e
 }
 
 attributes #0 = { "use-soft-float"="true" }
