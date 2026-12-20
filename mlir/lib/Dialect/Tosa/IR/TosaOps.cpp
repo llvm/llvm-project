@@ -3231,7 +3231,9 @@ LogicalResult TransposeOp::reifyResultShapes(
   const llvm::ArrayRef<int32_t> transposePerms = getPerms();
 
   Value input = getInput1();
-  auto inputType = cast<TensorType>(input.getType());
+  auto inputType = dyn_cast<RankedTensorType>(input.getType());
+  if (!inputType)
+    return failure();
 
   SmallVector<OpFoldResult> returnedDims(inputType.getRank());
   for (auto dim : transposePerms) {

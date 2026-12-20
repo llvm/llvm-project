@@ -93,11 +93,6 @@ protected:
   std::pair<unsigned, unsigned>
   getBankedPressure(const GCNRegPressure &RP) const;
 
-  /// \returns the ArchVGPR pressure, VGPRs and AV registers, in a
-  /// RegPressureTracker pressure vector. The AV_32 set counts them together
-  /// with AGPRs, so this subtracts the AGPR_32 set from it.
-  static unsigned getArchVGPRPressure(ArrayRef<unsigned> Pressure);
-
   const AMDGPUOptions &CLOpts;
 
   std::vector<unsigned> Pressure;
@@ -313,6 +308,10 @@ class GCNScheduleDAGMILive final : public ScheduleDAGMILive {
 
   SIMachineFunctionInfo &MFI;
 
+  // Cap using the final static LDS size, which can include allocations made
+  // during instruction selection after MFI computed the max waves per EU.
+  const unsigned MaxOccupancy;
+
   // Occupancy target at the beginning of function scheduling cycle.
   unsigned StartingOccupancy;
 
@@ -369,7 +368,10 @@ class GCNScheduleDAGMILive final : public ScheduleDAGMILive {
   // Compute and cache live-ins and pressure for all regions in block.
   void computeBlockPressure(unsigned RegionIdx, const MachineBasicBlock *MBB);
 
-  /// Makes the scheduler try to achieve an occupancy of \p TargetOccupancy.
+  unsigned getMaxOccupancy() const { return MaxOccupancy; }
+
+  /// Makes the scheduler try to achieve an occupancy of \p TargetOccupancy,
+  /// clamped to getMaxOccupancy().
   void setTargetOccupancy(unsigned TargetOccupancy);
 
   void runSchedStages();
@@ -574,9 +576,14 @@ private:
   /// Returns the occupancy the stage is trying to achieve.
   unsigned getStageTargetOccupancy() const;
 
+  /// Returns the occupancy that the register pressure of all regions allows,
+  /// capped by GCNScheduleDAGMILive::getMaxOccupancy().
+  unsigned computeAchievedOccupancy() const;
+
   /// If remat alone did not increase occupancy to the target one, rollbacks all
   /// rematerializations and resets live-ins/RP in all regions impacted by the
-  /// stage to their pre-stage values.
+  /// stage to their pre-stage values. When reducing spilling, records the
+  /// occupancy of the final schedule.
   void finalizeGCNSchedStage() override;
 
 public:

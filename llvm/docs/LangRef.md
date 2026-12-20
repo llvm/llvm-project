@@ -1647,10 +1647,12 @@ Currently, only the following parameter attributes are defined:
 (attr_nonnull)=
 
 `nonnull`
-:   This indicates that the parameter or return pointer is not null. This
-    attribute may only be applied to pointer-typed parameters. This is not
-    checked or enforced by LLVM; if the parameter or return pointer is null,
-    {ref}`poison value <poisonvalues>` is returned or passed instead.
+:   This indicates that the parameter or return pointer (or vector of pointers)
+    is not null. This attribute may only be applied to pointer or vector of
+    pointer parameters and return values. This is not checked or enforced by
+    LLVM; if the parameter or return pointer is null,
+    {ref}`poison value <poisonvalues>` is returned or passed instead. If applied
+    to a vector of pointers, the attribute applies lane-wise.
     The `nonnull` attribute only refers to the address bits of the pointers.
     If all the address bits are zero, the result will be a poison value, even
     if the pointer has non-zero non-address bits or non-zero external state.
@@ -2322,6 +2324,24 @@ define void @f() "no-sse" { ... }
     just a hint; it imposes no requirements on the inliner or other
     optimizations, and furthermore it must not be relied upon for correctness,
     as the function may still be referenced from another module.
+
+`"linker_output_section"`
+:   This attribute is set by the linker during LTO to indicate optimization
+    boundaries. Globals are grouped based on the value of this attribute.
+    Full interprocedural optimizations are allowed across globals with the
+    same value for this attribute. Optimizations are limited for globals with
+    different values. Operations with side-effects cannot be moved between
+    functions with different values. Constants with the same value can be
+    merged; constants with different values cannot be merged. This grouping
+    overrides the normal rules for optimizing globals with an explicit section
+    marking.
+
+    The values of this attribute have no inherent meaning; they can only be
+    compared for equality.
+
+    When linking with GNU-style linker scripts, the linker will usually set
+    this based on the output sections specified in the linker script. The name
+    of the attribute comes from this usage.
 
 `memory(...)`
 :   This attribute specifies the possible memory effects of the call-site or
@@ -3699,7 +3719,8 @@ as follows:
 
 `n<size1>:<size2>:<size3>...`
 :   This specifies a set of native integer widths for the target CPU in
-    bits. For example, it might contain `n32` for 32-bit PowerPC,
+    bits. Each width must be in the range [1,2^24).
+    For example, it might contain `n32` for 32-bit PowerPC,
     `n32:64` for PowerPC 64, or `n8:16:32:64` for X86-64. Elements of
     this set are considered to support most general arithmetic operations
     efficiently.

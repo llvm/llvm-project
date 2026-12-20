@@ -98,6 +98,7 @@ class CompilerInvocation : public CompilerInvocationBase {
 
   bool debugModuleDir = false;
   bool hermeticModuleFileOutput = false;
+  bool runtimeTypeInfo = true;
 
   // Executable name
   const char *argv0;
@@ -183,6 +184,10 @@ public:
   const bool &getHermeticModuleFileOutput() const {
     return hermeticModuleFileOutput;
   }
+
+  bool &getRuntimeTypeInfo() { return runtimeTypeInfo; }
+  const bool &getRuntimeTypeInfo() const { return runtimeTypeInfo; }
+
   size_t &getMaxErrors() { return maxErrors; }
   const size_t &getMaxErrors() const { return maxErrors; }
 
@@ -236,6 +241,7 @@ public:
   void setHermeticModuleFileOutput(bool flag) {
     hermeticModuleFileOutput = flag;
   }
+  void setRuntimeTypeInfo(bool flag) { runtimeTypeInfo = flag; }
 
   void setMaxErrors(size_t maxErrors) { this->maxErrors = maxErrors; }
   void setWarnAsErr(bool flag) { warnAsErr = flag; }

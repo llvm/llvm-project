@@ -17,7 +17,7 @@
 //
 // Note: This file analyzes what needs to be done but doesn't apply the
 // actual relocations - that happens later in InputSection::writeTo().
-// Instead, it populates Relocation objects in InputSectionBase::relocations
+// Instead, it populates Relocation objects in InputSection::relocations
 // and creates necessary synthetic sections (GOT, PLT, etc.).
 //
 // In addition, this file implements the core Thunk creation logic, called
@@ -61,8 +61,8 @@ static void printDefinedLocation(ELFSyncStream &s, const Symbol &sym) {
 // >>> defined in /home/alice/src/foo.o
 // >>> referenced by bar.c:12 (/home/alice/src/bar.c:12)
 // >>>               /home/alice/src/bar.o:(.text+0x1)
-void elf::printLocation(ELFSyncStream &s, InputSectionBase &sec,
-                        const Symbol &sym, uint64_t off) {
+void elf::printLocation(ELFSyncStream &s, InputSection &sec, const Symbol &sym,
+                        uint64_t off) {
   printDefinedLocation(s, sym);
   s << "\n>>> referenced by ";
   auto tell = s.tell();
@@ -84,7 +84,7 @@ void elf::reportRangeError(Ctx &ctx, uint8_t *loc, const Relocation &rel,
     if (!rel.sym->isSection())
       diag << "; references '" << rel.sym << '\'';
     else if (auto *d = dyn_cast<Defined>(rel.sym))
-      diag << "; references section '" << d->section->name << "'";
+      diag << "; references section '" << d->section->name() << "'";
 
     if (ctx.arg.emachine == EM_X86_64 && rel.type == R_X86_64_PC32 &&
         rel.sym->getOutputSection() &&
@@ -98,7 +98,7 @@ void elf::reportRangeError(Ctx &ctx, uint8_t *loc, const Relocation &rel,
   if (rel.sym && !rel.sym->isSection())
     printDefinedLocation(diag, *rel.sym);
 
-  if (errPlace.isec && errPlace.isec->name.starts_with(".debug"))
+  if (errPlace.isec && errPlace.isec->name().starts_with(".debug"))
     diag << "; consider recompiling with -fdebug-types-section to reduce size "
             "of debug sections";
 }
@@ -245,7 +245,7 @@ static SmallPtrSet<SharedSymbol *, 4> getSymbolsAt(Ctx &ctx, SharedSymbol &ss) {
 // in .bss and in the case of a canonical plt entry it is in .plt. This function
 // replaces the existing symbol with a Defined pointing to the appropriate
 // location.
-static void replaceWithDefined(Ctx &ctx, Symbol &sym, InputSectionBase &sec,
+static void replaceWithDefined(Ctx &ctx, Symbol &sym, InputSection &sec,
                                uint64_t value, uint64_t size) {
   uint16_t versionId = sym.versionId;
   Defined(sym.file, StringRef(), sym.binding, sym.stOther, sym.type, value,
@@ -577,7 +577,7 @@ static void reportUndefinedSymbol(Ctx &ctx, const UndefinedDiag &undef,
   const size_t maxUndefReferences = 3;
   for (UndefinedDiag::Loc l :
        ArrayRef(undef.locs).take_front(maxUndefReferences)) {
-    InputSectionBase &sec = *l.sec;
+    InputSection &sec = *l.sec;
     uint64_t offset = l.offset;
 
     msg << "\n>>> referenced by ";
@@ -644,7 +644,7 @@ void elf::reportUndefinedSymbols(Ctx &ctx) {
 
 // Report an undefined symbol if necessary.
 // Returns true if the undefined symbol will produce an error message.
-bool elf::maybeReportUndefined(Ctx &ctx, Undefined &sym, InputSectionBase &sec,
+bool elf::maybeReportUndefined(Ctx &ctx, Undefined &sym, InputSection &sec,
                                uint64_t offset) {
   // If versioned, issue an error (even if the symbol is weak) because we don't
   // know the defining filename which is required to construct a Verneed entry.
@@ -668,7 +668,8 @@ bool elf::maybeReportUndefined(Ctx &ctx, Undefined &sym, InputSectionBase &sec,
   // PPC32 .got2 is similar but cannot be fixed. Multiple .got2 is infeasible
   // because .LC0-.LTOC is not representable if the two labels are in different
   // .got2
-  if (sym.discardedSecIdx != 0 && (sec.name == ".got2" || sec.name == ".toc"))
+  if (sym.discardedSecIdx != 0 &&
+      (sec.name() == ".got2" || sec.name() == ".toc"))
     return false;
 
   bool isWarning =
@@ -694,9 +695,9 @@ bool RelocScan::checkTlsLe(uint64_t offset, Symbol &sym, RelType type) {
 }
 
 template <bool concurrent = false>
-static void addRelativeReloc(Ctx &ctx, InputSectionBase &isec,
-                             uint64_t offsetInSec, Symbol &sym, int64_t addend,
-                             RelExpr expr, RelType type, unsigned shard = 0) {
+static void addRelativeReloc(Ctx &ctx, InputSection &isec, uint64_t offsetInSec,
+                             Symbol &sym, int64_t addend, RelExpr expr,
+                             RelType type, unsigned shard = 0) {
   bool isAArch64Auth =
       ctx.arg.emachine == EM_AARCH64 && type == R_AARCH64_AUTH_ABS64;
 
@@ -712,7 +713,7 @@ static void addRelativeReloc(Ctx &ctx, InputSectionBase &isec,
   //
   // MTE globals may need to store the original addend as well so cannot use
   // relrDyn. TODO: It should be unambiguous when not using R_ADDEND_NEG below?
-  RelrBaseSection *relrDyn = ctx.in.relrDyn.get();
+  RelrSection *relrDyn = ctx.in.relrDyn.get();
   if (isAArch64Auth)
     relrDyn = ctx.in.relrAuthDyn.get();
   if (sym.isTagged())
@@ -742,7 +743,7 @@ static void addRelativeReloc(Ctx &ctx, InputSectionBase &isec,
 
 template <class PltSection, class GotPltSection>
 static void addPltEntry(Ctx &ctx, PltSection &plt, GotPltSection &gotPlt,
-                        RelocationBaseSection &rel, RelType type, Symbol &sym) {
+                        RelocationSection &rel, RelType type, Symbol &sym) {
   plt.addEntry(sym);
   bool isPreemptible = sym.isPreemptible;
   RelExpr expr = isPreemptible ? R_ADDEND : R_ABS;
@@ -1117,32 +1118,6 @@ void RelocScan::processAux(RelExpr expr, RelType type, uint64_t offset,
   printLocation(diag, *sec, sym, offset);
 }
 
-void TargetInfo::scanSectionImpl(InputSectionBase &sec,
-                                 ArrayRef<ELF64LE::Rela> rels, unsigned shard) {
-  RelocScan rs(ctx, &sec, shard);
-  // Many relocations end up in sec.relocations.
-  sec.relocations.reserve(rels.size());
-
-  for (const ELF64LE::Rela &rel : rels) {
-    RelType type = rel.getType(false);
-    uint32_t symIdx = rel.getSymbol(false);
-    Symbol &sym = sec.file->getSymbol(symIdx);
-    uint64_t offset = rel.r_offset;
-    RelExpr expr = getRelExpr(type, sym, sec.content().data() + offset);
-
-    // Error if the target symbol is undefined. Symbol index 0 may be used by
-    // marker relocations, e.g. R_*_NONE and R_ARM_V4BX. Don't error on them.
-    if (sym.isUndefined() && symIdx != 0 &&
-        rs.maybeReportUndefined(cast<Undefined>(sym), offset))
-      continue;
-    rs.process(expr, type, offset, sym, rel.r_addend);
-  }
-}
-
-void TargetInfo::scanSection(InputSectionBase &sec, unsigned shard) {
-  elf::scanSection1(*this, sec, shard);
-}
-
 void RelocScan::scanEhSection(EhInputSection &s) {
   sec = &s;
   OffsetGetter getter(s);
@@ -1177,8 +1152,8 @@ void elf::scanRelocations(Ctx &ctx) {
   parallelForSharded(
       numWorkers, ctx.objectFiles.size() + 1, [&](size_t shard, size_t i) {
         if (i != 0) {
-          for (InputSectionBase *s : ctx.objectFiles[i - 1]->getSections())
-            if (s && s->kind() == InputSectionBase::Regular && s->isLive() &&
+          for (InputSection *s : ctx.objectFiles[i - 1]->getSections())
+            if (s && s->kind() == InputSection::Regular && s->isLive() &&
                 (s->flags & SHF_ALLOC) &&
                 !(s->type == SHT_ARM_EXIDX && ctx.arg.emachine == EM_ARM))
               ctx.target->scanSection(*s, shard);
@@ -1195,7 +1170,7 @@ void elf::scanRelocations(Ctx &ctx) {
       });
 }
 
-RelocationBaseSection &elf::getIRelativeSection(Ctx &ctx) {
+RelocationSection &elf::getIRelativeSection(Ctx &ctx) {
   // Prior to Android V, there was a bug that caused RELR relocations to be
   // applied after packed relocations. This meant that resolvers referenced by
   // IRELATIVE relocations in the packed relocation section would read
@@ -1784,7 +1759,7 @@ static bool isThunkSectionCompatible(InputSection *source, Thunk &thunk) {
   if (thunk.getTargetInputSection())
     return true;
 
-  InputSectionBase *target = thunk.getThunkTargetSym()->section;
+  InputSection *target = thunk.getThunkTargetSym()->section;
   OutputSection *sourceOS = source->getOutputSection();
   OutputSection *targetOS = target->getOutputSection();
   assert(sourceOS && targetOS);
@@ -1871,7 +1846,7 @@ bool ThunkCreator::addSyntheticLandingPads() {
     std::tie(lpt, isNew) = getSyntheticLandingPad(dr, t->addend);
     if (isNew) {
       addressesChanged = true;
-      getISThunkSec(cast<InputSection>(dr.section))->addThunk(lpt);
+      getISThunkSec(dr.section)->addThunk(lpt);
     }
     t->landingPad = lpt->getThunkTargetSym();
   }
@@ -1986,8 +1961,8 @@ static bool matchesRefTo(const NoCrossRefCommand &cmd, StringRef osec) {
 
 static void scanCrossRefs(Ctx &ctx, const NoCrossRefCommand &cmd,
                           OutputSection *osec, InputSection *sec) {
-  SmallVector<ELF64LE::Rela, 0> storage;
-  for (const ELF64LE::Rela &r : sec->relas(storage)) {
+  SmallVector<Elf_Rela, 0> storage;
+  for (const Elf_Rela &r : sec->relas(storage)) {
     Symbol &sym = sec->file->getSymbol(r.getSymbol(ctx.arg.isMips64EL));
     // A legal cross-reference is when the destination output section is
     // nullptr, osec for a self-reference, or a section that is described by the
@@ -2000,7 +1975,7 @@ static void scanCrossRefs(Ctx &ctx, const NoCrossRefCommand &cmd,
     if (!sym.isSection())
       toSymName = toStr(ctx, sym);
     else if (auto *d = dyn_cast<Defined>(&sym))
-      toSymName = d->section->name;
+      toSymName = d->section->name();
     Err(ctx) << sec->getLocation(r.r_offset)
              << ": prohibited cross reference from '" << osec->name << "' to '"
              << toSymName << "' in '" << dstOsec->name << "'";

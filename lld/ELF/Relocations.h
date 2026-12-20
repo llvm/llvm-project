@@ -22,9 +22,8 @@ class Defined;
 class Undefined;
 class Symbol;
 class InputSection;
-class InputSectionBase;
 class OutputSection;
-class RelocationBaseSection;
+class RelocationSection;
 
 // Represents a relocation type, such as R_X86_64_PC32 or R_ARM_THM_CALL.
 struct RelType {
@@ -35,8 +34,8 @@ struct RelType {
 
 using JumpModType = uint32_t;
 
-// The record InputSectionBase::relas returns, whatever the input's ELFT.
-using Rela = llvm::object::ELF64LE::Rela;
+// The record InputSection::relas returns, whatever the input's ELFT.
+using Elf_Rela = llvm::object::ELF64LE::Rela;
 
 // List of target-independent relocation types. Relocations read
 // from files are converted to these types so that the main code
@@ -138,7 +137,7 @@ struct JumpInstrMod {
   unsigned size;
 };
 
-void printLocation(ELFSyncStream &s, InputSectionBase &sec, const Symbol &sym,
+void printLocation(ELFSyncStream &s, InputSection &sec, const Symbol &sym,
                    uint64_t off);
 
 // This function writes undefined symbol diagnostics to an internal buffer.
@@ -147,7 +146,7 @@ void printLocation(ELFSyncStream &s, InputSectionBase &sec, const Symbol &sym,
 void scanRelocations(Ctx &ctx);
 void checkNoCrossRefs(Ctx &ctx);
 void reportUndefinedSymbols(Ctx &);
-bool maybeReportUndefined(Ctx &, Undefined &sym, InputSectionBase &sec,
+bool maybeReportUndefined(Ctx &, Undefined &sym, InputSection &sec,
                           uint64_t offset);
 void postScanRelocations(Ctx &ctx);
 void addGotEntry(Ctx &ctx, Symbol &sym);
@@ -197,7 +196,7 @@ private:
   // a relocation back to its original non-Thunk target, and restore the
   // original addend, so we cannot fold offset + addend. A nested pair is used
   // because DenseMapInfo is not specialized for std::tuple.
-  llvm::DenseMap<std::pair<std::pair<InputSectionBase *, uint64_t>, int64_t>,
+  llvm::DenseMap<std::pair<std::pair<InputSection *, uint64_t>, int64_t>,
                  SmallVector<std::unique_ptr<Thunk>, 0>>
       thunkedSymbolsBySectionAndAddend;
   llvm::DenseMap<std::pair<Symbol *, int64_t>,
@@ -219,7 +218,7 @@ private:
   // Landling pads are alternative entry points for destinations that need
   // to be reached via thunks that use indirect branches. A destination
   // needs at most one landing pad as that can be reused by all callers.
-  llvm::DenseMap<std::pair<std::pair<InputSectionBase *, uint64_t>, int64_t>,
+  llvm::DenseMap<std::pair<std::pair<InputSection *, uint64_t>, int64_t>,
                  std::unique_ptr<Thunk>>
       landingPadsBySectionAndAddend;
 
@@ -327,7 +326,7 @@ static inline int64_t getAddend(const typename ELFT::Crel &rel) {
   return rel.r_addend;
 }
 
-RelocationBaseSection &getIRelativeSection(Ctx &ctx);
+RelocationSection &getIRelativeSection(Ctx &ctx);
 
 // Returns true if Expr refers a GOT entry. Note that this function returns
 // false for TLS variables even though they need GOT, because TLS variables uses

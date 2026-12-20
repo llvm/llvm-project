@@ -1693,6 +1693,8 @@ LogicalResult ModuleImport::convertAlias(llvm::GlobalAlias *alias) {
   if (alias->hasAtLeastLocalUnnamedAddr())
     aliasOp.setUnnamedAddr(convertUnnamedAddrFromLLVM(alias->getUnnamedAddr()));
   aliasOp.setVisibility_(convertVisibilityFromLLVM(alias->getVisibility()));
+  aliasOp.setDllStorageClass(
+      convertDLLStorageClassFromLLVM(alias->getDLLStorageClass()));
 
   return success();
 }
@@ -1844,6 +1846,8 @@ LogicalResult ModuleImport::convertGlobal(llvm::GlobalVariable *globalVar) {
     globalOp.setPartition(globalVar->getPartition());
   globalOp.setVisibility_(
       convertVisibilityFromLLVM(globalVar->getVisibility()));
+  globalOp.setDllStorageClass(
+      convertDLLStorageClassFromLLVM(globalVar->getDLLStorageClass()));
 
   if (globalVar->hasComdat())
     globalOp.setComdatAttr(comdatMapping.lookup(globalVar->getComdat()));
@@ -3539,6 +3543,8 @@ LogicalResult ModuleImport::processFunction(llvm::Function *func) {
     funcOp.setPartition(func->getPartition());
 
   funcOp.setVisibility_(convertVisibilityFromLLVM(func->getVisibility()));
+  funcOp.setDllStorageClass(
+      convertDLLStorageClassFromLLVM(func->getDLLStorageClass()));
 
   if (func->hasComdat())
     funcOp.setComdatAttr(comdatMapping.lookup(func->getComdat()));

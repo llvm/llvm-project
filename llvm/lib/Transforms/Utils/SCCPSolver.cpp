@@ -244,6 +244,8 @@ static bool replaceSignedInst(SCCPSolver &Solver,
                                    : Instruction::UIToFP,
                                Op0, Inst.getType(), "", Inst.getIterator());
     NewInst->setNonNeg();
+    if (isa<SIToFPInst>(Inst))
+      NewInst->copyFastMathFlags(&Inst);
     break;
   }
   case Instruction::AShr: {
@@ -540,7 +542,7 @@ static void inferAttribute(Function *F, unsigned AttrIndex,
   }
   // Infer nonnull attribute.
   if (Val.isNotConstant() && Val.getNotConstant()->getType()->isPointerTy() &&
-      Val.getNotConstant()->isNullValue() &&
+      isa<ConstantPointerNull>(Val.getNotConstant()) &&
       !F->hasAttributeAtIndex(AttrIndex, Attribute::NonNull)) {
     F->addAttributeAtIndex(AttrIndex,
                            Attribute::get(F->getContext(), Attribute::NonNull));
@@ -1855,7 +1857,8 @@ void SCCPInstVisitor::visitGetElementPtrInst(GetElementPtrInst &I) {
     return;
 
   // gep inbounds/nuw of non-null is non-null.
-  if (PtrState.isNotConstant() && PtrState.getNotConstant()->isNullValue()) {
+  if (PtrState.isNotConstant() &&
+      isa<ConstantPointerNull>(PtrState.getNotConstant())) {
     if (I.hasNoUnsignedWrap() ||
         (I.isInBounds() &&
          !NullPointerIsDefined(I.getFunction(), I.getAddressSpace())))
