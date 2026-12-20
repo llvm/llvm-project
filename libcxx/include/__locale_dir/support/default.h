@@ -63,6 +63,7 @@ inline void __freelocale(__locale_t __loc) { freelocale(__loc); }
 inline __lconv_t* __localeconv(__locale_t& __loc) { return __libcpp_localeconv_l(__loc); }
 #endif // _LIBCPP_BUILDING_LIBRARY
 
+#if !defined(_LIBCPP_PROVIDES_DEFAULT_RUNE_TABLE)
 //
 // ctype masks
 //
@@ -106,6 +107,8 @@ inline const __ctype_base::mask* __classic_table() noexcept {
   return const_cast<const ctype<char>::mask*>(__ctypec);
 #  endif
 }
+#endif
+
 #endif
 
 //
