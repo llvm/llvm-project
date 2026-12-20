@@ -32,6 +32,7 @@ private:
 
 public:
   using value_type = std::pair<KeyT, KeyT>;
+  using size_type = typename ImplMap::size_type;
 
   class const_iterator {
     friend class IntervalSet;
@@ -71,12 +72,22 @@ public:
 
   bool empty() const { return Map.empty(); }
 
+  /// Returns the number of ranges in the set. Adjacent ranges that have been
+  /// coalesced count as one.
+  size_type size() const { return Map.size(); }
+
   void clear() { Map.clear(); }
 
   const_iterator begin() const { return const_iterator(Map.begin()); }
   const_iterator end() const { return const_iterator(Map.end()); }
 
   const_iterator find(KeyT K) const { return const_iterator(Map.find(K)); }
+
+  /// Returns true if [KS, KE) overlaps any range(s) in the set. See
+  /// IntervalMap::overlaps.
+  bool overlaps(KeyT KS, KeyT KE) const noexcept {
+    return Map.overlaps(KS, KE);
+  }
 
   void insert(KeyT KS, KeyT KE) {
     Map.insert(std::move(KS), std::move(KE), std::monostate());

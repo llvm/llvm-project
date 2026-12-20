@@ -1,4 +1,6 @@
-// RUN: mlir-opt %s --gpu-lower-to-xevm-pipeline="xegpu-op-level=workgroup zebin-chip=cri binary-format=skip"
+// RUN: mlir-opt %s --gpu-lower-to-xevm-pipeline="xegpu-op-level=workgroup zebin-chip=cri binary-format=skip" \
+// RUN:   --mlir-print-ir-after=xegpu-sg-to-lane-distribute -o /dev/null 2>&1 \
+// RUN: | FileCheck --check-prefix=LANE %s
 // RUN-DISABLED: mlir-opt %s --gpu-lower-to-xevm-pipeline="xegpu-op-level=workgroup zebin-chip=cri" \
 // RUN-DISABLED: | mlir-runner \
 // RUN-DISABLED:   --shared-libs=%mlir_levelzero_runtime \
@@ -59,6 +61,18 @@ module @gemm attributes {gpu.container_module} {
         %a_abs_r = vector.shape_cast %a_abs : vector<32x1024xbf16> to vector<32x32x32xbf16>
         %a_neg_inf_i = arith.constant dense<0xFF80> : vector<32x32xi16>
         %a_neg_inf = arith.bitcast %a_neg_inf_i : vector<32x32xi16> to vector<32x32xbf16>
+        // Each lane holds 4 elements of the reduced dim, which spans 8 lanes:
+        // the lanes reduce locally, then shuffle across those 8 lanes only.
+        // LANE-LABEL: IR Dump After XeGPUSgToLaneDistribute
+        // LANE:      %[[ACC:.*]] = vector.extract %{{.*}}[0, 0] : bf16 from vector<1x1xbf16>
+        // LANE-NEXT: %[[RED:.*]] = vector.reduction <maximumf>, %{{.*}} : vector<4xbf16> into bf16
+        // LANE:      %[[S1:.*]], %{{.*}} = gpu.shuffle xor %[[RED]], %c1_i32, %{{.*}} : bf16
+        // LANE-NEXT: %[[M1:.*]] = arith.maximumf %[[RED]], %[[S1]] : bf16
+        // LANE:      %[[S2:.*]], %{{.*}} = gpu.shuffle xor %[[M1]], %c2_i32, %{{.*}} : bf16
+        // LANE-NEXT: %[[M2:.*]] = arith.maximumf %[[M1]], %[[S2]] : bf16
+        // LANE:      %[[S3:.*]], %{{.*}} = gpu.shuffle xor %[[M2]], %c4_i32, %{{.*}} : bf16
+        // LANE-NEXT: %[[M3:.*]] = arith.maximumf %[[M2]], %[[S3]] : bf16
+        // LANE-NEXT: arith.maximumf %[[M3]], %[[ACC]] : bf16
         %a_amax = vector.multi_reduction <maximumf>, %a_abs_r, %a_neg_inf [2]
             : vector<32x32x32xbf16> to vector<32x32xbf16>
 

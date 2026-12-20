@@ -624,8 +624,13 @@ let AdditionalPredicates = [NotInMicroMips] in {
 
 let AdditionalPredicates = [NotInMicroMips], mayRaiseFPException = 1, Uses = [FCR31] in {
   def FSQRT_S : MMRel, StdMMR6Rel, ABSS_FT<"sqrt.s", FGR32Opnd, FGR32Opnd,
-                any_fsqrt>, ABSS_FM<0x4, 16>, ISA_MIPS2;
+                any_fsqrt>, ABSS_FM<0x4, 16>, ISA_MIPS2_NOT_R5900;
   defm FSQRT : ABSS_M<"sqrt.d", any_fsqrt>, ABSS_FM<0x4, 17>, ISA_MIPS2;
+
+  // The R5900 sqrt.s reads its operand from the ft field.
+  let DecoderNamespace = "R5900" in
+  def FSQRT_S_R5900 : ABSS_FT<"sqrt.s", FGR32Opnd, FGR32Opnd, any_fsqrt>,
+                      SQRT_S_R5900_FM, ISA_R5900;
 }
 
 // The odd-numbered registers are only referenced when doing loads,
@@ -637,6 +642,9 @@ let AdditionalPredicates = [NotInMicroMips], mayRaiseFPException = 1, Uses = [FC
 let AdditionalPredicates = [NotInMicroMips] in {
   def CFC1 : MMRel, MFC1_FT<"cfc1", GPR32Opnd, CCROpnd>, MFC1_FM<2>,
              ISA_MIPS1;
+  // The FP condition codes are bits of the FCSR ($31), $fcc0 bit 23 and
+  // $fcc1-$fcc7 bits 25-31, and on MIPS32 and MIPS64, also of the FCCR ($25).
+  let Defs = [FCC0, FCC1, FCC2, FCC3, FCC4, FCC5, FCC6, FCC7] in
   def CTC1 : MMRel, MTC1_FT<"ctc1", CCROpnd, GPR32Opnd>, MFC1_FM<6>,
              ISA_MIPS1;
 

@@ -13,8 +13,8 @@
 define i32 @ne_small_pos(i32 %in0) minsize {
 ; RV32IFDC-LABEL: ne_small_pos:
 ; RV32IFDC:       # %bb.0:
-; RV32IFDC-NEXT:    c.li a1, 20
-; RV32IFDC-NEXT:    bne a0, a1, .LBB0_2
+; RV32IFDC-NEXT:    c.addi a0, -20
+; RV32IFDC-NEXT:    c.bnez a0, .LBB0_2
 ; RV32IFDC-NEXT:  # %bb.1:
 ; RV32IFDC-NEXT:    tail OUTLINED_FUNCTION_1
 ; RV32IFDC-NEXT:  .LBB0_2:
@@ -39,8 +39,8 @@ define i32 @ne_small_pos(i32 %in0) minsize {
 define i32 @ne_small_neg(i32 %in0) minsize {
 ; RV32IFDC-LABEL: ne_small_neg:
 ; RV32IFDC:       # %bb.0:
-; RV32IFDC-NEXT:    c.li a1, -20
-; RV32IFDC-NEXT:    bne a0, a1, .LBB1_2
+; RV32IFDC-NEXT:    c.addi a0, 20
+; RV32IFDC-NEXT:    c.bnez a0, .LBB1_2
 ; RV32IFDC-NEXT:  # %bb.1:
 ; RV32IFDC-NEXT:    tail OUTLINED_FUNCTION_1
 ; RV32IFDC-NEXT:  .LBB1_2:
@@ -65,8 +65,8 @@ define i32 @ne_small_neg(i32 %in0) minsize {
 define i32 @ne_small_edge_pos(i32 %in0) minsize {
 ; RV32IFDC-LABEL: ne_small_edge_pos:
 ; RV32IFDC:       # %bb.0:
-; RV32IFDC-NEXT:    c.li a1, 31
-; RV32IFDC-NEXT:    bne a0, a1, .LBB2_2
+; RV32IFDC-NEXT:    c.addi a0, -31
+; RV32IFDC-NEXT:    c.bnez a0, .LBB2_2
 ; RV32IFDC-NEXT:  # %bb.1:
 ; RV32IFDC-NEXT:    tail OUTLINED_FUNCTION_1
 ; RV32IFDC-NEXT:  .LBB2_2:
@@ -336,8 +336,8 @@ define i32 @ne_big_ledge_neg(i32 %in0) minsize {
 define i32 @eq_small_pos(i32 %in0) minsize {
 ; RV32IFDC-LABEL: eq_small_pos:
 ; RV32IFDC:       # %bb.0:
-; RV32IFDC-NEXT:    c.li a1, 20
-; RV32IFDC-NEXT:    beq a0, a1, .LBB12_2
+; RV32IFDC-NEXT:    c.addi a0, -20
+; RV32IFDC-NEXT:    c.beqz a0, .LBB12_2
 ; RV32IFDC-NEXT:  # %bb.1:
 ; RV32IFDC-NEXT:    tail OUTLINED_FUNCTION_1
 ; RV32IFDC-NEXT:  .LBB12_2:
@@ -362,8 +362,8 @@ define i32 @eq_small_pos(i32 %in0) minsize {
 define i32 @eq_small_neg(i32 %in0) minsize {
 ; RV32IFDC-LABEL: eq_small_neg:
 ; RV32IFDC:       # %bb.0:
-; RV32IFDC-NEXT:    c.li a1, -20
-; RV32IFDC-NEXT:    beq a0, a1, .LBB13_2
+; RV32IFDC-NEXT:    c.addi a0, 20
+; RV32IFDC-NEXT:    c.beqz a0, .LBB13_2
 ; RV32IFDC-NEXT:  # %bb.1:
 ; RV32IFDC-NEXT:    tail OUTLINED_FUNCTION_1
 ; RV32IFDC-NEXT:  .LBB13_2:
@@ -388,8 +388,8 @@ define i32 @eq_small_neg(i32 %in0) minsize {
 define i32 @eq_small_edge_pos(i32 %in0) minsize {
 ; RV32IFDC-LABEL: eq_small_edge_pos:
 ; RV32IFDC:       # %bb.0:
-; RV32IFDC-NEXT:    c.li a1, 31
-; RV32IFDC-NEXT:    beq a0, a1, .LBB14_2
+; RV32IFDC-NEXT:    c.addi a0, -31
+; RV32IFDC-NEXT:    c.beqz a0, .LBB14_2
 ; RV32IFDC-NEXT:  # %bb.1:
 ; RV32IFDC-NEXT:    tail OUTLINED_FUNCTION_1
 ; RV32IFDC-NEXT:  .LBB14_2:

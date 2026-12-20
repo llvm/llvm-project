@@ -129,8 +129,8 @@ public:
       if (auto *Sel = dyn_cast<SelectInst>(I))
         return Sel->getTrueValue();
       // Or(zext) case - The true value is Or(X), so return nullptr as the value
-      // does not yet exist.
-      if (isa<BinaryOperator>(I))
+      // does not yet exist. Same for GEP(X, zext).
+      if (isa<BinaryOperator, GetElementPtrInst>(I))
         return nullptr;
 
       llvm_unreachable("Unhandled case in getTrueValue");
@@ -147,8 +147,8 @@ public:
       // We are on the branch where the condition is zero, which means BinOp
       // does not perform any computation, and we can simply return the operand
       // that is not related to the condition
-      if (auto *BO = dyn_cast<BinaryOperator>(I))
-        return BO->getOperand(1 - CondIdx);
+      if (isa<BinaryOperator, GetElementPtrInst>(I))
+        return I->getOperand(1 - CondIdx);
 
       llvm_unreachable("Unhandled case in getFalseValue");
     }
@@ -171,9 +171,16 @@ public:
       // If getTrue(False)Value() return nullptr, it means we are dealing with
       // select-like instructions on the branch where the actual computation is
       // happening. In that case the cost is equal to the cost of computation +
-      // cost of non-dependant on condition operand
+      // cost of non-dependant on condition operand. A GEP feeding the PHI
+      // can't be folded into an addressing mode, so cost it as an add.
+      unsigned Opcode = getI()->getOpcode();
+      Type *Ty = I->getType();
+      if (isa<GetElementPtrInst>(I)) {
+        Opcode = Instruction::Add;
+        Ty = I->getDataLayout().getIndexType(Ty);
+      }
       InstructionCost Cost = TTI->getArithmeticInstrCost(
-          getI()->getOpcode(), I->getType(), TargetTransformInfo::TCK_Latency,
+          Opcode, Ty, TargetTransformInfo::TCK_Latency,
           {TargetTransformInfo::OK_AnyValue, TargetTransformInfo::OP_None},
           {TTI::OK_UniformConstantValue, TTI::OP_PowerOf2});
       auto TotalCost = Scaled64::get(Cost.getValue());
@@ -470,21 +477,23 @@ static Value *getTrueOrFalseValue(
     return V;
   }
 
-  auto *BO = cast<BinaryOperator>(SI.getI());
+  auto *BO = SI.getI();
   assert((BO->getOpcode() == Instruction::Add ||
           BO->getOpcode() == Instruction::Or ||
-          BO->getOpcode() == Instruction::Sub) &&
-         "Only currently handling Add, Or and Sub binary operators.");
+          BO->getOpcode() == Instruction::Sub ||
+          BO->getOpcode() == Instruction::GetElementPtr) &&
+         "Only currently handling Add, Or, Sub and GEP.");
 
   auto *CBO = BO->clone();
   auto CondIdx = SI.getConditionOpIndex();
   auto *AuxI = cast<Instruction>(CBO->getOperand(CondIdx));
+  Type *CondOpTy = AuxI->getType();
   if (isa<ZExtInst>(AuxI) || isa<LShrOperator>(AuxI)) {
-    CBO->setOperand(CondIdx, ConstantInt::get(CBO->getType(), 1));
+    CBO->setOperand(CondIdx, ConstantInt::get(CondOpTy, 1));
   } else {
     assert((isa<AShrOperator>(AuxI) || isa<SExtInst>(AuxI)) &&
            "Unexpected opcode");
-    CBO->setOperand(CondIdx, ConstantInt::getAllOnesValue(CBO->getType()));
+    CBO->setOperand(CondIdx, ConstantInt::getAllOnesValue(CondOpTy));
   }
 
   unsigned OtherIdx = 1 - CondIdx;
@@ -805,25 +814,42 @@ void SelectOptimizeImpl::collectSelectGroups(BasicBlock &BB,
     Value *Val;
     ConstantInt *Shift;
     if (match(I, m_Shr(m_Value(Val), m_ConstantInt(Shift))) &&
-        I->getType()->getIntegerBitWidth() == Shift->getZExtValue() + 1) {
+        Shift->equalsInt(I->getType()->getIntegerBitWidth() - 1)) {
       for (auto *CmpI : SeenCmp) {
         auto Pred = CmpI->getPredicate();
         if (Val != CmpI->getOperand(0))
           continue;
         if ((Pred == CmpInst::ICMP_SGT &&
-             match(CmpI->getOperand(1), m_ConstantInt<-1>())) ||
+             match(CmpI->getOperand(1), m_AllOnes())) ||
             (Pred == CmpInst::ICMP_SGE &&
              match(CmpI->getOperand(1), m_Zero())) ||
             (Pred == CmpInst::ICMP_SLT &&
              match(CmpI->getOperand(1), m_Zero())) ||
             (Pred == CmpInst::ICMP_SLE &&
-             match(CmpI->getOperand(1), m_ConstantInt<-1>()))) {
+             match(CmpI->getOperand(1), m_AllOnes()))) {
           bool Inverted =
               Pred == CmpInst::ICMP_SGT || Pred == CmpInst::ICMP_SGE;
           return SelectInfo.insert({I, {CmpI, true, Inverted, 0}}).first;
         }
       }
       return SelectInfo.end();
+    }
+
+    // A GEP(Y, Aux(C)) with a single index, where Aux(C) is ZExt/SExt of an i1
+    // condition C or a sign-bit shift, can also be treated like a select, with
+    // condition C and values GEP(Y, 1) (GEP(Y, -1) for SExt/AShr) and Y.
+    if (auto *GEP = dyn_cast<GetElementPtrInst>(I)) {
+      if (GEP->getNumIndices() != 1)
+        return SelectInfo.end();
+      Value *Idx = GEP->getOperand(1);
+      auto It = SelectInfo.find(Idx);
+      if (It == SelectInfo.end() || !It->second.IsAuxiliary ||
+          !Idx->hasOneUse() ||
+          !isa<ZExtInst, SExtInst, LShrOperator, AShrOperator>(Idx))
+        return SelectInfo.end();
+      return SelectInfo
+          .insert({I, {It->second.Cond, false, It->second.IsInverted, 1}})
+          .first;
     }
 
     // An BinOp(Aux(X), Y) can also be treated like a select, with condition X
@@ -840,7 +866,7 @@ void SelectOptimizeImpl::collectSelectGroups(BasicBlock &BB,
     // SelectInfo map.
     if ((match(I, MatchZExtOrSExtPattern) && X->getType()->isIntegerTy(1)) ||
         (match(I, MatchShiftPattern) &&
-         X->getType()->getIntegerBitWidth() == Shift->getZExtValue() + 1)) {
+         Shift->equalsInt(X->getType()->getIntegerBitWidth() - 1))) {
       if (I->getOpcode() != Instruction::Add &&
           I->getOpcode() != Instruction::Sub &&
           I->getOpcode() != Instruction::Or)
@@ -923,6 +949,12 @@ void SelectOptimizeImpl::collectSelectGroups(BasicBlock &BB,
       // Auxiliary with same condition
       auto [CurrCond, IsAux, IsRev, CondIdx] = It->second;
       if (Cond != CurrCond) {
+        AlreadyProcessed = true;
+        break;
+      }
+
+      if (!IsAux &&
+          !TTI->shouldTreatInstructionLikeSelect(NI, /*IsLeader=*/false)) {
         AlreadyProcessed = true;
         break;
       }
@@ -1035,7 +1067,7 @@ bool SelectOptimizeImpl::isConvertToBranchProfitableBase(
   }
 
   // If unpredictable, branch form is less profitable.
-  if (SI.getI()->getMetadata(LLVMContext::MD_unpredictable)) {
+  if (ASI.isUnpredictable()) {
     ++NumSelectUnPred;
     ORmiss << "Not converted to branch because of unpredictable branch. ";
     EmitAndPrintRemark(ORE, ORmiss);

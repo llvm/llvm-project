@@ -603,9 +603,9 @@ exit:
   ret void
 }
 
-; nonnull cannot be propagated to widened pointer vectors currently.
-define void @nonnull_vec_ptr_dropped(ptr noalias %dst, ptr noalias %out) {
-; CHECK-LABEL: define void @nonnull_vec_ptr_dropped(
+; nonnull can be propagated to widened pointer vectors.
+define void @nonnull_vec_ptr_propagated(ptr noalias %dst, ptr noalias %out) {
+; CHECK-LABEL: define void @nonnull_vec_ptr_propagated(
 ; CHECK-SAME: ptr noalias [[DST:%.*]], ptr noalias [[OUT:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br label %[[VECTOR_PH:.*]]
@@ -615,7 +615,7 @@ define void @nonnull_vec_ptr_dropped(ptr noalias %dst, ptr noalias %out) {
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr ptr, ptr [[DST]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x ptr>, ptr [[TMP0]], align 8
-; CHECK-NEXT:    [[TMP1:%.*]] = call <2 x i32> @vec_fn_vec_ptr(<2 x ptr> [[WIDE_LOAD]])
+; CHECK-NEXT:    [[TMP1:%.*]] = call <2 x i32> @vec_fn_vec_ptr(<2 x ptr> nonnull [[WIDE_LOAD]])
 ; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr i32, ptr [[OUT]], i64 [[INDEX]]
 ; CHECK-NEXT:    store <2 x i32> [[TMP1]], ptr [[TMP2]], align 4
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 2

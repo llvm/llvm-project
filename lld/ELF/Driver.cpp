@@ -97,7 +97,10 @@ ELFSyncStream elf::InternalErr(Ctx &ctx, const uint8_t *buf) {
   return s;
 }
 
-Ctx::Ctx() : driver(*this) {}
+Ctx::Ctx() : driver(*this) {
+  discardedSec =
+      make<InputSection>(nullptr, "", 0, 0, 0, 0, ArrayRef<uint8_t>());
+}
 
 llvm::raw_fd_ostream Ctx::openAuxiliaryFile(llvm::StringRef filename,
                                             std::error_code &ec) {
@@ -456,161 +459,44 @@ static const char *getReproduceOption(opt::InputArgList &args) {
   return getenv("LLD_REPRODUCE");
 }
 
-static bool hasZOption(opt::InputArgList &args, StringRef key) {
-  bool ret = false;
-  for (auto *arg : args.filtered(OPT_z))
-    if (key == arg->getValue()) {
-      ret = true;
-      arg->claim();
+// Parse -z <name>. The last one wins.
+template <class T>
+static T getZLast(opt::InputArgList &args, T ret,
+                  std::initializer_list<std::pair<StringRef, T>> names) {
+  for (auto *arg : args.filtered(OPT_z)) {
+    for (const auto &[name, value] : names) {
+      if (name == arg->getValue()) {
+        ret = value;
+        arg->claim();
+      }
     }
+  }
   return ret;
+}
+
+static bool hasZOption(opt::InputArgList &args, StringRef key) {
+  return getZLast(args, false, {{key, true}});
 }
 
 static bool getZFlag(opt::InputArgList &args, StringRef k1, StringRef k2,
                      bool defaultValue) {
+  return getZLast(args, defaultValue, {{k1, true}, {k2, false}});
+}
+
+// Parse -z <key>=<name>. The last valid one wins.
+template <class T>
+static T getZEnum(Ctx &ctx, opt::InputArgList &args, StringRef key, T ret,
+                  std::initializer_list<std::pair<StringRef, T>> names) {
   for (auto *arg : args.filtered(OPT_z)) {
-    StringRef v = arg->getValue();
-    if (k1 == v)
-      defaultValue = true;
-    else if (k2 == v)
-      defaultValue = false;
-    else
+    std::pair<StringRef, StringRef> kv = StringRef(arg->getValue()).split('=');
+    if (kv.first != key)
       continue;
     arg->claim();
-  }
-  return defaultValue;
-}
-
-static SeparateSegmentKind getZSeparate(opt::InputArgList &args) {
-  auto ret = SeparateSegmentKind::None;
-  for (auto *arg : args.filtered(OPT_z)) {
-    StringRef v = arg->getValue();
-    if (v == "noseparate-code")
-      ret = SeparateSegmentKind::None;
-    else if (v == "separate-code")
-      ret = SeparateSegmentKind::Code;
-    else if (v == "separate-loadable-segments")
-      ret = SeparateSegmentKind::Loadable;
+    auto *it = find_if(names, [&](auto &p) { return p.first == kv.second; });
+    if (it != names.end())
+      ret = it->second;
     else
-      continue;
-    arg->claim();
-  }
-  return ret;
-}
-
-static GnuStackKind getZGnuStack(opt::InputArgList &args) {
-  auto ret = GnuStackKind::NoExec;
-  for (auto *arg : args.filtered(OPT_z)) {
-    StringRef v = arg->getValue();
-    if (v == "execstack")
-      ret = GnuStackKind::Exec;
-    else if (v == "noexecstack")
-      ret = GnuStackKind::NoExec;
-    else if (v == "nognustack")
-      ret = GnuStackKind::None;
-    else
-      continue;
-    arg->claim();
-  }
-  return ret;
-}
-
-static uint8_t getZStartStopVisibility(Ctx &ctx, opt::InputArgList &args) {
-  uint8_t ret = STV_PROTECTED;
-  for (auto *arg : args.filtered(OPT_z)) {
-    std::pair<StringRef, StringRef> kv = StringRef(arg->getValue()).split('=');
-    if (kv.first == "start-stop-visibility") {
-      arg->claim();
-      if (kv.second == "default")
-        ret = STV_DEFAULT;
-      else if (kv.second == "internal")
-        ret = STV_INTERNAL;
-      else if (kv.second == "hidden")
-        ret = STV_HIDDEN;
-      else if (kv.second == "protected")
-        ret = STV_PROTECTED;
-      else
-        Err(ctx) << "unknown -z start-stop-visibility= value '"
-                 << StringRef(kv.second) << "'";
-    }
-  }
-  return ret;
-}
-
-static GcsPolicy getZGcs(Ctx &ctx, opt::InputArgList &args) {
-  GcsPolicy ret = GcsPolicy::Implicit;
-  for (auto *arg : args.filtered(OPT_z)) {
-    std::pair<StringRef, StringRef> kv = StringRef(arg->getValue()).split('=');
-    if (kv.first == "gcs") {
-      arg->claim();
-      if (kv.second == "implicit")
-        ret = GcsPolicy::Implicit;
-      else if (kv.second == "never")
-        ret = GcsPolicy::Never;
-      else if (kv.second == "always")
-        ret = GcsPolicy::Always;
-      else
-        Err(ctx) << "unknown -z gcs= value '" << kv.second << "'";
-    }
-  }
-  return ret;
-}
-
-static ZicfilpPolicy getZZicfilp(Ctx &ctx, opt::InputArgList &args) {
-  auto ret = ZicfilpPolicy::Implicit;
-  for (auto *arg : args.filtered(OPT_z)) {
-    std::pair<StringRef, StringRef> kv = StringRef(arg->getValue()).split('=');
-    if (kv.first == "zicfilp") {
-      arg->claim();
-      if (kv.second == "unlabeled")
-        ret = ZicfilpPolicy::Unlabeled;
-      else if (kv.second == "func-sig")
-        ret = ZicfilpPolicy::FuncSig;
-      else if (kv.second == "never")
-        ret = ZicfilpPolicy::Never;
-      else if (kv.second == "implicit")
-        ret = ZicfilpPolicy::Implicit;
-      else
-        Err(ctx) << "unknown -z zicfilp= value '" << kv.second << "'";
-    }
-  }
-  return ret;
-}
-
-static ZicfissPolicy getZZicfiss(Ctx &ctx, opt::InputArgList &args) {
-  auto ret = ZicfissPolicy::Implicit;
-  for (auto *arg : args.filtered(OPT_z)) {
-    std::pair<StringRef, StringRef> kv = StringRef(arg->getValue()).split('=');
-    if (kv.first == "zicfiss") {
-      arg->claim();
-      if (kv.second == "always")
-        ret = ZicfissPolicy::Always;
-      else if (kv.second == "never")
-        ret = ZicfissPolicy::Never;
-      else if (kv.second == "implicit")
-        ret = ZicfissPolicy::Implicit;
-      else
-        Err(ctx) << "unknown -z zicfiss= value '" << kv.second << "'";
-    }
-  }
-  return ret;
-}
-
-static int getZMemtagMode(Ctx &ctx, opt::InputArgList &args) {
-  auto ret = ELF::NT_MEMTAG_LEVEL_NONE;
-  for (auto *arg : args.filtered(OPT_z)) {
-    std::pair<StringRef, StringRef> kv = StringRef(arg->getValue()).split('=');
-    if (kv.first == "memtag-mode") {
-      arg->claim();
-      if (kv.second == "none")
-        ret = ELF::NT_MEMTAG_LEVEL_NONE;
-      else if (kv.second == "sync")
-        ret = ELF::NT_MEMTAG_LEVEL_SYNC;
-      else if (kv.second == "async")
-        ret = ELF::NT_MEMTAG_LEVEL_ASYNC;
-      else
-        Err(ctx) << "unknown -z memtag-mode= value '" << kv.second << "'";
-    }
+      Err(ctx) << "unknown -z " << key << "= value '" << kv.second << "'";
   }
   return ret;
 }
@@ -719,7 +605,7 @@ void LinkerDriver::linkerMain(ArrayRef<const char *> argsArr) {
     if (errCount(ctx))
       return;
 
-    invokeELFT(link, args);
+    link(args);
   }
 
   // LTO cleanup may create time trace events. Wait for it to complete before
@@ -841,7 +727,11 @@ static StringRef getDynamicLinker(Ctx &ctx, opt::InputArgList &args) {
 }
 
 static int getMemtagMode(Ctx &ctx, opt::InputArgList &args) {
-  auto memtagMode = getZMemtagMode(ctx, args);
+  int memtagMode =
+      getZEnum<int>(ctx, args, "memtag-mode", ELF::NT_MEMTAG_LEVEL_NONE,
+                    {{"none", ELF::NT_MEMTAG_LEVEL_NONE},
+                     {"sync", ELF::NT_MEMTAG_LEVEL_SYNC},
+                     {"async", ELF::NT_MEMTAG_LEVEL_ASYNC}});
   if (memtagMode == ELF::NT_MEMTAG_LEVEL_NONE) {
     if (ctx.arg.memtagStack)
       Warn(ctx) << "-z memtag-mode is none, leaving "
@@ -999,7 +889,7 @@ static void readCallGraph(Ctx &ctx, MemoryBufferRef mb) {
     for (Symbol *sym : file->getSymbols())
       map[sym->getName()] = sym;
 
-  auto findSection = [&](StringRef name) -> InputSectionBase * {
+  auto findSection = [&](StringRef name) -> InputSection * {
     Symbol *sym = map.lookup(name);
     if (!sym) {
       if (ctx.arg.warnSymbolOrdering)
@@ -1009,7 +899,7 @@ static void readCallGraph(Ctx &ctx, MemoryBufferRef mb) {
     maybeWarnUnorderableSymbol(ctx, sym);
 
     if (Defined *dr = dyn_cast_or_null<Defined>(sym))
-      return dyn_cast_or_null<InputSectionBase>(dr->section);
+      return dr->section;
     return nullptr;
   };
 
@@ -1023,8 +913,8 @@ static void readCallGraph(Ctx &ctx, MemoryBufferRef mb) {
       return;
     }
 
-    if (InputSectionBase *from = findSection(fields[0]))
-      if (InputSectionBase *to = findSection(fields[1]))
+    if (InputSection *from = findSection(fields[0]))
+      if (InputSection *to = findSection(fields[1]))
         ctx.arg.callGraphProfile[std::make_pair(from, to)] += count;
   }
 }
@@ -1035,14 +925,13 @@ template <class ELFT>
 static bool
 processCallGraphRelocations(Ctx &ctx, SmallVector<uint32_t, 32> &symbolIndices,
                             ArrayRef<typename ELFT::CGProfile> &cgProfile,
-                            ObjFile<ELFT> *inputObj) {
+                            ObjFile *inputObj) {
   if (inputObj->cgProfileSectionIndex == SHN_UNDEF)
     return false;
 
-  ArrayRef<Elf_Shdr_Impl<ELFT>> objSections =
-      inputObj->template getELFShdrs<ELFT>();
+  ArrayRef<Elf_Shdr_Impl<ELFT>> objSections = inputObj->getRawShdrs<ELFT>();
   symbolIndices.clear();
-  const ELFFile<ELFT> &obj = inputObj->getObj();
+  const ELFFile<ELFT> obj = inputObj->getObj<ELFT>();
   cgProfile =
       check(obj.template getSectionContentsAsArray<typename ELFT::CGProfile>(
           objSections[inputObj->cgProfileSectionIndex]));
@@ -1085,8 +974,8 @@ template <class ELFT> static void readCallGraphsFromObjectFiles(Ctx &ctx) {
   SmallVector<uint32_t, 32> symbolIndices;
   ArrayRef<typename ELFT::CGProfile> cgProfile;
   for (auto file : ctx.objectFiles) {
-    auto *obj = cast<ObjFile<ELFT>>(file);
-    if (!processCallGraphRelocations(ctx, symbolIndices, cgProfile, obj))
+    auto *obj = cast<ObjFile>(file);
+    if (!processCallGraphRelocations<ELFT>(ctx, symbolIndices, cgProfile, obj))
       continue;
 
     if (symbolIndices.size() != cgProfile.size() * 2)
@@ -1101,15 +990,14 @@ template <class ELFT> static void readCallGraphsFromObjectFiles(Ctx &ctx) {
       if (!fromSym || !toSym)
         continue;
 
-      auto *from = dyn_cast_or_null<InputSectionBase>(fromSym->section);
-      auto *to = dyn_cast_or_null<InputSectionBase>(toSym->section);
+      auto *from = fromSym->section;
+      auto *to = toSym->section;
       if (from && to)
         ctx.arg.callGraphProfile[{from, to}] += cgpe.cgp_weight;
     }
   }
 }
 
-template <class ELFT>
 static void ltoValidateAllVtablesHaveTypeInfos(Ctx &ctx,
                                                opt::InputArgList &args) {
   DenseSet<StringRef> typeInfoSymbols;
@@ -1123,8 +1011,7 @@ static void ltoValidateAllVtablesHaveTypeInfos(Ctx &ctx,
 
   // Examine all native symbol tables.
   for (ELFFileBase *f : ctx.objectFiles) {
-    using Elf_Sym = typename ELFT::Sym;
-    for (const Elf_Sym &s : f->template getGlobalELFSyms<ELFT>()) {
+    for (const auto &s : f->getGlobalELFSyms()) {
       if (s.st_shndx != SHN_UNDEF) {
         StringRef name = check(s.getName(f->getStringTable()));
         processVtableAndTypeInfoSymbols(name);
@@ -1133,8 +1020,7 @@ static void ltoValidateAllVtablesHaveTypeInfos(Ctx &ctx,
   }
 
   for (SharedFile *f : ctx.sharedFiles) {
-    using Elf_Sym = typename ELFT::Sym;
-    for (const Elf_Sym &s : f->template getELFSyms<ELFT>()) {
+    for (const auto &s : f->getELFSyms()) {
       if (s.st_shndx != SHN_UNDEF) {
         StringRef name = check(s.getName(f->getStringTable()));
         processVtableAndTypeInfoSymbols(name);
@@ -1335,26 +1221,6 @@ static SmallVector<StringRef, 0> getSymbolOrderingFile(Ctx &ctx,
   return names.takeVector();
 }
 
-static bool getIsRela(Ctx &ctx, opt::InputArgList &args) {
-  // The psABI specifies the default relocation entry format.
-  bool rela =
-      is_contained({EM_AARCH64, EM_AMDGPU, EM_HEXAGON, EM_LOONGARCH, EM_PPC,
-                    EM_PPC64, EM_RISCV, EM_S390, EM_SPARCV9, EM_X86_64},
-                   ctx.arg.emachine);
-  // If -z rel or -z rela is specified, use the last option.
-  for (auto *arg : args.filtered(OPT_z)) {
-    StringRef s(arg->getValue());
-    if (s == "rel")
-      rela = false;
-    else if (s == "rela")
-      rela = true;
-    else
-      continue;
-    arg->claim();
-  }
-  return rela;
-}
-
 static void parseClangOption(Ctx &ctx, StringRef opt, const Twine &msg) {
   std::string err;
   raw_string_ostream os(err);
@@ -1510,6 +1376,9 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
     ErrAlways(ctx) << "invalid codegen optimization level for LTO: " << ltoCgo;
   ctx.arg.ltoObjPath = args.getLastArgValue(OPT_lto_obj_path_eq);
   ctx.arg.ltoPartitions = args::getInteger(args, OPT_lto_partitions, 1);
+  ctx.arg.ltoPartitionsUseThinLTOCache =
+      args.hasFlag(OPT_lto_partitions_use_thinlto_cache,
+                   OPT_no_lto_partitions_use_thinlto_cache, false);
   ctx.arg.ltoSampleProfile = args.getLastArgValue(OPT_lto_sample_profile);
   ctx.arg.ltoBBAddrMap =
       args.hasFlag(OPT_lto_basic_block_address_map,
@@ -1523,8 +1392,14 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
   ctx.arg.mipsGotSize = args::getInteger(args, OPT_mips_got_size, 0xfff0);
   ctx.arg.mergeArmExidx =
       args.hasFlag(OPT_merge_exidx_entries, OPT_no_merge_exidx_entries, true);
-  ctx.arg.mmapOutputFile =
-      args.hasFlag(OPT_mmap_output_file, OPT_no_mmap_output_file, true);
+  // mmap output is slower on macOS (high system time) than write(2).
+#ifdef __APPLE__
+  bool mmapOutputDefault = false;
+#else
+  bool mmapOutputDefault = true;
+#endif
+  ctx.arg.mmapOutputFile = args.hasFlag(
+      OPT_mmap_output_file, OPT_no_mmap_output_file, mmapOutputDefault);
   ctx.arg.nmagic = args.hasFlag(OPT_nmagic, OPT_no_nmagic, false);
   ctx.arg.nostdlib = args.hasArg(OPT_nostdlib);
   ctx.arg.oFormatBinary = isOutputFormatBinary(ctx, args);
@@ -1666,11 +1541,24 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
   ctx.arg.zCopyreloc = getZFlag(args, "copyreloc", "nocopyreloc", true);
   ctx.arg.zForceBti = hasZOption(args, "force-bti");
   ctx.arg.zForceIbt = hasZOption(args, "force-ibt");
-  ctx.arg.zZicfilp = getZZicfilp(ctx, args);
-  ctx.arg.zZicfiss = getZZicfiss(ctx, args);
-  ctx.arg.zGcs = getZGcs(ctx, args);
+  ctx.arg.zZicfilp = getZEnum(ctx, args, "zicfilp", ZicfilpPolicy::Implicit,
+                              {{"unlabeled", ZicfilpPolicy::Unlabeled},
+                               {"func-sig", ZicfilpPolicy::FuncSig},
+                               {"never", ZicfilpPolicy::Never},
+                               {"implicit", ZicfilpPolicy::Implicit}});
+  ctx.arg.zZicfiss = getZEnum(ctx, args, "zicfiss", ZicfissPolicy::Implicit,
+                              {{"always", ZicfissPolicy::Always},
+                               {"never", ZicfissPolicy::Never},
+                               {"implicit", ZicfissPolicy::Implicit}});
+  ctx.arg.zGcs = getZEnum(ctx, args, "gcs", GcsPolicy::Implicit,
+                          {{"implicit", GcsPolicy::Implicit},
+                           {"never", GcsPolicy::Never},
+                           {"always", GcsPolicy::Always}});
   ctx.arg.zGlobal = hasZOption(args, "global");
-  ctx.arg.zGnustack = getZGnuStack(args);
+  ctx.arg.zGnustack = getZLast(args, GnuStackKind::NoExec,
+                               {{"execstack", GnuStackKind::Exec},
+                                {"noexecstack", GnuStackKind::NoExec},
+                                {"nognustack", GnuStackKind::None}});
   ctx.arg.zHazardplt = hasZOption(args, "hazardplt");
   ctx.arg.zIfuncNoplt = hasZOption(args, "ifunc-noplt");
   ctx.arg.zInitfirst = hasZOption(args, "initfirst");
@@ -1692,12 +1580,21 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
   ctx.arg.zRelro = getZFlag(args, "relro", "norelro", true);
   ctx.arg.zRetpolineplt = hasZOption(args, "retpolineplt");
   ctx.arg.zRodynamic = hasZOption(args, "rodynamic");
-  ctx.arg.zSeparate = getZSeparate(args);
+  ctx.arg.zSeparate =
+      getZLast(args, SeparateSegmentKind::None,
+               {{"noseparate-code", SeparateSegmentKind::None},
+                {"separate-code", SeparateSegmentKind::Code},
+                {"separate-loadable-segments", SeparateSegmentKind::Loadable}});
   ctx.arg.zShstk = hasZOption(args, "shstk");
   ctx.arg.zStackSize = args::getZOptionValue(args, OPT_z, "stack-size", 0);
   ctx.arg.zStartStopGC =
       getZFlag(args, "start-stop-gc", "nostart-stop-gc", true);
-  ctx.arg.zStartStopVisibility = getZStartStopVisibility(ctx, args);
+  ctx.arg.zStartStopVisibility =
+      getZEnum<uint8_t>(ctx, args, "start-stop-visibility", STV_PROTECTED,
+                        {{"default", STV_DEFAULT},
+                         {"internal", STV_INTERNAL},
+                         {"hidden", STV_HIDDEN},
+                         {"protected", STV_PROTECTED}});
   ctx.arg.zText = getZFlag(args, "text", "notext", true);
   ctx.arg.zWxneeded = hasZOption(args, "wxneeded");
   setUnresolvedSymbolPolicy(ctx, args);
@@ -2062,7 +1959,11 @@ static void setConfigs(Ctx &ctx, opt::InputArgList &args) {
   // We pick the format for dynamic relocations according to the psABI for each
   // processor, but a contrary choice can be made if the dynamic loader
   // supports.
-  ctx.arg.isRela = getIsRela(ctx, args);
+  ctx.arg.isRela = getZFlag(
+      args, "rela", "rel",
+      is_contained({EM_AARCH64, EM_AMDGPU, EM_HEXAGON, EM_LOONGARCH, EM_PPC,
+                    EM_PPC64, EM_RISCV, EM_S390, EM_SPARCV9, EM_X86_64},
+                   ctx.arg.emachine));
 
   // If the output uses REL relocations we must store the dynamic relocation
   // addends to the output sections. We also store addends for RELA relocations
@@ -2505,7 +2406,10 @@ static void handleUndefinedGlob(Ctx &ctx, StringRef arg) {
   ArrayRef<Symbol *> syms = ctx.symtab->getSymbols();
   SmallVector<uint8_t, 0> matched(syms.size());
   parallelFor(0, syms.size(), [&](size_t i) {
-    matched[i] = !syms[i]->isPlaceholder() && pat->match(syms[i]->getName());
+    Symbol *sym = syms[i];
+    matched[i] = !sym->isPlaceholder() &&
+                 (!sym->isUsedInRegularObj || sym->isLazy()) &&
+                 pat->match(sym->getName());
   });
   // handleUndefined may append to the symbol table, invalidating syms.
   for (size_t i : llvm::seq(matched.size()))
@@ -2689,7 +2593,7 @@ static void markAddrsig(bool icfSafe, Symbol *s) {
   // We don't need to keep text sections unique under --icf=all even if they
   // are address-significant.
   if (auto *d = dyn_cast_or_null<Defined>(s))
-    if (auto *sec = dyn_cast_or_null<InputSectionBase>(d->section))
+    if (auto *sec = d->section)
       if (icfSafe || !(sec->flags & SHF_EXECINSTR))
         sec->keepUnique = true;
 }
@@ -2697,7 +2601,6 @@ static void markAddrsig(bool icfSafe, Symbol *s) {
 // Record sections that define symbols mentioned in --keep-unique <symbol>
 // and symbols referred to by address-significance tables. These sections are
 // ineligible for ICF.
-template <class ELFT>
 static void findKeepUniqueSections(Ctx &ctx, opt::InputArgList &args) {
   for (auto *arg : args.filtered(OPT_keep_unique)) {
     StringRef name = arg->getValue();
@@ -2706,8 +2609,7 @@ static void findKeepUniqueSections(Ctx &ctx, opt::InputArgList &args) {
       Warn(ctx) << "could not find symbol " << name << " to keep unique";
       continue;
     }
-    if (auto *sec = dyn_cast<InputSectionBase>(d->section))
-      sec->keepUnique = true;
+    d->section->keepUnique = true;
   }
 
   // --icf=all --ignore-data-address-equality means that we can ignore
@@ -2725,11 +2627,11 @@ static void findKeepUniqueSections(Ctx &ctx, opt::InputArgList &args) {
   // Visit the address-significance table in each object file and mark each
   // referenced symbol as address-significant.
   for (InputFile *f : ctx.objectFiles) {
-    auto *obj = cast<ObjFile<ELFT>>(f);
+    auto *obj = cast<ObjFile>(f);
     ArrayRef<Symbol *> syms = obj->getSymbols();
     if (obj->addrsigSec) {
       ArrayRef<uint8_t> contents =
-          check(obj->getObj().getSectionContents(*obj->addrsigSec));
+          check(obj->getSectionContents(*obj->addrsigSec));
       const uint8_t *cur = contents.begin();
       while (cur != contents.end()) {
         unsigned size;
@@ -2786,7 +2688,6 @@ void elf::markBuffersAsDontNeed(Ctx &ctx, bool skipLinkedOutput) {
 // using LLVM functions and replaces bitcode symbols with the results.
 // Because all bitcode files that the program consists of are passed to
 // the compiler at once, it can do a whole-program optimization.
-template <class ELFT>
 void LinkerDriver::compileBitcodeFiles(bool skipLinkedOutput) {
   llvm::TimeTraceScope timeScope("LTO");
 
@@ -2828,14 +2729,14 @@ void LinkerDriver::compileBitcodeFiles(bool skipLinkedOutput) {
 
   ltoObjectFiles = lto->compile();
   for (auto &file : ltoObjectFiles) {
-    auto *obj = cast<ObjFile<ELFT>>(file.get());
+    auto *obj = cast<ObjFile>(file.get());
     obj->parse(/*ignoreComdats=*/true);
 
     // This is only needed for AArch64 PAuth to set correct key in AUTH GOT
     // entry based on symbol type (STT_FUNC or not).
     // TODO: check if PAuth is actually used.
     if (ctx.arg.emachine == EM_AARCH64) {
-      for (typename ELFT::Sym elfSym : obj->template getGlobalELFSyms<ELFT>()) {
+      for (const auto &elfSym : obj->getGlobalELFSyms()) {
         StringRef elfSymName = check(elfSym.getName(obj->getStringTable()));
         if (Symbol *sym = ctx.symtab->find(elfSymName))
           if (sym->type == STT_NOTYPE)
@@ -3049,10 +2950,11 @@ static void readSecurityNotes(Ctx &ctx) {
   auto report = [&](ReportPolicy policy) -> ELFSyncStream {
     return {ctx, toDiagLevel(policy)};
   };
-  auto reportUnless = [&](ReportPolicy policy, bool cond) -> ELFSyncStream {
-    if (cond)
-      return {ctx, DiagLevel::None};
-    return {ctx, toDiagLevel(policy)};
+  auto reportMissing = [&](ReportPolicy policy, bool has, ELFFileBase *f,
+                           StringRef option, StringRef property) {
+    if (!has && policy != ReportPolicy::None)
+      report(policy) << f << ": " << option << ": file does not have "
+                     << property << " property";
   };
 
   // We start with a mask with all bits set, unless we have no true object
@@ -3065,41 +2967,27 @@ static void readSecurityNotes(Ctx &ctx) {
   for (ELFFileBase *f : ctx.objectFiles) {
     uint32_t features = f->andFeatures;
 
-    reportUnless(ctx.arg.zBtiReport,
-                 features & GNU_PROPERTY_AARCH64_FEATURE_1_BTI)
-        << f << ": " << ctx.arg.zBtiReportSource
-        << ": file does not have "
-           "GNU_PROPERTY_AARCH64_FEATURE_1_BTI property";
-
-    reportUnless(ctx.arg.zGcsReport,
-                 features & GNU_PROPERTY_AARCH64_FEATURE_1_GCS)
-        << f << ": " << ctx.arg.zGcsReportSource
-        << ": file does not have "
-           "GNU_PROPERTY_AARCH64_FEATURE_1_GCS property";
-
-    reportUnless(ctx.arg.zCetReport, features & GNU_PROPERTY_X86_FEATURE_1_IBT)
-        << f
-        << ": -z cet-report: file does not have "
-           "GNU_PROPERTY_X86_FEATURE_1_IBT property";
-
-    reportUnless(ctx.arg.zCetReport,
-                 features & GNU_PROPERTY_X86_FEATURE_1_SHSTK)
-        << f
-        << ": -z cet-report: file does not have "
-           "GNU_PROPERTY_X86_FEATURE_1_SHSTK property";
+    reportMissing(
+        ctx.arg.zBtiReport, features & GNU_PROPERTY_AARCH64_FEATURE_1_BTI, f,
+        ctx.arg.zBtiReportSource, "GNU_PROPERTY_AARCH64_FEATURE_1_BTI");
+    reportMissing(
+        ctx.arg.zGcsReport, features & GNU_PROPERTY_AARCH64_FEATURE_1_GCS, f,
+        ctx.arg.zGcsReportSource, "GNU_PROPERTY_AARCH64_FEATURE_1_GCS");
+    reportMissing(ctx.arg.zCetReport, features & GNU_PROPERTY_X86_FEATURE_1_IBT,
+                  f, "-z cet-report", "GNU_PROPERTY_X86_FEATURE_1_IBT");
+    reportMissing(ctx.arg.zCetReport,
+                  features & GNU_PROPERTY_X86_FEATURE_1_SHSTK, f,
+                  "-z cet-report", "GNU_PROPERTY_X86_FEATURE_1_SHSTK");
 
     if (ctx.arg.emachine == EM_RISCV) {
-      reportUnless(ctx.arg.zZicfilpUnlabeledReport,
-                   features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED)
-          << f
-          << ": -z zicfilp-unlabeled-report: file does not have "
-             "GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED property";
-
-      reportUnless(ctx.arg.zZicfilpFuncSigReport,
-                   features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG)
-          << f
-          << ": -z zicfilp-func-sig-report: file does not have "
-             "GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG property";
+      reportMissing(ctx.arg.zZicfilpUnlabeledReport,
+                    features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED, f,
+                    "-z zicfilp-unlabeled-report",
+                    "GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED");
+      reportMissing(ctx.arg.zZicfilpFuncSigReport,
+                    features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG, f,
+                    "-z zicfilp-func-sig-report",
+                    "GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG");
 
       if ((features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED) &&
           (features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG))
@@ -3108,11 +2996,9 @@ static void readSecurityNotes(Ctx &ctx) {
                     "GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED and "
                     "GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG";
 
-      reportUnless(ctx.arg.zZicfissReport,
-                   features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_SS)
-          << f
-          << ": -z zicfiss-report: file does not have "
-             "GNU_PROPERTY_RISCV_FEATURE_1_CFI_SS property";
+      reportMissing(ctx.arg.zZicfissReport,
+                    features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_SS, f,
+                    "-z zicfiss-report", "GNU_PROPERTY_RISCV_FEATURE_1_CFI_SS");
 
       if (ctx.arg.zZicfilp == ZicfilpPolicy::Unlabeled &&
           (features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG))
@@ -3213,14 +3099,14 @@ static void readSecurityNotes(Ctx &ctx) {
   // either `warning` or `error`.
   if (ctx.arg.andFeatures & GNU_PROPERTY_AARCH64_FEATURE_1_GCS)
     for (SharedFile *f : ctx.sharedFiles)
-      reportUnless(ctx.arg.zGcsReportDynamic,
-                   f->andFeatures & GNU_PROPERTY_AARCH64_FEATURE_1_GCS)
-          << f
-          << ": GCS is required by -z gcs, but this shared library lacks the "
-             "necessary property note. The "
-          << "dynamic loader might not enable GCS or refuse to load the "
-             "program unless all shared library "
-          << "dependencies have the GCS marking.";
+      if (!(f->andFeatures & GNU_PROPERTY_AARCH64_FEATURE_1_GCS))
+        report(ctx.arg.zGcsReportDynamic)
+            << f
+            << ": GCS is required by -z gcs, but this shared library lacks the "
+               "necessary property note. The "
+            << "dynamic loader might not enable GCS or refuse to load the "
+               "program unless all shared library "
+            << "dependencies have the GCS marking.";
 }
 
 // Objects that support Dynamic Debugging contain an ELF Dynamic Debugging
@@ -3228,7 +3114,6 @@ static void readSecurityNotes(Ctx &ctx) {
 // extract these embedded ELF files to make a consolidated unoptimized
 // relocatable ELF file to embed in an ELF Dynamic Debugging section in the
 // output. See llvm/docs/DynamicDebugging.md for more details.
-template <class ELFT>
 static void linkDynamicDebug(Ctx &ctx, ArrayRef<WrappedSymbol> wrapped) {
   Ctx dctx;
   LinkerScript script(dctx);
@@ -3239,7 +3124,7 @@ static void linkDynamicDebug(Ctx &ctx, ArrayRef<WrappedSymbol> wrapped) {
   dctx.dynDbgRelocatable = !ctx.arg.relocatable;
 
   for (auto *file : ctx.objectFiles) {
-    auto *obj = cast<ObjFile<ELFT>>(file);
+    auto *obj = cast<ObjFile>(file);
     if (obj->dynDbgSec) {
       MemoryBufferRef mb(toStringRef(obj->dynDbgSec->contentMaybeDecompress()),
                          obj->mb.getBufferIdentifier());
@@ -3269,7 +3154,7 @@ static void linkDynamicDebug(Ctx &ctx, ArrayRef<WrappedSymbol> wrapped) {
 
 // Do actual linking. Note that when this function is called,
 // all linker scripts have already been parsed.
-template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
+void LinkerDriver::link(opt::InputArgList &args) {
   llvm::TimeTraceScope timeScope("Link", StringRef("LinkerDriver::Link"));
 
   // Handle --trace-symbol.
@@ -3363,10 +3248,10 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
   {
     llvm::TimeTraceScope timeScope("Initialize sections");
     parallelForEachFineGrained(ctx.objectFiles, [](ELFFileBase *file) {
-      cast<ObjFile<ELFT>>(file)->initSectionsAndLocalSyms();
+      cast<ObjFile>(file)->initSectionsAndLocalSyms();
     });
     parallelForEachFineGrained(ctx.objectFiles, [](ELFFileBase *file) {
-      cast<ObjFile<ELFT>>(file)->postParse();
+      cast<ObjFile>(file)->postParse();
     });
   }
   parallelForEach(ctx.bitcodeFiles,
@@ -3433,7 +3318,7 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
 
   // Handle --lto-validate-all-vtables-have-type-infos.
   if (ctx.arg.ltoValidateAllVtablesHaveTypeInfos)
-    ltoValidateAllVtablesHaveTypeInfos<ELFT>(ctx, args);
+    ltoValidateAllVtablesHaveTypeInfos(ctx, args);
 
   // Do link-time optimization if given files are LLVM bitcode files.
   // This compiles bitcode files into real object files.
@@ -3442,7 +3327,7 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
   // except a few linker-synthesized ones will be added to the symbol table.
   const size_t numObjsBeforeLTO = ctx.objectFiles.size();
   const size_t numInputFilesBeforeLTO = ctx.driver.files.size();
-  compileBitcodeFiles<ELFT>(skipLinkedOutput);
+  compileBitcodeFiles(skipLinkedOutput);
 
   // Symbol resolution finished. Report backward reference problems,
   // --print-archive-stats=, and --why-extract=.
@@ -3460,10 +3345,10 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
   // more file will be added.
   auto newObjectFiles = ArrayRef(ctx.objectFiles).slice(numObjsBeforeLTO);
   parallelForEachFineGrained(newObjectFiles, [](ELFFileBase *file) {
-    cast<ObjFile<ELFT>>(file)->initSectionsAndLocalSyms();
+    cast<ObjFile>(file)->initSectionsAndLocalSyms();
   });
   parallelForEachFineGrained(newObjectFiles, [](ELFFileBase *file) {
-    cast<ObjFile<ELFT>>(file)->postParse();
+    cast<ObjFile>(file)->postParse();
   });
   for (const DuplicateSymbol &d : ctx.duplicates)
     reportDuplicate(ctx, *d.sym, d.file, d.section, d.value);
@@ -3502,8 +3387,8 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
     // Beyond this point, no new files are added.
     // Aggregate all input sections into one place.
     for (InputFile *f : ctx.objectFiles) {
-      for (InputSectionBase *s : f->getSections()) {
-        if (!s || s == &InputSection::discarded)
+      for (InputSection *s : f->getSections()) {
+        if (!s || s == ctx.discardedSec)
           continue;
         if (LLVM_UNLIKELY(isa<EhInputSection>(s)))
           ctx.ehInputSections.push_back(cast<EhInputSection>(s));
@@ -3512,8 +3397,8 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
       }
     }
     for (BinaryFile *f : ctx.binaryFiles)
-      for (InputSectionBase *s : f->getSections())
-        ctx.inputSections.push_back(cast<InputSection>(s));
+      for (InputSection *s : f->getSections())
+        ctx.inputSections.push_back(s);
   }
 
   {
@@ -3521,15 +3406,11 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
     // We do not want to emit debug sections if --strip-all
     // or --strip-debug are given.
     if (ctx.arg.strip != StripPolicy::None) {
-      llvm::erase_if(ctx.inputSections, [](InputSectionBase *s) {
+      llvm::erase_if(ctx.inputSections, [](InputSection *s) {
         if (isDebugSection(*s))
           return true;
-        if (auto *isec = dyn_cast<InputSection>(s))
-          if (InputSectionBase *rel = isec->getRelocatedSection())
-            if (isDebugSection(*rel))
-              return true;
-
-        return false;
+        InputSection *rel = s->getRelocatedSection();
+        return rel && isDebugSection(*rel);
       });
     }
   }
@@ -3568,10 +3449,10 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
     ctx.inputSections.push_back(createCommentSection(ctx));
 
   // Split SHF_MERGE and .eh_frame sections into pieces in preparation for garbage collection.
-  splitSections<ELFT>(ctx);
+  splitSections(ctx);
 
   // Garbage collection and removal of shared symbols from unused shared objects.
-  markLive<ELFT>(ctx);
+  markLive(ctx);
 
   if (canHaveMemtagGlobals(ctx)) {
     llvm::TimeTraceScope timeScope("Process memory tagged symbols");
@@ -3580,14 +3461,14 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
 
   if (ctx.hasDynDbg) {
     llvm::TimeTraceScope timeScope("Link dynamic debugging");
-    linkDynamicDebug<ELFT>(ctx, wrapped);
+    linkDynamicDebug(ctx, wrapped);
     if (errCount(ctx))
       return;
   }
 
   // Create synthesized sections such as .got and .plt. This is called before
   // processSectionCommands() so that they can be placed by SECTIONS commands.
-  createSyntheticSections<ELFT>(ctx);
+  createSyntheticSections(ctx);
 
   // Some input sections that are used for exception handling need to be moved
   // into synthetic sections. Do that now so that they aren't assigned to
@@ -3631,8 +3512,8 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
   // Two input sections with different output sections should not be folded.
   // ICF runs after processSectionCommands() so that we know the output sections.
   if (ctx.arg.icf != ICFLevel::None) {
-    findKeepUniqueSections<ELFT>(ctx, args);
-    doIcf<ELFT>(ctx);
+    findKeepUniqueSections(ctx, args);
+    doIcf(ctx);
   }
 
   // Read the callgraph now that we know what was gced or icfed
@@ -3642,11 +3523,11 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
               readFile(ctx, arg->getValue()))
         readCallGraph(ctx, *buffer);
     } else
-      readCallGraphsFromObjectFiles<ELFT>(ctx);
+      invokeELFT(readCallGraphsFromObjectFiles, ctx);
   }
 
   // Write the result to the file.
-  writeResult<ELFT>(ctx);
+  writeResult(ctx);
 
   // Linux unmaps serially at exit, so drop input file mappings in parallel.
   if (ctx.e.exitEarly && ctx.arg.threadCount > 1) {
