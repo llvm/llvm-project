@@ -71,5 +71,40 @@ TEST_F(LlvmLibcHypotTest, SpecialNumbers) {
     EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT), expected_exc);
   }
 #endif // !LIBC_MATH_HAS_NO_EXCEPT
+
+#ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+  // Under FE_UPWARD, exact hypot(max_denormal, 0x0.0000005a82799p-1022) is
+  // strictly below min_normal even though intermediate r_hi rounds above 1.0
+  // (0x1.0000000000001p+0). One ULP higher (0x0.0000005a8279ap-1022) exceeds
+  // min_normal and never underflows.
+  {
+    LIBC_NAMESPACE::fputil::testing::ForceRoundingMode rounding(
+        LIBC_NAMESPACE::fputil::testing::RoundingMode::Upward);
+    if (rounding.success) {
+      LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+      EXPECT_FP_EQ(min_normal, LIBC_NAMESPACE::hypot(max_denormal,
+                                                     0x0.0000005a82799p-1022));
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+      if (math_errhandling & MATH_ERREXCEPT) {
+        int expected_exc = LIBC_NAMESPACE::fputil::UNDERFLOW_AFTER_ROUNDING
+                               ? FE_INEXACT
+                               : (FE_UNDERFLOW | FE_INEXACT);
+        EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT),
+                  expected_exc);
+      }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+
+      LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+      EXPECT_FP_EQ(
+          0x1.0000000000001p-1022,
+          LIBC_NAMESPACE::hypot(max_denormal, 0x0.0000005a8279ap-1022));
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+      if (math_errhandling & MATH_ERREXCEPT) {
+        EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT), FE_INEXACT);
+      }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+    }
+  }
+#endif // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
 #endif // LIBC_MATH_HAS_SKIP_ACCURATE_PASS
 }

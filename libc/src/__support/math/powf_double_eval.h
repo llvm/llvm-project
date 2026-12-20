@@ -503,26 +503,16 @@ LIBC_INLINE float powf(float x, float y) {
     double u_unbiased = u_hi - denorm_bias;
     float res = static_cast<float>(u_unbiased);
     if (LIBC_UNLIKELY(FloatBits(res).is_normal())) {
-      // res rounded up to min_normal (2^-126); check 24-bit unbounded rounding
-      // (after-rounding) vs exact value < 2^-126 (before-rounding):
-#ifdef LIBC_TARGET_CPU_HAS_FMA
-      double pp = fputil::multiply_add(f, poly, 1.0);
-#endif // LIBC_TARGET_CPU_HAS_FMA
-      bool underflow;
-      if constexpr (fputil::UNDERFLOW_AFTER_ROUNDING)
-        underflow = (static_cast<float>(pp) < 1.0f);
-      else
-        underflow = (k < -126) || (pp < 1.0);
-      if (underflow) {
-        fputil::set_errno_if_required(ERANGE);
-        fputil::raise_underflow_except_if_required<float>();
-      }
+      // Only |res| == min_normal (2^-126) can have an exact value below
+      // min_normal; fall through to powf_accurate to resolve signed 24-bit
+      // (after-rounding) and exact (before-rounding) underflow boundaries.
+      if (FloatBits(res).abs().uintval() > FloatBits::min_normal().uintval())
+        return res;
+    } else {
+      fputil::set_errno_if_required(ERANGE);
+      fputil::raise_underflow_except_if_required<float>();
       return res;
     }
-
-    fputil::set_errno_if_required(ERANGE);
-    fputil::raise_underflow_except_if_required<float>();
-    return res;
   }
 
   // Ziv's test failed for denormal input, fall back to accurate pass.

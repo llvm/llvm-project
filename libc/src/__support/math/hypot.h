@@ -58,8 +58,10 @@ LIBC_INLINE double hypot_denorm(double a, double b) {
   // |sqrt(sum.hi) - r_hi| < 2^-52.
   double r_hi = fputil::sqrt<double>(sum.hi);
   // Near the min_normal boundary, delegate to fputil::hypot to resolve exact
-  // subnormal rounding and LIBC_MATH_UNDERFLOW_BOUNDARY.
-  if (LIBC_UNLIKELY(r_hi >= 0x1.ffffffffffffcp-1 && r_hi <= 1.0)) {
+  // subnormal rounding and LIBC_MATH_UNDERFLOW_BOUNDARY. Under FE_UPWARD,
+  // sum.hi and r_hi can round up to 1.0 + 2^-52 even when a^2 + b^2 < 1.0.
+  if (LIBC_UNLIKELY(r_hi >= 0x1.ffffffffffffcp-1 &&
+                    r_hi <= 0x1.0000000000002p+0)) {
     double a_orig = a * SCALE_BACK;
     double b_orig = b * SCALE_BACK;
     return fputil::hypot(a_orig, b_orig);
