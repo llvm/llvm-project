@@ -1236,6 +1236,7 @@ CodeGenModule::StackProtectorAttribute(const Decl *D) const {
 }
 
 void CodeGenModule::Release() {
+  ASTContext::LinkageComputerRAII LC(Context);
   Module *Primary = getContext().getCurrentNamedModule();
   if (CXX20ModuleInits && Primary && !Primary->isHeaderLikeModule())
     EmitModuleInitializers(Primary);
@@ -3761,13 +3762,11 @@ void CodeGenModule::SetInternalFunctionAttributes(GlobalDecl GD,
 }
 
 static void setLinkageForGV(llvm::GlobalValue *GV, const NamedDecl *ND) {
-  // Set linkage and visibility in case we never see a definition.
-  LinkageInfo LV = ND->getLinkageAndVisibility();
   // Don't set internal linkage on declarations.
   // "extern_weak" is overloaded in LLVM; we probably should have
   // separate linkage types for this.
-  if (isExternallyVisible(LV.getLinkage()) &&
-      (ND->hasAttr<WeakAttr>() || ND->isWeakImported()))
+  if ((ND->hasAttr<WeakAttr>() || ND->isWeakImported()) &&
+      ND->isExternallyVisible())
     GV->setLinkage(llvm::GlobalValue::ExternalWeakLinkage);
 }
 

@@ -106,6 +106,7 @@ enum class FloatModeKind;
 class GlobalDecl;
 class IdentifierTable;
 class LangOptions;
+class LinkageComputer;
 class MangleContext;
 class MangleNumberingContext;
 class MemberSpecializationInfo;
@@ -852,6 +853,7 @@ private:
   clang::PrintingPolicy PrintingPolicy;
   mutable std::unique_ptr<interp::Context> InterpContext;
   std::unique_ptr<ParentMapContext> ParentMapCtx;
+  std::unique_ptr<LinkageComputer> LC;
 
   /// Keeps track of the deallocated DeclListNodes for future reuse.
   DeclListNode *ListNodeFreeList = nullptr;
@@ -882,6 +884,21 @@ public:
       Ctx_.CUDAConstantEvalCtx.NoWrongSidedVars = NoWrongSidedVars;
     }
     ~CUDAConstantEvalContextRAII() { Ctx.CUDAConstantEvalCtx = SavedCtx; }
+  };
+
+  /// Returns the active LinkageComputer, or nullptr if none.
+  LinkageComputer *getLinkageComputer() const { return LC.get(); }
+
+  /// RAII scope that reuses a single LinkageComputer across queries on this
+  /// ASTContext while the AST is not being mutated. Must not be nested.
+  class LinkageComputerRAII {
+    ASTContext &Ctx;
+
+  public:
+    explicit LinkageComputerRAII(ASTContext &Ctx);
+    ~LinkageComputerRAII();
+    LinkageComputerRAII(const LinkageComputerRAII &) = delete;
+    LinkageComputerRAII &operator=(const LinkageComputerRAII &) = delete;
   };
 
   /// Returns the dynamic AST node parent map context.

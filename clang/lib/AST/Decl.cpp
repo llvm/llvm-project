@@ -1057,7 +1057,7 @@ LinkageComputer::getLVForClassMember(const NamedDecl *D,
         // If no explicit visibility is specified yet, and this is an
         // instantiated member of a template, look up visibility there
         // as well.
-        LinkageInfo fromLV = from->getLinkageAndVisibility();
+        LinkageInfo fromLV = getDeclLinkageAndVisibility(from);
         LV.mergeMaybeWithVisibility(fromLV, considerVisibility);
       }
     }
@@ -1190,6 +1190,11 @@ ObjCStringFormatFamily NamedDecl::getObjCFStringFormattingFamily() const {
 }
 
 Linkage NamedDecl::getLinkageInternal() const {
+  // Avoid constructing a LinkageComputer for already-cached linkage queries.
+  if (hasAttr<InternalLinkageAttr>())
+    return Linkage::Internal;
+  if (hasCachedLinkage())
+    return getCachedLinkage();
   // We don't care about visibility here, so ask for the cheapest
   // possible visibility analysis.
   return LinkageComputer{}
@@ -1235,6 +1240,8 @@ Linkage NamedDecl::getFormalLinkage() const {
 }
 
 LinkageInfo NamedDecl::getLinkageAndVisibility() const {
+  if (LinkageComputer *LC = getASTContext().getLinkageComputer())
+    return LC->getDeclLinkageAndVisibility(this);
   return LinkageComputer{}.getDeclLinkageAndVisibility(this);
 }
 
