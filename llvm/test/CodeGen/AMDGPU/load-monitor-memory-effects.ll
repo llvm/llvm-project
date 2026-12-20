@@ -98,7 +98,7 @@ define amdgpu_kernel void @monitor_then_sleep(ptr %ptr) {
 ; GCN-NEXT:    s_wait_kmcnt 0x0
 ; GCN-NEXT:    v_mov_b64_e32 v[0:1], s[0:1]
 ; GCN-NEXT:    flat_load_monitor_b32 v0, v[0:1] scope:SCOPE_DEV
-; GCN-NEXT:    s_monitor_sleep 10
+; GCN-NEXT:    s_monitor_sleep 0xa
 ; GCN-NEXT:    s_endpgm
   call i32 @llvm.amdgcn.flat.load.monitor.b32.i32(ptr %ptr, i32 0, metadata !0)
   call void @llvm.amdgcn.s.monitor.sleep(i16 10)

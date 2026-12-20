@@ -5974,13 +5974,13 @@ bool SIInstrInfo::verifyInstruction(const MachineInstr &MI,
       return false;
     }
     int64_t Value = Sleep.getImm();
-    if (ST.hasNoSleepForever() && (Value & 0x8000)) {
-      ErrInfo = "sleep forever is unsupported on this target";
+    if ((!isInt<16>(Value) && !isUInt<16>(Value)) || (Value & 0x7fff) > 127) {
+      ErrInfo = "sleep duration must be in range [0, 127]";
       return false;
     }
 
-    if ((!isInt<16>(Value) && !isUInt<16>(Value)) || (Value & 0x7fff) > 127) {
-      ErrInfo = "sleep duration must be in range [0, 127] on this target";
+    if ((Value & 0x8000) && ST.hasNoSleepForever()) {
+      ErrInfo = "sleep forever is not supported on this target";
       return false;
     }
   }

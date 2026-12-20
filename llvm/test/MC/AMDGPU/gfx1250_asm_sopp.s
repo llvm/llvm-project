@@ -51,7 +51,7 @@ s_set_vgpr_msb 0xffff
 
 s_monitor_sleep 1
 // GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): s_monitor_sleep
-// GFX1250: s_monitor_sleep 1                       ; encoding: [0x01,0x00,0x84,0xbf]
+// GFX1250: s_monitor_sleep 0x1                     ; encoding: [0x01,0x00,0x84,0xbf]
 
 s_monitor_sleep 0x7f
 // GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): s_monitor_sleep
@@ -59,7 +59,7 @@ s_monitor_sleep 0x7f
 
 s_monitor_sleep 0
 // GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): s_monitor_sleep
-// GFX1250: s_monitor_sleep 0                       ; encoding: [0x00,0x00,0x84,0xbf]
+// GFX1250: s_monitor_sleep 0x0                     ; encoding: [0x00,0x00,0x84,0xbf]
 
 s_sendmsg_rtn_b32 s1, sendmsg(MSG_RTN_SAVE_WAVE_HAS_TDM)     ; encoding: [0x0a,0x00,0xb6,0xbf]
 // GFX12-ERR: :[[@LINE-1]]:31: error: specified message id is not supported on this GPU
