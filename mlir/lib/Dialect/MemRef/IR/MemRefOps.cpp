@@ -2373,6 +2373,19 @@ public:
           sizeOfr = srcSizeOfr;
     }
 
+    // If the stride is a constant equal to ShapedType::kDynamic (INT64_MIN), we
+    // can't fold it: the static stride list uses that value to mean "this
+    // stride is an SSA operand", so folding it would remove the operand while
+    // the static list still expects one. In that case, we keep the original
+    // stride.
+    for (auto it : llvm::zip(op.getMixedStrides(), strides)) {
+      auto &srcStrideOfr = std::get<0>(it);
+      auto &strideOfr = std::get<1>(it);
+      if (auto cst = getConstantIntValue(strideOfr))
+        if (*cst == ShapedType::kDynamic)
+          strideOfr = srcStrideOfr;
+    }
+
     // TODO: Using counting comparison instead of direct comparison because
     // getMixedValues (and therefore ReinterpretCastOp::getMixed...) returns
     // IntegerAttrs, while constifyIndexValues (and therefore

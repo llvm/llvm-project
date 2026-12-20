@@ -1427,6 +1427,28 @@ func.func @reinterpret_cast_fold_negative_stride(%arg0: memref<2x3xf32>) -> memr
 
 // -----
 
+// Check that a constant stride equal to INT64_MIN is NOT folded. INT64_MIN is
+// ShapedType::kDynamic, the value the static stride list uses to mean "this
+// stride is an SSA operand". Folding it would remove the operand while the
+// static list still expects one, and canonicalize would crash.
+// CHECK-LABEL: func @reinterpret_cast_no_fold_kdynamic_stride
+//  CHECK-SAME: (%[[ARG:.*]]: memref<2x3xf32>)
+//       CHECK: %[[MIN:.*]] = arith.constant -9223372036854775808
+//       CHECK: %[[RC:.*]] = memref.reinterpret_cast %[[ARG]] to offset: [0], sizes: [1, 2], strides: [%[[MIN]], 1] : memref<2x3xf32> to memref<1x2xf32, strided<[?, 1]>>
+//       CHECK: memref.cast %[[RC]]
+func.func @reinterpret_cast_no_fold_kdynamic_stride(%arg0: memref<2x3xf32>) -> memref<?x?xf32, strided<[?, ?], offset: ?>> {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %c2 = arith.constant 2 : index
+  %min = arith.constant -9223372036854775808 : index
+  %output = memref.reinterpret_cast %arg0 to
+            offset: [%c0], sizes: [%c1, %c2], strides: [%min, %c1]
+            : memref<2x3xf32> to memref<?x?xf32, strided<[?, ?], offset: ?>>
+  return %output : memref<?x?xf32, strided<[?, ?], offset: ?>>
+}
+
+// -----
+
 func.func @canonicalize_rank_reduced_subview(%arg0 : memref<8x?xf32>,
     %arg1 : index) -> memref<?xf32, strided<[?], offset: ?>> {
   %c0 = arith.constant 0 : index
