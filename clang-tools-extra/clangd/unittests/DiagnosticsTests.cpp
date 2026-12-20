@@ -696,12 +696,16 @@ TEST(DiagnosticTest, ClangTidySystemMacro) {
     int i = 3;
     double x = $inline[[8]] / i;
     double y = $user[[DIVIDE_USER]](i);
+    double suppressed = DIVIDE_SUPPRESSED(i);
     double z = DIVIDE_SYS(i);
   )cpp");
 
   auto TU = TestTU::withCode(Main.code());
   TU.AdditionalFiles["user.h"] = R"cpp(
     #define DIVIDE_USER(Y) 8/Y
+    #define DIVIDE_SUPPRESSED(Y) \
+      /* NOLINTNEXTLINE */ \
+      8/Y
   )cpp";
   TU.AdditionalFiles["system.h"] = R"cpp(
     #pragma clang system_header
