@@ -3680,6 +3680,17 @@ Value *InstCombinerImpl::foldAndOrOfICmps(Value *LHS, Value *RHS,
     return Builder.createIsFPClass(X, IsAnd ? FPClassTest::fcNormal
                                             : ~FPClassTest::fcNormal);
 
+  // bswap(X) == 0 iff X == 0 (and propagates poison identically).
+  // Canonicalize a zero equality check on X to bswap(X) when paired with a
+  // constant range check on bswap(X) so range merging folds e.g.
+  // (X != 0) & (bswap(X) <u C) -> (bswap(X) - 1) <u (C - 1).
+  if (ICmpInst::isEquality(PredL) && LHSC->isZero() &&
+      match(RHS0, m_BSwap(m_Specific(LHS0))))
+    LHS0 = RHS0;
+  else if (ICmpInst::isEquality(PredR) && RHSC->isZero() &&
+           match(LHS0, m_BSwap(m_Specific(RHS0))))
+    RHS0 = LHS0;
+
   return foldAndOrOfICmpsUsingRanges(PredL, LHS0, LHS1, LHSOneUse, PredR, RHS0,
                                      RHS1, RHSOneUse, IsAnd);
 }
