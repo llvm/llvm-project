@@ -910,6 +910,8 @@ def : WriteRes<WriteVecMoveToGpr, [LNLPVPort00_01]> {
 defm : X86WriteRes<WriteVecMoveX, [LNLPVPort00_01_02_03], 1, [2], 2>;
 defm : X86WriteRes<WriteVecMoveY, [], 1, [], 0>;
 defm : X86WriteResUnsupported<WriteVecMoveZ>;
+defm : X86WriteResUnsupported<WriteMaskMovToGpr>;
+defm : X86WriteResUnsupported<WriteMaskMovFromGpr>;
 defm : LNLPWriteResPair<WriteVecShift, [LNLPVPort00_01], 1, [1], 1, 8>;
 def  : WriteRes<WriteVecShiftImm, [LNLPVPort00_01]>;
 def  : WriteRes<WriteVecShiftImmX, [LNLPVPort00_01]>;

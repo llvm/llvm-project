@@ -3482,6 +3482,8 @@ defm : C4GM8WriteRes<WriteVecMove, [], 0, [], 1>;
 defm : C4GM8WriteRes<WriteVecMoveX, [], 0, [], 1>;
 defm : C4GM8WriteRes<WriteVecMoveY, [], 0, [], 1>;
 defm : C4GM8WriteRes<WriteVecMoveZ, [], 0, [], 1>;
+defm : C4GM8WriteRes<WriteMaskMovToGpr,   [C4GM8ALU], 1, [4], 1>;
+defm : C4GM8WriteRes<WriteMaskMovFromGpr, [], 0, [], 1>;
 
 def : IsOptimizableRegisterMove<[
   InstructionEquivalenceClass<[

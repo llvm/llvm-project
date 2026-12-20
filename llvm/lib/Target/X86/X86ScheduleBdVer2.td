@@ -1093,6 +1093,8 @@ defm : PdWriteRes<WriteVecMove,             [PdFPU01, PdFPMAL], 2>;
 defm : PdWriteRes<WriteVecMoveX,            [PdFPU01, PdFPMAL], 1, [1, 2]>;
 defm : PdWriteRes<WriteVecMoveY,            [PdFPU01, PdFPMAL], 2, [2, 2], 2>;
 defm : X86WriteResUnsupported<WriteVecMoveZ>;
+defm : X86WriteResUnsupported<WriteMaskMovToGpr>;
+defm : X86WriteResUnsupported<WriteMaskMovFromGpr>;
 
 def PdWriteMOVDQArr : SchedWriteRes<[PdFPU01, PdFPMAL]> {
 }
