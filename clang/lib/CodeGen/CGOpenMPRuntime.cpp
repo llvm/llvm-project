@@ -12499,9 +12499,12 @@ bool CGOpenMPRuntime::hasLibraryDeclareSimdVariants(const CodeGenFunction &CGF,
   // keep the usual intrinsic emission. Constrained FP keeps the constrained
   // intrinsics: a vector variant call is not strictfp.
   const ASTContext &Ctx = CGF.getContext();
+  const llvm::Function *Caller = CGF.CurFn;
   if (Ctx.getLangOpts().OpenMPIsTargetDevice ||
-      CGF.Builder.getIsFPConstrained() ||
-      (CGF.CurFn && CGF.CurFn->hasFnAttribute(llvm::Attribute::StrictFP)))
+      CGF.Builder.getIsFPConstrained() || CGF.CGM.getCodeGenOpts().SoftFloat ||
+      (Caller && (Caller->hasFnAttribute(llvm::Attribute::StrictFP) ||
+                  Caller->hasFnAttribute(llvm::Attribute::NoImplicitFloat) ||
+                  Caller->getFnAttribute("use-soft-float").getValueAsBool())))
     return false;
 
   if (!llvm::any_of(FD->redecls(), [](const FunctionDecl *Redecl) {
@@ -12511,7 +12514,8 @@ bool CGOpenMPRuntime::hasLibraryDeclareSimdVariants(const CodeGenFunction &CGF,
 
   // An aggregate can be coerced to a scalar or passed indirectly without
   // a byval attribute, e.g. a large struct on AArch64.
-  if (!CodeGenFunction::hasScalarEvaluationKind(FD->getReturnType()) ||
+  if (FD->getReturnType()->isVoidType() ||
+      !CodeGenFunction::hasScalarEvaluationKind(FD->getReturnType()) ||
       llvm::any_of(FD->parameters(), [](const ParmVarDecl *P) {
         return !CodeGenFunction::hasScalarEvaluationKind(P->getType());
       }))
@@ -12522,10 +12526,16 @@ bool CGOpenMPRuntime::hasLibraryDeclareSimdVariants(const CodeGenFunction &CGF,
   if (TT.getArch() == llvm::Triple::x86_64) {
     // Windows and UEFI x86 calling conventions do not pass vectors the way the
     // SysV VFABI variants expect them.
-    if (TT.isOSWindows() || TT.isUEFI() || !Features.lookup("sse2"))
+    if (TT.isOSWindows() || TT.isUEFI() || !Features.lookup("sse2") ||
+        Features.lookup("soft-float"))
       return false;
   } else if (TT.getArch() == llvm::Triple::aarch64) {
     if (TT.isWindowsArm64EC())
+      return false;
+    // The library variants use the non-streaming vector length.
+    if (Caller && (Caller->hasFnAttribute("aarch64_pstate_sm_enabled") ||
+                   Caller->hasFnAttribute("aarch64_pstate_sm_compatible") ||
+                   Caller->hasFnAttribute("aarch64_pstate_sm_body")))
       return false;
     if (Ctx.getTargetInfo().hasFeature("sve")) {
       if (!Features.lookup("sve"))
@@ -12541,13 +12551,21 @@ bool CGOpenMPRuntime::hasLibraryDeclareSimdVariants(const CodeGenFunction &CGF,
   return true;
 }
 
+// Uniform and linear parameters retain the scalar calling convention.
+static llvm::Attribute getParamExtAttr(const llvm::Function &Fn, unsigned I) {
+  for (auto Kind :
+       {llvm::Attribute::SExt, llvm::Attribute::ZExt, llvm::Attribute::NoExt})
+    if (llvm::Attribute Attr = Fn.getParamAttribute(I, Kind); Attr.isValid())
+      return Attr;
+  return {};
+}
+
 std::string
 CGOpenMPRuntime::getDeclareSimdVariantMappings(CodeGenFunction &CGF,
                                                llvm::Function *Fn) {
   llvm::FunctionType *ScalarFTy = Fn->getFunctionType();
   llvm::Type *RetTy = ScalarFTy->getReturnType();
-  if (ScalarFTy->isVarArg() ||
-      (!RetTy->isVoidTy() && !llvm::VectorType::isValidElementType(RetTy)) ||
+  if (ScalarFTy->isVarArg() || !llvm::VectorType::isValidElementType(RetTy) ||
       llvm::any_of(Fn->args(), [](const llvm::Argument &Arg) {
         return Arg.hasPointeeInMemoryValueAttr() ||
                !llvm::VectorType::isValidElementType(Arg.getType());
@@ -12571,13 +12589,14 @@ CGOpenMPRuntime::getDeclareSimdVariantMappings(CodeGenFunction &CGF,
 
   const llvm::DataLayout &DL = CGM.getDataLayout();
   struct Variant {
-    llvm::VFInfo Info;
+    llvm::VFShape Shape;
+    unsigned Rank;
+    llvm::CallingConv::ID CC;
     llvm::FunctionType *VectorTy;
     llvm::Function *VecFn;
-    llvm::CallingConv::ID CC;
     StringRef Name;
   };
-  llvm::SmallVector<Variant, 1> Variants;
+  llvm::SmallVector<Variant> Variants;
   for (llvm::Attribute Attr : Fn->getAttributes().getFnAttrs()) {
     if (!Attr.isStringAttribute())
       continue;
@@ -12612,13 +12631,20 @@ CGOpenMPRuntime::getDeclareSimdVariantMappings(CodeGenFunction &CGF,
                                    ? llvm::CallingConv::AArch64_VectorCall
                                    : llvm::CallingConv::C;
     llvm::Function *VecFn = nullptr;
-    if (auto *GV = CGM.getModule().getNamedValue(Info->VectorName)) {
+    if (auto *GV = CGM.getModule().getNamedValue(VariantName)) {
       VecFn = dyn_cast<llvm::Function>(GV);
       if (!VecFn || VecFn->getFunctionType() != VectorTy ||
           VecFn->getCallingConv() != CC)
         continue;
+      if (llvm::any_of(VecFn->args(), [&](const llvm::Argument &Arg) {
+            unsigned I = Arg.getArgNo();
+            return Arg.getType()->isIntegerTy() &&
+                   getParamExtAttr(*VecFn, I) != getParamExtAttr(*Fn, I);
+          }))
+        continue;
     }
-    Variants.push_back({std::move(*Info), VectorTy, VecFn, CC, VariantName});
+    Variants.push_back({std::move(Info->Shape), getVFISARank(Info->ISA), CC,
+                        VectorTy, VecFn, VariantName});
   }
 
   llvm::SmallVector<StringRef> Mappings;
@@ -12626,8 +12652,7 @@ CGOpenMPRuntime::getDeclareSimdVariantMappings(CodeGenFunction &CGF,
     // Keep only the most capable ISA class for a given vector shape. The
     // mapping does not imply a preference order.
     if (llvm::any_of(Variants, [&](const Variant &Other) {
-          return Other.Info.Shape == Var.Info.Shape &&
-                 getVFISARank(Other.Info.ISA) > getVFISARank(Var.Info.ISA);
+          return Other.Shape == Var.Shape && Other.Rank > Var.Rank;
         }))
       continue;
 
@@ -12636,7 +12661,7 @@ CGOpenMPRuntime::getDeclareSimdVariantMappings(CodeGenFunction &CGF,
     if (!VecFn) {
       VecFn =
           llvm::Function::Create(VectorTy, llvm::GlobalValue::ExternalLinkage,
-                                 Var.Info.VectorName, CGM.getModule());
+                                 Var.Name, CGM.getModule());
       VecFn->setCallingConv(Var.CC);
       for (llvm::Attribute::AttrKind Kind :
            {llvm::Attribute::NoUnwind, llvm::Attribute::WillReturn,
@@ -12644,6 +12669,13 @@ CGOpenMPRuntime::getDeclareSimdVariantMappings(CodeGenFunction &CGF,
             llvm::Attribute::NoCallback})
         if (Fn->hasFnAttribute(Kind))
           VecFn->addFnAttr(Kind);
+
+      for (auto [I, Ty] : llvm::enumerate(VectorTy->params())) {
+        if (!Ty->isIntegerTy())
+          continue;
+        if (llvm::Attribute Attr = getParamExtAttr(*Fn, I); Attr.isValid())
+          VecFn->addParamAttr(I, Attr);
+      }
 
       // The vector variant computes the same function, so the memory effects
       // can be copied unless they depend on the argument memory and the
@@ -12963,6 +12995,10 @@ void CGOpenMPRuntime::emitDeclareSimdFunction(const FunctionDecl *FD,
         OMPBuilder.emitX86DeclareSimdFunction(Fn, NumElts, VLENVal, ParamAttrs,
                                               State);
       } else if (CGM.getTriple().getArch() == llvm::Triple::aarch64) {
+        // A void function without parameters has no lane size to use for
+        // the narrowest and widest data sizes.
+        if (FD->getReturnType()->isVoidType() && !FD->getNumParams())
+          continue;
         unsigned VLEN = VLENVal.getExtValue();
         // Get basic data for building the vector signature.
         const auto Data = getNDSWDS(FD, ParamAttrs);
