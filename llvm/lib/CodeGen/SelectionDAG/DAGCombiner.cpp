@@ -7400,8 +7400,9 @@ static SDValue combineSelectAsExtAnd(SDValue Cond, SDValue T, SDValue F,
 
   SDValue CondMask =
       OpVT == CondVT ? Cond : DAG.getBoolExtOrTrunc(Cond, DL, OpVT, CondVT);
-  return DAG.getNode(ISD::AND, DL, OpVT, CondMask,
-                     DAG.getFreeze(T.getOperand(0)));
+  return DAG.getNode(
+      ISD::AND, DL, OpVT, CondMask,
+      DAG.getFreeze(T.getOperand(0), UndefPoisonKind::PoisonOnly));
 }
 
 /// The mask that the single-bit-test select fold ANDs with the selected value:
@@ -32002,7 +32003,7 @@ SDValue DAGCombiner::foldSelectCCToShiftAnd(const SDLoc &DL, SDValue N0,
 
   // If the select picks the 0, it doesn't depend on A, but the AND does.
   if (N0 != N2)
-    N2 = DAG.getFreeze(N2);
+    N2 = DAG.getFreeze(N2, UndefPoisonKind::PoisonOnly);
   return DAG.getNode(ISD::AND, DL, AType, Shift, N2);
 }
 
@@ -32205,7 +32206,8 @@ SDValue DAGCombiner::SimplifySelectCC(const SDLoc &DL, SDValue N0, SDValue N1,
     if (ConstAndRHS && ConstAndRHS->getAPIntValue().isPowerOf2()) {
       unsigned BitIdx = ConstAndRHS->getAPIntValue().logBase2();
       if (SDValue Mask = getSingleBitTestMask(DAG, SDLoc(N0), AndLHS, BitIdx))
-        return DAG.getNode(ISD::AND, DL, VT, Mask, DAG.getFreeze(N3));
+        return DAG.getNode(ISD::AND, DL, VT, Mask,
+                           DAG.getFreeze(N3, UndefPoisonKind::PoisonOnly));
     }
   }
 
