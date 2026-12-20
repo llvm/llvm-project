@@ -1936,8 +1936,9 @@ define <4 x i64> @test_sdivv_4i64_uniform(<4 x i64> %a, i64 %b) #0 {
 ; MULLQ-256-NEXT:    vpbroadcastq {{.*#+}} ymm3 = [1,1,1,1]
 ; MULLQ-256-NEXT:    vpblendmq %ymm3, %ymm1, %ymm4 {%k1}
 ; MULLQ-256-NEXT:    vcvtuqq2pd %ymm4, %ymm5
-; MULLQ-256-NEXT:    vbroadcastsd {{.*#+}} ymm6 = [1.0E+0,1.0E+0,1.0E+0,1.0E+0]
-; MULLQ-256-NEXT:    vdivpd %ymm5, %ymm6, %ymm5
+; MULLQ-256-NEXT:    vmovsd {{.*#+}} xmm6 = [1.0E+0,0.0E+0]
+; MULLQ-256-NEXT:    vdivsd %xmm5, %xmm6, %xmm5
+; MULLQ-256-NEXT:    vbroadcastsd %xmm5, %ymm5
 ; MULLQ-256-NEXT:    vpabsq %ymm0, %ymm6
 ; MULLQ-256-NEXT:    vpcmpnltuq %ymm1, %ymm6, %k2
 ; MULLQ-256-NEXT:    vmovdqa64 %ymm3, %ymm1 {%k2} {z}
@@ -2034,8 +2035,9 @@ define <16 x i64> @test_divv_16i64_uniform(<16 x i64> %a, i64 %b) #0 {
 ; MULLQ-256-NEXT:    vpbroadcastq {{.*#+}} ymm4 = [1,1,1,1]
 ; MULLQ-256-NEXT:    vpblendmq %ymm4, %ymm6, %ymm5 {%k1}
 ; MULLQ-256-NEXT:    vcvtuqq2pd %ymm5, %ymm7
-; MULLQ-256-NEXT:    vbroadcastsd {{.*#+}} ymm8 = [1.0E+0,1.0E+0,1.0E+0,1.0E+0]
-; MULLQ-256-NEXT:    vdivpd %ymm7, %ymm8, %ymm7
+; MULLQ-256-NEXT:    vmovsd {{.*#+}} xmm8 = [1.0E+0,0.0E+0]
+; MULLQ-256-NEXT:    vdivsd %xmm7, %xmm8, %xmm7
+; MULLQ-256-NEXT:    vbroadcastsd %xmm7, %ymm7
 ; MULLQ-256-NEXT:    vpcmpnltuq %ymm6, %ymm0, %k2
 ; MULLQ-256-NEXT:    vmovdqa64 %ymm4, %ymm8 {%k2} {z}
 ; MULLQ-256-NEXT:    vmovdqa64 %ymm8, %ymm0 {%k1}
@@ -2148,8 +2150,9 @@ define <3 x i64> @test_divv_3i64_uniform(<3 x i64> %a, i64 %b) #0 {
 ; MULLQ-256-NEXT:    vpbroadcastq {{.*#+}} ymm2 = [1,1,1,1]
 ; MULLQ-256-NEXT:    vpblendmq %ymm2, %ymm1, %ymm3 {%k1}
 ; MULLQ-256-NEXT:    vcvtuqq2pd %ymm3, %ymm4
-; MULLQ-256-NEXT:    vbroadcastsd {{.*#+}} ymm5 = [1.0E+0,1.0E+0,1.0E+0,1.0E+0]
-; MULLQ-256-NEXT:    vdivpd %ymm4, %ymm5, %ymm4
+; MULLQ-256-NEXT:    vmovsd {{.*#+}} xmm5 = [1.0E+0,0.0E+0]
+; MULLQ-256-NEXT:    vdivsd %xmm4, %xmm5, %xmm4
+; MULLQ-256-NEXT:    vbroadcastsd %xmm4, %ymm4
 ; MULLQ-256-NEXT:    vpcmpnltuq %ymm1, %ymm0, %k2
 ; MULLQ-256-NEXT:    vmovdqa64 %ymm2, %ymm1 {%k2} {z}
 ; MULLQ-256-NEXT:    vmovdqa64 %ymm1, %ymm0 {%k1}
@@ -2212,8 +2215,9 @@ define <4 x i64> @test_sremv_4i64_uniform(<4 x i64> %a, i64 %b) #0 {
 ; MULLQ-256-NEXT:    vpbroadcastq {{.*#+}} ymm1 = [1,1,1,1]
 ; MULLQ-256-NEXT:    vpblendmq %ymm1, %ymm2, %ymm3 {%k1}
 ; MULLQ-256-NEXT:    vcvtuqq2pd %ymm3, %ymm4
-; MULLQ-256-NEXT:    vbroadcastsd {{.*#+}} ymm5 = [1.0E+0,1.0E+0,1.0E+0,1.0E+0]
-; MULLQ-256-NEXT:    vdivpd %ymm4, %ymm5, %ymm4
+; MULLQ-256-NEXT:    vmovsd {{.*#+}} xmm5 = [1.0E+0,0.0E+0]
+; MULLQ-256-NEXT:    vdivsd %xmm4, %xmm5, %xmm4
+; MULLQ-256-NEXT:    vbroadcastsd %xmm4, %ymm4
 ; MULLQ-256-NEXT:    vpabsq %ymm0, %ymm5
 ; MULLQ-256-NEXT:    vpcmpnltuq %ymm2, %ymm5, %k2
 ; MULLQ-256-NEXT:    vmovdqa64 %ymm1, %ymm1 {%k2} {z}
@@ -2291,17 +2295,18 @@ define <6 x i64> @test_divv_6i64_uniform(<6 x i64> %a, i64 %b) #0 {
 ; FASTMULLQ-256-NEXT:    vcvtuqq2pd %ymm0, %ymm3
 ; FASTMULLQ-256-NEXT:    vpblendmq %ymm2, %ymm1, %ymm4 {%k1}
 ; FASTMULLQ-256-NEXT:    vcvtuqq2pd %ymm4, %ymm5
-; FASTMULLQ-256-NEXT:    vbroadcastsd {{.*#+}} ymm6 = [1.0E+0,1.0E+0,1.0E+0,1.0E+0]
-; FASTMULLQ-256-NEXT:    vdivpd %ymm5, %ymm6, %ymm5
+; FASTMULLQ-256-NEXT:    vmovsd {{.*#+}} xmm6 = [1.0E+0,0.0E+0]
+; FASTMULLQ-256-NEXT:    vdivsd %xmm5, %xmm6, %xmm5
+; FASTMULLQ-256-NEXT:    vbroadcastsd %xmm5, %ymm5
 ; FASTMULLQ-256-NEXT:    vmulpd %ymm5, %ymm3, %ymm3
 ; FASTMULLQ-256-NEXT:    vcvttpd2uqq %ymm3, %ymm3
-; FASTMULLQ-256-NEXT:    vpmullq %ymm4, %ymm3, %ymm7
-; FASTMULLQ-256-NEXT:    vpsubq %ymm7, %ymm0, %ymm0
-; FASTMULLQ-256-NEXT:    vcvtqq2pd %ymm0, %ymm7
-; FASTMULLQ-256-NEXT:    vmulpd %ymm5, %ymm7, %ymm5
+; FASTMULLQ-256-NEXT:    vpmullq %ymm4, %ymm3, %ymm6
+; FASTMULLQ-256-NEXT:    vpsubq %ymm6, %ymm0, %ymm0
+; FASTMULLQ-256-NEXT:    vcvtqq2pd %ymm0, %ymm6
+; FASTMULLQ-256-NEXT:    vmulpd %ymm5, %ymm6, %ymm5
 ; FASTMULLQ-256-NEXT:    vcvttpd2qq %ymm5, %ymm5
-; FASTMULLQ-256-NEXT:    vpmullq %ymm4, %ymm5, %ymm7
-; FASTMULLQ-256-NEXT:    vpsubq %ymm7, %ymm0, %ymm0
+; FASTMULLQ-256-NEXT:    vpmullq %ymm4, %ymm5, %ymm6
+; FASTMULLQ-256-NEXT:    vpsubq %ymm6, %ymm0, %ymm0
 ; FASTMULLQ-256-NEXT:    vpcmpnltuq %ymm4, %ymm0, %k1
 ; FASTMULLQ-256-NEXT:    vpsraq $63, %ymm0, %ymm0
 ; FASTMULLQ-256-NEXT:    vporq %ymm2, %ymm0, %ymm0 {%k1}
@@ -2310,7 +2315,9 @@ define <6 x i64> @test_divv_6i64_uniform(<6 x i64> %a, i64 %b) #0 {
 ; FASTMULLQ-256-NEXT:    vpmovq2m %xmm1, %k1
 ; FASTMULLQ-256-NEXT:    vpblendmq %xmm2, %xmm1, %xmm3 {%k1}
 ; FASTMULLQ-256-NEXT:    vcvtuqq2pd %xmm3, %xmm4
-; FASTMULLQ-256-NEXT:    vdivpd %xmm4, %xmm6, %xmm4
+; FASTMULLQ-256-NEXT:    vmovddup {{.*#+}} xmm5 = [1.0E+0,1.0E+0]
+; FASTMULLQ-256-NEXT:    # xmm5 = mem[0,0]
+; FASTMULLQ-256-NEXT:    vdivpd %xmm4, %xmm5, %xmm4
 ; FASTMULLQ-256-NEXT:    vmovq %r9, %xmm5
 ; FASTMULLQ-256-NEXT:    vmovq {{.*#+}} xmm6 = mem[0],zero
 ; FASTMULLQ-256-NEXT:    vpunpcklqdq {{.*#+}} xmm5 = xmm5[0],xmm6[0]
@@ -2357,8 +2364,9 @@ define <6 x i64> @test_divv_6i64_uniform(<6 x i64> %a, i64 %b) #0 {
 ; SLOWMULLQ-256-NEXT:    vcvtuqq2pd %ymm0, %ymm3
 ; SLOWMULLQ-256-NEXT:    vmovdqa64 %ymm2, %ymm1 {%k1}
 ; SLOWMULLQ-256-NEXT:    vcvtuqq2pd %ymm1, %ymm4
-; SLOWMULLQ-256-NEXT:    vbroadcastsd {{.*#+}} ymm5 = [1.0E+0,1.0E+0,1.0E+0,1.0E+0]
-; SLOWMULLQ-256-NEXT:    vdivpd %ymm4, %ymm5, %ymm4
+; SLOWMULLQ-256-NEXT:    vmovsd {{.*#+}} xmm5 = [1.0E+0,0.0E+0]
+; SLOWMULLQ-256-NEXT:    vdivsd %xmm4, %xmm5, %xmm4
+; SLOWMULLQ-256-NEXT:    vbroadcastsd %xmm4, %ymm4
 ; SLOWMULLQ-256-NEXT:    vmulpd %ymm4, %ymm3, %ymm3
 ; SLOWMULLQ-256-NEXT:    vcvttpd2uqq %ymm3, %ymm3
 ; SLOWMULLQ-256-NEXT:    vpmullq %ymm1, %ymm3, %ymm5
@@ -2425,8 +2433,9 @@ define <4 x i64> @test_divv_4i64_uniform_load(<4 x i64> %a, ptr %p) #0 {
 ; MULLQ-256-NEXT:    vpbroadcastq {{.*#+}} ymm2 = [1,1,1,1]
 ; MULLQ-256-NEXT:    vpblendmq %ymm2, %ymm1, %ymm3 {%k1}
 ; MULLQ-256-NEXT:    vcvtuqq2pd %ymm3, %ymm4
-; MULLQ-256-NEXT:    vbroadcastsd {{.*#+}} ymm5 = [1.0E+0,1.0E+0,1.0E+0,1.0E+0]
-; MULLQ-256-NEXT:    vdivpd %ymm4, %ymm5, %ymm4
+; MULLQ-256-NEXT:    vmovsd {{.*#+}} xmm5 = [1.0E+0,0.0E+0]
+; MULLQ-256-NEXT:    vdivsd %xmm4, %xmm5, %xmm4
+; MULLQ-256-NEXT:    vbroadcastsd %xmm4, %ymm4
 ; MULLQ-256-NEXT:    vpcmpnltuq %ymm1, %ymm0, %k2
 ; MULLQ-256-NEXT:    vmovdqa64 %ymm2, %ymm1 {%k2} {z}
 ; MULLQ-256-NEXT:    vmovdqa64 %ymm1, %ymm0 {%k1}
@@ -2485,8 +2494,9 @@ define <8 x i64> @test_masked_divv_8i64_uniform(<8 x i64> %a, i64 %b, <8 x i1> %
 ; MULLQ-256-NEXT:    vpbroadcastq {{.*#+}} ymm3 = [1,1,1,1]
 ; MULLQ-256-NEXT:    vpblendmq %ymm3, %ymm2, %ymm4 {%k1}
 ; MULLQ-256-NEXT:    vcvtuqq2pd %ymm4, %ymm5
-; MULLQ-256-NEXT:    vbroadcastsd {{.*#+}} ymm6 = [1.0E+0,1.0E+0,1.0E+0,1.0E+0]
-; MULLQ-256-NEXT:    vdivpd %ymm5, %ymm6, %ymm5
+; MULLQ-256-NEXT:    vmovsd {{.*#+}} xmm6 = [1.0E+0,0.0E+0]
+; MULLQ-256-NEXT:    vdivsd %xmm5, %xmm6, %xmm5
+; MULLQ-256-NEXT:    vbroadcastsd %xmm5, %ymm5
 ; MULLQ-256-NEXT:    vpcmpnltuq %ymm2, %ymm0, %k2
 ; MULLQ-256-NEXT:    vmovdqa64 %ymm3, %ymm6 {%k2} {z}
 ; MULLQ-256-NEXT:    vmovdqa64 %ymm6, %ymm0 {%k1}

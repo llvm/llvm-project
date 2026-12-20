@@ -52236,8 +52236,21 @@ static SDValue combineInt64DivRemViaFPRefine(SDNode *N, bool IsSigned,
   SDValue B1 = Sel(BigB, One, B);
 
   // r = 1.0 / double(b), round to nearest.
-  SDValue R = DAG.getNode(ISD::FDIV, DL, FPVT, DAG.getConstantFP(1.0, DL, FPVT),
-                          DAG.getNode(ISD::UINT_TO_FP, DL, FPVT, B1));
+  SDValue FB = DAG.getNode(ISD::UINT_TO_FP, DL, FPVT, B1);
+  SDValue R;
+  if (FPVT == MVT::v4f64 && DAG.getSplatValue(Divisor)) {
+    // Every lane of a uniform b is the same. A 256-bit vdivpd holds the
+    // divider twice as long as vdivsd, so divide lane 0 and broadcast, as the
+    // reciprocal path does.
+    SDValue FB0 = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL, MVT::f64, FB,
+                              DAG.getVectorIdxConstant(0, DL));
+    R = DAG.getSplatBuildVector(
+        FPVT, DL,
+        DAG.getNode(ISD::FDIV, DL, MVT::f64,
+                    DAG.getConstantFP(1.0, DL, MVT::f64), FB0));
+  } else {
+    R = DAG.getNode(ISD::FDIV, DL, FPVT, DAG.getConstantFP(1.0, DL, FPVT), FB);
+  }
 
   // q1 = trunc(double(a) * r). With b == 1, double (a) can round up to 2^64,
   // which is out of range: vcvttpd2uqq then returns 2^64-1 and the steps below
