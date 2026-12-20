@@ -1524,14 +1524,10 @@ struct MemRefReshapeOpLowering
                   ConversionPatternRewriter &rewriter) const override {
     Type srcType = reshapeOp.getSource().getType();
 
-    // The type converter does not check the memory space of unranked memrefs.
-    for (BaseMemRefType type :
-         {reshapeOp.getSource().getType(), reshapeOp.getResult().getType()})
-      if (isa<UnrankedMemRefType>(type) &&
-          failed(getTypeConverter()->getMemRefAddressSpace(type)))
-        return rewriter.notifyMatchFailure(
-            reshapeOp,
-            "memory space cannot be converted to an integer address space");
+    // Only the operand types are known to convert here, not the result type.
+    if (!typeConverter->convertType(reshapeOp.getResult().getType()))
+      return rewriter.notifyMatchFailure(reshapeOp,
+                                         "memref type conversion failed");
 
     Value descriptor;
     if (failed(convertSourceMemRefToDescriptor(rewriter, srcType, reshapeOp,

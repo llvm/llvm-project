@@ -848,6 +848,26 @@ func.func @alloca_unconvertable_memory_space() {
 
 // -----
 
+// Ensure a result type that does not convert does not cause a crash
+
+// CHECK-LABEL: @cast_unranked_to_non_strided
+// CHECK-NEXT: memref.cast
+// CHECK-NEXT: return
+func.func @cast_unranked_to_non_strided(%arg0: memref<*xf32>) {
+  %0 = memref.cast %arg0 : memref<*xf32> to memref<?xf32, affine_map<(d0) -> (d0 mod 2)>>
+  func.return
+}
+
+// CHECK-LABEL: @reshape_unconvertable_result_memory_space
+// CHECK-NEXT: memref.reshape
+// CHECK-NEXT: return
+func.func @reshape_unconvertable_result_memory_space(%arg0: memref<4xf32>, %shape: memref<?xindex>) {
+  %0 = memref.reshape %arg0(%shape) : (memref<4xf32>, memref<?xindex>) -> memref<*xf32, #spirv.storage_class<StorageBuffer>>
+  func.return
+}
+
+// -----
+
 // CHECK-LABEL: func @alloca_huge
 func.func @alloca_huge(%arg0 : index) {
   // CHECK: %[[D0:.*]] = llvm.mlir.constant(9223372036854775807 : i64) : i64
