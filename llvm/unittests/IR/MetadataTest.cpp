@@ -1458,9 +1458,10 @@ TEST_F(DILocationTest, Merge) {
     // If PickMergedSourceLocation is enabled, when one source location is null
     // we should return the valid location.
     const char *Pick[] = {"prog", "-pick-merged-source-locations"};
-    ASSERT_TRUE(cl::parseCommandLineOptions(Context.getLibraryOptions(), Pick,
-                                            "", &nulls()));
-    auto *A = DILocation::get(Context, 2, 7, N);
+    cl::LibraryOptionsContext Options;
+    ASSERT_TRUE(cl::parseCommandLineOptions(Options, Pick, "", &nulls()));
+    LLVMContext PickMergedContext(&Options);
+    auto *A = DILocation::get(PickMergedContext, 2, 7, N);
     auto *M1 = DILocation::getMergedLocation(A, nullptr);
     ASSERT_NE(nullptr, M1);
     EXPECT_EQ(2u, M1->getLine());
@@ -1472,9 +1473,6 @@ TEST_F(DILocationTest, Merge) {
     EXPECT_EQ(2u, M2->getLine());
     EXPECT_EQ(7u, M2->getColumn());
     EXPECT_EQ(N, M2->getScope());
-    const char *NoPick[] = {"prog", "-pick-merged-source-locations=false"};
-    ASSERT_TRUE(cl::parseCommandLineOptions(Context.getLibraryOptions(), NoPick,
-                                            "", &nulls()));
   }
 
 #define EXPECT_ATOM(Loc, Group, Rank)                                          \

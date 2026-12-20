@@ -47,13 +47,34 @@ class ModulePass;
   };
 
   FunctionPass *createPPCTOCRegDepsLegacyPass();
-  FunctionPass *createPPCEarlyReturnPass();
+
+  class PPCEarlyReturnPass : public OptionalPassInfoMixin<PPCEarlyReturnPass> {
+  public:
+    PreservedAnalyses run(MachineFunction &MF,
+                          MachineFunctionAnalysisManager &MFAM);
+    MachineFunctionProperties getRequiredProperties() const {
+      return MachineFunctionProperties().setNoVRegs();
+    }
+  };
+
+  FunctionPass *createPPCEarlyReturnLegacyPass();
   FunctionPass *createPPCVSXWACCCopyPass();
   FunctionPass *createPPCVSXFMAMutatePass();
   FunctionPass *createPPCVSXSwapRemovalPass();
   FunctionPass *createPPCReduceCRLogicalsPass();
   FunctionPass *createPPCMIPeepholePass();
-  FunctionPass *createPPCBranchSelectionPass();
+
+  class PPCBranchSelectorPass
+      : public RequiredPassInfoMixin<PPCBranchSelectorPass> {
+  public:
+    PreservedAnalyses run(MachineFunction &MF,
+                          MachineFunctionAnalysisManager &MFAM);
+    MachineFunctionProperties getRequiredProperties() const {
+      return MachineFunctionProperties().setNoVRegs();
+    }
+  };
+
+  FunctionPass *createPPCBranchSelectorLegacyPass();
   FunctionPass *createPPCBranchCoalescingPass();
 
   class PPCISelDAGToDAGPass : public SelectionDAGISelPass {
@@ -88,12 +109,12 @@ class ModulePass;
 #endif
   void initializePPCLoopInstrFormPrepPass(PassRegistry&);
   void initializePPCTOCRegDepsLegacyPass(PassRegistry &);
-  void initializePPCEarlyReturnPass(PassRegistry&);
+  void initializePPCEarlyReturnLegacyPass(PassRegistry &);
   void initializePPCVSXWACCCopyPass(PassRegistry &);
   void initializePPCVSXFMAMutatePass(PassRegistry&);
   void initializePPCVSXSwapRemovalPass(PassRegistry&);
   void initializePPCReduceCRLogicalsPass(PassRegistry&);
-  void initializePPCBSelPass(PassRegistry&);
+  void initializePPCBranchSelectorLegacyPass(PassRegistry &);
   void initializePPCBranchCoalescingPass(PassRegistry&);
   void initializePPCBoolRetToIntPass(PassRegistry &);
   void initializePPCPreEmitPeepholePass(PassRegistry &);

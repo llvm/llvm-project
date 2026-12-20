@@ -254,6 +254,28 @@ interface ExceptionInfoResponse extends Response {
 }
 ```
 
+## Events with Additional Properties
+
+### Stopped Event
+
+```typescript
+interface StoppedEvent extends Event {
+  body: {
+    /**
+     * The id of the stack frame to focus. It may not be the top frame,
+     * for reasons such as:
+     * - The frame that called `assert`, after an assertion fails.
+     * - The frame of the program rather than of the runtime, after a sanitizer
+     *   report.
+     * - The frame a frame recognizer selects, such as one created by a script.
+     * @format uint64
+     * @since LLDB 24
+     */
+    $__lldb_focusedStackFrameId?: number;
+  };
+}
+```
+
 ## Types with Additional Properties
 
 ### FunctionBreakpoint

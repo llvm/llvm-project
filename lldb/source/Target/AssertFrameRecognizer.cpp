@@ -34,23 +34,23 @@ bool GetAbortLocation(const llvm::Triple &triple, SymbolLocation &location) {
   case llvm::Triple::DriverKit:
   case llvm::Triple::XROS:
     location.module_spec = FileSpec("libsystem_kernel.dylib");
-    location.symbols.push_back(ConstString("__pthread_kill"));
+    location.symbols.push_back("__pthread_kill");
     break;
   case llvm::Triple::Linux:
     location.module_spec = FileSpec("libc.so.6");
-    location.symbols.push_back(ConstString("raise"));
-    location.symbols.push_back(ConstString("__GI_raise"));
-    location.symbols.push_back(ConstString("gsignal"));
-    location.symbols.push_back(ConstString("pthread_kill"));
+    location.symbols.push_back("raise");
+    location.symbols.push_back("__GI_raise");
+    location.symbols.push_back("gsignal");
+    location.symbols.push_back("pthread_kill");
     location.symbols_are_regex = true;
     break;
   case llvm::Triple::OpenBSD:
     // abort() calls raise(), which signals the thread with thrkill(2). The
     // name of libc has its version in it and a static executable has libc
     // in it, so match on the symbol only.
-    location.symbols.push_back(ConstString("thrkill"));
-    location.symbols.push_back(ConstString("_thread_sys_thrkill"));
-    location.symbols.push_back(ConstString("_libc_thrkill"));
+    location.symbols.push_back("thrkill");
+    location.symbols.push_back("_thread_sys_thrkill");
+    location.symbols.push_back("_libc_thrkill");
     break;
   case llvm::Triple::Win32:
     if (!triple.isWindowsMSVCEnvironment()) {
@@ -63,7 +63,7 @@ bool GetAbortLocation(const llvm::Triple &triple, SymbolLocation &location) {
     // linking, abort lives in ucrtbase.dll. With static linking it's embedded
     // in the executable.
     // Match on the symbol only to handle both.
-    location.symbols.push_back(ConstString("abort"));
+    location.symbols.push_back("abort");
     break;
   default:
     Log *log = GetLog(LLDBLog::Unwind);
@@ -94,18 +94,18 @@ bool GetAssertLocation(const llvm::Triple &triple, SymbolLocation &location) {
   case llvm::Triple::DriverKit:
   case llvm::Triple::XROS:
     location.module_spec = FileSpec("libsystem_c.dylib");
-    location.symbols.push_back(ConstString("__assert_rtn"));
+    location.symbols.push_back("__assert_rtn");
     break;
   case llvm::Triple::Linux:
     location.module_spec = FileSpec("libc.so.6");
-    location.symbols.push_back(ConstString("__assert_fail"));
-    location.symbols.push_back(ConstString("__GI___assert_fail"));
+    location.symbols.push_back("__assert_fail");
+    location.symbols.push_back("__GI___assert_fail");
     break;
   case llvm::Triple::OpenBSD:
     // See comment in GetAbortLocation for why we skip the module check.
-    location.symbols.push_back(ConstString("__assert2"));
-    location.symbols.push_back(ConstString("_libc___assert2"));
-    location.symbols.push_back(ConstString("__assert"));
+    location.symbols.push_back("__assert2");
+    location.symbols.push_back("_libc___assert2");
+    location.symbols.push_back("__assert");
     break;
   case llvm::Triple::Win32:
     if (!triple.isWindowsMSVCEnvironment()) {
@@ -115,7 +115,7 @@ bool GetAssertLocation(const llvm::Triple &triple, SymbolLocation &location) {
       return false;
     }
     // See comment in GetAbortLocation for why we skip the module check.
-    location.symbols.push_back(ConstString("_wassert"));
+    location.symbols.push_back("_wassert");
     break;
   default:
     Log *log = GetLog(LLDBLog::Unwind);
@@ -154,7 +154,7 @@ void RegisterAssertFrameRecognizer(Process *process) {
        ++it) {
     if (it != location.symbols.cbegin())
       symbol_re += '|';
-    symbol_re += it->GetStringRef();
+    symbol_re += *it;
   }
   // Strip the trailing @VER symbol version.
   symbol_re += ")(@.*)?$";
@@ -205,7 +205,7 @@ AssertFrameRecognizer::RecognizeFrame(lldb::StackFrameSP frame_sp) {
         !sym_ctx.module_sp->GetFileSpec().FileEquals(location.module_spec))
       continue;
 
-    ConstString func_name = sym_ctx.GetFunctionName();
+    llvm::StringRef func_name(sym_ctx.GetFunctionName());
 
     if (llvm::is_contained(location.symbols, func_name)) {
       // We go a frame beyond the assert location because the most relevant

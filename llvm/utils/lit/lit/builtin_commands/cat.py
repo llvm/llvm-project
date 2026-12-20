@@ -11,8 +11,7 @@ from typing import BinaryIO, Protocol
 # A copy of ShellEnvironment.ByteWriter, which can't be imported when this file
 # runs as a standalone script.
 class ByteWriter(Protocol):
-    def write(self, data: bytes) -> object:
-        ...
+    def write(self, data: bytes) -> object: ...
 
 
 def convertToCaretAndMNotation(data: str | bytes) -> bytes:

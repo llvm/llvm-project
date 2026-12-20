@@ -333,9 +333,11 @@ ObjectFile *Module::GetMemoryObjectFile(const lldb::ProcessSP &process_sp,
           error = Status::FromErrorString(
               "unable to find suitable object file plug-in");
         }
-      } else {
+      } else if (readmem_error.Fail()) {
         error = Status::FromErrorStringWithFormat(
             "unable to read header from memory: %s", readmem_error.AsCString());
+      } else {
+        error = Status::FromErrorString("unable to read header from memory");
       }
     } else {
       error = Status::FromErrorString("invalid process");
@@ -659,12 +661,12 @@ Module::LookupInfo::LookupInfo(std::string name,
   const bool has_lookup_name_override = !m_lookup_name.empty();
   if (!has_lookup_name_override)
     m_lookup_name = m_name;
-  std::optional<ConstString> basename;
+  std::optional<std::string> basename;
   Language *lang = Language::FindPlugin(lang_type);
 
   if (name_type_mask & eFunctionNameTypeAuto) {
     if (lang) {
-      auto info = lang->GetFunctionNameInfo(ConstString(m_name));
+      auto info = lang->GetFunctionNameInfo(m_name);
       if (info.first != eFunctionNameTypeNone) {
         m_name_type_mask |= info.first;
         if (!basename && info.second)
@@ -681,7 +683,7 @@ Module::LookupInfo::LookupInfo(std::string name,
   } else {
     m_name_type_mask = name_type_mask;
     if (lang) {
-      auto info = lang->GetFunctionNameInfo(ConstString(m_name));
+      auto info = lang->GetFunctionNameInfo(m_name);
       if (info.first & m_name_type_mask) {
         // If the user asked for FunctionNameTypes that aren't possible,
         // then filter those out. (e.g. asking for Selectors on
@@ -705,7 +707,7 @@ Module::LookupInfo::LookupInfo(std::string name,
     // a lookup on the basename "count" and then make sure any matching results
     // contain "a::count" so that it would match "b::a::count" and "a::count".
     // This is why we set match_name_after_lookup to true.
-    m_lookup_name = basename->GetStringRef().str();
+    m_lookup_name = *basename;
     m_match_name_after_lookup = true;
   }
 }
@@ -772,7 +774,7 @@ bool Module::LookupInfo::NameMatchesLookupInfo(
   // Mangled::SetValue for more context.
   const bool function_name_may_be_mangled =
       Mangled::GetManglingScheme(function_name) != Mangled::eManglingSchemeNone;
-  ConstString demangled_function_name(function_name);
+  llvm::StringRef demangled_function_name = function_name;
   if (function_name_may_be_mangled) {
     Mangled mangled_function_name(function_name);
     demangled_function_name = mangled_function_name.GetDemangledName();
@@ -784,8 +786,7 @@ bool Module::LookupInfo::NameMatchesLookupInfo(
   if (Language *language = Language::FindPlugin(language_type))
     return language->DemangledNameContainsPath(m_name, demangled_function_name);
 
-  llvm::StringRef function_name_ref = demangled_function_name;
-  return function_name_ref.contains(m_name);
+  return demangled_function_name.contains(m_name);
 }
 
 void Module::LookupInfo::Prune(SymbolContextList &sc_list,
@@ -1508,7 +1509,8 @@ bool Module::IsLoadedInTarget(Target *target) {
       size_t num_sections = sections->GetSize();
       for (size_t sect_idx = 0; sect_idx < num_sections; sect_idx++) {
         SectionSP section_sp = sections->GetSectionAtIndex(sect_idx);
-        if (section_sp->GetLoadBaseAddress(target) != LLDB_INVALID_ADDRESS) {
+        if (section_sp->GetLoadBaseProcessAddress(target).GetValue() !=
+            LLDB_INVALID_ADDRESS) {
           return true;
         }
       }

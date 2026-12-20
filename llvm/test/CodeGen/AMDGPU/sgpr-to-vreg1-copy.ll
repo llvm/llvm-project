@@ -38,8 +38,7 @@ define amdgpu_kernel void @copy_to_vreg_1(i32 %0) {
 ; GCN-NEXT:  .LBB0_3: ; %.lr.ph27
 ; GCN-NEXT:    ; =>This Inner Loop Header: Depth=1
 ; GCN-NEXT:    s_cmp_lg_u32 s4, 0
-; GCN-NEXT:    s_cselect_b64 s[4:5], -1, 0
-; GCN-NEXT:    s_or_b64 s[8:9], vcc, s[4:5]
+; GCN-NEXT:    s_cselect_b64 s[8:9], -1, vcc
 ; GCN-NEXT:    s_xor_b64 s[6:7], s[8:9], -1
 ; GCN-NEXT:    s_and_saveexec_b64 s[4:5], s[8:9]
 ; GCN-NEXT:    s_cbranch_execz .LBB0_5

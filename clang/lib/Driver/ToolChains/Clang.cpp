@@ -9,6 +9,7 @@
 #include "Clang.h"
 #include "Arch/AArch64.h"
 #include "Arch/ARM.h"
+#include "Arch/CSKY.h"
 #include "Arch/LoongArch.h"
 #include "Arch/Mips.h"
 #include "Arch/PPC.h"
@@ -1159,6 +1160,24 @@ void Clang::AddPreprocessingOptions(Compilation &C, const JobAction &JA,
 
   // Add C++ include arguments, if needed.
   if (types::isCXX(Inputs[0].getType())) {
+
+    // We provide our own <meta> header since its contents are very
+    // compiler-specific: libstdc++'s version relies heavily on how
+    // GCC has chosen to implement most meta functions, i.e. GCC simply
+    // treats them as builtins, which we don't want to do.
+    //
+    // To make sure we always use our <meta> header irrespective of what
+    // STL we're using, we place it in a separate directory that is added
+    // first to the header search paths.
+    //
+    // Skip this if if either -nostdinc or -nobuiltininc is passed.
+    if (!Args.hasArg(options::OPT_nostdinc, options::OPT_nobuiltininc)) {
+      SmallString<128> ResourceDirInclude(D.ResourceDir);
+      llvm::sys::path::append(ResourceDirInclude, "include", "cxx");
+      CmdArgs.push_back("-internal-isystem");
+      CmdArgs.push_back(Args.MakeArgString(ResourceDirInclude));
+    }
+
     bool HasStdlibxxIsystem = Args.hasArg(options::OPT_stdlibxx_isystem);
     forAllAssociatedToolChains(
         C, JA, getToolChain(),
@@ -1604,6 +1623,16 @@ void Clang::AddAMDGPUTargetArgs(const ArgList &Args,
     A->render(Args, CmdArgs);
 }
 
+void Clang::AddCSKYTargetArgs(const ArgList &Args,
+                              ArgStringList &CmdArgs) const {
+  // softfp uses floating point instructions with the soft float calling
+  // convention, so it is passed as soft.
+  csky::FloatABI FloatABI =
+      csky::getCSKYFloatABI(getToolChain().getDriver(), Args);
+  CmdArgs.push_back("-mfloat-abi");
+  CmdArgs.push_back(FloatABI == csky::FloatABI::Hard ? "hard" : "soft");
+}
+
 void Clang::RenderTargetOptions(const llvm::Triple &EffectiveTriple,
                                 const ArgList &Args, bool KernelOrKext,
                                 ArgStringList &CmdArgs) const {
@@ -1633,6 +1662,10 @@ void Clang::RenderTargetOptions(const llvm::Triple &EffectiveTriple,
 
   case llvm::Triple::amdgpu:
     AddAMDGPUTargetArgs(Args, CmdArgs);
+    break;
+
+  case llvm::Triple::csky:
+    AddCSKYTargetArgs(Args, CmdArgs);
     break;
 
   case llvm::Triple::loongarch32:
@@ -2827,21 +2860,58 @@ static void CollectArgsForIntegratedAssembler(Compilation &C,
         }
         SparcTargetFeatures =
             llvm::StringSwitch<llvm::SmallVector<const char *>>(Value)
-                .Case("-Av7", {"-v8plus", "-v8", "-mul"})
-                .Case("-Av8", {"-v8plus", "-v9", "+v8"})
+                // The architectures GNU as accepts for -A. LLVM has no
+                // features for the M7 and M8 additions, so those get the
+                // nearest set of features. -Aleon leaves out leonstbar, since
+                // it changes how fences are emitted on other LEON CPUs.
+                .Cases({"-Av6", "-Av7"}, {"-v8plus", "-v8", "-mul"})
+                .Cases({"-Av8", "-Av8a"}, {"-v8plus", "-v9", "+v8"})
+                .Case("-Aleon", {"-v8plus", "-v9", "+v8", "+leon",
+                                 "+hasleoncasa", "+leonpwrpsr"})
                 // As in GNU as, these have all of the V8 instructions.
-                .Cases({"-Asparclite", "-Asparclet"}, {"-v8plus", "-v9", "+v8"})
+                .Cases({"-Asparclite", "-Asparc86x"},
+                       {"-v8plus", "-v9", "+v8", "+sparclite"})
+                .Case("-Asparclet", {"-v8plus", "-v9", "+v8", "+sparclet"})
                 .Case("-Av8plus", {"+v8plus", "+v9"})
                 .Case("-Av8plusa", {"+v8plus", "+v9", "+vis"})
                 .Case("-Av8plusb", {"+v8plus", "+v9", "+vis", "+vis2"})
+                .Case("-Av8plusc",
+                      {"+v8plus", "+v9", "+vis", "+vis2", "+ua2005"})
                 .Case("-Av8plusd", {"+v8plus", "+v9", "+vis", "+vis2", "+vis3",
                                     "+ua2005", "+ua2007"})
-                .Case("-Av9", {"+v9"})
-                .Case("-Av9a", {"+v9", "+vis"})
-                .Case("-Av9b", {"+v9", "+vis", "+vis2"})
+                .Case("-Av8pluse",
+                      {"+v8plus", "+v9", "+vis", "+vis2", "+vis3", "+ua2005",
+                       "+ua2007", "+osa2011", "+crypto"})
+                .Cases({"-Av8plusv", "-Av8plusm", "-Av8plusm8"},
+                       {"+v8plus", "+v9", "+vis", "+vis2", "+vis3", "+ua2005",
+                        "+ua2007", "+osa2011", "+crypto", "+ima", "+fjfmau"})
+                .Cases({"-Av9", "-Asparc"}, {"+v9"})
+                .Cases({"-Av9a", "-Asparcvis"}, {"+v9", "+vis"})
+                // GNU as accepts only the -Av9b instructions for -Asparcfmaf,
+                // -Asparcima, -Asparcvis3 and -Asparcvis3r.
+                .Cases({"-Av9b", "-Asparcvis2", "-Asparcfmaf", "-Asparcima",
+                        "-Asparcvis3", "-Asparcvis3r"},
+                       {"+v9", "+vis", "+vis2"})
+                .Case("-Av9c", {"+v9", "+vis", "+vis2", "+ua2005"})
                 .Case("-Av9d",
                       {"+v9", "+vis", "+vis2", "+vis3", "+ua2005", "+ua2007"})
+                .Case("-Av9e", {"+v9", "+vis", "+vis2", "+vis3", "+ua2005",
+                                "+ua2007", "+osa2011", "+crypto"})
+                .Cases({"-Av9v", "-Av9m", "-Av9m8", "-Asparc4", "-Asparc5",
+                        "-Asparc6"},
+                       {"+v9", "+vis", "+vis2", "+vis3", "+ua2005", "+ua2007",
+                        "+osa2011", "+crypto", "+ima", "+fjfmau"})
                 .Default({});
+        // As in GNU as, -Asparc and the other V9 based -Asparc* names select
+        // the -Av8plus* environment when the word size is 32-bit.
+        if (C.getDefaultToolChain().getArch() != llvm::Triple::sparcv9 &&
+            llvm::StringSwitch<bool>(Value)
+                .Cases({"-Asparc", "-Asparcvis", "-Asparcvis2", "-Asparcfmaf",
+                        "-Asparcima", "-Asparcvis3", "-Asparcvis3r", "-Asparc4",
+                        "-Asparc5", "-Asparc6"},
+                       true)
+                .Default(false))
+          SparcTargetFeatures.insert(SparcTargetFeatures.begin(), "+v8plus");
         if (!SparcTargetFeatures.empty())
           continue;
         break;
@@ -3738,13 +3808,14 @@ static void RenderSSPOptions(const Driver &D, const ToolChain &TC,
   }
 
   const std::string &TripleStr = EffectiveTriple.getTriple();
+  const bool IsHexagon = EffectiveTriple.getArch() == llvm::Triple::hexagon;
   StringRef GuardValue;
   if (Arg *A = Args.getLastArg(options::OPT_mstack_protector_guard_EQ)) {
     GuardValue = A->getValue();
     if (!EffectiveTriple.isX86() && !EffectiveTriple.isAArch64() &&
         !EffectiveTriple.isARM() && !EffectiveTriple.isThumb() &&
         !EffectiveTriple.isRISCV() && !EffectiveTriple.isPPC() &&
-        !EffectiveTriple.isSystemZ())
+        !EffectiveTriple.isSystemZ() && !IsHexagon)
       D.Diag(diag::err_drv_unsupported_opt_for_target)
           << A->getAsString(Args) << TripleStr;
     // z/OS only supports the tls mode.
@@ -3791,7 +3862,7 @@ static void RenderSSPOptions(const Driver &D, const ToolChain &TC,
           << A->getOption().getName() << GuardValue << "sysreg global";
       return;
     }
-    if (EffectiveTriple.isRISCV() || EffectiveTriple.isPPC()) {
+    if (EffectiveTriple.isRISCV() || EffectiveTriple.isPPC() || IsHexagon) {
       if (GuardValue != "tls" && GuardValue != "global") {
         D.Diag(diag::err_drv_invalid_value_with_suggestion)
             << A->getOption().getName() << GuardValue << "tls global";
@@ -3812,7 +3883,7 @@ static void RenderSSPOptions(const Driver &D, const ToolChain &TC,
     StringRef Value = A->getValue();
     if (!EffectiveTriple.isX86() && !EffectiveTriple.isAArch64() &&
         !EffectiveTriple.isARM() && !EffectiveTriple.isThumb() &&
-        !EffectiveTriple.isRISCV() && !EffectiveTriple.isPPC())
+        !EffectiveTriple.isRISCV() && !EffectiveTriple.isPPC() && !IsHexagon)
       D.Diag(diag::err_drv_unsupported_opt_for_target)
           << A->getAsString(Args) << TripleStr;
     int Offset;
@@ -4170,7 +4241,8 @@ clang::driver::tools::getCXX20NamedModuleOutputPath(const ArgList &Args,
 }
 
 static bool RenderModulesOptions(Compilation &C, const Driver &D,
-                                 const ArgList &Args, const InputInfo &Input,
+                                 const ToolChain &TC, const ArgList &Args,
+                                 const InputInfo &Input,
                                  const InputInfo &Output, bool HaveStd20,
                                  ArgStringList &CmdArgs) {
   const bool IsCXX = types::isCXX(Input.getType());
@@ -4249,7 +4321,14 @@ static bool RenderModulesOptions(Compilation &C, const Driver &D,
     }
 
     Args.AddLastArg(CmdArgs, options::OPT_fimplicit_modules_lock_timeout_EQ);
+
+    // User keys come first, followed by the toolchain's.
+    Args.AddAllArgs(CmdArgs, options::OPT_fimplicit_modules_validation_key_EQ);
+    TC.addImplicitModulesValidationKeys(Args, CmdArgs);
   }
+  // The keys only affect implicitly built modules; don't warn about them when
+  // a build system passes them to every compile.
+  Args.ClaimAllArgs(options::OPT_fimplicit_modules_validation_key_EQ);
 
   if (HaveModules) {
     if (Args.hasFlag(options::OPT_fprebuilt_implicit_modules,
@@ -6509,26 +6588,8 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
   Args.AddLastArg(CmdArgs,
                   options::OPT_fallow_runtime_check_skip_hot_cutoff_EQ);
 
-  // This is a coarse approximation of what llvm-gcc actually does, both
-  // -fasynchronous-unwind-tables and -fnon-call-exceptions interact in more
-  // complicated ways.
-  bool IsAsyncUnwindTablesDefault =
-      TC.getDefaultUnwindTableLevel(Args) == ToolChain::UnwindTableLevel::Asynchronous;
-  bool IsSyncUnwindTablesDefault =
-      TC.getDefaultUnwindTableLevel(Args) == ToolChain::UnwindTableLevel::Synchronous;
-
-  bool AsyncUnwindTables = Args.hasFlag(
-      options::OPT_fasynchronous_unwind_tables,
-      options::OPT_fno_asynchronous_unwind_tables,
-      (IsAsyncUnwindTablesDefault || SanitizeArgs.needsUnwindTables()) &&
-          !Freestanding);
-  bool UnwindTables =
-      Args.hasFlag(options::OPT_funwind_tables, options::OPT_fno_unwind_tables,
-                   IsSyncUnwindTablesDefault && !Freestanding);
-  if (AsyncUnwindTables)
-    CmdArgs.push_back("-funwind-tables=2");
-  else if (UnwindTables)
-     CmdArgs.push_back("-funwind-tables=1");
+  ToolChain::UnwindTableLevel UnwindTables = renderUnwindTableArgs(
+      TC, Args, CmdArgs, SanitizeArgs.needsUnwindTables(), Freestanding);
 
   // Sframe unwind tables are independent of the other types. Although also
   // defined for aarch64, only x86_64 support is implemented at the moment.
@@ -6766,6 +6827,10 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
   // NVPTX doesn't support PGO or coverage
   if (!Triple.isNVPTX())
     addPGOAndCoverageFlags(TC, C, JA, Output, Args, SanitizeArgs, CmdArgs);
+
+  addCompDirArg(Args, CmdArgs, D.getVFS(),
+                options::OPT_fsanitize_compilation_dir_EQ,
+                "-fsanitize-compilation-dir=");
 
   Args.AddLastArg(CmdArgs, options::OPT_fclang_abi_compat_EQ);
 
@@ -7973,7 +8038,7 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
        Std->containsValue("c++2d") || Std->containsValue("gnu++2d") ||
        Std->containsValue("c++latest") || Std->containsValue("gnu++latest"));
   bool HaveModules =
-      RenderModulesOptions(C, D, Args, Input, Output, HaveCxx20, CmdArgs);
+      RenderModulesOptions(C, D, TC, Args, Input, Output, HaveCxx20, CmdArgs);
 
   // -fdelayed-template-parsing is default when targeting MSVC.
   // Many old Windows SDK versions require this to parse.
@@ -8707,7 +8772,7 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
 
   const bool HasDefaultDwarf2CFIASM =
       (Triple.isOSBinFormatELF() || Triple.isOSBinFormatMachO()) &&
-      (EH || UnwindTables || AsyncUnwindTables ||
+      (EH || UnwindTables != ToolChain::UnwindTableLevel::None ||
        DebugInfoKind != llvm::codegenoptions::NoDebugInfo);
   if (Args.hasFlag(options::OPT_fdwarf2_cfi_asm,
                    options::OPT_fno_dwarf2_cfi_asm, HasDefaultDwarf2CFIASM))
@@ -9847,7 +9912,8 @@ void OffloadPackager::ConstructJob(Compilation &C, const JobAction &JA,
         !TCArgs.hasFlag(options::OPT_offload_embed_virtual_arch,
                         options::OPT_no_offload_embed_virtual_arch,
                         llvm::object::embedsVirtualArchByDefault(
-                            llvm::object::getOffloadKind(Kind)));
+                            Action::GetObjectOffloadKind(
+                                OffloadAction->getOffloadingDeviceKind())));
     if (DropVirtualArch)
       Parts.emplace_back("embed-virtual-arch=0");
 

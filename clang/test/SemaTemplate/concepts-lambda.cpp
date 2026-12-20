@@ -524,3 +524,12 @@ static_assert(count_if_v_bad_2<L, double> == 111);
 static_assert(count_if_v_bad_2<L, char> == 111);
 
 }
+
+namespace GH91696 {
+template <class> requires ([]<class... Ts> -> Ts {}()) void f();
+// expected-error@-1 {{declaration type contains unexpanded parameter pack 'Ts'}}
+// expected-warning@-2 {{lambda without a parameter clause is a C++23 extension}}
+// expected-note@-3 {{explicit instantiation refers here}}
+template void f<void>();
+// expected-error@-1 {{explicit instantiation of undefined function template 'f'}}
+}

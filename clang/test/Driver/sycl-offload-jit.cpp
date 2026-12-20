@@ -60,6 +60,25 @@
 // CHK-DEVICE-ONLY-LL: "-cc1"{{.*}} "-fsycl-is-device" {{.*}} "-emit-llvm"
 // CHK-DEVICE-ONLY-LL-SAME: "-o" "{{[^"]*}}.ll"
 
+/// Without -fsycl-device-only, the SYCL device code is embedded in the host
+/// output, so it stays bitcode with -S. The host output is still assembly, or
+/// LLVM IR with -emit-llvm.
+// RUN: %clang -### -fsycl -S %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-S-DEVICE-BC,CHK-S-HOST-ASM %s
+// RUN: %clang -### -fsycl -fno-gpu-rdc -S %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-S-DEVICE-BC,CHK-S-HOST-ASM %s
+// RUN: %clang -### -fsycl -S -emit-llvm %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-S-DEVICE-BC,CHK-S-HOST-LL %s
+// RUN: %clang -### -fsycl -fno-gpu-rdc -S -emit-llvm %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-S-DEVICE-BC,CHK-S-HOST-LL %s
+// CHK-S-DEVICE-BC: "-cc1"{{.*}} "-fsycl-is-device" {{.*}} "-emit-llvm-bc"
+// CHK-S-DEVICE-BC-SAME: "-o" "[[DEVICE_BC:[^"]*\.bc]]"
+// CHK-S-DEVICE-BC: llvm-offload-binary{{.*}} "--image=file=[[DEVICE_BC]],
+// CHK-S-HOST-ASM: "-cc1"{{.*}} "-fsycl-is-host"{{.*}} "-S"
+// CHK-S-HOST-ASM-SAME: "-o" "{{[^"]*}}.s"
+// CHK-S-HOST-LL: "-cc1"{{.*}} "-fsycl-is-host"{{.*}} "-emit-llvm"
+// CHK-S-HOST-LL-SAME: "-o" "{{[^"]*}}.ll"
+
 /// Check that SYCL compilation defaults to relocatable device code (-fgpu-rdc
 /// is passed to both the device and the host -cc1 invocation) and that
 /// -fno-gpu-rdc disables it.
@@ -88,9 +107,9 @@
 /// With multiple architectures the packaged binary holds an entry per
 /// architecture, and a single fat binary is expected to reach the host.
 // RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl -fno-gpu-rdc \
-// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=generic --offload-arch=xe-bmg-g21 \
+// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-pvc --offload-arch=xe-bmg-g21 \
 // RUN:   -c %s 2>&1 | FileCheck -check-prefixes=CHK-PHASES-NORDC-ARCHS %s
-// CHK-PHASES-NORDC-ARCHS: 7: offload, "device-sycl (spirv64-unknown-unknown:generic)" {6}, ir
+// CHK-PHASES-NORDC-ARCHS: 7: offload, "device-sycl (spirv64-unknown-unknown:igca_20ca)" {6}, ir
 // CHK-PHASES-NORDC-ARCHS: 12: offload, "device-sycl (spirv64-unknown-unknown:igca_40r)" {11}, ir
 // CHK-PHASES-NORDC-ARCHS-NEXT: 13: llvm-offload-binary, {7, 12}, image, (device-sycl)
 // CHK-PHASES-NORDC-ARCHS-NEXT: 14: clang-linker-wrapper, {13}, sycl-fatbin, (device-sycl)
