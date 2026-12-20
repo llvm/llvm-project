@@ -120,8 +120,8 @@ sanitizer_shadow_bounds_t ShadowBounds;
 
 // Any sanitizer that utilizes shadow should explicitly call whenever it's
 // appropriate for that sanitizer to reference shadow bounds. For ASan, this is
-// done in `EarlySanitizerInit` and `InitializeShadowMemory`, and for HWASan,
-// this is done in `InitShadow`.
+// done in `InitializeShadowMemory` and for HWASan, this is done in
+// `InitShadow`.
 void InitShadowBounds() { ShadowBounds = __sanitizer_shadow_bounds(); }
 
 // TODO(leonardchan): It's not immediately clear from a user perspective if
@@ -133,16 +133,6 @@ void InitShadowBounds() { ShadowBounds = __sanitizer_shadow_bounds(); }
 // syscall once. Also for Fuchsia, this syscall technically gets invoked twice
 // since `__sanitizer_shadow_bounds` also invokes this syscall under the hood.
 uptr GetMaxUserVirtualAddress() {
-  // TODO(https://fxbug.dev/297311726): Temporary soft-transition check; remove
-  // once Fuchsia libc updates its memory_limit rounding to match
-  // RoundUpToPowerOfTwo() below. Shadow-based sanitizers initialize
-  // ShadowBounds before calling this, so using ShadowBounds.memory_limit - 1
-  // keeps ASan's kHighMemEnd consistent across the libc transition without
-  // invoking __sanitizer_shadow_bounds() in non-shadow runtimes (where
-  // unsanitized libc traps on that call).
-  if (ShadowBounds.memory_limit != 0)
-    return ShadowBounds.memory_limit - 1;
-
   zx_info_vmar_t info;
   zx_status_t status = _zx_object_get_info(_zx_vmar_root_self(), ZX_INFO_VMAR,
                                            &info, sizeof(info), NULL, NULL);

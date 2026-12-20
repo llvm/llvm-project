@@ -1977,14 +1977,10 @@ void GISelValueTracking::computeKnownFPClass(Register R,
                         Depth + 1);
 
     // Can refine inf/zero handling based on the exponent operand.
-    const FPClassTest ExpInfoMask = fcZero | fcSubnormal | fcInf;
-    KnownBits ExpBits;
-    if ((KnownSrc.getKnownFPClasses() & ExpInfoMask) != fcNone) {
-      Register ExpReg = MI.getOperand(2).getReg();
-      LLT ExpTy = MRI.getType(ExpReg);
-      ExpBits = getKnownBits(
-          ExpReg, ExpTy.isVector() ? DemandedElts : APInt(1, 1), Depth + 1);
-    }
+    Register ExpReg = MI.getOperand(2).getReg();
+    LLT ExpTy = MRI.getType(ExpReg);
+    KnownBits ExpBits = getKnownBits(
+        ExpReg, ExpTy.isVector() ? DemandedElts : APInt(1, 1), Depth + 1);
 
     LLT ScalarTy = DstTy.getScalarType();
     const fltSemantics &Flt = getFltSemanticForLLT(ScalarTy);
@@ -2511,7 +2507,8 @@ KnownFPClass GISelValueTracking::computeKnownFPClass(
   return computeKnownFPClass(R, DemandedElts, Flags, InterestedClasses, Depth);
 }
 
-bool GISelValueTracking::isKnownNeverNaN(Register Val, bool SNaN) {
+bool GISelValueTracking::isKnownNeverNaN(Register Val, bool SNaN,
+                                         unsigned Depth) {
   const MachineInstr *DefMI = MRI.getVRegDef(Val);
   if (!DefMI)
     return false;
@@ -2585,10 +2582,20 @@ bool GISelValueTracking::isKnownNeverNaN(Register Val, bool SNaN) {
     case TargetOpcode::G_FMINIMUMNUM:
     case TargetOpcode::G_FMAXIMUMNUM:
       return true;
+    case TargetOpcode::G_BUILD_VECTOR:
+    case TargetOpcode::G_CONCAT_VECTORS: {
+      // A vector is never sNaN if none of its elements is.
+      if (Depth >= MaxAnalysisRecursionDepth)
+        break;
+      const GMergeLikeInstr &Merge = cast<GMergeLikeInstr>(*DefMI);
+      return all_of(seq(Merge.getNumSources()), [&](unsigned I) {
+        return isKnownNeverNaN(Merge.getSourceReg(I), SNaN, Depth + 1);
+      });
+    }
     }
   }
 
-  KnownFPClass FPClass = computeKnownFPClass(Val, SNaN ? fcSNan : fcNan);
+  KnownFPClass FPClass = computeKnownFPClass(Val, SNaN ? fcSNan : fcNan, Depth);
 
   if (SNaN)
     return FPClass.isKnownNever(fcSNan);

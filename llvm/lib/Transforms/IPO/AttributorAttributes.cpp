@@ -4009,7 +4009,7 @@ struct AANoAliasReturned final : AANoAliasImpl {
 
     auto CheckReturnValue = [&](Value &RV) -> bool {
       if (Constant *C = dyn_cast<Constant>(&RV))
-        if (C->isNullValue() || isa<UndefValue>(C))
+        if (isa<ConstantPointerNull>(C) || isa<UndefValue>(C))
           return true;
 
       /// For now, we can only deduce noalias if we have call sites.
@@ -4122,6 +4122,13 @@ struct AAIsDeadValueImpl : public AAIsDead {
     bool IsKnownNoUnwind;
     if (!AA::hasAssumedIRAttr<Attribute::NoUnwind>(
             A, this, CallIRP, DepClassTy::OPTIONAL, IsKnownNoUnwind))
+      return false;
+
+    // A call that may not return cannot be removed, even if it does not
+    // access memory.
+    bool IsKnownWillReturn;
+    if (!AA::hasAssumedIRAttr<Attribute::WillReturn>(
+            A, this, CallIRP, DepClassTy::OPTIONAL, IsKnownWillReturn))
       return false;
 
     bool IsKnown;
@@ -11352,6 +11359,15 @@ struct AAPotentialValuesCallSiteReturned : AAPotentialValuesImpl {
           // Nothing to do as long as no value was determined.
           continue;
         }
+        // A caller value that the callee returns without it being a translated
+        // argument may be the instance of a deeper, recursive frame of the
+        // caller. This cannot happen if the caller is norecurse.
+        bool IsKnownNoRecurse;
+        if (!*CallerV && AA::isValidInScope(*V, Caller) &&
+            !AA::hasAssumedIRAttr<Attribute::NoRecurse>(
+                A, this, IRPosition::function(*Caller), DepClassTy::OPTIONAL,
+                IsKnownNoRecurse))
+          return false;
         V = *CallerV ? *CallerV : V;
         if (*CallerV && AA::isDynamicallyUnique(A, *this, *V)) {
           if (recurseForValue(A, IRPosition::value(*V), S))
@@ -11359,10 +11375,11 @@ struct AAPotentialValuesCallSiteReturned : AAPotentialValuesImpl {
         }
         if (S == AA::Intraprocedural && !AA::isValidInScope(*V, Caller)) {
           giveUpOnIntraprocedural(A);
-          return;
+          return true;
         }
         addValue(A, getState(), *V, CB, S, getAnchorScope());
       }
+      return true;
     };
 
     SmallVector<AA::ValueAndContext> Values;
@@ -11370,7 +11387,8 @@ struct AAPotentialValuesCallSiteReturned : AAPotentialValuesImpl {
                                       Values, AA::Intraprocedural,
                                       UsedAssumedInformation))
       return indicatePessimisticFixpoint();
-    AddValues(Values, AA::Intraprocedural);
+    if (!AddValues(Values, AA::Intraprocedural))
+      return indicatePessimisticFixpoint();
 
     // If the callee returns only its arguments and constants, these values,
     // translated to this call site, are also the interprocedural values of the
@@ -11394,7 +11412,8 @@ struct AAPotentialValuesCallSiteReturned : AAPotentialValuesImpl {
                                         UsedAssumedInformation))
         return indicatePessimisticFixpoint();
     }
-    AddValues(Values, AA::Interprocedural);
+    if (!AddValues(Values, AA::Interprocedural))
+      return indicatePessimisticFixpoint();
 
     return (AssumedBefore == getAssumed()) ? ChangeStatus::UNCHANGED
                                            : ChangeStatus::CHANGED;

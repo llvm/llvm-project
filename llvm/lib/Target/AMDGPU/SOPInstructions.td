@@ -240,21 +240,6 @@ let Defs = [SCC] in {
     [(set i64:$sdst, (int_amdgcn_s_wqm i64:$src0))]>;
 } // End Defs = [SCC]
 
-
-let WaveSizePredicate = isWave32 in {
-def : GCNPat <
-  (int_amdgcn_wqm_vote i1:$src0),
-  (S_WQM_B32 SSrc_b32:$src0)
->;
-}
-
-let WaveSizePredicate = isWave64 in {
-def : GCNPat <
-  (int_amdgcn_wqm_vote i1:$src0),
-  (S_WQM_B64 SSrc_b64:$src0)
->;
-}
-
 let isReMaterializable = 1, isAsCheapAsAMove = 1 in {
 def S_BREV_B32 : SOP1_32 <"s_brev_b32",
   [(set i32:$sdst, (UniformUnaryFrag<bitreverse> i32:$src0))]
@@ -2153,6 +2138,13 @@ def : ScalarNot2Pat<S_ORN2_B32, or, i16>;
 def : ScalarNot2Pat<S_ORN2_B32, or, v2i16>;
 def : ScalarNot2Pat<S_ORN2_B64, or, v4i16>;
 def : ScalarNot2Pat<S_ORN2_B64, or, v2i32>;
+
+foreach vt = [i32, v2i16] in {
+  def : GCNPat<
+    (vt (UniformUnaryFrag<vnot> (xor_oneuse vt:$src0, vt:$src1))),
+    (S_XNOR_B32 SSrc_b32:$src0, SSrc_b32:$src1)
+  >;
+}
 
 // Logical operations on lane masks combined with a NOT.
 multiclass LaneMaskNotPats<Instruction AndN2, Instruction OrN2,

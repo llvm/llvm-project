@@ -311,7 +311,7 @@ createTargetCodeGenInfo(CodeGenModule &CGM) {
   case llvm::Triple::ve:
     return createVETargetCodeGenInfo(CGM);
   case llvm::Triple::csky: {
-    bool IsSoftFloat = !Target.hasFeature("hard-float-abi");
+    bool IsSoftFloat = CodeGenOpts.FloatABI != "hard";
     bool hasFP64 =
         Target.hasFeature("fpuv2_df") || Target.hasFeature("fpuv3_df");
     return createCSKYTargetCodeGenInfo(CGM, IsSoftFloat ? 0
@@ -3341,9 +3341,7 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
   } else if (D->hasAttr<NoInlineAttr>() && !AlwaysInline) {
     // Add noinline if the function isn't always_inline.
     B.addAttribute(llvm::Attribute::NoInline);
-  } else if (D->hasAttr<AlwaysInlineAttr>() &&
-             !F->hasFnAttribute(llvm::Attribute::NoInline)) {
-    // (noinline wins over always_inline, and we can't specify both in IR)
+  } else if (D->hasAttr<AlwaysInlineAttr>()) {
     B.addAttribute(llvm::Attribute::AlwaysInline);
   } else if (CodeGenOpts.getInlining() == CodeGenOptions::OnlyAlwaysInlining) {
     // If we're not inlining, then force everything that isn't always_inline to
