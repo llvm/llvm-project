@@ -774,7 +774,6 @@ void ProfiledBinary::setUpDisassembler(const ObjectFile *Obj) {
   if (!MRI)
     exitWithError("no register info for target " + TheTriple.str(), FileName);
 
-  MCTargetOptions MCOptions;
   MCOptions.LibraryOptions = &LibraryOptions;
   AsmInfo.reset(TheTarget->createMCAsmInfo(*MRI, TheTriple, MCOptions));
   if (!AsmInfo)
@@ -803,11 +802,10 @@ void ProfiledBinary::setUpDisassembler(const ObjectFile *Obj) {
     exitWithError("no instruction info for target " + TheTriple.str(),
                   FileName);
 
-  MCContext Ctx(TheTriple, *AsmInfo, *MRI, *STI);
-  std::unique_ptr<MCObjectFileInfo> MOFI(
-      TheTarget->createMCObjectFileInfo(Ctx, /*PIC=*/false));
-  Ctx.setObjectFileInfo(MOFI.get());
-  DisAsm.reset(TheTarget->createMCDisassembler(*STI, Ctx));
+  Ctx = std::make_unique<MCContext>(TheTriple, *AsmInfo, *MRI, *STI);
+  MOFI.reset(TheTarget->createMCObjectFileInfo(*Ctx, /*PIC=*/false));
+  Ctx->setObjectFileInfo(MOFI.get());
+  DisAsm.reset(TheTarget->createMCDisassembler(*STI, *Ctx));
   if (!DisAsm)
     exitWithError("no disassembler for target " + TheTriple.str(), FileName);
 

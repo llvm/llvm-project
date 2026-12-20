@@ -45,7 +45,8 @@ static bool isSideEffectFree(const Expr *E) {
   if (isa<IntegerLiteral, FloatingLiteral, CharacterLiteral,
           CXXBoolLiteralExpr>(E))
     return true;
-  if (isa<DeclRefExpr>(E))
+  if (const auto *ICE = dyn_cast<ImplicitCastExpr>(E);
+      ICE && isa<DeclRefExpr>(ICE->getSubExpr()))
     return true;
 
   return false;

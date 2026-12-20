@@ -6759,8 +6759,7 @@ bool VectorCombine::foldBitcastOfVPLoad(Instruction &I) {
     return false;
 
   VectorType *OrigVecTy = cast<VectorType>(II->getType());
-  Align OrigAlign =
-      DL.getValueOrABITypeAlignment(II->getPointerAlignment(), OrigVecTy);
+  Align OrigAlign = II->getPointerAlignment().valueOrOne();
   ElementCount OrigVecCnt = OrigVecTy->getElementCount();
   VectorType *NewVecTy = cast<VectorType>(Cast->getDestTy());
   ElementCount NewVecCnt = NewVecTy->getElementCount();
