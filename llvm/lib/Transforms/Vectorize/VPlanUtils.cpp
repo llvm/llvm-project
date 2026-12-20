@@ -510,6 +510,9 @@ bool vputils::isSingleScalar(const VPValue *VPV) {
   }
   if (isa<VPWidenGEPRecipe, VPBlendRecipe>(VPV))
     return all_of(VPV->getDefiningRecipe()->operands(), isSingleScalar);
+  if (auto *LoadR = dyn_cast<VPWidenLoadRecipe>(VPV))
+    return !LoadR->isMasked() && !LoadR->isConsecutive() &&
+           isSingleScalar(LoadR->getAddr());
   if (auto *WidenR = dyn_cast<VPWidenRecipe>(VPV)) {
     return preservesUniformity(WidenR->getOpcode()) &&
            all_of(WidenR->operands(), isSingleScalar);

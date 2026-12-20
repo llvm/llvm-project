@@ -16,10 +16,12 @@
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Analysis/DemandedBits.h"
+#include "llvm/Analysis/IVDescriptors.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/LoopIterator.h"
 #include "llvm/Analysis/ScalarEvolution.h"
 #include "llvm/Analysis/ScalarEvolutionExpressions.h"
+#include "llvm/Analysis/ScalarEvolutionPatternMatch.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
@@ -114,6 +116,7 @@ bool llvm::isTriviallyVectorizable(Intrinsic::ID ID) {
   case Intrinsic::is_fpclass:
   case Intrinsic::powi:
   case Intrinsic::canonicalize:
+  case Intrinsic::arithmetic_fence:
   case Intrinsic::fptosi_sat:
   case Intrinsic::fptoui_sat:
   case Intrinsic::lround:
@@ -367,7 +370,7 @@ VectorType *llvm::getDeinterleavedVectorType(IntrinsicInst *DI) {
 /// Given a vector and an element number, see if the scalar value is
 /// already around as a register, for example if it were inserted then extracted
 /// from the vector.
-Value *llvm::findScalarElement(Value *V, unsigned EltNo) {
+Value *llvm::findScalarElement(Value *V, uint64_t EltNo) {
   assert(V->getType()->isVectorTy() && "Not looking at a vector?");
   VectorType *VTy = cast<VectorType>(V->getType());
   // For fixed-length vector, return poison for out of range access.
@@ -929,6 +932,19 @@ llvm::computeMinimumValueSizes(ArrayRef<BasicBlock *> Blocks, DemandedBits &DB,
   if (Worklist.empty() || (TTI && !SeenExtFromIllegalType))
     return MinBWs;
 
+  const auto AddDemandedBits =
+      [&DBits](Value *Leader,
+               APInt MemberDemandedBits) -> std::optional<uint64_t> {
+    // If we encounter a type that is larger than 64 bits, we can't represent
+    // it so bail out.
+    if (MemberDemandedBits.getBitWidth() > 64)
+      return std::nullopt;
+
+    uint64_t V = MemberDemandedBits.getZExtValue();
+    DBits[Leader] |= V;
+    return V;
+  };
+
   // Now proceed breadth-first, unioning values together.
   while (!Worklist.empty()) {
     Instruction *I = Worklist.pop_back_val();
@@ -937,19 +953,13 @@ llvm::computeMinimumValueSizes(ArrayRef<BasicBlock *> Blocks, DemandedBits &DB,
     if (!Visited.insert(I).second)
       continue;
 
-    // If we encounter a type that is larger than 64 bits, we can't represent
-    // it so bail out.
-    if (DB.getDemandedBits(I).getBitWidth() > 64)
+    if (const auto V = AddDemandedBits(Leader, DB.getDemandedBits(I)))
+      DBits[I] = *V;
+    else
       return MapVector<Instruction *, uint64_t>();
 
-    uint64_t V = DB.getDemandedBits(I).getZExtValue();
-    DBits[Leader] |= V;
-    DBits[I] = V;
-
-    // Casts, loads and instructions outside of our range terminate a chain
-    // successfully.
-    if (isa<SExtInst>(I) || isa<ZExtInst>(I) || isa<LoadInst>(I) ||
-        !InstructionSet.count(I))
+    // Casts and loads terminate a chain successfully.
+    if (isa<SExtInst>(I) || isa<ZExtInst>(I) || isa<LoadInst>(I))
       continue;
 
     // Unsafe casts terminate a chain unsuccessfully. We can't do anything
@@ -976,10 +986,29 @@ llvm::computeMinimumValueSizes(ArrayRef<BasicBlock *> Blocks, DemandedBits &DB,
       // All bits demanded, no point continuing.
       continue;
 
-    for (Value *O : I->operands()) {
-      ECs.unionSets(Leader, O);
-      if (auto *OI = dyn_cast<Instruction>(O))
+    for (Use &U : I->operands()) {
+      // We care for three types of the operands:
+      //
+      //   * in-loop instructions
+      //   * live-in values
+      //
+      // In both cases, we add the value into the current EC.
+      // We do it even if it's a live-in because we shouldn't create two split
+      // values of different bitwidths depending on the EC using it.
+      ECs.unionSets(Leader, U);
+
+      auto *OI = dyn_cast<Instruction>(U);
+      if (!OI)
+        continue;
+
+      // In-loop instructions should be traversed further.
+      if (InstructionSet.contains(OI))
         Worklist.push_back(OI);
+      // Live-ins should contribute demanded bits. We can limit demanded bits
+      // for it to this concrete use and exclude bits demanded by the
+      // out-of-the-loop users.
+      else if (!AddDemandedBits(Leader, DB.getDemandedBits(&U)))
+        return MapVector<Instruction *, uint64_t>();
     }
   }
 
@@ -1654,4 +1683,88 @@ void InterleavedAccessInfo::invalidateGroupsRequiringScalarEpilogue() {
                           "scalar epilogue was required");
   (void)ReleasedGroup;
   RequiresScalarEpilogue = false;
+}
+
+bool llvm::collectCompressedPtrs(
+    DenseMap<Value *, const SCEVAddRecExpr *> &CompressedPtrs, const Loop &L,
+    const ConditionalInductionDescriptor &CondID, ScalarEvolution &SE) {
+  assert(L.isInnermost() && "Expected innermost loop!");
+
+  const DataLayout &DL = SE.getDataLayout();
+  SCEVUse ApproximatePhiSCEV = CondID.getUnconditionalAddRec(SE, L);
+  ValueToSCEVMapTy PhiMap{{CondID.getHeaderPHI(), ApproximatePhiSCEV}};
+
+  auto GetCompressedPtrSCEV = [&](Value *Ptr,
+                                  Type *AccessTy) -> const SCEVAddRecExpr * {
+    using namespace SCEVPatternMatch;
+    SCEVUse PtrSCEV =
+        SCEVParameterRewriter::rewrite(SE.getSCEV(Ptr), SE, PhiMap);
+
+    // Check the pointer is described by an add recurrence with a step matching
+    // the access type size.
+    unsigned AccessSize = DL.getTypeAllocSize(AccessTy).getFixedValue();
+    if (!match(PtrSCEV,
+               m_scev_AffineAddRec(m_SCEV(), m_scev_SpecificInt(AccessSize),
+                                   m_SpecificLoop(&L))))
+      return nullptr;
+
+    return cast<SCEVAddRecExpr>(PtrSCEV);
+  };
+
+  SmallPtrSet<Use *, 16> Seen;
+  SmallVector<Use *> Worklist(
+      make_pointer_range(CondID.getHeaderPHI()->uses()));
+  while (!Worklist.empty()) {
+    Use *U = Worklist.pop_back_val();
+    if (!Seen.insert(U).second)
+      continue;
+
+    auto *UserI = cast<Instruction>(U->getUser());
+    // Disallow out of loop users. TODO: This could be relaxed if the loop
+    // vectorizer could handle liveout users of the conditional induction.
+    if (!L.contains(UserI))
+      return false;
+
+    // Always allow uses by the backedge update.
+    if (UserI == CondID.getBackedgePHI())
+      continue;
+
+    Value *CurrentVal = U->get();
+    if (isa<LoadInst, StoreInst>(UserI)) {
+      // Disallow any store that uses the monotonic value as the stored value.
+      auto *SI = dyn_cast<StoreInst>(UserI);
+      if (SI && SI->getValueOperand() == CurrentVal)
+        return false;
+
+      Type *AccessTy = getLoadStoreType(UserI);
+
+      // Disallow loads/stores of scalable or irregular types (like i4).
+      if (AccessTy->isScalableTy() || hasIrregularType(AccessTy, DL))
+        return false;
+
+      Value *Ptr = getLoadStorePointerOperand(UserI);
+      const SCEVAddRecExpr *PtrAddRec = GetCompressedPtrSCEV(Ptr, AccessTy);
+      if (!PtrAddRec)
+        return false;
+      CompressedPtrs.try_emplace(Ptr, PtrAddRec);
+      continue;
+    }
+
+    auto LoopVariantOp = [&](Value *V, bool /*AllowRepeats*/) -> Value * {
+      return L.isLoopInvariant(V) ? nullptr : V;
+    };
+
+    // Non-memory users may use any opcode (select/and/or/etc.), but they must
+    // only have CurrentVal as their only loop-varying input. That prevents
+    // mixing in a second loop-varying term. GetCompressedPtrSCEV rewrites the
+    // full leaf pointer SCEV and rejects it unless the entire address still
+    // simplifies to the required affine AddRec.
+    if (UserI->use_empty() ||
+        find_singleton<Value>(UserI->operands(), LoopVariantOp) != CurrentVal)
+      return false;
+
+    append_range(Worklist, make_pointer_range(UserI->uses()));
+  }
+
+  return true;
 }

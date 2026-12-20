@@ -14,10 +14,8 @@
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/FPUtil/double_double.h"
 #include "src/__support/FPUtil/dyadic_float.h"
-#include "src/__support/FPUtil/except_value_utils.h"
 #include "src/__support/FPUtil/multiply_add.h"
 #include "src/__support/FPUtil/polyeval.h"
-#include "src/__support/FPUtil/rounding_mode.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"            // LIBC_UNLIKELY
@@ -146,16 +144,17 @@ LIBC_INLINE double tan(double x) {
 #ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
         return fputil::multiply_add(x, 0x1.0p-54, x);
 #else
-        if (LIBC_UNLIKELY(x_e < 4)) {
-          // TODO: UB for rounding nearest
-#ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
-          int rounding_mode = fputil::quick_get_round();
-          if ((xbits.sign() == Sign::POS && rounding_mode == FE_UPWARD) ||
-              (xbits.sign() == Sign::NEG && rounding_mode == FE_DOWNWARD))
-            return FPBits(xbits.uintval() + 1).get_val();
-#endif // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
-        }
-        return fputil::multiply_add(x, 0x1.0p-54, x);
+        // Without FMA, x * 2^-54 becomes subnormal for |x| < 2^-968 and can
+        // round to ulp(x)/2 (breaking round-to-nearest on odd significands),
+        // flush in directed rounding, or raise spurious FE_UNDERFLOW. Scaling
+        // by 2^55 normalizes all subnormals (2^-1074 * 2^55 = 2^-1019) while
+        // keeping |x| < ulp(x * 2^55)/2 even at powers of 2.
+        double x_scaled = fputil::multiply_add(x, 0x1.0p55, x);
+        double res = x_scaled * 0x1.0p-55;
+        // Restore FE_UNDERFLOW.
+        if (LIBC_UNLIKELY(x_e == 0))
+          fputil::raise_underflow_except_if_required<double>();
+        return res;
 #endif // LIBC_TARGET_CPU_HAS_FMA_DOUBLE
       }
       // No range reduction needed.

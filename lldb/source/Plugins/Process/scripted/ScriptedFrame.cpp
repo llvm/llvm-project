@@ -53,7 +53,7 @@ void ScriptedFrame::CheckInterpreterAndScriptObject() const {
 }
 
 llvm::Expected<std::shared_ptr<ScriptedFrame>>
-ScriptedFrame::Create(ThreadSP thread_sp,
+ScriptedFrame::Create(ThreadSP thread_sp, uint32_t frame_list_idx,
                       ScriptedThreadInterfaceSP scripted_thread_interface_sp,
                       StructuredData::DictionarySP args_sp,
                       StructuredData::Generic *script_object) {
@@ -108,6 +108,10 @@ ScriptedFrame::Create(ThreadSP thread_sp,
 
   lldb::addr_t pc = scripted_frame_interface->GetPC();
   lldb::addr_t cfa = scripted_frame_interface->GetCFA();
+  // With neither a PC nor a CFA, the StackID would be invalid and nothing could
+  // refer to the frame. The index is unique only within the frame list.
+  if (pc == LLDB_INVALID_ADDRESS && cfa == LLDB_INVALID_ADDRESS)
+    cfa = frame_list_idx;
 
   SymbolContext sc;
   Address symbol_addr;
@@ -297,8 +301,7 @@ void ScriptedFrame::PopulateVariableListFromInterface(
     // value_list_sp in order to make sure they're unique.
     const std::string name = v->GetName().str();
     m_variable_list_sp->AddVariable(std::make_shared<lldb_private::Variable>(
-        (lldb::user_id_t)value_list_sp->GetSize() + i, name.c_str(),
-        name.c_str(), nullptr, vt,
+        (lldb::user_id_t)value_list_sp->GetSize() + i, name, name, nullptr, vt,
         /*owner_scope=*/nullptr,
         /*scope_range=*/Variable::RangeList{},
         /*decl=*/nullptr, DWARFExpressionList{}, /*external=*/false,
@@ -313,8 +316,8 @@ lldb::ValueObjectSP ScriptedFrame::GetValueObjectForFrameVariable(
   if (!values)
     return {};
 
-  lldb::ValueObjectSP valobj_sp = values->FindValueObjectByValueName(
-      variable_sp->GetName().AsCString(nullptr));
+  lldb::ValueObjectSP valobj_sp =
+      values->FindValueObjectByValueName(variable_sp->GetName());
   if (!valobj_sp)
     return {};
 
@@ -328,8 +331,7 @@ lldb::ValueObjectSP ScriptedFrame::FindVariable(ConstString name) {
   if (!values)
     return {};
 
-  lldb::ValueObjectSP valobj_sp =
-      values->FindValueObjectByValueName(name.AsCString(nullptr));
+  lldb::ValueObjectSP valobj_sp = values->FindValueObjectByValueName(name);
   if (!valobj_sp)
     return {};
 

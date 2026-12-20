@@ -1,5 +1,6 @@
 // RUN: fir-opt --split-input-file --simplify-fir-operations %s | FileCheck --check-prefixes=ALL,NOOPT %s
 // RUN: fir-opt --split-input-file --simplify-fir-operations=prefer-inline-implementation=true %s | FileCheck --check-prefixes=ALL,OPT %s
+// RUN: fir-opt --split-input-file --simplify-fir-operations=prefer-inline-implementation=true --canonicalize %s | FileCheck --check-prefix=FOLD %s
 
 func.func @test_none_innermost(%arg0: !fir.box<none>) -> i1 {
   %0 = fir.is_contiguous_box %arg0 innermost : (!fir.box<none>) -> i1
@@ -69,6 +70,18 @@ func.func @test_array_whole(%arg0: !fir.box<!fir.array<?xf32>>) -> i1 {
 // OPT:           %[[NOBYTES:.*]] = arith.cmpi eq, %[[BYTES0]], %[[ZERO]] : index
 // OPT:           %[[RESULT:.*]] = arith.ori %[[CONTIG0]], %[[NOBYTES]] : i1
 // OPT:           return %[[RESULT]] : i1
+
+// -----
+
+// A descriptor may give a nonzero stride to zero-length character elements.
+// The elements still occupy zero bytes, even when the extent is greater than one.
+func.func @zero_length_elements(%box: !fir.box<!fir.array<?x!fir.char<1,0>>>) -> i1 {
+  %whole = fir.is_contiguous_box %box whole : (!fir.box<!fir.array<?x!fir.char<1,0>>>) -> i1
+  return %whole : i1
+}
+// FOLD-LABEL: func.func @zero_length_elements(
+// FOLD-NEXT:    %[[TRUE:.*]] = arith.constant true
+// FOLD-NEXT:    return %[[TRUE]] : i1
 
 // -----
 
