@@ -16,7 +16,6 @@
 #include "SyntheticSections.h"
 #include "Target.h"
 
-using namespace llvm;
 using namespace llvm::ELF;
 using namespace llvm::object;
 
@@ -46,23 +45,18 @@ template <RelExpr... Exprs> bool oneof(RelExpr expr) {
 }
 
 // This class encapsulates states needed to scan relocations for one
-// InputSectionBase.
+// InputSection.
 class RelocScan {
 public:
   Ctx &ctx;
-  InputSectionBase *sec;
+  InputSection *sec;
   // `relocsVec` shard that discovered dynamic relocations are appended to.
   unsigned shard;
 
-  RelocScan(Ctx &ctx, InputSectionBase *sec, unsigned shard)
+  RelocScan(Ctx &ctx, InputSection *sec, unsigned shard)
       : ctx(ctx), sec(sec), shard(shard) {}
-  template <class ELFT, class RelTy>
-  void scan(typename Relocs<RelTy>::const_iterator &i, RelType type,
-            int64_t addend);
   void scanEhSection(EhInputSection &s);
 
-  template <class ELFT, class RelTy>
-  int64_t getAddend(const RelTy &r, RelType type);
   bool maybeReportUndefined(Undefined &sym, uint64_t offset);
   bool checkTlsLe(uint64_t offset, Symbol &sym, RelType type);
   bool isStaticLinkTimeConstant(RelExpr e, RelType type, const Symbol &sym,
@@ -175,45 +169,6 @@ public:
     }
   }
 };
-
-template <class ELFT, class RelTy>
-int64_t RelocScan::getAddend(const RelTy &r, RelType type) {
-  return RelTy::HasAddend ? elf::getAddend<ELFT>(r)
-                          : ctx.target->getImplicitAddend(
-                                sec->content().data() + r.r_offset, type);
-}
-
-template <class ELFT, class RelTy>
-void RelocScan::scan(typename Relocs<RelTy>::const_iterator &it, RelType type,
-                     int64_t addend) {
-  const RelTy &rel = *it;
-  uint32_t symIdx = rel.getSymbol(false);
-  Symbol &sym = sec->getFile<ELFT>()->getSymbol(symIdx);
-  uint64_t offset = rel.r_offset;
-  RelExpr expr =
-      ctx.target->getRelExpr(type, sym, sec->content().data() + offset);
-
-  // Error if the target symbol is undefined. Symbol index 0 may be used by
-  // marker relocations, e.g. R_*_NONE and R_ARM_V4BX. Don't error on them.
-  if (sym.isUndefined() && symIdx != 0 &&
-      maybeReportUndefined(cast<Undefined>(sym), offset))
-    return;
-
-  process(expr, type, offset, sym, addend);
-}
-
-// Dispatch to target-specific scanSectionImpl based on relocation format.
-template <class Target, class ELFT>
-void scanSection1(Target &target, InputSectionBase &sec, unsigned shard) {
-  const RelsOrRelas<ELFT> rels = sec.template relsOrRelas<ELFT>();
-  if (rels.areRelocsCrel())
-    target.template scanSectionImpl<ELFT>(sec, rels.crels, shard);
-  else if (rels.areRelocsRel())
-    target.template scanSectionImpl<ELFT>(sec, rels.rels, shard);
-  else
-    target.template scanSectionImpl<ELFT>(sec, rels.relas, shard);
-}
-
 } // namespace lld::elf
 
 #endif

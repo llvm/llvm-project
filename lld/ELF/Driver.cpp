@@ -41,7 +41,9 @@
 #include "lld/Common/CommonLinkerContext.h"
 #include "lld/Common/ErrorHandler.h"
 #include "lld/Common/Memory.h"
+#include "lld/Common/Parallel.h"
 #include "lld/Common/Strings.h"
+#include "lld/Common/TargetOptionsCommandFlags.h"
 #include "lld/Common/Version.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SetVector.h"
@@ -95,7 +97,10 @@ ELFSyncStream elf::InternalErr(Ctx &ctx, const uint8_t *buf) {
   return s;
 }
 
-Ctx::Ctx() : driver(*this) {}
+Ctx::Ctx() : driver(*this) {
+  discardedSec =
+      make<InputSection>(nullptr, "", 0, 0, 0, 0, ArrayRef<uint8_t>());
+}
 
 llvm::raw_fd_ostream Ctx::openAuxiliaryFile(llvm::StringRef filename,
                                             std::error_code &ec) {
@@ -223,7 +228,7 @@ std::vector<std::pair<MemoryBufferRef, uint64_t>> static getArchiveMembers(
 }
 
 // Opens a file and create a file object. Path has to be resolved already.
-// Every regular input (not binary-format or linker scripts) is recorded as a
+// Every regular input (not linker scripts) is recorded as a
 // LoadJob. Inside createFiles() jobs batch up and are expanded in parallel at
 // the end. Outside createFiles() (e.g. addDependentLibrary during parseFiles)
 // the single job is expanded immediately.
@@ -235,26 +240,12 @@ void LinkerDriver::addFile(StringRef path, bool withLOption) {
     return;
   MemoryBufferRef mbref = *buffer;
 
-  if (ctx.arg.formatBinary) {
-    loadJobs.push_back({mbref,
-                        path,
-                        LoadJob::Binary,
-                        /*inWholeArchive=*/false,
-                        /*lazy=*/false,
-                        /*asNeeded=*/false,
-                        /*withLOption=*/false,
-                        nextGroupId,
-                        {},
-                        {},
-                        {}});
-  } else {
-    auto magic = identify_magic(mbref.getBuffer());
-    if (magic == file_magic::unknown) {
+  LoadJob::Kind kind = LoadJob::Binary;
+  if (!ctx.arg.formatBinary) {
+    switch (identify_magic(mbref.getBuffer())) {
+    case file_magic::unknown:
       readLinkerScript(ctx, mbref);
       return;
-    }
-    LoadJob::Kind kind;
-    switch (magic) {
     case file_magic::archive:
       kind = LoadJob::Archive;
       break;
@@ -275,18 +266,18 @@ void LinkerDriver::addFile(StringRef path, bool withLOption) {
       Err(ctx) << path << ": unknown file type";
       return;
     }
-    loadJobs.push_back({mbref,
-                        path,
-                        kind,
-                        inWholeArchive,
-                        inLib,
-                        ctx.arg.asNeeded,
-                        withLOption,
-                        nextGroupId,
-                        {},
-                        {},
-                        {}});
   }
+  loadJobs.push_back({mbref,
+                      path,
+                      kind,
+                      inWholeArchive,
+                      inLib,
+                      ctx.arg.asNeeded,
+                      withLOption,
+                      nextGroupId,
+                      {},
+                      {},
+                      {}});
   if (!isInGroup)
     ++nextGroupId;
   if (!deferLoad)
@@ -415,6 +406,10 @@ static void checkOptions(Ctx &ctx) {
     else if (!ctx.arg.isRela)
       ErrAlways(ctx) << "-z mark-plt requires -z rela";
   }
+
+  if (ctx.arg.emachine == EM_CUDA && !ctx.arg.ltoEmitAsm && !ctx.arg.emitLLVM)
+    ErrAlways(ctx) << "CUDA input is only supported with --lto-emit-asm or "
+                      "--lto-emit-llvm";
 
   if (ctx.arg.pie && ctx.arg.shared)
     ErrAlways(ctx) << "-shared and -pie may not be used together";
@@ -727,7 +722,7 @@ void LinkerDriver::linkerMain(ArrayRef<const char *> argsArr) {
     if (errCount(ctx))
       return;
 
-    invokeELFT(link, args);
+    link(args);
   }
 
   // LTO cleanup may create time trace events. Wait for it to complete before
@@ -1007,7 +1002,7 @@ static void readCallGraph(Ctx &ctx, MemoryBufferRef mb) {
     for (Symbol *sym : file->getSymbols())
       map[sym->getName()] = sym;
 
-  auto findSection = [&](StringRef name) -> InputSectionBase * {
+  auto findSection = [&](StringRef name) -> InputSection * {
     Symbol *sym = map.lookup(name);
     if (!sym) {
       if (ctx.arg.warnSymbolOrdering)
@@ -1017,7 +1012,7 @@ static void readCallGraph(Ctx &ctx, MemoryBufferRef mb) {
     maybeWarnUnorderableSymbol(ctx, sym);
 
     if (Defined *dr = dyn_cast_or_null<Defined>(sym))
-      return dyn_cast_or_null<InputSectionBase>(dr->section);
+      return dr->section;
     return nullptr;
   };
 
@@ -1031,8 +1026,8 @@ static void readCallGraph(Ctx &ctx, MemoryBufferRef mb) {
       return;
     }
 
-    if (InputSectionBase *from = findSection(fields[0]))
-      if (InputSectionBase *to = findSection(fields[1]))
+    if (InputSection *from = findSection(fields[0]))
+      if (InputSection *to = findSection(fields[1]))
         ctx.arg.callGraphProfile[std::make_pair(from, to)] += count;
   }
 }
@@ -1043,14 +1038,13 @@ template <class ELFT>
 static bool
 processCallGraphRelocations(Ctx &ctx, SmallVector<uint32_t, 32> &symbolIndices,
                             ArrayRef<typename ELFT::CGProfile> &cgProfile,
-                            ObjFile<ELFT> *inputObj) {
+                            ObjFile *inputObj) {
   if (inputObj->cgProfileSectionIndex == SHN_UNDEF)
     return false;
 
-  ArrayRef<Elf_Shdr_Impl<ELFT>> objSections =
-      inputObj->template getELFShdrs<ELFT>();
+  ArrayRef<Elf_Shdr_Impl<ELFT>> objSections = inputObj->getRawShdrs<ELFT>();
   symbolIndices.clear();
-  const ELFFile<ELFT> &obj = inputObj->getObj();
+  const ELFFile<ELFT> obj = inputObj->getObj<ELFT>();
   cgProfile =
       check(obj.template getSectionContentsAsArray<typename ELFT::CGProfile>(
           objSections[inputObj->cgProfileSectionIndex]));
@@ -1093,8 +1087,8 @@ template <class ELFT> static void readCallGraphsFromObjectFiles(Ctx &ctx) {
   SmallVector<uint32_t, 32> symbolIndices;
   ArrayRef<typename ELFT::CGProfile> cgProfile;
   for (auto file : ctx.objectFiles) {
-    auto *obj = cast<ObjFile<ELFT>>(file);
-    if (!processCallGraphRelocations(ctx, symbolIndices, cgProfile, obj))
+    auto *obj = cast<ObjFile>(file);
+    if (!processCallGraphRelocations<ELFT>(ctx, symbolIndices, cgProfile, obj))
       continue;
 
     if (symbolIndices.size() != cgProfile.size() * 2)
@@ -1109,15 +1103,14 @@ template <class ELFT> static void readCallGraphsFromObjectFiles(Ctx &ctx) {
       if (!fromSym || !toSym)
         continue;
 
-      auto *from = dyn_cast_or_null<InputSectionBase>(fromSym->section);
-      auto *to = dyn_cast_or_null<InputSectionBase>(toSym->section);
+      auto *from = fromSym->section;
+      auto *to = toSym->section;
       if (from && to)
         ctx.arg.callGraphProfile[{from, to}] += cgpe.cgp_weight;
     }
   }
 }
 
-template <class ELFT>
 static void ltoValidateAllVtablesHaveTypeInfos(Ctx &ctx,
                                                opt::InputArgList &args) {
   DenseSet<StringRef> typeInfoSymbols;
@@ -1131,8 +1124,7 @@ static void ltoValidateAllVtablesHaveTypeInfos(Ctx &ctx,
 
   // Examine all native symbol tables.
   for (ELFFileBase *f : ctx.objectFiles) {
-    using Elf_Sym = typename ELFT::Sym;
-    for (const Elf_Sym &s : f->template getGlobalELFSyms<ELFT>()) {
+    for (const auto &s : f->getGlobalELFSyms()) {
       if (s.st_shndx != SHN_UNDEF) {
         StringRef name = check(s.getName(f->getStringTable()));
         processVtableAndTypeInfoSymbols(name);
@@ -1141,8 +1133,7 @@ static void ltoValidateAllVtablesHaveTypeInfos(Ctx &ctx,
   }
 
   for (SharedFile *f : ctx.sharedFiles) {
-    using Elf_Sym = typename ELFT::Sym;
-    for (const Elf_Sym &s : f->template getELFSyms<ELFT>()) {
+    for (const auto &s : f->getELFSyms()) {
       if (s.st_shndx != SHN_UNDEF) {
         StringRef name = check(s.getName(f->getStringTable()));
         processVtableAndTypeInfoSymbols(name);
@@ -1370,7 +1361,8 @@ static void parseClangOption(Ctx &ctx, StringRef opt, const Twine &msg) {
   const char *argv[] = {ctx.arg.progName.data(), opt.data()};
   // Called after initLLVM() to ensure target-specific RegisterLibraryOptions
   // have been called.
-  if (cl::parseCommandLineOptions(ctx.arg.libraryOptions, argv, "", &os))
+  if (cl::parseCommandLineOptions(ctx.arg.libraryOptions, getToolOptions(),
+                                  argv, "", &os))
     return;
   ErrAlways(ctx) << msg << ": " << StringRef(err).trim();
 }
@@ -1441,7 +1433,11 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
   ctx.arg.dependencyFile = args.getLastArgValue(OPT_dependency_file);
   ctx.arg.dependentLibraries =
       args.hasFlag(OPT_dependent_libraries, OPT_no_dependent_libraries, true);
+#ifdef NDEBUG
+  ctx.arg.disableVerify = true;
+#else
   ctx.arg.disableVerify = args.hasArg(OPT_disable_verify);
+#endif
   ctx.arg.discard = getDiscard(args);
   ctx.arg.dtltoDistributor = args.getLastArgValue(OPT_thinlto_distributor_eq);
   ctx.arg.dtltoDistributorArgs =
@@ -1513,6 +1509,9 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
     ErrAlways(ctx) << "invalid codegen optimization level for LTO: " << ltoCgo;
   ctx.arg.ltoObjPath = args.getLastArgValue(OPT_lto_obj_path_eq);
   ctx.arg.ltoPartitions = args::getInteger(args, OPT_lto_partitions, 1);
+  ctx.arg.ltoPartitionsUseThinLTOCache =
+      args.hasFlag(OPT_lto_partitions_use_thinlto_cache,
+                   OPT_no_lto_partitions_use_thinlto_cache, false);
   ctx.arg.ltoSampleProfile = args.getLastArgValue(OPT_lto_sample_profile);
   ctx.arg.ltoBBAddrMap =
       args.hasFlag(OPT_lto_basic_block_address_map,
@@ -1526,8 +1525,14 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
   ctx.arg.mipsGotSize = args::getInteger(args, OPT_mips_got_size, 0xfff0);
   ctx.arg.mergeArmExidx =
       args.hasFlag(OPT_merge_exidx_entries, OPT_no_merge_exidx_entries, true);
-  ctx.arg.mmapOutputFile =
-      args.hasFlag(OPT_mmap_output_file, OPT_no_mmap_output_file, false);
+  // mmap output is slower on macOS (high system time) than write(2).
+#ifdef __APPLE__
+  bool mmapOutputDefault = false;
+#else
+  bool mmapOutputDefault = true;
+#endif
+  ctx.arg.mmapOutputFile = args.hasFlag(
+      OPT_mmap_output_file, OPT_no_mmap_output_file, mmapOutputDefault);
   ctx.arg.nmagic = args.hasFlag(OPT_nmagic, OPT_no_nmagic, false);
   ctx.arg.nostdlib = args.hasArg(OPT_nostdlib);
   ctx.arg.oFormatBinary = isOutputFormatBinary(ctx, args);
@@ -1683,7 +1688,7 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
   ctx.arg.zKeepTextSectionPrefix = getZFlag(
       args, "keep-text-section-prefix", "nokeep-text-section-prefix", false);
   ctx.arg.zLrodataAfterBss =
-      getZFlag(args, "lrodata-after-bss", "nolrodata-after-bss", false);
+      getZFlag(args, "lrodata-after-bss", "nolrodata-after-bss", true);
   ctx.arg.zMarkPlt = getZFlag(args, "mark-plt", "nomark-plt", false);
   ctx.arg.zNoBtCfi = hasZOption(args, "nobtcfi");
   ctx.arg.zNodefaultlib = hasZOption(args, "nodefaultlib");
@@ -1851,8 +1856,6 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
       ErrAlways(ctx) << errPrefix << pat.takeError() << ": " << kv.first;
   }
 
-  cl::ResetAllOptionOccurrences();
-
   // Parse LTO options.
   if (auto *arg = args.getLastArg(OPT_plugin_opt_mcpu_eq))
     parseClangOption(ctx, ctx.saver.save("-mcpu=" + StringRef(arg->getValue())),
@@ -1874,6 +1877,7 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
   }
 
   ctx.arg.passPlugins = args::getStrings(args, OPT_load_pass_plugins);
+  ctx.arg.passPluginArgs = args::getStrings(args, OPT_pass_plugin_arg);
 
   // Parse -mllvm options.
   for (const auto *arg : args.filtered(OPT_mllvm)) {
@@ -2506,15 +2510,18 @@ static void handleUndefinedGlob(Ctx &ctx, StringRef arg) {
     return;
   }
 
-  // Calling sym->extract() in the loop is not safe because it may add new
-  // symbols to the symbol table, invalidating the current iterator.
-  SmallVector<Symbol *, 0> syms;
-  for (Symbol *sym : ctx.symtab->getSymbols())
-    if (!sym->isPlaceholder() && pat->match(sym->getName()))
-      syms.push_back(sym);
-
-  for (Symbol *sym : syms)
-    handleUndefined(ctx, sym, "--undefined-glob");
+  ArrayRef<Symbol *> syms = ctx.symtab->getSymbols();
+  SmallVector<uint8_t, 0> matched(syms.size());
+  parallelFor(0, syms.size(), [&](size_t i) {
+    Symbol *sym = syms[i];
+    matched[i] = !sym->isPlaceholder() &&
+                 (!sym->isUsedInRegularObj || sym->isLazy()) &&
+                 pat->match(sym->getName());
+  });
+  // handleUndefined may append to the symbol table, invalidating syms.
+  for (size_t i : llvm::seq(matched.size()))
+    if (matched[i])
+      handleUndefined(ctx, ctx.symtab->getSymbols()[i], "--undefined-glob");
 }
 
 static void handleLibcall(Ctx &ctx, StringRef name) {
@@ -2680,7 +2687,7 @@ static void replaceCommonSymbols(Ctx &ctx) {
       auto *bss = make<BssSection>(ctx, "COMMON", s->size, s->alignment);
       bss->file = s->file;
       ctx.inputSections.push_back(bss);
-      Defined(ctx, s->file, StringRef(), s->binding, s->stOther, s->type,
+      Defined(s->file, StringRef(), s->binding, s->stOther, s->type,
               /*value=*/0, s->size, bss)
           .overwrite(*s);
     }
@@ -2693,7 +2700,7 @@ static void markAddrsig(bool icfSafe, Symbol *s) {
   // We don't need to keep text sections unique under --icf=all even if they
   // are address-significant.
   if (auto *d = dyn_cast_or_null<Defined>(s))
-    if (auto *sec = dyn_cast_or_null<InputSectionBase>(d->section))
+    if (auto *sec = d->section)
       if (icfSafe || !(sec->flags & SHF_EXECINSTR))
         sec->keepUnique = true;
 }
@@ -2701,7 +2708,6 @@ static void markAddrsig(bool icfSafe, Symbol *s) {
 // Record sections that define symbols mentioned in --keep-unique <symbol>
 // and symbols referred to by address-significance tables. These sections are
 // ineligible for ICF.
-template <class ELFT>
 static void findKeepUniqueSections(Ctx &ctx, opt::InputArgList &args) {
   for (auto *arg : args.filtered(OPT_keep_unique)) {
     StringRef name = arg->getValue();
@@ -2710,8 +2716,7 @@ static void findKeepUniqueSections(Ctx &ctx, opt::InputArgList &args) {
       Warn(ctx) << "could not find symbol " << name << " to keep unique";
       continue;
     }
-    if (auto *sec = dyn_cast<InputSectionBase>(d->section))
-      sec->keepUnique = true;
+    d->section->keepUnique = true;
   }
 
   // --icf=all --ignore-data-address-equality means that we can ignore
@@ -2729,11 +2734,11 @@ static void findKeepUniqueSections(Ctx &ctx, opt::InputArgList &args) {
   // Visit the address-significance table in each object file and mark each
   // referenced symbol as address-significant.
   for (InputFile *f : ctx.objectFiles) {
-    auto *obj = cast<ObjFile<ELFT>>(f);
+    auto *obj = cast<ObjFile>(f);
     ArrayRef<Symbol *> syms = obj->getSymbols();
     if (obj->addrsigSec) {
       ArrayRef<uint8_t> contents =
-          check(obj->getObj().getSectionContents(*obj->addrsigSec));
+          check(obj->getSectionContents(*obj->addrsigSec));
       const uint8_t *cur = contents.begin();
       while (cur != contents.end()) {
         unsigned size;
@@ -2741,6 +2746,11 @@ static void findKeepUniqueSections(Ctx &ctx, opt::InputArgList &args) {
         uint64_t symIndex = decodeULEB128(cur, &size, contents.end(), &err);
         if (err) {
           Err(ctx) << f << ": could not decode addrsig section: " << err;
+          break;
+        }
+        if (symIndex >= syms.size()) {
+          Err(ctx) << f << ": out of range symbol index " << symIndex
+                   << " in addrsig section";
           break;
         }
         markAddrsig(icfSafe, syms[symIndex]);
@@ -2755,7 +2765,8 @@ static void findKeepUniqueSections(Ctx &ctx, opt::InputArgList &args) {
   }
 }
 
-static void markBuffersAsDontNeed(Ctx &ctx, bool skipLinkedOutput) {
+void elf::markBuffersAsDontNeed(Ctx &ctx, bool skipLinkedOutput) {
+  llvm::TimeTraceScope timeScope("Mark buffers as dontneed");
   // With --thinlto-index-only, all buffers are nearly unused from now on
   // (except symbol/section names used by infrequent passes). Mark input file
   // buffers as MADV_DONTNEED so that these pages can be reused by the expensive
@@ -2784,7 +2795,6 @@ static void markBuffersAsDontNeed(Ctx &ctx, bool skipLinkedOutput) {
 // using LLVM functions and replaces bitcode symbols with the results.
 // Because all bitcode files that the program consists of are passed to
 // the compiler at once, it can do a whole-program optimization.
-template <class ELFT>
 void LinkerDriver::compileBitcodeFiles(bool skipLinkedOutput) {
   llvm::TimeTraceScope timeScope("LTO");
 
@@ -2808,22 +2818,32 @@ void LinkerDriver::compileBitcodeFiles(bool skipLinkedOutput) {
   // Compile bitcode files and replace bitcode symbols.
   lto.reset(new BitcodeCompiler(ctx));
   lto->setBitcodeLibFuncs(bitcodeLibFuncs);
-  for (BitcodeFile *file : ctx.bitcodeFiles)
+  DenseMap<const char *, MemoryBuffer *> bitcodeBufs;
+  if (skipLinkedOutput && !ctx.bitcodeFiles.empty()) {
+    bitcodeBufs.reserve(ctx.memoryBuffers.size());
+    for (MemoryBuffer &mb : llvm::make_pointee_range(ctx.memoryBuffers))
+      bitcodeBufs.try_emplace(mb.getBufferStart(), &mb);
+  }
+  for (BitcodeFile *file : ctx.bitcodeFiles) {
+    const char *bufStart = file->mb.getBufferStart();
     lto->add(*file);
+    if (MemoryBuffer *mb = bitcodeBufs.lookup(bufStart))
+      mb->dontNeedIfMmap();
+  }
 
   if (!ctx.bitcodeFiles.empty())
     markBuffersAsDontNeed(ctx, skipLinkedOutput);
 
   ltoObjectFiles = lto->compile();
   for (auto &file : ltoObjectFiles) {
-    auto *obj = cast<ObjFile<ELFT>>(file.get());
+    auto *obj = cast<ObjFile>(file.get());
     obj->parse(/*ignoreComdats=*/true);
 
     // This is only needed for AArch64 PAuth to set correct key in AUTH GOT
     // entry based on symbol type (STT_FUNC or not).
     // TODO: check if PAuth is actually used.
     if (ctx.arg.emachine == EM_AARCH64) {
-      for (typename ELFT::Sym elfSym : obj->template getGlobalELFSyms<ELFT>()) {
+      for (const auto &elfSym : obj->getGlobalELFSyms()) {
         StringRef elfSymName = check(elfSym.getName(obj->getStringTable()));
         if (Symbol *sym = ctx.symtab->find(elfSymName))
           if (sym->type == STT_NOTYPE)
@@ -3021,8 +3041,6 @@ static void readSecurityNotes(Ctx &ctx) {
       ctx.arg.emachine != EM_AARCH64 && ctx.arg.emachine != EM_RISCV)
     return;
 
-  ctx.arg.andFeatures = -1;
-
   StringRef referenceFileName;
   if (ctx.arg.emachine == EM_AARCH64) {
     auto it = llvm::find_if(ctx.objectFiles, [](const ELFFileBase *f) {
@@ -3039,49 +3057,44 @@ static void readSecurityNotes(Ctx &ctx) {
   auto report = [&](ReportPolicy policy) -> ELFSyncStream {
     return {ctx, toDiagLevel(policy)};
   };
-  auto reportUnless = [&](ReportPolicy policy, bool cond) -> ELFSyncStream {
-    if (cond)
-      return {ctx, DiagLevel::None};
-    return {ctx, toDiagLevel(policy)};
+  auto reportMissing = [&](ReportPolicy policy, bool has, ELFFileBase *f,
+                           StringRef option, StringRef property) {
+    if (!has && policy != ReportPolicy::None)
+      report(policy) << f << ": " << option << ": file does not have "
+                     << property << " property";
   };
+
+  // We start with a mask with all bits set, unless we have no true object
+  // file like in ld -b binary invocations.
+  if (!ctx.objectFiles.empty())
+    ctx.arg.andFeatures = -1;
+  else
+    ctx.arg.andFeatures = 0;
+
   for (ELFFileBase *f : ctx.objectFiles) {
     uint32_t features = f->andFeatures;
 
-    reportUnless(ctx.arg.zBtiReport,
-                 features & GNU_PROPERTY_AARCH64_FEATURE_1_BTI)
-        << f << ": " << ctx.arg.zBtiReportSource
-        << ": file does not have "
-           "GNU_PROPERTY_AARCH64_FEATURE_1_BTI property";
-
-    reportUnless(ctx.arg.zGcsReport,
-                 features & GNU_PROPERTY_AARCH64_FEATURE_1_GCS)
-        << f << ": " << ctx.arg.zGcsReportSource
-        << ": file does not have "
-           "GNU_PROPERTY_AARCH64_FEATURE_1_GCS property";
-
-    reportUnless(ctx.arg.zCetReport, features & GNU_PROPERTY_X86_FEATURE_1_IBT)
-        << f
-        << ": -z cet-report: file does not have "
-           "GNU_PROPERTY_X86_FEATURE_1_IBT property";
-
-    reportUnless(ctx.arg.zCetReport,
-                 features & GNU_PROPERTY_X86_FEATURE_1_SHSTK)
-        << f
-        << ": -z cet-report: file does not have "
-           "GNU_PROPERTY_X86_FEATURE_1_SHSTK property";
+    reportMissing(
+        ctx.arg.zBtiReport, features & GNU_PROPERTY_AARCH64_FEATURE_1_BTI, f,
+        ctx.arg.zBtiReportSource, "GNU_PROPERTY_AARCH64_FEATURE_1_BTI");
+    reportMissing(
+        ctx.arg.zGcsReport, features & GNU_PROPERTY_AARCH64_FEATURE_1_GCS, f,
+        ctx.arg.zGcsReportSource, "GNU_PROPERTY_AARCH64_FEATURE_1_GCS");
+    reportMissing(ctx.arg.zCetReport, features & GNU_PROPERTY_X86_FEATURE_1_IBT,
+                  f, "-z cet-report", "GNU_PROPERTY_X86_FEATURE_1_IBT");
+    reportMissing(ctx.arg.zCetReport,
+                  features & GNU_PROPERTY_X86_FEATURE_1_SHSTK, f,
+                  "-z cet-report", "GNU_PROPERTY_X86_FEATURE_1_SHSTK");
 
     if (ctx.arg.emachine == EM_RISCV) {
-      reportUnless(ctx.arg.zZicfilpUnlabeledReport,
-                   features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED)
-          << f
-          << ": -z zicfilp-unlabeled-report: file does not have "
-             "GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED property";
-
-      reportUnless(ctx.arg.zZicfilpFuncSigReport,
-                   features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG)
-          << f
-          << ": -z zicfilp-func-sig-report: file does not have "
-             "GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG property";
+      reportMissing(ctx.arg.zZicfilpUnlabeledReport,
+                    features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED, f,
+                    "-z zicfilp-unlabeled-report",
+                    "GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED");
+      reportMissing(ctx.arg.zZicfilpFuncSigReport,
+                    features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG, f,
+                    "-z zicfilp-func-sig-report",
+                    "GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG");
 
       if ((features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED) &&
           (features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG))
@@ -3090,11 +3103,9 @@ static void readSecurityNotes(Ctx &ctx) {
                     "GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED and "
                     "GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG";
 
-      reportUnless(ctx.arg.zZicfissReport,
-                   features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_SS)
-          << f
-          << ": -z zicfiss-report: file does not have "
-             "GNU_PROPERTY_RISCV_FEATURE_1_CFI_SS property";
+      reportMissing(ctx.arg.zZicfissReport,
+                    features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_SS, f,
+                    "-z zicfiss-report", "GNU_PROPERTY_RISCV_FEATURE_1_CFI_SS");
 
       if (ctx.arg.zZicfilp == ZicfilpPolicy::Unlabeled &&
           (features & GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG))
@@ -3195,52 +3206,14 @@ static void readSecurityNotes(Ctx &ctx) {
   // either `warning` or `error`.
   if (ctx.arg.andFeatures & GNU_PROPERTY_AARCH64_FEATURE_1_GCS)
     for (SharedFile *f : ctx.sharedFiles)
-      reportUnless(ctx.arg.zGcsReportDynamic,
-                   f->andFeatures & GNU_PROPERTY_AARCH64_FEATURE_1_GCS)
-          << f
-          << ": GCS is required by -z gcs, but this shared library lacks the "
-             "necessary property note. The "
-          << "dynamic loader might not enable GCS or refuse to load the "
-             "program unless all shared library "
-          << "dependencies have the GCS marking.";
-}
-
-static void initSectionsAndLocalSyms(ELFFileBase *file, bool ignoreComdats) {
-  switch (file->ekind) {
-  case ELF32LEKind:
-    cast<ObjFile<ELF32LE>>(file)->initSectionsAndLocalSyms(ignoreComdats);
-    break;
-  case ELF32BEKind:
-    cast<ObjFile<ELF32BE>>(file)->initSectionsAndLocalSyms(ignoreComdats);
-    break;
-  case ELF64LEKind:
-    cast<ObjFile<ELF64LE>>(file)->initSectionsAndLocalSyms(ignoreComdats);
-    break;
-  case ELF64BEKind:
-    cast<ObjFile<ELF64BE>>(file)->initSectionsAndLocalSyms(ignoreComdats);
-    break;
-  default:
-    llvm_unreachable("");
-  }
-}
-
-static void postParseObjectFile(ELFFileBase *file) {
-  switch (file->ekind) {
-  case ELF32LEKind:
-    cast<ObjFile<ELF32LE>>(file)->postParse();
-    break;
-  case ELF32BEKind:
-    cast<ObjFile<ELF32BE>>(file)->postParse();
-    break;
-  case ELF64LEKind:
-    cast<ObjFile<ELF64LE>>(file)->postParse();
-    break;
-  case ELF64BEKind:
-    cast<ObjFile<ELF64BE>>(file)->postParse();
-    break;
-  default:
-    llvm_unreachable("");
-  }
+      if (!(f->andFeatures & GNU_PROPERTY_AARCH64_FEATURE_1_GCS))
+        report(ctx.arg.zGcsReportDynamic)
+            << f
+            << ": GCS is required by -z gcs, but this shared library lacks the "
+               "necessary property note. The "
+            << "dynamic loader might not enable GCS or refuse to load the "
+               "program unless all shared library "
+            << "dependencies have the GCS marking.";
 }
 
 // Objects that support Dynamic Debugging contain an ELF Dynamic Debugging
@@ -3248,7 +3221,6 @@ static void postParseObjectFile(ELFFileBase *file) {
 // extract these embedded ELF files to make a consolidated unoptimized
 // relocatable ELF file to embed in an ELF Dynamic Debugging section in the
 // output. See llvm/docs/DynamicDebugging.md for more details.
-template <class ELFT>
 static void linkDynamicDebug(Ctx &ctx, ArrayRef<WrappedSymbol> wrapped) {
   Ctx dctx;
   LinkerScript script(dctx);
@@ -3259,7 +3231,7 @@ static void linkDynamicDebug(Ctx &ctx, ArrayRef<WrappedSymbol> wrapped) {
   dctx.dynDbgRelocatable = !ctx.arg.relocatable;
 
   for (auto *file : ctx.objectFiles) {
-    auto *obj = cast<ObjFile<ELFT>>(file);
+    auto *obj = cast<ObjFile>(file);
     if (obj->dynDbgSec) {
       MemoryBufferRef mb(toStringRef(obj->dynDbgSec->contentMaybeDecompress()),
                          obj->mb.getBufferIdentifier());
@@ -3289,7 +3261,7 @@ static void linkDynamicDebug(Ctx &ctx, ArrayRef<WrappedSymbol> wrapped) {
 
 // Do actual linking. Note that when this function is called,
 // all linker scripts have already been parsed.
-template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
+void LinkerDriver::link(opt::InputArgList &args) {
   llvm::TimeTraceScope timeScope("Link", StringRef("LinkerDriver::Link"));
 
   // Handle --trace-symbol.
@@ -3330,8 +3302,11 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
     handleUndefined(ctx, sym, "--entry");
 
   // Handle the `--undefined-glob <pattern>` options.
-  for (StringRef pat : args::getStrings(args, OPT_undefined_glob))
-    handleUndefinedGlob(ctx, pat);
+  {
+    llvm::TimeTraceScope timeScope("Handle undefined glob");
+    for (StringRef pat : args::getStrings(args, OPT_undefined_glob))
+      handleUndefinedGlob(ctx, pat);
+  }
 
   // After potential archive member extraction involving ENTRY and
   // -u/--undefined-glob, check whether PROVIDE symbols should be defined (the
@@ -3377,10 +3352,15 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
 
   // No more lazy bitcode can be extracted at this point. Do post parse work
   // like checking duplicate symbols.
-  parallelForEach(ctx.objectFiles, [](ELFFileBase *file) {
-    initSectionsAndLocalSyms(file, /*ignoreComdats=*/false);
-  });
-  parallelForEach(ctx.objectFiles, postParseObjectFile);
+  {
+    llvm::TimeTraceScope timeScope("Initialize sections");
+    parallelForEachFineGrained(ctx.objectFiles, [](ELFFileBase *file) {
+      cast<ObjFile>(file)->initSectionsAndLocalSyms();
+    });
+    parallelForEachFineGrained(ctx.objectFiles, [](ELFFileBase *file) {
+      cast<ObjFile>(file)->postParse();
+    });
+  }
   parallelForEach(ctx.bitcodeFiles,
                   [](BitcodeFile *file) { file->postParse(); });
   for (auto &it : ctx.nonPrevailingSyms) {
@@ -3445,7 +3425,7 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
 
   // Handle --lto-validate-all-vtables-have-type-infos.
   if (ctx.arg.ltoValidateAllVtablesHaveTypeInfos)
-    ltoValidateAllVtablesHaveTypeInfos<ELFT>(ctx, args);
+    ltoValidateAllVtablesHaveTypeInfos(ctx, args);
 
   // Do link-time optimization if given files are LLVM bitcode files.
   // This compiles bitcode files into real object files.
@@ -3454,7 +3434,7 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
   // except a few linker-synthesized ones will be added to the symbol table.
   const size_t numObjsBeforeLTO = ctx.objectFiles.size();
   const size_t numInputFilesBeforeLTO = ctx.driver.files.size();
-  compileBitcodeFiles<ELFT>(skipLinkedOutput);
+  compileBitcodeFiles(skipLinkedOutput);
 
   // Symbol resolution finished. Report backward reference problems,
   // --print-archive-stats=, and --why-extract=.
@@ -3471,10 +3451,12 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
   // compileBitcodeFiles may have produced lto.tmp object files. After this, no
   // more file will be added.
   auto newObjectFiles = ArrayRef(ctx.objectFiles).slice(numObjsBeforeLTO);
-  parallelForEach(newObjectFiles, [](ELFFileBase *file) {
-    initSectionsAndLocalSyms(file, /*ignoreComdats=*/true);
+  parallelForEachFineGrained(newObjectFiles, [](ELFFileBase *file) {
+    cast<ObjFile>(file)->initSectionsAndLocalSyms();
   });
-  parallelForEach(newObjectFiles, postParseObjectFile);
+  parallelForEachFineGrained(newObjectFiles, [](ELFFileBase *file) {
+    cast<ObjFile>(file)->postParse();
+  });
   for (const DuplicateSymbol &d : ctx.duplicates)
     reportDuplicate(ctx, *d.sym, d.file, d.section, d.value);
 
@@ -3512,8 +3494,8 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
     // Beyond this point, no new files are added.
     // Aggregate all input sections into one place.
     for (InputFile *f : ctx.objectFiles) {
-      for (InputSectionBase *s : f->getSections()) {
-        if (!s || s == &InputSection::discarded)
+      for (InputSection *s : f->getSections()) {
+        if (!s || s == ctx.discardedSec)
           continue;
         if (LLVM_UNLIKELY(isa<EhInputSection>(s)))
           ctx.ehInputSections.push_back(cast<EhInputSection>(s));
@@ -3522,8 +3504,8 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
       }
     }
     for (BinaryFile *f : ctx.binaryFiles)
-      for (InputSectionBase *s : f->getSections())
-        ctx.inputSections.push_back(cast<InputSection>(s));
+      for (InputSection *s : f->getSections())
+        ctx.inputSections.push_back(s);
   }
 
   {
@@ -3531,15 +3513,11 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
     // We do not want to emit debug sections if --strip-all
     // or --strip-debug are given.
     if (ctx.arg.strip != StripPolicy::None) {
-      llvm::erase_if(ctx.inputSections, [](InputSectionBase *s) {
+      llvm::erase_if(ctx.inputSections, [](InputSection *s) {
         if (isDebugSection(*s))
           return true;
-        if (auto *isec = dyn_cast<InputSection>(s))
-          if (InputSectionBase *rel = isec->getRelocatedSection())
-            if (isDebugSection(*rel))
-              return true;
-
-        return false;
+        InputSection *rel = s->getRelocatedSection();
+        return rel && isDebugSection(*rel);
       });
     }
   }
@@ -3578,10 +3556,10 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
     ctx.inputSections.push_back(createCommentSection(ctx));
 
   // Split SHF_MERGE and .eh_frame sections into pieces in preparation for garbage collection.
-  splitSections<ELFT>(ctx);
+  splitSections(ctx);
 
   // Garbage collection and removal of shared symbols from unused shared objects.
-  markLive<ELFT>(ctx);
+  markLive(ctx);
 
   if (canHaveMemtagGlobals(ctx)) {
     llvm::TimeTraceScope timeScope("Process memory tagged symbols");
@@ -3590,14 +3568,14 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
 
   if (ctx.hasDynDbg) {
     llvm::TimeTraceScope timeScope("Link dynamic debugging");
-    linkDynamicDebug<ELFT>(ctx, wrapped);
+    linkDynamicDebug(ctx, wrapped);
     if (errCount(ctx))
       return;
   }
 
   // Create synthesized sections such as .got and .plt. This is called before
   // processSectionCommands() so that they can be placed by SECTIONS commands.
-  createSyntheticSections<ELFT>(ctx);
+  createSyntheticSections(ctx);
 
   // Some input sections that are used for exception handling need to be moved
   // into synthetic sections. Do that now so that they aren't assigned to
@@ -3641,8 +3619,8 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
   // Two input sections with different output sections should not be folded.
   // ICF runs after processSectionCommands() so that we know the output sections.
   if (ctx.arg.icf != ICFLevel::None) {
-    findKeepUniqueSections<ELFT>(ctx, args);
-    doIcf<ELFT>(ctx);
+    findKeepUniqueSections(ctx, args);
+    doIcf(ctx);
   }
 
   // Read the callgraph now that we know what was gced or icfed
@@ -3652,9 +3630,16 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
               readFile(ctx, arg->getValue()))
         readCallGraph(ctx, *buffer);
     } else
-      readCallGraphsFromObjectFiles<ELFT>(ctx);
+      invokeELFT(readCallGraphsFromObjectFiles, ctx);
   }
 
   // Write the result to the file.
-  writeResult<ELFT>(ctx);
+  writeResult(ctx);
+
+  // Linux unmaps serially at exit, so drop input file mappings in parallel.
+  if (ctx.e.exitEarly && ctx.arg.threadCount > 1) {
+    parallelForEach(ctx.memoryBuffers, [](std::unique_ptr<MemoryBuffer> &mb) {
+      mb->dontNeedIfMmap();
+    });
+  }
 }

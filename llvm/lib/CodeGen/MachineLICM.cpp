@@ -16,12 +16,13 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/CodeGen/MachineLICM.h"
+#include "CodeGenOptions.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
-#include "llvm/Analysis/AliasAnalysis.h"
+#include "llvm/CodeGen/LazyMachineBlockFrequencyInfo.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineBlockFrequencyInfo.h"
 #include "llvm/CodeGen/MachineDomTreeUpdater.h"
@@ -60,33 +61,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "machinelicm"
 
-static cl::opt<bool>
-AvoidSpeculation("avoid-speculation",
-                 cl::desc("MachineLICM should avoid speculation"),
-                 cl::init(true), cl::Hidden);
-
-static cl::opt<bool>
-HoistCheapInsts("hoist-cheap-insts",
-                cl::desc("MachineLICM should hoist even cheap instructions"),
-                cl::init(false), cl::Hidden);
-
-static cl::opt<bool>
-HoistConstStores("hoist-const-stores",
-                 cl::desc("Hoist invariant stores"),
-                 cl::init(true), cl::Hidden);
-
-static cl::opt<bool> HoistConstLoads("hoist-const-loads",
-                                     cl::desc("Hoist invariant loads"),
-                                     cl::init(true), cl::Hidden);
-
-// The default threshold of 100 (i.e. if target block is 100 times hotter)
-// is based on empirical data on a single target and is subject to tuning.
-static cl::opt<unsigned>
-BlockFrequencyRatioThreshold("block-freq-ratio-threshold",
-                             cl::desc("Do not hoist instructions if target"
-                             "block is N times hotter than the source."),
-                             cl::init(100), cl::Hidden);
-
 enum class UseBFI { None, PGO, All };
 
 static cl::opt<UseBFI>
@@ -120,8 +94,8 @@ namespace {
   enum HoistResult { NotHoisted = 1, Hoisted = 2, ErasedMI = 4 };
 
   class MachineLICMImpl {
+    const CodeGenOptions &Opts;
     const TargetInstrInfo *TII = nullptr;
-    const TargetLoweringBase *TLI = nullptr;
     const TargetRegisterInfo *TRI = nullptr;
     const MachineFrameInfo *MFI = nullptr;
     MachineRegisterInfo *MRI = nullptr;
@@ -133,7 +107,6 @@ namespace {
     MachineFunctionAnalysisManager *MFAM;
 
     // Various analyses that we use...
-    AliasAnalysis *AA = nullptr;               // Alias analysis info.
     MachineBlockFrequencyInfo *MBFI = nullptr; // Machine block frequncy info
     MachineLoopInfo *MLI = nullptr;            // Current MachineLoopInfo
     MachineDomTreeUpdater *MDTU = nullptr;     // Wraps current dominator tree
@@ -167,29 +140,29 @@ namespace {
     // is higher than the limit, then it's considered high.
     SmallVector<unsigned, 8> RegLimit;
 
-    // Register pressure on path leading from loop preheader to current BB.
+    // Register pressure on path leading from loop preheader to current BB. Each
+    // entry starts as the estimate at the entry of its block.
     SmallVector<SmallVector<unsigned, 8>, 16> BackTrace;
+
+    // If true, raise the BackTrace entry of the current block to the maximum
+    // estimate in the scanned prefix of the block.
+    bool TrackPeakPressure = false;
 
     // For each opcode per preheader, keep a list of potential CSE instructions.
     DenseMap<MachineBasicBlock *,
              DenseMap<unsigned, std::vector<MachineInstr *>>>
         CSEMap;
 
-    enum {
-      SpeculateFalse   = 0,
-      SpeculateTrue    = 1,
-      SpeculateUnknown = 2
-    };
-
     // If a MBB does not dominate loop exiting blocks then it may not safe
-    // to hoist loads from this block.
-    // Tri-state: 0 - false, 1 - true, 2 - unknown
-    unsigned SpeculationState = SpeculateUnknown;
+    // to hoist loads from this block. Cached per loop for the current block,
+    // which is checked against both the outermost loop and its subloops.
+    SmallDenseMap<MachineLoop *, bool> GuaranteedToExecute;
 
   public:
-    MachineLICMImpl(bool PreRegAlloc, Pass *LegacyPass,
-                    MachineFunctionAnalysisManager *MFAM)
-        : PreRegAlloc(PreRegAlloc), LegacyPass(LegacyPass), MFAM(MFAM) {
+    MachineLICMImpl(const CodeGenOptions &Opts, bool PreRegAlloc,
+                    Pass *LegacyPass, MachineFunctionAnalysisManager *MFAM)
+        : Opts(Opts), PreRegAlloc(PreRegAlloc), LegacyPass(LegacyPass),
+          MFAM(MFAM) {
       assert((LegacyPass || MFAM) && "LegacyPass or MFAM must be provided");
       assert(!(LegacyPass && MFAM) &&
              "LegacyPass and MFAM cannot be provided at the same time");
@@ -303,11 +276,11 @@ namespace {
     void getAnalysisUsage(AnalysisUsage &AU) const override {
       AU.addRequired<MachineLoopInfoWrapperPass>();
       if (DisableHoistingToHotterBlocks != UseBFI::None)
-        AU.addRequired<MachineBlockFrequencyInfoWrapperPass>();
+        AU.addRequired<LazyMachineBlockFrequencyInfoPass>();
       AU.addRequired<MachineDominatorTreeWrapperPass>();
       AU.addRequired<MachineRegisterClassInfoWrapperPass>();
-      AU.addRequired<AAResultsWrapperPass>();
       AU.addPreserved<MachineLoopInfoWrapperPass>();
+      AU.addPreserved<MachineDominatorTreeWrapperPass>();
       AU.addPreserved<MachineRegisterClassInfoWrapperPass>();
       MachineFunctionPass::getAnalysisUsage(AU);
     }
@@ -336,20 +309,18 @@ char &llvm::EarlyMachineLICMID = EarlyMachineLICM::ID;
 INITIALIZE_PASS_BEGIN(MachineLICM, DEBUG_TYPE,
                       "Machine Loop Invariant Code Motion", false, false)
 INITIALIZE_PASS_DEPENDENCY(MachineLoopInfoWrapperPass)
-INITIALIZE_PASS_DEPENDENCY(MachineBlockFrequencyInfoWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(LazyMachineBlockFrequencyInfoPass)
 INITIALIZE_PASS_DEPENDENCY(MachineDominatorTreeWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(MachineRegisterClassInfoWrapperPass)
-INITIALIZE_PASS_DEPENDENCY(AAResultsWrapperPass)
 INITIALIZE_PASS_END(MachineLICM, DEBUG_TYPE,
                     "Machine Loop Invariant Code Motion", false, false)
 
 INITIALIZE_PASS_BEGIN(EarlyMachineLICM, "early-machinelicm",
                       "Early Machine Loop Invariant Code Motion", false, false)
 INITIALIZE_PASS_DEPENDENCY(MachineLoopInfoWrapperPass)
-INITIALIZE_PASS_DEPENDENCY(MachineBlockFrequencyInfoWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(LazyMachineBlockFrequencyInfoPass)
 INITIALIZE_PASS_DEPENDENCY(MachineDominatorTreeWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(MachineRegisterClassInfoWrapperPass)
-INITIALIZE_PASS_DEPENDENCY(AAResultsWrapperPass)
 INITIALIZE_PASS_END(EarlyMachineLICM, "early-machinelicm",
                     "Early Machine Loop Invariant Code Motion", false, false)
 
@@ -357,7 +328,7 @@ bool MachineLICMBase::runOnMachineFunction(MachineFunction &MF) {
   if (skipFunction(MF.getFunction()))
     return false;
 
-  MachineLICMImpl Impl(PreRegAlloc, this, nullptr);
+  MachineLICMImpl Impl(getCodeGenOptions(MF), PreRegAlloc, this, nullptr);
   return Impl.run(MF);
 }
 
@@ -367,12 +338,6 @@ bool MachineLICMBase::runOnMachineFunction(MachineFunction &MF) {
        : &MFAM->getResult<RESULT##Analysis>(MF))
 
 bool MachineLICMImpl::run(MachineFunction &MF) {
-  AA = MFAM != nullptr
-           ? &MFAM->getResult<FunctionAnalysisManagerMachineFunctionProxy>(MF)
-                  .getManager()
-                  .getResult<AAManager>(MF.getFunction())
-           : &LegacyPass->getAnalysis<AAResultsWrapperPass>().getAAResults();
-
   RegClassInfo =
       MFAM != nullptr
           ? &MFAM->getResult<MachineRegisterClassAnalysis>(MF)
@@ -383,20 +348,23 @@ bool MachineLICMImpl::run(MachineFunction &MF) {
                             MachineDomTreeUpdater::UpdateStrategy::Lazy);
   MDTU = &DTU;
   MLI = GET_RESULT(MachineLoop, getLI, Info);
-  MBFI = DisableHoistingToHotterBlocks != UseBFI::None
-             ? GET_RESULT(MachineBlockFrequency, getMBFI, Info)
-             : nullptr;
 
   Changed = FirstInLoop = false;
   const TargetSubtargetInfo &ST = MF.getSubtarget();
   TII = ST.getInstrInfo();
-  TLI = ST.getTargetLowering();
   TRI = ST.getRegisterInfo();
   MFI = &MF.getFrameInfo();
   MRI = &MF.getRegInfo();
   SchedModel.init(&ST);
 
   HasProfileData = MF.getFunction().hasProfileData();
+
+  if (DisableHoistingToHotterBlocks == UseBFI::All ||
+      (DisableHoistingToHotterBlocks == UseBFI::PGO && HasProfileData))
+    MBFI = LegacyPass
+               ? &LegacyPass->getAnalysis<LazyMachineBlockFrequencyInfoPass>()
+                      .getBFI()
+               : &MFAM->getResult<MachineBlockFrequencyAnalysis>(MF);
 
   if (PreRegAlloc)
     LLVM_DEBUG(dbgs() << "******** Pre-regalloc Machine LICM: ");
@@ -412,9 +380,11 @@ bool MachineLICMImpl::run(MachineFunction &MF) {
     RegLimit.resize(NumRPS);
     for (unsigned i = 0, e = NumRPS; i != e; ++i)
       RegLimit[i] = RegClassInfo->getRegPressureSetLimit(i);
+    TrackPeakPressure = valueOr(Opts.machine_licm_track_peak_pressure,
+                                ST.enableMachineLICMPeakPressureTracking());
   }
 
-  if (HoistConstLoads)
+  if (Opts.machine_licm_hoist_const_loads)
     InitializeLoadsHoistableLoops();
 
   SmallVector<MachineLoop *, 8> Worklist(MLI->begin(), MLI->end());
@@ -645,7 +615,7 @@ void MachineLICMImpl::HoistRegionPostRA(MachineLoop *CurLoop) {
           RUClobbers.set(static_cast<unsigned>(Unit));
     }
 
-    SpeculationState = SpeculateUnknown;
+    GuaranteedToExecute.clear();
     for (MachineInstr &MI : *BB)
       ProcessMI(&MI, RUDefs, RUClobbers, StoredFIs, Candidates, CurLoop);
   }
@@ -766,8 +736,9 @@ void MachineLICMImpl::HoistPostRA(MachineInstr *MI, Register Def,
 /// may not be safe to hoist.
 bool MachineLICMImpl::IsGuaranteedToExecute(MachineBasicBlock *BB,
                                             MachineLoop *CurLoop) {
-  if (SpeculationState != SpeculateUnknown)
-    return SpeculationState == SpeculateFalse;
+  auto [It, Inserted] = GuaranteedToExecute.try_emplace(CurLoop, true);
+  if (!Inserted)
+    return It->second;
 
   if (BB != CurLoop->getHeader()) {
     // Check loop exiting blocks.
@@ -775,12 +746,11 @@ bool MachineLICMImpl::IsGuaranteedToExecute(MachineBasicBlock *BB,
     CurLoop->getExitingBlocks(CurrentLoopExitingBlocks);
     for (MachineBasicBlock *CurrentLoopExitingBlock : CurrentLoopExitingBlocks)
       if (!MDTU->getDomTree().dominates(BB, CurrentLoopExitingBlock)) {
-        SpeculationState = SpeculateTrue;
+        It->second = false;
         return false;
       }
   }
 
-  SpeculationState = SpeculateFalse;
   return true;
 }
 
@@ -885,7 +855,7 @@ void MachineLICMImpl::HoistOutOfLoop(MachineDomTreeNode *HeaderN,
     EnterScope(MBB);
 
     // Process the block
-    SpeculationState = SpeculateUnknown;
+    GuaranteedToExecute.clear();
     for (MachineInstr &MI : llvm::make_early_inc_range(*MBB)) {
       unsigned HoistRes = HoistResult::NotHoisted;
       HoistRes = Hoist(&MI, Preheader, CurLoop);
@@ -940,15 +910,27 @@ void MachineLICMImpl::InitRegPressure(MachineBasicBlock *BB) {
     UpdateRegPressure(&MI, /*ConsiderUnseenAsDef=*/true);
 }
 
+/// Add \p Weight to \p Pressure, clamping the result at zero.
+static void adjustRegPressure(unsigned &Pressure, int Weight) {
+  if (static_cast<int>(Pressure) < -Weight)
+    Pressure = 0;
+  else
+    Pressure += Weight;
+}
+
 /// Update estimate of register pressure after the specified instruction.
 void MachineLICMImpl::UpdateRegPressure(const MachineInstr *MI,
                                         bool ConsiderUnseenAsDef) {
   auto Cost = calcRegisterCost(MI, /*ConsiderSeen=*/true, ConsiderUnseenAsDef);
   for (const auto &[Class, Weight] : Cost) {
-    if (static_cast<int>(RegPressure[Class]) < -Weight)
-      RegPressure[Class] = 0;
-    else
-      RegPressure[Class] += Weight;
+    adjustRegPressure(RegPressure[Class], Weight);
+    // BackTrace is empty during the preheader scan. A hoisted instruction goes
+    // in front of the preheader terminators and crosses none of the scanned
+    // instructions, so the preheader needs no peak.
+    if (TrackPeakPressure && !BackTrace.empty()) {
+      unsigned &Peak = BackTrace.back()[Class];
+      Peak = std::max(Peak, RegPressure[Class]);
+    }
   }
 }
 
@@ -1089,9 +1071,11 @@ static bool isCopyFeedingInvariantStore(const MachineInstr &MI,
 /// e.g. If the instruction is a call, then it's obviously not safe to hoist it.
 bool MachineLICMImpl::IsLICMCandidate(MachineInstr &I, MachineLoop *CurLoop) {
   // Check if it's safe to move the instruction.
-  bool DontMoveAcrossStore = !HoistConstLoads || !AllowedToHoistLoads[CurLoop];
+  bool DontMoveAcrossStore =
+      !Opts.machine_licm_hoist_const_loads || !AllowedToHoistLoads[CurLoop];
   if ((!I.isSafeToMove(DontMoveAcrossStore)) &&
-      !(HoistConstStores && isInvariantStore(I, TRI, MRI))) {
+      !(Opts.machine_licm_hoist_const_stores &&
+        isInvariantStore(I, TRI, MRI))) {
     LLVM_DEBUG(dbgs() << "LICM: Instruction not safe to move.\n");
     return false;
   }
@@ -1234,12 +1218,13 @@ bool MachineLICMImpl::CanCauseHighRegPressure(
 
     // Don't hoist cheap instructions if they would increase register pressure,
     // even if we're under the limit.
-    if (CheapInstr && !HoistCheapInsts)
+    if (CheapInstr && !Opts.machine_licm_hoist_cheap_insts)
       return true;
 
-    for (const auto &RP : BackTrace)
+    for (const SmallVector<unsigned, 8> &RP : BackTrace) {
       if (static_cast<int>(RP[Class]) + Weight >= Limit)
         return true;
+    }
   }
 
   return false;
@@ -1255,9 +1240,16 @@ void MachineLICMImpl::UpdateBackTraceRegPressure(const MachineInstr *MI) {
                                /*ConsiderUnseenAsDef=*/false);
 
   // Update register pressure of blocks from loop header to current block.
-  for (auto &RP : BackTrace)
-    for (const auto &[Class, Weight] : Cost)
-      RP[Class] += Weight;
+  for (const auto &[Class, Weight] : Cost) {
+    for (SmallVector<unsigned, 8> &RP : BackTrace) {
+      // A peak is an unsigned maximum, so it must not wrap below zero. An
+      // entry estimate is read only as a signed value and may go below zero.
+      if (TrackPeakPressure)
+        adjustRegPressure(RP[Class], Weight);
+      else
+        RP[Class] += Weight;
+    }
+  }
 }
 
 /// Return true if it is potentially profitable to hoist the given loop
@@ -1279,7 +1271,8 @@ bool MachineLICMImpl::IsProfitableToHoist(MachineInstr &MI,
   // - When hoisting the last use of a value in the loop, that value no longer
   //   needs to be live in the loop. This lowers register pressure in the loop.
 
-  if (HoistConstStores &&  isCopyFeedingInvariantStore(MI, MRI, TRI))
+  if (Opts.machine_licm_hoist_const_stores &&
+      isCopyFeedingInvariantStore(MI, MRI, TRI))
     return true;
 
   bool CheapInstr = IsCheapInstruction(MI);
@@ -1338,7 +1331,7 @@ bool MachineLICMImpl::IsProfitableToHoist(MachineInstr &MI,
   // Do not "speculate" in high register pressure situation. If an
   // instruction is not guaranteed to be executed in the loop, it's best to be
   // conservative.
-  if (AvoidSpeculation &&
+  if (Opts.machine_licm_avoid_speculation &&
       (!IsGuaranteedToExecute(MI.getParent(), CurLoop) && !MayCSE(&MI))) {
     LLVM_DEBUG(dbgs() << "Won't speculate: " << MI);
     return false;
@@ -1564,12 +1557,12 @@ bool MachineLICMImpl::EliminateCSE(
       Register Reg = MI->getOperand(Idx).getReg();
       Register DupReg = Dup->getOperand(Idx).getReg();
       MRI->replaceRegWith(Reg, DupReg);
-      MRI->clearKillFlags(DupReg);
       // Clear Dup dead flag if any, we reuse it for Reg.
       if (!MRI->use_nodbg_empty(DupReg))
         Dup->getOperand(Idx).setIsDead(false);
     }
 
+    Dup->setFlags(Dup->intersectFlagsWith(*MI));
     MI->eraseFromParent();
     ++NumCSEed;
     return true;
@@ -1679,13 +1672,6 @@ unsigned MachineLICMImpl::Hoist(MachineInstr *MI, MachineBasicBlock *Preheader,
     // Update register pressure for BBs from header to this block.
     UpdateBackTraceRegPressure(MI);
 
-    // Clear the kill flags of any register this instruction defines,
-    // since they may need to be live throughout the entire loop
-    // rather than just live for part of it.
-    for (MachineOperand &MO : MI->all_defs())
-      if (!MO.isDead())
-        MRI->clearKillFlags(MO.getReg());
-
     CSEMap[Preheader][Opcode].push_back(MI);
   }
 
@@ -1707,8 +1693,8 @@ MachineBasicBlock *MachineLICMImpl::getOrCreatePreheader(MachineLoop *CurLoop) {
   // Try forming a preheader by splitting the critical edge between the single
   // predecessor and the loop header.
   if (MachineBasicBlock *Pred = CurLoop->getLoopPredecessor()) {
-    MachineBasicBlock *NewPreheader =
-        Pred->SplitCriticalEdge(CurLoop->getHeader(), LegacyPass, MFAM, MDTU);
+    MachineBasicBlock *NewPreheader = Pred->SplitCriticalEdge(
+        CurLoop->getHeader(), {nullptr, nullptr, MLI}, MDTU);
     if (NewPreheader)
       Changed = true;
     return NewPreheader;
@@ -1717,7 +1703,7 @@ MachineBasicBlock *MachineLICMImpl::getOrCreatePreheader(MachineLoop *CurLoop) {
   return nullptr;
 }
 
-/// Is the target basic block at least "BlockFrequencyRatioThreshold"
+/// Is the target basic block at least -machine-licm-block-freq-ratio-threshold
 /// times hotter than the source basic block.
 bool MachineLICMImpl::isTgtHotterThanSrc(MachineBasicBlock *SrcBlock,
                                          MachineBasicBlock *TgtBlock) {
@@ -1732,19 +1718,24 @@ bool MachineLICMImpl::isTgtHotterThanSrc(MachineBasicBlock *SrcBlock,
   double Ratio = (double)DstBF / SrcBF;
 
   // Compare the block frequency ratio with the threshold
-  return Ratio > BlockFrequencyRatioThreshold;
+  return Ratio > Opts.machine_licm_block_freq_ratio_threshold;
 }
 
 template <typename DerivedT, bool PreRegAlloc>
 PreservedAnalyses MachineLICMBasePass<DerivedT, PreRegAlloc>::run(
     MachineFunction &MF, MachineFunctionAnalysisManager &MFAM) {
-  bool Changed = MachineLICMImpl(PreRegAlloc, nullptr, &MFAM).run(MF);
+  bool Changed =
+      MachineLICMImpl(getCodeGenOptions(MF), PreRegAlloc, nullptr, &MFAM)
+          .run(MF);
   if (!Changed)
     return PreservedAnalyses::all();
   auto PA = getMachineFunctionPassPreservedAnalyses();
   PA.preserve<MachineLoopAnalysis>();
+  PA.preserve<MachineDominatorTreeAnalysis>();
   return PA;
 }
 
-template class llvm::MachineLICMBasePass<EarlyMachineLICMPass, true>;
-template class llvm::MachineLICMBasePass<MachineLICMPass, false>;
+template class LLVM_EXPORT_TEMPLATE
+    llvm::MachineLICMBasePass<EarlyMachineLICMPass, true>;
+template class LLVM_EXPORT_TEMPLATE
+    llvm::MachineLICMBasePass<MachineLICMPass, false>;

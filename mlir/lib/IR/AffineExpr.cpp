@@ -348,6 +348,20 @@ unsigned AffineDimExpr::getPosition() const {
   return static_cast<ImplType *>(expr)->position;
 }
 
+static bool canSimplifyDivisionBySymbol(AffineExpr expr, unsigned symbolPos,
+                                        AffineExprKind opKind);
+
+/// Returns true if `expr` is known to be an exact multiple of the symbol at
+/// position `symbolPos`, i.e. `expr mod symbol == 0` for all values. This is
+/// stronger than what floordiv/ceildiv simplification needs: the commutation
+/// rule (e floordiv c) floordiv s == (e floordiv s) floordiv c only holds at
+/// the top level and does not carry through a sum or a product, so operands of
+/// Add and Mul must be checked with this exact test. Any expression accepted
+/// here is also accepted by canSimplifyDivisionBySymbol for every `opKind`.
+static bool isKnownMultipleOfSymbol(AffineExpr expr, unsigned symbolPos) {
+  return canSimplifyDivisionBySymbol(expr, symbolPos, AffineExprKind::Mod);
+}
+
 /// Returns true if the expression is divisible by the given symbol with
 /// position `symbolPos`. The argument `opKind` specifies here what kind of
 /// division or mod operation called this division. It helps in implementing the
@@ -355,9 +369,12 @@ unsigned AffineDimExpr::getPosition() const {
 ///`exprKind` is floordiv and `expr` is also a binary expression of a floordiv
 /// operation, then the commutative property can be used otherwise, the floordiv
 /// operation is not divisible. The same argument holds for ceildiv operation.
+///
+/// When `opKind` is Mod, the check is "exact": it only succeeds if `expr` is
+/// guaranteed to be an exact multiple of the symbol (see
+/// isKnownMultipleOfSymbol).
 static bool canSimplifyDivisionBySymbol(AffineExpr expr, unsigned symbolPos,
-                                        AffineExprKind opKind,
-                                        bool fromMul = false) {
+                                        AffineExprKind opKind) {
   // The argument `opKind` can either be Modulo, Floordiv or Ceildiv only.
   assert((opKind == AffineExprKind::Mod || opKind == AffineExprKind::FloorDiv ||
           opKind == AffineExprKind::CeilDiv) &&
@@ -369,32 +386,43 @@ static bool canSimplifyDivisionBySymbol(AffineExpr expr, unsigned symbolPos,
     return false;
   case AffineExprKind::SymbolId:
     return (cast<AffineSymbolExpr>(expr).getPosition() == symbolPos);
-  // Checks divisibility by the given symbol for both operands.
+  // For a sum, (k * s + r) div s == k + (r div s) holds for any integer r, but
+  // (r1 + r2) div s != (r1 div s) + (r2 div s) in general. Hence at most one
+  // summand may rely on the floordiv/ceildiv commutation rule below; all other
+  // summands must be exact multiples of the symbol (isKnownMultipleOfSymbol).
+  // E.g. ((d0 * s0) floordiv 4 + (d1 * s0) floordiv 4) floordiv s0 is NOT
+  // equal to d0 floordiv 4 + d1 floordiv 4 (s0 = 3, d0 = d1 = 7: 3 vs 2).
   case AffineExprKind::Add: {
     AffineBinaryOpExpr binaryExpr = cast<AffineBinaryOpExpr>(expr);
-    return canSimplifyDivisionBySymbol(binaryExpr.getLHS(), symbolPos,
-                                       opKind) &&
-           canSimplifyDivisionBySymbol(binaryExpr.getRHS(), symbolPos, opKind);
+    AffineExpr lhs = binaryExpr.getLHS(), rhs = binaryExpr.getRHS();
+    bool lhsExact = isKnownMultipleOfSymbol(lhs, symbolPos);
+    bool rhsExact = isKnownMultipleOfSymbol(rhs, symbolPos);
+    // An exact multiple is divisible under any opKind, so no further
+    // traversal is needed when both summands are exact.
+    if (lhsExact && rhsExact)
+      return true;
+    if (opKind == AffineExprKind::Mod)
+      return false;
+    return (lhsExact && canSimplifyDivisionBySymbol(rhs, symbolPos, opKind)) ||
+           (rhsExact && canSimplifyDivisionBySymbol(lhs, symbolPos, opKind));
   }
   // Checks divisibility by the given symbol for both operands. Consider the
   // expression `(((s1*s0) floordiv w) mod ((s1 * s2) floordiv p)) floordiv s1`,
   // this is a division by s1 and both the operands of modulo are divisible by
-  // s1 but it is not divisible by s1 always. The third argument is
-  // `AffineExprKind::Mod` for this reason.
+  // s1 but it is not divisible by s1 always. Both operands must therefore be
+  // exact multiples of the symbol.
   case AffineExprKind::Mod: {
     AffineBinaryOpExpr binaryExpr = cast<AffineBinaryOpExpr>(expr);
-    return canSimplifyDivisionBySymbol(binaryExpr.getLHS(), symbolPos,
-                                       AffineExprKind::Mod) &&
-           canSimplifyDivisionBySymbol(binaryExpr.getRHS(), symbolPos,
-                                       AffineExprKind::Mod);
+    return isKnownMultipleOfSymbol(binaryExpr.getLHS(), symbolPos) &&
+           isKnownMultipleOfSymbol(binaryExpr.getRHS(), symbolPos);
   }
-  // Checks if any of the operand divisible by the given symbol.
+  // Checks if any of the operands is an exact multiple of the given symbol.
+  // The commutation rule for floordiv/ceildiv does not carry over through a
+  // multiplication, so the factor must be an exact multiple.
   case AffineExprKind::Mul: {
     AffineBinaryOpExpr binaryExpr = cast<AffineBinaryOpExpr>(expr);
-    return canSimplifyDivisionBySymbol(binaryExpr.getLHS(), symbolPos, opKind,
-                                       true) ||
-           canSimplifyDivisionBySymbol(binaryExpr.getRHS(), symbolPos, opKind,
-                                       true);
+    return isKnownMultipleOfSymbol(binaryExpr.getLHS(), symbolPos) ||
+           isKnownMultipleOfSymbol(binaryExpr.getRHS(), symbolPos);
   }
   // Floordiv and ceildiv are divisible by the given symbol when the first
   // operand is divisible, and the affine expression kind of the argument expr
@@ -406,12 +434,11 @@ static bool canSimplifyDivisionBySymbol(AffineExpr expr, unsigned symbolPos,
   // (exps1 ceildiv exp2) floordiv exp3 can not be simplified. 2.if there is a
   // multiplication operation in the expression. For example:
   //  (exps1 ceildiv exp2) mul exp3 ceildiv exp4 can not be simplified.
+  // (Case 2 is handled by the Mul case requiring an exact multiple.)
   case AffineExprKind::FloorDiv:
   case AffineExprKind::CeilDiv: {
     AffineBinaryOpExpr binaryExpr = cast<AffineBinaryOpExpr>(expr);
     if (opKind != expr.getKind())
-      return false;
-    if (fromMul)
       return false;
     return canSimplifyDivisionBySymbol(binaryExpr.getLHS(), symbolPos,
                                        expr.getKind());
@@ -456,7 +483,9 @@ static AffineExpr symbolicDivide(AffineExpr expr, unsigned symbolPos,
   // Dividing any of the operand by the given symbol.
   case AffineExprKind::Mul: {
     AffineBinaryOpExpr binaryExpr = cast<AffineBinaryOpExpr>(expr);
-    if (!canSimplifyDivisionBySymbol(binaryExpr.getLHS(), symbolPos, opKind))
+    // Must match the check in canSimplifyDivisionBySymbol: only a factor that
+    // is an exact multiple of the symbol may be divided.
+    if (!isKnownMultipleOfSymbol(binaryExpr.getLHS(), symbolPos))
       return binaryExpr.getLHS() *
              symbolicDivide(binaryExpr.getRHS(), symbolPos, opKind);
     return symbolicDivide(binaryExpr.getLHS(), symbolPos, opKind) *
@@ -584,15 +613,18 @@ static AffineExpr simplifySemiAffine(AffineExpr expr, unsigned numDims,
         simplifySemiAffine(binaryExpr.getLHS(), numDims, numSymbols);
     AffineExpr sRHS =
         simplifySemiAffine(binaryExpr.getRHS(), numDims, numSymbols);
-    if (isModOfModSubtraction(sLHS, sRHS, numDims, numSymbols))
+    if (expr.getKind() == AffineExprKind::Mod &&
+        isModOfModSubtraction(sLHS, sRHS, numDims, numSymbols))
       return getAffineConstantExpr(0, expr.getContext());
-    AffineSymbolExpr symbolExpr = dyn_cast<AffineSymbolExpr>(
-        simplifySemiAffine(binaryExpr.getRHS(), numDims, numSymbols));
+    AffineSymbolExpr symbolExpr = dyn_cast<AffineSymbolExpr>(sRHS);
     if (!symbolExpr)
       return getAffineBinaryOpExpr(expr.getKind(), sLHS, sRHS);
     unsigned symbolPos = symbolExpr.getPosition();
-    if (!canSimplifyDivisionBySymbol(binaryExpr.getLHS(), symbolPos,
-                                     expr.getKind()))
+    // Check divisibility on the simplified LHS, since that is what gets
+    // divided below. Simplifying the LHS may already have cancelled the
+    // factor that made the original LHS divisible by the symbol, e.g.
+    // ((s0 * ((s0 floordiv 4) * 2)) floordiv s0) floordiv s0.
+    if (!canSimplifyDivisionBySymbol(sLHS, symbolPos, expr.getKind()))
       return getAffineBinaryOpExpr(expr.getKind(), sLHS, sRHS);
     if (expr.getKind() == AffineExprKind::Mod)
       return getAffineConstantExpr(0, expr.getContext());

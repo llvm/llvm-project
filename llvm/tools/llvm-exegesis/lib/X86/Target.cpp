@@ -761,6 +761,9 @@ private:
   generateMmap(uintptr_t Address, size_t Length,
                uintptr_t FileDescriptorAddress) const override;
 
+  std::vector<MCInst> generateWarmCache(uintptr_t Address,
+                                        size_t Length) const override;
+
   void generateMmapAuxMem(std::vector<MCInst> &GeneratedCode) const override;
 
   void moveArgumentRegisters(std::vector<MCInst> &GeneratedCode) const override;
@@ -1221,6 +1224,17 @@ ExegesisX86Target::generateMmap(uintptr_t Address, size_t Length,
   MmapCode.push_back(loadImmediate(X86::R9, 64, APInt(64, 0)));
   generateSyscall(SYS_mmap, MmapCode);
   return MmapCode;
+}
+
+std::vector<MCInst> ExegesisX86Target::generateWarmCache(uintptr_t Address,
+                                                         size_t Length) const {
+  std::vector<MCInst> WarmCacheCode;
+  WarmCacheCode.push_back(loadImmediate(X86::RDI, 64, APInt(64, Address)));
+  WarmCacheCode.push_back(loadImmediate(X86::RSI, 64, APInt(64, Address)));
+  WarmCacheCode.push_back(
+      loadImmediate(X86::RCX, 64, APInt(64, divideCeil(Length, 8))));
+  WarmCacheCode.push_back(MCInstBuilder(X86::REP_MOVSQ_64));
+  return WarmCacheCode;
 }
 
 void ExegesisX86Target::generateMmapAuxMem(

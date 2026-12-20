@@ -1,0 +1,97 @@
+// RUN: cir-opt %s -verify-roundtrip | FileCheck %s
+// RUN: cir-opt %s --emit-bytecode | llvm-strings | FileCheck %s --check-prefix=NATIVE
+
+// Round-trip the module, function and operation metadata attributes. Values
+// are chosen so that every pair of same-typed parameters differs in at least
+// one attribute, so a transposed pair fails.
+//
+// Check the attributes are not string-encoded in the blob.
+// NATIVE-NOT: #cir.
+
+!s32i = !cir.int<s, 32>
+!u8i = !cir.int<u, 8>
+!rec_S = !cir.struct<"S" {data !s32i, data !s32i}>
+
+module attributes {
+  test.annotation = #cir.annotation<"note", ["arg", 42 : i32]>,
+  test.annotation_noargs = #cir.annotation<"plain">,
+  test.cmp3way_partial = #cir.cmp3way_info<partial, lt = -3, eq = 5, gt = 7, unordered = -127>,
+  test.cmp3way_strong = #cir.cmp3way_info<strong, lt = -1, eq = 0, gt = 1>,
+  test.module_init = #cir.cxx_module_init<"_ZGIW1a", loc("a.cppm":3:4)>,
+  test.dm_offset = #cir.data_member_offset<4> : !cir.data_member<!s32i in !rec_S>,
+  test.init_guard = #cir.dynamic_init_guard<"_ZGVZ1fvE1x">,
+  test.init_info = #cir.dynamic_init_info<local = true, tls = dynamic, is_inline = false, tsk = implicit_instantiation>,
+  test.eh_filter = #cir.eh_filter<[#cir.global_view<@_ZTIi> : !cir.ptr<!u8i>, #cir.global_view<@_ZTIc> : !cir.ptr<!u8i>]>,
+  test.eh_filter_empty = #cir.eh_filter<[]>,
+  test.eh_unexpected = #cir.eh_unexpected,
+  test.fenv = #cir.fenv<dynamic_rounding_mode = upward, except_mode = unmasked, strict_except = true>,
+  test.func_identity = #cir.func_identity<"std::find">,
+  test.ctor = #cir.global_ctor<"_Z3foov", 777, @assoc>,
+  test.ctor_noassoc = #cir.global_ctor<"_Z4foo2v", 101>,
+  test.dtor = #cir.global_dtor<"_Z4foo3v", 789, @assoc>,
+  test.global_offset = #cir.global_offset<@gS, -8> : !cir.ptr<!rec_S>,
+  test.global_offset_inbounds = #cir.global_offset<@gS, 16, inbounds true> : !cir.ptr<!u8i>,
+  test.loop_hint = #cir.loop_hint< must_progress vectorize_enable = true vectorize_width = 4 vectorize_scalable = false vectorize_predicate = true interleave_count = 2 unroll = disable unroll_count = 8 unroll_and_jam = full unroll_and_jam_count = 3 distribute = false pipeline_disabled pipeline_initiation_interval = 5 licm_disabled parallel code_align = 32 vectorized unroll_and_jam_inner = #cir.loop_hint< unroll = enable unroll_count = 6>>,
+  test.loop_hint_empty = #cir.loop_hint<>,
+  test.lowering = #cir.lowering_options<exceptions = true, threadsafe_statics = false, cuda = true, cuda_is_device = false, hip = false, hlsl = true, sycl_is_device = false, gpu_rdc = true, openmp = true, openmp_is_target_device = false, clang_abi_compat = 17, long_double_size = 80, sanitize_address = false, sanitize_kernel_address = true, sanitize_hwaddress = false, enable_noundef_attrs = true, no_trapping_math = false, ssp_buffer_size = 9>,
+  test.memory_effects = #cir.memory_effects<other = read, arg_mem = write, inaccessible_mem = none, errno_mem = readwrite, target_mem0 = write, target_mem1 = read>,
+  test.offset_pair = #cir.offset_pair<80, 128>,
+  test.record_layout = #cir.record_layout<arg_passing_kind = cannot_pass_in_regs, has_trivial_dtor = false, record_align = 16, unadjusted_align = 4, transparent_union = true, flexible_array_member = false>,
+  test.tls_wrapper = #cir.tls_wrapper_init<"_ZTW1x", "_ZTH1x", "_ZGV1x">,
+  test.tls_wrapper_noguard = #cir.tls_wrapper_init<"_ZTW1y", "_ZTH1y">,
+  test.type_metadata = #cir.type_metadata<16, "_ZTS1A", internal true>,
+  test.type_metadata_external = #cir.type_metadata<24, "_ZTS1B">,
+  test.delete_params = #cir.usual_delete_params<size = true, alignment = 16, type_aware_delete = false, destroying_delete = true>,
+  test.delete_params_noalign = #cir.usual_delete_params<size = false, type_aware_delete = true, destroying_delete = true>,
+  test.lowering_bit0 = #cir.lowering_options<exceptions = false, threadsafe_statics = true, cuda = false, cuda_is_device = true, hip = false, hlsl = true, sycl_is_device = false, gpu_rdc = true, openmp = false, openmp_is_target_device = true, clang_abi_compat = 11, long_double_size = 64, sanitize_address = false, sanitize_kernel_address = true, sanitize_hwaddress = false, enable_noundef_attrs = true, no_trapping_math = false, ssp_buffer_size = 1>,
+  test.lowering_bit1 = #cir.lowering_options<exceptions = false, threadsafe_statics = false, cuda = true, cuda_is_device = true, hip = false, hlsl = false, sycl_is_device = true, gpu_rdc = true, openmp = false, openmp_is_target_device = false, clang_abi_compat = 12, long_double_size = 80, sanitize_address = true, sanitize_kernel_address = true, sanitize_hwaddress = false, enable_noundef_attrs = false, no_trapping_math = true, ssp_buffer_size = 2>,
+  test.lowering_bit2 = #cir.lowering_options<exceptions = false, threadsafe_statics = false, cuda = false, cuda_is_device = false, hip = true, hlsl = true, sycl_is_device = true, gpu_rdc = true, openmp = false, openmp_is_target_device = false, clang_abi_compat = 13, long_double_size = 96, sanitize_address = false, sanitize_kernel_address = false, sanitize_hwaddress = true, enable_noundef_attrs = true, no_trapping_math = true, ssp_buffer_size = 3>,
+  test.lowering_bit3 = #cir.lowering_options<exceptions = false, threadsafe_statics = false, cuda = false, cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false, gpu_rdc = false, openmp = true, openmp_is_target_device = true, clang_abi_compat = 14, long_double_size = 128, sanitize_address = true, sanitize_kernel_address = true, sanitize_hwaddress = true, enable_noundef_attrs = true, no_trapping_math = true, ssp_buffer_size = 4>,
+  test.memory_effects2 = #cir.memory_effects<other = none, arg_mem = readwrite, inaccessible_mem = read, errno_mem = write, target_mem0 = read, target_mem1 = write>,
+  test.record_layout2 = #cir.record_layout<arg_passing_kind = can_never_pass_in_regs, has_trivial_dtor = false, record_align = 8, unadjusted_align = 2, flexible_array_member = true>,
+  test.loop_hint_bit0 = #cir.loop_hint< must_progress vectorize_enable = true vectorize_scalable = true vectorize_predicate = false licm_disabled vectorized>,
+  test.loop_hint_bit1 = #cir.loop_hint< pipeline_disabled licm_disabled>,
+  test.loop_hint_bit2 = #cir.loop_hint< parallel vectorized>
+} {
+}
+
+// CHECK-DAG: test.annotation = #cir.annotation<"note", ["arg", 42 : i32]>
+// CHECK-DAG: test.annotation_noargs = #cir.annotation<"plain">
+// CHECK-DAG: #cir.cmp3way_info<partial, lt = -3, eq = 5, gt = 7, unordered = -127>
+// CHECK-DAG: #cir.cmp3way_info<strong, lt = -1, eq = 0, gt = 1>
+// CHECK-DAG: #[[LOC:loc[0-9]*]] = loc("a.cppm":3:4)
+// CHECK-DAG: test.module_init = #cir.cxx_module_init<"_ZGIW1a", #[[LOC]]>
+// CHECK-DAG: test.dm_offset = #cir.data_member_offset<4> : !cir.data_member<!s32i in !rec_S>
+// CHECK-DAG: test.init_guard = #cir.dynamic_init_guard<"_ZGVZ1fvE1x">
+// CHECK-DAG: test.init_info = #cir.dynamic_init_info<local = true, tls = dynamic, is_inline = false, tsk = implicit_instantiation>
+// CHECK-DAG: test.eh_filter = #cir.eh_filter<[#cir.global_view<@_ZTIi> : !cir.ptr<!u8i>, #cir.global_view<@_ZTIc> : !cir.ptr<!u8i>]>
+// CHECK-DAG: test.eh_filter_empty = #cir.eh_filter<[]>
+// CHECK-DAG: test.eh_unexpected = #cir.eh_unexpected
+// CHECK-DAG: test.fenv = #cir.fenv<dynamic_rounding_mode = upward, except_mode = unmasked, strict_except = true>
+// CHECK-DAG: test.func_identity = #cir.func_identity<"std::find">
+// CHECK-DAG: test.ctor = #cir.global_ctor<"_Z3foov", 777, @assoc>
+// CHECK-DAG: test.ctor_noassoc = #cir.global_ctor<"_Z4foo2v", 101>
+// CHECK-DAG: test.dtor = #cir.global_dtor<"_Z4foo3v", 789, @assoc>
+// CHECK-DAG: test.global_offset = #cir.global_offset<@gS, -8> : !cir.ptr<!rec_S>
+// CHECK-DAG: test.global_offset_inbounds = #cir.global_offset<@gS, 16, inbounds true> : !cir.ptr<!u8i>
+// CHECK-DAG: test.loop_hint = #cir.loop_hint< must_progress vectorize_enable = true vectorize_width = 4 vectorize_scalable = false vectorize_predicate = true interleave_count = 2 unroll = disable unroll_count = 8 unroll_and_jam = full unroll_and_jam_count = 3 distribute = false pipeline_disabled pipeline_initiation_interval = 5 licm_disabled parallel code_align = 32 vectorized unroll_and_jam_inner = #cir.loop_hint< unroll = enable unroll_count = 6>>
+// CHECK-DAG: test.loop_hint_empty = #cir.loop_hint<>
+// CHECK-DAG: test.lowering = #cir.lowering_options<exceptions = true, threadsafe_statics = false, cuda = true, cuda_is_device = false, hip = false, hlsl = true, sycl_is_device = false, gpu_rdc = true, openmp = true, openmp_is_target_device = false, clang_abi_compat = 17, long_double_size = 80, sanitize_address = false, sanitize_kernel_address = true, sanitize_hwaddress = false, enable_noundef_attrs = true, no_trapping_math = false, ssp_buffer_size = 9>
+// CHECK-DAG: test.memory_effects = #cir.memory_effects<other = read, arg_mem = write, inaccessible_mem = none, errno_mem = readwrite, target_mem0 = write, target_mem1 = read>
+// CHECK-DAG: test.offset_pair = #cir.offset_pair<80, 128>
+// CHECK-DAG: test.record_layout = #cir.record_layout<arg_passing_kind = cannot_pass_in_regs, has_trivial_dtor = false, record_align = 16, unadjusted_align = 4, transparent_union = true>
+// CHECK-DAG: test.tls_wrapper = #cir.tls_wrapper_init<"_ZTW1x", "_ZTH1x", "_ZGV1x">
+// CHECK-DAG: test.tls_wrapper_noguard = #cir.tls_wrapper_init<"_ZTW1y", "_ZTH1y">
+// CHECK-DAG: test.type_metadata = #cir.type_metadata<16, "_ZTS1A", internal true>
+// CHECK-DAG: test.type_metadata_external = #cir.type_metadata<24, "_ZTS1B">
+// CHECK-DAG: test.delete_params = #cir.usual_delete_params<size = true, alignment = 16, destroying_delete = true>
+// CHECK-DAG: test.delete_params_noalign = #cir.usual_delete_params<type_aware_delete = true, destroying_delete = true>
+// CHECK-DAG: test.loop_hint_bit0 = #cir.loop_hint< must_progress vectorize_enable = true vectorize_scalable = true vectorize_predicate = false licm_disabled vectorized>
+// CHECK-DAG: test.loop_hint_bit1 = #cir.loop_hint< pipeline_disabled licm_disabled>
+// CHECK-DAG: test.loop_hint_bit2 = #cir.loop_hint< parallel vectorized>
+// CHECK-DAG: test.lowering_bit0 = #cir.lowering_options<exceptions = false, threadsafe_statics = true, cuda = false, cuda_is_device = true, hip = false, hlsl = true, sycl_is_device = false, gpu_rdc = true, openmp = false, openmp_is_target_device = true, clang_abi_compat = 11, long_double_size = 64, sanitize_address = false, sanitize_kernel_address = true, sanitize_hwaddress = false, enable_noundef_attrs = true, no_trapping_math = false, ssp_buffer_size = 1>
+// CHECK-DAG: test.lowering_bit1 = #cir.lowering_options<exceptions = false, threadsafe_statics = false, cuda = true, cuda_is_device = true, hip = false, hlsl = false, sycl_is_device = true, gpu_rdc = true, openmp = false, openmp_is_target_device = false, clang_abi_compat = 12, long_double_size = 80, sanitize_address = true, sanitize_kernel_address = true, sanitize_hwaddress = false, enable_noundef_attrs = false, no_trapping_math = true, ssp_buffer_size = 2>
+// CHECK-DAG: test.lowering_bit2 = #cir.lowering_options<exceptions = false, threadsafe_statics = false, cuda = false, cuda_is_device = false, hip = true, hlsl = true, sycl_is_device = true, gpu_rdc = true, openmp = false, openmp_is_target_device = false, clang_abi_compat = 13, long_double_size = 96, sanitize_address = false, sanitize_kernel_address = false, sanitize_hwaddress = true, enable_noundef_attrs = true, no_trapping_math = true, ssp_buffer_size = 3>
+// CHECK-DAG: test.lowering_bit3 = #cir.lowering_options<exceptions = false, threadsafe_statics = false, cuda = false, cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false, gpu_rdc = false, openmp = true, openmp_is_target_device = true, clang_abi_compat = 14, long_double_size = 128, sanitize_address = true, sanitize_kernel_address = true, sanitize_hwaddress = true, enable_noundef_attrs = true, no_trapping_math = true, ssp_buffer_size = 4>
+// CHECK-DAG: test.memory_effects2 = #cir.memory_effects<other = none, arg_mem = readwrite, inaccessible_mem = read, errno_mem = write, target_mem0 = read, target_mem1 = write>
+// CHECK-DAG: test.record_layout2 = #cir.record_layout<arg_passing_kind = can_never_pass_in_regs, has_trivial_dtor = false, record_align = 8, unadjusted_align = 2, flexible_array_member = true>

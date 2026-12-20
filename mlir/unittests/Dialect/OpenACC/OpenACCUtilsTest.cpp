@@ -1637,8 +1637,14 @@ struct AccessibleNotInDeviceMemoryModel
   Type getElementType(Type pointer) const {
     return cast<VectorType>(pointer).getElementType();
   }
-  bool isDeviceAccessible(Type pointer, Value var) const { return true; }
-  bool isInDeviceMemory(Type pointer, Value var) const { return false; }
+  bool isDeviceAccessible(Type pointer, Value var,
+                          SymbolTableCollection *symbolTables) const {
+    return true;
+  }
+  bool isInDeviceMemory(Type pointer, Value var,
+                        SymbolTableCollection *symbolTables) const {
+    return false;
+  }
 };
 } // namespace
 
@@ -1658,6 +1664,46 @@ TEST_F(OpenACCUtilsTest, isInDeviceMemoryAccessibleButNotInDeviceMemory) {
   // Accessible from the device, but physically host-shared: must be mapped.
   EXPECT_TRUE(isDeviceAccessibleValue(val));
   EXPECT_FALSE(isInDeviceMemoryValue(val));
+}
+
+TEST_F(OpenACCUtilsTest, isInDeviceMemoryAccDeviceOps) {
+  auto memrefTy = MemRefType::get({10}, b.getI32Type());
+  OwningOpRef<memref::AllocaOp> hostAlloca =
+      memref::AllocaOp::create(b, loc, memrefTy);
+  Value hostVal = hostAlloca->getResult();
+
+  OwningOpRef<acc::AllocOp> accAlloc =
+      acc::AllocOp::create(b, loc, memrefTy, b.getI32Type(), ValueRange{},
+                           Value{}, /*asyncOnly=*/false);
+  EXPECT_TRUE(isDeviceAccessibleValue(accAlloc->getResult()));
+  EXPECT_TRUE(isInDeviceMemoryValue(accAlloc->getResult()));
+
+  OwningOpRef<acc::GetDevicePtrOp> getDevPtr = acc::GetDevicePtrOp::create(
+      b, loc, hostVal, /*structured=*/true, /*implicit=*/false);
+  EXPECT_TRUE(isDeviceAccessibleValue(getDevPtr->getResult()));
+  EXPECT_TRUE(isInDeviceMemoryValue(getDevPtr->getResult()));
+
+  OwningOpRef<acc::UseDeviceOp> useDevice = acc::UseDeviceOp::create(
+      b, loc, hostVal, /*structured=*/true, /*implicit=*/false);
+  EXPECT_TRUE(isDeviceAccessibleValue(useDevice->getResult()));
+  EXPECT_TRUE(isInDeviceMemoryValue(useDevice->getResult()));
+
+  OwningOpRef<acc::DevicePtrOp> devPtr = acc::DevicePtrOp::create(
+      b, loc, hostVal, /*structured=*/true, /*implicit=*/false);
+  EXPECT_TRUE(isDeviceAccessibleValue(devPtr->getResult()));
+  EXPECT_TRUE(isInDeviceMemoryValue(devPtr->getResult()));
+
+  // A deviceptr wrapping host-shared storage (device-accessible, not in device
+  // memory) remains host-addressable.
+  VectorType::attachInterface<AccessibleNotInDeviceMemoryModel>(context);
+  auto vecTy = VectorType::get({4}, b.getI32Type());
+  auto zeroAttr = cast<TypedAttr>(b.getZeroAttr(vecTy));
+  OwningOpRef<arith::ConstantOp> sharedVal =
+      arith::ConstantOp::create(b, loc, zeroAttr);
+  OwningOpRef<acc::DevicePtrOp> sharedDevPtr = acc::DevicePtrOp::create(
+      b, loc, sharedVal->getResult(), /*structured=*/true, /*implicit=*/false);
+  EXPECT_TRUE(isDeviceAccessibleValue(sharedDevPtr->getResult()));
+  EXPECT_FALSE(isInDeviceMemoryValue(sharedDevPtr->getResult()));
 }
 
 //===----------------------------------------------------------------------===//

@@ -49,6 +49,15 @@ def create_parser():
         ),
     )
     group.add_argument(
+        "--fortran-compiler",
+        metavar="fortran_compiler",
+        dest="fortran_compiler",
+        default="",
+        help=textwrap.dedent(
+            """Specify the compiler used to build the inferior Fortran executables. The compiler path can be an executable basename or a full path to a compiler executable."""
+        ),
+    )
+    group.add_argument(
         "--sysroot",
         metavar="sysroot",
         dest="sysroot",
@@ -210,12 +219,6 @@ def create_parser():
         nargs=1,
         action="append",
         help='Run "setting set SETTING VALUE" before executing any test.',
-    )
-    group.add_argument(
-        "-y",
-        type=int,
-        metavar="count",
-        help="Specify the iteration count used to collect our benchmarks. An example is the number of times to do 'thread step-over' to measure stepping speed.",
     )
     group.add_argument(
         "-#",

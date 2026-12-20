@@ -47,7 +47,6 @@ namespace llvm {
 class GlobalVariable;
 class LLVMContext;
 class StructLayout;
-class Triple;
 class Value;
 
 // FIXME: Currently the DataLayout string carries a "preferred alignment"
@@ -133,8 +132,7 @@ private:
   };
   ManglingModeT ManglingMode = MM_None;
 
-  // FIXME: `unsigned char` truncates the value parsed by `parseSpecifier`.
-  SmallVector<unsigned char, 8> LegalIntWidths;
+  SmallVector<unsigned, 4> LegalIntWidths;
 
   /// Primitive type specifications. Sorted and uniqued by type bit width.
   SmallVector<PrimitiveSpec, 6> IntSpecs;
@@ -173,6 +171,9 @@ private:
 
   /// Internal helper method that returns requested alignment for type.
   Align getAlignment(Type *Ty, bool abi_or_pref) const;
+
+  /// getTypeAllocSize for types other than integers and pointers.
+  TypeSize getAggregateOrOtherTypeAllocSize(Type *Ty) const;
 
   /// Attempts to parse primitive specification ('i', 'f', or 'v').
   Error parsePrimitiveSpec(StringRef Spec);

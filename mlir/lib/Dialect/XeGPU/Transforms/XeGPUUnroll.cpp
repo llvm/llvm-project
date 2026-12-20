@@ -23,12 +23,8 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/DebugLog.h"
 
-namespace mlir {
-namespace xegpu {
 #define GEN_PASS_DEF_XEGPUUNROLL
 #include "mlir/Dialect/XeGPU/Transforms/Passes.h.inc"
-} // namespace xegpu
-} // namespace mlir
 
 #define DEBUG_TYPE "xegpu-unroll"
 
@@ -413,10 +409,10 @@ struct UnrollDpasOp : public UnrollPattern<xegpu::DpasOp> {
     for (int64_t d = 0; d < batchRank; ++d)
       batchIters *= aShape[d] / batchDims[d];
 
-    SmallVector<Value> newOps;
+    SmallVector<Value> newOps(batchIters * mIters * nIters);
     for (int64_t batch = 0; batch < batchIters; ++batch) {
-      for (int64_t i = 0; i < mIters; ++i) {
-        for (int64_t j = 0; j < nIters; ++j) {
+      for (int64_t j = 0; j < nIters; ++j) {
+        for (int64_t i = 0; i < mIters; ++i) {
           Value tmpC;
           if (c)
             tmpC = cVals[batch * (mIters * nIters) + i * nIters + j];
@@ -435,7 +431,7 @@ struct UnrollDpasOp : public UnrollPattern<xegpu::DpasOp> {
             xegpu::dropInstDataOnInherentAttrs(newDpasOp);
             tmpC = newDpasOp.getResult();
           }
-          newOps.push_back(tmpC);
+          newOps[batch * (mIters * nIters) + i * nIters + j] = tmpC;
         }
       }
     }
@@ -1008,7 +1004,8 @@ struct UnrollMultiReductionOp
       Value reduced = tiles[0];
       for (size_t i = 1; i < tiles.size(); ++i)
         reduced =
-            vector::makeArithReduction(rewriter, loc, kind, reduced, tiles[i]);
+            vector::makeArithReduction(rewriter, loc, kind, reduced, tiles[i],
+                                       reductionOp.getFastmathAttr());
 
       // Step 3: Perform a single multi_reduction with the accumulator slice.
       SmallVector<int64_t> accStrides(keptTileShape.size(), 1);
@@ -1016,7 +1013,8 @@ struct UnrollMultiReductionOp
           rewriter, loc, acc, keptOffsets, keptTileShape, accStrides);
 
       auto newReduction = vector::MultiDimReductionOp::create(
-          rewriter, loc, reduced, accSlice, reductionMask, kind);
+          rewriter, loc, reduced, accSlice, reductionMask, kind,
+          reductionOp.getFastmath());
 
       // Step 4: Insert the reduced result into the output vector.
       SmallVector<int64_t> dstStrides(keptTileShape.size(), 1);

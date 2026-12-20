@@ -217,6 +217,15 @@ void RISCVTargetInfo::getTargetDefines(const LangOptions &Opts,
     Builder.defineMacro("__riscv_v_elen_fp", Twine(MaxELenFp));
   }
 
+  if (ISAInfo->hasExtension("xsfmm128t"))
+    Builder.defineMacro("__riscv_min_xsfmm_te", Twine(128));
+  else if (ISAInfo->hasExtension("xsfmm64t"))
+    Builder.defineMacro("__riscv_min_xsfmm_te", Twine(64));
+  else if (ISAInfo->hasExtension("xsfmm32t"))
+    Builder.defineMacro("__riscv_min_xsfmm_te", Twine(32));
+  else if (ISAInfo->hasExtension("xsfmm16t"))
+    Builder.defineMacro("__riscv_min_xsfmm_te", Twine(16));
+
   if (ISAInfo->hasExtension("c"))
     Builder.defineMacro("__riscv_compressed");
 
@@ -372,7 +381,7 @@ bool RISCVTargetInfo::initFeatureMap(
 std::optional<std::pair<unsigned, unsigned>>
 RISCVTargetInfo::getVScaleRange(const LangOptions &LangOpts,
                                 ArmStreamingKind IsArmStreamingFunction,
-                                llvm::StringMap<bool> *FeatureMap) const {
+                                const llvm::StringMap<bool> *FeatureMap) const {
   // RISCV::RVVBitsPerBlock is 64.
   unsigned VScaleMin = ISAInfo->getMinVLen() / llvm::RISCV::RVVBitsPerBlock;
 

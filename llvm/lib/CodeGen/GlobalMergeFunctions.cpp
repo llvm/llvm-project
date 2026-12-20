@@ -67,6 +67,10 @@ static bool canParameterizeCallOperand(const CallBase *CI, unsigned OpIdx) {
     // because we cannot add another ptrauth bundle to the call instruction.
     if (CI->getOperandBundle(LLVMContext::OB_ptrauth).has_value())
       return false;
+    // Parameterizing the callee would turn this into an indirect call, which
+    // must be authenticated in a "ptrauth-calls" function.
+    if (CI->getFunction()->hasFnAttribute("ptrauth-calls"))
+      return false;
   } else {
     // The target of the arc-attached call must be a constant and cannot be
     // parameterized.
@@ -223,6 +227,8 @@ static Function *createMergedFunction(FuncMergeInfo &FI,
   NewFunction->setDLLStorageClass(GlobalValue::DefaultStorageClass);
 
   NewFunction->setLinkage(GlobalValue::InternalLinkage);
+  // Only the thunks reference it, and only as a direct callee.
+  NewFunction->setUnnamedAddr(GlobalValue::UnnamedAddr::Global);
   NewFunction->addFnAttr(Attribute::NoInline);
 
   // Add the new function before the root function.
@@ -628,7 +634,7 @@ bool GlobalMergeFuncPassWrapper::runOnModule(Module &M) {
 }
 
 PreservedAnalyses GlobalMergeFuncPass::run(Module &M,
-                                           AnalysisManager<Module> &AM) {
+                                           ModuleAnalysisManager &MAM) {
   bool Changed = GlobalMergeFunc(ImportSummary).run(M);
   return Changed ? PreservedAnalyses::none() : PreservedAnalyses::all();
 }

@@ -15,7 +15,6 @@
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/ASTDiagnostic.h"
 #include "clang/AST/ASTImporterSharedState.h"
-#include "clang/AST/ASTLambda.h"
 #include "clang/AST/ASTStructuralEquivalence.h"
 #include "clang/AST/Attr.h"
 #include "clang/AST/Decl.h"
@@ -1077,8 +1076,8 @@ StringRef ASTNodeImporter::ImportASTStringRef(StringRef FromStr) {
 
 Error ASTNodeImporter::ImportConstraintSatisfaction(
     const ASTConstraintSatisfaction &FromSat, ConstraintSatisfaction &ToSat) {
-  ToSat.IsSatisfied = FromSat.IsSatisfied;
-  ToSat.ContainsErrors = FromSat.ContainsErrors;
+  ToSat.IsSatisfied = FromSat.isSatisfied();
+  ToSat.ContainsErrors = FromSat.containsErrors();
   if (!ToSat.IsSatisfied) {
     for (auto Record = FromSat.begin(); Record != FromSat.end(); ++Record) {
       if (const Expr *E = dyn_cast<const Expr *>(*Record)) {
@@ -1091,9 +1090,9 @@ Error ASTNodeImporter::ImportConstraintSatisfaction(
         if (!ToCROrErr)
           return ToCROrErr.takeError();
         ToSat.Details.emplace_back(ToCROrErr.get());
-      } else {
-        auto Pair = dyn_cast<const ConstraintSubstitutionDiagnostic *>(*Record);
-
+      } else if (const auto *Pair =
+                     dyn_cast<const ConstraintSubstitutionDiagnostic *>(
+                         *Record)) {
         ExpectedSLoc ToPairFirst = import(Pair->first);
         if (!ToPairFirst)
           return ToPairFirst.takeError();
@@ -1101,6 +1100,18 @@ Error ASTNodeImporter::ImportConstraintSatisfaction(
         ToSat.Details.emplace_back(new (Importer.getToContext())
                                        ConstraintSubstitutionDiagnostic{
                                            ToPairFirst.get(), ToPairSecond});
+      } else {
+        const auto *PD = cast<const PartialDiagnosticAt *>(*Record);
+        ExpectedSLoc ToLoc = import(PD->first);
+        if (!ToLoc)
+          return ToLoc.takeError();
+        SmallString<128> DiagBuf;
+        PD->second.EmitToString(Importer.getFromContext().getDiagnostics(),
+                                DiagBuf);
+        StringRef ToMsg = ImportASTStringRef(DiagBuf);
+        ToSat.Details.emplace_back(
+            new (Importer.getToContext())
+                ConstraintSubstitutionDiagnostic{ToLoc.get(), ToMsg});
       }
     }
   }
@@ -1112,13 +1123,16 @@ Expected<concepts::Requirement::SubstitutionDiagnostic *>
 ASTNodeImporter::import(
     concepts::Requirement::SubstitutionDiagnostic *FromDiag) {
   StringRef ToEntity = ImportASTStringRef(FromDiag->SubstitutedEntity);
-  ExpectedSLoc ToLoc = import(FromDiag->DiagLoc);
+  ExpectedSLoc ToLoc = import(FromDiag->getDiagLoc());
   if (!ToLoc)
     return ToLoc.takeError();
-  StringRef ToDiagMessage = ImportASTStringRef(FromDiag->DiagMessage);
-  return new (Importer.getToContext())
-      concepts::Requirement::SubstitutionDiagnostic{ToEntity, ToLoc.get(),
-                                                    ToDiagMessage};
+  SmallString<128> DiagBuf;
+  StringRef ToDiagMessage = ImportASTStringRef(FromDiag->formatDiagMessage(
+      Importer.getFromContext().getDiagnostics(), DiagBuf));
+  ASTContext &ToCtx = Importer.getToContext();
+  return new (ToCtx) concepts::Requirement::SubstitutionDiagnostic{
+      ToEntity,
+      new (ToCtx) ConstraintSubstitutionDiagnostic{ToLoc.get(), ToDiagMessage}};
 }
 
 Expected<concepts::Requirement *>
@@ -1206,11 +1220,12 @@ ASTNodeImporter::ImportNestedRequirement(concepts::NestedRequirement *From) {
       From->getConstraintSatisfaction();
   if (From->hasInvalidConstraint()) {
     StringRef ToEntity = ImportASTStringRef(From->getInvalidConstraintEntity());
-    ASTConstraintSatisfaction *ToSatisfaction =
-        ASTConstraintSatisfaction::Rebuild(Importer.getToContext(),
-                                           FromSatisfaction);
+    ConstraintSatisfaction Satisfaction;
+    if (Error Err =
+            ImportConstraintSatisfaction(FromSatisfaction, Satisfaction))
+      return std::move(Err);
     return new (Importer.getToContext())
-        NestedRequirement(ToEntity, ToSatisfaction);
+        NestedRequirement(Importer.getToContext(), ToEntity, Satisfaction);
   } else {
     ExpectedExpr ToExpr = import(From->getConstraintExpr());
     if (!ToExpr)
@@ -2115,6 +2130,17 @@ ExpectedType clang::ASTNodeImporter::VisitConstantMatrixType(
 
   return Importer.getToContext().getConstantMatrixType(
       *ToElementTypeOrErr, T->getNumRows(), T->getNumColumns(), T->getLayout());
+}
+
+ExpectedType clang::ASTNodeImporter::VisitCooperativeMatrixType(
+    const clang::CooperativeMatrixType *T) {
+  ExpectedType ToElementTypeOrErr = import(T->getElementType());
+  if (!ToElementTypeOrErr)
+    return ToElementTypeOrErr.takeError();
+
+  return Importer.getToContext().getCooperativeMatrixType(
+      *ToElementTypeOrErr, T->getScope(), T->getNumRows(), T->getNumColumns(),
+      T->getUse());
 }
 
 ExpectedType clang::ASTNodeImporter::VisitDependentAddressSpaceType(
@@ -7381,10 +7407,10 @@ static ExpectedStmt ImportLoopControlStmt(ASTNodeImporter &NodeImporter,
                                           ASTImporter &Importer, StmtClass *S) {
   Error Err = Error::success();
   auto ToLoc = NodeImporter.importChecked(Err, S->getKwLoc());
-  auto ToLabelLoc = S->hasLabelTarget()
+  auto ToLabelLoc = S->isNamed()
                         ? NodeImporter.importChecked(Err, S->getLabelLoc())
                         : SourceLocation();
-  auto ToDecl = S->hasLabelTarget()
+  auto ToDecl = S->isNamed()
                     ? NodeImporter.importChecked(Err, S->getLabelDecl())
                     : nullptr;
   if (Err)

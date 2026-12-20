@@ -22,6 +22,11 @@ class ThreadSanitizer : public ::testing::Test {
 
 void TestMutexBeforeInit();
 
+// By default the test harness swallows reports (they are checked by
+// ExpectReport). While enabled, reports continue on to be printed and
+// forwarded to any registered ReportReceiver.
+void TestPassReportsThrough(bool enable);
+
 // A location of memory on which a race may be detected.
 class MemLoc {
  public:

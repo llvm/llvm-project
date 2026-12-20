@@ -134,11 +134,12 @@ TEST_F(LlvmLibcMBSRToWCSTest, InvalidMiddleByte) {
       "\xf0\x9f\x98\xb9\xf0\x9f\xf0\xb9\xf0\x9f\x98\xb9\xf0\x9f\x98\xb9";
   const char *original = src;
   wchar_t dest[3];
-  size_t n = LIBC_NAMESPACE::mbsrtowcs(dest, &src, 5, nullptr);
-  // Should return error, set errno, and not update the pointer
+  size_t n = LIBC_NAMESPACE::mbsrtowcs(dest, &src, 3, nullptr);
+  // Should return error, set errno
   ASSERT_EQ(static_cast<int>(n), -1);
   ASSERT_ERRNO_EQ(EILSEQ);
-  ASSERT_EQ(src, original);
+  // Should update the pointer to just past the last converted character
+  ASSERT_EQ(src, original + 4);
 }
 
 TEST_F(LlvmLibcMBSRToWCSTest, NullDestination) {

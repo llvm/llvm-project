@@ -488,6 +488,22 @@ void GISelValueTracking::computeKnownBits(Register R, KnownBits &Known,
     Known = KnownBits::mul(Known, Known2);
     break;
   }
+  case TargetOpcode::G_UMULL: {
+    computeKnownBitsImpl(MI.getOperand(2).getReg(), Known, DemandedElts,
+                         Depth + 1);
+    computeKnownBitsImpl(MI.getOperand(1).getReg(), Known2, DemandedElts,
+                         Depth + 1);
+    Known = KnownBits::mul(Known.zext(BitWidth), Known2.zext(BitWidth));
+    break;
+  }
+  case TargetOpcode::G_SMULL: {
+    computeKnownBitsImpl(MI.getOperand(2).getReg(), Known, DemandedElts,
+                         Depth + 1);
+    computeKnownBitsImpl(MI.getOperand(1).getReg(), Known2, DemandedElts,
+                         Depth + 1);
+    Known = KnownBits::mul(Known.sext(BitWidth), Known2.sext(BitWidth));
+    break;
+  }
   case TargetOpcode::G_UMULH: {
     computeKnownBitsImpl(MI.getOperand(2).getReg(), Known, DemandedElts,
                          Depth + 1);
@@ -691,8 +707,7 @@ void GISelValueTracking::computeKnownBits(Register R, KnownBits &Known,
   case TargetOpcode::G_ICMP: {
     if (DstTy.isVector())
       break;
-    if (TL.getBooleanContents(DstTy.isVector(),
-                              Opcode == TargetOpcode::G_FCMP) ==
+    if (TL.getBooleanContents(DstTy.isVector()) ==
             TargetLowering::ZeroOrOneBooleanContent &&
         BitWidth > 1)
       Known.Zero.setBitsFrom(1);
@@ -847,9 +862,10 @@ void GISelValueTracking::computeKnownBits(Register R, KnownBits &Known,
     break;
   }
   case TargetOpcode::G_ASSERT_ALIGN: {
-    int64_t LogOfAlign = Log2_64(MI.getOperand(2).getImm());
+    Register SrcReg = MI.getOperand(1).getReg();
+    computeKnownBitsImpl(SrcReg, Known, DemandedElts, Depth + 1);
 
-    // TODO: Should use maximum with source
+    int64_t LogOfAlign = Log2_64(MI.getOperand(2).getImm());
     // If a node is guaranteed to be aligned, set low zero bits accordingly as
     // well as clearing one bits.
     Known.Zero.setLowBits(LogOfAlign);
@@ -938,8 +954,11 @@ void GISelValueTracking::computeKnownBits(Register R, KnownBits &Known,
                          Depth + 1);
     computeKnownBitsImpl(MI.getOperand(3).getReg(), WidthKnown, DemandedElts,
                          Depth + 1);
-    OffsetKnown = OffsetKnown.sext(BitWidth);
-    WidthKnown = WidthKnown.sext(BitWidth);
+    // The offset and width are unsigned and can have a different type than the
+    // source. extractBits reads both as unsigned values of any width. The
+    // width is also used below in a subtraction of BitWidth type. A valid width
+    // is at most BitWidth, so it fits in BitWidth bits.
+    WidthKnown = WidthKnown.zextOrTrunc(BitWidth);
     Known = extractBits(BitWidth, SrcOpKnown, OffsetKnown, WidthKnown);
     // Sign extend the extracted value using shift left and arithmetic shift
     // right.
@@ -955,7 +974,7 @@ void GISelValueTracking::computeKnownBits(Register R, KnownBits &Known,
     if (MI.getOperand(1).getReg() == R) {
       // If we know the result of a compare has the top bits zero, use this
       // info.
-      if (TL.getBooleanContents(DstTy.isVector(), false) ==
+      if (TL.getBooleanContents(DstTy.isVector()) ==
               TargetLowering::ZeroOrOneBooleanContent &&
           BitWidth > 1)
         Known.Zero.setBitsFrom(1);
@@ -991,7 +1010,7 @@ void GISelValueTracking::computeKnownBits(Register R, KnownBits &Known,
     if (MI.getOperand(1).getReg() == R) {
       // If we know the result of a compare has the top bits zero, use this
       // info.
-      if (TL.getBooleanContents(DstTy.isVector(), false) ==
+      if (TL.getBooleanContents(DstTy.isVector()) ==
               TargetLowering::ZeroOrOneBooleanContent &&
           BitWidth > 1)
         Known.Zero.setBitsFrom(1);
@@ -1014,10 +1033,7 @@ void GISelValueTracking::computeKnownBits(Register R, KnownBits &Known,
     KnownBits SrcOpKnown;
     computeKnownBitsImpl(MI.getOperand(1).getReg(), SrcOpKnown, DemandedElts,
                          Depth + 1);
-    // If we have a known 1, its position is our upper bound.
-    unsigned PossibleLZ = SrcOpKnown.countMaxLeadingZeros();
-    unsigned LowBits = llvm::bit_width(PossibleLZ);
-    Known.Zero.setBitsFrom(LowBits);
+    Known = SrcOpKnown.ctlz(/*ZeroIsPoison=*/false).zextOrTrunc(BitWidth);
     break;
   }
   case TargetOpcode::G_CTLS: {
@@ -1330,7 +1346,12 @@ void GISelValueTracking::computeKnownFPClassForFPTrunc(
   const fltSemantics &SrcSem =
       getFltSemanticForLLT(MRI.getType(Val).getScalarType());
 
-  Known = KnownFPClass::fptrunc(KnownSrc, DstSem, SrcSem,
+  const RoundingMode RM =
+      MI.getOpcode() == TargetOpcode::G_INTRINSIC_FPTRUNC_ROUND
+          ? static_cast<RoundingMode>(MI.getOperand(2).getImm())
+          : RoundingMode::NearestTiesToEven;
+
+  Known = KnownFPClass::fptrunc(KnownSrc, DstSem, SrcSem, RM,
                                 MF.getDenormalMode(DstSem),
                                 MF.getDenormalMode(SrcSem));
 }
@@ -1362,26 +1383,14 @@ void GISelValueTracking::computeKnownFPClass(Register R,
   if (auto Cst = GFConstant::getConstant(R, MRI)) {
     switch (Cst->getKind()) {
     case GFConstant::GFConstantKind::Scalar: {
-      auto APF = Cst->getScalarValue();
-      Known.setKnownFPClasses(APF.classify());
-      Known.setSignBit(APF.isNegative());
+      Known = KnownFPClass(Cst->getScalarValue());
       break;
     }
     case GFConstant::GFConstantKind::FixedVector: {
-      Known.setKnownFPClasses(fcNone);
-      bool SignBitAllZero = true;
-      bool SignBitAllOne = true;
+      Known = KnownFPClass::getEmpty();
 
-      for (auto C : *Cst) {
-        Known.setKnownFPClasses(Known.getKnownFPClasses() | C.classify());
-        if (C.isNegative())
-          SignBitAllZero = false;
-        else
-          SignBitAllOne = false;
-      }
-
-      if (SignBitAllOne != SignBitAllZero)
-        Known.setSignBit(SignBitAllOne);
+      for (const APFloat &C : *Cst)
+        Known |= KnownFPClass(C);
 
       break;
     }
@@ -1469,11 +1478,11 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     KnownFPClass Known2;
     computeKnownFPClass(LHS, DemandedElts, InterestedClasses & FilterLHS, Known,
                         Depth + 1);
-    Known.setKnownFPClasses(Known.getKnownFPClasses() & FilterLHS);
+    Known.knownNot(~FilterLHS);
 
     computeKnownFPClass(RHS, DemandedElts, InterestedClasses & FilterRHS,
                         Known2, Depth + 1);
-    Known2.setKnownFPClasses(Known2.getKnownFPClasses() & FilterRHS);
+    Known2.knownNot(~FilterRHS);
 
     Known |= Known2;
     break;
@@ -1493,72 +1502,118 @@ void GISelValueTracking::computeKnownFPClass(Register R,
   }
   case TargetOpcode::G_FMA:
   case TargetOpcode::G_FMAD: {
-    if ((InterestedClasses & (fcNegative | fcNan)) == fcNone)
-      break;
-
     const bool IsFMA = Opcode == TargetOpcode::G_FMA;
 
     Register A = MI.getOperand(1).getReg();
     Register B = MI.getOperand(2).getReg();
     Register C = MI.getOperand(3).getReg();
 
+    // Match (-x) * x or x * (-x).
+    Register NegSrc;
+    if (mi_match(A, MRI, m_GFNeg(m_SpecificReg(B))))
+      NegSrc = B;
+    else if (mi_match(B, MRI, m_GFNeg(m_SpecificReg(A))))
+      NegSrc = A;
+
+    // Result is non-positive or NaN.
+    if (NegSrc.isValid() &&
+        (InterestedClasses & (fcPositive | fcNan)) == fcNone) {
+      break;
+    }
+
+    // For x * x, result is positive or NaN.
+    if (!NegSrc.isValid() &&
+        (InterestedClasses & (fcNegative | fcNan)) == fcNone) {
+      break;
+    }
+
     DenormalMode Mode =
         MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
 
-    if (A == B && isGuaranteedNotToBeUndef(A, MRI, Depth + 1)) {
-      // x * x + y
+    FPClassTest InterestedSquared = InterestedClasses;
+    FPClassTest InterestedAddend = InterestedClasses;
+
+    if (InterestedClasses & fcQNan) {
+      InterestedSquared |= fcSNan | fcInf;
+      InterestedAddend |= fcSNan | (NegSrc.isValid() ? fcPosInf : fcNegInf);
+    }
+
+    if ((A == B && isGuaranteedNotToBeUndef(A, MRI, Depth + 1)) ||
+        (NegSrc.isValid() &&
+         isGuaranteedNotToBeUndef(NegSrc, MRI, Depth + 1))) {
+      Register Src = NegSrc.isValid() ? NegSrc : A;
       KnownFPClass KnownSrc, KnownAddend;
-      computeKnownFPClass(C, DemandedElts, InterestedClasses, KnownAddend,
+
+      computeKnownFPClass(C, DemandedElts, InterestedAddend, KnownAddend,
                           Depth + 1);
-      computeKnownFPClass(A, DemandedElts, InterestedClasses, KnownSrc,
+      computeKnownFPClass(Src, DemandedElts, InterestedSquared, KnownSrc,
                           Depth + 1);
+
       if (KnownNotFromFlags) {
         KnownSrc.knownNot(KnownNotFromFlags);
         KnownAddend.knownNot(KnownNotFromFlags);
       }
-      Known = IsFMA ? KnownFPClass::fma_square(KnownSrc, KnownAddend, Mode)
+
+      if (NegSrc.isValid()) {
+        Known =
+            IsFMA
+                ? KnownFPClass::fma_neg_square(KnownSrc, KnownAddend, Mode)
+                : KnownFPClass::fmuladd_neg_square(KnownSrc, KnownAddend, Mode);
+      } else {
+        Known = IsFMA
+                    ? KnownFPClass::fma_square(KnownSrc, KnownAddend, Mode)
                     : KnownFPClass::fmuladd_square(KnownSrc, KnownAddend, Mode);
-    } else {
-      KnownFPClass KnownSrc[3];
-      computeKnownFPClass(A, DemandedElts, InterestedClasses, KnownSrc[0],
-                          Depth + 1);
-      if (KnownSrc[0].isUnknown())
-        break;
-      computeKnownFPClass(B, DemandedElts, InterestedClasses, KnownSrc[1],
-                          Depth + 1);
-      if (KnownSrc[1].isUnknown())
-        break;
-      computeKnownFPClass(C, DemandedElts, InterestedClasses, KnownSrc[2],
-                          Depth + 1);
-      if (KnownSrc[2].isUnknown())
-        break;
-      if (KnownNotFromFlags) {
-        KnownSrc[0].knownNot(KnownNotFromFlags);
-        KnownSrc[1].knownNot(KnownNotFromFlags);
-        KnownSrc[2].knownNot(KnownNotFromFlags);
       }
-      Known =
-          IsFMA ? KnownFPClass::fma(KnownSrc[0], KnownSrc[1], KnownSrc[2], Mode)
+
+      break;
+    }
+
+    KnownFPClass KnownSrc[3];
+    computeKnownFPClass(A, DemandedElts, InterestedClasses, KnownSrc[0],
+                        Depth + 1);
+    if (KnownSrc[0].isUnknown())
+      break;
+    computeKnownFPClass(B, DemandedElts, InterestedClasses, KnownSrc[1],
+                        Depth + 1);
+    if (KnownSrc[1].isUnknown())
+      break;
+    computeKnownFPClass(C, DemandedElts, InterestedClasses, KnownSrc[2],
+                        Depth + 1);
+    if (KnownSrc[2].isUnknown())
+      break;
+    if (KnownNotFromFlags) {
+      for (KnownFPClass &K : KnownSrc)
+        K.knownNot(KnownNotFromFlags);
+    }
+    Known = IsFMA
+                ? KnownFPClass::fma(KnownSrc[0], KnownSrc[1], KnownSrc[2], Mode)
                 : KnownFPClass::fmuladd(KnownSrc[0], KnownSrc[1], KnownSrc[2],
                                         Mode);
-    }
     break;
   }
   case TargetOpcode::G_FSQRT:
   case TargetOpcode::G_STRICT_FSQRT: {
+    DenormalMode Mode =
+        MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
+
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+
     KnownFPClass KnownSrc;
     FPClassTest InterestedSrcs = InterestedClasses;
-    if (InterestedClasses & fcNan)
-      InterestedSrcs |= KnownFPClass::OrderedLessThanZeroMask;
+    if (InterestedClasses & fcQNan)
+      InterestedSrcs |= KnownFPClass::OrderedLessThanZeroMask | fcSNan;
+    // Subnormals may flush to zero, and the NSZ flag may demand the other zero.
+    if (InterestedClasses & fcZero) {
+      if (Mode.inputsMayBeZero())
+        InterestedSrcs |= fcSubnormal;
+      if (HasNSZ)
+        InterestedSrcs |= fcZero;
+    }
 
     Register Val = MI.getOperand(1).getReg();
     computeKnownFPClass(Val, DemandedElts, InterestedSrcs, KnownSrc, Depth + 1);
 
-    DenormalMode Mode =
-        MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
-    Known = KnownFPClass::sqrt(KnownSrc, Mode);
-    if (MI.getFlag(MachineInstr::MIFlag::FmNsz))
-      Known.knownNot(fcNegZero);
+    Known = KnownFPClass::sqrt(KnownSrc, Mode, HasNSZ);
     break;
   }
   case TargetOpcode::G_FABS: {
@@ -1651,7 +1706,8 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     KnownFPClass KnownSrc;
     computeKnownFPClass(Val, DemandedElts, InterestedClasses, KnownSrc,
                         Depth + 1);
-    Known = KnownFPClass::tan(KnownSrc);
+    LLT Ty = MRI.getType(Val).getScalarType();
+    Known = KnownFPClass::tan(KnownSrc, getFltSemanticForLLT(Ty));
     break;
   }
   case TargetOpcode::G_FSIN:
@@ -1733,8 +1789,8 @@ void GISelValueTracking::computeKnownFPClass(Register R,
 
     LLT Ty = MRI.getType(Val).getScalarType();
     const fltSemantics &FPType = getFltSemanticForLLT(Ty);
-    DenormalMode DenormMode = MF->getDenormalMode(FPType);
-    Known = KnownFPClass::canonicalize(KnownSrc, DenormMode);
+    DenormalMode Mode = MF->getDenormalMode(FPType);
+    Known = KnownFPClass::canonicalize(KnownSrc, FPType, Mode);
     break;
   }
   case TargetOpcode::G_VECREDUCE_FMAX:
@@ -1746,12 +1802,17 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     Register Val = MI.getOperand(1).getReg();
     // reduce min/max will choose an element from one of the vector elements,
     // so we can infer and class information that is common to all elements.
-
-    Known =
+    KnownFPClass KnownSrc =
         computeKnownFPClass(Val, MI.getFlags(), InterestedClasses, Depth + 1);
-    // Can only propagate sign if output is never NaN.
-    if (!Known.isKnownNeverNaN())
-      Known.setSignBit(std::nullopt);
+
+    DenormalMode Mode =
+        MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
+
+    // NSZ is not applicable here.
+    KnownSrc = KnownFPClass::applyInputDenormalMode(KnownSrc, Mode);
+    Known = KnownSrc | fcNan;
+    Known.propagateNonNaN(KnownSrc);
+    Known = KnownFPClass::applyOutputDenormalMode(Known, Mode);
     break;
   }
   case TargetOpcode::G_FFLOOR:
@@ -1932,10 +1993,20 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     break;
   }
   case TargetOpcode::G_FADD:
-  case TargetOpcode::G_FSUB: {
+  case TargetOpcode::G_STRICT_FADD:
+  case TargetOpcode::G_FSUB:
+  case TargetOpcode::G_STRICT_FSUB: {
     Register LHS = MI.getOperand(1).getReg();
     Register RHS = MI.getOperand(2).getReg();
-    bool IsAdd = Opcode == TargetOpcode::G_FADD;
+
+    const bool IsAdd =
+        Opcode == TargetOpcode::G_FADD || Opcode == TargetOpcode::G_STRICT_FADD;
+    const bool IsStrict = Opcode == TargetOpcode::G_STRICT_FADD ||
+                          Opcode == TargetOpcode::G_STRICT_FSUB;
+    // TODO: Obtain rounding mode for strict fadd/fsub.
+    const RoundingMode RM =
+        IsStrict ? RoundingMode::Dynamic : RoundingMode::NearestTiesToEven;
+
     bool WantNegative =
         IsAdd &&
         (InterestedClasses & KnownFPClass::OrderedLessThanZeroMask) != fcNone;
@@ -1960,7 +2031,7 @@ void GISelValueTracking::computeKnownFPClass(Register R,
       KnownFPClass KnownSelf;
       computeKnownFPClass(LHS, DemandedElts, InterestedSrcs, KnownSelf,
                           Depth + 1);
-      Known = KnownFPClass::fadd_self(KnownSelf, Mode);
+      Known = KnownFPClass::fadd_self(KnownSelf, RM, Mode);
       break;
     }
 
@@ -1977,9 +2048,9 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     }
 
     if (IsAdd)
-      Known = KnownFPClass::fadd(KnownLHS, KnownRHS, Mode);
+      Known = KnownFPClass::fadd(KnownLHS, KnownRHS, RM, Mode);
     else
-      Known = KnownFPClass::fsub(KnownLHS, KnownRHS, Mode);
+      Known = KnownFPClass::fsub(KnownLHS, KnownRHS, RM, Mode);
     break;
   }
   case TargetOpcode::G_FMUL: {
@@ -1994,6 +2065,21 @@ void GISelValueTracking::computeKnownFPClass(Register R,
       computeKnownFPClass(LHS, DemandedElts, fcAllFlags, KnownSrc, Depth + 1);
       Known = KnownFPClass::square(KnownSrc, Mode);
     } else {
+      // -X * X and X * -X cases.
+      Register Src;
+      if (mi_match(LHS, MRI, m_GFNeg(m_SpecificReg(RHS)))) {
+        Src = RHS;
+      } else if (mi_match(RHS, MRI, m_GFNeg(m_SpecificReg(LHS)))) {
+        Src = LHS;
+      }
+
+      if (Src.isValid() && isGuaranteedNotToBeUndef(Src, MRI, Depth + 1)) {
+        KnownFPClass KnownSrc;
+        computeKnownFPClass(Src, DemandedElts, fcAllFlags, KnownSrc, Depth + 1);
+        Known = KnownFPClass::neg_square(KnownSrc, Mode);
+        break;
+      }
+
       // If RHS is a scalar constant, use the more precise APFloat overload.
       auto RHSCst = GFConstant::getConstant(RHS, MRI);
       if (RHSCst && RHSCst->getKind() == GFConstant::GFConstantKind::Scalar) {
@@ -2026,21 +2112,6 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     DenormalMode Mode =
         MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
 
-    if (LHS == RHS && isGuaranteedNotToBeUndef(LHS, MRI, Depth + 1)) {
-      // X / X is always exactly 1.0 or a NaN.
-      Known.setKnownFPClasses(fcPosNormal | fcNan);
-
-      if (!WantNan)
-        break;
-
-      KnownFPClass KnownSrc;
-      computeKnownFPClass(LHS, DemandedElts,
-                          fcNan | fcInf | fcZero | fcSubnormal, KnownSrc,
-                          Depth + 1);
-      Known = KnownFPClass::fdiv_self(KnownSrc, Mode);
-      break;
-    }
-
     const bool WantNegative = (InterestedClasses & fcNegative) != fcNone;
     const bool WantPositive = (InterestedClasses & fcPositive) != fcNone;
     if (!WantNan && !WantNegative && !WantPositive)
@@ -2050,7 +2121,7 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     computeKnownFPClass(RHS, DemandedElts, fcAllFlags, KnownRHS, Depth + 1);
 
     bool KnowSomethingUseful =
-        KnownRHS.isKnownNeverNaN() ||
+        KnownRHS.isKnownNever(fcSNan) ||
         KnownRHS.isKnownNever(fcNegNormal | fcNegSubnormal) ||
         KnownRHS.isKnownNever(fcPosNormal | fcPosSubnormal);
 
@@ -2060,7 +2131,8 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     Known = KnownFPClass::fdiv(KnownLHS, KnownRHS, Mode);
     break;
   }
-  case TargetOpcode::G_FREM: {
+  case TargetOpcode::G_FREM:
+  case TargetOpcode::G_STRICT_FREM: {
     FPClassTest InterestedLHS = fcNone;
     FPClassTest InterestedRHS = fcNone;
 
@@ -2090,17 +2162,6 @@ void GISelValueTracking::computeKnownFPClass(Register R,
 
     DenormalMode Mode =
         MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
-
-    if (LHS == RHS && isGuaranteedNotToBeUndef(LHS, MRI, Depth + 1)) {
-      // X % X is always exactly [+-]0.0 or a NaN.
-      FPClassTest InterestedSrcs = InterestedLHS | InterestedRHS;
-      KnownFPClass KnownSrc;
-      if (InterestedSrcs != fcNone)
-        computeKnownFPClass(LHS, DemandedElts, InterestedSrcs, KnownSrc,
-                            Depth + 1);
-      Known = KnownFPClass::frem_self(KnownSrc, Mode);
-      break;
-    }
 
     KnownFPClass KnownLHS;
     if (InterestedLHS != fcNone)
@@ -2310,7 +2371,7 @@ void GISelValueTracking::computeKnownFPClass(Register R,
       if (Known.isUnknown())
         break;
     } else {
-      Known.setKnownFPClasses(fcNone);
+      Known = KnownFPClass::getEmpty();
     }
 
     // Do we need anymore elements from Vec?
@@ -2349,7 +2410,7 @@ void GISelValueTracking::computeKnownFPClass(Register R,
       if (Known.isUnknown())
         break;
     } else {
-      Known.setKnownFPClasses(fcNone);
+      Known = KnownFPClass::getEmpty();
     }
 
     if (!!DemandedRHS) {
@@ -2436,9 +2497,9 @@ KnownFPClass GISelValueTracking::computeKnownFPClass(
       computeKnownFPClass(R, DemandedElts, InterestedClasses, Depth);
 
   if (Flags & MachineInstr::MIFlag::FmNoNans)
-    Result.setKnownFPClasses(Result.getKnownFPClasses() & ~fcNan);
+    Result.knownNot(fcNan);
   if (Flags & MachineInstr::MIFlag::FmNoInfs)
-    Result.setKnownFPClasses(Result.getKnownFPClasses() & ~fcInf);
+    Result.knownNot(fcInf);
   return Result;
 }
 
@@ -2450,7 +2511,8 @@ KnownFPClass GISelValueTracking::computeKnownFPClass(
   return computeKnownFPClass(R, DemandedElts, Flags, InterestedClasses, Depth);
 }
 
-bool GISelValueTracking::isKnownNeverNaN(Register Val, bool SNaN) {
+bool GISelValueTracking::isKnownNeverNaN(Register Val, bool SNaN,
+                                         unsigned Depth) {
   const MachineInstr *DefMI = MRI.getVRegDef(Val);
   if (!DefMI)
     return false;
@@ -2472,7 +2534,9 @@ bool GISelValueTracking::isKnownNeverNaN(Register Val, bool SNaN) {
     case TargetOpcode::G_FMUL:
     case TargetOpcode::G_STRICT_FMUL:
     case TargetOpcode::G_FDIV:
+    case TargetOpcode::G_STRICT_FDIV:
     case TargetOpcode::G_FREM:
+    case TargetOpcode::G_STRICT_FREM:
     case TargetOpcode::G_FMA:
     case TargetOpcode::G_STRICT_FMA:
     case TargetOpcode::G_FMAD:
@@ -2522,10 +2586,20 @@ bool GISelValueTracking::isKnownNeverNaN(Register Val, bool SNaN) {
     case TargetOpcode::G_FMINIMUMNUM:
     case TargetOpcode::G_FMAXIMUMNUM:
       return true;
+    case TargetOpcode::G_BUILD_VECTOR:
+    case TargetOpcode::G_CONCAT_VECTORS: {
+      // A vector is never sNaN if none of its elements is.
+      if (Depth >= MaxAnalysisRecursionDepth)
+        break;
+      const GMergeLikeInstr &Merge = cast<GMergeLikeInstr>(*DefMI);
+      return all_of(seq(Merge.getNumSources()), [&](unsigned I) {
+        return isKnownNeverNaN(Merge.getSourceReg(I), SNaN, Depth + 1);
+      });
+    }
     }
   }
 
-  KnownFPClass FPClass = computeKnownFPClass(Val, SNaN ? fcSNan : fcNan);
+  KnownFPClass FPClass = computeKnownFPClass(Val, SNaN ? fcSNan : fcNan, Depth);
 
   if (SNaN)
     return FPClass.isKnownNever(fcSNan);
@@ -2793,10 +2867,8 @@ unsigned GISelValueTracking::computeNumSignBits(Register R,
   case TargetOpcode::G_SMULO:
   case TargetOpcode::G_UMULO: {
     // If compares returns 0/-1, all bits are sign bits.
-    // We know that we have an integer-based boolean since these operations
-    // are only available for integer.
     if (MI.getOperand(1).getReg() == R) {
-      if (TL.getBooleanContents(DstTy.isVector(), false) ==
+      if (TL.getBooleanContents(DstTy.isVector()) ==
           TargetLowering::ZeroOrNegativeOneBooleanContent)
         return TyBits;
     }
@@ -2897,10 +2969,9 @@ unsigned GISelValueTracking::computeNumSignBits(Register R,
   }
   case TargetOpcode::G_FCMP:
   case TargetOpcode::G_ICMP: {
-    bool IsFP = Opcode == TargetOpcode::G_FCMP;
     if (TyBits == 1)
       break;
-    auto BC = TL.getBooleanContents(DstTy.isVector(), IsFP);
+    auto BC = TL.getBooleanContents(DstTy.isVector());
     if (BC == TargetLoweringBase::ZeroOrNegativeOneBooleanContent)
       return TyBits; // All bits are sign bits.
     if (BC == TargetLowering::ZeroOrOneBooleanContent)

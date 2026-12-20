@@ -1,0 +1,18 @@
+REQUIRES: windows
+RUN: rm -rf %t.dir && mkdir -p %t.dir
+RUN: %no_fuzzer_cpp_compiler -fno-sanitize=all -shared -DBUILD_DLL %S/WindowsImmediateExitDllDetachTest.cpp -o %t.dir/detach.dll
+RUN: %cpp_compiler %S/WindowsImmediateExitDllDetachTest.cpp -o %t.dir/timeout-fuzzer.exe
+RUN: %cpp_compiler -DEXIT_IN_TARGET %S/WindowsImmediateExitDllDetachTest.cpp -o %t.dir/exit-fuzzer.exe
+
+# Default timeout exit code (70) via AlarmCallback on timer-queue thread.
+RUN: %python -c "import subprocess, sys; r = subprocess.run(sys.argv[1:], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT); sys.stdout.buffer.write(r.stdout); sys.stdout.buffer.flush(); assert r.returncode == 70, r.returncode" %run %t.dir/timeout-fuzzer.exe -timeout=1 -artifact_prefix=%t.dir/ | FileCheck %s --check-prefix=TIMEOUT --implicit-check-not=DLL_PROCESS_DETACH_CALLED
+TIMEOUT: DLL_PROCESS_ATTACH_CALLED
+TIMEOUT: SUMMARY: libFuzzer: timeout
+
+# Zero timeout exit code (-timeout_exitcode=0).
+RUN: %run %t.dir/timeout-fuzzer.exe -timeout=1 -timeout_exitcode=0 -artifact_prefix=%t.dir/ 2>&1 | FileCheck %s --check-prefix=TIMEOUT --implicit-check-not=DLL_PROCESS_DETACH_CALLED
+
+# Target exit(0) intercepted by ExitCallback (exit code 77).
+RUN: %python -c "import subprocess, sys; r = subprocess.run(sys.argv[1:], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT); sys.stdout.buffer.write(r.stdout); sys.stdout.buffer.flush(); assert r.returncode == 77, r.returncode" %run %t.dir/exit-fuzzer.exe -artifact_prefix=%t.dir/ | FileCheck %s --check-prefix=EXIT_CB --implicit-check-not=DLL_PROCESS_DETACH_CALLED
+EXIT_CB: DLL_PROCESS_ATTACH_CALLED
+EXIT_CB: SUMMARY: libFuzzer: fuzz target exited
