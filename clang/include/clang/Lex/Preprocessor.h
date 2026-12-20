@@ -173,6 +173,16 @@ public:
   }
 };
 
+/// Controls how the preprocessor lexes an entered token stream.
+enum class TokenStreamMode {
+  /// Allow macro expansion when enabled by the preprocessor.
+  AllowMacroExpansion,
+  /// Suppress macro expansion for this stream.
+  DisableMacroExpansion,
+  /// Disable macro expansion and mark tokens with Token::IsReinjected.
+  Reinject,
+};
+
 /// Engages in a tight little dance with the lexer to efficiently
 /// preprocess tokens.
 ///
@@ -612,7 +622,7 @@ private:
     }
 
     void handleColon() {
-      if (isModuleCandidate())
+      if (!Name.empty() && isModuleCandidate())
         Name += ":";
       else if (!isNamedModule())
         reset();
@@ -1761,32 +1771,29 @@ private:
   /// Add a "macro" context to the top of the include stack,
   /// which will cause the lexer to start returning the specified tokens.
   ///
-  /// If \p DisableMacroExpansion is true, tokens lexed from the token stream
-  /// will not be subject to further macro expansion. Otherwise, these tokens
-  /// will be re-macro-expanded when/if expansion is enabled.
+  /// If \p Mode is not TokenStreamMode::AllowMacroExpansion, tokens lexed from
+  /// the token stream will not be subject to further macro expansion.
+  /// Otherwise, these tokens will be re-macro-expanded when/if expansion is
+  /// enabled.
   ///
   /// If \p OwnsTokens is false, this method assumes that the specified stream
   /// of tokens has a permanent owner somewhere, so they do not need to be
   /// copied. If it is true, it assumes the array of tokens is allocated with
   /// \c new[] and the Preprocessor will delete[] it.
   ///
-  /// If \p IsReinject the resulting tokens will have Token::IsReinjected flag
-  /// set, see the flag documentation for details.
+  /// If \p Mode is TokenStreamMode::Reinject, the resulting tokens will have
+  /// Token::IsReinjected flag set, see the flag documentation for details.
   void EnterTokenStream(const Token *Toks, unsigned NumToks,
-                        bool DisableMacroExpansion, bool OwnsTokens,
-                        bool IsReinject);
+                        TokenStreamMode Mode, bool OwnsTokens);
 
 public:
   void EnterTokenStream(std::unique_ptr<Token[]> Toks, unsigned NumToks,
-                        bool DisableMacroExpansion, bool IsReinject) {
-    EnterTokenStream(Toks.release(), NumToks, DisableMacroExpansion, true,
-                     IsReinject);
+                        TokenStreamMode Mode) {
+    EnterTokenStream(Toks.release(), NumToks, Mode, /*OwnsTokens=*/true);
   }
 
-  void EnterTokenStream(ArrayRef<Token> Toks, bool DisableMacroExpansion,
-                        bool IsReinject) {
-    EnterTokenStream(Toks.data(), Toks.size(), DisableMacroExpansion, false,
-                     IsReinject);
+  void EnterTokenStream(ArrayRef<Token> Toks, TokenStreamMode Mode) {
+    EnterTokenStream(Toks.data(), Toks.size(), Mode, /*OwnsTokens=*/false);
   }
 
   /// Pop the current lexer/macro exp off the top of the lexer stack.
@@ -1887,10 +1894,7 @@ public:
     return FirstPPTokenLoc;
   }
 
-  void CollectPPImportSuffix(SmallVectorImpl<Token> &Toks,
-                             bool StopUntilEOD = false);
-  bool CollectPPImportSuffixAndEnterStream(SmallVectorImpl<Token> &Toks,
-                                           bool StopUntilEOD = false);
+  void CollectPPImportSuffix(SmallVectorImpl<Token> &Toks);
 
   void makeModuleVisible(Module *M, SourceLocation Loc,
                          bool IncludeExports = true);
@@ -2007,7 +2011,9 @@ public:
       // middle of a nested lexing action.
       auto TokCopy = std::make_unique<Token[]>(1);
       TokCopy[0] = Tok;
-      EnterTokenStream(std::move(TokCopy), 1, true, IsReinject);
+      auto Mode = IsReinject ? TokenStreamMode::Reinject
+                             : TokenStreamMode::DisableMacroExpansion;
+      EnterTokenStream(std::move(TokCopy), 1, Mode);
     } else {
       EnterCachingLexMode();
       assert(IsReinject && "new tokens in the middle of cached stream");
@@ -2906,7 +2912,7 @@ private:
   void HandleDigitDirective(Token &Tok);
   void HandleUserDiagnosticDirective(Token &Tok, bool isWarning);
   void HandleIdentSCCSDirective(Token &Tok);
-  void HandleMacroPublicDirective(Token &Tok);
+  void HandleMacroPublicDirective();
   void HandleMacroPrivateDirective();
 
   /// An additional notification that can be produced by a header inclusion or

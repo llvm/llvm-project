@@ -730,6 +730,8 @@ public:
   /// can be marked unnamed_addr.
   bool mayVTableBeDuplicated(cir::GlobalLinkageKind linkage) const;
 
+  bool hasHiddenLTOVisibility(const CXXRecordDecl *rd) const;
+
   /// Attach !type metadata to \p vtable.
   void emitVTableTypeMetadata(const CXXRecordDecl *rd, cir::GlobalOp vtable,
                               const VTableLayout &vtLayout);
@@ -782,6 +784,9 @@ public:
   /// This must be called after dllimport/dllexport is set.
   void setGVProperties(mlir::Operation *op, const NamedDecl *d) const;
   void setGVPropertiesAux(mlir::Operation *op, const NamedDecl *d) const;
+
+  /// Apply -fsymbol-partition to a global value, if one was requested.
+  void setPartition(mlir::Operation *op) const;
 
   /// Set TLS mode for the given operation based on the given variable
   /// declaration. If `isExtendingDecl` is true, then the operation is a

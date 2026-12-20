@@ -82,10 +82,10 @@ class GlobalBlockAddresses {
 public:
   explicit GlobalBlockAddresses(mlir::ModuleOp module) : module(module) {}
 
-  llvm::ArrayRef<mlir::StringAttr> lookup(mlir::StringAttr func) {
+  llvm::ArrayRef<LabelAttr> lookup(mlir::StringAttr func) {
     llvm::call_once(collected, [&] { collect(); });
     auto it = labels.find(func);
-    return it == labels.end() ? llvm::ArrayRef<mlir::StringAttr>() : it->second;
+    return it == labels.end() ? llvm::ArrayRef<LabelAttr>() : it->second;
   }
 
 private:
@@ -94,16 +94,15 @@ private:
       return;
     for (GlobalOp global : module.getOps<GlobalOp>())
       global->walk([&](mlir::Operation *op) {
-        walkBlockAddressLabels(
-            op, [&](mlir::StringAttr func, mlir::StringAttr label) {
-              labels[func].push_back(label);
-            });
+        walkBlockAddressLabels(op, [&](mlir::StringAttr func, LabelAttr label) {
+          labels[func].push_back(label);
+        });
       });
   }
 
   mlir::ModuleOp module;
   llvm::once_flag collected;
-  llvm::DenseMap<mlir::StringAttr, llvm::SmallVector<mlir::StringAttr>> labels;
+  llvm::DenseMap<mlir::StringAttr, llvm::SmallVector<LabelAttr>> labels;
 };
 
 /// The labels gotos can reach. A reached goto may target a label in a region
@@ -141,9 +140,9 @@ private:
 
   FuncOp func;
   GlobalBlockAddresses &globalAddresses;
-  llvm::DenseSet<mlir::StringAttr> targets;
+  llvm::DenseSet<LabelAttr> targets;
   llvm::DenseSet<mlir::Operation *> targetAncestors;
-  llvm::DenseSet<mlir::StringAttr> reachedGotos;
+  llvm::DenseSet<LabelAttr> reachedGotos;
   bool reachedIndirectGoto = false;
   bool addedAddressTakenLabels = false;
   /// The function's labels, collected once a goto makes them matter. Never
@@ -266,7 +265,7 @@ static bool isNoReturnFunctionAddress(mlir::Value value) {
     return false;
   auto callee = mlir::SymbolTable::lookupNearestSymbolFrom<FuncOp>(
       value.getParentRegion()->getParentOp(), symbol);
-  return callee && callee->hasAttr(CIRDialect::getNoReturnAttrName());
+  return callee && hasUnitAttr(callee, UnitAttrKind::NoReturn);
 }
 
 /// Whether the indirect `call` may call a noreturn function: its callee is a
@@ -399,11 +398,11 @@ void GotoTargets::addAddressTakenLabels() {
   addedAddressTakenLabels = true;
   mlir::StringAttr funcName = func.getSymNameAttr();
   auto addFromOp = [&](mlir::Operation *op) {
-    walkBlockAddressLabels(
-        op, [&](mlir::StringAttr labelFunc, mlir::StringAttr label) {
-          if (labelFunc == funcName)
-            targets.insert(label);
-        });
+    walkBlockAddressLabels(op,
+                           [&](mlir::StringAttr labelFunc, LabelAttr label) {
+                             if (labelFunc == funcName)
+                               targets.insert(label);
+                           });
   };
   func.getBody().walk(addFromOp);
   // As in the CFG, addresses taken in static initializers count too.
@@ -767,6 +766,21 @@ static llvm::StringRef describeFunctionExitKind(FunctionExitKind kind) {
   llvm_unreachable("unknown FunctionExitKind");
 }
 
+bool cir::mustReturnValue(FuncOp func) {
+  // Reaching the end of a coroutine whose promise has return_void() is a
+  // co_return, which the analysis classifies as a return.
+  if (func.getFunctionType().hasVoidReturn() && !func.getCoroutineKind())
+    return false;
+  return !func->hasAttr(CIRDialect::getNoReturnAttrName()) &&
+         !func->hasAttr(CIRDialect::getNakedAttrName());
+}
+
+bool FunctionExitResult::mayReachEndWithoutValue() const {
+  return (kind == FunctionExitKind::MayReachEnd ||
+          kind == FunctionExitKind::MustReachEnd) &&
+         mustReturnValue(func);
+}
+
 void FunctionExitResult::emitRemark(llvm::StringRef subCategory) const {
   auto opts = mlir::remark::RemarkOpts::name("function-exit")
                   .category("function-exit")
@@ -781,12 +795,24 @@ void FunctionExitResult::emitRemark(llvm::StringRef subCategory) const {
 
 llvm::SmallVector<FunctionExitResult>
 cir::analyzeFunctionExits(mlir::ModuleOp module) {
-  llvm::TimeTraceScope timeScope("CIRFunctionExitAnalysis");
   // Declarations and aliases have no body to analyze.
-  llvm::SmallVector<FunctionExitResult> results;
+  llvm::SmallVector<FuncOp> funcs;
   for (FuncOp func : module.getOps<FuncOp>())
     if (!func.getBody().empty())
-      results.emplace_back().func = func;
+      funcs.push_back(func);
+  return analyzeFunctionExits(module, funcs);
+}
+
+llvm::SmallVector<FunctionExitResult>
+cir::analyzeFunctionExits(mlir::ModuleOp module, llvm::ArrayRef<FuncOp> funcs) {
+  llvm::TimeTraceScope timeScope("CIRFunctionExitAnalysis");
+  llvm::SmallVector<FunctionExitResult> results;
+  results.reserve(funcs.size());
+  for (FuncOp func : funcs) {
+    assert(!func.getBody().empty() && func->getParentOp() == module &&
+           "expected a function defined in the module");
+    results.emplace_back().func = func;
+  }
 
   // Waking the thread pool costs about as much as analyzing a thousand
   // functions, so smaller modules stay on this thread. Otherwise each task

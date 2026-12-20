@@ -80,6 +80,8 @@ def CaseOpKindAttr : EnumAttribute<"CaseOpKind">;
 def CastKindAttr : EnumAttribute<"CastKind">;
 def CleanupKindAttr : EnumAttribute<"CleanupKind">;
 def CmpOpKindAttr : EnumAttribute<"CmpOpKind">;
+def CodeModelAttr : EnumAttribute<"CodeModel">;
+def VCallVisibilityAttr : EnumAttribute<"VCallVisibility">;
 def ComplexRangeKindAttr : EnumAttribute<"ComplexRangeKind">;
 def CoroutineKindAttr : EnumAttribute<"CoroutineKind">;
 def DynamicCastKindAttr : EnumAttribute<"DynamicCastKind">;
@@ -133,10 +135,14 @@ def OpenCLVersionAttr : DialectAttribute<(attr
   CheckedInt32:$minorVersion
 )>;
 
+def LabelAttr : DialectAttribute<(attr
+  Attr<"mlir::StringAttr">:$name
+)>;
+
 def BlockAddrInfoAttr : DialectAttribute<(attr
   Ty<"cir::PointerType">:$type,
   Attr<"mlir::FlatSymbolRefAttr">:$func,
-  Attr<"mlir::StringAttr">:$label
+  Attr<"cir::LabelAttr">:$label
 )>;
 
 def BitfieldInfoAttr : DialectAttribute<(attr
@@ -268,8 +274,8 @@ def VTableAttr : DialectAttribute<(attr
 def BlockAddrDiffAttr : DialectAttribute<(attr
   Ty<"cir::IntType">:$type,
   Attr<"mlir::FlatSymbolRefAttr">:$func,
-  Attr<"mlir::StringAttr">:$lhs_label,
-  Attr<"mlir::StringAttr">:$rhs_label
+  Attr<"cir::LabelAttr">:$lhs_label,
+  Attr<"cir::LabelAttr">:$rhs_label
 )>;
 
 // Containers only pay off once their nested attributes are encoded too.
@@ -427,6 +433,10 @@ def EhTokenType : DialectType<(type)>;
 def CleanupTokenType : DialectType<(type)>;
 def CatchTokenType : DialectType<(type)>;
 def SveCountType : DialectType<(type)>;
+def SveTupleType : CheckedDialectType<(type
+  Ty<"cir::VectorType">:$vectorType,
+  CheckedUnsigned:$numVectors
+)>;
 
 //===----------------------------------------------------------------------===//
 // TBAA
@@ -484,6 +494,11 @@ def TBAATagAttr : DialectAttribute<(attr
 //===----------------------------------------------------------------------===//
 // Module, function and operation metadata
 //===----------------------------------------------------------------------===//
+
+def CheckedUint16 :
+  WithParser<"succeeded(readCheckedInt($_reader, $_var))",
+  WithPrinter<"$_writer.writeVarInt($_getter)",
+  WithType<"uint16_t">>>;
 
 def CheckedUint32 :
   WithParser<"succeeded(readCheckedInt($_reader, $_var))",
@@ -679,6 +694,90 @@ def UnionType : DialectType<(type
                  "packed, members, padding, member_kinds)";
 }
 
+//===----------------------------------------------------------------------===//
+// Offloading and target
+//===----------------------------------------------------------------------===//
+//
+// ASTVarDeclAttr has no encoding: the clang::VarDecl it points to cannot
+// outlive the compilation that produced it.
+
+// The getter returns a temporary, so the string is copied into the bytecode
+// rather than referenced.
+def StdString :
+  WithParser <"succeeded(readStdString($_reader, $_var))",
+  WithPrinter<"writeStdString($_writer, $_getter)",
+  WithType   <"std::string">>>;
+
+def CUDAKernelNameAttr : DialectAttribute<(attr
+  Attr<"mlir::StringAttr">:$kernel_name
+)>;
+
+def CUDAExternallyInitializedAttr : DialectAttribute<(attr)>;
+
+def CUDAVarRegistrationInfoAttr : DialectAttribute<(attr
+  StdString:$device_side_name,
+  EnumParam<"CUDADeviceVarKind">:$kind,
+  Bool:$isExtern,
+  Bool:$isConstant,
+  Bool:$isManaged,
+  CheckedInt32:$surfTexType,
+  Bool:$normalized
+)>;
+
+def CUDAOffloadEntryAttr : DialectAttribute<(attr
+  CheckedUint16:$kind,
+  Attr<"mlir::FlatSymbolRefAttr">:$addr,
+  Attr<"mlir::StringAttr">:$name,
+  VarInt:$size,
+  CheckedUint32:$flags,
+  VarInt:$data,
+  OptionalAttribute<"mlir::FlatSymbolRefAttr">:$aux_addr
+)>;
+
+def OpenCLKernelArgMetadataAttr : CheckedDialectAttribute<(attr
+  Attr<"mlir::ArrayAttr">:$addr_space,
+  Attr<"mlir::ArrayAttr">:$access_qual,
+  Attr<"mlir::ArrayAttr">:$type,
+  Attr<"mlir::ArrayAttr">:$base_type,
+  Attr<"mlir::ArrayAttr">:$type_qual,
+  OptionalAttribute<"mlir::ArrayAttr">:$name
+)>;
+
+def MaxWorkGroupSizeAttr : DialectAttribute<(attr
+  CheckedUint32:$x,
+  CheckedUint32:$y,
+  CheckedUint32:$z
+)>;
+
+def VScaleRangeAttr : CheckedDialectAttribute<(attr
+  CheckedUint32:$min,
+  CheckedUint32:$max
+)>;
+
+def TargetAddressSpaceAttr : DialectAttribute<(attr
+  CheckedUnsigned:$value
+)>;
+
+def SanitizerMetadataAttr : DialectAttribute<(attr
+  Bool:$no_address,
+  Bool:$no_hw_address
+)>;
+
+def BitIntSpecAttr : CheckedDialectAttribute<(attr
+  CheckedUint32:$max_align
+)>;
+
+def PtrSpecAttr : CheckedDialectAttribute<(attr
+  CheckedUint32:$size,
+  CheckedUint32:$abi,
+  CheckedUint32:$preferred,
+  CheckedUint32:$index
+)>;
+
+def VectorSpecAttr : CheckedDialectAttribute<(attr
+  CheckedUint32:$max_align
+)>;
+
 def CIRDialectAttributes : DialectAttributes<"CIR"> {
   let elems = [
     OptInfoAttr,
@@ -767,6 +866,21 @@ def CIRDialectAttributes : DialectAttributes<"CIR"> {
     ThreadLocalGlobalWrapperInitAttr,
     TypeMetadataAttr,
     UsualDeleteParamsAttr,
+    CUDAKernelNameAttr,
+    CUDAExternallyInitializedAttr,
+    CUDAVarRegistrationInfoAttr,
+    CUDAOffloadEntryAttr,
+    OpenCLKernelArgMetadataAttr,
+    MaxWorkGroupSizeAttr,
+    VScaleRangeAttr,
+    TargetAddressSpaceAttr,
+    SanitizerMetadataAttr,
+    BitIntSpecAttr,
+    PtrSpecAttr,
+    VectorSpecAttr,
+    CodeModelAttr,
+    VCallVisibilityAttr,
+    LabelAttr,
     // APPEND ONLY. An entry's position in this list *is* its kind
     // discriminator on disk, so inserting one renumbers every entry after
     // it. No dialect version is recorded yet, so this is a same-revision
@@ -806,6 +920,7 @@ def CIRDialectTypes : DialectTypes<"CIR"> {
     StructType,
     UnionType,
     VTableEntryType,
+    SveTupleType,
     // APPEND ONLY, as for the attributes.
   ];
 }

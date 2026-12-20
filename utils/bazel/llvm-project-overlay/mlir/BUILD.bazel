@@ -2422,6 +2422,7 @@ cc_library(
         ":FunctionInterfaces",
         ":IR",
         ":LLVMDialect",
+        ":LoopLikeInterface",
         ":MemRefDialect",
         ":SCFDialect",
         ":SideEffectInterfaces",
@@ -3499,6 +3500,7 @@ cc_library(
         ":ShardIncGen",
         ":SideEffectInterfaces",
         ":Support",
+        ":UBDialect",
         ":ViewLikeInterface",
         "//llvm:Support",
     ],
@@ -6910,6 +6912,7 @@ cc_library(
         "//llvm:AsmParser",
         "//llvm:Core",
         "//llvm:Support",
+        "//llvm:TargetParser",
     ],
 )
 
@@ -8941,6 +8944,7 @@ cc_library(
         ":ConversionPassIncGen",
         ":IR",
         ":LLVMDialect",
+        ":LoopLikeInterface",
         ":MemRefDialect",
         ":OpenMPDialect",
         ":Pass",
@@ -11322,6 +11326,7 @@ cc_library(
         ":ControlFlowInterfaces",
         ":DataLayoutInterfaces",
         ":DialectUtils",
+        ":FunctionInterfaces",
         ":GPUBase",
         ":GPUDialect",
         ":IR",
@@ -11456,6 +11461,7 @@ cc_library(
     deps = [
         ":ArithDialect",
         ":ArithUtils",
+        ":CallOpInterfaces",
         ":ComplexDialect",
         ":DataLayoutInterfaces",
         ":DialectUtils",
@@ -11464,6 +11470,7 @@ cc_library(
         ":GPUDialect",
         ":IR",
         ":LLVMDialect",
+        ":LoopLikeInterface",
         ":MemRefDialect",
         ":OpenACCAnalysisHeaders",
         ":OpenACCDialect",
@@ -11472,6 +11479,7 @@ cc_library(
         ":OpenACCTypeInterfacesIncGen",
         ":SCFDialect",
         ":SCFUtils",
+        ":SideEffectInterfaces",
         ":Support",
         ":TransformUtils",
         ":ValueBoundsOpInterface",
@@ -11701,6 +11709,7 @@ cc_library(
         ":OpenMPPassIncGen",
         ":OpenMPUtils",
         ":Pass",
+        ":SideEffectInterfaces",
         ":Support",
         ":Transforms",
         "//llvm:Support",
@@ -12925,6 +12934,7 @@ cc_library(
         ":MemRefDialect",
         ":Pass",
         ":TransformUtils",
+        ":VectorUtils",
         "//llvm:Support",
     ],
 )
@@ -14662,9 +14672,11 @@ cc_library(
     includes = ["include"],
     deps = [
         ":AllocationOpInterface",
+        ":ArithDialect",
         ":BufferizationDialect",
         ":IR",
         ":MemRefDialect",
+        ":SCFDialect",
     ],
 )
 
@@ -15855,7 +15867,7 @@ cc_library(
 cc_library(
     name = "XeVMDialect",
     srcs = ["lib/Dialect/LLVMIR/IR/XeVMDialect.cpp"],
-    hdrs = ["include/mlir/Dialect/LLVMIR/XeVMDialect.h"],
+    hdrs = glob(["include/mlir/Dialect/LLVMIR/XeVM*.h"]),
     includes = ["include"],
     deps = [
         ":BytecodeOpInterface",
@@ -15863,6 +15875,7 @@ cc_library(
         ":GPUDialect",
         ":IR",
         ":LLVMDialect",
+        ":SideEffectInterfaces",
         ":ToLLVMIRTranslation",
         ":XeVMOpsIncGen",
         "//llvm:Support",
@@ -15919,6 +15932,7 @@ cc_library(
         ":GPUDialect",
         ":GPUToLLVMIRTranslation",
         ":IR",
+        ":LLVMDialect",
         ":LLVMToLLVMIRTranslation",
         ":Support",
         ":TargetLLVM",

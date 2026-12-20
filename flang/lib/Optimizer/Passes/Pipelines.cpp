@@ -17,6 +17,7 @@
 #include "mlir/Conversion/ComplexToStandard/ComplexToStandard.h"
 #include "mlir/Conversion/MathToFuncs/MathToFuncs.h"
 #include "mlir/Conversion/MathToLLVM/MathToLLVM.h"
+#include "mlir/Conversion/OpenACCToLLVM/ACCToLLVM.h"
 #include "mlir/Dialect/LLVMIR/Transforms/Passes.h"
 #include "mlir/Dialect/OpenMP/Transforms/Passes.h"
 #include "llvm/Support/CommandLine.h"
@@ -176,6 +177,11 @@ void addCompilerGeneratedNamesConversionPass(mlir::PassManager &pm) {
 void registerDefaultInlinerPass(MLIRToLLVMPassPipelineConfig &config) {
   config.registerFIRInlinerCallback(
       [](mlir::PassManager &pm, llvm::OptimizationLevel level) {
+        // Make the ownership of the declarations by the runtime instance of
+        // their procedure explicit before the inliner may combine several
+        // procedures in one function. A callback that registers another
+        // inliner must add this pass before it.
+        pm.addNestedPass<mlir::func::FuncOp>(fir::createAttachDeclareScope());
         llvm::StringMap<mlir::OpPassManager> pipelines;
         // The default inliner pass adds the canonicalizer pass with the default
         // configuration.
@@ -497,6 +503,14 @@ void createDefaultFIRCodeGenPassPipeline(mlir::PassManager &pm,
   else
     framePointerKind = mlir::LLVM::framePointerKind::FramePointerKind::None;
 
+  mlir::LLVM::uwtable::UWTableKind uwtableKind;
+  if (config.UnwindTables == llvm::UWTableKind::Sync)
+    uwtableKind = mlir::LLVM::uwtable::UWTableKind::Sync;
+  else if (config.UnwindTables == llvm::UWTableKind::Async)
+    uwtableKind = mlir::LLVM::uwtable::UWTableKind::Async;
+  else
+    uwtableKind = mlir::LLVM::uwtable::UWTableKind::None;
+
   // TODO: re-enable setNoAlias by default (when optimizing for speed) once
   // function specialization is fixed.
   bool setNoAlias = forceNoAlias;
@@ -509,7 +523,7 @@ void createDefaultFIRCodeGenPassPipeline(mlir::PassManager &pm,
        config.ApproxFuncFPMath, config.NoSignedZerosFPMath, config.UnsafeFPMath,
        config.Reciprocals, config.PreferVectorWidth, config.UseSampleProfile,
        config.DisableTailCalls, config.UniqueInternalLinkageNames,
-       /*tuneCPU=*/"", setNoCapture, setNoAlias, setReadOnly}));
+       /*tuneCPU=*/"", setNoCapture, setNoAlias, setReadOnly, uwtableKind}));
 
   if (config.EnableOpenMP) {
     pm.addNestedPass<mlir::func::FuncOp>(
@@ -600,6 +614,7 @@ void registerFlangPipelinePasses() {
   mlir::registerPass([] { return mlir::createConvertMathToFuncs(); });
   mlir::registerPass([] { return mlir::createConvertComplexToStandardPass(); });
   mlir::registerPass([] { return mlir::createConvertMathToLLVMPass(); });
+  mlir::registerPass([] { return mlir::createConvertACCToLLVMPass(); });
   mlir::LLVM::registerLLVMAddComdats();
   mlir::registerPass([] { return mlir::createReconcileUnrealizedCastsPass(); });
 

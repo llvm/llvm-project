@@ -177,6 +177,12 @@ public:
   /// (like a call or something with unmodeled side effects).
   virtual bool isGlobalMemoryObject(const MachineInstr *MI) const;
 
+  /// Returns true if \p MI can occur within a terminator sequence. This is used
+  /// to inform how stack protector checks are inserted on function return.
+  virtual bool canOccurInTerminatorSequence(const MachineInstr &MI) const {
+    return false;
+  }
+
   /// Return true if the instruction is trivially rematerializable, meaning it
   /// has no side effects and requires no operands that aren't always available.
   /// This means the only allowed uses are constants and unallocatable physical

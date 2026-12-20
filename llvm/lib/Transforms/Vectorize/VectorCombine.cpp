@@ -134,6 +134,7 @@ private:
   bool scalarizeLoadExtract(LoadInst *LI, VectorType *VecTy, Value *Ptr);
   bool scalarizeLoadBitcast(LoadInst *LI, VectorType *VecTy, Value *Ptr);
   bool scalarizeExtExtract(Instruction &I);
+  bool foldFDivToUDiv(Instruction &I);
   bool foldConcatOfBoolMasks(Instruction &I);
   bool foldPermuteOfBinops(Instruction &I);
   bool foldShuffleOfBinops(Instruction &I);
@@ -327,10 +328,12 @@ bool VectorCombine::vectorizeLoadInsert(Instruction &I) {
   unsigned AS = Load->getPointerAddressSpace();
   InstructionCost OldCost =
       TTI.getMemoryOpCost(Instruction::Load, LoadTy, Alignment, AS, CostKind);
-  APInt DemandedElts = APInt::getOneBitSet(MinVecNumElts, 0);
-  OldCost +=
-      TTI.getScalarizationOverhead(MinVecTy, DemandedElts,
-                                   /* Insert */ true, HasExtract, CostKind);
+
+  auto *InsertEltTy = cast<FixedVectorType>(I.getType());
+  unsigned InsertEltNumEls = InsertEltTy->getNumElements();
+  APInt DemandedElts = APInt::getOneBitSet(InsertEltNumEls, 0);
+  OldCost += TTI.getScalarizationOverhead(
+      InsertEltTy, DemandedElts, /*Insert=*/true, HasExtract, CostKind);
 
   // New pattern: load VecPtr
   InstructionCost NewCost =
@@ -353,6 +356,8 @@ bool VectorCombine::vectorizeLoadInsert(Instruction &I) {
 
   // We can aggressively convert to the vector form because the backend can
   // invert this transform if it does not result in a performance win.
+  LLVM_DEBUG(dbgs() << "vectorizeLoadInsert: OldCost: " << OldCost
+                    << " vs NewCost: " << NewCost << '\n');
   if (OldCost < NewCost || !NewCost.isValid())
     return false;
 
@@ -535,6 +540,14 @@ bool VectorCombine::isExtractExtractCheap(ExtractElementInst *Ext0,
   unsigned BestInsIndex = Extract0Cost > Extract1Cost ? Ext1Index : Ext0Index;
   InstructionCost CheapExtractCost = std::min(Extract0Cost, Extract1Cost);
 
+  // The new extract reads from the result of the vector op. For compares, that
+  // is a vector of i1, which can be much more expensive to extract from.
+  InstructionCost NewExtractCost =
+      IsBinOp ? CheapExtractCost
+              : TTI.getVectorInstrCost(Instruction::ExtractElement,
+                                       CmpInst::makeCmpResultType(VecTy),
+                                       CostKind, BestInsIndex);
+
   // Extra uses of the extracts mean that we include those costs in the
   // vector total because those instructions will not be eliminated.
   InstructionCost OldCost, NewCost;
@@ -546,12 +559,12 @@ bool VectorCombine::isExtractExtractCheap(ExtractElementInst *Ext0,
     bool HasUseTax = Ext0 == Ext1 ? !Ext0->hasNUses(2)
                                   : !Ext0->hasOneUse() || !Ext1->hasOneUse();
     OldCost = CheapExtractCost + ScalarOpCost;
-    NewCost = VectorOpCost + CheapExtractCost + HasUseTax * CheapExtractCost;
+    NewCost = VectorOpCost + NewExtractCost + HasUseTax * CheapExtractCost;
   } else {
     // Handle the general case. Each extract is actually a different value:
     // opcode (extelt V0, C0), (extelt V1, C1) --> extelt (opcode V0, V1), C
     OldCost = Extract0Cost + Extract1Cost + ScalarOpCost;
-    NewCost = VectorOpCost + CheapExtractCost +
+    NewCost = VectorOpCost + NewExtractCost +
               !Ext0->hasOneUse() * Extract0Cost +
               !Ext1->hasOneUse() * Extract1Cost;
   }
@@ -2510,6 +2523,90 @@ bool VectorCombine::scalarizeExtExtract(Instruction &I) {
     Value *And = Builder.CreateAnd(LShr, Mask);
     U->replaceAllUsesWith(And);
   }
+  return true;
+}
+
+/// Try to fold fptoui(fdiv(x,y)) to udiv(x,y), where x & y are either uitofp
+/// instructions or fp-constants that exactly represent integers.
+bool VectorCombine::foldFDivToUDiv(Instruction &I) {
+  const DataLayout &DL = I.getDataLayout();
+  Value *X, *Y;
+  if (!match(&I, m_FPToUI(m_OneUse(m_FDiv(m_Value(X), m_Value(Y))))))
+    return false;
+
+  Type *IntTy = I.getType();
+
+  auto MatchConstOrInst = [&](Value *V) -> Value * {
+    Value *Src;
+    // Match uitofp with the same integer type as the fptoui result.
+    // Exact representability is checked separately below.
+    if (match(V, m_OneUse(m_UIToFP(m_SpecificType(IntTy, Src))))) {
+      if (Src->getType() != IntTy)
+        return nullptr;
+      return Src;
+    }
+    // match FP constants that survive FP->integer->FP casts.
+    Constant *C;
+    if (match(V, m_Constant(C))) {
+      Constant *IntC =
+          ConstantFoldCastOperand(Instruction::FPToUI, C, IntTy, DL);
+      if (!IntC)
+        return nullptr;
+      Constant *FloatC =
+          ConstantFoldCastOperand(Instruction::UIToFP, IntC, C->getType(), DL);
+      if (C != FloatC)
+        return nullptr;
+      return IntC;
+    }
+    return nullptr;
+  };
+
+  Value *SrcX = MatchConstOrInst(X);
+  if (!SrcX)
+    return false;
+  Value *SrcY = MatchConstOrInst(Y);
+  if (!SrcY)
+    return false;
+
+  SimplifyQuery S = SQ.getWithInstruction(&I);
+
+  TTI::OperandValueInfo OpSrcX = TTI::getOperandInfo(SrcX);
+  TTI::OperandValueInfo OpSrcY = TTI::getOperandInfo(SrcY);
+
+  Type *FloatTy = X->getType();
+  unsigned Precision =
+      APFloat::semanticsPrecision(FloatTy->getScalarType()->getFltSemantics());
+  // Use known bits so values narrower than their integer type can be accepted.
+  if (computeKnownBits(SrcX, S).countMaxActiveBits() > Precision ||
+      computeKnownBits(SrcY, S).countMaxActiveBits() > Precision)
+    return false;
+
+  // Integer division by zero is UB. We must prove the divisor
+  // is known non-zero to safely transform fdiv into udiv.
+  if (!isKnownNonZero(SrcY, S))
+    return false;
+
+  InstructionCost OldCost =
+      TTI.getInstructionCost(&I, CostKind) +
+      TTI.getArithmeticInstrCost(Instruction::FDiv, FloatTy, CostKind);
+  // Add cost if the src is an uitofp instruction.
+  if (auto *InstX = dyn_cast<Instruction>(X))
+    OldCost += TTI.getInstructionCost(InstX, CostKind);
+  if (auto *InstY = dyn_cast<Instruction>(Y))
+    OldCost += TTI.getInstructionCost(InstY, CostKind);
+  // NewCost = udiv
+  InstructionCost NewCost = TTI.getArithmeticInstrCost(
+      Instruction::UDiv, IntTy, CostKind, OpSrcX, OpSrcY, {SrcX, SrcY});
+
+  LLVM_DEBUG(dbgs() << "Found division of vector float to unsigned integer: "
+                    << I << "\n  OldCost: " << OldCost
+                    << " vs NewCost: " << NewCost << "\n");
+
+  if (NewCost > OldCost)
+    return false;
+
+  Value *NewInst = Builder.CreateUDiv(SrcX, SrcY);
+  replaceValue(I, *NewInst);
   return true;
 }
 
@@ -7338,6 +7435,9 @@ bool VectorCombine::run() {
         return true;
     if (Opcode == Instruction::BitCast)
       if (foldBitOrderReverseAndSwap(I))
+        return true;
+    if (Opcode == Instruction::FPToUI)
+      if (foldFDivToUDiv(I))
         return true;
 
     // Otherwise, try folds that improve codegen but may interfere with

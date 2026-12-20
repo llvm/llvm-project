@@ -24,6 +24,7 @@
 #include "llvm/ADT/ImmutableMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/Allocator.h"
+#include <functional>
 #include <optional>
 #include <utility>
 
@@ -41,9 +42,10 @@ class CallEvent;
 class CallEventManager;
 
 using ConstraintManagerCreator =
-    std::unique_ptr<ConstraintManager> (*)(ProgramStateManager &, ExprEngine *);
+    std::function<std::unique_ptr<ConstraintManager>(ProgramStateManager &,
+                                                     ExprEngine *)>;
 using StoreManagerCreator =
-    std::unique_ptr<StoreManager> (*)(ProgramStateManager &);
+    std::function<std::unique_ptr<StoreManager>(ProgramStateManager &)>;
 
 //===----------------------------------------------------------------------===//
 // ProgramStateTrait - Traits used by the Generic Data Map of a ProgramState.
@@ -318,9 +320,6 @@ public:
   /// be triggered by this event.
   ///
   /// \param Regions the set of regions to be invalidated.
-  /// \param Elem The CFG Element that caused the invalidation.
-  /// \param BlockCount The number of times the current basic block has been
-  ///        visited.
   /// \param CausesPointerEscape the flag is set to true when the invalidation
   ///        entails escape of a symbol (representing a pointer). For example,
   ///        due to it being passed as an argument in a call.
@@ -329,15 +328,14 @@ public:
   ///        the call and should be considered directly invalidated.
   /// \param ITraits information about special handling for particular regions
   ///        or symbols.
-  [[nodiscard]] ProgramStateRef invalidateRegions(
-      ArrayRef<const MemRegion *> Regions, ConstCFGElementRef Elem,
-      unsigned BlockCount, const StackFrame *SF, bool CausesPointerEscape,
-      InvalidatedSymbols *IS = nullptr, const CallEvent *Call = nullptr,
-      RegionAndSymbolInvalidationTraits *ITraits = nullptr) const;
+  [[nodiscard]] ProgramStateRef
+  invalidateRegions(ArrayRef<const MemRegion *> Regions, const StackFrame *SF,
+                    bool CausesPointerEscape, InvalidatedSymbols *IS = nullptr,
+                    const CallEvent *Call = nullptr,
+                    RegionAndSymbolInvalidationTraits *ITraits = nullptr) const;
 
   [[nodiscard]] ProgramStateRef
-  invalidateRegions(ArrayRef<SVal> Values, ConstCFGElementRef Elem,
-                    unsigned BlockCount, const StackFrame *SF,
+  invalidateRegions(ArrayRef<SVal> Values, const StackFrame *SF,
                     bool CausesPointerEscape, InvalidatedSymbols *IS = nullptr,
                     const CallEvent *Call = nullptr,
                     RegionAndSymbolInvalidationTraits *ITraits = nullptr) const;

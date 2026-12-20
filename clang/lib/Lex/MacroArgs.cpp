@@ -142,8 +142,7 @@ bool MacroArgs::invokedWithVariadicArgument(const MacroInfo *const MI,
 
 /// ArgNeedsPreexpansion - If we can prove that the argument won't be affected
 /// by pre-expansion, return false.  Otherwise, conservatively return true.
-bool MacroArgs::ArgNeedsPreexpansion(const Token *ArgTok,
-                                     Preprocessor &PP) const {
+bool MacroArgs::ArgNeedsPreexpansion(const Token *ArgTok) {
   // If there are no identifiers in the argument list, or if the identifiers are
   // known to not be macros, pre-expansion won't modify it.
   for (; ArgTok->isNot(tok::eof); ++ArgTok)
@@ -180,8 +179,8 @@ const std::vector<Token> &MacroArgs::getPreExpArgument(unsigned Arg,
   // this, we set up a fake TokenLexer to lex from the unexpanded argument
   // list.  With this installed, we lex expanded tokens until we hit the EOF
   // token at the end of the unexp list.
-  PP.EnterTokenStream(AT, NumToks, false /*disable expand*/,
-                      false /*owns tokens*/, false /*is reinject*/);
+  PP.EnterTokenStream(ArrayRef(AT, NumToks),
+                      TokenStreamMode::AllowMacroExpansion);
 
   // Lex all of the macro-expanded tokens into Result.
   do {
