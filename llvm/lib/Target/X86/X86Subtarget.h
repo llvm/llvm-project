@@ -19,6 +19,7 @@
 #include "X86SelectionDAGInfo.h"
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
 #include "llvm/IR/CallingConv.h"
+#include "llvm/MC/MCSubtargetInfo.h"
 #include "llvm/TargetParser/Triple.h"
 #include <bitset>
 #include <climits>
@@ -454,7 +455,11 @@ public:
     return TargetSubtargetInfo::ANTIDEP_CRITICAL;
   }
 
-  unsigned getCacheLineSize() const override { return is64Bit() ? 64 : 0; }
+  unsigned getCacheLineSize() const override {
+    if (is64Bit())
+      return 64;
+    return MCSubtargetInfo::getCacheLineSize();
+  }
 };
 
 } // end namespace llvm
