@@ -710,7 +710,7 @@ int main(int argc, char **argv, char * const *envp) {
       if (ExitF->getFunctionType() == Exit.getFunctionType()) {
         std::vector<GenericValue> Args;
         GenericValue ResultGV;
-        ResultGV.IntVal = APInt(32, Result);
+        ResultGV.IntVal = APInt(32, static_cast<uint32_t>(Result));
         Args.push_back(ResultGV);
         EE->runFunction(ExitF, Args);
         WithColor::error(errs(), argv[0])
