@@ -1077,6 +1077,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 ### Bug Fixes in This Version
 
+- Fixed an assertion failure when parsing an `asm` label followed by a
+  parenthesized expression list in C. (#GH122120)
 - Fixed a bug in C++11 and later where token pasting (`##`) producing a
   character or string literal with a reserved `ud-suffix` (not starting with
   `_`) was rejected as an invalid preprocessing token. (#GH132535)

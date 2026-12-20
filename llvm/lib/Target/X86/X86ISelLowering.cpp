@@ -7613,7 +7613,8 @@ static SDValue LowerBuildVectorv16i8(SDValue Op, const SDLoc &DL,
       if (I != 0)
         Elt = DAG.getNode(ISD::SHL, DL, MVT::i32, Elt,
                           DAG.getConstant(I * 8, DL, MVT::i8));
-      V = V ? DAG.getNode(ISD::OR, DL, MVT::i32, V, Elt) : Elt;
+      V = V ? DAG.getNode(ISD::OR, DL, MVT::i32, V, Elt, SDNodeFlags::Disjoint)
+            : Elt;
     }
     assert(V && "Failed to fold v16i8 vector to zero");
     V = DAG.getNode(ISD::SCALAR_TO_VECTOR, DL, MVT::v4i32, V);
@@ -7646,7 +7647,8 @@ static SDValue LowerBuildVectorv16i8(SDValue Op, const SDLoc &DL,
       NextElt = DAG.getNode(ISD::SHL, DL, MVT::i32, NextElt,
                             DAG.getConstant(8, DL, MVT::i8));
       if (ThisIsNonZero)
-        Elt = DAG.getNode(ISD::OR, DL, MVT::i32, NextElt, Elt);
+        Elt = DAG.getNode(ISD::OR, DL, MVT::i32, NextElt, Elt,
+                          SDNodeFlags::Disjoint);
       else
         Elt = NextElt;
     }
@@ -47473,6 +47475,7 @@ bool X86TargetLowering::canCreateUndefOrPoisonForTargetNode(
   case X86ISD::VPERM2X128:
   case X86ISD::VPERMILPV:
   case X86ISD::VPERMILPI:
+  case X86ISD::VPPERM:
   case X86ISD::VPERMI:
   case X86ISD::VPERMV:
   case X86ISD::VPERMV3:
@@ -57734,7 +57737,8 @@ static SDValue combineTruncate(SDNode *N, SelectionDAG &DAG,
 }
 
 static SDValue combineVTRUNC(SDNode *N, SelectionDAG &DAG,
-                             TargetLowering::DAGCombinerInfo &DCI) {
+                             TargetLowering::DAGCombinerInfo &DCI,
+                             const X86Subtarget &Subtarget) {
   EVT VT = N->getValueType(0);
   SDValue In = N->getOperand(0);
   SDLoc DL(N);
@@ -57745,8 +57749,13 @@ static SDValue combineVTRUNC(SDNode *N, SelectionDAG &DAG,
     return DAG.getNode(X86ISD::VTRUNCUS, DL, VT, USatVal);
 
   const TargetLowering &TLI = DAG.getTargetLoweringInfo();
+
+  SDValue Op(N, 0);
+  if (SDValue Res = combineX86ShufflesRecursively(Op, DAG, Subtarget))
+    return Res;
+
   APInt DemandedMask(APInt::getAllOnes(VT.getScalarSizeInBits()));
-  if (TLI.SimplifyDemandedBits(SDValue(N, 0), DemandedMask, DCI))
+  if (TLI.SimplifyDemandedBits(Op, DemandedMask, DCI))
     return SDValue(N, 0);
 
   return SDValue();
@@ -65188,7 +65197,7 @@ SDValue X86TargetLowering::PerformDAGCombine(SDNode *N,
   case ISD::VECREDUCE_XOR:  return combineVECREDUCE_LOGIC(N, DAG, Subtarget);
   case ISD::VECREDUCE_MUL:  return combineVECREDUCE_MUL(N, DAG, Subtarget);
   case ISD::TRUNCATE:       return combineTruncate(N, DAG, Subtarget);
-  case X86ISD::VTRUNC:      return combineVTRUNC(N, DAG, DCI);
+  case X86ISD::VTRUNC:      return combineVTRUNC(N, DAG, DCI, Subtarget);
   case X86ISD::VTRUNCS:
   case X86ISD::VTRUNCUS:    return combineVTRUNCSAT(N, DAG, DCI, Subtarget);
   case X86ISD::ANDNP:       return combineAndnp(N, DAG, DCI, Subtarget);
