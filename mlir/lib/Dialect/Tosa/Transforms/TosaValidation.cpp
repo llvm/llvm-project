@@ -1655,6 +1655,31 @@ LogicalResult checkErrorIfAvgPool2d(Operation *op) {
   return success();
 }
 
+template <typename ConvOp>
+static LogicalResult checkErrorIfConvOp(ConvOp convOp) {
+  if (FailureOr<int64_t> maybeIZp = convOp.getInputZeroPoint();
+      succeeded(maybeIZp) && convOp.verifyInputZeroPoint(*maybeIZp).failed())
+    return failure();
+
+  if (FailureOr<int64_t> maybeWZp = convOp.getWeightZeroPoint();
+      succeeded(maybeWZp) && convOp.verifyWeightZeroPoint(*maybeWZp).failed())
+    return failure();
+
+  return success();
+}
+
+LogicalResult checkErrorIfConv(Operation *op) {
+  if (auto conv2d = dyn_cast<tosa::Conv2DOp>(op))
+    return checkErrorIfConvOp(conv2d);
+  if (auto conv3d = dyn_cast<tosa::Conv3DOp>(op))
+    return checkErrorIfConvOp(conv3d);
+  if (auto depthwise = dyn_cast<tosa::DepthwiseConv2DOp>(op))
+    return checkErrorIfConvOp(depthwise);
+  if (auto transpose = dyn_cast<tosa::TransposeConv2DOp>(op))
+    return checkErrorIfConvOp(transpose);
+  return success();
+}
+
 LogicalResult TosaValidation::applyErrorIfCheck(Operation *op) {
   if (failed(checkErrorIfResize(op, strictOpSpecAlignment)) ||
       failed(checkErrorIfMul(op)) || failed(checkErrorIfTable(op)) ||
@@ -1662,7 +1687,7 @@ LogicalResult TosaValidation::applyErrorIfCheck(Operation *op) {
       failed(checkErrorIfTile(op)) || failed(checkErrorIfReshape(op)) ||
       failed(checkErrorIfSlice(op)) || failed(checkErrorIfCondIf(op)) ||
       failed(checkErrorIfWhileLoop(op)) || failed(checkErrorIfScatter(op)) ||
-      failed(checkErrorIfAvgPool2d(op)))
+      failed(checkErrorIfAvgPool2d(op)) || failed(checkErrorIfConv(op)))
     return failure();
   return success();
 }
