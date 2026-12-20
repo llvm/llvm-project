@@ -1554,11 +1554,11 @@ exit:
 }
 
 ; Make sure we reinfer the flags on %step after folding the freeze.
-define void @fold_phi_drop_flags_reinfer(i32 %init, i32 noundef range(i32 0, 256) %x, i1 %c) "instcombine-no-verify-fixpoint" {
+define void @fold_phi_drop_flags_reinfer(i32 %init, i32 noundef range(i32 0, 256) %x, i1 %c) {
 ; CHECK-LABEL: define void @fold_phi_drop_flags_reinfer(
-; CHECK-SAME: i32 [[INIT:%.*]], i32 noundef range(i32 0, 256) [[X:%.*]], i1 [[C:%.*]]) #[[ATTR0:[0-9]+]] {
+; CHECK-SAME: i32 [[INIT:%.*]], i32 noundef range(i32 0, 256) [[X:%.*]], i1 [[C:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[STEP:%.*]] = shl i32 [[X]], 2
+; CHECK-NEXT:    [[STEP:%.*]] = shl nuw nsw i32 [[X]], 2
 ; CHECK-NEXT:    [[INIT_FR:%.*]] = freeze i32 [[INIT]]
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
@@ -1861,7 +1861,7 @@ bb.3:                                              ; preds = %bb.2, %bb.1
 ; https://github.com/llvm/llvm-project/pull/171435
 define i32 @pr171435_2(ptr noundef %arg, i32 noundef %arg1) "instcombine-no-verify-fixpoint" {
 ; CHECK-LABEL: define i32 @pr171435_2(
-; CHECK-SAME: ptr noundef [[ARG:%.*]], i32 noundef [[ARG1:%.*]]) #[[ATTR0]] {
+; CHECK-SAME: ptr noundef [[ARG:%.*]], i32 noundef [[ARG1:%.*]]) #[[ATTR1:[0-9]+]] {
 ; CHECK-NEXT:  [[BB_1:.*]]:
 ; CHECK-NEXT:    [[CALL:%.*]] = call ptr @get_ptr()
 ; CHECK-NEXT:    br label %[[BB_2:.*]]

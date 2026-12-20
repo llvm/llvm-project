@@ -5390,8 +5390,10 @@ Instruction *InstCombinerImpl::foldFreezeIntoRecurrence(FreezeInst &FI,
     append_range(Worklist, I->operands());
   }
 
-  for (Instruction *I : DropFlags)
+  for (Instruction *I : DropFlags) {
     I->dropPoisonGeneratingAnnotations();
+    addToWorklist(I);
+  }
 
   if (StartNeedsFreeze) {
     Builder.SetInsertPoint(StartBB->getTerminator());
