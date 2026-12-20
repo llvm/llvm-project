@@ -9564,6 +9564,15 @@ public:
   /// Safe and unsafe functions alike are checked.
   void CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body);
 
+  /// Safe C++: default-initialization at \p Loc by \p Ctor (not preceded by
+  /// zero-initialization) must not leave a member without a value. A
+  /// non-trivial defaulted default constructor initializes only the members
+  /// with a default member initializer or a class type that initializes
+  /// itself. (An object default-initialized by a trivial constructor is
+  /// tracked member by member by the initialization analysis instead.)
+  void CheckSafeCxxDefaultInitialization(SourceLocation Loc,
+                                         CXXConstructorDecl *Ctor);
+
   /// Safe C++: the number of errors reported by initialization analysis and
   /// borrow checking. Checking stops after other uncompilable errors, but
   /// not after these.

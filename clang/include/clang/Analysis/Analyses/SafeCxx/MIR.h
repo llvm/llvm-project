@@ -159,6 +159,9 @@ struct Operand {
   Place P;
   /// For constants, the expression to print.
   const Expr *Value = nullptr;
+  /// For a move written in the source ('rel x'), that expression; diagnostics
+  /// about a later use of the place point at it.
+  const Expr *Origin = nullptr;
 
   static Operand copy(Place P) { return {Copy, std::move(P), nullptr}; }
   static Operand move(Place P) { return {Move, std::move(P), nullptr}; }
@@ -271,6 +274,8 @@ public:
   std::vector<BasicBlock> Blocks;
   BlockId Entry = 0;
   unsigned NumRegions = 0;
+  /// The 'this' parameter of an implicit-object member function.
+  std::optional<LocalId> This;
 
   RegionId newRegion() { return NumRegions++; }
 

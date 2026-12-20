@@ -1033,6 +1033,74 @@ getOutlivesConstraintFixIt(Sema &S, const FunctionDecl *FD,
   return std::nullopt;
 }
 
+static const NamedDecl *
+memberLeftUninitialized(const ASTContext &Ctx, const CXXRecordDecl *RD,
+                        llvm::SmallPtrSetImpl<const CXXRecordDecl *> &Seen);
+
+/// Whether default-initializing an object of type \p T leaves some part of
+/// it without a value.
+static bool
+leavesUninitialized(const ASTContext &Ctx, QualType T,
+                    llvm::SmallPtrSetImpl<const CXXRecordDecl *> &Seen) {
+  T = Ctx.getBaseElementType(T);
+  if (T->isReferenceType())
+    return false;
+  const CXXRecordDecl *RD = T->getAsCXXRecordDecl();
+  if (!RD)
+    return true;
+  RD = RD->getDefinition();
+  // Unions hold no value until a member is written, as Rust's MaybeUninit;
+  // a user-provided default constructor is checked where it is defined.
+  if (!RD || RD->isUnion() || RD->isEmpty() ||
+      RD->hasUserProvidedDefaultConstructor())
+    return false;
+  return memberLeftUninitialized(Ctx, RD, Seen) != nullptr;
+}
+
+/// The first base class or member that \p RD's defaulted default
+/// constructor leaves without a value, or null.
+static const NamedDecl *
+memberLeftUninitialized(const ASTContext &Ctx, const CXXRecordDecl *RD,
+                        llvm::SmallPtrSetImpl<const CXXRecordDecl *> &Seen) {
+  if (!Seen.insert(RD).second)
+    return nullptr;
+  for (const CXXBaseSpecifier &BS : RD->bases())
+    if (leavesUninitialized(Ctx, BS.getType(), Seen))
+      return BS.getType()->getAsCXXRecordDecl();
+  for (const FieldDecl *F : RD->fields()) {
+    if (F->hasInClassInitializer() || F->isUnnamedBitField() ||
+        F->isSafeCxxPhantomData())
+      continue;
+    if (leavesUninitialized(Ctx, F->getType(), Seen))
+      return F;
+  }
+  return nullptr;
+}
+
+void Sema::CheckSafeCxxDefaultInitialization(SourceLocation Loc,
+                                             CXXConstructorDecl *Ctor) {
+  if (!Ctor->isDefaultConstructor() || Ctor->isUserProvided() ||
+      Ctor->isTrivial() || Ctor->isDeleted() || Loc.isInvalid() ||
+      !PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety, Loc))
+    return;
+  // Inside the definition of a defaulted constructor, whether the object was
+  // zero-initialized first is known only where that constructor is called,
+  // which checks its members, these included.
+  if (const auto *Cur = dyn_cast_or_null<CXXConstructorDecl>(
+          getCurFunctionDecl(/*AllowLambda=*/false));
+      Cur && !Cur->isUserProvided())
+    return;
+  const CXXRecordDecl *RD = Ctor->getParent();
+  llvm::SmallPtrSet<const CXXRecordDecl *, 4> Seen;
+  const NamedDecl *M = memberLeftUninitialized(Context, RD, Seen);
+  if (!M)
+    return;
+  Diag(Loc, diag::err_safecxx_default_init_uninitialized)
+      << RD << isa<CXXRecordDecl>(M) << M;
+  Diag(M->getLocation(), diag::note_safecxx_member_declared)
+      << isa<CXXRecordDecl>(M) << M;
+}
+
 void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
   // As in rustc, code with errors isn't checked: the body may hold
   // unresolved expressions, and types it uses may have failed to
@@ -1064,6 +1132,41 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
   safecxx::mir::checkInitialization(
       *MIR, [&](const safecxx::mir::UninitializedUse &U) {
         ++NumSafeCxxCheckErrors;
+        auto NoteMoves = [&] {
+          for (const auto &M : U.Moves)
+            Diag(M.Loc, diag::note_safecxx_moved_here)
+                << U.Decl->getName() << M.Dropped;
+        };
+        if (U.S == safecxx::mir::UninitializedUse::ThisBeforeInit) {
+          Diag(U.Loc, diag::err_safecxx_this_before_init);
+          for (const auto &M : U.Members)
+            Diag(M.D->getLocation(), diag::note_safecxx_member_not_initialized)
+                << isa<CXXRecordDecl>(M.D) << M.D
+                << static_cast<unsigned>(M.K);
+          return;
+        }
+        if (U.S == safecxx::mir::UninitializedUse::ConstructorEnd) {
+          Diag(U.Loc, diag::err_safecxx_ctor_member_uninitialized)
+              << static_cast<unsigned>(U.K) << isa<CXXRecordDecl>(U.Decl)
+              << U.Decl;
+          Diag(U.Decl->getLocation(), diag::note_safecxx_member_declared)
+              << isa<CXXRecordDecl>(U.Decl) << U.Decl;
+          NoteMoves();
+          return;
+        }
+        if (U.OnlyMoved) {
+          bool AnyRel = llvm::any_of(U.Moves, [](const auto &M) {
+            return !M.Dropped;
+          });
+          bool AnyDrp = llvm::any_of(U.Moves, [](const auto &M) {
+            return M.Dropped;
+          });
+          Diag(U.Loc, diag::err_safecxx_use_after_move)
+              << U.Name << U.Type << static_cast<unsigned>(U.K)
+              << (AnyRel && AnyDrp ? 2u : AnyDrp ? 1u : 0u);
+          NoteMoves();
+          return;
+        }
         Diag(U.Loc, diag::err_safecxx_uninitialized_use)
             << static_cast<unsigned>(U.K) << U.Name << U.Type;
         FixItHint InitFix;
@@ -1079,6 +1182,7 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
         }
         Diag(U.Decl->getLocation(), diag::note_safecxx_uninitialized_declared)
             << U.Decl->getName() << !InitFix.isNull() << InitFix;
+        NoteMoves();
       });
 
   safecxx::mir::RegionInference Regions(Context, *MIR);

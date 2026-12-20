@@ -17134,10 +17134,17 @@ ExprResult Sema::BuildCallToMemberFunction(Scope *S, Expr *MemExprE,
     MemExpr = cast<MemberExpr>(MemExprE->IgnoreParens());
   }
 
-  // Safe C++: a non-const member function needs its object in the mutable
-  // context, except an assignment or increment operator.
-  if (Method->isImplicitObjectMemberFunction() && !Method->isConst() &&
-      !isa<CXXConstructorDecl, CXXDestructorDecl>(Method) &&
+  // Safe C++: a non-const member function, or one taking 'self^', needs its
+  // object in the mutable context, except an assignment or increment
+  // operator.
+  bool MutatesObject = false;
+  if (Method->isImplicitObjectMemberFunction())
+    MutatesObject = !Method->isConst();
+  else if (Method->isExplicitObjectMemberFunction())
+    if (const auto *BT =
+            Method->getParamDecl(0)->getType()->getAs<BorrowType>())
+      MutatesObject = !BT->isShared();
+  if (MutatesObject && !isa<CXXConstructorDecl, CXXDestructorDecl>(Method) &&
       !isSafeCxxMutatingOperator(Method->getOverloadedOperator()) &&
       isSafeCxxMutableObjectRestricted(
           MemExpr->isImplicitAccess() ? nullptr : MemExpr->getBase(),

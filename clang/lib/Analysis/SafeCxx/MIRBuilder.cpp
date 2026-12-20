@@ -1198,10 +1198,12 @@ Value Builder::lowerUnary(const UnaryOperator *UO) {
   }
   case UO_Extension:
     return lower(Sub);
-  case UO_Rel:
+  case UO_Rel: {
     // Relocation moves the place out, leaving it uninitialized.
-    return finishPrvalue(
-        UO, useOf(Operand::move(toPlace(lower(Sub), Sub)), UO));
+    Operand Moved = Operand::move(toPlace(lower(Sub), Sub));
+    Moved.Origin = UO;
+    return finishPrvalue(UO, useOf(std::move(Moved), UO));
+  }
   case UO_Drp:
     // Its destructor runs now; the place is uninitialized afterwards.
     emitPlaceStatement(Statement::Drop, toPlace(lower(Sub), Sub),
@@ -1590,9 +1592,11 @@ void Builder::lowerElement(const CFGElement &Elt) {
     const CXXBindTemporaryExpr *BTE =
         Elt.castAs<CFGTemporaryDtor>().getBindTemporaryExpr();
     // A temporary lowered into a variable (the increment of a loop over a
-    // std2 iterator) lives on as that variable.
+    // std2 iterator) lives on as that variable, and one lowered into a
+    // member by a member initializer lives on as part of the object.
     if (auto It = Targets.find(BTE);
-        It != Targets.end() && It->second.K == Target::Var)
+        It != Targets.end() &&
+        (It->second.K == Target::Var || It->second.K == Target::Member))
       return;
     Value V = lower(BTE);
     if (V.K == Value::None)
@@ -1672,6 +1676,7 @@ bool Builder::build(Stmt *BodyStmt) {
       MD && MD->isImplicitObjectMemberFunction()) {
     ThisLocal = newLocal(Local::Param, MD->getThisType(), nullptr, nullptr);
     HasThis = true;
+    B.This = ThisLocal;
   }
   for (const ParmVarDecl *P : FD->parameters())
     DeclLocals[P] = newLocal(Local::Param, P->getType(), P, nullptr);
@@ -1734,7 +1739,9 @@ bool Builder::build(Stmt *BodyStmt) {
     Terminator &T = B.Blocks[Id].Term;
     if (Blk == &Cfg->getExit()) {
       T.K = Terminator::Return;
-      T.Loc = FD->getEndLoc();
+      // The function's own end location isn't set until its body is
+      // attached, after this check.
+      T.Loc = BodyStmt->getEndLoc();
       continue;
     }
     for (const CFGBlock::AdjacentBlock &Succ : Blk->succs())

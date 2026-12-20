@@ -14,8 +14,8 @@ The implementation is experimental. See [Limitations](#limitations).
 
 ## Turning it on
 
-The feature is per file and needs C++20 or later. There is no command-line
-flag:
+The feature is per file and needs C++20 or later; below C++20,
+`#feature on safety` is a fatal error. There is no command-line flag:
 
 ```c++
 #feature on safety

@@ -4281,6 +4281,26 @@ def err_safecxx_uninitialized_use : Error<
   "partially initialized}0 object '%1' of type %2">;
 def note_safecxx_uninitialized_declared : Note<
   "'%0' declared here%select{|; initialize it in its declaration}1">;
+def err_safecxx_use_after_move : Error<
+  "cannot use '%0' of type %1 after %select{it was|it may have been|part of "
+  "it was}2 %select{relocated|dropped|relocated or dropped}3">;
+def note_safecxx_moved_here : Note<
+  "'%0' %select{relocated|dropped}1 here">;
+def err_safecxx_ctor_member_uninitialized : Error<
+  "constructor %select{does not initialize|may not initialize|does not fully "
+  "initialize}0 %select{member|base class}1 %2">;
+def err_safecxx_this_before_init : Error<
+  "cannot use 'this' before every member is initialized">;
+def note_safecxx_member_not_initialized : Note<
+  "%select{member|base class}0 %1 is %select{not initialized|not initialized "
+  "on every path|only partly initialized}2 there">;
+def err_safecxx_default_init_uninitialized : Error<
+  "default-initializing %0 leaves %select{member|base class}1 %2 without a "
+  "value; value-initialize it with '{}'">;
+def note_safecxx_member_declared : Note<
+  "%select{member|base class}0 %1 declared here; %select{give it a default "
+  "member initializer or initialize it in the constructor|initialize it in "
+  "the constructor's member initializer list}0">;
 def err_safecxx_borrow_conflict : Error<
   "cannot %select{read|write to|relocate|borrow|mutably borrow|"
   "take a mutable address of|drop}0 %select{'%2'|a temporary}1 while it is "

@@ -566,6 +566,11 @@ def err_pp_feature_expected_on_off : Error<
   "expected 'on' or 'off' after '#feature'">;
 def err_pp_feature_expected_name : Error<"expected a feature name">;
 def err_pp_unknown_feature : Error<"unknown feature %0">;
+// Fatal: std2 and the dialect's library support use concepts, consteval and
+// char8_t, so compiling below C++20 only produces errors that hide this one.
+def err_pp_feature_safety_requires_cxx20 : Error<
+  "'#feature on safety' requires C++20 or later; compile with -std=c++20 or "
+  "a later standard">, DefaultFatal;
 def warn_pp_feature_safety_blocks : Warning<
   "'^' forms a borrow where '#feature on safety' is in effect; blocks can't "
   "be used there although -fblocks is enabled">,

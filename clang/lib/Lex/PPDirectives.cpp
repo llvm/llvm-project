@@ -1888,6 +1888,12 @@ void Preprocessor::HandleFeatureDirective(Token &Tok) {
   if (!Mask)
     return;
 
+  if (Enable && (Mask & static_cast<unsigned>(SafeCxxFeature::Safety)) &&
+      !LangOpts.CPlusPlus20) {
+    Diag(Tok, diag::err_pp_feature_safety_requires_cxx20);
+    return;
+  }
+
   // Where safety is on, '^' forms a borrow, so blocks can't be written.
   if (Enable && (Mask & static_cast<unsigned>(SafeCxxFeature::Safety)) &&
       LangOpts.Blocks && LangOpts.CPlusPlus)

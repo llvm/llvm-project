@@ -17449,6 +17449,8 @@ ExprResult Sema::BuildCXXConstructExpr(
   MarkFunctionReferenced(ConstructLoc, Constructor);
   if (getLangOpts().CUDA && !CUDA().CheckCall(ConstructLoc, Constructor))
     return ExprError();
+  if (!RequiresZeroInit)
+    CheckSafeCxxDefaultInitialization(ConstructLoc, Constructor);
 
   return CheckForImmediateInvocation(
       CXXConstructExpr::Create(

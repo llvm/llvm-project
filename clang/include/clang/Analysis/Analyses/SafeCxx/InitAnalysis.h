@@ -20,6 +20,7 @@
 
 #include "clang/Analysis/Analyses/SafeCxx/MIR.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
+#include "llvm/ADT/SmallVector.h"
 #include <string>
 
 namespace clang {
@@ -36,12 +37,43 @@ struct UninitializedUse {
     PartiallyInitialized,
   };
   Kind K;
+  /// What needs the place initialized.
+  enum Site : uint8_t {
+    /// A read, borrow, move or drop of the place.
+    Use,
+    /// In a constructor, a use of 'this' itself (a member function call,
+    /// passing or capturing 'this', a borrow of '*this'): every member must
+    /// be initialized. Members lists those that aren't.
+    ThisBeforeInit,
+    /// The end of a constructor, which must have initialized every member.
+    /// Members holds the one that isn't.
+    ConstructorEnd,
+  };
+  Site S = Use;
   SourceLocation Loc;
-  /// The variable or parameter the place belongs to.
-  const ValueDecl *Decl = nullptr;
+  /// The variable or parameter the place belongs to; for a place in the
+  /// object under construction, the member or base class it is in.
+  const NamedDecl *Decl = nullptr;
+  struct Member {
+    /// A FieldDecl, or the CXXRecordDecl of a base class.
+    const NamedDecl *D;
+    Kind K;
+  };
+  llvm::SmallVector<Member, 2> Members;
   /// The place as written: the variable's name followed by member names.
   std::string Name;
   QualType Type;
+  /// A 'rel' or 'drp' of the place, or of a part of it or an object that
+  /// contains it, from which the use can be reached without the place being
+  /// initialized again.
+  struct Move {
+    SourceLocation Loc;
+    bool Dropped = false;
+  };
+  llvm::SmallVector<Move, 2> Moves;
+  /// Every path that reaches the use without a value goes through one of
+  /// Moves (none starts from a declaration without an initializer).
+  bool OnlyMoved = false;
 };
 
 /// Reports the first use of each owned place of a variable or parameter
