@@ -6,19 +6,19 @@ s_barrier_signal_isfirst -3
 // GFX13-ERR: :[[@LINE-1]]:26: error: s_barrier_signal_isfirst does not support user_cluster_barrier_id (-3)
 
 s_monitor_sleep -1
-// GFX13-ERR: :[[@LINE-1]]:17: error: sleep duration must be in range [0, 127] on this target
+// GFX13-ERR: :[[@LINE-1]]:17: error: sleep duration must be in range [0, 127]
 
 s_monitor_sleep 0x10000
-// GFX13-ERR: :[[@LINE-1]]:17: error: sleep duration must be in range [0, 127] on this target
+// GFX13-ERR: :[[@LINE-1]]:17: error: invalid operand for instruction
 
 s_monitor_sleep 0x7fff
-// GFX13-ERR: :[[@LINE-1]]:17: error: sleep duration must be in range [0, 127] on this target
+// GFX13-ERR: :[[@LINE-1]]:17: error: sleep duration must be in range [0, 127]
 
 s_monitor_sleep 0x80
-// GFX13-ERR: :[[@LINE-1]]:17: error: sleep duration must be in range [0, 127] on this target
+// GFX13-ERR: :[[@LINE-1]]:17: error: sleep duration must be in range [0, 127]
 
 s_monitor_sleep 0x8080
-// GFX13-ERR: :[[@LINE-1]]:17: error: sleep duration must be in range [0, 127] on this target
+// GFX13-ERR: :[[@LINE-1]]:17: error: sleep duration must be in range [0, 127]
 
 s_monitor_sleep 0xc8
-// GFX13-ERR: :[[@LINE-1]]:17: error: sleep duration must be in range [0, 127] on this target
+// GFX13-ERR: :[[@LINE-1]]:17: error: sleep duration must be in range [0, 127]

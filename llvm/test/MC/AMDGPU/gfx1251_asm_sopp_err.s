@@ -3,29 +3,31 @@
 // RUN: not llvm-mc -triple=amdgpu12.5 -filetype=null %s 2>&1 | FileCheck --check-prefixes=ERR,GFX125-ERR --implicit-check-not=error: -strict-whitespace %s
 
 s_monitor_sleep -1
-// ERR: :[[@LINE-1]]:17: error: sleep duration must be in range [0, 127] on this target
+// ERR: :[[@LINE-1]]:17: error: sleep duration must be in range [0, 127]
 
 s_monitor_sleep 0x10000
-// ERR: :[[@LINE-1]]:17: error: sleep duration must be in range [0, 127] on this target
+// ERR: :[[@LINE-1]]:17: error: invalid operand for instruction
 
 s_monitor_sleep 0x100000001
-// ERR: :[[@LINE-1]]:17: error: sleep duration must be in range [0, 127] on this target
+// ERR: :[[@LINE-1]]:17: error: invalid operand for instruction
 
 s_monitor_sleep 0x7fff
-// ERR: :[[@LINE-1]]:17: error: sleep duration must be in range [0, 127] on this target
+// ERR: :[[@LINE-1]]:17: error: sleep duration must be in range [0, 127]
 
 s_monitor_sleep 0x80
-// ERR: :[[@LINE-1]]:17: error: sleep duration must be in range [0, 127] on this target
+// ERR: :[[@LINE-1]]:17: error: sleep duration must be in range [0, 127]
 
 s_monitor_sleep 0x8080
-// ERR: :[[@LINE-1]]:17: error: sleep duration must be in range [0, 127] on this target
+// ERR: :[[@LINE-1]]:17: error: sleep duration must be in range [0, 127]
 
 s_monitor_sleep 0xc8
-// ERR: :[[@LINE-1]]:17: error: sleep duration must be in range [0, 127] on this target
+// ERR: :[[@LINE-1]]:17: error: sleep duration must be in range [0, 127]
 
 s_monitor_sleep 0xffff8080
-// ERR: :[[@LINE-1]]:17: error: sleep duration must be in range [0, 127] on this target
+// ERR: :[[@LINE-1]]:17: error: invalid operand for instruction
 
 s_setkill 0
 // GFX125-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx12-5-generic): s_setkill
 // GFX1251-ERR: :[[@LINE-2]]:1: error: instruction not supported on this GPU (gfx1251): s_setkill
+s_monitor_sleep 0xffff8000
+// ERR: :[[@LINE-1]]:17: error: invalid operand for instruction

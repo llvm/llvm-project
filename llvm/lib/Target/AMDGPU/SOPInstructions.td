@@ -1811,7 +1811,7 @@ def S_SET_GPR_IDX_OFF : SOPP_Pseudo<"s_set_gpr_idx_off", (ins) > {
 }
 }
 
-def S_MONITOR_SLEEP : SOPP_Pseudo <"s_monitor_sleep", (ins i16imm:$simm16), "$simm16",
+def S_MONITOR_SLEEP : SOPP_Pseudo <"s_monitor_sleep", (ins s16imm:$simm16), "$simm16",
   [(int_amdgcn_s_monitor_sleep timm:$simm16)]> {
   let SubtargetPredicate = isGFX1250Plus;
 }

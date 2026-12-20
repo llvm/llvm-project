@@ -5533,19 +5533,15 @@ bool AMDGPUAsmParser::validateMonitorSleep(const MCInst &Inst,
 
   int ImmIdx = AMDGPU::getNamedOperandIdx(Opc, AMDGPU::OpName::simm16);
   int64_t Sleep = Inst.getOperand(ImmIdx).getImm();
-  // Accept the sign-extended spelling emitted for negative i16 operands.
-  if (isUInt<32>(Sleep))
-    Sleep = SignExtend64<32>(Sleep);
-
-  if (getSTI().hasFeature(AMDGPU::FeatureNoSleepForever) && (Sleep & 0x8000)) {
+  if ((Sleep & 0x7fff) > 127) {
     Error(getOperandLoc(Operands, ImmIdx),
-          "sleep forever is unsupported on the target");
+          "sleep duration must be in range [0, 127]");
     return false;
   }
 
-  if (Sleep < INT16_MIN || Sleep > UINT16_MAX || (Sleep & 0x7fff) > 127) {
+  if ((Sleep & 0x8000) && getSTI().hasFeature(AMDGPU::FeatureNoSleepForever)) {
     Error(getOperandLoc(Operands, ImmIdx),
-          "sleep duration must be in range [0, 127] on this target");
+          "sleep forever is not supported on this target");
     return false;
   }
 

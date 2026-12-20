@@ -163,18 +163,24 @@ bool SemaAMDGPU::CheckAMDGCNBuiltinFunctionCall(const TargetInfo &TI,
     if (SemaRef.BuiltinConstantArg(TheCall, 0, Sleep))
       return true;
 
-    // Bit 15 reaches Sema as the sign bit of the builtin's short argument.
-    bool NoSleepForever = Builtin::evaluateRequiredTargetFeatures(
-        "no-sleep-forever", CallerFeatureMap);
-    if (NoSleepForever && Sleep.isNegative()) {
+    bool SleepForever = Sleep[15];
+    unsigned Low = SleepForever ? 0x8000 : 0;
+    if (Sleep.getZExtValue() > Low + 127 &&
+        !SemaRef.isConstantEvaluatedContext())
+      return SemaRef.Diag(TheCall->getBeginLoc(),
+                          diag::err_argument_invalid_range)
+             << llvm::toString(Sleep, 10) << Low << (Low + 127)
+             << ArgExpr->getSourceRange();
+
+    if (SleepForever && Builtin::evaluateRequiredTargetFeatures(
+                            "no-sleep-forever", CallerFeatureMap)) {
       SemaRef.targetDiag(ArgExpr->getExprLoc(),
                          diag::err_amdgcn_sleep_forever_unsupported)
           << ArgExpr->getSourceRange();
       return true;
     }
 
-    int Low = Sleep.isNegative() ? INT16_MIN : 0;
-    return SemaRef.BuiltinConstantArgRange(TheCall, 0, Low, Low + 127);
+    return false;
   }
   case AMDGPU::BI__builtin_amdgcn_flat_prefetch:
   case AMDGPU::BI__builtin_amdgcn_global_prefetch: {

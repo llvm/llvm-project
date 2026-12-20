@@ -9,13 +9,7 @@ s_monitor_sleep 0x807f
 // GFX1251: s_monitor_sleep 0x807f                  ; encoding: [0x7f,0x80,0x84,0xbf]
 
 s_monitor_sleep -32768
-// GFX1251: s_monitor_sleep 0xffff8000              ; encoding: [0x00,0x80,0x84,0xbf]
+// GFX1251: s_monitor_sleep 0x8000                  ; encoding: [0x00,0x80,0x84,0xbf]
 
 s_monitor_sleep -32641
-// GFX1251: s_monitor_sleep 0xffff807f              ; encoding: [0x7f,0x80,0x84,0xbf]
-
-s_monitor_sleep 0xffff8000
-// GFX1251: s_monitor_sleep 0xffff8000              ; encoding: [0x00,0x80,0x84,0xbf]
-
-s_monitor_sleep 0xffff807f
-// GFX1251: s_monitor_sleep 0xffff807f              ; encoding: [0x7f,0x80,0x84,0xbf]
+// GFX1251: s_monitor_sleep 0x807f                  ; encoding: [0x7f,0x80,0x84,0xbf]
