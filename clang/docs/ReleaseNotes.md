@@ -1077,6 +1077,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 ### Bug Fixes in This Version
 
+- Clang no longer treats `\n\r` as a single newline in line splicing, block
+  comment endings, stringification, or dependency scanning, and now normalizes
+  standalone `\r` in raw string literals to `\n`, per CWG2639. (#GH101513)
 - Fixed a bug in C++11 and later where token pasting (`##`) producing a
   character or string literal with a reserved `ud-suffix` (not starting with
   `_`) was rejected as an invalid preprocessing token. (#GH132535)

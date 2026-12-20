@@ -483,9 +483,8 @@ bool Preprocessor::SetCodeCompletionPoint(FileEntryRef File,
       if (*Position != '\r' && *Position != '\n')
         continue;
 
-      // Eat \r\n or \n\r as a single line.
-      if ((Position[1] == '\r' || Position[1] == '\n') &&
-          Position[0] != Position[1])
+      // Eat \r\n as a single line.
+      if (Position[0] == '\r' && Position[1] == '\n')
         ++Position;
       ++Position;
       break;

@@ -305,19 +305,6 @@ TEST(MinimizeSourceToDependencyDirectivesTest,
   EXPECT_STREQ("#define MACRO(a,b) call((a), (b))\n", Out.data());
 }
 
-TEST(MinimizeSourceToDependencyDirectivesTest,
-     DefineMultilineArgsNewlineCarriageReturn) {
-  SmallVector<char, 128> Out;
-
-  ASSERT_FALSE(
-      minimizeSourceToDependencyDirectives("#define MACRO(a,       \\\n\r"
-                                           "              b)       \\\n\r"
-                                           "        call((a),      \\\n\r"
-                                           "             (b))",
-                                           Out));
-  EXPECT_STREQ("#define MACRO(a,b) call((a), (b))\n", Out.data());
-}
-
 TEST(MinimizeSourceToDependencyDirectivesTest, DefineNumber) {
   SmallVector<char, 128> Out;
 
@@ -808,6 +795,17 @@ TEST(MinimizeSourceToDependencyDirectivesTest,
                "2+\\\t\n"
                "3\n",
                Out.data());
+}
+
+TEST(MinimizeSourceToDependencyDirectivesTest,
+     LineCommentWithEscapedNewlineCarriageReturn) {
+  SmallVector<char, 128> Out;
+
+  // Only \n is spliced. The remaining \r ends the comment before the #include.
+  ASSERT_FALSE(minimizeSourceToDependencyDirectives("// comment\\\n\r"
+                                                    "#include \"a.h\"\n",
+                                                    Out));
+  EXPECT_STREQ("#include \"a.h\"\n", Out.data());
 }
 
 TEST(MinimizeSourceToDependencyDirectivesTest,

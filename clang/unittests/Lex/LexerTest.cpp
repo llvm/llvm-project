@@ -555,10 +555,10 @@ TEST_F(LexerTest, IsNewLineEscapedValid) {
   EXPECT_TRUE(hasNewLineEscaped("\\\r"));
   EXPECT_TRUE(hasNewLineEscaped("\\\n"));
   EXPECT_TRUE(hasNewLineEscaped("\\\r\n"));
-  EXPECT_TRUE(hasNewLineEscaped("\\\n\r"));
   EXPECT_TRUE(hasNewLineEscaped("\\ \t\v\f\r"));
   EXPECT_TRUE(hasNewLineEscaped("\\ \t\v\f\r\n"));
 
+  EXPECT_FALSE(hasNewLineEscaped("\\\n\r"));
   EXPECT_FALSE(hasNewLineEscaped("\\\r\r"));
   EXPECT_FALSE(hasNewLineEscaped("\\\r\r\n"));
   EXPECT_FALSE(hasNewLineEscaped("\\\n\n"));
@@ -571,21 +571,18 @@ TEST_F(LexerTest, IsNewLineEscapedValid) {
 }
 
 TEST_F(LexerTest, GetBeginningOfTokenWithEscapedNewLine) {
-  // Each line should have the same length for
-  // further offset calculation to be more straightforward.
-  const unsigned IdentifierLength = 8;
   std::string TextToLex = "rabarbar\n"
                           "foo\\\nbar\n"
                           "foo\\\rbar\n"
                           "fo\\\r\nbar\n"
                           "foo\\\n\rba\n";
-  std::vector<tok::TokenKind> ExpectedTokens{5, tok::identifier};
+  std::vector<tok::TokenKind> ExpectedTokens{6, tok::identifier};
   std::vector<Token> LexedTokens = CheckLex(TextToLex, ExpectedTokens);
 
   for (const Token &Tok : LexedTokens) {
     FileIDAndOffset OriginalLocation =
         SourceMgr.getDecomposedLoc(Tok.getLocation());
-    for (unsigned Offset = 0; Offset < IdentifierLength; ++Offset) {
+    for (unsigned Offset = 0; Offset < Tok.getLength(); ++Offset) {
       SourceLocation LookupLocation =
           Tok.getLocation().getLocWithOffset(Offset);
 
@@ -664,6 +661,10 @@ TEST_F(LexerTest, StringizingRasString) {
   EXPECT_EQ(String4, R"(\\\n    \\n\n    \\\\n\n    \\\\)");
   EXPECT_EQ(String5, R"(a\\\n\n\n    \\\\b)");
   EXPECT_EQ(String6, R"(a\\\n\n\n    \\\\b)");
+
+  EXPECT_EQ(Lexer::Stringify("a\rb"), R"(a\nb)");
+  EXPECT_EQ(Lexer::Stringify("a\r\nb"), R"(a\nb)");
+  EXPECT_EQ(Lexer::Stringify("a\n\rb"), R"(a\n\nb)");
 }
 
 TEST_F(LexerTest, CharRangeOffByOne) {

@@ -312,12 +312,11 @@ static void skipRawString(const char *&First, const char *const End) {
   }
 }
 
-// Returns the length of EOL, either 0 (no end-of-line), 1 (\n) or 2 (\r\n)
+// Return 2 for \r\n, 1 for \n or \r, and 0 otherwise.
 static unsigned isEOL(const char *First, const char *const End) {
   if (First == End)
     return 0;
-  if (End - First > 1 && isVerticalWhitespace(First[0]) &&
-      isVerticalWhitespace(First[1]) && First[0] != First[1])
+  if (End - First > 1 && First[0] == '\r' && First[1] == '\n')
     return 2;
   return !!isVerticalWhitespace(First[0]);
 }

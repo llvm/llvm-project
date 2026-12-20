@@ -854,13 +854,15 @@ void PrintPPOutputPPCallbacks::WriteStringLiteral(StringRef Spelling) {
   HandleNewlinesInToken(Spelling.data(), Spelling.size());
 
   while (!Spelling.empty()) {
-    size_t Pos = Spelling.find("\r\n");
+    size_t Pos = Spelling.find('\r');
     if (Pos == StringRef::npos) {
       OS->write(Spelling.data(), Spelling.size());
       break;
     }
     OS->write(Spelling.data(), Pos);
-    Spelling = Spelling.substr(Pos + 1);
+    Spelling = Spelling.drop_front(Pos + 1);
+    Spelling.consume_front("\n");
+    *OS << '\n';
   }
 }
 
@@ -874,10 +876,8 @@ void PrintPPOutputPPCallbacks::HandleNewlinesInToken(const char *TokStr,
 
     ++NumNewlines;
 
-    // If we have \n\r or \r\n, skip both and count as one line.
-    if (Len != 1 &&
-        (TokStr[1] == '\n' || TokStr[1] == '\r') &&
-        TokStr[0] != TokStr[1]) {
+    // If we have \r\n, skip both and count as one line.
+    if (Len != 1 && TokStr[0] == '\r' && TokStr[1] == '\n') {
       ++TokStr;
       --Len;
     }

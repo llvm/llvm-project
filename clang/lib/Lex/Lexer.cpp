@@ -302,9 +302,8 @@ template <typename T> static void StringifyImpl(T &Str, char Quote) {
       i += 2;
       ++e;
     } else if (Str[i] == '\n' || Str[i] == '\r') {
-      // Replace '\r\n' and '\n\r' to '\\' followed by 'n'.
-      if ((i < e - 1) && (Str[i + 1] == '\n' || Str[i + 1] == '\r') &&
-          Str[i] != Str[i + 1]) {
+      // Replace \r\n in place with '\\' followed by 'n'.
+      if (i < e - 1 && Str[i] == '\r' && Str[i + 1] == '\n') {
         Str[i] = '\\';
         Str[i + 1] = 'n';
       } else {
@@ -1193,8 +1192,7 @@ bool Lexer::isNewLineEscaped(const char *BufferStart, const char *Str) {
   if (Str - 1 < BufferStart)
     return false;
 
-  if ((Str[0] == '\n' && Str[-1] == '\r') ||
-      (Str[0] == '\r' && Str[-1] == '\n')) {
+  if (Str[0] == '\n' && Str[-1] == '\r') {
     if (Str - 2 < BufferStart)
       return false;
     --Str;
@@ -1343,9 +1341,8 @@ unsigned Lexer::getEscapedNewLineSize(const char *Ptr) {
     if (Ptr[Size-1] != '\n' && Ptr[Size-1] != '\r')
       continue;
 
-    // If this is a \r\n or \n\r, skip the other half.
-    if ((Ptr[Size] == '\r' || Ptr[Size] == '\n') &&
-        Ptr[Size-1] != Ptr[Size])
+    // If this is a \r\n, skip the \n.
+    if (Ptr[Size - 1] == '\r' && Ptr[Size] == '\n')
       ++Size;
 
     return Size;
@@ -1454,12 +1451,12 @@ SourceLocation Lexer::findLocationAfterToken(
       NumWhitespaceChars++;
     }
 
-    // Skip \r, \n, \r\n, or \n\r
+    // Skip \r, \n, or \r\n
     if (C == '\n' || C == '\r') {
       char PrevC = C;
       C = *(++TokenEnd);
       NumWhitespaceChars++;
-      if ((C == '\n' || C == '\r') && C != PrevC)
+      if (PrevC == '\r' && C == '\n')
         NumWhitespaceChars++;
     }
   }
@@ -2804,9 +2801,9 @@ bool Lexer::SkipLineComment(Token &Result, const char *CurPtr) {
     return false;
   }
 
-  // Otherwise, eat the \n character.  We don't care if this is a \n\r or
-  // \r\n sequence.  This is an efficiency hack (because we know the \n can't
-  // contribute to another token), it isn't needed for correctness.  Note that
+  // Otherwise, eat the first newline byte.  For \r\n, the lexer
+  // will skip the remaining \n as whitespace.  This is an efficiency hack
+  // because the newline can't contribute to another token.  Note that
   // this is ok even in KeepWhitespaceMode, because we would have returned the
   // comment above in that mode.
   NewLinePtr = CurPtr++;
@@ -2865,10 +2862,10 @@ static bool isEndOfBlockCommentWithEscapedNewLine(const char *CurPtr, Lexer *L,
 
     // If this is a two-character newline sequence, skip the other character.
     if (CurPtr[0] == '\n' || CurPtr[0] == '\r') {
-      // \n\n or \r\r -> not escaped newline.
-      if (CurPtr[0] == CurPtr[1])
+      // Only \r\n forms a single newline. For any other pair, the second
+      // newline cannot be escaped.
+      if (CurPtr[0] != '\r' || CurPtr[1] != '\n')
         return false;
-      // \n\r or \r\n -> skip the newline.
       --CurPtr;
     }
 
