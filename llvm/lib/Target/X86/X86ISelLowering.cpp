@@ -55864,33 +55864,37 @@ combineZeroPaddedCompareMask(SDValue Mask, const SDLoc &DL, SelectionDAG &DAG,
     return SDValue();
 
   // Other users that pad the low elements can use the masked compares too,
-  // instead of also needing the unmasked ones. Any other user would.
+  // instead of also needing the unmasked ones.
   SmallVector<SDNode *, 4> Padded;
-  for (SDNode *User : Lo->users()) {
-    if (User == Mask.getNode())
-      continue;
-    if (User->getOpcode() != ISD::CONCAT_VECTORS || User->getOperand(0) != Lo ||
-        User->getValueType(0).getVectorNumElements() > NumElts ||
-        !all_of(drop_begin(User->ops()), [](SDValue Op) {
+  for (SDNode *User : Lo->users())
+    if (User != Mask.getNode() && User->getOpcode() == ISD::CONCAT_VECTORS &&
+        User->getOperand(0) == Lo &&
+        User->getValueType(0).getVectorNumElements() <= NumElts &&
+        all_of(drop_begin(User->ops()), [](SDValue Op) {
           return Op.isUndef() || ISD::isBuildVectorAllZeros(Op);
         }))
-      return SDValue();
-    Padded.push_back(User);
-  }
+      Padded.push_back(User);
 
   SmallVector<SDValue, 16> Elts(NumElts, DAG.getConstant(0, DL, MVT::i8));
   std::fill_n(Elts.begin(), NumLoElts, DAG.getConstant(1, DL, MVT::i8));
   SDValue Wide =
       DAG.getNode(ISD::AND, DL, VT, WideLo, DAG.getBuildVector(VT, DL, Elts));
+  auto GetLow = [&](EVT LowVT) {
+    return DAG.getNode(ISD::EXTRACT_SUBVECTOR, DL, LowVT, Wide,
+                       DAG.getVectorIdxConstant(0, DL));
+  };
 
   for (SDNode *User : Padded)
-    DCI.CombineTo(User,
-                  DAG.getNode(ISD::EXTRACT_SUBVECTOR, DL, User->getValueType(0),
-                              Wide, DAG.getVectorIdxConstant(0, DL)));
+    DCI.CombineTo(User, GetLow(User->getValueType(0)));
 
   // Other masked memops may share this mask, so change it for all of them
   // together. They would not find single-use compares any more otherwise.
   DCI.CombineTo(Mask.getNode(), Wide);
+
+  // Any other user only reads the low elements, which the masked compares
+  // leave as they are. Isel lets these users share the masked compares.
+  if (!Lo->use_empty())
+    DCI.CombineTo(Lo.getNode(), GetLow(Lo.getValueType()));
   return Wide;
 }
 

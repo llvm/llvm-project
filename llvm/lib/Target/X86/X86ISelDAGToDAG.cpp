@@ -1000,51 +1000,74 @@ static SDValue getLowSubvectorMaskCompare(SDValue V,
 
 // Return \p V with each of the compares it is made of ANDed with \p Mask, so
 // that every one of them can use the mask as its write-mask. V can only be
-// combined from compares by AND, OR and XOR, and a compare can't have other
-// users. Returns an empty value otherwise.
-static SDValue pushMaskIntoCompares(SDValue V, SDValue Mask, SelectionDAG &DAG,
-                                    const X86Subtarget *Subtarget,
-                                    unsigned Depth = 0) {
-  if (!V.hasOneUse() || Depth > 4 || V->getNumValues() != 1)
+// combined from compares by AND, OR and XOR. Returns an empty value otherwise.
+// Each part of V can only have one other user than the extracts of its low
+// \p NumLowElts elements, which the mask keeps. These extracts are added to
+// \p LowExtracts, with the masked part they can use instead.
+static SDValue
+pushMaskIntoCompares(SDValue V, SDValue Mask, unsigned NumLowElts,
+                     SmallVectorImpl<std::pair<SDNode *, SDValue>> &LowExtracts,
+                     SelectionDAG &DAG, const X86Subtarget *Subtarget,
+                     unsigned Depth = 0) {
+  if (Depth > 4 || V->getNumValues() != 1)
     return SDValue();
 
-  if (isLegalMaskCompare(V.getNode(), Subtarget))
-    return DAG.getNode(ISD::AND, SDLoc(V), V.getValueType(), V, Mask);
+  SmallVector<SDNode *, 2> Extracts;
+  unsigned NumOtherUses = 0;
+  for (SDNode *User : V->users()) {
+    if (User->getOpcode() == ISD::EXTRACT_SUBVECTOR &&
+        isNullConstant(User->getOperand(1)) &&
+        User->getValueType(0).getVectorNumElements() <= NumLowElts)
+      Extracts.push_back(User);
+    else
+      ++NumOtherUses;
+  }
+  if (NumOtherUses != 1)
+    return SDValue();
 
-  switch (V.getOpcode()) {
-  case ISD::OR:
-  case ISD::XOR: {
-    SDValue Op0 =
-        pushMaskIntoCompares(V.getOperand(0), Mask, DAG, Subtarget, Depth + 1);
-    if (!Op0)
-      return SDValue();
-    SDValue Op1 =
-        pushMaskIntoCompares(V.getOperand(1), Mask, DAG, Subtarget, Depth + 1);
-    if (!Op1)
-      return SDValue();
-    return DAG.getNode(V.getOpcode(), SDLoc(V), V.getValueType(), Op0, Op1);
+  unsigned NumOldExtracts = LowExtracts.size();
+  auto Push = [&](SDValue Op) {
+    return pushMaskIntoCompares(Op, Mask, NumLowElts, LowExtracts, DAG,
+                                Subtarget, Depth + 1);
+  };
+  SDLoc DL(V);
+  EVT VT = V.getValueType();
+  SDValue Res;
+  if (isLegalMaskCompare(V.getNode(), Subtarget)) {
+    Res = DAG.getNode(ISD::AND, DL, VT, V, Mask);
+  } else {
+    switch (V.getOpcode()) {
+    case ISD::OR:
+    case ISD::XOR:
+      if (SDValue Op0 = Push(V.getOperand(0)))
+        if (SDValue Op1 = Push(V.getOperand(1)))
+          Res = DAG.getNode(V.getOpcode(), DL, VT, Op0, Op1);
+      break;
+    case ISD::AND:
+      // Masking one operand is enough, and lets the other compare use it.
+      if (SDValue Op0 = Push(V.getOperand(0)))
+        Res = DAG.getNode(ISD::AND, DL, VT, Op0, V.getOperand(1));
+      else if (SDValue Op1 = Push(V.getOperand(1)))
+        Res = DAG.getNode(ISD::AND, DL, VT, V.getOperand(0), Op1);
+      break;
+    case ISD::INSERT_SUBVECTOR:
+      // A compare inserted into zeros already has them in its other elements.
+      if (ISD::isBuildVectorAllZeros(V.getOperand(0)) &&
+          isNullConstant(V.getOperand(2)) &&
+          isLegalMaskCompare(V.getOperand(1).getNode(), Subtarget))
+        Res = V;
+      break;
+    }
   }
-  case ISD::AND:
-    // Masking one operand is enough, and lets the other compare use it.
-    if (SDValue Op0 = pushMaskIntoCompares(V.getOperand(0), Mask, DAG,
-                                           Subtarget, Depth + 1))
-      return DAG.getNode(ISD::AND, SDLoc(V), V.getValueType(), Op0,
-                         V.getOperand(1));
-    if (SDValue Op1 = pushMaskIntoCompares(V.getOperand(1), Mask, DAG,
-                                           Subtarget, Depth + 1))
-      return DAG.getNode(ISD::AND, SDLoc(V), V.getValueType(), V.getOperand(0),
-                         Op1);
-    return SDValue();
-  case ISD::INSERT_SUBVECTOR:
-    // A compare inserted into zeros already has them in its other elements.
-    if (ISD::isBuildVectorAllZeros(V.getOperand(0)) &&
-        isNullConstant(V.getOperand(2)) &&
-        isLegalMaskCompare(V.getOperand(1).getNode(), Subtarget))
-      return V;
-    return SDValue();
-  default:
+
+  // Drop the extracts found under a part that couldn't be masked after all.
+  if (!Res) {
+    LowExtracts.truncate(NumOldExtracts);
     return SDValue();
   }
+  for (SDNode *Extract : Extracts)
+    LowExtracts.emplace_back(Extract, Res);
+  return Res;
 }
 
 void X86DAGToDAGISel::PreprocessISelDAG() {
@@ -1496,11 +1519,21 @@ void X86DAGToDAGISel::PreprocessISelDAG() {
         if (Bits.getOpcode() != ISD::BITCAST ||
             !isa<ConstantSDNode>(Bits.getOperand(0)))
           continue;
-        SDValue Res = pushMaskIntoCompares(N->getOperand(1 - OpNo), Mask,
-                                           *CurDAG, Subtarget);
+        unsigned NumLowElts = Bits.getConstantOperandAPInt(0).countr_one();
+        SmallVector<std::pair<SDNode *, SDValue>, 2> LowExtracts;
+        SDValue Res =
+            pushMaskIntoCompares(N->getOperand(1 - OpNo), Mask, NumLowElts,
+                                 LowExtracts, *CurDAG, Subtarget);
         if (!Res)
           continue;
         --I;
+        // Where the mask keeps the elements, masking doesn't change them.
+        for (auto [Extract, Masked] : LowExtracts)
+          CurDAG->ReplaceAllUsesOfValueWith(
+              SDValue(Extract, 0),
+              CurDAG->getNode(ISD::EXTRACT_SUBVECTOR, SDLoc(Extract),
+                              Extract->getValueType(0), Masked,
+                              Extract->getOperand(1)));
         CurDAG->ReplaceAllUsesOfValueWith(SDValue(N, 0), Res);
         ++I;
         MadeChange = true;

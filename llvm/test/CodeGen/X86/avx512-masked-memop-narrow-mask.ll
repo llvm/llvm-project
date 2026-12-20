@@ -348,3 +348,91 @@ define void @store_and_of_compare_and_argument(ptr %p, <4 x i8> %a, <4 x i8> %b,
   call void @llvm.masked.store.v4i8.p0(<4 x i8> %a, ptr %p, <4 x i1> %m)
   ret void
 }
+
+; The truncating store uses the 4 x i1 mask without widening it, and can use
+; the masked compare as well.
+define void @load_store_trunc_shared_mask(<4 x i32> %a, <4 x i8> %b, ptr %p) {
+; CHECK-LABEL: load_store_trunc_shared_mask:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    movw $15, %ax
+; CHECK-NEXT:    kmovd %eax, %k1
+; CHECK-NEXT:    vptestmb %xmm1, %xmm1, %k1 {%k1}
+; CHECK-NEXT:    vmovdqu8 (%rdi), %xmm1 {%k1} {z}
+; CHECK-NEXT:    vpmovzxbd {{.*#+}} xmm1 = xmm1[0],zero,zero,zero,xmm1[1],zero,zero,zero,xmm1[2],zero,zero,zero,xmm1[3],zero,zero,zero
+; CHECK-NEXT:    vpmulld %xmm1, %xmm0, %xmm0
+; CHECK-NEXT:    vpsrld $1, %xmm0, %xmm0
+; CHECK-NEXT:    vpmovdb %xmm0, (%rdi) {%k1}
+; CHECK-NEXT:    retq
+  %m = icmp ne <4 x i8> %b, zeroinitializer
+  %l = call <4 x i8> @llvm.masked.load.v4i8.p0(ptr %p, <4 x i1> %m, <4 x i8> zeroinitializer)
+  %z = zext <4 x i8> %l to <4 x i32>
+  %mul = mul <4 x i32> %a, %z
+  %shr = lshr <4 x i32> %mul, splat (i32 1)
+  %t = trunc <4 x i32> %shr to <4 x i8>
+  call void @llvm.masked.store.v4i8.p0(<4 x i8> %t, ptr %p, <4 x i1> %m)
+  ret void
+}
+
+define void @load_store_trunc_shared_or_mask(<4 x i32> %a, <4 x i8> %b, <4 x i8> %c, ptr %p) {
+; CHECK-LABEL: load_store_trunc_shared_or_mask:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    movw $15, %ax
+; CHECK-NEXT:    kmovd %eax, %k1
+; CHECK-NEXT:    vpcmpnleub %xmm2, %xmm1, %k0 {%k1}
+; CHECK-NEXT:    vpcmpltub {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1, %k1 {%k1}
+; CHECK-NEXT:    korw %k1, %k0, %k1
+; CHECK-NEXT:    vmovdqu8 (%rdi), %xmm1 {%k1} {z}
+; CHECK-NEXT:    vpmovzxbd {{.*#+}} xmm1 = xmm1[0],zero,zero,zero,xmm1[1],zero,zero,zero,xmm1[2],zero,zero,zero,xmm1[3],zero,zero,zero
+; CHECK-NEXT:    vpmulld %xmm1, %xmm0, %xmm0
+; CHECK-NEXT:    vpmovdb %xmm0, (%rdi) {%k1}
+; CHECK-NEXT:    retq
+  %x = icmp ugt <4 x i8> %b, %c
+  %y = icmp ult <4 x i8> %b, splat (i8 7)
+  %m = or <4 x i1> %x, %y
+  %l = call <4 x i8> @llvm.masked.load.v4i8.p0(ptr %p, <4 x i1> %m, <4 x i8> zeroinitializer)
+  %z = zext <4 x i8> %l to <4 x i32>
+  %mul = mul <4 x i32> %a, %z
+  %t = trunc <4 x i32> %mul to <4 x i8>
+  call void @llvm.masked.store.v4i8.p0(<4 x i8> %t, ptr %p, <4 x i1> %m)
+  ret void
+}
+
+define void @load_store_trunc_shared_mask_v2i64(<2 x i64> %a, <2 x i8> %b, ptr %p) {
+; CHECK-LABEL: load_store_trunc_shared_mask_v2i64:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    movw $3, %ax
+; CHECK-NEXT:    kmovd %eax, %k1
+; CHECK-NEXT:    vptestmb %xmm1, %xmm1, %k1 {%k1}
+; CHECK-NEXT:    vmovdqu8 (%rdi), %xmm1 {%k1} {z}
+; CHECK-NEXT:    vpmovzxbq {{.*#+}} xmm1 = xmm1[0],zero,zero,zero,zero,zero,zero,zero,xmm1[1],zero,zero,zero,zero,zero,zero,zero
+; CHECK-NEXT:    vpaddq %xmm1, %xmm0, %xmm0
+; CHECK-NEXT:    vpmovqb %xmm0, (%rdi) {%k1}
+; CHECK-NEXT:    retq
+  %m = icmp ne <2 x i8> %b, zeroinitializer
+  %l = call <2 x i8> @llvm.masked.load.v2i8.p0(ptr %p, <2 x i1> %m, <2 x i8> zeroinitializer)
+  %z = zext <2 x i8> %l to <2 x i64>
+  %add = add <2 x i64> %a, %z
+  %t = trunc <2 x i64> %add to <2 x i8>
+  call void @llvm.masked.store.v2i8.p0(<2 x i8> %t, ptr %p, <2 x i1> %m)
+  ret void
+}
+
+; A select with the same mask can use the masked compare too.
+define <4 x i32> @load_and_select_shared_mask(<4 x i8> %a, <4 x i32> %b, <4 x i32> %c, ptr %p) {
+; CHECK-LABEL: load_and_select_shared_mask:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    movw $15, %ax
+; CHECK-NEXT:    kmovd %eax, %k1
+; CHECK-NEXT:    vptestmb %xmm0, %xmm0, %k1 {%k1}
+; CHECK-NEXT:    vmovdqu8 (%rdi), %xmm0 {%k1} {z}
+; CHECK-NEXT:    vpmovzxbd {{.*#+}} xmm0 = xmm0[0],zero,zero,zero,xmm0[1],zero,zero,zero,xmm0[2],zero,zero,zero,xmm0[3],zero,zero,zero
+; CHECK-NEXT:    vmovdqa32 %xmm1, %xmm2 {%k1}
+; CHECK-NEXT:    vpaddd %xmm0, %xmm2, %xmm0
+; CHECK-NEXT:    retq
+  %m = icmp ne <4 x i8> %a, zeroinitializer
+  %l = call <4 x i8> @llvm.masked.load.v4i8.p0(ptr %p, <4 x i1> %m, <4 x i8> zeroinitializer)
+  %z = zext <4 x i8> %l to <4 x i32>
+  %s = select <4 x i1> %m, <4 x i32> %b, <4 x i32> %c
+  %r = add <4 x i32> %s, %z
+  ret <4 x i32> %r
+}
