@@ -1027,13 +1027,22 @@ void CXXRecordDecl::addedMember(Decl *D) {
       return;
     }
 
-    // A Safe C++ phantom data member has no storage and no special member
-    // semantics, so it affects none of the other class properties computed
-    // here. Aggregate initialization would have to skip it, as Circle does,
-    // which is not implemented, so the class is not an aggregate.
+    // A Safe C++ phantom data member has no storage, so it affects none of
+    // the other class properties computed here, except that a phantom
+    // mutable borrow makes the class unique as a real one does (see the
+    // borrow rule below). Aggregate initialization would have to skip it, as
+    // Circle does, which is not implemented, so the class is not an
+    // aggregate.
     if (Field->isSafeCxxPhantomData()) {
       data().Aggregate = false;
       data().PlainOldData = false;
+      QualType T = Context.getBaseElementType(Field->getType());
+      if (T->isBorrowType() && !T->getPointeeType().isConstQualified()) {
+        data().DefaultedCopyConstructorIsDeleted = true;
+        data().DefaultedMoveConstructorIsDeleted = true;
+        data().NeedOverloadResolutionForCopyAssignment = true;
+        data().NeedOverloadResolutionForMoveAssignment = true;
+      }
       return;
     }
 

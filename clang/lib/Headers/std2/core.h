@@ -114,17 +114,51 @@ auto slice_from_raw_parts/(a)(T* p, std::size_t n) -> [T; dyn]^/a {
 ////////////////////////////////////////////////////////////////////////////////
 // source_location.h
 
+// The file and function names are null-terminated strings with static
+// storage: the panic functions print them with %s.
 class source_location
 {
+  // Only current()'s own default argument makes one: access in a default
+  // argument is checked where the function is declared, so a caller can't
+  // pass its own pointers to the first overload of current().
+  class compiler_key {
+    friend class source_location;
+    constexpr compiler_key() noexcept safe { }
+  };
+
 public:
+  // The caller's location.
   static constexpr
   source_location
   current(
+    compiler_key = compiler_key(),
     char const* file_name     = __builtin_FILE(),
     char const* function_name = __builtin_FUNCTION(),
     uint32_t    line          = __builtin_LINE(),
     uint32_t    column        = __builtin_COLUMN()) noexcept safe
   {
+    source_location loc{};
+    loc._file_name     = file_name;
+    loc._function_name = function_name;
+    loc._line          = line;
+    loc._column        = column;
+    return loc;
+  }
+
+  // A location the caller names. It is made at compile time, which reads
+  // each name to its terminator: a pointer that is not a constant, is null,
+  // or points to text without a terminator is a compile-time error, so the
+  // names are null-terminated strings with static storage.
+  static consteval
+  source_location
+  current(
+    char const* file_name,
+    char const* function_name,
+    uint32_t    line,
+    uint32_t    column) noexcept safe
+  {
+    require_terminated(file_name);
+    require_terminated(function_name);
     source_location loc{};
     loc._file_name     = file_name;
     loc._function_name = function_name;
@@ -150,6 +184,10 @@ public:
   }
 
 private:
+  static consteval void require_terminated(char const* text) noexcept safe {
+    unsafe { while (*text) ++text; }
+  }
+
   char const* unsafe _file_name;
   char const* unsafe _function_name;
   uint32_t _line;
@@ -712,15 +750,40 @@ T* allocated_or_panic(T* p) noexcept safe {
   return p;
 }
 
-// Uninitialized storage for n objects of the given size. It panics when the
-// byte count doesn't fit in size_t (Rust's "capacity overflow") and when
-// memory runs out, so a container's capacity never exceeds its allocation.
-// Free it with ::operator delete.
-inline void* allocate_array(std::size_t n, std::size_t size) noexcept safe {
+// Uninitialized storage for n objects of the given size and alignment. It
+// panics when the byte count doesn't fit in size_t (Rust's "capacity
+// overflow") and when memory runs out, so a container's capacity never
+// exceeds its allocation. Free it with free_array and the same alignment.
+inline void* allocate_array(std::size_t n, std::size_t size,
+                            std::size_t align = __STDCPP_DEFAULT_NEW_ALIGNMENT__) noexcept safe {
   std::size_t bytes = 0;
   unsafe { bool overflow = __builtin_mul_overflow(n, size, &bytes); }
   if (overflow) panic("capacity overflow");
+  if (align > __STDCPP_DEFAULT_NEW_ALIGNMENT__) {
+    unsafe {
+      return allocated_or_panic(
+        ::operator new(bytes, std::align_val_t(align), std::nothrow));
+    }
+  }
   unsafe { return allocated_or_panic(::operator new(bytes, std::nothrow)); }
+}
+
+// Whether T may be relocated as bytes. Instantiating it for a type that
+// 'rel' refuses (a pinned type, or a class defined without the safety
+// feature that is not trivially copyable) is the error 'rel' gives, so the
+// containers that move their elements with memcpy check it first.
+template<class T>
+inline constexpr bool relocates_as_bytes_v =
+  sizeof(__rel_read(static_cast<T*>(nullptr))) != 0;
+
+// Frees what allocate_array (or a new expression for one object) gave with
+// the same alignment; p may be null.
+inline void free_array(void* p,
+                       std::size_t align = __STDCPP_DEFAULT_NEW_ALIGNMENT__) noexcept {
+  if (align > __STDCPP_DEFAULT_NEW_ALIGNMENT__)
+    ::operator delete(p, std::align_val_t(align));
+  else
+    ::operator delete(p);
 }
 
 namespace detail {
@@ -1073,6 +1136,9 @@ interface make_iter {
 ////////////////////////////////////////////////////////////////////////////////
 // slice.h
 
+// An iterator over a slice of T yields T^/a. The phantom borrow makes a
+// slice_iterator of mutable elements unique, so it cannot be copied (two
+// copies would yield each element twice); one of const elements copies.
 template<class T>
 class slice_iterator/(a)
 {
@@ -1086,9 +1152,24 @@ public:
   {
   }
 
+  // The elements [p, end), which must outlive a. Not safe: nothing checks
+  // the range or that another iterator does not yield the same elements.
+  slice_iterator(T* p, T* end) noexcept
+    : p_(p), end_(end)
+  {
+  }
+
   optional<T^/a> next(self^) noexcept safe {
     if (self->p_ == self->end_) { return .none; }
     return .some(^*self->p_++);
+  }
+
+  // The elements not yet yielded, for the whole of a; this iterator is then
+  // at the end, so it yields none of them again (as Rust's mem::take).
+  auto take_rest(self^) noexcept safe -> slice_iterator<T>/a {
+    unsafe { slice_iterator<T> rest(self->p_, self->end_); }
+    self->p_ = self->end_;
+    return rel rest;
   }
 };
 
@@ -1102,14 +1183,31 @@ impl slice_iterator<T>: iterator
   }
 };
 
+// The iterators these give yield for the whole of the slice's lifetime a,
+// not just while this one is borrowed. Over const elements they are copies,
+// and this one stays where it was. Over mutable elements, iter(self^) takes
+// the elements not yet yielded and leaves this one at the end, so no
+// element is yielded twice; iter(const self^) is an error, since it could
+// do neither.
 template<class T>
 impl slice_iterator<T>: make_iter {
   using iter_type = slice_iterator<T>;
   using iter_mut_type = slice_iterator<T>;
   using into_iter_type = slice_iterator<T>;
 
-  iter_type      iter(const self^) safe override { return *self; }
-  iter_mut_type  iter(self^) safe override { return *self; }
+  iter_type iter(const self^) safe override {
+    static_assert(__is_const(T),
+                  "a slice_iterator of mutable elements can't be iterated "
+                  "through a shared borrow");
+    return *self;
+  }
+  iter_mut_type iter(self^) safe override {
+    if constexpr (__is_const(T)) {
+      return *self;
+    } else {
+      return self.take_rest();
+    }
+  }
   into_iter_type iter(self) safe override { return self; }
 };
 
@@ -1452,7 +1550,7 @@ public:
 
   T into_inner(self) noexcept safe {
     unsafe { T t = __rel_read(self.p_); }
-    unsafe { ::operator delete(self.p_); }
+    unsafe { free_array(self.p_, alignof(T)); }
     forget(rel self);
     return rel t;
   }
@@ -1474,8 +1572,11 @@ class [[unsafe::sync(false)]] cell
 
   public:
 
+  // get() hands out copies, so T's copies must be independent: a mutable
+  // borrow is trivially copyable but unique (Rust's Cell::get needs Copy).
   explicit cell(T t) noexcept safe
-    requires(T~is_trivially_copyable && T~is_trivially_destructible)
+    requires(T~is_trivially_copyable && T~is_trivially_destructible &&
+             is_clone_v<T>)
     : t_(rel t)
   {
   }
@@ -1908,8 +2009,10 @@ requires(std::is_integral_v<T> && !std::is_same_v<T, bool> &&
          !std::is_same_v<T, char>)
 {
   unsafe {
-    char buf[24];
+    // digits10 + 1 digits and a sign; __int128 needs 40.
+    char buf[std::numeric_limits<T>::digits10 + 3];
     auto r = std::to_chars(buf, buf + sizeof(buf), value);
+    if (r.ec != std::errc()) panic("to_string: number does not fit");
     return detail::string_from_ascii(buf, static_cast<std::size_t>(r.ptr - buf));
   }
 }
@@ -2490,10 +2593,14 @@ class ref_cell
     T* value_;
     cell<int> const^/a borrow_;
 
+    // The count is a signed int, so it panics before it would overflow,
+    // as Rust's RefCell does.
     ref(T* value, cell<int> const^/a borrow) noexcept safe
       : value_(value)
       , borrow_(borrow)
     {
+      if (borrow_.get() == __INT_MAX__)
+        panic("ref_cell shared borrow count overflowed");
       borrow_.set(borrow_.get() + 1);
     }
 
@@ -2530,6 +2637,9 @@ class ref_cell
     }
 
     public:
+
+    // One ref_mut is the only borrow of the value.
+    ref_mut(ref_mut const^) = delete;
 
     ~ref_mut() safe {
       auto b = borrow_.get();
@@ -2715,12 +2825,15 @@ class into_iterator
   {
   }
 
+  // The iterator owns the elements it has not yielded and the buffer.
+  into_iterator(into_iterator const^) = delete;
+
   ~into_iterator() safe {
     while (p_ < end_) {
       unsafe { auto t = __rel_read(p_++); }
       (void)t;
     }
-    unsafe { ::operator delete(origin_); }
+    unsafe { free_array(origin_, alignof(value_type)); }
   }
 
   optional<value_type> next(self^) noexcept safe {
@@ -2783,7 +2896,7 @@ public:
         ++pos;
       }
 
-      ::operator delete(p_);
+      free_array(p_, alignof(value_type));
     }
   }
 
@@ -2979,15 +3092,16 @@ public:
   void shrink_to_fit(self^) safe {
     if (self->capacity_ == self->size_) return;
     if (self->size_ == 0) {
-      unsafe { ::operator delete(self->p_); }
+      unsafe { free_array(self->p_, alignof(value_type)); }
       self->p_ = nullptr;
       self->capacity_ = 0;
       return;
     }
     unsafe {
-      value_type* p = static_cast<value_type*>(allocate_array(self->size_, sizeof(value_type)));
+      value_type* p = static_cast<value_type*>(
+        allocate_array(self->size_, sizeof(value_type), alignof(value_type)));
       relocate_array(p, self.data(), self->size_);
-      ::operator delete(self->p_);
+      free_array(self->p_, alignof(value_type));
       self->p_ = p;
     }
     self->capacity_ = self->size_;
@@ -3129,9 +3243,10 @@ public:
 
     value_type* p;
     unsafe {
-      p = static_cast<value_type*>(allocate_array(n, sizeof(value_type)));
+      p = static_cast<value_type*>(
+        allocate_array(n, sizeof(value_type), alignof(value_type)));
       relocate_array(p, self.data(), self.size());
-      ::operator delete(self->p_);
+      free_array(self->p_, alignof(value_type));
     }
 
     self->p_ = p;
@@ -3142,9 +3257,9 @@ private:
 
   static
   void relocate_array(value_type* dst, value_type const* src, size_type n) {
-    // TODO: we should add a relocation check here
-    // this code likely isn't sound for types with non-trivial/non-defaulted
-    // relocation operators
+    static_assert(relocates_as_bytes_v<value_type>);
+    // A type with a user-defined relocation constructor is relocated as
+    // bytes too: the constructor does not run.
     // An empty vector has a null src, which memcpy must not be given even
     // for a length of zero.
     if (n != 0) std::memcpy(dst, src, n * sizeof(value_type));
@@ -4864,7 +4979,7 @@ public:
   [[unsafe::drop_only(T)]]
   ~deque() safe {
     self^.clear();
-    unsafe { ::operator delete(p_); }
+    unsafe { free_array(p_, alignof(T)); }
   }
 
   size_type size(const self^) noexcept safe {
@@ -4980,13 +5095,14 @@ private:
 
   // Doubles the buffer, moving the elements to its start in order.
   void grow(self^) safe {
+    static_assert(relocates_as_bytes_v<T>);
     size_type ncap = self->capacity_ ? 2 * self->capacity_ : 4;
     unsafe {
-      T* p = static_cast<T*>(allocate_array(ncap, sizeof(T)));
+      T* p = static_cast<T*>(allocate_array(ncap, sizeof(T), alignof(T)));
       for (size_type i = 0; i < self->size_; ++i)
         std::memcpy(static_cast<void*>(p + i),
                     static_cast<const void*>(self->p_ + self.slot(i)), sizeof(T));
-      ::operator delete(self->p_);
+      free_array(self->p_, alignof(T));
       self->p_ = p;
     }
     self->capacity_ = ncap;

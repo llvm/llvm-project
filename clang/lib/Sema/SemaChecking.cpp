@@ -2294,6 +2294,22 @@ static ExprResult BuiltinSafeCxxRelocation(Sema &S, CallExpr *TheCall,
   if (S.RequireCompleteType(TheCall->getArg(0)->getBeginLoc(), T,
                             diag::err_incomplete_type))
     return ExprError();
+  // The builtins relocate as bytes, so they refuse what 'rel' refuses: a
+  // pinned type, and a class defined without the safety feature that is not
+  // trivially copyable. std2 relocates through them, and asks them about the
+  // element types it relocates with memcpy.
+  if (const Decl *Pinned = nullptr;
+      !T->isDependentType() &&
+      S.getSafeCxxRelocation(T, &Pinned) == Sema::SafeCxxRelocation::Deleted) {
+    const CXXRecordDecl *Own =
+        S.Context.getBaseElementType(T)->getAsCXXRecordDecl();
+    bool Legacy = Own && Pinned == Own->getDefinition() &&
+                  S.isSafeCxxLegacyClassForRelocation(Own->getDefinition());
+    S.Diag(TheCall->getBeginLoc(), Legacy ? diag::err_safecxx_rel_legacy
+                                          : diag::err_safecxx_rel_pinned)
+        << T.getUnqualifiedType() << TheCall->getSourceRange();
+    return ExprError();
+  }
   TheCall->setArg(0, Ptr.get());
   T = T.getUnqualifiedType();
   if (!IsWrite) {

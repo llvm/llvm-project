@@ -4225,6 +4225,8 @@ def err_safe_context_unsafe_operation : Error<
   "naming an alternative of a choice object, which reads its payload "
   "unchecked,|"
   "a construct that the borrow checker does not follow yet|"
+  "calling a literal operator that takes a pointer by name, rather than "
+  "through a literal,|"
   "calling a function that is not 'safe'}0 "
   "is unsafe in a safe context">;
 def err_safe_context_unsafe_call : Error<

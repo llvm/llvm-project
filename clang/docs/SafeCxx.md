@@ -235,14 +235,20 @@ purpose. The main ones:
 - A structured binding is checked as the member or element it names; one
   into a legacy reference (`auto& [a, b] = x;`) is an unsafe operation to
   use.
-- A class that holds a mutable borrow has no implicit copy or move; its
-  objects are relocated with `rel`.
+- A class that holds a mutable borrow, including a phantom one
+  (`T^/a __phantom_data`), has no implicit copy or move; its objects are
+  relocated with `rel`.
 - `rel` of a class defined without the safety feature is an error unless the
   class is trivially copyable, and so is `rel` of a class that holds one:
   such a class may point into itself (a `std::string` with a short value
   does), and relocation copies bytes. Move it with `std::move`, or qualify
   the object or member `unsafe` if its bytes can be relocated. A by-value
   parameter of such a class is moved from with its move constructor.
+  `__rel_read` and `__rel_write` refuse the same types.
+- Calling a literal operator that takes a pointer by name
+  (`operator""sv2(p, n)`), rather than through a literal, is an unsafe
+  operation: only the literal syntax guarantees the pointer is the literal's
+  own array.
 - Writing an element of an uninitialized array is an error.
 - Template lifetime parameters follow the proposal's "Post-submission
   developments" section; `typename T+` is accepted and means `typename T`.

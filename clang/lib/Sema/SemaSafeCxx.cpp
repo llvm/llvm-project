@@ -242,6 +242,7 @@ enum class UnsafeOpKind {
   Try,
   ChoicePayload,
   Unmodelled,
+  LiteralOperatorByName,
   IndirectCall,
   Call,
   Construct,
@@ -448,6 +449,14 @@ public:
 
   void VisitCallExpr(const CallExpr *CE) {
     const FunctionDecl *FD = CE->getDirectCallee();
+    // The literal syntax passes a literal operator the literal's own array
+    // (and its length), so a safe one may read through that pointer. Called
+    // by name, it could be given any pointer.
+    if (FD && FD->getLiteralIdentifier() && FD->getNumParams() >= 1 &&
+        FD->getParamDecl(0)->getType()->isPointerType() &&
+        !isa<UserDefinedLiteral>(CE) && !CE->containsErrors() &&
+        isSafeCallee(CE))
+      found(CE, UnsafeOpKind::LiteralOperatorByName);
     exemptUnsafeParamInits(FD, CE->arguments(),
                            isa<CXXOperatorCallExpr>(CE) &&
                                isa_and_nonnull<CXXMethodDecl>(FD));

@@ -10268,14 +10268,24 @@ struct SpecialMemberVisitor {
         if (getDerived().visitBase(&B))
           return true;
 
-    for (auto *F : RD->fields())
-      if (!F->isInvalidDecl() && !F->isUnnamedBitField() &&
-          !F->isSafeCxxPhantomData() &&
-          getDerived().visitField(F))
+    for (auto *F : RD->fields()) {
+      if (F->isInvalidDecl() || F->isUnnamedBitField())
+        continue;
+      if (F->isSafeCxxPhantomData()) {
+        if (getDerived().visitPhantomField(F))
+          return true;
+        continue;
+      }
+      if (getDerived().visitField(F))
         return true;
+    }
 
     return false;
   }
+
+  /// A Safe C++ phantom data member has no storage, so no special member
+  /// visits it, except as SpecialMemberDeletionInfo says.
+  bool visitPhantomField(FieldDecl *) { return false; }
 };
 }
 
@@ -10311,6 +10321,7 @@ struct SpecialMemberDeletionInfo
 
   bool visitBase(CXXBaseSpecifier *Base) { return shouldDeleteForBase(Base); }
   bool visitField(FieldDecl *Field) { return shouldDeleteForField(Field); }
+  bool visitPhantomField(FieldDecl *Field);
 
   bool shouldDeleteForBase(CXXBaseSpecifier *Base);
   bool shouldDeleteForField(FieldDecl *FD);
@@ -10548,6 +10559,17 @@ bool SpecialMemberDeletionInfo::shouldDeleteForBase(CXXBaseSpecifier *Base) {
 
 /// Check whether we should delete a special member function due to the class
 /// having a particular non-static data member.
+/// A phantom mutable borrow gives the class the borrow's uniqueness, as a
+/// real one does: an iterator that hands out T^ must not be copied.
+bool SpecialMemberDeletionInfo::visitPhantomField(FieldDecl *FD) {
+  QualType FieldType = S.Context.getBaseElementType(FD->getType());
+  if (CSM == CXXSpecialMemberKind::DefaultConstructor ||
+      CSM == CXXSpecialMemberKind::Destructor || !FieldType->isBorrowType() ||
+      FieldType->getPointeeType().isConstQualified())
+    return false;
+  return shouldDeleteForField(FD);
+}
+
 bool SpecialMemberDeletionInfo::shouldDeleteForField(FieldDecl *FD) {
   QualType FieldType = S.Context.getBaseElementType(FD->getType());
   CXXRecordDecl *FieldRecord = FieldType->getAsCXXRecordDecl();

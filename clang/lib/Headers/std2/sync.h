@@ -53,13 +53,16 @@ namespace std2 {
 ////////////////////////////////////////////////////////////////////////////////
 // atomic.h
 
+// load and exchange hand out copies of T to any thread that shares the
+// atomic, so T's copies must be independent (a mutable borrow is not) and T
+// must be send.
 template<class T>
-class [[unsafe::sync(true)]] atomic
+class [[unsafe::send(T~is_send), unsafe::sync(T~is_send)]] atomic
 {
   unsafe_cell<std::atomic<T> unsafe>  t_;
 
 public:
-  atomic(T t = T()) safe
+  atomic(T t = T()) safe requires(is_clone_v<T>)
   : t_(rel t)
   {}
 
@@ -517,6 +520,9 @@ public:
     }
 
     public:
+    // Each guard unlocks once, so there is one guard per lock.
+    lock_guard(lock_guard const^) = delete;
+
     ~lock_guard() safe {
       unsafe {
         mut m_->mtx_->get()->unlock();
@@ -613,6 +619,9 @@ public:
     }
 
     public:
+    // Each guard unlocks once, so there is one guard per lock.
+    lock_guard(lock_guard const^) = delete;
+
     ~lock_guard() safe {
       unsafe {
         m_->mtx_->get()&->unlock();
@@ -649,6 +658,9 @@ public:
     }
 
     public:
+    // Each guard unlocks once, so there is one guard per lock.
+    shared_lock_guard(shared_lock_guard const^) = delete;
+
     ~shared_lock_guard() safe {
       // TODO: it seems hard to get implementations to trigger tools like helgrind, drd
       // here, even with assertions enabled in libstdc++
