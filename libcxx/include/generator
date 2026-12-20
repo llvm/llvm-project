@@ -513,11 +513,10 @@ public:
 template <class _Ref, class _Val>
 class __gen_iter_provider<_Ref, _Val>::__iterator {
 private:
-  using __val _LIBCPP_NODEBUG = __gen_val<_Ref, _Val>;
   using __ref _LIBCPP_NODEBUG = __gen_ref<_Ref, _Val>;
 
 public:
-  using value_type      = __val;
+  using value_type      = __gen_val<_Ref, _Val>;
   using difference_type = ptrdiff_t;
 
   explicit __iterator(coroutine_handle<__gen_promise_base<__gen_yielded<_Ref, _Val>>> __coroutine) noexcept
