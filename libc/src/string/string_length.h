@@ -106,7 +106,7 @@ LIBC_INLINE size_t string_length(const char *src) {
   return static_cast<size_t>(char_ptr - src);
 }
 
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE const void *
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS const void *
 find_first_character(const unsigned char *src, unsigned char ch,
                      size_t max_strlen = cpp::numeric_limits<size_t>::max()) {
   using Word = unsigned int;

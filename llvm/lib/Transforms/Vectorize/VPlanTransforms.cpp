@@ -1283,7 +1283,8 @@ static VPValue *simplifyRecipe(VPlan &Plan, VPSingleDefRecipe *Def) {
   if (match(Def, m_ICmp(Pred, m_VPValue(A), m_Deferred(A))))
     return ICmpInst::isTrueWhenEqual(Pred) ? Plan.getTrue() : Plan.getFalse();
 
-  if (match(Def, m_c_Add(m_VPValue(A), m_ZeroInt())))
+  if (match(Def, m_CombineOr(m_c_Add(m_VPValue(A), m_ZeroInt()),
+                             m_Sub(m_VPValue(A), m_ZeroInt()))))
     return A;
 
   if (match(Def, m_c_Mul(m_VPValue(A), m_One())))
