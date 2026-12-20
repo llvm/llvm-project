@@ -8,6 +8,7 @@
 
 #include "StdExceptionBaseclassCheck.h"
 #include "clang/AST/ASTContext.h"
+#include "clang/AST/ParentMapContext.h"
 #include "clang/ASTMatchers/ASTMatchFinder.h"
 
 using namespace clang::ast_matchers;
@@ -34,9 +35,54 @@ void StdExceptionBaseclassCheck::registerMatchers(MatchFinder *Finder) {
       this);
 }
 
+static const Stmt *constantEvaluationBranch(const IfStmt &If) {
+  if (If.isConsteval())
+    return If.isNegatedConsteval() ? If.getElse() : If.getThen();
+  // An if constexpr condition is evaluated at compile time even when the
+  // selected branch executes at runtime.
+  if (If.isConstexpr())
+    return nullptr;
+
+  const Expr *Cond = If.getCond()->IgnoreParenImpCasts();
+  const auto *Unary = dyn_cast<UnaryOperator>(Cond);
+  const bool Negated = Unary && Unary->getOpcode() == UO_LNot;
+  if (Negated)
+    Cond = Unary->getSubExpr()->IgnoreParenImpCasts();
+  const auto *Call = dyn_cast<CallExpr>(Cond);
+  if (!Call)
+    return nullptr;
+  const auto *Callee = Call->getDirectCallee();
+  if (!Callee || !Callee->isInStdNamespace() || !Callee->getIdentifier() ||
+      Callee->getName() != "is_constant_evaluated")
+    return nullptr;
+  return Negated ? If.getElse() : If.getThen();
+}
+
+static bool isConstantEvaluationOnly(const CXXThrowExpr &Throw,
+                                     ASTContext &Context) {
+  DynTypedNode Node = DynTypedNode::create(Throw);
+  while (true) {
+    const auto Parents = Context.getParents(Node);
+    if (Parents.size() != 1)
+      return false;
+    const auto &Parent = Parents[0];
+    if (const auto *Function = Parent.get<FunctionDecl>())
+      return Function->isConsteval();
+    if (const auto *If = Parent.get<IfStmt>())
+      if (const auto *Branch = constantEvaluationBranch(*If))
+        if (Branch == Node.get<Stmt>())
+          return true;
+    Node = Parent;
+  }
+}
+
 void StdExceptionBaseclassCheck::check(const MatchFinder::MatchResult &Result) {
   const auto *BadThrow = Result.Nodes.getNodeAs<CXXThrowExpr>("bad_throw");
   assert(BadThrow && "Did not match the throw expression");
+
+  if (getLangOpts().CPlusPlus20 &&
+      isConstantEvaluationOnly(*BadThrow, *Result.Context))
+    return;
 
   diag(BadThrow->getSubExpr()->getBeginLoc(), "throwing an exception whose "
                                               "type %0 is not derived from "
