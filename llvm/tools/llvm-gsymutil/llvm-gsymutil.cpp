@@ -33,6 +33,7 @@
 #include <optional>
 #include <string>
 #include <system_error>
+#include <thread>
 #include <vector>
 
 #include "llvm/DebugInfo/GSYM/CallSiteInfo.h"
