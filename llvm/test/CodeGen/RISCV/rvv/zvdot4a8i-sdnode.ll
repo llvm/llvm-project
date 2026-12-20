@@ -683,51 +683,50 @@ define <vscale x 32 x i32> @partial_reduce_m16(<vscale x 128 x i8> %a, <vscale x
 ; NODOT-NEXT:    csrr a1, vlenb
 ; NODOT-NEXT:    slli a1, a1, 3
 ; NODOT-NEXT:    add a1, a0, a1
-; NODOT-NEXT:    vl8r.v v8, (a1)
+; NODOT-NEXT:    vl8r.v v0, (a1)
 ; NODOT-NEXT:    vsetvli a1, zero, e16, m4, ta, ma
-; NODOT-NEXT:    vsext.vf2 v0, v16
+; NODOT-NEXT:    vmv8r.v v8, v16
+; NODOT-NEXT:    vsext.vf2 v28, v8
+; NODOT-NEXT:    vsext.vf2 v24, v0
+; NODOT-NEXT:    vwmul.vv v16, v28, v24
+; NODOT-NEXT:    vsext.vf2 v24, v10
+; NODOT-NEXT:    vsext.vf2 v28, v2
+; NODOT-NEXT:    vwmacc.vv v16, v24, v28
+; NODOT-NEXT:    vsext.vf2 v8, v14
+; NODOT-NEXT:    csrr a1, vlenb
+; NODOT-NEXT:    slli a1, a1, 3
+; NODOT-NEXT:    add a1, sp, a1
+; NODOT-NEXT:    addi a1, a1, 16
+; NODOT-NEXT:    vs4r.v v8, (a1) # vscale x 32-byte Folded Spill
+; NODOT-NEXT:    vsext.vf2 v28, v12
+; NODOT-NEXT:    vsext.vf2 v24, v6
+; NODOT-NEXT:    vsext.vf2 v0, v4
+; NODOT-NEXT:    vwmacc.vv v16, v28, v0
+; NODOT-NEXT:    vl8r.v v8, (a0)
+; NODOT-NEXT:    csrr a0, vlenb
+; NODOT-NEXT:    slli a0, a0, 3
+; NODOT-NEXT:    add a0, sp, a0
+; NODOT-NEXT:    addi a0, a0, 16
+; NODOT-NEXT:    vl4r.v v28, (a0) # vscale x 32-byte Folded Reload
+; NODOT-NEXT:    vwmacc.vv v16, v28, v24
+; NODOT-NEXT:    addi a0, sp, 16
+; NODOT-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
+; NODOT-NEXT:    vsext.vf2 v0, v24
 ; NODOT-NEXT:    vsext.vf2 v4, v8
 ; NODOT-NEXT:    vwmul.vv v24, v0, v4
-; NODOT-NEXT:    vsext.vf2 v4, v18
-; NODOT-NEXT:    vsext.vf2 v16, v10
-; NODOT-NEXT:    vwmacc.vv v24, v4, v16
-; NODOT-NEXT:    vsext.vf2 v8, v22
-; NODOT-NEXT:    vsext.vf2 v16, v20
-; NODOT-NEXT:    vsext.vf2 v20, v14
+; NODOT-NEXT:    vl8r.v v0, (a0) # vscale x 64-byte Folded Reload
+; NODOT-NEXT:    vsext.vf2 v4, v2
+; NODOT-NEXT:    vsext.vf2 v0, v10
+; NODOT-NEXT:    vwmacc.vv v24, v4, v0
+; NODOT-NEXT:    vl8r.v v0, (a0) # vscale x 64-byte Folded Reload
+; NODOT-NEXT:    vsext.vf2 v8, v4
 ; NODOT-NEXT:    vsext.vf2 v4, v12
-; NODOT-NEXT:    vwmacc.vv v24, v16, v4
-; NODOT-NEXT:    vl8r.v v0, (a0)
-; NODOT-NEXT:    vwmacc.vv v24, v8, v20
-; NODOT-NEXT:    addi a0, sp, 16
-; NODOT-NEXT:    vl8r.v v16, (a0) # vscale x 64-byte Folded Reload
-; NODOT-NEXT:    vsext.vf2 v8, v16
-; NODOT-NEXT:    vsext.vf2 v12, v0
-; NODOT-NEXT:    vwmul.vv v16, v8, v12
-; NODOT-NEXT:    vl8r.v v8, (a0) # vscale x 64-byte Folded Reload
-; NODOT-NEXT:    vsext.vf2 v12, v10
-; NODOT-NEXT:    csrr a0, vlenb
-; NODOT-NEXT:    slli a0, a0, 3
-; NODOT-NEXT:    add a0, sp, a0
-; NODOT-NEXT:    addi a0, a0, 16
-; NODOT-NEXT:    vs4r.v v12, (a0) # vscale x 32-byte Folded Spill
-; NODOT-NEXT:    vsext.vf2 v12, v2
-; NODOT-NEXT:    csrr a0, vlenb
-; NODOT-NEXT:    slli a0, a0, 3
-; NODOT-NEXT:    add a0, sp, a0
-; NODOT-NEXT:    addi a0, a0, 16
-; NODOT-NEXT:    vl4r.v v8, (a0) # vscale x 32-byte Folded Reload
-; NODOT-NEXT:    vwmacc.vv v16, v8, v12
-; NODOT-NEXT:    addi a0, sp, 16
-; NODOT-NEXT:    vl8r.v v8, (a0) # vscale x 64-byte Folded Reload
-; NODOT-NEXT:    vsext.vf2 v8, v12
-; NODOT-NEXT:    vsext.vf2 v12, v4
-; NODOT-NEXT:    vwmacc.vv v16, v8, v12
-; NODOT-NEXT:    vl8r.v v8, (a0) # vscale x 64-byte Folded Reload
-; NODOT-NEXT:    vsext.vf2 v8, v14
-; NODOT-NEXT:    vsext.vf2 v12, v6
-; NODOT-NEXT:    vwmacc.vv v16, v8, v12
-; NODOT-NEXT:    vmv8r.v v8, v16
-; NODOT-NEXT:    vmv8r.v v16, v24
+; NODOT-NEXT:    vwmacc.vv v24, v8, v4
+; NODOT-NEXT:    vl8r.v v0, (a0) # vscale x 64-byte Folded Reload
+; NODOT-NEXT:    vsext.vf2 v8, v6
+; NODOT-NEXT:    vsext.vf2 v4, v14
+; NODOT-NEXT:    vwmacc.vv v24, v8, v4
+; NODOT-NEXT:    vmv8r.v v8, v24
 ; NODOT-NEXT:    csrr a0, vlenb
 ; NODOT-NEXT:    slli a0, a0, 2
 ; NODOT-NEXT:    mv a1, a0

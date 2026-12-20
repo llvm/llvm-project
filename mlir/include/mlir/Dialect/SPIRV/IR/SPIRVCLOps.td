@@ -31,6 +31,14 @@ class SPIRV_CLOp<string mnemonic, int opcode, list<Trait> traits = []> :
   ];
 }
 
+class SPIRV_StorageClassIs<string operand, list<string> values> : PredOpTrait<
+  "`" # operand # "` points to " # !interleave(values, " or ") # " storage",
+  CPred<"::llvm::is_contained({::mlir::spirv::StorageClass::" #
+          !interleave(values, ", ::mlir::spirv::StorageClass::") # "}, "
+        "::llvm::cast<::mlir::spirv::PointerType>($" # operand #
+          ".getType()).getStorageClass())">
+>;
+
 // Base class for OpenCL unary ops.
 class SPIRV_CLUnaryOp<string mnemonic, int opcode, Type resultType,
                       Type operandType, list<Trait> traits = []> :
@@ -653,6 +661,103 @@ def SPIRV_CLFmodOp : SPIRV_CLBinaryArithmeticOp<"fmod", 29, SPIRV_Float> {
 
 // -----
 
+def SPIRV_CLFractOp : SPIRV_CLOp<"fract", 30, [
+    AllTypesMatch<["x", "result"]>,
+    TypesMatchWith<"`x` type matches pointee type of `ptr`",
+                   "ptr", "x",
+                   "::llvm::cast<::mlir::spirv::PointerType>($_self)"
+                     ".getPointeeType()">,
+    SPIRV_StorageClassIs<"ptr", ["CrossWorkgroup", "Workgroup", "Function",
+                                 "Generic"]>]> {
+  let summary = "Compute the fractional part of x.";
+
+  let description = [{
+    Result is fmin(x - floor(x), 0x1.fffffep-1f) and floor(x) is written to
+    the memory that ptr points to.
+
+    The operand x must be a scalar or vector whose component type is
+    floating-point.
+
+    The ptr operand must be a pointer to a value of the same type as x, in
+    the CrossWorkgroup, Workgroup, Function, or Generic storage class.
+
+    Result Type must be the same type as the type of x. Results are computed
+    per component.
+
+    #### Example:
+
+    ```mlir
+    %fract = spirv.CL.fract %x, %ptr : f32, !spirv.ptr<f32, Function> -> f32
+    %fract = spirv.CL.fract %x, %ptr : vector<3xf32>,
+               !spirv.ptr<vector<3xf32>, Function> -> vector<3xf32>
+    ```
+  }];
+
+  let arguments = (ins
+    SPIRV_ScalarOrVectorOf<SPIRV_Float>:$x,
+    Arg<SPIRV_AnyPtr, "", [MemWrite]>:$ptr
+  );
+
+  let results = (outs
+    SPIRV_ScalarOrVectorOf<SPIRV_Float>:$result
+  );
+
+  let assemblyFormat = [{
+    attr-dict $x `,` $ptr `:` type($x) `,` type($ptr) `->` type($result)
+  }];
+
+  let hasVerifier = 0;
+}
+
+// -----
+
+def SPIRV_CLFrexpOp : SPIRV_CLOp<"frexp", 31, [
+    AllTypesMatch<["x", "result"]>,
+    SPIRV_StorageClassIs<"exp", ["CrossWorkgroup", "Workgroup", "Function",
+                                 "Generic"]>]> {
+  let summary = "Extract the mantissa and exponent from x.";
+
+  let description = [{
+    The mantissa is the return value and the exponent is written to the
+    memory that exp points to.
+
+    The operand x must be a scalar or vector whose component type is
+    floating-point.
+
+    The exp operand must be a pointer to a 32-bit integer scalar or vector
+    with the same number of components as x, in the CrossWorkgroup,
+    Workgroup, Function, or Generic storage class.
+
+    Result Type must be the same type as the type of x. Results are computed
+    per component.
+
+    #### Example:
+
+    ```mlir
+    %mant = spirv.CL.frexp %x, %exp : f32, !spirv.ptr<i32, Function> -> f32
+    %mant = spirv.CL.frexp %x, %exp : vector<3xf32>,
+              !spirv.ptr<vector<3xi32>, Function> -> vector<3xf32>
+    ```
+  }];
+
+  let arguments = (ins
+    SPIRV_ScalarOrVectorOf<SPIRV_Float>:$x,
+    Arg<SPIRV_AnyPtr, "", [MemWrite]>:$exp
+  );
+
+  let results = (outs
+    SPIRV_ScalarOrVectorOf<SPIRV_Float>:$result
+  );
+
+  let assemblyFormat = [{
+    attr-dict $x `,` $exp `:` type($x) `,` type($exp) `->` type($result)
+  }];
+
+  let hasVerifier = 1;
+}
+
+// -----
+
 def SPIRV_CLHypotOp : SPIRV_CLBinaryArithmeticOp<"hypot", 32, SPIRV_Float> {
   let summary = "Compute the square root of x^2 + y^2.";
 
@@ -930,6 +1035,167 @@ def SPIRV_CLMixOp : SPIRV_CLTernaryArithmeticOp<"mix", 99, SPIRV_Float, [AlwaysS
     ```mlir
     %0 = spirv.CL.mix %a, %b, %c : f32
     %1 = spirv.CL.mix %a, %b, %c : vector<3xf16>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLNativeCosOp : SPIRV_CLUnaryArithmeticOp<"native_cos", 81, SPIRV_Float32> {
+  let summary = "Compute cosine of x radians over an implementation-defined range.";
+
+  let description = [{
+    The maximum error is implementation-defined.
+
+    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of
+    32-bit floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.native_cos %0 : f32
+    %3 = spirv.CL.native_cos %1 : vector<4xf32>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLNativeExpOp : SPIRV_CLUnaryArithmeticOp<"native_exp", 83, SPIRV_Float32> {
+  let summary = "Compute the base-e exponential of x over an implementation-defined range.";
+
+  let description = [{
+    The maximum error is implementation-defined.
+
+    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of
+    32-bit floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.native_exp %0 : f32
+    %3 = spirv.CL.native_exp %1 : vector<4xf32>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLNativeExp2Op : SPIRV_CLUnaryArithmeticOp<"native_exp2", 84, SPIRV_Float32> {
+  let summary = "Compute the base-2 exponential of x over an implementation-defined range.";
+
+  let description = [{
+    The maximum error is implementation-defined.
+
+    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of
+    32-bit floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.native_exp2 %0 : f32
+    %3 = spirv.CL.native_exp2 %1 : vector<4xf32>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLNativeLogOp : SPIRV_CLUnaryArithmeticOp<"native_log", 86, SPIRV_Float32> {
+  let summary = "Compute natural logarithm of x over an implementation-defined range.";
+
+  let description = [{
+    The maximum error is implementation-defined.
+
+    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of
+    32-bit floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.native_log %0 : f32
+    %3 = spirv.CL.native_log %1 : vector<4xf32>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLNativeLog2Op : SPIRV_CLUnaryArithmeticOp<"native_log2", 87, SPIRV_Float32> {
+  let summary = "Compute a base 2 logarithm of x over an implementation-defined range.";
+
+  let description = [{
+    The maximum error is implementation-defined.
+
+    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of
+    32-bit floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.native_log2 %0 : f32
+    %3 = spirv.CL.native_log2 %1 : vector<4xf32>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLNativeLog10Op : SPIRV_CLUnaryArithmeticOp<"native_log10", 88, SPIRV_Float32> {
+  let summary = "Compute a base 10 logarithm of x over an implementation-defined range.";
+
+  let description = [{
+    The maximum error is implementation-defined.
+
+    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of
+    32-bit floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.native_log10 %0 : f32
+    %3 = spirv.CL.native_log10 %1 : vector<4xf32>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLNativeSinOp : SPIRV_CLUnaryArithmeticOp<"native_sin", 92, SPIRV_Float32> {
+  let summary = "Compute sine of x radians over an implementation-defined range.";
+
+  let description = [{
+    The maximum error is implementation-defined.
+
+    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of
+    32-bit floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.native_sin %0 : f32
+    %3 = spirv.CL.native_sin %1 : vector<4xf32>
     ```
   }];
 }
@@ -1412,7 +1678,9 @@ def SPIRV_CLSincosOp : SPIRV_CLOp<"sincos", 58, [
     TypesMatchWith<"`x` type matches pointee type of `cosval`",
                    "cosval", "x",
                    "::llvm::cast<::mlir::spirv::PointerType>($_self)"
-                     ".getPointeeType()">]> {
+                     ".getPointeeType()">,
+    SPIRV_StorageClassIs<"cosval", ["CrossWorkgroup", "Workgroup", "Function",
+                                    "Generic"]>]> {
   let summary = "Compute sine and cosine of x radians.";
 
   let description = [{
@@ -1450,7 +1718,7 @@ def SPIRV_CLSincosOp : SPIRV_CLOp<"sincos", 58, [
     attr-dict $x `,` $cosval `:` type($x) `,` type($cosval) `->` type($result)
   }];
 
-  let hasVerifier = 1;
+  let hasVerifier = 0;
 }
 
 // -----

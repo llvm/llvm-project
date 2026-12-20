@@ -45,7 +45,8 @@ static bool isSideEffectFree(const Expr *E) {
   if (isa<IntegerLiteral, FloatingLiteral, CharacterLiteral,
           CXXBoolLiteralExpr>(E))
     return true;
-  if (isa<DeclRefExpr>(E))
+  if (const auto *ICE = dyn_cast<ImplicitCastExpr>(E);
+      ICE && isa<DeclRefExpr>(ICE->getSubExpr()))
     return true;
 
   return false;
@@ -183,7 +184,7 @@ public:
         continue;
 
       if (!Local.EnabledByDefault) {
-        typename Emitter::LabelTy EndLabel = this->Ctx->getLabel();
+        uint32_t EndLabel = this->Ctx->getLabel();
         if (!this->Ctx->emitGetLocalEnabled(Local.Offset, E))
           return false;
         if (!this->Ctx->jumpFalse(EndLabel, E))
@@ -379,12 +380,11 @@ bool InitLink::emit(Compiler<Emitter> *Ctx, const Expr *E) const {
 /// Sets the context for break/continue statements.
 template <class Emitter> class LoopScope final {
 public:
-  using LabelTy = typename Compiler<Emitter>::LabelTy;
   using OptLabelTy = typename Compiler<Emitter>::OptLabelTy;
   using LabelInfo = typename Compiler<Emitter>::LabelInfo;
 
-  LoopScope(Compiler<Emitter> *Ctx, const Stmt *Name, LabelTy BreakLabel,
-            LabelTy ContinueLabel)
+  LoopScope(Compiler<Emitter> *Ctx, const Stmt *Name, uint32_t BreakLabel,
+            uint32_t ContinueLabel)
       : Ctx(Ctx) {
 #ifndef NDEBUG
     for (const LabelInfo &LI : Ctx->LabelInfoStack)
@@ -405,13 +405,12 @@ private:
 // Sets the context for a switch scope, mapping labels.
 template <class Emitter> class SwitchScope final {
 public:
-  using LabelTy = typename Compiler<Emitter>::LabelTy;
   using OptLabelTy = typename Compiler<Emitter>::OptLabelTy;
   using CaseMap = typename Compiler<Emitter>::CaseMap;
   using LabelInfo = typename Compiler<Emitter>::LabelInfo;
 
   SwitchScope(Compiler<Emitter> *Ctx, const Stmt *Name, CaseMap &&CaseLabels,
-              LabelTy BreakLabel, OptLabelTy DefaultLabel)
+              uint32_t BreakLabel, OptLabelTy DefaultLabel)
       : Ctx(Ctx), OldCaseLabels(std::move(this->Ctx->CaseLabels)) {
 #ifndef NDEBUG
     for (const LabelInfo &LI : Ctx->LabelInfoStack)
@@ -539,16 +538,10 @@ bool Compiler<Emitter>::VisitCastExpr(const CastExpr *E) {
     if (!this->delegate(SubExpr))
       return false;
 
-    const CXXRecordDecl *CurDecl = SubExpr->getType()
-                                       ->castAs<MemberPointerType>()
-                                       ->getMostRecentCXXRecordDecl();
     for (const CXXBaseSpecifier *B : E->path()) {
       const CXXRecordDecl *ToDecl = B->getType()->castAsCXXRecordDecl();
-      unsigned DerivedOffset = Ctx.collectBaseOffset(ToDecl, CurDecl);
-
-      if (!this->emitCastMemberPtrBasePop(DerivedOffset, ToDecl, E))
+      if (!this->emitCastMemberPtrBasePop(ToDecl, E))
         return false;
-      CurDecl = ToDecl;
     }
 
     return true;
@@ -563,9 +556,6 @@ bool Compiler<Emitter>::VisitCastExpr(const CastExpr *E) {
     if (!this->delegate(SubExpr))
       return false;
 
-    const CXXRecordDecl *CurDecl = SubExpr->getType()
-                                       ->castAs<MemberPointerType>()
-                                       ->getMostRecentCXXRecordDecl();
     // Base-to-derived member pointer casts store the path in derived-to-base
     // order, so iterate backwards. The CXXBaseSpecifier also provides us with
     // the wrong end of the derived->base arc, so stagger the path by one class.
@@ -573,19 +563,14 @@ bool Compiler<Emitter>::VisitCastExpr(const CastExpr *E) {
     for (ReverseIter PathI(E->path_end() - 1), PathE(E->path_begin());
          PathI != PathE; ++PathI) {
       const CXXRecordDecl *ToDecl = (*PathI)->getType()->castAsCXXRecordDecl();
-      unsigned DerivedOffset = Ctx.collectBaseOffset(CurDecl, ToDecl);
-
-      if (!this->emitCastMemberPtrDerivedPop(-DerivedOffset, ToDecl, E))
+      if (!this->emitCastMemberPtrDerivedPop(ToDecl, E))
         return false;
-      CurDecl = ToDecl;
     }
 
     const CXXRecordDecl *ToDecl =
         E->getType()->castAs<MemberPointerType>()->getMostRecentCXXRecordDecl();
-    assert(ToDecl != CurDecl);
-    unsigned DerivedOffset = Ctx.collectBaseOffset(CurDecl, ToDecl);
 
-    if (!this->emitCastMemberPtrDerivedPop(-DerivedOffset, ToDecl, E))
+    if (!this->emitCastMemberPtrDerivedPop(ToDecl, E))
       return false;
 
     return true;
@@ -1616,8 +1601,8 @@ bool Compiler<Emitter>::VisitLogicalBinOp(const BinaryOperator *E) {
 
   if (Op == BO_LOr) {
     // Logical OR. Visit LHS and only evaluate RHS if LHS was FALSE.
-    LabelTy LabelTrue = this->getLabel();
-    LabelTy LabelEnd = this->getLabel();
+    uint32_t LabelTrue = this->getLabel();
+    uint32_t LabelEnd = this->getLabel();
 
     if (!this->visitBool(LHS))
       return false;
@@ -1638,8 +1623,8 @@ bool Compiler<Emitter>::VisitLogicalBinOp(const BinaryOperator *E) {
     assert(Op == BO_LAnd);
     // Logical AND.
     // Visit LHS. Only visit RHS if LHS was TRUE.
-    LabelTy LabelFalse = this->getLabel();
-    LabelTy LabelEnd = this->getLabel();
+    uint32_t LabelFalse = this->getLabel();
+    uint32_t LabelEnd = this->getLabel();
 
     if (!this->visitBool(LHS))
       return false;
@@ -3165,8 +3150,8 @@ bool Compiler<Emitter>::VisitAbstractConditionalOperator(
     IsBcpCall = true;
   }
 
-  LabelTy LabelEnd = this->getLabel();   // Label after the operator.
-  LabelTy LabelFalse = this->getLabel(); // Label for the false expr.
+  uint32_t LabelEnd = this->getLabel();   // Label after the operator.
+  uint32_t LabelFalse = this->getLabel(); // Label for the false expr.
 
   if (IsBcpCall) {
     if (!this->emitPushIgnoreDiags(E))
@@ -3258,11 +3243,14 @@ bool Compiler<Emitter>::VisitObjCStringLiteral(const ObjCStringLiteral *E) {
 
 template <class Emitter>
 bool Compiler<Emitter>::VisitObjCEncodeExpr(const ObjCEncodeExpr *E) {
-  auto &A = Ctx.getASTContext();
+  if (!E->isGLValue())
+    return this->emitInvalid(E);
+
+  const ASTContext &ASTCtx = Ctx.getASTContext();
   std::string Str;
-  A.getObjCEncodingForType(E->getEncodedType(), Str);
+  ASTCtx.getObjCEncodingForType(E->getEncodedType(), Str);
   StringLiteral *SL =
-      StringLiteral::Create(A, Str, StringLiteralKind::Ordinary,
+      StringLiteral::Create(ASTCtx, Str, StringLiteralKind::Ordinary,
                             /*Pascal=*/false, E->getType(), E->getAtLoc());
   return this->delegate(SL);
 }
@@ -3768,7 +3756,7 @@ bool Compiler<Emitter>::VisitTypeTraitExpr(const TypeTraitExpr *E) {
       return this->emitConstBool(E->getBoolValue(), E);
     return this->emitConst(E->getBoolValue(), E);
   }
-  if (E->isStoredAsComparisonResult()) {
+  if (E->isStoredAsStrongOrdering()) {
     const ComparisonCategoryInfo &CmpInfo =
         Ctx.getASTContext().CompCategories.getInfoForType(E->getType());
     const auto Result =
@@ -3927,9 +3915,9 @@ bool Compiler<Emitter>::VisitCXXConstructExpr(const CXXConstructExpr *E) {
   QualType T = E->getType();
   assert(!canClassify(T));
 
-  if (T->isRecordType()) {
-    const CXXConstructorDecl *Ctor = E->getConstructor();
+  const CXXConstructorDecl *Ctor = E->getConstructor();
 
+  if (T->isRecordType()) {
     // If we're discarding a construct expression, we still need
     // to allocate a variable and call the constructor and destructor.
     if (DiscardResult) {
@@ -4035,6 +4023,16 @@ bool Compiler<Emitter>::VisitCXXConstructExpr(const CXXConstructExpr *E) {
   }
 
   if (T->isArrayType()) {
+    bool ZeroInit = E->requiresZeroInitialization();
+    if (ZeroInit) {
+      if (!this->visitZeroArrayInitializer(T, E))
+        return false;
+
+      // If the constructor is trivial anyway, we're done.
+      if (Ctor->isTrivial())
+        return true;
+    }
+
     const Function *Func = getFunction(E->getConstructor());
     if (!Func)
       return false;
@@ -4430,8 +4428,8 @@ bool Compiler<Emitter>::VisitCXXNewExpr(const CXXNewExpr *E) {
         } else if (!DynamicInit && !ElemT)
           DynamicInit = Init;
 
-        LabelTy EndLabel = this->getLabel();
-        LabelTy StartLabel = this->getLabel();
+        uint32_t EndLabel = this->getLabel();
+        uint32_t StartLabel = this->getLabel();
 
         // In the nothrow case, the alloc above might have returned nullptr.
         // Don't call any constructors that case.
@@ -6012,6 +6010,9 @@ bool Compiler<Emitter>::visitAPValue(const APValue &Val, PrimType ValType,
     return this->emitConst(Val.getInt(), ValType, Info);
   if (Val.isFloat())
     return this->emitFloat(Val.getFloat(), Info);
+  if (Val.isReflection())
+    return this->emitReflectValue(Val.getReflectionOperandKind(),
+                                  Val.getReflectionOpaqueOperand(), Info);
 
   if (Val.isMemberPointer()) {
     if (const ValueDecl *MemberDecl = Val.getMemberPointerDecl()) {
@@ -6363,7 +6364,7 @@ bool Compiler<Emitter>::VisitBuiltinCallExpr(const CallExpr *E,
 
     if (!this->emitStartSpeculation(E))
       return false;
-    LabelTy EndLabel = this->getLabel();
+    uint32_t EndLabel = this->getLabel();
     if (!this->speculate(E, EndLabel))
       return false;
     if (!this->emitEndSpeculation(E))
@@ -6493,18 +6494,21 @@ bool Compiler<Emitter>::VisitCallExpr(const CallExpr *E) {
       MD && MD->getParent()->isInvalidDecl())
     return false;
 
+  const CXXOperatorCallExpr *OperatorCall = dyn_cast<CXXOperatorCallExpr>(E);
+  const CXXMethodDecl *MethodDecl =
+      dyn_cast_if_present<CXXMethodDecl>(FuncDecl);
+
   LocalScope<Emitter> CallScope(this, ScopeKind::Call);
   ArrayRef<const Expr *> Args(E->getArgs(), E->getNumArgs());
   bool ActivateLHS = false;
 
   // Emit a special op for trivial copy/move operators.
-  if (isTrivialMemoryOperation(dyn_cast_if_present<CXXMethodDecl>(FuncDecl))) {
+  if (isTrivialMemoryOperation(MethodDecl)) {
     const Function *Func = getFunction(FuncDecl);
     if (!Func)
       return false;
 
-    if (const auto *OCE = dyn_cast<CXXOperatorCallExpr>(E);
-        OCE && OCE->isAssignmentOp()) {
+    if (OperatorCall && OperatorCall->isAssignmentOp()) {
       const CXXRecordDecl *LHSRecord = Args[0]->getType()->getAsCXXRecordDecl();
       ActivateLHS = LHSRecord && LHSRecord->hasTrivialDefaultConstructor();
     }
@@ -6513,7 +6517,7 @@ bool Compiler<Emitter>::VisitCallExpr(const CallExpr *E) {
         return false;
 
     if (!this->visitCallArgs(Args, FuncDecl, /*ActivateLHS=*/ActivateLHS,
-                             isa<CXXOperatorCallExpr>(E)))
+                             static_cast<bool>(OperatorCall)))
       return false;
 
     if (!this->emitTrivialCopy(ActivateLHS, Func, E))
@@ -6524,37 +6528,39 @@ bool Compiler<Emitter>::VisitCallExpr(const CallExpr *E) {
     return this->emitPopPtr(E) && CallScope.destroyLocals();
   }
 
+  if (const auto *PD = dyn_cast<CXXPseudoDestructorExpr>(E->getCallee())) {
+    if (!this->emitCheckPseudoDtor(E))
+      return false;
+    const Expr *Base = PD->getBase();
+    // E.g. `using T = int; 0.~T();`.
+    if (OptPrimType BaseT = classify(Base); !BaseT || BaseT != PT_Ptr)
+      return this->discard(Base);
+    if (!this->visit(Base))
+      return false;
+    return this->emitPseudoDtor(E);
+  }
+
   QualType ReturnType = E->getCallReturnType(Ctx.getASTContext());
   OptPrimType T = classify(ReturnType);
   bool HasRVO = !ReturnType->isVoidType() && !T;
 
   if (HasRVO) {
-    if (DiscardResult) {
-      // If we need to discard the return value but the function returns its
-      // value via an RVO pointer, we need to create one such pointer just
-      // for this call.
-      if (UnsignedOrNone LocalIndex = allocateLocal(E)) {
-        if (!this->emitGetPtrLocal(*LocalIndex, E))
-          return false;
-      }
-    } else {
-      // We need the result. Prepare a pointer to return or
-      // dup the current one.
-      if (!Initializing) {
-        if (UnsignedOrNone LocalIndex = allocateLocal(E)) {
-          if (!this->emitGetPtrLocal(*LocalIndex, E))
-            return false;
-        }
-      }
-      if (!this->emitDupPtr(E))
+    if (!Initializing) {
+      UnsignedOrNone LocalIndex = allocateLocal(E);
+      if (!LocalIndex)
+        return false;
+      if (!this->emitGetPtrLocal(*LocalIndex, E))
         return false;
     }
+    // The Call op will remove the RVO pointer from the stack.
+    // So if we need to keep it, dup it here.
+    if (!DiscardResult && !this->emitDupPtr(E))
+      return false;
   }
 
   const Expr *ReversedArgs[2];
   bool IsAssignmentOperatorCall = false;
-  if (const auto *OCE = dyn_cast<CXXOperatorCallExpr>(E);
-      OCE && OCE->isAssignmentOp()) {
+  if (OperatorCall && OperatorCall->isAssignmentOp()) {
     // Just like with regular assignments, we need to special-case assignment
     // operators here and evaluate the RHS (the second arg) before the LHS (the
     // first arg). We fix this by using a Flip op later.
@@ -6570,14 +6576,11 @@ bool Compiler<Emitter>::VisitCallExpr(const CallExpr *E) {
   // Calling a static operator will still
   // pass the instance, but we don't need it.
   // Discard it here.
-  if (isa<CXXOperatorCallExpr>(E)) {
-    if (const auto *MD = dyn_cast_if_present<CXXMethodDecl>(FuncDecl);
-        MD && MD->isStatic()) {
-      if (!this->discard(E->getArg(0)))
-        return false;
-      // Drop first arg.
-      Args = Args.drop_front();
-    }
+  if (OperatorCall && MethodDecl && MethodDecl->isStatic()) {
+    if (!this->discard(E->getArg(0)))
+      return false;
+    // Drop first arg.
+    Args = Args.drop_front();
   }
 
   bool Devirtualized = false;
@@ -6605,9 +6608,9 @@ bool Compiler<Emitter>::VisitCallExpr(const CallExpr *E) {
           isa_and_nonnull<CXXConstructorDecl>(CompilingFunction)) {
         const auto *Stripped = stripCheckedDerivedToBaseCasts(InstancePtr);
         if (isa<CXXThisExpr>(Stripped)) {
-          FuncDecl =
-              cast<CXXMethodDecl>(FuncDecl)->getCorrespondingMethodInClass(
-                  Stripped->getType()->getPointeeType()->castAsCXXRecordDecl());
+          FuncDecl = MethodDecl->getCorrespondingMethodInClass(
+              Stripped->getType()->getPointeeType()->castAsCXXRecordDecl());
+          MethodDecl = dyn_cast<CXXMethodDecl>(FuncDecl);
           Devirtualized = true;
           if (!this->visit(Stripped))
             return false;
@@ -6620,17 +6623,6 @@ bool Compiler<Emitter>::VisitCallExpr(const CallExpr *E) {
           return false;
       }
     }
-  } else if (const auto *PD =
-                 dyn_cast<CXXPseudoDestructorExpr>(E->getCallee())) {
-    if (!this->emitCheckPseudoDtor(E))
-      return false;
-    const Expr *Base = PD->getBase();
-    // E.g. `using T = int; 0.~T();`.
-    if (OptPrimType BaseT = classify(Base); !BaseT || BaseT != PT_Ptr)
-      return this->discard(Base);
-    if (!this->visit(Base))
-      return false;
-    return this->emitPseudoDtor(E);
   } else if (!FuncDecl) {
     const Expr *Callee = E->getCallee();
     CalleeOffset =
@@ -6642,7 +6634,7 @@ bool Compiler<Emitter>::VisitCallExpr(const CallExpr *E) {
   }
 
   if (!this->visitCallArgs(Args, FuncDecl, ActivateLHS,
-                           isa<CXXOperatorCallExpr>(E)))
+                           static_cast<bool>(OperatorCall)))
     return false;
 
   // Undo the argument reversal we did earlier.
@@ -6670,31 +6662,25 @@ bool Compiler<Emitter>::VisitCallExpr(const CallExpr *E) {
     if (const auto *ME = dyn_cast<MemberExpr>(E->getCallee()))
       HasQualifier = ME->hasQualifier();
 
-    bool IsVirtual = false;
-    if (const auto *MD = dyn_cast<CXXMethodDecl>(FuncDecl))
-      IsVirtual = !Devirtualized && MD->isVirtual();
+    bool IsVirtual = !Devirtualized && MethodDecl && MethodDecl->isVirtual();
+
+    auto sumVarArgs = [&](const CallExpr *E, const Function *Func) -> uint32_t {
+      uint32_t VarArgSize = 0;
+      unsigned NumParams = Func->getNumWrittenParams() +
+                           (OperatorCall && Func->hasImplicitThisPointer());
+      for (unsigned I = NumParams, N = E->getNumArgs(); I != N; ++I)
+        VarArgSize += align(primSize(classify(E->getArg(I)).value_or(PT_Ptr)));
+      return VarArgSize;
+    };
 
     // In any case call the function. The return value will end up on the stack
     // and if the function has RVO, we already have the pointer on the stack to
     // write the result into.
     if (IsVirtual && !HasQualifier) {
-      uint32_t VarArgSize = 0;
-      unsigned NumParams =
-          Func->getNumWrittenParams() +
-          (isa<CXXOperatorCallExpr>(E) && Func->hasImplicitThisPointer());
-      for (unsigned I = NumParams, N = E->getNumArgs(); I != N; ++I)
-        VarArgSize += align(primSize(classify(E->getArg(I)).value_or(PT_Ptr)));
-
-      if (!this->emitCallVirt(Func, VarArgSize, E))
+      if (!this->emitCallVirt(Func, sumVarArgs(E, Func), E))
         return false;
     } else if (Func->isVariadic()) {
-      uint32_t VarArgSize = 0;
-      unsigned NumParams =
-          Func->getNumWrittenParams() +
-          (isa<CXXOperatorCallExpr>(E) && Func->hasImplicitThisPointer());
-      for (unsigned I = NumParams, N = E->getNumArgs(); I != N; ++I)
-        VarArgSize += align(primSize(classify(E->getArg(I)).value_or(PT_Ptr)));
-      if (!this->emitCallVar(Func, VarArgSize, E))
+      if (!this->emitCallVar(Func, sumVarArgs(E, Func), E))
         return false;
     } else {
       if (!this->emitCall(Func, 0, E))
@@ -7100,8 +7086,8 @@ template <class Emitter> bool Compiler<Emitter>::visitIfStmt(const IfStmt *IS) {
     return false;
 
   if (const Stmt *Else = IS->getElse()) {
-    LabelTy LabelElse = this->getLabel();
-    LabelTy LabelEnd = this->getLabel();
+    uint32_t LabelElse = this->getLabel();
+    uint32_t LabelEnd = this->getLabel();
     if (!this->jumpFalse(LabelElse, IS))
       return false;
     if (!visitChildStmt(IS->getThen()))
@@ -7113,7 +7099,7 @@ template <class Emitter> bool Compiler<Emitter>::visitIfStmt(const IfStmt *IS) {
       return false;
     this->emitLabel(LabelEnd);
   } else {
-    LabelTy LabelEnd = this->getLabel();
+    uint32_t LabelEnd = this->getLabel();
     if (!this->jumpFalse(LabelEnd, IS))
       return false;
     if (!visitChildStmt(IS->getThen()))
@@ -7132,8 +7118,8 @@ bool Compiler<Emitter>::visitWhileStmt(const WhileStmt *S) {
   const Expr *Cond = S->getCond();
   const Stmt *Body = S->getBody();
 
-  LabelTy CondLabel = this->getLabel(); // Label before the condition.
-  LabelTy EndLabel = this->getLabel();  // Label after the loop.
+  uint32_t CondLabel = this->getLabel(); // Label before the condition.
+  uint32_t EndLabel = this->getLabel();  // Label after the loop.
   LocalScope<Emitter> WholeLoopScope(this);
   LoopScope<Emitter> LS(this, S, EndLabel, CondLabel);
 
@@ -7176,9 +7162,9 @@ template <class Emitter> bool Compiler<Emitter>::visitDoStmt(const DoStmt *S) {
   const Expr *Cond = S->getCond();
   const Stmt *Body = S->getBody();
 
-  LabelTy StartLabel = this->getLabel();
-  LabelTy EndLabel = this->getLabel();
-  LabelTy CondLabel = this->getLabel();
+  uint32_t StartLabel = this->getLabel();
+  uint32_t EndLabel = this->getLabel();
+  uint32_t CondLabel = this->getLabel();
   LocalScope<Emitter> WholeLoopScope(this);
   LoopScope<Emitter> LS(this, S, EndLabel, CondLabel);
 
@@ -7213,9 +7199,9 @@ bool Compiler<Emitter>::visitForStmt(const ForStmt *S) {
   const Expr *Inc = S->getInc();
   const Stmt *Body = S->getBody();
 
-  LabelTy EndLabel = this->getLabel();
-  LabelTy CondLabel = this->getLabel();
-  LabelTy IncLabel = this->getLabel();
+  uint32_t EndLabel = this->getLabel();
+  uint32_t CondLabel = this->getLabel();
+  uint32_t IncLabel = this->getLabel();
 
   LocalScope<Emitter> WholeLoopScope(this);
   if (Init && !this->visitStmt(Init))
@@ -7271,9 +7257,9 @@ bool Compiler<Emitter>::visitCXXForRangeStmt(const CXXForRangeStmt *S) {
   const Stmt *RangeStmt = S->getRangeStmt();
   const Stmt *EndStmt = S->getEndStmt();
 
-  LabelTy EndLabel = this->getLabel();
-  LabelTy CondLabel = this->getLabel();
-  LabelTy IncLabel = this->getLabel();
+  uint32_t EndLabel = this->getLabel();
+  uint32_t CondLabel = this->getLabel();
+  uint32_t IncLabel = this->getLabel();
   LocalScope<Emitter> WholeLoopScope(this);
   LoopScope<Emitter> LS(this, S, EndLabel, IncLabel);
 
@@ -7420,7 +7406,7 @@ bool Compiler<Emitter>::visitSwitchStmt(const SwitchStmt *S) {
   LocalScope<Emitter> LS(this);
   llvm::SaveAndRestore StmtExprSAR(this->SwitchInStmtExpr, this->InStmtExpr);
 
-  LabelTy EndLabel = this->getLabel();
+  uint32_t EndLabel = this->getLabel();
   UnsignedOrNone DefaultLabel = std::nullopt;
   unsigned CondVar =
       this->allocateLocalPrimitive(Cond, CondT, /*IsConst=*/true);
@@ -7450,7 +7436,7 @@ bool Compiler<Emitter>::visitSwitchStmt(const SwitchStmt *S) {
       CaseLabels[SC] = this->getLabel();
 
       if (CS->caseStmtIsGNURange()) {
-        LabelTy EndOfRangeCheck = this->getLabel();
+        uint32_t EndOfRangeCheck = this->getLabel();
         const Expr *Low = CS->getLHS();
         const Expr *High = CS->getRHS();
         if (Low->isValueDependent() || High->isValueDependent())
@@ -7539,7 +7525,7 @@ bool Compiler<Emitter>::visitDefaultStmt(const DefaultStmt *S) {
   if (LabelInfoStack.empty())
     return false;
 
-  LabelTy DefaultLabel;
+  uint32_t DefaultLabel;
   for (const LabelInfo &LI : llvm::reverse(LabelInfoStack)) {
     if (LI.DefaultLabel) {
       DefaultLabel = *LI.DefaultLabel;
@@ -7618,9 +7604,9 @@ bool Compiler<Emitter>::visitCXXExpansionStmtInstantiation(
       return false;
   }
 
-  LabelTy EndLabel = this->getLabel();
+  uint32_t EndLabel = this->getLabel();
   for (const Stmt *Instantiation : S->getInstantiations()) {
-    LabelTy ContinueLabel = this->getLabel();
+    uint32_t ContinueLabel = this->getLabel();
     LoopScope<Emitter> LS(this, S, EndLabel, ContinueLabel);
 
     if (!this->visitStmt(Instantiation))
@@ -7793,7 +7779,7 @@ bool Compiler<Emitter>::compileConstructor(const CXXConstructorDecl *Ctor) {
   if (R->getNumVirtualBases() > 0) {
     if (!this->emitThis(Ctor))
       return false;
-    LabelTy AfterVirtBasesLabel = this->getLabel();
+    uint32_t AfterVirtBasesLabel = this->getLabel();
 
     // If the instance pointer is a base class, skip the virtual bases.
     if (!this->emitIsBaseClass({}))
@@ -7953,7 +7939,7 @@ bool Compiler<Emitter>::compileDestructor(const CXXDestructorDecl *Dtor) {
   if (!Dtor->isTrivial() && Dtor->getBody()) {
     // If we return somewhere in the destructor body, we still need to destroy
     // the members and bases.
-    LabelTy EpilogLabel = this->getLabel();
+    uint32_t EpilogLabel = this->getLabel();
     {
       llvm::SaveAndRestore<OptLabelTy> SaveLabel(DtorEpilogLabel, EpilogLabel);
       if (!this->visitStmt(Dtor->getBody()))
@@ -7995,7 +7981,7 @@ bool Compiler<Emitter>::compileDestructor(const CXXDestructorDecl *Dtor) {
   }
 
   if (R->getNumVirtualBases() > 0) {
-    LabelTy EndLabel = this->getLabel();
+    uint32_t EndLabel = this->getLabel();
     // If this is a base class, skip the virtual bases.
     if (!this->emitIsBaseClass({}))
       return false;
@@ -8646,7 +8632,8 @@ bool Compiler<Emitter>::visitDeclRef(const ValueDecl *D, const Expr *E) {
       return this->emitGetPtrParam(It->second.Index, E);
     }
 
-    if (!Ctx.getLangOpts().CPlusPlus23 && IsReference && !Locals.contains(D))
+    if (!Ctx.getLangOpts().CPlusPlus23 && IsReference && !Locals.contains(D) &&
+        !this->hasLambdaCapture(D))
       return this->emitInvalidDeclRef(cast<DeclRefExpr>(E),
                                       /*InitializerFailed=*/false, E);
   }
@@ -8710,7 +8697,7 @@ bool Compiler<Emitter>::visitDeclRef(const ValueDecl *D, const Expr *E) {
     }
   }
 
-  if (const auto *DRE = dyn_cast<DeclRefExpr>(E);
+  if (const auto *DRE = dyn_cast_if_present<DeclRefExpr>(E);
       DRE && DRE->refersToEnclosingVariableOrCapture()) {
     if (const auto *VD = dyn_cast<VarDecl>(D); VD && VD->isInitCapture())
       return revisit(VD);
@@ -8923,7 +8910,7 @@ bool Compiler<Emitter>::emitComplexBoolCast(const Expr *E) {
   }
 
   // We now have the bool value of E[0] on the stack.
-  LabelTy LabelTrue = this->getLabel();
+  uint32_t LabelTrue = this->getLabel();
   if (!this->jumpTrue(LabelTrue, E))
     return false;
 
@@ -8937,7 +8924,7 @@ bool Compiler<Emitter>::emitComplexBoolCast(const Expr *E) {
       return false;
   }
   // Leave the boolean value of E[1] on the stack.
-  LabelTy EndLabel = this->getLabel();
+  uint32_t EndLabel = this->getLabel();
   this->jump(EndLabel, E);
 
   this->emitLabel(LabelTrue);

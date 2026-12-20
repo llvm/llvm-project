@@ -502,3 +502,100 @@ llvm.func @sroa_bails_on_inrange() -> i32 {
   // CHECK: llvm.return %[[RES]] : i32
   llvm.return %3 : i32
 }
+
+// -----
+
+// CHECK-LABEL: llvm.func @array_of_tail_padded_structs
+llvm.func @array_of_tail_padded_structs(%value: i8) -> i8 {
+  %one = llvm.mlir.constant(1 : i32) : i32
+  %array = llvm.alloca %one x !llvm.array<2 x struct<(i32, i8)>> : (i32) -> !llvm.ptr
+  // Tail padding puts the second struct at byte 8 and its i8 field at byte 12.
+  %field = llvm.getelementptr %array[0, 1, 1] : (!llvm.ptr) -> !llvm.ptr, !llvm.array<2 x struct<(i32, i8)>>
+  %byte = llvm.getelementptr %array[12] : (!llvm.ptr) -> !llvm.ptr, i8
+  // CHECK: %[[FIELD:.*]] = llvm.alloca %{{.*}} x i8
+  // CHECK: llvm.store %{{.*}}, %[[FIELD]] :
+  // CHECK: llvm.load %[[FIELD]] :
+  llvm.store %value, %field : i8, !llvm.ptr
+  %v = llvm.load %byte : !llvm.ptr -> i8
+  llvm.return %v : i8
+}
+
+// -----
+
+// Give i32 an eight-byte ABI alignment so its allocation size exceeds its type
+// size. Each array element has four bytes of data followed by four of padding.
+module attributes {dlti.dl_spec = #dlti.dl_spec<
+  i8 = dense<8> : vector<1xi64>,
+  i16 = dense<16> : vector<1xi64>,
+  i32 = dense<64> : vector<1xi64>>} {
+
+// CHECK-LABEL: llvm.func @padded_array_stride
+llvm.func @padded_array_stride(%a: i8, %b: i8) -> i8 {
+  %one = llvm.mlir.constant(1 : i32) : i32
+  %array = llvm.alloca %one x !llvm.array<2 x i32> : (i32) -> !llvm.ptr
+  // All three pointers address the first byte of the second element.
+  %indexed = llvm.getelementptr %array[0, 1] : (!llvm.ptr) -> !llvm.ptr, !llvm.array<2 x i32>
+  %stepped = llvm.getelementptr %array[1] : (!llvm.ptr) -> !llvm.ptr, i32
+  %byte = llvm.getelementptr %array[8] : (!llvm.ptr) -> !llvm.ptr, i8
+  // CHECK: %[[SLOT:.*]] = llvm.alloca %{{.*}} x i32
+  // CHECK: llvm.store %{{.*}}, %[[SLOT]] :
+  // CHECK: llvm.store %{{.*}}, %[[SLOT]] :
+  // CHECK: llvm.load %[[SLOT]] :
+  llvm.store %a, %indexed : i8, !llvm.ptr
+  llvm.store %b, %stepped : i8, !llvm.ptr
+  %v = llvm.load %byte : !llvm.ptr -> i8
+  llvm.return %v : i8
+}
+
+// CHECK-LABEL: llvm.func @nested_padded_array
+llvm.func @nested_padded_array(%value: i8) -> i8 {
+  %one = llvm.mlir.constant(1 : i32) : i32
+  %s = llvm.alloca %one x !llvm.struct<(i8, array<2 x i32>)> : (i32) -> !llvm.ptr
+  // The array starts at byte 8 of the struct and its second element at byte 16.
+  %field = llvm.getelementptr %s[0, 1, 1] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(i8, array<2 x i32>)>
+  %byte = llvm.getelementptr %s[16] : (!llvm.ptr) -> !llvm.ptr, i8
+  // CHECK: %[[SLOT:.*]] = llvm.alloca %{{.*}} x i32
+  // CHECK: llvm.store %{{.*}}, %[[SLOT]] :
+  // CHECK: llvm.load %[[SLOT]] :
+  llvm.store %value, %field : i8, !llvm.ptr
+  %v = llvm.load %byte : !llvm.ptr -> i8
+  llvm.return %v : i8
+}
+
+// CHECK-LABEL: llvm.func @last_padded_array_element
+llvm.func @last_padded_array_element() -> i8 {
+  %one = llvm.mlir.constant(1 : i32) : i32
+  // CHECK: %[[ELEM:.*]] = llvm.alloca %{{.*}} x i32
+  // CHECK: llvm.getelementptr %[[ELEM]][3]
+  %array = llvm.alloca %one x !llvm.array<2 x i32> : (i32) -> !llvm.ptr
+  // Byte 11 is the last data byte of the second element.
+  %p = llvm.getelementptr %array[11] : (!llvm.ptr) -> !llvm.ptr, i8
+  %v = llvm.load %p : !llvm.ptr -> i8
+  llvm.return %v : i8
+}
+
+// CHECK-LABEL: llvm.func @sroa_bails_on_load_in_array_padding
+llvm.func @sroa_bails_on_load_in_array_padding() -> i8 {
+  %one = llvm.mlir.constant(1 : i32) : i32
+  // CHECK: %[[ARRAY:.*]] = llvm.alloca %{{.*}} x !llvm.array<2 x i32>
+  // CHECK: llvm.getelementptr %[[ARRAY]][4]
+  %array = llvm.alloca %one x !llvm.array<2 x i32> : (i32) -> !llvm.ptr
+  // The load reads the first byte of padding between the elements.
+  %p = llvm.getelementptr %array[4] : (!llvm.ptr) -> !llvm.ptr, i8
+  %v = llvm.load %p : !llvm.ptr -> i8
+  llvm.return %v : i8
+}
+
+// CHECK-LABEL: llvm.func @sroa_bails_on_load_crossing_into_array_padding
+llvm.func @sroa_bails_on_load_crossing_into_array_padding() -> i16 {
+  %one = llvm.mlir.constant(1 : i32) : i32
+  // CHECK: %[[ARRAY:.*]] = llvm.alloca %{{.*}} x !llvm.array<2 x i32>
+  // CHECK: llvm.getelementptr %[[ARRAY]][3]
+  %array = llvm.alloca %one x !llvm.array<2 x i32> : (i32) -> !llvm.ptr
+  // The load starts in the first element and reads one byte of padding.
+  %p = llvm.getelementptr %array[3] : (!llvm.ptr) -> !llvm.ptr, i8
+  %v = llvm.load %p <alignment = 1> : !llvm.ptr -> i16
+  llvm.return %v : i16
+}
+
+}
