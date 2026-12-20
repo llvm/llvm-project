@@ -1591,15 +1591,15 @@ define void @fold_phi_splat_step_scalable(<vscale x 2 x i32> %init, i32 noundef 
 ; CHECK-LABEL: define void @fold_phi_splat_step_scalable(
 ; CHECK-SAME: <vscale x 2 x i32> [[INIT:%.*]], i32 noundef [[X:%.*]], i1 [[C:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[STEP:%.*]] = shl nuw nsw i32 [[X]], 2
+; CHECK-NEXT:    [[STEP:%.*]] = shl i32 [[X]], 2
 ; CHECK-NEXT:    [[STEP_INS:%.*]] = insertelement <vscale x 2 x i32> poison, i32 [[STEP]], i64 0
 ; CHECK-NEXT:    [[STEP_SPLAT:%.*]] = shufflevector <vscale x 2 x i32> [[STEP_INS]], <vscale x 2 x i32> poison, <vscale x 2 x i32> zeroinitializer
+; CHECK-NEXT:    [[INIT_FR:%.*]] = freeze <vscale x 2 x i32> [[INIT]]
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[IV:%.*]] = phi <vscale x 2 x i32> [ [[INIT]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[IV_FR:%.*]] = freeze <vscale x 2 x i32> [[IV]]
+; CHECK-NEXT:    [[IV_FR:%.*]] = phi <vscale x 2 x i32> [ [[INIT_FR]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    call void @use_nxv2i32(<vscale x 2 x i32> [[IV_FR]])
-; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw <vscale x 2 x i32> [[IV_FR]], [[STEP_SPLAT]]
+; CHECK-NEXT:    [[IV_NEXT]] = add <vscale x 2 x i32> [[IV_FR]], [[STEP_SPLAT]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
