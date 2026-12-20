@@ -616,6 +616,20 @@ func.func @no_fold_mul_zero_broadcast(%arg0: tensor<2x3xf32>) -> (tensor<2x3xf32
 
 // -----
 
+// CHECK-LABEL: @fold_mul_zero_broadcast_i32
+func.func @fold_mul_zero_broadcast_i32(%arg0: tensor<2x3xi32>) -> (tensor<2x3xi32>, tensor<2x3xi32>) {
+  // CHECK: %[[ZERO:.*]] = tosa.const values(dense<0> : tensor<2x3xi32>)
+  // CHECK-NOT: tosa.mul
+  %zeros = "tosa.const"() <{values = dense<0> : tensor<1x1xi32>}> : () -> tensor<1x1xi32>
+  %shift = "tosa.const"() <{values = dense<0> : tensor<1xi8>}> : () -> tensor<1xi8>
+  %1 = tosa.mul %arg0, %zeros, %shift : (tensor<2x3xi32>, tensor<1x1xi32>, tensor<1xi8>) -> tensor<2x3xi32>
+  %2 = tosa.mul %zeros, %arg0, %shift : (tensor<1x1xi32>, tensor<2x3xi32>, tensor<1xi8>) -> tensor<2x3xi32>
+  // CHECK: return %[[ZERO]], %[[ZERO]]
+  return %1, %2 : tensor<2x3xi32>, tensor<2x3xi32>
+}
+
+// -----
+
 // CHECK-LABEL: @fold_mul_zero_dynamic_nofold
 // CHECK-SAME:                    %[[ARG0:.*]]: tensor<?x17xf32>) -> tensor<?x17xf32> {
 // CHECK:           %[[ZERO:.*]] = tosa.const values(dense<0.000000e+00> : tensor<1x1xf32>) : () -> tensor<1x1xf32>
