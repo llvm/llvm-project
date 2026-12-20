@@ -340,7 +340,7 @@ add_header_library(
 add_header_library(
   manipulation_functions
   HDRS
-    ManipulationFunctions.h
+    manipulation_functions.h
   DEPENDS
     .cast
     .dyadic_float

@@ -15,8 +15,8 @@
 #define LLVM_LIBC_SRC___SUPPORT_MATH_SCALBNF128_H
 
 #include "hdr/float_macros.h"
-#include "src/__support/FPUtil/ManipulationFunctions.h"
 #include "src/__support/FPUtil/float128.h"
+#include "src/__support/FPUtil/manipulation_functions.h"
 #include "src/__support/macros/config.h"
 
 #if FLT_RADIX != 2

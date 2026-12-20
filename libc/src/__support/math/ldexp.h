@@ -9,7 +9,7 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_LDEXP_H
 #define LLVM_LIBC_SRC___SUPPORT_MATH_LDEXP_H
 
-#include "src/__support/FPUtil/ManipulationFunctions.h"
+#include "src/__support/FPUtil/manipulation_functions.h"
 #include "src/__support/macros/config.h"
 
 namespace LIBC_NAMESPACE_DECL {

@@ -10,8 +10,8 @@
 #define LLVM_LIBC_SRC___SUPPORT_FPUTIL_DIVISIONANDREMAINDEROPERATIONS_H
 
 #include "FPBits.h"
-#include "ManipulationFunctions.h"
 #include "NormalFloat.h"
+#include "manipulation_functions.h"
 
 #include "src/__support/CPP/type_traits.h"
 #include "src/__support/common.h"
