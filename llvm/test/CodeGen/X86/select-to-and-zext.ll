@@ -159,3 +159,27 @@ define i32 @from_i1_fail_bad_select1(i1 %x, i32 %y) {
   %r = select i1 %x, i32 0, i32 %masked
   ret i32 %r
 }
+
+; %val is poison if %y is greater than 1. The select must return 0 anyway if it
+; picks the 0, so the extended condition has to clear all bits of %val.
+define i32 @from_trunc_i8_maybe_poison(i8 %xx, i32 %y) {
+; X86-LABEL: from_trunc_i8_maybe_poison:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    xorl $1, %ecx
+; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    andl %ecx, %eax
+; X86-NEXT:    retl
+;
+; X64-LABEL: from_trunc_i8_maybe_poison:
+; X64:       # %bb.0:
+; X64-NEXT:    movl %esi, %eax
+; X64-NEXT:    xorl $1, %eax
+; X64-NEXT:    andl %edi, %eax
+; X64-NEXT:    retq
+  %val = sub nuw i32 1, %y
+  %masked = and i32 %val, 1
+  %x = trunc i8 %xx to i1
+  %r = select i1 %x, i32 %masked, i32 0
+  ret i32 %r
+}

@@ -239,3 +239,57 @@ define <2 x i64> @sel_shift_bool_v2i64(<2 x i1> %t) {
   %shl = select <2 x i1> %t, <2 x i64> <i64 65536, i64 65536>, <2 x i64> zeroinitializer
   ret <2 x i64> %shl
 }
+
+; %val is poison if %b is greater than 1. The select must return 0 anyway if it
+; picks the 0, so the mask has to clear all bits of %val.
+
+define i32 @pos_sel_maybe_poison_and_zero(i32 %a, i32 %b) {
+; CHECK-NOBMI-LABEL: pos_sel_maybe_poison_and_zero:
+; CHECK-NOBMI:       # %bb.0:
+; CHECK-NOBMI-NEXT:    xorl $1, %esi
+; CHECK-NOBMI-NEXT:    xorl %eax, %eax
+; CHECK-NOBMI-NEXT:    testl %edi, %edi
+; CHECK-NOBMI-NEXT:    cmovnsl %esi, %eax
+; CHECK-NOBMI-NEXT:    retq
+;
+; CHECK-BMI-LABEL: pos_sel_maybe_poison_and_zero:
+; CHECK-BMI:       # %bb.0:
+; CHECK-BMI-NEXT:    notl %edi
+; CHECK-BMI-NEXT:    shrl $31, %edi
+; CHECK-BMI-NEXT:    andnl %edi, %esi, %eax
+; CHECK-BMI-NEXT:    retq
+  %val = sub nuw i32 1, %b
+  %cmp = icmp sgt i32 %a, -1
+  %retval = select i1 %cmp, i32 %val, i32 0
+  ret i32 %retval
+}
+
+define i32 @neg_sel_maybe_poison_and_zero(i32 %a, i32 %b) {
+; ANY-LABEL: neg_sel_maybe_poison_and_zero:
+; ANY:       # %bb.0:
+; ANY-NEXT:    movl %edi, %eax
+; ANY-NEXT:    xorl $1, %esi
+; ANY-NEXT:    shrl $2, %eax
+; ANY-NEXT:    andl %esi, %eax
+; ANY-NEXT:    retq
+  %val = sub nuw i32 1, %b
+  %shl = shl i32 %a, 29
+  %cmp = icmp slt i32 %shl, 0
+  %retval = select i1 %cmp, i32 %val, i32 0
+  ret i32 %retval
+}
+
+define i32 @bit_clear_sel_zero_and_maybe_poison(i32 %a, i32 %b) {
+; ANY-LABEL: bit_clear_sel_zero_and_maybe_poison:
+; ANY:       # %bb.0:
+; ANY-NEXT:    movl %edi, %eax
+; ANY-NEXT:    xorl $1, %esi
+; ANY-NEXT:    shrl $2, %eax
+; ANY-NEXT:    andl %esi, %eax
+; ANY-NEXT:    retq
+  %val = sub nuw i32 1, %b
+  %and = and i32 %a, 4
+  %cmp = icmp eq i32 %and, 0
+  %retval = select i1 %cmp, i32 0, i32 %val
+  ret i32 %retval
+}

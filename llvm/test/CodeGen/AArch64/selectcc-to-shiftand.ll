@@ -311,3 +311,69 @@ define <2 x i64> @sel_shift_bool_v2i64(<2 x i1> %t) {
   %shl = select <2 x i1> %t, <2 x i64> <i64 65536, i64 65536>, <2 x i64> zeroinitializer
   ret <2 x i64> %shl
 }
+
+; %val is poison if %b is greater than 1. The select must return 0 anyway if it
+; picks the 0, so the mask has to clear all bits of %val.
+
+define i32 @pos_sel_maybe_poison_and_zero(i32 %a, i32 %b) {
+; CHECK-SD-LABEL: pos_sel_maybe_poison_and_zero:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    eor w8, w1, #0x1
+; CHECK-SD-NEXT:    bic w0, w8, w0, lsr #31
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: pos_sel_maybe_poison_and_zero:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    mov w8, #1 // =0x1
+; CHECK-GI-NEXT:    cmp w0, #0
+; CHECK-GI-NEXT:    sub w8, w8, w1
+; CHECK-GI-NEXT:    csel w0, w8, wzr, pl
+; CHECK-GI-NEXT:    ret
+  %val = sub nuw i32 1, %b
+  %cmp = icmp sgt i32 %a, -1
+  %retval = select i1 %cmp, i32 %val, i32 0
+  ret i32 %retval
+}
+
+define i32 @neg_sel_maybe_poison_and_zero(i32 %a, i32 %b) {
+; CHECK-SD-LABEL: neg_sel_maybe_poison_and_zero:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    eor w8, w1, #0x1
+; CHECK-SD-NEXT:    and w0, w8, w0, lsr #2
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: neg_sel_maybe_poison_and_zero:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    lsl w9, w0, #29
+; CHECK-GI-NEXT:    mov w8, #1 // =0x1
+; CHECK-GI-NEXT:    sub w8, w8, w1
+; CHECK-GI-NEXT:    cmp w9, #0
+; CHECK-GI-NEXT:    csel w0, w8, wzr, mi
+; CHECK-GI-NEXT:    ret
+  %val = sub nuw i32 1, %b
+  %shl = shl i32 %a, 29
+  %cmp = icmp slt i32 %shl, 0
+  %retval = select i1 %cmp, i32 %val, i32 0
+  ret i32 %retval
+}
+
+define i32 @bit_clear_sel_zero_and_maybe_poison(i32 %a, i32 %b) {
+; CHECK-SD-LABEL: bit_clear_sel_zero_and_maybe_poison:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    eor w8, w1, #0x1
+; CHECK-SD-NEXT:    and w0, w8, w0, lsr #2
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: bit_clear_sel_zero_and_maybe_poison:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    mov w8, #1 // =0x1
+; CHECK-GI-NEXT:    tst w0, #0x4
+; CHECK-GI-NEXT:    sub w8, w8, w1
+; CHECK-GI-NEXT:    csel w0, wzr, w8, eq
+; CHECK-GI-NEXT:    ret
+  %val = sub nuw i32 1, %b
+  %and = and i32 %a, 4
+  %cmp = icmp eq i32 %and, 0
+  %retval = select i1 %cmp, i32 0, i32 %val
+  ret i32 %retval
+}
