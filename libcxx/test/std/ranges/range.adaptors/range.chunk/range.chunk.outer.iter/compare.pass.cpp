@@ -54,9 +54,18 @@ constexpr bool test() {
 
   // Test `friend constexpr bool operator==(const outer_iterator& x, default_sentinel_t)`
   {
-    assert(chunked_0_1.begin() == chunked_0_1.end());
-    assert(chunked_8_2.begin() != chunked_8_2.end());
-    assert(chunked_8_9.begin() != chunked_8_9.end());
+    auto iterator_0_1 = chunked_0_1.begin();
+    auto iterator_8_2 = chunked_8_2.begin();
+    auto iterator_8_9 = chunked_8_9.begin();
+
+    assert(iterator_0_1 == chunked_0_1.end());
+    assert(iterator_8_2 != chunked_8_2.end());
+    assert(++iterator_8_2 != chunked_8_2.end());
+    assert(++iterator_8_2 != chunked_8_2.end());
+    assert(++iterator_8_2 != chunked_8_2.end());
+    assert(++iterator_8_2 == chunked_8_2.end());
+    assert(iterator_8_9 != chunked_8_9.end());
+    assert(++iterator_8_9 == chunked_8_9.end());
   }
 
   return true;

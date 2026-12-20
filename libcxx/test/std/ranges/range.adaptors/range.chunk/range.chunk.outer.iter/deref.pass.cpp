@@ -84,44 +84,54 @@ constexpr bool test() {
 
   // Test `constexpr inner_iterator outer_iterator::value_type::begin() const noexcept`
   {
-    auto outer_value_1_1 = *chunked_1_1.begin();
-    auto outer_value_1_2 = *chunked_1_2.begin();
-    auto outer_value_8_2 = *chunked_8_2.begin();
-    auto outer_value_8_3 = *chunked_8_3.begin();
-    auto outer_value_8_9 = *chunked_8_9.begin();
+    auto iterator_1_1 = chunked_1_1.begin();
+    auto iterator_1_2 = chunked_1_2.begin();
+    auto iterator_8_2 = chunked_8_2.begin();
+    auto iterator_8_3 = chunked_8_3.begin();
+    auto iterator_8_9 = chunked_8_9.begin();
+    auto value_1_1 = *iterator_1_1;
+    auto value_1_2 = *iterator_1_1;
+    auto value_8_2 = *iterator_1_1;
+    auto value_8_3 = *iterator_1_1;
+    auto value_8_9 = *iterator_1_1;
 
-    assert(*outer_value_1_1.begin() == 1);
-    assert(*outer_value_1_2.begin() == 1);
-    assert(*outer_value_8_2.begin() == 1);
-    assert(*outer_value_8_3.begin() == 1);
-    assert(*outer_value_8_9.begin() == 1);
+    assert(*(*iterator_1_1).begin() == 1);
+    assert(*(*iterator_1_2).begin() == 1);
+    assert(*(*iterator_8_2).begin() == 1);
+    assert(*(*++iterator_8_2).begin() == 3);
+    assert(*(*++iterator_8_2).begin() == 5);
+    assert(*(*++iterator_8_2).begin() == 7);
+    assert(*(*iterator_8_3).begin() == 1);
+    assert(*(*++iterator_8_3).begin() == 4);
+    assert(*(*++iterator_8_3).begin() == 7);
+    assert(*(*iterator_8_9).begin() == 1);
 
-    static_assert(noexcept(outer_value_1_1.begin()));
-    static_assert(noexcept(outer_value_1_2.begin()));
-    static_assert(noexcept(outer_value_8_2.begin()));
-    static_assert(noexcept(outer_value_8_3.begin()));
-    static_assert(noexcept(outer_value_8_9.begin()));
+    static_assert(noexcept(value_1_1.begin()));
+    static_assert(noexcept(value_1_2.begin()));
+    static_assert(noexcept(value_8_2.begin()));
+    static_assert(noexcept(value_8_3.begin()));
+    static_assert(noexcept(value_8_9.begin()));
   }
 
   // Test `constexpr default_sentinel_t outer_iterator::value_type::end() const noexcept`
   {
-    auto outer_value_1_1 = *chunked_1_1.begin();
-    auto outer_value_1_2 = *chunked_1_2.begin();
-    auto outer_value_8_2 = *chunked_8_2.begin();
-    auto outer_value_8_3 = *chunked_8_3.begin();
-    auto outer_value_8_9 = *chunked_8_9.begin();
+    auto value_1_1 = *chunked_1_1.begin();
+    auto value_1_2 = *chunked_1_2.begin();
+    auto value_8_2 = *chunked_8_2.begin();
+    auto value_8_3 = *chunked_8_3.begin();
+    auto value_8_9 = *chunked_8_9.begin();
 
-    static_assert(std::same_as<decltype(outer_value_1_1.end()), std::default_sentinel_t>);
-    static_assert(std::same_as<decltype(outer_value_1_2.end()), std::default_sentinel_t>);
-    static_assert(std::same_as<decltype(outer_value_8_2.end()), std::default_sentinel_t>);
-    static_assert(std::same_as<decltype(outer_value_8_3.end()), std::default_sentinel_t>);
-    static_assert(std::same_as<decltype(outer_value_8_9.end()), std::default_sentinel_t>);
+    static_assert(std::same_as<decltype(value_1_1.end()), std::default_sentinel_t>);
+    static_assert(std::same_as<decltype(value_1_2.end()), std::default_sentinel_t>);
+    static_assert(std::same_as<decltype(value_8_2.end()), std::default_sentinel_t>);
+    static_assert(std::same_as<decltype(value_8_3.end()), std::default_sentinel_t>);
+    static_assert(std::same_as<decltype(value_8_9.end()), std::default_sentinel_t>);
 
-    static_assert(noexcept(outer_value_1_1.end()));
-    static_assert(noexcept(outer_value_1_2.end()));
-    static_assert(noexcept(outer_value_8_2.end()));
-    static_assert(noexcept(outer_value_8_3.end()));
-    static_assert(noexcept(outer_value_8_9.end()));
+    static_assert(noexcept(value_1_1.end()));
+    static_assert(noexcept(value_1_2.end()));
+    static_assert(noexcept(value_8_2.end()));
+    static_assert(noexcept(value_8_3.end()));
+    static_assert(noexcept(value_8_9.end()));
   }
 
   return true;
