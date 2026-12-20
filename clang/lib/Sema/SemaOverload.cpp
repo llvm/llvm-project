@@ -9491,6 +9491,44 @@ class BuiltinOperatorOverloadBuilder {
     S.AddBuiltinCandidate(LandR, Args, CandidateSet);
   }
 
+  /// Add binary built-in candidates for every (L, R) pair in
+  /// ArithmeticTypes[First, Last).
+  void addBinaryArithmeticOverloads(unsigned First, unsigned Last) {
+    ArrayRef<CanQualType> Types =
+        ArrayRef(ArithmeticTypes).slice(First, Last - First);
+    for (QualType Left : Types)
+      for (QualType Right : Types)
+        AddCandidate(Left, Right);
+  }
+
+  /// Add assignment built-in candidates for every (VQ L&, R) pair with L in
+  /// ArithmeticTypes[LeftFirst, LeftLast) and R in
+  /// ArithmeticTypes[RightFirst, RightLast).
+  void addAssignmentArithmeticOverloadsImpl(unsigned LeftFirst,
+                                            unsigned LeftLast,
+                                            unsigned RightFirst,
+                                            unsigned RightLast,
+                                            bool IsEqualOp) {
+    ArrayRef<CanQualType> LeftTypes =
+        ArrayRef(ArithmeticTypes).slice(LeftFirst, LeftLast - LeftFirst);
+    ArrayRef<CanQualType> RightTypes =
+        ArrayRef(ArithmeticTypes).slice(RightFirst, RightLast - RightFirst);
+    for (QualType Left : LeftTypes) {
+      QualType LeftBaseTy =
+          AdjustAddressSpaceForBuiltinOperandType(S, Left, Args[0]);
+      for (QualType Right : RightTypes) {
+        forAllQualifierCombinations(
+            VisibleTypeConversionsQuals, [&](QualifiersAndAtomic Quals) {
+              QualType ParamTypes[2] = {
+                  makeQualifiedLValueReferenceType(LeftBaseTy, Quals, S),
+                  Right};
+              S.AddBuiltinCandidate(ParamTypes, Args, CandidateSet,
+                                    /*IsAssignmentOperator=*/IsEqualOp);
+            });
+      }
+    }
+  }
+
 public:
   BuiltinOperatorOverloadBuilder(
       Sema &S, ArrayRef<Expr *> Args,
@@ -9860,15 +9898,8 @@ public:
     if (!ArithmeticCandidatesMayBeViable)
       return;
 
-    for (unsigned Left = FirstPromotedArithmeticType;
-         Left < LastPromotedArithmeticType; ++Left) {
-      for (unsigned Right = FirstPromotedArithmeticType;
-           Right < LastPromotedArithmeticType; ++Right) {
-        QualType LandR[2] = { ArithmeticTypes[Left],
-                              ArithmeticTypes[Right] };
-        S.AddBuiltinCandidate(LandR, Args, CandidateSet);
-      }
-    }
+    addBinaryArithmeticOverloads(FirstPromotedArithmeticType,
+                                 LastPromotedArithmeticType);
 
     // Extension: Add the binary operators ==, !=, <, <=, >=, >, *, /, and the
     // conditional operator for vector types.
@@ -9953,15 +9984,8 @@ public:
     if (!ArithmeticCandidatesMayBeViable)
       return;
 
-    for (unsigned Left = FirstPromotedIntegralType;
-         Left < LastPromotedIntegralType; ++Left) {
-      for (unsigned Right = FirstPromotedIntegralType;
-           Right < LastPromotedIntegralType; ++Right) {
-        QualType LandR[2] = { ArithmeticTypes[Left],
-                              ArithmeticTypes[Right] };
-        S.AddBuiltinCandidate(LandR, Args, CandidateSet);
-      }
-    }
+    addBinaryArithmeticOverloads(FirstPromotedIntegralType,
+                                 LastPromotedIntegralType);
   }
 
   // C++ [over.built]p20:
@@ -10118,23 +10142,9 @@ public:
     if (!ArithmeticCandidatesMayBeViable)
       return;
 
-    for (unsigned Left = 0; Left < NumArithmeticTypes; ++Left) {
-      for (unsigned Right = FirstPromotedArithmeticType;
-           Right < LastPromotedArithmeticType; ++Right) {
-        QualType ParamTypes[2];
-        ParamTypes[1] = ArithmeticTypes[Right];
-        auto LeftBaseTy = AdjustAddressSpaceForBuiltinOperandType(
-            S, ArithmeticTypes[Left], Args[0]);
-
-        forAllQualifierCombinations(
-            VisibleTypeConversionsQuals, [&](QualifiersAndAtomic Quals) {
-              ParamTypes[0] =
-                  makeQualifiedLValueReferenceType(LeftBaseTy, Quals, S);
-              S.AddBuiltinCandidate(ParamTypes, Args, CandidateSet,
-                                    /*IsAssignmentOperator=*/isEqualOp);
-            });
-      }
-    }
+    addAssignmentArithmeticOverloadsImpl(0, NumArithmeticTypes,
+                                         FirstPromotedArithmeticType,
+                                         LastPromotedArithmeticType, isEqualOp);
 
     // Extension: Add the binary operators =, +=, -=, *=, /= for vector types.
     for (QualType Vec1Ty : CandidateTypes[0].vector_types())
@@ -10172,22 +10182,9 @@ public:
     if (!ArithmeticCandidatesMayBeViable)
       return;
 
-    for (unsigned Left = FirstIntegralType; Left < LastIntegralType; ++Left) {
-      for (unsigned Right = FirstPromotedIntegralType;
-           Right < LastPromotedIntegralType; ++Right) {
-        QualType ParamTypes[2];
-        ParamTypes[1] = ArithmeticTypes[Right];
-        auto LeftBaseTy = AdjustAddressSpaceForBuiltinOperandType(
-            S, ArithmeticTypes[Left], Args[0]);
-
-        forAllQualifierCombinations(
-            VisibleTypeConversionsQuals, [&](QualifiersAndAtomic Quals) {
-              ParamTypes[0] =
-                  makeQualifiedLValueReferenceType(LeftBaseTy, Quals, S);
-              S.AddBuiltinCandidate(ParamTypes, Args, CandidateSet);
-            });
-      }
-    }
+    addAssignmentArithmeticOverloadsImpl(
+        FirstIntegralType, LastIntegralType, FirstPromotedIntegralType,
+        LastPromotedIntegralType, /*IsEqualOp=*/false);
   }
 
   // C++ [over.operator]p23:
