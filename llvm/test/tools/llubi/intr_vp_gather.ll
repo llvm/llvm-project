@@ -14,6 +14,10 @@ define void @main() {
   %gather_tail = call <4 x i32> @llvm.vp.gather(<4 x ptr> align 4 <ptr @a, ptr poison, ptr getelementptr (i8, ptr @a, i64 16), ptr getelementptr (i8, ptr @a, i64 2)>, <4 x i1> <i1 true, i1 poison, i1 poison, i1 poison>, i32 1)
   %gather_none = call <4 x i32> @llvm.vp.gather(<4 x ptr> align 4 <ptr poison, ptr null, ptr poison, ptr null>, <4 x i1> splat (i1 true), i32 0)
 
+  ; Without an align attribute the pointers only need to be 1-byte aligned.
+  %ptrs_misaligned = getelementptr i8, ptr @a, <2 x i64> <i64 2, i64 5>
+  %gather_misaligned = call <2 x i32> @llvm.vp.gather(<2 x ptr> %ptrs_misaligned, <2 x i1> splat (i1 true), i32 2)
+
   %step = call <vscale x 2 x i64> @llvm.stepvector()
   %ptrs_scalable = getelementptr i32, ptr @a, <vscale x 2 x i64> %step
   %gather_scalable = call <vscale x 2 x i32> @llvm.vp.gather(<vscale x 2 x ptr> align 4 %ptrs_scalable, <vscale x 2 x i1> splat (i1 true), i32 3)
@@ -26,6 +30,8 @@ define void @main() {
 ; CHECK-NEXT:   %gather_mask = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> align 4 %ptrs, <4 x i1> <i1 true, i1 false, i1 true, i1 true>, i32 3) => { i32 3, poison, i32 2, poison }
 ; CHECK-NEXT:   %gather_tail = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> align 4 <ptr @a, ptr poison, ptr getelementptr (i8, ptr @a, i64 16), ptr getelementptr (i8, ptr @a, i64 2)>, <4 x i1> <i1 true, i1 poison, i1 poison, i1 poison>, i32 1) => { i32 0, poison, poison, poison }
 ; CHECK-NEXT:   %gather_none = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> align 4 <ptr poison, ptr null, ptr poison, ptr null>, <4 x i1> splat (i1 true), i32 0) => { poison, poison, poison, poison }
+; CHECK-NEXT:   %ptrs_misaligned = getelementptr i8, ptr @a, <2 x i64> <i64 2, i64 5> => { ptr 0xA [@a + 2], ptr 0xD [@a + 5] }
+; CHECK-NEXT:   %gather_misaligned = call <2 x i32> @llvm.vp.gather.v2i32.v2p0(<2 x ptr> %ptrs_misaligned, <2 x i1> splat (i1 true), i32 2) => { i32 65536, i32 33554432 }
 ; CHECK-NEXT:   %step = call <vscale x 2 x i64> @llvm.stepvector.nxv2i64() => { i64 0, i64 1, i64 2, i64 3 }
 ; CHECK-NEXT:   %ptrs_scalable = getelementptr i32, ptr @a, <vscale x 2 x i64> %step => { ptr 0x8 [@a], ptr 0xC [@a + 4], ptr 0x10 [@a + 8], ptr 0x14 [@a + 12] }
 ; CHECK-NEXT:   %gather_scalable = call <vscale x 2 x i32> @llvm.vp.gather.nxv2i32.nxv2p0(<vscale x 2 x ptr> align 4 %ptrs_scalable, <vscale x 2 x i1> splat (i1 true), i32 3) => { i32 0, i32 1, i32 2, poison }
