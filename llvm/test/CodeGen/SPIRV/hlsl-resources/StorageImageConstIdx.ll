@@ -7,32 +7,32 @@
 ; CHECK-DAG: OpCapability Image1D
 ; CHECK-NOT: OpCapability
 
-; CHECK-DAG: OpDecorate [[Var:%[0-9]+]] DescriptorSet 3
-; CHECK-DAG: OpDecorate [[Var]] Binding 4
+; CHECK-DAG: OpDecorate %[[#Var:]] DescriptorSet 3
+; CHECK-DAG: OpDecorate %[[#Var]] Binding 4
 
-; CHECK-DAG: [[int:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[BufferType:%[0-9]+]] = OpTypeImage [[int]] 1D 2 0 0 2 R32i {{$}}
-; CHECK-DAG: [[BufferPtrType:%[0-9]+]] = OpTypePointer UniformConstant [[BufferType]]
-; CHECK-DAG: [[ArraySize:%[0-9]+]] = OpConstant [[int]] 3
-; CHECK-DAG: [[One:%[0-9]+]] = OpConstant [[int]] 1
-; CHECK-DAG: [[Zero:%[0-9]+]] = OpConstant [[int]] 0{{$}}
-; CHECK-DAG: [[BufferArrayType:%[0-9]+]] = OpTypeArray [[BufferType]] [[ArraySize]]
-; CHECK-DAG: [[ArrayPtrType:%[0-9]+]] = OpTypePointer UniformConstant [[BufferArrayType]]
-; CHECK-DAG: [[Var]] = OpVariable [[ArrayPtrType]] UniformConstant
+; CHECK-DAG: %[[#int:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#BufferType:]] = OpTypeImage %[[#int]] 1D 2 0 0 2 R32i {{$}}
+; CHECK-DAG: %[[#BufferPtrType:]] = OpTypePointer UniformConstant %[[#BufferType]]
+; CHECK-DAG: %[[#ArraySize:]] = OpConstant %[[#int]] 3
+; CHECK-DAG: %[[#One:]] = OpConstant %[[#int]] 1
+; CHECK-DAG: %[[#Zero:]] = OpConstant %[[#int]] 0{{$}}
+; CHECK-DAG: %[[#BufferArrayType:]] = OpTypeArray %[[#BufferType]] %[[#ArraySize]]
+; CHECK-DAG: %[[#ArrayPtrType:]] = OpTypePointer UniformConstant %[[#BufferArrayType]]
+; CHECK-DAG: %[[#Var]] = OpVariable %[[#ArrayPtrType]] UniformConstant
 
-; CHECK: {{%[0-9]+}} = OpFunction {{%[0-9]+}} DontInline {{%[0-9]+}}
+; CHECK: %[[#]] = OpFunction %[[#]] DontInline %[[#]]
 ; CHECK-NEXT: OpLabel
 define void @main() #0 {
-; CHECK: [[ac:%[0-9]+]] = OpAccessChain [[BufferPtrType]] [[Var]] [[Zero]]
-; CHECK: [[buffer:%[0-9]+]] = OpLoad [[BufferType]] [[ac]]
+; CHECK: %[[#ac:]] = OpAccessChain %[[#BufferPtrType]] %[[#Var]] %[[#Zero]]
+; CHECK: %[[#buffer:]] = OpLoad %[[#BufferType]] %[[#ac]]
   %buffer0 = call target("spirv.Image", i32, 0, 2, 0, 0, 2, 24)
       @llvm.spv.resource.handlefrombinding.tspirv.Image_f32_0_2_0_0_2_24(
           i32 3, i32 4, i32 3, i32 0, ptr nonnull @.str.b0)
   %ptr0 = tail call noundef nonnull align 4 dereferenceable(4) ptr @llvm.spv.resource.getpointer.p0.tspirv.Image_f32_5_2_0_0_2_0t(target("spirv.Image", i32, 0, 2, 0, 0, 2, 24) %buffer0, i32 0)
   store i32 0, ptr %ptr0, align 4
 
-; CHECK: [[ac:%[0-9]+]] = OpAccessChain [[BufferPtrType]] [[Var]] [[One]]
-; CHECK: [[buffer:%[0-9]+]] = OpLoad [[BufferType]] [[ac]]
+; CHECK: %[[#ac:]] = OpAccessChain %[[#BufferPtrType]] %[[#Var]] %[[#One]]
+; CHECK: %[[#buffer:]] = OpLoad %[[#BufferType]] %[[#ac]]
   %buffer1 = call target("spirv.Image", i32, 0, 2, 0, 0, 2, 24)
       @llvm.spv.resource.handlefrombinding.tspirv.Image_f32_0_2_0_0_2_24(
           i32 3, i32 4, i32 3, i32 1, ptr nonnull @.str.b0)

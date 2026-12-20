@@ -772,6 +772,7 @@ def LLVM_InvokeOp
     : LLVM_Op<"invoke", [AttrSizedOperandSegments,
                          DeclareOpInterfaceMethods<BranchOpInterface>,
                          DeclareOpInterfaceMethods<CallOpInterface>,
+                         LLVM_VerifyCallCaptureAttrs,
                          DeclareOpInterfaceMethods<SymbolUserOpInterface>,
                          DeclareOpInterfaceMethods<WeightedBranchOpInterface>,
                          Terminator]> {
@@ -862,6 +863,7 @@ def LLVM_CallOp
           "call", [AttrSizedOperandSegments,
                    DeclareOpInterfaceMethods<FastmathFlagsInterface>,
                    DeclareOpInterfaceMethods<CallOpInterface>,
+                   LLVM_VerifyCallCaptureAttrs,
                    DeclareOpInterfaceMethods<SymbolUserOpInterface>]> {
   let summary = "Call to an LLVM function.";
   let description = [{
@@ -1496,6 +1498,7 @@ def LLVM_GlobalOp : LLVM_Op<"mlir.global",
     OptionalAttr<SymbolRefAttr>:$comdat,
     OptionalAttr<DIGlobalVariableExpressionArrayAttr>:$dbg_exprs,
     DefaultValuedAttr<Visibility, "mlir::LLVM::Visibility::Default">:$visibility_,
+    DefaultValuedAttr<DLLStorageClass, "mlir::LLVM::DLLStorageClass::Default">:$dll_storage_class,
     OptionalAttr<ArrayAttr>:$target_specific_attrs,
     OptionalAttr<StrAttr>:$sym_visibility,
     OptionalAttr<StrAttr>:$partition
@@ -1666,6 +1669,11 @@ def LLVM_GlobalOp : LLVM_Op<"mlir.global",
       return getInitializerRegion().empty() ?
         nullptr : &getInitializerRegion().front();
     }
+    /// Return true if the global has an initializer attribute or a non-empty
+    /// initializer region. A global without an initializer is a declaration.
+    bool hasInitializer() {
+      return getValueOrNull() || !getInitializerRegion().empty();
+    }
   }];
 
   let hasCustomAssemblyFormat = 1;
@@ -1756,6 +1764,7 @@ def LLVM_AliasOp : LLVM_Op<"mlir.alias",
     DefaultValuedAttr<LLVM_TLSMode, "mlir::LLVM::ThreadLocalMode::NotThreadLocal">:$tls_mode,
     OptionalAttr<UnnamedAddr>:$unnamed_addr,
     DefaultValuedAttr<Visibility, "mlir::LLVM::Visibility::Default">:$visibility_,
+    DefaultValuedAttr<DLLStorageClass, "mlir::LLVM::DLLStorageClass::Default">:$dll_storage_class,
     OptionalAttr<StrAttr>:$sym_visibility
   );
   let summary = "LLVM dialect alias.";
@@ -2192,6 +2201,7 @@ def LLVM_LLVMFuncOp : LLVM_Op<"func", [
     OptionalAttr<LLVM_FunctionEntryCountAttr>:$function_entry_count,
     OptionalAttr<LLVM_MemoryEffectsAttr>:$memory_effects,
     DefaultValuedAttr<Visibility, "mlir::LLVM::Visibility::Default">:$visibility_,
+    DefaultValuedAttr<DLLStorageClass, "mlir::LLVM::DLLStorageClass::Default">:$dll_storage_class,
     UnitAttr:$arm_streaming, UnitAttr:$arm_locally_streaming,
     UnitAttr:$arm_streaming_compatible, UnitAttr:$arm_new_za,
     UnitAttr:$arm_in_za, UnitAttr:$arm_out_za, UnitAttr:$arm_inout_za,
@@ -2779,7 +2789,7 @@ def LLVM_MetadataAsValueOp
 
 def LLVM_CallIntrinsicOp
     : LLVM_Op<"call_intrinsic",
-              [ArgAndResultAttrsOpInterface,
+              [ArgAndResultAttrsOpInterface, LLVM_VerifyCallCaptureAttrs,
                AttrSizedOperandSegments,
                DeclareOpInterfaceMethods<FastmathFlagsInterface>]> {
   let summary = "Call to an LLVM intrinsic function.";

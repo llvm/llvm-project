@@ -242,7 +242,7 @@ LegalityAnalysis::isAlignmentSupported(BndlRef<Value *> Values) const;
 const LegalityResult &LegalityAnalysis::canVectorize(BndlRef<Value *> Bndl,
                                                      bool SkipScheduling) {
   // If Bndl contains values other than instructions, we need to Pack.
-  if (any_of(Bndl, [](auto *V) { return !isa<Instruction>(V); }))
+  if (!LegalityAnalysis::allInstructions(Bndl))
     return createLegalityResult<Pack>(ResultReason::NotInstructions);
   // Pack if not in the same BB.
   if (LegalityAnalysis::differentBlock(Bndl))
@@ -283,6 +283,10 @@ const LegalityResult &LegalityAnalysis::canVectorize(BndlRef<Value *> Bndl,
 }
 
 const LegalityResult &LegalityAnalysis::canVectorizeLSV(BndlRef<Value *> Bndl) {
+  // Check if all instructions.
+  if (!LegalityAnalysis::allInstructions(Bndl))
+    return createLegalityResult<Pack>(ResultReason::NotInstructions);
+
   // Check if in the same BB.
   if (LegalityAnalysis::differentBlock(Bndl))
     return createLegalityResult<Pack>(ResultReason::DiffBBs);
@@ -290,6 +294,14 @@ const LegalityResult &LegalityAnalysis::canVectorizeLSV(BndlRef<Value *> Bndl) {
   // Check if instructions repeat.
   if (!LegalityAnalysis::areUnique(Bndl))
     return createLegalityResult<Pack>(ResultReason::RepeatedInstrs);
+
+  // Check opcodes.
+  auto Opc0 = cast<Instruction>(Bndl[0])->getOpcode();
+  if (Opc0 != Instruction::Opcode::Load && Opc0 != Instruction::Opcode::Store)
+    return createLegalityResult<Pack>(ResultReason::UnsupportedOpcodes);
+  for (auto *BndlV : drop_begin(Bndl))
+    if (cast<Instruction>(BndlV)->getOpcode() != Opc0)
+      return createLegalityResult<Pack>(ResultReason::DiffOpcodes);
 
   // Check if the target supports the alignment of the generated vector.
   if (!isAlignmentSupported(Bndl))

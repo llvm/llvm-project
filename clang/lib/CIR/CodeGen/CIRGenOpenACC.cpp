@@ -127,48 +127,61 @@ CIRGenFunction::getOpenACCDataOperandInfo(const Expr *e) {
 
   addBoundType(curVarExpr);
 
-  while (isa<ArraySectionExpr, ArraySubscriptExpr>(curVarExpr)) {
-    mlir::Location boundLoc = cgm.getLoc(curVarExpr->getBeginLoc());
-    mlir::Value lowerBound;
-    mlir::Value upperBound;
-    mlir::Value extent;
-    QualType elementTy;
+  if (isa<ArraySectionExpr, ArraySubscriptExpr>(curVarExpr)) {
+    while (isa<ArraySectionExpr, ArraySubscriptExpr>(curVarExpr)) {
+      mlir::Location boundLoc = cgm.getLoc(curVarExpr->getBeginLoc());
+      mlir::Value lowerBound;
+      mlir::Value upperBound;
+      mlir::Value extent;
+      QualType elementTy;
 
-    if (const auto *section = dyn_cast<ArraySectionExpr>(curVarExpr)) {
-      elementTy = section->getElementType();
-      if (const Expr *lb = section->getLowerBound())
-        lowerBound = emitOpenACCIntExpr(lb);
-      else
-        lowerBound = createOpenACCConstantInt(boundLoc, 64, 0);
+      if (const auto *section = dyn_cast<ArraySectionExpr>(curVarExpr)) {
+        elementTy = section->getElementType();
+        if (const Expr *lb = section->getLowerBound())
+          lowerBound = emitOpenACCIntExpr(lb);
+        else
+          lowerBound = createOpenACCConstantInt(boundLoc, 64, 0);
 
-      if (const Expr *len = section->getLength()) {
-        extent = emitOpenACCIntExpr(len);
+        if (const Expr *len = section->getLength()) {
+          extent = emitOpenACCIntExpr(len);
+        } else {
+          QualType baseTy = section->getBaseType();
+          // We know this is the case as implicit lengths are only allowed for
+          // array types with a constant size, or a dependent size.  AND since
+          // we are codegen we know we're not dependent.
+          auto *arrayTy = getContext().getAsConstantArrayType(baseTy);
+          // Rather than trying to calculate the extent based on the
+          // lower-bound, we can just emit this as an upper bound.
+          upperBound = createOpenACCConstantInt(boundLoc, 64,
+                                                arrayTy->getLimitedSize() - 1);
+        }
+
+        curVarExpr = section->getBase()->IgnoreParenImpCasts();
       } else {
-        QualType baseTy = section->getBaseType();
-        // We know this is the case as implicit lengths are only allowed for
-        // array types with a constant size, or a dependent size.  AND since
-        // we are codegen we know we're not dependent.
-        auto *arrayTy = getContext().getAsConstantArrayType(baseTy);
-        // Rather than trying to calculate the extent based on the
-        // lower-bound, we can just emit this as an upper bound.
-        upperBound = createOpenACCConstantInt(boundLoc, 64,
-                                              arrayTy->getLimitedSize() - 1);
+        const auto *subscript = cast<ArraySubscriptExpr>(curVarExpr);
+        elementTy = subscript->getType();
+
+        lowerBound = emitOpenACCIntExpr(subscript->getIdx());
+        // Length of an array index is always 1.
+        extent = createOpenACCConstantInt(boundLoc, 64, 1);
+        curVarExpr = subscript->getBase()->IgnoreParenImpCasts();
       }
 
-      curVarExpr = section->getBase()->IgnoreParenImpCasts();
-    } else {
-      const auto *subscript = cast<ArraySubscriptExpr>(curVarExpr);
-      elementTy = subscript->getType();
-
-      lowerBound = emitOpenACCIntExpr(subscript->getIdx());
-      // Length of an array index is always 1.
-      extent = createOpenACCConstantInt(boundLoc, 64, 1);
-      curVarExpr = subscript->getBase()->IgnoreParenImpCasts();
+      bounds.push_back(createBound(*this, this->builder, boundLoc, lowerBound,
+                                   upperBound, extent, elementTy));
+      addBoundType(curVarExpr);
     }
-
-    bounds.push_back(createBound(*this, this->builder, boundLoc, lowerBound,
-                                 upperBound, extent, elementTy));
-    addBoundType(curVarExpr);
+  } else if (QualType varTy = curVarExpr->getType().getNonReferenceType();
+             getContext().getAsVariableArrayType(varTy)) {
+    // A whole variable-length array has no indexing expression, so add a bound
+    // for it so that the runtime maps all of it.
+    VlaSizePair vla = getVLASize(varTy);
+    mlir::Value zero = createOpenACCConstantInt(exprLoc, 64, 0);
+    mlir::Value extent = builder.createBuiltinIntCast(
+        exprLoc, vla.numElts, mlir::IntegerType::get(&getMLIRContext(), 64));
+    bounds.push_back(createBound(*this, this->builder, exprLoc, zero,
+                                 /*upperBound=*/{}, extent, vla.type));
+    boundTypes.push_back(vla.type);
   }
 
   if (const auto *memExpr = dyn_cast<MemberExpr>(curVarExpr))

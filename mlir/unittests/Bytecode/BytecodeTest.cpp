@@ -10,6 +10,7 @@
 #include "mlir/Bytecode/BytecodeReader.h"
 #include "mlir/Bytecode/BytecodeReaderConfig.h"
 #include "mlir/Bytecode/BytecodeWriter.h"
+#include "mlir/Bytecode/Encoding.h"
 #include "mlir/IR/AsmState.h"
 #include "mlir/IR/AttributeSupport.h"
 #include "mlir/IR/BuiltinAttributes.h"
@@ -1130,4 +1131,240 @@ TEST(Bytecode, TryStartCyclicReadPreconditionDiagnostics) {
               return reader.tryStartCyclicRead(second);
             });
       });
+}
+
+//===----------------------------------------------------------------------===//
+// Malformed input
+//===----------------------------------------------------------------------===//
+
+namespace {
+/// Hand-written bytecode, for inputs that the writer never produces. Integers
+/// use the reader's varint encoding: a single byte for values below 128,
+/// otherwise a zero marker byte followed by the 64-bit little-endian value.
+struct RawBytecode {
+  SmallVector<uint8_t> data;
+
+  RawBytecode &byte(uint8_t value) {
+    data.push_back(value);
+    return *this;
+  }
+  RawBytecode &varint(uint64_t value) {
+    if (value < 0x80)
+      return byte((value << 1) | 1);
+    byte(0);
+    for (unsigned i = 0; i < 8; ++i)
+      byte(value >> (8 * i));
+    return *this;
+  }
+  /// Appends `value` and its null terminator.
+  RawBytecode &string(StringRef value) {
+    data.append(value.begin(), value.end());
+    return byte(0);
+  }
+  RawBytecode &section(bytecode::Section::ID id, const RawBytecode &contents) {
+    byte(id).varint(contents.data.size());
+    data.append(contents.data.begin(), contents.data.end());
+    return *this;
+  }
+
+  /// Returns the magic number, version and producer of a bytecode file.
+  static RawBytecode header() {
+    RawBytecode result;
+    result.byte('M').byte('L').byte(0xEF).byte('R');
+    return result.varint(bytecode::kVersion).string("test");
+  }
+};
+
+/// Reads `bytes` from a heap buffer of exactly that size, so that sanitizers
+/// catch any access past the end of the input, and collects the diagnostics.
+LogicalResult readExactBytecode(MLIRContext &context, ArrayRef<uint8_t> bytes,
+                                SmallVectorImpl<std::string> &diagnostics) {
+  std::unique_ptr<char[]> storage(new char[bytes.size()]);
+  llvm::copy(bytes, storage.get());
+  ScopedDiagnosticHandler handler(
+      &context, [&](Diagnostic &diag) { diagnostics.push_back(diag.str()); });
+  Block block;
+  ParserConfig config(&context);
+  return readBytecodeFile(
+      llvm::MemoryBufferRef(StringRef(storage.get(), bytes.size()), "raw"),
+      &block, config);
+}
+
+/// Writes a module in which the result of `test.def` has `numUses` uses in
+/// reversed use-list order, so that the writer emits a custom use-list order
+/// for it. That order is returned in `order`.
+std::string writeReversedUseList(MLIRContext &context, unsigned numUses,
+                                 RawBytecode &order) {
+  std::string source = "%0 = \"test.def\"() : () -> i32\n";
+  for (unsigned i = 0; i < numUses; ++i)
+    source += "\"test.use\"(%0) : (i32) -> ()\n";
+  ParserConfig config(&context);
+  OwningOpRef<ModuleOp> module = parseSourceString<ModuleOp>(source, config);
+  if (!module)
+    return {};
+  SmallVector<unsigned> reversed;
+  for (unsigned i = 0; i < numUses; ++i)
+    reversed.push_back(numUses - 1 - i);
+  module->getBody()->front().getResult(0).shuffleUseList(reversed);
+
+  std::string bytecode;
+  llvm::raw_string_ostream os(bytecode);
+  if (failed(writeBytecodeToFile(*module, os)))
+    return {};
+
+  // The full shuffle encoding: the number of uses without the index-pair flag,
+  // followed by the use indices.
+  order.varint(numUses << 1);
+  for (unsigned index : reversed)
+    order.varint(index);
+  return bytecode;
+}
+
+/// Replaces the custom use-list order of a reversed `numUses`-use list with an
+/// index-pair encoding of the same size whose first pair moves the use at
+/// `badIndex`, which does not exist, and checks that reading it fails cleanly.
+void checkUseListIndexOutOfRange(unsigned numUses, unsigned badIndex) {
+  ASSERT_EQ(numUses % 2, 0u);
+  MLIRContext context;
+  context.allowUnregisteredDialects();
+  RawBytecode fullShuffle;
+  std::string bytecode = writeReversedUseList(context, numUses, fullShuffle);
+  ASSERT_FALSE(bytecode.empty());
+
+  RawBytecode indexPairs;
+  indexPairs.varint((numUses << 1) | 1).varint(badIndex).varint(0);
+  for (unsigned i = 1; i < numUses / 2; ++i)
+    indexPairs.varint(i).varint(i);
+  ASSERT_EQ(indexPairs.data.size(), fullShuffle.data.size());
+
+  StringRef from(reinterpret_cast<const char *>(fullShuffle.data.data()),
+                 fullShuffle.data.size());
+  size_t pos = bytecode.find(from);
+  ASSERT_NE(pos, std::string::npos);
+  ASSERT_EQ(bytecode.find(from, pos + 1), std::string::npos);
+  llvm::copy(indexPairs.data, bytecode.begin() + pos);
+
+  SmallVector<std::string> diagnostics;
+  EXPECT_TRUE(failed(readExactBytecode(
+      context,
+      ArrayRef(reinterpret_cast<const uint8_t *>(bytecode.data()),
+               bytecode.size()),
+      diagnostics)));
+  EXPECT_THAT(diagnostics, ::testing::Contains(::testing::HasSubstr(
+                               "parsed use-list orders were invalid")));
+}
+} // namespace
+
+TEST(Bytecode, UseListIndexPairOutOfRangeInline) {
+  // With four uses the reader's shuffle vector uses its inline storage, which
+  // holds exactly four entries.
+  checkUseListIndexOutOfRange(/*numUses=*/4, /*badIndex=*/4);
+}
+
+TEST(Bytecode, UseListIndexPairOutOfRangeHeap) {
+  // With six uses the reader's shuffle vector is heap allocated with room for
+  // nine entries.
+  checkUseListIndexOutOfRange(/*numUses=*/6, /*badIndex=*/9);
+}
+
+TEST(Bytecode, UseListIndexPairValid) {
+  // Control: the same rewrite with in-range pairs is accepted.
+  MLIRContext context;
+  context.allowUnregisteredDialects();
+  RawBytecode fullShuffle;
+  std::string bytecode = writeReversedUseList(context, 4, fullShuffle);
+  ASSERT_FALSE(bytecode.empty());
+  // Swap the first two uses and keep the others.
+  RawBytecode indexPairs;
+  indexPairs.varint((4 << 1) | 1).varint(0).varint(1).varint(1).varint(0);
+  ASSERT_EQ(indexPairs.data.size(), fullShuffle.data.size());
+  StringRef from(reinterpret_cast<const char *>(fullShuffle.data.data()),
+                 fullShuffle.data.size());
+  size_t pos = bytecode.find(from);
+  ASSERT_NE(pos, std::string::npos);
+  llvm::copy(indexPairs.data, bytecode.begin() + pos);
+
+  SmallVector<std::string> diagnostics;
+  EXPECT_TRUE(succeeded(readExactBytecode(
+      context,
+      ArrayRef(reinterpret_cast<const uint8_t *>(bytecode.data()),
+               bytecode.size()),
+      diagnostics)));
+  EXPECT_TRUE(diagnostics.empty());
+}
+
+TEST(Bytecode, ZeroSizedString) {
+  MLIRContext context;
+  RawBytecode file = RawBytecode::header();
+  // One string whose size is zero, so it lacks even its null terminator.
+  file.section(bytecode::Section::kString, RawBytecode().varint(1).varint(0));
+  // One dialect, named by that string, and no operations.
+  file.section(bytecode::Section::kDialect,
+               RawBytecode().varint(1).varint(0).varint(0));
+  file.section(bytecode::Section::kAttrType, RawBytecode());
+  file.section(bytecode::Section::kAttrTypeOffset, RawBytecode());
+  file.section(bytecode::Section::kIR, RawBytecode());
+  file.section(bytecode::Section::kProperties, RawBytecode());
+
+  SmallVector<std::string> diagnostics;
+  EXPECT_TRUE(failed(readExactBytecode(context, file.data, diagnostics)));
+  EXPECT_THAT(diagnostics, ::testing::Contains(::testing::HasSubstr(
+                               "string size must be non-zero")));
+}
+
+namespace {
+/// Returns a file whose builtin dialect resource `blob` is a 4-byte blob
+/// with the given encoded alignment.
+RawBytecode fileWithBlobAlignment(uint64_t alignment) {
+  RawBytecode file = RawBytecode::header();
+  // Strings: "builtin", "blob" (sizes are listed in reverse order).
+  file.section(bytecode::Section::kString, RawBytecode()
+                                               .varint(2)
+                                               .varint(sizeof("blob"))
+                                               .varint(sizeof("builtin"))
+                                               .string("builtin")
+                                               .string("blob"));
+  file.section(bytecode::Section::kDialect,
+               RawBytecode().varint(1).varint(0).varint(0));
+  file.section(bytecode::Section::kAttrType, RawBytecode());
+  file.section(bytecode::Section::kAttrTypeOffset, RawBytecode());
+  file.section(bytecode::Section::kIR, RawBytecode());
+  file.section(bytecode::Section::kProperties, RawBytecode());
+
+  RawBytecode blob;
+  blob.varint(alignment).varint(4).byte(1).byte(2).byte(3).byte(4);
+  file.section(bytecode::Section::kResource, blob);
+  file.section(bytecode::Section::kResourceOffset,
+               RawBytecode()
+                   .varint(0) // no external resource groups
+                   .varint(0) // dialect #0 (builtin)
+                   .varint(1) // one resource
+                   .varint(1) // key: string #1 ("blob")
+                   .varint(blob.data.size())
+                   .byte(static_cast<uint8_t>(AsmResourceEntryKind::Blob)));
+  return file;
+}
+} // namespace
+
+TEST(Bytecode, ResourceAlignmentAbove32Bits) {
+  MLIRContext context;
+  // Not a power of two, but its low 32 bits are 1.
+  RawBytecode file = fileWithBlobAlignment((uint64_t(1) << 32) | 1);
+  SmallVector<std::string> diagnostics;
+  EXPECT_TRUE(failed(readExactBytecode(context, file.data, diagnostics)));
+  EXPECT_THAT(diagnostics, ::testing::Contains(::testing::HasSubstr(
+                               "expected alignment to be a power-of-two")));
+}
+
+TEST(Bytecode, ResourceAlignmentValid) {
+  // Control: the same file with an alignment of 1 reaches the IR section,
+  // which is empty here.
+  MLIRContext context;
+  RawBytecode file = fileWithBlobAlignment(1);
+  SmallVector<std::string> diagnostics;
+  EXPECT_TRUE(failed(readExactBytecode(context, file.data, diagnostics)));
+  EXPECT_THAT(diagnostics, ::testing::Not(::testing::Contains(
+                               ::testing::HasSubstr("alignment"))));
+  EXPECT_THAT(diagnostics, ::testing::Contains(::testing::HasSubstr(
+                               "attempting to parse a byte at the end")));
 }

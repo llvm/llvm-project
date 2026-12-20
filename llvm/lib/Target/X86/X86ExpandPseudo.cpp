@@ -76,12 +76,6 @@ public:
     MachineFunctionPass::getAnalysisUsage(AU);
   }
 
-  const X86Subtarget *STI = nullptr;
-  const X86InstrInfo *TII = nullptr;
-  const X86RegisterInfo *TRI = nullptr;
-  const X86MachineFunctionInfo *X86FI = nullptr;
-  const X86FrameLowering *X86FL = nullptr;
-
   bool runOnMachineFunction(MachineFunction &MF) override;
 
   MachineFunctionProperties getRequiredProperties() const override {

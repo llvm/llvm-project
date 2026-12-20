@@ -173,6 +173,7 @@ def FRINT_S      : FP_CONV<0x011e4400>,
 // Move Instructions
 def FSEL_xS    : FP_SEL<0x0d000000>,
                  Sched<[WriteFSEL, ReadFSEL, ReadFSEL, ReadFSEL]>;
+let isMoveReg = 1 in
 def FMOV_S     : FP_MOV<0x01149400>,
                  Sched<[WriteFMovS, ReadFMovS]>;
 def MOVGR2FR_W : FP_MOV<0x0114a400, FPR32, GPR>,

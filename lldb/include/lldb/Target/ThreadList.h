@@ -9,6 +9,7 @@
 #ifndef LLDB_TARGET_THREADLIST_H
 #define LLDB_TARGET_THREADLIST_H
 
+#include <map>
 #include <mutex>
 #include <vector>
 
@@ -154,14 +155,16 @@ public:
   /// over a breakpoint. This tracks which threads are still stepping over
   /// each breakpoint address, and only re-enables the breakpoint when ALL
   /// threads have finished stepping over it.
-  void ThreadFinishedSteppingOverBreakpoint(lldb::addr_t breakpoint_addr,
-                                            lldb::tid_t tid);
+  void
+  ThreadFinishedSteppingOverBreakpoint(const ProcessAddress &breakpoint_addr,
+                                       lldb::tid_t tid);
 
   /// Register a thread that is about to step over a breakpoint.
   /// The breakpoint will be re-enabled only after all registered threads
   /// have called ThreadFinishedSteppingOverBreakpoint.
-  void RegisterThreadSteppingOverBreakpoint(lldb::addr_t breakpoint_addr,
-                                            lldb::tid_t tid);
+  void
+  RegisterThreadSteppingOverBreakpoint(const ProcessAddress &breakpoint_addr,
+                                       lldb::tid_t tid);
 
 protected:
   void SetShouldReportStop(Vote vote);
@@ -180,7 +183,9 @@ protected:
   /// Key: breakpoint address, Value: set of thread IDs stepping over it.
   /// When a thread finishes stepping, it's removed from the set. When the set
   /// becomes empty, the breakpoint is re-enabled.
-  llvm::DenseMap<lldb::addr_t, llvm::DenseSet<lldb::tid_t>>
+  /// The key is the address space and the address of the breakpoint.
+  std::map<std::pair<lldb::addr_space_t, lldb::addr_t>,
+           llvm::DenseSet<lldb::tid_t>>
       m_threads_stepping_over_bp;
 
 private:
