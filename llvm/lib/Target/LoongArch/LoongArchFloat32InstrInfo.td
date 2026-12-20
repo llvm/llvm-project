@@ -48,6 +48,8 @@ def loongarch_ftintrne : SDNode<"LoongArchISD::FTINTRNE", SDT_LoongArchFTINT>;
 def loongarch_ftint_current
     : SDNode<"LoongArchISD::FTINT_CURRENT", SDT_LoongArchFTINT>;
 
+def loongarch_fscaleb : SDNode<"LoongArchISD::FSCALEB", SDTFPBinOp>;
+
 // Floating point approximate reciprocal operation
 def loongarch_frecipe : SDNode<"LoongArchISD::FRECIPE", SDT_LoongArchFRECIPE>;
 def loongarch_frsqrte : SDNode<"LoongArchISD::FRSQRTE", SDT_LoongArchFRSQRTE>;
@@ -276,6 +278,7 @@ def : PatFprFpr<fmaxnum_ieee, FMAX_S, FPR32>;
 def : PatFprFpr<fmaxnum, FMAX_S, FPR32>;
 def : PatFprFpr<fminnum_ieee, FMIN_S, FPR32>;
 def : PatFprFpr<fminnum, FMIN_S, FPR32>;
+def : PatFprFpr<loongarch_fscaleb, FSCALEB_S, FPR32>;
 def : PatFpr<fneg, FNEG_S, FPR32>;
 def : PatFpr<fabs, FABS_S, FPR32>;
 def : PatFpr<fsqrt, FSQRT_S, FPR32>;

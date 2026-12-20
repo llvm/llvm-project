@@ -4,8 +4,6 @@
 ; RUN: llc --mtriple=loongarch64 --mattr=+f,-d < %s | FileCheck %s --check-prefix=LA64F
 ; RUN: llc --mtriple=loongarch64 --mattr=+d < %s | FileCheck %s --check-prefix=LA64D
 
-; TODO: Lower llvm.ldexp to fscaleb.s/d
-
 define float @ldexp_f32_i32(float %x, i32 %n) nounwind {
 ; LA32F-LABEL: ldexp_f32_i32:
 ; LA32F:       # %bb.0:
@@ -17,24 +15,14 @@ define float @ldexp_f32_i32(float %x, i32 %n) nounwind {
 ;
 ; LA64F-LABEL: ldexp_f32_i32:
 ; LA64F:       # %bb.0:
-; LA64F-NEXT:    addi.d $sp, $sp, -16
-; LA64F-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
-; LA64F-NEXT:    addi.w $a0, $a0, 0
-; LA64F-NEXT:    pcaddu18i $ra, %call36(ldexpf)
-; LA64F-NEXT:    jirl $ra, $ra, 0
-; LA64F-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
-; LA64F-NEXT:    addi.d $sp, $sp, 16
+; LA64F-NEXT:    movgr2fr.w $fa1, $a0
+; LA64F-NEXT:    fscaleb.s $fa0, $fa0, $fa1
 ; LA64F-NEXT:    ret
 ;
 ; LA64D-LABEL: ldexp_f32_i32:
 ; LA64D:       # %bb.0:
-; LA64D-NEXT:    addi.d $sp, $sp, -16
-; LA64D-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
-; LA64D-NEXT:    addi.w $a0, $a0, 0
-; LA64D-NEXT:    pcaddu18i $ra, %call36(ldexpf)
-; LA64D-NEXT:    jirl $ra, $ra, 0
-; LA64D-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
-; LA64D-NEXT:    addi.d $sp, $sp, 16
+; LA64D-NEXT:    movgr2fr.w $fa1, $a0
+; LA64D-NEXT:    fscaleb.s $fa0, $fa0, $fa1
 ; LA64D-NEXT:    ret
   %r = call float @llvm.ldexp.f32.i32(float %x, i32 %n)
   ret float %r
@@ -51,22 +39,14 @@ define float @ldexp_f32_i32_signext(float %x, i32 signext %n) nounwind {
 ;
 ; LA64F-LABEL: ldexp_f32_i32_signext:
 ; LA64F:       # %bb.0:
-; LA64F-NEXT:    addi.d $sp, $sp, -16
-; LA64F-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
-; LA64F-NEXT:    pcaddu18i $ra, %call36(ldexpf)
-; LA64F-NEXT:    jirl $ra, $ra, 0
-; LA64F-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
-; LA64F-NEXT:    addi.d $sp, $sp, 16
+; LA64F-NEXT:    movgr2fr.w $fa1, $a0
+; LA64F-NEXT:    fscaleb.s $fa0, $fa0, $fa1
 ; LA64F-NEXT:    ret
 ;
 ; LA64D-LABEL: ldexp_f32_i32_signext:
 ; LA64D:       # %bb.0:
-; LA64D-NEXT:    addi.d $sp, $sp, -16
-; LA64D-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
-; LA64D-NEXT:    pcaddu18i $ra, %call36(ldexpf)
-; LA64D-NEXT:    jirl $ra, $ra, 0
-; LA64D-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
-; LA64D-NEXT:    addi.d $sp, $sp, 16
+; LA64D-NEXT:    movgr2fr.w $fa1, $a0
+; LA64D-NEXT:    fscaleb.s $fa0, $fa0, $fa1
 ; LA64D-NEXT:    ret
   %r = call float @llvm.ldexp.f32.i32(float %x, i32 %n)
   ret float %r
@@ -97,26 +77,18 @@ define float @ldexp_f32_i1(float %x, i1 %n) nounwind {
 ;
 ; LA64F-LABEL: ldexp_f32_i1:
 ; LA64F:       # %bb.0:
-; LA64F-NEXT:    addi.d $sp, $sp, -16
-; LA64F-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
 ; LA64F-NEXT:    andi $a0, $a0, 1
 ; LA64F-NEXT:    sub.d $a0, $zero, $a0
-; LA64F-NEXT:    pcaddu18i $ra, %call36(ldexpf)
-; LA64F-NEXT:    jirl $ra, $ra, 0
-; LA64F-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
-; LA64F-NEXT:    addi.d $sp, $sp, 16
+; LA64F-NEXT:    movgr2fr.w $fa1, $a0
+; LA64F-NEXT:    fscaleb.s $fa0, $fa0, $fa1
 ; LA64F-NEXT:    ret
 ;
 ; LA64D-LABEL: ldexp_f32_i1:
 ; LA64D:       # %bb.0:
-; LA64D-NEXT:    addi.d $sp, $sp, -16
-; LA64D-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
 ; LA64D-NEXT:    andi $a0, $a0, 1
 ; LA64D-NEXT:    sub.d $a0, $zero, $a0
-; LA64D-NEXT:    pcaddu18i $ra, %call36(ldexpf)
-; LA64D-NEXT:    jirl $ra, $ra, 0
-; LA64D-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
-; LA64D-NEXT:    addi.d $sp, $sp, 16
+; LA64D-NEXT:    movgr2fr.w $fa1, $a0
+; LA64D-NEXT:    fscaleb.s $fa0, $fa0, $fa1
 ; LA64D-NEXT:    ret
   %r = call float @llvm.ldexp.f32.i1(float %x, i1 %n)
   ret float %r
@@ -147,24 +119,16 @@ define float @ldexp_f32_i8(float %x, i8 %n) nounwind {
 ;
 ; LA64F-LABEL: ldexp_f32_i8:
 ; LA64F:       # %bb.0:
-; LA64F-NEXT:    addi.d $sp, $sp, -16
-; LA64F-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
 ; LA64F-NEXT:    ext.w.b $a0, $a0
-; LA64F-NEXT:    pcaddu18i $ra, %call36(ldexpf)
-; LA64F-NEXT:    jirl $ra, $ra, 0
-; LA64F-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
-; LA64F-NEXT:    addi.d $sp, $sp, 16
+; LA64F-NEXT:    movgr2fr.w $fa1, $a0
+; LA64F-NEXT:    fscaleb.s $fa0, $fa0, $fa1
 ; LA64F-NEXT:    ret
 ;
 ; LA64D-LABEL: ldexp_f32_i8:
 ; LA64D:       # %bb.0:
-; LA64D-NEXT:    addi.d $sp, $sp, -16
-; LA64D-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
 ; LA64D-NEXT:    ext.w.b $a0, $a0
-; LA64D-NEXT:    pcaddu18i $ra, %call36(ldexpf)
-; LA64D-NEXT:    jirl $ra, $ra, 0
-; LA64D-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
-; LA64D-NEXT:    addi.d $sp, $sp, 16
+; LA64D-NEXT:    movgr2fr.w $fa1, $a0
+; LA64D-NEXT:    fscaleb.s $fa0, $fa0, $fa1
 ; LA64D-NEXT:    ret
   %r = call float @llvm.ldexp.f32.i8(float %x, i8 %n)
   ret float %r
@@ -195,24 +159,16 @@ define float @ldexp_f32_i16(float %x, i16 %n) nounwind {
 ;
 ; LA64F-LABEL: ldexp_f32_i16:
 ; LA64F:       # %bb.0:
-; LA64F-NEXT:    addi.d $sp, $sp, -16
-; LA64F-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
 ; LA64F-NEXT:    ext.w.h $a0, $a0
-; LA64F-NEXT:    pcaddu18i $ra, %call36(ldexpf)
-; LA64F-NEXT:    jirl $ra, $ra, 0
-; LA64F-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
-; LA64F-NEXT:    addi.d $sp, $sp, 16
+; LA64F-NEXT:    movgr2fr.w $fa1, $a0
+; LA64F-NEXT:    fscaleb.s $fa0, $fa0, $fa1
 ; LA64F-NEXT:    ret
 ;
 ; LA64D-LABEL: ldexp_f32_i16:
 ; LA64D:       # %bb.0:
-; LA64D-NEXT:    addi.d $sp, $sp, -16
-; LA64D-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
 ; LA64D-NEXT:    ext.w.h $a0, $a0
-; LA64D-NEXT:    pcaddu18i $ra, %call36(ldexpf)
-; LA64D-NEXT:    jirl $ra, $ra, 0
-; LA64D-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
-; LA64D-NEXT:    addi.d $sp, $sp, 16
+; LA64D-NEXT:    movgr2fr.w $fa1, $a0
+; LA64D-NEXT:    fscaleb.s $fa0, $fa0, $fa1
 ; LA64D-NEXT:    ret
   %r = call float @llvm.ldexp.f32.i16(float %x, i16 %n)
   ret float %r
@@ -288,13 +244,37 @@ define float @ldexp_f32_i64(float %x, i64 %n) nounwind {
 ;
 ; LA64F-LABEL: ldexp_f32_i64:
 ; LA64F:       # %bb.0:
-; LA64F-NEXT:    pcaddu18i $t8, %call36(ldexpf)
-; LA64F-NEXT:    jr $t8
+; LA64F-NEXT:    lu12i.w $a1, 524287
+; LA64F-NEXT:    ori $a1, $a1, 4095
+; LA64F-NEXT:    slt $a2, $a0, $a1
+; LA64F-NEXT:    masknez $a1, $a1, $a2
+; LA64F-NEXT:    maskeqz $a0, $a0, $a2
+; LA64F-NEXT:    or $a0, $a0, $a1
+; LA64F-NEXT:    lu12i.w $a1, -524288
+; LA64F-NEXT:    slt $a2, $a1, $a0
+; LA64F-NEXT:    maskeqz $a0, $a0, $a2
+; LA64F-NEXT:    masknez $a1, $a1, $a2
+; LA64F-NEXT:    or $a0, $a0, $a1
+; LA64F-NEXT:    movgr2fr.w $fa1, $a0
+; LA64F-NEXT:    fscaleb.s $fa0, $fa0, $fa1
+; LA64F-NEXT:    ret
 ;
 ; LA64D-LABEL: ldexp_f32_i64:
 ; LA64D:       # %bb.0:
-; LA64D-NEXT:    pcaddu18i $t8, %call36(ldexpf)
-; LA64D-NEXT:    jr $t8
+; LA64D-NEXT:    lu12i.w $a1, 524287
+; LA64D-NEXT:    ori $a1, $a1, 4095
+; LA64D-NEXT:    slt $a2, $a0, $a1
+; LA64D-NEXT:    masknez $a1, $a1, $a2
+; LA64D-NEXT:    maskeqz $a0, $a0, $a2
+; LA64D-NEXT:    or $a0, $a0, $a1
+; LA64D-NEXT:    lu12i.w $a1, -524288
+; LA64D-NEXT:    slt $a2, $a1, $a0
+; LA64D-NEXT:    maskeqz $a0, $a0, $a2
+; LA64D-NEXT:    masknez $a1, $a1, $a2
+; LA64D-NEXT:    or $a0, $a0, $a1
+; LA64D-NEXT:    movgr2fr.w $fa1, $a0
+; LA64D-NEXT:    fscaleb.s $fa0, $fa0, $fa1
+; LA64D-NEXT:    ret
   %r = call float @llvm.ldexp.f32.i64(float %x, i64 %n)
   ret float %r
 }
@@ -392,8 +372,6 @@ define float @ldexp_f32_i128(float %x, i128 %n) nounwind {
 ;
 ; LA64F-LABEL: ldexp_f32_i128:
 ; LA64F:       # %bb.0:
-; LA64F-NEXT:    addi.d $sp, $sp, -16
-; LA64F-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
 ; LA64F-NEXT:    slti $a2, $a1, 0
 ; LA64F-NEXT:    maskeqz $a2, $a2, $a1
 ; LA64F-NEXT:    lu12i.w $a3, 524287
@@ -417,17 +395,12 @@ define float @ldexp_f32_i128(float %x, i128 %n) nounwind {
 ; LA64F-NEXT:    masknez $a2, $a2, $a1
 ; LA64F-NEXT:    maskeqz $a0, $a0, $a1
 ; LA64F-NEXT:    or $a0, $a0, $a2
-; LA64F-NEXT:    addi.w $a0, $a0, 0
-; LA64F-NEXT:    pcaddu18i $ra, %call36(ldexpf)
-; LA64F-NEXT:    jirl $ra, $ra, 0
-; LA64F-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
-; LA64F-NEXT:    addi.d $sp, $sp, 16
+; LA64F-NEXT:    movgr2fr.w $fa1, $a0
+; LA64F-NEXT:    fscaleb.s $fa0, $fa0, $fa1
 ; LA64F-NEXT:    ret
 ;
 ; LA64D-LABEL: ldexp_f32_i128:
 ; LA64D:       # %bb.0:
-; LA64D-NEXT:    addi.d $sp, $sp, -16
-; LA64D-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
 ; LA64D-NEXT:    slti $a2, $a1, 0
 ; LA64D-NEXT:    maskeqz $a2, $a2, $a1
 ; LA64D-NEXT:    lu12i.w $a3, 524287
@@ -451,11 +424,8 @@ define float @ldexp_f32_i128(float %x, i128 %n) nounwind {
 ; LA64D-NEXT:    masknez $a2, $a2, $a1
 ; LA64D-NEXT:    maskeqz $a0, $a0, $a1
 ; LA64D-NEXT:    or $a0, $a0, $a2
-; LA64D-NEXT:    addi.w $a0, $a0, 0
-; LA64D-NEXT:    pcaddu18i $ra, %call36(ldexpf)
-; LA64D-NEXT:    jirl $ra, $ra, 0
-; LA64D-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
-; LA64D-NEXT:    addi.d $sp, $sp, 16
+; LA64D-NEXT:    movgr2fr.w $fa1, $a0
+; LA64D-NEXT:    fscaleb.s $fa0, $fa0, $fa1
 ; LA64D-NEXT:    ret
   %r = call float @llvm.ldexp.f32.i128(float %x, i128 %n)
   ret float %r
@@ -476,17 +446,19 @@ define float @ldexp_f32_const_above_i32_max(float %x) nounwind {
 ;
 ; LA64F-LABEL: ldexp_f32_const_above_i32_max:
 ; LA64F:       # %bb.0:
-; LA64F-NEXT:    lu12i.w $a0, -524288
-; LA64F-NEXT:    lu32i.d $a0, 0
-; LA64F-NEXT:    pcaddu18i $t8, %call36(ldexpf)
-; LA64F-NEXT:    jr $t8
+; LA64F-NEXT:    lu12i.w $a0, 524287
+; LA64F-NEXT:    ori $a0, $a0, 4095
+; LA64F-NEXT:    movgr2fr.w $fa1, $a0
+; LA64F-NEXT:    fscaleb.s $fa0, $fa0, $fa1
+; LA64F-NEXT:    ret
 ;
 ; LA64D-LABEL: ldexp_f32_const_above_i32_max:
 ; LA64D:       # %bb.0:
-; LA64D-NEXT:    lu12i.w $a0, -524288
-; LA64D-NEXT:    lu32i.d $a0, 0
-; LA64D-NEXT:    pcaddu18i $t8, %call36(ldexpf)
-; LA64D-NEXT:    jr $t8
+; LA64D-NEXT:    lu12i.w $a0, 524287
+; LA64D-NEXT:    ori $a0, $a0, 4095
+; LA64D-NEXT:    movgr2fr.w $fa1, $a0
+; LA64D-NEXT:    fscaleb.s $fa0, $fa0, $fa1
+; LA64D-NEXT:    ret
   %r = call float @llvm.ldexp.f32.i64(float %x, i64 2147483648)
   ret float %r
 }
@@ -504,19 +476,17 @@ define float @ldexp_f32_const_below_i32_min(float %x) nounwind {
 ;
 ; LA64F-LABEL: ldexp_f32_const_below_i32_min:
 ; LA64F:       # %bb.0:
-; LA64F-NEXT:    lu12i.w $a0, 524287
-; LA64F-NEXT:    ori $a0, $a0, 4095
-; LA64F-NEXT:    lu32i.d $a0, -1
-; LA64F-NEXT:    pcaddu18i $t8, %call36(ldexpf)
-; LA64F-NEXT:    jr $t8
+; LA64F-NEXT:    lu12i.w $a0, -524288
+; LA64F-NEXT:    movgr2fr.w $fa1, $a0
+; LA64F-NEXT:    fscaleb.s $fa0, $fa0, $fa1
+; LA64F-NEXT:    ret
 ;
 ; LA64D-LABEL: ldexp_f32_const_below_i32_min:
 ; LA64D:       # %bb.0:
-; LA64D-NEXT:    lu12i.w $a0, 524287
-; LA64D-NEXT:    ori $a0, $a0, 4095
-; LA64D-NEXT:    lu32i.d $a0, -1
-; LA64D-NEXT:    pcaddu18i $t8, %call36(ldexpf)
-; LA64D-NEXT:    jr $t8
+; LA64D-NEXT:    lu12i.w $a0, -524288
+; LA64D-NEXT:    movgr2fr.w $fa1, $a0
+; LA64D-NEXT:    fscaleb.s $fa0, $fa0, $fa1
+; LA64D-NEXT:    ret
   %r = call float @llvm.ldexp.f32.i64(float %x, i64 -2147483649)
   ret float %r
 }
@@ -534,24 +504,16 @@ define float @ldexp_f32_const(float %x) nounwind {
 ;
 ; LA64F-LABEL: ldexp_f32_const:
 ; LA64F:       # %bb.0:
-; LA64F-NEXT:    addi.d $sp, $sp, -16
-; LA64F-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
 ; LA64F-NEXT:    ori $a0, $zero, 3
-; LA64F-NEXT:    pcaddu18i $ra, %call36(ldexpf)
-; LA64F-NEXT:    jirl $ra, $ra, 0
-; LA64F-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
-; LA64F-NEXT:    addi.d $sp, $sp, 16
+; LA64F-NEXT:    movgr2fr.w $fa1, $a0
+; LA64F-NEXT:    fscaleb.s $fa0, $fa0, $fa1
 ; LA64F-NEXT:    ret
 ;
 ; LA64D-LABEL: ldexp_f32_const:
 ; LA64D:       # %bb.0:
-; LA64D-NEXT:    addi.d $sp, $sp, -16
-; LA64D-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
 ; LA64D-NEXT:    ori $a0, $zero, 3
-; LA64D-NEXT:    pcaddu18i $ra, %call36(ldexpf)
-; LA64D-NEXT:    jirl $ra, $ra, 0
-; LA64D-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
-; LA64D-NEXT:    addi.d $sp, $sp, 16
+; LA64D-NEXT:    movgr2fr.w $fa1, $a0
+; LA64D-NEXT:    fscaleb.s $fa0, $fa0, $fa1
 ; LA64D-NEXT:    ret
   %r = call float @llvm.ldexp.f32.i32(float %x, i32 3)
   ret float %r
@@ -584,13 +546,9 @@ define double @ldexp_f64_i32(double %x, i32 %n) nounwind {
 ;
 ; LA64D-LABEL: ldexp_f64_i32:
 ; LA64D:       # %bb.0:
-; LA64D-NEXT:    addi.d $sp, $sp, -16
-; LA64D-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
 ; LA64D-NEXT:    addi.w $a0, $a0, 0
-; LA64D-NEXT:    pcaddu18i $ra, %call36(ldexp)
-; LA64D-NEXT:    jirl $ra, $ra, 0
-; LA64D-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
-; LA64D-NEXT:    addi.d $sp, $sp, 16
+; LA64D-NEXT:    movgr2fr.d $fa1, $a0
+; LA64D-NEXT:    fscaleb.d $fa0, $fa0, $fa1
 ; LA64D-NEXT:    ret
   %r = call double @llvm.ldexp.f64.i32(double %x, i32 %n)
   ret double %r
@@ -622,12 +580,8 @@ define double @ldexp_f64_i32_signext(double %x, i32 signext %n) nounwind {
 ;
 ; LA64D-LABEL: ldexp_f64_i32_signext:
 ; LA64D:       # %bb.0:
-; LA64D-NEXT:    addi.d $sp, $sp, -16
-; LA64D-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
-; LA64D-NEXT:    pcaddu18i $ra, %call36(ldexp)
-; LA64D-NEXT:    jirl $ra, $ra, 0
-; LA64D-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
-; LA64D-NEXT:    addi.d $sp, $sp, 16
+; LA64D-NEXT:    movgr2fr.d $fa1, $a0
+; LA64D-NEXT:    fscaleb.d $fa0, $fa0, $fa1
 ; LA64D-NEXT:    ret
   %r = call double @llvm.ldexp.f64.i32(double %x, i32 %n)
   ret double %r
@@ -662,13 +616,9 @@ define double @ldexp_f64_const(double %x) nounwind {
 ;
 ; LA64D-LABEL: ldexp_f64_const:
 ; LA64D:       # %bb.0:
-; LA64D-NEXT:    addi.d $sp, $sp, -16
-; LA64D-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
 ; LA64D-NEXT:    addi.w $a0, $zero, -5
-; LA64D-NEXT:    pcaddu18i $ra, %call36(ldexp)
-; LA64D-NEXT:    jirl $ra, $ra, 0
-; LA64D-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
-; LA64D-NEXT:    addi.d $sp, $sp, 16
+; LA64D-NEXT:    movgr2fr.d $fa1, $a0
+; LA64D-NEXT:    fscaleb.d $fa0, $fa0, $fa1
 ; LA64D-NEXT:    ret
   %r = call double @llvm.ldexp.f64.i32(double %x, i32 -5)
   ret double %r
@@ -717,20 +667,18 @@ define half @ldexp_f16_i32(half %x, i32 %n) nounwind {
 ; LA64F:       # %bb.0:
 ; LA64F-NEXT:    addi.d $sp, $sp, -16
 ; LA64F-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
-; LA64F-NEXT:    st.d $fp, $sp, 0 # 8-byte Folded Spill
-; LA64F-NEXT:    move $fp, $a0
+; LA64F-NEXT:    fst.s $fs0, $sp, 4 # 4-byte Folded Spill
+; LA64F-NEXT:    movgr2fr.w $fs0, $a0
 ; LA64F-NEXT:    pcaddu18i $ra, %call36(__extendhfsf2)
 ; LA64F-NEXT:    jirl $ra, $ra, 0
-; LA64F-NEXT:    addi.w $a0, $fp, 0
-; LA64F-NEXT:    pcaddu18i $ra, %call36(ldexpf)
-; LA64F-NEXT:    jirl $ra, $ra, 0
+; LA64F-NEXT:    fscaleb.s $fa0, $fa0, $fs0
 ; LA64F-NEXT:    pcaddu18i $ra, %call36(__truncsfhf2)
 ; LA64F-NEXT:    jirl $ra, $ra, 0
 ; LA64F-NEXT:    movfr2gr.s $a0, $fa0
 ; LA64F-NEXT:    lu12i.w $a1, -16
 ; LA64F-NEXT:    or $a0, $a0, $a1
 ; LA64F-NEXT:    movgr2fr.w $fa0, $a0
-; LA64F-NEXT:    ld.d $fp, $sp, 0 # 8-byte Folded Reload
+; LA64F-NEXT:    fld.s $fs0, $sp, 4 # 4-byte Folded Reload
 ; LA64F-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
 ; LA64F-NEXT:    addi.d $sp, $sp, 16
 ; LA64F-NEXT:    ret
@@ -739,20 +687,18 @@ define half @ldexp_f16_i32(half %x, i32 %n) nounwind {
 ; LA64D:       # %bb.0:
 ; LA64D-NEXT:    addi.d $sp, $sp, -16
 ; LA64D-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
-; LA64D-NEXT:    st.d $fp, $sp, 0 # 8-byte Folded Spill
-; LA64D-NEXT:    move $fp, $a0
+; LA64D-NEXT:    fst.d $fs0, $sp, 0 # 8-byte Folded Spill
+; LA64D-NEXT:    movgr2fr.w $fs0, $a0
 ; LA64D-NEXT:    pcaddu18i $ra, %call36(__extendhfsf2)
 ; LA64D-NEXT:    jirl $ra, $ra, 0
-; LA64D-NEXT:    addi.w $a0, $fp, 0
-; LA64D-NEXT:    pcaddu18i $ra, %call36(ldexpf)
-; LA64D-NEXT:    jirl $ra, $ra, 0
+; LA64D-NEXT:    fscaleb.s $fa0, $fa0, $fs0
 ; LA64D-NEXT:    pcaddu18i $ra, %call36(__truncsfhf2)
 ; LA64D-NEXT:    jirl $ra, $ra, 0
 ; LA64D-NEXT:    movfr2gr.s $a0, $fa0
 ; LA64D-NEXT:    lu12i.w $a1, -16
 ; LA64D-NEXT:    or $a0, $a0, $a1
 ; LA64D-NEXT:    movgr2fr.w $fa0, $a0
-; LA64D-NEXT:    ld.d $fp, $sp, 0 # 8-byte Folded Reload
+; LA64D-NEXT:    fld.d $fs0, $sp, 0 # 8-byte Folded Reload
 ; LA64D-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
 ; LA64D-NEXT:    addi.d $sp, $sp, 16
 ; LA64D-NEXT:    ret
@@ -809,54 +755,33 @@ define <2 x float> @ldexp_v2f32_v2i32(<2 x float> %x, <2 x i32> %n) nounwind {
 ;
 ; LA64F-LABEL: ldexp_v2f32_v2i32:
 ; LA64F:       # %bb.0:
-; LA64F-NEXT:    addi.d $sp, $sp, -32
-; LA64F-NEXT:    st.d $ra, $sp, 24 # 8-byte Folded Spill
-; LA64F-NEXT:    st.d $fp, $sp, 16 # 8-byte Folded Spill
-; LA64F-NEXT:    fst.s $fs0, $sp, 12 # 4-byte Folded Spill
-; LA64F-NEXT:    fst.s $fs1, $sp, 8 # 4-byte Folded Spill
-; LA64F-NEXT:    move $fp, $a1
-; LA64F-NEXT:    fmov.s $fs0, $fa1
-; LA64F-NEXT:    addi.w $a0, $a0, 0
-; LA64F-NEXT:    pcaddu18i $ra, %call36(ldexpf)
-; LA64F-NEXT:    jirl $ra, $ra, 0
-; LA64F-NEXT:    fmov.s $fs1, $fa0
-; LA64F-NEXT:    addi.w $a0, $fp, 0
-; LA64F-NEXT:    fmov.s $fa0, $fs0
-; LA64F-NEXT:    pcaddu18i $ra, %call36(ldexpf)
-; LA64F-NEXT:    jirl $ra, $ra, 0
-; LA64F-NEXT:    fmov.s $fa1, $fa0
-; LA64F-NEXT:    fmov.s $fa0, $fs1
-; LA64F-NEXT:    fld.s $fs1, $sp, 8 # 4-byte Folded Reload
-; LA64F-NEXT:    fld.s $fs0, $sp, 12 # 4-byte Folded Reload
-; LA64F-NEXT:    ld.d $fp, $sp, 16 # 8-byte Folded Reload
-; LA64F-NEXT:    ld.d $ra, $sp, 24 # 8-byte Folded Reload
-; LA64F-NEXT:    addi.d $sp, $sp, 32
+; LA64F-NEXT:    movgr2fr.w $fa2, $a0
+; LA64F-NEXT:    fscaleb.s $fa0, $fa0, $fa2
+; LA64F-NEXT:    movgr2fr.w $fa2, $a1
+; LA64F-NEXT:    fscaleb.s $fa1, $fa1, $fa2
 ; LA64F-NEXT:    ret
 ;
 ; LA64D-LABEL: ldexp_v2f32_v2i32:
 ; LA64D:       # %bb.0:
-; LA64D-NEXT:    addi.d $sp, $sp, -80
-; LA64D-NEXT:    st.d $ra, $sp, 72 # 8-byte Folded Spill
-; LA64D-NEXT:    vst $vr1, $sp, 16 # 16-byte Folded Spill
-; LA64D-NEXT:    vst $vr0, $sp, 48 # 16-byte Folded Spill
-; LA64D-NEXT:    vreplvei.w $vr0, $vr0, 1
+; LA64D-NEXT:    vreplvei.w $vr2, $vr0, 1
 ; LA64D-NEXT:    movfrh2gr.s $a0, $fa1
-; LA64D-NEXT:    # kill: def $f0 killed $f0 killed $vr0
-; LA64D-NEXT:    pcaddu18i $ra, %call36(ldexpf)
-; LA64D-NEXT:    jirl $ra, $ra, 0
-; LA64D-NEXT:    # kill: def $f0 killed $f0 def $vr0
-; LA64D-NEXT:    vst $vr0, $sp, 32 # 16-byte Folded Spill
-; LA64D-NEXT:    vld $vr0, $sp, 16 # 16-byte Folded Reload
-; LA64D-NEXT:    movfr2gr.s $a0, $fa0
-; LA64D-NEXT:    vld $vr0, $sp, 48 # 16-byte Folded Reload
-; LA64D-NEXT:    # kill: def $f0 killed $f0 killed $vr0
-; LA64D-NEXT:    pcaddu18i $ra, %call36(ldexpf)
-; LA64D-NEXT:    jirl $ra, $ra, 0
-; LA64D-NEXT:    # kill: def $f0 killed $f0 def $vr0
-; LA64D-NEXT:    vld $vr1, $sp, 32 # 16-byte Folded Reload
-; LA64D-NEXT:    vextrins.w $vr0, $vr1, 16
-; LA64D-NEXT:    ld.d $ra, $sp, 72 # 8-byte Folded Reload
-; LA64D-NEXT:    addi.d $sp, $sp, 80
+; LA64D-NEXT:    movgr2fr.w $fa3, $a0
+; LA64D-NEXT:    fscaleb.s $fa3, $fa2, $fa3
+; LA64D-NEXT:    movfr2gr.s $a0, $fa1
+; LA64D-NEXT:    movgr2fr.w $fa2, $a0
+; LA64D-NEXT:    fscaleb.s $fa2, $fa0, $fa2
+; LA64D-NEXT:    vextrins.w $vr2, $vr3, 16
+; LA64D-NEXT:    vpickve2gr.w $a0, $vr1, 2
+; LA64D-NEXT:    movgr2fr.w $fa3, $a0
+; LA64D-NEXT:    vreplvei.w $vr4, $vr0, 2
+; LA64D-NEXT:    fscaleb.s $fa3, $fa4, $fa3
+; LA64D-NEXT:    vextrins.w $vr2, $vr3, 32
+; LA64D-NEXT:    vpickve2gr.w $a0, $vr1, 3
+; LA64D-NEXT:    movgr2fr.w $fa1, $a0
+; LA64D-NEXT:    vreplvei.w $vr0, $vr0, 3
+; LA64D-NEXT:    fscaleb.s $fa0, $fa0, $fa1
+; LA64D-NEXT:    vextrins.w $vr2, $vr0, 48
+; LA64D-NEXT:    vori.b $vr0, $vr2, 0
 ; LA64D-NEXT:    ret
   %r = call <2 x float> @llvm.ldexp.v2f32.v2i32(<2 x float> %x, <2 x i32> %n)
   ret <2 x float> %r
