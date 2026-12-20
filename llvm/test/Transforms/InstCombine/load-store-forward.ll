@@ -510,6 +510,17 @@ define <vscale x 1 x i32> @load_after_memset_0_scalable(ptr %a) {
   ret <vscale x 1 x i32> %v
 }
 
+define <1048577 x i8> @load_after_memset_huge_vector(ptr %a) {
+; CHECK-LABEL: @load_after_memset_huge_vector(
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr noundef nonnull align 1 dereferenceable(1048577) [[A:%.*]], i8 42, i64 1048577, i1 false)
+; CHECK-NEXT:    [[V:%.*]] = load <1048577 x i8>, ptr [[A]], align 2097152
+; CHECK-NEXT:    ret <1048577 x i8> [[V]]
+;
+  call void @llvm.memset.p0.i64(ptr %a, i8 42, i64 1048577, i1 false)
+  %v = load <1048577 x i8>, ptr %a
+  ret <1048577 x i8> %v
+}
+
 define ptr @store_byte_load_ptr(ptr %p, b64 %v) {
 ; CHECK-LABEL: @store_byte_load_ptr(
 ; CHECK-NEXT:    store b64 [[V:%.*]], ptr [[P:%.*]], align 4
