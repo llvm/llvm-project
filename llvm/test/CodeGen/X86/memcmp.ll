@@ -3071,9 +3071,12 @@ define i1 @huge_length_eq(ptr %X, ptr %Y) nounwind {
 define i1 @length536870914_eq(ptr %X, ptr %Y) nounwind {
 ; X64-LABEL: length536870914_eq:
 ; X64:       # %bb.0:
-; X64-NEXT:    movzwl (%rdi), %eax
-; X64-NEXT:    cmpw (%rsi), %ax
+; X64-NEXT:    pushq %rax
+; X64-NEXT:    movl $536870914, %edx # imm = 0x20000002
+; X64-NEXT:    callq memcmp
+; X64-NEXT:    testl %eax, %eax
 ; X64-NEXT:    sete %al
+; X64-NEXT:    popq %rcx
 ; X64-NEXT:    retq
   %m = tail call i32 @memcmp(ptr %X, ptr %Y, i64 536870914) nounwind
   %c = icmp eq i32 %m, 0
@@ -3083,9 +3086,12 @@ define i1 @length536870914_eq(ptr %X, ptr %Y) nounwind {
 define i1 @length536870920_eq(ptr %X, ptr %Y) nounwind {
 ; X64-LABEL: length536870920_eq:
 ; X64:       # %bb.0:
-; X64-NEXT:    movq (%rdi), %rax
-; X64-NEXT:    cmpq (%rsi), %rax
+; X64-NEXT:    pushq %rax
+; X64-NEXT:    movl $536870920, %edx # imm = 0x20000008
+; X64-NEXT:    callq memcmp
+; X64-NEXT:    testl %eax, %eax
 ; X64-NEXT:    sete %al
+; X64-NEXT:    popq %rcx
 ; X64-NEXT:    retq
   %m = tail call i32 @memcmp(ptr %X, ptr %Y, i64 536870920) nounwind
   %c = icmp eq i32 %m, 0
