@@ -1219,21 +1219,42 @@ void AArch64AsmPrinter::emitEffektFrameRoutine(MCSymbol *Symbol,
                        .addExpr(MCSymbolRefExpr::create(
                            GetExternalSymbolSymbol(Routine), OutContext)));
   }
-  // x0 = start + size, the return address of the next frame
+  // x1 = the return address of the next frame, at start + size; x0 = the
+  // start of the next frame, after it. Erasing a stack runs these routines one
+  // after the other, so x0 is the chain through them: one instruction each.
   if (Size >= (uint64_t(1) << 24))
     report_fatal_error("effektcc: a frame of 16 MiB or more");
   unsigned Base = Calls ? AArch64::X19 : AArch64::X0;
-  EmitToStreamer(MCInstBuilder(AArch64::ADDXri)
-                     .addReg(AArch64::X0)
-                     .addReg(Base)
-                     .addImm(Size & 0xfff)
-                     .addImm(0));
-  if (Size >> 12)
+  if (Size + 8 < 4096) {
+    // ldr x1, [base, #size]; add x0, base, #size + 8
+    EmitToStreamer(MCInstBuilder(AArch64::LDRXui)
+                       .addReg(AArch64::X1)
+                       .addReg(Base)
+                       .addImm(Size / 8));
     EmitToStreamer(MCInstBuilder(AArch64::ADDXri)
                        .addReg(AArch64::X0)
+                       .addReg(Base)
+                       .addImm(Size + 8)
+                       .addImm(0));
+  } else {
+    // add x0, base, #size; ldr x1, [x0], #8
+    EmitToStreamer(MCInstBuilder(AArch64::ADDXri)
                        .addReg(AArch64::X0)
-                       .addImm(Size >> 12)
-                       .addImm(12));
+                       .addReg(Base)
+                       .addImm(Size & 0xfff)
+                       .addImm(0));
+    if (Size >> 12)
+      EmitToStreamer(MCInstBuilder(AArch64::ADDXri)
+                         .addReg(AArch64::X0)
+                         .addReg(AArch64::X0)
+                         .addImm(Size >> 12)
+                         .addImm(12));
+    EmitToStreamer(MCInstBuilder(AArch64::LDRXpost)
+                       .addReg(AArch64::X0)
+                       .addReg(AArch64::X1)
+                       .addReg(AArch64::X0)
+                       .addImm(8));
+  }
   if (Calls)
     // ldp x19, x30, [sp], #16
     EmitToStreamer(MCInstBuilder(AArch64::LDPXpost)
@@ -1242,12 +1263,7 @@ void AArch64AsmPrinter::emitEffektFrameRoutine(MCSymbol *Symbol,
                        .addReg(AArch64::LR)
                        .addReg(AArch64::SP)
                        .addImm(2));
-  // ldr x1, [x0], #8; ldur x2, [x1, #-16 or -8]; add x1, x1, x2; br x1
-  EmitToStreamer(MCInstBuilder(AArch64::LDRXpost)
-                     .addReg(AArch64::X0)
-                     .addReg(AArch64::X1)
-                     .addReg(AArch64::X0)
-                     .addImm(8));
+  // ldur x2, [x1, #-16 or -8]; add x1, x1, x2; br x1
   EmitToStreamer(MCInstBuilder(AArch64::LDURXi)
                      .addReg(AArch64::X2)
                      .addReg(AArch64::X1)
