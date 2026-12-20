@@ -74,10 +74,8 @@ public:
 };
 } // namespace llvm::cl
 
-namespace fir {
 #define GEN_PASS_DEF_CUFADDCONSTRUCTOR
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 using namespace Fortran::runtime::cuda;
 

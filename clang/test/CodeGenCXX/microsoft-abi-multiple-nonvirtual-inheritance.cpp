@@ -25,7 +25,7 @@ void call_left_no_override(ChildNoOverride *child) {
   child->left();
 // Only need to cast 'this' to Left*.
 // CHECK: %[[VFTABLE:.*]] = load ptr, ptr %[[CHILD]]
-// CHECK: %[[VFUN:.*]] = getelementptr inbounds ptr, ptr %[[VFTABLE]], i64 0
+// CHECK: %[[VFUN:.*]] = getelementptr inbounds i8, ptr %[[VFTABLE]], i32 0
 // CHECK: %[[VFUN_VALUE:.*]] = load ptr, ptr %[[VFUN]]
 // CHECK: call x86_thiscallcc void %[[VFUN_VALUE]](ptr {{[^,]*}} %[[CHILD]])
 // CHECK: ret
@@ -51,7 +51,7 @@ void call_left_override(ChildOverride *child) {
 
   child->left();
 // CHECK: %[[VFTABLE:.*]] = load ptr, ptr %[[CHILD]]
-// CHECK: %[[VFUN:.*]] = getelementptr inbounds ptr, ptr %[[VFTABLE]], i64 0
+// CHECK: %[[VFUN:.*]] = getelementptr inbounds i8, ptr %[[VFTABLE]], i32 0
 // CHECK: %[[VFUN_VALUE:.*]] = load ptr, ptr %[[VFUN]]
 //
 // CHECK: call x86_thiscallcc void %[[VFUN_VALUE]](ptr {{[^,]*}} %[[CHILD]])
@@ -69,7 +69,7 @@ void call_right_no_override(ChildNoOverride *child) {
 // CHECK: %[[RIGHT_i8:.*]] = getelementptr inbounds i8, ptr %[[CHILD]], i32 4
 //
 // CHECK: %[[VFTABLE:.*]] = load ptr, ptr %[[RIGHT_i8]]
-// CHECK: %[[VFUN:.*]] = getelementptr inbounds ptr, ptr %[[VFTABLE]], i64 0
+// CHECK: %[[VFUN:.*]] = getelementptr inbounds i8, ptr %[[VFTABLE]], i32 0
 // CHECK: %[[VFUN_VALUE:.*]] = load ptr, ptr %[[VFUN]]
 // CHECK: call x86_thiscallcc void %[[VFUN_VALUE]](ptr {{[^,]*}} %[[RIGHT_i8]])
 // CHECK: ret
@@ -103,7 +103,7 @@ void call_right_override(ChildOverride *child) {
 //
 // CHECK: %[[VFPTR_i8:.*]] = getelementptr inbounds i8, ptr %[[CHILD]], i32 4
 // CHECK: %[[VFTABLE:.*]] = load ptr, ptr %[[VFPTR_i8]]
-// CHECK: %[[VFUN:.*]] = getelementptr inbounds ptr, ptr %[[VFTABLE]], i64 0
+// CHECK: %[[VFUN:.*]] = getelementptr inbounds i8, ptr %[[VFTABLE]], i32 0
 // CHECK: %[[VFUN_VALUE:.*]] = load ptr, ptr %[[VFUN]]
 //
 // CHECK: call x86_thiscallcc void %[[VFUN_VALUE]](ptr noundef %[[RIGHT]])

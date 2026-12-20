@@ -29,6 +29,7 @@
 #include "llvm/IR/Function.h"
 #include "llvm/IR/ValueHandle.h"
 #include "llvm/Support/AtomicOrdering.h"
+#include "llvm/TargetParser/AtomicScope.h"
 
 namespace llvm {
 class ArrayType;
@@ -50,6 +51,8 @@ class OMPDeclareReductionDecl;
 
 namespace CodeGen {
 class Address;
+class CallArgList;
+class CGFunctionInfo;
 class CodeGenFunction;
 class CodeGenModule;
 
@@ -683,6 +686,12 @@ public:
     return false;
   }
 
+  /// Check whether \a S is the loop the target kernel being emitted was
+  /// promoted for, to complete the promotion to a grid-stride loop SPMD kernel.
+  virtual bool canPromoteToGridStrideLoop(const OMPLoopDirective &S) const {
+    return false;
+  }
+
   /// Get call to __kmpc_alloc_shared
   virtual std::pair<llvm::Value *, llvm::Value *>
   getKmpcAllocShared(CodeGenFunction &CGF, const VarDecl *VD) {
@@ -1139,6 +1148,7 @@ public:
   virtual void registerVTable(const OMPExecutableDirective &D);
 
   /// Emit and register VTable for the C++ class in OpenMP offload entry.
+  /// Fields and bases are visited by OMPMapClause::forEachOffloadVTable.
   /// \param CXXRecord C++ class decl.
   /// \param VD Variable decl which holds VTable.
   virtual void emitAndRegisterVTable(CodeGenModule &CGM,
@@ -1157,8 +1167,11 @@ public:
   /// \param Vars List of variables to flush.
   /// \param AO Memory ordering of the flush, or NotAtomic for a flush with a
   /// list (a strong flush).
+  /// \param Scope Memory scope of the flush, as given by the 'memscope'
+  /// clause.
   virtual void emitFlush(CodeGenFunction &CGF, ArrayRef<const Expr *> Vars,
-                         SourceLocation Loc, llvm::AtomicOrdering AO);
+                         SourceLocation Loc, llvm::AtomicOrdering AO,
+                         llvm::AtomicScope Scope);
 
   /// Emit task region for the task directive. The task region is
   /// emitted in several steps:
@@ -1612,6 +1625,14 @@ public:
                            llvm::FunctionCallee OutlinedFn,
                            ArrayRef<llvm::Value *> Args = {}) const;
 
+  /// Emits call of the outlined function \p OutlinedFn, defined with \p FnInfo,
+  /// passing \p Args in their original types through the regular call lowering
+  /// so that the target ABI (coercion, expansion, indirection) is applied.
+  void emitOutlinedFunctionCall(CodeGenFunction &CGF, SourceLocation Loc,
+                                llvm::Function *OutlinedFn,
+                                const CGFunctionInfo &FnInfo,
+                                const CallArgList &Args) const;
+
   /// Emits OpenMP-specific function prolog.
   /// Required for device constructs.
   virtual void emitFunctionProlog(CodeGenFunction &CGF, const Decl *D);
@@ -2047,7 +2068,8 @@ public:
   /// Emit flush of the variables specified in 'omp flush' directive.
   /// \param Vars List of variables to flush.
   void emitFlush(CodeGenFunction &CGF, ArrayRef<const Expr *> Vars,
-                 SourceLocation Loc, llvm::AtomicOrdering AO) override;
+                 SourceLocation Loc, llvm::AtomicOrdering AO,
+                 llvm::AtomicScope Scope) override;
 
   /// Emit task region for the task directive. The task region is
   /// emitted in several steps:

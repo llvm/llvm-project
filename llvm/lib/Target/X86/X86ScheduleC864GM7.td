@@ -1397,10 +1397,8 @@ defm : C4GM7WriteResFPPair<WritePack, [C4GM7FPU13], 1>;
 defm : C4GM7WriteResFPPair<WritePackX, [C4GM7FPU13], 1>;
 defm : C4GM7WriteResFPPair<WritePackY, [C4GM7FPU13], 1>;
 defm : C4GM7WriteResFPPair<WritePackZ, [C4GM7FPU13], 1, [2], 1>;
-defm : C4GM7WriteResFPPair<WritePBLENDDX, [C4GM7FPU], 1>;
-defm : C4GM7WriteResFPPair<WritePBLENDDY, [C4GM7FPU], 1>;
-defm : C4GM7WriteResFPPair<WritePBLENDWX, [C4GM7FPU], 1>;
-defm : C4GM7WriteResFPPair<WritePBLENDWY, [C4GM7FPU], 1>;
+defm : C4GM7WriteResFPPair<WritePBLENDX, [C4GM7FPU], 1>;
+defm : C4GM7WriteResFPPair<WritePBLENDY, [C4GM7FPU], 1>;
 defm : C4GM7WriteResFPPair<WriteVarBlend, [C4GM7FPU], 1>;
 defm : C4GM7WriteResFPPair<WriteVarBlendY, [C4GM7FPU], 1>;
 defm : C4GM7WriteResFPPair<WriteVarBlendZ, [C4GM7FPU], 1, [2], 1>;
@@ -3137,8 +3135,10 @@ def C4GM7WriteALIGNXLd:SchedWriteRes<[C4GM7AGU, C4GM7Load, C4GM7FPU13]> {
   let ReleaseAtCycles = [1, 1, 1];
   let NumMicroOps = 1;
 }
-def : InstRW<[C4GM7WriteALIGNXLd], (instrs VALIGNDZ128rmik, VALIGNDZ128rmikz,
-                                           VALIGNQZ128rmik, VALIGNQZ128rmikz)>;
+def : InstRW<[C4GM7WriteALIGNXLd], (instrs VALIGNDZ128rmik, VALIGNDZ128rmbik,
+                                           VALIGNQZ128rmik, VALIGNQZ128rmbik,
+                                           VALIGNDZ128rmikz, VALIGNDZ128rmbikz,
+                                           VALIGNQZ128rmikz, VALIGNQZ128rmbikz)>;
 
 def C4GM7WriteALIGNY:SchedWriteRes<[C4GM7FPU02]> {
   let Latency = 3;
@@ -3153,8 +3153,10 @@ def C4GM7WriteALIGNYLd:SchedWriteRes<[C4GM7AGU, C4GM7Load, C4GM7FPU02]> {
   let ReleaseAtCycles = [1, 1, 4];
   let NumMicroOps = 1;
 }
-def : InstRW<[C4GM7WriteALIGNYLd], (instrs VALIGNDZ256rmi, VALIGNDZ256rmikz,
-                                           VALIGNQZ256rmi, VALIGNQZ256rmikz)>;
+def : InstRW<[C4GM7WriteALIGNYLd], (instrs VALIGNDZ256rmi, VALIGNDZ256rmbi,
+                                           VALIGNQZ256rmi, VALIGNQZ256rmbi,
+                                           VALIGNDZ256rmikz, VALIGNDZ256rmbikz,
+                                           VALIGNQZ256rmikz, VALIGNQZ256rmbikz)>;
 
 def C4GM7WriteALIGNYrrik:SchedWriteRes<[C4GM7FPU02]> {
   let Latency = 4;
@@ -3168,7 +3170,8 @@ def C4GM7WriteALIGNYrmik:SchedWriteRes<[C4GM7AGU, C4GM7Load, C4GM7FPU02]> {
   let ReleaseAtCycles = [1, 1, 4];
   let NumMicroOps = 1;
 }
-def : InstRW<[C4GM7WriteALIGNYrmik], (instrs VALIGNDZ256rmik, VALIGNQZ256rmik)>;
+def : InstRW<[C4GM7WriteALIGNYrmik], (instrs VALIGNDZ256rmik, VALIGNDZ256rmbik,
+                                             VALIGNQZ256rmik, VALIGNQZ256rmbik)>;
 
 def C4GM7WriteALIGNZ:SchedWriteRes<[C4GM7FPU13]> {
   let Latency = 4;
@@ -3184,9 +3187,12 @@ def C4GM7WriteALIGNZLd:SchedWriteRes<[C4GM7AGU, C4GM7Load, C4GM7FPU13]> {
   let ReleaseAtCycles = [1, 1, 8];
   let NumMicroOps = 8;
 }
-def : InstRW<[C4GM7WriteALIGNZLd], (instrs VALIGNDZrmi, VALIGNQZrmi,
-                                           VALIGNDZrmik, VALIGNQZrmik,
-                                           VALIGNDZrmikz, VALIGNQZrmikz)>;
+def : InstRW<[C4GM7WriteALIGNZLd], (instrs VALIGNDZrmi, VALIGNDZrmbi,
+                                           VALIGNQZrmi, VALIGNQZrmbi,
+                                           VALIGNDZrmik, VALIGNDZrmbik,
+                                           VALIGNQZrmik, VALIGNQZrmbik,
+                                           VALIGNDZrmikz, VALIGNDZrmbikz,
+                                           VALIGNQZrmikz, VALIGNQZrmbikz)>;
 
 // PALIGN
 def C4GM7WritePALIGNX:SchedWriteRes<[C4GM7FPU13]> {

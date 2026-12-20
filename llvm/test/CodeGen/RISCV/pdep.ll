@@ -633,60 +633,60 @@ define i24 @pdep_i24(i24 %val, i24 %mask) nounwind {
 ; RV64ZBKC:       # %bb.0:
 ; RV64ZBKC-NEXT:    not a2, a1
 ; RV64ZBKC-NEXT:    li a3, -1
-; RV64ZBKC-NEXT:    slli a4, a2, 1
-; RV64ZBKC-NEXT:    clmul a5, a4, a3
-; RV64ZBKC-NEXT:    and a2, a5, a1
-; RV64ZBKC-NEXT:    not a5, a5
-; RV64ZBKC-NEXT:    xor a6, a1, a2
-; RV64ZBKC-NEXT:    slli a7, a2, 40
-; RV64ZBKC-NEXT:    and a4, a4, a5
-; RV64ZBKC-NEXT:    srli a5, a7, 41
-; RV64ZBKC-NEXT:    clmul a7, a4, a3
-; RV64ZBKC-NEXT:    or a5, a6, a5
-; RV64ZBKC-NEXT:    and a6, a7, a5
+; RV64ZBKC-NEXT:    slli a2, a2, 1
+; RV64ZBKC-NEXT:    clmul a4, a2, a3
+; RV64ZBKC-NEXT:    and a5, a4, a1
+; RV64ZBKC-NEXT:    not a4, a4
+; RV64ZBKC-NEXT:    xor a6, a1, a5
+; RV64ZBKC-NEXT:    slli a7, a5, 40
+; RV64ZBKC-NEXT:    and a2, a2, a4
+; RV64ZBKC-NEXT:    srli a4, a7, 41
+; RV64ZBKC-NEXT:    clmul a7, a2, a3
+; RV64ZBKC-NEXT:    or a4, a6, a4
+; RV64ZBKC-NEXT:    and a6, a7, a4
 ; RV64ZBKC-NEXT:    not a7, a7
-; RV64ZBKC-NEXT:    xor a5, a5, a6
+; RV64ZBKC-NEXT:    xor a4, a4, a6
 ; RV64ZBKC-NEXT:    slli t0, a6, 40
-; RV64ZBKC-NEXT:    and a4, a4, a7
+; RV64ZBKC-NEXT:    and a2, a2, a7
 ; RV64ZBKC-NEXT:    srli a7, t0, 42
-; RV64ZBKC-NEXT:    clmul t0, a4, a3
-; RV64ZBKC-NEXT:    or a5, a5, a7
-; RV64ZBKC-NEXT:    and a7, t0, a5
+; RV64ZBKC-NEXT:    clmul t0, a2, a3
+; RV64ZBKC-NEXT:    or a4, a4, a7
+; RV64ZBKC-NEXT:    and a7, t0, a4
 ; RV64ZBKC-NEXT:    not t0, t0
-; RV64ZBKC-NEXT:    xor a5, a5, a7
+; RV64ZBKC-NEXT:    xor a4, a4, a7
 ; RV64ZBKC-NEXT:    slli t1, a7, 40
-; RV64ZBKC-NEXT:    and a4, a4, t0
+; RV64ZBKC-NEXT:    and a2, a2, t0
 ; RV64ZBKC-NEXT:    srli t0, t1, 44
-; RV64ZBKC-NEXT:    clmul t1, a4, a3
-; RV64ZBKC-NEXT:    or a5, a5, t0
-; RV64ZBKC-NEXT:    and t0, t1, a5
+; RV64ZBKC-NEXT:    clmul t1, a2, a3
+; RV64ZBKC-NEXT:    or a4, a4, t0
+; RV64ZBKC-NEXT:    and t0, t1, a4
 ; RV64ZBKC-NEXT:    not t1, t1
-; RV64ZBKC-NEXT:    xor a5, a5, t0
+; RV64ZBKC-NEXT:    xor a4, a4, t0
 ; RV64ZBKC-NEXT:    slli t2, t0, 40
-; RV64ZBKC-NEXT:    and a4, a4, t1
+; RV64ZBKC-NEXT:    and a2, a2, t1
 ; RV64ZBKC-NEXT:    srli t1, t2, 48
-; RV64ZBKC-NEXT:    clmul a3, a4, a3
-; RV64ZBKC-NEXT:    or a4, a5, t1
-; RV64ZBKC-NEXT:    slli a5, a0, 16
-; RV64ZBKC-NEXT:    and a3, a3, a4
-; RV64ZBKC-NEXT:    xor a5, a5, a0
-; RV64ZBKC-NEXT:    and a3, a5, a3
-; RV64ZBKC-NEXT:    xor a0, a3, a0
-; RV64ZBKC-NEXT:    slli a3, a0, 8
-; RV64ZBKC-NEXT:    xor a3, a3, a0
-; RV64ZBKC-NEXT:    and a3, a3, t0
-; RV64ZBKC-NEXT:    xor a0, a3, a0
-; RV64ZBKC-NEXT:    slli a3, a0, 4
-; RV64ZBKC-NEXT:    xor a3, a3, a0
-; RV64ZBKC-NEXT:    and a3, a3, a7
-; RV64ZBKC-NEXT:    xor a0, a3, a0
-; RV64ZBKC-NEXT:    slli a3, a0, 2
-; RV64ZBKC-NEXT:    xor a3, a3, a0
-; RV64ZBKC-NEXT:    and a3, a3, a6
-; RV64ZBKC-NEXT:    xor a0, a3, a0
-; RV64ZBKC-NEXT:    slli a3, a0, 1
-; RV64ZBKC-NEXT:    xor a3, a3, a0
-; RV64ZBKC-NEXT:    and a2, a3, a2
+; RV64ZBKC-NEXT:    clmul a2, a2, a3
+; RV64ZBKC-NEXT:    or a3, a4, t1
+; RV64ZBKC-NEXT:    slli a4, a0, 16
+; RV64ZBKC-NEXT:    and a2, a2, a3
+; RV64ZBKC-NEXT:    xor a4, a4, a0
+; RV64ZBKC-NEXT:    and a2, a4, a2
+; RV64ZBKC-NEXT:    xor a0, a2, a0
+; RV64ZBKC-NEXT:    slli a2, a0, 8
+; RV64ZBKC-NEXT:    xor a2, a2, a0
+; RV64ZBKC-NEXT:    and a2, a2, t0
+; RV64ZBKC-NEXT:    xor a0, a2, a0
+; RV64ZBKC-NEXT:    slli a2, a0, 4
+; RV64ZBKC-NEXT:    xor a2, a2, a0
+; RV64ZBKC-NEXT:    and a2, a2, a7
+; RV64ZBKC-NEXT:    xor a0, a2, a0
+; RV64ZBKC-NEXT:    slli a2, a0, 2
+; RV64ZBKC-NEXT:    xor a2, a2, a0
+; RV64ZBKC-NEXT:    and a2, a2, a6
+; RV64ZBKC-NEXT:    xor a0, a2, a0
+; RV64ZBKC-NEXT:    slli a2, a0, 1
+; RV64ZBKC-NEXT:    xor a2, a2, a0
+; RV64ZBKC-NEXT:    and a2, a2, a5
 ; RV64ZBKC-NEXT:    xor a0, a2, a0
 ; RV64ZBKC-NEXT:    and a0, a0, a1
 ; RV64ZBKC-NEXT:    ret
@@ -771,60 +771,60 @@ define i24 @pdep_i24(i24 %val, i24 %mask) nounwind {
 ; RV32ZBKC:       # %bb.0:
 ; RV32ZBKC-NEXT:    not a2, a1
 ; RV32ZBKC-NEXT:    li a3, -1
-; RV32ZBKC-NEXT:    slli a4, a2, 1
-; RV32ZBKC-NEXT:    clmul a5, a4, a3
-; RV32ZBKC-NEXT:    and a2, a5, a1
-; RV32ZBKC-NEXT:    not a5, a5
-; RV32ZBKC-NEXT:    xor a6, a1, a2
-; RV32ZBKC-NEXT:    slli a7, a2, 8
-; RV32ZBKC-NEXT:    and a4, a4, a5
-; RV32ZBKC-NEXT:    srli a5, a7, 9
-; RV32ZBKC-NEXT:    clmul a7, a4, a3
-; RV32ZBKC-NEXT:    or a5, a6, a5
-; RV32ZBKC-NEXT:    and a6, a7, a5
+; RV32ZBKC-NEXT:    slli a2, a2, 1
+; RV32ZBKC-NEXT:    clmul a4, a2, a3
+; RV32ZBKC-NEXT:    and a5, a4, a1
+; RV32ZBKC-NEXT:    not a4, a4
+; RV32ZBKC-NEXT:    xor a6, a1, a5
+; RV32ZBKC-NEXT:    slli a7, a5, 8
+; RV32ZBKC-NEXT:    and a2, a2, a4
+; RV32ZBKC-NEXT:    srli a4, a7, 9
+; RV32ZBKC-NEXT:    clmul a7, a2, a3
+; RV32ZBKC-NEXT:    or a4, a6, a4
+; RV32ZBKC-NEXT:    and a6, a7, a4
 ; RV32ZBKC-NEXT:    not a7, a7
-; RV32ZBKC-NEXT:    xor a5, a5, a6
+; RV32ZBKC-NEXT:    xor a4, a4, a6
 ; RV32ZBKC-NEXT:    slli t0, a6, 8
-; RV32ZBKC-NEXT:    and a4, a4, a7
+; RV32ZBKC-NEXT:    and a2, a2, a7
 ; RV32ZBKC-NEXT:    srli a7, t0, 10
-; RV32ZBKC-NEXT:    clmul t0, a4, a3
-; RV32ZBKC-NEXT:    or a5, a5, a7
-; RV32ZBKC-NEXT:    and a7, t0, a5
+; RV32ZBKC-NEXT:    clmul t0, a2, a3
+; RV32ZBKC-NEXT:    or a4, a4, a7
+; RV32ZBKC-NEXT:    and a7, t0, a4
 ; RV32ZBKC-NEXT:    not t0, t0
-; RV32ZBKC-NEXT:    xor a5, a5, a7
+; RV32ZBKC-NEXT:    xor a4, a4, a7
 ; RV32ZBKC-NEXT:    slli t1, a7, 8
-; RV32ZBKC-NEXT:    and a4, a4, t0
+; RV32ZBKC-NEXT:    and a2, a2, t0
 ; RV32ZBKC-NEXT:    srli t0, t1, 12
-; RV32ZBKC-NEXT:    clmul t1, a4, a3
-; RV32ZBKC-NEXT:    or a5, a5, t0
-; RV32ZBKC-NEXT:    and t0, t1, a5
+; RV32ZBKC-NEXT:    clmul t1, a2, a3
+; RV32ZBKC-NEXT:    or a4, a4, t0
+; RV32ZBKC-NEXT:    and t0, t1, a4
 ; RV32ZBKC-NEXT:    not t1, t1
-; RV32ZBKC-NEXT:    xor a5, a5, t0
+; RV32ZBKC-NEXT:    xor a4, a4, t0
 ; RV32ZBKC-NEXT:    slli t2, t0, 8
-; RV32ZBKC-NEXT:    and a4, a4, t1
+; RV32ZBKC-NEXT:    and a2, a2, t1
 ; RV32ZBKC-NEXT:    srli t1, t2, 16
-; RV32ZBKC-NEXT:    clmul a3, a4, a3
-; RV32ZBKC-NEXT:    or a4, a5, t1
-; RV32ZBKC-NEXT:    slli a5, a0, 16
-; RV32ZBKC-NEXT:    and a3, a3, a4
-; RV32ZBKC-NEXT:    xor a5, a5, a0
-; RV32ZBKC-NEXT:    and a3, a5, a3
-; RV32ZBKC-NEXT:    xor a0, a3, a0
-; RV32ZBKC-NEXT:    slli a3, a0, 8
-; RV32ZBKC-NEXT:    xor a3, a3, a0
-; RV32ZBKC-NEXT:    and a3, a3, t0
-; RV32ZBKC-NEXT:    xor a0, a3, a0
-; RV32ZBKC-NEXT:    slli a3, a0, 4
-; RV32ZBKC-NEXT:    xor a3, a3, a0
-; RV32ZBKC-NEXT:    and a3, a3, a7
-; RV32ZBKC-NEXT:    xor a0, a3, a0
-; RV32ZBKC-NEXT:    slli a3, a0, 2
-; RV32ZBKC-NEXT:    xor a3, a3, a0
-; RV32ZBKC-NEXT:    and a3, a3, a6
-; RV32ZBKC-NEXT:    xor a0, a3, a0
-; RV32ZBKC-NEXT:    slli a3, a0, 1
-; RV32ZBKC-NEXT:    xor a3, a3, a0
-; RV32ZBKC-NEXT:    and a2, a3, a2
+; RV32ZBKC-NEXT:    clmul a2, a2, a3
+; RV32ZBKC-NEXT:    or a3, a4, t1
+; RV32ZBKC-NEXT:    slli a4, a0, 16
+; RV32ZBKC-NEXT:    and a2, a2, a3
+; RV32ZBKC-NEXT:    xor a4, a4, a0
+; RV32ZBKC-NEXT:    and a2, a4, a2
+; RV32ZBKC-NEXT:    xor a0, a2, a0
+; RV32ZBKC-NEXT:    slli a2, a0, 8
+; RV32ZBKC-NEXT:    xor a2, a2, a0
+; RV32ZBKC-NEXT:    and a2, a2, t0
+; RV32ZBKC-NEXT:    xor a0, a2, a0
+; RV32ZBKC-NEXT:    slli a2, a0, 4
+; RV32ZBKC-NEXT:    xor a2, a2, a0
+; RV32ZBKC-NEXT:    and a2, a2, a7
+; RV32ZBKC-NEXT:    xor a0, a2, a0
+; RV32ZBKC-NEXT:    slli a2, a0, 2
+; RV32ZBKC-NEXT:    xor a2, a2, a0
+; RV32ZBKC-NEXT:    and a2, a2, a6
+; RV32ZBKC-NEXT:    xor a0, a2, a0
+; RV32ZBKC-NEXT:    slli a2, a0, 1
+; RV32ZBKC-NEXT:    xor a2, a2, a0
+; RV32ZBKC-NEXT:    and a2, a2, a5
 ; RV32ZBKC-NEXT:    xor a0, a2, a0
 ; RV32ZBKC-NEXT:    and a0, a0, a1
 ; RV32ZBKC-NEXT:    ret
@@ -981,56 +981,56 @@ define signext i32 @pdep_i32(i32 signext %val, i32 signext %mask) nounwind {
 ; RV64ZBKC:       # %bb.0:
 ; RV64ZBKC-NEXT:    not a2, a1
 ; RV64ZBKC-NEXT:    li a3, -1
-; RV64ZBKC-NEXT:    slli a4, a2, 1
-; RV64ZBKC-NEXT:    clmul a5, a4, a3
-; RV64ZBKC-NEXT:    and a2, a5, a1
-; RV64ZBKC-NEXT:    not a5, a5
-; RV64ZBKC-NEXT:    xor a6, a1, a2
-; RV64ZBKC-NEXT:    and a4, a4, a5
-; RV64ZBKC-NEXT:    srliw a5, a2, 1
-; RV64ZBKC-NEXT:    clmul a7, a4, a3
-; RV64ZBKC-NEXT:    or a5, a6, a5
-; RV64ZBKC-NEXT:    and a6, a7, a5
+; RV64ZBKC-NEXT:    slli a2, a2, 1
+; RV64ZBKC-NEXT:    clmul a4, a2, a3
+; RV64ZBKC-NEXT:    and a5, a4, a1
+; RV64ZBKC-NEXT:    not a4, a4
+; RV64ZBKC-NEXT:    xor a6, a1, a5
+; RV64ZBKC-NEXT:    and a2, a2, a4
+; RV64ZBKC-NEXT:    srliw a4, a5, 1
+; RV64ZBKC-NEXT:    clmul a7, a2, a3
+; RV64ZBKC-NEXT:    or a4, a6, a4
+; RV64ZBKC-NEXT:    and a6, a7, a4
 ; RV64ZBKC-NEXT:    not a7, a7
-; RV64ZBKC-NEXT:    xor a5, a5, a6
-; RV64ZBKC-NEXT:    and a4, a4, a7
+; RV64ZBKC-NEXT:    xor a4, a4, a6
+; RV64ZBKC-NEXT:    and a2, a2, a7
 ; RV64ZBKC-NEXT:    srliw a7, a6, 2
-; RV64ZBKC-NEXT:    clmul t0, a4, a3
-; RV64ZBKC-NEXT:    or a5, a5, a7
-; RV64ZBKC-NEXT:    and a7, t0, a5
+; RV64ZBKC-NEXT:    clmul t0, a2, a3
+; RV64ZBKC-NEXT:    or a4, a4, a7
+; RV64ZBKC-NEXT:    and a7, t0, a4
 ; RV64ZBKC-NEXT:    not t0, t0
-; RV64ZBKC-NEXT:    xor a5, a5, a7
-; RV64ZBKC-NEXT:    and a4, a4, t0
+; RV64ZBKC-NEXT:    xor a4, a4, a7
+; RV64ZBKC-NEXT:    and a2, a2, t0
 ; RV64ZBKC-NEXT:    srliw t0, a7, 4
-; RV64ZBKC-NEXT:    clmul t1, a4, a3
-; RV64ZBKC-NEXT:    or a5, a5, t0
-; RV64ZBKC-NEXT:    and t0, t1, a5
+; RV64ZBKC-NEXT:    clmul t1, a2, a3
+; RV64ZBKC-NEXT:    or a4, a4, t0
+; RV64ZBKC-NEXT:    and t0, t1, a4
 ; RV64ZBKC-NEXT:    not t1, t1
-; RV64ZBKC-NEXT:    xor a5, a5, t0
+; RV64ZBKC-NEXT:    xor a4, a4, t0
 ; RV64ZBKC-NEXT:    srliw t2, t0, 8
-; RV64ZBKC-NEXT:    and a4, a4, t1
+; RV64ZBKC-NEXT:    and a2, a2, t1
 ; RV64ZBKC-NEXT:    slli t1, a0, 16
-; RV64ZBKC-NEXT:    or a5, a5, t2
-; RV64ZBKC-NEXT:    clmul a3, a4, a3
-; RV64ZBKC-NEXT:    xor a4, t1, a0
-; RV64ZBKC-NEXT:    and a4, a4, a5
-; RV64ZBKC-NEXT:    and a3, a4, a3
-; RV64ZBKC-NEXT:    xor a0, a3, a0
-; RV64ZBKC-NEXT:    slli a3, a0, 8
-; RV64ZBKC-NEXT:    xor a3, a3, a0
-; RV64ZBKC-NEXT:    and a3, a3, t0
-; RV64ZBKC-NEXT:    xor a0, a3, a0
-; RV64ZBKC-NEXT:    slli a3, a0, 4
-; RV64ZBKC-NEXT:    xor a3, a3, a0
-; RV64ZBKC-NEXT:    and a3, a3, a7
-; RV64ZBKC-NEXT:    xor a0, a3, a0
-; RV64ZBKC-NEXT:    slli a3, a0, 2
-; RV64ZBKC-NEXT:    xor a3, a3, a0
-; RV64ZBKC-NEXT:    and a3, a3, a6
-; RV64ZBKC-NEXT:    xor a0, a3, a0
-; RV64ZBKC-NEXT:    slli a3, a0, 1
-; RV64ZBKC-NEXT:    xor a3, a3, a0
+; RV64ZBKC-NEXT:    or a4, a4, t2
+; RV64ZBKC-NEXT:    clmul a2, a2, a3
+; RV64ZBKC-NEXT:    xor a3, t1, a0
+; RV64ZBKC-NEXT:    and a3, a3, a4
 ; RV64ZBKC-NEXT:    and a2, a3, a2
+; RV64ZBKC-NEXT:    xor a0, a2, a0
+; RV64ZBKC-NEXT:    slli a2, a0, 8
+; RV64ZBKC-NEXT:    xor a2, a2, a0
+; RV64ZBKC-NEXT:    and a2, a2, t0
+; RV64ZBKC-NEXT:    xor a0, a2, a0
+; RV64ZBKC-NEXT:    slli a2, a0, 4
+; RV64ZBKC-NEXT:    xor a2, a2, a0
+; RV64ZBKC-NEXT:    and a2, a2, a7
+; RV64ZBKC-NEXT:    xor a0, a2, a0
+; RV64ZBKC-NEXT:    slli a2, a0, 2
+; RV64ZBKC-NEXT:    xor a2, a2, a0
+; RV64ZBKC-NEXT:    and a2, a2, a6
+; RV64ZBKC-NEXT:    xor a0, a2, a0
+; RV64ZBKC-NEXT:    slli a2, a0, 1
+; RV64ZBKC-NEXT:    xor a2, a2, a0
+; RV64ZBKC-NEXT:    and a2, a2, a5
 ; RV64ZBKC-NEXT:    xor a0, a2, a0
 ; RV64ZBKC-NEXT:    and a0, a0, a1
 ; RV64ZBKC-NEXT:    sext.w a0, a0
@@ -1045,19 +1045,19 @@ define signext i32 @pdep_i32(i32 signext %val, i32 signext %mask) nounwind {
 ; RV32IM-NEXT:    lui a4, 259060
 ; RV32IM-NEXT:    slli a5, a3, 1
 ; RV32IM-NEXT:    addi a3, a4, -193
-; RV32IM-NEXT:    xor a5, a6, a5
-; RV32IM-NEXT:    and a4, a5, a3
+; RV32IM-NEXT:    xor a4, a6, a5
+; RV32IM-NEXT:    and a5, a4, a3
 ; RV32IM-NEXT:    lui a7, 61681
-; RV32IM-NEXT:    slli t0, a4, 2
-; RV32IM-NEXT:    addi a4, a7, -241
-; RV32IM-NEXT:    xor a5, a5, t0
-; RV32IM-NEXT:    and a7, a5, a4
+; RV32IM-NEXT:    slli t0, a5, 2
+; RV32IM-NEXT:    addi a5, a7, -241
+; RV32IM-NEXT:    xor a4, a4, t0
+; RV32IM-NEXT:    and a7, a4, a5
 ; RV32IM-NEXT:    lui t0, 1044464
 ; RV32IM-NEXT:    slli a7, a7, 4
 ; RV32IM-NEXT:    lui t1, 349525
-; RV32IM-NEXT:    xor a5, a5, a7
+; RV32IM-NEXT:    xor a4, a4, a7
 ; RV32IM-NEXT:    lui a7, 209715
-; RV32IM-NEXT:    not t2, a5
+; RV32IM-NEXT:    not t2, a4
 ; RV32IM-NEXT:    addi t0, t0, -258
 ; RV32IM-NEXT:    and a6, a6, t2
 ; RV32IM-NEXT:    srli t2, a1, 1
@@ -1082,7 +1082,7 @@ define signext i32 @pdep_i32(i32 signext %val, i32 signext %mask) nounwind {
 ; RV32IM-NEXT:    lui t2, 4112
 ; RV32IM-NEXT:    and a7, a7, t1
 ; RV32IM-NEXT:    addi t1, t2, 257
-; RV32IM-NEXT:    and t2, t0, a4
+; RV32IM-NEXT:    and t2, t0, a5
 ; RV32IM-NEXT:    mul a7, a7, t1
 ; RV32IM-NEXT:    slli t2, t2, 4
 ; RV32IM-NEXT:    xor t0, t0, t2
@@ -1103,7 +1103,7 @@ define signext i32 @pdep_i32(i32 signext %val, i32 signext %mask) nounwind {
 ; RV32IM-NEXT:    srli t2, t2, 24
 ; RV32IM-NEXT:    srl a7, a0, a7
 ; RV32IM-NEXT:    srl a0, a0, t2
-; RV32IM-NEXT:    and t2, a6, a4
+; RV32IM-NEXT:    and t2, a6, a5
 ; RV32IM-NEXT:    zext.b a7, a7
 ; RV32IM-NEXT:    slli t2, t2, 4
 ; RV32IM-NEXT:    slli a7, a7, 16
@@ -1112,18 +1112,18 @@ define signext i32 @pdep_i32(i32 signext %val, i32 signext %mask) nounwind {
 ; RV32IM-NEXT:    xor a6, a6, t2
 ; RV32IM-NEXT:    or a0, a7, a0
 ; RV32IM-NEXT:    and a6, a0, a6
-; RV32IM-NEXT:    and a4, a6, a4
+; RV32IM-NEXT:    and a5, a6, a5
 ; RV32IM-NEXT:    xor a0, a0, a6
-; RV32IM-NEXT:    slli a4, a4, 4
-; RV32IM-NEXT:    xor a0, a0, a4
-; RV32IM-NEXT:    and a4, a0, t0
-; RV32IM-NEXT:    and a3, a4, a3
-; RV32IM-NEXT:    xor a0, a0, a4
+; RV32IM-NEXT:    slli a5, a5, 4
+; RV32IM-NEXT:    xor a0, a0, a5
+; RV32IM-NEXT:    and a5, a0, t0
+; RV32IM-NEXT:    and a3, a5, a3
+; RV32IM-NEXT:    xor a0, a0, a5
 ; RV32IM-NEXT:    slli a3, a3, 2
 ; RV32IM-NEXT:    xor a0, a0, a3
-; RV32IM-NEXT:    and a5, a0, a5
-; RV32IM-NEXT:    and a2, a5, a2
-; RV32IM-NEXT:    xor a0, a0, a5
+; RV32IM-NEXT:    and a4, a0, a4
+; RV32IM-NEXT:    and a2, a4, a2
+; RV32IM-NEXT:    xor a0, a0, a4
 ; RV32IM-NEXT:    slli a2, a2, 1
 ; RV32IM-NEXT:    xor a0, a0, a2
 ; RV32IM-NEXT:    and a0, a0, a1
@@ -1133,56 +1133,56 @@ define signext i32 @pdep_i32(i32 signext %val, i32 signext %mask) nounwind {
 ; RV32ZBKC:       # %bb.0:
 ; RV32ZBKC-NEXT:    not a2, a1
 ; RV32ZBKC-NEXT:    li a3, -1
-; RV32ZBKC-NEXT:    slli a4, a2, 1
-; RV32ZBKC-NEXT:    clmul a5, a4, a3
-; RV32ZBKC-NEXT:    and a2, a5, a1
-; RV32ZBKC-NEXT:    not a5, a5
-; RV32ZBKC-NEXT:    xor a6, a1, a2
-; RV32ZBKC-NEXT:    and a4, a4, a5
-; RV32ZBKC-NEXT:    srli a5, a2, 1
-; RV32ZBKC-NEXT:    clmul a7, a4, a3
-; RV32ZBKC-NEXT:    or a5, a6, a5
-; RV32ZBKC-NEXT:    and a6, a7, a5
+; RV32ZBKC-NEXT:    slli a2, a2, 1
+; RV32ZBKC-NEXT:    clmul a4, a2, a3
+; RV32ZBKC-NEXT:    and a5, a4, a1
+; RV32ZBKC-NEXT:    not a4, a4
+; RV32ZBKC-NEXT:    xor a6, a1, a5
+; RV32ZBKC-NEXT:    and a2, a2, a4
+; RV32ZBKC-NEXT:    srli a4, a5, 1
+; RV32ZBKC-NEXT:    clmul a7, a2, a3
+; RV32ZBKC-NEXT:    or a4, a6, a4
+; RV32ZBKC-NEXT:    and a6, a7, a4
 ; RV32ZBKC-NEXT:    not a7, a7
-; RV32ZBKC-NEXT:    xor a5, a5, a6
-; RV32ZBKC-NEXT:    and a4, a4, a7
+; RV32ZBKC-NEXT:    xor a4, a4, a6
+; RV32ZBKC-NEXT:    and a2, a2, a7
 ; RV32ZBKC-NEXT:    srli a7, a6, 2
-; RV32ZBKC-NEXT:    clmul t0, a4, a3
-; RV32ZBKC-NEXT:    or a5, a5, a7
-; RV32ZBKC-NEXT:    and a7, t0, a5
+; RV32ZBKC-NEXT:    clmul t0, a2, a3
+; RV32ZBKC-NEXT:    or a4, a4, a7
+; RV32ZBKC-NEXT:    and a7, t0, a4
 ; RV32ZBKC-NEXT:    not t0, t0
-; RV32ZBKC-NEXT:    xor a5, a5, a7
-; RV32ZBKC-NEXT:    and a4, a4, t0
+; RV32ZBKC-NEXT:    xor a4, a4, a7
+; RV32ZBKC-NEXT:    and a2, a2, t0
 ; RV32ZBKC-NEXT:    srli t0, a7, 4
-; RV32ZBKC-NEXT:    clmul t1, a4, a3
-; RV32ZBKC-NEXT:    or a5, a5, t0
-; RV32ZBKC-NEXT:    and t0, t1, a5
+; RV32ZBKC-NEXT:    clmul t1, a2, a3
+; RV32ZBKC-NEXT:    or a4, a4, t0
+; RV32ZBKC-NEXT:    and t0, t1, a4
 ; RV32ZBKC-NEXT:    not t1, t1
-; RV32ZBKC-NEXT:    xor a5, a5, t0
+; RV32ZBKC-NEXT:    xor a4, a4, t0
 ; RV32ZBKC-NEXT:    srli t2, t0, 8
-; RV32ZBKC-NEXT:    and a4, a4, t1
+; RV32ZBKC-NEXT:    and a2, a2, t1
 ; RV32ZBKC-NEXT:    slli t1, a0, 16
-; RV32ZBKC-NEXT:    or a5, a5, t2
-; RV32ZBKC-NEXT:    clmul a3, a4, a3
-; RV32ZBKC-NEXT:    xor a4, t1, a0
-; RV32ZBKC-NEXT:    and a4, a4, a5
-; RV32ZBKC-NEXT:    and a3, a4, a3
-; RV32ZBKC-NEXT:    xor a0, a3, a0
-; RV32ZBKC-NEXT:    slli a3, a0, 8
-; RV32ZBKC-NEXT:    xor a3, a3, a0
-; RV32ZBKC-NEXT:    and a3, a3, t0
-; RV32ZBKC-NEXT:    xor a0, a3, a0
-; RV32ZBKC-NEXT:    slli a3, a0, 4
-; RV32ZBKC-NEXT:    xor a3, a3, a0
-; RV32ZBKC-NEXT:    and a3, a3, a7
-; RV32ZBKC-NEXT:    xor a0, a3, a0
-; RV32ZBKC-NEXT:    slli a3, a0, 2
-; RV32ZBKC-NEXT:    xor a3, a3, a0
-; RV32ZBKC-NEXT:    and a3, a3, a6
-; RV32ZBKC-NEXT:    xor a0, a3, a0
-; RV32ZBKC-NEXT:    slli a3, a0, 1
-; RV32ZBKC-NEXT:    xor a3, a3, a0
+; RV32ZBKC-NEXT:    or a4, a4, t2
+; RV32ZBKC-NEXT:    clmul a2, a2, a3
+; RV32ZBKC-NEXT:    xor a3, t1, a0
+; RV32ZBKC-NEXT:    and a3, a3, a4
 ; RV32ZBKC-NEXT:    and a2, a3, a2
+; RV32ZBKC-NEXT:    xor a0, a2, a0
+; RV32ZBKC-NEXT:    slli a2, a0, 8
+; RV32ZBKC-NEXT:    xor a2, a2, a0
+; RV32ZBKC-NEXT:    and a2, a2, t0
+; RV32ZBKC-NEXT:    xor a0, a2, a0
+; RV32ZBKC-NEXT:    slli a2, a0, 4
+; RV32ZBKC-NEXT:    xor a2, a2, a0
+; RV32ZBKC-NEXT:    and a2, a2, a7
+; RV32ZBKC-NEXT:    xor a0, a2, a0
+; RV32ZBKC-NEXT:    slli a2, a0, 2
+; RV32ZBKC-NEXT:    xor a2, a2, a0
+; RV32ZBKC-NEXT:    and a2, a2, a6
+; RV32ZBKC-NEXT:    xor a0, a2, a0
+; RV32ZBKC-NEXT:    slli a2, a0, 1
+; RV32ZBKC-NEXT:    xor a2, a2, a0
+; RV32ZBKC-NEXT:    and a2, a2, a5
 ; RV32ZBKC-NEXT:    xor a0, a2, a0
 ; RV32ZBKC-NEXT:    and a0, a0, a1
 ; RV32ZBKC-NEXT:    ret
@@ -1350,50 +1350,50 @@ define i64 @pdep_i64(i64 %val, i64 %mask) nounwind {
 ; RV64IM-NEXT:    slli t2, t1, 32
 ; RV64IM-NEXT:    srli t0, t0, 1
 ; RV64IM-NEXT:    add t1, t1, t2
-; RV64IM-NEXT:    xor t0, a6, t0
-; RV64IM-NEXT:    and a6, a7, t1
-; RV64IM-NEXT:    and a7, t0, a3
-; RV64IM-NEXT:    sub a6, a1, a6
-; RV64IM-NEXT:    slli a7, a7, 2
+; RV64IM-NEXT:    xor a6, a6, t0
+; RV64IM-NEXT:    and a7, a7, t1
+; RV64IM-NEXT:    and t0, a6, a3
+; RV64IM-NEXT:    sub a7, a1, a7
+; RV64IM-NEXT:    slli t0, t0, 2
 ; RV64IM-NEXT:    lui t1, 209715
-; RV64IM-NEXT:    xor a7, t0, a7
+; RV64IM-NEXT:    xor t0, a6, t0
 ; RV64IM-NEXT:    addi t1, t1, 819
-; RV64IM-NEXT:    and t2, a7, a5
+; RV64IM-NEXT:    and t2, t0, a5
 ; RV64IM-NEXT:    slli t3, t1, 32
 ; RV64IM-NEXT:    add t1, t1, t3
-; RV64IM-NEXT:    srli t3, a6, 2
-; RV64IM-NEXT:    and a6, a6, t1
+; RV64IM-NEXT:    srli t3, a7, 2
+; RV64IM-NEXT:    and a7, a7, t1
 ; RV64IM-NEXT:    and t1, t3, t1
-; RV64IM-NEXT:    add a6, a6, t1
+; RV64IM-NEXT:    add a7, a7, t1
 ; RV64IM-NEXT:    lui t1, 4112
-; RV64IM-NEXT:    srli t3, a6, 4
+; RV64IM-NEXT:    srli t3, a7, 4
 ; RV64IM-NEXT:    addi t1, t1, 257
-; RV64IM-NEXT:    add a6, a6, t3
+; RV64IM-NEXT:    add a7, a7, t3
 ; RV64IM-NEXT:    slli t3, t1, 32
-; RV64IM-NEXT:    and a6, a6, a5
+; RV64IM-NEXT:    and a7, a7, a5
 ; RV64IM-NEXT:    add t1, t1, t3
 ; RV64IM-NEXT:    lui t3, %hi(.LCPI4_1)
-; RV64IM-NEXT:    mul t1, a6, t1
+; RV64IM-NEXT:    mul a7, a7, t1
 ; RV64IM-NEXT:    slli t2, t2, 4
-; RV64IM-NEXT:    ld t3, %lo(.LCPI4_1)(t3)
-; RV64IM-NEXT:    xor a6, a7, t2
-; RV64IM-NEXT:    not a7, a6
-; RV64IM-NEXT:    and a7, t0, a7
-; RV64IM-NEXT:    and t0, a7, t3
-; RV64IM-NEXT:    srli t0, t0, 2
-; RV64IM-NEXT:    srl t2, a0, t1
+; RV64IM-NEXT:    ld t1, %lo(.LCPI4_1)(t3)
+; RV64IM-NEXT:    xor t0, t0, t2
+; RV64IM-NEXT:    not t2, t0
+; RV64IM-NEXT:    and a6, a6, t2
+; RV64IM-NEXT:    and t1, a6, t1
+; RV64IM-NEXT:    srli t1, t1, 2
+; RV64IM-NEXT:    srl t2, a0, a7
 ; RV64IM-NEXT:    zext.b t2, t2
-; RV64IM-NEXT:    srli t3, t1, 8
+; RV64IM-NEXT:    srli t3, a7, 8
 ; RV64IM-NEXT:    slli t2, t2, 8
 ; RV64IM-NEXT:    srl t3, a0, t3
 ; RV64IM-NEXT:    zext.b t4, a0
 ; RV64IM-NEXT:    zext.b t3, t3
 ; RV64IM-NEXT:    or t2, t4, t2
 ; RV64IM-NEXT:    slli t3, t3, 16
-; RV64IM-NEXT:    xor a7, a7, t0
-; RV64IM-NEXT:    or t0, t2, t3
-; RV64IM-NEXT:    srli t2, t1, 16
-; RV64IM-NEXT:    srli t3, t1, 24
+; RV64IM-NEXT:    xor a6, a6, t1
+; RV64IM-NEXT:    or t1, t2, t3
+; RV64IM-NEXT:    srli t2, a7, 16
+; RV64IM-NEXT:    srli t3, a7, 24
 ; RV64IM-NEXT:    srl t2, a0, t2
 ; RV64IM-NEXT:    srl t3, a0, t3
 ; RV64IM-NEXT:    zext.b t2, t2
@@ -1401,31 +1401,31 @@ define i64 @pdep_i64(i64 %val, i64 %mask) nounwind {
 ; RV64IM-NEXT:    slli t2, t2, 24
 ; RV64IM-NEXT:    slli t3, t3, 32
 ; RV64IM-NEXT:    or t2, t2, t3
-; RV64IM-NEXT:    srli t3, t1, 32
+; RV64IM-NEXT:    srli t3, a7, 32
 ; RV64IM-NEXT:    srl t3, a0, t3
-; RV64IM-NEXT:    srli t4, t1, 40
+; RV64IM-NEXT:    srli t4, a7, 40
 ; RV64IM-NEXT:    zext.b t3, t3
 ; RV64IM-NEXT:    srl t4, a0, t4
 ; RV64IM-NEXT:    slli t3, t3, 40
 ; RV64IM-NEXT:    zext.b t4, t4
 ; RV64IM-NEXT:    slli t4, t4, 48
-; RV64IM-NEXT:    slli t1, t1, 8
+; RV64IM-NEXT:    slli a7, a7, 8
 ; RV64IM-NEXT:    or t3, t3, t4
-; RV64IM-NEXT:    srli t1, t1, 56
-; RV64IM-NEXT:    srl a0, a0, t1
-; RV64IM-NEXT:    and t1, a7, a5
-; RV64IM-NEXT:    slli t1, t1, 4
+; RV64IM-NEXT:    srli a7, a7, 56
+; RV64IM-NEXT:    srl a0, a0, a7
+; RV64IM-NEXT:    and a7, a6, a5
+; RV64IM-NEXT:    slli a7, a7, 4
 ; RV64IM-NEXT:    slli a0, a0, 56
-; RV64IM-NEXT:    or t0, t0, t2
+; RV64IM-NEXT:    or t1, t1, t2
 ; RV64IM-NEXT:    or a0, t3, a0
-; RV64IM-NEXT:    xor a7, a7, t1
-; RV64IM-NEXT:    or a0, t0, a0
-; RV64IM-NEXT:    and a7, a0, a7
-; RV64IM-NEXT:    and a5, a7, a5
-; RV64IM-NEXT:    xor a0, a0, a7
+; RV64IM-NEXT:    xor a6, a6, a7
+; RV64IM-NEXT:    or a0, t1, a0
+; RV64IM-NEXT:    and a6, a0, a6
+; RV64IM-NEXT:    and a5, a6, a5
+; RV64IM-NEXT:    xor a0, a0, a6
 ; RV64IM-NEXT:    slli a5, a5, 4
 ; RV64IM-NEXT:    xor a0, a0, a5
-; RV64IM-NEXT:    and a5, a0, a6
+; RV64IM-NEXT:    and a5, a0, t0
 ; RV64IM-NEXT:    and a3, a5, a3
 ; RV64IM-NEXT:    xor a0, a0, a5
 ; RV64IM-NEXT:    slli a3, a3, 2
@@ -1441,64 +1441,64 @@ define i64 @pdep_i64(i64 %val, i64 %mask) nounwind {
 ; RV64ZBKC-LABEL: pdep_i64:
 ; RV64ZBKC:       # %bb.0:
 ; RV64ZBKC-NEXT:    not a2, a1
-; RV64ZBKC-NEXT:    li a4, -1
-; RV64ZBKC-NEXT:    slli a3, a2, 1
-; RV64ZBKC-NEXT:    clmul a5, a3, a4
+; RV64ZBKC-NEXT:    li a3, -1
+; RV64ZBKC-NEXT:    slli a4, a2, 1
+; RV64ZBKC-NEXT:    clmul a5, a4, a3
 ; RV64ZBKC-NEXT:    and a2, a5, a1
 ; RV64ZBKC-NEXT:    not a5, a5
 ; RV64ZBKC-NEXT:    xor a6, a1, a2
-; RV64ZBKC-NEXT:    and a5, a3, a5
-; RV64ZBKC-NEXT:    srli a3, a2, 1
-; RV64ZBKC-NEXT:    clmul a7, a5, a4
-; RV64ZBKC-NEXT:    or a6, a6, a3
-; RV64ZBKC-NEXT:    and a3, a7, a6
+; RV64ZBKC-NEXT:    and a4, a4, a5
+; RV64ZBKC-NEXT:    srli a5, a2, 1
+; RV64ZBKC-NEXT:    clmul a7, a4, a3
+; RV64ZBKC-NEXT:    or a5, a6, a5
+; RV64ZBKC-NEXT:    and a6, a7, a5
 ; RV64ZBKC-NEXT:    not a7, a7
-; RV64ZBKC-NEXT:    xor a6, a6, a3
-; RV64ZBKC-NEXT:    and a5, a5, a7
-; RV64ZBKC-NEXT:    srli a7, a3, 2
-; RV64ZBKC-NEXT:    clmul t0, a5, a4
-; RV64ZBKC-NEXT:    or a6, a6, a7
-; RV64ZBKC-NEXT:    and a7, t0, a6
-; RV64ZBKC-NEXT:    not t0, t0
-; RV64ZBKC-NEXT:    xor a6, a6, a7
-; RV64ZBKC-NEXT:    and a5, a5, t0
-; RV64ZBKC-NEXT:    srli t0, a7, 4
-; RV64ZBKC-NEXT:    clmul t1, a5, a4
-; RV64ZBKC-NEXT:    or a6, a6, t0
-; RV64ZBKC-NEXT:    and t0, t1, a6
-; RV64ZBKC-NEXT:    not t1, t1
-; RV64ZBKC-NEXT:    xor a6, a6, t0
-; RV64ZBKC-NEXT:    and a5, a5, t1
-; RV64ZBKC-NEXT:    srli t1, t0, 8
-; RV64ZBKC-NEXT:    clmul t2, a5, a4
-; RV64ZBKC-NEXT:    or a6, a6, t1
-; RV64ZBKC-NEXT:    and t1, t2, a6
-; RV64ZBKC-NEXT:    not t2, t2
-; RV64ZBKC-NEXT:    xor a6, a6, t1
-; RV64ZBKC-NEXT:    srli t3, t1, 16
-; RV64ZBKC-NEXT:    and a5, a5, t2
-; RV64ZBKC-NEXT:    slli t2, a0, 32
-; RV64ZBKC-NEXT:    or a6, a6, t3
-; RV64ZBKC-NEXT:    clmul a4, a5, a4
-; RV64ZBKC-NEXT:    xor a5, t2, a0
-; RV64ZBKC-NEXT:    and a5, a5, a6
-; RV64ZBKC-NEXT:    and a4, a5, a4
-; RV64ZBKC-NEXT:    xor a0, a4, a0
-; RV64ZBKC-NEXT:    slli a4, a0, 16
-; RV64ZBKC-NEXT:    xor a4, a4, a0
-; RV64ZBKC-NEXT:    and a4, a4, t1
-; RV64ZBKC-NEXT:    xor a0, a4, a0
-; RV64ZBKC-NEXT:    slli a4, a0, 8
-; RV64ZBKC-NEXT:    xor a4, a4, a0
-; RV64ZBKC-NEXT:    and a4, a4, t0
-; RV64ZBKC-NEXT:    xor a0, a4, a0
-; RV64ZBKC-NEXT:    slli a4, a0, 4
-; RV64ZBKC-NEXT:    xor a4, a4, a0
+; RV64ZBKC-NEXT:    xor a5, a5, a6
 ; RV64ZBKC-NEXT:    and a4, a4, a7
-; RV64ZBKC-NEXT:    xor a0, a4, a0
-; RV64ZBKC-NEXT:    slli a4, a0, 2
-; RV64ZBKC-NEXT:    xor a4, a4, a0
+; RV64ZBKC-NEXT:    srli a7, a6, 2
+; RV64ZBKC-NEXT:    clmul t0, a4, a3
+; RV64ZBKC-NEXT:    or a5, a5, a7
+; RV64ZBKC-NEXT:    and a7, t0, a5
+; RV64ZBKC-NEXT:    not t0, t0
+; RV64ZBKC-NEXT:    xor a5, a5, a7
+; RV64ZBKC-NEXT:    and a4, a4, t0
+; RV64ZBKC-NEXT:    srli t0, a7, 4
+; RV64ZBKC-NEXT:    clmul t1, a4, a3
+; RV64ZBKC-NEXT:    or a5, a5, t0
+; RV64ZBKC-NEXT:    and t0, t1, a5
+; RV64ZBKC-NEXT:    not t1, t1
+; RV64ZBKC-NEXT:    xor a5, a5, t0
+; RV64ZBKC-NEXT:    and a4, a4, t1
+; RV64ZBKC-NEXT:    srli t1, t0, 8
+; RV64ZBKC-NEXT:    clmul t2, a4, a3
+; RV64ZBKC-NEXT:    or a5, a5, t1
+; RV64ZBKC-NEXT:    and t1, t2, a5
+; RV64ZBKC-NEXT:    not t2, t2
+; RV64ZBKC-NEXT:    xor a5, a5, t1
+; RV64ZBKC-NEXT:    srli t3, t1, 16
+; RV64ZBKC-NEXT:    and a4, a4, t2
+; RV64ZBKC-NEXT:    slli t2, a0, 32
+; RV64ZBKC-NEXT:    or a5, a5, t3
+; RV64ZBKC-NEXT:    clmul a3, a4, a3
+; RV64ZBKC-NEXT:    xor a4, t2, a0
+; RV64ZBKC-NEXT:    and a4, a4, a5
 ; RV64ZBKC-NEXT:    and a3, a4, a3
+; RV64ZBKC-NEXT:    xor a0, a3, a0
+; RV64ZBKC-NEXT:    slli a3, a0, 16
+; RV64ZBKC-NEXT:    xor a3, a3, a0
+; RV64ZBKC-NEXT:    and a3, a3, t1
+; RV64ZBKC-NEXT:    xor a0, a3, a0
+; RV64ZBKC-NEXT:    slli a3, a0, 8
+; RV64ZBKC-NEXT:    xor a3, a3, a0
+; RV64ZBKC-NEXT:    and a3, a3, t0
+; RV64ZBKC-NEXT:    xor a0, a3, a0
+; RV64ZBKC-NEXT:    slli a3, a0, 4
+; RV64ZBKC-NEXT:    xor a3, a3, a0
+; RV64ZBKC-NEXT:    and a3, a3, a7
+; RV64ZBKC-NEXT:    xor a0, a3, a0
+; RV64ZBKC-NEXT:    slli a3, a0, 2
+; RV64ZBKC-NEXT:    xor a3, a3, a0
+; RV64ZBKC-NEXT:    and a3, a3, a6
 ; RV64ZBKC-NEXT:    xor a0, a3, a0
 ; RV64ZBKC-NEXT:    slli a3, a0, 1
 ; RV64ZBKC-NEXT:    xor a3, a3, a0
@@ -1509,407 +1509,339 @@ define i64 @pdep_i64(i64 %val, i64 %mask) nounwind {
 ;
 ; RV32IM-LABEL: pdep_i64:
 ; RV32IM:       # %bb.0:
-; RV32IM-NEXT:    addi sp, sp, -16
-; RV32IM-NEXT:    sw s0, 12(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    sw s1, 8(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    sw s2, 4(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    not a6, a2
-; RV32IM-NEXT:    slli a4, a6, 1
-; RV32IM-NEXT:    not a7, a3
-; RV32IM-NEXT:    xor a4, a6, a4
-; RV32IM-NEXT:    srli a5, a6, 31
-; RV32IM-NEXT:    slli t0, a7, 1
-; RV32IM-NEXT:    slli t1, a4, 2
-; RV32IM-NEXT:    or a5, t0, a5
-; RV32IM-NEXT:    xor t0, a4, t1
-; RV32IM-NEXT:    xor a5, a7, a5
-; RV32IM-NEXT:    srli a4, a4, 30
-; RV32IM-NEXT:    slli t1, a5, 2
-; RV32IM-NEXT:    slli t2, t0, 4
-; RV32IM-NEXT:    or a4, t1, a4
-; RV32IM-NEXT:    xor t1, t0, t2
-; RV32IM-NEXT:    xor a4, a5, a4
-; RV32IM-NEXT:    srli a5, t0, 28
-; RV32IM-NEXT:    slli t0, a4, 4
-; RV32IM-NEXT:    slli t2, t1, 8
-; RV32IM-NEXT:    or a5, t0, a5
-; RV32IM-NEXT:    xor t0, t1, t2
-; RV32IM-NEXT:    xor a5, a4, a5
-; RV32IM-NEXT:    srli a4, t1, 24
-; RV32IM-NEXT:    slli t1, a5, 8
-; RV32IM-NEXT:    slli t2, t0, 16
-; RV32IM-NEXT:    or t1, t1, a4
-; RV32IM-NEXT:    xor a4, t0, t2
-; RV32IM-NEXT:    xor a5, a5, t1
-; RV32IM-NEXT:    srli t0, t0, 16
-; RV32IM-NEXT:    slli t1, a5, 16
-; RV32IM-NEXT:    or t0, t1, t0
-; RV32IM-NEXT:    xor a5, a5, a4
-; RV32IM-NEXT:    xor a5, a5, t0
-; RV32IM-NEXT:    not t0, a5
-; RV32IM-NEXT:    not t1, a4
-; RV32IM-NEXT:    and a7, a7, t0
-; RV32IM-NEXT:    and a6, a6, t1
-; RV32IM-NEXT:    slli t0, a7, 31
-; RV32IM-NEXT:    srli t1, a6, 1
-; RV32IM-NEXT:    srli t2, a7, 1
-; RV32IM-NEXT:    or t0, t1, t0
-; RV32IM-NEXT:    xor t1, a7, t2
-; RV32IM-NEXT:    xor t0, a6, t0
-; RV32IM-NEXT:    slli a6, t1, 2
-; RV32IM-NEXT:    srli a7, t0, 30
-; RV32IM-NEXT:    or a6, a6, a7
-; RV32IM-NEXT:    slli a7, t0, 2
-; RV32IM-NEXT:    xor a6, t1, a6
-; RV32IM-NEXT:    xor a7, t0, a7
-; RV32IM-NEXT:    slli t2, a6, 4
-; RV32IM-NEXT:    srli t3, a7, 28
-; RV32IM-NEXT:    or t2, t2, t3
-; RV32IM-NEXT:    slli t3, a7, 4
-; RV32IM-NEXT:    xor a6, a6, t2
-; RV32IM-NEXT:    xor a7, a7, t3
-; RV32IM-NEXT:    slli t2, a6, 8
-; RV32IM-NEXT:    srli t3, a7, 24
-; RV32IM-NEXT:    or t2, t2, t3
-; RV32IM-NEXT:    slli t3, a7, 8
-; RV32IM-NEXT:    xor t2, a6, t2
-; RV32IM-NEXT:    xor a6, a7, t3
-; RV32IM-NEXT:    slli a7, t2, 16
-; RV32IM-NEXT:    slli t3, a6, 16
-; RV32IM-NEXT:    srli t4, a6, 16
-; RV32IM-NEXT:    xor a6, a6, t3
-; RV32IM-NEXT:    or a7, a7, t4
-; RV32IM-NEXT:    xor t2, t2, a6
-; RV32IM-NEXT:    xor a7, t2, a7
-; RV32IM-NEXT:    not t2, a7
-; RV32IM-NEXT:    not t3, a6
-; RV32IM-NEXT:    and t1, t1, t2
-; RV32IM-NEXT:    and t0, t0, t3
-; RV32IM-NEXT:    slli t2, t1, 30
-; RV32IM-NEXT:    srli t3, t0, 2
-; RV32IM-NEXT:    srli t4, t1, 2
-; RV32IM-NEXT:    or t2, t3, t2
-; RV32IM-NEXT:    xor t3, t1, t4
-; RV32IM-NEXT:    xor t2, t0, t2
-; RV32IM-NEXT:    slli t0, t3, 4
-; RV32IM-NEXT:    srli t1, t2, 28
-; RV32IM-NEXT:    or t0, t0, t1
-; RV32IM-NEXT:    slli t1, t2, 4
-; RV32IM-NEXT:    xor t0, t3, t0
-; RV32IM-NEXT:    xor t1, t2, t1
-; RV32IM-NEXT:    slli t4, t0, 8
-; RV32IM-NEXT:    srli t5, t1, 24
-; RV32IM-NEXT:    or t4, t4, t5
-; RV32IM-NEXT:    slli t5, t1, 8
-; RV32IM-NEXT:    xor t4, t0, t4
-; RV32IM-NEXT:    xor t0, t1, t5
-; RV32IM-NEXT:    slli t1, t4, 16
-; RV32IM-NEXT:    slli t5, t0, 16
-; RV32IM-NEXT:    srli t6, t0, 16
-; RV32IM-NEXT:    xor t0, t0, t5
-; RV32IM-NEXT:    or t1, t1, t6
-; RV32IM-NEXT:    xor t4, t4, t0
-; RV32IM-NEXT:    xor t1, t4, t1
-; RV32IM-NEXT:    not t4, t1
-; RV32IM-NEXT:    not t5, t0
-; RV32IM-NEXT:    and t3, t3, t4
-; RV32IM-NEXT:    and t2, t2, t5
-; RV32IM-NEXT:    slli t4, t3, 28
-; RV32IM-NEXT:    srli t5, t2, 4
-; RV32IM-NEXT:    srli t6, t3, 4
-; RV32IM-NEXT:    or t4, t5, t4
-; RV32IM-NEXT:    xor t5, t3, t6
-; RV32IM-NEXT:    xor t4, t2, t4
-; RV32IM-NEXT:    slli t2, t5, 8
-; RV32IM-NEXT:    srli t3, t4, 24
-; RV32IM-NEXT:    or t2, t2, t3
-; RV32IM-NEXT:    slli t3, t4, 8
-; RV32IM-NEXT:    xor t6, t5, t2
-; RV32IM-NEXT:    xor t2, t4, t3
-; RV32IM-NEXT:    slli t3, t6, 16
-; RV32IM-NEXT:    slli s0, t2, 16
-; RV32IM-NEXT:    srli s1, t2, 16
-; RV32IM-NEXT:    xor t2, t2, s0
-; RV32IM-NEXT:    or t3, t3, s1
-; RV32IM-NEXT:    xor t6, t6, t2
-; RV32IM-NEXT:    xor t3, t6, t3
-; RV32IM-NEXT:    not t6, t3
-; RV32IM-NEXT:    not s0, t2
-; RV32IM-NEXT:    and t5, t5, t6
-; RV32IM-NEXT:    and t4, t4, s0
-; RV32IM-NEXT:    slli t6, t5, 24
-; RV32IM-NEXT:    srli s0, t4, 8
-; RV32IM-NEXT:    srli s1, t5, 8
-; RV32IM-NEXT:    or t6, s0, t6
-; RV32IM-NEXT:    xor t5, t5, s1
-; RV32IM-NEXT:    xor t4, t4, t6
-; RV32IM-NEXT:    slli t6, t5, 16
-; RV32IM-NEXT:    srli s0, t4, 16
-; RV32IM-NEXT:    or t6, t6, s0
-; RV32IM-NEXT:    slli s0, t4, 16
-; RV32IM-NEXT:    xor t6, t5, t6
-; RV32IM-NEXT:    xor s0, t4, s0
-; RV32IM-NEXT:    xor t6, t6, s0
-; RV32IM-NEXT:    not s1, t6
-; RV32IM-NEXT:    not s2, s0
-; RV32IM-NEXT:    and t5, t5, s1
-; RV32IM-NEXT:    and t4, t4, s2
-; RV32IM-NEXT:    slli s1, t5, 16
-; RV32IM-NEXT:    srli s2, t4, 16
-; RV32IM-NEXT:    or s1, s2, s1
-; RV32IM-NEXT:    srli s2, t5, 16
-; RV32IM-NEXT:    xor t5, t5, s2
-; RV32IM-NEXT:    xor t4, t4, s1
-; RV32IM-NEXT:    xor t5, t5, t4
-; RV32IM-NEXT:    and t4, a0, t4
-; RV32IM-NEXT:    and t5, a1, t5
-; RV32IM-NEXT:    xor a1, a1, t4
-; RV32IM-NEXT:    xor a1, a1, t5
-; RV32IM-NEXT:    xor a0, a0, t4
-; RV32IM-NEXT:    and t4, a1, t6
-; RV32IM-NEXT:    and s0, a0, s0
-; RV32IM-NEXT:    slli t5, t4, 16
-; RV32IM-NEXT:    srli t6, s0, 16
-; RV32IM-NEXT:    xor a1, a1, t4
-; RV32IM-NEXT:    or t4, t5, t6
-; RV32IM-NEXT:    xor a0, a0, s0
-; RV32IM-NEXT:    slli s0, s0, 16
-; RV32IM-NEXT:    xor a1, a1, t4
-; RV32IM-NEXT:    xor a0, a0, s0
-; RV32IM-NEXT:    and t3, a1, t3
-; RV32IM-NEXT:    and t2, a0, t2
-; RV32IM-NEXT:    slli t4, t3, 8
-; RV32IM-NEXT:    srli t5, t2, 24
-; RV32IM-NEXT:    xor a1, a1, t3
-; RV32IM-NEXT:    or t3, t4, t5
-; RV32IM-NEXT:    xor a0, a0, t2
-; RV32IM-NEXT:    slli t2, t2, 8
-; RV32IM-NEXT:    xor a1, a1, t3
-; RV32IM-NEXT:    xor a0, a0, t2
-; RV32IM-NEXT:    and t1, a1, t1
-; RV32IM-NEXT:    and t0, a0, t0
-; RV32IM-NEXT:    slli t2, t1, 4
-; RV32IM-NEXT:    srli t3, t0, 28
-; RV32IM-NEXT:    xor a1, a1, t1
-; RV32IM-NEXT:    or t1, t2, t3
-; RV32IM-NEXT:    xor a0, a0, t0
-; RV32IM-NEXT:    slli t0, t0, 4
-; RV32IM-NEXT:    xor a1, a1, t1
-; RV32IM-NEXT:    xor a0, a0, t0
-; RV32IM-NEXT:    and a7, a1, a7
-; RV32IM-NEXT:    and a6, a0, a6
-; RV32IM-NEXT:    slli t0, a7, 2
-; RV32IM-NEXT:    srli t1, a6, 30
-; RV32IM-NEXT:    xor a1, a1, a7
-; RV32IM-NEXT:    or a7, t0, t1
-; RV32IM-NEXT:    xor a0, a0, a6
+; RV32IM-NEXT:    addi sp, sp, -32
+; RV32IM-NEXT:    sw s0, 28(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    sw s1, 24(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    sw s2, 20(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    sw s3, 16(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    sw s4, 12(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    sw s5, 8(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    lui a4, 522232
+; RV32IM-NEXT:    not a7, a2
+; RV32IM-NEXT:    addi a4, a4, -129
+; RV32IM-NEXT:    and a5, a7, a4
+; RV32IM-NEXT:    slli a5, a5, 1
+; RV32IM-NEXT:    lui a6, 259060
+; RV32IM-NEXT:    xor t0, a7, a5
+; RV32IM-NEXT:    addi a5, a6, -193
+; RV32IM-NEXT:    and a6, t0, a5
 ; RV32IM-NEXT:    slli a6, a6, 2
-; RV32IM-NEXT:    xor a1, a1, a7
+; RV32IM-NEXT:    lui t1, 61681
+; RV32IM-NEXT:    xor t0, t0, a6
+; RV32IM-NEXT:    addi a6, t1, -241
+; RV32IM-NEXT:    and t1, t0, a6
+; RV32IM-NEXT:    lui t2, 1044464
+; RV32IM-NEXT:    slli t1, t1, 4
+; RV32IM-NEXT:    lui t4, 349525
+; RV32IM-NEXT:    xor t3, t0, t1
+; RV32IM-NEXT:    lui t1, 209715
+; RV32IM-NEXT:    not t0, t3
+; RV32IM-NEXT:    addi t5, t2, -258
+; RV32IM-NEXT:    and t2, a7, t0
+; RV32IM-NEXT:    srli t6, a2, 1
+; RV32IM-NEXT:    and a7, t2, t5
+; RV32IM-NEXT:    addi t0, t4, 1365
+; RV32IM-NEXT:    srli t4, a7, 1
+; RV32IM-NEXT:    addi a7, t1, 819
+; RV32IM-NEXT:    xor t2, t2, t4
+; RV32IM-NEXT:    and t1, t6, t0
+; RV32IM-NEXT:    and t4, t2, a5
+; RV32IM-NEXT:    sub t1, a2, t1
+; RV32IM-NEXT:    slli t4, t4, 2
+; RV32IM-NEXT:    and t6, t1, a7
+; RV32IM-NEXT:    xor t4, t2, t4
+; RV32IM-NEXT:    srli t1, t1, 2
+; RV32IM-NEXT:    and s0, t4, a6
+; RV32IM-NEXT:    and t1, t1, a7
+; RV32IM-NEXT:    slli s0, s0, 4
+; RV32IM-NEXT:    add t1, t6, t1
+; RV32IM-NEXT:    xor t6, t4, s0
+; RV32IM-NEXT:    srli t4, t1, 4
+; RV32IM-NEXT:    not s0, t6
+; RV32IM-NEXT:    add t1, t1, t4
+; RV32IM-NEXT:    lui t4, 4112
+; RV32IM-NEXT:    and s1, t1, a6
+; RV32IM-NEXT:    addi t1, t4, 257
+; RV32IM-NEXT:    lui s2, 1036240
+; RV32IM-NEXT:    mul t4, s1, t1
+; RV32IM-NEXT:    and t2, t2, s0
+; RV32IM-NEXT:    addi s0, s2, -772
+; RV32IM-NEXT:    and s1, t2, s0
+; RV32IM-NEXT:    srli s1, s1, 2
+; RV32IM-NEXT:    xor t2, t2, s1
+; RV32IM-NEXT:    and s1, t2, a6
+; RV32IM-NEXT:    slli s1, s1, 4
+; RV32IM-NEXT:    srl s2, a0, t4
+; RV32IM-NEXT:    xor s1, t2, s1
+; RV32IM-NEXT:    zext.b t2, s2
+; RV32IM-NEXT:    slli t2, t2, 8
+; RV32IM-NEXT:    not s2, a3
+; RV32IM-NEXT:    zext.b s3, a0
+; RV32IM-NEXT:    and s4, s2, a4
+; RV32IM-NEXT:    or t2, s3, t2
+; RV32IM-NEXT:    slli s4, s4, 1
+; RV32IM-NEXT:    srli s3, t4, 8
+; RV32IM-NEXT:    xor s4, s2, s4
+; RV32IM-NEXT:    srl s3, a0, s3
+; RV32IM-NEXT:    and s5, s4, a5
+; RV32IM-NEXT:    zext.b s3, s3
+; RV32IM-NEXT:    slli s5, s5, 2
+; RV32IM-NEXT:    slli s3, s3, 16
+; RV32IM-NEXT:    xor s4, s4, s5
+; RV32IM-NEXT:    or s3, t2, s3
+; RV32IM-NEXT:    and t2, s4, a6
+; RV32IM-NEXT:    slli s5, t4, 8
+; RV32IM-NEXT:    slli t2, t2, 4
+; RV32IM-NEXT:    srli s5, s5, 24
+; RV32IM-NEXT:    xor t2, s4, t2
+; RV32IM-NEXT:    srl s4, a0, s5
+; RV32IM-NEXT:    not s5, t2
+; RV32IM-NEXT:    and s2, s2, s5
+; RV32IM-NEXT:    slli s4, s4, 24
+; RV32IM-NEXT:    or s3, s3, s4
+; RV32IM-NEXT:    and t5, s2, t5
+; RV32IM-NEXT:    and s1, s3, s1
+; RV32IM-NEXT:    srli t5, t5, 1
+; RV32IM-NEXT:    xor s3, s3, s1
+; RV32IM-NEXT:    xor s2, s2, t5
+; RV32IM-NEXT:    and t5, s1, a6
+; RV32IM-NEXT:    and s1, s2, a5
+; RV32IM-NEXT:    slli t5, t5, 4
+; RV32IM-NEXT:    slli s1, s1, 2
+; RV32IM-NEXT:    xor t5, s3, t5
+; RV32IM-NEXT:    xor s1, s2, s1
+; RV32IM-NEXT:    and t6, t5, t6
+; RV32IM-NEXT:    and s3, s1, a6
+; RV32IM-NEXT:    xor s4, t5, t6
+; RV32IM-NEXT:    slli s3, s3, 4
+; RV32IM-NEXT:    and t6, t6, a5
+; RV32IM-NEXT:    xor t5, s1, s3
+; RV32IM-NEXT:    slli t6, t6, 2
+; RV32IM-NEXT:    not s1, t5
+; RV32IM-NEXT:    xor t6, s4, t6
+; RV32IM-NEXT:    and s1, s2, s1
+; RV32IM-NEXT:    and t3, t6, t3
+; RV32IM-NEXT:    and s0, s1, s0
+; RV32IM-NEXT:    xor t6, t6, t3
+; RV32IM-NEXT:    srli s0, s0, 2
+; RV32IM-NEXT:    and t3, t3, a4
+; RV32IM-NEXT:    xor s0, s1, s0
+; RV32IM-NEXT:    slli t3, t3, 1
+; RV32IM-NEXT:    and s1, s0, a6
+; RV32IM-NEXT:    xor t3, t6, t3
+; RV32IM-NEXT:    slli s1, s1, 4
+; RV32IM-NEXT:    srli t4, t4, 24
+; RV32IM-NEXT:    li t6, 32
+; RV32IM-NEXT:    and a2, t3, a2
+; RV32IM-NEXT:    xor t3, s0, s1
+; RV32IM-NEXT:    beq t4, t6, .LBB4_2
+; RV32IM-NEXT:  # %bb.1:
+; RV32IM-NEXT:    not t6, t4
+; RV32IM-NEXT:    slli a1, a1, 1
+; RV32IM-NEXT:    srl a0, a0, t4
+; RV32IM-NEXT:    sll a1, a1, t6
+; RV32IM-NEXT:    or a1, a1, a0
+; RV32IM-NEXT:  .LBB4_2:
+; RV32IM-NEXT:    srli a0, a3, 1
+; RV32IM-NEXT:    and a0, a0, t0
+; RV32IM-NEXT:    sub a0, a3, a0
+; RV32IM-NEXT:    srli t0, a0, 2
+; RV32IM-NEXT:    and a0, a0, a7
+; RV32IM-NEXT:    and a7, t0, a7
+; RV32IM-NEXT:    add a0, a0, a7
+; RV32IM-NEXT:    lui a7, 241
+; RV32IM-NEXT:    srli t0, a0, 4
+; RV32IM-NEXT:    addi a7, a7, -241
+; RV32IM-NEXT:    add a0, a0, t0
+; RV32IM-NEXT:    and a0, a0, a7
+; RV32IM-NEXT:    mul a0, a0, t1
+; RV32IM-NEXT:    zext.b a7, a1
+; RV32IM-NEXT:    srl t0, a1, a0
+; RV32IM-NEXT:    srli t1, a0, 8
+; RV32IM-NEXT:    slli a0, a0, 8
+; RV32IM-NEXT:    zext.b t0, t0
+; RV32IM-NEXT:    srl t1, a1, t1
+; RV32IM-NEXT:    srli a0, a0, 24
+; RV32IM-NEXT:    slli t0, t0, 8
+; RV32IM-NEXT:    zext.b t1, t1
+; RV32IM-NEXT:    or a7, a7, t0
+; RV32IM-NEXT:    slli t1, t1, 16
+; RV32IM-NEXT:    srl a0, a1, a0
+; RV32IM-NEXT:    or a1, a7, t1
+; RV32IM-NEXT:    slli a0, a0, 24
+; RV32IM-NEXT:    or a0, a1, a0
+; RV32IM-NEXT:    and a1, a0, t3
+; RV32IM-NEXT:    and a6, a1, a6
+; RV32IM-NEXT:    xor a0, a0, a1
+; RV32IM-NEXT:    slli a6, a6, 4
 ; RV32IM-NEXT:    xor a0, a0, a6
+; RV32IM-NEXT:    and a1, a0, t5
 ; RV32IM-NEXT:    and a5, a1, a5
-; RV32IM-NEXT:    and a4, a0, a4
-; RV32IM-NEXT:    slli a6, a5, 1
-; RV32IM-NEXT:    srli a7, a4, 31
-; RV32IM-NEXT:    xor a1, a1, a5
-; RV32IM-NEXT:    or a5, a6, a7
-; RV32IM-NEXT:    xor a0, a0, a4
+; RV32IM-NEXT:    xor a0, a0, a1
+; RV32IM-NEXT:    slli a5, a5, 2
+; RV32IM-NEXT:    xor a0, a0, a5
+; RV32IM-NEXT:    and a1, a0, t2
+; RV32IM-NEXT:    and a4, a1, a4
+; RV32IM-NEXT:    xor a0, a0, a1
 ; RV32IM-NEXT:    slli a4, a4, 1
-; RV32IM-NEXT:    xor a1, a1, a5
 ; RV32IM-NEXT:    xor a0, a0, a4
-; RV32IM-NEXT:    and a1, a1, a3
-; RV32IM-NEXT:    and a0, a0, a2
-; RV32IM-NEXT:    lw s0, 12(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw s1, 8(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw s2, 4(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    addi sp, sp, 16
+; RV32IM-NEXT:    and a1, a0, a3
+; RV32IM-NEXT:    mv a0, a2
+; RV32IM-NEXT:    lw s0, 28(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw s1, 24(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw s2, 20(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw s3, 16(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw s4, 12(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw s5, 8(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    addi sp, sp, 32
 ; RV32IM-NEXT:    ret
 ;
 ; RV32ZBKC-LABEL: pdep_i64:
 ; RV32ZBKC:       # %bb.0:
-; RV32ZBKC-NEXT:    addi sp, sp, -32
-; RV32ZBKC-NEXT:    sw s0, 28(sp) # 4-byte Folded Spill
-; RV32ZBKC-NEXT:    sw s1, 24(sp) # 4-byte Folded Spill
-; RV32ZBKC-NEXT:    sw s2, 20(sp) # 4-byte Folded Spill
-; RV32ZBKC-NEXT:    sw s3, 16(sp) # 4-byte Folded Spill
-; RV32ZBKC-NEXT:    sw s4, 12(sp) # 4-byte Folded Spill
-; RV32ZBKC-NEXT:    sw s5, 8(sp) # 4-byte Folded Spill
-; RV32ZBKC-NEXT:    sw s6, 4(sp) # 4-byte Folded Spill
-; RV32ZBKC-NEXT:    sw s7, 0(sp) # 4-byte Folded Spill
-; RV32ZBKC-NEXT:    not a4, a2
-; RV32ZBKC-NEXT:    slli a6, a4, 1
-; RV32ZBKC-NEXT:    li t0, -1
-; RV32ZBKC-NEXT:    clmul a7, a6, t0
-; RV32ZBKC-NEXT:    not a5, a3
-; RV32ZBKC-NEXT:    srli a4, a4, 31
-; RV32ZBKC-NEXT:    slli a5, a5, 1
-; RV32ZBKC-NEXT:    or t1, a5, a4
-; RV32ZBKC-NEXT:    clmulh a4, a6, t0
-; RV32ZBKC-NEXT:    clmul a5, t1, t0
-; RV32ZBKC-NEXT:    xor a4, a4, a7
-; RV32ZBKC-NEXT:    xor t2, a4, a5
-; RV32ZBKC-NEXT:    and a4, t2, a3
-; RV32ZBKC-NEXT:    slli t3, a4, 31
-; RV32ZBKC-NEXT:    and a5, a7, a2
-; RV32ZBKC-NEXT:    srli t4, a5, 1
+; RV32ZBKC-NEXT:    not a4, a3
+; RV32ZBKC-NEXT:    slli a5, a4, 1
+; RV32ZBKC-NEXT:    li a6, -1
+; RV32ZBKC-NEXT:    clmul a7, a5, a6
+; RV32ZBKC-NEXT:    lui t0, 349525
+; RV32ZBKC-NEXT:    and a4, a7, a3
 ; RV32ZBKC-NEXT:    not a7, a7
-; RV32ZBKC-NEXT:    xor t5, a2, a5
-; RV32ZBKC-NEXT:    and t6, a6, a7
-; RV32ZBKC-NEXT:    or a6, t5, t4
-; RV32ZBKC-NEXT:    clmul t4, t6, t0
-; RV32ZBKC-NEXT:    or a7, a6, t3
-; RV32ZBKC-NEXT:    and a6, t4, a7
+; RV32ZBKC-NEXT:    xor t1, a3, a4
+; RV32ZBKC-NEXT:    and a7, a5, a7
+; RV32ZBKC-NEXT:    srli a5, a4, 1
+; RV32ZBKC-NEXT:    clmul t2, a7, a6
+; RV32ZBKC-NEXT:    srli t3, a2, 1
+; RV32ZBKC-NEXT:    or t1, t1, a5
+; RV32ZBKC-NEXT:    and a5, t2, t1
 ; RV32ZBKC-NEXT:    not t2, t2
-; RV32ZBKC-NEXT:    and t2, t1, t2
-; RV32ZBKC-NEXT:    clmulh t1, t6, t0
-; RV32ZBKC-NEXT:    xor t3, a3, a4
-; RV32ZBKC-NEXT:    clmul t5, t2, t0
-; RV32ZBKC-NEXT:    srli s0, a4, 1
-; RV32ZBKC-NEXT:    xor t1, t1, t4
-; RV32ZBKC-NEXT:    or t3, t3, s0
-; RV32ZBKC-NEXT:    xor t5, t1, t5
-; RV32ZBKC-NEXT:    xor t1, a7, a6
-; RV32ZBKC-NEXT:    and a7, t5, t3
-; RV32ZBKC-NEXT:    slli s0, a7, 30
+; RV32ZBKC-NEXT:    xor t1, t1, a5
+; RV32ZBKC-NEXT:    srli t4, a5, 2
+; RV32ZBKC-NEXT:    and t2, a7, t2
+; RV32ZBKC-NEXT:    or t1, t1, t4
+; RV32ZBKC-NEXT:    clmul t4, t2, a6
+; RV32ZBKC-NEXT:    addi a7, t0, 1365
+; RV32ZBKC-NEXT:    and a7, t3, a7
+; RV32ZBKC-NEXT:    lui t0, 209715
+; RV32ZBKC-NEXT:    sub a7, a2, a7
+; RV32ZBKC-NEXT:    addi t0, t0, 819
+; RV32ZBKC-NEXT:    and t3, a7, t0
+; RV32ZBKC-NEXT:    srli a7, a7, 2
+; RV32ZBKC-NEXT:    and t0, a7, t0
+; RV32ZBKC-NEXT:    and a7, t4, t1
+; RV32ZBKC-NEXT:    xor t1, t1, a7
 ; RV32ZBKC-NEXT:    not t4, t4
-; RV32ZBKC-NEXT:    srli s1, a6, 2
-; RV32ZBKC-NEXT:    and t4, t6, t4
-; RV32ZBKC-NEXT:    or t1, t1, s1
-; RV32ZBKC-NEXT:    clmul t6, t4, t0
-; RV32ZBKC-NEXT:    or s0, t1, s0
-; RV32ZBKC-NEXT:    and t1, t6, s0
-; RV32ZBKC-NEXT:    xor s0, s0, t1
-; RV32ZBKC-NEXT:    srli s1, t1, 4
-; RV32ZBKC-NEXT:    not t5, t5
-; RV32ZBKC-NEXT:    and t5, t2, t5
-; RV32ZBKC-NEXT:    clmulh t2, t4, t0
-; RV32ZBKC-NEXT:    xor t3, t3, a7
-; RV32ZBKC-NEXT:    clmul s2, t5, t0
-; RV32ZBKC-NEXT:    srli s3, a7, 2
-; RV32ZBKC-NEXT:    xor t2, t2, t6
-; RV32ZBKC-NEXT:    or s3, t3, s3
-; RV32ZBKC-NEXT:    xor s2, t2, s2
-; RV32ZBKC-NEXT:    and t2, s2, s3
-; RV32ZBKC-NEXT:    not t3, t6
-; RV32ZBKC-NEXT:    slli t6, t2, 28
-; RV32ZBKC-NEXT:    and s4, t4, t3
-; RV32ZBKC-NEXT:    or s0, s0, s1
-; RV32ZBKC-NEXT:    clmul s1, s4, t0
-; RV32ZBKC-NEXT:    or t4, s0, t6
-; RV32ZBKC-NEXT:    and t3, s1, t4
-; RV32ZBKC-NEXT:    xor t6, t4, t3
-; RV32ZBKC-NEXT:    srli s0, t3, 8
-; RV32ZBKC-NEXT:    not t4, s2
-; RV32ZBKC-NEXT:    and s2, t5, t4
-; RV32ZBKC-NEXT:    clmulh t4, s4, t0
-; RV32ZBKC-NEXT:    xor t5, s3, t2
-; RV32ZBKC-NEXT:    clmul s3, s2, t0
-; RV32ZBKC-NEXT:    srli s5, t2, 4
-; RV32ZBKC-NEXT:    xor t4, t4, s1
-; RV32ZBKC-NEXT:    or s5, t5, s5
-; RV32ZBKC-NEXT:    xor s3, t4, s3
-; RV32ZBKC-NEXT:    and t4, s3, s5
-; RV32ZBKC-NEXT:    not t5, s1
-; RV32ZBKC-NEXT:    slli s1, t4, 24
-; RV32ZBKC-NEXT:    and s4, s4, t5
-; RV32ZBKC-NEXT:    or t5, t6, s0
-; RV32ZBKC-NEXT:    clmul s0, s4, t0
-; RV32ZBKC-NEXT:    or t6, t5, s1
-; RV32ZBKC-NEXT:    and t5, s0, t6
-; RV32ZBKC-NEXT:    xor s1, t6, t5
-; RV32ZBKC-NEXT:    srli s6, t5, 16
-; RV32ZBKC-NEXT:    not t6, s3
-; RV32ZBKC-NEXT:    and s2, s2, t6
-; RV32ZBKC-NEXT:    clmulh t6, s4, t0
-; RV32ZBKC-NEXT:    xor s3, s5, t4
-; RV32ZBKC-NEXT:    clmul s5, s2, t0
-; RV32ZBKC-NEXT:    srli s7, t4, 8
-; RV32ZBKC-NEXT:    xor t6, t6, s0
-; RV32ZBKC-NEXT:    or s3, s3, s7
-; RV32ZBKC-NEXT:    xor s5, t6, s5
-; RV32ZBKC-NEXT:    and t6, s5, s3
+; RV32ZBKC-NEXT:    and t2, t2, t4
+; RV32ZBKC-NEXT:    add t0, t3, t0
+; RV32ZBKC-NEXT:    srli t3, t0, 4
+; RV32ZBKC-NEXT:    lui t4, 61681
+; RV32ZBKC-NEXT:    add t0, t0, t3
+; RV32ZBKC-NEXT:    addi t3, t4, -241
+; RV32ZBKC-NEXT:    and t0, t0, t3
+; RV32ZBKC-NEXT:    lui t3, 4112
+; RV32ZBKC-NEXT:    srli t4, a7, 4
+; RV32ZBKC-NEXT:    addi t3, t3, 257
+; RV32ZBKC-NEXT:    mul t0, t0, t3
+; RV32ZBKC-NEXT:    clmul t3, t2, a6
+; RV32ZBKC-NEXT:    or t4, t1, t4
+; RV32ZBKC-NEXT:    and t1, t3, t4
+; RV32ZBKC-NEXT:    xor t4, t4, t1
+; RV32ZBKC-NEXT:    not t3, t3
+; RV32ZBKC-NEXT:    and t2, t2, t3
+; RV32ZBKC-NEXT:    srli t3, t1, 8
+; RV32ZBKC-NEXT:    or t3, t4, t3
+; RV32ZBKC-NEXT:    clmul t2, t2, a6
+; RV32ZBKC-NEXT:    srli t0, t0, 24
+; RV32ZBKC-NEXT:    li t4, 32
+; RV32ZBKC-NEXT:    and t2, t2, t3
+; RV32ZBKC-NEXT:    beq t0, t4, .LBB4_2
+; RV32ZBKC-NEXT:  # %bb.1:
+; RV32ZBKC-NEXT:    not t3, t0
+; RV32ZBKC-NEXT:    slli a1, a1, 1
+; RV32ZBKC-NEXT:    srl t0, a0, t0
+; RV32ZBKC-NEXT:    sll a1, a1, t3
+; RV32ZBKC-NEXT:    or a1, a1, t0
+; RV32ZBKC-NEXT:  .LBB4_2:
+; RV32ZBKC-NEXT:    addi sp, sp, -16
+; RV32ZBKC-NEXT:    sw s0, 12(sp) # 4-byte Folded Spill
+; RV32ZBKC-NEXT:    sw s1, 8(sp) # 4-byte Folded Spill
+; RV32ZBKC-NEXT:    sw s2, 4(sp) # 4-byte Folded Spill
+; RV32ZBKC-NEXT:    not t0, a2
+; RV32ZBKC-NEXT:    slli t3, t0, 1
+; RV32ZBKC-NEXT:    clmul t4, t3, a6
+; RV32ZBKC-NEXT:    and t0, t4, a2
+; RV32ZBKC-NEXT:    not t4, t4
+; RV32ZBKC-NEXT:    xor t5, a2, t0
+; RV32ZBKC-NEXT:    and t3, t3, t4
+; RV32ZBKC-NEXT:    srli t4, t0, 1
+; RV32ZBKC-NEXT:    clmul t6, t3, a6
+; RV32ZBKC-NEXT:    or t4, t5, t4
+; RV32ZBKC-NEXT:    and t5, t6, t4
+; RV32ZBKC-NEXT:    not t6, t6
+; RV32ZBKC-NEXT:    xor t4, t4, t5
+; RV32ZBKC-NEXT:    and t3, t3, t6
+; RV32ZBKC-NEXT:    srli t6, t5, 2
+; RV32ZBKC-NEXT:    clmul s0, t3, a6
+; RV32ZBKC-NEXT:    or t4, t4, t6
+; RV32ZBKC-NEXT:    and t6, s0, t4
 ; RV32ZBKC-NEXT:    not s0, s0
-; RV32ZBKC-NEXT:    slli s7, t6, 16
-; RV32ZBKC-NEXT:    and s0, s4, s0
-; RV32ZBKC-NEXT:    or s1, s1, s6
-; RV32ZBKC-NEXT:    clmul s4, s0, t0
-; RV32ZBKC-NEXT:    or s1, s1, s7
-; RV32ZBKC-NEXT:    and s1, s4, s1
-; RV32ZBKC-NEXT:    xor s3, s3, t6
-; RV32ZBKC-NEXT:    srli s6, t6, 16
-; RV32ZBKC-NEXT:    not s5, s5
-; RV32ZBKC-NEXT:    and s2, s2, s5
-; RV32ZBKC-NEXT:    clmulh s0, s0, t0
-; RV32ZBKC-NEXT:    or s3, s3, s6
-; RV32ZBKC-NEXT:    clmul t0, s2, t0
-; RV32ZBKC-NEXT:    xor s0, s0, s4
-; RV32ZBKC-NEXT:    xor s2, a0, a1
-; RV32ZBKC-NEXT:    xor t0, s0, t0
-; RV32ZBKC-NEXT:    and s0, s2, s3
+; RV32ZBKC-NEXT:    xor t4, t4, t6
+; RV32ZBKC-NEXT:    and t3, t3, s0
+; RV32ZBKC-NEXT:    srli s0, t6, 4
+; RV32ZBKC-NEXT:    clmul s1, t3, a6
+; RV32ZBKC-NEXT:    or t4, t4, s0
+; RV32ZBKC-NEXT:    and s0, s1, t4
 ; RV32ZBKC-NEXT:    not s1, s1
-; RV32ZBKC-NEXT:    and t0, s0, t0
-; RV32ZBKC-NEXT:    and a0, a0, s1
-; RV32ZBKC-NEXT:    xor a1, t0, a1
-; RV32ZBKC-NEXT:    srli t0, a0, 16
-; RV32ZBKC-NEXT:    slli s0, a1, 16
+; RV32ZBKC-NEXT:    xor t4, t4, s0
+; RV32ZBKC-NEXT:    srli s2, s0, 8
+; RV32ZBKC-NEXT:    and t3, t3, s1
+; RV32ZBKC-NEXT:    or t4, t4, s2
 ; RV32ZBKC-NEXT:    slli s1, a0, 16
-; RV32ZBKC-NEXT:    or t0, s0, t0
+; RV32ZBKC-NEXT:    clmul a6, t3, a6
+; RV32ZBKC-NEXT:    slli t3, a1, 16
 ; RV32ZBKC-NEXT:    xor s1, s1, a0
-; RV32ZBKC-NEXT:    xor t0, t0, a1
-; RV32ZBKC-NEXT:    and t5, s1, t5
-; RV32ZBKC-NEXT:    and t0, t0, t6
-; RV32ZBKC-NEXT:    xor a0, t5, a0
-; RV32ZBKC-NEXT:    xor a1, t0, a1
-; RV32ZBKC-NEXT:    srli t0, a0, 24
-; RV32ZBKC-NEXT:    slli t5, a1, 8
-; RV32ZBKC-NEXT:    slli t6, a0, 8
-; RV32ZBKC-NEXT:    or t0, t5, t0
-; RV32ZBKC-NEXT:    xor t5, t6, a0
-; RV32ZBKC-NEXT:    xor t0, t0, a1
-; RV32ZBKC-NEXT:    and t3, t5, t3
-; RV32ZBKC-NEXT:    and t0, t0, t4
-; RV32ZBKC-NEXT:    xor a0, t3, a0
-; RV32ZBKC-NEXT:    xor a1, t0, a1
-; RV32ZBKC-NEXT:    srli t0, a0, 28
-; RV32ZBKC-NEXT:    slli t3, a1, 4
-; RV32ZBKC-NEXT:    slli t4, a0, 4
-; RV32ZBKC-NEXT:    or t0, t3, t0
-; RV32ZBKC-NEXT:    xor t3, t4, a0
-; RV32ZBKC-NEXT:    xor t0, t0, a1
-; RV32ZBKC-NEXT:    and t1, t3, t1
-; RV32ZBKC-NEXT:    and t0, t0, t2
-; RV32ZBKC-NEXT:    xor a0, t1, a0
-; RV32ZBKC-NEXT:    xor a1, t0, a1
-; RV32ZBKC-NEXT:    srli t0, a0, 30
-; RV32ZBKC-NEXT:    slli t1, a1, 2
-; RV32ZBKC-NEXT:    slli t2, a0, 2
-; RV32ZBKC-NEXT:    or t0, t1, t0
-; RV32ZBKC-NEXT:    xor t1, t2, a0
-; RV32ZBKC-NEXT:    xor t0, t0, a1
-; RV32ZBKC-NEXT:    and a6, t1, a6
-; RV32ZBKC-NEXT:    and a7, t0, a7
+; RV32ZBKC-NEXT:    and t4, s1, t4
+; RV32ZBKC-NEXT:    xor t3, t3, a1
+; RV32ZBKC-NEXT:    and t2, t3, t2
+; RV32ZBKC-NEXT:    and a6, t4, a6
+; RV32ZBKC-NEXT:    xor a1, t2, a1
 ; RV32ZBKC-NEXT:    xor a0, a6, a0
-; RV32ZBKC-NEXT:    xor a1, a7, a1
-; RV32ZBKC-NEXT:    srli a6, a0, 31
-; RV32ZBKC-NEXT:    slli a7, a1, 1
-; RV32ZBKC-NEXT:    slli t0, a0, 1
-; RV32ZBKC-NEXT:    or a6, a7, a6
-; RV32ZBKC-NEXT:    xor a7, t0, a0
+; RV32ZBKC-NEXT:    slli a6, a1, 8
+; RV32ZBKC-NEXT:    slli t2, a0, 8
 ; RV32ZBKC-NEXT:    xor a6, a6, a1
-; RV32ZBKC-NEXT:    and a5, a7, a5
-; RV32ZBKC-NEXT:    and a4, a6, a4
-; RV32ZBKC-NEXT:    xor a0, a5, a0
+; RV32ZBKC-NEXT:    xor t2, t2, a0
+; RV32ZBKC-NEXT:    and a6, a6, t1
+; RV32ZBKC-NEXT:    and t1, t2, s0
+; RV32ZBKC-NEXT:    xor a1, a6, a1
+; RV32ZBKC-NEXT:    xor a0, t1, a0
+; RV32ZBKC-NEXT:    slli a6, a1, 4
+; RV32ZBKC-NEXT:    slli t1, a0, 4
+; RV32ZBKC-NEXT:    xor a6, a6, a1
+; RV32ZBKC-NEXT:    xor t1, t1, a0
+; RV32ZBKC-NEXT:    and a6, a6, a7
+; RV32ZBKC-NEXT:    and a7, t1, t6
+; RV32ZBKC-NEXT:    xor a1, a6, a1
+; RV32ZBKC-NEXT:    xor a0, a7, a0
+; RV32ZBKC-NEXT:    slli a6, a1, 2
+; RV32ZBKC-NEXT:    slli a7, a0, 2
+; RV32ZBKC-NEXT:    xor a6, a6, a1
+; RV32ZBKC-NEXT:    xor a7, a7, a0
+; RV32ZBKC-NEXT:    and a5, a6, a5
+; RV32ZBKC-NEXT:    and a6, a7, t5
+; RV32ZBKC-NEXT:    xor a1, a5, a1
+; RV32ZBKC-NEXT:    xor a0, a6, a0
+; RV32ZBKC-NEXT:    slli a5, a1, 1
+; RV32ZBKC-NEXT:    slli a6, a0, 1
+; RV32ZBKC-NEXT:    xor a5, a5, a1
+; RV32ZBKC-NEXT:    xor a6, a6, a0
+; RV32ZBKC-NEXT:    and a4, a5, a4
+; RV32ZBKC-NEXT:    and a5, a6, t0
 ; RV32ZBKC-NEXT:    xor a1, a4, a1
-; RV32ZBKC-NEXT:    and a0, a0, a2
+; RV32ZBKC-NEXT:    xor a0, a5, a0
 ; RV32ZBKC-NEXT:    and a1, a1, a3
-; RV32ZBKC-NEXT:    lw s0, 28(sp) # 4-byte Folded Reload
-; RV32ZBKC-NEXT:    lw s1, 24(sp) # 4-byte Folded Reload
-; RV32ZBKC-NEXT:    lw s2, 20(sp) # 4-byte Folded Reload
-; RV32ZBKC-NEXT:    lw s3, 16(sp) # 4-byte Folded Reload
-; RV32ZBKC-NEXT:    lw s4, 12(sp) # 4-byte Folded Reload
-; RV32ZBKC-NEXT:    lw s5, 8(sp) # 4-byte Folded Reload
-; RV32ZBKC-NEXT:    lw s6, 4(sp) # 4-byte Folded Reload
-; RV32ZBKC-NEXT:    lw s7, 0(sp) # 4-byte Folded Reload
-; RV32ZBKC-NEXT:    addi sp, sp, 32
+; RV32ZBKC-NEXT:    and a0, a0, a2
+; RV32ZBKC-NEXT:    lw s0, 12(sp) # 4-byte Folded Reload
+; RV32ZBKC-NEXT:    lw s1, 8(sp) # 4-byte Folded Reload
+; RV32ZBKC-NEXT:    lw s2, 4(sp) # 4-byte Folded Reload
+; RV32ZBKC-NEXT:    addi sp, sp, 16
 ; RV32ZBKC-NEXT:    ret
   %r = call i64 @llvm.pdep.i64(i64 %val, i64 %mask)
   ret i64 %r

@@ -11,6 +11,7 @@
 #define _LIBCPP___CONFIGURATION_PSTL_H
 
 #include <__config_site>
+#include <__configuration/compiler.h>
 
 #ifndef _LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER
 #  pragma GCC system_header
@@ -39,7 +40,7 @@
 #  define _PSTL_PRAGMA_DECLARE_REDUCTION(NAME, OP)                                                                     \
     _PSTL_PRAGMA(omp declare reduction(NAME:OP : omp_out(omp_in)) initializer(omp_priv = omp_orig))
 
-#elif defined(_LIBCPP_COMPILER_CLANG_BASED)
+#elif _LIBCPP_COMPILER_CLANG_BASED
 
 #  define _PSTL_PRAGMA_SIMD _Pragma("clang loop vectorize(enable) interleave(enable)")
 #  define _PSTL_PRAGMA_DECLARE_SIMD

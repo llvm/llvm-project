@@ -2142,6 +2142,24 @@ static_assert(C<1>);
 // expected-note@-6 {{because}} expected-note@-7 {{because}}
 }
 
+namespace GH238773 {
+
+template <auto N> constexpr bool CC = true;
+template <auto V, auto U = V>
+concept C = CC<U>;
+
+template <auto V> requires C<V> && C<V + 1>
+class S {};
+
+template <template <auto V> requires C<V> && C<V + 1> typename T>
+struct Wrapper {};
+
+void g() {
+  Wrapper<S> s;
+}
+
+}
+
 namespace GH226663 {
 namespace N1 {
 template <typename T>
@@ -2176,6 +2194,19 @@ S<1, 2, 3> s3;
 // expected-error@-1 {{not satisfied}}
 // expected-note@#GH246501_Use {{evaluated to false}}
 // expected-note@#GH246501_Two {{false}}
+
+}
+
+namespace GH230945 {
+
+template<typename T, typename U> concept Same = __is_same(T, U);
+
+struct X {};
+
+template<auto V> concept C = Same<decltype(V), X>;
+template<auto V> concept Fwd = C<V>;
+
+static_assert(Fwd<X{}>);
 
 }
 

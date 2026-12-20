@@ -42,7 +42,7 @@ class TestDAP_launch_failing_launch_commands(DAPTestCaseBase):
         )
         self.assertRegex(
             error_msg.format,
-            r"Failed to run launch commands\. See the Debug Console for more details",
+            r"^launchCommands: .*does not exist",
         )
 
         # Get output from the console. This should contain the

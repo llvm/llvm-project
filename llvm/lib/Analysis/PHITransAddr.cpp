@@ -121,9 +121,8 @@ static void RemoveInstInputs(Value *V,
   assert(!isa<PHINode>(I) && "Error, removing something that isn't an input");
 
   // Otherwise, it must have instruction inputs itself.  Zap them recursively.
-  for (Value *Op : I->operands())
-    if (Instruction *OpInst = dyn_cast<Instruction>(Op))
-      RemoveInstInputs(OpInst, InstInputs);
+  for (auto *OpInst : make_isa_range<Instruction>(I->operands()))
+    RemoveInstInputs(OpInst, InstInputs);
 }
 
 Value *PHITransAddr::translateSubExpr(Value *V, BasicBlock *CurBB,
@@ -191,8 +190,10 @@ Value *PHITransAddr::translateSubExpr(Value *V, BasicBlock *CurBB,
     // Find an available version of this cast.
 
     // Try to simplify cast first.
-    if (Value *V = simplifyCastInst(Cast->getOpcode(), PHIIn, Cast->getType(),
-                                    {DL, TLI, DT, AC})) {
+    if (Value *V =
+            simplifyCastInst(Cast->getOpcode(), PHIIn, Cast->getType(),
+                             isa<PossiblyNonNegInst>(Cast) && Cast->hasNonNeg(),
+                             {DL, TLI, DT, AC})) {
       RemoveInstInputs(PHIIn, InstInputs);
       return addAsInput(V);
     }
@@ -438,6 +439,22 @@ SelectInst *PHITransAddr::getSelect() const {
     if (auto *SI = dyn_cast<SelectInst>(I))
       return SI;
   return nullptr;
+}
+
+std::optional<SelectAddr>
+PHITransAddr::translateSelectArms(const PHITransAddr &Translated,
+                                  BasicBlock *CurBB, BasicBlock *PredBB,
+                                  const DominatorTree *DT) const {
+  if (Translated.getAddr())
+    return std::nullopt;
+  SelectInst *Select = Translated.getSelect();
+  if (!Select)
+    return std::nullopt;
+  SelectAddr::SelectAddrs Addrs = PHITransAddr(*this).translateValue(
+      CurBB, PredBB, DT, Select->getCondition());
+  if (!Addrs.first || !Addrs.second)
+    return std::nullopt;
+  return SelectAddr(Select, Addrs);
 }
 
 /// PHITranslateWithInsertion - PHI translate this value into the specified
