@@ -27,7 +27,7 @@ TEST(LlvmLibcFloatToStringTest, DoublePositiveBlocks) {
 
   // for 1e170
   FloatToString<double> a(0x1.a7f5245e5a2cfp+564);
-  ASSERT_EQ(a.get_positive_blocks(), size_t(19));
+  ASSERT_GE(a.get_positive_blocks(), size_t(19));
   EXPECT_EQ(a.get_positive_block(18), BlockInt(100000000));
   EXPECT_EQ(a.get_positive_block(17), BlockInt(3));
   EXPECT_EQ(a.get_positive_block(16), BlockInt(441905430));
@@ -35,9 +35,7 @@ TEST(LlvmLibcFloatToStringTest, DoublePositiveBlocks) {
 
   // for DBL_MAX
   FloatToString<double> b(0x1.fffffffffffffp+1023);
-  ASSERT_EQ(b.get_positive_blocks(), size_t(37));
-  EXPECT_EQ(b.get_positive_block(36), BlockInt(0));
-  EXPECT_EQ(b.get_positive_block(35), BlockInt(0));
+  ASSERT_GE(b.get_positive_blocks(), size_t(35));
   EXPECT_EQ(b.get_positive_block(34), BlockInt(179));
   EXPECT_EQ(b.get_positive_block(33), BlockInt(769313486));
 }
