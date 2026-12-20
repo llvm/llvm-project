@@ -1900,6 +1900,8 @@ void Preprocessor::HandleFeatureDirective(Token &Tok) {
     SafeCxxIdentChoice = getIdentifierInfo("choice");
   unsigned Current = Transitions.empty() ? 0 : Transitions.back().second;
   Transitions.push_back({Offset, Enable ? (Current | Mask) : (Current & ~Mask)});
+  if (Callbacks)
+    Callbacks->SafeCxxFeatureDirective(Tok.getLocation());
 }
 
 bool Preprocessor::isSafeCxxFeatureEnabled(SafeCxxFeature Feature,

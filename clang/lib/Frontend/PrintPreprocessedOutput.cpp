@@ -102,6 +102,11 @@ private:
   raw_ostream *OrigOS;
   std::unique_ptr<llvm::raw_null_ostream> NullOS;
   unsigned NumToksToSkip;
+  /// Whether Safe C++'s safety feature is on where the output has got to,
+  /// for a reader of the output. The output is one file, while the feature
+  /// is set per file, so it is switched where the text from a file with
+  /// another setting begins.
+  bool OutputSafety = false;
 
   Token PrevTok;
   Token PrevPrevTok;
@@ -168,6 +173,10 @@ public:
                           bool ModuleImported,
                           SrcMgr::CharacteristicKind FileType) override;
   void Ident(SourceLocation Loc, StringRef str) override;
+  void SafeCxxFeatureDirective(SourceLocation Loc) override;
+  /// Writes a #feature directive on a line of its own if the safety feature
+  /// at \p Loc differs from the output's.
+  void syncSafeCxxFeatures(SourceLocation Loc);
   void PragmaMessage(SourceLocation Loc, StringRef Namespace,
                      PragmaMessageKind Kind, StringRef Str) override;
   void PragmaDebug(SourceLocation Loc, StringRef DebugType) override;
@@ -383,6 +392,9 @@ void PrintPPOutputPPCallbacks::FileChanged(SourceLocation Loc,
   CurFilename += UserLoc.getFilename();
   FileType = NewFileType;
 
+  // The directive goes before the line marker, which restarts the line count.
+  syncSafeCxxFeatures(Loc);
+
   if (DisableLineMarkers) {
     if (!MinimizeWhitespace)
       startNewLineIfNeeded();
@@ -547,6 +559,33 @@ void PrintPPOutputPPCallbacks::EndModule(const Module *M) {
   startNewLineIfNeeded();
   *OS << "#pragma clang module end /*" << M->getFullModuleName(true) << "*/";
   setEmittedDirectiveOnThisLine();
+}
+
+void PrintPPOutputPPCallbacks::SafeCxxFeatureDirective(SourceLocation Loc) {
+  if (OS != OrigOS)
+    return;
+  // The directive keeps its line, as #ident does, and is written even when it
+  // leaves the state as it was.
+  MoveToLine(Loc, /*RequireStartOfLine=*/true);
+  OutputSafety =
+      PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety, Loc);
+  *OS << "#feature " << (OutputSafety ? "on" : "off") << " safety";
+  setEmittedDirectiveOnThisLine();
+}
+
+void PrintPPOutputPPCallbacks::syncSafeCxxFeatures(SourceLocation Loc) {
+  // In -fkeep-system-includes mode the text of a system header is dropped
+  // and its #include kept, so it is read as a file of its own.
+  if (OS != OrigOS || Loc.isInvalid())
+    return;
+  bool Safety =
+      PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety, Loc);
+  if (Safety == OutputSafety)
+    return;
+  startNewLineIfNeeded();
+  *OS << "#feature " << (Safety ? "on" : "off") << " safety";
+  setEmittedDirectiveOnThisLine();
+  OutputSafety = Safety;
 }
 
 /// Ident - Handle #ident directives when read by the preprocessor.

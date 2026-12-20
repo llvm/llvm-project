@@ -232,6 +232,11 @@ public:
   virtual void Ident(SourceLocation Loc, StringRef str) {
   }
 
+  /// Callback invoked when a Safe C++ \#feature directive has changed the
+  /// features of the file it is in. \p Loc is the location of the directive;
+  /// Preprocessor::isSafeCxxFeatureEnabled at \p Loc gives the new state.
+  virtual void SafeCxxFeatureDirective(SourceLocation Loc) {}
+
   /// Callback invoked when start reading any pragma directive.
   virtual void PragmaDirective(SourceLocation Loc,
                                PragmaIntroducerKind Introducer) {
@@ -600,6 +605,11 @@ public:
   void Ident(SourceLocation Loc, StringRef str) override {
     First->Ident(Loc, str);
     Second->Ident(Loc, str);
+  }
+
+  void SafeCxxFeatureDirective(SourceLocation Loc) override {
+    First->SafeCxxFeatureDirective(Loc);
+    Second->SafeCxxFeatureDirective(Loc);
   }
 
   void PragmaDirective(SourceLocation Loc,

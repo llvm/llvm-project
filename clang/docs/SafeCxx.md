@@ -31,7 +31,10 @@ int main() safe {
 `#feature on safety` applies to the rest of the file it appears in, not to
 files that include it or that it includes. Each file states its own choice,
 so a header under the feature can be included by ordinary C++ and the other
-way round. Under the feature, `safe`, `unsafe`, `choice`, `match`, `mut`,
+way round. Preprocessed output (`-E`, `-save-temps`, `-frewrite-includes`)
+is one file, so it keeps the `#feature` lines and adds one wherever the text
+of a file with another setting begins or ends; compiling it gives what
+compiling the source gives. Under the feature, `safe`, `unsafe`, `choice`, `match`, `mut`,
 `cpy`, `rel`, `drp`, `interface` and `impl` are keywords where the grammar
 expects them.
 

@@ -440,8 +440,23 @@ void InclusionRewriter::Process(FileID FileId,
                 OS << "#pragma clang module begin "
                    << Mod->getFullModuleName(true) << "\n";
 
+              // Safe C++'s features are set per file, and the included text
+              // is inlined into this one, so the output switches them where
+              // that text begins and ends. The text keeps its own #feature
+              // lines.
+              bool OuterSafety = PP.isSafeCxxFeatureEnabled(
+                  Preprocessor::SafeCxxFeature::Safety, Loc);
+              if (OuterSafety)
+                OS << "#feature off safety" << MainEOL;
+
               // Include and recursively process the file.
               Process(Inc->Id, Inc->FileType);
+
+              if (PP.isSafeCxxFeatureEnabled(
+                      Preprocessor::SafeCxxFeature::Safety,
+                      SM.getLocForEndOfFile(Inc->Id)) != OuterSafety)
+                OS << "#feature " << (OuterSafety ? "on" : "off")
+                   << " safety" << MainEOL;
 
               if (Mod)
                 OS << "#pragma clang module end /*"
