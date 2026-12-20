@@ -1916,6 +1916,13 @@ bool RISCVLegalizerInfo::legalizeFCmp(MachineInstr &MI,
                                       MachineIRBuilder &MIB) const {
   auto &Cmp = cast<GFCmp>(MI);
   CmpInst::Predicate Pred = Cmp.getCond();
+  Register Dst = Cmp.getReg(0);
+  Register LHS = Cmp.getLHSReg();
+  Register RHS = Cmp.getRHSReg();
+  LLT MaskTy = MIB.getMRI()->getType(Dst);
+  auto FCmp = [&](CmpInst::Predicate P, Register A, Register B) {
+    return MIB.buildFCmp(P, MaskTy, A, B, MI.getFlags());
+  };
 
   switch (Pred) {
   case CmpInst::FCMP_OEQ:
@@ -1927,13 +1934,44 @@ bool RISCVLegalizerInfo::legalizeFCmp(MachineInstr &MI,
   case CmpInst::FCMP_OGT:
   case CmpInst::FCMP_OGE:
     // Swap the operands to use vmflt and vmfle.
-    MIB.buildFCmp(CmpInst::getSwappedPredicate(Pred), Cmp.getReg(0),
-                  Cmp.getRHSReg(), Cmp.getLHSReg(), MI.getFlags());
-    MI.eraseFromParent();
-    return true;
+    MIB.buildFCmp(CmpInst::getSwappedPredicate(Pred), Dst, RHS, LHS,
+                  MI.getFlags());
+    break;
+  case CmpInst::FCMP_ONE: {
+    // (a < b) | (b < a)
+    auto Lt = FCmp(CmpInst::FCMP_OLT, LHS, RHS);
+    auto Gt = FCmp(CmpInst::FCMP_OLT, RHS, LHS);
+    MIB.buildOr(Dst, Gt, Lt);
+    break;
+  }
+  case CmpInst::FCMP_ORD: {
+    // (a == a) & (b == b)
+    auto R = FCmp(CmpInst::FCMP_OEQ, RHS, RHS);
+    auto L = FCmp(CmpInst::FCMP_OEQ, LHS, LHS);
+    MIB.buildAnd(Dst, L, R);
+    break;
+  }
+  case CmpInst::FCMP_UNO: {
+    // (a != a) | (b != b)
+    auto R = FCmp(CmpInst::FCMP_UNE, RHS, RHS);
+    auto L = FCmp(CmpInst::FCMP_UNE, LHS, LHS);
+    MIB.buildOr(Dst, L, R);
+    break;
+  }
+  case CmpInst::FCMP_UEQ:
+  case CmpInst::FCMP_UGT:
+  case CmpInst::FCMP_UGE:
+  case CmpInst::FCMP_ULT:
+  case CmpInst::FCMP_ULE:
+    // Invert the inverse ordered compare, which is legalized again.
+    MIB.buildNot(Dst, FCmp(CmpInst::getInversePredicate(Pred), LHS, RHS));
+    break;
   default:
     return false;
   }
+
+  MI.eraseFromParent();
+  return true;
 }
 
 bool RISCVLegalizerInfo::legalizeInsertSubvector(MachineInstr &MI,

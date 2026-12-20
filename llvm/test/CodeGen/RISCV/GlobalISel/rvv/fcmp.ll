@@ -133,3 +133,114 @@ define <vscale x 8 x i1> @fcmp_ole_nxv8f64(<vscale x 8 x double> %a, <vscale x 8
   %c = fcmp ole <vscale x 8 x double> %a, %b
   ret <vscale x 8 x i1> %c
 }
+
+define <vscale x 2 x i1> @fcmp_one_nxv2f32(<vscale x 2 x float> %a, <vscale x 2 x float> %b) {
+; CHECK-LABEL: fcmp_one_nxv2f32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
+; CHECK-NEXT:    vmflt.vv v10, v8, v9
+; CHECK-NEXT:    vmflt.vv v8, v9, v8
+; CHECK-NEXT:    vmor.mm v0, v8, v10
+; CHECK-NEXT:    ret
+  %c = fcmp one <vscale x 2 x float> %a, %b
+
+  ret <vscale x 2 x i1> %c
+
+}
+
+define <vscale x 2 x i1> @fcmp_ord_nxv2f32(<vscale x 2 x float> %a, <vscale x 2 x float> %b) {
+; CHECK-LABEL: fcmp_ord_nxv2f32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m1, ta, mu
+; CHECK-NEXT:    vmfeq.vv v0, v9, v9
+; CHECK-NEXT:    vmfeq.vv v0, v8, v8, v0.t
+; CHECK-NEXT:    ret
+  %c = fcmp ord <vscale x 2 x float> %a, %b
+
+  ret <vscale x 2 x i1> %c
+
+}
+
+define <vscale x 2 x i1> @fcmp_ueq_nxv2f32(<vscale x 2 x float> %a, <vscale x 2 x float> %b) {
+; CHECK-LABEL: fcmp_ueq_nxv2f32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
+; CHECK-NEXT:    vmflt.vv v10, v8, v9
+; CHECK-NEXT:    vmflt.vv v8, v9, v8
+; CHECK-NEXT:    vmnor.mm v0, v8, v10
+; CHECK-NEXT:    ret
+  %c = fcmp ueq <vscale x 2 x float> %a, %b
+
+  ret <vscale x 2 x i1> %c
+
+}
+
+define <vscale x 2 x i1> @fcmp_ugt_nxv2f32(<vscale x 2 x float> %a, <vscale x 2 x float> %b) {
+; CHECK-LABEL: fcmp_ugt_nxv2f32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
+; CHECK-NEXT:    vmset.m v10
+; CHECK-NEXT:    vmfle.vv v8, v8, v9
+; CHECK-NEXT:    vmxor.mm v0, v8, v10
+; CHECK-NEXT:    ret
+  %c = fcmp ugt <vscale x 2 x float> %a, %b
+
+  ret <vscale x 2 x i1> %c
+
+}
+
+define <vscale x 2 x i1> @fcmp_uge_nxv2f32(<vscale x 2 x float> %a, <vscale x 2 x float> %b) {
+; CHECK-LABEL: fcmp_uge_nxv2f32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
+; CHECK-NEXT:    vmset.m v10
+; CHECK-NEXT:    vmflt.vv v8, v8, v9
+; CHECK-NEXT:    vmxor.mm v0, v8, v10
+; CHECK-NEXT:    ret
+  %c = fcmp uge <vscale x 2 x float> %a, %b
+
+  ret <vscale x 2 x i1> %c
+
+}
+
+define <vscale x 2 x i1> @fcmp_ult_nxv2f32(<vscale x 2 x float> %a, <vscale x 2 x float> %b) {
+; CHECK-LABEL: fcmp_ult_nxv2f32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
+; CHECK-NEXT:    vmset.m v10
+; CHECK-NEXT:    vmfle.vv v8, v9, v8
+; CHECK-NEXT:    vmxor.mm v0, v8, v10
+; CHECK-NEXT:    ret
+  %c = fcmp ult <vscale x 2 x float> %a, %b
+
+  ret <vscale x 2 x i1> %c
+
+}
+
+define <vscale x 2 x i1> @fcmp_ule_nxv2f32(<vscale x 2 x float> %a, <vscale x 2 x float> %b) {
+; CHECK-LABEL: fcmp_ule_nxv2f32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
+; CHECK-NEXT:    vmset.m v10
+; CHECK-NEXT:    vmflt.vv v8, v9, v8
+; CHECK-NEXT:    vmxor.mm v0, v8, v10
+; CHECK-NEXT:    ret
+  %c = fcmp ule <vscale x 2 x float> %a, %b
+
+  ret <vscale x 2 x i1> %c
+
+}
+
+define <vscale x 2 x i1> @fcmp_uno_nxv2f32(<vscale x 2 x float> %a, <vscale x 2 x float> %b) {
+; CHECK-LABEL: fcmp_uno_nxv2f32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
+; CHECK-NEXT:    vmfne.vv v9, v9, v9
+; CHECK-NEXT:    vmfne.vv v8, v8, v8
+; CHECK-NEXT:    vmor.mm v0, v8, v9
+; CHECK-NEXT:    ret
+  %c = fcmp uno <vscale x 2 x float> %a, %b
+
+  ret <vscale x 2 x i1> %c
+
+}
