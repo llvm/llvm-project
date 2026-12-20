@@ -16,7 +16,8 @@ func.func @mixed(%a: vector<4x8xi32>, %b: vector<8x4xi32>) -> vector<4x8xi32> {
 // CHECK-NEXT: arith.addi
 // CHECK-NEXT: vector.transpose
 // CHECK-NEXT: return
-func.func @private_inputs(%a: vector<4x8xi32>, %b: vector<4x8xi32>) -> vector<8x4xi32> {
+func.func @private_inputs(%a: vector<4x8xi32>, %b: vector<4x8xi32>)
+    -> vector<8x4xi32> {
   %at = vector.transpose %a, [1, 0] : vector<4x8xi32> to vector<8x4xi32>
   %bt = vector.transpose %b, [1, 0] : vector<4x8xi32> to vector<8x4xi32>
   %sum = arith.addi %at, %bt : vector<8x4xi32>
@@ -28,7 +29,8 @@ func.func @private_inputs(%a: vector<4x8xi32>, %b: vector<4x8xi32>) -> vector<8x
 // CHECK-NEXT: vector.transpose
 // CHECK-NEXT: arith.addi
 // CHECK-NEXT: return
-func.func @shared_inputs(%a: vector<4x8xi32>, %b: vector<4x8xi32>) -> (vector<8x4xi32>, vector<8x4xi32>, vector<8x4xi32>) {
+func.func @shared_inputs(%a: vector<4x8xi32>, %b: vector<4x8xi32>)
+    -> (vector<8x4xi32>, vector<8x4xi32>, vector<8x4xi32>) {
   %at = vector.transpose %a, [1, 0] : vector<4x8xi32> to vector<8x4xi32>
   %bt = vector.transpose %b, [1, 0] : vector<4x8xi32> to vector<8x4xi32>
   %sum = arith.addi %at, %bt : vector<8x4xi32>
@@ -49,7 +51,8 @@ func.func @both_layouts(%a: vector<4x8xi32>, %b: vector<4x8xi32>)
   %bt = vector.transpose %b, [1, 0] : vector<4x8xi32> to vector<8x4xi32>
   %s = arith.addi %a, %b : vector<4x8xi32>
   %t = vector.transpose %s, [1, 0] : vector<4x8xi32> to vector<8x4xi32>
-  return %at, %bt, %s, %t : vector<8x4xi32>, vector<8x4xi32>, vector<4x8xi32>, vector<8x4xi32>
+  return %at, %bt, %s, %t :
+      vector<8x4xi32>, vector<8x4xi32>, vector<4x8xi32>, vector<8x4xi32>
 }
 
 // CHECK-LABEL: func.func @cancel(
@@ -64,7 +67,8 @@ func.func @cancel(%a: vector<4x8xi32>) -> vector<4x8xi32> {
 // CHECK-NEXT: vector.transpose
 // CHECK-NEXT: vector.transpose
 // CHECK-NEXT: arith.addi {{.*}} overflow<nsw>
-func.func @skip_flags(%a: vector<4x8xi32>, %b: vector<4x8xi32>) -> vector<8x4xi32> {
+func.func @skip_flags(%a: vector<4x8xi32>, %b: vector<4x8xi32>)
+    -> vector<8x4xi32> {
   %at = vector.transpose %a, [1, 0] : vector<4x8xi32> to vector<8x4xi32>
   %bt = vector.transpose %b, [1, 0] : vector<4x8xi32> to vector<8x4xi32>
   %sum = arith.addi %at, %bt overflow<nsw> : vector<8x4xi32>

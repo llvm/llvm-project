@@ -185,6 +185,7 @@ struct VectorEqSat : PassWrapper<VectorEqSat, OperationPass<func::FuncOp>> {
 int main(int argc, char **argv) {
   PassRegistration<VectorEqSat>();
   DialectRegistry registry;
-  registry.insert<func::FuncDialect, arith::ArithDialect, vector::VectorDialect>();
+  registry
+      .insert<func::FuncDialect, arith::ArithDialect, vector::VectorDialect>();
   return asMainReturnCode(MlirOptMain(argc, argv, "Vector EqSat\n", registry));
 }
