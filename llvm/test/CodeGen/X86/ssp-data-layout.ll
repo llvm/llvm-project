@@ -440,3 +440,29 @@ declare void @end_struct_small_nonchar()
 
 declare void @takes_all(i64, i16, ptr byval(%struct.struct_large_nonchar) align 8, i32, ptr, ptr, ptr, ptr, ptr, i32, i32, i32)
 declare void @takes_two(i32, ptr)
+
+%plain = type { i32 }
+%mixed = type { %struct.struct_small_char, %struct.struct_large_char }
+
+; The second alloca of each type reuses its classification. The large
+; array in %mixed takes precedence over the preceding small one.
+define void @layout_repeated_structs() sspstrong {
+; CHECK-LABEL: layout_repeated_structs:
+; CHECK-DAG: leaq -36(%rbp), %rdi
+; CHECK-DAG: leaq -40(%rbp), %rsi
+; CHECK-DAG: leaq -30(%rbp), %rdx
+; CHECK-DAG: leaq -32(%rbp), %rcx
+; CHECK-DAG: leaq -18(%rbp), %r8
+; CHECK-DAG: leaq -28(%rbp), %r9
+; CHECK: callq expose
+  %x = alloca %plain, align 4
+  %y = alloca %plain, align 4
+  %a = alloca %struct.struct_small_char, align 1
+  %b = alloca %struct.struct_small_char, align 1
+  %c = alloca %mixed, align 1
+  %d = alloca %mixed, align 1
+  call void @expose(ptr %x, ptr %y, ptr %a, ptr %b, ptr %c, ptr %d)
+  ret void
+}
+
+declare void @expose(ptr, ptr, ptr, ptr, ptr, ptr)
