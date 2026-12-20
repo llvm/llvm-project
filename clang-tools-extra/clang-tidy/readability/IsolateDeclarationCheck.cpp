@@ -24,10 +24,13 @@ AST_MATCHER(DeclStmt, onlyDeclaresVariables) {
 } // namespace
 
 void IsolateDeclarationCheck::registerMatchers(MatchFinder *Finder) {
-  Finder->addMatcher(declStmt(onlyDeclaresVariables(), unless(isSingleDecl()),
-                              hasParent(compoundStmt()))
-                         .bind("decl_stmt"),
-                     this);
+  Finder->addMatcher(
+      declStmt(onlyDeclaresVariables(), unless(isSingleDecl()),
+               hasParent(compoundStmt()),
+               optionally(has(varDecl(hasTypeLoc(
+                   typeLoc(hasDescendant(lambdaExpr().bind("type_lambda"))))))))
+          .bind("decl_stmt"),
+      this);
 }
 
 static SourceLocation findStartOfIndirection(SourceLocation Start,
@@ -249,6 +252,11 @@ void IsolateDeclarationCheck::check(const MatchFinder::MatchResult &Result) {
   const auto Diag =
       diag(WholeDecl->getBeginLoc(),
            "multiple declarations in a single statement reduces readability");
+
+  // Repeating a lambda in the shared type specifier would create a distinct
+  // closure type for each declarator.
+  if (Result.Nodes.getNodeAs<LambdaExpr>("type_lambda"))
+    return;
 
   std::optional<std::vector<SourceRange>> PotentialRanges =
       declRanges(WholeDecl, *Result.SourceManager, getLangOpts());
