@@ -100,6 +100,10 @@ struct ForOpInterface
 
     if (dim.has_value() || isa<BlockArgument>(value))
       return;
+    if (!forOp.getLowerBound().getType().isIndex() ||
+        !forOp.getUpperBound().getType().isIndex() ||
+        !forOp.getStep().getType().isIndex())
+      return;
 
     // The closed form below holds only if the loop runs at least once (the
     // trip count is not clamped at 0) and the bounds are compared as signed
@@ -128,7 +132,10 @@ struct ForOpInterface
 
     if (value == forOp.getInductionVar()) {
       // The IV bounds are signed; unsigned loops are not modeled.
-      if (forOp.getUnsignedCmp())
+      if (forOp.getUnsignedCmp() ||
+          !forOp.getLowerBound().getType().isIndex() ||
+          !forOp.getUpperBound().getType().isIndex() ||
+          !forOp.getStep().getType().isIndex())
         return;
       return populateIVBounds(forOp.getLowerBound(), forOp.getUpperBound(),
                               forOp.getStep(), value, cstr);
