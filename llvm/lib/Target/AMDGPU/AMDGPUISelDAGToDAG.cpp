@@ -3241,11 +3241,7 @@ void AMDGPUDAGToDAGISel::SelectTensorLoadStore(SDNode *N, unsigned IntrID) {
   TensorOps.push_back(N->getOperand(7)); // cache policy
   TensorOps.push_back(N->getOperand(0)); // chain
 
-  // A transfer whose descriptor may arrive at an atomic barrier has no
-  // memory operands to preserve.
-  SmallVector<MachineMemOperand *, 2> MMOs;
-  if (auto *M = dyn_cast<MemSDNode>(N))
-    llvm::append_range(MMOs, M->memoperands());
+  SmallVector<MachineMemOperand *, 3> MMOs(cast<MemSDNode>(N)->memoperands());
   SDNode *Selected = CurDAG->SelectNodeTo(N, Opc, MVT::Other, TensorOps);
   CurDAG->setNodeMemRefs(cast<MachineSDNode>(Selected), MMOs);
 }

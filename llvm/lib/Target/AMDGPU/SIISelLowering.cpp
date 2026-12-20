@@ -1887,12 +1887,6 @@ void SITargetLowering::getTgtMemIntrinsic(SmallVectorImpl<IntrinsicInfo> &Infos,
   }
   case Intrinsic::amdgcn_tensor_load_to_lds:
   case Intrinsic::amdgcn_tensor_store_from_lds: {
-    // A descriptor that may arrive at an atomic barrier also requests an
-    // atomic read-modify-write of the barrier in LDS. The operands below
-    // would not model it, so keep such transfers ordered.
-    if (tensorDMAMayArriveAtBarrier(CI, MF.getDataLayout()))
-      return;
-
     // The descriptor carries integer addresses, so the transfer is not
     // limited to any allocation a pointer in the descriptor might name, and
     // its extent is not known either. Only the address spaces are known. The
@@ -1909,6 +1903,22 @@ void SITargetLowering::getTgtMemIntrinsic(SmallVectorImpl<IntrinsicInfo> &Infos,
         IsLoad ? AMDGPUAS::LOCAL_ADDRESS : AMDGPUAS::GLOBAL_ADDRESS;
     Info.flags = MachineMemOperand::MOStore;
     Infos.push_back(Info);
+
+    // A descriptor that may arrive at an atomic barrier also requests an
+    // atomic read-modify-write of the barrier, at some other LDS address.
+    // Model the arrival the way ds_atomic_async_barrier_arrive_b64 is
+    // modeled, apart from the unknown address and extent. A monotonic
+    // operand is an ordered memory reference, so such a transfer stays a
+    // global memory object for scheduling, just as it was with no operands
+    // at all. SIMemoryLegalizer still skips tensor instructions
+    // (maybeAtomic=0): its LDS DMA path ignores ordering, and the cache
+    // policy is already an operand of the intrinsic.
+    if (tensorDMAMayArriveAtBarrier(CI, MF.getDataLayout())) {
+      Info.fallbackAddressSpace = AMDGPUAS::LOCAL_ADDRESS;
+      Info.flags = MachineMemOperand::MOLoad | MachineMemOperand::MOStore;
+      Info.order = AtomicOrdering::Monotonic;
+      Infos.push_back(Info);
+    }
     return;
   }
   case Intrinsic::amdgcn_av_load_b8:
