@@ -235,3 +235,22 @@ func.func @test_not_sunk_deeply(%arg0: i32) -> i32 {
   }) : () -> i32
   return %1 : i32
 }
+
+// Test that coro.noop is sunk correctly when it is only used in one if statement.
+
+// CHECK-LABEL: @test_coro_noop_sink
+// CHECK-SAME:  (%[[COND:.*]]: i1)
+// CHECK-NOT:   llvm.intr.coro.noop
+// CHECK:       scf.if %[[COND]] {
+// CHECK-NEXT:    %[[V:.*]] = llvm.intr.coro.noop : !llvm.ptr
+// CHECK-NEXT:    func.call @use(%[[V]]) : (!llvm.ptr) -> ()
+// CHECK-NEXT:  }
+// CHECK-NEXT:  return
+func.func private @use(!llvm.ptr)
+func.func @test_coro_noop_sink(%cond: i1) {
+  %v = llvm.intr.coro.noop : !llvm.ptr
+  scf.if %cond {
+    func.call @use(%v) : (!llvm.ptr) -> ()
+  }
+  return
+}
