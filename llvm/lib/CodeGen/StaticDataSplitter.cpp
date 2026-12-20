@@ -172,7 +172,8 @@ bool StaticDataSplitterImpl::partitionStaticDataWithProfiles(
   // usages in the same loop.
   for (const auto &MBB : MF) {
     std::optional<uint64_t> Count = MBFI->getBlockProfileCount(&MBB);
-    for (const MachineInstr &I : MBB) {
+    for (const MachineInstr &I :
+         instructionsWithoutDebug(MBB.begin(), MBB.end())) {
       for (const MachineOperand &Op : I.operands()) {
         if (!Op.isJTI() && !Op.isGlobal() && !Op.isCPI())
           continue;
@@ -242,7 +243,8 @@ void StaticDataSplitterImpl::updateStatsWithProfiles(
 void StaticDataSplitterImpl::annotateStaticDataWithoutProfiles(
     const MachineFunction &MF) {
   for (const auto &MBB : MF)
-    for (const MachineInstr &I : MBB)
+    for (const MachineInstr &I :
+         instructionsWithoutDebug(MBB.begin(), MBB.end()))
       for (const MachineOperand &Op : I.operands())
         if (const Constant *C =
                 getConstant(Op, MF.getTarget(), MF.getConstantPool()))
