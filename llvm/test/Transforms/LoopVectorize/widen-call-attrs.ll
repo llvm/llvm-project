@@ -644,7 +644,7 @@ exit:
   ret void
 }
 
-; signext/zeroext are ABI parameter attributes, Should not be propagated.
+; Drop the integer extensions when the argument and result become vectors.
 define void @signext_zeroext_stripped(ptr noalias %src, ptr noalias %out) {
 ; CHECK-LABEL: define void @signext_zeroext_stripped(
 ; CHECK-SAME: ptr noalias [[SRC:%.*]], ptr noalias [[OUT:%.*]]) {
@@ -685,6 +685,61 @@ exit:
   ret void
 }
 
+; The extensions on uniform arguments are part of the call ABI even if the
+; scalar call was conditional. The range on the uniform argument must go.
+declare i32 @scalar_ext(i32, i8, i16, i8) #8
+declare <2 x i32> @vec_ext(<2 x i32>, i8, i16, i8)
+
+define void @uniform_ext(ptr noalias %src, ptr noalias %out, i8 %a, i16 %b, i8 %c) {
+; CHECK-LABEL: define void @uniform_ext(
+; CHECK-SAME: ptr noalias [[SRC:%.*]], ptr noalias [[OUT:%.*]], i8 [[A:%.*]], i16 [[B:%.*]], i8 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br label %[[VECTOR_PH:.*]]
+; CHECK:       [[VECTOR_PH]]:
+; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
+; CHECK:       [[VECTOR_BODY]]:
+; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr i32, ptr [[SRC]], i64 [[INDEX]]
+; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x i32>, ptr [[TMP0]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp sgt <2 x i32> [[WIDE_LOAD]], zeroinitializer
+; CHECK-NEXT:    [[TMP2:%.*]] = call <2 x i32> @vec_ext(<2 x i32> [[WIDE_LOAD]], i8 signext [[A]], i16 zeroext [[B]], i8 noext [[C]])
+; CHECK-NEXT:    [[PREDPHI:%.*]] = select <2 x i1> [[TMP1]], <2 x i32> [[TMP2]], <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr i32, ptr [[OUT]], i64 [[INDEX]]
+; CHECK-NEXT:    store <2 x i32> [[PREDPHI]], ptr [[TMP3]], align 4
+; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 2
+; CHECK-NEXT:    [[TMP4:%.*]] = icmp eq i64 [[INDEX_NEXT]], 1024
+; CHECK-NEXT:    br i1 [[TMP4]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP18:![0-9]+]]
+; CHECK:       [[MIDDLE_BLOCK]]:
+; CHECK-NEXT:    br label %[[EXIT:.*]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [0, %entry], [%iv.next, %latch]
+  %s.gep = getelementptr i32, ptr %src, i64 %iv
+  %x = load i32, ptr %s.gep
+  %cond = icmp sgt i32 %x, 0
+  br i1 %cond, label %then, label %latch
+
+then:
+  %r = call i32 @scalar_ext(i32 signext %x, i8 signext range(i8 0, 10) %a, i16 zeroext %b, i8 noext %c)
+  br label %latch
+
+latch:
+  %res = phi i32 [%r, %then], [0, %loop]
+  %o.gep = getelementptr i32, ptr %out, i64 %iv
+  store i32 %res, ptr %o.gep
+  %iv.next = add i64 %iv, 1
+  %done = icmp eq i64 %iv.next, 1024
+  br i1 %done, label %exit, label %loop
+
+exit:
+  ret void
+}
+
 attributes #0 = { nounwind willreturn memory(none) "vector-function-abi-variant"="_ZGVnN2u_scalar_fn_uniform_ptr(vec_fn_uniform_ptr)" }
 attributes #1 = { nounwind willreturn memory(none) "vector-function-abi-variant"="_ZGVnN2v_scalar_fn_vec_ptr(vec_fn_vec_ptr)" }
 attributes #2 = { nounwind willreturn memory(none) "vector-function-abi-variant"="_ZGVnN2v_scalar_fn_int(vec_fn_int)" }
@@ -693,3 +748,4 @@ attributes #4 = { nounwind willreturn memory(none) "vector-function-abi-variant"
 attributes #5 = { nounwind willreturn memory(none) "vector-function-abi-variant"="_ZGVnN2v_scalar_fn_int_variant_attrs(vec_fn_int_variant_attrs)" }
 attributes #6 = { nounwind willreturn memory(none) "vector-function-abi-variant"="_ZGVnN2u_scalar_fn_uniform_ptr_variant_attrs(vec_fn_uniform_ptr_variant_attrs)" }
 attributes #7 = { nounwind willreturn memory(none) "vector-function-abi-variant"="_ZGVnN2v_scalar_fn_fp_variant_attrs(vec_fn_fp_variant_attrs)" }
+attributes #8 = { nounwind willreturn memory(none) "vector-function-abi-variant"="_ZGVnN2vuuu_scalar_ext(vec_ext)" }

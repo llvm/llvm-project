@@ -1248,8 +1248,8 @@ public:
 
   /// Stores the return and per-arg attributes of the call VPInstruction \p
   /// Call that are valid for a widened call with type \p WideTy. If \p Call is
-  /// masked, the scalar call only executes for some lanes, so argument
-  /// attributes are only kept for widened arguments passed to a masked variant.
+  /// masked, only widened arguments passed to a masked variant keep their
+  /// optimization attributes. Scalar arguments keep their ABI extensions.
   VPIRAttributes(const VPInstruction &Call, FunctionType *WideTy);
 
   /// Keep only the attributes valid for both this and \p Other.
