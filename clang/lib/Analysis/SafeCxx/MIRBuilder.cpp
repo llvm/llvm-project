@@ -118,6 +118,24 @@ private:
   /// Mutable borrows that are the `self^` object argument of a call: they
   /// lower to two-phase borrows.
   llvm::DenseSet<const Expr *> TwoPhaseBorrows;
+  /// Whether the function is safe, and the statements of a safe function
+  /// that are inside an unsafe block.
+  bool SafeFunction = false;
+  unsigned UnsafeDepth = 0;
+  llvm::DenseSet<const Stmt *> UnsafeStmts;
+  /// The outermost expression prepare is in, and for each such expression
+  /// the temporaries in the operands of the matches in it. CodeGen destroys
+  /// them at the end of the full-expression (CodeGenFunction::
+  /// EmitSafeCxxMatch), which the CFG doesn't show: the operand variable is
+  /// a reference whose scope it doesn't end.
+  const Stmt *FullExpr = nullptr;
+  llvm::DenseMap<const Stmt *,
+                 llvm::SmallVector<const MaterializeTemporaryExpr *, 1>>
+      MatchTemporaries;
+  /// Temporaries whose storage has ended, and the locals of those this
+  /// builder dropped, so that the CFG's own cleanups don't repeat them.
+  llvm::DenseSet<const MaterializeTemporaryExpr *> EndedTemporaries;
+  llvm::DenseSet<LocalId> DroppedTemporaries;
   llvm::DenseMap<const AbstractConditionalOperator *, LocalId>
       ConditionalResults;
   /// The operand variables of match expressions. Such a variable names the
@@ -446,6 +464,24 @@ void Builder::prepareVar(const VarDecl *VD) {
 void Builder::prepare(const Stmt *S) {
   if (!S)
     return;
+  if (UnsafeDepth)
+    UnsafeStmts.insert(S);
+  if (!FullExpr && isa<Expr>(S)) {
+    const Stmt *Root = S;
+    if (const auto *EWC = dyn_cast<ExprWithCleanups>(S))
+      Root = EWC->getSubExpr();
+    FullExpr = Root;
+    prepare(S);
+    FullExpr = nullptr;
+    return;
+  }
+  if (SafeFunction && isa<UnsafeStmt>(S)) {
+    ++UnsafeDepth;
+    for (const Stmt *Child : S->children())
+      prepare(Child);
+    --UnsafeDepth;
+    return;
+  }
   // Unevaluated operands are never lowered.
   if (isa<UnaryExprOrTypeTraitExpr, CXXSafeExpr, CXXNoexceptExpr,
           RequiresExpr, ConceptSpecializationExpr, BlockExpr>(S))
@@ -465,6 +501,21 @@ void Builder::prepare(const Stmt *S) {
   // the start of their arm.
   if (const auto *M = dyn_cast<SafeCxxMatchExpr>(S)) {
     MatchOperandVars.insert(M->getOperandVar());
+    // A temporary the operand variable extends is ended there too: at
+    // most as late as CodeGen destroys it, and where Rust ends the
+    // temporaries of a scrutinee.
+    const VarDecl *OperandVar = M->getOperandVar();
+    llvm::SmallVector<const Stmt *, 8> Work{OperandVar->getInit()};
+    while (!Work.empty()) {
+      const Stmt *Sub = Work.pop_back_val();
+      if (!Sub || isa<LambdaExpr, SafeCxxMatchExpr>(Sub))
+        continue;
+      if (const auto *MTE = dyn_cast<MaterializeTemporaryExpr>(Sub);
+          MTE && (!MTE->getExtendingDecl() ||
+                  MTE->getExtendingDecl() == OperandVar))
+        MatchTemporaries[FullExpr].push_back(MTE);
+      Work.append(Sub->child_begin(), Sub->child_end());
+    }
     prepare(M->getOperandDeclStmt());
     bool HasValue = !M->isConcise() && !M->getType()->isVoidType();
     for (unsigned I = 0; I < M->getNumArms(); ++I) {
@@ -613,6 +664,12 @@ void Builder::emitAssign(Place Dest, Rvalue RV, SourceLocation Loc,
   Statement St;
   St.K = Statement::Assign;
   St.Dest = std::move(Dest);
+  // An assignment operator replaces the object's value whatever the context.
+  if (RV.K == Rvalue::AddressOf && RV.Mutable) {
+    const Stmt *At = RV.Origin ? RV.Origin : S;
+    RV.Initializes =
+        RV.Assigns || !SafeFunction || (At && UnsafeStmts.count(At));
+  }
   St.Value = std::move(RV);
   St.Loc = Loc;
   St.Origin = S;
@@ -1241,6 +1298,11 @@ Value Builder::lowerBinary(const BinaryOperator *BO) {
   if (Op == BO_Assign) {
     Operand RHS = toOperand(lower(R), R);
     Place P = toPlace(lower(L), L);
+    // A built-in assignment of class type relocates the new value in after
+    // destroying the old one (CodeGenFunction::EmitSafeCxxRelocatingAssign),
+    // so the old value's destructor may still use the borrows it holds.
+    if (L->getType()->isRecordType() && L->getType().isDestructedType())
+      emitPlaceStatement(Statement::Drop, P, BO->getOperatorLoc(), BO);
     emitAssign(P, useOf(std::move(RHS), BO), BO->getOperatorLoc(), BO);
     return Value::place(std::move(P));
   }
@@ -1540,8 +1602,24 @@ void Builder::lowerElement(const CFGElement &Elt) {
   case CFGElement::Constructor:
   case CFGElement::CXXRecordTypedCall: {
     const Stmt *S = Elt.castAs<CFGStmt>().getStmt();
-    if (const auto *E = dyn_cast<Expr>(S))
+    if (const auto *E = dyn_cast<Expr>(S)) {
       lower(E);
+      if (auto It = MatchTemporaries.find(E); It != MatchTemporaries.end()) {
+        for (const MaterializeTemporaryExpr *MTE : It->second) {
+          auto T = TemporaryLocals.find(MTE);
+          if (T == TemporaryLocals.end() || !EndedTemporaries.insert(MTE).second)
+            continue;
+          if (MTE->getType().isDestructedType()) {
+            emitPlaceStatement(Statement::Drop, Place(T->second),
+                               MTE->getEndLoc(), nullptr);
+            DroppedTemporaries.insert(T->second);
+          }
+          emitPlaceStatement(Statement::StorageDead, Place(T->second),
+                             MTE->getEndLoc(), nullptr);
+        }
+        MatchTemporaries.erase(It);
+      }
+    }
     else if (const auto *DS = dyn_cast<DeclStmt>(S))
       lowerDecl(DS);
     else if (const auto *RS = dyn_cast<ReturnStmt>(S))
@@ -1602,6 +1680,8 @@ void Builder::lowerElement(const CFGElement &Elt) {
     if (V.K == Value::None)
       return;
     Place P = toPlace(V, BTE);
+    if (P.isLocal() && DroppedTemporaries.count(P.Local))
+      return;
     emitPlaceStatement(Statement::Drop, P, BTE->getEndLoc(), BTE);
     // The CFG lists the end of a full expression's temporaries before their
     // destructors; a drop belongs before the end of its storage.
@@ -1643,7 +1723,7 @@ void Builder::lowerElement(const CFGElement &Elt) {
     for (const MaterializeTemporaryExpr *MTE :
          Elt.castAs<CFGFullExprCleanup>().getExpiringMTEs()) {
       auto It = TemporaryLocals.find(MTE);
-      if (It != TemporaryLocals.end())
+      if (It != TemporaryLocals.end() && EndedTemporaries.insert(MTE).second)
         emitPlaceStatement(Statement::StorageDead, Place(It->second),
                            MTE->getEndLoc(), nullptr);
     }
@@ -1671,6 +1751,8 @@ bool Builder::build(Stmt *BodyStmt) {
     return false;
 
   B.Function = FD;
+  if (const auto *FPT = FD->getType()->getAs<FunctionProtoType>())
+    SafeFunction = FPT->isSafe();
   newLocal(Local::Return, FD->getReturnType(), nullptr, nullptr);
   if (const auto *MD = dyn_cast<CXXMethodDecl>(FD);
       MD && MD->isImplicitObjectMemberFunction()) {

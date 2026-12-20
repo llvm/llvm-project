@@ -667,6 +667,34 @@ void ConstraintBuilder::visitCall(const Statement &S) {
     if (ArgRegions.front().size() >= N)
       ClassRegions = llvm::ArrayRef(ArgRegions.front()).take_back(N);
   }
+  // Without an object (a static member function, or a function pointer
+  // whose type names the lifetimes of the class it is a member of), each
+  // class lifetime parameter is instantiated afresh for the call, as a
+  // function's own are: every position that names it gets the same region,
+  // so the arguments are related to one another through it.
+  llvm::SmallVector<RegionId, 4> FreshClassRegions;
+  if (ClassRegions.empty()) {
+    unsigned N = 0;
+    if (CalleeMD && !IsCtor)
+      N = Ctx.getNumClassLifetimeParams(CalleeMD->getParent());
+    for (const LifetimeArg &A : Fingerprint)
+      if (A.getKind() == LifetimeArg::ClassParam)
+        N = std::max(N, A.getIndex() + 1);
+    for (unsigned I = 0; I < N; ++I)
+      FreshClassRegions.push_back(RI.newRegion());
+    if (CalleeMD && !IsCtor &&
+        Ctx.getNumClassLifetimeParams(CalleeMD->getParent()) == N)
+      for (const LifetimeConstraint &C :
+           Ctx.getClassLifetimeOutlives(CalleeMD->getParent())) {
+        if (C.Longer >= N)
+          continue;
+        if (C.Shorter == LifetimeConstraint::Static)
+          outlives(FreshClassRegions[C.Longer], RI.StaticRegion);
+        else if (C.Shorter < N)
+          outlives(FreshClassRegions[C.Longer], FreshClassRegions[C.Shorter]);
+      }
+    ClassRegions = FreshClassRegions;
+  }
 
   // Where a parameter's type shows both a lifetime parameter of the callee
   // and a class lifetime for one position, the lifetime parameter stands for

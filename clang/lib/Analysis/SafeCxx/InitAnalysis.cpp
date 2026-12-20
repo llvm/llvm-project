@@ -571,6 +571,9 @@ InitChecker::Origin InitChecker::originAt(const Statement &St, unsigned Path,
   case Statement::StorageDead:
     return St.Target.Local == Paths[Path].Local ? Origin::Fresh : Origin::None;
   case Statement::Drop: {
+    // An assignment's drop of the old value is part of the assignment.
+    if (isa_and_nonnull<BinaryOperator>(St.Origin))
+      return Origin::None;
     unsigned P = Paths.lookup(St.Target, Owned);
     if (!Owned || !overlaps(P, Path))
       return Origin::None;
@@ -594,7 +597,7 @@ InitChecker::Origin InitChecker::originAt(const Statement &St, unsigned Path,
       return Origin::Initialized;
   }
   if (St.K == Statement::Assign && St.Value.K == Rvalue::AddressOf &&
-      St.Value.Mutable) {
+      St.Value.Initializes) {
     unsigned P = Paths.lookup(St.Value.P, Owned);
     if (Owned && covers(P, Path))
       return Origin::Initialized;
@@ -730,14 +733,14 @@ void InitChecker::apply(State &S, const Statement &St) {
       use(S, RV.P, Loc);
       break;
     case Rvalue::AddressOf:
-      // A mutable address may be used to initialize the object (an
-      // out-parameter), so it isn't a read and the object counts as
-      // initialized from here on. The address of an element of an owned
-      // array (a buffer to be filled) initializes the array. The object
-      // under construction as a whole is not filled in that way: its
+      // A mutable address taken in unsafe code may be used to initialize
+      // the object (an out-parameter), so it isn't a read and the object
+      // counts as initialized from here on. The address of an element of an
+      // owned array (a buffer to be filled) initializes the array. The
+      // object under construction as a whole is not filled in that way: its
       // address reaches members that need to be initialized already.
-      if (RV.Mutable && !(Paths.Self >= 0 && RV.P.Local == B.This &&
-                          RV.P.Projections.size() == 1))
+      if (RV.Initializes && !(Paths.Self >= 0 && RV.P.Local == B.This &&
+                              RV.P.Projections.size() == 1))
         InitializesThroughAddress = true;
       else
         use(S, RV.P, Loc);
@@ -755,7 +758,13 @@ void InitChecker::apply(State &S, const Statement &St) {
         for (const Projection &Proj : RV.P.Projections)
           if (Proj.K == Projection::Index)
             usePath(S, Proj.IndexLocal, Loc);
-        gen(S, OuterArray >= 0 ? unsigned(OuterArray) : Path);
+        // An assignment operator writes the object as a built-in
+        // assignment does: into an element only of an array that was
+        // initialized as a whole.
+        if (RV.Assigns)
+          write(S, RV.P, Loc);
+        else
+          gen(S, OuterArray >= 0 ? unsigned(OuterArray) : Path);
       } else {
         use(S, RV.P, Loc);
       }
@@ -808,6 +817,11 @@ void InitChecker::apply(State &S, const Statement &St) {
     if (const auto *UO = dyn_cast_or_null<UnaryOperator>(St.Origin);
         UO && UO->getOpcode() == UO_Drp)
       use(S, St.Target, Loc);
+    // An assignment's drop of the old value happens only where there is one
+    // (CodeGen keeps drop flags); the assignment that follows decides what
+    // is initialized.
+    if (isa_and_nonnull<BinaryOperator>(St.Origin))
+      return;
     bool Owned;
     unsigned Path = Paths.lookup(St.Target, Owned);
     if (Owned)

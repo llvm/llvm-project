@@ -199,6 +199,11 @@ struct Rvalue {
   bool TwoPhase = false;
   /// For AddressOf, whether the address allows writes.
   bool Mutable = false;
+  /// For a mutable AddressOf, whether the object counts as initialized once
+  /// its address is taken: the address may be an out-parameter. It does in
+  /// unsafe code, which can write through the address; in safe code the
+  /// address can't be written through, so taking it reads the object.
+  bool Initializes = false;
   /// For AddressOf, whether it is the object of a copy or move assignment
   /// operator, which replaces the object's value.
   bool Assigns = false;

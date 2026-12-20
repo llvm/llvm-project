@@ -33,6 +33,7 @@
 #include "clang/Analysis/Analyses/SafeCxx/BorrowCheck.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/DeclCXX.h"
+#include "clang/AST/Expr.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
@@ -95,10 +96,20 @@ static bool placesConflict(const Place &Loan, const Place &Accessed, Depth D) {
     }
   }
   // The loan is of a part of the accessed place: a shallow access doesn't
-  // reach what the place points to, and a drop doesn't follow pointers.
-  for (size_t I = Common; I < Loan.Projections.size(); ++I)
-    if (Loan.Projections[I].K == Projection::Deref && D != Depth::Deep)
+  // reach what the place points to, and drop glue doesn't follow pointers.
+  // A user-provided destructor can, though: once the path enters a member
+  // of a class that has one, the loan conflicts wherever it leads (rustc's
+  // E0713).
+  for (size_t I = Common; I < Loan.Projections.size(); ++I) {
+    const Projection &L = Loan.Projections[I];
+    if (D == Depth::Drop && L.K == Projection::Field)
+      if (const auto *RD = dyn_cast<CXXRecordDecl>(L.Member->getParent()))
+        if (const CXXDestructorDecl *Dtor = RD->getDestructor();
+            Dtor && Dtor->isUserProvided())
+          return true;
+    if (L.K == Projection::Deref && D != Depth::Deep)
       return false;
+  }
   return true;
 }
 
@@ -350,7 +361,10 @@ void Checker::collect(const Statement &S) {
     add(BorrowConflict::StorageDead, S.Target, Depth::Shallow, Loc);
     break;
   case Statement::Drop:
-    add(BorrowConflict::Drop, S.Target, Depth::Drop, Loc);
+    // The drop of the old value by an assignment is reported as the write.
+    add(isa_and_nonnull<BinaryOperator>(S.Origin) ? BorrowConflict::Write
+                                                   : BorrowConflict::Drop,
+        S.Target, Depth::Drop, Loc);
     break;
   case Statement::StorageLive:
     break;
@@ -418,6 +432,20 @@ void Checker::findUse(LoanId L, PointId From, bool IncludeFrom,
       if (Holds.test(R))
         Carriers.set(I);
 
+  auto StatementAt = [&](PointId P) -> const Statement * {
+    Location L = RI.location(P);
+    const BasicBlock &Block = B.Blocks[L.Block];
+    return L.Index < Block.Statements.size() ? &Block.Statements[L.Index]
+                                             : nullptr;
+  };
+  // The drop of an assignment's old value comes before the assignment
+  // itself, which isn't a later use worth showing.
+  const Stmt *Assignment = nullptr;
+  const Statement *At = StatementAt(From);
+  if (At && At->K == Statement::Drop &&
+      isa_and_nonnull<BinaryOperator>(At->Origin))
+    Assignment = At->Origin;
+
   // Search forward from the access, within the loan's region.
   const llvm::BitVector &Region = RI.getRegionValue(Ln.Region);
   llvm::BitVector Seen(RI.getNumPoints());
@@ -434,7 +462,9 @@ void Checker::findUse(LoanId L, PointId From, bool IncludeFrom,
       continue;
     Seen.set(P);
     Uses.clear();
-    RI.getUses(P, Uses);
+    if (const Statement *S = StatementAt(P);
+        !Assignment || !S || S->Origin != Assignment)
+      RI.getUses(P, Uses);
     // The return terminator reads the return slot; the statement that
     // wrote it is the use worth showing, and it comes earlier.
     bool IsReturn = RI.location(P).Index ==
