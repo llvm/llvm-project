@@ -41,6 +41,8 @@ void test() {
   static_assert(!std::is_copy_assignable_v<I>);
   static_assert(std::is_nothrow_move_constructible_v<I>);
   static_assert(std::is_nothrow_move_assignable_v<I>);
+  // LWG 4117: generator's iterator should provide iterator_concept.
+  static_assert(std::same_as<typename I::iterator_concept, std::input_iterator_tag>);
   static_assert(std::same_as<typename I::value_type, int>);
   static_assert(std::same_as<typename I::difference_type, std::ptrdiff_t>);
   static_assert(std::same_as<decltype(*std::declval<const I&>()), R>);

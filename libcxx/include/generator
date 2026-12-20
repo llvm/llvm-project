@@ -53,6 +53,7 @@ _LIBCPP_PUSH_MACROS
 #    include <__cstddef/size_t.h>
 #    include <__exception/exception_ptr.h>
 #    include <__iterator/default_sentinel.h>
+#    include <__iterator/iterator_traits.h>
 #    include <__memory/addressof.h>
 #    include <__memory/allocator_arg_t.h>
 #    include <__memory/allocator_traits.h>
@@ -516,8 +517,9 @@ private:
   using __ref _LIBCPP_NODEBUG = __gen_ref<_Ref, _Val>;
 
 public:
-  using value_type      = __gen_val<_Ref, _Val>;
-  using difference_type = ptrdiff_t;
+  using iterator_concept = input_iterator_tag;
+  using value_type       = __gen_val<_Ref, _Val>;
+  using difference_type  = ptrdiff_t;
 
   explicit __iterator(coroutine_handle<__gen_promise_base<__gen_yielded<_Ref, _Val>>> __coroutine) noexcept
       : __coroutine_{__coroutine} {}

@@ -47,7 +47,7 @@
 "[LWG4055](https://wg21.link/LWG4055)","§[iterator.operations] `std::distance` is missing a precondition","2026-11 (Búzios)","","","[#247519](https://github.com/llvm/llvm-project/issues/247519)",""
 "[LWG4110](https://wg21.link/LWG4110)","`shared_ptr(nullptr_t, Deleter)` is overconstrained, breaking some sensible deleters","2026-11 (Búzios)","","","[#247520](https://github.com/llvm/llvm-project/issues/247520)",""
 "[LWG4116](https://wg21.link/LWG4116)","`enumerate_view::`_`iterator`_ and `cartesian_product_view::`_`iterator`_ should not always provide `iterator_category`","2026-11 (Búzios)","{{Complete}}","24","[#247521](https://github.com/llvm/llvm-project/issues/247521)",""
-"[LWG4117](https://wg21.link/LWG4117)","`generator::`_`iterator`_ should provide `iterator_concept`","2026-11 (Búzios)","","","[#247522](https://github.com/llvm/llvm-project/issues/247522)",""
+"[LWG4117](https://wg21.link/LWG4117)","`generator::`_`iterator`_ should provide `iterator_concept`","2026-11 (Búzios)","{{Complete}}","24","[#247522](https://github.com/llvm/llvm-project/issues/247522)",""
 "[LWG4138](https://wg21.link/LWG4138)","`is_within_lifetime` should mandate `is_object`","2026-11 (Búzios)","{{Complete}}","22","[#247523](https://github.com/llvm/llvm-project/issues/247523)",""
 "[LWG4159](https://wg21.link/LWG4159)","Uses-allocator construction mechanisms should be opted out for node handles","2026-11 (Búzios)","{{Complete}}","24","[#247524](https://github.com/llvm/llvm-project/issues/247524)",""
 "[LWG4357](https://wg21.link/LWG4357)","_`connect-awaitable`_ should use `is_void_v` to check for result-type of `co_await` expression instead of `same_as<void>`","2026-11 (Búzios)","","","[#247525](https://github.com/llvm/llvm-project/issues/247525)",""
