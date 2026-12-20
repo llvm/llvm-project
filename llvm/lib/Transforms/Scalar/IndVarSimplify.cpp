@@ -578,18 +578,12 @@ bool IndVarSimplify::rewriteFirstIterationLoopExitValues(Loop *L) {
 /// Update information about the induction variable that is extended by this
 /// sign or zero extend operation. This is used to determine the final width of
 /// the IV before actually widening it.
-static void visitIVCast(CastInst *Cast, WideIVInfo &WI,
-                        ScalarEvolution *SE,
-                        const TargetTransformInfo *TTI) {
+static void visitIVCast(CastInst *Cast, WideIVInfo &WI, bool &IsSignKnown,
+                        ScalarEvolution *SE, const TargetTransformInfo *TTI) {
   bool IsSigned = Cast->getOpcode() == Instruction::SExt;
   if (!IsSigned && Cast->getOpcode() != Instruction::ZExt)
     return;
-  // A zext with the nneg flag can be treated as signed if the target does not
-  // wrap.
-  if (!IsSigned && Cast->hasNonNeg()) {
-    auto *AR = dyn_cast<SCEVAddRecExpr>(SE->getSCEV(WI.NarrowIV));
-    IsSigned = AR && AR->hasNoSignedWrap();
-  }
+  bool IsZExtNonNeg = !IsSigned && Cast->hasNonNeg();
 
   Type *Ty = Cast->getType();
   uint64_t Width = SE->getTypeSizeInBits(Ty);
@@ -621,7 +615,10 @@ static void visitIVCast(CastInst *Cast, WideIVInfo &WI,
   if (!WI.WidestNativeType ||
       Width > SE->getTypeSizeInBits(WI.WidestNativeType)) {
     WI.WidestNativeType = SE->getEffectiveSCEVType(Ty);
+    if (IsZExtNonNeg)
+      return;
     WI.IsSigned = IsSigned;
+    IsSignKnown = true;
     return;
   }
 
@@ -629,7 +626,10 @@ static void visitIVCast(CastInst *Cast, WideIVInfo &WI,
   // if there are multiple users with both sign- and zero extensions,
   // in order not to introduce nondeterministic behaviour based on the
   // unspecified order of a PHI nodes' users-iterator.
+  if (IsZExtNonNeg)
+    return;
   WI.IsSigned |= IsSigned;
+  IsSignKnown = true;
 }
 
 //===----------------------------------------------------------------------===//
@@ -646,6 +646,7 @@ class IndVarSimplifyVisitor : public IVVisitor {
   ScalarEvolution *SE;
   const TargetTransformInfo *TTI;
   PHINode *IVPhi;
+  bool IsSignKnown = false;
 
 public:
   WideIVInfo WI;
@@ -659,7 +660,18 @@ public:
   }
 
   // Implement the interface used by simplifyUsersOfIV.
-  void visitCast(CastInst *Cast) override { visitIVCast(Cast, WI, SE, TTI); }
+  void visitCast(CastInst *Cast) override {
+    visitIVCast(Cast, WI, IsSignKnown, SE, TTI);
+  }
+
+  WideIVInfo getWideIVInfo() const {
+    WideIVInfo Info = WI;
+    if (!IsSignKnown) {
+      auto *AR = dyn_cast<SCEVAddRecExpr>(SE->getSCEV(IVPhi));
+      Info.IsSigned = AR && AR->hasNoSignedWrap();
+    }
+    return Info;
+  }
 };
 
 } // end anonymous namespace
@@ -705,7 +717,7 @@ bool IndVarSimplify::simplifyAndExtend(Loop *L,
       Changed |= C;
       RunUnswitching |= U;
       if (Visitor.WI.WidestNativeType) {
-        WideIVs.push_back(Visitor.WI);
+        WideIVs.push_back(Visitor.getWideIVInfo());
       }
     } while(!LoopPhis.empty());
 
