@@ -63,11 +63,10 @@ class ProcessSaveCoreMinidumpTestCaseYaml(TestBase):
             expected_invalid_region.end - expected_invalid_region.begin,
             error,
         )
+        self.assertTrue(error.Fail(), error.GetCString())
         if expected_invalid_bytes_read == 0:
             self.assertIsNone(content)
-            self.assertTrue(error.Fail(), error.GetCString())
         else:
-            self.assertTrue(error.Success(), error.GetCString())
             self.assertEqual(len(content), expected_invalid_bytes_read)
 
     def test_saving_sub_memory_range(self):
@@ -161,7 +160,7 @@ class ProcessSaveCoreMinidumpTestCaseYaml(TestBase):
         core_target = self.dbg.CreateTarget(None)
         core_process = core_target.LoadCore(new_minidump_path)
 
-        expected_address_range = AddressRange(begin, end)
+        expected_address_range = AddressRange(begin, 0x1100)
         expected_invalid_range = AddressRange(begin - 16, end + 16)
         self.validate_regions_saved_correctly(
             core_process, expected_address_range, expected_invalid_range
@@ -221,7 +220,7 @@ class ProcessSaveCoreMinidumpTestCaseYaml(TestBase):
         core_target = self.dbg.CreateTarget(None)
         core_process = core_target.LoadCore(new_minidump_path)
 
-        expected_address_range = AddressRange(begin, end)
+        expected_address_range = AddressRange(begin, 0x5A00)
         self.validate_regions_saved_correctly(core_process, expected_address_range)
 
     def test_region_spans_multiple_regions_with_one_subrange(self):

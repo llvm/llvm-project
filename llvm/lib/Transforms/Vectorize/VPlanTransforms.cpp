@@ -33,6 +33,7 @@
 #include "llvm/Analysis/MemoryLocation.h"
 #include "llvm/Analysis/ScalarEvolutionPatternMatch.h"
 #include "llvm/Analysis/ScopedNoAliasAA.h"
+#include "llvm/Analysis/ValueTracking.h"
 #include "llvm/Analysis/VectorUtils.h"
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/MDBuilder.h"
@@ -1006,6 +1007,11 @@ static VPValue *optimizeEarlyExitInductionUser(VPlan &Plan, VPValue *Op,
     const InductionDescriptor &ID = WideIV->getInductionDescriptor();
     VPValue *Start = WideIV->getStartValue();
     VPValue *Step = WideIV->getStepValue();
+    // The scalar loop does not execute the step for an exit in the first
+    // iteration, so a poison step must not make the exit value poison.
+    auto *StepIRV = dyn_cast<VPIRValue>(Step);
+    if (!StepIRV || !isGuaranteedNotToBePoison(StepIRV->getValue()))
+      Step = B.createFreeze(Step, DL);
     EndValue = B.createDerivedIV(
         ID.getKind(), dyn_cast_or_null<FPMathOperator>(ID.getInductionBinOp()),
         Start, EndValue, Step);
@@ -1718,11 +1724,12 @@ static VPSingleDefRecipe *combineRecipe(VPlan &Plan, VPSingleDefRecipe *Def,
   }
 
   // Look through broadcast of single-scalar when used as select conditions; in
-  // that case the scalar condition can be used directly.
+  // that case the scalar condition can be used directly. The broadcast operand
+  // can also be a vector, e.g. a widened recipe hoisted to the preheader that
+  // narrowInterleaveGroups put in a BuildVector.
   if (match(Def,
-            m_Select(m_Broadcast(m_VPValue(Z)), m_VPValue(), m_VPValue()))) {
-    assert(vputils::isSingleScalar(Z) &&
-           "broadcast operand must be single-scalar");
+            m_Select(m_Broadcast(m_VPValue(Z)), m_VPValue(), m_VPValue())) &&
+      vputils::isSingleScalar(Z)) {
     Def->setOperand(0, Z);
     return Def;
   }
@@ -1860,13 +1867,13 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
            vp_depth_first_deep(Plan.getEntry()))) {
     for (VPRecipeBase &R : make_early_inc_range(reverse(*VPBB))) {
       if (!isa<VPWidenRecipe, VPWidenGEPRecipe, VPReplicateRecipe,
-               VPWidenIntrinsicRecipe>(&R))
+               VPWidenIntrinsicRecipe, VPWidenLoadRecipe>(&R))
         continue;
       auto *RepR = dyn_cast<VPReplicateRecipe>(&R);
       if (RepR && (RepR->isSingleScalar() || RepR->isPredicated()))
         continue;
 
-      auto *RepOrWidenR = cast<VPRecipeWithIRFlags>(&R);
+      auto *RepOrWidenR = cast<VPSingleDefRecipe>(&R);
       if (RepR && RepR->getOpcode() == Instruction::Store &&
           vputils::isSingleScalar(RepR->getOperand(1))) {
         auto *Clone = new VPReplicateRecipe(
@@ -1926,7 +1933,13 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
         };
       };
 
-      if (any_of(RepOrWidenR->users(), IntroducesBCastOf(RepOrWidenR)) &&
+      // Skip narrowing if it adds a broadcast of the result without removing a
+      // broadcast of an operand. Always narrow loads and freezes. A scalar load
+      // plus a broadcast is cheaper than a gather. Narrow freezes so that all
+      // users see the same value.
+      if (!isa<VPWidenLoadRecipe>(RepOrWidenR) &&
+          vputils::getOpcode(RepOrWidenR) != Instruction::Freeze &&
+          any_of(RepOrWidenR->users(), IntroducesBCastOf(RepOrWidenR)) &&
           none_of(RepOrWidenR->operands(), [&](VPValue *Op) {
             if (any_of(
                     make_filter_range(Op->users(), not_equal_to(RepOrWidenR)),
@@ -1937,13 +1950,21 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
             bool LiveInNeedsBroadcast =
                 isa<VPIRValue>(Op) && !isa<VPConstant>(Op);
             auto *OpR = dyn_cast<VPReplicateRecipe>(Op);
-            return LiveInNeedsBroadcast || (OpR && OpR->isSingleScalar());
+            // Single-scalar loads are narrowed when this walk reaches them,
+            // after their users.
+            bool IsSingleScalarLoad =
+                isa<VPWidenLoadRecipe>(Op) && vputils::isSingleScalar(Op);
+            return LiveInNeedsBroadcast || (OpR && OpR->isSingleScalar()) ||
+                   IsSingleScalarLoad;
           }))
         continue;
 
+      // Wide loads carry no IR flags.
+      auto *FlagsR = dyn_cast<VPRecipeWithIRFlags>(RepOrWidenR);
+      VPIRFlags Flags = FlagsR ? VPIRFlags(*FlagsR) : VPIRFlags();
       auto *Clone = VPBuilder::createSingleScalarOp(
           vputils::getOpcode(RepOrWidenR), RepOrWidenR->operands(),
-          /*Mask=*/nullptr, *RepOrWidenR, getMetadataOf(RepOrWidenR),
+          /*Mask=*/nullptr, Flags, getMetadataOf(RepOrWidenR),
           DebugLoc::getUnknown(), RepOrWidenR->getScalarType(),
           RepOrWidenR->getUnderlyingInstr());
       Clone->insertBefore(RepOrWidenR);
@@ -1967,8 +1988,12 @@ static void removeCommonBlendMask(VPBlendRecipe *Blend) {
     if (!match(Blend->getMask(I),
                m_LogicalAnd(m_Specific(CommonEdgeMask), m_VPValue())))
       return;
-  for (unsigned I = 0; I < Blend->getNumIncomingValues(); I++)
-    Blend->setMask(I, Blend->getMask(I)->getDefiningRecipe()->getOperand(1));
+  for (unsigned I = 0; I < Blend->getNumIncomingValues(); I++) {
+    auto *OldMask = cast<VPSingleDefRecipe>(Blend->getMask(I));
+    Blend->setMask(I, OldMask->getOperand(1));
+    if (OldMask->user_empty())
+      OldMask->eraseFromParent();
+  }
 }
 
 /// Normalize and simplify VPBlendRecipes. Should be run after combineRecipes
@@ -1996,6 +2021,19 @@ static void simplifyBlends(VPlan &Plan) {
 
       if (Blend.isNormalized())
         continue;
+
+      // BLEND X/M, false, ..., false -> M && X
+      auto NonFalse =
+          make_filter_range(Blend.incoming_values_and_masks(), [](auto X) {
+            return !match(std::get<0>(X), m_False());
+          });
+      if (hasSingleElement(NonFalse)) {
+        auto [X, M] = *NonFalse.begin();
+        Blend.replaceAllUsesWith(VPBuilder(&Blend).createSelect(
+            M, X, Plan.getFalse(), Blend.getDebugLoc()));
+        Blend.eraseFromParent();
+        continue;
+      }
 
       // Normalize the blend so its first incoming value is used as the initial
       // value with the others blended into it.
@@ -2717,7 +2755,8 @@ bool VPlanTransforms::removeBranchOnConst(VPlan &Plan, bool OnlyLatches) {
 
   // Collect all blocks before modifying the CFG so we can identify unreachable
   // ones after constant branch removal.
-  SmallVector<VPBlockBase *> AllBlocks(vp_depth_first_shallow(Plan.getEntry()));
+  SmallVector<VPBlockBase *> AllBlocks =
+      to_vector(vp_depth_first_shallow(Plan.getEntry()));
 
   bool SimplifiedPhi = false;
   for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(AllBlocks)) {
@@ -2889,65 +2928,67 @@ void VPlanTransforms::replaceSymbolicStrides(
   }
 }
 
-void VPlanTransforms::dropPoisonGeneratingRecipes(VPlan &Plan) {
-  // Collect recipes in the backward slice of `Root` that may generate a poison
-  // value that is used after vectorization.
-  SmallPtrSet<VPRecipeBase *, 16> Visited;
-  auto CollectPoisonGeneratingInstrsInBackwardSlice([&](VPRecipeBase *Root) {
-    SmallVector<VPRecipeBase *, 16> Worklist;
-    Worklist.push_back(Root);
+// Collect recipes in the backward slice of `Root` that may generate a poison
+// value that is used after vectorization.
+static void dropPoisonGeneratingFlagsInBackwardSlice(
+    VPRecipeBase *Root, SmallPtrSetImpl<VPRecipeBase *> &Visited) {
+  SmallVector<VPRecipeBase *, 16> Worklist;
+  Worklist.push_back(Root);
 
-    // Traverse the backward slice of Root through its use-def chain.
-    while (!Worklist.empty()) {
-      VPRecipeBase *CurRec = Worklist.pop_back_val();
+  // Traverse the backward slice of Root through its use-def chain.
+  while (!Worklist.empty()) {
+    VPRecipeBase *CurRec = Worklist.pop_back_val();
 
-      if (!Visited.insert(CurRec).second)
-        continue;
+    if (!Visited.insert(CurRec).second)
+      continue;
 
-      // Prune search if we find another recipe generating a widen memory
-      // instruction. Widen memory instructions involved in address computation
-      // will lead to gather/scatter instructions, which don't need to be
-      // handled.
-      if (isa<VPWidenMemoryRecipe, VPInterleaveRecipe, VPScalarIVStepsRecipe,
-              VPHeaderPHIRecipe>(CurRec))
-        continue;
+    // Prune search if we find another recipe generating a widen memory
+    // instruction. Widen memory instructions involved in address computation
+    // will lead to gather/scatter instructions, which don't need to be
+    // handled.
+    if (isa<VPWidenMemoryRecipe, VPInterleaveRecipe, VPScalarIVStepsRecipe,
+            VPHeaderPHIRecipe>(CurRec))
+      continue;
 
-      // This recipe contributes to the address computation of a widen
-      // load/store. If the underlying instruction has poison-generating flags,
-      // drop them directly.
-      if (auto *RecWithFlags = dyn_cast<VPRecipeWithIRFlags>(CurRec)) {
-        VPValue *A, *B;
-        // Dropping disjoint from an OR may yield incorrect results, as some
-        // analysis may have converted it to an Add implicitly (e.g. SCEV used
-        // for dependence analysis). Instead, replace it with an equivalent Add.
-        // This is possible as all users of the disjoint OR only access lanes
-        // where the operands are disjoint or poison otherwise.
-        if (match(RecWithFlags, m_BinaryOr(m_VPValue(A), m_VPValue(B))) &&
-            RecWithFlags->isDisjoint()) {
-          VPBuilder Builder(RecWithFlags);
-          VPInstruction *New =
-              Builder.createAdd(A, B, RecWithFlags->getDebugLoc());
-          New->setUnderlyingValue(RecWithFlags->getUnderlyingValue());
-          RecWithFlags->replaceAllUsesWith(New);
-          RecWithFlags->eraseFromParent();
-          CurRec = New;
-        } else
-          RecWithFlags->dropPoisonGeneratingFlags();
-      } else {
-        Instruction *Instr = dyn_cast_or_null<Instruction>(
-            CurRec->getVPSingleValue()->getUnderlyingValue());
-        (void)Instr;
-        assert((!Instr || !Instr->hasPoisonGeneratingFlags()) &&
-               "found instruction with poison generating flags not covered by "
-               "VPRecipeWithIRFlags");
-      }
-
-      // Add new definitions to the worklist.
-      for (VPValue *Operand : CurRec->operands())
-        if (VPRecipeBase *OpDef = Operand->getDefiningRecipe())
-          Worklist.push_back(OpDef);
+    // This recipe contributes to the address computation of a widen
+    // load/store. If the underlying instruction has poison-generating flags,
+    // drop them directly.
+    if (auto *RecWithFlags = dyn_cast<VPRecipeWithIRFlags>(CurRec)) {
+      VPValue *A, *B;
+      // Dropping disjoint from an OR may yield incorrect results, as some
+      // analysis may have converted it to an Add implicitly (e.g. SCEV used
+      // for dependence analysis). Instead, replace it with an equivalent Add.
+      // This is possible as all users of the disjoint OR only access lanes
+      // where the operands are disjoint or poison otherwise.
+      if (match(RecWithFlags, m_BinaryOr(m_VPValue(A), m_VPValue(B))) &&
+          RecWithFlags->isDisjoint()) {
+        VPBuilder Builder(RecWithFlags);
+        VPInstruction *New =
+            Builder.createAdd(A, B, RecWithFlags->getDebugLoc());
+        New->setUnderlyingValue(RecWithFlags->getUnderlyingValue());
+        RecWithFlags->replaceAllUsesWith(New);
+        RecWithFlags->eraseFromParent();
+        CurRec = New;
+      } else
+        RecWithFlags->dropPoisonGeneratingFlags();
+    } else {
+      Instruction *Instr = dyn_cast_or_null<Instruction>(
+          CurRec->getVPSingleValue()->getUnderlyingValue());
+      (void)Instr;
+      assert((!Instr || !Instr->hasPoisonGeneratingFlags()) &&
+             "found instruction with poison generating flags not covered by "
+             "VPRecipeWithIRFlags");
     }
-  });
+
+    // Add new definitions to the worklist.
+    for (VPValue *Operand : CurRec->operands())
+      if (VPRecipeBase *OpDef = Operand->getDefiningRecipe())
+        Worklist.push_back(OpDef);
+  }
+}
+
+void VPlanTransforms::dropPoisonGeneratingRecipes(VPlan &Plan) {
+  SmallPtrSet<VPRecipeBase *, 16> Visited;
 
   // We want to exclude the tail folding case, as we don't need to drop flags
   // for operations computing the first lane in this case: the first lane of the
@@ -2969,12 +3010,12 @@ void VPlanTransforms::dropPoisonGeneratingRecipes(VPlan &Plan) {
         VPRecipeBase *AddrDef = WidenRec->getAddr()->getDefiningRecipe();
         if (AddrDef && WidenRec->isConsecutive() && WidenRec->getMask() &&
             match(WidenRec->getMask(), m_UnlessHdrMask))
-          CollectPoisonGeneratingInstrsInBackwardSlice(AddrDef);
+          dropPoisonGeneratingFlagsInBackwardSlice(AddrDef, Visited);
       } else if (auto *InterleaveRec = dyn_cast<VPInterleaveRecipe>(&Recipe)) {
         VPRecipeBase *AddrDef = InterleaveRec->getAddr()->getDefiningRecipe();
         if (AddrDef && InterleaveRec->getMask() &&
             match(InterleaveRec->getMask(), m_UnlessHdrMask))
-          CollectPoisonGeneratingInstrsInBackwardSlice(AddrDef);
+          dropPoisonGeneratingFlagsInBackwardSlice(AddrDef, Visited);
       }
     }
   }
@@ -3572,6 +3613,18 @@ bool VPlanTransforms::handleUncountableExits(
 
   auto *MiddleVPBB = VPBlockUtils::getPlainCFGMiddleBlock(Plan);
   auto [HeaderVPBB, LatchVPBB] = VPBlockUtils::getPlainCFGHeaderAndLatch(Plan);
+
+  // Lanes past an early exit would execute assumes that the scalar loop does
+  // not, which can introduce UB in the vectorized loop. So we drop them.
+  for (VPBasicBlock *VPBB : vp_rpo_plain_cfg_loop_body(HeaderVPBB))
+    for (VPRecipeBase &R : make_early_inc_range(*VPBB)) {
+      if (!match(&R, m_Intrinsic<Intrinsic::assume>()))
+        continue;
+      SmallVector<VPValue *> Operands(R.operands());
+      R.eraseFromParent();
+      for (VPValue *Op : Operands)
+        vputils::recursivelyDeleteDeadRecipes(Op);
+    }
 
   bool ReadOnly = !loopHasStores(HeaderVPBB);
 
@@ -4195,6 +4248,25 @@ findRecipeWithMinAlign(ArrayRef<VPReplicateRecipe *> Group) {
   });
 }
 
+/// The address \p Addr is used for the lanes of all memory operations in
+/// \p Group, so only keep flags valid for all their addresses, which are
+/// operand \p AddrIdx of each member.
+static void intersectAddressFlags(VPValue *Addr,
+                                  ArrayRef<VPReplicateRecipe *> Group,
+                                  unsigned AddrIdx) {
+  auto *AddrR = dyn_cast<VPRecipeWithIRFlags>(Addr);
+  if (!AddrR)
+    return;
+  for (VPReplicateRecipe *R : Group) {
+    auto *OtherR = dyn_cast<VPRecipeWithIRFlags>(R->getOperand(AddrIdx));
+    if (OtherR && OtherR->getVPRecipeID() == AddrR->getVPRecipeID() &&
+        vputils::getOpcode(OtherR) == vputils::getOpcode(AddrR))
+      AddrR->intersectFlags(*OtherR);
+    else
+      AddrR->dropPoisonGeneratingFlags();
+  }
+}
+
 void VPlanTransforms::hoistPredicatedLoads(VPlan &Plan,
                                            PredicatedScalarEvolution &PSE,
                                            const Loop *L) {
@@ -4228,19 +4300,7 @@ void VPlanTransforms::hoistPredicatedLoads(VPlan &Plan,
                   }) &&
            "all members in group must agree on IsSingleScalar");
 
-    // The address is used for the lanes of all loads in the group, so only
-    // keep flags valid for all their addresses.
-    if (auto *AddrR =
-            dyn_cast<VPRecipeWithIRFlags>(EarliestLoad->getOperand(0))) {
-      for (VPReplicateRecipe *Load : drop_begin(Group)) {
-        auto *OtherR = dyn_cast<VPRecipeWithIRFlags>(Load->getOperand(0));
-        if (OtherR && OtherR->getVPRecipeID() == AddrR->getVPRecipeID() &&
-            vputils::getOpcode(OtherR) == vputils::getOpcode(AddrR))
-          AddrR->intersectFlags(*OtherR);
-        else
-          AddrR->dropPoisonGeneratingFlags();
-      }
-    }
+    intersectAddressFlags(EarliestLoad->getOperand(0), Group, /*AddrIdx=*/0);
 
     // Create an unpredicated version of the earliest load with common
     // metadata.
@@ -4310,6 +4370,8 @@ void VPlanTransforms::sinkPredicatedStores(VPlan &Plan,
 
     // Find the store with minimum alignment to use.
     auto *StoreWithMinAlign = findRecipeWithMinAlign<StoreInst>(Group);
+
+    intersectAddressFlags(LastStore->getOperand(1), Group, /*AddrIdx=*/1);
 
     // Create unconditional store with selected value and common metadata.
     auto *UnpredicatedStore = new VPReplicateRecipe(

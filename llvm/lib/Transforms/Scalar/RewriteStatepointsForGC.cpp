@@ -78,16 +78,6 @@
 
 using namespace llvm;
 
-#ifdef EXPENSIVE_CHECKS
-static bool ClobberNonLive = true;
-#else
-static bool ClobberNonLive = false;
-#endif
-
-static cl::opt<bool, true> ClobberNonLiveOverride("rs4gc-clobber-non-live",
-                                                  cl::location(ClobberNonLive),
-                                                  cl::Hidden);
-
 /// The IR fed into RewriteStatepointsForGC may have had attributes and
 /// metadata implying dereferenceability that are no longer valid/correct after
 /// RewriteStatepointsForGC has run. This is because semantically, after
@@ -1970,9 +1960,10 @@ static void insertRematerializationStores(
 }
 
 /// Do all the relocation update via allocas and mem2reg
-static void relocationViaAlloca(
-    Function &F, DominatorTree &DT, ArrayRef<Value *> Live,
-    ArrayRef<PartiallyConstructedSafepointRecord> Records) {
+static void
+relocationViaAlloca(const ScalarOptions &Opts, Function &F, DominatorTree &DT,
+                    ArrayRef<Value *> Live,
+                    ArrayRef<PartiallyConstructedSafepointRecord> Records) {
 #ifndef NDEBUG
   // record initial number of (static) allocas; we'll check we have the same
   // number when we get done.
@@ -1984,7 +1975,7 @@ static void relocationViaAlloca(
 
   // TODO-PERF: change data structures, reserve
   DenseMap<Value *, AllocaInst *> AllocaMap;
-  SmallVector<AllocaInst *, 200> PromotableAllocas;
+  SmallVector<Instruction *, 200> PromotableAllocas;
   // Used later to chack that we have enough allocas to store all values
   std::size_t NumRematerializedValues = 0;
   PromotableAllocas.reserve(Live.size());
@@ -2044,7 +2035,12 @@ static void relocationViaAlloca(
     insertRematerializationStores(Info.RematerializedValues, AllocaMap,
                                   VisitedLiveValues);
 
-    if (ClobberNonLive) {
+#ifdef EXPENSIVE_CHECKS
+    constexpr bool ClobberNonLiveDefault = true;
+#else
+    constexpr bool ClobberNonLiveDefault = false;
+#endif
+    if (valueOr(Opts.rs4gc_clobber_non_live, ClobberNonLiveDefault)) {
       // As a debugging aid, pretend that an unrelocated pointer becomes null at
       // the gc.statepoint.  This will turn some subtle GC problems into
       // slightly easier to debug SEGVs.  Note that on large IR files with
@@ -2825,7 +2821,7 @@ static bool insertParsePoints(const ScalarOptions &Opts, Function &F,
            "must be a gc pointer type");
 #endif
 
-  relocationViaAlloca(F, DT, Live.getArrayRef(), Records);
+  relocationViaAlloca(Opts, F, DT, Live.getArrayRef(), Records);
   return !Records.empty();
 }
 

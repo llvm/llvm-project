@@ -11,8 +11,13 @@
 
 include "mlir/Pass/PassBase.td"
 
+class FlangOpenMPPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::flangomp";
+}
+
 def MapInfoFinalizationPass
-    : Pass<"omp-map-info-finalization", "mlir::ModuleOp"> {
+    : FlangOpenMPPass<"omp-map-info-finalization", "mlir::ModuleOp"> {
   let summary = "expands OpenMP MapInfo operations containing descriptors";
   let description = [{
     Expands MapInfo operations containing descriptor types into multiple
@@ -23,7 +28,7 @@ def MapInfoFinalizationPass
 }
 
 def MapsForPrivatizedSymbolsPass
-    : Pass<"omp-maps-for-privatized-symbols", "mlir::func::FuncOp"> {
+    : FlangOpenMPPass<"omp-maps-for-privatized-symbols", "mlir::func::FuncOp"> {
   let summary = "Creates MapInfoOp instances for privatized symbols when needed";
   let description = [{
     Adds omp.map.info operations for privatized symbols on omp.target ops
@@ -35,7 +40,7 @@ def MapsForPrivatizedSymbolsPass
   let dependentDialects = ["mlir::omp::OpenMPDialect"];
 }
 
-def DoConcurrentConversionPass : Pass<"omp-do-concurrent-conversion", "mlir::ModuleOp"> {
+def DoConcurrentConversionPass : FlangOpenMPPass<"omp-do-concurrent-conversion", "mlir::ModuleOp"> {
   let summary = "Map `DO CONCURRENT` loops to OpenMP worksharing loops.";
 
   let description = [{ This is an experimental pass to map `DO CONCURRENT` loops
@@ -66,7 +71,7 @@ def DoConcurrentConversionPass : Pass<"omp-do-concurrent-conversion", "mlir::Mod
   ];
 }
 
-def LowerNontemporalPass : Pass<"lower-nontemporal", "mlir::func::FuncOp"> {
+def LowerNontemporalPass : FlangOpenMPPass<"lower-nontemporal", "mlir::func::FuncOp"> {
   let summary =
       "Adds nontemporal attribute to loads and stores performed on "
       "the list items specified in the nontemporal clause of omp.simd.";
@@ -74,16 +79,16 @@ def LowerNontemporalPass : Pass<"lower-nontemporal", "mlir::func::FuncOp"> {
 }
 
 // Needs to be scheduled on Module as we create functions in it
-def LowerWorkshare : Pass<"lower-workshare", "::mlir::ModuleOp"> {
+def LowerWorkshare : FlangOpenMPPass<"lower-workshare", "::mlir::ModuleOp"> {
   let summary = "Lower workshare construct";
 }
 
-def LowerWorkdistribute : Pass<"lower-workdistribute", "::mlir::ModuleOp"> {
+def LowerWorkdistribute : FlangOpenMPPass<"lower-workdistribute", "::mlir::ModuleOp"> {
   let summary = "Lower workdistribute construct";
 }
 
 def GenericLoopConversionPass
-    : Pass<"omp-generic-loop-conversion", "mlir::func::FuncOp"> {
+    : FlangOpenMPPass<"omp-generic-loop-conversion", "mlir::func::FuncOp"> {
   let summary = "Converts OpenMP generic `omp.loop` to semantically "
                 "equivalent OpenMP ops";
   let description = [{
@@ -101,13 +106,13 @@ def GenericLoopConversionPass
   ];
 }
 
-def SimdOnlyPass : Pass<"omp-simd-only", "mlir::ModuleOp"> {
+def SimdOnlyPass : FlangOpenMPPass<"omp-simd-only", "mlir::ModuleOp"> {
   let summary = "Filters out non-simd OpenMP constructs";
   let dependentDialects = ["mlir::omp::OpenMPDialect"];
 }
 
 def AutomapToTargetDataPass
-    : Pass<"omp-automap-to-target-data", "::mlir::ModuleOp"> {
+    : FlangOpenMPPass<"omp-automap-to-target-data", "::mlir::ModuleOp"> {
   let summary = "Insert OpenMP target data operations for AUTOMAP variables";
   let description = [{
     Inserts `omp.target_enter_data` and `omp.target_exit_data` operations to
@@ -118,7 +123,7 @@ def AutomapToTargetDataPass
 }
 
 def UnimplementedDeviceCheckPass
-    : Pass<"omp-unimplemented-device-check", "::mlir::ModuleOp"> {
+    : FlangOpenMPPass<"omp-unimplemented-device-check", "::mlir::ModuleOp"> {
   let summary = "Report not-yet-implemented situations on target device code";
   let description = [{
     This pass is for not-yet-implemented cases that neither Flang lowering nor

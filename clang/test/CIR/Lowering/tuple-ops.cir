@@ -1,0 +1,48 @@
+// RUN: cir-translate %s -cir-to-llvmir --target aarch64-none-linux-gnu --disable-cc-lowering -o - | FileCheck %s
+
+// cir.tuple.extract and cir.tuple.insert lower to llvm.extractvalue and
+// llvm.insertvalue on the literal struct that represents the SVE tuple.
+
+!s32i = !cir.int<s, 32>
+!data = !cir.vector<[4] x !s32i, sve_data>
+!pred = !cir.vector<[16] x !cir.int<u, 1>, sve_predicate>
+!data_tuple = !cir.sve_tuple<!data x 3>
+!pred_tuple = !cir.sve_tuple<!pred x 2>
+
+module {
+  cir.func @extract_data(%t: !data_tuple) -> !data {
+    %0 = cir.tuple.extract %t[2] : !data_tuple
+    cir.return %0 : !data
+  }
+
+  // CHECK-LABEL: define <vscale x 4 x i32> @extract_data({ <vscale x 4 x i32>, <vscale x 4 x i32>, <vscale x 4 x i32> } %0)
+  // CHECK-NEXT:    %[[RES:.*]] = extractvalue { <vscale x 4 x i32>, <vscale x 4 x i32>, <vscale x 4 x i32> } %0, 2
+  // CHECK-NEXT:    ret <vscale x 4 x i32> %[[RES]]
+
+  cir.func @insert_data(%t: !data_tuple, %v: !data) -> !data_tuple {
+    %0 = cir.tuple.insert %t[1], %v : !data_tuple
+    cir.return %0 : !data_tuple
+  }
+
+  // CHECK-LABEL: define { <vscale x 4 x i32>, <vscale x 4 x i32>, <vscale x 4 x i32> } @insert_data({ <vscale x 4 x i32>, <vscale x 4 x i32>, <vscale x 4 x i32> } %0, <vscale x 4 x i32> %1)
+  // CHECK-NEXT:    %[[RES:.*]] = insertvalue { <vscale x 4 x i32>, <vscale x 4 x i32>, <vscale x 4 x i32> } %0, <vscale x 4 x i32> %1, 1
+  // CHECK-NEXT:    ret { <vscale x 4 x i32>, <vscale x 4 x i32>, <vscale x 4 x i32> } %[[RES]]
+
+  cir.func @extract_pred(%t: !pred_tuple) -> !pred {
+    %0 = cir.tuple.extract %t[1] : !pred_tuple
+    cir.return %0 : !pred
+  }
+
+  // CHECK-LABEL: define <vscale x 16 x i1> @extract_pred({ <vscale x 16 x i1>, <vscale x 16 x i1> } %0)
+  // CHECK-NEXT:    %[[RES:.*]] = extractvalue { <vscale x 16 x i1>, <vscale x 16 x i1> } %0, 1
+  // CHECK-NEXT:    ret <vscale x 16 x i1> %[[RES]]
+
+  cir.func @insert_pred(%t: !pred_tuple, %v: !pred) -> !pred_tuple {
+    %0 = cir.tuple.insert %t[0], %v : !pred_tuple
+    cir.return %0 : !pred_tuple
+  }
+
+  // CHECK-LABEL: define { <vscale x 16 x i1>, <vscale x 16 x i1> } @insert_pred({ <vscale x 16 x i1>, <vscale x 16 x i1> } %0, <vscale x 16 x i1> %1)
+  // CHECK-NEXT:    %[[RES:.*]] = insertvalue { <vscale x 16 x i1>, <vscale x 16 x i1> } %0, <vscale x 16 x i1> %1, 0
+  // CHECK-NEXT:    ret { <vscale x 16 x i1>, <vscale x 16 x i1> } %[[RES]]
+}

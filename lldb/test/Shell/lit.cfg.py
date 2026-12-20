@@ -89,6 +89,7 @@ if config.targets_to_build:
         if arch:
             config.available_features.add(arch.lower() + "-registered-target")
 
+
 def calculate_arch_features(arch_string):
     # This will add a feature such as x86, arm, mips, etc for each built
     # target
@@ -145,6 +146,9 @@ if "native" in config.available_features:
 
 if config.lldb_enable_python:
     config.available_features.add("python")
+
+if config.lldb_enable_dynamic_scriptinterpreters:
+    config.available_features.add("dynamic-scriptinterpreters")
 
 if getattr(config, "lldb_enable_mte", False):
     config.available_features.add("lldb-mte")

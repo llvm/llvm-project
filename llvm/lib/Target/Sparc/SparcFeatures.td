@@ -42,9 +42,20 @@
 // Rather confusingly, Solaris calls the 64-bit triple "sparcv9".
 // LLVM accepts both sparc64- and sparcv9- forms for 64-bit triples.
 
+// Deprecated. The V7 CPUs no longer use it, as they do not have the mul and
+// v8 features.
 def FeatureSoftMulDiv
   : SubtargetFeature<"soft-mul-div", "UseSoftMulDiv", "true",
                      "Use software emulation for integer multiply and divide">;
+def FeatureMul
+  : SubtargetFeature<"mul", "HasMul", "true",
+                     "Enable the V8 integer multiply instructions">;
+def FeatureSPARClite
+  : SubtargetFeature<"sparclite", "IsSPARClite", "true",
+                     "Enable the SPARClite instructions", [FeatureMul]>;
+def FeatureSPARClet
+  : SubtargetFeature<"sparclet", "IsSPARClet", "true",
+                     "Enable the SPARClet instructions", [FeatureMul]>;
 
 def FeatureNoFSMULD
   : SubtargetFeature<"no-fsmuld", "HasNoFSMULD", "true",
@@ -53,9 +64,12 @@ def FeatureNoFMULS
   : SubtargetFeature<"no-fmuls", "HasNoFMULS", "true",
                      "Disable the fmuls instruction.">;
 
+def FeatureV8
+  : SubtargetFeature<"v8", "IsV8", "true",
+                     "Enable SPARC-V8 instructions", [FeatureMul]>;
 def FeatureV9
   : SubtargetFeature<"v9", "IsV9", "true",
-                     "Enable SPARC-V9 instructions">;
+                     "Enable SPARC-V9 instructions", [FeatureV8]>;
 def Feature64Bit : SubtargetFeature<"64bit", "Is64Bit", "true",
                                     "Enable 64-bit mode", [FeatureV9]>;
 
@@ -85,6 +99,10 @@ def FeatureUA2007
   : SubtargetFeature<"ua2007", "IsUA2007", "true",
                      "Enable UltraSPARC Architecture 2007 extensions",
                      [FeatureV9, FeatureVIS, FeatureVIS2]>;
+def FeatureIMA
+  : SubtargetFeature<"ima", "HasIMA", "true",
+                     "Enable the integer multiply-add instructions",
+                     [FeatureV9]>;
 def FeatureOSA2011
   : SubtargetFeature<"osa2011", "IsOSA2011", "true",
                      "Enable Oracle SPARC Architecture 2011 extensions",
@@ -93,6 +111,11 @@ def FeatureCrypto
   : SubtargetFeature<"crypto", "IsCrypto", "true",
                      "Enable cryptographic extensions",
                      [FeatureOSA2011]>;
+def FeatureFJFMAU
+  : SubtargetFeature<"fjfmau", "HasFJFMAU", "true",
+                     "Enable the Fujitsu unfused multiply-add instructions",
+                     [FeatureV9]>;
+
 def FeatureLeon
   : SubtargetFeature<"leon", "IsLeon", "true",
                      "Enable LEON extensions">;

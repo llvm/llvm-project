@@ -119,6 +119,8 @@ void markOpenMPImportedDeclareTargets(
     semantics::SemanticsContext &semaCtx);
 
 namespace omp {
+inline constexpr llvm::StringLiteral noOpenMPAssumption = "omp_no_openmp";
+
 bool isDispatchTargetCall(const Fortran::evaluate::ProcedureRef &proc,
                           AbstractConverter &converter);
 

@@ -466,7 +466,8 @@ struct VPlanTransforms {
   /// removing dead edges to their successors. If \p OnlyLatches is true, only
   /// process loop latches. Returns true if incoming values from any phi-like
   /// recipe have been removed.
-  static bool removeBranchOnConst(VPlan &Plan, bool OnlyLatches = false);
+  LLVM_ABI_FOR_TEST static bool removeBranchOnConst(VPlan &Plan,
+                                                    bool OnlyLatches = false);
 
   /// Perform common-subexpression-elimination on \p Plan.
   static void cse(VPlan &Plan, const VPDominatorTree &VPDT);

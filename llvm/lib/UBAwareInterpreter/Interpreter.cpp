@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "ExecutorBase.h"
 #include "Library.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
@@ -23,6 +22,7 @@
 #include "llvm/IR/PatternMatch.h"
 #include "llvm/TargetParser/Triple.h"
 #include "llvm/UBAwareInterpreter/Context.h"
+#include "llvm/UBAwareInterpreter/ExecutorBase.h"
 #include "llvm/UBAwareInterpreter/Value.h"
 
 #include <cassert>
@@ -64,8 +64,10 @@ static void applyNoFPClassAttr(AnyValue &V, FPClassTest NoFPClass) {
 }
 
 static void applyNonNullAttr(AnyValue &V, unsigned AS, const DataLayout &DL) {
-  if (V.isPointer() && V.asPointer().isNullPtr(AS, DL))
-    V = AnyValue::poison();
+  forEachScalarValue(V, [AS, &DL](AnyValue &Scalar) {
+    if (Scalar.isPointer() && Scalar.asPointer().isNullPtr(AS, DL))
+      Scalar = AnyValue::poison();
+  });
 }
 
 static void applyAlignAttr(AnyValue &V, Align Alignment) {
@@ -427,6 +429,48 @@ class InstExecutor : public InstVisitor<InstExecutor, void>,
           APFloat Result = ScalarFn(ValidatedOperand.asFloat());
 
           return handleFMFFlags(Result, FMF, /*IsInput=*/false);
+        });
+  }
+
+  /// The unary counterpart of visitFPBinOpWithResult, for operations that
+  /// compute a new value from the operand instead of only changing its sign.
+  AnyValue
+  visitFPUnOpWithResult(Type *RetTy, const FastMathFlags &FMF,
+                        const AnyValue &Operand,
+                        function_ref<APFloat(const APFloat &)> ScalarFn) {
+    DenormalMode DenormMode = getCurrentDenormalMode(RetTy);
+
+    if (!Ctx.isDefaultFPEnv())
+      reportImmediateUB() << "Non-constrained floating-point operation assumes "
+                             "default floating-point environment";
+
+    return computeUnOp(
+        RetTy, Operand, [&](const AnyValue &OperandInner) -> AnyValue {
+          if (OperandInner.isPoison())
+            return AnyValue::poison();
+
+          AnyValue ValidatedOperand =
+              handleFMFFlags(OperandInner, FMF, /*IsInput=*/true);
+          if (ValidatedOperand.isPoison())
+            return ValidatedOperand;
+
+          // Flush input denormals.
+          APFloat FOperand = handleDenormal(ValidatedOperand.asFloat(),
+                                            DenormMode.Input, /*IsInput=*/true);
+
+          APFloat RawResult = ScalarFn(FOperand);
+
+          // Flush output denormals and handle fast-math flags.
+          AnyValue FResult = handleFMFFlags(
+              handleDenormal(RawResult, DenormMode.Output, /*IsInput=*/false),
+              FMF,
+              /*IsInput=*/false);
+
+          if (FResult.isPoison())
+            return FResult;
+
+          APFloat Result = FResult.asFloat();
+          return applyNaNPropagation(Result, {&FOperand});
         });
   }
 
@@ -996,9 +1040,8 @@ class InstExecutor : public InstVisitor<InstExecutor, void>,
   /// Implements llvm.experimental.vp.strided.{load,store} as a vp.gather or
   /// vp.scatter of the pointers <Ptr, Ptr + Stride, Ptr + 2 * Stride, ...>,
   /// where \p Stride is signed and the arithmetic wraps in the pointer index
-  /// type. Lane 0 is \p Ptr even if \p Stride is poison. The alignment, from
-  /// an align attribute or else the element type's ABI alignment, only applies
-  /// to \p Ptr, not to the other lanes' pointers.
+  /// type. Lane 0 is \p Ptr even if \p Stride is poison. The align attribute
+  /// only applies to \p Ptr, not to the other lanes' pointers.
   AnyValue callVPStridedLoadStoreIntrinsic(CallBase &CB, const AnyValue &Ptr,
                                            const AnyValue &Stride,
                                            const AnyValue &Mask,
@@ -1424,10 +1467,120 @@ public:
     return IsZeroPoison ? AnyValue::poison() : AnyValue(APInt(RetBW, Length));
   }
 
+  static std::optional<size_t> getVPVectorLength(const AnyValue &EVL,
+                                                 size_t NumLanes) {
+    if (EVL.isPoison() || EVL.asInteger().ugt(NumLanes))
+      return std::nullopt;
+    return EVL.asInteger().getZExtValue();
+  }
+
+  AnyValue callVPArithmetic(CallBase &CB, ArrayRef<AnyValue> Args) {
+    Intrinsic::ID IID = CB.getIntrinsicID();
+    const auto &Vec = Args[0].asAggregate();
+    const AnyValue &EVL = Args[3];
+    const auto Length = getVPVectorLength(EVL, Vec.size());
+
+    unsigned Opcode = *VPIntrinsic::getFunctionalOpcodeForVP(IID);
+    const auto &RHS = Args[1].asAggregate();
+    std::vector<AnyValue> Res(Vec.size(), AnyValue::poison());
+    const size_t Limit = Length.value_or(Vec.size());
+    for (size_t I = 0; I != Limit; ++I) {
+      BooleanKind Mask =
+          EVL.isPoison() ? BooleanKind::Poison : getMaskLane(Args[2], I);
+      if (Mask == BooleanKind::False)
+        continue;
+      AnyValue Lane = computeDivRem(Opcode, Vec[I], RHS[I]);
+      if (hasProgramExited())
+        break;
+      if (Length && Mask == BooleanKind::True)
+        Res[I] = std::move(Lane);
+    }
+    return std::move(Res);
+  }
+
+  AnyValue callVPReduction(CallBase &CB, ArrayRef<AnyValue> Args) {
+    const auto &Vec = Args[1].asAggregate();
+    const auto Length = getVPVectorLength(Args[3], Vec.size());
+    if (!Length)
+      return AnyValue::poison();
+
+    Type *RetTy = CB.getType();
+    FastMathFlags FMF = CB.getFastMathFlagsOrNone();
+    std::vector<AnyValue> Active;
+    for (size_t I = 0; I != *Length; ++I) {
+      switch (getMaskLane(Args[2], I)) {
+      case BooleanKind::False:
+        break;
+      case BooleanKind::True:
+        Active.push_back(Vec[I]);
+        break;
+      case BooleanKind::Poison:
+        return AnyValue::poison();
+      }
+    }
+    Intrinsic::ID IID =
+        *VPIntrinsic::getFunctionalIntrinsicIDForVP(CB.getIntrinsicID());
+    FastMathFlags InputFMF = FMF;
+    if (IID != Intrinsic::vector_reduce_fadd &&
+        IID != Intrinsic::vector_reduce_fmul)
+      InputFMF.setNoSignedZeros(false);
+    if (Active.empty() && (*Length == 0 || RetTy->isIntegerTy() ||
+                           IID == Intrinsic::vector_reduce_fadd ||
+                           IID == Intrinsic::vector_reduce_fmul)) {
+      if (RetTy->isIntegerTy())
+        return Args[0];
+      AnyValue Start = handleFMFFlags(Args[0], InputFMF, /*IsInput=*/true);
+      if (Start.isPoison())
+        return Start;
+      const auto DenormMode = getCurrentDenormalMode(RetTy);
+      APFloat Result = handleDenormal(Start.asFloat(), DenormMode.Input,
+                                      /*IsInput=*/true);
+      Result = handleDenormal(Result, DenormMode.Output, /*IsInput=*/false);
+      return handleFMFFlags(Result, InputFMF, /*IsInput=*/false);
+    }
+
+    if (IID == Intrinsic::vector_reduce_fadd ||
+        IID == Intrinsic::vector_reduce_fmul) {
+      AnyValue ReduceArgs[] = {Args[0], AnyValue(std::move(Active))};
+      return callVectorReduction(RetTy, FMF, IID, ReduceArgs);
+    }
+    if (RetTy->isIntegerTy()) {
+      Active.push_back(Args[0]);
+      AnyValue Vector(std::move(Active));
+      return callVectorReduction(RetTy, FMF, IID, {Vector});
+    }
+
+    if (Active.empty()) {
+      const fltSemantics &Sem = RetTy->getFltSemantics();
+      const bool IsMax = IID == Intrinsic::vector_reduce_fmax ||
+                         IID == Intrinsic::vector_reduce_fmaximum;
+      const bool IsMinMaxNum = IID == Intrinsic::vector_reduce_fmax ||
+                               IID == Intrinsic::vector_reduce_fmin;
+      APFloat Neutral = IsMinMaxNum && !FMF.noNaNs()
+                            ? APFloat::getQNaN(Sem, IsMax)
+                        : FMF.noInfs() ? APFloat::getLargest(Sem, IsMax)
+                                       : APFloat::getInf(Sem, IsMax);
+      Active.emplace_back(std::move(Neutral));
+    }
+
+    // Reduce the vector before combining with start, as in the LangRef
+    // expansion. This also preserves the existing sNaN reduction handling.
+    AnyValue Vector(std::move(Active));
+    AnyValue Reduced = callVectorReduction(RetTy, FMF, IID, {Vector});
+    return visitFPBinOpWithResult(
+        RetTy, InputFMF, Reduced, Args[0],
+        [&](const APFloat &LHS, const APFloat &RHS) -> APFloat {
+          return applyFPMinMax(IID, LHS, RHS, FMF.noSignedZeros());
+        });
+  }
+
   AnyValue callIntrinsic(CallBase &CB, ArrayRef<AnyValue> Args) {
     Intrinsic::ID IID = CB.getIntrinsicID();
     Type *RetTy = CB.getType();
     const FastMathFlags FMF = CB.getFastMathFlagsOrNone();
+
+    if (VPReductionIntrinsic::isVPReduction(IID))
+      return callVPReduction(CB, Args);
 
     switch (IID) {
     case Intrinsic::assume:
@@ -1967,6 +2120,44 @@ public:
           RetTy, FMF, Args[0],
           [](const APFloat &Operand) -> APFloat { return abs(Operand); });
     }
+    case Intrinsic::floor:
+    case Intrinsic::ceil:
+    case Intrinsic::trunc:
+    case Intrinsic::rint:
+    case Intrinsic::nearbyint:
+    case Intrinsic::round:
+    case Intrinsic::roundeven: {
+      RoundingMode RM;
+      switch (IID) {
+      case Intrinsic::floor:
+        RM = RoundingMode::TowardNegative;
+        break;
+      case Intrinsic::ceil:
+        RM = RoundingMode::TowardPositive;
+        break;
+      case Intrinsic::trunc:
+        RM = RoundingMode::TowardZero;
+        break;
+      case Intrinsic::round:
+        RM = RoundingMode::NearestTiesToAway;
+        break;
+      case Intrinsic::roundeven:
+      // rint and nearbyint round to nearest in the default floating-point
+      // environment.
+      case Intrinsic::rint:
+      case Intrinsic::nearbyint:
+        RM = RoundingMode::NearestTiesToEven;
+        break;
+      default:
+        llvm_unreachable("Unexpected FP rounding intrinsic ID");
+      }
+      return visitFPUnOpWithResult(RetTy, FMF, Args[0],
+                                   [RM](const APFloat &Operand) -> APFloat {
+                                     APFloat Res = Operand;
+                                     Res.roundToIntegral(RM);
+                                     return Res;
+                                   });
+    }
     case Intrinsic::fma: {
       return visitFPTriOpWithResult(
           RetTy, FMF, Args[0], Args[1], Args[2],
@@ -2109,16 +2300,13 @@ public:
           /*IsStore=*/true);
     case Intrinsic::experimental_vp_strided_load:
       return callVPStridedLoadStoreIntrinsic(
-          CB, withVPDefaultAlign(CB, Args[0], RetTy->getScalarType()), Args[1],
-          Args[2], Args[3], AnyValue::getPoisonValue(Ctx, RetTy),
+          CB, Args[0], Args[1], Args[2], Args[3],
+          AnyValue::getPoisonValue(Ctx, RetTy),
           /*IsStore=*/false);
     case Intrinsic::experimental_vp_strided_store:
-      return callVPStridedLoadStoreIntrinsic(
-          CB,
-          withVPDefaultAlign(CB, Args[1],
-                             CB.getArgOperand(0)->getType()->getScalarType()),
-          Args[2], Args[3], Args[4], Args[0],
-          /*IsStore=*/true);
+      return callVPStridedLoadStoreIntrinsic(CB, Args[1], Args[2], Args[3],
+                                             Args[4], Args[0],
+                                             /*IsStore=*/true);
     case Intrinsic::vp_merge: {
       std::vector<AnyValue> Cond(Args[0].asAggregate());
       const AnyValue &EVL = Args[3];
@@ -2151,6 +2339,29 @@ public:
       const auto &Vec = Args[0].asAggregate();
       return countTrailingZeroElements(RetTy, Vec, Args[1].asInteger().isOne(),
                                        Vec.size());
+    }
+    case Intrinsic::vp_cttz_elts: {
+      const auto &Vec = Args[0].asAggregate();
+      const auto Length = getVPVectorLength(Args[3], Vec.size());
+      if (!Length)
+        return AnyValue::getPoisonValue(Ctx, RetTy);
+      auto MaskedVec = Vec;
+      const AnyValue Zero(
+          APInt(CB.getArgOperand(0)->getType()->getScalarSizeInBits(), 0));
+      for (size_t I = 0; I != *Length; ++I) {
+        switch (getMaskLane(Args[2], I)) {
+        case BooleanKind::False:
+          MaskedVec[I] = Zero;
+          break;
+        case BooleanKind::True:
+          break;
+        case BooleanKind::Poison:
+          MaskedVec[I] = AnyValue::poison();
+          break;
+        }
+      }
+      return countTrailingZeroElements(RetTy, MaskedVec,
+                                       Args[1].asInteger().isOne(), *Length);
     }
     case Intrinsic::experimental_get_vector_length: {
       auto *VFC = cast<ConstantInt>(CB.getArgOperand(1));
@@ -2277,6 +2488,13 @@ public:
     case Intrinsic::experimental_vector_histogram_umax:
     case Intrinsic::experimental_vector_histogram_umin:
       return callExperimentalVectorHistogramIntrinsic(CB, Args, IID);
+
+    case Intrinsic::vp_sdiv:
+    case Intrinsic::vp_srem:
+    case Intrinsic::vp_udiv:
+    case Intrinsic::vp_urem:
+      return callVPArithmetic(CB, Args);
+
     default:
       Handler.onUnrecognizedInstruction(CB);
       setFailed();
@@ -2284,22 +2502,29 @@ public:
     }
   }
 
-  AnyValue callLibFunc(CallBase &CB, Function *ResolvedCallee,
-                       ArrayRef<AnyValue> CalleeArgs) {
+  AnyValue callExternalFunction(CallBase &CB, Function *ResolvedCallee,
+                                ArrayRef<AnyValue> CalleeArgs) {
+    // The EventHandler hook runs before the built-in library and is consulted
+    // even for functions recognized by TargetLibraryInfo or calls with
+    // nobuiltin.
+    std::optional<AnyValue> ExternalResult =
+        Handler.onExternalCall(*ResolvedCallee, CB, CalleeArgs, *this);
+    if (hasProgramExited())
+      return AnyValue();
+
+    if (ExternalResult)
+      return std::move(*ExternalResult);
+
+    // Fall back to the built-in library.
     LibFunc LF = CurrentFrame->TLI.getLibFunc(*ResolvedCallee);
-    // Respect nobuiltin attributes on call site.
-    if (CB.isNoBuiltin() || LF == NotLibFunc) {
-      Handler.onUnrecognizedInstruction(CB);
-      setFailed();
-      return AnyValue();
+    if (!CB.isNoBuiltin() && LF != NotLibFunc) {
+      if (auto LibCallRes = Lib.executeLibcall(
+              LF, CB.getName(), CB.getFunctionType(), CalleeArgs))
+        return *LibCallRes;
+
+      if (ExitInfo)
+        return AnyValue();
     }
-
-    if (auto LibCallRes = Lib.executeLibcall(LF, CB.getName(),
-                                             CB.getFunctionType(), CalleeArgs))
-      return *LibCallRes;
-
-    if (ExitInfo)
-      return AnyValue();
 
     Handler.onUnrecognizedInstruction(CB);
     setFailed();
@@ -2326,12 +2551,10 @@ public:
           CRAttr.isValid())
         applyNoFPClassAttr(V, CRAttr.getNoFPClass());
     }
-    if (Ty->isPointerTy()) {
+    if (Ty->isPtrOrPtrVectorTy()) {
       if (AttrsAtCallSite.hasAttribute(Attribute::NonNull) ||
           AttrsAtCallee.hasAttribute(Attribute::NonNull))
         applyNonNullAttr(V, Ty->getPointerAddressSpace(), DL);
-    }
-    if (Ty->isPtrOrPtrVectorTy()) {
       if (MaybeAlign Align = AttrsAtCallSite.getAlignment())
         applyAlignAttr(V, *Align);
       if (MaybeAlign Align = AttrsAtCallee.getAlignment())
@@ -2604,7 +2827,7 @@ public:
       returnFromCallee();
       return;
     } else if (Callee->isDeclaration()) {
-      CurrentFrame->CalleeRetVal = callLibFunc(CB, Callee, CalleeArgs);
+      CurrentFrame->CalleeRetVal = callExternalFunction(CB, Callee, CalleeArgs);
       returnFromCallee();
       return;
     } else {
