@@ -27,6 +27,7 @@ STATISTIC(NumFusedAES, "Number of AES fusions");
 STATISTIC(NumFusedCryptoEOR, "Number of crypto-EOR fusions");
 STATISTIC(NumFusedAdrpAdd, "Number of ADRP-ADD fusions");
 STATISTIC(NumFusedLiterals, "Number of literal-generation fusions");
+STATISTIC(NumFusedMovzMovk, "Number of MOVZ-MOVK fusions");
 STATISTIC(NumFusedAddress, "Number of address-generation load/store fusions");
 STATISTIC(NumFusedCmpCSel, "Number of compare-CSEL fusions");
 STATISTIC(NumFusedFCmpFCSel, "Number of FP-compare-FCSEL fusions");
@@ -689,6 +690,23 @@ static bool isFMinFMaxPair(const MachineInstr *FirstMI,
   return mayDefSameReg(*FirstMI, SecondMI);
 }
 
+// MOVZ + MOVK.
+static bool isMovzMovkPair(const MachineInstr *FirstMI,
+                           const MachineInstr &SecondMI,
+                           const AArch64Subtarget &ST) {
+  if (!ST.fusesMovzMovkPair(FirstMI, SecondMI))
+    return false;
+
+  // The opcode check above only establishes the shape of the pair. MOVZ+MOVK
+  // should be clustered only when both write the same register. Since the
+  // pair has the same width, a RAW dependency between MOVZ and MOVK already
+  // implies WAW, because both have a single register operand.
+  assert(
+      (FirstMI == nullptr || mayDefSameReg(*FirstMI, SecondMI)) &&
+      "read-after-write should have implied write-after-write for MOVZ+MOVK");
+  return true;
+}
+
 /// \brief Check if the instr pair, FirstMI and SecondMI, should be fused
 /// together. Given SecondMI, when FirstMI is unspecified, then check if
 /// SecondMI may be part of a fused pair at all.
@@ -739,6 +757,10 @@ static bool shouldScheduleAdjacent(const TargetInstrInfo &TII,
   }
   if (ST.hasFuseLiterals() && ST.fusesMOVImmPair(FirstMI, SecondMI)) {
     ++NumFusedLiterals;
+    return true;
+  }
+  if (ST.hasFuseMovzMovk() && isMovzMovkPair(FirstMI, SecondMI, ST)) {
+    ++NumFusedMovzMovk;
     return true;
   }
   if (ST.hasFuseAddress() && isAddressLdStPair(FirstMI, SecondMI)) {

@@ -14246,9 +14246,11 @@ AArch64TargetLowering::getFPImmAction(const APFloat &Imm, EVT VT,
     // The cost is actually exactly the same for mov+fmov vs. adrp+ldr;
     // however the mov+fmov sequence is always better because of the reduced
     // cache pressure. The timings are still the same if you consider
-    // movw+movk+fmov vs. adrp+ldr (it's one instruction longer, but the
-    // movw+movk is fused). So by default we limit up to 2 instructions
-    // or 4 with hasFuseLiterals.
+    // movz+movk+fmov vs. adrp+ldr (it's one instruction longer, but the
+    // movz+movk is fused). So by default we limit the integer moves to 2,
+    // and relax it by one per pair the subtarget fuses.
+    // Limit excludes the trailing fmov, which every candidate sequence has
+    // exactly once.
     SmallVector<AArch64_IMM::ImmInsnModel, 4> Insn;
     const APInt ImmInt = Imm.bitcastToAPInt();
     AArch64_IMM::expandMOVImm(ImmInt.getZExtValue(), VT.getSizeInBits(), Insn);
@@ -14257,13 +14259,24 @@ AArch64TargetLowering::getFPImmAction(const APFloat &Imm, EVT VT,
 
     unsigned Limit = OptForSize ? 1 : 2;
 
-    if (!OptForSize && Insn.size() > Limit && Subtarget->hasFuseLiterals()) {
-      // Relax the limit based on subtarget fusion capabilites
+    if (!OptForSize && Insn.size() > Limit) {
+      // Relax the limit based on subtarget fusion capabilities.
       for (unsigned I = 0; I + 1 < Insn.size(); ++I) {
         const AArch64_IMM::ImmInsnModel &First = Insn[I];
         const AArch64_IMM::ImmInsnModel &Second = Insn[I + 1];
-        if (Subtarget->fusesMOVImmPair(First.Opcode, First.Op2.value_or(0),
-                                       Second.Opcode, Second.Op2.value_or(0))) {
+        bool CanFuseLiterals =
+            Subtarget->hasFuseLiterals() &&
+            Subtarget->fusesMOVImmPair(First.Opcode, First.Op2.value_or(0),
+                                       Second.Opcode, Second.Op2.value_or(0));
+        // The dependencies that macro-fusion requires hold by construction
+        // here. AArch64ExpandPseudoInsts writes the pseudo's dest throughout
+        // the expansion, which gives WAW, and the 2nd instruction of a fused
+        // pair is always a MOVK, whose source is tied to its dest, which gives
+        // RAW.
+        bool CanFuseMovzMovk =
+            Subtarget->hasFuseMovzMovk() &&
+            Subtarget->fusesMovzMovkPair(First.Opcode, Second.Opcode);
+        if (CanFuseLiterals || CanFuseMovzMovk) {
           ++Limit;
           // An instruction can only be fused once, so the 2nd one of the pair
           // cannot start another pair and is skipped.
