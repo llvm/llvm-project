@@ -93,6 +93,12 @@ std::unique_ptr<LowerModule> createLowerModule(mlir::ModuleOp module) {
     langOpts.setClangABICompat(static_cast<clang::LangOptions::ClangABI>(
         loweringLangOpts.getClangAbiCompat()));
     langOpts.LongDoubleSize = loweringLangOpts.getLongDoubleSize();
+    langOpts.Sanitize.set(clang::SanitizerKind::Address,
+                          loweringLangOpts.getSanitizeAddress());
+    langOpts.Sanitize.set(clang::SanitizerKind::KernelAddress,
+                          loweringLangOpts.getSanitizeKernelAddress());
+    langOpts.Sanitize.set(clang::SanitizerKind::HWAddress,
+                          loweringLangOpts.getSanitizeHwaddress());
   }
   // The layout of the vtables is in the data layout of the module, not in the
   // lowering options.

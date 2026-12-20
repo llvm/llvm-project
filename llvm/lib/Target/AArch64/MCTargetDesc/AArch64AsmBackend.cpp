@@ -37,10 +37,21 @@ public:
   AArch64AsmBackend(const Target &T, const Triple &TT, bool IsLittleEndian)
       : MCAsmBackend(IsLittleEndian ? llvm::endianness::little
                                     : llvm::endianness::big),
-        TheTriple(TT) {}
+        TheTriple(TT) {
+    constexpr EnumStringDef<uint16_t> RelocKindDefs[] = {
+#define ELF_RELOC(X, Y) {{#X}, Y},
+#include "llvm/BinaryFormat/ELFRelocs/AArch64.def"
+#undef ELF_RELOC
+        {{"BFD_RELOC_NONE"}, ELF::R_AARCH64_NONE},
+        {{"BFD_RELOC_16"}, ELF::R_AARCH64_ABS16},
+        {{"BFD_RELOC_32"}, ELF::R_AARCH64_ABS32},
+        {{"BFD_RELOC_64"}, ELF::R_AARCH64_ABS64},
+    };
+    static constexpr auto RelocKinds = BUILD_ENUM_STRINGS(RelocKindDefs);
 
-
-  std::optional<MCFixupKind> getFixupKind(StringRef Name) const override;
+    if (TT.isOSBinFormatELF())
+      TargetRelocKinds = RelocKinds;
+  }
 
   MCFixupKindInfo getFixupKindInfo(MCFixupKind Kind) const override {
     const static MCFixupKindInfo Infos[AArch64::NumTargetFixupKinds] = {
@@ -325,26 +336,6 @@ static uint64_t adjustFixupValue(const MCFixup &Fixup, const MCValue &Target,
   case FK_SecRel_4:
     return Value;
   }
-}
-
-std::optional<MCFixupKind>
-AArch64AsmBackend::getFixupKind(StringRef Name) const {
-  if (!TheTriple.isOSBinFormatELF())
-    return std::nullopt;
-
-  constexpr llvm::EnumStringDef<uint16_t> TypesDefs[] = {
-#define ELF_RELOC(X, Y) {{#X}, Y},
-#include "llvm/BinaryFormat/ELFRelocs/AArch64.def"
-#undef ELF_RELOC
-      {{"BFD_RELOC_NONE"}, ELF::R_AARCH64_NONE},
-      {{"BFD_RELOC_16"}, ELF::R_AARCH64_ABS16},
-      {{"BFD_RELOC_32"}, ELF::R_AARCH64_ABS32},
-      {{"BFD_RELOC_64"}, ELF::R_AARCH64_ABS64},
-  };
-  static constexpr auto Types = BUILD_ENUM_STRINGS(TypesDefs);
-  if (const auto *E = llvm::EnumStrings(Types).fromString(Name))
-    return static_cast<MCFixupKind>(FirstLiteralRelocationKind + E->value());
-  return std::nullopt;
 }
 
 /// getFixupKindContainereSizeInBytes - The number of bytes of the

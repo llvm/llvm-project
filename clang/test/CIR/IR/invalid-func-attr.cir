@@ -60,6 +60,51 @@ module {
 // -----
 
 module {
+  // expected-error@+1 {{attribute 'vscale_range' must be a #cir.vscale_range attribute}}
+  cir.func @badVScaleRangeKind() attributes {vscale_range = 1 : i32} {
+    cir.return
+  }
+}
+
+// -----
+
+module {
+  // expected-error@+1 {{vscale_range minimum must be greater than 0}}
+  cir.func @badVScaleRangeZeroMin() attributes {vscale_range = #cir.vscale_range<min = 0, max = 16>} {
+    cir.return
+  }
+}
+
+// -----
+
+module {
+  // expected-error@+1 {{vscale_range minimum must be a power of two}}
+  cir.func @badVScaleRangeMin() attributes {vscale_range = #cir.vscale_range<min = 3, max = 16>} {
+    cir.return
+  }
+}
+
+// -----
+
+module {
+  // expected-error@+1 {{vscale_range minimum cannot be greater than maximum}}
+  cir.func @badVScaleRangeOrder() attributes {vscale_range = #cir.vscale_range<min = 4, max = 2>} {
+    cir.return
+  }
+}
+
+// -----
+
+module {
+  // expected-error@+1 {{vscale_range maximum must be a power of two}}
+  cir.func @badVScaleRangeMax() attributes {vscale_range = #cir.vscale_range<min = 2, max = 12>} {
+    cir.return
+  }
+}
+
+// -----
+
+module {
   // unnamed_addr is printed after dso_local, so the opposite order does not parse.
   // expected-error@+1 {{expected valid '@'-identifier for symbol name}}
   cir.func no_inline unnamed_addr dso_local @badUnnamedAddrOrder() {

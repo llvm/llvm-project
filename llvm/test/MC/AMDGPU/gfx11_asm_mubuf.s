@@ -1840,6 +1840,9 @@ buffer_load_b128 v[5:8], v0, s[8:11], s3 offen offset:4095
 buffer_load_b32 v1, off, s[4:7], s1 notfe
 // GFX11: buffer_load_b32 v1, off, s[4:7], s1     ; encoding: [0x00,0x00,0x50,0xe0,0x00,0x01,0x01,0x01]
 
+buffer_load_b32 v1, v2, s[4:7], s1 idxen nooffen noaddr64
+// GFX11: buffer_load_b32 v1, v2, s[4:7], s1 idxen ; encoding: [0x00,0x00,0x50,0xe0,0x02,0x01,0x81,0x01]
+
 buffer_load_b32 v255, off, s[8:11], s3 offset:4095
 // GFX11: buffer_load_b32 v255, off, s[8:11], s3 offset:4095 ; encoding: [0xff,0x0f,0x50,0xe0,0x00,0xff,0x02,0x03]
 

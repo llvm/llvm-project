@@ -153,7 +153,14 @@ inline RT_API_ATTRS CppTypeFor<TypeCategory::Integer, 4> SelectedRealKind(
 
   int error{0};
   int kind{0};
-  if (p <= 3 && (mask & (1 << 2))) {
+  // F'2023 16.9.183: when more than one kind satisfies the request, the kind
+  // with the smallest decimal precision is returned. bfloat16 (kind 3) has
+  // precision 2 and IEEE half precision (kind 2) has precision 3, so kind 3
+  // must be considered before kind 2. A request for precision 3 cannot be
+  // met by kind 3 and falls through to kind 2.
+  if (p <= 2 && (mask & (1 << 3))) {
+    kind = 3;
+  } else if (p <= 3 && (mask & (1 << 2))) {
     kind = 2;
   } else if (p <= 6 && (mask & (1 << 4))) {
     kind = 4;

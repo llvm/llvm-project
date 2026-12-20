@@ -46,10 +46,8 @@
 
 #define DEBUG_TYPE "gpu-to-llvm"
 
-namespace mlir {
 #define GEN_PASS_DEF_GPUTOLLVMCONVERSIONPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 

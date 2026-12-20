@@ -139,6 +139,7 @@ static_library("LLVMAMDGPUCodeGen") {
   include_dirs = [ "." ]
   sources = [
     "AMDGPUAliasAnalysis.cpp",
+    "AMDGPUAlignWideVALURuns.cpp",
     "AMDGPUAlwaysInlinePass.cpp",
     "AMDGPUAnnotateUniformValues.cpp",
     "AMDGPUArgumentUsageInfo.cpp",
@@ -181,6 +182,7 @@ static_library("LLVMAMDGPUCodeGen") {
     "AMDGPULowerVGPREncoding.cpp",
     "AMDGPUMCInstLower.cpp",
     "AMDGPUMCResourceInfo.cpp",
+    "AMDGPUMFMAToAGPR.cpp",
     "AMDGPUMIRFormatter.cpp",
     "AMDGPUMachineFunctionInfo.cpp",
     "AMDGPUMachineInstrs.cpp",
@@ -192,6 +194,7 @@ static_library("LLVMAMDGPUCodeGen") {
     "AMDGPUPerfHintAnalysis.cpp",
     "AMDGPUPostLegalizerCombiner.cpp",
     "AMDGPUPreLegalizerCombiner.cpp",
+    "AMDGPUPreRAHazardRecognizer.cpp",
     "AMDGPUPreloadKernArgProlog.cpp",
     "AMDGPUPreloadKernelArguments.cpp",
     "AMDGPUPrepareAGPRAlloc.cpp",
@@ -234,6 +237,7 @@ static_library("LLVMAMDGPUCodeGen") {
     "GCNPreRAOptimizations.cpp",
     "GCNRegPressure.cpp",
     "GCNRematStrategy.cpp",
+    "GCNRewriteMFMAForm.cpp",
     "GCNRewritePartialRegUses.cpp",
     "GCNSchedStrategy.cpp",
     "GCNSubtarget.cpp",

@@ -20,7 +20,6 @@
 
 namespace fir {
 
-class StatementContext;
 struct IntrinsicHandlerEntry;
 
 /// Options controlling intrinsic lowering that depend on front-end state.

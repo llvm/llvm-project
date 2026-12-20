@@ -13,8 +13,9 @@
 
 namespace mlir {
 class Pass;
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTVECTORTOLLVMPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
+
 #endif // MLIR_CONVERSION_VECTORTOLLVM_CONVERTVECTORTOLLVMPASS_H_

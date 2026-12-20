@@ -74,6 +74,8 @@ public:
     AUXV_FREEBSD_AT_HWCAP3 = 38, ///< FreeBSD specific AT_HWCAP3 value.
     AUXV_FREEBSD_AT_HWCAP4 = 39, ///< FreeBSD specific AT_HWCAP4 value.
 
+    AUXV_OPENBSD_AT_EXECPATH = 4001, ///< OpenBSD specific path of executable.
+
   };
 
   std::optional<uint64_t> GetAuxValue(enum EntryType entry_type) const;

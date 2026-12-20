@@ -1829,6 +1829,36 @@ def CIR_FramePointerKindAttr
 }
 
 //===----------------------------------------------------------------------===//
+// CodeModel
+//===----------------------------------------------------------------------===//
+
+def CIR_CodeModel : CIR_I32Enum<"CodeModel", "code model", [
+  I32EnumCase<"Tiny", 0, "tiny">,
+  I32EnumCase<"Small", 1, "small">,
+  I32EnumCase<"Kernel", 2, "kernel">,
+  I32EnumCase<"Medium", 3, "medium">,
+  I32EnumCase<"Large", 4, "large">
+]>;
+
+def CIR_CodeModelAttr : CIR_EnumAttr<CIR_CodeModel, "code_model"> {
+  let summary = "Encodes the code model of a module.";
+
+  let description = [{
+    Mirrors `llvm::CodeModel::Model`, as selected by `-mcmodel`. On the
+    module, it becomes the `Code Model` module flag of LLVM IR, which tells
+    the code generator what it may assume about the distance between code
+    and data. Without the attribute, no code model is recorded and the target
+    default is used.
+
+    Example:
+
+    ```
+    module attributes {cir.code_model = #cir.code_model<large>} {}
+    ```
+  }];
+}
+
+//===----------------------------------------------------------------------===//
 // MaxWorkGroupSizeAttr
 //===----------------------------------------------------------------------===//
 
@@ -1847,6 +1877,32 @@ def CIR_MaxWorkGroupSizeAttr
   );
 
   let assemblyFormat = "`<` $x `,` $y `,` $z `>`";
+  let canHaveIllegalCXXABIType = 0;
+}
+
+//===----------------------------------------------------------------------===//
+// VScaleRangeAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_VScaleRangeAttr : CIR_Attr<"VScaleRange", "vscale_range"> {
+  let summary = "Range of vscale values a function may run with";
+  let description = [{
+    Mirrors the `vscale_range` function attribute of LLVM IR
+    (https://llvm.org/docs/LangRef.html#function-attributes), which bounds
+    the runtime value of `vscale` within a function.  The minimum must be a
+    nonzero power of two.  A maximum of 0 means the maximum is unbounded;
+    otherwise the maximum must be a power of two no less than the minimum.
+
+    Example:
+
+    ```
+    cir.func @f() attributes {vscale_range = #cir.vscale_range<min = 1, max = 16>}
+    ```
+  }];
+
+  let parameters = (ins "uint32_t":$min, "uint32_t":$max);
+  let assemblyFormat = "`<` struct(params) `>`";
+  let genVerifyDecl = 1;
   let canHaveIllegalCXXABIType = 0;
 }
 
@@ -2349,6 +2405,30 @@ def CIR_InlineKindAttr: CIR_EnumAttr<CIR_InlineKind, "inline"> {
 }
 
 //===----------------------------------------------------------------------===//
+// TailCallKindAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_TailCallKind : CIR_I32Enum<"TailCallKind", "tail call kind", [
+  I32EnumCase<"None", 0, "none">,
+  I32EnumCase<"Tail", 1, "tail">,
+  I32EnumCase<"MustTail", 2, "musttail">,
+  I32EnumCase<"NoTail", 3, "notail">
+]>;
+
+def CIR_TailCallKindAttr : CIR_EnumAttr<CIR_TailCallKind, "tail_call_kind"> {
+  let description = [{
+    Whether a call is a tail call. These are the same four states that a call
+    has in LLVM IR:
+    - `none`: no tail call information.
+    - `tail`: the call is a candidate to be a tail call, but is not required to
+      be one.
+    - `musttail`: the call must be a tail call, so it also has to be followed
+      by a return of its result.
+    - `notail`: the call must not be a tail call.
+  }];
+}
+
+//===----------------------------------------------------------------------===//
 // CatchAllAttr & UnwindAttr
 //===----------------------------------------------------------------------===//
 
@@ -2399,6 +2479,35 @@ def CIR_EhUnexpectedAttr : CIR_UnitAttr<"EhUnexpected", "eh_unexpected"> {
 }
 
 //===----------------------------------------------------------------------===//
+// CIR_LabelAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_LabelAttr : CIR_Attr<"Label", "label"> {
+  let summary = "Name of a source label";
+  let description = [{
+    Names a source-level label within a function. `cir.label` defines it;
+    `cir.goto`, `#cir.block_addr_info` and `#cir.block_addr_diff` refer to it.
+    Labels are unique per function, so this attribute is the key that matches
+    a reference to its definition.
+
+    The operations and attributes that use it print only the name, as in
+    `cir.goto "end"`. Standalone, for example in generic op form, it prints
+    as `#cir<label "end">`.
+  }];
+
+  let parameters = (ins "mlir::StringAttr":$name);
+  let assemblyFormat = "$name";
+
+  let builders = [
+    AttrBuilder<(ins "llvm::StringRef":$name), [{
+      return $_get($_ctxt, mlir::StringAttr::get($_ctxt, name));
+    }]>
+  ];
+
+  let canHaveIllegalCXXABIType = 0;
+}
+
+//===----------------------------------------------------------------------===//
 // CIR_BlockAddrInfoAttr
 //===----------------------------------------------------------------------===//
 
@@ -2415,16 +2524,15 @@ def CIR_BlockAddrInfoAttr
           "", "cir::PointerType",
           "cir::PointerType::get(cir::VoidType::get($_ctxt))">:$type,
       "mlir::FlatSymbolRefAttr":$func,
-      "mlir::StringAttr":$label);
+      "cir::LabelAttr":$label);
 
   let assemblyFormat = "`<` $func `,` $label `>`";
   let builders = [
     AttrBuilder<(ins "llvm::StringRef":$func_name,
-                     "llvm::StringRef":$label_name), [{
+                     "cir::LabelAttr":$label), [{
       return $_get($_ctxt,
                    cir::PointerType::get(cir::VoidType::get($_ctxt)),
-                   mlir::FlatSymbolRefAttr::get($_ctxt, func_name),
-                   mlir::StringAttr::get($_ctxt, label_name));
+                   mlir::FlatSymbolRefAttr::get($_ctxt, func_name), label);
     }]>
   ];
 
@@ -2458,20 +2566,19 @@ def CIR_BlockAddrDiffAttr
   let parameters = (ins
       AttributeSelfTypeParameter<"", "cir::IntType">:$type,
       "mlir::FlatSymbolRefAttr":$func,
-      "mlir::StringAttr":$lhs_label,
-      "mlir::StringAttr":$rhs_label);
+      "cir::LabelAttr":$lhs_label,
+      "cir::LabelAttr":$rhs_label);
 
   let assemblyFormat = "`<` $func `,` $lhs_label `,` $rhs_label `>`";
 
   let builders = [
     AttrBuilder<(ins "cir::IntType":$type,
                      "llvm::StringRef":$func_name,
-                     "llvm::StringRef":$lhs_label_name,
-                     "llvm::StringRef":$rhs_label_name), [{
+                     "cir::LabelAttr":$lhs_label,
+                     "cir::LabelAttr":$rhs_label), [{
       return $_get($_ctxt, type,
-                   mlir::FlatSymbolRefAttr::get($_ctxt, func_name),
-                   mlir::StringAttr::get($_ctxt, lhs_label_name),
-                   mlir::StringAttr::get($_ctxt, rhs_label_name));
+                   mlir::FlatSymbolRefAttr::get($_ctxt, func_name), lhs_label,
+                   rhs_label);
     }]>
   ];
 
@@ -2632,6 +2739,31 @@ def CIR_DynamicInitGuardAttr : CIR_Attr<"DynamicInitGuard",
   }];
   let parameters = (ins "mlir::StringAttr":$name);
   let assemblyFormat = "`<` $name `>`";
+  let canHaveIllegalCXXABIType = 0;
+}
+
+//===----------------------------------------------------------------------===//
+// SanitizerMetadataAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_SanitizerMetadataAttr : CIR_Attr<"SanitizerMetadata",
+                                         "sanitizer_metadata"> {
+  let summary = "Sanitizer instrumentation settings for a global variable";
+  let description = [{
+    Models a subset of `llvm::GlobalValue::SanitizerMetadata`. `no_address`
+    and `no_hw_address` exclude the global from AddressSanitizer and
+    HWAddressSanitizer instrumentation respectively. The `Memtag` and
+    `IsDynInit` fields are not modeled yet.
+
+    Example:
+    ```
+    cir.global external @g = #cir.int<0> : !s32i
+        sanitizer_metadata<no_address = true>
+    ```
+  }];
+  let parameters = (ins DefaultValuedParameter<"bool", "false">:$no_address,
+                        DefaultValuedParameter<"bool", "false">:$no_hw_address);
+  let assemblyFormat = "`<` struct(params) `>`";
   let canHaveIllegalCXXABIType = 0;
 }
 
@@ -2883,6 +3015,8 @@ def CIR_LoweringOptionsAttr
     (see `clang/Basic/ABIVersions.def`), and the ordinal round-trips fine
     within a single toolchain. `no_trapping_math` is true when
     `LangOptions::getDefaultExceptionMode()` is `FPE_Ignore`.
+    `sanitize_address`, `sanitize_kernel_address` and `sanitize_hwaddress`
+    mirror the like-named bits of `LangOptions::Sanitize`.
 
     The following fields come from `CodeGenOptions`.
     `enable_noundef_attrs` mirrors `CodeGenOptions::EnableNoundefAttrs`,
@@ -2903,8 +3037,10 @@ def CIR_LoweringOptionsAttr
       exceptions = false, threadsafe_statics = true, cuda = false,
       cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false,
       gpu_rdc = false, openmp = false, openmp_is_target_device = false,
-      clang_abi_compat = 17, long_double_size = 0, enable_noundef_attrs = false,
-      no_trapping_math = true, ssp_buffer_size = 8>} { }
+      clang_abi_compat = 17, long_double_size = 0, sanitize_address = false,
+      sanitize_kernel_address = false, sanitize_hwaddress = false,
+      enable_noundef_attrs = false, no_trapping_math = true,
+      ssp_buffer_size = 8>} { }
     ```
   }];
 
@@ -2921,6 +3057,9 @@ def CIR_LoweringOptionsAttr
     "bool":$openmp_is_target_device,
     "int32_t":$clang_abi_compat,
     "int32_t":$long_double_size,
+    "bool":$sanitize_address,
+    "bool":$sanitize_kernel_address,
+    "bool":$sanitize_hwaddress,
     "bool":$enable_noundef_attrs,
     "bool":$no_trapping_math,
     "uint32_t":$ssp_buffer_size
@@ -2930,7 +3069,8 @@ def CIR_LoweringOptionsAttr
     `<` struct($exceptions, $threadsafe_statics, $cuda, $cuda_is_device, $hip,
                $hlsl, $sycl_is_device, $gpu_rdc, $openmp,
                $openmp_is_target_device, $clang_abi_compat, $long_double_size,
-               $enable_noundef_attrs, $no_trapping_math,
+               $sanitize_address, $sanitize_kernel_address,
+               $sanitize_hwaddress, $enable_noundef_attrs, $no_trapping_math,
                $ssp_buffer_size) `>`
   }];
 
@@ -3003,6 +3143,25 @@ def CIR_TypeMetadataAttr : CIR_Attr<"TypeMetadata", "type_metadata"> {
 def CIR_TypeMetadataArrayAttr
     : CIR_TypedArrayAttrBase<CIR_TypeMetadataAttr,
                              "array of cir.type_metadata attributes">;
+
+//===----------------------------------------------------------------------===//
+// VCallVisibilityAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_VCallVisibility : CIR_I32Enum<"VCallVisibility", "vcall visibility", [
+  I32EnumCase<"Public", 0, "public">,
+  I32EnumCase<"LinkageUnit", 1, "linkage_unit">,
+  I32EnumCase<"TranslationUnit", 2, "translation_unit">
+]>;
+
+def CIR_VCallVisibilityAttr
+    : CIR_EnumAttr<CIR_VCallVisibility, "vcall_visibility"> {
+  let summary = "LLVM !vcall_visibility of a vtable";
+  let description = [{
+    Lowered to the `!vcall_visibility` metadata of a vtable. Public visibility
+    emits no metadata.
+  }];
+}
 
 include "clang/CIR/Dialect/IR/CIROpenCLAttrs.td"
 include "clang/CIR/Dialect/IR/CIRCUDAAttrs.td"

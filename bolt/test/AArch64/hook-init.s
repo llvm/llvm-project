@@ -31,6 +31,8 @@
 # RUN: llvm-readelf -r %t-shared.exe | FileCheck --check-prefix=RELOC-SHARED-PIE %s
 # RUN: llvm-bolt %t-shared.exe -o %t-shared --instrument | FileCheck --check-prefix=CHECK-BOLT-RT-INIT %s
 # RUN: llvm-readelf -hdrs %t-shared | FileCheck --check-prefix=CHECK-SHARED-INIT %s
+# RUN: llvm-bolt %t-shared.exe -o %t-shared-init-array --instrument --runtime-lib-init-hook=init_array | FileCheck --check-prefix=CHECK-BOLT-RT-INIT-ARRAY %s
+# RUN: llvm-readelf -drs %t-shared-init-array | FileCheck --check-prefix=CHECK-SHARED-INIT-ARRAY %s
 
 # RUN: %clang %cflags -pie %s -Wl,-q,-init=0 -o %t-no-init.exe
 # RUN: llvm-readelf -d %t-no-init.exe | FileCheck --check-prefix=DYN-NO-INIT %s
@@ -94,6 +96,7 @@
 # CHECK-BOLT-RT-INIT-ARRAY-NOT: runtime library initialization was hooked via ELF Header Entry Point
 # CHECK-BOLT-RT-INIT-ARRAY-NOT: runtime library initialization was hooked via DT_INIT
 # CHECK-BOLT-RT-INIT-ARRAY: runtime library initialization was hooked via .init_array entry
+# CHECK-BOLT-RT-INIT-ARRAY-NOT: runtime library initialization was hooked via DT_INIT
 
 ## Check that entry point address is set to __bolt_runtime_start for PIE executable with DT_INIT
 # CHECK-INIT-EP:               ELF Header:
@@ -155,6 +158,18 @@
 ## Check that dynamic section DT_INIT points to __bolt_runtime_start
 # CHECK-SHARED-INIT:           Symbol table '.symtab' contains {{.*}} entries:
 # CHECK-SHARED-INIT:           {{0+}}[[#%x, INIT]] {{.*}} __bolt_runtime_start
+
+## Check that 1st entry of DT_INIT_ARRAY is set to __bolt_runtime_start and DT_INIT was not changed for shared library with DT_INIT
+# CHECK-SHARED-INIT-ARRAY:     Dynamic section at offset {{.*}} contains {{.*}} entries:
+# CHECK-SHARED-INIT-ARRAY-DAG: (INIT) 0x[[#%x,INIT:]]
+# CHECK-SHARED-INIT-ARRAY-DAG: (INIT_ARRAY) 0x[[#%x,INIT_ARRAY:]]
+## Read the dynamic relocation from 1st entry of .init_array
+# CHECK-SHARED-INIT-ARRAY:     Relocation section '.rela.dyn' at offset {{.*}} contains {{.*}} entries
+# CHECK-SHARED-INIT-ARRAY:     {{0+}}[[#%x,INIT_ARRAY]] {{.*}} R_AARCH64_ABS64 [[#%x,INIT_ADDR:]]
+## Check that DT_INIT points to _init and 1st entry of .init_array points to __bolt_runtime_start
+# CHECK-SHARED-INIT-ARRAY:     Symbol table '.symtab' contains {{.*}} entries:
+# CHECK-SHARED-INIT-ARRAY-DAG: {{0+}}[[#%x,INIT]] {{.*}} _init{{$}}
+# CHECK-SHARED-INIT-ARRAY-DAG: {{0+}}[[#%x,INIT_ADDR]] {{.*}} __bolt_runtime_start
 
 ## Check that entry point address is set to __bolt_runtime_start for PIE executable without DT_INIT
 # CHECK-NO-INIT-NO-EP:         ELF Header:

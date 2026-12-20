@@ -525,3 +525,29 @@ vector.body:                                      ; preds = %vector.body, %entry
 for.cond.cleanup:                                 ; preds = %vector.body
   ret float %red
 }
+
+define <vscale x 2 x i32> @zero_strided_load_noalign(ptr %p) {
+; CHECK-LABEL: define <vscale x 2 x i32> @zero_strided_load_noalign(
+; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR2]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[P]], align 1
+; CHECK-NEXT:    [[DOTSPLATINSERT:%.*]] = insertelement <vscale x 2 x i32> poison, i32 [[TMP1]], i64 0
+; CHECK-NEXT:    [[DOTSPLAT:%.*]] = shufflevector <vscale x 2 x i32> [[DOTSPLATINSERT]], <vscale x 2 x i32> poison, <vscale x 2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP2:%.*]] = call <vscale x 2 x i32> @llvm.vp.merge.nxv2i32(<vscale x 2 x i1> splat (i1 true), <vscale x 2 x i32> [[DOTSPLAT]], <vscale x 2 x i32> poison, i32 4)
+; CHECK-NEXT:    ret <vscale x 2 x i32> [[TMP2]]
+;
+  %v = call <vscale x 2 x i32> @llvm.experimental.vp.strided.load.nxv2i32.p0.i64(ptr %p, i64 0, <vscale x 2 x i1> splat (i1 true), i32 4)
+  ret <vscale x 2 x i32> %v
+}
+
+define <vscale x 2 x i32> @zero_strided_load_align2(ptr %p) {
+; CHECK-LABEL: define <vscale x 2 x i32> @zero_strided_load_align2(
+; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR2]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[P]], align 2
+; CHECK-NEXT:    [[DOTSPLATINSERT:%.*]] = insertelement <vscale x 2 x i32> poison, i32 [[TMP1]], i64 0
+; CHECK-NEXT:    [[DOTSPLAT:%.*]] = shufflevector <vscale x 2 x i32> [[DOTSPLATINSERT]], <vscale x 2 x i32> poison, <vscale x 2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP2:%.*]] = call <vscale x 2 x i32> @llvm.vp.merge.nxv2i32(<vscale x 2 x i1> splat (i1 true), <vscale x 2 x i32> [[DOTSPLAT]], <vscale x 2 x i32> poison, i32 4)
+; CHECK-NEXT:    ret <vscale x 2 x i32> [[TMP2]]
+;
+  %v = call <vscale x 2 x i32> @llvm.experimental.vp.strided.load.nxv2i32.p0.i64(ptr align 2 %p, i64 0, <vscale x 2 x i1> splat (i1 true), i32 4)
+  ret <vscale x 2 x i32> %v
+}

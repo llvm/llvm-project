@@ -260,6 +260,8 @@ let DecoderNamespace = "MicroMipsFP64" in {
 let DecoderNamespace = "MicroMips" in {
   def CFC1_MM : MMRel, MFC1_FT<"cfc1", GPR32Opnd, CCROpnd>,
                 MFC1_FM_MM<0x40>, ISA_MICROMIPS;
+  // The FP condition codes are bits of the FCSR.
+  let Defs = [FCC0, FCC1, FCC2, FCC3, FCC4, FCC5, FCC6, FCC7] in
   def CTC1_MM : MMRel, MTC1_FT<"ctc1", CCROpnd, GPR32Opnd>,
                 MFC1_FM_MM<0x60>, ISA_MICROMIPS;
 
