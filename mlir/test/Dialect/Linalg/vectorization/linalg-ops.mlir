@@ -714,6 +714,41 @@ module attributes {transform.with_named_sequence} {
 
 // -----
 
+// The static size of the scalable dim matches its base vector size (32), but
+// the vector holds 32 x vscale elements, so it is still masked.
+func.func @vectorize_static_shape_with_mask_scalable_equal_size(%arg0: tensor<8x32xf32>,
+                                                                %arg1: tensor<8x32xf32>,
+                                                                %arg2: tensor<8x32xf32>) -> tensor<8x32xf32> {
+  %0 = linalg.generic { indexing_maps = [affine_map<(d0, d1) -> (d0, d1)>,
+                                         affine_map<(d0, d1) -> (d0, d1)>,
+                                         affine_map<(d0, d1) -> (d0, d1)>],
+                   iterator_types = ["parallel", "parallel"] }
+    ins(%arg0, %arg1 : tensor<8x32xf32>, tensor<8x32xf32>)
+    outs(%arg2 : tensor<8x32xf32>) {
+    ^bb(%in0: f32, %in1: f32, %out: f32) :
+      %0 = arith.addf %in0, %in1 : f32
+      linalg.yield %0 : f32
+    } -> tensor<8x32xf32>
+  return %0 : tensor<8x32xf32>
+}
+
+// CHECK-LABEL:   func.func @vectorize_static_shape_with_mask_scalable_equal_size(
+// CHECK-DAG:       %[[C8:.*]] = arith.constant 8 : index
+// CHECK-DAG:       %[[C32:.*]] = arith.constant 32 : index
+// CHECK:           %[[MASK:.*]] = vector.create_mask %[[C8]], %[[C32]] : vector<8x[32]xi1>
+// CHECK-COUNT-3:   vector.mask %[[MASK]] { vector.transfer_read
+// CHECK:           vector.mask %[[MASK]] { vector.transfer_write
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %0 = transform.structured.match ops{["linalg.generic"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.structured.vectorize %0 vector_sizes [8, [32]] : !transform.any_op
+    transform.yield
+  }
+}
+
+// -----
+
 ///----------------------------------------------------------------------------------------
 /// Tests for linalg.matvec
 ///----------------------------------------------------------------------------------------
@@ -931,6 +966,27 @@ func.func @mmt4d_scalable_with_assume(%A: memref<16x16x8x1xf32>, %B: memref<16x1
 // CHECK:           %[[RED:.*]] = vector.multi_reduction <add>, %[[MUL]], %[[VEC_C]] [2, 5] : vector<16x16x16x8x[4]x1xf32> to vector<16x16x8x[4]xf32>
 // CHECK:           vector.transfer_write %[[RED]], %[[C_IN]]
 // CHECK-SAME:      in_bounds = [true, true, true, true]{{.*}} : vector<16x16x8x[4]xf32>, memref<16x16x8x?xf32>
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %mmt4d = transform.structured.match ops{["linalg.mmt4d"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.structured.vectorize %mmt4d vector_sizes [16, 16, 16, 8, [4], 1] assume_dynamic_dims_match_vec_sizes : !transform.any_op
+    transform.yield
+  }
+}
+
+// -----
+
+// The scalable dim is static and the flag only covers dynamic dims, so it is
+// still masked.
+func.func @mmt4d_scalable_static_with_assume(%A: memref<16x16x8x1xf32>, %B: memref<?x16x4x1xf32>, %C_in: memref<16x?x8x4xf32>) {
+  linalg.mmt4d ins(%A, %B: memref<16x16x8x1xf32>, memref<?x16x4x1xf32>)
+               outs(%C_in: memref<16x?x8x4xf32>)
+  return
+}
+// CHECK-LABEL:   func.func @mmt4d_scalable_static_with_assume(
+// CHECK:           %[[MASK_C:.*]] = vector.create_mask {{.*}} : vector<16x16x8x[4]xi1>
+// CHECK:           vector.mask %[[MASK_C]] { vector.transfer_write {{.*}} : vector<16x16x8x[4]xf32>, memref<16x?x8x4xf32> }
 
 module attributes {transform.with_named_sequence} {
   transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
