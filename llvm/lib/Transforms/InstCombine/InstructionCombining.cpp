@@ -3753,13 +3753,45 @@ static bool isRemovableWrite(CallBase &CB, Value *UsedV,
   return Dest && Dest->Ptr == UsedV;
 }
 
+namespace {
+/// How isAllocSiteRemovable treats a memory transfer between two allocas.
+enum class AllocaGroupMode {
+  /// Like any other transfer: a read of the source and a write of the
+  /// destination.
+  None,
+  /// Checks whether the alloca only ever holds uninitialized bytes.
+  ///
+  /// If the alloca is the destination of a transfer from another alloca, that
+  /// source alloca is checked together with it. If none of the allocas
+  /// checked this way is written by anything else (a store, a memset, or a
+  /// transfer from memory that is not one of them), they all still hold what
+  /// they held when they were allocated. Loads from them and transfers out of
+  /// them can then be removed like for a single alloca that is never written.
+  NeverWritten,
+  /// Checks whether the contents of the alloca are never observed.
+  ///
+  /// If the alloca is the source of a transfer into another alloca, that
+  /// destination alloca is checked together with it. If none of the allocas
+  /// checked this way is read by anything else (a load, or a transfer into
+  /// memory that is not one of them), whatever is written to them is dead and
+  /// they can be removed like a single alloca that is never read.
+  NeverRead,
+};
+} // namespace
+
+/// \p SawAllocaTransfer is set if a transfer between two allocas was seen, in
+/// which case a different \p Mode may give a different answer.
 static std::optional<ModRefInfo>
 isAllocSiteRemovable(Instruction *AI, SmallVectorImpl<Instruction *> &Users,
                      const TargetLibraryInfo &TLI, bool KnowInit,
-                     unsigned MaxUsers) {
+                     unsigned MaxUsers, unsigned MaxGroupSize,
+                     AllocaGroupMode Mode, bool &SawAllocaTransfer) {
   SmallVector<Instruction*, 4> Worklist;
   const std::optional<StringRef> Family = getAllocationFamily(AI);
   Worklist.push_back(AI);
+  // The allocas that are checked together with AI, see AllocaGroupMode.
+  SmallPtrSet<Instruction *, 4> Group;
+  Group.insert(AI);
   ModRefInfo Access = KnowInit ? ModRefInfo::NoModRef : ModRefInfo::Mod;
 
   do {
@@ -3824,6 +3856,37 @@ isAllocSiteRemovable(Instruction *AI, SmallVectorImpl<Instruction *> &Users,
             MemIntrinsic *MI = cast<MemIntrinsic>(II);
             if (MI->isVolatile())
               return std::nullopt;
+            // The group checks assume that PI is the destination or the
+            // source of the call. An operand bundle can use it in other ways.
+            if (Mode != AllocaGroupMode::None && MI->hasOperandBundles())
+              return std::nullopt;
+            if (auto *MTI = dyn_cast<MemTransferInst>(MI);
+                MTI && isa<AllocaInst>(AI)) {
+              bool IsDest = MTI->getRawDest() == PI;
+              Value *Other = IsDest ? MTI->getRawSource() : MTI->getRawDest();
+              if (auto *OtherAI =
+                      dyn_cast<AllocaInst>(getUnderlyingObject(Other))) {
+                SawAllocaTransfer = true;
+                // The transfer stays inside the group: it is neither a write
+                // from the outside nor a read by the outside, provided the
+                // other alloca passes the same checks.
+                bool FollowSource =
+                    IsDest && Mode == AllocaGroupMode::NeverWritten;
+                bool FollowDest =
+                    !IsDest && Mode == AllocaGroupMode::NeverRead;
+                if (FollowSource || FollowDest) {
+                  if (Group.insert(OtherAI).second) {
+                    // Bound the work: every alloca of a long chain of copies
+                    // would otherwise walk the whole chain.
+                    if (Group.size() > MaxGroupSize)
+                      return std::nullopt;
+                    Worklist.push_back(OtherAI);
+                  }
+                  Users.emplace_back(I);
+                  continue;
+                }
+              }
+            }
             // Note: this could also be ModRef, but we can still interpret that
             // as just Mod in that case.
             ModRefInfo NewAccess =
@@ -3947,11 +4010,39 @@ Instruction *InstCombinerImpl::visitAllocSite(Instruction &MI) {
       F.hasFnAttribute(Attribute::SanitizeAddress))
     KnowInitUndef = false;
 
-  auto Removable =
-      isAllocSiteRemovable(&MI, RawUsers, TLI, KnowInitZero | KnowInitUndef,
-                           CLOpts.max_allocsite_removable_users);
+  bool SawAllocaTransfer = false;
+  auto CheckRemovable = [&](AllocaGroupMode Mode) {
+    RawUsers.clear();
+    return isAllocSiteRemovable(&MI, RawUsers, TLI,
+                                KnowInitZero | KnowInitUndef,
+                                CLOpts.max_allocsite_removable_users,
+                                CLOpts.max_alloca_group_size, Mode,
+                                SawAllocaTransfer);
+  };
+
+  // First look at this allocation on its own.
+  auto Removable = CheckRemovable(AllocaGroupMode::None);
+
+  // Allocas that are copied into each other, possibly in a cycle, are not
+  // removable one at a time: each of them is both read and written. Ask the
+  // two questions that can still make them removable as a group. They need
+  // separate walks because they look at different sets of allocas.
+  if (!Removable && SawAllocaTransfer)
+    Removable = CheckRemovable(AllocaGroupMode::NeverWritten);
+  if (!Removable && SawAllocaTransfer)
+    Removable = CheckRemovable(AllocaGroupMode::NeverRead);
+
   if (Removable) {
     SmallVector<WeakTrackingVH, 64> Users(RawUsers.begin(), RawUsers.end());
+    // DVRs describe MI only. Find the stores to other allocas that are removed
+    // together with MI now, while their pointer operands are still intact.
+    SmallPtrSet<StoreInst *, 4> StoresToOtherAllocas;
+    if (!DVRs.empty())
+      for (WeakTrackingVH &User : Users)
+        if (auto *SI = dyn_cast_or_null<StoreInst>(&*User))
+          if (getUnderlyingObject(SI->getPointerOperand()) != &MI)
+            StoresToOtherAllocas.insert(SI);
+
     for (WeakTrackingVH &User : Users) {
       // Lowering all @llvm.objectsize and MTI calls first because they may use
       // a bitcast/GEP of the alloca we are removing.
@@ -3995,9 +4086,10 @@ Instruction *InstCombinerImpl::visitAllocSite(Instruction &MI) {
         replaceInstUsesWith(
             *C, ConstantInt::get(C->getType(), C->isFalseWhenEqual()));
       } else if (auto *SI = dyn_cast<StoreInst>(I)) {
-        for (auto *DVR : DVRs)
-          if (DVR->isAddressOfVariable())
-            ConvertDebugDeclareToDebugValue(DVR, SI, *DIB);
+        if (!StoresToOtherAllocas.contains(SI))
+          for (auto *DVR : DVRs)
+            if (DVR->isAddressOfVariable())
+              ConvertDebugDeclareToDebugValue(DVR, SI, *DIB);
       } else {
         // Casts, GEP, or anything else: we're about to delete this instruction,
         // so it can not have any valid uses.
