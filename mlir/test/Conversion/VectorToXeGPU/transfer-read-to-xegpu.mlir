@@ -305,11 +305,16 @@ gpu.func @load_dynamic_source(%source: memref<?x?x?xf32>,
 // LOAD-ND-LABEL:  @load_dynamic_source(
 // LOAD-ND-SAME:   %[[SRC:.+]]: memref<?x?x?xf32>,
 // LOAD-ND-SAME:   %[[OFF0:.+]]: index, %[[OFF1:.+]]: index, %[[OFF2:.+]]: index
-// LOAD-ND:        %{{.+}}, %{{.+}}, %[[SIZES:.+]]:3, %{{.+}}:3 = memref.extract_strided_metadata %[[SRC]]
-// LOAD-ND:        %[[COLLAPSED:.+]] = memref.subview %[[SRC]][%[[OFF0]], 0, 0] [1, %[[SIZES]]#1, %[[SIZES]]#2] [1, 1, 1] : memref<?x?x?xf32> to memref<?x?xf32, strided<[?, 1], offset: ?>>
-// LOAD-ND:        %[[DESC:.+]] = xegpu.create_nd_tdesc %[[COLLAPSED]] : memref<?x?xf32, strided<[?, 1], offset: ?>> -> !xegpu.tensor_desc<8x16xf32, #xegpu.block_tdesc_attr<boundary_check = false>>
-// LOAD-ND:        %[[VEC:.+]] = xegpu.load_nd %[[DESC]][%[[OFF1]], %[[OFF2]]]{{.*}}-> vector<8x16xf32>
-// LOAD-ND:        return %[[VEC]]
+// LOAD-ND:        %[[DIM0:.+]] = memref.dim %[[SRC]]
+// LOAD-ND:        %[[GUARD:.+]] = arith.cmpi ult, %[[OFF0]], %[[DIM0]] : index
+// LOAD-ND:        %[[RES:.+]] = scf.if %[[GUARD]] -> (vector<8x16xf32>) {
+// LOAD-ND:          %{{.+}}, %{{.+}}, %[[SIZES:.+]]:3, %{{.+}}:3 = memref.extract_strided_metadata %[[SRC]]
+// LOAD-ND:          %[[COLLAPSED:.+]] = memref.subview %[[SRC]][%[[OFF0]], 0, 0] [1, %[[SIZES]]#1, %[[SIZES]]#2] [1, 1, 1] : memref<?x?x?xf32> to memref<?x?xf32, strided<[?, 1], offset: ?>>
+// LOAD-ND:          %[[DESC:.+]] = xegpu.create_nd_tdesc %[[COLLAPSED]] : memref<?x?xf32, strided<[?, 1], offset: ?>> -> !xegpu.tensor_desc<8x16xf32, #xegpu.block_tdesc_attr<boundary_check = false>>
+// LOAD-ND:          %[[VEC:.+]] = xegpu.load_nd %[[DESC]][%[[OFF1]], %[[OFF2]]]{{.*}}-> vector<8x16xf32>
+// LOAD-ND:          scf.yield %[[VEC]]
+// LOAD-ND:        } else {
+// LOAD-ND:        return %[[RES]]
 
 // LOAD-GATHER-LABEL:  @load_dynamic_source(
 // LOAD-GATHER-SAME:   %[[ARG0:.+]]: memref<?x?x?xf32>,
@@ -341,10 +346,13 @@ gpu.func @load_dynamic_source2(%source: memref<?x8x16xf32>,
 // LOAD-ND-LABEL:  @load_dynamic_source2(
 // LOAD-ND-SAME:   %[[SRC:.+]]: memref<?x8x16xf32>,
 // LOAD-ND-SAME:   %[[OFF0:.+]]: index, %[[OFF1:.+]]: index, %[[OFF2:.+]]: index
-// LOAD-ND:        %[[COLLAPSED:.+]] = memref.subview %[[SRC]][%[[OFF0]], 0, 0] [1, 8, 16] [1, 1, 1] : memref<?x8x16xf32> to memref<8x16xf32, strided<[16, 1], offset: ?>>
-// LOAD-ND:        %[[DESC:.*]] = xegpu.create_nd_tdesc %[[COLLAPSED]] : memref<8x16xf32, strided<[16, 1], offset: ?>> -> !xegpu.tensor_desc<8x16xf32, #xegpu.block_tdesc_attr<boundary_check = false>>
-// LOAD-ND:        %[[VEC:.+]] = xegpu.load_nd %[[DESC]][%{{.*}}, %{{.*}}] : !xegpu.tensor_desc<8x16xf32, #xegpu.block_tdesc_attr<boundary_check = false>> -> vector<8x16xf32>
-// LOAD-ND:        return %[[VEC]] : vector<8x16xf32>
+// LOAD-ND:        %[[GUARD:.+]] = arith.cmpi ult, %[[OFF0]], %{{.+}} : index
+// LOAD-ND:        %[[RES:.+]] = scf.if %[[GUARD]] -> (vector<8x16xf32>) {
+// LOAD-ND:          %[[COLLAPSED:.+]] = memref.subview %[[SRC]][%[[OFF0]], 0, 0] [1, 8, 16] [1, 1, 1] : memref<?x8x16xf32> to memref<8x16xf32, strided<[16, 1], offset: ?>>
+// LOAD-ND:          %[[DESC:.*]] = xegpu.create_nd_tdesc %[[COLLAPSED]] : memref<8x16xf32, strided<[16, 1], offset: ?>> -> !xegpu.tensor_desc<8x16xf32, #xegpu.block_tdesc_attr<boundary_check = false>>
+// LOAD-ND:          %[[VEC:.+]] = xegpu.load_nd %[[DESC]][%{{.*}}, %{{.*}}] : !xegpu.tensor_desc<8x16xf32, #xegpu.block_tdesc_attr<boundary_check = false>> -> vector<8x16xf32>
+// LOAD-ND:          scf.yield %[[VEC]]
+// LOAD-ND:        return %[[RES]] : vector<8x16xf32>
 
 // LOAD-GATHER-LABEL:  @load_dynamic_source2(
 // LOAD-GATHER-DAG:    %[[CST_0:.+]] = arith.constant dense<true> : vector<8x16xi1>
@@ -372,13 +380,15 @@ gpu.func @load_dynamic_source3(%source: memref<?x?x?x?x?xf32>,
 
 // LOAD-ND-LABEL:  @load_dynamic_source3(
 // LOAD-ND-SAME:   %[[SRC:.+]]: memref<?x?x?x?x?xf32>
-// LOAD-ND:        %[[SUBVIEW:.+]] = memref.subview %[[SRC]]
-// LOAD-ND-SAME:     to memref<?x?x?x?xf32, strided<[?, ?, ?, 1], offset: ?>>
-// LOAD-ND:        %[[DESC:.+]] = xegpu.create_nd_tdesc %[[SUBVIEW]]
-// LOAD-ND-SAME:     -> !xegpu.tensor_desc<2x4x8x16xf32, #xegpu.block_tdesc_attr<boundary_check = false>>
-// LOAD-ND:        %[[VEC:.+]] = xegpu.load_nd %[[DESC]]
-// LOAD-ND-SAME:     -> vector<2x4x8x16xf32>
-// LOAD-ND:        return %[[VEC]]
+// LOAD-ND:        %[[RES:.+]] = scf.if %{{.+}} -> (vector<2x4x8x16xf32>) {
+// LOAD-ND:          %[[SUBVIEW:.+]] = memref.subview %[[SRC]]
+// LOAD-ND-SAME:       to memref<2x4x?x?xf32, strided<[?, ?, ?, 1], offset: ?>>
+// LOAD-ND:          %[[DESC:.+]] = xegpu.create_nd_tdesc %[[SUBVIEW]]
+// LOAD-ND-SAME:       -> !xegpu.tensor_desc<2x4x8x16xf32, #xegpu.block_tdesc_attr<boundary_check = false>>
+// LOAD-ND:          %[[VEC:.+]] = xegpu.load_nd %[[DESC]][0, 0, %{{.+}}, %{{.+}}]
+// LOAD-ND-SAME:       -> vector<2x4x8x16xf32>
+// LOAD-ND:          scf.yield %[[VEC]]
+// LOAD-ND:        return %[[RES]]
 
 // LOAD-GATHER-LABEL:  @load_dynamic_source3(
 // LOAD-GATHER-SAME:   %[[SRC:.+]]: memref<?x?x?x?x?xf32>
@@ -1343,10 +1353,10 @@ gpu.func @load_masked_all_broadcast(%source: memref<32x?xf16>,
 }
 
 // -----
-// A high-D descriptor's surface stacks the planes, so the boundary check would
-// read rows of plane 1 here instead of padding: the mask is kept.
+// A one-plane read is taken over a slice of its plane, whose boundary check
+// stops at the plane's last row, so a mask past it is dropped.
 gpu.module @xevm_module {
-gpu.func @no_load_masked_high_dim_row_tail(%source: memref<2x12x16xf32>)
+gpu.func @load_masked_high_dim_row_tail_from_plane(%source: memref<2x12x16xf32>)
     -> vector<1x8x16xf32> {
   %c0 = arith.constant 0 : index
   %c8 = arith.constant 8 : index
@@ -1358,6 +1368,34 @@ gpu.func @no_load_masked_high_dim_row_tail(%source: memref<2x12x16xf32>)
       : memref<2x12x16xf32>, vector<1x8x16xf32>
   } : vector<1x8x16xi1> -> vector<1x8x16xf32>
   gpu.return %0 : vector<1x8x16xf32>
+}
+
+// CHECK-LABEL:  @load_masked_high_dim_row_tail_from_plane(
+// CHECK-SAME:   %[[SRC:.+]]: memref<2x12x16xf32>
+// LOAD-ND-NOT:  vector.mask
+// LOAD-ND:      %[[PLANE:.+]] = memref.subview %[[SRC]][0, 0, 0] [1, 12, 16] [1, 1, 1]
+// LOAD-ND:      %[[DESC:.+]] = xegpu.create_nd_tdesc %[[PLANE]]
+// LOAD-ND:      xegpu.load_nd %[[DESC]][0, 8, 0] {{.*}} -> vector<1x8x16xf32>
+// LOAD-GATHER:  vector.mask
+}
+
+// -----
+// A read of two planes takes the stacked surface, whose boundary check would
+// read rows of plane 1 instead of padding the rows past plane 0: the mask is
+// kept.
+gpu.module @xevm_module {
+gpu.func @no_load_masked_high_dim_row_tail(%source: memref<3x12x16xf32>)
+    -> vector<2x8x16xf32> {
+  %c0 = arith.constant 0 : index
+  %c8 = arith.constant 8 : index
+  %cst = arith.constant 0.0 : f32
+  %mask = vector.constant_mask [2, 4, 16] : vector<2x8x16xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%c0, %c8, %c0], %cst
+      {in_bounds = [true, true, true]}
+      : memref<3x12x16xf32>, vector<2x8x16xf32>
+  } : vector<2x8x16xi1> -> vector<2x8x16xf32>
+  gpu.return %0 : vector<2x8x16xf32>
 }
 
 // CHECK-LABEL:  @no_load_masked_high_dim_row_tail(
@@ -1427,9 +1465,10 @@ gpu.func @no_load_column_major_masked(%source: memref<?x?xf16, strided<[1, ?]>>,
 }
 
 // -----
-// A high-D read past a plane's rows takes the scattered path.
+// A high-D read past a plane's rows, with unit leading tile dims, is loaded from
+// a slice of its plane, whose boundary check stops at the plane's last row.
 gpu.module @xevm_module {
-gpu.func @no_load_nd_high_dim_row_tail(%source: memref<2x24x32xf16>)
+gpu.func @load_nd_high_dim_row_tail_from_plane(%source: memref<2x24x32xf16>)
     -> vector<1x16x32xf16> {
   %c0 = arith.constant 0 : index
   %c16 = arith.constant 16 : index
@@ -1440,15 +1479,19 @@ gpu.func @no_load_nd_high_dim_row_tail(%source: memref<2x24x32xf16>)
   gpu.return %0 : vector<1x16x32xf16>
 }
 
-// CHECK-LABEL:  @no_load_nd_high_dim_row_tail(
-// CHECK-NOT:    xegpu.load_nd
-// CHECK:        xegpu.load {{.*}} -> vector<1x16x32xf16>
+// CHECK-LABEL:  @load_nd_high_dim_row_tail_from_plane(
+// CHECK-SAME:   %[[SRC:.+]]: memref<2x24x32xf16>
+// LOAD-ND:      %[[PLANE:.+]] = memref.subview %[[SRC]][0, 0, 0] [1, 24, 32] [1, 1, 1]
+// LOAD-ND:      %[[DESC:.+]] = xegpu.create_nd_tdesc %[[PLANE]]
+// LOAD-ND-SAME:   -> !xegpu.tensor_desc<1x16x32xf16
+// LOAD-ND:      xegpu.load_nd %[[DESC]][0, 16, 0]{{.*}} -> vector<1x16x32xf16>
+// LOAD-GATHER:  xegpu.load {{.*}} -> vector<1x16x32xf16>
 }
 
 // -----
 // The same for a batched column-major read.
 gpu.module @xevm_module {
-gpu.func @no_load_nd_column_major_high_dim_tail(
+gpu.func @load_nd_column_major_high_dim_tail_from_plane(
     %source: memref<2x32x24xf16, strided<[768, 1, 32]>>)
     -> vector<1x32x16xf16> {
   %c0 = arith.constant 0 : index
@@ -1460,10 +1503,14 @@ gpu.func @no_load_nd_column_major_high_dim_tail(
   gpu.return %0 : vector<1x32x16xf16>
 }
 
-// CHECK-LABEL:  @no_load_nd_column_major_high_dim_tail(
-// CHECK:        memref.transpose
-// CHECK-NOT:    xegpu.load_nd
-// CHECK:        xegpu.load {{.*}} -> vector<1x32x16xf16>
+// CHECK-LABEL:  @load_nd_column_major_high_dim_tail_from_plane(
+// CHECK:        %[[VIEW:.+]] = memref.transpose
+// LOAD-ND:      %[[PLANE:.+]] = memref.subview %[[VIEW]][0, 0, 0] [1, 24, 32] [1, 1, 1]
+// LOAD-ND:      %[[DESC:.+]] = xegpu.create_nd_tdesc %[[PLANE]]
+// LOAD-ND-SAME:   -> !xegpu.tensor_desc<1x16x32xf16
+// LOAD-ND:      %[[VEC:.+]] = xegpu.load_nd %[[DESC]][0, 16, 0]{{.*}} -> vector<1x16x32xf16>
+// LOAD-ND:      vector.transpose %[[VEC]], [0, 2, 1] : vector<1x16x32xf16> to vector<1x32x16xf16>
+// LOAD-GATHER:  xegpu.load {{.*}} -> vector<1x32x16xf16>
 }
 
 // -----
@@ -1486,8 +1533,8 @@ gpu.func @load_nd_high_dim_column_tail(%source: memref<2x24x32xf16>)
 }
 
 // -----
-// A high-D read past a leading dim takes the scattered path: [0, 2, 0, 0] lands
-// on the stacked surface at the row where [1, 0, 0, 0] starts.
+// A high-D read at a leading position known to be past the end reads only
+// padding: on the stacked surface, [0, 2, 0, 0] is where [1, 0, 0, 0] starts.
 gpu.module @xevm_module {
 gpu.func @no_load_nd_high_dim_batch_tail(%source: memref<2x2x24x32xf16>)
     -> vector<1x1x16x32xf16> {
@@ -1501,13 +1548,16 @@ gpu.func @no_load_nd_high_dim_batch_tail(%source: memref<2x2x24x32xf16>)
 }
 
 // CHECK-LABEL:  @no_load_nd_high_dim_batch_tail(
-// CHECK-NOT:    xegpu.load_nd
-// CHECK:        xegpu.load {{.*}} -> vector<1x1x16x32xf16>
+// LOAD-ND:      %[[PAD:.+]] = arith.constant dense<0.000000e+00> : vector<1x1x16x32xf16>
+// LOAD-ND-NOT:  xegpu.load
+// LOAD-ND:      gpu.return %[[PAD]]
+// LOAD-GATHER:  xegpu.load {{.*}} -> vector<1x1x16x32xf16>
 }
 
 // -----
 // A start index may be negative, so the scattered mask also disables the lanes
-// before the start of the dim, with an unsigned compare.
+// before the start of the dim, with an unsigned compare. With block loads, the
+// read comes from a slice of its plane, whose boundary check covers it.
 gpu.module @xevm_module {
 gpu.func @load_gather_negative_start(%source: memref<2x24x32xf16>,
     %i: index) -> vector<1x16x32xf16> {
@@ -1521,14 +1571,17 @@ gpu.func @load_gather_negative_start(%source: memref<2x24x32xf16>,
 
 // CHECK-LABEL:  @load_gather_negative_start(
 // CHECK-SAME:   %[[SRC:.+]]: memref<2x24x32xf16>, %[[I:.+]]: index
-// CHECK-DAG:    %[[DIM:.+]] = arith.constant dense<24> : vector<16xindex>
-// CHECK:        %[[I_V:.+]] = vector.broadcast %[[I]] : index to vector<16xindex>
-// CHECK:        %[[IDX:.+]] = arith.addi %{{.+}}, %[[I_V]] : vector<16xindex>
-// CHECK:        %[[MASK:.+]] = arith.cmpi ult, %[[IDX]], %[[DIM]] : vector<16xindex>
-// CHECK:        %[[MASK_C:.+]] = vector.shape_cast %[[MASK]] : vector<16xi1> to vector<1x16x1xi1>
-// CHECK:        %[[MASK_B:.+]] = vector.broadcast %[[MASK_C]] : vector<1x16x1xi1> to vector<1x16x32xi1>
-// CHECK:        %[[VEC:.+]] = xegpu.load {{.*}}, %[[MASK_B]] : i64, vector<1x16x32xindex>, vector<1x16x32xi1> -> vector<1x16x32xf16>
-// CHECK:        arith.select %[[MASK_B]], %[[VEC]], %{{.+}} : vector<1x16x32xi1>, vector<1x16x32xf16>
+// LOAD-GATHER-DAG: %[[DIM:.+]] = arith.constant dense<24> : vector<16xindex>
+// LOAD-GATHER:  %[[I_V:.+]] = vector.broadcast %[[I]] : index to vector<16xindex>
+// LOAD-GATHER:  %[[IDX:.+]] = arith.addi %{{.+}}, %[[I_V]] : vector<16xindex>
+// LOAD-GATHER:  %[[MASK:.+]] = arith.cmpi ult, %[[IDX]], %[[DIM]] : vector<16xindex>
+// LOAD-GATHER:  %[[MASK_C:.+]] = vector.shape_cast %[[MASK]] : vector<16xi1> to vector<1x16x1xi1>
+// LOAD-GATHER:  %[[MASK_B:.+]] = vector.broadcast %[[MASK_C]] : vector<1x16x1xi1> to vector<1x16x32xi1>
+// LOAD-GATHER:  %[[VEC:.+]] = xegpu.load {{.*}}, %[[MASK_B]] : i64, vector<1x16x32xindex>, vector<1x16x32xi1> -> vector<1x16x32xf16>
+// LOAD-GATHER:  arith.select %[[MASK_B]], %[[VEC]], %{{.+}} : vector<1x16x32xi1>, vector<1x16x32xf16>
+// LOAD-ND:      %[[PLANE:.+]] = memref.subview %[[SRC]][0, 0, 0] [1, 24, 32]
+// LOAD-ND:      %[[DESC:.+]] = xegpu.create_nd_tdesc %[[PLANE]]
+// LOAD-ND:      xegpu.load_nd %[[DESC]][0, %[[I]], 0]{{.*}} -> vector<1x16x32xf16>
 }
 
 // -----

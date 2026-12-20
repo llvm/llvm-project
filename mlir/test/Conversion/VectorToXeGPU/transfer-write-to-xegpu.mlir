@@ -624,11 +624,10 @@ gpu.func @no_store_masked_addrspace3(%vec: vector<8x16xf32>,
 }
 
 // -----
-// A high-D descriptor's surface stacks the planes, so the boundary check would
-// not stop this store at the bottom of plane 0: the mask, which disables rows
-// past it, is kept.
+// A one-plane write is taken over a slice of its plane, whose boundary check
+// stops at the plane's last row, so a mask past it is dropped.
 gpu.module @xevm_module {
-gpu.func @no_store_masked_high_dim_row_tail(%vec: vector<1x8x16xf32>,
+gpu.func @store_masked_high_dim_row_tail_from_plane(%vec: vector<1x8x16xf32>,
     %dst: memref<2x12x16xf32>) {
   %c0 = arith.constant 0 : index
   %c8 = arith.constant 8 : index
@@ -638,6 +637,32 @@ gpu.func @no_store_masked_high_dim_row_tail(%vec: vector<1x8x16xf32>,
       {in_bounds = [true, true, true]}
       : vector<1x8x16xf32>, memref<2x12x16xf32>
   } : vector<1x8x16xi1>
+  gpu.return
+}
+
+// CHECK-LABEL:   @store_masked_high_dim_row_tail_from_plane(
+// CHECK-SAME:    %[[VEC:.+]]: vector<1x8x16xf32>, %[[DST:.+]]: memref<2x12x16xf32>
+// STORE-ND-NOT:  vector.mask
+// STORE-ND:      %[[PLANE:.+]] = memref.subview %[[DST]][0, 0, 0] [1, 12, 16] [1, 1, 1]
+// STORE-ND:      %[[DESC:.+]] = xegpu.create_nd_tdesc %[[PLANE]]
+// STORE-ND:      xegpu.store_nd %[[VEC]], %[[DESC]][0, 8, 0]
+// STORE-SCATTER: vector.mask
+}
+
+// -----
+// A write of two planes takes the stacked surface, whose boundary check would
+// not stop it at the bottom of plane 0: the mask is kept.
+gpu.module @xevm_module {
+gpu.func @no_store_masked_high_dim_row_tail(%vec: vector<2x8x16xf32>,
+    %dst: memref<3x12x16xf32>) {
+  %c0 = arith.constant 0 : index
+  %c8 = arith.constant 8 : index
+  %mask = vector.constant_mask [2, 4, 16] : vector<2x8x16xi1>
+  vector.mask %mask {
+    vector.transfer_write %vec, %dst[%c0, %c8, %c0]
+      {in_bounds = [true, true, true]}
+      : vector<2x8x16xf32>, memref<3x12x16xf32>
+  } : vector<2x8x16xi1>
   gpu.return
 }
 
@@ -671,11 +696,9 @@ gpu.func @store_masked_high_dim_column_tail(%vec: vector<1x8x16xf32>,
 }
 
 // -----
-// A high-D descriptor's surface stacks the planes, so the block boundary check
-// would not stop this write at the bottom of plane 0: it takes the scattered
-// path, which masks the rows past it.
+// A one-plane write past its plane's rows is taken over a slice of that plane.
 gpu.module @xevm_module {
-gpu.func @no_store_nd_high_dim_row_tail(%vec: vector<1x16x32xf16>,
+gpu.func @store_nd_high_dim_row_tail_from_plane(%vec: vector<1x16x32xf16>,
     %dst: memref<2x24x32xf16>) {
   %c0 = arith.constant 0 : index
   %c16 = arith.constant 16 : index
@@ -685,9 +708,32 @@ gpu.func @no_store_nd_high_dim_row_tail(%vec: vector<1x16x32xf16>,
   gpu.return
 }
 
+// CHECK-LABEL:   @store_nd_high_dim_row_tail_from_plane(
+// CHECK-SAME:    %[[VEC:.+]]: vector<1x16x32xf16>, %[[DST:.+]]: memref<2x24x32xf16>
+// STORE-ND:      %[[PLANE:.+]] = memref.subview %[[DST]][0, 0, 0] [1, 24, 32] [1, 1, 1]
+// STORE-ND:      %[[DESC:.+]] = xegpu.create_nd_tdesc %[[PLANE]]
+// STORE-ND:      xegpu.store_nd %[[VEC]], %[[DESC]][0, 16, 0]
+// STORE-SCATTER: xegpu.store {{.*}} : vector<1x16x32xf16>
+}
+
+// -----
+// A write of two planes takes the stacked surface, whose block boundary check
+// would not stop it at the bottom of plane 0: it takes the scattered path,
+// which masks the rows past it.
+gpu.module @xevm_module {
+gpu.func @no_store_nd_high_dim_row_tail(%vec: vector<2x16x32xf16>,
+    %dst: memref<3x24x32xf16>) {
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  vector.transfer_write %vec, %dst[%c0, %c16, %c0]
+    {in_bounds = [true, false, true]}
+    : vector<2x16x32xf16>, memref<3x24x32xf16>
+  gpu.return
+}
+
 // CHECK-LABEL:  @no_store_nd_high_dim_row_tail(
 // CHECK-NOT:    xegpu.store_nd
-// CHECK:        xegpu.store {{.*}} : vector<1x16x32xf16>, i64, vector<1x16x32xindex>, vector<1x16x32xi1>
+// CHECK:        xegpu.store {{.*}} : vector<2x16x32xf16>, i64, vector<2x16x32xindex>, vector<2x16x32xi1>
 }
 
 // -----

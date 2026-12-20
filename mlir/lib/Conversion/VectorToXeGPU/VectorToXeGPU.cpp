@@ -15,6 +15,7 @@
 
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
+#include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/Dialect/UB/IR/UBOps.h"
 #include "mlir/Dialect/Utils/StaticValueUtils.h"
 #include "mlir/Dialect/Utils/StructuredOpsUtils.h"
@@ -232,17 +233,26 @@ static FailureOr<SmallVector<OpFoldResult>> getMaskDimSizes(Value mask) {
   return failure();
 }
 
-// Returns true if the boundary check of an nd block access of `xferOp` covers
-// memref dim `memrefDim`: any dim of a 2D descriptor, but only the innermost of
-// a higher-rank one, whose surface stacks all the planes.
-static bool isDimCoveredByBlockBoundaryCheck(VectorTransferOpInterface xferOp,
-                                             unsigned memrefDim) {
+// Returns true if lowering `xferOp` to xegpu.load_nd/store_nd stays correct
+// when it runs out of bounds along memref dim `memrefDim`: the elements past
+// the bound read as zero, or are not written. E.g. for a vector.transfer_read
+// of a memref<?x?x?x?xf16>:
+//   vector<16x32xf16>: true for every dim
+//   vector<1x2x16x32xf16>: true only for the innermost dim
+//   vector<1x1x16x32xf16>: true for every dim
+static bool isOutOfBoundsDimHandledByNdAccess(VectorTransferOpInterface xferOp,
+                                              unsigned memrefDim) {
+  VectorType vecTy = xferOp.getVectorType();
   int64_t memRank = xferOp.getShapedType().getRank();
-  int64_t vecRank = xferOp.getVectorType().getRank();
-  return std::min(memRank, vecRank) <= 2 || memrefDim == memRank - 1;
+  if (std::min(memRank, vecTy.getRank()) <= 2 || memrefDim == memRank - 1)
+    return true;
+  // A high-D access of one plane, its leading vector dims all 1, is taken over
+  // a slice of that plane, with its leading positions guarded.
+  return llvm::all_of(vecTy.getShape().drop_back(2),
+                      [](int64_t size) { return size == 1; });
 }
 
-// Returns true if the boundary check of an nd block access already masks
+// Returns true if lowering `xferOp` to xegpu.load_nd/store_nd already masks
 // everything the mask of `xferMask` does, so the mask can be dropped.
 //
 // Both mask a box. For an 8x16 tile at [%i, %j] of a dynamic 2D memref:
@@ -260,12 +270,12 @@ static bool isDimCoveredByBlockBoundaryCheck(VectorTransferOpInterface xferOp,
 // the mask keeps the first %rows rows and %cols columns, and the boundary check
 // keeps the first `%m0 - %i` rows and `%m1 - %j` columns. Along each dim, the
 // mask must keep the whole dim, or at least its in-bounds part (proven by
-// ValueBounds) along a dim the boundary check covers (see
-// isDimCoveredByBlockBoundaryCheck). Elements the mask keeps past the bounds
+// ValueBounds) along a dim the nd access handles (see
+// isOutOfBoundsDimHandledByNdAccess). Elements the mask keeps past the bounds
 // need no check: the transfer guarantees there are none, or, while `in_bounds`
 // exists, pads them.
-static bool isMaskImpliedByBlockBoundaryCheck(VectorTransferOpInterface xferOp,
-                                              TransferMask &xferMask) {
+static bool isMaskImpliedByNdAccess(VectorTransferOpInterface xferOp,
+                                    TransferMask &xferMask) {
   Value mask = xferMask.mask;
   FailureOr<SmallVector<OpFoldResult>> enabledSizes = getMaskDimSizes(mask);
   if (failed(enabledSizes))
@@ -283,7 +293,7 @@ static bool isMaskImpliedByBlockBoundaryCheck(VectorTransferOpInterface xferOp,
     std::optional<int64_t> constNumEnabled = getConstantIntValue(numEnabled);
     if (constNumEnabled && *constNumEnabled >= dimSize)
       continue;
-    if (!isDimCoveredByBlockBoundaryCheck(xferOp, memrefDim))
+    if (!isOutOfBoundsDimHandledByNdAccess(xferOp, memrefDim))
       return false;
     VBCS::Variable numInBounds(
         diffMap, {VBCS::Variable(xferOp.getBase(), memrefDim),
@@ -294,16 +304,16 @@ static bool isMaskImpliedByBlockBoundaryCheck(VectorTransferOpInterface xferOp,
   return true;
 }
 
-// Succeeds if the boundary check of an nd block access can stand in for the
-// mask of `xferMask`: the boundary check masks the same elements (see
-// isMaskImpliedByBlockBoundaryCheck), and they get the same value. A masked
+// Succeeds if lowering `xferOp` to xegpu.load_nd/store_nd can stand in for the
+// mask of `xferMask`: it masks the same elements (see isMaskImpliedByNdAccess),
+// and they get the same value. A masked
 // read's masked elements take the passthru of the `vector.mask` op, or the
 // read's padding without one, while an nd load fills them with zero, so that
 // value must be zero or poison.
 static LogicalResult
-isMaskReplaceableByBlockBoundaryCheck(PatternRewriter &rewriter,
-                                      VectorTransferOpInterface xferOp,
-                                      TransferMask &xferMask) {
+isMaskReplaceableByNdAccess(PatternRewriter &rewriter,
+                            VectorTransferOpInterface xferOp,
+                            TransferMask &xferMask) {
   if (auto readOp = dyn_cast<vector::TransferReadOp>(xferOp.getOperation())) {
     Value fill = xferMask.maskingOp.hasPassthru()
                      ? xferMask.maskingOp.getPassthru()
@@ -312,16 +322,16 @@ isMaskReplaceableByBlockBoundaryCheck(PatternRewriter &rewriter,
       return rewriter.notifyMatchFailure(
           xferOp, "Masked read needs a zero or poison fill value");
   }
-  if (!isMaskImpliedByBlockBoundaryCheck(xferOp, xferMask))
-    return rewriter.notifyMatchFailure(
-        xferOp, "The boundary check does not imply the mask");
+  if (!isMaskImpliedByNdAccess(xferOp, xferMask))
+    return rewriter.notifyMatchFailure(xferOp,
+                                       "The nd access does not imply the mask");
   return success();
 }
 
 // Returns the passthru of `xferMask` rebuilt at `type`, for a rewrite that
 // moves the mask to a read of another type, or null if there is none. The
 // caller has checked it is zero or poison (see
-// isMaskReplaceableByBlockBoundaryCheck), so it is a splat of that.
+// isMaskReplaceableByNdAccess), so it is a splat of that.
 static Value getPassthruOfType(PatternRewriter &rewriter, Location loc,
                                TransferMask &xferMask, VectorType type) {
   if (!xferMask.maskingOp || !xferMask.maskingOp.hasPassthru())
@@ -715,6 +725,178 @@ convertMemrefAndOffsetsToTargetRank(PatternRewriter &rewriter, Location loc,
   return {subviewOp.getResult(), newOffsets};
 }
 
+// Returns the condition under which the leading positions of `xferOp` exist,
+// or null if they always do. For a read of a memref<?x?x?x?xf16> at
+// [%b, %h, %i, %j]:
+//
+//   %in0 = arith.cmpi ult, %b, %dim0 : index
+//   %in1 = arith.cmpi ult, %h, %dim1 : index
+//   %in = arith.andi %in0, %in1 : i1
+//
+// A dim is skipped at offset 0, at a constant offset inside a static size, or
+// if a vector dim reads it in bounds and the mask keeps it whole. A dim no
+// vector dim reads is checked only if dynamic, for ragged distributions. A
+// constant offset past a static size folds the condition to false.
+static Value computeLeadingDimsInRangeGuard(PatternRewriter &rewriter,
+                                            Location loc,
+                                            VectorTransferOpInterface xferOp,
+                                            TransferMask &xferMask,
+                                            ArrayRef<OpFoldResult> offsets) {
+  Value memref = xferOp.getBase();
+  auto memrefType = cast<MemRefType>(memref.getType());
+  int64_t rank = memrefType.getRank();
+  AffineMap map = xferOp.getPermutationMap();
+  // Returns true if the mask keeps the whole of memref dim `d`. The caller has
+  // checked the mask can be read (see isMaskReplaceableByNdAccess).
+  auto isKeptWhole = [&](int64_t d) {
+    if (!xferMask.mask)
+      return true;
+    auto it = llvm::find(xferMask.memrefDimOfMaskDim, d);
+    if (it == xferMask.memrefDimOfMaskDim.end())
+      return true;
+    int64_t k = std::distance(xferMask.memrefDimOfMaskDim.begin(), it);
+    std::optional<int64_t> kept =
+        getConstantIntValue((*getMaskDimSizes(xferMask.mask))[k]);
+    return kept &&
+           *kept >= cast<VectorType>(xferMask.mask.getType()).getDimSize(k);
+  };
+
+  Value guard;
+  for (int64_t d = 0; d + 2 < rank; ++d) {
+    std::optional<int64_t> offset = getConstantIntValue(offsets[d]);
+    if (offset == 0)
+      continue;
+    if (offset && !memrefType.isDynamicDim(d) && *offset >= 0 &&
+        *offset < memrefType.getDimSize(d))
+      continue;
+    std::optional<unsigned> vecDim =
+        map.getResultPosition(getAffineDimExpr(d, map.getContext()));
+    if (vecDim ? xferOp.isDimInBounds(*vecDim) && isKeptWhole(d)
+               : !memrefType.isDynamicDim(d))
+      continue;
+    Value bound = getMemrefDimSize(xferOp, d, rewriter);
+    Value offsetVal =
+        getValueOrCreateConstantIndexOp(rewriter, loc, offsets[d]);
+    Value inRange = rewriter.createOrFold<arith::CmpIOp>(
+        loc, arith::CmpIPredicate::ult, offsetVal, bound);
+    guard = guard ? rewriter.createOrFold<arith::AndIOp>(loc, guard, inRange)
+                  : inRange;
+  }
+  return guard;
+}
+
+// Returns the slice of `memref` one access of `accessShape` touches, and the
+// offsets the access takes into it, e.g. for a vector<1x1x16x32xf16> access of
+// a memref<?x?x?x?xf16> at [%b, %h, %i, %j]:
+//
+//   %s = memref.subview %src[%b, %h, 0, 0] [1, 1, %d2, %d3] [1, 1, 1, 1]
+//   offsets: [0, 0, %i, %j]
+//
+// A vector<16x32xf16> access gets the same slice rank-reduced to
+// memref<?x?xf16>, with offsets [%i, %j]. The slice moves the base address to
+// the leading offsets, so it is only taken under the guard
+// computeLeadingDimsInRangeGuard builds.
+static std::pair<Value, SmallVector<OpFoldResult>>
+sliceMemrefToAccessRegion(PatternRewriter &rewriter, Location loc, Value memref,
+                          ArrayRef<OpFoldResult> offsets,
+                          ArrayRef<int64_t> accessShape) {
+  auto memrefType = cast<MemRefType>(memref.getType());
+  int64_t rank = memrefType.getRank();
+  int64_t targetRank = accessShape.size();
+  int64_t numCollapsedDims = rank - targetRank;
+  assert(rank > 2 && targetRank >= 2 && numCollapsedDims >= 0 &&
+         "Expects a high-dimensional source and an at least 2D access");
+
+  ArrayRef<int64_t> sourceShape = memrefType.getShape();
+  auto meta = memref::ExtractStridedMetadataOp::create(rewriter, loc, memref);
+  SmallVector<OpFoldResult> subviewOffsets;
+  SmallVector<OpFoldResult> subviewSizes;
+  SmallVector<OpFoldResult> subviewStrides(rank, rewriter.getI64IntegerAttr(1));
+  SmallVector<int64_t> resultShape;
+  for (int64_t d = 0; d < rank; ++d) {
+    // The innermost two dimensions are the surface: they keep their offsets on
+    // the access and stay at full extent. The leading ones are resolved here.
+    bool isSurfaceDim = d >= rank - 2;
+    subviewOffsets.push_back(isSurfaceDim ? rewriter.getI64IntegerAttr(0)
+                                          : offsets[d]);
+    if (d < numCollapsedDims) {
+      // Collapsed away by the rank reduction below, so a single position.
+      subviewSizes.push_back(rewriter.getI64IntegerAttr(1));
+      continue;
+    }
+    if (!isSurfaceDim) {
+      subviewSizes.push_back(
+          rewriter.getI64IntegerAttr(accessShape[d - numCollapsedDims]));
+      resultShape.push_back(accessShape[d - numCollapsedDims]);
+      continue;
+    }
+    if (ShapedType::isDynamic(sourceShape[d])) {
+      subviewSizes.push_back(meta.getSizes()[d]);
+      resultShape.push_back(ShapedType::kDynamic);
+    } else {
+      subviewSizes.push_back(rewriter.getI64IntegerAttr(sourceShape[d]));
+      resultShape.push_back(sourceShape[d]);
+    }
+  }
+
+  auto resultType = memref::SubViewOp::inferRankReducedResultType(
+      resultShape, memrefType, subviewOffsets, subviewSizes, subviewStrides);
+  auto subviewOp =
+      memref::SubViewOp::create(rewriter, loc, resultType, memref,
+                                subviewOffsets, subviewSizes, subviewStrides);
+
+  // The slice starts at the leading offsets, so only the innermost two are
+  // still to be applied by the access itself.
+  SmallVector<OpFoldResult> newOffsets(targetRank, rewriter.getIndexAttr(0));
+  newOffsets[targetRank - 2] = offsets[rank - 2];
+  newOffsets[targetRank - 1] = offsets[rank - 1];
+  return {subviewOp.getResult(), newOffsets};
+}
+
+// Emits the accesses `emitAccesses` builds over a slice of the plane of
+// `memref` the access at `offsets` takes (see sliceMemrefToAccessRegion), and
+// returns their results. A read of a memref<?x?x?x?xf16> at [%b, %h, %i, %j]
+// with `guard`:
+//
+//   %r = scf.if %guard -> (vector<1x1x16x32xf16>) {
+//     %s = memref.subview %src[%b, %h, 0, 0] [1, 1, %d2, %d3] [1, 1, 1, 1]
+//     <emitAccesses(%s, [0, 0, %i, %j])>
+//   } else {
+//     scf.yield <emitFill()>
+//   }
+//
+// With no `resultTypes`, as for a write, there is no else branch. A constant
+// false `guard` takes only the fill.
+static SmallVector<Value> emitGuardedPlaneAccess(
+    PatternRewriter &rewriter, Location loc, Value guard, Value memref,
+    ArrayRef<OpFoldResult> offsets, ArrayRef<int64_t> accessShape,
+    TypeRange resultTypes,
+    function_ref<SmallVector<Value>(Value, ArrayRef<OpFoldResult>)>
+        emitAccesses,
+    function_ref<SmallVector<Value>()> emitFill) {
+  if (matchPattern(guard, m_Zero()))
+    return resultTypes.empty() ? SmallVector<Value>() : emitFill();
+
+  // Without results, the builder adds the then block's scf.yield.
+  auto ifOp = resultTypes.empty()
+                  ? scf::IfOp::create(rewriter, loc, guard,
+                                      /*withElseRegion=*/false)
+                  : scf::IfOp::create(rewriter, loc, resultTypes, guard,
+                                      /*addThenBlock=*/true,
+                                      /*addElseBlock=*/true);
+  OpBuilder::InsertionGuard insertGuard(rewriter);
+  rewriter.setInsertionPointToStart(ifOp.thenBlock());
+  auto [src, indices] =
+      sliceMemrefToAccessRegion(rewriter, loc, memref, offsets, accessShape);
+  SmallVector<Value> results = emitAccesses(src, indices);
+  if (resultTypes.empty())
+    return {};
+  scf::YieldOp::create(rewriter, loc, results);
+  rewriter.setInsertionPointToStart(ifOp.elseBlock());
+  scf::YieldOp::create(rewriter, loc, emitFill());
+  return llvm::to_vector_of<Value>(ifOp.getResults());
+}
+
 template <
     typename OpType,
     typename = std::enable_if_t<llvm::is_one_of<
@@ -861,7 +1043,7 @@ static LogicalResult lowerToUnitDimRead(vector::TransferReadOp readOp,
     return rewriter.notifyMatchFailure(
         readOp, "1D transfer does not run along the innermost dimension");
 
-  // The caller has checked the mask with isMaskReplaceableByBlockBoundaryCheck,
+  // The caller has checked the mask with isMaskReplaceableByNdAccess,
   // which recognizes only masks getMaskDimSizes can read.
   Value mask = xferMask.mask;
   FailureOr<SmallVector<OpFoldResult>> enabledSizes;
@@ -1045,8 +1227,8 @@ struct LegalizeBroadcastTransferRead
       return failure();
     // Masked reads end up as nd block loads, so only take a mask they can drop.
     TransferMask xferMask = getTransferMask(readOp);
-    if (xferMask.maskingOp && failed(isMaskReplaceableByBlockBoundaryCheck(
-                                  rewriter, readOp, xferMask)))
+    if (xferMask.maskingOp &&
+        failed(isMaskReplaceableByNdAccess(rewriter, readOp, xferMask)))
       return failure();
     return lowerBroadcastRead(readOp, xferMask, rewriter);
   }
@@ -1073,7 +1255,7 @@ struct LegalizeBroadcastTransferRead
 //   %m = vector.create_mask %c256, %r : vector<256x32xi1>
 //
 // It is rebuilt as a create_mask rather than transposed, so that
-// isMaskReplaceableByBlockBoundaryCheck can still read it. A passthru keeps its
+// isMaskReplaceableByNdAccess can still read it. A passthru keeps its
 // type and stays as is.
 struct LegalizeColumnMajorTransferRead
     : public OpRewritePattern<vector::TransferReadOp> {
@@ -1157,10 +1339,10 @@ struct LegalizeColumnMajorTransferRead
 // Returns true if the target's 2D block load can fetch the `tileShape` tile of
 // a non-SLM transfer_read:
 //  - the element type is a scalar int or float;
-//  - every dim the read may go out of bounds along is covered by the block
-//    boundary check, and its padding matches load_nd's zero fill;
-//  - the block boundary check can stand in for a mask (see
-//    isMaskReplaceableByBlockBoundaryCheck);
+//  - every dim the read may go out of bounds along is handled by the nd access
+//    (see isOutOfBoundsDimHandledByNdAccess), and its padding matches
+//    load_nd's zero fill;
+//  - the nd access can stand in for a mask (see isMaskReplaceableByNdAccess);
 //  - the block load can access the tile shape.
 static bool is2DBlockLoadable(PatternRewriter &rewriter,
                               vector::TransferReadOp readOp,
@@ -1175,11 +1357,11 @@ static bool is2DBlockLoadable(PatternRewriter &rewriter,
   AffineMap map = readOp.getPermutationMap();
   for (unsigned v : llvm::seq<unsigned>(readOp.getVectorType().getRank()))
     if (!readOp.isDimInBounds(v) &&
-        !isDimCoveredByBlockBoundaryCheck(
+        !isOutOfBoundsDimHandledByNdAccess(
             readOp, cast<AffineDimExpr>(map.getResult(v)).getPosition()))
       return false;
   if (xferMask.maskingOp &&
-      failed(isMaskReplaceableByBlockBoundaryCheck(rewriter, readOp, xferMask)))
+      failed(isMaskReplaceableByNdAccess(rewriter, readOp, xferMask)))
     return false;
   const xegpu::uArch::uArch *uArch =
       xegpu::uArch::getUArch(xegpu::getChipStr(readOp).value_or(""));
@@ -1191,10 +1373,9 @@ static bool is2DBlockLoadable(PatternRewriter &rewriter,
 // Returns true if the target's 2D block store can write the tile of a non-SLM
 // transfer_write:
 //  - the element type is a scalar int or float;
-//  - every dim the write may go out of bounds along is covered by the block
-//    boundary check;
-//  - the block boundary check can stand in for a mask (see
-//    isMaskReplaceableByBlockBoundaryCheck);
+//  - every dim the write may go out of bounds along is handled by the nd
+//    access (see isOutOfBoundsDimHandledByNdAccess);
+//  - the nd access can stand in for a mask (see isMaskReplaceableByNdAccess);
 //  - the block store can access the tile shape.
 static bool is2DBlockStorable(PatternRewriter &rewriter,
                               vector::TransferWriteOp writeOp,
@@ -1205,11 +1386,11 @@ static bool is2DBlockStorable(PatternRewriter &rewriter,
   AffineMap map = writeOp.getPermutationMap();
   for (unsigned v : llvm::seq<unsigned>(vecTy.getRank()))
     if (!writeOp.isDimInBounds(v) &&
-        !isDimCoveredByBlockBoundaryCheck(
+        !isOutOfBoundsDimHandledByNdAccess(
             writeOp, cast<AffineDimExpr>(map.getResult(v)).getPosition()))
       return false;
-  if (xferMask.maskingOp && failed(isMaskReplaceableByBlockBoundaryCheck(
-                                rewriter, writeOp, xferMask)))
+  if (xferMask.maskingOp &&
+      failed(isMaskReplaceableByNdAccess(rewriter, writeOp, xferMask)))
     return false;
   const xegpu::uArch::uArch *uArch =
       xegpu::uArch::getUArch(xegpu::getChipStr(writeOp).value_or(""));
@@ -1315,8 +1496,7 @@ struct TransferReadLowering : public OpRewritePattern<vector::TransferReadOp> {
         is2DBlockLoadable(rewriter, readOp, xferMask, descShape,
                           /*hasTranspose=*/needsTransposedBlockLoad);
 
-    // The block boundary check takes the place of the mask; no other path
-    // takes one.
+    // The nd access takes the place of the mask; no other path takes one.
     if (isMasked && !canLowerToLoadNd)
       return rewriter.notifyMatchFailure(
           readOp, "Masked read can only be lowered to an nd block load");
@@ -1370,31 +1550,74 @@ struct TransferReadLowering : public OpRewritePattern<vector::TransferReadOp> {
       auto descType = xegpu::TensorDescType::get(
           descShape, elementType, /*array_length=*/1,
           /*boundary_check=*/needsBoundaryCheck, xegpu::MemorySpace::Global);
-      auto [src, indices] = convertMemrefAndOffsetsToTargetRank(
-          rewriter, loc, readOp.getBase(),
-          getAsOpFoldResult(readOp.getIndices()), loadedVecTy.getRank());
-      // By default, no specific caching policy is assigned.
-      xegpu::CachePolicyAttr hint = nullptr;
-      xegpu::CreateNdDescOp ndDesc = xegpu::CreateNdDescOp::create(
-          rewriter, loc, descType, dyn_cast<TypedValue<MemRefType>>(src));
 
-      Operation *loadedOp =
-          xegpu::LoadNdOp::create(rewriter, loc, loadedVecTy, ndDesc, indices,
-                                  /*packed=*/nullptr, /*transpose=*/nullptr,
-                                  /*l1_hint=*/hint,
-                                  /*l2_hint=*/hint, /*l3_hint=*/hint,
-                                  /*layout=*/nullptr);
-      if (isTransposeLoad) {
-        // Undo the innermost-two-dims swap with a trailing vector.transpose:
-        // keep the leading dimensions in place and interchange only the last
-        // two.
-        int64_t rank = loadedVecTy.getRank();
-        SmallVector<int64_t> perm(llvm::to_vector(llvm::seq<int64_t>(0, rank)));
-        std::swap(perm[rank - 1], perm[rank - 2]);
-        loadedOp = vector::TransposeOp::create(rewriter, loc,
-                                               loadedOp->getResult(0), perm);
+      // Emits the descriptor and the block load over a source already narrowed
+      // to the region this access touches, and returns the loaded tile in the
+      // transfer's own vector type.
+      auto emitLoad = [&](Value src, ArrayRef<OpFoldResult> indices) -> Value {
+        // By default, no specific caching policy is assigned.
+        xegpu::CachePolicyAttr hint = nullptr;
+        xegpu::CreateNdDescOp ndDesc = xegpu::CreateNdDescOp::create(
+            rewriter, loc, descType, dyn_cast<TypedValue<MemRefType>>(src));
+
+        Value loaded =
+            xegpu::LoadNdOp::create(rewriter, loc, loadedVecTy, ndDesc, indices,
+                                    /*packed=*/nullptr, /*transpose=*/nullptr,
+                                    /*l1_hint=*/hint,
+                                    /*l2_hint=*/hint, /*l3_hint=*/hint,
+                                    /*layout=*/nullptr);
+        if (isTransposeLoad) {
+          // Undo the innermost-two-dims swap with a trailing vector.transpose:
+          // keep the leading dimensions in place and interchange only the last
+          // two.
+          int64_t rank = loadedVecTy.getRank();
+          SmallVector<int64_t> perm(
+              llvm::to_vector(llvm::seq<int64_t>(0, rank)));
+          std::swap(perm[rank - 1], perm[rank - 2]);
+          loaded = vector::TransposeOp::create(rewriter, loc, loaded, perm);
+        }
+        return loaded;
+      };
+      SmallVector<OpFoldResult> offsets =
+          getAsOpFoldResult(readOp.getIndices());
+      // A leading position that may not exist in the source needs a guard: the
+      // slice the access is taken over starts there, so the base address it
+      // computes would be unmapped.
+      Value guard = computeLeadingDimsInRangeGuard(rewriter, loc, readOp,
+                                                   xferMask, offsets);
+      if (!guard) {
+        // A read of one plane of a high-D source that may leave elements out
+        // is taken over a slice of that plane (see
+        // isOutOfBoundsDimHandledByNdAccess).
+        bool takesSlice = needsBoundaryCheck && readMemTy.getRank() > 2 &&
+                          llvm::all_of(ArrayRef(descShape).drop_back(2),
+                                       [](int64_t size) { return size == 1; });
+        auto [src, indices] =
+            takesSlice
+                ? sliceMemrefToAccessRegion(rewriter, loc, readOp.getBase(),
+                                            offsets, descShape)
+                : convertMemrefAndOffsetsToTargetRank(rewriter, loc,
+                                                      readOp.getBase(), offsets,
+                                                      loadedVecTy.getRank());
+        rewriter.replaceOp(opToReplace, emitLoad(src, indices));
+        return success();
       }
-      rewriter.replaceOp(opToReplace, loadedOp);
+      // An element the read leaves out takes the passthru of a vector.mask,
+      // or the read's padding.
+      auto emitFill = [&]() -> SmallVector<Value> {
+        if (isMasked && xferMask.maskingOp.hasPassthru())
+          return {xferMask.maskingOp.getPassthru()};
+        return {vector::BroadcastOp::create(
+            rewriter, loc, readOp.getVectorType(), readOp.getPadding())};
+      };
+      SmallVector<Value> results = emitGuardedPlaneAccess(
+          rewriter, loc, guard, readOp.getBase(), offsets, descShape,
+          readOp.getVectorType(),
+          [&](Value src, ArrayRef<OpFoldResult> indices) {
+            return SmallVector<Value>{emitLoad(src, indices)};
+          },
+          emitFill);
+      rewriter.replaceOp(opToReplace, results);
       return success();
     }
 
@@ -1435,8 +1658,7 @@ struct TransferWriteLowering
                              map.isMinorIdentity() &&
                              is2DBlockStorable(rewriter, writeOp, xferMask);
 
-    // The block boundary check takes the place of the mask; no other path
-    // takes one.
+    // The nd access takes the place of the mask; no other path takes one.
     if (isMasked && !canLowerToStoreNd)
       return rewriter.notifyMatchFailure(
           writeOp, "Masked write can only be lowered to an nd block store");
@@ -1481,26 +1703,60 @@ struct TransferWriteLowering
     }
 
     if (canLowerToStoreNd) {
-      auto [src, indices] = convertMemrefAndOffsetsToTargetRank(
-          rewriter, loc, writeOp.getBase(),
-          getAsOpFoldResult(writeOp.getIndices()), vecTy.getRank());
-
       auto descType = xegpu::TensorDescType::get(
           vecTy.getShape(), vecTy.getElementType(),
           /*array_length=*/1,
           /*boundary_check=*/writeOp.hasOutOfBoundsDim() || isMasked,
           xegpu::MemorySpace::Global);
-      // By default, no specific caching policy is assigned.
-      xegpu::CachePolicyAttr hint = nullptr;
-      xegpu::CreateNdDescOp ndDesc = xegpu::CreateNdDescOp::create(
-          rewriter, loc, descType, dyn_cast<TypedValue<MemRefType>>(src));
 
-      auto storeOp = xegpu::StoreNdOp::create(
-          rewriter, loc, writeOp.getVector(), ndDesc, indices,
-          /*l1_hint=*/hint,
-          /*l2_hint=*/hint, /*l3_hint=*/hint,
-          /*layout=*/nullptr);
-      rewriter.replaceOp(opToReplace, storeOp);
+      // Emits the descriptor and the block store over a source already narrowed
+      // to the region this access touches.
+      auto emitStore = [&](Value src, ArrayRef<OpFoldResult> indices) {
+        // By default, no specific caching policy is assigned.
+        xegpu::CachePolicyAttr hint = nullptr;
+        xegpu::CreateNdDescOp ndDesc = xegpu::CreateNdDescOp::create(
+            rewriter, loc, descType, dyn_cast<TypedValue<MemRefType>>(src));
+
+        xegpu::StoreNdOp::create(rewriter, loc, writeOp.getVector(), ndDesc,
+                                 indices,
+                                 /*l1_hint=*/hint,
+                                 /*l2_hint=*/hint, /*l3_hint=*/hint,
+                                 /*layout=*/nullptr);
+      };
+
+      SmallVector<OpFoldResult> offsets =
+          getAsOpFoldResult(writeOp.getIndices());
+      // As for a read, a leading position that may not exist in the source
+      // needs a guard. A store has no result and its effect cannot be undone
+      // afterwards, so an out-of-range access is skipped.
+      Value guard = computeLeadingDimsInRangeGuard(rewriter, loc, writeOp,
+                                                   xferMask, offsets);
+      if (!guard) {
+        // As for a read, a write of one plane that may go out of bounds is
+        // taken over a slice of that plane.
+        bool takesSlice = (writeOp.hasOutOfBoundsDim() || isMasked) &&
+                          writeMemTy.getRank() > 2 &&
+                          llvm::all_of(vecTy.getShape().drop_back(2),
+                                       [](int64_t size) { return size == 1; });
+        auto [src, indices] =
+            takesSlice
+                ? sliceMemrefToAccessRegion(rewriter, loc, writeOp.getBase(),
+                                            offsets, vecTy.getShape())
+                : convertMemrefAndOffsetsToTargetRank(rewriter, loc,
+                                                      writeOp.getBase(),
+                                                      offsets, vecTy.getRank());
+        emitStore(src, indices);
+      } else {
+        emitGuardedPlaneAccess(
+            rewriter, loc, guard, writeOp.getBase(), offsets, vecTy.getShape(),
+            /*resultTypes=*/{},
+            [&](Value src, ArrayRef<OpFoldResult> indices) {
+              emitStore(src, indices);
+              return SmallVector<Value>();
+            },
+            /*emitFill=*/nullptr);
+      }
+      rewriter.eraseOp(opToReplace);
       return success();
     }
 
