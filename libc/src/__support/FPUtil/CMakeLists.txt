@@ -74,7 +74,7 @@ add_header_library(
 add_header_library(
   nearest_integer_operations
   HDRS
-    NearestIntegerOperations.h
+    nearest_integer_operations.h
   DEPENDS
     .fp_bits
     .fenv_impl

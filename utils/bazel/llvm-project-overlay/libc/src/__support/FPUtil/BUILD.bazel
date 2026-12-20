@@ -297,7 +297,7 @@ libc_support_library(
 
 libc_support_library(
     name = "nearest_integer_operations",
-    hdrs = ["NearestIntegerOperations.h"],
+    hdrs = ["nearest_integer_operations.h"],
     deps = [
         ":fenv_impl",
         ":fp_bits",

@@ -14,7 +14,7 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_ROUND_H
 #define LLVM_LIBC_SRC___SUPPORT_MATH_ROUND_H
 
-#include "src/__support/FPUtil/NearestIntegerOperations.h"
+#include "src/__support/FPUtil/nearest_integer_operations.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"
