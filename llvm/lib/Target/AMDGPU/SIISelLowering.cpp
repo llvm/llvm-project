@@ -14881,6 +14881,11 @@ SDValue SITargetLowering::performMemSDNodeCombine(MemSDNode *N,
                                                   DAGCombinerInfo &DCI) const {
   SelectionDAG &DAG = DCI.DAG;
 
+  // The combine below needs a single address space, which nodes such as
+  // LDS DMA transfers don't have.
+  if (!N->hasUniqueMemOperand())
+    return SDValue();
+
   unsigned PtrIdx = getBasePtrIndex(N);
   SDValue Ptr = N->getOperand(PtrIdx);
 
