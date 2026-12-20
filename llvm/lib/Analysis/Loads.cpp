@@ -1106,10 +1106,10 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   TypeSize GlobalSize = DL.getTypeAllocSize(Init->getType());
 
   const APInt &Stride = Expr.Scale;
-  const APInt &ConstOffset = Expr.Offset;
 
-  // Allow an additional context offset, but only within the stride.
-  if (!ConstOffset.ult(Stride))
+  // Zero stride means the `load` accesses the same element for all values of
+  // the dynamic index. To keep things simple we bail out for now.
+  if (Stride.isZero())
     return std::nullopt;
 
   // - With nuw: `Idx * Stride` does not wrap and all strides are valid.
@@ -1121,19 +1121,75 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   //   exact when the stride is a power of two.
   bool StrideIsValid =
       Expr.Flags.hasNoUnsignedWrap() ||
-      (Expr.Flags.hasNoUnsignedSignedWrap() ? !Stride.isNegative()
+      (Expr.Flags.hasNoUnsignedSignedWrap() ? Stride.isNonNegative()
                                             : Stride.isPowerOf2());
   if (!StrideIsValid)
     return std::nullopt;
 
-  // Count the indices for which the load is fully within the global. The loaded
-  // elements overlap when the stride is smaller than the load size.
-  uint64_t Offset = ConstOffset.getZExtValue();
-  uint64_t Size = GlobalSize.getFixedValue();
-  uint64_t LoadSize = EltSize.getFixedValue();
-  uint64_t ArrayElementCount = 0;
-  if (Offset < Size && LoadSize <= Size - Offset)
-    ArrayElementCount = (Size - Offset - LoadSize) / Stride.getZExtValue() + 1;
+  /*
+  Positive stride examples:
+  - Offset = -11, stride =  5 ==> index = -3, offset =  4 (RoundingSDiv, round down), or
+                                  index = -2, offset = -1
+  - Offset = -10, stride =  5 ==> index = -2, offset =  0
+  - Offset =  -9, stride =  5 ==> index = -2, offset =  1 (RoundingSDiv, round down), or
+                                  index = -1, offset = -4
+
+  - Offset =  11, stride =  5 ==> index =  2, offset = 1
+  - Offset =  10, stride =  5 ==> index =  2, offset = 0
+  - Offset =   9, stride =  5 ==> index =  1, offset = 4
+
+  Negative stride examples:
+  - Offset = -11, stride = -5 ==> index =  3, offset = 4, or
+                                  index =  2, offset = -1 (RoundingSDiv, round down)
+  - Offset = -10, stride = -5 ==> index =  2, offset = 0
+  - Offset =  -9, stride = -5 ==> index =  2, offset = 1, or
+                                  index =  1, offset = -4 (RoundingSDiv, round down)
+
+  - Offset =  11, stride = -5 ==> index = -2, offset = 1, or
+                                  index = -3, offset = -4 (RoundingSDiv, round down)
+  - Offset =  10, stride = -5 ==> index = -2, offset = 0
+  - Offset =   9, stride = -5 ==> index = -1, offset = 4, or
+                                  index = -2, offset = -1 (RoundingSDiv, round down)
+
+  With RoundingSDiv rounding down, the offset is negative when stride (divisor)
+  is negative. `srem` gives us the same sign as the original offset (dividend).
+  So when the signs differ we need to adjust the `srem` return value as follows:
+  - Offset = positive, stride = positive ==> no updates
+  - Offset = positive, stride = negative ==> update as `offset += stride`
+  - Offset = negative, stride = positive ==> update as `offset += stride`
+  - Offset = negative, stride = negative ==> no updates
+  */
+
+  APInt StartIdx =
+      APIntOps::RoundingSDiv(Expr.Offset, Stride, APInt::Rounding::DOWN);
+
+  int64_t Offset = Expr.Offset.srem(Stride).getSExtValue();
+
+  if ((Offset > 0 && Stride.isNegative()) ||
+      (Offset < 0 && Stride.isNonNegative()))
+    Offset += Stride.getSExtValue();
+
+  // Count number of Is satisfying:
+  //   0 <= ((StartIdx + I) * Stride) + Offset <= GlobalSize - LoadSize
+  // or
+  //   -Offset <= (StartIdx + I) * Stride <= GlobalSize - LoadSize - Offset
+  //   (-Offset).sdivUp(Stride) <= StartIdx + I <= (GlobalSize - LoadSize - Offset).sdivDown(Stride)
+  //   (-Offset).sdivUp(Stride) - StartIdx <= I <= (GlobalSize - LoadSize - Offset).sdivDown(Stride) - StartIdx
+  // So the count is:
+  //   (GlobalSize - LoadSize - Offset).sdivDown(Stride) - (-Offset).sdivUp(Stride) + 1
+
+  int64_t StrideExtended = Expr.Flags.hasNoUnsignedWrap()
+                               ? Stride.getZExtValue()
+                               : Stride.getSExtValue();
+
+  int64_t I1 = divideFloorSigned(int64_t(GlobalSize.getFixedValue()) -
+                                     int64_t(EltSize.getFixedValue()) - Offset,
+                                 StrideExtended);
+
+  int64_t I2 = divideCeilSigned(-Offset, Stride.getSExtValue());
+
+  int64_t ElementCount = I1 - I2 + 1;
+  int64_t EndIdx = StartIdx.getSExtValue() + ElementCount;
 
   // For defined loads, we know that the base is aligned by the global's
   // alignment, and the load address `Base + Offset` should also be aligned by
@@ -1149,7 +1205,8 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   // that may be defined.
   Align OffsetAlign = std::min(LI->getAlign(), GV->getPointerAlignment(DL));
 
-  return ConstGlobalLoad(DL, Expr, ArrayElementCount, GV, EltTy, OffsetAlign);
+  return ConstGlobalLoad(DL, Expr, StartIdx.getSExtValue(), EndIdx, GV, EltTy,
+                         OffsetAlign);
 }
 
 Constant *ConstGlobalLoad::getElementAt(uint64_t Idx) const {
