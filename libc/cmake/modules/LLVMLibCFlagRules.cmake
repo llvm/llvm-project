@@ -278,9 +278,8 @@ set(FMA_OPT_FLAG "FMA_OPT")
 set(ROUND_OPT_FLAG "ROUND_OPT")
 # This flag controls whether we use explicit SIMD instructions or not.
 set(EXPLICIT_SIMD_OPT_FLAG "EXPLICIT_SIMD_OPT")
-# This flag controls whether we use compiler builtin functions to implement
-# various basic math operations or not.
-set(MISC_MATH_BASIC_OPS_OPT_FLAG "MISC_MATH_BASIC_OPS_OPT")
+# This flag enables AArch64 FullFP16 (+fullfp16) on targets that support it.
+set(FULLFP16_OPT_FLAG "FULLFP16_OPT")
 
 # Skip FMA_OPT flag for targets that don't support fma.
 if(NOT DEFINED SKIP_FLAG_EXPANSION_FMA_OPT)
@@ -304,5 +303,14 @@ endif()
 if(NOT DEFINED SKIP_FLAG_EXPANSION_ROUND_OPT)
   if(NOT(LIBC_TARGET_ARCHITECTURE_IS_X86_64 AND (LIBC_CPU_FEATURES MATCHES "SSE4_2")))
     set(SKIP_FLAG_EXPANSION_ROUND_OPT TRUE)
+  endif()
+endif()
+
+# Skip FULLFP16_OPT flag unless targeting AArch64 with Clang and FullFP16.
+if(NOT DEFINED SKIP_FLAG_EXPANSION_FULLFP16_OPT)
+  if(NOT(LIBC_TARGET_ARCHITECTURE_IS_AARCH64 AND
+      ("FullFP16" IN_LIST LIBC_CPU_FEATURES) AND
+      CMAKE_CXX_COMPILER_ID STREQUAL "Clang"))
+    set(SKIP_FLAG_EXPANSION_FULLFP16_OPT TRUE)
   endif()
 endif()
