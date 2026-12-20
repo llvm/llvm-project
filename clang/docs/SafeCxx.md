@@ -244,7 +244,10 @@ purpose. The main ones:
   does), and relocation copies bytes. Move it with `std::move`, or qualify
   the object or member `unsafe` if its bytes can be relocated. A by-value
   parameter of such a class is moved from with its move constructor.
-  `__rel_read` and `__rel_write` refuse the same types.
+  `__rel_read` and `__rel_write` refuse the same types, and also a type
+  whose relocation runs a user-defined relocation constructor (its own, a
+  base's or a member's), since they copy bytes. So std2's containers, `swap`
+  and `replace` refuse such a type.
 - Calling a literal operator that takes a pointer by name
   (`operator""sv2(p, n)`), rather than through a literal, is an unsafe
   operation: only the literal syntax guarantees the pointer is the literal's

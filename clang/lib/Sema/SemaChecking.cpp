@@ -2310,6 +2310,14 @@ static ExprResult BuiltinSafeCxxRelocation(Sema &S, CallExpr *TheCall,
         << T.getUnqualifiedType() << TheCall->getSourceRange();
     return ExprError();
   }
+  // Copying the bytes would skip a user-defined relocation constructor, which
+  // may keep an invariant the type's safe code relies on, such as a pointer
+  // into the object itself.
+  if (!T->isDependentType() && S.hasSafeCxxUserRelocation(T)) {
+    S.Diag(TheCall->getBeginLoc(), diag::err_safecxx_rel_builtin_user)
+        << IsWrite << T.getUnqualifiedType() << TheCall->getSourceRange();
+    return ExprError();
+  }
   TheCall->setArg(0, Ptr.get());
   T = T.getUnqualifiedType();
   if (!IsWrite) {

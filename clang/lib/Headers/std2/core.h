@@ -770,7 +770,9 @@ inline void* allocate_array(std::size_t n, std::size_t size,
 
 // Whether T may be relocated as bytes. Instantiating it for a type that
 // 'rel' refuses (a pinned type, or a class defined without the safety
-// feature that is not trivially copyable) is the error 'rel' gives, so the
+// feature that is not trivially copyable) is the error 'rel' gives, and for
+// a type whose relocation runs a user-defined relocation constructor, its
+// own or a member's, it is the error __rel_read gives for such a type. The
 // containers that move their elements with memcpy check it first.
 template<class T>
 inline constexpr bool relocates_as_bytes_v =
@@ -3258,8 +3260,6 @@ private:
   static
   void relocate_array(value_type* dst, value_type const* src, size_type n) {
     static_assert(relocates_as_bytes_v<value_type>);
-    // A type with a user-defined relocation constructor is relocated as
-    // bytes too: the constructor does not run.
     // An empty vector has a null src, which memcpy must not be given even
     // for a length of zero.
     if (n != 0) std::memcpy(dst, src, n * sizeof(value_type));

@@ -4348,6 +4348,10 @@ def err_safecxx_rel_legacy : Error<
 def err_safecxx_rel_builtin_pointer : Error<
   "first argument to '%select{__rel_read|__rel_write}0' must be a pointer to "
   "%select{an|a non-const}0 object type that is not an array (have %1)">;
+def err_safecxx_rel_builtin_user : Error<
+  "'%select{__rel_read|__rel_write}0' cannot relocate an object of type %1: "
+  "relocating it runs a user-defined relocation constructor, and the builtin "
+  "copies bytes">;
 def err_safecxx_slice_pointer_arg : Error<
   "first argument to '__slice_pointer' must be a pointer to an object type "
   "that is not an array or slice (have %0)">;
