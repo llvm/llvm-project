@@ -54,6 +54,7 @@
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/Enum.h"
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallPtrSet.h"
@@ -2619,58 +2620,59 @@ static bool lessByLengthThenName(StringRef LHS, StringRef RHS) {
   return LHS < RHS;
 }
 
-/// Sorted by lessByLengthThenName
-static constexpr std::pair<StringLiteral, StringFnAttr> StringFnAttrKinds[] = {
-    {"mnop-mcount", StringFnAttr::MCount},
-    {"aarch64_in_za", StringFnAttr::ZAState},
-    {"frame-pointer", StringFnAttr::FramePointer},
-    {"aarch64_in_zt0", StringFnAttr::ZT0State},
-    {"aarch64_new_za", StringFnAttr::ZAState},
-    {"aarch64_out_za", StringFnAttr::ZAState},
-    {"modular-format", StringFnAttr::ModularFormat},
-    {"mrecord-mcount", StringFnAttr::MCount},
-    {"tail-pad-value", StringFnAttr::UnsignedInt},
-    {"aarch64_new_zt0", StringFnAttr::ZT0State},
-    {"aarch64_out_zt0", StringFnAttr::ZT0State},
-    {"oracle-function", StringFnAttr::OracleFunction},
-    {"target-features", StringFnAttr::TargetFeatures},
-    {"warn-stack-size", StringFnAttr::UnsignedInt},
-    {"aarch64_inout_za", StringFnAttr::ZAState},
-    {"tail-pad-to-size", StringFnAttr::UnsignedInt},
-    {"aarch64_inout_zt0", StringFnAttr::ZT0State},
-    {"unsafe-stack-size", StringFnAttr::UnsignedInt},
-    {"sign-return-address", StringFnAttr::SignReturnAddress},
-    {"aarch64_preserves_za", StringFnAttr::ZAState},
-    {"alloc-variant-zeroed", StringFnAttr::AllocVariantZeroed},
-    {"aarch64_preserves_zt0", StringFnAttr::ZT0State},
-    {"guarded-control-stack", StringFnAttr::BoolOrEmpty},
-    {"sign-return-address-key", StringFnAttr::SignReturnAddressKey},
-    {"patchable-function-entry", StringFnAttr::UnsignedInt},
-    {"aarch64_pstate_sm_enabled", StringFnAttr::SMEnabled},
-    {"aarch64_za_state_agnostic", StringFnAttr::ZAStateAgnostic},
-    {"branch-target-enforcement", StringFnAttr::BoolOrEmpty},
-    {"patchable-function-prefix", StringFnAttr::UnsignedInt},
-    {"branch-protection-pauth-lr", StringFnAttr::BoolOrEmpty},
-    {"sign-return-address-harden", StringFnAttr::SignReturnAddressHarden},
-    {"vector-function-abi-variant", StringFnAttr::VectorFunctionABIVariant},
-    {"patchable-function-entry-section",
-     StringFnAttr::PatchableFunctionEntrySection},
-};
-
 static StringFnAttr classifyStringFnAttr(StringRef Kind) {
+  // Sorted by lessByLengthThenName.
+  constexpr EnumStringDef<StringFnAttr> Defs[] = {
+      {{"mnop-mcount"}, StringFnAttr::MCount},
+      {{"aarch64_in_za"}, StringFnAttr::ZAState},
+      {{"frame-pointer"}, StringFnAttr::FramePointer},
+      {{"aarch64_in_zt0"}, StringFnAttr::ZT0State},
+      {{"aarch64_new_za"}, StringFnAttr::ZAState},
+      {{"aarch64_out_za"}, StringFnAttr::ZAState},
+      {{"modular-format"}, StringFnAttr::ModularFormat},
+      {{"mrecord-mcount"}, StringFnAttr::MCount},
+      {{"tail-pad-value"}, StringFnAttr::UnsignedInt},
+      {{"aarch64_new_zt0"}, StringFnAttr::ZT0State},
+      {{"aarch64_out_zt0"}, StringFnAttr::ZT0State},
+      {{"oracle-function"}, StringFnAttr::OracleFunction},
+      {{"target-features"}, StringFnAttr::TargetFeatures},
+      {{"warn-stack-size"}, StringFnAttr::UnsignedInt},
+      {{"aarch64_inout_za"}, StringFnAttr::ZAState},
+      {{"tail-pad-to-size"}, StringFnAttr::UnsignedInt},
+      {{"aarch64_inout_zt0"}, StringFnAttr::ZT0State},
+      {{"unsafe-stack-size"}, StringFnAttr::UnsignedInt},
+      {{"sign-return-address"}, StringFnAttr::SignReturnAddress},
+      {{"aarch64_preserves_za"}, StringFnAttr::ZAState},
+      {{"alloc-variant-zeroed"}, StringFnAttr::AllocVariantZeroed},
+      {{"aarch64_preserves_zt0"}, StringFnAttr::ZT0State},
+      {{"guarded-control-stack"}, StringFnAttr::BoolOrEmpty},
+      {{"sign-return-address-key"}, StringFnAttr::SignReturnAddressKey},
+      {{"patchable-function-entry"}, StringFnAttr::UnsignedInt},
+      {{"aarch64_pstate_sm_enabled"}, StringFnAttr::SMEnabled},
+      {{"aarch64_za_state_agnostic"}, StringFnAttr::ZAStateAgnostic},
+      {{"branch-target-enforcement"}, StringFnAttr::BoolOrEmpty},
+      {{"patchable-function-prefix"}, StringFnAttr::UnsignedInt},
+      {{"branch-protection-pauth-lr"}, StringFnAttr::BoolOrEmpty},
+      {{"sign-return-address-harden"}, StringFnAttr::SignReturnAddressHarden},
+      {{"vector-function-abi-variant"}, StringFnAttr::VectorFunctionABIVariant},
+      {{"patchable-function-entry-section"},
+       StringFnAttr::PatchableFunctionEntrySection},
+  };
+  static constexpr auto Table = BUILD_ENUM_STRINGS(Defs);
+
 #ifndef NDEBUG
   static const bool IsSorted =
-      is_sorted(StringFnAttrKinds, [](const auto &LHS, const auto &RHS) {
-        return lessByLengthThenName(LHS.first, RHS.first);
+      is_sorted(Table, [](const auto &LHS, const auto &RHS) {
+        return lessByLengthThenName(LHS.name(), RHS.name());
       });
-  assert(IsSorted && "StringFnAttrKinds must be sorted");
+  assert(IsSorted && "string function attribute table must be sorted");
 #endif
-  const auto *I = lower_bound(StringFnAttrKinds, Kind,
-                              [](const auto &Entry, StringRef Kind) {
-                                return lessByLengthThenName(Entry.first, Kind);
-                              });
-  if (I != std::end(StringFnAttrKinds) && I->first == Kind)
-    return I->second;
+  const auto *I =
+      lower_bound(Table, Kind, [](const auto &Entry, StringRef Kind) {
+        return lessByLengthThenName(Entry.name(), Kind);
+      });
+  if (I != Table.end() && I->name() == Kind)
+    return I->value();
   if (is_contained(NVVMAttr::AbiPreserveAttrs, Kind))
     return StringFnAttr::UnsignedInt;
   return StringFnAttr::Unknown;
