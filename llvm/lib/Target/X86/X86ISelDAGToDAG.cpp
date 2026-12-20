@@ -1110,6 +1110,22 @@ void X86DAGToDAGISel::PreprocessISelDAG() {
     }
 
     switch (N->getOpcode()) {
+    case ISD::FREEZE: {
+      // Selection turns a freeze into a copy, and no combines run after this,
+      // so a freeze of a scalar load that has no other use doesn't change the
+      // value. Drop it if the freeze has a single user, so that the load can
+      // still be folded into that user.
+      SDValue Src = N->getOperand(0);
+      auto *Ld = dyn_cast<LoadSDNode>(Src);
+      if (!Ld || !Ld->isSimple() || Ld->getRanges() || !Src.hasOneUse() ||
+          !N->hasOneUse() || !N->getValueType(0).isScalarInteger())
+        break;
+      --I;
+      CurDAG->ReplaceAllUsesOfValueWith(SDValue(N, 0), Src);
+      ++I;
+      MadeChange = true;
+      continue;
+    }
     case X86ISD::VBROADCAST: {
       MVT VT = N->getSimpleValueType(0);
       // Emulate v32i16/v64i8 broadcast without BWI.

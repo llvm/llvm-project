@@ -9,9 +9,9 @@
 define i1 @test(i1 %cmp1, i32 %x) {
 ; CHECK-LABEL: test:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    movq g_2@GOTPCREL(%rip), %rcx
+; CHECK-NEXT:    movq g_1@GOTPCREL(%rip), %rcx
 ; CHECK-NEXT:    xorl %eax, %eax
-; CHECK-NEXT:    cmpq %rcx, g_1@GOTPCREL(%rip)
+; CHECK-NEXT:    cmpq g_2@GOTPCREL(%rip), %rcx
 ; CHECK-NEXT:    setne %al
 ; CHECK-NEXT:    cmpl %eax, %esi
 ; CHECK-NEXT:    setb %cl
