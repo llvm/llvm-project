@@ -13,7 +13,7 @@
 
 #ifdef LIBC_TYPES_HAS_FLOAT16
 
-#include "src/__support/FPUtil/FMA.h"
+#include "src/__support/FPUtil/fma.h"
 #include "src/__support/macros/config.h"
 
 namespace LIBC_NAMESPACE_DECL {
