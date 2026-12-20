@@ -422,6 +422,22 @@ public:
   void parse();
 };
 
+// Call fn with the ELFType of the file's kind.
+template <class F> decltype(auto) invokeOnKind(const ELFFileBase &f, F &&fn) {
+  switch (f.ekind) {
+  case ELF32LEKind:
+    return fn(llvm::object::ELF32LE());
+  case ELF32BEKind:
+    return fn(llvm::object::ELF32BE());
+  case ELF64LEKind:
+    return fn(llvm::object::ELF64LE());
+  case ELF64BEKind:
+    return fn(llvm::object::ELF64BE());
+  default:
+    llvm_unreachable("unknown ELFKind");
+  }
+}
+
 InputFile *createInternalFile(Ctx &, StringRef name);
 std::unique_ptr<ELFFileBase> createObjFile(Ctx &, MemoryBufferRef mb,
                                            StringRef archiveName = "",

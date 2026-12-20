@@ -566,6 +566,12 @@ static Instruction *foldCttzCtlz(IntrinsicInst &II, InstCombinerImpl &IC) {
       return BinaryOperator::CreateSub(Width, X);
     }
   } else {
+    // ctlz(umax(X, Y)) -> ctlz(X | Y)
+    Value *Y;
+    if (match(Op0, m_OneUse(m_UMax(m_Value(X), m_Value(Y)))))
+      return CallInst::Create(II.getCalledFunction(),
+                              {IC.Builder.CreateOr(X, Y), Op1});
+
     // ctlz(X | 1) -> ctlz(X) if X is known nonzero.
     if (match(Op0, m_c_Or(m_Value(X), m_One())) &&
         isKnownNonZero(X, IC.getSimplifyQuery().getWithInstruction(&II)))
