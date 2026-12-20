@@ -6,7 +6,6 @@ import os
 import subprocess
 import uuid
 from pathlib import Path
-from typing import Optional
 
 from lldbsuite.test import lldbutil
 from lldbsuite.test.decorators import *
@@ -23,24 +22,22 @@ from lldbsuite.test.tools.lldb_dap.types import *
 class TestDAP_attach(DAPTestCaseBase):
     SHARED_BUILD_TESTCASE = False
 
-    def spawn(
-        self,
-        program: str,
-        *,
-        wait_for_sync: bool = True,
-        shim: Optional[str] = None,
-    ):
-        """Spawn the target and (by default) block until it has called `lldb_enable_attach`.
-
-        When `shim` is provided, launch `shim` with `program` as its first
-        argument so the shim enables attach permissions before `exec`ing
-        `program`.
-        """
+    def spawn(self, program: str, *, wait_for_sync: bool = True):
+        """Spawn the target and (by default) block until it has called `lldb_enable_attach`."""
         sync_token = lldbutil.append_to_process_working_directory(
             self, f"sync_{uuid.uuid4().hex}"
         )
-        executable = shim if shim else program
-        args = [program, sync_token] if shim else [sync_token]
+        # Under Linux Yama ptrace_scope=1, lldb-server can see the newly exec'd
+        # process and attempt PTRACE_ATTACH before main() reaches
+        # lldb_enable_attach(). When not waiting for sync, launch via a shim
+        # that enables attach before exec'ing `program` (preserving its PID).
+        if not wait_for_sync and self.getPlatform() in ["linux", "android"]:
+            self.build(dictionary={"EXE": "shim", "C_SOURCES": "shim.c"})
+            executable = self.getBuildArtifact("shim")
+            args = [lldbutil.install_to_target(self, program), sync_token]
+        else:
+            executable = program
+            args = [sync_token]
         proc = self.spawnSubprocess(
             executable=executable,
             args=args,
@@ -125,15 +122,6 @@ class TestDAP_attach(DAPTestCaseBase):
         signals it has entered the wait-for-process polling loop."""
         session = self.create_session()
         program = self.build_for_attach()
-        # Under Linux Yama ptrace_scope=1, lldb-server can see the newly exec'd
-        # process and attempt PTRACE_ATTACH before main() reaches
-        # lldb_enable_attach(). Launch via a shim that enables attach before
-        # exec'ing `program` (preserving its PID).
-        shim = None
-        if self.getPlatform() in ["linux", "android"]:
-            self.build(dictionary={"EXE": "shim", "C_SOURCES": "shim.c"})
-            shim = self.getBuildArtifact("shim")
-            program = lldbutil.install_to_target(self, program)
         attach_name = Path(program).name if use_basename else program
 
         init_response = session.initialize_sequence(session.initialize_args)
@@ -148,7 +136,7 @@ class TestDAP_attach(DAPTestCaseBase):
             timeout_msg="Waiting for attach progress event.",
         )
 
-        proc = self.spawn(program=program, wait_for_sync=False, shim=shim)
+        proc = self.spawn(program=program, wait_for_sync=False)
 
         session.ensure_initialized()
         session.verify_configuration_done()
