@@ -2141,6 +2141,19 @@ func.func @vector_mask_passthru_type_mismatch(%t0: tensor<?xf32>, %idx: index, %
 
 // -----
 
+// The custom syntax infers the passthru type, so use the generic one.
+func.func @vector_mask_passthru_shape_mismatch(%t0: tensor<?x?xf32>, %idx: index, %m0: vector<3x2xi1>, %pt0: vector<2x3xf32>) -> vector<2x3xf32> {
+  %ft0 = arith.constant 0.0 : f32
+  // expected-error@+1 {{'vector.mask' op expects a 'vector<3x2xf32>' passthru for the maskable operation}}
+  %0 = "vector.mask"(%m0, %pt0) ({
+    %1 = vector.transfer_read %t0[%idx, %idx], %ft0 {permutation_map = affine_map<(d0, d1) -> (d1, d0)>} : tensor<?x?xf32>, vector<2x3xf32>
+    vector.yield %1 : vector<2x3xf32>
+  }) : (vector<3x2xi1>, vector<2x3xf32>) -> vector<2x3xf32>
+  return %0 : vector<2x3xf32>
+}
+
+// -----
+
 func.func @vector_mask_passthru_no_return(%val: vector<16xf32>, %t0: tensor<?xf32>, %idx: index, %m0: vector<16xi1>, %pt0: vector<16xf32>) {
   // expected-error@+1 {{'vector.mask' op expects result type to match maskable operation result type}}
   vector.mask %m0, %pt0 { vector.transfer_write %val, %t0[%idx] : vector<16xf32>, tensor<?xf32> } : vector<16xi1> -> vector<16xf32>

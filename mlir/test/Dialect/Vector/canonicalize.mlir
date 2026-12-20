@@ -4913,11 +4913,11 @@ func.func @extract_strided_slice_outer_shorter(%arg0: vector<4x8x16xf32>) -> vec
 // vector.mask op should remain unchanged.
 //
 // CHECK-LABEL: func @no_fold_empty_mask_scalar_result_with_passthru
-//  CHECK-SAME:     %[[MASK:.*]]: vector<1xi1>, %[[PASSTHRU:.*]]: i32, %[[VAL:.*]]: i32
+//  CHECK-SAME:     %[[MASK:.*]]: vector<1xi1>, %[[PASSTHRU:.*]]: vector<1xi32>, %[[VAL:.*]]: i32
 //       CHECK:   vector.mask %[[MASK]], %[[PASSTHRU]] { vector.yield %[[VAL]] : i32 } : vector<1xi1> -> i32
 //   CHECK-NOT:   arith.select
 func.func @no_fold_empty_mask_scalar_result_with_passthru(
-    %mask : vector<1xi1>, %passthru : i32, %val : i32) -> i32 {
+    %mask : vector<1xi1>, %passthru : vector<1xi32>, %val : i32) -> i32 {
   %result = vector.mask %mask, %passthru { vector.yield %val : i32 } : vector<1xi1> -> i32
   return %result : i32
 }
@@ -4929,10 +4929,10 @@ func.func @no_fold_empty_mask_scalar_result_with_passthru(
 // is all-true and the mask body has no maskable op (only a yield).
 //
 // CHECK-LABEL: func @no_fold_alltrue_mask_empty_body_scalar_result
-//  CHECK-SAME:     %[[PASSTHRU:.*]]: i32, %[[VAL:.*]]: i32
+//  CHECK-SAME:     %[[PASSTHRU:.*]]: vector<1xi32>, %[[VAL:.*]]: i32
 //       CHECK:   vector.mask
 func.func @no_fold_alltrue_mask_empty_body_scalar_result(
-    %passthru : i32, %val : i32) -> i32 {
+    %passthru : vector<1xi32>, %val : i32) -> i32 {
   %all_true = vector.constant_mask [1] : vector<1xi1>
   %result = vector.mask %all_true, %passthru { vector.yield %val : i32 } : vector<1xi1> -> i32
   return %result : i32

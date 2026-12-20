@@ -865,26 +865,44 @@ func.func @masked_transfer_read_permutation_unroll(%mem : memref<6x4xf32>, %idx 
 
 // -----
 
-// The passthru has the vector's shape, so it is sliced at the vector offsets,
-// while the mask is sliced at the permuted ones.
+// The passthru has the mask's shape, so both are sliced at the permuted offsets.
+// The shape is not square, so a passthru with the vector's shape is invalid.
 
 // TargetShape is [2x2]
 // ALL-LABEL: func @masked_transfer_read_permutation_passthru_unroll(
-//  ALL-SAME:     %[[MEM:.*]]: memref<4x4xf32>, %[[IDX:.*]]: index, %[[MASK:.*]]: vector<4x4xi1>, %[[PASS:.*]]: vector<4x4xf32>
-// Tile [0, 2]
-//   ALL-DAG:   %[[M20:.*]] = vector.extract_strided_slice %[[MASK]] offsets = [2, 0], sizes = [2, 2]
-//   ALL-DAG:   %[[P02:.*]] = vector.extract_strided_slice %[[PASS]] offsets = [0, 2], sizes = [2, 2]
-//   ALL-DAG:   %[[R02:.*]] = vector.mask %[[M20]], %[[P02]] { vector.transfer_read %[[MEM]]
-//   ALL-DAG:   vector.insert_strided_slice %[[R02]], %{{.*}} offsets = [0, 2]
+//  ALL-SAME:     %[[MEM:.*]]: memref<6x4xf32>, %[[IDX:.*]]: index, %[[MASK:.*]]: vector<6x4xi1>, %[[PASS:.*]]: vector<6x4xf32>
+// Tile [0, 4]
+//   ALL-DAG:   %[[M40:.*]] = vector.extract_strided_slice %[[MASK]] offsets = [4, 0], sizes = [2, 2]
+//   ALL-DAG:   %[[P40:.*]] = vector.extract_strided_slice %[[PASS]] offsets = [4, 0], sizes = [2, 2]
+//   ALL-DAG:   %[[R04:.*]] = vector.mask %[[M40]], %[[P40]] { vector.transfer_read %[[MEM]]
+//   ALL-DAG:   vector.insert_strided_slice %[[R04]], %{{.*}} offsets = [0, 4]
 //
-// Tile [2, 2]
+// Tile [2, 4]
 //
-//       ALL:   %[[RES:.*]] = vector.insert_strided_slice %{{.*}}, %{{.*}} offsets = [2, 2]
+//       ALL:   %[[RES:.*]] = vector.insert_strided_slice %{{.*}}, %{{.*}} offsets = [2, 4]
 //  ALL-NEXT:   return %[[RES]]
-func.func @masked_transfer_read_permutation_passthru_unroll(%mem : memref<4x4xf32>, %idx : index, %mask : vector<4x4xi1>, %pass : vector<4x4xf32>) -> vector<4x4xf32> {
+func.func @masked_transfer_read_permutation_passthru_unroll(%mem : memref<6x4xf32>, %idx : index, %mask : vector<6x4xi1>, %pass : vector<6x4xf32>) -> vector<4x6xf32> {
   %cf0 = arith.constant 0.0 : f32
-  %res = vector.mask %mask, %pass { vector.transfer_read %mem[%idx, %idx], %cf0 {permutation_map = affine_map<(d0, d1) -> (d1, d0)>} : memref<4x4xf32>, vector<4x4xf32> } : vector<4x4xi1> -> vector<4x4xf32>
-  return %res : vector<4x4xf32>
+  %res = vector.mask %mask, %pass { vector.transfer_read %mem[%idx, %idx], %cf0 {permutation_map = affine_map<(d0, d1) -> (d1, d0)>} : memref<6x4xf32>, vector<4x6xf32> } : vector<6x4xi1> -> vector<4x6xf32>
+  return %res : vector<4x6xf32>
+}
+
+// -----
+
+// The broadcast dim is not in the mask, so the tiles at [0, j] and [2, j] share
+// the same mask and passthru tiles.
+
+// TargetShape is [2x2]
+// ALL-LABEL: func @masked_transfer_read_broadcast_passthru_unroll(
+//  ALL-SAME:     %[[MASK:[a-z0-9]+]]: vector<6xi1>, %[[PASS:[a-z0-9]+]]: vector<6xf32>
+//   ALL-DAG:   %[[M4:.*]] = vector.extract_strided_slice %[[MASK]] offsets = [4], sizes = [2]
+//   ALL-DAG:   %[[P4:.*]] = vector.extract_strided_slice %[[PASS]] offsets = [4], sizes = [2]
+//   ALL-DAG:   %[[R04:.*]] = vector.mask %[[M4]], %[[P4]] { vector.transfer_read {{.*}} : memref<4x6xf32>, vector<2x2xf32> } : vector<2xi1> -> vector<2x2xf32>
+//   ALL-DAG:   vector.insert_strided_slice %[[R04]], %{{.*}} offsets = [0, 4]
+func.func @masked_transfer_read_broadcast_passthru_unroll(%mem : memref<4x6xf32>, %idx : index, %mask : vector<6xi1>, %pass : vector<6xf32>) -> vector<4x6xf32> {
+  %cf0 = arith.constant 0.0 : f32
+  %res = vector.mask %mask, %pass { vector.transfer_read %mem[%idx, %idx], %cf0 {permutation_map = affine_map<(d0, d1) -> (0, d1)>} : memref<4x6xf32>, vector<4x6xf32> } : vector<6xi1> -> vector<4x6xf32>
+  return %res : vector<4x6xf32>
 }
 
 // -----

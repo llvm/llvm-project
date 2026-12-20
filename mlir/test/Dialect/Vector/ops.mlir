@@ -937,6 +937,15 @@ func.func @vector_mask_passthru(%t0: tensor<?xf32>, %idx: index, %m0: vector<16x
   return %0 : vector<16xf32>
 }
 
+// The passthru has the shape of the mask, not the shape of the result.
+// CHECK-LABEL: func @vector_mask_passthru_permutation
+//       CHECK:   vector.mask %{{.*}}, %{{.*}} { vector.transfer_read {{.*}} : tensor<?x?xf32>, vector<2x3xf32> } : vector<3x2xi1> -> vector<2x3xf32>
+func.func @vector_mask_passthru_permutation(%t0: tensor<?x?xf32>, %idx: index, %m0: vector<3x2xi1>, %pt0: vector<3x2xf32>) -> vector<2x3xf32> {
+  %ft0 = arith.constant 0.0 : f32
+  %0 = vector.mask %m0, %pt0 { vector.transfer_read %t0[%idx, %idx], %ft0 {permutation_map = affine_map<(d0, d1) -> (d1, d0)>} : tensor<?x?xf32>, vector<2x3xf32> } : vector<3x2xi1> -> vector<2x3xf32>
+  return %0 : vector<2x3xf32>
+}
+
 // CHECK-LABEL: func @vector_mask_no_return
 func.func @vector_mask_no_return(%val: vector<16xf32>, %t0: memref<?xf32>, %idx: index, %m0: vector<16xi1>) {
 //  CHECK-NEXT:   vector.mask %{{.*}} { vector.transfer_write %{{.*}}, %{{.*}}[%{{.*}}] : vector<16xf32>, memref<?xf32> } : vector<16xi1>

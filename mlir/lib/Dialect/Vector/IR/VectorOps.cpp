@@ -8271,7 +8271,7 @@ ParseResult MaskOp::parse(OpAsmParser &parser, OperationState &result) {
     return failure();
 
   // Parse all the types.
-  Type maskType;
+  VectorType maskType;
   if (parser.parseColonType(maskType))
     return failure();
 
@@ -8290,7 +8290,15 @@ ParseResult MaskOp::parse(OpAsmParser &parser, OperationState &result) {
           parser.getNameLoc(),
           "expects a result if passthru operand is provided");
 
-    if (parser.resolveOperand(passthru, resultTypes[0], result.operands))
+    // The passthru type is not printed, infer it.
+    Type elementType = getElementTypeOrSelf(resultTypes[0]);
+    if (!VectorType::isValidElementType(elementType))
+      return parser.emitError(parser.getNameLoc(),
+                              "expects a result with a valid vector element "
+                              "type if passthru operand is provided");
+
+    if (parser.resolveOperand(passthru, maskType.clone(elementType),
+                              result.operands))
       return failure();
   }
 
@@ -8423,8 +8431,14 @@ LogicalResult MaskOp::verify() {
     if (maskableOp->getNumResults() != 1)
       return emitOpError("expects result when passthru argument is provided");
 
-    if (passthru.getType() != maskableOp->getResultTypes()[0])
-      return emitOpError("expects passthru type to match result type");
+    // The passthru has one element per mask lane, so it has the shape of the
+    // mask, which may differ from the shape of the result (e.g., for a
+    // transfer_read that permutes or broadcasts).
+    Type expectedPassthruType = getMask().getType().clone(
+        getElementTypeOrSelf(maskableOp->getResultTypes()[0]));
+    if (passthru.getType() != expectedPassthruType)
+      return emitOpError("expects a ")
+             << expectedPassthruType << " passthru for the maskable operation";
   }
 
   return success();
