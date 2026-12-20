@@ -6,11 +6,9 @@ define <2 x i32> @smin_smax_sgt_v2i32(<2 x i32> %x, <2 x i32> %y, <2 x i32> %z) 
 ; CHECK-SAME: <2 x i32> [[X:%.*]], <2 x i32> [[Y:%.*]], <2 x i32> [[Z:%.*]]) {
 ; CHECK-NEXT:    [[LO:%.*]] = call <2 x i32> @llvm.smin.v2i32(<2 x i32> [[X]], <2 x i32> [[Y]])
 ; CHECK-NEXT:    [[HI:%.*]] = call <2 x i32> @llvm.smax.v2i32(<2 x i32> [[X]], <2 x i32> [[Y]])
-; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt <2 x i32> [[LO]], [[Z]]
 ; CHECK-NEXT:    [[HI_Z:%.*]] = call <2 x i32> @llvm.smax.v2i32(<2 x i32> [[Z]], <2 x i32> [[HI]])
 ; CHECK-NEXT:    [[LO_Z:%.*]] = call <2 x i32> @llvm.smin.v2i32(<2 x i32> [[Z]], <2 x i32> [[LO]])
-; CHECK-NEXT:    [[SEL:%.*]] = select <2 x i1> [[CMP]], <2 x i32> [[HI]], <2 x i32> [[HI_Z]]
-; CHECK-NEXT:    [[SUM:%.*]] = add nsw <2 x i32> [[LO_Z]], [[SEL]]
+; CHECK-NEXT:    [[SUM:%.*]] = add nsw <2 x i32> [[LO_Z]], [[HI_Z]]
 ; CHECK-NEXT:    ret <2 x i32> [[SUM]]
 ;
   %lo = call <2 x i32> @llvm.smin.v2i32(<2 x i32> %x, <2 x i32> %y)
@@ -26,12 +24,9 @@ define <2 x i32> @smin_smax_sgt_v2i32(<2 x i32> %x, <2 x i32> %y, <2 x i32> %z) 
 define <8 x i16> @smin_smax_sle_commuted_v8i16(<8 x i16> %x, <8 x i16> %y, <8 x i16> %z) {
 ; CHECK-LABEL: define <8 x i16> @smin_smax_sle_commuted_v8i16(
 ; CHECK-SAME: <8 x i16> [[X:%.*]], <8 x i16> [[Y:%.*]], <8 x i16> [[Z:%.*]]) {
-; CHECK-NEXT:    [[LO:%.*]] = call <8 x i16> @llvm.smin.v8i16(<8 x i16> [[Y]], <8 x i16> [[X]])
 ; CHECK-NEXT:    [[HI:%.*]] = call <8 x i16> @llvm.smax.v8i16(<8 x i16> [[X]], <8 x i16> [[Y]])
-; CHECK-NEXT:    [[CMP_NOT:%.*]] = icmp sgt <8 x i16> [[Z]], [[LO]]
 ; CHECK-NEXT:    [[HI_Z:%.*]] = call <8 x i16> @llvm.smax.v8i16(<8 x i16> [[HI]], <8 x i16> [[Z]])
-; CHECK-NEXT:    [[SEL:%.*]] = select <8 x i1> [[CMP_NOT]], <8 x i16> [[HI_Z]], <8 x i16> [[HI]]
-; CHECK-NEXT:    ret <8 x i16> [[SEL]]
+; CHECK-NEXT:    ret <8 x i16> [[HI_Z]]
 ;
   %lo = call <8 x i16> @llvm.smin.v8i16(<8 x i16> %y, <8 x i16> %x)
   %hi = call <8 x i16> @llvm.smax.v8i16(<8 x i16> %x, <8 x i16> %y)
@@ -44,12 +39,9 @@ define <8 x i16> @smin_smax_sle_commuted_v8i16(<8 x i16> %x, <8 x i16> %y, <8 x 
 define i8 @smin_smax_slt_swapped_arms_i8(i8 %x, i8 %y, i8 %z) {
 ; CHECK-LABEL: define i8 @smin_smax_slt_swapped_arms_i8(
 ; CHECK-SAME: i8 [[X:%.*]], i8 [[Y:%.*]], i8 [[Z:%.*]]) {
-; CHECK-NEXT:    [[LO:%.*]] = call i8 @llvm.smin.i8(i8 [[X]], i8 [[Y]])
 ; CHECK-NEXT:    [[HI:%.*]] = call i8 @llvm.smax.i8(i8 [[X]], i8 [[Y]])
-; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i8 [[LO]], [[Z]]
 ; CHECK-NEXT:    [[HI_Z:%.*]] = call i8 @llvm.smax.i8(i8 [[Z]], i8 [[HI]])
-; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[CMP]], i8 [[HI_Z]], i8 [[HI]]
-; CHECK-NEXT:    ret i8 [[SEL]]
+; CHECK-NEXT:    ret i8 [[HI_Z]]
 ;
   %lo = call i8 @llvm.smin.i8(i8 %x, i8 %y)
   %hi = call i8 @llvm.smax.i8(i8 %x, i8 %y)
@@ -63,11 +55,8 @@ define i32 @smax_smin_slt_dual_i32(i32 %x, i32 %y, i32 %z) {
 ; CHECK-LABEL: define i32 @smax_smin_slt_dual_i32(
 ; CHECK-SAME: i32 [[X:%.*]], i32 [[Y:%.*]], i32 [[Z:%.*]]) {
 ; CHECK-NEXT:    [[LO:%.*]] = call i32 @llvm.smin.i32(i32 [[X]], i32 [[Y]])
-; CHECK-NEXT:    [[HI:%.*]] = call i32 @llvm.smax.i32(i32 [[X]], i32 [[Y]])
-; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i32 [[HI]], [[Z]]
 ; CHECK-NEXT:    [[LO_Z:%.*]] = call i32 @llvm.smin.i32(i32 [[Z]], i32 [[LO]])
-; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[CMP]], i32 [[LO]], i32 [[LO_Z]]
-; CHECK-NEXT:    ret i32 [[SEL]]
+; CHECK-NEXT:    ret i32 [[LO_Z]]
 ;
   %lo = call i32 @llvm.smin.i32(i32 %x, i32 %y)
   %hi = call i32 @llvm.smax.i32(i32 %x, i32 %y)
@@ -80,12 +69,9 @@ define i32 @smax_smin_slt_dual_i32(i32 %x, i32 %y, i32 %z) {
 define i32 @umin_umax_ugt_i32(i32 %x, i32 %y, i32 %z) {
 ; CHECK-LABEL: define i32 @umin_umax_ugt_i32(
 ; CHECK-SAME: i32 [[X:%.*]], i32 [[Y:%.*]], i32 [[Z:%.*]]) {
-; CHECK-NEXT:    [[LO:%.*]] = call i32 @llvm.umin.i32(i32 [[X]], i32 [[Y]])
 ; CHECK-NEXT:    [[HI:%.*]] = call i32 @llvm.umax.i32(i32 [[X]], i32 [[Y]])
-; CHECK-NEXT:    [[CMP:%.*]] = icmp ugt i32 [[LO]], [[Z]]
 ; CHECK-NEXT:    [[HI_Z:%.*]] = call i32 @llvm.umax.i32(i32 [[Z]], i32 [[HI]])
-; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[CMP]], i32 [[HI]], i32 [[HI_Z]]
-; CHECK-NEXT:    ret i32 [[SEL]]
+; CHECK-NEXT:    ret i32 [[HI_Z]]
 ;
   %lo = call i32 @llvm.umin.i32(i32 %x, i32 %y)
   %hi = call i32 @llvm.umax.i32(i32 %x, i32 %y)
@@ -99,11 +85,8 @@ define <4 x i8> @umax_umin_ule_v4i8(<4 x i8> %x, <4 x i8> %y, <4 x i8> %z) {
 ; CHECK-LABEL: define <4 x i8> @umax_umin_ule_v4i8(
 ; CHECK-SAME: <4 x i8> [[X:%.*]], <4 x i8> [[Y:%.*]], <4 x i8> [[Z:%.*]]) {
 ; CHECK-NEXT:    [[LO:%.*]] = call <4 x i8> @llvm.umin.v4i8(<4 x i8> [[X]], <4 x i8> [[Y]])
-; CHECK-NEXT:    [[HI:%.*]] = call <4 x i8> @llvm.umax.v4i8(<4 x i8> [[X]], <4 x i8> [[Y]])
-; CHECK-NEXT:    [[CMP_NOT:%.*]] = icmp ugt <4 x i8> [[HI]], [[Z]]
 ; CHECK-NEXT:    [[LO_Z:%.*]] = call <4 x i8> @llvm.umin.v4i8(<4 x i8> [[LO]], <4 x i8> [[Z]])
-; CHECK-NEXT:    [[SEL:%.*]] = select <4 x i1> [[CMP_NOT]], <4 x i8> [[LO_Z]], <4 x i8> [[LO]]
-; CHECK-NEXT:    ret <4 x i8> [[SEL]]
+; CHECK-NEXT:    ret <4 x i8> [[LO_Z]]
 ;
   %lo = call <4 x i8> @llvm.umin.v4i8(<4 x i8> %x, <4 x i8> %y)
   %hi = call <4 x i8> @llvm.umax.v4i8(<4 x i8> %x, <4 x i8> %y)
@@ -116,12 +99,9 @@ define <4 x i8> @umax_umin_ule_v4i8(<4 x i8> %x, <4 x i8> %y, <4 x i8> %z) {
 define i16 @smin_four_var_shared_op_i16(i16 %x, i16 %y, i16 %z, i16 %w) {
 ; CHECK-LABEL: define i16 @smin_four_var_shared_op_i16(
 ; CHECK-SAME: i16 [[X:%.*]], i16 [[Y:%.*]], i16 [[Z:%.*]], i16 [[W:%.*]]) {
-; CHECK-NEXT:    [[LO:%.*]] = call i16 @llvm.smin.i16(i16 [[X]], i16 [[Y]])
 ; CHECK-NEXT:    [[HI:%.*]] = call i16 @llvm.smax.i16(i16 [[X]], i16 [[W]])
-; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i16 [[LO]], [[Z]]
 ; CHECK-NEXT:    [[HI_Z:%.*]] = call i16 @llvm.smax.i16(i16 [[Z]], i16 [[HI]])
-; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[CMP]], i16 [[HI]], i16 [[HI_Z]]
-; CHECK-NEXT:    ret i16 [[SEL]]
+; CHECK-NEXT:    ret i16 [[HI_Z]]
 ;
   %lo = call i16 @llvm.smin.i16(i16 %x, i16 %y)
   %hi = call i16 @llvm.smax.i16(i16 %x, i16 %w)
@@ -134,11 +114,8 @@ define i16 @smin_four_var_shared_op_i16(i16 %x, i16 %y, i16 %z, i16 %w) {
 define i16 @smin_direct_operand_i16(i16 %x, i16 %y, i16 %z) {
 ; CHECK-LABEL: define i16 @smin_direct_operand_i16(
 ; CHECK-SAME: i16 [[X:%.*]], i16 [[Y:%.*]], i16 [[Z:%.*]]) {
-; CHECK-NEXT:    [[LO:%.*]] = call i16 @llvm.smin.i16(i16 [[X]], i16 [[Y]])
-; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i16 [[LO]], [[Z]]
 ; CHECK-NEXT:    [[HI_Z:%.*]] = call i16 @llvm.smax.i16(i16 [[X]], i16 [[Z]])
-; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[CMP]], i16 [[X]], i16 [[HI_Z]]
-; CHECK-NEXT:    ret i16 [[SEL]]
+; CHECK-NEXT:    ret i16 [[HI_Z]]
 ;
   %lo = call i16 @llvm.smin.i16(i16 %x, i16 %y)
   %cmp = icmp sgt i16 %lo, %z
@@ -150,12 +127,9 @@ define i16 @smin_direct_operand_i16(i16 %x, i16 %y, i16 %z) {
 define <vscale x 8 x i16> @smin_smax_scalable_nxv8i16(<vscale x 8 x i16> %x, <vscale x 8 x i16> %y, <vscale x 8 x i16> %z) {
 ; CHECK-LABEL: define <vscale x 8 x i16> @smin_smax_scalable_nxv8i16(
 ; CHECK-SAME: <vscale x 8 x i16> [[X:%.*]], <vscale x 8 x i16> [[Y:%.*]], <vscale x 8 x i16> [[Z:%.*]]) {
-; CHECK-NEXT:    [[LO:%.*]] = call <vscale x 8 x i16> @llvm.smin.nxv8i16(<vscale x 8 x i16> [[X]], <vscale x 8 x i16> [[Y]])
 ; CHECK-NEXT:    [[HI:%.*]] = call <vscale x 8 x i16> @llvm.smax.nxv8i16(<vscale x 8 x i16> [[X]], <vscale x 8 x i16> [[Y]])
-; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt <vscale x 8 x i16> [[LO]], [[Z]]
 ; CHECK-NEXT:    [[HI_Z:%.*]] = call <vscale x 8 x i16> @llvm.smax.nxv8i16(<vscale x 8 x i16> [[Z]], <vscale x 8 x i16> [[HI]])
-; CHECK-NEXT:    [[SEL:%.*]] = select <vscale x 8 x i1> [[CMP]], <vscale x 8 x i16> [[HI]], <vscale x 8 x i16> [[HI_Z]]
-; CHECK-NEXT:    ret <vscale x 8 x i16> [[SEL]]
+; CHECK-NEXT:    ret <vscale x 8 x i16> [[HI_Z]]
 ;
   %lo = call <vscale x 8 x i16> @llvm.smin.nxv8i16(<vscale x 8 x i16> %x, <vscale x 8 x i16> %y)
   %hi = call <vscale x 8 x i16> @llvm.smax.nxv8i16(<vscale x 8 x i16> %x, <vscale x 8 x i16> %y)
@@ -168,11 +142,8 @@ define <vscale x 8 x i16> @smin_smax_scalable_nxv8i16(<vscale x 8 x i16> %x, <vs
 define i8 @range_attr_dropped_on_absorbed_arm_i8(i8 %x, i8 %y, i8 %z) {
 ; CHECK-LABEL: define i8 @range_attr_dropped_on_absorbed_arm_i8(
 ; CHECK-SAME: i8 [[X:%.*]], i8 [[Y:%.*]], i8 [[Z:%.*]]) {
-; CHECK-NEXT:    [[LO:%.*]] = call i8 @llvm.smin.i8(i8 [[X]], i8 [[Y]])
 ; CHECK-NEXT:    [[HI:%.*]] = call i8 @llvm.smax.i8(i8 [[X]], i8 [[Y]])
-; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i8 [[LO]], [[Z]]
-; CHECK-NEXT:    [[HI_Z:%.*]] = call range(i8 0, 64) i8 @llvm.smax.i8(i8 [[Z]], i8 [[HI]])
-; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[CMP]], i8 [[HI]], i8 [[HI_Z]]
+; CHECK-NEXT:    [[SEL:%.*]] = call i8 @llvm.smax.i8(i8 [[Z]], i8 [[HI]])
 ; CHECK-NEXT:    ret i8 [[SEL]]
 ;
   %lo = call i8 @llvm.smin.i8(i8 %x, i8 %y)
