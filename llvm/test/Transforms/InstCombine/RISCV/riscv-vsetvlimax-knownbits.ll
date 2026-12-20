@@ -676,4 +676,33 @@ define i64 @vsetvlmax_e64mf8_and9bits() nounwind #0 {
   ret i64 %b
 }
 
+; For e8/m8, a vscale maximum of 2^26 gives a maximum VL of 2^32.
+; The maximum VL must not be truncated to 32 bits when computing known bits.
+define i1 @vsetvlimax_e8m8_large_vscale_eq0() nounwind #1 {
+; CHECK-LABEL: @vsetvlimax_e8m8_large_vscale_eq0(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[VL:%.*]] = call i64 @llvm.riscv.vsetvlimax.i64(i64 0, i64 3)
+; CHECK-NEXT:    [[C:%.*]] = icmp eq i64 [[VL]], 0
+; CHECK-NEXT:    ret i1 [[C]]
+;
+entry:
+  %vl = call i64 @llvm.riscv.vsetvlimax.i64(i64 0, i64 3)
+  %c = icmp eq i64 %vl, 0
+  ret i1 %c
+}
+
+define i64 @vsetvlimax_e8m8_large_vscale_and255() nounwind #1 {
+; CHECK-LABEL: @vsetvlimax_e8m8_large_vscale_and255(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[VL:%.*]] = call i64 @llvm.riscv.vsetvlimax.i64(i64 0, i64 3)
+; CHECK-NEXT:    [[R:%.*]] = and i64 [[VL]], 255
+; CHECK-NEXT:    ret i64 [[R]]
+;
+entry:
+  %vl = call i64 @llvm.riscv.vsetvlimax.i64(i64 0, i64 3)
+  %r = and i64 %vl, 255
+  ret i64 %r
+}
+
 attributes #0 = { vscale_range(2,1024) }
+attributes #1 = { vscale_range(2,67108864) }

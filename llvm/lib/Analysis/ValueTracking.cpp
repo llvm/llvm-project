@@ -2458,8 +2458,12 @@ static void computeKnownBitsFromOperator(const Operator *I,
             cast<ConstantInt>(II->getArgOperand(HasAVL))->getZExtValue());
         RISCVVType::VLMUL VLMUL = static_cast<RISCVVType::VLMUL>(
             cast<ConstantInt>(II->getArgOperand(1 + HasAVL))->getZExtValue());
-        uint64_t MaxVLEN =
-            Range.getUnsignedMax().getZExtValue() * RISCV::RVVBitsPerBlock;
+        bool Overflow = false;
+        uint64_t MaxVLEN = SaturatingMultiply(
+            Range.getUnsignedMax().getZExtValue(),
+            uint64_t(RISCV::RVVBitsPerBlock), &Overflow);
+        if (Overflow)
+          break;
         uint64_t MaxVL = MaxVLEN / RISCVVType::getSEWLMULRatio(SEW, VLMUL);
 
         // Result of vsetvli must be not larger than AVL.
@@ -2467,7 +2471,9 @@ static void computeKnownBitsFromOperator(const Operator *I,
           if (auto *CI = dyn_cast<ConstantInt>(II->getArgOperand(0)))
             MaxVL = std::min(MaxVL, CI->getZExtValue());
 
-        unsigned KnownZeroFirstBit = Log2_32(MaxVL) + 1;
+        if (MaxVL == 0)
+          break;
+        unsigned KnownZeroFirstBit = Log2_64(MaxVL) + 1;
         if (BitWidth > KnownZeroFirstBit)
           Known.Zero.setBitsFrom(KnownZeroFirstBit);
         break;
