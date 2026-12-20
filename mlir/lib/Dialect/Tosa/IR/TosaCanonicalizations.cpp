@@ -1728,6 +1728,16 @@ static bool isSplatOne(Type elemType, DenseElementsAttr val, int64_t shift) {
   return false;
 }
 
+// For floats only -0.0 is the additive identity: -0.0 + +0.0 == +0.0, so
+// folding x + +0.0 -> x would be wrong when x is -0.0.
+static bool isSplatAddIdentity(Type elemType, DenseElementsAttr val) {
+  if (llvm::isa<FloatType>(elemType))
+    return val && val.isSplat() && val.getSplatValue<APFloat>().isNegZero();
+  if (llvm::isa<IntegerType>(elemType))
+    return val && val.isSplat() && val.getSplatValue<APInt>().isZero();
+  return false;
+}
+
 OpFoldResult AddOp::fold(FoldAdaptor adaptor) {
   auto lhsTy = llvm::dyn_cast<RankedTensorType>(getInput1().getType());
   auto rhsTy = llvm::dyn_cast<RankedTensorType>(getInput2().getType());
@@ -1748,9 +1758,11 @@ OpFoldResult AddOp::fold(FoldAdaptor adaptor) {
 
   const bool isBroadcastable = OpTrait::util::staticallyKnownBroadcastable(
       lhsTy.getShape(), rhsTy.getShape());
-  if (isBroadcastable && lhsTy == resultTy && isSplatZero(resultETy, rhsAttr))
+  if (isBroadcastable && lhsTy == resultTy &&
+      isSplatAddIdentity(resultETy, rhsAttr))
     return getInput1();
-  if (isBroadcastable && rhsTy == resultTy && isSplatZero(resultETy, lhsAttr))
+  if (isBroadcastable && rhsTy == resultTy &&
+      isSplatAddIdentity(resultETy, lhsAttr))
     return getInput2();
 
   if (!lhsAttr || !rhsAttr)

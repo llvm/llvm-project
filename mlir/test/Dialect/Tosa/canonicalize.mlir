@@ -228,6 +228,28 @@ func.func @add_bcast_zero_int(%arg0: tensor<4x2x3xi32>) -> tensor<4x2x3xi32> {
 
 // -----
 
+// CHECK-LABEL: @add_bcast_neg_zero_f32
+func.func @add_bcast_neg_zero_f32(%arg0: tensor<4x2x3xf32>) -> tensor<4x2x3xf32> {
+  // CHECK-NOT: tosa.add
+  // CHECK: return %arg0
+  %zeros = "tosa.const"() <{values = dense<-0.0> : tensor<1x1x1xf32>}> : () -> tensor<1x1x1xf32>
+  %1 = tosa.add %arg0, %zeros : (tensor<4x2x3xf32>, tensor<1x1x1xf32>) -> tensor<4x2x3xf32>
+  return %1 : tensor<4x2x3xf32>
+}
+
+// -----
+
+// CHECK-LABEL: @add_bcast_neg_zero_f32
+func.func @add_bcast_neg_zero_f32(%arg0: tensor<4x2x3xf32>) -> tensor<4x2x3xf32> {
+  // CHECK-NOT: tosa.add
+  // CHECK: return %arg0
+  %zeros = "tosa.const"() <{values = dense<-0.0> : tensor<1x1x1xf32>}> : () -> tensor<1x1x1xf32>
+  %1 = tosa.add %arg0, %zeros : (tensor<4x2x3xf32>, tensor<1x1x1xf32>) -> tensor<4x2x3xf32>
+  return %1 : tensor<4x2x3xf32>
+}
+
+// -----
+
 // CHECK-LABEL: @add_zero_int
 func.func @add_zero_int(%arg0: tensor<2x3xi32>) -> tensor<2x3xi32> {
   // CHECK: return %arg0

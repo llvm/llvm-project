@@ -104,9 +104,31 @@ func.func @try_fold_unranked_identity_results(%arg0: tensor<1xf32>) {
 
 // -----
 
-// CHECK-LABEL: @fold_add_zero_rhs_f32
-func.func @fold_add_zero_rhs_f32(%arg0: tensor<f32>) -> tensor<f32> {
+// CHECK-LABEL: @no_fold_add_zero_rhs_f32
+func.func @no_fold_add_zero_rhs_f32(%arg0: tensor<f32>) -> tensor<f32> {
+  // CHECK: %[[ADD:.*]] = tosa.add
+  // CHECK: return %[[ADD]]
   %zero = "tosa.const"() <{values = dense<0.0> : tensor<f32>}> : () -> tensor<f32>
+  %add = tosa.add %arg0, %zero : (tensor<f32>, tensor<f32>) -> tensor<f32>
+  return %add : tensor<f32>
+}
+
+// -----
+
+// CHECK-LABEL: @no_fold_add_zero_lhs_f32
+func.func @no_fold_add_zero_lhs_f32(%arg0: tensor<f32>) -> tensor<f32> {
+  // CHECK: %[[ADD:.*]] = tosa.add
+  // CHECK: return %[[ADD]]
+  %zero = "tosa.const"() <{values = dense<0.0> : tensor<f32>}> : () -> tensor<f32>
+  %add = tosa.add %zero, %arg0 : (tensor<f32>, tensor<f32>) -> tensor<f32>
+  return %add : tensor<f32>
+}
+
+// -----
+
+// CHECK-LABEL: @fold_add_neg_zero_rhs_f32
+func.func @fold_add_neg_zero_rhs_f32(%arg0: tensor<f32>) -> tensor<f32> {
+  %zero = "tosa.const"() <{values = dense<-0.0> : tensor<f32>}> : () -> tensor<f32>
   %add = tosa.add %arg0, %zero : (tensor<f32>, tensor<f32>) -> tensor<f32>
   // CHECK: return %arg0
   return %add : tensor<f32>
@@ -114,11 +136,23 @@ func.func @fold_add_zero_rhs_f32(%arg0: tensor<f32>) -> tensor<f32> {
 
 // -----
 
-// CHECK-LABEL: @fold_add_zero_lhs_f32
-func.func @fold_add_zero_lhs_f32(%arg0: tensor<f32>) -> tensor<f32> {
-  %zero = "tosa.const"() <{values = dense<0.0> : tensor<f32>}> : () -> tensor<f32>
+// CHECK-LABEL: @fold_add_neg_zero_lhs_f32
+func.func @fold_add_neg_zero_lhs_f32(%arg0: tensor<f32>) -> tensor<f32> {
+  %zero = "tosa.const"() <{values = dense<-0.0> : tensor<f32>}> : () -> tensor<f32>
   %add = tosa.add %zero, %arg0 : (tensor<f32>, tensor<f32>) -> tensor<f32>
   // CHECK: return %arg0
+  return %add : tensor<f32>
+}
+
+// -----
+
+// CHECK-LABEL: @fold_add_neg_zero_plus_pos_zero_f32
+func.func @fold_add_neg_zero_plus_pos_zero_f32() -> tensor<f32> {
+  // CHECK: tosa.const values(dense<0.000000e+00>
+  // CHECK-NOT: tosa.add
+  %neg = "tosa.const"() <{values = dense<-0.0> : tensor<f32>}> : () -> tensor<f32>
+  %pos = "tosa.const"() <{values = dense<0.0> : tensor<f32>}> : () -> tensor<f32>
+  %add = tosa.add %neg, %pos : (tensor<f32>, tensor<f32>) -> tensor<f32>
   return %add : tensor<f32>
 }
 
