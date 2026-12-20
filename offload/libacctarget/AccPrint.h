@@ -59,6 +59,14 @@ inline const char *cfiAttributeName(CFI_attribute_t A) {
   }
 }
 
+inline void printAsyncArray(llvm::raw_ostream &OS, int Count,
+                            const int64_t *Values) {
+  OS << "[";
+  for (int I = 0; I < Count; ++I)
+    OS << (I ? ", " : "") << llvm::acc::print::async(Values[I]);
+  OS << "]";
+}
+
 } // namespace llvm::acc::print
 
 /// Prints OpenACC enums by name, or as `acc_device_t(42)` if the value is not

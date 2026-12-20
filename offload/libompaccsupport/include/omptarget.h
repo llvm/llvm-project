@@ -289,6 +289,48 @@ struct __tgt_target_non_contig {
   uint64_t Stride;
 };
 
+struct NonContigDescTy {
+  llvm::SmallVector<__tgt_target_non_contig, 6> Dims;
+
+  const __tgt_target_non_contig &getDim(unsigned I) { return Dims[I]; }
+  unsigned getRank() const { return Dims.size(); }
+
+  /// Drop the innermost dimensions that are already covered by the contiguous
+  /// chunk the copy moves for the final dimension. A dimension is absorbed only
+  /// when it exactly tiles the stride of the one enclosing it, and only while
+  /// every dimension inside it was absorbed too: dropping a dimension that
+  /// still has gaps would widen the chunk over elements outside the region.
+  void mergeContiguousDims() {
+    int RemovedDim = 0;
+    for (int I = getRank() - 1; I > 0; --I) {
+      if (Dims[I].Count * Dims[I].Stride != Dims[I - 1].Stride)
+        break;
+      RemovedDim++;
+    }
+    Dims.resize(getRank() - RemovedDim);
+  }
+
+  uint64_t getLastDimCopySize() const {
+    return Dims.back().Count * Dims.back().Stride;
+  }
+
+  /// Bytes spanned from the start of the region to the end of its last chunk.
+  /// The copy walks the final dimension as one contiguous chunk while the
+  /// preceding dimensions only pick where those chunks start, so each of them
+  /// reaches its last starting position rather than a whole stride beyond it;
+  /// the gap after that final chunk belongs to whatever surrounds the region.
+  uint64_t getAllocSize() const {
+    for (const auto &Dim : Dims)
+      if (Dim.Count == 0)
+        return 0;
+
+    uint64_t Size = getLastDimCopySize();
+    for (unsigned I = 0; I + 1 < getRank(); ++I)
+      Size += (Dims[I].Count - 1 + Dims[I].Offset) * Dims[I].Stride;
+    return Size;
+  }
+};
+
 #ifdef __cplusplus
 extern "C" {
 #endif

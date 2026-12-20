@@ -13,8 +13,11 @@
 #include "RuntimeState.h"
 #include "Debug.h"
 #include "DeviceManager.h"
+#include "Logger.h"
+#include "QueueManager.h"
 
 #include <cassert>
+#include <cstdlib>
 #include <mutex>
 
 namespace llvm::acc::target {
@@ -30,7 +33,13 @@ static std::mutex &getInitMutex() {
 }
 static int32_t InitRefCount = 0;
 
+std::mutex &llvm::acc::target::getAccInitMutex() {
+  static std::mutex Mutex;
+  return Mutex;
+}
+
 void initAccRuntime() {
+  FUNC_LOGGER();
   std::scoped_lock<std::mutex> Lock(getInitMutex());
   assert(InitRefCount >= 0 && "Ref count cannot be negative.");
 
@@ -40,19 +49,29 @@ void initAccRuntime() {
     PM = new PluginManager();
     PM->init();
     PM->initializeAllDevices();
+    PM->registerDelayedLibraries();
 
     DM = new DeviceManagerTy();
     DM->init();
+
+    QM = new QueueManagerTy();
+    QM->init();
   }
+  DM->refreshDeviceMapping(/*UpdateDeviceType=*/true);
 }
 
 void deinitAccRuntime() {
+  FUNC_LOGGER();
   std::scoped_lock<std::mutex> Lock(getInitMutex());
   assert(PM && "OpenACC runtime not initialized");
   assert(InitRefCount > 0 && "Ref count cannot be negative.");
 
   if (--InitRefCount == 0) {
     ODBG(ADT_Init) << "Deinit OpenACC runtime";
+    QM->deinit();
+    delete QM;
+    QM = nullptr;
+
     DM->deinit();
     delete DM;
     DM = nullptr;

@@ -76,10 +76,15 @@ if (NOT TARGET "clang")
   set(OPENMP_TEST_CXX_COMPILER_default "${CMAKE_CXX_COMPILER}")
 endif()
 if (NOT TARGET "flang")
-  if (CMAKE_Fortran_COMPILER)
-    set(OPENMP_TEST_Fortran_COMPILER_default "${CMAKE_Fortran_COMPILER}")
-  else()
-    unset(OPENMP_TEST_Fortran_COMPILER_default)
+  # In a runtimes build flang is not a target, but it may have been built next
+  # to the other tools. Prefer it: CMAKE_Fortran_COMPILER can be a stand-in
+  # (fakeflang) that cannot compile OpenMP or OpenACC offloading.
+  if (NOT EXISTS "${OPENMP_TEST_Fortran_COMPILER_default}")
+    if (CMAKE_Fortran_COMPILER)
+      set(OPENMP_TEST_Fortran_COMPILER_default "${CMAKE_Fortran_COMPILER}")
+    else()
+      unset(OPENMP_TEST_Fortran_COMPILER_default)
+    endif()
   endif()
 endif()
 
@@ -381,7 +386,7 @@ if(OFFLOAD_INCLUDE_TESTS)
   add_subdirectory(unittests)
 endif()
 
-foreach(target omptarget LLVMOffload LLVMOffloadKernel)
+foreach(target omptarget acctarget LLVMOffload LLVMOffloadKernel)
   if(TARGET ${target})
     add_dependencies(offload ${target})
   endif()

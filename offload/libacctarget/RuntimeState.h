@@ -10,6 +10,9 @@
 #define _LIBACCTARGET_RUNTIMESTATE_H_
 
 #include "PluginManager.h"
+#include "openacc.h"
+
+#include <mutex>
 
 namespace llvm::acc::target {
 extern PluginManager *PM;
@@ -20,6 +23,9 @@ inline PluginManager &getPM() {
   return *PM;
 }
 
+/// The mutex that serializes the entry points that initialize or shut down the
+/// runtime.
+std::mutex &getAccInitMutex();
 } // namespace llvm::acc::target
 
 /// Initialize the OpenACC runtime.

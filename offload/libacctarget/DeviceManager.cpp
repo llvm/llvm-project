@@ -300,6 +300,28 @@ void DeviceManagerTy::setDeviceType(acc_device_t DeviceType) {
   dumpICVs();
 }
 
+void DeviceManagerTy::initDevices(acc_device_t DeviceType, int DeviceNum) {
+  // The runtime and all of its devices are initialized when the device code is
+  // registered at program start, which precedes any OpenACC code, so there is
+  // nothing left to do.
+  ODBG(debug::ADT_Init) << "The runtime is already initialized.";
+}
+
+void DeviceManagerTy::shutdownDevices(acc_device_t DeviceType, int DeviceNum) {
+  REPORT_WARN() << "Shutting down devices is not supported. The OpenACC "
+                   "runtime shuts down when the program exits.";
+}
+
+size_t DeviceManagerTy::getDeviceProperty(int, acc_device_t,
+                                          acc_device_property_t) {
+  ACC_NYI() << "acc_get_property";
+}
+
+const char *DeviceManagerTy::getDevicePropertyString(int, acc_device_t,
+                                                     acc_device_property_t) {
+  ACC_NYI() << "acc_get_property_string";
+}
+
 llvm::Expected<DeviceTy &> DeviceManagerTy::getDevice(acc_device_t DeviceType) {
   int PMDeviceId = getPMDeviceId(DeviceType);
   if (PMDeviceId < 0)
@@ -336,4 +358,8 @@ DeviceTy &DeviceManagerTy::getDeviceOrAbort(acc_device_t DeviceType,
     REPORT_FATAL() << "Failed to get device: "
                    << toString(DeviceOrErr.takeError());
   return *DeviceOrErr;
+}
+
+DeviceTy &DeviceManagerTy::getDeviceOrAbort(int DeviceNum) {
+  return getDeviceOrAbort(acc_device_current, DeviceNum);
 }
