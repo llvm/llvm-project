@@ -58,6 +58,10 @@ private:
   bool tryTransformCSharpForEach();
   bool tryMergeForEach();
 
+  void updateSafeCxxState();
+  bool tryMergeSafeCxxTokens();
+  bool mergeSafeCxxRange(size_t First, bool AsIdentifier);
+
   // Merge the most recently lexed tokens into a single token if their kinds are
   // correct.
   bool tryMergeTokens(ArrayRef<tok::TokenKind> Kinds, TokenType NewType);
@@ -136,6 +140,10 @@ private:
       TemplateNames, TypeNames, VariableTemplates;
 
   bool FormattingDisabled;
+
+  // Whether the tokens being lexed are Safe C++ code: a `#feature on safety`
+  // line came before them, and no `#feature off safety` since.
+  bool SafeCxxOn;
 
   llvm::Regex MacroBlockBeginRegex;
   llvm::Regex MacroBlockEndRegex;

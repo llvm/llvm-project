@@ -333,7 +333,8 @@ struct FormatToken {
         EndsBinaryExpression(false), PartOfMultiVariableDeclStmt(false),
         ContinuesLineCommentSection(false), Finalized(false),
         ClosesRequiresClause(false), EndsCppAttributeGroup(false),
-        HasEnumTrailingCommaHandled(false), BlockKind(BK_Unknown),
+        HasEnumTrailingCommaHandled(false), SafeCxx(false),
+        BlockKind(BK_Unknown),
         Decision(FD_Unformatted), PackingKind(PPK_Inconclusive),
         TypeIsFinalized(false), Type(TT_Unknown) {}
 
@@ -413,6 +414,12 @@ struct FormatToken {
 
   /// \c true if a comma has been inserted or removed after the token.
   unsigned HasEnumTrailingCommaHandled : 1;
+
+  /// \c true if the token comes after a `#feature on safety` line and
+  /// before any `#feature off safety`: it is Safe C++ code, where `^` is a
+  /// borrow, `/a` names a lifetime and `match`, `choice` and `impl` start
+  /// constructs of their own.
+  unsigned SafeCxx : 1;
 
 private:
   /// Contains the kind of block if this token is a brace.
@@ -1217,6 +1224,17 @@ struct AdditionalKeywords {
     kw_when = &IdentTable.get("when");
     kw_where = &IdentTable.get("where");
 
+    // Safe C++ keywords. They are keywords only in Safe C++ code (see
+    // FormatToken::SafeCxx).
+    kw_choice = &IdentTable.get("choice");
+    kw_cpy = &IdentTable.get("cpy");
+    kw_feature = &IdentTable.get("feature");
+    kw_impl = &IdentTable.get("impl");
+    kw_match = &IdentTable.get("match");
+    kw_mut = &IdentTable.get("mut");
+    kw_rel = &IdentTable.get("rel");
+    kw_safety = &IdentTable.get("safety");
+
     // Verilog keywords
     kw_always = &IdentTable.get("always");
     kw_always_comb = &IdentTable.get("always_comb");
@@ -1645,6 +1663,16 @@ struct AdditionalKeywords {
   IdentifierInfo *kw_ushort;
   IdentifierInfo *kw_when;
   IdentifierInfo *kw_where;
+
+  // Safe C++ keywords.
+  IdentifierInfo *kw_choice;
+  IdentifierInfo *kw_cpy;
+  IdentifierInfo *kw_feature;
+  IdentifierInfo *kw_impl;
+  IdentifierInfo *kw_match;
+  IdentifierInfo *kw_mut;
+  IdentifierInfo *kw_rel;
+  IdentifierInfo *kw_safety;
 
   // Verilog keywords
   IdentifierInfo *kw_always;

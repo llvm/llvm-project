@@ -15,6 +15,7 @@ add_distinct_clang_unittest(FormatTests
   FormatTestJava.cpp
   FormatTestJson.cpp
   FormatTestMacroExpansion.cpp
+  FormatTestSafeCxx.cpp
   FormatTestObjC.cpp
   FormatTestProto.cpp
   FormatTestRawStrings.cpp

@@ -70,6 +70,32 @@ static bool isKeywordWithCondition(const FormatToken &Tok) {
                      tok::kw_constexpr, tok::kw_catch);
 }
 
+/// Returns \c true if the token is the `match` of a Safe C++ match
+/// expression, `match (x) {` or `match (x) -> T {`.
+static bool isSafeCxxMatch(const FormatToken &Tok) {
+  if (!Tok.SafeCxx || Tok.isNot(tok::identifier) || Tok.TokenText != "match" ||
+      !Tok.Next || Tok.Next->isNot(tok::l_paren)) {
+    return false;
+  }
+  if (Tok.Previous &&
+      Tok.Previous->isOneOf(tok::period, tok::arrow, tok::coloncolon)) {
+    return false;
+  }
+  const FormatToken *Close = Tok.Next->MatchingParen;
+  return Close && Close->Next && Close->Next->isOneOf(tok::arrow, tok::l_brace);
+}
+
+/// Returns \c true if the Safe C++ period begins an operand, as in `.none`
+/// or `.some(x)`, rather than accessing a member.
+static bool isSafeCxxLeadingPeriod(const FormatToken &Tok) {
+  const FormatToken *Prev = Tok.getPreviousNonComment();
+  if (!Prev)
+    return true;
+  return Prev->isNoneOf(tok::identifier, tok::r_paren, tok::r_square,
+                        tok::r_brace, tok::kw_this, TT_TemplateCloser) &&
+         !Prev->Tok.isLiteral();
+}
+
 /// Returns \c true if the token starts a C++ attribute, \c false otherwise.
 static bool isCppAttribute(bool IsCpp, const FormatToken &Tok) {
   if (!IsCpp || !Tok.startsSequence(tok::l_square, tok::l_square))
@@ -2460,10 +2486,19 @@ private:
     } else if (Current.is(tok::arrow) && Style.isVerilog()) {
       // The implication operator.
       Current.setType(TT_BinaryOperator);
+    } else if (Current.is(tok::arrow) && Current.SafeCxx &&
+               Current.Previous && Current.Previous->is(tok::r_paren) &&
+               Current.Previous->MatchingParen &&
+               Current.Previous->MatchingParen->Previous &&
+               isSafeCxxMatch(*Current.Previous->MatchingParen->Previous)) {
+      // The type of a Safe C++ match expression: match (x) -> T { ... }.
+      Current.setType(TT_TrailingReturnArrow);
     } else if (Current.is(tok::arrow) && AutoFound &&
                Line.MightBeFunctionDecl && Current.NestingLevel == 0 &&
-               Current.Previous->isNoneOf(tok::kw_operator, tok::identifier)) {
-      // not auto operator->() -> xxx;
+               (Current.Previous->isNoneOf(tok::kw_operator, tok::identifier) ||
+                (Current.SafeCxx && Current.Previous->TokenText == "safe"))) {
+      // not auto operator->() -> xxx; Safe C++'s `safe` specifier may come
+      // before the arrow.
       Current.setType(TT_TrailingReturnArrow);
     } else if (Current.is(tok::arrow) && Current.Previous &&
                Current.Previous->is(tok::r_brace) &&
@@ -3060,6 +3095,28 @@ private:
     const FormatToken *PrevToken = Tok.getPreviousNonComment();
     if (!PrevToken)
       return TT_UnaryOperator;
+    // In Safe C++, `mut *p`, `rel *p`, `cpy *p` and `^const *p` apply the
+    // operator to an operand.
+    if (Tok.SafeCxx &&
+        (PrevToken->isOneOf(Keywords.kw_mut, Keywords.kw_rel,
+                            Keywords.kw_cpy) ||
+         (PrevToken->isOneOf(tok::kw_const, Keywords.kw_mut) &&
+          PrevToken->Previous && PrevToken->Previous->TokenText == "^"))) {
+      return TT_UnaryOperator;
+    }
+    // `^const x` and `^mut x` borrow x; after a type, `^ const` would be a
+    // const borrow declarator.
+    if (Tok.SafeCxx && Tok.TokenText == "^") {
+      const auto *Next = Tok.getNextNonComment();
+      if (Next && (Next->is(Keywords.kw_mut) ||
+                   (Next->is(tok::kw_const) &&
+                    PrevToken->isNoneOf(tok::identifier, tok::greater,
+                                        tok::r_square, tok::amp,
+                                        tok::ampamp) &&
+                    !PrevToken->isTypeName(LangOpts)))) {
+        return TT_UnaryOperator;
+      }
+    }
     if (PrevToken->isTypeName(LangOpts))
       return TT_PointerOrReference;
     if (PrevToken->isPlacementOperator() && Tok.is(tok::ampamp))
@@ -4963,6 +5020,8 @@ bool TokenAnnotator::spaceRequiredBetween(const AnnotatedLine &Line,
   // Ensure right pointer alignment with ellipsis e.g. int *...P
   if (Left.is(tok::ellipsis) && BeforeLeft &&
       BeforeLeft->isPointerOrReference()) {
+    if (BeforeLeft->SafeCxx && BeforeLeft->TokenText.starts_with("^"))
+      return true;
     return Style.PointerAlignment != FormatStyle::PAS_Right;
   }
 
@@ -5108,7 +5167,7 @@ bool TokenAnnotator::spaceRequiredBetween(const AnnotatedLine &Line,
     if (Left.isOneOf(tok::pp_elif, tok::kw_for, tok::kw_while, tok::kw_switch,
                      tok::kw_case, TT_ForEachMacro, TT_ObjCForIn) ||
         Left.isIf(Line.Type != LT_PreprocessorDirective) ||
-        Right.is(TT_ConditionLParen)) {
+        Right.is(TT_ConditionLParen) || isSafeCxxMatch(Left)) {
       return Style.SpaceBeforeParensOptions.AfterControlStatements ||
              spaceRequiredBeforeParens(Right);
     }
@@ -5231,6 +5290,20 @@ bool TokenAnnotator::spaceRequiredBefore(const AnnotatedLine &Line,
   if (Keywords.isWordLike(Right, IsVerilog) &&
       Keywords.isWordLike(Left, IsVerilog)) {
     return true;
+  }
+
+  // A Safe C++ lifetime after `>` or `)` is a token of its own that binds
+  // to what comes before it: `Box<int>/a` (see FormatTokenLexer).
+  if (Right.SafeCxx && Right.is(tok::identifier) &&
+      Right.TokenText.starts_with("/")) {
+    return false;
+  }
+
+  // A Safe C++ borrow operator binds to its operand: `^x`, `^const x`. A
+  // borrow of a borrow keeps its space, `^ ^x`: `^^` is another operator.
+  if (Left.SafeCxx && Left.is(TT_UnaryOperator) &&
+      Left.TokenText.starts_with("^") && Right.isNot(tok::comment)) {
+    return Right.TokenText.starts_with("^");
   }
 
   // Leave a space between * and /* to avoid C4138 `comment end` found outside
@@ -5781,6 +5854,12 @@ bool TokenAnnotator::spaceRequiredBefore(const AnnotatedLine &Line,
     return Right.is(TT_TemplateCloser) && Left.is(TT_TemplateCloser) &&
            ((Style.Standard < FormatStyle::LS_Cpp11) ||
             ShouldAddSpacesInAngles());
+  }
+  // A Safe C++ alternative named on its own, `.none` or `.some(x)`, is an
+  // operand: it is spaced as one after `return`, `=>`, a comma and the like.
+  if (Right.is(tok::period) && Right.SafeCxx && isSafeCxxLeadingPeriod(Right)) {
+    return Left.isNoneOf(tok::l_paren, tok::l_square, tok::l_brace,
+                         tok::exclaim, tok::tilde, TT_UnaryOperator);
   }
   if (Right.isOneOf(tok::arrow, tok::arrowstar, tok::periodstar) ||
       Left.isOneOf(tok::arrow, tok::period, tok::arrowstar, tok::periodstar) ||
@@ -6830,6 +6909,10 @@ void TokenAnnotator::printDebugInfo(const AnnotatedLine &Line) const {
 FormatStyle::PointerAlignmentStyle
 TokenAnnotator::getTokenReferenceAlignment(const FormatToken &Reference) const {
   assert(Reference.isOneOf(tok::amp, tok::ampamp));
+  // A Safe C++ borrow is written against its type, `T^ x`, whatever the
+  // style says for pointers and references.
+  if (Reference.TokenText.starts_with("^"))
+    return FormatStyle::PAS_Left;
   switch (Style.ReferenceAlignment) {
   case FormatStyle::RAS_Pointer:
     return Style.PointerAlignment;

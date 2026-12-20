@@ -1829,6 +1829,24 @@ void UnwrappedLineParser::parseStructuralElement(
                                                  TT_CompoundRequirementLBrace);
        !eof();) {
     const FormatToken *Previous = FormatTok->Previous;
+    // A Safe C++ choice, `choice name { a, b(T), };`, is laid out as an
+    // enumeration, and an interface, `interface I { ... };`, and an
+    // implementation, `impl T : I { ... };`, as a class.
+    if (FormatTok->SafeCxx && FormatTok->is(tok::identifier)) {
+      const FormatToken *Next = Tokens->peekNextToken();
+      if (FormatTok->is(Keywords.kw_choice) && Next->is(tok::identifier)) {
+        if (parseEnum())
+          continue;
+        break;
+      }
+      if ((FormatTok->is(Keywords.kw_impl) &&
+           Next->isNoneOf(tok::less, tok::coloncolon, tok::l_paren, tok::semi,
+                          tok::r_paren, tok::comma)) ||
+          (FormatTok->is(Keywords.kw_interface) && Next->is(tok::identifier))) {
+        parseRecord();
+        continue;
+      }
+    }
     switch (FormatTok->Tok.getKind()) {
     case tok::at:
       nextToken();

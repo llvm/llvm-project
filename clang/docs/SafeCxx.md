@@ -215,7 +215,12 @@ parameter, and adding an outlives constraint.
   for.
 - A function whose return type is pack-indexed (`Ts...[0]`) can't return a
   borrow when the pack has several: the lifetime is not carried.
-- clang-format does not parse the new syntax.
+- clang-format lays out the new syntax only after a `#feature on safety`
+  line and before a `#feature off safety` one. A borrow is written against
+  its type (`T^ x`) whatever `PointerAlignment` and `ReferenceAlignment`
+  say. A lifetime written with no spaces (`str/a`, `holder/(a)`) and an
+  array type (`[int; 3]`) are kept as written, inside as well; division
+  written without spaces in such code is kept as written too.
 
 ## Differences from the proposal
 
