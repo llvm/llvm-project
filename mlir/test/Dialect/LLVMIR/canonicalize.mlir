@@ -681,3 +681,45 @@ llvm.func @br_merge_empty_successor(%arg0 : i32) -> i32 {
 ^bb1:
   llvm.return %arg0 : i32
 }
+
+// -----
+
+// zext and trunc should be optimized away when
+// initial and final type is the same.
+// CHECK-LABEL: @fold_trunc_zext
+// CHECK-SAME: %[[ARG:[[:alnum:]]+]]
+// CHECK-NEXT: llvm.return %[[ARG]]
+llvm.func @fold_trunc_zext(%x : i8) -> i8 {
+  %0 = llvm.zext %x : i8 to i32
+  %1 = llvm.trunc %0 : i32 to i8
+  llvm.return %1 : i8
+}
+
+// -----
+
+// sext and trunc should be optimized away when
+// initial and final type is the same.
+// CHECK-LABEL: @fold_trunc_sext
+// CHECK-SAME: %[[ARG:[[:alnum:]]+]]
+// CHECK-NEXT: llvm.return %[[ARG]]
+llvm.func @fold_trunc_sext(%x : i8) -> i8 {
+  %0 = llvm.sext %x : i8 to i32
+  %1 = llvm.trunc %0 : i32 to i8
+  llvm.return %1 : i8
+}
+
+// -----
+
+// Negative test to make sure that when the initial and
+// final types are different, it doesn't get combined, so
+// return type is still correct.
+// CHECK-LABEL: @no_fold_trunc_zext_different_width
+// CHECK-SAME: %[[ARG:[[:alnum:]]+]]
+// CHECK-NEXT: %[[EXT:.*]] = llvm.zext %[[ARG]] : i8 to i32
+// CHECK-NEXT: %[[TRUNC:.*]] = llvm.trunc %[[EXT]] : i32 to i16
+// CHECK-NEXT: llvm.return %[[TRUNC]]
+llvm.func @no_fold_trunc_zext_different_width(%x : i8) -> i16 {
+  %0 = llvm.zext %x : i8 to i32
+  %1 = llvm.trunc %0 : i32 to i16
+  llvm.return %1 : i16
+}

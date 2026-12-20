@@ -20,6 +20,28 @@ llvm.func @zext_neg() -> i64 {
 
 // -----
 
+// CHECK-LABEL: llvm.func @trunc_basic
+llvm.func @trunc_basic() -> i8 {
+  // 300 = 0x12C, truncating to 8 bits should give 0x2C = 44
+  %0 = llvm.mlir.constant(300 : i32) : i32
+  %1 = llvm.trunc %0 : i32 to i8
+  // CHECK: %[[RES:.*]] = llvm.mlir.constant(44 : i8) : i8
+  // CHECK: llvm.return %[[RES]] : i8
+  llvm.return %1 : i8
+}
+
+// CHECK-LABEL: llvm.func @trunc_neg
+llvm.func @trunc_neg() -> i8 {
+  // -1 = 0xFFFFFFFF, truncating to 8 bits should keep it as -1 = 0xFF
+  %0 = llvm.mlir.constant(-1 : i32) : i32
+  %1 = llvm.trunc %0 : i32 to i8
+  // CHECK: %[[RES:.*]] = llvm.mlir.constant(-1 : i8) : i8
+  // CHECK: llvm.return %[[RES]] : i8
+  llvm.return %1 : i8
+}
+
+// -----
+
 // CHECK-LABEL: llvm.func @shl_basic
 llvm.func @shl_basic() -> i32 {
   %0 = llvm.mlir.constant(1 : i32) : i32
