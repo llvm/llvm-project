@@ -508,6 +508,11 @@ infrastructure are described first, followed by tool-specific sections.
   - Added the {option}`AllowTrailingUnderscore`, which permits a
     single trailing underscore on any identifier.
 
+- Improved {doc}`readability-isolate-declaration
+  <clang-tidy/checks/readability/isolate-declaration>` check to withhold
+  the fix-it when splitting a declaration would duplicate a lambda in the
+  declared type and give the variables distinct closure types.
+
 - Improved {doc}`readability-named-parameter
   <clang-tidy/checks/readability/named-parameter>` check by ignoring
   standard tag types (e.g. `std::in_place_t`, `std::allocator_arg_t`,
