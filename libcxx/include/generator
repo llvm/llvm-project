@@ -139,15 +139,15 @@ private:
   // This field can be omitted because `__recursive_data.__root` can store the active member.
   bool __tag_;
 
-  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI bool __is_root() noexcept { return !__tag_; }
-  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI __root_data& __get_root_data() noexcept {
+  _LIBCPP_HIDE_FROM_ABI bool __is_root() noexcept { return !__tag_; }
+  _LIBCPP_HIDE_FROM_ABI __root_data& __get_root_data() noexcept {
     _LIBCPP_ASSERT_INTERNAL(__is_root(), "the active member of `__data_` is not `__root`");
     return __data_.__root;
   }
   _LIBCPP_HIDE_FROM_ABI void __set_root_tag() noexcept { __tag_ = false; }
 
-  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI bool __is_recursive() noexcept { return __tag_; }
-  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI __recursive_data& __get_recursive_data() noexcept {
+  _LIBCPP_HIDE_FROM_ABI bool __is_recursive() noexcept { return __tag_; }
+  _LIBCPP_HIDE_FROM_ABI __recursive_data& __get_recursive_data() noexcept {
     _LIBCPP_ASSERT_INTERNAL(__is_recursive(), "the active member of `__data_` is not `__recursive`");
     return __data_.__recursive;
   }
@@ -157,17 +157,17 @@ private:
     __tag_ = true;
   }
 
-  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI coroutine_handle<__gen_promise_base>& __active() noexcept {
+  _LIBCPP_HIDE_FROM_ABI coroutine_handle<__gen_promise_base>& __active() noexcept {
     _LIBCPP_ASSERT_INTERNAL(__is_root(), "the active member of `__data_` is not `__root`");
     return __get_root_data().__active;
   }
 
-  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI add_pointer_t<_Yielded>& __value_ptr() noexcept {
+  _LIBCPP_HIDE_FROM_ABI add_pointer_t<_Yielded>& __value_ptr() noexcept {
     _LIBCPP_ASSERT_INTERNAL(__is_root(), "the active member of `__data_` is not `__root`");
     return __get_root_data().__value_ptr;
   }
 
-  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI add_pointer_t<_Yielded>& __root_value_ptr() noexcept {
+  _LIBCPP_HIDE_FROM_ABI add_pointer_t<_Yielded>& __root_value_ptr() noexcept {
     if (__is_root()) {
       return __value_ptr();
     }
@@ -175,7 +175,7 @@ private:
   }
 
   struct __element_awaiter {
-    [[nodiscard]] _LIBCPP_HIDE_FROM_ABI bool await_ready() noexcept { return false; }
+    _LIBCPP_HIDE_FROM_ABI bool await_ready() noexcept { return false; }
 
     template <class _Promise>
     _LIBCPP_HIDE_FROM_ABI void await_suspend(coroutine_handle<_Promise> __current) noexcept {
@@ -188,7 +188,7 @@ private:
   };
 
   struct __final_awaiter {
-    [[nodiscard]] _LIBCPP_HIDE_FROM_ABI bool await_ready() noexcept { return false; }
+    _LIBCPP_HIDE_FROM_ABI bool await_ready() noexcept { return false; }
 
     template <class _Promise>
     _LIBCPP_HIDE_FROM_ABI coroutine_handle<> await_suspend(coroutine_handle<_Promise> __current) noexcept {
@@ -212,7 +212,7 @@ private:
     _LIBCPP_HIDE_FROM_ABI explicit __recursive_awaiter(generator<_Ref, _Val, _Allocator>&& __gen) noexcept
         : __gen_{std::move(__gen)} {}
 
-    [[nodiscard]] _LIBCPP_HIDE_FROM_ABI bool await_ready() noexcept { return !__gen_.__coroutine_; }
+    _LIBCPP_HIDE_FROM_ABI bool await_ready() noexcept { return !__gen_.__coroutine_; }
 
     template <class _Promise>
     _LIBCPP_HIDE_FROM_ABI coroutine_handle<__gen_promise_base>
@@ -269,16 +269,16 @@ public:
     }
   }
 
-  _LIBCPP_HIDE_FROM_ABI suspend_always initial_suspend() const noexcept { return {}; }
+  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI suspend_always initial_suspend() const noexcept { return {}; }
 
-  _LIBCPP_HIDE_FROM_ABI __final_awaiter final_suspend() noexcept { return {}; }
+  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI __final_awaiter final_suspend() noexcept { return {}; }
 
-  _LIBCPP_HIDE_FROM_ABI suspend_always yield_value(_Yielded __value) noexcept {
+  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI suspend_always yield_value(_Yielded __value) noexcept {
     __root_value_ptr() = std::addressof(__value);
     return {};
   }
 
-  _LIBCPP_HIDE_FROM_ABI auto yield_value(const remove_reference_t<_Yielded>& __value) noexcept(
+  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI auto yield_value(const remove_reference_t<_Yielded>& __value) noexcept(
       is_nothrow_constructible_v<remove_cvref_t<_Yielded>, const remove_reference_t<_Yielded>&>)
     requires is_rvalue_reference_v<_Yielded> &&
              constructible_from<remove_cvref_t<_Yielded>, const remove_reference_t<_Yielded>&>
@@ -288,21 +288,21 @@ public:
 
   template <class _Ref2, class _Val2, class _Allocator2, class _Unused>
     requires same_as<__gen_yielded<_Ref2, _Val2>, _Yielded>
-  _LIBCPP_HIDE_FROM_ABI auto
+  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI auto
   yield_value(ranges::elements_of<generator<_Ref2, _Val2, _Allocator2>&&, _Unused> __elements) noexcept {
     return __recursive_awaiter<_Ref2, _Val2, _Allocator2>{std::move(__elements.range)};
   }
 
   template <class _Ref2, class _Val2, class _Allocator2, class _Unused>
     requires same_as<__gen_yielded<_Ref2, _Val2>, _Yielded>
-  _LIBCPP_HIDE_FROM_ABI auto
+  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI auto
   yield_value(ranges::elements_of<generator<_Ref2, _Val2, _Allocator2>&, _Unused> __elements) noexcept {
     return __recursive_awaiter<_Ref2, _Val2, _Allocator2>{std::move(__elements.range)};
   }
 
   template <ranges::input_range _Range, class _Allocator>
     requires convertible_to<ranges::range_reference_t<_Range>, _Yielded>
-  _LIBCPP_HIDE_FROM_ABI auto yield_value(ranges::elements_of<_Range, _Allocator> __range) {
+  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI auto yield_value(ranges::elements_of<_Range, _Allocator> __range) {
     auto __lambda =
         [](allocator_arg_t, _Allocator, ranges::iterator_t<_Range> __i, ranges::sentinel_t<_Range> __s) static
         -> generator<_Yielded, void, _Allocator> {
@@ -371,21 +371,22 @@ private:
   }
 
 public:
-  _LIBCPP_HIDE_FROM_ABI void* operator new(size_t __size)
+  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI void* operator new(size_t __size)
     requires default_initializable<_Allocator>
   {
     return __alloc({}, __size);
   }
 
   template <class _Allocator2, class... _Args>
-  _LIBCPP_HIDE_FROM_ABI void* operator new(size_t __size, allocator_arg_t, const _Allocator2& __al, const _Args&...) {
+  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI void*
+  operator new(size_t __size, allocator_arg_t, const _Allocator2& __al, const _Args&...) {
     static_assert(convertible_to<const _Allocator2&, _Allocator>,
                   "the allocator argument must be convertible to the generator's allocator type");
     return __alloc(static_cast<_Allocator>(__al), __size);
   }
 
   template <class _This, class _Allocator2, class... _Args>
-  _LIBCPP_HIDE_FROM_ABI void*
+  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI void*
   operator new(size_t __size, const _This&, allocator_arg_t, const _Allocator2& __al, const _Args&...) {
     static_assert(convertible_to<const _Allocator2&, _Allocator>,
                   "the allocator argument must be convertible to the generator's allocator type");
@@ -478,7 +479,7 @@ private:
   }
 
 public:
-  _LIBCPP_HIDE_FROM_ABI void* operator new(size_t __size) {
+  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI void* operator new(size_t __size) {
     void* const __ptr = ::operator new(__size + sizeof(__dealloc_fn));
 
     const __dealloc_fn __dealloc_func =
@@ -495,12 +496,13 @@ public:
   }
 
   template <class _Allocator, class... _Args>
-  _LIBCPP_HIDE_FROM_ABI void* operator new(size_t __size, allocator_arg_t, const _Allocator& __al, const _Args&...) {
+  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI void*
+  operator new(size_t __size, allocator_arg_t, const _Allocator& __al, const _Args&...) {
     return __alloc(__al, __size);
   }
 
   template <class _This, class _Allocator, class... _Args>
-  _LIBCPP_HIDE_FROM_ABI void*
+  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI void*
   operator new(size_t __size, const _This&, allocator_arg_t, const _Allocator& __al, const _Args&...) {
     return __alloc(__al, __size);
   }
@@ -545,7 +547,7 @@ public:
 
   _LIBCPP_HIDE_FROM_ABI void operator++(int) { ++*this; }
 
-  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI friend bool operator==(const __iterator& __iter, default_sentinel_t) noexcept {
+  _LIBCPP_HIDE_FROM_ABI friend bool operator==(const __iterator& __iter, default_sentinel_t) noexcept {
     return __iter.__coroutine_.done();
   }
 
