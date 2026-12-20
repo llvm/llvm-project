@@ -7376,7 +7376,7 @@ static SDValue foldAndOrOfSETCC(SDNode *LogicOp, SelectionDAG &DAG) {
   return SDValue();
 }
 
-// Combine `(select c, (X & 1), 0)` -> `(and (zext c), X)`.
+// Combine `(select c, (X & 1), 0)` -> `(and (zext c), (freeze X))`.
 // We canonicalize to the `select` form in the middle end, but the `and` form
 // gets better codegen and all tested targets (arm, x86, riscv)
 static SDValue combineSelectAsExtAnd(SDValue Cond, SDValue T, SDValue F,
@@ -7400,7 +7400,8 @@ static SDValue combineSelectAsExtAnd(SDValue Cond, SDValue T, SDValue F,
 
   SDValue CondMask =
       OpVT == CondVT ? Cond : DAG.getBoolExtOrTrunc(Cond, DL, OpVT, CondVT);
-  return DAG.getNode(ISD::AND, DL, OpVT, CondMask, T.getOperand(0));
+  return DAG.getNode(ISD::AND, DL, OpVT, CondMask,
+                     DAG.getFreeze(T.getOperand(0)));
 }
 
 /// The mask that the single-bit-test select fold ANDs with the selected value:
@@ -31937,8 +31938,8 @@ SDValue DAGCombiner::foldSelectCCToShiftAnd(const SDLoc &DL, SDValue N0,
                                             ISD::CondCode CC) {
   // If this is a select where the false operand is zero and the compare is a
   // check of the sign bit, see if we can perform the "gzip trick":
-  // select_cc setlt X, 0, A, 0 -> and (sra X, size(X)-1), A
-  // select_cc setgt X, 0, A, 0 -> and (not (sra X, size(X)-1)), A
+  // select_cc setlt X, 0, A, 0 -> and (sra X, size(X)-1), (freeze A)
+  // select_cc setgt X, 0, A, 0 -> and (not (sra X, size(X)-1)), (freeze A)
   EVT XType = N0.getValueType();
   EVT AType = N2.getValueType();
   if (!isNullConstant(N3) || !XType.bitsGE(AType))
@@ -31999,6 +32000,9 @@ SDValue DAGCombiner::foldSelectCCToShiftAnd(const SDLoc &DL, SDValue N0,
   if (CC == ISD::SETGT)
     Shift = DAG.getNOT(DL, Shift, AType);
 
+  // If the select picks the 0, it doesn't depend on A, but the AND does.
+  if (N0 != N2)
+    N2 = DAG.getFreeze(N2);
   return DAG.getNode(ISD::AND, DL, AType, Shift, N2);
 }
 
@@ -32187,7 +32191,8 @@ SDValue DAGCombiner::SimplifySelectCC(const SDLoc &DL, SDValue N0, SDValue N1,
   if (SDValue V = foldSelectCCToShiftAnd(DL, N0, N1, N2, N3, CC))
     return V;
 
-  // fold (select_cc seteq (and x, y), 0, 0, A) -> (and (sra (shl x)) A)
+  // fold (select_cc seteq (and x, y), 0, 0, A)
+  //   -> (and (sra (shl x)) (freeze A))
   // where y is has a single bit set.
   // A plaintext description would be, we can turn the SELECT_CC into an AND
   // when the condition can be materialized as an all-ones register.  Any
@@ -32200,7 +32205,7 @@ SDValue DAGCombiner::SimplifySelectCC(const SDLoc &DL, SDValue N0, SDValue N1,
     if (ConstAndRHS && ConstAndRHS->getAPIntValue().isPowerOf2()) {
       unsigned BitIdx = ConstAndRHS->getAPIntValue().logBase2();
       if (SDValue Mask = getSingleBitTestMask(DAG, SDLoc(N0), AndLHS, BitIdx))
-        return DAG.getNode(ISD::AND, DL, VT, Mask, N3);
+        return DAG.getNode(ISD::AND, DL, VT, Mask, DAG.getFreeze(N3));
     }
   }
 

@@ -165,17 +165,18 @@ define i32 @from_i1_fail_bad_select1(i1 %x, i32 %y) {
 define i32 @from_trunc_i8_maybe_poison(i8 %xx, i32 %y) {
 ; X86-LABEL: from_trunc_i8_maybe_poison:
 ; X86:       # %bb.0:
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
-; X86-NEXT:    xorl $1, %ecx
-; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    andl %ecx, %eax
+; X86-NEXT:    movl $1, %eax
+; X86-NEXT:    subl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    andl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    andl $1, %eax
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: from_trunc_i8_maybe_poison:
 ; X64:       # %bb.0:
-; X64-NEXT:    movl %esi, %eax
-; X64-NEXT:    xorl $1, %eax
+; X64-NEXT:    movl $1, %eax
+; X64-NEXT:    subl %esi, %eax
 ; X64-NEXT:    andl %edi, %eax
+; X64-NEXT:    andl $1, %eax
 ; X64-NEXT:    retq
   %val = sub nuw i32 1, %y
   %masked = and i32 %val, 1

@@ -318,8 +318,9 @@ define <2 x i64> @sel_shift_bool_v2i64(<2 x i1> %t) {
 define i32 @pos_sel_maybe_poison_and_zero(i32 %a, i32 %b) {
 ; CHECK-SD-LABEL: pos_sel_maybe_poison_and_zero:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    eor w8, w1, #0x1
-; CHECK-SD-NEXT:    bic w0, w8, w0, lsr #31
+; CHECK-SD-NEXT:    mov w8, #1 // =0x1
+; CHECK-SD-NEXT:    sub w8, w8, w1
+; CHECK-SD-NEXT:    bic w0, w8, w0, asr #31
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: pos_sel_maybe_poison_and_zero:
@@ -338,8 +339,10 @@ define i32 @pos_sel_maybe_poison_and_zero(i32 %a, i32 %b) {
 define i32 @neg_sel_maybe_poison_and_zero(i32 %a, i32 %b) {
 ; CHECK-SD-LABEL: neg_sel_maybe_poison_and_zero:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    eor w8, w1, #0x1
-; CHECK-SD-NEXT:    and w0, w8, w0, lsr #2
+; CHECK-SD-NEXT:    mov w8, #1 // =0x1
+; CHECK-SD-NEXT:    sbfx w9, w0, #2, #1
+; CHECK-SD-NEXT:    sub w8, w8, w1
+; CHECK-SD-NEXT:    and w0, w9, w8
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: neg_sel_maybe_poison_and_zero:
@@ -360,8 +363,10 @@ define i32 @neg_sel_maybe_poison_and_zero(i32 %a, i32 %b) {
 define i32 @bit_clear_sel_zero_and_maybe_poison(i32 %a, i32 %b) {
 ; CHECK-SD-LABEL: bit_clear_sel_zero_and_maybe_poison:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    eor w8, w1, #0x1
-; CHECK-SD-NEXT:    and w0, w8, w0, lsr #2
+; CHECK-SD-NEXT:    mov w8, #1 // =0x1
+; CHECK-SD-NEXT:    sbfx w9, w0, #2, #1
+; CHECK-SD-NEXT:    sub w8, w8, w1
+; CHECK-SD-NEXT:    and w0, w9, w8
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: bit_clear_sel_zero_and_maybe_poison:

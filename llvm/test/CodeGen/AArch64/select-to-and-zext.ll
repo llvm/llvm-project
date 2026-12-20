@@ -133,8 +133,10 @@ define i32 @from_i1_fail_bad_select1(i1 %x, i32 %y) {
 define i32 @from_trunc_i8_maybe_poison(i8 %xx, i32 %y) {
 ; CHECK-SD-LABEL: from_trunc_i8_maybe_poison:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    eor w8, w1, #0x1
-; CHECK-SD-NEXT:    and w0, w0, w8
+; CHECK-SD-NEXT:    mov w8, #1 // =0x1
+; CHECK-SD-NEXT:    sub w8, w8, w1
+; CHECK-SD-NEXT:    and w8, w0, w8
+; CHECK-SD-NEXT:    and w0, w8, #0x1
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: from_trunc_i8_maybe_poison:

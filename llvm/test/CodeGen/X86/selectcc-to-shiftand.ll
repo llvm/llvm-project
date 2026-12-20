@@ -254,9 +254,10 @@ define i32 @pos_sel_maybe_poison_and_zero(i32 %a, i32 %b) {
 ;
 ; CHECK-BMI-LABEL: pos_sel_maybe_poison_and_zero:
 ; CHECK-BMI:       # %bb.0:
-; CHECK-BMI-NEXT:    notl %edi
-; CHECK-BMI-NEXT:    shrl $31, %edi
-; CHECK-BMI-NEXT:    andnl %edi, %esi, %eax
+; CHECK-BMI-NEXT:    movl $1, %eax
+; CHECK-BMI-NEXT:    subl %esi, %eax
+; CHECK-BMI-NEXT:    sarl $31, %edi
+; CHECK-BMI-NEXT:    andnl %eax, %edi, %eax
 ; CHECK-BMI-NEXT:    retq
   %val = sub nuw i32 1, %b
   %cmp = icmp sgt i32 %a, -1
@@ -267,10 +268,11 @@ define i32 @pos_sel_maybe_poison_and_zero(i32 %a, i32 %b) {
 define i32 @neg_sel_maybe_poison_and_zero(i32 %a, i32 %b) {
 ; ANY-LABEL: neg_sel_maybe_poison_and_zero:
 ; ANY:       # %bb.0:
-; ANY-NEXT:    movl %edi, %eax
-; ANY-NEXT:    xorl $1, %esi
-; ANY-NEXT:    shrl $2, %eax
-; ANY-NEXT:    andl %esi, %eax
+; ANY-NEXT:    movl $1, %eax
+; ANY-NEXT:    subl %esi, %eax
+; ANY-NEXT:    shll $29, %edi
+; ANY-NEXT:    sarl $31, %edi
+; ANY-NEXT:    andl %edi, %eax
 ; ANY-NEXT:    retq
   %val = sub nuw i32 1, %b
   %shl = shl i32 %a, 29
@@ -282,10 +284,11 @@ define i32 @neg_sel_maybe_poison_and_zero(i32 %a, i32 %b) {
 define i32 @bit_clear_sel_zero_and_maybe_poison(i32 %a, i32 %b) {
 ; ANY-LABEL: bit_clear_sel_zero_and_maybe_poison:
 ; ANY:       # %bb.0:
-; ANY-NEXT:    movl %edi, %eax
-; ANY-NEXT:    xorl $1, %esi
-; ANY-NEXT:    shrl $2, %eax
-; ANY-NEXT:    andl %esi, %eax
+; ANY-NEXT:    movl $1, %eax
+; ANY-NEXT:    subl %esi, %eax
+; ANY-NEXT:    shll $29, %edi
+; ANY-NEXT:    sarl $31, %edi
+; ANY-NEXT:    andl %edi, %eax
 ; ANY-NEXT:    retq
   %val = sub nuw i32 1, %b
   %and = and i32 %a, 4
