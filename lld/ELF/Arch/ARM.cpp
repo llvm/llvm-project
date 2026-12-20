@@ -55,10 +55,7 @@ public:
   void relocate(uint8_t *loc, const Relocation &rel,
                 uint64_t val) const override;
   void scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
-                       unsigned shard);
-  void scanSection(InputSection &sec, unsigned shard) override {
-    elf::scanSection1(*this, sec, shard);
-  }
+                       unsigned shard) override;
 
   DenseMap<InputSection *, SmallVector<const Defined *, 0>> sectionMap;
 

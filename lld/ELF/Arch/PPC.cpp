@@ -43,8 +43,8 @@ public:
   void writeIplt(uint8_t *buf, const Symbol &sym,
                  uint64_t pltEntryAddr) const override;
   void writeGotPlt(uint8_t *buf, const Symbol &s) const override;
-  void scanSectionImpl(InputSection &, ArrayRef<Elf_Rela>, unsigned shard);
-  void scanSection(InputSection &, unsigned shard) override;
+  void scanSectionImpl(InputSection &, ArrayRef<Elf_Rela>,
+                       unsigned shard) override;
   bool needsThunk(RelExpr expr, RelType relocType, const InputFile *file,
                   uint64_t branchAddr, const Symbol &s,
                   int64_t a) const override;
@@ -403,10 +403,6 @@ void PPC::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
     }
     rs.process(expr, type, offset, sym, addend);
   }
-}
-
-void PPC::scanSection(InputSection &sec, unsigned shard) {
-  elf::scanSection1(*this, sec, shard);
 }
 
 static std::pair<RelType, uint64_t> fromDTPREL(RelType type, uint64_t val) {

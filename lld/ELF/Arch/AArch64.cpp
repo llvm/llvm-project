@@ -80,10 +80,7 @@ public:
   void writePlt(uint8_t *buf, const Symbol &sym,
                 uint64_t pltEntryAddr) const override;
   void scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
-                       unsigned shard);
-  void scanSection(InputSection &sec, unsigned shard) override {
-    elf::scanSection1(*this, sec, shard);
-  }
+                       unsigned shard) override;
   bool needsThunk(RelExpr expr, RelType type, const InputFile *file,
                   uint64_t branchAddr, const Symbol &s,
                   int64_t a) const override;

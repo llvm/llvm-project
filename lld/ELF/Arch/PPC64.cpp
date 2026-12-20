@@ -179,8 +179,8 @@ public:
                 uint64_t pltEntryAddr) const override;
   void writeIplt(uint8_t *buf, const Symbol &sym,
                  uint64_t pltEntryAddr) const override;
-  void scanSectionImpl(InputSection &, ArrayRef<Elf_Rela>, unsigned shard);
-  void scanSection(InputSection &, unsigned shard) override;
+  void scanSectionImpl(InputSection &, ArrayRef<Elf_Rela>,
+                       unsigned shard) override;
   void relocate(uint8_t *loc, const Relocation &rel,
                 uint64_t val) const override;
   void writeGotHeader(uint8_t *buf) const override;
@@ -1341,10 +1341,6 @@ void PPC64::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
       ctx.in.got->hasGotOffRel.store(true, std::memory_order_relaxed);
     rs.process(expr, type, offset, sym, addend);
   }
-}
-
-void PPC64::scanSection(InputSection &sec, unsigned shard) {
-  elf::scanSection1(*this, sec, shard);
 
   // Sort relocations by offset for .toc sections. This is needed so that
   // sections addressed with small code model relocations come first.

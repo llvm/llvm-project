@@ -186,11 +186,35 @@ LogicalResult LLVM::MatrixColumnMajorLoadOp::verify() {
   return verifyMatrixStride(*this, getStride().getType());
 }
 
+void LLVM::MatrixColumnMajorLoadOp::getEffects(
+    SmallVectorImpl<SideEffects::EffectInstance<MemoryEffects::Effect>>
+        &effects) {
+  effects.emplace_back(MemoryEffects::Read::get(), &getDataMutable());
+  // Volatile operations can have target-specific read-write effects on
+  // memory besides the one referred to by the pointer operand.
+  if (getIsVolatile()) {
+    effects.emplace_back(MemoryEffects::Write::get());
+    effects.emplace_back(MemoryEffects::Read::get());
+  }
+}
+
 LogicalResult LLVM::MatrixColumnMajorStoreOp::verify() {
   if (failed(verifyMatrixShape(*this, getMatrix().getType(), "matrix operand",
                                getRows(), getColumns())))
     return failure();
   return verifyMatrixStride(*this, getStride().getType());
+}
+
+void LLVM::MatrixColumnMajorStoreOp::getEffects(
+    SmallVectorImpl<SideEffects::EffectInstance<MemoryEffects::Effect>>
+        &effects) {
+  effects.emplace_back(MemoryEffects::Write::get(), &getDataMutable());
+  // Volatile operations can have target-specific read-write effects on
+  // memory besides the one referred to by the pointer operand.
+  if (getIsVolatile()) {
+    effects.emplace_back(MemoryEffects::Write::get());
+    effects.emplace_back(MemoryEffects::Read::get());
+  }
 }
 
 SmallVector<Value> mlir::LLVM::MaskedLoadOp::getAccessedOperands() {

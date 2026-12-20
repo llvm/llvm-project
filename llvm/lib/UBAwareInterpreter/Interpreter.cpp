@@ -1001,14 +1001,6 @@ class InstExecutor : public InstVisitor<InstExecutor, void>,
     return IsStore ? AnyValue() : Data;
   }
 
-  /// Returns \p Ptr, the pointer argument of the VP memory intrinsic \p CB.
-  /// Without an align attribute it must have the ABI alignment of \p Ty.
-  AnyValue withVPDefaultAlign(CallBase &CB, AnyValue Ptr, Type *Ty) {
-    if (!cast<VPIntrinsic>(CB).getPointerAlignment())
-      applyAlignAttr(Ptr, DL.getABITypeAlign(Ty));
-    return Ptr;
-  }
-
   /// Implements llvm.vp.{load,store,gather,scatter} as the corresponding masked
   /// intrinsic. Lanes at or past \p EVL are disabled even if their \p Mask lane
   /// is poison.
@@ -2276,28 +2268,23 @@ public:
                                           MaskedAddrMode::Compressed,
                                           /*IsStore=*/true);
     case Intrinsic::vp_load:
-      return callVPLoadStoreIntrinsic(
-          CB, withVPDefaultAlign(CB, Args[0], RetTy), Args[1], Args[2],
-          AnyValue::getPoisonValue(Ctx, RetTy), MaskedAddrMode::Consecutive,
-          /*IsStore=*/false);
+      return callVPLoadStoreIntrinsic(CB, Args[0], Args[1], Args[2],
+                                      AnyValue::getPoisonValue(Ctx, RetTy),
+                                      MaskedAddrMode::Consecutive,
+                                      /*IsStore=*/false);
     case Intrinsic::vp_store:
-      return callVPLoadStoreIntrinsic(
-          CB, withVPDefaultAlign(CB, Args[1], CB.getArgOperand(0)->getType()),
-          Args[2], Args[3], Args[0], MaskedAddrMode::Consecutive,
-          /*IsStore=*/true);
+      return callVPLoadStoreIntrinsic(CB, Args[1], Args[2], Args[3], Args[0],
+                                      MaskedAddrMode::Consecutive,
+                                      /*IsStore=*/true);
     case Intrinsic::vp_gather:
-      return callVPLoadStoreIntrinsic(
-          CB, withVPDefaultAlign(CB, Args[0], RetTy->getScalarType()), Args[1],
-          Args[2], AnyValue::getPoisonValue(Ctx, RetTy),
-          MaskedAddrMode::PerLane,
-          /*IsStore=*/false);
+      return callVPLoadStoreIntrinsic(CB, Args[0], Args[1], Args[2],
+                                      AnyValue::getPoisonValue(Ctx, RetTy),
+                                      MaskedAddrMode::PerLane,
+                                      /*IsStore=*/false);
     case Intrinsic::vp_scatter:
-      return callVPLoadStoreIntrinsic(
-          CB,
-          withVPDefaultAlign(CB, Args[1],
-                             CB.getArgOperand(0)->getType()->getScalarType()),
-          Args[2], Args[3], Args[0], MaskedAddrMode::PerLane,
-          /*IsStore=*/true);
+      return callVPLoadStoreIntrinsic(CB, Args[1], Args[2], Args[3], Args[0],
+                                      MaskedAddrMode::PerLane,
+                                      /*IsStore=*/true);
     case Intrinsic::experimental_vp_strided_load:
       return callVPStridedLoadStoreIntrinsic(
           CB, Args[0], Args[1], Args[2], Args[3],

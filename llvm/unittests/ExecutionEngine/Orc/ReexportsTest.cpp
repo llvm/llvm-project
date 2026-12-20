@@ -706,4 +706,43 @@ TEST_F(ReexportsGeneratorTest, RespectsSourceJDLookupFlags) {
       << "Foo should have been found in JD3";
 }
 
+TEST_F(ReexportsGeneratorTest, FiltersBeforeProbing) {
+  // Test that a ReexportsGenerator applies its Allow predicate before probing
+  // the source JITDylib, so that disallowed symbols are never looked up there
+  // (and so can't trigger the source JITDylib's own generators).
+  class RecordingGenerator : public DefinitionGenerator {
+  public:
+    RecordingGenerator(SymbolNameSet &Requested) : Requested(Requested) {}
+    Error tryToGenerate(LookupState &LS, LookupKind K, JITDylib &JD,
+                        JITDylibLookupFlags JDLookupFlags,
+                        const SymbolLookupSet &LookupSet) override {
+      for (auto &[Name, SymLookupFlags] : LookupSet)
+        Requested.insert(Name);
+      return Error::success();
+    }
+
+  private:
+    SymbolNameSet &Requested;
+  };
+
+  SymbolNameSet RequestedFromJD2;
+  auto &JD2 = ES.createBareJITDylib("JD2");
+  JD2.addGenerator(std::make_unique<RecordingGenerator>(RequestedFromJD2));
+
+  auto Allow = [this](SymbolStringPtr Name) { return Name != Bar; };
+  JD.addGenerator(std::make_unique<ReexportsGenerator>(
+      JD2, JITDylibLookupFlags::MatchExportedSymbolsOnly, Allow));
+
+  auto Result = ES.lookup(
+      makeJITDylibSearchOrder(&JD),
+      SymbolLookupSet({Foo, Bar}, SymbolLookupFlags::WeaklyReferencedSymbol));
+  ASSERT_THAT_EXPECTED(Result, Succeeded());
+  EXPECT_TRUE(Result->empty()) << "No symbols should have been found";
+
+  EXPECT_TRUE(RequestedFromJD2.count(Foo))
+      << "Allowed symbol Foo should have been looked up in JD2";
+  EXPECT_FALSE(RequestedFromJD2.count(Bar))
+      << "Disallowed symbol Bar should not have been looked up in JD2";
+}
+
 } // namespace
