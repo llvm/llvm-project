@@ -6782,9 +6782,8 @@ static std::string getExplicitInstantiationDeclAsString(const VarDecl *Var,
   if (Finder.HasUnprintableName)
     return {};
 
-  // The declaration goes at namespace scope, so qualify the type too. Print
-  // what was checked above, not the types as they were written.
-  Policy.FullyQualifiedName = true;
+  // Print what was checked above, not the types as they were written. This
+  // also qualifies them, which the declaration needs at namespace scope.
   Policy.PrintAsCanonical = true;
   std::string Declarator;
   llvm::raw_string_ostream OS(Declarator);

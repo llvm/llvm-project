@@ -185,7 +185,7 @@ namespace test_27 {
   template <typename T> struct X {
     static struct { int a; } unnamed;
     static decltype(unnamed) sugared; // expected-note{{forward declaration of template entity is here}}
-    static int value;                 // expected-note 3{{forward declaration of template entity is here}}
+    static int value;                 // expected-note 4{{forward declaration of template entity is here}}
   };
   template <typename T> struct Wrap {
     struct Inner {};
@@ -214,6 +214,11 @@ namespace test_27 {
     struct Local {};
     return X<Wrap<Local>::Inner>::value; // expected-warning{{instantiation of variable 'test_27::X<test_27::Wrap<Local>::Inner>::value' required here, but no definition is available}}
                                          // expected-note@-1{{add an explicit instantiation declaration to suppress this warning if 'test_27::X<test_27::Wrap<Local>::Inner>::value' is explicitly instantiated in another translation unit}}
+  }
+  inline int local_type_after_named_type() {
+    struct Local {};
+    return X<void (*)(Named, Local)>::value; // expected-warning{{instantiation of variable 'test_27::X<void (*)(test_27::Named, Local)>::value' required here, but no definition is available}}
+                                             // expected-note@-1{{add an explicit instantiation declaration to suppress this warning if 'test_27::X<void (*)(test_27::Named, Local)>::value' is explicitly instantiated in another translation unit}}
   }
   inline int argument_of_variable_template() {
     struct Local {};
