@@ -315,7 +315,7 @@ define amdgpu_kernel void @global_atomic_load_last_use(ptr addrspace(1) %ptr, pt
 ; GFX1250-NEXT:    s_load_b128 s[0:3], s[4:5], 0x0 nv
 ; GFX1250-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-NEXT:    global_load_b32 v1, v0, s[0:1] th:TH_LOAD_NT scope:SCOPE_DEV
+; GFX1250-NEXT:    global_load_b32 v1, v0, s[0:1] th:TH_LOAD_LU scope:SCOPE_DEV
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-NEXT:    global_store_b32 v0, v1, s[2:3]
 ; GFX1250-NEXT:    s_endpgm
@@ -344,7 +344,7 @@ define amdgpu_kernel void @global_atomic_load_last_use_only(ptr addrspace(1) %pt
 ; GFX1250-NEXT:    s_load_b128 s[0:3], s[4:5], 0x0 nv
 ; GFX1250-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-NEXT:    global_load_b32 v1, v0, s[0:1] scope:SCOPE_DEV
+; GFX1250-NEXT:    global_load_b32 v1, v0, s[0:1] th:TH_LOAD_LU scope:SCOPE_DEV
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-NEXT:    global_store_b32 v0, v1, s[2:3]
 ; GFX1250-NEXT:    s_endpgm
