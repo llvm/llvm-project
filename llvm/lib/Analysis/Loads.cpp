@@ -1151,6 +1151,8 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   //   (-Offset).sdivUp(Stride) - StartIdx <= I <= (GlobalSize - LoadSize - Offset).sdivDown(Stride) - StartIdx
   // So the count is:
   //   (GlobalSize - LoadSize - Offset).sdivDown(Stride) - (-Offset).sdivUp(Stride) + 1
+  // `Offset` is smaller than `Stride`, so this simplifies to:
+  //   (GlobalSize - LoadSize - Offset).sdivDown(Stride) + 1
 
   // outs() << "GlobalSize=" << GlobalSize << "\n";
   // outs() << "EltSize=" << EltSize << "\n";
@@ -1161,12 +1163,10 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
                                      int64_t(EltSize.getFixedValue()) - Offset,
                                  StrideZeroExt);
 
-  int64_t I2 = divideCeilSigned(-Offset, StrideZeroExt);
-
   // outs() << "I1=" << I1 << "\n";
   // outs() << "I2=" << I2 << "\n";
 
-  int64_t ElementCount = std::max<int64_t>(0, I1 - I2 + 1);
+  int64_t ElementCount = std::max<int64_t>(0, I1 + 1);
   int64_t EndIdx = StartIdx + ElementCount;
 
   // outs() << "ElementCount=" << ElementCount << "\n";
