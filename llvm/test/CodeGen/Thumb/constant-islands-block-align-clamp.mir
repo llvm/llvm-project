@@ -1,0 +1,27 @@
+# RUN: llc -mtriple=thumbv6m-none-eabi -start-before=arm-cp-islands -o - %s | FileCheck %s
+
+# Block alignments are clamped to the largest alignment the assembler accepts.
+
+# CHECK-LABEL: block_align:
+# CHECK: .p2align 31{{$}}
+# CHECK-NEXT: @ %bb.1:
+---
+name:            block_align
+alignment:       2
+body:             |
+  bb.0:
+    dead $r0 = SPACE 2, undef $r0
+
+  bb.1 (align 4294967296):
+    tBX_RET 14, $noreg
+...
+
+# CHECK-LABEL: entry_block_align:
+# CHECK: .p2align 31{{$}}
+---
+name:            entry_block_align
+alignment:       2
+body:             |
+  bb.0 (align 4294967296):
+    tBX_RET 14, $noreg
+...

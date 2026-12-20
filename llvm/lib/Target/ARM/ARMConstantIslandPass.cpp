@@ -779,7 +779,6 @@ initializeFunctionInfo(const std::vector<MachineInstr*> &CPEMIs) {
   // alignment.
   BBInfo.front().KnownBits = Log2(MF->getAlignment());
   BBUtils->noteAlignment(MF->getAlignment());
-  BBUtils->noteAlignment(MF->front().getAlignment());
 
   // Compute block offsets and known bits.
   BBUtils->adjustBBOffsetsAfter(&MF->front());
@@ -1136,7 +1135,7 @@ bool ARMConstantIslands::isWaterInRange(uint64_t UserOffset,
     NextBlockOffset = BBInfo[Water->getNumber()].postOffset();
   } else {
     NextBlockOffset = BBInfo[NextBlock->getNumber()].Offset;
-    NextBlockAlignment = NextBlock->getAlignment();
+    NextBlockAlignment = getEmittedBlockAlignment(*NextBlock);
   }
   unsigned Size = U.CPEMI->getOperand(2).getImm();
   uint64_t CPEEnd = CPEOffset + Size;

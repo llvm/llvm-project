@@ -61,27 +61,6 @@ body:             |
     tBX_RET 14, $noreg
 ...
 
-# CHECK: error: <unknown>:0:0: alignment (4294967296) exceeds limit (2147483648) in function 'block_align'
----
-name:            block_align
-alignment:       2
-body:             |
-  bb.0:
-    dead $r0 = SPACE 2, undef $r0
-
-  bb.1 (align 4294967296):
-    tBX_RET 14, $noreg
-...
-
-# CHECK: error: <unknown>:0:0: alignment (4294967296) exceeds limit (2147483648) in function 'entry_block_align'
----
-name:            entry_block_align
-alignment:       2
-body:             |
-  bb.0 (align 4294967296):
-    tBX_RET 14, $noreg
-...
-
 # CHECK: error: <unknown>:0:0: alignment (4294967296) exceeds limit (2147483648) in function 'function_align'
 ---
 name:            function_align

@@ -131,11 +131,10 @@ void ARMBasicBlockUtils::adjustBBOffsetsAfter(MachineBasicBlock *BB) {
   for(unsigned i = BBNum + 1, e = MF.getNumBlockIDs(); i < e; ++i) {
     // Get the offset and known bits at the end of the layout predecessor.
     // Include the alignment of the current block.
-    const Align Align = MF.getBlockNumbered(i)->getAlignment();
+    const Align Align = getEmittedBlockAlignment(*MF.getBlockNumbered(i));
     const uint64_t Offset = BBInfo[i - 1].postOffset(Align);
     const unsigned KnownBits = BBInfo[i - 1].postKnownBits(Align);
 
-    noteAlignment(Align);
     noteOffset(Offset + BBInfo[i].Size);
 
     // This is where block i begins.  Stop if the offset is already correct,

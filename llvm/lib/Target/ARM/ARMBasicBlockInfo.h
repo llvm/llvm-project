@@ -26,6 +26,10 @@ namespace llvm {
 struct BasicBlockInfo;
 using BBInfoVector = SmallVectorImpl<BasicBlockInfo>;
 
+inline Align getEmittedBlockAlignment(const MachineBasicBlock &MBB) {
+  return std::min(MBB.getAlignment(), Align(1ULL << 31));
+}
+
 /// UnknownPadding - Return the worst case padding that could result from
 /// unknown offset bits.  This does not include alignment padding caused by
 /// known offset bits.
@@ -184,8 +188,8 @@ public:
     Overflow.reset();
   }
 
-  /// Record the alignment of the function or of a block. An alignment which
-  /// does not fit in 32 bits cannot be laid out.
+  /// Record the alignment of the function. An alignment which does not fit in
+  /// 32 bits cannot be laid out.
   void noteAlignment(Align Alignment) {
     noteLimit("alignment", Alignment.value(), uint64_t(1) << 31);
   }
