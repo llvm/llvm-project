@@ -4134,6 +4134,37 @@ bool RISCVAsmParser::validateInstruction(MCInst &Inst,
       return true;
   }
 
+  // A vector register cannot provide source operands with more than one EEW in
+  // a single instruction, and the mask register is read with EEW=1. So if v0 is
+  // used as the mask (or carry-in), it cannot also be a source with EEW!=1.
+  int MaskIdx = RISCV::getNamedOperandIdx(Opcode, RISCV::OpName::vm);
+  if (MaskIdx >= 0 && Inst.getOperand(MaskIdx).isReg() &&
+      Inst.getOperand(MaskIdx).getReg() == RISCV::V0) {
+    // These instructions read vs2 as a mask register, so EEW=1.
+    switch (Opcode) {
+    case RISCV::VCPOP_M:
+    case RISCV::VFIRST_M:
+    case RISCV::VMSBF_M:
+    case RISCV::VMSIF_M:
+    case RISCV::VMSOF_M:
+    case RISCV::VIOTA_M:
+      break;
+    default: {
+      for (auto OpName :
+           {RISCV::OpName::vs1, RISCV::OpName::vs2, RISCV::OpName::vs3}) {
+        int Idx = RISCV::getNamedOperandIdx(Opcode, OpName);
+        if (Idx < 0 || !Inst.getOperand(Idx).isReg())
+          continue;
+        if (Inst.getOperand(Idx).getReg() == RISCV::V0)
+          return Error(Operands[1]->getStartLoc(),
+                       "a source vector register group cannot overlap the "
+                       "mask register");
+      }
+      break;
+    }
+    }
+  }
+
   const MCInstrDesc &MCID = MII.get(Opcode);
   if (!(MCID.TSFlags & RISCVII::RVVConstraintMask))
     return false;
