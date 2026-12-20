@@ -241,6 +241,9 @@ computeKnownFPClassForFAddSub(const Operator *Op, const APInt &DemandedElts,
     InterestedSrcs |= KnownFPClass::OrderedLessThanZeroMask;
   if (InterestedClasses & fcNan)
     InterestedSrcs |= fcInf;
+  // nsz can flip the sign of an input zero, so either zero sign matters.
+  if (HasNSZ && (InterestedSrcs & fcZero))
+    InterestedSrcs |= fcZero;
   computeKnownFPClass(RHS, DemandedElts, InterestedSrcs, KnownRHS, Q,
                       Depth + 1);
 

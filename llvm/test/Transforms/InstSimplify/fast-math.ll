@@ -351,8 +351,7 @@ define float @fold_fadd_cannot_be_neg0_fadd_nsz_src_x_0(float %a, i32 %i) {
 ; CHECK-NEXT:    [[NZ:%.*]] = or i32 [[I:%.*]], 1
 ; CHECK-NEXT:    [[B:%.*]] = uitofp i32 [[NZ]] to float
 ; CHECK-NEXT:    [[X:%.*]] = fadd nsz float [[A:%.*]], [[B]]
-; CHECK-NEXT:    [[R:%.*]] = fadd float [[X]], 0.000000e+00
-; CHECK-NEXT:    ret float [[R]]
+; CHECK-NEXT:    ret float [[X]]
 ;
   %nz = or i32 %i, 1
   %b = uitofp i32 %nz to float

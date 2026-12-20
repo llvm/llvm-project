@@ -2021,6 +2021,9 @@ void GISelValueTracking::computeKnownFPClass(Register R,
       InterestedSrcs |= KnownFPClass::OrderedLessThanZeroMask;
     if (InterestedClasses & fcNan)
       InterestedSrcs |= fcInf;
+    // nsz can flip the sign of an input zero, so either zero sign matters.
+    if (HasNSZ && (InterestedSrcs & fcZero))
+      InterestedSrcs |= fcZero;
 
     // Special case fadd x, x (canonical form of fmul x, 2).
     if (IsAdd && LHS == RHS && isGuaranteedNotToBeUndef(LHS, MRI, Depth + 1)) {
