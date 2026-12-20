@@ -78,9 +78,9 @@ Error Object::markSymbols() {
             support::endian::read32le(Contents.data() + Offset);
         auto It = RawSymbolMap.find(RawIndex);
         if (It == RawSymbolMap.end()) {
-          return createStringError(object_error::invalid_symbol_index,
-                                   ".sxdata symbol index %" PRIu32" is invalid",
-                                   RawIndex);
+          return createStringError(
+              object_error::invalid_symbol_index,
+              ".sxdata symbol index %" PRIu32 " is invalid", RawIndex);
         }
         It->second->Referenced = true;
       }
