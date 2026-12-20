@@ -358,6 +358,16 @@ infrastructure are described first, followed by tool-specific sections.
   nested expressions involving different macros or a mix of macro and
   non-macro operands.
 
+- Improved {doc}`misc-static-assert
+  <clang-tidy/checks/misc/static-assert>` check:
+
+  - Fixed false positives on every `assert` call when the `assert` macro
+    itself contains a conditional with a constant condition, as in glibc 2.44
+    and later.
+
+  - Fixed false positives when the `assert` argument contains a conditional
+    with a constant condition, such as `assert(Flag ? X > 0 : true)`.
+
 - Improved {doc}`misc-static-initialization-cycle
   <clang-tidy/checks/misc/static-initialization-cycle>` check by fixing a
   crash while using it with {program}`clangd` when the initializer of a
