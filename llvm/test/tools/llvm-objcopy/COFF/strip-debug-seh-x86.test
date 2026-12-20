@@ -16,17 +16,19 @@
 # RUN: yaml2obj %s -DSXDATA=0200000003 -o %t.size.o
 # RUN: not llvm-objcopy --strip-unneeded %t.size.o %t.size.out 2>&1 | \
 # RUN: FileCheck %s -DFILE=%t.size.o --check-prefix=SIZE
+
 # SIZE: error: '[[FILE]]': section '.sxdata' has invalid size
 
-## Index 9 is out of range of the symbol table
+## Index 9 is out of range of the symbol table.
 # RUN: yaml2obj %s -DSXDATA=09000000 -o %t.range.o
 # RUN: not llvm-objcopy --strip-unneeded %t.range.o %t.range.out 2>&1 | \
 # RUN: FileCheck %s -DFILE=%t.range.o -DIDX=9 --check-prefix=INDEX
 
-## Index 5 exists, but is the auxiliary record for sxdata, not a primary symbol
+## Index 5 exists, but is the auxiliary record for sxdata, not a primary symbol.
 # RUN: yaml2obj %s -DSXDATA=05000000 -o %t.aux.o
 # RUN: not llvm-objcopy --strip-unneeded %t.aux.o %t.aux.out 2>&1 | \
 # RUN: FileCheck %s -DFILE=%t.aux.o -DIDX=5 --check-prefix=INDEX
+
 # INDEX: error: '[[FILE]]': .sxdata symbol index [[IDX]] is invalid
 
 --- !COFF
