@@ -449,9 +449,14 @@ void ReleaseMemoryPagesToOS(uptr beg, uptr end) {
     // (e.g. ReservedAddressRange or gSanitizerHeapVmar) with
     // ZX_ERR_INVALID_ARGS. ZX_VMAR_OP_ZERO is permitted on currently-writable
     // mappings in child VMARs and decommits page-aligned anonymous VMO ranges.
-    zx_status_t status =
-        _zx_vmar_op_range(root_vmar, ZX_VMAR_OP_ZERO, beg_aligned,
-                          end_aligned - beg_aligned, nullptr, 0);
+#  ifdef ZX_VMAR_OP_ZERO
+    constexpr uint32_t kVmarOp = ZX_VMAR_OP_ZERO;
+#  else
+    // Older Fuchsia SDKs predate ZX_VMAR_OP_ZERO.
+    constexpr uint32_t kVmarOp = ZX_VMAR_OP_DECOMMIT;
+#  endif
+    zx_status_t status = _zx_vmar_op_range(
+        root_vmar, kVmarOp, beg_aligned, end_aligned - beg_aligned, nullptr, 0);
     CHECK_EQ(status, ZX_OK);
   }
 }
