@@ -341,3 +341,27 @@ define i128 @test_i128_smin(i128 %a) nounwind {
   %r = call i128 @llvm.smin.i128(i128 %a, i128 0)
   ret i128 %r
 }
+
+; On i686, the low half of %a is a load whose only use is the freeze. It is
+; folded into the AND like the low half of an unfrozen %a.
+define i64 @test_i64_smin_frozen(i64 %a) nounwind {
+; X64-LABEL: test_i64_smin_frozen:
+; X64:       # %bb.0:
+; X64-NEXT:    movq %rdi, %rax
+; X64-NEXT:    sarq $63, %rax
+; X64-NEXT:    andq %rdi, %rax
+; X64-NEXT:    retq
+;
+; X86-LABEL: test_i64_smin_frozen:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    movl %ecx, %edx
+; X86-NEXT:    sarl $31, %edx
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    andl %edx, %eax
+; X86-NEXT:    andl %ecx, %edx
+; X86-NEXT:    retl
+  %f = freeze i64 %a
+  %r = call i64 @llvm.smin.i64(i64 %f, i64 0)
+  ret i64 %r
+}
