@@ -1,4 +1,5 @@
 // RUN: %clang_cc1 -fsyntax-only -triple arm64-- -DARM -verify %s
+// RUN: %clang_cc1 -fsyntax-only -triple arm64-apple-macosx -DARM_DARWIN -verify %s
 // RUN: %clang_cc1 -fsyntax-only -triple x86_64-- -DX86 -verify %s
 // RUN: %clang_cc1 -fsyntax-only -triple powerpc64-unknown-linux-gnu -DPPC \
 // RUN:   -verify %s
@@ -8,7 +9,7 @@
 // RUN:   -verify %s
 // expected-no-diagnostics
 #if __has_builtin(__builtin_cpu_is)
-# if defined(ARM)
+# if defined(ARM) || defined(ARM_DARWIN)
 #   error "ARM shouldn't have __builtin_cpu_is"
 # endif
 #endif
@@ -21,10 +22,13 @@
 # ifdef RISCV
 #   error "RISCV should have __builtin_cpu_init"
 # endif
+# ifdef ARM_DARWIN
+#   error "ARM on Darwin should have __builtin_cpu_init"
+# endif
 #endif
 
 #if !__has_builtin(__builtin_cpu_supports)
-# if defined(ARM) || defined(X86) || defined(RISCV)
+# if defined(ARM) || defined(ARM_DARWIN) || defined(X86) || defined(RISCV)
 #   error "ARM/X86/RISCV should have __builtin_cpu_supports"
 # endif
 #endif
