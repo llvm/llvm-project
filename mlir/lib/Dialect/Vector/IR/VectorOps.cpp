@@ -7130,6 +7130,9 @@ public:
                        shapeOp, "Non-leading-unit-dim dropping shape_cast Op");
     }
 
+    // A 0-D mask (`vector<i1>`) still requires 1 operand/dim-size rather than
+    // 0, so when collapsing to rank 0 we drop `getRank() - 1` mask dimensions
+    // and keep 1 for the resulting 0-D mask.
     int64_t numMaskDimsToDrop =
         allowRank0 ? shapeOpSrcTy.getRank() - 1 : numDimsToDrop;
 

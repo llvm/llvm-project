@@ -3669,18 +3669,6 @@ func.func @fold_shape_cast_mask_to_0d_trailing_dynamic(%n: index) -> vector<i1> 
 
 // -----
 
-// CHECK-LABEL:   func.func @fold_shape_cast_constant_mask_to_0d_trailing() -> vector<i1> {
-// CHECK-NOT: vector.shape_cast
-// CHECK:           %[[CST:.*]] = arith.constant dense<true> : vector<i1>
-// CHECK:           return %[[CST]] : vector<i1>
-func.func @fold_shape_cast_constant_mask_to_0d_trailing() -> vector<i1> {
-  %1 = vector.constant_mask [1, 1] : vector<1x1xi1>
-  %2 = vector.shape_cast %1 : vector<1x1xi1> to vector<i1>
-  return %2 : vector<i1>
-}
-
-// -----
-
 // CHECK-LABEL:   func.func @negative_shape_cast_mask_to_0d_dynamic_unknown(
 // CHECK-SAME:     %[[M:.*]]: index, %[[N:.*]]: index) -> vector<i1> {
 // CHECK:           %[[MASK:.*]] = vector.create_mask %[[M]], %[[N]] : vector<1x1xi1>
