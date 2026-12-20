@@ -263,7 +263,7 @@ bool DAGTypeLegalizer::run() {
         Changed = true;
         goto NodeDone;
       case TargetLowering::TypeSoftenFloat:
-        SoftenFloatResult(N, i);
+        SoftenFloatResult(N, i, Dummy.getValue());
         Changed = true;
         goto NodeDone;
       case TargetLowering::TypeExpandFloat:
@@ -984,6 +984,15 @@ SDValue DAGTypeLegalizer::JoinIntegers(SDValue Lo, SDValue Hi) {
   EVT HVT = Hi.getValueType();
   EVT NVT = EVT::getIntegerVT(*DAG.getContext(),
                               LVT.getSizeInBits() + HVT.getSizeInBits());
+
+  // Avoid a poison half making the whole result poison.
+  //
+  // FIXME: Should freeze the halves instead, but that triggers massive test
+  // regressions
+  if (Lo.getOpcode() == ISD::POISON)
+    Lo = DAG.getUNDEF(LVT);
+  if (Hi.getOpcode() == ISD::POISON)
+    Hi = DAG.getUNDEF(HVT);
 
   Lo = DAG.getNode(ISD::ZERO_EXTEND, dlLo, NVT, Lo);
   Hi = DAG.getNode(ISD::ANY_EXTEND, dlHi, NVT, Hi);

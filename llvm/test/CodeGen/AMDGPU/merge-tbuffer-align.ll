@@ -14,6 +14,7 @@ define amdgpu_vs <3 x float> @split_16bit_typed_loads(ptr addrspace(8) inreg %rs
 ; CHECK-NEXT:    s_waitcnt vmcnt(1)
 ; CHECK-NEXT:    v_dual_mov_b32 v0, v4 :: v_dual_mov_b32 v1, v3
 ; CHECK-NEXT:    s_waitcnt vmcnt(0)
+; CHECK-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; CHECK-NEXT:    ; return to shader part epilog
   %o2 = add i32 %voff, 2
   %o4 = add i32 %voff, 4

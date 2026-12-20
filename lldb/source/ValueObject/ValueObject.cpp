@@ -591,6 +591,14 @@ bool ValueObject::GetSummaryAsCString(TypeSummaryImpl *summary_ptr,
     return true;
   }
 
+  // A reference that the language reports as uninitialized has nothing to
+  // summarize. Report it here, rather than only in ValueObjectPrinter, so that
+  // SB API clients see the same thing as the command line.
+  if (IsUninitializedReference()) {
+    destination = "<uninitialized>";
+    return true;
+  }
+
   // ideally we would like to bail out if passing NULL, but if we do so we end
   // up not providing the summary for function pointers anymore
   if (/*summary_ptr == NULL ||*/ m_flags.m_is_getting_summary)
@@ -1579,7 +1587,8 @@ bool ValueObject::DumpPrintableRepresentation(
     }
 
     case eValueObjectRepresentationStyleType:
-      str = GetTypeName().GetStringRef();
+      strm << GetTypeName();
+      str = strm.GetString();
       break;
 
     case eValueObjectRepresentationStyleName:
@@ -2195,25 +2204,27 @@ void ValueObject::GetExpressionPath(Stream &s,
   if (m_flags.m_is_synthetic_children_generated) {
     UpdateValueIfNeeded();
 
+    std::string type_name = GetTypeName();
+    if (type_name.empty())
+      type_name = "void";
+
     if (m_value.GetValueType() == Value::ValueType::LoadAddress) {
       if (IsPointerOrReferenceType()) {
-        s.Printf("((%s)0x%" PRIx64 ")", GetTypeName().AsCString("void"),
+        s.Printf("((%s)0x%" PRIx64 ")", type_name.c_str(),
                  GetValueAsUnsigned(0));
         return;
       } else {
         uint64_t load_addr =
             m_value.GetScalar().ULongLong(LLDB_INVALID_ADDRESS);
         if (load_addr != LLDB_INVALID_ADDRESS) {
-          s.Printf("(*( (%s *)0x%" PRIx64 "))", GetTypeName().AsCString("void"),
-                   load_addr);
+          s.Printf("(*( (%s *)0x%" PRIx64 "))", type_name.c_str(), load_addr);
           return;
         }
       }
     }
 
     if (CanProvideValue()) {
-      s.Printf("((%s)%s)", GetTypeName().AsCString("void"),
-               GetValueAsCString());
+      s.Printf("((%s)%s)", type_name.c_str(), GetValueAsCString());
       return;
     }
 
@@ -2962,15 +2973,17 @@ ValueObjectSP ValueObject::Dereference(Status &error) {
   } else {
     StreamString strm;
     GetExpressionPath(strm);
+    std::string type_name = GetTypeName();
+    if (type_name.empty())
+      type_name = "<invalid type>";
 
     if (deref_error.empty())
       error = Status::FromErrorStringWithFormat(
-          "dereference failed: (%s) %s",
-          GetTypeName().AsCString("<invalid type>"), strm.GetData());
+          "dereference failed: (%s) %s", type_name.c_str(), strm.GetData());
     else
       error = Status::FromErrorStringWithFormat(
           "dereference failed: %s: (%s) %s", deref_error.c_str(),
-          GetTypeName().AsCString("<invalid type>"), strm.GetData());
+          type_name.c_str(), strm.GetData());
     return ValueObjectSP();
   }
 }

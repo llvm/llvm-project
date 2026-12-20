@@ -12203,6 +12203,10 @@ void Sema::CheckConversionDeclarator(Declarator &D, QualType &R,
   if (D.isInvalidType())
     R = Context.getFunctionType(ConvType, {}, Proto->getExtProtoInfo());
 
+  if (!D.isInvalidType() && getLangOpts().HLSL &&
+      getLangOpts().getHLSLVersion() < LangOptions::HLSL_202x)
+    Diag(D.getIdentifierLoc(), diag::ext_hlsl_user_defined_conversion);
+
   // C++0x explicit conversion operators.
   if (DS.hasExplicitSpecifier())
     DiagCompat(DS.getExplicitSpecLoc(),
@@ -17619,6 +17623,11 @@ bool Sema::CheckOverloadedOperatorDeclaration(FunctionDecl *FnDecl) {
                << FnDecl;
     }
   } else {
+    if (getLangOpts().HLSL &&
+        getLangOpts().getHLSLVersion() < LangOptions::HLSL_202x &&
+        !inTemplateInstantiation())
+      Diag(FnDecl->getLocation(), diag::ext_hlsl_non_member_operator);
+
     bool ClassOrEnumParam = false;
     for (auto *Param : FnDecl->parameters()) {
       QualType ParamType = Param->getType().getNonReferenceType();
@@ -18703,10 +18712,7 @@ Decl *Sema::BuildStaticAssertDeclaration(SourceLocation StaticAssertLoc,
                      !Str.empty();
         Msg << Str;
       }
-      Expr *InnerCond = nullptr;
-      std::string InnerCondDescription;
-      std::tie(InnerCond, InnerCondDescription) =
-        findFailedBooleanCondition(Converted.get());
+      Expr *InnerCond = findFailedBooleanCondition(Converted.get());
       if (const auto *ConceptIDExpr =
               dyn_cast_or_null<ConceptSpecializationExpr>(InnerCond)) {
         const ASTConstraintSatisfaction &Satisfaction =
@@ -18722,7 +18728,7 @@ Decl *Sema::BuildStaticAssertDeclaration(SourceLocation StaticAssertLoc,
                  !isa<IntegerLiteral>(InnerCond)) {
         Diag(InnerCond->getBeginLoc(),
              diag::err_static_assert_requirement_failed)
-            << InnerCondDescription << !HasMessage << Msg.str()
+            << InnerCond << !HasMessage << Msg.str()
             << InnerCond->getSourceRange();
         DiagnoseStaticAssertDetails(InnerCond);
       } else {
@@ -20047,7 +20053,7 @@ void Sema::LoadExternalVTableUses() {
 }
 
 void Sema::MarkVTableUsed(SourceLocation Loc, CXXRecordDecl *Class,
-                          bool DefinitionRequired) {
+                          bool DefinitionRequired, bool ForOpenMPOffload) {
   // Ignore any vtable uses in unevaluated operands or for classes that do
   // not have a vtable.
   if (!Class->isDynamicClass() || Class->isDependentContext() ||
@@ -20056,7 +20062,7 @@ void Sema::MarkVTableUsed(SourceLocation Loc, CXXRecordDecl *Class,
   // Do not mark as used if compiling for the device outside of the target
   // region.
   if (TUKind != TU_Prefix && LangOpts.OpenMP && LangOpts.OpenMPIsTargetDevice &&
-      !OpenMP().isInOpenMPDeclareTargetContext() &&
+      !ForOpenMPOffload && !OpenMP().isInOpenMPDeclareTargetContext() &&
       !OpenMP().isInOpenMPTargetExecutionDirective()) {
     if (!DefinitionRequired)
       MarkVirtualMembersReferenced(Loc, Class);
@@ -20085,7 +20091,7 @@ void Sema::MarkVTableUsed(SourceLocation Loc, CXXRecordDecl *Class,
     // destructor definition as in the Itanium ABI.
     if (Context.getTargetInfo().getCXXABI().isMicrosoft()) {
       CXXDestructorDecl *DD = Class->getDestructor();
-      if (DD && DD->isVirtual() && !DD->isDeleted()) {
+      if (DD && DD->isVirtual() && !DD->isDeleted() && !DD->isPureVirtual()) {
         if (Class->hasUserDeclaredDestructor() && !DD->isDefined()) {
           // If this is an out-of-line declaration, marking it referenced will
           // not do anything. Manually call CheckDestructor to look up operator

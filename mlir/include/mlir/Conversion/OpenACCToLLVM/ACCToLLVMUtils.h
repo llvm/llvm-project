@@ -99,7 +99,7 @@ Value getAsyncQueue(Location loc, Value asyncOperand, bool asyncOnly,
 /// \p waitOperands waits for every queue, as a `wait` clause without values
 /// does. The values must already be converted to the LLVM dialect.
 /// If provided, \p deviceNum must be an i32 value; otherwise the device number
-/// defaults to zero.
+/// is -1, which indicates it is missing.
 LogicalResult emitWaitCall(Location loc, ValueRange waitOperands,
                            Value asyncQueue, OpBuilder &builder,
                            Region &globalSymbolRegion, SymbolTable &symbolTable,

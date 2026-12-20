@@ -69,6 +69,12 @@ struct RISCVOutgoingValueHandler : public CallLowering::OutgoingValueHandler {
                         const CCValAssign &VA,
                         ISD::ArgFlagsTy Flags = {}) override {
     Register ExtReg = extendRegister(ValVReg, VA);
+    // Floating point values passed in GPRs must be bitcast to integer.
+    // FIXME: Should this be in extendRegister?
+    LLT ExtTy = MRI.getType(ExtReg);
+    if (ExtTy.isFloat() && LLT(VA.getLocVT()).isInteger())
+      ExtReg =
+          MIRBuilder.buildBitcast(ExtTy.changeToInteger(), ExtReg).getReg(0);
     MIRBuilder.buildCopy(PhysReg, ExtReg);
     MIB.addUse(PhysReg, RegState::Implicit);
   }

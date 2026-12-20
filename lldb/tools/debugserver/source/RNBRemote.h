@@ -67,7 +67,6 @@ public:
     vcont,         // 'vCont'
     vcont_list_actions,     // 'vCont?'
     read_data_from_memory,  // 'x'
-    write_data_to_memory,   // 'X'
     insert_mem_bp,          // 'Z0'
     remove_mem_bp,          // 'z0'
     insert_hardware_bp,     // 'Z1'
@@ -221,7 +220,6 @@ public:
   rnb_err_t HandlePacket_M(const char *p);
   rnb_err_t HandlePacket_MultiMemRead(const char *p);
   rnb_err_t HandlePacket_x(const char *p);
-  rnb_err_t HandlePacket_X(const char *p);
   rnb_err_t HandlePacket_z(const char *p);
   rnb_err_t HandlePacket_T(const char *p);
   rnb_err_t HandlePacket_p(const char *p);

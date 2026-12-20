@@ -88,3 +88,16 @@ cir.global external @target = #cir.int<42> : !s32i
 cir.global external @bad_alias_with_type_md alias(@target) : !s32i type_metadata([#cir.type_metadata<0, "_ZTS1A">])
 
 }
+
+// -----
+
+!s32i = !cir.int<s, 32>
+
+module {
+
+cir.global external @target = #cir.int<42> : !s32i
+
+// expected-error @below {{global alias shall not have vcall visibility}}
+cir.global external @bad_alias_with_vcall_vis alias(@target) : !s32i vcall_visibility<linkage_unit>
+
+}

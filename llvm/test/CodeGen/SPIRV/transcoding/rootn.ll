@@ -9,7 +9,7 @@
 ;;    *ret = rootn(x, n);
 ;; }
 
-; CHECK-SPIRV: %{{.*}} rootn
+; CHECK-SPIRV: %[[#]] rootn
 
 define dso_local spir_kernel void @test_kernel_float(<3 x float> noundef %x, i32 noundef %n, ptr addrspace(1) nocapture noundef writeonly %ret) local_unnamed_addr {
 entry:
@@ -26,7 +26,7 @@ declare spir_func <3 x float> @_Z5rootnDv3_fi(<3 x float> noundef, i32 noundef) 
 ;;    *ret = rootn(x, n);
 ;; }
 
-; CHECK-SPIRV: %{{.*}} rootn
+; CHECK-SPIRV: %[[#]] rootn
 
 define dso_local spir_kernel void @test_kernel_double(<3 x double> noundef %x, i32 noundef %n, ptr addrspace(1) nocapture noundef writeonly %ret) local_unnamed_addr {
 entry:

@@ -30,6 +30,7 @@
 #include "clang/Sema/SemaHLSL.h"
 #include "clang/Sema/SemaObjC.h"
 #include "clang/Sema/SemaOpenMP.h"
+#include "clang/Sema/SemaSYCL.h"
 #include "clang/Sema/SemaSwift.h"
 #include "clang/Sema/Template.h"
 #include "llvm/Support/SaveAndRestore.h"
@@ -6719,6 +6720,11 @@ void Sema::InstantiateVariableInitializer(
 
   if (getLangOpts().CUDA)
     CUDA().checkAllowedInitializer(Var);
+
+  // Diagnose declarations of SYCL dynamic local memory with dependent types
+  // once the type is known.
+  if (getLangOpts().isSYCL() && OldVar->getType()->isDependentType())
+    SYCL().CheckDynamicLocalMemoryDecl(Var);
 }
 
 void Sema::InstantiateVariableDefinition(SourceLocation PointOfInstantiation,

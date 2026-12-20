@@ -156,11 +156,8 @@ FileIOResult FileImpl<Platform>::write_unlocked_impl(const void *data,
 
   const auto *bytes = static_cast<const uint8_t *>(data);
   switch (bufmode) {
-  case BufMode::NONE: {
-    size_t ret_val = write_unlocked_nbf(bytes, len);
-    flush_unlocked();
-    return ret_val;
-  }
+  case BufMode::NONE:
+    return write_unlocked_nbf(bytes, len);
   case BufMode::FULL:
     return write_unlocked_fbf(bytes, len);
   case BufMode::LINE:
@@ -177,8 +174,9 @@ FileIOResult FileImpl<Platform>::write_unlocked_nbf(const uint8_t *data,
     const size_t write_size = pos;
     FileIOResult write_result = platform_write(this, buf, write_size);
     pos = 0; // Buffer is now empty so reset pos to the beginning.
-    // If less bytes were written than expected, then an error occurred.
-    if (write_result < write_size) {
+    // If an error occurred or fewer bytes were written than expected,
+    // stop before writing data.
+    if (write_result.has_error() || write_result.value < write_size) {
       err = true;
       // No bytes from data were written, so return 0.
       return {0, write_result.error};
@@ -186,7 +184,7 @@ FileIOResult FileImpl<Platform>::write_unlocked_nbf(const uint8_t *data,
   }
 
   FileIOResult write_result = platform_write(this, data, len);
-  if (write_result < len)
+  if (write_result.has_error() || write_result.value < len)
     err = true;
   return write_result;
 }
@@ -296,20 +294,20 @@ FileIOResult FileImpl<Platform>::write_unlocked_lbf(const uint8_t *data,
   cpp::span<const uint8_t> remainder(
       static_cast<const uint8_t *>(data) + split_point, len - split_point);
 
-  size_t written = 0;
-
-  written = write_unlocked_nbf(primary.data(), primary.size());
-  if (written < primary.size()) {
+  FileIOResult primary_result =
+      write_unlocked_nbf(primary.data(), primary.size());
+  if (primary_result.has_error() || primary_result.value < primary.size()) {
     err = true;
-    return written;
+    return primary_result;
   }
+  size_t written = primary_result.value;
 
-  flush_unlocked();
-
-  written += write_unlocked_fbf(remainder.data(), remainder.size());
-  if (written < len) {
+  FileIOResult remainder_result =
+      write_unlocked_fbf(remainder.data(), remainder.size());
+  written += remainder_result.value;
+  if (remainder_result.has_error() || written < len) {
     err = true;
-    return written;
+    return {written, remainder_result.error};
   }
 
   return len;
@@ -337,7 +335,16 @@ FileIOResult FileImpl<Platform>::read_unlocked_impl(void *data, size_t len) {
     return {0, EBADF};
   }
 
-  prev_op = FileOp::READ;
+  if (prev_op != FileOp::READ) {
+    if (prev_op == FileOp::WRITE && pos > 0) {
+      int flush_err = flush_unlocked();
+      if (flush_err != 0)
+        return {0, flush_err};
+    }
+    pos = 0;
+    read_limit = 0;
+    prev_op = FileOp::READ;
+  }
 
   auto *bytes = static_cast<uint8_t *>(data);
   switch (bufmode) {
@@ -560,7 +567,7 @@ template <typename Platform> int FileImpl<Platform>::flush_unlocked() {
     FileIOResult buf_result = platform_write(this, buf, pos);
     if (buf_result.has_error() || buf_result.value < pos) {
       err = true;
-      return buf_result.error;
+      return buf_result.has_error() ? buf_result.error : EIO;
     }
     pos = 0;
   } else if (prev_op == FileOp::READ) {
