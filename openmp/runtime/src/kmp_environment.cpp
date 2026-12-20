@@ -456,8 +456,9 @@ void __kmp_env_blk_init(kmp_env_blk_t *block, // M: Block to initialize.
 } // __kmp_env_blk_init
 
 static int ___kmp_env_var_cmp( // Comparison function for qsort().
-    kmp_env_var_t const *lhs, kmp_env_var_t const *rhs) {
-  return strcmp(lhs->name, rhs->name);
+    void const *lhs, void const *rhs) {
+  return strcmp(static_cast<kmp_env_var_t const *>(lhs)->name,
+                static_cast<kmp_env_var_t const *>(rhs)->name);
 }
 
 void __kmp_env_blk_sort(
@@ -465,8 +466,7 @@ void __kmp_env_blk_sort(
 ) {
 
   qsort(CCAST(kmp_env_var_t *, block->vars), block->count,
-        sizeof(kmp_env_var_t),
-        (int (*)(void const *, void const *)) & ___kmp_env_var_cmp);
+        sizeof(kmp_env_var_t), &___kmp_env_var_cmp);
 
 } // __kmp_env_block_sort
 

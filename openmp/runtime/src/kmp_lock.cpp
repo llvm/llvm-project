@@ -2080,12 +2080,12 @@ static int __kmp_test_adaptive_lock_with_checks(kmp_adaptive_lock_t *lck,
 // that when we're trying to break lemmings, the lock is no longer fair. However
 // OpenMP makes no guarantee that its locks are fair, so this isn't a real
 // problem.
-static void __kmp_acquire_adaptive_lock(kmp_adaptive_lock_t *lck,
-                                        kmp_int32 gtid) {
+static int __kmp_acquire_adaptive_lock(kmp_adaptive_lock_t *lck,
+                                       kmp_int32 gtid) {
   if (__kmp_should_speculate(lck, gtid)) {
     if (__kmp_is_unlocked_queuing_lock(GET_QLK_PTR(lck))) {
       if (__kmp_test_adaptive_lock_only(lck, gtid))
-        return;
+        return KMP_LOCK_ACQUIRED_FIRST;
       // We tried speculation and failed, so give up.
     } else {
       // We can't try speculation until the lock is free, so we pause here
@@ -2099,7 +2099,7 @@ static void __kmp_acquire_adaptive_lock(kmp_adaptive_lock_t *lck,
       }
 
       if (__kmp_test_adaptive_lock_only(lck, gtid))
-        return;
+        return KMP_LOCK_ACQUIRED_FIRST;
     }
   }
 
@@ -2110,10 +2110,11 @@ static void __kmp_acquire_adaptive_lock(kmp_adaptive_lock_t *lck,
   __kmp_acquire_queuing_lock_timed_template<FALSE>(GET_QLK_PTR(lck), gtid);
   // We have acquired the base lock, so count that.
   KMP_INC_STAT(lck, nonSpeculativeAcquires);
+  return KMP_LOCK_ACQUIRED_FIRST;
 }
 
-static void __kmp_acquire_adaptive_lock_with_checks(kmp_adaptive_lock_t *lck,
-                                                    kmp_int32 gtid) {
+static int __kmp_acquire_adaptive_lock_with_checks(kmp_adaptive_lock_t *lck,
+                                                   kmp_int32 gtid) {
   char const *const func = "omp_set_lock";
   if (lck->lk.qlk.initialized != GET_QLK_PTR(lck)) {
     KMP_FATAL(LockIsUninitialized, func);
@@ -2125,6 +2126,7 @@ static void __kmp_acquire_adaptive_lock_with_checks(kmp_adaptive_lock_t *lck,
   __kmp_acquire_adaptive_lock(lck, gtid);
 
   lck->lk.qlk.owner_id = gtid + 1;
+  return KMP_LOCK_ACQUIRED_FIRST;
 }
 
 KMP_ATTRIBUTE_TARGET_RTM
@@ -2514,8 +2516,8 @@ int __kmp_acquire_nested_drdpa_lock(kmp_drdpa_lock_t *lck, kmp_int32 gtid) {
   }
 }
 
-static void __kmp_acquire_nested_drdpa_lock_with_checks(kmp_drdpa_lock_t *lck,
-                                                        kmp_int32 gtid) {
+static int __kmp_acquire_nested_drdpa_lock_with_checks(kmp_drdpa_lock_t *lck,
+                                                       kmp_int32 gtid) {
   char const *const func = "omp_set_nest_lock";
   if (lck->lk.initialized != lck) {
     KMP_FATAL(LockIsUninitialized, func);
@@ -2523,7 +2525,7 @@ static void __kmp_acquire_nested_drdpa_lock_with_checks(kmp_drdpa_lock_t *lck,
   if (!__kmp_is_drdpa_lock_nestable(lck)) {
     KMP_FATAL(LockSimpleUsedAsNestable, func);
   }
-  __kmp_acquire_nested_drdpa_lock(lck, gtid);
+  return __kmp_acquire_nested_drdpa_lock(lck, gtid);
 }
 
 int __kmp_test_nested_drdpa_lock(kmp_drdpa_lock_t *lck, kmp_int32 gtid) {
@@ -2705,7 +2707,7 @@ static void __kmp_destroy_hle_lock_with_checks(kmp_dyna_lock_t *lck) {
   TCW_4(*lck, 0);
 }
 
-static void __kmp_acquire_hle_lock(kmp_dyna_lock_t *lck, kmp_int32 gtid) {
+static int __kmp_acquire_hle_lock(kmp_dyna_lock_t *lck, kmp_int32 gtid) {
   // Use gtid for KMP_LOCK_BUSY if necessary
   if (swap4(lck, KMP_LOCK_BUSY(1, hle)) != KMP_LOCK_FREE(hle)) {
     int delay = 1;
@@ -2717,11 +2719,12 @@ static void __kmp_acquire_hle_lock(kmp_dyna_lock_t *lck, kmp_int32 gtid) {
       }
     } while (swap4(lck, KMP_LOCK_BUSY(1, hle)) != KMP_LOCK_FREE(hle));
   }
+  return KMP_LOCK_ACQUIRED_FIRST;
 }
 
-static void __kmp_acquire_hle_lock_with_checks(kmp_dyna_lock_t *lck,
-                                               kmp_int32 gtid) {
-  __kmp_acquire_hle_lock(lck, gtid); // TODO: add checks
+static int __kmp_acquire_hle_lock_with_checks(kmp_dyna_lock_t *lck,
+                                              kmp_int32 gtid) {
+  return __kmp_acquire_hle_lock(lck, gtid); // TODO: add checks
 }
 
 static int __kmp_release_hle_lock(kmp_dyna_lock_t *lck, kmp_int32 gtid) {
@@ -2760,14 +2763,14 @@ __kmp_destroy_rtm_queuing_lock_with_checks(kmp_queuing_lock_t *lck) {
 }
 
 KMP_ATTRIBUTE_TARGET_RTM
-static void __kmp_acquire_rtm_queuing_lock(kmp_queuing_lock_t *lck,
-                                           kmp_int32 gtid) {
+static int __kmp_acquire_rtm_queuing_lock(kmp_queuing_lock_t *lck,
+                                          kmp_int32 gtid) {
   unsigned retries = 3, status;
   do {
     status = _xbegin();
     if (status == _XBEGIN_STARTED) {
       if (__kmp_is_unlocked_queuing_lock(lck))
-        return;
+        return KMP_LOCK_ACQUIRED_FIRST;
       _xabort(0xff);
     }
     if ((status & _XABORT_EXPLICIT) && _XABORT_CODE(status) == 0xff) {
@@ -2780,12 +2783,12 @@ static void __kmp_acquire_rtm_queuing_lock(kmp_queuing_lock_t *lck,
   } while (retries--);
 
   // Fall-back non-speculative lock (xchg)
-  __kmp_acquire_queuing_lock(lck, gtid);
+  return __kmp_acquire_queuing_lock(lck, gtid);
 }
 
-static void __kmp_acquire_rtm_queuing_lock_with_checks(kmp_queuing_lock_t *lck,
-                                                       kmp_int32 gtid) {
-  __kmp_acquire_rtm_queuing_lock(lck, gtid);
+static int __kmp_acquire_rtm_queuing_lock_with_checks(kmp_queuing_lock_t *lck,
+                                                      kmp_int32 gtid) {
+  return __kmp_acquire_rtm_queuing_lock(lck, gtid);
 }
 
 KMP_ATTRIBUTE_TARGET_RTM
@@ -2942,14 +2945,14 @@ static int __kmp_test_indirect_lock_with_checks(kmp_dyna_lock_t *lock,
 // Lock function definitions for the union parameter type
 #define KMP_FOREACH_LOCK_KIND(m, a) m(ticket, a) m(queuing, a) m(drdpa, a)
 
-#define expand1(lk, op)                                                        \
-  static void __kmp_##op##_##lk##_##lock(kmp_user_lock_p lock) {               \
-    __kmp_##op##_##lk##_##lock(&lock->lk);                                     \
+#define expand1(lk, field, op, suffix)                                         \
+  static void __kmp_##op##_##lk##_##suffix(kmp_user_lock_p lock) {             \
+    __kmp_##op##_##lk##_##suffix(&lock->field);                                \
   }
-#define expand2(lk, op)                                                        \
-  static int __kmp_##op##_##lk##_##lock(kmp_user_lock_p lock,                  \
-                                        kmp_int32 gtid) {                      \
-    return __kmp_##op##_##lk##_##lock(&lock->lk, gtid);                        \
+#define expand2(lk, field, op, suffix)                                         \
+  static int __kmp_##op##_##lk##_##suffix(kmp_user_lock_p lock,                \
+                                          kmp_int32 gtid) {                    \
+    return __kmp_##op##_##lk##_##suffix(&lock->field, gtid);                   \
   }
 #define expand3(lk, op)                                                        \
   static void __kmp_set_##lk##_##lock_flags(kmp_user_lock_p lock,              \
@@ -2961,24 +2964,91 @@ static int __kmp_test_indirect_lock_with_checks(kmp_dyna_lock_t *lock,
                                                const ident_t *loc) {           \
     __kmp_set_##lk##_lock_location(&lock->lk, loc);                            \
   }
+#define expand5(lk, op)                                                        \
+  static kmp_lock_flags_t __kmp_get_##lk##_lock_flags(kmp_user_lock_p lock) {  \
+    return __kmp_get_##lk##_lock_flags(&lock->lk);                             \
+  }
+#define expand6(lk, op)                                                        \
+  static const ident_t *__kmp_get_##lk##_lock_location(kmp_user_lock_p lock) { \
+    return __kmp_get_##lk##_lock_location(&lock->lk);                          \
+  }
 
-KMP_FOREACH_LOCK_KIND(expand1, init)
-KMP_FOREACH_LOCK_KIND(expand1, init_nested)
-KMP_FOREACH_LOCK_KIND(expand1, destroy)
-KMP_FOREACH_LOCK_KIND(expand1, destroy_nested)
-KMP_FOREACH_LOCK_KIND(expand2, acquire)
-KMP_FOREACH_LOCK_KIND(expand2, acquire_nested)
-KMP_FOREACH_LOCK_KIND(expand2, release)
-KMP_FOREACH_LOCK_KIND(expand2, release_nested)
-KMP_FOREACH_LOCK_KIND(expand2, test)
-KMP_FOREACH_LOCK_KIND(expand2, test_nested)
+// clang-format off
+#define expand_i_lock(lk, field)                                               \
+  expand1(lk, field, init, lock)                                               \
+  expand1(lk, field, destroy, lock)                                            \
+  expand1(lk, field, destroy, lock_with_checks)                                \
+  expand2(lk, field, acquire, lock)                                            \
+  expand2(lk, field, acquire, lock_with_checks)                                \
+  expand2(lk, field, release, lock)                                            \
+  expand2(lk, field, release, lock_with_checks)                                \
+  expand2(lk, field, test, lock)                                               \
+  expand2(lk, field, test, lock_with_checks)
+
+expand_i_lock(ticket, ticket)
+expand_i_lock(queuing, queuing)
+expand_i_lock(drdpa, drdpa)
+expand_i_lock(nested_ticket, ticket)
+expand_i_lock(nested_queuing, queuing)
+expand_i_lock(nested_drdpa, drdpa)
+expand_i_lock(nested_tas, tas)
+#if KMP_USE_FUTEX
+expand_i_lock(nested_futex, futex)
+#endif
+#if KMP_USE_ADAPTIVE_LOCKS
+expand_i_lock(adaptive, adaptive)
+#endif
+#if KMP_USE_TSX
+expand_i_lock(rtm_queuing, queuing)
+#endif
 KMP_FOREACH_LOCK_KIND(expand3, )
 KMP_FOREACH_LOCK_KIND(expand4, )
+KMP_FOREACH_LOCK_KIND(expand5, )
+KMP_FOREACH_LOCK_KIND(expand6, )
+// clang-format on
 
 #undef expand1
 #undef expand2
+#undef expand_i_lock
 #undef expand3
 #undef expand4
+#undef expand5
+#undef expand6
+
+// Lock function definitions for the direct lock parameter type
+#define expand_d1(lk, op, suffix)                                              \
+  static void __kmp_##op##_##lk##_##suffix(kmp_dyna_lock_t *lock) {            \
+    __kmp_##op##_##lk##_##suffix(reinterpret_cast<kmp_##lk##_lock_t *>(lock)); \
+  }
+#define expand_d2(lk, op, suffix)                                              \
+  static int __kmp_##op##_##lk##_##suffix(kmp_dyna_lock_t *lock,               \
+                                          kmp_int32 gtid) {                    \
+    return __kmp_##op##_##lk##_##suffix(                                       \
+        reinterpret_cast<kmp_##lk##_lock_t *>(lock), gtid);                    \
+  }
+// clang-format off
+#define expand_d_lock(lk)                                                      \
+  expand_d1(lk, destroy, lock)                                                 \
+  expand_d1(lk, destroy, lock_with_checks)                                     \
+  expand_d2(lk, acquire, lock)                                                 \
+  expand_d2(lk, acquire, lock_with_checks)                                     \
+  expand_d2(lk, release, lock)                                                 \
+  expand_d2(lk, release, lock_with_checks)                                     \
+  expand_d2(lk, test, lock)                                                    \
+  expand_d2(lk, test, lock_with_checks)
+
+expand_d_lock(tas)
+#if KMP_USE_FUTEX
+expand_d_lock(futex)
+#endif
+#if KMP_USE_TSX
+expand_d_lock(rtm_spin)
+#endif
+// clang-format on
+
+#undef expand_d1
+#undef expand_d2
+#undef expand_d_lock
 
 // Jump tables for the indirect lock functions
 // Only fill in the odd entries, that avoids the need to shift out the low bit
@@ -2990,39 +3060,34 @@ void (*__kmp_direct_init[])(kmp_dyna_lock_t *, kmp_dyna_lockseq_t) = {
 #undef expand
 
 // destroy functions
-#define expand(l, op) 0, (void (*)(kmp_dyna_lock_t *))__kmp_##op##_##l##_lock,
+#define expand(l, op) 0, __kmp_##op##_##l##_lock,
 static void (*direct_destroy[])(kmp_dyna_lock_t *) = {
     __kmp_destroy_indirect_lock, 0, KMP_FOREACH_D_LOCK(expand, destroy)};
 #undef expand
-#define expand(l, op)                                                          \
-  0, (void (*)(kmp_dyna_lock_t *))__kmp_destroy_##l##_lock_with_checks,
+#define expand(l, op) 0, __kmp_destroy_##l##_lock_with_checks,
 static void (*direct_destroy_check[])(kmp_dyna_lock_t *) = {
     __kmp_destroy_indirect_lock, 0, KMP_FOREACH_D_LOCK(expand, destroy)};
 #undef expand
 
 // set/acquire functions
-#define expand(l, op)                                                          \
-  0, (int (*)(kmp_dyna_lock_t *, kmp_int32))__kmp_##op##_##l##_lock,
+#define expand(l, op) 0, __kmp_##op##_##l##_lock,
 static int (*direct_set[])(kmp_dyna_lock_t *, kmp_int32) = {
     __kmp_set_indirect_lock, 0, KMP_FOREACH_D_LOCK(expand, acquire)};
 #undef expand
-#define expand(l, op)                                                          \
-  0, (int (*)(kmp_dyna_lock_t *, kmp_int32))__kmp_##op##_##l##_lock_with_checks,
+#define expand(l, op) 0, __kmp_##op##_##l##_lock_with_checks,
 static int (*direct_set_check[])(kmp_dyna_lock_t *, kmp_int32) = {
     __kmp_set_indirect_lock_with_checks, 0,
     KMP_FOREACH_D_LOCK(expand, acquire)};
 #undef expand
 
 // unset/release and test functions
-#define expand(l, op)                                                          \
-  0, (int (*)(kmp_dyna_lock_t *, kmp_int32))__kmp_##op##_##l##_lock,
+#define expand(l, op) 0, __kmp_##op##_##l##_lock,
 static int (*direct_unset[])(kmp_dyna_lock_t *, kmp_int32) = {
     __kmp_unset_indirect_lock, 0, KMP_FOREACH_D_LOCK(expand, release)};
 static int (*direct_test[])(kmp_dyna_lock_t *, kmp_int32) = {
     __kmp_test_indirect_lock, 0, KMP_FOREACH_D_LOCK(expand, test)};
 #undef expand
-#define expand(l, op)                                                          \
-  0, (int (*)(kmp_dyna_lock_t *, kmp_int32))__kmp_##op##_##l##_lock_with_checks,
+#define expand(l, op) 0, __kmp_##op##_##l##_lock_with_checks,
 static int (*direct_unset_check[])(kmp_dyna_lock_t *, kmp_int32) = {
     __kmp_unset_indirect_lock_with_checks, 0,
     KMP_FOREACH_D_LOCK(expand, release)};
@@ -3037,43 +3102,38 @@ int (**__kmp_direct_unset)(kmp_dyna_lock_t *, kmp_int32) = 0;
 int (**__kmp_direct_test)(kmp_dyna_lock_t *, kmp_int32) = 0;
 
 // Jump tables for the indirect lock functions
-#define expand(l, op) (void (*)(kmp_user_lock_p)) __kmp_##op##_##l##_##lock,
+#define expand(l, op) __kmp_##op##_##l##_##lock,
 void (*__kmp_indirect_init[])(kmp_user_lock_p) = {
     KMP_FOREACH_I_LOCK(expand, init)};
 #undef expand
 
-#define expand(l, op) (void (*)(kmp_user_lock_p)) __kmp_##op##_##l##_##lock,
+#define expand(l, op) __kmp_##op##_##l##_##lock,
 static void (*indirect_destroy[])(kmp_user_lock_p) = {
     KMP_FOREACH_I_LOCK(expand, destroy)};
 #undef expand
-#define expand(l, op)                                                          \
-  (void (*)(kmp_user_lock_p)) __kmp_##op##_##l##_##lock_with_checks,
+#define expand(l, op) __kmp_##op##_##l##_##lock_with_checks,
 static void (*indirect_destroy_check[])(kmp_user_lock_p) = {
     KMP_FOREACH_I_LOCK(expand, destroy)};
 #undef expand
 
 // set/acquire functions
-#define expand(l, op)                                                          \
-  (int (*)(kmp_user_lock_p, kmp_int32)) __kmp_##op##_##l##_##lock,
+#define expand(l, op) __kmp_##op##_##l##_##lock,
 static int (*indirect_set[])(kmp_user_lock_p,
                              kmp_int32) = {KMP_FOREACH_I_LOCK(expand, acquire)};
 #undef expand
-#define expand(l, op)                                                          \
-  (int (*)(kmp_user_lock_p, kmp_int32)) __kmp_##op##_##l##_##lock_with_checks,
+#define expand(l, op) __kmp_##op##_##l##_##lock_with_checks,
 static int (*indirect_set_check[])(kmp_user_lock_p, kmp_int32) = {
     KMP_FOREACH_I_LOCK(expand, acquire)};
 #undef expand
 
 // unset/release and test functions
-#define expand(l, op)                                                          \
-  (int (*)(kmp_user_lock_p, kmp_int32)) __kmp_##op##_##l##_##lock,
+#define expand(l, op) __kmp_##op##_##l##_##lock,
 static int (*indirect_unset[])(kmp_user_lock_p, kmp_int32) = {
     KMP_FOREACH_I_LOCK(expand, release)};
 static int (*indirect_test[])(kmp_user_lock_p,
                               kmp_int32) = {KMP_FOREACH_I_LOCK(expand, test)};
 #undef expand
-#define expand(l, op)                                                          \
-  (int (*)(kmp_user_lock_p, kmp_int32)) __kmp_##op##_##l##_##lock_with_checks,
+#define expand(l, op) __kmp_##op##_##l##_##lock_with_checks,
 static int (*indirect_unset_check[])(kmp_user_lock_p, kmp_int32) = {
     KMP_FOREACH_I_LOCK(expand, release)};
 static int (*indirect_test_check[])(kmp_user_lock_p, kmp_int32) = {
@@ -3396,20 +3456,16 @@ void __kmp_init_dynamic_user_locks() {
   }
 #endif // KMP_USE_ADAPTIVE_LOCKS
 
-#define expand(l)                                                              \
-  (void (*)(kmp_user_lock_p, const ident_t *)) __kmp_set_##l##_lock_location
+#define expand(l) __kmp_set_##l##_lock_location
   fill_table(__kmp_indirect_set_location, expand);
 #undef expand
-#define expand(l)                                                              \
-  (void (*)(kmp_user_lock_p, kmp_lock_flags_t)) __kmp_set_##l##_lock_flags
+#define expand(l) __kmp_set_##l##_lock_flags
   fill_table(__kmp_indirect_set_flags, expand);
 #undef expand
-#define expand(l)                                                              \
-  (const ident_t *(*)(kmp_user_lock_p)) __kmp_get_##l##_lock_location
+#define expand(l) __kmp_get_##l##_lock_location
   fill_table(__kmp_indirect_get_location, expand);
 #undef expand
-#define expand(l)                                                              \
-  (kmp_lock_flags_t(*)(kmp_user_lock_p)) __kmp_get_##l##_lock_flags
+#define expand(l) __kmp_get_##l##_lock_flags
   fill_table(__kmp_indirect_get_flags, expand);
 #undef expand
 
