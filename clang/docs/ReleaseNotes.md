@@ -1040,6 +1040,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Add a missing immediate-escalation diagnostic note.
 
+- `-Wundefined-var-template` now shows the explicit instantiation declaration
+  that suppresses it, such as `extern template int S<int>::value;`. (#GH62121)
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping

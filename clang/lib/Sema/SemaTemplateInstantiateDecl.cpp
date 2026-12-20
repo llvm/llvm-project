@@ -6723,36 +6723,74 @@ void Sema::InstantiateVariableInitializer(
 }
 
 namespace {
-/// Finds types that cannot be written at namespace scope: unnamed types and
-/// types declared in a function, including when they are template arguments.
-struct UnnameableTypeFinder : ConstDynamicRecursiveASTVisitor {
-  bool HasUnnameableType = false;
+/// Finds what keeps the printed name of a specialization from being usable in
+/// a declaration at namespace scope: unnamed and local entities, which cannot
+/// be named there, and non-type template arguments, whose printed value is
+/// not reliable. Unlike Type::hasUnnamedOrLocalType(), this looks at template
+/// arguments and at all enclosing contexts.
+struct UnprintableNameFinder : ConstDynamicRecursiveASTVisitor {
+  bool HasUnprintableName = false;
 
   bool VisitTagType(const TagType *T) override {
-    const TagDecl *D = T->getDecl();
-    HasUnnameableType |=
-        D->getParentFunctionOrMethod() || !D->hasNameForLinkage();
-    if (const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(D))
-      for (const TemplateArgument &Arg : Spec->getTemplateArgs().asArray())
-        TraverseTemplateArgument(Arg);
-    return !HasUnnameableType;
+    checkContexts(T->getDecl());
+    return true;
+  }
+
+  bool TraverseTemplateArgument(const TemplateArgument &Arg) override {
+    // A printed value does not always denote the same argument: '1.5f' is
+    // printed as '1.500000e+00', and for an 'auto' parameter both
+    // '(int *)nullptr' and 'nullptr' are printed as 'nullptr'. Telling the
+    // reliable values apart is not worth it, so suggest nothing for any.
+    if (!Arg.getNonTypeTemplateArgumentType().isNull())
+      HasUnprintableName = true;
+    if (Arg.getKind() == TemplateArgument::Template) {
+      if (const TemplateDecl *TD =
+              Arg.getAsTemplate().getAsTemplateDecl(/*IgnoreDeduced=*/true))
+        checkContexts(TD->getDeclContext());
+    }
+    return ConstDynamicRecursiveASTVisitor::TraverseTemplateArgument(Arg);
+  }
+
+  /// Checks \p DC and every context that encloses it.
+  void checkContexts(const DeclContext *DC) {
+    for (; DC; DC = DC->getParent()) {
+      const auto *Tag = dyn_cast<TagDecl>(DC);
+      HasUnprintableName |=
+          DC->isFunctionOrMethod() || (Tag && !Tag->hasNameForLinkage());
+      if (const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(DC))
+        TraverseTemplateArguments(Spec->getTemplateArgs().asArray());
+    }
   }
 };
 } // namespace
 
-/// Whether an explicit instantiation declaration of \p Var can be written at
-/// namespace scope, where it has to go.
-static bool canSpellExplicitInstantiation(const VarDecl *Var) {
-  UnnameableTypeFinder Finder;
+/// Returns the explicit instantiation declaration of \p Var to suggest in a
+/// diagnostic, or an empty string if no other translation unit can name
+/// \p Var or the declaration cannot be written. This is text for a note and
+/// not a fix-it: the declaration belongs at namespace scope before the use,
+/// and there is no single location to insert it at.
+static std::string getExplicitInstantiationDeclAsString(const VarDecl *Var,
+                                                        PrintingPolicy Policy) {
+  if (!Var->isExternallyVisible())
+    return {};
+
+  UnprintableNameFinder Finder;
   Finder.TraverseType(Var->getType().getCanonicalType());
   if (const auto *Spec = dyn_cast<VarTemplateSpecializationDecl>(Var))
-    for (const TemplateArgument &Arg : Spec->getTemplateArgs().asArray())
-      Finder.TraverseTemplateArgument(Arg);
-  for (const DeclContext *DC = Var->getDeclContext(); DC; DC = DC->getParent())
-    if (const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(DC))
-      for (const TemplateArgument &Arg : Spec->getTemplateArgs().asArray())
-        Finder.TraverseTemplateArgument(Arg);
-  return !Finder.HasUnnameableType;
+    Finder.TraverseTemplateArguments(Spec->getTemplateArgs().asArray());
+  Finder.checkContexts(Var->getDeclContext());
+  if (Finder.HasUnprintableName)
+    return {};
+
+  // The declaration goes at namespace scope, so qualify the type too. Print
+  // what was checked above, not the types as they were written.
+  Policy.FullyQualifiedName = true;
+  Policy.PrintAsCanonical = true;
+  std::string Declarator;
+  llvm::raw_string_ostream OS(Declarator);
+  Var->getNameForDiagnostic(OS, Policy, /*Qualified=*/true);
+  Var->getType().getAsStringInternal(Declarator, Policy);
+  return "extern template " + Declarator + ";";
 }
 
 void Sema::InstantiateVariableDefinition(SourceLocation PointOfInstantiation,
@@ -6849,23 +6887,8 @@ void Sema::InstantiateVariableDefinition(SourceLocation PointOfInstantiation,
           << Var;
         Diag(PatternDecl->getLocation(), diag::note_forward_template_decl);
         if (getLangOpts().CPlusPlus11) {
-          // Spell out the declaration only when another translation unit can
-          // name this specialization and so provide the definition, and when
-          // the declaration can be written down.
-          std::string ExternDecl;
-          if (Var->getLinkageInternal() == Linkage::External &&
-              canSpellExplicitInstantiation(Var)) {
-            // The declaration goes at namespace scope, so qualify the type too.
-            PrintingPolicy Policy = getPrintingPolicy();
-            Policy.FullyQualifiedName = true;
-            std::string QualName;
-            llvm::raw_string_ostream NameOS(QualName);
-            Var->getNameForDiagnostic(NameOS, Policy, /*Qualified=*/true);
-            llvm::raw_string_ostream OS(ExternDecl);
-            OS << "extern template ";
-            Var->getType().print(OS, Policy, QualName);
-            OS << ";";
-          }
+          std::string ExternDecl =
+              getExplicitInstantiationDeclAsString(Var, getPrintingPolicy());
           Diag(PointOfInstantiation, diag::note_inst_declaration_hint)
               << Var << !ExternDecl.empty() << ExternDecl;
         }
