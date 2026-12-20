@@ -4773,7 +4773,8 @@ TypeSystemClang::GetMemberFunctionAtIndex(lldb::opaque_compiler_type_t type,
   if (kind == eMemberFunctionKindUnknown)
     return TypeMemberFunctionImpl();
   else
-    return TypeMemberFunctionImpl(clang_type, clang_decl, name, kind);
+    return TypeMemberFunctionImpl(clang_type, clang_decl, std::move(name),
+                                  kind);
 }
 
 CompilerType

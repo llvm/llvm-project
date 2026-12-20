@@ -12,6 +12,7 @@
 #include "llvm/CodeGen/AtomicExpand.h"
 #include "llvm/CodeGen/BranchRelaxation.h"
 #include "llvm/CodeGen/MachineCombiner.h"
+#include "llvm/CodeGen/MachineCopyPropagation.h"
 #include "llvm/CodeGen/TypePromotion.h"
 #include "llvm/IR/PassInstrumentation.h"
 #include "llvm/Passes/CodeGenPassBuilder.h"
@@ -85,6 +86,8 @@ Error LoongArchCodeGenPassBuilder::addInstSelector(PassManagerWrapper &PMW) {
 
 void LoongArchCodeGenPassBuilder::addMachineSSAOptimization(
     PassManagerWrapper &PMW) {
+  addMachineFunctionPass(LoongArchFoldMemOffsetPass(), PMW);
+
   Base::addMachineSSAOptimization(PMW);
 
   if (getTM().getTargetTriple().isLoongArch64())
@@ -128,6 +131,15 @@ void LoongArchCodeGenPassBuilder::addMachineLateOptimization(
 }
 
 void LoongArchCodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
+  if (getOptLevel() >= CodeGenOptLevel::Default &&
+      getTM().getCLOpts().enable_copy_propagation)
+    addMachineFunctionPass(MachineCopyPropagationPass(true), PMW);
+  // Machine Block Placement and Machine Copy Propagation might have created new
+  // opportunities. Run the branch optimizer once more.
+  if (getOptLevel() >= CodeGenOptLevel::Default)
+    addMachineFunctionPass(LoongArchLateBranchOptPass(), PMW);
+  if (getOptLevel() >= CodeGenOptLevel::Default)
+    addMachineFunctionPass(LoongArchPostRAFoldLoadOffsetPass(), PMW);
   addMachineFunctionPass(BranchRelaxationPass(), PMW);
 }
 

@@ -192,6 +192,70 @@ def NVGPU_MmaSparseSyncOp : NVGPU_MmaSyncOp<"mma.sp.sync"> {
   let extraClassDeclaration = extraBaseClassDeclaration;
 }
 
+def NVGPU_MmaBlockScaleOp : NVGPU_Op<"mma.block_scale",
+                                     [Pure, AllTypesMatch<["matrixC", "res"]>]> {
+  let summary = "warp-level mma with block scaling";
+  let description = [{
+    The `nvgpu.mma.block_scale` op computes `D = (A * scale_A) * (B * scale_B) + C`
+    with all threads in a warp. It is the step between vector ops and
+    `nvvm.mma.block_scale`, like `nvgpu.mma.sync` is for `nvvm.mma.sync`.
+
+    Like `nvgpu.mma.sync`, the matrix operands are the vectors owned by each
+    thread. `scaleA` and `scaleB` hold four scale factors each, one per byte.
+    `byteIdA`, `threadIdA`, `byteIdB` and `threadIdB` select which bytes and
+    which threads of a quad provide the scale factors.
+
+    Supported kinds:
+    - `mxf8f6f4`: `mmaShape = [16, 8, 32]`, A and B elements are f8E4M3FN,
+      f8E5M2, f6E3M2FN, f6E2M3FN or f4E2M1FN (A and B may differ), scales
+      `x1` with `ue8m0`.
+    - `mxf4`: `mmaShape = [16, 8, 64]`, f4E2M1FN, scales `x2` with `ue8m0`.
+    - `mxf4nvf4`: `mmaShape = [16, 8, 64]`, f4E2M1FN, scales `x2` with
+      `ue8m0`, or `x4` with `ue8m0` or `ue4m3`.
+
+    This operation is meant to follow the semantics described here:
+    https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#warp-level-block-scaling
+
+    Example:
+
+    ```mlir
+    %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%sa, %sb)
+           mmaShape = [16, 8, 64] kind = <mxf4nvf4> scaleVecSize = <x4>
+           blockScaleFormat = <ue4m3>
+         : (vector<4x8xf4E2M1FN>, vector<2x8xf4E2M1FN>, vector<2x2xf32>)
+           -> vector<2x2xf32>
+    ```
+  }];
+
+  let arguments = (ins FixedVectorOfRankAndType<[2], [AnyFloat]>:$matrixA,
+                       FixedVectorOfRankAndType<[2], [AnyFloat]>:$matrixB,
+                       FixedVectorOfRankAndType<[2], [F32]>:$matrixC,
+                       I32:$scaleA,
+                       I32:$scaleB,
+                       I64ArrayAttr:$mmaShape,
+                       MMABlockScaleKindAttr:$kind,
+                       ScaleVecSizeAttr:$scaleVecSize,
+                       BlockScaleFormatAttr:$blockScaleFormat,
+                       DefaultValuedAttr<I16Attr, "0">:$byteIdA,
+                       DefaultValuedAttr<I16Attr, "0">:$threadIdA,
+                       DefaultValuedAttr<I16Attr, "0">:$byteIdB,
+                       DefaultValuedAttr<I16Attr, "0">:$threadIdB);
+
+  let results = (outs VectorOfRankAndType<[2], [F32]>:$res);
+
+  let assemblyFormat = [{
+    `(` $matrixA `,` $matrixB `,` $matrixC `)`
+    `scales` `(` $scaleA `,` $scaleB `)`
+    `mmaShape` `=` $mmaShape `kind` `=` $kind
+    `scaleVecSize` `=` $scaleVecSize `blockScaleFormat` `=` $blockScaleFormat
+    (`byteIdA` `=` $byteIdA^)? (`threadIdA` `=` $threadIdA^)?
+    (`byteIdB` `=` $byteIdB^)? (`threadIdB` `=` $threadIdB^)? attr-dict
+    `:` `(` type($matrixA) `,` type($matrixB) `,` type($matrixC) `)` `->` type($res)
+  }];
+
+  let hasVerifier = 1;
+}
+
 // Promises IndexedMemCopyOpInterface.
 def NVGPU_DeviceAsyncCopyOp : NVGPU_Op<"device_async_copy", [
                                        AttrSizedOperandSegments]> {
@@ -762,6 +826,75 @@ def NVGPU_ExtfOp : NVGPU_Op<"extf", [Pure]> {
     $in prop-dict attr-dict `:` type($in) `to` type($out)
   }];
   let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
+// NVGPU Arithmetic Ops
+//===----------------------------------------------------------------------===//
+
+def NVGPU_FloatArithType : AnyTypeOf<[F16, BF16, F32, F64,
+    FixedVectorOfNonZeroRankOf<[F16, BF16, F32, F64]>]>;
+
+class NVGPU_FloatBinaryOp<string mnemonic, list<Trait> traits = []> :
+    NVGPU_Op<mnemonic, traits # [Pure, SameOperandsAndResultType]> {
+  let arguments = (ins NVGPU_FloatArithType:$lhs,
+                       NVGPU_FloatArithType:$rhs,
+                       DefaultValuedAttr<FPArithRoundingMode,
+                         "NVVM::FPRoundingMode::NONE">:$rnd,
+                       DefaultValuedAttr<SaturationModeSatOrNone,
+                         "NVVM::SaturationMode::NONE">:$sat,
+                       DefaultValuedAttr<BoolAttr, "false">:$ftz);
+  let results = (outs NVGPU_FloatArithType:$res);
+  let assemblyFormat = [{
+    $lhs `,` $rhs prop-dict attr-dict `:` type($res)
+  }];
+  let hasVerifier = 1;
+}
+
+def NVGPU_AddFOp : NVGPU_FloatBinaryOp<"addf", [Commutative]> {
+  let summary = "Floating-point addition of scalars or vectors";
+  let description = [{
+    The `nvgpu.addf` op performs an element-wise floating-point addition of
+    `lhs` and `rhs`, which are either scalars or vectors of any non-zero rank
+    of the same type.
+
+    The op lowers to `nvvm.addf`. Vectors are split into chunks that map to
+    the native PTX instructions: f16, bf16 and f32 vectors are processed two
+    elements at a time using the packed `add.f16x2`, `add.bf16x2` and
+    `add.f32x2` instructions, and f64 vectors one element at a time. An odd
+    trailing element is processed with the scalar instruction.
+
+    The `rnd`, `sat` and `ftz` attributes specify the rounding mode,
+    saturation mode and flush-to-zero behavior respectively, with the same
+    semantics and restrictions as `nvvm.addf`.
+
+    Example:
+    ```mlir
+    %r = nvgpu.addf %a, %b : f32
+    %r = nvgpu.addf %a, %b : vector<8xf16>
+    %r = nvgpu.addf %a, %b <{rnd = #nvvm.fp_rnd_mode<rz>, ftz = true}>
+        : vector<2x3xf32>
+    ```
+  }];
+}
+
+def NVGPU_SubFOp : NVGPU_FloatBinaryOp<"subf"> {
+  let summary = "Floating-point subtraction of scalars or vectors";
+  let description = [{
+    The `nvgpu.subf` op performs an element-wise floating-point subtraction of
+    `rhs` from `lhs`, which are either scalars or vectors of any non-zero rank
+    of the same type.
+
+    The op lowers to `nvvm.subf`, and vectors are split in the same way as for
+    `nvgpu.addf`. It supports the same types and attributes as `nvgpu.addf`.
+
+    Example:
+    ```mlir
+    %r = nvgpu.subf %a, %b : bf16
+    %r = nvgpu.subf %a, %b : vector<4xf32>
+    %r = nvgpu.subf %a, %b <{sat = #nvvm.sat_mode<sat>}> : vector<2x4xf16>
+    ```
+  }];
 }
 
 #endif // MLIR_DIALECT_NVGPU_IR_NVGPUOPS_TD

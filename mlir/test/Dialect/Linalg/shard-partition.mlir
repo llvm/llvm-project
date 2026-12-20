@@ -200,3 +200,34 @@ func.func @matmul_1d_grid_static_tensors_parallel_iterator_unsplit_last_axis(
   // CHECK: return %[[ALL_GATHER]] : tensor<4x8xi8>
   return %res_replicated : tensor<4x8xi8>
 }
+
+// -----
+
+shard.grid @grid(shape = 2x3)
+
+// Split the output columns across both grid axes, in the requested order.
+// CHECK-LABEL: func.func @matmul_split_columns(
+// CHECK-SAME: %[[LHS:[^ ]+]]: tensor<4x6xi8>, %[[RHS:[^ ]+]]: tensor<6x12xi8>, %[[INIT:[^ ]+]]: tensor<4x12xi8>
+// CHECK: %[[LOCAL_RHS:.*]] = shard.all_slice %[[RHS]] on @grid grid_axes = [1, 0] slice_axis = 1
+// CHECK-SAME: : tensor<6x12xi8> -> tensor<6x2xi8>
+// CHECK: %[[LOCAL_INIT:.*]] = shard.all_slice %[[INIT]] on @grid grid_axes = [1, 0] slice_axis = 1
+// CHECK-SAME: : tensor<4x12xi8> -> tensor<4x2xi8>
+// CHECK: %[[RESULT:.*]] = linalg.matmul
+// CHECK-SAME: ins(%[[LHS]], %[[LOCAL_RHS]] : tensor<4x6xi8>, tensor<6x2xi8>)
+// CHECK-SAME: outs(%[[LOCAL_INIT]] : tensor<4x2xi8>)
+// CHECK: return %[[RESULT]] : tensor<4x2xi8>
+func.func @matmul_split_columns(%lhs: tensor<4x6xi8>, %rhs: tensor<6x12xi8>,
+                                %init: tensor<4x12xi8>) -> tensor<4x12xi8> {
+  %replicated = shard.sharding @grid split_axes = [[]] : !shard.sharding
+  %columns = shard.sharding @grid split_axes = [[], [1, 0]] : !shard.sharding
+  %lhs_local = shard.shard %lhs to %replicated annotate_for_users : tensor<4x6xi8>
+  %rhs_global = shard.shard %rhs to %replicated : tensor<6x12xi8>
+  %rhs_local = shard.shard %rhs_global to %columns annotate_for_users : tensor<6x12xi8>
+  %init_global = shard.shard %init to %replicated : tensor<4x12xi8>
+  %init_local = shard.shard %init_global to %columns annotate_for_users : tensor<4x12xi8>
+  %result = linalg.matmul ins(%lhs_local, %rhs_local : tensor<4x6xi8>, tensor<6x12xi8>)
+      outs(%init_local : tensor<4x12xi8>) -> tensor<4x12xi8>
+  %sharded = shard.shard %result to %columns : tensor<4x12xi8>
+  %out = shard.shard %sharded to %columns annotate_for_users : tensor<4x12xi8>
+  return %out : tensor<4x12xi8>
+}

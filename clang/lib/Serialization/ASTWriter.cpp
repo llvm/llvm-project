@@ -2765,6 +2765,7 @@ void ASTWriter::WritePreprocessor(const Preprocessor &PP, bool IsModule) {
 
   // Emit the macro directives as a list and associate the offset with the
   // identifier they belong to.
+  IdentHasMacroDefInDeps.clear();
   for (const IdentifierInfo *Name : MacroIdentifiers) {
     MacroDirective *MD = PP.getLocalMacroDirectiveHistory(Name);
     uint64_t StartOffset = Stream.GetCurrentBitNo() - MacroOffsetsBase;
@@ -2772,6 +2773,7 @@ void ASTWriter::WritePreprocessor(const Preprocessor &PP, bool IsModule) {
 
     // Write out any exported module macros.
     bool EmittedModuleMacros = false;
+    bool HasImportedModuleMacros = false;
     // C+=20 Header Units are compiled module interfaces, but they preserve
     // macros that are live (i.e. have a defined value) at the end of the
     // compilation.  So when writing a header unit, we preserve only the final
@@ -2786,6 +2788,12 @@ void ASTWriter::WritePreprocessor(const Preprocessor &PP, bool IsModule) {
       if (!MD || shouldIgnoreMacro(MD, IsModule, PP) ||
           MD->getKind() == MacroDirective::MD_Undefine)
         continue;
+      // Record whether any imported module or header unit also defines a module
+      // macro for this name so ASTReader does not prune dependency lookups.
+      // Calling getLeafModuleMacros also ensures out-of-date identifiers load
+      // dependency properties before WriteIdentifierTable runs.
+      if (!PP.getLeafModuleMacros(Name).empty())
+        HasImportedModuleMacros = true;
       AddSourceLocation(MD->getLocation(), Record);
       Record.push_back(MD->getKind());
       if (auto *DefMD = dyn_cast<DefMacroDirective>(MD)) {
@@ -2814,12 +2822,27 @@ void ASTWriter::WritePreprocessor(const Preprocessor &PP, bool IsModule) {
         }
       }
 
-      // We write out exported module macros for PCH as well.
+      // We write out exported module macros for PCH as well. For module files,
+      // omit imported ModuleMacros (they remain in the dependency PCMs and are
+      // discovered via IdentHasMacroDefInDeps); PCH files keep re-emitting
+      // them to stay self-contained for PCH-only lookup.
       auto Leafs = PP.getLeafModuleMacros(Name);
-      SmallVector<ModuleMacro *, 8> Worklist(Leafs);
+      SmallVector<ModuleMacro *, 8> Worklist;
+      if (IsModule) {
+        for (ModuleMacro *Leaf : Leafs) {
+          if (Leaf->isFromAST())
+            HasImportedModuleMacros = true;
+          else
+            Worklist.push_back(Leaf);
+        }
+      } else {
+        Worklist.assign(Leafs.begin(), Leafs.end());
+      }
       llvm::DenseMap<ModuleMacro *, unsigned> Visits;
       while (!Worklist.empty()) {
         auto *Macro = Worklist.pop_back_val();
+        assert((!IsModule || !Macro->isFromAST()) &&
+               "unexpected imported ModuleMacro in worklist");
 
         // Emit a record indicating this submodule exports this macro.
         ModuleMacroRecord.push_back(getSubmoduleID(Macro->getOwningModule()));
@@ -2831,15 +2854,23 @@ void ASTWriter::WritePreprocessor(const Preprocessor &PP, bool IsModule) {
         ModuleMacroRecord.clear();
 
         // Enqueue overridden macros once we've visited all their ancestors.
-        for (auto *M : Macro->overrides())
+        for (auto *M : Macro->overrides()) {
+          if (IsModule && M->isFromAST()) {
+            HasImportedModuleMacros = true;
+            continue;
+          }
           if (++Visits[M] == M->getNumOverridingMacros())
             Worklist.push_back(M);
+        }
 
         EmittedModuleMacros = true;
       }
     }
     if (Record.empty() && !EmittedModuleMacros)
       continue;
+
+    if (HasImportedModuleMacros)
+      IdentHasMacroDefInDeps.insert(Name);
 
     IdentMacroDirectivesOffsetMap[Name] = StartOffset;
     Stream.EmitRecord(PP_MACRO_DIRECTIVE_HISTORY, Record);
@@ -4111,6 +4142,10 @@ public:
     bool HasMacroDefinition =
         (MacroOffset != 0) || (II->hasMacroDefinition() &&
                                II->hasFETokenInfoChangedSinceDeserialization());
+    bool HasMacroDefInDeps = Writer.hasMacroDefinitionInDeps(II);
+    assert((!HasMacroDefInDeps || MacroOffset != 0) &&
+           "HasMacroDefInDeps should only be set when emitting a macro block");
+    Bits = (Bits << 1) | unsigned(HasMacroDefInDeps);
     Bits = (Bits << 1) | unsigned(HasMacroDefinition);
     Bits = (Bits << 1) | unsigned(II->isExtensionToken());
     Bits = (Bits << 1) | unsigned(II->isPoisoned());
@@ -8504,7 +8539,11 @@ void OMPClauseWriter::VisitOMPThreadsClause(OMPThreadsClause *) {}
 
 void OMPClauseWriter::VisitOMPSIMDClause(OMPSIMDClause *) {}
 
-void OMPClauseWriter::VisitOMPNogroupClause(OMPNogroupClause *) {}
+void OMPClauseWriter::VisitOMPNogroupClause(OMPNogroupClause *C) {
+  VisitOMPClauseWithPreInit(C);
+  Record.AddStmt(C->getCondition());
+  Record.AddSourceLocation(C->getLParenLoc());
+}
 
 void OMPClauseWriter::VisitOMPInitClause(OMPInitClause *C) {
   // Sizes for CreateEmpty on the read side: varlist_size = 1 + NumPrefs, then

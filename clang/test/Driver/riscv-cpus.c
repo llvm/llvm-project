@@ -807,6 +807,46 @@
 // MCPU-XT_C908X1FDVT: "-target-cpu" "xt-c908x1fdvt"
 // MCPU-XT_C908X1FDVT-SAME: "-target-abi" "lp64d"
 
+// RUN: %clang --target=riscv64 -### -c %s 2>&1 -mcpu=xt-c9061t | FileCheck -check-prefix=MCPU-XT_C9061T %s
+// COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c9061t.c`
+// MCPU-XT_C9061T: "-target-cpu" "xt-c9061t"
+// MCPU-XT_C9061T-SAME: "-target-abi" "lp64"
+
+// RUN: %clang --target=riscv64 -### -c %s 2>&1 -mcpu=xt-c9061fdt | FileCheck -check-prefix=MCPU-XT_C9061FDT %s
+// COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c9061fdt.c`
+// MCPU-XT_C9061FDT: "-target-cpu" "xt-c9061fdt"
+// MCPU-XT_C9061FDT-SAME: "-target-abi" "lp64d"
+
+// RUN: %clang --target=riscv64 -### -c %s 2>&1 -mcpu=xt-c9071t | FileCheck -check-prefix=MCPU-XT_C9071T %s
+// COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c9071t.c`
+// MCPU-XT_C9071T: "-target-cpu" "xt-c9071t"
+// MCPU-XT_C9071T-SAME: "-target-abi" "lp64"
+
+// RUN: %clang --target=riscv64 -### -c %s 2>&1 -mcpu=xt-c9071fdt | FileCheck -check-prefix=MCPU-XT_C9071FDT %s
+// COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c9071fdt.c`
+// MCPU-XT_C9071FDT: "-target-cpu" "xt-c9071fdt"
+// MCPU-XT_C9071FDT-SAME: "-target-abi" "lp64d"
+
+// RUN: %clang --target=riscv64 -### -c %s 2>&1 -mcpu=xt-c9071fdvt | FileCheck -check-prefix=MCPU-XT_C9071FDVT %s
+// COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c9071fdvt.c`
+// MCPU-XT_C9071FDVT: "-target-cpu" "xt-c9071fdvt"
+// MCPU-XT_C9071FDVT-SAME: "-target-abi" "lp64d"
+
+// RUN: %clang --target=riscv32 -### -c %s 2>&1 -mcpu=xt-c9071t-rv32 | FileCheck -check-prefix=MCPU-XT_C9071T_RV32 %s
+// COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c9071t-rv32.c`
+// MCPU-XT_C9071T_RV32: "-target-cpu" "xt-c9071t-rv32"
+// MCPU-XT_C9071T_RV32-SAME: "-target-abi" "ilp32"
+
+// RUN: %clang --target=riscv32 -### -c %s 2>&1 -mcpu=xt-c9071fdt-rv32 | FileCheck -check-prefix=MCPU-XT_C9071FDT_RV32 %s
+// COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c9071fdt-rv32.c`
+// MCPU-XT_C9071FDT_RV32: "-target-cpu" "xt-c9071fdt-rv32"
+// MCPU-XT_C9071FDT_RV32-SAME: "-target-abi" "ilp32d"
+
+// RUN: %clang --target=riscv32 -### -c %s 2>&1 -mcpu=xt-c9071fdvt-rv32 | FileCheck -check-prefix=MCPU-XT_C9071FDVT_RV32 %s
+// COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c9071fdvt-rv32.c`
+// MCPU-XT_C9071FDVT_RV32: "-target-cpu" "xt-c9071fdvt-rv32"
+// MCPU-XT_C9071FDVT_RV32-SAME: "-target-abi" "ilp32d"
+
 // RUN: %clang --target=riscv64 -### -c %s 2>&1 -mcpu=xt-c9101fdt | FileCheck -check-prefix=MCPU-XT_C9101FDT %s
 // COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c9101fdt.c`
 // MCPU-XT_C9101FDT: "-target-cpu" "xt-c9101fdt"
