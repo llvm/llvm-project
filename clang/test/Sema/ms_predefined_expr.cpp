@@ -218,7 +218,15 @@ namespace GH221564 {
 namespace GH249211 {
 struct S {};
 ~S() { // expected-error {{destructor must be a non-static member function}}
-  static_assert(sizeof(__func__) == 1, "");
+  static_assert(sizeof(__func__) == sizeof("~S"), "");
+  static_assert(sizeof(__FUNCDNAME__) == 1, "");
+}
+
+// Only __FUNCDNAME__ is empty for an invalid function; the other predefined
+// names keep the plain name, so these don't add spurious diagnostics.
+void foo(Invalid) { // expected-error {{unknown type name 'Invalid'}}
+  static_assert(sizeof(__func__) == sizeof("foo"), "");
+  static_assert(sizeof(__FUNCTION__) == sizeof("foo"), "");
   static_assert(sizeof(__FUNCDNAME__) == 1, "");
 }
 } // namespace GH249211
