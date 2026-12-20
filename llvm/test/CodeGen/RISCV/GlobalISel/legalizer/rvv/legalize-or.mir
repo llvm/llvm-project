@@ -463,3 +463,66 @@ body:             |
     PseudoRET implicit $v8m8
 
 ...
+---
+name:            test_nxv1i1
+body:             |
+  bb.0.entry:
+    liveins: $v0, $v8
+
+    ; CHECK-LABEL: name: test_nxv1i1
+    ; CHECK: liveins: $v0, $v8
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(<vscale x 1 x i1>) = COPY $v0
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:_(<vscale x 1 x i1>) = COPY $v8
+    ; CHECK-NEXT: [[OR:%[0-9]+]]:_(<vscale x 1 x i1>) = G_OR [[COPY]], [[COPY1]]
+    ; CHECK-NEXT: $v0 = COPY [[OR]](<vscale x 1 x i1>)
+    ; CHECK-NEXT: PseudoRET implicit $v0
+    %0:_(<vscale x 1 x i1>) = COPY $v0
+    %1:_(<vscale x 1 x i1>) = COPY $v8
+    %2:_(<vscale x 1 x i1>) = G_OR %0, %1
+    $v0 = COPY %2(<vscale x 1 x i1>)
+    PseudoRET implicit $v0
+
+...
+---
+name:            test_nxv8i1
+body:             |
+  bb.0.entry:
+    liveins: $v0, $v8
+
+    ; CHECK-LABEL: name: test_nxv8i1
+    ; CHECK: liveins: $v0, $v8
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(<vscale x 8 x i1>) = COPY $v0
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:_(<vscale x 8 x i1>) = COPY $v8
+    ; CHECK-NEXT: [[OR:%[0-9]+]]:_(<vscale x 8 x i1>) = G_OR [[COPY]], [[COPY1]]
+    ; CHECK-NEXT: $v0 = COPY [[OR]](<vscale x 8 x i1>)
+    ; CHECK-NEXT: PseudoRET implicit $v0
+    %0:_(<vscale x 8 x i1>) = COPY $v0
+    %1:_(<vscale x 8 x i1>) = COPY $v8
+    %2:_(<vscale x 8 x i1>) = G_OR %0, %1
+    $v0 = COPY %2(<vscale x 8 x i1>)
+    PseudoRET implicit $v0
+
+...
+---
+name:            test_nxv64i1
+body:             |
+  bb.0.entry:
+    liveins: $v0, $v8
+
+    ; CHECK-LABEL: name: test_nxv64i1
+    ; CHECK: liveins: $v0, $v8
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(<vscale x 64 x i1>) = COPY $v0
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:_(<vscale x 64 x i1>) = COPY $v8
+    ; CHECK-NEXT: [[OR:%[0-9]+]]:_(<vscale x 64 x i1>) = G_OR [[COPY]], [[COPY1]]
+    ; CHECK-NEXT: $v0 = COPY [[OR]](<vscale x 64 x i1>)
+    ; CHECK-NEXT: PseudoRET implicit $v0
+    %0:_(<vscale x 64 x i1>) = COPY $v0
+    %1:_(<vscale x 64 x i1>) = COPY $v8
+    %2:_(<vscale x 64 x i1>) = G_OR %0, %1
+    $v0 = COPY %2(<vscale x 64 x i1>)
+    PseudoRET implicit $v0
+
+...
