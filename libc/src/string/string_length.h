@@ -86,7 +86,7 @@ namespace word {
 // be aligned to a word boundary, so it's the size we use for reading the
 // string a block at a time.
 
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE size_t string_length(const char *src) {
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS size_t string_length(const char *src) {
   using Word = unsigned int;
   const char *char_ptr = src;
   // Step 1: read 1 byte at a time to align to block size

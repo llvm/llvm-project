@@ -87,7 +87,7 @@ find_first_character_vector(const unsigned char *s, unsigned char c, size_t n) {
 }
 
 template <>
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE uint32_t
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS uint32_t
 compare_and_mask<__m128i, uint32_t>(const __m128i *block_ptr, char c) {
   __m128i b = _mm_load_si128(block_ptr);
   __m128i set = _mm_set1_epi8(c);
@@ -112,7 +112,7 @@ find_first_character(const unsigned char *s, unsigned char c, size_t n) {
 
 #if defined(__AVX2__)
 template <>
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE uint32_t
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS uint32_t
 compare_and_mask<__m256i, uint32_t>(const __m256i *block_ptr, char c) {
   __m256i b = _mm256_load_si256(block_ptr);
   __m256i set = _mm256_set1_epi8(c);
@@ -137,7 +137,7 @@ find_first_character(const unsigned char *s, unsigned char c, size_t n) {
 
 #if defined(__AVX512F__)
 template <>
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE __mmask64
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS __mmask64
 compare_and_mask<__m512i, __mmask64>(const __m512i *block_ptr, char c) {
   __m512i v = _mm512_load_si512(block_ptr);
   __m512i set = _mm512_set1_epi8(c);

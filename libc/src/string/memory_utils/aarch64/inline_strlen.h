@@ -53,7 +53,7 @@ string_length(const char *src) {
 #include <arm_sve.h>
 namespace LIBC_NAMESPACE_DECL {
 namespace internal::sve {
-[[maybe_unused]] LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE static size_t
+[[maybe_unused]] LIBC_INLINE_NO_SANITIZE_OOB_ACCESS static size_t
 string_length(const char *src) {
   const uint8_t *ptr = reinterpret_cast<const uint8_t *>(src);
   // Initialize the first-fault register to all true
