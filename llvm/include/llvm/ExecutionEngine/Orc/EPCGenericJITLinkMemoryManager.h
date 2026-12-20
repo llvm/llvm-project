@@ -27,8 +27,6 @@
 #include "llvm/ExecutionEngine/Orc/SimpleMemoryMap.h"
 #include "llvm/Support/Compiler.h"
 
-#include <cstdint>
-
 namespace llvm {
 namespace orc {
 
