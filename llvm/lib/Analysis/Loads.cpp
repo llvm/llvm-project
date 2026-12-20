@@ -1204,8 +1204,11 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   // outs() << "I1=" << I1 << "\n";
   // outs() << "I2=" << I2 << "\n";
 
-  int64_t ElementCount = I1 - I2 + 1;
+  int64_t ElementCount = std::max<int64_t>(0, I1 - I2 + 1);
   int64_t EndIdx = StartIdx.getSExtValue() + ElementCount;
+
+  // outs() << "ElementCount=" << ElementCount << "\n";
+  // outs() << "EndIdx=" << EndIdx << "\n";
 
   // For defined loads, we know that the base is aligned by the global's
   // alignment, and the load address `Base + Offset` should also be aligned by

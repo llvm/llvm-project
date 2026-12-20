@@ -775,6 +775,18 @@ define i1 @load_last_element_partially_out_of_bounds(i32 %idx) {
   ret i1 %cmp
 }
 
+; The load is larger than the global by more than the stride, so the load is
+; always UB.
+define i1 @load_larger_than_global(i32 %idx) {
+; CHECK-LABEL: @load_larger_than_global(
+; CHECK-NEXT:    ret i1 false
+;
+  %gep = getelementptr inbounds i8, ptr @g_i8_2, i32 %idx
+  %load = load i64, ptr %gep
+  %cmp = icmp eq i64 %load, 0
+  ret i1 %cmp
+}
+
 @CG_MESSY = constant [9 x i32] [i32 1, i32 7, i32 -1, i32 5, i32 4, i32 1, i32 1, i32 5, i32 4]
 
 define i1 @cmp_load_constant_array_messy(i32 %x){
