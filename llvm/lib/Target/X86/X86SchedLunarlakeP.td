@@ -328,30 +328,6 @@ def : WriteRes<WriteFCmpLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
   let ReleaseAtCycles = [4, 6];
   let Latency = 10;
 }
-def : WriteRes<WriteFCmp64, [LNLPVPort00_01]> {
-  let ReleaseAtCycles = [4];
-  let Latency = 4;
-}
-def : WriteRes<WriteFCmp64Ld, [LNLPVPort00_01, LNLPPort20_21_22]> {
-  let ReleaseAtCycles = [4, 6];
-  let Latency = 10;
-}
-def : WriteRes<WriteFCmp64X, [LNLPVPort00_01]> {
-  let ReleaseAtCycles = [4];
-  let Latency = 4;
-}
-def : WriteRes<WriteFCmp64XLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
-  let ReleaseAtCycles = [4, 6];
-  let Latency = 10;
-}
-def : WriteRes<WriteFCmp64Y, [LNLPVPort00_01]> {
-  let ReleaseAtCycles = [4];
-  let Latency = 4;
-}
-def : WriteRes<WriteFCmp64YLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
-  let ReleaseAtCycles = [4, 7];
-  let Latency = 11;
-}
 def : WriteRes<WriteFCmpX, [LNLPVPort00_01]> {
   let ReleaseAtCycles = [4];
   let Latency = 4;
@@ -501,30 +477,6 @@ def : WriteRes<WriteFMul, [LNLPVPort00_01]> {
 def : WriteRes<WriteFMulLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
   let ReleaseAtCycles = [3, 6];
   let Latency = 9;
-}
-def : WriteRes<WriteFMul64, [LNLPVPort00_01]> {
-  let ReleaseAtCycles = [3];
-  let Latency = 3;
-}
-def : WriteRes<WriteFMul64Ld, [LNLPVPort00_01, LNLPPort20_21_22]> {
-  let ReleaseAtCycles = [3, 6];
-  let Latency = 9;
-}
-def : WriteRes<WriteFMul64X, [LNLPVPort00_01]> {
-  let ReleaseAtCycles = [3];
-  let Latency = 3;
-}
-def : WriteRes<WriteFMul64XLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
-  let ReleaseAtCycles = [3, 6];
-  let Latency = 9;
-}
-def : WriteRes<WriteFMul64Y, [LNLPVPort00_01]> {
-  let ReleaseAtCycles = [3];
-  let Latency = 3;
-}
-def : WriteRes<WriteFMul64YLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
-  let ReleaseAtCycles = [3, 7];
-  let Latency = 10;
 }
 def : WriteRes<WriteFMulX, [LNLPVPort00_01]> {
   let ReleaseAtCycles = [3];
