@@ -1515,15 +1515,25 @@ static void AddParamAndFnBasicAttributes(
   for (unsigned I = 0, E = CB.arg_size(); I < E; ++I) {
     ValidObjParamAttrs.emplace_back(AttrBuilder{CB.getContext()});
     ValidExactParamAttrs.emplace_back(AttrBuilder{CB.getContext()});
+    // A byval operand and the callee's private copy are distinct objects.
+    // The original may be readonly or larger than the copy. Only propagate
+    // attributes of the formal parameter to users of the copy.
+    bool IsByVal = CB.isByValArgument(I);
+    auto HasAccessAttr = [&](Attribute::AttrKind Kind) {
+      return CB.paramHasAttr(I, Kind) &&
+             (!IsByVal || CalledFunction->hasParamAttribute(I, Kind));
+    };
+
     // Access attributes can be propagated to any param with the same underlying
     // object as the argument.
-    if (CB.paramHasAttr(I, Attribute::ReadNone))
+    if (HasAccessAttr(Attribute::ReadNone))
       ValidObjParamAttrs.back().addAttribute(Attribute::ReadNone);
-    if (CB.paramHasAttr(I, Attribute::ReadOnly))
+    if (HasAccessAttr(Attribute::ReadOnly))
       ValidObjParamAttrs.back().addAttribute(Attribute::ReadOnly);
 
     for (Attribute::AttrKind AK : ExactAttrsToPropagate) {
-      Attribute Attr = CB.getParamAttr(I, AK);
+      Attribute Attr = IsByVal ? CalledFunction->getParamAttribute(I, AK)
+                               : CB.getParamAttr(I, AK);
       if (Attr.isValid())
         ValidExactParamAttrs.back().addAttribute(Attr);
     }
