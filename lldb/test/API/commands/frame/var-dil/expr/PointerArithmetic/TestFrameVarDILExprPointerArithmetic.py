@@ -105,6 +105,31 @@ class TestFrameVarDILExprPointerArithmetic(TestBase):
             substrs=["arithmetic on pointers to void"],
         )
         self.expect(
+            "frame var -- 'fp + offset'",
+            error=True,
+            substrs=["arithmetic on a pointer to the function type 'int (int)'"],
+        )
+        self.expect(
+            "frame var -- 'offset + fp'",
+            error=True,
+            substrs=["arithmetic on a pointer to the function type 'int (int)'"],
+        )
+        self.expect(
+            "frame var -- 'fp - offset'",
+            error=True,
+            substrs=["arithmetic on a pointer to the function type 'int (int)'"],
+        )
+        self.expect(
+            "frame var -- 'fp - fp'",
+            error=True,
+            substrs=["arithmetic on pointers to the function type 'int (int)'"],
+        )
+        self.expect(
+            "frame var -- 'fp[1]'",
+            error=True,
+            substrs=["subscript of pointer to function type 'int (int)'"],
+        )
+        self.expect(
             "frame var -- 'pp_void0 - p_char'",
             error=True,
             substrs=[

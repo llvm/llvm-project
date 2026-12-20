@@ -458,6 +458,8 @@ Makes programs 10x faster by doing Special New Thing.
 * Added experimental MC support for the ACLIC v0.21 extensions: `Smidctrl`,
   `Ssidctrl`, `Smnip`, `Ssnip`, `Smijt`, `Ssijt`, `Smehv`, `Ssehv`, `Smcsps`,
   `Sscsps`, `Smip`, and `Ssip`.
+* Added experimental MC support for the Worlds extensions: `Smwid`,
+  `Smlwid`, `Smlwidlist`, `Smwiddeleg`, and `Sswid`.
 * Adds experimental assembler/CodeGen support for the `Zilx` (Indexed Integer
   Load) extension.
 * Bump Svukte extension to 1.0.
@@ -572,6 +574,11 @@ Makes programs 10x faster by doing Special New Thing.
 * Added `LLVMBuildPtrAdd()` and `LLVMBuildScaledPtrAdd()`, which can be used
   to create `ptradd` instructions. These are currently represented using
   `getelementptr i8` and `getelementptr [Scale x i8]`.
+
+* `LLVMBuildGEP2()`, `LLVMBuildInBoundsGEP2()`, `LLVMBuildGEPWithNoWrapFlags()`,
+  and `LLVMBuildStructGEP2()` will now convert the GEP into a ptradd-compatible
+  representation, using a sequence of `getelementptr i8` and
+  `getelementptr [N x i8]` instructions.
 
 * Added `LLVMIsDSOLocal()` and `LLVMSetDSOLocal()` to query and set the
   `dso_local` runtime preemption specifier on global values (global variables,

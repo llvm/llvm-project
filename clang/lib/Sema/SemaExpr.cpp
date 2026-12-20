@@ -19430,7 +19430,8 @@ void Sema::PopExpressionEvaluationContext() {
         Rec.ForRangeLifetimeExtendTemps);
   }
 
-  WarnOnPendingNoDerefs(Rec);
+  if (!Rec.PossibleDerefs.empty())
+    WarnOnPendingNoDerefs(Rec);
   HandleImmediateInvocations(*this, Rec);
 
   // Warn on any volatile-qualified simple-assignments that are not discarded-
@@ -19449,14 +19450,16 @@ void Sema::PopExpressionEvaluationContext() {
                              ExprCleanupObjects.end());
     Cleanup = Rec.ParentCleanup;
     CleanupVarDeclMarking();
-    std::swap(MaybeODRUseExprs, Rec.SavedMaybeODRUseExprs);
-  // Otherwise, merge the contexts together.
+    if (!MaybeODRUseExprs.empty() || !Rec.SavedMaybeODRUseExprs.empty())
+      std::swap(MaybeODRUseExprs, Rec.SavedMaybeODRUseExprs);
+    // Otherwise, merge the contexts together.
   } else {
     Cleanup.mergeFrom(Rec.ParentCleanup);
     MaybeODRUseExprs.insert_range(Rec.SavedMaybeODRUseExprs);
   }
 
-  DiagnoseMisalignedMembers();
+  if (!Rec.MisalignedMembers.empty())
+    DiagnoseMisalignedMembers();
 
   // Pop the current expression evaluation context off the stack.
   ExprEvalContexts.pop_back();
@@ -21296,6 +21299,9 @@ ExprResult Sema::ActOnArrayBound(ExprResult Bound) {
 }
 
 void Sema::CleanupVarDeclMarking() {
+  if (MaybeODRUseExprs.empty())
+    return;
+
   // Iterate through a local copy in case MarkVarDeclODRUsed makes a recursive
   // call.
   MaybeODRUseExprSet LocalMaybeODRUseExprs;

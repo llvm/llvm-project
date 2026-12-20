@@ -1196,13 +1196,19 @@ AArch64LegalizerInfo::AArch64LegalizerInfo(const AArch64Subtarget &ST)
     unsigned LitTyIdx = Op == G_MERGE_VALUES ? 1 : 0;
     getActionDefinitionsBuilder(Op)
         .widenScalarToNextPow2(LitTyIdx, 8)
-        // Above s64 lowered shifts narrow back to a merge and never terminate
         .lowerIf([=](const LegalityQuery &Q) {
           const LLT BigTy = Q.Types[BigTyIdx];
+          // Above s64 lowered shifts narrow back to a merge and never terminate
           return BigTy.isScalar() && !isPowerOf2_32(BigTy.getSizeInBits()) &&
                  BigTy.getSizeInBits() < 64;
         })
         .widenScalarToNextPow2(BigTyIdx, 32)
+        .lowerIf([=](const LegalityQuery &Q) {
+          const LLT BigTy = Q.Types[BigTyIdx];
+          const LLT LitTy = Q.Types[LitTyIdx];
+          return BigTy.isScalar() && LitTy.isScalar() &&
+                 LitTy.getSizeInBits() * 2 < BigTy.getSizeInBits();
+        })
         .clampScalar(LitTyIdx, s8, s64)
         .clampScalar(BigTyIdx, s16, s128)
         .legalIf([=](const LegalityQuery &Q) {
