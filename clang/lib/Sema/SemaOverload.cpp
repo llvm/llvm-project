@@ -9513,8 +9513,7 @@ class BuiltinOperatorOverloadBuilder {
     if (const CanQualType *It = llvm::find(Range, ArgCan); It != Range.end())
       return ArrayRef(*It);
 
-    // isPromotableIntegerType returns false in HLSL, where integral promotions
-    // are not unique.
+    // Otherwise, narrow to the unique integral promotion, if any.
     if (S.Context.isPromotableIntegerType(ArgCan) &&
         !ArgTy->isIncompleteType()) {
       CanQualType Prom =
