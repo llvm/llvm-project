@@ -7576,8 +7576,11 @@ mlir::LogicalResult CIRToLLVMSetBitfieldOpLowering::matchAndRewrite(
         rewriter, op.getLoc(), intType, adaptor.getAddr(),
         op.getAlignment().value_or(0), op.getIsVolatile());
 
-    srcVal =
-        createAnd(rewriter, srcVal, llvm::APInt::getLowBitsSet(srcWidth, size));
+    mlir::Type destTy = op->getResultTypes().front();
+    if (!hasBooleanRepresentation(destTy))
+      srcVal = createAnd(rewriter, srcVal,
+                         llvm::APInt::getLowBitsSet(srcWidth, size));
+
     resultVal = srcVal;
     srcVal = createShL(rewriter, srcVal, offset);
 
