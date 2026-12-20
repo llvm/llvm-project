@@ -969,6 +969,15 @@ struct UnrollLoadPattern : public OpRewritePattern<vector::LoadOp> {
     auto targetShape = getTargetShape(options, iface);
     if (!targetShape)
       return failure();
+    // A target shape with fewer dimensions than the vector applies to the
+    // vector's trailing dimensions. The scalable-dim check needs the full rank,
+    // so add leading unit dimensions.
+    SmallVector<int64_t> adjustedTargetShape(
+        vecType.getRank() - targetShape->size(), 1);
+    llvm::append_range(adjustedTargetShape, *targetShape);
+    if (failed(checkSupportedScalableUnrolling(loadOp, vecType,
+                                               adjustedTargetShape, rewriter)))
+      return failure();
 
     Location loc = loadOp.getLoc();
     ArrayRef<int64_t> originalShape = vecType.getShape();
@@ -980,8 +989,11 @@ struct UnrollLoadPattern : public OpRewritePattern<vector::LoadOp> {
     SmallVector<int64_t> loopOrder =
         loadOp.getUnrollOrder(options.reverseDefaultTraversalOrder);
 
-    auto targetVecType =
-        VectorType::get(*targetShape, vecType.getElementType());
+    // If the vector has a scalable dim, it must be trailing and kept whole,
+    // so the tiles keep it scalable.
+    auto targetVecType = VectorType::get(
+        *targetShape, vecType.getElementType(),
+        vecType.getScalableDims().take_back(targetShape->size()));
 
     for (SmallVector<int64_t> offsets :
          StaticTileOffsetRange(originalShape, *targetShape, loopOrder)) {
