@@ -468,7 +468,7 @@ defm : C4GM8WriteRes<WriteFMaskedStore64Y, [C4GM8FPSt, C4GM8AGU, C4GM8Store], C8
 defm : C4GM8WriteResFPPair<WriteFAdd, [C4GM8FPU13], 3>;
 defm : C4GM8WriteResFPPair<WriteFAddX, [C4GM8FPU13], 3>;
 defm : C4GM8WriteResFPPair<WriteFAddY, [C4GM8FPU13], 3>;
-defm : C4GM8WriteFMul64ZWriteResFPPair<WriteFAddZ, [C4GM8FPU13], 3, [2], 1>;
+defm : C4GM8WriteResFPPair<WriteFAddZ, [C4GM8FPU13], 3, [2], 1>;
 defm : C4GM8WriteResFPPair<WriteFHAdd, [C4GM8FPU13], 7, [8], 4, 3>;
 defm : C4GM8WriteResFPPair<WriteFHAddY, [C4GM8FPU13], 7, [8], 4, 3>;
 defm : X86WriteResPairUnsupported<WriteFHAddZ>;
