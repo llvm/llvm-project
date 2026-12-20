@@ -9,7 +9,7 @@
 #if defined(__powerpc__) && !defined(__powerpc64__)
 
 #include "NativeRegisterContextOpenBSD.h"
-#include "lldb/Register/PPC64/OpenBSD.h"
+#include "lldb/Register/PPC32/OpenBSD.h"
 #include <machine/reg.h>
 #include <sys/types.h>
 
@@ -20,7 +20,7 @@ std::unique_ptr<NativeRegisterContextOpenBSD>
 NativeRegisterContextOpenBSD::CreateHostNativeRegisterContextOpenBSD(
     const ArchSpec &target_arch, NativeThreadProtocol &native_thread) {
   RegisterLayout layout =
-      llvm::cantFail(registers::ppc64::openbsd::CreateLayout(false));
+      llvm::cantFail(registers::ppc32::openbsd::CreateLayout());
   return std::make_unique<NativeRegisterContextOpenBSD>(
       native_thread, target_arch, std::move(layout), sizeof(struct reg),
       sizeof(struct fpreg));

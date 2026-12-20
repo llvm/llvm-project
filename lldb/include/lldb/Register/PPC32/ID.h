@@ -155,6 +155,8 @@ constexpr RegisterID F(unsigned i) {
   assert(i < 32);
   return RegisterID{fpr_f0 + i};
 }
+// Some saved formats additionally expose the machine state register.
+constexpr RegisterID MSR{k_num_registers};
 constexpr RegisterID FPSCR{fpr_fpscr};
 constexpr RegisterID VR(unsigned i) {
   assert(i < 32);

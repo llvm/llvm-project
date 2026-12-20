@@ -20,7 +20,7 @@ std::unique_ptr<NativeRegisterContextOpenBSD>
 NativeRegisterContextOpenBSD::CreateHostNativeRegisterContextOpenBSD(
     const ArchSpec &target_arch, NativeThreadProtocol &native_thread) {
   RegisterLayout layout =
-      llvm::cantFail(registers::ppc64::openbsd::CreateLayout(true));
+      llvm::cantFail(registers::ppc64::openbsd::CreateLayout());
   return std::make_unique<NativeRegisterContextOpenBSD>(
       native_thread, target_arch, std::move(layout), sizeof(struct reg),
       sizeof(struct fpreg));

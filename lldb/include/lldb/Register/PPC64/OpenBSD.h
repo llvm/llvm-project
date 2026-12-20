@@ -12,6 +12,9 @@
 
 namespace lldb_private::registers::ppc64::openbsd {
 namespace buffer = registers::ppc::buffer;
-llvm::Expected<RegisterLayout> CreateLayout(bool is_64);
-}
+constexpr uint32_t GPRSize = 38 * 8;
+constexpr uint32_t FPRSize = 64 * 16 + 3 * 8;
+llvm::Expected<RegisterLayout> CreateLayout();
+} // namespace lldb_private::registers::ppc64::openbsd
+
 #endif

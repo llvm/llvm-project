@@ -33,6 +33,7 @@
 #include "ThreadElfCore.h"
 #include "lldb/Register/ARM32/OpenBSD.h"
 #include "lldb/Register/PPC32/FreeBSD.h"
+#include "lldb/Register/PPC32/OpenBSD.h"
 #include "lldb/Register/PPC64/FreeBSD.h"
 #include "lldb/Register/PPC64/Linux.h"
 #include "lldb/Register/PPC64/OpenBSD.h"
@@ -192,9 +193,11 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
           return nullptr;
         break;
       case llvm::Triple::ppc:
+        if (!set_layout(registers::ppc32::openbsd::CreateLayout()))
+          return nullptr;
+        break;
       case llvm::Triple::ppc64:
-        if (!set_layout(registers::ppc64::openbsd::CreateLayout(
-                arch.GetMachine() == llvm::Triple::ppc64)))
+        if (!set_layout(registers::ppc64::openbsd::CreateLayout()))
           return nullptr;
         break;
       case llvm::Triple::aarch64:

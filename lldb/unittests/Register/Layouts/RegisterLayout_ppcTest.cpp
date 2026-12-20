@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "lldb/Register/PPC32/ID.h"
+#include "lldb/Register/PPC32/OpenBSD.h"
 #include "lldb/Register/PPC32/FreeBSD.h"
 #include "lldb/Register/PPC32/Schema.h"
 #include "lldb/Register/PPC64/FreeBSD.h"
@@ -170,15 +171,65 @@ TEST(RegisterLayout_ppcTest, FreeBSDVariantsShareSaveFormats) {
   }
 }
 
-TEST(RegisterLayout_ppcTest, OpenBSDSavedFields) {
-  for (bool is_64 : {false, true}) {
-    auto layout = registers::ppc64::openbsd::CreateLayout(is_64);
-    ASSERT_THAT_EXPECTED(layout, Succeeded());
-    auto *pc = layout->GetSchema()->Find("pc");
-    ASSERT_NE(pc, nullptr);
-    EXPECT_EQ(pc->byte_size, is_64 ? 8u : 4u);
-    EXPECT_NE(layout->Find(pc->id), nullptr);
+TEST(RegisterLayout_ppcTest, OpenBSDPPC32UsesELFNumbersAndSavedWidths) {
+  namespace cpu = registers::ppc32::id;
+  namespace format = registers::ppc32::openbsd;
+  auto layout = llvm::cantFail(format::CreateLayout());
+  auto schema = layout.GetSchema();
+  EXPECT_EQ(schema->GetGroups().size(), 2u);
+  EXPECT_EQ(schema->GetUserRegisters().size(), 71u);
+  EXPECT_EQ(schema->FindByNumber(lldb::eRegisterKindLLDB, 33)->id, cpu::MSR);
+  EXPECT_EQ(schema->FindByNumber(lldb::eRegisterKindLLDB, 37)->id, cpu::PC);
+  EXPECT_EQ(schema->FindByNumber(lldb::eRegisterKindLLDB, 38)->id, cpu::F(0));
+  EXPECT_EQ(
+      schema->FindByNumber(lldb::eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC)
+          ->id,
+      cpu::PC);
+  EXPECT_EQ(
+      schema->FindByNumber(lldb::eRegisterKindGeneric, LLDB_REGNUM_GENERIC_RA)
+          ->id,
+      cpu::LR);
+  for (auto kind : {lldb::eRegisterKindDWARF, lldb::eRegisterKindEHFrame}) {
+    EXPECT_EQ(schema->FindByNumber(kind, 65)->id, cpu::LR);
+    EXPECT_EQ(schema->Find(cpu::PC)->numbers[kind], LLDB_INVALID_REGNUM);
+    EXPECT_EQ(schema->Find(cpu::FPSCR)->numbers[kind], LLDB_INVALID_REGNUM);
   }
+  std::array<uint8_t, 412> gp{};
+  gp[384] = 0x81;
+  gp[399] = 0x42;
+  std::array<uint8_t, 260> fp{};
+  fp[0] = 0x3f;
+  fp[1] = 0xf0;
+  fp[256] = 0x80;
+  fp[259] = 0x42;
+  auto read = [&](RegisterID reg) {
+    return llvm::cantFail(layout.Read(reg, {{format::buffer::GPR, gp},
+                                            {format::buffer::FPR, fp}}))
+        .GetAsUInt64();
+  };
+  EXPECT_EQ(read(cpu::PC), 0x81000000u);
+  EXPECT_EQ(read(cpu::LR), 0x42u);
+  EXPECT_EQ(read(cpu::FPSCR), 0x80000042u);
+  EXPECT_EQ(llvm::cantFail(layout.Read(cpu::F(0), {{format::buffer::FPR, fp}}))
+                .GetAsDouble(),
+            1.0);
+  EXPECT_EQ(layout.Find(cpu::F(0))->GetMappings().front().buffer,
+            format::buffer::FPR);
+  EXPECT_EQ(schema->Find(cpu::F(0))->byte_size, 8u);
+}
+
+TEST(RegisterLayout_ppcTest, OpenBSDPPC64SharesVSXSlots) {
+  namespace cpu = registers::ppc64::id;
+  auto layout = llvm::cantFail(registers::ppc64::openbsd::CreateLayout());
+  auto offset = [&](RegisterID id) {
+    return layout.Find(id)->GetMappings().front().byte_offset;
+  };
+  EXPECT_EQ(layout.GetSchema()->Find(cpu::PC)->byte_size, 8u);
+  EXPECT_EQ(offset(cpu::PC), 36u * 8);
+  EXPECT_EQ(offset(cpu::F(31)), offset(cpu::VS(31)));
+  EXPECT_EQ(offset(cpu::VR(0)), offset(cpu::VS(32)));
+  EXPECT_EQ(offset(cpu::VSCR), 64u * 16 + 12);
+  EXPECT_EQ(offset(cpu::VRSAVE), 64u * 16 + 20);
 }
 
 TEST(RegisterLayout_ppcTest, FreeBSDNativePPC32ExposesOnlySavedGroups) {
