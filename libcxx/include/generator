@@ -426,13 +426,14 @@ private:
     static_assert(is_pointer_v<__rebind_pointer>);
 
     __rebind __rebind_al = static_cast<__rebind>(__al);
+
     if constexpr (__gen_stateless_allocator<__rebind>) {
       const size_t __block_count = __gen_aligned_block::__count(__size + sizeof(__dealloc_fn));
       void* const __ptr          = __rebind_al.allocate(static_cast<__rebind_size_type>(__block_count));
 
       // Stores the deallocation function in the allocated block
       const __dealloc_fn __dealloc_func = __dealloc<__rebind>;
-      __builtin_memcpy(static_cast<char*>(__ptr) + __size, std::addressof(__dealloc_func), sizeof(__dealloc_fn));
+      __builtin_memcpy(static_cast<char*>(__ptr) + __size, &__dealloc_func, sizeof(__dealloc_fn));
       return __ptr;
     } else {
       // Allocates enough blocks for the coroutine frame, the size of the stateful allocator, the alignment of the
@@ -443,11 +444,11 @@ private:
 
       // Stores the deallocation function in the allocated block
       const __dealloc_fn __dealloc_func = __dealloc<__rebind>;
-      __builtin_memcpy(static_cast<char*>(__ptr) + __size, std::addressof(__dealloc_func), sizeof(__dealloc_fn));
+      __builtin_memcpy(static_cast<char*>(__ptr) + __size, &__dealloc_func, sizeof(__dealloc_fn));
 
       // Stores the stateful allocator in the allocated block
       __rebind* const __rebind_al_ptr = reinterpret_cast<__rebind*>(
-          (reinterpret_cast<uintptr_t>(__ptr) + sizeof(__dealloc_fn) + __size + alignof(__rebind) - 1) &
+          (reinterpret_cast<uintptr_t>(__ptr) + __size + sizeof(__dealloc_fn) + alignof(__rebind) - 1) &
           ~(alignof(__rebind) - 1));
       std::construct_at(__rebind_al_ptr, std::move(__rebind_al));
       return __ptr;
@@ -479,7 +480,8 @@ private:
 public:
   _LIBCPP_HIDE_FROM_ABI void* operator new(size_t __size) {
     void* const __ptr = ::operator new(__size + sizeof(__dealloc_fn));
-    __dealloc_fn __dealloc =
+
+    const __dealloc_fn __dealloc_func =
         [](void* const __dealloc_ptr, [[maybe_unused]] const size_t __dealloc_size) static noexcept -> void {
 #    if defined(__cpp_sized_deallocation) && __cpp_sized_deallocation >= 201309L
       ::operator delete(__dealloc_ptr, __dealloc_size + sizeof(__dealloc_fn));
@@ -488,7 +490,7 @@ public:
 #    endif
     };
 
-    __builtin_memcpy(static_cast<char*>(__ptr) + __size, std::addressof(__dealloc), sizeof(__dealloc_fn));
+    __builtin_memcpy(static_cast<char*>(__ptr) + __size, &__dealloc_func, sizeof(__dealloc_fn));
     return __ptr;
   }
 
@@ -504,9 +506,9 @@ public:
   }
 
   _LIBCPP_HIDE_FROM_ABI static void operator delete(void* const __ptr, size_t __size) noexcept {
-    __dealloc_fn __dealloc;
-    __builtin_memcpy(std::addressof(__dealloc), static_cast<const char*>(__ptr) + __size, sizeof(__dealloc_fn));
-    __dealloc(__ptr, __size);
+    __dealloc_fn __dealloc_func;
+    __builtin_memcpy(&__dealloc_func, static_cast<const char*>(__ptr) + __size, sizeof(__dealloc_fn));
+    __dealloc_func(__ptr, __size);
   }
 };
 
