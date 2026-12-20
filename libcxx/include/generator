@@ -28,7 +28,46 @@ namespace std {
 #if __cplusplus < 201103L && defined(_LIBCPP_USE_FROZEN_CXX03_HEADERS)
 #  include <__cxx03/__config>
 #else
+#  include <__assert>
+#  include <__concepts/common_reference_with.h>
+#  include <__concepts/constructible.h>
+#  include <__concepts/convertible_to.h>
+#  include <__concepts/same_as.h>
 #  include <__config>
+#  include <__coroutine/coroutine_handle.h>
+#  include <__coroutine/coroutine_traits.h>
+#  include <__coroutine/noop_coroutine_handle.h>
+#  include <__coroutine/trivial_awaitables.h>
+#  include <__cstddef/ptrdiff_t.h>
+#  include <__cstddef/size_t.h>
+#  include <__exception/exception_ptr.h>
+#  include <__exception/operations.h>
+#  include <__iterator/default_sentinel.h>
+#  include <__iterator/iterator_traits.h>
+#  include <__memory/addressof.h>
+#  include <__memory/allocator_arg_t.h>
+#  include <__memory/allocator_traits.h>
+#  include <__memory/construct_at.h>
+#  include <__memory_resource/polymorphic_allocator.h>
+#  include <__new/global_new_delete.h>
+#  include <__ranges/access.h>
+#  include <__ranges/concepts.h>
+#  include <__ranges/elements_of.h>
+#  include <__ranges/view_interface.h>
+#  include <__type_traits/add_pointer.h>
+#  include <__type_traits/conditional.h>
+#  include <__type_traits/is_nothrow_constructible.h>
+#  include <__type_traits/is_object.h>
+#  include <__type_traits/is_pointer.h>
+#  include <__type_traits/is_reference.h>
+#  include <__type_traits/is_void.h>
+#  include <__type_traits/remove_cvref.h>
+#  include <__type_traits/remove_reference.h>
+#  include <__utility/exchange.h>
+#  include <__utility/move.h>
+#  include <__utility/swap.h>
+#  include <cstdint>
+#  include <version>
 
 #  if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
 #    pragma GCC system_header
@@ -38,46 +77,6 @@ _LIBCPP_PUSH_MACROS
 #  include <__undef_macros>
 
 #  if _LIBCPP_STD_VER >= 23
-
-#    include <__algorithm/max.h>
-#    include <__assert>
-#    include <__concepts/common_reference_with.h>
-#    include <__concepts/constructible.h>
-#    include <__concepts/convertible_to.h>
-#    include <__concepts/same_as.h>
-#    include <__coroutine/coroutine_handle.h>
-#    include <__coroutine/coroutine_traits.h>
-#    include <__coroutine/noop_coroutine_handle.h>
-#    include <__coroutine/trivial_awaitables.h>
-#    include <__cstddef/ptrdiff_t.h>
-#    include <__cstddef/size_t.h>
-#    include <__exception/exception_ptr.h>
-#    include <__iterator/default_sentinel.h>
-#    include <__iterator/iterator_traits.h>
-#    include <__memory/addressof.h>
-#    include <__memory/allocator_arg_t.h>
-#    include <__memory/allocator_traits.h>
-#    include <__memory/construct_at.h>
-#    include <__memory_resource/polymorphic_allocator.h>
-#    include <__ranges/access.h>
-#    include <__ranges/concepts.h>
-#    include <__ranges/elements_of.h>
-#    include <__ranges/view_interface.h>
-#    include <__type_traits/add_pointer.h>
-#    include <__type_traits/common_reference.h>
-#    include <__type_traits/conditional.h>
-#    include <__type_traits/is_nothrow_constructible.h>
-#    include <__type_traits/is_object.h>
-#    include <__type_traits/is_pointer.h>
-#    include <__type_traits/is_reference.h>
-#    include <__type_traits/is_void.h>
-#    include <__type_traits/remove_cvref.h>
-#    include <__type_traits/remove_reference.h>
-#    include <__utility/exchange.h>
-#    include <__utility/move.h>
-#    include <__utility/swap.h>
-#    include <cstdint>
-#    include <new>
 
 _LIBCPP_BEGIN_NAMESPACE_STD
 
