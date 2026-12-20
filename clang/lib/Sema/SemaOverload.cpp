@@ -9491,28 +9491,77 @@ class BuiltinOperatorOverloadBuilder {
     S.AddBuiltinCandidate(LandR, Args, CandidateSet);
   }
 
-  /// Add binary built-in candidates for every (L, R) pair in
+  /// Return the promoted arithmetic types in ArithmeticTypes[First, Last) to
+  /// consider for \p Arg, narrowed to a single type when \p Arg has an exact
+  /// match or a unique integral promotion. Every other type in the slice then
+  /// has strictly worse conversion rank, so pairs using it cannot win overload
+  /// resolution or tie a candidate that beats the kept pair (only ambiguity
+  /// notes omit the dominated built-in candidates).
+  ArrayRef<CanQualType> getPromotedCandidateTypes(Expr *Arg, unsigned First,
+                                                  unsigned Last) {
+    assert(First >= FirstPromotedArithmeticType && First <= Last &&
+           Last <= LastPromotedArithmeticType &&
+           "expected a slice of promoted arithmetic types");
+    ArrayRef<CanQualType> Range =
+        ArrayRef(ArithmeticTypes).slice(First, Last - First);
+    QualType ArgTy = Arg->getType();
+    if (ArgTy->isRecordType() || isa<InitListExpr>(Arg) ||
+        Arg->refersToBitField() || Arg->getSourceBitField())
+      return Range;
+
+    CanQualType ArgCan = S.Context.getCanonicalType(ArgTy).getUnqualifiedType();
+    if (const CanQualType *It = llvm::find(Range, ArgCan); It != Range.end())
+      return ArrayRef(*It);
+
+    // isPromotableIntegerType returns false in HLSL, where integral promotions
+    // are not unique.
+    if (S.Context.isPromotableIntegerType(ArgCan) &&
+        !ArgTy->isIncompleteType()) {
+      CanQualType Prom =
+          S.Context.getCanonicalType(S.Context.getPromotedIntegerType(ArgCan))
+              .getUnqualifiedType();
+      const CanQualType *It = llvm::find(Range, Prom);
+      // Confirm IsIntegralPromotion agrees (e.g. char32_t on 16-bit int targets
+      // or _BitInt-backed enums).
+      if (It != Range.end() && S.IsIntegralPromotion(Arg, ArgCan, *It))
+        return ArrayRef(*It);
+    }
+    return Range;
+  }
+
+  /// Add binary built-in candidates for non-dominated (L, R) pairs in
   /// ArithmeticTypes[First, Last).
   void addBinaryArithmeticOverloads(unsigned First, unsigned Last) {
-    ArrayRef<CanQualType> Types =
-        ArrayRef(ArithmeticTypes).slice(First, Last - First);
-    for (QualType Left : Types)
-      for (QualType Right : Types)
+    assert(Args.size() == 2 && "expected binary operator arguments");
+    ArrayRef<CanQualType> LeftTypes =
+        getPromotedCandidateTypes(Args[0], First, Last);
+    ArrayRef<CanQualType> RightTypes =
+        getPromotedCandidateTypes(Args[1], First, Last);
+    for (QualType Left : LeftTypes)
+      for (QualType Right : RightTypes)
         AddCandidate(Left, Right);
   }
 
-  /// Add assignment built-in candidates for every (VQ L&, R) pair with L in
-  /// ArithmeticTypes[LeftFirst, LeftLast) and R in
+  /// Add assignment built-in candidates for (VQ L&, R) pairs with L in
+  /// ArithmeticTypes[LeftFirst, LeftLast) and non-dominated R in
   /// ArithmeticTypes[RightFirst, RightLast).
   void addAssignmentArithmeticOverloadsImpl(unsigned LeftFirst,
                                             unsigned LeftLast,
                                             unsigned RightFirst,
                                             unsigned RightLast,
                                             bool IsEqualOp) {
+    assert(Args.size() == 2 && "expected binary operator arguments");
+    // A non-const lvalue reference to an arithmetic type cannot bind to an
+    // enumeration, or to a record when '=' suppresses user-defined conversions
+    // ([over.match.oper]p4).
+    QualType Arg0Ty = Args[0]->getType();
+    if (Arg0Ty->isEnumeralType() || (IsEqualOp && Arg0Ty->isRecordType()))
+      return;
+
     ArrayRef<CanQualType> LeftTypes =
         ArrayRef(ArithmeticTypes).slice(LeftFirst, LeftLast - LeftFirst);
     ArrayRef<CanQualType> RightTypes =
-        ArrayRef(ArithmeticTypes).slice(RightFirst, RightLast - RightFirst);
+        getPromotedCandidateTypes(Args[1], RightFirst, RightLast);
     for (QualType Left : LeftTypes) {
       QualType LeftBaseTy =
           AdjustAddressSpaceForBuiltinOperandType(S, Left, Args[0]);
