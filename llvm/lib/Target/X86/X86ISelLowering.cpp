@@ -7395,6 +7395,27 @@ static SDValue peekThroughCompletePermute(SDValue Op, const SelectionDAG &DAG) {
   return SDValue();
 }
 
+static SDValue removeUnnecessaryPermutes(const SDLoc &DL, SDValue Op,
+                                         SelectionDAG &DAG) {
+  Op = peekThroughBitcasts(Op);
+
+  if (SDValue NewSrc = peekThroughCompletePermute(Op, DAG))
+    return NewSrc;
+
+  if (Op.getOpcode() == X86ISD::PACKSS) {
+    SDValue NewLHS = removeUnnecessaryPermutes(DL, Op.getOperand(0), DAG);
+    SDValue NewRHS = removeUnnecessaryPermutes(DL, Op.getOperand(1), DAG);
+    if (NewLHS || NewRHS) {
+      MVT SrcVT = Op.getOperand(0).getSimpleValueType();
+      NewLHS = NewLHS ? DAG.getBitcast(SrcVT, NewLHS) : Op.getOperand(0);
+      NewRHS = NewRHS ? DAG.getBitcast(SrcVT, NewRHS) : Op.getOperand(1);
+      return DAG.getNode(Op.getOpcode(), DL, Op.getValueType(), NewLHS, NewRHS);
+    }
+  }
+
+  return SDValue();
+}
+
 // Attempt to create a scalar/subvector broadcast from the base MemSDNode.
 static SDValue getBROADCAST_LOAD(unsigned Opcode, const SDLoc &DL, EVT VT,
                                  EVT MemVT, MemSDNode *Mem, unsigned Offset,
@@ -19203,10 +19224,12 @@ static SDValue LowerEXTRACT_VECTOR_ELT_SSE4(SDValue Op, SelectionDAG &DAG) {
 
   if (VT.getSizeInBits() == 8) {
     // If IdxVal is 0, it's cheaper to do a move instead of a pextrb, unless
-    // we're going to zero extend the register or fold the store.
+    // we're going to zero extend the register or fold the store. Ensure we
+    // freeze the source in case any of the other 24bits are UNDEF/POISON.
     if (IdxVal == 0 && !X86::mayFoldIntoZeroExtend(Op) &&
         !X86::mayFoldIntoStore(Op)) {
-      SDValue Res = DAG.getBitcast(MVT::v4i32, Vec);
+      SDValue Res = DAG.getFreeze(Vec, APInt::getLowBitsSet(16, 4));
+      Res = DAG.getBitcast(MVT::v4i32, Res);
       Res = DAG.getExtractVectorElt(dl, MVT::i32, Res, 0);
       return DAG.getNode(ISD::TRUNCATE, dl, MVT::i8, Res);
     }
@@ -19312,6 +19335,10 @@ static APInt getExtractedDemandedElts(SDNode *N) {
       DemandedElts |= APIntOps::ScaleBitMask(DemandedSrcElts, NumElts);
       break;
     }
+    case ISD::FREEZE: {
+      DemandedElts |= getExtractedDemandedElts(User);
+      break;
+    }
     default:
       DemandedElts.setAllBits();
       return DemandedElts;
@@ -19391,11 +19418,13 @@ X86TargetLowering::LowerEXTRACT_VECTOR_ELT(SDValue Op,
   if (VT == MVT::i16) {
     // If IdxVal is 0, it's cheaper to do a move instead of a pextrw, unless
     // we're going to zero extend the register or fold the store (SSE41 only).
+    // Ensure we freeze the source in case any other bits are UNDEF/POISON.
     if (IdxVal == 0 && !X86::mayFoldIntoZeroExtend(Op) &&
         !(Subtarget.hasSSE41() && X86::mayFoldIntoStore(Op))) {
       if (Subtarget.hasFP16())
         return Op;
-      SDValue Res = DAG.getBitcast(MVT::v4i32, Vec);
+      SDValue Res = DAG.getFreeze(Vec, APInt::getLowBitsSet(8, 2));
+      Res = DAG.getBitcast(MVT::v4i32, Res);
       Res = DAG.getExtractVectorElt(dl, MVT::i32, Res, 0);
       return DAG.getNode(ISD::TRUNCATE, dl, MVT::i16, Res);
     }
@@ -19410,7 +19439,9 @@ X86TargetLowering::LowerEXTRACT_VECTOR_ELT(SDValue Op,
       return Res;
 
   // Only extract a single element from a v16i8 source - determine the common
-  // DWORD/WORD that all extractions share, and extract the sub-byte.
+  // DWORD/WORD that all extractions share, and extract the sub-byte. Ensure we
+  // freeze the source in case any of the other bytes of the DWORD/WORD are
+  // UNDEF/POISON.
   // TODO: Add QWORD MOVQ extraction?
   if (VT == MVT::i8) {
     APInt DemandedElts = getExtractedDemandedElts(Vec.getNode());
@@ -19418,8 +19449,9 @@ X86TargetLowering::LowerEXTRACT_VECTOR_ELT(SDValue Op,
 
     // Extract either the lowest i32 or any i16, and extract the sub-byte.
     int DWordIdx = IdxVal / 4;
-    if (DWordIdx == 0 && DemandedElts == (DemandedElts & 15)) {
-      SDValue Res = DAG.getBitcast(MVT::v4i32, Vec);
+    if (DWordIdx == 0 && DemandedElts == (DemandedElts & 15u)) {
+      SDValue Res = DAG.getFreeze(Vec, APInt(16, 15u));
+      Res = DAG.getBitcast(MVT::v4i32, Res);
       Res = DAG.getExtractVectorElt(dl, MVT::i32, Res, DWordIdx);
       int ShiftVal = (IdxVal % 4) * 8;
       if (ShiftVal != 0)
@@ -19429,8 +19461,9 @@ X86TargetLowering::LowerEXTRACT_VECTOR_ELT(SDValue Op,
     }
 
     int WordIdx = IdxVal / 2;
-    if (DemandedElts == (DemandedElts & (3 << (WordIdx * 2)))) {
-      SDValue Res = DAG.getBitcast(MVT::v8i16, Vec);
+    if (DemandedElts == (DemandedElts & (3u << (WordIdx * 2)))) {
+      SDValue Res = DAG.getFreeze(Vec, APInt(16, 3u << (WordIdx * 2)));
+      Res = DAG.getBitcast(MVT::v8i16, Res);
       Res = DAG.getExtractVectorElt(dl, MVT::i16, Res, WordIdx);
       int ShiftVal = (IdxVal % 2) * 8;
       if (ShiftVal != 0)
@@ -47185,6 +47218,7 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
   case X86ISD::SETCC:
   case X86ISD::SETCC_CARRY:
     return true;
+  case X86ISD::ANDNP:
   case X86ISD::PCMPEQ:
   case X86ISD::PCMPGT:
   case X86ISD::PMULDQ:
@@ -47252,6 +47286,7 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
   case X86ISD::PSHUFHW:
   case X86ISD::PSHUFLW:
   case X86ISD::SHUFP:
+  case X86ISD::SHUF128:
   case X86ISD::UNPCKL:
   case X86ISD::UNPCKH:
   case X86ISD::PALIGNR:
@@ -47429,6 +47464,7 @@ bool X86TargetLowering::canCreateUndefOrPoisonForTargetNode(
   case X86ISD::PSHUFHW:
   case X86ISD::PSHUFLW:
   case X86ISD::SHUFP:
+  case X86ISD::SHUF128:
   case X86ISD::UNPCKL:
   case X86ISD::UNPCKH:
   case X86ISD::PALIGNR:
@@ -52990,6 +53026,11 @@ static SDValue combineVectorHADDSUB(SDNode *N, SelectionDAG &DAG,
           X86ISD::HSUB == N->getOpcode() || X86ISD::FHSUB == N->getOpcode()) &&
          "Unexpected horizontal add/sub opcode");
 
+  // HOP(UNDEF,UNDEF) -> UNDEF.
+  if (SDValue Undef = DAG.foldAllUndefOrPoison(
+          N->getValueType(0), {N->getOperand(0), N->getOperand(1)}))
+    return Undef;
+
   if (!shouldUseHorizontalOp(true, DAG, Subtarget)) {
     MVT VT = N->getSimpleValueType(0);
     SDValue LHS = N->getOperand(0);
@@ -58373,8 +58414,8 @@ static SDValue combineCTPOP(SDNode *N, SelectionDAG &DAG,
     SDValue Src = N0.getOperand(0);
     // CTPOP(MOVMSK(SHUFFLE(X))) -> CTPOP(MOVMSK(X))
     // iff every element is referenced.
-    if (SDValue NewSrc = peekThroughCompletePermute(Src, DAG)) {
-      SDLoc DL(N);
+    SDLoc DL(N);
+    if (SDValue NewSrc = removeUnnecessaryPermutes(DL, Src, DAG)) {
       NewSrc = DAG.getBitcast(Src.getValueType(), NewSrc);
       NewSrc = DAG.getNode(X86ISD::MOVMSK, DL, MVT::i32, NewSrc);
       return DAG.getNode(ISD::CTPOP, DL, MVT::i32, NewSrc);

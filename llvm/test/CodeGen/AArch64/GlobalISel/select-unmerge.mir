@@ -513,8 +513,8 @@ body:             |
     ; CHECK-NEXT: $h2 = COPY [[DUPi16_1]]
     ; CHECK-NEXT: $h3 = COPY [[DUPi16_2]]
     ; CHECK-NEXT: RET_ReallyLR implicit $h0, implicit $h1, implicit $h2, implicit $h3
-    %0:fpr(i64) = COPY $d0
-    %1:fpr(i16), %2:fpr(i16), %3:fpr(i16), %4:fpr(i16) = G_UNMERGE_VALUES %0(i64)
+    %0:fpr(<4 x i16>) = COPY $d0
+    %1:fpr(i16), %2:fpr(i16), %3:fpr(i16), %4:fpr(i16) = G_UNMERGE_VALUES %0(<4 x i16>)
     $h0 = COPY %1(i16)
     $h1 = COPY %2(i16)
     $h2 = COPY %3(i16)
@@ -548,8 +548,8 @@ body:             |
     ; CHECK-NEXT: $b2 = COPY [[DUPi8_1]]
     ; CHECK-NEXT: $b3 = COPY [[DUPi8_2]]
     ; CHECK-NEXT: RET_ReallyLR implicit $b0, implicit $b1, implicit $b2, implicit $b3
-    %0:fpr(i32) = COPY $s0
-    %1:fpr(i8), %2:fpr(i8), %3:fpr(i8), %4:fpr(i8) = G_UNMERGE_VALUES %0(i32)
+    %0:fpr(<4 x i8>) = COPY $s0
+    %1:fpr(i8), %2:fpr(i8), %3:fpr(i8), %4:fpr(i8) = G_UNMERGE_VALUES %0(<4 x i8>)
     $b0 = COPY %1(i8)
     $b1 = COPY %2(i8)
     $b2 = COPY %3(i8)

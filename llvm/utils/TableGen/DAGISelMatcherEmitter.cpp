@@ -1172,7 +1172,7 @@ unsigned MatcherTableEmitter::EmitMatcher(const Matcher *N,
     auto NumCoveredBytes = 0;
     if (InstrumentCoverage) {
       if (const MorphNodeToMatcher *SNT = dyn_cast<MorphNodeToMatcher>(N)) {
-        NumCoveredBytes = 3;
+        NumCoveredBytes = 5; // OPC_Coverage and its 4-byte coverage index
         OS << "OPC_Coverage, ";
         std::string src =
             GetPatFromTreePatternNode(SNT->getPattern().getSrcPattern());
@@ -1337,7 +1337,7 @@ unsigned MatcherTableEmitter::EmitMatcher(const Matcher *N,
     const CompleteMatchMatcher *CM = cast<CompleteMatchMatcher>(N);
     auto NumCoveredBytes = 0;
     if (InstrumentCoverage) {
-      NumCoveredBytes = 3;
+      NumCoveredBytes = 5; // OPC_Coverage and its 4-byte coverage index
       OS << "OPC_Coverage, ";
       std::string src =
           GetPatFromTreePatternNode(CM->getPattern().getSrcPattern());

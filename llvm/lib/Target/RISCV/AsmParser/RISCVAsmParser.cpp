@@ -4189,8 +4189,7 @@ bool RISCVAsmParser::validateInstruction(MCInst &Inst,
     assert(VMIdx >= 0 && "No vm operand?");
 
     if (DestReg == RISCV::V0) {
-      if (MCID.operands()[Inst.getNumOperands() - 1].OperandType !=
-          RISCVOp::OPERAND_VMASK)
+      if (MCID.operands()[VMIdx].OperandType != RISCVOp::OPERAND_VMASK)
         return Error(Loc, "the destination vector register group cannot be V0");
 
       // Regardless masked or unmasked version, the number of operands is the

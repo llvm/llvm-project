@@ -311,7 +311,7 @@ createTargetCodeGenInfo(CodeGenModule &CGM) {
   case llvm::Triple::ve:
     return createVETargetCodeGenInfo(CGM);
   case llvm::Triple::csky: {
-    bool IsSoftFloat = !Target.hasFeature("hard-float-abi");
+    bool IsSoftFloat = CodeGenOpts.FloatABI != "hard";
     bool hasFP64 =
         Target.hasFeature("fpuv2_df") || Target.hasFeature("fpuv3_df");
     return createCSKYTargetCodeGenInfo(CGM, IsSoftFloat ? 0

@@ -68,6 +68,7 @@
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/StringSwitch.h"
@@ -7225,11 +7226,10 @@ void Fortran::lower::materializeUserReduction(
   // enclosing the use that materializes it.
   mlir::SaveStateStack<OpenMPContextFrame> context{converter.getStateStack(),
                                                    OpenMPContextFrame::Reset{}};
-  for (const auto *decl : userDetails->GetDeclList()) {
+  for (const auto *decl : userDetails->GetSortedDirectives(semaCtx)) {
     const auto *reductionDecl =
         std::get_if<parser::OmpDeclareReductionDirective>(&decl->u);
-    if (!reductionDecl)
-      continue;
+    assert(reductionDecl && "Expecting declare reduction directive");
     // The combiner-in-clause form (OpenMP 6.0 `declare reduction(id:type)
     // combiner(...)`) is not lowered even in the same-file path; skip it so an
     // imported one does not abort. A referenced one still gets the clause TODO.
