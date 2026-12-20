@@ -346,6 +346,34 @@ define float @fold_fadd_cannot_be_neg0_canonicalize_nsz_src_x_0(float %a, float 
   ret float %add
 }
 
+define float @fold_fadd_cannot_be_neg0_fadd_nsz_src_x_0(float %a, i32 %i) {
+; CHECK-LABEL: @fold_fadd_cannot_be_neg0_fadd_nsz_src_x_0(
+; CHECK-NEXT:    [[NZ:%.*]] = or i32 [[I:%.*]], 1
+; CHECK-NEXT:    [[B:%.*]] = uitofp i32 [[NZ]] to float
+; CHECK-NEXT:    [[X:%.*]] = fadd nsz float [[A:%.*]], [[B]]
+; CHECK-NEXT:    [[R:%.*]] = fadd float [[X]], 0.000000e+00
+; CHECK-NEXT:    ret float [[R]]
+;
+  %nz = or i32 %i, 1
+  %b = uitofp i32 %nz to float
+  %x = fadd nsz float %a, %b
+  %r = fadd float %x, 0.0
+  ret float %r
+}
+
+define float @fold_fadd_cannot_be_neg0_fadd_nsz_maybe_zero_src_x_0(float %a, i32 %i) {
+; CHECK-LABEL: @fold_fadd_cannot_be_neg0_fadd_nsz_maybe_zero_src_x_0(
+; CHECK-NEXT:    [[B:%.*]] = uitofp i32 [[I:%.*]] to float
+; CHECK-NEXT:    [[X:%.*]] = fadd nsz float [[A:%.*]], [[B]]
+; CHECK-NEXT:    [[R:%.*]] = fadd float [[X]], 0.000000e+00
+; CHECK-NEXT:    ret float [[R]]
+;
+  %b = uitofp i32 %i to float
+  %x = fadd nsz float %a, %b
+  %r = fadd float %x, 0.0
+  ret float %r
+}
+
 ; fdiv nsz nnan 0, X ==> 0
 ; 0 / X -> 0
 
