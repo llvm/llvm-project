@@ -9,7 +9,10 @@ define <2 x float> @subreg_live_across_loop(ptr %p, i32 %n, i32 %y, i32 %new_lo)
 ; CHECK:       @ %bb.0: @ %entry
 ; CHECK-NEXT:    .save {r7, lr}
 ; CHECK-NEXT:    push {r7, lr}
+; CHECK-NEXT:    lsr.w r12, r1, #2
 ; CHECK-NEXT:    vmov.i32 q1, #0x0
+; CHECK-NEXT:    vmov.32 q0[0], r12
+; CHECK-NEXT:    vmov.32 q0[1], r2
 ; CHECK-NEXT:    dlstp.32 lr, r1
 ; CHECK-NEXT:  .LBB0_1: @ %loop
 ; CHECK-NEXT:    @ =>This Inner Loop Header: Depth=1

@@ -319,6 +319,29 @@ private:
   /// Reg that reaches MI, relative to the begining of MI's basic block.
   /// Note that Reg may represent a stack slot.
   MachineInstr *getReachingLocalMIDef(MachineInstr *MI, Register Reg) const;
+
+  /// The instruction id of the closest reaching def instruction of Unit that
+  /// reaches MI, relative to the beginning of MI's basic block.
+  int getReachingDef(MachineInstr *MI, MCRegUnit Unit) const;
+
+  /// Whether the reaching def of Unit for MI is also live out of its parent
+  /// block.
+  bool isReachingDefLiveOut(MachineInstr *MI, MCRegUnit Unit) const;
+
+  /// The local MI that produces the live-out value for Unit, or nullptr for a
+  /// non-live-out or non-local def.
+  MachineInstr *getLocalLiveOutMIDef(MachineBasicBlock *MBB,
+                                     MCRegUnit Unit) const;
+
+  /// Collect the uses, in the same block as MI, of Unit that MI defines.
+  /// This does not consider live-outs.
+  void getReachingLocalUses(MachineInstr *MI, MCRegUnit Unit,
+                            InstSet &Uses) const;
+
+  /// Collect the instructions in MBB that use the live-in value of Unit.
+  /// True if the value is still live on exit.
+  bool getLiveInUses(MachineBasicBlock *MBB, MCRegUnit Unit,
+                     InstSet &Uses) const;
 };
 
 class ReachingDefAnalysis : public AnalysisInfoMixin<ReachingDefAnalysis> {
