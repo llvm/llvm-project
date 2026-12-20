@@ -45,7 +45,8 @@ let test_contained_types () =
   let ar = struct_type context [| i32_type; i8_type |] in
   insist (i32_type = (Array.get (subtypes ar)) 0);
   insist (i8_type = (Array.get (subtypes ar)) 1);
-  insist ([| i32_type; i8_type |] = struct_element_types ar)
+  insist ([| i32_type; i8_type |] = struct_element_types ar);
+  insist ([||] = param_types (function_type void_type [||]))
 
 (*===-- Pointer types  ----------------------------------------------------===*)
 
