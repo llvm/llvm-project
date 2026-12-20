@@ -675,6 +675,9 @@ int __kmp_test_ticket_lock(kmp_ticket_lock_t *lck, kmp_int32 gtid) {
   kmp_uint32 my_ticket = std::atomic_load_explicit(&lck->lk.next_ticket,
                                                    std::memory_order_relaxed);
 
+  // Acquire the previous owner's protected writes from the release on
+  // now_serving in unlock. The acquire CAS on next_ticket below does not
+  // synchronize with that release on a different atomic.
   if (std::atomic_load_explicit(&lck->lk.now_serving,
                                 std::memory_order_acquire) == my_ticket) {
     kmp_uint32 next_ticket = my_ticket + 1;
