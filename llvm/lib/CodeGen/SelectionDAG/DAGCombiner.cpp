@@ -19136,10 +19136,12 @@ SDValue DAGCombiner::visitFREEZE(SDNode *N) {
     // Don't replace every single UNDEF everywhere with frozen UNDEF, though.
     if (MaybePoisonOperand.isUndef())
       continue;
-    SDValue F = DAG.getFreeze(MaybePoisonOperand);
+    SDValue FrozenMaybePoisonOperand = DAG.getFreeze(MaybePoisonOperand);
     // Skip the freeze itself to avoid creating a cycle in the DAG.
-    if (F != MaybePoisonOperand)
-      DAG.ReplaceAllOtherUsesOfValueWith(MaybePoisonOperand, F, F.getNode());
+    if (FrozenMaybePoisonOperand != MaybePoisonOperand)
+      DAG.ReplaceAllOtherUsesOfValueWith(MaybePoisonOperand,
+                                         FrozenMaybePoisonOperand,
+                                         FrozenMaybePoisonOperand.getNode());
 
     if (Freeze.getValue().getNode() != N)
       break;
