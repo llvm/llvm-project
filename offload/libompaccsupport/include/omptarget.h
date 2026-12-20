@@ -166,9 +166,13 @@ public:
   /// region with only 'use_device_addr') do not pay for creating, querying,
   /// and destroying a queue. Returns nullptr if the queue cannot be created.
   ol_queue_handle_t getQueue() {
-    // This does not have to be thread-safe, as the AsyncInfoTy instance
-    // is owned by the current thread and the state if not shared between
-    // threads.
+    // No synchronization is needed here. An AsyncInfoTy is never accessed by
+    // more than one thread at a time. For 'target nowait' tasks, the instance
+    // is stored in the task and may be accessed by different threads over the
+    // task's lifetime (the task is re-enqueued and later queried through
+    // __tgt_target_nowait_query by whichever thread dequeues it), but the
+    // task is only executed by one thread at a time and libomp's task queues
+    // order these accesses.
     if (!Queue)
       createQueue();
     return Queue;
