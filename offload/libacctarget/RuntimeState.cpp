@@ -93,6 +93,7 @@ void registerLib(__tgt_bin_desc *Desc) {
 
 void unregisterLib(__tgt_bin_desc *Desc) {
   std::scoped_lock<std::mutex> Lock(getInitMutex());
+  assert(PM && "Unbalanced register and unregister libs!");
   PM->unregisterLib(Desc);
   deinitLocked();
 }
