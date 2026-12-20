@@ -1637,6 +1637,14 @@ ChoiceAlternativeDecl *Sema::BuildSafeCxxChoiceAlternative(
                                      diag::err_safecxx_choice_payload_abstract,
                                      Alt->getDeclName())))
     Alt->setInvalidDecl();
+  else if (!T->isReferenceType()) {
+    // A payload of a class whose definition is invalid has no layout; its
+    // error is already reported.
+    NamedDecl *Def = nullptr;
+    Context.getBaseElementType(T)->isIncompleteType(&Def);
+    if (Def && Def->isInvalidDecl())
+      Alt->setInvalidDecl();
+  }
   return Alt;
 }
 
@@ -3588,8 +3596,9 @@ Sema::SafeCxxRelocation Sema::getSafeCxxRelocation(QualType T,
   T = Context.getBaseElementType(T);
   const auto *RD = T->getAsCXXRecordDecl();
   // An 'unsafe'-qualified object is relocated as bytes on its author's word.
+  // An invalid class, which may contain itself, already has its error.
   if (!RD || !RD->hasDefinition() || T->isDependentType() ||
-      isUnsafeQualified(T))
+      isUnsafeQualified(T) || RD->getDefinition()->isInvalidDecl())
     return SafeCxxRelocation::Trivial;
   RD = RD->getDefinition();
   if (isSafeCxxLegacyClassForRelocation(RD)) {
@@ -3643,8 +3652,9 @@ Sema::SafeCxxRelocation Sema::getSafeCxxRelocation(QualType T,
 bool Sema::hasSafeCxxUserRelocation(QualType T) {
   T = Context.getBaseElementType(T);
   const auto *RD = T->getAsCXXRecordDecl();
+  // An invalid class, which may contain itself, already has its error.
   if (!RD || !RD->hasDefinition() || T->isDependentType() ||
-      isUnsafeQualified(T))
+      isUnsafeQualified(T) || RD->getDefinition()->isInvalidDecl())
     return false;
   RD = RD->getDefinition();
   DeclarationName Name =
@@ -5225,7 +5235,10 @@ void Sema::CheckSafeCxxInterfaceMembers(CXXRecordDecl *RD) {
         !isa<CXXConstructorDecl, CXXDestructorDecl, CXXConversionDecl>(FD))
       continue;
     Diag(D->getLocation(), diag::err_safecxx_interface_member);
-    D->setInvalidDecl();
+    // A nested class is complete by now, and a complete definition can't be
+    // marked invalid; the error above is enough.
+    if (!isa<TagDecl>(D))
+      D->setInvalidDecl();
   }
 }
 

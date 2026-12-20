@@ -1912,8 +1912,11 @@ bool Parser::TryAnnotateSafeCxxArrayType(bool NoTypeYet) {
     GreaterThanIsOperatorScope G(GreaterThanIsOperator, true);
     Size = ParseConstantExpression();
   }
-  Brackets.consumeClose();
-  SourceLocation EndLoc = Brackets.getCloseLocation();
+  // The annotation ends at the last token consumed, which is not a ']' when
+  // the ']' is missing.
+  SourceLocation EndLoc = Brackets.consumeClose()
+                              ? PrevTokLocation
+                              : Brackets.getCloseLocation();
 
   TypeResult Array = true;
   if (IsSlice && Element.isUsable())
@@ -1963,8 +1966,10 @@ bool Parser::TryAnnotateSafeCxxTupleType(bool NoTypeYet) {
     if (!TryConsumeToken(tok::comma))
       break;
   }
-  Parens.consumeClose();
-  SourceLocation EndLoc = Parens.getCloseLocation();
+  // The annotation ends at the last token consumed, which is not a ')' when
+  // the ')' is missing.
+  SourceLocation EndLoc = Parens.consumeClose() ? PrevTokLocation
+                                                : Parens.getCloseLocation();
 
   TypeResult Tuple = true;
   if (!Invalid)

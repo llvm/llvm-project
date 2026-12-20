@@ -1693,8 +1693,10 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
 
     ParseCXXSimpleTypeSpecifier(DS);
 
-    // Safe C++: simple-type-specifier '~' ('is_send' | 'is_sync')
-    if (isSafeCxxTypeTraitSuffix(Tok, NextToken())) {
+    // Safe C++: simple-type-specifier '~' ('is_send' | 'is_sync'). The
+    // token after the type may be the end of the file, past which nothing
+    // can be looked ahead at, so '~' is tested first.
+    if (Tok.is(tok::tilde) && isSafeCxxTypeTraitSuffix(Tok, NextToken())) {
       Declarator DeclaratorInfo(DS, ParsedAttributesView::none(),
                                 DeclaratorContext::TypeName);
       TypeResult Ty = Actions.ActOnTypeName(DeclaratorInfo);
@@ -4177,7 +4179,15 @@ ExprResult Parser::ParseSafeCxxMatchExpression() {
     ExprResult Body;
     if (Tok.isOneOf(tok::kw_return, tok::kw_break, tok::kw_continue)) {
       // An arm that leaves the match: the statement, with its ';', is the
-      // only statement of a statement expression.
+      // only statement of a statement expression, which needs an enclosing
+      // function (a match in a namespace-scope or member initializer has
+      // none).
+      if (!getCurScope()->getFnParent() && !getCurScope()->getBlockParent()) {
+        Diag(Tok, diag::err_safecxx_match_jump_outside_function)
+            << tok::getKeywordSpelling(Tok.getKind());
+        SkipArm();
+        continue;
+      }
       SourceLocation JumpLoc = Tok.getLocation();
       Actions.ActOnStartStmtExpr();
       StmtResult Compound;

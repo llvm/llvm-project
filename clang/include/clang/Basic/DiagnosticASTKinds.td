@@ -519,7 +519,7 @@ def warn_odr_tag_type_inconsistent
               "translation units}1">,
       InGroup<ODR>;
 def note_odr_tag_kind_here: Note<
-  "%0 is a %select{struct|interface|union|class|enum}1 here">;
+  "%0 is a %select{struct|interface|union|class|enum|choice}1 here">;
 def note_odr_field : Note<"field %0 has type %1 here">;
 def note_odr_field_bit_width : Note<"bit-field %0 has bit-width %1 here">;
 def note_odr_field_not_bit_field : Note<"field %0 is not a bit-field">;

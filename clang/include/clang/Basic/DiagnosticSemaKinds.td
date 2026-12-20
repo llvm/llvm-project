@@ -1955,10 +1955,10 @@ def warn_cxx98_compat_friend_is_member : Warning<
   "with C++98">, InGroup<CXX98Compat>, DefaultIgnore;
 def ext_unelaborated_friend_type : ExtWarn<
   "unelaborated friend declaration is a C++11 extension; specify "
-  "'%select{struct|interface|union|class|enum}0' to befriend %1">,
+  "'%select{struct|interface|union|class|enum|choice}0' to befriend %1">,
   InGroup<CXX11>;
 def warn_cxx98_compat_unelaborated_friend_type : Warning<
-  "befriending %1 without '%select{struct|interface|union|class|enum}0' "
+  "befriending %1 without '%select{struct|interface|union|class|enum|choice}0' "
   "keyword is incompatible with C++98">, InGroup<CXX98Compat>, DefaultIgnore;
 def err_qualified_friend_no_match : Error<
   "friend declaration of %0 does not match any declaration in %1">;
@@ -2379,7 +2379,7 @@ def note_nontrivial_objc_ownership : Note<
 
 /// Selector for a TagTypeKind value.
 def select_tag_type_kind : TextSubstitution<
-  "%select{struct|interface|union|class|enum}0">;
+  "%select{struct|interface|union|class|enum|choice}0">;
 
 def err_static_data_member_not_allowed_in_anon_struct : Error<
   "static data member %0 not allowed in anonymous "
@@ -2454,7 +2454,7 @@ def err_constructor_redeclared : Error<"constructor cannot be redeclared">;
 def err_constructor_byvalue_arg : Error<
   "copy constructor must pass its first argument by reference">;
 def warn_no_constructor_for_refconst : Warning<
-  "%select{struct|interface|union|class|enum}0 %1 does not declare any "
+  "%select{struct|interface|union|class|enum|choice}0 %1 does not declare any "
   "constructor to initialize its non-modifiable members">,
   InGroup<Uninitialized>;
 def note_refconst_member_not_initialized : Note<
@@ -7031,7 +7031,7 @@ def err_tag_reference_non_tag : Error<
   "%select{non-struct type|non-class type|non-union type|non-enum "
   "type|typedef|type alias|template|alias template|template "
   "template argument}1 %0 cannot be referenced with the '"
-  "%select{struct|interface|union|class|enum}2' specifier">;
+  "%select{struct|interface|union|class|enum|choice}2' specifier">;
 def err_tag_reference_conflict : Error<
   "implicit declaration introduced by elaborated type conflicts with a "
   "%select{non-struct type|non-class type|non-union type|non-enum "
@@ -7039,7 +7039,7 @@ def err_tag_reference_conflict : Error<
   "template argument}0 of the same name">;
 def err_dependent_tag_decl : Error<
   "%select{declaration|definition}0 of "
-  "%select{struct|interface|union|class|enum}1 in a dependent scope">;
+  "%select{struct|interface|union|class|enum|choice}1 in a dependent scope">;
 def err_tag_definition_of_typedef : Error<
   "definition of type %0 conflicts with %select{typedef|type alias}1 of the same name">;
 def err_conflicting_types : Error<"conflicting types for %0">;
@@ -7512,7 +7512,7 @@ def ext_c99_flexible_array_member : Extension<
   "flexible array members are a C99 feature">, InGroup<C99>;
 def err_flexible_array_virtual_base : Error<
   "flexible array member %0 not allowed in "
-  "%select{struct|interface|union|class|enum}1 which has a virtual base class">;
+  "%select{struct|interface|union|class|enum|choice}1 which has a virtual base class">;
 def err_flexible_array_has_nontrivial_dtor : Error<
   "flexible array member %0 of type %1 with non-trivial destruction">;
 def ext_flexible_array_in_struct : Extension<
@@ -7525,21 +7525,21 @@ def err_flexible_array_init : Error<
   "initialization of flexible array member is not allowed">;
 def ext_flexible_array_empty_aggregate_ms : Extension<
   "flexible array member %0 in otherwise empty "
-  "%select{struct|interface|union|class|enum}1 is a Microsoft extension">,
+  "%select{struct|interface|union|class|enum|choice}1 is a Microsoft extension">,
   InGroup<MicrosoftFlexibleArray>;
 def ext_flexible_array_union_ms : Extension<
   "flexible array member %0 in a union is a Microsoft extension">,
   InGroup<MicrosoftFlexibleArray>;
 def ext_flexible_array_empty_aggregate_gnu : Extension<
   "flexible array member %0 in otherwise empty "
-  "%select{struct|interface|union|class|enum}1 is a GNU extension">,
+  "%select{struct|interface|union|class|enum|choice}1 is a GNU extension">,
   InGroup<GNUEmptyStruct>;
 def ext_flexible_array_union_gnu : Extension<
   "flexible array member %0 in a union is a GNU extension">, InGroup<GNUFlexibleArrayUnionMember>;
 
 def err_flexible_array_not_at_end : Error<
   "flexible array member %0 with type %1 is not at the end of"
-  " %select{struct|interface|union|class|enum}2">;
+  " %select{struct|interface|union|class|enum|choice}2">;
 def err_objc_variable_sized_type_not_at_end : Error<
   "field %0 with variable sized type %1 is not at the end of class">;
 def note_next_field_declaration : Note<
@@ -9458,7 +9458,7 @@ def err_invalid_declarator_in_function : Error<
 def err_invalid_declarator_in_block : Error<
   "definition or redeclaration of %0 not allowed inside a block">;
 def err_not_tag_in_scope : Error<
-  "no %select{struct|interface|union|class|enum}0 named %1 in %2">;
+  "no %select{struct|interface|union|class|enum|choice}0 named %1 in %2">;
 def ext_template_after_declarative_nns : ExtWarn<
     "'template' cannot be used after a declarative nested name specifier">,
     InGroup<DiagGroup<"template-in-declaration-name">>;
@@ -13451,7 +13451,7 @@ def err_module_private_local : Error<
   "%select{local variable|parameter|typedef}0 %1 cannot be declared "
   "__module_private__">;
 def err_module_private_local_class : Error<
-  "local %select{struct|interface|union|class|enum}0 cannot be declared "
+  "local %select{struct|interface|union|class|enum|choice}0 cannot be declared "
   "__module_private__">;
 def err_module_unimported_use : Error<
   "%select{declaration|definition|default argument|"
