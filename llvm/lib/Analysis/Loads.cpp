@@ -1191,7 +1191,6 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
 }
 
 Constant *ConstGlobalLoad::getElementAt(uint64_t Idx) const {
-  assert(Idx < ElementCount);
   APInt Offset = Expr.Offset + (Expr.Scale * Idx);
   if (!isAligned(OffsetAlign, Offset.getZExtValue()))
     return PoisonValue::get(EltTy);
