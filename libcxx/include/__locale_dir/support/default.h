@@ -13,43 +13,43 @@
 //       (by providing global non-reserved names) and the new API. As we move individual platforms
 //       towards the new way of defining the locale base API, this should disappear since each platform
 //       will define those directly.
-#    if defined(__MVS__)
-#      include <__locale_dir/locale_base_api/ibm.h>
-#    endif
+#if defined(__MVS__)
+#  include <__locale_dir/locale_base_api/ibm.h>
+#endif
 
-#    include <__locale_dir/locale_base_api/bsd_locale_fallbacks.h>
+#include <__locale_dir/locale_base_api/bsd_locale_fallbacks.h>
 
-#    include <__cstddef/size_t.h>
-#    include <__utility/forward.h>
-#    include <ctype.h>
-#    if defined(_LIBCPP_BUILDING_LIBRARY)
-#      include <langinfo.h>
-#    endif
-#    include <string.h>
-#    include <time.h>
-#    if _LIBCPP_HAS_WIDE_CHARACTERS
-#      include <wctype.h>
-#    endif
+#include <__cstddef/size_t.h>
+#include <__utility/forward.h>
+#include <ctype.h>
+#if defined(_LIBCPP_BUILDING_LIBRARY)
+#  include <langinfo.h>
+#endif
+#include <string.h>
+#include <time.h>
+#if _LIBCPP_HAS_WIDE_CHARACTERS
+#  include <wctype.h>
+#endif
 _LIBCPP_BEGIN_NAMESPACE_STD
 namespace __locale {
 //
 // Locale management
 //
-#    define _LIBCPP_COLLATE_MASK LC_COLLATE_MASK
-#    define _LIBCPP_CTYPE_MASK LC_CTYPE_MASK
-#    define _LIBCPP_MONETARY_MASK LC_MONETARY_MASK
-#    define _LIBCPP_NUMERIC_MASK LC_NUMERIC_MASK
-#    define _LIBCPP_TIME_MASK LC_TIME_MASK
-#    define _LIBCPP_MESSAGES_MASK LC_MESSAGES_MASK
-#    define _LIBCPP_ALL_MASK LC_ALL_MASK
-#    define _LIBCPP_LC_ALL LC_ALL
+#define _LIBCPP_COLLATE_MASK LC_COLLATE_MASK
+#define _LIBCPP_CTYPE_MASK LC_CTYPE_MASK
+#define _LIBCPP_MONETARY_MASK LC_MONETARY_MASK
+#define _LIBCPP_NUMERIC_MASK LC_NUMERIC_MASK
+#define _LIBCPP_TIME_MASK LC_TIME_MASK
+#define _LIBCPP_MESSAGES_MASK LC_MESSAGES_MASK
+#define _LIBCPP_ALL_MASK LC_ALL_MASK
+#define _LIBCPP_LC_ALL LC_ALL
 
 using __locale_t _LIBCPP_NODEBUG = locale_t;
 
 // Forward declared for use below.
 inline __locale_t __get_c_locale();
 
-#    if defined(_LIBCPP_BUILDING_LIBRARY)
+#if defined(_LIBCPP_BUILDING_LIBRARY)
 using __lconv_t _LIBCPP_NODEBUG = lconv;
 
 inline __locale_t __newlocale(int __category_mask, const char* __name, __locale_t __loc) {
@@ -61,14 +61,14 @@ inline char* __setlocale(int __category, char const* __locale) { return ::setloc
 inline void __freelocale(__locale_t __loc) { freelocale(__loc); }
 
 inline __lconv_t* __localeconv(__locale_t& __loc) { return __libcpp_localeconv_l(__loc); }
-#    endif // _LIBCPP_BUILDING_LIBRARY
+#endif // _LIBCPP_BUILDING_LIBRARY
 
 //
 // ctype masks
 //
 
 struct __ctype_base {
-#    if defined(__NATIVE_ASCII_F)
+#if defined(__NATIVE_ASCII_F)
   using mask = unsigned int;
 
   static const mask space  = _ISSPACE_A;
@@ -81,7 +81,7 @@ struct __ctype_base {
   static const mask punct  = _ISPUNCT_A;
   static const mask xdigit = _ISXDIGIT_A;
   static const mask blank  = _ISBLANK_A;
-#    else
+#else
   using mask = unsigned short;
 
   static const mask space  = __ISSPACE;
@@ -94,19 +94,19 @@ struct __ctype_base {
   static const mask punct  = __ISPUNCT;
   static const mask xdigit = __ISXDIGIT;
   static const mask blank  = __ISBLANK;
-#    endif
+#endif
   static const mask __regex_word = 0x8000;
 };
 
-#    ifdef _LIBCPP_BUILDING_LIBRARY
+#ifdef _LIBCPP_BUILDING_LIBRARY
 inline const __ctype_base::mask* __classic_table() noexcept {
-#      if defined(__NATIVE_ASCII_F)
+#  if defined(__NATIVE_ASCII_F)
   return const_cast<const ctype<char>::mask*>(__OBJ_DATA(__lc_ctype_a)->mask);
-#      else
+#  else
   return const_cast<const ctype<char>::mask*>(__ctypec);
-#      endif
+#  endif
 }
-#    endif
+#endif
 
 //
 // Strtonum functions
@@ -132,7 +132,7 @@ inline long double __str_to_float_c_locale<long double>(const char* __nptr, char
 //
 // Character manipulation functions
 //
-#    if defined(_LIBCPP_BUILDING_LIBRARY)
+#if defined(_LIBCPP_BUILDING_LIBRARY)
 inline int __strcoll(const char* __s1, const char* __s2, __locale_t __loc) { return strcoll_l(__s1, __s2, __loc); }
 inline size_t __strxfrm(char* __dest, const char* __src, size_t __n, __locale_t __loc) {
   return strxfrm_l(__dest, __src, __n, __loc);
@@ -140,7 +140,7 @@ inline size_t __strxfrm(char* __dest, const char* __src, size_t __n, __locale_t 
 inline int __toupper(int __ch, __locale_t __loc) { return toupper_l(__ch, __loc); }
 inline int __tolower(int __ch, __locale_t __loc) { return tolower_l(__ch, __loc); }
 
-#      if _LIBCPP_HAS_WIDE_CHARACTERS
+#  if _LIBCPP_HAS_WIDE_CHARACTERS
 inline int __wcscoll(const wchar_t* __s1, const wchar_t* __s2, __locale_t __loc) {
   return wcscoll_l(__s1, __s2, __loc);
 }
@@ -160,7 +160,7 @@ inline int __iswpunct(wint_t __ch, __locale_t __loc) { return iswpunct_l(__ch, _
 inline int __iswxdigit(wint_t __ch, __locale_t __loc) { return iswxdigit_l(__ch, __loc); }
 inline wint_t __towupper(wint_t __ch, __locale_t __loc) { return towupper_l(__ch, __loc); }
 inline wint_t __towlower(wint_t __ch, __locale_t __loc) { return towlower_l(__ch, __loc); }
-#      endif
+#  endif
 
 inline _LIBCPP_ATTRIBUTE_FORMAT(__strftime__, 3, 0) size_t
     __strftime(char* __s, size_t __max, const char* __format, const tm* __tm, __locale_t __loc) {
@@ -173,7 +173,7 @@ inline _LIBCPP_ATTRIBUTE_FORMAT(__strftime__, 3, 0) size_t
 inline decltype(__libcpp_mb_cur_max_l(__locale_t())) __mb_len_max(__locale_t __loc) {
   return __libcpp_mb_cur_max_l(__loc);
 }
-#      if _LIBCPP_HAS_WIDE_CHARACTERS
+#  if _LIBCPP_HAS_WIDE_CHARACTERS
 inline wint_t __btowc(int __ch, __locale_t __loc) { return __libcpp_btowc_l(__ch, __loc); }
 inline int __wctob(wint_t __ch, __locale_t __loc) { return __libcpp_wctob_l(__ch, __loc); }
 inline size_t
@@ -199,20 +199,20 @@ inline size_t __mbrlen(const char* __s, size_t __n, mbstate_t* __ps, __locale_t 
 inline size_t __mbsrtowcs(wchar_t* __dest, const char** __src, size_t __len, mbstate_t* __ps, __locale_t __loc) {
   return __libcpp_mbsrtowcs_l(__dest, __src, __len, __ps, __loc);
 }
-#      endif // _LIBCPP_HAS_WIDE_CHARACTERS
+#  endif // _LIBCPP_HAS_WIDE_CHARACTERS
 
 inline const char* __get_locale_encoding(__locale_t __loc) { return ::nl_langinfo_l(CODESET, __loc); }
 
-#    endif // _LIBCPP_BUILDING_LIBRARY
+#endif // _LIBCPP_BUILDING_LIBRARY
 
 _LIBCPP_DIAGNOSTIC_PUSH
 _LIBCPP_CLANG_DIAGNOSTIC_IGNORED("-Wgcc-compat")
 _LIBCPP_GCC_DIAGNOSTIC_IGNORED("-Wformat-nonliteral") // GCC doesn't support [[gnu::format]] on variadic templates
-#    if _LIBCPP_COMPILER_CLANG_BASED
-#      define _LIBCPP_VARIADIC_ATTRIBUTE_FORMAT(...) _LIBCPP_ATTRIBUTE_FORMAT(__VA_ARGS__)
-#    else
-#      define _LIBCPP_VARIADIC_ATTRIBUTE_FORMAT(...) /* nothing */
-#    endif
+#if _LIBCPP_COMPILER_CLANG_BASED
+#  define _LIBCPP_VARIADIC_ATTRIBUTE_FORMAT(...) _LIBCPP_ATTRIBUTE_FORMAT(__VA_ARGS__)
+#else
+#  define _LIBCPP_VARIADIC_ATTRIBUTE_FORMAT(...) /* nothing */
+#endif
 
 template <class... _Args>
 _LIBCPP_VARIADIC_ATTRIBUTE_FORMAT(__printf__, 4, 5)
@@ -225,10 +225,10 @@ int __asprintf(char** __s, __locale_t __loc, const char* __format, _Args&&... __
   return std::__libcpp_asprintf_l(__s, __loc, __format, std::forward<_Args>(__args)...);
 }
 _LIBCPP_DIAGNOSTIC_POP
-#    undef _LIBCPP_VARIADIC_ATTRIBUTE_FORMAT
+#undef _LIBCPP_VARIADIC_ATTRIBUTE_FORMAT
 
 } // namespace __locale
 _LIBCPP_END_NAMESPACE_STD
 
-#    include <__locale_dir/support/default/get_c_locale.h>
+#include <__locale_dir/support/default/get_c_locale.h>
 #endif // _LIBCPP___LOCALE_DIR_SUPPORT_DEFAULT_H
