@@ -103,7 +103,7 @@
 ; CUDA-NEXT: @.fatbin_wrapper = internal constant %fatbin_wrapper { i32 1180844977, i32 1, ptr @.fatbin_image, ptr null }, section ".nvFatBinSegment", no_sanitize_address, no_sanitize_hwaddress, align 8
 ; CUDA-NEXT: @.cuda.binary_handle = internal global ptr null
 ; CUDA-NEXT: @__cuda_managed_rt_module_inited = internal global i8 0
-; CUDA-NEXT: @llvm.global_ctors = appending global [1 x { i32, ptr, ptr }] [{ i32, ptr, ptr } { i32 101, ptr @.cuda.fatbin_reg, ptr null }]
+; CUDA-NEXT: @llvm.global_ctors = appending global [1 x { i32, ptr, ptr }] [{ i32, ptr, ptr } { i32 410, ptr @.cuda.fatbin_reg, ptr null }]
 
 ;      CUDA: define internal void @.cuda.fatbin_reg() section ".text.startup" {
 ; CUDA-NEXT: entry:

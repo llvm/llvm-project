@@ -49,10 +49,10 @@ int get_g() { return g; }
 // call must observe the initialized pointer.
 int gi = get_g();
 
-// The module constructor is registered with priority 101 so that the fatbin
+// The module constructor is registered with priority 410 so that the fatbin
 // is registered before any user static initializer runs.
 // HOST-DAG: @__cuda_managed_rt_inited = internal global i8 0
-// HOST: @llvm.global_ctors = appending global [2 x { i32, ptr, ptr }] [{ i32, ptr, ptr } { i32 65535, ptr @{{.*}}, ptr null }, { i32, ptr, ptr } { i32 101, ptr @__cuda_module_ctor, ptr null }]
+// HOST: @llvm.global_ctors = appending global [2 x { i32, ptr, ptr }] [{ i32, ptr, ptr } { i32 65535, ptr @{{.*}}, ptr null }, { i32, ptr, ptr } { i32 410, ptr @__cuda_module_ctor, ptr null }]
 
 // The first host access goes through the lazy initializer.
 //      HOST: define {{.*}}@_Z6load_gv()
