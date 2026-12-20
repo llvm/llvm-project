@@ -1,4 +1,4 @@
-# RUN: llc -mtriple=amdgpu9.00-amd-amdhsa -run-pass=localstackalloc -o - %s | FileCheck %s
+# RUN: llc -mtriple=amdgpu9.00 -run-pass=localstackalloc -o - %s | FileCheck %s
 
 # LocalStackSlotAllocation inserts the frame base register at the start of the
 # entry block. It must take the DebugLoc of the first non-debug instruction
@@ -35,10 +35,6 @@
 name:            use_frame_base_reg
 stack:
   - { id: 0, size: 64, alignment: 4 }
-machineFunctionInfo:
-  scratchRSrcReg:  '$sgpr0_sgpr1_sgpr2_sgpr3'
-  frameOffsetReg:  '$sgpr33'
-  stackPtrOffsetReg: '$sgpr32'
 body:             |
   bb.0:
     DBG_VALUE 7, $noreg, !6, !DIExpression(), debug-location !8
