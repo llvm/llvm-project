@@ -302,7 +302,7 @@ let DecoderNamespace = "MicroMips" in {
                 LW_FM_MM<0x26>, ISA_MICROMIPS;
 }
 
-let DecoderNamespace = "Mips64" in {
+let DecoderNamespace = "MicroMipsFP64" in {
   def LDC1_MM_D64 : MMRel, LW_FT<"ldc1", FGR64Opnd, mem_mm_16, load>,
                     LW_FM_MM<0x2f>, ISA_MICROMIPS, FGR_64 {
     let BaseOpcode = "LDC164";
@@ -395,7 +395,7 @@ let DecoderNamespace = "MicroMips" in {
              ISA_MICROMIPS32_NOT_MIPS32R6, FGR_32;
 }
 
-let DecoderNamespace = "Mips64" in
+let DecoderNamespace = "MicroMipsFP64" in
   defm D64 : C_COND_MM<"d", FGR64Opnd, 0b01>,
              ISA_MICROMIPS32_NOT_MIPS32R6, FGR_64;
 
