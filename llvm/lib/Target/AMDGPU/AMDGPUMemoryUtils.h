@@ -20,6 +20,7 @@
 #include "llvm/IR/Metadata.h"
 #include "llvm/IR/Module.h"
 #include "llvm/Support/AMDGPUAddrSpace.h"
+#include "llvm/Support/AtomicOrdering.h"
 
 namespace llvm {
 
@@ -35,6 +36,7 @@ class MMRAMetadata;
 class Value;
 class Function;
 class CallGraph;
+class GCNSubtarget;
 class Module;
 class TargetExtType;
 
@@ -161,6 +163,37 @@ SIAtomicAddrSpace getSynchronizeAddrSpace(const Instruction &I);
 SIAtomicAddrSpace getSynchronizeAddrSpace(const MMRAMetadata &MMRA,
                                           const Function *DiagFn = nullptr,
                                           const DebugLoc &DL = {});
+
+/// The atomic synchronization scopes supported by the AMDGPU target.
+enum class SIAtomicScope {
+  NONE,
+  SINGLETHREAD,
+  WAVEFRONT,
+  WORKGROUP,
+  CLUSTER, // Promoted to AGENT on targets without workgroup clusters.
+  AGENT,
+  SYSTEM
+};
+
+/// Map an IR syncscope to the target scope and whether its ordering crosses
+/// address spaces.
+std::optional<std::tuple<SIAtomicScope, bool>>
+getSIAtomicScope(const LLVMContext &Ctx, SyncScope::ID SSID);
+
+/// The kind of atomic access, for cache policy purposes.
+enum class SIAtomicMemOp { LOAD, STORE, RMW };
+
+/// Limit \p Scope to what an access to \p InstrAddrSpace can need on \p ST.
+SIAtomicScope normalizeAtomicScope(const GCNSubtarget &ST, SIAtomicScope Scope,
+                                   SIAtomicAddrSpace InstrAddrSpace,
+                                   bool CanDemoteWorkgroupToWavefront);
+
+/// Return \p CPol with the cache policy an atomic \p Op at the normalized
+/// \p Scope needs on \p ST.
+unsigned applyAtomicCachePolicy(unsigned CPol, const GCNSubtarget &ST,
+                                bool TgSplitEnabled, SIAtomicMemOp Op,
+                                SIAtomicScope Scope,
+                                SIAtomicAddrSpace OrderingAddrSpace);
 
 /// Convert \p GV, an LDS-like variable (such as a named barrier), to an
 /// external declaration so that the linker can allocate it. A declaration

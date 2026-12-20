@@ -54,17 +54,6 @@ enum class Position {
   AFTER
 };
 
-/// The atomic synchronization scopes supported by the AMDGPU target.
-enum class SIAtomicScope {
-  NONE,
-  SINGLETHREAD,
-  WAVEFRONT,
-  WORKGROUP,
-  CLUSTER, // Promoted to AGENT on targets without workgroup clusters.
-  AGENT,
-  SYSTEM
-};
-
 #ifndef NDEBUG
 static StringRef toString(SIAtomicScope S) {
   switch (S) {
@@ -162,27 +151,8 @@ private:
         isPowerOf2_32(uint32_t(InstrAddrSpace)))
       this->IsCrossAddressSpaceOrdering = false;
 
-    // Limit the scope to the maximum supported by the instruction's address
-    // spaces.
-    if (!(InstrAddrSpace & ~SIAtomicAddrSpace::SCRATCH)) {
-      this->Scope = std::min(Scope, SIAtomicScope::SINGLETHREAD);
-    } else if (!(InstrAddrSpace &
-                 ~(SIAtomicAddrSpace::SCRATCH | SIAtomicAddrSpace::LDS))) {
-      this->Scope = std::min(Scope, SIAtomicScope::WORKGROUP);
-    } else if (!(InstrAddrSpace &
-                 ~(SIAtomicAddrSpace::SCRATCH | SIAtomicAddrSpace::LDS |
-                   SIAtomicAddrSpace::GDS))) {
-      this->Scope = std::min(Scope, SIAtomicScope::AGENT);
-    }
-
-    // On targets that have no concept of a workgroup cluster, use
-    // AGENT scope as a conservatively correct alternative.
-    if (this->Scope == SIAtomicScope::CLUSTER && !ST.hasClusters())
-      this->Scope = SIAtomicScope::AGENT;
-
-    if (CanDemoteWorkgroupToWavefront &&
-        this->Scope == SIAtomicScope::WORKGROUP)
-      this->Scope = SIAtomicScope::WAVEFRONT;
+    this->Scope = normalizeAtomicScope(ST, Scope, InstrAddrSpace,
+                                       CanDemoteWorkgroupToWavefront);
   }
 
 public:
@@ -257,6 +227,7 @@ public:
 class SIMemOpAccess final {
 private:
   const AMDGPUMachineModuleInfo *MMI = nullptr;
+  LLVMContext &Ctx;
   const GCNSubtarget &ST;
   const bool CanDemoteWorkgroupToWavefront;
 
@@ -335,6 +306,9 @@ protected:
   /// global address space.
   bool canAffectGlobalAddrSpace(SIAtomicAddrSpace AS) const;
 
+  bool applyCachePolicy(const MachineBasicBlock::iterator &MI, SIAtomicMemOp Op,
+                        SIAtomicScope Scope, SIAtomicAddrSpace AddrSpace) const;
+
 public:
   using CPol = AMDGPU::CPol::CPol;
 
@@ -345,23 +319,23 @@ public:
   /// Update \p MI memory load instruction to bypass any caches up to
   /// the \p Scope memory scope for address spaces \p
   /// AddrSpace. Return true iff the instruction was modified.
-  virtual bool enableLoadCacheBypass(const MachineBasicBlock::iterator &MI,
-                                     SIAtomicScope Scope,
-                                     SIAtomicAddrSpace AddrSpace) const = 0;
+  bool enableLoadCacheBypass(const MachineBasicBlock::iterator &MI,
+                             SIAtomicScope Scope,
+                             SIAtomicAddrSpace AddrSpace) const;
 
   /// Update \p MI memory store instruction to bypass any caches up to
   /// the \p Scope memory scope for address spaces \p
   /// AddrSpace. Return true iff the instruction was modified.
-  virtual bool enableStoreCacheBypass(const MachineBasicBlock::iterator &MI,
-                                      SIAtomicScope Scope,
-                                      SIAtomicAddrSpace AddrSpace) const = 0;
+  bool enableStoreCacheBypass(const MachineBasicBlock::iterator &MI,
+                              SIAtomicScope Scope,
+                              SIAtomicAddrSpace AddrSpace) const;
 
   /// Update \p MI memory read-modify-write instruction to bypass any caches up
   /// to the \p Scope memory scope for address spaces \p AddrSpace. Return true
   /// iff the instruction was modified.
-  virtual bool enableRMWCacheBypass(const MachineBasicBlock::iterator &MI,
-                                    SIAtomicScope Scope,
-                                    SIAtomicAddrSpace AddrSpace) const = 0;
+  bool enableRMWCacheBypass(const MachineBasicBlock::iterator &MI,
+                            SIAtomicScope Scope,
+                            SIAtomicAddrSpace AddrSpace) const;
 
   /// Update \p MI memory instruction of kind \p Op associated with address
   /// spaces \p AddrSpace to indicate it is volatile and/or
@@ -456,18 +430,6 @@ public:
   SIGfx6CacheControl(const GCNSubtarget &ST, bool TgSplit)
       : SICacheControl(ST, TgSplit) {}
 
-  bool enableLoadCacheBypass(const MachineBasicBlock::iterator &MI,
-                             SIAtomicScope Scope,
-                             SIAtomicAddrSpace AddrSpace) const override;
-
-  bool enableStoreCacheBypass(const MachineBasicBlock::iterator &MI,
-                              SIAtomicScope Scope,
-                              SIAtomicAddrSpace AddrSpace) const override;
-
-  bool enableRMWCacheBypass(const MachineBasicBlock::iterator &MI,
-                            SIAtomicScope Scope,
-                            SIAtomicAddrSpace AddrSpace) const override;
-
   bool enableVolatileAndOrNonTemporal(MachineBasicBlock::iterator &MI,
                                       SIAtomicAddrSpace AddrSpace, SIMemOp Op,
                                       bool IsVolatile, bool IsNonTemporal,
@@ -493,22 +455,6 @@ class SIGfx10CacheControl final : public SICacheControl {
 public:
   SIGfx10CacheControl(const GCNSubtarget &ST, bool TgSplit)
       : SICacheControl(ST, TgSplit) {}
-
-  bool enableLoadCacheBypass(const MachineBasicBlock::iterator &MI,
-                             SIAtomicScope Scope,
-                             SIAtomicAddrSpace AddrSpace) const override;
-
-  bool enableStoreCacheBypass(const MachineBasicBlock::iterator &MI,
-                              SIAtomicScope Scope,
-                              SIAtomicAddrSpace AddrSpace) const override {
-    return false;
-  }
-
-  bool enableRMWCacheBypass(const MachineBasicBlock::iterator &MI,
-                            SIAtomicScope Scope,
-                            SIAtomicAddrSpace AddrSpace) const override {
-    return false;
-  }
 
   bool enableVolatileAndOrNonTemporal(MachineBasicBlock::iterator &MI,
                                       SIAtomicAddrSpace AddrSpace, SIMemOp Op,
@@ -551,9 +497,6 @@ protected:
   bool
   insertWaitsBeforeSystemScopeStore(const MachineBasicBlock::iterator MI) const;
 
-  bool setAtomicScope(const MachineBasicBlock::iterator &MI,
-                      SIAtomicScope Scope, SIAtomicAddrSpace AddrSpace) const;
-
 public:
   SIGfx12CacheControl(const GCNSubtarget &ST, bool TgSplit)
       : SICacheControl(ST, TgSplit) {
@@ -584,24 +527,6 @@ public:
   bool insertWriteback(MachineBasicBlock::iterator &MI, SIAtomicScope Scope,
                        SIAtomicAddrSpace AddrSpace,
                        Position Pos) const override;
-
-  bool enableLoadCacheBypass(const MachineBasicBlock::iterator &MI,
-                             SIAtomicScope Scope,
-                             SIAtomicAddrSpace AddrSpace) const override {
-    return setAtomicScope(MI, Scope, AddrSpace);
-  }
-
-  bool enableStoreCacheBypass(const MachineBasicBlock::iterator &MI,
-                              SIAtomicScope Scope,
-                              SIAtomicAddrSpace AddrSpace) const override {
-    return setAtomicScope(MI, Scope, AddrSpace);
-  }
-
-  bool enableRMWCacheBypass(const MachineBasicBlock::iterator &MI,
-                            SIAtomicScope Scope,
-                            SIAtomicAddrSpace AddrSpace) const override {
-    return setAtomicScope(MI, Scope, AddrSpace);
-  }
 
   bool handleNonVolatile(MachineInstr &MI) const override;
 
@@ -716,31 +641,7 @@ void SIMemOpAccess::reportUnsupported(const MachineBasicBlock::iterator &MI,
 
 std::optional<std::tuple<SIAtomicScope, bool>>
 SIMemOpAccess::toSIAtomicScope(SyncScope::ID SSID) const {
-  if (SSID == SyncScope::System)
-    return std::tuple(SIAtomicScope::SYSTEM, true);
-  if (SSID == MMI->getAgentSSID())
-    return std::tuple(SIAtomicScope::AGENT, true);
-  if (SSID == MMI->getClusterSSID())
-    return std::tuple(SIAtomicScope::CLUSTER, true);
-  if (SSID == MMI->getWorkgroupSSID())
-    return std::tuple(SIAtomicScope::WORKGROUP, true);
-  if (SSID == MMI->getWavefrontSSID())
-    return std::tuple(SIAtomicScope::WAVEFRONT, true);
-  if (SSID == SyncScope::SingleThread)
-    return std::tuple(SIAtomicScope::SINGLETHREAD, true);
-  if (SSID == MMI->getSystemOneAddressSpaceSSID())
-    return std::tuple(SIAtomicScope::SYSTEM, false);
-  if (SSID == MMI->getAgentOneAddressSpaceSSID())
-    return std::tuple(SIAtomicScope::AGENT, false);
-  if (SSID == MMI->getClusterOneAddressSpaceSSID())
-    return std::tuple(SIAtomicScope::CLUSTER, false);
-  if (SSID == MMI->getWorkgroupOneAddressSpaceSSID())
-    return std::tuple(SIAtomicScope::WORKGROUP, false);
-  if (SSID == MMI->getWavefrontOneAddressSpaceSSID())
-    return std::tuple(SIAtomicScope::WAVEFRONT, false);
-  if (SSID == MMI->getSingleThreadOneAddressSpaceSSID())
-    return std::tuple(SIAtomicScope::SINGLETHREAD, false);
-  return std::nullopt;
+  return getSIAtomicScope(Ctx, SSID);
 }
 
 // TODO: Consider moving single-wave workgroup->wavefront scope relaxation to an
@@ -748,7 +649,7 @@ SIMemOpAccess::toSIAtomicScope(SyncScope::ID SSID) const {
 // optimizations see wavefront scope earlier.
 SIMemOpAccess::SIMemOpAccess(const AMDGPUMachineModuleInfo &MMI_,
                              const GCNSubtarget &ST, const MachineFunction &MF)
-    : MMI(&MMI_), ST(ST),
+    : MMI(&MMI_), Ctx(MF.getFunction().getContext()), ST(ST),
       CanDemoteWorkgroupToWavefront(
           ST.isSingleWavefrontWorkgroup(MF.getFunction()) &&
           MF.getFunction().hasFnAttribute("amdgpu-no-lds-dma")) {}
@@ -956,147 +857,41 @@ std::unique_ptr<SICacheControl> SICacheControl::create(const GCNSubtarget &ST,
   return std::make_unique<SIGfx12CacheControl>(ST, TgSplit);
 }
 
-bool SIGfx6CacheControl::enableLoadCacheBypass(
-    const MachineBasicBlock::iterator &MI,
-    SIAtomicScope Scope,
+bool SICacheControl::applyCachePolicy(const MachineBasicBlock::iterator &MI,
+                                      SIAtomicMemOp Op, SIAtomicScope Scope,
+                                      SIAtomicAddrSpace AddrSpace) const {
+  if (!canAffectGlobalAddrSpace(AddrSpace))
+    return false;
+  MachineOperand *CPol = TII->getNamedOperand(*MI, AMDGPU::OpName::cpol);
+  if (!CPol)
+    return false;
+  unsigned NewCPol = applyAtomicCachePolicy(CPol->getImm(), ST, TgSplitEnabled,
+                                            Op, Scope, AddrSpace);
+  if (NewCPol == CPol->getImm())
+    return false;
+  CPol->setImm(NewCPol);
+  return true;
+}
+
+bool SICacheControl::enableLoadCacheBypass(
+    const MachineBasicBlock::iterator &MI, SIAtomicScope Scope,
     SIAtomicAddrSpace AddrSpace) const {
   assert(MI->mayLoad() && !MI->mayStore());
-
-  if (!canAffectGlobalAddrSpace(AddrSpace)) {
-    /// The scratch address space does not need the global memory caches
-    /// to be bypassed as all memory operations by the same thread are
-    /// sequentially consistent, and no other thread can access scratch
-    /// memory.
-
-    /// Other address spaces do not have a cache.
-    return false;
-  }
-
-  bool Changed = false;
-  switch (Scope) {
-  case SIAtomicScope::SYSTEM:
-    if (ST.hasGFX940Insts()) {
-      // Set SC bits to indicate system scope.
-      Changed |= enableCPolBits(MI, CPol::SC0 | CPol::SC1);
-      break;
-    }
-    [[fallthrough]];
-  case SIAtomicScope::AGENT:
-    if (ST.hasGFX940Insts()) {
-      // Set SC bits to indicate agent scope.
-      Changed |= enableCPolBits(MI, CPol::SC1);
-    } else {
-      // Set L1 cache policy to MISS_EVICT.
-      // Note: there is no L2 cache bypass policy at the ISA level.
-      Changed |= enableCPolBits(MI, CPol::GLC);
-    }
-    break;
-  case SIAtomicScope::WORKGROUP:
-    if (ST.hasGFX940Insts()) {
-      // In threadgroup split mode the waves of a work-group can be executing
-      // on different CUs. Therefore need to bypass the L1 which is per CU.
-      // Otherwise in non-threadgroup split mode all waves of a work-group are
-      // on the same CU, and so the L1 does not need to be bypassed. Setting
-      // SC bits to indicate work-group scope will do this automatically.
-      Changed |= enableCPolBits(MI, CPol::SC0);
-    } else if (ST.hasGFX90AInsts()) {
-      // In threadgroup split mode the waves of a work-group can be executing
-      // on different CUs. Therefore need to bypass the L1 which is per CU.
-      // Otherwise in non-threadgroup split mode all waves of a work-group are
-      // on the same CU, and so the L1 does not need to be bypassed.
-      if (TgSplitEnabled)
-        Changed |= enableCPolBits(MI, CPol::GLC);
-    }
-    break;
-  case SIAtomicScope::WAVEFRONT:
-  case SIAtomicScope::SINGLETHREAD:
-    // No cache to bypass.
-    break;
-  default:
-    llvm_unreachable("Unsupported synchronization scope");
-  }
-
-  return Changed;
+  return applyCachePolicy(MI, SIAtomicMemOp::LOAD, Scope, AddrSpace);
 }
 
-bool SIGfx6CacheControl::enableStoreCacheBypass(
-    const MachineBasicBlock::iterator &MI,
-    SIAtomicScope Scope,
+bool SICacheControl::enableStoreCacheBypass(
+    const MachineBasicBlock::iterator &MI, SIAtomicScope Scope,
     SIAtomicAddrSpace AddrSpace) const {
   assert(!MI->mayLoad() && MI->mayStore());
-  bool Changed = false;
-
-  /// For targets other than GFX940, the L1 cache is write through so does not
-  /// need to be bypassed. There is no bypass control for the L2 cache at the
-  /// isa level.
-
-  if (ST.hasGFX940Insts() && canAffectGlobalAddrSpace(AddrSpace)) {
-    switch (Scope) {
-    case SIAtomicScope::SYSTEM:
-      // Set SC bits to indicate system scope.
-      Changed |= enableCPolBits(MI, CPol::SC0 | CPol::SC1);
-      break;
-    case SIAtomicScope::AGENT:
-      // Set SC bits to indicate agent scope.
-      Changed |= enableCPolBits(MI, CPol::SC1);
-      break;
-    case SIAtomicScope::WORKGROUP:
-      // Set SC bits to indicate workgroup scope.
-      Changed |= enableCPolBits(MI, CPol::SC0);
-      break;
-    case SIAtomicScope::WAVEFRONT:
-    case SIAtomicScope::SINGLETHREAD:
-      // Leave SC bits unset to indicate wavefront scope.
-      break;
-    default:
-      llvm_unreachable("Unsupported synchronization scope");
-    }
-
-    /// The scratch address space does not need the global memory caches
-    /// to be bypassed as all memory operations by the same thread are
-    /// sequentially consistent, and no other thread can access scratch
-    /// memory.
-
-    /// Other address spaces do not have a cache.
-  }
-
-  return Changed;
+  return applyCachePolicy(MI, SIAtomicMemOp::STORE, Scope, AddrSpace);
 }
 
-bool SIGfx6CacheControl::enableRMWCacheBypass(
-    const MachineBasicBlock::iterator &MI,
-    SIAtomicScope Scope,
-    SIAtomicAddrSpace AddrSpace) const {
+bool SICacheControl::enableRMWCacheBypass(const MachineBasicBlock::iterator &MI,
+                                          SIAtomicScope Scope,
+                                          SIAtomicAddrSpace AddrSpace) const {
   assert(MI->mayLoad() && MI->mayStore());
-  bool Changed = false;
-
-  /// For targets other than GFX940, do not set GLC for RMW atomic operations as
-  /// L0/L1 cache is automatically bypassed, and the GLC bit is instead used to
-  /// indicate if they are return or no-return. Note: there is no L2 cache
-  /// coherent bypass control at the ISA level.
-  ///       For GFX90A+, RMW atomics implicitly bypass the L1 cache.
-
-  if (ST.hasGFX940Insts() && canAffectGlobalAddrSpace(AddrSpace)) {
-    switch (Scope) {
-    case SIAtomicScope::SYSTEM:
-      // Set SC1 bit to indicate system scope.
-      Changed |= enableCPolBits(MI, CPol::SC1);
-      break;
-    case SIAtomicScope::AGENT:
-    case SIAtomicScope::WORKGROUP:
-    case SIAtomicScope::WAVEFRONT:
-    case SIAtomicScope::SINGLETHREAD:
-      // RMW atomic operations implicitly bypass the L1 cache and only use SC1
-      // to indicate system or agent scope. The SC0 bit is used to indicate if
-      // they are return or no-return. Leave SC1 bit unset to indicate agent
-      // scope.
-      break;
-    default:
-      llvm_unreachable("Unsupported synchronization scope");
-    }
-  }
-
-  return Changed;
+  return applyCachePolicy(MI, SIAtomicMemOp::RMW, Scope, AddrSpace);
 }
 
 bool SIGfx6CacheControl::enableVolatileAndOrNonTemporal(
@@ -1457,49 +1252,6 @@ bool SIGfx6CacheControl::insertWriteback(MachineBasicBlock::iterator &MI,
 
   if (Pos == Position::AFTER)
     --MI;
-
-  return Changed;
-}
-
-bool SIGfx10CacheControl::enableLoadCacheBypass(
-    const MachineBasicBlock::iterator &MI, SIAtomicScope Scope,
-    SIAtomicAddrSpace AddrSpace) const {
-  assert(MI->mayLoad() && !MI->mayStore());
-  bool Changed = false;
-
-  if (canAffectGlobalAddrSpace(AddrSpace)) {
-    switch (Scope) {
-    case SIAtomicScope::SYSTEM:
-    case SIAtomicScope::AGENT:
-      // Set the L0 and L1 cache policies to MISS_EVICT.
-      // Note: there is no L2 cache coherent bypass control at the ISA level.
-      // For GFX10, set GLC+DLC, for GFX11, only set GLC.
-      Changed |=
-          enableCPolBits(MI, CPol::GLC | (AMDGPU::isGFX10(ST) ? CPol::DLC : 0));
-      break;
-    case SIAtomicScope::WORKGROUP:
-      // In WGP mode the waves of a work-group can be executing on either CU of
-      // the WGP. Therefore need to bypass the L0 which is per CU. Otherwise in
-      // CU mode all waves of a work-group are on the same CU, and so the L0
-      // does not need to be bypassed.
-      if (!ST.isCuModeEnabled())
-        Changed |= enableCPolBits(MI, CPol::GLC);
-      break;
-    case SIAtomicScope::WAVEFRONT:
-    case SIAtomicScope::SINGLETHREAD:
-      // No cache to bypass.
-      break;
-    default:
-      llvm_unreachable("Unsupported synchronization scope");
-    }
-  }
-
-  /// The scratch address space does not need the global memory caches
-  /// to be bypassed as all memory operations by the same thread are
-  /// sequentially consistent, and no other thread can access scratch
-  /// memory.
-
-  /// Other address spaces do not have a cache.
 
   return Changed;
 }
@@ -2187,47 +1939,6 @@ bool SIGfx12CacheControl::handleCooperativeAtomic(MachineInstr &MI) const {
   if (Scope < CPol::SCOPE_DEV)
     return setScope(MI, CPol::SCOPE_DEV);
   return false;
-}
-
-bool SIGfx12CacheControl::setAtomicScope(const MachineBasicBlock::iterator &MI,
-                                         SIAtomicScope Scope,
-                                         SIAtomicAddrSpace AddrSpace) const {
-  bool Changed = false;
-
-  if (canAffectGlobalAddrSpace(AddrSpace)) {
-    switch (Scope) {
-    case SIAtomicScope::SYSTEM:
-      Changed |= setScope(MI, AMDGPU::CPol::SCOPE_SYS);
-      break;
-    case SIAtomicScope::AGENT:
-      Changed |= setScope(MI, AMDGPU::CPol::SCOPE_DEV);
-      break;
-    case SIAtomicScope::CLUSTER:
-      Changed |= setScope(MI, AMDGPU::CPol::SCOPE_SE);
-      break;
-    case SIAtomicScope::WORKGROUP:
-      // In workgroup mode, SCOPE_SE is needed as waves can executes on
-      // different CUs that access different L0s.
-      if (!ST.isCuModeEnabled())
-        Changed |= setScope(MI, AMDGPU::CPol::SCOPE_SE);
-      break;
-    case SIAtomicScope::WAVEFRONT:
-    case SIAtomicScope::SINGLETHREAD:
-      // No cache to bypass.
-      break;
-    default:
-      llvm_unreachable("Unsupported synchronization scope");
-    }
-  }
-
-  // The scratch address space does not need the global memory caches
-  // to be bypassed as all memory operations by the same thread are
-  // sequentially consistent, and no other thread can access scratch
-  // memory.
-
-  // Other address spaces do not have a cache.
-
-  return Changed;
 }
 
 bool SIGfx12CacheControl::setCFS(const MachineBasicBlock::iterator &MI,
