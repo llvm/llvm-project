@@ -493,8 +493,7 @@ define i32 @freeze_ucmp(i32 %a0) {
 define <vscale x 4 x i32> @stepvector_freeze() {
 ; CHECK-LABEL: @stepvector_freeze(
 ; CHECK-NEXT:    [[X:%.*]] = call <vscale x 4 x i32> @llvm.stepvector.nxv4i32()
-; CHECK-NEXT:    [[Y:%.*]] = freeze <vscale x 4 x i32> [[X]]
-; CHECK-NEXT:    ret <vscale x 4 x i32> [[Y]]
+; CHECK-NEXT:    ret <vscale x 4 x i32> [[X]]
 ;
   %x = call <vscale x 4 x i32> @llvm.stepvector()
   %y = freeze <vscale x 4 x i32> %x
