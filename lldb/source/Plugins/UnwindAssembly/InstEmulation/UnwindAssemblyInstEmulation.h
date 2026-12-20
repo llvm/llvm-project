@@ -110,9 +110,6 @@ private:
                      const lldb_private::RegisterDescriptor *reg_info,
                      const lldb_private::RegisterValue &reg_value);
 
-  static uint64_t
-  MakeRegisterKindValuePair(const lldb_private::RegisterDescriptor &reg_info);
-
   void SetRegisterValue(const lldb_private::RegisterDescriptor &reg_info,
                         const lldb_private::RegisterValue &reg_value);
 

@@ -12,6 +12,7 @@
 #include "lldb/Core/DumpRegisterValue.h"
 #include "lldb/Core/PluginManager.h"
 #include "lldb/Host/StreamFile.h"
+#include "lldb/Register/RegisterContext.h"
 #include "lldb/Symbol/UnwindPlan.h"
 #include "lldb/Target/Process.h"
 #include "lldb/Target/ThreadRegisterContext.h"
@@ -303,16 +304,9 @@ bool EmulateInstruction::ReadRegisterFrame(EmulateInstruction *instruction,
   if (!registers)
     return false;
 
-  lldb::RegisterKind kind;
-  uint32_t number;
-  if (!GetBestRegisterKindAndNumber(reg_info, kind, number))
+  auto id = ResolveRegister(*registers, *reg_info);
+  if (!id)
     return false;
-
-  auto id = registers->ResolveRegisterNumber(kind, number);
-  if (!id) {
-    llvm::consumeError(id.takeError());
-    return false;
-  }
 
   return !llvm::errorToBool(registers->ReadRegister(*id).moveInto(reg_value));
 }
@@ -329,16 +323,9 @@ bool EmulateInstruction::WriteRegisterFrame(EmulateInstruction *instruction,
   if (!registers)
     return false;
 
-  lldb::RegisterKind kind;
-  uint32_t number;
-  if (!GetBestRegisterKindAndNumber(reg_info, kind, number))
+  auto id = ResolveRegister(*registers, *reg_info);
+  if (!id)
     return false;
-
-  auto id = registers->ResolveRegisterNumber(kind, number);
-  if (!id) {
-    llvm::consumeError(id.takeError());
-    return false;
-  }
 
   return !llvm::errorToBool(registers->WriteRegister(*id, reg_value));
 }
@@ -610,15 +597,46 @@ bool EmulateInstruction::GetBestRegisterKindAndNumber(
   return false;
 }
 
+std::optional<RegisterID>
+EmulateInstruction::ResolveRegister(const RegisterContext &context,
+                                    const RegisterDescriptor &reg) {
+  RegisterKind kind;
+  uint32_t number;
+  std::optional<RegisterID> id;
+  if (GetBestRegisterKindAndNumber(&reg, kind, number)) {
+    id = llvm::expectedToOptional(context.ResolveRegisterNumber(kind, number));
+    if (!id && kind == eRegisterKindGeneric &&
+        reg.numbers[eRegisterKindDWARF] != LLDB_INVALID_REGNUM)
+      id = llvm::expectedToOptional(context.ResolveRegisterNumber(
+          eRegisterKindDWARF, reg.numbers[eRegisterKindDWARF]));
+  }
+
+  auto schema = context.GetSchemaOrEmpty();
+  const auto *resolved = id ? schema->Find(*id) : nullptr;
+  if (id && (!resolved || resolved->byte_size == reg.byte_size))
+    return id;
+
+  // A vector and its floating-point view can share a DWARF number.
+  // Control registers may have no external number at all.
+  if (const auto *named = schema->Find(reg.name))
+    if (named->byte_size == reg.byte_size)
+      return named->id;
+
+  // Keep scalar conversions, but never substitute a different vector view.
+  if (reg.encoding == eEncodingVector ||
+      (resolved && resolved->encoding == eEncodingVector))
+    return std::nullopt;
+  return id;
+}
+
 uint32_t EmulateInstruction::GetInternalRegisterNumber(
     ThreadRegisterContext *reg_ctx, const RegisterDescriptor &reg_info) {
-  lldb::RegisterKind reg_kind;
-  uint32_t reg_num;
-  if (reg_ctx && GetBestRegisterKindAndNumber(&reg_info, reg_kind, reg_num))
-    if (const auto *reg =
-            reg_ctx->GetSchemaOrEmpty()->FindByNumber(reg_kind, reg_num))
-      return reg->numbers[eRegisterKindLLDB];
-  return LLDB_INVALID_REGNUM;
+  if (!reg_ctx)
+    return LLDB_INVALID_REGNUM;
+  auto id = ResolveRegister(*reg_ctx, reg_info);
+  auto schema = reg_ctx->GetSchemaOrEmpty();
+  const auto *reg = id ? schema->Find(*id) : nullptr;
+  return reg ? reg->numbers[eRegisterKindLLDB] : LLDB_INVALID_REGNUM;
 }
 
 std::unique_ptr<SingleStepBreakpointLocationsPredictor>

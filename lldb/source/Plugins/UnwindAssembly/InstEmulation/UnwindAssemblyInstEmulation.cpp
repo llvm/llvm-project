@@ -362,8 +362,16 @@ llvm::StringRef UnwindAssemblyInstEmulation::GetPluginDescriptionStatic() {
   return "Instruction emulation based unwind information.";
 }
 
-uint64_t UnwindAssemblyInstEmulation::MakeRegisterKindValuePair(
+uint64_t UnwindAssemblyInstEmulation::GetSentinelFor(
     const RegisterDescriptor &reg_info) {
+  // One emulation run uses one schema. Distinct views can share a DWARF
+  // number, and control registers may have no external number at all.
+  // Reserve a separate tag for IDs alongside the existing kind tags.
+  if (reg_info.id != RegisterID::Invalid)
+    return (uint64_t{kNumRegisterKinds} << 24) +
+           static_cast<uint32_t>(reg_info.id);
+
+  // Some emulators construct individual descriptors without a schema.
   lldb::RegisterKind reg_kind;
   uint32_t reg_num;
   if (EmulateInstruction::GetBestRegisterKindAndNumber(&reg_info, reg_kind,
@@ -374,12 +382,12 @@ uint64_t UnwindAssemblyInstEmulation::MakeRegisterKindValuePair(
 
 void UnwindAssemblyInstEmulation::SetRegisterValue(
     const RegisterDescriptor &reg_info, const RegisterValue &reg_value) {
-  m_state.register_values[MakeRegisterKindValuePair(reg_info)] = reg_value;
+  m_state.register_values[GetSentinelFor(reg_info)] = reg_value;
 }
 
 bool UnwindAssemblyInstEmulation::GetRegisterValue(
     const RegisterDescriptor &reg_info, RegisterValue &reg_value) {
-  const uint64_t reg_id = MakeRegisterKindValuePair(reg_info);
+  const uint64_t reg_id = GetSentinelFor(reg_info);
   RegisterValueMap::const_iterator pos = m_state.register_values.find(reg_id);
   if (pos != m_state.register_values.end()) {
     reg_value = pos->second;
@@ -387,15 +395,8 @@ bool UnwindAssemblyInstEmulation::GetRegisterValue(
                  // to it...
   }
   // We are making up a value that is recognizable...
-  reg_value.SetUInt(GetSentinelFor(reg_info), reg_info.byte_size);
+  reg_value.SetUInt(reg_id, reg_info.byte_size);
   return false;
-}
-
-uint64_t UnwindAssemblyInstEmulation::GetSentinelFor(
-    const RegisterDescriptor &reg_info) {
-  // The sentinel is the register's [register kind, register number] pair, which
-  // is unique per register.
-  return MakeRegisterKindValuePair(reg_info);
 }
 
 bool UnwindAssemblyInstEmulation::RegisterHoldsEntryValue(

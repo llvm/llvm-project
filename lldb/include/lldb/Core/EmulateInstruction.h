@@ -30,6 +30,7 @@
 
 namespace lldb_private {
 class OptionValueDictionary;
+class RegisterContext;
 class ThreadRegisterContext;
 class RegisterValue;
 class Stream;
@@ -529,6 +530,11 @@ public:
   static bool GetBestRegisterKindAndNumber(const RegisterDescriptor *reg_info,
                                            lldb::RegisterKind &reg_kind,
                                            uint32_t &reg_num);
+
+  /// Resolve an emulator operand in the destination register file. An
+  /// external number can identify several differently sized views.
+  static std::optional<RegisterID>
+  ResolveRegister(const RegisterContext &context, const RegisterDescriptor &reg);
 
   static uint32_t GetInternalRegisterNumber(ThreadRegisterContext *reg_ctx,
                                             const RegisterDescriptor &reg_info);

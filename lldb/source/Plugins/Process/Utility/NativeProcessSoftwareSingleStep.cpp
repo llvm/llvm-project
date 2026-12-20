@@ -23,8 +23,7 @@ struct EmulatorBaton {
   NativeProcessProtocol &m_process;
   NativeRegisterContext &m_reg_context;
 
-  // eRegisterKindDWARF -> RegisterValue
-  std::unordered_map<uint32_t, RegisterValue> m_register_values;
+  std::unordered_map<RegisterID, RegisterValue> m_register_values;
 
   EmulatorBaton(NativeProcessProtocol &process,
                 NativeRegisterContext &reg_context)
@@ -48,23 +47,18 @@ static bool ReadRegisterCallback(EmulateInstruction *instruction, void *baton,
                                  RegisterValue &reg_value) {
   EmulatorBaton *emulator_baton = static_cast<EmulatorBaton *>(baton);
 
-  auto it = emulator_baton->m_register_values.find(
-      reg_info->numbers[eRegisterKindDWARF]);
+  auto id = EmulateInstruction::ResolveRegister(emulator_baton->m_reg_context,
+                                                *reg_info);
+  if (!id)
+    return false;
+
+  auto it = emulator_baton->m_register_values.find(*id);
   if (it != emulator_baton->m_register_values.end()) {
     reg_value = it->second;
     return true;
   }
 
-  auto description = emulator_baton->m_reg_context.GetSchema();
-  const auto *reg =
-      description
-          ? description->FindByNumber(eRegisterKindDWARF,
-                                      reg_info->numbers[eRegisterKindDWARF])
-          : nullptr;
-  if (!reg)
-    return false;
-
-  auto value = emulator_baton->m_reg_context.ReadRegister(reg->id);
+  auto value = emulator_baton->m_reg_context.ReadRegister(*id);
   if (!value) {
     llvm::consumeError(value.takeError());
     return false;
@@ -80,8 +74,11 @@ static bool WriteRegisterCallback(EmulateInstruction *instruction, void *baton,
                                   const RegisterDescriptor *reg_info,
                                   const RegisterValue &reg_value) {
   EmulatorBaton *emulator_baton = static_cast<EmulatorBaton *>(baton);
-  emulator_baton->m_register_values[reg_info->numbers[eRegisterKindDWARF]] =
-      reg_value;
+  auto id = EmulateInstruction::ResolveRegister(emulator_baton->m_reg_context,
+                                                *reg_info);
+  if (!id)
+    return false;
+  emulator_baton->m_register_values[*id] = reg_value;
   return true;
 }
 
