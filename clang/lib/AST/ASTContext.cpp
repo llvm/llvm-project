@@ -4884,16 +4884,47 @@ const FunctionLifetimeInfo *ASTContext::normalizeFunctionLifetimeInfo(
   auto SlotSize = [&](unsigned Slot) {
     return SlotBegins[Slot + 1] - SlotBegins[Slot];
   };
-  bool ElideFromSelfClass = false;
-  if (FirstParamIsSelf && SelfIsImplSubject && !ParamTys.empty() &&
-      ParamTys.front()->isBorrowType() && SlotSize(0) == 2) {
-    // The borrow of self comes first, then the lifetime of its class.
-    ElideFrom = SlotBegins[0] + 1;
-    ElideFromSelfClass = true;
-  } else if (FirstParamIsSelf && !ParamTys.empty() &&
+  // In an impl method, the lifetimes of self's class are the impl's own, as
+  // in Rust's `impl<'a> Trait for Vec<&'a T>`. In self's slot, a borrow of
+  // self comes first, then the lifetimes of its class: those the class
+  // declares, then those its type template arguments bring.
+  //  - ElideFromSelfClass: where the class's lifetime is when it has exactly
+  //    one in all. A lifetime a template argument brought into the return
+  //    type alone is that lifetime.
+  //  - The lifetimes a class written in the return type declares itself
+  //    are elided from the lifetime self's class declares, when it declares
+  //    exactly one, as Rust's `Self`; otherwise, as other functions, from
+  //    the borrow of self.
+  //  - ReturnsSelfFrom: where the lifetimes of self's type begin, when the
+  //    return type is self's type (Rust's `Self`): each of its lifetimes is
+  //    self's lifetime in the same position.
+  std::optional<unsigned> ElideFromSelfClass;
+  std::optional<unsigned> ReturnsSelfFrom;
+  if (FirstParamIsSelf && SelfIsImplSubject && !ParamTys.empty()) {
+    QualType SelfTy = ParamTys.front();
+    bool SelfIsBorrow = false;
+    if (const auto *BT = SelfTy->getAs<BorrowType>()) {
+      SelfTy = BT->getPointeeType();
+      SelfIsBorrow = true;
+    }
+    unsigned ClassBegin = SlotBegins[0] + (SelfIsBorrow ? 1 : 0);
+    unsigned ClassSize = SlotBegins[1] - ClassBegin;
+    if (ClassSize == 1)
+      ElideFromSelfClass = ClassBegin;
+    if (hasSameUnqualifiedType(ResultTy, SelfTy) &&
+        Args.size() - ReturnBegin == ClassSize)
+      ReturnsSelfFrom = ClassBegin;
+    unsigned Declared = 0;
+    if (const CXXRecordDecl *RD = SelfTy->getAsCXXRecordDecl())
+      if (auto Named = getClassLifetimeParams(RD))
+        Declared = Named->size();
+    if (Declared == 1 && SlotSize(0) > ClassBegin - SlotBegins[0])
+      ElideFrom = ClassBegin;
+  }
+  if (!ElideFrom && FirstParamIsSelf && !ParamTys.empty() &&
       ParamTys.front()->isBorrowType() && SlotSize(0) != 0) {
     ElideFrom = SlotBegins[0];
-  } else if (NumParamsBeforeReturn != 1) {
+  } else if (!ElideFrom && NumParamsBeforeReturn != 1) {
     std::optional<unsigned> Only;
     bool Many = false;
     for (unsigned Slot = 0; Slot != ParamTys.size(); ++Slot) {
@@ -4919,7 +4950,19 @@ const FunctionLifetimeInfo *ASTContext::normalizeFunctionLifetimeInfo(
                  P.PackIndex == Shared[I]->PackIndex &&
                  P.Sub == Shared[I]->Sub;
         });
-    if (Shared[I] && (SharedWithParam || !ElideFromSelfClass)) {
+    if (ReturnsSelfFrom &&
+        Args[*ReturnsSelfFrom + (I - ReturnBegin)].getKind() ==
+            LifetimeArg::FunctionParam) {
+      unsigned From = *ReturnsSelfFrom + (I - ReturnBegin);
+      Args[I] = Args[From];
+      if (Assigned.test(From))
+        Assigned.set(I);
+    } else if (Shared[I] && !SharedWithParam && ElideFromSelfClass &&
+        Args[*ElideFromSelfClass].getKind() == LifetimeArg::FunctionParam) {
+      Args[I] = Args[*ElideFromSelfClass];
+      if (Assigned.test(*ElideFromSelfClass))
+        Assigned.set(I);
+    } else if (Shared[I]) {
       Args[I] = LifetimeArg::getFunctionParam(0, GetShared(*Shared[I]),
                                               nullptr);
       Assigned.set(I);

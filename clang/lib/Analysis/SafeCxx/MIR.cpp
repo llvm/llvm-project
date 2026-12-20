@@ -84,6 +84,20 @@ safecxx::mir::constantArrayIndex(const ASTContext &Ctx,
   return Idx->getZExtValue();
 }
 
+const FieldDecl *safecxx::mir::getBoxContents(const CXXRecordDecl *RD) {
+  if (!RD || !RD->getIdentifier() || RD->getName() != "box" ||
+      !RD->hasDefinition())
+    return nullptr;
+  const auto *NS = dyn_cast<NamespaceDecl>(RD->getDeclContext());
+  if (!NS || !NS->getIdentifier() || NS->getName() != "std2" ||
+      !NS->getDeclContext()->getRedeclContext()->isTranslationUnit())
+    return nullptr;
+  for (const FieldDecl *FD : RD->getDefinition()->fields())
+    if (FD->getIdentifier() && FD->getName() == "__phantom_data")
+      return FD;
+  return nullptr;
+}
+
 void safecxx::mir::printPlace(llvm::raw_ostream &OS, const Place &P) {
   // Derefs wrap everything before them: (*_1).f
   std::string S = "_" + std::to_string(P.Local);

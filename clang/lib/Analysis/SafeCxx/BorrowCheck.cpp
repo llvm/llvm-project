@@ -31,6 +31,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "clang/Analysis/Analyses/SafeCxx/BorrowCheck.h"
+#include "clang/AST/Attr.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/DeclCXX.h"
 #include "clang/AST/Expr.h"
@@ -82,8 +83,12 @@ static bool placesConflict(const Place &Loan, const Place &Accessed, Depth D) {
       return true;
     switch (L.K) {
     case Projection::Field:
+      // A choice's tag and its payload overlap: the tag says which
+      // alternative the payload holds, so reading it while the payload is
+      // mutably borrowed conflicts, as rustc's read of a discriminant does.
       if (L.Member != A.Member)
-        return L.Member->getParent()->isUnion();
+        return L.Member->getParent()->isUnion() ||
+               L.Member->getParent()->isChoice();
       break;
     case Projection::Base:
       if (L.BaseClass != A.BaseClass)
@@ -99,18 +104,27 @@ static bool placesConflict(const Place &Loan, const Place &Accessed, Depth D) {
   // reach what the place points to, and drop glue doesn't follow pointers.
   // A user-provided destructor can, though: once the path enters a member
   // of a class that has one, the loan conflicts wherever it leads (rustc's
-  // E0713).
+  // E0713). A destructor marked `[[unsafe::drop_only]]` only drops the
+  // values of its class's type parameters, as drop glue does.
   for (size_t I = Common; I < Loan.Projections.size(); ++I) {
     const Projection &L = Loan.Projections[I];
     if (D == Depth::Drop && L.K == Projection::Field)
       if (const auto *RD = dyn_cast<CXXRecordDecl>(L.Member->getParent()))
         if (const CXXDestructorDecl *Dtor = RD->getDestructor();
-            Dtor && Dtor->isUserProvided())
+            Dtor && Dtor->isUserProvided() &&
+            !Dtor->hasAttr<SafeCxxDropOnlyAttr>())
           return true;
     if (L.K == Projection::Deref && D != Depth::Deep)
       return false;
   }
   return true;
+}
+
+/// Whether \p FD is the tag member of a choice, which says which alternative
+/// its payload holds.
+static bool isChoiceTag(const FieldDecl *FD) {
+  return FD->isImplicit() && FD->getParent()->isChoice() &&
+         !FD->getType()->isUnionType();
 }
 
 /// Whether \p P is reached through a shared borrow.
@@ -338,7 +352,7 @@ void Checker::collect(const Statement &S) {
       // dropped, as for an assignment.
       if (RV.Assigns)
         add(BorrowConflict::Write, RV.P, Depth::Drop, Loc);
-      else
+      else if (!RV.Inspects)
         add(RV.Mutable ? BorrowConflict::MutableAddress : BorrowConflict::Read,
             RV.P, Depth::Deep, Loc);
       break;
@@ -572,45 +586,52 @@ std::string safecxx::mir::describePlace(const Body &B, const Place &P) {
   std::string S = L.Decl->getNameAsString();
   if (S.empty())
     return S;
-  // A dereference followed by a member prints as `->`.
-  bool PendingDeref = false;
+  // The dereferences not printed yet. A dereference followed by a member
+  // prints as `->`; the others before it are parenthesized: `(*p)->f`.
+  unsigned PendingDerefs = 0;
+  auto Wrap = [&](unsigned N) {
+    if (N != 0)
+      S = "(" + std::string(N, '*') + S + ")";
+  };
   for (const Projection &Proj : P.Projections) {
     switch (Proj.K) {
     case Projection::Deref:
-      if (PendingDeref)
-        S = "*" + S;
-      PendingDeref = true;
+      ++PendingDerefs;
       continue;
     case Projection::Field:
-      // `c.b` names the payload of a choice's alternative b, which is a
-      // member of the choice's implicit storage member.
-      if (Proj.Member->isImplicit() && Proj.Member->getParent()->isChoice() &&
-          Proj.Member->getType()->isUnionType())
+      // The value a box owns prints as `*b`.
+      if (Proj.Member == getBoxContents(dyn_cast<CXXRecordDecl>(
+                             Proj.Member->getParent()))) {
+        ++PendingDerefs;
         continue;
-      if (PendingDeref)
+      }
+      // `c.b` names the payload of a choice's alternative b, which is a
+      // member of the choice's implicit storage member. A read of the tag
+      // is a read of the choice.
+      if (Proj.Member->isImplicit() && Proj.Member->getParent()->isChoice() &&
+          (Proj.Member->getType()->isUnionType() || isChoiceTag(Proj.Member)))
+        continue;
+      if (PendingDerefs != 0) {
+        Wrap(PendingDerefs - 1);
         S += "->";
-      else
+      } else {
         S += ".";
+      }
       S += Proj.Member->getNameAsString();
       break;
     case Projection::Base:
-      if (PendingDeref)
-        S = "(*" + S + ")";
+      Wrap(PendingDerefs);
       break;
     case Projection::Index:
-      if (PendingDeref)
-        S = "(*" + S + ")";
+      Wrap(PendingDerefs);
       S += "[...]";
       break;
     case Projection::ConstantIndex:
-      if (PendingDeref)
-        S = "(*" + S + ")";
+      Wrap(PendingDerefs);
       S += "[" + std::to_string(Proj.Offset) + "]";
       break;
     }
-    PendingDeref = false;
+    PendingDerefs = 0;
   }
-  if (PendingDeref)
-    S = "*" + S;
-  return S;
+  return std::string(PendingDerefs, '*') + S;
 }

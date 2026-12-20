@@ -139,6 +139,14 @@ struct Place {
 /// Prints \p P as the MIR printer does: _1, (*_2).f, _3[_4], _3[1].
 void printPlace(llvm::raw_ostream &OS, const Place &P);
 
+/// The member of `std2::box<T>` that stands for the value the box owns, or
+/// null when \p RD isn't a box. As Rust's Box, `*b` and `b->` on a box are
+/// places, not calls: the value is an owned part of the box, so borrows of
+/// different parts of it are disjoint, dropping the box drops it, and a
+/// borrow reached through a borrow it holds doesn't borrow the box. The
+/// member `__phantom_data` has type T and models that value.
+const FieldDecl *getBoxContents(const CXXRecordDecl *RD);
+
 /// The index of \p E when it subscripts an array (not a pointer) of known
 /// size with an integer constant expression within the array's bounds: the
 /// subscript names a fixed element, a ConstantIndex projection.
@@ -211,6 +219,11 @@ struct Rvalue {
   /// and the object has no destructor: the call overwrites the object
   /// without reading its old value, so taking the address isn't a use of it.
   bool Overwrites = false;
+  /// For a shared AddressOf, whether it only inspects the place, as rustc's
+  /// fake read of a match scrutinee: the place must be initialized, and the
+  /// inspection is a use of it, but it conflicts with no loan. The match's
+  /// pattern tests and bindings access the parts they use.
+  bool Inspects = false;
   /// For Unary and Binary, the operator (UnaryOperatorKind or
   /// BinaryOperatorKind); for Cast, the CastKind.
   unsigned Opcode = 0;

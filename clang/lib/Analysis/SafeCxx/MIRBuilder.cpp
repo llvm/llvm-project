@@ -36,6 +36,8 @@
 using namespace clang;
 using namespace clang::safecxx::mir;
 
+static const UnaryOperator *boxOperatorObject(const Expr *E);
+
 namespace {
 
 /// The result of lowering an expression.
@@ -143,6 +145,10 @@ private:
   /// so that borrows through a match's bindings are loans on the matched
   /// object, as in rustc, where a match operates on a place.
   llvm::DenseSet<const ValueDecl *> MatchOperandVars;
+  /// The expressions of match arms' pattern tests, with the location of the
+  /// match's operand. As rustc does, an access a test makes is reported at
+  /// the operand, once per match.
+  llvm::DenseMap<const Stmt *, SourceLocation> MatchTestLocs;
   llvm::DenseMap<const ValueDecl *, Place> MatchOperandPlaces;
   /// The arm expressions of match expressions that have a value, and the
   /// match they belong to.
@@ -198,7 +204,11 @@ private:
   void setTarget(const Expr *E, Target T);
 
   // Statements.
-  void emit(Statement S) { Cur->Statements.push_back(std::move(S)); }
+  void emit(Statement S) {
+    if (auto It = MatchTestLocs.find(S.Origin); It != MatchTestLocs.end())
+      S.Loc = It->second;
+    Cur->Statements.push_back(std::move(S));
+  }
   void emitAssign(Place Dest, Rvalue RV, SourceLocation Loc, const Stmt *S);
   void emitPlaceStatement(Statement::Kind K, Place P, SourceLocation Loc,
                           const Stmt *S);
@@ -219,6 +229,9 @@ private:
   Operand toOperand(const Value &V, const Expr *E);
   Place toPlace(const Value &V, const Expr *E);
   Place derefOf(const Operand &O, const Expr *E);
+  /// When \p E is `*b` or the base of `b->m` on a std2::box `b`, the place
+  /// of the value the box owns (getBoxContents).
+  std::optional<Place> boxContents(const Expr *E);
   /// The argument for a parameter of type \p ParamTy (null for a variadic
   /// argument).
   Operand argument(const Expr *Arg, QualType ParamTy);
@@ -518,8 +531,20 @@ void Builder::prepare(const Stmt *S) {
     }
     prepare(M->getOperandDeclStmt());
     bool HasValue = !M->isConcise() && !M->getType()->isVoidType();
+    SourceLocation OperandLoc =
+        OperandVar->getInit()
+            ? OperandVar->getInit()->IgnoreImplicit()->getExprLoc()
+            : M->getExprLoc();
     for (unsigned I = 0; I < M->getNumArms(); ++I) {
       SafeCxxMatchExpr::Arm Arm = M->getArm(I);
+      llvm::SmallVector<const Stmt *, 8> Tests{Arm.Cond};
+      while (!Tests.empty()) {
+        const Stmt *T = Tests.pop_back_val();
+        if (!T || isa<LambdaExpr, SafeCxxMatchExpr>(T))
+          continue;
+        MatchTestLocs.try_emplace(T, OperandLoc);
+        Tests.append(T->child_begin(), T->child_end());
+      }
       prepare(Arm.Cond);
       llvm::SmallVector<BindingDecl *, 4> Bindings;
       Arm.Pattern->collectBindings(Bindings);
@@ -609,6 +634,19 @@ void Builder::prepare(const Stmt *S) {
     T.MTE = MTE;
     setTarget(MTE->getSubExpr(), T);
   } else if (const auto *CE = dyn_cast<CallExpr>(S)) {
+    // The borrow of a box that is the object argument of its operator* or
+    // operator-> isn't evaluated: the call is a place or a borrow of the
+    // box's value (boxContents).
+    if (const Expr *Arg = boxOperatorObject(CE))
+      Values[Arg] = Value();
+    // A member call through `b->` on a box: the call names the place.
+    if (const auto *MCE = dyn_cast<CXXMemberCallExpr>(CE))
+      if (const auto *ME =
+              dyn_cast<MemberExpr>(MCE->getCallee()->IgnoreParens());
+          ME && ME->isArrow() && MCE->getImplicitObjectArgument() &&
+          boxOperatorObject(MCE->getImplicitObjectArgument()))
+        Values[MCE->getImplicitObjectArgument()->IgnoreParenImpCasts()] =
+            Value();
     findTwoPhaseBorrow(CE);
   } else if (const auto *CO = dyn_cast<AbstractConditionalOperator>(S)) {
     Arms[CO->getTrueExpr()->IgnoreParens()] = CO;
@@ -622,6 +660,17 @@ void Builder::prepare(const Stmt *S) {
         Load && Load->getCastKind() == CK_LValueToRValue)
       SharedReborrowLoads.insert(Load);
   } else if (isa<UnaryOperator, MemberExpr>(S)) {
+    // `*b` and `b->m` on a box name the place of the box's value; the call
+    // of operator* or operator-> under them isn't evaluated.
+    const Expr *BoxCall = nullptr;
+    if (const auto *UO = dyn_cast<UnaryOperator>(S);
+        UO && UO->getOpcode() == UO_Deref)
+      BoxCall = UO->getSubExpr();
+    else if (const auto *ME = dyn_cast<MemberExpr>(S);
+             ME && ME->isArrow() && isa<FieldDecl>(ME->getMemberDecl()))
+      BoxCall = ME->getBase();
+    if (BoxCall && boxOperatorObject(BoxCall))
+      Values[BoxCall->IgnoreParenImpCasts()] = Value();
     const Expr *Ptr = nullptr;
     if (const auto *UO = dyn_cast<UnaryOperator>(S);
         UO && UO->getOpcode() == UO_Deref)
@@ -743,6 +792,35 @@ Place Builder::derefOf(const Operand &O, const Expr *E) {
   LocalId T = newTemp(E->getType(), E);
   emitAssign(Place(T), useOf(O, E), E->getExprLoc(), E);
   return Place(T).project(Projection::deref());
+}
+
+/// When \p E is a call of a std2::box's operator* or operator-> whose object
+/// argument is a borrow `^b`, that borrow.
+static const UnaryOperator *boxOperatorObject(const Expr *E) {
+  const auto *OCE = dyn_cast<CXXOperatorCallExpr>(E->IgnoreParenImpCasts());
+  if (!OCE || OCE->getNumArgs() != 1 ||
+      (OCE->getOperator() != OO_Star && OCE->getOperator() != OO_Arrow))
+    return nullptr;
+  const auto *MD = dyn_cast_or_null<CXXMethodDecl>(OCE->getCalleeDecl());
+  if (!MD || !getBoxContents(MD->getParent()))
+    return nullptr;
+  const auto *UO = dyn_cast<UnaryOperator>(OCE->getArg(0)->IgnoreParenImpCasts());
+  if (!UO ||
+      (UO->getOpcode() != UO_Borrow && UO->getOpcode() != UO_BorrowConst))
+    return nullptr;
+  return UO;
+}
+
+std::optional<Place> Builder::boxContents(const Expr *E) {
+  const UnaryOperator *Obj = boxOperatorObject(E);
+  if (!Obj)
+    return std::nullopt;
+  const auto *OCE = cast<CXXOperatorCallExpr>(E->IgnoreParenImpCasts());
+  const auto *MD = cast<CXXMethodDecl>(OCE->getCalleeDecl());
+  // The place is in `b` itself, not in the borrow of it.
+  const Expr *Box = Obj->getSubExpr();
+  return toPlace(lower(Box), Box)
+      .project(Projection::field(getBoxContents(MD->getParent())));
 }
 
 Operand Builder::addressOf(const Place &P, QualType PointeeTy,
@@ -925,9 +1003,17 @@ Value Builder::lowerImpl(const Expr *E) {
 
   if (const auto *ME = dyn_cast<MemberExpr>(E)) {
     if (const auto *F = dyn_cast<FieldDecl>(ME->getMemberDecl())) {
-      Value Base = lower(ME->getBase());
-      Place P = ME->isArrow() ? derefOf(toOperand(Base, ME->getBase()), E)
-                              : toPlace(Base, ME->getBase());
+      std::optional<Place> Boxed;
+      if (ME->isArrow())
+        Boxed = boxContents(ME->getBase());
+      Place P;
+      if (Boxed) {
+        P = std::move(*Boxed);
+      } else {
+        Value Base = lower(ME->getBase());
+        P = ME->isArrow() ? derefOf(toOperand(Base, ME->getBase()), E)
+                          : toPlace(Base, ME->getBase());
+      }
       P = P.project(Projection::field(F));
       if (F->getType()->isReferenceType())
         P = P.project(Projection::deref());
@@ -955,8 +1041,21 @@ Value Builder::lowerImpl(const Expr *E) {
     return lowerUnary(UO);
   if (const auto *BO = dyn_cast<BinaryOperator>(E))
     return lowerBinary(BO);
-  if (const auto *CE = dyn_cast<CallExpr>(E))
+  if (const auto *CE = dyn_cast<CallExpr>(E)) {
+    // `b->` on a box used as the borrow it returns (the object argument of a
+    // `self^` member function) is a borrow of the box's value.
+    if (std::optional<Place> Boxed = boxContents(CE)) {
+      const auto *BT = CE->getType()->getAs<BorrowType>();
+      Rvalue RV;
+      RV.K = BT && BT->getPointeeType().isConstQualified()
+                 ? Rvalue::SharedBorrow
+                 : Rvalue::Borrow;
+      RV.P = std::move(*Boxed);
+      RV.LoanRegion = B.newRegion();
+      return finishPrvalue(CE, std::move(RV));
+    }
     return lowerCall(CE);
+  }
   if (const auto *CE = dyn_cast<CXXConstructExpr>(E))
     return lowerConstruct(CE);
 
@@ -1207,6 +1306,8 @@ Value Builder::lowerUnary(const UnaryOperator *UO) {
   const Expr *Sub = UO->getSubExpr();
   switch (UO->getOpcode()) {
   case UO_Deref:
+    if (std::optional<Place> Boxed = boxContents(Sub))
+      return Value::place(std::move(*Boxed));
     return Value::place(derefOf(toOperand(lower(Sub), Sub), UO));
   case UO_Borrow:
   case UO_BorrowConst: {
@@ -1399,7 +1500,19 @@ Value Builder::lowerCall(const CallExpr *CE) {
   if (const auto *MCE = dyn_cast<CXXMemberCallExpr>(CE)) {
     const Expr *Obj = MCE->getImplicitObjectArgument();
     const auto *ME = dyn_cast<MemberExpr>(MCE->getCallee()->IgnoreParens());
-    if (Obj) {
+    std::optional<Place> Boxed;
+    if (Obj && ME && ME->isArrow())
+      Boxed = boxContents(Obj);
+    if (Boxed) {
+      // `b->f()` on a box is `(*b).f()`; Obj is the call of operator->.
+      QualType T = Obj->getType()->getAs<BorrowType>()
+                       ? Obj->getType()->getAs<BorrowType>()->getPointeeType()
+                       : Obj->getType()->getPointeeType();
+      St.Args.push_back(addressOf(*Boxed, Method && Method->isConst()
+                                              ? T.withConst()
+                                              : T,
+                                  Obj));
+    } else if (Obj) {
       Value OV = lower(Obj);
       if (ME && ME->isArrow())
         St.Args.push_back(toOperand(OV, Obj));
@@ -1537,13 +1650,15 @@ void Builder::lowerMatchOperand(const VarDecl *VD, const DeclStmt *DS) {
   if (!Init)
     return;
   Place P = toPlace(lower(Init), Init);
-  // The match reads its operand as it starts, as rustc's fake read of the
+  // The match inspects its operand as it starts, as rustc's fake read of the
   // scrutinee does, even when no arm tests or binds anything: so matching a
-  // relocated object, or one that is mutably borrowed, is an error.
+  // relocated object is an error. A borrow of the operand doesn't conflict
+  // with the inspection, only with the tests and bindings that touch it.
   Rvalue RV;
   RV.K = Rvalue::AddressOf;
   RV.P = P;
   RV.Mutable = false;
+  RV.Inspects = true;
   RV.Origin = Init;
   LocalId T = newTemp(Ctx.getPointerType(Init->getType().withConst()), Init);
   emitAssign(Place(T), std::move(RV), Init->getExprLoc(), DS);
