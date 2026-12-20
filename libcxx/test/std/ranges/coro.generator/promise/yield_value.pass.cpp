@@ -11,12 +11,15 @@
 // <generator>
 // yield_value(yielded);
 // yield_value(const remove_reference_t<yielded>&);
+// yield_value(ranges::elements_of<R, Alloc>);
 
 #include <generator>
 
 #include <cassert>
+#include <cstddef>
 #include <initializer_list>
 #include <memory>
+#include <ranges>
 #include <utility>
 
 #include "MoveOnly.h"
@@ -88,6 +91,49 @@ std::generator<ListConstructor> list_constructor() {
   co_yield value;
 }
 
+// LWG 3899: co_yielding elements of an lvalue generator uses the generator overload.
+namespace lwg3899 {
+
+// A generator delegation does not use the allocator in elements_of.
+// Instantiating the general range overload with this type would be ill-formed.
+struct UnusedAllocator {};
+
+using Child = std::generator<int&&, int, std::allocator<int>>;
+
+Child child(std::shared_ptr<int> lifetime) { co_yield *lifetime; }
+
+std::generator<int> parent(bool lvalue, bool& destroyed) {
+  auto lifetime               = std::make_shared<int>(42);
+  std::weak_ptr<int> observer = lifetime;
+  auto g                      = child(std::move(lifetime));
+  using P                     = std::generator<int>::promise_type;
+  static_assert(noexcept(std::declval<P&>().yield_value(std::ranges::elements_of(g, UnusedAllocator{}))));
+  static_assert(noexcept(std::declval<P&>().yield_value(std::ranges::elements_of(std::move(g), UnusedAllocator{}))));
+  if (lvalue)
+    co_yield std::ranges::elements_of(g, UnusedAllocator{});
+  else
+    co_yield std::ranges::elements_of(std::move(g), UnusedAllocator{});
+  // Parameters live until the coroutine frame is destroyed, not merely until its body returns.
+  assert(observer.expired());
+  destroyed = true;
+  co_yield 43;
+}
+
+void test() {
+  for (bool lvalue : {false, true}) {
+    bool destroyed = false;
+    auto g         = parent(lvalue, destroyed);
+    auto i         = g.begin();
+    assert(*i == 42 && !destroyed);
+    ++i;
+    assert(*i == 43 && destroyed);
+    ++i;
+    assert(i == g.end());
+  }
+}
+
+} // namespace lwg3899
+
 #ifndef TEST_HAS_NO_EXCEPTIONS
 struct ThrowingCopy {
   ThrowingCopy() = default;
@@ -97,6 +143,106 @@ std::generator<ThrowingCopy> throwing_copy() {
   const ThrowingCopy value;
   co_yield value;
 }
+
+// LWG 3894: yield_value(elements_of<R, Alloc>) must allow exceptions to propagate.
+namespace lwg3894 {
+
+enum class Failure { Begin, End, IteratorMove, SentinelCopy, Dereference, Increment };
+struct Error {};
+
+template <Failure failure>
+struct Iterator {
+  using value_type      = int;
+  using difference_type = std::ptrdiff_t;
+  int* ptr;
+  explicit Iterator(int* p) : ptr(p) {}
+  Iterator(Iterator&& other) noexcept(failure != Failure::IteratorMove) : ptr(other.ptr) {
+    if constexpr (failure == Failure::IteratorMove)
+      throw Error{};
+  }
+  Iterator& operator=(Iterator&&) = default;
+  int& operator*() const noexcept(failure != Failure::Dereference) {
+    if constexpr (failure == Failure::Dereference)
+      throw Error{};
+    return *ptr;
+  }
+  Iterator& operator++() noexcept(failure != Failure::Increment) {
+    if constexpr (failure == Failure::Increment)
+      throw Error{};
+    ++ptr;
+    return *this;
+  }
+  void operator++(int) { ++*this; }
+};
+
+template <Failure failure>
+struct Sentinel {
+  int* ptr   = nullptr;
+  Sentinel() = default;
+  explicit Sentinel(int* p) : ptr(p) {}
+  Sentinel(const Sentinel& other) noexcept(failure != Failure::SentinelCopy) : ptr(other.ptr) {
+    if constexpr (failure == Failure::SentinelCopy)
+      throw Error{};
+  }
+  Sentinel& operator=(const Sentinel&) = default;
+  friend bool operator==(const Iterator<failure>& i, const Sentinel& s) noexcept { return i.ptr == s.ptr; }
+};
+
+template <Failure failure>
+struct Range {
+  int value = 42;
+  Iterator<failure> begin() {
+    if constexpr (failure == Failure::Begin)
+      throw Error{};
+    return Iterator<failure>(&value);
+  }
+  Sentinel<failure> end() {
+    if constexpr (failure == Failure::End)
+      throw Error{};
+    return Sentinel<failure>(&value + 1);
+  }
+};
+
+template <Failure failure>
+std::generator<const int&> generate(bool& caught) {
+  Range<failure> range;
+  try {
+    co_yield std::ranges::elements_of(range);
+    assert(false);
+  } catch (const Error&) {
+    caught = true;
+  }
+  co_yield 99; // The parent can continue after a failure to initialize or iterate the nested range.
+}
+
+template <Failure failure>
+void test_failure() {
+  using R       = Range<failure>;
+  using Promise = std::generator<const int&>::promise_type;
+  static_assert(std::ranges::input_range<R>);
+  static_assert(!noexcept(std::declval<Promise&>().yield_value(std::ranges::elements_of(std::declval<R&>()))));
+  bool caught = false;
+  auto g      = generate<failure>(caught);
+  auto i      = g.begin();
+  if constexpr (failure == Failure::Increment) {
+    assert(*i == 42 && !caught);
+    ++i;
+  }
+  assert(*i == 99 && caught);
+  ++i;
+  assert(i == g.end());
+}
+
+void test() {
+  test_failure<Failure::Begin>();
+  test_failure<Failure::End>();
+  test_failure<Failure::IteratorMove>();
+  test_failure<Failure::SentinelCopy>();
+  test_failure<Failure::Dereference>();
+  test_failure<Failure::Increment>();
+}
+
+} // namespace lwg3894
 #endif
 
 int main(int, char**) {
@@ -138,7 +284,9 @@ int main(int, char**) {
     ++i;
     assert(i == g.end());
   }
+  lwg3899::test();
 #ifndef TEST_HAS_NO_EXCEPTIONS
+  lwg3894::test();
   try {
     auto g = throwing_copy();
     (void)g.begin();
