@@ -1,7 +1,19 @@
-// RUN: %check_clang_tidy %s cppcoreguidelines-macro-usage -std=c++17-or-later %t -- -header-filter=.* -system-headers --
+// RUN: %check_clang_tidy %s cppcoreguidelines-macro-usage -std=c++17-or-later %t -- -header-filter=.* -system-headers -- -I%S
 
 #ifndef INCLUDE_GUARD
 #define INCLUDE_GUARD
+
+#define CONFIG_VALUE 1
+#if CONFIG_VALUE
+int enabled = CONFIG_VALUE;
+#endif
+
+#define HEADER "Inputs/macro-usage.h"
+#include HEADER
+
+#undef CONFIG_VALUE
+#define CONFIG_VALUE 2
+// CHECK-MESSAGES: [[@LINE-1]]:9: warning: macro 'CONFIG_VALUE' used to declare a constant
 
 #define PROBLEMATIC_CONSTANT 0
 // CHECK-MESSAGES: [[@LINE-1]]:9: warning: macro 'PROBLEMATIC_CONSTANT' used to declare a constant; consider using a 'constexpr' constant

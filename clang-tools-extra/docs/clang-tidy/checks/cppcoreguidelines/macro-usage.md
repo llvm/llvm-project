@@ -4,7 +4,8 @@
 # cppcoreguidelines-macro-usage
 
 Finds macro usage that is considered problematic because better language
-constructs exist for the task.
+constructs exist for the task. Macros expanded in preprocessor directives
+such as `#if` and `#include` are excluded from `constexpr` suggestions.
 
 The relevant sections in the C++ Core Guidelines are
 [ES.31](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines#es31-dont-use-macros-for-constants-or-functions), and

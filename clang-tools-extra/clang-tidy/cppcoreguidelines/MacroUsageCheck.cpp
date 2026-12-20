@@ -11,7 +11,10 @@
 #include "clang/Frontend/CompilerInstance.h"
 #include "clang/Lex/PPCallbacks.h"
 #include "clang/Lex/Preprocessor.h"
+#include "clang/Lex/PreprocessorLexer.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/Support/Regex.h"
 #include <cctype>
 #include <functional>
@@ -28,11 +31,11 @@ namespace {
 
 class MacroUsageCallbacks : public PPCallbacks {
 public:
-  MacroUsageCallbacks(MacroUsageCheck *Check, const SourceManager &SM,
+  MacroUsageCallbacks(MacroUsageCheck *Check, Preprocessor &PP,
                       StringRef RegExpStr, bool CapsOnly,
                       bool IgnoreCommandLine)
-      : Check(Check), SM(SM), RegExp(RegExpStr), CheckCapsOnly(CapsOnly),
-        IgnoreCommandLineMacros(IgnoreCommandLine) {}
+      : Check(Check), PP(PP), SM(PP.getSourceManager()), RegExp(RegExpStr),
+        CheckCapsOnly(CapsOnly), IgnoreCommandLineMacros(IgnoreCommandLine) {}
   void MacroDefined(const Token &MacroNameTok,
                     const MacroDirective *MD) override {
     if (SM.isWrittenInBuiltinFile(MD->getLocation()) ||
@@ -51,14 +54,34 @@ public:
     if (MacroName == "__GCC_HAVE_DWARF2_CFI_ASM")
       return;
     if (!CheckCapsOnly && !RegExp.match(MacroName))
-      Check->warnMacro(MD, MacroName);
+      Candidates.emplace_back(MD, MacroName);
 
     if (CheckCapsOnly && !isCapsOnly(MacroName))
       Check->warnNaming(MD, MacroName);
   }
 
+  void MacroExpands(const Token &, const MacroDefinition &MD, SourceRange,
+                    const MacroArgs *) override {
+    if (CheckCapsOnly)
+      return;
+    const auto *Lexer = PP.getCurrentFileLexer();
+    if (Lexer && Lexer->isParsingPreprocessorDirective())
+      UsedInDirectives.insert(MD.getMacroInfo());
+  }
+
+  void EndOfMainFile() override {
+    // A constexpr replacement cannot be used in a preprocessor directive.
+    // Track definitions rather than names so redefinitions are independent.
+    for (const auto &[MD, Name] : Candidates)
+      if (!UsedInDirectives.contains(MD->getMacroInfo()))
+        Check->warnMacro(MD, Name);
+  }
+
 private:
+  llvm::SmallVector<std::pair<const MacroDirective *, StringRef>> Candidates;
+  llvm::SmallPtrSet<const MacroInfo *, 16> UsedInDirectives;
   MacroUsageCheck *Check;
+  Preprocessor &PP;
   const SourceManager &SM;
   const llvm::Regex RegExp;
   bool CheckCapsOnly;
@@ -76,7 +99,7 @@ void MacroUsageCheck::registerPPCallbacks(const SourceManager &SM,
                                           Preprocessor *PP,
                                           Preprocessor *ModuleExpanderPP) {
   PP->addPPCallbacks(std::make_unique<MacroUsageCallbacks>(
-      this, SM, AllowedRegexp, CheckCapsOnly, IgnoreCommandLineMacros));
+      this, *PP, AllowedRegexp, CheckCapsOnly, IgnoreCommandLineMacros));
 }
 
 void MacroUsageCheck::warnMacro(const MacroDirective *MD, StringRef MacroName) {
