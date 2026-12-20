@@ -570,9 +570,13 @@ struct RelativeReloc {
   size_t relocIdx;
 };
 
-class RelrBaseSection : public SyntheticSection {
+// RelrSection is used to encode offsets for relative relocations.
+// Proposal for adding SHT_RELR sections to generic-abi is here:
+//   https://groups.google.com/forum/#!topic/generic-abi/bX460iggiKg
+// For more details, see the comment in RelrSection::updateAllocSize(Ctx &ctx).
+class RelrSection final : public SyntheticSection {
 public:
-  RelrBaseSection(Ctx &, unsigned concurrency, bool isAArch64Auth = false);
+  RelrSection(Ctx &, unsigned concurrency, bool isAArch64Auth = false);
   /// Add a relative dynamic relocation that uses the target address of \p sym
   /// (i.e. InputSection::getRelocTargetVA()) + \p addend as the addend.
   template <bool concurrent = false>
@@ -591,26 +595,14 @@ public:
            llvm::any_of(relocsVec, [](auto &v) { return !v.empty(); });
   }
   void finalizeContents() override;
-  SmallVector<RelativeReloc, 0> relocs;
-
-protected:
-  void mergeRels();
-  SmallVector<SmallVector<RelativeReloc, 0>, 0> relocsVec;
-};
-
-// RelrSection is used to encode offsets for relative relocations.
-// Proposal for adding SHT_RELR sections to generic-abi is here:
-//   https://groups.google.com/forum/#!topic/generic-abi/bX460iggiKg
-// For more details, see the comment in RelrSection::updateAllocSize(Ctx &ctx).
-class RelrSection final : public RelrBaseSection {
-public:
-  RelrSection(Ctx &, unsigned concurrency, bool isAArch64Auth = false);
-
   bool updateAllocSize(Ctx &) override;
   size_t getSize() const override { return relrRelocs.size() * this->entsize; }
   void writeTo(uint8_t *buf) override;
 
+  SmallVector<RelativeReloc, 0> relocs;
+
 private:
+  SmallVector<SmallVector<RelativeReloc, 0>, 0> relocsVec;
   SmallVector<uint64_t, 0> relrRelocs;
 };
 

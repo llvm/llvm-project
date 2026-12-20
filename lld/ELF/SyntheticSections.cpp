@@ -1605,17 +1605,18 @@ template <class ELFT> void RelocationSection::writeToImpl(uint8_t *buf) {
   }
 }
 
-RelrBaseSection::RelrBaseSection(Ctx &ctx, unsigned concurrency,
-                                 bool isAArch64Auth)
+RelrSection::RelrSection(Ctx &ctx, unsigned concurrency, bool isAArch64Auth)
     : SyntheticSection(
           ctx, isAArch64Auth ? ".relr.auth.dyn" : ".relr.dyn",
           isAArch64Auth
               ? SHT_AARCH64_AUTH_RELR
               : (ctx.arg.useAndroidRelrTags ? SHT_ANDROID_RELR : SHT_RELR),
           SHF_ALLOC, ctx.arg.wordsize),
-      relocsVec(concurrency) {}
+      relocsVec(concurrency) {
+  entsize = ctx.arg.wordsize;
+}
 
-void RelrBaseSection::mergeRels() {
+void RelrSection::finalizeContents() {
   size_t newSize = relocs.size();
   for (const auto &v : relocsVec)
     newSize += v.size();
@@ -1624,8 +1625,6 @@ void RelrBaseSection::mergeRels() {
     llvm::append_range(relocs, v);
   relocsVec.clear();
 }
-
-void RelrBaseSection::finalizeContents() { mergeRels(); }
 
 AndroidPackedRelocationSection::AndroidPackedRelocationSection(
     Ctx &ctx, StringRef name, unsigned concurrency)
@@ -1875,11 +1874,6 @@ bool AndroidPackedRelocationSection::updateAllocSize(Ctx &ctx) {
   // turn can affect the sizes of the LEB-encoded integers stored in this
   // section.
   return relocData.size() != oldSize;
-}
-
-RelrSection::RelrSection(Ctx &ctx, unsigned concurrency, bool isAArch64Auth)
-    : RelrBaseSection(ctx, concurrency, isAArch64Auth) {
-  this->entsize = ctx.arg.wordsize;
 }
 
 void RelrSection::writeTo(uint8_t *buf) {

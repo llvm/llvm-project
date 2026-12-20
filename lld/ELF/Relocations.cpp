@@ -713,7 +713,7 @@ static void addRelativeReloc(Ctx &ctx, InputSection &isec, uint64_t offsetInSec,
   //
   // MTE globals may need to store the original addend as well so cannot use
   // relrDyn. TODO: It should be unambiguous when not using R_ADDEND_NEG below?
-  RelrBaseSection *relrDyn = ctx.in.relrDyn.get();
+  RelrSection *relrDyn = ctx.in.relrDyn.get();
   if (isAArch64Auth)
     relrDyn = ctx.in.relrAuthDyn.get();
   if (sym.isTagged())
