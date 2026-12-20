@@ -541,6 +541,8 @@ void X86::relaxTlsLdToLe(uint8_t *loc, const Relocation &rel,
 void X86::relocateAlloc(InputSection &sec, uint8_t *buf) const {
   uint64_t secAddr = sec.getOutputSection()->addr + sec.outSecOff;
   for (const Relocation &rel : sec.relocs()) {
+    if (rel.expr == R_NONE) // See TargetInfo::relocateAlloc.
+      continue;
     uint8_t *loc = buf + rel.offset;
     const uint64_t val =
         SignExtend64(sec.getRelocTargetVA(ctx, rel, secAddr + rel.offset), 32);
