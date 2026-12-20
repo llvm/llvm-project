@@ -409,8 +409,9 @@ static void addDependentLibrary(Ctx &ctx, StringRef specifier,
 
 // Record the membership of a section group so that in the garbage collection
 // pass, section group members are kept or discarded as a unit.
-static void handleSectionGroup(Ctx &ctx, ArrayRef<InputSection *> sections,
+static void handleSectionGroup(Ctx &ctx, ObjFile &file,
                                ArrayRef<ELF64LE::Word> entries) {
+  ArrayRef<InputSection *> sections = file.getSections();
   bool hasAlloc = false;
   for (uint32_t index : entries.slice(1)) {
     if (index >= sections.size())
@@ -426,39 +427,22 @@ static void handleSectionGroup(Ctx &ctx, ArrayRef<InputSection *> sections,
   if (!hasAlloc)
     return;
 
-  // Connect the members in a circular doubly-linked list via
-  // nextInSectionGroup.
-  InputSection *head;
-  InputSection *prev = nullptr;
+  // Connect the members in a circular linked list via nextInSectionGroup.
+  if (file.nextInSectionGroup.empty())
+    file.nextInSectionGroup.resize(sections.size());
+  uint32_t head = 0, prev = 0;
   for (uint32_t index : entries.slice(1)) {
     InputSection *s = sections[index];
     if (!s || s == ctx.discardedSec)
       continue;
     if (prev)
-      prev->nextInSectionGroup = s;
+      file.nextInSectionGroup[prev] = index;
     else
-      head = s;
-    prev = s;
+      head = index;
+    prev = index;
   }
   if (prev)
-    prev->nextInSectionGroup = head;
-}
-
-// Call fn with the ELFType of the file's kind.
-template <class F>
-static decltype(auto) invokeOnKind(const ELFFileBase &f, F &&fn) {
-  switch (f.ekind) {
-  case ELF32LEKind:
-    return fn(ELF32LE());
-  case ELF32BEKind:
-    return fn(ELF32BE());
-  case ELF64LEKind:
-    return fn(ELF64LE());
-  case ELF64BEKind:
-    return fn(ELF64BE());
-  default:
-    llvm_unreachable("unknown ELFKind");
-  }
+    file.nextInSectionGroup[prev] = head;
 }
 
 DWARFCache *ELFFileBase::getDwarf() {
@@ -1036,7 +1020,7 @@ void ObjFile::initializeSections() {
       // is acceptable because section merging is optional.
       if (auto *ms = dyn_cast<MergeInputSection>(s)) {
         s = makeThreadLocal<InputSection>(
-            ms->file, ms->name, ms->type, ms->flags, ms->addralign(),
+            ms->file, ms->name(), ms->type, ms->flags, ms->addralign(),
             ms->entsize, ms->contentMaybeDecompress());
         s->shndx = info;
         sections[info] = s;
@@ -1058,7 +1042,7 @@ void ObjFile::initializeSections() {
             *this, sec, check(getSectionName(sec, shstrtab)));
         // If the relocated section is discarded (due to /DISCARD/ or
         // --gc-sections), the relocation section should be discarded as well.
-        s->dependentSections.push_back(isec);
+        addDependent(info, isec);
         sections[i] = isec;
       }
       continue;
@@ -1081,10 +1065,10 @@ void ObjFile::initializeSections() {
     // A SHF_LINK_ORDER section is discarded if its linked-to section is
     // discarded.
     InputSection *isec = this->sections[i];
-    linkSec->dependentSections.push_back(isec);
+    addDependent(sec.sh_link, isec);
     if (!linkSec->isDirectToOS())
       ErrAlways(ctx)
-          << "a section " << isec->name
+          << "a section " << isec->name()
           << " with SHF_LINK_ORDER should not refer a non-regular section: "
           << linkSec;
   }
@@ -1096,7 +1080,7 @@ void ObjFile::initializeSections() {
     handleAArch64BAAndGnuProperties(this, ctx, aarch64BAsubSections);
 
   for (ArrayRef<Elf_Word> entries : selectedGroups)
-    handleSectionGroup(ctx, this->sections, entries);
+    handleSectionGroup(ctx, *this, entries);
 }
 
 template <typename ELFT>
@@ -1180,7 +1164,7 @@ static void readGnuProperty(Ctx &ctx, const InputSection &sec, ObjFile &f) {
   ArrayRef<uint8_t> data = sec.content();
   auto err = [&](const uint8_t *place) -> ELFSyncStream {
     auto diag = Err(ctx);
-    diag << sec.file << ":(" << sec.name << "+0x"
+    diag << sec.file << ":(" << sec.name() << "+0x"
          << Twine::utohexstr(place - sec.content().data()) << "): ";
     return diag;
   };
@@ -1312,6 +1296,12 @@ InputSection *ObjFile::createInputSection(uint32_t idx, const Elf_Shdr &sec,
   if ((sec.sh_flags & SHF_MERGE) && shouldMerge(sec, name))
     return makeThreadLocal<MergeInputSection>(*this, sec, name);
   return makeThreadLocal<InputSection>(*this, sec, name);
+}
+
+void ObjFile::addDependent(uint32_t target, InputSection *dependent) {
+  if (dependents.empty())
+    dependents.resize(sections.size());
+  dependents[target].push_back(dependent);
 }
 
 Symbol *ObjFile::insertGlobal(size_t i) {
@@ -1892,6 +1882,9 @@ static uint16_t getBitcodeMachineKind(Ctx &ctx, StringRef path,
     return EM_ARM;
   case Triple::avr:
     return EM_AVR;
+  case Triple::bpfel:
+  case Triple::bpfeb:
+    return EM_BPF;
   case Triple::hexagon:
     return EM_HEXAGON;
   case Triple::loongarch32:

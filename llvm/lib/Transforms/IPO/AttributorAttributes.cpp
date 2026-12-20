@@ -4009,7 +4009,7 @@ struct AANoAliasReturned final : AANoAliasImpl {
 
     auto CheckReturnValue = [&](Value &RV) -> bool {
       if (Constant *C = dyn_cast<Constant>(&RV))
-        if (C->isNullValue() || isa<UndefValue>(C))
+        if (isa<ConstantPointerNull>(C) || isa<UndefValue>(C))
           return true;
 
       /// For now, we can only deduce noalias if we have call sites.

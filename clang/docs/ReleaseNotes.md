@@ -1064,12 +1064,24 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   through a typedef or alias, which made messages show identical types such as
   `'S3<S2<...>>'` and `'S3<S2<...>>'`. (#GH180046)
 
+- Clang now points to the backslash that continues a function-like macro
+  definition when a directive such as `#include` on the next line triggers
+  a stringization error. (#GH97482)
+
+- Fixed diagnostic source ranges for empty delimited escape sequences and
+  incomplete named universal character names.
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
 
 ### Bug Fixes in This Version
 
+- Fixed an assertion failure when parsing an `asm` label followed by a
+  parenthesized expression list in C. (#GH122120)
+- Fixed a bug in C++11 and later where token pasting (`##`) producing a
+  character or string literal with a reserved `ud-suffix` (not starting with
+  `_`) was rejected as an invalid preprocessing token. (#GH132535)
 - Fixed a bug where token pasting (`##`) producing an invalid universal
   character name (such as `\u0000`), invalid raw string literal, or other
   unknown token was not diagnosed as an invalid preprocessing token.
@@ -1172,6 +1184,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed implicit modules not being rebuilt after changes to `#embed` files.
 - Fixed `clang-scan-deps` not reporting dependencies from `#embed` and `__has_embed`.
 - Fixed an assertion when encountering malformed `struct` and `enum` declarations with missing closing braces. (#GH118061)
+- Clang now normalize `\r\n` to `\n` during `-E` to avoid emitting `\r\r\n`. (#GH122070)
+- Fixed a crash in function template partial ordering during constructor signature help in a class template with a pack. (#GH226788)
 - `__has_include`, `__has_include_next` and `__has_embed` no longer look up the
   file in an operand of a `#if` expression whose value is not used, such as the
   right-hand side of `0 &&`, matching GCC. A file that is never used no longer
@@ -2129,6 +2143,8 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   but not by `collapse`. (#GH199449)
 - Fixed a crash when a non-static data member appears in a `lastprivate` clause
   inside a member function template of a non-template class. (#GH144302)
+- Fixed a crash on an OpenMP directive inside the trailing return type of a
+  lambda. (#GH210261)
 - Fixed a crash when a `linear` clause with the `uval` modifier names a
   reference without an initializer, such as a reference parameter. (#GH108166)
 - Loop-transforming constructs such as `tile` and `unroll` are now allowed
@@ -2184,6 +2200,9 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
 - On a target device, a `declare variant` with `adjust_args` using
   `need_device_ptr` or `need_device_addr` is no longer used to replace a call,
   as required by OpenMP 6.0.
+- Added parsing and semantic analysis support for the optional
+  `do_not_synchronize` argument of the OpenMP 6.0 `nogroup` clause. Code
+  generation does not support the argument yet and reports an error.
 
 ### SYCL Support
 

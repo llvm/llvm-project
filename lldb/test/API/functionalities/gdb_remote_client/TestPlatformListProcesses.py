@@ -123,6 +123,13 @@ class TestPlatformListProcesses(GDBRemoteTestBase):
             self.assertIn('for parent process ID "30000"', result.GetError())
             result.Clear()
 
+            interpreter.HandleCommand("platform process list -a invalid_arch", result)
+            self.assertFalse(result.Succeeded())
+            self.assertIn(
+                "invalid architecture string: 'invalid_arch'", result.GetError()
+            )
+            result.Clear()
+
             if lldbplatformutil.getHostPlatform() != "windows":
                 interpreter.HandleCommand("platform process list -u 10000", result)
                 self.assertFalse(result.Succeeded())
