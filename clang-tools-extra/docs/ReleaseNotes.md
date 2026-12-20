@@ -278,6 +278,12 @@ infrastructure are described first, followed by tool-specific sections.
     - Fixed false negatives when a nested `if` checks the second operand
       of an outer `&&` condition, as in `if (x && y) { if (y) ... }`.
 
+- Improved {doc}`bugprone-std-exception-baseclass
+  <clang-tidy/checks/bugprone/std-exception-baseclass>` check to
+  suppress warnings for throws in `consteval` functions and in branches
+  selected only during constant evaluation by `if consteval` or a direct
+  test of `std::is_constant_evaluated()`.
+
 - Fixed a crash in {doc}`bugprone-std-namespace-modification
   <clang-tidy/checks/bugprone/std-namespace-modification>` when checking
   lambda closure types used as template arguments.
