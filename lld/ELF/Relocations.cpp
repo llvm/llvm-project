@@ -743,7 +743,7 @@ static void addRelativeReloc(Ctx &ctx, InputSection &isec, uint64_t offsetInSec,
 
 template <class PltSection, class GotPltSection>
 static void addPltEntry(Ctx &ctx, PltSection &plt, GotPltSection &gotPlt,
-                        RelocationBaseSection &rel, RelType type, Symbol &sym) {
+                        RelocationSection &rel, RelType type, Symbol &sym) {
   plt.addEntry(sym);
   bool isPreemptible = sym.isPreemptible;
   RelExpr expr = isPreemptible ? R_ADDEND : R_ABS;
@@ -1170,7 +1170,7 @@ void elf::scanRelocations(Ctx &ctx) {
       });
 }
 
-RelocationBaseSection &elf::getIRelativeSection(Ctx &ctx) {
+RelocationSection &elf::getIRelativeSection(Ctx &ctx) {
   // Prior to Android V, there was a bug that caused RELR relocations to be
   // applied after packed relocations. This meant that resolvers referenced by
   // IRELATIVE relocations in the packed relocation section would read
