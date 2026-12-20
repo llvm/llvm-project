@@ -7613,7 +7613,8 @@ static SDValue LowerBuildVectorv16i8(SDValue Op, const SDLoc &DL,
       if (I != 0)
         Elt = DAG.getNode(ISD::SHL, DL, MVT::i32, Elt,
                           DAG.getConstant(I * 8, DL, MVT::i8));
-      V = V ? DAG.getNode(ISD::OR, DL, MVT::i32, V, Elt) : Elt;
+      V = V ? DAG.getNode(ISD::OR, DL, MVT::i32, V, Elt, SDNodeFlags::Disjoint)
+            : Elt;
     }
     assert(V && "Failed to fold v16i8 vector to zero");
     V = DAG.getNode(ISD::SCALAR_TO_VECTOR, DL, MVT::v4i32, V);
@@ -7646,7 +7647,8 @@ static SDValue LowerBuildVectorv16i8(SDValue Op, const SDLoc &DL,
       NextElt = DAG.getNode(ISD::SHL, DL, MVT::i32, NextElt,
                             DAG.getConstant(8, DL, MVT::i8));
       if (ThisIsNonZero)
-        Elt = DAG.getNode(ISD::OR, DL, MVT::i32, NextElt, Elt);
+        Elt = DAG.getNode(ISD::OR, DL, MVT::i32, NextElt, Elt,
+                          SDNodeFlags::Disjoint);
       else
         Elt = NextElt;
     }
