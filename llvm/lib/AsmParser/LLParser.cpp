@@ -3548,6 +3548,8 @@ bool LLParser::parseInitializesAttr(AttrBuilder &B) {
   auto ParseAPSInt = [&](APInt &Val) {
     if (Lex.getKind() != lltok::APSInt)
       return tokError("expected integer");
+    if (Lex.getAPSIntVal().getBitWidth() > 64)
+      return tokError("integer is too large for 64 bits");
     Val = Lex.getAPSIntVal().extend(64);
     Lex.Lex();
     return false;
