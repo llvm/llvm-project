@@ -445,23 +445,6 @@ static void handleSectionGroup(Ctx &ctx, ObjFile &file,
     file.nextInSectionGroup[prev] = head;
 }
 
-// Call fn with the ELFType of the file's kind.
-template <class F>
-static decltype(auto) invokeOnKind(const ELFFileBase &f, F &&fn) {
-  switch (f.ekind) {
-  case ELF32LEKind:
-    return fn(ELF32LE());
-  case ELF32BEKind:
-    return fn(ELF32BE());
-  case ELF64LEKind:
-    return fn(ELF64LE());
-  case ELF64BEKind:
-    return fn(ELF64BE());
-  default:
-    llvm_unreachable("unknown ELFKind");
-  }
-}
-
 DWARFCache *ELFFileBase::getDwarf() {
   assert(fileKind == ObjKind);
   llvm::call_once(initDwarf, [this]() {
@@ -1899,6 +1882,9 @@ static uint16_t getBitcodeMachineKind(Ctx &ctx, StringRef path,
     return EM_ARM;
   case Triple::avr:
     return EM_AVR;
+  case Triple::bpfel:
+  case Triple::bpfeb:
+    return EM_BPF;
   case Triple::hexagon:
     return EM_HEXAGON;
   case Triple::loongarch32:

@@ -3646,8 +3646,21 @@ void Verifier::visitFunction(const Function &F) {
 
   if (F.isMaterializable()) {
     // Function has a body somewhere we can't see.
-    Check(MDs.empty(), "unmaterialized function cannot have metadata", &F,
-          MDs.empty() ? nullptr : MDs.front().second);
+    // Except for !kcfi_type: the bitcode writer stores it for definitions as
+    // a module-level attachment (see writeModuleMetadata), so a lazily loaded
+    // module has it before the function body is materialized.
+    unsigned NumKCFIAttachments = 0;
+    for (const auto &I : MDs) {
+      Check(I.first == LLVMContext::MD_kcfi_type,
+            "unmaterialized function cannot have metadata", &F, I.second);
+      if (I.first == LLVMContext::MD_kcfi_type) {
+        ++NumKCFIAttachments;
+        Check(NumKCFIAttachments == 1,
+              "function must have a single !kcfi_type attachment", &F,
+              I.second);
+        visitMDNode(*I.second, AreDebugLocsAllowed::No);
+      }
+    }
   } else if (F.isDeclaration()) {
     for (const auto &I : MDs) {
       // This is used for call site debug information.
