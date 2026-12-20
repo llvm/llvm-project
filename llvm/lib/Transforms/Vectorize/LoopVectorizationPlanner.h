@@ -758,6 +758,10 @@ class VFSelectionContext {
   /// computeFeasibleMaxVF.
   std::optional<unsigned> MaxSafeElements;
 
+  /// Maximum fixed and scalable VFs VPlans are built for. Set by
+  /// LoopVectorizationPlanner::plan from computeMaxVF.
+  FixedScalableVFPair MaxVFs;
+
   /// Map of scalar integer values to the smallest bitwidth they can be legally
   /// represented as. The vector equivalents of these values should be truncated
   /// to this type.
@@ -833,6 +837,8 @@ public:
   /// vectorization factor for EVL-based vectorization.
   std::optional<unsigned> getMaxSafeElements() const { return MaxSafeElements; }
 
+  void setMaxVFs(FixedScalableVFPair VFs) { MaxVFs = VFs; }
+
   /// Returns true if we should use strict in-order reductions for the given
   /// RdxDesc. This is true if the -enable-strict-reductions flag is passed,
   /// the IsOrdered flag of RdxDesc is set and we do not allow reordering
@@ -853,8 +859,8 @@ public:
                               ElementCount VF) const;
 
   /// Returns true if the load or store \p MemI can be vectorized as a masked
-  /// consecutive access or masked gather/scatter, independent of VF. Assumes
-  /// \p MemI is not a compressed access.
+  /// consecutive access, or as a masked gather/scatter for some feasible VF.
+  /// Assumes \p MemI is not a compressed access.
   bool canMaskAccess(const VPInstruction &MemI) const;
 
   /// Split reductions into those that happen in the loop, and those that

@@ -17,20 +17,18 @@ define void @gather_after_early_exit(ptr noalias %dst, ptr noalias %src, ptr noa
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <32 x i16>, ptr [[TMP0]], align 2
 ; CHECK-NEXT:    [[TMP1:%.*]] = icmp sgt <32 x i16> [[WIDE_LOAD]], splat (i16 500)
 ; CHECK-NEXT:    [[TMP2:%.*]] = freeze <32 x i1> [[TMP1]]
-; CHECK-NEXT:    [[TMP3:%.*]] = call i1 @llvm.vector.reduce.or.v32i1(<32 x i1> [[TMP2]])
-; CHECK-NEXT:    [[TMP4:%.*]] = xor i1 [[TMP3]], true
-; CHECK-NEXT:    br i1 [[TMP4]], label %[[VECTOR_BODY_SKIPPABLE:.*]], label %[[LOOP_LATCH2:.*]]
-; CHECK:       [[VECTOR_BODY_SKIPPABLE]]:
-; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i32, ptr [[IDX]], i64 [[INDEX]]
-; CHECK-NEXT:    [[WIDE_LOAD1:%.*]] = load <32 x i32>, ptr [[TMP5]], align 4
+; CHECK-NEXT:    [[TMP8:%.*]] = call i32 @llvm.experimental.cttz.elts.i32.v32i1(<32 x i1> [[TMP2]], i1 false)
+; CHECK-NEXT:    [[TMP4:%.*]] = zext i32 [[TMP8]] to i64
+; CHECK-NEXT:    [[TMP5:%.*]] = call <32 x i1> @llvm.get.active.lane.mask.v32i1.i64(i64 0, i64 [[TMP4]])
+; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr i32, ptr [[IDX]], i64 [[INDEX]]
+; CHECK-NEXT:    [[WIDE_LOAD1:%.*]] = call <32 x i32> @llvm.masked.load.v32i32.p0(ptr align 4 [[TMP10]], <32 x i1> [[TMP5]], <32 x i32> poison)
 ; CHECK-NEXT:    [[TMP6:%.*]] = zext <32 x i32> [[WIDE_LOAD1]] to <32 x i64>
 ; CHECK-NEXT:    [[TMP7:%.*]] = trunc nsw <32 x i64> [[TMP6]] to <32 x i32>
 ; CHECK-NEXT:    [[WIDE_GEP:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], <32 x i32> [[TMP7]]
-; CHECK-NEXT:    [[WIDE_MASKED_GATHER:%.*]] = call <32 x i32> @llvm.masked.gather.v32i32.v32p0(<32 x ptr> align 4 [[WIDE_GEP]], <32 x i1> splat (i1 true), <32 x i32> poison)
-; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[INDEX]]
-; CHECK-NEXT:    store <32 x i32> [[WIDE_MASKED_GATHER]], ptr [[TMP8]], align 4
-; CHECK-NEXT:    br label %[[LOOP_LATCH2]]
-; CHECK:       [[LOOP_LATCH2]]:
+; CHECK-NEXT:    [[WIDE_MASKED_GATHER:%.*]] = call <32 x i32> @llvm.masked.gather.v32i32.v32p0(<32 x ptr> align 4 [[WIDE_GEP]], <32 x i1> [[TMP5]], <32 x i32> poison)
+; CHECK-NEXT:    [[TMP11:%.*]] = getelementptr i32, ptr [[DST]], i64 [[INDEX]]
+; CHECK-NEXT:    call void @llvm.masked.store.v32i32.p0(<32 x i32> [[WIDE_MASKED_GATHER]], ptr align 4 [[TMP11]], <32 x i1> [[TMP5]])
+; CHECK-NEXT:    [[TMP3:%.*]] = call i1 @llvm.vector.reduce.or.v32i1(<32 x i1> [[TMP2]])
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 32
 ; CHECK-NEXT:    [[TMP9:%.*]] = icmp eq i64 [[INDEX_NEXT]], 992
 ; CHECK-NEXT:    br i1 [[TMP3]], label %[[VECTOR_EARLY_EXIT:.*]], label %[[LOOP_LATCH_INTERIM]]
@@ -39,9 +37,10 @@ define void @gather_after_early_exit(ptr noalias %dst, ptr noalias %src, ptr noa
 ; CHECK:       [[MIDDLE_BLOCK]]:
 ; CHECK-NEXT:    br label %[[SCALAR_PH:.*]]
 ; CHECK:       [[VECTOR_EARLY_EXIT]]:
+; CHECK-NEXT:    [[TMP12:%.*]] = add i64 [[INDEX]], [[TMP4]]
 ; CHECK-NEXT:    br label %[[SCALAR_PH]]
 ; CHECK:       [[SCALAR_PH]]:
-; CHECK-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ 992, %[[MIDDLE_BLOCK]] ], [ [[INDEX]], %[[VECTOR_EARLY_EXIT]] ]
+; CHECK-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ 992, %[[MIDDLE_BLOCK]] ], [ [[TMP12]], %[[VECTOR_EARLY_EXIT]] ]
 ; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
 ; CHECK:       [[LOOP_HEADER]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]

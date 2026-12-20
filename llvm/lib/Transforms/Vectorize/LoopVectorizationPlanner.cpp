@@ -13,6 +13,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "LoopVectorizationPlanner.h"
+#include "VPlanHelpers.h"
 #include "VPlanUtils.h"
 #include "VectorizeOptions.h"
 #include "llvm/Analysis/LoopInfo.h"
@@ -123,13 +124,21 @@ bool VFSelectionContext::canMaskAccess(const VPInstruction &MemI) const {
   std::optional<int64_t> Stride =
       vputils::getConstantStride(Addr, ScalarTy, PSE, TheLoop);
   Align Alignment = getLoadStoreAlignment(MemI.getUnderlyingInstr());
-  bool IsConsecutive = Stride == 1 || Stride == -1;
-  return (IsConsecutive &&
-          isLegalMaskedLoadOrStore(
-              IsLoad, ScalarTy, Alignment,
-              Addr->getScalarType()->getPointerAddressSpace())) ||
-         isLegalGatherOrScatter(IsLoad, ScalarTy, Alignment,
-                                ElementCount::getFixed(1));
+  if ((Stride == 1 || Stride == -1) &&
+      isLegalMaskedLoadOrStore(IsLoad, ScalarTy, Alignment,
+                               Addr->getScalarType()->getPointerAddressSpace()))
+    return true;
+  auto IsLegalGatherOrScatterForSomeVF = [&](ElementCount MinVF,
+                                             ElementCount MaxVF) {
+    return MaxVF.isNonZero() &&
+           any_of(VFRange(MinVF, MaxVF * 2), [&](ElementCount VF) {
+             return isLegalGatherOrScatter(IsLoad, ScalarTy, Alignment, VF);
+           });
+  };
+  return IsLegalGatherOrScatterForSomeVF(ElementCount::getFixed(2),
+                                         MaxVFs.FixedVF) ||
+         IsLegalGatherOrScatterForSomeVF(ElementCount::getScalable(1),
+                                         MaxVFs.ScalableVF);
 }
 
 bool VFSelectionContext::supportsScalableVectors() const {
