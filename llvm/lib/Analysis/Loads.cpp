@@ -1178,15 +1178,21 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   // So the count is:
   //   (GlobalSize - LoadSize - Offset).sdivDown(Stride) - (-Offset).sdivUp(Stride) + 1
 
-  int64_t StrideExtended = Expr.Flags.hasNoUnsignedWrap()
-                               ? Stride.getZExtValue()
-                               : Stride.getSExtValue();
+  // outs() << "GlobalSize=" << GlobalSize << "\n";
+  // outs() << "EltSize=" << EltSize << "\n";
+  // outs() << "Offset=" << Offset << "\n";
+  // outs() << "Stride=" << Stride << "\n";
+
+  int64_t S = Stride.getZExtValue();
 
   int64_t I1 = divideFloorSigned(int64_t(GlobalSize.getFixedValue()) -
                                      int64_t(EltSize.getFixedValue()) - Offset,
-                                 StrideExtended);
+                                 S);
 
-  int64_t I2 = divideCeilSigned(-Offset, Stride.getSExtValue());
+  int64_t I2 = divideCeilSigned(-Offset, S);
+
+  // outs() << "I1=" << I1 << "\n";
+  // outs() << "I2=" << I2 << "\n";
 
   int64_t ElementCount = I1 - I2 + 1;
   int64_t EndIdx = StartIdx.getSExtValue() + ElementCount;
