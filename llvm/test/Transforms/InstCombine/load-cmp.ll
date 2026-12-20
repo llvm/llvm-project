@@ -1035,6 +1035,19 @@ define i1 @cmp_load_multiplied_index_negative(i32 %X) {
   ret i1 %cmp
 }
 
+; Stride = 2^31 without nusw/nuw: `%X * 2^31` wraps, so only bit 0 of %X
+; matters. Even %X reads offset 0, odd %X is out of bounds.
+define i1 @cmp_load_shifted_index_sign_bit_stride(i32 %X) {
+; CHECK-LABEL: @cmp_load_shifted_index_sign_bit_stride(
+; CHECK-NEXT:    ret i1 true
+;
+  %shl = shl i32 %X, 30
+  %gep = getelementptr [10 x i16], ptr @G16, i32 0, i32 %shl
+  %load = load i16, ptr %gep
+  %cmp = icmp eq i16 %load, 35
+  ret i1 %cmp
+}
+
 define i1 @cmp_load_multiplied_index_non_const(i32 %X, i32 %fac) {
 ; CHECK-LABEL: @cmp_load_multiplied_index_non_const(
 ; CHECK-NEXT:    [[MUL:%.*]] = mul nuw nsw i32 [[X:%.*]], [[FAC:%.*]]
