@@ -2,7 +2,8 @@
 # RUN: llvm-mc -filetype=obj -triple=sparcv9 -mattr=+osa2011 %s -o %t.o
 ## --threads=1 applies the sections in order, so the diagnostics are ordered.
 # RUN: not ld.lld --threads=1 --error-limit=0 %t.o --defsym=abs=0x10000 --defsym=big=0x100000000000 \
-# RUN:   --defsym=far=pc+0x8000000 --defsym=huge=pc+0x200000000 -o /dev/null 2>&1 | \
+# RUN:   --defsym=neg=-0x80000001 --defsym=far=pc+0x8000000 --defsym=huge=pc+0x200000000 \
+# RUN:   -o /dev/null 2>&1 | \
 # RUN:   FileCheck %s --implicit-check-not=error:
 
 ## The absolute forms take a signed as well as an unsigned value.
@@ -21,6 +22,8 @@
 # CHECK: error: {{.*}}:(.abs+0x24): relocation R_SPARC_7 out of range: 65536 is not in [-64, 127]; references 'abs'
 # CHECK: error: {{.*}}:(.abs+0x28): relocation R_SPARC_6 out of range: 65536 is not in [-32, 63]; references 'abs'
 # CHECK: error: {{.*}}:(.abs+0x2c): relocation R_SPARC_5 out of range: 65536 is not in [-16, 31]; references 'abs'
+# CHECK: error: {{.*}}:(.abs+0x30): relocation R_SPARC_32 out of range: 17592186044416 is not in [-2147483648, 4294967295]; references 'big'
+# CHECK: error: {{.*}}:(.abs+0x34): relocation R_SPARC_32 out of range: -2147483649 is not in [-2147483648, 4294967295]; references 'neg'
 .section .abs,"ax",@progbits
   .byte abs
   .balign 2
@@ -44,6 +47,8 @@
   .reloc .-4, R_SPARC_6, abs
   sll %g1, 0, %g1
   .reloc .-4, R_SPARC_5, abs
+  .long big
+  .long neg
 
 ## The PC-relative forms are signed, except R_SPARC_PC22, which is a bit field.
 ## far and huge are relative to pc, so the displacements do not depend on the
