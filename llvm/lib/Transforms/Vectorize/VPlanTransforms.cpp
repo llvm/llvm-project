@@ -33,6 +33,7 @@
 #include "llvm/Analysis/MemoryLocation.h"
 #include "llvm/Analysis/ScalarEvolutionPatternMatch.h"
 #include "llvm/Analysis/ScopedNoAliasAA.h"
+#include "llvm/Analysis/ValueTracking.h"
 #include "llvm/Analysis/VectorUtils.h"
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/MDBuilder.h"
@@ -1006,6 +1007,11 @@ static VPValue *optimizeEarlyExitInductionUser(VPlan &Plan, VPValue *Op,
     const InductionDescriptor &ID = WideIV->getInductionDescriptor();
     VPValue *Start = WideIV->getStartValue();
     VPValue *Step = WideIV->getStepValue();
+    // The scalar loop does not execute the step for an exit in the first
+    // iteration, so a poison step must not make the exit value poison.
+    auto *StepIRV = dyn_cast<VPIRValue>(Step);
+    if (!StepIRV || !isGuaranteedNotToBePoison(StepIRV->getValue()))
+      Step = B.createFreeze(Step, DL);
     EndValue = B.createDerivedIV(
         ID.getKind(), dyn_cast_or_null<FPMathOperator>(ID.getInductionBinOp()),
         Start, EndValue, Step);
@@ -1928,9 +1934,11 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
       };
 
       // Skip narrowing if it adds a broadcast of the result without removing a
-      // broadcast of an operand. Always narrow loads, as a scalar load plus a
-      // broadcast is cheaper than a gather.
+      // broadcast of an operand. Always narrow loads and freezes. A scalar load
+      // plus a broadcast is cheaper than a gather. Narrow freezes so that all
+      // users see the same value.
       if (!isa<VPWidenLoadRecipe>(RepOrWidenR) &&
+          vputils::getOpcode(RepOrWidenR) != Instruction::Freeze &&
           any_of(RepOrWidenR->users(), IntroducesBCastOf(RepOrWidenR)) &&
           none_of(RepOrWidenR->operands(), [&](VPValue *Op) {
             if (any_of(
@@ -3605,6 +3613,18 @@ bool VPlanTransforms::handleUncountableExits(
 
   auto *MiddleVPBB = VPBlockUtils::getPlainCFGMiddleBlock(Plan);
   auto [HeaderVPBB, LatchVPBB] = VPBlockUtils::getPlainCFGHeaderAndLatch(Plan);
+
+  // Lanes past an early exit would execute assumes that the scalar loop does
+  // not, which can introduce UB in the vectorized loop. So we drop them.
+  for (VPBasicBlock *VPBB : vp_rpo_plain_cfg_loop_body(HeaderVPBB))
+    for (VPRecipeBase &R : make_early_inc_range(*VPBB)) {
+      if (!match(&R, m_Intrinsic<Intrinsic::assume>()))
+        continue;
+      SmallVector<VPValue *> Operands(R.operands());
+      R.eraseFromParent();
+      for (VPValue *Op : Operands)
+        vputils::recursivelyDeleteDeadRecipes(Op);
+    }
 
   bool ReadOnly = !loopHasStores(HeaderVPBB);
 

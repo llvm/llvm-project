@@ -162,6 +162,7 @@ void Lexer::InitLexer(const char *BufStart, const char *BufPtr,
   }
 
   Is_PragmaLexer = false;
+  AllowReservedUDSuffix = false;
   CurrentConflictMarkerState = CMK_None;
 
   // Start of the file is a start of line.
@@ -2200,14 +2201,14 @@ const char *Lexer::LexUDSuffix(Token &Result, const char *CurPtr,
     return CurPtr;
   }
 
-  // C++11 [lex.ext]p10, [usrlit.suffix]p1: A program containing a ud-suffix
-  // that does not start with an underscore is ill-formed. As a conforming
-  // extension, we treat all such suffixes as if they had whitespace before
-  // them. We assume a suffix beginning with a UCN or UTF-8 character is more
-  // likely to be a ud-suffix than a macro, however, and accept that.
+  // For compatibility with legacy macros (e.g. "%"PRId64), treat a ud-suffix
+  // that does not start with an underscore as if it had whitespace before it
+  // during normal lexing, except during token pasting (AllowReservedUDSuffix).
+  // We assume a suffix beginning with a UCN or UTF-8 character is more likely
+  // to be a ud-suffix than a macro, however, and accept that.
   if (!Consumed) {
     bool IsUDSuffix = false;
-    if (C == '_')
+    if (C == '_' || AllowReservedUDSuffix)
       IsUDSuffix = true;
     else if (IsStringLiteral && LangOpts.CPlusPlus14) {
       // In C++1y, we need to look ahead a few characters to see if this is a

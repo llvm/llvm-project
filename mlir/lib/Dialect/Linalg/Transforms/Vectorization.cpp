@@ -720,25 +720,19 @@ static Value buildVectorWrite(RewriterBase &rewriter, Value value,
                              arith::ConstantIndexOp::create(rewriter, loc, 0));
 
   Operation *write;
+  AffineMap writeMap;
   if (vectorType.getRank() > 0) {
-    AffineMap writeMap = inversePermutation(reindexIndexingMap(opOperandMap));
+    writeMap = inversePermutation(reindexIndexingMap(opOperandMap));
     value = broadcastIfNeeded(rewriter, value, vectorType);
-    assert(value.getType() == vectorType && "Incorrect type");
-    // TODO: Either mask or in_bounds = true, see
-    // https://github.com/llvm/llvm-project/issues/227821
-    write = vector::TransferWriteOp::create(
-        rewriter, loc, value, outputOperand->get(), indices, writeMap);
   } else {
     // 0-d case is still special: do not invert the reindexing writeMap.
     if (!isa<VectorType>(value.getType()))
       value = vector::BroadcastOp::create(rewriter, loc, vectorType, value);
-    assert(value.getType() == vectorType && "Incorrect type");
-    // TODO: Either mask or in_bounds = true, see
-    // https://github.com/llvm/llvm-project/issues/227821
-    write = vector::TransferWriteOp::create(rewriter, loc, value,
-                                            outputOperand->get(), indices);
   }
+  assert(value.getType() == vectorType && "Incorrect type");
 
+  write = vector::TransferWriteOp::create(
+      rewriter, loc, value, outputOperand->get(), indices, writeMap);
   write = state.maskOperation(rewriter, write, linalgOp, opOperandMap);
 
   // If masked, set in-bounds to true. Masking guarantees that the access will
@@ -2697,11 +2691,9 @@ LogicalResult mlir::linalg::vectorizeCopy(RewriterBase &rewriter,
   Value zero = arith::ConstantIndexOp::create(rewriter, loc, 0);
   SmallVector<Value> indices(srcType.getRank(), zero);
 
-  // TODO: Either mask or in_bounds = true, see
-  // https://github.com/llvm/llvm-project/issues/227821
-  Value readValue = vector::TransferReadOp::create(
-      rewriter, loc, readType, copyOp.getSource(), indices,
-      /*padding=*/std::nullopt,
+  Value readValue = vector::createReadOrMaskedRead(
+      rewriter, loc, copyOp.getSource(), readType, /*padValue=*/std::nullopt,
+      /*useInBoundsInsteadOfMasking=*/false, /*indices=*/{},
       rewriter.getMultiDimIdentityMap(srcType.getRank()));
   if (cast<VectorType>(readValue.getType()).getRank() == 0) {
     readValue = vector::ExtractOp::create(rewriter, loc, readValue,
@@ -2709,10 +2701,9 @@ LogicalResult mlir::linalg::vectorizeCopy(RewriterBase &rewriter,
     readValue =
         vector::BroadcastOp::create(rewriter, loc, writeType, readValue);
   }
-  // TODO: Either mask or in_bounds = true, see
-  // https://github.com/llvm/llvm-project/issues/227821
-  Operation *writeValue = vector::TransferWriteOp::create(
+  Operation *writeValue = vector::createWriteOrMaskedWrite(
       rewriter, loc, readValue, copyOp.getTarget(), indices,
+      /*useInBoundsInsteadOfMasking=*/false,
       rewriter.getMultiDimIdentityMap(srcType.getRank()));
   rewriter.replaceOp(copyOp, writeValue->getResults());
   return success();
@@ -3321,13 +3312,10 @@ LogicalResult LinalgCopyVTRForwardingPattern::matchAndRewrite(
   // When forwarding to vector.transfer_read, the attribute must be reset
   // conservatively.
   auto vectorType = xferOp.getVectorType();
-  // TODO: Either mask or in_bounds = true, see
-  // https://github.com/llvm/llvm-project/issues/227821
-  Value res = vector::TransferReadOp::create(
-      rewriter, xferOp.getLoc(), vectorType, in, xferOp.getIndices(),
-      xferOp.getPermutationMapAttr(), xferOp.getPadding(), xferOp.getMask(),
-      rewriter.getBoolArrayAttr(
-          SmallVector<bool>(vectorType.getRank(), false)));
+  Value res = vector::createReadOrMaskedRead(
+      rewriter, xferOp.getLoc(), in, vectorType, xferOp.getPadding(),
+      /*useInBoundsInsteadOfMasking=*/false,
+      SmallVector<Value>(xferOp.getIndices()), xferOp.getPermutationMap());
 
   if (maybeFillOp)
     rewriter.eraseOp(maybeFillOp);

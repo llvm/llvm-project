@@ -112,6 +112,7 @@ public:
   bool underscoring() const { return underscoring_; }
   bool warningsAreErrors() const { return warningsAreErrors_; }
   bool debugModuleWriter() const { return debugModuleWriter_; }
+  bool runtimeTypeInfo() const { return runtimeTypeInfo_; }
   const evaluate::IntrinsicProcTable &intrinsics() const { return intrinsics_; }
   const evaluate::TargetCharacteristics &targetCharacteristics() const {
     return targetCharacteristics_;
@@ -181,6 +182,10 @@ public:
   }
   SemanticsContext &set_debugModuleWriter(bool x) {
     debugModuleWriter_ = x;
+    return *this;
+  }
+  SemanticsContext &set_runtimeTypeInfo(bool x) {
+    runtimeTypeInfo_ = x;
     return *this;
   }
   SemanticsContext &set_openAccDefaultNoneScalarsStrictDisableOption(
@@ -478,6 +483,7 @@ private:
   bool warnOnNonstandardUsage_{false};
   bool warningsAreErrors_{false};
   bool debugModuleWriter_{false};
+  bool runtimeTypeInfo_{true};
   const evaluate::IntrinsicProcTable intrinsics_;
   evaluate::TargetCharacteristics targetCharacteristics_;
   Scope globalScope_;
