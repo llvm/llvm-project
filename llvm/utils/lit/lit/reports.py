@@ -196,9 +196,10 @@ class XunitReport(Report):
 def gen_resultdb_test_entry(
     test_name, start_time, elapsed_time, test_output, result_code, is_expected
 ):
+    start = datetime.datetime.fromtimestamp(start_time, datetime.timezone.utc)
     test_data = {
         "testId": test_name,
-        "start_time": datetime.datetime.fromtimestamp(start_time).isoformat() + "Z",
+        "start_time": start.isoformat().replace("+00:00", "Z"),
         "duration": "%.9fs" % elapsed_time,
         "summary_html": '<p><text-artifact artifact-id="artifact-content-in-request"></p>',
         "artifacts": {
