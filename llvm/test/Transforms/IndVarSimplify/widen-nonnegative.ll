@@ -861,4 +861,124 @@ exit:
   ret void
 }
 
+define void @zext_nneg_and_zext_users(ptr %A, i32 %start, i32 %M) {
+; CHECK-LABEL: @zext_nneg_and_zext_users(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[TMP0:%.*]] = sext i32 [[START:%.*]] to i64
+; CHECK-NEXT:    br label [[FOR_BODY:%.*]]
+; CHECK:       for.body:
+; CHECK-NEXT:    [[INDVARS_IV:%.*]] = phi i64 [ [[INDVARS_IV_NEXT:%.*]], [[FOR_BODY]] ], [ [[TMP0]], [[ENTRY:%.*]] ]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds i32, ptr [[A:%.*]], i64 [[INDVARS_IV]]
+; CHECK-NEXT:    tail call void @use_ptr(ptr [[P]])
+; CHECK-NEXT:    [[TMP1:%.*]] = trunc nsw i64 [[INDVARS_IV]] to i32
+; CHECK-NEXT:    [[NEXT:%.*]] = add nuw i32 [[TMP1]], 1
+; CHECK-NEXT:    [[IDX_NEXT:%.*]] = zext i32 [[NEXT]] to i64
+; CHECK-NEXT:    [[P_NEXT:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IDX_NEXT]]
+; CHECK-NEXT:    tail call void @use_ptr(ptr [[P_NEXT]])
+; CHECK-NEXT:    [[INDVARS_IV_NEXT]] = add nuw nsw i64 [[INDVARS_IV]], 1
+; CHECK-NEXT:    [[TMP2:%.*]] = trunc nsw i64 [[INDVARS_IV_NEXT]] to i32
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[TMP2]], [[M:%.*]]
+; CHECK-NEXT:    br i1 [[CMP]], label [[FOR_BODY]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %for.body
+
+for.body:
+  %iv = phi i32 [ %start, %entry ], [ %iv.next, %for.body ]
+  %idx = zext nneg i32 %iv to i64
+  %p = getelementptr inbounds i32, ptr %A, i64 %idx
+  tail call void @use_ptr(ptr %p)
+  %next = add nuw i32 %iv, 1
+  %idx.next = zext i32 %next to i64
+  %p.next = getelementptr inbounds i32, ptr %A, i64 %idx.next
+  tail call void @use_ptr(ptr %p.next)
+  %iv.next = add nuw nsw i32 %iv, 1
+  %cmp = icmp ult i32 %iv.next, %M
+  br i1 %cmp, label %for.body, label %exit
+
+exit:
+  ret void
+}
+
+define void @zext_and_zext_nneg_users(ptr %A, i32 %start, i32 %M) {
+; CHECK-LABEL: @zext_and_zext_nneg_users(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[TMP0:%.*]] = sext i32 [[START:%.*]] to i64
+; CHECK-NEXT:    br label [[FOR_BODY:%.*]]
+; CHECK:       for.body:
+; CHECK-NEXT:    [[INDVARS_IV:%.*]] = phi i64 [ [[INDVARS_IV_NEXT:%.*]], [[FOR_BODY]] ], [ [[TMP0]], [[ENTRY:%.*]] ]
+; CHECK-NEXT:    [[TMP1:%.*]] = trunc nsw i64 [[INDVARS_IV]] to i32
+; CHECK-NEXT:    [[IDX:%.*]] = zext i32 [[TMP1]] to i64
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds i32, ptr [[A:%.*]], i64 [[IDX]]
+; CHECK-NEXT:    tail call void @use_ptr(ptr [[P]])
+; CHECK-NEXT:    [[INDVARS_IV_NEXT]] = add nuw nsw i64 [[INDVARS_IV]], 1
+; CHECK-NEXT:    [[P_NEXT:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[INDVARS_IV_NEXT]]
+; CHECK-NEXT:    tail call void @use_ptr(ptr [[P_NEXT]])
+; CHECK-NEXT:    [[TMP2:%.*]] = trunc nsw i64 [[INDVARS_IV_NEXT]] to i32
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[TMP2]], [[M:%.*]]
+; CHECK-NEXT:    br i1 [[CMP]], label [[FOR_BODY]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %for.body
+
+for.body:
+  %iv = phi i32 [ %start, %entry ], [ %iv.next, %for.body ]
+  %idx = zext i32 %iv to i64
+  %p = getelementptr inbounds i32, ptr %A, i64 %idx
+  tail call void @use_ptr(ptr %p)
+  %next = add nuw nsw i32 %iv, 1
+  %idx.next = zext nneg i32 %next to i64
+  %p.next = getelementptr inbounds i32, ptr %A, i64 %idx.next
+  tail call void @use_ptr(ptr %p.next)
+  %iv.next = add nuw nsw i32 %iv, 1
+  %cmp = icmp ult i32 %iv.next, %M
+  br i1 %cmp, label %for.body, label %exit
+
+exit:
+  ret void
+}
+
+define void @zext_narrow_and_zext_nneg_wide_users(ptr %A, i16 %start, i16 %M) {
+; CHECK-LABEL: @zext_narrow_and_zext_nneg_wide_users(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[TMP0:%.*]] = sext i16 [[START:%.*]] to i64
+; CHECK-NEXT:    br label [[FOR_BODY:%.*]]
+; CHECK:       for.body:
+; CHECK-NEXT:    [[INDVARS_IV:%.*]] = phi i64 [ [[INDVARS_IV_NEXT:%.*]], [[FOR_BODY]] ], [ [[TMP0]], [[ENTRY:%.*]] ]
+; CHECK-NEXT:    [[TMP1:%.*]] = trunc nsw i64 [[INDVARS_IV]] to i16
+; CHECK-NEXT:    [[TMP2:%.*]] = zext i16 [[TMP1]] to i32
+; CHECK-NEXT:    [[P32:%.*]] = getelementptr inbounds i32, ptr [[A:%.*]], i32 [[TMP2]]
+; CHECK-NEXT:    tail call void @use_ptr(ptr [[P32]])
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[INDVARS_IV]]
+; CHECK-NEXT:    tail call void @use_ptr(ptr [[P]])
+; CHECK-NEXT:    [[INDVARS_IV_NEXT]] = add nuw nsw i64 [[INDVARS_IV]], 1
+; CHECK-NEXT:    [[TMP3:%.*]] = trunc nsw i64 [[INDVARS_IV_NEXT]] to i16
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i16 [[TMP3]], [[M:%.*]]
+; CHECK-NEXT:    br i1 [[CMP]], label [[FOR_BODY]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %for.body
+
+for.body:
+  %iv = phi i16 [ %start, %entry ], [ %iv.next, %for.body ]
+  %idx32 = zext i16 %iv to i32
+  %p32 = getelementptr inbounds i32, ptr %A, i32 %idx32
+  tail call void @use_ptr(ptr %p32)
+  %idx = zext nneg i16 %iv to i64
+  %p = getelementptr inbounds i32, ptr %A, i64 %idx
+  tail call void @use_ptr(ptr %p)
+  %iv.next = add nuw nsw i16 %iv, 1
+  %cmp = icmp ult i16 %iv.next, %M
+  br i1 %cmp, label %for.body, label %exit
+
+exit:
+  ret void
+}
+
 declare dso_local void @use_ptr(ptr %0)
