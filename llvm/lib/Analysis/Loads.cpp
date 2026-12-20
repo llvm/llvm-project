@@ -1183,6 +1183,16 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   // outs() << "Offset=" << Offset << "\n";
   // outs() << "Stride=" << Stride << "\n";
 
+  // We'll treat the stride as unsigned.
+  // - With nuw the arithmetic is unsigned.
+  // - With nusw the stride is non-negative, so both signed and unsigned are the
+  //   same.
+  // - Without flags the arithmetic is modulo 2^N, so e.g. 0b1000_0000 in i8
+  //   is 128 unsigned and -128 signed, and we can pick either.
+  // Bail out if it doesn't fit in int64_t.
+  if (Stride.getActiveBits() > 63)
+    return std::nullopt;
+
   int64_t S = Stride.getZExtValue();
 
   int64_t I1 = divideFloorSigned(int64_t(GlobalSize.getFixedValue()) -
