@@ -68,10 +68,6 @@ struct UnrollOptions {
 void populateXeGPUPeepHoleOptimizerPatterns(RewritePatternSet &patterns);
 /// Appends patterns for array length optimization into `patterns`.
 void populateXeGPUArrayLengthOptimizationPatterns(RewritePatternSet &patterns);
-/// Appends patterns for XeGPU SIMT distribution into `patterns`.
-void populateXeGPUSubgroupDistributePatterns(RewritePatternSet &patterns);
-/// Appends patterns for moving function body into gpu.warp_execute_on_lane0 op.
-void populateXeGPUMoveFuncBodyToWarpOpPatterns(RewritePatternSet &patterns);
 /// Define the type conversions needed for XeGPU workgroup to subgroup
 /// distribution. This includes a context-aware 1:N conversion for VectorType
 /// (using the distribute layout attribute on the Value) and a 1:N conversion

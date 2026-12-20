@@ -1318,4 +1318,61 @@ TEST(KnownBitsTest, TightenDivisionBounds) {
   EXPECT_FALSE(Res.hasConflict());
 }
 
+TEST(KnownBitsTest, ExactDivOddQuotient) {
+  // Exact division where tz(LHS) must equal tz(RHS) implies an odd quotient.
+  {
+    // LHS = 0b??????1?, RHS = 0b???????0 => tz(LHS) <= 1, tz(RHS) >= 1.
+    // Exact division forces tz(LHS) == tz(RHS) == 1, so the quotient is odd.
+    KnownBits LHS(8);
+    LHS.One = APInt(8, 0b00000010);
+    KnownBits RHS(8);
+    RHS.Zero = APInt(8, 0b00000001);
+
+    KnownBits UDivExact = KnownBits::udiv(LHS, RHS, /*Exact=*/true);
+    EXPECT_TRUE(UDivExact.One[0]);
+    EXPECT_FALSE(UDivExact.hasConflict());
+
+    KnownBits SDivExact = KnownBits::sdiv(LHS, RHS, /*Exact=*/true);
+    EXPECT_TRUE(SDivExact.One[0]);
+    EXPECT_FALSE(SDivExact.hasConflict());
+
+    // Without exact, bit 0 is not known to be 1.
+    EXPECT_FALSE(KnownBits::udiv(LHS, RHS, /*Exact=*/false).One[0]);
+    EXPECT_FALSE(KnownBits::sdiv(LHS, RHS, /*Exact=*/false).One[0]);
+  }
+
+  {
+    // LHS = 0b?????1??, RHS = 0b??????00 => tz(LHS) <= 2, tz(RHS) >= 2.
+    KnownBits LHS(8);
+    LHS.One = APInt(8, 0b00000100);
+    KnownBits RHS(8);
+    RHS.Zero = APInt(8, 0b00000011);
+
+    EXPECT_TRUE(KnownBits::udiv(LHS, RHS, /*Exact=*/true).One[0]);
+    EXPECT_TRUE(KnownBits::sdiv(LHS, RHS, /*Exact=*/true).One[0]);
+  }
+
+  {
+    // Negative test: LHS = 0b?????1??, RHS = 0b???????0 => MaxTZ = 1.
+    // Quotient may be even (4 / 2 = 2) or odd (4 / 4 = 1).
+    KnownBits LHS(8);
+    LHS.One = APInt(8, 0b00000100);
+    KnownBits RHS(8);
+    RHS.Zero = APInt(8, 0b00000001);
+
+    EXPECT_FALSE(KnownBits::udiv(LHS, RHS, /*Exact=*/true).One[0]);
+    EXPECT_FALSE(KnownBits::sdiv(LHS, RHS, /*Exact=*/true).One[0]);
+  }
+
+  {
+    // Odd LHS with unknown RHS (subsumed special case): quotient must be odd.
+    KnownBits LHS(8);
+    LHS.One = APInt(8, 0b00000001);
+    KnownBits RHS(8);
+
+    EXPECT_TRUE(KnownBits::udiv(LHS, RHS, /*Exact=*/true).One[0]);
+    EXPECT_TRUE(KnownBits::sdiv(LHS, RHS, /*Exact=*/true).One[0]);
+  }
+}
+
 } // end anonymous namespace

@@ -39,7 +39,6 @@ struct MissingFeatures {
   static bool emitNVVMMetadata() { return false; }
 
   static bool supportIFuncAttr() { return false; }
-  static bool hiddenVisibility() { return false; }
   static bool defaultVisibility() { return false; }
 
   // Load/store attributes
@@ -120,9 +119,6 @@ struct MissingFeatures {
   // CXXABI
   static bool cxxABI() { return false; }
   static bool cxxabiThisAlignment() { return false; }
-  static bool cxxabiUseARMMethodPtrABI() { return false; }
-  static bool cxxabiUseARMGuardVarABI() { return false; }
-  static bool cxxabiAppleARM64CXXABI() { return false; }
 
   // Address class
   static bool addressOffset() { return false; }
@@ -169,7 +165,6 @@ struct MissingFeatures {
   static bool aggValueSlotVolatile() { return false; }
   static bool allocToken() { return false; }
   static bool smallIntABICompatOption() { return false; }
-  static bool appleArm64CXXABI() { return false; }
   static bool appleKext() { return false; }
   static bool asmGoto() { return false; }
   static bool asmLLVMAssume() { return false; }
@@ -294,7 +289,6 @@ struct MissingFeatures {
   static bool vaArgABILowering() { return false; }
   static bool vectorConstants() { return false; }
   static bool vlas() { return false; }
-  static bool vtableEmitMetadata() { return false; }
   static bool writebacks() { return false; }
   static bool zosTargetCIRGenInfo() { return false; }
   static bool msvcCXXPersonality() { return false; }

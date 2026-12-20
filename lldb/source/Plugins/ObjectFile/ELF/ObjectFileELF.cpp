@@ -2162,14 +2162,11 @@ void ObjectFileELF::CreateSections(SectionList &unified_section_list) {
   }
 
   ParseSectionHeaders();
-  if (m_section_headers.empty())
-    return;
 
-  for (SectionHeaderCollIter I = std::next(m_section_headers.begin());
-       I != m_section_headers.end(); ++I) {
-    const ELFSectionHeaderInfo &header = *I;
-
-    const std::string &name = I->section_name;
+  // Even without section headers, merge the segments into the module below.
+  for (size_t index = 1; index < m_section_headers.size(); ++index) {
+    const ELFSectionHeaderInfo &header = m_section_headers[index];
+    const std::string &name = header.section_name;
     const uint64_t file_size =
         header.sh_type == SHT_NOBITS ? 0 : header.sh_size;
 
@@ -2186,11 +2183,11 @@ void ObjectFileELF::CreateSections(SectionList &unified_section_list) {
 
     SectionSP section_sp = std::make_shared<Section>(
         InfoOr->Segment, GetModule(), // Module to which this section belongs.
-        this,            // ObjectFile to which this section belongs and should
-                         // read section data from.
-        SectionIndex(I), // Section ID.
-        name,            // Section name.
-        sect_type,       // Section type.
+        this,      // ObjectFile to which this section belongs and should
+                   // read section data from.
+        index,     // Section ID.
+        name,      // Section name.
+        sect_type, // Section type.
         InfoOr->Range.GetRangeBase(), // VM address.
         InfoOr->Range.GetByteSize(),  // VM size in bytes of this section.
         header.sh_offset,             // Offset of this section in the file.

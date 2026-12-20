@@ -314,6 +314,21 @@ bool diagnoseArrayIndex(InterpState &S, CodePtr OpPC, const APSInt &Index,
   return false;
 }
 
+static bool diagnoseDeadBlock(InterpState &S, CodePtr OpPC, const Block *B,
+                              AccessKinds AK) {
+  S.FFDiag(S.Current->getSource(OpPC), diag::note_constexpr_access_uninit, 1)
+      << AK << /*uninitialized=*/false << S.Current->getRange(OpPC);
+  noteValueLocation(S, B);
+  return false;
+}
+
+static bool diagnoseDeadPointer(InterpState &S, CodePtr OpPC,
+                                const Pointer &Ptr, AccessKinds AK) {
+  assert(!Ptr.isLive());
+  assert(Ptr.isBlockPointer());
+  return diagnoseDeadBlock(S, OpPC, Ptr.block(), AK);
+}
+
 void cleanupAfterFunctionCall(InterpState &S, const Function *Func) {
   assert(S.Current);
   assert(Func);
@@ -500,9 +515,7 @@ bool CheckLive(InterpState &S, CodePtr OpPC, const Pointer &Ptr,
                diag::note_constexpr_access_deleted_object)
           << AK;
     } else if (!S.checkingPotentialConstantExpression()) {
-      S.FFDiag(S.Current->getSource(OpPC), diag::note_constexpr_access_uninit)
-          << AK << /*uninitialized=*/false << S.Current->getRange(OpPC);
-      noteValueLocation(S, Ptr);
+      diagnoseDeadPointer(S, OpPC, Ptr, AK);
     }
 
     return false;
@@ -836,11 +849,8 @@ static bool CheckLifetime(InterpState &S, CodePtr OpPC, Lifetime LT,
   if (LT == Lifetime::Started)
     return true;
 
-  if (!S.checkingPotentialConstantExpression()) {
-    S.FFDiag(S.Current->getSource(OpPC), diag::note_constexpr_access_uninit)
-        << AK << /*uninitialized=*/false << S.Current->getRange(OpPC);
-    noteValueLocation(S, B);
-  }
+  if (!S.checkingPotentialConstantExpression())
+    return diagnoseDeadBlock(S, OpPC, B, AK);
   return false;
 }
 static bool CheckLifetime(InterpState &S, CodePtr OpPC, const Pointer &Ptr,
@@ -1700,8 +1710,6 @@ static bool getField(InterpState &S, CodePtr OpPC, const Pointer &Ptr,
 
   if (!CheckRange(S, OpPC, Ptr, CSK_Field))
     return false;
-  if (!CheckArray(S, OpPC, Ptr))
-    return false;
   if (!CheckSubobject(S, OpPC, Ptr, CSK_Field))
     return false;
 
@@ -2340,6 +2348,9 @@ bool DynamicCast(InterpState &S, CodePtr OpPC, const Type *DestTypePtr,
     return false;
   }
 
+  if (!Ptr.isLive())
+    return diagnoseDeadPointer(S, OpPC, Ptr, AK_DynamicCast);
+
   if (!Ptr.isBlockPointer() || !Ptr.getRecord())
     return false;
 
@@ -2672,15 +2683,6 @@ bool CallPtr(InterpState &S, CodePtr OpPC, uint32_t ArgSize,
           F->getDecl()->getType(), CalleeType->getPointeeType())) {
     return false;
   }
-
-  // We nedd to compile (and check) early for function pointer calls
-  // because the Call/CallVirt below might access the instance pointer
-  // but the Function's information about them is wrong.
-  if (!F->isFullyCompiled())
-    compileFunction(S, F, OpPC);
-
-  if (!CheckCallable(S, OpPC, F))
-    return false;
 
   assert(ArgSize >= F->getWrittenArgSize());
   uint32_t VarArgSize = ArgSize - F->getWrittenArgSize();
@@ -3171,8 +3173,8 @@ bool DiagTypeid(InterpState &S, CodePtr OpPC) {
   return false;
 }
 
-bool arePotentiallyOverlappingStringLiterals(const Pointer &LHS,
-                                             const Pointer &RHS) {
+static bool arePotentiallyOverlappingStringLiterals(const Pointer &LHS,
+                                                    const Pointer &RHS) {
   assert(LHS.isStringPointer());
   assert(RHS.isStringPointer());
 
@@ -3220,6 +3222,30 @@ bool arePotentiallyOverlappingStringLiterals(const Pointer &LHS,
       return false;
   }
   return Shorter == Longer.take_front(Shorter.size());
+}
+
+bool maybeDiagnosePotentiallyOverlappingStringLiterals(InterpState &S,
+                                                       CodePtr OpPC,
+                                                       const Pointer &LHS,
+                                                       const Pointer &RHS,
+                                                       unsigned DiagID) {
+  if (!LHS.isStringPointer() || !RHS.isStringPointer() ||
+      !arePotentiallyOverlappingStringLiterals(LHS, RHS))
+    return true;
+
+  S.FFDiag(S.Current->getSource(OpPC), DiagID, 1)
+      << LHS.toDiagnosticString(S.getASTContext())
+      << RHS.toDiagnosticString(S.getASTContext());
+
+  if (DiagID == diag::note_constexpr_literal_arith) {
+    const StringLiteral *LHSLit = LHS.asStringPointer().getLiteral();
+    const StringLiteral *RHSLit = RHS.asStringPointer().getLiteral();
+    if (LHSLit == RHSLit) {
+      S.Note(LHSLit->getExprLoc(), diag::note_constexpr_repeated_literal_eval)
+          << LHSLit->getSourceRange();
+    }
+  }
+  return false;
 }
 
 static void copyPrimitiveMemory(InterpState &S, PtrView Ptr, PrimType T) {
@@ -3415,7 +3441,6 @@ bool Destroy(InterpState &S, CodePtr OpPC, uint32_t I) {
 // hierarchy).
 static bool castBackMemberPointer(InterpState &S,
                                   const MemberPointer &MemberPtr,
-                                  int32_t BaseOffset,
                                   const RecordDecl *BaseDecl) {
   if (!MemberPtr.getDecl()) {
     S.Stk.push<MemberPointer>(MemberPtr);
@@ -3445,14 +3470,13 @@ static bool castBackMemberPointer(InterpState &S,
   auto *NewPath = S.allocMemberPointerPath(NewPathLength);
   std::copy_n(MemberPtr.path(), NewPathLength, NewPath);
 
-  S.Stk.push<MemberPointer>(MemberPtr.atInstanceBase(BaseOffset, NewPathLength,
-                                                     NewPath, IsDerivedMember));
+  S.Stk.push<MemberPointer>(
+      MemberPtr.atInstanceBase(NewPathLength, NewPath, IsDerivedMember));
   return true;
 }
 
 static bool appendToMemberPointer(InterpState &S,
                                   const MemberPointer &MemberPtr,
-                                  int32_t BaseOffset,
                                   const RecordDecl *BaseDecl,
                                   bool IsDerivedMember) {
   unsigned OldPathLength = MemberPtr.getPathLength();
@@ -3462,35 +3486,33 @@ static bool appendToMemberPointer(InterpState &S,
   std::copy_n(MemberPtr.path(), OldPathLength, NewPath);
   NewPath[OldPathLength] = cast<CXXRecordDecl>(BaseDecl);
 
-  S.Stk.push<MemberPointer>(MemberPtr.atInstanceBase(BaseOffset, NewPathLength,
-                                                     NewPath, IsDerivedMember));
+  S.Stk.push<MemberPointer>(
+      MemberPtr.atInstanceBase(NewPathLength, NewPath, IsDerivedMember));
   return true;
 }
 
 /// DerivedToBaseMemberPointer
-bool CastMemberPtrBasePop(InterpState &S, int32_t Off,
-                          const RecordDecl *BaseDecl) {
+bool CastMemberPtrBasePop(InterpState &S, const RecordDecl *BaseDecl) {
   const auto &Ptr = S.Stk.pop<MemberPointer>();
 
   if (!Ptr.isDerivedMember() && Ptr.hasPath())
-    return castBackMemberPointer(S, Ptr, Off, BaseDecl);
+    return castBackMemberPointer(S, Ptr, BaseDecl);
 
   bool IsDerivedMember = Ptr.isDerivedMember() || !Ptr.hasPath();
-  return appendToMemberPointer(S, Ptr, Off, BaseDecl, IsDerivedMember);
+  return appendToMemberPointer(S, Ptr, BaseDecl, IsDerivedMember);
 }
 
 /// BaseToDerivedMemberPointer
-bool CastMemberPtrDerivedPop(InterpState &S, int32_t Off,
-                             const RecordDecl *BaseDecl) {
+bool CastMemberPtrDerivedPop(InterpState &S, const RecordDecl *BaseDecl) {
   const auto &Ptr = S.Stk.pop<MemberPointer>();
 
   if (!Ptr.isDerivedMember()) {
     // Simply append.
-    return appendToMemberPointer(S, Ptr, Off, BaseDecl,
+    return appendToMemberPointer(S, Ptr, BaseDecl,
                                  /*IsDerivedMember=*/false);
   }
 
-  return castBackMemberPointer(S, Ptr, Off, BaseDecl);
+  return castBackMemberPointer(S, Ptr, BaseDecl);
 }
 
 bool GetMemberPtr(InterpState &S, const ValueDecl *D) {
@@ -3501,10 +3523,10 @@ bool GetMemberPtr(InterpState &S, const ValueDecl *D) {
 bool GetMemberPtrBase(InterpState &S) {
   const auto &MP = S.Stk.pop<MemberPointer>();
 
-  if (!MP.isBaseCastPossible())
+  std::optional<Pointer> CastedBase = MP.getCastedBase(S.getContext());
+  if (!CastedBase)
     return false;
-
-  S.Stk.push<Pointer>(MP.getBase());
+  S.Stk.push<Pointer>(*CastedBase);
   return true;
 }
 
@@ -3520,12 +3542,15 @@ bool GetMemberPtrDecl(InterpState &S) {
   if (!Method)
     return false;
 
-  const Pointer &Base = MP.getBase();
-  // The method must be accessible via the base of the MemberPointer.
-  const CXXRecordDecl *MethodParent = Method->getParent();
-  if (!Base.getRecord() || Base.getRecord()->getDecl() != MethodParent)
+  std::optional<Pointer> CastedBase = MP.getCastedBase(S.getContext());
+  if (!CastedBase)
     return false;
 
+  // The method must be accessible via the base of the MemberPointer.
+  const CXXRecordDecl *MethodParent = Method->getParent();
+  if (!CastedBase->getRecord() ||
+      CastedBase->getRecord()->getDecl() != MethodParent)
+    return false;
   const auto *Func = S.getContext().getOrCreateFunction(FD);
   if (!Func)
     return false;
