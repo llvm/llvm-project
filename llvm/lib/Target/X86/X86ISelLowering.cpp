@@ -52282,7 +52282,9 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
   SDLoc DL(N);
 
   // Vector division never survives op legalization to reach later rounds.
-  if (!VT.isVector() || !Subtarget.hasSSE2())
+  // With soft-float there are no vector registers, and each FP step would
+  // become a libcall.
+  if (!VT.isVector() || !Subtarget.hasSSE2() || Subtarget.useSoftFloat())
     return SDValue();
 
   SDValue Dividend = N->getOperand(0);
