@@ -8,7 +8,7 @@
 declare void @llvm.amdgcn.global.load.async.to.lds.b32(ptr addrspace(1), ptr addrspace(3), i32, i32)
 declare void @llvm.amdgcn.global.store.async.from.lds.b32(ptr addrspace(1), ptr addrspace(3), i32, i32)
 
-@lds = addrspace(3) global [256 x i32] undef, align 16
+@lds = external addrspace(3) global [256 x i32], align 16
 
 define amdgpu_kernel void @load_shifted_ptr(i64 %x) {
   ; CHECK-LABEL: load_shifted_ptr:
