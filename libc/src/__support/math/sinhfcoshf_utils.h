@@ -1,16 +1,26 @@
-//===-- Single-precision general sinhf/coshf functions --------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Shared single-precision helpers for sinhf and coshf.
+///
+//===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_SINHFCOSHF_UTILS_H
 #define LLVM_LIBC_SRC___SUPPORT_MATH_SINHFCOSHF_UTILS_H
 
-#include "exp10f_utils.h"
+#include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/FPUtil/multiply_add.h"
+#include "src/__support/FPUtil/nearest_integer.h"
+#include "src/__support/FPUtil/polyeval.h"
+#include "src/__support/macros/attributes.h"
+#include "src/__support/macros/config.h"
+#include "src/__support/math/exp10f_utils.h"
 
 namespace LIBC_NAMESPACE_DECL {
 
@@ -64,18 +74,18 @@ template <bool is_sinh> LIBC_INLINE double exp_pm_eval(float x) {
   double kd;
   int k_p, k_m;
 
-#ifdef LIBC_TARGET_CPU_HAS_NEAREST_INT
-  kd = fputil::nearest_integer(ExpBase::LOG2_B * xd);
-  k_p = static_cast<int>(kd);
-  k_m = -k_p;
-#else
-  constexpr double HALF_WAY[2] = {0.5, -0.5};
+  if constexpr (fputil::HAS_ROUNDEVEN<double>) {
+    kd = fputil::nearest_integer(ExpBase::LOG2_B * xd);
+    k_p = static_cast<int>(kd);
+    k_m = -k_p;
+  } else {
+    constexpr double HALF_WAY[2] = {0.5, -0.5};
 
-  k_p = static_cast<int>(
-      fputil::multiply_add(xd, ExpBase::LOG2_B, HALF_WAY[x < 0.0f]));
-  k_m = -k_p;
-  kd = static_cast<double>(k_p);
-#endif // LIBC_TARGET_CPU_HAS_NEAREST_INT
+    k_p = static_cast<int>(
+        fputil::multiply_add(xd, ExpBase::LOG2_B, HALF_WAY[x < 0.0f]));
+    k_m = -k_p;
+    kd = static_cast<double>(k_p);
+  }
 
   // hi = floor(kf * 2^(-5))
   // exp_hi = shift hi to the exponent field of double precision.

@@ -203,14 +203,29 @@ add_header_library(
 )
 
 add_header_library(
+  rounding_builtins
+  HDRS
+    rounding_builtins.h
+  DEPENDS
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+    libc.src.__support.macros.properties.architectures
+    libc.src.__support.macros.properties.compiler
+    libc.src.__support.macros.properties.cpu_features
+    libc.src.__support.macros.properties.types
+)
+
+add_header_library(
   nearest_integer
   HDRS
     nearest_integer.h
   DEPENDS
-    libc.src.__support.common
+    .rounding_builtins
     libc.src.__support.CPP.type_traits
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
     libc.src.__support.macros.optimization
-    libc.src.__support.macros.properties.cpu_features
   FLAGS
     ROUND_OPT
 )
