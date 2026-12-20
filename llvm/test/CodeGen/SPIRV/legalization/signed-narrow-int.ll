@@ -175,6 +175,39 @@ define spir_kernel void @smax_i4(i4 %x, i4 %y, ptr addrspace(1) %out) {
 }
 
 ; ----------------------------------------------------------------------------
+; abs i4: a negative operand is only negated if its sign bit is seen.
+; CHECK: OpFunction
+; CHECK: %[[#X_ABS:]] = OpFunctionParameter
+; CHECK: OpFunctionParameter
+; CHECK: %[[#SHL_ABS:]] = OpShiftLeftLogical %[[#I8]] %[[#X_ABS]] %[[#K4]]
+; CHECK: %[[#SX_ABS:]] = OpShiftRightArithmetic %[[#I8]] %[[#SHL_ABS]] %[[#K4]]
+; CHECK: %[[#R_ABS:]] = OpExtInst %[[#I8]] %[[#]] s_abs %[[#SX_ABS]]
+; CHECK: OpBitwiseAnd %[[#I8]] %[[#R_ABS]] %[[#K15]]
+define spir_kernel void @abs_i4(i4 %x, ptr addrspace(1) %out) {
+  %r = call i4 @llvm.abs.i4(i4 %x, i1 false)
+  %z = zext i4 %r to i32
+  store i32 %z, ptr addrspace(1) %out
+  ret void
+}
+
+; ----------------------------------------------------------------------------
+; scmp i4: signed three-way compare with a legal result type.
+; CHECK: OpFunction
+; CHECK: %[[#X_SCMP:]] = OpFunctionParameter
+; CHECK: %[[#Y_SCMP:]] = OpFunctionParameter
+; CHECK: OpFunctionParameter
+; CHECK: %[[#SHLA_SCMP:]] = OpShiftLeftLogical %[[#I8]] %[[#X_SCMP]] %[[#K4]]
+; CHECK: %[[#SXA_SCMP:]] = OpShiftRightArithmetic %[[#I8]] %[[#SHLA_SCMP]] %[[#K4]]
+; CHECK: %[[#SHLB_SCMP:]] = OpShiftLeftLogical %[[#I8]] %[[#Y_SCMP]] %[[#K4]]
+; CHECK: %[[#SXB_SCMP:]] = OpShiftRightArithmetic %[[#I8]] %[[#SHLB_SCMP]] %[[#K4]]
+; CHECK: OpSLessThan %[[#]] %[[#SXA_SCMP]] %[[#SXB_SCMP]]
+define spir_kernel void @scmp_i4(i4 %x, i4 %y, ptr addrspace(1) %out) {
+  %r = call i8 @llvm.scmp.i8.i4(i4 %x, i4 %y)
+  store i8 %r, ptr addrspace(1) %out
+  ret void
+}
+
+; ----------------------------------------------------------------------------
 ; srem i4: signed remainder.
 ; CHECK: OpFunction
 ; CHECK: %[[#X5:]] = OpFunctionParameter
