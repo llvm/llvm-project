@@ -85,6 +85,23 @@ void target_parallel_proc_bind(int x) {
   }
 }
 
+// 'target parallel' routes the shared clause to the parallel leaf.
+void target_parallel_shared(int x) {
+  // CIR-HOST: cir.func{{.*}}@target_parallel_shared
+  // CIR-HOST: omp.target kernel_type(generic) map_entries({{.*}} -> %[[ARG:.*]] : !cir.ptr<!s32i>) {
+  // CIR-HOST: omp.parallel {
+  // CIR-HOST: %[[LOAD:.*]] = cir.load align(4) %[[ARG]]
+  // CIR-HOST: cir.call @use(%[[LOAD]])
+  // CIR-HOST: omp.terminator
+  // CIR-HOST: }
+  // CIR-HOST: omp.terminator
+  // CIR-HOST: } {omp.combined}
+#pragma omp target parallel shared(x) map(tofrom : x)
+  {
+    use(x);
+  }
+}
+
 // Host wrappers: the __tgt_target_kernel call, the offload-failed fallback
 // branch, and the call into the offloading-entry function are identical on
 // both paths (the entry symbol name is derived from file+line, not from the
@@ -150,6 +167,16 @@ void target_parallel_proc_bind(int x) {
 // LLVM-HOST:         call void @use(i32 {{.*}} %[[V]])
 // LLVM-HOST:         ret void
 
+// The shared x reaches the outlined region by reference.
+// LLVM-HOST-LABEL: define internal void @__omp_offloading_{{.*}}_target_parallel_shared_l{{[0-9]+}}(
+// LLVM-HOST:         call void (ptr, i32, ptr, ...) @__kmpc_fork_call(ptr {{.*}}, i32 1, ptr @[[OUTLINED3:[^,]+]], ptr {{.*}})
+
+// LLVM-HOST:       define internal void @[[OUTLINED3]](
+// LLVM-HOST:         %[[P:.*]] = load ptr, ptr %{{.*}}, align 8
+// LLVM-HOST:         %[[V:.*]] = load i32, ptr %[[P]], align 4
+// LLVM-HOST:         call void @use(i32 {{.*}} %[[V]])
+// LLVM-HOST:         ret void
+
 // Device kernel entry: __kmpc_target_init/__kmpc_target_deinit and the
 // branch into the user code are identical on both paths.
 //
@@ -190,6 +217,24 @@ void target_parallel_proc_bind(int x) {
 // LLVM-DEVICE:         ret void
 
 // LLVM-DEVICE:       define internal void @[[DEV_OUTLINED2]](
+// LLVM-DEVICE:         %[[P:.*]] = load ptr, ptr %{{.*}}, align 8
+// LLVM-DEVICE:         %[[V:.*]] = load i32, ptr %[[P]], align 4
+// LLVM-DEVICE:         call void @use(i32 {{.*}} %[[V]])
+// LLVM-DEVICE:         ret void
+
+// LLVM-DEVICE-LABEL: define weak_odr protected amdgpu_kernel void @__omp_offloading_{{.*}}_target_parallel_shared_l{{[0-9]+}}(
+// LLVM-DEVICE:         call i32 @__kmpc_target_init(
+// LLVM-DEVICE:         br i1 %{{.*}}, label %[[USER_CODE3:[^,]+]], label %{{.*}}
+// LLVM-DEVICE:       {{^}}[[USER_CODE3]]:
+// LLVM-DEVICE:         call i32 @__kmpc_global_thread_num(
+
+// LLVM-DEVICE-CIR:   call void @__kmpc_parallel_60(ptr {{.*}}, i32 {{.*}}, i32 1, i32 -1, i32 -1, ptr @[[DEV_OUTLINED3:[^,]+]], ptr @{{[^,]+}}, ptr {{.*}}, i64 1, i32 0)
+// LLVM-DEVICE-OGCG:  call void @__kmpc_parallel_60(ptr {{.*}}, i32 {{.*}}, i32 1, i32 -1, i32 -1, ptr @[[DEV_OUTLINED3:[^,]+]], ptr null, ptr {{.*}}, i64 1, i32 0)
+
+// LLVM-DEVICE:         call void @__kmpc_target_deinit()
+// LLVM-DEVICE:         ret void
+
+// LLVM-DEVICE:       define internal void @[[DEV_OUTLINED3]](
 // LLVM-DEVICE:         %[[P:.*]] = load ptr, ptr %{{.*}}, align 8
 // LLVM-DEVICE:         %[[V:.*]] = load i32, ptr %[[P]], align 4
 // LLVM-DEVICE:         call void @use(i32 {{.*}} %[[V]])

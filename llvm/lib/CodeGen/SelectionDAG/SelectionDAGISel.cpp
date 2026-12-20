@@ -607,7 +607,7 @@ bool SelectionDAGISel::runOnMachineFunction(MachineFunction &mf) {
 
   ISEL_DUMP(dbgs() << "\n\n\n=== " << FuncName << '\n');
 
-  SDB->init(GFI, getBatchAA(), AC, LibInfo, *TTI);
+  SDB->init(GFI, getBatchAA(), AC, LibInfo, *TTI, *ORE);
 
   MF->setHasInlineAsm(false);
 
@@ -1528,8 +1528,8 @@ void SelectionDAGISel::reportIPToStateForBlocks(MachineFunction *MF) {
 /// Return false if it needs to be emitted.
 static bool isFoldedOrDeadInstruction(const Instruction *I,
                                       const FunctionLoweringInfo &FuncInfo) {
-  return !I->mayWriteToMemory() && // Side-effecting instructions aren't folded.
-         !I->isTerminator() &&     // Terminators aren't folded.
+  return !I->mayHaveSideEffects() &&  // Side-effecting instrs aren't folded.
+         !I->isTerminator() &&        // Terminators aren't folded.
          !I->isEHPad() &&             // EH pad instructions aren't folded.
          !FuncInfo.isExportedInst(I); // Exported instrs must be computed.
 }
@@ -3641,12 +3641,18 @@ void SelectionDAGISel::SelectCodeCommon(SDNode *NodeToMatch,
       continue;
     }
     case OPC_MoveParent:
-      // Pop the current node off the NodeStack.
-      NodeStack.pop_back();
-      assert(!NodeStack.empty() && "Node stack imbalance!");
+    case OPC_MoveAncestors2:
+    case OPC_MoveAncestors3:
+    case OPC_MoveAncestors4: {
+      unsigned NumPops = (Opcode - OPC_MoveParent) + 1;
+      for (unsigned I = 0; I < NumPops; ++I) {
+        // Pop the current node off the NodeStack.
+        NodeStack.pop_back();
+        assert(!NodeStack.empty() && "Node stack imbalance!");
+      }
       N = NodeStack.back();
       continue;
-
+    }
     case OPC_CheckSame:
       if (!::CheckSame(MatcherTable, MatcherIndex, N, RecordedNodes)) break;
       continue;

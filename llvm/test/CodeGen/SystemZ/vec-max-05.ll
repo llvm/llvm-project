@@ -40,7 +40,7 @@ define double @f1(double %dummy, double %val1, double %val2) nounwind {
 define double @f2(double %dummy, double %val1, double %val2) {
 ; CHECK-LABEL: f2:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    wfmaxdb %f0, %f2, %f4, 4
+; CHECK-NEXT:    wfmaxdb %f0, %f2, %f4, 0
 ; CHECK-NEXT:    br %r14
   %ret = call double @llvm.maxnum.f64(double %val1, double %val2)
   ret double %ret
@@ -87,7 +87,7 @@ define double @f5(double %dummy, double %val) {
 define <2 x double> @f6(<2 x double> %dummy, <2 x double> %val1, <2 x double> %val2) {
 ; CHECK-LABEL: f6:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vfmaxdb %v24, %v26, %v28, 4
+; CHECK-NEXT:    vfmaxdb %v24, %v26, %v28, 0
 ; CHECK-NEXT:    br %r14
   %ret = call <2 x double> @llvm.maxnum.v2f64(<2 x double> %val1, <2 x double> %val2)
   ret <2 x double> %ret
@@ -137,7 +137,7 @@ define half @f12_half(half %dummy, half %val1, half %val2) {
 ; CHECK-NEXT:    ldr %f9, %f0
 ; CHECK-NEXT:    ldr %f0, %f8
 ; CHECK-NEXT:    brasl %r14, __extendhfsf2@PLT
-; CHECK-NEXT:    wfmaxsb %f0, %f0, %f9, 4
+; CHECK-NEXT:    wfmaxsb %f0, %f0, %f9, 0
 ; CHECK-NEXT:    brasl %r14, __truncsfhf2@PLT
 ; CHECK-NEXT:    ld %f8, 168(%r15) # 8-byte Reload
 ; CHECK-NEXT:    ld %f9, 160(%r15) # 8-byte Reload
@@ -151,7 +151,7 @@ define half @f12_half(half %dummy, half %val1, half %val2) {
 define float @f12(float %dummy, float %val1, float %val2) {
 ; CHECK-LABEL: f12:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    wfmaxsb %f0, %f2, %f4, 4
+; CHECK-NEXT:    wfmaxsb %f0, %f2, %f4, 0
 ; CHECK-NEXT:    br %r14
   %ret = call float @llvm.maxnum.f32(float %val1, float %val2)
   ret float %ret
@@ -198,7 +198,7 @@ define float @f15(float %dummy, float %val) {
 define <4 x float> @f16(<4 x float> %dummy, <4 x float> %val1,
 ; CHECK-LABEL: f16:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vfmaxsb %v24, %v26, %v28, 4
+; CHECK-NEXT:    vfmaxsb %v24, %v26, %v28, 0
 ; CHECK-NEXT:    br %r14
                         <4 x float> %val2) {
   %ret = call <4 x float> @llvm.maxnum.v4f32(<4 x float> %val1, <4 x float> %val2)
@@ -248,7 +248,7 @@ define void @f22(ptr %ptr1, ptr %ptr2, ptr %dst) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vl %v0, 0(%r2), 3
 ; CHECK-NEXT:    vl %v1, 0(%r3), 3
-; CHECK-NEXT:    wfmaxxb %v0, %v0, %v1, 4
+; CHECK-NEXT:    wfmaxxb %v0, %v0, %v1, 0
 ; CHECK-NEXT:    vst %v0, 0(%r4), 3
 ; CHECK-NEXT:    br %r14
   %val1 = load fp128, ptr %ptr1

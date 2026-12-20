@@ -20,6 +20,7 @@
 #include "flang/Parser/parse-tree.h"
 #include "flang/Semantics/openmp-directive-sets.h"
 #include "flang/Semantics/semantics.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/iterator_range.h"
 #include "llvm/Frontend/OpenMP/OMP.h"
@@ -183,6 +184,7 @@ public:
   void Leave(const parser::OmpMetadirectiveDirective &);
 
   void Enter(const parser::ExecutionPartConstruct &);
+  void Leave(const parser::ExecutionPartConstruct &);
   void Leave(const parser::OmpClause::When &);
 
   void Enter(const parser::OmpContextSelector &);
@@ -235,6 +237,7 @@ public:
   void Enter(const parser::OmpClause::Looprange &x);
   void Enter(const parser::OmpClause::Map &x);
   void Enter(const parser::OmpClause::Message &x);
+  void Enter(const parser::OmpClause::NoOpenmp &x);
   void Enter(const parser::OmpClause::NoParallelism &clause);
   void Enter(const parser::OmpClause::NumTeams &x);
   void Enter(const parser::OmpClause::NumThreads &x);
@@ -333,6 +336,7 @@ private:
   void EndMetadirectiveVariantScope();
 
   // check-omp-variant.cpp
+  void FindUnreachableMetadirectiveVariants(const parser::OmpClauseList &);
   void CheckMetadirectiveVariantsWithoutLoop(std::size_t firstVariant = 0);
   void CheckOmpDeclareVariantDirective(
       const parser::OmpDeclareVariantDirective &);
@@ -416,6 +420,7 @@ private:
       llvm::omp::Directive id, const parser::OmpDirectiveSpecification &spec);
   void CheckDirectiveInDoConcurrent(parser::CharBlock source,
       llvm::omp::Directive id, const parser::OmpDirectiveSpecification &spec);
+  void CheckNoOpenMPAssumption(const parser::OmpDirectiveName &dirName);
   void AddClauses(llvm::iterator_range<ClauseIterator> beginClauses,
       llvm::iterator_range<ClauseIterator> endClauses);
   void CheckCoindexedArguments(const parser::OmpDirectiveSpecification &);
@@ -533,6 +538,8 @@ private:
   void CheckOrderedDependClause(std::optional<std::int64_t> orderedValue);
   void CheckReductionArraySection(
       const parser::OmpObjectList &ompObjectList, llvm::omp::Clause clauseId);
+  void CheckReductionStorageOverlap(
+      llvm::ArrayRef<const parser::OmpClause *> reductionClauses);
   void CheckArraySection(const parser::ArrayElement &arrayElement,
       const parser::Name &name, const llvm::omp::Clause clause);
   void CheckArraySectionStrides(const parser::DataRef &, llvm::omp::Clause);
@@ -617,10 +624,21 @@ private:
     const parser::OmpDirectiveSpecification *spec;
     bool checkDefaultNoneInAssociatedLoop;
   };
+  std::vector<MetadirectiveLoopVariant> TakeMetadirectiveVariants(
+      std::size_t first);
   std::vector<MetadirectiveLoopVariant> metadirectiveLoopVariants_;
   std::vector<std::size_t> metadirectiveVariantScopeStarts_;
   const parser::traits::OmpContextSelectorSpecification *currentWhenSelector_{
       nullptr};
+  // Replacements of the current METADIRECTIVE that can never be selected, and
+  // the nesting depth within one of them (an unreachable replacement also
+  // makes the loop transformations in its APPLY clause unreachable).
+  llvm::SmallPtrSet<const parser::OmpDirectiveSpecification *, 4>
+      unreachableVariants_;
+  int unreachableVariantDepth_{0};
+  // Constructs associated with a standalone METADIRECTIVE. Their selected
+  // replacement encloses them but is not part of dirContext_.
+  std::vector<const parser::ExecutionPartConstruct *> selectedRegions_;
 
   std::multimap<const parser::Label,
       std::pair<parser::CharBlock, const parser::OpenMPConstruct *>>

@@ -53,8 +53,9 @@ LIBC_INLINE float atanf(float x) {
         volatile double sign_pi_over_2 = SIGNED_PI_OVER_2[sign.is_neg()];
         return static_cast<float>(sign_pi_over_2);
       }
+      // x + x quiets a signaling nan and raises FE_INVALID.
       if (x_bits.is_nan())
-        return x;
+        return x + x;
       // x >= 16
       x_d = -1.0 / x_d;
       const_term = SIGNED_PI_OVER_2[sign.is_neg()];

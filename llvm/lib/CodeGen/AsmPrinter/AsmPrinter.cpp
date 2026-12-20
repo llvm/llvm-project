@@ -3092,10 +3092,12 @@ bool AsmPrinter::doFinalization(Module &M) {
   if (Target.isOSBinFormatELF()) {
     MachineModuleInfoELF &MMIELF = MMI->getObjFileInfo<MachineModuleInfoELF>();
 
-    // Output stubs for external and common global variables.
+    // Output stubs for external and common global variables. A stub is only
+    // ever written by the dynamic linker's relocation of the address it
+    // holds, so it can be read-only after relocation.
     MachineModuleInfoELF::SymbolListTy Stubs = MMIELF.GetGVStubList();
     if (!Stubs.empty()) {
-      OutStreamer->switchSection(TLOF.getDataSection());
+      OutStreamer->switchSection(TLOF.getDataRelROSection());
       const DataLayout &DL = M.getDataLayout();
 
       emitAlignment(Align(DL.getPointerSize()));
@@ -3240,12 +3242,14 @@ bool AsmPrinter::doFinalization(Module &M) {
 
   // If we don't have any trampolines, then we don't require stack memory
   // to be executable. Some targets have a directive to declare this.
-  Function *InitTrampolineIntrinsic = M.getFunction("llvm.init.trampoline");
-  bool HasTrampolineUses =
-      InitTrampolineIntrinsic && !InitTrampolineIntrinsic->use_empty();
-  MCSection *S = MAI.getStackSection(OutContext, /*Exec=*/HasTrampolineUses);
-  if (S)
-    OutStreamer->switchSection(S);
+  if (MAI.emitELFStackSection()) {
+    Function *InitTrampolineIntrinsic = M.getFunction("llvm.init.trampoline");
+    bool HasTrampolineUses =
+        InitTrampolineIntrinsic && !InitTrampolineIntrinsic->use_empty();
+    OutStreamer->switchSection(
+        OutContext.getELFSection(".note.GNU-stack", ELF::SHT_PROGBITS,
+                                 HasTrampolineUses ? ELF::SHF_EXECINSTR : 0U));
+  }
 
   if (TM.Options.EmitAddrsig && MAI.hasAddrsigDirective()) {
     // Emit address-significance attributes for all globals.
@@ -4680,7 +4684,19 @@ static void emitGlobalConstantImpl(const DataLayout &DL, const Constant *CV,
   if (isa<ConstantPointerNull>(CV)) {
     if (isa<VectorType>(CV->getType()))
       return emitGlobalConstantVector(DL, CV, AP, AliasList);
-    AP.OutStreamer->emitIntValue(0, Size);
+
+    // The data layout only allows a null pointer with all bits zero or all
+    // bits one. Some pointers can be wider than 64 bits.
+    bool AllOnes =
+        !DL.getNullPtrValue(CV->getType()->getPointerAddressSpace()).isZero();
+    const uint64_t StoreSize = DL.getTypeStoreSize(CV->getType());
+    if (StoreSize <= 8)
+      AP.OutStreamer->emitIntValue(AllOnes ? -1 : 0, StoreSize);
+    else
+      AP.OutStreamer->emitFill(StoreSize, AllOnes ? 0xFF : 0);
+    // Emit tail padding if needed.
+    if (Size != StoreSize)
+      AP.OutStreamer->emitZeros(Size - StoreSize);
     return;
   }
 

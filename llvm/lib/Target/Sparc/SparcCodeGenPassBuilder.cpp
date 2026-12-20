@@ -31,11 +31,14 @@ public:
   explicit SparcCodeGenPassBuilder(SparcTargetMachine &TM,
                                    const CGPassBuilderOption &Opts,
                                    PassInstrumentationCallbacks *PIC)
-      : CodeGenPassBuilder(TM, Opts, PIC) {}
+      : CodeGenPassBuilder(TM, Opts, PIC) {
+    Opt.MISchedPostRA = true;
+  }
 
 protected:
   void addIRPasses(PassManagerWrapper &PMW) override;
   Error addInstSelector(PassManagerWrapper &PMW) override;
+  void addPreSched2(PassManagerWrapper &PMW) override;
   void addPreEmitPass(PassManagerWrapper &PMW) override;
   void addAsmPrinterBegin(PassManagerWrapper &PMW) override;
   void addAsmPrinter(PassManagerWrapper &PMW) override;
@@ -55,12 +58,20 @@ Error SparcCodeGenPassBuilder::addInstSelector(PassManagerWrapper &PMW) {
   return Error::success();
 }
 
+void SparcCodeGenPassBuilder::addPreSched2(PassManagerWrapper &PMW) {
+  if (getOptLevel() != CodeGenOptLevel::None)
+    addMachineFunctionPass(SparcFPWARRenamePass(), PMW);
+}
+
 void SparcCodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
   if (getTM().getCLOpts().enable_branch_relax)
     addMachineFunctionPass(BranchRelaxationPass(), PMW);
 
   addMachineFunctionPass(SparcDelaySlotFillerPass(), PMW);
   addMachineFunctionPass(SparcErrataWorkaroundPass(), PMW);
+  // Last, when instruction sizes are final.
+  if (getOptLevel() != CodeGenOptLevel::None)
+    addMachineFunctionPass(SparcLeon5LoopAlignPass(), PMW);
 }
 
 void SparcCodeGenPassBuilder::addAsmPrinterBegin(PassManagerWrapper &PMW) {

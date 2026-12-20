@@ -12,10 +12,8 @@
 #include "mlir/Dialect/LLVMIR/LLVMDialectDecl.h"
 #include "mlir/Pass/Pass.h"
 
-namespace fir {
 #define GEN_PASS_DEF_STACKRECLAIM
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 using namespace mlir;
 

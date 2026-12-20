@@ -12,6 +12,7 @@
 #include "SPIRVSubtarget.h"
 #include "SPIRVTargetMachine.h"
 #include "SPIRVUtils.h"
+#include "llvm/ADT/BoolOrDefault.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
@@ -173,16 +174,17 @@ static const MachineInstr *
 findLastFunctionOpVariableDeclaration(const MachineFunction &MF,
                                       SPIRV::ModuleAnalysisInfo &MAI) {
 
-  // We iterate over the instructions to find the last OpVariable instruction if
-  // any. The following SPIRV rule is used to terminate the traversal earlier:
-  // SPIR-V 2.16.1, Function Structure: "All OpVariable instructions in a
-  // function must be in the first block in the function. These instructions,
-  // together with any intermixed OpLine and OpNoLine instructions, must be the
-  // first instructions in that block."
+  // We iterate over the instructions to find the last OpVariable (or
+  // OpUntypedVariableKHR) instruction if any. The following SPIRV rule is used
+  // to terminate the traversal earlier: SPIR-V 2.16.1, Function Structure: "All
+  // OpVariable instructions in a function must be in the first block in the
+  // function. These instructions, together with any intermixed OpLine and
+  // OpNoLine instructions, must be the first instructions in that block."
   const MachineInstr *LastOpVariable = nullptr;
   bool SeenOpVariable = false;
   for (const MachineInstr &MI : MF.front()) {
-    if (MI.getOpcode() == SPIRV::OpVariable) {
+    if (MI.getOpcode() == SPIRV::OpVariable ||
+        MI.getOpcode() == SPIRV::OpUntypedVariableKHR) {
       SeenOpVariable = true;
       if (!MAI.getSkipEmission(&MI))
         LastOpVariable = &MI;
@@ -201,8 +203,19 @@ findLastFunctionOpVariableDeclaration(const MachineFunction &MF,
 } // namespace
 
 SPIRVNonSemanticDebugHandler::SPIRVNonSemanticDebugHandler(AsmPrinter &AP)
-    : DebugHandlerBase(&AP),
-      CLOpts(static_cast<const SPIRVTargetMachine &>(AP.TM).getCLOpts()) {}
+    : DebugHandlerBase(&AP) {
+  initOptions(static_cast<const SPIRVTargetMachine &>(AP.TM));
+}
+
+void SPIRVNonSemanticDebugHandler::initOptions(const SPIRVTargetMachine &TM) {
+  const SPIRVOptions &CLOpts = TM.getCLOpts();
+  bool AMDDefault = TM.getTargetTriple().getVendor() == Triple::AMD;
+  UseLexicalBlockDiscriminatorScope =
+      valueOr(CLOpts.debug_lexical_block_discriminator_scope, AMDDefault);
+  UseDebugScopeForwardRefs = CLOpts.debug_scope_forward_refs;
+  AllowDebugDeclareUntypedVariable =
+      valueOr(CLOpts.debug_declare_untyped_variable, AMDDefault);
+}
 
 // Map DWARF source language codes to NonSemantic.Shader.DebugInfo.100 source
 // language codes. Values are from the SourceLanguage enum in the
@@ -479,7 +492,7 @@ void SPIRVNonSemanticDebugHandler::prepareModuleOutput(
   MAI.Reqs.addExtension(SPIRV::Extension::SPV_KHR_non_semantic_info);
 
   CanUseForwardRefs =
-      CLOpts.debug_scope_forward_refs &&
+      UseDebugScopeForwardRefs &&
       ST.canUseExtension(
           SPIRV::Extension::SPV_KHR_relaxed_extended_instruction);
 
@@ -1122,7 +1135,7 @@ auto SPIRVNonSemanticDebugHandler::emitDebugTypeFunctionForSubroutineType(
 auto SPIRVNonSemanticDebugHandler::resolveScope(const DIScope *Scope,
                                                 const DICompileUnit *FallbackCU)
     -> EmitResult<MCRegister> {
-  if (!CLOpts.debug_lexical_block_discriminator_scope)
+  if (!UseLexicalBlockDiscriminatorScope)
     while (const auto *LBF = dyn_cast_or_null<DILexicalBlockFile>(Scope))
       Scope = LBF->getScope();
 
@@ -1949,7 +1962,8 @@ void SPIRVNonSemanticDebugHandler::preparePerFunctionDebug(
     return;
 
   // DebugFunctionDefinition is emitted after the last function-level
-  // OpVariable. If there are none, it is emitted after the entry OpLabel.
+  // OpVariable (or OpUntypedVariableKHR). If there are none, it is emitted
+  // after the entry OpLabel.
   LastFunctionOpVariable =
       findLastFunctionOpVariableDeclaration(*MF, *CurrentMAI);
 
@@ -2012,9 +2026,10 @@ void SPIRVNonSemanticDebugHandler::beginInstruction(const MachineInstr *MI) {
 // The spec requires DebugDeclare's Variable operand to be "the <id> of an
 // OpVariable instruction that defines the local variable". MIR has no
 // DBG_DECLARE, so what this looks for is an indirect DBG_VALUE whose location
-// register an OpVariable defines.
+// register an OpVariable defines. \p AllowUntypedVariable allows an exception
+// and also accepts an OpUntypedVariableKHR.
 static std::optional<Register>
-getDebugDeclareStorageReg(const MachineInstr &MI) {
+getDebugDeclareStorageReg(const MachineInstr &MI, bool AllowUntypedVariable) {
   // #dbg_declare is an indirect DBG_VALUE in MIR; #dbg_value is normally a
   // direct one except for the variadic case.
   if (!MI.isIndirectDebugValue())
@@ -2026,8 +2041,8 @@ getDebugDeclareStorageReg(const MachineInstr &MI) {
   if (!LocReg.isVirtual())
     return std::nullopt;
 
-  // DebugDeclare can only encode the address of an OpVariable.
-  // Other legitimate #dbg_declare cannot be encoded.
+  // DebugDeclare can only encode the address of an OpVariable (or
+  // OpUntypedVariableKHR). Other legitimate #dbg_declare cannot be encoded.
   // Examples: an access chain for a field, an OpFunctionParameter for a byval
   // argument, or a module-scope constant for a null or fixed address.
 
@@ -2036,7 +2051,9 @@ getDebugDeclareStorageReg(const MachineInstr &MI) {
   // because LiveDebugVariables normally clears it, but this pipeline has no
   // register allocation, so LiveDebugVariables never runs.
   const MachineInstr *Def = MI.getMF()->getRegInfo().getUniqueVRegDef(LocReg);
-  if (!Def || Def->getOpcode() != SPIRV::OpVariable)
+  if (!Def || (Def->getOpcode() != SPIRV::OpVariable &&
+               !(AllowUntypedVariable &&
+                 Def->getOpcode() == SPIRV::OpUntypedVariableKHR)))
     return std::nullopt;
 
   return LocReg;
@@ -2213,9 +2230,10 @@ void SPIRVNonSemanticDebugHandler::resolveDebugRecord(
                                                                   : &MI;
 
   // A #dbg_declare reaches Machine IR as an indirect DBG_VALUE. Its storage is
-  // an OpVariable in the entry block, so it is in the output by the time any
-  // record naming it is reached.
-  if (std::optional<Register> LocReg = getDebugDeclareStorageReg(MI)) {
+  // an OpVariable (or OpUntypedVariableKHR) in the entry block, so it is in the
+  // output by the time any record naming it is reached.
+  if (std::optional<Register> LocReg =
+          getDebugDeclareStorageReg(MI, AllowDebugDeclareUntypedVariable)) {
     MCRegister StorageReg = MAI.getRegisterAlias(&MF, *LocReg);
     if (StorageReg.isValid())
       placeRecord(SPIRV::NonSemanticExtInst::DebugDeclare, MI, StorageReg,

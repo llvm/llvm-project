@@ -12,11 +12,35 @@
 
 #include "RISCVCallingConv.h"
 #include "RISCVMachineFunctionInfo.h"
+#include "RISCVRegisterInfo.h"
+#include "RISCVStateAttributes.h"
 #include "RISCVSubtarget.h"
+#include "llvm/CodeGen/MachineFunction.h"
+#include "llvm/CodeGen/MachineOperand.h"
 #include "llvm/IR/DataLayout.h"
 #include "llvm/MC/MCRegister.h"
 
 using namespace llvm;
+
+void llvm::checkRISCVStateCall(const Function &Caller, StringRef CalleeName) {
+  if (!RISCVState::hasAttribute(Caller))
+    return;
+
+  std::string Message = (Caller.getName() + ": cannot emit call to '" +
+                         CalleeName + "' from a RISC-V attributed function.")
+                            .str();
+  Caller.getContext().diagnose(DiagnosticInfoGeneric(Message));
+}
+
+void llvm::checkRISCVStateCall(const Function &Caller,
+                               const GlobalValue *Callee) {
+  const auto *CalleeFn = dyn_cast_or_null<Function>(Callee);
+  if (CalleeFn && RISCVState::hasAttribute(*CalleeFn))
+    return;
+
+  if (Callee)
+    checkRISCVStateCall(Caller, Callee->getName());
+}
 
 // This does not have the regular `CCAssignFn` signature, it has an extra
 // `bool IsRet` parameter.
@@ -54,6 +78,21 @@ bool llvm::RetCC_RISCV(unsigned ValNo, MVT ValVT, MVT LocVT,
                        /*IsRet=*/true);
 }
 
+const uint32_t *
+llvm::getPreserveMostCallPreservedMask(MachineFunction &MF,
+                                       ArrayRef<CCValAssign> RetLocs) {
+  const auto *TRI = MF.getSubtarget<RISCVSubtarget>().getRegisterInfo();
+  const uint32_t *Mask =
+      TRI->getCallPreservedMask(MF, CallingConv::PreserveMost);
+  uint32_t *NewMask = MF.allocateRegMask();
+  llvm::copy(ArrayRef(Mask, MachineOperand::getRegMaskSize(TRI->getNumRegs())),
+             NewMask);
+  for (const CCValAssign &VA : RetLocs)
+    for (MCPhysReg SubReg : TRI->subregs_inclusive(VA.getLocReg()))
+      NewMask[SubReg / 32] &= ~(1u << (SubReg % 32));
+  return NewMask;
+}
+
 // Calling Convention Implementation.
 // The expectations for frontend ABI lowering vary from target to target.
 // Ideally, an LLVM frontend would be able to avoid worrying about many ABI
@@ -88,9 +127,6 @@ static const MCPhysReg ArgFPR32s[] = {RISCV::F10_F, RISCV::F11_F, RISCV::F12_F,
 static const MCPhysReg ArgFPR64s[] = {RISCV::F10_D, RISCV::F11_D, RISCV::F12_D,
                                       RISCV::F13_D, RISCV::F14_D, RISCV::F15_D,
                                       RISCV::F16_D, RISCV::F17_D};
-static const MCPhysReg ArgFPR128s[] = {RISCV::F10_Q, RISCV::F11_Q, RISCV::F12_Q,
-                                       RISCV::F13_Q, RISCV::F14_Q, RISCV::F15_Q,
-                                       RISCV::F16_Q, RISCV::F17_Q};
 
 // This is an interim calling convention and it may be changed in the future.
 static const MCPhysReg ArgVRs[] = {
@@ -176,17 +212,16 @@ ArrayRef<MCPhysReg> RISCV::getArgGPRs(const RISCVSubtarget &STI) {
   return ArrayRef(ArgGPRs).take_front(RISCVABI::isRVE(ABI) ? 6 : 8);
 }
 
+// Returns the FPRs used for argument passing by the ABI. Callers that need the
+// whole register (e.g. zeroing) are expected to promote to the widest FP
+// register supported by the subtarget.
 ArrayRef<MCPhysReg> RISCV::getArgFPRs(const RISCVSubtarget &STI) {
-  if (STI.isSoftFPABI() || !STI.hasStdExtF())
-    return {};
-
-  if (STI.hasStdExtQ())
-    return ArrayRef(ArgFPR128s);
-
-  if (STI.hasStdExtD())
+  RISCVABI::ABI ABI = STI.getTargetABI();
+  if (RISCVABI::isDoubleFP(ABI))
     return ArrayRef(ArgFPR64s);
-
-  return ArrayRef(ArgFPR32s);
+  if (RISCVABI::isSingleFP(ABI))
+    return ArrayRef(ArgFPR32s);
+  return {};
 }
 
 ArrayRef<MCPhysReg> RISCV::getArgVRs(const RISCVSubtarget &STI) {

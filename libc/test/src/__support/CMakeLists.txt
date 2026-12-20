@@ -283,6 +283,19 @@ add_libc_test(
 )
 
 add_libc_test(
+  c_string_test
+  SUITE
+    libc-support-tests
+  SRCS
+    c_string_test.cpp
+  DEPENDS
+    libc.src.__support.c_string
+    libc.src.__support.CPP.string
+    libc.src.__support.CPP.string_view
+    libc.src.__support.CPP.utility
+)
+
+add_libc_test(
   char_vector_test
   SUITE
     libc-support-tests
@@ -381,6 +394,17 @@ add_libc_test(
     libc.src.__support.macros.properties.os
 )
 
+add_libc_test(
+  bytes_test
+  SUITE
+    libc-support-tests
+  SRCS
+    bytes_test.cpp
+  DEPENDS
+    libc.src.__support.bytes
+    libc.hdr.stdint_proxy
+)
+
 add_subdirectory(CPP)
 add_subdirectory(File)
 add_subdirectory(pwd)
@@ -391,6 +415,7 @@ add_subdirectory(FPUtil)
 add_subdirectory(fixed_point)
 add_subdirectory(HashTable)
 add_subdirectory(net)
+add_subdirectory(StringUtil)
 add_subdirectory(time)
 add_subdirectory(threads)
 add_subdirectory(wchar)

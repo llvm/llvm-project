@@ -90,7 +90,7 @@ bool ObjCSuperCallChecker::isCheckableClass(const ObjCImplementationDecl *D,
   for ( ; ID ; ID = ID->getSuperClass())
   {
     SuperclassName = ID->getIdentifier()->getName();
-    if (SelectorsForClass.count(SuperclassName))
+    if (SelectorsForClass.contains(SuperclassName))
       return true;
   }
   return false;
@@ -179,7 +179,7 @@ void ObjCSuperCallChecker::checkASTDecl(const ObjCImplementationDecl *D,
   for (auto *MD : D->instance_methods()) {
     Selector S = MD->getSelector();
     // Find out whether this is a selector that we want to check.
-    if (!SelectorsForClass[SuperclassName].count(S))
+    if (!SelectorsForClass[SuperclassName].contains(S))
       continue;
 
     // Check if the method calls its superclass implementation.
