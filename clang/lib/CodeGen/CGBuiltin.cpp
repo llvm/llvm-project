@@ -5735,8 +5735,9 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
     return RValue::get(nullptr);
   }
   case Builtin::BI__builtin_start_lifetime:
-    // Starting the lifetime of an implicit-lifetime aggregate, without
-    // initializing anything, is only an abstract-machine notion.
+    // This starts no subobject's lifetime and accesses no memory. Whatever
+    // later creates subobjects here (e.g. placement new) is what reuses the
+    // storage.
     EmitIgnoredExpr(E->getArg(0));
     return RValue::get(nullptr);
   case Builtin::BI__builtin_launder: {
