@@ -49,10 +49,6 @@ protected:
     if (Triple.isOSBinFormatCOFF())
       GTEST_SKIP();
 
-    // SystemZ is not supported yet.
-    if (Triple.isSystemZ())
-      GTEST_SKIP();
-
     // 32-bit X86 is not supported yet.
     if (Triple.isX86() && Triple.isArch32Bit())
       GTEST_SKIP();
