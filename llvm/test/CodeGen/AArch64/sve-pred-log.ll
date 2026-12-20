@@ -801,8 +801,8 @@ define <vscale x 1 x i1> @not_nxv1i1(<vscale x 1 x i1> %a) {
 define <vscale x 16 x i1> @or_select_nxv16i1(<vscale x 16 x i1> %x, <vscale x 16 x i1> %c, <vscale x 16 x i1> %y) {
 ; CHECK-LABEL: or_select_nxv16i1:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    mov p2.b, p0/m, p0.b
-; CHECK-NEXT:    mov p0.b, p1/m, p2.b
+; CHECK-NEXT:    and p2.b, p1/z, p1.b, p2.b
+; CHECK-NEXT:    sel p0.b, p0, p0.b, p2.b
 ; CHECK-NEXT:    ret
   %sel = select <vscale x 16 x i1> %c, <vscale x 16 x i1> %y, <vscale x 16 x i1> zeroinitializer
   %res = or <vscale x 16 x i1> %x, %sel
@@ -812,8 +812,7 @@ define <vscale x 16 x i1> @or_select_nxv16i1(<vscale x 16 x i1> %x, <vscale x 16
 define <vscale x 16 x i1> @and_select_nxv16i1(<vscale x 16 x i1> %x, <vscale x 16 x i1> %c, <vscale x 16 x i1> %y) {
 ; CHECK-LABEL: and_select_nxv16i1:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    and p2.b, p0/z, p0.b, p2.b
-; CHECK-NEXT:    mov p0.b, p1/m, p2.b
+; CHECK-NEXT:    orn p0.b, p0/z, p2.b, p1.b
 ; CHECK-NEXT:    ret
   %sel = select <vscale x 16 x i1> %c, <vscale x 16 x i1> %y, <vscale x 16 x i1> splat (i1 true)
   %res = and <vscale x 16 x i1> %x, %sel
@@ -823,12 +822,11 @@ define <vscale x 16 x i1> @and_select_nxv16i1(<vscale x 16 x i1> %x, <vscale x 1
 define <vscale x 8 x i1> @or_select_cmp_nxv8i1(<vscale x 8 x i1> %x, <vscale x 8 x i16> %a, <vscale x 8 x i16> %b) {
 ; CHECK-LABEL: or_select_cmp_nxv8i1:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    ptrue p1.h
 ; CHECK-NEXT:    mov z2.h, #24 // =0x18
-; CHECK-NEXT:    cmpeq p2.h, p1/z, z1.h, #3
-; CHECK-NEXT:    cmpgt p3.h, p1/z, z2.h, z0.h
-; CHECK-NEXT:    sel p1.b, p0, p0.b, p2.b
-; CHECK-NEXT:    mov p0.b, p3/m, p1.b
+; CHECK-NEXT:    ptrue p1.h
+; CHECK-NEXT:    cmpgt p2.h, p1/z, z2.h, z0.h
+; CHECK-NEXT:    cmpeq p1.h, p2/z, z1.h, #3
+; CHECK-NEXT:    sel p0.b, p0, p0.b, p1.b
 ; CHECK-NEXT:    ret
   %c = icmp slt <vscale x 8 x i16> %a, splat (i16 24)
   %y = icmp eq <vscale x 8 x i16> %b, splat (i16 3)
