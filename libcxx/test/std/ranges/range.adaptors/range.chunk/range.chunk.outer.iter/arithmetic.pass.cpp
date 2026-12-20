@@ -74,6 +74,13 @@ constexpr bool test() {
 
   // Test `friend constexpr difference_type operator-(default_sentinel_t, const outer_iterator&)`
   {
+    static_assert(std::same_as<decltype(std::default_sentinel - chunked_0_1.begin()), std::ranges::range_difference_t<std::vector<int>>>);
+    static_assert(std::same_as<decltype(std::default_sentinel - chunked_1_1.begin()), std::ranges::range_difference_t<std::vector<int>>>);
+    static_assert(std::same_as<decltype(std::default_sentinel - chunked_1_2.begin()), std::ranges::range_difference_t<std::vector<int>>>);
+    static_assert(std::same_as<decltype(std::default_sentinel - chunked_8_2.begin()), std::ranges::range_difference_t<std::vector<int>>>);
+    static_assert(std::same_as<decltype(std::default_sentinel - chunked_8_3.begin()), std::ranges::range_difference_t<std::vector<int>>>);
+    static_assert(std::same_as<decltype(std::default_sentinel - chunked_8_9.begin()), std::ranges::range_difference_t<std::vector<int>>>);
+
     assert(std::default_sentinel - chunked_0_1.begin() == 0);
     assert(std::default_sentinel - chunked_1_1.begin() == 1);
     assert(std::default_sentinel - chunked_1_2.begin() == 1);
@@ -84,6 +91,13 @@ constexpr bool test() {
 
   // Test `friend constexpr difference_type operator-(const outer_iterator&, default_sentinel_t)`
   {
+    static_assert(std::same_as<decltype(chunked_0_1.begin() - std::default_sentinel), std::ranges::range_difference_t<std::vector<int>>>);
+    static_assert(std::same_as<decltype(chunked_1_1.begin() - std::default_sentinel), std::ranges::range_difference_t<std::vector<int>>>);
+    static_assert(std::same_as<decltype(chunked_1_2.begin() - std::default_sentinel), std::ranges::range_difference_t<std::vector<int>>>);
+    static_assert(std::same_as<decltype(chunked_8_2.begin() - std::default_sentinel), std::ranges::range_difference_t<std::vector<int>>>);
+    static_assert(std::same_as<decltype(chunked_8_3.begin() - std::default_sentinel), std::ranges::range_difference_t<std::vector<int>>>);
+    static_assert(std::same_as<decltype(chunked_8_9.begin() - std::default_sentinel), std::ranges::range_difference_t<std::vector<int>>>);
+
     assert(chunked_0_1.begin() - std::default_sentinel == -0);
     assert(chunked_1_1.begin() - std::default_sentinel == -1);
     assert(chunked_1_2.begin() - std::default_sentinel == -1);

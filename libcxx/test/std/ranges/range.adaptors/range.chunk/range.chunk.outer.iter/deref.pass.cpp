@@ -27,40 +27,50 @@ constexpr bool test() {
   std::vector<int> vector_1 = {1};
   std::vector<int> vector_8 = {1, 2, 3, 4, 5, 6, 7, 8};
 
-  std::ranges::chunk_view<
-      std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>, sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>>>
+  std::ranges::chunk_view< std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>,
+                                                 sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>>>
       chunked_1_1 =
-          std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>, sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>>(
+          std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>,
+                                sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>>(
               cpp17_input_iterator<std::vector<int>::iterator>(vector_1.begin()),
-              sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>(cpp17_input_iterator<std::vector<int>::iterator>(vector_1.end()))) |
+              sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>(
+                  cpp17_input_iterator<std::vector<int>::iterator>(vector_1.end()))) |
           std::views::chunk(1);
-  std::ranges::chunk_view<
-      std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>, sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>>>
+  std::ranges::chunk_view< std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>,
+                                                 sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>>>
       chunked_1_2 =
-          std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>, sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>>(
+          std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>,
+                                sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>>(
               cpp17_input_iterator<std::vector<int>::iterator>(vector_1.begin()),
-              sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>(cpp17_input_iterator<std::vector<int>::iterator>(vector_1.end()))) |
+              sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>(
+                  cpp17_input_iterator<std::vector<int>::iterator>(vector_1.end()))) |
           std::views::chunk(2);
-  std::ranges::chunk_view<
-      std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>, sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>>>
+  std::ranges::chunk_view< std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>,
+                                                 sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>>>
       chunked_8_2 =
-          std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>, sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>>(
+          std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>,
+                                sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>>(
               cpp17_input_iterator<std::vector<int>::iterator>(vector_8.begin()),
-              sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>(cpp17_input_iterator<std::vector<int>::iterator>(vector_8.end()))) |
+              sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>(
+                  cpp17_input_iterator<std::vector<int>::iterator>(vector_8.end()))) |
           std::views::chunk(2);
-  std::ranges::chunk_view<
-      std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>, sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>>>
+  std::ranges::chunk_view< std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>,
+                                                 sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>>>
       chunked_8_3 =
-          std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>, sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>>(
+          std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>,
+                                sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>>(
               cpp17_input_iterator<std::vector<int>::iterator>(vector_8.begin()),
-              sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>(cpp17_input_iterator<std::vector<int>::iterator>(vector_8.end()))) |
+              sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>(
+                  cpp17_input_iterator<std::vector<int>::iterator>(vector_8.end()))) |
           std::views::chunk(3);
-  std::ranges::chunk_view<
-      std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>, sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>>>
+  std::ranges::chunk_view< std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>,
+                                                 sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>>>
       chunked_8_9 =
-          std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>, sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>>(
+          std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>,
+                                sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>>(
               cpp17_input_iterator<std::vector<int>::iterator>(vector_8.begin()),
-              sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>(cpp17_input_iterator<std::vector<int>::iterator>(vector_8.end()))) |
+              sized_sentinel<cpp17_input_iterator<std::vector<int>::iterator>>(
+                  cpp17_input_iterator<std::vector<int>::iterator>(vector_8.end()))) |
           std::views::chunk(100);
 
   // Test `constexpr value_type outer_iterator::operator*() const`
@@ -74,21 +84,44 @@ constexpr bool test() {
 
   // Test `constexpr inner_iterator outer_iterator::value_type::begin() const noexcept`
   {
-    // assert( (*chunked_0_1.begin()).begin() == (*chunked_0_1.begin()).end());
-    assert(*(*chunked_1_1.begin()).begin() == 1);
-    assert(*(*chunked_1_2.begin()).begin() == 1);
-    assert(*(*chunked_8_2.begin()).begin() == 1);
-    assert(*(*chunked_8_3.begin()).begin() == 1);
-    assert(*(*chunked_8_9.begin()).begin() == 1);
+    auto outer_value_1_1 = *chunked_1_1.begin();
+    auto outer_value_1_2 = *chunked_1_2.begin();
+    auto outer_value_8_2 = *chunked_8_2.begin();
+    auto outer_value_8_3 = *chunked_8_3.begin();
+    auto outer_value_8_9 = *chunked_8_9.begin();
+
+    assert(*outer_value_1_1.begin() == 1);
+    assert(*outer_value_1_2.begin() == 1);
+    assert(*outer_value_8_2.begin() == 1);
+    assert(*outer_value_8_3.begin() == 1);
+    assert(*outer_value_8_9.begin() == 1);
+
+    static_assert(noexcept(outer_value_1_1.begin()));
+    static_assert(noexcept(outer_value_1_2.begin()));
+    static_assert(noexcept(outer_value_8_2.begin()));
+    static_assert(noexcept(outer_value_8_3.begin()));
+    static_assert(noexcept(outer_value_8_9.begin()));
   }
 
   // Test `constexpr default_sentinel_t outer_iterator::value_type::end() const noexcept`
   {
-    static_assert(std::same_as<decltype((*chunked_1_1.begin()).end()), std::default_sentinel_t>);
-    static_assert(std::same_as<decltype((*chunked_1_2.begin()).end()), std::default_sentinel_t>);
-    static_assert(std::same_as<decltype((*chunked_8_2.begin()).end()), std::default_sentinel_t>);
-    static_assert(std::same_as<decltype((*chunked_8_3.begin()).end()), std::default_sentinel_t>);
-    static_assert(std::same_as<decltype((*chunked_8_9.begin()).end()), std::default_sentinel_t>);
+    auto outer_value_1_1 = *chunked_1_1.begin();
+    auto outer_value_1_2 = *chunked_1_2.begin();
+    auto outer_value_8_2 = *chunked_8_2.begin();
+    auto outer_value_8_3 = *chunked_8_3.begin();
+    auto outer_value_8_9 = *chunked_8_9.begin();
+
+    static_assert(std::same_as<decltype(outer_value_1_1.end()), std::default_sentinel_t>);
+    static_assert(std::same_as<decltype(outer_value_1_2.end()), std::default_sentinel_t>);
+    static_assert(std::same_as<decltype(outer_value_8_2.end()), std::default_sentinel_t>);
+    static_assert(std::same_as<decltype(outer_value_8_3.end()), std::default_sentinel_t>);
+    static_assert(std::same_as<decltype(outer_value_8_9.end()), std::default_sentinel_t>);
+
+    static_assert(noexcept(outer_value_1_1.end()));
+    static_assert(noexcept(outer_value_1_2.end()));
+    static_assert(noexcept(outer_value_8_2.end()));
+    static_assert(noexcept(outer_value_8_3.end()));
+    static_assert(noexcept(outer_value_8_9.end()));
   }
 
   return true;
