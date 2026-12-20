@@ -14,7 +14,7 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_GETPAYLOADF128_H
 #define LLVM_LIBC_SRC___SUPPORT_MATH_GETPAYLOADF128_H
 
-#include "src/__support/FPUtil/BasicOperations.h"
+#include "src/__support/FPUtil/basic_operations.h"
 #include "src/__support/FPUtil/float128.h"
 #include "src/__support/macros/config.h"
 
