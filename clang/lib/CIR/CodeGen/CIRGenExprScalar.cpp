@@ -574,7 +574,7 @@ public:
         if (!cgf.cgm.getCodeGenOpts().StrictFloatCastOverflow &&
             fullDstTy == dstTy)
           return builder.createFPToIntSat(src.getLoc(), src,
-                                         mlir::cast<cir::IntType>(dstTy));
+                                          mlir::cast<cir::IntType>(dstTy));
         castKind = cir::CastKind::float_to_int;
       } else if (mlir::isa<cir::FPTypeInterface>(dstTy)) {
         // TODO: split this to createFPExt/createFPTrunc
