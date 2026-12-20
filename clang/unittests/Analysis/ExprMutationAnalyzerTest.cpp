@@ -2540,4 +2540,52 @@ TEST(ExprMutationAnalyzerTest, PointeeMutatedByInitListElement) {
   }
 }
 
+TEST(ExprMutationAnalyzerTest, PointeeMutatedInGenericLambda) {
+  {
+    const std::string Code =
+        "struct S { void update(int); };"
+        "void f() {"
+        "  auto L = [](const auto& v) { S* x = nullptr; x->update(v); };"
+        "}";
+    auto AST =
+        buildASTFromCodeWithArgs(Code, {"-std=c++14", "-Wno-everything"});
+    auto Results =
+        match(withEnclosingCompound(declRefTo("x")), AST->getASTContext());
+    EXPECT_TRUE(isPointeeMutated(Results, AST.get()));
+  }
+  {
+    const std::string Code =
+        "struct S { void read(int) const; };"
+        "void f() {"
+        "  auto L = [](const auto& v) { S* x = nullptr; x->read(v); };"
+        "}";
+    auto AST =
+        buildASTFromCodeWithArgs(Code, {"-std=c++14", "-Wno-everything"});
+    auto Results =
+        match(withEnclosingCompound(declRefTo("x")), AST->getASTContext());
+    EXPECT_FALSE(isPointeeMutated(Results, AST.get()));
+  }
+  {
+    const std::string Code =
+        "struct S { static void helper(int); };"
+        "void S::helper(int) {}"
+        "void f() {"
+        "  auto L = [](const auto& v) { S* x = nullptr; x->helper(v); };"
+        "}";
+    auto AST =
+        buildASTFromCodeWithArgs(Code, {"-std=c++14", "-Wno-everything"});
+    auto Results =
+        match(withEnclosingCompound(declRefTo("x")), AST->getASTContext());
+    EXPECT_FALSE(isPointeeMutated(Results, AST.get()));
+  }
+  {
+    const std::string Code =
+        "template <typename T> void f() { T* x = nullptr; x->update(); }";
+    auto AST = buildASTFromCodeWithArgs(Code, {"-Wno-everything"});
+    auto Results =
+        match(withEnclosingCompound(declRefTo("x")), AST->getASTContext());
+    EXPECT_TRUE(isPointeeMutated(Results, AST.get()));
+  }
+}
+
 } // namespace clang

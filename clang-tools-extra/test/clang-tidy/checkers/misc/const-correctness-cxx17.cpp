@@ -1,4 +1,4 @@
-// RUN: %check_clang_tidy %s misc-const-correctness %t -- -- -std=c++17 -fno-delayed-template-parsing
+// RUN: %check_clang_tidy -std=c++17-or-later %s misc-const-correctness %t -- -- -fno-delayed-template-parsing
 
 template <typename L, typename R>
 struct MyPair {
@@ -53,3 +53,38 @@ struct TheContainer {
   HardWorker<Bingus> m_theOtherInstance;
   // CHECK-FIXES-NOT: HardWorker<Bingus> const m_theOtherInstance
 };
+
+struct GenericLambdaWidget {
+  bool update(int) { return true; }
+  bool read(int) const { return true; }
+  static bool helper(int) { return true; }
+};
+
+struct GenericLambdaContext {
+  GenericLambdaWidget *lookup(int) { return &widget; }
+  GenericLambdaWidget widget;
+};
+
+void generic_lambda_pointee(GenericLambdaContext &context, int key) {
+  const auto visit_non_const = [&](const auto &value) {
+    auto *widget = context.lookup(key);
+    return widget->update(value);
+  };
+  visit_non_const(key);
+
+  const auto visit_const = [&](const auto &value) {
+    auto *widget = context.lookup(key);
+    // CHECK-MESSAGES: [[@LINE-1]]:5: warning: pointee of variable 'widget' of type 'GenericLambdaWidget *' can be declared 'const'
+    // CHECK-FIXES: auto const*widget = context.lookup(key);
+    return widget->read(value);
+  };
+  visit_const(key);
+
+  const auto visit_static = [&](const auto &value) {
+    auto *widget = context.lookup(key);
+    // CHECK-MESSAGES: [[@LINE-1]]:5: warning: pointee of variable 'widget' of type 'GenericLambdaWidget *' can be declared 'const'
+    // CHECK-FIXES: auto const*widget = context.lookup(key);
+    return widget->helper(value);
+  };
+  visit_static(key);
+}

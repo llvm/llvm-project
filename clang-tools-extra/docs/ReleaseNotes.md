@@ -329,6 +329,9 @@ infrastructure are described first, followed by tool-specific sections.
     instantiations, where the suggested `const` would break the move for
     instantiations with real move semantics.
 
+  - Fixed false positives when a pointee is mutated via a type-dependent or
+    unresolved member call, such as inside a generic lambda.
+
 - Improved {doc}`misc-explicit-constructor
   <clang-tidy/checks/misc/explicit-constructor>` check to respect C++20
   `explicit(false)` and dependent `explicit` specifiers on conversion
