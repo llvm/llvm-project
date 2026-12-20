@@ -57,3 +57,76 @@ define <vscale x 2 x i32> @i1_zext_or(<vscale x 2 x i1> %a, <vscale x 2 x i32> %
   %or = or <vscale x 2 x i32> %b, %zext
   ret <vscale x 2 x i32> %or
 }
+
+; A select of i1 vectors with an identity constant is already a logic op, so
+; don't pull the binop into it.
+
+define <vscale x 8 x i1> @mask_or_select(<vscale x 8 x i1> %x, <vscale x 8 x i1> %c, <vscale x 8 x i1> %y) {
+; CHECK-LABEL: mask_or_select:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e8, m1, ta, ma
+; CHECK-NEXT:    vmor.mm v9, v0, v9
+; CHECK-NEXT:    vmandn.mm v10, v0, v8
+; CHECK-NEXT:    vmand.mm v8, v9, v8
+; CHECK-NEXT:    vmor.mm v0, v8, v10
+; CHECK-NEXT:    ret
+  %sel = select <vscale x 8 x i1> %c, <vscale x 8 x i1> %y, <vscale x 8 x i1> zeroinitializer
+  %or = or <vscale x 8 x i1> %x, %sel
+  ret <vscale x 8 x i1> %or
+}
+
+define <vscale x 8 x i1> @mask_or_select_swapped(<vscale x 8 x i1> %x, <vscale x 8 x i1> %c, <vscale x 8 x i1> %y) {
+; CHECK-LABEL: mask_or_select_swapped:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e8, m1, ta, ma
+; CHECK-NEXT:    vmor.mm v9, v0, v9
+; CHECK-NEXT:    vmand.mm v10, v0, v8
+; CHECK-NEXT:    vmandn.mm v8, v9, v8
+; CHECK-NEXT:    vmor.mm v0, v10, v8
+; CHECK-NEXT:    ret
+  %sel = select <vscale x 8 x i1> %c, <vscale x 8 x i1> zeroinitializer, <vscale x 8 x i1> %y
+  %or = or <vscale x 8 x i1> %x, %sel
+  ret <vscale x 8 x i1> %or
+}
+
+define <vscale x 8 x i1> @mask_xor_select(<vscale x 8 x i1> %x, <vscale x 8 x i1> %c, <vscale x 8 x i1> %y) {
+; CHECK-LABEL: mask_xor_select:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e8, m1, ta, ma
+; CHECK-NEXT:    vmxor.mm v9, v0, v9
+; CHECK-NEXT:    vmandn.mm v10, v0, v8
+; CHECK-NEXT:    vmand.mm v8, v9, v8
+; CHECK-NEXT:    vmor.mm v0, v8, v10
+; CHECK-NEXT:    ret
+  %sel = select <vscale x 8 x i1> %c, <vscale x 8 x i1> %y, <vscale x 8 x i1> zeroinitializer
+  %xor = xor <vscale x 8 x i1> %x, %sel
+  ret <vscale x 8 x i1> %xor
+}
+
+define <vscale x 8 x i1> @mask_and_select(<vscale x 8 x i1> %x, <vscale x 8 x i1> %c, <vscale x 8 x i1> %y) {
+; CHECK-LABEL: mask_and_select:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e8, m1, ta, ma
+; CHECK-NEXT:    vmand.mm v9, v0, v9
+; CHECK-NEXT:    vmandn.mm v10, v0, v8
+; CHECK-NEXT:    vmand.mm v8, v9, v8
+; CHECK-NEXT:    vmor.mm v0, v8, v10
+; CHECK-NEXT:    ret
+  %sel = select <vscale x 8 x i1> %c, <vscale x 8 x i1> %y, <vscale x 8 x i1> splat (i1 true)
+  %and = and <vscale x 8 x i1> %x, %sel
+  ret <vscale x 8 x i1> %and
+}
+
+define <8 x i1> @mask_or_select_fixed(<8 x i1> %x, <8 x i1> %c, <8 x i1> %y) {
+; CHECK-LABEL: mask_or_select_fixed:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 8, e8, mf2, ta, ma
+; CHECK-NEXT:    vmor.mm v9, v0, v9
+; CHECK-NEXT:    vmandn.mm v10, v0, v8
+; CHECK-NEXT:    vmand.mm v8, v9, v8
+; CHECK-NEXT:    vmor.mm v0, v8, v10
+; CHECK-NEXT:    ret
+  %sel = select <8 x i1> %c, <8 x i1> %y, <8 x i1> zeroinitializer
+  %or = or <8 x i1> %x, %sel
+  ret <8 x i1> %or
+}
