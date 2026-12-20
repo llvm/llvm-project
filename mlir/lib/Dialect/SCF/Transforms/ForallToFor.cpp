@@ -16,10 +16,8 @@
 #include "mlir/Dialect/SCF/Transforms/Transforms.h"
 #include "mlir/IR/PatternMatch.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_SCFFORALLTOFORLOOP
 #include "mlir/Dialect/SCF/Transforms/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 using scf::LoopNest;

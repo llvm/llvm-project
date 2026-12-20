@@ -627,11 +627,10 @@ static bool isThreadID(const GCNSubtarget &ST, Value *V) {
   // Case 1:
   //   wave32: mbcnt_lo(-1, 0)
   //   wave64: mbcnt_hi(-1, mbcnt_lo(-1, 0))
-  auto W32Pred = m_Intrinsic<Intrinsic::amdgcn_mbcnt_lo>(m_ConstantInt<-1>(),
-                                                         m_ConstantInt<0>());
+  auto W32Pred = m_Intrinsic<Intrinsic::amdgcn_mbcnt_lo>(m_AllOnes(), m_Zero());
   auto W64Pred = m_Intrinsic<Intrinsic::amdgcn_mbcnt_hi>(
-      m_ConstantInt<-1>(), m_Intrinsic<Intrinsic::amdgcn_mbcnt_lo>(
-                               m_ConstantInt<-1>(), m_ConstantInt<0>()));
+      m_AllOnes(),
+      m_Intrinsic<Intrinsic::amdgcn_mbcnt_lo>(m_AllOnes(), m_Zero()));
   if (ST.isWave32() && match(V, W32Pred))
     return true;
   if (ST.isWave64() && match(V, W64Pred))

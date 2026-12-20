@@ -253,6 +253,55 @@ vector.ph:
   ret <8 x i16> %res
 }
 
+; Lanes 0, 3, 4 and 7 are always 0, because x > 65535 is never true. They can't
+; be folded to usubsat(x, 0), which is x.
+define <8 x i16> @test2_zero_lanes(<8 x i16> %x) nounwind {
+; SSE2OR3-LABEL: test2_zero_lanes:
+; SSE2OR3:       # %bb.0:
+; SSE2OR3-NEXT:    movdqa {{.*#+}} xmm1 = [32768,32768,32768,32768,32768,32768,32768,32768]
+; SSE2OR3-NEXT:    pxor %xmm0, %xmm1
+; SSE2OR3-NEXT:    pcmpgtw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1
+; SSE2OR3-NEXT:    paddw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [0,65531,65526,0,0,65531,65526,0]
+; SSE2OR3-NEXT:    pand %xmm1, %xmm0
+; SSE2OR3-NEXT:    retq
+;
+; SSE41-LABEL: test2_zero_lanes:
+; SSE41:       # %bb.0:
+; SSE41-NEXT:    pmovsxbw {{.*#+}} xmm1 = [65535,4,9,65535,65535,4,9,65535]
+; SSE41-NEXT:    pminuw %xmm0, %xmm1
+; SSE41-NEXT:    pcmpeqw %xmm0, %xmm1
+; SSE41-NEXT:    paddw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [0,65531,65526,0,0,65531,65526,0]
+; SSE41-NEXT:    pandn %xmm0, %xmm1
+; SSE41-NEXT:    movdqa %xmm1, %xmm0
+; SSE41-NEXT:    retq
+;
+; AVX1-LABEL: test2_zero_lanes:
+; AVX1:       # %bb.0:
+; AVX1-NEXT:    vpminuw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm1
+; AVX1-NEXT:    vpcmpeqw %xmm1, %xmm0, %xmm1
+; AVX1-NEXT:    vpaddw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0 # [0,65531,65526,0,0,65531,65526,0]
+; AVX1-NEXT:    vpandn %xmm0, %xmm1, %xmm0
+; AVX1-NEXT:    retq
+;
+; AVX2-LABEL: test2_zero_lanes:
+; AVX2:       # %bb.0:
+; AVX2-NEXT:    vpminuw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm1
+; AVX2-NEXT:    vpcmpeqw %xmm1, %xmm0, %xmm1
+; AVX2-NEXT:    vpaddw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0 # [0,65531,65526,0,0,65531,65526,0]
+; AVX2-NEXT:    vpandn %xmm0, %xmm1, %xmm0
+; AVX2-NEXT:    retq
+;
+; AVX512-LABEL: test2_zero_lanes:
+; AVX512:       # %bb.0:
+; AVX512-NEXT:    vpcmpnleuw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %k1
+; AVX512-NEXT:    vpaddw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0 {%k1} {z} # [0,65531,65526,0,0,65531,65526,0]
+; AVX512-NEXT:    retq
+  %c = icmp ugt <8 x i16> %x, <i16 -1, i16 4, i16 9, i16 -1, i16 -1, i16 4, i16 9, i16 -1>
+  %a = add <8 x i16> %x, <i16 0, i16 -5, i16 -10, i16 0, i16 0, i16 -5, i16 -10, i16 0>
+  %res = select <8 x i1> %c, <8 x i16> %a, <8 x i16> zeroinitializer
+  ret <8 x i16> %res
+}
+
 define <8 x i16> @test3(<8 x i16> %x, i16 zeroext %w) nounwind {
 ; SSE-LABEL: test3:
 ; SSE:       # %bb.0: # %vector.ph

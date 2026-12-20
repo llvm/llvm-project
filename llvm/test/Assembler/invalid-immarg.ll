@@ -32,3 +32,9 @@ declare void @llvm.immarg.readnone(ptr readnone immarg)
 
 ; CHECK: Attribute 'immarg' is incompatible with other attributes except the 'range' attribute
 declare void @llvm.immarg.readonly(ptr readonly immarg)
+
+; CHECK: range for immarg cannot be specified at call-site
+define void @call() {
+  call i8 @llvm.abs(i8 0, i1 range(i1 0, 1) false)
+  ret void
+}

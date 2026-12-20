@@ -18,11 +18,10 @@ namespace mlir {
 template <typename T>
 class InterfacePass;
 class Pass;
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTAFFINEFORTOGPUPASS
 #define GEN_PASS_DECL_CONVERTPARALLELLOOPTOGPUPASS
 #include "mlir/Conversion/Passes.h.inc"
-
-} // namespace mlir
 
 #endif // MLIR_CONVERSION_SCFTOGPU_SCFTOGPUPASS_H_

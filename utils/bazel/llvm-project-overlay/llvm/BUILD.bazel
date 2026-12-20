@@ -44,6 +44,27 @@ config_setting(
     },
 )
 
+# Build LLVM with threads, like LLVM_ENABLE_THREADS. Usage:
+#   bazel build --@llvm-project//llvm:enable_threads=false @llvm-project//llvm:llvm
+bool_flag(
+    name = "enable_threads",
+    build_setting_default = True,
+)
+
+config_setting(
+    name = "threads_enabled",
+    flag_values = {
+        ":enable_threads": "true",
+    },
+)
+
+config_setting(
+    name = "threads_disabled",
+    flag_values = {
+        ":enable_threads": "false",
+    },
+)
+
 # Use LLVM libunwind's per-FDE registration API. This does not link libunwind.
 # Usage: --@llvm-project//llvm:use_libunwind_for_eh_frame_registration=true
 bool_flag(
@@ -95,6 +116,7 @@ exports_files([
     "include/llvm/Option/OptParser.td",
     # Needed to run TargetParser regression lit tests in downstream sandboxed builds.
     "include/llvm/TargetParser/TripleName.def",
+    "tools/llvm-cov/CoverageExclusions.cpp",  # Needed for test/tools/llvm-cov tests
     "utils/extract_symbols.py",  # Needed for test/tools/extract_symbols tests
     "utils/get_triple_system_name.py",
     # This one is needed for building and vendoring out lldb from off tree.
@@ -992,8 +1014,13 @@ cc_binary(
         "utils/TableGen/Basic/RuntimeLibcallsEmitter.cpp",
         "utils/TableGen/Basic/SDNodeProperties.cpp",
         "utils/TableGen/Basic/TableGen.cpp",
+        "utils/TableGen/Basic/TargetFeaturesEmitter.cpp",
         "utils/TableGen/Basic/VTEmitter.cpp",
         "utils/TableGen/llvm-min-tblgen.cpp",
+
+        # TargetParser depends on llvm-min-tblgen outputs, so it cannot be a
+        # regular dependency.
+        "include/llvm/TargetParser/SubtargetFeature.h",
     ],
     copts = llvm_copts,
     stamp = 0,
@@ -1791,6 +1818,24 @@ gentbl_cc_library(
 )
 
 td_library(
+    name = "AVRTargetTdFiles",
+    srcs = glob([
+        "lib/Target/AVR/**/*.td",
+    ]),
+)
+
+gentbl_cc_library(
+    name = "AVRGenTargetFeaturesGen",
+    tbl_outs = {"include/llvm/TargetParser/AVRGenTargetFeatures.inc": ["-gen-target-features"]},
+    tblgen = ":llvm-min-tblgen",
+    td_file = "lib/Target/AVR/AVRTargetParserDef.td",
+    deps = [
+        ":AVRTargetTdFiles",
+        ":CommonTargetTdFiles",
+    ],
+)
+
+td_library(
     name = "RISCVTargetTdFiles",
     srcs = glob([
         "lib/Target/RISCV/**/*.td",
@@ -1966,6 +2011,7 @@ cc_library(
         "include/llvm/TargetParser/AArch64FeatPriorities.inc",
         "include/llvm/TargetParser/AArch64TargetParserDef.inc",
         "include/llvm/TargetParser/AMDGPUTargetParserDef.inc",
+        "include/llvm/TargetParser/AVRGenTargetFeatures.inc",
         "include/llvm/TargetParser/RISCVTargetParserDef.inc",
         "include/llvm/TargetParser/R600TargetParserDef.inc",
     ] + glob([
@@ -4716,6 +4762,8 @@ gentbl_cc_library(
         name = target["name"] + "CodeGen",
         srcs = glob(
             [
+                "lib/Target/" + target["name"] + "/AMDGPUSim/*.cpp",
+                "lib/Target/" + target["name"] + "/AMDGPUSim/*.h",
                 "lib/Target/" + target["name"] + "/Analysis/*.cpp",
                 "lib/Target/" + target["name"] + "/Analysis/*.h",
                 "lib/Target/" + target["name"] + "/GISel/*.cpp",
@@ -4737,7 +4785,10 @@ gentbl_cc_library(
         #
         # This breaks when using include scanning, so include them explicitly here.
         additional_compiler_inputs = glob(
-            ["lib/Target/" + target["name"] + "/*.def"],
+            [
+                "lib/Target/" + target["name"] + "/*.def",
+                "lib/Target/" + target["name"] + "/AMDGPUSim/*.def",
+            ],
             allow_empty = True,
         ),
         copts = llvm_copts,
@@ -4751,6 +4802,7 @@ gentbl_cc_library(
             [
                 "lib/Target/" + target["name"] + "/*.def",
                 "lib/Target/" + target["name"] + "/*.inc",
+                "lib/Target/" + target["name"] + "/AMDGPUSim/*.def",
             ],
             allow_empty = True,
         ),

@@ -925,7 +925,7 @@ bool WebAssemblyLowerEmscriptenEHSjLjImpl::runOnModule(Module &M) {
   // You can't mix Wasm EH with Emscripten SjLj.
   if (EH == ExceptionHandling::Wasm && EnableEmSjLj)
     reportFatalUsageError(
-        "'wasm' exception model is not allowed with -wasm-enable-sjlj");
+        "'wasm' exception model is not allowed with -enable-emscripten-sjlj");
 
   bool Changed = false;
 
@@ -1636,7 +1636,6 @@ void WebAssemblyLowerEmscriptenEHSjLjImpl::handleLongjmpableCallsForWasmSjLj(
   Module &M = *F.getParent();
   LLVMContext &C = F.getContext();
   IRBuilder<> IRB(M);
-  IRB.disableGEPCanonicalization();
 
   // A function with catchswitch/catchpad instruction should have a personality
   // function attached to it. Search for the wasm personality function, and if

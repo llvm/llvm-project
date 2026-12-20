@@ -240,21 +240,6 @@ let Defs = [SCC] in {
     [(set i64:$sdst, (int_amdgcn_s_wqm i64:$src0))]>;
 } // End Defs = [SCC]
 
-
-let WaveSizePredicate = isWave32 in {
-def : GCNPat <
-  (int_amdgcn_wqm_vote i1:$src0),
-  (S_WQM_B32 SSrc_b32:$src0)
->;
-}
-
-let WaveSizePredicate = isWave64 in {
-def : GCNPat <
-  (int_amdgcn_wqm_vote i1:$src0),
-  (S_WQM_B64 SSrc_b64:$src0)
->;
-}
-
 let isReMaterializable = 1, isAsCheapAsAMove = 1 in {
 def S_BREV_B32 : SOP1_32 <"s_brev_b32",
   [(set i32:$sdst, (UniformUnaryFrag<bitreverse> i32:$src0))]
@@ -2144,7 +2129,6 @@ class ScalarNot2Pat<Instruction inst, SDPatternOperator op, ValueType vt,
 >;
 
 // Match these for some more types
-// TODO: i1
 def : ScalarNot2Pat<S_ANDN2_B32, and, i16>;
 def : ScalarNot2Pat<S_ANDN2_B32, and, v2i16>;
 def : ScalarNot2Pat<S_ANDN2_B64, and, v4i16>;
@@ -2155,19 +2139,46 @@ def : ScalarNot2Pat<S_ORN2_B32, or, v2i16>;
 def : ScalarNot2Pat<S_ORN2_B64, or, v4i16>;
 def : ScalarNot2Pat<S_ORN2_B64, or, v2i32>;
 
-let WaveSizePredicate = isWave32 in {
-def : GCNPat<
-  (i1 (not (or_oneuse i1:$src0, i1:$src1))),
-  (S_NOR_B32 i1:$src0, i1:$src1)
->;
+foreach vt = [i32, v2i16] in {
+  def : GCNPat<
+    (vt (UniformUnaryFrag<vnot> (xor_oneuse vt:$src0, vt:$src1))),
+    (S_XNOR_B32 SSrc_b32:$src0, SSrc_b32:$src1)
+  >;
 }
 
-let WaveSizePredicate = isWave64 in {
-def : GCNPat<
-  (i1 (not (or_oneuse i1:$src0, i1:$src1))),
-  (S_NOR_B64 i1:$src0, i1:$src1)
->;
+// Logical operations on lane masks combined with a NOT.
+multiclass LaneMaskNotPats<Instruction AndN2, Instruction OrN2,
+                           Instruction Nand, Instruction Nor,
+                           Instruction Xnor> {
+  def : GCNPat<
+    (i1 (and i1:$src0, (not i1:$src1))),
+    (AndN2 i1:$src0, i1:$src1)
+  >;
+  def : GCNPat<
+    (i1 (or i1:$src0, (not i1:$src1))),
+    (OrN2 i1:$src0, i1:$src1)
+  >;
+  def : GCNPat<
+    (i1 (not (and_oneuse i1:$src0, i1:$src1))),
+    (Nand i1:$src0, i1:$src1)
+  >;
+  def : GCNPat<
+    (i1 (not (or_oneuse i1:$src0, i1:$src1))),
+    (Nor i1:$src0, i1:$src1)
+  >;
+  def : GCNPat<
+    (i1 (not (xor_oneuse i1:$src0, i1:$src1))),
+    (Xnor i1:$src0, i1:$src1)
+  >;
 }
+
+let WaveSizePredicate = isWave32 in
+defm : LaneMaskNotPats<S_ANDN2_B32, S_ORN2_B32, S_NAND_B32, S_NOR_B32,
+                       S_XNOR_B32>;
+
+let WaveSizePredicate = isWave64 in
+defm : LaneMaskNotPats<S_ANDN2_B64, S_ORN2_B64, S_NAND_B64, S_NOR_B64,
+                       S_XNOR_B64>;
 
 // v2i64 shl is legal, we need a way to select scalar code
 let SubtargetPredicate = HasAnyPackedU64Ops in {

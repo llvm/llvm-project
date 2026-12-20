@@ -735,8 +735,8 @@ def SplatPat_uimm5 : ComplexPattern<vAny, 1, "selectVSplatUimmBits<5>", [], [], 
 def SplatPat_uimm6 : ComplexPattern<vAny, 1, "selectVSplatUimmBits<6>", [], [], 3>;
 def SplatPat_simm5_plus1
     : ComplexPattern<vAny, 1, "selectVSplatSimm5Plus1", [], [], 3>;
-def SplatPat_simm5_plus1_nodec
-    : ComplexPattern<vAny, 1, "selectVSplatSimm5Plus1NoDec", [], [], 3>;
+def SplatPat_neg_simm5_plus1
+    : ComplexPattern<vAny, 1, "selectVSplatNegSimm5Plus1", [], [], 3>;
 def SplatPat_simm5_plus1_nonzero
     : ComplexPattern<vAny, 1, "selectVSplatSimm5Plus1NonZero", [], [], 3>;
 def SplatPat_imm64_neg : ComplexPattern<vAny, 1, "selectVSplatImm64Neg", [], [], 3>;
@@ -752,6 +752,9 @@ def gi_SplatPat_simm5_plus1
 def gi_SplatPat_simm5_plus1_nonzero
     : GIComplexOperandMatcher<s32, "selectVSplatSimm5Plus1NonZero">,
       GIComplexPatternEquiv<SplatPat_simm5_plus1_nonzero>;
+def gi_SplatPat_neg_simm5_plus1
+    : GIComplexOperandMatcher<s32, "selectVSplatNegSimm5Plus1">,
+      GIComplexPatternEquiv<SplatPat_neg_simm5_plus1>;
 
 // Selects extends or truncates of splats where we only care about the lowest 8
 // bits of each element.
@@ -2071,11 +2074,11 @@ foreach vti = AllIntegerVectors in {
 
     // Match VSUB with a small immediate to vadd.vi by negating the immediate.
     def : Pat<(riscv_sub_vl (vti.Vector vti.RegClass:$rs1),
-                            (vti.Vector (SplatPat_simm5_plus1_nodec simm5_plus1:$rs2)),
+                            (vti.Vector (SplatPat_neg_simm5_plus1 simm5:$rs2)),
                             vti.RegClass:$passthru, (vti.Mask VMV0:$vm), VLOpFrag),
               (!cast<Instruction>("PseudoVADD_VI_"#vti.LMul.MX#"_MASK")
                      vti.RegClass:$passthru, vti.RegClass:$rs1,
-                     (NegImm simm5_plus1:$rs2), (vti.Mask VMV0:$vm),
+                     simm5:$rs2, (vti.Mask VMV0:$vm),
                      GPR:$vl, vti.Log2SEW, TAIL_AGNOSTIC)>;
   }
 }

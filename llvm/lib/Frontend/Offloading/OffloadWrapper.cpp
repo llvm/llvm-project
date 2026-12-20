@@ -404,7 +404,6 @@ Function *createRegisterGlobalsFunction(Module &M, bool IsHIP,
 
   // Create the loop to register all the entries.
   IRBuilder<> Builder(BasicBlock::Create(C, "entry", RegGlobalsFn));
-  Builder.disableGEPCanonicalization();
   auto *EntryBB = BasicBlock::Create(C, "while.entry", RegGlobalsFn);
   auto *IfKindBB = BasicBlock::Create(C, "if.kind", RegGlobalsFn);
   auto *IfThenBB = BasicBlock::Create(C, "if.then", RegGlobalsFn);
@@ -626,9 +625,8 @@ void createRegisterFatbinFunction(Module &M, GlobalVariable *FatbinDesc,
 /// SYCLWrapper helper class that creates all LLVM IRs wrapping given images.
 class SYCLWrapper {
 public:
-  SYCLWrapper(Module &M, const SYCLJITOptions &Options, bool IsFinalizedImage)
-      : M(M), C(M.getContext()), Options(Options),
-        IsFinalizedImage(IsFinalizedImage) {}
+  SYCLWrapper(Module &M, bool IsFinalizedImage)
+      : M(M), C(M.getContext()), IsFinalizedImage(IsFinalizedImage) {}
 
   /// Embeds \p Buffer (a raw OffloadBinary) as a global constant and returns
   /// a pair of (Start, Size), where Start points to the beginning of the
@@ -707,7 +705,6 @@ private:
 
   Module &M;
   LLVMContext &C;
-  SYCLJITOptions Options;
   bool IsFinalizedImage;
 }; // end of SYCLWrapper
 
@@ -774,10 +771,9 @@ Error offloading::wrapHIPBinary(Module &M, ArrayRef<char> Image,
 }
 
 Error llvm::offloading::wrapSYCLBinaries(llvm::Module &M, ArrayRef<char> Buffer,
-                                         SYCLJITOptions Options,
                                          bool IsFinalizedImage,
                                          Function **RegistrationFunc) {
-  SYCLWrapper W(M, Options, IsFinalizedImage);
+  SYCLWrapper W(M, IsFinalizedImage);
   auto [Start, Size] = W.embedBinary(Buffer);
   Function *RegisterFunc = W.createRegisterFatbinFunction(Start, Size);
   if (RegistrationFunc) {

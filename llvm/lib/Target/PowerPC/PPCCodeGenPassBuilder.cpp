@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "PPC.h"
+#include "PPCAsmPrinter.h"
 #include "PPCTargetMachine.h"
 #include "llvm/ADT/BoolOrDefault.h"
 #include "llvm/CodeGen/AtomicExpand.h"
@@ -221,9 +222,8 @@ void PPCCodeGenPassBuilder::addPreRegAlloc(PassManagerWrapper &PMW) {
   if (getTM().isPositionIndependent()) {
     // TODO(XFabian): Add PPCTLSDynamicCallPass
   }
-  if (getTM().getCLOpts().extra_toc_reg_deps) {
-    // TODO(XFabian): Add PPCTOCRegDepsPass
-  }
+  if (getTM().getCLOpts().extra_toc_reg_deps)
+    addMachineFunctionPass(PPCTOCRegDepsPass(), PMW);
 }
 
 void PPCCodeGenPassBuilder::addPreSched2(PassManagerWrapper &PMW) {
@@ -234,30 +234,29 @@ void PPCCodeGenPassBuilder::addPreSched2(PassManagerWrapper &PMW) {
 void PPCCodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
   // TODO(XFabian): Add PPCPreEmitPeepholePass
 
-  if (getOptLevel() != CodeGenOptLevel::None) {
-    // TODO(XFabian): Add PPCEarlyReturnPass
-  }
+  if (getOptLevel() != CodeGenOptLevel::None)
+    addMachineFunctionPass(PPCEarlyReturnPass(), PMW);
 }
 
 void PPCCodeGenPassBuilder::addPreEmitPass2(PassManagerWrapper &PMW) {
   // Schedule the expansion of AMOs at the last possible moment, avoiding the
   // possibility for other passes to break the requirements for forward
   // progress in the LL/SC block.
-  // TODO(XFabian): Add PPCExpandAtomicPseudoPass
+  addMachineFunctionPass(PPCExpandAtomicPseudoPass(), PMW);
   // Must run branch selection immediately preceding the asm printer.
-  // TODO(XFabian): Add PPCBranchSelectionPass
+  addMachineFunctionPass(PPCBranchSelectorPass(), PMW);
 }
 
 void PPCCodeGenPassBuilder::addAsmPrinterBegin(PassManagerWrapper &PMW) {
-  // TODO(XFabian): Add PPCAsmPrinterBegin
+  addModulePass(PPCAsmPrinterBeginPass(), PMW, /*Force=*/true);
 }
 
 void PPCCodeGenPassBuilder::addAsmPrinter(PassManagerWrapper &PMW) {
-  // TODO(XFabian): Add PPCAsmPrinter
+  addMachineFunctionPass(PPCAsmPrinterPass(), PMW);
 }
 
 void PPCCodeGenPassBuilder::addAsmPrinterEnd(PassManagerWrapper &PMW) {
-  // TODO(XFabian): Add PPCAsmPrinterEnd
+  addModulePass(PPCAsmPrinterEndPass(), PMW, /*Force=*/true);
 }
 
 } // namespace
