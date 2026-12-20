@@ -16,6 +16,20 @@ entry:
   ret i16 %tmp2
 }
 
+define <1048577 x i8> @memset_to_huge_vector_local(ptr %A) {
+; CHECK-LABEL: define <1048577 x i8> @memset_to_huge_vector_local(
+; CHECK-SAME: ptr [[A:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr [[A]], i8 42, i64 1048577, i1 false)
+; CHECK-NEXT:    [[V:%.*]] = load <1048577 x i8>, ptr [[A]], align 2097152
+; CHECK-NEXT:    ret <1048577 x i8> [[V]]
+;
+entry:
+  call void @llvm.memset.p0.i64(ptr %A, i8 42, i64 1048577, i1 false)
+  %v = load <1048577 x i8>, ptr %A
+  ret <1048577 x i8> %v
+}
+
 @GCst = constant {i32, float, i32 } { i32 42, float 14., i32 97 }
 @GCst_as1 = addrspace(1) constant {i32, float, i32 } { i32 42, float 14., i32 97 }
 
