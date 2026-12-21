@@ -35,6 +35,7 @@ libc_support_library(
     deps = [
         "//libc/hdr:errno_macros",
         "//libc/hdr:signal_macros",
+        "//libc/src/__support:ctype_utils",
         "//libc/src/__support:integer_to_string",
         "//libc/src/__support:str_to_integer",
         "//libc/src/__support/CPP:array",
