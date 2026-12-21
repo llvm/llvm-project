@@ -192,8 +192,11 @@ static bool ParseHead(const StringRef &Input, StringRef &FName,
   return true;
 }
 
-/// Returns true if line offset \p L is legal (only has 16 bits).
-static bool isOffsetLegal(unsigned L) { return (L & 0xffff) == L; }
+/// Returns true if line offset \p L is legal. Probe-based body samples can use
+/// 32-bit block probe IDs.
+static bool isOffsetLegal(uint64_t Offset, bool Allow32BitOffset = false) {
+  return Offset <= (Allow32BitOffset ? 0xffffffff : 0xffff);
+}
 
 /// Parse \p Input that contains metadata.
 /// Possible metadata:
@@ -262,6 +265,7 @@ static bool parseTypeCountMap(StringRef Input,
 /// \param Discriminator discriminator of the line.
 /// \param TargetCountMap map from indirect call target to count.
 /// \param FunctionHash the function's CFG hash, used by pseudo probe.
+/// \param ProfileIsProbeBased whether the input profile is probe-based.
 ///
 /// returns true if parsing is successful.
 static bool ParseLine(const StringRef &Input, LineType &LineTy, uint32_t &Depth,
@@ -270,7 +274,7 @@ static bool ParseLine(const StringRef &Input, LineType &LineTy, uint32_t &Depth,
                       DenseMap<StringRef, uint64_t> &TargetCountMap,
                       DenseMap<StringRef, uint64_t> &TypeCountMap,
                       uint64_t &FunctionHash, uint32_t &Attributes,
-                      bool &IsFlat) {
+                      bool &IsFlat, bool ProfileIsProbeBased) {
   for (Depth = 0; Input[Depth] == ' '; Depth++)
     ;
   if (Depth == 0)
@@ -291,8 +295,11 @@ static bool ParseLine(const StringRef &Input, LineType &LineTy, uint32_t &Depth,
   size_t n1 = Input.find(':');
   StringRef Loc = Input.substr(Depth, n1 - Depth);
   size_t n2 = Loc.find('.');
+  StringRef Rest = Input.substr(n1 + 2);
+  bool IsBodyProfile = !Rest.empty() && isDigit(Rest.front());
   if (n2 == StringRef::npos) {
-    if (Loc.getAsInteger(10, LineOffset) || !isOffsetLegal(LineOffset))
+    if (Loc.getAsInteger(10, LineOffset) ||
+        !isOffsetLegal(LineOffset, ProfileIsProbeBased && IsBodyProfile))
       return false;
     Discriminator = 0;
   } else {
@@ -302,8 +309,7 @@ static bool ParseLine(const StringRef &Input, LineType &LineTy, uint32_t &Depth,
       return false;
   }
 
-  StringRef Rest = Input.substr(n1 + 2);
-  if (isDigit(Rest[0])) {
+  if (IsBodyProfile) {
     LineTy = LineType::BodyProfile;
     size_t n3 = Rest.find(' ');
     if (n3 == StringRef::npos) {
@@ -372,6 +378,26 @@ static bool ParseLine(const StringRef &Input, LineType &LineTy, uint32_t &Depth,
       return false;
   }
   return true;
+}
+
+std::error_code SampleProfileReaderText::readHeader() {
+  line_iterator LineIt(*Buffer, /*SkipBlanks=*/true, '#');
+  if (LineIt.is_at_eof() || *LineIt == "[DataAccessProfiles]")
+    return sampleprof_error::success;
+
+  // Determine the profile kind from the first function's checksum.
+  for (++LineIt; !LineIt.is_at_eof() && LineIt->starts_with(" "); ++LineIt) {
+    if (!LineIt->starts_with(" !"))
+      continue;
+    uint64_t FunctionHash = 0;
+    uint32_t Attributes = 0;
+    if (parseMetadata(LineIt->drop_front(), FunctionHash, Attributes) &&
+        FunctionHash) {
+      ProfileIsProbeBased = true;
+      break;
+    }
+  }
+  return sampleprof_error::success;
 }
 
 /// Load samples from a text file.
@@ -448,7 +474,7 @@ std::error_code SampleProfileReaderText::readImpl() {
       // report it.
       if (!ParseLine(*LineIt, LineTy, Depth, NumSamples, LineOffset,
                      Discriminator, FName, TargetCountMap, TypeCountMap,
-                     FunctionHash, Attributes, IsFlat)) {
+                     FunctionHash, Attributes, IsFlat, ProfileIsProbeBased)) {
         switch (LineTy) {
         case LineType::Metadata:
           reportError(LineIt.line_number(),
@@ -547,7 +573,6 @@ std::error_code SampleProfileReaderText::readImpl() {
   assert((TopLevelProbeProfileCount == 0 ||
           TopLevelProbeProfileCount == Profiles.size()) &&
          "Cannot have both probe-based profiles and regular profiles");
-  ProfileIsProbeBased = (TopLevelProbeProfileCount > 0);
   FunctionSamples::ProfileIsProbeBased = ProfileIsProbeBased;
   FunctionSamples::ProfileIsCS = ProfileIsCS;
   FunctionSamples::ProfileIsPreInlined = ProfileIsPreInlined;
@@ -824,9 +849,8 @@ SampleProfileReaderBinary::readLBRProfile(FunctionSamples &FProfile,
     if (std::error_code EC = LineOffset.getError())
       return EC;
 
-    if (!isOffsetLegal(*LineOffset)) {
+    if (!isOffsetLegal(*LineOffset, ProfileIsProbeBased))
       return sampleprof_error::illegal_line_offset;
-    }
 
     auto Discriminator = readNumber<uint64_t>();
     if (std::error_code EC = Discriminator.getError())
@@ -1098,8 +1122,6 @@ std::error_code SampleProfileReaderExtBinaryBase::readOneSection(
     }
     break;
   case SecFuncMetadata: {
-    ProfileIsProbeBased =
-        hasSecFlag(Entry, SecFuncMetadataFlags::SecFlagIsProbeBased);
     FunctionSamples::ProfileIsProbeBased = ProfileIsProbeBased;
     ProfileHasAttribute =
         hasSecFlag(Entry, SecFuncMetadataFlags::SecFlagHasAttribute);
@@ -1884,6 +1906,14 @@ std::error_code SampleProfileReaderExtBinaryBase::readHeader() {
 
   if (std::error_code EC = readSecHdrTable())
     return EC;
+
+  // Determine the probe format before reading the body samples.
+  const auto FuncMetadata = llvm::find_if(SecHdrTable, [](const auto &Entry) {
+    return Entry.Type == SecFuncMetadata && Entry.Size;
+  });
+  ProfileIsProbeBased =
+      FuncMetadata != SecHdrTable.end() &&
+      hasSecFlag(*FuncMetadata, SecFuncMetadataFlags::SecFlagIsProbeBased);
 
   return sampleprof_error::success;
 }

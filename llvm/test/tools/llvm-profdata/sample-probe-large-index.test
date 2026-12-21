@@ -1,0 +1,21 @@
+# RUN: split-file %s %t
+# RUN: llvm-profdata merge --sample --extbinary %t/body.proftext -o %t/body.extbinary
+
+## Test that BodyProfile IDs can exceed 65535 for both text and extbinary profiles.
+# RUN: llvm-profdata show --sample %t/body.proftext | FileCheck %s --check-prefix=BODY
+# RUN: llvm-profdata show --sample %t/body.extbinary | FileCheck %s --check-prefix=BODY
+## Test that CallSiteProfile IDs exceeding 65535 report an error for text profiles.
+# RUN: not llvm-profdata show --sample %t/callsite.proftext 2>&1 | FileCheck %s
+
+# BODY: 65536: 2
+# CHECK: callsite.proftext:2: Expected 'NUM[.NUM]: NUM[ mangled_name:NUM]*', found  65536: bar:2
+
+#--- body.proftext
+foo:2:0
+ 65536: 2
+ !CFGChecksum: 1
+#--- callsite.proftext
+foo:2:0
+ 65536: bar:2
+  !CFGChecksum: 2
+ !CFGChecksum: 1
