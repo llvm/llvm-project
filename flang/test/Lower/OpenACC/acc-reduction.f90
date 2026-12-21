@@ -1,6 +1,7 @@
 ! This test checks lowering of OpenACC reduction clause.
 
 ! RUN: bbc -fopenacc -emit-hlfir %s -o - | FileCheck %s
+! RUN: bbc -fopenacc -emit-hlfir %s -o - | FileCheck %s --check-prefix=ELEM
 
 ! CHECK-LABEL:   acc.reduction.recipe @reduction_lor_ref_box_heap_l32 : !fir.ref<!fir.box<!fir.heap<!fir.logical<4>>>> reduction_operator <lor> init {
 ! CHECK:         ^bb0(%[[VAL_0:.*]]: !fir.ref<!fir.box<!fir.heap<!fir.logical<4>>>>):
@@ -1867,3 +1868,35 @@ end subroutine
 ! CHECK-LABEL:   func.func @_QPacc_reduction_logical_allocatable(
 ! CHECK:           %[[REDUCTION_0:.*]] = acc.reduction varPtr(%{{.*}} : !fir.ref<!fir.box<!fir.heap<!fir.logical<4>>>>) recipe(@reduction_lor_ref_box_heap_l32) name("l") -> !fir.ref<!fir.box<!fir.heap<!fir.logical<4>>>>
 ! CHECK:           acc.parallel reduction(%[[REDUCTION_0]] : !fir.ref<!fir.box<!fir.heap<!fir.logical<4>>>>)
+
+! An array element with a non-constant subscript gets a one-element private
+! copy with a static size.
+
+! ELEM-LABEL: acc.reduction.recipe @reduction_max_section_ext1xext1_ref_box_heap_UxUxf32 : !fir.ref<!fir.box<!fir.heap<!fir.array<?x?xf32>>>> reduction_operator <max> init {
+! ELEM-NOT:     fir.allocmem
+! ELEM:         fir.alloca !fir.array<1x1xf32>
+! ELEM-LABEL: acc.reduction.recipe @reduction_add_section_ext1_ref_box_heap_Uxf64 : !fir.ref<!fir.box<!fir.heap<!fir.array<?xf64>>>> reduction_operator <add> init {
+! ELEM-NOT:     fir.allocmem
+! ELEM:         fir.alloca !fir.array<1xf64>
+
+subroutine acc_reduction_alloc_element(x, n, i)
+  real(8), allocatable :: x(:)
+  integer :: n, i, k
+  !$acc parallel loop reduction(+:x(i))
+  do k = 1, n
+    x(i) = x(i) + 1.0d0
+  end do
+end subroutine
+! ELEM-LABEL: func.func @_QPacc_reduction_alloc_element(
+! ELEM:         acc.parallel
+! ELEM:         %[[BOUND:.*]] = acc.bounds lowerbound(%[[LB:.*]] : index) upperbound(%[[LB]] : index) extent(%{{.*}} : index)
+! ELEM:         acc.reduction varPtr(%{{.*}} : !fir.ref<!fir.box<!fir.heap<!fir.array<?xf64>>>>) bounds(%[[BOUND]]) recipe(@reduction_add_section_ext1_ref_box_heap_Uxf64) name("x(i)")
+
+subroutine acc_reduction_alloc_element_2d(a, n, i, j)
+  real(4), allocatable :: a(:,:)
+  integer :: n, i, j, k
+  !$acc parallel loop reduction(max:a(i,j))
+  do k = 1, n
+    a(i,j) = max(a(i,j), 1.0)
+  end do
+end subroutine
