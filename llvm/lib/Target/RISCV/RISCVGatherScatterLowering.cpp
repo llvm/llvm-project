@@ -609,12 +609,10 @@ bool RISCVGatherScatterLoweringImpl::tryCreateStridedLoadStore(
           return KV.second.first == V || KV.second.second == V;
         });
       };
-      if (BasePtr->use_empty() || Stride->use_empty()) {
-        RecursivelyDeleteTriviallyDeadInstructions(BasePtr, nullptr, nullptr,
-                                                   DropCacheEntries);
-        RecursivelyDeleteTriviallyDeadInstructions(Stride, nullptr, nullptr,
-                                                   DropCacheEntries);
-      }
+      RecursivelyDeleteTriviallyDeadInstructions(BasePtr, nullptr, nullptr,
+                                                 DropCacheEntries);
+      RecursivelyDeleteTriviallyDeadInstructions(Stride, nullptr, nullptr,
+                                                 DropCacheEntries);
       return false;
     }
   }
