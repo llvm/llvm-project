@@ -834,3 +834,114 @@ merge2:
   call void @llvm.amdgcn.wait.asyncmark(i16 1, i32 0)
   ret void
 }
+
+;=======================================================================
+; Make sure we only save exec once per block before the first DS_OR_B32
+; in the LDS flush seqence.
+;========================================================================
+
+define amdgpu_ps void @tensor_store_from_lds_lds_flush_save_exec_once(<4 x i32> inreg %D0, <8 x i32> inreg %D1, ptr addrspace(3) %plds) {
+; GFX1250-SDAG-LABEL: tensor_store_from_lds_lds_flush_save_exec_once:
+; GFX1250-SDAG:       ; %bb.0:
+; GFX1250-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
+; GFX1250-SDAG-NEXT:    s_mov_b64 s[64:65], 0
+; GFX1250-SDAG-NEXT:    v_nop
+; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-SDAG-NEXT:    s_mov_b32 s12, exec_lo
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v2, 1
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v1, 0
+; GFX1250-SDAG-NEXT:    ds_or_b32 v1, v1
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, s12
+; GFX1250-SDAG-NEXT:    s_wait_dscnt 0x0
+; GFX1250-SDAG-NEXT:    tensor_store_from_lds s[0:3], s[4:11]
+; GFX1250-SDAG-NEXT:    v_nop
+; GFX1250-SDAG-NEXT:    s_wait_tensorcnt 0xa
+; GFX1250-SDAG-NEXT:    tensor_store_from_lds s[0:3], s[4:11] th:TH_STORE_NT
+; GFX1250-SDAG-NEXT:    v_nop
+; GFX1250-SDAG-NEXT:    ds_store_b32 v0, v2
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v1, 0
+; GFX1250-SDAG-NEXT:    ds_or_b32 v1, v1
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, s12
+; GFX1250-SDAG-NEXT:    s_wait_dscnt 0x0
+; GFX1250-SDAG-NEXT:    s_wait_tensorcnt 0xa
+; GFX1250-SDAG-NEXT:    tensor_store_from_lds s[0:3], s[4:11] th:TH_STORE_HT
+; GFX1250-SDAG-NEXT:    v_nop
+; GFX1250-SDAG-NEXT:    s_cmp_eq_u32 s0, 0
+; GFX1250-SDAG-NEXT:    s_cselect_b32 s12, -1, 0
+; GFX1250-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-SDAG-NEXT:    s_and_saveexec_b32 s13, s12
+; GFX1250-SDAG-NEXT:    s_cbranch_execz .LBB15_2
+; GFX1250-SDAG-NEXT:  ; %bb.1: ; %lane0
+; GFX1250-SDAG-NEXT:    s_mov_b32 s12, exec_lo
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v1, 0
+; GFX1250-SDAG-NEXT:    ds_or_b32 v1, v1
+; GFX1250-SDAG-NEXT:    s_mov_b32 exec_lo, s12
+; GFX1250-SDAG-NEXT:    s_wait_dscnt 0x0
+; GFX1250-SDAG-NEXT:    s_wait_tensorcnt 0xa
+; GFX1250-SDAG-NEXT:    tensor_store_from_lds s[0:3], s[4:11] th:TH_STORE_WB
+; GFX1250-SDAG-NEXT:    v_nop
+; GFX1250-SDAG-NEXT:  .LBB15_2: ; %end
+; GFX1250-SDAG-NEXT:    s_endpgm
+;
+; GFX1250-GISEL-LABEL: tensor_store_from_lds_lds_flush_save_exec_once:
+; GFX1250-GISEL:       ; %bb.0:
+; GFX1250-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
+; GFX1250-GISEL-NEXT:    s_mov_b64 s[64:65], 0
+; GFX1250-GISEL-NEXT:    v_nop
+; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-GISEL-NEXT:    s_mov_b32 s12, exec_lo
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v2, 1
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX1250-GISEL-NEXT:    ds_or_b32 v1, v1
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, s12
+; GFX1250-GISEL-NEXT:    s_wait_dscnt 0x0
+; GFX1250-GISEL-NEXT:    tensor_store_from_lds s[0:3], s[4:11]
+; GFX1250-GISEL-NEXT:    v_nop
+; GFX1250-GISEL-NEXT:    s_wait_tensorcnt 0xa
+; GFX1250-GISEL-NEXT:    tensor_store_from_lds s[0:3], s[4:11] th:TH_STORE_NT
+; GFX1250-GISEL-NEXT:    v_nop
+; GFX1250-GISEL-NEXT:    ds_store_b32 v0, v2
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX1250-GISEL-NEXT:    ds_or_b32 v1, v1
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, s12
+; GFX1250-GISEL-NEXT:    s_wait_dscnt 0x0
+; GFX1250-GISEL-NEXT:    s_wait_tensorcnt 0xa
+; GFX1250-GISEL-NEXT:    tensor_store_from_lds s[0:3], s[4:11] th:TH_STORE_HT
+; GFX1250-GISEL-NEXT:    v_nop
+; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s0, 0
+; GFX1250-GISEL-NEXT:    s_cselect_b32 s12, exec_lo, 0
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-GISEL-NEXT:    s_and_saveexec_b32 s13, s12
+; GFX1250-GISEL-NEXT:    s_cbranch_execz .LBB15_2
+; GFX1250-GISEL-NEXT:  ; %bb.1: ; %lane0
+; GFX1250-GISEL-NEXT:    s_mov_b32 s12, exec_lo
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX1250-GISEL-NEXT:    ds_or_b32 v1, v1
+; GFX1250-GISEL-NEXT:    s_mov_b32 exec_lo, s12
+; GFX1250-GISEL-NEXT:    s_wait_dscnt 0x0
+; GFX1250-GISEL-NEXT:    s_wait_tensorcnt 0xa
+; GFX1250-GISEL-NEXT:    tensor_store_from_lds s[0:3], s[4:11] th:TH_STORE_WB
+; GFX1250-GISEL-NEXT:    v_nop
+; GFX1250-GISEL-NEXT:  .LBB15_2: ; %end
+; GFX1250-GISEL-NEXT:    s_endpgm
+  %tid = call i32 @llvm.amdgcn.workitem.id.x()
+  call void @llvm.amdgcn.tensor.store.from.lds(<4 x i32> %D0, <8 x i32> %D1, <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 0)
+  call void @llvm.amdgcn.tensor.store.from.lds(<4 x i32> %D0, <8 x i32> %D1, <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 1)
+  store i32 1, ptr addrspace(3) %plds
+  call void @llvm.amdgcn.tensor.store.from.lds(<4 x i32> %D0, <8 x i32> %D1, <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 2)
+  %not0 = icmp ne i32 %tid, 0
+  br i1 %not0, label %end, label %lane0
+
+lane0:
+  call void @llvm.amdgcn.tensor.store.from.lds(<4 x i32> %D0, <8 x i32> %D1, <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 3)
+  br label %end
+
+end:
+  ret void
+}
