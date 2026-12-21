@@ -1111,14 +1111,16 @@ namespace {
     bool processBlock(MachineBasicBlock &B, const RegisterSet &AVs) override;
 
   private:
-    bool isLossyShiftLeft(const MachineInstr &MI, unsigned OpN,
-          unsigned &LostB, unsigned &LostE);
+    bool isLossyShiftLeft(const MachineInstr &MI, unsigned OpN, unsigned &LostB,
+                          unsigned &LostE);
     bool isLossyShiftRight(const MachineInstr &MI, unsigned OpN,
-          unsigned &LostB, unsigned &LostE);
-    bool computeUsedBits(unsigned Reg, BitVector &Bits);
+                           unsigned &LostB, unsigned &LostE);
+    bool computeUsedBits(unsigned Reg, BitVector &Bits,
+                         RegisterSet *Reached = nullptr);
     bool computeUsedBits(const MachineInstr &MI, unsigned OpN, BitVector &Bits,
-          uint16_t Begin);
-    bool usedBitsEqual(BitTracker::RegisterRef RD, BitTracker::RegisterRef RS);
+                         uint16_t Begin);
+    bool usedBitsEqual(BitTracker::RegisterRef RD, BitTracker::RegisterRef RS,
+                       RegisterSet *Reached = nullptr);
 
     const HexagonInstrInfo &HII;
     const HexagonRegisterInfo &HRI;
@@ -1255,7 +1257,8 @@ bool RedundantInstrElimination::isLossyShiftRight(const MachineInstr &MI,
 // The vector Bits has the same size, as the size of Reg in bits. If the cal-
 // culation fails (i.e. the used bits are unknown), it returns false. Other-
 // wise, it returns true and sets the corresponding bits in Bits.
-bool RedundantInstrElimination::computeUsedBits(unsigned Reg, BitVector &Bits) {
+bool RedundantInstrElimination::computeUsedBits(unsigned Reg, BitVector &Bits,
+                                                RegisterSet *Reached) {
   BitVector Used(Bits.size());
   RegisterSet Visited;
   std::vector<unsigned> Pending;
@@ -1266,7 +1269,8 @@ bool RedundantInstrElimination::computeUsedBits(unsigned Reg, BitVector &Bits) {
     if (Visited.has(R))
       continue;
     Visited.insert(R);
-    for (auto I = MRI.use_begin(R), E = MRI.use_end(); I != E; ++I) {
+    for (auto I = MRI.use_nodbg_begin(R), E = MRI.use_nodbg_end(); I != E;
+         ++I) {
       BitTracker::RegisterRef UR = *I;
       unsigned B, W;
       if (!HBS::getSubregMask(UR, B, W, MRI))
@@ -1284,6 +1288,8 @@ bool RedundantInstrElimination::computeUsedBits(unsigned Reg, BitVector &Bits) {
     }
   }
   Bits |= Used;
+  if (Reached)
+    Reached->insert(Visited);
   return true;
 }
 
@@ -1330,7 +1336,8 @@ bool RedundantInstrElimination::computeUsedBits(const MachineInstr &MI,
 // Calculates the used bits in RD ("defined register"), and checks if these
 // bits in RS ("used register") and RD are identical.
 bool RedundantInstrElimination::usedBitsEqual(BitTracker::RegisterRef RD,
-      BitTracker::RegisterRef RS) {
+                                              BitTracker::RegisterRef RS,
+                                              RegisterSet *Reached) {
   const BitTracker::RegisterCell &DC = BT.lookup(RD.Reg);
   const BitTracker::RegisterCell &SC = BT.lookup(RS.Reg);
 
@@ -1344,7 +1351,7 @@ bool RedundantInstrElimination::usedBitsEqual(BitTracker::RegisterRef RD,
     return false;
 
   BitVector Used(DC.width());
-  if (!computeUsedBits(RD.Reg, Used))
+  if (!computeUsedBits(RD.Reg, Used, Reached))
     return false;
 
   for (unsigned i = 0; i != DW; ++i)
@@ -1391,8 +1398,14 @@ bool RedundantInstrElimination::processBlock(MachineBasicBlock &B,
         continue;
 
       const BitTracker::RegisterCell &SC = BT.lookup(RS.Reg);
-      if (!usedBitsEqual(RD, RS) && !HBS::isEqual(DC, 0, SC, BN, BW))
+      RegisterSet Reached;
+      if (!HBS::isEqual(DC, 0, SC, BN, BW) && !usedBitsEqual(RD, RS, &Reached))
         continue;
+
+      // If only the used bits are equal, debug uses of RD, and of the PHIs and
+      // COPYs it reaches, would see the other bits of RS. Set them to undef.
+      for (unsigned R = Reached.find_first(); R; R = Reached.find_next(R))
+        MRI.markUsesInDebugValueAsUndef(R);
 
       // If found, replace the instruction with a COPY.
       const DebugLoc &DL = MI->getDebugLoc();
@@ -3163,7 +3176,7 @@ bool HexagonLoopRescheduling::processLoop(LoopCand &C) {
     if (isConst(PR))
       continue;
     bool BadUse = false, GoodUse = false;
-    for (const MachineInstr &UseI : MRI->use_instructions(PR)) {
+    for (const MachineInstr &UseI : MRI->use_nodbg_instructions(PR)) {
       if (UseI.getParent() != C.LB) {
         BadUse = true;
         break;
@@ -3215,7 +3228,8 @@ bool HexagonLoopRescheduling::processLoop(LoopCand &C) {
       continue;
 
     bool BadUse = false;
-    for (auto UI = MRI->use_begin(DefR), UE = MRI->use_end(); UI != UE; ++UI) {
+    for (auto UI = MRI->use_nodbg_begin(DefR), UE = MRI->use_nodbg_end();
+         UI != UE; ++UI) {
       MachineInstr *UseI = UI->getParent();
       if (UseI->getParent() == C.LB) {
         if (UseI->isPHI()) {
