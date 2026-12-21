@@ -393,6 +393,7 @@ public:
       for (const Expr *E : C->copy_array_temps())
         CopyArrayTemps.insert(cast<DeclRefExpr>(E)->getDecl());
     }
+    llvm::SmallPtrSet<const VarDecl *, 8> Mapped;
     const auto *CS = cast_or_null<CapturedStmt>(S.getAssociatedStmt());
     while (CS) {
       for (auto &C : CS->captures()) {
@@ -409,10 +410,38 @@ public:
                           VD->getType().getNonReferenceType(), VK_LValue,
                           C.getLocation());
           InlinedShareds.addPrivate(VD, CGF.EmitLValue(&DRE).getAddress());
+          Mapped.insert(VD);
         }
       }
       CS = dyn_cast<CapturedStmt>(CS->getCapturedStmt());
     }
+    // In simd-only mode a task or a non-simd loop directive is emitted inline
+    // with its whole body. It may use lambda or block captures that the
+    // captured statement does not list: firstprivate variables and loop
+    // counters. Static and global variables are used directly.
+    auto AddCapture = [&](const Expr *E) {
+      const auto *DRE = dyn_cast<DeclRefExpr>(E->IgnoreParenImpCasts());
+      const auto *VD = DRE ? dyn_cast<VarDecl>(DRE->getDecl()) : nullptr;
+      if (!VD)
+        return;
+      VD = VD->getCanonicalDecl();
+      if (!VD->hasLocalStorage() || !isCapturedVar(CGF, VD) ||
+          !Mapped.insert(VD).second)
+        return;
+      DeclRefExpr Ref(CGF.getContext(), const_cast<VarDecl *>(VD),
+                      /*RefersToEnclosingVariableOrCapture=*/true,
+                      VD->getType().getNonReferenceType(), VK_LValue,
+                      DRE->getExprLoc());
+      InlinedShareds.addPrivate(VD, CGF.EmitLValue(&Ref).getAddress());
+    };
+    if (isOpenMPTaskingDirective(S.getDirectiveKind()))
+      for (const auto *C : S.getClausesOfKind<OMPFirstprivateClause>())
+        for (const Expr *Ref : C->varlist())
+          AddCapture(Ref);
+    if (const auto *LD = dyn_cast<OMPLoopDirective>(&S);
+        LD && !isOpenMPSimdDirective(S.getDirectiveKind()))
+      for (const Expr *E : LD->counters())
+        AddCapture(E);
     (void)InlinedShareds.Privatize();
   }
 };
