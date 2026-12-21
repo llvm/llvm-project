@@ -5612,7 +5612,8 @@ bool SPIRVInstructionSelector::selectIntrinsic(Register ResVReg,
     MIB.constrainAllUses(TII, TRI, RBI);
     return true;
   }
-  // Merges are terminators, so they go after any debug instructions.
+  // Merges are terminators and must follow all intervening instructions,
+  // including debug values.
   case Intrinsic::spv_loop_merge: {
     auto MIB = BuildMI(BB, BB.getFirstTerminator(), I.getDebugLoc(),
                        TII.get(SPIRV::OpLoopMerge));

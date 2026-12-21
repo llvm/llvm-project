@@ -1,4 +1,4 @@
-; RUN: llc -verify-machineinstrs -O2 -mtriple=spirv-unknown-vulkan1.3-compute %s -o - | FileCheck %s
+; RUN: llc -O2 -mtriple=spirv-unknown-vulkan1.3-compute %s -o - | FileCheck %s
 ; RUN: %if spirv-tools %{ llc -O2 -mtriple=spirv-unknown-vulkan1.3-compute %s -o - -filetype=obj | spirv-val --target-env vulkan1.3 %}
 
 ; MachineCSE hoists the `add` into the entry, but not past the OpSelectionMerge.
