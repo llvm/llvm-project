@@ -201,7 +201,7 @@
 ; GCN-O2-NEXT:       dead-mi-elimination
 ; GCN-O2-NEXT:       early-machinelicm
 ; GCN-O2-NEXT:       machine-cse
-; GCN-O2-NEXT:       machine-sink
+; GCN-O2-NEXT:       machine-sink<enable-sink-postdominator>
 ; GCN-O2-NEXT:       peephole-opt
 ; GCN-O2-NEXT:       dead-mi-elimination
 ; GCN-O2-NEXT:       si-fold-operands
@@ -393,7 +393,7 @@
 ; GCN-O3-NEXT:       dead-mi-elimination
 ; GCN-O3-NEXT:       early-machinelicm
 ; GCN-O3-NEXT:       machine-cse
-; GCN-O3-NEXT:       machine-sink
+; GCN-O3-NEXT:       machine-sink<enable-sink-postdominator>
 ; GCN-O3-NEXT:       peephole-opt
 ; GCN-O3-NEXT:       dead-mi-elimination
 ; GCN-O3-NEXT:       si-fold-operands

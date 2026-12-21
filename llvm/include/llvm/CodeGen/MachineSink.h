@@ -14,11 +14,18 @@
 namespace llvm {
 
 class MachineSinkingPass : public OptionalPassInfoMixin<MachineSinkingPass> {
-  bool EnableSinkAndFold;
-
 public:
-  MachineSinkingPass(bool EnableSinkAndFold = false)
-      : EnableSinkAndFold(EnableSinkAndFold) {}
+  struct Options {
+    bool EnableSinkAndFold;
+    bool EnableSinkIntoPostdominator;
+
+    Options(bool EnableSinkAndFold = false,
+            bool EnableSinkIntoPostdominator = false)
+        : EnableSinkAndFold(EnableSinkAndFold),
+          EnableSinkIntoPostdominator(EnableSinkIntoPostdominator) {}
+  };
+
+  MachineSinkingPass(Options Opts = Options()) : Opts(Opts) {}
 
   LLVM_ABI PreservedAnalyses run(MachineFunction &MF,
                                  MachineFunctionAnalysisManager &);
@@ -26,6 +33,9 @@ public:
   LLVM_ABI void
   printPipeline(raw_ostream &OS,
                 function_ref<StringRef(StringRef)> MapClassName2PassName);
+
+private:
+  Options Opts;
 };
 
 } // namespace llvm

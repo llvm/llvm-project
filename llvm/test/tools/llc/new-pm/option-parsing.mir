@@ -1,9 +1,14 @@
-# RUN: llc -mtriple=x86_64-unknown-linux-gnu -passes='block-placement<tail-merge>,block-placement<no-tail-merge>' -print-pipeline-passes -filetype=null %s 2>&1 | FileCheck %s --check-prefix=CHECK
+# RUN: llc -mtriple=x86_64-unknown-linux-gnu -passes='block-placement<tail-merge>,block-placement<no-tail-merge>' -print-pipeline-passes -filetype=null %s 2>&1 | FileCheck %s --check-prefix=BLOCK
+# RUN: not llc -mtriple=x86_64-unknown-linux-gnu -passes='block-placement<invalid-opt>' -print-pipeline-passes -filetype=null %s 2>&1 | FileCheck %s --check-prefix=BLOCK-ERR
 
-# RUN: not llc -mtriple=x86_64-unknown-linux-gnu -passes='block-placement<invalid-opt>' -print-pipeline-passes -filetype=null %s 2>&1 | FileCheck %s --check-prefix=CHECK-NOT
+# RUN: llc -mtriple=x86_64-unknown-linux-gnu -passes='machine-sink,machine-sink<enable-sink-fold>,machine-sink<enable-sink-postdominator>,machine-sink<enable-sink-fold;enable-sink-postdominator>' -print-pipeline-passes -filetype=null %s 2>&1 | FileCheck %s --check-prefix=SINK
+# RUN: not llc -mtriple=x86_64-unknown-linux-gnu -passes='machine-sink<invalid-opt>' -print-pipeline-passes -filetype=null %s 2>&1 | FileCheck %s --check-prefix=SINK-ERR
 
-# CHECK: block-placement,block-placement<no-tail-merge>
-# CHECK-NOT: invalid MachineBlockPlacementPass parameter 'invalid-opt'
+# BLOCK: block-placement,block-placement<no-tail-merge>
+# BLOCK-ERR: invalid MachineBlockPlacementPass parameter 'invalid-opt'
+
+# SINK: machine-sink,machine-sink<enable-sink-fold>,machine-sink<enable-sink-postdominator>,machine-sink<enable-sink-fold;enable-sink-postdominator>
+# SINK-ERR: invalid MachineSinkingPass pass parameter 'invalid-opt'
 
 ---
 name: f

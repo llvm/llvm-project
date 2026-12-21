@@ -1837,9 +1837,25 @@ parseRegAllocGreedyFilterFunc(PassBuilder &PB, StringRef Params) {
       inconvertibleErrorCode());
 }
 
-Expected<bool> parseMachineSinkingPassOptions(StringRef Params) {
-  return PassBuilder::parseSinglePassOption(Params, "enable-sink-fold",
-                                            "MachineSinkingPass");
+Expected<MachineSinkingPass::Options>
+parseMachineSinkingPassOptions(StringRef Params) {
+  MachineSinkingPass::Options Opts;
+  while (!Params.empty()) {
+    StringRef ParamName;
+    std::tie(ParamName, Params) = Params.split(';');
+
+    if (ParamName == "enable-sink-fold") {
+      Opts.EnableSinkAndFold = true;
+    } else if (ParamName == "enable-sink-postdominator") {
+      Opts.EnableSinkIntoPostdominator = true;
+    } else {
+      return make_error<StringError>(
+          formatv("invalid MachineSinkingPass pass parameter '{}'", ParamName)
+              .str(),
+          inconvertibleErrorCode());
+    }
+  }
+  return Opts;
 }
 
 Expected<bool> parseMachineBlockPlacementPassOptions(StringRef Params) {

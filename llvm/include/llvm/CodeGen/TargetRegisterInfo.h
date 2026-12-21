@@ -772,6 +772,15 @@ public:
     return PSetID;
   }
 
+  /// Return the priority of pressure set \p PSetID when MachineSink trades
+  /// register pressure between sets. A decrease in a set of higher priority
+  /// justifies an increase in sets of lower priority. Sets of equal priority
+  /// are not traded against each other.
+  virtual unsigned getRegPressureSetSinkPriority(const MachineFunction &MF,
+                                                 unsigned PSetID) const {
+    return 0;
+  }
+
   /// Get the weight in units of pressure for this register class.
   virtual const RegClassWeight &getRegClassWeight(
     const TargetRegisterClass *RC) const = 0;

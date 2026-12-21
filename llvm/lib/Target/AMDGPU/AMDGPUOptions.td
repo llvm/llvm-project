@@ -242,6 +242,8 @@ defm : BoolField<"amdgpu-enable-rewrite-partial-reg-uses", "true",
   "Enable rewrite partial reg uses pass">;
 defm : BoolField<"amdgpu-enable-static-simulator", "false",
   "Enable static performance simulator for AMDGPU kernels">;
+defm : BoolField<"amdgpu-enable-sink-into-postdominator", "true",
+  "Sink instructions in MachineSink into postdominators to reduce register pressure">;
 defm : BoolField<"amdgpu-enable-sw-lower-lds", "true",
   "Enable lowering of lds to global memory pass and asan instrument resulting IR">;
 defm : BoolField<"amdgpu-enable-uniform-intrinsic-combine", "true",

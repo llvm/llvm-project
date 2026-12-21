@@ -1298,6 +1298,7 @@ public:
   GCNPassConfig(TargetMachine &TM, PassManagerBase &PM)
       : AMDGPUPassConfig(TM, PM) {
     substitutePass(&PostRASchedulerID, &PostMachineSchedulerID);
+    setEnableSinkIntoPostdominator(CLOpts.enable_sink_into_postdominator);
   }
 
   bool addPreISel() override;
@@ -2188,6 +2189,7 @@ AMDGPUCodeGenPassBuilder::AMDGPUCodeGenPassBuilder(
   Opt.MISchedPostRA = true;
   Opt.RequiresCodeGenSCCOrder = true;
   Opt.EnableSSAMachineScheduler = CLOpts.use_ssa_machine_scheduler;
+  Opt.EnableSinkIntoPostdominator = CLOpts.enable_sink_into_postdominator;
   // Exceptions and StackMaps are not supported, so these passes will never do
   // anything.
   // Garbage collection is not supported.
