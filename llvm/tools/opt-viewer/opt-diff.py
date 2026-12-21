@@ -77,5 +77,5 @@ if __name__ == "__main__":
         r.recover_yaml_structure()
 
     for i in range(0, len(result), args.max_size):
-        with open(args.output.format(i / args.max_size), "w") as stream:
-            yaml.dump_all(result[i : i + args.max_size], stream)
+         with open(args.output.format(i / args.max_size), "w") as stream:
+              yaml.dump_all(result[i : i + args.max_size], stream)
