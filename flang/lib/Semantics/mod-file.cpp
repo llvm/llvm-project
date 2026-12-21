@@ -1546,7 +1546,7 @@ void ModFileWriter::PutUserReduction(
   // The module content for a OpenMP Declare Reduction is the OpenMP
   // declaration. There may be multiple declarations.
   // Decls are pointers, so do not use a reference.
-  for (const auto *decl : details.GetDeclList()) {
+  for (const auto *decl : details.GetSortedDirectives(context_)) {
     Unparse(os, *decl, context_.langOptions());
   }
   // Emit a Fortran accessibility statement for the reduction identifier

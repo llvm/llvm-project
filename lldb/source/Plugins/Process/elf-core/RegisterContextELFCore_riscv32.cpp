@@ -8,6 +8,7 @@
 
 #include "RegisterContextELFCore_riscv32.h"
 
+#include "Register/Arch/lldb-riscv-register-enums.h"
 #include "lldb/Core/Debugger.h"
 #include "lldb/Core/Module.h"
 #include "lldb/Utility/DataBufferHeap.h"
@@ -167,7 +168,12 @@ bool RegisterContextELFCore_riscv32::ReadRegister(const RegisterInfo *reg_info,
   const uint8_t *src = nullptr;
   if ((dyn_reg_info = m_reg_infos_up->GetRegisterInfo(reg_info->name))) {
     lldb::offset_t offset = dyn_reg_info->byte_offset;
-    if (IsGPR(dyn_reg_info->kinds[lldb::eRegisterKindLLDB])) {
+    const uint32_t reg = dyn_reg_info->kinds[lldb::eRegisterKindLLDB];
+    if (IsGPR(reg)) {
+      // x0 is hardwired to zero and has no slot in the saved GPRs.
+      if (reg == gpr_x0_riscv)
+        return value.SetUInt(0, reg_info->byte_size);
+
       // clang-format off
       //
       // |____|                                                 |_______________|
@@ -187,7 +193,7 @@ bool RegisterContextELFCore_riscv32::ReadRegister(const RegisterInfo *reg_info,
       //
       // clang-format on
       src = m_gpregset.GetDataStart();
-    } else if (IsFPR(dyn_reg_info->kinds[lldb::eRegisterKindLLDB])) {
+    } else if (IsFPR(reg)) {
       // clang-format off
       //
       // |____|
@@ -220,7 +226,7 @@ bool RegisterContextELFCore_riscv32::ReadRegister(const RegisterInfo *reg_info,
       src = m_fpregset.GetDataStart();
       offset -= (g_register_infos_riscv32_gpr[0].byte_size *
                  m_reg_infos_up->GetGPRSize());
-    } else if (IsCSR(dyn_reg_info->kinds[lldb::eRegisterKindLLDB])) {
+    } else if (IsCSR(reg)) {
       // clang-format off
       //
       // |______|

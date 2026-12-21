@@ -911,7 +911,7 @@ void OutputSection::checkDynRelAddends(Ctx &ctx) {
         !is_contained({ELF::SHT_REL, ELF::SHT_RELA, ELF::SHT_RELR},
                       sections[i]->type))
       return;
-    const auto *sec = cast<RelocationBaseSection>(sections[i]);
+    const auto *sec = cast<RelocationSection>(sections[i]);
     if (!sec)
       return;
     for (const DynamicReloc &rel : sec->relocs) {
