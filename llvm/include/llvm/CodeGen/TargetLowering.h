@@ -536,6 +536,13 @@ public:
     return true;
   }
 
+  /// Return true if a Custom ISD::IS_FPCLASS would only be expanded for this
+  /// test, so that generic code expands it without creating the node.
+  virtual bool shouldExpandIsFPClass(SDValue Op, FPClassTest Test,
+                                     SelectionDAG &DAG) const {
+    return false;
+  }
+
   /// Return the minimum number of bits required to hold the maximum possible
   /// number of trailing zero vector elements.
   unsigned getBitWidthForCttzElements(EVT RetVT, ElementCount EC,

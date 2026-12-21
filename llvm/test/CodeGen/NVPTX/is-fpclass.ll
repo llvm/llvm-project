@@ -5,6 +5,8 @@
 
 target triple = "nvptx64-nvidia-cuda"
 
+; A range of classes that ends at infinity is a single compare.
+
 define i1 @isfinite(float %x) {
 ; CHECK-LABEL: isfinite(
 ; CHECK:       {
@@ -14,7 +16,7 @@ define i1 @isfinite(float %x) {
 ; CHECK-NEXT:  // %bb.0:
 ; CHECK-NEXT:    ld.param.b32 %r1, [isfinite_param_0];
 ; CHECK-NEXT:    abs.f32 %r2, %r1;
-; CHECK-NEXT:    setp.ne.f32 %p1, %r2, 0f7F800000;
+; CHECK-NEXT:    setp.lt.f32 %p1, %r2, 0f7F800000;
 ; CHECK-NEXT:    selp.b32 %r3, -1, 0, %p1;
 ; CHECK-NEXT:    st.param.b32 [func_retval0], %r3;
 ; CHECK-NEXT:    ret;
@@ -31,7 +33,7 @@ define i1 @isinf(float %x) {
 ; CHECK-NEXT:  // %bb.0:
 ; CHECK-NEXT:    ld.param.b32 %r1, [isinf_param_0];
 ; CHECK-NEXT:    abs.f32 %r2, %r1;
-; CHECK-NEXT:    setp.eq.f32 %p1, %r2, 0f7F800000;
+; CHECK-NEXT:    setp.ge.f32 %p1, %r2, 0f7F800000;
 ; CHECK-NEXT:    selp.b32 %r3, -1, 0, %p1;
 ; CHECK-NEXT:    st.param.b32 [func_retval0], %r3;
 ; CHECK-NEXT:    ret;
@@ -47,8 +49,8 @@ define i1 @not_isfinite(float %x) {
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  // %bb.0:
 ; CHECK-NEXT:    ld.param.b32 %r1, [not_isfinite_param_0];
-; CHECK-NEXT:    shl.b32 %r2, %r1, 1;
-; CHECK-NEXT:    setp.gt.u32 %p1, %r2, -16777217;
+; CHECK-NEXT:    abs.f32 %r2, %r1;
+; CHECK-NEXT:    setp.geu.f32 %p1, %r2, 0f7F800000;
 ; CHECK-NEXT:    selp.b32 %r3, -1, 0, %p1;
 ; CHECK-NEXT:    st.param.b32 [func_retval0], %r3;
 ; CHECK-NEXT:    ret;
@@ -65,13 +67,15 @@ define i1 @not_isinf(float %x) {
 ; CHECK-NEXT:  // %bb.0:
 ; CHECK-NEXT:    ld.param.b32 %r1, [not_isinf_param_0];
 ; CHECK-NEXT:    abs.f32 %r2, %r1;
-; CHECK-NEXT:    setp.neu.f32 %p1, %r2, 0f7F800000;
+; CHECK-NEXT:    setp.ltu.f32 %p1, %r2, 0f7F800000;
 ; CHECK-NEXT:    selp.b32 %r3, -1, 0, %p1;
 ; CHECK-NEXT:    st.param.b32 [func_retval0], %r3;
 ; CHECK-NEXT:    ret;
   %r = call i1 @llvm.is.fpclass.f32(float %x, i32 507) ; 0x1fb = "finite|nan"
   ret i1 %r
 }
+
+; A test for one infinity keeps the generic compare, which is eq or ne.
 
 define i1 @isposinf(float %x) {
 ; CHECK-LABEL: isposinf(
@@ -137,6 +141,8 @@ define i1 @isneginf_or_nan(float %x) {
   ret i1 %r
 }
 
+; A NaN test compares the operand with itself.
+
 define i1 @isnan(float %x) {
 ; CHECK-LABEL: isnan(
 ; CHECK:       {
@@ -169,22 +175,20 @@ define i1 @not_isnan(float %x) {
   ret i1 %r
 }
 
+; A range with two boundaries is two compares.
+
 define i1 @ispositive_finite_nonzero(float %x) {
 ; CHECK-LABEL: ispositive_finite_nonzero(
 ; CHECK:       {
-; CHECK-NEXT:    .reg .pred %p<4>;
-; CHECK-NEXT:    .reg .b32 %r<6>;
+; CHECK-NEXT:    .reg .pred %p<3>;
+; CHECK-NEXT:    .reg .b32 %r<3>;
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  // %bb.0:
 ; CHECK-NEXT:    ld.param.b32 %r1, [ispositive_finite_nonzero_param_0];
-; CHECK-NEXT:    setp.gt.s32 %p1, %r1, -1;
-; CHECK-NEXT:    and.b32 %r2, %r1, 2147483647;
-; CHECK-NEXT:    add.s32 %r3, %r2, -8388608;
-; CHECK-NEXT:    setp.lt.and.u32 %p2, %r3, 2130706432, %p1;
-; CHECK-NEXT:    add.s32 %r4, %r1, -1;
-; CHECK-NEXT:    setp.lt.or.u32 %p3, %r4, 8388607, %p2;
-; CHECK-NEXT:    selp.b32 %r5, -1, 0, %p3;
-; CHECK-NEXT:    st.param.b32 [func_retval0], %r5;
+; CHECK-NEXT:    setp.lt.f32 %p1, %r1, 0f7F800000;
+; CHECK-NEXT:    setp.gt.and.f32 %p2, %r1, 0f00000000, %p1;
+; CHECK-NEXT:    selp.b32 %r2, -1, 0, %p2;
+; CHECK-NEXT:    st.param.b32 [func_retval0], %r2;
 ; CHECK-NEXT:    ret;
   %r = call i1 @llvm.is.fpclass.f32(float %x, i32 384) ; 0x180 = "+subnormal|+normal"
   ret i1 %r
@@ -194,16 +198,14 @@ define i1 @isposnormal(float %x) {
 ; CHECK-LABEL: isposnormal(
 ; CHECK:       {
 ; CHECK-NEXT:    .reg .pred %p<3>;
-; CHECK-NEXT:    .reg .b32 %r<5>;
+; CHECK-NEXT:    .reg .b32 %r<3>;
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  // %bb.0:
 ; CHECK-NEXT:    ld.param.b32 %r1, [isposnormal_param_0];
-; CHECK-NEXT:    setp.gt.s32 %p1, %r1, -1;
-; CHECK-NEXT:    and.b32 %r2, %r1, 2147483647;
-; CHECK-NEXT:    add.s32 %r3, %r2, -8388608;
-; CHECK-NEXT:    setp.lt.and.u32 %p2, %r3, 2130706432, %p1;
-; CHECK-NEXT:    selp.b32 %r4, -1, 0, %p2;
-; CHECK-NEXT:    st.param.b32 [func_retval0], %r4;
+; CHECK-NEXT:    setp.lt.f32 %p1, %r1, 0f7F800000;
+; CHECK-NEXT:    setp.ge.and.f32 %p2, %r1, 0f00800000, %p1;
+; CHECK-NEXT:    selp.b32 %r2, -1, 0, %p2;
+; CHECK-NEXT:    st.param.b32 [func_retval0], %r2;
 ; CHECK-NEXT:    ret;
   %r = call i1 @llvm.is.fpclass.f32(float %x, i32 256) ; 0x100 = "+normal"
   ret i1 %r
@@ -213,16 +215,14 @@ define i1 @isnegnormal(float %x) {
 ; CHECK-LABEL: isnegnormal(
 ; CHECK:       {
 ; CHECK-NEXT:    .reg .pred %p<3>;
-; CHECK-NEXT:    .reg .b32 %r<5>;
+; CHECK-NEXT:    .reg .b32 %r<3>;
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  // %bb.0:
 ; CHECK-NEXT:    ld.param.b32 %r1, [isnegnormal_param_0];
-; CHECK-NEXT:    setp.lt.s32 %p1, %r1, 0;
-; CHECK-NEXT:    and.b32 %r2, %r1, 2147483647;
-; CHECK-NEXT:    add.s32 %r3, %r2, -8388608;
-; CHECK-NEXT:    setp.lt.and.u32 %p2, %r3, 2130706432, %p1;
-; CHECK-NEXT:    selp.b32 %r4, -1, 0, %p2;
-; CHECK-NEXT:    st.param.b32 [func_retval0], %r4;
+; CHECK-NEXT:    setp.le.f32 %p1, %r1, 0f80800000;
+; CHECK-NEXT:    setp.gt.and.f32 %p2, %r1, 0fFF800000, %p1;
+; CHECK-NEXT:    selp.b32 %r2, -1, 0, %p2;
+; CHECK-NEXT:    st.param.b32 [func_retval0], %r2;
 ; CHECK-NEXT:    ret;
   %r = call i1 @llvm.is.fpclass.f32(float %x, i32 8) ; 0x8 = "-normal"
   ret i1 %r
@@ -232,42 +232,34 @@ define i1 @isfinite_nonzero(float %x) {
 ; CHECK-LABEL: isfinite_nonzero(
 ; CHECK:       {
 ; CHECK-NEXT:    .reg .pred %p<3>;
-; CHECK-NEXT:    .reg .b32 %r<6>;
+; CHECK-NEXT:    .reg .b32 %r<4>;
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  // %bb.0:
 ; CHECK-NEXT:    ld.param.b32 %r1, [isfinite_nonzero_param_0];
-; CHECK-NEXT:    and.b32 %r2, %r1, 2147483647;
-; CHECK-NEXT:    add.s32 %r3, %r2, -1;
-; CHECK-NEXT:    add.s32 %r4, %r2, -8388608;
-; CHECK-NEXT:    setp.lt.u32 %p1, %r4, 2130706432;
-; CHECK-NEXT:    setp.lt.or.u32 %p2, %r3, 8388607, %p1;
-; CHECK-NEXT:    selp.b32 %r5, -1, 0, %p2;
-; CHECK-NEXT:    st.param.b32 [func_retval0], %r5;
+; CHECK-NEXT:    abs.f32 %r2, %r1;
+; CHECK-NEXT:    setp.lt.f32 %p1, %r2, 0f7F800000;
+; CHECK-NEXT:    setp.ne.and.f32 %p2, %r1, 0f00000000, %p1;
+; CHECK-NEXT:    selp.b32 %r3, -1, 0, %p2;
+; CHECK-NEXT:    st.param.b32 [func_retval0], %r3;
 ; CHECK-NEXT:    ret;
   %r = call i1 @llvm.is.fpclass.f32(float %x, i32 408) ; 0x198 = "subnormal|normal"
   ret i1 %r
 }
 
+; A test for the classes outside a range inverts the compares.
+
 define i1 @not_ispositive_finite_nonzero(float %x) {
 ; CHECK-LABEL: not_ispositive_finite_nonzero(
 ; CHECK:       {
-; CHECK-NEXT:    .reg .pred %p<8>;
-; CHECK-NEXT:    .reg .b32 %r<6>;
+; CHECK-NEXT:    .reg .pred %p<3>;
+; CHECK-NEXT:    .reg .b32 %r<3>;
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  // %bb.0:
 ; CHECK-NEXT:    ld.param.b32 %r1, [not_ispositive_finite_nonzero_param_0];
-; CHECK-NEXT:    setp.lt.s32 %p1, %r1, 0;
-; CHECK-NEXT:    and.b32 %r2, %r1, 2147483647;
-; CHECK-NEXT:    add.s32 %r3, %r2, -8388608;
-; CHECK-NEXT:    setp.lt.and.u32 %p2, %r3, 2130706432, %p1;
-; CHECK-NEXT:    add.s32 %r4, %r2, -1;
-; CHECK-NEXT:    setp.lt.and.u32 %p3, %r4, 8388607, %p1;
-; CHECK-NEXT:    setp.eq.or.b32 %p4, %r2, 0, %p3;
-; CHECK-NEXT:    setp.eq.or.b32 %p5, %r2, 2139095040, %p4;
-; CHECK-NEXT:    setp.gt.or.s32 %p6, %r2, 2139095040, %p5;
-; CHECK-NEXT:    or.pred %p7, %p6, %p2;
-; CHECK-NEXT:    selp.b32 %r5, -1, 0, %p7;
-; CHECK-NEXT:    st.param.b32 [func_retval0], %r5;
+; CHECK-NEXT:    setp.geu.f32 %p1, %r1, 0f7F800000;
+; CHECK-NEXT:    setp.leu.or.f32 %p2, %r1, 0f00000000, %p1;
+; CHECK-NEXT:    selp.b32 %r2, -1, 0, %p2;
+; CHECK-NEXT:    st.param.b32 [func_retval0], %r2;
 ; CHECK-NEXT:    ret;
   %r = call i1 @llvm.is.fpclass.f32(float %x, i32 639) ; 0x27f = "~(+subnormal|+normal)"
   ret i1 %r
@@ -281,15 +273,18 @@ define i1 @iszero_or_inf(float %x) {
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  // %bb.0:
 ; CHECK-NEXT:    ld.param.b32 %r1, [iszero_or_inf_param_0];
-; CHECK-NEXT:    and.b32 %r2, %r1, 2147483647;
-; CHECK-NEXT:    setp.eq.b32 %p1, %r2, 2139095040;
-; CHECK-NEXT:    setp.eq.or.b32 %p2, %r2, 0, %p1;
+; CHECK-NEXT:    abs.f32 %r2, %r1;
+; CHECK-NEXT:    setp.ge.f32 %p1, %r2, 0f7F800000;
+; CHECK-NEXT:    setp.eq.or.f32 %p2, %r1, 0f00000000, %p1;
 ; CHECK-NEXT:    selp.b32 %r3, -1, 0, %p2;
 ; CHECK-NEXT:    st.param.b32 [func_retval0], %r3;
 ; CHECK-NEXT:    ret;
   %r = call i1 @llvm.is.fpclass.f32(float %x, i32 612) ; 0x264 = "zero|inf"
   ret i1 %r
 }
+
+; Normal and subnormal tests and their inverses keep the generic integer range
+; check, which is faster than two compares on some GPUs.
 
 define i1 @isnormal(float %x) {
 ; CHECK-LABEL: isnormal(
@@ -381,6 +376,8 @@ define i1 @isnormal_ftz(float %x) denormal_fpenv(float: preservesign) {
   ret i1 %r
 }
 
+; The result is used by selects and branches directly.
+
 define float @select_not_isfinite(float %x, float %a, float %b) {
 ; O2-LABEL: select_not_isfinite(
 ; O2:       {
@@ -390,10 +387,10 @@ define float @select_not_isfinite(float %x, float %a, float %b) {
 ; O2-EMPTY:
 ; O2-NEXT:  // %bb.0:
 ; O2-NEXT:    ld.param.b32 %r1, [select_not_isfinite_param_0];
-; O2-NEXT:    shl.b32 %r2, %r1, 1;
-; O2-NEXT:    setp.lt.u32 %p1, %r2, -16777216;
-; O2-NEXT:    mov.b64 %rd1, select_not_isfinite_param_1;
-; O2-NEXT:    mov.b64 %rd2, select_not_isfinite_param_2;
+; O2-NEXT:    abs.f32 %r2, %r1;
+; O2-NEXT:    setp.geu.f32 %p1, %r2, 0f7F800000;
+; O2-NEXT:    mov.b64 %rd1, select_not_isfinite_param_2;
+; O2-NEXT:    mov.b64 %rd2, select_not_isfinite_param_1;
 ; O2-NEXT:    selp.b64 %rd3, %rd2, %rd1, %p1;
 ; O2-NEXT:    ld.param.b32 %r3, [%rd3];
 ; O2-NEXT:    st.param.b32 [func_retval0], %r3;
@@ -407,11 +404,11 @@ define float @select_not_isfinite(float %x, float %a, float %b) {
 ; O0-EMPTY:
 ; O0-NEXT:  // %bb.0:
 ; O0-NEXT:    ld.param.b32 %r1, [select_not_isfinite_param_0];
-; O0-NEXT:    mov.b32 %r2, %r1;
-; O0-NEXT:    shl.b32 %r3, %r2, 1;
-; O0-NEXT:    setp.lt.u32 %p1, %r3, -16777216;
-; O0-NEXT:    mov.b64 %rd1, select_not_isfinite_param_1;
-; O0-NEXT:    mov.b64 %rd2, select_not_isfinite_param_2;
+; O0-NEXT:    abs.f32 %r2, %r1;
+; O0-NEXT:    mov.b32 %r3, %r2;
+; O0-NEXT:    setp.geu.f32 %p1, %r3, 0f7F800000;
+; O0-NEXT:    mov.b64 %rd1, select_not_isfinite_param_2;
+; O0-NEXT:    mov.b64 %rd2, select_not_isfinite_param_1;
 ; O0-NEXT:    selp.b64 %rd3, %rd2, %rd1, %p1;
 ; O0-NEXT:    ld.param.b32 %r4, [%rd3];
 ; O0-NEXT:    st.param.b32 [func_retval0], %r4;
@@ -430,7 +427,7 @@ define void @br_isfinite(float %x) {
 ; O2-NEXT:  // %bb.0:
 ; O2-NEXT:    ld.param.b32 %r1, [br_isfinite_param_0];
 ; O2-NEXT:    abs.f32 %r2, %r1;
-; O2-NEXT:    setp.equ.f32 %p1, %r2, 0f7F800000;
+; O2-NEXT:    setp.geu.f32 %p1, %r2, 0f7F800000;
 ; O2-NEXT:    @%p1 bra $L__BB22_2;
 ; O2-NEXT:  // %bb.1: // %t
 ; O2-NEXT:    { // callseq 0, 0
@@ -447,7 +444,7 @@ define void @br_isfinite(float %x) {
 ; O0-NEXT:  // %bb.0:
 ; O0-NEXT:    ld.param.b32 %r1, [br_isfinite_param_0];
 ; O0-NEXT:    abs.f32 %r2, %r1;
-; O0-NEXT:    setp.equ.f32 %p1, %r2, 0f7F800000;
+; O0-NEXT:    setp.geu.f32 %p1, %r2, 0f7F800000;
 ; O0-NEXT:    @%p1 bra $L__BB22_2;
 ; O0-NEXT:    bra.uni $L__BB22_1;
 ; O0-NEXT:  $L__BB22_1: // %t
@@ -477,8 +474,8 @@ define i1 @and_isfinite(float %x, float %y) {
 ; CHECK-NEXT:    abs.f32 %r2, %r1;
 ; CHECK-NEXT:    ld.param.b32 %r3, [and_isfinite_param_1];
 ; CHECK-NEXT:    abs.f32 %r4, %r3;
-; CHECK-NEXT:    setp.ne.f32 %p1, %r4, 0f7F800000;
-; CHECK-NEXT:    setp.ne.and.f32 %p2, %r2, 0f7F800000, %p1;
+; CHECK-NEXT:    setp.lt.f32 %p1, %r4, 0f7F800000;
+; CHECK-NEXT:    setp.lt.and.f32 %p2, %r2, 0f7F800000, %p1;
 ; CHECK-NEXT:    selp.b32 %r5, -1, 0, %p2;
 ; CHECK-NEXT:    st.param.b32 [func_retval0], %r5;
 ; CHECK-NEXT:    ret;
@@ -491,24 +488,29 @@ define i1 @and_isfinite(float %x, float %y) {
 define i1 @or_not_isfinite(float %x, float %y) {
 ; CHECK-LABEL: or_not_isfinite(
 ; CHECK:       {
-; CHECK-NEXT:    .reg .pred %p<2>;
-; CHECK-NEXT:    .reg .b32 %r<7>;
+; CHECK-NEXT:    .reg .pred %p<3>;
+; CHECK-NEXT:    .reg .b32 %r<6>;
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  // %bb.0:
 ; CHECK-NEXT:    ld.param.b32 %r1, [or_not_isfinite_param_0];
-; CHECK-NEXT:    shl.b32 %r2, %r1, 1;
+; CHECK-NEXT:    abs.f32 %r2, %r1;
 ; CHECK-NEXT:    ld.param.b32 %r3, [or_not_isfinite_param_1];
-; CHECK-NEXT:    shl.b32 %r4, %r3, 1;
-; CHECK-NEXT:    max.u32 %r5, %r2, %r4;
-; CHECK-NEXT:    setp.gt.u32 %p1, %r5, -16777217;
-; CHECK-NEXT:    selp.b32 %r6, -1, 0, %p1;
-; CHECK-NEXT:    st.param.b32 [func_retval0], %r6;
+; CHECK-NEXT:    abs.f32 %r4, %r3;
+; CHECK-NEXT:    setp.geu.f32 %p1, %r4, 0f7F800000;
+; CHECK-NEXT:    setp.geu.or.f32 %p2, %r2, 0f7F800000, %p1;
+; CHECK-NEXT:    selp.b32 %r5, -1, 0, %p2;
+; CHECK-NEXT:    st.param.b32 [func_retval0], %r5;
 ; CHECK-NEXT:    ret;
   %a = call i1 @llvm.is.fpclass.f32(float %x, i32 519) ; 0x207 = "inf|nan"
   %b = call i1 @llvm.is.fpclass.f32(float %y, i32 519) ; 0x207 = "inf|nan"
   %r = or i1 %a, %b
   ret i1 %r
 }
+
+; ptxas folds an ordered lt, le, gt or ge with a finite constant when it knows
+; the range of the operand, even for NaN. The lowering only uses such a compare
+; together with one that ptxas keeps: one with infinity, or == or != with zero.
+; Otherwise the test keeps the generic expansion, which this does not change.
 
 define i1 @iszero_or_subnormal(float %x) {
 ; CHECK-LABEL: iszero_or_subnormal(
@@ -751,20 +753,20 @@ define float @select_ispositive_nonzero_or_nan(float %x) {
   ret float %s
 }
 
+; Classes the operand cannot have are ignored.
+
 define i1 @isnormal_or_zero_nosub(float nofpclass(sub) %x) {
 ; CHECK-LABEL: isnormal_or_zero_nosub(
 ; CHECK:       {
-; CHECK-NEXT:    .reg .pred %p<3>;
-; CHECK-NEXT:    .reg .b32 %r<5>;
+; CHECK-NEXT:    .reg .pred %p<2>;
+; CHECK-NEXT:    .reg .b32 %r<4>;
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  // %bb.0:
 ; CHECK-NEXT:    ld.param.b32 %r1, [isnormal_or_zero_nosub_param_0];
-; CHECK-NEXT:    and.b32 %r2, %r1, 2147483647;
-; CHECK-NEXT:    add.s32 %r3, %r2, -8388608;
-; CHECK-NEXT:    setp.lt.u32 %p1, %r3, 2130706432;
-; CHECK-NEXT:    setp.eq.or.b32 %p2, %r2, 0, %p1;
-; CHECK-NEXT:    selp.b32 %r4, -1, 0, %p2;
-; CHECK-NEXT:    st.param.b32 [func_retval0], %r4;
+; CHECK-NEXT:    abs.f32 %r2, %r1;
+; CHECK-NEXT:    setp.lt.f32 %p1, %r2, 0f7F800000;
+; CHECK-NEXT:    selp.b32 %r3, -1, 0, %p1;
+; CHECK-NEXT:    st.param.b32 [func_retval0], %r3;
 ; CHECK-NEXT:    ret;
   %r = call i1 @llvm.is.fpclass.f32(float %x, i32 360) ; 0x168 = "normal|zero"
   ret i1 %r
@@ -774,15 +776,14 @@ define i1 @isnormal_nozero_nosub(float nofpclass(zero sub) %x) {
 ; CHECK-LABEL: isnormal_nozero_nosub(
 ; CHECK:       {
 ; CHECK-NEXT:    .reg .pred %p<2>;
-; CHECK-NEXT:    .reg .b32 %r<5>;
+; CHECK-NEXT:    .reg .b32 %r<4>;
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  // %bb.0:
 ; CHECK-NEXT:    ld.param.b32 %r1, [isnormal_nozero_nosub_param_0];
-; CHECK-NEXT:    and.b32 %r2, %r1, 2147483647;
-; CHECK-NEXT:    add.s32 %r3, %r2, -8388608;
-; CHECK-NEXT:    setp.lt.u32 %p1, %r3, 2130706432;
-; CHECK-NEXT:    selp.b32 %r4, -1, 0, %p1;
-; CHECK-NEXT:    st.param.b32 [func_retval0], %r4;
+; CHECK-NEXT:    abs.f32 %r2, %r1;
+; CHECK-NEXT:    setp.lt.f32 %p1, %r2, 0f7F800000;
+; CHECK-NEXT:    selp.b32 %r3, -1, 0, %p1;
+; CHECK-NEXT:    st.param.b32 [func_retval0], %r3;
 ; CHECK-NEXT:    ret;
   %r = call i1 @llvm.is.fpclass.f32(float %x, i32 264) ; 0x108 = "normal"
   ret i1 %r
@@ -791,17 +792,14 @@ define i1 @isnormal_nozero_nosub(float nofpclass(zero sub) %x) {
 define i1 @isnegative_nonan_nozero(float nofpclass(nan zero) %x) {
 ; CHECK-LABEL: isnegative_nonan_nozero(
 ; CHECK:       {
-; CHECK-NEXT:    .reg .pred %p<4>;
-; CHECK-NEXT:    .reg .b32 %r<4>;
+; CHECK-NEXT:    .reg .pred %p<2>;
+; CHECK-NEXT:    .reg .b32 %r<3>;
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  // %bb.0:
 ; CHECK-NEXT:    ld.param.b32 %r1, [isnegative_nonan_nozero_param_0];
-; CHECK-NEXT:    setp.lt.s32 %p1, %r1, 0;
-; CHECK-NEXT:    and.b32 %r2, %r1, 2147483647;
-; CHECK-NEXT:    setp.lt.and.s32 %p2, %r2, 2139095040, %p1;
-; CHECK-NEXT:    setp.eq.or.b32 %p3, %r1, -8388608, %p2;
-; CHECK-NEXT:    selp.b32 %r3, -1, 0, %p3;
-; CHECK-NEXT:    st.param.b32 [func_retval0], %r3;
+; CHECK-NEXT:    setp.lt.f32 %p1, %r1, 0f00000000;
+; CHECK-NEXT:    selp.b32 %r2, -1, 0, %p1;
+; CHECK-NEXT:    st.param.b32 [func_retval0], %r2;
 ; CHECK-NEXT:    ret;
   %r = call i1 @llvm.is.fpclass.f32(float %x, i32 60) ; 0x3c = "negative"
   ret i1 %r
@@ -833,13 +831,16 @@ define i1 @fcmp_ueq_pinf_noinf(float nofpclass(inf) %x) {
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  // %bb.0:
 ; CHECK-NEXT:    ld.param.b32 %r1, [fcmp_ueq_pinf_noinf_param_0];
-; CHECK-NEXT:    setp.equ.f32 %p1, %r1, 0f7F800000;
+; CHECK-NEXT:    setp.nan.f32 %p1, %r1, %r1;
 ; CHECK-NEXT:    selp.b32 %r2, -1, 0, %p1;
 ; CHECK-NEXT:    st.param.b32 [func_retval0], %r2;
 ; CHECK-NEXT:    ret;
   %r = fcmp ueq float %x, 0x7FF0000000000000
   ret i1 %r
 }
+
+; A fabs, fneg or copysign operand keeps the generic test, so that it can still
+; become integer ops: abs and neg change NaNs and can flush subnormals.
 
 define i1 @isfinite_fabs(float %x) {
 ; CHECK-LABEL: isfinite_fabs(
@@ -1146,7 +1147,7 @@ define i32 @isnan_or_neginf_fabs_fpext_bits_ftz(bfloat %h) denormal_fpenv(float:
 ; CHECK-NEXT:    ld.param.b16 %r1, [isnan_or_neginf_fabs_fpext_bits_ftz_param_0];
 ; CHECK-NEXT:    shl.b32 %r2, %r1, 16;
 ; CHECK-NEXT:    and.b32 %r3, %r2, 2147418112;
-; CHECK-NEXT:    setp.equ.ftz.f32 %p1, %r3, 0fFF800000;
+; CHECK-NEXT:    setp.nan.ftz.f32 %p1, %r3, %r3;
 ; CHECK-NEXT:    selp.b32 %r4, 1, 0, %p1;
 ; CHECK-NEXT:    or.b32 %r5, %r3, %r4;
 ; CHECK-NEXT:    st.param.b32 [func_retval0], %r5;
@@ -1159,6 +1160,8 @@ define i32 @isnan_or_neginf_fabs_fpext_bits_ftz(bfloat %h) denormal_fpenv(float:
   %o = xor i32 %b, %z
   ret i32 %o
 }
+
+; So does an operand that a fabs, fneg or copysign uses.
 
 define i32 @isnormal_negabs_bits(float %x) {
 ; CHECK-LABEL: isnormal_negabs_bits(
@@ -1205,6 +1208,8 @@ define float @isfinite_bitcast_select_fabs_ftz(i32 %i) denormal_fpenv(float: pre
   ret float %s
 }
 
+; Unless denormals are IEEE, a compare may not tell zero from a subnormal.
+
 define i1 @issubnormal_ftz(float %x) denormal_fpenv(float: preservesign) {
 ; CHECK-LABEL: issubnormal_ftz(
 ; CHECK:       {
@@ -1243,16 +1248,14 @@ define i1 @isposnormal_ftz(float %x) denormal_fpenv(float: preservesign) {
 ; CHECK-LABEL: isposnormal_ftz(
 ; CHECK:       {
 ; CHECK-NEXT:    .reg .pred %p<3>;
-; CHECK-NEXT:    .reg .b32 %r<5>;
+; CHECK-NEXT:    .reg .b32 %r<3>;
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  // %bb.0:
 ; CHECK-NEXT:    ld.param.b32 %r1, [isposnormal_ftz_param_0];
-; CHECK-NEXT:    setp.gt.s32 %p1, %r1, -1;
-; CHECK-NEXT:    and.b32 %r2, %r1, 2147483647;
-; CHECK-NEXT:    add.s32 %r3, %r2, -8388608;
-; CHECK-NEXT:    setp.lt.and.u32 %p2, %r3, 2130706432, %p1;
-; CHECK-NEXT:    selp.b32 %r4, -1, 0, %p2;
-; CHECK-NEXT:    st.param.b32 [func_retval0], %r4;
+; CHECK-NEXT:    setp.lt.ftz.f32 %p1, %r1, 0f7F800000;
+; CHECK-NEXT:    setp.ge.and.ftz.f32 %p2, %r1, 0f00800000, %p1;
+; CHECK-NEXT:    selp.b32 %r2, -1, 0, %p2;
+; CHECK-NEXT:    st.param.b32 [func_retval0], %r2;
 ; CHECK-NEXT:    ret;
   %r = call i1 @llvm.is.fpclass.f32(float %x, i32 256) ; 0x100 = "+normal"
   ret i1 %r
@@ -1274,6 +1277,8 @@ define i1 @iszero_or_subnormal_dynamic(float %x) denormal_fpenv(float: dynamic) 
   %r = call i1 @llvm.is.fpclass.f32(float %x, i32 240) ; 0xf0 = "zero|subnormal"
   ret i1 %r
 }
+
+; PTX cannot flush subnormals to +0, so that mode keeps the generic expansion.
 
 define i1 @issubnormal_positivezero(float %x) denormal_fpenv(float: positivezero) {
 ; CHECK-LABEL: issubnormal_positivezero(
@@ -1311,6 +1316,8 @@ define i1 @isnormal_positivezero(float %x) denormal_fpenv(float: positivezero) {
   ret i1 %r
 }
 
+; An operand that becomes constant folds the test.
+
 define i1 @isfinite_constant(i32 %x) {
 ; CHECK-LABEL: isfinite_constant(
 ; CHECK:       {
@@ -1324,6 +1331,8 @@ define i1 @isfinite_constant(i32 %x) {
   %r = call i1 @llvm.is.fpclass.f32(float %f, i32 504) ; 0x1f8 = "finite"
   ret i1 %r
 }
+
+; A class test created during legalization is lowered too.
 
 define float @modf_fraction(float %x) {
 ; CHECK-LABEL: modf_fraction(
@@ -1382,37 +1391,66 @@ define <2 x i1> @fcmp_ueq_ninf_v2f32(<2 x float> %x) {
   ret <2 x i1> %r
 }
 
+; A comparison of fabs with infinity becomes a class test, unless the fabs has
+; other users.
+
 define i1 @fcmp_oeq_fabs_inf(float %x) {
-; CHECK-LABEL: fcmp_oeq_fabs_inf(
-; CHECK:       {
-; CHECK-NEXT:    .reg .pred %p<2>;
-; CHECK-NEXT:    .reg .b32 %r<4>;
-; CHECK-EMPTY:
-; CHECK-NEXT:  // %bb.0:
-; CHECK-NEXT:    ld.param.b32 %r1, [fcmp_oeq_fabs_inf_param_0];
-; CHECK-NEXT:    abs.f32 %r2, %r1;
-; CHECK-NEXT:    setp.eq.f32 %p1, %r2, 0f7F800000;
-; CHECK-NEXT:    selp.b32 %r3, -1, 0, %p1;
-; CHECK-NEXT:    st.param.b32 [func_retval0], %r3;
-; CHECK-NEXT:    ret;
+; O2-LABEL: fcmp_oeq_fabs_inf(
+; O2:       {
+; O2-NEXT:    .reg .pred %p<2>;
+; O2-NEXT:    .reg .b32 %r<4>;
+; O2-EMPTY:
+; O2-NEXT:  // %bb.0:
+; O2-NEXT:    ld.param.b32 %r1, [fcmp_oeq_fabs_inf_param_0];
+; O2-NEXT:    abs.f32 %r2, %r1;
+; O2-NEXT:    setp.ge.f32 %p1, %r2, 0f7F800000;
+; O2-NEXT:    selp.b32 %r3, -1, 0, %p1;
+; O2-NEXT:    st.param.b32 [func_retval0], %r3;
+; O2-NEXT:    ret;
+;
+; O0-LABEL: fcmp_oeq_fabs_inf(
+; O0:       {
+; O0-NEXT:    .reg .pred %p<2>;
+; O0-NEXT:    .reg .b32 %r<4>;
+; O0-EMPTY:
+; O0-NEXT:  // %bb.0:
+; O0-NEXT:    ld.param.b32 %r1, [fcmp_oeq_fabs_inf_param_0];
+; O0-NEXT:    abs.f32 %r2, %r1;
+; O0-NEXT:    setp.eq.f32 %p1, %r2, 0f7F800000;
+; O0-NEXT:    selp.b32 %r3, -1, 0, %p1;
+; O0-NEXT:    st.param.b32 [func_retval0], %r3;
+; O0-NEXT:    ret;
   %a = call float @llvm.fabs.f32(float %x)
   %r = fcmp oeq float %a, 0x7FF0000000000000
   ret i1 %r
 }
 
 define i1 @fcmp_one_fabs_inf(float %x) {
-; CHECK-LABEL: fcmp_one_fabs_inf(
-; CHECK:       {
-; CHECK-NEXT:    .reg .pred %p<2>;
-; CHECK-NEXT:    .reg .b32 %r<4>;
-; CHECK-EMPTY:
-; CHECK-NEXT:  // %bb.0:
-; CHECK-NEXT:    ld.param.b32 %r1, [fcmp_one_fabs_inf_param_0];
-; CHECK-NEXT:    abs.f32 %r2, %r1;
-; CHECK-NEXT:    setp.ne.f32 %p1, %r2, 0f7F800000;
-; CHECK-NEXT:    selp.b32 %r3, -1, 0, %p1;
-; CHECK-NEXT:    st.param.b32 [func_retval0], %r3;
-; CHECK-NEXT:    ret;
+; O2-LABEL: fcmp_one_fabs_inf(
+; O2:       {
+; O2-NEXT:    .reg .pred %p<2>;
+; O2-NEXT:    .reg .b32 %r<4>;
+; O2-EMPTY:
+; O2-NEXT:  // %bb.0:
+; O2-NEXT:    ld.param.b32 %r1, [fcmp_one_fabs_inf_param_0];
+; O2-NEXT:    abs.f32 %r2, %r1;
+; O2-NEXT:    setp.lt.f32 %p1, %r2, 0f7F800000;
+; O2-NEXT:    selp.b32 %r3, -1, 0, %p1;
+; O2-NEXT:    st.param.b32 [func_retval0], %r3;
+; O2-NEXT:    ret;
+;
+; O0-LABEL: fcmp_one_fabs_inf(
+; O0:       {
+; O0-NEXT:    .reg .pred %p<2>;
+; O0-NEXT:    .reg .b32 %r<4>;
+; O0-EMPTY:
+; O0-NEXT:  // %bb.0:
+; O0-NEXT:    ld.param.b32 %r1, [fcmp_one_fabs_inf_param_0];
+; O0-NEXT:    abs.f32 %r2, %r1;
+; O0-NEXT:    setp.ne.f32 %p1, %r2, 0f7F800000;
+; O0-NEXT:    selp.b32 %r3, -1, 0, %p1;
+; O0-NEXT:    st.param.b32 [func_retval0], %r3;
+; O0-NEXT:    ret;
   %a = call float @llvm.fabs.f32(float %x)
   %r = fcmp one float %a, 0x7FF0000000000000
   ret i1 %r
@@ -1426,8 +1464,8 @@ define i1 @fcmp_ueq_fabs_inf(float %x) {
 ; O2-EMPTY:
 ; O2-NEXT:  // %bb.0:
 ; O2-NEXT:    ld.param.b32 %r1, [fcmp_ueq_fabs_inf_param_0];
-; O2-NEXT:    shl.b32 %r2, %r1, 1;
-; O2-NEXT:    setp.gt.u32 %p1, %r2, -16777217;
+; O2-NEXT:    abs.f32 %r2, %r1;
+; O2-NEXT:    setp.geu.f32 %p1, %r2, 0f7F800000;
 ; O2-NEXT:    selp.b32 %r3, -1, 0, %p1;
 ; O2-NEXT:    st.param.b32 [func_retval0], %r3;
 ; O2-NEXT:    ret;
@@ -1450,18 +1488,31 @@ define i1 @fcmp_ueq_fabs_inf(float %x) {
 }
 
 define i1 @fcmp_une_fabs_inf(float %x) {
-; CHECK-LABEL: fcmp_une_fabs_inf(
-; CHECK:       {
-; CHECK-NEXT:    .reg .pred %p<2>;
-; CHECK-NEXT:    .reg .b32 %r<4>;
-; CHECK-EMPTY:
-; CHECK-NEXT:  // %bb.0:
-; CHECK-NEXT:    ld.param.b32 %r1, [fcmp_une_fabs_inf_param_0];
-; CHECK-NEXT:    abs.f32 %r2, %r1;
-; CHECK-NEXT:    setp.neu.f32 %p1, %r2, 0f7F800000;
-; CHECK-NEXT:    selp.b32 %r3, -1, 0, %p1;
-; CHECK-NEXT:    st.param.b32 [func_retval0], %r3;
-; CHECK-NEXT:    ret;
+; O2-LABEL: fcmp_une_fabs_inf(
+; O2:       {
+; O2-NEXT:    .reg .pred %p<2>;
+; O2-NEXT:    .reg .b32 %r<4>;
+; O2-EMPTY:
+; O2-NEXT:  // %bb.0:
+; O2-NEXT:    ld.param.b32 %r1, [fcmp_une_fabs_inf_param_0];
+; O2-NEXT:    abs.f32 %r2, %r1;
+; O2-NEXT:    setp.ltu.f32 %p1, %r2, 0f7F800000;
+; O2-NEXT:    selp.b32 %r3, -1, 0, %p1;
+; O2-NEXT:    st.param.b32 [func_retval0], %r3;
+; O2-NEXT:    ret;
+;
+; O0-LABEL: fcmp_une_fabs_inf(
+; O0:       {
+; O0-NEXT:    .reg .pred %p<2>;
+; O0-NEXT:    .reg .b32 %r<4>;
+; O0-EMPTY:
+; O0-NEXT:  // %bb.0:
+; O0-NEXT:    ld.param.b32 %r1, [fcmp_une_fabs_inf_param_0];
+; O0-NEXT:    abs.f32 %r2, %r1;
+; O0-NEXT:    setp.neu.f32 %p1, %r2, 0f7F800000;
+; O0-NEXT:    selp.b32 %r3, -1, 0, %p1;
+; O0-NEXT:    st.param.b32 [func_retval0], %r3;
+; O0-NEXT:    ret;
   %a = call float @llvm.fabs.f32(float %x)
   %r = fcmp une float %a, 0x7FF0000000000000
   ret i1 %r
@@ -1520,6 +1571,9 @@ define i1 @fcmp_ueq_ninf(float %x) {
   %r = fcmp ueq float %x, 0xFFF0000000000000
   ret i1 %r
 }
+
+; Classes that are not one range keep the generic expansion, built as early as
+; without this lowering.
 
 define i1 @isnormal_or_zero(float %x) {
 ; CHECK-LABEL: isnormal_or_zero(
@@ -1606,6 +1660,8 @@ define i32 @select_isneg_or_zero_or_posnormal_nonnormal(i32 %i, i32 %a) {
   ret i32 %o
 }
 
+; PTX has no exception state, so strictfp functions are lowered the same way.
+
 define i1 @isfinite_strictfp(float %x) strictfp {
 ; CHECK-LABEL: isfinite_strictfp(
 ; CHECK:       {
@@ -1614,8 +1670,8 @@ define i1 @isfinite_strictfp(float %x) strictfp {
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  // %bb.0:
 ; CHECK-NEXT:    ld.param.b32 %r1, [isfinite_strictfp_param_0];
-; CHECK-NEXT:    shl.b32 %r2, %r1, 1;
-; CHECK-NEXT:    setp.lt.u32 %p1, %r2, -16777216;
+; CHECK-NEXT:    abs.f32 %r2, %r1;
+; CHECK-NEXT:    setp.lt.f32 %p1, %r2, 0f7F800000;
 ; CHECK-NEXT:    selp.b32 %r3, -1, 0, %p1;
 ; CHECK-NEXT:    st.param.b32 [func_retval0], %r3;
 ; CHECK-NEXT:    ret;
@@ -1659,6 +1715,8 @@ define i1 @isnormal_or_zero_strictfp(float %x) strictfp {
   %r = call i1 @llvm.is.fpclass.f32(float %x, i32 360) strictfp ; 0x168 = "normal|zero"
   ret i1 %r
 }
+
+; f64 keeps the generic expansion, as most GPUs have few f64 units.
 
 define i1 @isfinite_f64(double %x) {
 ; CHECK-LABEL: isfinite_f64(
@@ -1756,6 +1814,8 @@ define i1 @fcmp_ueq_ninf_f64(double %x) {
   %r = fcmp ueq double %x, 0xFFF0000000000000
   ret i1 %r
 }
+
+; f16 and vectors keep the generic expansion.
 
 define i1 @isfinite_f16(half %x) {
 ; CHECK-LABEL: isfinite_f16(

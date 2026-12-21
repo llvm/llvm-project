@@ -796,6 +796,9 @@ NVPTXTargetLowering::NVPTXTargetLowering(const NVPTXTargetMachine &TM,
                      ISD::SETGE, ISD::SETLE},
                     MVT::i1, Expand);
 
+  // Not f64, as compares are slow on GPUs with few f64 units.
+  setOperationAction(ISD::IS_FPCLASS, MVT::f32, Custom);
+
   // This is legal in NVPTX
   setOperationAction(ISD::ConstantFP, MVT::f64, Legal);
   setOperationAction(ISD::ConstantFP, MVT::f32, Legal);
@@ -907,7 +910,8 @@ NVPTXTargetLowering::NVPTXTargetLowering(const NVPTXTargetMachine &TM,
                        ISD::STORE,
                        ISD::ZERO_EXTEND,
                        ISD::SIGN_EXTEND,
-                       ISD::INTRINSIC_WO_CHAIN});
+                       ISD::INTRINSIC_WO_CHAIN,
+                       ISD::IS_FPCLASS});
 
   // If the vector operands require register coalescing, scalarize instead
   if (STI.hasF32x2Instructions())
@@ -3795,6 +3799,259 @@ static SDValue lowerAtomicStore128(SDNode *N, SelectionDAG &DAG,
                                  AN->getMemOperand());
 }
 
+namespace {
+// A boundary between two adjacent classes on the number line.
+struct FPClassBoundary {
+  enum { Zero, MinNormal, Inf } Const;
+  bool Negative;
+  ISD::CondCode AboveCC, BelowCC;
+};
+
+// The classes in increasing order, and the boundaries between them.
+struct FPClassLine {
+  ArrayRef<FPClassTest> Classes;
+  ArrayRef<FPClassBoundary> Bounds;
+  bool UseAbs;
+};
+} // namespace
+
+static constexpr FPClassTest SignedClasses[] = {
+    fcNegInf,       fcNegNormal, fcNegSubnormal, fcZero,
+    fcPosSubnormal, fcPosNormal, fcPosInf};
+static constexpr FPClassBoundary SignedBounds[] = {
+    {FPClassBoundary::Inf, true, ISD::SETOGT, ISD::SETOLE},
+    {FPClassBoundary::MinNormal, true, ISD::SETOGT, ISD::SETOLE},
+    {FPClassBoundary::Zero, false, ISD::SETOGE, ISD::SETOLT},
+    {FPClassBoundary::Zero, false, ISD::SETOGT, ISD::SETOLE},
+    {FPClassBoundary::MinNormal, false, ISD::SETOGE, ISD::SETOLT},
+    {FPClassBoundary::Inf, false, ISD::SETOGE, ISD::SETOLT}};
+static constexpr FPClassTest AbsClasses[] = {fcZero, fcSubnormal, fcNormal,
+                                             fcInf};
+static constexpr FPClassBoundary AbsBounds[] = {
+    {FPClassBoundary::Zero, false, ISD::SETONE, ISD::SETOEQ},
+    {FPClassBoundary::MinNormal, false, ISD::SETOGE, ISD::SETOLT},
+    {FPClassBoundary::Inf, false, ISD::SETOGE, ISD::SETOLT}};
+
+// Finds the boundaries of Want if it is one range of Line; 0 means unbounded.
+static bool findFPClassRange(const FPClassLine &Line, FPClassTest Want,
+                             FPClassTest Possible, bool CanSplitAtZero,
+                             int &Lower, int &Upper) {
+  int Size = Line.Classes.size();
+  int First = -1, Last = -1, OutBelow = -1, OutAbove = Size;
+  for (int I = 0; I != Size; ++I) {
+    FPClassTest Class = Line.Classes[I] & Possible;
+    if (Class == fcNone)
+      continue;
+    if ((Want & Class) == Class) {
+      if (OutAbove != Size)
+        return false;
+      if (First < 0)
+        First = I;
+      Last = I;
+    } else if ((Want & Class) != fcNone) {
+      return false;
+    } else if (First < 0) {
+      OutBelow = I;
+    } else if (OutAbove == Size) {
+      OutAbove = I;
+    }
+  }
+  if (First < 0)
+    return false;
+
+  auto Usable = [&](int K) {
+    return CanSplitAtZero || Line.Bounds[K - 1].Const != FPClassBoundary::Zero;
+  };
+  Lower = Upper = 0;
+  for (int K = First; OutBelow >= 0 && K > OutBelow && !Lower; --K)
+    if (Usable(K))
+      Lower = K;
+  for (int K = Last + 1; OutAbove < Size && K <= OutAbove && !Upper; ++K)
+    if (Usable(K))
+      Upper = K;
+  return (OutBelow < 0 || Lower) && (OutAbove == Size || Upper);
+}
+
+// ptxas folds ordered lt, le, gt, ge with a finite constant, wrongly for NaN.
+static bool isFoldableForNan(const FPClassLine &Line, int K) {
+  if (!K)
+    return false;
+  const FPClassBoundary &B = Line.Bounds[K - 1];
+  return B.Const != FPClassBoundary::Inf && B.AboveCC != ISD::SETONE;
+}
+
+static bool isSignOp(unsigned Opcode) {
+  return Opcode == ISD::FABS || Opcode == ISD::FNEG || Opcode == ISD::FCOPYSIGN;
+}
+
+// True if V may be a fabs, fneg or copysign behind freezes or selects.
+static bool mayBeSignOp(SDValue V, unsigned Depth = 0) {
+  if (isSignOp(V.getOpcode()))
+    return true;
+  if (V.getOpcode() == ISD::FREEZE)
+    return Depth == 4 || mayBeSignOp(V.getOperand(0), Depth + 1);
+  return V.getOpcode() == ISD::SELECT &&
+         (Depth == 4 || mayBeSignOp(V.getOperand(1), Depth + 1) ||
+          mayBeSignOp(V.getOperand(2), Depth + 1));
+}
+
+// Lowering to compares would keep a fabs, fneg or copysign as a float op.
+static bool keepsSignOpAsFloat(SDValue Src) {
+  return mayBeSignOp(Src) || any_of(Src->users(), [](SDNode *U) {
+           return isSignOp(U->getOpcode());
+         });
+}
+
+namespace {
+// How to lower a class test. Without a line, it is a constant or a NaN test.
+struct FPClassPlan {
+  const FPClassLine *Line = nullptr;
+  int Lower = 0, Upper = 0;
+  bool Inverted = false;
+  bool WantNan = false;
+  FPClassTest Wanted = fcNone;
+};
+} // namespace
+
+static const FPClassLine FPClassLines[] = {{SignedClasses, SignedBounds, false},
+                                           {AbsClasses, AbsBounds, true}};
+
+// Plans a class test as at most two compares.
+static bool planIS_FPCLASS(SDValue Src, FPClassTest Test, SelectionDAG &DAG,
+                           FPClassPlan &Plan) {
+  if (keepsSignOpAsFloat(Src))
+    return false;
+  FPClassTest Possible =
+      DAG.computeKnownFPClass(Src, fcAllFlags).getKnownFPClasses();
+
+  // A compare cannot tell a signaling NaN from a quiet one.
+  FPClassTest PossibleNan = Possible & fcNan;
+  Plan.WantNan = (Test & PossibleNan) != fcNone;
+  if (Plan.WantNan && (Test & PossibleNan) != PossibleNan)
+    return false;
+
+  FPClassTest NotNan = Possible & ~fcNan;
+  Plan.Wanted = Test & NotNan;
+  if (Plan.Wanted == fcNone || Plan.Wanted == NotNan)
+    return true;
+
+  const fltSemantics &Sem = Src.getValueType().getFltSemantics();
+  DenormalMode::DenormalModeKind Input =
+      DAG.getMachineFunction().getDenormalMode(Sem).Input;
+  // The generic expansion assumes compares flush to +0, which PTX cannot do.
+  if (Input == DenormalMode::PositiveZero)
+    return false;
+  // A compare may flush subnormals to zero unless the denormal mode is IEEE.
+  bool CanSplitAtZero = Input == DenormalMode::IEEE;
+  // One integer range check is faster than two compares on some GPUs.
+  FPClassTest NotTest = ~Test & fcAllFlags;
+  bool IsRangeCheck = Test == fcNormal || Test == fcSubnormal ||
+                      NotTest == fcNormal || NotTest == fcSubnormal;
+  unsigned BestCompares = std::numeric_limits<unsigned>::max();
+  for (bool Inverted : {false, true})
+    for (const FPClassLine &Line : FPClassLines) {
+      int Lower, Upper;
+      if (!findFPClassRange(Line, Inverted ? ~Test : Test, Possible,
+                            CanSplitAtZero, Lower, Upper))
+        continue;
+      unsigned Compares = (Lower != 0) + (Upper != 0);
+      if (Compares >= BestCompares || (IsRangeCheck && Compares == 2))
+        continue;
+      // Generic code already tests for one infinity with a single eq or ne.
+      FPClassTest Infs = (Inverted ? ~Test : Test) & fcInf;
+      if (Compares == 1 && (Infs == fcPosInf || Infs == fcNegInf) &&
+          Line.Bounds[(Lower ? Lower : Upper) - 1].Const ==
+              FPClassBoundary::Inf)
+        continue;
+      bool FoldLower = isFoldableForNan(Line, Lower);
+      bool FoldUpper = isFoldableForNan(Line, Upper);
+      // An OR of unordered compares is the inverse of an AND of ordered ones.
+      bool OrderedAnd = Lower && Upper && Inverted == Plan.WantNan;
+      // An AND of ordered compares is right for NaN if ptxas cannot fold one.
+      if (PossibleNan != fcNone &&
+          (OrderedAnd ? FoldLower && FoldUpper : FoldLower || FoldUpper))
+        continue;
+      BestCompares = Compares;
+      Plan.Line = &Line;
+      Plan.Lower = Lower;
+      Plan.Upper = Upper;
+      Plan.Inverted = Inverted;
+    }
+  return Plan.Line;
+}
+
+// PTX has no floating-point exception state, so the flags of N do not matter.
+static SDValue lowerIS_FPCLASS(SDNode *N, SelectionDAG &DAG) {
+  SDLoc DL(N);
+  EVT VT = N->getValueType(0);
+  SDValue Src = N->getOperand(0);
+  EVT SrcVT = Src.getValueType();
+  const fltSemantics &Sem = SrcVT.getFltSemantics();
+  auto Test = static_cast<FPClassTest>(N->getConstantOperandVal(1));
+  FPClassPlan Plan;
+  if (!planIS_FPCLASS(Src, Test, DAG, Plan))
+    return SDValue();
+  if (!Plan.Line) {
+    if (Plan.WantNan == (Plan.Wanted != fcNone))
+      return DAG.getBoolConstant(Plan.WantNan, DL, VT, SrcVT);
+    return DAG.getSetCC(DL, VT, Src, Src,
+                        Plan.WantNan ? ISD::SETUO : ISD::SETO);
+  }
+
+  // An inverted test is true on the other side of each boundary.
+  auto Compare = [&](int K, bool Above) {
+    const FPClassBoundary &B = Plan.Line->Bounds[K - 1];
+    // Comparing with zero gives the same result for X and fabs(X).
+    SDValue X = Src;
+    // Not ISD::FABS, so that a fabs(Src) used elsewhere is not shared.
+    if (Plan.Line->UseAbs && B.Const != FPClassBoundary::Zero)
+      X = DAG.getNode(ISD::INTRINSIC_WO_CHAIN, DL, SrcVT,
+                      DAG.getConstant(Intrinsic::nvvm_fabs, DL, MVT::i32), Src);
+    APFloat C = APFloat::getZero(Sem);
+    if (B.Const == FPClassBoundary::Inf)
+      C = APFloat::getInf(Sem, B.Negative);
+    else if (B.Const == FPClassBoundary::MinNormal)
+      C = APFloat::getSmallestNormalized(Sem, B.Negative);
+    Above ^= Plan.Inverted;
+    // The inverse of an ordered compare is the opposite unordered one.
+    ISD::CondCode CC = Above ? B.AboveCC : B.BelowCC;
+    if (Plan.WantNan)
+      CC = ISD::getSetCCInverse(Above ? B.BelowCC : B.AboveCC, SrcVT);
+    return DAG.getSetCC(DL, VT, X, DAG.getConstantFP(C, DL, SrcVT), CC);
+  };
+  if (!Plan.Upper)
+    return Compare(Plan.Lower, /*Above=*/true);
+  if (!Plan.Lower)
+    return Compare(Plan.Upper, /*Above=*/false);
+  return DAG.getNode(Plan.Inverted ? ISD::OR : ISD::AND, DL, VT,
+                     Compare(Plan.Lower, /*Above=*/true),
+                     Compare(Plan.Upper, /*Above=*/false));
+}
+
+// A test that will not become compares is expanded when the DAG is built.
+bool NVPTXTargetLowering::shouldExpandIsFPClass(SDValue Op, FPClassTest Test,
+                                                SelectionDAG &DAG) const {
+  FPClassPlan Plan;
+  return !planIS_FPCLASS(Op, Test, DAG, Plan);
+}
+
+static SDValue combineIS_FPCLASS(SDNode *N,
+                                 TargetLowering::DAGCombinerInfo &DCI) {
+  SelectionDAG &DAG = DCI.DAG;
+  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
+  SDValue Src = N->getOperand(0);
+  auto Test = static_cast<FPClassTest>(N->getConstantOperandVal(1));
+  if (!DCI.isBeforeLegalizeOps() ||
+      !TLI.isOperationCustom(ISD::IS_FPCLASS, Src.getValueType()) ||
+      !keepsSignOpAsFloat(Src))
+    return SDValue();
+  // The users of Src may now fold to integer ops.
+  for (SDNode *U : Src->users())
+    DCI.AddToWorklist(U);
+  return TLI.expandIS_FPCLASS(N->getValueType(0), Src, Test, N->getFlags(),
+                              SDLoc(N), DAG);
+}
+
 SDValue
 NVPTXTargetLowering::LowerOperation(SDValue Op, SelectionDAG &DAG) const {
   switch (Op.getOpcode()) {
@@ -3859,6 +4116,8 @@ NVPTXTargetLowering::LowerOperation(SDValue Op, SelectionDAG &DAG) const {
     return LowerFROUND(Op, DAG);
   case ISD::FCOPYSIGN:
     return LowerFCOPYSIGN(Op, DAG);
+  case ISD::IS_FPCLASS:
+    return lowerIS_FPCLASS(Op.getNode(), DAG);
   case ISD::SINT_TO_FP:
   case ISD::UINT_TO_FP:
     return LowerINT_TO_FP(Op, DAG);
@@ -7788,6 +8047,8 @@ SDValue NVPTXTargetLowering::PerformDAGCombine(SDNode *N,
     return combinePRMT(N, DCI, OptLevel);
   case NVPTXISD::ProxyReg:
     return combineProxyReg(N, DCI);
+  case ISD::IS_FPCLASS:
+    return combineIS_FPCLASS(N, DCI);
   case ISD::SETCC:
     return PerformSETCCCombine(N, DCI, STI);
   case ISD::SHL:

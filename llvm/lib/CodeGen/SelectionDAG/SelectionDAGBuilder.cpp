@@ -7575,7 +7575,8 @@ void SelectionDAGBuilder::visitIntrinsicCall(const CallInst &I,
     // expansion can use illegal types. Making expansion early allows
     // legalizing these types prior to selection.
     if (!TLI.isOperationLegal(ISD::IS_FPCLASS, ArgVT) &&
-        !TLI.isOperationCustom(ISD::IS_FPCLASS, ArgVT)) {
+        (!TLI.isOperationCustom(ISD::IS_FPCLASS, ArgVT) ||
+         TLI.shouldExpandIsFPClass(Op, Test, DAG))) {
       SDValue Result = TLI.expandIS_FPCLASS(DestVT, Op, Test, Flags, sdl, DAG);
       setValue(&I, Result);
       return;
