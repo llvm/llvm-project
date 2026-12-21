@@ -535,37 +535,69 @@ private:
                      CXXForRangeStmt, CXXCatchStmt>(S);
   }
 
+  // Returns true if the identifier is shadowed in any of the enclosing
+  // DeclContexts up to (but not including) InsertionPoint.EffectiveContext.
   bool isShadowedInEnclosingContexts(const DeclContext *StartDC) const {
     if (!StartDC || !InsertionPoint.EffectiveContext ||
         !InsertionPoint.EffectiveContext->Encloses(StartDC))
       return false;
+    // We cache the shadowing result for each DeclContext we visit, so that we
+    // don't have to traverse the same DeclContext multiple times. This is
+    // important for performance, since we might have many references to the
+    // same symbol in the same DeclContext.
+    llvm::SmallVector<const DeclContext *, 8> Visited;
+    bool Shadowed = false;
     for (const DeclContext *DC = StartDC;
          DC && !DC->Equals(InsertionPoint.EffectiveContext);
          DC = DC->getParent()) {
+      // Skip function/method contexts, since they don't introduce new
+      // declarations that could shadow the target identifier.
       if (DC->isFunctionOrMethod())
         continue;
-      if (const auto *NS = llvm::dyn_cast<NamespaceDecl>(DC)) {
-        if (NS->getCanonicalDecl() == CanonicalTargetNS)
-          continue;
+      // Skip the target namespace itself, since we don't want to consider
+      // declarations in the target namespace as shadowing the target
+      // identifier.
+      if (const auto *NS = llvm::dyn_cast<NamespaceDecl>(DC);
+          NS && NS->getCanonicalDecl() == CanonicalTargetNS)
+        continue;
+      // Check if we've already computed the shadowing result for this
+      // DeclContext.
+      const DeclContext *Key = DC->getPrimaryContext();
+      if (auto It = ShadowCache.find(Key); It != ShadowCache.end()) {
+        Shadowed = It->second;
+        break;
       }
+      Visited.push_back(Key);
+
       for (const NamedDecl *Found : DC->lookup(TargetIdent)) {
-        if (!isFromTargetNamespace(Found, CanonicalTargetNS))
-          return true;
-      }
-      if (const auto *RD = llvm::dyn_cast<CXXRecordDecl>(DC)) {
-        if (RD->hasDefinition()) {
-          CXXBasePaths Paths(/*FindAmbiguities=*/false, /*RecordPaths=*/false,
-                             /*DetectVirtual=*/false);
-          if (RD->lookupInBases(
-                  [&](const CXXBaseSpecifier *, CXXBasePath &Path) {
-                    return !Path.back().Class->lookup(TargetIdent).empty();
-                  },
-                  Paths))
-            return true;
+        if (!isFromTargetNamespace(Found, CanonicalTargetNS)) {
+          Shadowed = true;
+          break;
         }
       }
+      // If the DeclContext is a CXXRecordDecl, we need to check if any of its
+      // base classes have a member with the same name. If so, we consider it
+      // shadowed.
+      if (!Shadowed) {
+        if (const auto *RD = llvm::dyn_cast<CXXRecordDecl>(DC);
+            RD && RD->hasDefinition()) {
+          CXXBasePaths Paths(/*FindAmbiguities=*/false, /*RecordPaths=*/false,
+                             /*DetectVirtual=*/false);
+          Shadowed = RD->lookupInBases(
+              [&](const CXXBaseSpecifier *, CXXBasePath &Path) {
+                return !Path.back().Class->lookup(TargetIdent).empty();
+              },
+              Paths);
+        }
+      }
+      if (Shadowed)
+        break;
     }
-    return false;
+    // Cache the shadowing result for all DeclContexts we visited, so that we
+    // don't have to traverse the same DeclContext multiple times.
+    for (const DeclContext *Key : Visited)
+      ShadowCache[Key] = Shadowed;
+    return Shadowed;
   }
 
   bool isShadowed(SourceLocation SpelledBeginLoc,
@@ -580,7 +612,8 @@ private:
     if (isShadowedInEnclosingContexts(LookupDC))
       return true;
     // Equality check is needed because the lexical context might be a parent
-    // of the lookup context, in which case we don't need to check for shadowing.
+    // of the lookup context, in which case we don't need to check for
+    // shadowing.
     if (LookupDC->Equals(CurrentLexicalDC))
       return false;
     return isShadowedInEnclosingContexts(CurrentLexicalDC);
@@ -659,6 +692,7 @@ private:
   llvm::DenseSet<SourceLocation> SkippedTypeLocStarts;
   llvm::DenseSet<unsigned> SeenOffsets;
   llvm::Error Err = llvm::Error::success();
+  mutable llvm::DenseMap<const DeclContext *, bool> ShadowCache;
 };
 
 bool AddUsing::prepare(const Selection &Inputs) {
