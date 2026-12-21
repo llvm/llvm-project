@@ -143,9 +143,7 @@ define <vscale x 2 x i1> @fcmp_one_nxv2f32(<vscale x 2 x float> %a, <vscale x 2 
 ; CHECK-NEXT:    vmor.mm v0, v8, v10
 ; CHECK-NEXT:    ret
   %c = fcmp one <vscale x 2 x float> %a, %b
-
   ret <vscale x 2 x i1> %c
-
 }
 
 define <vscale x 2 x i1> @fcmp_ord_nxv2f32(<vscale x 2 x float> %a, <vscale x 2 x float> %b) {
@@ -156,9 +154,7 @@ define <vscale x 2 x i1> @fcmp_ord_nxv2f32(<vscale x 2 x float> %a, <vscale x 2 
 ; CHECK-NEXT:    vmfeq.vv v0, v8, v8, v0.t
 ; CHECK-NEXT:    ret
   %c = fcmp ord <vscale x 2 x float> %a, %b
-
   ret <vscale x 2 x i1> %c
-
 }
 
 define <vscale x 2 x i1> @fcmp_ueq_nxv2f32(<vscale x 2 x float> %a, <vscale x 2 x float> %b) {
@@ -170,9 +166,7 @@ define <vscale x 2 x i1> @fcmp_ueq_nxv2f32(<vscale x 2 x float> %a, <vscale x 2 
 ; CHECK-NEXT:    vmnor.mm v0, v8, v10
 ; CHECK-NEXT:    ret
   %c = fcmp ueq <vscale x 2 x float> %a, %b
-
   ret <vscale x 2 x i1> %c
-
 }
 
 define <vscale x 2 x i1> @fcmp_ugt_nxv2f32(<vscale x 2 x float> %a, <vscale x 2 x float> %b) {
@@ -184,9 +178,7 @@ define <vscale x 2 x i1> @fcmp_ugt_nxv2f32(<vscale x 2 x float> %a, <vscale x 2 
 ; CHECK-NEXT:    vmxor.mm v0, v8, v10
 ; CHECK-NEXT:    ret
   %c = fcmp ugt <vscale x 2 x float> %a, %b
-
   ret <vscale x 2 x i1> %c
-
 }
 
 define <vscale x 2 x i1> @fcmp_uge_nxv2f32(<vscale x 2 x float> %a, <vscale x 2 x float> %b) {
@@ -198,9 +190,7 @@ define <vscale x 2 x i1> @fcmp_uge_nxv2f32(<vscale x 2 x float> %a, <vscale x 2 
 ; CHECK-NEXT:    vmxor.mm v0, v8, v10
 ; CHECK-NEXT:    ret
   %c = fcmp uge <vscale x 2 x float> %a, %b
-
   ret <vscale x 2 x i1> %c
-
 }
 
 define <vscale x 2 x i1> @fcmp_ult_nxv2f32(<vscale x 2 x float> %a, <vscale x 2 x float> %b) {
@@ -212,9 +202,7 @@ define <vscale x 2 x i1> @fcmp_ult_nxv2f32(<vscale x 2 x float> %a, <vscale x 2 
 ; CHECK-NEXT:    vmxor.mm v0, v8, v10
 ; CHECK-NEXT:    ret
   %c = fcmp ult <vscale x 2 x float> %a, %b
-
   ret <vscale x 2 x i1> %c
-
 }
 
 define <vscale x 2 x i1> @fcmp_ule_nxv2f32(<vscale x 2 x float> %a, <vscale x 2 x float> %b) {
@@ -226,9 +214,7 @@ define <vscale x 2 x i1> @fcmp_ule_nxv2f32(<vscale x 2 x float> %a, <vscale x 2 
 ; CHECK-NEXT:    vmxor.mm v0, v8, v10
 ; CHECK-NEXT:    ret
   %c = fcmp ule <vscale x 2 x float> %a, %b
-
   ret <vscale x 2 x i1> %c
-
 }
 
 define <vscale x 2 x i1> @fcmp_uno_nxv2f32(<vscale x 2 x float> %a, <vscale x 2 x float> %b) {
@@ -240,7 +226,5 @@ define <vscale x 2 x i1> @fcmp_uno_nxv2f32(<vscale x 2 x float> %a, <vscale x 2 
 ; CHECK-NEXT:    vmor.mm v0, v8, v9
 ; CHECK-NEXT:    ret
   %c = fcmp uno <vscale x 2 x float> %a, %b
-
   ret <vscale x 2 x i1> %c
-
 }

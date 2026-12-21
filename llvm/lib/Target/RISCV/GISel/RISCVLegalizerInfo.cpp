@@ -1920,9 +1920,7 @@ bool RISCVLegalizerInfo::legalizeFCmp(MachineInstr &MI,
   Register LHS = Cmp.getLHSReg();
   Register RHS = Cmp.getRHSReg();
   LLT MaskTy = MIB.getMRI()->getType(Dst);
-  auto FCmp = [&](CmpInst::Predicate P, Register A, Register B) {
-    return MIB.buildFCmp(P, MaskTy, A, B, MI.getFlags());
-  };
+  uint32_t Flags = MI.getFlags();
 
   switch (Pred) {
   case CmpInst::FCMP_OEQ:
@@ -1934,27 +1932,26 @@ bool RISCVLegalizerInfo::legalizeFCmp(MachineInstr &MI,
   case CmpInst::FCMP_OGT:
   case CmpInst::FCMP_OGE:
     // Swap the operands to use vmflt and vmfle.
-    MIB.buildFCmp(CmpInst::getSwappedPredicate(Pred), Dst, RHS, LHS,
-                  MI.getFlags());
+    MIB.buildFCmp(CmpInst::getSwappedPredicate(Pred), Dst, RHS, LHS, Flags);
     break;
   case CmpInst::FCMP_ONE: {
     // (a < b) | (b < a)
-    auto Lt = FCmp(CmpInst::FCMP_OLT, LHS, RHS);
-    auto Gt = FCmp(CmpInst::FCMP_OLT, RHS, LHS);
+    auto Lt = MIB.buildFCmp(CmpInst::FCMP_OLT, MaskTy, LHS, RHS, Flags);
+    auto Gt = MIB.buildFCmp(CmpInst::FCMP_OLT, MaskTy, RHS, LHS, Flags);
     MIB.buildOr(Dst, Gt, Lt);
     break;
   }
   case CmpInst::FCMP_ORD: {
     // (a == a) & (b == b)
-    auto R = FCmp(CmpInst::FCMP_OEQ, RHS, RHS);
-    auto L = FCmp(CmpInst::FCMP_OEQ, LHS, LHS);
+    auto R = MIB.buildFCmp(CmpInst::FCMP_OEQ, MaskTy, RHS, RHS, Flags);
+    auto L = MIB.buildFCmp(CmpInst::FCMP_OEQ, MaskTy, LHS, LHS, Flags);
     MIB.buildAnd(Dst, L, R);
     break;
   }
   case CmpInst::FCMP_UNO: {
     // (a != a) | (b != b)
-    auto R = FCmp(CmpInst::FCMP_UNE, RHS, RHS);
-    auto L = FCmp(CmpInst::FCMP_UNE, LHS, LHS);
+    auto R = MIB.buildFCmp(CmpInst::FCMP_UNE, MaskTy, RHS, RHS, Flags);
+    auto L = MIB.buildFCmp(CmpInst::FCMP_UNE, MaskTy, LHS, LHS, Flags);
     MIB.buildOr(Dst, L, R);
     break;
   }
@@ -1962,10 +1959,13 @@ bool RISCVLegalizerInfo::legalizeFCmp(MachineInstr &MI,
   case CmpInst::FCMP_UGT:
   case CmpInst::FCMP_UGE:
   case CmpInst::FCMP_ULT:
-  case CmpInst::FCMP_ULE:
+  case CmpInst::FCMP_ULE: {
     // Invert the inverse ordered compare, which is legalized again.
-    MIB.buildNot(Dst, FCmp(CmpInst::getInversePredicate(Pred), LHS, RHS));
+    auto Inv = MIB.buildFCmp(CmpInst::getInversePredicate(Pred), MaskTy, LHS,
+                             RHS, Flags);
+    MIB.buildNot(Dst, Inv);
     break;
+  }
   default:
     return false;
   }
