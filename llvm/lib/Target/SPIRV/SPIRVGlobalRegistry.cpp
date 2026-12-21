@@ -874,16 +874,14 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOpTypeVectorImpl(
           "extension",
           DebugLoc(), DS_Error));
     }
+    // OpTypeVectorIdEXT requires a scalar Component Type.
+    IsLongVectorEXT = false;
   } else {
     [[maybe_unused]] auto EleOpc = ElemType->getOpcode();
     assert((EleOpc == SPIRV::OpTypeInt || EleOpc == SPIRV::OpTypeFloat ||
             EleOpc == SPIRV::OpTypeBool) &&
            "Invalid vector element type");
   }
-
-  // OpTypeVectorIdEXT requires a scalar Component Type.
-  if (ElemType.isPointer())
-    IsLongVectorEXT = false;
 
   return createConstOrTypeAtFunctionEntry(
       MIRBuilder, [&](MachineIRBuilder &MIRBuilder) {
