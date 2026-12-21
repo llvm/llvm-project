@@ -61,5 +61,32 @@ exit:
   ret void
 }
 
+; va_arg accesses memory and is neither a load, a store nor a call.
+define void @outer_loop_va_arg(ptr %ap, i64 %n) {
+; CHECK-LABEL: LV: Checking a loop in 'outer_loop_va_arg'
+; CHECK: LV: Not vectorizing: Unsupported memory instruction
+entry:
+  br label %outer.header
+
+outer.header:
+  %outer.iv = phi i64 [ 0, %entry ], [ %outer.iv.next, %outer.latch ]
+  %v = va_arg ptr %ap, i32
+  br label %inner
+
+inner:
+  %inner.iv = phi i64 [ 0, %outer.header ], [ %inner.iv.next, %inner ]
+  %inner.iv.next = add nuw nsw i64 %inner.iv, 1
+  %inner.ec = icmp eq i64 %inner.iv.next, 8
+  br i1 %inner.ec, label %outer.latch, label %inner
+
+outer.latch:
+  %outer.iv.next = add nuw nsw i64 %outer.iv, 1
+  %outer.ec = icmp eq i64 %outer.iv.next, %n
+  br i1 %outer.ec, label %exit, label %outer.header, !llvm.loop !0
+
+exit:
+  ret void
+}
+
 !0 = distinct !{!0, !1}
 !1 = !{!"llvm.loop.vectorize.enable"}
