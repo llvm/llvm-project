@@ -58,14 +58,17 @@ def XeGPU_BlockTensorDescAttr: XeGPU_TensorDescAttr<"BlockTensorDesc", "block_td
         8x32. Its default value is 1.
     3. `boundary_check`: It is used to indicates the hardware whether to do
         out-of-boundary check. The default value is true.
-    4. `prepacked_vnni`: The buffer stores prepacked BF16 panels rather than
-        row-major data. Shapes and offsets are still logical [K, N]. In each
-        32x32 panel, pairs of adjacent K elements form dwords, and the two
-        16-column halves of the panel are stacked vertically in memory. A
-        lane-level load returns consecutive K pairs of the first half,
-        followed by the second half if it loads the whole panel. The
-        default value is false. Sources must have complete panels (both
-        surface dimensions are multiples of 32) and a unit inner stride.
+    4. `prepacked_vnni`: The buffer stores prepacked BF16 or FP8 panels rather
+        than row-major data. FP8 panels support f8E5M2 and f8E4M3FN. Shapes
+        and offsets are still logical [K, N]. Each panel is 32 logical rows
+        high and holds 16 columns per N band. The number of bands equals
+        the number of K elements per dword (2 for BF16, 4 for FP8). In each
+        band, adjacent K elements at each N form a dword. The bands are
+        stacked vertically in memory in increasing N order, and a
+        lane-level load returns consecutive dwords of each requested band.
+        The default value is false. Sources must have complete panels (both
+        surface dimensions are multiples of the corresponding panel extent)
+        and a unit inner stride.
         Dynamic dimensions, strides and load offsets must satisfy the same
         constraints as their static counterparts.
   }];

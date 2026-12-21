@@ -17,6 +17,7 @@
 
 #include "llvm/Support/Debug.h"
 
+#include <array>
 #include <utility>
 
 #define DEBUG_TYPE "xegpu"
@@ -291,13 +292,14 @@ LogicalResult CreateNdDescOp::verify() {
   if (getType().hasPrepackedVnni()) {
     if (rank != 2)
       return emitOpError("prepacked_vnni requires a rank-2 source");
-    auto isPartialPanel = [](int64_t dim) { return dim % 32 != 0; };
+    int64_t panelHeight = TensorDescType::prepackedVnniPanelHeight;
+    int64_t panelWidth = getType().getPrepackedVnniPanelWidth();
+    SmallVector<std::optional<int64_t>, 2> sizes;
     if (srcMemrefTy) {
-      if (llvm::any_of(srcMemrefTy.getShape(), [&](int64_t dim) {
-            return !ShapedType::isDynamic(dim) && isPartialPanel(dim);
-          }))
-        return emitOpError("prepacked_vnni surface dimensions must be "
-                           "multiples of 32");
+      for (int64_t dim : srcMemrefTy.getShape())
+        sizes.push_back(ShapedType::isDynamic(dim)
+                            ? std::nullopt
+                            : std::optional<int64_t>(dim));
       SmallVector<int64_t> strides;
       int64_t offset;
       if (failed(srcMemrefTy.getStridesAndOffset(strides, offset)) ||
@@ -305,13 +307,17 @@ LogicalResult CreateNdDescOp::verify() {
         return emitOpError("prepacked_vnni requires a unit inner stride");
     } else {
       for (OpFoldResult size : getMixedSizes())
-        if (auto dim = getConstantIntValue(size); dim && isPartialPanel(*dim))
-          return emitOpError("prepacked_vnni surface dimensions must be "
-                             "multiples of 32");
+        sizes.push_back(getConstantIntValue(size));
       if (auto stride = getConstantIntValue(getMixedStrides().back());
           stride && *stride != 1)
         return emitOpError("prepacked_vnni requires a unit inner stride");
     }
+    std::array<int64_t, 2> panel = {panelHeight, panelWidth};
+    for (auto [size, extent] : llvm::zip_equal(sizes, panel))
+      if (size && *size % extent)
+        return emitOpError()
+               << "prepacked_vnni surface dimensions must be multiples of "
+               << panelHeight << " and " << panelWidth;
   }
 
   return success();
@@ -389,12 +395,19 @@ void LoadNdOp::build(OpBuilder &builder, OperationState &state, Type retType,
 }
 
 LogicalResult LoadNdOp::verifyPrepackedVnniTile(ArrayRef<int64_t> tile) {
+  auto desc = getTensorDescType();
+  int64_t panelHeight = TensorDescType::prepackedVnniPanelHeight;
+  int64_t bandWidth = TensorDescType::prepackedVnniBandWidth;
+  int64_t pack = desc.getPrepackedVnniFactor();
+  int64_t panelWidth = desc.getPrepackedVnniPanelWidth();
 
-  // A full panel is contiguous across both stacked N16 halves. Shorter
-  // K slices are contiguous only within one half, and each dword holds K2.
-  bool isRectangle = tile.size() == 2 &&
-                     ((tile[0] == 32 && tile[1] == 32) ||
-                      (tile[1] == 16 && tile[0] >= 2 && 32 % tile[0] == 0));
+  // Full-height tiles can span consecutive N bands. Shorter K slices must
+  // stay within a single band and contain whole dwords.
+  bool isRectangle = tile.size() == 2 && tile[1] > 0 &&
+                     tile[1] % bandWidth == 0 && panelWidth % tile[1] == 0 &&
+                     (tile[0] == panelHeight ||
+                      (tile[1] == bandWidth && tile[0] >= pack &&
+                       tile[0] % pack == 0 && panelHeight % tile[0] == 0));
   if (!isRectangle)
     return emitOpError() << "inst_data " << makeString(tile)
                          << " must map to one physical rectangle in a "
@@ -406,12 +419,12 @@ LogicalResult LoadNdOp::verifyPrepackedVnniTile(ArrayRef<int64_t> tile) {
   auto k = getConstantIntValue(offsets[0]);
   auto n = getConstantIntValue(offsets[1]);
   if (k) {
-    int64_t rowInPanel = (*k % 32 + 32) % 32;
-    int64_t loadHeight = getTensorDescType().getDimSize(0);
+    int64_t rowInPanel = (*k % panelHeight + panelHeight) % panelHeight;
+    int64_t loadHeight = desc.getDimSize(0);
     // If tile boundaries and panel boundaries do not coincide, the whole
     // load must stop before the first panel boundary.
-    if (rowInPanel % 2 != 0 ||
-        (rowInPanel % tile[0] != 0 && loadHeight > 32 - rowInPanel))
+    if (rowInPanel % pack != 0 ||
+        (rowInPanel % tile[0] != 0 && loadHeight > panelHeight - rowInPanel))
       return emitOpError("prepacked_vnni K offset misaligns a dword or "
                          "crosses a panel boundary within an instruction");
   }

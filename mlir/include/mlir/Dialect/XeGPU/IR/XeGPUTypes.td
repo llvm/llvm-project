@@ -163,6 +163,18 @@ def XeGPU_TensorDesc: XeGPUTypeDef<"TensorDesc", "tensor_desc",
     /// Change blocking while preserving the descriptor's storage encoding.
     TensorDescType withShapeAndArrayLength(ArrayRef<int64_t> shape, int64_t length) const;
 
+    /// Prepacked panels stack SIMD16 bands of K groups in dword form.
+    static constexpr int64_t prepackedVnniPanelHeight = 32;
+    static constexpr int64_t prepackedVnniBandWidth = 16;
+
+    int64_t getPrepackedVnniFactor() const {
+      return 32 / getElementTypeBitWidth();
+    }
+
+    int64_t getPrepackedVnniPanelWidth() const {
+      return prepackedVnniBandWidth * getPrepackedVnniFactor();
+    }
+
     bool hasPrepackedVnni() const {
       auto block = getBlockAttr();
       return block && block.getPrepackedVnni().getValue();

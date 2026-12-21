@@ -1662,13 +1662,17 @@ TensorDescType::verify(llvm::function_ref<InFlightDiagnostic()> emitError,
         memorySpaceAttr.getValue() == MemorySpace::SLM)
       return emitError() << "SLM is only supported for 1D block tensor";
     if (blockAttr.getPrepackedVnni().getValue()) {
-      if (rank != 2 || !elementType.isBF16())
-        return emitError() << "prepacked_vnni requires a rank-2 bf16 descriptor";
+      if (rank != 2 || !(elementType.isBF16() || elementType.isF8E5M2() ||
+                         elementType.isF8E4M3FN()))
+        return emitError()
+               << "prepacked_vnni requires a rank-2 bf16 or fp8 descriptor";
+      int64_t bands = 32 / elementType.getIntOrFloatBitWidth();
       int64_t arrayLength = blockAttr.getArrayLength().getInt();
-      if (arrayLength != 1 && !(arrayLength == 2 && shape[0] == 32 &&
-                                shape[1] == 16))
+      if (arrayLength != 1 && !(arrayLength > 1 && bands % arrayLength == 0 &&
+                                shape[0] == prepackedVnniPanelHeight &&
+                                shape[1] == prepackedVnniBandWidth))
         return emitError() << "prepacked_vnni requires array_length = 1 or "
-                              "two 32x16 blocks of one panel";
+                              "whole 32x16 bands within one panel";
     }
   }
 

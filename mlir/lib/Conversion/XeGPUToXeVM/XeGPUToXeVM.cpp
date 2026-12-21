@@ -804,32 +804,47 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
           if (prepacked) {
             tileW *= vblocks;
             vblocks = 1;
+            constexpr int32_t panelH =
+                xegpu::TensorDescType::prepackedVnniPanelHeight;
+            constexpr int32_t bandW =
+                xegpu::TensorDescType::prepackedVnniBandWidth;
+            int32_t panelW = tdescTy.getPrepackedVnniPanelWidth();
+            int32_t pack = tdescTy.getPrepackedVnniFactor();
+            int32_t packLog2 = llvm::countr_zero(static_cast<uint32_t>(pack));
             auto constant = [&](int32_t value) {
               return arith::ConstantIntOp::create(rewriter, loc,
                                                   rewriter.getI32Type(), value);
             };
-            // The surface retains its logical height, byte width and byte
-            // pitch. Only the message and its coordinates are in dwords.
-            //   x = (n & ~31) / 2
-            //   y = (k & ~31) + (k & 31) / 2 + (n & 16)
+            // The surface keeps its height, byte width and byte pitch. At
+            // an aligned N-band origin the message coordinates are:
+            //   x = floor(n / panelW) * bandW
+            //   y = floor(k / panelH) * panelH + (k % panelH) / pack
+            //       + ((n % panelW) / bandW) * (panelH / pack)
             Value n = offsetW;
-            if (tileW == 16)
-              offsetW = arith::AndIOp::create(rewriter, loc, n, constant(~31));
-            offsetW = arith::ShRSIOp::create(rewriter, loc, offsetW, constant(1));
-            if (tileH != 32) {
+            if (tileW < panelW)
+              offsetW = arith::AndIOp::create(rewriter, loc, n,
+                                              constant(~(panelW - 1)));
+            offsetW = arith::ShRSIOp::create(rewriter, loc, offsetW,
+                                             constant(packLog2));
+            if (tileH != panelH) {
               Value panel = arith::AndIOp::create(rewriter, loc, offsetH,
-                                                 constant(~31));
+                                                  constant(~(panelH - 1)));
               Value row = arith::AndIOp::create(rewriter, loc, offsetH,
-                                               constant(31));
-              row = arith::ShRSIOp::create(rewriter, loc, row, constant(1));
+                                                constant(panelH - 1));
+              row = arith::ShRSIOp::create(rewriter, loc, row,
+                                           constant(packLog2));
               offsetH = arith::AddIOp::create(rewriter, loc, panel, row);
             }
-            if (tileW == 16) {
-              Value half = arith::AndIOp::create(rewriter, loc, n, constant(16));
-              offsetH = arith::AddIOp::create(rewriter, loc, offsetH, half);
+            if (tileW < panelW) {
+              Value bandRow = arith::AndIOp::create(rewriter, loc, n,
+                                                    constant(panelW - bandW));
+              if (packLog2 > 1)
+                bandRow = arith::ShRSIOp::create(rewriter, loc, bandRow,
+                                                 constant(packLog2 - 1));
+              offsetH = arith::AddIOp::create(rewriter, loc, offsetH, bandRow);
             }
-            tileH = tileH / 2 * (tileW / 16);
-            tileW = 16;
+            tileH = tileH / pack * (tileW / bandW);
+            tileW = bandW;
             elemBitSize = 32;
           }
           // Handle special case of 32x16 and 8bit element load

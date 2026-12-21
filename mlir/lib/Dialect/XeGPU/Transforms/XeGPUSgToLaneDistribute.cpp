@@ -164,16 +164,20 @@ struct SgToLaneLoadNd : public OpConversionPattern<xegpu::LoadNdOp> {
               "requirement");
     auto descTy = op.getTensorDescType();
     bool prepacked = descTy.hasPrepackedVnni();
-    if (prepacked && descTy.getDimSize(1) != 16)
+    if (prepacked &&
+        descTy.getDimSize(1) != xegpu::TensorDescType::prepackedVnniBandWidth)
       return rewriter.notifyMatchFailure(
           op, "Expected a prepacked load to use 16-column blocks after "
               "array length optimization.");
     if (prepacked &&
-        (layout.getEffectiveLaneLayoutAsInt() != ArrayRef<int64_t>({1, 16}) ||
-         layout.getEffectiveLaneDataAsInt() != ArrayRef<int64_t>({2, 1}) ||
+        (layout.getEffectiveLaneLayoutAsInt() !=
+             ArrayRef<int64_t>(
+                 {1, xegpu::TensorDescType::prepackedVnniBandWidth}) ||
+         layout.getEffectiveLaneDataAsInt() !=
+             ArrayRef<int64_t>({descTy.getPrepackedVnniFactor(), 1}) ||
          layout.getEffectiveOrderAsInt() != ArrayRef<int64_t>({1, 0})))
       return rewriter.notifyMatchFailure(
-          op, "Expected the BF16 VNNI lane layout for a prepacked load.");
+          op, "Expected the VNNI lane layout for a prepacked load.");
     auto supportedLaneResultTyOrFailure =
         xegpu::getDistributedVectorType(op.getTensorDescType());
     auto expectedLaneResultTyOrFailure =

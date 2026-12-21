@@ -105,7 +105,7 @@ func.func @store(%desc: !desc, %value: vector<32x32xbf16>) {
 
 // -----
 
-// expected-error @+1 {{prepacked_vnni requires a rank-2 bf16 descriptor}}
+// expected-error @+1 {{prepacked_vnni requires a rank-2 bf16 or fp8 descriptor}}
 func.func private @invalid_element_type(!xegpu.tensor_desc<32x32xf16, #xegpu.block_tdesc_attr<prepacked_vnni = true>>)
 
 // -----
@@ -126,5 +126,36 @@ func.func @partial_surface(%src: memref<32x48xbf16>) {
 func.func @nonunit_stride(%src: memref<32x64xbf16, strided<[128, 2]>>) {
   // expected-error @+1 {{prepacked_vnni requires a unit inner stride}}
   %0 = xegpu.create_nd_tdesc %src : memref<32x64xbf16, strided<[128, 2]>> -> !xegpu.tensor_desc<32x32xbf16, #xegpu.block_tdesc_attr<prepacked_vnni = true>>
+  return
+}
+
+// -----
+
+func.func @partial_fp8_surface(%src: memref<32x96xf8E5M2>) {
+  // expected-error @+1 {{prepacked_vnni surface dimensions must be multiples of 32 and 64}}
+  %0 = xegpu.create_nd_tdesc %src : memref<32x96xf8E5M2> -> !xegpu.tensor_desc<32x64xf8E5M2, #xegpu.block_tdesc_attr<prepacked_vnni = true>>
+  return
+}
+
+// -----
+
+!desc = !xegpu.tensor_desc<16x16xf8E5M2, #xegpu.block_tdesc_attr<prepacked_vnni = true>>
+func.func @unaligned_fp8_k(%desc: !desc) {
+  // expected-error @+1 {{prepacked_vnni K offset misaligns a dword or crosses a panel boundary}}
+  %0 = xegpu.load_nd %desc[2, 0] <{layout = #xegpu.layout<inst_data = [16, 16]>}> : !desc -> vector<16x16xf8E5M2>
+  return
+}
+
+// -----
+
+// expected-error @+1 {{prepacked_vnni requires array_length = 1}}
+func.func private @three_fp8_bands(!xegpu.tensor_desc<32x16xf8E4M3FN, #xegpu.block_tdesc_attr<array_length = 3, prepacked_vnni = true>>)
+
+// -----
+
+!desc = !xegpu.tensor_desc<32x32xf8E4M3FN, #xegpu.block_tdesc_attr<prepacked_vnni = true>>
+func.func @unaligned_fp8_band_pair(%desc: !desc) {
+  // expected-error @+1 {{prepacked_vnni N offset must align to the instruction width}}
+  %0 = xegpu.load_nd %desc[0, 16] <{layout = #xegpu.layout<inst_data = [32, 32]>}> : !desc -> vector<32x32xf8E4M3FN>
   return
 }
