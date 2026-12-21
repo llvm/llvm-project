@@ -24,3 +24,11 @@ COPYPROF_FLAG(int, obj_size_threshold, 16,
 COPYPROF_FLAG(
     bool, must_allocate, true,
     "Only report copies of objects that allocated memory when copied.")
+// Kept separate from sanitizer_common's `log_path`: `FileBackend` streams a
+// binary profile and seeks back to patch the header, so it requires a dedicated
+// seekable file that cannot be interleaved with `Report()`/`Printf()` output.
+COPYPROF_FLAG(
+    const char*, report_output_file, nullptr,
+    "If set, write raw binary CopyProf profiles to this path prefix instead of "
+    "symbolizing to stderr. A unique '.<pid>.<timestamp>.copyprof' suffix is "
+    "appended to avoid collisions across processes.")
