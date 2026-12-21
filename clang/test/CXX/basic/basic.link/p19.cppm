@@ -4,6 +4,8 @@
 //
 // RUN: %clang_cc1 -std=c++20 -emit-reduced-module-interface -verify %t/A.cppm -o %t/A.pcm
 // RUN: %clang_cc1 -std=c++20 %t/A.cpp -fmodule-file=A=%t/A.pcm -fsyntax-only -verify
+// RUN: %clang_cc1 -std=c++20 %t/A.cpp -fmodule-file=A=%t/A.pcm -fsyntax-only -verify \
+// RUN:   -Wno-reference-tu-local-entity-in-other-tu -DIGNORED
 
 //--- A.cppm
 export module A;
@@ -57,7 +59,11 @@ inline void h(auto x) { adl(x); }   // OK, but certain specializations are expos
 module A;
 void other() {
   g<0>();                           // OK, specialization is explicitly instantiated
+#ifndef IGNORED
   g<1>();                           // expected-warning {{instantiation of 'g<1>' triggers reference to TU-local entity 'its' from other TU 'A'}}
+#else
+  g<1>();                           // no warning when -Wreference-tu-local-entity-in-other-tu is ignored
+#endif
   // Developers Note: To check use of TU-local entity when overload resolution made.
   h(N::A{});                        // error: overload set contains TU-local N::adl(int)
   h(0);                             // OK, calls adl(double)

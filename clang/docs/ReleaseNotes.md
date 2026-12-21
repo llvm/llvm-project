@@ -483,6 +483,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   expression into account where possible. This can improve devirtualization
   when `-fwhole-program-vtables` or `-fdevirtualize-speculatively` is used.
 
+- Clang no longer looks for references to TU-local entities of other
+  translation units in function template instantiations where
+  `-Wreference-tu-local-entity-in-other-tu` is ignored, such as those whose
+  point of instantiation is in a system header. This makes translation units
+  that import named modules slightly faster to compile.
+
 ### New Compiler Flags
 
 - Added `--[no-]offload-embed-virtual-arch` for device offloading, which

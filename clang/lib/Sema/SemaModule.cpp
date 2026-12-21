@@ -1625,6 +1625,14 @@ void Sema::checkReferenceToTULocalFromOtherTU(
   if (!FD || !HadImportedNamedModules)
     return;
 
+  // The check can only produce this warning, at the point of instantiation.
+  // Don't traverse the instantiated body if the warning is ignored there, for
+  // example because it was disabled or the point of instantiation is in a
+  // system header.
+  if (Diags.isIgnored(diag::warn_reference_tu_local_entity_in_other_tu,
+                      PointOfInstantiation))
+    return;
+
   PendingCheckReferenceForTULocal.push_back(
       std::make_pair(FD, PointOfInstantiation));
 }
