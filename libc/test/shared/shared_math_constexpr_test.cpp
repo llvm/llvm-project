@@ -218,6 +218,12 @@ static_assert(3.0f16 == LIBC_NAMESPACE::shared::f16add(1.0, 2.0));
 static_assert(3.0f16 == LIBC_NAMESPACE::shared::f16addf(1.0f, 2.0f));
 static_assert(3.0f16 ==
               LIBC_NAMESPACE::shared::f16addf128(Float128(1.0), Float128(2.0)));
+static_assert(0.0f16 ==
+              LIBC_NAMESPACE::shared::f16subf128(Float128(0.0), Float128(0.0)));
+static_assert(0.0f16 ==
+              LIBC_NAMESPACE::shared::f16mulf128(Float128(0.0), Float128(0.0)));
+static_assert(0.0f16 ==
+              LIBC_NAMESPACE::shared::f16divf128(Float128(0.0), Float128(1.0)));
 
 // TODO: make available after long double problem is fixed
 #if 0

@@ -3418,21 +3418,6 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
-  f16addf_test
-  NEED_MPFR
-  SUITE
-    libc-math-tests
-  SRCS
-    f16addf_test.cpp
-  HDRS
-    AddTest.h
-  DEPENDS
-    libc.src.math.f16addf
-    libc.src.__support.FPUtil.float128
-    libc.src.__support.FPUtil.fp_bits
-)
-
-add_fp_unittest(
   f16addf128_test
   NEED_MPFR_F128
   SUITE

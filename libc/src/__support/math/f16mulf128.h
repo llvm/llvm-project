@@ -28,7 +28,7 @@ namespace math {
 
 using LIBC_NAMESPACE::fputil::Float128;
 
-LIBC_INLINE float16 f16mulf128(Float128 x, Float128 y) {
+LIBC_INLINE constexpr float16 f16mulf128(Float128 x, Float128 y) {
   return fputil::generic::mul<float16>(x, y);
 }
 

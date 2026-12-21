@@ -667,6 +667,7 @@ if(LIBC_TYPES_HAS_FLOAT16)
     libc.src.math.f16sqrtl
     libc.src.math.f16sub
     libc.src.math.f16subf
+    libc.src.math.f16subf128
     libc.src.math.f16subl
     libc.src.math.fabsf16
     libc.src.math.fdimf16
