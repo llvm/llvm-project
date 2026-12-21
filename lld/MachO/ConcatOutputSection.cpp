@@ -315,16 +315,15 @@ void TextOutputSection::finalize() {
 
   // Lay out __text in sliding batches, pre-finalizing sections as far ahead as
   // forwardBranchRange - slop allows so forward targets are already finalized
-  // when a batch is scanned and only out-of-range calls need thunks. Use a
-  // 4 MiB floor (capped at forwardBranchRange / 16) for slop so an entire
-  // batch's newly emitted thunks fit within reach of the earliest caller.
-  const uint64_t slop = std::max<uint64_t>(
-      config->slopScale * target->thunkSize,
-      std::min<uint64_t>(4ULL << 20, target->forwardBranchRange / 16));
-  // Cap each batch at 32 MiB (or forwardBranchRange / 4) to amortize per-batch
-  // work while keeping batches small relative to the branch range.
-  const uint64_t batchSize = std::max<uint64_t>(
-      1, std::min<uint64_t>(32ULL << 20, target->forwardBranchRange / 4));
+  // when a batch is scanned and only out-of-range calls need thunks. A batch's
+  // thunks are created in caller order, so `slop` only has to cover a run of
+  // consecutive branches that each need a new thunk.
+  const uint64_t slop = config->slopScale * target->thunkSize;
+  // A caller at offset x in its batch sees finalized targets only up to
+  // forwardBranchRange - slop - x ahead, and a call past that gets a thunk
+  // even if its target ends up in range. Keep batches small relative to the
+  // branch range so that this is rare.
+  const uint64_t batchSize = target->forwardBranchRange / 32;
 
   SmallVector<DeferredBranch, 0> deferredBranches;
   size_t batchBegin = 0;
