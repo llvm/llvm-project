@@ -423,6 +423,63 @@ exit:
   ret void
 }
 
+; The predicated udiv uses the induction %j, which is generated per lane by
+; SCALAR-STEPS.
+; TODO: No extracts are needed for %j, which makes vectorization profitable.
+define void @predicated_udiv_scalar_steps_operand(ptr noalias %a, ptr noalias %b, i64 %n) {
+; CHECK-LABEL: define void @predicated_udiv_scalar_steps_operand(
+; CHECK-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], i64 [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
+; CHECK:       [[LOOP_HEADER]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; CHECK-NEXT:    [[J:%.*]] = phi i64 [ 1, %[[ENTRY]] ], [ [[J_NEXT:%.*]], %[[LOOP_LATCH]] ]
+; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds i64, ptr [[B]], i64 [[IV]]
+; CHECK-NEXT:    [[Y:%.*]] = load i64, ptr [[GEP_B]], align 8
+; CHECK-NEXT:    [[C:%.*]] = icmp ne i64 [[Y]], 0
+; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[LOOP_LATCH]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    [[D:%.*]] = udiv i64 [[J]], [[Y]]
+; CHECK-NEXT:    br label %[[LOOP_LATCH]]
+; CHECK:       [[LOOP_LATCH]]:
+; CHECK-NEXT:    [[P:%.*]] = phi i64 [ 0, %[[LOOP_HEADER]] ], [ [[D]], %[[THEN]] ]
+; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds i64, ptr [[A]], i64 [[IV]]
+; CHECK-NEXT:    store i64 [[P]], ptr [[GEP_A]], align 8
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; CHECK-NEXT:    [[J_NEXT]] = add nuw nsw i64 [[J]], 1
+; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP_HEADER]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop.header
+
+loop.header:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop.latch ]
+  %j = phi i64 [ 1, %entry ], [ %j.next, %loop.latch ]
+  %gep.b = getelementptr inbounds i64, ptr %b, i64 %iv
+  %y = load i64, ptr %gep.b, align 8
+  %c = icmp ne i64 %y, 0
+  br i1 %c, label %then, label %loop.latch
+
+then:
+  %d = udiv i64 %j, %y
+  br label %loop.latch
+
+loop.latch:
+  %p = phi i64 [ 0, %loop.header ], [ %d, %then ]
+  %gep.a = getelementptr inbounds i64, ptr %a, i64 %iv
+  store i64 %p, ptr %gep.a, align 8
+  %iv.next = add nuw nsw i64 %iv, 1
+  %j.next = add nuw nsw i64 %j, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop.header
+
+exit:
+  ret void
+}
+
 !4 = !{!"branch_weights", i32 0, i32 1}
 
 ;.
