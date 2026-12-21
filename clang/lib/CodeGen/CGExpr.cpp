@@ -3776,9 +3776,13 @@ LValue CodeGenFunction::EmitDeclRefLValue(const DeclRefExpr *E) {
         return CapLVal;
       }
 
-      assert(isa<BlockDecl>(CurCodeDecl));
-      Address addr = GetAddrOfBlockDecl(VD);
-      return MakeAddrLValue(addr, T, AlignmentSource::Decl);
+      // Outside a block, a global variable has no capture here; it is used
+      // directly below.
+      if (!VD->hasGlobalStorage() || isa_and_nonnull<BlockDecl>(CurCodeDecl)) {
+        assert(isa<BlockDecl>(CurCodeDecl));
+        Address addr = GetAddrOfBlockDecl(VD);
+        return MakeAddrLValue(addr, T, AlignmentSource::Decl);
+      }
     }
   }
 
