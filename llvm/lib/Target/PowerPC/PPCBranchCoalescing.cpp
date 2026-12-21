@@ -538,7 +538,7 @@ bool PPCBranchCoalescing::canMerge(CoalescingCandidateInfo &SourceRegion,
            E = SourceRegion.BranchBlock->getFirstNonPHI();
        I != E; ++I) {
     for (auto &Def : I->defs())
-      for (auto &Use : MRI->use_instructions(Def.getReg())) {
+      for (auto &Use : MRI->use_nodbg_instructions(Def.getReg())) {
         if (Use.isPHI() && Use.getParent() == SourceRegion.BranchTargetBlock) {
           LLVM_DEBUG(dbgs()
                      << "PHI " << *I
@@ -562,6 +562,8 @@ bool PPCBranchCoalescing::canMerge(CoalescingCandidateInfo &SourceRegion,
            I = SourceRegion.BranchBlock->getFirstNonPHI(),
            E = SourceRegion.BranchBlock->end();
        I != E; ++I) {
+    if (I->isDebugInstr())
+      continue;
     if (!canMoveToBeginning(*I, *SourceRegion.BranchTargetBlock)) {
       LLVM_DEBUG(dbgs() << "Instruction " << *I
                         << " cannot move down - must move up!\n");
@@ -644,9 +646,27 @@ bool PPCBranchCoalescing::mergeCandidates(CoalescingCandidateInfo &SourceRegion,
   if (!validateCandidates(SourceRegion, TargetRegion))
     return false;
 
+  // canMerge() ignores debug users of the PHIs. If the other instructions
+  // move up, move these users down with the PHIs.
+  SmallVector<MachineInstr *, 4> PHIDbgUsers;
+  if (!SourceRegion.MustMoveDown)
+    for (MachineInstr &MI :
+         make_range(SourceRegion.BranchBlock->getFirstNonPHI(),
+                    SourceRegion.BranchBlock->getFirstTerminator()))
+      if (MI.isDebugValue() &&
+          any_of(SourceRegion.BranchBlock->phis(), [&](MachineInstr &PHI) {
+            return MI.hasDebugOperandForReg(PHI.getOperand(0).getReg());
+          }))
+        PHIDbgUsers.push_back(&MI);
+
   // Start the merging process by first handling the BranchBlock.
   // Move any PHIs in SourceRegion.BranchBlock down to the branch-taken block
   moveAndUpdatePHIs(SourceRegion.BranchBlock, SourceRegion.BranchTargetBlock);
+  MachineBasicBlock::iterator DbgInsertPt =
+      SourceRegion.BranchTargetBlock->getFirstNonPHI();
+  for (MachineInstr *MI : PHIDbgUsers)
+    SourceRegion.BranchTargetBlock->splice(DbgInsertPt,
+                                           SourceRegion.BranchBlock, MI);
 
   // Move remaining instructions in SourceRegion.BranchBlock into
   // TargetRegion.BranchBlock
