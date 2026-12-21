@@ -148,11 +148,11 @@ add_math_entrypoint_object(dsubl)
 add_math_entrypoint_object(dsubf128)
 
 add_math_entrypoint_object(erf)
+add_math_entrypoint_object(erfbf16)
+add_math_entrypoint_object(erfcf16)
 add_math_entrypoint_object(erff)
 add_math_entrypoint_object(erff16)
-add_math_entrypoint_object(erfbf16)
 
-add_math_entrypoint_object(erfcf16)
 
 add_math_entrypoint_object(exp)
 add_math_entrypoint_object(expf)

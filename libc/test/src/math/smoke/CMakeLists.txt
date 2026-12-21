@@ -5735,6 +5735,7 @@ add_fp_unittest(
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.bfloat16
     libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.libc_errno
     libc.hdr.errno_macros
     libc.hdr.stdint_proxy
 )
