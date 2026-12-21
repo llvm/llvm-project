@@ -688,5 +688,430 @@ exit:
   ret void
 }
 
+;; A narrower store of the previous iteration writes into the loaded bytes
+;; through the same base: the distance is known from the loop step.
+define void @loop_narrow_store(ptr %buf, ptr noalias %out, i64 %n, i64 %val) {
+; LSX-LABEL: loop_narrow_store:
+; LSX:       # %bb.0: # %entry
+; LSX-NEXT:    move $a4, $zero
+; LSX-NEXT:    addi.d $a0, $a0, 16
+; LSX-NEXT:    .p2align 4, , 16
+; LSX-NEXT:  .LBB17_1: # %loop
+; LSX-NEXT:    # =>This Inner Loop Header: Depth=1
+; LSX-NEXT:    vld $vr0, $a0, -16
+; LSX-NEXT:    vst $vr0, $a1, 0
+; LSX-NEXT:    st.d $a3, $a0, 0
+; LSX-NEXT:    addi.d $a1, $a1, 16
+; LSX-NEXT:    addi.d $a4, $a4, 1
+; LSX-NEXT:    addi.d $a0, $a0, 16
+; LSX-NEXT:    bltu $a4, $a2, .LBB17_1
+; LSX-NEXT:  # %bb.2: # %exit
+; LSX-NEXT:    ret
+; LASX-LABEL: loop_narrow_store:
+; LASX:       # %bb.0: # %entry
+; LASX-NEXT:    move $a4, $zero
+; LASX-NEXT:    addi.d $a0, $a0, 16
+; LASX-NEXT:    .p2align 4, , 16
+; LASX-NEXT:  .LBB17_1: # %loop
+; LASX-NEXT:    # =>This Inner Loop Header: Depth=1
+; LASX-NEXT:    vld $vr0, $a0, -16
+; LASX-NEXT:    vst $vr0, $a1, 0
+; LASX-NEXT:    st.d $a3, $a0, 0
+; LASX-NEXT:    addi.d $a1, $a1, 16
+; LASX-NEXT:    addi.d $a4, $a4, 1
+; LASX-NEXT:    addi.d $a0, $a0, 16
+; LASX-NEXT:    bltu $a4, $a2, .LBB17_1
+; LASX-NEXT:  # %bb.2: # %exit
+; LASX-NEXT:    ret
+entry:
+  br label %loop
+
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %loop ]
+  %p = phi ptr [ %buf, %entry ], [ %p.next, %loop ]
+  %o = phi ptr [ %out, %entry ], [ %o.next, %loop ]
+  call void @llvm.memcpy.p0.p0.i64(ptr align 1 %o, ptr align 1 %p, i64 16, i1 false)
+  %p.next = getelementptr inbounds nuw i8, ptr %p, i64 16
+  store i64 %val, ptr %p.next, align 1
+  %o.next = getelementptr inbounds nuw i8, ptr %o, i64 16
+  %i.next = add i64 %i, 1
+  %c = icmp ult i64 %i.next, %n
+  br i1 %c, label %loop, label %exit
+
+exit:
+  ret void
+}
+
+;; Same, but the store precedes the load in the loop body.
+define void @loop_narrow_store_before_load(ptr %buf, ptr noalias %out, i64 %n, i32 %val) {
+; LSX-LABEL: loop_narrow_store_before_load:
+; LSX:       # %bb.0: # %entry
+; LSX-NEXT:    move $a4, $zero
+; LSX-NEXT:    .p2align 4, , 16
+; LSX-NEXT:  .LBB18_1: # %loop
+; LSX-NEXT:    # =>This Inner Loop Header: Depth=1
+; LSX-NEXT:    vld $vr0, $a0, 0
+; LSX-NEXT:    st.w $a3, $a0, 24
+; LSX-NEXT:    vst $vr0, $a1, 0
+; LSX-NEXT:    addi.d $a0, $a0, 16
+; LSX-NEXT:    addi.d $a4, $a4, 1
+; LSX-NEXT:    addi.d $a1, $a1, 16
+; LSX-NEXT:    bltu $a4, $a2, .LBB18_1
+; LSX-NEXT:  # %bb.2: # %exit
+; LSX-NEXT:    ret
+; LASX-LABEL: loop_narrow_store_before_load:
+; LASX:       # %bb.0: # %entry
+; LASX-NEXT:    move $a4, $zero
+; LASX-NEXT:    .p2align 4, , 16
+; LASX-NEXT:  .LBB18_1: # %loop
+; LASX-NEXT:    # =>This Inner Loop Header: Depth=1
+; LASX-NEXT:    vld $vr0, $a0, 0
+; LASX-NEXT:    st.w $a3, $a0, 24
+; LASX-NEXT:    vst $vr0, $a1, 0
+; LASX-NEXT:    addi.d $a0, $a0, 16
+; LASX-NEXT:    addi.d $a4, $a4, 1
+; LASX-NEXT:    addi.d $a1, $a1, 16
+; LASX-NEXT:    bltu $a4, $a2, .LBB18_1
+; LASX-NEXT:  # %bb.2: # %exit
+; LASX-NEXT:    ret
+entry:
+  br label %loop
+
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %loop ]
+  %p = phi ptr [ %buf, %entry ], [ %p.next, %loop ]
+  %o = phi ptr [ %out, %entry ], [ %o.next, %loop ]
+  %q = getelementptr inbounds nuw i8, ptr %p, i64 24
+  store i32 %val, ptr %q, align 1
+  call void @llvm.memcpy.p0.p0.i64(ptr align 1 %o, ptr align 1 %p, i64 16, i1 false)
+  %p.next = getelementptr inbounds nuw i8, ptr %p, i64 16
+  %o.next = getelementptr inbounds nuw i8, ptr %o, i64 16
+  %i.next = add i64 %i, 1
+  %c = icmp ult i64 %i.next, %n
+  br i1 %c, label %loop, label %exit
+
+exit:
+  ret void
+}
+
+;; The store of the previous iteration writes all the loaded bytes and is
+;; forwarded: keep the vector copy.
+define void @loop_forwarded_store(ptr %buf, ptr noalias %out, i64 %n, <2 x i64> %v) {
+; LSX-LABEL: loop_forwarded_store:
+; LSX:       # %bb.0: # %entry
+; LSX-NEXT:    move $a3, $zero
+; LSX-NEXT:    addi.d $a0, $a0, 16
+; LSX-NEXT:    .p2align 4, , 16
+; LSX-NEXT:  .LBB19_1: # %loop
+; LSX-NEXT:    # =>This Inner Loop Header: Depth=1
+; LSX-NEXT:    vld $vr1, $a0, -16
+; LSX-NEXT:    vst $vr1, $a1, 0
+; LSX-NEXT:    vst $vr0, $a0, 0
+; LSX-NEXT:    addi.d $a1, $a1, 16
+; LSX-NEXT:    addi.d $a3, $a3, 1
+; LSX-NEXT:    addi.d $a0, $a0, 16
+; LSX-NEXT:    bltu $a3, $a2, .LBB19_1
+; LSX-NEXT:  # %bb.2: # %exit
+; LSX-NEXT:    ret
+; LASX-LABEL: loop_forwarded_store:
+; LASX:       # %bb.0: # %entry
+; LASX-NEXT:    move $a3, $zero
+; LASX-NEXT:    addi.d $a0, $a0, 16
+; LASX-NEXT:    .p2align 4, , 16
+; LASX-NEXT:  .LBB19_1: # %loop
+; LASX-NEXT:    # =>This Inner Loop Header: Depth=1
+; LASX-NEXT:    vld $vr1, $a0, -16
+; LASX-NEXT:    vst $vr1, $a1, 0
+; LASX-NEXT:    vst $vr0, $a0, 0
+; LASX-NEXT:    addi.d $a1, $a1, 16
+; LASX-NEXT:    addi.d $a3, $a3, 1
+; LASX-NEXT:    addi.d $a0, $a0, 16
+; LASX-NEXT:    bltu $a3, $a2, .LBB19_1
+; LASX-NEXT:  # %bb.2: # %exit
+; LASX-NEXT:    ret
+entry:
+  br label %loop
+
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %loop ]
+  %p = phi ptr [ %buf, %entry ], [ %p.next, %loop ]
+  %o = phi ptr [ %out, %entry ], [ %o.next, %loop ]
+  call void @llvm.memcpy.p0.p0.i64(ptr align 1 %o, ptr align 1 %p, i64 16, i1 false)
+  %p.next = getelementptr inbounds nuw i8, ptr %p, i64 16
+  store <2 x i64> %v, ptr %p.next, align 1
+  %o.next = getelementptr inbounds nuw i8, ptr %o, i64 16
+  %i.next = add i64 %i, 1
+  %c = icmp ult i64 %i.next, %n
+  br i1 %c, label %loop, label %exit
+
+exit:
+  ret void
+}
+
+;; Same, but the copy reads its own output: forwarding is faster between 8-byte
+;; pieces.
+define void @loop_forwarded_copy(ptr %buf, i64 %n) {
+; LSX-LABEL: loop_forwarded_copy:
+; LSX:       # %bb.0: # %entry
+; LSX-NEXT:    move $a2, $zero
+; LSX-NEXT:    addi.d $a0, $a0, 16
+; LSX-NEXT:    .p2align 4, , 16
+; LSX-NEXT:  .LBB20_1: # %loop
+; LSX-NEXT:    # =>This Inner Loop Header: Depth=1
+; LSX-NEXT:    vld $vr0, $a0, -16
+; LSX-NEXT:    vst $vr0, $a0, 0
+; LSX-NEXT:    addi.d $a2, $a2, 1
+; LSX-NEXT:    addi.d $a0, $a0, 16
+; LSX-NEXT:    bltu $a2, $a1, .LBB20_1
+; LSX-NEXT:  # %bb.2: # %exit
+; LSX-NEXT:    ret
+; LASX-LABEL: loop_forwarded_copy:
+; LASX:       # %bb.0: # %entry
+; LASX-NEXT:    move $a2, $zero
+; LASX-NEXT:    addi.d $a0, $a0, 16
+; LASX-NEXT:    .p2align 4, , 16
+; LASX-NEXT:  .LBB20_1: # %loop
+; LASX-NEXT:    # =>This Inner Loop Header: Depth=1
+; LASX-NEXT:    vld $vr0, $a0, -16
+; LASX-NEXT:    vst $vr0, $a0, 0
+; LASX-NEXT:    addi.d $a2, $a2, 1
+; LASX-NEXT:    addi.d $a0, $a0, 16
+; LASX-NEXT:    bltu $a2, $a1, .LBB20_1
+; LASX-NEXT:  # %bb.2: # %exit
+; LASX-NEXT:    ret
+entry:
+  br label %loop
+
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %loop ]
+  %p = phi ptr [ %buf, %entry ], [ %p.next, %loop ]
+  %p.next = getelementptr inbounds nuw i8, ptr %p, i64 16
+  call void @llvm.memmove.p0.p0.i64(ptr align 1 %p.next, ptr align 1 %p, i64 16, i1 false)
+  %i.next = add i64 %i, 1
+  %c = icmp ult i64 %i.next, %n
+  br i1 %c, label %loop, label %exit
+
+exit:
+  ret void
+}
+
+;; Both a narrower store of the same iteration and a store of the previous
+;; iteration write into the loaded bytes: break the copy around both.
+define void @loop_narrow_and_wide_stores(ptr %buf, ptr %end, i32 %val) {
+; LSX-LABEL: loop_narrow_and_wide_stores:
+; LSX:       # %bb.0: # %entry
+; LSX-NEXT:    .p2align 4, , 16
+; LSX-NEXT:  .LBB21_1: # %loop
+; LSX-NEXT:    # =>This Inner Loop Header: Depth=1
+; LSX-NEXT:    st.w $a2, $a0, 4
+; LSX-NEXT:    vld $vr0, $a0, 0
+; LSX-NEXT:    vst $vr0, $a0, 24
+; LSX-NEXT:    addi.d $a0, $a0, 16
+; LSX-NEXT:    bltu $a0, $a1, .LBB21_1
+; LSX-NEXT:  # %bb.2: # %exit
+; LSX-NEXT:    ret
+; LASX-LABEL: loop_narrow_and_wide_stores:
+; LASX:       # %bb.0: # %entry
+; LASX-NEXT:    .p2align 4, , 16
+; LASX-NEXT:  .LBB21_1: # %loop
+; LASX-NEXT:    # =>This Inner Loop Header: Depth=1
+; LASX-NEXT:    st.w $a2, $a0, 4
+; LASX-NEXT:    vld $vr0, $a0, 0
+; LASX-NEXT:    vst $vr0, $a0, 24
+; LASX-NEXT:    addi.d $a0, $a0, 16
+; LASX-NEXT:    bltu $a0, $a1, .LBB21_1
+; LASX-NEXT:  # %bb.2: # %exit
+; LASX-NEXT:    ret
+entry:
+  br label %loop
+
+loop:
+  %p = phi ptr [ %buf, %entry ], [ %p.next, %loop ]
+  %q = getelementptr inbounds nuw i8, ptr %p, i64 4
+  store i32 %val, ptr %q, align 4
+  %v = load <2 x i64>, ptr %p, align 4
+  %d = getelementptr inbounds nuw i8, ptr %p, i64 24
+  store <2 x i64> %v, ptr %d, align 4
+  %p.next = getelementptr inbounds nuw i8, ptr %p, i64 16
+  %c = icmp ult ptr %p.next, %end
+  br i1 %c, label %loop, label %exit
+
+exit:
+  ret void
+}
+
+;; Same, but the distance to the store of the previous iteration is unknown.
+define void @loop_narrow_and_unknown_stores(ptr %dst, i64 %diff0, i32 %val) {
+; LSX-LABEL: loop_narrow_and_unknown_stores:
+; LSX:       # %bb.0: # %entry
+; LSX-NEXT:    sub.d $a3, $a0, $a1
+; LSX-NEXT:    ori $a4, $zero, 16
+; LSX-NEXT:    .p2align 4, , 16
+; LSX-NEXT:  .LBB22_1: # %loop
+; LSX-NEXT:    # =>This Inner Loop Header: Depth=1
+; LSX-NEXT:    st.w $a2, $a3, 4
+; LSX-NEXT:    vld $vr0, $a3, 0
+; LSX-NEXT:    vst $vr0, $a0, 0
+; LSX-NEXT:    add.d $a0, $a0, $a1
+; LSX-NEXT:    sub.d $a1, $a0, $a3
+; LSX-NEXT:    bltu $a1, $a4, .LBB22_1
+; LSX-NEXT:  # %bb.2: # %exit
+; LSX-NEXT:    ret
+; LASX-LABEL: loop_narrow_and_unknown_stores:
+; LASX:       # %bb.0: # %entry
+; LASX-NEXT:    sub.d $a3, $a0, $a1
+; LASX-NEXT:    ori $a4, $zero, 16
+; LASX-NEXT:    .p2align 4, , 16
+; LASX-NEXT:  .LBB22_1: # %loop
+; LASX-NEXT:    # =>This Inner Loop Header: Depth=1
+; LASX-NEXT:    st.w $a2, $a3, 4
+; LASX-NEXT:    vld $vr0, $a3, 0
+; LASX-NEXT:    vst $vr0, $a0, 0
+; LASX-NEXT:    add.d $a0, $a0, $a1
+; LASX-NEXT:    sub.d $a1, $a0, $a3
+; LASX-NEXT:    bltu $a1, $a4, .LBB22_1
+; LASX-NEXT:  # %bb.2: # %exit
+; LASX-NEXT:    ret
+entry:
+  %neg = sub i64 0, %diff0
+  %src = getelementptr inbounds i8, ptr %dst, i64 %neg
+  br label %loop
+
+loop:
+  %diff = phi i64 [ %diff0, %entry ], [ %diff.next, %loop ]
+  %d = phi ptr [ %dst, %entry ], [ %d.next, %loop ]
+  %q = getelementptr inbounds nuw i8, ptr %src, i64 4
+  store i32 %val, ptr %q, align 1
+  %v = load <2 x i64>, ptr %src, align 1
+  store <2 x i64> %v, ptr %d, align 1
+  %d.next = getelementptr inbounds nuw i8, ptr %d, i64 %diff
+  %di = ptrtoint ptr %d.next to i64
+  %si = ptrtoint ptr %src to i64
+  %diff.next = sub i64 %di, %si
+  %done = icmp ugt i64 %diff.next, 15
+  br i1 %done, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+;; Swap two ranges of the same object: they don't overlap, keep the vector
+;; copies.
+define void @loop_swap(ptr %base, i64 %x, i64 %y, i64 %n) {
+; LSX-LABEL: loop_swap:
+; LSX:       # %bb.0: # %entry
+; LSX-NEXT:    add.d $a4, $a0, $a1
+; LSX-NEXT:    add.d $a2, $a0, $a2
+; LSX-NEXT:    addi.d $a0, $a3, 1
+; LSX-NEXT:    ori $a1, $zero, 1
+; LSX-NEXT:    .p2align 4, , 16
+; LSX-NEXT:  .LBB23_1: # %loop
+; LSX-NEXT:    # =>This Inner Loop Header: Depth=1
+; LSX-NEXT:    vld $vr0, $a2, 0
+; LSX-NEXT:    vld $vr1, $a4, 0
+; LSX-NEXT:    vst $vr0, $a4, 0
+; LSX-NEXT:    addi.d $a4, $a4, 16
+; LSX-NEXT:    addi.d $a3, $a2, 16
+; LSX-NEXT:    addi.d $a0, $a0, -1
+; LSX-NEXT:    vst $vr1, $a2, 0
+; LSX-NEXT:    move $a2, $a3
+; LSX-NEXT:    blt $a1, $a0, .LBB23_1
+; LSX-NEXT:  # %bb.2: # %exit
+; LSX-NEXT:    ret
+; LASX-LABEL: loop_swap:
+; LASX:       # %bb.0: # %entry
+; LASX-NEXT:    add.d $a4, $a0, $a1
+; LASX-NEXT:    add.d $a2, $a0, $a2
+; LASX-NEXT:    addi.d $a0, $a3, 1
+; LASX-NEXT:    ori $a1, $zero, 1
+; LASX-NEXT:    .p2align 4, , 16
+; LASX-NEXT:  .LBB23_1: # %loop
+; LASX-NEXT:    # =>This Inner Loop Header: Depth=1
+; LASX-NEXT:    vld $vr0, $a2, 0
+; LASX-NEXT:    vld $vr1, $a4, 0
+; LASX-NEXT:    vst $vr0, $a4, 0
+; LASX-NEXT:    addi.d $a4, $a4, 16
+; LASX-NEXT:    addi.d $a3, $a2, 16
+; LASX-NEXT:    addi.d $a0, $a0, -1
+; LASX-NEXT:    vst $vr1, $a2, 0
+; LASX-NEXT:    move $a2, $a3
+; LASX-NEXT:    blt $a1, $a0, .LBB23_1
+; LASX-NEXT:  # %bb.2: # %exit
+; LASX-NEXT:    ret
+entry:
+  %a0 = getelementptr inbounds i8, ptr %base, i64 %x
+  %b0 = getelementptr inbounds i8, ptr %base, i64 %y
+  br label %loop
+
+loop:
+  %i = phi i64 [ %n, %entry ], [ %i.next, %loop ]
+  %a = phi ptr [ %a0, %entry ], [ %a.next, %loop ]
+  %b = phi ptr [ %b0, %entry ], [ %b.next, %loop ]
+  %va = load <2 x i64>, ptr %a, align 8
+  %vb = load <2 x i64>, ptr %b, align 8
+  %a.next = getelementptr inbounds nuw i8, ptr %a, i64 16
+  store <2 x i64> %vb, ptr %a, align 8
+  %b.next = getelementptr inbounds nuw i8, ptr %b, i64 16
+  store <2 x i64> %va, ptr %b, align 8
+  %i.next = add nsw i64 %i, -1
+  %c = icmp sgt i64 %i, 1
+  br i1 %c, label %loop, label %exit
+
+exit:
+  ret void
+}
+
+;; Rotate in place: neither copy reads bytes written by a previous iteration.
+define void @loop_in_place(ptr %buf, i64 %n) {
+; LSX-LABEL: loop_in_place:
+; LSX:       # %bb.0: # %entry
+; LSX-NEXT:    move $a2, $zero
+; LSX-NEXT:    .p2align 4, , 16
+; LSX-NEXT:  .LBB24_1: # %loop
+; LSX-NEXT:    # =>This Inner Loop Header: Depth=1
+; LSX-NEXT:    vld $vr0, $a0, 16
+; LSX-NEXT:    vld $vr1, $a0, 0
+; LSX-NEXT:    vst $vr0, $a0, 0
+; LSX-NEXT:    vst $vr1, $a0, 16
+; LSX-NEXT:    addi.d $a2, $a2, 1
+; LSX-NEXT:    addi.d $a0, $a0, 32
+; LSX-NEXT:    bltu $a2, $a1, .LBB24_1
+; LSX-NEXT:  # %bb.2: # %exit
+; LSX-NEXT:    ret
+; LASX-LABEL: loop_in_place:
+; LASX:       # %bb.0: # %entry
+; LASX-NEXT:    move $a2, $zero
+; LASX-NEXT:    .p2align 4, , 16
+; LASX-NEXT:  .LBB24_1: # %loop
+; LASX-NEXT:    # =>This Inner Loop Header: Depth=1
+; LASX-NEXT:    vld $vr0, $a0, 16
+; LASX-NEXT:    vld $vr1, $a0, 0
+; LASX-NEXT:    vst $vr0, $a0, 0
+; LASX-NEXT:    vst $vr1, $a0, 16
+; LASX-NEXT:    addi.d $a2, $a2, 1
+; LASX-NEXT:    addi.d $a0, $a0, 32
+; LASX-NEXT:    bltu $a2, $a1, .LBB24_1
+; LASX-NEXT:  # %bb.2: # %exit
+; LASX-NEXT:    ret
+entry:
+  br label %loop
+
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %loop ]
+  %p = phi ptr [ %buf, %entry ], [ %p.next, %loop ]
+  %q = getelementptr inbounds nuw i8, ptr %p, i64 16
+  %v0 = load <2 x i64>, ptr %p, align 8
+  %v1 = load <2 x i64>, ptr %q, align 8
+  store <2 x i64> %v1, ptr %p, align 8
+  store <2 x i64> %v0, ptr %q, align 8
+  %p.next = getelementptr inbounds nuw i8, ptr %p, i64 32
+  %i.next = add i64 %i, 1
+  %c = icmp ult i64 %i.next, %n
+  br i1 %c, label %loop, label %exit
+
+exit:
+  ret void
+}
+
 declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)
 declare void @llvm.memmove.p0.p0.i64(ptr, ptr, i64, i1)
