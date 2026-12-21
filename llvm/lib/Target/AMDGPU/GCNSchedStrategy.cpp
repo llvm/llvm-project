@@ -219,6 +219,13 @@ GCNSchedStrategy::getBankedPressure(const GCNRegPressure &RP) const {
   return RP.getBankedVGPRNum(ArchVGPRBankLimit, AGPRBankLimit);
 }
 
+unsigned GCNSchedStrategy::getArchVGPRPressure(ArrayRef<unsigned> Pressure) {
+  unsigned AVNum = Pressure[AMDGPU::RegisterPressureSets::AV_32];
+  unsigned AGPRNum = Pressure[AMDGPU::RegisterPressureSets::AGPR_32];
+  assert(AVNum >= AGPRNum && "AV_32 set must include every AGPR");
+  return AVNum - AGPRNum;
+}
+
 /// Fills \p Pressure and \p MaxPressure, indexed by pressure set, with the
 /// generic RegPressureTracker's pressure after scheduling \p SU.
 static void getRegisterPressures(bool AtTop,
@@ -238,9 +245,14 @@ GCNSchedStrategy::getGCNTrackerPressure(bool AtTop, SUnit *SU,
   MachineInstr *MI = SU->getInstr();
   if (AtTop)
     return DownwardTracker.bumpDownwardPressure(MI, SRI);
+  GCNRegPressure NewPressure = UpwardTracker.bumpUpwardPressure(*MI);
+#ifdef EXPENSIVE_CHECKS
   GCNUpwardRPTracker TempUpwardTracker(UpwardTracker);
   TempUpwardTracker.recede(*MI);
-  return TempUpwardTracker.getPressure();
+  assert(NewPressure == TempUpwardTracker.getPressure() &&
+         "bumpUpwardPressure disagrees with recede");
+#endif
+  return NewPressure;
 }
 
 void GCNSchedStrategy::initCandidate(SchedCandidate &Cand, SUnit *SU,
@@ -283,11 +295,10 @@ void GCNSchedStrategy::initCandidate(SchedCandidate &Cand, SUnit *SU,
     if (AtTop || !canUsePressureDiffs(*SU, DAG->MRI)) {
       getRegisterPressures(AtTop, RPTracker, SU, Pressure, MaxPressure);
     } else {
-      // Reserve 4 slots.
-      Pressure.resize(4, 0);
-      Pressure[AMDGPU::RegisterPressureSets::SReg_32] = SGPRPressure;
-      Pressure[AMDGPU::RegisterPressureSets::VGPR_32] = VGPRPressure;
-      Pressure[AMDGPU::RegisterPressureSets::AGPR_32] = AGPRPressure;
+      // Start from the tracker's pressure in every set. VGPRPressure cannot
+      // seed the VGPR_32 set: it also counts AV registers.
+      ArrayRef<unsigned> CurPressure = RPTracker.getRegSetPressureAtPos();
+      Pressure.assign(CurPressure.begin(), CurPressure.end());
 
       for (const auto &Diff : DAG->getPressureDiff(SU)) {
         if (!Diff.isValid())
@@ -307,7 +318,9 @@ void GCNSchedStrategy::initCandidate(SchedCandidate &Cand, SUnit *SU,
           Pressure[AMDGPU::RegisterPressureSets::VGPR_32] !=
               CheckPressure[AMDGPU::RegisterPressureSets::VGPR_32] ||
           Pressure[AMDGPU::RegisterPressureSets::AGPR_32] !=
-              CheckPressure[AMDGPU::RegisterPressureSets::AGPR_32]) {
+              CheckPressure[AMDGPU::RegisterPressureSets::AGPR_32] ||
+          Pressure[AMDGPU::RegisterPressureSets::AV_32] !=
+              CheckPressure[AMDGPU::RegisterPressureSets::AV_32]) {
         errs() << "Register Pressure is inaccurate when calculated through "
                   "PressureDiff\n"
                << "SGPR got " << Pressure[AMDGPU::RegisterPressureSets::SReg_32]
@@ -318,14 +331,17 @@ void GCNSchedStrategy::initCandidate(SchedCandidate &Cand, SUnit *SU,
                << CheckPressure[AMDGPU::RegisterPressureSets::VGPR_32] << "\n"
                << "AGPR got " << Pressure[AMDGPU::RegisterPressureSets::AGPR_32]
                << ", expected "
-               << CheckPressure[AMDGPU::RegisterPressureSets::AGPR_32] << "\n";
+               << CheckPressure[AMDGPU::RegisterPressureSets::AGPR_32] << "\n"
+               << "AV got " << Pressure[AMDGPU::RegisterPressureSets::AV_32]
+               << ", expected "
+               << CheckPressure[AMDGPU::RegisterPressureSets::AV_32] << "\n";
         report_fatal_error("inaccurate register pressure calculation");
       }
 #endif
     }
 
     NewSGPRPressure = Pressure[AMDGPU::RegisterPressureSets::SReg_32];
-    NewVGPRPressure = Pressure[AMDGPU::RegisterPressureSets::VGPR_32];
+    NewVGPRPressure = getArchVGPRPressure(Pressure);
     NewAGPRPressure = Pressure[AMDGPU::RegisterPressureSets::AGPR_32];
   }
 
@@ -479,7 +495,7 @@ void GCNSchedStrategy::pickNodeFromQueue(SchedBoundary &Zone,
   if (DAG->isTrackingPressure()) {
     if (!useGCNTrackers()) {
       SGPRPressure = Pressure[AMDGPU::RegisterPressureSets::SReg_32];
-      VGPRPressure = Pressure[AMDGPU::RegisterPressureSets::VGPR_32];
+      VGPRPressure = getArchVGPRPressure(Pressure);
       AGPRPressure = Pressure[AMDGPU::RegisterPressureSets::AGPR_32];
     } else {
       GCNRPTracker *T = IsBottomUp
@@ -1391,9 +1407,8 @@ bool PreRARematStage::initGCNSchedStage() {
     return false;
 
   // Set up "spilling targets" for all regions.
-  const Function &F = MF.getFunction();
-  unsigned MaxSGPRs = ST.getMaxNumSGPRs(F);
-  unsigned MaxVGPRs = ST.getMaxNumVGPRs(F);
+  unsigned MaxSGPRs = ST.getMaxNumSGPRs(MF);
+  unsigned MaxVGPRs = ST.getMaxNumVGPRs(MF);
 
   const unsigned VGPRBlockSize = MFI.getDynamicVGPRBlockSize();
   bool HasVectorRegisterExcess = false;

@@ -39,7 +39,6 @@ struct MissingFeatures {
   static bool emitNVVMMetadata() { return false; }
 
   static bool supportIFuncAttr() { return false; }
-  static bool hiddenVisibility() { return false; }
   static bool defaultVisibility() { return false; }
 
   // Load/store attributes
@@ -290,7 +289,6 @@ struct MissingFeatures {
   static bool vaArgABILowering() { return false; }
   static bool vectorConstants() { return false; }
   static bool vlas() { return false; }
-  static bool vtableEmitMetadata() { return false; }
   static bool writebacks() { return false; }
   static bool zosTargetCIRGenInfo() { return false; }
   static bool msvcCXXPersonality() { return false; }

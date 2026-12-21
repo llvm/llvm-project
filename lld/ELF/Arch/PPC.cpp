@@ -43,9 +43,8 @@ public:
   void writeIplt(uint8_t *buf, const Symbol &sym,
                  uint64_t pltEntryAddr) const override;
   void writeGotPlt(uint8_t *buf, const Symbol &s) const override;
-  void scanSectionImpl(InputSectionBase &, ArrayRef<ELF64LE::Rela>,
-                       unsigned shard);
-  void scanSection(InputSectionBase &, unsigned shard) override;
+  void scanSectionImpl(InputSection &, ArrayRef<ELF64LE::Rela>, unsigned shard);
+  void scanSection(InputSection &, unsigned shard) override;
   bool needsThunk(RelExpr expr, RelType relocType, const InputFile *file,
                   uint64_t branchAddr, const Symbol &s,
                   int64_t a) const override;
@@ -285,7 +284,7 @@ int64_t PPC::getImplicitAddend(const uint8_t *buf, RelType type) const {
   }
 }
 
-void PPC::scanSectionImpl(InputSectionBase &sec, ArrayRef<ELF64LE::Rela> rels,
+void PPC::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
                           unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
@@ -406,7 +405,7 @@ void PPC::scanSectionImpl(InputSectionBase &sec, ArrayRef<ELF64LE::Rela> rels,
   }
 }
 
-void PPC::scanSection(InputSectionBase &sec, unsigned shard) {
+void PPC::scanSection(InputSection &sec, unsigned shard) {
   elf::scanSection1(*this, sec, shard);
 }
 

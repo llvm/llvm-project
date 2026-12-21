@@ -2980,6 +2980,8 @@ mlir::LogicalResult cir::GlobalOp::verify() {
                          "constructor/destructor regions");
     if (getTypeMetadata())
       return emitOpError("global alias shall not have type metadata");
+    if (getVcallVisibility())
+      return emitOpError("global alias shall not have vcall visibility");
   }
 
   // TODO(CIR): Many other checks for properties that haven't been upstreamed

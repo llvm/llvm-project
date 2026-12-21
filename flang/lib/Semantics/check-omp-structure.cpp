@@ -1990,6 +1990,7 @@ void OmpStructureChecker::Enter(const parser::OmpBeginDirective &x) {
   switch (x.DirId()) {
   case llvm::omp::Directive::OMPD_metadirective:
     // Delimited METADIRECTIVE
+    FindUnreachableMetadirectiveVariants(x.Clauses());
     EnterDirectiveNest(MetadirectiveNest);
     break;
   default:
@@ -2228,7 +2229,14 @@ void OmpStructureChecker::Enter(const parser::OmpAssumesDirective &directive) {
   const parser::CharBlock source{directive.v.DirName().source};
   const Scope &scope{
       GetProgramUnitOrBlockConstructContaining(context_.FindScope(source))};
-  if (!scope.IsModule() && scope.kind() != Scope::Kind::Subprogram) {
+  // An interface body is not a subprogram. Its specification part is the only
+  // one nested in another specification part. Its scope alone cannot tell it
+  // apart from a MODULE PROCEDURE in the same module or submodule, which
+  // shares that scope.
+  bool inInterfaceBody{partStack_.size() > 1 &&
+      partStack_[partStack_.size() - 2] == PartKind::SpecificationPart};
+  if (inInterfaceBody ||
+      (!scope.IsModule() && scope.kind() != Scope::Kind::Subprogram)) {
     context_.Say(source,
         "ASSUMES directive must appear in the specification part of a module or subprogram"_err_en_US);
   }
@@ -4339,12 +4347,9 @@ bool OmpStructureChecker::CheckReductionOperator(
     const parser::Name *name{std::get_if<parser::Name>(&procD.u)};
     bool valid{false};
     if (name && name->symbol) {
-      const SourceName &realName{name->symbol->GetUltimate().name()};
-      valid =
-          llvm::is_contained({"max", "min", "iand", "ior", "ieor"}, realName);
-      if (!valid) {
-        valid = name->symbol->GetUltimate().detailsIf<UserReductionDetails>();
-      }
+      const Symbol &ultimate{name->symbol->GetUltimate()};
+      valid = IsAllowedReductionFunction(ultimate.name()) ||
+          ultimate.detailsIf<UserReductionDetails>();
     }
     if (!valid) {
       context_.Say(source,

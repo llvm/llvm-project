@@ -692,7 +692,7 @@ def FunctionAttr : OptTransformPass<"function-attr", "mlir::func::FuncOp"> {
        Option<"tuneCPU", "tune-cpu", "std::string", /*default=*/"",
               "Set the tune-cpu attribute on functions in the module.">,
        Option<"setNoCapture", "set-nocapture", "bool", /*default=*/"false",
-              "Set LLVM nocapture attribute on function arguments, "
+              "Set LLVM captures attribute on function arguments, "
               "if possible">,
        Option<"setNoAlias", "set-noalias", "bool", /*default=*/"false",
               "Set LLVM noalias attribute on function arguments, "
@@ -740,8 +740,9 @@ def CUFAllocationConversion : OptTransformPass<"cuf-allocation-convert", "mlir::
     Option<"descriptorFreeFunction", "descriptor-free-function",
            "std::string", /*default=*/"",
            "Name of the function to call to free CUDA Fortran descriptors. "
-           "Must have the same signature as CUFFreeDescriptor. "
-           "Defaults to CUFFreeDescriptor.">
+           "Must have the same signature as CUFFreeDescriptor and, like it, "
+           "keep a descriptor freed during a stream capture until the "
+           "captured graphs are destroyed. Defaults to CUFFreeDescriptor.">
   ];
 }
 

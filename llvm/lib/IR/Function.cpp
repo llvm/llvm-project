@@ -132,14 +132,14 @@ void Argument::setParent(Function *parent) {
 }
 
 bool Argument::hasNonNullAttr(bool AllowUndefOrPoison) const {
-  if (!getType()->isPointerTy()) return false;
+  if (!getType()->isPtrOrPtrVectorTy())
+    return false;
   AttributeSet Attrs = getAttributes();
   if (Attrs.hasAttribute(Attribute::NonNull) &&
       (AllowUndefOrPoison || Attrs.hasAttribute(Attribute::NoUndef)))
     return true;
-  else if (getDereferenceableBytes() > 0 &&
-           !NullPointerIsDefined(getParent(),
-                                 getType()->getPointerAddressSpace()))
+  if (getType()->isPointerTy() && getDereferenceableBytes() > 0 &&
+      !NullPointerIsDefined(getParent(), getType()->getPointerAddressSpace()))
     return true;
   return false;
 }

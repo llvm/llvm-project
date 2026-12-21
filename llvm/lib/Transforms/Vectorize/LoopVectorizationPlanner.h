@@ -909,9 +909,9 @@ class LoopVectorizationPlanner {
   /// The legality analysis.
   LoopVectorizationLegality *Legal;
 
-  /// The profitability analysis. Cleared after making cost based decisions.
-  /// This instance should never be used in any function that takes an explicit
-  /// PlanCM reference, since that instance overrides this one.
+  /// The profitability analysis. Cleared after making cost-based decisions.
+  /// Replaced by the epilogue cost model for the duration of
+  /// planForEpilogueTF().
   std::unique_ptr<LoopVectorizationCostModel> CM;
 
   /// VF selection state independent of cost-modeling decisions.
@@ -932,8 +932,7 @@ class LoopVectorizationPlanner {
   /// A builder used to construct the current plan.
   VPBuilder Builder;
 
-  /// Computes the cost of \p Plan for vectorization factor \p VF, using
-  /// \p PlanCM as the cost model.
+  /// Computes the cost of \p Plan for vectorization factor \p VF.
   ///
   /// The current implementation requires access to the
   /// LoopVectorizationLegality to handle inductions and reductions, which is
@@ -941,8 +940,7 @@ class LoopVectorizationPlanner {
   ///
   /// TODO: Move to VPlan::cost once the use of LoopVectorizationLegality has
   /// been retired.
-  InstructionCost cost(VPlan &Plan, ElementCount VF, VPRegisterUsage *RU,
-                       LoopVectorizationCostModel &PlanCM) const;
+  InstructionCost cost(VPlan &Plan, ElementCount VF, VPRegisterUsage *RU) const;
 
   /// Precompute costs for certain instructions using the legacy cost model. The
   /// function is used to bring up the VPlan-based cost model to initially avoid
@@ -1091,9 +1089,8 @@ private:
 
   /// Build an initial VPlan, with HCFG wrapping the original scalar loop and
   /// scalar transformations applied. Returns null if an initial VPlan cannot
-  /// be built. \p PlanCM is the cost model to use for decisions made while
-  /// building the plan.
-  VPlanPtr tryToBuildVPlan1(LoopVectorizationCostModel &PlanCM);
+  /// be built.
+  VPlanPtr tryToBuildVPlan1();
 
   /// Build a VPlan using VPRecipes according to the information gathered by
   /// Legal and VPlan-based analysis. For outer loops, performs basic recipe
@@ -1102,36 +1099,31 @@ private:
   /// can be built for the input range, set the largest included VF to the
   /// maximum VF for which no plan could be built. Each VPlan is built starting
   /// from a copy of \p InitialPlan, which is a plain CFG VPlan wrapping the
-  /// original scalar loop. \p PlanCM is the cost model used for legality
-  /// and widening decisions while building the plan.
-  VPlanPtr tryToBuildVPlan(VPlanPtr InitialPlan, VFRange &Range,
-                           LoopVectorizationCostModel &PlanCM);
+  /// original scalar loop.
+  VPlanPtr tryToBuildVPlan(VPlanPtr InitialPlan, VFRange &Range);
 
   /// Build VPlans for power-of-2 VF's between \p MinVF and \p MaxVF inclusive,
   /// based on \p VPlan1 and according to the information gathered by Legal
-  /// when it checked if it is legal to vectorize the loop. \p PlanCM is
-  /// the cost model to build these VPlans.
-  void buildVPlans(VPlan &VPlan1, ElementCount MinVF, ElementCount MaxVF,
-                   LoopVectorizationCostModel &PlanCM);
+  /// when it checked if it is legal to vectorize the loop.
+  void buildVPlans(VPlan &VPlan1, ElementCount MinVF, ElementCount MaxVF);
 
   /// Add ComputeReductionResult recipes to the middle block to compute the
   /// final reduction results. Add Select recipes to the latch block when
   /// folding tail, to feed ComputeReductionResult with the last or penultimate
-  /// iteration values according to the header mask. \p PlanCM is the cost
-  /// model used to build \p Plan.
-  void addReductionResultComputation(VPlanPtr &Plan, ElementCount MinVF,
-                                     LoopVectorizationCostModel &PlanCM);
+  /// iteration values according to the header mask.
+  void addReductionResultComputation(VPlanPtr &Plan, ElementCount MinVF);
 
   /// Returns true if the per-lane cost of VectorizationFactor A is lower than
-  /// that of B.
-  bool isMoreProfitable(const VectorizationFactor &A,
-                        const VectorizationFactor &B, bool HasTail,
-                        bool IsEpilogue = false) const;
+  /// that of B. \p PlanA and \p PlanB are the plans for \p A and \p B.
+  bool isMoreProfitable(const VectorizationFactor &A, const VPlan &PlanA,
+                        const VectorizationFactor &B, const VPlan &PlanB,
+                        bool HasTail, bool IsEpilogue = false) const;
 
   /// Returns true if the per-lane cost of VectorizationFactor A is lower than
   /// that of B in the context of vectorizing a loop with known \p MaxTripCount.
-  bool isMoreProfitable(const VectorizationFactor &A,
-                        const VectorizationFactor &B,
+  /// \p PlanA and \p PlanB are the plans for \p A and \p B.
+  bool isMoreProfitable(const VectorizationFactor &A, const VPlan &PlanA,
+                        const VectorizationFactor &B, const VPlan &PlanB,
                         const unsigned MaxTripCount, bool HasTail,
                         bool IsEpilogue = false) const;
 

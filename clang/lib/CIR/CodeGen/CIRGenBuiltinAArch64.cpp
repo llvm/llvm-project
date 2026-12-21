@@ -1253,7 +1253,13 @@ static mlir::Value emitCommonNeonBuiltinExpr(
     ops[0] = cgf.getBuilder().createBitcast(loc, ops[0], dTy);
     return cgf.getBuilder().createIntCast(ops[0], ty);
   }
-  case NEON::BI__builtin_neon_vmovn_v:
+  case NEON::BI__builtin_neon_vmovn_v: {
+    cir::VectorType qTy =
+        cgf.getBuilder().getExtendedOrTruncatedElementVectorType(
+            vTy, /*isExtended=*/true, !usgn);
+    ops[0] = cgf.getBuilder().createBitcast(ops[0], qTy);
+    return cgf.getBuilder().createIntCast(ops[0], vTy);
+  }
   case NEON::BI__builtin_neon_vmull_v:
   case NEON::BI__builtin_neon_vpadal_v:
   case NEON::BI__builtin_neon_vpadalq_v:
@@ -1274,18 +1280,41 @@ static mlir::Value emitCommonNeonBuiltinExpr(
   }
   case NEON::BI__builtin_neon_vqdmlal_v:
   case NEON::BI__builtin_neon_vqdmlsl_v:
-  case NEON::BI__builtin_neon_vqdmulhq_lane_v:
-  case NEON::BI__builtin_neon_vqdmulh_lane_v:
-  case NEON::BI__builtin_neon_vqrdmulhq_lane_v:
-  case NEON::BI__builtin_neon_vqrdmulh_lane_v:
-  case NEON::BI__builtin_neon_vqdmulhq_laneq_v:
-  case NEON::BI__builtin_neon_vqdmulh_laneq_v:
-  case NEON::BI__builtin_neon_vqrdmulhq_laneq_v:
-  case NEON::BI__builtin_neon_vqrdmulh_laneq_v:
     cgf.cgm.errorNYI(expr->getSourceRange(),
                      std::string("unimplemented AArch64 builtin call: ") +
                          ctx.BuiltinInfo.getName(builtinID));
     return mlir::Value{};
+  case NEON::BI__builtin_neon_vqdmulhq_lane_v:
+  case NEON::BI__builtin_neon_vqdmulh_lane_v:
+  case NEON::BI__builtin_neon_vqrdmulhq_lane_v:
+  case NEON::BI__builtin_neon_vqrdmulh_lane_v: {
+    // The type flags describe the non-quad lane operand, so the q forms
+    // return a vector with twice as many lanes.
+    cir::VectorType rTy = vTy;
+    if (builtinID == NEON::BI__builtin_neon_vqdmulhq_lane_v ||
+        builtinID == NEON::BI__builtin_neon_vqrdmulhq_lane_v)
+      rTy = cir::VectorType::getFixed(vTy.getElementType(),
+                                      vTy.getFixedSize() * 2);
+    cir::VectorType laneTy = getNeonType(
+        &cgf, NeonTypeFlags(neonType.getEltType(), false, /*isQuad=*/false));
+    return emitNeonCall(cgf.cgm, cgf.getBuilder(), {rTy, laneTy, cgf.sInt32Ty},
+                        ops,
+                        getLLVMIntrNameNoPrefix(
+                            static_cast<llvm::Intrinsic::ID>(llvmIntrinsic)),
+                        rTy, loc);
+  }
+  case NEON::BI__builtin_neon_vqdmulhq_laneq_v:
+  case NEON::BI__builtin_neon_vqdmulh_laneq_v:
+  case NEON::BI__builtin_neon_vqrdmulhq_laneq_v:
+  case NEON::BI__builtin_neon_vqrdmulh_laneq_v: {
+    cir::VectorType laneTy = getNeonType(
+        &cgf, NeonTypeFlags(neonType.getEltType(), false, /*isQuad=*/true));
+    return emitNeonCall(cgf.cgm, cgf.getBuilder(), {vTy, laneTy, cgf.sInt32Ty},
+                        ops,
+                        getLLVMIntrNameNoPrefix(
+                            static_cast<llvm::Intrinsic::ID>(llvmIntrinsic)),
+                        vTy, loc);
+  }
   case NEON::BI__builtin_neon_vqshl_n_v:
   case NEON::BI__builtin_neon_vqshlq_n_v: {
     llvm::StringRef intrName =

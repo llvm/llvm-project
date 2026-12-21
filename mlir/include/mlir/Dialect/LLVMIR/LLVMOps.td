@@ -770,6 +770,7 @@ def LLVM_InvokeOp
     : LLVM_Op<"invoke", [AttrSizedOperandSegments,
                          DeclareOpInterfaceMethods<BranchOpInterface>,
                          DeclareOpInterfaceMethods<CallOpInterface>,
+                         LLVM_VerifyCallCaptureAttrs,
                          DeclareOpInterfaceMethods<SymbolUserOpInterface>,
                          DeclareOpInterfaceMethods<WeightedBranchOpInterface>,
                          Terminator]> {
@@ -860,6 +861,7 @@ def LLVM_CallOp
           "call", [AttrSizedOperandSegments,
                    DeclareOpInterfaceMethods<FastmathFlagsInterface>,
                    DeclareOpInterfaceMethods<CallOpInterface>,
+                   LLVM_VerifyCallCaptureAttrs,
                    DeclareOpInterfaceMethods<SymbolUserOpInterface>]> {
   let summary = "Call to an LLVM function.";
   let description = [{
@@ -2777,7 +2779,7 @@ def LLVM_MetadataAsValueOp
 
 def LLVM_CallIntrinsicOp
     : LLVM_Op<"call_intrinsic",
-              [ArgAndResultAttrsOpInterface,
+              [ArgAndResultAttrsOpInterface, LLVM_VerifyCallCaptureAttrs,
                AttrSizedOperandSegments,
                DeclareOpInterfaceMethods<FastmathFlagsInterface>]> {
   let summary = "Call to an LLVM intrinsic function.";

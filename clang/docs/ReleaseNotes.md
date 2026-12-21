@@ -1057,12 +1057,32 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Add a missing immediate-escalation diagnostic note.
 
+- Keyword compatibility warnings such as `-Wc++-keyword` and `-Wc++20-compat`
+  no longer fire on assembly and Objective-C files. (#GH252081) (#GH142775)
+
+- Template diffing no longer drops qualifiers on template arguments written
+  through a typedef or alias, which made messages show identical types such as
+  `'S3<S2<...>>'` and `'S3<S2<...>>'`. (#GH180046)
+
+- Clang now points to the backslash that continues a function-like macro
+  definition when a directive such as `#include` on the next line triggers
+  a stringization error. (#GH97482)
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
 
 ### Bug Fixes in This Version
 
+- Fixed a bug in C++11 and later where token pasting (`##`) producing a
+  character or string literal with a reserved `ud-suffix` (not starting with
+  `_`) was rejected as an invalid preprocessing token. (#GH132535)
+- Fixed a bug where token pasting (`##`) producing an invalid universal
+  character name (such as `\u0000`), invalid raw string literal, or other
+  unknown token was not diagnosed as an invalid preprocessing token.
+  (#GH97741), (#GH132535)
+- Fixed incorrect diagnostic line numbers for `#line 0` at the end of a file
+  and for very large `#line` values. (#GH211535)
 - Fixed a bug in `#pragma include_alias` where filenames containing escaped
   newlines or trigraphs could be corrupted. (#GH196478)
 - Fixed a bug where `-E -dM` stopped dumping macro definitions early in
@@ -1159,6 +1179,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed implicit modules not being rebuilt after changes to `#embed` files.
 - Fixed `clang-scan-deps` not reporting dependencies from `#embed` and `__has_embed`.
 - Fixed an assertion when encountering malformed `struct` and `enum` declarations with missing closing braces. (#GH118061)
+- Clang now normalize `\r\n` to `\n` during `-E` to avoid emitting `\r\r\n`. (#GH122070)
+- Fixed a crash in function template partial ordering during constructor signature help in a class template with a pack. (#GH226788)
 - `__has_include`, `__has_include_next` and `__has_embed` no longer look up the
   file in an operand of a `#if` expression whose value is not used, such as the
   right-hand side of `0 &&`, matching GCC. A file that is never used no longer
@@ -1550,9 +1572,13 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   directly and once through a using-declaration. (#GH249390)
 
 - The in-class initialization of a static data member is now treated as
-  manifestly constant-evaluated when appropriate.
+  manifestly constant-evaluated when appropriate. (#GH157092)
 
 - Correctly serialize immediate functions in modules.
+
+- Fixed incorrect manglings and redefinition errors when a non-type template
+  parameter of pointer or reference type is substituted with a pointer or
+  reference to a subobject.
 
 #### Bug Fixes to AST Handling
 
@@ -1723,6 +1749,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
   - C2-Pro (`c2-pro`).
   - C2-Ultra (`c2-ultra`).
+  - Neoverse N4 (`neoverse-n4`).
 
 - Assembler/disassembler support has been added for Armv9.8-A (2026)
   architecture extensions.

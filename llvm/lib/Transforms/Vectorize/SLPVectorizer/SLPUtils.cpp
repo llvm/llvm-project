@@ -1912,4 +1912,14 @@ bool areTwoInsertFromSameBuildVector(
   return false;
 }
 
+Value *createFreezeAfterDef(IRBuilderBase &Builder, Value *V, Function &F,
+                            const Twine &Name) {
+  IRBuilderBase::InsertPointGuard Guard(Builder);
+  if (auto *I = dyn_cast<Instruction>(V))
+    Builder.SetInsertPoint(*I->getInsertionPointAfterDef());
+  else
+    Builder.SetInsertPoint(F.getEntryBlock().getFirstInsertionPt());
+  return Builder.CreateFreeze(V, Name);
+}
+
 } // namespace llvm::slpvectorizer

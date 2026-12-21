@@ -1017,6 +1017,11 @@ class AtomicLoadOp<PatFrag Op, RegisterClass DRC, RegisterClass PTRRC>
     : Pseudo<(outs DRC:$rd), (ins PTRRC:$rr, DRC:$operand), "atomic_op",
              [(set DRC:$rd, (Op i16:$rr, DRC:$operand))]>;
 
+let hasSideEffects = 0, mayLoad = 1, mayStore = 1 in
+class AtomicCmpSwap<PatFrag Op, RegisterClass DRC, RegisterClass PTRRC>
+    : Pseudo<(outs DRC:$rd), (ins PTRRC:$rr, DRC:$cmp, DRC:$swap), "atomic_op",
+             [(set DRC:$rd, (Op i16:$rr, DRC:$cmp, DRC:$swap))]>;
+
 // Atomic instructions
 // ===================
 //
@@ -1046,6 +1051,9 @@ let usesCustomInserter = 1, Defs = [SREG] in {
   def AtomicLoadOr16 : AtomicLoadOp16<atomic_load_or_i16>;
   def AtomicLoadXor8 : AtomicLoadOp8<atomic_load_xor_i8>;
   def AtomicLoadXor16 : AtomicLoadOp16<atomic_load_xor_i16>;
+  def AtomicCmpSwap8 : AtomicCmpSwap<atomic_cmp_swap_i8, GPR8, PTRREGS>;
+  def AtomicCmpSwap16
+      : AtomicCmpSwap<atomic_cmp_swap_i16, DREGSNOZ, PTRDISPREGS>;
 }
 
 let hasSideEffects = 1 in

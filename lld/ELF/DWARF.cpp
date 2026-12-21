@@ -22,7 +22,7 @@ using namespace llvm::object;
 using namespace lld;
 using namespace lld::elf;
 
-template <class ELFT> LLDDwarfObj<ELFT>::LLDDwarfObj(ObjFile<ELFT> *obj) {
+LLDDwarfObj::LLDDwarfObj(ObjFile *obj) : isLE(obj->ctx.arg.isLE) {
   // Get the ELF sections to retrieve sh_flags. See the SHF_GROUP comment below.
   ArrayRef<ELF64LE::Shdr> objSections = obj->getELFShdrs();
   assert(objSections.size() == obj->getSections().size());
@@ -31,7 +31,7 @@ template <class ELFT> LLDDwarfObj<ELFT>::LLDDwarfObj(ObjFile<ELFT> *obj) {
       continue;
 
     if (LLDDWARFSection *m =
-            StringSwitch<LLDDWARFSection *>(sec->name)
+            StringSwitch<LLDDWARFSection *>(sec->name())
                 .Case(".debug_addr", &addrSection)
                 .Case(".debug_gnu_pubnames", &gnuPubnamesSection)
                 .Case(".debug_gnu_pubtypes", &gnuPubtypesSection)
@@ -48,13 +48,13 @@ template <class ELFT> LLDDwarfObj<ELFT>::LLDDwarfObj(ObjFile<ELFT> *obj) {
       continue;
     }
 
-    if (sec->name == ".debug_abbrev")
+    if (sec->name() == ".debug_abbrev")
       abbrevSection = toStringRef(sec->contentMaybeDecompress());
-    else if (sec->name == ".debug_str")
+    else if (sec->name() == ".debug_str")
       strSection = toStringRef(sec->contentMaybeDecompress());
-    else if (sec->name == ".debug_line_str")
+    else if (sec->name() == ".debug_line_str")
       lineStrSection = toStringRef(sec->contentMaybeDecompress());
-    else if (sec->name == ".debug_info" &&
+    else if (sec->name() == ".debug_info" &&
              !(objSections[i].sh_flags & ELF::SHF_GROUP)) {
       // In DWARF v5, -fdebug-types-section places type units in .debug_info
       // sections in COMDAT groups. They are not compile units and thus should
@@ -89,11 +89,10 @@ static uint64_t resolveRel(uint64_t /*type*/, uint64_t /*offset*/, uint64_t s,
 // Find if there is a relocation at Pos in Sec.  The code is a bit
 // more complicated than usual because we need to pass a section index
 // to llvm since it has no idea about InputSection.
-template <class ELFT>
-std::optional<RelocAddrEntry>
-LLDDwarfObj<ELFT>::find(const llvm::DWARFSection &dsec, uint64_t pos) const {
+std::optional<RelocAddrEntry> LLDDwarfObj::find(const llvm::DWARFSection &dsec,
+                                                uint64_t pos) const {
   auto &lsec = static_cast<const LLDDWARFSection &>(dsec);
-  const InputSectionBase &sec = *lsec.sec;
+  const InputSection &sec = *lsec.sec;
   ArrayRef<ELF64LE::Rela> rels = lsec.relas;
   auto it =
       partition_point(rels, [=](const auto &a) { return a.r_offset < pos; });
@@ -101,7 +100,7 @@ LLDDwarfObj<ELFT>::find(const llvm::DWARFSection &dsec, uint64_t pos) const {
     return std::nullopt;
   const ELF64LE::Rela &rel = *it;
 
-  const ObjFile<ELFT> *file = sec.getFile<ELFT>();
+  const ObjFile *file = sec.getFile();
   Ctx &ctx = sec.getCtx();
   uint32_t symIndex = rel.getSymbol(ctx.arg.isMips64EL);
   const ELF64LE::Sym &sym = file->getELFSyms()[symIndex];
@@ -123,8 +122,3 @@ LLDDwarfObj<ELFT>::find(const llvm::DWARFSection &dsec, uint64_t pos) const {
       val,      std::optional<object::RelocationRef>(),
       0,        sec.implicitAddends ? resolveRel : resolveRela};
 }
-
-template class elf::LLDDwarfObj<ELF32LE>;
-template class elf::LLDDwarfObj<ELF32BE>;
-template class elf::LLDDwarfObj<ELF64LE>;
-template class elf::LLDDwarfObj<ELF64BE>;

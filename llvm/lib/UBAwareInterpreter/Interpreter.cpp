@@ -64,8 +64,10 @@ static void applyNoFPClassAttr(AnyValue &V, FPClassTest NoFPClass) {
 }
 
 static void applyNonNullAttr(AnyValue &V, unsigned AS, const DataLayout &DL) {
-  if (V.isPointer() && V.asPointer().isNullPtr(AS, DL))
-    V = AnyValue::poison();
+  forEachScalarValue(V, [AS, &DL](AnyValue &Scalar) {
+    if (Scalar.isPointer() && Scalar.asPointer().isNullPtr(AS, DL))
+      Scalar = AnyValue::poison();
+  });
 }
 
 static void applyAlignAttr(AnyValue &V, Align Alignment) {
@@ -2553,12 +2555,10 @@ public:
           CRAttr.isValid())
         applyNoFPClassAttr(V, CRAttr.getNoFPClass());
     }
-    if (Ty->isPointerTy()) {
+    if (Ty->isPtrOrPtrVectorTy()) {
       if (AttrsAtCallSite.hasAttribute(Attribute::NonNull) ||
           AttrsAtCallee.hasAttribute(Attribute::NonNull))
         applyNonNullAttr(V, Ty->getPointerAddressSpace(), DL);
-    }
-    if (Ty->isPtrOrPtrVectorTy()) {
       if (MaybeAlign Align = AttrsAtCallSite.getAlignment())
         applyAlignAttr(V, *Align);
       if (MaybeAlign Align = AttrsAtCallee.getAlignment())

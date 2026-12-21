@@ -1888,6 +1888,9 @@ class StoppedEvent(Event, event=EventName.STOPPED):
         text: Optional[str] = None
         allThreadsStopped: Optional[bool] = None
         hitBreakpointIds: Optional[List[int]] = None
+        focusedStackFrameId: Optional[int] = field(
+            metadata={"alias": "$__lldb_focusedStackFrameId"}, default=None
+        )
 
     body: Body
 

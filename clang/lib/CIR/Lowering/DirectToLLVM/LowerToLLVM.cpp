@@ -3655,6 +3655,9 @@ CIRToLLVMGlobalOpLowering::lowerGlobalAttributes(
   if (mlir::ArrayAttr typeMD = op.getTypeMetadataAttr())
     attributes.push_back(rewriter.getNamedAttr(
         cir::CIRDialect::getTypeMetadataAttrName(), typeMD));
+  if (cir::VCallVisibilityAttr vcallVis = op.getVcallVisibilityAttr())
+    attributes.push_back(rewriter.getNamedAttr(
+        cir::CIRDialect::getVCallVisibilityAttrName(), vcallVis));
 
   if (cir::SanitizerMetadataAttr sanitizerMetadata =
           op.getSanitizerMetadataAttr())
@@ -4014,12 +4017,17 @@ CIRToLLVMGlobalOpLowering::matchAndRewriteRegionInitializedGlobal(
 
   if (hasLocalVTableAlias(op)) {
     // The vtable is defined under a local name; its own is an alias to it.
+    SmallVector<mlir::NamedAttribute> aliasAttrs = llvm::filter_to_vector(
+        lowerGlobalAttributes(op, rewriter), [](mlir::NamedAttribute attr) {
+          return attr.getName() != cir::CIRDialect::getTypeMetadataAttrName() &&
+                 attr.getName() !=
+                     cir::CIRDialect::getVCallVisibilityAttrName();
+        });
     rewriter.setInsertionPointAfter(newGlobalOp);
     auto aliasOp = mlir::LLVM::AliasOp::create(
         rewriter, loc, newGlobalOp.getType(), convertLinkage(op.getLinkage()),
         op.getSymName(), op.getDsoLocal(),
-        mlir::LLVM::ThreadLocalMode::NotThreadLocal,
-        lowerGlobalAttributes(op, rewriter));
+        mlir::LLVM::ThreadLocalMode::NotThreadLocal, aliasAttrs);
     {
       mlir::OpBuilder::InsertionGuard guard(rewriter);
       rewriter.createBlock(&aliasOp.getInitializerRegion());

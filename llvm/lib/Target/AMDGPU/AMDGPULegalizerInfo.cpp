@@ -736,6 +736,8 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
   const LLT I32 = LLT::integer(32);
   const LLT I64 = LLT::integer(64);
   const LLT V2I16 = LLT::fixed_vector(2, I16);
+  const LLT V4I16 = LLT::fixed_vector(4, I16);
+  const LLT V2I32 = LLT::fixed_vector(2, I32);
 
   getActionDefinitionsBuilder(G_BR).alwaysLegal();
 
@@ -908,7 +910,7 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
   // Report legal for any types we can handle anywhere. For the cases only legal
   // on the SALU, RegBankSelect will be able to re-legalize.
   getActionDefinitionsBuilder({G_AND, G_OR, G_XOR})
-      .legalFor({S32, S1, S64, V2S32, S16, V2S16, V4S16})
+      .legalFor({I32, I1, I64, V2I32, I16, V2I16, V4I16})
       .clampScalar(0, S32, S64)
       .moreElementsIf(isSmallOddVector(0), oneMoreElement(0))
       .fewerElementsIf(
@@ -950,7 +952,8 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
       .moreElementsIf(isSmallOddVector(0), oneMoreElement(0))
       .clampScalarOrElt(0, S32, MaxScalar)
       .widenScalarToNextPow2(0, 32)
-      .clampMaxNumElements(0, S32, 16);
+      .clampMaxNumElements(0, S32, 16)
+      .scalarize(0);
 
   // An alloca in the VGPR ("as memory") address space is diagnosed; see
   // legalizeFrameIndexVGPR.

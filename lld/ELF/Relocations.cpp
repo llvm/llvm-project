@@ -17,7 +17,7 @@
 //
 // Note: This file analyzes what needs to be done but doesn't apply the
 // actual relocations - that happens later in InputSection::writeTo().
-// Instead, it populates Relocation objects in InputSectionBase::relocations
+// Instead, it populates Relocation objects in InputSection::relocations
 // and creates necessary synthetic sections (GOT, PLT, etc.).
 //
 // In addition, this file implements the core Thunk creation logic, called
@@ -61,8 +61,8 @@ static void printDefinedLocation(ELFSyncStream &s, const Symbol &sym) {
 // >>> defined in /home/alice/src/foo.o
 // >>> referenced by bar.c:12 (/home/alice/src/bar.c:12)
 // >>>               /home/alice/src/bar.o:(.text+0x1)
-void elf::printLocation(ELFSyncStream &s, InputSectionBase &sec,
-                        const Symbol &sym, uint64_t off) {
+void elf::printLocation(ELFSyncStream &s, InputSection &sec, const Symbol &sym,
+                        uint64_t off) {
   printDefinedLocation(s, sym);
   s << "\n>>> referenced by ";
   auto tell = s.tell();
@@ -84,7 +84,7 @@ void elf::reportRangeError(Ctx &ctx, uint8_t *loc, const Relocation &rel,
     if (!rel.sym->isSection())
       diag << "; references '" << rel.sym << '\'';
     else if (auto *d = dyn_cast<Defined>(rel.sym))
-      diag << "; references section '" << d->section->name << "'";
+      diag << "; references section '" << d->section->name() << "'";
 
     if (ctx.arg.emachine == EM_X86_64 && rel.type == R_X86_64_PC32 &&
         rel.sym->getOutputSection() &&
@@ -98,7 +98,7 @@ void elf::reportRangeError(Ctx &ctx, uint8_t *loc, const Relocation &rel,
   if (rel.sym && !rel.sym->isSection())
     printDefinedLocation(diag, *rel.sym);
 
-  if (errPlace.isec && errPlace.isec->name.starts_with(".debug"))
+  if (errPlace.isec && errPlace.isec->name().starts_with(".debug"))
     diag << "; consider recompiling with -fdebug-types-section to reduce size "
             "of debug sections";
 }
@@ -245,7 +245,7 @@ static SmallPtrSet<SharedSymbol *, 4> getSymbolsAt(Ctx &ctx, SharedSymbol &ss) {
 // in .bss and in the case of a canonical plt entry it is in .plt. This function
 // replaces the existing symbol with a Defined pointing to the appropriate
 // location.
-static void replaceWithDefined(Ctx &ctx, Symbol &sym, InputSectionBase &sec,
+static void replaceWithDefined(Ctx &ctx, Symbol &sym, InputSection &sec,
                                uint64_t value, uint64_t size) {
   uint16_t versionId = sym.versionId;
   Defined(sym.file, StringRef(), sym.binding, sym.stOther, sym.type, value,
@@ -300,7 +300,7 @@ static void replaceWithDefined(Ctx &ctx, Symbol &sym, InputSectionBase &sec,
 // to the variable in .bss. This kind of issue is sometimes very hard to
 // debug. What's a solution? Instead of exporting a variable V from a DSO,
 // define an accessor getV().
-template <class ELFT> static void addCopyRelSymbol(Ctx &ctx, SharedSymbol &ss) {
+static void addCopyRelSymbol(Ctx &ctx, SharedSymbol &ss) {
   // Copy relocation against zero-sized symbol doesn't make sense.
   uint64_t symSize = ss.getSize();
   if (symSize == 0 || ss.alignment == 0)
@@ -308,7 +308,8 @@ template <class ELFT> static void addCopyRelSymbol(Ctx &ctx, SharedSymbol &ss) {
 
   // See if this symbol is in a read-only segment. If so, preserve the symbol's
   // memory protection by reserving space in the .bss.rel.ro section.
-  bool isRO = isReadOnly<ELFT>(ss);
+  bool isRO;
+  invokeELFT(isRO = isReadOnly, ss);
   BssSection *sec = make<BssSection>(ctx, isRO ? ".bss.rel.ro" : ".bss",
                                      symSize, ss.alignment);
   OutputSection *osec = (isRO ? ctx.in.bssRelRo : ctx.in.bss)->getParent();
@@ -383,18 +384,18 @@ private:
 } // namespace
 
 // Custom error message if Sym is defined in a discarded section.
-template <class ELFT>
 static void maybeReportDiscarded(Ctx &ctx, ELFSyncStream &msg, Undefined &sym) {
-  auto *file = dyn_cast<ObjFile<ELFT>>(sym.file);
+  auto *file = dyn_cast<ObjFile>(sym.file);
   if (!file || !sym.discardedSecIdx)
     return;
   ArrayRef<ELF64LE::Shdr> objSections = file->getELFShdrs();
 
   if (sym.type == ELF::STT_SECTION) {
     msg << "relocation refers to a discarded section: ";
-    msg << CHECK2(file->getObj().getSectionName(
-                      file->template getRawShdrs<ELFT>()[sym.discardedSecIdx]),
-                  file);
+    msg << CHECK2(
+        file->getSectionName(objSections[sym.discardedSecIdx],
+                             CHECK2(file->getSectionStringTable(), file)),
+        file);
   } else {
     msg << "relocation refers to a symbol in a discarded section: " << &sym;
   }
@@ -569,29 +570,14 @@ static void reportUndefinedSymbol(Ctx &ctx, const UndefinedDiag &undef,
     }
   };
 
-  switch (ctx.arg.ekind) {
-  case ELF32LEKind:
-    maybeReportDiscarded<ELF32LE>(ctx, msg, sym);
-    break;
-  case ELF32BEKind:
-    maybeReportDiscarded<ELF32BE>(ctx, msg, sym);
-    break;
-  case ELF64LEKind:
-    maybeReportDiscarded<ELF64LE>(ctx, msg, sym);
-    break;
-  case ELF64BEKind:
-    maybeReportDiscarded<ELF64BE>(ctx, msg, sym);
-    break;
-  default:
-    llvm_unreachable("");
-  }
+  maybeReportDiscarded(ctx, msg, sym);
   if (msg.str().empty())
     msg << "undefined " << visibility() << "symbol: " << &sym;
 
   const size_t maxUndefReferences = 3;
   for (UndefinedDiag::Loc l :
        ArrayRef(undef.locs).take_front(maxUndefReferences)) {
-    InputSectionBase &sec = *l.sec;
+    InputSection &sec = *l.sec;
     uint64_t offset = l.offset;
 
     msg << "\n>>> referenced by ";
@@ -658,7 +644,7 @@ void elf::reportUndefinedSymbols(Ctx &ctx) {
 
 // Report an undefined symbol if necessary.
 // Returns true if the undefined symbol will produce an error message.
-bool elf::maybeReportUndefined(Ctx &ctx, Undefined &sym, InputSectionBase &sec,
+bool elf::maybeReportUndefined(Ctx &ctx, Undefined &sym, InputSection &sec,
                                uint64_t offset) {
   // If versioned, issue an error (even if the symbol is weak) because we don't
   // know the defining filename which is required to construct a Verneed entry.
@@ -682,7 +668,8 @@ bool elf::maybeReportUndefined(Ctx &ctx, Undefined &sym, InputSectionBase &sec,
   // PPC32 .got2 is similar but cannot be fixed. Multiple .got2 is infeasible
   // because .LC0-.LTOC is not representable if the two labels are in different
   // .got2
-  if (sym.discardedSecIdx != 0 && (sec.name == ".got2" || sec.name == ".toc"))
+  if (sym.discardedSecIdx != 0 &&
+      (sec.name() == ".got2" || sec.name() == ".toc"))
     return false;
 
   bool isWarning =
@@ -708,9 +695,9 @@ bool RelocScan::checkTlsLe(uint64_t offset, Symbol &sym, RelType type) {
 }
 
 template <bool concurrent = false>
-static void addRelativeReloc(Ctx &ctx, InputSectionBase &isec,
-                             uint64_t offsetInSec, Symbol &sym, int64_t addend,
-                             RelExpr expr, RelType type, unsigned shard = 0) {
+static void addRelativeReloc(Ctx &ctx, InputSection &isec, uint64_t offsetInSec,
+                             Symbol &sym, int64_t addend, RelExpr expr,
+                             RelType type, unsigned shard = 0) {
   bool isAArch64Auth =
       ctx.arg.emachine == EM_AARCH64 && type == R_AARCH64_AUTH_ABS64;
 
@@ -1131,7 +1118,7 @@ void RelocScan::processAux(RelExpr expr, RelType type, uint64_t offset,
   printLocation(diag, *sec, sym, offset);
 }
 
-void TargetInfo::scanSectionImpl(InputSectionBase &sec,
+void TargetInfo::scanSectionImpl(InputSection &sec,
                                  ArrayRef<ELF64LE::Rela> rels, unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   // Many relocations end up in sec.relocations.
@@ -1153,7 +1140,7 @@ void TargetInfo::scanSectionImpl(InputSectionBase &sec,
   }
 }
 
-void TargetInfo::scanSection(InputSectionBase &sec, unsigned shard) {
+void TargetInfo::scanSection(InputSection &sec, unsigned shard) {
   elf::scanSection1(*this, sec, shard);
 }
 
@@ -1191,8 +1178,8 @@ void elf::scanRelocations(Ctx &ctx) {
   parallelForSharded(
       numWorkers, ctx.objectFiles.size() + 1, [&](size_t shard, size_t i) {
         if (i != 0) {
-          for (InputSectionBase *s : ctx.objectFiles[i - 1]->getSections())
-            if (s && s->kind() == InputSectionBase::Regular && s->isLive() &&
+          for (InputSection *s : ctx.objectFiles[i - 1]->getSections())
+            if (s && s->kind() == InputSection::Regular && s->isLive() &&
                 (s->flags & SHF_ALLOC) &&
                 !(s->type == SHT_ARM_EXIDX && ctx.arg.emachine == EM_ARM))
               ctx.target->scanSection(*s, shard);
@@ -1321,7 +1308,7 @@ void elf::postScanRelocations(Ctx &ctx) {
                   ctx.target->pltRel, sym);
     if (flags & NEEDS_COPY) {
       if (sym.isObject()) {
-        invokeELFT(addCopyRelSymbol, ctx, cast<SharedSymbol>(sym));
+        addCopyRelSymbol(ctx, cast<SharedSymbol>(sym));
         // NEEDS_COPY is cleared for sym and its aliases so that in
         // later iterations aliases won't cause redundant copies.
         assert(!sym.hasFlag(NEEDS_COPY));
@@ -1798,7 +1785,7 @@ static bool isThunkSectionCompatible(InputSection *source, Thunk &thunk) {
   if (thunk.getTargetInputSection())
     return true;
 
-  InputSectionBase *target = thunk.getThunkTargetSym()->section;
+  InputSection *target = thunk.getThunkTargetSym()->section;
   OutputSection *sourceOS = source->getOutputSection();
   OutputSection *targetOS = target->getOutputSection();
   assert(sourceOS && targetOS);
@@ -1885,7 +1872,7 @@ bool ThunkCreator::addSyntheticLandingPads() {
     std::tie(lpt, isNew) = getSyntheticLandingPad(dr, t->addend);
     if (isNew) {
       addressesChanged = true;
-      getISThunkSec(cast<InputSection>(dr.section))->addThunk(lpt);
+      getISThunkSec(dr.section)->addThunk(lpt);
     }
     t->landingPad = lpt->getThunkTargetSym();
   }
@@ -2014,7 +2001,7 @@ static void scanCrossRefs(Ctx &ctx, const NoCrossRefCommand &cmd,
     if (!sym.isSection())
       toSymName = toStr(ctx, sym);
     else if (auto *d = dyn_cast<Defined>(&sym))
-      toSymName = d->section->name;
+      toSymName = d->section->name();
     Err(ctx) << sec->getLocation(r.r_offset)
              << ": prohibited cross reference from '" << osec->name << "' to '"
              << toSymName << "' in '" << dstOsec->name << "'";

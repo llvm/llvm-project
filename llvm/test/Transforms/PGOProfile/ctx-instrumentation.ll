@@ -50,7 +50,7 @@ define void @foo(i32 %a, ptr %fct) {
 ; LOWERING-NEXT:    [[TMP4:%.*]] = call ptr @llvm.threadlocal.address.p0(ptr @__llvm_ctx_profile_expected_callee)
 ; LOWERING-NEXT:    [[TMP5:%.*]] = getelementptr [8 x i8], ptr [[TMP4]], i64 [[TMP3]]
 ; LOWERING-NEXT:    [[TMP6:%.*]] = call ptr @llvm.threadlocal.address.p0(ptr @__llvm_ctx_profile_callsite)
-; LOWERING-NEXT:    [[TMP7:%.*]] = getelementptr [4 x i8], ptr [[TMP6]], i64 [[TMP3]]
+; LOWERING-NEXT:    [[TMP7:%.*]] = getelementptr [8 x i8], ptr [[TMP6]], i64 [[TMP3]]
 ; LOWERING-NEXT:    [[TMP8:%.*]] = and i64 [[TMP2]], -2
 ; LOWERING-NEXT:    [[TMP9:%.*]] = inttoptr i64 [[TMP8]] to ptr
 ; LOWERING-NEXT:    [[T:%.*]] = icmp eq i32 [[A]], 0
@@ -109,7 +109,7 @@ define void @an_entrypoint(i32 %a) {
 ; LOWERING-NEXT:    [[TMP4:%.*]] = call ptr @llvm.threadlocal.address.p0(ptr @__llvm_ctx_profile_expected_callee)
 ; LOWERING-NEXT:    [[TMP5:%.*]] = getelementptr [8 x i8], ptr [[TMP4]], i64 [[TMP3]]
 ; LOWERING-NEXT:    [[TMP6:%.*]] = call ptr @llvm.threadlocal.address.p0(ptr @__llvm_ctx_profile_callsite)
-; LOWERING-NEXT:    [[TMP7:%.*]] = getelementptr [4 x i8], ptr [[TMP6]], i64 [[TMP3]]
+; LOWERING-NEXT:    [[TMP7:%.*]] = getelementptr [8 x i8], ptr [[TMP6]], i64 [[TMP3]]
 ; LOWERING-NEXT:    [[TMP8:%.*]] = and i64 [[TMP2]], -2
 ; LOWERING-NEXT:    [[TMP9:%.*]] = inttoptr i64 [[TMP8]] to ptr
 ; LOWERING-NEXT:    [[T:%.*]] = icmp eq i32 [[A]], 0
@@ -252,7 +252,7 @@ define void @no_counters() {
 ; LOWERING-NEXT:    [[TMP4:%.*]] = call ptr @llvm.threadlocal.address.p0(ptr @__llvm_ctx_profile_expected_callee)
 ; LOWERING-NEXT:    [[TMP5:%.*]] = getelementptr [8 x i8], ptr [[TMP4]], i64 [[TMP3]]
 ; LOWERING-NEXT:    [[TMP6:%.*]] = call ptr @llvm.threadlocal.address.p0(ptr @__llvm_ctx_profile_callsite)
-; LOWERING-NEXT:    [[TMP7:%.*]] = getelementptr [4 x i8], ptr [[TMP6]], i64 [[TMP3]]
+; LOWERING-NEXT:    [[TMP7:%.*]] = getelementptr [8 x i8], ptr [[TMP6]], i64 [[TMP3]]
 ; LOWERING-NEXT:    [[TMP8:%.*]] = and i64 [[TMP2]], -2
 ; LOWERING-NEXT:    [[TMP9:%.*]] = inttoptr i64 [[TMP8]] to ptr
 ; LOWERING-NEXT:    store volatile ptr @bar, ptr [[TMP5]], align 8
@@ -302,7 +302,7 @@ define void @has_musttail_calls() {
 ; LOWERING-NEXT:    [[TMP4:%.*]] = call ptr @llvm.threadlocal.address.p0(ptr @__llvm_ctx_profile_expected_callee)
 ; LOWERING-NEXT:    [[TMP5:%.*]] = getelementptr [8 x i8], ptr [[TMP4]], i64 [[TMP3]]
 ; LOWERING-NEXT:    [[TMP6:%.*]] = call ptr @llvm.threadlocal.address.p0(ptr @__llvm_ctx_profile_callsite)
-; LOWERING-NEXT:    [[TMP7:%.*]] = getelementptr [4 x i8], ptr [[TMP6]], i64 [[TMP3]]
+; LOWERING-NEXT:    [[TMP7:%.*]] = getelementptr [8 x i8], ptr [[TMP6]], i64 [[TMP3]]
 ; LOWERING-NEXT:    [[TMP8:%.*]] = and i64 [[TMP2]], -2
 ; LOWERING-NEXT:    [[TMP9:%.*]] = inttoptr i64 [[TMP8]] to ptr
 ; LOWERING-NEXT:    store volatile ptr @bar, ptr [[TMP5]], align 8
@@ -360,7 +360,7 @@ define void @call_alias(ptr %a) {
 ; LOWERING-NEXT:    [[TMP3:%.*]] = call ptr @llvm.threadlocal.address.p0(ptr @__llvm_ctx_profile_expected_callee)
 ; LOWERING-NEXT:    [[TMP4:%.*]] = getelementptr [8 x i8], ptr [[TMP3]], i64 [[TMP2]]
 ; LOWERING-NEXT:    [[TMP5:%.*]] = call ptr @llvm.threadlocal.address.p0(ptr @__llvm_ctx_profile_callsite)
-; LOWERING-NEXT:    [[TMP6:%.*]] = getelementptr [4 x i8], ptr [[TMP5]], i64 [[TMP2]]
+; LOWERING-NEXT:    [[TMP6:%.*]] = getelementptr [8 x i8], ptr [[TMP5]], i64 [[TMP2]]
 ; LOWERING-NEXT:    [[TMP7:%.*]] = and i64 [[TMP1]], -2
 ; LOWERING-NEXT:    [[TMP8:%.*]] = inttoptr i64 [[TMP7]] to ptr
 ; LOWERING-NEXT:    store volatile ptr @foo_alias, ptr [[TMP4]], align 8

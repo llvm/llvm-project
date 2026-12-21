@@ -138,6 +138,7 @@ filegroup(
         "//clang",
         "//clang:builtin_headers_gen",
         "//lldb",
+        "//lldb:lit-cpuid",
         "//lldb:lldb-dap",
         "//lldb:lldb-mcp",
         "//lldb:lldb-test",
