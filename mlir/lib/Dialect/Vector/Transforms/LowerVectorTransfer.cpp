@@ -92,6 +92,10 @@ struct TransferReadPermutationLowering
     // TODO: support 0-d corner case.
     if (op.getTransferRank() == 0)
       return rewriter.notifyMatchFailure(op, "0-d corner case not supported");
+    // The vector rank exceeds the transfer rank for a vector element type.
+    if (isa<VectorType>(op.getShapedType().getElementType()))
+      return rewriter.notifyMatchFailure(
+          op, "source with vector element type not supported");
 
     SmallVector<unsigned> permutation;
     AffineMap map = op.getPermutationMap();
@@ -180,6 +184,10 @@ struct TransferWritePermutationLowering
     // TODO: support 0-d corner case.
     if (op.getTransferRank() == 0)
       return rewriter.notifyMatchFailure(op, "0-d corner case not supported");
+    // The vector rank exceeds the transfer rank for a vector element type.
+    if (isa<VectorType>(op.getShapedType().getElementType()))
+      return rewriter.notifyMatchFailure(
+          op, "source with vector element type not supported");
 
     SmallVector<unsigned> permutation;
     AffineMap map = op.getPermutationMap();
@@ -256,6 +264,10 @@ struct TransferWriteNonPermutationLowering
     // TODO: support 0-d corner case.
     if (op.getTransferRank() == 0)
       return rewriter.notifyMatchFailure(op, "0-d corner case not supported");
+    // The vector rank exceeds the transfer rank for a vector element type.
+    if (isa<VectorType>(op.getShapedType().getElementType()))
+      return rewriter.notifyMatchFailure(
+          op, "source with vector element type not supported");
     SmallVector<unsigned> permutation;
     AffineMap map = op.getPermutationMap();
     if (map.isPermutationOfMinorIdentityWithBroadcasting(permutation)) {
@@ -342,6 +354,10 @@ struct TransferOpReduceRank
     // TODO: support 0-d corner case.
     if (op.getTransferRank() == 0)
       return rewriter.notifyMatchFailure(op, "0-d corner case not supported");
+    // The vector rank exceeds the transfer rank for a vector element type.
+    if (isa<VectorType>(op.getShapedType().getElementType()))
+      return rewriter.notifyMatchFailure(
+          op, "source with vector element type not supported");
     // The passthru has the leading broadcast dims, so it cannot be forwarded
     // to the lower-rank read.
     // TODO: support the passthru with a select after the broadcast.

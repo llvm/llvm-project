@@ -589,6 +589,58 @@ func.func @negative_xfer_read_bcast_dim_masked_with_passthru(
 }
 
 ///----------------------------------------------------------------------------------------
+/// [Pattern: all of the above]
+///
+/// A source with a vector element type is not supported: the vector has more
+/// dims than the permutation map has results. The transfer is not lowered.
+///----------------------------------------------------------------------------------------
+
+// CHECK-LABEL:   func.func @negative_xfer_read_permutation_vector_element
+//       CHECK:     vector.transfer_read {{.*}}permutation_map{{.*}} : memref<2x2xvector<2xi8>>, vector<2x2x2xi8>
+//  CHECK-NEXT:     return
+func.func @negative_xfer_read_permutation_vector_element(
+    %mem: memref<2x2xvector<2xi8>>, %pad: vector<2xi8>, %idx: index) -> vector<2x2x2xi8> {
+  %res = vector.transfer_read %mem[%idx, %idx], %pad {
+    permutation_map = affine_map<(d0, d1) -> (d1, d0)>
+  } : memref<2x2xvector<2xi8>>, vector<2x2x2xi8>
+  return %res : vector<2x2x2xi8>
+}
+
+// CHECK-LABEL:   func.func @negative_xfer_write_permutation_vector_element
+//   CHECK-NOT:     vector.transpose
+//       CHECK:     vector.transfer_write {{.*}}permutation_map{{.*}} : vector<2x2x2xi8>, memref<2x2xvector<2xi8>>
+func.func @negative_xfer_write_permutation_vector_element(
+    %vec: vector<2x2x2xi8>, %mem: memref<2x2xvector<2xi8>>, %idx: index) {
+  vector.transfer_write %vec, %mem[%idx, %idx] {
+    permutation_map = affine_map<(d0, d1) -> (d1, d0)>
+  } : vector<2x2x2xi8>, memref<2x2xvector<2xi8>>
+  return
+}
+
+// CHECK-LABEL:   func.func @negative_xfer_write_non_permutation_vector_element
+//   CHECK-NOT:     vector.broadcast
+//       CHECK:     vector.transfer_write {{.*}}permutation_map{{.*}} : vector<2x2xi8>, memref<2x2xvector<2xi8>>
+func.func @negative_xfer_write_non_permutation_vector_element(
+    %vec: vector<2x2xi8>, %mem: memref<2x2xvector<2xi8>>, %idx: index) {
+  vector.transfer_write %vec, %mem[%idx, %idx] {
+    permutation_map = affine_map<(d0, d1) -> (d0)>
+  } : vector<2x2xi8>, memref<2x2xvector<2xi8>>
+  return
+}
+
+// CHECK-LABEL:   func.func @negative_xfer_read_bcast_dims_vector_element
+//       CHECK:     vector.transfer_read {{.*}}permutation_map{{.*}} : memref<4x4xvector<2xi8>>, vector<3x4x2xi8>
+//  CHECK-NEXT:     return
+func.func @negative_xfer_read_bcast_dims_vector_element(
+    %mem: memref<4x4xvector<2xi8>>, %pad: vector<2xi8>, %idx: index) -> vector<3x4x2xi8> {
+  %res = vector.transfer_read %mem[%idx, %idx], %pad {
+    in_bounds = [true, true],
+    permutation_map = affine_map<(d0, d1) -> (0, d1)>
+  } : memref<4x4xvector<2xi8>>, vector<3x4x2xi8>
+  return %res : vector<3x4x2xi8>
+}
+
+///----------------------------------------------------------------------------------------
 //  TD sequence
 ///----------------------------------------------------------------------------------------
 module attributes {transform.with_named_sequence} {

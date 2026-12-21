@@ -1068,3 +1068,15 @@ func.func @negative_masked_scalable_transpose_store(%vec: vector<4x[4]xf32>, %de
   vector.mask %mask { vector.transfer_write %transpose, %dest[%i, %j] {in_bounds = [true, true]} : vector<[4]x4xf32>, memref<?x?xf32> } : vector<[4]x4xi1>
   return
 }
+
+// -----
+
+// A transfer on a memref with a vector element type is not lowered.
+
+// CHECK-LABEL: func @negative_transfer_read_vector_element_permutation(
+//       CHECK:   vector.transfer_read {{.*}}permutation_map{{.*}} : memref<2x2xvector<2xi8>>, vector<2x2x2xi8>
+//  CHECK-NEXT:   return
+func.func @negative_transfer_read_vector_element_permutation(%mem: memref<2x2xvector<2xi8>>, %pad: vector<2xi8>, %idx: index) -> vector<2x2x2xi8> {
+  %res = vector.transfer_read %mem[%idx, %idx], %pad {permutation_map = affine_map<(d0, d1) -> (d1, d0)>} : memref<2x2xvector<2xi8>>, vector<2x2x2xi8>
+  return %res : vector<2x2x2xi8>
+}
