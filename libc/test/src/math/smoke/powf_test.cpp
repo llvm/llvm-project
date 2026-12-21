@@ -227,15 +227,33 @@ public:
         EXPECT_FP_EQ_WITH_EXCEPTION(0.0f, func(3.1f, -201.0f), FE_UNDERFLOW);
       }
 
-      // Negative output near a float rounding boundary under directed rounding:
+      // Hard-to-round and Ziv boundary regression cases:
       if (tolerance == 0) {
-        volatile float vx = -0x1.00001ap+0f;
-        volatile float vy = 0x1.74e656p+23f;
-        float expected = (ROUNDING_MODES[i] == RoundingMode::Upward ||
-                          ROUNDING_MODES[i] == RoundingMode::TowardZero)
-                             ? -0x1.3f6b4ep+27f
-                             : -0x1.3f6b5p+27f;
-        EXPECT_FP_EQ(expected, func(vx, vy));
+        struct BoundaryCase {
+          float x, y, rn, ru, rd, rz;
+        };
+        constexpr BoundaryCase CASES[] = {
+            {-0x1.00001ap+0f, 0x1.74e656p+23f, -0x1.3f6b5p+27f,
+             -0x1.3f6b4ep+27f, -0x1.3f6b5p+27f, -0x1.3f6b4ep+27f},
+            {0x1.07ff94p+0f, 0x1.66f632p+11f, 0x1.603f72p+127f,
+             0x1.603f74p+127f, 0x1.603f72p+127f, 0x1.603f72p+127f},
+            {0x1.07ffc4p+0f, 0x1.654c2p+11f, 0x1.d76f3ap+126f, 0x1.d76f3ap+126f,
+             0x1.d76f38p+126f, 0x1.d76f38p+126f},
+            {0x1.07ffdap+0f, 0x1.088644p-1f, 0x1.041a28p+0f, 0x1.041a28p+0f,
+             0x1.041a26p+0f, 0x1.041a26p+0f},
+        };
+        for (const auto &c : CASES) {
+          volatile float vx = c.x;
+          volatile float vy = c.y;
+          float expected = c.rn;
+          if (ROUNDING_MODES[i] == RoundingMode::Upward)
+            expected = c.ru;
+          else if (ROUNDING_MODES[i] == RoundingMode::Downward)
+            expected = c.rd;
+          else if (ROUNDING_MODES[i] == RoundingMode::TowardZero)
+            expected = c.rz;
+          EXPECT_FP_EQ(expected, func(vx, vy));
+        }
       }
     }
 

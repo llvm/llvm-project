@@ -36,7 +36,7 @@ class PowfTest : public LIBC_NAMESPACE::testing::FPTest<float> {
 public:
   void test_tricky_inputs(float (*func)(float, float), double ulp_tolerance,
                           bool all_rounding) {
-    constexpr int N = 15;
+    constexpr int N = 18;
     constexpr mpfr::BinaryInput<float> INPUTS[N] = {
         {0x1.290bbp-124f, 0x1.1e6d92p-25f},
         {0x1.2e9fb6p+5f, -0x1.1b82b6p-18f},
@@ -53,6 +53,9 @@ public:
         {0x1.8p-48, 0x1.8p+1},
         {-0x1.00001ap+0f, 0x1.74e656p+23f},
         {0x1.033f02p+0f, 0x1.b65bccp+12f},
+        {0x1.07ff94p+0f, 0x1.66f632p+11f},
+        {0x1.07ffc4p+0f, 0x1.654c2p+11f},
+        {0x1.07ffdap+0f, 0x1.088644p-1f},
     };
 
     for (int i = 0; i < N; ++i) {
