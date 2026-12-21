@@ -256,12 +256,17 @@ private:
         [&](mlir::Operation *op) { processOp(op, rewriter, typeConverter); });
   }
 
-  /// Process non-function ops at module level (globals, etc.)
+  /// Process non-function ops at module level (globals, etc.), including
+  /// ops nested in their regions (e.g. `fir.emboxproc` in a `fir.global`).
   void processModuleLevelOps(mlir::IRRewriter &rewriter,
                              BoxprocTypeRewriter &typeConverter) {
-    for (auto &op : getModule().getBody()->getOperations())
-      if (!mlir::isa<mlir::func::FuncOp>(op))
-        processOp(&op, rewriter, typeConverter);
+    for (auto &op : getModule().getBody()->getOperations()) {
+      if (mlir::isa<mlir::func::FuncOp>(op))
+        continue;
+      op.walk([&](mlir::Operation *inner) {
+        processOp(inner, rewriter, typeConverter);
+      });
+    }
   }
 
   /// Insert _FortranATrampolineFree calls before every return in the function.
