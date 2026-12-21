@@ -332,8 +332,8 @@ float16x4_t test_vrsqrts_f16(float16x4_t a, float16x4_t b) {
 // CIR: cir.call_llvm_intrinsic "aarch64.neon.frsqrts" %{{.*}}, %{{.*}} : (!cir.vector<4 x !cir.f16>, !cir.vector<4 x !cir.f16>) -> !cir.vector<4 x !cir.f16>
 
 // LLVM-SAME: <4 x half>{{.*}} [[A:%.*]], <4 x half>{{.*}} [[B:%.*]])
-// LLVM:  [[RES:%.*]] = call <4 x half> @llvm.aarch64.neon.frsqrts.v4f16(<4 x half> {{%.*}}, <4 x half> {{%.*}})
-// LLVM:  ret <4 x half> {{%.*}}
+// LLVM: [[RES:%.*]] = call <4 x half> @llvm.aarch64.neon.frsqrts.v4f16(<4 x half> {{%.*}}, <4 x half> {{%.*}})
+// LLVM: ret <4 x half> {{%.*}}
   return vrsqrts_f16(a, b);
 }
 
@@ -343,8 +343,8 @@ float16x8_t test_vrsqrtsq_f16(float16x8_t a, float16x8_t b) {
 // CIR: cir.call_llvm_intrinsic "aarch64.neon.frsqrts" %{{.*}}, %{{.*}} : (!cir.vector<8 x !cir.f16>, !cir.vector<8 x !cir.f16>) -> !cir.vector<8 x !cir.f16>
 
 // LLVM-SAME: <8 x half>{{.*}} [[A:%.*]], <8 x half>{{.*}} [[B:%.*]])
-// LLVM:  [[RES:%.*]] = call <8 x half> @llvm.aarch64.neon.frsqrts.v8f16(<8 x half> {{%.*}}, <8 x half> {{%.*}})
-// LLVM:  ret <8 x half> {{%.*}}
+// LLVM: [[RES:%.*]] = call <8 x half> @llvm.aarch64.neon.frsqrts.v8f16(<8 x half> {{%.*}}, <8 x half> {{%.*}})
+// LLVM: ret <8 x half> {{%.*}}
   return vrsqrtsq_f16(a, b);
 }
 
@@ -367,8 +367,8 @@ float16x4_t test_vrecps_f16(float16x4_t a, float16x4_t b) {
 // CIR: cir.call_llvm_intrinsic "aarch64.neon.frecps" %{{.*}}, %{{.*}} : (!cir.vector<4 x !cir.f16>, !cir.vector<4 x !cir.f16>) -> !cir.vector<4 x !cir.f16>
 
 // LLVM-SAME: <4 x half>{{.*}} [[A:%.*]], <4 x half>{{.*}} [[B:%.*]])
-// LLVM:  [[RES:%.*]] = call <4 x half> @llvm.aarch64.neon.frecps.v4f16(<4 x half> {{%.*}}, <4 x half> {{%.*}})
-// LLVM:  ret <4 x half> {{%.*}}
+// LLVM: [[RES:%.*]] = call <4 x half> @llvm.aarch64.neon.frecps.v4f16(<4 x half> {{%.*}}, <4 x half> {{%.*}})
+// LLVM: ret <4 x half> {{%.*}}
   return vrecps_f16(a, b);
 }
 
@@ -378,8 +378,8 @@ float16x8_t test_vrecpsq_f16(float16x8_t a, float16x8_t b) {
 // CIR: cir.call_llvm_intrinsic "aarch64.neon.frecps" %{{.*}}, %{{.*}} : (!cir.vector<8 x !cir.f16>, !cir.vector<8 x !cir.f16>) -> !cir.vector<8 x !cir.f16>
 
 // LLVM-SAME: <8 x half>{{.*}} [[A:%.*]], <8 x half>{{.*}} [[B:%.*]])
-// LLVM:  [[RES:%.*]] = call <8 x half> @llvm.aarch64.neon.frecps.v8f16(<8 x half> {{%.*}}, <8 x half> {{%.*}})
-// LLVM:  ret <8 x half> {{%.*}}
+// LLVM: [[RES:%.*]] = call <8 x half> @llvm.aarch64.neon.frecps.v8f16(<8 x half> {{%.*}}, <8 x half> {{%.*}})
+// LLVM: ret <8 x half> {{%.*}}
   return vrecpsq_f16(a, b);
 }
 
