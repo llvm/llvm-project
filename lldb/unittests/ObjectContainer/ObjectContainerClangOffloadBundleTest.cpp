@@ -15,7 +15,9 @@
 #include "lldb/Host/FileSystem.h"
 #include "lldb/Host/HostInfo.h"
 #include "lldb/Symbol/ObjectFile.h"
+#include "lldb/Utility/LLDBLog.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Object/OffloadBinary.h"
@@ -478,4 +480,53 @@ TEST_F(ObjectContainerClangOffloadBundleTest, FindsOffloadBinaryPayload) {
   ASSERT_NE(expected_img_offset, llvm::StringRef::npos);
   EXPECT_EQ(spec.GetObjectOffset(), 0x1000u + expected_img_offset);
   EXPECT_EQ(spec.GetObjectSize(), sizeof(dummy_img));
+}
+
+TEST_F(ObjectContainerClangOffloadBundleTest,
+       MalformedLLVMOffloadingSectionLogsError) {
+  SubsystemRAII<LLDBLogChannel> log_subsystem;
+  std::string logged;
+  auto log_handler_sp = std::make_shared<CallbackLogHandler>(
+      [](const char *msg, void *baton) {
+        static_cast<std::string *>(baton)->append(msg);
+      },
+      &logged);
+  ASSERT_THAT_ERROR(
+      Log::EnableLogChannel(log_handler_sp, 0, "lldb", {"object"}),
+      llvm::Succeeded());
+  llvm::scope_exit disable_log([] { Log::DisableAllLogChannels(); });
+
+  std::string yaml = R"(
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2LSB
+  Type:            ET_DYN
+  Machine:         EM_X86_64
+Sections:
+  - Name:            .llvm.offloading
+    Type:            SHT_PROGBITS
+    Offset:          0x1000
+    AddressAlign:    0x10
+    Content:         'deadbeef'
+...
+)";
+  auto elf_file = TestFile::fromYaml(yaml);
+  ASSERT_THAT_EXPECTED(elf_file, llvm::Succeeded());
+
+  auto temp_file = elf_file->writeToTemporaryFile();
+  ASSERT_THAT_EXPECTED(temp_file, llvm::Succeeded());
+  const std::string path = temp_file->TmpName;
+  llvm::FileRemover file_remover(path);
+  ASSERT_THAT_ERROR(temp_file->keep(), llvm::Succeeded());
+  FileSpec file(path);
+
+  ModuleSpec input_spec = elf_file->moduleSpec();
+  DataExtractorSP data = input_spec.GetExtractor();
+  ModuleSpecList device_specs =
+      ObjectContainerClangOffloadBundle::GetModuleSpecifications(
+          file, data, /*file_offset=*/0, data->GetByteSize());
+  EXPECT_EQ(device_specs.GetSize(), 0u);
+  EXPECT_NE(logged.find("failed to parse offload binary header"),
+            std::string::npos);
 }

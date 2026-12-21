@@ -16,6 +16,7 @@
 #include "lldb/Utility/ArchSpec.h"
 #include "lldb/Utility/DataBuffer.h"
 #include "lldb/Utility/DataBufferHeap.h"
+#include "lldb/Utility/LLDBLog.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/BinaryFormat/Magic.h"
 #include "llvm/Object/ELFObjectFile.h"
@@ -107,17 +108,21 @@ bool ObjectContainerClangOffloadBundle::FindBundleEntries(
 
   // Parse the offload bundle (helper keeps this separate from the caching).
   auto parse = [&path, &file]() -> std::vector<Entry> {
+    Log *log = GetLog(LLDBLog::Object);
     std::vector<Entry> result;
     auto obj_or_err = llvm::object::ObjectFile::createObjectFile(path);
     if (!obj_or_err) {
-      llvm::consumeError(obj_or_err.takeError());
+      LLDB_LOG_ERROR(log, obj_or_err.takeError(),
+                     "failed to open object file '{1}': {0}", path);
       return result;
     }
 
     llvm::SmallVector<llvm::object::OffloadBundleFatBin> bundles;
     if (auto err = llvm::object::extractOffloadBundleFatBinary(
             *obj_or_err->getBinary(), bundles)) {
-      llvm::consumeError(std::move(err));
+      LLDB_LOG_ERROR(log, std::move(err),
+                     "failed to extract Clang offload bundle from '{1}': {0}",
+                     path);
     }
 
     for (auto &bundle : bundles) {
@@ -161,7 +166,8 @@ bool ObjectContainerClangOffloadBundle::FindBundleEntries(
       for (const llvm::object::SectionRef &sec : obj.sections()) {
         llvm::Expected<llvm::StringRef> name = sec.getName();
         if (!name) {
-          llvm::consumeError(name.takeError());
+          LLDB_LOG_ERROR(log, name.takeError(),
+                         "failed to get section name in '{1}': {0}", path);
           continue;
         }
         if (*name != ".llvm.offloading")
@@ -178,7 +184,9 @@ bool ObjectContainerClangOffloadBundle::FindBundleEntries(
 
         llvm::Expected<llvm::StringRef> contents = sec.getContents();
         if (!contents) {
-          llvm::consumeError(contents.takeError());
+          LLDB_LOG_ERROR(
+              log, contents.takeError(),
+              "failed to read .llvm.offloading section in '{1}': {0}", path);
           continue;
         }
         uint64_t offset = 0;
@@ -186,7 +194,10 @@ bool ObjectContainerClangOffloadBundle::FindBundleEntries(
           llvm::MemoryBufferRef buf(contents->drop_front(offset), path);
           auto header_or_err = llvm::object::OffloadBinary::extractHeader(buf);
           if (!header_or_err) {
-            llvm::consumeError(header_or_err.takeError());
+            LLDB_LOG_ERROR(log, header_or_err.takeError(),
+                           "failed to parse offload binary header in '{1}' at "
+                           "offset {2}: {0}",
+                           path, offset);
             break;
           }
           const llvm::object::OffloadBinary::Header *header = *header_or_err;
@@ -194,11 +205,15 @@ bool ObjectContainerClangOffloadBundle::FindBundleEntries(
               header->Version >= 3 && header->InflatedSize != 0;
           uint64_t blob_size = header->Size;
           auto binaries_or_err = llvm::object::OffloadBinary::create(buf);
-          if (!binaries_or_err || binaries_or_err->empty()) {
-            if (!binaries_or_err)
-              llvm::consumeError(binaries_or_err.takeError());
+          if (!binaries_or_err) {
+            LLDB_LOG_ERROR(
+                log, binaries_or_err.takeError(),
+                "failed to parse offload binary in '{1}' at offset {2}: {0}",
+                path, offset);
             break;
           }
+          if (binaries_or_err->empty())
+            break;
           for (const auto &binary_up : *binaries_or_err) {
             if (!binary_up->getImage().empty()) {
               Entry entry;
