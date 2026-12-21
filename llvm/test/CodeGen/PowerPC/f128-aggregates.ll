@@ -89,6 +89,40 @@ entry:
   ret fp128 %0
 }
 
+define fp128 @testArray_unaligned(ptr nocapture readonly %sa) {
+; CHECK-LABEL: testArray_unaligned:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    lxv v2, 32(r3)
+; CHECK-NEXT:    blr
+;
+; CHECK-BE-LABEL: testArray_unaligned:
+; CHECK-BE:       # %bb.0: # %entry
+; CHECK-BE-NEXT:    lxv v2, 32(r3)
+; CHECK-BE-NEXT:    blr
+;
+; CHECK-P8-LABEL: testArray_unaligned:
+; CHECK-P8:       # %bb.0: # %entry
+; CHECK-P8-NEXT:    addi r3, r3, 32
+; CHECK-P8-NEXT:    lxvd2x vs0, 0, r3
+; CHECK-P8-NEXT:    xxswapd v2, vs0
+; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: testArray_unaligned:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    ld r4, 40(r3)
+; CHECK-PPC64-NEXT:    std r4, -8(r1)
+; CHECK-PPC64-NEXT:    ld r3, 32(r3)
+; CHECK-PPC64-NEXT:    std r3, -16(r1)
+; CHECK-PPC64-NEXT:    addi r3, r1, -16
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    blr
+entry:
+  %arrayidx = getelementptr inbounds fp128, ptr %sa, i64 2
+  %0 = load fp128, ptr %arrayidx, align 1
+  ret fp128 %0
+}
+
+
 ; Function Attrs: norecurse nounwind readnone
 define fp128 @testStruct_01(fp128 inreg returned %a.coerce) {
 ; CHECK-LABEL: testStruct_01:
@@ -607,9 +641,9 @@ define fp128 @testUnion_01([1 x i128] %a.coerce) {
 ;
 ; CHECK-P8-LABEL: testUnion_01:
 ; CHECK-P8:       # %bb.0: # %entry
-; CHECK-P8-NEXT:    std r4, -8(r1)
 ; CHECK-P8-NEXT:    std r3, -16(r1)
 ; CHECK-P8-NEXT:    addi r3, r1, -16
+; CHECK-P8-NEXT:    std r4, -8(r1)
 ; CHECK-P8-NEXT:    lxvd2x vs0, 0, r3
 ; CHECK-P8-NEXT:    xxswapd v2, vs0
 ; CHECK-P8-NEXT:    blr
@@ -642,9 +676,9 @@ define fp128 @testUnion_02([1 x i128] %a.coerce) {
 ;
 ; CHECK-P8-LABEL: testUnion_02:
 ; CHECK-P8:       # %bb.0: # %entry
-; CHECK-P8-NEXT:    std r4, -8(r1)
 ; CHECK-P8-NEXT:    std r3, -16(r1)
 ; CHECK-P8-NEXT:    addi r3, r1, -16
+; CHECK-P8-NEXT:    std r4, -8(r1)
 ; CHECK-P8-NEXT:    lxvd2x vs0, 0, r3
 ; CHECK-P8-NEXT:    xxswapd v2, vs0
 ; CHECK-P8-NEXT:    blr
@@ -703,10 +737,10 @@ define fp128 @sum_float128(i32 signext %count, ...) {
 ; CHECK-LABEL: sum_float128:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    std r4, 40(r1)
-; CHECK-NEXT:    addis r4, r2, .LCPI17_0@toc@ha
+; CHECK-NEXT:    addis r4, r2, .LCPI18_0@toc@ha
 ; CHECK-NEXT:    cmpwi r3, 0
 ; CHECK-NEXT:    std r5, 48(r1)
-; CHECK-NEXT:    addi r4, r4, .LCPI17_0@toc@l
+; CHECK-NEXT:    addi r4, r4, .LCPI18_0@toc@l
 ; CHECK-NEXT:    std r6, 56(r1)
 ; CHECK-NEXT:    std r7, 64(r1)
 ; CHECK-NEXT:    std r8, 72(r1)
@@ -727,10 +761,10 @@ define fp128 @sum_float128(i32 signext %count, ...) {
 ; CHECK-BE-LABEL: sum_float128:
 ; CHECK-BE:       # %bb.0: # %entry
 ; CHECK-BE-NEXT:    std r4, 56(r1)
-; CHECK-BE-NEXT:    addis r4, r2, .LCPI17_0@toc@ha
+; CHECK-BE-NEXT:    addis r4, r2, .LCPI18_0@toc@ha
 ; CHECK-BE-NEXT:    cmpwi r3, 0
 ; CHECK-BE-NEXT:    std r5, 64(r1)
-; CHECK-BE-NEXT:    addi r4, r4, .LCPI17_0@toc@l
+; CHECK-BE-NEXT:    addi r4, r4, .LCPI18_0@toc@l
 ; CHECK-BE-NEXT:    std r6, 72(r1)
 ; CHECK-BE-NEXT:    std r7, 80(r1)
 ; CHECK-BE-NEXT:    std r8, 88(r1)
@@ -758,18 +792,18 @@ define fp128 @sum_float128(i32 signext %count, ...) {
 ; CHECK-P8-NEXT:    stdu r1, -64(r1)
 ; CHECK-P8-NEXT:    std r0, 80(r1)
 ; CHECK-P8-NEXT:    std r4, 104(r1)
-; CHECK-P8-NEXT:    addis r4, r2, .LCPI17_0@toc@ha
+; CHECK-P8-NEXT:    addis r4, r2, .LCPI18_0@toc@ha
 ; CHECK-P8-NEXT:    cmpwi r3, 0
 ; CHECK-P8-NEXT:    std r5, 112(r1)
 ; CHECK-P8-NEXT:    std r6, 120(r1)
-; CHECK-P8-NEXT:    addi r4, r4, .LCPI17_0@toc@l
+; CHECK-P8-NEXT:    addi r4, r4, .LCPI18_0@toc@l
 ; CHECK-P8-NEXT:    std r7, 128(r1)
 ; CHECK-P8-NEXT:    std r8, 136(r1)
 ; CHECK-P8-NEXT:    lxvd2x vs0, 0, r4
 ; CHECK-P8-NEXT:    std r9, 144(r1)
 ; CHECK-P8-NEXT:    std r10, 152(r1)
 ; CHECK-P8-NEXT:    xxswapd v3, vs0
-; CHECK-P8-NEXT:    ble cr0, .LBB17_2
+; CHECK-P8-NEXT:    ble cr0, .LBB18_2
 ; CHECK-P8-NEXT:  # %bb.1: # %if.end
 ; CHECK-P8-NEXT:    addi r30, r1, 104
 ; CHECK-P8-NEXT:    lxvd2x vs0, 0, r30
@@ -784,7 +818,7 @@ define fp128 @sum_float128(i32 signext %count, ...) {
 ; CHECK-P8-NEXT:    bl __addkf3
 ; CHECK-P8-NEXT:    nop
 ; CHECK-P8-NEXT:    vmr v3, v2
-; CHECK-P8-NEXT:  .LBB17_2: # %cleanup
+; CHECK-P8-NEXT:  .LBB18_2: # %cleanup
 ; CHECK-P8-NEXT:    vmr v2, v3
 ; CHECK-P8-NEXT:    addi r1, r1, 64
 ; CHECK-P8-NEXT:    ld r0, 16(r1)
@@ -799,17 +833,17 @@ define fp128 @sum_float128(i32 signext %count, ...) {
 ; CHECK-PPC64-NEXT:    std r0, 176(r1)
 ; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 160
 ; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
-; CHECK-PPC64-NEXT:    addis r11, r2, .LCPI17_0@toc@ha
+; CHECK-PPC64-NEXT:    addis r11, r2, .LCPI18_0@toc@ha
 ; CHECK-PPC64-NEXT:    cmpwi r3, 0
 ; CHECK-PPC64-NEXT:    std r4, 216(r1)
-; CHECK-PPC64-NEXT:    addi r3, r11, .LCPI17_0@toc@l
+; CHECK-PPC64-NEXT:    addi r3, r11, .LCPI18_0@toc@l
 ; CHECK-PPC64-NEXT:    std r5, 224(r1)
 ; CHECK-PPC64-NEXT:    std r6, 232(r1)
 ; CHECK-PPC64-NEXT:    std r7, 240(r1)
 ; CHECK-PPC64-NEXT:    std r8, 248(r1)
 ; CHECK-PPC64-NEXT:    std r9, 256(r1)
 ; CHECK-PPC64-NEXT:    std r10, 264(r1)
-; CHECK-PPC64-NEXT:    ble cr0, .LBB17_2
+; CHECK-PPC64-NEXT:    ble cr0, .LBB18_2
 ; CHECK-PPC64-NEXT:  # %bb.1: # %if.end
 ; CHECK-PPC64-NEXT:    ld r4, 224(r1)
 ; CHECK-PPC64-NEXT:    std r4, 136(r1)
@@ -830,10 +864,10 @@ define fp128 @sum_float128(i32 signext %count, ...) {
 ; CHECK-PPC64-NEXT:    lvx v3, 0, r3
 ; CHECK-PPC64-NEXT:    bl __addkf3
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    b .LBB17_3
-; CHECK-PPC64-NEXT:  .LBB17_2:
+; CHECK-PPC64-NEXT:    b .LBB18_3
+; CHECK-PPC64-NEXT:  .LBB18_2:
 ; CHECK-PPC64-NEXT:    lvx v2, 0, r3
-; CHECK-PPC64-NEXT:  .LBB17_3: # %cleanup
+; CHECK-PPC64-NEXT:  .LBB18_3: # %cleanup
 ; CHECK-PPC64-NEXT:    addi r1, r1, 160
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
 ; CHECK-PPC64-NEXT:    mtlr r0

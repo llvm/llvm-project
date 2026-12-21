@@ -29,6 +29,7 @@
 #include "clang/Sema/Ownership.h"
 #include "clang/Sema/SemaBase.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/Frontend/OpenMP/OMP.h.inc"
 #include "llvm/Frontend/OpenMP/OMPConstants.h"
 #include <array>
@@ -214,10 +215,13 @@ public:
   /// Called for metadirectives with user conditions that require runtime
   /// selection. \p Variants holds one complete directive (or the plain
   /// associated statement) per entry of \p TraitInfos.
+  /// \p SharedStmt, if any, is run by the variants without an associated
+  /// statement.
   StmtResult ActOnOpenMPMetaDirective(SourceLocation StartLoc,
                                       SourceLocation EndLoc,
                                       ArrayRef<OMPTraitInfo *> TraitInfos,
-                                      ArrayRef<Stmt *> Variants);
+                                      ArrayRef<Stmt *> Variants,
+                                      Stmt *SharedStmt);
 
   // OpenMP directives and clauses.
   /// Called on correct id-expression from the '#pragma omp
@@ -353,6 +357,21 @@ public:
   /// Report unterminated 'omp declare target' or 'omp begin declare target' at
   /// the end of a compilation unit.
   void DiagnoseUnterminatedOpenMPDeclareTarget();
+
+  /// Mark vtables used for mapped classes that were incomplete when their map
+  /// clause was checked. Returns true if any vtable was marked.
+  bool markDeferredOffloadVTables();
+
+  /// Mapped classes whose vtable marking is deferred, for serialization.
+  ArrayRef<std::pair<CXXRecordDecl *, SourceLocation>>
+  getDeferredOffloadVTables() const {
+    return DeferredOffloadVTables.getArrayRef();
+  }
+
+  /// Add a deferred mapped class read from an AST file.
+  void addDeferredOffloadVTable(CXXRecordDecl *RD, SourceLocation Loc) {
+    DeferredOffloadVTables.try_emplace(RD->getCanonicalDecl(), Loc);
+  }
 
   /// Searches for the provided declaration name for OpenMP declare target
   /// directive.
@@ -1161,7 +1180,9 @@ public:
                                    SourceLocation EndLoc);
   /// Called on well-formed 'nogroup' clause.
   OMPClause *ActOnOpenMPNogroupClause(SourceLocation StartLoc,
-                                      SourceLocation EndLoc);
+                                      SourceLocation EndLoc,
+                                      SourceLocation LParenLoc,
+                                      Expr *Condition);
   /// Called on well-formed 'unified_address' clause.
   OMPClause *ActOnOpenMPUnifiedAddressClause(SourceLocation StartLoc,
                                              SourceLocation EndLoc);
@@ -1536,7 +1557,8 @@ public:
 
   int getOpenMPDeviceNum() const;
 
-  void setOpenMPDeviceNumID(StringRef ID);
+  /// Return the OpenMP constructs enclosing the current location.
+  ArrayRef<llvm::omp::TraitProperty> getConstructTraits();
 
   enum class OpenMPImpexType {
     OMP_NotImpex = 0,
@@ -1550,6 +1572,10 @@ private:
 
   /// Number of nested '#pragma omp declare target' directives.
   SmallVector<DeclareTargetContextInfo, 4> DeclareTargetNesting;
+
+  /// Mapped classes incomplete when their map clause was checked.
+  llvm::SmallMapVector<CXXRecordDecl *, SourceLocation, 4>
+      DeferredOffloadVTables;
 
   /// Initialization of data-sharing attributes stack.
   void InitDataSharingAttributesStack();
@@ -1703,9 +1729,6 @@ private:
 
   /// Device number specified by the context selector.
   int DeviceNum = -1;
-
-  /// Device number identifier specified by the context selector.
-  StringRef DeviceNumID;
 };
 
 } // namespace clang

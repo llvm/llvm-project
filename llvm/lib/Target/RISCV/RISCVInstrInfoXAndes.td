@@ -713,6 +713,8 @@ let Predicates = [HasVendorXAndesBFHCvt] in {
   def NDS_FCVT_S_BF16 : NDSRVInstBFHCvt<0b0000000, 0b00010,
                                         FPR32, FPR16, "nds.fcvt.s.bf16">,
                         Sched<[WriteFCvtF16ToF32, ReadFCvtF16ToF32]>;
+  // nds.fcvt.bf16.s rounds according to frm.
+  let Uses = [FRM] in
   def NDS_FCVT_BF16_S : NDSRVInstBFHCvt<0b0000000, 0b00011,
                                         FPR16, FPR32, "nds.fcvt.bf16.s">,
                         Sched<[WriteFCvtF32ToF16, ReadFCvtF32ToF16]>;
@@ -959,3 +961,35 @@ let Predicates = [HasShortForwardBranchIALU] in {
   def PseudoCCNDS_BFOS : SFBNDS_BFO;
   def PseudoCCNDS_BFOZ : SFBNDS_BFO;
 }
+
+def CCtoNDSBBCS : SDNodeXForm<cond, [{
+  ISD::CondCode CC = N->get();
+  RISCVCC::CondCode RvCC = getRISCVCCForIntCC(CC);
+  RvCC = RISCVCC::getInverseBranchCondition(RvCC);
+  unsigned BccOpcode =
+      RISCVCC::getBrCond(RvCC, RISCV::Select_GPR_Using_CC_UImmLog2XLen_NDS);
+  return CurDAG->getTargetConstant(BccOpcode, SDLoc(N), MVT::i32);
+}]>;
+
+// SFB select on a single-bit test using nds.bbc/nds.bbs.
+let Predicates = [HasVendorXAndesPerf, HasShortForwardBranchIALU] in
+def : Pat<(riscv_selectcc (and (XLenVT GPR:$lhs), PowerOf2:$mask), 0,
+                          NDSbiCond:$cc, (XLenVT GPR:$truev), GPR:$falsev),
+          (PseudoCCMOVGPR GPR:$falsev, GPR:$truev, (CCtoNDSBBCS $cc),
+                          GPR:$lhs, (XLenVT (Log2 PowerOf2:$mask)))>;
+
+def CCtoNDSBC : SDNodeXForm<cond, [{
+  ISD::CondCode CC = N->get();
+  RISCVCC::CondCode RvCC = getRISCVCCForIntCC(CC);
+  RvCC = RISCVCC::getInverseBranchCondition(RvCC);
+  unsigned BccOpcode =
+      RISCVCC::getBrCond(RvCC, RISCV::Select_GPR_Using_CC_UImm7_NDS);
+  return CurDAG->getTargetConstant(BccOpcode, SDLoc(N), MVT::i32);
+}]>;
+
+// SFB select on a compare against a uimm7 using nds.beqc/nds.bnec.
+let Predicates = [HasVendorXAndesPerf, HasShortForwardBranchIALU] in
+def : Pat<(riscv_selectcc (XLenVT GPR:$lhs), uimm7:$cimm, NDSbiCond:$cc,
+                          (XLenVT GPR:$truev), GPR:$falsev),
+          (PseudoCCMOVGPR GPR:$falsev, GPR:$truev, (CCtoNDSBC $cc),
+                          GPR:$lhs, uimm7:$cimm)>;

@@ -1397,6 +1397,8 @@ PPCTargetLowering::PPCTargetLowering(const PPCTargetMachine &TM,
     setBooleanVectorContents(ZeroOrNegativeOneBooleanContent);
   }
 
+  setAtomicLoadExtAction(ISD::ZEXTLOAD, MVT::i32, {MVT::i8, MVT::i16}, Legal);
+
   if (shouldInlineQuadwordAtomics())
     setMaxAtomicSizeInBitsSupported(128);
   else if (isPPC64)
@@ -18824,8 +18826,9 @@ void PPCTargetLowering::computeKnownBitsForTargetNode(const SDValue Op,
 }
 
 Align PPCTargetLowering::getPrefLoopAlignment(
-    MachineLoop *ML, const MachineBasicBlock *BlockToAlign) const {
-  const Align PrefAlign = TargetLowering::getPrefLoopAlignment(ML);
+    const MachineFunction &MF, MachineLoop *ML,
+    const MachineBasicBlock *BlockToAlign) const {
+  const Align PrefAlign = TargetLowering::getPrefLoopAlignment(MF, ML);
   switch (Subtarget.getCPUDirective()) {
   default: break;
   case PPC::DIR_970:

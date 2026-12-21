@@ -2654,10 +2654,10 @@ define void @cvdp2sdw2qp(double %val, ptr nocapture %res) nounwind {
 ; CHECK-PPC64-NEXT:    stdu r1, -144(r1)
 ; CHECK-PPC64-NEXT:    fctidz f0, f1
 ; CHECK-PPC64-NEXT:    std r0, 160(r1)
-; CHECK-PPC64-NEXT:    std r30, 128(r1) # 8-byte Folded Spill
-; CHECK-PPC64-NEXT:    mr r30, r4
 ; CHECK-PPC64-NEXT:    stfd f0, 120(r1)
 ; CHECK-PPC64-NEXT:    ld r3, 120(r1)
+; CHECK-PPC64-NEXT:    std r30, 128(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r4
 ; CHECK-PPC64-NEXT:    bl __floatdikf
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    stvx v2, 0, r30
@@ -2763,10 +2763,10 @@ define void @cvsp2sdw2qp(float %val, ptr nocapture %res) nounwind {
 ; CHECK-PPC64-NEXT:    stdu r1, -144(r1)
 ; CHECK-PPC64-NEXT:    fctidz f0, f1
 ; CHECK-PPC64-NEXT:    std r0, 160(r1)
-; CHECK-PPC64-NEXT:    std r30, 128(r1) # 8-byte Folded Spill
-; CHECK-PPC64-NEXT:    mr r30, r4
 ; CHECK-PPC64-NEXT:    stfd f0, 120(r1)
 ; CHECK-PPC64-NEXT:    ld r3, 120(r1)
+; CHECK-PPC64-NEXT:    std r30, 128(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r4
 ; CHECK-PPC64-NEXT:    bl __floatdikf
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    stvx v2, 0, r30
@@ -2817,10 +2817,10 @@ define void @cvdp2uw2qp(double %val, ptr nocapture %res) nounwind {
 ; CHECK-PPC64-NEXT:    stdu r1, -144(r1)
 ; CHECK-PPC64-NEXT:    fctidz f0, f1
 ; CHECK-PPC64-NEXT:    std r0, 160(r1)
-; CHECK-PPC64-NEXT:    std r30, 128(r1) # 8-byte Folded Spill
-; CHECK-PPC64-NEXT:    mr r30, r4
 ; CHECK-PPC64-NEXT:    stfd f0, 120(r1)
 ; CHECK-PPC64-NEXT:    lwz r3, 124(r1)
+; CHECK-PPC64-NEXT:    std r30, 128(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r4
 ; CHECK-PPC64-NEXT:    bl __floatunsikf
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    stvx v2, 0, r30
@@ -2939,10 +2939,10 @@ define void @cvsp2uw2qp(float %val, ptr nocapture %res) nounwind {
 ; CHECK-PPC64-NEXT:    stdu r1, -144(r1)
 ; CHECK-PPC64-NEXT:    fctidz f0, f1
 ; CHECK-PPC64-NEXT:    std r0, 160(r1)
-; CHECK-PPC64-NEXT:    std r30, 128(r1) # 8-byte Folded Spill
-; CHECK-PPC64-NEXT:    mr r30, r4
 ; CHECK-PPC64-NEXT:    stfd f0, 120(r1)
 ; CHECK-PPC64-NEXT:    lwz r3, 124(r1)
+; CHECK-PPC64-NEXT:    std r30, 128(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r4
 ; CHECK-PPC64-NEXT:    bl __floatunsikf
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    stvx v2, 0, r30

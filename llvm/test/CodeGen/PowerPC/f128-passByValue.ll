@@ -687,8 +687,8 @@ define fp128 @mixParam_02(fp128 %p1, double %p2, ptr nocapture %p3,
 ; CHECK-P8-NEXT:    .cfi_offset v31, -32
 ; CHECK-P8-NEXT:    li r3, 48
 ; CHECK-P8-NEXT:    add r4, r7, r9
-; CHECK-P8-NEXT:    stfd f31, 72(r1) # 8-byte Folded Spill
 ; CHECK-P8-NEXT:    vmr v3, v2
+; CHECK-P8-NEXT:    stfd f31, 72(r1) # 8-byte Folded Spill
 ; CHECK-P8-NEXT:    fmr f31, f1
 ; CHECK-P8-NEXT:    stvx v31, r1, r3 # 16-byte Folded Spill
 ; CHECK-P8-NEXT:    lwz r3, 176(r1)
@@ -727,8 +727,8 @@ define fp128 @mixParam_02(fp128 %p1, double %p2, ptr nocapture %p3,
 ; CHECK-PPC64-NEXT:    .cfi_offset v31, -32
 ; CHECK-PPC64-NEXT:    li r3, 128
 ; CHECK-PPC64-NEXT:    add r4, r7, r9
-; CHECK-PPC64-NEXT:    stfd f31, 152(r1) # 8-byte Folded Spill
 ; CHECK-PPC64-NEXT:    vmr v3, v2
+; CHECK-PPC64-NEXT:    stfd f31, 152(r1) # 8-byte Folded Spill
 ; CHECK-PPC64-NEXT:    fmr f31, f1
 ; CHECK-PPC64-NEXT:    add r4, r4, r10
 ; CHECK-PPC64-NEXT:    stvx v31, r1, r3 # 16-byte Folded Spill
@@ -798,8 +798,8 @@ define fastcc fp128 @mixParam_02f(fp128 %p1, double %p2, ptr nocapture %p3,
 ; CHECK-P8-NEXT:    .cfi_offset v31, -32
 ; CHECK-P8-NEXT:    add r4, r4, r6
 ; CHECK-P8-NEXT:    li r9, 48
-; CHECK-P8-NEXT:    stfd f31, 72(r1) # 8-byte Folded Spill
 ; CHECK-P8-NEXT:    vmr v3, v2
+; CHECK-P8-NEXT:    stfd f31, 72(r1) # 8-byte Folded Spill
 ; CHECK-P8-NEXT:    fmr f31, f1
 ; CHECK-P8-NEXT:    add r4, r4, r7
 ; CHECK-P8-NEXT:    stvx v31, r1, r9 # 16-byte Folded Spill
@@ -836,9 +836,9 @@ define fastcc fp128 @mixParam_02f(fp128 %p1, double %p2, ptr nocapture %p3,
 ; CHECK-PPC64-NEXT:    .cfi_offset f31, -8
 ; CHECK-PPC64-NEXT:    .cfi_offset v31, -32
 ; CHECK-PPC64-NEXT:    add r4, r4, r6
+; CHECK-PPC64-NEXT:    vmr v3, v2
 ; CHECK-PPC64-NEXT:    li r9, 128
 ; CHECK-PPC64-NEXT:    stfd f31, 152(r1) # 8-byte Folded Spill
-; CHECK-PPC64-NEXT:    vmr v3, v2
 ; CHECK-PPC64-NEXT:    fmr f31, f1
 ; CHECK-PPC64-NEXT:    add r4, r4, r7
 ; CHECK-PPC64-NEXT:    add r4, r4, r8

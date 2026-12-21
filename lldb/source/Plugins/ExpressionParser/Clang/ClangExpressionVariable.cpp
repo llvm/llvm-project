@@ -11,7 +11,6 @@
 #include "lldb/Core/Value.h"
 #include "lldb/Target/ExecutionContext.h"
 #include "lldb/Target/Process.h"
-#include "lldb/Utility/ConstString.h"
 #include "lldb/Utility/DataExtractor.h"
 #include "lldb/Utility/Stream.h"
 #include "lldb/ValueObject/ValueObjectConstResult.h"
@@ -32,12 +31,12 @@ ClangExpressionVariable::ClangExpressionVariable(
 }
 
 ClangExpressionVariable::ClangExpressionVariable(
-    ExecutionContextScope *exe_scope, Value &value, ConstString name,
+    ExecutionContextScope *exe_scope, Value &value, std::string name,
     uint16_t flags)
     : m_parser_vars(), m_jit_vars() {
   m_flags = flags;
   m_frozen_sp =
-      ValueObjectConstResult::Create(exe_scope, value, name.GetString());
+      ValueObjectConstResult::Create(exe_scope, value, std::move(name));
 }
 
 ClangExpressionVariable::ClangExpressionVariable(
@@ -48,14 +47,14 @@ ClangExpressionVariable::ClangExpressionVariable(
 }
 
 ClangExpressionVariable::ClangExpressionVariable(
-    ExecutionContextScope *exe_scope, ConstString name,
+    ExecutionContextScope *exe_scope, std::string name,
     const TypeFromUser &user_type, lldb::ByteOrder byte_order,
     uint32_t addr_byte_size)
     : m_parser_vars(), m_jit_vars() {
   m_flags = EVNone;
   m_frozen_sp =
       ValueObjectConstResult::Create(exe_scope, byte_order, addr_byte_size);
-  SetName(name.GetString());
+  SetName(std::move(name));
   SetCompilerType(user_type);
 }
 

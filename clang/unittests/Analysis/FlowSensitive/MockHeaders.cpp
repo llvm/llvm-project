@@ -562,6 +562,11 @@ template <typename T>
 constexpr remove_reference_t<T>&& move(T&& x);
 
 template <typename T>
+constexpr T&& forward(remove_reference_t<T>& t) noexcept;
+template <typename T>
+constexpr T&& forward(remove_reference_t<T>&& t) noexcept;
+
+template <typename T>
 void swap(T& a, T& b) noexcept;
 
 } // namespace std
@@ -975,6 +980,34 @@ public:
   template <class G> E error_or(G &&e) const &;
   template <class G> E error_or(G &&e) &&;
 
+  // Defined, so that they can be called with lambdas, whose types have no
+  // linkage.
+  template <class F>
+  expected<remove_cv_t<decltype(declval<F>()(declval<T &>()))>, E>
+  transform(F &&) & { return {}; }
+  template <class F>
+  expected<remove_cv_t<decltype(declval<F>()(declval<const T &>()))>, E>
+  transform(F &&) const & { return {}; }
+  template <class F>
+  expected<remove_cv_t<decltype(declval<F>()(declval<T>()))>, E>
+  transform(F &&) && { return {}; }
+  template <class F>
+  expected<remove_cv_t<decltype(declval<F>()(declval<const T>()))>, E>
+  transform(F &&) const && { return {}; }
+
+  template <class F>
+  expected<T, remove_cv_t<decltype(declval<F>()(declval<E &>()))>>
+  transform_error(F &&) & { return {}; }
+  template <class F>
+  expected<T, remove_cv_t<decltype(declval<F>()(declval<const E &>()))>>
+  transform_error(F &&) const & { return {}; }
+  template <class F>
+  expected<T, remove_cv_t<decltype(declval<F>()(declval<E>()))>>
+  transform_error(F &&) && { return {}; }
+  template <class F>
+  expected<T, remove_cv_t<decltype(declval<F>()(declval<const E>()))>>
+  transform_error(F &&) const && { return {}; }
+
   template <class... Args> T &emplace(Args &&...args) noexcept;
 
   void swap(expected &rhs) noexcept;
@@ -1035,6 +1068,34 @@ public:
   template <class G> E error_or(G &&e) const &;
   template <class G> E error_or(G &&e) &&;
 
+  // Defined, so that they can be called with lambdas, whose types have no
+  // linkage.
+  template <class F>
+  expected<remove_cv_t<decltype(declval<F>()())>, E>
+  transform(F &&) & { return {}; }
+  template <class F>
+  expected<remove_cv_t<decltype(declval<F>()())>, E>
+  transform(F &&) const & { return {}; }
+  template <class F>
+  expected<remove_cv_t<decltype(declval<F>()())>, E>
+  transform(F &&) && { return {}; }
+  template <class F>
+  expected<remove_cv_t<decltype(declval<F>()())>, E>
+  transform(F &&) const && { return {}; }
+
+  template <class F>
+  expected<void, remove_cv_t<decltype(declval<F>()(declval<E &>()))>>
+  transform_error(F &&) & { return {}; }
+  template <class F>
+  expected<void, remove_cv_t<decltype(declval<F>()(declval<const E &>()))>>
+  transform_error(F &&) const & { return {}; }
+  template <class F>
+  expected<void, remove_cv_t<decltype(declval<F>()(declval<E>()))>>
+  transform_error(F &&) && { return {}; }
+  template <class F>
+  expected<void, remove_cv_t<decltype(declval<F>()(declval<const E>()))>>
+  transform_error(F &&) const && { return {}; }
+
   void emplace() noexcept;
 
   void swap(expected &rhs) noexcept;
@@ -1068,6 +1129,8 @@ static constexpr char TlExpectedHeader[] = R"(
 namespace tl {
 
 template <class T, class E> class expected;
+
+class monostate {};
 
 struct in_place_t {
   explicit in_place_t() = default;
@@ -1109,6 +1172,32 @@ constexpr bool is_constructible_from_expected =
     __is_constructible(T, expected<U, G> &&) ||
     __is_constructible(T, const expected<U, G> &) ||
     __is_constructible(T, const expected<U, G> &&);
+
+// The result of `map` and `transform` called with `F` on an expected. `Exp` is
+// the type of the expected, including its value category.
+template <class Exp, class F,
+          class T = typename std::remove_reference<Exp>::type::value_type>
+struct map_result {
+  using type =
+      expected<typename std::decay<decltype(std::declval<F>()(
+                   *std::declval<Exp>()))>::type,
+               typename std::remove_reference<Exp>::type::error_type>;
+};
+template <class Exp, class F> struct map_result<Exp, F, void> {
+  using type =
+      expected<typename std::decay<decltype(std::declval<F>()())>::type,
+               typename std::remove_reference<Exp>::type::error_type>;
+};
+
+// The result of `map_error` and `transform_error`. If `F` returns `void`, the
+// error type is `monostate`.
+template <class Exp, class F> struct map_error_result {
+  using Ret = decltype(std::declval<F>()(std::declval<Exp>().error()));
+  using type =
+      expected<typename std::remove_reference<Exp>::type::value_type,
+               typename std::conditional<std::is_void<Ret>::value, monostate,
+                                         typename std::decay<Ret>::type>::type>;
+};
 
 } // namespace detail
 
@@ -1181,6 +1270,9 @@ public:
   template <class U = T,
             std::enable_if_t<!std::is_void<U>::value> * = nullptr>
   U &&operator*() &&;
+  template <class U = T,
+            std::enable_if_t<!std::is_void<U>::value> * = nullptr>
+  const U &&operator*() const &&;
 
   bool has_value() const noexcept;
   explicit operator bool() const noexcept;
@@ -1198,9 +1290,64 @@ public:
   const E &error() const &;
   E &error() &;
   E &&error() &&;
+  const E &&error() const &&;
 
   template <class U> T value_or(U &&v) const &;
   template <class U> T value_or(U &&v) &&;
+
+  // These return `auto`, as in the real library, so that the result type is
+  // computed only for the overload that is called.
+  template <class F> auto map(F &&) & {
+    return typename detail::map_result<expected &, F>::type();
+  }
+  template <class F> auto map(F &&) const & {
+    return typename detail::map_result<const expected &, F>::type();
+  }
+  template <class F> auto map(F &&) && {
+    return typename detail::map_result<expected, F>::type();
+  }
+  template <class F> auto map(F &&) const && {
+    return typename detail::map_result<const expected, F>::type();
+  }
+
+  template <class F> auto transform(F &&) & {
+    return typename detail::map_result<expected &, F>::type();
+  }
+  template <class F> auto transform(F &&) const & {
+    return typename detail::map_result<const expected &, F>::type();
+  }
+  template <class F> auto transform(F &&) && {
+    return typename detail::map_result<expected, F>::type();
+  }
+  template <class F> auto transform(F &&) const && {
+    return typename detail::map_result<const expected, F>::type();
+  }
+
+  template <class F> auto map_error(F &&) & {
+    return typename detail::map_error_result<expected &, F>::type();
+  }
+  template <class F> auto map_error(F &&) const & {
+    return typename detail::map_error_result<const expected &, F>::type();
+  }
+  template <class F> auto map_error(F &&) && {
+    return typename detail::map_error_result<expected, F>::type();
+  }
+  template <class F> auto map_error(F &&) const && {
+    return typename detail::map_error_result<const expected, F>::type();
+  }
+
+  template <class F> auto transform_error(F &&) & {
+    return typename detail::map_error_result<expected &, F>::type();
+  }
+  template <class F> auto transform_error(F &&) const & {
+    return typename detail::map_error_result<const expected &, F>::type();
+  }
+  template <class F> auto transform_error(F &&) && {
+    return typename detail::map_error_result<expected, F>::type();
+  }
+  template <class F> auto transform_error(F &&) const && {
+    return typename detail::map_error_result<const expected, F>::type();
+  }
 };
 
 template <class T, class E, class U, class F>

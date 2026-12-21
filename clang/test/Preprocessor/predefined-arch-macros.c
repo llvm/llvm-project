@@ -4841,6 +4841,8 @@
 // RUN: %clang -mcpu=v7 -E -dM %s -o - 2>&1 \
 // RUN:     -target sparc-sun-solaris \
 // RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC-V7
+// RUN: %clang_cc1 -triple sparc-unknown-linux -target-feature -v8 -E -dM %s \
+// RUN:     -o - 2>&1 | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC-V7
 // CHECK_SPARC-V7: #define __sparc 1
 // CHECK_SPARC-V7: #define __sparc__ 1
 // CHECK_SPARC-V7-NOT: #define __sparc_v8__ 1
@@ -4850,6 +4852,9 @@
 
 // As with GCC, some CPUs have their own macro.
 // RUN: %clang -mcpu=sparclite -E -dM %s -o - 2>&1 \
+// RUN:     -target sparc-unknown-elf \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_SPARCLITE
+// RUN: %clang -mcpu=f930 -E -dM %s -o - 2>&1 \
 // RUN:     -target sparc-unknown-elf \
 // RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_SPARCLITE
 // RUN: %clang -mcpu=f934 -E -dM %s -o - 2>&1 \
@@ -5005,7 +5010,7 @@
 // RUN: %clang -E -dM %s -o - 2>&1 \
 // RUN:     -target s390x-ibm-zos \
 // RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SYSTEMZ_ZOS
-// CHECK_SYSTEMZ_ZOS: #define __ARCH__ 10
+// CHECK_SYSTEMZ_ZOS: #define __ARCH__ 11
 // CHECK_SYSTEMZ_ZOS: #define __GCC_HAVE_SYNC_COMPARE_AND_SWAP_1 1
 // CHECK_SYSTEMZ_ZOS: #define __GCC_HAVE_SYNC_COMPARE_AND_SWAP_2 1
 // CHECK_SYSTEMZ_ZOS: #define __GCC_HAVE_SYNC_COMPARE_AND_SWAP_4 1

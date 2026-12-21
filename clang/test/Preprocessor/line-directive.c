@@ -139,3 +139,12 @@ undefined t; // expected-error {{unknown type name 'undefined'}}
 
 #line 280 <> // expected-error {{invalid filename for #line directive}}
 #line 282 <foo> // expected-error {{invalid filename for #line directive}}
+
+// RUN: not %clang_cc1 -E %s -o /dev/null 2>&1 | FileCheck %s --strict-whitespace --check-prefix=CHECK-MAX
+#line 4294967295 "max.c" // expected-warning {{C requires #line number to be less than 2147483648, allowed as extension}}
+int line_max_1[__LINE__ == 4294967295U ? 1 : -1];
+int line_max_2[__LINE__ == 4294967295U ? 1 : -1];
+#error MAXLINE
+// expected-error@-1{{MAXLINE}}
+// CHECK-MAX: max.c:4294967295:2: error: MAXLINE
+// CHECK-MAX-NEXT: {{^}} 4294967295 | #error MAXLINE
