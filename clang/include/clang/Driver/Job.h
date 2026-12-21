@@ -98,13 +98,6 @@ struct ResponseFileSupport {
     return {RF_Full, llvm::sys::WEM_CurrentCodePage, "@"};
   }
 
-  /// Returns a ResponseFileSupport indicating that response files are
-  /// supported, using the @file syntax. On windows, the file is written in the
-  /// UTF-16 encoding. On other OSes, no re-encoding occurs.
-  static constexpr ResponseFileSupport AtFileUTF16() {
-    return {RF_Full, llvm::sys::WEM_UTF16, "@"};
-  }
-
   /// Returns a ResponseFileSupport for MSVC-style tools such as link.exe,
   /// using the @file syntax and Windows quoting. On Windows, the file is
   /// written in the UTF-16 encoding.
