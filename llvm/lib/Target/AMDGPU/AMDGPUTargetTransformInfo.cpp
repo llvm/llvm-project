@@ -2434,9 +2434,8 @@ InstructionCost GCNTTIImpl::getConstantOffsetIVsLSRBenefit(
       getArithmeticInstrCost(Instruction::Add, Ty, CostKind);
   InstructionCost VecAddCost = getArithmeticInstrCost(
       Instruction::Add, FixedVectorType::get(Ty, 2), CostKind);
-  // If this subtarget has a packed integer add for Ty (e.g., v_pk_add_nc_u64
-  // on gfx1250), fall back to the generic GEP-folding check so packed SIMD
-  // wins are not suppressed.
+  // If this subtarget has a packed integer add for Ty, fall back to the generic
+  // GEP-folding check so packed SIMD wins are not suppressed.
   if (VecAddCost < 2 * AddCost)
     return BaseT::getConstantOffsetIVsLSRBenefit(Ty, OffsetPHIs, Latch,
                                                  CostKind);
