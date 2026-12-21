@@ -12799,10 +12799,22 @@ bool ScalarEvolution::isImpliedViaMerge(CmpPredicate Pred, const SCEV *LHS,
   const BasicBlock *LBB = LPhi->getParent();
   const SCEVAddRecExpr *RAR = dyn_cast<SCEVAddRecExpr>(RHS);
 
-  auto ProvedEasily = [&](const SCEV *S1, const SCEV *S2) {
+  // If LBB is a loop header, the FoundLHS Pred FoundRHS condition holds at the
+  // query context on the current iteration, not necessarily on earlier
+  // iterations that produced the loop-carried PHI values. Only use it for
+  // loop-header induction proofs when both operands are invariant in this loop.
+  const Loop *LLoop = LI.getLoopFor(LBB);
+  bool CanUseFound =
+      !LLoop || LLoop->getHeader() != LBB ||
+      (isLoopInvariant(FoundLHS, LLoop) && isLoopInvariant(FoundRHS, LLoop));
+
+  auto ProvedEasily = [&](const SCEV *S1, const SCEV *S2,
+                          bool UseFound = true) {
     return isKnownViaNonRecursiveReasoning(Pred, S1, S2) ||
-           isImpliedCondOperandsViaRanges(Pred, S1, S2, Pred, FoundLHS, FoundRHS) ||
-           isImpliedViaOperations(Pred, S1, S2, FoundLHS, FoundRHS, Depth);
+           (UseFound &&
+            (isImpliedCondOperandsViaRanges(Pred, S1, S2, Pred, FoundLHS,
+                                            FoundRHS) ||
+             isImpliedViaOperations(Pred, S1, S2, FoundLHS, FoundRHS, Depth)));
   };
 
   if (RPhi && RPhi->getParent() == LBB) {
@@ -12813,7 +12825,7 @@ bool ScalarEvolution::isImpliedViaMerge(CmpPredicate Pred, const SCEV *LHS,
     for (const BasicBlock *IncBB : predecessors(LBB)) {
       const SCEV *L = getSCEV(LPhi->getIncomingValueForBlock(IncBB));
       const SCEV *R = getSCEV(RPhi->getIncomingValueForBlock(IncBB));
-      if (!ProvedEasily(L, R))
+      if (!ProvedEasily(L, R, CanUseFound))
         return false;
     }
   } else if (RAR && RAR->getLoop()->getHeader() == LBB) {
@@ -12828,12 +12840,12 @@ bool ScalarEvolution::isImpliedViaMerge(CmpPredicate Pred, const SCEV *LHS,
     auto *Predecessor = RLoop->getLoopPredecessor();
     assert(Predecessor && "Loop with AddRec with no predecessor?");
     const SCEV *L1 = getSCEV(LPhi->getIncomingValueForBlock(Predecessor));
-    if (!ProvedEasily(L1, RAR->getStart()))
+    if (!ProvedEasily(L1, RAR->getStart(), CanUseFound))
       return false;
     auto *Latch = RLoop->getLoopLatch();
     assert(Latch && "Loop with AddRec with no latch?");
     const SCEV *L2 = getSCEV(LPhi->getIncomingValueForBlock(Latch));
-    if (!ProvedEasily(L2, RAR->getPostIncExpr(*this)))
+    if (!ProvedEasily(L2, RAR->getPostIncExpr(*this), CanUseFound))
       return false;
   } else {
     // In all other cases go over inputs of LHS and compare each of them to RHS,
