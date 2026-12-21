@@ -19296,7 +19296,7 @@ static SDValue ExtractBitFromMaskVector(SDValue Op, SelectionDAG &DAG,
     // Extending v8i1/v16i1 to 512-bit get better performance on KNL
     // than extending to 128/256bit.
     if (NumElts == 1) {
-      Vec = widenMaskVector(Vec, false, Subtarget, DAG, dl);
+      Vec = DAG.getFreeze(widenMaskVector(Vec, false, Subtarget, DAG, dl));
       MVT IntVT = MVT::getIntegerVT(Vec.getValueType().getVectorNumElements());
       return DAG.getNode(ISD::TRUNCATE, dl, MVT::i8, DAG.getBitcast(IntVT, Vec));
     }
@@ -61042,8 +61042,13 @@ static SDValue combineCMP(SDNode *N, SelectionDAG &DAG,
         ShAmt = BoolVec.getConstantOperandVal(1);
         BoolVec = BoolVec.getOperand(0);
       }
-      BoolVec = widenMaskVector(BoolVec, false, Subtarget, DAG, dl);
-      EVT VecVT = BoolVec.getValueType();
+
+      MVT VecVT = widenMaskVectorType(BoolVec.getSimpleValueType(), Subtarget);
+      if (VecVT != BoolVec.getSimpleValueType()) {
+        BoolVec = DAG.getFreeze(
+            widenSubVector(VecVT, BoolVec, false, Subtarget, DAG, dl));
+      }
+
       unsigned BitWidth = VecVT.getVectorNumElements();
       EVT BCVT = EVT::getIntegerVT(*DAG.getContext(), BitWidth);
       if (TLI.isTypeLegal(VecVT) && TLI.isTypeLegal(BCVT)) {
