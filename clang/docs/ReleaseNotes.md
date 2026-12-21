@@ -1368,6 +1368,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   producing a spurious "no matching function" error with no candidate notes.
   (#GH210822)
 
+- Fixed a regression where clang crashed generating codeview debug info involving the preferred_name attribute.
+
 - Fixed a crash when module directive export module foo not following a
   semicolon and there are no rest pp-tokens in current module file. (#GH187771)
 
