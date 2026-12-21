@@ -14,8 +14,8 @@ struct X f(void);
 // CHECK-NEXT:    [[P:%.*]] = alloca ptr, align 8
 // CHECK-NEXT:    [[REF_TMP:%.*]] = alloca [[STRUCT_X:%.*]], align 4
 // CHECK-NEXT:    call void @f(ptr dead_on_unwind writable sret([[STRUCT_X]]) align 4 [[REF_TMP]])
-// CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds nuw [[STRUCT_X]], ptr [[REF_TMP]], i32 0, i32 0
-// CHECK-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [5 x i32], ptr [[A]], i64 0, i64 0
+// CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP]], i64 0
+// CHECK-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 0
 // CHECK-NEXT:    store ptr [[ARRAYDECAY]], ptr [[P]], align 8
 // CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[P]], align 8
 // CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[TMP0]], align 4
@@ -29,8 +29,8 @@ struct X f(void);
 // C11-O2-NEXT:    call void @llvm.lifetime.start.p0(ptr [[P]])
 // C11-O2-NEXT:    call void @llvm.lifetime.start.p0(ptr [[REF_TMP]])
 // C11-O2-NEXT:    call void @f(ptr dead_on_unwind writable sret([[STRUCT_X]]) align 4 [[REF_TMP]])
-// C11-O2-NEXT:    [[A:%.*]] = getelementptr inbounds nuw [[STRUCT_X]], ptr [[REF_TMP]], i32 0, i32 0
-// C11-O2-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [5 x i32], ptr [[A]], i64 0, i64 0
+// C11-O2-NEXT:    [[A:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP]], i64 0
+// C11-O2-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 0
 // C11-O2-NEXT:    call void @llvm.lifetime.end.p0(ptr [[REF_TMP]])
 // C11-O2-NEXT:    store ptr [[ARRAYDECAY]], ptr [[P]], align 8, !tbaa [[INTPTR_TBAA6:![0-9]+]]
 // C11-O2-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[P]], align 8, !tbaa [[INTPTR_TBAA6]]
@@ -52,19 +52,19 @@ int func_return(void) {
 // CHECK-NEXT:    br i1 true, label %[[COND_TRUE:.*]], label %[[COND_FALSE:.*]]
 // CHECK:       [[COND_TRUE]]:
 // CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 4 [[REF_TMP]], i8 0, i64 20, i1 false)
-// CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds nuw [[STRUCT_X]], ptr [[REF_TMP]], i32 0, i32 0
+// CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP]], i64 0
 // CHECK-NEXT:    br label %[[COND_END:.*]]
 // CHECK:       [[COND_FALSE]]:
 // CHECK-NEXT:    call void @f(ptr dead_on_unwind writable sret([[STRUCT_X]]) align 4 [[REF_TMP]])
 // CHECK-NEXT:    br label %[[COND_END]]
 // CHECK:       [[COND_END]]:
-// CHECK-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw [[STRUCT_X]], ptr [[REF_TMP]], i32 0, i32 0
-// CHECK-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [5 x i32], ptr [[A1]], i64 0, i64 0
+// CHECK-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP]], i64 0
+// CHECK-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[A1]], i64 0
 // CHECK-NEXT:    store ptr [[ARRAYDECAY]], ptr @p, align 8
 // CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 4 [[DOTCOMPOUNDLITERAL]], i8 0, i64 20, i1 false)
-// CHECK-NEXT:    [[A2:%.*]] = getelementptr inbounds nuw [[STRUCT_X]], ptr [[DOTCOMPOUNDLITERAL]], i32 0, i32 0
-// CHECK-NEXT:    [[A3:%.*]] = getelementptr inbounds nuw [[STRUCT_X]], ptr [[DOTCOMPOUNDLITERAL]], i32 0, i32 0
-// CHECK-NEXT:    [[ARRAYDECAY4:%.*]] = getelementptr inbounds [5 x i32], ptr [[A3]], i64 0, i64 0
+// CHECK-NEXT:    [[A2:%.*]] = getelementptr inbounds nuw i8, ptr [[DOTCOMPOUNDLITERAL]], i64 0
+// CHECK-NEXT:    [[A3:%.*]] = getelementptr inbounds nuw i8, ptr [[DOTCOMPOUNDLITERAL]], i64 0
+// CHECK-NEXT:    [[ARRAYDECAY4:%.*]] = getelementptr inbounds i8, ptr [[A3]], i64 0
 // CHECK-NEXT:    store ptr [[ARRAYDECAY4]], ptr [[Q]], align 8
 // CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr @p, align 8
 // CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[TMP0]], align 4
@@ -83,22 +83,22 @@ int func_return(void) {
 // C11-O2-NEXT:    br i1 true, label %[[COND_TRUE:.*]], label %[[COND_FALSE:.*]]
 // C11-O2:       [[COND_TRUE]]:
 // C11-O2-NEXT:    call void @llvm.memset.p0.i64(ptr align 4 [[REF_TMP]], i8 0, i64 20, i1 false)
-// C11-O2-NEXT:    [[A:%.*]] = getelementptr inbounds nuw [[STRUCT_X]], ptr [[REF_TMP]], i32 0, i32 0
+// C11-O2-NEXT:    [[A:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP]], i64 0
 // C11-O2-NEXT:    br label %[[COND_END:.*]]
 // C11-O2:       [[COND_FALSE]]:
 // C11-O2-NEXT:    call void @f(ptr dead_on_unwind writable sret([[STRUCT_X]]) align 4 [[REF_TMP]])
 // C11-O2-NEXT:    br label %[[COND_END]]
 // C11-O2:       [[COND_END]]:
-// C11-O2-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw [[STRUCT_X]], ptr [[REF_TMP]], i32 0, i32 0
-// C11-O2-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [5 x i32], ptr [[A1]], i64 0, i64 0
+// C11-O2-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP]], i64 0
+// C11-O2-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[A1]], i64 0
 // C11-O2-NEXT:    store ptr [[ARRAYDECAY]], ptr @p, align 8, !tbaa [[INTPTR_TBAA6]]
 // C11-O2-NEXT:    call void @llvm.lifetime.end.p0(ptr [[REF_TMP]])
 // C11-O2-NEXT:    call void @llvm.lifetime.start.p0(ptr [[Q]])
 // C11-O2-NEXT:    call void @llvm.lifetime.start.p0(ptr [[DOTCOMPOUNDLITERAL]])
 // C11-O2-NEXT:    call void @llvm.memset.p0.i64(ptr align 4 [[DOTCOMPOUNDLITERAL]], i8 0, i64 20, i1 false)
-// C11-O2-NEXT:    [[A2:%.*]] = getelementptr inbounds nuw [[STRUCT_X]], ptr [[DOTCOMPOUNDLITERAL]], i32 0, i32 0
-// C11-O2-NEXT:    [[A3:%.*]] = getelementptr inbounds nuw [[STRUCT_X]], ptr [[DOTCOMPOUNDLITERAL]], i32 0, i32 0
-// C11-O2-NEXT:    [[ARRAYDECAY4:%.*]] = getelementptr inbounds [5 x i32], ptr [[A3]], i64 0, i64 0
+// C11-O2-NEXT:    [[A2:%.*]] = getelementptr inbounds nuw i8, ptr [[DOTCOMPOUNDLITERAL]], i64 0
+// C11-O2-NEXT:    [[A3:%.*]] = getelementptr inbounds nuw i8, ptr [[DOTCOMPOUNDLITERAL]], i64 0
+// C11-O2-NEXT:    [[ARRAYDECAY4:%.*]] = getelementptr inbounds i8, ptr [[A3]], i64 0
 // C11-O2-NEXT:    store ptr [[ARRAYDECAY4]], ptr [[Q]], align 8, !tbaa [[INTPTR_TBAA6]]
 // C11-O2-NEXT:    [[TMP0:%.*]] = load ptr, ptr @p, align 8, !tbaa [[INTPTR_TBAA6]]
 // C11-O2-NEXT:    [[TMP1:%.*]] = load i32, ptr [[TMP0]], align 4, !tbaa [[INT_TBAA9]]
@@ -123,8 +123,8 @@ int ternary(void) {
 // CHECK-NEXT:    [[X:%.*]] = alloca [[STRUCT_X:%.*]], align 4
 // CHECK-NEXT:    [[REF_TMP:%.*]] = alloca [[STRUCT_X]], align 4
 // CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[REF_TMP]], ptr align 4 [[X]], i64 20, i1 false)
-// CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds nuw [[STRUCT_X]], ptr [[REF_TMP]], i32 0, i32 0
-// CHECK-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [5 x i32], ptr [[A]], i64 0, i64 0
+// CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP]], i64 0
+// CHECK-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 0
 // CHECK-NEXT:    store ptr [[ARRAYDECAY]], ptr @p, align 8
 // CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr @p, align 8
 // CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[TMP0]], align 4
@@ -138,8 +138,8 @@ int ternary(void) {
 // C11-O2-NEXT:    call void @llvm.lifetime.start.p0(ptr [[X]])
 // C11-O2-NEXT:    call void @llvm.lifetime.start.p0(ptr [[REF_TMP]])
 // C11-O2-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[REF_TMP]], ptr align 4 [[X]], i64 20, i1 false), !tbaa.struct [[TBAA_STRUCT10:![0-9]+]]
-// C11-O2-NEXT:    [[A:%.*]] = getelementptr inbounds nuw [[STRUCT_X]], ptr [[REF_TMP]], i32 0, i32 0
-// C11-O2-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [5 x i32], ptr [[A]], i64 0, i64 0
+// C11-O2-NEXT:    [[A:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP]], i64 0
+// C11-O2-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 0
 // C11-O2-NEXT:    store ptr [[ARRAYDECAY]], ptr @p, align 8, !tbaa [[INTPTR_TBAA6]]
 // C11-O2-NEXT:    call void @llvm.lifetime.end.p0(ptr [[REF_TMP]])
 // C11-O2-NEXT:    [[TMP0:%.*]] = load ptr, ptr @p, align 8, !tbaa [[INTPTR_TBAA6]]
@@ -160,8 +160,8 @@ int comma(void) {
 // CHECK-NEXT:    [[X:%.*]] = alloca [[STRUCT_X:%.*]], align 4
 // CHECK-NEXT:    [[REF_TMP:%.*]] = alloca [[STRUCT_X]], align 4
 // CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[REF_TMP]], ptr align 4 [[X]], i64 20, i1 false)
-// CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds nuw [[STRUCT_X]], ptr [[REF_TMP]], i32 0, i32 0
-// CHECK-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [5 x i32], ptr [[A]], i64 0, i64 0
+// CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP]], i64 0
+// CHECK-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 0
 // CHECK-NEXT:    store ptr [[ARRAYDECAY]], ptr @p, align 8
 // CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr @p, align 8
 // CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[TMP0]], align 4
@@ -175,8 +175,8 @@ int comma(void) {
 // C11-O2-NEXT:    call void @llvm.lifetime.start.p0(ptr [[X]])
 // C11-O2-NEXT:    call void @llvm.lifetime.start.p0(ptr [[REF_TMP]])
 // C11-O2-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[REF_TMP]], ptr align 4 [[X]], i64 20, i1 false), !tbaa.struct [[TBAA_STRUCT10]]
-// C11-O2-NEXT:    [[A:%.*]] = getelementptr inbounds nuw [[STRUCT_X]], ptr [[REF_TMP]], i32 0, i32 0
-// C11-O2-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [5 x i32], ptr [[A]], i64 0, i64 0
+// C11-O2-NEXT:    [[A:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP]], i64 0
+// C11-O2-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 0
 // C11-O2-NEXT:    store ptr [[ARRAYDECAY]], ptr @p, align 8, !tbaa [[INTPTR_TBAA6]]
 // C11-O2-NEXT:    call void @llvm.lifetime.end.p0(ptr [[REF_TMP]])
 // C11-O2-NEXT:    [[TMP0:%.*]] = load ptr, ptr @p, align 8, !tbaa [[INTPTR_TBAA6]]
@@ -199,8 +199,8 @@ int cast(void) {
 // CHECK-NEXT:    [[REF_TMP:%.*]] = alloca [[STRUCT_X]], align 4
 // CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[X]], ptr align 4 [[S]], i64 20, i1 false)
 // CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[REF_TMP]], ptr align 4 [[X]], i64 20, i1 false)
-// CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds nuw [[STRUCT_X]], ptr [[REF_TMP]], i32 0, i32 0
-// CHECK-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [5 x i32], ptr [[A]], i64 0, i64 0
+// CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP]], i64 0
+// CHECK-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 0
 // CHECK-NEXT:    store ptr [[ARRAYDECAY]], ptr @p, align 8
 // CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr @p, align 8
 // CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[TMP0]], align 4
@@ -217,8 +217,8 @@ int cast(void) {
 // C11-O2-NEXT:    call void @llvm.lifetime.start.p0(ptr [[REF_TMP]])
 // C11-O2-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[X]], ptr align 4 [[S]], i64 20, i1 false), !tbaa.struct [[TBAA_STRUCT10]]
 // C11-O2-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[REF_TMP]], ptr align 4 [[X]], i64 20, i1 false), !tbaa.struct [[TBAA_STRUCT10]]
-// C11-O2-NEXT:    [[A:%.*]] = getelementptr inbounds nuw [[STRUCT_X]], ptr [[REF_TMP]], i32 0, i32 0
-// C11-O2-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [5 x i32], ptr [[A]], i64 0, i64 0
+// C11-O2-NEXT:    [[A:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP]], i64 0
+// C11-O2-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 0
 // C11-O2-NEXT:    store ptr [[ARRAYDECAY]], ptr @p, align 8, !tbaa [[INTPTR_TBAA6]]
 // C11-O2-NEXT:    call void @llvm.lifetime.end.p0(ptr [[REF_TMP]])
 // C11-O2-NEXT:    [[TMP0:%.*]] = load ptr, ptr @p, align 8, !tbaa [[INTPTR_TBAA6]]

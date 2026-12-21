@@ -18,6 +18,7 @@
 
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/Dominators.h"
 #include "llvm/Support/Compiler.h"
@@ -71,6 +72,9 @@ LLVM_ABI void DeleteDeadBlock(BasicBlock *BB, DomTreeUpdater *DTU = nullptr,
 LLVM_ABI void DeleteDeadBlocks(ArrayRef<BasicBlock *> BBs,
                                DomTreeUpdater *DTU = nullptr,
                                bool KeepOneInputPHIs = false);
+
+/// Compute the blocks reachable from \p Entry, indexed by block number.
+LLVM_ABI SmallVector<bool> computeReachableBlocks(const BasicBlock &Entry);
 
 /// Delete all basic blocks from \p F that are not reachable from its entry
 /// node. If \p KeepOneInputPHIs is true, one-input Phis in successors of
@@ -287,8 +291,6 @@ LLVM_ABI BasicBlock *SplitEdge(BasicBlock *From, BasicBlock *To,
 ///                       dominator tree
 /// \param CI             optional \p CycleInfo for updating cycle membership
 /// \param LI             optional \p LoopInfo for updating loop membership
-/// \param UpdatedLI      optional output flag indicating if \p LoopInfo has
-///                       been updated
 ///
 /// \returns newly created intermediate target block
 ///
@@ -297,8 +299,7 @@ LLVM_ABI BasicBlock *SplitEdge(BasicBlock *From, BasicBlock *To,
 LLVM_ABI BasicBlock *
 SplitMultiBrEdge(BasicBlock *MultiBrBlock, BasicBlock *Succ, unsigned SuccIdx,
                  BasicBlock *BrTarget = nullptr, DomTreeUpdater *DTU = nullptr,
-                 CycleInfo *CI = nullptr, LoopInfo *LI = nullptr,
-                 bool *UpdatedLI = nullptr);
+                 CycleInfo *CI = nullptr, LoopInfo *LI = nullptr);
 
 /// Sets the unwind edge of an instruction to a particular successor.
 LLVM_ABI void setUnwindEdgeTo(Instruction *TI, BasicBlock *Succ);

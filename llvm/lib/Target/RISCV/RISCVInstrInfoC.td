@@ -109,7 +109,7 @@ def bare_simm9_lsb0 : Operand<OtherVT>,
     int64_t Imm;
     if (MCOp.evaluateAsConstantImm(Imm))
       return isShiftedInt<8, 1>(Imm);
-    return MCOp.isBareSymbolRef();
+    return RISCVOp::isBareSymbolPlusConstant(MCOp);
   }];
   let OperandType = "OPERAND_PCREL";
 }
@@ -162,7 +162,7 @@ def bare_simm12_lsb0 : Operand<OtherVT>,
     int64_t Imm;
     if (MCOp.evaluateAsConstantImm(Imm))
       return isShiftedInt<11, 1>(Imm);
-    return MCOp.isBareSymbolRef();
+    return RISCVOp::isBareSymbolPlusConstant(MCOp);
   }];
   let OperandType = "OPERAND_PCREL";
 }
