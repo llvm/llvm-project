@@ -1756,6 +1756,7 @@ def S_SLEEP : SOPP_Pseudo <"s_sleep", (ins i32imm:$simm16),
 }
 
 def S_SLEEP_VAR : SOP1_0_32 <"s_sleep_var", [(int_amdgcn_s_sleep_var SSrc_b32:$src0)]> {
+  let SubtargetPredicate = isGFX12Plus;
   let hasSideEffects = 1;
 }
 
