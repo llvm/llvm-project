@@ -129,7 +129,6 @@ static bool getMemOperands(unsigned Factor, bool IsStridedIntrinsic,
                            Align &Alignment) {
 
   IRBuilder<> Builder(I);
-  const DataLayout &DL = I->getDataLayout();
   ElementCount EC = VTy->getElementCount();
   Type *VLTy = IsStridedIntrinsic ? Builder.getInt32Ty() : XLenTy;
   if (auto *LI = dyn_cast<LoadInst>(I)) {
@@ -162,8 +161,7 @@ static bool getMemOperands(unsigned Factor, bool IsStridedIntrinsic,
   case Intrinsic::vp_store: {
     auto *VPLdSt = cast<VPIntrinsic>(I);
     Ptr = VPLdSt->getMemoryPointerParam();
-    Alignment = VPLdSt->getPointerAlignment().value_or(
-        DL.getABITypeAlign(VTy->getElementType()));
+    Alignment = VPLdSt->getPointerAlignment().valueOrOne();
 
     assert(Mask && "vp.load and vp.store needs a mask!");
 

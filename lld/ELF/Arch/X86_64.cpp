@@ -53,9 +53,8 @@ public:
   bool relaxOnce(int pass) const override;
   void relaxCFIJumpTables() const override;
   void applyBranchToBranchOpt() const override;
-  void scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
-                       unsigned shard);
-  void scanSection(InputSection &sec, unsigned shard) override;
+  void scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
+                       unsigned shard) override;
 
 private:
   void relaxTlsGdToLe(uint8_t *loc, const Relocation &rel, uint64_t val) const;
@@ -639,13 +638,13 @@ RelType X86_64::getDynRel(RelType type) const {
   return R_X86_64_NONE;
 }
 
-void X86_64::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
+void X86_64::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
                              unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
 
   for (auto it = rels.begin(); it != rels.end(); ++it) {
-    const ELF64LE::Rela &rel = *it;
+    const Elf_Rela &rel = *it;
     uint32_t symIdx = rel.getSymbol(false);
     Symbol &sym = sec.file->getSymbol(symIdx);
     uint64_t offset = rel.r_offset;
@@ -765,10 +764,6 @@ void X86_64::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
   if (ctx.arg.branchToBranch)
     llvm::stable_sort(sec.relocs(),
                       [](auto &l, auto &r) { return l.offset < r.offset; });
-}
-
-void X86_64::scanSection(InputSection &sec, unsigned shard) {
-  elf::scanSection1(*this, sec, shard);
 }
 
 static bool isPltOff64Tls(const uint8_t *loc) {

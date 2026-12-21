@@ -172,8 +172,10 @@ MipsSETargetLowering::MipsSETargetLowering(const MipsTargetMachine &TM,
     setOperationAction(ISD::GET_ROUNDING, MVT::i32, Custom);
     setOperationAction(ISD::SET_ROUNDING, MVT::Other, Custom);
 
-    // RINT uses the current rounding mode and may raise inexact.
     if (Subtarget.hasMips32r6() && !Subtarget.inMicroMipsMode()) {
+      setTargetDAGCombine(ISD::FDIV);
+
+      // RINT uses the current rounding mode and may raise inexact.
       setOperationAction(ISD::FRINT, MVT::f32, Legal);
       setOperationAction(ISD::STRICT_FRINT, MVT::f32, Legal);
       if (!Subtarget.isSingleFloat()) {
@@ -1238,6 +1240,28 @@ MipsSETargetLowering::PerformDAGCombine(SDNode *N, DAGCombinerInfo &DCI) const {
   SDValue Val;
 
   switch (N->getOpcode()) {
+  case ISD::FDIV: {
+    EVT VT = N->getValueType(0);
+    if (VT != MVT::f32 &&
+        (VT != MVT::f64 || Subtarget.isSingleFloat() || !Subtarget.isFP64bit()))
+      return SDValue();
+
+    // RECIP and RSQRT are approximations. Require fast on every operation
+    // replaced, since arcp alone only permits rewriting division.
+    auto IsFast = [](const SDNode *V) {
+      return (V->getFlags() & SDNodeFlags::FastMathFlags) ==
+             SDNodeFlags::FastMathFlags;
+    };
+    auto *Num = dyn_cast<ConstantFPSDNode>(N->getOperand(0));
+    if (!Num || !Num->isExactlyValue(1.0) || !IsFast(N))
+      return SDValue();
+
+    SDValue Den = N->getOperand(1);
+    if (Den.getOpcode() == ISD::FSQRT && Den.hasOneUse() &&
+        IsFast(Den.getNode()))
+      return DAG.getNode(MipsISD::RSQRT, SDLoc(N), VT, Den.getOperand(0));
+    return DAG.getNode(MipsISD::RECIP, SDLoc(N), VT, Den);
+  }
   case ISD::AND:
     Val = performANDCombine(N, DAG, DCI, Subtarget);
     break;
