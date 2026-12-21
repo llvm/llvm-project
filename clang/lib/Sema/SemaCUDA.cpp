@@ -329,8 +329,7 @@ SemaCUDA::CUDAVariableTarget SemaCUDA::IdentifyTarget(const VarDecl *Var) {
 
 SemaCUDA::CUDAFunctionPreference
 SemaCUDA::IdentifyPreference(const FunctionDecl *Caller,
-                             const FunctionDecl *Callee,
-                             bool ForOverloadResolution) {
+                             const FunctionDecl *Callee) {
   assert(Callee && "Callee must be valid.");
 
   // Treat ctor/dtor as host device function in device var initializer to allow
@@ -357,11 +356,8 @@ SemaCUDA::IdentifyPreference(const FunctionDecl *Caller,
        CallerTarget == CUDAFunctionTarget::Device))
     return CFP_Native;
 
-  // (b) An explicitly deleted overload can block a call on either side,
-  // even when its declared target would otherwise exclude it.
-  if (CalleeTarget == CUDAFunctionTarget::HostDevice ||
-      (ForOverloadResolution && CalleeTarget != CUDAFunctionTarget::Global &&
-       Callee->getCanonicalDecl()->isDeletedAsWritten()))
+  // (b) Calling HostDevice is OK for everyone.
+  if (CalleeTarget == CUDAFunctionTarget::HostDevice)
     return CFP_HostDevice;
 
   // (c) Best case scenarios
@@ -1132,11 +1128,6 @@ bool SemaCUDA::CheckCall(SourceLocation Loc, FunctionDecl *Callee) {
   const auto &ExprEvalCtx = SemaRef.currentEvaluationContext();
   if (ExprEvalCtx.isUnevaluated() || ExprEvalCtx.isConstantEvaluated() ||
       ExprEvalCtx.isDiscardedStatementContext())
-    return true;
-
-  // Overload resolution already diagnoses a selected deleted function.
-  // There is no call to check or record for code generation.
-  if (Callee->getCanonicalDecl()->isDeletedAsWritten())
     return true;
 
   // C++ deduction guides participate in overload resolution but are not

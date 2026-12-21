@@ -1,5 +1,6 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -x cuda -std=c++20 -fsyntax-only -verify %s
 // RUN: %clang_cc1 -triple nvptx64-nvidia-cuda -x cuda -fcuda-is-device -std=c++20 -fsyntax-only -verify %s
+// RUN: %clang_cc1 -triple nvptx64-nvidia-cuda -x cuda -fcuda-is-device -fgpu-exclude-wrong-side-overloads -std=c++20 -fsyntax-only -verify %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -x hip -std=c++20 -fsyntax-only -verify %s
 // RUN: %clang_cc1 -triple amdgcn-amd-amdhsa -x hip -fcuda-is-device -std=c++20 -fsyntax-only -verify %s
 // RUN: %clang_cc1 -triple amdgcn-amd-amdhsa -x hip -fcuda-is-device -fgpu-exclude-wrong-side-overloads -std=c++20 -fsyntax-only -verify %s
@@ -44,26 +45,32 @@ __device__ int pick(long); // expected-note {{candidate function}}
 int pick(int) = delete; // expected-note {{candidate function has been explicitly deleted}}
 __device__ int call_pick() { return pick(0); } // expected-error {{call to deleted function 'pick'}}
 
-// Explicit execution spaces do not remove a deleted candidate from a
-// comparison of distinct signatures.
-__device__ int pick_on_device(long); // expected-note 2 {{candidate function}}
-__host__ int pick_on_device(long long) = delete; // expected-note 2 {{candidate function has been explicitly deleted}}
-__device__ void call_device_overload() {
-  pick_on_device(0L);
-  pick_on_device(0);   // expected-error {{call to 'pick_on_device' is ambiguous}}
-  pick_on_device(0LL); // expected-error {{call to deleted function 'pick_on_device'}}
-}
+// Deletion does not extend an explicit target to the opposite side.
+__device__ int pick_on_device(long);
+__host__ int pick_on_device(int) = delete;
+__device__ int call_device_overload() { return pick_on_device(0); }
 
 __host__ int pick_on_host(long);
-__device__ int pick_on_host(long long) = delete;
-template <class T> __host__ constexpr bool host_pick(T x) {
-  return requires { pick_on_host(x); };
+__device__ int pick_on_host(int) = delete;
+__host__ int call_host_overload() { return pick_on_host(0); }
+
+__host__ int pick_template(int) = delete;
+template <class T> __device__ int pick_template(T);
+__device__ int call_device_template() { return pick_template(0); }
+
+__host__ int pick_reference(int) = delete;
+__device__ int pick_reference(const int &);
+__host__ int pick_default(int) = delete;
+__device__ int pick_default(int, int = 0);
+__device__ int call_device_ties(int x) {
+  return pick_reference(x) + pick_default(x);
 }
-__host__ void call_host_overload() {
-  static_assert(host_pick(0L));
-  static_assert(!host_pick(0));
-  static_assert(!host_pick(0LL));
-}
+
+// During device compilation both of these host-only candidates are on the
+// wrong side. Select the live exact match and defer the target diagnostic.
+__host__ void wrong_side(int);
+__host__ void wrong_side(double) = delete;
+inline __host__ __device__ void unused() { wrong_side(0); }
 
 // A bare deletion redeclares as host. A distinct device overload with
 // the same signature is still callable, in either declaration order.
@@ -126,6 +133,24 @@ struct DeleteHostOnly : Dual {
 void only_host(DeleteHostOnly &d) { d.g(0); } // expected-error {{call to deleted member function 'g'}}
 __device__ int still_device(DeleteHostOnly &d) { return d.g(0); }
 
+// A dual-target declaration in the derived class also hides a matching
+// bare deleted base member, in either declaration order.
+struct BareBase {
+  void f(int) = delete;
+};
+struct ConstexprDerived : BareBase {
+  using BareBase::f;
+  constexpr int f(int) { return 1; }
+};
+struct DualDerived : BareBase {
+  __host__ __device__ int f(int);
+  using BareBase::f;
+};
+__host__ __device__ int use_reverse_hiding(ConstexprDerived &c,
+                                           DualDerived &d) {
+  return c.f(0) + d.f(0);
+}
+
 // A constexpr declaration already has a host/device target independently of
 // deletion, just like an explicitly host/device declaration. The separate
 // host-only base overload still wins on the host.
@@ -179,11 +204,11 @@ __device__ void test_guards() {
 static_assert(!acceptsRef<BothRefs>());
 #endif
 
-// From a dual-target caller, both overloads must participate in both
-// passes, including when wrong-side overloads are excluded early.
+// A bare deletion remains a candidate from either side of a dual-target
+// caller, including when wrong-side overloads are excluded early.
 __host__ int both(long);
 __device__ int both(long);
-__host__ int both(long long) = delete;
+int both(long long) = delete;
 template <class T> __host__ __device__ constexpr bool can_call_both(T x) {
   return requires { both(x); };
 }
@@ -193,17 +218,51 @@ __host__ __device__ void dual_check() {
   static_assert(!can_call_both(0LL));
 }
 
-// A deleted template can block ADL even with an explicit host target.
-namespace host_guard {
-template <class T> __host__ void swap(T, T) = delete;
-template <class T> __device__ constexpr bool hasSwap() {
-  return requires(T x) { swap(x, x); };
+namespace reopened {
+__device__ int f(int);
 }
-__device__ void check() {
-  static_assert(!hasSwap<adl::Iterator>());
-  static_assert(!hasSwap<device_adl::Iterator>());
+namespace reopened {
+void f(int) = delete;
 }
-} // namespace host_guard
+__device__ int call_reopened() { return reopened::f(0); }
+
+template <class T> __device__ int paired(T);
+template <class T> int paired(T) = delete;
+__device__ int call_paired() { return paired(0); }
+
+// The instantiated functions have the same parameter types, but these are
+// different templates rather than a host/device pair.
+template <class T> __device__ int distinct(T);
+template <class T, class U = int> int distinct(T) = delete;
+template <class T> __device__ constexpr bool can_call_distinct(T x) {
+  return requires { distinct(x); };
+}
+__device__ void check_distinct() { static_assert(!can_call_distinct(0)); }
+
+struct RefQualified {
+  __device__ void f(int) &;
+};
+struct DeletedHost {
+  __host__ void f(int) = delete;
+};
+struct DeletedBare {
+  void f(int) = delete;
+};
+struct WithHost : RefQualified, DeletedHost {
+  using RefQualified::f;
+  using DeletedHost::f;
+};
+struct WithBare : RefQualified, DeletedBare {
+  using RefQualified::f;
+  using DeletedBare::f;
+};
+template <class T> __device__ constexpr bool can_call_member() {
+  return requires(T &x) { x.f(0); };
+}
+__device__ void check_ref_qualifiers() {
+  static_assert(can_call_member<WithHost>());
+  static_assert(!can_call_member<WithBare>());
+}
 
 // Preserve the inherited constructor's inferred target.
 struct Storage {
@@ -234,6 +293,12 @@ __device__ void destroy(UnsizedDeleted *p) {
   delete p; // expected-error {{attempt to use a deleted function}}
 }
 
+struct HostUnsizedDeleted {
+  __host__ void operator delete(void *) = delete;
+  __device__ void operator delete(void *, size_t);
+};
+__device__ void destroy(HostUnsizedDeleted *p) { delete p; }
+
 struct VirtualBase {
   __host__ virtual void f(int) = delete;
 };
@@ -251,13 +316,20 @@ struct ExplicitHostVirtual : BareVirtualBase {
 };
 
 struct DualVirtualBase {
-  __host__ __device__ virtual void f() = delete; // expected-note {{hidden overloaded virtual function}}
+  __host__ __device__ virtual void f() = delete;
 };
-struct HostVirtual : DualVirtualBase {
-  void f() override = delete; // expected-error {{non-virtual member function marked 'override' hides virtual member function}}
+struct BareVirtualOverride : DualVirtualBase {
+  void f() override = delete;
 };
 struct DualVirtual : DualVirtualBase {
   __host__ __device__ void f() override = delete;
+};
+struct LiveDualVirtual {
+  __host__ __device__ virtual void f() {} // expected-note {{overridden virtual function is here}}
+};
+struct DeleteVirtual : LiveDualVirtual {
+  using LiveDualVirtual::f;
+  void f() = delete; // expected-error {{deleted function 'f' cannot override a non-deleted function}}
 };
 
 // The signatures match after substitution. The defaulted copy constructor

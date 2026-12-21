@@ -111,7 +111,7 @@ public:
   /// Whether deletion alone supplies the implicit host/device target.
   static bool isUntargetedDeletedFunction(const FunctionDecl *D);
 
-  /// Target used to match declarations, including virtual overrides.
+  /// Target used to match redeclarations.
   CUDAFunctionTarget IdentifyTargetForMatching(const FunctionDecl *D);
 
   enum CUDAVariableTarget {
@@ -173,12 +173,9 @@ public:
   ///               nullptr in case of global context.
   /// \param Callee target function
   ///
-  /// \param ForOverloadResolution Keep explicitly deleted candidates on
-  ///        both sides when testing viability and comparing conversions.
   /// \returns preference value for particular Caller/Callee combination.
   CUDAFunctionPreference IdentifyPreference(const FunctionDecl *Caller,
-                                            const FunctionDecl *Callee,
-                                            bool ForOverloadResolution = false);
+                                            const FunctionDecl *Callee);
 
   /// Determines whether Caller may invoke Callee, based on their CUDA
   /// host/device attributes.  Returns false if the call is not allowed.
@@ -186,8 +183,7 @@ public:
   /// Note: Will return true for CFP_WrongSide calls.  These may appear in
   /// semantically correct CUDA programs, but only if they're never codegen'ed.
   bool IsAllowedCall(const FunctionDecl *Caller, const FunctionDecl *Callee) {
-    return IdentifyPreference(Caller, Callee, /*ForOverloadResolution=*/true) !=
-           CFP_Never;
+    return IdentifyPreference(Caller, Callee) != CFP_Never;
   }
 
   /// May add implicit CUDAHostAttr and CUDADeviceAttr attributes to FD,

@@ -533,15 +533,16 @@ destructors by adding explicit host and device attributes to them.
 
 ## Deleted Functions
 
-A function explicitly declared with `= delete` participates in overload
-resolution on both the host and the device, even when it is marked only
-`__host__` or only `__device__`. A call that selects it is ill-formed.
+A function declared with `= delete` and no explicit or inferred execution
+space participates in overload resolution on both the host and the device.
+A deleted function with an explicit or inferred execution space follows the
+usual target rules. A call that selects a deleted function is ill-formed.
 
 For example, consider these overloads.
 
 ```cpp
 __device__ int pick(long);
-__host__ int pick(long long) = delete;
+int pick(long long) = delete;
 
 __device__ void test() {
   pick(0L);  // Calls pick(long).
@@ -549,9 +550,6 @@ __device__ void test() {
   pick(0LL); // Ill-formed. The exact match is deleted.
 }
 ```
-
-Removing `__host__` from the deleted overload or replacing it with
-`__device__` or `__host__ __device__` gives the same results.
 
 The call to `pick(0)` is ambiguous even in ordinary C++ without any host or
 device attributes. As the [C++20 working draft][n4861] explains in
@@ -567,8 +565,9 @@ if overload resolution selects it, as in `pick(0LL)` ([dcl.fct.def.delete]p2).
 [n4861]: https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2020/n4861.pdf
 
 Clang preserves this ambiguity in HIP and CUDA. When two overloads with
-different signatures are otherwise equally good and one is explicitly
-deleted, Clang does not use the caller's execution space to break the tie.
+different signatures are otherwise equally good and one is a deletion
+without an explicit or inferred execution space, the execution space does
+not break the tie.
 
 The same rule applies when ordinary lookup and argument-dependent lookup
 (ADL) find functions in different namespaces, even if their parameter types
@@ -580,15 +579,16 @@ struct X {};
 __device__ void f(X);
 }
 
-__host__ void f(N::X) = delete;
+void f(N::X) = delete;
 
 __device__ void probe(N::X x) {
   f(x); // Ambiguous. Ordinary lookup finds ::f and ADL finds N::f.
 }
 ```
 
-Both Clang and NVCC 13.0 diagnose the ambiguous calls to `pick(0)` and
-`f(x)`.
+Clang and NVCC 13.0 both diagnose the ambiguous calls above. If the deleted
+overload is marked `__host__`, Clang excludes it for the device-only caller.
+NVCC 13.0 still considers it during overload resolution.
 
 ### Matching declarations
 
@@ -646,8 +646,17 @@ declaration `void f(int) = delete;` hides it on both sides. Adding
 `d.f(0)` select `Base::f(int)` in Clang. NVCC 13.0 diagnoses a call to
 the deleted member in both cases.
 
-For virtual overriding, an otherwise untargeted deleted member matches a host
-virtual. Give an override of a host/device virtual a matching target.
+A matching host/device member in a derived class also hides a bare deleted
+base member imported by `using`. For virtual overriding, a deleted member
+without an explicit or inferred execution space can override a host or
+host/device virtual. The usual C++ restriction on deleted overrides still
+applies. In particular, a deleted function cannot override a non-deleted one.
+
+A class-specific deallocation function keeps its usual execution-space
+rules. A device `delete` expression can select a bare deleted
+`operator delete(void *)`, in which case it is ill-formed. It ignores an
+explicitly host-only unsized deallocation function and can select a sized
+device overload.
 
 ### Deleted overloads in constraints
 
@@ -675,9 +684,8 @@ __device__ void check_swap() {
 ```
 
 The two templates are equally good matches, so the requirement is false and
-the algorithm can use its fallback. This also holds if the deleted
-template is explicitly marked `__host__`. A more specific overload
-supplied by the iterator can still win.
+the algorithm can use its fallback. A more specific overload supplied by the
+iterator can still win.
 
 A range view can use a similar check to accept an lvalue and reject an
 rvalue or a wrapper convertible to both reference types.
@@ -706,8 +714,7 @@ __device__ void check_binding() {
 ```
 
 An rvalue selects the deleted overload. The wrapper makes the call ambiguous.
-Both requirements are false on the device, including when the deleted
-overload is explicitly marked `__host__`.
+Both requirements are false on the device.
 
 ## Deferred Diagnostics
 
