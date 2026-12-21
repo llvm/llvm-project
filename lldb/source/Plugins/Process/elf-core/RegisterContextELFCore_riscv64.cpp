@@ -8,6 +8,7 @@
 
 #include "RegisterContextELFCore_riscv64.h"
 
+#include "Register/Arch/lldb-riscv-register-enums.h"
 #include "lldb/Utility/DataBufferHeap.h"
 
 using namespace lldb_private;
@@ -62,22 +63,19 @@ bool RegisterContextELFCore_riscv64::WriteFPR() {
 
 bool RegisterContextELFCore_riscv64::ReadRegister(const RegisterInfo *reg_info,
                                                   RegisterValue &value) {
-  const uint8_t *src = nullptr;
+  // x0 is hardwired to zero and has no slot in the saved GPRs.
+  if (reg_info->kinds[lldb::eRegisterKindLLDB] == gpr_x0_riscv)
+    return value.SetUInt(0, reg_info->byte_size);
+
   lldb::offset_t offset = reg_info->byte_offset;
 
-  if (IsGPR(reg_info->kinds[lldb::eRegisterKindLLDB])) {
-    src = m_gpr.GetDataStart();
-  } else if (IsFPR(reg_info->kinds[lldb::eRegisterKindLLDB])) {
-    src = m_fpr.GetDataStart();
-    offset -= GetGPRSize();
-  } else {
-    return false;
-  }
-
-  Status error;
-  value.SetFromMemoryData(*reg_info, src + offset, reg_info->byte_size,
-                          lldb::eByteOrderLittle, error);
-  return error.Success();
+  if (IsGPR(reg_info->kinds[lldb::eRegisterKindLLDB]))
+    return ReadRegisterFromNote(m_gpr, offset, reg_info->byte_size, *reg_info,
+                                value);
+  if (IsFPR(reg_info->kinds[lldb::eRegisterKindLLDB]))
+    return ReadRegisterFromNote(m_fpr, offset - GetGPRSize(),
+                                reg_info->byte_size, *reg_info, value);
+  return false;
 }
 
 bool RegisterContextELFCore_riscv64::WriteRegister(const RegisterInfo *reg_info,
