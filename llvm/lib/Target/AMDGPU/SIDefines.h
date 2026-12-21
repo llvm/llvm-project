@@ -709,6 +709,8 @@ enum CPol {
   TH_TYPE_STORE = 1 << 28,  // TH_STORE policy
   TH_TYPE_ATOMIC = 1 << 29, // TH_ATOMIC policy
   TH_REAL_BYPASS = 1 << 30, // is TH=3 bypass policy or not
+  // TH_PREFETCH policy
+  TH_TYPE_PREFETCH = 1 << 26,
 
   // Volatile (used to preserve/signal operation volatility for buffer
   // operations not a real instruction bit)
@@ -716,6 +718,17 @@ enum CPol {
   // The set of "cache policy" bits used for compiler features that
   // do not correspond to handware features.
   VIRTUAL_BITS = VOLATILE,
+};
+
+// TH values of vmem prefetch instructions.
+enum PrefetchTH {
+  PREFETCH_RT_SPEC = 0,
+  PREFETCH_RT_NONSPEC = 1,
+  PREFETCH_HT_SPEC = 2,
+  PREFETCH_HT_NONSPEC = 3,
+  PREFETCH_NT_RT_SPEC = 4,
+  PREFETCH_RT_NT_SPEC = 5,
+  PREFETCH_NT_HT_SPEC = 6,
 };
 
 } // namespace CPol

@@ -203,6 +203,29 @@ void AMDGPUInstPrinter::printCPol(const MCInst *MI, unsigned OpNo,
     O << " /* unexpected cache policy bit */";
 }
 
+static StringRef getVmemPrefetchTHName(int64_t TH) {
+  using namespace AMDGPU::CPol;
+
+  switch (TH) {
+  case PREFETCH_RT_SPEC:
+    return "RT_SPEC";
+  case PREFETCH_RT_NONSPEC:
+    return "RT_NONSPEC";
+  case PREFETCH_HT_SPEC:
+    return "HT_SPEC";
+  case PREFETCH_HT_NONSPEC:
+    return "HT_NONSPEC";
+  case PREFETCH_NT_RT_SPEC:
+    return "NT_RT_SPEC";
+  case PREFETCH_RT_NT_SPEC:
+    return "RT_NT_SPEC";
+  case PREFETCH_NT_HT_SPEC:
+    return "NT_HT_SPEC";
+  default:
+    return "";
+  }
+}
+
 void AMDGPUInstPrinter::printTH(const MCInst *MI, int64_t TH, int64_t Scope,
                                 raw_ostream &O) {
   // For th = 0 do not print this field
@@ -215,6 +238,15 @@ void AMDGPUInstPrinter::printTH(const MCInst *MI, int64_t TH, int64_t Scope,
   bool IsStore = (THType == AMDGPU::CPol::TH_TYPE_STORE);
 
   O << " th:";
+
+  if (AMDGPU::isVmemPrefetch(Opcode)) {
+    StringRef Name = getVmemPrefetchTHName(TH);
+    if (Name.empty())
+      O << formatHex(TH);
+    else
+      O << "TH_PREFETCH_" << Name;
+    return;
+  }
 
   if (THType == AMDGPU::CPol::TH_TYPE_ATOMIC) {
     O << "TH_ATOMIC_";
