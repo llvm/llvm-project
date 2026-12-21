@@ -8,6 +8,9 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fopenmp-simd -fopenmp-version=52 -verify=expected,omp-52-and-earlier -ferror-limit 100 -fsyntax-only %s -Wuninitialized
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fopenmp-simd -fopenmp-version=60 -verify=expected,omp-60-and-later   -ferror-limit 100 -fsyntax-only %s -Wuninitialized
 
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fopenmp      -fopenmp-version=60 -std=c++20 -verify=expected,omp-60-and-later -ferror-limit 100 -fsyntax-only %s -Wuninitialized
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fopenmp-simd -fopenmp-version=60 -std=c++20 -verify=expected,omp-60-and-later -ferror-limit 100 -fsyntax-only %s -Wuninitialized
+
 // OpenMP 6.0 adds the optional can_merge argument to 'mergeable'. It must be
 // a constant expression. Before 6.0, the argument is ignored with a warning.
 
@@ -34,6 +37,46 @@ template <class T> void tmain() {
   foo();
 }
 
+#if __cplusplus >= 202002L
+// Converting a class temporary to bool can be a constant expression, and the
+// temporary's destructor is part of the constant-expression check. Sema
+// finishes the converted argument as a full expression, as for 'final'.
+void non_constexpr(); // #non-constexpr
+
+struct Flag {
+  bool Call;
+  constexpr explicit operator bool() const { return true; }
+  constexpr ~Flag() {
+    if (Call)
+      non_constexpr(); // #dtor-call
+  }
+};
+
+// Each Flag{true} below gets these two notes from its destructor.
+// omp-60-and-later-note@#dtor-call 2 {{non-constexpr function 'non_constexpr' cannot be used in a constant expression}}
+// omp-60-and-later-note@#non-constexpr 2 {{declared here}}
+
+void temporary_with_dtor() {
+  #pragma omp task mergeable(Flag{false})
+  foo();
+  #pragma omp parallel masked taskloop mergeable(Flag{false})
+  for (int i = 0; i < 4; ++i)
+    foo();
+  #pragma omp task mergeable(Flag{true}) // omp-60-and-later-error {{expression is not an integral constant expression}} omp-60-and-later-note {{in call to 'Flag{true}.~Flag()'}}
+  foo();
+}
+
+template <bool Call> void temporary_with_dtor_template() {
+  #pragma omp task mergeable(Flag{Call}) // omp-60-and-later-error {{expression is not an integral constant expression}} omp-60-and-later-note {{in call to 'Flag{true}.~Flag()'}}
+  foo();
+}
+
+void instantiate_temporary_with_dtor() {
+  temporary_with_dtor_template<false>();
+  temporary_with_dtor_template<true>(); // omp-60-and-later-note {{in instantiation of function template specialization 'temporary_with_dtor_template<true>' requested here}}
+}
+#endif
+
 int main(int argc, char **argv) { // #main
   // Each non-constant use of argc or argv below also gets this note.
   // omp-60-and-later-note@#main 13 {{declared here}}
@@ -54,7 +97,7 @@ int main(int argc, char **argv) { // #main
   foo();
   #pragma omp task mergeable(K) // omp-52-and-earlier-warning {{extra tokens at the end of '#pragma omp task' are ignored}}
   foo();
-  #pragma omp task mergeable(3.14) // omp-52-and-earlier-warning {{extra tokens at the end of '#pragma omp task' are ignored}}
+  #pragma omp task mergeable(3.14) // omp-52-and-earlier-warning {{extra tokens at the end of '#pragma omp task' are ignored}} omp-60-and-later-warning {{implicit conversion from 'double' to 'bool' changes value from 3.14 to true}}
   foo();
   #pragma omp task mergeable(argc) // omp-52-and-earlier-warning {{extra tokens at the end of '#pragma omp task' are ignored}} omp-60-and-later-error {{expression is not an integral constant expression}} omp-60-and-later-note {{function parameter 'argc' with unknown value cannot be used in a constant expression}}
   foo();

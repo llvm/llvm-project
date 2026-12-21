@@ -20680,9 +20680,13 @@ OMPClause *SemaOpenMP::ActOnOpenMPMergeableClause(SourceLocation StartLoc,
       if (Val.isInvalid())
         return nullptr;
 
+      ValExpr = SemaRef.MakeFullExpr(Val.get()).get();
+      if (!ValExpr)
+        return nullptr;
+
       // OpenMP 6.0 [14.5, mergeable Clause]
       // The can_merge argument is a constant expression.
-      Val = SemaRef.VerifyIntegerConstantExpression(Val.get(),
+      Val = SemaRef.VerifyIntegerConstantExpression(ValExpr,
                                                     AllowFoldKind::Allow);
       if (Val.isInvalid())
         return nullptr;

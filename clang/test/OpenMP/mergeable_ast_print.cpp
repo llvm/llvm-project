@@ -11,6 +11,14 @@
 // RUN: %clang_cc1 -triple x86_64-pc-linux-gnu -fopenmp -fopenmp-version=60 -include-pch %t -ast-dump-all %s | FileCheck %s --check-prefix=DUMP
 // RUN: %clang_cc1 -triple x86_64-pc-linux-gnu -fopenmp -fopenmp-version=60 -include-pch %t -ast-print    %s | FileCheck %s --check-prefix=PRINT
 
+// Check a class temporary with a destructor in the argument (C++20)
+// RUN: %clang_cc1 -triple x86_64-pc-linux-gnu -fopenmp -fopenmp-version=60 -std=c++20 -fsyntax-only -verify %s
+// RUN: %clang_cc1 -triple x86_64-pc-linux-gnu -fopenmp -fopenmp-version=60 -std=c++20 -ast-dump  %s | FileCheck %s --check-prefix=DUMP20
+// RUN: %clang_cc1 -triple x86_64-pc-linux-gnu -fopenmp -fopenmp-version=60 -std=c++20 -ast-print %s | FileCheck %s --check-prefix=PRINT20
+// RUN: %clang_cc1 -triple x86_64-pc-linux-gnu -fopenmp -fopenmp-version=60 -std=c++20 -emit-pch -o %t.cxx20 %s
+// RUN: %clang_cc1 -triple x86_64-pc-linux-gnu -fopenmp -fopenmp-version=60 -std=c++20 -include-pch %t.cxx20 -ast-dump-all %s | FileCheck %s --check-prefix=DUMP20
+// RUN: %clang_cc1 -triple x86_64-pc-linux-gnu -fopenmp -fopenmp-version=60 -std=c++20 -include-pch %t.cxx20 -ast-print    %s | FileCheck %s --check-prefix=PRINT20
+
 #ifndef HEADER
 #define HEADER
 
@@ -160,5 +168,55 @@ template <bool B> void mergeable_template() {
 // PRINT: template<> void mergeable_template<true>() {
 // PRINT-NEXT: #pragma omp task mergeable(true)
 void call_mergeable_template() { mergeable_template<true>(); }
+
+#if __cplusplus >= 202002L
+// The argument converts a class temporary with a destructor to bool. Sema
+// finishes it as a full expression, so the clause keeps the cleanups.
+struct Flag {
+  bool Call;
+  constexpr explicit operator bool() const { return true; }
+  constexpr ~Flag() {}
+};
+
+// DUMP20-LABEL: FunctionDecl {{.*}} mergeable_temporary 'void ()'
+// DUMP20: OMPTaskDirective
+// DUMP20-NEXT: OMPMergeableClause
+// DUMP20-NEXT: ConstantExpr {{.*}} 'bool'
+// DUMP20-NEXT: value: Int 1
+// DUMP20-NEXT: ExprWithCleanups {{.*}} 'bool'
+// DUMP20: OMPParallelMaskedTaskLoopDirective
+// DUMP20-NEXT: OMPMergeableClause
+// DUMP20-NEXT: ConstantExpr {{.*}} 'bool'
+// DUMP20-NEXT: value: Int 1
+// DUMP20-NEXT: ExprWithCleanups {{.*}} 'bool'
+// PRINT20: void mergeable_temporary() {
+// PRINT20-NEXT: #pragma omp task mergeable(Flag{false})
+// PRINT20: #pragma omp parallel masked taskloop mergeable(Flag{false})
+void mergeable_temporary() {
+  #pragma omp task mergeable(Flag{false})
+  {
+  }
+  #pragma omp parallel masked taskloop mergeable(Flag{false})
+  for (int I = 0; I < 10; ++I) {
+  }
+}
+
+// PRINT20: #pragma omp task mergeable(Flag{Call})
+template <bool Call> void mergeable_temporary_template() {
+  #pragma omp task mergeable(Flag{Call})
+  {
+  }
+}
+
+// DUMP20: FunctionDecl {{.*}} mergeable_temporary_template 'void ()' implicit_instantiation
+// DUMP20: OMPTaskDirective
+// DUMP20-NEXT: OMPMergeableClause
+// DUMP20-NEXT: ConstantExpr {{.*}} 'bool'
+// DUMP20-NEXT: value: Int 1
+// DUMP20-NEXT: ExprWithCleanups {{.*}} 'bool'
+// PRINT20: template<> void mergeable_temporary_template<false>() {
+// PRINT20-NEXT: #pragma omp task mergeable(Flag{false})
+void call_mergeable_temporary_template() { mergeable_temporary_template<false>(); }
+#endif
 
 #endif
