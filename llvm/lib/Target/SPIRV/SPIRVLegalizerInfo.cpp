@@ -16,6 +16,7 @@
 #include "SPIRVSubtarget.h"
 #include "SPIRVUtils.h"
 #include "llvm/ADT/FloatingPointMode.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/CodeGen/GlobalISel/GenericMachineInstrs.h"
 #include "llvm/CodeGen/GlobalISel/LegalizerHelper.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
@@ -729,16 +730,15 @@ static bool legalizeBoolThreewayCompare(LegalizerHelper &Helper,
   return true;
 }
 
-// SPIR-V rounding is static per entry point. Report the 32-bit float mode the
-// entry point declares.
-static RoundingMode getRoundingMode(const Function &F) {
+// Only 32-bit float modes count.
+static RoundingMode getEntryPointRoundingMode(const Function &EP) {
   const NamedMDNode *Node =
-      F.getParent()->getNamedMetadata("spirv.ExecutionMode");
-  if (!Node || !isEntryPoint(F))
+      EP.getParent()->getNamedMetadata("spirv.ExecutionMode");
+  if (!Node)
     return RoundingMode::NearestTiesToEven;
   for (const MDNode *MDN : Node->operands()) {
     if (MDN->getNumOperands() != 3 ||
-        mdconst::dyn_extract_or_null<Function>(MDN->getOperand(0)) != &F)
+        mdconst::dyn_extract_or_null<Function>(MDN->getOperand(0)) != &EP)
       continue;
     auto *EM = mdconst::dyn_extract_or_null<ConstantInt>(MDN->getOperand(1));
     auto *Width = mdconst::dyn_extract_or_null<ConstantInt>(MDN->getOperand(2));
@@ -754,6 +754,31 @@ static RoundingMode getRoundingMode(const Function &F) {
     }
   }
   return RoundingMode::NearestTiesToEven;
+}
+
+// -1 (indeterminable) if reaching entry points disagree or a call is indirect.
+static RoundingMode getRoundingMode(const Function &F) {
+  std::optional<RoundingMode> Mode;
+  SmallPtrSet<const Function *, 8> Visited = {&F};
+  SmallVector<const Function *, 8> Worklist = {&F};
+  while (!Worklist.empty()) {
+    const Function *G = Worklist.pop_back_val();
+    if (isEntryPoint(*G)) {
+      RoundingMode RM = getEntryPointRoundingMode(*G);
+      if (Mode && *Mode != RM)
+        return RoundingMode::Invalid;
+      Mode = RM;
+      continue;
+    }
+    for (const Use &U : G->uses()) {
+      const auto *CB = dyn_cast<CallBase>(U.getUser());
+      if (!CB || !CB->isCallee(&U))
+        return RoundingMode::Invalid;
+      if (Visited.insert(CB->getFunction()).second)
+        Worklist.push_back(CB->getFunction());
+    }
+  }
+  return Mode.value_or(RoundingMode::NearestTiesToEven);
 }
 
 static bool legalizeGetRounding(LegalizerHelper &Helper, MachineInstr &MI) {
