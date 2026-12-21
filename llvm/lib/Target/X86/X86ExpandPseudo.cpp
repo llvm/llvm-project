@@ -900,24 +900,11 @@ bool X86ExpandPseudoImpl::expandMI(MachineBasicBlock &MBB,
     //  extent.
     const MachineOperand &ImmOp =
         MI.getOperand(MI.getNumExplicitOperands() - 1);
-    // If the immediate is a expr, conservatively estimate 4 bytes.
-    if (ImmOp.isImm() && isInt<8>(ImmOp.getImm()))
-      return false;
     int MemOpNo = X86::getFirstAddrOperandIdx(MI);
-    const MachineOperand &DispOp = MI.getOperand(MemOpNo + X86::AddrDisp);
-    Register Base = MI.getOperand(MemOpNo + X86::AddrBaseReg).getReg();
-    // If the displacement is a expr, conservatively estimate 4 bytes.
-    if (Base && DispOp.isImm() && isInt<8>(DispOp.getImm()))
-      return false;
-    // There can only be one of three: SIB, segment override register, ADSIZE
-    Register Index = MI.getOperand(MemOpNo + X86::AddrIndexReg).getReg();
-    unsigned Count = !!MI.getOperand(MemOpNo + X86::AddrSegmentReg).getReg();
-    if (X86II::needSIB(Base, Index, /*In64BitMode=*/true))
-      ++Count;
-    if (getX86MCRegisterClass(X86::GR32RegClassID).contains(Base) ||
-        getX86MCRegisterClass(X86::GR32RegClassID).contains(Index))
-      ++Count;
-    if (Count < 2)
+    if (!X86::isLongEVEXMemImmInstr(
+            ImmOp,
+            ArrayRef(MI.operands_begin() + MemOpNo, X86::AddrNumOperands),
+            *MBB.getParent()))
       return false;
     unsigned Opc, LoadOpc;
     switch (Opcode) {
