@@ -435,9 +435,11 @@ public:
   DoConcurrentConversion(
       mlir::MLIRContext *context, bool mapToDevice,
       llvm::DenseSet<fir::DoConcurrentOp> &concurrentLoopsToSkip,
+      llvm::SmallVectorImpl<mlir::omp::LoopNestOp> &convertedLoopNests,
       mlir::SymbolTable &moduleSymbolTable)
       : OpConversionPattern(context), mapToDevice(mapToDevice),
         concurrentLoopsToSkip(concurrentLoopsToSkip),
+        convertedLoopNests(convertedLoopNests),
         moduleSymbolTable(moduleSymbolTable) {}
 
   mlir::LogicalResult
@@ -632,6 +634,7 @@ public:
     loopNestOp->walk([&](fir::DoConcurrentOp doLoop) {
       concurrentLoopsToSkip.insert(doLoop);
     });
+    convertedLoopNests.push_back(loopNestOp);
 
     rewriter.eraseOp(doLoop);
 
@@ -957,6 +960,7 @@ private:
 
   bool mapToDevice;
   llvm::DenseSet<fir::DoConcurrentOp> &concurrentLoopsToSkip;
+  llvm::SmallVectorImpl<mlir::omp::LoopNestOp> &convertedLoopNests;
   mlir::SymbolTable &moduleSymbolTable;
 };
 
@@ -995,15 +999,8 @@ public:
       return;
     }
 
-    // In the OpenMP loop, a variable with unspecified locality is shared by
-    // the iterations, so an iteration must not read back what it stored.
-    llvm::SmallVector<fir::DoConcurrentLoopOp> loops;
-    module.walk([&](fir::DoConcurrentLoopOp loop) { loops.push_back(loop); });
-    mlir::IRRewriter rewriter(context);
-    for (fir::DoConcurrentLoopOp loop : loops)
-      fir::forwardStoredValuesInDoConcurrent(loop.getRegion(), rewriter);
-
     llvm::DenseSet<fir::DoConcurrentOp> concurrentLoopsToSkip;
+    llvm::SmallVector<mlir::omp::LoopNestOp> convertedLoopNests;
     CallbackListener callbackListener([&](mlir::Operation *op) {
       if (auto loop = mlir::dyn_cast<fir::DoConcurrentOp>(op))
         concurrentLoopsToSkip.erase(loop);
@@ -1011,7 +1008,7 @@ public:
     mlir::RewritePatternSet patterns(context);
     patterns.insert<DoConcurrentConversion>(
         context, mapTo == flangomp::DoConcurrentMappingKind::DCMK_Device,
-        concurrentLoopsToSkip, moduleSymbolTable);
+        concurrentLoopsToSkip, convertedLoopNests, moduleSymbolTable);
     mlir::ConversionTarget target(*context);
     target.addDynamicallyLegalOp<fir::DoConcurrentOp>(
         [&](fir::DoConcurrentOp op) {
@@ -1026,7 +1023,16 @@ public:
     if (mlir::failed(mlir::applyFullConversion(module, target,
                                                std::move(patterns), config))) {
       signalPassFailure();
+      return;
     }
+
+    // In the OpenMP loop, a variable with unspecified locality is shared by
+    // the iterations, so an iteration must not read back what it stored.
+    // Forward only in the loops converted from `do concurrent`, whose
+    // iterations follow its rules.
+    mlir::IRRewriter rewriter(context);
+    for (mlir::omp::LoopNestOp loopNest : convertedLoopNests)
+      fir::forwardStoredValuesInDoConcurrent(loopNest.getRegion(), rewriter);
   }
 };
 } // namespace
