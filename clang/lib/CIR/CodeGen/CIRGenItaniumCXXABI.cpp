@@ -602,11 +602,6 @@ void CIRGenItaniumCXXABI::emitVTableDefinitions(CIRGenVTables &cgvt,
       cgm.addCompilerUsedGlobal(vtable);
     }
   }
-  if (cgm.getCodeGenOpts().WholeProgramVTables) {
-    cgm.errorNYI(rd->getSourceRange(),
-                 "emitVTableDefinitions: WholeProgramVTables");
-  }
-
   if (cir::usesRelativeVTables(cgm.getModule()))
     cgvt.removeHwasanMetadata(vtable);
 }

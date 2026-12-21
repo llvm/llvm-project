@@ -14,182 +14,314 @@
 
 namespace llvm::orc {
 
-ReExportsMaterializationUnit::ReExportsMaterializationUnit(
+ReexportsMaterializationUnit::ReexportsMaterializationUnit(
     JITDylib *SourceJD, JITDylibLookupFlags SourceJDLookupFlags,
     SymbolAliasMap Aliases)
     : MaterializationUnit(extractFlags(Aliases)), SourceJD(SourceJD),
       SourceJDLookupFlags(SourceJDLookupFlags), Aliases(std::move(Aliases)) {}
 
-StringRef ReExportsMaterializationUnit::getName() const {
+StringRef ReexportsMaterializationUnit::getName() const {
   return "<Reexports>";
 }
 
-void ReExportsMaterializationUnit::materialize(
+static void reportAndFail(MaterializationResponsibility &R, Error Err) {
+  R.getExecutionSession().reportError(std::move(Err));
+  R.failMaterialization();
+}
+
+/// Returns true if a lookup of To from From would succeed.
+static bool isValidLink(const SymbolAliasMapEntry &From,
+                        const SymbolAliasMapEntry &To,
+                        JITDylibLookupFlags SourceJDLookupFlags) {
+  // Check this chain link to make sure that it doesn't point at a
+  // non-exported symbol if MatchExportedSymbolsOnly is specified.
+  if (SourceJDLookupFlags == JITDylibLookupFlags::MatchExportedSymbolsOnly &&
+      !To.AliasFlags.isExported())
+    return false;
+
+  // Check this link in the chain to make sure that it's not a regular
+  // symbol pointing at a side-effects-only symbol. (side-effects only
+  // symbols have no address, so there'd be no way to assign an address
+  // to the ordinary alias).
+  if (!From.AliasFlags.hasMaterializationSideEffectsOnly() &&
+      To.AliasFlags.hasMaterializationSideEffectsOnly())
+    return false;
+
+  return true;
+}
+
+/// Make an error describing the cycle in Aliases that includes Start.
+static Error makeCycleError(const SymbolAliasMap &Aliases,
+                            const SymbolStringPtr &Start) {
+  std::string ErrMsg = "Cannot materialize alias cycle '";
+  auto CurCycleAlias = Start;
+  do {
+    ErrMsg += *CurCycleAlias;
+    ErrMsg += "' -> '";
+    assert(Aliases.count(CurCycleAlias) && "CurCycleAlias not on cycle?");
+    CurCycleAlias = Aliases.lookup(CurCycleAlias).Aliasee;
+  } while (CurCycleAlias != Start);
+  ErrMsg += *CurCycleAlias;
+  ErrMsg += "'";
+  return make_error<StringError>(std::move(ErrMsg), inconvertibleErrorCode());
+}
+
+/// Remove the aliases on Chain from Request (recording them in Failed),
+/// delegate them to a new MaterializationResponsibility and fail it, reporting
+/// Err if it's a failure value. Returns false if R had to be failed.
+static bool failChain(MaterializationResponsibility &R, SymbolAliasMap &Request,
+                      SymbolNameSet &Failed, const SymbolNameSet &Chain,
+                      Error Err) {
+  for (auto &Name : Chain) {
+    Request.erase(Name);
+    Failed.insert(Name);
+  }
+
+  auto FailedR = R.delegate(Chain);
+  if (!FailedR) {
+    if (Err)
+      R.getExecutionSession().reportError(std::move(Err));
+    reportAndFail(R, FailedR.takeError());
+    return false;
+  }
+
+  if (Err)
+    reportAndFail(**FailedR, std::move(Err));
+  else
+    (*FailedR)->failMaterialization();
+  return true;
+}
+
+/// Collapse chains of aliases in the request, so that each alias refers
+/// directly to the first aliasee that isn't one of this unit's aliases. E.g.
+/// (A -> B, B -> C) becomes (A -> C, B -> C).
+///
+/// This is used when materializing aliases within a JITDylib: the aliases in
+/// the request are being materialized, so we can't look them up (the lookup
+/// would wait on its own materialization). Any unrequested alias that a chain
+/// passes through is added to the request, since we're responsible for it
+/// anyway. Each link in a chain is checked, before the walk follows it, as a
+/// lookup of the intermediate alias would be.
+///
+/// Aliases whose chain contains a link that fails those checks, or that lie on
+/// or lead into a cycle, are delegated to a new MaterializationResponsibility
+/// and failed. A walk stops at the first link that fails its checks, so a rule
+/// violation is reported in preference to any cycle beyond it (fixing the
+/// violation may also remove the cycle).
+///
+/// Each alias is walked through at most once before it's collapsed or failed,
+/// and a walk stops at the first collapsed or failed alias that it reaches, so
+/// the cost is linear in the number of aliases.
+///
+/// Returns false if R had to be failed.
+static bool collapseAliasChains(MaterializationResponsibility &R,
+                                SymbolAliasMap &Request,
+                                SymbolAliasMap &Unrequested,
+                                JITDylibLookupFlags SourceJDLookupFlags) {
+
+  SymbolNameSet Failed;
+  std::vector<SymbolStringPtr> Heads;
+  for (auto &[Alias, AliasInfo] : Request)
+    Heads.push_back(Alias);
+
+  for (auto &Alias : Heads) {
+
+    // Skip aliases that failed as part of an earlier chain.
+    if (!Request.count(Alias))
+      continue;
+
+    // The aliases on the chain before CurAlias. These are the aliases that
+    // need to be rewritten if the chain is collapsed: CurAlias already refers
+    // to the next aliasee. (This set stays empty, and doesn't allocate, unless
+    // the chain continues past the head.)
+    auto CurAlias = Alias;
+    SymbolNameSet ChainElems;
+
+    while (true) {
+      auto &CurAliasInfo = Request.find(CurAlias)->second;
+      auto Aliasee = CurAliasInfo.Aliasee;
+
+      // Find the next alias in the chain: either one that's already in the
+      // request, or one of this unit's unrequested aliases. If there isn't
+      // one (and the aliasee isn't an alias that has already failed) then
+      // we've reached the end of the chain, so collapse it.
+      auto I = Request.find(Aliasee);
+      auto U =
+          I == Request.end() ? Unrequested.find(Aliasee) : Unrequested.end();
+      if (I == Request.end() && U == Unrequested.end() &&
+          !Failed.count(Aliasee)) {
+        for (auto &Name : ChainElems)
+          Request.find(Name)->second.Aliasee = Aliasee;
+        break;
+      }
+
+      ChainElems.insert(CurAlias);
+
+      // If the chain reaches an alias that has already failed then fail this
+      // chain too. (The error was reported when that alias failed.)
+      if (Failed.count(Aliasee)) {
+        if (!failChain(R, Request, Failed, ChainElems, Error::success()))
+          return false;
+        break;
+      }
+
+      // Check for cycles that would deadlock this lookup.
+      if (ChainElems.count(Aliasee)) {
+        if (!failChain(R, Request, Failed, ChainElems,
+                       makeCycleError(Request, Aliasee)))
+          return false;
+        break;
+      }
+
+      auto &NextAliasInfo = I != Request.end() ? I->second : U->second;
+      if (!isValidLink(CurAliasInfo, NextAliasInfo, SourceJDLookupFlags)) {
+        if (!failChain(R, Request, Failed, ChainElems,
+                       make_error<SymbolsNotFound>(
+                           R.getExecutionSession().getSymbolStringPool(),
+                           SymbolNameVector({Aliasee}))))
+          return false;
+        break;
+      }
+
+      // Add an unrequested alias to the request.
+      if (U != Unrequested.end()) {
+        Request[Aliasee] = std::move(U->second);
+        Unrequested.erase(U);
+      }
+
+      CurAlias = Aliasee;
+    }
+  }
+
+  return true;
+}
+
+/// Build the request for a ReexportsMaterializationUnit: the aliases to
+/// materialize for R, each referring directly to the aliasee to look up.
+/// Aliases in this unit that aren't part of the request are returned to the
+/// JITDylib. If R has to be failed entirely then an empty request is returned.
+static SymbolAliasMap buildRequest(MaterializationResponsibility &R,
+                                   SymbolAliasMap &Aliases, JITDylib *SourceJD,
+                                   JITDylibLookupFlags SourceJDLookupFlags) {
+  SymbolAliasMap Request;
+  for (auto &Name : R.getRequestedSymbols()) {
+    auto I = Aliases.find(Name);
+    assert(I != Aliases.end() && "Symbol not found in aliases map?");
+    Request[Name] = std::move(I->second);
+    Aliases.erase(I);
+  }
+
+  // If the aliases are defined in their source JITDylib then they may refer
+  // to one another.
+  if (!SourceJD || SourceJD == &R.getTargetJITDylib())
+    if (!collapseAliasChains(R, Request, Aliases, SourceJDLookupFlags))
+      return {};
+
+  // Return any aliases that aren't part of the request to the JITDylib.
+  // replace can only fail if the resource tracker is defunct, in which case
+  // there's nothing left to materialize.
+  if (!Aliases.empty()) {
+    if (auto Err = R.replace(std::make_unique<ReexportsMaterializationUnit>(
+            SourceJD, SourceJDLookupFlags, std::move(Aliases)))) {
+      reportAndFail(R, std::move(Err));
+      return {};
+    }
+  }
+
+  return Request;
+}
+
+void ReexportsMaterializationUnit::materialize(
     std::unique_ptr<MaterializationResponsibility> R) {
 
   auto &ES = R->getTargetJITDylib().getExecutionSession();
   JITDylib &TgtJD = R->getTargetJITDylib();
   JITDylib &SrcJD = SourceJD ? *SourceJD : TgtJD;
 
-  // Find the set of requested aliases and aliasees. Return any unrequested
-  // aliases back to the JITDylib so as to not prematurely materialize any
-  // aliasees.
-  auto RequestedSymbols = R->getRequestedSymbols();
-  SymbolAliasMap RequestedAliases;
-
-  for (auto &Name : RequestedSymbols) {
-    auto I = Aliases.find(Name);
-    assert(I != Aliases.end() && "Symbol not found in aliases map?");
-    RequestedAliases[Name] = std::move(I->second);
-    Aliases.erase(I);
-  }
+  auto Request = buildRequest(*R, Aliases, SourceJD, SourceJDLookupFlags);
+  if (Request.empty())
+    return;
 
   LLVM_DEBUG({
     ES.runSessionLocked([&]() {
       dbgs() << "materializing reexports: target = " << TgtJD.getName()
-             << ", source = " << SrcJD.getName() << " " << RequestedAliases
-             << "\n";
+             << ", source = " << SrcJD.getName() << " " << Request << "\n";
     });
   });
 
-  if (!Aliases.empty()) {
-    auto Err = SourceJD ? R->replace(reexports(*SourceJD, std::move(Aliases),
-                                               SourceJDLookupFlags))
-                        : R->replace(symbolAliases(std::move(Aliases)));
-
-    if (Err) {
-      // FIXME: Should this be reported / treated as failure to materialize?
-      // Or should this be treated as a sanctioned bailing-out?
-      ES.reportError(std::move(Err));
-      R->failMaterialization();
-      return;
-    }
+  // Look up each aliasee as a required symbol unless every alias of it is
+  // materialization-side-effects-only.
+  DenseMap<SymbolStringPtr, SymbolLookupFlags> LookupFlags;
+  for (auto &[Alias, AliasInfo] : Request) {
+    auto Flags = AliasInfo.AliasFlags.hasMaterializationSideEffectsOnly()
+                     ? SymbolLookupFlags::WeaklyReferencedSymbol
+                     : SymbolLookupFlags::RequiredSymbol;
+    auto [I, Inserted] = LookupFlags.try_emplace(AliasInfo.Aliasee, Flags);
+    if (!Inserted && Flags == SymbolLookupFlags::RequiredSymbol)
+      I->second = Flags;
   }
+  SymbolLookupSet LookupSet;
+  for (auto &[Name, Flags] : LookupFlags)
+    LookupSet.add(Name, Flags);
 
-  // The OnResolveInfo struct will hold the aliases and responsibility for each
-  // query in the list.
-  struct OnResolveInfo {
-    OnResolveInfo(std::unique_ptr<MaterializationResponsibility> R,
-                  SymbolAliasMap Aliases)
-        : R(std::move(R)), Aliases(std::move(Aliases)) {}
-
+  struct MaterializationState {
     std::unique_ptr<MaterializationResponsibility> R;
     SymbolAliasMap Aliases;
     std::vector<SymbolDependenceGroup> SDGs;
   };
+  auto S = std::make_shared<MaterializationState>(
+      MaterializationState{std::move(R), std::move(Request), {}});
 
-  // Build a list of queries to issue. In each round we build a query for the
-  // largest set of aliases that we can resolve without encountering a chain of
-  // aliases (e.g. Foo -> Bar, Bar -> Baz). Such a chain would deadlock as the
-  // query would be waiting on a symbol that it itself had to resolve. Creating
-  // a new query for each link in such a chain eliminates the possibility of
-  // deadlock. In practice chains are likely to be rare, and this algorithm will
-  // usually result in a single query to issue.
+  auto RegisterDependencies = [S, SrcJD =
+                                      &SrcJD](const SymbolDependenceMap &Deps) {
+    // If there were no materializing symbols, just bail out.
+    if (Deps.empty())
+      return;
 
-  std::vector<std::pair<SymbolLookupSet, std::shared_ptr<OnResolveInfo>>>
-      QueryInfos;
-  while (!RequestedAliases.empty()) {
-    SymbolNameSet ResponsibilitySymbols;
-    SymbolLookupSet QuerySymbols;
-    SymbolAliasMap QueryAliases;
+    // Otherwise the only deps should be on SrcJD.
+    assert(Deps.size() == 1 && Deps.count(SrcJD) &&
+           "Unexpected dependencies for reexports");
+    auto &SrcJDDeps = Deps.find(SrcJD)->second;
 
-    // Collect as many aliases as we can without including a chain.
-    for (auto &[Alias, AliasInfo] : RequestedAliases) {
-      // Chain detected. Skip this symbol for this round.
-      if (&SrcJD == &TgtJD && (QueryAliases.count(AliasInfo.Aliasee) ||
-                               RequestedAliases.count(AliasInfo.Aliasee)))
-        continue;
+    // Each alias depends on the aliasee that it resolves to.
+    DenseMap<SymbolStringPtr, SymbolNameSet> Dependents;
+    for (auto &[Alias, AliasInfo] : S->Aliases)
+      if (SrcJDDeps.count(AliasInfo.Aliasee))
+        Dependents[AliasInfo.Aliasee].insert(Alias);
+    for (auto &[Aliasee, Aliases] : Dependents)
+      S->SDGs.push_back({std::move(Aliases), {{SrcJD, {Aliasee}}}});
+  };
 
-      ResponsibilitySymbols.insert(Alias);
-      QuerySymbols.add(AliasInfo.Aliasee,
-                       AliasInfo.AliasFlags.hasMaterializationSideEffectsOnly()
-                           ? SymbolLookupFlags::WeaklyReferencedSymbol
-                           : SymbolLookupFlags::RequiredSymbol);
-      QueryAliases[Alias] = std::move(AliasInfo);
-    }
-
-    // Remove the aliases collected this round from the RequestedAliases map.
-    for (auto &KV : QueryAliases)
-      RequestedAliases.erase(KV.first);
-
-    assert(!QuerySymbols.empty() && "Alias cycle detected!");
-
-    auto NewR = R->delegate(ResponsibilitySymbols);
-    if (!NewR) {
-      ES.reportError(NewR.takeError());
-      R->failMaterialization();
+  auto OnComplete = [S](Expected<SymbolMap> Result) {
+    if (!Result) {
+      reportAndFail(*S->R, Result.takeError());
       return;
     }
 
-    auto QueryInfo = std::make_shared<OnResolveInfo>(std::move(*NewR),
-                                                     std::move(QueryAliases));
-    QueryInfos.push_back(
-        make_pair(std::move(QuerySymbols), std::move(QueryInfo)));
-  }
+    SymbolMap ResolutionMap;
+    for (auto &[Alias, AliasInfo] : S->Aliases) {
+      // Don't try to resolve materialization-side-effects-only symbols.
+      if (AliasInfo.AliasFlags.hasMaterializationSideEffectsOnly())
+        continue;
+      auto I = Result->find(AliasInfo.Aliasee);
+      assert(I != Result->end() && "Result map missing entry?");
+      ResolutionMap[Alias] = {I->second.getAddress(), AliasInfo.AliasFlags};
+    }
 
-  // Issue the queries.
-  while (!QueryInfos.empty()) {
-    auto QuerySymbols = std::move(QueryInfos.back().first);
-    auto QueryInfo = std::move(QueryInfos.back().second);
+    if (auto Err = S->R->notifyResolved(ResolutionMap)) {
+      reportAndFail(*S->R, std::move(Err));
+      return;
+    }
+    if (auto Err = S->R->notifyEmitted(S->SDGs))
+      reportAndFail(*S->R, std::move(Err));
+  };
 
-    QueryInfos.pop_back();
-
-    auto RegisterDependencies = [QueryInfo,
-                                 &SrcJD](const SymbolDependenceMap &Deps) {
-      // If there were no materializing symbols, just bail out.
-      if (Deps.empty())
-        return;
-
-      // Otherwise the only deps should be on SrcJD.
-      assert(Deps.size() == 1 && Deps.count(&SrcJD) &&
-             "Unexpected dependencies for reexports");
-
-      auto &SrcJDDeps = Deps.find(&SrcJD)->second;
-
-      for (auto &[Alias, AliasInfo] : QueryInfo->Aliases)
-        if (SrcJDDeps.count(AliasInfo.Aliasee))
-          QueryInfo->SDGs.push_back({{Alias}, {{&SrcJD, {AliasInfo.Aliasee}}}});
-    };
-
-    auto OnComplete = [QueryInfo](Expected<SymbolMap> Result) {
-      auto &ES = QueryInfo->R->getTargetJITDylib().getExecutionSession();
-      if (Result) {
-        SymbolMap ResolutionMap;
-        for (auto &KV : QueryInfo->Aliases) {
-          assert((KV.second.AliasFlags.hasMaterializationSideEffectsOnly() ||
-                  Result->count(KV.second.Aliasee)) &&
-                 "Result map missing entry?");
-          // Don't try to resolve materialization-side-effects-only symbols.
-          if (KV.second.AliasFlags.hasMaterializationSideEffectsOnly())
-            continue;
-
-          ResolutionMap[KV.first] = {(*Result)[KV.second.Aliasee].getAddress(),
-                                     KV.second.AliasFlags};
-        }
-        if (auto Err = QueryInfo->R->notifyResolved(ResolutionMap)) {
-          ES.reportError(std::move(Err));
-          QueryInfo->R->failMaterialization();
-          return;
-        }
-        if (auto Err = QueryInfo->R->notifyEmitted(QueryInfo->SDGs)) {
-          ES.reportError(std::move(Err));
-          QueryInfo->R->failMaterialization();
-          return;
-        }
-      } else {
-        ES.reportError(Result.takeError());
-        QueryInfo->R->failMaterialization();
-      }
-    };
-
-    ES.lookup(LookupKind::Static,
-              JITDylibSearchOrder({{&SrcJD, SourceJDLookupFlags}}),
-              QuerySymbols, SymbolState::Resolved, std::move(OnComplete),
-              std::move(RegisterDependencies));
-  }
+  ES.lookup(LookupKind::Static, {{&SrcJD, SourceJDLookupFlags}},
+            std::move(LookupSet), SymbolState::Resolved, std::move(OnComplete),
+            std::move(RegisterDependencies));
 }
 
-void ReExportsMaterializationUnit::discard(const JITDylib &JD,
+void ReexportsMaterializationUnit::discard(const JITDylib &JD,
                                            const SymbolStringPtr &Name) {
   assert(Aliases.count(Name) &&
          "Symbol not covered by this MaterializationUnit");
@@ -197,7 +329,7 @@ void ReExportsMaterializationUnit::discard(const JITDylib &JD,
 }
 
 MaterializationUnit::Interface
-ReExportsMaterializationUnit::extractFlags(const SymbolAliasMap &Aliases) {
+ReexportsMaterializationUnit::extractFlags(const SymbolAliasMap &Aliases) {
   SymbolFlagsMap SymbolFlags;
   for (auto &KV : Aliases)
     SymbolFlags[KV.first] = KV.second.AliasFlags;
@@ -236,16 +368,40 @@ Error ReexportsGenerator::tryToGenerate(LookupState &LS, LookupKind K,
   assert(&JD != &SourceJD && "Cannot re-export from the same dylib");
 
   // Use lookupFlags to find the subset of symbols that match our lookup.
+  // Symbols are looked up weakly: we should only generate definitions for
+  // symbols that SourceJD defines, and leave any others for the rest of the
+  // search order. Symbols rejected by the Allow predicate are filtered out
+  // up-front so that they're never looked up in SourceJD (where they could
+  // trigger SourceJD's own generators).
+  SymbolLookupSet SourceLookupSet;
+  for (auto &[Name, SymLookupFlags] : LookupSet)
+    if (!Allow || Allow(Name))
+      SourceLookupSet.add(Name, SymbolLookupFlags::WeaklyReferencedSymbol);
+
+  if (SourceLookupSet.empty())
+    return Error::success();
+
+  // Probe SourceJD using the narrower of two scopes: the scope of the current
+  // lookup (JDLookupFlags), and the scope that the generated re-exports will
+  // use to look up their aliasees (SourceJDLookupFlags). A symbol outside the
+  // latter couldn't be materialized. A symbol outside the former couldn't be
+  // matched by this lookup, and we don't want to trigger materialization for
+  // them unnecessarily.
+  auto SourceProbeFlags =
+      (JDLookupFlags == JITDylibLookupFlags::MatchAllSymbols &&
+       SourceJDLookupFlags == JITDylibLookupFlags::MatchAllSymbols)
+          ? JITDylibLookupFlags::MatchAllSymbols
+          : JITDylibLookupFlags::MatchExportedSymbolsOnly;
+
   auto Flags = JD.getExecutionSession().lookupFlags(
-      K, {{&SourceJD, JDLookupFlags}}, LookupSet);
+      K, {{&SourceJD, SourceProbeFlags}}, std::move(SourceLookupSet));
   if (!Flags)
     return Flags.takeError();
 
   // Create an alias map.
   orc::SymbolAliasMap AliasMap;
-  for (auto &KV : *Flags)
-    if (!Allow || Allow(KV.first))
-      AliasMap[KV.first] = SymbolAliasMapEntry(KV.first, KV.second);
+  for (auto &[Name, SymFlags] : *Flags)
+    AliasMap[Name] = SymbolAliasMapEntry(Name, SymFlags);
 
   if (AliasMap.empty())
     return Error::success();

@@ -17623,6 +17623,11 @@ bool Sema::CheckOverloadedOperatorDeclaration(FunctionDecl *FnDecl) {
                << FnDecl;
     }
   } else {
+    if (getLangOpts().HLSL &&
+        getLangOpts().getHLSLVersion() < LangOptions::HLSL_202x &&
+        !inTemplateInstantiation())
+      Diag(FnDecl->getLocation(), diag::ext_hlsl_non_member_operator);
+
     bool ClassOrEnumParam = false;
     for (auto *Param : FnDecl->parameters()) {
       QualType ParamType = Param->getType().getNonReferenceType();
@@ -18707,10 +18712,7 @@ Decl *Sema::BuildStaticAssertDeclaration(SourceLocation StaticAssertLoc,
                      !Str.empty();
         Msg << Str;
       }
-      Expr *InnerCond = nullptr;
-      std::string InnerCondDescription;
-      std::tie(InnerCond, InnerCondDescription) =
-        findFailedBooleanCondition(Converted.get());
+      Expr *InnerCond = findFailedBooleanCondition(Converted.get());
       if (const auto *ConceptIDExpr =
               dyn_cast_or_null<ConceptSpecializationExpr>(InnerCond)) {
         const ASTConstraintSatisfaction &Satisfaction =
@@ -18726,7 +18728,7 @@ Decl *Sema::BuildStaticAssertDeclaration(SourceLocation StaticAssertLoc,
                  !isa<IntegerLiteral>(InnerCond)) {
         Diag(InnerCond->getBeginLoc(),
              diag::err_static_assert_requirement_failed)
-            << InnerCondDescription << !HasMessage << Msg.str()
+            << InnerCond << !HasMessage << Msg.str()
             << InnerCond->getSourceRange();
         DiagnoseStaticAssertDetails(InnerCond);
       } else {

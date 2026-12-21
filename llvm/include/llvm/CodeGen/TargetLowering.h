@@ -5289,10 +5289,11 @@ public:
     bool IsReturnValueUsed : 1;
     bool IsPostTypeLegalization : 1;
     bool IsSoften : 1;
+    bool IsTailCall : 1;
 
     MakeLibCallOptions()
         : IsSigned(false), DoesNotReturn(false), IsReturnValueUsed(true),
-          IsPostTypeLegalization(false), IsSoften(false) {}
+          IsPostTypeLegalization(false), IsSoften(false), IsTailCall(false) {}
 
     MakeLibCallOptions &setIsSigned(bool Value = true) {
       IsSigned = Value;
@@ -5839,6 +5840,11 @@ public:
   /// \param N Node to expand
   /// \returns The expansion if successful, SDValue() otherwise
   SDValue expandPDEP(SDNode *N, SelectionDAG &DAG) const;
+
+  /// Expand parallel bit deposit when the source has one set bit per lane.
+  /// \param N Node to expand
+  /// \returns The expansion if successful, SDValue() otherwise
+  SDValue expandSingleBitPDEP(SDNode *N, SelectionDAG &DAG) const;
 
   /// Expand rotations.
   /// \param N Node to expand

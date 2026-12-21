@@ -7395,6 +7395,27 @@ static SDValue peekThroughCompletePermute(SDValue Op, const SelectionDAG &DAG) {
   return SDValue();
 }
 
+static SDValue removeUnnecessaryPermutes(const SDLoc &DL, SDValue Op,
+                                         SelectionDAG &DAG) {
+  Op = peekThroughBitcasts(Op);
+
+  if (SDValue NewSrc = peekThroughCompletePermute(Op, DAG))
+    return NewSrc;
+
+  if (Op.getOpcode() == X86ISD::PACKSS) {
+    SDValue NewLHS = removeUnnecessaryPermutes(DL, Op.getOperand(0), DAG);
+    SDValue NewRHS = removeUnnecessaryPermutes(DL, Op.getOperand(1), DAG);
+    if (NewLHS || NewRHS) {
+      MVT SrcVT = Op.getOperand(0).getSimpleValueType();
+      NewLHS = NewLHS ? DAG.getBitcast(SrcVT, NewLHS) : Op.getOperand(0);
+      NewRHS = NewRHS ? DAG.getBitcast(SrcVT, NewRHS) : Op.getOperand(1);
+      return DAG.getNode(Op.getOpcode(), DL, Op.getValueType(), NewLHS, NewRHS);
+    }
+  }
+
+  return SDValue();
+}
+
 // Attempt to create a scalar/subvector broadcast from the base MemSDNode.
 static SDValue getBROADCAST_LOAD(unsigned Opcode, const SDLoc &DL, EVT VT,
                                  EVT MemVT, MemSDNode *Mem, unsigned Offset,
@@ -7592,7 +7613,8 @@ static SDValue LowerBuildVectorv16i8(SDValue Op, const SDLoc &DL,
       if (I != 0)
         Elt = DAG.getNode(ISD::SHL, DL, MVT::i32, Elt,
                           DAG.getConstant(I * 8, DL, MVT::i8));
-      V = V ? DAG.getNode(ISD::OR, DL, MVT::i32, V, Elt) : Elt;
+      V = V ? DAG.getNode(ISD::OR, DL, MVT::i32, V, Elt, SDNodeFlags::Disjoint)
+            : Elt;
     }
     assert(V && "Failed to fold v16i8 vector to zero");
     V = DAG.getNode(ISD::SCALAR_TO_VECTOR, DL, MVT::v4i32, V);
@@ -7625,7 +7647,8 @@ static SDValue LowerBuildVectorv16i8(SDValue Op, const SDLoc &DL,
       NextElt = DAG.getNode(ISD::SHL, DL, MVT::i32, NextElt,
                             DAG.getConstant(8, DL, MVT::i8));
       if (ThisIsNonZero)
-        Elt = DAG.getNode(ISD::OR, DL, MVT::i32, NextElt, Elt);
+        Elt = DAG.getNode(ISD::OR, DL, MVT::i32, NextElt, Elt,
+                          SDNodeFlags::Disjoint);
       else
         Elt = NextElt;
     }
@@ -19203,10 +19226,12 @@ static SDValue LowerEXTRACT_VECTOR_ELT_SSE4(SDValue Op, SelectionDAG &DAG) {
 
   if (VT.getSizeInBits() == 8) {
     // If IdxVal is 0, it's cheaper to do a move instead of a pextrb, unless
-    // we're going to zero extend the register or fold the store.
+    // we're going to zero extend the register or fold the store. Ensure we
+    // freeze the source in case any of the other 24bits are UNDEF/POISON.
     if (IdxVal == 0 && !X86::mayFoldIntoZeroExtend(Op) &&
         !X86::mayFoldIntoStore(Op)) {
-      SDValue Res = DAG.getBitcast(MVT::v4i32, Vec);
+      SDValue Res = DAG.getFreeze(Vec, APInt::getLowBitsSet(16, 4));
+      Res = DAG.getBitcast(MVT::v4i32, Res);
       Res = DAG.getExtractVectorElt(dl, MVT::i32, Res, 0);
       return DAG.getNode(ISD::TRUNCATE, dl, MVT::i8, Res);
     }
@@ -19312,6 +19337,10 @@ static APInt getExtractedDemandedElts(SDNode *N) {
       DemandedElts |= APIntOps::ScaleBitMask(DemandedSrcElts, NumElts);
       break;
     }
+    case ISD::FREEZE: {
+      DemandedElts |= getExtractedDemandedElts(User);
+      break;
+    }
     default:
       DemandedElts.setAllBits();
       return DemandedElts;
@@ -19391,11 +19420,13 @@ X86TargetLowering::LowerEXTRACT_VECTOR_ELT(SDValue Op,
   if (VT == MVT::i16) {
     // If IdxVal is 0, it's cheaper to do a move instead of a pextrw, unless
     // we're going to zero extend the register or fold the store (SSE41 only).
+    // Ensure we freeze the source in case any other bits are UNDEF/POISON.
     if (IdxVal == 0 && !X86::mayFoldIntoZeroExtend(Op) &&
         !(Subtarget.hasSSE41() && X86::mayFoldIntoStore(Op))) {
       if (Subtarget.hasFP16())
         return Op;
-      SDValue Res = DAG.getBitcast(MVT::v4i32, Vec);
+      SDValue Res = DAG.getFreeze(Vec, APInt::getLowBitsSet(8, 2));
+      Res = DAG.getBitcast(MVT::v4i32, Res);
       Res = DAG.getExtractVectorElt(dl, MVT::i32, Res, 0);
       return DAG.getNode(ISD::TRUNCATE, dl, MVT::i16, Res);
     }
@@ -19410,7 +19441,9 @@ X86TargetLowering::LowerEXTRACT_VECTOR_ELT(SDValue Op,
       return Res;
 
   // Only extract a single element from a v16i8 source - determine the common
-  // DWORD/WORD that all extractions share, and extract the sub-byte.
+  // DWORD/WORD that all extractions share, and extract the sub-byte. Ensure we
+  // freeze the source in case any of the other bytes of the DWORD/WORD are
+  // UNDEF/POISON.
   // TODO: Add QWORD MOVQ extraction?
   if (VT == MVT::i8) {
     APInt DemandedElts = getExtractedDemandedElts(Vec.getNode());
@@ -19418,8 +19451,9 @@ X86TargetLowering::LowerEXTRACT_VECTOR_ELT(SDValue Op,
 
     // Extract either the lowest i32 or any i16, and extract the sub-byte.
     int DWordIdx = IdxVal / 4;
-    if (DWordIdx == 0 && DemandedElts == (DemandedElts & 15)) {
-      SDValue Res = DAG.getBitcast(MVT::v4i32, Vec);
+    if (DWordIdx == 0 && DemandedElts == (DemandedElts & 15u)) {
+      SDValue Res = DAG.getFreeze(Vec, APInt(16, 15u));
+      Res = DAG.getBitcast(MVT::v4i32, Res);
       Res = DAG.getExtractVectorElt(dl, MVT::i32, Res, DWordIdx);
       int ShiftVal = (IdxVal % 4) * 8;
       if (ShiftVal != 0)
@@ -19429,8 +19463,9 @@ X86TargetLowering::LowerEXTRACT_VECTOR_ELT(SDValue Op,
     }
 
     int WordIdx = IdxVal / 2;
-    if (DemandedElts == (DemandedElts & (3 << (WordIdx * 2)))) {
-      SDValue Res = DAG.getBitcast(MVT::v8i16, Vec);
+    if (DemandedElts == (DemandedElts & (3u << (WordIdx * 2)))) {
+      SDValue Res = DAG.getFreeze(Vec, APInt(16, 3u << (WordIdx * 2)));
+      Res = DAG.getBitcast(MVT::v8i16, Res);
       Res = DAG.getExtractVectorElt(dl, MVT::i16, Res, WordIdx);
       int ShiftVal = (IdxVal % 2) * 8;
       if (ShiftVal != 0)
@@ -34439,6 +34474,12 @@ static SDValue LowerPDEPPEXT(SDValue Op, const X86Subtarget &Subtarget,
   }
 
   assert((VT == MVT::i32 || VT == MVT::i64) && "Unexpected PDEP/PEXT type");
+  // Slow scalar PDEP is custom-lowered. Try the shared single-bit expansion,
+  // but keep the native instruction for other inputs and minsize.
+  if (!IsMinSize && Op.getOpcode() == ISD::PDEP)
+    if (SDValue Expanded =
+            DAG.getTargetLoweringInfo().expandSingleBitPDEP(Op.getNode(), DAG))
+      return Expanded;
   return Op;
 }
 
@@ -47179,6 +47220,7 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
   case X86ISD::SETCC:
   case X86ISD::SETCC_CARRY:
     return true;
+  case X86ISD::ANDNP:
   case X86ISD::PCMPEQ:
   case X86ISD::PCMPGT:
   case X86ISD::PMULDQ:
@@ -47246,6 +47288,7 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
   case X86ISD::PSHUFHW:
   case X86ISD::PSHUFLW:
   case X86ISD::SHUFP:
+  case X86ISD::SHUF128:
   case X86ISD::UNPCKL:
   case X86ISD::UNPCKH:
   case X86ISD::PALIGNR:
@@ -47423,6 +47466,7 @@ bool X86TargetLowering::canCreateUndefOrPoisonForTargetNode(
   case X86ISD::PSHUFHW:
   case X86ISD::PSHUFLW:
   case X86ISD::SHUFP:
+  case X86ISD::SHUF128:
   case X86ISD::UNPCKL:
   case X86ISD::UNPCKH:
   case X86ISD::PALIGNR:
@@ -47431,6 +47475,7 @@ bool X86TargetLowering::canCreateUndefOrPoisonForTargetNode(
   case X86ISD::VPERM2X128:
   case X86ISD::VPERMILPV:
   case X86ISD::VPERMILPI:
+  case X86ISD::VPPERM:
   case X86ISD::VPERMI:
   case X86ISD::VPERMV:
   case X86ISD::VPERMV3:
@@ -52984,6 +53029,11 @@ static SDValue combineVectorHADDSUB(SDNode *N, SelectionDAG &DAG,
           X86ISD::HSUB == N->getOpcode() || X86ISD::FHSUB == N->getOpcode()) &&
          "Unexpected horizontal add/sub opcode");
 
+  // HOP(UNDEF,UNDEF) -> UNDEF.
+  if (SDValue Undef = DAG.foldAllUndefOrPoison(
+          N->getValueType(0), {N->getOperand(0), N->getOperand(1)}))
+    return Undef;
+
   if (!shouldUseHorizontalOp(true, DAG, Subtarget)) {
     MVT VT = N->getSimpleValueType(0);
     SDValue LHS = N->getOperand(0);
@@ -57687,7 +57737,8 @@ static SDValue combineTruncate(SDNode *N, SelectionDAG &DAG,
 }
 
 static SDValue combineVTRUNC(SDNode *N, SelectionDAG &DAG,
-                             TargetLowering::DAGCombinerInfo &DCI) {
+                             TargetLowering::DAGCombinerInfo &DCI,
+                             const X86Subtarget &Subtarget) {
   EVT VT = N->getValueType(0);
   SDValue In = N->getOperand(0);
   SDLoc DL(N);
@@ -57698,8 +57749,13 @@ static SDValue combineVTRUNC(SDNode *N, SelectionDAG &DAG,
     return DAG.getNode(X86ISD::VTRUNCUS, DL, VT, USatVal);
 
   const TargetLowering &TLI = DAG.getTargetLoweringInfo();
+
+  SDValue Op(N, 0);
+  if (SDValue Res = combineX86ShufflesRecursively(Op, DAG, Subtarget))
+    return Res;
+
   APInt DemandedMask(APInt::getAllOnes(VT.getScalarSizeInBits()));
-  if (TLI.SimplifyDemandedBits(SDValue(N, 0), DemandedMask, DCI))
+  if (TLI.SimplifyDemandedBits(Op, DemandedMask, DCI))
     return SDValue(N, 0);
 
   return SDValue();
@@ -58367,8 +58423,8 @@ static SDValue combineCTPOP(SDNode *N, SelectionDAG &DAG,
     SDValue Src = N0.getOperand(0);
     // CTPOP(MOVMSK(SHUFFLE(X))) -> CTPOP(MOVMSK(X))
     // iff every element is referenced.
-    if (SDValue NewSrc = peekThroughCompletePermute(Src, DAG)) {
-      SDLoc DL(N);
+    SDLoc DL(N);
+    if (SDValue NewSrc = removeUnnecessaryPermutes(DL, Src, DAG)) {
       NewSrc = DAG.getBitcast(Src.getValueType(), NewSrc);
       NewSrc = DAG.getNode(X86ISD::MOVMSK, DL, MVT::i32, NewSrc);
       return DAG.getNode(ISD::CTPOP, DL, MVT::i32, NewSrc);
@@ -62137,6 +62193,10 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
                                       const X86Subtarget &Subtarget,
                                       unsigned Depth) {
   assert(Subtarget.hasAVX() && "AVX assumed for concat_vectors");
+  assert(VT.isVector() && "Expected valid vector type");
+  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
+  if (!TLI.isTypeLegal(VT))
+    return SDValue();
   unsigned EltSizeInBits = VT.getScalarSizeInBits();
 
   if (llvm::all_of(Ops, [](SDValue Op) { return Op.isUndef(); }))
@@ -62153,7 +62213,6 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
   SDValue Op0 = Ops[0];
   bool IsSplat = llvm::all_equal(Ops);
   unsigned NumOps = Ops.size();
-  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
   LLVMContext &Ctx = *DAG.getContext();
 
   // Repeated subvectors.
@@ -62266,10 +62325,7 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
         EVT ConcatVT = EVT::getVectorVT(
             *DAG.getContext(), SubVT.getSimpleVT().getScalarType(),
             SubVT.getVectorElementCount() * Subs.size());
-        // Don't form an illegal concatenation from legal subvectors, e.g.
-        // v16bf16 from v8bf16 without BWI; this also runs after legalization.
-        if (ConcatVT.isSimple() &&
-            (TLI.isTypeLegal(ConcatVT) || !TLI.isTypeLegal(SubVT))) {
+        if (TLI.isTypeLegal(ConcatVT)) {
           for (SDValue &Sub : Subs)
             Sub = DAG.getBitcast(SubVT, Sub);
           if (SDValue ConcatSrc = combineConcatVectorOps(
@@ -62346,11 +62402,12 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
           llvm::all_of(SubOps, [InnerVT](SDValue Op) {
             return Op.getValueType() == InnerVT;
           })) {
-        MVT ConcatSVT = InnerVT.getScalarType().getSimpleVT();
-        MVT ConcatVT = MVT::getVectorVT(
-            ConcatSVT, VT.getSizeInBits() / ConcatSVT.getSizeInBits());
+        EVT ConcatVT = EVT::getVectorVT(Ctx, InnerVT.getScalarType(),
+                                        VT.getSizeInBits() / InnerSizeInBits);
+        if (!ConcatVT.isSimple())
+          break;
         if (SDValue ConcatSrc = combineConcatVectorOps(
-                DL, ConcatVT, SubOps, DAG, Subtarget, Depth + 1))
+                DL, ConcatVT.getSimpleVT(), SubOps, DAG, Subtarget, Depth + 1))
           return DAG.getBitcast(VT, ConcatSrc);
       }
       break;
@@ -62835,7 +62892,7 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
       // TODO: AVX512 targets should only use CombineSubOperand like AVX1/2.
       if (!IsSplat && (VT.is256BitVector() ||
                        (VT.is512BitVector() && Subtarget.useAVX512Regs()) ||
-                       (EltSizeInBits == 1 && TLI.isTypeLegal(VT)))) {
+                       EltSizeInBits == 1)) {
         // Don't concatenate root AVX1 NOT patterns.
         // TODO: Allow NOT folding if Concat0 succeeds.
         if (Opcode == ISD::XOR && Depth == 0 && !Subtarget.hasInt256() &&
@@ -62930,7 +62987,7 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
         EVT NewSrcVT = EVT::getVectorVT(Ctx, SrcVT.getScalarType(),
                                         NumOps * SrcVT.getVectorNumElements());
         unsigned SrcSizeInBits = SrcVT.getScalarSizeInBits();
-        if (TLI.isTypeLegal(VT) && TLI.isTypeLegal(NewSrcVT) &&
+        if (TLI.isTypeLegal(NewSrcVT) &&
             (NewSrcVT.is256BitVector() ||
              (NewSrcVT.is512BitVector() && Subtarget.useAVX512Regs() &&
               (SrcSizeInBits >= 32 || Subtarget.useBWIRegs())))) {
@@ -65140,7 +65197,7 @@ SDValue X86TargetLowering::PerformDAGCombine(SDNode *N,
   case ISD::VECREDUCE_XOR:  return combineVECREDUCE_LOGIC(N, DAG, Subtarget);
   case ISD::VECREDUCE_MUL:  return combineVECREDUCE_MUL(N, DAG, Subtarget);
   case ISD::TRUNCATE:       return combineTruncate(N, DAG, Subtarget);
-  case X86ISD::VTRUNC:      return combineVTRUNC(N, DAG, DCI);
+  case X86ISD::VTRUNC:      return combineVTRUNC(N, DAG, DCI, Subtarget);
   case X86ISD::VTRUNCS:
   case X86ISD::VTRUNCUS:    return combineVTRUNCSAT(N, DAG, DCI, Subtarget);
   case X86ISD::ANDNP:       return combineAndnp(N, DAG, DCI, Subtarget);

@@ -127,6 +127,7 @@ libc_support_library(
         ":cast",
         ":fenv_impl",
         ":fp_bits",
+        ":fp_bitwise",
         ":multiply_add",
         ":rounding_mode",
         "//libc/hdr:errno_macros",

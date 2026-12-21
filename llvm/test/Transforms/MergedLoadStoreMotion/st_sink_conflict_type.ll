@@ -87,17 +87,19 @@ define internal void @sink_ptr_to_int(ptr %this.64.val, ptr %val1, i64 %val2, i3
 ; CHECK-NEXT:    [[CMP_NOT_NOT:%.*]] = icmp eq i32 [[VAL3]], 0
 ; CHECK-NEXT:    br i1 [[CMP_NOT_NOT]], label [[IF_THEN:%.*]], label [[IF_ELSE:%.*]]
 ; CHECK:       if.then:
-; CHECK-NEXT:    [[TMP0:%.*]] = ptrtoint ptr [[VAL1]] to i64
-; CHECK-NEXT:    [[TMP1:%.*]] = inttoptr i64 [[VAL2]] to ptr
+; CHECK-NEXT:    [[TMP0:%.*]] = bitcast ptr [[VAL1]] to b64
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i64 [[VAL2]] to b64
 ; CHECK-NEXT:    br label [[IF_END:%.*]]
 ; CHECK:       if.else:
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast ptr [[VAL1]] to b64
+; CHECK-NEXT:    [[TMP3:%.*]] = bitcast i64 [[VAL2]] to b64
 ; CHECK-NEXT:    br label [[IF_END]]
 ; CHECK:       if.end:
-; CHECK-NEXT:    [[VAL2_SINK:%.*]] = phi i64 [ [[TMP0]], [[IF_THEN]] ], [ [[VAL2]], [[IF_ELSE]] ]
-; CHECK-NEXT:    [[VAL1_SINK:%.*]] = phi ptr [ [[TMP1]], [[IF_THEN]] ], [ [[VAL1]], [[IF_ELSE]] ]
-; CHECK-NEXT:    store i64 [[VAL2_SINK]], ptr [[THIS_64_VAL]], align 2
-; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[THIS_64_VAL]], i64 16
-; CHECK-NEXT:    store ptr [[VAL1_SINK]], ptr [[TMP2]], align 2
+; CHECK-NEXT:    [[VAL2_SINK:%.*]] = phi b64 [ [[TMP0]], [[IF_THEN]] ], [ [[TMP3]], [[IF_ELSE]] ]
+; CHECK-NEXT:    [[VAL1_SINK:%.*]] = phi b64 [ [[TMP1]], [[IF_THEN]] ], [ [[TMP2]], [[IF_ELSE]] ]
+; CHECK-NEXT:    store b64 [[VAL2_SINK]], ptr [[THIS_64_VAL]], align 2
+; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[THIS_64_VAL]], i64 16
+; CHECK-NEXT:    store b64 [[VAL1_SINK]], ptr [[TMP4]], align 2
 ; CHECK-NEXT:    ret void
 ;
 entry:
@@ -277,5 +279,125 @@ if.else:                                          ; preds = %entry
   br label %if.end
 
 if.end:                                           ; preds = %if.else, %if.then
+  ret void
+}
+
+define void @sink_byte_ptr(i1 %c, ptr %p, b64 %b, ptr %q) {
+; CHECK-LABEL: define void @sink_byte_ptr
+; CHECK-SAME: (i1 [[C:%.*]], ptr [[P:%.*]], b64 [[B:%.*]], ptr [[Q:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 [[C]], label [[IF_THEN:%.*]], label [[IF_ELSE:%.*]]
+; CHECK:       if.then:
+; CHECK-NEXT:    br label [[IF_END:%.*]]
+; CHECK:       if.else:
+; CHECK-NEXT:    [[TMP0:%.*]] = bitcast ptr [[Q]] to b64
+; CHECK-NEXT:    br label [[IF_END]]
+; CHECK:       if.end:
+; CHECK-NEXT:    [[Q_SINK:%.*]] = phi b64 [ [[B]], [[IF_THEN]] ], [ [[TMP0]], [[IF_ELSE]] ]
+; CHECK-NEXT:    store b64 [[Q_SINK]], ptr [[P]], align 8
+; CHECK-NEXT:    ret void
+;
+entry:
+  br i1 %c, label %if.then, label %if.else
+
+if.then:
+  store b64 %b, ptr %p, align 8
+  br label %if.end
+
+if.else:
+  store ptr %q, ptr %p, align 8
+  br label %if.end
+
+if.end:
+  ret void
+}
+
+define void @sink_ptr_byte(i1 %c, ptr %p, ptr %q, b64 %b) {
+; CHECK-LABEL: define void @sink_ptr_byte
+; CHECK-SAME: (i1 [[C:%.*]], ptr [[P:%.*]], ptr [[Q:%.*]], b64 [[B:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 [[C]], label [[IF_THEN:%.*]], label [[IF_ELSE:%.*]]
+; CHECK:       if.then:
+; CHECK-NEXT:    [[TMP0:%.*]] = bitcast ptr [[Q]] to b64
+; CHECK-NEXT:    br label [[IF_END:%.*]]
+; CHECK:       if.else:
+; CHECK-NEXT:    br label [[IF_END]]
+; CHECK:       if.end:
+; CHECK-NEXT:    [[B_SINK:%.*]] = phi b64 [ [[TMP0]], [[IF_THEN]] ], [ [[B]], [[IF_ELSE]] ]
+; CHECK-NEXT:    store b64 [[B_SINK]], ptr [[P]], align 8
+; CHECK-NEXT:    ret void
+;
+entry:
+  br i1 %c, label %if.then, label %if.else
+
+if.then:
+  store ptr %q, ptr %p, align 8
+  br label %if.end
+
+if.else:
+  store b64 %b, ptr %p, align 8
+  br label %if.end
+
+if.end:
+  ret void
+}
+
+define void @sink_vec_finer_lanes(i1 %c, ptr %p, i64 %a, <2 x i32> %v) {
+; CHECK-LABEL: define void @sink_vec_finer_lanes
+; CHECK-SAME: (i1 [[C:%.*]], ptr [[P:%.*]], i64 [[A:%.*]], <2 x i32> [[V:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 [[C]], label [[IF_THEN:%.*]], label [[IF_ELSE:%.*]]
+; CHECK:       if.then:
+; CHECK-NEXT:    [[TMP0:%.*]] = bitcast i64 [[A]] to <2 x i32>
+; CHECK-NEXT:    br label [[IF_END:%.*]]
+; CHECK:       if.else:
+; CHECK-NEXT:    br label [[IF_END]]
+; CHECK:       if.end:
+; CHECK-NEXT:    [[V_SINK:%.*]] = phi <2 x i32> [ [[TMP0]], [[IF_THEN]] ], [ [[V]], [[IF_ELSE]] ]
+; CHECK-NEXT:    store <2 x i32> [[V_SINK]], ptr [[P]], align 8
+; CHECK-NEXT:    ret void
+;
+entry:
+  br i1 %c, label %if.then, label %if.else
+
+if.then:
+  store i64 %a, ptr %p, align 8
+  br label %if.end
+
+if.else:
+  store <2 x i32> %v, ptr %p, align 8
+  br label %if.end
+
+if.end:
+  ret void
+}
+
+define void @sink_vec_finer_lanes_swapped(i1 %c, ptr %p, <2 x i32> %v, i64 %a) {
+; CHECK-LABEL: define void @sink_vec_finer_lanes_swapped
+; CHECK-SAME: (i1 [[C:%.*]], ptr [[P:%.*]], <2 x i32> [[V:%.*]], i64 [[A:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 [[C]], label [[IF_THEN:%.*]], label [[IF_ELSE:%.*]]
+; CHECK:       if.then:
+; CHECK-NEXT:    br label [[IF_END:%.*]]
+; CHECK:       if.else:
+; CHECK-NEXT:    [[TMP0:%.*]] = bitcast i64 [[A]] to <2 x i32>
+; CHECK-NEXT:    br label [[IF_END]]
+; CHECK:       if.end:
+; CHECK-NEXT:    [[A_SINK:%.*]] = phi <2 x i32> [ [[V]], [[IF_THEN]] ], [ [[TMP0]], [[IF_ELSE]] ]
+; CHECK-NEXT:    store <2 x i32> [[A_SINK]], ptr [[P]], align 8
+; CHECK-NEXT:    ret void
+;
+entry:
+  br i1 %c, label %if.then, label %if.else
+
+if.then:
+  store <2 x i32> %v, ptr %p, align 8
+  br label %if.end
+
+if.else:
+  store i64 %a, ptr %p, align 8
+  br label %if.end
+
+if.end:
   ret void
 }

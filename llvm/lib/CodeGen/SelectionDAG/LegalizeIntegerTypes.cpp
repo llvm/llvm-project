@@ -5864,6 +5864,34 @@ bool DAGTypeLegalizer::ExpandIntegerOperand(SDNode *N, unsigned OpNo) {
   case ISD::BR_CC:             Res = ExpandIntOp_BR_CC(N); break;
   case ISD::BUILD_VECTOR:      Res = ExpandOp_BUILD_VECTOR(N); break;
   case ISD::EXTRACT_ELEMENT:   Res = ExpandOp_EXTRACT_ELEMENT(N); break;
+  case ISD::FLDEXP:
+  case ISD::STRICT_FLDEXP: {
+    SDLoc DL(N);
+    SDValue Exp = N->getOperand(OpNo);
+    EVT VT = Exp.getValueType();
+    unsigned Bits = VT.getSizeInBits();
+    // Narrow to the next smaller type, at most as wide as the int argument
+    // of the ldexp libcall. Clamp first so truncation cannot change the sign
+    // or turn an overflowing or underflowing scale factor into a small one.
+    EVT NVT = TLI.getTypeToTransformTo(*DAG.getContext(), VT);
+    unsigned IntBits = DAG.getLibInfo().getIntSize();
+    if (NVT.getSizeInBits() > IntBits)
+      NVT = EVT::getIntegerVT(*DAG.getContext(), IntBits);
+    unsigned Width = NVT.getSizeInBits();
+    SDValue Max =
+        DAG.getConstant(APInt::getSignedMaxValue(Width).sext(Bits), DL, VT);
+    SDValue Min =
+        DAG.getConstant(APInt::getSignedMinValue(Width).sext(Bits), DL, VT);
+    Exp = DAG.getNode(ISD::SMIN, DL, VT, Exp, Max);
+    Exp = DAG.getNode(ISD::SMAX, DL, VT, Exp, Min);
+    SmallVector<SDValue, 3> Ops(N->ops());
+    Ops[OpNo] = DAG.getNode(ISD::TRUNCATE, DL, NVT, Exp);
+    Res = DAG.getNode(N->getOpcode(), DL, N->getVTList(), Ops, N->getFlags());
+    if (N->isStrictFPOpcode())
+      ReplaceValueWith(SDValue(N, 1), Res.getValue(1));
+    ReplaceValueWith(SDValue(N, 0), Res);
+    return false;
+  }
   case ISD::FAKE_USE:
     Res = ExpandOp_FAKE_USE(N);
     break;
