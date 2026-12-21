@@ -11283,9 +11283,16 @@ SDValue SITargetLowering::lowerToFP8(SDValue Op, bool IsBF8, bool IsE5M3,
   assert((!ResVT.isVector() || ResVT == MVT::v2i8) &&
          "only the v2i8 vector result is custom lowered");
 
+  // E5M3 always saturates, so the flag only matters for the OCP formats.
+  const bool Saturate = !IsE5M3 && Op.getConstantOperandVal(3) != 0;
+
   if (IsF16) {
     unsigned Opc =
         IsBF8 ? AMDGPUISD::CVT_PK_BF8_F16 : AMDGPUISD::CVT_PK_FP8_F16;
+    if (Saturate) {
+      Opc =
+          IsBF8 ? AMDGPUISD::CVT_PK_BF8_F16_SAT : AMDGPUISD::CVT_PK_FP8_F16_SAT;
+    }
     SDValue Bytes = DAG.getNode(Opc, SL, MVT::i16, Src);
     return DAG.getNode(ISD::BITCAST, SL, ResVT, Bytes);
   }
@@ -11293,6 +11300,8 @@ SDValue SITargetLowering::lowerToFP8(SDValue Op, bool IsBF8, bool IsE5M3,
   unsigned Opc = IsBF8    ? AMDGPUISD::CVT_PK_BF8_F32
                  : IsE5M3 ? AMDGPUISD::CVT_PK_FP8_F32_E5M3
                           : AMDGPUISD::CVT_PK_FP8_F32;
+  if (Saturate)
+    Opc = IsBF8 ? AMDGPUISD::CVT_PK_BF8_F32_SAT : AMDGPUISD::CVT_PK_FP8_F32_SAT;
   SDValue PoisonI32 = DAG.getPOISON(MVT::i32);
   SDValue WordSel = DAG.getTargetConstant(0, SL, MVT::i1);
 
@@ -11327,13 +11336,19 @@ SITargetLowering::LowerCONVERT_TO_ARBITRARY_FP(SDValue Op,
   if (!IsSupported)
     return SDValue();
 
-  // The HW conversions only support nearest-even. The OCP conversions do not
-  // saturate. The unsigned E5M3 conversion always clamps out-of-range inputs,
-  // which also refines the non-saturating form where those inputs are poison.
+  // The HW conversions only support nearest-even. The unsigned E5M3
+  // conversion always clamps out-of-range inputs, which also refines the
+  // non-saturating form where those inputs are poison.
   if (static_cast<RoundingMode>(Op.getConstantOperandVal(2)) !=
       RoundingMode::NearestTiesToEven)
     return SDValue();
-  if (!IsE5M3 && Op.getConstantOperandVal(3) != 0)
+
+  // The OCP conversions saturate only where MODE.FP16_OVFL makes them clamp.
+  // SIModeRegister sets the bit around them, but skips strictfp functions.
+  const bool Saturate = !IsE5M3 && Op.getConstantOperandVal(3) != 0;
+  const bool IsStrictFP = DAG.getMachineFunction().getFunction().hasFnAttribute(
+      Attribute::StrictFP);
+  if (Saturate && (!Subtarget->hasFP8ConversionOvflSat() || IsStrictFP))
     return SDValue();
 
   EVT SrcEltVT = Op.getOperand(0).getValueType().getScalarType();

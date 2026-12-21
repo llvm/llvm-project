@@ -1295,6 +1295,32 @@ let True16Predicate = UseFakeTrue16Insts in {
       (v2f16 (COPY_TO_REGCLASS $src, VGPR_32)), 0)>;
 }
 }
+
+// Saturating forms. SIModeRegister sets MODE.FP16_OVFL around them.
+let OtherPredicates = [HasOCPFP8ConversionInsts, HasFP8ConversionOvflSat] in {
+let True16Predicate = UseRealTrue16Insts in {
+  def : GCNPat<(i16 (cvt_to_fp8_sat (f16 VGPR_16:$src))),
+    (V_CVT_PK_FP8_F16_sat_t16_e64 0, (lo16_to_vgpr32 $src), 0)>;
+  def : GCNPat<(i16 (cvt_to_bf8_sat (f16 VGPR_16:$src))),
+    (V_CVT_PK_BF8_F16_sat_t16_e64 0, (lo16_to_vgpr32 $src), 0)>;
+  def : GCNPat<(i16 (AMDGPUcvt_pk_fp8_f16_sat v2f16:$src)),
+    (V_CVT_PK_FP8_F16_sat_t16_e64 0, $src, 0)>;
+  def : GCNPat<(i16 (AMDGPUcvt_pk_bf8_f16_sat v2f16:$src)),
+    (V_CVT_PK_BF8_F16_sat_t16_e64 0, $src, 0)>;
+}
+let True16Predicate = UseFakeTrue16Insts in {
+  def : GCNPat<(i16 (cvt_to_fp8_sat f16:$src)),
+    (V_CVT_PK_FP8_F16_sat_fake16_e64 0,
+      (v2f16 (COPY_TO_REGCLASS $src, VGPR_32)), 0)>;
+  def : GCNPat<(i16 (cvt_to_bf8_sat f16:$src)),
+    (V_CVT_PK_BF8_F16_sat_fake16_e64 0,
+      (v2f16 (COPY_TO_REGCLASS $src, VGPR_32)), 0)>;
+  def : GCNPat<(i16 (AMDGPUcvt_pk_fp8_f16_sat v2f16:$src)),
+    (V_CVT_PK_FP8_F16_sat_fake16_e64 0, $src, 0)>;
+  def : GCNPat<(i16 (AMDGPUcvt_pk_bf8_f16_sat v2f16:$src)),
+    (V_CVT_PK_BF8_F16_sat_fake16_e64 0, $src, 0)>;
+}
+}
 }
 
 multiclass VOP1_Real_OpSelIsDPP_gfx1250_gfx13<bits<9> op> :

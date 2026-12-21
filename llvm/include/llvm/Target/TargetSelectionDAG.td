@@ -1326,6 +1326,7 @@ def Float8E5M2 : TImmLeaf<i32, [{ return Imm == APFloatBase::S_Float8E5M2; }]>;
 def NearestTiesToEven : TImmLeaf<i32,
     [{ return Imm == static_cast<int>(RoundingMode::NearestTiesToEven); }]>;
 def FPNoSaturation : TImmLeaf<i32, [{ return Imm == 0; }]>;
+def FPSaturation : TImmLeaf<i32, [{ return Imm != 0; }]>;
 
 // An ImmLeaf where the `Imm` in the C++ predicate is an `APInt`.
 //
