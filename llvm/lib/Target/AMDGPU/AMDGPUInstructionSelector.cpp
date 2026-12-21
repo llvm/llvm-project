@@ -3479,7 +3479,7 @@ bool AMDGPUInstructionSelector::selectG_EXTRACT_VECTOR_ELT(
       static_cast<unsigned>(DstTy.getSizeInBits() / 8), *VT);
 
   if (SrcRB->getID() == AMDGPU::SGPRRegBankID) {
-    if (DstTy.getSizeInBits() != 32 && !Is64)
+    if (!STI.hasScalarMovrel() || (DstTy.getSizeInBits() != 32 && !Is64))
       return false;
 
     BuildMI(*BB, &MI, DL, TII.get(AMDGPU::COPY), AMDGPU::M0)
@@ -3566,11 +3566,15 @@ bool AMDGPUInstructionSelector::selectG_INSERT_VECTOR_ELT(
   const DebugLoc &DL = MI.getDebugLoc();
 
   if (!IndexMode) {
+    bool IsSGPR = VecRB->getID() == AMDGPU::SGPRRegBankID;
+    if (IsSGPR && !STI.hasScalarMovrel())
+      return false;
+
     BuildMI(*BB, &MI, DL, TII.get(AMDGPU::COPY), AMDGPU::M0)
       .addReg(IdxReg);
 
-    const MCInstrDesc &RegWriteOp = TII.getIndirectRegWriteMovRelPseudo(
-        VecSize, ValSize, VecRB->getID() == AMDGPU::SGPRRegBankID);
+    const MCInstrDesc &RegWriteOp =
+        TII.getIndirectRegWriteMovRelPseudo(VecSize, ValSize, IsSGPR);
     BuildMI(*BB, MI, DL, RegWriteOp, DstReg)
         .addReg(VecReg)
         .addReg(ValReg)
