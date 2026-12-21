@@ -34,7 +34,8 @@ namespace direct {
 std::unique_ptr<llvm::Module> lowerDirectlyFromCIRToLLVMIR(
     mlir::ModuleOp mlirModule, llvm::LLVMContext &llvmCtx, bool enableOpenMP,
     llvm::StringRef mlirSaveTempsOutFile = {},
-    llvm::vfs::FileSystem *fs = nullptr, bool enableOptimizations = false);
+    llvm::vfs::FileSystem *fs = nullptr, bool enableOptimizations = false,
+    bool disableVerification = false);
 } // namespace direct
 } // namespace cir
 

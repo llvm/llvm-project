@@ -93,7 +93,7 @@ Error ProgramTy::readGlobalFromImage(const char *Name, void *Dst,
                               "failed to find global symbol %s: %s", Name,
                               Res->Details);
 
-  void *ImageAddress = nullptr;
+  const void *ImageAddress = nullptr;
   if (auto Res =
           olGetSymbolInfo(Symbol, OL_SYMBOL_INFO_GLOBAL_VARIABLE_HOST_ADDRESS,
                           sizeof(ImageAddress), &ImageAddress))
