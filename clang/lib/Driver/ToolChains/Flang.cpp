@@ -449,15 +449,20 @@ void Flang::addCodegenOptions(const ArgList &Args,
     CmdArgs.push_back("-fcoarray");
 }
 
-void Flang::addLTOOptions(const ArgList &Args, ArgStringList &CmdArgs) const {
+void Flang::addLTOOptions(const JobAction &JA, const ArgList &Args,
+                          ArgStringList &CmdArgs) const {
   const ToolChain &TC = getToolChain();
-  LTOKind LTOMode = TC.getLTOMode(Args);
+  LTOKind LTOMode = TC.getLTOMode(Args, JA.getOffloadingDeviceKind());
   // LTO mode is parsed by the Clang driver library.
   assert(LTOMode != LTOK_Unknown && "Unknown LTO mode.");
   if (LTOMode == LTOK_Full)
     CmdArgs.push_back("-flto=full");
   else if (LTOMode == LTOK_Thin)
     CmdArgs.push_back("-flto=thin");
+
+  // The options below are only valid when LTO is on.
+  if (LTOMode == LTOK_None)
+    return;
 
   if (Args.hasFlag(options::OPT_fsplit_lto_unit,
                    options::OPT_fno_split_lto_unit, /*Default=*/false))
@@ -1455,7 +1460,7 @@ void Flang::ConstructJob(Compilation &C, const JobAction &JA,
 
   handleColorDiagnosticsArgs(D, Args, CmdArgs);
 
-  addLTOOptions(Args, CmdArgs);
+  addLTOOptions(JA, Args, CmdArgs);
 
   // -fPIC and related options.
   addPicOptions(Args, CmdArgs);

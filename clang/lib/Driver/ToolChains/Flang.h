@@ -43,9 +43,10 @@ private:
   /// Extract LTO options from the driver arguments and add them to
   /// the command arguments.
   ///
+  /// \param [in] JA The job action
   /// \param [in] Args The list of input driver arguments
   /// \param [out] CmdArgs The list of output command arguments
-  void addLTOOptions(const llvm::opt::ArgList &Args,
+  void addLTOOptions(const JobAction &JA, const llvm::opt::ArgList &Args,
                      llvm::opt::ArgStringList &CmdArgs) const;
 
   /// Extract PIC options from the driver arguments and add them to
