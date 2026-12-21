@@ -8475,9 +8475,8 @@ static bool splitMergedValStore(StoreInst &SI, const DataLayout &DL,
     Align Alignment = SI.getAlign();
     const bool IsOffsetStore = (IsLE && Upper) || (!IsLE && !Upper);
     if (IsOffsetStore) {
-      Addr = Builder.CreateGEP(
-          SplitStoreType, Addr,
-          ConstantInt::get(Type::getInt32Ty(SI.getContext()), 1));
+      // The halves are a store size apart, not an alloc size: 3 bytes for i24.
+      Addr = Builder.CreatePtrAddWithUnsignedOffset(Addr, HalfValBitSize / 8);
 
       // When splitting the store in half, naturally one half will retain the
       // alignment of the original wider store, regardless of whether it was
