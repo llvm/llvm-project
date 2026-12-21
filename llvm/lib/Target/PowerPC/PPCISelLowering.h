@@ -617,6 +617,10 @@ namespace llvm {
 
     bool hasMultipleConditionRegisters(EVT VT) const override;
 
+    bool
+    shouldReduceLoadWidth(SDNode *Load, ISD::LoadExtType ExtTy, EVT NewVT,
+                          std::optional<unsigned> ByteOffset) const override;
+
   private:
     struct ReuseLoadInfo {
       SDValue Ptr;
