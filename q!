@@ -1,3 +1,0 @@
-export ICS_START=/ics/itools/unx/bin
-. $ICS_START/icssetup.ksh
-export CMAKE_VERSION=v_3_31_12
