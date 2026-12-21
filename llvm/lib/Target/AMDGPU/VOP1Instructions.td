@@ -865,11 +865,13 @@ class Cvt_PK_F32_F8_Pat_t16<SDPatternOperator node, int index,
                        !if(index, hi16, lo16))), 0)
 >;
 
+// COPY reinterprets i32 SReg_32:$src as i16 without creating sgpr_lo16
+// (matching UniformUnaryFrag<trunc>).
 class Cvt_PK_F32_F8_Uniform_Pat_t16<SDPatternOperator node, int index,
     VOP3_Pseudo inst_e64> : GCNPat<
     (v2f32 (UniformBinFrag<node> i32:$src, index)),
     !if(index,
-        (inst_e64 0, (i16 (COPY (S_LSHR_B32 SReg_32:$src, (i32 16)))), 0),
+        (inst_e64 0, (S_LSHR_B32 SReg_32:$src, (i32 16)), 0),
         (inst_e64 0, (i16 (COPY SReg_32:$src)), 0))
 > {
   // GlobalISel cannot tell uniform from divergent here.
