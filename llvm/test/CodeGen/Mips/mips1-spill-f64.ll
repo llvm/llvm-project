@@ -84,3 +84,56 @@ define double @spill(double %a, double %b) {
   %y = fmul double %x, %x
   ret double %y
 }
+
+; The doubles returned in $f0/$f1 by the conversion libcalls are spilled and
+; reloaded by folding the copies out of and into the register pair. The
+; machine verifier checks the live ranges of the stack slots and of the
+; reloaded registers.
+@ll1 = global i64 0, align 8
+@ll2 = global i64 0, align 8
+@ull1 = global i64 0, align 8
+@ull2 = global i64 0, align 8
+@l1 = global i32 0, align 4
+@l2 = global i32 0, align 4
+@ul1 = global i32 0, align 4
+@ul2 = global i32 0, align 4
+@d1 = global double 0.0, align 8
+@d2 = global double 0.0, align 8
+@d3 = global double 0.0, align 8
+@d4 = global double 0.0, align 8
+@f1 = global float 0.0, align 4
+@f2 = global float 0.0, align 4
+@f3 = global float 0.0, align 4
+@f4 = global float 0.0, align 4
+
+define void @spill_folded() #0 {
+; ALL-LABEL: spill_folded:
+entry:
+  %0 = load i64, ptr @ll1, align 8
+  %conv = sitofp i64 %0 to double
+  store double %conv, ptr @d1, align 8
+  %1 = load i64, ptr @ull1, align 8
+  %conv1 = uitofp i64 %1 to double
+  store double %conv1, ptr @d2, align 8
+  %2 = load i64, ptr @ll2, align 8
+  %conv2 = sitofp i64 %2 to float
+  store float %conv2, ptr @f1, align 4
+  %3 = load i64, ptr @ull2, align 8
+  %conv3 = uitofp i64 %3 to float
+  store float %conv3, ptr @f2, align 4
+  %4 = load i32, ptr @l1, align 4
+  %conv4 = sitofp i32 %4 to double
+  store double %conv4, ptr @d3, align 8
+  %5 = load i32, ptr @ul1, align 4
+  %conv5 = uitofp i32 %5 to double
+  store double %conv5, ptr @d4, align 8
+  %6 = load i32, ptr @l2, align 4
+  %conv6 = sitofp i32 %6 to float
+  store float %conv6, ptr @f3, align 4
+  %7 = load i32, ptr @ul2, align 4
+  %conv7 = uitofp i32 %7 to float
+  store float %conv7, ptr @f4, align 4
+  ret void
+}
+
+attributes #0 = { nounwind "frame-pointer"="all" }

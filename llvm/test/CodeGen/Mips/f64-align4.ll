@@ -13,8 +13,8 @@
 define double @load_align4(ptr %p) {
 ; MIPS2-LABEL: load_align4:
 ; MIPS2:       # %bb.0:
-; MIPS2-NEXT:    lwc1 $f1, 4($4)
 ; MIPS2-NEXT:    lwc1 $f0, 0($4)
+; MIPS2-NEXT:    lwc1 $f1, 4($4)
 ; MIPS2-NEXT:    jr $ra
 ; MIPS2-NEXT:    nop
 ;
@@ -145,18 +145,17 @@ define void @store_align4(ptr %p, double %d) {
 ; MIPS2:       # %bb.0:
 ; MIPS2-NEXT:    mtc1 $6, $f0
 ; MIPS2-NEXT:    mtc1 $7, $f1
-; MIPS2-NEXT:    nop
-; MIPS2-NEXT:    swc1 $f1, 4($4)
-; MIPS2-NEXT:    jr $ra
 ; MIPS2-NEXT:    swc1 $f0, 0($4)
+; MIPS2-NEXT:    jr $ra
+; MIPS2-NEXT:    swc1 $f1, 4($4)
 ;
 ; MIPS32-LABEL: store_align4:
 ; MIPS32:       # %bb.0:
 ; MIPS32-NEXT:    mtc1 $7, $f0
 ; MIPS32-NEXT:    mthc1 $6, $f0
-; MIPS32-NEXT:    swc1 $f0, 4($4)
-; MIPS32-NEXT:    jr $ra
 ; MIPS32-NEXT:    swc1 $f1, 0($4)
+; MIPS32-NEXT:    jr $ra
+; MIPS32-NEXT:    swc1 $f0, 4($4)
 ;
 ; FPXX-LABEL: store_align4:
 ; FPXX:       # %bb.0:

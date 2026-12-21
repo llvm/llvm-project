@@ -20,8 +20,8 @@ define double @const_f64(double %x) {
 ; STATIC-LABEL: const_f64:
 ; STATIC:       # %bb.0:
 ; STATIC-NEXT:    lui $1, %hi($CPI0_0)
-; STATIC-NEXT:    lwc1 $f1, %lo($CPI0_0+4)($1)
 ; STATIC-NEXT:    lwc1 $f0, %lo($CPI0_0)($1)
+; STATIC-NEXT:    lwc1 $f1, %lo($CPI0_0+4)($1)
 ; STATIC-NEXT:    jr $ra
 ; STATIC-NEXT:    add.d $f0, $f12, $f0
 ;
@@ -32,15 +32,15 @@ define double @const_f64(double %x) {
 ; PIC-NEXT:    addu $1, $2, $25
 ; PIC-NEXT:    lw $1, %got($CPI0_0)($1)
 ; PIC-NEXT:    nop
-; PIC-NEXT:    lwc1 $f1, %lo($CPI0_0+4)($1)
 ; PIC-NEXT:    lwc1 $f0, %lo($CPI0_0)($1)
+; PIC-NEXT:    lwc1 $f1, %lo($CPI0_0+4)($1)
 ; PIC-NEXT:    jr $ra
 ; PIC-NEXT:    add.d $f0, $f12, $f0
 ;
 ; GPREL-LABEL: const_f64:
 ; GPREL:       # %bb.0:
-; GPREL-NEXT:    lwc1 $f1, %gp_rel($CPI0_0+4)($gp)
 ; GPREL-NEXT:    lwc1 $f0, %gp_rel($CPI0_0)($gp)
+; GPREL-NEXT:    lwc1 $f1, %gp_rel($CPI0_0+4)($gp)
 ; GPREL-NEXT:    jr $ra
 ; GPREL-NEXT:    add.d $f0, $f12, $f0
   %r = fadd double %x, 1.1
@@ -51,8 +51,8 @@ define double @load_f64() {
 ; STATIC-LABEL: load_f64:
 ; STATIC:       # %bb.0:
 ; STATIC-NEXT:    lui $1, %hi(d8)
-; STATIC-NEXT:    lwc1 $f1, %lo(d8+4)($1)
 ; STATIC-NEXT:    lwc1 $f0, %lo(d8)($1)
+; STATIC-NEXT:    lwc1 $f1, %lo(d8+4)($1)
 ; STATIC-NEXT:    jr $ra
 ; STATIC-NEXT:    nop
 ;
@@ -63,15 +63,15 @@ define double @load_f64() {
 ; PIC-NEXT:    addu $1, $2, $25
 ; PIC-NEXT:    lw $1, %got(d8)($1)
 ; PIC-NEXT:    nop
-; PIC-NEXT:    lwc1 $f1, 4($1)
 ; PIC-NEXT:    lwc1 $f0, 0($1)
+; PIC-NEXT:    lwc1 $f1, 4($1)
 ; PIC-NEXT:    jr $ra
 ; PIC-NEXT:    nop
 ;
 ; GPREL-LABEL: load_f64:
 ; GPREL:       # %bb.0:
-; GPREL-NEXT:    lwc1 $f1, %gp_rel(d8+4)($gp)
 ; GPREL-NEXT:    lwc1 $f0, %gp_rel(d8)($gp)
+; GPREL-NEXT:    lwc1 $f1, %gp_rel(d8+4)($gp)
 ; GPREL-NEXT:    jr $ra
 ; GPREL-NEXT:    nop
   %v = load double, ptr @d8, align 8

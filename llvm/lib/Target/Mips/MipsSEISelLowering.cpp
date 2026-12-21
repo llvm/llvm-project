@@ -1394,31 +1394,34 @@ SDValue MipsSETargetLowering::lowerLOAD(SDValue Op, SelectionDAG &DAG) const {
     return MipsTargetLowering::lowerLOAD(Op, DAG);
   }
 
-  // Replace a double precision load with two 32-bit loads and a buildpair64.
   SDLoc DL(Op);
   SDValue Ptr = Nd.getBasePtr(), Chain = Nd.getChain();
   EVT PtrVT = Ptr.getValueType();
-  EVT VT = FPRPair ? MVT::f32 : MVT::i32;
+  SDValue Ptr4 =
+      DAG.getNode(ISD::ADD, DL, PtrVT, Ptr, DAG.getConstant(4, DL, PtrVT));
 
+  // Load the two words straight into the FPR pair. A word in an FPR of its
+  // own could only be moved to the odd FPR of the pair with mov.s, which
+  // -mno-odd-spreg does not allow.
+  if (FPRPair)
+    return DAG.getMemIntrinsicNode(
+        MipsISD::LoadF64Halves, DL, DAG.getVTList(MVT::f64, MVT::Other),
+        {Chain, Ptr, Ptr4}, MVT::f64, Nd.getMemOperand());
+
+  // Replace a double precision load with two 32-bit loads and a buildpair64.
   // i32 load from lower address.
-  SDValue Lo = DAG.getLoad(VT, DL, Chain, Ptr, MachinePointerInfo(),
+  SDValue Lo = DAG.getLoad(MVT::i32, DL, Chain, Ptr, MachinePointerInfo(),
                            Nd.getAlign(), Nd.getMemOperand()->getFlags());
 
   // i32 load from higher address.
-  Ptr = DAG.getNode(ISD::ADD, DL, PtrVT, Ptr, DAG.getConstant(4, DL, PtrVT));
-  SDValue Hi = DAG.getLoad(VT, DL, Lo.getValue(1), Ptr, MachinePointerInfo(),
-                           commonAlignment(Nd.getAlign(), 4),
-                           Nd.getMemOperand()->getFlags());
+  SDValue Hi = DAG.getLoad(
+      MVT::i32, DL, Lo.getValue(1), Ptr4, MachinePointerInfo(),
+      commonAlignment(Nd.getAlign(), 4), Nd.getMemOperand()->getFlags());
 
   if (!Subtarget.isLittle())
     std::swap(Lo, Hi);
 
-  SDValue BP;
-  if (FPRPair)
-    BP = DAG.getNode(MipsISD::BuildPairF64_FPR, DL, MVT::f64, Lo, Hi);
-  else
-    BP = DAG.getNode(MipsISD::BuildPairF64, DL, MVT::f64, Lo, Hi);
-
+  SDValue BP = DAG.getNode(MipsISD::BuildPairF64, DL, MVT::f64, Lo, Hi);
   SDValue Ops[2] = {BP, Hi.getValue(1)};
   return DAG.getMergeValues(Ops, DL);
 }
@@ -1438,19 +1441,24 @@ SDValue MipsSETargetLowering::lowerSTORE(SDValue Op, SelectionDAG &DAG) const {
     return MipsTargetLowering::lowerSTORE(Op, DAG);
   }
 
-  // Replace a double precision store with two extractelement64s and 32-bit
-  // stores.
   SDLoc DL(Op);
   SDValue Val = Nd.getValue(), Ptr = Nd.getBasePtr(), Chain = Nd.getChain();
   EVT PtrVT = Ptr.getValueType();
-  EVT VT = FPRPair ? MVT::f32 : MVT::i32;
+  SDValue Ptr4 =
+      DAG.getNode(ISD::ADD, DL, PtrVT, Ptr, DAG.getConstant(4, DL, PtrVT));
 
-  unsigned ExtractOp =
-      FPRPair ? MipsISD::ExtractElementF64_FPR : MipsISD::ExtractElementF64;
-  SDValue Lo =
-      DAG.getNode(ExtractOp, DL, VT, Val, DAG.getConstant(0, DL, MVT::i32));
-  SDValue Hi =
-      DAG.getNode(ExtractOp, DL, VT, Val, DAG.getConstant(1, DL, MVT::i32));
+  // Store the two words straight from the FPR pair, as in lowerLOAD.
+  if (FPRPair)
+    return DAG.getMemIntrinsicNode(
+        MipsISD::StoreF64Halves, DL, DAG.getVTList(MVT::Other),
+        {Chain, Val, Ptr, Ptr4}, MVT::f64, Nd.getMemOperand());
+
+  // Replace a double precision store with two extractelement64s and 32-bit
+  // stores.
+  SDValue Lo = DAG.getNode(MipsISD::ExtractElementF64, DL, MVT::i32, Val,
+                           DAG.getConstant(0, DL, MVT::i32));
+  SDValue Hi = DAG.getNode(MipsISD::ExtractElementF64, DL, MVT::i32, Val,
+                           DAG.getConstant(1, DL, MVT::i32));
 
   if (!Subtarget.isLittle())
     std::swap(Lo, Hi);
@@ -1460,8 +1468,7 @@ SDValue MipsSETargetLowering::lowerSTORE(SDValue Op, SelectionDAG &DAG) const {
                        Nd.getMemOperand()->getFlags(), Nd.getAAInfo());
 
   // i32 store to higher address.
-  Ptr = DAG.getNode(ISD::ADD, DL, PtrVT, Ptr, DAG.getConstant(4, DL, PtrVT));
-  return DAG.getStore(Chain, DL, Hi, Ptr, MachinePointerInfo(),
+  return DAG.getStore(Chain, DL, Hi, Ptr4, MachinePointerInfo(),
                       commonAlignment(Nd.getAlign(), 4),
                       Nd.getMemOperand()->getFlags(), Nd.getAAInfo());
 }

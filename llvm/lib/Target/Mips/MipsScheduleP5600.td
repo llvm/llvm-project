@@ -577,7 +577,8 @@ def : InstRW<[P5600WriteMoveFPUToGPR], (instrs BC1F, BC1FL, BC1T, BC1TL, CFC1,
 
 // swc1, swxc1, st.[bhwd]
 def : InstRW<[P5600WriteStoreFPUS], (instrs SDC1, SDC164, SDXC1, SDXC164,
-                                     SWC1, SWXC1, SUXC1, SUXC164)>;
+                                     SWC1, SWXC1, SUXC1, SUXC164,
+                                     STORE_AFGR64)>;
 def : InstRW<[P5600WriteStoreFPUS], (instregex "^ST_[BHWD]$")>;
 
 // movn.[ds], movz.[ds]
@@ -586,7 +587,8 @@ def : InstRW<[P5600WriteStoreFPUL], (instrs MOVN_I_D32, MOVN_I_D64, MOVN_I_S,
 
 // l[dw]x?c1, ld.[bhwd]
 def : InstRW<[P5600WriteLoadFPU], (instrs LDC1, LDC164, LDXC1, LDXC164,
-                                   LWC1, LWXC1, LUXC1, LUXC164)>;
+                                   LWC1, LWXC1, LUXC1, LUXC164,
+                                   LOAD_AFGR64)>;
 def : InstRW<[P5600WriteLoadFPU], (instregex "LD_[BHWD]")>;
 
 // Unsupported Instructions

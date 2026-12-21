@@ -30,6 +30,14 @@ static unsigned getUnconditionalBranch(const MipsSubtarget &STI) {
 MipsSEInstrInfo::MipsSEInstrInfo(const MipsSubtarget &STI)
     : MipsInstrInfo(STI, RI, getUnconditionalBranch(STI)) {}
 
+/// Whether MI, a LOAD_AFGR64 or STORE_AFGR64, accesses a whole stack slot.
+static bool isAFGR64StackSlotAccess(const MachineInstr &MI) {
+  const MachineOperand &Base0 = MI.getOperand(1), &Base1 = MI.getOperand(3);
+  return Base0.isFI() && Base1.isFI() && Base0.getIndex() == Base1.getIndex() &&
+         MI.getOperand(2).isImm() && MI.getOperand(2).getImm() == 0 &&
+         MI.getOperand(4).isImm() && MI.getOperand(4).getImm() == 4;
+}
+
 /// isLoadFromStackSlot - If the specified machine instruction is a direct
 /// load from a stack slot, return the virtual or physical register number of
 /// the destination along with the FrameIndex of the loaded stack slot.  If
@@ -50,6 +58,11 @@ Register MipsSEInstrInfo::isLoadFromStackSlot(const MachineInstr &MI,
       FrameIndex = MI.getOperand(1).getIndex();
       return MI.getOperand(0).getReg();
     }
+  }
+
+  if (Opc == Mips::LOAD_AFGR64 && isAFGR64StackSlotAccess(MI)) {
+    FrameIndex = MI.getOperand(1).getIndex();
+    return MI.getOperand(0).getReg();
   }
 
   return 0;
@@ -76,6 +89,12 @@ Register MipsSEInstrInfo::isStoreToStackSlot(const MachineInstr &MI,
       return MI.getOperand(0).getReg();
     }
   }
+
+  if (Opc == Mips::STORE_AFGR64 && isAFGR64StackSlotAccess(MI)) {
+    FrameIndex = MI.getOperand(1).getIndex();
+    return MI.getOperand(0).getReg();
+  }
+
   return 0;
 }
 
@@ -213,52 +232,6 @@ MipsSEInstrInfo::isCopyInstrImpl(const MachineInstr &MI) const {
   return std::nullopt;
 }
 
-/// Store or load an AFGR64 register as two words with swc1/lwc1. The words
-/// are laid out in memory the same way sdc1/ldc1 would lay them out.
-void MipsSEInstrInfo::storeLoadAFGR64Halves(MachineBasicBlock &MBB,
-                                            MachineBasicBlock::iterator I,
-                                            Register Reg, bool IsKill, int FI,
-                                            int64_t Offset,
-                                            MachineMemOperand *MMO,
-                                            bool IsStore) const {
-  MachineFunction &MF = *MBB.getParent();
-  DebugLoc DL;
-  if (I != MBB.end())
-    DL = I->getDebugLoc();
-
-  // The low word is at the lower address on little endian targets and at the
-  // higher address on big endian targets.
-  unsigned SubIdx[2] = {Mips::sub_lo, Mips::sub_hi};
-  if (!Subtarget.isLittle())
-    std::swap(SubIdx[0], SubIdx[1]);
-
-  for (unsigned N = 0; N < 2; ++N) {
-    MachineMemOperand *WordMMO =
-        MF.getMachineMemOperand(MMO, 4 * N, LLT::scalar(32));
-    MachineInstrBuilder MIB =
-        BuildMI(MBB, I, DL, get(IsStore ? Mips::SWC1 : Mips::LWC1));
-
-    if (IsStore) {
-      if (Reg.isVirtual())
-        MIB.addReg(Reg, getKillRegState(IsKill && N == 1), SubIdx[N]);
-      else
-        MIB.addReg(RI.getSubReg(Reg, SubIdx[N]), getKillRegState(IsKill));
-    } else {
-      if (Reg.isVirtual())
-        MIB.addReg(Reg, RegState::Define | getUndefRegState(N == 0), SubIdx[N]);
-      else
-        MIB.addReg(RI.getSubReg(Reg, SubIdx[N]), RegState::Define);
-    }
-
-    MIB.addFrameIndex(FI).addImm(Offset + 4 * N).addMemOperand(WordMMO);
-
-    // The last load defines the whole register. Spill folding expects the
-    // last instruction to fully define a physical register.
-    if (!IsStore && N == 1 && Reg.isPhysical())
-      MIB.addReg(Reg, RegState::ImplicitDefine);
-  }
-}
-
 void MipsSEInstrInfo::storeRegToStack(MachineBasicBlock &MBB,
                                       MachineBasicBlock::iterator I,
                                       Register SrcReg, bool isKill, int FI,
@@ -285,10 +258,15 @@ void MipsSEInstrInfo::storeRegToStack(MachineBasicBlock &MBB,
   else if (Mips::FGR32RegClass.hasSubClassEq(RC))
     Opc = Mips::SWC1;
   else if (Mips::AFGR64RegClass.hasSubClassEq(RC)) {
-    // MIPS I has no sdc1, so store the two halves with swc1.
+    // MIPS I has no sdc1.
     if (!Subtarget.hasMips2()) {
-      storeLoadAFGR64Halves(MBB, I, SrcReg, isKill, FI, Offset, MMO,
-                            /*IsStore=*/true);
+      BuildMI(MBB, I, DL, get(Mips::STORE_AFGR64))
+          .addReg(SrcReg, getKillRegState(isKill))
+          .addFrameIndex(FI)
+          .addImm(Offset)
+          .addFrameIndex(FI)
+          .addImm(Offset + 4)
+          .addMemOperand(MMO);
       return;
     }
     Opc = Mips::SDC1;
@@ -377,10 +355,14 @@ void MipsSEInstrInfo::loadRegFromStack(MachineBasicBlock &MBB,
   else if (Mips::FGR32RegClass.hasSubClassEq(RC))
     Opc = Mips::LWC1;
   else if (Mips::AFGR64RegClass.hasSubClassEq(RC)) {
-    // MIPS I has no ldc1, so load the two halves with lwc1.
+    // MIPS I has no ldc1.
     if (!Subtarget.hasMips2()) {
-      storeLoadAFGR64Halves(MBB, I, DestReg, false, FI, Offset, MMO,
-                            /*IsStore=*/false);
+      BuildMI(MBB, I, DL, get(Mips::LOAD_AFGR64), DestReg)
+          .addFrameIndex(FI)
+          .addImm(Offset)
+          .addFrameIndex(FI)
+          .addImm(Offset + 4)
+          .addMemOperand(MMO);
       return;
     }
     Opc = Mips::LDC1;

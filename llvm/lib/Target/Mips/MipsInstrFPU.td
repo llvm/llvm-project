@@ -34,15 +34,15 @@ def SDT_MipsTruncIntFP : SDTypeProfile<1, 1, [SDTCisFP<0>, SDTCisFP<1>]>;
 def SDT_MipsBuildPairF64 : SDTypeProfile<1, 2, [SDTCisVT<0, f64>,
                                                 SDTCisVT<1, i32>,
                                                 SDTCisSameAs<1, 2>]>;
-def SDT_MipsBuildPairF64_FPR : SDTypeProfile<1, 2, [SDTCisVT<0, f64>,
-                                                SDTCisVT<1, f32>,
-                                                SDTCisSameAs<1, 2>]>;
 def SDT_MipsExtractElementF64 : SDTypeProfile<1, 2, [SDTCisVT<0, i32>,
                                                      SDTCisVT<1, f64>,
                                                      SDTCisVT<2, i32>]>;
-def SDT_MipsExtractElementF64_FPR : SDTypeProfile<1, 2, [SDTCisVT<0, f32>,
-                                                     SDTCisVT<1, f64>,
-                                                     SDTCisVT<2, i32>]>;
+def SDT_MipsLoadF64Halves : SDTypeProfile<1, 2, [SDTCisVT<0, f64>,
+                                                 SDTCisPtrTy<1>,
+                                                 SDTCisSameAs<1, 2>]>;
+def SDT_MipsStoreF64Halves : SDTypeProfile<0, 3, [SDTCisVT<0, f64>,
+                                                  SDTCisPtrTy<1>,
+                                                  SDTCisSameAs<1, 2>]>;
 
 def SDT_MipsMTC1_D64 : SDTypeProfile<1, 1, [SDTCisVT<0, f64>,
                                             SDTCisVT<1, i32>]>;
@@ -77,12 +77,16 @@ def MipsAnyTruncIntFP : PatFrags<(ops node:$src),
 
 def MipsBuildPairF64 : SDNode<"MipsISD::BuildPairF64", SDT_MipsBuildPairF64>;
 def : GINodeEquiv<G_MERGE_VALUES, MipsBuildPairF64>;
-def MipsBuildPairF64_FPR : SDNode<"MipsISD::BuildPairF64_FPR", SDT_MipsBuildPairF64_FPR>;
-def : GINodeEquiv<G_MERGE_VALUES, MipsBuildPairF64_FPR>;
 def MipsExtractElementF64 : SDNode<"MipsISD::ExtractElementF64",
                                    SDT_MipsExtractElementF64>;
-def MipsExtractElementF64_FPR : SDNode<"MipsISD::ExtractElementF64_FPR",
-                                   SDT_MipsExtractElementF64_FPR>;
+
+// Load and store an f64 as two words in an FPR pair, given the address of the
+// word at the lower address and of the word at the higher address.
+def MipsLoadF64Halves : SDNode<"MipsISD::LoadF64Halves", SDT_MipsLoadF64Halves,
+                               [SDNPHasChain, SDNPMayLoad, SDNPMemOperand]>;
+def MipsStoreF64Halves : SDNode<"MipsISD::StoreF64Halves",
+                                SDT_MipsStoreF64Halves,
+                                [SDNPHasChain, SDNPMayStore, SDNPMemOperand]>;
 
 // Node used to generate an MTC1 i32 to f64 instruction
 def MipsMTC1_D64 : SDNode<"MipsISD::MTC1_D64", SDT_MipsMTC1_D64>;
@@ -890,6 +894,22 @@ class BuildPairF64Base<RegisterOperand RO> :
 def BuildPairF64 : BuildPairF64Base<AFGR64Opnd>, FGR_32, HARDFLOAT;
 def BuildPairF64_64 : BuildPairF64Base<FGR64Opnd>, FGR_64, HARDFLOAT;
 
+// Load and store an AFGR64 register as two words with lwc1 and swc1, given
+// the address of the word at the lower address and of the word at the higher
+// address. They are expanded after register allocation, so that no FGR32
+// register holds half of the f64 on its own.
+let mayLoad = 1, hasSideEffects = 0 in
+def LOAD_AFGR64 : PseudoSE<(outs AFGR64Opnd:$fd),
+                           (ins MemBase:$base0, mem_simm16:$offset0,
+                                MemBase:$base1, mem_simm16:$offset1), []>,
+                  HARDFLOAT;
+let mayStore = 1, hasSideEffects = 0 in
+def STORE_AFGR64 : PseudoSE<(outs),
+                            (ins AFGR64Opnd:$fd, MemBase:$base0,
+                                 mem_simm16:$offset0, MemBase:$base1,
+                                 mem_simm16:$offset1), []>,
+                   HARDFLOAT;
+
 // This pseudo instr gets expanded into 2 mfc1 instrs after register
 // allocation.
 // if n is 0, lower part of src is extracted.
@@ -1125,15 +1145,17 @@ def : MipsPat<(f64 fpimm0), (DMTC1 R0_64)>, ISA_MIPS3, GPR_64, FGR_64;
 def : MipsPat<(f64 fpimm0neg), (FNEG_D64 (DMTC1 R0_64))>, ISA_MIPS3, GPR_64,
       FGR_64;
 
-def : MipsPat<(f32 (MipsExtractElementF64_FPR AFGR64Opnd:$src, 0)),
-              (EXTRACT_SUBREG AFGR64Opnd:$src, sub_lo)>;
+def : MipsPat<(f64 (MipsLoadF64Halves
+                      (addr MemBase:$base0, iPTR:$offset0),
+                      (addr MemBase:$base1, iPTR:$offset1))),
+              (LOAD_AFGR64 MemBase:$base0, mem_simm16:$offset0,
+                           MemBase:$base1, mem_simm16:$offset1)>, FGR_32;
 
-def : MipsPat<(f32 (MipsExtractElementF64_FPR AFGR64Opnd:$src, 1)),
-              (EXTRACT_SUBREG AFGR64Opnd:$src, sub_hi)>;
-
-def : MipsPat<(f64 (MipsBuildPairF64_FPR FGR32Opnd:$lo, FGR32Opnd:$hi)),
-              (REG_SEQUENCE AFGR64, FGR32Opnd:$lo, sub_lo,
-                                    FGR32Opnd:$hi, sub_hi)>, FGR_32;
+def : MipsPat<(MipsStoreF64Halves AFGR64Opnd:$fd,
+                                  (addr MemBase:$base0, iPTR:$offset0),
+                                  (addr MemBase:$base1, iPTR:$offset1)),
+              (STORE_AFGR64 AFGR64Opnd:$fd, MemBase:$base0, mem_simm16:$offset0,
+                            MemBase:$base1, mem_simm16:$offset1)>, FGR_32;
 
 def : MipsPat<(f64 (any_sint_to_fp GPR32Opnd:$src)), 
               (PseudoCVT_D64_W GPR32Opnd:$src)>, FGR_64;
