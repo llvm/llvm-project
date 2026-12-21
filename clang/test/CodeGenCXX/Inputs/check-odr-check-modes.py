@@ -4,17 +4,24 @@ import subprocess
 import sys
 import tempfile
 
-
 compiler = sys.argv[1:-1]
 source = sys.argv[-1]
 
 
 def compile_source(flags, variant=None, standard="c++20", input_source=None):
-    command = compiler + [
-        "-triple", "x86_64-unknown-linux-gnu",
-        "-std=" + standard, "-emit-llvm",
-        input_source or source, "-o", "-",
-    ] + flags
+    command = (
+        compiler
+        + [
+            "-triple",
+            "x86_64-unknown-linux-gnu",
+            "-std=" + standard,
+            "-emit-llvm",
+            input_source or source,
+            "-o",
+            "-",
+        ]
+        + flags
+    )
     if variant:
         command.append("-D" + variant)
     result = subprocess.run(command, text=True, capture_output=True)
@@ -35,7 +42,8 @@ def table(ir, name):
         number: (symbol, int(value))
         for number, symbol, value in re.findall(
             r'^!(\d+) = !\{!"([^"]+)", !"[^"]*", i32 \d+, i32 (-?\d+), !"[^"]*"\}',
-            ir, re.M,
+            ir,
+            re.M,
         )
     }
     records = {}
@@ -71,8 +79,9 @@ hidden_friend = "c:@FT@>1#Thidden#$@S@Holder#t0.0#I#"
 deleted = "_Z16deleted_functionv"
 assert record in full and enum in full and function in full, full
 assert template_record in full and template_method not in full, full
-assert all(name in full for name in
-           [primary, primary_overload, out_of_line, immediate]), full
+assert all(
+    name in full for name in [primary, primary_overload, out_of_line, immediate]
+), full
 assert macro_record in full and macro_function in full, full
 assert holder in full and nested_enum in full and deleted not in full, full
 assert immediate not in full17, full17
@@ -81,8 +90,14 @@ assert set(types) == expected_types, types
 assert set(types17) == set(types), types17
 assert not table(compile_ir([]), "llvm.odrtab")
 
-for variant in ["FIELD_CHANGE", "METHOD_CHANGE", "STATIC_CHANGE",
-                "ALIAS_CHANGE", "CTOR_CHANGE", "DTOR_CHANGE"]:
+for variant in [
+    "FIELD_CHANGE",
+    "METHOD_CHANGE",
+    "STATIC_CHANGE",
+    "ALIAS_CHANGE",
+    "CTOR_CHANGE",
+    "DTOR_CHANGE",
+]:
     changed_full = table(compile_ir(full_flags, variant), full_name)
     changed_types = table(compile_ir(type_flags, variant), "llvm.odrtab")
     assert changed_full[record] != full[record], variant
@@ -94,20 +109,27 @@ for variant in ["FIELD_CHANGE", "METHOD_CHANGE", "STATIC_CHANGE",
 changed_enum = table(compile_ir(full_flags, "ENUM_CHANGE"), full_name)
 assert changed_enum[enum] != full[enum]
 changed_type_enum = table(
-    compile_ir(type_flags, "ENUM_CHANGE"), "llvm.odrtab",
+    compile_ir(type_flags, "ENUM_CHANGE"),
+    "llvm.odrtab",
 )
 assert changed_type_enum[enum] == types[enum]
 
 # C++17 exercises text collection without the implicit C++20 AST reader.
-changed_nested17 = table(compile_ir(full_flags, "NESTED_ENUM_CHANGE", "c++17"), full_name)
+changed_nested17 = table(
+    compile_ir(full_flags, "NESTED_ENUM_CHANGE", "c++17"), full_name
+)
 for key in [nested_enum, hidden_friend, *anonymous_enums]:
     assert changed_nested17[key] != full17[key], key
 assert changed_nested17[holder] == full17[holder]
-assert table(compile_ir(type_flags, "NESTED_ENUM_CHANGE", "c++17"), "llvm.odrtab") == types17
+assert (
+    table(compile_ir(type_flags, "NESTED_ENUM_CHANGE", "c++17"), "llvm.odrtab")
+    == types17
+)
 assert deleted not in table(compile_ir(full_flags, "DELETED_INLINE_CHANGE"), full_name)
 
 changed_function = table(
-    compile_ir(full_flags, "FUNCTION_CHANGE"), full_name,
+    compile_ir(full_flags, "FUNCTION_CHANGE"),
+    full_name,
 )
 assert changed_function[function] != full[function]
 for name in [primary, out_of_line, immediate]:
@@ -116,7 +138,8 @@ assert changed_function[primary_overload] == full[primary_overload]
 assert changed_function["_ZTS12OdrOutOfLineIT_E"] == full["_ZTS12OdrOutOfLineIT_E"]
 
 changed_template = table(
-    compile_ir(full_flags, "TEMPLATE_METHOD_CHANGE"), full_name,
+    compile_ir(full_flags, "TEMPLATE_METHOD_CHANGE"),
+    full_name,
 )
 # In-class methods participate through the primary class definition.
 assert changed_template[template_record] != full[template_record]
@@ -129,8 +152,13 @@ for flags in [full_flags + type_flags, type_flags + full_flags]:
 # member initializers, including their presence, regardless of macro origin.
 assert table(compile_ir(full_flags, "SPELL_MACROS"), full_name) == full
 assert table(compile_ir(type_flags, "SPELL_MACROS"), "llvm.odrtab") == types
-for variant in ["MACRO_ROOT_CHANGE", "MACRO_NESTED_CHANGE", "MACRO_DECL_CHANGE",
-                "LITERAL_INIT_CHANGE", "OMIT_INITIALIZERS"]:
+for variant in [
+    "MACRO_ROOT_CHANGE",
+    "MACRO_NESTED_CHANGE",
+    "MACRO_DECL_CHANGE",
+    "LITERAL_INIT_CHANGE",
+    "OMIT_INITIALIZERS",
+]:
     changed_full = table(compile_ir(full_flags, variant), full_name)
     assert changed_full[macro_record] != full[macro_record], variant
     assert table(compile_ir(type_flags, variant), "llvm.odrtab") == types, variant
@@ -162,8 +190,9 @@ with tempfile.TemporaryDirectory() as directory:
     def load_ast(path, action):
         pcm = action == "-emit-module-interface"
         artifact = directory / ("OdrExport.pcm" if pcm else "input.pch")
-        subprocess.run(base + [action, "-x", "c++", str(path), "-o", str(artifact)],
-                       check=True)
+        subprocess.run(
+            base + [action, "-x", "c++", str(path), "-o", str(artifact)], check=True
+        )
         consumer.write_text("import OdrExport;\n" if pcm else "")
         if pcm:
             return ["-fmodule-file=OdrExport=" + str(artifact)]
@@ -171,16 +200,30 @@ with tempfile.TemporaryDirectory() as directory:
 
     # Unused definitions must survive a text/PCH round trip.
     load = load_ast(source, "-emit-pch")
-    assert table(compile_ir(full_flags + load, input_source=consumer), full_name) == full
-    assert table(compile_ir(type_flags + load, input_source=consumer), "llvm.odrtab") == types
+    assert (
+        table(compile_ir(full_flags + load, input_source=consumer), full_name) == full
+    )
+    assert (
+        table(compile_ir(type_flags + load, input_source=consumer), "llvm.odrtab")
+        == types
+    )
 
     # Hashing only the concept name conflates A::C and B::C.
-    concepts = ("namespace A {template<class T> concept C = sizeof(T)==4;}\n"
-                "namespace B {template<class T> concept C = sizeof(T)==8;}\n")
+    concepts = (
+        "namespace A {template<class T> concept C = sizeof(T)==4;}\n"
+        "namespace B {template<class T> concept C = sizeof(T)==8;}\n"
+    )
     a = "template<class T> requires A::C<T> int pick(T) {return 1;}\n"
     b = "template<class T> requires B::C<T> int pick(T) {return 2;}\n"
-    assert len(check_table(a.replace("A::C<T>", "(sizeof(T)==4)") +
-                           b.replace("B::C<T>", "(sizeof(T)==8)"))) == 2
+    assert (
+        len(
+            check_table(
+                a.replace("A::C<T>", "(sizeof(T)==4)")
+                + b.replace("B::C<T>", "(sizeof(T)==8)")
+            )
+        )
+        == 2
+    )
     original = check_table(concepts + a + b)
     assert len(original) == 2 and check_table(concepts + b + a) == original
     changed_source = concepts + a + b.replace("return 2", "return 3")
@@ -192,7 +235,10 @@ with tempfile.TemporaryDirectory() as directory:
     for text, expected in [(concepts + a + b, original), (changed_source, changed)]:
         probe.write_text(text)
         load = load_ast(probe, "-emit-pch")
-        assert table(compile_ir(full_flags + load, input_source=consumer), full_name) == expected
+        assert (
+            table(compile_ir(full_flags + load, input_source=consumer), full_name)
+            == expected
+        )
 
     # A partial specialization cannot displace the primary template.
     forward = "template<class T> struct Box;\n"
@@ -211,17 +257,23 @@ with tempfile.TemporaryDirectory() as directory:
         "template<class T> int local(T) {return 1;}\n"
     )
     modes = [(full_flags, full_name), (type_flags, "llvm.odrtab")]
-    records = {name: table(compile_ir(flags, input_source=module_source), name)
-               for flags, name in modes}
+    records = {
+        name: table(compile_ir(flags, input_source=module_source), name)
+        for flags, name in modes
+    }
     exported = "_ZTSW9OdrExport8Exported"
     assert records["llvm.odrtab"].keys() == {exported}
     assert records[full_name].keys() == {
-        exported, "c:@FT@>1#Tapi#t0.0#I#@module=OdrExport",
+        exported,
+        "c:@FT@>1#Tapi#t0.0#I#@module=OdrExport",
         "c:@FT@>1#Tlocal#t0.0#I#@module=OdrExport",
     }
     load = load_ast(module_source, "-emit-module-interface")
     for flags, name in modes:
-        assert table(compile_ir(flags + load, input_source=consumer), name) == records[name]
+        assert (
+            table(compile_ir(flags + load, input_source=consumer), name)
+            == records[name]
+        )
     # Plain PCH lost the module ID; do not publish unqualified identities.
     load = load_ast(module_source, "-emit-pch")
     for flags, name in modes:
@@ -229,7 +281,8 @@ with tempfile.TemporaryDirectory() as directory:
 
     # Partitions share their primary module; unrelated modules do not.
     for module in ["Left:A", "Left:B", "Right"]:
-        records = check_table(f"export module {module};\n"
-                              "template<class T> int local(T) {return 1;}\n")
+        records = check_table(
+            f"export module {module};\n" "template<class T> int local(T) {return 1;}\n"
+        )
         owner = module.partition(":")[0]
         assert records.keys() == {f"c:@FT@>1#Tlocal#t0.0#I#@module={owner}"}

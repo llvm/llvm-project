@@ -12,19 +12,19 @@ def be32(value):
 
 
 def item(odr_hash, line=1, symbol=SYMBOL):
-    return (be32(line) + be32(odr_hash) + be32(len(symbol)) + symbol +
-            be32(len(symbol)) + symbol)
+    return (
+        be32(line)
+        + be32(odr_hash)
+        + be32(len(symbol))
+        + symbol
+        + be32(len(symbol))
+        + symbol
+    )
 
 
 def table(odr_hash):
     filename = b"input.cc"
-    return (
-        be32(1)
-        + be32(len(filename))
-        + filename
-        + be32(1)
-        + item(odr_hash)
-    )
+    return be32(1) + be32(len(filename)) + filename + be32(1) + item(odr_hash)
 
 
 def compressed(raw):
@@ -47,14 +47,7 @@ def make_payload(mode):
         # The second item has all fixed fields, but its claimed string is
         # truncated. The first item must not escape the section transaction.
         second = be32(2) + be32(0x33333333) + be32(32) + b"x"
-        raw = (
-            be32(1)
-            + be32(len(filename))
-            + filename
-            + be32(2)
-            + first
-            + second
-        )
+        raw = be32(1) + be32(len(filename)) + filename + be32(2) + first + second
         return compressed(raw)
     if mode == "trailing-byte":
         return compressed(table(0x22222222) + b"\x00")

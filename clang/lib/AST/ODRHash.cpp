@@ -579,7 +579,7 @@ public:
 // Only allow a small portion of Decl's to be processed.  Remove this once
 // all Decl's can be handled.
 bool ODRHash::isSubDeclToBeProcessed(const Decl *D, const DeclContext *Parent,
-                                    ODRHash::HashMode Mode) {
+                                     ODRHash::HashMode Mode) {
   if (D->isImplicit()) return false;
   if (D->getDeclContext() != Parent) return false;
 
@@ -618,7 +618,7 @@ void ODRHash::AddCXXRecordDecl(const CXXRecordDecl *Record) {
 }
 
 void ODRHash::AddCXXRecordDecl(const CXXRecordDecl *Record,
-                              ODRHash::HashMode Mode) {
+                               ODRHash::HashMode Mode) {
   assert(Record && Record->hasDefinition() &&
          "Expected non-null record to be a definition.");
 
@@ -835,7 +835,6 @@ void ODRHash::AddEnumDecl(const EnumDecl *Enum, ODRHash::HashMode Mode) {
   for (auto SubDecl : Decls) {
     AddSubDecl(SubDecl);
   }
-
 }
 
 void ODRHash::AddObjCProtocolDecl(const ObjCProtocolDecl *P) {

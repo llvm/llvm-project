@@ -101,8 +101,8 @@ public:
   // output Arm CMSE import library.
   llvm::StringMap<bool> inCMSEOutImpLib;
 
-  using OdrHashBuckets = llvm::SmallDenseMap<
-      unsigned, llvm::SmallVector<OdrDefinition, 1>, 2>;
+  using OdrHashBuckets =
+      llvm::SmallDenseMap<unsigned, llvm::SmallVector<OdrDefinition, 1>, 2>;
   llvm::StringMap<std::array<OdrHashBuckets, 2>> odrTab;
 
   uint32_t internOdrSourceFile(StringRef name) {

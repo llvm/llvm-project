@@ -39,9 +39,7 @@ public:
             ctx, ".llvm.odr", ELF::SHT_LLVM_ODRTAB,
             odr::sectionFlags(mode ? odr::HashMode::FullDefinition
                                    : odr::HashMode::TypeLayout),
-            compression::zlib::isAvailable()
-                ? (ctx.arg.is64 ? 8 : 4)
-                : 1) {
+            compression::zlib::isAvailable() ? (ctx.arg.is64 ? 8 : 4) : 1) {
     // Synthetic contents include their own compression header. Set this
     // after construction to avoid the base class parsing an input header.
     if (compression::zlib::isAvailable())
@@ -83,14 +81,14 @@ public:
       bool is64 = ctx.arg.is64;
       contents.resize(is64 ? 24 : 12, 0);
       support::endian::write32(contents.data(), ELF::ELFCOMPRESS_ZLIB,
-                              ctx.arg.endianness);
+                               ctx.arg.endianness);
       if (is64) {
         support::endian::write64(contents.data() + 8, body.size(),
-                                ctx.arg.endianness);
+                                 ctx.arg.endianness);
         support::endian::write64(contents.data() + 16, 1, ctx.arg.endianness);
       } else {
         support::endian::write32(contents.data() + 4, body.size(),
-                                ctx.arg.endianness);
+                                 ctx.arg.endianness);
         support::endian::write32(contents.data() + 8, 1, ctx.arg.endianness);
       }
       SmallVector<uint8_t, 0> compressed;

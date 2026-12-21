@@ -97,7 +97,8 @@ namespace {
 // ODRHash profiles a concept reference by name. Also record which declaration
 // was selected: A::C and B::C can constrain distinct overloads of the same
 // function template. Use its USR so namespace aliases keep the same identity.
-class OdrConstraintConcepts : public RecursiveASTVisitor<OdrConstraintConcepts> {
+class OdrConstraintConcepts
+    : public RecursiveASTVisitor<OdrConstraintConcepts> {
   llvm::raw_ostream &OS;
 
 public:
@@ -8269,7 +8270,8 @@ void CodeGenModule::collectOdrDeclaration(Decl *D) {
   auto *ND = dyn_cast<NamedDecl>(D);
   SourceManager &SM = Context.getSourceManager();
   if (!ND || !ND->isExternallyVisible() ||
-      SM.isInSystemHeader(D->getLocation()) || Context.hasLostModuleOwnership(D))
+      SM.isInSystemHeader(D->getLocation()) ||
+      Context.hasLostModuleOwnership(D))
     return;
 
   std::string NameStr;
@@ -8363,8 +8365,8 @@ void CodeGenModule::collectOdrDeclaration(Decl *D) {
   PresumedLoc PLoc = SM.getPresumedLoc(D->getLocation());
   if (PLoc.isInvalid())
     return;
-  unsigned Hash = CodeGenOpts.OdrCheck ? getFullOdrHash(D)
-                                       : computeOdrTabHash(D);
+  unsigned Hash =
+      CodeGenOpts.OdrCheck ? getFullOdrHash(D) : computeOdrTabHash(D);
   OdrTab[NameStr] =
       std::make_tuple(PLoc.getFilename(), PLoc.getLine(), Hash, IRName);
 }
