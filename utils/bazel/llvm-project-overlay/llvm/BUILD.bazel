@@ -358,9 +358,11 @@ cc_library(
     ]),
     hdrs = glob([
         "include/llvm/Demangle/*.h",
-        "include/llvm/Demangle/*.def",
     ]),
     copts = llvm_copts,
+    textual_hdrs = glob([
+        "include/llvm/Demangle/*.def",
+    ]),
     deps = [":config"],
 )
 
@@ -516,10 +518,18 @@ cc_library(
         "//conditions:default": [
         ],
     }),
-    hdrs = glob([
-        "include/llvm/Support/**/*.h",
-        "include/llvm/ADT/*.h",
-    ]) + [
+    hdrs = glob(
+        [
+            "include/llvm/Support/**/*.h",
+            "include/llvm/ADT/*.h",
+        ],
+        exclude = [
+            "include/llvm/Support/PluginLoader.h",
+            "include/llvm/Support/Solaris/sys/regset.h",
+            "include/llvm/Support/SystemZ/zos_wrappers/string.h",
+            "include/llvm/Support/Windows/WindowsSupport.h",
+        ],
+    ) + [
         "include/llvm-c/Core.h",
         "include/llvm-c/DataTypes.h",
         "include/llvm-c/Deprecated.h",
@@ -532,11 +542,9 @@ cc_library(
         "include/llvm-c/Visibility.h",
         "include/llvm-c/blake3.h",
         "include/llvm/ExecutionEngine/JITSymbol.h",
-        "include/llvm/Support/Extension.def",
         "include/llvm/Support/VCSRevision.h",
     ],
     copts = llvm_copts,
-    features = ["-parse_headers"],
     includes = ["include"],
     linkopts = select({
         ":is_windows_clang_mingw": [
@@ -594,7 +602,13 @@ cc_library(
     }),
     textual_hdrs = glob([
         "include/llvm/Support/*.def",
-    ]),
+    ]) + [
+        "include/llvm/Support/Extension.def",
+        "include/llvm/Support/PluginLoader.h",
+        "include/llvm/Support/Solaris/sys/regset.h",
+        "include/llvm/Support/SystemZ/zos_wrappers/string.h",
+        "include/llvm/Support/Windows/WindowsSupport.h",
+    ],
     deps = [
         ":config",
         ":Demangle",
@@ -681,10 +695,15 @@ cc_library(
     ) + [
         "include/llvm-c/Comdat.h",
         "include/llvm-c/DebugInfo.h",
-        "include/llvm/IR/Value.def",
     ],
     copts = llvm_copts,
-    features = ["-parse_headers"],
+    features = [
+        "-header_modules",
+        "-parse_headers",
+    ],
+    textual_hdrs = [
+        "include/llvm/IR/Value.def",
+    ],
 )
 
 cc_library(
@@ -695,6 +714,10 @@ cc_library(
     ],
     hdrs = ["include/llvm/BinaryFormat/ELF.h"],
     copts = llvm_copts,
+    # ELF.h includes TargetParser/Triple.h, which lives in :TargetParser and
+    # depends on this target; keep this wrapper non-modular and let
+    # :BinaryFormat own ELF.h's header module.
+    features = ["-header_modules"],
     includes = ["include"],
     textual_hdrs = glob([
         "include/llvm/BinaryFormat/*.def",
@@ -753,10 +776,11 @@ cc_library(
     srcs = glob([
         "lib/DebugInfo/BTF/*.cpp",
     ]),
-    hdrs = glob(["include/llvm/DebugInfo/BTF/*.h"]) + [
+    hdrs = glob(["include/llvm/DebugInfo/BTF/*.h"]),
+    copts = llvm_copts,
+    textual_hdrs = [
         "include/llvm/DebugInfo/BTF/BTF.def",
     ],
-    copts = llvm_copts,
     deps = [
         ":DebugInfo",
         ":Object",
@@ -1340,23 +1364,29 @@ cc_library(
             "include/llvm/*.h",
             "include/llvm/IR/*.h",
         ],
-        exclude = ["include/llvm/LinkAllPasses.h"],
+        exclude = [
+            "include/llvm/LinkAllPasses.h",
+            "include/llvm/PassAnalysisSupport.h",
+            "include/llvm/PassSupport.h",
+        ],
     ) + [
         "include/llvm-c/Comdat.h",
         "include/llvm-c/DebugInfo.h",
         "include/llvm/Analysis/SimplifyQuery.h",
         "include/llvm/Analysis/ValueTracking.h",
         "include/llvm/Analysis/WithCache.h",
-        "include/llvm/ProfileData/InstrProf.h",
-        "include/llvm/ProfileData/InstrProfData.inc",
-        # Resolves circular-dep b/w Coroutines, Scalar, and Core.
-        "include/llvm/Transforms/Coroutines/CoroInstr.h",
     ] + [":llvm_intrinsics_headers"],
     copts = llvm_copts,
-    features = ["-parse_headers"],
     textual_hdrs = glob([
         "include/llvm/IR/*.def",
-    ]),
+    ]) + [
+        "include/llvm/PassAnalysisSupport.h",
+        "include/llvm/PassSupport.h",
+        # Included by lib/IR/Verifier.cpp; kept textual so :ProfileData owns its
+        # header module.
+        "include/llvm/ProfileData/InstrProf.h",
+        "include/llvm/ProfileData/InstrProfData.inc",
+    ],
     deps = [
         ":BinaryFormat",
         ":Demangle",
@@ -1445,7 +1475,6 @@ cc_library(
     hdrs = glob(
         [
             "include/llvm/TextAPI/**/*.h",
-            "include/llvm/TextAPI/**/*.def",
             "lib/TextAPI/**/*.h",
         ],
         exclude = [
@@ -1454,6 +1483,9 @@ cc_library(
         ],
     ),
     copts = llvm_copts,
+    textual_hdrs = glob([
+        "include/llvm/TextAPI/**/*.def",
+    ]),
     deps = [
         ":BinaryFormat",
         ":Support",
@@ -1607,9 +1639,9 @@ cc_library(
 )
 
 copy_file(
-    name = "generate_inliner_model1_h",
+    name = "generate_inliner_model1_inc",
     src = "lib/Analysis/models/inline-oz-test-model.inc",
-    out = "include/llvm/Analysis/inliner_Model1.h",
+    out = "include/llvm/Analysis/inliner_Model1.inc",
 )
 
 write_file(
@@ -1628,13 +1660,13 @@ write_file(
 )
 
 write_file(
-    name = "generate_inliner_models_h",
-    out = "include/llvm/Analysis/InlinerModels.h",
+    name = "generate_inliner_models_inc",
+    out = "include/llvm/Analysis/InlinerModels.inc",
     content = [
         "/* Auto-generated */",
         "namespace llvm {",
         "namespace inliner_Model1_ns {",
-        "#include \"llvm/Analysis/inliner_Model1.h\"",
+        "#include \"llvm/Analysis/inliner_Model1.inc\"",
         "} // namespace inliner_Model1_ns",
         "using inliner_Model1 = inliner_Model1_ns::Model;",
         "} // namespace llvm",
@@ -1667,8 +1699,6 @@ cc_library(
         ],
     ) + [
         "include/llvm-c/Analysis.h",
-        "include/llvm/Analysis/InlinerModels.h",
-        "include/llvm/Analysis/inliner_Model1.h",
     ],
     copts = llvm_copts + select({
         ":is_windows_clang_cl": ["/fp:except"],
@@ -1681,6 +1711,8 @@ cc_library(
         "include/llvm/Analysis/*.def",
     ]) + [
         "include/llvm/Analysis/InlinerModels.def",
+        "include/llvm/Analysis/InlinerModels.inc",
+        "include/llvm/Analysis/inliner_Model1.inc",
     ],
     deps = [
         ":AnalysisOptionsTableGen",
@@ -2759,9 +2791,9 @@ gentbl_cc_library(
 )
 
 copy_file(
-    name = "generate_regalloc_model1_h",
+    name = "generate_regalloc_model1_inc",
     src = "lib/Analysis/models/regalloc-eviction-test-model.inc",
-    out = "include/llvm/CodeGen/regalloc_Model1.h",
+    out = "include/llvm/CodeGen/regalloc_Model1.inc",
 )
 
 write_file(
@@ -2780,13 +2812,13 @@ write_file(
 )
 
 write_file(
-    name = "generate_regalloc_evict_models_h",
-    out = "include/llvm/CodeGen/RegAllocEvictModels.h",
+    name = "generate_regalloc_evict_models_inc",
+    out = "include/llvm/CodeGen/RegAllocEvictModels.inc",
     content = [
         "/* Auto-generated */",
         "namespace llvm {",
         "namespace regalloc_Model1_ns {",
-        "#include \"llvm/CodeGen/regalloc_Model1.h\"",
+        "#include \"llvm/CodeGen/regalloc_Model1.inc\"",
         "} // namespace regalloc_Model1_ns",
         "using regalloc_Model1 = regalloc_Model1_ns::Model;",
         "} // namespace llvm",
@@ -2803,13 +2835,13 @@ cc_library(
             "lib/CodeGen/SelectionDAG/*.h",
         ],
     ),
-    hdrs = [
-        "include/llvm/CodeGen/RegAllocEvictModels.h",
-        "include/llvm/CodeGen/regalloc_Model1.h",
-        "include/llvm/LinkAllPasses.h",
-    ] + glob(
+    hdrs = glob(
         [
             "include/llvm/CodeGen/**/*.h",
+        ],
+        exclude = [
+            "include/llvm/CodeGen/LinkAllAsmWriterComponents.h",
+            "include/llvm/CodeGen/LinkAllCodegenComponents.h",
         ],
     ),
     copts = llvm_copts,
@@ -2817,7 +2849,12 @@ cc_library(
     textual_hdrs = glob([
         "include/llvm/CodeGen/**/*.def",
     ]) + [
+        "include/llvm/CodeGen/LinkAllAsmWriterComponents.h",
+        "include/llvm/CodeGen/LinkAllCodegenComponents.h",
         "include/llvm/CodeGen/RegAllocEvictModels.def",
+        "include/llvm/CodeGen/RegAllocEvictModels.inc",
+        "include/llvm/CodeGen/regalloc_Model1.inc",
+        "include/llvm/LinkAllPasses.h",
     ],
     deps = [
         ":AggressiveInstCombine",
@@ -4762,6 +4799,8 @@ gentbl_cc_library(
         name = target["name"] + "CodeGen",
         srcs = glob(
             [
+                "lib/Target/" + target["name"] + "/AMDGPUSim/*.cpp",
+                "lib/Target/" + target["name"] + "/AMDGPUSim/*.h",
                 "lib/Target/" + target["name"] + "/Analysis/*.cpp",
                 "lib/Target/" + target["name"] + "/Analysis/*.h",
                 "lib/Target/" + target["name"] + "/GISel/*.cpp",
@@ -4783,11 +4822,16 @@ gentbl_cc_library(
         #
         # This breaks when using include scanning, so include them explicitly here.
         additional_compiler_inputs = glob(
-            ["lib/Target/" + target["name"] + "/*.def"],
+            [
+                "lib/Target/" + target["name"] + "/*.def",
+                "lib/Target/" + target["name"] + "/AMDGPUSim/*.def",
+            ],
             allow_empty = True,
         ),
         copts = llvm_copts,
         features = [
+            # Shares `lib/Target/<target>/*.h` with `<target>UtilsAndDesc`.
+            "-header_modules",
             "-layering_check",
             "-parse_headers",
         ],
@@ -4797,6 +4841,7 @@ gentbl_cc_library(
             [
                 "lib/Target/" + target["name"] + "/*.def",
                 "lib/Target/" + target["name"] + "/*.inc",
+                "lib/Target/" + target["name"] + "/AMDGPUSim/*.def",
             ],
             allow_empty = True,
         ),
@@ -5131,10 +5176,12 @@ cc_library(
     ]),
     hdrs = glob([
         "include/llvm/Passes/*.h",
-        "include/llvm/Passes/*.def",
-        "include/llvm/Passes/*.inc",
     ]) + ["include/llvm-c/Transforms/PassBuilder.h"],
     copts = llvm_copts,
+    textual_hdrs = glob([
+        "include/llvm/Passes/*.def",
+        "include/llvm/Passes/*.inc",
+    ]),
     deps = [
         ":AggressiveInstCombine",
         ":Analysis",
@@ -5306,7 +5353,10 @@ cc_library(
         "include/llvm/ExecutionEngine/JITLink/**/*.h",
     ]),
     copts = llvm_copts,
-    features = ["-parse_headers"],
+    features = [
+        "-header_modules",
+        "-parse_headers",
+    ],
 )
 
 cc_library(
@@ -5627,11 +5677,14 @@ cc_library(
     srcs = glob([
         "lib/WindowsDriver/*.cpp",
     ]),
-    hdrs = glob([
-        "include/llvm/WindowsDriver/*.h",
-    ]),
+    hdrs = glob(
+        ["include/llvm/WindowsDriver/*.h"],
+        exclude = ["include/llvm/WindowsDriver/MSVCSetupApi.h"],
+    ),
     copts = llvm_copts,
-    features = ["-parse_headers"],
+    textual_hdrs = [
+        "include/llvm/WindowsDriver/MSVCSetupApi.h",
+    ],
     deps = [
         ":Option",
         ":Support",

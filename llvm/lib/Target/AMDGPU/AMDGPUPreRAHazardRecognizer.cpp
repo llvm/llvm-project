@@ -36,7 +36,7 @@ class AMDGPUPreRAHazardRecognizer {
   Register ScratchVGPR;
 
   void createScratchVGPR(MachineFunction &MF);
-  void handleAsyncLDSLoadStore(MachineInstr &MI) const;
+  bool handleAsyncLDSLoadStore(MachineInstr &MI, Register &SavedExec);
 
 public:
   AMDGPUPreRAHazardRecognizer() = default;
@@ -143,22 +143,33 @@ static void updateMDT(MachineBasicBlock *MBB, MachineBasicBlock *SplitBB,
   MDT->applyUpdates(DTUpdates);
 }
 
-void AMDGPUPreRAHazardRecognizer::handleAsyncLDSLoadStore(
-    MachineInstr &MI) const {
+bool AMDGPUPreRAHazardRecognizer::handleAsyncLDSLoadStore(MachineInstr &MI,
+                                                          Register &SavedExec) {
+  if (!ST->hasNeedsLDSFlushForAsyncLDSAccess() || !isAsyncLDSLoadStore(MI))
+    return false;
+
   assert(ST->isWave32());
 
   MachineBasicBlock *MBB = MI.getParent();
+  MachineBasicBlock *OrB = MBB;
   MachineFunction *MF = MBB->getParent();
-  Register SavedExec = MRI->createVirtualRegister(&AMDGPU::SReg_32RegClass);
-  MachineInstr &SaveExecInst =
-      *BuildMI(*MBB, &MI, {}, TII->get(AMDGPU::S_MOV_B32), SavedExec)
-           .addReg(AMDGPU::EXEC_LO);
-  MachineBasicBlock *OrB = MBB->splitAt(SaveExecInst, true, LIS);
-  updateMDT(MBB, OrB, MDT);
+  if (!SavedExec) {
+    SavedExec = MRI->createVirtualRegister(&AMDGPU::SReg_32RegClass);
+    MachineInstr &SaveExecInst =
+        *BuildMI(*MBB, &MI, {}, TII->get(AMDGPU::S_MOV_B32), SavedExec)
+             .addReg(AMDGPU::EXEC_LO);
+    OrB = MBB->splitAt(SaveExecInst, true, LIS);
+    updateMDT(MBB, OrB, MDT);
+    LIS->InsertMachineInstrInMaps(SaveExecInst);
+  } else
+    LIS->removeInterval(SavedExec);
 
   MachineInstr &InitExec =
       *BuildMI(*OrB, &MI, {}, TII->get(AMDGPU::S_MOV_B32), AMDGPU::EXEC_LO)
            .addImm(63);
+
+  if (!ScratchVGPR)
+    createScratchVGPR(*MF);
 
   // The masked move preserves the scratch register's inactive lanes. Model
   // that as a tied use so all the definitions belong to one live interval.
@@ -190,10 +201,12 @@ void AMDGPUPreRAHazardRecognizer::handleAsyncLDSLoadStore(
   MachineBasicBlock *After = OrB->splitAt(Wait, true, LIS);
   updateMDT(OrB, After, MDT);
 
-  LIS->InsertMachineInstrInMaps(SaveExecInst);
-  LIS->InsertMachineInstrRangeInMaps(OrB->begin(), OrB->end());
+  LIS->InsertMachineInstrRangeInMaps(getBundleStart(InitExec.getIterator()),
+                                     OrB->end());
   LIS->createAndComputeVirtRegInterval(SavedExec);
   LIS->removeAllRegUnitsForPhysReg(AMDGPU::EXEC);
+
+  return true;
 }
 
 void AMDGPUPreRAHazardRecognizer::createScratchVGPR(MachineFunction &MF) {
@@ -220,30 +233,39 @@ bool AMDGPUPreRAHazardRecognizer::run(MachineFunction &MF,
   LIS = &Intervals;
   MDT = &Intervals.getDomTree();
 
+  bool TgSplit =
+      ST->hasTgSplitSupport() && AMDGPU::isTgSplitEnabled(MF.getFunction());
+  bool Changed = false;
+
   for (MachineFunction::iterator BI = MF.begin(), BE = MF.end(); BI != BE;
        ++BI) {
     MachineBasicBlock *MBB = &*BI;
     if (!MDT->isReachableFromEntry(MBB))
       continue;
+    Register SavedExec;
+    bool DirtyLDS = true; // It is dirty if we had DS store or do not know.
     for (MachineBasicBlock::iterator I = MBB->begin(), E = MBB->end(); I != E;
          ++I) {
-      if (!isAsyncLDSLoadStore(*I))
+      if (DirtyLDS && handleAsyncLDSLoadStore(*I, SavedExec)) {
+        Changed = true;
+        DirtyLDS = false;
+        // We have split the current block, I points to the old instruction in
+        // the new block. Fix the iterators.
+        MBB = I->getParent();
+        E = MBB->end();
+        BI = MBB->getIterator();
         continue;
-      if (!ScratchVGPR)
-        createScratchVGPR(MF);
-      handleAsyncLDSLoadStore(*I);
-
-      // I points to the original instruction in the split block.
-      MBB = I->getParent();
-      E = MBB->end();
-      BI = MBB->getIterator();
+      }
+      if (!DirtyLDS && I->mayStore())
+        DirtyLDS = TII->isDS(*I) || (TII->isFLAT(*I) &&
+                                     TII->mayAccessLDSThroughFlat(*I, TgSplit));
     }
   }
 
-  if (!ScratchVGPR)
-    return false;
-  LIS->createAndComputeVirtRegInterval(ScratchVGPR).markNotSpillable();
-  return true;
+  if (ScratchVGPR)
+    LIS->createAndComputeVirtRegInterval(ScratchVGPR).markNotSpillable();
+
+  return Changed;
 }
 
 bool AMDGPUPreRAHazardRecognizerLegacy::runOnMachineFunction(

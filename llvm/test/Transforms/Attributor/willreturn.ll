@@ -35,9 +35,9 @@ define i32 @fib(i32 %0) local_unnamed_addr #0 {
 ; TUNIT-NEXT:    br i1 [[TMP2]], label [[TMP9:%.*]], label [[TMP3:%.*]]
 ; TUNIT:       3:
 ; TUNIT-NEXT:    [[TMP4:%.*]] = add nsw i32 [[TMP0]], -1
-; TUNIT-NEXT:    [[TMP5:%.*]] = tail call i32 @fib(i32 [[TMP4]]) #[[ATTR29:[0-9]+]]
+; TUNIT-NEXT:    [[TMP5:%.*]] = tail call i32 @fib(i32 [[TMP4]]) #[[ATTR30:[0-9]+]]
 ; TUNIT-NEXT:    [[TMP6:%.*]] = add nsw i32 [[TMP0]], -2
-; TUNIT-NEXT:    [[TMP7:%.*]] = tail call i32 @fib(i32 [[TMP6]]) #[[ATTR29]]
+; TUNIT-NEXT:    [[TMP7:%.*]] = tail call i32 @fib(i32 [[TMP6]]) #[[ATTR30]]
 ; TUNIT-NEXT:    [[TMP8:%.*]] = add nsw i32 [[TMP7]], [[TMP5]]
 ; TUNIT-NEXT:    ret i32 [[TMP8]]
 ; TUNIT:       9:
@@ -176,27 +176,16 @@ define i32 @fact_loop(i32 %0) local_unnamed_addr #0 {
 declare void @sink() nounwind willreturn nosync nofree
 
 define void @mutual_recursion1(i1 %c) #0 {
-; TUNIT: Function Attrs: nofree noinline nosync nounwind uwtable
-; TUNIT-LABEL: define {{[^@]+}}@mutual_recursion1
-; TUNIT-SAME: (i1 noundef [[C:%.*]]) #[[ATTR4:[0-9]+]] {
-; TUNIT-NEXT:    br i1 [[C]], label [[REC:%.*]], label [[END:%.*]]
-; TUNIT:       rec:
-; TUNIT-NEXT:    call void @sink() #[[ATTR30:[0-9]+]]
-; TUNIT-NEXT:    call void @mutual_recursion2(i1 noundef [[C]]) #[[ATTR31:[0-9]+]]
-; TUNIT-NEXT:    br label [[END]]
-; TUNIT:       end:
-; TUNIT-NEXT:    ret void
-;
-; CGSCC: Function Attrs: nofree noinline nosync nounwind uwtable
-; CGSCC-LABEL: define {{[^@]+}}@mutual_recursion1
-; CGSCC-SAME: (i1 noundef [[C:%.*]]) #[[ATTR4:[0-9]+]] {
-; CGSCC-NEXT:    br i1 [[C]], label [[REC:%.*]], label [[END:%.*]]
-; CGSCC:       rec:
-; CGSCC-NEXT:    call void @sink() #[[ATTR31:[0-9]+]]
-; CGSCC-NEXT:    call void @mutual_recursion2(i1 noundef [[C]]) #[[ATTR32:[0-9]+]]
-; CGSCC-NEXT:    br label [[END]]
-; CGSCC:       end:
-; CGSCC-NEXT:    ret void
+; CHECK: Function Attrs: nofree noinline nosync nounwind uwtable
+; CHECK-LABEL: define {{[^@]+}}@mutual_recursion1
+; CHECK-SAME: (i1 noundef [[C:%.*]]) #[[ATTR4:[0-9]+]] {
+; CHECK-NEXT:    br i1 [[C]], label [[REC:%.*]], label [[END:%.*]]
+; CHECK:       rec:
+; CHECK-NEXT:    call void @sink() #[[ATTR31:[0-9]+]]
+; CHECK-NEXT:    call void @mutual_recursion2(i1 noundef [[C]]) #[[ATTR32:[0-9]+]]
+; CHECK-NEXT:    br label [[END]]
+; CHECK:       end:
+; CHECK-NEXT:    ret void
 ;
   br i1 %c, label %rec, label %end
 rec:
@@ -209,17 +198,11 @@ end:
 
 
 define void @mutual_recursion2(i1 %c) #0 {
-; TUNIT: Function Attrs: nofree noinline nosync nounwind uwtable
-; TUNIT-LABEL: define {{[^@]+}}@mutual_recursion2
-; TUNIT-SAME: (i1 [[C:%.*]]) #[[ATTR4]] {
-; TUNIT-NEXT:    call void @mutual_recursion1(i1 noundef [[C]]) #[[ATTR31]]
-; TUNIT-NEXT:    ret void
-;
-; CGSCC: Function Attrs: nofree noinline nosync nounwind uwtable
-; CGSCC-LABEL: define {{[^@]+}}@mutual_recursion2
-; CGSCC-SAME: (i1 [[C:%.*]]) #[[ATTR4]] {
-; CGSCC-NEXT:    call void @mutual_recursion1(i1 noundef [[C]]) #[[ATTR32]]
-; CGSCC-NEXT:    ret void
+; CHECK: Function Attrs: nofree noinline nosync nounwind uwtable
+; CHECK-LABEL: define {{[^@]+}}@mutual_recursion2
+; CHECK-SAME: (i1 [[C:%.*]]) #[[ATTR4]] {
+; CHECK-NEXT:    call void @mutual_recursion1(i1 noundef [[C]]) #[[ATTR32]]
+; CHECK-NEXT:    ret void
 ;
   call void @mutual_recursion1(i1 %c)
   ret void
@@ -307,17 +290,11 @@ define void @call_floor(float %a) #0 {
 }
 
 define float @call_floor2(float %a) #0 {
-; TUNIT: Function Attrs: mustprogress nofree noinline norecurse nosync nounwind willreturn memory(none) uwtable
-; TUNIT-LABEL: define {{[^@]+}}@call_floor2
-; TUNIT-SAME: (float [[A:%.*]]) #[[ATTR0]] {
-; TUNIT-NEXT:    [[C:%.*]] = tail call nofpclass(sub) float @llvm.floor.f32(float [[A]]) #[[ATTR32:[0-9]+]]
-; TUNIT-NEXT:    ret float [[C]]
-;
-; CGSCC: Function Attrs: mustprogress nofree noinline norecurse nosync nounwind willreturn memory(none) uwtable
-; CGSCC-LABEL: define {{[^@]+}}@call_floor2
-; CGSCC-SAME: (float [[A:%.*]]) #[[ATTR0]] {
-; CGSCC-NEXT:    [[C:%.*]] = tail call nofpclass(sub) float @llvm.floor.f32(float [[A]]) #[[ATTR33:[0-9]+]]
-; CGSCC-NEXT:    ret float [[C]]
+; CHECK: Function Attrs: mustprogress nofree noinline norecurse nosync nounwind willreturn memory(none) uwtable
+; CHECK-LABEL: define {{[^@]+}}@call_floor2
+; CHECK-SAME: (float [[A:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[C:%.*]] = tail call nofpclass(sub) float @llvm.floor.f32(float [[A]]) #[[ATTR33:[0-9]+]]
+; CHECK-NEXT:    ret float [[C]]
 ;
   %c = tail call float @llvm.floor.f32(float %a)
   ret float %c
@@ -332,17 +309,11 @@ define float @call_floor2(float %a) #0 {
 declare void @maybe_noreturn() #0
 
 define void @call_maybe_noreturn() #0 {
-; TUNIT: Function Attrs: noinline nounwind uwtable
-; TUNIT-LABEL: define {{[^@]+}}@call_maybe_noreturn
-; TUNIT-SAME: () #[[ATTR7]] {
-; TUNIT-NEXT:    tail call void @maybe_noreturn() #[[ATTR33:[0-9]+]]
-; TUNIT-NEXT:    ret void
-;
-; CGSCC: Function Attrs: noinline nounwind uwtable
-; CGSCC-LABEL: define {{[^@]+}}@call_maybe_noreturn
-; CGSCC-SAME: () #[[ATTR7]] {
-; CGSCC-NEXT:    tail call void @maybe_noreturn() #[[ATTR34:[0-9]+]]
-; CGSCC-NEXT:    ret void
+; CHECK: Function Attrs: noinline nounwind uwtable
+; CHECK-LABEL: define {{[^@]+}}@call_maybe_noreturn
+; CHECK-SAME: () #[[ATTR7]] {
+; CHECK-NEXT:    tail call void @maybe_noreturn() #[[ATTR34:[0-9]+]]
+; CHECK-NEXT:    ret void
 ;
   tail call void @maybe_noreturn()
   ret void
@@ -356,34 +327,22 @@ define void @call_maybe_noreturn() #0 {
 declare void @will_return() willreturn norecurse
 
 define void @f1() #0 {
-; TUNIT: Function Attrs: mustprogress noinline nounwind willreturn uwtable
-; TUNIT-LABEL: define {{[^@]+}}@f1
-; TUNIT-SAME: () #[[ATTR10:[0-9]+]] {
-; TUNIT-NEXT:    tail call void @will_return() #[[ATTR34:[0-9]+]]
-; TUNIT-NEXT:    ret void
-;
-; CGSCC: Function Attrs: mustprogress noinline nounwind willreturn uwtable
-; CGSCC-LABEL: define {{[^@]+}}@f1
-; CGSCC-SAME: () #[[ATTR10:[0-9]+]] {
-; CGSCC-NEXT:    tail call void @will_return() #[[ATTR35:[0-9]+]]
-; CGSCC-NEXT:    ret void
+; CHECK: Function Attrs: mustprogress noinline nounwind willreturn uwtable
+; CHECK-LABEL: define {{[^@]+}}@f1
+; CHECK-SAME: () #[[ATTR10:[0-9]+]] {
+; CHECK-NEXT:    tail call void @will_return() #[[ATTR35:[0-9]+]]
+; CHECK-NEXT:    ret void
 ;
   tail call void @will_return()
   ret void
 }
 
 define void @f2() #0 {
-; TUNIT: Function Attrs: mustprogress noinline nounwind willreturn uwtable
-; TUNIT-LABEL: define {{[^@]+}}@f2
-; TUNIT-SAME: () #[[ATTR10]] {
-; TUNIT-NEXT:    tail call void @f1() #[[ATTR35:[0-9]+]]
-; TUNIT-NEXT:    ret void
-;
-; CGSCC: Function Attrs: mustprogress noinline nounwind willreturn uwtable
-; CGSCC-LABEL: define {{[^@]+}}@f2
-; CGSCC-SAME: () #[[ATTR10]] {
-; CGSCC-NEXT:    tail call void @f1() #[[ATTR36:[0-9]+]]
-; CGSCC-NEXT:    ret void
+; CHECK: Function Attrs: mustprogress noinline nounwind willreturn uwtable
+; CHECK-LABEL: define {{[^@]+}}@f2
+; CHECK-SAME: () #[[ATTR10]] {
+; CHECK-NEXT:    tail call void @f1() #[[ATTR36:[0-9]+]]
+; CHECK-NEXT:    ret void
 ;
   tail call void @f1()
   ret void
@@ -420,29 +379,17 @@ label2:
 declare i1 @maybe_raise_exception() #1 willreturn
 
 define void @invoke_test() personality ptr @__gxx_personality_v0 {
-; TUNIT: Function Attrs: mustprogress nounwind willreturn
-; TUNIT-LABEL: define {{[^@]+}}@invoke_test
-; TUNIT-SAME: () #[[ATTR12:[0-9]+]] personality ptr @__gxx_personality_v0 {
-; TUNIT-NEXT:    [[TMP1:%.*]] = invoke i1 @maybe_raise_exception() #[[ATTR34]]
-; TUNIT-NEXT:            to label [[N:%.*]] unwind label [[F:%.*]]
-; TUNIT:       N:
-; TUNIT-NEXT:    ret void
-; TUNIT:       F:
-; TUNIT-NEXT:    [[VAL:%.*]] = landingpad { ptr, i32 }
-; TUNIT-NEXT:            catch ptr null
-; TUNIT-NEXT:    ret void
-;
-; CGSCC: Function Attrs: mustprogress nounwind willreturn
-; CGSCC-LABEL: define {{[^@]+}}@invoke_test
-; CGSCC-SAME: () #[[ATTR12:[0-9]+]] personality ptr @__gxx_personality_v0 {
-; CGSCC-NEXT:    [[TMP1:%.*]] = invoke i1 @maybe_raise_exception() #[[ATTR35]]
-; CGSCC-NEXT:            to label [[N:%.*]] unwind label [[F:%.*]]
-; CGSCC:       N:
-; CGSCC-NEXT:    ret void
-; CGSCC:       F:
-; CGSCC-NEXT:    [[VAL:%.*]] = landingpad { ptr, i32 }
-; CGSCC-NEXT:            catch ptr null
-; CGSCC-NEXT:    ret void
+; CHECK: Function Attrs: mustprogress nounwind willreturn
+; CHECK-LABEL: define {{[^@]+}}@invoke_test
+; CHECK-SAME: () #[[ATTR12:[0-9]+]] personality ptr @__gxx_personality_v0 {
+; CHECK-NEXT:    [[TMP1:%.*]] = invoke i1 @maybe_raise_exception() #[[ATTR35]]
+; CHECK-NEXT:            to label [[N:%.*]] unwind label [[F:%.*]]
+; CHECK:       N:
+; CHECK-NEXT:    ret void
+; CHECK:       F:
+; CHECK-NEXT:    [[VAL:%.*]] = landingpad { ptr, i32 }
+; CHECK-NEXT:            catch ptr null
+; CHECK-NEXT:    ret void
 ;
   invoke i1 @maybe_raise_exception()
   to label %N unwind label %F
@@ -634,21 +581,13 @@ f:
 
 ; 15.1 (positive case)
 define void @unreachable_exit_positive1() #0 {
-; TUNIT: Function Attrs: mustprogress noinline nounwind willreturn uwtable
-; TUNIT-LABEL: define {{[^@]+}}@unreachable_exit_positive1
-; TUNIT-SAME: () #[[ATTR10]] {
-; TUNIT-NEXT:    tail call void @will_return() #[[ATTR34]]
-; TUNIT-NEXT:    ret void
-; TUNIT:       unreachable_label:
-; TUNIT-NEXT:    unreachable
-;
-; CGSCC: Function Attrs: mustprogress noinline nounwind willreturn uwtable
-; CGSCC-LABEL: define {{[^@]+}}@unreachable_exit_positive1
-; CGSCC-SAME: () #[[ATTR10]] {
-; CGSCC-NEXT:    tail call void @will_return() #[[ATTR35]]
-; CGSCC-NEXT:    ret void
-; CGSCC:       unreachable_label:
-; CGSCC-NEXT:    unreachable
+; CHECK: Function Attrs: mustprogress noinline nounwind willreturn uwtable
+; CHECK-LABEL: define {{[^@]+}}@unreachable_exit_positive1
+; CHECK-SAME: () #[[ATTR10]] {
+; CHECK-NEXT:    tail call void @will_return() #[[ATTR35]]
+; CHECK-NEXT:    ret void
+; CHECK:       unreachable_label:
+; CHECK-NEXT:    unreachable
 ;
   tail call void @will_return()
   ret void
@@ -1082,7 +1021,7 @@ define void @non_loop_cycle(i32 %n) {
 ; TUNIT-LABEL: define {{[^@]+}}@non_loop_cycle
 ; TUNIT-SAME: (i32 [[N:%.*]]) #[[ATTR17]] {
 ; TUNIT-NEXT:  entry:
-; TUNIT-NEXT:    [[CALL:%.*]] = call i32 @fact_loop(i32 [[N]]) #[[ATTR29]]
+; TUNIT-NEXT:    [[CALL:%.*]] = call i32 @fact_loop(i32 [[N]]) #[[ATTR37:[0-9]+]]
 ; TUNIT-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[CALL]], 5
 ; TUNIT-NEXT:    br i1 [[CMP]], label [[IF_THEN:%.*]], label [[IF_ELSE:%.*]]
 ; TUNIT:       if.then:
@@ -1090,7 +1029,7 @@ define void @non_loop_cycle(i32 %n) {
 ; TUNIT:       if.else:
 ; TUNIT-NEXT:    br label [[ENTRY2:%.*]]
 ; TUNIT:       entry1:
-; TUNIT-NEXT:    [[CALL1:%.*]] = call i32 @fact_loop(i32 [[N]]) #[[ATTR29]]
+; TUNIT-NEXT:    [[CALL1:%.*]] = call i32 @fact_loop(i32 [[N]]) #[[ATTR37]]
 ; TUNIT-NEXT:    [[CMP2:%.*]] = icmp sgt i32 [[CALL1]], 5
 ; TUNIT-NEXT:    br i1 [[CMP2]], label [[IF_THEN3:%.*]], label [[IF_ELSE4:%.*]]
 ; TUNIT:       if.then3:
@@ -1098,7 +1037,7 @@ define void @non_loop_cycle(i32 %n) {
 ; TUNIT:       if.else4:
 ; TUNIT-NEXT:    br label [[ENTRY2]]
 ; TUNIT:       entry2:
-; TUNIT-NEXT:    [[CALL5:%.*]] = call i32 @fact_loop(i32 [[N]]) #[[ATTR29]]
+; TUNIT-NEXT:    [[CALL5:%.*]] = call i32 @fact_loop(i32 [[N]]) #[[ATTR37]]
 ; TUNIT-NEXT:    [[CMP6:%.*]] = icmp sgt i32 [[CALL5]], 5
 ; TUNIT-NEXT:    br i1 [[CMP6]], label [[IF_THEN7:%.*]], label [[IF_ELSE8:%.*]]
 ; TUNIT:       if.then7:
@@ -1201,7 +1140,7 @@ define void @willreturn_mustprogress_caller_2() mustprogress {
 ; TUNIT: Function Attrs: mustprogress nosync willreturn memory(read)
 ; TUNIT-LABEL: define {{[^@]+}}@willreturn_mustprogress_caller_2
 ; TUNIT-SAME: () #[[ATTR23:[0-9]+]] {
-; TUNIT-NEXT:    call void @readonly() #[[ATTR36:[0-9]+]]
+; TUNIT-NEXT:    call void @readonly() #[[ATTR38:[0-9]+]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nosync willreturn memory(read)
@@ -1217,7 +1156,7 @@ define void @willreturn_mustprogress_caller_3() mustprogress {
 ; TUNIT: Function Attrs: mustprogress nosync willreturn memory(none)
 ; TUNIT-LABEL: define {{[^@]+}}@willreturn_mustprogress_caller_3
 ; TUNIT-SAME: () #[[ATTR24:[0-9]+]] {
-; TUNIT-NEXT:    call void @readnone() #[[ATTR37:[0-9]+]]
+; TUNIT-NEXT:    call void @readnone() #[[ATTR39:[0-9]+]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nosync willreturn memory(none)
@@ -1241,7 +1180,7 @@ define void @willreturn_mustprogress_callee_2() {
 ; TUNIT: Function Attrs: mustprogress nosync willreturn memory(read)
 ; TUNIT-LABEL: define {{[^@]+}}@willreturn_mustprogress_callee_2
 ; TUNIT-SAME: () #[[ATTR23]] {
-; TUNIT-NEXT:    call void @readonly_mustprogress() #[[ATTR38:[0-9]+]]
+; TUNIT-NEXT:    call void @readonly_mustprogress() #[[ATTR40:[0-9]+]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nosync willreturn memory(read)
@@ -1265,7 +1204,7 @@ define void @willreturn_mustprogress_callee_4() {
 ; TUNIT: Function Attrs: mustprogress nosync willreturn memory(read)
 ; TUNIT-LABEL: define {{[^@]+}}@willreturn_mustprogress_callee_4
 ; TUNIT-SAME: () #[[ATTR23]] {
-; TUNIT-NEXT:    call void @willreturn_mustprogress_callee_2() #[[ATTR38]]
+; TUNIT-NEXT:    call void @willreturn_mustprogress_callee_2() #[[ATTR40]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nosync willreturn memory(read)
@@ -1349,18 +1288,19 @@ attributes #1 = { uwtable noinline }
 ; A call that may not return is not side-effect free, even if the callee does
 ; not access memory and does not unwind. Without mustprogress, an infinite loop
 ; is defined behavior, so the calls must stay.
-; FIXME: The calls are removed.
 declare void @readnone_nounwind_may_not_return() memory(none) nounwind
 
 define i32 @call_readnone_nounwind_may_not_return() {
-; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn memory(none)
+; TUNIT: Function Attrs: nosync nounwind memory(none)
 ; TUNIT-LABEL: define {{[^@]+}}@call_readnone_nounwind_may_not_return
 ; TUNIT-SAME: () #[[ATTR28:[0-9]+]] {
+; TUNIT-NEXT:    call void @readnone_nounwind_may_not_return() #[[ATTR41:[0-9]+]]
 ; TUNIT-NEXT:    ret i32 0
 ;
-; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn memory(none)
+; CGSCC: Function Attrs: nosync nounwind memory(none)
 ; CGSCC-LABEL: define {{[^@]+}}@call_readnone_nounwind_may_not_return
 ; CGSCC-SAME: () #[[ATTR29:[0-9]+]] {
+; CGSCC-NEXT:    call void @readnone_nounwind_may_not_return() #[[ATTR42:[0-9]+]]
 ; CGSCC-NEXT:    ret i32 0
 ;
   call void @readnone_nounwind_may_not_return()
@@ -1368,6 +1308,14 @@ define i32 @call_readnone_nounwind_may_not_return() {
 }
 
 define internal void @readnone_nounwind_infinite_loop() memory(none) nounwind noinline {
+; TUNIT: Function Attrs: nofree noinline norecurse noreturn nosync nounwind memory(none)
+; TUNIT-LABEL: define {{[^@]+}}@readnone_nounwind_infinite_loop
+; TUNIT-SAME: () #[[ATTR29:[0-9]+]] {
+; TUNIT-NEXT:  entry:
+; TUNIT-NEXT:    br label [[LOOP:%.*]]
+; TUNIT:       loop:
+; TUNIT-NEXT:    br label [[LOOP]]
+;
 ; CGSCC: Function Attrs: nofree noinline norecurse noreturn nosync nounwind memory(none)
 ; CGSCC-LABEL: define {{[^@]+}}@readnone_nounwind_infinite_loop
 ; CGSCC-SAME: () #[[ATTR30:[0-9]+]] {
@@ -1384,14 +1332,16 @@ loop:
 }
 
 define i32 @call_readnone_nounwind_infinite_loop() {
-; TUNIT: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(none)
+; TUNIT: Function Attrs: nofree norecurse nosync nounwind memory(none)
 ; TUNIT-LABEL: define {{[^@]+}}@call_readnone_nounwind_infinite_loop
-; TUNIT-SAME: () #[[ATTR18]] {
+; TUNIT-SAME: () #[[ATTR17]] {
+; TUNIT-NEXT:    call void @readnone_nounwind_infinite_loop() #[[ATTR42:[0-9]+]]
 ; TUNIT-NEXT:    unreachable
 ;
-; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn memory(none)
+; CGSCC: Function Attrs: nofree nosync nounwind memory(none)
 ; CGSCC-LABEL: define {{[^@]+}}@call_readnone_nounwind_infinite_loop
-; CGSCC-SAME: () #[[ATTR29]] {
+; CGSCC-SAME: () #[[ATTR19]] {
+; CGSCC-NEXT:    call void @readnone_nounwind_infinite_loop() #[[ATTR43:[0-9]+]]
 ; CGSCC-NEXT:    unreachable
 ;
   call void @readnone_nounwind_infinite_loop()
@@ -1427,17 +1377,21 @@ define i32 @call_readnone_nounwind_infinite_loop() {
 ; TUNIT: attributes #[[ATTR25]] = { mustprogress willreturn }
 ; TUNIT: attributes #[[ATTR26]] = { nosync memory(none) }
 ; TUNIT: attributes #[[ATTR27:[0-9]+]] = { nounwind memory(none) }
-; TUNIT: attributes #[[ATTR28]] = { mustprogress nofree nosync nounwind willreturn memory(none) }
-; TUNIT: attributes #[[ATTR29]] = { nofree nosync nounwind memory(none) }
-; TUNIT: attributes #[[ATTR30]] = { nofree nounwind willreturn }
-; TUNIT: attributes #[[ATTR31]] = { nofree nosync nounwind }
-; TUNIT: attributes #[[ATTR32]] = { nofree nosync willreturn }
-; TUNIT: attributes #[[ATTR33]] = { nounwind }
-; TUNIT: attributes #[[ATTR34]] = { willreturn }
-; TUNIT: attributes #[[ATTR35]] = { nounwind willreturn }
-; TUNIT: attributes #[[ATTR36]] = { nosync memory(read) }
-; TUNIT: attributes #[[ATTR37]] = { nosync }
-; TUNIT: attributes #[[ATTR38]] = { nosync willreturn memory(read) }
+; TUNIT: attributes #[[ATTR28]] = { nosync nounwind memory(none) }
+; TUNIT: attributes #[[ATTR29]] = { nofree noinline norecurse noreturn nosync nounwind memory(none) }
+; TUNIT: attributes #[[ATTR30]] = { nofree nosync nounwind memory(none) }
+; TUNIT: attributes #[[ATTR31]] = { nofree nounwind willreturn }
+; TUNIT: attributes #[[ATTR32]] = { nofree nosync nounwind }
+; TUNIT: attributes #[[ATTR33]] = { nofree nosync willreturn }
+; TUNIT: attributes #[[ATTR34]] = { nounwind }
+; TUNIT: attributes #[[ATTR35]] = { willreturn }
+; TUNIT: attributes #[[ATTR36]] = { nounwind willreturn }
+; TUNIT: attributes #[[ATTR37]] = { nofree nosync nounwind willreturn memory(none) }
+; TUNIT: attributes #[[ATTR38]] = { nosync memory(read) }
+; TUNIT: attributes #[[ATTR39]] = { nosync }
+; TUNIT: attributes #[[ATTR40]] = { nosync willreturn memory(read) }
+; TUNIT: attributes #[[ATTR41]] = { nosync nounwind }
+; TUNIT: attributes #[[ATTR42]] = { nofree noreturn nosync nounwind }
 ;.
 ; CGSCC: attributes #[[ATTR0]] = { mustprogress nofree noinline norecurse nosync nounwind willreturn memory(none) uwtable }
 ; CGSCC: attributes #[[ATTR1]] = { nofree noinline nosync nounwind memory(none) uwtable }
@@ -1468,7 +1422,7 @@ define i32 @call_readnone_nounwind_infinite_loop() {
 ; CGSCC: attributes #[[ATTR26]] = { mustprogress willreturn }
 ; CGSCC: attributes #[[ATTR27]] = { nosync memory(none) }
 ; CGSCC: attributes #[[ATTR28:[0-9]+]] = { nounwind memory(none) }
-; CGSCC: attributes #[[ATTR29]] = { mustprogress nofree nosync nounwind willreturn memory(none) }
+; CGSCC: attributes #[[ATTR29]] = { nosync nounwind memory(none) }
 ; CGSCC: attributes #[[ATTR30]] = { nofree noinline norecurse noreturn nosync nounwind memory(none) }
 ; CGSCC: attributes #[[ATTR31]] = { nofree nounwind willreturn }
 ; CGSCC: attributes #[[ATTR32]] = { nofree nosync nounwind }
@@ -1481,6 +1435,8 @@ define i32 @call_readnone_nounwind_infinite_loop() {
 ; CGSCC: attributes #[[ATTR39]] = { nosync }
 ; CGSCC: attributes #[[ATTR40]] = { nosync willreturn memory(read) }
 ; CGSCC: attributes #[[ATTR41]] = { willreturn memory(read) }
+; CGSCC: attributes #[[ATTR42]] = { nosync nounwind }
+; CGSCC: attributes #[[ATTR43]] = { nofree noreturn nosync nounwind }
 ;.
 ; TUNIT: [[META0]] = !{}
 ;.

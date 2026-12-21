@@ -1097,7 +1097,9 @@ DynamicLoaderDarwin::GetStepThroughTrampolinePlan(Thread &thread,
         }
       }
       thread_plan_sp = std::make_shared<ThreadPlanRunToAddress>(
-          thread, load_addrs, stop_others);
+          thread,
+          std::vector<ProcessAddress>(load_addrs.begin(), load_addrs.end()),
+          stop_others);
     }
     // One more case we have to consider is "branch islands".  These are regular
     // TEXT symbols but their names end in .island plus maybe a .digit suffix.
