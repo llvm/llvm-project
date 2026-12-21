@@ -853,6 +853,7 @@ set(files
   __thread/thread.h
   __thread/timed_backoff_policy.h
   __tree
+  __tuple/apply.h
   __tuple/find_index.h
   __tuple/ignore.h
   __tuple/sfinae_helpers.h
