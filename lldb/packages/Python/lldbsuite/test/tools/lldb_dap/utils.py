@@ -14,7 +14,7 @@ import time
 from concurrent.futures import Future
 from dataclasses import asdict, dataclass, field, replace
 from pprint import pformat
-from typing import IO, Callable, Optional, Protocol, Tuple, Type, runtime_checkable
+from typing import IO, Callable, Optional, Protocol, Tuple, Type
 
 from .types import (
     AnyEvent,
@@ -126,16 +126,14 @@ class DebugAdapter:
     def create_connection(self) -> DAPConnection:
         if self.is_server:
             assert self._listening_uri is not None
-            transport = _SocketTransport(uri=self._listening_uri)
-        else:
-            if self._connection_count > 0:
-                raise DAPError("Cannot create multiple connections in stdio mode")
-            transport = _StdioTransport(self._process)
+            connection_id = f"conn{self._connection_count}"
+            self._connection_count += 1
+            return DAPConnection.from_url(connection_id, self._listening_uri)
 
-        count = self._connection_count
-        connection_id = f"conn{count}" if self.is_server else "stdio"
+        if self._connection_count > 0:
+            raise DAPError("Cannot create multiple connections in stdio mode")
         self._connection_count += 1
-        return DAPConnection(connection_id, transport)
+        return DAPConnection.from_process(self._process)
 
     @property
     def is_server(self):
@@ -545,36 +543,6 @@ def redirect_stream(
     return redirect_thread
 
 
-@runtime_checkable
-class Transport(Protocol):
-    """Interface representing a bidirectional transport.
-
-    Implementations:
-        `_StdioTransport`: speaks to the adapter using a subprocess's stdin/stdout.
-            Used when the adapter is spawned as a child process.
-        `_SocketTransport`: speaks to the adapter using socket. Used when the
-            adapter is already running and exposes connection URI.
-    """
-
-    def write(self, data: bytes): ...
-
-    def read(self, n: int) -> bytes: ...
-
-    def readline(self) -> bytes: ...
-
-    def close(self):
-        """Close the transport.
-
-        Buffered data will be flushed and transport closed.
-        """
-        ...
-
-    @property
-    def is_alive(self) -> bool:
-        """Whether send or receive bytes through the transport."""
-        ...
-
-
 @dataclass(frozen=True)
 class MessageHandler:
     on_response: Callable[[RawMessage], None]
@@ -592,10 +560,18 @@ class DAPConnection:
     failures from the debug adapter.
     """
 
-    def __init__(self, connection_id: str, transport: Transport):
-        assert isinstance(transport, Transport)
+    def __init__(
+        self,
+        connection_id: str,
+        reader: IO[bytes],
+        writer: IO[bytes],
+        on_close: Callable[[], None] = lambda: None,
+    ):
         self.id: str = connection_id
-        self._transport = transport
+        self._reader = reader
+        self._writer = writer
+        self._on_close = on_close
+        self._writer_lock = threading.Lock()
 
         # A request that's been sent and is awaiting its response.
         self._in_flight_requests: dict[int, tuple[RawMessage, Future[RawMessage]]] = {}
@@ -607,12 +583,51 @@ class DAPConnection:
         self._is_ready = threading.Event()
         self._is_ready.clear()
 
+    @classmethod
+    def from_process(cls, process: subprocess.Popen[bytes]) -> DAPConnection:
+        stdin = process.stdin
+        stdout = process.stdout
+        assert stdin is not None
+        assert stdout is not None
+        return cls("stdio", stdout, stdin)
+
+    @classmethod
+    def from_url(cls, connection_id: str, url: str) -> DAPConnection:
+        scheme, address = url.split("://")
+        if scheme == "unix-connect":  # unix-connect:///path
+            sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            sock.connect(address)
+        elif scheme == "connection":  # connection://[host]:port
+            host, port = address.rsplit(":", 1)
+            # create_connection will try both ipv4 and ipv6.
+            sock = socket.create_connection((host.strip("[]"), int(port)))
+        else:
+            raise ValueError(f"invalid URL '{url}' for socket")
+
+        reader = sock.makefile("rb", buffering=-1)
+        writer = sock.makefile("wb", buffering=-1)
+
+        def close_socket():
+            with contextlib.suppress(OSError):
+                sock.shutdown(socket.SHUT_RDWR)
+            sock.close()
+
+        return cls(connection_id, reader, writer, on_close=close_socket)
+
     def start(self, handler: MessageHandler):
         self._read_loop(handler)
 
     def stop(self):
-        if self._transport.is_alive:
-            self._transport.close()
+        with self._writer_lock:
+            if self._writer.closed:
+                return
+
+            # Close the writer only. In Python3.8, closing the reader while the read
+            # thread is inside BufferedReader.read() will crash the interpreter.
+            with contextlib.suppress(OSError, ValueError):
+                self._writer.close()
+            with contextlib.suppress(OSError, ValueError):
+                self._on_close()
 
     @staticmethod
     def encode_message(message: dict):
@@ -631,12 +646,15 @@ class DAPConnection:
         return response_future
 
     def send_message(self, message: dict):
-        assert self.is_alive(), f"'{type(self).__name__}' is not running"
         data = DAPConnection.encode_message(message)
-        self._transport.write(data)
+        with self._writer_lock:
+            if self._writer.closed:
+                raise DAPError(f"'{type(self).__name__}' is not running")
+            self._writer.write(data)
+            self._writer.flush()
 
     def is_alive(self):
-        return self._transport.is_alive
+        return not self._writer.closed
 
     def wait_until_alive(self, timeout: float):
         return self._is_ready.wait(timeout)
@@ -648,7 +666,7 @@ class DAPConnection:
             # Read until EOF, so messages the adapter sent right before closing
             # the connection are not lost.
             while True:
-                message = DAPConnection.read_message(self._transport)
+                message = DAPConnection.read_message(self._reader)
                 if not message:
                     break
 
@@ -703,13 +721,13 @@ class DAPConnection:
             raise DAPError(f"Unknown message type: {msg_type}")
 
     @staticmethod
-    def read_message(transport: Transport):
+    def read_message(reader: IO[bytes]):
         HEADER_TERMINATOR = b"\r\n\r\n"
         CONTENT_LEN_PREFIX = b"Content-Length: "
         buffer = bytearray()
 
         while True:
-            chunk = transport.readline()
+            chunk = reader.readline()
             if not chunk:
                 if buffer:
                     raise EOFError(f"unexpected EOF when parsing header: {buffer}")
@@ -735,115 +753,10 @@ class DAPConnection:
             message_start = header_end + len(HEADER_TERMINATOR)
             buffer = buffer[message_start:]
             while len(buffer) < content_length:
-                chunk = transport.read(content_length - len(buffer))
+                chunk = reader.read(content_length - len(buffer))
                 if not chunk:
                     raise EOFError(f"unexpected EOF when parsing message: {buffer}")
                 buffer += chunk
 
             message = json.loads(buffer.decode("utf-8"))
             return message
-
-
-class _StdioTransport:
-    def __init__(self, process: subprocess.Popen[bytes]):
-        self._process = process
-
-        stdin = self._process.stdin
-        stdout = self._process.stdout
-        assert stdin is not None
-        assert stdout is not None
-        self._stdin = stdin
-        self._stdout = stdout
-
-        self._is_closed = False
-        assert self.is_alive
-
-    def write(self, data: bytes):
-        self._stdin.write(data)
-        self._stdin.flush()
-
-    def read(self, n: int) -> bytes:
-        return self._stdout.read(n)
-
-    def readline(self):
-        return self._stdout.readline()
-
-    def close(self):
-        if self._is_closed:
-            return
-        self._is_closed = True
-
-        # Close stdin only. In Python3.8, closing stdout from main thread while the
-        # reader thread is inside BufferedReader.read() will crash the interpreter.
-        # The stdout cleanup happens via DebugAdapter.kill() when we kill the process
-        with contextlib.suppress(OSError, ValueError):
-            self._stdin.flush()
-            self._stdin.close()
-
-    @property
-    def is_alive(self):
-        if self._is_closed:
-            return False
-
-        # On Unix-like systems, attaching a debugger via ptrace temporarily reparents
-        # the target process. This breaks Python's internal waitpid() tracking, causing
-        # Popen.poll() to falsely return 0. Python assumes the missing child process
-        # has already terminated cleanly, which leads to inaccurate status checks.
-        return not self._stdout.closed and not self._stdin.closed
-
-
-class _SocketTransport:
-    def __init__(self, uri: str):
-        self.uri = uri
-        scheme, address = self.uri.split("://")
-        if scheme == "unix-connect":  # unix-connect:///path
-            self._socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            self._socket.connect(address)
-        elif scheme == "connection":  # connection://[host]:port
-            host, port = address.rsplit(":", 1)
-            # create_connection with try both ipv4 and ipv6.
-            self._socket = socket.create_connection((host.strip("[]"), int(port)))
-        else:
-            raise ValueError(f"invalid URI '{self.uri}' for socket")
-
-        self._reader = self._socket.makefile("rb", buffering=-1)
-        self._writer = self._socket.makefile("wb", buffering=-1)
-
-        self._is_closed = False
-        assert self.is_alive
-
-    def write(self, data: bytes):
-        self._writer.write(data)
-        self._writer.flush()
-
-    def read(self, n: int) -> bytes:
-        return self._reader.read(n)
-
-    def readline(self):
-        return self._reader.readline()
-
-    def close(self):
-        if self._is_closed:
-            return
-        self._is_closed = True
-
-        with contextlib.suppress(OSError, ValueError):
-            self._writer.flush()
-
-        if self._socket.fileno() != -1:
-            # Fails if the adapter has already closed the connection.
-            with contextlib.suppress(OSError):
-                self._socket.shutdown(socket.SHUT_RDWR)
-
-        self._writer.close()
-        self._socket.close()
-
-    @property
-    def is_alive(self):
-        if self._is_closed:
-            return False
-        try:
-            _ = self._socket.getpeername()
-        except socket.error:
-            return False
-        return True
