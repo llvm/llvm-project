@@ -1119,6 +1119,11 @@ static bool masksInBoundsRows(VectorTransferOpInterface xferOp,
   int64_t memRank = xferOp.getShapedType().getRank();
   if (std::min(memRank, xferOp.getVectorType().getRank()) > 2)
     return false;
+  AffineMap map = xferOp.getPermutationMap();
+  for (unsigned v : llvm::seq<unsigned>(map.getNumResults()))
+    if (map.getResult(v).isFunctionOfDim(memRank - 2) &&
+        !xferOp.isDimInBounds(v))
+      return false;
   ArrayRef<int64_t> maskShape =
       cast<VectorType>(xferMask.mask.getType()).getShape();
   bool masksRows = false;
