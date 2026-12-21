@@ -93,10 +93,6 @@ public:
     assert(batch < (1u << 16) && file < (1u << 24) && event < (1u << 24));
     return (EventKey(batch) << 48) | (EventKey(file) << 24) | event;
   }
-  uint32_t beginBatch() {
-    driverCounter = 0;
-    return ++batch;
-  }
 
   void reportDuplicateSymbols();
 

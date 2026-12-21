@@ -427,6 +427,7 @@ void SymbolTable::reportDuplicateSymbols() {
                  shard.dupSymDiags.end());
     shard.dupSymDiags.clear();
   }
+  // Every duplicate diagnostic has a unique EventKey, so unstable sort is fine.
   llvm::sort(diags, [](const DuplicateSymbolDiag &a,
                        const DuplicateSymbolDiag &b) { return a.key < b.key; });
   for (const auto &duplicate : diags) {
