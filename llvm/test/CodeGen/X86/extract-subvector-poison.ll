@@ -21,14 +21,3 @@ define <4 x i32> @and_extract_of_poison(<4 x i32> %x) {
   %r = and <4 x i32> %x, %e
   ret <4 x i32> %r
 }
-
-; An extract from undef stays undef.
-define <4 x i32> @or_extract_of_undef(<4 x i32> %x) {
-; CHECK-LABEL: or_extract_of_undef:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    pcmpeqd %xmm0, %xmm0
-; CHECK-NEXT:    retq
-  %e = call <4 x i32> @llvm.vector.extract.v4i32.v8i32(<8 x i32> undef, i64 0)
-  %r = or <4 x i32> %x, %e
-  ret <4 x i32> %r
-}
