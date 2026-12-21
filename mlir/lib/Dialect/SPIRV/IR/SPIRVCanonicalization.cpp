@@ -394,7 +394,7 @@ OpFoldResult spirv::CompositeExtractOp::fold(FoldAdaptor adaptor) {
   if (auto constructOp =
           compositeOp.getDefiningOp<spirv::CompositeConstructOp>()) {
     auto type = cast<spirv::CompositeType>(constructOp.getType());
-    if (getIndices().size() == 1 &&
+    if (getIndices().size() == 1 && type.hasCompileTimeKnownNumElements() &&
         constructOp.getConstituents().size() == type.getNumElements()) {
       auto i = cast<IntegerAttr>(*getIndices().begin());
       if (i.getValue().getSExtValue() <
