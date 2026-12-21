@@ -657,8 +657,13 @@ void ASTDeclReader::VisitDecl(Decl *D) {
       else
         Reader.HiddenNamesMap[Owner].push_back(D);
     }
-  } else if (ModulePrivate) {
-    D->setModuleOwnershipKind(Decl::ModuleOwnershipKind::ModulePrivate);
+  } else {
+    if (Loc.F->Kind == ModuleKind::MK_PCH &&
+        ModuleOwnership != Decl::ModuleOwnershipKind::Unowned &&
+        isa<FunctionDecl, CXXRecordDecl, EnumDecl, ConceptDecl>(D))
+      Reader.getContext().noteLostModuleOwnership(D);
+    if (ModulePrivate)
+      D->setModuleOwnershipKind(Decl::ModuleOwnershipKind::ModulePrivate);
   }
 }
 
