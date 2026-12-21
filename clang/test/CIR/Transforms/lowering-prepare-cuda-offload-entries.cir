@@ -5,7 +5,7 @@
 // RUN:   --implicit-check-not=cu.kernel_name --implicit-check-not=cu.var_registration \
 // RUN:   --implicit-check-not=module_ctor
 
-// RUN: sed -e 's/hip = true/hip = false/' %s \
+// RUN: sed -e 's/hip = true/hip = false/' -e 's/, handle = @_Z1kv//' %s \
 // RUN:   | cir-opt --cir-lowering-prepare -o %t.cuda.once.cir
 // RUN: FileCheck %s --input-file=%t.cuda.once.cir --check-prefixes=CHECK,CUDA \
 // RUN:   --implicit-check-not=cu.kernel_name --implicit-check-not=cu.var_registration \
@@ -23,7 +23,7 @@ module attributes {cir.lowering_options = #cir.lowering_options<exceptions = fal
   cir.global external @surf = #cir.int<0> : !s32i align(4) {cu.var_registration = #cir.cu.var_registration<surf, Surface, surface_type = 2>}
   cir.global external @tex = #cir.int<0> : !u8i align(1) {cu.var_registration = #cir.cu.var_registration<tex, Texture, texture_type = 2, normalized>}
   cir.global constant external @_Z1kv = #cir.global_view<@_Z16__device_stub__kv> : !cir.ptr<!cir.func<()>> align(8)
-  cir.func @_Z16__device_stub__kv() attributes {cu.kernel_name = #cir.cu.kernel_name<"_Z1kv">} {
+  cir.func @_Z16__device_stub__kv() attributes {cu.kernel_name = #cir.cu.kernel_name<"_Z1kv", handle = @_Z1kv>} {
     cir.return
   }
 }

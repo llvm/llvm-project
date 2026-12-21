@@ -355,15 +355,19 @@ void CIRGenNVCUDARuntime::emitDeviceStubBodyNew(CIRGenFunction &cgf,
 void CIRGenNVCUDARuntime::emitDeviceStub(CIRGenFunction &cgf, cir::FuncOp fn,
                                          FunctionArgList &args) {
   CIRGenBuilderTy &builder = cgm.getBuilder();
-  StringRef kernelName = cgm.getMangledName(
-      cgf.curGD.getWithKernelReferenceKind(KernelReferenceKind::Kernel));
-  auto kernelNameAttr = cir::CUDAKernelNameAttr::get(
-      builder.getContext(), builder.getStringAttr(kernelName));
+  auto globalOp = llvm::dyn_cast<cir::GlobalOp>(kernelHandles[fn.getSymName()]);
+  mlir::FlatSymbolRefAttr handle;
+  if (globalOp)
+    handle = mlir::FlatSymbolRefAttr::get(globalOp.getSymNameAttr());
+  auto kernelNameAttr =
+      cir::CUDAKernelNameAttr::get(builder.getContext(),
+                                   builder.getStringAttr(getDeviceSideName(
+                                       cast<NamedDecl>(cgf.curFuncDecl))),
+                                   handle);
   fn->setDiscardableAttr(cir::CUDAKernelNameAttr::getMnemonic(),
                          kernelNameAttr);
 
-  if (auto globalOp =
-          llvm::dyn_cast<cir::GlobalOp>(kernelHandles[fn.getSymName()])) {
+  if (globalOp) {
     mlir::Type fnPtrTy = globalOp.getSymType();
     auto sym = mlir::FlatSymbolRefAttr::get(fn.getSymNameAttr());
     auto gv = cir::GlobalViewAttr::get(fnPtrTy, sym);
