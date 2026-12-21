@@ -19,5 +19,7 @@ TEST(MLIRTargetLLVMXeVM, CompilerInfo) {
   std::string info = xevm::SerializeGPUModuleBase::getCompilerInfo();
   if (info.empty())
     GTEST_SKIP() << "ocloc not found, skipping test.";
-  EXPECT_TRUE(llvm::Regex("^[0-9]+(\\.[0-9]+)+$").match(info)) << info;
+  // Windows ocloc can append a release version, e.g. 32.0.101.9261 (26.48).
+  llvm::Regex version(R"(^[0-9]+(\.[0-9]+)+( \([0-9]+(\.[0-9]+)+\))?$)");
+  EXPECT_TRUE(version.match(info)) << info;
 }
