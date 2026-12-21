@@ -318,6 +318,11 @@ public:
   /// -4.0f, -2.0f, -1.0f, -0.5f, 0.0f, 0.5f, 1.0f, 2.0f, 4.0f.
   bool opCanUseInlineConstant(unsigned OpType) const;
 
+  /// Collect callee-saved registers and the return address of callable
+  /// functions.
+  LiveRegUnits
+  getCalleeSavedAndReturnAddressRegs(const MachineFunction &MF) const;
+
   /// Find the lowest eligible register unused throughout the function, or the
   /// highest if \p ReserveHighestRegister is set. Use \p ExcludeCalleeSaved
   /// for scratch registers that may be clobbered after callee saves are

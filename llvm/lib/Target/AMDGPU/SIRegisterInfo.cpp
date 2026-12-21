@@ -4116,27 +4116,30 @@ bool SIRegisterInfo::opCanUseLiteralConstant(unsigned OpType) const {
          OpType <= AMDGPU::OPERAND_REG_IMM_LAST;
 }
 
+LiveRegUnits SIRegisterInfo::getCalleeSavedAndReturnAddressRegs(
+    const MachineFunction &MF) const {
+  LiveRegUnits PreservedRegs(*this);
+  for (const MCPhysReg *CSR = MF.getRegInfo().getCalleeSavedRegs(); CSR && *CSR;
+       ++CSR)
+    PreservedRegs.addReg(*CSR);
+  if (!MF.getInfo<SIMachineFunctionInfo>()->isEntryFunction())
+    PreservedRegs.addReg(getReturnAddressReg(MF));
+  return PreservedRegs;
+}
+
 MCRegister SIRegisterInfo::findUnusedRegister(const MachineRegisterInfo &MRI,
                                               const TargetRegisterClass *RC,
                                               const MachineFunction &MF,
                                               bool ReserveHighestRegister,
                                               bool ExcludeCalleeSaved) const {
-  const MCPhysReg *CalleeSaved =
-      ExcludeCalleeSaved ? MRI.getCalleeSavedRegs() : nullptr;
-  MCRegister ReturnAddr;
-  if (ExcludeCalleeSaved &&
-      !MF.getInfo<SIMachineFunctionInfo>()->isEntryFunction())
-    ReturnAddr = getReturnAddressReg(MF);
+  const LiveRegUnits PreservedRegs =
+      ExcludeCalleeSaved ? getCalleeSavedAndReturnAddressRegs(MF)
+                         : LiveRegUnits(*this);
   auto IsAvailable = [&](MCRegister Reg) {
     if (!MRI.isAllocatable(Reg) || MRI.isPhysRegUsed(Reg) ||
         Reg == AMDGPU::VCC || Reg == AMDGPU::VCC_LO || Reg == AMDGPU::VCC_HI)
       return false;
-    if (ReturnAddr && regsOverlap(Reg, ReturnAddr))
-      return false;
-    for (const MCPhysReg *CSR = CalleeSaved; CSR && *CSR; ++CSR)
-      if (regsOverlap(Reg, *CSR))
-        return false;
-    return true;
+    return PreservedRegs.available(Reg);
   };
 
   if (ReserveHighestRegister) {
