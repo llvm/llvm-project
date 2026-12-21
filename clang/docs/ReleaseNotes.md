@@ -1590,6 +1590,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   parameter of pointer or reference type is substituted with a pointer or
   reference to a subobject.
 
+- Fixed a spurious "inline declaration of X follows non-inline definition"
+  error when a function template or variable is declared without `inline` in
+  one imported module and defined `inline` in another, and its headers are
+  then included textually. Whether the error appeared depended on the import
+  order. (#GH252028)
+
 #### Bug Fixes to AST Handling
 
 - `Expr::HasSideEffects` no longer crashes on a result-dependent `_Generic`
