@@ -14,13 +14,15 @@
 #include <__fwd/memory.h>
 #include <__memory/addressof.h>
 #include <__memory/pointer_traits.h>
+#include <__tuple/apply.h>
+#include <__tuple/simple_tuple.h>
+#include <__type_traits/is_constructible.h>
 #include <__type_traits/is_pointer.h>
 #include <__type_traits/is_same.h>
 #include <__type_traits/is_specialization.h>
 #include <__type_traits/is_void.h>
 #include <__utility/forward.h>
 #include <__utility/move.h>
-#include <tuple>
 
 #if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
 #  pragma GCC system_header
@@ -90,7 +92,7 @@ public:
 
 private:
   _Smart& __s_;
-  tuple<_Args...> __a_;
+  __simple_tuple<_Args...> __a_;
   _Pointer __p_;
 };
 

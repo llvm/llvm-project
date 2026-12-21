@@ -16,6 +16,7 @@
 
 #include <ranges>
 #include <string>
+#include <type_traits>
 
 struct ForwardView : std::ranges::view_base {
   std::string* begin() const;
