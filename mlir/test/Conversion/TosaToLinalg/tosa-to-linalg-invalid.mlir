@@ -205,6 +205,7 @@ func.func @tile_minimum_multiple(%arg0: tensor<4xf32>) -> tensor<4xf32> {
 func.func @matmul_t_non_zero_zp_f32(%arg0: tensor<5x3xf32>, %arg1: tensor<6x3xf32>) -> tensor<5x6xf32> {
   %a_zp = "tosa.const"() <{values = dense<1.0> : tensor<1xf32>}> : () -> tensor<1xf32>
   %b_zp = "tosa.const"() <{values = dense<0.0> : tensor<1xf32>}> : () -> tensor<1xf32>
+  // expected-error@+2 {{'tosa.matmul_t' op a zero point must be zero for non-int8 integer types}}
   // expected-error@+1 {{failed to legalize operation 'tosa.matmul_t'}}
   %0 = tosa.matmul_t %arg0, %arg1, %a_zp, %b_zp : (tensor<5x3xf32>, tensor<6x3xf32>, tensor<1xf32>, tensor<1xf32>) -> tensor<5x6xf32>
   return %0 : tensor<5x6xf32>
