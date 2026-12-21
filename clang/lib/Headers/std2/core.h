@@ -1227,6 +1227,30 @@ impl slice_iterator<T>: make_iter {
   into_iter_type iter(self) safe override { return self; }
 };
 
+template<class T+>
+class into_iterator;
+
+// A slice is the range of a ranged-for through a borrow: a shared borrow
+// yields shared borrows of its elements and a mutable one mutable borrows.
+// A slice can't be held by value, so iter(self) is never called; its type
+// only has to have no lifetime.
+template<class T>
+impl [T; dyn] : make_iter {
+  using iter_type = slice_iterator<const T>;
+  using iter_mut_type = slice_iterator<T>;
+  using into_iter_type = into_iterator<T>;
+
+  iter_type iter(const self^) noexcept safe override {
+    return slice_iterator<const T>(self);
+  }
+  iter_mut_type iter(self^) noexcept safe override {
+    return slice_iterator<T>(self);
+  }
+  into_iter_type iter(self) safe override {
+    static_assert(!__is_same(T, T), "a slice can't be iterated by value");
+  }
+};
+
 // What basic_string_view::split returns: the pieces in turn, from next() or
 // in a ranged-for.
 template<class CharT>
@@ -4487,6 +4511,12 @@ public:
     return map_values_iterator<K, V>(self.iter());
   }
 
+  // An iterator that takes the entries out in key order (Rust's
+  // BTreeMap::into_iter); the map is consumed.
+  into_iterator<entry_type> into_iter(self) noexcept safe {
+    return (rel self.entries_).into_iter();
+  }
+
   // The entries with the smallest and the largest key, if the map isn't
   // empty.
   optional<const entry_type^> first(const self^) noexcept safe {
@@ -4549,6 +4579,27 @@ private:
   }
 
   vector<entry_type> entries_;
+};
+
+// A map is the range of a ranged-for: shared, it yields the entries in key
+// order; by value, it gives them up in key order. It has no mutable form,
+// since a key changed in place could break the order; for_each and get_mut
+// change values.
+template<class K, class V>
+impl map<K, V>: make_iter {
+  using iter_type = slice_iterator<const map_entry<K, V>>;
+  using iter_mut_type = slice_iterator<const map_entry<K, V>>;
+  using into_iter_type = into_iterator<map_entry<K, V>>;
+
+  iter_type iter(const self^) noexcept safe override { return self.iter(); }
+  iter_mut_type iter(self^) safe override {
+    static_assert(!__is_same(K, K),
+                  "a map can't be iterated for writing, since its keys must "
+                  "not change; iterate it shared, or use for_each or get_mut");
+  }
+  into_iter_type iter(self) noexcept safe override {
+    return (rel self).into_iter();
+  }
 };
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -4676,6 +4727,9 @@ impl unordered_map_iterator<K, V>: make_iter {
 
 template<class K, class V>
 class unordered_keys_iterator/(a);
+
+template<class K+, class V+>
+class unordered_map_into_iterator;
 
 // A hash map from keys to values, Rust's HashMap: keys are unique, compared
 // with `==` and placed by hash<K>. Lookup, insertion and removal take
@@ -4819,6 +4873,12 @@ public:
     return self->buckets_.size();
   }
 
+  // An iterator that takes the entries out, in an unspecified order; the
+  // map is consumed.
+  unordered_map_into_iterator<K, V> into_iter(self) noexcept safe {
+    return unordered_map_into_iterator<K, V>(rel self.buckets_);
+  }
+
 private:
   using bucket_type = vector<entry_type>;
 
@@ -4848,6 +4908,101 @@ private:
 
   vector<bucket_type> buckets_;
   size_type size_;
+};
+
+// What unordered_map::into_iter returns: the entries, taken out of the
+// buckets it owns in an unspecified order. The entries not yet taken are
+// dropped with it.
+template<class K+, class V+>
+class unordered_map_into_iterator
+{
+  vector<vector<map_entry<K, V>>> buckets_;
+
+public:
+  explicit unordered_map_into_iterator(vector<vector<map_entry<K, V>>> buckets) noexcept safe
+    : buckets_(rel buckets)
+  {
+  }
+
+  optional<map_entry<K, V>> next(self^) safe {
+    while (!self->buckets_.empty()) {
+      optional<map_entry<K, V>> e = (^self->buckets_).back().pop_back();
+      if (e.is_some()) return rel e;
+      optional<vector<map_entry<K, V>>> empty = mut self->buckets_.pop_back();
+    }
+    return .none;
+  }
+};
+
+template<class K, class V>
+impl unordered_map_into_iterator<K, V>: iterator
+{
+  using item_type = map_entry<K, V>;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+// An unordered_map is the range of a ranged-for, shared or by value, in an
+// unspecified order. It has no mutable form, since a key changed in place
+// would be in the wrong bucket; get_mut changes values.
+template<class K, class V>
+impl unordered_map<K, V>: make_iter {
+  using iter_type = unordered_map_iterator<K, V>;
+  using iter_mut_type = unordered_map_iterator<K, V>;
+  using into_iter_type = unordered_map_into_iterator<K, V>;
+
+  iter_type iter(const self^) noexcept safe override { return self.iter(); }
+  iter_mut_type iter(self^) safe override {
+    static_assert(!__is_same(K, K),
+                  "an unordered_map can't be iterated for writing, since its "
+                  "keys must not change; iterate it shared, or use get_mut");
+  }
+  into_iter_type iter(self) noexcept safe override {
+    return (rel self).into_iter();
+  }
+};
+
+namespace detail {
+// The value unordered_set stores with each key.
+struct set_present { };
+} // namespace detail
+
+// What unordered_set::into_iter returns: the keys, taken out in an
+// unspecified order.
+template<class K+>
+class unordered_set_into_iterator
+{
+  unordered_map_into_iterator<K, detail::set_present> entries_;
+
+public:
+  explicit unordered_set_into_iterator(
+      unordered_map_into_iterator<K, detail::set_present> entries) noexcept safe
+    : entries_(rel entries)
+  {
+  }
+
+  optional<K> next(self^) safe {
+    optional<map_entry<K, detail::set_present>> e = mut self->entries_.next();
+    if (e.is_none()) return .none;
+    map_entry<K, detail::set_present> entry = (rel e).or_panic();
+    // The key is read out whole and the entry forgotten: what is left of it
+    // is the empty set_present, which has nothing to drop.
+    unsafe { K key = __rel_read(addr entry.key); }
+    forget(rel entry);
+    return .some(rel key);
+  }
+};
+
+template<class K>
+impl unordered_set_into_iterator<K>: iterator
+{
+  using item_type = K;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
 };
 
 // What unordered_set::iter returns: the keys in turn, from next() or in a
@@ -4899,8 +5054,7 @@ impl unordered_keys_iterator<K, V>: make_iter {
 template<class K+>
 class unordered_set
 {
-  // The value stored with each key.
-  struct present { };
+  using present = detail::set_present;
 
 public:
   using key_type = K;
@@ -4953,8 +5107,33 @@ public:
     mut self->keys_.reserve(n);
   }
 
+  // An iterator that takes the keys out, in an unspecified order; the set
+  // is consumed.
+  unordered_set_into_iterator<K> into_iter(self) noexcept safe {
+    return unordered_set_into_iterator<K>((rel self.keys_).into_iter());
+  }
+
 private:
   unordered_map<K, present> keys_;
+};
+
+// An unordered_set is the range of a ranged-for, shared or by value, in an
+// unspecified order; it has no mutable form, as unordered_map has none.
+template<class K>
+impl unordered_set<K>: make_iter {
+  using iter_type = unordered_keys_iterator<K, detail::set_present>;
+  using iter_mut_type = unordered_keys_iterator<K, detail::set_present>;
+  using into_iter_type = unordered_set_into_iterator<K>;
+
+  iter_type iter(const self^) noexcept safe override { return self.iter(); }
+  iter_mut_type iter(self^) safe override {
+    static_assert(!__is_same(K, K),
+                  "an unordered_set can't be iterated for writing, since its "
+                  "keys must not change; iterate it shared");
+  }
+  into_iter_type iter(self) noexcept safe override {
+    return (rel self).into_iter();
+  }
 };
 
 template<class K, class V>
@@ -5042,8 +5221,32 @@ public:
     return self->keys_ == rhs->keys_;
   }
 
+  // An iterator that takes the keys out in order; the set is consumed.
+  into_iterator<K> into_iter(self) noexcept safe {
+    return (rel self.keys_).into_iter();
+  }
+
 private:
   vector<K> keys_;
+};
+
+// A set is the range of a ranged-for, shared or by value, as a map is; it
+// has no mutable form, since a key changed in place could break the order.
+template<class K>
+impl set<K>: make_iter {
+  using iter_type = slice_iterator<const K>;
+  using iter_mut_type = slice_iterator<const K>;
+  using into_iter_type = into_iterator<K>;
+
+  iter_type iter(const self^) noexcept safe override { return self.iter(); }
+  iter_mut_type iter(self^) safe override {
+    static_assert(!__is_same(K, K),
+                  "a set can't be iterated for writing, since its keys must "
+                  "not change; iterate it shared");
+  }
+  into_iter_type iter(self) noexcept safe override {
+    return (rel self).into_iter();
+  }
 };
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -5051,6 +5254,12 @@ private:
 
 template<class T>
 class deque_iterator/(a);
+
+template<class T>
+class deque_iterator_mut/(a);
+
+template<class T+>
+class deque_into_iterator;
 
 // A double-ended queue, Rust's VecDeque: elements are added and removed at
 // both ends in amortized constant time and indexed from the front. They are
@@ -5159,12 +5368,24 @@ public:
     }
   }
 
-  // The element i places from the front; panics if i is out of bounds.
-  // The elements from front to back.
+  // The elements from front to back, for reading or for writing.
   deque_iterator<T> iter(const self^) noexcept safe {
     return deque_iterator<T>(self);
   }
 
+  deque_iterator_mut<T> iter(self^) noexcept safe {
+    unsafe {
+      return deque_iterator_mut<T>(self->p_, self->capacity_, self->head_, self->size_);
+    }
+  }
+
+  // An iterator that takes the elements out from front to back; the deque
+  // is consumed.
+  deque_into_iterator<T> into_iter(self) noexcept safe {
+    return deque_into_iterator<T>(rel self);
+  }
+
+  // The element i places from the front; panics if i is out of bounds.
   const value_type^ operator[](const self^, size_type i) noexcept safe {
     if (i >= self.size()) panic_bounds("deque subscript is out-of-bounds");
     unsafe { return ^self->p_[self.slot(i)]; }
@@ -5258,6 +5479,89 @@ impl deque_iterator<T>: make_iter {
   iter_type      iter(const self^) safe override { return *self; }
   iter_mut_type  iter(self^) safe override { return *self; }
   into_iter_type iter(self) safe override { return self; }
+};
+
+// What deque::iter(self^) returns: the elements from front to back, as
+// mutable borrows. The phantom borrow makes it unique, as a mutable
+// slice_iterator is, so no element is yielded twice.
+template<class T>
+class deque_iterator_mut/(a)
+{
+  T* unsafe p_;
+  std::size_t capacity_;
+  std::size_t head_;
+  std::size_t size_;
+  std::size_t index_;
+  T^/a __phantom_data;
+
+public:
+  // The elements of a deque's ring buffer p, with the deque's capacity,
+  // head and size; the deque must stay borrowed mutably for a. Not safe.
+  deque_iterator_mut(T* p, std::size_t capacity, std::size_t head,
+                     std::size_t size) noexcept
+    : p_(p), capacity_(capacity), head_(head), size_(size), index_(0)
+  {
+  }
+
+  optional<T^/a> next(self^) noexcept safe {
+    if (self->index_ >= self->size_) return .none;
+    std::size_t at = self->head_ + self->index_;
+    if (at >= self->capacity_) at -= self->capacity_;
+    ++self->index_;
+    unsafe { return .some(^self->p_[at]); }
+  }
+};
+
+template<class T>
+impl deque_iterator_mut<T>: iterator
+{
+  using item_type = T^;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+// What deque::into_iter returns: the elements, taken from the front of the
+// deque it owns. The elements not yet taken are dropped with it.
+template<class T+>
+class deque_into_iterator
+{
+  deque<T> items_;
+
+public:
+  explicit deque_into_iterator(deque<T> items) noexcept safe
+    : items_(rel items)
+  {
+  }
+
+  optional<T> next(self^) noexcept safe {
+    return mut self->items_.pop_front();
+  }
+};
+
+template<class T>
+impl deque_into_iterator<T>: iterator
+{
+  using item_type = T;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+// A deque is the range of a ranged-for in each form, as a vector is.
+template<class T>
+impl deque<T>: make_iter {
+  using iter_type = deque_iterator<T>;
+  using iter_mut_type = deque_iterator_mut<T>;
+  using into_iter_type = deque_into_iterator<T>;
+
+  iter_type iter(const self^) noexcept safe override { return self.iter(); }
+  iter_mut_type iter(self^) noexcept safe override { return self.iter(); }
+  into_iter_type iter(self) noexcept safe override {
+    return (rel self).into_iter();
+  }
 };
 
 // A first-in, first-out queue over a deque. pop returns the element it
