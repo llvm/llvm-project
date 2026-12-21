@@ -1094,8 +1094,8 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   const DataLayout &DL = LI->getDataLayout();
 
   Type *EltTy = LI->getType();
-  TypeSize EltSize = DL.getTypeStoreSize(EltTy);
-  if (EltSize.isScalable())
+  TypeSize LoadSize = DL.getTypeStoreSize(EltTy);
+  if (LoadSize.isScalable())
     return std::nullopt;
 
   LinearExpression Expr = decomposeLinearExpression(DL, Ptr);
@@ -1159,7 +1159,7 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   // no element can be loaded. Check for this first, as the subtraction can
   // overflow in that case.
   int64_t MaxOffset =
-      int64_t(GlobalSize.getFixedValue()) - int64_t(EltSize.getFixedValue());
+      int64_t(GlobalSize.getFixedValue()) - int64_t(LoadSize.getFixedValue());
   int64_t ElementCount =
       Offset > MaxOffset ? 0 : (MaxOffset - Offset) / StrideZeroExt + 1;
 
