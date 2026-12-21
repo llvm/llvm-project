@@ -36,6 +36,20 @@ char *strdup(const char *s) { return (char *)s; }
 // the first explicit user declaration (not the implicit builtin).
 char *strdup(const char *s) __attribute__((fastcall)); // expected-error {{function declared 'fastcall' here was previously declared 'stdcall'}}
 
+// When Old is not the most recent declaration (e.g. a block-scope extern
+// redeclaration without calling-convention sugar follows a file-scope
+// declaration), diagnosing a later conflict must walk backward to the first
+// explicit declaration rather than wrapping around via redecls().
+char *stpcpy(char *dst, const char *src) __attribute__((stdcall)); // expected-warning {{incompatible redeclaration of library function 'stpcpy'}} \
+                                                                   // expected-note {{'stpcpy' is a builtin with type 'char *(char *, const char *)'}} \
+                                                                   // expected-note {{previous declaration is here}}
+void local_extern_no_attr(void) {
+  extern char *stpcpy(char *dst, const char *src);
+}
+void local_extern_conflict(void) {
+  extern char *stpcpy(char *dst, const char *src) __attribute__((fastcall)); // expected-error {{function declared 'fastcall' here was previously declared 'stdcall'}}
+}
+
 // stdcall alone warns, preserves stdcall, and drops builtin-ness.
 size_t strlcpy(char *dst, const char *src, size_t n) __attribute__((stdcall)); // expected-warning {{incompatible redeclaration of library function 'strlcpy'}} \
                                                                                // expected-note {{'strlcpy' is a builtin with type '__size_t (char *, const char *, __size_t)' (aka 'unsigned int (char *, const char *, unsigned int)')}}
@@ -56,9 +70,13 @@ void call_non_builtins(void) {
   memccpy(dst, src, 0, 8);
 }
 
-// After an explicit compatible declaration, adding regparm still hard-errors.
+// After an explicit compatible declaration, adding regparm still hard-errors,
+// while adding a non-default calling convention keeps the existing builtin
+// warning path.
 char *strndup(const char *s, size_t n); // expected-note {{previous declaration is here}}
 char *strndup(const char *s, size_t n) __attribute__((regparm(3))); // expected-error {{function declared with regparm(3) attribute was previously declared without the regparm attribute}}
+char *strchr(const char *s, int c);
+char *strchr(const char *s, int c) __attribute__((stdcall)); // expected-warning {{stdcall calling convention is not supported on builtin function}}
 
 // Non-library compiler builtins keep existing behavior.
 void __vectorcall __builtin_unreachable(void); // expected-warning {{vectorcall calling convention is not supported on builtin function}}

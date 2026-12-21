@@ -3951,10 +3951,6 @@ bool Sema::MergeFunctionDecl(FunctionDecl *New, NamedDecl *&OldD, Scope *S,
   };
 
   if (OldTypeInfo.getCC() != NewTypeInfo.getCC()) {
-    FunctionDecl *First = Old->getFirstDecl();
-    const FunctionType *FT =
-        First->getType().getCanonicalType()->castAs<FunctionType>();
-    FunctionType::ExtInfo FI = FT->getExtInfo();
     bool NewCCExplicit = getCallingConvAttributedType(New->getType());
     if (!NewCCExplicit) {
       // Inherit the CC from the previous declaration if it was specified
@@ -3980,14 +3976,16 @@ bool Sema::MergeFunctionDecl(FunctionDecl *New, NamedDecl *&OldD, Scope *S,
       RequiresAdjustment = true;
     } else {
       // Calling conventions aren't compatible, so complain.
+      FunctionDecl *First = Old->getFirstDecl();
       if (First->isImplicit() && First->getBuiltinID()) {
-        for (FunctionDecl *D : Old->redecls()) {
+        for (FunctionDecl *D = Old; D; D = D->getPreviousDecl()) {
           if (!D->isImplicit())
             First = D;
         }
-        FT = First->getType().getCanonicalType()->castAs<FunctionType>();
-        FI = FT->getExtInfo();
       }
+      const FunctionType *FT =
+          First->getType().getCanonicalType()->castAs<FunctionType>();
+      FunctionType::ExtInfo FI = FT->getExtInfo();
       bool FirstCCExplicit = getCallingConvAttributedType(First->getType());
       Diag(New->getLocation(), diag::err_cconv_change)
         << FunctionType::getNameForCallConv(NewTypeInfo.getCC())
@@ -4558,19 +4556,12 @@ bool Sema::MergeFunctionDecl(FunctionDecl *New, NamedDecl *&OldD, Scope *S,
 
   // If the previous declaration was an implicitly-generated builtin
   // declaration, then at the very least we should use a specialized note.
-  unsigned BuiltinID;
-  if (Old->isImplicit() && (BuiltinID = Old->getBuiltinID())) {
-    // If it's actually a library-defined builtin function like 'malloc'
-    // or 'printf', just warn about the incompatible redeclaration.
-    if (Context.BuiltinInfo.isPredefinedLibFunction(BuiltinID)) {
-      Diag(New->getLocation(), diag::warn_redecl_library_builtin) << New;
-      Diag(OldLocation, diag::note_previous_builtin_declaration)
-        << Old << Old->getType();
-      return false;
-    }
-
+  // For a library-defined builtin function like 'malloc' or 'printf', just
+  // warn about the incompatible redeclaration.
+  if (IsImplicitLibBuiltin)
+    return WarnIncompatibleLibBuiltin();
+  if (Old->isImplicit() && OldBuiltinID)
     PrevDiag = diag::note_previous_builtin_declaration;
-  }
 
   Diag(New->getLocation(), diag::err_conflicting_types) << New->getDeclName();
   Diag(OldLocation, PrevDiag) << Old << Old->getType();
