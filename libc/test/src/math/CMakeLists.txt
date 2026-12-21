@@ -3534,7 +3534,7 @@ add_fp_unittest(
     libc-math-tests
   SRCS
     f16divf_test.cpp
-    HDRSs
+    HDRS
     DivTest.h
   DEPENDS
     libc.src.math.f16divf
