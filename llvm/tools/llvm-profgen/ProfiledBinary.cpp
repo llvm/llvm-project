@@ -11,6 +11,7 @@
 #include "MissingFrameInferrer.h"
 #include "Options.h"
 #include "ProfileGenerator.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/BinaryFormat/Magic.h"
 #include "llvm/DebugInfo/PDB/IPDBSession.h"
@@ -37,6 +38,14 @@ cl::opt<bool> ShowDisassemblyOnly("show-disassembly-only",
 cl::opt<bool> ShowSourceLocations("show-source-locations",
                                   cl::desc("Print source locations."),
                                   cl::cat(ProfGenCategory));
+
+cl::opt<bool> InferLeafRange(
+    "infer-leaf-range", cl::init(false),
+    cl::desc("Infer the execution range that starts at the most recent "
+             "sampled branch target and ends at the next branch, call, or "
+             "return, or at a function boundary or code gap. Also report "
+             "sampled ranges shorter than their inferred range."),
+    cl::cat(ProfGenCategory));
 
 cl::opt<bool> LoadFunctionFromSymbol(
     "load-function-from-symbol", cl::init(true),
@@ -862,6 +871,13 @@ void ProfiledBinary::disassemble(const ObjectFile *Obj) {
     }
   }
 
+  // Binary search and sequential traversal through CodeAddressVec require
+  // increasing addresses. Instructions are collected in section-header order,
+  // which an object file need not keep sorted, so establish the invariant once
+  // after decoding every text section.
+  if (!llvm::is_sorted(CodeAddressVec))
+    llvm::sort(CodeAddressVec);
+
   if (!AddrsWithInvalidInstruction.empty()) {
     if (ShowDetailedWarning) {
       for (auto &Addr : AddrsWithInvalidInstruction) {
@@ -1303,6 +1319,42 @@ void ProfiledBinary::inferMissingFrames(
     const SmallVectorImpl<uint64_t> &Context,
     SmallVectorImpl<uint64_t> &NewContext) {
   MissingContextInferrer->inferMissingFrames(Context, NewContext);
+}
+
+uint64_t ProfiledBinary::findRangeEnd(uint64_t Address) {
+  assert(InferLeafRange && "leaf range inference was not enabled");
+  // Function ranges come from debug info and, for binaries with pseudo probes,
+  // from symbols. If no range covers Address, infer only that instruction.
+  const FuncRange *Range = findFuncRange(Address);
+  if (!Range)
+    return Address;
+
+  // Scan forward instead of keeping an ordered index of range ends. The scan
+  // stops at the end of the basic block, and every instruction it visits is
+  // visited again when the inferred range is counted, so it adds only a
+  // constant factor.
+  size_t E = CodeAddressVec.size();
+  for (size_t I = getIndexForAddr(Address); I < E; ++I) {
+    uint64_t Current = CodeAddressVec[I];
+    if (addressIsTransfer(Current) || I + 1 == E)
+      return Current;
+    uint64_t Next = CodeAddressVec[I + 1];
+    // Stop before a code gap, such as data or undecodable bytes.
+    if (Next - Current != getInstSize(Current))
+      return Current;
+    if (Next >= Range->EndAddress) {
+      // A function can span several adjacent ranges. Stop at a range of
+      // another function or at a new entry, even when both share a name.
+      const FuncRange *NextRange = findFuncRange(Next);
+      if (!NextRange || NextRange->Func != Range->Func ||
+          NextRange->IsFuncEntry)
+        return Current;
+      Range = NextRange;
+    }
+  }
+  // Address is covered by a function range but lies past the last decoded
+  // instruction.
+  return Address;
 }
 
 InstructionPointer::InstructionPointer(const ProfiledBinary *Binary,

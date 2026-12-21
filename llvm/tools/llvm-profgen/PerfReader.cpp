@@ -307,10 +307,15 @@ bool VirtualUnwinder::unwind(const PerfSample *Sample, uint64_t Repeat) {
   while (State.hasNextLBR()) {
     State.checkStateConsistency();
 
-    // Do not attempt linear unwind for the leaf range as it's incomplete.
     if (!State.IsLastLBR()) {
       // Unwind implicit calls/returns from inlining, along the linear path,
       // break into smaller sub section each with its own calling context.
+      unwindLinear(State, Repeat);
+    } else if (InferLeafRange && State.getCurrentLBRTarget() != ExternalAddr) {
+      // The range after the newest branch has no recorded end. Infer it from
+      // the binary and unwind it in the sampled stack's context. The branch
+      // handlers below reset the IP, so it need not be restored.
+      State.InstPtr.update(Binary->findRangeEnd(State.getCurrentLBRTarget()));
       unwindLinear(State, Repeat);
     }
 
@@ -1099,6 +1104,9 @@ void PerfScriptReader::computeCounterFromLBR(const PerfSample *Sample,
                                              uint64_t Repeat) {
   SampleCounter &Counter = SampleCounters.begin()->second;
   uint64_t EndAddress = 0;
+  if (InferLeafRange && !Sample->LBRStack.empty() &&
+      Sample->LBRStack.front().Target != ExternalAddr)
+    EndAddress = Binary->findRangeEnd(Sample->LBRStack.front().Target);
   for (const LBREntry &LBR : Sample->LBRStack) {
     uint64_t SourceAddress = LBR.Source;
     uint64_t TargetAddress = LBR.Target;
@@ -1110,8 +1118,8 @@ void PerfScriptReader::computeCounterFromLBR(const PerfSample *Sample,
       Counter.recordBranchCount(SourceAddress, TargetAddress, Repeat);
     }
 
-    // If this not the first LBR, update the range count between TO of current
-    // LBR and FROM of next LBR.
+    // Update the range count between TO of the current branch and FROM of the
+    // previous (newer) branch. The newest branch can use an inferred end.
     uint64_t StartAddress = TargetAddress;
     if (Binary->addressIsCode(StartAddress) &&
         Binary->addressIsCode(EndAddress) &&
