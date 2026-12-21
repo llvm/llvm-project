@@ -129,7 +129,9 @@ template <size_t I, class T, size_t N> const T&& get(const array<T, N>&&) noexce
 #  include <__tuple/sfinae_helpers.h>
 #  include <__type_traits/conditional.h>
 #  include <__type_traits/conjunction.h>
+#  include <__type_traits/copy_cvref.h>
 #  include <__type_traits/enable_if.h>
+#  include <__type_traits/invoke.h>
 #  include <__type_traits/is_array.h>
 #  include <__type_traits/is_const.h>
 #  include <__type_traits/is_constructible.h>
@@ -139,6 +141,7 @@ template <size_t I, class T, size_t N> const T&& get(const array<T, N>&&) noexce
 #  include <__type_traits/is_swappable.h>
 #  include <__type_traits/remove_cv.h>
 #  include <__utility/empty.h>
+#  include <__utility/forward.h>
 #  include <__utility/integer_sequence.h>
 #  include <__utility/move.h>
 #  include <__utility/unreachable.h>
@@ -288,6 +291,27 @@ struct array {
 
   [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX17 value_type* data() _NOEXCEPT { return __elems_; }
   [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX17 const value_type* data() const _NOEXCEPT { return __elems_; }
+
+#  ifndef _LIBCPP_CXX03_LANG
+  template <size_t>
+  using __unpack _LIBCPP_NODEBUG = _Tp;
+
+  template <class _Self, class _Func, size_t... _Indices>
+  static constexpr __direct_invoke_result_t<_Func, __copy_cvref_t<_Self, __unpack<_Indices>>...>
+  __apply_impl(_Self&& __self, _Func&& __func, index_sequence<_Indices...>) noexcept(
+      __is_nothrow_invocable_v<_Func, __copy_cvref_t<_Self, __unpack<_Indices>>...>) {
+    return std::__invoke(
+        std::forward<_Func>(__func), std::forward<__copy_cvref_t<_Self, _Tp>>(__self.__elems_[_Indices])...);
+  }
+
+  template <class _Self, class _Func>
+  static constexpr auto __apply(_Self&& __self, _Func&& __func) noexcept(
+      noexcept(__apply_impl(std::forward<_Self>(__self), std::forward<_Func>(__func), make_index_sequence<_Size>())))
+      -> decltype(__apply_impl(
+          std::forward<_Self>(__self), std::forward<_Func>(__func), make_index_sequence<_Size>())) {
+    return __apply_impl(std::forward<_Self>(__self), std::forward<_Func>(__func), make_index_sequence<_Size>());
+  }
+#  endif
 };
 
 template <class _Tp>

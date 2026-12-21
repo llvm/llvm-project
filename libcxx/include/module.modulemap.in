@@ -1948,6 +1948,7 @@ module std {
     module adjacent_view                  { header "__ranges/adjacent_view.h" }
     module all                            {
       header "__ranges/all.h"
+      export std.array
       export std.ranges.ref_view
     }
     module as_rvalue_view                 { header "__ranges/as_rvalue_view.h" }
@@ -2232,6 +2233,7 @@ module std {
   }
 
   module tuple {
+    module apply                    { header "__tuple/apply.h" }
     module find_index               { header "__tuple/find_index.h" }
     module ignore                   { header "__tuple/ignore.h" }
     module sfinae_helpers           { header "__tuple/sfinae_helpers.h" }
