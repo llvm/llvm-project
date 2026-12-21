@@ -742,7 +742,6 @@ VPScalarIVStepsRecipe *vputils::createScalarIVSteps(
     Type *ResultTy, VPValue *StartV, VPValue *Step, DebugLoc DL,
     VPBuilder &Builder, const VPIRFlags::WrapFlagsTy &Flags) {
   VPRegionBlock *LoopRegion = Plan.getVectorLoopRegion();
-  VPBasicBlock *HeaderVPBB = LoopRegion->getEntryBasicBlock();
   VPValue *CanonicalIV = LoopRegion->getCanonicalIV();
   VPValue *BaseIV =
       Builder.createDerivedIV(Kind, FPBinOp, StartV, CanonicalIV, Step, Flags);
@@ -760,10 +759,8 @@ VPScalarIVStepsRecipe *vputils::createScalarIVSteps(
     assert(StepTy->getPrimitiveSizeInBits() >=
                ResultTy->getPrimitiveSizeInBits() &&
            "Step's type must be at least as large as ResultTy");
-    auto *VecPreheader =
-        cast<VPBasicBlock>(HeaderVPBB->getSingleHierarchicalPredecessor());
     VPBuilder::InsertPointGuard Guard(Builder);
-    Builder.setInsertPoint(VecPreheader);
+    Builder.setInsertPoint(Plan.getVectorPreheader());
     Step = Builder.createScalarZExtOrTrunc(Step, ResultTy, DL);
   }
   return Builder.createScalarIVSteps(InductionOpcode, FPBinOp, BaseIV, Step,

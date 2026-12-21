@@ -1073,6 +1073,19 @@ static cir::LoadOp getWholeRecordLoad(mlir::Value recordVal) {
   return load;
 }
 
+/// The alignment a copy may claim for the storage \p load read, which is the
+/// one \p load states, or the underlying slot's when it states none.  A load
+/// with neither names storage this pass cannot reason about, so the copy is
+/// left to assume nothing.
+static mlir::IntegerAttr loadSourceAlignment(cir::LoadOp load,
+                                             mlir::OpBuilder &builder) {
+  if (mlir::IntegerAttr stated = load.getAlignmentAttr())
+    return stated;
+  if (cir::AllocaOp slot = cir::getUnderlyingAlloca(load.getAddr()))
+    return builder.getI64IntegerAttr(slot.getAlignment());
+  return builder.getI64IntegerAttr(1);
+}
+
 /// Returns the address \p load read from, as a pointer of type \p paramTy, if
 /// it can be passed in place of the loaded value for an indirect argument that
 /// needs \p minAlign alignment, and null otherwise, including when \p load is
@@ -1150,19 +1163,6 @@ static bool storageUnwrittenBetween(cir::LoadOp load, mlir::Operation *call,
       return false;
   }
   return true;
-}
-
-/// The alignment a copy may claim for the storage \p load read, which is the
-/// one \p load states, or the underlying slot's when it states none.  A load
-/// with neither names storage this pass cannot reason about, so the copy is
-/// left to assume nothing.
-static mlir::IntegerAttr loadSourceAlignment(cir::LoadOp load,
-                                             mlir::OpBuilder &builder) {
-  if (mlir::IntegerAttr stated = load.getAlignmentAttr())
-    return stated;
-  if (cir::AllocaOp slot = cir::getUnderlyingAlloca(load.getAddr()))
-    return builder.getI64IntegerAttr(slot.getAlignment());
-  return builder.getI64IntegerAttr(1);
 }
 
 /// Decompose a struct value into one scalar call argument per field of \p

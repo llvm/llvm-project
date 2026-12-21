@@ -1838,7 +1838,7 @@ bool WaitcntGeneratorPreGFX12::applyPreexistingWaitcnt(
       // the callee eventually calls createNewWaitcnt on it. We test this
       // possibility in an articial MIR test since such a situation cannot be
       // recreated by running the memory legalizer.
-      II.eraseFromParent();
+      DeferredErasures.insert(&II);
     } else if (Opcode == AMDGPU::WAIT_ASYNCMARK) {
       unsigned N = static_cast<unsigned>(II.getOperand(0).getImm());
       LLVM_DEBUG(dbgs() << "Processing WAIT_ASYNCMARK: " << II << '\n';);

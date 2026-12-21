@@ -22,6 +22,7 @@
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/DialectImplementation.h"
 #include "mlir/IR/PatternMatch.h"
+#include "mlir/IR/SymbolTable.h"
 #include "mlir/IR/Value.h"
 #include "mlir/Interfaces/ControlFlowInterfaces.h"
 #include "mlir/Interfaces/FunctionImplementation.h"
@@ -409,6 +410,37 @@ cir::CIRDialect::verifyOperationAttribute(mlir::Operation *op,
                              << "' attribute to be attached to '"
                              << mlir::ModuleOp::getOperationName() << "'";
 
+  // A catch-copy thunk runs in a terminate scope (C++ [except.terminate]), so
+  // its body has no EH cleanups, handlers, or unwind edges, in either the
+  // structured or the flattened form.
+  if (attrName == getCatchCopyThunkAttrName()) {
+    if (!mlir::isa<cir::FuncOp>(op))
+      return op->emitOpError() << "expects '" << getCatchCopyThunkAttrName()
+                               << "' attribute to be attached to '"
+                               << cir::FuncOp::getOperationName() << "'";
+    if (!mlir::isa<mlir::UnitAttr>(attr.getValue()))
+      return op->emitOpError() << "expects '" << getCatchCopyThunkAttrName()
+                               << "' to be a unit attribute";
+    auto hasEHCleanup = [](mlir::Operation *nested) {
+      if (auto cleanupScope = mlir::dyn_cast<cir::CleanupScopeOp>(nested))
+        return cleanupScope.getCleanupKindAttr().isEH();
+      if (auto loop = mlir::dyn_cast<cir::LoopOpInterface>(nested))
+        return loop.maybeGetCleanup() && loop.maybeGetCleanupKind().isEH();
+      return false;
+    };
+    mlir::WalkResult result = op->walk([&](mlir::Operation *nested) {
+      if (mlir::isa<cir::TryOp, cir::EhInitiateOp, cir::TryCallOp,
+                    cir::TryThrowOp>(nested) ||
+          hasEHCleanup(nested)) {
+        nested->emitOpError() << "not allowed in a function with the '"
+                              << getCatchCopyThunkAttrName() << "' attribute";
+        return mlir::WalkResult::interrupt();
+      }
+      return mlir::WalkResult::advance();
+    });
+    return mlir::failure(result.wasInterrupted());
+  }
+
   if (attrName == getModuleFramePointerAttrName()) {
     if (!mlir::isa<mlir::ModuleOp>(op))
       return op->emitOpError() << "expects '" << getModuleFramePointerAttrName()
@@ -449,10 +481,10 @@ cir::CIRDialect::verifyOperationAttribute(mlir::Operation *op,
   }
 
   if (attrName == getTripleAttrName()) {
-    if (!mlir::isa<mlir::ModuleOp>(op))
+    if (!op->hasTrait<mlir::OpTrait::SymbolTable>())
       return op->emitOpError()
              << "expects '" << getTripleAttrName() << "' attribute to be "
-             << "attached to '" << mlir::ModuleOp::getOperationName() << "'";
+             << "attached to a module";
 
     auto tripleStr = mlir::dyn_cast<mlir::StringAttr>(attr.getValue());
     if (!tripleStr)
@@ -3222,6 +3254,16 @@ cir::GetGlobalOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
            << getName();
   }
 
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
+// VTableTypeTestOp
+//===----------------------------------------------------------------------===//
+
+LogicalResult cir::VTableTypeTestOp::verify() {
+  if (getPublicVisibility() && getInternal())
+    return emitOpError("type id of an internal type cannot be public");
   return success();
 }
 

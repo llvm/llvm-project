@@ -56,6 +56,14 @@ mlir::Block *replaceThrowWithTryThrow(cir::ThrowOp throwOp,
                                       mlir::Location loc,
                                       mlir::RewriterBase &rewriter);
 
+/// Move the static alloca \p alloca into \p destBlock, after the allocas
+/// already at the start of that block, and clear its `const` attribute.
+/// \p insertPoint holds the first non-alloca op of \p destBlock. If it is
+/// null, it is computed and stored so that later calls for the same block
+/// place their allocas after this one, preserving their relative order.
+void hoistAlloca(cir::AllocaOp alloca, mlir::Block &destBlock,
+                 mlir::Operation *&insertPoint);
+
 /// Collect ops in blocks that are unreachable from their region's entry,
 /// appending them to \p ops. Used by CIR passes that drive
 /// `applyPartialConversion` and need to feed it operations the conversion
