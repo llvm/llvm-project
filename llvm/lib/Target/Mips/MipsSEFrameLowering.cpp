@@ -105,6 +105,7 @@ private:
                           MachineBasicBlock::iterator I, bool FP64) const;
   bool expandExtractElementF64(MachineBasicBlock &MBB,
                                MachineBasicBlock::iterator I, bool FP64) const;
+  void expandLoadStoreAFGR64(MachineBasicBlock &MBB, Iter I);
 
   MachineFunction &MF;
   MachineRegisterInfo &MRI;
@@ -172,6 +173,12 @@ bool ExpandPseudo::expandInstr(MachineBasicBlock &MBB, Iter I) {
     if (expandExtractElementF64(MBB, I, true))
       MBB.erase(I);
     return false;
+  case Mips::LOAD_AFGR64:
+  case Mips::STORE_AFGR64:
+    // lwc1 and swc1 need no emergency spill slot.
+    expandLoadStoreAFGR64(MBB, I);
+    MBB.erase(I);
+    return false;
   case TargetOpcode::COPY:
     if (!expandCopy(MBB, I))
       return false;
@@ -182,6 +189,42 @@ bool ExpandPseudo::expandInstr(MachineBasicBlock &MBB, Iter I) {
 
   MBB.erase(I);
   return true;
+}
+
+/// Expand LOAD_AFGR64 or STORE_AFGR64 to an lwc1 or swc1 for each word. The
+/// word at the lower address is the low half of the register on little endian
+/// targets and the high half on big endian targets.
+void ExpandPseudo::expandLoadStoreAFGR64(MachineBasicBlock &MBB, Iter I) {
+  bool IsStore = I->getOpcode() == Mips::STORE_AFGR64;
+  unsigned Opc;
+  if (Subtarget.inMicroMipsMode())
+    Opc = IsStore ? Mips::SWC1_MM : Mips::LWC1_MM;
+  else
+    Opc = IsStore ? Mips::SWC1 : Mips::LWC1;
+
+  unsigned SubIdx[2] = {Mips::sub_lo, Mips::sub_hi};
+  if (!Subtarget.isLittle())
+    std::swap(SubIdx[0], SubIdx[1]);
+
+  const MachineOperand &Reg = I->getOperand(0);
+  MachineMemOperand *MMO =
+      I->memoperands_empty() ? nullptr : *I->memoperands_begin();
+  for (unsigned N = 0; N < 2; ++N) {
+    MachineInstrBuilder MIB =
+        BuildMI(MBB, I, I->getDebugLoc(), TII.get(Opc))
+            .addReg(RegInfo.getSubReg(Reg.getReg(), SubIdx[N]),
+                    IsStore ? getKillRegState(Reg.isKill()) |
+                                  getUndefRegState(Reg.isUndef())
+                            : RegState::Define);
+    // The two words can have the same base register, so only the second use
+    // may kill it.
+    MachineOperand Base = I->getOperand(1 + 2 * N);
+    if (N == 0 && Base.isReg())
+      Base.setIsKill(false);
+    MIB.add(Base).add(I->getOperand(2 + 2 * N));
+    if (MMO)
+      MIB.addMemOperand(MF.getMachineMemOperand(MMO, 4 * N, LLT::scalar(32)));
+  }
 }
 
 void ExpandPseudo::expandLoadCCond(MachineBasicBlock &MBB, Iter I) {

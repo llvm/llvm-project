@@ -12,26 +12,21 @@ define double @load_f64(ptr %p) {
 ; O0-LE-LABEL: load_f64:
 ; O0-LE:       # %bb.0: # %entry
 ; O0-LE-NEXT:    lwc1 $f0, 0($4)
-; O0-LE-NEXT:    lwc1 $f2, 4($4)
-; O0-LE-NEXT:    nop
-; O0-LE-NEXT:    # kill: def $f0 killed $f0 def $d0
-; O0-LE-NEXT:    mov.s $f1, $f2
+; O0-LE-NEXT:    lwc1 $f1, 4($4)
 ; O0-LE-NEXT:    jr $ra
 ; O0-LE-NEXT:    nop
 ;
 ; O0-BE-LABEL: load_f64:
 ; O0-BE:       # %bb.0: # %entry
-; O0-BE-NEXT:    lwc1 $f2, 0($4)
+; O0-BE-NEXT:    lwc1 $f1, 0($4)
 ; O0-BE-NEXT:    lwc1 $f0, 4($4)
-; O0-BE-NEXT:    # kill: def $f0 killed $f0 def $d0
-; O0-BE-NEXT:    mov.s $f1, $f2
 ; O0-BE-NEXT:    jr $ra
 ; O0-BE-NEXT:    nop
 ;
 ; O2-LE-LABEL: load_f64:
 ; O2-LE:       # %bb.0: # %entry
-; O2-LE-NEXT:    lwc1 $f1, 4($4)
 ; O2-LE-NEXT:    lwc1 $f0, 0($4)
+; O2-LE-NEXT:    lwc1 $f1, 4($4)
 ; O2-LE-NEXT:    jr $ra
 ; O2-LE-NEXT:    nop
 ;
@@ -50,39 +45,31 @@ define double @load_two_f64(ptr %p, ptr %q) {
 ; O0-LE-LABEL: load_two_f64:
 ; O0-LE:       # %bb.0: # %entry
 ; O0-LE-NEXT:    lwc1 $f0, 0($4)
-; O0-LE-NEXT:    lwc1 $f2, 4($4)
-; O0-LE-NEXT:    nop
-; O0-LE-NEXT:    # kill: def $f0 killed $f0 def $d0
-; O0-LE-NEXT:    mov.s $f1, $f2
+; O0-LE-NEXT:    lwc1 $f1, 4($4)
 ; O0-LE-NEXT:    lwc1 $f2, 0($5)
-; O0-LE-NEXT:    lwc1 $f4, 4($5)
+; O0-LE-NEXT:    lwc1 $f3, 4($5)
 ; O0-LE-NEXT:    nop
-; O0-LE-NEXT:    # kill: def $f2 killed $f2 def $d1
-; O0-LE-NEXT:    mov.s $f3, $f4
 ; O0-LE-NEXT:    add.d $f0, $f0, $f2
 ; O0-LE-NEXT:    jr $ra
 ; O0-LE-NEXT:    nop
 ;
 ; O0-BE-LABEL: load_two_f64:
 ; O0-BE:       # %bb.0: # %entry
-; O0-BE-NEXT:    lwc1 $f2, 0($4)
+; O0-BE-NEXT:    lwc1 $f1, 0($4)
 ; O0-BE-NEXT:    lwc1 $f0, 4($4)
-; O0-BE-NEXT:    # kill: def $f0 killed $f0 def $d0
-; O0-BE-NEXT:    mov.s $f1, $f2
-; O0-BE-NEXT:    lwc1 $f4, 0($5)
+; O0-BE-NEXT:    lwc1 $f3, 0($5)
 ; O0-BE-NEXT:    lwc1 $f2, 4($5)
-; O0-BE-NEXT:    # kill: def $f2 killed $f2 def $d1
-; O0-BE-NEXT:    mov.s $f3, $f4
+; O0-BE-NEXT:    nop
 ; O0-BE-NEXT:    add.d $f0, $f0, $f2
 ; O0-BE-NEXT:    jr $ra
 ; O0-BE-NEXT:    nop
 ;
 ; O2-LE-LABEL: load_two_f64:
 ; O2-LE:       # %bb.0: # %entry
-; O2-LE-NEXT:    lwc1 $f1, 4($5)
 ; O2-LE-NEXT:    lwc1 $f0, 0($5)
-; O2-LE-NEXT:    lwc1 $f3, 4($4)
+; O2-LE-NEXT:    lwc1 $f1, 4($5)
 ; O2-LE-NEXT:    lwc1 $f2, 0($4)
+; O2-LE-NEXT:    lwc1 $f3, 4($4)
 ; O2-LE-NEXT:    jr $ra
 ; O2-LE-NEXT:    add.d $f0, $f2, $f0
 ;

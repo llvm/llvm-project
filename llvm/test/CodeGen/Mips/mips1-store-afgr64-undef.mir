@@ -1,0 +1,47 @@
+# RUN: llc -mtriple=mips -mcpu=mips1 -run-pass=prolog-epilog \
+# RUN:     -verify-machineinstrs -o - %s | FileCheck %s --check-prefix=BE
+# RUN: llc -mtriple=mipsel -mcpu=mips1 -run-pass=prolog-epilog \
+# RUN:     -verify-machineinstrs -o - %s | FileCheck %s --check-prefix=LE
+
+# The undef and kill flags of the stored register are kept on both swc1.
+
+--- |
+  define void @store_undef() {
+    ret void
+  }
+  define void @store_kill() {
+    ret void
+  }
+...
+---
+name: store_undef
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $r4
+
+    ; BE-LABEL: name: store_undef
+    ; BE: SWC1 undef $f13, $r4, 0
+    ; BE-NEXT: SWC1 undef $f12, killed $r4, 4
+    ; LE-LABEL: name: store_undef
+    ; LE: SWC1 undef $f12, $r4, 0
+    ; LE-NEXT: SWC1 undef $f13, killed $r4, 4
+    STORE_AFGR64 undef $d6, killed $r4, 0, killed $r4, 4
+    RetRA
+...
+---
+name: store_kill
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $r4, $d6
+
+    ; BE-LABEL: name: store_kill
+    ; BE: SWC1 killed $f13, $r4, 0
+    ; BE-NEXT: SWC1 killed $f12, killed $r4, 4
+    ; LE-LABEL: name: store_kill
+    ; LE: SWC1 killed $f12, $r4, 0
+    ; LE-NEXT: SWC1 killed $f13, killed $r4, 4
+    STORE_AFGR64 killed $d6, killed $r4, 0, killed $r4, 4
+    RetRA
+...

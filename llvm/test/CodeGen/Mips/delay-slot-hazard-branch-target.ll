@@ -10,12 +10,12 @@
 define double @fpu_move_at_target(i1 %choose, double %a, double %b, float %x,
 ; MIPS1-LABEL: fpu_move_at_target:
 ; MIPS1:       # %bb.0: # %entry
-; MIPS1-NEXT:    lwc1 $f3, 20($sp)
-; MIPS1-NEXT:    lwc1 $f2, 16($sp)
 ; MIPS1-NEXT:    mtc1 $6, $f0
-; MIPS1-NEXT:    andi $1, $4, 1
-; MIPS1-NEXT:    beqz $1, $BB0_3
 ; MIPS1-NEXT:    mtc1 $7, $f1
+; MIPS1-NEXT:    andi $1, $4, 1
+; MIPS1-NEXT:    lwc1 $f2, 16($sp)
+; MIPS1-NEXT:    beqz $1, $BB0_3
+; MIPS1-NEXT:    lwc1 $f3, 20($sp)
 ; MIPS1-NEXT:  # %bb.1: # %single
 ; MIPS1-NEXT:    lwc1 $f4, 28($sp)
 ; MIPS1-NEXT:    lwc1 $f6, 24($sp)
@@ -96,12 +96,12 @@ join:
 define double @load_at_target(i1 %choose, ptr %p, ptr %q, float %x,
 ; MIPS1-LABEL: load_at_target:
 ; MIPS1:       # %bb.0: # %entry
-; MIPS1-NEXT:    lwc1 $f1, 4($5)
-; MIPS1-NEXT:    lwc1 $f0, 0($5)
+; MIPS1-NEXT:    lwc1 $f2, 0($6)
 ; MIPS1-NEXT:    lwc1 $f3, 4($6)
+; MIPS1-NEXT:    lwc1 $f0, 0($5)
 ; MIPS1-NEXT:    andi $1, $4, 1
 ; MIPS1-NEXT:    beqz $1, $BB1_3
-; MIPS1-NEXT:    lwc1 $f2, 0($6)
+; MIPS1-NEXT:    lwc1 $f1, 4($5)
 ; MIPS1-NEXT:  # %bb.1: # %single
 ; MIPS1-NEXT:    mtc1 $7, $f4
 ; MIPS1-NEXT:    lwc1 $f6, 16($sp)
