@@ -86,6 +86,18 @@ multiclass FlagOrEnumField<string name, string type, code default,
     EnumValues<values, enumerators>, BareValue<bare>, HelpText<help>;
 }
 
+// A FlagOrEnumField that also takes the BoolField values, for an option that
+// was a bool before it took <values>: -<name>=<true|1> means -<name>, and
+// -<name>=<false|0> sets <off>, which disables what the option enables and
+// need not be <default>.
+multiclass BoolOrEnumField<string name, string type, code default,
+                           string values, list<code> enumerators, code bare,
+                           code off, string help> {
+  let MetaVarName = "<"#!subst(",", "|", values)#">" in
+  defm NAME : FlagOrEnumField<name, type, default, values#",true,false,1,0",
+    !listconcat(enumerators, [bare, off, bare, off]), bare, help>;
+}
+
 // A BoolOrDefault member, Default unless -<name>=Enable or -<name>=Disable is
 // given.
 multiclass DefaultOnOffField<string name, string help> {

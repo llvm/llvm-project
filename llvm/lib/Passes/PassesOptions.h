@@ -14,6 +14,12 @@
 #include "llvm/Passes/PassBuilder.h"
 #include "llvm/Transforms/IPO/Attributor.h"
 
+namespace llvm {
+/// How much pass management debugging information -debug-pass-manager asks
+/// for.
+enum class DebugLogging { None, Normal, Verbose, Quiet };
+} // namespace llvm
+
 #define OPTIONS_STRUCT_DECL
 #include "PassesOptions.inc"
 

@@ -1595,6 +1595,7 @@ An `EnumField` maps each of its comma-separated values to an enumerator, replaci
 An `EnumListField` is a `ListField` whose values map to enumerators as in an `EnumField`.
 A `RepeatedField` is an `ArrayRef` to which each occurrence appends its whole value, commas included, replacing a `cl::list` without `cl::CommaSeparated`.
 A `FlagOrEnumField` takes one more argument, the enumerator the bare option selects, replacing `cl::ValueOptional`: with `"FooMode::Fast"`, `-foo-mode` sets `FooMode::Fast`, and `-foo-mode safe` does not consume `safe`.
+A `BoolOrEnumField` is for an option that was a `cl::opt<bool>` and now also takes named values: it is a `FlagOrEnumField` that still accepts `=true|false|1|0`. Its declaration has one more parameter than a `FlagOrEnumField`, placed after the enumerator for the bare option: the enumerator stored when the option is given as `=false` or `=0`. For example, if that parameter is `"FooMode::Off"`, `-foo-mode=false` and `-foo-mode=0` store `FooMode::Off`, while `-foo-mode=true` and `-foo-mode=1` mean the same as `-foo-mode` and store the enumerator for the bare option.
 A `DefaultOnOffField` is a `BoolOrDefault` set by `=Default`, `=Enable`, or `=Disable`.
 Both accept `--` for `-`.
 Only `-help-hidden` lists the options, like `cl::Hidden`.

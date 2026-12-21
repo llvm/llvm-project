@@ -42,6 +42,7 @@ TEST(LibraryOptionsTest, Apply) {
   EXPECT_EQ(O.override, BoolOrDefault::Default);
   EXPECT_EQ(O.print, std::nullopt);
   EXPECT_EQ(O.ratio, 0.5);
+  EXPECT_EQ(O.trace, std::nullopt);
   EXPECT_EQ(O.tristate, BoolOrDefault::Default);
   EXPECT_EQ(O.Path, "p");
 
@@ -80,6 +81,20 @@ TEST(LibraryOptionsTest, Apply) {
   EXPECT_EQ(O.print, test::Mode::A);
   EXPECT_THAT(Apply({"-lib-print"}), testing::Each(true));
   EXPECT_EQ(O.print, test::Mode::B);
+  // A BoolOrEnumField also takes the BoolField values. =false sets its off
+  // enumerator, not its default.
+  EXPECT_THAT(Apply({"-lib-trace=true"}), testing::Each(true));
+  EXPECT_EQ(O.trace, test::Mode::B);
+  EXPECT_THAT(Apply({"-lib-trace=false"}), testing::Each(true));
+  EXPECT_EQ(O.trace, test::Mode::A);
+  EXPECT_THAT(Apply({"-lib-trace=1"}), testing::Each(true));
+  EXPECT_EQ(O.trace, test::Mode::B);
+  EXPECT_THAT(Apply({"-lib-trace=0"}), testing::Each(true));
+  EXPECT_EQ(O.trace, test::Mode::A);
+  EXPECT_THAT(Apply({"-lib-trace"}), testing::Each(true));
+  EXPECT_EQ(O.trace, test::Mode::B);
+  EXPECT_THAT(Apply({"-lib-trace=a"}), testing::Each(true));
+  EXPECT_EQ(O.trace, test::Mode::A);
 
   // Each occurrence of a list appends its comma-separated values.
   EXPECT_THAT(Apply({"-lib-list=1,2", "-lib-list", "3"}), testing::Each(true));
@@ -93,11 +108,11 @@ TEST(LibraryOptionsTest, Apply) {
   EXPECT_THAT(O.arg, testing::ElementsAre("a,b", "c"));
 
   // A rejected value leaves the member unchanged.
-  EXPECT_THAT(
-      Apply({"-lib-enable=2", "-lib-count=-1", "-lib-limit=x", "-lib-list=4,x",
-             "-lib-list=", "-lib-mode=c", "-lib-modes=a,c", "-lib-override=y",
-             "-lib-print=c", "-lib-ratio=y"}),
-      testing::Each(false));
+  EXPECT_THAT(Apply({"-lib-enable=2", "-lib-count=-1", "-lib-limit=x",
+                     "-lib-list=4,x", "-lib-list=", "-lib-mode=c",
+                     "-lib-modes=a,c", "-lib-override=y", "-lib-print=c",
+                     "-lib-print=true", "-lib-ratio=y", "-lib-trace=c"}),
+              testing::Each(false));
   EXPECT_TRUE(O.enable);
   EXPECT_EQ(O.count, 7u);
   EXPECT_EQ(O.limit, 0u);
@@ -108,6 +123,7 @@ TEST(LibraryOptionsTest, Apply) {
   EXPECT_EQ(O.override, BoolOrDefault::False);
   EXPECT_EQ(O.print, test::Mode::B);
   EXPECT_EQ(O.ratio, 0.25);
+  EXPECT_EQ(O.trace, test::Mode::A);
 }
 
 TEST(LibraryOptionsTest, BoolOrDefault) {
@@ -125,19 +141,19 @@ TEST(LibraryOptionsTest, Parser) {
   P.forEachOption([&](StringRef Spelling, StringRef MetaVar, StringRef Help) {
     Rows.push_back((Spelling + "|" + MetaVar + "|" + Help).str());
   });
-  EXPECT_THAT(Rows,
-              testing::ElementsAre(
-                  "lib-arg|=<value>|A repeated string",
-                  "lib-count|=<value>|An unsigned", "lib-disable||",
-                  "lib-enable||A bool", "lib-in-build||Available",
-                  "lib-limit|=<value>|An optional", "lib-list|=<value>|A list",
-                  "lib-mode-b||", "lib-modes|=<a|b>|An enum list",
-                  "lib-mode|=<a|b>|An enum", "lib-number|=<value>|",
-                  "lib-old-mode|=<value>|", "lib-override||An optional bool",
-                  "lib-path|=<value>|A string",
-                  "lib-print|[=<a|b>]|A flag or enum",
-                  "lib-ratio|=<value>|A double",
-                  "lib-tristate|=<Default|Enable|Disable>|A tri-state"));
+  EXPECT_THAT(
+      Rows,
+      testing::ElementsAre(
+          "lib-arg|=<value>|A repeated string",
+          "lib-count|=<value>|An unsigned", "lib-disable||",
+          "lib-enable||A bool", "lib-in-build||Available",
+          "lib-limit|=<value>|An optional", "lib-list|=<value>|A list",
+          "lib-mode-b||", "lib-modes|=<a|b>|An enum list",
+          "lib-mode|=<a|b>|An enum", "lib-number|=<value>|",
+          "lib-old-mode|=<value>|", "lib-override||An optional bool",
+          "lib-path|=<value>|A string", "lib-print|[=<a|b>]|A flag or enum",
+          "lib-ratio|=<value>|A double", "lib-trace|[=<a|b>]|A bool or enum",
+          "lib-tristate|=<Default|Enable|Disable>|A tri-state"));
 
   BumpPtrAllocator Alloc;
   TestLibraryOptions O;

@@ -51,6 +51,17 @@
 
 using namespace llvm;
 
+std::optional<PrintPassOptions>
+llvm::getDebugPassManagerOptions(const cl::LibraryOptionsContext &C) {
+  DebugLogging Level = C.get<PassesOptions>().debug_pass_manager;
+  if (Level == DebugLogging::None)
+    return std::nullopt;
+  PrintPassOptions Opts;
+  Opts.Verbose = Level == DebugLogging::Verbose;
+  Opts.SkipAnalyses = Level == DebugLogging::Quiet;
+  return Opts;
+}
+
 BlockData::BlockData(const BasicBlock &B) : Label(B.getName().str()) {
   raw_string_ostream SS(Body);
   B.print(SS, nullptr, true, true);

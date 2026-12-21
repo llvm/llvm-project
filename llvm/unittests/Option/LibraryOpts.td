@@ -30,6 +30,9 @@ defm : FlagOrEnumField<"lib-print", "std::optional<test::Mode>", "std::nullopt",
   "a,b", ["test::Mode::A", "test::Mode::B"], "test::Mode::B",
   "A flag or enum">;
 defm : ValueField<"lib-ratio", "double", "0.5", "A double">;
+defm : BoolOrEnumField<"lib-trace", "std::optional<test::Mode>", "std::nullopt",
+  "a,b", ["test::Mode::A", "test::Mode::B"], "test::Mode::B", "test::Mode::A",
+  "A bool or enum">;
 defm : DefaultOnOffField<"lib-tristate", "A tri-state">;
 defm Path : ValueField<"lib-path", "StringRef", "\"p\"", "A string">;
 def : AliasOf<"lib-disable", "lib-enable=false">;

@@ -32,6 +32,7 @@
 #include "llvm/Transforms/IPO/SampleProfileProbe.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -145,6 +146,11 @@ struct PrintPassOptions {
   /// Indent based on hierarchy.
   bool Indent = false;
 };
+
+/// The PrintPassOptions -debug-pass-manager[=quiet|verbose] asks for, or
+/// std::nullopt if the option is off.
+LLVM_ABI std::optional<PrintPassOptions>
+getDebugPassManagerOptions(const cl::LibraryOptionsContext &C);
 
 // Debug logging for transformation and analysis passes.
 class PrintPassInstrumentation {
