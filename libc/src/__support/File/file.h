@@ -363,18 +363,18 @@ public:
   int close();
 
   // Flushes any buffered data (writing pending output and rewinding unread
-  // input on seekable streams, or discarding prefetched input on non-seekable
-  // streams, matching flush()) and sets the internal buffer to |buffer| with
-  // buffering mode |buffer_mode|. |size| is the size of |buffer|. If |size| is
-  // non-zero and |buffer| is nullptr, a buffer owned by this file will be
-  // allocated; otherwise |buffer| is caller-owned and its usable size is
-  // clamped to MAX_BUFFER_SIZE.
+  // input via seek) and sets the internal buffer to |buffer| with buffering
+  // mode |buffer_mode|. |size| is the size of |buffer|. If |size| is non-zero
+  // and |buffer| is nullptr, a buffer owned by this file will be allocated;
+  // otherwise |buffer| is caller-owned and its usable size is clamped to
+  // MAX_BUFFER_SIZE.
   //
   // Returns 0 on success, EINVAL if |buffer| is non-null with zero |size| or
   // |buffer_mode| is not one of _IOLBF, _IOFBF, or _IONBF, ENOMEM if an
-  // allocation is required and |size| exceeds MAX_BUFFER_SIZE or fails, or an
-  // I/O error if flushing buffered output fails (leaving the existing buffer
-  // intact).
+  // allocation is required and |size| exceeds MAX_BUFFER_SIZE or fails, or the
+  // write/seek error if flushing buffered output or rewinding unread buffered
+  // input fails (e.g., ESPIPE on a non-seekable stream with unread buffered
+  // bytes), leaving the existing buffer and buffered data intact.
   int set_buffer(void *buffer, size_t size, int buffer_mode);
 
   LIBC_INLINE void lock() { mutex.lock(); }

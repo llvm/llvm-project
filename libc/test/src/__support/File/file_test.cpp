@@ -2263,6 +2263,10 @@ struct NonSeekableReadFile : public TestCustomFile {
   // Passing nullptr for seek installs internal::default_seek (ESPIPE).
   static constexpr TestFile::Ops OPS{nullptr, &read_fn, nullptr, nullptr};
 
+  using TestFile::BufMode;
+  using TestFile::get_bufmode;
+  using TestFile::get_bufsize;
+
   NonSeekableReadFile(const char *data, size_t len)
       : TestCustomFile(&OPS, nullptr, 0, _IONBF, /*owned=*/false, FileMode("r"),
                        /*owned_file=*/false),
@@ -2319,8 +2323,9 @@ TEST(LlvmLibcFileTest, SetBufferFlushesPendingData) {
     EXPECT_STREQ(out, "cdef");
   }
 
-  // Non-seekable read streams ignore ESPIPE on rewind, clear prefetched bytes,
-  // and continue reading from the next unread platform bytes.
+  // Non-seekable read streams with unread buffered bytes fail set_buffer() with
+  // ESPIPE and preserve the existing buffer and unread data; once drained,
+  // set_buffer() succeeds without seeking.
   {
     NonSeekableReadFile nf("abcdefghij", 10);
     scope_exit close_nf([&] { EXPECT_EQ(nf.close(), 0); });
@@ -2331,14 +2336,24 @@ TEST(LlvmLibcFileTest, SetBufferFlushesPendingData) {
     EXPECT_STREQ(out, "ab");
     EXPECT_EQ(nf.pos, size_t(6));
 
-    ASSERT_EQ(nf.set_buffer(nullptr, 4, _IOFBF), 0);
+    EXPECT_EQ(nf.set_buffer(nullptr, 4, _IOLBF), ESPIPE);
+    EXPECT_FALSE(nf.error());
+    EXPECT_EQ(nf.get_bufmode(), NonSeekableReadFile::BufMode::FULL);
+    EXPECT_EQ(nf.get_bufsize(), uint32_t(6));
     EXPECT_EQ(nf.pos, size_t(6));
+
+    // Buffered "cdef" remains intact; draining it lets set_buffer() succeed.
+    ASSERT_EQ(nf.read(out, 4).value, size_t(4));
+    EXPECT_STREQ(out, "cdef");
+    ASSERT_EQ(nf.set_buffer(nullptr, 4, _IOFBF), 0);
+    EXPECT_EQ(nf.get_bufsize(), uint32_t(4));
     ASSERT_EQ(nf.read(out, 4).value, size_t(4));
     EXPECT_STREQ(out, "ghij");
   }
 
-  // set_buffer() clears ungetc pushback, and switching to _IONBF still allows
-  // subsequent ungetc() via ungetc_buf.
+  // set_buffer() fails with EINVAL and preserves ungetc() pushback at offset 0
+  // (where rewinding is impossible), clears pushback when rewinding succeeds,
+  // and switching to _IONBF still allows subsequent ungetc() via ungetc_buf.
   {
     StaticBufferFile f(nullptr, 0, _IONBF, /*owned=*/false, FileMode("r"),
                        nullptr, nullptr, nullptr, nullptr,
@@ -2348,8 +2363,14 @@ TEST(LlvmLibcFileTest, SetBufferFlushesPendingData) {
     ASSERT_EQ(f.set_buffer(nullptr, 8, _IOFBF), 0);
 
     ASSERT_EQ(f.ungetc('X'), int('X'));
-    ASSERT_EQ(f.set_buffer(nullptr, 16, _IOFBF), 0);
+    EXPECT_EQ(f.set_buffer(nullptr, 16, _IOFBF), EINVAL);
+    EXPECT_FALSE(f.error());
     EXPECT_EQ(f.get_pos(), size_t(0));
+
+    char c = 0;
+    ASSERT_EQ(f.read(&c, 1).value, size_t(1));
+    EXPECT_EQ(c, 'X');
+    ASSERT_EQ(f.set_buffer(nullptr, 16, _IOFBF), 0);
 
     char out[3] = {};
     ASSERT_EQ(f.read(out, 2).value, size_t(2));
@@ -2359,7 +2380,6 @@ TEST(LlvmLibcFileTest, SetBufferFlushesPendingData) {
     ASSERT_EQ(f.set_buffer(nullptr, 0, _IONBF), 0);
 
     ASSERT_EQ(f.ungetc('Z'), int('Z'));
-    char c = 0;
     ASSERT_EQ(f.read(&c, 1).value, size_t(1));
     EXPECT_EQ(c, 'Z');
     ASSERT_EQ(f.read(&c, 1).value, size_t(1));

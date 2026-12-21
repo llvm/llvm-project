@@ -658,7 +658,18 @@ int FileImpl<Platform>::set_buffer(void *buffer, size_t size, int buffer_mode) {
   {
     FileLock lock(this);
     // Flush any buffered data before replacing or freeing the existing buffer.
-    flush_err = flush_unlocked();
+    // Rewind unread input directly so seek failures (e.g., ESPIPE on a pipe)
+    // abort the buffer change instead of discarding buffered bytes.
+    if (prev_op == FileOp::READ && read_limit > pos) {
+      auto seek_res =
+          platform_seek(this, -static_cast<off_t>(read_limit - pos), SEEK_CUR);
+      if (!seek_res.has_value())
+        flush_err = seek_res.error();
+      else
+        pos = read_limit = 0;
+    } else {
+      flush_err = flush_unlocked();
+    }
     if (flush_err == 0) {
       if (own_buf)
         old_buf = buf;
