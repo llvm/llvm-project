@@ -315,6 +315,11 @@ bool isSpecialOpaqueType(const Type *Ty);
 // Check if the function is an SPIR-V entry point
 bool isEntryPoint(const Function &F);
 
+// Also gates FPFastMathDefault with no flags under SPV_KHR_float_controls2.
+bool hasImplicitContractionOff(const Module &M, const SPIRVSubtarget &ST);
+
+bool isImplicitFPFastMathDefaultType(const MachineInstr &MI);
+
 // Parse basic scalar type name, substring TypeName, and return LLVM type.
 Type *parseBasicTypeName(StringRef &TypeName, LLVMContext &Ctx);
 

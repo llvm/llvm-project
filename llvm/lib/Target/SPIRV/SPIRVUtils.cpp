@@ -612,6 +612,21 @@ bool isEntryPoint(const Function &F) {
   return false;
 }
 
+bool hasImplicitContractionOff(const Module &M, const SPIRVSubtarget &ST) {
+  SPIRVFPContractMode FPContract = ST.getCLOpts().fp_contract;
+  return ST.isKernel() && !M.getNamedMetadata("spirv.ExecutionMode") &&
+         FPContract != SPIRVFPContractMode::Fast &&
+         (FPContract == SPIRVFPContractMode::Off ||
+          !M.getNamedMetadata("opencl.enable.FP_CONTRACT"));
+}
+
+bool isImplicitFPFastMathDefaultType(const MachineInstr &MI) {
+  if (MI.getOpcode() != SPIRV::OpTypeFloat)
+    return false;
+  int64_t Width = MI.getOperand(1).getImm();
+  return Width == 16 || Width == 32 || Width == 64;
+}
+
 Type *parseBasicTypeName(StringRef &TypeName, LLVMContext &Ctx) {
   TypeName.consume_front("atomic_");
   if (TypeName.consume_front("void"))

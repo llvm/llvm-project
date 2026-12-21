@@ -644,15 +644,7 @@ void SPIRVAsmPrinter::outputExecutionMode(const Module &M) {
                            SPIRV::Capability::PoisonFreezeKHR)) {
       emitSimpleExecutionMode(FReg, SPIRV::ExecutionMode::ArithmeticPoisonKHR);
     }
-    // --spirv-fp-contract=off forces to emit ContractionOff for this kernel
-    // entry point, --spirv-fp-contract=fast suppresses it.
-    SPIRVFPContractMode FPContract = ST->getCLOpts().fp_contract;
-    bool EmitContractionOff =
-        ST->isKernel() && !M.getNamedMetadata("spirv.ExecutionMode") &&
-        FPContract != SPIRVFPContractMode::Fast &&
-        (FPContract == SPIRVFPContractMode::Off ||
-         !M.getNamedMetadata("opencl.enable.FP_CONTRACT"));
-    if (EmitContractionOff) {
+    if (hasImplicitContractionOff(M, *ST)) {
       if (ST->canUseExtension(SPIRV::Extension::SPV_KHR_float_controls2)) {
         // When SPV_KHR_float_controls2 is enabled, ContractionOff is
         // deprecated. We need to use FPFastMathDefault with the appropriate
@@ -674,21 +666,12 @@ void SPIRVAsmPrinter::outputExecutionMode(const Module &M) {
         const MachineInstr *ConstZeroInt32 = nullptr;
         for (const MachineInstr *MI :
              MAI->getMSInstrs(SPIRV::MB_TypeConstVars)) {
-          unsigned OpCode = MI->getOpcode();
-
-          // Collect the SPIRV type if it's a float.
-          if (OpCode == SPIRV::OpTypeFloat) {
-            // Skip if the target type is not fp16, fp32, fp64.
-            const unsigned OpTypeFloatSize = MI->getOperand(1).getImm();
-            if (OpTypeFloatSize != 16 && OpTypeFloatSize != 32 &&
-                OpTypeFloatSize != 64) {
-              continue;
-            }
+          if (isImplicitFPFastMathDefaultType(*MI)) {
             SPIRVFloatTypes.push_back(MI);
             continue;
           }
 
-          if (OpCode == SPIRV::OpConstantNull) {
+          if (MI->getOpcode() == SPIRV::OpConstantNull) {
             // Check if the constant is int32, if not skip it.
             const MachineRegisterInfo &MRI = MI->getMF()->getRegInfo();
             MachineInstr *TypeMI = MRI.getVRegDef(MI->getOperand(1).getReg());

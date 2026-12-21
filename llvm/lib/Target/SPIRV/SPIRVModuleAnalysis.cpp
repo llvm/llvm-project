@@ -3412,6 +3412,22 @@ static void collectFPFastMathDefaults(
   }
 }
 
+// SPIRVAsmPrinter emits FPFastMathDefault in place of implicit ContractionOff.
+static void addImplicitFPFastMathDefaultReqs(const Module &M,
+                                             SPIRV::ModuleAnalysisInfo &MAI,
+                                             const SPIRVSubtarget &ST) {
+  if (!ST.canUseExtension(SPIRV::Extension::SPV_KHR_float_controls2) ||
+      !hasImplicitContractionOff(M, ST))
+    return;
+  if (none_of(MAI.MS[SPIRV::MB_TypeConstVars], [](const MachineInstr *MI) {
+        return isImplicitFPFastMathDefaultType(*MI);
+      }))
+    return;
+  MAI.Reqs.getAndAddRequirements(SPIRV::OperandCategory::ExecutionModeOperand,
+                                 SPIRV::ExecutionMode::FPFastMathDefault, ST);
+  MAI.Reqs.addExtension(SPIRV::Extension::SPV_KHR_float_controls2);
+}
+
 SPIRVModuleAnalysisImpl::SPIRVModuleAnalysisImpl(const SPIRVSubtarget &ST,
                                                  SPIRV::ModuleAnalysisInfo &MAI,
                                                  MachineFunctionGetter GetMF)
@@ -3439,6 +3455,8 @@ void SPIRVModuleAnalysisImpl::run(const Module &M) {
   // If there are no entry points, we need the Linkage capability.
   if (MAI.MS[SPIRV::MB_EntryPoints].empty())
     MAI.Reqs.addCapability(SPIRV::Capability::Linkage);
+  else
+    addImplicitFPFastMathDefaultReqs(M, MAI, *ST);
 
   // Set maximum ID used.
   GR->setBound(MAI.MaxID);
