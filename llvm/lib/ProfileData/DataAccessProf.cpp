@@ -296,12 +296,9 @@ Error DataAccessProfData::deserializeSymbolsAndFilenames(
   uint64_t Len =
       support::endian::readNext<uint64_t, llvm::endianness::little>(Ptr);
 
-  // Profiles routinely carry hundreds of thousands of symbol names, so avoid
-  // per-name work: size the tables up front (both are insertion-ordered, so
-  // their iteration order does not depend on the reserved capacity) and keep
-  // the decoded string data in `Allocator` instead of copying every name
-  // through the string saver, which would hash and copy each one a second
-  // time.
+  // Size the tables up front. Note both containers (MapVector and SetVector)
+  // are insertion-ordered, so their iteration order does not depend on the
+  // reserved capacity.
   StrToIndexMap.reserve(StrToIndexMap.size() + NumSampledSymbols);
   KnownColdSymbols.reserve(KnownColdSymbols.size() + NumColdKnownSymbols);
 

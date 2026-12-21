@@ -2043,8 +2043,7 @@ TEST(SymtabTest, ReadAndDecodeStringsWithStorage) {
                             },
                             &Storage),
                         Succeeded());
-      // Clobber before destruction so aliasing into Encoded fails even without
-      // ASan (mainly for the uncompressed path).
+      // Clobber Encoded intentionally so any dangling references are invalid.
       llvm::fill(Encoded, 'x');
     }
 
