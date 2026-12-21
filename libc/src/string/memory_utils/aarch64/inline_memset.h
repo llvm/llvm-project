@@ -71,21 +71,22 @@ template <size_t ALIGN> LIBC_INLINE Ptr align_to_next(Ptr ptr) {
 template <typename Traits>
 LIBC_INLINE static void inline_memset_aarch64_impl(Ptr dst, uint8_t value,
                                                    size_t count) {
+  if (count < 8) {
+    if (count >= 4) {
+      generic::Memset<uint32_t>::head_tail(dst, value, count);
+      return;
+    }
+    if (count != 0) {
+      generic::Memset<uint8_t>::block(dst, value);
+      if (count > 1)
+        generic::Memset<uint16_t>::tail(dst, value, count);
+    }
+    return;
+  }
+
   if (count <= 96) {
     if (count <= 16) {
-      if (count >= 8) {
-        generic::Memset<uint64_t>::head_tail(dst, value, count);
-        return;
-      }
-      if (count >= 4) {
-        generic::Memset<uint32_t>::head_tail(dst, value, count);
-        return;
-      }
-      if (count != 0) {
-        generic::Memset<uint8_t>::block(dst, value);
-        if (count > 1)
-          generic::Memset<uint16_t>::tail(dst, value, count);
-      }
+      generic::Memset<uint64_t>::head_tail(dst, value, count);
       return;
     }
 
@@ -105,21 +106,24 @@ LIBC_INLINE static void inline_memset_aarch64_impl(Ptr dst, uint8_t value,
 
   Ptr dst_end = dst + count;
 #if !defined(LIBC_COMPILER_IS_MSVC) &&                                         \
-    defined(LIBC_TARGET_CPU_HAS_ARM_UNALIGNED)
+    defined(LIBC_TARGET_CPU_HAS_ARM_UNALIGNED) &&                              \
+    (defined(__ARM_NEON) || defined(LIBC_COMPILER_IS_CLANG))
   // Use DC ZVA for large zero-fills when the hardware supports 64-byte ZVA
-  // blocks. Zero [dst, align_to_next<64>(dst) + 64) with ordinary stores so the
-  // first DC ZVA target has zero overlap with preceding stores (avoiding
-  // store-to-DC-ZVA stalls on misaligned buffers), and keep [zva_end, dst_end)
-  // (length in [64, 127]) as ordinary stores so the tail never collides with
-  // the last DC ZVA line.
-  if (count >= 256 && value == 0 && has_zva64()) {
+  // blocks. For no-FP builds this is restricted to Clang, because GCC always
+  // defines __ARM_FEATURE_UNALIGNED even under -mstrict-align (where DC ZVA
+  // faults with the MMU disabled). Zero [dst, align_to_next<64>(dst) + 64)
+  // with ordinary stores so the first DC ZVA target has zero overlap with
+  // preceding stores (avoiding store-to-DC-ZVA stalls on misaligned buffers),
+  // and keep [zva_end, dst_end) (length in [64, 127]) as ordinary stores so
+  // the tail never collides with the last DC ZVA line.
+  if (count >= 448 && value == 0 && has_zva64()) {
     const auto ZERO = Traits::splat(0);
     store64<Traits>(dst, ZERO);
     Ptr aligned64 = align_to_next<64>(dst);
     store64<Traits>(aligned64, ZERO);
     Ptr p = aligned64 + 64;
-    // p is in [dst + 65, dst + 128] and count >= 256, so dst_end - p >= 128
-    // and zva_end >= p + 64.
+    // p is in [dst + 65, dst + 128] and count >= 448, so dst_end - p >= 320
+    // and zva_end >= p + 256.
     Ptr zva_end = assume_aligned<64>((dst_end - 64) -
                                      distance_to_align_down<64>(dst_end));
     dc_zva_range(p, zva_end);
@@ -128,7 +132,8 @@ LIBC_INLINE static void inline_memset_aarch64_impl(Ptr dst, uint8_t value,
     return;
   }
 #endif // !defined(LIBC_COMPILER_IS_MSVC) &&
-       // defined(LIBC_TARGET_CPU_HAS_ARM_UNALIGNED)
+       // defined(LIBC_TARGET_CPU_HAS_ARM_UNALIGNED) &&
+       // (defined(__ARM_NEON) || defined(LIBC_COMPILER_IS_CLANG))
 
   const auto VEC = Traits::splat(value);
   Traits::store16(dst, VEC);
@@ -163,9 +168,10 @@ inline_memset_aarch64_with_fp(Ptr dst, uint8_t value, size_t count) {
 LIBC_UNUSED LIBC_INLINE LIBC_FLATTEN static void
 inline_memset_aarch64_dispatch(Ptr dst, uint8_t value, size_t count) {
 #if !defined(LIBC_TARGET_CPU_HAS_ARM_UNALIGNED)
-  // When unaligned accesses are disallowed (-mstrict-align, e.g. with the MMU
-  // disabled), both overlapping unaligned stores and DC ZVA (which faults on
-  // Device memory) must be avoided.
+  // When unaligned accesses are disallowed (Clang -mstrict-align, e.g. with the
+  // MMU disabled; GCC always defines __ARM_FEATURE_UNALIGNED), both overlapping
+  // unaligned stores and DC ZVA (which faults on Device memory) must be
+  // avoided.
   return inline_memset_aligned_access_64bit(dst, value, count);
 #elif defined(__ARM_NEON)
   return inline_memset_aarch64_with_fp(dst, value, count);
