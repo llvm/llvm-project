@@ -340,12 +340,11 @@ for implementation details.
 
   The rules are symmetrical when compiling for host.
 
-An explicitly deleted function participates in overload resolution on both
-sides. For example, a deleted H overload can make a call from a D function
-ambiguous even when a D overload is an equally good match. See
+A deleted function with no explicit or inferred execution space participates
+in overload resolution on both sides. For example, it can make a call from a
+D function ambiguous even when a D overload is an equally good match. See
 [Deleted Functions](https://clang.llvm.org/docs/HIPSupport.html#deleted-functions)
-for the rules shared by CUDA and HIP, including the exception for separate
-H and D overloads with the same signature in the same scope.
+for the rules shared by CUDA and HIP.
 
 Some examples:
 

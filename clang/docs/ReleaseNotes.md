@@ -1819,9 +1819,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   inferred execution space as a host function for declaration matching.
   Such a member hides a matching host member imported by a using-declaration.
   After `void f(int) = delete;`, Clang accepts a separate device overload
-  but rejects `__host__ __device__ void f(int);`. Explicitly deleted
-  overloads participate on both host and device even when marked only
-  `__host__` or only `__device__`. See
+  but rejects `__host__ __device__ void f(int);`. A deleted overload without
+  an explicit or inferred execution space still participates in overload
+  resolution on both host and device. See
   [Deleted Functions](HIPSupport.md#deleted-functions).
 
 #### CUDA Support
