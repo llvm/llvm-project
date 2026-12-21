@@ -7,7 +7,6 @@
 //===----------------------------------------------------------------------===//
 
 #include "PISA.h"
-#include "PISAKernelByValArgsLowering.h"
 #include "PISATargetMachine.h"
 #include "llvm/CodeGen/AtomicExpand.h"
 #include "llvm/CodeGen/GCMetadata.h"
@@ -73,7 +72,8 @@ protected:
 } // namespace
 
 void PISACodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
-  // TODO(boomanaiden154): Add PISAVerifierPass
+  flushFPMsToMPM(PMW);
+  addModulePass(PISAVerifierPass(), PMW);
 
   // Legalize atomics with LLVM's AtomicExpandPass, driven by the
   // PISATargetLowering atomic hooks, before the standard IR transformation
@@ -82,17 +82,18 @@ void PISACodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
 
   Base::addIRPasses(PMW);
 
-  // TODO(boomanaiden154): Add PISAPropagateNullPointersPass
   flushFPMsToMPM(PMW);
-  addModulePass(PISA::KernelByValArgsLoweringPass(), PMW);
-  // TODO(boomanaiden154): Add PISAExpandIntrinsicsPass
-  // TODO(boomanaiden154): Add PISALegalizeCallsPass
+  addModulePass(PISAPropagateNullPointersPass(), PMW);
+  addModulePass(PISAKernelByValArgsLoweringPass(), PMW);
+  addFunctionPass(PISAExpandIntrinsicsPass(getTM()), PMW);
+  flushFPMsToMPM(PMW);
+  addModulePass(PISALegalizeCallsPass(), PMW);
 
   if ((getOptLevel() != CodeGenOptLevel::None) && EnableLoadStoreVectorizer)
     addFunctionPass(LoadStoreVectorizerPass(), PMW);
 
   // A temporary solution to prevent divergent barrier calls.
-  // TODO(boomanaiden154): Add PISALayoutPass
+  addFunctionPass(PISALayoutPass(), PMW);
 
   // Disable post-RA passes not desired by PISA.
   disablePass<PrologEpilogInserterPass, TailDuplicatePass,
@@ -100,7 +101,7 @@ void PISACodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
 }
 
 void PISACodeGenPassBuilder::addISelPrepare(PassManagerWrapper &PMW) {
-  // TODO(boomanaiden154): Add PISAEmitIntrinsicsPass
+  addFunctionPass(PISAEmitIntrinsicsPass(), PMW);
   Base::addISelPrepare(PMW);
 }
 

@@ -49,24 +49,24 @@ extern "C" LLVM_EXTERNAL_VISIBILITY void LLVMInitializePISATarget() {
 
   PassRegistry &PR = *PassRegistry::getPassRegistry();
   initializeGlobalISel(PR);
-  initializePISALegalizeCallsPass(PR);
-  initializePISAEmitIntrinsicsPass(PR);
-  initializePISAExpandIntrinsicsPass(PR);
+  initializePISALegalizeCallsLegacyPass(PR);
+  initializePISAEmitIntrinsicsLegacyPass(PR);
+  initializePISAExpandIntrinsicsLegacyPass(PR);
   initializePISALegalizeSubregAccessPass(PR);
   initializePISAPreLegalizerCombinerPass(PR);
   initializePISAPostLegalizerCombinerPass(PR);
   initializePISALegalizePredicatesPass(PR);
   initializePISAReplaceIntrinsicsPass(PR);
-  initializePISAPropagateNullPointersPass(PR);
+  initializePISAPropagateNullPointersLegacyPass(PR);
   initializePISACacheHintSelectorPass(PR);
-  initializePISAVerifierPass(PR);
+  initializePISAVerifierLegacyPass(PR);
   initializePISAOptimizeRedundantCopiesPass(PR);
   initializePISAOptimizeSubregAccessPass(PR);
   initializePISAInsertLifetimeStartPass(PR);
   initializePISAMarkConvergentNoMergePass(PR);
   initializePISAScopeSelectorPass(PR);
   initializePISAKernelByValArgsLoweringLegacyPass(PR);
-  initializePISALayoutPass(PR);
+  initializePISALayoutLegacyPass(PR);
 }
 
 MachineFunctionInfo *PISATargetMachine::createMachineFunctionInfo(
@@ -189,7 +189,7 @@ public:
 } // namespace
 
 void PISAPassConfig::addIRPasses() {
-  addPass(createPISAVerifierPass());
+  addPass(createPISAVerifierLegacyPass());
 
   // Legalize atomics with LLVM's AtomicExpandPass, driven by the
   // PISATargetLowering atomic hooks, before the standard IR transformation
@@ -198,16 +198,16 @@ void PISAPassConfig::addIRPasses() {
 
   TargetPassConfig::addIRPasses();
 
-  addPass(createPISAPropagateNullPointersPass());
+  addPass(createPISAPropagateNullPointersLegacyPass());
   addPass(createPISAKernelByValArgsLoweringLegacyPass());
-  addPass(createPISAExpandIntrinsicsPass());
-  addPass(createPISALegalizeCallsPass());
+  addPass(createPISAExpandIntrinsicsLegacyPass());
+  addPass(createPISALegalizeCallsLegacyPass());
 
   if ((getOptLevel() != CodeGenOptLevel::None) && EnableLoadStoreVectorizer)
     addPass(createLoadStoreVectorizerPass());
 
   // A temporary solution to prevent divergent barrier calls.
-  addPass(createPISALayoutPass());
+  addPass(createPISALayoutLegacyPass());
 
   // Disable post-RA passes not desired by PISA.
   disablePass(&PrologEpilogCodeInserterID);
@@ -216,7 +216,7 @@ void PISAPassConfig::addIRPasses() {
 }
 
 void PISAPassConfig::addISelPrepare() {
-  addPass(createPISAEmitIntrinsicsPass());
+  addPass(createPISAEmitIntrinsicsLegacyPass());
   TargetPassConfig::addISelPrepare();
 }
 
