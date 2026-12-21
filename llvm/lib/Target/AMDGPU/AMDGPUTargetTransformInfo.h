@@ -345,6 +345,10 @@ public:
                                        int64_t Scale,
                                        unsigned AddrSpace) const override;
 
+  InstructionCost getConstantOffsetIVsLSRBenefit(
+      Type *Ty, ArrayRef<std::pair<const PHINode *, int64_t>> OffsetPHIs,
+      const BasicBlock *Latch, TTI::TargetCostKind CostKind) const override;
+
   bool isLSRCostLess(const TTI::LSRCost &A,
                      const TTI::LSRCost &B) const override;
   bool isNumRegsMajorCostOfLSR() const override;

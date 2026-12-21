@@ -2422,6 +2422,35 @@ InstructionCost GCNTTIImpl::getScalingFactorCost(Type *Ty, GlobalValue *BaseGV,
                                      AddrSpace);
 }
 
+InstructionCost GCNTTIImpl::getConstantOffsetIVsLSRBenefit(
+    Type *Ty, ArrayRef<std::pair<const PHINode *, int64_t>> OffsetPHIs,
+    const BasicBlock *Latch, TTI::TargetCostKind CostKind) const {
+  if (!Ty->isIntegerTy() || OffsetPHIs.empty())
+    return TTI::TCC_Free;
+  uint64_t Width = DL.getTypeSizeInBits(Ty);
+  if (Width > MaxLSRIntWidth || !DL.isLegalInteger(Width))
+    return TTI::TCC_Free;
+  InstructionCost AddCost =
+      getArithmeticInstrCost(Instruction::Add, Ty, CostKind);
+  InstructionCost VecAddCost = getArithmeticInstrCost(
+      Instruction::Add, FixedVectorType::get(Ty, 2), CostKind);
+  // If this subtarget has a packed integer add for Ty (e.g., v_pk_add_nc_u64
+  // on gfx1250), fall back to the generic GEP-folding check so packed SIMD
+  // wins are not suppressed.
+  if (VecAddCost < 2 * AddCost)
+    return BaseT::getConstantOffsetIVsLSRBenefit(Ty, OffsetPHIs, Latch,
+                                                 CostKind);
+  // Without packed integer adds, vectorizing constant-offset affine PHIs saves
+  // no integer add instructions while preventing LSR from collapsing them into
+  // a single loop-carried VGPR plus short-lived immediate offsets.
+  unsigned NumFoldable = count_if(OffsetPHIs, [&](const auto &P) {
+    return P.second == 0 || isLegalAddImmediate(P.second);
+  });
+  if (NumFoldable == 0)
+    return TTI::TCC_Free;
+  return AddCost * NumFoldable;
+}
+
 bool GCNTTIImpl::isLSRCostLess(const TTI::LSRCost &A,
                                const TTI::LSRCost &B) const {
   // Favor lower per-iteration work over preheader/setup costs.
