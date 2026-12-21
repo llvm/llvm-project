@@ -6178,9 +6178,40 @@ defvar Tcgen05MMABlockScaleKindAttr =
   ConfinedAttr<Tcgen05MMAKindAttr,
     [EnumAttrIsOneOf<Tcgen05MMAKindAttr, Tcgen05MMABlockScaleKindList>]>;
 
+// The target requirements of the tcgen05.mma variants. They mirror the SM
+// predicates of the tcgen05.mma instructions in the NVPTX backend; PTX version
+// requirements are not checked.
+defvar Tcgen05MMAKindTI16Requirement = NVVMRequiresSMIf<
+  "getKind() == ::mlir::NVVM::Tcgen05MMAKind::TI16", [SM107f]>;
+defvar Tcgen05MMAKindI8Requirement = NVVMRequiresSMIf<
+  "getKind() == ::mlir::NVVM::Tcgen05MMAKind::I8", [SM100a, SM110a]>;
+defvar Tcgen05MMAScaleInputDRequirement =
+  NVVMRequiresSMIf<"getScaleInputD()", [SM100f]>;
+defvar Tcgen05MMACollectorBRequirement = NVVMRequiresSMIf<
+  "getCollectorOpB() != ::mlir::NVVM::Tcgen05MMACollectorOp::DISCARD",
+  [SM107f]>;
+// Covers both `mxf4` and `mxf4nvf4`.
+defvar Tcgen05MMASparseMxf4Requirement = NVVMRequiresSMIf<
+  "getKind() == ::mlir::NVVM::Tcgen05MMAKind::MXF4 || "
+  "getKind() == ::mlir::NVVM::Tcgen05MMAKind::MXF4NVF4",
+  [SM100a, SM103a, SM110a, SM107a]>;
+
+defvar Tcgen05MMARequiresSM = NVVMRequiresSMWith<[SM100f, SM110f],
+  [Tcgen05MMAKindTI16Requirement, Tcgen05MMAScaleInputDRequirement,
+   Tcgen05MMAKindI8Requirement, Tcgen05MMACollectorBRequirement]>;
+defvar Tcgen05MMABlockScaleRequiresSM = NVVMRequiresSMWith<[SM100f, SM110f],
+  [Tcgen05MMACollectorBRequirement]>;
+defvar Tcgen05MMASparseBlockScaleRequiresSM =
+  NVVMRequiresSMWith<[SM100f, SM110f],
+    [Tcgen05MMASparseMxf4Requirement, Tcgen05MMACollectorBRequirement]>;
+// The `collectorOp` of the ws variants is the collector::bN buffer usage, not
+// the Rubin-only `collector_b` qualifier of the other variants.
+defvar Tcgen05MMAWsRequiresSM = NVVMRequiresSMWith<[SM100f, SM110f],
+  [Tcgen05MMAKindTI16Requirement, Tcgen05MMAKindI8Requirement]>;
+
 let partition = NVVM_Tcgen05Partition in {
 def NVVM_Tcgen05MMAOp : NVVM_VoidIntrinsicOp<"tcgen05.mma",
-    [AttrSizedOperandSegments, NVVMRequiresSM<[SM100f, SM110f]>]> {
+    [AttrSizedOperandSegments, Tcgen05MMARequiresSM]> {
   let summary = "Performs MMA operation on 5th-gen tensor cores";
 
   let description = [{
@@ -6263,7 +6294,7 @@ def NVVM_Tcgen05MMAOp : NVVM_VoidIntrinsicOp<"tcgen05.mma",
 }
 
 def NVVM_Tcgen05MMASparseOp : NVVM_VoidIntrinsicOp<"tcgen05.mma.sp",
-    [AttrSizedOperandSegments, NVVMRequiresSM<[SM100f, SM110f]>]> {
+    [AttrSizedOperandSegments, Tcgen05MMARequiresSM]> {
   let summary = "Performs MMA operation with sparse A matrix on 5th-gen tensor cores";
 
   let description = [{
@@ -6327,7 +6358,7 @@ def NVVM_Tcgen05MMASparseOp : NVVM_VoidIntrinsicOp<"tcgen05.mma.sp",
 }
 
 def NVVM_Tcgen05MMABlockScaleOp : NVVM_VoidIntrinsicOp<"tcgen05.mma.block_scale",
-    [NVVMRequiresSM<[SM100f, SM110f]>]> {
+    [Tcgen05MMABlockScaleRequiresSM]> {
   let summary = "Performs block scaled MMA operation on 5th-gen tensor cores";
 
   let description = [{
@@ -6400,7 +6431,7 @@ def NVVM_Tcgen05MMABlockScaleOp : NVVM_VoidIntrinsicOp<"tcgen05.mma.block_scale"
 }
 
 def NVVM_Tcgen05MMASparseBlockScaleOp : NVVM_VoidIntrinsicOp<"tcgen05.mma.sp.block_scale",
-    [NVVMRequiresSM<[SM100f, SM110f]>]> {
+    [Tcgen05MMASparseBlockScaleRequiresSM]> {
   let summary = "Performs block scaled MMA operation with sparse A matrix on 5th-gen tensor cores";
 
   let description = [{
@@ -6463,7 +6494,7 @@ def NVVM_Tcgen05MMASparseBlockScaleOp : NVVM_VoidIntrinsicOp<"tcgen05.mma.sp.blo
 }
 
 def NVVM_Tcgen05MMAWsOp : NVVM_VoidIntrinsicOp<"tcgen05.mma.ws",
-    [NVVMRequiresSM<[SM100f, SM110f]>]> {
+    [Tcgen05MMAWsRequiresSM]> {
   let summary = "Performs weight stationary convolution MMA operation on 5th-gen tensor cores";
 
   let description = [{
@@ -6528,7 +6559,7 @@ def NVVM_Tcgen05MMAWsOp : NVVM_VoidIntrinsicOp<"tcgen05.mma.ws",
 }
 
 def NVVM_Tcgen05MMAWsSparseOp : NVVM_VoidIntrinsicOp<"tcgen05.mma.ws.sp",
-    [NVVMRequiresSM<[SM100f, SM110f]>]> {
+    [Tcgen05MMAWsRequiresSM]> {
   let summary = "Performs weight stationary convolution MMA with sparse A matrix on 5th-gen tensor cores";
 
   let description = [{

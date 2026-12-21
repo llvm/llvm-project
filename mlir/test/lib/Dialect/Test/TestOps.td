@@ -3559,6 +3559,17 @@ def TestNVVMRequiresSMOp :
   let assemblyFormat = "attr-dict";
 }
 
+// Supported on sm_90 and later, narrowed to the sm_100 family if `level` is at
+// least 1 and to the sm_110 family if `extra` is set. With both, no target is
+// supported.
+def TestNVVMRequiresSMWithOp :
+    TEST_Op<"nvvm_requires_sm_with", [NVVMRequiresSMWith<[SM90], [
+      NVVMRequiresSMIf<"getLevel() >= 1", [SM100f]>,
+      NVVMRequiresSMIf<"getExtra()", [SM110f]>]>]> {
+  let arguments = (ins I32Attr:$level, UnitAttr:$extra);
+  let assemblyFormat = "prop-dict attr-dict";
+}
+
 def TestNVVMRequiresSMArchCondOp :
     TEST_Op<"nvvm_requires_sm_90a", [NVVMRequiresSM<[SM90a]>]> {
   let arguments = (ins );

@@ -58,7 +58,8 @@ def GPUTargetAttrInterface : AttrInterface<"TargetAttrInterface"> {
 def GPUTargetAttrVerifyInterface : AttrInterface<"TargetAttrVerifyInterface"> {
   let description = [{
     Interface for GPU target attributes that verify the target attribute
-    of a given GPU module.
+    of a given GPU module. The GPU module calls it after its nested ops are
+    verified.
   }];
   let cppNamespace = "::mlir::gpu";
   let methods = [

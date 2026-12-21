@@ -47,6 +47,14 @@ public:
     }
   };
 };
+
+/// The C++ side of the `NVVMRequiresSMWith` TableGen trait: attaches
+/// `RequiresSMInterface`. The TableGen trait defines `getSupportedArchs()` on
+/// the op from the op's requirements.
+template <typename ConcreteOp>
+class NVVMRequiresSMWith
+    : public OpTrait::TraitBase<ConcreteOp, NVVMRequiresSMWith>,
+      public mlir::NVVM::RequiresSMInterface::Trait<ConcreteOp> {};
 } // namespace OpTrait
 } // namespace mlir
 #endif // NVVM_DIALECT_NVVM_IR_NVVMREQUIRESSMTRAITS_H_
