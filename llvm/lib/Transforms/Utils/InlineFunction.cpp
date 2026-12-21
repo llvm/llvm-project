@@ -2787,10 +2787,8 @@ static bool canMoveCalleeBody(CallBase &CB, const InlineFunctionInfo &IFI) {
   if (!MoveCalleeBody || Caller == Callee ||
       Caller->hasFnAttribute(Attribute::StrictFP))
     return false;
-  if (CB.getOperandBundle(LLVMContext::OB_deopt) ||
-      CB.hasMetadata(LLVMContext::MD_callsite) ||
-      CB.hasMetadata(LLVMContext::MD_alloc_token) ||
-      objcarc::getAttachedARCFunctionKind(&CB) != objcarc::ARCInstKind::None)
+  if (CB.hasMetadata(LLVMContext::MD_callsite) ||
+      CB.hasMetadata(LLVMContext::MD_alloc_token))
     return false;
   if (IFI.UpdateProfile && Callee->getEntryCount())
     return false;

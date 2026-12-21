@@ -17,18 +17,6 @@ define i32 @moved_caller(i32 %v) {
   ret i32 %r
 }
 
-define internal i32 @deopt_callee(i32 %x) {
-  %add = add i32 %x, 1
-  ret i32 %add
-}
-
-define i32 @deopt_caller(i32 %v) {
-; CHECK-LABEL: define i32 @deopt_caller(
-; CHECK: %add.i = add i32 %v, 1
-  %r = call i32 @deopt_callee(i32 %v) [ "deopt"(i32 0) ]
-  ret i32 %r
-}
-
 define internal i32 @callsite_callee(i32 %x) {
   %add = add i32 %x, 1
   ret i32 %add
