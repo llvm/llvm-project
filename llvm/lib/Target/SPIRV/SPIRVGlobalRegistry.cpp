@@ -2687,9 +2687,10 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVPointerType(
 SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVPointerType(
     const Type *BaseType, MachineIRBuilder &MIRBuilder,
     SPIRV::StorageClass::StorageClass SC, bool ForceTyped, bool EmitIR) {
+  const SPIRVSubtarget &ST =
+      cast<SPIRVSubtarget>(MIRBuilder.getMF().getSubtarget());
   if (BaseType->isFunctionTy() &&
-      !cast<SPIRVSubtarget>(MIRBuilder.getMF().getSubtarget())
-           .canUseExtension(SPIRV::Extension::SPV_INTEL_function_pointers)) {
+      !ST.canUseExtension(SPIRV::Extension::SPV_INTEL_function_pointers)) {
     const Function &F = MIRBuilder.getMF().getFunction();
     F.getContext().diagnose(
         DiagnosticInfoUnsupported(F,
@@ -2697,6 +2698,9 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVPointerType(
                                   "SPV_INTEL_function_pointers extension",
                                   DebugLoc(), DS_Error));
   }
+  if (Type *ArrTy = getLegalizedVectorPointeeType(
+          BaseType, MIRBuilder.getMF().getDataLayout(), ST))
+    BaseType = ArrTy;
   SPIRVTypeInst SpirvBaseType = getOrCreateSPIRVType(
       BaseType, MIRBuilder, SPIRV::AccessQualifier::ReadWrite,
       storageClassRequiresExplictLayout(SC), EmitIR);

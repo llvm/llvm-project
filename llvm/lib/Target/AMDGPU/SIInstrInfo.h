@@ -137,8 +137,6 @@ private:
     EXECZ = 3
   };
 
-  using SetVectorType = SmallSetVector<MachineInstr *, 32>;
-
   static unsigned getBranchOpcode(BranchPredicate Cond);
   static BranchPredicate getBranchPredicate(unsigned Opcode);
 

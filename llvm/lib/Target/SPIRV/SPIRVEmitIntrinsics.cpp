@@ -4138,7 +4138,12 @@ bool SPIRVEmitIntrinsicsImpl::runOnFunction(Function &Func) {
   for (auto &I : instructions(Func)) {
     if (StoreInst *SI = dyn_cast<StoreInst>(&I)) {
       Type *ElTy = SI->getValueOperand()->getType();
-      if (ElTy->isAggregateType() || ElTy->isVectorTy())
+      // Stores of vectors that are accessed through an array pointer are left
+      // as they are, so that the legalizer splits them into one store per
+      // element.
+      if (ElTy->isAggregateType() ||
+          (ElTy->isVectorTy() &&
+           !getLegalizedVectorPointeeType(ElTy, Func.getDataLayout(), ST)))
         AggrStores.insert(&I);
       continue;
     }
