@@ -1450,8 +1450,8 @@ ComplexPairTy
 ComplexExprEmitter::VisitSafeCxxMatchExpr(const SafeCxxMatchExpr *M) {
   TestAndClearIgnoreReal();
   TestAndClearIgnoreImag();
-  // With holding variables, the arms' values are joined through memory.
-  if (CodeGenFunction::safeCxxMatchHasHoldingVars(M)) {
+  // With cleanups in the arms, the arms' values are joined through memory.
+  if (CGF.safeCxxMatchArmsHaveCleanups(M)) {
     LValue Slot = CGF.MakeAddrLValue(
         CGF.CreateMemTemp(M->getType(), "match.slot"), M->getType());
     CGF.EmitSafeCxxMatch(M, [&](const Expr *Body) {

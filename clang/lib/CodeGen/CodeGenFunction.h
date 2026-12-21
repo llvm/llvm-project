@@ -1656,6 +1656,26 @@ private:
                              1>>
       SafeCxxFieldDropFlags;
 
+  /// Safe C++: for each match binding to a payload, the member subobjects of
+  /// the payload (as '.' access paths) that are operands of `rel` or `drp`;
+  /// computed with SafeCxxEndedVars, which then holds the variable that owns
+  /// the payload.
+  llvm::DenseMap<const BindingDecl *,
+                 SmallVector<SmallVector<const FieldDecl *, 2>, 1>>
+      SafeCxxEndedBindingFields;
+
+  /// Safe C++: the drop flags of those subobjects, while the arm of the
+  /// binding is emitted (pushSafeCxxBindingPartialDestroy).
+  llvm::DenseMap<const BindingDecl *,
+                 SmallVector<std::pair<SmallVector<const FieldDecl *, 2>,
+                                       RawAddress>,
+                             1>>
+      SafeCxxBindingFieldDropFlags;
+
+  /// Safe C++: for those bindings, the flag that activates the cleanup that
+  /// destroys what is left of the payload when the arm is left.
+  llvm::DenseMap<const BindingDecl *, RawAddress> SafeCxxBindingPartialActive;
+
   void collectSafeCxxEndedVarsOnce();
 
 public:
@@ -1677,6 +1697,19 @@ public:
   /// Safe C++: the drop flag of the variable that \p Operand (of `rel` or
   /// `drp`) names, or an invalid address.
   RawAddress getSafeCxxDropFlag(const Expr *Operand);
+
+  /// Safe C++: when the arm of the match binding \p BD is entered, if `rel`
+  /// or `drp` can end a member subobject of the payload it names, push the
+  /// cleanup that destroys what is left of the payload when the arm is left.
+  /// It is activated by markSafeCxxBindingPartlyEnded.
+  void pushSafeCxxBindingPartialDestroy(const BindingDecl *BD);
+
+  /// Safe C++: \p Operand of `rel` or `drp` is about to end a member
+  /// subobject of a match binding's payload. The variable that owns the
+  /// payload no longer destroys it; the binding's partial destroy cleanup
+  /// destroys the rest instead. Does nothing for any other operand. False if
+  /// the payload's owner has no drop flag, so the member can't be ended.
+  bool markSafeCxxBindingPartlyEnded(const Expr *Operand);
 
   /// Safe C++: if \p Operand (of `rel` or `drp`) names a by-value parameter
   /// that its caller destroys (a class completed without safety, such as a
@@ -4711,16 +4744,18 @@ public:
   /// that a 'throw' expression is emitted here. If no arm matches, calls
   /// \p EmitNoMatch, or emits 'unreachable' when it is null: a match is
   /// exhaustive. Leaves the insertion point where the arms join. An arm's
-  /// holding variables are destroyed after \p EmitArm returns, through
-  /// cleanup blocks shared with a failing guard, so a value computed by
-  /// \p EmitArm only dominates the join if the match has none (see
-  /// safeCxxMatchHasHoldingVars).
+  /// holding variables, and the rest of a payload a member was relocated
+  /// out of, are destroyed after \p EmitArm returns, through cleanup blocks
+  /// shared with a failing guard, so a value computed by \p EmitArm only
+  /// dominates the join if the match has no such cleanups (see
+  /// safeCxxMatchArmsHaveCleanups).
   void EmitSafeCxxMatch(const SafeCxxMatchExpr *M,
                         llvm::function_ref<void(const Expr *Body)> EmitArm,
                         llvm::function_ref<void()> EmitNoMatch = nullptr);
   /// Whether an arm of \p M binds a variable of its own ('^x', 'cpy x',
-  /// 'rel x'). The arms' values of such a match are joined through memory.
-  static bool safeCxxMatchHasHoldingVars(const SafeCxxMatchExpr *M);
+  /// 'rel x'), or has a binding whose payload members 'rel' or 'drp' end.
+  /// The arms' values of such a match are joined through memory.
+  bool safeCxxMatchArmsHaveCleanups(const SafeCxxMatchExpr *M);
   LValue EmitSafeCxxMatchLValue(const SafeCxxMatchExpr *M);
 
   /// A pointer, borrow or reference to a Safe C++ slice '[T; dyn]' is the

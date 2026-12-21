@@ -4985,13 +4985,10 @@ public:
 
   optional<K> next(self^) safe {
     optional<map_entry<K, detail::set_present>> e = mut self->entries_.next();
-    if (e.is_none()) return .none;
-    map_entry<K, detail::set_present> entry = (rel e).or_panic();
-    // The key is read out whole and the entry forgotten: what is left of it
-    // is the empty set_present, which has nothing to drop.
-    unsafe { K key = __rel_read(addr entry.key); }
-    forget(rel entry);
-    return .some(rel key);
+    return match(rel e) -> optional<K> {
+      .some(entry) => .some(rel entry.key);
+      .none => .none;
+    };
   }
 };
 

@@ -773,7 +773,7 @@ public:
     // Only a variable or a member subobject of one (through '.') has a drop
     // flag.
     RawAddress Flag = CGF.getSafeCxxDropFlag(E->getSubExpr());
-    if (!Flag.isValid()) {
+    if (!Flag.isValid() || !CGF.markSafeCxxBindingPartlyEnded(E->getSubExpr())) {
       CGF.CGM.ErrorUnsupported(E, "drop of a type with a non-trivial destructor");
       return nullptr;
     }
@@ -6067,9 +6067,9 @@ Value *ScalarExprEmitter::VisitSafeCxxMatchExpr(const SafeCxxMatchExpr *M) {
   llvm::Type *Ty = IsVoid             ? nullptr
                    : M->isConcise()   ? Builder.getInt1Ty()
                                       : ConvertType(M->getType());
-  // With holding variables, the arms' values are joined through memory.
+  // With cleanups in the arms, the arms' values are joined through memory.
   RawAddress Slot = RawAddress::invalid();
-  if (Ty && CodeGenFunction::safeCxxMatchHasHoldingVars(M))
+  if (Ty && CGF.safeCxxMatchArmsHaveCleanups(M))
     Slot = CGF.CreateDefaultAlignTempAlloca(Ty, "match.slot");
   llvm::SmallVector<std::pair<Value *, llvm::BasicBlock *>, 4> Incoming;
   auto Add = [&](Value *V) {

@@ -322,7 +322,7 @@ void AggExprEmitter::VisitUnaryRel(UnaryOperator *E) {
     // Only a variable or a member subobject of one (through '.') has a drop
     // flag.
     Flag = CGF.getSafeCxxDropFlag(E->getSubExpr());
-    if (!Flag.isValid()) {
+    if (!Flag.isValid() || !CGF.markSafeCxxBindingPartlyEnded(E->getSubExpr())) {
       CGF.CGM.ErrorUnsupported(
           E, "relocation of a type that isn't trivially copyable");
       return;

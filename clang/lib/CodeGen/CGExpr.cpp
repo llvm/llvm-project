@@ -6455,9 +6455,12 @@ void CodeGenFunction::EmitSafeCxxMatch(
       RunCleanupsScope ArmScope(*this);
       SmallVector<BindingDecl *, 4> Bindings;
       Arm.Pattern->collectBindings(Bindings);
-      for (const BindingDecl *BD : Bindings)
+      for (const BindingDecl *BD : Bindings) {
         if (const VarDecl *HV = SafeCxxPattern::getHoldingVar(BD))
           EmitAutoVarDecl(*HV);
+        else
+          pushSafeCxxBindingPartialDestroy(BD);
+      }
       llvm::BasicBlock *FailBlock = NextBlock;
       if (Arm.Guard) {
         llvm::BasicBlock *BodyBlock = createBasicBlock("match.body");
@@ -6528,11 +6531,15 @@ void CodeGenFunction::EmitSafeCxxMatch(
   EmitBlock(ContBlock);
 }
 
-bool CodeGenFunction::safeCxxMatchHasHoldingVars(const SafeCxxMatchExpr *M) {
+bool CodeGenFunction::safeCxxMatchArmsHaveCleanups(const SafeCxxMatchExpr *M) {
+  collectSafeCxxEndedVarsOnce();
   for (unsigned I = 0, N = M->getNumArms(); I != N; ++I) {
     SmallVector<BindingDecl *, 4> Bindings;
     M->getArm(I).Pattern->collectBindings(Bindings);
-    if (llvm::any_of(Bindings, SafeCxxPattern::getHoldingVar))
+    if (llvm::any_of(Bindings, [&](const BindingDecl *BD) {
+          return SafeCxxPattern::getHoldingVar(BD) ||
+                 SafeCxxEndedBindingFields.count(BD);
+        }))
       return true;
   }
   return false;
@@ -6542,7 +6549,7 @@ LValue CodeGenFunction::EmitSafeCxxMatchLValue(const SafeCxxMatchExpr *M) {
   if (!M->isGLValue())
     return EmitAggExprToLValue(M);
   QualType T = M->getType();
-  if (safeCxxMatchHasHoldingVars(M)) {
+  if (safeCxxMatchArmsHaveCleanups(M)) {
     RawAddress Slot =
         CreateDefaultAlignTempAlloca(Builder.getPtrTy(), "match.lvalue.slot");
     EmitSafeCxxMatch(M, [&](const Expr *Body) {
