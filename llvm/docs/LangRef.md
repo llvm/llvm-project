@@ -2132,6 +2132,17 @@ define void @f() "no-sse" { ... }
     Specify the desired alignment, which must be a power of two, in
     parentheses.
 
+`"align-loops"="<n>"`
+:   This attribute sets the preferred alignment, in bytes, of loops in the
+    function, replacing the target's default preferred loop alignment. The
+    value is a base 10 integer which must be a power of two. A value of 1
+    requests no loop alignment. Per-loop `llvm.loop.align` metadata may still
+    raise the alignment of an individual loop, and a target may still prefer a
+    different alignment for particular loops. The backend may choose not to
+    align loops it considers cold, does not align loops in `minsize`
+    functions or, on most targets, `optsize` functions, and may limit the
+    alignment to what the object format or assembler supports.
+
 `"alloc-family"="FAMILY"`
 :   This indicates which "family" an allocator function is part of. To avoid
     collisions, the family name should match the mangled name of the primary
@@ -8877,8 +8888,9 @@ For example:
 !0 = !{!"llvm.loop.align", i32 64}
 ```
 
-The backend aligns the loop to the maximum of this value and the target's
-preferred loop alignment. This corresponds to the Clang `[[clang::code_align(N)]]`
+The backend aligns the loop to the maximum of this value and the preferred loop
+alignment, which is the target's default unless the function has the
+`"align-loops"` attribute. This corresponds to the Clang `[[clang::code_align(N)]]`
 statement attribute.
 
 #### '`irr_loop`' Metadata

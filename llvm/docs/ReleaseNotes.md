@@ -719,6 +719,8 @@ Makes programs 10x faster by doing Special New Thing.
   memory maps and library lists from GDB remote stubs, no longer depend on how
   LLDB was built. The `LLDB_ENABLE_LIBXML2` and `LLDB_LIBXML2_VERSION` CMake
   options have been removed and are now ignored.
+* LLDB now supports native user-space debugging on OpenBSD for i386, x86_64,
+  ARM, AArch64, PPC, PPC64 and RISCV64.
 
 #### SBAPI
 
