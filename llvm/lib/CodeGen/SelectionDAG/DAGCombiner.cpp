@@ -453,6 +453,7 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
     SDValue visitTRUNCATE_USAT_U(SDNode *N);
     SDValue visitBITCAST(SDNode *N);
     SDValue visitFREEZE(SDNode *N);
+    SDValue foldFreezeOfConstantLoad(SDValue Op);
     SDValue visitBUILD_PAIR(SDNode *N);
     SDValue visitFADD(SDNode *N);
     SDValue visitSTRICT_FADD(SDNode *N);
@@ -19023,6 +19024,30 @@ SDValue DAGCombiner::visitBUILD_PAIR(SDNode *N) {
   return CombineConsecutiveLoads(N, VT);
 }
 
+/// Fold freeze of a load from a constant pool into a load of the same constant
+/// with zeros for its undef and poison elements.
+SDValue DAGCombiner::foldFreezeOfConstantLoad(SDValue Op) {
+  LoadSDNode *LD = dyn_cast<LoadSDNode>(Op);
+  if (!LD || !ISD::isNormalLoad(LD))
+    return SDValue();
+
+  const Constant *Cst = TLI.getTargetConstantFromLoad(LD);
+  if (!Cst)
+    return SDValue();
+
+  Constant *Frozen = Constant::replaceUndefsWith(
+      const_cast<Constant *>(Cst),
+      Constant::getNullValue(Cst->getType()->getScalarType()));
+
+  SDLoc DL(Op);
+  SDValue CPIdx = DAG.getConstantPool(Frozen, LD->getBasePtr().getValueType(),
+                                      LD->getAlign());
+  return DAG.getLoad(
+      Op.getValueType(), DL, DAG.getEntryNode(), CPIdx,
+      MachinePointerInfo::getConstantPool(DAG.getMachineFunction()),
+      LD->getAlign());
+}
+
 SDValue DAGCombiner::visitFREEZE(SDNode *N) {
   SDValue N0 = N->getOperand(0);
 
@@ -19045,6 +19070,10 @@ SDValue DAGCombiner::visitFREEZE(SDNode *N) {
     AddToWorklist(N);
     return FrozenN0;
   }
+
+  // A load from a constant pool already has a fixed value.
+  if (SDValue Frozen = foldFreezeOfConstantLoad(N0))
+    return Frozen;
 
   // We currently avoid folding freeze over SRL, due to the problems seen
   // with (freeze (assert ext)) blocking simplifications of SRL. See for

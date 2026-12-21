@@ -2393,24 +2393,24 @@ define void @store_i8_stride5_vf32(ptr %in.vecptr0, ptr %in.vecptr1, ptr %in.vec
 ;
 ; AVX512-LABEL: store_i8_stride5_vf32:
 ; AVX512:       # %bb.0:
-; AVX512-NEXT:    vmovdqa (%rdi), %ymm1
-; AVX512-NEXT:    vmovdqa (%rsi), %ymm3
-; AVX512-NEXT:    vmovdqa (%rdx), %ymm0
-; AVX512-NEXT:    vmovdqa (%rcx), %ymm2
-; AVX512-NEXT:    vmovdqa (%r8), %ymm4
+; AVX512-NEXT:    vmovdqa (%rdi), %ymm2
+; AVX512-NEXT:    vmovdqa (%rsi), %ymm4
+; AVX512-NEXT:    vmovdqa (%rdx), %ymm1
+; AVX512-NEXT:    vmovdqa (%rcx), %ymm3
+; AVX512-NEXT:    vmovdqa (%r8), %ymm0
 ; AVX512-NEXT:    vmovdqa (%rcx), %xmm5
-; AVX512-NEXT:    vpunpcklbw {{.*#+}} xmm6 = xmm5[0],xmm0[0],xmm5[1],xmm0[1],xmm5[2],xmm0[2],xmm5[3],xmm0[3],xmm5[4],xmm0[4],xmm5[5],xmm0[5],xmm5[6],xmm0[6],xmm5[7],xmm0[7]
+; AVX512-NEXT:    vpunpcklbw {{.*#+}} xmm6 = xmm5[0],xmm1[0],xmm5[1],xmm1[1],xmm5[2],xmm1[2],xmm5[3],xmm1[3],xmm5[4],xmm1[4],xmm5[5],xmm1[5],xmm5[6],xmm1[6],xmm5[7],xmm1[7]
 ; AVX512-NEXT:    vpshufb {{.*#+}} xmm6 = xmm6[2,u,1,0,5,4,u,3,u,7,6,11,10,u,9,8]
 ; AVX512-NEXT:    vmovdqa (%rsi), %xmm7
 ; AVX512-NEXT:    vpshufb {{.*#+}} xmm8 = zero,xmm7[8,u],zero,xmm7[7],zero,xmm7[9,u,11,u],zero,xmm7[10],zero,xmm7[12,u],zero
-; AVX512-NEXT:    vpshufb {{.*#+}} xmm9 = xmm1[8],zero,xmm1[u,7],zero,xmm1[9],zero,xmm1[u],zero,xmm1[u,10],zero,xmm1[12],zero,xmm1[u,11]
+; AVX512-NEXT:    vpshufb {{.*#+}} xmm9 = xmm2[8],zero,xmm2[u,7],zero,xmm2[9],zero,xmm2[u],zero,xmm2[u,10],zero,xmm2[12],zero,xmm2[u,11]
 ; AVX512-NEXT:    vpor %xmm9, %xmm8, %xmm8
 ; AVX512-NEXT:    vinserti32x4 $2, %xmm8, %zmm6, %zmm6
 ; AVX512-NEXT:    vpermq {{.*#+}} zmm6 = zmm6[0,0,1,1,4,4,5,5]
-; AVX512-NEXT:    vpunpcklbw {{.*#+}} xmm7 = xmm1[0],xmm7[0],xmm1[1],xmm7[1],xmm1[2],xmm7[2],xmm1[3],xmm7[3],xmm1[4],xmm7[4],xmm1[5],xmm7[5],xmm1[6],xmm7[6],xmm1[7],xmm7[7]
+; AVX512-NEXT:    vpunpcklbw {{.*#+}} xmm7 = xmm2[0],xmm7[0],xmm2[1],xmm7[1],xmm2[2],xmm7[2],xmm2[3],xmm7[3],xmm2[4],xmm7[4],xmm2[5],xmm7[5],xmm2[6],xmm7[6],xmm2[7],xmm7[7]
 ; AVX512-NEXT:    vpshufb {{.*#+}} xmm7 = xmm7[0,1,4,5,u,2,3,6,7,10,11,u,8,9,12,13]
 ; AVX512-NEXT:    vpshufb {{.*#+}} xmm5 = zero,xmm5[6],zero,xmm5[8,u],zero,xmm5[7],zero,xmm5[9],zero,xmm5[11,u],zero,xmm5[10],zero,xmm5[12]
-; AVX512-NEXT:    vpshufb {{.*#+}} xmm8 = xmm0[6],zero,xmm0[8],zero,xmm0[u,7],zero,xmm0[9],zero,xmm0[11],zero,xmm0[u,10],zero,xmm0[12],zero
+; AVX512-NEXT:    vpshufb {{.*#+}} xmm8 = xmm1[6],zero,xmm1[8],zero,xmm1[u,7],zero,xmm1[9],zero,xmm1[11],zero,xmm1[u,10],zero,xmm1[12],zero
 ; AVX512-NEXT:    vpor %xmm5, %xmm8, %xmm5
 ; AVX512-NEXT:    vinserti32x4 $2, %xmm5, %zmm7, %zmm5
 ; AVX512-NEXT:    vpermq {{.*#+}} zmm5 = zmm5[0,0,1,1,4,4,5,5]
@@ -2421,44 +2421,43 @@ define void @store_i8_stride5_vf32(ptr %in.vecptr0, ptr %in.vecptr1, ptr %in.vec
 ; AVX512-NEXT:    vpermd %zmm6, %zmm8, %zmm6
 ; AVX512-NEXT:    vmovdqa64 {{.*#+}} zmm8 = [255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255]
 ; AVX512-NEXT:    vpternlogq {{.*#+}} zmm6 = zmm6 ^ (zmm8 & (zmm6 ^ zmm5))
-; AVX512-NEXT:    vpshufb {{.*#+}} ymm5 = ymm3[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,19,u,21,u,u,20,u,22,u,24,u,u,23,u,25,u]
-; AVX512-NEXT:    vpshufb {{.*#+}} ymm9 = ymm1[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u],zero,ymm1[21],zero,zero,ymm1[20],zero,ymm1[22],zero,ymm1[24],zero,zero,ymm1[23],zero,ymm1[25],zero,zero
-; AVX512-NEXT:    vbroadcasti128 {{.*#+}} ymm10 = [255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255,255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255]
+; AVX512-NEXT:    vpshufb {{.*#+}} ymm5 = ymm3[u,u,u,u,13,u,u,u,u,14,u,u,u,u,15,u,u,u,u,16,u,u,u,u,17,u,u,u,u,18,u,u]
+; AVX512-NEXT:    vpshufb {{.*#+}} ymm9 = ymm1[0,0,12,13],zero,ymm1[0,0,0,14],zero,ymm1[0,0,14,15],zero,ymm1[0,16,16,16],zero,ymm1[16,16,16,17],zero,ymm1[16,16,16,18],zero,ymm1[16,16]
+; AVX512-NEXT:    vpternlogq {{.*#+}} ymm9 = ymm9 | (ymm5 & ~ymm8)
+; AVX512-NEXT:    vpshufb {{.*#+}} ymm5 = ymm3[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,19,u,21,u,u,20,u,22,u,24,u,u,23,u]
+; AVX512-NEXT:    vpshufb {{.*#+}} ymm8 = ymm1[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,18,19],zero,ymm1[21],zero,ymm1[21,20],zero,ymm1[22],zero,ymm1[24],zero,ymm1[22,23],zero,ymm1[25]
+; AVX512-NEXT:    vbroadcasti128 {{.*#+}} ymm10 = [255,255,0,255,0,255,255,0,255,0,255,0,255,255,0,255,255,255,0,255,0,255,255,0,255,0,255,0,255,255,0,255]
 ; AVX512-NEXT:    # ymm10 = mem[0,1,0,1]
-; AVX512-NEXT:    vpternlogq {{.*#+}} ymm9 = ymm9 | (ymm5 & ymm10)
-; AVX512-NEXT:    vpermq {{.*#+}} ymm5 = ymm9[2,2,3,3]
-; AVX512-NEXT:    vpmovsxbd {{.*#+}} ymm9 = [3,3,3,0,4,4,4,4]
-; AVX512-NEXT:    vpermd %ymm1, %ymm9, %ymm9
-; AVX512-NEXT:    vpshufb {{.*#+}} ymm11 = ymm3[u,u,13,u,u,u,u,14,u,u,u,u,15,u,u,u,u,16,u,u,u,u,17,u,u,u,u,18,u,u,u,u]
-; AVX512-NEXT:    vpternlogq {{.*#+}} ymm11 = ymm11 ^ (mem & (ymm11 ^ ymm9))
-; AVX512-NEXT:    vinserti64x4 $1, %ymm5, %zmm11, %zmm5
-; AVX512-NEXT:    vpshufb {{.*#+}} ymm9 = ymm2[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,19,u,21,u,u,20,u,22,u,24,u,u,23,u]
-; AVX512-NEXT:    vpshufb {{.*#+}} ymm11 = ymm0[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,18,19],zero,ymm0[21],zero,ymm0[21,20],zero,ymm0[22],zero,ymm0[24],zero,ymm0[22,23],zero,ymm0[25]
-; AVX512-NEXT:    vbroadcasti128 {{.*#+}} ymm12 = [255,255,0,255,0,255,255,0,255,0,255,0,255,255,0,255,255,255,0,255,0,255,255,0,255,0,255,0,255,255,0,255]
-; AVX512-NEXT:    # ymm12 = mem[0,1,0,1]
-; AVX512-NEXT:    vpternlogq {{.*#+}} ymm11 = ymm11 | (ymm9 & ~ymm12)
-; AVX512-NEXT:    vpermq {{.*#+}} ymm9 = ymm11[2,2,3,3]
-; AVX512-NEXT:    vpshufb {{.*#+}} ymm11 = ymm0[u,u,12,13,u,u,u,u,14,15,u,u,14,15,u,u,u,u,16,17,u,u,16,17,u,u,u,u,18,19,u,u]
-; AVX512-NEXT:    vpshufb {{.*#+}} ymm13 = ymm2[u,u,u,u,13,u,u,u,u,14,u,u,u,u,15,u,u,u,u,16,u,u,u,u,17,u,u,u,u,18,u,u]
-; AVX512-NEXT:    vpternlogq {{.*#+}} ymm13 = ymm13 ^ (ymm8 & (ymm13 ^ ymm11))
-; AVX512-NEXT:    vinserti64x4 $1, %ymm9, %zmm13, %zmm8
-; AVX512-NEXT:    vpternlogq {{.*#+}} zmm8 = zmm8 ^ (mem & (zmm8 ^ zmm5))
-; AVX512-NEXT:    vpmovsxbd {{.*#+}} ymm5 = [3,3,3,3,0,4,4,4]
-; AVX512-NEXT:    vpermd %ymm4, %ymm5, %ymm5
-; AVX512-NEXT:    vpshufd {{.*#+}} ymm9 = ymm4[0,2,1,1,4,6,5,5]
+; AVX512-NEXT:    vpternlogq {{.*#+}} ymm8 = ymm8 | (ymm5 & ~ymm10)
+; AVX512-NEXT:    vpermq {{.*#+}} ymm5 = ymm8[2,2,3,3]
+; AVX512-NEXT:    vinserti64x4 $1, %ymm5, %zmm9, %zmm5
+; AVX512-NEXT:    vpshufb {{.*#+}} ymm8 = ymm4[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,19,u,21,u,u,20,u,22,u,24,u,u,23,u,25,u]
+; AVX512-NEXT:    vpshufb {{.*#+}} ymm9 = ymm2[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u],zero,ymm2[21],zero,zero,ymm2[20],zero,ymm2[22],zero,ymm2[24],zero,zero,ymm2[23],zero,ymm2[25],zero,zero
+; AVX512-NEXT:    vbroadcasti128 {{.*#+}} ymm11 = [255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255,255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255]
+; AVX512-NEXT:    # ymm11 = mem[0,1,0,1]
+; AVX512-NEXT:    vpternlogq {{.*#+}} ymm9 = ymm9 | (ymm8 & ymm11)
+; AVX512-NEXT:    vpermq {{.*#+}} ymm8 = ymm9[2,2,3,3]
+; AVX512-NEXT:    vpshufb {{.*#+}} ymm9 = ymm4[u,u,13,u,u,u,u,14,u,u,u,u,15,u,u,u,u,16,u,u,u,u,17,u,u,u,u,18,u,u,u,u]
+; AVX512-NEXT:    vpshufb {{.*#+}} ymm12 = ymm2[12,13],zero,ymm2[15,12,13,14],zero,ymm2[12,13,14,15],zero,ymm2[1,2,3,16],zero,ymm2[18,19,16,17],zero,ymm2[19,16,17,18],zero,ymm2[16,17,18,19]
+; AVX512-NEXT:    vpternlogq {{.*#+}} ymm12 = ymm12 | (ymm9 & ~mem)
+; AVX512-NEXT:    vinserti64x4 $1, %ymm8, %zmm12, %zmm8
+; AVX512-NEXT:    vpternlogq {{.*#+}} zmm8 = zmm5 ^ (mem & (zmm8 ^ zmm5))
+; AVX512-NEXT:    vpshufb {{.*#+}} ymm5 = ymm0[12],zero,zero,zero,zero,ymm0[13],zero,zero,zero,zero,ymm0[14],zero,zero,zero,zero,ymm0[15],zero,zero,zero,zero,ymm0[16],zero,zero,zero,zero,ymm0[17],zero,zero,zero,zero,ymm0[18],zero
+; AVX512-NEXT:    vpshufd {{.*#+}} ymm9 = ymm0[0,2,1,1,4,6,5,5]
 ; AVX512-NEXT:    vpermq {{.*#+}} ymm9 = ymm9[2,3,3,2]
+; AVX512-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %ymm9, %ymm9
 ; AVX512-NEXT:    vinserti64x4 $1, %ymm9, %zmm5, %zmm5
-; AVX512-NEXT:    vpternlogq {{.*#+}} zmm5 = zmm5 ^ (mem & (zmm5 ^ zmm8))
-; AVX512-NEXT:    vpshufb {{.*#+}} ymm3 = ymm3[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,27,u,u,26,u,28,u,u,u,u,29,u,31,u,u,30]
-; AVX512-NEXT:    vpshufb {{.*#+}} ymm1 = ymm1[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u],zero,zero,ymm1[26],zero,ymm1[28],zero,zero,ymm1[27],zero,ymm1[29],zero,ymm1[31],zero,zero,ymm1[30],zero
-; AVX512-NEXT:    vpternlogq {{.*#+}} ymm1 = ymm1 | (ymm3 & ymm12)
+; AVX512-NEXT:    vpternlogq {{.*#+}} zmm5 = zmm5 | (zmm8 & mem)
+; AVX512-NEXT:    vpshufb {{.*#+}} ymm4 = ymm4[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,27,u,u,26,u,28,u,u,u,u,29,u,31,u,u,30]
+; AVX512-NEXT:    vpshufb {{.*#+}} ymm2 = ymm2[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u],zero,zero,ymm2[26],zero,ymm2[28],zero,zero,ymm2[27],zero,ymm2[29],zero,ymm2[31],zero,zero,ymm2[30],zero
+; AVX512-NEXT:    vpternlogq {{.*#+}} ymm2 = ymm2 | (ymm4 & ymm10)
+; AVX512-NEXT:    vpermq {{.*#+}} ymm2 = ymm2[2,2,3,3]
+; AVX512-NEXT:    vpshufb {{.*#+}} ymm3 = ymm3[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,25,u,27,u,u,26,u,28,u,30,u,u,29,u,31,u]
+; AVX512-NEXT:    vpshufb {{.*#+}} ymm1 = ymm1[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u],zero,ymm1[27],zero,zero,ymm1[26],zero,ymm1[28],zero,ymm1[30],zero,zero,ymm1[29],zero,ymm1[31],zero,zero
+; AVX512-NEXT:    vpternlogq {{.*#+}} ymm1 = ymm1 | (ymm3 & ymm11)
 ; AVX512-NEXT:    vpermq {{.*#+}} ymm1 = ymm1[2,2,3,3]
-; AVX512-NEXT:    vpshufb {{.*#+}} ymm2 = ymm2[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,25,u,27,u,u,26,u,28,u,30,u,u,29,u,31,u]
-; AVX512-NEXT:    vpshufb {{.*#+}} ymm0 = ymm0[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u],zero,ymm0[27],zero,zero,ymm0[26],zero,ymm0[28],zero,ymm0[30],zero,zero,ymm0[29],zero,ymm0[31],zero,zero
-; AVX512-NEXT:    vpternlogq {{.*#+}} ymm0 = ymm0 | (ymm2 & ymm10)
-; AVX512-NEXT:    vpermq {{.*#+}} ymm0 = ymm0[2,2,3,3]
-; AVX512-NEXT:    vpternlogq {{.*#+}} ymm7 = ymm1 ^ (ymm7 & (ymm0 ^ ymm1))
-; AVX512-NEXT:    vpshufd {{.*#+}} ymm0 = ymm4[2,2,3,3,6,6,7,7]
+; AVX512-NEXT:    vpternlogq {{.*#+}} ymm7 = ymm2 ^ (ymm7 & (ymm1 ^ ymm2))
+; AVX512-NEXT:    vpshufd {{.*#+}} ymm0 = ymm0[2,2,3,3,6,6,7,7]
 ; AVX512-NEXT:    vpermq {{.*#+}} ymm0 = ymm0[2,2,3,3]
 ; AVX512-NEXT:    vpternlogq {{.*#+}} ymm0 = ymm0 ^ (mem & (ymm0 ^ ymm7))
 ; AVX512-NEXT:    vmovdqa64 %ymm0, 128(%r9)
@@ -2469,72 +2468,71 @@ define void @store_i8_stride5_vf32(ptr %in.vecptr0, ptr %in.vecptr1, ptr %in.vec
 ;
 ; AVX512-FCP-LABEL: store_i8_stride5_vf32:
 ; AVX512-FCP:       # %bb.0:
-; AVX512-FCP-NEXT:    vmovdqa (%rdi), %ymm1
-; AVX512-FCP-NEXT:    vmovdqa (%rsi), %ymm3
-; AVX512-FCP-NEXT:    vmovdqa (%rdx), %ymm0
-; AVX512-FCP-NEXT:    vmovdqa (%rcx), %ymm2
-; AVX512-FCP-NEXT:    vmovdqa (%r8), %ymm4
+; AVX512-FCP-NEXT:    vmovdqa (%rdi), %ymm2
+; AVX512-FCP-NEXT:    vmovdqa (%rsi), %ymm4
+; AVX512-FCP-NEXT:    vmovdqa (%rdx), %ymm1
+; AVX512-FCP-NEXT:    vmovdqa (%rcx), %ymm3
+; AVX512-FCP-NEXT:    vmovdqa (%r8), %ymm0
 ; AVX512-FCP-NEXT:    vmovdqa (%rcx), %xmm5
-; AVX512-FCP-NEXT:    vpunpcklbw {{.*#+}} xmm6 = xmm5[0],xmm0[0],xmm5[1],xmm0[1],xmm5[2],xmm0[2],xmm5[3],xmm0[3],xmm5[4],xmm0[4],xmm5[5],xmm0[5],xmm5[6],xmm0[6],xmm5[7],xmm0[7]
+; AVX512-FCP-NEXT:    vpunpcklbw {{.*#+}} xmm6 = xmm5[0],xmm1[0],xmm5[1],xmm1[1],xmm5[2],xmm1[2],xmm5[3],xmm1[3],xmm5[4],xmm1[4],xmm5[5],xmm1[5],xmm5[6],xmm1[6],xmm5[7],xmm1[7]
 ; AVX512-FCP-NEXT:    vpshufb {{.*#+}} xmm6 = xmm6[2,u,1,0,5,4,u,3,u,7,6,11,10,u,9,8]
 ; AVX512-FCP-NEXT:    vmovdqa (%rsi), %xmm7
 ; AVX512-FCP-NEXT:    vpshufb {{.*#+}} xmm8 = zero,xmm7[8,u],zero,xmm7[7],zero,xmm7[9,u,11,u],zero,xmm7[10],zero,xmm7[12,u],zero
-; AVX512-FCP-NEXT:    vpshufb {{.*#+}} xmm9 = xmm1[8],zero,xmm1[u,7],zero,xmm1[9],zero,xmm1[u],zero,xmm1[u,10],zero,xmm1[12],zero,xmm1[u,11]
+; AVX512-FCP-NEXT:    vpshufb {{.*#+}} xmm9 = xmm2[8],zero,xmm2[u,7],zero,xmm2[9],zero,xmm2[u],zero,xmm2[u,10],zero,xmm2[12],zero,xmm2[u,11]
 ; AVX512-FCP-NEXT:    vpor %xmm9, %xmm8, %xmm8
 ; AVX512-FCP-NEXT:    vinserti32x4 $2, %xmm8, %zmm6, %zmm6
 ; AVX512-FCP-NEXT:    vpermq {{.*#+}} zmm6 = zmm6[0,0,1,1,4,4,5,5]
-; AVX512-FCP-NEXT:    vpunpcklbw {{.*#+}} xmm7 = xmm1[0],xmm7[0],xmm1[1],xmm7[1],xmm1[2],xmm7[2],xmm1[3],xmm7[3],xmm1[4],xmm7[4],xmm1[5],xmm7[5],xmm1[6],xmm7[6],xmm1[7],xmm7[7]
+; AVX512-FCP-NEXT:    vpunpcklbw {{.*#+}} xmm7 = xmm2[0],xmm7[0],xmm2[1],xmm7[1],xmm2[2],xmm7[2],xmm2[3],xmm7[3],xmm2[4],xmm7[4],xmm2[5],xmm7[5],xmm2[6],xmm7[6],xmm2[7],xmm7[7]
 ; AVX512-FCP-NEXT:    vpshufb {{.*#+}} xmm7 = xmm7[0,1,4,5,u,2,3,6,7,10,11,u,8,9,12,13]
 ; AVX512-FCP-NEXT:    vpshufb {{.*#+}} xmm5 = zero,xmm5[6],zero,xmm5[8,u],zero,xmm5[7],zero,xmm5[9],zero,xmm5[11,u],zero,xmm5[10],zero,xmm5[12]
-; AVX512-FCP-NEXT:    vpshufb {{.*#+}} xmm8 = xmm0[6],zero,xmm0[8],zero,xmm0[u,7],zero,xmm0[9],zero,xmm0[11],zero,xmm0[u,10],zero,xmm0[12],zero
+; AVX512-FCP-NEXT:    vpshufb {{.*#+}} xmm8 = xmm1[6],zero,xmm1[8],zero,xmm1[u,7],zero,xmm1[9],zero,xmm1[11],zero,xmm1[u,10],zero,xmm1[12],zero
 ; AVX512-FCP-NEXT:    vpor %xmm5, %xmm8, %xmm5
 ; AVX512-FCP-NEXT:    vinserti32x4 $2, %xmm5, %zmm7, %zmm5
 ; AVX512-FCP-NEXT:    vpermq {{.*#+}} zmm5 = zmm5[0,0,1,1,4,4,5,5]
 ; AVX512-FCP-NEXT:    vmovdqa64 {{.*#+}} zmm7 = [255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255]
 ; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} zmm5 = zmm6 ^ (zmm7 & (zmm5 ^ zmm6))
 ; AVX512-FCP-NEXT:    vpmovsxbd {{.*#+}} zmm6 = [0,0,0,0,0,0,1,1,1,1,0,2,2,2,2,0]
-; AVX512-FCP-NEXT:    vpermd %zmm4, %zmm6, %zmm6
+; AVX512-FCP-NEXT:    vpermd %zmm0, %zmm6, %zmm6
 ; AVX512-FCP-NEXT:    vmovdqa64 {{.*#+}} zmm8 = [255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255]
 ; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} zmm6 = zmm6 ^ (zmm8 & (zmm6 ^ zmm5))
-; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm5 = ymm3[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,19,u,21,u,u,20,u,22,u,24,u,u,23,u,25,u]
-; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm9 = ymm1[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u],zero,ymm1[21],zero,zero,ymm1[20],zero,ymm1[22],zero,ymm1[24],zero,zero,ymm1[23],zero,ymm1[25],zero,zero
-; AVX512-FCP-NEXT:    vbroadcasti128 {{.*#+}} ymm10 = [255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255,255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255]
+; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm5 = ymm3[u,u,u,u,13,u,u,u,u,14,u,u,u,u,15,u,u,u,u,16,u,u,u,u,17,u,u,u,u,18,u,u]
+; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm9 = ymm1[0,0,12,13],zero,ymm1[0,0,0,14],zero,ymm1[0,0,14,15],zero,ymm1[0,16,16,16],zero,ymm1[16,16,16,17],zero,ymm1[16,16,16,18],zero,ymm1[16,16]
+; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm9 = ymm9 | (ymm5 & ~ymm8)
+; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm5 = ymm3[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,19,u,21,u,u,20,u,22,u,24,u,u,23,u]
+; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm8 = ymm1[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,18,19],zero,ymm1[21],zero,ymm1[21,20],zero,ymm1[22],zero,ymm1[24],zero,ymm1[22,23],zero,ymm1[25]
+; AVX512-FCP-NEXT:    vbroadcasti128 {{.*#+}} ymm10 = [255,255,0,255,0,255,255,0,255,0,255,0,255,255,0,255,255,255,0,255,0,255,255,0,255,0,255,0,255,255,0,255]
 ; AVX512-FCP-NEXT:    # ymm10 = mem[0,1,0,1]
-; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm9 = ymm9 | (ymm5 & ymm10)
-; AVX512-FCP-NEXT:    vpermq {{.*#+}} ymm5 = ymm9[2,2,3,3]
-; AVX512-FCP-NEXT:    vpmovsxbd {{.*#+}} ymm9 = [3,3,3,0,4,4,4,4]
-; AVX512-FCP-NEXT:    vpermd %ymm1, %ymm9, %ymm9
-; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm11 = ymm3[u,u,13,u,u,u,u,14,u,u,u,u,15,u,u,u,u,16,u,u,u,u,17,u,u,u,u,18,u,u,u,u]
-; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm11 = ymm11 ^ (mem & (ymm11 ^ ymm9))
-; AVX512-FCP-NEXT:    vinserti64x4 $1, %ymm5, %zmm11, %zmm5
-; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm9 = ymm2[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,19,u,21,u,u,20,u,22,u,24,u,u,23,u]
-; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm11 = ymm0[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,18,19],zero,ymm0[21],zero,ymm0[21,20],zero,ymm0[22],zero,ymm0[24],zero,ymm0[22,23],zero,ymm0[25]
-; AVX512-FCP-NEXT:    vbroadcasti128 {{.*#+}} ymm12 = [255,255,0,255,0,255,255,0,255,0,255,0,255,255,0,255,255,255,0,255,0,255,255,0,255,0,255,0,255,255,0,255]
-; AVX512-FCP-NEXT:    # ymm12 = mem[0,1,0,1]
-; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm11 = ymm11 | (ymm9 & ~ymm12)
-; AVX512-FCP-NEXT:    vpermq {{.*#+}} ymm9 = ymm11[2,2,3,3]
-; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm11 = ymm0[u,u,12,13,u,u,u,u,14,15,u,u,14,15,u,u,u,u,16,17,u,u,16,17,u,u,u,u,18,19,u,u]
-; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm13 = ymm2[u,u,u,u,13,u,u,u,u,14,u,u,u,u,15,u,u,u,u,16,u,u,u,u,17,u,u,u,u,18,u,u]
-; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm13 = ymm13 ^ (ymm8 & (ymm13 ^ ymm11))
-; AVX512-FCP-NEXT:    vinserti64x4 $1, %ymm9, %zmm13, %zmm8
-; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} zmm8 = zmm8 ^ (mem & (zmm8 ^ zmm5))
-; AVX512-FCP-NEXT:    vpmovsxbd {{.*#+}} ymm5 = [4,0,5,5,5,5,0,6]
-; AVX512-FCP-NEXT:    vpermd %ymm4, %ymm5, %ymm5
-; AVX512-FCP-NEXT:    vpmovsxbd {{.*#+}} ymm9 = [3,3,3,3,0,4,4,4]
-; AVX512-FCP-NEXT:    vpermd %ymm4, %ymm9, %ymm9
+; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm8 = ymm8 | (ymm5 & ~ymm10)
+; AVX512-FCP-NEXT:    vpermq {{.*#+}} ymm5 = ymm8[2,2,3,3]
 ; AVX512-FCP-NEXT:    vinserti64x4 $1, %ymm5, %zmm9, %zmm5
-; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} zmm5 = zmm5 ^ (mem & (zmm5 ^ zmm8))
-; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm3 = ymm3[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,27,u,u,26,u,28,u,u,u,u,29,u,31,u,u,30]
-; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm1 = ymm1[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u],zero,zero,ymm1[26],zero,ymm1[28],zero,zero,ymm1[27],zero,ymm1[29],zero,ymm1[31],zero,zero,ymm1[30],zero
-; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm1 = ymm1 | (ymm3 & ymm12)
+; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm8 = ymm4[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,19,u,21,u,u,20,u,22,u,24,u,u,23,u,25,u]
+; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm9 = ymm2[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u],zero,ymm2[21],zero,zero,ymm2[20],zero,ymm2[22],zero,ymm2[24],zero,zero,ymm2[23],zero,ymm2[25],zero,zero
+; AVX512-FCP-NEXT:    vbroadcasti128 {{.*#+}} ymm11 = [255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255,255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255]
+; AVX512-FCP-NEXT:    # ymm11 = mem[0,1,0,1]
+; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm9 = ymm9 | (ymm8 & ymm11)
+; AVX512-FCP-NEXT:    vpermq {{.*#+}} ymm8 = ymm9[2,2,3,3]
+; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm9 = ymm4[u,u,13,u,u,u,u,14,u,u,u,u,15,u,u,u,u,16,u,u,u,u,17,u,u,u,u,18,u,u,u,u]
+; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm12 = ymm2[12,13],zero,ymm2[15,12,13,14],zero,ymm2[12,13,14,15],zero,ymm2[1,2,3,16],zero,ymm2[18,19,16,17],zero,ymm2[19,16,17,18],zero,ymm2[16,17,18,19]
+; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm12 = ymm12 | (ymm9 & ~mem)
+; AVX512-FCP-NEXT:    vinserti64x4 $1, %ymm8, %zmm12, %zmm8
+; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} zmm8 = zmm5 ^ (mem & (zmm8 ^ zmm5))
+; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm5 = ymm0[12],zero,zero,zero,zero,ymm0[13],zero,zero,zero,zero,ymm0[14],zero,zero,zero,zero,ymm0[15],zero,zero,zero,zero,ymm0[16],zero,zero,zero,zero,ymm0[17],zero,zero,zero,zero,ymm0[18],zero
+; AVX512-FCP-NEXT:    vpmovsxbd {{.*#+}} ymm9 = [4,0,5,5,5,5,0,6]
+; AVX512-FCP-NEXT:    vpermd %ymm0, %ymm9, %ymm9
+; AVX512-FCP-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %ymm9, %ymm9
+; AVX512-FCP-NEXT:    vinserti64x4 $1, %ymm9, %zmm5, %zmm5
+; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} zmm5 = zmm5 | (zmm8 & mem)
+; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm4 = ymm4[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,27,u,u,26,u,28,u,u,u,u,29,u,31,u,u,30]
+; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm2 = ymm2[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u],zero,zero,ymm2[26],zero,ymm2[28],zero,zero,ymm2[27],zero,ymm2[29],zero,ymm2[31],zero,zero,ymm2[30],zero
+; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm2 = ymm2 | (ymm4 & ymm10)
+; AVX512-FCP-NEXT:    vpermq {{.*#+}} ymm2 = ymm2[2,2,3,3]
+; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm3 = ymm3[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,25,u,27,u,u,26,u,28,u,30,u,u,29,u,31,u]
+; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm1 = ymm1[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u],zero,ymm1[27],zero,zero,ymm1[26],zero,ymm1[28],zero,ymm1[30],zero,zero,ymm1[29],zero,ymm1[31],zero,zero
+; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm1 = ymm1 | (ymm3 & ymm11)
 ; AVX512-FCP-NEXT:    vpermq {{.*#+}} ymm1 = ymm1[2,2,3,3]
-; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm2 = ymm2[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,25,u,27,u,u,26,u,28,u,30,u,u,29,u,31,u]
-; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm0 = ymm0[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u],zero,ymm0[27],zero,zero,ymm0[26],zero,ymm0[28],zero,ymm0[30],zero,zero,ymm0[29],zero,ymm0[31],zero,zero
-; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm0 = ymm0 | (ymm2 & ymm10)
-; AVX512-FCP-NEXT:    vpermq {{.*#+}} ymm0 = ymm0[2,2,3,3]
-; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm7 = ymm1 ^ (ymm7 & (ymm0 ^ ymm1))
-; AVX512-FCP-NEXT:    vpmovsxbd {{.*#+}} ymm0 = [6,6,6,6,7,7,7,7]
-; AVX512-FCP-NEXT:    vpermd %ymm4, %ymm0, %ymm0
+; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm7 = ymm2 ^ (ymm7 & (ymm1 ^ ymm2))
+; AVX512-FCP-NEXT:    vpmovsxbd {{.*#+}} ymm1 = [6,6,6,6,7,7,7,7]
+; AVX512-FCP-NEXT:    vpermd %ymm0, %ymm1, %ymm0
 ; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm0 = ymm0 ^ (mem & (ymm0 ^ ymm7))
 ; AVX512-FCP-NEXT:    vmovdqa64 %ymm0, 128(%r9)
 ; AVX512-FCP-NEXT:    vmovdqa64 %zmm5, 64(%r9)
@@ -2544,24 +2542,24 @@ define void @store_i8_stride5_vf32(ptr %in.vecptr0, ptr %in.vecptr1, ptr %in.vec
 ;
 ; AVX512DQ-LABEL: store_i8_stride5_vf32:
 ; AVX512DQ:       # %bb.0:
-; AVX512DQ-NEXT:    vmovdqa (%rdi), %ymm1
-; AVX512DQ-NEXT:    vmovdqa (%rsi), %ymm3
-; AVX512DQ-NEXT:    vmovdqa (%rdx), %ymm0
-; AVX512DQ-NEXT:    vmovdqa (%rcx), %ymm2
-; AVX512DQ-NEXT:    vmovdqa (%r8), %ymm4
+; AVX512DQ-NEXT:    vmovdqa (%rdi), %ymm2
+; AVX512DQ-NEXT:    vmovdqa (%rsi), %ymm4
+; AVX512DQ-NEXT:    vmovdqa (%rdx), %ymm1
+; AVX512DQ-NEXT:    vmovdqa (%rcx), %ymm3
+; AVX512DQ-NEXT:    vmovdqa (%r8), %ymm0
 ; AVX512DQ-NEXT:    vmovdqa (%rcx), %xmm5
-; AVX512DQ-NEXT:    vpunpcklbw {{.*#+}} xmm6 = xmm5[0],xmm0[0],xmm5[1],xmm0[1],xmm5[2],xmm0[2],xmm5[3],xmm0[3],xmm5[4],xmm0[4],xmm5[5],xmm0[5],xmm5[6],xmm0[6],xmm5[7],xmm0[7]
+; AVX512DQ-NEXT:    vpunpcklbw {{.*#+}} xmm6 = xmm5[0],xmm1[0],xmm5[1],xmm1[1],xmm5[2],xmm1[2],xmm5[3],xmm1[3],xmm5[4],xmm1[4],xmm5[5],xmm1[5],xmm5[6],xmm1[6],xmm5[7],xmm1[7]
 ; AVX512DQ-NEXT:    vpshufb {{.*#+}} xmm6 = xmm6[2,u,1,0,5,4,u,3,u,7,6,11,10,u,9,8]
 ; AVX512DQ-NEXT:    vmovdqa (%rsi), %xmm7
 ; AVX512DQ-NEXT:    vpshufb {{.*#+}} xmm8 = zero,xmm7[8,u],zero,xmm7[7],zero,xmm7[9,u,11,u],zero,xmm7[10],zero,xmm7[12,u],zero
-; AVX512DQ-NEXT:    vpshufb {{.*#+}} xmm9 = xmm1[8],zero,xmm1[u,7],zero,xmm1[9],zero,xmm1[u],zero,xmm1[u,10],zero,xmm1[12],zero,xmm1[u,11]
+; AVX512DQ-NEXT:    vpshufb {{.*#+}} xmm9 = xmm2[8],zero,xmm2[u,7],zero,xmm2[9],zero,xmm2[u],zero,xmm2[u,10],zero,xmm2[12],zero,xmm2[u,11]
 ; AVX512DQ-NEXT:    vpor %xmm9, %xmm8, %xmm8
 ; AVX512DQ-NEXT:    vinserti32x4 $2, %xmm8, %zmm6, %zmm6
 ; AVX512DQ-NEXT:    vpermq {{.*#+}} zmm6 = zmm6[0,0,1,1,4,4,5,5]
-; AVX512DQ-NEXT:    vpunpcklbw {{.*#+}} xmm7 = xmm1[0],xmm7[0],xmm1[1],xmm7[1],xmm1[2],xmm7[2],xmm1[3],xmm7[3],xmm1[4],xmm7[4],xmm1[5],xmm7[5],xmm1[6],xmm7[6],xmm1[7],xmm7[7]
+; AVX512DQ-NEXT:    vpunpcklbw {{.*#+}} xmm7 = xmm2[0],xmm7[0],xmm2[1],xmm7[1],xmm2[2],xmm7[2],xmm2[3],xmm7[3],xmm2[4],xmm7[4],xmm2[5],xmm7[5],xmm2[6],xmm7[6],xmm2[7],xmm7[7]
 ; AVX512DQ-NEXT:    vpshufb {{.*#+}} xmm7 = xmm7[0,1,4,5,u,2,3,6,7,10,11,u,8,9,12,13]
 ; AVX512DQ-NEXT:    vpshufb {{.*#+}} xmm5 = zero,xmm5[6],zero,xmm5[8,u],zero,xmm5[7],zero,xmm5[9],zero,xmm5[11,u],zero,xmm5[10],zero,xmm5[12]
-; AVX512DQ-NEXT:    vpshufb {{.*#+}} xmm8 = xmm0[6],zero,xmm0[8],zero,xmm0[u,7],zero,xmm0[9],zero,xmm0[11],zero,xmm0[u,10],zero,xmm0[12],zero
+; AVX512DQ-NEXT:    vpshufb {{.*#+}} xmm8 = xmm1[6],zero,xmm1[8],zero,xmm1[u,7],zero,xmm1[9],zero,xmm1[11],zero,xmm1[u,10],zero,xmm1[12],zero
 ; AVX512DQ-NEXT:    vpor %xmm5, %xmm8, %xmm5
 ; AVX512DQ-NEXT:    vinserti32x4 $2, %xmm5, %zmm7, %zmm5
 ; AVX512DQ-NEXT:    vpermq {{.*#+}} zmm5 = zmm5[0,0,1,1,4,4,5,5]
@@ -2572,44 +2570,43 @@ define void @store_i8_stride5_vf32(ptr %in.vecptr0, ptr %in.vecptr1, ptr %in.vec
 ; AVX512DQ-NEXT:    vpermd %zmm6, %zmm8, %zmm6
 ; AVX512DQ-NEXT:    vmovdqa64 {{.*#+}} zmm8 = [255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255]
 ; AVX512DQ-NEXT:    vpternlogq {{.*#+}} zmm6 = zmm6 ^ (zmm8 & (zmm6 ^ zmm5))
-; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm5 = ymm3[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,19,u,21,u,u,20,u,22,u,24,u,u,23,u,25,u]
-; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm9 = ymm1[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u],zero,ymm1[21],zero,zero,ymm1[20],zero,ymm1[22],zero,ymm1[24],zero,zero,ymm1[23],zero,ymm1[25],zero,zero
-; AVX512DQ-NEXT:    vbroadcasti128 {{.*#+}} ymm10 = [255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255,255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255]
+; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm5 = ymm3[u,u,u,u,13,u,u,u,u,14,u,u,u,u,15,u,u,u,u,16,u,u,u,u,17,u,u,u,u,18,u,u]
+; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm9 = ymm1[0,0,12,13],zero,ymm1[0,0,0,14],zero,ymm1[0,0,14,15],zero,ymm1[0,16,16,16],zero,ymm1[16,16,16,17],zero,ymm1[16,16,16,18],zero,ymm1[16,16]
+; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm9 = ymm9 | (ymm5 & ~ymm8)
+; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm5 = ymm3[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,19,u,21,u,u,20,u,22,u,24,u,u,23,u]
+; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm8 = ymm1[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,18,19],zero,ymm1[21],zero,ymm1[21,20],zero,ymm1[22],zero,ymm1[24],zero,ymm1[22,23],zero,ymm1[25]
+; AVX512DQ-NEXT:    vbroadcasti128 {{.*#+}} ymm10 = [255,255,0,255,0,255,255,0,255,0,255,0,255,255,0,255,255,255,0,255,0,255,255,0,255,0,255,0,255,255,0,255]
 ; AVX512DQ-NEXT:    # ymm10 = mem[0,1,0,1]
-; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm9 = ymm9 | (ymm5 & ymm10)
-; AVX512DQ-NEXT:    vpermq {{.*#+}} ymm5 = ymm9[2,2,3,3]
-; AVX512DQ-NEXT:    vpmovsxbd {{.*#+}} ymm9 = [3,3,3,0,4,4,4,4]
-; AVX512DQ-NEXT:    vpermd %ymm1, %ymm9, %ymm9
-; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm11 = ymm3[u,u,13,u,u,u,u,14,u,u,u,u,15,u,u,u,u,16,u,u,u,u,17,u,u,u,u,18,u,u,u,u]
-; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm11 = ymm11 ^ (mem & (ymm11 ^ ymm9))
-; AVX512DQ-NEXT:    vinserti64x4 $1, %ymm5, %zmm11, %zmm5
-; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm9 = ymm2[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,19,u,21,u,u,20,u,22,u,24,u,u,23,u]
-; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm11 = ymm0[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,18,19],zero,ymm0[21],zero,ymm0[21,20],zero,ymm0[22],zero,ymm0[24],zero,ymm0[22,23],zero,ymm0[25]
-; AVX512DQ-NEXT:    vbroadcasti128 {{.*#+}} ymm12 = [255,255,0,255,0,255,255,0,255,0,255,0,255,255,0,255,255,255,0,255,0,255,255,0,255,0,255,0,255,255,0,255]
-; AVX512DQ-NEXT:    # ymm12 = mem[0,1,0,1]
-; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm11 = ymm11 | (ymm9 & ~ymm12)
-; AVX512DQ-NEXT:    vpermq {{.*#+}} ymm9 = ymm11[2,2,3,3]
-; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm11 = ymm0[u,u,12,13,u,u,u,u,14,15,u,u,14,15,u,u,u,u,16,17,u,u,16,17,u,u,u,u,18,19,u,u]
-; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm13 = ymm2[u,u,u,u,13,u,u,u,u,14,u,u,u,u,15,u,u,u,u,16,u,u,u,u,17,u,u,u,u,18,u,u]
-; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm13 = ymm13 ^ (ymm8 & (ymm13 ^ ymm11))
-; AVX512DQ-NEXT:    vinserti64x4 $1, %ymm9, %zmm13, %zmm8
-; AVX512DQ-NEXT:    vpternlogq {{.*#+}} zmm8 = zmm8 ^ (mem & (zmm8 ^ zmm5))
-; AVX512DQ-NEXT:    vpmovsxbd {{.*#+}} ymm5 = [3,3,3,3,0,4,4,4]
-; AVX512DQ-NEXT:    vpermd %ymm4, %ymm5, %ymm5
-; AVX512DQ-NEXT:    vpshufd {{.*#+}} ymm9 = ymm4[0,2,1,1,4,6,5,5]
+; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm8 = ymm8 | (ymm5 & ~ymm10)
+; AVX512DQ-NEXT:    vpermq {{.*#+}} ymm5 = ymm8[2,2,3,3]
+; AVX512DQ-NEXT:    vinserti64x4 $1, %ymm5, %zmm9, %zmm5
+; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm8 = ymm4[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,19,u,21,u,u,20,u,22,u,24,u,u,23,u,25,u]
+; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm9 = ymm2[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u],zero,ymm2[21],zero,zero,ymm2[20],zero,ymm2[22],zero,ymm2[24],zero,zero,ymm2[23],zero,ymm2[25],zero,zero
+; AVX512DQ-NEXT:    vbroadcasti128 {{.*#+}} ymm11 = [255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255,255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255]
+; AVX512DQ-NEXT:    # ymm11 = mem[0,1,0,1]
+; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm9 = ymm9 | (ymm8 & ymm11)
+; AVX512DQ-NEXT:    vpermq {{.*#+}} ymm8 = ymm9[2,2,3,3]
+; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm9 = ymm4[u,u,13,u,u,u,u,14,u,u,u,u,15,u,u,u,u,16,u,u,u,u,17,u,u,u,u,18,u,u,u,u]
+; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm12 = ymm2[12,13],zero,ymm2[15,12,13,14],zero,ymm2[12,13,14,15],zero,ymm2[1,2,3,16],zero,ymm2[18,19,16,17],zero,ymm2[19,16,17,18],zero,ymm2[16,17,18,19]
+; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm12 = ymm12 | (ymm9 & ~mem)
+; AVX512DQ-NEXT:    vinserti64x4 $1, %ymm8, %zmm12, %zmm8
+; AVX512DQ-NEXT:    vpternlogq {{.*#+}} zmm8 = zmm5 ^ (mem & (zmm8 ^ zmm5))
+; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm5 = ymm0[12],zero,zero,zero,zero,ymm0[13],zero,zero,zero,zero,ymm0[14],zero,zero,zero,zero,ymm0[15],zero,zero,zero,zero,ymm0[16],zero,zero,zero,zero,ymm0[17],zero,zero,zero,zero,ymm0[18],zero
+; AVX512DQ-NEXT:    vpshufd {{.*#+}} ymm9 = ymm0[0,2,1,1,4,6,5,5]
 ; AVX512DQ-NEXT:    vpermq {{.*#+}} ymm9 = ymm9[2,3,3,2]
+; AVX512DQ-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %ymm9, %ymm9
 ; AVX512DQ-NEXT:    vinserti64x4 $1, %ymm9, %zmm5, %zmm5
-; AVX512DQ-NEXT:    vpternlogq {{.*#+}} zmm5 = zmm5 ^ (mem & (zmm5 ^ zmm8))
-; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm3 = ymm3[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,27,u,u,26,u,28,u,u,u,u,29,u,31,u,u,30]
-; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm1 = ymm1[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u],zero,zero,ymm1[26],zero,ymm1[28],zero,zero,ymm1[27],zero,ymm1[29],zero,ymm1[31],zero,zero,ymm1[30],zero
-; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm1 = ymm1 | (ymm3 & ymm12)
+; AVX512DQ-NEXT:    vpternlogq {{.*#+}} zmm5 = zmm5 | (zmm8 & mem)
+; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm4 = ymm4[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,27,u,u,26,u,28,u,u,u,u,29,u,31,u,u,30]
+; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm2 = ymm2[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u],zero,zero,ymm2[26],zero,ymm2[28],zero,zero,ymm2[27],zero,ymm2[29],zero,ymm2[31],zero,zero,ymm2[30],zero
+; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm2 = ymm2 | (ymm4 & ymm10)
+; AVX512DQ-NEXT:    vpermq {{.*#+}} ymm2 = ymm2[2,2,3,3]
+; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm3 = ymm3[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,25,u,27,u,u,26,u,28,u,30,u,u,29,u,31,u]
+; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm1 = ymm1[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u],zero,ymm1[27],zero,zero,ymm1[26],zero,ymm1[28],zero,ymm1[30],zero,zero,ymm1[29],zero,ymm1[31],zero,zero
+; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm1 = ymm1 | (ymm3 & ymm11)
 ; AVX512DQ-NEXT:    vpermq {{.*#+}} ymm1 = ymm1[2,2,3,3]
-; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm2 = ymm2[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,25,u,27,u,u,26,u,28,u,30,u,u,29,u,31,u]
-; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm0 = ymm0[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u],zero,ymm0[27],zero,zero,ymm0[26],zero,ymm0[28],zero,ymm0[30],zero,zero,ymm0[29],zero,ymm0[31],zero,zero
-; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm0 = ymm0 | (ymm2 & ymm10)
-; AVX512DQ-NEXT:    vpermq {{.*#+}} ymm0 = ymm0[2,2,3,3]
-; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm7 = ymm1 ^ (ymm7 & (ymm0 ^ ymm1))
-; AVX512DQ-NEXT:    vpshufd {{.*#+}} ymm0 = ymm4[2,2,3,3,6,6,7,7]
+; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm7 = ymm2 ^ (ymm7 & (ymm1 ^ ymm2))
+; AVX512DQ-NEXT:    vpshufd {{.*#+}} ymm0 = ymm0[2,2,3,3,6,6,7,7]
 ; AVX512DQ-NEXT:    vpermq {{.*#+}} ymm0 = ymm0[2,2,3,3]
 ; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm0 = ymm0 ^ (mem & (ymm0 ^ ymm7))
 ; AVX512DQ-NEXT:    vmovdqa64 %ymm0, 128(%r9)
@@ -2620,72 +2617,71 @@ define void @store_i8_stride5_vf32(ptr %in.vecptr0, ptr %in.vecptr1, ptr %in.vec
 ;
 ; AVX512DQ-FCP-LABEL: store_i8_stride5_vf32:
 ; AVX512DQ-FCP:       # %bb.0:
-; AVX512DQ-FCP-NEXT:    vmovdqa (%rdi), %ymm1
-; AVX512DQ-FCP-NEXT:    vmovdqa (%rsi), %ymm3
-; AVX512DQ-FCP-NEXT:    vmovdqa (%rdx), %ymm0
-; AVX512DQ-FCP-NEXT:    vmovdqa (%rcx), %ymm2
-; AVX512DQ-FCP-NEXT:    vmovdqa (%r8), %ymm4
+; AVX512DQ-FCP-NEXT:    vmovdqa (%rdi), %ymm2
+; AVX512DQ-FCP-NEXT:    vmovdqa (%rsi), %ymm4
+; AVX512DQ-FCP-NEXT:    vmovdqa (%rdx), %ymm1
+; AVX512DQ-FCP-NEXT:    vmovdqa (%rcx), %ymm3
+; AVX512DQ-FCP-NEXT:    vmovdqa (%r8), %ymm0
 ; AVX512DQ-FCP-NEXT:    vmovdqa (%rcx), %xmm5
-; AVX512DQ-FCP-NEXT:    vpunpcklbw {{.*#+}} xmm6 = xmm5[0],xmm0[0],xmm5[1],xmm0[1],xmm5[2],xmm0[2],xmm5[3],xmm0[3],xmm5[4],xmm0[4],xmm5[5],xmm0[5],xmm5[6],xmm0[6],xmm5[7],xmm0[7]
+; AVX512DQ-FCP-NEXT:    vpunpcklbw {{.*#+}} xmm6 = xmm5[0],xmm1[0],xmm5[1],xmm1[1],xmm5[2],xmm1[2],xmm5[3],xmm1[3],xmm5[4],xmm1[4],xmm5[5],xmm1[5],xmm5[6],xmm1[6],xmm5[7],xmm1[7]
 ; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} xmm6 = xmm6[2,u,1,0,5,4,u,3,u,7,6,11,10,u,9,8]
 ; AVX512DQ-FCP-NEXT:    vmovdqa (%rsi), %xmm7
 ; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} xmm8 = zero,xmm7[8,u],zero,xmm7[7],zero,xmm7[9,u,11,u],zero,xmm7[10],zero,xmm7[12,u],zero
-; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} xmm9 = xmm1[8],zero,xmm1[u,7],zero,xmm1[9],zero,xmm1[u],zero,xmm1[u,10],zero,xmm1[12],zero,xmm1[u,11]
+; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} xmm9 = xmm2[8],zero,xmm2[u,7],zero,xmm2[9],zero,xmm2[u],zero,xmm2[u,10],zero,xmm2[12],zero,xmm2[u,11]
 ; AVX512DQ-FCP-NEXT:    vpor %xmm9, %xmm8, %xmm8
 ; AVX512DQ-FCP-NEXT:    vinserti32x4 $2, %xmm8, %zmm6, %zmm6
 ; AVX512DQ-FCP-NEXT:    vpermq {{.*#+}} zmm6 = zmm6[0,0,1,1,4,4,5,5]
-; AVX512DQ-FCP-NEXT:    vpunpcklbw {{.*#+}} xmm7 = xmm1[0],xmm7[0],xmm1[1],xmm7[1],xmm1[2],xmm7[2],xmm1[3],xmm7[3],xmm1[4],xmm7[4],xmm1[5],xmm7[5],xmm1[6],xmm7[6],xmm1[7],xmm7[7]
+; AVX512DQ-FCP-NEXT:    vpunpcklbw {{.*#+}} xmm7 = xmm2[0],xmm7[0],xmm2[1],xmm7[1],xmm2[2],xmm7[2],xmm2[3],xmm7[3],xmm2[4],xmm7[4],xmm2[5],xmm7[5],xmm2[6],xmm7[6],xmm2[7],xmm7[7]
 ; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} xmm7 = xmm7[0,1,4,5,u,2,3,6,7,10,11,u,8,9,12,13]
 ; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} xmm5 = zero,xmm5[6],zero,xmm5[8,u],zero,xmm5[7],zero,xmm5[9],zero,xmm5[11,u],zero,xmm5[10],zero,xmm5[12]
-; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} xmm8 = xmm0[6],zero,xmm0[8],zero,xmm0[u,7],zero,xmm0[9],zero,xmm0[11],zero,xmm0[u,10],zero,xmm0[12],zero
+; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} xmm8 = xmm1[6],zero,xmm1[8],zero,xmm1[u,7],zero,xmm1[9],zero,xmm1[11],zero,xmm1[u,10],zero,xmm1[12],zero
 ; AVX512DQ-FCP-NEXT:    vpor %xmm5, %xmm8, %xmm5
 ; AVX512DQ-FCP-NEXT:    vinserti32x4 $2, %xmm5, %zmm7, %zmm5
 ; AVX512DQ-FCP-NEXT:    vpermq {{.*#+}} zmm5 = zmm5[0,0,1,1,4,4,5,5]
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 {{.*#+}} zmm7 = [255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255]
 ; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} zmm5 = zmm6 ^ (zmm7 & (zmm5 ^ zmm6))
 ; AVX512DQ-FCP-NEXT:    vpmovsxbd {{.*#+}} zmm6 = [0,0,0,0,0,0,1,1,1,1,0,2,2,2,2,0]
-; AVX512DQ-FCP-NEXT:    vpermd %zmm4, %zmm6, %zmm6
+; AVX512DQ-FCP-NEXT:    vpermd %zmm0, %zmm6, %zmm6
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 {{.*#+}} zmm8 = [255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255]
 ; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} zmm6 = zmm6 ^ (zmm8 & (zmm6 ^ zmm5))
-; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm5 = ymm3[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,19,u,21,u,u,20,u,22,u,24,u,u,23,u,25,u]
-; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm9 = ymm1[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u],zero,ymm1[21],zero,zero,ymm1[20],zero,ymm1[22],zero,ymm1[24],zero,zero,ymm1[23],zero,ymm1[25],zero,zero
-; AVX512DQ-FCP-NEXT:    vbroadcasti128 {{.*#+}} ymm10 = [255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255,255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255]
+; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm5 = ymm3[u,u,u,u,13,u,u,u,u,14,u,u,u,u,15,u,u,u,u,16,u,u,u,u,17,u,u,u,u,18,u,u]
+; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm9 = ymm1[0,0,12,13],zero,ymm1[0,0,0,14],zero,ymm1[0,0,14,15],zero,ymm1[0,16,16,16],zero,ymm1[16,16,16,17],zero,ymm1[16,16,16,18],zero,ymm1[16,16]
+; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm9 = ymm9 | (ymm5 & ~ymm8)
+; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm5 = ymm3[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,19,u,21,u,u,20,u,22,u,24,u,u,23,u]
+; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm8 = ymm1[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,18,19],zero,ymm1[21],zero,ymm1[21,20],zero,ymm1[22],zero,ymm1[24],zero,ymm1[22,23],zero,ymm1[25]
+; AVX512DQ-FCP-NEXT:    vbroadcasti128 {{.*#+}} ymm10 = [255,255,0,255,0,255,255,0,255,0,255,0,255,255,0,255,255,255,0,255,0,255,255,0,255,0,255,0,255,255,0,255]
 ; AVX512DQ-FCP-NEXT:    # ymm10 = mem[0,1,0,1]
-; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm9 = ymm9 | (ymm5 & ymm10)
-; AVX512DQ-FCP-NEXT:    vpermq {{.*#+}} ymm5 = ymm9[2,2,3,3]
-; AVX512DQ-FCP-NEXT:    vpmovsxbd {{.*#+}} ymm9 = [3,3,3,0,4,4,4,4]
-; AVX512DQ-FCP-NEXT:    vpermd %ymm1, %ymm9, %ymm9
-; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm11 = ymm3[u,u,13,u,u,u,u,14,u,u,u,u,15,u,u,u,u,16,u,u,u,u,17,u,u,u,u,18,u,u,u,u]
-; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm11 = ymm11 ^ (mem & (ymm11 ^ ymm9))
-; AVX512DQ-FCP-NEXT:    vinserti64x4 $1, %ymm5, %zmm11, %zmm5
-; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm9 = ymm2[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,19,u,21,u,u,20,u,22,u,24,u,u,23,u]
-; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm11 = ymm0[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,18,19],zero,ymm0[21],zero,ymm0[21,20],zero,ymm0[22],zero,ymm0[24],zero,ymm0[22,23],zero,ymm0[25]
-; AVX512DQ-FCP-NEXT:    vbroadcasti128 {{.*#+}} ymm12 = [255,255,0,255,0,255,255,0,255,0,255,0,255,255,0,255,255,255,0,255,0,255,255,0,255,0,255,0,255,255,0,255]
-; AVX512DQ-FCP-NEXT:    # ymm12 = mem[0,1,0,1]
-; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm11 = ymm11 | (ymm9 & ~ymm12)
-; AVX512DQ-FCP-NEXT:    vpermq {{.*#+}} ymm9 = ymm11[2,2,3,3]
-; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm11 = ymm0[u,u,12,13,u,u,u,u,14,15,u,u,14,15,u,u,u,u,16,17,u,u,16,17,u,u,u,u,18,19,u,u]
-; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm13 = ymm2[u,u,u,u,13,u,u,u,u,14,u,u,u,u,15,u,u,u,u,16,u,u,u,u,17,u,u,u,u,18,u,u]
-; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm13 = ymm13 ^ (ymm8 & (ymm13 ^ ymm11))
-; AVX512DQ-FCP-NEXT:    vinserti64x4 $1, %ymm9, %zmm13, %zmm8
-; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} zmm8 = zmm8 ^ (mem & (zmm8 ^ zmm5))
-; AVX512DQ-FCP-NEXT:    vpmovsxbd {{.*#+}} ymm5 = [4,0,5,5,5,5,0,6]
-; AVX512DQ-FCP-NEXT:    vpermd %ymm4, %ymm5, %ymm5
-; AVX512DQ-FCP-NEXT:    vpmovsxbd {{.*#+}} ymm9 = [3,3,3,3,0,4,4,4]
-; AVX512DQ-FCP-NEXT:    vpermd %ymm4, %ymm9, %ymm9
+; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm8 = ymm8 | (ymm5 & ~ymm10)
+; AVX512DQ-FCP-NEXT:    vpermq {{.*#+}} ymm5 = ymm8[2,2,3,3]
 ; AVX512DQ-FCP-NEXT:    vinserti64x4 $1, %ymm5, %zmm9, %zmm5
-; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} zmm5 = zmm5 ^ (mem & (zmm5 ^ zmm8))
-; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm3 = ymm3[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,27,u,u,26,u,28,u,u,u,u,29,u,31,u,u,30]
-; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm1 = ymm1[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u],zero,zero,ymm1[26],zero,ymm1[28],zero,zero,ymm1[27],zero,ymm1[29],zero,ymm1[31],zero,zero,ymm1[30],zero
-; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm1 = ymm1 | (ymm3 & ymm12)
+; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm8 = ymm4[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,19,u,21,u,u,20,u,22,u,24,u,u,23,u,25,u]
+; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm9 = ymm2[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u],zero,ymm2[21],zero,zero,ymm2[20],zero,ymm2[22],zero,ymm2[24],zero,zero,ymm2[23],zero,ymm2[25],zero,zero
+; AVX512DQ-FCP-NEXT:    vbroadcasti128 {{.*#+}} ymm11 = [255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255,255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255]
+; AVX512DQ-FCP-NEXT:    # ymm11 = mem[0,1,0,1]
+; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm9 = ymm9 | (ymm8 & ymm11)
+; AVX512DQ-FCP-NEXT:    vpermq {{.*#+}} ymm8 = ymm9[2,2,3,3]
+; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm9 = ymm4[u,u,13,u,u,u,u,14,u,u,u,u,15,u,u,u,u,16,u,u,u,u,17,u,u,u,u,18,u,u,u,u]
+; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm12 = ymm2[12,13],zero,ymm2[15,12,13,14],zero,ymm2[12,13,14,15],zero,ymm2[1,2,3,16],zero,ymm2[18,19,16,17],zero,ymm2[19,16,17,18],zero,ymm2[16,17,18,19]
+; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm12 = ymm12 | (ymm9 & ~mem)
+; AVX512DQ-FCP-NEXT:    vinserti64x4 $1, %ymm8, %zmm12, %zmm8
+; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} zmm8 = zmm5 ^ (mem & (zmm8 ^ zmm5))
+; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm5 = ymm0[12],zero,zero,zero,zero,ymm0[13],zero,zero,zero,zero,ymm0[14],zero,zero,zero,zero,ymm0[15],zero,zero,zero,zero,ymm0[16],zero,zero,zero,zero,ymm0[17],zero,zero,zero,zero,ymm0[18],zero
+; AVX512DQ-FCP-NEXT:    vpmovsxbd {{.*#+}} ymm9 = [4,0,5,5,5,5,0,6]
+; AVX512DQ-FCP-NEXT:    vpermd %ymm0, %ymm9, %ymm9
+; AVX512DQ-FCP-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %ymm9, %ymm9
+; AVX512DQ-FCP-NEXT:    vinserti64x4 $1, %ymm9, %zmm5, %zmm5
+; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} zmm5 = zmm5 | (zmm8 & mem)
+; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm4 = ymm4[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,27,u,u,26,u,28,u,u,u,u,29,u,31,u,u,30]
+; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm2 = ymm2[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u],zero,zero,ymm2[26],zero,ymm2[28],zero,zero,ymm2[27],zero,ymm2[29],zero,ymm2[31],zero,zero,ymm2[30],zero
+; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm2 = ymm2 | (ymm4 & ymm10)
+; AVX512DQ-FCP-NEXT:    vpermq {{.*#+}} ymm2 = ymm2[2,2,3,3]
+; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm3 = ymm3[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,25,u,27,u,u,26,u,28,u,30,u,u,29,u,31,u]
+; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm1 = ymm1[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u],zero,ymm1[27],zero,zero,ymm1[26],zero,ymm1[28],zero,ymm1[30],zero,zero,ymm1[29],zero,ymm1[31],zero,zero
+; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm1 = ymm1 | (ymm3 & ymm11)
 ; AVX512DQ-FCP-NEXT:    vpermq {{.*#+}} ymm1 = ymm1[2,2,3,3]
-; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm2 = ymm2[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,25,u,27,u,u,26,u,28,u,30,u,u,29,u,31,u]
-; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm0 = ymm0[u,u,u,u,u,u,u,u,u,u,u,u,u,u,u,u],zero,ymm0[27],zero,zero,ymm0[26],zero,ymm0[28],zero,ymm0[30],zero,zero,ymm0[29],zero,ymm0[31],zero,zero
-; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm0 = ymm0 | (ymm2 & ymm10)
-; AVX512DQ-FCP-NEXT:    vpermq {{.*#+}} ymm0 = ymm0[2,2,3,3]
-; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm7 = ymm1 ^ (ymm7 & (ymm0 ^ ymm1))
-; AVX512DQ-FCP-NEXT:    vpmovsxbd {{.*#+}} ymm0 = [6,6,6,6,7,7,7,7]
-; AVX512DQ-FCP-NEXT:    vpermd %ymm4, %ymm0, %ymm0
+; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm7 = ymm2 ^ (ymm7 & (ymm1 ^ ymm2))
+; AVX512DQ-FCP-NEXT:    vpmovsxbd {{.*#+}} ymm1 = [6,6,6,6,7,7,7,7]
+; AVX512DQ-FCP-NEXT:    vpermd %ymm0, %ymm1, %ymm0
 ; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm0 = ymm0 ^ (mem & (ymm0 ^ ymm7))
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 %ymm0, 128(%r9)
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm5, 64(%r9)
@@ -4700,158 +4696,159 @@ define void @store_i8_stride5_vf64(ptr %in.vecptr0, ptr %in.vecptr1, ptr %in.vec
 ; AVX512-NEXT:    vmovdqa64 (%rdx), %zmm5
 ; AVX512-NEXT:    vextracti64x4 $1, %zmm1, %ymm0
 ; AVX512-NEXT:    vmovdqa 32(%rsi), %ymm2
-; AVX512-NEXT:    vmovdqa 32(%rsi), %xmm3
-; AVX512-NEXT:    vmovdqa {{.*#+}} xmm7 = [128,8,u,128,7,128,9,u,11,u,128,10,128,12,u,128]
-; AVX512-NEXT:    vpshufb %xmm7, %xmm3, %xmm4
-; AVX512-NEXT:    vmovdqa64 %xmm3, %xmm27
-; AVX512-NEXT:    vmovdqa {{.*#+}} xmm11 = [8,128,u,7,128,9,128,u,128,u,10,128,12,128,u,11]
-; AVX512-NEXT:    vpshufb %xmm11, %xmm0, %xmm6
-; AVX512-NEXT:    vpor %xmm6, %xmm4, %xmm6
-; AVX512-NEXT:    vextracti64x4 $1, %zmm5, %ymm8
-; AVX512-NEXT:    vmovdqa 32(%rcx), %xmm15
+; AVX512-NEXT:    vmovdqa 32(%rsi), %xmm6
+; AVX512-NEXT:    vmovdqa {{.*#+}} xmm4 = [128,8,u,128,7,128,9,u,11,u,128,10,128,12,u,128]
+; AVX512-NEXT:    vpshufb %xmm4, %xmm6, %xmm3
+; AVX512-NEXT:    vmovdqa64 %xmm6, %xmm31
+; AVX512-NEXT:    vmovdqa {{.*#+}} xmm7 = [8,128,u,7,128,9,128,u,128,u,10,128,12,128,u,11]
+; AVX512-NEXT:    vpshufb %xmm7, %xmm0, %xmm6
+; AVX512-NEXT:    vpor %xmm6, %xmm3, %xmm9
+; AVX512-NEXT:    vextracti64x4 $1, %zmm5, %ymm6
+; AVX512-NEXT:    vmovdqa 32(%rcx), %xmm12
 ; AVX512-NEXT:    vmovdqa {{.*#+}} xmm13 = [128,6,128,8,u,128,7,128,9,128,11,u,128,10,128,12]
-; AVX512-NEXT:    vpshufb %xmm13, %xmm15, %xmm4
+; AVX512-NEXT:    vpshufb %xmm13, %xmm12, %xmm3
 ; AVX512-NEXT:    vmovdqa {{.*#+}} xmm14 = [6,128,8,128,u,7,128,9,128,11,128,u,10,128,12,128]
-; AVX512-NEXT:    vpshufb %xmm14, %xmm8, %xmm10
-; AVX512-NEXT:    vporq %xmm4, %xmm10, %xmm21
-; AVX512-NEXT:    vpshufb {{.*#+}} ymm4 = ymm2[3,u,5,u,u,4,u,6,u,8,u,u,7,u,9,u,19,u,21,u,u,20,u,22,u,24,u,u,23,u,25,u]
-; AVX512-NEXT:    vpshufb {{.*#+}} ymm10 = ymm2[11,u,u,10,u,12,u,u,u,u,13,u,15,u,u,14,27,u,u,26,u,28,u,u,u,u,29,u,31,u,u,30]
-; AVX512-NEXT:    vinserti64x4 $1, %ymm10, %zmm4, %zmm29
-; AVX512-NEXT:    vpshufb {{.*#+}} ymm10 = zero,zero,ymm0[10],zero,ymm0[12],zero,zero,ymm0[11],zero,ymm0[13],zero,ymm0[15],zero,zero,ymm0[14],zero,zero,zero,ymm0[26],zero,ymm0[28],zero,zero,ymm0[27],zero,ymm0[29],zero,ymm0[31],zero,zero,ymm0[30],zero
-; AVX512-NEXT:    vmovdqa {{.*#+}} ymm3 = [128,5,128,128,4,128,6,128,8,128,128,7,128,9,128,128,128,21,128,128,20,128,22,128,24,128,128,23,128,25,128,128]
-; AVX512-NEXT:    vpshufb %ymm3, %ymm0, %ymm12
-; AVX512-NEXT:    vmovdqa64 %ymm3, %ymm30
-; AVX512-NEXT:    vinserti64x4 $1, %ymm10, %zmm12, %zmm28
-; AVX512-NEXT:    vpmovsxbd {{.*#+}} ymm23 = [3,3,3,0,4,4,4,4]
-; AVX512-NEXT:    vpermd %ymm0, %ymm23, %ymm19
-; AVX512-NEXT:    vpbroadcastq {{.*#+}} ymm3 = [0,0,13,2,15,0,1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0,1,14]
-; AVX512-NEXT:    vpshufb %ymm3, %ymm2, %ymm2
-; AVX512-NEXT:    vmovdqa64 %ymm3, %ymm31
-; AVX512-NEXT:    vmovdqa64 {{.*#+}} zmm18 = [255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255]
-; AVX512-NEXT:    vpternlogq {{.*#+}} ymm2 = ymm2 ^ (ymm18 & (ymm2 ^ ymm19))
-; AVX512-NEXT:    vpermq {{.*#+}} ymm6 = ymm6[0,0,1,1]
-; AVX512-NEXT:    vinserti64x4 $1, %ymm2, %zmm6, %zmm20
-; AVX512-NEXT:    vmovdqa (%rsi), %xmm6
-; AVX512-NEXT:    vpshufb %xmm7, %xmm6, %xmm2
-; AVX512-NEXT:    vpshufb %xmm11, %xmm1, %xmm7
-; AVX512-NEXT:    vporq %xmm7, %xmm2, %xmm22
-; AVX512-NEXT:    vmovdqa {{.*#+}} ymm12 = [u,u,12,13,u,u,u,u,14,15,u,u,14,15,u,u,u,u,0,1,u,u,0,1,u,u,u,u,2,3,u,u]
+; AVX512-NEXT:    vpshufb %xmm14, %xmm6, %xmm11
+; AVX512-NEXT:    vpor %xmm3, %xmm11, %xmm15
+; AVX512-NEXT:    vpshufb {{.*#+}} ymm3 = ymm2[3,u,5,u,u,4,u,6,u,8,u,u,7,u,9,u,19,u,21,u,u,20,u,22,u,24,u,u,23,u,25,u]
+; AVX512-NEXT:    vpshufb {{.*#+}} ymm11 = ymm2[11,u,u,10,u,12,u,u,u,u,13,u,15,u,u,14,27,u,u,26,u,28,u,u,u,u,29,u,31,u,u,30]
+; AVX512-NEXT:    vinserti64x4 $1, %ymm11, %zmm3, %zmm3
+; AVX512-NEXT:    vmovdqu64 %zmm3, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512-NEXT:    vpshufb {{.*#+}} ymm3 = zero,zero,ymm0[10],zero,ymm0[12],zero,zero,ymm0[11],zero,ymm0[13],zero,ymm0[15],zero,zero,ymm0[14],zero,zero,zero,ymm0[26],zero,ymm0[28],zero,zero,ymm0[27],zero,ymm0[29],zero,ymm0[31],zero,zero,ymm0[30],zero
+; AVX512-NEXT:    vpshufb {{.*#+}} ymm11 = zero,ymm0[5],zero,zero,ymm0[4],zero,ymm0[6],zero,ymm0[8],zero,zero,ymm0[7],zero,ymm0[9],zero,zero,zero,ymm0[21],zero,zero,ymm0[20],zero,ymm0[22],zero,ymm0[24],zero,zero,ymm0[23],zero,ymm0[25],zero,zero
+; AVX512-NEXT:    vinserti64x4 $1, %ymm3, %zmm11, %zmm30
+; AVX512-NEXT:    vmovdqa (%rsi), %xmm3
+; AVX512-NEXT:    vpshufb %xmm4, %xmm3, %xmm4
+; AVX512-NEXT:    vpshufb %xmm7, %xmm1, %xmm7
+; AVX512-NEXT:    vporq %xmm7, %xmm4, %xmm18
+; AVX512-NEXT:    vmovdqa {{.*#+}} ymm7 = [12,13,128,15,12,13,14,128,12,13,14,15,128,1,2,3,16,128,18,19,16,17,128,19,16,17,18,128,16,17,18,19]
+; AVX512-NEXT:    vpshufb {{.*#+}} ymm2 = ymm2[u,u,13,u,u,u,u,14,u,u,u,u,15,u,u,u,u,16,u,u,u,u,17,u,u,u,u,18,u,u,u,u]
+; AVX512-NEXT:    vmovdqa64 {{.*#+}} zmm22 = [255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255]
+; AVX512-NEXT:    vpshufb %ymm7, %ymm0, %ymm4
+; AVX512-NEXT:    vmovdqa64 %ymm7, %ymm28
+; AVX512-NEXT:    vpternlogq {{.*#+}} ymm2 = (ymm2 & ~ymm22) | ymm4
+; AVX512-NEXT:    vpermq {{.*#+}} ymm4 = ymm9[0,0,1,1]
+; AVX512-NEXT:    vinserti64x4 $1, %ymm2, %zmm4, %zmm21
 ; AVX512-NEXT:    vmovdqa (%rcx), %xmm7
 ; AVX512-NEXT:    vpshufb %xmm13, %xmm7, %xmm2
-; AVX512-NEXT:    vpshufb %xmm14, %xmm5, %xmm11
-; AVX512-NEXT:    vporq %xmm2, %xmm11, %xmm24
-; AVX512-NEXT:    vpshufb %ymm12, %ymm8, %ymm2
-; AVX512-NEXT:    vmovdqa 32(%rcx), %ymm14
-; AVX512-NEXT:    vmovdqa64 {{.*#+}} zmm19 = [255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255]
-; AVX512-NEXT:    vpbroadcastq {{.*#+}} ymm9 = [1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0]
-; AVX512-NEXT:    vpshufb %ymm9, %ymm14, %ymm11
-; AVX512-NEXT:    vpternlogq {{.*#+}} ymm11 = ymm11 ^ (ymm19 & (ymm11 ^ ymm2))
-; AVX512-NEXT:    vpermq {{.*#+}} ymm2 = ymm21[0,0,1,1]
-; AVX512-NEXT:    vinserti64x4 $1, %ymm11, %zmm2, %zmm13
+; AVX512-NEXT:    vpshufb %xmm14, %xmm5, %xmm4
+; AVX512-NEXT:    vporq %xmm2, %xmm4, %xmm23
+; AVX512-NEXT:    vmovdqa {{.*#+}} ymm10 = [0,0,12,13,128,0,0,0,14,128,0,0,14,15,128,0,16,16,16,128,16,16,16,17,128,16,16,16,18,128,16,16]
+; AVX512-NEXT:    vpshufb %ymm10, %ymm6, %ymm4
+; AVX512-NEXT:    vmovdqa64 {{.*#+}} zmm20 = [255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255]
+; AVX512-NEXT:    vmovdqa 32(%rcx), %ymm13
+; AVX512-NEXT:    vpbroadcastq {{.*#+}} ymm8 = [1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0]
+; AVX512-NEXT:    vpshufb %ymm8, %ymm13, %ymm9
+; AVX512-NEXT:    vpternlogq {{.*#+}} ymm9 = (ymm9 & ~ymm20) | ymm4
+; AVX512-NEXT:    vpermq {{.*#+}} ymm4 = ymm15[0,0,1,1]
+; AVX512-NEXT:    vinserti64x4 $1, %ymm9, %zmm4, %zmm26
+; AVX512-NEXT:    vmovdqa64 (%r8), %zmm15
+; AVX512-NEXT:    vextracti64x4 $1, %zmm15, %ymm9
+; AVX512-NEXT:    vpshufd {{.*#+}} xmm11 = xmm9[1,1,2,2]
+; AVX512-NEXT:    vmovdqa {{.*#+}} ymm4 = [12,128,128,128,128,13,128,128,128,128,14,128,128,128,128,15,128,128,128,128,16,128,128,128,128,17,128,128,128,128,18,128]
+; AVX512-NEXT:    vpshufb %ymm4, %ymm9, %ymm9
+; AVX512-NEXT:    vpermq {{.*#+}} ymm11 = ymm11[0,1,1,1]
+; AVX512-NEXT:    vpandnq %ymm11, %ymm22, %ymm11
+; AVX512-NEXT:    vinserti64x4 $1, %ymm9, %zmm11, %zmm24
 ; AVX512-NEXT:    vbroadcasti32x4 {{.*#+}} ymm25 = [255,255,0,255,0,255,255,0,255,0,255,0,255,255,0,255,255,255,0,255,0,255,255,0,255,0,255,0,255,255,0,255]
 ; AVX512-NEXT:    # ymm25 = mem[0,1,2,3,0,1,2,3]
-; AVX512-NEXT:    vpbroadcastq {{.*#+}} ymm3 = [0,6,3,8,5,0,7,4,0,6,3,8,5,0,7,4,0,6,3,8,5,0,7,4,0,6,3,8,5,0,7,4]
-; AVX512-NEXT:    vpshufb %ymm3, %ymm14, %ymm4
-; AVX512-NEXT:    vpandnq %ymm4, %ymm25, %ymm4
-; AVX512-NEXT:    vmovdqa {{.*#+}} ymm2 = [128,11,128,128,10,128,12,128,14,128,128,13,128,15,128,128,128,27,128,128,26,128,28,128,30,128,128,29,128,31,128,128]
-; AVX512-NEXT:    vpshufb %ymm2, %ymm8, %ymm10
-; AVX512-NEXT:    vmovdqa64 %ymm2, %ymm17
-; AVX512-NEXT:    vinserti64x4 $1, %ymm10, %zmm4, %zmm21
-; AVX512-NEXT:    vpbroadcastq {{.*#+}} ymm2 = [9,14,11,0,13,10,15,12,9,14,11,0,13,10,15,12,9,14,11,0,13,10,15,12,9,14,11,0,13,10,15,12]
-; AVX512-NEXT:    vpshufb %ymm2, %ymm14, %ymm10
-; AVX512-NEXT:    vmovdqa64 %ymm2, %ymm16
-; AVX512-NEXT:    vbroadcasti128 {{.*#+}} ymm14 = [255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255,255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255]
-; AVX512-NEXT:    # ymm14 = mem[0,1,0,1]
-; AVX512-NEXT:    vpand %ymm14, %ymm10, %ymm10
-; AVX512-NEXT:    vmovdqa {{.*#+}} ymm2 = [2,3,128,5,128,5,4,128,6,128,8,128,6,7,128,9,18,19,128,21,128,21,20,128,22,128,24,128,22,23,128,25]
-; AVX512-NEXT:    vpshufb %ymm2, %ymm8, %ymm11
-; AVX512-NEXT:    vinserti64x4 $1, %ymm10, %zmm11, %zmm26
-; AVX512-NEXT:    vpshufb %ymm12, %ymm5, %ymm11
-; AVX512-NEXT:    vmovdqa (%rcx), %ymm12
-; AVX512-NEXT:    vpshufb %ymm9, %ymm12, %ymm9
-; AVX512-NEXT:    vpternlogq {{.*#+}} ymm9 = ymm9 ^ (ymm19 & (ymm9 ^ ymm11))
-; AVX512-NEXT:    vpshufb %ymm2, %ymm5, %ymm2
-; AVX512-NEXT:    vpshufb %ymm3, %ymm12, %ymm3
-; AVX512-NEXT:    vpternlogq {{.*#+}} ymm3 = (ymm3 & ~ymm25) | ymm2
-; AVX512-NEXT:    vpermq {{.*#+}} ymm2 = ymm3[2,2,3,3]
-; AVX512-NEXT:    vinserti64x4 $1, %ymm2, %zmm9, %zmm2
-; AVX512-NEXT:    vmovdqa64 %ymm30, %ymm3
-; AVX512-NEXT:    vpshufb %ymm3, %ymm1, %ymm3
-; AVX512-NEXT:    vmovdqa (%rsi), %ymm9
-; AVX512-NEXT:    vpshufb {{.*#+}} ymm11 = ymm9[3,u,5,u,u,4,u,6,u,8,u,u,7,u,9,u,19,u,21,u,u,20,u,22,u,24,u,u,23,u,25,u]
-; AVX512-NEXT:    vpternlogq {{.*#+}} ymm11 = (ymm11 & ymm14) | ymm3
-; AVX512-NEXT:    vpermq {{.*#+}} ymm3 = ymm11[2,2,3,3]
-; AVX512-NEXT:    vpermd %ymm1, %ymm23, %ymm11
-; AVX512-NEXT:    vmovdqa64 %ymm31, %ymm10
-; AVX512-NEXT:    vpshufb %ymm10, %ymm9, %ymm10
-; AVX512-NEXT:    vpternlogq {{.*#+}} ymm10 = ymm10 ^ (ymm18 & (ymm10 ^ ymm11))
-; AVX512-NEXT:    vinserti64x4 $1, %ymm3, %zmm10, %zmm3
-; AVX512-NEXT:    vpunpcklbw {{.*#+}} xmm6 = xmm1[0],xmm6[0],xmm1[1],xmm6[1],xmm1[2],xmm6[2],xmm1[3],xmm6[3],xmm1[4],xmm6[4],xmm1[5],xmm6[5],xmm1[6],xmm6[6],xmm1[7],xmm6[7]
-; AVX512-NEXT:    vmovdqa {{.*#+}} xmm10 = [0,1,4,5,u,2,3,6,7,10,11,u,8,9,12,13]
-; AVX512-NEXT:    vpshufb %xmm10, %xmm6, %xmm6
-; AVX512-NEXT:    vinserti32x4 $2, %xmm22, %zmm6, %zmm6
+; AVX512-NEXT:    vpbroadcastq {{.*#+}} ymm2 = [0,6,3,8,5,0,7,4,0,6,3,8,5,0,7,4,0,6,3,8,5,0,7,4,0,6,3,8,5,0,7,4]
+; AVX512-NEXT:    vpshufb %ymm2, %ymm13, %ymm9
+; AVX512-NEXT:    vpandnq %ymm9, %ymm25, %ymm9
+; AVX512-NEXT:    vmovdqa {{.*#+}} ymm14 = [128,11,128,128,10,128,12,128,14,128,128,13,128,15,128,128,128,27,128,128,26,128,28,128,30,128,128,29,128,31,128,128]
+; AVX512-NEXT:    vpshufb %ymm14, %ymm6, %ymm11
+; AVX512-NEXT:    vmovdqa64 %ymm14, %ymm29
+; AVX512-NEXT:    vinserti64x4 $1, %ymm11, %zmm9, %zmm19
+; AVX512-NEXT:    vpbroadcastq {{.*#+}} ymm9 = [9,14,11,0,13,10,15,12,9,14,11,0,13,10,15,12,9,14,11,0,13,10,15,12,9,14,11,0,13,10,15,12]
+; AVX512-NEXT:    vpshufb %ymm9, %ymm13, %ymm11
+; AVX512-NEXT:    vmovdqa64 %ymm9, %ymm17
+; AVX512-NEXT:    vbroadcasti128 {{.*#+}} ymm13 = [255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255,255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255]
+; AVX512-NEXT:    # ymm13 = mem[0,1,0,1]
+; AVX512-NEXT:    vpand %ymm13, %ymm11, %ymm11
+; AVX512-NEXT:    vmovdqa {{.*#+}} ymm14 = [2,3,128,5,128,5,4,128,6,128,8,128,6,7,128,9,18,19,128,21,128,21,20,128,22,128,24,128,22,23,128,25]
+; AVX512-NEXT:    vpshufb %ymm14, %ymm6, %ymm9
+; AVX512-NEXT:    vinserti64x4 $1, %ymm11, %zmm9, %zmm27
+; AVX512-NEXT:    vpshufb %ymm10, %ymm5, %ymm10
+; AVX512-NEXT:    vmovdqa (%rcx), %ymm11
+; AVX512-NEXT:    vpshufb %ymm8, %ymm11, %ymm8
+; AVX512-NEXT:    vpternlogq {{.*#+}} ymm8 = (ymm8 & ~ymm20) | ymm10
+; AVX512-NEXT:    vpshufb %ymm14, %ymm5, %ymm10
+; AVX512-NEXT:    vpshufb %ymm2, %ymm11, %ymm2
+; AVX512-NEXT:    vpternlogq {{.*#+}} ymm2 = (ymm2 & ~ymm25) | ymm10
+; AVX512-NEXT:    vpermq {{.*#+}} ymm2 = ymm2[2,2,3,3]
+; AVX512-NEXT:    vinserti64x4 $1, %ymm2, %zmm8, %zmm16
+; AVX512-NEXT:    vmovdqa64 %ymm28, %ymm8
+; AVX512-NEXT:    vpshufb %ymm8, %ymm1, %ymm8
+; AVX512-NEXT:    vmovdqa (%rsi), %ymm10
+; AVX512-NEXT:    vpshufb {{.*#+}} ymm14 = ymm10[u,u,13,u,u,u,u,14,u,u,u,u,15,u,u,u,u,16,u,u,u,u,17,u,u,u,u,18,u,u,u,u]
+; AVX512-NEXT:    vpternlogq {{.*#+}} ymm14 = (ymm14 & ~ymm22) | ymm8
+; AVX512-NEXT:    vpshufb {{.*#+}} ymm8 = zero,ymm1[5],zero,zero,ymm1[4],zero,ymm1[6],zero,ymm1[8],zero,zero,ymm1[7],zero,ymm1[9],zero,zero,zero,ymm1[21],zero,zero,ymm1[20],zero,ymm1[22],zero,ymm1[24],zero,zero,ymm1[23],zero,ymm1[25],zero,zero
+; AVX512-NEXT:    vpshufb {{.*#+}} ymm9 = ymm10[3,u,5,u,u,4,u,6,u,8,u,u,7,u,9,u,19,u,21,u,u,20,u,22,u,24,u,u,23,u,25,u]
+; AVX512-NEXT:    vpternlogq {{.*#+}} ymm9 = (ymm9 & ymm13) | ymm8
+; AVX512-NEXT:    vpermq {{.*#+}} ymm8 = ymm9[2,2,3,3]
+; AVX512-NEXT:    vinserti64x4 $1, %ymm8, %zmm14, %zmm8
+; AVX512-NEXT:    vpshufb %ymm4, %ymm15, %ymm4
+; AVX512-NEXT:    vpshufd {{.*#+}} ymm9 = ymm15[0,2,1,1,4,6,5,5]
+; AVX512-NEXT:    vpermq {{.*#+}} ymm9 = ymm9[2,3,3,2]
+; AVX512-NEXT:    vmovdqa64 {{.*#+}} zmm28 = [255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0]
+; AVX512-NEXT:    vpandnq %ymm9, %ymm28, %ymm9
+; AVX512-NEXT:    vinserti64x4 $1, %ymm9, %zmm4, %zmm4
+; AVX512-NEXT:    vpunpcklbw {{.*#+}} xmm3 = xmm1[0],xmm3[0],xmm1[1],xmm3[1],xmm1[2],xmm3[2],xmm1[3],xmm3[3],xmm1[4],xmm3[4],xmm1[5],xmm3[5],xmm1[6],xmm3[6],xmm1[7],xmm3[7]
+; AVX512-NEXT:    vmovdqa {{.*#+}} xmm9 = [0,1,4,5,u,2,3,6,7,10,11,u,8,9,12,13]
+; AVX512-NEXT:    vpshufb %xmm9, %xmm3, %xmm3
+; AVX512-NEXT:    vinserti32x4 $2, %xmm18, %zmm3, %zmm3
 ; AVX512-NEXT:    vpunpcklbw {{.*#+}} xmm7 = xmm7[0],xmm5[0],xmm7[1],xmm5[1],xmm7[2],xmm5[2],xmm7[3],xmm5[3],xmm7[4],xmm5[4],xmm7[5],xmm5[5],xmm7[6],xmm5[6],xmm7[7],xmm5[7]
-; AVX512-NEXT:    vmovdqa {{.*#+}} xmm11 = [2,u,1,0,5,4,u,3,u,7,6,11,10,u,9,8]
-; AVX512-NEXT:    vpshufb %xmm11, %xmm7, %xmm7
-; AVX512-NEXT:    vinserti32x4 $2, %xmm24, %zmm7, %zmm7
-; AVX512-NEXT:    vmovdqa64 %ymm17, %ymm4
-; AVX512-NEXT:    vpshufb %ymm4, %ymm5, %ymm5
-; AVX512-NEXT:    vmovdqa64 %ymm16, %ymm4
-; AVX512-NEXT:    vpshufb %ymm4, %ymm12, %ymm4
-; AVX512-NEXT:    vpternlogq {{.*#+}} ymm4 = (ymm4 & ymm14) | ymm5
-; AVX512-NEXT:    vpunpcklbw {{.*#+}} xmm5 = xmm15[0],xmm8[0],xmm15[1],xmm8[1],xmm15[2],xmm8[2],xmm15[3],xmm8[3],xmm15[4],xmm8[4],xmm15[5],xmm8[5],xmm15[6],xmm8[6],xmm15[7],xmm8[7]
-; AVX512-NEXT:    vpshufb %xmm11, %xmm5, %xmm5
-; AVX512-NEXT:    vpmovsxbq {{.*#+}} zmm8 = [2,2,3,3,8,8,9,9]
-; AVX512-NEXT:    vpermt2q %zmm5, %zmm8, %zmm4
+; AVX512-NEXT:    vmovdqa {{.*#+}} xmm14 = [2,u,1,0,5,4,u,3,u,7,6,11,10,u,9,8]
+; AVX512-NEXT:    vpshufb %xmm14, %xmm7, %xmm7
+; AVX512-NEXT:    vinserti32x4 $2, %xmm23, %zmm7, %zmm7
+; AVX512-NEXT:    vmovdqa64 %ymm29, %ymm2
+; AVX512-NEXT:    vpshufb %ymm2, %ymm5, %ymm5
+; AVX512-NEXT:    vmovdqa64 %ymm17, %ymm2
+; AVX512-NEXT:    vpshufb %ymm2, %ymm11, %ymm11
+; AVX512-NEXT:    vpternlogq {{.*#+}} ymm11 = (ymm11 & ymm13) | ymm5
+; AVX512-NEXT:    vpunpcklbw {{.*#+}} xmm5 = xmm12[0],xmm6[0],xmm12[1],xmm6[1],xmm12[2],xmm6[2],xmm12[3],xmm6[3],xmm12[4],xmm6[4],xmm12[5],xmm6[5],xmm12[6],xmm6[6],xmm12[7],xmm6[7]
+; AVX512-NEXT:    vpshufb %xmm14, %xmm5, %xmm5
+; AVX512-NEXT:    vpmovsxbq {{.*#+}} zmm6 = [2,2,3,3,8,8,9,9]
+; AVX512-NEXT:    vpermt2q %zmm5, %zmm6, %zmm11
 ; AVX512-NEXT:    vpshufb {{.*#+}} ymm1 = zero,zero,ymm1[10],zero,ymm1[12],zero,zero,ymm1[11],zero,ymm1[13],zero,ymm1[15],zero,zero,ymm1[14],zero,zero,zero,ymm1[26],zero,ymm1[28],zero,zero,ymm1[27],zero,ymm1[29],zero,ymm1[31],zero,zero,ymm1[30],zero
-; AVX512-NEXT:    vpshufb {{.*#+}} ymm5 = ymm9[11,u,u,10,u,12,u,u,u,u,13,u,15,u,u,14,27,u,u,26,u,28,u,u,u,u,29,u,31,u,u,30]
+; AVX512-NEXT:    vpshufb {{.*#+}} ymm5 = ymm10[11,u,u,10,u,12,u,u,u,u,13,u,15,u,u,14,27,u,u,26,u,28,u,u,u,u,29,u,31,u,u,30]
 ; AVX512-NEXT:    vpternlogq {{.*#+}} ymm5 = (ymm5 & ymm25) | ymm1
-; AVX512-NEXT:    vmovdqa64 %xmm27, %xmm1
+; AVX512-NEXT:    vmovdqa64 %xmm31, %xmm1
 ; AVX512-NEXT:    vpunpcklbw {{.*#+}} xmm0 = xmm0[0],xmm1[0],xmm0[1],xmm1[1],xmm0[2],xmm1[2],xmm0[3],xmm1[3],xmm0[4],xmm1[4],xmm0[5],xmm1[5],xmm0[6],xmm1[6],xmm0[7],xmm1[7]
-; AVX512-NEXT:    vpshufb %xmm10, %xmm0, %xmm0
-; AVX512-NEXT:    vpermt2q %zmm0, %zmm8, %zmm5
+; AVX512-NEXT:    vpshufb %xmm9, %xmm0, %xmm0
+; AVX512-NEXT:    vpermt2q %zmm0, %zmm6, %zmm5
 ; AVX512-NEXT:    vmovdqa64 {{.*#+}} zmm0 = [0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255]
-; AVX512-NEXT:    vpternlogq {{.*#+}} zmm5 = zmm4 ^ (zmm0 & (zmm5 ^ zmm4))
-; AVX512-NEXT:    vmovdqa64 (%r8), %zmm1
-; AVX512-NEXT:    vpmovsxbd {{.*#+}} zmm4 = [6,6,6,6,7,7,7,7,8,8,8,8,8,8,9,9]
-; AVX512-NEXT:    vpermd %zmm1, %zmm4, %zmm4
-; AVX512-NEXT:    vpternlogq {{.*#+}} zmm4 = zmm4 ^ (mem & (zmm4 ^ zmm5))
+; AVX512-NEXT:    vpternlogq {{.*#+}} zmm5 = zmm11 ^ (zmm0 & (zmm5 ^ zmm11))
+; AVX512-NEXT:    vpmovsxbd {{.*#+}} zmm1 = [12,14,13,13,13,13,12,14,14,14,14,14,15,15,15,15]
+; AVX512-NEXT:    vpermd %zmm15, %zmm1, %zmm1
+; AVX512-NEXT:    vpmovsxbd {{.*#+}} zmm6 = [0,0,0,0,0,0,1,1,1,1,2,2,2,2,2,2]
+; AVX512-NEXT:    vpermd %zmm15, %zmm6, %zmm6
+; AVX512-NEXT:    vpmovsxbd {{.*#+}} zmm9 = [6,6,6,6,7,7,7,7,8,8,8,8,8,8,9,9]
+; AVX512-NEXT:    vpermd %zmm15, %zmm9, %zmm9
+; AVX512-NEXT:    vpternlogq {{.*#+}} zmm9 = zmm9 ^ (mem & (zmm9 ^ zmm5))
 ; AVX512-NEXT:    vmovdqa64 {{.*#+}} zmm5 = [255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0]
-; AVX512-NEXT:    vpternlogq {{.*#+}} zmm13 = zmm20 ^ (zmm5 & (zmm13 ^ zmm20))
-; AVX512-NEXT:    vpmovsxbd {{.*#+}} ymm8 = [3,3,3,3,0,4,4,4]
-; AVX512-NEXT:    vextracti64x4 $1, %zmm1, %ymm9
-; AVX512-NEXT:    vpermd %ymm9, %ymm8, %ymm10
-; AVX512-NEXT:    vpshufd {{.*#+}} xmm9 = xmm9[1,1,2,2]
-; AVX512-NEXT:    vpermq {{.*#+}} ymm9 = ymm9[0,1,1,1]
-; AVX512-NEXT:    vinserti64x4 $1, %ymm10, %zmm9, %zmm9
-; AVX512-NEXT:    vpternlogq {{.*#+}} zmm9 = zmm9 ^ (zmm18 & (zmm9 ^ zmm13))
-; AVX512-NEXT:    vpermq {{.*#+}} zmm10 = zmm29[2,2,3,3,6,6,7,7]
-; AVX512-NEXT:    vpermq {{.*#+}} zmm11 = zmm28[2,2,3,3,6,6,7,7]
+; AVX512-NEXT:    vpternlogq {{.*#+}} zmm26 = zmm21 ^ (zmm5 & (zmm26 ^ zmm21))
+; AVX512-NEXT:    vpternlogq {{.*#+}} zmm24 = zmm24 | (zmm26 & zmm22)
+; AVX512-NEXT:    vpermq $250, {{[-0-9]+}}(%r{{[sb]}}p), %zmm10 # 64-byte Folded Reload
+; AVX512-NEXT:    # zmm10 = mem[2,2,3,3,6,6,7,7]
+; AVX512-NEXT:    vpermq {{.*#+}} zmm11 = zmm30[2,2,3,3,6,6,7,7]
 ; AVX512-NEXT:    vpternlogq {{.*#+}} zmm11 = zmm11 | (zmm10 & mem)
-; AVX512-NEXT:    vpermq {{.*#+}} zmm10 = zmm21[2,2,3,3,6,6,7,7]
-; AVX512-NEXT:    vpermq {{.*#+}} zmm12 = zmm26[2,2,3,3,6,6,7,7]
+; AVX512-NEXT:    vpermq {{.*#+}} zmm10 = zmm19[2,2,3,3,6,6,7,7]
+; AVX512-NEXT:    vpermq {{.*#+}} zmm12 = zmm27[2,2,3,3,6,6,7,7]
 ; AVX512-NEXT:    vporq %zmm10, %zmm12, %zmm10
 ; AVX512-NEXT:    vpternlogq {{.*#+}} zmm10 = zmm11 ^ (zmm0 & (zmm10 ^ zmm11))
-; AVX512-NEXT:    vpternlogq {{.*#+}} zmm3 = zmm2 ^ (zmm5 & (zmm3 ^ zmm2))
-; AVX512-NEXT:    vpermq {{.*#+}} zmm0 = zmm6[0,0,1,1,4,4,5,5]
+; AVX512-NEXT:    vpternlogq {{.*#+}} zmm1 = zmm1 ^ (zmm28 & (zmm1 ^ zmm10))
+; AVX512-NEXT:    vpternlogq {{.*#+}} zmm8 = zmm16 ^ (zmm5 & (zmm8 ^ zmm16))
+; AVX512-NEXT:    vpermq {{.*#+}} zmm0 = zmm3[0,0,1,1,4,4,5,5]
 ; AVX512-NEXT:    vpermq {{.*#+}} zmm2 = zmm7[0,0,1,1,4,4,5,5]
 ; AVX512-NEXT:    vpternlogq {{.*#+}} zmm2 = zmm2 ^ (mem & (zmm2 ^ zmm0))
-; AVX512-NEXT:    vpmovsxbd {{.*#+}} zmm0 = [0,0,0,0,0,0,1,1,1,1,2,2,2,2,2,2]
-; AVX512-NEXT:    vpermd %zmm1, %zmm0, %zmm0
-; AVX512-NEXT:    vpternlogq {{.*#+}} zmm0 = zmm0 ^ (zmm19 & (zmm0 ^ zmm2))
-; AVX512-NEXT:    vpmovsxbd {{.*#+}} zmm2 = [12,14,13,13,13,13,12,14,14,14,14,14,15,15,15,15]
-; AVX512-NEXT:    vpermd %zmm1, %zmm2, %zmm2
-; AVX512-NEXT:    vpternlogq {{.*#+}} zmm2 = zmm2 ^ (mem & (zmm2 ^ zmm10))
-; AVX512-NEXT:    vpermd %ymm1, %ymm8, %ymm5
-; AVX512-NEXT:    vpshufd {{.*#+}} ymm1 = ymm1[0,2,1,1,4,6,5,5]
-; AVX512-NEXT:    vpermq {{.*#+}} ymm1 = ymm1[2,3,3,2]
-; AVX512-NEXT:    vinserti64x4 $1, %ymm1, %zmm5, %zmm1
-; AVX512-NEXT:    vpternlogq {{.*#+}} zmm1 = zmm1 ^ (mem & (zmm1 ^ zmm3))
-; AVX512-NEXT:    vmovdqa64 %zmm1, 64(%r9)
-; AVX512-NEXT:    vmovdqa64 %zmm2, 256(%r9)
-; AVX512-NEXT:    vmovdqa64 %zmm4, 128(%r9)
-; AVX512-NEXT:    vmovdqa64 %zmm0, (%r9)
-; AVX512-NEXT:    vmovdqa64 %zmm9, 192(%r9)
+; AVX512-NEXT:    vpternlogq {{.*#+}} zmm6 = zmm6 ^ (zmm20 & (zmm6 ^ zmm2))
+; AVX512-NEXT:    vpternlogq {{.*#+}} zmm4 = zmm4 | (zmm8 & mem)
+; AVX512-NEXT:    vmovdqa64 %zmm4, 64(%r9)
+; AVX512-NEXT:    vmovdqa64 %zmm1, 256(%r9)
+; AVX512-NEXT:    vmovdqa64 %zmm9, 128(%r9)
+; AVX512-NEXT:    vmovdqa64 %zmm6, (%r9)
+; AVX512-NEXT:    vmovdqa64 %zmm24, 192(%r9)
 ; AVX512-NEXT:    vzeroupper
 ; AVX512-NEXT:    retq
 ;
@@ -4862,159 +4859,153 @@ define void @store_i8_stride5_vf64(ptr %in.vecptr0, ptr %in.vecptr1, ptr %in.vec
 ; AVX512-FCP-NEXT:    vextracti64x4 $1, %zmm1, %ymm4
 ; AVX512-FCP-NEXT:    vmovdqa 32(%rsi), %ymm2
 ; AVX512-FCP-NEXT:    vmovdqa 32(%rsi), %xmm5
-; AVX512-FCP-NEXT:    vmovdqa {{.*#+}} xmm10 = [128,8,u,128,7,128,9,u,11,u,128,10,128,12,u,128]
-; AVX512-FCP-NEXT:    vpshufb %xmm10, %xmm5, %xmm3
-; AVX512-FCP-NEXT:    vmovdqa64 %xmm5, %xmm27
-; AVX512-FCP-NEXT:    vmovdqa {{.*#+}} xmm12 = [8,128,u,7,128,9,128,u,128,u,10,128,12,128,u,11]
-; AVX512-FCP-NEXT:    vpshufb %xmm12, %xmm4, %xmm5
-; AVX512-FCP-NEXT:    vpor %xmm5, %xmm3, %xmm7
-; AVX512-FCP-NEXT:    vextracti64x4 $1, %zmm0, %ymm8
-; AVX512-FCP-NEXT:    vmovdqa 32(%rcx), %xmm9
-; AVX512-FCP-NEXT:    vmovdqa {{.*#+}} xmm15 = [128,6,128,8,u,128,7,128,9,128,11,u,128,10,128,12]
-; AVX512-FCP-NEXT:    vpshufb %xmm15, %xmm9, %xmm3
-; AVX512-FCP-NEXT:    vmovdqa {{.*#+}} xmm5 = [6,128,8,128,u,7,128,9,128,11,128,u,10,128,12,128]
-; AVX512-FCP-NEXT:    vpshufb %xmm5, %xmm8, %xmm11
-; AVX512-FCP-NEXT:    vporq %xmm3, %xmm11, %xmm21
-; AVX512-FCP-NEXT:    vpbroadcastq {{.*#+}} ymm6 = [3,8,5,0,7,4,9,6,3,8,5,0,7,4,9,6,3,8,5,0,7,4,9,6,3,8,5,0,7,4,9,6]
-; AVX512-FCP-NEXT:    vpshufb %ymm6, %ymm2, %ymm3
-; AVX512-FCP-NEXT:    vmovdqa64 %ymm6, %ymm30
-; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm11 = ymm2[11,u,u,10,u,12,u,u,u,u,13,u,15,u,u,14,27,u,u,26,u,28,u,u,u,u,29,u,31,u,u,30]
-; AVX512-FCP-NEXT:    vinserti64x4 $1, %ymm11, %zmm3, %zmm28
-; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm11 = zero,zero,ymm4[10],zero,ymm4[12],zero,zero,ymm4[11],zero,ymm4[13],zero,ymm4[15],zero,zero,ymm4[14],zero,zero,zero,ymm4[26],zero,ymm4[28],zero,zero,ymm4[27],zero,ymm4[29],zero,ymm4[31],zero,zero,ymm4[30],zero
-; AVX512-FCP-NEXT:    vmovdqa {{.*#+}} ymm3 = [128,5,128,128,4,128,6,128,8,128,128,7,128,9,128,128,128,21,128,128,20,128,22,128,24,128,128,23,128,25,128,128]
-; AVX512-FCP-NEXT:    vpshufb %ymm3, %ymm4, %ymm14
-; AVX512-FCP-NEXT:    vmovdqa64 %ymm3, %ymm29
-; AVX512-FCP-NEXT:    vinserti64x4 $1, %ymm11, %zmm14, %zmm19
-; AVX512-FCP-NEXT:    vpmovsxbd {{.*#+}} ymm22 = [3,3,3,0,4,4,4,4]
-; AVX512-FCP-NEXT:    vpermd %ymm4, %ymm22, %ymm14
-; AVX512-FCP-NEXT:    vpbroadcastq {{.*#+}} ymm3 = [0,0,13,2,15,0,1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0,1,14]
-; AVX512-FCP-NEXT:    vpshufb %ymm3, %ymm2, %ymm2
-; AVX512-FCP-NEXT:    vmovdqa64 %ymm3, %ymm31
-; AVX512-FCP-NEXT:    vmovdqa64 {{.*#+}} zmm20 = [255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255]
-; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm2 = ymm2 ^ (ymm20 & (ymm2 ^ ymm14))
-; AVX512-FCP-NEXT:    vpermq {{.*#+}} ymm7 = ymm7[0,0,1,1]
-; AVX512-FCP-NEXT:    vinserti64x4 $1, %ymm2, %zmm7, %zmm23
-; AVX512-FCP-NEXT:    vmovdqa (%rsi), %xmm14
-; AVX512-FCP-NEXT:    vpshufb %xmm10, %xmm14, %xmm2
-; AVX512-FCP-NEXT:    vpshufb %xmm12, %xmm1, %xmm10
-; AVX512-FCP-NEXT:    vporq %xmm10, %xmm2, %xmm24
-; AVX512-FCP-NEXT:    vmovdqa {{.*#+}} ymm2 = [u,u,12,13,u,u,u,u,14,15,u,u,14,15,u,u,u,u,0,1,u,u,0,1,u,u,u,u,2,3,u,u]
-; AVX512-FCP-NEXT:    vmovdqa (%rcx), %xmm6
-; AVX512-FCP-NEXT:    vpshufb %xmm15, %xmm6, %xmm10
-; AVX512-FCP-NEXT:    vpshufb %xmm5, %xmm0, %xmm5
-; AVX512-FCP-NEXT:    vporq %xmm10, %xmm5, %xmm17
-; AVX512-FCP-NEXT:    vpshufb %ymm2, %ymm8, %ymm5
-; AVX512-FCP-NEXT:    vmovdqa64 %ymm2, %ymm26
+; AVX512-FCP-NEXT:    vmovdqa {{.*#+}} xmm3 = [128,8,u,128,7,128,9,u,11,u,128,10,128,12,u,128]
+; AVX512-FCP-NEXT:    vpshufb %xmm3, %xmm5, %xmm6
+; AVX512-FCP-NEXT:    vmovdqa64 %xmm5, %xmm30
+; AVX512-FCP-NEXT:    vmovdqa {{.*#+}} xmm7 = [8,128,u,7,128,9,128,u,128,u,10,128,12,128,u,11]
+; AVX512-FCP-NEXT:    vpshufb %xmm7, %xmm4, %xmm8
+; AVX512-FCP-NEXT:    vpor %xmm6, %xmm8, %xmm6
+; AVX512-FCP-NEXT:    vextracti64x4 $1, %zmm0, %ymm10
+; AVX512-FCP-NEXT:    vmovdqa 32(%rcx), %xmm11
+; AVX512-FCP-NEXT:    vmovdqa {{.*#+}} xmm12 = [128,6,128,8,u,128,7,128,9,128,11,u,128,10,128,12]
+; AVX512-FCP-NEXT:    vpshufb %xmm12, %xmm11, %xmm8
+; AVX512-FCP-NEXT:    vmovdqa {{.*#+}} xmm14 = [6,128,8,128,u,7,128,9,128,11,128,u,10,128,12,128]
+; AVX512-FCP-NEXT:    vpshufb %xmm14, %xmm10, %xmm9
+; AVX512-FCP-NEXT:    vporq %xmm8, %xmm9, %xmm16
+; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm8 = ymm2[3,u,5,u,u,4,u,6,u,8,u,u,7,u,9,u,19,u,21,u,u,20,u,22,u,24,u,u,23,u,25,u]
+; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm9 = ymm2[11,u,u,10,u,12,u,u,u,u,13,u,15,u,u,14,27,u,u,26,u,28,u,u,u,u,29,u,31,u,u,30]
+; AVX512-FCP-NEXT:    vinserti64x4 $1, %ymm9, %zmm8, %zmm31
+; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm8 = zero,zero,ymm4[10],zero,ymm4[12],zero,zero,ymm4[11],zero,ymm4[13],zero,ymm4[15],zero,zero,ymm4[14],zero,zero,zero,ymm4[26],zero,ymm4[28],zero,zero,ymm4[27],zero,ymm4[29],zero,ymm4[31],zero,zero,ymm4[30],zero
+; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm9 = zero,ymm4[5],zero,zero,ymm4[4],zero,ymm4[6],zero,ymm4[8],zero,zero,ymm4[7],zero,ymm4[9],zero,zero,zero,ymm4[21],zero,zero,ymm4[20],zero,ymm4[22],zero,ymm4[24],zero,zero,ymm4[23],zero,ymm4[25],zero,zero
+; AVX512-FCP-NEXT:    vinserti64x4 $1, %ymm8, %zmm9, %zmm19
+; AVX512-FCP-NEXT:    vmovdqa (%rsi), %xmm13
+; AVX512-FCP-NEXT:    vpshufb %xmm3, %xmm13, %xmm3
+; AVX512-FCP-NEXT:    vpshufb %xmm7, %xmm1, %xmm7
+; AVX512-FCP-NEXT:    vporq %xmm7, %xmm3, %xmm23
+; AVX512-FCP-NEXT:    vmovdqa {{.*#+}} ymm5 = [12,13,128,15,12,13,14,128,12,13,14,15,128,1,2,3,16,128,18,19,16,17,128,19,16,17,18,128,16,17,18,19]
+; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm2 = ymm2[u,u,13,u,u,u,u,14,u,u,u,u,15,u,u,u,u,16,u,u,u,u,17,u,u,u,u,18,u,u,u,u]
+; AVX512-FCP-NEXT:    vmovdqa64 {{.*#+}} zmm25 = [255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255]
+; AVX512-FCP-NEXT:    vpshufb %ymm5, %ymm4, %ymm3
+; AVX512-FCP-NEXT:    vmovdqa64 %ymm5, %ymm29
+; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm2 = (ymm2 & ~ymm25) | ymm3
+; AVX512-FCP-NEXT:    vpermq {{.*#+}} ymm3 = ymm6[0,0,1,1]
+; AVX512-FCP-NEXT:    vinserti64x4 $1, %ymm2, %zmm3, %zmm22
+; AVX512-FCP-NEXT:    vmovdqa (%rcx), %xmm8
+; AVX512-FCP-NEXT:    vpshufb %xmm12, %xmm8, %xmm3
+; AVX512-FCP-NEXT:    vpshufb %xmm14, %xmm0, %xmm6
+; AVX512-FCP-NEXT:    vporq %xmm3, %xmm6, %xmm17
+; AVX512-FCP-NEXT:    vmovdqa {{.*#+}} ymm9 = [0,0,12,13,128,0,0,0,14,128,0,0,14,15,128,0,16,16,16,128,16,16,16,17,128,16,16,16,18,128,16,16]
+; AVX512-FCP-NEXT:    vpshufb %ymm9, %ymm10, %ymm3
+; AVX512-FCP-NEXT:    vmovdqa64 {{.*#+}} zmm24 = [255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255]
 ; AVX512-FCP-NEXT:    vmovdqa 32(%rcx), %ymm12
-; AVX512-FCP-NEXT:    vmovdqa64 {{.*#+}} zmm16 = [255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255]
-; AVX512-FCP-NEXT:    vpbroadcastq {{.*#+}} ymm3 = [1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0]
-; AVX512-FCP-NEXT:    vpshufb %ymm3, %ymm12, %ymm10
-; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm10 = ymm10 ^ (ymm16 & (ymm10 ^ ymm5))
-; AVX512-FCP-NEXT:    vpermq {{.*#+}} ymm5 = ymm21[0,0,1,1]
-; AVX512-FCP-NEXT:    vinserti64x4 $1, %ymm10, %zmm5, %zmm10
-; AVX512-FCP-NEXT:    vbroadcasti128 {{.*#+}} ymm5 = [255,255,0,255,0,255,255,0,255,0,255,0,255,255,0,255,255,255,0,255,0,255,255,0,255,0,255,0,255,255,0,255]
-; AVX512-FCP-NEXT:    # ymm5 = mem[0,1,0,1]
-; AVX512-FCP-NEXT:    vpbroadcastq {{.*#+}} ymm15 = [0,6,3,8,5,0,7,4,0,6,3,8,5,0,7,4,0,6,3,8,5,0,7,4,0,6,3,8,5,0,7,4]
-; AVX512-FCP-NEXT:    vpshufb %ymm15, %ymm12, %ymm11
-; AVX512-FCP-NEXT:    vpandn %ymm11, %ymm5, %ymm11
-; AVX512-FCP-NEXT:    vmovdqa {{.*#+}} ymm2 = [128,11,128,128,10,128,12,128,14,128,128,13,128,15,128,128,128,27,128,128,26,128,28,128,30,128,128,29,128,31,128,128]
-; AVX512-FCP-NEXT:    vpshufb %ymm2, %ymm8, %ymm13
-; AVX512-FCP-NEXT:    vmovdqa64 %ymm2, %ymm18
-; AVX512-FCP-NEXT:    vinserti64x4 $1, %ymm13, %zmm11, %zmm21
-; AVX512-FCP-NEXT:    vpbroadcastq {{.*#+}} ymm11 = [9,14,11,0,13,10,15,12,9,14,11,0,13,10,15,12,9,14,11,0,13,10,15,12,9,14,11,0,13,10,15,12]
-; AVX512-FCP-NEXT:    vpshufb %ymm11, %ymm12, %ymm12
-; AVX512-FCP-NEXT:    vbroadcasti128 {{.*#+}} ymm13 = [255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255,255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255]
-; AVX512-FCP-NEXT:    # ymm13 = mem[0,1,0,1]
-; AVX512-FCP-NEXT:    vpand %ymm13, %ymm12, %ymm12
-; AVX512-FCP-NEXT:    vmovdqa {{.*#+}} ymm2 = [2,3,128,5,128,5,4,128,6,128,8,128,6,7,128,9,18,19,128,21,128,21,20,128,22,128,24,128,22,23,128,25]
-; AVX512-FCP-NEXT:    vpshufb %ymm2, %ymm8, %ymm7
-; AVX512-FCP-NEXT:    vinserti64x4 $1, %ymm12, %zmm7, %zmm25
-; AVX512-FCP-NEXT:    vmovdqa64 %ymm26, %ymm7
-; AVX512-FCP-NEXT:    vpshufb %ymm7, %ymm0, %ymm12
-; AVX512-FCP-NEXT:    vmovdqa (%rcx), %ymm7
-; AVX512-FCP-NEXT:    vpshufb %ymm3, %ymm7, %ymm3
-; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm3 = ymm3 ^ (ymm16 & (ymm3 ^ ymm12))
-; AVX512-FCP-NEXT:    vpshufb %ymm2, %ymm0, %ymm2
-; AVX512-FCP-NEXT:    vpshufb %ymm15, %ymm7, %ymm12
-; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm12 = (ymm12 & ~ymm5) | ymm2
-; AVX512-FCP-NEXT:    vpermq {{.*#+}} ymm2 = ymm12[2,2,3,3]
-; AVX512-FCP-NEXT:    vinserti64x4 $1, %ymm2, %zmm3, %zmm26
-; AVX512-FCP-NEXT:    vmovdqa64 %ymm29, %ymm2
-; AVX512-FCP-NEXT:    vpshufb %ymm2, %ymm1, %ymm3
-; AVX512-FCP-NEXT:    vmovdqa (%rsi), %ymm12
-; AVX512-FCP-NEXT:    vmovdqa64 %ymm30, %ymm2
-; AVX512-FCP-NEXT:    vpshufb %ymm2, %ymm12, %ymm15
-; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm15 = (ymm15 & ymm13) | ymm3
-; AVX512-FCP-NEXT:    vpermq {{.*#+}} ymm3 = ymm15[2,2,3,3]
-; AVX512-FCP-NEXT:    vpermd %ymm1, %ymm22, %ymm15
-; AVX512-FCP-NEXT:    vmovdqa64 %ymm31, %ymm2
-; AVX512-FCP-NEXT:    vpshufb %ymm2, %ymm12, %ymm2
-; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm2 = ymm2 ^ (ymm20 & (ymm2 ^ ymm15))
-; AVX512-FCP-NEXT:    vinserti64x4 $1, %ymm3, %zmm2, %zmm2
-; AVX512-FCP-NEXT:    vpshufb %ymm11, %ymm7, %ymm3
-; AVX512-FCP-NEXT:    vmovdqa64 %ymm18, %ymm7
-; AVX512-FCP-NEXT:    vpshufb %ymm7, %ymm0, %ymm7
-; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm3 = (ymm3 & ymm13) | ymm7
-; AVX512-FCP-NEXT:    vpunpcklbw {{.*#+}} xmm7 = xmm9[0],xmm8[0],xmm9[1],xmm8[1],xmm9[2],xmm8[2],xmm9[3],xmm8[3],xmm9[4],xmm8[4],xmm9[5],xmm8[5],xmm9[6],xmm8[6],xmm9[7],xmm8[7]
-; AVX512-FCP-NEXT:    vmovdqa {{.*#+}} xmm8 = [2,u,1,0,5,4,u,3,u,7,6,11,10,u,9,8]
-; AVX512-FCP-NEXT:    vpshufb %xmm8, %xmm7, %xmm7
-; AVX512-FCP-NEXT:    vpmovsxbq {{.*#+}} zmm9 = [2,2,3,3,8,8,9,9]
-; AVX512-FCP-NEXT:    vpermt2q %zmm7, %zmm9, %zmm3
-; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm7 = ymm12[11,u,u,10,u,12,u,u,u,u,13,u,15,u,u,14,27,u,u,26,u,28,u,u,u,u,29,u,31,u,u,30]
-; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm11 = zero,zero,ymm1[10],zero,ymm1[12],zero,zero,ymm1[11],zero,ymm1[13],zero,ymm1[15],zero,zero,ymm1[14],zero,zero,zero,ymm1[26],zero,ymm1[28],zero,zero,ymm1[27],zero,ymm1[29],zero,ymm1[31],zero,zero,ymm1[30],zero
-; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm7 = (ymm7 & ymm5) | ymm11
-; AVX512-FCP-NEXT:    vmovdqa64 %xmm27, %xmm5
-; AVX512-FCP-NEXT:    vpunpcklbw {{.*#+}} xmm4 = xmm4[0],xmm5[0],xmm4[1],xmm5[1],xmm4[2],xmm5[2],xmm4[3],xmm5[3],xmm4[4],xmm5[4],xmm4[5],xmm5[5],xmm4[6],xmm5[6],xmm4[7],xmm5[7]
-; AVX512-FCP-NEXT:    vmovdqa {{.*#+}} xmm5 = [0,1,4,5,u,2,3,6,7,10,11,u,8,9,12,13]
-; AVX512-FCP-NEXT:    vpshufb %xmm5, %xmm4, %xmm4
-; AVX512-FCP-NEXT:    vpermt2q %zmm4, %zmm9, %zmm7
-; AVX512-FCP-NEXT:    vmovdqa64 {{.*#+}} zmm4 = [0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255]
-; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} zmm7 = zmm3 ^ (zmm4 & (zmm7 ^ zmm3))
+; AVX512-FCP-NEXT:    vpbroadcastq {{.*#+}} ymm6 = [1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0]
+; AVX512-FCP-NEXT:    vpshufb %ymm6, %ymm12, %ymm7
+; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm7 = (ymm7 & ~ymm24) | ymm3
+; AVX512-FCP-NEXT:    vpermq {{.*#+}} ymm3 = ymm16[0,0,1,1]
+; AVX512-FCP-NEXT:    vinserti64x4 $1, %ymm7, %zmm3, %zmm16
+; AVX512-FCP-NEXT:    vpmovsxbd {{.*#+}} ymm14 = [1,1,2,2,2,2,2,2]
 ; AVX512-FCP-NEXT:    vmovdqa64 (%r8), %zmm3
-; AVX512-FCP-NEXT:    vpmovsxbd {{.*#+}} zmm9 = [6,6,6,0,7,7,7,7,8,8,8,8,8,8,9,9]
-; AVX512-FCP-NEXT:    vpermd %zmm3, %zmm9, %zmm9
-; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} zmm9 = zmm9 ^ (mem & (zmm9 ^ zmm7))
-; AVX512-FCP-NEXT:    vpunpcklbw {{.*#+}} xmm1 = xmm1[0],xmm14[0],xmm1[1],xmm14[1],xmm1[2],xmm14[2],xmm1[3],xmm14[3],xmm1[4],xmm14[4],xmm1[5],xmm14[5],xmm1[6],xmm14[6],xmm1[7],xmm14[7]
-; AVX512-FCP-NEXT:    vpshufb %xmm5, %xmm1, %xmm1
-; AVX512-FCP-NEXT:    vpunpcklbw {{.*#+}} xmm0 = xmm6[0],xmm0[0],xmm6[1],xmm0[1],xmm6[2],xmm0[2],xmm6[3],xmm0[3],xmm6[4],xmm0[4],xmm6[5],xmm0[5],xmm6[6],xmm0[6],xmm6[7],xmm0[7]
-; AVX512-FCP-NEXT:    vpshufb %xmm8, %xmm0, %xmm0
-; AVX512-FCP-NEXT:    vpmovsxbq {{.*#+}} zmm5 = [0,0,1,1,8,8,9,9]
-; AVX512-FCP-NEXT:    vpermt2q %zmm24, %zmm5, %zmm1
-; AVX512-FCP-NEXT:    vpermt2q %zmm17, %zmm5, %zmm0
+; AVX512-FCP-NEXT:    vextracti64x4 $1, %zmm3, %ymm7
+; AVX512-FCP-NEXT:    vpermd %ymm7, %ymm14, %ymm20
+; AVX512-FCP-NEXT:    vmovdqa {{.*#+}} ymm2 = [12,128,128,128,128,13,128,128,128,128,14,128,128,128,128,15,128,128,128,128,16,128,128,128,128,17,128,128,128,128,18,128]
+; AVX512-FCP-NEXT:    vpshufb %ymm2, %ymm7, %ymm7
+; AVX512-FCP-NEXT:    vmovdqa64 %ymm2, %ymm18
+; AVX512-FCP-NEXT:    vpandnq %ymm20, %ymm25, %ymm20
+; AVX512-FCP-NEXT:    vinserti64x4 $1, %ymm7, %zmm20, %zmm26
+; AVX512-FCP-NEXT:    vbroadcasti32x4 {{.*#+}} ymm27 = [255,255,0,255,0,255,255,0,255,0,255,0,255,255,0,255,255,255,0,255,0,255,255,0,255,0,255,0,255,255,0,255]
+; AVX512-FCP-NEXT:    # ymm27 = mem[0,1,2,3,0,1,2,3]
+; AVX512-FCP-NEXT:    vpbroadcastq {{.*#+}} ymm5 = [0,6,3,8,5,0,7,4,0,6,3,8,5,0,7,4,0,6,3,8,5,0,7,4,0,6,3,8,5,0,7,4]
+; AVX512-FCP-NEXT:    vpshufb %ymm5, %ymm12, %ymm7
+; AVX512-FCP-NEXT:    vpandnq %ymm7, %ymm27, %ymm20
+; AVX512-FCP-NEXT:    vmovdqa {{.*#+}} ymm7 = [128,11,128,128,10,128,12,128,14,128,128,13,128,15,128,128,128,27,128,128,26,128,28,128,30,128,128,29,128,31,128,128]
+; AVX512-FCP-NEXT:    vpshufb %ymm7, %ymm10, %ymm15
+; AVX512-FCP-NEXT:    vinserti64x4 $1, %ymm15, %zmm20, %zmm20
+; AVX512-FCP-NEXT:    vpbroadcastq {{.*#+}} ymm15 = [9,14,11,0,13,10,15,12,9,14,11,0,13,10,15,12,9,14,11,0,13,10,15,12,9,14,11,0,13,10,15,12]
+; AVX512-FCP-NEXT:    vpshufb %ymm15, %ymm12, %ymm12
+; AVX512-FCP-NEXT:    vbroadcasti32x4 {{.*#+}} ymm28 = [255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255,255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255]
+; AVX512-FCP-NEXT:    # ymm28 = mem[0,1,2,3,0,1,2,3]
+; AVX512-FCP-NEXT:    vpandq %ymm28, %ymm12, %ymm12
+; AVX512-FCP-NEXT:    vmovdqa {{.*#+}} ymm2 = [2,3,128,5,128,5,4,128,6,128,8,128,6,7,128,9,18,19,128,21,128,21,20,128,22,128,24,128,22,23,128,25]
+; AVX512-FCP-NEXT:    vpshufb %ymm2, %ymm10, %ymm14
+; AVX512-FCP-NEXT:    vinserti64x4 $1, %ymm12, %zmm14, %zmm21
+; AVX512-FCP-NEXT:    vpshufb %ymm9, %ymm0, %ymm9
+; AVX512-FCP-NEXT:    vmovdqa (%rcx), %ymm12
+; AVX512-FCP-NEXT:    vpshufb %ymm6, %ymm12, %ymm6
+; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm6 = (ymm6 & ~ymm24) | ymm9
+; AVX512-FCP-NEXT:    vpshufb %ymm2, %ymm0, %ymm2
+; AVX512-FCP-NEXT:    vpshufb %ymm5, %ymm12, %ymm5
+; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm5 = (ymm5 & ~ymm27) | ymm2
+; AVX512-FCP-NEXT:    vpermq {{.*#+}} ymm2 = ymm5[2,2,3,3]
+; AVX512-FCP-NEXT:    vinserti64x4 $1, %ymm2, %zmm6, %zmm2
+; AVX512-FCP-NEXT:    vmovdqa64 %ymm29, %ymm5
+; AVX512-FCP-NEXT:    vpshufb %ymm5, %ymm1, %ymm5
+; AVX512-FCP-NEXT:    vmovdqa (%rsi), %ymm6
+; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm9 = ymm6[u,u,13,u,u,u,u,14,u,u,u,u,15,u,u,u,u,16,u,u,u,u,17,u,u,u,u,18,u,u,u,u]
+; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm9 = (ymm9 & ~ymm25) | ymm5
+; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm5 = zero,ymm1[5],zero,zero,ymm1[4],zero,ymm1[6],zero,ymm1[8],zero,zero,ymm1[7],zero,ymm1[9],zero,zero,zero,ymm1[21],zero,zero,ymm1[20],zero,ymm1[22],zero,ymm1[24],zero,zero,ymm1[23],zero,ymm1[25],zero,zero
+; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm14 = ymm6[3,u,5,u,u,4,u,6,u,8,u,u,7,u,9,u,19,u,21,u,u,20,u,22,u,24,u,u,23,u,25,u]
+; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm14 = (ymm14 & ymm28) | ymm5
+; AVX512-FCP-NEXT:    vpermq {{.*#+}} ymm5 = ymm14[2,2,3,3]
+; AVX512-FCP-NEXT:    vinserti64x4 $1, %ymm5, %zmm9, %zmm5
+; AVX512-FCP-NEXT:    vpmovsxbd {{.*#+}} ymm9 = [4,0,5,5,5,5,0,6]
+; AVX512-FCP-NEXT:    vpermd %ymm3, %ymm9, %ymm9
+; AVX512-FCP-NEXT:    vmovdqa64 {{.*#+}} zmm29 = [255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0]
+; AVX512-FCP-NEXT:    vpandnq %ymm9, %ymm29, %ymm9
+; AVX512-FCP-NEXT:    vmovdqa64 %ymm18, %ymm14
+; AVX512-FCP-NEXT:    vpshufb %ymm14, %ymm3, %ymm14
+; AVX512-FCP-NEXT:    vinserti64x4 $1, %ymm9, %zmm14, %zmm9
+; AVX512-FCP-NEXT:    vpshufb %ymm15, %ymm12, %ymm12
+; AVX512-FCP-NEXT:    vpshufb %ymm7, %ymm0, %ymm7
+; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm12 = (ymm12 & ymm28) | ymm7
+; AVX512-FCP-NEXT:    vpunpcklbw {{.*#+}} xmm7 = xmm11[0],xmm10[0],xmm11[1],xmm10[1],xmm11[2],xmm10[2],xmm11[3],xmm10[3],xmm11[4],xmm10[4],xmm11[5],xmm10[5],xmm11[6],xmm10[6],xmm11[7],xmm10[7]
+; AVX512-FCP-NEXT:    vmovdqa {{.*#+}} xmm10 = [2,u,1,0,5,4,u,3,u,7,6,11,10,u,9,8]
+; AVX512-FCP-NEXT:    vpshufb %xmm10, %xmm7, %xmm7
+; AVX512-FCP-NEXT:    vpmovsxbq {{.*#+}} zmm11 = [2,2,3,3,8,8,9,9]
+; AVX512-FCP-NEXT:    vpermt2q %zmm7, %zmm11, %zmm12
+; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm6 = ymm6[11,u,u,10,u,12,u,u,u,u,13,u,15,u,u,14,27,u,u,26,u,28,u,u,u,u,29,u,31,u,u,30]
+; AVX512-FCP-NEXT:    vpshufb {{.*#+}} ymm7 = zero,zero,ymm1[10],zero,ymm1[12],zero,zero,ymm1[11],zero,ymm1[13],zero,ymm1[15],zero,zero,ymm1[14],zero,zero,zero,ymm1[26],zero,ymm1[28],zero,zero,ymm1[27],zero,ymm1[29],zero,ymm1[31],zero,zero,ymm1[30],zero
+; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} ymm6 = (ymm6 & ymm27) | ymm7
+; AVX512-FCP-NEXT:    vmovdqa64 %xmm30, %xmm7
+; AVX512-FCP-NEXT:    vpunpcklbw {{.*#+}} xmm4 = xmm4[0],xmm7[0],xmm4[1],xmm7[1],xmm4[2],xmm7[2],xmm4[3],xmm7[3],xmm4[4],xmm7[4],xmm4[5],xmm7[5],xmm4[6],xmm7[6],xmm4[7],xmm7[7]
+; AVX512-FCP-NEXT:    vmovdqa {{.*#+}} xmm7 = [0,1,4,5,u,2,3,6,7,10,11,u,8,9,12,13]
+; AVX512-FCP-NEXT:    vpshufb %xmm7, %xmm4, %xmm4
+; AVX512-FCP-NEXT:    vpermt2q %zmm4, %zmm11, %zmm6
+; AVX512-FCP-NEXT:    vmovdqa64 {{.*#+}} zmm4 = [0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255]
+; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} zmm6 = zmm12 ^ (zmm4 & (zmm6 ^ zmm12))
+; AVX512-FCP-NEXT:    vpmovsxbd {{.*#+}} zmm11 = [6,6,6,0,7,7,7,7,8,8,8,8,8,8,9,9]
+; AVX512-FCP-NEXT:    vpermd %zmm3, %zmm11, %zmm11
+; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} zmm11 = zmm11 ^ (mem & (zmm11 ^ zmm6))
+; AVX512-FCP-NEXT:    vpunpcklbw {{.*#+}} xmm1 = xmm1[0],xmm13[0],xmm1[1],xmm13[1],xmm1[2],xmm13[2],xmm1[3],xmm13[3],xmm1[4],xmm13[4],xmm1[5],xmm13[5],xmm1[6],xmm13[6],xmm1[7],xmm13[7]
+; AVX512-FCP-NEXT:    vpshufb %xmm7, %xmm1, %xmm1
+; AVX512-FCP-NEXT:    vpunpcklbw {{.*#+}} xmm0 = xmm8[0],xmm0[0],xmm8[1],xmm0[1],xmm8[2],xmm0[2],xmm8[3],xmm0[3],xmm8[4],xmm0[4],xmm8[5],xmm0[5],xmm8[6],xmm0[6],xmm8[7],xmm0[7]
+; AVX512-FCP-NEXT:    vpshufb %xmm10, %xmm0, %xmm0
+; AVX512-FCP-NEXT:    vpmovsxbq {{.*#+}} zmm6 = [0,0,1,1,8,8,9,9]
+; AVX512-FCP-NEXT:    vpermt2q %zmm23, %zmm6, %zmm1
+; AVX512-FCP-NEXT:    vpermt2q %zmm17, %zmm6, %zmm0
 ; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} zmm0 = zmm0 ^ (mem & (zmm0 ^ zmm1))
-; AVX512-FCP-NEXT:    vpmovsxbd {{.*#+}} zmm1 = [0,0,0,0,0,0,1,1,1,1,2,2,2,2,2,2]
+; AVX512-FCP-NEXT:    vpmovsxbd {{.*#+}} zmm1 = [12,14,13,13,13,13,12,14,14,14,14,14,15,15,15,15]
 ; AVX512-FCP-NEXT:    vpermd %zmm3, %zmm1, %zmm1
-; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} zmm1 = zmm1 ^ (zmm16 & (zmm1 ^ zmm0))
+; AVX512-FCP-NEXT:    vpmovsxbd {{.*#+}} zmm6 = [0,0,0,0,0,0,1,1,1,1,2,2,2,2,2,2]
+; AVX512-FCP-NEXT:    vpermd %zmm3, %zmm6, %zmm3
+; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} zmm3 = zmm3 ^ (zmm24 & (zmm3 ^ zmm0))
 ; AVX512-FCP-NEXT:    vmovdqa64 {{.*#+}} zmm0 = [255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0]
-; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} zmm10 = zmm23 ^ (zmm0 & (zmm10 ^ zmm23))
-; AVX512-FCP-NEXT:    vpmovsxbd {{.*#+}} ymm5 = [3,3,3,3,0,4,4,4]
-; AVX512-FCP-NEXT:    vextracti64x4 $1, %zmm3, %ymm6
-; AVX512-FCP-NEXT:    vpmovsxbd {{.*#+}} ymm7 = [1,1,2,2,2,2,2,2]
-; AVX512-FCP-NEXT:    vpermd %ymm6, %ymm7, %ymm7
-; AVX512-FCP-NEXT:    vpermd %ymm6, %ymm5, %ymm6
-; AVX512-FCP-NEXT:    vinserti64x4 $1, %ymm6, %zmm7, %zmm6
-; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} zmm6 = zmm6 ^ (zmm20 & (zmm6 ^ zmm10))
-; AVX512-FCP-NEXT:    vpermq {{.*#+}} zmm7 = zmm28[2,2,3,3,6,6,7,7]
-; AVX512-FCP-NEXT:    vpermq {{.*#+}} zmm8 = zmm19[2,2,3,3,6,6,7,7]
-; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} zmm8 = zmm8 | (zmm7 & mem)
-; AVX512-FCP-NEXT:    vpermq {{.*#+}} zmm7 = zmm21[2,2,3,3,6,6,7,7]
-; AVX512-FCP-NEXT:    vpermq {{.*#+}} zmm10 = zmm25[2,2,3,3,6,6,7,7]
-; AVX512-FCP-NEXT:    vporq %zmm7, %zmm10, %zmm7
-; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} zmm7 = zmm8 ^ (zmm4 & (zmm7 ^ zmm8))
-; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} zmm2 = zmm26 ^ (zmm0 & (zmm2 ^ zmm26))
-; AVX512-FCP-NEXT:    vpmovsxbd {{.*#+}} zmm0 = [12,14,13,13,13,13,12,14,14,14,14,14,15,15,15,15]
-; AVX512-FCP-NEXT:    vpermd %zmm3, %zmm0, %zmm0
-; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} zmm0 = zmm0 ^ (mem & (zmm0 ^ zmm7))
-; AVX512-FCP-NEXT:    vpmovsxbd {{.*#+}} ymm4 = [4,0,5,5,5,5,0,6]
-; AVX512-FCP-NEXT:    vpermd %ymm3, %ymm4, %ymm4
-; AVX512-FCP-NEXT:    vpermd %ymm3, %ymm5, %ymm3
-; AVX512-FCP-NEXT:    vinserti64x4 $1, %ymm4, %zmm3, %zmm3
-; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} zmm3 = zmm3 ^ (mem & (zmm3 ^ zmm2))
-; AVX512-FCP-NEXT:    vmovdqa64 %zmm3, 64(%r9)
-; AVX512-FCP-NEXT:    vmovdqa64 %zmm0, 256(%r9)
-; AVX512-FCP-NEXT:    vmovdqa64 %zmm1, (%r9)
-; AVX512-FCP-NEXT:    vmovdqa64 %zmm9, 128(%r9)
-; AVX512-FCP-NEXT:    vmovdqa64 %zmm6, 192(%r9)
+; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} zmm16 = zmm22 ^ (zmm0 & (zmm16 ^ zmm22))
+; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} zmm26 = zmm26 | (zmm16 & zmm25)
+; AVX512-FCP-NEXT:    vpermq {{.*#+}} zmm6 = zmm31[2,2,3,3,6,6,7,7]
+; AVX512-FCP-NEXT:    vpermq {{.*#+}} zmm7 = zmm19[2,2,3,3,6,6,7,7]
+; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} zmm7 = zmm7 | (zmm6 & mem)
+; AVX512-FCP-NEXT:    vpermq {{.*#+}} zmm6 = zmm20[2,2,3,3,6,6,7,7]
+; AVX512-FCP-NEXT:    vpermq {{.*#+}} zmm8 = zmm21[2,2,3,3,6,6,7,7]
+; AVX512-FCP-NEXT:    vporq %zmm6, %zmm8, %zmm6
+; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} zmm6 = zmm7 ^ (zmm4 & (zmm6 ^ zmm7))
+; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} zmm1 = zmm1 ^ (zmm29 & (zmm1 ^ zmm6))
+; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} zmm5 = zmm2 ^ (zmm0 & (zmm5 ^ zmm2))
+; AVX512-FCP-NEXT:    vpternlogq {{.*#+}} zmm9 = zmm9 | (zmm5 & mem)
+; AVX512-FCP-NEXT:    vmovdqa64 %zmm9, 64(%r9)
+; AVX512-FCP-NEXT:    vmovdqa64 %zmm1, 256(%r9)
+; AVX512-FCP-NEXT:    vmovdqa64 %zmm3, (%r9)
+; AVX512-FCP-NEXT:    vmovdqa64 %zmm11, 128(%r9)
+; AVX512-FCP-NEXT:    vmovdqa64 %zmm26, 192(%r9)
 ; AVX512-FCP-NEXT:    vzeroupper
 ; AVX512-FCP-NEXT:    retq
 ;
@@ -5024,158 +5015,159 @@ define void @store_i8_stride5_vf64(ptr %in.vecptr0, ptr %in.vecptr1, ptr %in.vec
 ; AVX512DQ-NEXT:    vmovdqa64 (%rdx), %zmm5
 ; AVX512DQ-NEXT:    vextracti64x4 $1, %zmm1, %ymm0
 ; AVX512DQ-NEXT:    vmovdqa 32(%rsi), %ymm2
-; AVX512DQ-NEXT:    vmovdqa 32(%rsi), %xmm3
-; AVX512DQ-NEXT:    vmovdqa {{.*#+}} xmm7 = [128,8,u,128,7,128,9,u,11,u,128,10,128,12,u,128]
-; AVX512DQ-NEXT:    vpshufb %xmm7, %xmm3, %xmm4
-; AVX512DQ-NEXT:    vmovdqa64 %xmm3, %xmm27
-; AVX512DQ-NEXT:    vmovdqa {{.*#+}} xmm11 = [8,128,u,7,128,9,128,u,128,u,10,128,12,128,u,11]
-; AVX512DQ-NEXT:    vpshufb %xmm11, %xmm0, %xmm6
-; AVX512DQ-NEXT:    vpor %xmm6, %xmm4, %xmm6
-; AVX512DQ-NEXT:    vextracti64x4 $1, %zmm5, %ymm8
-; AVX512DQ-NEXT:    vmovdqa 32(%rcx), %xmm15
+; AVX512DQ-NEXT:    vmovdqa 32(%rsi), %xmm6
+; AVX512DQ-NEXT:    vmovdqa {{.*#+}} xmm4 = [128,8,u,128,7,128,9,u,11,u,128,10,128,12,u,128]
+; AVX512DQ-NEXT:    vpshufb %xmm4, %xmm6, %xmm3
+; AVX512DQ-NEXT:    vmovdqa64 %xmm6, %xmm31
+; AVX512DQ-NEXT:    vmovdqa {{.*#+}} xmm7 = [8,128,u,7,128,9,128,u,128,u,10,128,12,128,u,11]
+; AVX512DQ-NEXT:    vpshufb %xmm7, %xmm0, %xmm6
+; AVX512DQ-NEXT:    vpor %xmm6, %xmm3, %xmm9
+; AVX512DQ-NEXT:    vextracti64x4 $1, %zmm5, %ymm6
+; AVX512DQ-NEXT:    vmovdqa 32(%rcx), %xmm12
 ; AVX512DQ-NEXT:    vmovdqa {{.*#+}} xmm13 = [128,6,128,8,u,128,7,128,9,128,11,u,128,10,128,12]
-; AVX512DQ-NEXT:    vpshufb %xmm13, %xmm15, %xmm4
+; AVX512DQ-NEXT:    vpshufb %xmm13, %xmm12, %xmm3
 ; AVX512DQ-NEXT:    vmovdqa {{.*#+}} xmm14 = [6,128,8,128,u,7,128,9,128,11,128,u,10,128,12,128]
-; AVX512DQ-NEXT:    vpshufb %xmm14, %xmm8, %xmm10
-; AVX512DQ-NEXT:    vporq %xmm4, %xmm10, %xmm21
-; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm4 = ymm2[3,u,5,u,u,4,u,6,u,8,u,u,7,u,9,u,19,u,21,u,u,20,u,22,u,24,u,u,23,u,25,u]
-; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm10 = ymm2[11,u,u,10,u,12,u,u,u,u,13,u,15,u,u,14,27,u,u,26,u,28,u,u,u,u,29,u,31,u,u,30]
-; AVX512DQ-NEXT:    vinserti64x4 $1, %ymm10, %zmm4, %zmm29
-; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm10 = zero,zero,ymm0[10],zero,ymm0[12],zero,zero,ymm0[11],zero,ymm0[13],zero,ymm0[15],zero,zero,ymm0[14],zero,zero,zero,ymm0[26],zero,ymm0[28],zero,zero,ymm0[27],zero,ymm0[29],zero,ymm0[31],zero,zero,ymm0[30],zero
-; AVX512DQ-NEXT:    vmovdqa {{.*#+}} ymm3 = [128,5,128,128,4,128,6,128,8,128,128,7,128,9,128,128,128,21,128,128,20,128,22,128,24,128,128,23,128,25,128,128]
-; AVX512DQ-NEXT:    vpshufb %ymm3, %ymm0, %ymm12
-; AVX512DQ-NEXT:    vmovdqa64 %ymm3, %ymm30
-; AVX512DQ-NEXT:    vinserti64x4 $1, %ymm10, %zmm12, %zmm28
-; AVX512DQ-NEXT:    vpmovsxbd {{.*#+}} ymm23 = [3,3,3,0,4,4,4,4]
-; AVX512DQ-NEXT:    vpermd %ymm0, %ymm23, %ymm19
-; AVX512DQ-NEXT:    vpbroadcastq {{.*#+}} ymm3 = [0,0,13,2,15,0,1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0,1,14]
-; AVX512DQ-NEXT:    vpshufb %ymm3, %ymm2, %ymm2
-; AVX512DQ-NEXT:    vmovdqa64 %ymm3, %ymm31
-; AVX512DQ-NEXT:    vmovdqa64 {{.*#+}} zmm18 = [255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255]
-; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm2 = ymm2 ^ (ymm18 & (ymm2 ^ ymm19))
-; AVX512DQ-NEXT:    vpermq {{.*#+}} ymm6 = ymm6[0,0,1,1]
-; AVX512DQ-NEXT:    vinserti64x4 $1, %ymm2, %zmm6, %zmm20
-; AVX512DQ-NEXT:    vmovdqa (%rsi), %xmm6
-; AVX512DQ-NEXT:    vpshufb %xmm7, %xmm6, %xmm2
-; AVX512DQ-NEXT:    vpshufb %xmm11, %xmm1, %xmm7
-; AVX512DQ-NEXT:    vporq %xmm7, %xmm2, %xmm22
-; AVX512DQ-NEXT:    vmovdqa {{.*#+}} ymm12 = [u,u,12,13,u,u,u,u,14,15,u,u,14,15,u,u,u,u,0,1,u,u,0,1,u,u,u,u,2,3,u,u]
+; AVX512DQ-NEXT:    vpshufb %xmm14, %xmm6, %xmm11
+; AVX512DQ-NEXT:    vpor %xmm3, %xmm11, %xmm15
+; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm3 = ymm2[3,u,5,u,u,4,u,6,u,8,u,u,7,u,9,u,19,u,21,u,u,20,u,22,u,24,u,u,23,u,25,u]
+; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm11 = ymm2[11,u,u,10,u,12,u,u,u,u,13,u,15,u,u,14,27,u,u,26,u,28,u,u,u,u,29,u,31,u,u,30]
+; AVX512DQ-NEXT:    vinserti64x4 $1, %ymm11, %zmm3, %zmm3
+; AVX512DQ-NEXT:    vmovdqu64 %zmm3, {{[-0-9]+}}(%r{{[sb]}}p) # 64-byte Spill
+; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm3 = zero,zero,ymm0[10],zero,ymm0[12],zero,zero,ymm0[11],zero,ymm0[13],zero,ymm0[15],zero,zero,ymm0[14],zero,zero,zero,ymm0[26],zero,ymm0[28],zero,zero,ymm0[27],zero,ymm0[29],zero,ymm0[31],zero,zero,ymm0[30],zero
+; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm11 = zero,ymm0[5],zero,zero,ymm0[4],zero,ymm0[6],zero,ymm0[8],zero,zero,ymm0[7],zero,ymm0[9],zero,zero,zero,ymm0[21],zero,zero,ymm0[20],zero,ymm0[22],zero,ymm0[24],zero,zero,ymm0[23],zero,ymm0[25],zero,zero
+; AVX512DQ-NEXT:    vinserti64x4 $1, %ymm3, %zmm11, %zmm30
+; AVX512DQ-NEXT:    vmovdqa (%rsi), %xmm3
+; AVX512DQ-NEXT:    vpshufb %xmm4, %xmm3, %xmm4
+; AVX512DQ-NEXT:    vpshufb %xmm7, %xmm1, %xmm7
+; AVX512DQ-NEXT:    vporq %xmm7, %xmm4, %xmm18
+; AVX512DQ-NEXT:    vmovdqa {{.*#+}} ymm7 = [12,13,128,15,12,13,14,128,12,13,14,15,128,1,2,3,16,128,18,19,16,17,128,19,16,17,18,128,16,17,18,19]
+; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm2 = ymm2[u,u,13,u,u,u,u,14,u,u,u,u,15,u,u,u,u,16,u,u,u,u,17,u,u,u,u,18,u,u,u,u]
+; AVX512DQ-NEXT:    vmovdqa64 {{.*#+}} zmm22 = [255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255]
+; AVX512DQ-NEXT:    vpshufb %ymm7, %ymm0, %ymm4
+; AVX512DQ-NEXT:    vmovdqa64 %ymm7, %ymm28
+; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm2 = (ymm2 & ~ymm22) | ymm4
+; AVX512DQ-NEXT:    vpermq {{.*#+}} ymm4 = ymm9[0,0,1,1]
+; AVX512DQ-NEXT:    vinserti64x4 $1, %ymm2, %zmm4, %zmm21
 ; AVX512DQ-NEXT:    vmovdqa (%rcx), %xmm7
 ; AVX512DQ-NEXT:    vpshufb %xmm13, %xmm7, %xmm2
-; AVX512DQ-NEXT:    vpshufb %xmm14, %xmm5, %xmm11
-; AVX512DQ-NEXT:    vporq %xmm2, %xmm11, %xmm24
-; AVX512DQ-NEXT:    vpshufb %ymm12, %ymm8, %ymm2
-; AVX512DQ-NEXT:    vmovdqa 32(%rcx), %ymm14
-; AVX512DQ-NEXT:    vmovdqa64 {{.*#+}} zmm19 = [255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255]
-; AVX512DQ-NEXT:    vpbroadcastq {{.*#+}} ymm9 = [1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0]
-; AVX512DQ-NEXT:    vpshufb %ymm9, %ymm14, %ymm11
-; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm11 = ymm11 ^ (ymm19 & (ymm11 ^ ymm2))
-; AVX512DQ-NEXT:    vpermq {{.*#+}} ymm2 = ymm21[0,0,1,1]
-; AVX512DQ-NEXT:    vinserti64x4 $1, %ymm11, %zmm2, %zmm13
+; AVX512DQ-NEXT:    vpshufb %xmm14, %xmm5, %xmm4
+; AVX512DQ-NEXT:    vporq %xmm2, %xmm4, %xmm23
+; AVX512DQ-NEXT:    vmovdqa {{.*#+}} ymm10 = [0,0,12,13,128,0,0,0,14,128,0,0,14,15,128,0,16,16,16,128,16,16,16,17,128,16,16,16,18,128,16,16]
+; AVX512DQ-NEXT:    vpshufb %ymm10, %ymm6, %ymm4
+; AVX512DQ-NEXT:    vmovdqa64 {{.*#+}} zmm20 = [255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255]
+; AVX512DQ-NEXT:    vmovdqa 32(%rcx), %ymm13
+; AVX512DQ-NEXT:    vpbroadcastq {{.*#+}} ymm8 = [1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0]
+; AVX512DQ-NEXT:    vpshufb %ymm8, %ymm13, %ymm9
+; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm9 = (ymm9 & ~ymm20) | ymm4
+; AVX512DQ-NEXT:    vpermq {{.*#+}} ymm4 = ymm15[0,0,1,1]
+; AVX512DQ-NEXT:    vinserti64x4 $1, %ymm9, %zmm4, %zmm26
+; AVX512DQ-NEXT:    vmovdqa64 (%r8), %zmm15
+; AVX512DQ-NEXT:    vextracti64x4 $1, %zmm15, %ymm9
+; AVX512DQ-NEXT:    vpshufd {{.*#+}} xmm11 = xmm9[1,1,2,2]
+; AVX512DQ-NEXT:    vmovdqa {{.*#+}} ymm4 = [12,128,128,128,128,13,128,128,128,128,14,128,128,128,128,15,128,128,128,128,16,128,128,128,128,17,128,128,128,128,18,128]
+; AVX512DQ-NEXT:    vpshufb %ymm4, %ymm9, %ymm9
+; AVX512DQ-NEXT:    vpermq {{.*#+}} ymm11 = ymm11[0,1,1,1]
+; AVX512DQ-NEXT:    vpandnq %ymm11, %ymm22, %ymm11
+; AVX512DQ-NEXT:    vinserti64x4 $1, %ymm9, %zmm11, %zmm24
 ; AVX512DQ-NEXT:    vbroadcasti32x4 {{.*#+}} ymm25 = [255,255,0,255,0,255,255,0,255,0,255,0,255,255,0,255,255,255,0,255,0,255,255,0,255,0,255,0,255,255,0,255]
 ; AVX512DQ-NEXT:    # ymm25 = mem[0,1,2,3,0,1,2,3]
-; AVX512DQ-NEXT:    vpbroadcastq {{.*#+}} ymm3 = [0,6,3,8,5,0,7,4,0,6,3,8,5,0,7,4,0,6,3,8,5,0,7,4,0,6,3,8,5,0,7,4]
-; AVX512DQ-NEXT:    vpshufb %ymm3, %ymm14, %ymm4
-; AVX512DQ-NEXT:    vpandnq %ymm4, %ymm25, %ymm4
-; AVX512DQ-NEXT:    vmovdqa {{.*#+}} ymm2 = [128,11,128,128,10,128,12,128,14,128,128,13,128,15,128,128,128,27,128,128,26,128,28,128,30,128,128,29,128,31,128,128]
-; AVX512DQ-NEXT:    vpshufb %ymm2, %ymm8, %ymm10
-; AVX512DQ-NEXT:    vmovdqa64 %ymm2, %ymm17
-; AVX512DQ-NEXT:    vinserti64x4 $1, %ymm10, %zmm4, %zmm21
-; AVX512DQ-NEXT:    vpbroadcastq {{.*#+}} ymm2 = [9,14,11,0,13,10,15,12,9,14,11,0,13,10,15,12,9,14,11,0,13,10,15,12,9,14,11,0,13,10,15,12]
-; AVX512DQ-NEXT:    vpshufb %ymm2, %ymm14, %ymm10
-; AVX512DQ-NEXT:    vmovdqa64 %ymm2, %ymm16
-; AVX512DQ-NEXT:    vbroadcasti128 {{.*#+}} ymm14 = [255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255,255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255]
-; AVX512DQ-NEXT:    # ymm14 = mem[0,1,0,1]
-; AVX512DQ-NEXT:    vpand %ymm14, %ymm10, %ymm10
-; AVX512DQ-NEXT:    vmovdqa {{.*#+}} ymm2 = [2,3,128,5,128,5,4,128,6,128,8,128,6,7,128,9,18,19,128,21,128,21,20,128,22,128,24,128,22,23,128,25]
-; AVX512DQ-NEXT:    vpshufb %ymm2, %ymm8, %ymm11
-; AVX512DQ-NEXT:    vinserti64x4 $1, %ymm10, %zmm11, %zmm26
-; AVX512DQ-NEXT:    vpshufb %ymm12, %ymm5, %ymm11
-; AVX512DQ-NEXT:    vmovdqa (%rcx), %ymm12
-; AVX512DQ-NEXT:    vpshufb %ymm9, %ymm12, %ymm9
-; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm9 = ymm9 ^ (ymm19 & (ymm9 ^ ymm11))
-; AVX512DQ-NEXT:    vpshufb %ymm2, %ymm5, %ymm2
-; AVX512DQ-NEXT:    vpshufb %ymm3, %ymm12, %ymm3
-; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm3 = (ymm3 & ~ymm25) | ymm2
-; AVX512DQ-NEXT:    vpermq {{.*#+}} ymm2 = ymm3[2,2,3,3]
-; AVX512DQ-NEXT:    vinserti64x4 $1, %ymm2, %zmm9, %zmm2
-; AVX512DQ-NEXT:    vmovdqa64 %ymm30, %ymm3
-; AVX512DQ-NEXT:    vpshufb %ymm3, %ymm1, %ymm3
-; AVX512DQ-NEXT:    vmovdqa (%rsi), %ymm9
-; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm11 = ymm9[3,u,5,u,u,4,u,6,u,8,u,u,7,u,9,u,19,u,21,u,u,20,u,22,u,24,u,u,23,u,25,u]
-; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm11 = (ymm11 & ymm14) | ymm3
-; AVX512DQ-NEXT:    vpermq {{.*#+}} ymm3 = ymm11[2,2,3,3]
-; AVX512DQ-NEXT:    vpermd %ymm1, %ymm23, %ymm11
-; AVX512DQ-NEXT:    vmovdqa64 %ymm31, %ymm10
-; AVX512DQ-NEXT:    vpshufb %ymm10, %ymm9, %ymm10
-; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm10 = ymm10 ^ (ymm18 & (ymm10 ^ ymm11))
-; AVX512DQ-NEXT:    vinserti64x4 $1, %ymm3, %zmm10, %zmm3
-; AVX512DQ-NEXT:    vpunpcklbw {{.*#+}} xmm6 = xmm1[0],xmm6[0],xmm1[1],xmm6[1],xmm1[2],xmm6[2],xmm1[3],xmm6[3],xmm1[4],xmm6[4],xmm1[5],xmm6[5],xmm1[6],xmm6[6],xmm1[7],xmm6[7]
-; AVX512DQ-NEXT:    vmovdqa {{.*#+}} xmm10 = [0,1,4,5,u,2,3,6,7,10,11,u,8,9,12,13]
-; AVX512DQ-NEXT:    vpshufb %xmm10, %xmm6, %xmm6
-; AVX512DQ-NEXT:    vinserti32x4 $2, %xmm22, %zmm6, %zmm6
+; AVX512DQ-NEXT:    vpbroadcastq {{.*#+}} ymm2 = [0,6,3,8,5,0,7,4,0,6,3,8,5,0,7,4,0,6,3,8,5,0,7,4,0,6,3,8,5,0,7,4]
+; AVX512DQ-NEXT:    vpshufb %ymm2, %ymm13, %ymm9
+; AVX512DQ-NEXT:    vpandnq %ymm9, %ymm25, %ymm9
+; AVX512DQ-NEXT:    vmovdqa {{.*#+}} ymm14 = [128,11,128,128,10,128,12,128,14,128,128,13,128,15,128,128,128,27,128,128,26,128,28,128,30,128,128,29,128,31,128,128]
+; AVX512DQ-NEXT:    vpshufb %ymm14, %ymm6, %ymm11
+; AVX512DQ-NEXT:    vmovdqa64 %ymm14, %ymm29
+; AVX512DQ-NEXT:    vinserti64x4 $1, %ymm11, %zmm9, %zmm19
+; AVX512DQ-NEXT:    vpbroadcastq {{.*#+}} ymm9 = [9,14,11,0,13,10,15,12,9,14,11,0,13,10,15,12,9,14,11,0,13,10,15,12,9,14,11,0,13,10,15,12]
+; AVX512DQ-NEXT:    vpshufb %ymm9, %ymm13, %ymm11
+; AVX512DQ-NEXT:    vmovdqa64 %ymm9, %ymm17
+; AVX512DQ-NEXT:    vbroadcasti128 {{.*#+}} ymm13 = [255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255,255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255]
+; AVX512DQ-NEXT:    # ymm13 = mem[0,1,0,1]
+; AVX512DQ-NEXT:    vpand %ymm13, %ymm11, %ymm11
+; AVX512DQ-NEXT:    vmovdqa {{.*#+}} ymm14 = [2,3,128,5,128,5,4,128,6,128,8,128,6,7,128,9,18,19,128,21,128,21,20,128,22,128,24,128,22,23,128,25]
+; AVX512DQ-NEXT:    vpshufb %ymm14, %ymm6, %ymm9
+; AVX512DQ-NEXT:    vinserti64x4 $1, %ymm11, %zmm9, %zmm27
+; AVX512DQ-NEXT:    vpshufb %ymm10, %ymm5, %ymm10
+; AVX512DQ-NEXT:    vmovdqa (%rcx), %ymm11
+; AVX512DQ-NEXT:    vpshufb %ymm8, %ymm11, %ymm8
+; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm8 = (ymm8 & ~ymm20) | ymm10
+; AVX512DQ-NEXT:    vpshufb %ymm14, %ymm5, %ymm10
+; AVX512DQ-NEXT:    vpshufb %ymm2, %ymm11, %ymm2
+; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm2 = (ymm2 & ~ymm25) | ymm10
+; AVX512DQ-NEXT:    vpermq {{.*#+}} ymm2 = ymm2[2,2,3,3]
+; AVX512DQ-NEXT:    vinserti64x4 $1, %ymm2, %zmm8, %zmm16
+; AVX512DQ-NEXT:    vmovdqa64 %ymm28, %ymm8
+; AVX512DQ-NEXT:    vpshufb %ymm8, %ymm1, %ymm8
+; AVX512DQ-NEXT:    vmovdqa (%rsi), %ymm10
+; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm14 = ymm10[u,u,13,u,u,u,u,14,u,u,u,u,15,u,u,u,u,16,u,u,u,u,17,u,u,u,u,18,u,u,u,u]
+; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm14 = (ymm14 & ~ymm22) | ymm8
+; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm8 = zero,ymm1[5],zero,zero,ymm1[4],zero,ymm1[6],zero,ymm1[8],zero,zero,ymm1[7],zero,ymm1[9],zero,zero,zero,ymm1[21],zero,zero,ymm1[20],zero,ymm1[22],zero,ymm1[24],zero,zero,ymm1[23],zero,ymm1[25],zero,zero
+; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm9 = ymm10[3,u,5,u,u,4,u,6,u,8,u,u,7,u,9,u,19,u,21,u,u,20,u,22,u,24,u,u,23,u,25,u]
+; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm9 = (ymm9 & ymm13) | ymm8
+; AVX512DQ-NEXT:    vpermq {{.*#+}} ymm8 = ymm9[2,2,3,3]
+; AVX512DQ-NEXT:    vinserti64x4 $1, %ymm8, %zmm14, %zmm8
+; AVX512DQ-NEXT:    vpshufb %ymm4, %ymm15, %ymm4
+; AVX512DQ-NEXT:    vpshufd {{.*#+}} ymm9 = ymm15[0,2,1,1,4,6,5,5]
+; AVX512DQ-NEXT:    vpermq {{.*#+}} ymm9 = ymm9[2,3,3,2]
+; AVX512DQ-NEXT:    vmovdqa64 {{.*#+}} zmm28 = [255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0]
+; AVX512DQ-NEXT:    vpandnq %ymm9, %ymm28, %ymm9
+; AVX512DQ-NEXT:    vinserti64x4 $1, %ymm9, %zmm4, %zmm4
+; AVX512DQ-NEXT:    vpunpcklbw {{.*#+}} xmm3 = xmm1[0],xmm3[0],xmm1[1],xmm3[1],xmm1[2],xmm3[2],xmm1[3],xmm3[3],xmm1[4],xmm3[4],xmm1[5],xmm3[5],xmm1[6],xmm3[6],xmm1[7],xmm3[7]
+; AVX512DQ-NEXT:    vmovdqa {{.*#+}} xmm9 = [0,1,4,5,u,2,3,6,7,10,11,u,8,9,12,13]
+; AVX512DQ-NEXT:    vpshufb %xmm9, %xmm3, %xmm3
+; AVX512DQ-NEXT:    vinserti32x4 $2, %xmm18, %zmm3, %zmm3
 ; AVX512DQ-NEXT:    vpunpcklbw {{.*#+}} xmm7 = xmm7[0],xmm5[0],xmm7[1],xmm5[1],xmm7[2],xmm5[2],xmm7[3],xmm5[3],xmm7[4],xmm5[4],xmm7[5],xmm5[5],xmm7[6],xmm5[6],xmm7[7],xmm5[7]
-; AVX512DQ-NEXT:    vmovdqa {{.*#+}} xmm11 = [2,u,1,0,5,4,u,3,u,7,6,11,10,u,9,8]
-; AVX512DQ-NEXT:    vpshufb %xmm11, %xmm7, %xmm7
-; AVX512DQ-NEXT:    vinserti32x4 $2, %xmm24, %zmm7, %zmm7
-; AVX512DQ-NEXT:    vmovdqa64 %ymm17, %ymm4
-; AVX512DQ-NEXT:    vpshufb %ymm4, %ymm5, %ymm5
-; AVX512DQ-NEXT:    vmovdqa64 %ymm16, %ymm4
-; AVX512DQ-NEXT:    vpshufb %ymm4, %ymm12, %ymm4
-; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm4 = (ymm4 & ymm14) | ymm5
-; AVX512DQ-NEXT:    vpunpcklbw {{.*#+}} xmm5 = xmm15[0],xmm8[0],xmm15[1],xmm8[1],xmm15[2],xmm8[2],xmm15[3],xmm8[3],xmm15[4],xmm8[4],xmm15[5],xmm8[5],xmm15[6],xmm8[6],xmm15[7],xmm8[7]
-; AVX512DQ-NEXT:    vpshufb %xmm11, %xmm5, %xmm5
-; AVX512DQ-NEXT:    vpmovsxbq {{.*#+}} zmm8 = [2,2,3,3,8,8,9,9]
-; AVX512DQ-NEXT:    vpermt2q %zmm5, %zmm8, %zmm4
+; AVX512DQ-NEXT:    vmovdqa {{.*#+}} xmm14 = [2,u,1,0,5,4,u,3,u,7,6,11,10,u,9,8]
+; AVX512DQ-NEXT:    vpshufb %xmm14, %xmm7, %xmm7
+; AVX512DQ-NEXT:    vinserti32x4 $2, %xmm23, %zmm7, %zmm7
+; AVX512DQ-NEXT:    vmovdqa64 %ymm29, %ymm2
+; AVX512DQ-NEXT:    vpshufb %ymm2, %ymm5, %ymm5
+; AVX512DQ-NEXT:    vmovdqa64 %ymm17, %ymm2
+; AVX512DQ-NEXT:    vpshufb %ymm2, %ymm11, %ymm11
+; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm11 = (ymm11 & ymm13) | ymm5
+; AVX512DQ-NEXT:    vpunpcklbw {{.*#+}} xmm5 = xmm12[0],xmm6[0],xmm12[1],xmm6[1],xmm12[2],xmm6[2],xmm12[3],xmm6[3],xmm12[4],xmm6[4],xmm12[5],xmm6[5],xmm12[6],xmm6[6],xmm12[7],xmm6[7]
+; AVX512DQ-NEXT:    vpshufb %xmm14, %xmm5, %xmm5
+; AVX512DQ-NEXT:    vpmovsxbq {{.*#+}} zmm6 = [2,2,3,3,8,8,9,9]
+; AVX512DQ-NEXT:    vpermt2q %zmm5, %zmm6, %zmm11
 ; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm1 = zero,zero,ymm1[10],zero,ymm1[12],zero,zero,ymm1[11],zero,ymm1[13],zero,ymm1[15],zero,zero,ymm1[14],zero,zero,zero,ymm1[26],zero,ymm1[28],zero,zero,ymm1[27],zero,ymm1[29],zero,ymm1[31],zero,zero,ymm1[30],zero
-; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm5 = ymm9[11,u,u,10,u,12,u,u,u,u,13,u,15,u,u,14,27,u,u,26,u,28,u,u,u,u,29,u,31,u,u,30]
+; AVX512DQ-NEXT:    vpshufb {{.*#+}} ymm5 = ymm10[11,u,u,10,u,12,u,u,u,u,13,u,15,u,u,14,27,u,u,26,u,28,u,u,u,u,29,u,31,u,u,30]
 ; AVX512DQ-NEXT:    vpternlogq {{.*#+}} ymm5 = (ymm5 & ymm25) | ymm1
-; AVX512DQ-NEXT:    vmovdqa64 %xmm27, %xmm1
+; AVX512DQ-NEXT:    vmovdqa64 %xmm31, %xmm1
 ; AVX512DQ-NEXT:    vpunpcklbw {{.*#+}} xmm0 = xmm0[0],xmm1[0],xmm0[1],xmm1[1],xmm0[2],xmm1[2],xmm0[3],xmm1[3],xmm0[4],xmm1[4],xmm0[5],xmm1[5],xmm0[6],xmm1[6],xmm0[7],xmm1[7]
-; AVX512DQ-NEXT:    vpshufb %xmm10, %xmm0, %xmm0
-; AVX512DQ-NEXT:    vpermt2q %zmm0, %zmm8, %zmm5
+; AVX512DQ-NEXT:    vpshufb %xmm9, %xmm0, %xmm0
+; AVX512DQ-NEXT:    vpermt2q %zmm0, %zmm6, %zmm5
 ; AVX512DQ-NEXT:    vmovdqa64 {{.*#+}} zmm0 = [0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255]
-; AVX512DQ-NEXT:    vpternlogq {{.*#+}} zmm5 = zmm4 ^ (zmm0 & (zmm5 ^ zmm4))
-; AVX512DQ-NEXT:    vmovdqa64 (%r8), %zmm1
-; AVX512DQ-NEXT:    vpmovsxbd {{.*#+}} zmm4 = [6,6,6,6,7,7,7,7,8,8,8,8,8,8,9,9]
-; AVX512DQ-NEXT:    vpermd %zmm1, %zmm4, %zmm4
-; AVX512DQ-NEXT:    vpternlogq {{.*#+}} zmm4 = zmm4 ^ (mem & (zmm4 ^ zmm5))
+; AVX512DQ-NEXT:    vpternlogq {{.*#+}} zmm5 = zmm11 ^ (zmm0 & (zmm5 ^ zmm11))
+; AVX512DQ-NEXT:    vpmovsxbd {{.*#+}} zmm1 = [12,14,13,13,13,13,12,14,14,14,14,14,15,15,15,15]
+; AVX512DQ-NEXT:    vpermd %zmm15, %zmm1, %zmm1
+; AVX512DQ-NEXT:    vpmovsxbd {{.*#+}} zmm6 = [0,0,0,0,0,0,1,1,1,1,2,2,2,2,2,2]
+; AVX512DQ-NEXT:    vpermd %zmm15, %zmm6, %zmm6
+; AVX512DQ-NEXT:    vpmovsxbd {{.*#+}} zmm9 = [6,6,6,6,7,7,7,7,8,8,8,8,8,8,9,9]
+; AVX512DQ-NEXT:    vpermd %zmm15, %zmm9, %zmm9
+; AVX512DQ-NEXT:    vpternlogq {{.*#+}} zmm9 = zmm9 ^ (mem & (zmm9 ^ zmm5))
 ; AVX512DQ-NEXT:    vmovdqa64 {{.*#+}} zmm5 = [255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0]
-; AVX512DQ-NEXT:    vpternlogq {{.*#+}} zmm13 = zmm20 ^ (zmm5 & (zmm13 ^ zmm20))
-; AVX512DQ-NEXT:    vpmovsxbd {{.*#+}} ymm8 = [3,3,3,3,0,4,4,4]
-; AVX512DQ-NEXT:    vextracti64x4 $1, %zmm1, %ymm9
-; AVX512DQ-NEXT:    vpermd %ymm9, %ymm8, %ymm10
-; AVX512DQ-NEXT:    vpshufd {{.*#+}} xmm9 = xmm9[1,1,2,2]
-; AVX512DQ-NEXT:    vpermq {{.*#+}} ymm9 = ymm9[0,1,1,1]
-; AVX512DQ-NEXT:    vinserti64x4 $1, %ymm10, %zmm9, %zmm9
-; AVX512DQ-NEXT:    vpternlogq {{.*#+}} zmm9 = zmm9 ^ (zmm18 & (zmm9 ^ zmm13))
-; AVX512DQ-NEXT:    vpermq {{.*#+}} zmm10 = zmm29[2,2,3,3,6,6,7,7]
-; AVX512DQ-NEXT:    vpermq {{.*#+}} zmm11 = zmm28[2,2,3,3,6,6,7,7]
+; AVX512DQ-NEXT:    vpternlogq {{.*#+}} zmm26 = zmm21 ^ (zmm5 & (zmm26 ^ zmm21))
+; AVX512DQ-NEXT:    vpternlogq {{.*#+}} zmm24 = zmm24 | (zmm26 & zmm22)
+; AVX512DQ-NEXT:    vpermq $250, {{[-0-9]+}}(%r{{[sb]}}p), %zmm10 # 64-byte Folded Reload
+; AVX512DQ-NEXT:    # zmm10 = mem[2,2,3,3,6,6,7,7]
+; AVX512DQ-NEXT:    vpermq {{.*#+}} zmm11 = zmm30[2,2,3,3,6,6,7,7]
 ; AVX512DQ-NEXT:    vpternlogq {{.*#+}} zmm11 = zmm11 | (zmm10 & mem)
-; AVX512DQ-NEXT:    vpermq {{.*#+}} zmm10 = zmm21[2,2,3,3,6,6,7,7]
-; AVX512DQ-NEXT:    vpermq {{.*#+}} zmm12 = zmm26[2,2,3,3,6,6,7,7]
+; AVX512DQ-NEXT:    vpermq {{.*#+}} zmm10 = zmm19[2,2,3,3,6,6,7,7]
+; AVX512DQ-NEXT:    vpermq {{.*#+}} zmm12 = zmm27[2,2,3,3,6,6,7,7]
 ; AVX512DQ-NEXT:    vporq %zmm10, %zmm12, %zmm10
 ; AVX512DQ-NEXT:    vpternlogq {{.*#+}} zmm10 = zmm11 ^ (zmm0 & (zmm10 ^ zmm11))
-; AVX512DQ-NEXT:    vpternlogq {{.*#+}} zmm3 = zmm2 ^ (zmm5 & (zmm3 ^ zmm2))
-; AVX512DQ-NEXT:    vpermq {{.*#+}} zmm0 = zmm6[0,0,1,1,4,4,5,5]
+; AVX512DQ-NEXT:    vpternlogq {{.*#+}} zmm1 = zmm1 ^ (zmm28 & (zmm1 ^ zmm10))
+; AVX512DQ-NEXT:    vpternlogq {{.*#+}} zmm8 = zmm16 ^ (zmm5 & (zmm8 ^ zmm16))
+; AVX512DQ-NEXT:    vpermq {{.*#+}} zmm0 = zmm3[0,0,1,1,4,4,5,5]
 ; AVX512DQ-NEXT:    vpermq {{.*#+}} zmm2 = zmm7[0,0,1,1,4,4,5,5]
 ; AVX512DQ-NEXT:    vpternlogq {{.*#+}} zmm2 = zmm2 ^ (mem & (zmm2 ^ zmm0))
-; AVX512DQ-NEXT:    vpmovsxbd {{.*#+}} zmm0 = [0,0,0,0,0,0,1,1,1,1,2,2,2,2,2,2]
-; AVX512DQ-NEXT:    vpermd %zmm1, %zmm0, %zmm0
-; AVX512DQ-NEXT:    vpternlogq {{.*#+}} zmm0 = zmm0 ^ (zmm19 & (zmm0 ^ zmm2))
-; AVX512DQ-NEXT:    vpmovsxbd {{.*#+}} zmm2 = [12,14,13,13,13,13,12,14,14,14,14,14,15,15,15,15]
-; AVX512DQ-NEXT:    vpermd %zmm1, %zmm2, %zmm2
-; AVX512DQ-NEXT:    vpternlogq {{.*#+}} zmm2 = zmm2 ^ (mem & (zmm2 ^ zmm10))
-; AVX512DQ-NEXT:    vpermd %ymm1, %ymm8, %ymm5
-; AVX512DQ-NEXT:    vpshufd {{.*#+}} ymm1 = ymm1[0,2,1,1,4,6,5,5]
-; AVX512DQ-NEXT:    vpermq {{.*#+}} ymm1 = ymm1[2,3,3,2]
-; AVX512DQ-NEXT:    vinserti64x4 $1, %ymm1, %zmm5, %zmm1
-; AVX512DQ-NEXT:    vpternlogq {{.*#+}} zmm1 = zmm1 ^ (mem & (zmm1 ^ zmm3))
-; AVX512DQ-NEXT:    vmovdqa64 %zmm1, 64(%r9)
-; AVX512DQ-NEXT:    vmovdqa64 %zmm2, 256(%r9)
-; AVX512DQ-NEXT:    vmovdqa64 %zmm4, 128(%r9)
-; AVX512DQ-NEXT:    vmovdqa64 %zmm0, (%r9)
-; AVX512DQ-NEXT:    vmovdqa64 %zmm9, 192(%r9)
+; AVX512DQ-NEXT:    vpternlogq {{.*#+}} zmm6 = zmm6 ^ (zmm20 & (zmm6 ^ zmm2))
+; AVX512DQ-NEXT:    vpternlogq {{.*#+}} zmm4 = zmm4 | (zmm8 & mem)
+; AVX512DQ-NEXT:    vmovdqa64 %zmm4, 64(%r9)
+; AVX512DQ-NEXT:    vmovdqa64 %zmm1, 256(%r9)
+; AVX512DQ-NEXT:    vmovdqa64 %zmm9, 128(%r9)
+; AVX512DQ-NEXT:    vmovdqa64 %zmm6, (%r9)
+; AVX512DQ-NEXT:    vmovdqa64 %zmm24, 192(%r9)
 ; AVX512DQ-NEXT:    vzeroupper
 ; AVX512DQ-NEXT:    retq
 ;
@@ -5186,159 +5178,153 @@ define void @store_i8_stride5_vf64(ptr %in.vecptr0, ptr %in.vecptr1, ptr %in.vec
 ; AVX512DQ-FCP-NEXT:    vextracti64x4 $1, %zmm1, %ymm4
 ; AVX512DQ-FCP-NEXT:    vmovdqa 32(%rsi), %ymm2
 ; AVX512DQ-FCP-NEXT:    vmovdqa 32(%rsi), %xmm5
-; AVX512DQ-FCP-NEXT:    vmovdqa {{.*#+}} xmm10 = [128,8,u,128,7,128,9,u,11,u,128,10,128,12,u,128]
-; AVX512DQ-FCP-NEXT:    vpshufb %xmm10, %xmm5, %xmm3
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %xmm5, %xmm27
-; AVX512DQ-FCP-NEXT:    vmovdqa {{.*#+}} xmm12 = [8,128,u,7,128,9,128,u,128,u,10,128,12,128,u,11]
-; AVX512DQ-FCP-NEXT:    vpshufb %xmm12, %xmm4, %xmm5
-; AVX512DQ-FCP-NEXT:    vpor %xmm5, %xmm3, %xmm7
-; AVX512DQ-FCP-NEXT:    vextracti64x4 $1, %zmm0, %ymm8
-; AVX512DQ-FCP-NEXT:    vmovdqa 32(%rcx), %xmm9
-; AVX512DQ-FCP-NEXT:    vmovdqa {{.*#+}} xmm15 = [128,6,128,8,u,128,7,128,9,128,11,u,128,10,128,12]
-; AVX512DQ-FCP-NEXT:    vpshufb %xmm15, %xmm9, %xmm3
-; AVX512DQ-FCP-NEXT:    vmovdqa {{.*#+}} xmm5 = [6,128,8,128,u,7,128,9,128,11,128,u,10,128,12,128]
-; AVX512DQ-FCP-NEXT:    vpshufb %xmm5, %xmm8, %xmm11
-; AVX512DQ-FCP-NEXT:    vporq %xmm3, %xmm11, %xmm21
-; AVX512DQ-FCP-NEXT:    vpbroadcastq {{.*#+}} ymm6 = [3,8,5,0,7,4,9,6,3,8,5,0,7,4,9,6,3,8,5,0,7,4,9,6,3,8,5,0,7,4,9,6]
-; AVX512DQ-FCP-NEXT:    vpshufb %ymm6, %ymm2, %ymm3
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %ymm6, %ymm30
-; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm11 = ymm2[11,u,u,10,u,12,u,u,u,u,13,u,15,u,u,14,27,u,u,26,u,28,u,u,u,u,29,u,31,u,u,30]
-; AVX512DQ-FCP-NEXT:    vinserti64x4 $1, %ymm11, %zmm3, %zmm28
-; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm11 = zero,zero,ymm4[10],zero,ymm4[12],zero,zero,ymm4[11],zero,ymm4[13],zero,ymm4[15],zero,zero,ymm4[14],zero,zero,zero,ymm4[26],zero,ymm4[28],zero,zero,ymm4[27],zero,ymm4[29],zero,ymm4[31],zero,zero,ymm4[30],zero
-; AVX512DQ-FCP-NEXT:    vmovdqa {{.*#+}} ymm3 = [128,5,128,128,4,128,6,128,8,128,128,7,128,9,128,128,128,21,128,128,20,128,22,128,24,128,128,23,128,25,128,128]
-; AVX512DQ-FCP-NEXT:    vpshufb %ymm3, %ymm4, %ymm14
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %ymm3, %ymm29
-; AVX512DQ-FCP-NEXT:    vinserti64x4 $1, %ymm11, %zmm14, %zmm19
-; AVX512DQ-FCP-NEXT:    vpmovsxbd {{.*#+}} ymm22 = [3,3,3,0,4,4,4,4]
-; AVX512DQ-FCP-NEXT:    vpermd %ymm4, %ymm22, %ymm14
-; AVX512DQ-FCP-NEXT:    vpbroadcastq {{.*#+}} ymm3 = [0,0,13,2,15,0,1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0,1,14]
-; AVX512DQ-FCP-NEXT:    vpshufb %ymm3, %ymm2, %ymm2
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %ymm3, %ymm31
-; AVX512DQ-FCP-NEXT:    vmovdqa64 {{.*#+}} zmm20 = [255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255]
-; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm2 = ymm2 ^ (ymm20 & (ymm2 ^ ymm14))
-; AVX512DQ-FCP-NEXT:    vpermq {{.*#+}} ymm7 = ymm7[0,0,1,1]
-; AVX512DQ-FCP-NEXT:    vinserti64x4 $1, %ymm2, %zmm7, %zmm23
-; AVX512DQ-FCP-NEXT:    vmovdqa (%rsi), %xmm14
-; AVX512DQ-FCP-NEXT:    vpshufb %xmm10, %xmm14, %xmm2
-; AVX512DQ-FCP-NEXT:    vpshufb %xmm12, %xmm1, %xmm10
-; AVX512DQ-FCP-NEXT:    vporq %xmm10, %xmm2, %xmm24
-; AVX512DQ-FCP-NEXT:    vmovdqa {{.*#+}} ymm2 = [u,u,12,13,u,u,u,u,14,15,u,u,14,15,u,u,u,u,0,1,u,u,0,1,u,u,u,u,2,3,u,u]
-; AVX512DQ-FCP-NEXT:    vmovdqa (%rcx), %xmm6
-; AVX512DQ-FCP-NEXT:    vpshufb %xmm15, %xmm6, %xmm10
-; AVX512DQ-FCP-NEXT:    vpshufb %xmm5, %xmm0, %xmm5
-; AVX512DQ-FCP-NEXT:    vporq %xmm10, %xmm5, %xmm17
-; AVX512DQ-FCP-NEXT:    vpshufb %ymm2, %ymm8, %ymm5
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %ymm2, %ymm26
+; AVX512DQ-FCP-NEXT:    vmovdqa {{.*#+}} xmm3 = [128,8,u,128,7,128,9,u,11,u,128,10,128,12,u,128]
+; AVX512DQ-FCP-NEXT:    vpshufb %xmm3, %xmm5, %xmm6
+; AVX512DQ-FCP-NEXT:    vmovdqa64 %xmm5, %xmm30
+; AVX512DQ-FCP-NEXT:    vmovdqa {{.*#+}} xmm7 = [8,128,u,7,128,9,128,u,128,u,10,128,12,128,u,11]
+; AVX512DQ-FCP-NEXT:    vpshufb %xmm7, %xmm4, %xmm8
+; AVX512DQ-FCP-NEXT:    vpor %xmm6, %xmm8, %xmm6
+; AVX512DQ-FCP-NEXT:    vextracti64x4 $1, %zmm0, %ymm10
+; AVX512DQ-FCP-NEXT:    vmovdqa 32(%rcx), %xmm11
+; AVX512DQ-FCP-NEXT:    vmovdqa {{.*#+}} xmm12 = [128,6,128,8,u,128,7,128,9,128,11,u,128,10,128,12]
+; AVX512DQ-FCP-NEXT:    vpshufb %xmm12, %xmm11, %xmm8
+; AVX512DQ-FCP-NEXT:    vmovdqa {{.*#+}} xmm14 = [6,128,8,128,u,7,128,9,128,11,128,u,10,128,12,128]
+; AVX512DQ-FCP-NEXT:    vpshufb %xmm14, %xmm10, %xmm9
+; AVX512DQ-FCP-NEXT:    vporq %xmm8, %xmm9, %xmm16
+; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm8 = ymm2[3,u,5,u,u,4,u,6,u,8,u,u,7,u,9,u,19,u,21,u,u,20,u,22,u,24,u,u,23,u,25,u]
+; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm9 = ymm2[11,u,u,10,u,12,u,u,u,u,13,u,15,u,u,14,27,u,u,26,u,28,u,u,u,u,29,u,31,u,u,30]
+; AVX512DQ-FCP-NEXT:    vinserti64x4 $1, %ymm9, %zmm8, %zmm31
+; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm8 = zero,zero,ymm4[10],zero,ymm4[12],zero,zero,ymm4[11],zero,ymm4[13],zero,ymm4[15],zero,zero,ymm4[14],zero,zero,zero,ymm4[26],zero,ymm4[28],zero,zero,ymm4[27],zero,ymm4[29],zero,ymm4[31],zero,zero,ymm4[30],zero
+; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm9 = zero,ymm4[5],zero,zero,ymm4[4],zero,ymm4[6],zero,ymm4[8],zero,zero,ymm4[7],zero,ymm4[9],zero,zero,zero,ymm4[21],zero,zero,ymm4[20],zero,ymm4[22],zero,ymm4[24],zero,zero,ymm4[23],zero,ymm4[25],zero,zero
+; AVX512DQ-FCP-NEXT:    vinserti64x4 $1, %ymm8, %zmm9, %zmm19
+; AVX512DQ-FCP-NEXT:    vmovdqa (%rsi), %xmm13
+; AVX512DQ-FCP-NEXT:    vpshufb %xmm3, %xmm13, %xmm3
+; AVX512DQ-FCP-NEXT:    vpshufb %xmm7, %xmm1, %xmm7
+; AVX512DQ-FCP-NEXT:    vporq %xmm7, %xmm3, %xmm23
+; AVX512DQ-FCP-NEXT:    vmovdqa {{.*#+}} ymm5 = [12,13,128,15,12,13,14,128,12,13,14,15,128,1,2,3,16,128,18,19,16,17,128,19,16,17,18,128,16,17,18,19]
+; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm2 = ymm2[u,u,13,u,u,u,u,14,u,u,u,u,15,u,u,u,u,16,u,u,u,u,17,u,u,u,u,18,u,u,u,u]
+; AVX512DQ-FCP-NEXT:    vmovdqa64 {{.*#+}} zmm25 = [255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255]
+; AVX512DQ-FCP-NEXT:    vpshufb %ymm5, %ymm4, %ymm3
+; AVX512DQ-FCP-NEXT:    vmovdqa64 %ymm5, %ymm29
+; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm2 = (ymm2 & ~ymm25) | ymm3
+; AVX512DQ-FCP-NEXT:    vpermq {{.*#+}} ymm3 = ymm6[0,0,1,1]
+; AVX512DQ-FCP-NEXT:    vinserti64x4 $1, %ymm2, %zmm3, %zmm22
+; AVX512DQ-FCP-NEXT:    vmovdqa (%rcx), %xmm8
+; AVX512DQ-FCP-NEXT:    vpshufb %xmm12, %xmm8, %xmm3
+; AVX512DQ-FCP-NEXT:    vpshufb %xmm14, %xmm0, %xmm6
+; AVX512DQ-FCP-NEXT:    vporq %xmm3, %xmm6, %xmm17
+; AVX512DQ-FCP-NEXT:    vmovdqa {{.*#+}} ymm9 = [0,0,12,13,128,0,0,0,14,128,0,0,14,15,128,0,16,16,16,128,16,16,16,17,128,16,16,16,18,128,16,16]
+; AVX512DQ-FCP-NEXT:    vpshufb %ymm9, %ymm10, %ymm3
+; AVX512DQ-FCP-NEXT:    vmovdqa64 {{.*#+}} zmm24 = [255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255]
 ; AVX512DQ-FCP-NEXT:    vmovdqa 32(%rcx), %ymm12
-; AVX512DQ-FCP-NEXT:    vmovdqa64 {{.*#+}} zmm16 = [255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255]
-; AVX512DQ-FCP-NEXT:    vpbroadcastq {{.*#+}} ymm3 = [1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0]
-; AVX512DQ-FCP-NEXT:    vpshufb %ymm3, %ymm12, %ymm10
-; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm10 = ymm10 ^ (ymm16 & (ymm10 ^ ymm5))
-; AVX512DQ-FCP-NEXT:    vpermq {{.*#+}} ymm5 = ymm21[0,0,1,1]
-; AVX512DQ-FCP-NEXT:    vinserti64x4 $1, %ymm10, %zmm5, %zmm10
-; AVX512DQ-FCP-NEXT:    vbroadcasti128 {{.*#+}} ymm5 = [255,255,0,255,0,255,255,0,255,0,255,0,255,255,0,255,255,255,0,255,0,255,255,0,255,0,255,0,255,255,0,255]
-; AVX512DQ-FCP-NEXT:    # ymm5 = mem[0,1,0,1]
-; AVX512DQ-FCP-NEXT:    vpbroadcastq {{.*#+}} ymm15 = [0,6,3,8,5,0,7,4,0,6,3,8,5,0,7,4,0,6,3,8,5,0,7,4,0,6,3,8,5,0,7,4]
-; AVX512DQ-FCP-NEXT:    vpshufb %ymm15, %ymm12, %ymm11
-; AVX512DQ-FCP-NEXT:    vpandn %ymm11, %ymm5, %ymm11
-; AVX512DQ-FCP-NEXT:    vmovdqa {{.*#+}} ymm2 = [128,11,128,128,10,128,12,128,14,128,128,13,128,15,128,128,128,27,128,128,26,128,28,128,30,128,128,29,128,31,128,128]
-; AVX512DQ-FCP-NEXT:    vpshufb %ymm2, %ymm8, %ymm13
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %ymm2, %ymm18
-; AVX512DQ-FCP-NEXT:    vinserti64x4 $1, %ymm13, %zmm11, %zmm21
-; AVX512DQ-FCP-NEXT:    vpbroadcastq {{.*#+}} ymm11 = [9,14,11,0,13,10,15,12,9,14,11,0,13,10,15,12,9,14,11,0,13,10,15,12,9,14,11,0,13,10,15,12]
-; AVX512DQ-FCP-NEXT:    vpshufb %ymm11, %ymm12, %ymm12
-; AVX512DQ-FCP-NEXT:    vbroadcasti128 {{.*#+}} ymm13 = [255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255,255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255]
-; AVX512DQ-FCP-NEXT:    # ymm13 = mem[0,1,0,1]
-; AVX512DQ-FCP-NEXT:    vpand %ymm13, %ymm12, %ymm12
-; AVX512DQ-FCP-NEXT:    vmovdqa {{.*#+}} ymm2 = [2,3,128,5,128,5,4,128,6,128,8,128,6,7,128,9,18,19,128,21,128,21,20,128,22,128,24,128,22,23,128,25]
-; AVX512DQ-FCP-NEXT:    vpshufb %ymm2, %ymm8, %ymm7
-; AVX512DQ-FCP-NEXT:    vinserti64x4 $1, %ymm12, %zmm7, %zmm25
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %ymm26, %ymm7
-; AVX512DQ-FCP-NEXT:    vpshufb %ymm7, %ymm0, %ymm12
-; AVX512DQ-FCP-NEXT:    vmovdqa (%rcx), %ymm7
-; AVX512DQ-FCP-NEXT:    vpshufb %ymm3, %ymm7, %ymm3
-; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm3 = ymm3 ^ (ymm16 & (ymm3 ^ ymm12))
-; AVX512DQ-FCP-NEXT:    vpshufb %ymm2, %ymm0, %ymm2
-; AVX512DQ-FCP-NEXT:    vpshufb %ymm15, %ymm7, %ymm12
-; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm12 = (ymm12 & ~ymm5) | ymm2
-; AVX512DQ-FCP-NEXT:    vpermq {{.*#+}} ymm2 = ymm12[2,2,3,3]
-; AVX512DQ-FCP-NEXT:    vinserti64x4 $1, %ymm2, %zmm3, %zmm26
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %ymm29, %ymm2
-; AVX512DQ-FCP-NEXT:    vpshufb %ymm2, %ymm1, %ymm3
-; AVX512DQ-FCP-NEXT:    vmovdqa (%rsi), %ymm12
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %ymm30, %ymm2
-; AVX512DQ-FCP-NEXT:    vpshufb %ymm2, %ymm12, %ymm15
-; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm15 = (ymm15 & ymm13) | ymm3
-; AVX512DQ-FCP-NEXT:    vpermq {{.*#+}} ymm3 = ymm15[2,2,3,3]
-; AVX512DQ-FCP-NEXT:    vpermd %ymm1, %ymm22, %ymm15
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %ymm31, %ymm2
-; AVX512DQ-FCP-NEXT:    vpshufb %ymm2, %ymm12, %ymm2
-; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm2 = ymm2 ^ (ymm20 & (ymm2 ^ ymm15))
-; AVX512DQ-FCP-NEXT:    vinserti64x4 $1, %ymm3, %zmm2, %zmm2
-; AVX512DQ-FCP-NEXT:    vpshufb %ymm11, %ymm7, %ymm3
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %ymm18, %ymm7
-; AVX512DQ-FCP-NEXT:    vpshufb %ymm7, %ymm0, %ymm7
-; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm3 = (ymm3 & ymm13) | ymm7
-; AVX512DQ-FCP-NEXT:    vpunpcklbw {{.*#+}} xmm7 = xmm9[0],xmm8[0],xmm9[1],xmm8[1],xmm9[2],xmm8[2],xmm9[3],xmm8[3],xmm9[4],xmm8[4],xmm9[5],xmm8[5],xmm9[6],xmm8[6],xmm9[7],xmm8[7]
-; AVX512DQ-FCP-NEXT:    vmovdqa {{.*#+}} xmm8 = [2,u,1,0,5,4,u,3,u,7,6,11,10,u,9,8]
-; AVX512DQ-FCP-NEXT:    vpshufb %xmm8, %xmm7, %xmm7
-; AVX512DQ-FCP-NEXT:    vpmovsxbq {{.*#+}} zmm9 = [2,2,3,3,8,8,9,9]
-; AVX512DQ-FCP-NEXT:    vpermt2q %zmm7, %zmm9, %zmm3
-; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm7 = ymm12[11,u,u,10,u,12,u,u,u,u,13,u,15,u,u,14,27,u,u,26,u,28,u,u,u,u,29,u,31,u,u,30]
-; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm11 = zero,zero,ymm1[10],zero,ymm1[12],zero,zero,ymm1[11],zero,ymm1[13],zero,ymm1[15],zero,zero,ymm1[14],zero,zero,zero,ymm1[26],zero,ymm1[28],zero,zero,ymm1[27],zero,ymm1[29],zero,ymm1[31],zero,zero,ymm1[30],zero
-; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm7 = (ymm7 & ymm5) | ymm11
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %xmm27, %xmm5
-; AVX512DQ-FCP-NEXT:    vpunpcklbw {{.*#+}} xmm4 = xmm4[0],xmm5[0],xmm4[1],xmm5[1],xmm4[2],xmm5[2],xmm4[3],xmm5[3],xmm4[4],xmm5[4],xmm4[5],xmm5[5],xmm4[6],xmm5[6],xmm4[7],xmm5[7]
-; AVX512DQ-FCP-NEXT:    vmovdqa {{.*#+}} xmm5 = [0,1,4,5,u,2,3,6,7,10,11,u,8,9,12,13]
-; AVX512DQ-FCP-NEXT:    vpshufb %xmm5, %xmm4, %xmm4
-; AVX512DQ-FCP-NEXT:    vpermt2q %zmm4, %zmm9, %zmm7
-; AVX512DQ-FCP-NEXT:    vmovdqa64 {{.*#+}} zmm4 = [0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255]
-; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} zmm7 = zmm3 ^ (zmm4 & (zmm7 ^ zmm3))
+; AVX512DQ-FCP-NEXT:    vpbroadcastq {{.*#+}} ymm6 = [1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0,1,14,0,0,13,2,15,0]
+; AVX512DQ-FCP-NEXT:    vpshufb %ymm6, %ymm12, %ymm7
+; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm7 = (ymm7 & ~ymm24) | ymm3
+; AVX512DQ-FCP-NEXT:    vpermq {{.*#+}} ymm3 = ymm16[0,0,1,1]
+; AVX512DQ-FCP-NEXT:    vinserti64x4 $1, %ymm7, %zmm3, %zmm16
+; AVX512DQ-FCP-NEXT:    vpmovsxbd {{.*#+}} ymm14 = [1,1,2,2,2,2,2,2]
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 (%r8), %zmm3
-; AVX512DQ-FCP-NEXT:    vpmovsxbd {{.*#+}} zmm9 = [6,6,6,0,7,7,7,7,8,8,8,8,8,8,9,9]
-; AVX512DQ-FCP-NEXT:    vpermd %zmm3, %zmm9, %zmm9
-; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} zmm9 = zmm9 ^ (mem & (zmm9 ^ zmm7))
-; AVX512DQ-FCP-NEXT:    vpunpcklbw {{.*#+}} xmm1 = xmm1[0],xmm14[0],xmm1[1],xmm14[1],xmm1[2],xmm14[2],xmm1[3],xmm14[3],xmm1[4],xmm14[4],xmm1[5],xmm14[5],xmm1[6],xmm14[6],xmm1[7],xmm14[7]
-; AVX512DQ-FCP-NEXT:    vpshufb %xmm5, %xmm1, %xmm1
-; AVX512DQ-FCP-NEXT:    vpunpcklbw {{.*#+}} xmm0 = xmm6[0],xmm0[0],xmm6[1],xmm0[1],xmm6[2],xmm0[2],xmm6[3],xmm0[3],xmm6[4],xmm0[4],xmm6[5],xmm0[5],xmm6[6],xmm0[6],xmm6[7],xmm0[7]
-; AVX512DQ-FCP-NEXT:    vpshufb %xmm8, %xmm0, %xmm0
-; AVX512DQ-FCP-NEXT:    vpmovsxbq {{.*#+}} zmm5 = [0,0,1,1,8,8,9,9]
-; AVX512DQ-FCP-NEXT:    vpermt2q %zmm24, %zmm5, %zmm1
-; AVX512DQ-FCP-NEXT:    vpermt2q %zmm17, %zmm5, %zmm0
+; AVX512DQ-FCP-NEXT:    vextracti64x4 $1, %zmm3, %ymm7
+; AVX512DQ-FCP-NEXT:    vpermd %ymm7, %ymm14, %ymm20
+; AVX512DQ-FCP-NEXT:    vmovdqa {{.*#+}} ymm2 = [12,128,128,128,128,13,128,128,128,128,14,128,128,128,128,15,128,128,128,128,16,128,128,128,128,17,128,128,128,128,18,128]
+; AVX512DQ-FCP-NEXT:    vpshufb %ymm2, %ymm7, %ymm7
+; AVX512DQ-FCP-NEXT:    vmovdqa64 %ymm2, %ymm18
+; AVX512DQ-FCP-NEXT:    vpandnq %ymm20, %ymm25, %ymm20
+; AVX512DQ-FCP-NEXT:    vinserti64x4 $1, %ymm7, %zmm20, %zmm26
+; AVX512DQ-FCP-NEXT:    vbroadcasti32x4 {{.*#+}} ymm27 = [255,255,0,255,0,255,255,0,255,0,255,0,255,255,0,255,255,255,0,255,0,255,255,0,255,0,255,0,255,255,0,255]
+; AVX512DQ-FCP-NEXT:    # ymm27 = mem[0,1,2,3,0,1,2,3]
+; AVX512DQ-FCP-NEXT:    vpbroadcastq {{.*#+}} ymm5 = [0,6,3,8,5,0,7,4,0,6,3,8,5,0,7,4,0,6,3,8,5,0,7,4,0,6,3,8,5,0,7,4]
+; AVX512DQ-FCP-NEXT:    vpshufb %ymm5, %ymm12, %ymm7
+; AVX512DQ-FCP-NEXT:    vpandnq %ymm7, %ymm27, %ymm20
+; AVX512DQ-FCP-NEXT:    vmovdqa {{.*#+}} ymm7 = [128,11,128,128,10,128,12,128,14,128,128,13,128,15,128,128,128,27,128,128,26,128,28,128,30,128,128,29,128,31,128,128]
+; AVX512DQ-FCP-NEXT:    vpshufb %ymm7, %ymm10, %ymm15
+; AVX512DQ-FCP-NEXT:    vinserti64x4 $1, %ymm15, %zmm20, %zmm20
+; AVX512DQ-FCP-NEXT:    vpbroadcastq {{.*#+}} ymm15 = [9,14,11,0,13,10,15,12,9,14,11,0,13,10,15,12,9,14,11,0,13,10,15,12,9,14,11,0,13,10,15,12]
+; AVX512DQ-FCP-NEXT:    vpshufb %ymm15, %ymm12, %ymm12
+; AVX512DQ-FCP-NEXT:    vbroadcasti32x4 {{.*#+}} ymm28 = [255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255,255,0,255,255,0,255,0,255,0,255,255,0,255,0,255,255]
+; AVX512DQ-FCP-NEXT:    # ymm28 = mem[0,1,2,3,0,1,2,3]
+; AVX512DQ-FCP-NEXT:    vpandq %ymm28, %ymm12, %ymm12
+; AVX512DQ-FCP-NEXT:    vmovdqa {{.*#+}} ymm2 = [2,3,128,5,128,5,4,128,6,128,8,128,6,7,128,9,18,19,128,21,128,21,20,128,22,128,24,128,22,23,128,25]
+; AVX512DQ-FCP-NEXT:    vpshufb %ymm2, %ymm10, %ymm14
+; AVX512DQ-FCP-NEXT:    vinserti64x4 $1, %ymm12, %zmm14, %zmm21
+; AVX512DQ-FCP-NEXT:    vpshufb %ymm9, %ymm0, %ymm9
+; AVX512DQ-FCP-NEXT:    vmovdqa (%rcx), %ymm12
+; AVX512DQ-FCP-NEXT:    vpshufb %ymm6, %ymm12, %ymm6
+; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm6 = (ymm6 & ~ymm24) | ymm9
+; AVX512DQ-FCP-NEXT:    vpshufb %ymm2, %ymm0, %ymm2
+; AVX512DQ-FCP-NEXT:    vpshufb %ymm5, %ymm12, %ymm5
+; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm5 = (ymm5 & ~ymm27) | ymm2
+; AVX512DQ-FCP-NEXT:    vpermq {{.*#+}} ymm2 = ymm5[2,2,3,3]
+; AVX512DQ-FCP-NEXT:    vinserti64x4 $1, %ymm2, %zmm6, %zmm2
+; AVX512DQ-FCP-NEXT:    vmovdqa64 %ymm29, %ymm5
+; AVX512DQ-FCP-NEXT:    vpshufb %ymm5, %ymm1, %ymm5
+; AVX512DQ-FCP-NEXT:    vmovdqa (%rsi), %ymm6
+; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm9 = ymm6[u,u,13,u,u,u,u,14,u,u,u,u,15,u,u,u,u,16,u,u,u,u,17,u,u,u,u,18,u,u,u,u]
+; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm9 = (ymm9 & ~ymm25) | ymm5
+; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm5 = zero,ymm1[5],zero,zero,ymm1[4],zero,ymm1[6],zero,ymm1[8],zero,zero,ymm1[7],zero,ymm1[9],zero,zero,zero,ymm1[21],zero,zero,ymm1[20],zero,ymm1[22],zero,ymm1[24],zero,zero,ymm1[23],zero,ymm1[25],zero,zero
+; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm14 = ymm6[3,u,5,u,u,4,u,6,u,8,u,u,7,u,9,u,19,u,21,u,u,20,u,22,u,24,u,u,23,u,25,u]
+; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm14 = (ymm14 & ymm28) | ymm5
+; AVX512DQ-FCP-NEXT:    vpermq {{.*#+}} ymm5 = ymm14[2,2,3,3]
+; AVX512DQ-FCP-NEXT:    vinserti64x4 $1, %ymm5, %zmm9, %zmm5
+; AVX512DQ-FCP-NEXT:    vpmovsxbd {{.*#+}} ymm9 = [4,0,5,5,5,5,0,6]
+; AVX512DQ-FCP-NEXT:    vpermd %ymm3, %ymm9, %ymm9
+; AVX512DQ-FCP-NEXT:    vmovdqa64 {{.*#+}} zmm29 = [255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0,255,255,255,255,0]
+; AVX512DQ-FCP-NEXT:    vpandnq %ymm9, %ymm29, %ymm9
+; AVX512DQ-FCP-NEXT:    vmovdqa64 %ymm18, %ymm14
+; AVX512DQ-FCP-NEXT:    vpshufb %ymm14, %ymm3, %ymm14
+; AVX512DQ-FCP-NEXT:    vinserti64x4 $1, %ymm9, %zmm14, %zmm9
+; AVX512DQ-FCP-NEXT:    vpshufb %ymm15, %ymm12, %ymm12
+; AVX512DQ-FCP-NEXT:    vpshufb %ymm7, %ymm0, %ymm7
+; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm12 = (ymm12 & ymm28) | ymm7
+; AVX512DQ-FCP-NEXT:    vpunpcklbw {{.*#+}} xmm7 = xmm11[0],xmm10[0],xmm11[1],xmm10[1],xmm11[2],xmm10[2],xmm11[3],xmm10[3],xmm11[4],xmm10[4],xmm11[5],xmm10[5],xmm11[6],xmm10[6],xmm11[7],xmm10[7]
+; AVX512DQ-FCP-NEXT:    vmovdqa {{.*#+}} xmm10 = [2,u,1,0,5,4,u,3,u,7,6,11,10,u,9,8]
+; AVX512DQ-FCP-NEXT:    vpshufb %xmm10, %xmm7, %xmm7
+; AVX512DQ-FCP-NEXT:    vpmovsxbq {{.*#+}} zmm11 = [2,2,3,3,8,8,9,9]
+; AVX512DQ-FCP-NEXT:    vpermt2q %zmm7, %zmm11, %zmm12
+; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm6 = ymm6[11,u,u,10,u,12,u,u,u,u,13,u,15,u,u,14,27,u,u,26,u,28,u,u,u,u,29,u,31,u,u,30]
+; AVX512DQ-FCP-NEXT:    vpshufb {{.*#+}} ymm7 = zero,zero,ymm1[10],zero,ymm1[12],zero,zero,ymm1[11],zero,ymm1[13],zero,ymm1[15],zero,zero,ymm1[14],zero,zero,zero,ymm1[26],zero,ymm1[28],zero,zero,ymm1[27],zero,ymm1[29],zero,ymm1[31],zero,zero,ymm1[30],zero
+; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} ymm6 = (ymm6 & ymm27) | ymm7
+; AVX512DQ-FCP-NEXT:    vmovdqa64 %xmm30, %xmm7
+; AVX512DQ-FCP-NEXT:    vpunpcklbw {{.*#+}} xmm4 = xmm4[0],xmm7[0],xmm4[1],xmm7[1],xmm4[2],xmm7[2],xmm4[3],xmm7[3],xmm4[4],xmm7[4],xmm4[5],xmm7[5],xmm4[6],xmm7[6],xmm4[7],xmm7[7]
+; AVX512DQ-FCP-NEXT:    vmovdqa {{.*#+}} xmm7 = [0,1,4,5,u,2,3,6,7,10,11,u,8,9,12,13]
+; AVX512DQ-FCP-NEXT:    vpshufb %xmm7, %xmm4, %xmm4
+; AVX512DQ-FCP-NEXT:    vpermt2q %zmm4, %zmm11, %zmm6
+; AVX512DQ-FCP-NEXT:    vmovdqa64 {{.*#+}} zmm4 = [0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255]
+; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} zmm6 = zmm12 ^ (zmm4 & (zmm6 ^ zmm12))
+; AVX512DQ-FCP-NEXT:    vpmovsxbd {{.*#+}} zmm11 = [6,6,6,0,7,7,7,7,8,8,8,8,8,8,9,9]
+; AVX512DQ-FCP-NEXT:    vpermd %zmm3, %zmm11, %zmm11
+; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} zmm11 = zmm11 ^ (mem & (zmm11 ^ zmm6))
+; AVX512DQ-FCP-NEXT:    vpunpcklbw {{.*#+}} xmm1 = xmm1[0],xmm13[0],xmm1[1],xmm13[1],xmm1[2],xmm13[2],xmm1[3],xmm13[3],xmm1[4],xmm13[4],xmm1[5],xmm13[5],xmm1[6],xmm13[6],xmm1[7],xmm13[7]
+; AVX512DQ-FCP-NEXT:    vpshufb %xmm7, %xmm1, %xmm1
+; AVX512DQ-FCP-NEXT:    vpunpcklbw {{.*#+}} xmm0 = xmm8[0],xmm0[0],xmm8[1],xmm0[1],xmm8[2],xmm0[2],xmm8[3],xmm0[3],xmm8[4],xmm0[4],xmm8[5],xmm0[5],xmm8[6],xmm0[6],xmm8[7],xmm0[7]
+; AVX512DQ-FCP-NEXT:    vpshufb %xmm10, %xmm0, %xmm0
+; AVX512DQ-FCP-NEXT:    vpmovsxbq {{.*#+}} zmm6 = [0,0,1,1,8,8,9,9]
+; AVX512DQ-FCP-NEXT:    vpermt2q %zmm23, %zmm6, %zmm1
+; AVX512DQ-FCP-NEXT:    vpermt2q %zmm17, %zmm6, %zmm0
 ; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} zmm0 = zmm0 ^ (mem & (zmm0 ^ zmm1))
-; AVX512DQ-FCP-NEXT:    vpmovsxbd {{.*#+}} zmm1 = [0,0,0,0,0,0,1,1,1,1,2,2,2,2,2,2]
+; AVX512DQ-FCP-NEXT:    vpmovsxbd {{.*#+}} zmm1 = [12,14,13,13,13,13,12,14,14,14,14,14,15,15,15,15]
 ; AVX512DQ-FCP-NEXT:    vpermd %zmm3, %zmm1, %zmm1
-; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} zmm1 = zmm1 ^ (zmm16 & (zmm1 ^ zmm0))
+; AVX512DQ-FCP-NEXT:    vpmovsxbd {{.*#+}} zmm6 = [0,0,0,0,0,0,1,1,1,1,2,2,2,2,2,2]
+; AVX512DQ-FCP-NEXT:    vpermd %zmm3, %zmm6, %zmm3
+; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} zmm3 = zmm3 ^ (zmm24 & (zmm3 ^ zmm0))
 ; AVX512DQ-FCP-NEXT:    vmovdqa64 {{.*#+}} zmm0 = [255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0]
-; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} zmm10 = zmm23 ^ (zmm0 & (zmm10 ^ zmm23))
-; AVX512DQ-FCP-NEXT:    vpmovsxbd {{.*#+}} ymm5 = [3,3,3,3,0,4,4,4]
-; AVX512DQ-FCP-NEXT:    vextracti64x4 $1, %zmm3, %ymm6
-; AVX512DQ-FCP-NEXT:    vpmovsxbd {{.*#+}} ymm7 = [1,1,2,2,2,2,2,2]
-; AVX512DQ-FCP-NEXT:    vpermd %ymm6, %ymm7, %ymm7
-; AVX512DQ-FCP-NEXT:    vpermd %ymm6, %ymm5, %ymm6
-; AVX512DQ-FCP-NEXT:    vinserti64x4 $1, %ymm6, %zmm7, %zmm6
-; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} zmm6 = zmm6 ^ (zmm20 & (zmm6 ^ zmm10))
-; AVX512DQ-FCP-NEXT:    vpermq {{.*#+}} zmm7 = zmm28[2,2,3,3,6,6,7,7]
-; AVX512DQ-FCP-NEXT:    vpermq {{.*#+}} zmm8 = zmm19[2,2,3,3,6,6,7,7]
-; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} zmm8 = zmm8 | (zmm7 & mem)
-; AVX512DQ-FCP-NEXT:    vpermq {{.*#+}} zmm7 = zmm21[2,2,3,3,6,6,7,7]
-; AVX512DQ-FCP-NEXT:    vpermq {{.*#+}} zmm10 = zmm25[2,2,3,3,6,6,7,7]
-; AVX512DQ-FCP-NEXT:    vporq %zmm7, %zmm10, %zmm7
-; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} zmm7 = zmm8 ^ (zmm4 & (zmm7 ^ zmm8))
-; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} zmm2 = zmm26 ^ (zmm0 & (zmm2 ^ zmm26))
-; AVX512DQ-FCP-NEXT:    vpmovsxbd {{.*#+}} zmm0 = [12,14,13,13,13,13,12,14,14,14,14,14,15,15,15,15]
-; AVX512DQ-FCP-NEXT:    vpermd %zmm3, %zmm0, %zmm0
-; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} zmm0 = zmm0 ^ (mem & (zmm0 ^ zmm7))
-; AVX512DQ-FCP-NEXT:    vpmovsxbd {{.*#+}} ymm4 = [4,0,5,5,5,5,0,6]
-; AVX512DQ-FCP-NEXT:    vpermd %ymm3, %ymm4, %ymm4
-; AVX512DQ-FCP-NEXT:    vpermd %ymm3, %ymm5, %ymm3
-; AVX512DQ-FCP-NEXT:    vinserti64x4 $1, %ymm4, %zmm3, %zmm3
-; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} zmm3 = zmm3 ^ (mem & (zmm3 ^ zmm2))
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm3, 64(%r9)
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm0, 256(%r9)
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm1, (%r9)
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm9, 128(%r9)
-; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm6, 192(%r9)
+; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} zmm16 = zmm22 ^ (zmm0 & (zmm16 ^ zmm22))
+; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} zmm26 = zmm26 | (zmm16 & zmm25)
+; AVX512DQ-FCP-NEXT:    vpermq {{.*#+}} zmm6 = zmm31[2,2,3,3,6,6,7,7]
+; AVX512DQ-FCP-NEXT:    vpermq {{.*#+}} zmm7 = zmm19[2,2,3,3,6,6,7,7]
+; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} zmm7 = zmm7 | (zmm6 & mem)
+; AVX512DQ-FCP-NEXT:    vpermq {{.*#+}} zmm6 = zmm20[2,2,3,3,6,6,7,7]
+; AVX512DQ-FCP-NEXT:    vpermq {{.*#+}} zmm8 = zmm21[2,2,3,3,6,6,7,7]
+; AVX512DQ-FCP-NEXT:    vporq %zmm6, %zmm8, %zmm6
+; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} zmm6 = zmm7 ^ (zmm4 & (zmm6 ^ zmm7))
+; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} zmm1 = zmm1 ^ (zmm29 & (zmm1 ^ zmm6))
+; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} zmm5 = zmm2 ^ (zmm0 & (zmm5 ^ zmm2))
+; AVX512DQ-FCP-NEXT:    vpternlogq {{.*#+}} zmm9 = zmm9 | (zmm5 & mem)
+; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm9, 64(%r9)
+; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm1, 256(%r9)
+; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm3, (%r9)
+; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm11, 128(%r9)
+; AVX512DQ-FCP-NEXT:    vmovdqa64 %zmm26, 192(%r9)
 ; AVX512DQ-FCP-NEXT:    vzeroupper
 ; AVX512DQ-FCP-NEXT:    retq
 ;
