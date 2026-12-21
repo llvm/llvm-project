@@ -137,17 +137,17 @@ private:
   /// targets with an existing in-range thunk and recording branches that need a
   /// thunk or deferral.
   void scanChunk(size_t begin, size_t end, ChunkResult &res) const;
+  /// \return true if the target of \p r is in range, or if a thunk for it is.
+  /// In the second case, redirect \p r to that thunk, or record it in
+  /// \p res.deferred if the target is not finalized yet. \return false if
+  /// \p r needs a thunk that does not exist yet.
+  bool resolveBranch(ConcatInputSection *isec, Relocation &r,
+                     ChunkResult &res) const;
   /// Resolve deferred branches once all inputs are finalized, returning the
   /// number of branches redirected to thunks.
   size_t
   resolveDeferredBranches(ArrayRef<DeferredBranch> deferred,
                           std::optional<uint64_t> estimatedStubsEnd) const;
-  /// Redirect branches in \p needsThunk to thunks created in Phase 2 (or defer
-  /// unfinalized targets on non-final batches), returning the number of
-  /// redirected branches.
-  size_t redirectChunk(ArrayRef<BranchSite> needsThunk, bool isFinalBatch,
-                       std::optional<uint64_t> estimatedStubsEnd,
-                       llvm::SmallVectorImpl<DeferredBranch> *deferred) const;
   /// The number of relocations updated to point to thunks.
   size_t thunkCallCount = 0;
 };
