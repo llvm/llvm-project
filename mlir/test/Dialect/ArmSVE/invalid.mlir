@@ -151,6 +151,44 @@ func.func @arm_sve_zip_x4_bad_vector_type(%a : vector<[5]xf64>) {
 
 // -----
 
+func.func @arm_sve_intr_zip_x2_mixed_vector_types(%a : vector<[4]xi32>, %b : vector<[8]xi16>) {
+  // expected-error@+1 {{op failed to verify that all of {v1, v2} have same type}}
+  "arm_sve.intr.zip.x2"(%a, %b) : (vector<[4]xi32>, vector<[8]xi16>)
+    -> !llvm.struct<(vector<[4]xi32>, vector<[4]xi32>)>
+  return
+}
+
+// -----
+
+func.func @arm_sve_intr_zip_x2_bad_result_type(%a : vector<[4]xi32>) {
+  // expected-error@+1 {{op failed to verify that result is a struct of two vectors of the input type}}
+  "arm_sve.intr.zip.x2"(%a, %a) : (vector<[4]xi32>, vector<[4]xi32>)
+    -> !llvm.struct<(vector<[8]xi16>, vector<[8]xi16>)>
+  return
+}
+
+// -----
+
+func.func @arm_sve_intr_zip_x4_mixed_vector_types(%a : vector<[4]xi32>, %b : vector<[8]xi16>) {
+  // expected-error@+1 {{op failed to verify that all of {v1, v2, v3, v4} have same type}}
+  "arm_sve.intr.zip.x4"(%a, %a, %a, %b)
+    : (vector<[4]xi32>, vector<[4]xi32>, vector<[4]xi32>, vector<[8]xi16>)
+    -> !llvm.struct<(vector<[4]xi32>, vector<[4]xi32>, vector<[4]xi32>, vector<[4]xi32>)>
+  return
+}
+
+// -----
+
+func.func @arm_sve_intr_zip_x4_bad_result_type(%a : vector<[4]xi32>) {
+  // expected-error@+1 {{op failed to verify that result is a struct of four vectors of the input type}}
+  "arm_sve.intr.zip.x4"(%a, %a, %a, %a)
+    : (vector<[4]xi32>, vector<[4]xi32>, vector<[4]xi32>, vector<[4]xi32>)
+    -> !llvm.struct<(vector<[4]xi32>, vector<[4]xi32>)>
+  return
+}
+
+// -----
+
 func.func @arm_sve_psel_bad_vector_type(%a : vector<[7]xi1>, %index: index) {
   // expected-error@+1 {{op operand #0 must be vector<[1]xi1>, vector<[2]xi1>, vector<[4]xi1>, vector<[8]xi1>, or vector<[16]xi1>, but got 'vector<[7]xi1>'}}
   arm_sve.psel %a, %a[%index] : vector<[7]xi1>, vector<[7]xi1>
