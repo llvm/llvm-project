@@ -6042,7 +6042,7 @@ CIRToLLVMConversionState::CIRToLLVMConversionState(mlir::ModuleOp module)
       });
 }
 
-void cir::direct::prepareCIRToLLVMConversion(CIRToLLVMConversionState &state) {
+void prepareCIRToLLVMConversion(CIRToLLVMConversionState &state) {
   mlir::ModuleOp module = state.module;
   processCIRAttrs(module, state.tbaaLowering);
 
