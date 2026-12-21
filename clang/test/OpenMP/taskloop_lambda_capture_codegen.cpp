@@ -111,12 +111,35 @@ void in_body(int n) {
   }();
 }
 
+void bar2(int, int);
+
+// The loop counters are lambda captures, and the inner bound uses the outer
+// counter. The code that computes the loop bounds must use its own copy of
+// the counter, not the variable the lambda captures.
+// CHECK-LABEL: define internal void @"_ZZ8collapseiENK3$_0clEv"(
+// CHECK:         [[TMP:%.*]] = alloca i32, align 4
+// CHECK:         call void @__kmpc_taskgroup(
+// CHECK:         store i32 0, ptr [[TMP]], align 4
+// CHECK:         store i32 {{%.*}}, ptr [[TMP]], align 4
+// CHECK:         store i32 {{%.*}}, ptr [[TMP]], align 4
+// CHECK:         call void @__kmpc_taskloop(
+void collapse(int n) {
+  int i, j;
+  [&] {
+#pragma omp taskloop collapse(2)
+    for (i = 0; i < n; ++i)
+      for (j = i; j < n; ++j)
+        bar2(i, j);
+  }();
+}
+
 int main() {
   by_ref(4);
   by_copy(4);
   no_group(4);
   masked(4);
   in_body(4);
+  collapse(4);
   return 0;
 }
 #else

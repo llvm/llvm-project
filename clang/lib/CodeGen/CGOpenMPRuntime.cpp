@@ -6340,7 +6340,7 @@ void CGOpenMPRuntime::emitInlinedDirective(CodeGenFunction &CGF,
       InnerKind == OMPD_critical || InnerKind == OMPD_master ||
       InnerKind == OMPD_masked ||
       (!CGF.getLangOpts().OpenMPSimd &&
-       (InnerKind == OMPD_taskgroup || isOpenMPTaskLoopDirective(InnerKind)));
+       (InnerKind == OMPD_taskgroup || InnerKind == OMPD_taskloop));
   InlinedOpenMPRegionRAII Region(CGF, CodeGen, InnerKind, HasCancel,
                                  /*NoInheritance=*/!KeepCaptures);
   CGF.CapturedStmtInfo->EmitBody(CGF, /*S=*/nullptr);

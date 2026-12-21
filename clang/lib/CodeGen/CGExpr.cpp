@@ -3736,8 +3736,6 @@ LValue CodeGenFunction::EmitDeclRefLValue(const DeclRefExpr *E) {
     // Check for captured variables.
     if (E->refersToEnclosingVariableOrCapture()) {
       VD = VD->getCanonicalDecl();
-      if (auto *FD = LambdaCaptureFields.lookup(VD))
-        return EmitCapturedFieldLValue(*this, FD, CXXABIThisValue);
       if (CapturedStmtInfo) {
         auto I = LocalDeclMap.find(VD);
         if (I != LocalDeclMap.end()) {
@@ -3755,12 +3753,14 @@ LValue CodeGenFunction::EmitDeclRefLValue(const DeclRefExpr *E) {
           return CapLVal;
         }
       }
+      if (auto *FD = LambdaCaptureFields.lookup(VD))
+        return EmitCapturedFieldLValue(*this, FD, CXXABIThisValue);
       // Use the captured field if the region has one. An inlined region with
       // no outer region has none; then use the original variable below.
-      if (CapturedStmtInfo && CapturedStmtInfo->lookup(VD)) {
-        LValue CapLVal =
-            EmitCapturedFieldLValue(*this, CapturedStmtInfo->lookup(VD),
-                                    CapturedStmtInfo->getContextValue());
+      if (const FieldDecl *FD =
+              CapturedStmtInfo ? CapturedStmtInfo->lookup(VD) : nullptr) {
+        LValue CapLVal = EmitCapturedFieldLValue(
+            *this, FD, CapturedStmtInfo->getContextValue());
         Address LValueAddress = CapLVal.getAddress();
         CapLVal = MakeAddrLValue(Address(LValueAddress.emitRawPointer(*this),
                                          LValueAddress.getElementType(),
