@@ -209,7 +209,7 @@ bool isArrayDecl(const ASTContext &Ctx, const VarDecl *VD,
   } else {
     return false;
   }
-  
+
   if (!AType)
     return false;
 
@@ -313,7 +313,7 @@ bool hasTupleElementSpecialization(const ASTContext &Ctx,
   }
 
   // Check if there is a partial specialization e.g.
-  // tuple_element<I,std::pair<U,V>>.  
+  // tuple_element<I,std::pair<U,V>>.
   auto *TSR = llvm::dyn_cast<ClassTemplateSpecializationDecl>(R);
   if (!TSR)
     return false;
@@ -524,7 +524,7 @@ bool isStructLike(const ASTContext &Ctx, const CXXRecordDecl *R,
   Paths.setOrigin(R);
   bool BaseHasFields = R->lookupInBases(CheckForFields, Paths);
 
-  // Stop if both or neither of struct and base have fields.  
+  // Stop if both or neither of struct and base have fields.
   if (StructHasFields == BaseHasFields)
     return false;
 
@@ -632,7 +632,7 @@ namesForPair(const CXXRecordDecl *Struct) {
 llvm::SmallVector<std::string>
 ExpandStructuredBinding::getBindingNames() const {
   // Special case: Struct is a pair, complex or subrange. Use special names
-  // depending on the use-case.  
+  // depending on the use-case.
   if (BType == TupleLike) {
     // std::pair -> key/value, it/inserted or first/second
     if (Struct->getName() == "pair" && Struct->isInStdNamespace() &&
@@ -743,7 +743,7 @@ bool ExpandStructuredBinding::prepare(const Selection &Sel) {
   }
 
   // If the initializer is not an array, only C++ classes are allowed in the
-  // remaining possible cases.  
+  // remaining possible cases.
   Struct = Var->getType().getNonReferenceType()->getAsCXXRecordDecl();
   if (!Struct)
     return false;
