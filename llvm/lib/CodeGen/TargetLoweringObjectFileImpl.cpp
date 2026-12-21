@@ -323,20 +323,18 @@ void TargetLoweringObjectFileELF::emitModuleMetadata(MCStreamer &Streamer,
                                                      const Module &M) const {
   auto &C = getContext();
 
-  for (auto Mode :
-       {odr::HashMode::TypeLayout, odr::HashMode::FullDefinition}) {
-    auto *ODRTables = M.getNamedMetadata(Mode == odr::HashMode::TypeLayout
-                                             ? "llvm.odrtab"
-                                             : "llvm.odrtab.full");
+  for (auto Mode : {odr::HashMode::TypeLayout, odr::HashMode::FullDefinition}) {
+    auto *ODRTables = M.getNamedMetadata(
+        Mode == odr::HashMode::TypeLayout ? "llvm.odrtab" : "llvm.odrtab.full");
     if (!ODRTables)
       continue;
     bool Compressed = compression::zlib::isAvailable();
     bool Is64 = C.getAsmInfo().getCodePointerSize() == 8;
     uint64_t Flags =
         odr::sectionFlags(Mode) | (Compressed ? ELF::SHF_COMPRESSED : 0);
-    Streamer.switchSection(C.getELFSection(
-        ".llvm.odr", ELF::SHT_LLVM_ODRTAB, Flags, 0, "", false,
-        Mode == odr::HashMode::TypeLayout ? 1 : 2, nullptr));
+    Streamer.switchSection(
+        C.getELFSection(".llvm.odr", ELF::SHT_LLVM_ODRTAB, Flags, 0, "", false,
+                        Mode == odr::HashMode::TypeLayout ? 1 : 2, nullptr));
 
     StringMap<SmallVector<unsigned, 4>> OdrFileMap;
     for (unsigned I = 0; I < ODRTables->getNumOperands(); ++I) {
