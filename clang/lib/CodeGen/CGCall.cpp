@@ -2918,9 +2918,15 @@ void CodeGenModule::ConstructAttributeList(StringRef Name,
     if (const auto *RA = TargetDecl->getAttr<RestrictAttr>();
         RA && RA->getDeallocator() == nullptr)
       RetAttrs.addAttribute(llvm::Attribute::NoAlias);
+    // LLVM assumes that no object is at address 0 only in address space 0.
+    // Elsewhere, a pointer that is not null may still be 0, so returns_nonnull
+    // does not make it nonnull there. A transparent union has no pointee type.
     if (TargetDecl->hasAttr<ReturnsNonNullAttr>() &&
-        !CodeGenOpts.NullPointerIsValid)
-      RetAttrs.addAttribute(llvm::Attribute::NonNull);
+        !CodeGenOpts.NullPointerIsValid) {
+      QualType PTy = FI.getReturnType().getTypePtr()->getPointeeType();
+      if (PTy.isNull() || getTypes().getTargetAddressSpace(PTy) == 0)
+        RetAttrs.addAttribute(llvm::Attribute::NonNull);
+    }
     if (TargetDecl->hasAttr<AnyX86NoCallerSavedRegistersAttr>())
       FuncAttrs.addAttribute("no_caller_saved_registers");
     if (TargetDecl->hasAttr<AnyX86NoCfCheckAttr>())
@@ -3191,8 +3197,10 @@ void CodeGenModule::ConstructAttributeList(StringRef Name,
     QualType ThisTy = FI.arg_begin()->type.getTypePtr()->getPointeeType();
     int64_t ThisSz = getMinimumObjectSize(ThisTy).getQuantity();
 
+    // `this` points into the address space of ThisTy. Outside address space 0,
+    // LLVM allows an object at address 0, so `this` is not known nonnull there.
     if (!CodeGenOpts.NullPointerIsValid &&
-        getTypes().getTargetAddressSpace(FI.arg_begin()->type) == 0) {
+        getTypes().getTargetAddressSpace(ThisTy) == 0) {
       Attrs.addAttribute(llvm::Attribute::NonNull);
       Attrs.addDereferenceableAttr(ThisSz);
     } else {
@@ -3712,10 +3720,14 @@ void CodeGenFunction::EmitFunctionProlog(const CGFunctionInfo &FI,
         assert(NumIRArgs == 1);
 
         if (const ParmVarDecl *PVD = dyn_cast<ParmVarDecl>(Arg)) {
-          // Set `nonnull` attribute if any.
+          // Set `nonnull` attribute if any. Outside address space 0, LLVM
+          // allows an object at address 0, so the pointer is not known
+          // nonnull there.
           if (getNonNullAttr(CurCodeDecl, PVD, PVD->getType(),
                              PVD->getFunctionScopeIndex()) &&
-              !CGM.getCodeGenOpts().NullPointerIsValid)
+              !CGM.getCodeGenOpts().NullPointerIsValid &&
+              CGM.getTypes().getTargetAddressSpace(
+                  PVD->getType()->getPointeeType()) == 0)
             AI->addAttr(llvm::Attribute::NonNull);
 
           QualType OTy = PVD->getOriginalType();
