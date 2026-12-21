@@ -25,7 +25,7 @@ class PlatformProcessCrashInfoTestCase(TestBase):
     def containsLibmallocError(self, output):
         for error in [
             "pointer being freed was not allocated",
-            "not an allocated block",
+            "not an allocated",
             "MTE tag mismatch",
         ]:
             if error in output:

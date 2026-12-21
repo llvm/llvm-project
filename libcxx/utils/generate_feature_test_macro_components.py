@@ -158,10 +158,17 @@ feature_test_macros = [
             "headers": ["any"],
         },
         {
+            "name": "__cpp_lib_any_view",
+            "values": {"c++29": 202611},
+            "headers": ["ranges"],
+            "unimplemented": True,
+        },
+        {
             "name": "__cpp_lib_apply",
             "values": {
                 "c++17": 201603,
                 # "c++26": 202506,  # P1317R2: Remove return type deduction in std::apply
+                # "c++26": 202603,  # LWG4567: Feature test macro value for `apply_result`, `is_applicable`
             },
             "headers": ["tuple"],
         },
@@ -352,6 +359,11 @@ feature_test_macros = [
             "name": "__cpp_lib_clamp",
             "values": {"c++17": 201603},
             "headers": ["algorithm"],
+        },
+        {
+            "name": "__cpp_lib_clmul",
+            "values": {"c++29": 202611},
+            "headers": ["numeric"],
         },
         {
             "name": "__cpp_lib_common_reference",
@@ -598,7 +610,10 @@ feature_test_macros = [
         },
         {
             "name": "__cpp_lib_contracts",
-            "values": {"c++26": 202502},
+            "values": {
+                "c++26": 202502,
+                # c++26: 202611,  # P4451R2: Early Adoption of an Always-Enforced Label
+            },
             "headers": ["contracts"],
             "unimplemented": True,
         },
@@ -632,9 +647,24 @@ feature_test_macros = [
         },
         {
             "name": "__cpp_lib_default_template_type_for_algorithm_values",
-            "values": {"c++26": 202403}, # P2248R8: Enabling list-initialization for algorithms
-            "headers": ["algorithm", "deque", "forward_list", "list", "ranges", "string", "vector"],
+            "values": {
+                "c++26": 202403
+            },  # P2248R8: Enabling list-initialization for algorithms
+            "headers": [
+                "algorithm",
+                "deque",
+                "forward_list",
+                "list",
+                "ranges",
+                "string",
+                "vector",
+            ],
             "unimplemented": True,
+        },
+        {
+            "name": "__cpp_lib_destroy_at",
+            "values": {"c++20": 202611},
+            "headers": ["memory"],
         },
         {
             "name": "__cpp_lib_destroying_delete",
@@ -686,7 +716,8 @@ feature_test_macros = [
             "name": "__cpp_lib_execution",
             "values": {"c++17": 201603, "c++20": 201902},
             "headers": ["execution"],
-            "unimplemented": True,
+            "test_suite_guard": "!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL",
+            "libcxx_guard": "_LIBCPP_HAS_EXPERIMENTAL_PSTL",
         },
         {
             "name": "__cpp_lib_expected",
@@ -732,6 +763,12 @@ feature_test_macros = [
             # https://llvm.org/PR125353
             "test_suite_guard": "!defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT",
             "libcxx_guard": "_LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT",
+        },
+        {
+            "name": "__cpp_lib_format_error_code",
+            "values": {"c++26": 202606},
+            "headers": ["system_error"],
+            "unimplemented": True,
         },
         {
             "name": "__cpp_lib_format_path",
@@ -853,7 +890,9 @@ feature_test_macros = [
         },
         {
             "name": "__cpp_lib_generate_random",
-            "values": {"c++26": 202403}, # P1068R11: Vector API for random number generation
+            "values": {
+                "c++26": 202403
+            },  # P1068R11: Vector API for random number generation
             "headers": ["random"],
             "unimplemented": True,
         },
@@ -1000,8 +1039,9 @@ feature_test_macros = [
         {
             "name": "__cpp_lib_hazard_pointer",
             "values": {
-                "c++26": 202306,  # P2530R3 Hazard Pointers for C++26
-                # "c++29": 202606,  # P3428R4 Hazard Pointer Batches
+                "c++26": 202306,  # P2530R3: Hazard Pointers for C++26
+                # "c++29": 202606,  # P3428R4: Hazard Pointer Batches
+                # "c++29": 202611,  # P3427R9: Hazard Pointer Synchronous Reclamation
             },
             "headers": ["hazard_pointer"],
             "unimplemented": True,
@@ -1337,6 +1377,7 @@ feature_test_macros = [
                 "c++20": 202106,  # P2231R1 Missing constexpr in std::optional and std::variant
                 "c++23": 202110,  # P0798R8 Monadic operations for std::optional + LWG3621 Remove feature-test macro __cpp_lib_monadic_optional
                 "c++26": 202506,  # P2988R12: std::optional<T&>
+                "c++29": 202611,  # P4189R0: get()ing the pointer from optional
             },
             "headers": ["optional"],
         },
@@ -1362,7 +1403,8 @@ feature_test_macros = [
                 # "c++26": 202506,  # P3179R9 Parallel Range Algorithms
             },
             "headers": ["algorithm", "numeric"],
-            "unimplemented": True,
+            "test_suite_guard": "!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL",
+            "libcxx_guard": "_LIBCPP_HAS_EXPERIMENTAL_PSTL",
         },
         {
             "name": "__cpp_lib_parallel_scheduler",
@@ -1457,7 +1499,6 @@ feature_test_macros = [
             "name": "__cpp_lib_ranges_cartesian_product",
             "values": {"c++23": 202207},
             "headers": ["ranges"],
-            "unimplemented": True,
         },
         {
             "name": "__cpp_lib_ranges_chunk",
@@ -1472,7 +1513,7 @@ feature_test_macros = [
         },
         {
             "name": "__cpp_lib_ranges_concat",
-            "values": {"c++26": 202403}, # P2542R8: views::concat
+            "values": {"c++26": 202403},  # P2542R8: views::concat
             "headers": ["ranges"],
         },
         {
@@ -1530,6 +1571,12 @@ feature_test_macros = [
             "unimplemented": True,
         },
         {
+            "name": "__cpp_lib_ranges_slice",
+            "values": {"c++29": 202611},
+            "headers": ["ranges"],
+            "unimplemented": True,
+        },
+        {
             "name": "__cpp_lib_ranges_slide",
             "values": {"c++23": 202202},
             "headers": ["ranges"],
@@ -1571,7 +1618,8 @@ feature_test_macros = [
             "headers": [
                 "rcu"  # TODO verify this entry since the paper was underspecified.
             ],
-            "unimplemented": True,
+            "test_suite_guard": "!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_RCU",
+            "libcxx_guard": "_LIBCPP_HAS_RCU",
         },
         {
             "name": "__cpp_lib_reference_from_temporary",
@@ -1581,7 +1629,7 @@ feature_test_macros = [
         },
         {
             "name": "__cpp_lib_reference_wrapper",
-            "values": {"c++26": 202403}, # P2944R3: Comparisons for reference_wrapper
+            "values": {"c++26": 202403},  # P2944R3: Comparisons for reference_wrapper
             "headers": ["functional"],
         },
         {
@@ -1680,6 +1728,12 @@ feature_test_macros = [
                 # "c++29": 202606 # P3793R2 Better shifting
                 "c++29": 202607  # P3772R2 std::simd overloads for bit permutations
             },
+            "headers": ["simd"],
+            "unimplemented": True,
+        },
+        {
+            "name": "__cpp_lib_simd_clmul",
+            "values": {"c++29": 202611},
             "headers": ["simd"],
             "unimplemented": True,
         },
@@ -1815,6 +1869,18 @@ feature_test_macros = [
                 "c++26": 202403,  # P2591R5: Concatenation of strings and string views
             },
             "headers": ["string", "string_view"],
+        },
+        {
+            "name": "__cpp_lib_structural_types",
+            "values": {"c++26": 202611},
+            "headers": [
+                "optional",
+                "span",
+                "string_view",
+                "tuple",
+                "variant",
+            ],
+            "unimplemented": True,
         },
         {
             "name": "__cpp_lib_submdspan",
@@ -1988,7 +2054,14 @@ assert feature_test_macros == sorted(feature_test_macros, key=lambda tc: tc["nam
 for tc in feature_test_macros:
     assert tc["headers"] == sorted(tc["headers"]), tc
     assert ("libcxx_guard" in tc) == ("test_suite_guard" in tc), tc
-    valid_keys = ["name", "values", "headers", "libcxx_guard", "test_suite_guard", "unimplemented"]
+    valid_keys = [
+        "name",
+        "values",
+        "headers",
+        "libcxx_guard",
+        "test_suite_guard",
+        "unimplemented",
+    ]
     assert all(key in valid_keys for key in tc.keys()), tc
 
 # Map from each header to the Lit annotations that should be used for
@@ -2094,8 +2167,7 @@ def produce_macros_definition_for_std(std):
             result += "# if %s\n" % tc["libcxx_guard"]
             inner_indent += 2
         if get_value_before(tc["values"], std) is not None:
-            assert "test_suite_guard" not in tc.keys()
-            result += "# undef  %s\n" % tc["name"]
+            result += "#%sundef  %s\n" % ((" " * inner_indent), tc["name"])
         line = "#%sdefine %s" % ((" " * inner_indent), tc["name"])
         line += " " * (indent - len(line))
         line += " %sL" % tc["values"][std]
@@ -2432,10 +2504,6 @@ def produce_docs():
 
 # Feature Test Macro Support
 
-:::{{contents}}
-:local: true
-:::
-
 ## Overview
 
 This file documents the feature test macros currently supported by libc++.
@@ -2451,9 +2519,7 @@ This file documents the feature test macros currently supported by libc++.
 {status_tables}
 :::
 
-""".format(
-        status_tables=create_table(get_status_table())
-    )
+""".format(status_tables=create_table(get_status_table()))
 
     table_doc_path = os.path.join(docs_path, "FeatureTestMacroTable.md")
     with open(table_doc_path, "w", newline="\n") as f:
@@ -2462,7 +2528,10 @@ This file documents the feature test macros currently supported by libc++.
 
 Std = NewType("Std", str)  # Standard version number
 Ftm = NewType("Ftm", str)  # The name of a feature test macro
-Value = NewType("Value", str)  # The value of a feature test macro including the L suffix
+Value = NewType(
+    "Value", str
+)  # The value of a feature test macro including the L suffix
+
 
 @dataclass
 class Metadata:
@@ -2485,6 +2554,7 @@ class FtmHeaderTest:
     value: Value = None
     implemented: bool = None
     condition: str = None
+
 
 def get_ftms(
     data, std_dialects: List[Std], use_implemented_status: bool
@@ -2558,7 +2628,7 @@ def generate_version_header_dialect_block(data: Dict[Ftm, VersionHeader]) -> str
 
 
 def generate_version_header_implementation(
-    data: Dict[Std, Dict[Ftm, VersionHeader]]
+    data: Dict[Std, Dict[Ftm, VersionHeader]],
 ) -> str:
     """Generates the body of the version header."""
 
@@ -2575,6 +2645,7 @@ def generate_version_header_implementation(
         )
 
     return "\n\n".join(result)
+
 
 #
 # The templates used to create a FTM test file
@@ -2625,6 +2696,7 @@ ftm_header_test_file_dialect_block = """
 #{pp_if} TEST_STD_VER {operator} {dialect}
 {tests}\
 """
+
 
 class FeatureTestMacros:
     """Provides all feature-test macro (FTM) output components.
@@ -2785,14 +2857,16 @@ class FeatureTestMacros:
 
         return get_ftms(self.__data, self.std_dialects, True)
 
-
     def is_implemented(self, ftm: Ftm, std: Std) -> bool:
         """Has the FTM `ftm` been implemented in the dialect `std`?"""
 
         # When a paper for C++20 has not been implemented in libc++, then there will be no
         # FTM entry in implemented_ftms for C++23 and later. Similarly, a paper like <format>
         # has no entry in standard_ftms for e.g. C++11.
-        if not std in self.implemented_ftms[ftm].keys() or not std in self.standard_ftms[ftm].keys():
+        if (
+            not std in self.implemented_ftms[ftm].keys()
+            or not std in self.standard_ftms[ftm].keys()
+        ):
             return False
 
         return self.implemented_ftms[ftm][std] == self.standard_ftms[ftm][std]
@@ -2895,17 +2969,16 @@ class FeatureTestMacros:
                     continue
 
                 result[get_std_number(std)].append(
-                        {
-                            ftm: FtmHeaderTest(
-                                values[std],
-                                self.is_implemented(ftm, std),
-                                self.ftm_metadata[ftm].test_suite_guard,
-                            )
-                        }
+                    {
+                        ftm: FtmHeaderTest(
+                            values[std],
+                            self.is_implemented(ftm, std),
+                            self.ftm_metadata[ftm].test_suite_guard,
+                        )
+                    }
                 )
 
         return result
-
 
     def generate_ftm_test(self, std: Std, ftm: Ftm, value: FtmHeaderTest) -> str:
         """Adds a single `ftm` test for C++ `std` based on the status information in `value`.
@@ -2966,9 +3039,7 @@ class FeatureTestMacros:
             )
 
         if not value.implemented:
-            return ftm_not_implemented.format(
-                ftm=ftm, value=value.value, dialect=std
-            )
+            return ftm_not_implemented.format(ftm=ftm, value=value.value, dialect=std)
 
         if self.ftm_metadata[ftm].test_suite_guard:
             return ftm_conditionally_implemented.format(
@@ -2990,7 +3061,7 @@ class FeatureTestMacros:
             for ftm, value in element.items()
         )
 
-    def generate_lit_markup(self, header:str) -> str:
+    def generate_lit_markup(self, header: str) -> str:
         if not header in lit_markup.keys():
             return ""
 
@@ -3002,28 +3073,30 @@ class FeatureTestMacros:
         # FTM block before the first Standard that introduced them.
         # This test the macros are not available before this version.
         data = ftm_header_test_file_dialect_block.format(
-                pp_if="if",
-                operator="<",
-                dialect=get_std_number(self.std_dialects[0]),
-                tests=self.generate_header_test_dialect(
-                    None, next(iter(self.header_ftm_data(header).values()))
-                ),
-            )
+            pp_if="if",
+            operator="<",
+            dialect=get_std_number(self.std_dialects[0]),
+            tests=self.generate_header_test_dialect(
+                None, next(iter(self.header_ftm_data(header).values()))
+            ),
+        )
 
         # FTM for all Standards that have FTM defined.
         # Note in libc++ the TEST_STD_VER contains 99 for the Standard
         # in development, therefore the last entry uses a different #elif.
         data += "".join(
-                ftm_header_test_file_dialect_block.format(
-                    pp_if="elif",
-                    operator="==" if std != get_std_number(self.std_dialects[-1]) else ">",
-                    dialect=std
+            ftm_header_test_file_dialect_block.format(
+                pp_if="elif",
+                operator="==" if std != get_std_number(self.std_dialects[-1]) else ">",
+                dialect=(
+                    std
                     if std != get_std_number(self.std_dialects[-1])
-                    else get_std_number(self.std_dialects[-2]),
-                    tests=self.generate_header_test_dialect(f"c++{std}", values),
-                )
-                for std, values in self.header_ftm_data(header).items()
+                    else get_std_number(self.std_dialects[-2])
+                ),
+                tests=self.generate_header_test_dialect(f"c++{std}", values),
             )
+            for std, values in self.header_ftm_data(header).items()
+        )
 
         # The final #endif for the last #elif block.
         data += f"\n#endif // TEST_STD_VER > {get_std_number(self.std_dialects[-2])}"
@@ -3038,7 +3111,7 @@ class FeatureTestMacros:
                 if header in self.__unavailable_headers
                 else ftm_header_test_file_include_unconditional.format(header=header)
             ),
-            data=data
+            data=data,
         )
 
     def generate_header_test_directory(self, path: os.path) -> None:
@@ -3066,7 +3139,8 @@ def main():
         ftm = FeatureTestMacros(
             os.path.join(
                 source_root, "test", "libcxx", "feature_test_macro", "test_data.json"
-            ), headers_not_available
+            ),
+            headers_not_available,
         )
         version_header_path = os.path.join(include_path, "version")
         with open(version_header_path, "w", newline="\n") as f:

@@ -63,9 +63,6 @@ getFunctionResultMemorySpace(FuncOp funcOp, int64_t index,
       dyn_cast<TensorLikeType>(funcOp.getFunctionType().getResult(index));
   assert(type && "expected TensorLikeType");
 
-  if (!isa<TensorType>(type))
-    return Attribute();
-
   auto memorySpace = options.defaultMemorySpaceFn(type);
   if (!memorySpace)
     return funcOp.emitError("could not infer memory space for result #")
@@ -85,21 +82,21 @@ getBufferizedFunctionArgType(FuncOp funcOp, int64_t index,
       dyn_cast<TensorLikeType>(funcOp.getFunctionType().getInput(index));
   assert(type && "expected TensorLikeType");
 
-  // Note: For builtin tensors there is additional logic related to layout.
-  if (auto tensorType = dyn_cast<TensorType>(type)) {
-    auto memorySpace = options.defaultMemorySpaceFn(type);
-    if (!memorySpace)
-      return funcOp.emitError("could not infer memory space for argument #")
-             << index;
-    BufferLikeType memrefType =
-        options.functionArgTypeConverterFn(type, *memorySpace, funcOp, options);
+  auto memorySpace = options.defaultMemorySpaceFn(type);
+  if (!memorySpace)
+    return funcOp.emitError("could not infer memory space for argument #")
+           << index;
+  BufferLikeType bufferType =
+      options.functionArgTypeConverterFn(type, *memorySpace, funcOp, options);
 
+  // Note: For builtin tensors there is additional logic related to layout.
+  if (isa<TensorType>(type)) {
     auto layoutAttr = funcOp.getArgAttrOfType<MemRefLayoutAttrInterface>(
         index, BufferizationDialect::kBufferLayoutAttrName);
     if (!layoutAttr)
-      return memrefType;
+      return bufferType;
 
-    auto rankedMemrefType = dyn_cast<MemRefType>(memrefType);
+    auto rankedMemrefType = dyn_cast<MemRefType>(bufferType);
     assert(rankedMemrefType &&
            "buffer layout not supported on unranked tensors");
     return cast<BufferLikeType>(MemRefType::get(
@@ -107,8 +104,7 @@ getBufferizedFunctionArgType(FuncOp funcOp, int64_t index,
         layoutAttr, rankedMemrefType.getMemorySpace()));
   }
 
-  return options.functionArgTypeConverterFn(type, /*memSpace=*/nullptr, funcOp,
-                                            options);
+  return bufferType;
 }
 
 /// Return the FuncOp called by `callOp`.

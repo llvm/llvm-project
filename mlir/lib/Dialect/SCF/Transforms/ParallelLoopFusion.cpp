@@ -45,10 +45,8 @@
 #include <tuple>
 #define DEBUG_TYPE "parallel-loop-fusion"
 
-namespace mlir {
 #define GEN_PASS_DEF_SCFPARALLELLOOPFUSION
 #include "mlir/Dialect/SCF/Transforms/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::scf;

@@ -76,6 +76,7 @@ cc_library(
         "//flang/lib/Decimal:binary-to-decimal.cpp",
         "//flang/lib/Decimal:decimal-to-binary.cpp",
     ],
+    additional_compiler_inputs = ["stl-overrides.h"],
     # Match AddFlangRT.cmake: configure the C++ standard library before any
     # runtime source or standard header can include it.
     cxxopts = select({

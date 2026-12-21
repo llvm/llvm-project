@@ -1,0 +1,44 @@
+// RUN: cir-opt %s -verify-diagnostics -split-input-file
+
+!s32i = !cir.int<s, 32>
+
+// expected-error @+2 {{an array cannot have scalable size element type '!cir.vector<[4] x !cir.int<s, 32>, sve_data>'}}
+cir.func private @scalable_array(
+    !cir.array<!cir.vector<[4] x !s32i, sve_data> x 2>)
+
+// -----
+
+// expected-error @+2 {{an array cannot have scalable size element type '!cir.vector<[16] x !cir.int<u, 1>, sve_predicate>'}}
+cir.func private @predicate_array(
+    !cir.array<!cir.vector<[16] x !cir.int<u, 1>, sve_predicate> x 2>)
+
+// -----
+
+// expected-error @below {{an array cannot have scalable size element type '!cir.sve_count'}}
+cir.func private @sve_count_array(!cir.array<!cir.sve_count x 2>)
+
+// -----
+
+!s32i = !cir.int<s, 32>
+
+// expected-error @below {{record member at index 0 cannot have scalable size type '!cir.vector<[4] x !cir.int<s, 32>, sve_data>'}}
+!rec_S = !cir.struct<"S" {data !cir.vector<[4] x !s32i, sve_data>}>
+
+// -----
+
+!s32i = !cir.int<s, 32>
+
+// expected-error @below {{record member at index 0 cannot have scalable size type '!cir.vector<[4] x !cir.int<s, 32>, sve_data>'}}
+!rec_U = !cir.union<"U" {data !cir.vector<[4] x !s32i, sve_data>}>
+
+// -----
+
+!s32i = !cir.int<s, 32>
+
+// expected-error @below {{record member at index 1 cannot have scalable size type '!cir.sve_count'}}
+!rec_S = !cir.struct<"S" {data !s32i, data !cir.sve_count}>
+
+// -----
+
+// expected-error @below {{record member at index 0 cannot have scalable size type '!cir.sve_count'}}
+!rec_U = !cir.union<"U" {data !cir.sve_count}>
