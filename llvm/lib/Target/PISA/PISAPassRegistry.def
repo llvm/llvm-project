@@ -22,3 +22,9 @@ MODULE_PASS("pisa-legalize-calls", PISALegalizeCallsPass())
 MODULE_PASS("pisa-propagate-null-pointers", PISAPropagateNullPointersPass())
 MODULE_PASS("pisa-verifier", PISAVerifierPass())
 #undef MODULE_PASS
+
+#ifndef FUNCTION_PASS
+#define FUNCTION_PASS(NAME, CREATE_PASS)
+#endif
+FUNCTION_PASS("pisa-expand-intrinsics", PISAExpandIntrinsicsPass(*this))
+#undef FUNCTION_PASS
